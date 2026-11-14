@@ -67,7 +67,7 @@ use crate::tr_macros::*;
 //|     std::future<tr_error> make_checksums()
 //|     {
 impl tr_metainfo_builder {
-    pub fn make_checksums(&mut self) -> shim::Future<tr_error> {
+    pub fn make_checksums(&mut self) -> std::thread::JoinHandle<tr_error> {
 //|         return std::async(
 //|             std::launch::async,
 //|             [this]()
@@ -76,22 +76,15 @@ impl tr_metainfo_builder {
 //|                 blocking_make_checksums(&error);
 //|                 return error;
 //|             });
-        // [gap: stl std::async with std::launch::async; the task runs on a thread and resolves a shim promise]
-        let mut promise = shim::Promise::new();
-        let future = promise.get_future();
         // the builder crosses to the worker thread through AssertSend (R4.19); it outlives the thread, as upstream
         let this__p = shim::AssertSend(self as *mut Self);
-        std::thread::spawn(move || {
+        return std::thread::spawn(move || {
             let this__p = this__p;
-            let task = move || -> tr_error {
-                let mut error = tr_error::new();
-                // SAFETY: the pointee outlives this call, as upstream: the builder is alive while its checksum future is pending
-                unsafe { (*this__p.0).blocking_make_checksums(Some(&mut error)) };
-                return error;
-            };
-            promise.set_value(task());
+            let mut error = tr_error::new();
+            // SAFETY: the pointee outlives this call, as upstream: the builder is alive while its checksum future is pending
+            unsafe { (*this__p.0).blocking_make_checksums(Some(&mut error)) };
+            return error;
         });
-        return future;
 //|     }
     }
 }
@@ -346,7 +339,7 @@ impl tr_metainfo_builder {
     pub fn is_legal_piece_size(x: u32) -> bool {
 //|         // It must be a power of two and at least 16KiB
 //|         auto constexpr MinSize = uint32_t{ 1024U * 16U };
-        const MinSize: u32 = 1024 * 16;
+        const MinSize: u32 = 1024u32.wrapping_mul(16);
 //|         auto const is_power_of_two = (x & (x - 1)) == 0;
         let is_power_of_two = (x & (x.wrapping_sub(1))) == 0;
 //|         return x >= MinSize && is_power_of_two;
@@ -389,6 +382,7 @@ impl tr_metainfo_builder {
 // [no-equivalent: field; see struct tr_metainfo_builder below]
 //| };
 #[repr(C)]
+#[derive(Debug)]
 pub struct tr_metainfo_builder {
     top_: Vec<u8>,
     files_: tr_torrent_files,
@@ -515,6 +509,7 @@ impl TorrentFile {
 // [no-equivalent: field; see struct TorrentFile below]
 //| };
 #[repr(C)]
+#[derive(Clone, Debug)]
 pub struct TorrentFile {
     pub subpath_: Vec<u8>,
     pub lowercase_: Vec<u8>,
@@ -615,6 +610,7 @@ pub fn walkTree(top: &[u8], subpath: &[u8], files: &mut BTreeSet<TorrentFile>) {
 //|             {
                 } else {
 //|                 walkTree(top, name, files);
+                    // [upstream-bug: UB-makemeta-004]
                     walkTree(top, name, files);
 //|             }
                 }
@@ -792,6 +788,7 @@ impl tr_metainfo_builder {
 //|     {
         while !self.cancel_ && total_remain > 0 {
 //|         checksum_piece_ = piece_index;
+            // [upstream-bug: UB-makemeta-003]
             self.checksum_piece_ = piece_index;
 //|
 //|         TR_ASSERT(piece_index < piece_count());
@@ -823,7 +820,7 @@ impl tr_metainfo_builder {
 //|             off += n_read;
                 off = off.wrapping_add(n_read);
 //|             left_in_piece -= n_read;
-                left_in_piece = left_in_piece.wrapping_sub(n_read as u32);
+                left_in_piece = (left_in_piece as u64).wrapping_sub(n_read) as u32;
 //|
 //|             if (off == file_size(file_index))
 //|             {
@@ -979,7 +976,11 @@ impl tr_metainfo_builder {
 //|         webseeds_vec.reserve(n_webseeds);
                 webseeds_vec.reserve(n_webseeds);
 //|         std::copy_n(std::cbegin(webseeds), n_webseeds, std::back_inserter(webseeds_vec));
-                webseeds_vec.extend(webseeds.iter().take(n_webseeds).map(|webseed| tr_variant::new__2(webseed.clone())));
+                let mut i: usize = 0;
+                while i < n_webseeds {
+                    webseeds_vec.push(tr_variant::new__2(webseeds[i].clone()));
+                    i += 1;
+                }
 //|         top.try_emplace(TR_KEY_url_list, std::move(webseeds_vec));
                 top.try_emplace(TR_KEY_url_list, webseeds_vec);
 //|     }
@@ -1135,17 +1136,14 @@ impl tr_metainfo_builder {
 //|     // So we subtract 10 from the log2 of total size.
 //|     // The ideal number of pieces is up for debate.
 //|     auto exp = (total_size > 0U ? std::log2(total_size) : 0) - 10;
-        // [gap: stl std::log2]
         let mut exp: f64 = (if total_size > 0 { (total_size as f64).log2() } else { 0.0 }) - 10.0;
 //|
 //|     // We want a piece size between 16KiB (2^14 bytes) and 16MiB (2^24 bytes) for maximum compatibility
 //|     exp = std::clamp(exp, 14., 24.);
-        // [gap: stl std::clamp]
         exp = if exp < 14.0 { 14.0 } else if 24.0 < exp { 24.0 } else { exp };
 //|
 //|     return uint32_t{ 1U } << std::lround(exp);
-        // [gap: stl std::lround]
-        return 1u32 << (exp.round() as i64);
+        return 1 << (exp.round() as i64);
 //| }
     }
 }

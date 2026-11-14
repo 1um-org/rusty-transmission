@@ -606,6 +606,7 @@ buf_append__2!(buf, buflen, B(name), ' ', B(&id[4..5]), '.', B(&id[5..6]), '.', 
 //| {
 fn blizzard_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     buf_append(buf, buflen, name, ' ', int(id[3] + 1), int(id[4]));
+// [deviation: clients.011]
 buf_append__2!(buf, buflen, B(name), ' ', (id[3] as i32) + 1, id[4] as i32);
 //| }
 }
@@ -778,6 +779,7 @@ unsafe { *r.out = 0 };
 //|     }
 //|     else if (id[3] <= '3') // style up through 3.00: -TR111Z- is 1.11+
 //|     {
+// [deviation: clients.012]
 } else if id[3] <= b'3' {
 //|         *fmt::format_to_n(buf, buflen - 1, "{:s}.{:02d}{:s}", base62str(id[3]), strint(&id[4], 2), utSuffix(id[6])).out = '\0';
 // [deviation: clients.007]
@@ -1188,6 +1190,7 @@ return;
 if peer_id[0] == 0 && peer_id[2] == b'B' && peer_id[3] == b'S' {
 //|         *fmt::format_to_n(buf, buflen - 1, "BitSpirit {:d}", peer_id[1] == '\0' ? 1 : int(peer_id[1])).out = '\0';
 // [deviation: clients.009]
+// [deviation: clients.013]
 // SAFETY: buf holds buflen bytes, and at most buflen - 1 of them are written, as upstream
 let r = unsafe { format_to_n(buf, buflen.wrapping_sub(1), format_args!("BitSpirit {}", if peer_id[1] == 0 { 1 } else { peer_id[1] as i32 })) };
 // SAFETY: r.out is one past the last byte written, inside buf, as upstream

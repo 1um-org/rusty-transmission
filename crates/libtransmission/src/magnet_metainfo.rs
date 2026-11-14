@@ -454,8 +454,8 @@ impl tr_magnet_metainfo {
 //|         buf += "&dn="sv;
             buf.operator_add_assign(&sv!("&dn="));
 //|         tr_urlPercentEncode(std::back_inserter(buf), name_);
-            // [gap: std::back_inserter into tr_urlbuf; tr_urlPercentEncode takes &mut Vec<u8>, so it encodes into a temporary that is appended]
-            { let mut tmp: Vec<u8> = Vec::new(); tr_urlPercentEncode(&mut tmp, &self.name_, true); buf.operator_add_assign(&tmp); }
+            // SAFETY: the back-insert iterator only appends to buf, which this call holds exclusively.
+            unsafe { tr_urlPercentEncode(shim::back_inserter(&mut buf), &self.name_, true) };
 //|     }
         }
 //|
@@ -465,8 +465,8 @@ impl tr_magnet_metainfo {
 //|         buf += "&tr="sv;
             buf.operator_add_assign(&sv!("&tr="));
 //|         tr_urlPercentEncode(std::back_inserter(buf), tracker.announce.sv());
-            // [gap: std::back_inserter into tr_urlbuf; tr_urlPercentEncode takes &mut Vec<u8>, so it encodes into a temporary that is appended]
-            { let mut tmp: Vec<u8> = Vec::new(); tr_urlPercentEncode(&mut tmp, tracker.announce.sv(), true); buf.operator_add_assign(&tmp); }
+            // SAFETY: the back-insert iterator only appends to buf, which this call holds exclusively.
+            unsafe { tr_urlPercentEncode(shim::back_inserter(&mut buf), tracker.announce.sv(), true) };
 //|     }
         }
 //|
@@ -476,8 +476,8 @@ impl tr_magnet_metainfo {
 //|         buf += "&ws="sv;
             buf.operator_add_assign(&sv!("&ws="));
 //|         tr_urlPercentEncode(std::back_inserter(buf), webseed);
-            // [gap: std::back_inserter into tr_urlbuf; tr_urlPercentEncode takes &mut Vec<u8>, so it encodes into a temporary that is appended]
-            { let mut tmp: Vec<u8> = Vec::new(); tr_urlPercentEncode(&mut tmp, webseed, true); buf.operator_add_assign(&tmp); }
+            // SAFETY: the back-insert iterator only appends to buf, which this call holds exclusively.
+            unsafe { tr_urlPercentEncode(shim::back_inserter(&mut buf), webseed, true) };
 //|     }
         }
 //|

@@ -124,9 +124,8 @@ impl Default for tr_url_parsed_t {
 //| template<typename BackInsertIter>
 //| constexpr void tr_urlPercentEncode(BackInsertIter out, std::string_view input, bool escape_reserved = true)
 //| {
-// [gap: back-insert iterator template narrowed to Vec<u8>; upstream also instantiates it over tr_strbuf, see web_utils.005]
-// [deviation: web_utils.005]
-pub fn tr_urlPercentEncode(out: &mut Vec<u8>, input: &[u8], escape_reserved: bool) {
+// SAFETY: out must be valid for OutputIt::put (as upstream's back-insert iterator is); the caller guarantees it.
+pub unsafe fn tr_urlPercentEncode<BackInsertIter: shim::OutputIt<u8>>(mut out: BackInsertIter, input: &[u8], escape_reserved: bool) {
 //|     auto constexpr IsUnreserved = [](unsigned char ch)
 //|     {
 let IsUnreserved = |ch: u8| -> bool {
@@ -156,7 +155,8 @@ for ch in input.iter().copied() {
 //|         {
 if IsUnreserved(ch) || (!escape_reserved && IsReserved(ch)) {
 //|             out = ch;
-out.push(ch);
+// SAFETY: forwarded from this function's contract.
+unsafe { out.put(ch) };
 //|         }
 }
 //|         else
@@ -164,7 +164,8 @@ out.push(ch);
 else {
 //|             fmt::format_to(out, "%{:02X}", ch);
 // [deviation: web_utils.001]
-            bwrite!(out, "%{:02X}", ch);
+// SAFETY: forwarded from this function's contract.
+            out = unsafe { shim::copy(&bformat!("%{:02X}", ch), out) };
 //|         }
 }
 //|     }
@@ -175,10 +176,11 @@ else {
 //| template<typename BackInsertIter>
 //| constexpr void tr_urlPercentEncode(BackInsertIter out, tr_sha1_digest_t const& digest)
 //| {
-pub fn tr_urlPercentEncode__2(out: &mut Vec<u8>, digest: &tr_sha1_digest_t) {
+// SAFETY: out must be valid for OutputIt::put, as for tr_urlPercentEncode; the caller guarantees it.
+pub unsafe fn tr_urlPercentEncode__2<BackInsertIter: shim::OutputIt<u8>>(out: BackInsertIter, digest: &tr_sha1_digest_t) {
 //|     tr_urlPercentEncode(out, std::string_view{ reinterpret_cast<char const*>(digest.data()), std::size(digest) });
 // SAFETY: digest is a live 20-byte array, so the pointer and the length describe valid bytes.
-    tr_urlPercentEncode(out, unsafe { shim::slice_from_raw_parts(digest.as_ptr(), digest.len()) }, true);
+    unsafe { tr_urlPercentEncode(out, shim::slice_from_raw_parts(digest.as_ptr(), digest.len()), true) };
 //| }
 }
 //|

@@ -546,7 +546,6 @@ impl tr_announce_list {
 //|     {
         { let pos: usize = announce.iter().rposition(|c| *c == *Oldval.first().unwrap()).unwrap_or(usize::MAX); if pos != usize::MAX && shim::sv_find(&announce[pos..], Oldval) == 0 {
 //|         return std::string{ announce }.replace(pos, std::size(Oldval), Newval);
-            // [gap: stl std::string::replace]
             let mut replaced: Vec<u8> = announce.to_vec();
             replaced.splice(pos..pos + Oldval.len(), Newval.iter().copied()).for_each(drop);
             return Some(replaced);
@@ -586,7 +585,7 @@ impl tr_announce_list {
         // [upstream-bug: UB-announce_list-001]
         static id: shim::Global<tr_tracker_id_t> = shim::Global::new(|| 0);
 //|     return id++;
-        // SAFETY: same discipline as upstream: an unguarded function-local static, touched only here.
+        // SAFETY: only session-thread callers reach next_unique_id (UB-announce_list-001 is latent), so the unguarded access does not race.
         let id_ref: &mut tr_tracker_id_t = unsafe { id.get() };
         let old: tr_tracker_id_t = *id_ref;
         *id_ref = id_ref.wrapping_add(1);
@@ -707,7 +706,6 @@ impl tr_announce_list {
 //|     };
         };
 //|     return std::none_of(std::begin(trackers_), std::end(trackers_), is_same);
-        // [gap: stl std::none_of]
         return !self.trackers_.iter().any(is_same);
 //| }
     }

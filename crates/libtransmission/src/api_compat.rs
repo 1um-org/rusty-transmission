@@ -20,15 +20,17 @@ use crate::*;
 //| enum class Style : uint8_t
 //| {
 //|     Tr4, // bespoke RPC, mixed-case keys,
+impl Style {
+    pub const Tr4: Style = Style(0);
+}
 //|     Tr5, // jsonrpc, all snake_case keys
+impl Style {
+    pub const Tr5: Style = Style(Style::Tr4.0 + 1);
+}
 //| };
 #[repr(transparent)]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
 pub struct Style(pub u8);
-impl Style {
-    pub const Tr4: Style = Style(0);
-    pub const Tr5: Style = Style(Style::Tr4.0 + 1);
-}
 //|
 //| void convert(tr_variant& var, Style tgt_style);
 // [no-equivalent: declaration; definition in source section]
@@ -49,13 +51,13 @@ impl Style {
 //| #include <algorithm>
 // [no-equivalent: #include of C++ standard library]
 use crate::shim::*;
-use std::collections::VecDeque;
 //| #include <array>
 // [no-equivalent: #include of C++ standard library]
 //| #include <cstddef>
 // [no-equivalent: #include of C++ standard library]
 //| #include <deque>
 // [no-equivalent: #include of C++ standard library]
+use std::collections::VecDeque;
 //| #include <initializer_list>
 // [no-equivalent: #include of C++ standard library]
 //| #include <string_view>
@@ -938,7 +940,6 @@ return Error::Code::default();
 impl State {
     pub fn current_key_is_any_of(&self, pool: &[tr_quark]) -> bool {
 //|         return !std::empty(path) && std::count(std::cbegin(pool), std::cend(pool), path.back()) != 0U;
-// [gap: std::initializer_list parameter; written as &[tr_quark]]
 return !self.path.is_empty() && pool.iter().filter(|e| **e == *self.path.back().unwrap()).count() as isize != 0;
 //|     }
 }
@@ -1356,30 +1357,35 @@ impl<'a> convert_keys__lambda<'a> {
         let val__p: *mut tr_variant__Map = val;
 //|                 for (auto& [old_key, child] : val)
 //|                 {
-// SAFETY: val__p is val, which outlives the loop; replace_key() below never invalidates the iteration, as the upstream comment states.
-for (old_key, child) in unsafe { (*val__p).iter_mut() } {
+let mut i: usize = 0;
+// SAFETY: val__p is val, which outlives the loop; the bound is re-read through the pointer at each step.
+while i < unsafe { (*val__p).size() } {
+// SAFETY: val__p is val and i < size(), so the entry exists; the key is copied out, so no reference is live across replace_key().
+let old_key: tr_quark = unsafe { (*val__p).entry_at(i).0 };
 //|                     auto const new_key = convert_key(state, old_key);
-let new_key = convert_key(&*self.state, *old_key);
+let new_key = convert_key(&*self.state, old_key);
 //|
 //|                     // maybe change the key.
 //|                     // IMPORTANT: this is safe even inside a range loop of `val`:
 //|                     // tr_variant.replace_key() does not invalidate iterators
 //|                     if (old_key != new_key)
 //|                     {
-if *old_key != new_key {
+if old_key != new_key {
 //|                         val.replace_key(old_key, new_key);
-// SAFETY: val__p is val, which outlives the loop; replace_key() only rewrites a key and never reallocates.
-unsafe { (*val__p).replace_key(*old_key, new_key); }
+// SAFETY: val__p is val; replace_key() rewrites the key in place and no reference into the map is live across it.
+unsafe { (*val__p).replace_key(old_key, new_key); }
 //|                     }
 }
 //|
 //|                     state.path.push_back(new_key);
 self.state.path.push_back(new_key);
 //|                     convert_keys(child, state);
-convert_keys(child, &mut *self.state);
+// SAFETY: val__p is val; the element at i is re-read through the pointer after replace_key(), so no earlier reference is kept.
+convert_keys(unsafe { &mut (*val__p).entry_at_mut(i).1 }, &mut *self.state);
 //|                     state.path.pop_back();
 self.state.path.pop_back();
 //|                 }
+i += 1;
 }
 //|             }
 }
@@ -1463,7 +1469,6 @@ top.insert_or_assign(TR_KEY_encryption, value);
 }
 //| }
 }
-// [gap: implicit conversion of an unscoped enum to int64_t in tr_variant's converting constructor (variant.rs note on tr_variant__Val)]
 impl tr_variant__Val for tr_encryption_mode {
     fn assign_to(self, this: &mut tr_variant) {
         this.operator_assign(self.0 as i64);
@@ -1555,7 +1560,7 @@ pub fn convert_files_wanted_response(top: &mut tr_variant__Map, state: &State) {
 }).unwrap_or(first_vec.as_ref().unwrap().len());
 if wanted_iter != first_vec.as_ref().unwrap().len() {
 //|                     auto const wanted_idx = static_cast<size_t>(wanted_iter - std::begin(*first_vec));
-let wanted_idx = ((wanted_iter as isize) - 0) as usize;
+let wanted_idx = wanted_iter;
 //|                     for (auto it = std::next(std::begin(*torrents)); it != std::end(*torrents); ++it)
 //|                     {
 { let mut it: usize = 0 + 1; while it != torrents.as_ref().unwrap().len() {
@@ -1730,8 +1735,7 @@ convert_jsonrpc_helpers::convert_files_wanted_response(top, state);
 //|             {
 { let iter = args.find(TR_KEY_encryption); if iter != args.end() {
 //|                 convert_encryption(iter->second, state);
-// [gap: tr_variant::Map iterator; Map::find() is taken to return a position into the private vec_ (R4.15), so iter->second is vec_[iter].1]
-convert_jsonrpc_helpers::convert_encryption(&mut args.vec_[iter].1, state);
+convert_jsonrpc_helpers::convert_encryption(&mut args.entry_at_mut(iter).1, state);
 //|             }
 } }
 //|         }
@@ -1779,8 +1783,7 @@ top.try_emplace(TR_KEY_result, errmsg.unwrap());
 //|                 {
 { let result = data.find(TR_KEY_result); if result != data.end() {
 //|                     top.try_emplace(TR_KEY_arguments, std::move(result->second));
-// [gap: tr_variant::Map iterator; Map::find() is taken to return a position into the private vec_ (R4.15), so iter->second is vec_[iter].1]
-top.try_emplace(TR_KEY_arguments, std::mem::take(&mut data.vec_[result].1));
+top.try_emplace(TR_KEY_arguments, std::mem::take(&mut data.entry_at_mut(result).1));
 //|                 }
 } }
 //|             }
@@ -1819,8 +1822,7 @@ convert_jsonrpc_helpers::convert_files_wanted_response(top, state);
 //|             {
 { let iter = result.find(TR_KEY_encryption); if iter != result.end() {
 //|                 convert_encryption(iter->second, state);
-// [gap: tr_variant::Map iterator; Map::find() is taken to return a position into the private vec_ (R4.15), so iter->second is vec_[iter].1]
-convert_jsonrpc_helpers::convert_encryption(&mut result.vec_[iter].1, state);
+convert_jsonrpc_helpers::convert_encryption(&mut result.entry_at_mut(iter).1, state);
 //|             }
 } }
 //|         }
@@ -1864,8 +1866,7 @@ top.erase(TR_KEY_result);
 //|         {
 { let args_it = top.find(TR_KEY_arguments); if args_it != top.end() {
 //|             auto args = std::move(args_it->second);
-// [gap: tr_variant::Map iterator; Map::find() is taken to return a position into the private vec_ (R4.15), so iter->second is vec_[iter].1]
-let mut args = std::mem::take(&mut top.vec_[args_it].1);
+let mut args = std::mem::take(&mut top.entry_at_mut(args_it).1);
 //|             top.erase(TR_KEY_arguments);
 top.erase(TR_KEY_arguments);
 //|
@@ -1904,8 +1905,7 @@ top.replace_key(TR_KEY_arguments, TR_KEY_params);
 //|             {
 { let iter = params.find(TR_KEY_encryption); if iter != params.end() {
 //|                 convert_encryption(iter->second, state);
-// [gap: tr_variant::Map iterator; Map::find() is taken to return a position into the private vec_ (R4.15), so iter->second is vec_[iter].1]
-convert_jsonrpc_helpers::convert_encryption(&mut params.vec_[iter].1, state);
+convert_jsonrpc_helpers::convert_encryption(&mut params.entry_at_mut(iter).1, state);
 //|             }
 } }
 //|         }
@@ -1926,8 +1926,7 @@ top.replace_key(TR_KEY_params, TR_KEY_arguments);
 //|             {
 { let iter = args.find(TR_KEY_encryption); if iter != args.end() {
 //|                 convert_encryption(iter->second, state);
-// [gap: tr_variant::Map iterator; Map::find() is taken to return a position into the private vec_ (R4.15), so iter->second is vec_[iter].1]
-convert_jsonrpc_helpers::convert_encryption(&mut args.vec_[iter].1, state);
+convert_jsonrpc_helpers::convert_encryption(&mut args.entry_at_mut(iter).1, state);
 //|             }
 } }
 //|         }
@@ -1936,7 +1935,6 @@ convert_jsonrpc_helpers::convert_encryption(&mut args.vec_[iter].1, state);
 }
 //| }
 }
-// [gap: implicit conversion of an unscoped enum to int64_t in tr_variant's converting constructor (variant.rs note on tr_variant__Val)]
 impl tr_variant__Val for Error::Code {
     fn assign_to(self, this: &mut tr_variant) {
         this.operator_assign(self.0 as i64);

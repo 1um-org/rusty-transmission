@@ -470,3 +470,34 @@ CORRECTION UB-variant_benc-001 | translated-as: panics (write_real asserts that 
 - status: open
 
 CORRECTION UB-web_utils-001 | translated-as is faithful behaviour only when the offset lies inside host; when lowercasing lengthens the host the offset can exceed host.len() and the slice panics (translated-as: panics for that subcase). status stays open.
+
+CORRECTION UB-announce_list-001 | latent, not reachable in 4.1.4: no upstream caller reaches next_unique_id from a second thread (verify.cc, web.cc, makemeta checksums, port-forwarding-upnp and announcer-udp DNS async were checked); the unsynchronised read-modify-write is real. status stays open.
+CORRECTION UB-magnet_metainfo-001 | the Rust translation follows the arm64 behaviour (char is unsigned, RULEBOOK R4.1 maps char to u8); on x86_64 the same byte is skipped, not read out of bounds.
+CORRECTION UB-magnet_metainfo-002 | the consumer is torrents.cc:50, which returns nullptr when parseMagnet returns false, so a v2-only magnet link is rejected.
+
+## UB-torrent_metainfo-003
+- upstream: libtransmission/torrent-metainfo.cc:215 (also :316-322)
+- rust: crates/libtransmission/src/torrent_metainfo.rs   (anchor: `// [upstream-bug: UB-torrent_metainfo-003]`)
+- kind: logic
+- what: the per-file branches (mtime, md5, md5sum, crc32, ed2k, filehash, sha1) compare the array-element key slot with `""sv`, as the path element.
+- why-bug: an array element's key is std::nullopt (benc.h pathIs), and `std::optional<string_view>{nullopt} == ""sv` is false, so these branches never match and the keys fall through to the "unexpected:" warning.
+- translated-as: faithful behaviour
+- status: open
+
+## UB-makemeta-003
+- upstream: libtransmission/makemeta.cc:191 (read by checksum_status(), makemeta.h:56-58)
+- rust: crates/libtransmission/src/makemeta.rs   (anchor: `// [upstream-bug: UB-makemeta-003]`)
+- kind: race
+- what: the worker thread writes checksum_piece_ while checksum_status() reads it from the calling thread; cancel_ is written by cancel_checksums() and polled by the worker, with the same lack of synchronisation.
+- why-bug: a plain non-atomic field shared between threads is a data race, which is undefined behaviour in C++.
+- translated-as: faithful behaviour
+- status: open
+
+## UB-makemeta-004
+- upstream: libtransmission/makemeta.cc:100-103
+- rust: crates/libtransmission/src/makemeta.rs   (anchor: `// [upstream-bug: UB-makemeta-004]`)
+- kind: logic
+- what: the else branch of walkTree calls walkTree(top, name, files) when subpath is empty.
+- why-bug: subpath is non-empty on every entry (early return at makemeta.cc:68-71 and the assertion at :66, and the recursive calls always append a name), so the branch is dead code and suggests a missed case.
+- translated-as: faithful behaviour
+- status: open

@@ -867,6 +867,7 @@ impl MetainfoHandler {
             }
 //|             else if (pathIs(InfoKey, FilesKey, ""sv, MtimeKey))
 //|             {
+            // [upstream-bug: UB-torrent_metainfo-003]
             else if self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, sv!(""), MetainfoHandler::MtimeKey,)) {
 //|                 // unused by Transmission
 //|             }
@@ -1047,6 +1048,7 @@ impl MetainfoHandler {
 //|                 pathIs(InfoKey, FilesKey, ""sv, MtimeKey) || // (why a string?)
 //|                 pathIs(InfoKey, FilesKey, ""sv, Sha1Key))
 //|             {
+            // [upstream-bug: UB-torrent_metainfo-003]
             else if self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, sv!(""), MetainfoHandler::Crc32Key,))
             || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, sv!(""), MetainfoHandler::Ed2kKey,))
             || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, sv!(""), MetainfoHandler::FilehashKey,))
@@ -1319,7 +1321,7 @@ impl MetainfoHandler {
 //|             context.error.set(EINVAL, fmt::format("invalid path [{:s}]", file_subpath_));
             // [deviation: torrent_metainfo.004]
             // SAFETY: context.error points to the error object that outlives the parse, as in upstream.
-            unsafe { (*context.error).set(libc::EINVAL, bformat!("invalid path [{}]", self.file_subpath_)); }
+            unsafe { (*context.error).set(libc::EINVAL, bformat!("invalid path [{}]", B(self.file_subpath_.sv()))); }
 //|             ok = false;
             ok = false;
 //|         }
@@ -1349,7 +1351,7 @@ impl MetainfoHandler {
     fn finishInfoDict(&mut self, context: &benc::Handler__Context) -> bool {
 //|         if (std::empty(info_dict_begin_))
 //|         {
-        if self.info_dict_begin_.is_empty() {
+        if self.info_dict_begin_.len() == 0 {
 //|             context.error.set(EINVAL, "no info_dict found");
             // SAFETY: context.error points to the error object that outlives the parse, as in upstream.
             unsafe { (*context.error).set__3(libc::EINVAL, c"no info_dict found".as_ptr()); }
@@ -1374,7 +1376,7 @@ impl MetainfoHandler {
 //|         // when "file tree" (bittorrent v2) supported
 //|         auto sorted_paths = tm_.files_.sorted_by_path();
 // SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-        let mut sorted_paths = unsafe { (*self.tm_).files_.sorted_by_path() };
+        let sorted_paths = unsafe { (*self.tm_).files_.sorted_by_path() };
 //|         if (auto dupe = std::adjacent_find(
 //|                 sorted_paths.begin(),
 //|                 sorted_paths.end(),
@@ -1933,8 +1935,7 @@ impl tr_torrent_metainfo {
         };
 //|
 //|     return tr_file_read(filename, *contents, error) && parse_benc({ std::data(*contents), std::size(*contents) }, error);
-        // SAFETY: contents outlives the call and is not modified while the view is in use, as in upstream.
-        return tr_file_read(filename, &mut *contents, error.as_deref_mut()) && self.parse_benc(unsafe { slice_from_raw_parts(contents.as_ptr(), contents.len()) }, error);
+        return tr_file_read(filename, &mut *contents, error.as_deref_mut()) && self.parse_benc(&contents[..], error.as_deref_mut());
 //| }
     }
 }
