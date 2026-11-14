@@ -144,8 +144,9 @@ const UtpInterval: milliseconds = milliseconds(50);
 //|
 //| void utp_on_accept(tr_session* const session, UTPSocket* const utp_sock)
 //| {
-// SAFETY: utp_sock is the live socket that libutp hands to its accept callback, and session is the live session that owns it.
-unsafe fn utp_on_accept(session: &mut tr_session, utp_sock: *mut UTPSocket) {
+// [deviation: tr_utp.009]
+// SAFETY: utp_sock is the live socket that libutp hands to its accept callback, and session is the live session that owns it; session is not borrowed across utp_close, because libutp can re-enter utp_callback with the same session.
+unsafe fn utp_on_accept(session: *mut tr_session, utp_sock: *mut UTPSocket) {
 //|     auto from_storage = sockaddr_storage{};
     let mut from_storage: libc::sockaddr_storage = std::mem::zeroed();
 //|     auto* const from = reinterpret_cast<sockaddr*>(&from_storage);
@@ -155,7 +156,8 @@ unsafe fn utp_on_accept(session: &mut tr_session, utp_sock: *mut UTPSocket) {
 //|
 //|     if (!session->allowsUTP() || tr_peer_socket::limit_reached(session))
 //|     {
-    if !session.allowsUTP() || tr_peer_socket::limit_reached(session) {
+    // [deviation: tr_utp.009]
+    if !(*session).allowsUTP() || tr_peer_socket::limit_reached(&*session) {
 //|         utp_close(utp_sock);
         utp_close(utp_sock);
 //|         return;
@@ -173,7 +175,8 @@ unsafe fn utp_on_accept(session: &mut tr_session, utp_sock: *mut UTPSocket) {
         let addrport = tr_socket_address::from_sockaddr(Some(&*from));
         if addrport.is_some() {
 //|         session->addIncoming({ *addrport, utp_sock });
-            session.addIncoming((addrport.unwrap(), utp_sock));
+            // [deviation: tr_utp.009]
+            (*session).addIncoming((addrport.unwrap(), utp_sock));
 //|     }
         }
 //|     else
@@ -230,7 +233,8 @@ unsafe extern "C" fn utp_callback(args: *mut utp_callback_arguments) -> u64 {
 //|     case UTP_ON_ACCEPT:
         UTP_ON_ACCEPT => {
 //|         utp_on_accept(session, args->socket);
-            utp_on_accept(&mut *session, (*args).socket);
+            // [deviation: tr_utp.009]
+            utp_on_accept(session, (*args).socket);
 //|         break;
 // [no-equivalent: trailing break; the match arm ends the case]
         }

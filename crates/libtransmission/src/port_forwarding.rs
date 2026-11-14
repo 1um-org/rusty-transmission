@@ -195,7 +195,9 @@ impl tr_port_forwarding_impl {
 //|         stopTimer();
         self.stopTimer();
 //|         natPulse(false);
-        self.natPulse(false);
+        // [deviation: port_forwarding.007]
+        // SAFETY: self is the live object and is not used while natPulse runs.
+        unsafe { Self::natPulse(self as *mut Self, false) };
 //|         startTimer();
         self.startTimer();
 //|     }
@@ -261,7 +263,9 @@ impl tr_port_forwarding_impl {
 //|         tr_logAddTrace("stopped");
         tr_logAddTrace!(b"stopped".to_vec());
 //|         natPulse(false);
-        self.natPulse(false);
+        // [deviation: port_forwarding.007]
+        // SAFETY: self is the live object and is not used while natPulse runs.
+        unsafe { Self::natPulse(self as *mut Self, false) };
 //|
 //|         natpmp_.reset();
         self.natpmp_ = None;
@@ -286,10 +290,11 @@ impl tr_port_forwarding_impl {
     fn startTimer(&mut self) {
 //|         timer_ = mediator_.timer_maker().create([this]() { this->onTimer(); });
         let this__p: *mut Self = self as *mut Self;
-            // SAFETY: mediator_ outlives this object, as upstream, so timer_maker() is called on the live mediator
+        // SAFETY: mediator_ outlives this object, as upstream, so timer_maker() is called on the live mediator
         self.timer_ = unsafe { (*self.mediator_).timer_maker() }.create__2(Box::new(move || {
-            // SAFETY: this__p points to this object, which owns the timer that calls this closure
-            unsafe { (*this__p).onTimer() }
+            // [deviation: port_forwarding.007]
+            // SAFETY: this__p points to this object, which owns the timer that calls this closure and so outlives it; the pointer comes from the &mut self of the call that started the timer, and onTimer reaches the object only through it with field place expressions. Strict stacked-borrows provenance across later &mut self calls is a Miri item (RULEBOOK 12).
+            unsafe { Self::onTimer(this__p) }
         }));
 //|         restartTimer();
         self.restartTimer();
@@ -366,19 +371,21 @@ impl tr_port_forwarding_impl {
 //|     void onTimer()
 //|     {
 impl tr_port_forwarding_impl {
-    fn onTimer(&mut self) {
+    // [deviation: port_forwarding.007]
+    // SAFETY: this is the live object that owns the timer calling this; no whole-object &mut is live across natPulse.
+    unsafe fn onTimer(this: *mut Self) {
 //|         TR_ASSERT(timer_);
-        TR_ASSERT!(self.timer_.is_some());
+        TR_ASSERT!((*this).timer_.is_some());
 //|
 //|         // do something
 //|         natPulse(do_port_check_);
-        self.natPulse(self.do_port_check_);
+        Self::natPulse(this, (*this).do_port_check_);
 //|         do_port_check_ = false;
-        self.do_port_check_ = false;
+        (*this).do_port_check_ = false;
 //|
 //|         // set up the timer for the next pulse
 //|         restartTimer();
-        self.restartTimer();
+        (*this).restartTimer();
 //|     }
     } }
 //|
@@ -426,40 +433,42 @@ impl tr_port_forwarding_impl {
 //|     void natPulse(bool do_check)
 //|     {
 impl tr_port_forwarding_impl {
-    fn natPulse(&mut self, do_check: bool) {
+    // [deviation: port_forwarding.007]
+    // SAFETY: this is the live object; only field place expressions are used through it, so no whole-object &mut is live while the mediator callbacks (which may re-enter) run.
+    unsafe fn natPulse(this: *mut Self, do_check: bool) {
 //|         auto const is_enabled = is_enabled_ && !is_shutting_down_;
-        let is_enabled = self.is_enabled_ && !self.is_shutting_down_;
+        let is_enabled = (*this).is_enabled_ && !(*this).is_shutting_down_;
 //|
 //|         if (!natpmp_)
 //|         {
-        if self.natpmp_.is_none() {
+        if (*this).natpmp_.is_none() {
 //|             natpmp_ = std::make_unique<tr_natpmp>();
-            self.natpmp_ = Some(Box::new(tr_natpmp::new()));
+            (*this).natpmp_ = Some(Box::new(tr_natpmp::new()));
 //|         }
         }
 //|
 //|         if (upnp_ == nullptr)
 //|         {
-        if self.upnp_.is_null() {
+        if (*this).upnp_.is_null() {
 //|             upnp_ = tr_upnpInit();
-            self.upnp_ = tr_upnpInit();
+            (*this).upnp_ = tr_upnpInit();
 //|         }
         }
 //|
 //|         auto const old_state = state();
-        let old_state = self.state();
+        let old_state = (*this).state();
 //|
 //|         auto const result = natpmp_->pulse(mediator_.local_peer_port(), is_enabled);
         // SAFETY: mediator_ outlives this object, as upstream
-        let result = self.natpmp_.as_mut().unwrap().pulse(unsafe { (*self.mediator_).local_peer_port() }, is_enabled);
+        let result = (*this).natpmp_.as_mut().unwrap().pulse(unsafe { (*(*this).mediator_).local_peer_port() }, is_enabled);
 //|         natpmp_state_ = result.state;
-        self.natpmp_state_ = result.state;
+        (*this).natpmp_state_ = result.state;
 //|         if (!std::empty(result.local_port) && !std::empty(result.advertised_port))
 //|         {
         if !result.local_port.empty() && !result.advertised_port.empty() {
 //|             mediator_.on_port_forwarded(result.advertised_port);
             // SAFETY: mediator_ outlives this object, as upstream
-            unsafe { (*self.mediator_).on_port_forwarded(result.advertised_port) };
+            unsafe { (*(*this).mediator_).on_port_forwarded(result.advertised_port) };
 //|             tr_logAddInfo(
 //|                 fmt::format(
 //|                     fmt::runtime(_("Mapped private port {private_port} to public port {public_port}")),
@@ -477,24 +486,24 @@ impl tr_port_forwarding_impl {
 //|             is_enabled,
 //|             do_check,
 //|             mediator_.incoming_peer_address().display_name());
-        self.upnp_state_ = tr_upnpPulse(
+        (*this).upnp_state_ = tr_upnpPulse(
             // [deviation: port_forwarding.005]
             // SAFETY: upnp_ is the live upnp object owned by this object, as upstream
-            unsafe { &mut *self.upnp_ },
+            unsafe { &mut *(*this).upnp_ },
             // SAFETY: mediator_ outlives this object, as upstream
-            unsafe { (*self.mediator_).advertised_peer_port() },
+            unsafe { (*(*this).mediator_).advertised_peer_port() },
             // SAFETY: mediator_ outlives this object, as upstream
-            unsafe { (*self.mediator_).local_peer_port() },
+            unsafe { (*(*this).mediator_).local_peer_port() },
             is_enabled,
             do_check,
             // SAFETY: mediator_ outlives this object, as upstream
-            unsafe { (*self.mediator_).incoming_peer_address() }.display_name__2(),
+            unsafe { (*(*this).mediator_).incoming_peer_address() }.display_name__2(),
         );
 //|
 //|         if (auto const new_state = state(); new_state != old_state)
 //|         {
         {
-            let new_state = self.state();
+            let new_state = (*this).state();
             if new_state != old_state {
 //|             tr_logAddInfo(
 //|                 fmt::format(

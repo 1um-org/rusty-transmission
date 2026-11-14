@@ -684,7 +684,8 @@ impl tr_lpd_impl {
 //|     {
 impl tr_lpd_impl {
     // [gap: enum non-type template parameter; u8 const generic]
-    fn initImpl<const ip_protocol: u8>(&mut self, event_base: *mut event_base) -> bool {
+    fn initImpl<const ip_protocol: u8>(&mut self, event_base: *mut event_base) -> bool
+    where tr_lpd_Af<ip_protocol>: tr_lpd__IfConstexprIpv6only + tr_lpd__IfConstexprJoin {
 //|         auto const opt_on = 1;
         let opt_on: i32 = 1;
 //|         auto& sock = mcast_sockets_[ip_protocol];
@@ -745,18 +746,16 @@ impl tr_lpd_impl {
 //|
 //|         if constexpr (ip_protocol == TR_AF_INET6)
 //|         {
-        // [gap: if constexpr on value; plain if on the const parameter]
-        if ip_protocol == TR_AF_INET6.0 {
+        // [deviation: tr_lpd.017]
+        if !<tr_lpd_Af<ip_protocol> as tr_lpd__IfConstexprIpv6only>::run(*sock) {
+            return false;
+        }
 //|             // must be done before binding on Linux
 //|             if (tr_make_listen_socket_ipv6only(sock) == -1)
 //|             {
-            if tr_make_listen_socket_ipv6only(*sock) == -1 {
 //|                 return false;
-                return false;
 //|             }
-            }
 //|         }
-        }
 //|
 //|         auto const mcast_sockaddr = tr_socket_address::from_string(McastSockAddr[ip_protocol]);
         let mcast_sockaddr = tr_socket_address::from_string(McastSockAddr[ip_protocol as usize]);
@@ -778,31 +777,22 @@ impl tr_lpd_impl {
 //|
 //|         if constexpr (ip_protocol == TR_AF_INET)
 //|         {
-        // [gap: if constexpr on value; plain if on the const parameter]
-        if ip_protocol == TR_AF_INET.0 {
+        // [deviation: tr_lpd.017]
+        if !<tr_lpd_Af<ip_protocol> as tr_lpd__IfConstexprJoin>::run(*sock, self, &opt_on, &mcast_ss, mcast_sslen) {
+            return false;
+        }
 //|             std::memcpy(&mcast_addr_, &mcast_ss, mcast_sslen);
-            // SAFETY: mcast_ss holds mcast_sslen bytes of a sockaddr_in, which fits in mcast_addr_.
-            unsafe { libc::memcpy(&mut self.mcast_addr_ as *mut libc::sockaddr_in as *mut c_void, &mcast_ss as *const libc::sockaddr_storage as *const c_void, mcast_sslen as usize) };
 //|
 //|             // we want to join that LPD multicast group
 //|             struct ip_mreq mcast_req = {};
-            // SAFETY: ip_mreq is plain C data for which all-zero is a valid value.
-            let mut mcast_req: libc::ip_mreq = unsafe { std::mem::zeroed() };
 //|             mcast_req.imr_multiaddr = mcast_addr_.sin_addr;
-            mcast_req.imr_multiaddr = self.mcast_addr_.sin_addr;
 //|             mcast_req.imr_interface = mediator_.bind_address(ip_protocol).addr.addr4;
-            // SAFETY: bind_address() for the IPv4 protocol returns the addr4 member; mediator_ outlives this object as in upstream.
-            mcast_req.imr_interface = unsafe { (*self.mediator_).bind_address(tr_address_type(ip_protocol)).addr.addr4 };
 //|
 //|             if (setsockopt(sock, IPPROTO_IP, IP_ADD_MEMBERSHIP, reinterpret_cast<char const*>(&mcast_req), sizeof(mcast_req)) ==
 //|                 -1)
 //|             {
-            // SAFETY: mcast_req is a live ip_mreq and setsockopt reads sizeof(ip_mreq) bytes from it.
-            if (unsafe { libc::setsockopt(*sock, libc::IPPROTO_IP, libc::IP_ADD_MEMBERSHIP, &mcast_req as *const libc::ip_mreq as *const c_void, std::mem::size_of::<libc::ip_mreq>() as libc::socklen_t) }) == -1 {
 //|                 return false;
-                return false;
 //|             }
-            }
 //|
 //|             // configure outbound multicast TTL
 //|             if (setsockopt(
@@ -812,12 +802,8 @@ impl tr_lpd_impl {
 //|                     reinterpret_cast<char const*>(&AnnounceScope),
 //|                     sizeof(AnnounceScope)) == -1)
 //|             {
-            // SAFETY: AnnounceScope is a constant i32 and setsockopt reads sizeof(int) bytes from it.
-            if (unsafe { libc::setsockopt(*sock, libc::IPPROTO_IP, libc::IP_MULTICAST_TTL, &tr_lpd_impl::AnnounceScope as *const i32 as *const c_void, std::mem::size_of::<i32>() as libc::socklen_t) }) == -1 {
 //|                 return false;
-                return false;
 //|             }
-            }
 //|
 //|             if (setsockopt(
 //|                     sock,
@@ -826,50 +812,29 @@ impl tr_lpd_impl {
 //|                     reinterpret_cast<char const*>(&mcast_req.imr_interface),
 //|                     sizeof(mcast_req.imr_interface)) == -1)
 //|             {
-            // SAFETY: mcast_req.imr_interface is a live in_addr and setsockopt reads sizeof(in_addr) bytes from it.
-            if (unsafe { libc::setsockopt(*sock, libc::IPPROTO_IP, libc::IP_MULTICAST_IF, &mcast_req.imr_interface as *const libc::in_addr as *const c_void, std::mem::size_of::<libc::in_addr>() as libc::socklen_t) }) == -1 {
 //|                 return false;
-                return false;
 //|             }
-            }
 //|
 //|             // needed to announce to BT clients on the same interface
 //|             if (setsockopt(sock, IPPROTO_IP, IP_MULTICAST_LOOP, reinterpret_cast<char const*>(&opt_on), sizeof(opt_on)) == -1)
 //|             {
-            // SAFETY: opt_on is a live i32 and setsockopt reads exactly sizeof(int) bytes from it.
-            if (unsafe { libc::setsockopt(*sock, libc::IPPROTO_IP, libc::IP_MULTICAST_LOOP, &opt_on as *const i32 as *const c_void, std::mem::size_of::<i32>() as libc::socklen_t) }) == -1 {
 //|                 return false;
-                return false;
 //|             }
-            }
 //|         }
-        } else {
 //|         else // TR_AF_INET6
 //|         {
 //|             std::memcpy(&mcast6_addr_, &mcast_ss, mcast_sslen);
-            // SAFETY: mcast_ss holds mcast_sslen bytes of a sockaddr_in6, which fits in mcast6_addr_.
-            unsafe { libc::memcpy(&mut self.mcast6_addr_ as *mut libc::sockaddr_in6 as *mut c_void, &mcast_ss as *const libc::sockaddr_storage as *const c_void, mcast_sslen as usize) };
 //|
 //|             // we want to join that LPD multicast group
 //|             struct ipv6_mreq mcast_req = {};
-            // SAFETY: ipv6_mreq is plain C data for which all-zero is a valid value.
-            let mut mcast_req: libc::ipv6_mreq = unsafe { std::mem::zeroed() };
 //|             mcast_req.ipv6mr_multiaddr = mcast6_addr_.sin6_addr;
-            mcast_req.ipv6mr_multiaddr = self.mcast6_addr_.sin6_addr;
 //|             mcast_req.ipv6mr_interface = mediator_.bind_address(ip_protocol).to_interface_index().value_or(0);
-            // SAFETY: mediator_ outlives this object as in upstream.
-            mcast_req.ipv6mr_interface = unsafe { (*self.mediator_).bind_address(tr_address_type(ip_protocol)) }.to_interface_index().unwrap_or(0);
 //|
 //|             if (setsockopt(sock, IPPROTO_IPV6, IPV6_JOIN_GROUP, reinterpret_cast<char const*>(&mcast_req), sizeof(mcast_req)) ==
 //|                 -1)
 //|             {
-            // [deviation: tr_lpd.011]
-            // SAFETY: mcast_req is a live ipv6_mreq and setsockopt reads sizeof(ipv6_mreq) bytes from it.
-            if (unsafe { libc::setsockopt(*sock, libc::IPPROTO_IPV6, libc::IPV6_ADD_MEMBERSHIP, &mcast_req as *const libc::ipv6_mreq as *const c_void, std::mem::size_of::<libc::ipv6_mreq>() as libc::socklen_t) }) == -1 {
 //|                 return false;
-                return false;
 //|             }
-            }
 //|
 //|             // configure outbound multicast TTL
 //|             if (setsockopt(
@@ -879,12 +844,8 @@ impl tr_lpd_impl {
 //|                     reinterpret_cast<char const*>(&AnnounceScope),
 //|                     sizeof(AnnounceScope)) == -1)
 //|             {
-            // SAFETY: AnnounceScope is a constant i32 and setsockopt reads sizeof(int) bytes from it.
-            if (unsafe { libc::setsockopt(*sock, libc::IPPROTO_IPV6, libc::IPV6_MULTICAST_HOPS, &tr_lpd_impl::AnnounceScope as *const i32 as *const c_void, std::mem::size_of::<i32>() as libc::socklen_t) }) == -1 {
 //|                 return false;
-                return false;
 //|             }
-            }
 //|
 //|             if (setsockopt(
 //|                     sock,
@@ -893,29 +854,21 @@ impl tr_lpd_impl {
 //|                     reinterpret_cast<char const*>(&mcast_req.ipv6mr_interface),
 //|                     sizeof(mcast_req.ipv6mr_interface)) == -1)
 //|             {
-            // SAFETY: mcast_req.ipv6mr_interface is a live u32 and setsockopt reads its size from it.
-            if (unsafe { libc::setsockopt(*sock, libc::IPPROTO_IPV6, libc::IPV6_MULTICAST_IF, &mcast_req.ipv6mr_interface as *const u32 as *const c_void, std::mem::size_of::<u32>() as libc::socklen_t) }) == -1 {
 //|                 return false;
-                return false;
 //|             }
-            }
 //|
 //|             // needed to announce to BT clients on the same interface
 //|             if (setsockopt(sock, IPPROTO_IPV6, IPV6_MULTICAST_LOOP, reinterpret_cast<char const*>(&opt_on), sizeof(opt_on)) ==
 //|                 -1)
 //|             {
-            // SAFETY: opt_on is a live i32 and setsockopt reads exactly sizeof(int) bytes from it.
-            if (unsafe { libc::setsockopt(*sock, libc::IPPROTO_IPV6, libc::IPV6_MULTICAST_LOOP, &opt_on as *const i32 as *const c_void, std::mem::size_of::<i32>() as libc::socklen_t) }) == -1 {
 //|                 return false;
-                return false;
 //|             }
-            }
 //|         }
-        }
 //|
 //|         events_[ip_protocol].reset(event_new(event_base, sock, EV_READ | EV_PERSIST, event_callback<ip_protocol>, this));
-        // SAFETY: event_base is a live event_base and *sock a valid socket; the event receives this object as user data, which outlives it (libevent contract).
-        self.events_[ip_protocol as usize] = evhelpers::event_unique_ptr::new(unsafe { event_new(event_base, *sock, (EV_READ | EV_PERSIST) as i16, Some(Self::event_callback::<ip_protocol>), self as *mut Self as *mut c_void) });
+        // [deviation: tr_lpd.017]
+        // SAFETY: event_base is a live event_base and the socket is a valid one; the event receives this object as user data, which outlives it (libevent contract).
+        self.events_[ip_protocol as usize] = evhelpers::event_unique_ptr::new(unsafe { event_new(event_base, self.mcast_sockets_[ip_protocol as usize], (EV_READ | EV_PERSIST) as i16, Some(Self::event_callback::<ip_protocol>), self as *mut Self as *mut c_void) });
 //|         event_add(events_[ip_protocol].get(), nullptr);
         // SAFETY: events_[ip_protocol] holds the event created just above; a null timeout means no timer; libevent contract.
         unsafe { event_add(self.events_[ip_protocol as usize].get(), std::ptr::null()) };
@@ -928,6 +881,90 @@ impl tr_lpd_impl {
         return true;
 //|     }
     } }
+
+// [deviation: tr_lpd.017]
+// Glue for the two `if constexpr` blocks of initImpl (classes-ctors.md, D-072(1)): one trait per block, one impl per instantiation (TR_AF_INET, TR_AF_INET6). The `//|` lines of the blocks stay in initImpl; run() returns false where the upstream block returns false.
+struct tr_lpd_Af<const P: u8>;
+trait tr_lpd__IfConstexprIpv6only {
+    fn run(sock: tr_socket_t) -> bool;
+}
+impl tr_lpd__IfConstexprIpv6only for tr_lpd_Af<{ TR_AF_INET.0 }> {
+    fn run(_sock: tr_socket_t) -> bool {
+        return true;
+    }
+}
+impl tr_lpd__IfConstexprIpv6only for tr_lpd_Af<{ TR_AF_INET6.0 }> {
+    fn run(sock: tr_socket_t) -> bool {
+            if tr_make_listen_socket_ipv6only(sock) == -1 {
+                return false;
+            }
+        return true;
+    }
+}
+trait tr_lpd__IfConstexprJoin {
+    fn run(sock: tr_socket_t, this: &mut tr_lpd_impl, opt_on: &i32, mcast_ss: &libc::sockaddr_storage, mcast_sslen: libc::socklen_t) -> bool;
+}
+impl tr_lpd__IfConstexprJoin for tr_lpd_Af<{ TR_AF_INET.0 }> {
+    fn run(sock: tr_socket_t, this: &mut tr_lpd_impl, opt_on: &i32, mcast_ss: &libc::sockaddr_storage, mcast_sslen: libc::socklen_t) -> bool {
+        let opt_on = *opt_on;
+        let mcast_ss = *mcast_ss;
+            // SAFETY: mcast_ss holds mcast_sslen bytes of a sockaddr_in, which fits in mcast_addr_.
+            unsafe { libc::memcpy(&mut this.mcast_addr_ as *mut libc::sockaddr_in as *mut c_void, &mcast_ss as *const libc::sockaddr_storage as *const c_void, mcast_sslen as usize) };
+            // SAFETY: ip_mreq is plain C data for which all-zero is a valid value.
+            let mut mcast_req: libc::ip_mreq = unsafe { std::mem::zeroed() };
+            mcast_req.imr_multiaddr = this.mcast_addr_.sin_addr;
+            // SAFETY: bind_address() for the IPv4 protocol returns the addr4 member; mediator_ outlives this object as in upstream.
+            mcast_req.imr_interface = unsafe { (*this.mediator_).bind_address(TR_AF_INET).addr.addr4 };
+            // SAFETY: mcast_req is a live ip_mreq and setsockopt reads sizeof(ip_mreq) bytes from it.
+            if (unsafe { libc::setsockopt(sock, libc::IPPROTO_IP, libc::IP_ADD_MEMBERSHIP, &mcast_req as *const libc::ip_mreq as *const c_void, std::mem::size_of::<libc::ip_mreq>() as libc::socklen_t) }) == -1 {
+                return false;
+            }
+            // SAFETY: AnnounceScope is a constant i32 and setsockopt reads sizeof(int) bytes from it.
+            if (unsafe { libc::setsockopt(sock, libc::IPPROTO_IP, libc::IP_MULTICAST_TTL, &tr_lpd_impl::AnnounceScope as *const i32 as *const c_void, std::mem::size_of::<i32>() as libc::socklen_t) }) == -1 {
+                return false;
+            }
+            // SAFETY: mcast_req.imr_interface is a live in_addr and setsockopt reads sizeof(in_addr) bytes from it.
+            if (unsafe { libc::setsockopt(sock, libc::IPPROTO_IP, libc::IP_MULTICAST_IF, &mcast_req.imr_interface as *const libc::in_addr as *const c_void, std::mem::size_of::<libc::in_addr>() as libc::socklen_t) }) == -1 {
+                return false;
+            }
+            // SAFETY: opt_on is a live i32 and setsockopt reads exactly sizeof(int) bytes from it.
+            if (unsafe { libc::setsockopt(sock, libc::IPPROTO_IP, libc::IP_MULTICAST_LOOP, &opt_on as *const i32 as *const c_void, std::mem::size_of::<i32>() as libc::socklen_t) }) == -1 {
+                return false;
+            }
+        return true;
+    }
+}
+impl tr_lpd__IfConstexprJoin for tr_lpd_Af<{ TR_AF_INET6.0 }> {
+    fn run(sock: tr_socket_t, this: &mut tr_lpd_impl, opt_on: &i32, mcast_ss: &libc::sockaddr_storage, mcast_sslen: libc::socklen_t) -> bool {
+        let opt_on = *opt_on;
+        let mcast_ss = *mcast_ss;
+            // SAFETY: mcast_ss holds mcast_sslen bytes of a sockaddr_in6, which fits in mcast6_addr_.
+            unsafe { libc::memcpy(&mut this.mcast6_addr_ as *mut libc::sockaddr_in6 as *mut c_void, &mcast_ss as *const libc::sockaddr_storage as *const c_void, mcast_sslen as usize) };
+            // SAFETY: ipv6_mreq is plain C data for which all-zero is a valid value.
+            let mut mcast_req: libc::ipv6_mreq = unsafe { std::mem::zeroed() };
+            mcast_req.ipv6mr_multiaddr = this.mcast6_addr_.sin6_addr;
+            // SAFETY: mediator_ outlives this object as in upstream.
+            mcast_req.ipv6mr_interface = unsafe { (*this.mediator_).bind_address(TR_AF_INET6) }.to_interface_index().unwrap_or(0);
+            // [deviation: tr_lpd.011]
+            // SAFETY: mcast_req is a live ipv6_mreq and setsockopt reads sizeof(ipv6_mreq) bytes from it.
+            if (unsafe { libc::setsockopt(sock, libc::IPPROTO_IPV6, libc::IPV6_ADD_MEMBERSHIP, &mcast_req as *const libc::ipv6_mreq as *const c_void, std::mem::size_of::<libc::ipv6_mreq>() as libc::socklen_t) }) == -1 {
+                return false;
+            }
+            // SAFETY: AnnounceScope is a constant i32 and setsockopt reads sizeof(int) bytes from it.
+            if (unsafe { libc::setsockopt(sock, libc::IPPROTO_IPV6, libc::IPV6_MULTICAST_HOPS, &tr_lpd_impl::AnnounceScope as *const i32 as *const c_void, std::mem::size_of::<i32>() as libc::socklen_t) }) == -1 {
+                return false;
+            }
+            // SAFETY: mcast_req.ipv6mr_interface is a live u32 and setsockopt reads its size from it.
+            if (unsafe { libc::setsockopt(sock, libc::IPPROTO_IPV6, libc::IPV6_MULTICAST_IF, &mcast_req.ipv6mr_interface as *const u32 as *const c_void, std::mem::size_of::<u32>() as libc::socklen_t) }) == -1 {
+                return false;
+            }
+            // SAFETY: opt_on is a live i32 and setsockopt reads exactly sizeof(int) bytes from it.
+            if (unsafe { libc::setsockopt(sock, libc::IPPROTO_IPV6, libc::IPV6_MULTICAST_LOOP, &opt_on as *const i32 as *const c_void, std::mem::size_of::<i32>() as libc::socklen_t) }) == -1 {
+                return false;
+            }
+        return true;
+    }
+}
 //|
 //|     /**
 //|     * @brief Processing of timeout notifications and incoming data on the socket
@@ -1338,7 +1375,7 @@ impl tr_lpd_impl {
 //|     static auto constexpr MaxIncomingPerUpkeep = std::chrono::duration_cast<std::chrono::seconds>(DosInterval).count() *
 //|         MaxIncomingPerSecond;
 impl tr_lpd_impl {
-    // [gap: duration_cast of DosInterval in a constant; the 5 s of DosInterval is written out]
+    // [gap: duration_cast of DosInterval in a constant; shim::duration_cast is generic and not const-callable on stable (D-072(2)); the 5 s of DosInterval is written out and must be re-derived if DosInterval changes; shim follow-up: non-generic const fn for seconds]
     const MaxIncomingPerUpkeep: i64 = 5 * (Self::MaxIncomingPerSecond as i64);
 }
 //|     size_t messages_received_since_upkeep_ = 0U; // throw away messages after this number exceeds MaxIncomingPerUpkeep
