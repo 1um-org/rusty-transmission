@@ -15,3 +15,10 @@ VC3c-1:
 
 DEV ids new: cache.005, inout.006, verify.004.
 Evidence: ci-logs/ci-run-p2w3-RF3c-3.log ends CI PASSED; ci-logs/pass-compare-p2w3-RF3c-3.txt 274/274.
+
+## RF3c-4
+
+- verify.rs worker pin (VR3c major): done. `new()` returns `*mut tr_verify_worker` via `Box::into_raw`; `Drop` replaced by `unsafe fn destructor(this)` that waits with field places and reclaims the Box; `Default` removed (no users). DEV verify.005.
+- Set-rebuild gap reason recorded in the gap tag and DEV verify.004: done.
+- UPSTREAM_BUGS.md UB-inout-001: severity moved to its own `- severity: minor` line: done.
+Evidence: ci-logs/ci-run-p2w3-RF3c-4.log (CI PASSED), ci-logs/pass-compare-p2w3-RF3c-4.txt (274/274).

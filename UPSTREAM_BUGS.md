@@ -600,6 +600,7 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 - rust: crates/libtransmission/src/inout.rs (anchor: `// [upstream-bug: UB-inout-001]`, above the write_entire_buf and read_entire_buf calls)
 - kind: other
 - what: read_entire_buf and write_entire_buf return a bool that read_or_write_bytes discards (inout.cc:155, 160).
-- why-bug: tr_sys_file_read_at (file-posix.cc:682-695) returns false with no error when it transfers 0 bytes (error is set only on -1). A short transfer at EOF is therefore not reported, and the call returns with the buffer holding stale contents for the missing bytes, silently (minor severity).
+- why-bug: tr_sys_file_read_at (file-posix.cc:682-695) returns false with no error when it transfers 0 bytes (error is set only on -1). A short transfer at EOF is therefore not reported, and the call returns with the buffer holding stale contents for the missing bytes, silently.
+- severity: minor
 - translated-as: faithful behaviour
 - status: open (needs confirmation)

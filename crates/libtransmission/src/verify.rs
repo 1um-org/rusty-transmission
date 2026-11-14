@@ -78,8 +78,9 @@ pub trait tr_verify_worker__Mediator {
 //|
 //|     tr_verify_worker() = default;
 impl tr_verify_worker {
-    pub fn new() -> Self {
-        Self {
+    // [deviation: verify.005]
+    pub fn new() -> *mut tr_verify_worker {
+        Box::into_raw(Box::new(Self {
             verify_mutex_: shim::Mutex::new(),
             todo_: std::collections::BTreeSet::new(),
             current_node_: None,
@@ -87,12 +88,7 @@ impl tr_verify_worker {
             stop_current_: std::sync::atomic::AtomicBool::new(false),
             stop_current_cv_: shim::Condvar::new(),
             sleep_per_seconds_during_verify_: shim::milliseconds::zero(),
-        }
-    }
-}
-impl Default for tr_verify_worker {
-    fn default() -> Self {
-        Self::new()
+        }))
     }
 }
 //|     ~tr_verify_worker();
@@ -609,7 +605,7 @@ impl tr_verify_worker {
 //|                  [&info_hash](auto const& node) { return node.matches(info_hash); });
 //|              iter != std::end(todo_))
 //|     {
-            // [gap: std::set erase by find iterator; the set is rebuilt without the match]
+            // [gap: std::set erase by find iterator; the set is rebuilt without the match; kept because BTreeSet has no erase-by-iterator and the rebuild keeps first-match semantics and Ord order]
             let mut kept = std::collections::BTreeSet::new();
             let mut found = false;
             // SAFETY: as above; todo_ is only used under verify_mutex_, held here.
@@ -634,27 +630,35 @@ impl tr_verify_worker {
 //|
 //| tr_verify_worker::~tr_verify_worker()
 //| {
-impl Drop for tr_verify_worker {
-    fn drop(&mut self) {
+impl tr_verify_worker {
+    // [deviation: verify.005]
+    // SAFETY: this came from tr_verify_worker::new (Box::into_raw) and is not used after this call; no whole-object &mut is held while waiting for the detached thread.
+    pub unsafe fn destructor(this: *mut tr_verify_worker) {
 //|     {
         {
 //|         auto const lock = std::scoped_lock{ verify_mutex_ };
-            let lock = self.verify_mutex_.lock();
+            // SAFETY: this is live (see the function note); the guard borrows only the mutex field.
+            let lock = unsafe { (*this).verify_mutex_.lock() };
 //|         stop_current_ = true;
-            self.stop_current_.store(true, std::sync::atomic::Ordering::SeqCst);
+            // SAFETY: as above.
+            unsafe { (*this).stop_current_.store(true, std::sync::atomic::Ordering::SeqCst) };
 //|         todo_.clear();
-            self.todo_.clear();
+            // SAFETY: as above; todo_ is only used under verify_mutex_, held here.
+            unsafe { (*this).todo_.clear() };
 //|     }
         }
 //|
 //|     while (verify_thread_id_.has_value())
 //|     {
-        while self.verify_thread_id_.is_some() {
+        // SAFETY: as above.
+        while unsafe { (*this).verify_thread_id_.is_some() } {
 //|         std::this_thread::sleep_for(20ms);
             shim::sleep_for(shim::milliseconds(20));
 //|     }
         }
 //| }
+        // SAFETY: the thread has finished with the worker; reclaim the allocation made by new.
+        drop(unsafe { Box::from_raw(this) });
     }
 }
 //|
