@@ -1,6 +1,6 @@
 # RULEBOOK: C++ to Rust translation rules
 
-**Version 0.3 (Phase 1).** Expanded from PLAN §3. Phase 1 (pilot) revises it. After Phase 1 only the orchestrator changes it (see §13).
+**Version 1.0 (Phase 1 exit).** Expanded from PLAN §3. 1.0 is the Phase 1 exit version; later changes follow §13 (only the orchestrator changes it).
 
 **Audience:** translator agents, test-translator agents, build-fix agents and reviewers. Follow it mechanically. Where a rule says "exactly one mapping", do not choose another, even if it is nicer Rust. If no rule covers a construct, translate it as closely as you can, tag the place `// [gap: <what is missing>]`, and carry on. The orchestrator collects `[gap:` tags for the next revision. A gap is not a deviation.
 
@@ -19,7 +19,7 @@
 9. Tests (gtest)
 10. Worked example (`error.h` / `error.cc` / `error-test.cc`)
 11. Shim contract (hand-written support code that translated code calls)
-12. Open questions for the Phase 1 pilot
+12. Resolved questions (Phase 1) and open items for Phase 2
 13. Change control
 
 ---
@@ -109,7 +109,7 @@ Not translated, and not given a `.rs` file (the ledger marks them "skipped: out 
 #![allow(dead_code, unused_variables, unused_assignments, unused_mut, unused_imports)]
 #![allow(unused_parens, unused_braces, unused_unsafe, unused_macros, unused_comparisons)]
 #![allow(unreachable_code, unreachable_patterns, irrefutable_let_patterns)]
-#![allow(static_mut_refs, private_interfaces, private_bounds, mismatched_lifetime_syntaxes, non_local_definitions)]
+#![allow(static_mut_refs, private_interfaces, private_bounds, mismatched_lifetime_syntaxes, non_local_definitions, unused_must_use)]
 #![allow(clippy::all, clippy::pedantic, clippy::nursery)]
 #![allow(unsafe_op_in_unsafe_fn)]
 #![recursion_limit = "1024"]   // the 712-enumerator chain in quark.h needs more than 512
@@ -203,6 +203,8 @@ Tooling: `OVERLOADS.tsv` (`module<TAB>scope<TAB>name<TAB>ordinal<TAB>signature`)
 | nested types `A::B` (class, struct, enum, alias) | module-level item named `A__B` (`tr_port_forwarding::Mediator` becomes `tr_port_forwarding__Mediator`). Deeper nesting is `A__B__C`. Qualified uses `A::B` are written `A__B`. |
 | `using Alias = Type;` / `typedef` | `pub type Alias = Type;` (nested: `A__Alias`) |
 
+When a file module and a nested namespace share a name (`benc.rs` containing `pub mod benc`), callers write `use crate::benc::benc;` (rule-mandated, like the same-name struct rule).
+
 Using `A::member` (static member, enumerator, nested static function) is written `A::member`, resolved by the `impl A` block or enum of that name.
 
 ### 2.4 Rust keywords and reserved words
@@ -228,7 +230,7 @@ Same types, same functions, same order, same control flow. Specifically:
 - No "while I'm here" fixes: not for bugs, not for UB, not for missing checks, not for typos in messages or comments.
 - No changed algorithms, even where Rust has a better library call, unless a rule in this book maps it (e.g. `std::sort`).
 - No added logging, no removed logging, no changed log text.
-- An upstream bug or undefined-behaviour site is translated to the behaviour a typical Linux x86_64/arm64 build gives, as far as Rust allows, and logged (§3.2). Where the typical behaviour cannot be reproduced (an out-of-bounds read), translate to the Rust operation that panics and log it as an upstream bug with `status: panics`.
+- An upstream bug or undefined-behaviour site is translated to the behaviour a typical Linux x86_64/arm64 build gives, as far as Rust allows, and logged (§3.2). Where the typical behaviour cannot be reproduced (an out-of-bounds read), translate to the Rust operation that panics and log it as an upstream bug with `status: panics`. An upstream buffer overflow (writing past a fixed buffer, e.g. `variant-benc.cc` `write_real`) is translated so Rust panics at the overflow; an explicit `assert!` on the length before the copy is allowed as the panicking form (`translated-as: panics`).
 
 ### 3.2 `UPSTREAM_BUGS.md`
 
@@ -328,7 +330,7 @@ Example (`error.h:25`): `[[nodiscard]] constexpr auto code() const noexcept { re
 
 ### R4.5 Interfaces, inheritance, virtual functions, Mediators
 
-**Abstract interface classes** (no data members, all non-static members virtual or inline helpers; e.g. every `Mediator`, `Timer`, `TimerMaker`, `tr_port_forwarding`, `tr_announcer_udp`, `benc::Handler`) become a **trait** with the class's own name (nested: `A__B`, §2.3).
+**Abstract interface classes** (no data members, all non-static members virtual or inline helpers, even when other classes derive from them, which then implement the trait per parts 1 and 2 below; e.g. every `Mediator`, `Timer`, `TimerMaker`, `tr_port_forwarding`, `tr_announcer_udp`, `benc::Handler`) become a **trait** with the class's own name (nested: `A__B`, §2.3).
 
 | C++ member | Rust trait item |
 |---|---|
@@ -411,13 +413,13 @@ Other Mediators: `tr_announcer_udp::Mediator` (`announcer.h:138`), `tr_handshake
 
 A type alias or nested type referenced as `Mediator::TorrentInfo` (`handshake-test.cc:150`) is `tr_handshake__Mediator__TorrentInfo` (nested in a nested type).
 
-**Concrete (data-bearing) polymorphic base classes** (`struct tr_peer` with virtual functions and data, `peer-common.h:204`; `tr_peerMsgs`, `tr_webseed`, `BaseWatchdir`):
+**Concrete (data-bearing) polymorphic base classes** (the `X__virtual` + `base` field pattern is only for classes with data members; `struct tr_peer` with virtual functions and data, `peer-common.h:204`; `tr_peerMsgs`, `tr_webseed`, `BaseWatchdir`):
 
 - Data and non-virtual members: a struct `tr_peer` (R4.2, R4.3).
 - Virtual members: a trait named `tr_peer__virtual`, with a required `fn base(&self) -> &tr_peer;` and `fn base_mut(&mut self) -> &mut tr_peer;`, then the virtual functions (pure: required; with body: provided).
 - A derived class `D : public tr_peer` is a struct whose **first field is `base: tr_peer`** (R4.2.8) with `impl tr_peer__virtual for D`.
 - Pointers and references to `tr_peer` are `*mut dyn tr_peer__virtual` / `&mut dyn tr_peer__virtual`. Non-virtual members called through such a pointer go through `base()`/`base_mut()` (`p->has_piece(i)` is `(*p).base().has_piece(i)`); virtual members are called directly on the trait object.
-- `static_cast<Derived*>(basep)` downcasts are tagged `// [gap: downcast of polymorphic base]` until the Phase 1 decision (§12 Q6).
+- `static_cast<Derived*>(basep)` on a `*mut dyn X__virtual` is `basep as *mut Derived` (fat-to-thin cast keeps the data pointer; SAFETY note: the object is a `Derived`, as upstream assumes). `dynamic_cast` is a trait method `fn as_any(&self) -> &dyn Any` (plus `as_any_mut`) added to the `X__virtual` trait only where upstream uses `dynamic_cast` (§12 Q6).
 
 ### R4.6 Templates
 
@@ -434,10 +436,12 @@ A type alias or nested type referenced as `Mediator::TorrentInfo` (`handshake-te
 - **`if constexpr` on a type:** one glue trait with one impl per instantiation (impls may sit inside fn bodies).
 - **Variable templates** (`template<class T> constexpr bool X_v`) are a glue trait with an associated const.
 - **`std::apply`** over a tuple is a glue trait implemented for the tuple arities used (up to 16).
-- **Generic static data members** (one per instantiation) are a `shim::TypeMap` keyed by `TypeId`.
+- **Generic static data members** (one per instantiation) use `shim::TypeMap` keyed by `TypeId` (not a hand-rolled map; R4.17, §11).
 - **Other variadic templates** (`template<typename... Args>`, `observable.h:69`, `peer-mgr.h:282`) become a `macro_rules!` with the same name when they forward arguments, or a generic over a tuple type `Args` when they store them (`SimpleObservable<Args...>` is `SimpleObservable<Args>` where `Args` is the tuple of the pack, and the callback type is `Box<dyn FnMut(Args)>`).
 - **Explicit specialisation** `template<> struct fmt::formatter<tr_interned_string>` (`interned-string.h:171`) is `impl fmt::Display for tr_interned_string` (§5.1).
 - `static_assert(std::is_integral_v<T> …)` in a template: R4.20.
+- A base class from a replaced C++ library (`rapidjson::BaseReaderHandler<>`) becomes the shim's trait (a `replaced-library` deviation).
+- A `static_assert(std::is_base_of_v<…>)` that guards an unsafe cast becomes a trait bound when Rust can express it; otherwise the cast site's SAFETY note names the `static_assert` it relies on.
 
 ### R4.7 Destructors and RAII
 
@@ -458,7 +462,7 @@ A constructor is `pub fn new…(…) -> Self` (names §2.2), as the sole functio
 
 Delegating constructors (`: tr_interned_string{ std::string_view{…} }`, `interned-string.h:33`) call the other `new…` and bind it: `let mut this = Self::new__N(…);` and the body continues.
 
-- **`= default` default constructor** (`tr_error() = default;`, `error.h:17`) and the **implicit default constructor** of a class that upstream default-constructs (§2.2): `pub fn new() -> Self { Self {…defaults…} }`, plus a glue `impl Default for X { fn default() -> Self { Self::new() } }`; the implicit one is emitted at the class's `};` after the struct. Glue impls have no `//|` line of their own and are not deviations.
+- **`= default` default constructor** (`tr_error() = default;`, `error.h:17`) and the **implicit default constructor** of a class that upstream default-constructs (§2.2): `pub fn new() -> Self { Self {…defaults…} }` (`new()` holds the struct literal), plus a glue `impl Default for X { fn default() -> Self { Self::new() } }` (`Default` delegates to `new()`, never the reverse); the implicit one is emitted at the class's `};` after the struct. Glue impls have no `//|` line of their own and are not deviations.
 - **Constructors with no body and no mem-inits** are still emitted.
 - **Aggregate/brace initialisation** `auto x = Foo{ a, b };` of a struct without a constructor is a struct literal `Foo { first_field: a, second_field: b }` in declaration order. Omitted trailing members take their default member initialiser or zero. `Foo{}` or `Foo x = {};` is the all-defaults literal. `auto x = size_t{};` is `0usize`; `auto x = std::string{};` is `Vec::new()`; `auto x = std::vector<T>{};` is `Vec::new()`.
 - **Copy and move constructors** without a body (`= default`) are not translated as functions: a copyable class derives `Clone` (R4.2.3); copy is `.clone()` (R4.9). `= delete` ones are tagged and ignored. A user-defined copy constructor with a body is `impl Clone for X { fn clone(&self) -> Self { … } }` holding the translated body, at the constructor's position (R4.9 for assignment and move).
@@ -487,7 +491,7 @@ Delegating constructors (`: tr_interned_string{ std::string_view{…} }`, `inter
 - `auto const [a, b] = f();` (`announcer.cc:170`) is `let (a, b) = f();`.
 - `if (init; cond)` (`peer-mgr.cc:936`, `if (auto it = …; it != end)`) is `{ let it = …; if cond { … } }` with the optional `else` inside the same block.
 - **`for (init; cond; inc)`** is always: `{ init; while cond { body; inc } }`. If the loop body contains `continue`, wrap the body: `while cond { 'cont: { body… (continue → break 'cont) } inc }` (labels unique per function).
-- **range-for:** `for (auto const& x : c)` is `for x in c.iter()`; `for (auto& x : c)` is `for x in c.iter_mut()`; `for (auto x : c)` (by value, `Copy` elements) is `for x in c.iter().copied()` (clone otherwise); `for (auto const [k, v] : m)` is `for (k, v) in m.iter()`. Containers that are `Vec`, array, `BTreeMap`, `BTreeSet`, `HashMap`, `VecDeque` as per R4.15.
+- **range-for:** `for (auto const& x : c)` is `for x in c.iter()`; `for (auto& x : c)` is `for x in c.iter_mut()`; `for (auto x : c)` (by value, `Copy` elements) is `for x in c.iter().copied()` (clone otherwise); `for (auto const [k, v] : m)` is `for (k, v) in m.iter()`. A translated container class used in a range-for (`for (auto const& [k, v] : map)` over `tr_variant::Map`) gets glue `iter()`/`iter_mut()` on the class, emitted after the struct (rule-mandated); callers never reach into private storage. Containers that are `Vec`, array, `BTreeMap`, `BTreeSet`, `HashMap`, `VecDeque` as per R4.15.
 - **`while`**, **`do { } while (c);`** is `loop { body; if !(c) { break; } }`, with `continue` handled as in `for`.
 - **`switch`**:
   - No fallthrough: `match v { A => {…} B | C => {…} _ => {…} }` where each `case X:` label is a pattern (enumerators and constants are `const`s), empty-body label groups are joined with `|`, a trailing `break;` is dropped, `default:` is `_ =>`. A mid-body `break;` is `break 'sw;` and the `match` is wrapped in `'sw: { … }`.
@@ -510,6 +514,7 @@ let __c: i32 = match io.priority() { TR_PRI_HIGH => 0, TR_PRI_NORMAL => 1, TR_PR
 - `&&`, `||`, `!` between booleans are the same. Bitwise `&`, `|`, `^`, `~` are `&`, `|`, `^`, `!` (R4.18).
 - **Local macros** are R4.22.
 - **Lambdas** are R4.16.
+- `ASSERT_NE(p, nullptr)`/`EXPECT_NE` on an accessor that returns `Option` (R4.13) is `ASSERT_TRUE!(p.is_some())` (rule-mandated, same strength).
 - **`return;` inside `void` functions** is `return;`.
 - **`[[maybe_unused]] auto const val = …;`** is `let val = …;`.
 
@@ -563,7 +568,7 @@ Decide by this ordered list. The first matching row wins.
 | **parameter** `T*` / `T const*` that is only forwarded to a callee whose parameter is `Option<&…>` | `Option<&mut T>` / `Option<&T>` |
 | **parameter** `T*` / `T const*` that the function only dereferences (`*p`, `p->`) or forwards, and never indexes, advances, stores or compares | `&mut T` / `&T`; the `&x` argument is `&mut x` / `&x` |
 | `T**` parameter (an output pointer to a pointer, `tr_variant** setme`) | `&mut *mut T` |
-| **returned** `T*` that callers test for null (`tr_variant::get_if`, `find_if`) | `Option<&mut T>` / `Option<&T>` (this row wins over "returned" in the last row) |
+| **returned** `T*` from the `tr_variant`-style accessor templates whose callers write `if (auto* x = v.get_if<T>())` (`get_if`, `find_if`, `value_if`) | `Option<&mut T>` / `Option<&T>` (this row wins over "returned" in the last row). Every other returned pointer stays raw. |
 | any other pointer: **indexed or advanced** (`p[i]`, `p + n`, `++p`), stored in a field, returned, a local, `T*` in a container, a pointer-and-length pair | `*mut T` / `*const T` (R4.1 for `char`/`void`) |
 | `T* const`, `T const* const` | same as `T*`, `T const*` |
 | function pointer type (`void (*)(void*)`) | R4.16 |
@@ -572,6 +577,7 @@ Notes:
 
 - The Rust signature of an already translated function is authoritative at call sites. Do not re-decide for a callee.
 - **Pointer-and-length pairs** (`uint8_t const* raw, size_t byte_count`, `bitfield.h:63`) stay as two parameters `raw: *const u8, byte_count: usize`. They are not converted to slices (§12 Q4); a slice built from such a pair uses `shim::slice_from_raw_parts` (R4.15).
+- **`const` overloads that delegate through `const_cast<X*>(this)`:** the Rust `&self` method must not create `&mut` from `&self`. Mark the site `// [gap: const_cast this]` and list it; Phase 4 Miri decides (known sites: `variant.rs` `find__2`, `find_if__2`, `get_if__2`, `get_if__4`, `value_if__2`; §7).
 - Operations on raw pointers: `p[i]` is `*p.add(i)` (index via `usize`), `p + n` is `p.add(n)`, `p - q` is `p.offset_from(q)`, `++p` is `p = p.add(1)`, `*p` is `*p`, `p->x` is `(*p).x`, `p == nullptr` is `p.is_null()`. All inside `unsafe { }` with a SAFETY note (§7).
 - `reinterpret_cast<T*>(p)`, `const_cast<T*>(p)`, `static_cast<T*>(p)` between pointer types: `p as *mut T` (or `*const T`).
 - `sizeof(x)` is `std::mem::size_of::<T>()` (use `size_of_val(&x)` for a value, `std::mem::size_of_val(&*p)` for `sizeof(*p)`); `alignof` is `std::mem::align_of::<T>()`.
@@ -695,7 +701,7 @@ Notes:
 | namespace-scope `constexpr`/`const` with a literal or const-evaluable initialiser (`inline constexpr auto TrLogMaxQueueLength = 10000U;` `log.h:71`; `auto inline constexpr TrAnnounceTimeoutSec = std::chrono::seconds{ 45 };` `announcer-common.h:180`) | `pub const NAME: T = value;` (`std::chrono::seconds{45}` is `seconds(45)`, a `const fn` of the shim) |
 | `static auto constexpr` member (`handshake.h:320` `HandshakeTimeoutSec`) | `pub const NAME: T` as an associated const in `impl Class`, (declared at the member's line, own `impl` block) |
 | constants whose initialiser Rust cannot evaluate at compile time | `pub static NAME: shim::Global<T> = shim::Global::new(\|\| init);` accessed `unsafe { NAME.get() }` |
-| mutable global, static member, function-local `static` (`static inline auto dh_pool = small::max_size_vector<DH, …>{};` `handshake.h:263`; `static auto* const counts = new small::map<…>{};` `log.cc:278`; `static auto map = …` function-local, `rpcimpl.cc:2058`) | `static NAME: shim::Global<T> = shim::Global::new(\|\| init);` (function-local ones are declared inside the fn; a static data member is a module-level static named `Class__NAME`, and `Class::NAME` is written `Class__NAME`); accessed `unsafe { NAME.get() }` returning `&mut T`; SAFETY: "same discipline as upstream (guarded by <mutex> / single thread)" |
+| mutable global, static member, function-local `static` (`static inline auto dh_pool = small::max_size_vector<DH, …>{};` `handshake.h:263`; `static auto* const counts = new small::map<…>{};` `log.cc:278`; `static auto map = …` function-local, `rpcimpl.cc:2058`) | `static NAME: shim::Global<T> = shim::Global::new(\|\| init);` (a generic static data member is a `shim::TypeMap`, R4.6; function-local ones are declared inside the fn; a static data member is a module-level static named `Class__NAME`, and `Class::NAME` is written `Class__NAME`); accessed `unsafe { NAME.get() }` returning `&mut T`; SAFETY: "same discipline as upstream (guarded by <mutex> / single thread)" |
 | `static inline auto n_peers = std::atomic<size_t>{};` (`peer-msgs.h:177`) | `static n_peers: std::sync::atomic::AtomicUsize = AtomicUsize::new(0);` (R4.19) |
 | `static std::once_flag` + `std::call_once` (`utils.cc:796`) | `static once: std::sync::Once = Once::new();` with `once.call_once(\|\| { … });` |
 | `static` member function | associated fn without receiver (R4.3) |
@@ -831,7 +837,7 @@ Local and header macros are translated one-for-one to `macro_rules!` with the **
 |---|---|---|
 | `TR_ASSERT(x)` | `TR_ASSERT!(x)` | `tr-assert.h:16`. Active under `cfg(debug_assertions)` (below) |
 | `TR_ASSERT_MSG(x, message)` | `TR_ASSERT_MSG!(x, message)` | `tr-assert.h:17`; `bandwidth.cc:250` |
-| `assert(x)` (`<cassert>`) | `debug_assert!(x)` | |
+| `assert(x)` (`<cassert>`) | `debug_assert!(x)` (also in tests, §9; never `assert!`) | |
 | `std::cerr << a << b;` | `beprint!("{}{}", a, b)` (byte strings through `shim::B`, §5.1) | |
 | `std::popcount(x)` | `shim::CInt::count_ones(x) as i32` | |
 | `tr_assert_report(file, line, msg)` | translated function: prints `assertion failed: <msg> (<file>:<line>)` and calls `std::process::abort()` | `tr-assert.cc:12` |
@@ -1172,7 +1178,7 @@ gtest `EXPECT_*` records a failure and the test **keeps running**; `ASSERT_*` re
 | `EXPECT_TRUE(c)` / `ASSERT_TRUE(c)` | `EXPECT_TRUE!(c)` / `ASSERT_TRUE!(c)` (607 / 169 uses) |
 | `EXPECT_FALSE(c)` / `ASSERT_FALSE(c)` | `EXPECT_FALSE!(c)` / `ASSERT_FALSE!(c)` |
 | `EXPECT_EQ(expected, actual)` / `ASSERT_EQ` | `EXPECT_EQ!(expected, actual)` using `==`; on failure prints both (Debug if available, else a placeholder) |
-| `EXPECT_NE`, `ASSERT_NE` | `EXPECT_NE!(a, b)`, `ASSERT_NE!(a, b)` |
+| `EXPECT_NE`, `ASSERT_NE` | `EXPECT_NE!(a, b)`, `ASSERT_NE!(a, b)`; on an `Option`-returning accessor compared to `nullptr`: `ASSERT_TRUE!(p.is_some())` (R4.10). A C++ `assert(x)` in test code is `debug_assert!(x)` (R4.22), not `assert!` |
 | `EXPECT_LT`, `EXPECT_LE`, `EXPECT_GT`, `EXPECT_GE` | `EXPECT_LT!(a, b)`, … |
 | `EXPECT_STREQ(a, b)` (`char const*`, null-safe, content equal) | `EXPECT_STREQ!(a, b)` (operands `*const c_char`) |
 | `EXPECT_DOUBLE_EQ(a, b)` | `EXPECT_DOUBLE_EQ!(a, b)` (within 4 ULPs, gtest semantics) |
@@ -1524,34 +1530,43 @@ Hand-written support code in `crates/libtransmission/src/shim/` (`pub mod shim;`
 
 ---
 
-## 12. Open questions for the Phase 1 pilot
+## 12. Resolved questions (Phase 1) and open items for Phase 2
 
-The pilot modules are one leaf (bitfield), one parser (benc/variant) and one FFI module (crypto utils over OpenSSL). Each question needs a decision in the revision of this book.
+### Resolved questions (Phase 1)
 
-1. **Resolved (D-028; §1.1).** ~~Per-line `[no-equivalent]` tags on large inactive blocks.~~ Tens of Windows/Apple lines need one tag each (§1.1). Is a block form (`// [no-equivalent-block: N lines: reason]` after the first line) acceptable to the line checker?
-2. **Resolved (D-031; §5.1).** ~~Bytes versus `String` for `std::string`.~~ Is `Vec<u8>`/`&[u8]` too costly in ergonomics (formatting through `B`, `sv!`)? The pilot should count lines affected.
-3. **`this` escaping in constructors** (R4.8): confirm the `Box<Self>` placeholder form on a real libevent-registering class.
-4. **Pointer-and-length pairs** stay raw (R4.13). Measure the `unsafe` count in the pilot and decide whether slices at signatures are worth the change.
-5. **`std::function` copies and `Send`**: whether `Box<dyn FnMut>` plus `AssertSend` is sufficient.
-6. **Downcasts of polymorphic bases** (`tr_peer` to `tr_peerMsgs`/`tr_webseed`): need an `as_any` mechanism in the trait.
-7. **Struct emission at the class end** (R4.2): check readability and the split-file rule on a 1,000-line class.
-8. **Resolved (`docs/config-macros.md`; R4.27).** ~~Configuration macro table~~ (R4.27): replace with the reference build's real `config.h` and compile definitions once D-010's image exists.
-9. **`*-sys` crate names** (§6.1): confirm with the Dependencies/FFI session.
-10. **Locale formatting (`{:L}`)**: which locale do the utils programs and tests actually run in?
-11. **Drop order** (R4.7): any class where the reverse-declaration-order requirement matters?
-12. **Resolved (§2.2, §7).** ~~`OVERLOADS.tsv` tool~~ (§2.2) and `count-unsafe.sh` (§7): need to exist before Phase 2.
-13. **`const fn` conversions** (R4.20): how many `compile` deviations does the "plain `fn`" policy cause?
-14. **`std::sort` ordering** (R4.15): unstable sort order differs from libstdc++'s introsort on equal elements. Tests that depend on it need a stable sort deviation.
-15. **`TEST_P` registry via explicit name lists** (§9.4): confirm that macro expansion works across the Rust module and that the list is easy to produce mechanically.
-16. **Edition 2021 and `static_mut_refs`** allowances (§1.3): confirm `Global<T>` avoids all `static mut`.
+1. **Q1 block tags: resolved.** Allowed, optional (D-028; RULEBOOK 0.2/0.3).
+2. **Q2 bytes vs `String`: resolved.** Bytes kept; byte-exact formatting through lossless `B` and the `bformat!` family (D-031). Evidence: benc/json round-trip tests pass (variant-test 32/32).
+3. **Q3 `this` escaping in constructors: resolved.** Not exercised by the pilot (no libevent-registering class among the 21 pilot modules). Rule kept as written; first confirmation is wave-1 `timer_ev` in Phase 2 (open item).
+4. **Q4 pointer-and-length pairs: resolved.** Kept raw at signatures (design fidelity). Pilot count: 318 `unsafe` over about 10.7k source lines plus 2.4k test lines, all with SAFETY notes; slices are formed only through the null-safe `shim::slice_from_raw_parts`, which removed the one latent UB found (bitfield `set_raw`). Revisit in Phase 6.
+5. **Q5 `std::function` copies and `Send`: resolved.** Not exercised (no threads crossed in pilot modules except test_fixtures' verify callback, handled with raw `this_ptr` and a SAFETY note). Rule kept; open item for waves 3 and 4 (session thread, web).
+6. **Q6 downcasts of polymorphic bases: resolved.** R4.5 form (`as *mut Derived`; `as_any` only where upstream uses `dynamic_cast`). Not exercised in the pilot.
+7. **Q7 struct emission at class end: resolved.** Confirmed workable on `tr_variant` (`variant.h`, about 580 lines with nested classes) and `tr_strbuf`; no readability complaints from reviewers.
+8. **Q8 config macros: resolved.** `docs/config-macros.md` (D-032).
+9. **Q9 sys crate names: resolved.** Confirmed, 12 `tr-*-sys` crates; `tr-openssl-sys` extended with libssl/X509 symbols (6de7e28).
+10. **Q10 locale formatting: resolved.** Tests run in the C locale (Docker); `shim::fmt_locale_*` follow the process locale set via `tr_locale_set_global` (`shim::locale`). Locale-specific tests (json-test, da_DK etc. installed in the reference image) are Phase 2 wave-2 evidence.
+11. **Q11 drop order: resolved.** No pilot class needed reversed fields; rule kept.
+12. **Q12 `OVERLOADS.tsv` / `count-unsafe.sh`: resolved.** Both exist (4890a3a); `OVERLOADS.tsv` must be regenerated to include explicit-template-argument overloads (`get_if__3`/`__4`), listed below.
+13. **Q13 `const fn`: resolved.** 0 `compile` deviations from the plain-`fn` policy in the pilot; the one const need (`quarks_are_sorted` for a `static_assert`) is rule-mandated by R4.20 (0.2).
+14. **Q14 `std::sort` ordering: resolved.** No pilot test depended on it; rule kept.
+15. **Q15 `TEST_P` registry: resolved.** Confirmed (crypto-test `CryptoRandBufferTest` x4 pass; names map by count in pass-compare).
+16. **Q16 `static mut`: resolved.** 0 occurrences in translated code; `Global<T>` covers all globals (grep evidence).
+
+### Open items for Phase 2
+
+- Q3, Q5, Q6 first real cases (`timer_ev`, session thread, peer classes).
+- `const_cast` this sites (R4.13) for Phase 4 Miri.
+- `OVERLOADS.tsv` template-argument overloads (tool fix).
+- `tr_logAddMessage` reaches the `file.rs` stub (`tr_sys_path_basename`): `file`/`file_posix` must be translated before any test logs.
+- `TR_ASSERT` is active in Rust tests but compiled out in the oracle (NDEBUG): classify assertion-only failures.
 
 ---
 
 ## 13. Change control
 
-This is version 0.3. Phase 1 revises it. Any translator or reviewer in Phase 1 may propose changes to the orchestrator in the handover; the Phase 1 coordinator folds them in and bumps the version (0.2, 0.3, …, 1.0 at Phase 1 exit). After Phase 1 exit **only the orchestrator changes the rulebook**, as a new numbered version with a dated change list at the end of this file and the affected `LEDGER.csv` rows marked for re-translation if a rule that changes output is revised. Workers never edit `RULEBOOK.md`. They tag the gap (`// [gap: …]`), carry on with the closest mapping, and report it. Changes that only add a mapping for an uncovered construct do not invalidate existing translations.
+This is version 1.0 (Phase 1 exit). From 1.0 on **only the orchestrator changes the rulebook**, as a new numbered version with a dated change list at the end of this file and the affected `LEDGER.csv` rows marked for re-translation if a rule that changes output is revised. Workers never edit `RULEBOOK.md`. They tag the gap (`// [gap: …]`), carry on with the closest mapping, and report it. Changes that only add a mapping for an uncovered construct do not invalidate existing translations.
 
 **Change log:** 0.1 (Phase 0, 2026-11-14): initial version from PLAN §3 and D-005, D-008, D-012.
 0.2 (Phase 1, 2026-11-14): pilot batch A translator findings. Touched: §1.1, §1.2, §1.3, §2.2, §2.3, R4.6, R4.8, R4.9, R4.15, R4.20, R4.22, R4.23, R4.26, R4.27, §9.2, §10.1.
 0.3 (Phase 1, 2026-11-14): batch B translation, build-fix and review findings; D-029, D-030, D-031 folded in
 Touched: §1.1, §1.3, §2.2, §2.3, R4.3, R4.5, R4.6, R4.8, R4.11, R4.13, R4.14, R4.15, R4.17, R4.20, R4.21, R4.22, R4.23, R4.24, R4.26, R4.27, §5.1, §5.3, §5.5, §8, §9.1, §9.3, §9.4, §9.5, §10.1, §10.3, §11, §12.
+1.0 (Phase 1 exit, 2026-11-14): pilot complete; §12 resolved; rules 1–13 of the 1.0 list
