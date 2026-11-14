@@ -54,3 +54,7 @@ Example:
 DEV variant_json.001 | crates/libtransmission/src/variant_json.rs | 231 | replaced-library | libtransmission/variant-json.cc:229 | rapidjson GenericReader replaced by shim::rapidjson::Reader (serde_json streaming parse)
 ```
 
+
+## 1.3 additions (D-056)
+
+**Item 4 (§3.1): gaps are still translated.** A `[gap: …]` construct is translated into working code as closely as possible; the tag records the gap, it does not replace the code. `unimplemented!`, `todo!` and `panic!` placeholders are forbidden in translated code. Only forward stubs (build-fix role, §1.3) use `unimplemented!`.

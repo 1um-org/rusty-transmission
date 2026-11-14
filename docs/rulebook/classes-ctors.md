@@ -234,3 +234,36 @@ Delegating constructors (`: tr_interned_string{ std::string_view{…} }`, `inter
 - **A moved-from C++ object stays usable. A Rust one stays usable only via `take`.** Upstream relies on this in places (`move-assign to ensure the reserve memory is cleared`, `bitfield.h:138`: `flags_ = std::vector<uint8_t>{};` is `self.flags_ = Vec::new();`).
 - `const` has no mapping: it is dropped, and `const` locals are non-`mut` `let` bindings.
 
+
+## 1.3 additions (D-056)
+
+**Item 3 (R4.6): explicit `std::hash` specialisation.** The specialisation becomes a unit struct with `operator_call` translated line by line, plus glue (no `//|`, not a deviation):
+```rust
+// C++: template<> struct std::hash<T> { size_t operator()(T const& x) const { ... } };
+pub struct std__hash__T;
+impl std__hash__T {
+    pub fn operator_call(&self, x: &T) -> usize { /* line by line */ }
+}
+impl std::hash::Hash for T {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        state.write_usize(std__hash__T.operator_call(self));
+    }
+}
+```
+
+**Item 8 (R4.1): `char*` buffers.** A `char*` buffer that receives a NUL-terminated C string (e.g. `tr_clientForId`, log.rs:599 in the wave 2 reports) → `*mut c_char`. A byte buffer with a length that is not a C string → `*mut u8`. Decide from the C contract, not from the variable name.
+
+**Item 10 (R4.2): class declared inside a function body.** The struct is a local item emitted right after its `//| };` line, inside the function. Its field lines are tagged as usual and its members go in local `impl` blocks, also inside the function body.
+
+**Item 19 (R4.7): local `unique_ptr` with custom deleter.** Becomes a local guard struct with `Drop`, as for members (R4.7):
+```rust
+// C++: std::unique_ptr<T, Deleter> p(make(), deleter);
+struct PGuard { p: *mut T }
+impl Drop for PGuard {
+    fn drop(&mut self) {
+        // SAFETY: p was returned by make() and is released exactly once, by this guard
+        unsafe { /* deleter body */ }
+    }
+}
+let p = PGuard { p: make() };
+```

@@ -96,3 +96,29 @@ Rule IDs detailed here: R4.15. Verbatim from RULEBOOK 1.1; the core RULEBOOK.md 
 
 (The `for` loop spelled by the `fill_n` row is the one place where a plain `for i in 0..n` is allowed instead of R4.10's `while`: it is a mapping of a library call, not of a C++ loop.)
 
+
+## 1.3 additions (D-056)
+
+**Item 2 (R4.6/R4.15): output iterators.** A template parameter used as an output iterator (`OutputIt`, back-insert iterator) becomes a generic `<O: shim::OutputIt<T>>`. Each algorithm returns the advanced iterator. Raw `T*` destinations implement `OutputIt` by advancing the pointer.
+```rust
+// C++: std::copy(first, last, out);  std::transform(first, last, out, f);
+let out = shim::copy(slice, out);
+let out = shim::transform(slice, out, f);
+// C++: std::copy_n(src, n, out);  std::back_inserter(c)
+let out = shim::copy_n(src, n, out);
+let ins = shim::back_inserter(&mut c);
+```
+
+**Item 7 (R4.15): free std functions on translated classes.** `std::begin/end/size/empty/data(x)` on a translated class call its members (`x.begin()`, `x.end()`, `x.size()`, `x.empty()`, `x.data()`). `std::equal` over two translated ranges → `a.iter().eq(b.iter())`. No output change (already done).
+
+**Item 9 (R4.15): literals and copies.** Adjacent literals become one literal on the statement's Rust line: `"a" "b"` → `b"ab"` (or `sv!("ab")`). A `"…"sv` literal containing `\xNN` ≥ 0x80 → byte literal `b"…"` with the same escapes (`&[u8]`). `std::copy` into a `std::array` → `arr[i..j].copy_from_slice(src)`. In tests, remove the `[gap: adjacent string literal concatenation]` tags.
+
+**Item 14 (R4.15): position from `find()`.** `iter->first` / `iter->second` on a translated map's `find()` result → `m.entry_at(iter).0` / `.1`; `entry_at_mut` where the entry is mutated. Both are container glue on `tr_variant::Map`, added once in `variant.rs`, not per call site.
+
+**Item 16 (R4.15): algorithms and functions.**
+- `std::none_of(f)` → `!iter().any(f)`; `std::any_of` → `iter().any(f)`; `std::all_of` → `iter().all(f)`.
+- `s.replace(pos, n, t)` → `s.splice(pos..pos + n, t.iter().copied())`.
+- `std::clamp(v, lo, hi)` → `if v < lo { lo } else if hi < v { hi } else { v }` (C++ order, so ties and NaN match).
+- `std::log2` → `f64::log2`; `std::lround(x)` → `x.round() as i64`.
+- `std::async(f)` → `std::thread::spawn(f)`; `.get()` → `.join().unwrap()`.
+- `std::initializer_list<T>` parameter → `&[T]`.

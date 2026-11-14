@@ -31,3 +31,15 @@ For static members declared `static auto constexpr Name = …;` inside a class, 
 
 Note for `Global<T>`: initialisation is lazy on first access, thread-safe (it uses `std::sync::OnceLock` inside); that mirrors C++ function-local statics and is a harmless superset for namespace-scope ones.
 
+
+## 1.3 additions (D-056)
+
+**Item 12 (R4.16/§7): mutation while iterating through a raw pointer.** The loop is an index loop that re-reads the container through the pointer at every step. No reference (in particular no `iter_mut()`) is live across the mutation. The form is a `compile` deviation.
+```rust
+let mut i = 0usize;
+while i < unsafe { (*p).len() } {
+    // SAFETY: p outlives this iteration; no reference into the container is live here
+    unsafe { /* loop body re-reading (*p)[i]; may push through p */ }
+    i += 1;
+}
+```

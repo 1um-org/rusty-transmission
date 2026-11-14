@@ -1,6 +1,6 @@
 # RULEBOOK: C++ to Rust translation rules
 
-**Version 1.2 (2026-11-14).** 1.2 = 1.1 rules, reorganised (OWNER directive, D-050); no rule changed. Full 1.1 text: `docs/rulebook/RULEBOOK-1.1-full.md`. Change log: `docs/rulebook/history.md`.
+**Version 1.3 (2026-11-14).** 1.3 = 1.2 plus 19 amendments from the Wave 2 translator and review findings (D-056), listed in `docs/rulebook/history.md`. Full 1.1 text: `docs/rulebook/RULEBOOK-1.1-full.md`. Change log: `docs/rulebook/history.md`.
 
 **Audience:** translators, test-translators, build-fix agents, reviewers. Follow mechanically; "exactly one mapping" means no alternative. Uncovered construct: translate as closely as possible, tag `// [gap: <what is missing>]`, carry on (a gap is not a deviation). Baseline: upstream Transmission `4.1.4` (`a6d907d9ea2313143af714d7830feb6c1b60b84c`) in read-only `upstream/`; "C++ example" citations are `file:line` relative to `upstream/` at that commit. Rust snippets are normative for shape and naming; they show the rules, not finished code. `→ file` = detail in `docs/rulebook/file` (read it when the rule applies; it is normative).
 
@@ -85,7 +85,7 @@ Overload set = same name, same scope, across header and source sections of one m
 ### 2.3 Namespaces and visibility
 | C++ | Rust |
 |---|---|
-| top-level namespace (`libtransmission`, `transmission`, `…::test`) | flattened; qualifier dropped; tag `[no-equivalent: namespace flattened]` |
+| any top-level namespace (`libtransmission`, `transmission`, `JsonRpc`, `…::test`) | flattened; qualifier dropped; tag `[no-equivalent: namespace flattened]` |
 | nested named namespace (`evhelpers`, `detail`) | `pub mod <last> { … }` inline (keyword names raw); split across files: a `pub mod` per file; reopened: k-th is `pub mod N__k { use super::*; … }` + `pub use super::N__k::*;` in first |
 | named in anonymous namespace | private `mod`, items `pub` |
 | anonymous namespace / file-scope `static` in `.cc` | module-level, no `pub`; tag `[no-equivalent: anonymous namespace; items are private]` |
@@ -107,6 +107,8 @@ Rust keyword identifiers are raw (`r#type`, `r#move`, …) at declaration and us
 ## 3. Design rule and `UPSTREAM_BUGS.md` → bugs-deviations.md
 ### 3.1 Rule
 Same types, functions, order, control flow. No reordering (except R4.2/R4.3/R4.5), merging, splitting, helper extraction, inlining, "while I'm here" fixes, changed algorithms (unless a rule maps it), or added/removed/changed logging. Upstream bugs/UB are translated to typical Linux x86_64/arm64 behaviour; if not reproducible (OOB read, buffer overflow) translate to a panicking operation (`assert!` on length allowed), logged `status: panics` / `translated-as: panics`.
+
+A `[gap: …]` construct is still translated into working code, as closely as possible. `unimplemented!`/`todo!`/`panic!` placeholders are forbidden in translated code (only forward stubs use `unimplemented!`).
 ### 3.2 `UPSTREAM_BUGS.md`
 Append-only; block per bug `## UB-<module>-<NNN>` with fields upstream, rust (anchor `// [upstream-bug: UB-<module>-<NNN>]` on its own line above the code), kind, what, why-bug, translated-as (`faithful behaviour | panics`), status. Never fix the bug. Format detail → bugs-deviations.md.
 
@@ -117,6 +119,7 @@ Every rule has one mapping and at least one upstream example. The Rust code uses
 
 ### R4.1 Fundamental types → classes-ctors.md
 `bool`→`bool`; `intN_t/uintN_t`→`iN/uN`; `short int unsigned`→`i16 i32 u16 u32`; LP64 `long`/`long long`→`i64`/`u64`; `size_t uintptr_t`→`usize`, `ssize_t ptrdiff_t intptr_t`→`isize`; `time_t off_t`→`i64`, `pid_t`→`i32`; `float double`→`f32 f64`, `long double`→`f64` + `// [gap: long double]`; `char`→`u8` (always; `c_char` only at FFI); `signed/unsigned char`→`i8/u8`; `std::byte`→`u8`; C string `char const*`/`char*`→`*const c_char`/`*mut c_char`; byte buffer with length→`*const u8`/`*mut u8`; `void*`→`*mut c_void`/`*const c_void`; `nullptr`→`null_mut()`/`null()`/`None`. Aliases keep names (`pub type tr_sha1_digest_t = [u8; 20];`).
+- `char*` buffer receiving a NUL-terminated C string → `*mut c_char`; a byte buffer that is not a C string → `*mut u8`.
 
 ### R4.2 Classes and structs → classes-ctors.md
 1. `class`/`struct` → `#[repr(C)] pub struct Name {…}` right after the closing `//| };`, fields in declaration order, visibility §2.3.
@@ -128,6 +131,7 @@ Every rule has one mapping and at least one upstream example. The Rust code uses
 7. Nested types emitted at their own closing line, before the outer struct.
 8. Inheritance without virtuals: base is first field `base`; `static_cast<Derived*>` is `as *mut Derived` + SAFETY.
 9. Virtual inheritance: R4.5. 10. Unions: `#[repr(C)] pub union`. 11. Bitfields: `// [gap: bitfield]`.
+- Class/struct declared inside a function body: local item emitted after its `//| };` inside the function; its members in local `impl` blocks.
 
 ### R4.3 Member functions → classes-ctors.md
 Each member function is its own `impl <Name> { … }` block (templates `impl<T> Name<T>`), opened/closed per §1.2; `Class::` dropped. Receiver: non-const `&mut self`, const `&self`, static none. `auto` return written explicitly. Members used unqualified become `self.x`. Header declarations are tagged; definitions in the source section. Static data members: R4.17.
@@ -148,9 +152,11 @@ Methods: `this`→`self`, `this->x`→`self.x`, `return *this;`→`return self;`
 - `if constexpr`: plain `if` if not template-dependent; else glue trait with one impl per used instantiation (`// [gap: if constexpr on type]` if open set).
 - Non-forwarding variadics (`tr_strbuf`): one tuple param `args: Args` with `Args: <Class>__Args` (+ `<Class>__Arg`); callers of any variadic function pass tuples. Reference/pointer non-type params: marker type + glue trait. Variable templates: trait with assoc const. `std::apply`: trait for tuple arities ≤16. Generic static data members: `shim::TypeMap`.
 - Other variadics: `macro_rules!` of same name if forwarding, tuple generic if storing (`Box<dyn FnMut(Args)>`). Explicit specialisation `fmt::formatter<T>` → `impl fmt::Display` (§5.1). Replaced-library base class → shim trait. `static_assert(is_base_of…)` guarding a cast → trait bound if expressible, else SAFETY note names it. `static_assert` in templates: R4.20.
+- Explicit specialisation `template<> struct std::hash<T>`: `pub struct std__hash__T;` with `operator_call(&self, x: &T) -> usize` translated line by line, plus glue `impl std::hash::Hash for T` (no `//|`, not a deviation).
 
 ### R4.7 Destructors and RAII → classes-ctors.md
 `~X(){…}` → `impl Drop for X`, placed per R4.3; `= default` tagged. Drop order: declaration order unless a destructor reads another member, then reverse fields + `// [gap: drop order]`. RAII locals → guard values with `Drop`. Custom-deleter `unique_ptr` → struct with raw pointer + `Drop`. `unique_ptr<T>` → `Option<Box<T>>`. No `Drop` for trivially destructible types.
+- Local `unique_ptr` with custom deleter → local guard struct with `Drop`, as for members.
 
 ### R4.8 Constructors → classes-ctors.md
 `pub fn new…(…) -> Self` in its own `impl`: (1) after `//| {`: `let mut this = Self { <all fields in declaration order> };` values by priority mem-init, default member initialiser, value-init; (2) body uses `this.field`; (3) `this` is the last expression. Delegating ctor: `let mut this = Self::new__N(…);`.
@@ -173,10 +179,13 @@ Copy: `.clone()`. By-value param: caller passes `x.clone()` if it keeps `x`. `st
 - `goto L` forward: `break 'L;` from a labelled block starting at the first statement of the innermost block holding both and ending before the label; backward: `// [gap: backward goto]`.
 - Ternary→`if/else`; comma→statements; `if ((x = f()) != 0)`→`{ x = f(); if x != 0 {…} }` unless used in an `else` chain (`// [gap: assignment in condition]`).
 - Truthiness: `!x`→`x == 0`/`x.is_null()`; `if (ptr)`→`!ptr.is_null()`; `if (opt)`→`opt.is_some()`; `tr_error`→`error.operator_bool()`; int→`n != 0`. Bitwise ops same (`~`→`!`). `ASSERT_NE(p, nullptr)` on `Option`→`ASSERT_TRUE!(p.is_some())`. `[[maybe_unused]] auto const v`→`let v`. Macros R4.22, lambdas R4.16.
+- Continue-wrap with a plain `break` in the body: the loop gets a label, `'loop_k: while cond { 'cont: { … break 'loop_k; … break 'cont; … } inc }` (labels unique per function).
+- `else if (init; cond)` → `else { init; if cond {…} … }`; the extra `}` goes after the chain's last `//| }`.
 
 ### R4.11 optional, pair, tuple, variant → control-types.md
 `optional<T>`→`Option<T>`; `nullopt`/`return {}`→`None`; `return v`→`Some(v)`; `has_value`/`if (opt)`→`is_some()`; `*opt`→`unwrap()` or `as_ref()/as_mut().unwrap()`; `opt->m`→`opt.as_ref().unwrap().m`; `value_or`→`unwrap_or`; `emplace`/`=`→`Some(…)`; `reset`→`None`. `pair/tuple`→tuples (`.first`→`.0`, `get<N>`→`.N`, `tie(a,b)=f()`→`(a,b)=f()`); `monostate`→`()`; `nullptr_t`→`shim::nullptr_t`.
 `std::variant` → one `pub enum` per distinct variant type (alias name, else `<Owner>__<field>`), alternatives `Alt0(T0)`…, `fn index(&self)`; emplace/assign→`V::AltI(x)`; `get_if`→`match`; `holds_alternative`→`matches!`; `visit`→owner's visitor glue trait. `tr_variant` ctor/assign overloads from `variant.h` `operator=` set. Table → control-types.md.
+- Enum → `tr_variant` conversion impl (`impl tr_variant__Val for E`) is rule-mandated glue, not a gap. A lambda passed to `tr_variant::visit` is a local struct implementing the visitor trait (variant.rs form).
 
 ### R4.12 Default arguments → control-types.md
 Parameter kept; every call site passes the argument explicitly, copying the default expression (`bf.set(idx)`→`bf.set(idx, true)`; omitted `tr_error*`→`None`). Same for templates and ctors.
@@ -199,6 +208,11 @@ First matching row wins:
 
 ### R4.15 Strings and containers → strings-containers.md
 Strings are bytes: `std::string`→`Vec<u8>`; `string_view`→`&[u8]` (stored: `&'static [u8]` only for static data, else `*const [u8]` + `// [gap: stored string_view]`); `span<T>`→`&mut [T]`/`&[T]`; `"lit"`→`b"lit"`; `"lit"sv`→`sv!("lit")`; `"lit"s`→`b"lit".to_vec()`; C string literal→`c"x".as_ptr()`; slice from pointer+length→`shim::slice_from_raw_parts[_mut]` only; `string_view{c_str}`→`shim::cstr_to_sv`; `.c_str()`→`shim::c_str(&s)`; `npos`→`usize::MAX`; `a + b`→`[a, b].concat()`; `wstring` not translated (R4.27). OOB index panics. `vector/array/deque/list/map/set/unordered_*`→`Vec/[T;N]/VecDeque/LinkedList/BTreeMap/BTreeSet/HashMap+HashSet` (unordered iteration reliance: `// [gap: unordered iteration order]`); Vec/array iterators are `usize` positions (`end()`==`len()`); `<random>`→`shim::random`, `from_chars`→`shim::from_chars_int`, `locale`→`shim::locale`; `std::sort`→`sort_unstable_by`, `stable_sort`→`sort_by`; `min/max` C++ NaN/tie semantics; `ostringstream`→`Vec<u8>`+`bwrite!`; `memcmp/memcpy/strlen`→`libc::`. Algorithm/container call not listed: `// [gap: stl <name>]`. Full STL table → strings-containers.md.
+- Output iterators: a template parameter used as an output iterator → generic `<O: shim::OutputIt<T>>`; `std::back_inserter(c)` → `shim::back_inserter(&mut c)`; `std::copy_n(src, n, out)` → `shim::copy_n(src, n, out)`; `std::copy(first, last, out)` → `shim::copy(slice, out)`; `std::transform(first, last, out, f)` → `shim::transform(slice, out, f)`; each returns the advanced iterator; raw `T*` destinations implement `OutputIt` by advancing.
+- Free `std::begin/end/size/empty/data` on a translated class → its members (`x.begin()`, `x.size()`, `x.empty()`); `std::equal` over two translated ranges → `a.iter().eq(b.iter())`.
+- Adjacent string literals `"a" "b"` → one literal (`b"ab"` / `sv!("ab")`) on the statement's Rust line; a `"…"sv` literal containing `\xNN` ≥ 0x80 → byte literal `b"…"` with the same escapes; `std::copy` into a `std::array` → `arr[i..j].copy_from_slice(src)`.
+- Position from a translated map's `find()`: `iter->first` / `iter->second` → `m.entry_at(iter).0` / `.1` (`entry_at`/`entry_at_mut` are glue on `tr_variant::Map`, added once in variant.rs).
+- `std::none_of/any_of/all_of` → `!iter().any()` / `iter().any()` / `iter().all()`; `s.replace(pos, n, t)` → `s.splice(pos..pos + n, t.iter().copied())`; `std::clamp(v, lo, hi)` → `if v < lo { lo } else if hi < v { hi } else { v }` (C++ order); `std::log2` → `f64::log2`; `std::lround` → `x.round() as i64`; `std::async(f)` → `std::thread::spawn(f)`, `.get()` → `.join().unwrap()`; `std::initializer_list<T>` param → `&[T]`.
 
 ### R4.16 Callbacks, `void*` user data, lambdas, `std::function` → callbacks-statics.md
 - Function pointer types → `pub type X = Option<fn(…) -> R>` (calls `(cb.unwrap())(…)`); passed to C: `Option<unsafe extern "C" fn(…)>`.
@@ -207,6 +221,7 @@ Strings are bytes: `std::string`→`Vec<u8>`; `string_view`→`&[u8]` (stored: `
 - Lambdas→closures (`[&]/[this]` non-`move`; `[=]/[x]/[x=move(y)]` `move`); cross-thread captures `shim::AssertSend`; captureless lambda to C→nested `unsafe extern "C" fn`.
 - Conflicting by-reference captures (D-040, D-047h): `move` closure over raw pointers `let x__p: *mut T = &mut x;`, use `unsafe { *x__p }` with `// SAFETY: <local> outlives every call of the closure, as in upstream`; rule-mandated.
 - `std::function` member called from const member: caller takes `&mut self` + `compile` deviation. `bind`/`mem_fn`: equivalent closure. Trampolines: §6.3.
+- Mutating a container while iterating through a raw pointer: index loop re-reading through the pointer each step (`let mut i = 0; while i < (*p).len() { …; i += 1 }`), no reference live across the mutation; `compile` deviation. Never hold an `iter_mut()` across a call through the same pointer.
 
 ### R4.17 Static and global state → callbacks-statics.md
 Literal/const-evaluable namespace constants→`pub const NAME: T`; `static constexpr` member→associated const in own `impl`; non-const-evaluable constants, mutable globals, static members, function-local statics→`static NAME: shim::Global<T> = shim::Global::new(|| init);` accessed `unsafe { NAME.get() }` + SAFETY (static data member is `Class__NAME`; generic ones `shim::TypeMap`); atomics→`static AtomicUsize` (R4.19); `once_flag`/`call_once`→`std::sync::Once`; static member function→associated fn; out-of-line static member in another module: emitted at definition, declaration tagged `[no-equivalent: static member; definition in <file>]`.
@@ -231,9 +246,11 @@ Operators are inherent methods named `operator_eq ne lt gt le ge`, `operator_cal
 
 ### R4.22 Macros → operators-macros-enums.md
 Macros → `macro_rules!` of same name at the last `#define` line; `#[macro_export]` for header macros; `__FILE__`/`__LINE__`→`file!()`/`line!()`, `#x`→`stringify!`. `TR_ASSERT(_MSG)`→same-name macros active under `cfg(debug_assertions)`; `assert(x)`→`debug_assert!(x)`; `std::cerr <<`→`beprint!`; `tr_logAdd*`→same-name macros; `_(a)`→`__!(a)`; `tr_ngettext`→macro; `TR_IF_WIN32`→else branch; object-like value macros→`pub const`; system-header function-like macros→library function or `shim::sys` (D-039). NDEBUG/assert-config conditionals: translate both branches under `#[cfg(debug_assertions)]`/`not(...)`. Table → operators-macros-enums.md.
+- String value macro `#define NAME "text"` → `pub const NAME: &[u8] = b"text";`; concatenation with other string macros: one literal, or `[A, B].concat()` at the use.
 
 ### R4.23 Enums (D-029: newtypes) → operators-macros-enums.md
 Named enum (scoped or not)→`#[repr(transparent)] #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)] pub struct E(pub U);` (`U` underlying, `i32` default; nested `Outer__E`). Scoped enumerators→associated consts (implicit value is previous `+ 1`, written as addition); unscoped→module-level consts. `static_cast<int>(e)`→`e.0 as T`, `static_cast<E>(n)`→`E(n as U)`. `match` over an enum without `default:` gets `_ => {}`. Anonymous enums→module `pub const`s of the underlying type (or the aliased integer type, else `i32`), no newtype. Newtype goes after `//| };`; enumerator consts after their lines. Enum forward declarations tagged.
+- Each enumerator const goes right after its own `//|` line, in its own `impl E { … }` block (scoped) or as a module const (unscoped).
 
 ### R4.24 Errors and exceptions → operators-macros-enums.md
 `tr_error*` param→`Option<&mut tr_error>` (`as_deref_mut()` to pass on; locals `tr_error::new()`, `Some(&mut error)`). Functions return `bool`/`optional`/sentinels as upstream; no `Result` (Phase 6). Two upstream `catch` sites (`utils.cc:96,117`): guarded call→Result/Option-returning Rust call, catch body as failure branch. Other throwing library calls panic; never catch panics. `errno`→`shim::errno()`/`set_errno`; `strerror`→`libc::strerror`. Exit-time-effect globals that never drop: `platform` deviation. OOB and `.at()` panic.
@@ -243,6 +260,7 @@ Named enum (scoped or not)→`#[repr(transparent)] #[derive(Clone, Copy, Partial
 
 ### R4.26 `#include` → preprocessor.md
 Project header→`use crate::<x_>::*;`; test headers→`use super::test_fixtures::*;`; C++ std header→tag; replaced-library header→tag + `use crate::shim::…;`; kept C library header→`use tr_<lib>_sys::*;` once per crate per file (repeat: `[no-equivalent: already imported]`); libc/POSIX header→`use libc;` once per file, uses written `libc::name`; other C std headers→tag (first one used via `libc` gets `use libc;`, D-047e); `<cfloat> <climits> <arpa/inet.h> <netinet/in.h>`→`use libc;`; Windows/Apple headers: inactive (R4.27). Extra `use` after first `#include` of the section. Cross-module declarations re-exported at the declaration line (`pub use crate::<mod>::<name>;`; D-037; out-of-scope: `[no-equivalent: declaration; definition out of scope (<file>)]`; never defined: `[no-equivalent: declaration never defined upstream]`). Same-name module/struct: callers add `use crate::tr_strbuf::tr_strbuf;`.
+- A later include that would emit an already-emitted `use` (second libc header, repeated project header) → `[no-equivalent: already imported]`; a C header line followed by `use libc;` needs no tag.
 
 ### R4.27 `#ifdef` and platform → preprocessor.md
 Target Linux glibc x86_64/arm64, OpenSSL, vendored libs (D-002, D-010). Translate only the active branch per `docs/config-macros.md`; keep all inactive lines and directives as `//|`; directives tagged `[no-equivalent: preprocessor directive]` (or only the block tag on the opening directive: `out-of-scope platform` for `_WIN32 __APPLE__ __ANDROID__` BSDs `__sun`, `inactive configuration (<macro>)` for feature macros). Build-mode macros (`NDEBUG`, `TR_ENABLE_ASSERTS`, `TR_FORCE_ASSERTIONS`): R4.22. `__cplusplus` tests pick C++20. Unknown macro: `// [gap: unknown configuration macro <name>]`, treat undefined. Linux-only calls via `libc::`. Oracle has `NDEBUG`: a Rust test failing only on `TR_ASSERT` is classified `assertion-only` and investigated.
@@ -256,7 +274,7 @@ Forward declarations and `extern "C"` declaration blocks tagged `[no-equivalent:
 Only C++-only libraries are replaced. Each use site gets a `DEVIATIONS.md` entry, category `replaced-library`, and `// [deviation: <id>]` above the Rust.
 
 ### 5.1 fmt
-Byte-string args wrapped `shim::B(&x)` (lossless, D-031). `fmt::format`→`bformat!` (`Vec<u8>`); `fmt::runtime` + named args→`shim::fmt_runtime`; `fmt::print`→`beprint!`/`bprint!` (C stdio, D-045); `format_to`→`bwrite!`; `format_to_n`→`shim::format_to_n` (+ `FormatToNResult`); `formatter<T>`→`impl fmt::Display`; `to_string`→`bformat!("{}", x)`. Spec mapping (`{:s}{:d}`→`{}`, `{:f}`→`{:.6}`, float `{}`→`shim::fmt_float`, `#o`→`shim::fmt_alt_octal`, `L`→`shim::fmt_locale_*`, chrono→`shim::fmt_strftime`/`fmt_chrono`): table → libraries.md. Log known differences (float `{}`, `#o`, locale `L`) once per file in the deviation reason; `{:s}` on non-string: `// [gap: fmt spec]`.
+Byte-string args wrapped `shim::B(&x)` (lossless, D-031); a C++ `char` value (`{}`, `{:c}`) is `shim::B(&[c])` (one-byte slice; never `c as char`, wrong for 0x80..0xFF). `fmt::format`→`bformat!` (`Vec<u8>`); `fmt::runtime` + named args→`shim::fmt_runtime`; `fmt::print`→`beprint!`/`bprint!` (C stdio, D-045); `format_to`→`bwrite!`; `format_to_n`→`shim::format_to_n` (+ `FormatToNResult`); `formatter<T>`→`impl fmt::Display`; `to_string`→`bformat!("{}", x)`. Spec mapping (`{:s}{:d}`→`{}`, `{:f}`→`{:.6}`, float `{}`→`shim::fmt_float`, `#o`→`shim::fmt_alt_octal`, `L`→`shim::fmt_locale_*`, chrono→`shim::fmt_strftime`/`fmt_chrono`): table → libraries.md. Log known differences (float `{}`, `#o`, locale `L`) once per file in the deviation reason; `{:s}` on non-string: `// [gap: fmt spec]`.
 
 ### 5.2 small
 `small::vector`/`max_size_vector`→`Vec` (assert max only where upstream does); `map`/`max_size_map`→`BTreeMap`; `set`→`BTreeSet`; `unordered_map/set`→`shim::small::UnorderedMap/UnorderedSet` (insertion-ordered). Each use a deviation.

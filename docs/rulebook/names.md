@@ -81,3 +81,7 @@ Example: `Type type = Type::Error;` in `tr_peer_event` (`peer-common.h:68`) is t
 
 Do not import translated enums with a glob (`use E::*`). That keeps enumerators like `Type::None` (`peer-socket.h`) from shadowing `Option::None`.
 
+
+## 1.3 additions (D-056)
+
+**Item 11 (§2.3): every top-level namespace is flattened.** Not only project namespaces. `JsonRpc::Error::Code` → `Error::Code`; `JsonRpc::Version` → `Version`. Nested named namespaces (`evhelpers`, `detail`) stay `pub mod`. Dropped-qualifier lines are tagged as in §1.1.

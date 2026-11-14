@@ -104,3 +104,15 @@ pub const TR_LOG_CRITICAL: tr_log_level = tr_log_level(TR_LOG_OFF.0 + 1);
 
 `std::snprintf`, `vsnprintf`, `fprintf`, `printf`, `sscanf`: use `libc::` through the `libc` crate with `CString` arguments, or the closest `format!` mapping when the format string is a literal with simple `%s %d %zu` conversions (§5.1 note). Tag `// [gap: printf-family]` if neither is straightforward. `va_list` is not used in libtransmission.
 
+
+## 1.3 additions (D-056)
+
+**Item 15 (R4.22): string value macros.** `#define NAME "text"` → `pub const NAME: &[u8] = b"text";`. A use that concatenates string macros: one literal when all are literals, else `[A, B].concat()` at the use site. Verify `TR_NAME` in makemeta.
+
+**Item 18 (R4.23): enumerator placement.** Each enumerator const goes right after its own `//|` line, in its own `impl E { … }` block (scoped) or as a module const (unscoped):
+```rust
+//| A = 0,
+impl Kind { pub const A: Kind = Kind(0); }
+//| B,
+impl Kind { pub const B: Kind = Kind(1); }
+```

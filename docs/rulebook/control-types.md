@@ -127,3 +127,35 @@ Notes:
 | `sp.get()` | `sp.get()` (returns `*mut T`) |
 | `sp.use_count()` | `sp.use_count()` |
 
+
+## 1.3 additions (D-056)
+
+**Item 5 (R4.10): continue-wrap with a plain `break`.** Rust rejects an unlabelled `break` inside a labelled block. When the loop body has a plain `break` and needs a continue-wrap, the loop takes a label and the body's `break` becomes `break 'loop_k`. Labels are unique per function.
+```rust
+// C++: for (; i < n; ++i) { if (a) continue; if (b) break; use(i); }
+'loop_1: while i < n {
+    'cont: {
+        if a { break 'cont; }
+        if b { break 'loop_1; }
+        use_(i);
+    }
+    i += 1;
+}
+```
+
+**Item 6 (R4.10): `else if` with init.** `else if (init; cond)` → `else { init; if cond {…} … }`. The extra `}` goes after the chain's last `//| }`.
+```rust
+// C++: if (a) { A } else if (int k = f(); k > 0) { B } else { C }
+if a {
+    A
+} else {
+    let k = f();
+    if k > 0 {
+        B
+    } else {
+        C
+    }
+}
+```
+
+**Item 13 (R4.11): variant glue and visitors (tags only).** The enum → `tr_variant` conversion impl (`impl tr_variant__Val for E`, variant.rs:554) is rule-mandated glue, not a gap. A lambda passed to `tr_variant::visit` is a local struct implementing the visitor trait (variant.rs form), not a closure.

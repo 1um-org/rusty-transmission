@@ -49,3 +49,13 @@ When an active branch needs a Linux call that is only declared in a header the b
 - `extern "C"` function **definitions** in upstream that C calls back into: `#[no_mangle] pub extern "C" fn name(…)` (none expected in 4.1.4 outside tests).
 - File-scope assembly, `#pragma`: `[no-equivalent: #pragma]` (and `#pragma once` is the include-guard tag).
 
+
+## 1.3 additions (D-056)
+
+**Item 17 (§1.1/R4.26): repeated `use`.** A later include that would emit a `use` already emitted in the same file (a second libc header, a repeated project header) gets the tag `[no-equivalent: already imported]` and no new `use`. The first C header followed by `use libc;` needs no tag.
+```rust
+//| #include <stdlib.h>
+use libc;
+//| #include <time.h>
+// [no-equivalent: already imported]
+```

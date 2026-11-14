@@ -89,3 +89,11 @@ Each use is a `replaced-library` deviation.
 
 See §9.
 
+
+## 1.3 additions (D-056)
+
+**Item 1 (§5.1): `char` through fmt.** A C++ `char` value formatted by fmt (`{}`, `{:c}`) is passed as a one-byte slice, `shim::B(&[c])`, byte-exact (D-031). Never `c as char`: it maps 0x80..0xFF to the wrong code points. Existing clients that format `char` must be re-checked (output-changing).
+```rust
+// C++: fmt::format("{}", c) with char c
+bformat!("{}", shim::B(&[c]))
+```
