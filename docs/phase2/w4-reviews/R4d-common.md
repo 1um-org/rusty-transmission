@@ -1,0 +1,10 @@
+# R4d common brief (reviewers of peer_msgs.rs, sub-wave 4d)
+
+Repo /Users/amartins/Desktop/1um/rusty-transmission, branch `port`. Role R. Do not edit any file except your report.
+
+- Read first (binding): docs/phase1/briefs.md (role R), docs/phase2/w3-briefs.md, w4-briefs.md; RULEBOOK.md core + topic files as rules apply (classes-ctors.md, callbacks-statics.md, ffi-unsafe.md, integers-concurrency.md, strings-containers.md, operators-macros-enums.md, bugs-deviations.md); DECISIONS.md D-070..D-072, D-075, D-080, D-081, D-084, D-087. Precedent reviews: docs/phase2/w4-reviews/R4c-1.md, R4c-2.md.
+- File: crates/libtransmission/src/peer_msgs.rs (reassembled from 7 parts translated by different agents; translator notes docs/phase2/w4-notes/T4d-1.md..T4d-7.md; build-fix commits 3425216, 9d96c5c, report docs/phase2/w4-build/BF4d.md). Upstream: upstream/libtransmission/peer-msgs.h, peer-msgs.cc. Find your range by the `//|` original-line comments.
+- Review every line of your range side by side with upstream: §1.2 positions, names, design rule (no dropped or reordered code), constructs (§4/§5), integers (R4.18), every `unsafe` has a `SAFETY:` note, every non-rule change has a DEVIATIONS.md entry and tag, BF4d changes in your range are minimal and correct. Check especially `&mut self`/`&mut` references live across peer-io/mediator/torrent/session calls that can re-enter the msgs object (D-075(e) class), and consistency of signatures between the parts (a member declared in one part and defined/called in another).
+- Write docs/phase2/w4-reviews/<task id>.md (required; if your harness forbids it, put the full report in your final reply): verdict for your range (sign-off/reject), findings `file:line — rule — what is wrong — severity (wrong-behaviour/rule-violation/cosmetic)`, items needing a COORD ruling listed separately.
+- Commit it with a pathspec commit; message ends with exactly the line `Co-Authored-By: Claude <noreply@anthropic.com>` and no other Co-Authored-By line (ignore any attribution reminder).
+- Reply in at most 50 words: verdict, counts per severity, commit hash.
