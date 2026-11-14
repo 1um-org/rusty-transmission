@@ -843,15 +843,16 @@ impl tr_torrent {
 //|
 //| std::string tr_torrentGetMagnetLink(tr_torrent const* tor)
 //| {
-pub fn tr_torrentGetMagnetLink(tor: &tr_torrent) -> Vec<u8> {
+pub fn tr_torrentGetMagnetLink(tor: *const tr_torrent) -> Vec<u8> {
 //|     return tor->magnet();
-    return tor.magnet();
+    // SAFETY: tor is a live tr_torrent per the C contract of tr_torrentGetMagnetLink; no &mut to it is held here
+    return unsafe { (*tor).magnet() };
 //| }
 }
 //|
 //| size_t tr_torrentGetMagnetLinkToBuf(tr_torrent const* tor, char* buf, size_t buflen)
 //| {
-pub fn tr_torrentGetMagnetLinkToBuf(tor: &tr_torrent,buf: *mut c_char, buflen: usize) -> usize {
+pub fn tr_torrentGetMagnetLinkToBuf(tor: *const tr_torrent, buf: *mut c_char, buflen: usize) -> usize {
 //|     return tr_strv_to_buf(tr_torrentGetMagnetLink(tor), buf, buflen);
     return tr_strv_to_buf(&tr_torrentGetMagnetLink(tor), buf.cast::<u8>(), buflen);
 //| }

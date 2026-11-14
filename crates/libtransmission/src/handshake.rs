@@ -396,6 +396,7 @@ impl tr_handshake {
 //|     ReadState done(bool is_connected)
 //|     {
 impl tr_handshake {
+    // [deviation: handshake.201]
     // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
     unsafe fn done(this: *mut Self, is_connected: bool) -> ReadState {
 //|         // The responding client of a handshake usually starts sending BT messages immediately after
@@ -784,6 +785,7 @@ impl tr_handshake {
 //| ReadState tr_handshake::read_yb(tr_peerIo* peer_io)
 //| {
 impl tr_handshake {
+    // [deviation: handshake.201]
     // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
     unsafe fn read_yb(this: *mut Self, peer_io: *mut tr_peerIo) -> ReadState {
 //|     if (peer_io->read_buffer_size() < std::size(HandshakeName))
@@ -944,6 +946,7 @@ impl tr_handshake {
 //| ReadState tr_handshake::read_vc(tr_peerIo* peer_io)
 //| {
 impl tr_handshake {
+    // [deviation: handshake.201]
     // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
     unsafe fn read_vc(this: *mut Self, peer_io: *mut tr_peerIo) -> ReadState {
 //|     auto const info_hash = peer_io->torrent_hash();
@@ -1021,6 +1024,7 @@ impl tr_handshake {
 //| ReadState tr_handshake::read_crypto_select(tr_peerIo* peer_io)
 //| {
 impl tr_handshake {
+    // [deviation: handshake.201]
     // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
     unsafe fn read_crypto_select(this: *mut Self, peer_io: *mut tr_peerIo) -> ReadState {
 //|     if (static auto constexpr NeedLen = sizeof(crypto_select_) + sizeof(pad_d_len_); peer_io->read_buffer_size() < NeedLen)
@@ -1074,6 +1078,7 @@ impl tr_handshake {
 //| ReadState tr_handshake::read_pad_d(tr_peerIo* peer_io)
 //| {
 impl tr_handshake {
+    // [deviation: handshake.201]
     // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
     unsafe fn read_pad_d(this: *mut Self, peer_io: *mut tr_peerIo) -> ReadState {
 //|     tr_logAddTraceHand(this, fmt::format("PadD: need {}, got {}", pad_d_len_, peer_io->read_buffer_size()));
@@ -1114,6 +1119,7 @@ impl tr_handshake {
 //| ReadState tr_handshake::read_handshake(tr_peerIo* peer_io)
 //| {
 impl tr_handshake {
+    // [deviation: handshake.201]
     // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
     unsafe fn read_handshake(this: *mut Self, peer_io: *mut tr_peerIo) -> ReadState {
 //|     static auto constexpr Needlen = IncomingHandshakeLen;
@@ -1266,6 +1272,7 @@ impl tr_handshake {
 //| ReadState tr_handshake::read_peer_id(tr_peerIo* peer_io)
 //| {
 impl tr_handshake {
+    // [deviation: handshake.201]
     // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
     unsafe fn read_peer_id(this: *mut Self, peer_io: *mut tr_peerIo) -> ReadState {
 //|     // read the peer_id
@@ -1319,6 +1326,7 @@ impl tr_handshake {
 //| ReadState tr_handshake::read_ya(tr_peerIo* peer_io)
 //| {
 impl tr_handshake {
+    // [deviation: handshake.201]
     // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
     unsafe fn read_ya(this: *mut Self, peer_io: *mut tr_peerIo) -> ReadState {
 //|     if (peer_io->read_buffer_size() < std::size(HandshakeName))
@@ -1400,6 +1408,7 @@ impl tr_handshake {
 //| ReadState tr_handshake::read_pad_a(tr_peerIo* peer_io)
 //| {
 impl tr_handshake {
+    // [deviation: handshake.201]
     // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
     unsafe fn read_pad_a(this: *mut Self, peer_io: *mut tr_peerIo) -> ReadState {
 //|     // find the end of PadA by looking for HASH('req1', S)
@@ -1456,6 +1465,7 @@ impl tr_handshake {
 //| ReadState tr_handshake::read_crypto_provide(tr_peerIo* peer_io)
 //| {
 impl tr_handshake {
+    // [deviation: handshake.201]
     // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
     unsafe fn read_crypto_provide(this: *mut Self, peer_io: *mut tr_peerIo) -> ReadState {
 //|     /* HASH('req2', SKEY) xor HASH('req3', S), ENCRYPT(VC, crypto_provide, len(PadC)) */
@@ -1570,6 +1580,7 @@ impl tr_handshake {
 //| ReadState tr_handshake::read_pad_c(tr_peerIo* peer_io)
 //| {
 impl tr_handshake {
+    // [deviation: handshake.201]
     // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
     unsafe fn read_pad_c(this: *mut Self, peer_io: *mut tr_peerIo) -> ReadState {
 //|     if (auto const needlen = pad_c_len_ + sizeof(ia_len_); peer_io->read_buffer_size() < needlen)
@@ -1601,6 +1612,7 @@ impl tr_handshake {
 //| ReadState tr_handshake::read_ia(tr_peerIo* peer_io)
 //| {
 impl tr_handshake {
+    // [deviation: handshake.201]
     // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
     unsafe fn read_ia(this: *mut Self, peer_io: *mut tr_peerIo) -> ReadState {
 //|     size_t const needlen = ia_len_;
@@ -2109,6 +2121,7 @@ impl tr_handshake {
 //| bool tr_handshake::fire_done(bool is_connected)
 //| {
 impl tr_handshake {
+    // [deviation: handshake.201]
     // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
     unsafe fn fire_done(this: *mut Self, is_connected: bool) -> bool {
 //|     peer_io_->clear_callbacks();
@@ -2141,6 +2154,7 @@ impl tr_handshake {
 //| void tr_handshake::fire_timer()
 //| {
 impl tr_handshake {
+    // [deviation: handshake.201]
     // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
     unsafe fn fire_timer(this: *mut Self) {
 //|     tr_logAddTraceHand(this, "timer expired");
