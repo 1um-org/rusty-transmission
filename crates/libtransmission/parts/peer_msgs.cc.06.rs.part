@@ -1,0 +1,777 @@
+//| ReadState tr_peerMsgsImpl::can_read(tr_peerIo* io, void* vmsgs, size_t* piece)
+//| {
+impl tr_peerMsgsImpl {
+    pub fn can_read(io: *mut tr_peerIo, vmsgs: *mut c_void, piece: &mut usize) -> ReadState {
+        // SAFETY: vmsgs is the tr_peerMsgsImpl registered by the ctor and io is the live peer io calling us; both stay raw so no `&mut self`/`&mut tr_peerIo` is live across process_peer_message, which can re-enter and remove this peer (D-084 C1, D-075(e)); the keep-alive below owns the object until return
+        unsafe {
+//|     // Some errors (e.g. disk IO error) can immediately remove this peer from the peer mgr,
+//|     // which will destroy this object if we don't keep it alive
+//|     auto const msgs = static_cast<tr_peerMsgsImpl*>(vmsgs)->shared_from_this();
+            // [gap: shared_from_this: tr_peerMsgsImpl has no weak_this field in the cc.02 struct; field `weak_this: shim::WeakPtr<dyn tr_peerMsgs__virtual>` assumed, filled by create (see T4d-7 notes)]
+            // [deviation: peer_msgs.300]
+            let msgs_keep_alive: shim::SharedPtr<dyn tr_peerMsgs__virtual> = (*(vmsgs as *mut tr_peerMsgsImpl)).weak_this.lock();
+            let msgs: *mut tr_peerMsgsImpl = vmsgs as *mut tr_peerMsgsImpl;
+//|
+//|     // https://www.bittorrent.org/beps/bep_0003.html
+//|     // Next comes an alternating stream of length prefixes and messages.
+//|     // Messages of length zero are keepalives, and ignored.
+//|     // All non-keepalive messages start with a single byte which gives their type.
+//|     //
+//|     // https://wiki.theory.org/BitTorrentSpecification
+//|     // All of the remaining messages in the protocol take the form of
+//|     // <length prefix><message ID><payload>. The length prefix is a four byte
+//|     // big-endian value. The message ID is a single decimal byte.
+//|     // The payload is message dependent.
+//|
+//|     // read <length prefix>
+//|     auto& current_message_len = msgs->incoming_.length; // the full message payload length. Includes the +1 for id length
+            let current_message_len: *mut Option<u32> = std::ptr::addr_of_mut!((*msgs).incoming_.length);
+//|     if (!current_message_len)
+            if (*current_message_len).is_none() {
+//|     {
+//|         auto message_len = uint32_t{};
+                let mut message_len: u32 = 0;
+//|         if (io->read_buffer_size() < sizeof(message_len))
+                if (*io).read_buffer_size() < std::mem::size_of::<u32>() {
+//|         {
+//|             return ReadState::Later;
+                    return ReadState::Later;
+//|         }
+                }
+//|
+//|         io->read_uint32(&message_len);
+                (*io).read_uint32(&mut message_len);
+//|
+//|         // The keep-alive message is a message with zero bytes,
+//|         // specified with the length prefix set to zero.
+//|         // There is no message ID and no payload.
+//|         if (message_len == 0U)
+                if message_len == 0 {
+//|         {
+//|             logtrace(msgs, "got KeepAlive");
+                    logtrace!(&*msgs, b"got KeepAlive".to_vec());
+//|             return ReadState::Now;
+                    return ReadState::Now;
+//|         }
+                }
+//|
+//|         current_message_len = message_len;
+                *current_message_len = Some(message_len);
+//|     }
+            }
+//|
+//|     // read <message ID>
+//|     auto& current_message_type = msgs->incoming_.id;
+            let current_message_type: *mut Option<u8> = std::ptr::addr_of_mut!((*msgs).incoming_.id);
+//|     if (!current_message_type)
+            if (*current_message_type).is_none() {
+//|     {
+//|         auto message_type = uint8_t{};
+                let mut message_type: u8 = 0;
+//|         if (io->read_buffer_size() < sizeof(message_type))
+                if (*io).read_buffer_size() < std::mem::size_of::<u8>() {
+//|         {
+//|             return ReadState::Later;
+                    return ReadState::Later;
+//|         }
+                }
+//|
+//|         io->read_uint8(&message_type);
+                (*io).read_uint8(&mut message_type);
+//|         current_message_type = message_type;
+                *current_message_type = Some(message_type);
+//|     }
+            }
+//|
+//|     // read <payload>
+//|     auto& current_payload = msgs->incoming_.payload;
+            let current_payload: *mut MessageBuffer = std::ptr::addr_of_mut!((*msgs).incoming_.payload);
+//|     auto const full_payload_len = *current_message_len - sizeof(*current_message_type);
+            let full_payload_len: usize = (*current_message_len).unwrap() as usize - std::mem::size_of::<u8>();
+//|     auto n_left = full_payload_len - std::size(current_payload);
+            let mut n_left: usize = full_payload_len - (*current_payload).size();
+//|     auto const [buf, n_this_pass] = current_payload.reserve_space(std::min(n_left, io->read_buffer_size()));
+            let (buf, n_this_pass) = (*current_payload).reserve_space(std::cmp::min(n_left, (*io).read_buffer_size()));
+//|     io->read_bytes(buf, n_this_pass);
+            (*io).read_bytes(buf as *mut c_void, n_this_pass);
+//|     current_payload.commit_space(n_this_pass);
+            (*current_payload).commit_space(n_this_pass);
+//|     n_left -= n_this_pass;
+            n_left -= n_this_pass;
+//|     logtrace(msgs, fmt::format("read {:d} payload bytes; {:d} left to go", n_this_pass, n_left));
+            // [deviation: peer_msgs.305]
+            logtrace!(&*msgs, bformat!("read {} payload bytes; {} left to go", n_this_pass, n_left));
+//|
+//|     if (n_left > 0U)
+            if n_left > 0 {
+//|     {
+//|         return ReadState::Later;
+                return ReadState::Later;
+//|     }
+            }
+//|
+//|     // The incoming message is now complete. After processing the message
+//|     // with `process_peer_message()`, reset the peerMsgs' incoming
+//|     // field so it's ready to receive the next message.
+//|
+//|     auto const [read_state, n_piece_bytes_read] = msgs->process_peer_message(*current_message_type, current_payload);
+            // [deviation: peer_msgs.301]
+            let (read_state, n_piece_bytes_read) = tr_peerMsgsImpl::process_peer_message(&mut *msgs, (*current_message_type).unwrap(), &mut *current_payload);
+//|     *piece = n_piece_bytes_read;
+            *piece = n_piece_bytes_read;
+//|
+//|     current_message_len.reset();
+            *current_message_len = None;
+//|     current_message_type.reset();
+            *current_message_type = None;
+//|     current_payload.clear();
+            (*current_payload).clear();
+//|
+//|     return read_state;
+            return read_state;
+//| }
+        }
+    }
+}
+//|
+//| void tr_peerMsgsImpl::got_error(tr_peerIo* /*io*/, tr_error const& /*error*/, void* vmsgs)
+//| {
+impl tr_peerMsgsImpl {
+    pub fn got_error(_io: *mut tr_peerIo, _error: &tr_error, vmsgs: *mut c_void) {
+//|     static_cast<tr_peerMsgsImpl*>(vmsgs)->publish(tr_peer_event::GotError(ENOTCONN));
+        // SAFETY: vmsgs is the tr_peerMsgsImpl registered by the ctor; it stays raw until the call and the receiver is taken from the raw pointer only for publish (D-084 C1)
+        // [deviation: peer_msgs.302]
+        unsafe { (*(vmsgs as *mut tr_peerMsgsImpl)).publish(&tr_peer_event::GotError(libc::ENOTCONN)); }
+//| }
+    }
+}
+//|
+//| // ---
+//|
+//| void tr_peerMsgsImpl::pulse()
+//| {
+impl tr_peerMsgsImpl {
+    pub fn pulse(&mut self) {
+//|     auto const now_sec = tr_time();
+        let now_sec = tr_time();
+//|     auto const now_msec = tr_time_msec();
+        let now_msec = tr_time_msec();
+//|
+//|     check_request_timeout(now_sec);
+        self.check_request_timeout(now_sec);
+//|     update_desired_request_count();
+        self.update_desired_request_count();
+//|     maybe_send_block_requests();
+        self.maybe_send_block_requests();
+//|     maybe_send_metadata_requests(now_sec);
+        self.maybe_send_metadata_requests(now_sec);
+//|     fill_output_buffer(now_sec, now_msec);
+        self.fill_output_buffer(now_sec, now_msec);
+//| }
+    }
+}
+//|
+//| void tr_peerMsgsImpl::maybe_send_metadata_requests(time_t now) const
+//| {
+impl tr_peerMsgsImpl {
+    pub fn maybe_send_metadata_requests(&self, now: i64) {
+//|     if (!can_xfer_metadata())
+        if !self.can_xfer_metadata() {
+//|     {
+//|         return;
+            return;
+//|     }
+        }
+//|
+//|     if (auto const piece = tor_.get_next_metadata_request(now); piece)
+        // SAFETY: tor_ is the torrent that owns this peer and outlives it, as upstream assumes.
+        {
+        let piece = unsafe { (*self.tor_).get_next_metadata_request(now) };
+        if piece.is_some() {
+//|     {
+//|         auto tmp = tr_variant{};
+            let mut tmp = tr_variant::new();
+//|         tr_variantInitDict(&tmp, 3);
+            tr_variantInitDict(&mut tmp, 3);
+//|         tr_variantDictAddInt(&tmp, TR_KEY_msg_type, MetadataMsgType::Request);
+            tr_variantDictAddInt(Some(&mut tmp), TR_KEY_msg_type, MetadataMsgType::Request as i64);
+//|         tr_variantDictAddInt(&tmp, TR_KEY_piece, *piece);
+            tr_variantDictAddInt(Some(&mut tmp), TR_KEY_piece, piece.unwrap());
+//|         protocol_send_message(BtPeerMsgs::Ltep, ut_metadata_id_, tr_variant_serde::benc().to_string(tmp));
+            self.protocol_send_message(BtPeerMsgs::Ltep, (self.ut_metadata_id_, tr_variant_serde::benc().to_string(&tmp)));
+//|     }
+        }
+        }
+//| }
+    }
+}
+//|
+//| void tr_peerMsgsImpl::maybe_send_block_requests()
+//| {
+impl tr_peerMsgsImpl {
+    pub fn maybe_send_block_requests(&mut self) {
+//|     if (!tor_.client_can_download())
+        // SAFETY: tor_ is the torrent that owns this peer and outlives it, as upstream assumes.
+        if !unsafe { (*self.tor_).client_can_download() } {
+//|     {
+//|         return;
+            return;
+//|     }
+        }
+//|
+//|     auto const n_active = active_req_count(TR_CLIENT_TO_PEER);
+        let n_active = self.active_req_count(TR_CLIENT_TO_PEER);
+//|     if (n_active >= desired_request_count_)
+        if n_active >= self.desired_request_count_ {
+//|     {
+//|         return;
+            return;
+//|     }
+        }
+//|
+//|     TR_ASSERT(client_is_interested());
+        TR_ASSERT!(self.base.client_is_interested());
+//|     TR_ASSERT(!client_is_choked());
+        TR_ASSERT!(!self.base.client_is_choked());
+//|
+//|     auto const n_wanted = desired_request_count_ - n_active;
+        let n_wanted = self.desired_request_count_ - n_active;
+//|     if (auto const requests = tr_peerMgrGetNextRequests(&tor_, this, n_wanted); !std::empty(requests))
+        // SAFETY: tor_ outlives this peer; the peer is only dereferenced inside peer-mgr as `&tr_peer` (T4b-3, R4.13).
+        {
+        let requests = unsafe { tr_peerMgrGetNextRequests(&mut *self.tor_, &self.base.base, n_wanted) };
+        if !requests.is_empty() {
+//|     {
+//|         request_blocks(std::data(requests), std::size(requests));
+            self.request_blocks(requests.as_ptr(), requests.len());
+//|     }
+        }
+        }
+//| }
+    }
+}
+//|
+//| void tr_peerMsgsImpl::check_request_timeout(time_t const now)
+//| {
+impl tr_peerMsgsImpl {
+    pub fn check_request_timeout(&mut self, now: i64) {
+//|     std::sort(std::begin(request_timeouts_), std::end(request_timeouts_));
+        self.request_timeouts_.sort_unstable_by(|a, b| a.cmp(b));
+//|
+//|     for (auto it = std::begin(request_timeouts_); it != std::end(request_timeouts_);)
+        { let mut it: usize = 0; while it != self.request_timeouts_.len() {
+//|     {
+//|         auto const [block, timeout] = *it;
+            let (block, timeout) = self.request_timeouts_[it];
+//|
+//|         if (auto const next = std::next(it); next != std::end(request_timeouts_) && block == next->first)
+            let next = it + 1;
+            if next != self.request_timeouts_.len() && block == self.request_timeouts_[next].0 {
+//|         {
+//|             // A new request superseded this request, discard
+//|             it = request_timeouts_.erase(it);
+                self.request_timeouts_.remove(it);
+//|             continue;
+                continue;
+//|         }
+            }
+//|
+//|         if (!active_requests.test(block))
+            if !self.base.base.active_requests.test(block as usize) {
+//|         {
+//|             // request no longer active, discard
+//|             it = request_timeouts_.erase(it);
+                self.request_timeouts_.remove(it);
+//|             continue;
+                continue;
+//|         }
+            }
+//|
+//|         if (now >= timeout)
+            if now >= timeout {
+//|         {
+//|             // request timed out, discard
+//|             cancel_block_request(block);
+                self.cancel_block_request(block);
+//|             it = request_timeouts_.erase(it);
+                self.request_timeouts_.remove(it);
+//|             continue;
+                continue;
+//|         }
+            }
+//|
+//|         ++it;
+            it += 1;
+//|     }
+        } }
+//| }
+    }
+}
+//|
+//| [[nodiscard]] size_t tr_peerMsgsImpl::fill_output_buffer_impl(time_t now_sec, uint64_t now_msec)
+//| {
+impl tr_peerMsgsImpl {
+    pub fn fill_output_buffer_impl(&mut self, now_sec: i64, now_msec: u64) -> usize {
+//|     auto n_bytes_written = size_t{};
+        let mut n_bytes_written: usize = 0;
+//|
+//|     // fulfill metadata requests
+//|     for (;;)
+        loop {
+//|     {
+//|         auto const old_len = n_bytes_written;
+            let old_len = n_bytes_written;
+//|         n_bytes_written += add_next_metadata_piece();
+            n_bytes_written += self.add_next_metadata_piece();
+//|         if (old_len == n_bytes_written)
+            if old_len == n_bytes_written {
+//|         {
+//|             break;
+                break;
+//|         }
+            }
+//|     }
+        }
+//|
+//|     // fulfill piece requests
+//|     for (;;)
+        loop {
+//|     {
+//|         auto const old_len = n_bytes_written;
+            let old_len = n_bytes_written;
+//|         n_bytes_written += add_next_block(now_sec, now_msec);
+            n_bytes_written += self.add_next_block(now_sec, now_msec);
+//|         if (old_len == n_bytes_written)
+            if old_len == n_bytes_written {
+//|         {
+//|             break;
+                break;
+//|         }
+            }
+//|     }
+        }
+//|
+//|     if (client_sent_at_ != 0 && now_sec - client_sent_at_ > KeepaliveIntervalSecs)
+        if self.client_sent_at_ != 0 && now_sec - self.client_sent_at_ > KeepaliveIntervalSecs {
+//|     {
+//|         n_bytes_written += protocol_send_keepalive();
+            n_bytes_written += self.protocol_send_keepalive();
+//|     }
+        }
+//|
+//|     return n_bytes_written;
+        return n_bytes_written;
+//| }
+    }
+}
+//|
+//| [[nodiscard]] size_t tr_peerMsgsImpl::add_next_metadata_piece()
+//| {
+impl tr_peerMsgsImpl {
+    pub fn add_next_metadata_piece(&mut self) -> usize {
+//|     auto const piece = pop_next_metadata_request();
+        let piece = self.pop_next_metadata_request();
+//|
+//|     if (!piece.has_value()) // no pending requests
+        if !piece.is_some() {
+//|     {
+//|         return {};
+            return 0;
+//|     }
+        }
+//|
+//|     auto data = tor_.get_metadata_piece(*piece);
+        // SAFETY: tor_ is the torrent that owns this peer and outlives it, as upstream assumes.
+        let data = unsafe { (*self.tor_).get_metadata_piece(piece.unwrap()) };
+//|     if (!data)
+        if data.is_none() {
+//|     {
+//|         // send a reject
+//|         auto tmp = tr_variant{};
+            let mut tmp = tr_variant::new();
+//|         tr_variantInitDict(&tmp, 2);
+            tr_variantInitDict(&mut tmp, 2);
+//|         tr_variantDictAddInt(&tmp, TR_KEY_msg_type, MetadataMsgType::Reject);
+            tr_variantDictAddInt(Some(&mut tmp), TR_KEY_msg_type, MetadataMsgType::Reject as i64);
+//|         tr_variantDictAddInt(&tmp, TR_KEY_piece, *piece);
+            tr_variantDictAddInt(Some(&mut tmp), TR_KEY_piece, piece.unwrap());
+//|         return protocol_send_message(BtPeerMsgs::Ltep, ut_metadata_id_, tr_variant_serde::benc().to_string(tmp));
+            return self.protocol_send_message(BtPeerMsgs::Ltep, (self.ut_metadata_id_, tr_variant_serde::benc().to_string(&tmp)));
+//|     }
+        }
+//|
+//|     // send the metadata
+//|     auto tmp = tr_variant{};
+        let mut tmp = tr_variant::new();
+//|     tr_variantInitDict(&tmp, 3);
+        tr_variantInitDict(&mut tmp, 3);
+//|     tr_variantDictAddInt(&tmp, TR_KEY_msg_type, MetadataMsgType::Data);
+        tr_variantDictAddInt(Some(&mut tmp), TR_KEY_msg_type, MetadataMsgType::Data as i64);
+//|     tr_variantDictAddInt(&tmp, TR_KEY_piece, *piece);
+        tr_variantDictAddInt(Some(&mut tmp), TR_KEY_piece, piece.unwrap());
+//|     tr_variantDictAddInt(&tmp, TR_KEY_total_size, tor_.info_dict_size());
+        // SAFETY: as above.
+        tr_variantDictAddInt(Some(&mut tmp), TR_KEY_total_size, unsafe { (*self.tor_).info_dict_size() } as i64);
+//|     return protocol_send_message(BtPeerMsgs::Ltep, ut_metadata_id_, tr_variant_serde::benc().to_string(tmp), *data);
+        return self.protocol_send_message(BtPeerMsgs::Ltep, (self.ut_metadata_id_, tr_variant_serde::benc().to_string(&tmp), data.as_ref().unwrap().as_slice()));
+//| }
+    }
+}
+//|
+//| [[nodiscard]] size_t tr_peerMsgsImpl::add_next_block(time_t now_sec, uint64_t now_msec)
+//| {
+impl tr_peerMsgsImpl {
+    pub fn add_next_block(&mut self, now_sec: i64, now_msec: u64) -> usize {
+        // SAFETY: tor_ and io_ are the torrent and peer io owned by / owning this peer; both outlive every call here, as upstream assumes.
+        let tor: *mut tr_torrent = self.tor_;
+//|     if (std::empty(peer_requested_) || io_->get_write_buffer_space(now_msec) == 0U)
+        if self.peer_requested_.is_empty() || unsafe { (*self.io_.get()).get_write_buffer_space(now_msec) } == 0 {
+//|     {
+//|         return {};
+            return 0;
+//|     }
+        }
+//|
+//|     auto const req = peer_requested_.front();
+        let req = *self.peer_requested_.front().unwrap();
+//|     peer_requested_.pop_front();
+        self.peer_requested_.pop_front();
+//|
+//|     auto buf = std::array<uint8_t, tr_block_info::BlockSize>{};
+        let mut buf = [0u8; tr_block_info::BlockSize as usize];
+//|     auto ok = is_valid_request(req) && tor_.has_piece(req.index);
+        let mut ok = self.is_valid_request(&req) && unsafe { (*tor).has_piece(req.index) };
+//|
+//|     if (ok)
+        if ok {
+//|     {
+//|         ok = tor_.ensure_piece_is_checked(req.index);
+            ok = unsafe { (*tor).ensure_piece_is_checked(req.index) };
+//|
+//|         if (!ok)
+            if !ok {
+//|         {
+//|             tor_.error().set_local_error(fmt::format("Please Verify Local Data! Piece #{:d} is corrupt.", req.index));
+                // [deviation: peer_msgs.306]
+                unsafe { (*tor).error().set_local_error(&bformat!("Please Verify Local Data! Piece #{} is corrupt.", req.index)); }
+//|         }
+            }
+//|     }
+        }
+//|
+//|     if (ok)
+        if ok {
+//|     {
+//|         ok = session->cache->read_block(tor_, tor_.piece_loc(req.index, req.offset), req.length, std::data(buf)) == 0;
+            // SAFETY: the session and its cache outlive this peer; the cache pointer is taken as `unique_ptr::get()` (R4.14) and no `&mut` is held across the call (cache.005).
+            ok = unsafe {
+                let cache: *mut Cache = (*self.base.base.session).cache.as_deref_mut().map_or(std::ptr::null_mut(), |r| r as *mut Cache);
+                Cache::read_block(cache, &*tor, &(*tor).piece_loc(req.index, req.offset, 0), req.length as usize, buf.as_mut_ptr())
+            } == 0;
+//|     }
+        }
+//|
+//|     if (ok)
+        if ok {
+//|     {
+//|         blocks_sent_to_peer.add(now_sec, 1);
+            self.base.base.blocks_sent_to_peer.add(now_sec, 1);
+//|         auto const piece_data = std::string_view{ reinterpret_cast<char const*>(std::data(buf)), req.length };
+            // SAFETY: buf holds BlockSize bytes and req.length <= BlockSize was checked by is_valid_request.
+            let piece_data: &[u8] = unsafe { shim::slice_from_raw_parts(buf.as_ptr(), req.length as usize) };
+//|         return protocol_send_message(BtPeerMsgs::Piece, req.index, req.offset, piece_data);
+            return self.protocol_send_message(BtPeerMsgs::Piece, (req.index, req.offset, piece_data));
+//|     }
+        }
+//|
+//|     if (io_->supports_fext())
+        if unsafe { (*self.io_.get()).supports_fext() } {
+//|     {
+//|         return protocol_send_reject(req);
+            return self.protocol_send_reject(&req);
+//|     }
+        }
+//|
+//|     return {};
+        return 0;
+//| }
+    }
+}
+//|
+//| // ---
+//|
+//| bool tr_peerMsgsImpl::is_valid_request(peer_request const& req) const
+//| {
+impl tr_peerMsgsImpl {
+    pub fn is_valid_request(&self, req: &peer_request) -> bool {
+        // SAFETY: tor_ is the torrent that owns this peer and outlives it, as upstream assumes.
+        let tor: &tr_torrent = unsafe { &*self.tor_ };
+//|     int err = 0;
+        let mut err: i32 = 0;
+//|
+//|     if (req.index >= tor_.piece_count())
+        if req.index >= tor.piece_count() {
+//|     {
+//|         err = 1;
+            err = 1;
+//|     }
+        }
+//|     else if (req.length < 1)
+        else if req.length < 1 {
+//|     {
+//|         err = 2;
+            err = 2;
+//|     }
+        }
+//|     else if (req.offset + req.length > tor_.piece_size(req.index))
+        // [deviation: peer_msgs.304]
+        else if req.offset.wrapping_add(req.length) > tor.piece_size__2(req.index) {
+//|     {
+//|         err = 3;
+            err = 3;
+//|     }
+        }
+//|     else if (req.length > tr_block_info::BlockSize)
+        else if req.length > tr_block_info::BlockSize {
+//|     {
+//|         err = 4;
+            err = 4;
+//|     }
+        }
+//|     else if (tor_.piece_loc(req.index, req.offset, req.length).byte > tor_.total_size())
+        else if tor.piece_loc(req.index, req.offset, req.length).byte > tor.total_size() {
+//|     {
+//|         err = 5;
+            err = 5;
+//|     }
+        }
+//|
+//|     if (err != 0)
+        if err != 0 {
+//|     {
+//|         tr_logAddTraceTor(&tor_, fmt::format("index {} offset {} length {} err {}", req.index, req.offset, req.length, err));
+            // [deviation: peer_msgs.306]
+            tr_logAddTraceTor!(tor, bformat!("index {} offset {} length {} err {}", req.index, req.offset, req.length, err));
+//|     }
+        }
+//|
+//|     return err == 0;
+        return err == 0;
+//| }
+    }
+}
+//|
+//| [[nodiscard]] bool tr_peerMsgsImpl::can_add_request_from_peer(peer_request const& req)
+//| {
+impl tr_peerMsgsImpl {
+    pub fn can_add_request_from_peer(&mut self, req: &peer_request) -> bool {
+//|     if (peer_is_choked())
+        if self.base.peer_is_choked() {
+//|     {
+//|         logtrace(this, "rejecting request from choked peer");
+            logtrace!(self, b"rejecting request from choked peer".to_vec());
+//|         return false;
+            return false;
+//|     }
+        }
+//|
+//|     if (std::size(peer_requested_) >= client_reqq())
+        if self.peer_requested_.len() >= self.client_reqq() {
+//|     {
+//|         logtrace(this, "rejecting request ... reqq is full");
+            logtrace!(self, b"rejecting request ... reqq is full".to_vec());
+//|         return false;
+            return false;
+//|     }
+        }
+//|
+//|     if (!is_valid_request(req))
+        if !self.is_valid_request(req) {
+//|     {
+//|         logtrace(this, "rejecting an invalid request.");
+            logtrace!(self, b"rejecting an invalid request.".to_vec());
+//|         return false;
+            return false;
+//|     }
+        }
+//|
+//|     if (!tor_.has_piece(req.index))
+        // SAFETY: tor_ is the torrent that owns this peer and outlives it, as upstream assumes.
+        if !unsafe { (*self.tor_).has_piece(req.index) } {
+//|     {
+//|         logtrace(this, "rejecting request for a piece we don't have.");
+            logtrace!(self, b"rejecting request for a piece we don't have.".to_vec());
+//|         return false;
+            return false;
+//|     }
+        }
+//|
+//|     return true;
+        return true;
+//| }
+    }
+}
+//|
+//| size_t tr_peerMsgsImpl::max_available_reqs() const
+//| {
+impl tr_peerMsgsImpl {
+    pub fn max_available_reqs(&self) -> usize {
+        // SAFETY: tor_ is the torrent that owns this peer and outlives it, as upstream assumes.
+        let tor: &tr_torrent = unsafe { &*self.tor_ };
+//|     if (tor_.is_done() || !tor_.has_metainfo() || client_is_choked() || !client_is_interested())
+        if tor.is_done() || !tor.has_metainfo() || self.base.client_is_choked() || !self.base.client_is_interested() {
+//|     {
+//|         return 0;
+            return 0;
+//|     }
+        }
+//|
+//|     // Get the rate limit we should use.
+//|     // TODO: this needs to consider all the other peers as well...
+//|     uint64_t const now = tr_time_msec();
+        let now: u64 = tr_time_msec();
+//|     auto rate = get_piece_speed(now, TR_PEER_TO_CLIENT);
+        let mut rate = self.get_piece_speed(now, TR_PEER_TO_CLIENT);
+//|     if (tor_.uses_speed_limit(TR_PEER_TO_CLIENT))
+        if tor.uses_speed_limit(TR_PEER_TO_CLIENT) {
+//|     {
+//|         rate = std::min(rate, tor_.speed_limit(TR_PEER_TO_CLIENT));
+            let other = tor.speed_limit(TR_PEER_TO_CLIENT);
+            rate = if other < rate { other } else { rate };
+//|     }
+        }
+//|
+//|     // honor the session limits, if enabled
+//|     if (tor_.uses_session_limits())
+        if tor.uses_session_limits() {
+//|     {
+//|         if (auto const limit = session->active_speed_limit(TR_PEER_TO_CLIENT))
+            // SAFETY: the session outlives every torrent and peer, as upstream assumes.
+            {
+            let limit = unsafe { (*self.base.base.session).active_speed_limit(TR_PEER_TO_CLIENT) };
+            if limit.is_some() {
+//|         {
+//|             rate = std::min(rate, *limit);
+                let other = limit.unwrap();
+                rate = if other < rate { other } else { rate };
+//|         }
+            }
+            }
+//|     }
+        }
+//|
+//|     // use this desired rate to figure out how
+//|     // many requests we should send to this peer
+//|     static auto constexpr Floor = size_t{ 32 };
+        const Floor: usize = 32;
+//|     static size_t constexpr Seconds = RequestBufSecs;
+        const Seconds: usize = RequestBufSecs as usize;
+//|     size_t const estimated_blocks_in_period = (rate.base_quantity() * Seconds) / tr_block_info::BlockSize;
+        let estimated_blocks_in_period: usize = (rate.base_quantity() as usize * Seconds) / tr_block_info::BlockSize as usize;
+//|     auto const ceil = peer_reqq_.value_or(PeerReqQDefault);
+        let ceil: usize = self.peer_reqq_.unwrap_or(PeerReqQDefault as usize);
+//|
+//|     // - Don't use std::clamp as `ceil` can be smaller than `Floor`
+//|     // - Peer-supplied ReqQ should take the highest priority
+//|     return std::min(ceil, std::max(estimated_blocks_in_period, Floor));
+        return std::cmp::min(ceil, std::cmp::max(estimated_blocks_in_period, Floor));
+//| }
+    }
+}
+//|
+//| } // namespace
+// [no-equivalent: end of anonymous namespace; items are private]
+//|
+//| tr_peerMsgs::tr_peerMsgs(
+//|     tr_torrent const& tor,
+//|     std::shared_ptr<tr_peer_info> peer_info_in,
+//|     tr_peer_id_t peer_id,
+//|     bool connection_is_encrypted,
+//|     bool connection_is_incoming,
+//|     bool connection_is_utp)
+impl tr_peerMsgs {
+    pub fn new(tor: &tr_torrent, peer_info_in: shim::SharedPtr<tr_peer_info>, peer_id: tr_peer_id_t, connection_is_encrypted: bool, connection_is_incoming: bool, connection_is_utp: bool) -> Self {
+        let mut this = Self {
+//|     : tr_peer{ tor }
+            base: tr_peer::new(tor),
+//|     , peer_info{ std::move(peer_info_in) }
+            peer_info: peer_info_in,
+//|     , peer_id_{ peer_id }
+            peer_id_: peer_id,
+//|     , connection_is_encrypted_{ connection_is_encrypted }
+            connection_is_encrypted_: connection_is_encrypted,
+//|     , connection_is_incoming_{ connection_is_incoming }
+            connection_is_incoming_: connection_is_incoming,
+//|     , connection_is_utp_{ connection_is_utp }
+            connection_is_utp_: connection_is_utp,
+            user_agent_: tr_interned_string::new(),
+            is_active_: [false; 2],
+            client_is_choked_: true,
+            client_is_interested_: false,
+            peer_is_choked_: true,
+            peer_is_interested_: false,
+            is_disconnecting_: false,
+        };
+//| {
+//|     auto client = tr_interned_string{};
+        let mut client = tr_interned_string::new();
+//|     if (peer_id != tr_peer_id_t{})
+        if peer_id != Default::default() {
+//|     {
+//|         auto buf = std::array<char, 128>{};
+            let mut buf: [std::os::raw::c_char; 128] = [0; 128];
+//|         tr_clientForId(std::data(buf), sizeof(buf), peer_id);
+            tr_clientForId(buf.as_mut_ptr(), std::mem::size_of_val(&buf), peer_id);
+//|         client = tr_interned_string{ tr_strv_convert_utf8(std::data(buf)) };
+            // SAFETY: tr_clientForId NUL-terminates buf, so the C string read stays inside it.
+            client = tr_interned_string::new__3(&tr_strv_convert_utf8(unsafe { std::ffi::CStr::from_ptr(buf.as_ptr()) }.to_bytes()));
+//|     }
+        }
+//|     set_user_agent(client);
+        this.set_user_agent(client);
+//|     peer_info->set_connected(tr_time());
+        // SAFETY: peer_info was just moved into this and is non-null as upstream assumes.
+        unsafe { (*this.peer_info.get()).set_connected(tr_time(), true, false); }
+//|     ++n_peers;
+        tr_peerMsgs__n_peers.fetch_add(1, Ordering::SeqCst);
+        return this;
+//| }
+    }
+}
+//|
+//| tr_peerMsgs::~tr_peerMsgs()
+//| {
+impl Drop for tr_peerMsgs {
+    fn drop(&mut self) {
+//|     peer_info->set_connected(tr_time(), false, is_disconnecting());
+        // SAFETY: peer_info is non-null as upstream assumes and still owned by self here.
+        unsafe { (*self.peer_info.get()).set_connected(tr_time(), false, self.is_disconnecting()); }
+//|     TR_ASSERT(n_peers > 0U);
+        TR_ASSERT!(tr_peerMsgs__n_peers.load(Ordering::SeqCst) > 0);
+//|     --n_peers;
+        tr_peerMsgs__n_peers.fetch_sub(1, Ordering::SeqCst);
+//| }
+    }
+}
+//|
+//| std::shared_ptr<tr_peerMsgs> tr_peerMsgs::create(
+//|     tr_torrent& torrent,
+//|     std::shared_ptr<tr_peer_info> peer_info,
+//|     std::shared_ptr<tr_peerIo> io,
+//|     tr_peer_id_t peer_id,
+//|     tr_peer_callback_bt callback,
+//|     void* callback_data)
+//| {
+impl dyn tr_peerMsgs__virtual {
+    pub fn create(torrent: &mut tr_torrent, peer_info: shim::SharedPtr<tr_peer_info>, io: shim::SharedPtr<tr_peerIo>, peer_id: tr_peer_id_t, callback: tr_peer_callback_bt, callback_data: *mut c_void) -> shim::SharedPtr<dyn tr_peerMsgs__virtual> {
+//|     return std::make_shared<tr_peerMsgsImpl>(torrent, std::move(peer_info), std::move(io), peer_id, callback, callback_data);
+        // [deviation: peer_msgs.303]
+        let mut msgs: Box<tr_peerMsgsImpl> = tr_peerMsgsImpl::new(torrent, peer_info, io, peer_id, callback, callback_data);
+        let msgs_ptr: *mut tr_peerMsgsImpl = &mut *msgs;
+        let ret: shim::SharedPtr<dyn tr_peerMsgs__virtual> = shim::SharedPtr::from_box(msgs as Box<dyn tr_peerMsgs__virtual>);
+        // SAFETY: msgs_ptr points at the box's heap object, which from_box keeps at the same address and which ret keeps alive; nothing else references it yet.
+        unsafe { (*msgs_ptr).weak_this = ret.downgrade(); }
+        return ret;
+//| }
+    }
+}
