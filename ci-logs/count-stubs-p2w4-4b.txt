@@ -1,0 +1,7 @@
+5 items  crates/libtransmission/src/stubs/peer_mgr.rs
+1 items  crates/libtransmission/src/stubs/rpcimpl.rs
+142 items  crates/libtransmission/src/stubs/session.rs
+96 items  crates/libtransmission/src/stubs/torrent.rs
+21 items  crates/libtransmission/src/stubs/torrent_ctor.rs
+2 items  crates/libtransmission/src/stubs/torrent_magnet.rs
+TOTAL stub files=6 forward-stub items=267
