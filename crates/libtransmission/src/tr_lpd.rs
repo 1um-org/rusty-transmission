@@ -185,6 +185,10 @@ use crate::tr_assert::*;
 // [no-equivalent: header of this module is in the same file]
 //| #include "libtransmission/utils.h" // for tr_net_init()
 use crate::utils::*;
+// [deviation: tr_lpd.010]
+use crate::shim::sys::evutil_socket_t;
+// [deviation: tr_lpd.010]
+use std::ffi::{c_short, c_void};
 //| #include "libtransmission/utils-ev.h" // for tr_net_init()
 use crate::utils_ev::*;
 //|
@@ -520,7 +524,9 @@ impl tr_lpd_impl {
     pub fn new(mediator: &mut dyn tr_lpd__Mediator, event_base: *mut event_base) -> Box<Self> {
         let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
             cookie_: makeCookie(),
-            mediator_: mediator as *mut dyn tr_lpd__Mediator,
+            // [deviation: tr_lpd.013]
+            // SAFETY: the mediator outlives this object, as upstream; only the lifetime is erased
+            mediator_: unsafe { std::mem::transmute::<*mut (dyn tr_lpd__Mediator + '_), *mut dyn tr_lpd__Mediator>(mediator as *mut (dyn tr_lpd__Mediator + '_)) },
             mcast_sockets_: [TR_BAD_SOCKET; NUM_TR_AF_INET_TYPES.0 as usize],
             events_: std::array::from_fn(|_| evhelpers::event_unique_ptr::new(std::ptr::null_mut())),
             // SAFETY: sockaddr_in is plain C data for which all-zero is a valid value.
@@ -586,7 +592,8 @@ impl Drop for tr_lpd_impl {
 //|         {
         for event in self.events_.iter_mut() {
 //|             event.reset();
-            event.reset();
+            // [deviation: tr_lpd.012]
+            event.reset(std::ptr::null_mut());
 //|         }
         }
 //|
@@ -604,7 +611,8 @@ impl Drop for tr_lpd_impl {
         }
 //|
 //|         tr_logAddTrace("Done uninitialising Local Peer Discovery");
-        tr_logAddTrace!("Done uninitialising Local Peer Discovery");
+        // [deviation: tr_lpd.014]
+        tr_logAddTrace!(b"Done uninitialising Local Peer Discovery".to_vec());
 //|     }
     }
 }
@@ -633,7 +641,9 @@ impl tr_lpd_impl {
 //|                     fmt::arg("error", tr_strerror(err)),
 //|                     fmt::arg("error_code", err)));
             // [deviation: tr_lpd.004]
-            tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't initialize {ip_protocol} LPD: {error} ({error_code})"), &[("ip_protocol", &B(tr_ip_protocol_to_sv(TR_AF_INET))), ("error", &B(shim::cstr_to_sv(tr_strerror(err)))), ("error_code", &err)]));
+            // [deviation: tr_lpd.016]
+            // SAFETY: tr_strerror returns a NUL-terminated message
+            tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't initialize {ip_protocol} LPD: {error} ({error_code})"), &[("ip_protocol", &B(tr_ip_protocol_to_sv(TR_AF_INET))), ("error", &B(unsafe { shim::cstr_to_sv(tr_strerror(err)) })), ("error_code", &err)]));
 //|             --n_success;
             n_success = n_success.wrapping_sub(1);
 //|         }
@@ -655,7 +665,9 @@ impl tr_lpd_impl {
 //|                     fmt::arg("error", tr_strerror(err)),
 //|                     fmt::arg("error_code", err)));
             // [deviation: tr_lpd.005]
-            tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't initialize {ip_protocol} LPD: {error} ({error_code})"), &[("ip_protocol", &B(tr_ip_protocol_to_sv(TR_AF_INET6))), ("error", &B(shim::cstr_to_sv(tr_strerror(err)))), ("error_code", &err)]));
+            // [deviation: tr_lpd.016]
+            // SAFETY: tr_strerror returns a NUL-terminated message
+            tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't initialize {ip_protocol} LPD: {error} ({error_code})"), &[("ip_protocol", &B(tr_ip_protocol_to_sv(TR_AF_INET6))), ("error", &B(unsafe { shim::cstr_to_sv(tr_strerror(err)) })), ("error_code", &err)]));
 //|             --n_success;
             n_success = n_success.wrapping_sub(1);
 //|         }
@@ -857,7 +869,8 @@ impl tr_lpd_impl {
 //|                 -1)
 //|             {
             // SAFETY: mcast_req is a live ipv6_mreq and setsockopt reads sizeof(ipv6_mreq) bytes from it.
-            if (unsafe { libc::setsockopt(*sock, libc::IPPROTO_IPV6, libc::IPV6_JOIN_GROUP, &mcast_req as *const libc::ipv6_mreq as *const c_void, std::mem::size_of::<libc::ipv6_mreq>() as libc::socklen_t) }) == -1 {
+            // [deviation: tr_lpd.011]
+            if (unsafe { libc::setsockopt(*sock, libc::IPPROTO_IPV6, libc::IPV6_ADD_MEMBERSHIP, &mcast_req as *const libc::ipv6_mreq as *const c_void, std::mem::size_of::<libc::ipv6_mreq>() as libc::socklen_t) }) == -1 {
 //|                 return false;
                 return false;
 //|             }
@@ -981,7 +994,8 @@ impl tr_lpd_impl {
 //|             reinterpret_cast<sockaddr*>(&foreign_addr),
 //|             &addr_len);
         // SAFETY: the socket is a bound datagram socket; foreign_msg, foreign_addr and addr_len are live buffers of the sizes passed.
-        let res = unsafe { libc::recvfrom(self.mcast_sockets_[ip_protocol as usize], foreign_msg.as_mut_ptr() as *mut c_void, Self::MaxDatagramLength, 0, &mut foreign_addr as *mut libc::sockaddr_storage as *mut libc::sockaddr, &mut addr_len) };
+        // [deviation: tr_lpd.015]
+        let res = unsafe { libc::recvfrom(self.mcast_sockets_[ip_protocol.0 as usize], foreign_msg.as_mut_ptr() as *mut c_void, Self::MaxDatagramLength, 0, &mut foreign_addr as *mut libc::sockaddr_storage as *mut libc::sockaddr, &mut addr_len) };
 //|
 //|         // If we couldn't read it, discard it
 //|         if (res < 1)
@@ -1029,7 +1043,8 @@ impl tr_lpd_impl {
         // SAFETY: parsed->cookie points into msg, which is live during this call.
         if parsed.is_none() || parsed.as_ref().unwrap().major != 1 || parsed.as_ref().unwrap().minor < 1 || unsafe { &*parsed.as_ref().unwrap().cookie } == self.cookie_.as_slice() {
 //|             tr_logAddTrace("Discarded invalid multicast message");
-            tr_logAddTrace!("Discarded invalid multicast message");
+            // [deviation: tr_lpd.014]
+            tr_logAddTrace!(b"Discarded invalid multicast message".to_vec());
 //|             return;
             return;
 //|         }
@@ -1175,7 +1190,8 @@ impl tr_lpd_impl {
 //|                 std::back_inserter(info_hash_strings),
 //|                 [](auto const& tor) { return tor.info_hash_str; });
                     // SAFETY: each info_hash_str points into the mediator's torrent info, which outlives this call.
-                    shim::transform(&torrents[..torrents_this_announce], shim::back_inserter(&mut info_hash_strings), |tor| unsafe { &*tor.info_hash_str });
+                    // [deviation: tr_lpd.016]
+                    unsafe { shim::transform(&torrents[..torrents_this_announce], shim::back_inserter(&mut info_hash_strings), |tor| unsafe { &*tor.info_hash_str }) };
 //|
 //|             if (!sendAnnounce(static_cast<tr_address_type>(ipp), info_hash_strings))
 //|             {
@@ -1248,7 +1264,8 @@ impl tr_lpd_impl {
 //|
 //|         if (!is_valid_socket(mcast_sockets_[ip_protocol]))
 //|         {
-        if !is_valid_socket(self.mcast_sockets_[ip_protocol as usize]) {
+        // [deviation: tr_lpd.015]
+        if !is_valid_socket(self.mcast_sockets_[ip_protocol.0 as usize]) {
 //|             return true;
             return true;
 //|         }
@@ -1274,7 +1291,8 @@ impl tr_lpd_impl {
             } else {
                 (&self.mcast6_addr_ as *const libc::sockaddr_in6 as *const libc::sockaddr, std::mem::size_of_val(&self.mcast6_addr_) as libc::socklen_t)
             };
-            libc::sendto(self.mcast_sockets_[ip_protocol as usize], announce.as_ptr() as *const c_void, announce.len(), 0, addr, addr_len)
+            // [deviation: tr_lpd.015]
+            libc::sendto(self.mcast_sockets_[ip_protocol.0 as usize], announce.as_ptr() as *const c_void, announce.len(), 0, addr, addr_len)
         };
 //|         return res == static_cast<int>(std::size(announce));
         return res == announce.len() as i32 as isize;

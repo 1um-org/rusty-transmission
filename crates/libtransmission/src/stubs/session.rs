@@ -20,6 +20,31 @@ pub const TR_NAME: &[u8] = b"Transmission";
 pub struct tr_session {
     // [deviation: session.001]
     pub cache: Option<Box<crate::cache::Cache>>,
+    // [deviation: session.002]
+    pub utp_context: *mut tr_libutp_sys::utp_context,
+    // [deviation: session.002]
+    pub utp_timer: Option<Box<dyn crate::timer::Timer>>,
+    // [deviation: session.002]
+    pub udp_core_: Option<Box<tr_udp_core>>,
+}
+
+// [deviation: session.002]
+// tr_session::tr_udp_core (session.h, wave 4): the type only, for tr_utp.cc (LD). Members are added with the translation.
+pub struct tr_udp_core {
+    _opaque: [u8; 0],
+}
+
+// [deviation: session.002]
+impl tr_udp_core {
+    pub fn sendto(
+        &self,
+        buf: *const u8,
+        buflen: usize,
+        to: *const libc::sockaddr,
+        tolen: libc::socklen_t,
+    ) {
+        unimplemented!("forward stub: tr_udp_core::sendto")
+    }
 }
 
 impl tr_session {
@@ -28,6 +53,18 @@ impl tr_session {
     }
     pub fn allowsTCP(&self) -> bool {
         unimplemented!("forward stub: tr_session::allowsTCP")
+    }
+    // [deviation: session.002]
+    pub fn allowsUTP(&self) -> bool {
+        unimplemented!("forward stub: tr_session::allowsUTP")
+    }
+    // [deviation: session.002]
+    pub fn addIncoming(&mut self, incoming: (tr_socket_address, *mut tr_libutp_sys::utp_socket)) {
+        unimplemented!("forward stub: tr_session::addIncoming")
+    }
+    // [deviation: session.002]
+    pub fn timerMaker(&mut self) -> &mut dyn crate::timer::TimerMaker {
+        unimplemented!("forward stub: tr_session::timerMaker")
     }
     pub fn bind_address(&self, r#type: tr_address_type) -> tr_address {
         unimplemented!("forward stub: tr_session::bind_address")

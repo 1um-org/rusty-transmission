@@ -122,6 +122,9 @@ use crate::port_forwarding_upnp::*;
 use crate::tr_assert::*;
 //| #include "libtransmission/utils.h" // for _()
 use crate::utils::*;
+// [deviation: port_forwarding.003]
+use crate::shim::{cstr_to_sv, milliseconds, minutes, seconds, B};
+use std::ffi::c_char;
 //|
 //| struct tr_upnp;
 // [no-equivalent: forward declaration]
@@ -139,7 +142,9 @@ use crate::utils::*;
 impl tr_port_forwarding_impl {
     pub fn new(mediator: &mut dyn tr_port_forwarding__Mediator) -> Self {
         let mut this = Self {
-            mediator_: mediator as *mut dyn tr_port_forwarding__Mediator,
+            // [deviation: port_forwarding.004]
+            // SAFETY: the mediator outlives this object, as upstream; only the lifetime is erased
+            mediator_: unsafe { std::mem::transmute::<*mut (dyn tr_port_forwarding__Mediator + '_), *mut dyn tr_port_forwarding__Mediator>(mediator as *mut (dyn tr_port_forwarding__Mediator + '_)) },
             is_enabled_: false,
             is_shutting_down_: false,
             do_port_check_: false,
@@ -319,13 +324,15 @@ impl tr_port_forwarding_impl {
                     let now = tr_time();
                     if self.natpmp_.as_ref().unwrap().renewTime() > now {
 //|                 timer_->start_single_shot(std::chrono::seconds{ natpmp_->renewTime() - now });
-                        self.timer_.as_mut().unwrap().start_single_shot(seconds(self.natpmp_.as_ref().unwrap().renewTime() - now));
+                        // [deviation: port_forwarding.006]
+                        self.timer_.as_mut().unwrap().start_single_shot(milliseconds::from(seconds(self.natpmp_.as_ref().unwrap().renewTime() - now)));
 //|             }
 //|             else // ???
 //|             {
                     } else {
 //|                 timer_->start_single_shot(1min);
-                        self.timer_.as_mut().unwrap().start_single_shot(minutes(1));
+                        // [deviation: port_forwarding.006]
+                        self.timer_.as_mut().unwrap().start_single_shot(milliseconds::from(minutes(1)));
 //|             }
                     }
                 }
@@ -337,7 +344,8 @@ impl tr_port_forwarding_impl {
 //|             // some kind of an error. wait a minute and retry
 //|             timer_->start_single_shot(1min);
             TR_PORT_ERROR => {
-                self.timer_.as_mut().unwrap().start_single_shot(minutes(1));
+                // [deviation: port_forwarding.006]
+                self.timer_.as_mut().unwrap().start_single_shot(milliseconds::from(minutes(1)));
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
             }
@@ -470,7 +478,9 @@ impl tr_port_forwarding_impl {
 //|             do_check,
 //|             mediator_.incoming_peer_address().display_name());
         self.upnp_state_ = tr_upnpPulse(
-            self.upnp_,
+            // [deviation: port_forwarding.005]
+            // SAFETY: upnp_ is the live upnp object owned by this object, as upstream
+            unsafe { &mut *self.upnp_ },
             // SAFETY: mediator_ outlives this object, as upstream
             unsafe { (*self.mediator_).advertised_peer_port() },
             // SAFETY: mediator_ outlives this object, as upstream

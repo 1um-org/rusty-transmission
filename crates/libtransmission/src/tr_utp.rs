@@ -21,6 +21,8 @@ use crate::*;
 // [no-equivalent: preprocessor directive]
 //| #include <sys/socket.h>
 use libc;
+// [deviation: tr_utp.001]
+use std::ffi::c_void;
 //| #else
 // [no-equivalent-block: out-of-scope platform]
 //| #include <ws2tcpip.h>
@@ -162,7 +164,8 @@ unsafe fn utp_on_accept(session: &mut tr_session, utp_sock: *mut UTPSocket) {
     }
 //|
 //|     utp_getpeername(utp_sock, from, &fromlen);
-    utp_getpeername(utp_sock, from, &mut fromlen);
+    // [deviation: tr_utp.002]
+    utp_getpeername(utp_sock, from as *mut tr_libutp_sys::sockaddr, &mut fromlen);
 //|
 //|     if (auto addrport = tr_socket_address::from_sockaddr(reinterpret_cast<struct sockaddr*>(&from_storage)); addrport)
 //|     {
@@ -177,7 +180,8 @@ unsafe fn utp_on_accept(session: &mut tr_session, utp_sock: *mut UTPSocket) {
 //|     {
         else {
 //|         tr_logAddWarn(_("Unknown socket family"));
-            tr_logAddWarn!(__!("Unknown socket family"));
+            // [deviation: tr_utp.003]
+            tr_logAddWarn!(__!(b"Unknown socket family").to_vec());
 //|         utp_close(utp_sock);
             utp_close(utp_sock);
 //|     }
@@ -212,7 +216,8 @@ unsafe extern "C" fn utp_callback(args: *mut utp_callback_arguments) -> u64 {
 //|
 //|     switch (args->callback_type)
 //|     {
-    match (*args).callback_type {
+    // [deviation: tr_utp.004]
+    match (*args).callback_type as u32 {
 //| #ifdef TR_UTP_TRACE
 // [no-equivalent-block: inactive configuration (TR_UTP_TRACE)]
 //|     case UTP_LOG:
@@ -232,7 +237,8 @@ unsafe extern "C" fn utp_callback(args: *mut utp_callback_arguments) -> u64 {
 //|     case UTP_SENDTO:
         UTP_SENDTO => {
 //|         utp_send_to(session, args->buf, args->len, args->address, args->address_len);
-            utp_send_to(&*session, (*args).buf, (*args).len, (*args).address, (*args).address_len);
+            // [deviation: tr_utp.005]
+            utp_send_to(&*session, (*args).buf, (*args).len, (*args).__bindgen_anon_1.address as *const libc::sockaddr, (*args).__bindgen_anon_2.address_len);
 //|         break;
 // [no-equivalent: trailing break; the match arm ends the case]
         }
@@ -340,9 +346,11 @@ pub unsafe fn tr_utp_init(session: *mut tr_session) {
 //|     utp_context_set_userdata(ctx, session);
     utp_context_set_userdata(ctx, session as *mut c_void);
 //|     utp_set_callback(ctx, UTP_ON_ACCEPT, &utp_callback);
-    utp_set_callback(ctx, UTP_ON_ACCEPT, Some(utp_callback));
+    // [deviation: tr_utp.006]
+    utp_set_callback(ctx, UTP_ON_ACCEPT as i32, Some(utp_callback));
 //|     utp_set_callback(ctx, UTP_SENDTO, &utp_callback);
-    utp_set_callback(ctx, UTP_SENDTO, Some(utp_callback));
+    // [deviation: tr_utp.006]
+    utp_set_callback(ctx, UTP_SENDTO as i32, Some(utp_callback));
 //|     tr_peerIo::utp_init(ctx);
     tr_peerIo::utp_init(ctx);
 //|
@@ -369,7 +377,8 @@ pub unsafe fn tr_utp_init(session: *mut tr_session) {
 // SAFETY: buf and from are valid for buflen and fromlen bytes, and ss is the live session whose utp_context libutp owns.
 pub unsafe fn tr_utp_packet(buf: *const u8, buflen: usize, from: *const libc::sockaddr, fromlen: libc::socklen_t, ss: &mut tr_session) -> bool {
 //|     auto const ret = utp_process_udp(ss->utp_context, buf, buflen, from, fromlen);
-    let ret = utp_process_udp(ss.utp_context, buf, buflen, from, fromlen);
+    // [deviation: tr_utp.007]
+    let ret = utp_process_udp(ss.utp_context, buf, buflen, from as *const tr_libutp_sys::sockaddr, fromlen);
 //|
 //|     return ret != 0;
     return ret != 0;

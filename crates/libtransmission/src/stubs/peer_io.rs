@@ -18,6 +18,10 @@ pub struct tr_peerIo {
 
 // [deviation: peer_io.001]
 impl tr_peerIo {
+    // [deviation: peer_io.002]
+    pub fn utp_init(ctx: *mut tr_libutp_sys::utp_context) {
+        unimplemented!("forward stub: tr_peerIo::utp_init")
+    }
     pub fn set_priority(&mut self, priority: tr_priority_t) {
         unimplemented!("forward stub: tr_peerIo::set_priority")
     }

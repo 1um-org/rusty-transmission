@@ -220,6 +220,8 @@ use crate::log::*;
 // [no-equivalent: header of this module is in the same file]
 //| #include "libtransmission/utils.h"
 use crate::utils::*;
+// [deviation: port_forwarding_natpmp.006]
+use crate::shim::{cstr_to_sv, B};
 //|
 //| namespace
 //| {
@@ -373,7 +375,8 @@ impl tr_natpmp {
 //|             advertised_port_.host(),
 //|             0);
             // SAFETY: natpmp_ is initialised and this call only reads it
-            let val = unsafe { sendnewportmappingrequest(&mut self.natpmp_ as *mut natpmp_t, NATPMP_PROTOCOL_TCP, self.local_port_.host(), self.advertised_port_.host(), 0) };
+            // [deviation: port_forwarding_natpmp.007]
+            let val = unsafe { sendnewportmappingrequest(&mut self.natpmp_ as *mut natpmp_t, NATPMP_PROTOCOL_TCP as i32, self.local_port_.host(), self.advertised_port_.host(), 0) };
 //|         log_val("sendnewportmappingrequest", val);
             log_val(c"sendnewportmappingrequest".as_ptr(), val);
 //|         state_ = val < 0 ? State::Err : State::RecvUnmap;
@@ -450,7 +453,8 @@ impl tr_natpmp {
 //|             local_port.host(),
 //|             LifetimeSecs);
             // SAFETY: natpmp_ is initialised and this call only reads it
-            let val = unsafe { sendnewportmappingrequest(&mut self.natpmp_ as *mut natpmp_t, NATPMP_PROTOCOL_TCP, local_port.host(), local_port.host(), Self::LifetimeSecs) };
+            // [deviation: port_forwarding_natpmp.007]
+            let val = unsafe { sendnewportmappingrequest(&mut self.natpmp_ as *mut natpmp_t, NATPMP_PROTOCOL_TCP as i32, local_port.host(), local_port.host(), Self::LifetimeSecs) };
 //|         log_val("sendnewportmappingrequest", val);
             log_val(c"sendnewportmappingrequest".as_ptr(), val);
 //|         state_ = val < 0 ? State::Err : State::RecvMap;
