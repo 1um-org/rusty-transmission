@@ -1,0 +1,1368 @@
+use crate::*;
+//@ upstream: libtransmission/tr-lpd.h
+//| // This file Copyright © Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #pragma once
+// [no-equivalent: include guard]
+//|
+//| #ifndef __TRANSMISSION__
+// [no-equivalent: include restriction]
+//| #error only libtransmission should #include this header.
+// [no-equivalent: include restriction]
+//| #endif
+// [no-equivalent: include restriction]
+//|
+//| #include <ctime>
+// [no-equivalent: #include of C/C++ standard library]
+use tr_libevent_sys::*;
+use crate::timer::*;
+//| #include <memory>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string_view>
+// [no-equivalent: #include of C++ standard library]
+//| #include <vector>
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #include "libtransmission/transmission.h"
+use crate::transmission::*;
+//|
+//| #include "libtransmission/net.h" // for tr_address, tr_port
+use crate::net::*;
+//|
+//| struct event_base;
+// [no-equivalent: forward declaration]
+//|
+//| namespace libtransmission
+// [no-equivalent: namespace flattened]
+//| {
+// [no-equivalent: namespace flattened]
+//| class TimerMaker;
+// [no-equivalent: forward declaration]
+//| }
+// [no-equivalent: namespace flattened]
+//|
+//| class tr_lpd
+//| {
+//| public:
+// [no-equivalent: access specifier]
+//|     class Mediator
+//|     {
+//|     public:
+// [no-equivalent: access specifier]
+//|         struct TorrentInfo
+//|         {
+//|             std::string_view info_hash_str;
+// [no-equivalent: field; see struct tr_lpd__Mediator__TorrentInfo below]
+//|             tr_torrent_activity activity;
+// [no-equivalent: field; see struct tr_lpd__Mediator__TorrentInfo below]
+//|             bool allows_lpd;
+// [no-equivalent: field; see struct tr_lpd__Mediator__TorrentInfo below]
+//|             time_t announce_after;
+// [no-equivalent: field; see struct tr_lpd__Mediator__TorrentInfo below]
+//|         };
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct tr_lpd__Mediator__TorrentInfo {
+    // [gap: stored string_view]
+    info_hash_str: *const [u8],
+    activity: tr_torrent_activity,
+    allows_lpd: bool,
+    announce_after: i64,
+}
+//|
+//|         virtual ~Mediator() = default;
+// [no-equivalent: destructor is implicit]
+//|
+//|         [[nodiscard]] virtual tr_address bind_address(tr_address_type type) const = 0;
+// [no-equivalent: pure virtual declaration; see trait tr_lpd__Mediator below]
+//|
+//|         [[nodiscard]] virtual tr_port port() const = 0;
+// [no-equivalent: pure virtual declaration; see trait tr_lpd__Mediator below]
+//|
+//|         [[nodiscard]] virtual bool allowsLPD() const = 0;
+// [no-equivalent: pure virtual declaration; see trait tr_lpd__Mediator below]
+//|
+//|         [[nodiscard]] virtual std::vector<TorrentInfo> torrents() const = 0;
+// [no-equivalent: pure virtual declaration; see trait tr_lpd__Mediator below]
+//|
+//|         [[nodiscard]] virtual libtransmission::TimerMaker& timerMaker() = 0;
+// [no-equivalent: pure virtual declaration; see trait tr_lpd__Mediator below]
+//|
+//|         virtual void setNextAnnounceTime(std::string_view info_hash_str, time_t announce_at) = 0;
+// [no-equivalent: pure virtual declaration; see trait tr_lpd__Mediator below]
+//|
+//|         // returns true if info was used
+//|         virtual bool onPeerFound(std::string_view info_hash_str, tr_address address, tr_port port) = 0;
+// [no-equivalent: pure virtual declaration; see trait tr_lpd__Mediator below]
+//|     };
+pub trait tr_lpd__Mediator {
+    fn bind_address(&self, r#type: tr_address_type) -> tr_address;
+    fn port(&self) -> tr_port;
+    fn allowsLPD(&self) -> bool;
+    fn torrents(&self) -> Vec<tr_lpd__Mediator__TorrentInfo>;
+    fn timerMaker(&mut self) -> &mut dyn TimerMaker;
+    fn setNextAnnounceTime(&mut self, info_hash_str: &[u8], announce_at: i64);
+    fn onPeerFound(&mut self, info_hash_str: &[u8], address: tr_address, port: tr_port) -> bool;
+}
+//|
+//|     virtual ~tr_lpd() = default;
+// [no-equivalent: destructor is implicit]
+//|     static std::unique_ptr<tr_lpd> create(Mediator& mediator, event_base* event_base);
+// [no-equivalent: declaration; definition in source section]
+//| };
+pub trait tr_lpd {}
+
+//@ upstream: libtransmission/tr-lpd.cc
+//| // Except where noted, This file Copyright © Johannes Lieder.
+//| // It may be used under the MIT (SPDX: MIT) license.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #include <algorithm>
+// [no-equivalent: #include of C++ standard library]
+//| #include <array>
+// [no-equivalent: #include of C++ standard library]
+//| #include <chrono>
+// [no-equivalent: #include of C++ standard library]
+use crate::shim::time::*;
+//| #include <cstddef> // std::byte
+// [no-equivalent: #include of C++ standard library]
+//| #include <cstdint> // uint16_t
+// [no-equivalent: #include of C++ standard library]
+//| #include <cstring>
+use libc;
+//| #include <ctime> // time_t
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <memory>
+// [no-equivalent: #include of C++ standard library]
+//| #include <optional>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string_view>
+// [no-equivalent: #include of C++ standard library]
+//| #include <type_traits>
+// [no-equivalent: #include of C++ standard library]
+//| #include <vector>
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #ifdef _WIN32
+// [no-equivalent-block: out-of-scope platform]
+//| #include <ws2tcpip.h>
+//| #else
+// [no-equivalent: preprocessor directive]
+//| #include <netinet/in.h> /* sockaddr_in */
+// [no-equivalent: already imported]
+//| #include <sys/socket.h> /* socket(), bind() */
+// [no-equivalent: already imported]
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//| #include <event2/event.h>
+// [no-equivalent: already imported]
+//|
+//| #include <fmt/format.h>
+// [no-equivalent: replaced library fmt]
+use crate::shim::fmt::*;
+use crate::shim::strings::*;
+//|
+//| #include "libtransmission/transmission.h"
+// [no-equivalent: already imported]
+//|
+//| #include "libtransmission/crypto-utils.h" // for tr_rand_obj()
+use crate::crypto_utils::*;
+//| #include "libtransmission/log.h"
+use crate::log::*;
+//| #include "libtransmission/net.h"
+// [no-equivalent: already imported]
+//| #include "libtransmission/timer.h"
+// [no-equivalent: already imported]
+//| #include "libtransmission/tr-assert.h"
+use crate::tr_assert::*;
+//| #include "libtransmission/tr-lpd.h"
+// [no-equivalent: header of this module is in the same file]
+//| #include "libtransmission/utils.h" // for tr_net_init()
+use crate::utils::*;
+//| #include "libtransmission/utils-ev.h" // for tr_net_init()
+use crate::utils_ev::*;
+//|
+//| using namespace std::literals;
+// [no-equivalent: using-directive]
+//|
+//| // Code in this namespace Copyright © Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only), MIT (SPDX: MIT),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//| namespace
+// [no-equivalent: anonymous namespace; items are private]
+//| {
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| using ipp_t = std::underlying_type_t<tr_address_type>;
+type ipp_t = u8;
+//|
+//| // opaque value, allowing the sending client to filter out its
+//| // own announces if it receives them via multicast loopback
+//| auto makeCookie()
+//| {
+fn makeCookie() -> Vec<u8> {
+//|     static auto constexpr Pool = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"sv;
+    const Pool: &[u8] = sv!("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ");
+//|
+//|     auto buf = tr_rand_obj<std::array<char, 12>>();
+    let mut buf = tr_rand_obj::<[u8; 12]>();
+//|     for (auto& ch : buf)
+//|     {
+    for ch in buf.iter_mut() {
+//|         ch = Pool[static_cast<unsigned char>(ch) % std::size(Pool)];
+        *ch = Pool[((*ch as i32) as usize) % Pool.len()];
+//|     }
+    }
+//|
+//|     return std::string{ std::data(buf), std::size(buf) };
+    return buf.to_vec();
+//| }
+}
+//|
+//| auto constexpr McastSockAddr = std::array{ "239.192.152.143:6771"sv, "[ff15::efc0:988f]:6771"sv };
+const McastSockAddr: [&[u8]; 2] = [sv!("239.192.152.143:6771"), sv!("[ff15::efc0:988f]:6771")];
+//| static_assert(std::size(McastSockAddr) == NUM_TR_AF_INET_TYPES);
+const _: () = assert!(McastSockAddr.len() == NUM_TR_AF_INET_TYPES.0 as usize);
+//|
+//| /*
+//|  * A LSD announce is formatted as follows:
+//|  *
+//|  * ```
+//|  * BT-SEARCH * HTTP/1.1\r\n
+//|  * Host: <host>\r\n
+//|  * Port: <port>\r\n
+//|  * Infohash: <ihash>\r\n
+//|  * cookie: <cookie (optional)>\r\n
+//|  * \r\n
+//|  * \r\n
+//|  * ```
+//|  *
+//|  * An announce may contain multiple, consecutive Infohash headers
+//|  * to announce the participation in more than one torrent. This
+//|  * may not be supported by older implementations. When sending
+//|  * multiple infohashes the packet length should not exceed 1400
+//|  * bytes to avoid MTU/fragmentation problems.
+//|  */
+//| std::string makeAnnounceMsg(
+//|     tr_address_type ip_protocol,
+//|     std::string_view cookie,
+//|     tr_port port,
+//|     std::vector<std::string_view> const& info_hash_strings)
+//| {
+fn makeAnnounceMsg(ip_protocol: tr_address_type, cookie: &[u8], port: tr_port, info_hash_strings: &Vec<&[u8]>) -> Vec<u8> {
+//|     TR_ASSERT(tr_address::is_valid(ip_protocol));
+    TR_ASSERT!(tr_address::is_valid(ip_protocol));
+//|     if (!tr_address::is_valid(ip_protocol))
+//|     {
+    if !tr_address::is_valid(ip_protocol) {
+//|         return {};
+        return Vec::new();
+//|     }
+    }
+//|
+//|     auto ret = fmt::format(
+//|         "BT-SEARCH * HTTP/1.1\r\n"
+//|         "Host: {:s}\r\n"
+//|         "Port: {:d}\r\n",
+//|         McastSockAddr[ip_protocol],
+//|         port.host());
+    // [deviation: tr_lpd.001]
+    let mut ret = bformat!("BT-SEARCH * HTTP/1.1\r\nHost: {}\r\nPort: {}\r\n", B(McastSockAddr[ip_protocol.0 as usize]), port.host());
+//|
+//|     for (auto const& info_hash : info_hash_strings)
+//|     {
+    for info_hash in info_hash_strings.iter().copied() {
+//|         ret += fmt::format("Infohash: {:s}\r\n", tr_strupper(info_hash));
+        // [deviation: tr_lpd.002]
+        ret.extend_from_slice(&bformat!("Infohash: {}\r\n", B(&tr_strupper(info_hash))));
+//|     }
+    }
+//|
+//|     if (!std::empty(cookie))
+//|     {
+    if !cookie.is_empty() {
+//|         ret += fmt::format("cookie: {:s}\r\n", cookie);
+        // [deviation: tr_lpd.003]
+        ret.extend_from_slice(&bformat!("cookie: {}\r\n", B(cookie)));
+//|     }
+    }
+//|
+//|     return ret + "\r\n\r\n";
+    return [ret, b"\r\n\r\n".to_vec()].concat();
+//| }
+}
+//|
+//| struct ParsedAnnounce
+//| {
+//|     int major;
+// [no-equivalent: field; see struct ParsedAnnounce below]
+//|     int minor;
+// [no-equivalent: field; see struct ParsedAnnounce below]
+//|     tr_port port;
+// [no-equivalent: field; see struct ParsedAnnounce below]
+//|     std::vector<std::string_view> info_hash_strings;
+// [no-equivalent: field; see struct ParsedAnnounce below]
+//|     std::string_view cookie;
+// [no-equivalent: field; see struct ParsedAnnounce below]
+//| };
+#[derive(Clone, Debug)]
+struct ParsedAnnounce {
+    major: i32,
+    minor: i32,
+    port: tr_port,
+    // [gap: stored string_view]
+    info_hash_strings: Vec<*const [u8]>,
+    // [gap: stored string_view]
+    cookie: *const [u8],
+}
+impl ParsedAnnounce {
+    pub fn new() -> Self {
+        Self {
+            major: 0,
+            minor: 0,
+            port: tr_port::new(),
+            info_hash_strings: Vec::new(),
+            cookie: (&[] as &[u8]) as *const [u8],
+        }
+    }
+}
+impl Default for ParsedAnnounce {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+//|
+//| std::optional<ParsedAnnounce> parseAnnounceMsg(std::string_view announce)
+//| {
+fn parseAnnounceMsg(mut announce: &[u8]) -> Option<ParsedAnnounce> {
+//|     static auto constexpr CrLf = "\r\n"sv;
+    const CrLf: &[u8] = sv!("\r\n");
+//|
+//|     auto ret = ParsedAnnounce{};
+    let mut ret = ParsedAnnounce::new();
+//|
+//|     // get major, minor
+//|     auto key = "BT-SEARCH * HTTP/"sv;
+    let mut key: &[u8] = sv!("BT-SEARCH * HTTP/");
+//|     if (auto const pos = announce.find(key); pos != std::string_view::npos)
+//|     {
+    {
+        let pos = sv_find(announce, key);
+        if pos != usize::MAX {
+//|         // parse `${major}.${minor}`
+//|         auto walk = announce.substr(pos + std::size(key));
+            let mut walk: &[u8] = &announce[pos + key.len()..];
+//|         if (auto const major = tr_num_parse<int>(walk, &walk); major && tr_strv_starts_with(walk, '.'))
+//|         {
+            {
+                let major = tr_num_parse::<i32>(walk, Some(&mut walk), 10);
+                if major.is_some() && tr_strv_starts_with(walk, b'.') {
+//|             ret.major = *major;
+                    ret.major = major.unwrap();
+//|         }
+                } else {
+//|         else
+//|         {
+//|             return {};
+                    return None;
+//|         }
+                }
+            }
+//|
+//|         walk.remove_prefix(1); // the '.' between major and minor
+            walk = &walk[1..];
+//|         if (auto const minor = tr_num_parse<int>(walk, &walk); minor && tr_strv_starts_with(walk, CrLf))
+//|         {
+            {
+                let minor = tr_num_parse::<i32>(walk, Some(&mut walk), 10);
+                if minor.is_some() && tr_strv_starts_with__2(walk, CrLf) {
+//|             ret.minor = *minor;
+                    ret.minor = minor.unwrap();
+//|         }
+                } else {
+//|         else
+//|         {
+//|             return {};
+                    return None;
+//|         }
+                }
+            }
+//|     }
+        }
+    }
+//|
+//|     key = "Port: "sv;
+    key = sv!("Port: ");
+//|     if (auto const pos = announce.find(key); pos != std::string_view::npos)
+//|     {
+    {
+        let pos = sv_find(announce, key);
+        if pos != usize::MAX {
+//|         auto walk = announce.substr(pos + std::size(key));
+            let mut walk: &[u8] = &announce[pos + key.len()..];
+//|         if (auto const port = tr_num_parse<uint16_t>(walk, &walk); port && tr_strv_starts_with(walk, CrLf))
+//|         {
+            {
+                let port = tr_num_parse::<u16>(walk, Some(&mut walk), 10);
+                if port.is_some() && tr_strv_starts_with__2(walk, CrLf) {
+//|             ret.port = tr_port::from_host(*port);
+                    ret.port = tr_port::from_host(port.unwrap());
+//|         }
+                } else {
+//|         else
+//|         {
+//|             return {};
+                    return None;
+//|         }
+                }
+            }
+//|     }
+        }
+    }
+//|
+//|     key = "cookie: "sv;
+    key = sv!("cookie: ");
+//|     if (auto const pos = announce.find(key); pos != std::string_view::npos)
+//|     {
+    {
+        let pos = sv_find(announce, key);
+        if pos != usize::MAX {
+//|         auto walk = announce.substr(pos + std::size(key));
+            let walk: &[u8] = &announce[pos + key.len()..];
+//|         if (auto const end = walk.find(CrLf); end != std::string_view::npos)
+//|         {
+            {
+                let end = sv_find(walk, CrLf);
+                if end != usize::MAX {
+//|             ret.cookie = walk.substr(0, end);
+                    ret.cookie = &walk[..end] as *const [u8];
+//|         }
+                } else {
+//|         else
+//|         {
+//|             return {};
+                    return None;
+//|         }
+                }
+            }
+//|     }
+        }
+    }
+//|
+//|     key = "Infohash: "sv;
+    key = sv!("Infohash: ");
+//|     for (;;)
+//|     {
+    loop {
+//|         if (auto const pos = announce.find(key); pos != std::string_view::npos)
+//|         {
+        {
+            let pos = sv_find(announce, key);
+            if pos != usize::MAX {
+//|             announce.remove_prefix(pos + std::size(key));
+                announce = &announce[pos + key.len()..];
+//|         }
+            } else {
+//|         else
+//|         {
+//|             break;
+                break;
+//|         }
+            }
+        }
+//|
+//|         if (auto const end = announce.find(CrLf); end != std::string_view::npos)
+//|         {
+        {
+            let end = sv_find(announce, CrLf);
+            if end != usize::MAX {
+//|             ret.info_hash_strings.push_back(announce.substr(0, end));
+                ret.info_hash_strings.push(&announce[..end] as *const [u8]);
+//|             announce.remove_prefix(end + std::size(CrLf));
+                announce = &announce[end + CrLf.len()..];
+//|         }
+            } else {
+//|         else
+//|         {
+//|             return {};
+                return None;
+//|         }
+            }
+        }
+//|     }
+    }
+//|
+//|     return ret;
+    return Some(ret);
+//| }
+}
+//|
+//| } // namespace
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| class tr_lpd_impl final : public tr_lpd
+//| {
+//| public:
+// [no-equivalent: access specifier]
+//|     tr_lpd_impl(Mediator& mediator, struct event_base* event_base)
+//|         : mediator_{ mediator }
+//|         , announce_timer_{ mediator.timerMaker().create([this]() { announceUpkeep(); }) }
+//|         , dos_timer_{ mediator.timerMaker().create([this]() { dosUpkeep(); }) }
+//|     {
+impl tr_lpd_impl {
+    pub fn new(mediator: &mut dyn tr_lpd__Mediator, event_base: *mut event_base) -> Box<Self> {
+        let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
+            cookie_: makeCookie(),
+            mediator_: mediator as *mut dyn tr_lpd__Mediator,
+            mcast_sockets_: [TR_BAD_SOCKET; NUM_TR_AF_INET_TYPES.0 as usize],
+            events_: std::array::from_fn(|_| evhelpers::event_unique_ptr::new(std::ptr::null_mut())),
+            // SAFETY: sockaddr_in is plain C data for which all-zero is a valid value.
+            mcast_addr_: unsafe { std::mem::zeroed() },
+            // SAFETY: sockaddr_in6 is plain C data for which all-zero is a valid value.
+            mcast6_addr_: unsafe { std::mem::zeroed() },
+            announce_timer_: None,
+            dos_timer_: None,
+            messages_received_since_upkeep_: 0,
+        }));
+        // SAFETY: this_ptr is the box leaked above and stays live until it is returned; the mediator outlives this object as in upstream.
+        unsafe {
+            (*this_ptr).announce_timer_ = (*(*this_ptr).mediator_).timerMaker().create__2(Box::new(move || {
+                // SAFETY: this_ptr outlives the timer that calls this closure.
+                unsafe { (*this_ptr).announceUpkeep() }
+            }));
+            (*this_ptr).dos_timer_ = (*(*this_ptr).mediator_).timerMaker().create__2(Box::new(move || {
+                // SAFETY: this_ptr outlives the timer that calls this closure.
+                unsafe { (*this_ptr).dosUpkeep() }
+            }));
+        }
+//|         if (!init(event_base))
+//|         {
+        // SAFETY: this_ptr is live; init() only touches the object through this pointer during construction.
+        if !(unsafe { (*this_ptr).init(event_base) }) {
+//|             return;
+            return unsafe { Box::from_raw(this_ptr) };
+//|         }
+        }
+//|
+//|         announce_timer_->start_repeating(AnnounceInterval);
+        // SAFETY: this_ptr is live and announce_timer_ was set above.
+        unsafe { (*this_ptr).announce_timer_.as_mut().unwrap().start_repeating(milliseconds::from(Self::AnnounceInterval)) };
+//|         announceUpkeep();
+        // SAFETY: this_ptr is live.
+        unsafe { (*this_ptr).announceUpkeep() };
+//|         dos_timer_->start_repeating(DosInterval);
+        // SAFETY: this_ptr is live and dos_timer_ was set above.
+        unsafe { (*this_ptr).dos_timer_.as_mut().unwrap().start_repeating(milliseconds::from(Self::DosInterval)) };
+//|         dosUpkeep();
+        // SAFETY: this_ptr is live.
+        unsafe { (*this_ptr).dosUpkeep() };
+//|     }
+        // SAFETY: this_ptr was leaked above and is reclaimed exactly once, as the returned box.
+        unsafe { Box::from_raw(this_ptr) }
+    } }
+//|
+//|     tr_lpd_impl(tr_lpd_impl&&) = delete;
+// [no-equivalent: deleted special member]
+//|     tr_lpd_impl(tr_lpd_impl const&) = delete;
+// [no-equivalent: deleted special member]
+//|     tr_lpd_impl& operator=(tr_lpd_impl&&) = delete;
+// [no-equivalent: deleted special member]
+//|     tr_lpd_impl& operator=(tr_lpd_impl const&) = delete;
+// [no-equivalent: deleted special member]
+//|
+//|     ~tr_lpd_impl() override
+//|     {
+impl Drop for tr_lpd_impl {
+    fn drop(&mut self) {
+//|         for (auto& event : events_)
+//|         {
+        for event in self.events_.iter_mut() {
+//|             event.reset();
+            event.reset();
+//|         }
+        }
+//|
+//|         for (auto const sock : mcast_sockets_)
+//|         {
+        for sock in self.mcast_sockets_.iter().copied() {
+//|             if (is_valid_socket(sock))
+//|             {
+            if is_valid_socket(sock) {
+//|                 tr_net_close_socket(sock);
+                tr_net_close_socket(sock);
+//|             }
+            }
+//|         }
+        }
+//|
+//|         tr_logAddTrace("Done uninitialising Local Peer Discovery");
+        tr_logAddTrace!("Done uninitialising Local Peer Discovery");
+//|     }
+    }
+}
+//|
+//| private:
+// [no-equivalent: access specifier]
+//|     bool init(struct event_base* event_base)
+//|     {
+impl tr_lpd_impl {
+    fn init(&mut self, event_base: *mut event_base) -> bool {
+//|         ipp_t n_success = NUM_TR_AF_INET_TYPES;
+        let mut n_success: ipp_t = NUM_TR_AF_INET_TYPES.0;
+//|         if (!initImpl<TR_AF_INET>(event_base))
+//|         {
+        if !(self.initImpl::<{ TR_AF_INET.0 }>(event_base)) {
+//|             auto const err = sockerrno;
+            let err = sockerrno!();
+//|             tr_net_close_socket(mcast_sockets_[TR_AF_INET]);
+            tr_net_close_socket(self.mcast_sockets_[TR_AF_INET.0 as usize]);
+//|             mcast_sockets_[TR_AF_INET] = TR_BAD_SOCKET;
+            self.mcast_sockets_[TR_AF_INET.0 as usize] = TR_BAD_SOCKET;
+//|             tr_logAddWarn(
+//|                 fmt::format(
+//|                     fmt::runtime(_("Couldn't initialize {ip_protocol} LPD: {error} ({error_code})")),
+//|                     fmt::arg("ip_protocol", tr_ip_protocol_to_sv(TR_AF_INET)),
+//|                     fmt::arg("error", tr_strerror(err)),
+//|                     fmt::arg("error_code", err)));
+            // [deviation: tr_lpd.004]
+            tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't initialize {ip_protocol} LPD: {error} ({error_code})"), &[("ip_protocol", &B(tr_ip_protocol_to_sv(TR_AF_INET))), ("error", &B(shim::cstr_to_sv(tr_strerror(err)))), ("error_code", &err)]));
+//|             --n_success;
+            n_success = n_success.wrapping_sub(1);
+//|         }
+        }
+//|
+//|         if (!initImpl<TR_AF_INET6>(event_base))
+//|         {
+        if !(self.initImpl::<{ TR_AF_INET6.0 }>(event_base)) {
+//|             auto const err = sockerrno;
+            let err = sockerrno!();
+//|             tr_net_close_socket(mcast_sockets_[TR_AF_INET6]);
+            tr_net_close_socket(self.mcast_sockets_[TR_AF_INET6.0 as usize]);
+//|             mcast_sockets_[TR_AF_INET6] = TR_BAD_SOCKET;
+            self.mcast_sockets_[TR_AF_INET6.0 as usize] = TR_BAD_SOCKET;
+//|             tr_logAddWarn(
+//|                 fmt::format(
+//|                     fmt::runtime(_("Couldn't initialize {ip_protocol} LPD: {error} ({error_code})")),
+//|                     fmt::arg("ip_protocol", tr_ip_protocol_to_sv(TR_AF_INET6)),
+//|                     fmt::arg("error", tr_strerror(err)),
+//|                     fmt::arg("error_code", err)));
+            // [deviation: tr_lpd.005]
+            tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't initialize {ip_protocol} LPD: {error} ({error_code})"), &[("ip_protocol", &B(tr_ip_protocol_to_sv(TR_AF_INET6))), ("error", &B(shim::cstr_to_sv(tr_strerror(err)))), ("error_code", &err)]));
+//|             --n_success;
+            n_success = n_success.wrapping_sub(1);
+//|         }
+        }
+//|
+//|         return n_success != 0U;
+        return n_success != 0;
+//|     }
+    } }
+//|
+//|     /**
+//|      * @brief Initializes Local Peer Discovery for this node
+//|      *
+//|      * For the most part, this means setting up an appropriately configured multicast socket
+//|      * and event-based message handling.
+//|      */
+//|     template<tr_address_type ip_protocol>
+//|     bool initImpl(struct event_base* event_base)
+//|     {
+impl tr_lpd_impl {
+    // [gap: enum non-type template parameter; u8 const generic]
+    fn initImpl<const ip_protocol: u8>(&mut self, event_base: *mut event_base) -> bool {
+//|         auto const opt_on = 1;
+        let opt_on: i32 = 1;
+//|         auto& sock = mcast_sockets_[ip_protocol];
+        let sock = &mut self.mcast_sockets_[ip_protocol as usize];
+//|
+//|         static_assert(AnnounceScope > 0);
+        const _: () = assert!(tr_lpd_impl::AnnounceScope > 0);
+//|         static_assert(tr_address::is_valid(ip_protocol));
+// [no-equivalent: static_assert]
+//|
+//|         tr_logAddDebug(fmt::format("Initialising {} Local Peer Discovery", tr_ip_protocol_to_sv(ip_protocol)));
+        // [deviation: tr_lpd.006]
+        tr_logAddDebug!(bformat!("Initialising {} Local Peer Discovery", B(tr_ip_protocol_to_sv(tr_address_type(ip_protocol)))));
+//|
+//|         // setup datagram socket
+//|         sock = socket(tr_ip_protocol_to_af(ip_protocol), SOCK_DGRAM, 0);
+        // SAFETY: socket() takes plain integer arguments and has no pointer preconditions.
+        *sock = unsafe { libc::socket(tr_ip_protocol_to_af(tr_address_type(ip_protocol)), libc::SOCK_DGRAM, 0) };
+//|
+//|         if (!is_valid_socket(sock))
+//|         {
+        if !is_valid_socket(*sock) {
+//|             return false;
+            return false;
+//|         }
+        }
+//|
+//|         if (evutil_make_socket_nonblocking(sock) == -1)
+//|         {
+        // SAFETY: *sock is the datagram socket created above; libevent contract.
+        if (unsafe { evutil_make_socket_nonblocking(*sock) }) == -1 {
+//|             return false;
+            return false;
+//|         }
+        }
+//|
+//|         if (setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<char const*>(&opt_on), sizeof(opt_on)) == -1)
+//|         {
+        // SAFETY: opt_on is a live i32 and setsockopt reads exactly sizeof(int) bytes from it.
+        if (unsafe { libc::setsockopt(*sock, libc::SOL_SOCKET, libc::SO_REUSEADDR, &opt_on as *const i32 as *const c_void, std::mem::size_of::<i32>() as libc::socklen_t) }) == -1 {
+//|             return false;
+            return false;
+//|         }
+        }
+//|
+//| #if HAVE_SO_REUSEPORT
+// [no-equivalent: preprocessor directive]
+//|         if (setsockopt(sock, SOL_SOCKET, SO_REUSEPORT, reinterpret_cast<char const*>(&opt_on), sizeof(opt_on)) == -1)
+//|         {
+        // SAFETY: opt_on is a live i32 and setsockopt reads exactly sizeof(int) bytes from it.
+        if (unsafe { libc::setsockopt(*sock, libc::SOL_SOCKET, libc::SO_REUSEPORT, &opt_on as *const i32 as *const c_void, std::mem::size_of::<i32>() as libc::socklen_t) }) == -1 {
+//|             return false;
+            return false;
+//|         }
+        }
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//|         if constexpr (ip_protocol == TR_AF_INET6)
+//|         {
+        // [gap: if constexpr on value; plain if on the const parameter]
+        if ip_protocol == TR_AF_INET6.0 {
+//|             // must be done before binding on Linux
+//|             if (tr_make_listen_socket_ipv6only(sock) == -1)
+//|             {
+            if tr_make_listen_socket_ipv6only(*sock) == -1 {
+//|                 return false;
+                return false;
+//|             }
+            }
+//|         }
+        }
+//|
+//|         auto const mcast_sockaddr = tr_socket_address::from_string(McastSockAddr[ip_protocol]);
+        let mcast_sockaddr = tr_socket_address::from_string(McastSockAddr[ip_protocol as usize]);
+//|         TR_ASSERT(mcast_sockaddr);
+        TR_ASSERT!(mcast_sockaddr.is_some());
+//|         auto const [mcast_ss, mcast_sslen] = mcast_sockaddr->to_sockaddr();
+        let (mcast_ss, mcast_sslen) = mcast_sockaddr.as_ref().unwrap().to_sockaddr__2();
+//|
+//|         auto const [bind_ss, bind_sslen] = tr_socket_address::to_sockaddr(tr_address::any(ip_protocol), mcast_sockaddr->port());
+        let (bind_ss, bind_sslen) = tr_socket_address::to_sockaddr(&tr_address::any(tr_address_type(ip_protocol)), mcast_sockaddr.as_ref().unwrap().port());
+//|         if (bind(sock, reinterpret_cast<sockaddr const*>(&bind_ss), bind_sslen) == -1)
+//|         {
+        // SAFETY: *sock is the socket created above and bind_ss holds bind_sslen bytes of a sockaddr.
+        if (unsafe { libc::bind(*sock, &bind_ss as *const libc::sockaddr_storage as *const libc::sockaddr, bind_sslen) }) == -1 {
+//|             return false;
+            return false;
+//|         }
+        }
+//|
+//|         if constexpr (ip_protocol == TR_AF_INET)
+//|         {
+        // [gap: if constexpr on value; plain if on the const parameter]
+        if ip_protocol == TR_AF_INET.0 {
+//|             std::memcpy(&mcast_addr_, &mcast_ss, mcast_sslen);
+            // SAFETY: mcast_ss holds mcast_sslen bytes of a sockaddr_in, which fits in mcast_addr_.
+            unsafe { libc::memcpy(&mut self.mcast_addr_ as *mut libc::sockaddr_in as *mut c_void, &mcast_ss as *const libc::sockaddr_storage as *const c_void, mcast_sslen as usize) };
+//|
+//|             // we want to join that LPD multicast group
+//|             struct ip_mreq mcast_req = {};
+            // SAFETY: ip_mreq is plain C data for which all-zero is a valid value.
+            let mut mcast_req: libc::ip_mreq = unsafe { std::mem::zeroed() };
+//|             mcast_req.imr_multiaddr = mcast_addr_.sin_addr;
+            mcast_req.imr_multiaddr = self.mcast_addr_.sin_addr;
+//|             mcast_req.imr_interface = mediator_.bind_address(ip_protocol).addr.addr4;
+            // SAFETY: bind_address() for the IPv4 protocol returns the addr4 member; mediator_ outlives this object as in upstream.
+            mcast_req.imr_interface = unsafe { (*self.mediator_).bind_address(tr_address_type(ip_protocol)).addr.addr4 };
+//|
+//|             if (setsockopt(sock, IPPROTO_IP, IP_ADD_MEMBERSHIP, reinterpret_cast<char const*>(&mcast_req), sizeof(mcast_req)) ==
+//|                 -1)
+//|             {
+            // SAFETY: mcast_req is a live ip_mreq and setsockopt reads sizeof(ip_mreq) bytes from it.
+            if (unsafe { libc::setsockopt(*sock, libc::IPPROTO_IP, libc::IP_ADD_MEMBERSHIP, &mcast_req as *const libc::ip_mreq as *const c_void, std::mem::size_of::<libc::ip_mreq>() as libc::socklen_t) }) == -1 {
+//|                 return false;
+                return false;
+//|             }
+            }
+//|
+//|             // configure outbound multicast TTL
+//|             if (setsockopt(
+//|                     sock,
+//|                     IPPROTO_IP,
+//|                     IP_MULTICAST_TTL,
+//|                     reinterpret_cast<char const*>(&AnnounceScope),
+//|                     sizeof(AnnounceScope)) == -1)
+//|             {
+            // SAFETY: AnnounceScope is a constant i32 and setsockopt reads sizeof(int) bytes from it.
+            if (unsafe { libc::setsockopt(*sock, libc::IPPROTO_IP, libc::IP_MULTICAST_TTL, &tr_lpd_impl::AnnounceScope as *const i32 as *const c_void, std::mem::size_of::<i32>() as libc::socklen_t) }) == -1 {
+//|                 return false;
+                return false;
+//|             }
+            }
+//|
+//|             if (setsockopt(
+//|                     sock,
+//|                     IPPROTO_IP,
+//|                     IP_MULTICAST_IF,
+//|                     reinterpret_cast<char const*>(&mcast_req.imr_interface),
+//|                     sizeof(mcast_req.imr_interface)) == -1)
+//|             {
+            // SAFETY: mcast_req.imr_interface is a live in_addr and setsockopt reads sizeof(in_addr) bytes from it.
+            if (unsafe { libc::setsockopt(*sock, libc::IPPROTO_IP, libc::IP_MULTICAST_IF, &mcast_req.imr_interface as *const libc::in_addr as *const c_void, std::mem::size_of::<libc::in_addr>() as libc::socklen_t) }) == -1 {
+//|                 return false;
+                return false;
+//|             }
+            }
+//|
+//|             // needed to announce to BT clients on the same interface
+//|             if (setsockopt(sock, IPPROTO_IP, IP_MULTICAST_LOOP, reinterpret_cast<char const*>(&opt_on), sizeof(opt_on)) == -1)
+//|             {
+            // SAFETY: opt_on is a live i32 and setsockopt reads exactly sizeof(int) bytes from it.
+            if (unsafe { libc::setsockopt(*sock, libc::IPPROTO_IP, libc::IP_MULTICAST_LOOP, &opt_on as *const i32 as *const c_void, std::mem::size_of::<i32>() as libc::socklen_t) }) == -1 {
+//|                 return false;
+                return false;
+//|             }
+            }
+//|         }
+        } else {
+//|         else // TR_AF_INET6
+//|         {
+//|             std::memcpy(&mcast6_addr_, &mcast_ss, mcast_sslen);
+            // SAFETY: mcast_ss holds mcast_sslen bytes of a sockaddr_in6, which fits in mcast6_addr_.
+            unsafe { libc::memcpy(&mut self.mcast6_addr_ as *mut libc::sockaddr_in6 as *mut c_void, &mcast_ss as *const libc::sockaddr_storage as *const c_void, mcast_sslen as usize) };
+//|
+//|             // we want to join that LPD multicast group
+//|             struct ipv6_mreq mcast_req = {};
+            // SAFETY: ipv6_mreq is plain C data for which all-zero is a valid value.
+            let mut mcast_req: libc::ipv6_mreq = unsafe { std::mem::zeroed() };
+//|             mcast_req.ipv6mr_multiaddr = mcast6_addr_.sin6_addr;
+            mcast_req.ipv6mr_multiaddr = self.mcast6_addr_.sin6_addr;
+//|             mcast_req.ipv6mr_interface = mediator_.bind_address(ip_protocol).to_interface_index().value_or(0);
+            // SAFETY: mediator_ outlives this object as in upstream.
+            mcast_req.ipv6mr_interface = unsafe { (*self.mediator_).bind_address(tr_address_type(ip_protocol)) }.to_interface_index().unwrap_or(0);
+//|
+//|             if (setsockopt(sock, IPPROTO_IPV6, IPV6_JOIN_GROUP, reinterpret_cast<char const*>(&mcast_req), sizeof(mcast_req)) ==
+//|                 -1)
+//|             {
+            // SAFETY: mcast_req is a live ipv6_mreq and setsockopt reads sizeof(ipv6_mreq) bytes from it.
+            if (unsafe { libc::setsockopt(*sock, libc::IPPROTO_IPV6, libc::IPV6_JOIN_GROUP, &mcast_req as *const libc::ipv6_mreq as *const c_void, std::mem::size_of::<libc::ipv6_mreq>() as libc::socklen_t) }) == -1 {
+//|                 return false;
+                return false;
+//|             }
+            }
+//|
+//|             // configure outbound multicast TTL
+//|             if (setsockopt(
+//|                     sock,
+//|                     IPPROTO_IPV6,
+//|                     IPV6_MULTICAST_HOPS,
+//|                     reinterpret_cast<char const*>(&AnnounceScope),
+//|                     sizeof(AnnounceScope)) == -1)
+//|             {
+            // SAFETY: AnnounceScope is a constant i32 and setsockopt reads sizeof(int) bytes from it.
+            if (unsafe { libc::setsockopt(*sock, libc::IPPROTO_IPV6, libc::IPV6_MULTICAST_HOPS, &tr_lpd_impl::AnnounceScope as *const i32 as *const c_void, std::mem::size_of::<i32>() as libc::socklen_t) }) == -1 {
+//|                 return false;
+                return false;
+//|             }
+            }
+//|
+//|             if (setsockopt(
+//|                     sock,
+//|                     IPPROTO_IPV6,
+//|                     IPV6_MULTICAST_IF,
+//|                     reinterpret_cast<char const*>(&mcast_req.ipv6mr_interface),
+//|                     sizeof(mcast_req.ipv6mr_interface)) == -1)
+//|             {
+            // SAFETY: mcast_req.ipv6mr_interface is a live u32 and setsockopt reads its size from it.
+            if (unsafe { libc::setsockopt(*sock, libc::IPPROTO_IPV6, libc::IPV6_MULTICAST_IF, &mcast_req.ipv6mr_interface as *const u32 as *const c_void, std::mem::size_of::<u32>() as libc::socklen_t) }) == -1 {
+//|                 return false;
+                return false;
+//|             }
+            }
+//|
+//|             // needed to announce to BT clients on the same interface
+//|             if (setsockopt(sock, IPPROTO_IPV6, IPV6_MULTICAST_LOOP, reinterpret_cast<char const*>(&opt_on), sizeof(opt_on)) ==
+//|                 -1)
+//|             {
+            // SAFETY: opt_on is a live i32 and setsockopt reads exactly sizeof(int) bytes from it.
+            if (unsafe { libc::setsockopt(*sock, libc::IPPROTO_IPV6, libc::IPV6_MULTICAST_LOOP, &opt_on as *const i32 as *const c_void, std::mem::size_of::<i32>() as libc::socklen_t) }) == -1 {
+//|                 return false;
+                return false;
+//|             }
+            }
+//|         }
+        }
+//|
+//|         events_[ip_protocol].reset(event_new(event_base, sock, EV_READ | EV_PERSIST, event_callback<ip_protocol>, this));
+        // SAFETY: event_base is a live event_base and *sock a valid socket; the event receives this object as user data, which outlives it (libevent contract).
+        self.events_[ip_protocol as usize] = evhelpers::event_unique_ptr::new(unsafe { event_new(event_base, *sock, (EV_READ | EV_PERSIST) as i16, Some(Self::event_callback::<ip_protocol>), self as *mut Self as *mut c_void) });
+//|         event_add(events_[ip_protocol].get(), nullptr);
+        // SAFETY: events_[ip_protocol] holds the event created just above; a null timeout means no timer; libevent contract.
+        unsafe { event_add(self.events_[ip_protocol as usize].get(), std::ptr::null()) };
+//|
+//|         tr_logAddDebug(fmt::format("{} Local Peer Discovery initialised", tr_ip_protocol_to_sv(ip_protocol)));
+        // [deviation: tr_lpd.007]
+        tr_logAddDebug!(bformat!("{} Local Peer Discovery initialised", B(tr_ip_protocol_to_sv(tr_address_type(ip_protocol)))));
+//|
+//|         return true;
+        return true;
+//|     }
+    } }
+//|
+//|     /**
+//|     * @brief Processing of timeout notifications and incoming data on the socket
+//|     * @note maximum rate of read events is limited according to @a lpd_maxAnnounceCap
+//|     * @see DoS */
+//|     template<tr_address_type ip_protocol>
+//|     static void event_callback(evutil_socket_t /*s*/, short type, void* vself)
+//|     {
+impl tr_lpd_impl {
+    // SAFETY: called only by libevent with the vself pointer that initImpl() registered, which is this object.
+    pub unsafe extern "C" fn event_callback<const ip_protocol: u8>(_s: evutil_socket_t, r#type: c_short, vself: *mut c_void) {
+//|         if ((type & EV_READ) != 0)
+//|         {
+        if ((r#type as i32) & (EV_READ as i32)) != 0 {
+//|             static_cast<tr_lpd_impl*>(vself)->onCanRead(ip_protocol);
+            // SAFETY: vself is the tr_lpd_impl registered with the event in initImpl(), which outlives the event.
+            unsafe { (*(vself as *mut tr_lpd_impl)).onCanRead(tr_address_type(ip_protocol)) };
+//|         }
+        }
+//|     }
+    } }
+//|
+//|     void onCanRead(tr_address_type ip_protocol)
+//|     {
+impl tr_lpd_impl {
+    fn onCanRead(&mut self, ip_protocol: tr_address_type) {
+//|         TR_ASSERT(tr_address::is_valid(ip_protocol));
+        TR_ASSERT!(tr_address::is_valid(ip_protocol));
+//|         if (!tr_address::is_valid(ip_protocol))
+//|         {
+        if !tr_address::is_valid(ip_protocol) {
+//|             return;
+            return;
+//|         }
+        }
+//|
+//|         if (!mediator_.allowsLPD())
+//|         {
+        // SAFETY: mediator_ outlives this object as in upstream.
+        if !(unsafe { (*self.mediator_).allowsLPD() }) {
+//|             return;
+            return;
+//|         }
+        }
+//|
+//|         // process announcement from foreign peer
+//|         struct sockaddr_storage foreign_addr = {};
+        // SAFETY: sockaddr_storage is plain C data for which all-zero is a valid value.
+        let mut foreign_addr: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
+//|         auto addr_len = socklen_t{ sizeof(foreign_addr) };
+        let mut addr_len: libc::socklen_t = std::mem::size_of::<libc::sockaddr_storage>() as libc::socklen_t;
+//|         auto foreign_msg = std::array<char, MaxDatagramLength>{};
+        let mut foreign_msg = [0u8; Self::MaxDatagramLength];
+//|         auto const res = recvfrom(
+//|             mcast_sockets_[ip_protocol],
+//|             std::data(foreign_msg),
+//|             MaxDatagramLength,
+//|             0,
+//|             reinterpret_cast<sockaddr*>(&foreign_addr),
+//|             &addr_len);
+        // SAFETY: the socket is a bound datagram socket; foreign_msg, foreign_addr and addr_len are live buffers of the sizes passed.
+        let res = unsafe { libc::recvfrom(self.mcast_sockets_[ip_protocol as usize], foreign_msg.as_mut_ptr() as *mut c_void, Self::MaxDatagramLength, 0, &mut foreign_addr as *mut libc::sockaddr_storage as *mut libc::sockaddr, &mut addr_len) };
+//|
+//|         // If we couldn't read it, discard it
+//|         if (res < 1)
+//|         {
+        if res < 1 {
+//|             return;
+            return;
+//|         }
+        }
+//|         TR_ASSERT(tr_af_to_ip_protocol(foreign_addr.ss_family) == ip_protocol);
+        TR_ASSERT!(tr_af_to_ip_protocol(foreign_addr.ss_family as i32) == ip_protocol);
+//|
+//|         // If it doesn't look like a BEP14 message, discard it
+//|         auto const msg = std::string_view{ std::data(foreign_msg), static_cast<size_t>(res) };
+        let msg: &[u8] = &foreign_msg[..res as usize];
+//|         if (static auto constexpr SearchKey = "BT-SEARCH * HTTP/"sv; msg.find(SearchKey) == std::string_view::npos)
+//|         {
+        {
+            const SearchKey: &[u8] = sv!("BT-SEARCH * HTTP/");
+            if sv_find(msg, SearchKey) == usize::MAX {
+//|             return;
+                return;
+//|         }
+            }
+        }
+//|
+//|         // If we're receiving too many, discard it
+//|         if (++messages_received_since_upkeep_ > MaxIncomingPerUpkeep)
+//|         {
+        {
+            self.messages_received_since_upkeep_ = self.messages_received_since_upkeep_.wrapping_add(1);
+            if self.messages_received_since_upkeep_ > Self::MaxIncomingPerUpkeep as usize {
+//|             return;
+                return;
+//|         }
+            } }
+//|
+//|         // If it's an invalid message or the wrong protocol version, discard it.
+//|         // Note this comes *after* incrementing the count since there is some
+//|         // small CPU overhead in parsing, so don't do it for *every* message
+//|         auto const parsed = parseAnnounceMsg(msg);
+        let parsed = parseAnnounceMsg(msg);
+//|         if (!parsed || parsed->major != 1 || parsed->minor < 1 || parsed->cookie == cookie_)
+//|         {
+        // SAFETY: parsed->cookie points into msg, which is live during this call.
+        if parsed.is_none() || parsed.as_ref().unwrap().major != 1 || parsed.as_ref().unwrap().minor < 1 || unsafe { &*parsed.as_ref().unwrap().cookie } == self.cookie_.as_slice() {
+//|             tr_logAddTrace("Discarded invalid multicast message");
+            tr_logAddTrace!("Discarded invalid multicast message");
+//|             return;
+            return;
+//|         }
+        }
+//|
+//|         auto peer_sockaddr = tr_socket_address::from_sockaddr(reinterpret_cast<sockaddr*>(&foreign_addr));
+        // SAFETY: foreign_addr holds the sender address written by recvfrom above and is live here.
+        let peer_sockaddr = tr_socket_address::from_sockaddr(Some(unsafe { &*(&foreign_addr as *const libc::sockaddr_storage as *const libc::sockaddr) }));
+//|         if (!peer_sockaddr)
+//|         {
+        if peer_sockaddr.is_none() {
+//|             return;
+            return;
+//|         }
+        }
+//|         for (auto const& hash_string : parsed->info_hash_strings)
+//|         {
+        for hash_string in parsed.as_ref().unwrap().info_hash_strings.iter().copied() {
+//|             if (!mediator_.onPeerFound(hash_string, peer_sockaddr->address(), parsed->port))
+//|             {
+            // SAFETY: hash_string points into msg, which is live during this call.
+            let hash_string: &[u8] = unsafe { &*hash_string };
+            // SAFETY: mediator_ outlives this object as in upstream; peer_sockaddr and parsed are live locals.
+            if !(unsafe { (*self.mediator_).onPeerFound(hash_string, *peer_sockaddr.as_ref().unwrap().address(), parsed.as_ref().unwrap().port) }) {
+//|                 tr_logAddDebug(fmt::format("Cannot serve torrent #{:s}", hash_string));
+                // [deviation: tr_lpd.008]
+                tr_logAddDebug!(bformat!("Cannot serve torrent #{}", B(hash_string)));
+//|             }
+            }
+//|         }
+        }
+//|     }
+    } }
+//|
+//|     void announceUpkeep()
+//|     {
+impl tr_lpd_impl {
+    fn announceUpkeep(&mut self) {
+//|         if (!mediator_.allowsLPD())
+//|         {
+        // SAFETY: mediator_ outlives this object as in upstream.
+        if !(unsafe { (*self.mediator_).allowsLPD() }) {
+//|             return;
+            return;
+//|         }
+        }
+//|
+//|         auto torrents = mediator_.torrents();
+        // SAFETY: mediator_ outlives this object as in upstream.
+        let mut torrents = unsafe { (*self.mediator_).torrents() };
+//|
+//|         // remove torrents that don't need to be announced
+//|         auto const now = tr_time();
+        let now = tr_time();
+//|         auto const needs_announce = [&now](auto& info)
+//|         {
+        let needs_announce = |info: &tr_lpd__Mediator__TorrentInfo| -> bool {
+//|             return info.allows_lpd && (info.activity == TR_STATUS_DOWNLOAD || info.activity == TR_STATUS_SEED) &&
+//|                 info.announce_after < now;
+            return info.allows_lpd && (info.activity == TR_STATUS_DOWNLOAD || info.activity == TR_STATUS_SEED) && info.announce_after < now;
+//|         };
+        };
+//|         torrents.erase(
+//|             std::remove_if(std::begin(torrents), std::end(torrents), std::not_fn(needs_announce)),
+//|             std::end(torrents));
+        // [gap: stl remove_if with erase; retain keeps the elements remove_if would keep]
+        torrents.retain(|info| needs_announce(info));
+//|
+//|         if (std::empty(torrents))
+//|         {
+        if torrents.is_empty() {
+//|             return;
+            return;
+//|         }
+        }
+//|
+//|         // prioritize the remaining torrents
+//|         static auto constexpr TorrentComparator = [](auto const& a, auto const& b)
+//|         {
+        let torrent_comparator = |a: &tr_lpd__Mediator__TorrentInfo, b: &tr_lpd__Mediator__TorrentInfo| -> bool {
+//|             if (a.activity != b.activity)
+//|             {
+            if a.activity != b.activity {
+//|                 return a.activity < b.activity;
+                return a.activity < b.activity;
+//|             }
+            }
+//|
+//|             if (a.announce_after != b.announce_after)
+//|             {
+            if a.announce_after != b.announce_after {
+//|                 return a.announce_after < b.announce_after;
+                return a.announce_after < b.announce_after;
+//|             }
+            }
+//|             return false;
+            return false;
+//|         };
+        };
+//|         std::sort(std::begin(torrents), std::end(torrents), TorrentComparator);
+        torrents.sort_unstable_by(|a, b| {
+            if torrent_comparator(a, b) {
+                std::cmp::Ordering::Less
+            } else if torrent_comparator(b, a) {
+                std::cmp::Ordering::Greater
+            } else {
+                std::cmp::Ordering::Equal
+            }
+        });
+//|
+//|         auto const next_announce_after = now + TorrentAnnounceIntervalSec;
+        let next_announce_after = now + Self::TorrentAnnounceIntervalSec;
+//|         for (ipp_t ipp = 0; ipp < NUM_TR_AF_INET_TYPES; ++ipp)
+//|         {
+        {
+            let mut ipp: ipp_t = 0;
+            while ipp < NUM_TR_AF_INET_TYPES.0 {
+                'cont: {
+//|             auto const ip_protocol = static_cast<tr_address_type>(ipp);
+                    let ip_protocol = tr_address_type(ipp);
+//|
+//|             // cram in as many as will fit in a message
+//|             auto const baseline_size = std::size(makeAnnounceMsg(ip_protocol, cookie_, mediator_.port(), {}));
+                    // SAFETY: mediator_ outlives this object as in upstream.
+                    let baseline_size = makeAnnounceMsg(ip_protocol, &self.cookie_, unsafe { (*self.mediator_).port() }, &Vec::new()).len();
+//|             auto const size_with_one = std::size(
+//|                 makeAnnounceMsg(ip_protocol, cookie_, mediator_.port(), { torrents.front().info_hash_str }));
+                    // SAFETY: mediator_ outlives this object, and torrents is non-empty here, so its first entry's info-hash string is live.
+                    let size_with_one = makeAnnounceMsg(ip_protocol, &self.cookie_, unsafe { (*self.mediator_).port() }, &vec![unsafe { &*torrents[0].info_hash_str }]).len();
+//|             auto const size_per_hash = size_with_one - baseline_size;
+                    let size_per_hash = size_with_one - baseline_size;
+//|             auto const max_torrents_per_announce = (MaxDatagramLength - baseline_size) / size_per_hash;
+                    let max_torrents_per_announce = (Self::MaxDatagramLength - baseline_size) / size_per_hash;
+//|             auto const torrents_this_announce = std::min(std::size(torrents), max_torrents_per_announce);
+                    let torrents_this_announce = std::cmp::min(torrents.len(), max_torrents_per_announce);
+//|             auto info_hash_strings = std::vector<std::string_view>{};
+                    let mut info_hash_strings: Vec<&[u8]> = Vec::new();
+//|             info_hash_strings.reserve(torrents_this_announce);
+                    info_hash_strings.reserve(torrents_this_announce);
+//|             std::transform(
+//|                 std::begin(torrents),
+//|                 std::begin(torrents) + torrents_this_announce,
+//|                 std::back_inserter(info_hash_strings),
+//|                 [](auto const& tor) { return tor.info_hash_str; });
+                    // SAFETY: each info_hash_str points into the mediator's torrent info, which outlives this call.
+                    shim::transform(&torrents[..torrents_this_announce], shim::back_inserter(&mut info_hash_strings), |tor| unsafe { &*tor.info_hash_str });
+//|
+//|             if (!sendAnnounce(static_cast<tr_address_type>(ipp), info_hash_strings))
+//|             {
+                    if !self.sendAnnounce(tr_address_type(ipp), &info_hash_strings) {
+//|                 continue;
+                        break 'cont;
+//|             }
+                    }
+//|
+//|             for (auto const& info_hash_string : info_hash_strings)
+//|             {
+                    for info_hash_string in info_hash_strings.iter().copied() {
+//|                 mediator_.setNextAnnounceTime(info_hash_string, next_announce_after);
+                        // SAFETY: mediator_ outlives this object as in upstream.
+                        unsafe { (*self.mediator_).setNextAnnounceTime(info_hash_string, next_announce_after) };
+//|             }
+                    }
+//|         }
+                }
+                ipp = ipp.wrapping_add(1);
+            }
+        }
+//|     }
+    } }
+//|
+//|     void dosUpkeep()
+//|     {
+impl tr_lpd_impl {
+    fn dosUpkeep(&mut self) {
+//|         if (messages_received_since_upkeep_ > MaxIncomingPerUpkeep)
+//|         {
+        if self.messages_received_since_upkeep_ > Self::MaxIncomingPerUpkeep as usize {
+//|             tr_logAddTrace(
+//|                 fmt::format(
+//|                     "Dropped {} announces in the last interval (max. {} allowed)",
+//|                     messages_received_since_upkeep_ - MaxIncomingPerUpkeep,
+//|                     MaxIncomingPerUpkeep));
+            // [deviation: tr_lpd.009]
+            tr_logAddTrace!(bformat!("Dropped {} announces in the last interval (max. {} allowed)", self.messages_received_since_upkeep_.wrapping_sub(Self::MaxIncomingPerUpkeep as usize), Self::MaxIncomingPerUpkeep));
+//|         }
+        }
+//|
+//|         messages_received_since_upkeep_ = 0;
+        self.messages_received_since_upkeep_ = 0;
+//|     }
+    } }
+//|
+//|     /**
+//|      * @brief Announce the given torrent on the local network
+//|      *
+//|      * @return Returns a success flag
+//|      *
+//|      * Send a query for torrent t out to the LPD multicast group (or the LAN, for that
+//|      * matter). A listening client on the same network might react by adding us to his
+//|      * peer pool for torrent t.
+//|      */
+//|     bool sendAnnounce(tr_address_type ip_protocol, std::vector<std::string_view> const& info_hash_strings)
+//|     {
+impl tr_lpd_impl {
+    fn sendAnnounce(&mut self, ip_protocol: tr_address_type, info_hash_strings: &Vec<&[u8]>) -> bool {
+//|         TR_ASSERT(tr_address::is_valid(ip_protocol));
+        TR_ASSERT!(tr_address::is_valid(ip_protocol));
+//|         if (!tr_address::is_valid(ip_protocol))
+//|         {
+        if !tr_address::is_valid(ip_protocol) {
+//|             return false;
+            return false;
+//|         }
+        }
+//|
+//|         if (!is_valid_socket(mcast_sockets_[ip_protocol]))
+//|         {
+        if !is_valid_socket(self.mcast_sockets_[ip_protocol as usize]) {
+//|             return true;
+            return true;
+//|         }
+        }
+//|
+//|         auto const announce = makeAnnounceMsg(ip_protocol, cookie_, mediator_.port(), info_hash_strings);
+        // SAFETY: mediator_ outlives this object as in upstream.
+        let announce = makeAnnounceMsg(ip_protocol, &self.cookie_, unsafe { (*self.mediator_).port() }, info_hash_strings);
+//|         TR_ASSERT(std::size(announce) <= MaxDatagramLength);
+        TR_ASSERT!(announce.len() <= Self::MaxDatagramLength);
+//|         auto const res = sendto(
+//|             mcast_sockets_[ip_protocol],
+//|             std::data(announce),
+//|             std::size(announce),
+//|             0,
+//|             ip_protocol == TR_AF_INET ? reinterpret_cast<sockaddr const*>(&mcast_addr_) :
+//|                                         reinterpret_cast<sockaddr const*>(&mcast6_addr_),
+//|             ip_protocol == TR_AF_INET ? sizeof(mcast_addr_) : sizeof(mcast6_addr_));
+        // SAFETY: the socket is valid (checked above); announce, mcast_addr_ and mcast6_addr_ are live buffers of the sizes passed.
+        let res = unsafe {
+            let (addr, addr_len) = if ip_protocol == TR_AF_INET {
+                (&self.mcast_addr_ as *const libc::sockaddr_in as *const libc::sockaddr, std::mem::size_of_val(&self.mcast_addr_) as libc::socklen_t)
+            } else {
+                (&self.mcast6_addr_ as *const libc::sockaddr_in6 as *const libc::sockaddr, std::mem::size_of_val(&self.mcast6_addr_) as libc::socklen_t)
+            };
+            libc::sendto(self.mcast_sockets_[ip_protocol as usize], announce.as_ptr() as *const c_void, announce.len(), 0, addr, addr_len)
+        };
+//|         return res == static_cast<int>(std::size(announce));
+        return res == announce.len() as i32 as isize;
+//|     }
+    } }
+//|
+//|     std::string const cookie_ = makeCookie();
+// [no-equivalent: field; see struct tr_lpd_impl below]
+//|     Mediator& mediator_;
+// [no-equivalent: field; see struct tr_lpd_impl below]
+//|     std::array<tr_socket_t, NUM_TR_AF_INET_TYPES> mcast_sockets_ = { TR_BAD_SOCKET, TR_BAD_SOCKET }; // multicast sockets
+// [no-equivalent: field; see struct tr_lpd_impl below]
+//|     std::array<libtransmission::evhelpers::event_unique_ptr, NUM_TR_AF_INET_TYPES> events_;
+// [no-equivalent: field; see struct tr_lpd_impl below]
+//|
+//|     static auto constexpr MaxDatagramLength = size_t{ 1400 };
+impl tr_lpd_impl {
+    const MaxDatagramLength: usize = 1400;
+}
+//|     sockaddr_in mcast_addr_ = {}; // initialized from the above constants in init()
+// [no-equivalent: field; see struct tr_lpd_impl below]
+//|     sockaddr_in6 mcast6_addr_ = {}; // initialized from the above constants in init()
+// [no-equivalent: field; see struct tr_lpd_impl below]
+//|
+//|     // BEP14: "To avoid causing multicast storms on large networks a
+//|     // client should send no more than 1 announce per minute."
+//|     static auto constexpr AnnounceInterval = 1min;
+impl tr_lpd_impl {
+    const AnnounceInterval: minutes = minutes(1);
+}
+//|     std::unique_ptr<libtransmission::Timer> announce_timer_;
+// [no-equivalent: field; see struct tr_lpd_impl below]
+//|
+//|     // Flood Protection:
+//|     // To protect against message flooding, stop processing search messages
+//|     // after processing N per upkeep. If we hit that limit, we're either
+//|     // in a *very* crowded multicast group or a hostile host is sending us
+//|     // bogus data. Better to drop a few packets than get DoS'ed.
+//|     static auto constexpr DosInterval = 5s;
+impl tr_lpd_impl {
+    const DosInterval: seconds = seconds(5);
+}
+//|     std::unique_ptr<libtransmission::Timer> dos_timer_;
+// [no-equivalent: field; see struct tr_lpd_impl below]
+//|     static auto constexpr MaxIncomingPerSecond = 10;
+impl tr_lpd_impl {
+    const MaxIncomingPerSecond: i32 = 10;
+}
+//|     static auto constexpr MaxIncomingPerUpkeep = std::chrono::duration_cast<std::chrono::seconds>(DosInterval).count() *
+//|         MaxIncomingPerSecond;
+impl tr_lpd_impl {
+    // [gap: duration_cast of DosInterval in a constant; the 5 s of DosInterval is written out]
+    const MaxIncomingPerUpkeep: i64 = 5 * (Self::MaxIncomingPerSecond as i64);
+}
+//|     size_t messages_received_since_upkeep_ = 0U; // throw away messages after this number exceeds MaxIncomingPerUpkeep
+// [no-equivalent: field; see struct tr_lpd_impl below]
+//|
+//|     static auto constexpr TorrentAnnounceIntervalSec = time_t{ 240U }; // how frequently to reannounce the same torrent
+impl tr_lpd_impl {
+    const TorrentAnnounceIntervalSec: i64 = 240;
+}
+//|     static auto constexpr TtlSameSubnet = 1;
+impl tr_lpd_impl {
+    const TtlSameSubnet: i32 = 1;
+}
+//|     static auto constexpr AnnounceScope = int{ TtlSameSubnet }; // the maximum scope for LPD datagrams
+impl tr_lpd_impl {
+    const AnnounceScope: i32 = Self::TtlSameSubnet;
+}
+//| };
+#[repr(C)]
+pub struct tr_lpd_impl {
+    cookie_: Vec<u8>,
+    mediator_: *mut (dyn tr_lpd__Mediator + 'static),
+    mcast_sockets_: [tr_socket_t; NUM_TR_AF_INET_TYPES.0 as usize],
+    events_: [evhelpers::event_unique_ptr; NUM_TR_AF_INET_TYPES.0 as usize],
+    mcast_addr_: libc::sockaddr_in,
+    mcast6_addr_: libc::sockaddr_in6,
+    announce_timer_: Option<Box<dyn Timer>>,
+    dos_timer_: Option<Box<dyn Timer>>,
+    messages_received_since_upkeep_: usize,
+}
+impl tr_lpd for tr_lpd_impl {}
+//|
+//| std::unique_ptr<tr_lpd> tr_lpd::create(Mediator& mediator, struct event_base* event_base)
+//| {
+impl dyn tr_lpd {
+    pub fn create(mediator: &mut dyn tr_lpd__Mediator, event_base: *mut event_base) -> Option<Box<dyn tr_lpd>> {
+//|     return std::make_unique<tr_lpd_impl>(mediator, event_base);
+        return Some(tr_lpd_impl::new(mediator, event_base));
+//| }
+    } }
