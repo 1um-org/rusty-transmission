@@ -50,11 +50,11 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | VR4c-2 | re-verify RF4c-3 + final 4c evidence | haiku/low | done eb34bcc: all sign-off; CI PASSED 470/0/9, 293/293/0/0 (+7), unsafe 1731/1717/0, stubs 5/274 (67k) | VR4c-2.md |
 | T4d-1 | part peer_msgs.h.01 (207) | haiku/low | done c2f43a6, 0 gaps, line-check OK (COORD); BF: tr_peer::new(&tr_torrent) missing in peer_common.rs (119k) | |
 | T4d-2 | part peer_msgs.cc.01 (cc:1-446) | haiku/low | in flight | |
-| T4d-3 | part peer_msgs.cc.02 (cc:447-799) | haiku/low | in flight | |
-| T4d-4 | part peer_msgs.cc.03 (cc:800-1125) | haiku/low | batch 2 | |
-| T4d-5 | part peer_msgs.cc.04 (cc:1126-1424) | haiku/low | batch 2 | |
-| T4d-6 | part peer_msgs.cc.05 (cc:1425-1781) | haiku/low | batch 2 | |
-| T4d-7 | part peer_msgs.cc.06 (cc:1782-2210) | sonnet/low | batch 2 | |
+| T4d-3 | part peer_msgs.cc.02 (cc:447-799) | haiku/low | done 2ca38ac, 1 gap (197k) | |
+| T4d-4 | part peer_msgs.cc.03 (cc:800-1125) | haiku/low | in flight (started before T4d-2 finished) | |
+| T4d-5 | part peer_msgs.cc.04 (cc:1126-1424) | haiku/low | in flight (started before T4d-2 finished) | |
+| T4d-6 | part peer_msgs.cc.05 (cc:1425-1781) | haiku/low | in flight (started before T4d-2 finished) | |
+| T4d-7 | part peer_msgs.cc.06 (cc:1782-2210) | sonnet/low | in flight (started before T4d-2 finished) | |
 
 ## Status for the successor COORD
 COORD2: 4a, 4b, 4c closed; read D-073..D-086 first. Counts at 4c end: CI PASSED, cargo test 470/0/9, pass-compare 293/293/0/0 (+7 extra), unsafe 1731/SAFETY 1717/MISSING 0, stubs 5 files/274 items. Evidence logs: ci-logs/*-p2w4-4c-final2*.
