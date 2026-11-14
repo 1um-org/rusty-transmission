@@ -26,6 +26,8 @@ pub struct tr_session {
     pub utp_timer: Option<Box<dyn crate::timer::Timer>>,
     // [deviation: session.002]
     pub udp_core_: Option<Box<tr_udp_core>>,
+    // [deviation: session.004]
+    pub session_mutex_: crate::shim::RecursiveMutex,
 }
 
 // [deviation: session.002]
@@ -73,8 +75,10 @@ impl tr_session {
 
 // [deviation: session.003]
 impl tr_session {
-    pub fn unique_lock(&self) -> crate::shim::RecursiveGuard<'_> {
-        unimplemented!("forward stub: tr_session::unique_lock")
+    // [deviation: session.004]
+    pub fn unique_lock(&self) -> crate::shim::RecursiveRawGuard {
+        // SAFETY: the guard is built from a raw pointer to the session mutex, so it holds no borrow of the session and `&mut tr_session` members may be called while it lives; the session outlives every guard, as upstream (D-080).
+        unsafe { crate::shim::RecursiveRawGuard::new(std::ptr::addr_of!(self.session_mutex_)) }
     }
     pub fn preferred_transports(&self) -> &Vec<crate::peer_io::tr_preferred_transport> {
         unimplemented!("forward stub: tr_session::preferred_transports")

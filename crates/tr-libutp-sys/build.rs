@@ -75,7 +75,6 @@ fn main() {
         .allowlist_type("utp_callback_arguments")
         .allowlist_type("utp_callback_t")
         .allowlist_var("UTP_.*")
-        .allowlist_var("utp_error_code_names")
         .parse_callbacks(Box::new(bindgen::CargoCallbacks::new()))
         .generate()
         .expect("bindgen failed")

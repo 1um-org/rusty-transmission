@@ -933,7 +933,7 @@ impl tr_webseed_task {
     // SAFETY: callers pass a pointer to a live task; only field place expressions are used and no `&mut` to the task is live across the session-thread closure, which runs synchronously on the session thread and can reach the webseed and its tasks through other pointers (D-075(e))
     unsafe fn use_fetched_blocks(this: *mut Self) {
 //|     auto const lock = session_->unique_lock();
-        // SAFETY: `this` points to a live task (see the function note); session_ outlives the task, as upstream
+        // SAFETY: `this` points to a live task (see the function note); session_ outlives the task and every guard, as upstream; the guard is raw-backed and borrows nothing, so `&mut tr_session` calls below may run while it lives (D-080)
         let lock = unsafe { (*(*this).session_).unique_lock() };
 //|
 //|     auto const& tor = webseed_->tor;
@@ -990,7 +990,7 @@ impl tr_webseed_task {
                 // SAFETY: `this` points to a live task (see the function note)
                 let webseed = unsafe { (*this).webseed_ };
                 let captured = shim::AssertSend((session, tor_id, block, block_buf, webseed));
-                // SAFETY: session_ outlives the tasks that run on its thread, as upstream; the session is reached through its raw pointer, so no reference receiver outlives the call
+                // SAFETY: session_ outlives the tasks that run on its thread, as upstream; the session is reached through its raw pointer and the guard `lock` holds no borrow of it (D-080), so no reference to the session outlives the call
                 unsafe {
                     (*session).run_in_session_thread(move || {
                         let shim::AssertSend((session, tor_id, block, block_buf, webseed)) = captured;
@@ -1055,7 +1055,7 @@ impl tr_webseed_task {
         }
 //|
 //|     auto const lock = session_->unique_lock();
-        // SAFETY: `this` points to a live task (see the function note); session_ outlives the task, as upstream
+        // SAFETY: `this` points to a live task (see the function note); session_ outlives the task and every guard, as upstream; the guard is raw-backed and borrows nothing, so `&mut tr_session` calls below may run while it lives (D-080)
         let lock = unsafe { (*(*this).session_).unique_lock() };
 //|     webseed_->got_piece_data(n_bytes);
         // SAFETY: `this` points to a live task (see the function note); webseed_ is alive while its tasks are, as upstream

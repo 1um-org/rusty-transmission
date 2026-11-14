@@ -290,6 +290,49 @@ impl Drop for RecursiveGuard<'_> {
     }
 }
 
+/// `std::unique_lock<std::recursive_mutex>` that holds a raw pointer to the mutex instead of a
+/// borrow (D-080): a session-wide guard must not keep a shared borrow of the object that owns the
+/// mutex alive, because that object is also reached through `&mut` receivers while the guard lives.
+pub struct RecursiveRawGuard {
+    m: *const RecursiveMutex,
+    held: bool,
+}
+
+impl RecursiveRawGuard {
+    /// Locks `m` and returns the guard.
+    ///
+    /// # Safety
+    /// `m` must point to a live `RecursiveMutex` that outlives the guard.
+    pub unsafe fn new(m: *const RecursiveMutex) -> Self {
+        // SAFETY: the caller guarantees `m` is live; the shared reference lasts only for this call.
+        unsafe { (*m).acquire() };
+        RecursiveRawGuard { m, held: true }
+    }
+    pub fn owns_lock(&self) -> bool {
+        self.held
+    }
+    pub fn unlock(&mut self) {
+        if self.held {
+            // SAFETY: `new` requires the mutex to outlive the guard.
+            unsafe { (*self.m).release() };
+            self.held = false;
+        }
+    }
+    pub fn relock(&mut self) {
+        if !self.held {
+            // SAFETY: `new` requires the mutex to outlive the guard.
+            unsafe { (*self.m).acquire() };
+            self.held = true;
+        }
+    }
+}
+
+impl Drop for RecursiveRawGuard {
+    fn drop(&mut self) {
+        self.unlock();
+    }
+}
+
 /// `std::shared_mutex`.
 #[derive(Debug, Default)]
 pub struct SharedMutex(sync::RwLock<()>);

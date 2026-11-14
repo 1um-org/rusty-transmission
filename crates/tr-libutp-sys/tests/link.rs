@@ -26,8 +26,7 @@ fn init_set_callback_userdata_destroy() {
 
 #[test]
 fn error_code_names() {
-    // Declared as `extern const char *utp_error_code_names[]` (unknown length): index via pointer.
-    let base = std::ptr::addr_of!(utp_error_code_names).cast::<*const std::os::raw::c_char>();
-    let name = unsafe { std::ffi::CStr::from_ptr(*base.add(UTP_ETIMEDOUT as usize)) };
+    // Declared by hand in lib.rs with libutp's length (3), so it can be indexed.
+    let name = unsafe { std::ffi::CStr::from_ptr(utp_error_code_names[UTP_ETIMEDOUT as usize]) };
     assert_eq!(name.to_str().unwrap(), "UTP_ETIMEDOUT");
 }

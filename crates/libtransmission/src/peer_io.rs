@@ -1439,7 +1439,7 @@ impl tr_peerIo {
         }
 //|
 //|     auto const lock = session_->unique_lock();
-        // SAFETY: session_ is the live session.
+        // SAFETY: session_ is the live session and outlives the guard; the guard is raw-backed and borrows nothing, so the can_read_ callbacks below may reach the session through `&mut` receivers while it lives (D-080).
         let lock = unsafe { (*(*this).session_).unique_lock() };
 //|     auto const keep_alive = shared_from_this();
         let keep_alive = (*this).weak_this.lock();
@@ -2034,7 +2034,7 @@ impl tr_peerIo {
     unsafe fn on_utp_error(this: *mut tr_peerIo, errcode: i32) {
 //|     tr_logAddTraceIo(this, fmt::format("utp_on_error -- {}", utp_error_code_names[errcode]));
         // [deviation: peer_io.111]
-        // SAFETY: utp_error_code_names is libutp's table of NUL-terminated names and errcode is an error code libutp passed, so the read is in bounds in C; the binding declares the static with length 0, so `add` is out of bounds in Rust's model (Phase 4 Miri list; the fix would be a sized binding in tr-libutp-sys).
+        // SAFETY: utp_error_code_names is libutp's table of NUL-terminated names and errcode is an error code libutp passed, so the binding declares the static with libutp's length (3, tr-libutp-sys lib.rs), so the read is in bounds (RF4b-3, R-P3).
         let error_name = unsafe { shim::cstr_to_sv(*std::ptr::addr_of!(utp_error_code_names).cast::<*const std::ffi::c_char>().add(errcode as usize)) };
         // [deviation: peer_io.110]
         tr_logAddTraceIo!((*this), bformat!("utp_on_error -- {}", shim::B(error_name)));
@@ -2078,7 +2078,7 @@ impl tr_peerIo {
             _ => {
 //|         error.set(errcode, utp_error_code_names[errcode]);
                 // [deviation: peer_io.111]
-                // SAFETY: as above, errcode indexes libutp's table in C; out of bounds for the length-0 binding in Rust's model (Phase 4 Miri list).
+                // SAFETY: as above, errcode indexes libutp's three-entry table, which the binding declares with that length (RF4b-3, R-P3).
                 error.set(errcode, unsafe { shim::cstr_to_sv(*std::ptr::addr_of!(utp_error_code_names).cast::<*const std::ffi::c_char>().add(errcode as usize)) }.to_vec());
 //|         break;
 // [no-equivalent: trailing break; the match arm ends the case]
