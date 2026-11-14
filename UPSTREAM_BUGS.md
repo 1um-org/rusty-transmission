@@ -332,3 +332,12 @@ CORRECTION UB-variant_benc-001 | translated-as: panics (write_real asserts that 
 - translated-as: faithful behaviour (value as u32 truncates the same way)
 
 - status: open
+
+## UB-web_utils-001
+- upstream: libtransmission/web-utils.cc:272
+- rust: crates/libtransmission/src/web_utils.rs   (anchor: `// [upstream-bug: UB-web_utils-001]`)
+- kind: logic
+- what: In `getSiteName`, the `else if` branch lowercases the host with `psl_str_to_utf8lower` and takes the registrable-domain offset `top - lower` in that lowercased copy, then applies it with `host.remove_prefix(...)` to the original, un-lowercased `host`.
+- why-bug: If lowercasing changes the byte length of a character before the registrable domain, the offset points at the wrong position in `host`, so the site name is cut at the wrong place. The offset should be taken in the same buffer it is applied to.
+- translated-as: faithful behaviour
+- status: open
