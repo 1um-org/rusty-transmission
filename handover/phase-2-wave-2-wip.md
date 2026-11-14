@@ -16,7 +16,7 @@ Layers (D-053): LA = clients, torrent_files, net, web_utils + clients_test, json
 | ID | Task | Model | Status | Output |
 |---|---|---|---|---|
 | T01 | clients | haiku/low | done 516f75f (0 gaps; dev .001-.010; UB-clients-001..004; log lines landed in 8744c55) | |
-| T02 | announce_list, magnet_metainfo | haiku/low | running | |
+| T02 | announce_list, magnet_metainfo | haiku/low | done e26f9a2+a68e863, 6efd900 (5 gaps stl; dev announce_list.001, magnet_metainfo.001-002; UB-announce_list-001..003, UB-magnet_metainfo-001/002) | |
 | T03 | torrent_files | haiku/low | done ef13384 (2 gaps transform/back_inserter; dev .001-.004; UB-torrent_files-001/002) | |
 | T04 | torrent_metainfo | sonnet/low | done e89e080 (4 gaps; dev .001-.011; UB-torrent_metainfo-001/002) | |
 | T05 | api_compat | sonnet/low | done 0c9e0b6 (9 gaps; dev .001-.003; UB-api_compat-001) | |
@@ -27,23 +27,26 @@ Layers (D-053): LA = clients, torrent_files, net, web_utils + clients_test, json
 | TT01 | announce_list_test | haiku/low | done 124fd1c (33/33 tests, 199/199 asserts, 0 gaps, dev .001) | |
 | TT02 | clients_test, json_test | haiku/low | done 88758e3 (3/3 tests 1/1 asserts; 7 TEST_P ×4 = 28, 61/61 asserts; 4 gaps adjacent literal concat) | |
 | TT03 | magnet_metainfo_test, web_utils_test | haiku/low | done 3d78076, 5985e14 (3/3 tests 17/17 asserts; 5/5, 110/110; 0 gaps) | |
-| R03 | review torrent_files | haiku/low | running | R03.md |
-| R04 | review torrent_metainfo | haiku/low | running | docs/phase2/w2-reviews/R04.md |
-| R01 | review clients | haiku/low | running | R01.md |
-| R05 | review api_compat | haiku/low | running | R05.md |
-| R06 | review web_utils | haiku/low | running | R06.md |
-| R07 | review makemeta | haiku/low | running | R07.md |
-| R08 | review net.h section | haiku/low | running | R08.md |
-| R09 | review net.cc section | haiku/low | running | R09.md |
+| R02 | review announce_list, magnet_metainfo | haiku/low | running | R02.md |
+| R03 | review torrent_files | haiku/low | done 60e4699: reject 0/5/1 (one finding is BFA's uncommitted in-progress dev .005/.006 — check after BFA) | R03.md |
+| R04 | review torrent_metainfo | haiku/low | done 7ec069b: reject 0/4/3 | docs/phase2/w2-reviews/R04.md |
+| R01 | review clients | haiku/low | done 5c3da0e: reject (3 wrong-behaviour, 3 rule, 1 cosmetic; `as char` not byte-exact for 0x80..0xFF) | R01.md |
+| R05 | review api_compat | haiku/low | done (stored by COORD): reject 1/4/2 (iter_mut + replace_key aliasing UB; JsonRpc:: qualifier; vec_[pos].1 access) | R05.md |
+| R06 | review web_utils | haiku/low | done 817b7a4: reject (0 wrong-behaviour, 3 rule, 2 cosmetic) | R06.md |
+| R07 | review makemeta | haiku/low | done 92063c4: reject 0/8/2 | R07.md |
+| R08 | review net.h section | haiku/low | done 6a41090: reject 4 wrong-behaviour (copy_n gap bodies left `unimplemented!` net.rs:340,351,976; IPv6 hash arm panics :1153), 1 rule (no Hash glue for tr_socket_address), 1 cosmetic | R08.md |
+| R09 | review net.cc section | haiku/low | done f93e2d8: reject 1/2/2 (is_valid_for_peers drops `!` on port empty, net.cc:710) | R09.md |
+| RE2 | apply RULEBOOK 1.3 (D-056, docs/phase2/rulebook-1.3-changes.md) | haiku/low | running | RULEBOOK.md |
 | BFA | build-fix LA (stubs/net.rs removed; shim::sys IN6_*; tr_strbuf PartialEq; HasCStr overload fix; depthFirstWalk pub) | haiku/low | running | docs/phase2/w2-build/BFA.md, ci-logs/*-p2w2-LA* |
-| R10 | review announce_list_test, clients_test | haiku/low | running | R10.md |
-| R11 | review json_test, magnet_metainfo_test, web_utils_test | haiku/low | running | R11.md |
-| R12 | review remove_test, torrent_files_test | haiku/low | running | R12.md |
+| R10 | review announce_list_test, clients_test | haiku/low | done 0731803: both reject (0 wrong-behaviour, 3 rule, 3 cosmetic) | R10.md |
+| R11 | review json_test, magnet_metainfo_test, web_utils_test | haiku/low | done a34f68f: json reject (0/1/4), magnet sign-off (0/0/1), web_utils_test reject (3 wrong-behaviour: `http://` dropped in literals ~289/309/329; 1/2) | R11.md |
+| R12 | review remove_test, torrent_files_test | haiku/low | done 3d333e6: both reject (0 wrong-behaviour, 3 rule, 2 cosmetic; asserts 24/24, 34+4/34+4). Commit also swept in BFA's staged stubs/net.rs deletion (harmless; intended by BFA); R12 then ran `git reset` HEAD~1 and back — reflog shows no loss | R12.md |
 | TT04 | remove_test, torrent_files_test | haiku/low | done 736443a (6/6 tests 24/24; 8/8, 34/34 + 4 assert; 6 gaps) | |
 | LOC1 | dev image locales (D-054) | haiku/low | done 4f31371 (locale -a OK) | docker/dev/Dockerfile |
 
 ## Status (latest)
-- net.rs reassembled c66d224 (parts deleted). BFA running; reviews running. T02 still translating.
+- D-056 RULEBOOK 1.3 change list (10f9d7c); RE2 applying. Next after BFA: SH1 shim (OutputIt/back_inserter/copy_n/copy/transform; Map::entry_at glue in variant.rs), then BFB (layer LB), then review-fix RF-A (LA files) / RF-B (LB files) applying R01–R12 findings + 1.3 output-changing items, then verification VR, cleanup/evidence, LEDGER.
+- net.rs reassembled c66d224 (parts deleted). BFA running; reviews running. All translations done.
 - D-052..D-054 recorded (ee1620d). Translators and test translators spawned. D-055 (OWNER: COORD handover at ~300k, worker replies ≤50 words) recorded in OPERATING_RULES (9fe9f79).
 
 ## Rulebook issues collected
@@ -58,3 +61,8 @@ Layers (D-053): LA = clients, torrent_files, net, web_utils + clients_test, json
 - T05: `if (auto const x = opt)` condition declaration (R4.10; variant.rs precedent); generic lambda with if constexpr to std::visit (local struct + trait); `sv == b"x"[..]` example in strings-containers.md does not type-check; std::initializer_list unmapped; enum→tr_variant impls for tr_encryption_mode/JsonRpc::Error::Code may duplicate later impls (build-fix: watch for conflicting impls).
 - T03: R4.10 for+continue+break: `'cont: {}` block cannot take plain `break` (E0695); used labelled `'loop_i: while` (rule needs a form for break inside the cont block: `break 'loop_i`). Multi-line declaration tagging (tagged every content line). std::transform into back_inserter unmapped.
 - T09: `<climits>` use-libc row vs once-per-file (used already imported); system socket macros IP_TOS/TCP_CONGESTION/SOL_TCP/IPV6_V6ONLY (glibc-defined, via libc); w1 vs w2 briefs disagree on part first line (w2 wins); `TR_ASSERT(ref != nullptr)` on a reference param (R4.13); local custom-deleter unique_ptr (R4.7); positional fmt::runtime (libraries.md). Build-fix: net.cc part added `use std::ffi::{c_char, c_void};` — drop if duplicate.
+- T02: R4.10 continue-wrap needs a loop label for plain `break` inside `'cont` (E0695; same as T03); else-if with init; std::none_of, string::replace, back_inserter onto tr_strbuf unmapped; repeated project-header include tag.
+- R01 → ruling planned (1.3): fmt `{}` on a C++ `char` value is `shim::B(&[c])` (one-byte slice, byte-exact per D-031), never `c as char`.
+- Process: briefs from now on tell workers to commit with `git commit -m … -- <paths>` (pathspec commit) so another worker's staged files are never swept in, and never to run `git reset`.
+- R05: JsonRpc qualifier (§2.3 top-level namespace flattening applies to every top-level namespace?) → ruling needed; `iter->second` on a Map position (needs variant.rs accessor or rule); mutate-during-iteration sound form (index loop); enum→tr_variant glue not a gap.
+- R08: gap translations must never be `unimplemented!` (translate as closely as possible). Rulings needed: output iterators (copy_n/copy/transform/back_inserter into generic OutputIt) → shim trait; explicit `std::hash<T>` specialisation → struct with `operator_call` + `impl Hash` glue.
