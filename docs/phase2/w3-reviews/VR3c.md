@@ -1,0 +1,41 @@
+# VR3c: verification of RF3c-3 (commit 45c81ac)
+
+Reviewer: VR3c (role R). Scope: `crates/libtransmission/src/{bandwidth,peer_common,peer_socket,cache,inout,verify}.rs` at 45c81ac, against VC3c-2.md, VC3c-1.md and RF3c-3-applied.md. Read-only except this report. Cargo not run. Tool use: `git show`, grep/awk, `target/host/debug/line-check` (not cargo).
+
+## Verdicts
+
+| file | verdict | residuals |
+|---|---|---|
+| `crates/libtransmission/src/bandwidth.rs` | **sign-off** | none open (VC3c-1 #2 closed: tag on own line, DEV bandwidth.001 now 958) |
+| `crates/libtransmission/src/peer_common.rs` | **sign-off** | none open (VC3c-1 #3 closed: `pub use` replaced by `[no-equivalent: ...]`, no users in crates) |
+| `crates/libtransmission/src/peer_socket.rs` | **sign-off** | none open (VC3c-1 #1 closed: tag, then SAFETY, then code) |
+| `crates/libtransmission/src/cache.rs` | **sign-off**, conditional on Miri (RULEBOOK 12, Phase 4) | 1 major (Miri-deferred, see below) |
+| `crates/libtransmission/src/inout.rs` | **sign-off** | none open (VC3c-2 #1 closed, item 7 closed) |
+| `crates/libtransmission/src/verify.rs` | **reject** | 1 major, 1 minor |
+
+## Checks against the residual list
+
+- inout.rs open_files (VC3c-2 #1): closed. `open_files` is re-derived from `session` at `inout.rs:389`, inside the loop, before each `read_or_write_bytes` call (DEV inout.006). Inside `get_fd` the table pointer is not used after `add_file_created` (`inout.rs:250-257`), so no reuse within a pass.
+- cache.rs read_block (VC3c-2 #2): the `&mut self` is gone. `read_block(this: *mut Cache, ...)` is an unsafe fn, fields reached through `(*this)`, and nothing uses `this` after the tail call `tr_ioRead` (`cache.rs:514-527`). Residual Miri item stays, as DEV cache.005 says.
+- verify.rs thread pointer (VC3c-2 threading item): the worker thread now receives `this_send.0` from the `*mut` parameter of `add` (`verify.rs:550-568`). No `&mut self` is created in `add`/`remove`, and `verify_thread_func` takes a raw pointer (`verify.rs:486-545`). The thread-side aliasing is resolved as far as the thread goes.
+- verify.rs `add`/`remove` `*mut` contract (VC3c-2 #3/#4): documented in the SAFETY line above each `pub unsafe fn` (`verify.rs:549`, `:585`) and in DEV verify.004. The contract is not enforced (see the major below).
+- Item 8 (set rebuild): kept as a gap, and the rebuild itself is semantically equivalent to upstream: first match only calls `on_verify_done(true)`, all other nodes are reinserted in `Ord` order (`verify.rs:605-630`). The reason is not written down in the gap tag or the DEV entry, which only say "set rebuild unchanged". Acceptable as a gap, but the reason is incomplete (see minor).
+- minors: VC3c-2 #5 (unlocked mediator read, `verify.rs:535-536`) closed; #6 (tag, SAFETY, code order at `verify.rs:566-568`) closed; #7 (stale SAFETY, inout.rs) closed; #9 (UB-inout-001 wording, `UPSTREAM_BUGS.md:603`) closed, now "stale contents".
+- `//|` and `//@` lines: none added, removed or changed in the 45c81ac diff (checked per file). `line-check --upstream upstream` OK for all six files.
+- SAFETY placement: an awk scan of the six files finds no `unsafe` code line without a SAFETY line within the 4 lines above (tag and attribute lines allowed).
+- DEV ids: cache.005 (2 anchors, 1 entry), inout.006 (1 anchor, 1 entry), verify.004 (2 anchors, 1 entry). `grep -oE '^DEV [^ ]+' DEVIATIONS.md | sort | uniq -d` returns nothing. Superseded ids cache.004, inout.003/.004/.005, verify.001/.002/.003 still have anchors and entries.
+- CI evidence: `ci-logs/ci-run-p2w3-RF3c-3.log` ends `CI PASSED`. `ci-logs/pass-compare-p2w3-RF3c-3.txt` reports `TOTAL 274 274 0 0 7` (274/274). The log's unsafe total is `unsafe=1459 SAFETY=1447`.
+- UB-inout-001 wording: the "uninitialised" claim is replaced. The text is now "silently ... stale contents" and the anchor is kept. Minor: the phrase "(minor severity)" sits inside the `why-bug` field, where it does not belong.
+
+## Residuals (`file:line — rule — what — severity`)
+
+1. `crates/libtransmission/src/verify.rs:550-568, 585-587` — §7 / R4.13 / web.rs RF3a-3 pattern (`web.rs:647`, `Box::into_raw` inside `new`) — `tr_verify_worker::new()` (`verify.rs:81`) returns `Self` by value, so the worker is not pinned or leaked. The reason given in RF3c-3 ("no Box leak is possible without an owner") is not sound: `new()` can return `*mut Self` from `Box::into_raw`, exactly as `web.rs:647` does. The `add`/`remove` SAFETY contract ("the caller keeps the worker pinned") is therefore not enforceable, and the thread's pointer can still be invalidated by a move of the worker. No caller exists in the crate yet (grep), so the change is cheap now. Fix: make `new` return `*mut tr_verify_worker` via `Box::into_raw`, or document and gate the owner. — **major**
+2. `crates/libtransmission/src/verify.rs:611-612` — §3.1 / gap accounting — the set rebuild gap tag gives no reason for keeping the O(n log n) rebuild. Semantics are equivalent to upstream, so the gap is acceptable, but record the reason (or use `BTreeSet::retain` with a `found` flag as VC3c-2 suggested). Also add the same reason to DEV verify.004. — **minor**
+3. `crates/libtransmission/src/cache.rs:514, 527` — §7 / R4.13 — `read_block` raw-pointer form removes the `&mut self` overlap, but the `tor: &tr_torrent` argument is still live across `tr_ioRead`. Acceptable if `torrents` are heap-separate from `tr_session`; Miri (RULEBOOK 12) must confirm. — **major (Miri-deferred, not blocking 3c sign-off)**
+4. `UPSTREAM_BUGS.md:603` — §8 / accuracy — "(minor severity)" is in the `why-bug` field. Move it to a severity field or drop it. — **cosmetic**
+
+## Counts
+
+- Blocking: 0 open for bandwidth.rs, peer_common.rs, peer_socket.rs, inout.rs. verify.rs has 1 major (residual 1), which blocks its sign-off.
+- cache.rs: 1 major, Miri-deferred, does not block.
+- Minor/cosmetic: 3 (verify.rs:611-612, UPSTREAM_BUGS.md:603, and the verify.rs:550 reason in residual 1 folded into the major).
