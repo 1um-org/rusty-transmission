@@ -72,3 +72,12 @@ Append-only list of bugs or undefined-behaviour sites found in upstream Transmis
 - why-bug: localtime returns null for times it cannot represent (null dereference), and its static result buffer is shared between threads.
 - translated-as: faithful behaviour
 - status: open
+
+## UB-benc-001
+- upstream: libtransmission/benc.h:218
+- rust: crates/libtransmission/src/benc.rs   (anchor: `// [upstream-bug: UB-benc-001]`)
+- kind: logic
+- what: `ParserStack::current() const` returns `Node&` (non-const) from `stack[depth]`, where `stack` is a const member inside a const method.
+- why-bug: This does not compile if the const overload is ever instantiated (binding `Node&` to a const element); it is never used in 4.1.4.
+- translated-as: faithful behaviour (returns `&ParserStack__Node`, a shared reference, since safe Rust cannot return `&mut` from `&self`)
+- status: open
