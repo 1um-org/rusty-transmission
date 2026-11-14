@@ -72,9 +72,10 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | COORD | reassemble src/peer_mgr_wishlist.rs (line-check OK, 740 lines), parts deleted | — | done | |
 | BF4e | build-fix module + test, target 334/334 | haiku/low | BLOCKED b94ee1c (compiles) + handover d8067e8: hung test container holds lock (D-092) (166k) |
 | BF4e-2 | continue BF4e from handover, alt target dir linux2 + cargo2.lock (D-092) | haiku/low | done 124cf43 (code 3020ab9): CI PASSED, 511/0/9, 334/334/0/0, line-check OK |
-| R4e-1 | review peer_mgr_wishlist.rs + BF hunks | haiku/low | in flight | R4e-1.md |
-| R4e-2 | review test 1-1327 | haiku/low | in flight | R4e-2.md |
-| R4e-3 | review test 1328-2625 + BF test hunks | haiku/low | in flight | R4e-3.md | docs/phase2/w4-build/BF4e.md | |
+| R4e-1 | review peer_mgr_wishlist.rs + BF hunks | haiku/low | done be82b50: reject 0/2/2 | R4e-1.md |
+| R4e-2 | review test 1-1327 | haiku/low | done d25f284: reject 0/3/2 + COORD; counts 20/20 TEST_F | R4e-2.md |
+| R4e-3 | review test 1328-2625 + BF test hunks | haiku/low | done 10f8192: reject 1/2/1 |
+| RF4e-1 | fix R4e-1..3 per D-093 (both files) | sonnet/low | in flight | RF4e-1-applied.md | R4e-3.md | docs/phase2/w4-build/BF4e.md | |
 | TT4e-2 | test part 02 (455-879) | haiku/low | done 6678996: 7 TEST_F, 10 gaps, DEV _test.200-205; flag set_span u32/usize |
 | TT4e-3 | test part 03 (880-1327) | haiku/low | done d6cca17: 7 TEST_F, 11 gaps, DEV _test.300 (left uncommitted in DEVIATIONS.md; COORD commits per D-066) |
 | TT4e-4 | test part 04 (1328-1788) | haiku/low | done a8a8ff8: 8 TEST_F, 9 gaps, DEV _test.400-406 |
