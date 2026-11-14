@@ -252,3 +252,51 @@ CORRECTION UB-variant_benc-001 | translated-as: panics (write_real asserts that 
 - translated-as: faithful behaviour (the read is kept as upstream; the SAFETY note says it is in bounds only while the earlier expectation holds; RULEBOOK 1.1 D-047g)
 
 - status: open
+
+## UB-announce_list-001
+
+- upstream: libtransmission/announce-list.cc:168
+
+- rust: crates/libtransmission/src/announce_list.rs   (anchor: `// [upstream-bug: UB-announce_list-001]`)
+
+- kind: race
+
+- what: tr_announce_list::next_unique_id() keeps the tracker id in an unguarded function-local static and does a read-modify-write (`id++`) on it.
+
+- why-bug: two threads that create announce lists at the same time can read the same value, so two trackers can get the same unique id that later lookups rely on.
+
+- translated-as: faithful behaviour (an unguarded shim::Global accessed with unsafe, the same discipline as upstream)
+
+- status: open
+
+## UB-announce_list-002
+
+- upstream: libtransmission/announce-list.cc:205
+
+- rust: crates/libtransmission/src/announce_list.rs   (anchor: `// [upstream-bug: UB-announce_list-002]`)
+
+- kind: ub-memory
+
+- what: tr_announce_list::get_tier() dereferences the std::optional returned by tr_urlParse() (`candidate->host`, `candidate->path`) without checking it.
+
+- why-bug: dereferencing an empty std::optional is undefined behaviour; it is only unreachable because every stored announce URL was already accepted by tr_urlParseTracker(), an invariant that later callers must keep.
+
+- translated-as: panics (`unwrap()` on the empty Option)
+
+- status: open
+
+## UB-announce_list-003
+
+- upstream: libtransmission/announce-list.cc:228
+
+- rust: crates/libtransmission/src/announce_list.rs   (anchor: `// [upstream-bug: UB-announce_list-003]`)
+
+- kind: ub-memory
+
+- what: tr_announce_list::can_add() dereferences the std::optional returned by tr_urlParse() (`tracker_parsed->scheme`, `->host`, `->port`, `->path`, `->query`) without checking it.
+
+- why-bug: dereferencing an empty std::optional is undefined behaviour; it is only unreachable because every stored announce URL was already accepted by tr_urlParseTracker(), an invariant that later callers must keep.
+
+- translated-as: panics (`unwrap()` on the empty Option)
+
+- status: open
