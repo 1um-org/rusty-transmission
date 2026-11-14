@@ -24,6 +24,7 @@ use crate::timer::*;
 use crate::watchdir::*;
 //| #include "libtransmission/watchdir-base.h"
 use crate::watchdir_base::*;
+use crate::watchdir_base::r#impl::*;
 //|
 //| namespace libtransmission
 // [no-equivalent: namespace flattened]

@@ -123,7 +123,7 @@ use crate::tr_macros::*;
 //|         }
 //|     };
 pub trait tr_dht__API {
-    fn get_nodes(&mut self, sin: *mut libc::sockaddr_in, num: *mut i32, sin6: *mut libc::sockaddr_in6, num6: *mut i32) -> i32 {
+    fn get_nodes(&mut self, sin: *mut tr_dht_sys::sockaddr_in, num: *mut i32, sin6: *mut tr_dht_sys::sockaddr_in6, num6: *mut i32) -> i32 {
         // SAFETY: the pointers are the caller's and valid for the dht library, as upstream
         unsafe { dht_get_nodes(sin, num, sin6, num6) }
     }
@@ -131,11 +131,11 @@ pub trait tr_dht__API {
         // SAFETY: the pointers are the caller's and valid for the dht library, as upstream
         unsafe { dht_nodes(af, good_return, dubious_return, cached_return, incoming_return) }
     }
-    fn periodic(&mut self, buf: *const c_void, buflen: usize, from: *const libc::sockaddr, fromlen: i32, tosleep: *mut i64, callback: dht_callback_t, closure: *mut c_void) -> i32 {
+    fn periodic(&mut self, buf: *const c_void, buflen: usize, from: *const tr_dht_sys::sockaddr, fromlen: i32, tosleep: *mut i64, callback: dht_callback_t, closure: *mut c_void) -> i32 {
         // SAFETY: the pointers are the caller's and valid for the dht library, as upstream
         unsafe { dht_periodic(buf, buflen, from, fromlen, tosleep, callback, closure) }
     }
-    fn ping_node(&mut self, sa: *const libc::sockaddr, salen: i32) -> i32 {
+    fn ping_node(&mut self, sa: *const tr_dht_sys::sockaddr, salen: i32) -> i32 {
         // SAFETY: sa is the caller's socket address valid for salen bytes
         unsafe { dht_ping_node(sa, salen) }
     }
@@ -191,6 +191,15 @@ pub trait tr_dht__API {
 // [gap: API held by value in Mediator; the default instance has no concrete Rust type]
 pub struct tr_dht__Mediator {
     api_: Box<dyn tr_dht__API>,
+}
+// [deviation: tr_dht.006]
+// The C library API as the default instance: no virtual overrides, so every call reaches dht.
+pub struct tr_dht__DefaultAPI;
+impl tr_dht__API for tr_dht__DefaultAPI {}
+impl tr_dht__Mediator {
+    pub fn new() -> Self {
+        Self { api_: Box::new(tr_dht__DefaultAPI) }
+    }
 }
 pub trait tr_dht__Mediator__virtual {
     fn base(&self) -> &tr_dht__Mediator;
@@ -329,7 +338,7 @@ use crate::utils::*;
 //|         return 0;
 //|     }
 #[no_mangle]
-pub extern "C" fn dht_blacklisted(sa: *const libc::sockaddr, salen: i32) -> i32 {
+pub extern "C" fn dht_blacklisted(sa: *const tr_dht_sys::sockaddr, salen: i32) -> i32 {
     return 0;
 }
 //|
@@ -456,7 +465,8 @@ impl tr_dht_impl {
         peer_port_: peer_port,
         udp4_socket_: udp4_socket,
         udp6_socket_: udp6_socket,
-        mediator_: mediator as *mut dyn tr_dht__Mediator__virtual,
+        // SAFETY: the mediator outlives the DHT object (it is the caller's, as upstream); only the lifetime is erased
+        mediator_: unsafe { std::mem::transmute::<*mut (dyn tr_dht__Mediator__virtual + '_), *mut dyn tr_dht__Mediator__virtual>(mediator) },
         state_filename_: Vec::new(),
         announce_timer_: None,
         bootstrap_timer_: None,
@@ -469,13 +479,13 @@ impl tr_dht_impl {
     }));
     // SAFETY: this_ptr is the live object boxed above; the mediator outlives the DHT object, as upstream
     unsafe {
-        (*this_ptr).state_filename_ = tr_pathbuf::new(((*(*this_ptr).mediator_).config_dir(), b"/dht.dat")).into();
+        (*this_ptr).state_filename_ = tr_pathbuf::new__2(((*(*this_ptr).mediator_).config_dir(), b"/dht.dat")).sv().to_vec();
         // SAFETY: the closure is only called while this_ptr's object is alive, as upstream's [this] capture assumes
-        (*this_ptr).announce_timer_ = Some((*(*this_ptr).mediator_).timer_maker().create__2(Box::new(move || unsafe { (*this_ptr).on_announce_timer() })));
+        (*this_ptr).announce_timer_ = (*(*this_ptr).mediator_).timer_maker().create__2(Box::new(move || unsafe { (*this_ptr).on_announce_timer() }));
         // SAFETY: the closure is only called while this_ptr's object is alive, as upstream's [this] capture assumes
-        (*this_ptr).bootstrap_timer_ = Some((*(*this_ptr).mediator_).timer_maker().create__2(Box::new(move || unsafe { (*this_ptr).on_bootstrap_timer() })));
+        (*this_ptr).bootstrap_timer_ = (*(*this_ptr).mediator_).timer_maker().create__2(Box::new(move || unsafe { (*this_ptr).on_bootstrap_timer() }));
         // SAFETY: the closure is only called while this_ptr's object is alive, as upstream's [this] capture assumes
-        (*this_ptr).periodic_timer_ = Some((*(*this_ptr).mediator_).timer_maker().create__2(Box::new(move || unsafe { (*this_ptr).on_periodic_timer() })));
+        (*this_ptr).periodic_timer_ = (*(*this_ptr).mediator_).timer_maker().create__2(Box::new(move || unsafe { (*this_ptr).on_periodic_timer() }));
 //|         tr_logAddDebug(fmt::format("Starting DHT on port {port}", fmt::arg("port", peer_port.host())));
         // [deviation: tr_dht.001]
         tr_logAddDebug!(bformat!("Starting DHT on port {}", peer_port.host()));
@@ -486,7 +496,7 @@ impl tr_dht_impl {
         (*this_ptr).init_state(&state_filename);
 //|
 //|         get_nodes_from_bootstrap_file(tr_pathbuf{ mediator_.config_dir(), "/dht.bootstrap"sv }, bootstrap_queue_);
-        Self::get_nodes_from_bootstrap_file(&tr_pathbuf::new(((*(*this_ptr).mediator_).config_dir(), sv!("/dht.bootstrap"))), &mut (*this_ptr).bootstrap_queue_);
+        Self::get_nodes_from_bootstrap_file(tr_pathbuf::new__2(((*(*this_ptr).mediator_).config_dir(), b"/dht.bootstrap")).sv(), &mut (*this_ptr).bootstrap_queue_);
 //|         get_nodes_from_name("dht.transmissionbt.com", tr_port::from_host(6881), bootstrap_queue_);
         Self::get_nodes_from_name(c"dht.transmissionbt.com".as_ptr(), tr_port::from_host(6881), &mut (*this_ptr).bootstrap_queue_);
 //|         bootstrap_timer_->start_single_shot(100ms);
@@ -498,7 +508,7 @@ impl tr_dht_impl {
 //|         on_announce_timer();
         (*this_ptr).on_announce_timer();
 //|         announce_timer_->start_repeating(1s);
-        (*this_ptr).announce_timer_.as_mut().unwrap().start_repeating(seconds(1));
+        (*this_ptr).announce_timer_.as_mut().unwrap().start_repeating(milliseconds::from(seconds(1)));
 //|
 //|         on_periodic_timer();
         (*this_ptr).on_periodic_timer();
@@ -523,7 +533,7 @@ impl tr_dht_impl {
 impl Drop for tr_dht_impl {
     fn drop(&mut self) {
 //|         tr_logAddTrace("Uninitializing DHT");
-        tr_logAddTrace!(b"Uninitializing DHT");
+        tr_logAddTrace!(bformat!("Uninitializing DHT"));
 //|
 //|         // Since we only save known good nodes,
 //|         // only overwrite older data if we know enough nodes --
@@ -541,7 +551,7 @@ impl Drop for tr_dht_impl {
         // SAFETY: the mediator outlives the DHT object, as upstream
         unsafe { (*self.mediator_).api().uninit() };
 //|         tr_logAddTrace("Done uninitializing DHT");
-        tr_logAddTrace!(b"Done uninitializing DHT");
+        tr_logAddTrace!(bformat!("Done uninitializing DHT"));
 //|     }
     }
 }
@@ -555,16 +565,17 @@ impl tr_dht_impl {
         if addr.is_ipv4() {
 //|             auto sin = sockaddr_in{};
             // SAFETY: sockaddr_in is plain data, all-zero is a valid value
-            let mut sin: libc::sockaddr_in = unsafe { std::mem::zeroed() };
+            let mut sin: tr_dht_sys::sockaddr_in = unsafe { std::mem::zeroed() };
 //|             sin.sin_family = AF_INET;
             sin.sin_family = libc::AF_INET as libc::sa_family_t;
 //|             sin.sin_addr = addr.addr.addr4;
-            sin.sin_addr = addr.addr.addr4;
+            // SAFETY: the address union holds the IPv4 (resp. IPv6) member for this address family, as upstream
+            sin.sin_addr = tr_dht_sys::in_addr { s_addr: unsafe { addr.addr.addr4.s_addr } };
 //|             sin.sin_port = port.network();
             sin.sin_port = port.network();
 //|             mediator_.api().ping_node(reinterpret_cast<sockaddr*>(&sin), sizeof(sin));
             // SAFETY: sin is a live local socket address of the size passed
-            unsafe { (*self.mediator_).api().ping_node(&sin as *const libc::sockaddr_in as *const libc::sockaddr, std::mem::size_of_val(&sin) as i32) };
+            unsafe { (*self.mediator_).api().ping_node(&sin as *const tr_dht_sys::sockaddr_in as *const tr_dht_sys::sockaddr, std::mem::size_of_val(&sin) as i32) };
 //|         }
         }
 //|         else if (addr.is_ipv6())
@@ -572,16 +583,17 @@ impl tr_dht_impl {
         else if addr.is_ipv6() {
 //|             auto sin6 = sockaddr_in6{};
             // SAFETY: sockaddr_in6 is plain data, all-zero is a valid value
-            let mut sin6: libc::sockaddr_in6 = unsafe { std::mem::zeroed() };
+            let mut sin6: tr_dht_sys::sockaddr_in6 = unsafe { std::mem::zeroed() };
 //|             sin6.sin6_family = AF_INET6;
             sin6.sin6_family = libc::AF_INET6 as libc::sa_family_t;
 //|             sin6.sin6_addr = addr.addr.addr6;
-            sin6.sin6_addr = addr.addr.addr6;
+            // SAFETY: the address union holds the IPv4 (resp. IPv6) member for this address family, as upstream
+            sin6.sin6_addr = unsafe { std::mem::transmute::<libc::in6_addr, tr_dht_sys::in6_addr>(addr.addr.addr6) };
 //|             sin6.sin6_port = port.network();
             sin6.sin6_port = port.network();
 //|             mediator_.api().ping_node(reinterpret_cast<sockaddr*>(&sin6), sizeof(sin6));
             // SAFETY: sin6 is a live local socket address of the size passed
-            unsafe { (*self.mediator_).api().ping_node(&sin6 as *const libc::sockaddr_in6 as *const libc::sockaddr, std::mem::size_of_val(&sin6) as i32) };
+            unsafe { (*self.mediator_).api().ping_node(&sin6 as *const tr_dht_sys::sockaddr_in6 as *const tr_dht_sys::sockaddr, std::mem::size_of_val(&sin6) as i32) };
 //|         }
         }
 //|     }
@@ -593,7 +605,7 @@ impl tr_dht_impl {
 impl tr_dht_impl {
     pub fn handle_message(&mut self, msg: *const u8, msglen: usize, from: *mut libc::sockaddr, fromlen: libc::socklen_t) {
 //|         auto const call_again_in_n_secs = periodic(msg, msglen, from, fromlen);
-        let call_again_in_n_secs = self.periodic(msg, msglen, from, fromlen);
+        let call_again_in_n_secs = self.periodic(msg, msglen, from as *const tr_dht_sys::sockaddr, fromlen);
 //|
 //|         // Being slightly late is fine,
 //|         // and has the added benefit of adding some jitter.
@@ -666,6 +678,19 @@ impl tr_dht_impl {
 //|         mediator_.api().nodes(family, &good, &dubious, nullptr, &incoming);
         // SAFETY: the mediator outlives the DHT object, and good, dubious, incoming are live locals
         unsafe { (*self.mediator_).api().nodes(family, &mut good, &mut dubious, std::ptr::null_mut(), &mut incoming) };
+        if let Some(setme_node_count) = setme_node_count {
+            *setme_node_count = good + dubious;
+        }
+        if good < 4 || good + dubious <= 8 {
+            return tr_dht_impl__SwarmStatus::Broken;
+        }
+        if good < 40 {
+            return tr_dht_impl__SwarmStatus::Poor;
+        }
+        if incoming < 8 {
+            return tr_dht_impl__SwarmStatus::Firewalled;
+        }
+        tr_dht_impl__SwarmStatus::Good
 //|
 //|         if (setme_node_count != nullptr)
 //|         {
@@ -769,7 +794,7 @@ impl tr_dht_impl {
         }
 //|
 //|         auto [address, port] = bootstrap_queue_.front();
-        let (address, port) = self.bootstrap_queue_.front().unwrap().clone();
+        let (address, port) = { let sa = self.bootstrap_queue_.front().unwrap().clone(); (sa.address_, sa.port_) };
 //|         bootstrap_queue_.pop_front();
         self.bootstrap_queue_.pop_front();
 //|         maybe_add_node(address, port);
@@ -778,7 +803,7 @@ impl tr_dht_impl {
         self.n_bootstrapped_ = self.n_bootstrapped_.wrapping_add(1);
 //|
 //|         bootstrap_timer_->start_single_shot(bootstrap_interval(n_bootstrapped_));
-        self.bootstrap_timer_.as_mut().unwrap().start_single_shot(Self::bootstrap_interval(self.n_bootstrapped_));
+        self.bootstrap_timer_.as_mut().unwrap().start_single_shot(milliseconds::from(Self::bootstrap_interval(self.n_bootstrapped_)));
 //|     }
     }
 }
@@ -823,12 +848,12 @@ impl tr_dht_impl {
         // SAFETY: the mediator outlives the DHT object, as upstream
         for id in unsafe { (*self.mediator_).torrents_allowing_dht() }.into_iter() {
 //|             auto& times = announce_times_[id];
-            let times = self.announce_times_.entry(id).or_default();
+            let times = self.announce_times_.entry(id).or_default() as *mut tr_dht_impl__AnnounceInfo;
 //|
 //|             if (auto& announce_after = times.ipv4_announce_after; announce_after < now)
 //|             {
             {
-                let announce_after = &mut times.ipv4_announce_after;
+                let announce_after = unsafe { &mut (*times).ipv4_announce_after };
                 if *announce_after < now {
 //|                 auto const announce_again_in_n_secs = announce_torrent(mediator_.torrent_info_hash(id), AF_INET, peer_port_);
                     // SAFETY: the mediator outlives the DHT object, as upstream
@@ -842,7 +867,7 @@ impl tr_dht_impl {
 //|             if (auto& announce_after = times.ipv6_announce_after; announce_after < now)
 //|             {
             {
-                let announce_after = &mut times.ipv6_announce_after;
+                let announce_after = unsafe { &mut (*times).ipv6_announce_after };
                 if *announce_after < now {
 //|                 auto const announce_again_in_n_secs = announce_torrent(mediator_.torrent_info_hash(id), AF_INET6, peer_port_);
                     // SAFETY: the mediator outlives the DHT object, as upstream
@@ -884,7 +909,7 @@ impl tr_dht_impl {
 //|         socklen_t fromlen)
 //|     {
 impl tr_dht_impl {
-    fn periodic(&mut self, msg: *const u8, msglen: usize, from: *const libc::sockaddr, fromlen: libc::socklen_t) -> seconds {
+    fn periodic(&mut self, msg: *const u8, msglen: usize, from: *const tr_dht_sys::sockaddr, fromlen: libc::socklen_t) -> seconds {
 //|         TR_ASSERT_MSG(msglen == 0 || msg[msglen] == '\0', "libdht requires zero-terminated msg");
         // [upstream-bug: UB-tr_dht-001]
         // SAFETY: msg has msglen bytes and the byte at msglen is the NUL the library requires, as upstream asserts
@@ -938,9 +963,9 @@ impl tr_dht_impl {
 //|
 //|         if (event == DHT_EVENT_VALUES)
 //|         {
-        if event == DHT_EVENT_VALUES {
+        if event == DHT_EVENT_VALUES as i32 {
 //|             auto const pex = remove_bad_pex(tr_pex::from_compact_ipv4(data, data_len, nullptr, 0));
-            let pex = Self::remove_bad_pex(tr_pex::from_compact_ipv4(data, data_len, None, 0));
+            let pex = Self::remove_bad_pex(tr_pex::from_compact_ipv4(data, data_len, std::ptr::null(), 0));
 //|             self->mediator_.add_pex(hash, std::data(pex), std::size(pex));
             // SAFETY: self is the live object the library was given; its mediator outlives it
             unsafe { (*(*self__).mediator_).add_pex(&hash, pex.as_ptr(), pex.len()) };
@@ -948,9 +973,9 @@ impl tr_dht_impl {
         }
 //|         else if (event == DHT_EVENT_VALUES6)
 //|         {
-        else if event == DHT_EVENT_VALUES6 {
+        else if event == DHT_EVENT_VALUES6 as i32 {
 //|             auto const pex = remove_bad_pex(tr_pex::from_compact_ipv6(data, data_len, nullptr, 0));
-            let pex = Self::remove_bad_pex(tr_pex::from_compact_ipv6(data, data_len, None, 0));
+            let pex = Self::remove_bad_pex(tr_pex::from_compact_ipv6(data, data_len, std::ptr::null(), 0));
 //|             self->mediator_.add_pex(hash, std::data(pex), std::size(pex));
             // SAFETY: self is the live object the library was given; its mediator outlives it
             unsafe { (*(*self__).mediator_).add_pex(&hash, pex.as_ptr(), pex.len()) };
@@ -969,22 +994,22 @@ impl tr_dht_impl {
 //|         static auto constexpr MaxNodes = 300;
         const MaxNodes: usize = 300;
 //|         static auto constexpr PortLen = tr_port::CompactPortBytes;
-        const PortLen: usize = tr_port::CompactPortBytes;
+        const PortLen: usize = tr_port::CompactPortBytes as usize;
 //|         static auto constexpr CompactAddrLen = tr_address::CompactAddrBytes[TR_AF_INET];
-        const CompactAddrLen: usize = tr_address::CompactAddrBytes[TR_AF_INET as usize];
+        const CompactAddrLen: usize = tr_address::CompactAddrBytes[TR_AF_INET.0 as usize] as usize;
 //|         static auto constexpr CompactLen = tr_socket_address::CompactSockAddrBytes[TR_AF_INET];
-        const CompactLen: usize = tr_socket_address::CompactSockAddrBytes[TR_AF_INET as usize];
+        const CompactLen: usize = tr_socket_address::CompactSockAddrBytes[TR_AF_INET.0 as usize] as usize;
 //|         static auto constexpr Compact6AddrLen = tr_address::CompactAddrBytes[TR_AF_INET6];
-        const Compact6AddrLen: usize = tr_address::CompactAddrBytes[TR_AF_INET6 as usize];
+        const Compact6AddrLen: usize = tr_address::CompactAddrBytes[TR_AF_INET6.0 as usize] as usize;
 //|         static auto constexpr Compact6Len = tr_socket_address::CompactSockAddrBytes[TR_AF_INET6];
-        const Compact6Len: usize = tr_socket_address::CompactSockAddrBytes[TR_AF_INET6 as usize];
+        const Compact6Len: usize = tr_socket_address::CompactSockAddrBytes[TR_AF_INET6.0 as usize] as usize;
 //|
 //|         auto sins4 = std::array<struct sockaddr_in, MaxNodes>{};
         // SAFETY: sockaddr_in is plain data, all-zero is a valid value
-        let mut sins4: [libc::sockaddr_in; MaxNodes] = unsafe { std::mem::zeroed() };
+        let mut sins4: [tr_dht_sys::sockaddr_in; MaxNodes] = unsafe { std::mem::zeroed() };
 //|         auto sins6 = std::array<struct sockaddr_in6, MaxNodes>{};
         // SAFETY: sockaddr_in6 is plain data, all-zero is a valid value
-        let mut sins6: [libc::sockaddr_in6; MaxNodes] = unsafe { std::mem::zeroed() };
+        let mut sins6: [tr_dht_sys::sockaddr_in6; MaxNodes] = unsafe { std::mem::zeroed() };
 //|         auto num4 = int{ MaxNodes };
         let mut num4: i32 = MaxNodes as i32;
 //|         auto num6 = int{ MaxNodes };
@@ -1001,9 +1026,9 @@ impl tr_dht_impl {
 //|         tr_variantInitDict(&benc, 4);
         tr_variantInitDict(&mut benc, 4);
 //|         tr_variantDictAddRaw(&benc, TR_KEY_id, std::data(id_), std::size(id_));
-        tr_variantDictAddRaw(&mut benc, TR_KEY_id, self.id_.as_ptr(), self.id_.len());
+        tr_variantDictAddRaw(Some(&mut benc), TR_KEY_id, self.id_.as_ptr() as *const c_void, self.id_.len());
 //|         tr_variantDictAddInt(&benc, TR_KEY_id_timestamp, id_timestamp_);
-        tr_variantDictAddInt(&mut benc, TR_KEY_id_timestamp, self.id_timestamp_);
+        tr_variantDictAddInt(Some(&mut benc), TR_KEY_id_timestamp, self.id_timestamp_);
 //|
 //|         if (num4 > 0)
 //|         {
@@ -1015,9 +1040,9 @@ impl tr_dht_impl {
 //|             for (auto const* in = std::data(sins4), *end = in + num4; in != end; ++in)
 //|             {
             {
-                let mut r#in: *const libc::sockaddr_in = sins4.as_ptr();
+                let mut r#in: *const tr_dht_sys::sockaddr_in = sins4.as_ptr();
                 // SAFETY: num4 entries of sins4 are valid, as the library filled them
-                let end: *const libc::sockaddr_in = unsafe { r#in.add(num4 as usize) };
+                let end: *const tr_dht_sys::sockaddr_in = unsafe { r#in.add(num4 as usize) };
                 while r#in != end {
 //|                 memcpy(out, &in->sin_addr, CompactAddrLen);
                     // SAFETY: out has room for MaxNodes * CompactLen bytes and r#in points at a live entry
@@ -1039,7 +1064,7 @@ impl tr_dht_impl {
 //|
 //|             tr_variantDictAddRaw(&benc, TR_KEY_nodes, std::data(compact), out - std::data(compact));
             // SAFETY: out points into compact, so the offset is in range
-            tr_variantDictAddRaw(&mut benc, TR_KEY_nodes, compact.as_ptr(), unsafe { out.offset_from(compact.as_ptr()) } as usize);
+            tr_variantDictAddRaw(Some(&mut benc), TR_KEY_nodes, compact.as_ptr() as *const c_void, unsafe { out.offset_from(compact.as_ptr()) } as usize);
 //|         }
         }
 //|
@@ -1053,9 +1078,9 @@ impl tr_dht_impl {
 //|             for (auto const* in = std::data(sins6), *end = in + num6; in != end; ++in)
 //|             {
             {
-                let mut r#in: *const libc::sockaddr_in6 = sins6.as_ptr();
+                let mut r#in: *const tr_dht_sys::sockaddr_in6 = sins6.as_ptr();
                 // SAFETY: num6 entries of sins6 are valid, as the library filled them
-                let end: *const libc::sockaddr_in6 = unsafe { r#in.add(num6 as usize) };
+                let end: *const tr_dht_sys::sockaddr_in6 = unsafe { r#in.add(num6 as usize) };
                 while r#in != end {
 //|                 memcpy(out6, &in->sin6_addr, Compact6AddrLen);
                     // SAFETY: out6 has room for MaxNodes * Compact6Len bytes and r#in points at a live entry
@@ -1077,7 +1102,7 @@ impl tr_dht_impl {
 //|
 //|             tr_variantDictAddRaw(&benc, TR_KEY_nodes6, std::data(compact6), out6 - std::data(compact6));
             // SAFETY: out6 points into compact6, so the offset is in range
-            tr_variantDictAddRaw(&mut benc, TR_KEY_nodes6, compact6.as_ptr(), unsafe { out6.offset_from(compact6.as_ptr()) } as usize);
+            tr_variantDictAddRaw(Some(&mut benc), TR_KEY_nodes6, compact6.as_ptr() as *const c_void, unsafe { out6.offset_from(compact6.as_ptr()) } as usize);
 //|         }
         }
 //|
@@ -1117,9 +1142,9 @@ impl tr_dht_impl {
         }
 //|
 //|         static auto constexpr CompactLen = tr_socket_address::CompactSockAddrBytes[TR_AF_INET];
-        const CompactLen: usize = tr_socket_address::CompactSockAddrBytes[TR_AF_INET as usize];
+        const CompactLen: usize = tr_socket_address::CompactSockAddrBytes[TR_AF_INET.0 as usize] as usize;
 //|         static auto constexpr Compact6Len = tr_socket_address::CompactSockAddrBytes[TR_AF_INET6];
-        const Compact6Len: usize = tr_socket_address::CompactSockAddrBytes[TR_AF_INET6 as usize];
+        const Compact6Len: usize = tr_socket_address::CompactSockAddrBytes[TR_AF_INET6.0 as usize] as usize;
 //|         static auto constexpr IdTtl = time_t{ 30 * 24 * 60 * 60 }; // 30 days
         const IdTtl: i64 = 30 * 24 * 60 * 60; // 30 days
 //|
@@ -1130,13 +1155,13 @@ impl tr_dht_impl {
 //|         {
         {
             let mut t: i64 = 0;
-            if tr_variantDictFindInt(top, TR_KEY_id_timestamp, &mut t) && t + IdTtl > self.id_timestamp_ {
+            if tr_variantDictFindInt(Some(&mut *top), TR_KEY_id_timestamp, Some(&mut t)) && t + IdTtl > self.id_timestamp_ {
 //|             if (auto sv = std::string_view{};
 //|                 tr_variantDictFindStrView(&top, TR_KEY_id, &sv) && std::size(sv) == std::size(id_))
 //|             {
                 {
                     let mut sv: &[u8] = &[];
-                    if tr_variantDictFindStrView(top, TR_KEY_id, &mut sv) && sv.len() == self.id_.len() {
+                    if tr_variantDictFindStrView(Some(&mut *top), TR_KEY_id, Some(&mut sv)) && sv.len() == self.id_.len() {
 //|                 id_timestamp_ = t;
                         self.id_timestamp_ = t;
 //|                 std::copy(std::begin(sv), std::end(sv), std::begin(id_));
@@ -1154,7 +1179,7 @@ impl tr_dht_impl {
         let mut raw: *const u8 = std::ptr::null();
 //|         if (tr_variantDictFindRaw(&top, TR_KEY_nodes, &raw, &raw_len) && raw_len % CompactLen == 0)
 //|         {
-        if tr_variantDictFindRaw__2(top, TR_KEY_nodes, &mut raw, &mut raw_len) && raw_len % CompactLen == 0 {
+        if tr_variantDictFindRaw__2(Some(&mut *top), TR_KEY_nodes, &mut raw, &mut raw_len) && raw_len % CompactLen == 0 {
 //|             auto* walk = raw;
             let mut walk: *const u8 = raw;
 //|             auto const* const end = raw + raw_len;
@@ -1172,7 +1197,7 @@ impl tr_dht_impl {
 //|                 std::tie(port, walk) = tr_port::from_compact(walk);
                 (port, walk) = tr_port::from_compact(walk);
 //|                 bootstrap_queue_.emplace_back(addr, port);
-                self.bootstrap_queue_.push_back(tr_socket_address::new(addr, port));
+                self.bootstrap_queue_.push_back(tr_socket_address { address_: addr, port_: port });
 //|             }
             }
 //|         }
@@ -1180,7 +1205,7 @@ impl tr_dht_impl {
 //|
 //|         if (tr_variantDictFindRaw(&top, TR_KEY_nodes6, &raw, &raw_len) && raw_len % Compact6Len == 0)
 //|         {
-        if tr_variantDictFindRaw__2(top, TR_KEY_nodes6, &mut raw, &mut raw_len) && raw_len % Compact6Len == 0 {
+        if tr_variantDictFindRaw__2(Some(&mut *top), TR_KEY_nodes6, &mut raw, &mut raw_len) && raw_len % Compact6Len == 0 {
 //|             auto* walk = raw;
             let mut walk: *const u8 = raw;
 //|             auto const* const end = raw + raw_len;
@@ -1198,7 +1223,7 @@ impl tr_dht_impl {
 //|                 std::tie(port, walk) = tr_port::from_compact(walk);
                 (port, walk) = tr_port::from_compact(walk);
 //|                 bootstrap_queue_.emplace_back(addr, port);
-                self.bootstrap_queue_.push_back(tr_socket_address::new(addr, port));
+                self.bootstrap_queue_.push_back(tr_socket_address { address_: addr, port_: port });
 //|             }
             }
 //|         }
@@ -1262,7 +1287,7 @@ impl tr_dht_impl {
 //|                         fmt::arg("filename", filename),
 //|                         fmt::arg("line", line)));
                 // [deviation: tr_dht.003]
-                tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't parse '{filename}' line: '{line}'"), &[("filename", shim::B(filename)), ("line", shim::B(&line))]));
+                tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't parse '{filename}' line: '{line}'"), &[("filename", &shim::B(filename)), ("line", &shim::B(&line))]));
 //|             }
             }
 //|             else
@@ -1315,7 +1340,8 @@ impl tr_dht_impl {
 //|                     fmt::arg("error_code", rc)));
                 // [deviation: tr_dht.005]
                 // SAFETY: gai_strerror returns a NUL-terminated static string
-                tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't look up '{address}:{port}': {error} ({error_code})"), &[("address", shim::cstr_to_sv(name)), ("port", shim::B(&port_in.host().to_string().into_bytes())), ("error", shim::cstr_to_sv(unsafe { libc::gai_strerror(rc) })), ("error_code", shim::B(&rc.to_string().into_bytes()))]));
+                // SAFETY: name is the NUL-terminated host name passed to getaddrinfo, live for this call
+                tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't look up '{address}:{port}': {error} ({error_code})"), &[("address", &shim::B(unsafe { shim::cstr_to_sv(name) })), ("port", &shim::B(&port_in.host().to_string().into_bytes())), ("error", &shim::B(unsafe { shim::cstr_to_sv(libc::gai_strerror(rc)) })), ("error_code", &shim::B(&rc.to_string().into_bytes()))]));
 //|             return;
                 return;
 //|         }
@@ -1331,7 +1357,7 @@ impl tr_dht_impl {
 //|             {
                 {
                     // SAFETY: infop walks the list returned by getaddrinfo, which is live until freeaddrinfo
-                    let addrport = tr_socket_address::from_sockaddr(unsafe { (*infop).ai_addr });
+                    let addrport = tr_socket_address::from_sockaddr(unsafe { (*infop).ai_addr.as_ref() });
                     if addrport.is_some() {
 //|                 nodes.emplace_back(*addrport);
                         nodes.push_back(addrport.unwrap());

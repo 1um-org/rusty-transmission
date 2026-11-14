@@ -66,6 +66,11 @@ pub mod block_info;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod blocklist;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod clients;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -176,6 +181,11 @@ pub mod observable;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod open_files;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod peer_mse;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -192,6 +202,11 @@ pub mod quark;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod serializer;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod session_thread;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
@@ -237,6 +252,11 @@ pub mod tr_assert;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod tr_buffer;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod tr_dht;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
@@ -301,6 +321,26 @@ pub mod version;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod watchdir_base;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod watchdir_generic;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod watchdir_inotify;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod watchdir;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod web_utils;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -318,11 +358,11 @@ pub mod macro_probe_a;
 #[macro_use]
 pub mod macro_probe_b;
 
-#[path = "stubs/open_files.rs"]
-pub mod open_files;
-
 #[path = "stubs/peer_io.rs"]
 pub mod peer_io;
+
+#[path = "stubs/peer_mgr.rs"]
+pub mod peer_mgr;
 
 #[path = "stubs/peer_socket.rs"]
 pub mod peer_socket;

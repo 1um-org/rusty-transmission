@@ -812,7 +812,7 @@ fn parseFile(filename: &[u8]) -> Vec<address_range_t> {
     }
 //|
 //|     TR_ASSERT_MSG(keep + 1 <= std::size(ranges), "Can shrink `ranges` or leave intact, but not grow");
-    TR_ASSERT_MSG!(keep + 1 <= ranges.len(), "Can shrink `ranges` or leave intact, but not grow");
+    TR_ASSERT_MSG!(keep + 1 <= ranges.len(), b"Can shrink `ranges` or leave intact, but not grow");
 //|     ranges.resize(keep + 1);
     ranges.truncate(keep + 1);
 //|
@@ -996,7 +996,7 @@ impl Blocklists__Blocklist {
 //|             {
                     if !self.rules_.borrow().is_empty() {
 //|                 tr_logAddInfo(_("Rewriting old blocklist file format to new format"));
-                        tr_logAddInfo!(__!(b"Rewriting old blocklist file format to new format"));
+                        tr_logAddInfo!(bformat!("Rewriting old blocklist file format to new format"));
 //|                 tr_sys_path_remove(bin_file_);
                         tr_sys_path_remove__2(&self.bin_file_, None);
 //|                 save(bin_file_, std::data(rules_), std::size(rules_));
@@ -1058,7 +1058,7 @@ impl Blocklists__Blocklist {
 impl Blocklists__Blocklist {
     pub fn contains(&self, addr: &tr_address) -> bool {
 //|     TR_ASSERT(addr.is_valid());
-        TR_ASSERT!(addr.is_valid());
+        TR_ASSERT!(addr.is_valid__2());
 //|
 //|     if (!is_enabled_)
 //|     {

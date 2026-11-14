@@ -749,3 +749,35 @@ mod tests {
         drop(async_launch(|| -> i32 { panic!("task") }));
     }
 }
+
+impl Condvar {
+    /// `std::condition_variable_any::wait` on a recursive mutex: releases it, waits for a notify, takes it back.
+    pub fn wait_any(&self, lock: &RecursiveMutex) {
+        let seen = *unpoison(self.generation.lock());
+        lock.release();
+        self.park_end(seen, None);
+        lock.acquire();
+    }
+    /// As `wait_any` with a timeout; returns `true` when notified, `false` when the duration passed.
+    pub fn wait_any_for(&self, lock: &RecursiveMutex, d: impl ChronoDuration) -> bool {
+        let seen = *unpoison(self.generation.lock());
+        lock.release();
+        self.park_end(seen, Some(d.to_std()));
+        let notified = *unpoison(self.generation.lock()) != seen;
+        lock.acquire();
+        notified
+    }
+}
+
+impl RecursiveMutex {
+    /// Raw lock for the libevent lock callbacks (`lock_lock`), as `Mutex::lock_raw`.
+    pub unsafe fn lock_raw(&self) {
+        self.acquire();
+    }
+    pub unsafe fn unlock_raw(&self) {
+        self.release();
+    }
+    pub unsafe fn try_lock_raw(&self) -> bool {
+        self.try_acquire()
+    }
+}

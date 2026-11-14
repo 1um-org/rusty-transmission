@@ -1,4 +1,7 @@
 use crate::*;
+use std::ffi::{c_int, c_short, c_void};
+use tr_libevent_sys::*;
+use crate::shim::sys::evutil_socket_t;
 //@ upstream: libtransmission/session-thread.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -78,11 +81,11 @@ pub trait tr_session_thread {
     fn queue(&mut self, func: Box<dyn FnOnce()>);
     fn run(&mut self, func: Box<dyn FnOnce()>);
     // [gap: generic provided method on a trait used as dyn; not callable through dyn tr_session_thread]
-    fn queue__2<Func: 'static, Args: tr_session_thread__Args<Func> + 'static>(&mut self, func: Func, args: Args) {
+    fn queue__2<Func: 'static, Args: tr_session_thread__Args<Func> + 'static>(&mut self, func: Func, args: Args) where Self: Sized {
         self.queue(Box::new(move || Args::apply(func, args)));
     }
     // [gap: generic provided method on a trait used as dyn; not callable through dyn tr_session_thread]
-    fn run__2<Func: 'static, Args: tr_session_thread__Args<Func> + 'static>(&mut self, func: Func, args: Args) {
+    fn run__2<Func: 'static, Args: tr_session_thread__Args<Func> + 'static>(&mut self, func: Func, args: Args) where Self: Sized {
         self.run(Box::new(move || Args::apply(func, args)));
     }
 }
@@ -273,7 +276,7 @@ pub unsafe extern "C" fn cond_signal(vcond: *mut c_void, broadcast: c_int) -> c_
 //| int cond_wait(void* vcond, void* vlock, struct timeval const* tv)
 //| {
 // SAFETY: vcond and vlock are live objects from cond_alloc and lock_alloc, as libevent passes them.
-pub unsafe extern "C" fn cond_wait(vcond: *mut c_void, vlock: *mut c_void, tv: *const libc::timeval) -> c_int {
+pub unsafe extern "C" fn cond_wait(vcond: *mut c_void, vlock: *mut c_void, tv: *const tr_libevent_sys::timeval) -> c_int {
 //|     auto* cond = static_cast<std::condition_variable_any*>(vcond);
     let cond = &mut *(vcond as *mut shim::CondvarAny);
 //|     auto* lock = static_cast<std::recursive_mutex*>(vlock);
@@ -290,11 +293,11 @@ pub unsafe extern "C" fn cond_wait(vcond: *mut c_void, vlock: *mut c_void, tv: *
     }
 //|
 //|     auto const duration = std::chrono::seconds(tv->tv_sec) + std::chrono::microseconds(tv->tv_usec);
-    let duration = seconds((*tv).tv_sec) + microseconds((*tv).tv_usec);
+    let duration = microseconds::from(seconds((*tv).tv_sec)) + microseconds((*tv).tv_usec);
 //|     auto const success = cond->wait_for(*lock, duration);
     let success = cond.wait_any_for(lock, duration);
 //|     return success == std::cv_status::timeout ? 1 : 0;
-    return if success == shim::cv_status::timeout { 1 } else { 0 };
+    return if success { 0 } else { 1 };
 //| }
 }
 //|
@@ -337,7 +340,7 @@ pub fn init_evthreads_once() {
 //|         EVTHREAD_LOCK_API_VERSION, EVTHREAD_LOCKTYPE_RECURSIVE, lock_alloc, lock_free, lock_lock, lock_unlock
 //|     };
     let LockCbs = evthread_lock_callbacks {
-        version: EVTHREAD_LOCK_API_VERSION as u32,
+        lock_api_version: EVTHREAD_LOCK_API_VERSION as c_int,
         supported_locktypes: EVTHREAD_LOCKTYPE_RECURSIVE as u32,
         alloc: Some(lock_alloc),
         free: Some(lock_free),
@@ -354,7 +357,7 @@ pub fn init_evthreads_once() {
 //|                                                     cond_signal,
 //|                                                     cond_wait };
     let CondCbs = evthread_condition_callbacks {
-        version: EVTHREAD_CONDITION_API_VERSION as u32,
+        condition_api_version: EVTHREAD_CONDITION_API_VERSION as c_int,
         alloc_condition: Some(cond_alloc),
         free_condition: Some(cond_free),
         signal_condition: Some(cond_signal),
@@ -435,7 +438,8 @@ impl tr_session_thread_impl {
             let evbase = (*this_ptr).event_base();
             let args = shim::AssertSend((this_ptr, evbase));
             (*this_ptr).thread_ = Some(std::thread::spawn(move || {
-                let shim::AssertSend((p, e)) = args;
+                let a = args;
+                let shim::AssertSend((p, e)) = a;
                 (*p).session_thread_func(e)
             }));
 //|         thread_id_ = thread_.get_id();
@@ -480,12 +484,13 @@ impl Drop for tr_session_thread_impl {
 //|         // as soon as there are no events. This step is to give pending tasks
 //|         // a chance to finish.
 //|         auto lock = std::unique_lock(is_looping_mutex_);
+        let evb = self.event_base();
         let mut lock = self.is_looping_mutex_.lock();
 //|         is_looping_cv_.wait_for(lock, Deadline, [this]() { return !is_looping_; });
         self.is_looping_cv_.wait_for(&mut lock, tr_session_thread_impl::Deadline, || !self.is_looping_.load(Ordering::SeqCst));
 //|         event_base_loopexit(event_base(), nullptr);
         // SAFETY: the event base is live until this destructor ends.
-        unsafe { event_base_loopexit(self.event_base(), std::ptr::null()) };
+        unsafe { event_base_loopexit(evb, std::ptr::null()) };
 //|         thread_.join();
         self.thread_.take().unwrap().join().unwrap();
 //|     }

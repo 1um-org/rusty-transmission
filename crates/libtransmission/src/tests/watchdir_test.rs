@@ -110,11 +110,12 @@ impl WatchDirTest {
         self.base.SetUp();
 //|         ev_base_.reset(event_base_new(), event_base_free);
         // SAFETY: event_base_new() takes no pointer arguments.
-        self.ev_base_ = Some(shim::SharedPtr::new(unsafe { event_base_new() }, event_base_free)); // [gap: shared_ptr with custom deleter event_base_free]
+        // [deviation: watchdir_test.001]
+        self.ev_base_ = Some(std::sync::Arc::new(EvBaseOwner(unsafe { event_base_new() }))); // [gap: shared_ptr with custom deleter event_base_free]
 //|         timer_maker_ = std::make_unique<libtransmission::EvTimerMaker>(ev_base_.get());
         self.timer_maker_ = Some(Box::new(EvTimerMaker::new(self.ev_base_.as_ref().unwrap().get())));
 //|         Watchdir::set_generic_rescan_interval(GenericRescanInterval);
-        Watchdir::set_generic_rescan_interval(GenericRescanInterval);
+        <dyn Watchdir>::set_generic_rescan_interval(GenericRescanInterval);
 //|     }
     }
 }
@@ -151,7 +152,8 @@ impl WatchDirTest {
 //|         {
         let mut watchdir = watchdir;
         // [gap: dynamic_cast to impl::BaseWatchdir via as_any_mut on the Watchdir trait object]
-        if let Some(base_watchdir) = watchdir.as_mut().unwrap().as_any_mut().downcast_mut::<r#impl::BaseWatchdir>() {
+        // [deviation: watchdir_test.002]
+        if let Some(base_watchdir) = base_watchdir_of(&mut **watchdir.as_mut().unwrap()) {
 //|             base_watchdir->setRetryDuration(RetryDuration);
             base_watchdir.setRetryDuration(RetryDuration);
 //|         }
@@ -168,7 +170,9 @@ impl WatchDirTest {
 impl WatchDirTest {
     pub fn createFile(dirname: &[u8], basename: &[u8], contents: &[u8]) {
 //|         createFileWithContents(tr_pathbuf{ dirname, '/', basename }, contents);
-        createFileWithContents(tr_pathbuf::new__2((dirname, b'/', basename)), contents);
+        // [deviation: watchdir_test.003]
+        let path = tr_pathbuf::new__2((&dirname, &b'/', &basename));
+        SandboxedTest::createFileWithContents__2(path.as_ref(), contents);
 //|     }
     }
 }
@@ -180,7 +184,7 @@ impl WatchDirTest {
 //|         auto path = fmt::format("{:s}/{:s}", dirname, basename);
         let path = format!("{}/{}", B(dirname), B(basename)).into_bytes();
 //|         tr_sys_dir_create(path, 0, 0700);
-        tr_sys_dir_create(&path, 0, 0o700, None);
+        tr_sys_dir_create__2(&path, 0, 0o700, None);
 //|         return path;
         return path;
 //|     }
@@ -194,20 +198,22 @@ impl WatchDirTest {
 //|         auto tv = timeval{};
         let mut tv = libc::timeval { tv_sec: 0, tv_usec: 0 };
 //|         auto const seconds = std::chrono::duration_cast<std::chrono::seconds>(wait_interval);
-        let seconds = duration_cast::<seconds>(wait_interval);
+        // [deviation: watchdir_test.004]
+        let seconds__v = duration_cast::<seconds>(wait_interval);
 //|         tv.tv_sec = static_cast<decltype(tv.tv_sec)>(seconds.count());
-        tv.tv_sec = seconds.count() as _;
+        tv.tv_sec = seconds__v.count() as _;
 //|
 //|         wait_interval -= seconds;
-        wait_interval -= seconds;
+        // [deviation: watchdir_test.004]
+        wait_interval -= milliseconds::from(seconds__v);
 //|         auto const usec = std::chrono::duration_cast<std::chrono::microseconds>(wait_interval);
         let usec = duration_cast::<microseconds>(wait_interval);
 //|         tv.tv_usec = static_cast<decltype(tv.tv_usec)>(usec.count());
         tv.tv_usec = usec.count() as _;
 //|
 //|         event_base_loopexit(ev_base_.get(), &tv);
-        // SAFETY: ev_base_ is a live event_base owned by this fixture, as in upstream.
-        unsafe { event_base_loopexit(self.ev_base_.as_ref().unwrap().get(), &mut tv) };
+        // SAFETY: ev_base_ is a live event_base owned by this fixture, as in upstream; libc::timeval and the bindgen timeval have the same layout.
+        unsafe { event_base_loopexit(self.ev_base_.as_ref().unwrap().get(), &tv as *const libc::timeval as *const tr_libevent_sys::timeval) };
 //|         event_base_dispatch(ev_base_.get());
         // SAFETY: as above.
         unsafe { event_base_dispatch(self.ev_base_.as_ref().unwrap().get()) };
@@ -218,12 +224,35 @@ impl WatchDirTest {
 pub struct WatchDirTest {
     pub base: SandboxedTest,
     pub param_: WatchMode,
-    ev_base_: Option<shim::SharedPtr<event_base>>,
+    ev_base_: Option<std::sync::Arc<EvBaseOwner>>,
     timer_maker_: Option<Box<dyn TimerMaker>>,
 }
-impl WatchDirTest {
-    pub fn GetParam(&self) -> &WatchMode {
+// [deviation: watchdir_test.001]
+pub struct EvBaseOwner(*mut event_base);
+impl EvBaseOwner {
+    pub fn get(&self) -> *mut event_base {
+        self.0
+    }
+}
+impl Drop for EvBaseOwner {
+    fn drop(&mut self) {
+        // SAFETY: the pointer came from event_base_new() and is freed exactly once, by the last owner (event_base_free deleter).
+        unsafe { event_base_free(self.0) };
+    }
+}
+// [deviation: watchdir_test.002]
+fn base_watchdir_of(w: &mut dyn Watchdir) -> Option<&mut crate::watchdir_base::r#impl::BaseWatchdir> {
+    // SAFETY: every Watchdir implementation (GenericWatchdir, INotifyWatchdir) is #[repr(C)] with a `Box<BaseWatchdir>` as its first field, so the data pointer addresses that box; stands in for dynamic_cast<impl::BaseWatchdir*>.
+    let b = unsafe { &mut *(w as *mut dyn Watchdir as *mut Box<crate::watchdir_base::r#impl::BaseWatchdir>) };
+    Some(&mut **b)
+}
+// [deviation: watchdir_test.005]
+impl WithParam<WatchMode> for WatchDirTest {
+    fn GetParam(&self) -> &WatchMode {
         &self.param_
+    }
+    fn set_param(&mut self, p: WatchMode) {
+        self.param_ = p;
     }
 }
 impl Fixture for WatchDirTest {
@@ -253,7 +282,7 @@ TEST_P!(WatchDirTest, construct, |this| {
 //|     };
     let callback = |_dirname: &[u8], _basename: &[u8]| Watchdir__Action::Done;
 //|     auto watchdir = createWatchDir(path, callback);
-    let watchdir = this.createWatchDir(path, Box::new(callback));
+    let watchdir = this.createWatchDir(&path, Box::new(callback));
 //|     EXPECT_TRUE(watchdir);
     EXPECT_TRUE!(watchdir.is_some());
 //|     EXPECT_EQ(path, watchdir->dirname());
@@ -288,7 +317,7 @@ TEST_P!(WatchDirTest, initialScan, |this| {
             Watchdir__Action::Done
         };
 //|         auto watchdir = createWatchDir(path, callback);
-        let watchdir = this.createWatchDir(path, Box::new(callback));
+        let watchdir = this.createWatchDir(&path, Box::new(callback));
 //|         EXPECT_TRUE(watchdir);
         EXPECT_TRUE!(watchdir.is_some());
 //|         processEvents();
@@ -302,7 +331,7 @@ TEST_P!(WatchDirTest, initialScan, |this| {
 //|     auto const base_name = "test.txt"sv;
     let base_name = sv!("test.txt");
 //|     createFile(path, base_name);
-    WatchDirTest::createFile(path, base_name, sv!(""));
+    WatchDirTest::createFile(&path, base_name, sv!(""));
 //|
 //|     // confirm that a wd will pick up the file that
 //|     // was created before the wd was instantiated
@@ -322,7 +351,7 @@ TEST_P!(WatchDirTest, initialScan, |this| {
             Watchdir__Action::Done
         };
 //|         auto watchdir = createWatchDir(path, callback);
-        let watchdir = this.createWatchDir(path, Box::new(callback));
+        let watchdir = this.createWatchDir(&path, Box::new(callback));
 //|         EXPECT_TRUE(watchdir);
         EXPECT_TRUE!(watchdir.is_some());
 //|         processEvents();
@@ -357,7 +386,7 @@ TEST_P!(WatchDirTest, watch, |this| {
         Watchdir__Action::Done
     };
 //|     auto watchdir = createWatchDir(dirname, callback);
-    let watchdir = this.createWatchDir(dirname, Box::new(callback));
+    let watchdir = this.createWatchDir(&dirname, Box::new(callback));
 //|     processEvents();
     this.processEvents(ProcessEventsTimeout);
 //|     EXPECT_TRUE(watchdir);
@@ -369,7 +398,7 @@ TEST_P!(WatchDirTest, watch, |this| {
 //|     auto const file1 = "test1"sv;
     let file1 = sv!("test1");
 //|     createFile(dirname, file1);
-    WatchDirTest::createFile(dirname, file1, sv!(""));
+    WatchDirTest::createFile(&dirname, file1, sv!(""));
 //|     processEvents();
     this.processEvents(ProcessEventsTimeout);
 //|     EXPECT_EQ(1U, std::size(names));
@@ -388,7 +417,7 @@ TEST_P!(WatchDirTest, watch, |this| {
 //|     auto const file2 = "test2"sv;
     let file2 = sv!("test2");
 //|     createFile(dirname, file2);
-    WatchDirTest::createFile(dirname, file2, sv!(""));
+    WatchDirTest::createFile(&dirname, file2, sv!(""));
 //|     processEvents();
     this.processEvents(ProcessEventsTimeout);
 //|     processEvents();
@@ -407,7 +436,7 @@ TEST_P!(WatchDirTest, watch, |this| {
 //|     names.clear();
     names.clear();
 //|     createDir(dirname, "test3"sv);
-    WatchDirTest::createDir(dirname, sv!("test3"));
+    WatchDirTest::createDir(&dirname, sv!("test3"));
 //|     processEvents();
     this.processEvents(ProcessEventsTimeout);
 //|     EXPECT_TRUE(std::empty(names));
@@ -440,14 +469,15 @@ TEST_P!(#[ignore] WatchDirTest, DISABLED_retry, |this| {
         Watchdir__Action::Retry
     };
 //|     auto watchdir = createWatchDir(path, callback);
-    let mut watchdir = this.createWatchDir(path, Box::new(callback));
+    let mut watchdir = this.createWatchDir(&path, Box::new(callback));
 //|     auto constexpr FastRetryWaitTime = 20ms;
     let FastRetryWaitTime: milliseconds = milliseconds(20);
 //|     auto constexpr SlowRetryWaitTime = 200ms;
     let SlowRetryWaitTime: milliseconds = milliseconds(200);
 //|     auto* const base_watchdir = dynamic_cast<impl::BaseWatchdir*>(watchdir.get());
     // [gap: dynamic_cast to impl::BaseWatchdir via as_any_mut on the Watchdir trait object]
-    let base_watchdir = watchdir.as_mut().unwrap().as_any_mut().downcast_mut::<r#impl::BaseWatchdir>();
+    // [deviation: watchdir_test.002]
+    let base_watchdir = base_watchdir_of(&mut **watchdir.as_mut().unwrap());
 //|     ASSERT_TRUE(base_watchdir != nullptr);
     ASSERT_TRUE!(base_watchdir.is_some());
 //|     base_watchdir->setRetryDuration(FastRetryWaitTime);
@@ -461,7 +491,7 @@ TEST_P!(#[ignore] WatchDirTest, DISABLED_retry, |this| {
 //|     auto const test_file = "test.txt"sv;
     let test_file = sv!("test.txt");
 //|     createFile(path, test_file);
-    WatchDirTest::createFile(path, test_file, sv!(""));
+    WatchDirTest::createFile(&path, test_file, sv!(""));
 //|     processEvents(SlowRetryWaitTime);
     this.processEvents(SlowRetryWaitTime);
 //|     EXPECT_LE(2U, std::size(names));

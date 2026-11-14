@@ -1,4 +1,5 @@
 use crate::*;
+use std::collections::{BTreeMap, BTreeSet};
 //@ upstream: libtransmission/watchdir-base.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
