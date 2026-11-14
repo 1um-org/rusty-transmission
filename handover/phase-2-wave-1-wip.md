@@ -1,0 +1,41 @@
+# Phase 2 Wave 1 WIP (COORD)
+
+Read PLAN.md, OPERATING_RULES.md, handover/phase-1.md, DECISIONS.md (D-035..), docs/phase1/briefs.md, docs/phase2/w1-briefs.md. Branch `port`. Wave 1 only; do not start Wave 2.
+
+## Scope (D-035)
+Modules (18): block_info, config_dir_lock, file, file_capacity, file_piece_map, file_posix (split 2), history, interned_string, lock_file, lru_cache, observable, platform, timer, timer_ev, tr_getopt, transmission (split 2), utils_ev, version.
+Tests (11, 81 pass-list cases): block_info_test, config_dir_lock_test, copy_test, file_piece_map_test, getopt_test, history_test, peer_msgs_test, strbuf_test, timer_test, utils_test, values_test.
+Re-waved out: subprocess-test-program (→W3), run_transmission_show.cmake (→W5).
+
+## Pipeline
+(a) S1 sys audit + GS1 gap sweep; (b) translators T01–T13, test translators TT01–TT05 in parallel; (c) reassemble split files; (d) build-fix layers L0 (haiku trial), LA, LB serially; (e) reviews R01–R11 (haiku, ≤1k lines); (f) review-fix + verification; (g) pass-compare, CI, LEDGER, RULEBOOK 1.1 if needed, handover.
+
+Build layers: L0 = version, history, lru_cache, observable, interned_string + history_test, peer_msgs_test, values_test, strbuf_test. LA = file, file_posix, file_capacity, lock_file, config_dir_lock, platform, tr_getopt + copy_test, config_dir_lock_test, getopt_test, utils_test. LB = transmission (+ D-037 stubs), block_info, file_piece_map, timer, timer_ev, utils_ev + block_info_test, file_piece_map_test, timer_test.
+
+## Workstreams
+| ID | Task | Model | Status | Output |
+|---|---|---|---|---|
+| S1 | libevent/libc symbol audit for W1 | haiku/low | spawned | crates/tr-libevent-sys |
+| GS1 | `[gap:` sweep report | haiku/low | spawned | docs/phase2/gap-sweep.md |
+| T01 | version, history, lru_cache, observable | haiku/low | spawned | |
+| T02 | block_info, interned_string | haiku/low | spawned | |
+| T03 | timer, utils_ev, timer_ev | sonnet/low | spawned | |
+| T04 | file | haiku/low | spawned | |
+| T05/T06 | file_posix parts 01/02 | sonnet/low | spawned | parts/ |
+| T07 | file_capacity | haiku/low | spawned | |
+| T08 | lock_file, config_dir_lock | haiku/low | spawned | |
+| T09 | platform | haiku/low | spawned | |
+| T10 | tr_getopt | haiku/low | spawned | |
+| T11 | file_piece_map | haiku/low | spawned | |
+| T12/T13 | transmission.h parts 01/02 | haiku/low | spawned | parts/ |
+| TT01 | block_info_test, values_test, history_test, peer_msgs_test | haiku/low | spawned | |
+| TT02 | file_piece_map_test | haiku/low | spawned | |
+| TT03 | getopt_test, strbuf_test | haiku/low | spawned | |
+| TT04 | timer_test | haiku/low | spawned | |
+| TT05 | utils_test, copy_test, config_dir_lock_test | haiku/low | spawned | |
+
+## Status (latest)
+- Wave start: D-035..D-037 recorded; briefs docs/phase2/w1-briefs.md; effort log docs/phase2-effort.csv.
+
+## Rulebook issues collected (for 1.1)
+(none yet)
