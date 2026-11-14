@@ -39,6 +39,8 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 
 ## Interruption (API usage limit)
 All in-flight workers were killed by the 5-hour usage limit: T03, T04, T05, T08, T13, T15, TT02, TT05, R01–R10 (status 'running'/'interrupted' above means: check disk). S1 (haiku) establishes on-disk/committed state → scratchpad S1/state.md; then resume (SendMessage to the same agent, context intact) or re-dispatch only incomplete tasks. From now on: at most ~6 workers in parallel; update this file before each batch.
+S1 result (scratchpad S1/state.md): T05 files + notes staged, done; T13 tr_lpd staged, near done; T04 ip_cache.rs exists (no logs/notes); T08 upnp + subprocess.rs exist, subprocess_posix.rs missing; T03 nothing in repo; TT05 both files exist; T15 web.cc part, TT02 dht_test: nothing; no review reports. Empty stray tests/serializer_tests 2.rs deleted. D-061.
+Batch 1 (resumed via SendMessage, same agents): T05, T13, T04, T08, T03, TT05. Batch 2 next: T15, TT02 (resume), R01–R04 (resume). Batch 3: R05–R10 (resume).
 
 ## Notes for build-fix
 - DEV lines of one worker were swept into another worker's commit several times (T07/T10/T11, T12 index-only commit): harmless; check at evidence that DEVIATIONS.md has no duplicate/missing ids.
