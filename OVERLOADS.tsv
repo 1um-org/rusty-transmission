@@ -1,0 +1,297 @@
+daemon		printMessage	1	printMessage(FILE*, chrono::system_clock::time_point, tr_log_level, string_view, string_view, string_view, long)
+daemon		printMessage	2	printMessage(FILE*, tr_log_level, string_view, string_view, string_view, long)
+announce_list	tr_announce_list	add	1	add(string_view)
+announce_list	tr_announce_list	add	2	add(string_view, tr_tracker_tier_t)
+announce_list	tr_announce_list	add	3	add(tr_announce_list const&)
+announce_list	tr_announce_list	remove	1	remove(string_view)
+announce_list	tr_announce_list	remove	2	remove(tr_tracker_id_t)
+announce_list	tr_announce_list	find	1	find(string_view)
+announce_list	tr_announce_list	find	2	find(tr_tracker_id_t)
+announcer_udp	tau_tracker	timeout_requests	1	timeout_requests(time_t)
+announcer_udp	tau_tracker	timeout_requests	2	timeout_requests(list<T>&, time_t, string_view)
+announcer_udp	tau_tracker	maybe_send_requests	1	maybe_send_requests(time_t)
+announcer_udp	tau_tracker	maybe_send_requests	2	maybe_send_requests(list<T>&, time_t)
+announcer	tr_tier	currentTracker	1	currentTracker()
+announcer	tr_tier	currentTracker	2	currentTracker() const
+announcer	tr_tier	scheduleNextScrape	1	scheduleNextScrape()
+announcer	tr_tier	scheduleNextScrape	2	scheduleNextScrape(time_t)
+bandwidth	tr_bandwidth	new	1	new(tr_bandwidth*, bool)
+bandwidth	tr_bandwidth	new	2	new(bool)
+benc	transmission::benc::ParserStack	current	1	current()
+benc	transmission::benc::ParserStack	current	2	current() const
+bitfield	tr_bitfield	count	1	count() const
+bitfield	tr_bitfield	count	2	count(size_t, size_t) const
+bitfield	tr_bitfield	count_flags	1	count_flags() const
+bitfield	tr_bitfield	count_flags	2	count_flags(size_t, size_t) const
+block_info	tr_block_info	new	1	new()
+block_info	tr_block_info	new	2	new(uint64_t, uint32_t)
+block_info	tr_block_info	piece_size	1	piece_size() const
+block_info	tr_block_info	piece_size	2	piece_size(tr_piece_index_t) const
+blocklist	libtransmission::Blocklists::Blocklist	new	1	new()
+blocklist	libtransmission::Blocklists::Blocklist	new	2	new(string_view, bool)
+clients		buf_append	1	buf_append(char*, size_t, T const&)
+clients		buf_append	2	buf_append(char*, size_t, T, ArgTypes...)
+completion	tr_completion	new	1	new(PieceIsWantedFunc&&, tr_block_info const*)
+completion	tr_completion	new	2	new(tr_torrent const*, tr_block_info const*)
+error	tr_error	new	1	new()
+error	tr_error	new	2	new(int, string)
+error	tr_error	set	1	set(int, string&&)
+error	tr_error	set	2	set(int, string_view)
+error	tr_error	set	3	set(int, char const*)
+file_piece_map	tr_file_piece_map	new	1	new(tr_torrent_metainfo const&)
+file_piece_map	tr_file_piece_map	new	2	new(tr_block_info const&, uint64_t const*, size_t)
+file_piece_map	tr_file_piece_map	reset	1	reset(tr_torrent_metainfo const&)
+file_piece_map	tr_file_piece_map	reset	2	reset(tr_block_info const&, uint64_t const*, size_t)
+file_piece_map	tr_file_priorities	set	1	set(tr_file_index_t, tr_priority_t)
+file_piece_map	tr_file_priorities	set	2	set(tr_file_index_t const*, size_t, tr_priority_t)
+file_piece_map	tr_files_wanted	set	1	set(tr_file_index_t, bool)
+file_piece_map	tr_files_wanted	set	2	set(tr_file_index_t const*, size_t, bool)
+file_piece_map	CompareToSpan	compare	1	compare(T, span_t) const
+file_piece_map	CompareToSpan	compare	2	compare(span_t, T) const
+file_piece_map	CompareToSpan	operator_call	1	operator_call(T, span_t) const
+file_piece_map	CompareToSpan	operator_call	2	operator_call(span_t, T) const
+file		tr_sys_path_exists	1	tr_sys_path_exists(char const*, tr_error*)
+file		tr_sys_path_exists	2	tr_sys_path_exists(T const&, tr_error*)
+file		tr_sys_path_is_same	1	tr_sys_path_is_same(char const*, char const*, tr_error*)
+file		tr_sys_path_is_same	2	tr_sys_path_is_same(T const&, U const&, tr_error*)
+file		tr_sys_path_rename	1	tr_sys_path_rename(char const*, char const*, tr_error*)
+file		tr_sys_path_rename	2	tr_sys_path_rename(T const&, U const&, tr_error*)
+file		tr_sys_dir_create	1	tr_sys_dir_create(char const*, int, int, tr_error*)
+file		tr_sys_dir_create	2	tr_sys_dir_create(T const&, int, int, tr_error*)
+file		tr_sys_dir_get_files	1	tr_sys_dir_get_files(string_view, function<bool(std::string_view name)> const&, tr_error*)
+file		tr_sys_dir_get_files	2	tr_sys_dir_get_files(string_view, function<bool(std::string_view)> const&, tr_error*)
+handshake	tr_handshake	state_string	1	state_string(State)
+handshake	tr_handshake	state_string	2	state_string() const
+interned_string	tr_interned_string	new	1	new()
+interned_string	tr_interned_string	new	2	new(tr_quark)
+interned_string	tr_interned_string	new	3	new(string_view)
+interned_string	tr_interned_string	new	4	new(char const*)
+interned_string	tr_interned_string	operator_assign	1	operator_assign(tr_quark)
+interned_string	tr_interned_string	operator_assign	2	operator_assign(string_view)
+interned_string	tr_interned_string	operator_assign	3	operator_assign(char const*)
+interned_string	tr_interned_string	operator_eq	1	operator_eq(tr_interned_string const&) const
+interned_string	tr_interned_string	operator_eq	2	operator_eq(string_view) const
+interned_string	tr_interned_string	operator_eq	3	operator_eq(char const*) const
+interned_string	tr_interned_string	operator_ne	1	operator_ne(tr_interned_string const&) const
+interned_string	tr_interned_string	operator_ne	2	operator_ne(string_view) const
+interned_string	tr_interned_string	operator_ne	3	operator_ne(char const*) const
+log		tr_logGetTimeStr	1	tr_logGetTimeStr(chrono::system_clock::time_point, char*, size_t)
+log		tr_logGetTimeStr	2	tr_logGetTimeStr(char*, size_t)
+lru_cache	tr_lru_cache	erase	1	erase(Key const&)
+lru_cache	tr_lru_cache	erase	2	erase(Entry&) const
+lru_cache	tr_lru_cache	find	1	find(Key const&)
+lru_cache	tr_lru_cache	find	2	find(Key const&) const
+magnet_metainfo	tr_magnet_metainfo	announce_list	1	announce_list()
+magnet_metainfo	tr_magnet_metainfo	announce_list	2	announce_list() const
+net	tr_port	new	1	new()
+net	tr_port	new	2	new(uint16_t)
+net	tr_address	display_name	1	display_name(char*, size_t) const
+net	tr_address	display_name	2	display_name() const
+net	tr_address	is_valid	1	is_valid(tr_address_type)
+net	tr_address	is_valid	2	is_valid() const
+net	tr_socket_address	new	1	new()
+net	tr_socket_address	new	2	new(tr_address const&, tr_port)
+net	tr_socket_address	display_name	1	display_name(tr_address const&, tr_port)
+net	tr_socket_address	display_name	2	display_name() const
+net	tr_socket_address	to_compact	1	to_compact(OutputIt, tr_address const&, tr_port)
+net	tr_socket_address	to_compact	2	to_compact(OutputIt) const
+net	tr_socket_address	to_compact	3	to_compact(OutputIt, sockaddr const*)
+net	tr_socket_address	to_compact	4	to_compact(OutputIt, sockaddr_storage const*)
+net	tr_socket_address	to_sockaddr	1	to_sockaddr(tr_address const&, tr_port)
+net	tr_socket_address	to_sockaddr	2	to_sockaddr() const
+net	tr_diffserv_t	new	1	new()
+net	tr_diffserv_t	new	2	new(int)
+observable	libtransmission::ObserverTag	new	1	new()
+observable	libtransmission::ObserverTag	new	2	new(Callback)
+open_files	tr_open_files	get	1	get(tr_torrent_id_t, tr_file_index_t, bool)
+open_files	tr_open_files	get	2	get(tr_torrent_id_t, tr_file_index_t, bool, string_view, Preallocation, uint64_t)
+peer_io	tr_peerIo	bandwidth	1	bandwidth() const
+peer_io	tr_peerIo	bandwidth	2	bandwidth()
+peer_mgr	tr_peer_info	new	1	new(tr_socket_address, uint8_t, tr_peer_from, tr_address, function<tr_port()>)
+peer_mgr	tr_peer_info	new	2	new(tr_address, uint8_t, tr_peer_from, function<tr_port()>)
+peer_mgr	tr_pex	to_compact	1	to_compact(OutputIt) const
+peer_mgr	tr_pex	to_compact	2	to_compact(OutputIt, tr_pex const*, size_t)
+peer_mgr	tr_pex	to_variant	1	to_variant() const
+peer_mgr	tr_pex	to_variant	2	to_variant(tr_pex const*, size_t)
+peer_mgr	HandshakeMediator	torrent	1	torrent(tr_torrent*)
+peer_mgr	HandshakeMediator	torrent	2	torrent(tr_sha1_digest_t const&) const
+peer_msgs	tr_peerMsgsImpl	update_active	1	update_active()
+peer_msgs	tr_peerMsgsImpl	update_active	2	update_active(tr_direction)
+peer_msgs	protocol_send_message_helpers	get_param_length	1	get_param_length(uint8_t)
+peer_msgs	protocol_send_message_helpers	get_param_length	2	get_param_length(uint16_t)
+peer_msgs	protocol_send_message_helpers	get_param_length	3	get_param_length(uint32_t)
+peer_msgs	protocol_send_message_helpers	get_param_length	4	get_param_length(T const&)
+peer_msgs	protocol_send_message_helpers	add_param	1	add_param(MessageWriter&, uint8_t)
+peer_msgs	protocol_send_message_helpers	add_param	2	add_param(MessageWriter&, uint16_t)
+peer_msgs	protocol_send_message_helpers	add_param	3	add_param(MessageWriter&, uint32_t)
+peer_msgs	protocol_send_message_helpers	add_param	4	add_param(MessageWriter&, T const&)
+peer_msgs	protocol_send_message_helpers	log_param	1	log_param(uint8_t)
+peer_msgs	protocol_send_message_helpers	log_param	2	log_param(uint16_t)
+peer_msgs	protocol_send_message_helpers	log_param	3	log_param(uint32_t)
+peer_msgs	protocol_send_message_helpers	log_param	4	log_param(T const&)
+peer_socket	tr_peer_socket	new	1	new()
+peer_socket	tr_peer_socket	new	2	new(tr_session const*, tr_socket_address const&, tr_socket_t)
+peer_socket	tr_peer_socket	new	3	new(tr_socket_address const&, UTPSocket*)
+rpc_server	tr_rpc_server::Settings	new	1	new()
+rpc_server	tr_rpc_server::Settings	new	2	new(tr_variant const&)
+rpcimpl		tr_rpc_request_exec	1	tr_rpc_request_exec(tr_session*, tr_variant&, tr_rpc_response_func&&)
+rpcimpl		tr_rpc_request_exec	2	tr_rpc_request_exec(tr_session*, string_view, tr_rpc_response_func&&)
+serializer	libtransmission::serializer::detail	reserve_if_possible	1	reserve_if_possible(C&, size_t)
+serializer	libtransmission::serializer::detail	reserve_if_possible	2	reserve_if_possible(C&, ...)
+session_alt_speeds	tr_session_alt_speeds::Settings	new	1	new()
+session_alt_speeds	tr_session_alt_speeds::Settings	new	2	new(tr_variant const&)
+session_alt_speeds	tr_session_alt_speeds	set_active	1	set_active(bool, ChangeReason)
+session_alt_speeds	tr_session_alt_speeds	set_active	2	set_active(bool, ChangeReason, bool)
+session_thread	tr_session_thread	queue	1	queue(function<void(void)>&&)
+session_thread	tr_session_thread	queue	2	queue(Func&&, Args&&...)
+session_thread	tr_session_thread	run	1	run(function<void(void)>&&)
+session_thread	tr_session_thread	run	2	run(Func&&, Args&&...)
+session	tr_session::Settings	new	1	new()
+session	tr_session::Settings	new	2	new(tr_variant const&)
+session	tr_session	torrents	1	torrents()
+session	tr_session	torrents	2	torrents() const
+session	tr_session	torrent_queue	1	torrent_queue()
+session	tr_session	torrent_queue	2	torrent_queue() const
+session	tr_session	useIncompleteDir	1	useIncompleteDir() const
+session	tr_session	useIncompleteDir	2	useIncompleteDir(bool)
+session	tr_session	useScript	1	useScript(TrScript, bool)
+session	tr_session	useScript	2	useScript(TrScript) const
+session	tr_session	useRpcWhitelist	1	useRpcWhitelist(bool) const
+session	tr_session	useRpcWhitelist	2	useRpcWhitelist() const
+session	tr_session	useAnnounceIP	1	useAnnounceIP() const
+session	tr_session	useAnnounceIP	2	useAnnounceIP(bool)
+session	tr_session	stats	1	stats()
+session	tr_session	stats	2	stats() const
+session	tr_session	setSettings	1	setSettings(tr_variant const&, bool)
+session	tr_session	setSettings	2	setSettings(Settings&&, bool)
+session	tr_session	setSettings	3	setSettings(tr_session::Settings&&, bool)
+timer	libtransmission::Timer	set_callback	1	set_callback(function<void()>)
+timer	libtransmission::Timer	set_callback	2	set_callback(CStyleCallback, void*)
+timer	libtransmission::Timer	start	1	start()
+timer	libtransmission::Timer	start	2	start(chrono::milliseconds)
+timer	libtransmission::TimerMaker	create	1	create()
+timer	libtransmission::TimerMaker	create	2	create(function<void()>)
+timer	libtransmission::TimerMaker	create	3	create(Timer::CStyleCallback, void*)
+torrent_files	tr_torrent_files	sanitize_subpath	1	sanitize_subpath(string_view, tr_pathbuf&, bool)
+torrent_files	tr_torrent_files	sanitize_subpath	2	sanitize_subpath(string_view, bool)
+torrent_metainfo	tr_torrent_metainfo	piece_size	1	piece_size() const
+torrent_metainfo	tr_torrent_metainfo	piece_size	2	piece_size(tr_piece_index_t) const
+torrent_metainfo	tr_torrent_metainfo	make_filename	1	make_filename(string_view, string_view, string_view, BasenameFormat, string_view)
+torrent_metainfo	tr_torrent_metainfo	make_filename	2	make_filename(string_view, BasenameFormat, string_view) const
+torrent	tr_torrent	bandwidth	1	bandwidth()
+torrent	tr_torrent	bandwidth	2	bandwidth() const
+torrent	tr_torrent	piece_size	1	piece_size() const
+torrent	tr_torrent	piece_size	2	piece_size(tr_piece_index_t) const
+torrent	tr_torrent	set_files_wanted	1	set_files_wanted(tr_file_index_t const*, size_t, bool)
+torrent	tr_torrent	set_files_wanted	2	set_files_wanted(tr_file_index_t const*, size_t, bool, bool)
+torrent	tr_torrent	set_announce_list	1	set_announce_list(tr_announce_list)
+torrent	tr_torrent	set_announce_list	2	set_announce_list(string_view)
+torrent	tr_torrent	error	1	error()
+torrent	tr_torrent	error	2	error() const
+torrents	tr_torrents	get	1	get(tr_torrent_id_t) const
+torrents	tr_torrents	get	2	get(tr_sha1_digest_t const&) const
+torrents	tr_torrents	get	3	get(tr_torrent_metainfo const&) const
+torrents	tr_torrents	get	4	get(string_view) const
+torrents	tr_torrents	begin	1	begin() const
+torrents	tr_torrents	begin	2	begin()
+torrents	tr_torrents	end	1	end() const
+torrents	tr_torrents	end	2	end()
+tr_arc4	tr_arc4	new	1	new()
+tr_arc4	tr_arc4	new	2	new(void const*, size_t)
+tr_buffer	libtransmission::BufferWriter	add	1	add(void const*, size_t)
+tr_buffer	libtransmission::BufferWriter	add	2	add(ContiguousContainer const&)
+tr_dht	tr_dht_impl	is_ready	1	is_ready(SwarmStatus)
+tr_dht	tr_dht_impl	is_ready	2	is_ready(int) const
+tr_dht	tr_dht_impl	is_ready	3	is_ready() const
+tr_strbuf	tr_strbuf	new	1	new()
+tr_strbuf	tr_strbuf	new	2	new(Args const&...)
+tr_strbuf	tr_strbuf	begin	1	begin()
+tr_strbuf	tr_strbuf	begin	2	begin() const
+tr_strbuf	tr_strbuf	end	1	end()
+tr_strbuf	tr_strbuf	end	2	end() const
+tr_strbuf	tr_strbuf	at	1	at(size_t)
+tr_strbuf	tr_strbuf	at	2	at(size_t) const
+tr_strbuf	tr_strbuf	operator_index	1	operator_index(size_t)
+tr_strbuf	tr_strbuf	operator_index	2	operator_index(size_t) const
+tr_strbuf	tr_strbuf	data	1	data()
+tr_strbuf	tr_strbuf	data	2	data() const
+tr_strbuf	tr_strbuf	ends_with	1	ends_with(Char const&) const
+tr_strbuf	tr_strbuf	ends_with	2	ends_with(ContiguousRange const&) const
+tr_strbuf	tr_strbuf	ends_with	3	ends_with(Char const*) const
+tr_strbuf	tr_strbuf	starts_with	1	starts_with(Char const&) const
+tr_strbuf	tr_strbuf	starts_with	2	starts_with(ContiguousRange const&) const
+tr_strbuf	tr_strbuf	starts_with	3	starts_with(Char const*) const
+tr_strbuf	tr_strbuf	append	1	append(Char const&)
+tr_strbuf	tr_strbuf	append	2	append(ContiguousRange const&)
+tr_strbuf	tr_strbuf	append	3	append(Char const*)
+tr_strbuf	tr_strbuf	append	4	append(Args const&...)
+utils		tr_locale_set_global	1	tr_locale_set_global(char const*)
+utils		tr_locale_set_global	2	tr_locale_set_global(locale const&)
+utils		tr_file_save	1	tr_file_save(string_view, string_view, tr_error*)
+utils		tr_file_save	2	tr_file_save(string_view, ContiguousRange const&, tr_error*)
+utils		tr_strv_starts_with	1	tr_strv_starts_with(string_view, char)
+utils		tr_strv_starts_with	2	tr_strv_starts_with(string_view, string_view)
+utils		tr_strv_starts_with	3	tr_strv_starts_with(wstring_view, wstring_view)
+utils		tr_strv_ends_with	1	tr_strv_ends_with(string_view, string_view)
+utils		tr_strv_ends_with	2	tr_strv_ends_with(string_view, char)
+utils		tr_strv_sep	1	tr_strv_sep(string_view*, string_view)
+utils		tr_strv_sep	2	tr_strv_sep(string_view*, string_view*, string_view)
+utils		tr_strv_sep	3	tr_strv_sep(string_view*, char)
+utils		tr_strv_sep	4	tr_strv_sep(string_view*, string_view*, char)
+utils		tr_num_parse	1	tr_num_parse(string_view, string_view*, int)
+utils		tr_num_parse	2	tr_num_parse(string_view, string_view*)
+values	libtransmission::Values::Config::Units	display_name	1	display_name(size_t) const
+values	libtransmission::Values::Config::Units	display_name	2	display_name(UnitsEnum) const
+values	libtransmission::Values::Value	new	1	new()
+values	libtransmission::Values::Value	new	2	new(uint64_t, Units)
+values	libtransmission::Values::Value	new	3	new(Number, Units)
+values	libtransmission::Values::Value	to_string	1	to_string(char*, size_t) const
+values	libtransmission::Values::Value	to_string	2	to_string() const
+variant_benc	to_string_helpers::BencWriter	operator_call	1	operator_call(monostate) const
+variant_benc	to_string_helpers::BencWriter	operator_call	2	operator_call(nullptr_t) const
+variant_benc	to_string_helpers::BencWriter	operator_call	3	operator_call(bool) const
+variant_benc	to_string_helpers::BencWriter	operator_call	4	operator_call(int64_t) const
+variant_benc	to_string_helpers::BencWriter	operator_call	5	operator_call(double) const
+variant_benc	to_string_helpers::BencWriter	operator_call	6	operator_call(string_view) const
+variant_benc	to_string_helpers::BencWriter	operator_call	7	operator_call(tr_variant::Vector const&) const
+variant_benc	to_string_helpers::BencWriter	operator_call	8	operator_call(tr_variant::Map const&) const
+variant_json	to_string_helpers::JsonWriter	operator_call	1	operator_call(monostate) const
+variant_json	to_string_helpers::JsonWriter	operator_call	2	operator_call(nullptr_t) const
+variant_json	to_string_helpers::JsonWriter	operator_call	3	operator_call(bool) const
+variant_json	to_string_helpers::JsonWriter	operator_call	4	operator_call(int64_t) const
+variant_json	to_string_helpers::JsonWriter	operator_call	5	operator_call(double) const
+variant_json	to_string_helpers::JsonWriter	operator_call	6	operator_call(string_view) const
+variant_json	to_string_helpers::JsonWriter	operator_call	7	operator_call(tr_variant::Vector const&) const
+variant_json	to_string_helpers::JsonWriter	operator_call	8	operator_call(tr_variant::Map const&) const
+variant	tr_variant::Map	new	1	new()
+variant	tr_variant::Map	new	2	new(size_t)
+variant	tr_variant::Map	begin	1	begin()
+variant	tr_variant::Map	begin	2	begin() const
+variant	tr_variant::Map	end	1	end()
+variant	tr_variant::Map	end	2	end() const
+variant	tr_variant::Map	find	1	find(tr_quark)
+variant	tr_variant::Map	find	2	find(tr_quark) const
+variant	tr_variant::Map	find_if	1	find_if(tr_quark)
+variant	tr_variant::Map	find_if	2	find_if(tr_quark) const
+variant	tr_variant	new	1	new()
+variant	tr_variant	new	2	new(Val&&)
+variant	tr_variant	make_raw	1	make_raw(void const*, size_t)
+variant	tr_variant	make_raw	2	make_raw(CharSpan const&)
+variant	tr_variant	unmanaged_string	1	unmanaged_string(string_view)
+variant	tr_variant	unmanaged_string	2	unmanaged_string(tr_quark)
+variant	tr_variant	get_if	1	get_if()
+variant	tr_variant	get_if	2	get_if() const
+variant	tr_variant	value_if	1	value_if()
+variant	tr_variant	value_if	2	value_if() const
+variant	tr_variant	visit	1	visit(Visitor&&)
+variant	tr_variant	visit	2	visit(Visitor&&) const
+variant		tr_variantGetRaw	1	tr_variantGetRaw(tr_variant const*, byte const**, size_t*)
+variant		tr_variantGetRaw	2	tr_variantGetRaw(tr_variant const*, uint8_t const**, size_t*)
+variant		tr_variantDictFindRaw	1	tr_variantDictFindRaw(tr_variant*, tr_quark, uint8_t const**, size_t*)
+variant		tr_variantDictFindRaw	2	tr_variantDictFindRaw(tr_variant*, tr_quark, byte const**, size_t*)
+variant	tr_variant_serde	parse	1	parse(string_view)
+variant	tr_variant_serde	parse	2	parse(CharSpan const&)
+web_utils		tr_urlPercentEncode	1	tr_urlPercentEncode(BackInsertIter, string_view, bool)
+web_utils		tr_urlPercentEncode	2	tr_urlPercentEncode(BackInsertIter, tr_sha1_digest_t const&)
+remote		add_id_arg	1	add_id_arg(tr_variant::Map&, string_view, string_view)
+remote		add_id_arg	2	add_id_arg(tr_variant::Map&, RemoteConfig const&, string_view)
