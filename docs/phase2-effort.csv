@@ -1,1 +1,4 @@
 task,role,model,effort,upstream_lines,total_tokens,tool_uses,wall_min,outcome,notes
+GS1 gap sweep,analysis,haiku,low,0,159681,16,3.0,"84 tags: A-tag-only 57, A-needs-change 17, B 10 (9 distinct); docs/phase2/gap-sweep.md c46cc99",
+S1 shim DISABLED_ + libevent/libc audit,shim/ffi,haiku,low,0,99232,44,3.4,"b09c585; TEST!/TEST_F! attrs; evutil_socket_t allowlisted; libtransmission 158 pass/1 ignored",
+T12 transmission.h part 01,translator,haiku,low,776,181712,21,3.3,line-check OK (assembled); 132 re-exports; 0889290,

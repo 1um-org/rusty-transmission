@@ -15,8 +15,8 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 ## Workstreams
 | ID | Task | Model | Status | Output |
 |---|---|---|---|---|
-| S1 | libevent/libc symbol audit for W1 | haiku/low | spawned | crates/tr-libevent-sys |
-| GS1 | `[gap:` sweep report | haiku/low | spawned | docs/phase2/gap-sweep.md |
+| S1 | libevent/libc symbol audit for W1 | haiku/low | done b09c585 (D-038 shim; libc gaps → D-039) | crates/tr-libevent-sys |
+| GS1 | `[gap:` sweep report | haiku/low | done c46cc99 (84 tags: 57 tag-only, 17 change, 10 B) | docs/phase2/gap-sweep.md |
 | T01 | version, history, lru_cache, observable | haiku/low | spawned | |
 | T02 | block_info, interned_string | haiku/low | spawned | |
 | T03 | timer, utils_ev, timer_ev | sonnet/low | spawned | |
@@ -27,7 +27,7 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 | T09 | platform | haiku/low | spawned | |
 | T10 | tr_getopt | haiku/low | spawned | |
 | T11 | file_piece_map | haiku/low | spawned | |
-| T12/T13 | transmission.h parts 01/02 | haiku/low | spawned | parts/ |
+| T12/T13 | transmission.h parts 01/02 | haiku/low | T12 done 0889290 (132 re-exports); T13 running | parts/ |
 | TT01 | block_info_test, values_test, history_test, peer_msgs_test | haiku/low | spawned | |
 | TT02 | file_piece_map_test | haiku/low | spawned | |
 | TT03 | getopt_test, strbuf_test | haiku/low | spawned | |
@@ -38,4 +38,6 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 - Wave start: D-035..D-037 recorded; briefs docs/phase2/w1-briefs.md; effort log docs/phase2-effort.csv.
 
 ## Rulebook issues collected (for 1.1)
-(none yet)
+- T12: C headers `<stddef.h>/<stdint.h>/<time.h>` have no table entry (used `use libc;` + tag); R4.23 does not state enum placement (struct at `};`, consts per enumerator).
+- D-038 DISABLED_ tests → §9.1.
+- GS1: 9 distinct class-B gaps (docs/phase2/gap-sweep.md).
