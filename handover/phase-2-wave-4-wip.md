@@ -52,7 +52,7 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | T4d-2 | part peer_msgs.cc.01 (cc:1-446) | haiku/low | in flight | |
 | T4d-3 | part peer_msgs.cc.02 (cc:447-799) | haiku/low | done 2ca38ac, 1 gap (197k) | |
 | T4d-4 | part peer_msgs.cc.03 (cc:800-1125) | haiku/low | in flight (started before T4d-2 finished) | |
-| T4d-5 | part peer_msgs.cc.04 (cc:1126-1424) | haiku/low | in flight (started before T4d-2 finished) | |
+| T4d-5 | part peer_msgs.cc.04 (cc:1126-1424) | haiku/low | done 58e0024 but INCOMPLETE: 9 log calls dropped, switch as if/else, holds_alternative assumed → fix task T4d-5b after T4d-2 (102k) | |
 | T4d-6 | part peer_msgs.cc.05 (cc:1425-1781) | haiku/low | in flight (started before T4d-2 finished) | |
 | T4d-7 | part peer_msgs.cc.06 (cc:1782-2210) | sonnet/low | in flight (started before T4d-2 finished) | |
 
