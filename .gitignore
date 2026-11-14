@@ -25,3 +25,6 @@ rustc-ice-*.txt
 
 # Large generated artifacts (docker image tarballs)
 artifacts/
+
+# Python bytecode
+__pycache__/
