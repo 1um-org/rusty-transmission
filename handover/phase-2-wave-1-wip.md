@@ -33,10 +33,12 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 | TT03 | getopt_test, strbuf_test | haiku/low | done a88ac98, 81b27dc, 7265aae (uses i8 for c_char: build-fix must use std::ffi::c_char, arm64) | |
 | TT04 | timer_test | haiku/low | done f7b493d (apply D-040 in build-fix LB) | |
 | OV1 | fix tools/overloads (definition matching by types; template overloads), regenerate OVERLOADS.tsv | haiku/low | done 97dd560 (file: tr_sys_dir_get_files plain name; tr_sys_path_remove__2 template) | |
-| TT05 | utils_test, copy_test, config_dir_lock_test | haiku/low | spawned | |
+| TT05 | utils_test, copy_test, config_dir_lock_test | haiku/low | done 1edc76d, 72ab69b, ed2cbbf | |
+| BF0 | build-fix L0 | haiku/low | running | ci-logs/ci-run-p2w1-L0.log |
+| R01–R11 | reviews (R01 file+lock+cdl; R02/R03 file_posix halves; R04 file_capacity+platform; R05 getopt+small headers; R06/R07 transmission.h halves; R08 block_info+fpm+timers; R09–R11 tests) | haiku/low | running | docs/phase2/w1-reviews/Rnn.md |
 
 ## Status (latest)
-- All translators done (T01–T13). TT05 running. Build-fix L0 (BF0, haiku trial) spawned.
+- All translators and test translators done. BF0 (L0, haiku trial) running. Reviews R01–R11 running in parallel on the translations (verification re-review of build-fix diffs comes after).
 - Wave start: D-035..D-037 recorded; briefs docs/phase2/w1-briefs.md; effort log docs/phase2-effort.csv.
 
 ## Rulebook issues collected (for 1.1)
@@ -54,5 +56,6 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 - T09: BUILD_MAC_CLIENT missing from docs/config-macros.md (undefined in reference build); std::search/std::advance missing from R4.15; `char* buf` byte buffer → *mut u8 vs *mut c_char unclear.
 - T11 (and T02): R4.8 `Foo{}` aggregate vs implicit `new()` → 1.1 clarification: when the class has `new()`, `Foo{}` is `Foo::new()`. R4.15 missing: equal_range, distance, max_element, vector::assign(n,x), set::reserve; generic nested struct Default glue.
 - T01: std::function called from a const member (observable emit; dev observable.006 &mut self); std::min_element; destructor placement wording (R4.7 vs R4.3); CMake template lines (#cmakedefine).
+- TT05: tr_strbuf Arg impl uses `*const u8` where R4.1 says `*const c_char`; second libc header include tag; `<cmath>`; `= {}` default string_view at call sites (`sv!("")`); TR_RATIO_NA typed i8 in transmission.rs (check vs `#define` int).
 - TT02: std::iota / std::fill on vectors missing from R4.15; [&] lambdas → D-040.
 - GS1: 9 distinct class-B gaps (docs/phase2/gap-sweep.md).

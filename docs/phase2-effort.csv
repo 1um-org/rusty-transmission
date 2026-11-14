@@ -19,3 +19,4 @@ T10 tr_getopt,translator,haiku,low,312,219871,42,6.6,line-check OK; 3 gaps; 4 re
 T11 file_piece_map,translator,haiku,low,374,216718,24,6.7,line-check OK; 6 gaps; 1 dev; 1 UB,
 T01 version+history+lru_cache+observable,translator,haiku,low,326,237947,40,7.5,line-check OK x4; 4 gaps; 11 devs,
 OV1 overloads tool fix,tooling,haiku,low,0,79248,14,2.1,97dd560; 301 rows; tr_sys_dir_get_files singleton; tr_sys_path_remove__2 added,
+TT05 utils_test+copy_test+config_dir_lock_test,test-translator,haiku,low,494,213016,40,5.8,line-check OK x3; 0 gaps,
