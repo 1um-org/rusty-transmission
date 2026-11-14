@@ -52,6 +52,7 @@ pub unsafe fn format_to_n<P: BytePtr>(
 ) -> FormatToNResult<P> {
     let mut s = String::new();
     s.write_fmt(args).expect("formatting failed");
+    let s = super::strings::bdecode(&s);
     let size = s.len();
     let k = size.min(n);
     let p = buf.to_u8();
@@ -355,7 +356,7 @@ fn apply_spec(mut text: String, spec: &Spec) -> String {
 /// `0`, width and precision (type letters are ignored). Panics on an unknown name, as fmt
 /// throws `format_error`.
 pub fn fmt_runtime(fmt: &[u8], args: &[(&str, &dyn Display)]) -> Vec<u8> {
-    let fmt = String::from_utf8_lossy(fmt);
+    let fmt = super::strings::bescape(fmt);
     let mut out = String::new();
     let mut next_pos = 0usize;
     let mut it = fmt.chars().peekable();
@@ -399,7 +400,7 @@ pub fn fmt_runtime(fmt: &[u8], args: &[(&str, &dyn Display)]) -> Vec<u8> {
             _ => out.push(c),
         }
     }
-    out.into_bytes()
+    super::strings::bdecode(&out)
 }
 
 #[cfg(test)]

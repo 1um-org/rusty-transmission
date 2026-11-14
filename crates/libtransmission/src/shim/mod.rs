@@ -38,7 +38,7 @@ pub use ptr::{
     make_shared, make_shared_esft, AssertSend, EnableSharedFromThis, SharedPtr, WeakPtr,
 };
 pub use strings::{
-    c_str, cstr_to_sv, sv_ends_with, sv_find, sv_starts_with, CStrTemp, HasCStr, SvNeedle, B,
+    c_str, cstr_to_sv, sv_ends_with, sv_find, sv_starts_with, CStrTemp, HasCStr, SvNeedle, B, bdecode, bescape,
 };
 pub use sys::{errno, set_errno};
 pub use time::{

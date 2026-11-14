@@ -12,13 +12,54 @@ macro_rules! sv {
     };
 }
 
-/// Display for byte strings: valid UTF-8 verbatim, each invalid sequence as U+FFFD.
-/// Width, fill, alignment and precision are honoured as for `str`.
+const ESC_BASE: u32 = 0x10FF00;
+
+/// Display for byte strings (D-031): valid UTF-8 verbatim, except that every byte of an
+/// invalid sequence, and of a genuine U+10FF00..U+10FFFF character, is written as the
+/// private-use character U+10FF00+byte. [`bdecode`] (used by `bformat!` etc.) restores the
+/// bytes. Width, fill, alignment and precision are honoured as for `str`.
 pub struct B<'a>(pub &'a [u8]);
+
+/// The lossless escaped text for `bytes` (what `B`'s Display writes).
+pub fn bescape(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len());
+    let esc = |out: &mut String, bs: &[u8]| {
+        for &b in bs {
+            out.push(char::from_u32(ESC_BASE + b as u32).expect("valid scalar"));
+        }
+    };
+    for chunk in bytes.utf8_chunks() {
+        for c in chunk.valid().chars() {
+            if (c as u32) >= ESC_BASE {
+                let mut buf = [0u8; 4];
+                esc(&mut out, c.encode_utf8(&mut buf).as_bytes());
+            } else {
+                out.push(c);
+            }
+        }
+        esc(&mut out, chunk.invalid());
+    }
+    out
+}
+
+/// Decodes text containing U+10FF00+byte escapes back to the original bytes.
+pub fn bdecode(s: &str) -> Vec<u8> {
+    let mut out = Vec::with_capacity(s.len());
+    for c in s.chars() {
+        let u = c as u32;
+        if u >= ESC_BASE {
+            out.push((u - ESC_BASE) as u8);
+        } else {
+            let mut buf = [0u8; 4];
+            out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
+        }
+    }
+    out
+}
 
 impl fmt::Display for B<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.pad(&String::from_utf8_lossy(self.0))
+        f.pad(&bescape(self.0))
     }
 }
 
@@ -26,6 +67,38 @@ impl fmt::Debug for B<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Debug::fmt(&*String::from_utf8_lossy(self.0), f)
     }
+}
+
+/// `fmt::format(...)` -> byte-exact `Vec<u8>`.
+#[macro_export]
+macro_rules! bformat {
+    ($($t:tt)*) => { $crate::shim::strings::bdecode(&::std::format!($($t)*)) };
+}
+
+/// `fmt::format_to(back_inserter(buf), ...)`: appends to a `Vec<u8>`.
+#[macro_export]
+macro_rules! bwrite {
+    ($v:expr, $($t:tt)*) => {
+        $v.extend_from_slice(&$crate::shim::strings::bdecode(&::std::format!($($t)*)))
+    };
+}
+
+/// `fmt::print(...)`: byte-exact to stdout.
+#[macro_export]
+macro_rules! bprint {
+    ($($t:tt)*) => {{
+        use ::std::io::Write as _;
+        let _ = ::std::io::stdout().write_all(&$crate::bformat!($($t)*));
+    }};
+}
+
+/// `fmt::print(stderr, ...)`: byte-exact to stderr.
+#[macro_export]
+macro_rules! beprint {
+    ($($t:tt)*) => {{
+        use ::std::io::Write as _;
+        let _ = ::std::io::stderr().write_all(&$crate::bformat!($($t)*));
+    }};
 }
 
 /// `std::string_view{c_str}`. A null pointer gives the empty view (upstream: undefined).
@@ -209,5 +282,49 @@ mod tests {
         assert!(sv_ends_with(s, &b'd'));
         assert!(sv_starts_with(s, &b'h'));
         assert!(!sv_ends_with(b"", &b'd'));
+    }
+}
+
+#[cfg(test)]
+mod bformat_tests {
+    use super::*;
+
+    #[test]
+    fn roundtrip_random() {
+        let mut x: u64 = 0x1234_5678_9abc_def1;
+        let mut next = || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x
+        };
+        for _ in 0..2000 {
+            let n = (next() % 40) as usize;
+            let v: Vec<u8> = (0..n).map(|_| next() as u8).collect();
+            assert_eq!(bformat!("{}", B(&v)), v);
+            let mut out = b"ab".to_vec();
+            bwrite!(out, "{}", B(&v));
+            assert_eq!(&out[2..], &v[..]);
+        }
+    }
+
+    #[test]
+    fn invalid_and_private_use() {
+        let mut v = b"a\xff\xc3".to_vec();
+        v.extend("\u{10FF41}\u{e9}".as_bytes());
+        v.extend([0xf4, 0x8f]);
+        assert_eq!(bformat!("{}", B(&v)), v);
+        assert_eq!(bformat!("<{}>", B("\u{10FF41}".as_bytes())), "<\u{10FF41}>".as_bytes());
+    }
+
+    #[test]
+    fn spec_and_mixed() {
+        assert_eq!(bformat!("[{:>5}]", B("h\u{e9}".as_bytes())), "[   h\u{e9}]".as_bytes());
+        assert_eq!(bformat!("[{:*^6}]", B(b"ab")), b"[**ab**]");
+        assert_eq!(bformat!("[{:.2}]", B(b"abcd")), b"[ab]");
+        assert_eq!(
+            bformat!("{}={:03}:{}", B(b"k\xff"), 7, B(b"v")),
+            b"k\xff=007:v"
+        );
     }
 }
