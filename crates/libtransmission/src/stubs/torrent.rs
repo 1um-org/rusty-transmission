@@ -494,3 +494,84 @@ macro_rules! tr_logAddWarnTor {
         $crate::tr_logAddWarn!($($args)*, ($tor).name())
     };
 }
+
+// [deviation: peer_msgs.403]
+#[macro_export]
+macro_rules! tr_logAddTraceTor {
+    ($tor:expr, $($args:tt)*) => {
+        $crate::tr_logAddTrace!($($args)*, ($tor).name())
+    };
+}
+
+// [deviation: peer_msgs.403]
+// tr_torrent members used by peer_msgs.rs (4d): torrent.h:220-246, 551, 633, 671-686, peer_common/completion/block_info
+// inherited members (tr_torrent_metainfo, tr_completion) are not reachable from this stub's tr_torrent; forward stubs until the torrent translation (W5).
+impl tr_torrent {
+    pub fn client_can_download(&self) -> bool {
+        unimplemented!("forward stub: tr_torrent::client_can_download")
+    }
+
+    pub fn is_public(&self) -> bool {
+        unimplemented!("forward stub: tr_torrent::is_public")
+    }
+
+    pub fn allows_pex(&self) -> bool {
+        unimplemented!("forward stub: tr_torrent::allows_pex")
+    }
+
+    pub fn is_private(&self) -> bool {
+        unimplemented!("forward stub: tr_torrent::is_private")
+    }
+
+    pub fn uses_session_limits(&self) -> bool {
+        unimplemented!("forward stub: tr_torrent::uses_session_limits")
+    }
+
+    pub fn uses_speed_limit(&self, _dir: tr_direction) -> bool {
+        unimplemented!("forward stub: tr_torrent::uses_speed_limit")
+    }
+
+    pub fn speed_limit(
+        &self,
+        _dir: tr_direction,
+    ) -> crate::session_alt_speeds::tr_session_alt_speeds__Speed {
+        unimplemented!("forward stub: tr_torrent::speed_limit")
+    }
+
+    pub fn has_piece(&self, _piece: tr_piece_index_t) -> bool {
+        unimplemented!("forward stub: tr_torrent::has_piece")
+    }
+
+    pub fn has_all(&self) -> bool {
+        unimplemented!("forward stub: tr_torrent::has_all")
+    }
+
+    pub fn has_none(&self) -> bool {
+        unimplemented!("forward stub: tr_torrent::has_none")
+    }
+
+    pub fn create_piece_bitfield(&self) -> Vec<u8> {
+        unimplemented!("forward stub: tr_torrent::create_piece_bitfield")
+    }
+
+    pub fn ensure_piece_is_checked(&mut self, _piece: tr_piece_index_t) -> bool {
+        unimplemented!("forward stub: tr_torrent::ensure_piece_is_checked")
+    }
+
+    pub fn piece_loc(
+        &self,
+        _piece: tr_piece_index_t,
+        _offset: u32,
+        _length: u32,
+    ) -> tr_block_info__Location {
+        unimplemented!("forward stub: tr_torrent::piece_loc")
+    }
+
+    pub fn block_last_loc(&self, _block: tr_block_index_t) -> tr_block_info__Location {
+        unimplemented!("forward stub: tr_torrent::block_last_loc")
+    }
+
+    pub fn total_size(&self) -> u64 {
+        unimplemented!("forward stub: tr_torrent::total_size")
+    }
+}

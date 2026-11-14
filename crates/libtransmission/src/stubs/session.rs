@@ -688,3 +688,42 @@ impl tr_session {
         unimplemented!("forward stub: tr_session::queue_session_thread")
     }
 }
+
+// [deviation: peer_msgs.405]
+// tr_session members used by peer_msgs.rs (4d): session.h:790, 942, 954, 989, 1036, 1112, 1152, 1195; forward stubs until the session translation.
+impl tr_session {
+    pub fn allowsDHT(&self) -> bool {
+        unimplemented!("forward stub: tr_session::allowsDHT")
+    }
+
+    pub fn udpPort(&self) -> tr_port {
+        unimplemented!("forward stub: tr_session::udpPort")
+    }
+
+    pub fn reqq(&self) -> u16 {
+        unimplemented!("forward stub: tr_session::reqq")
+    }
+
+    pub fn encryptionMode(&self) -> tr_encryption_mode {
+        unimplemented!("forward stub: tr_session::encryptionMode")
+    }
+
+    pub fn global_address(&self, _type: tr_address_type) -> Option<tr_address> {
+        unimplemented!("forward stub: tr_session::global_address")
+    }
+
+    pub fn advertisedPeerPort(&self) -> tr_port {
+        unimplemented!("forward stub: tr_session::advertisedPeerPort")
+    }
+
+    pub fn active_speed_limit(
+        &self,
+        _dir: tr_direction,
+    ) -> Option<crate::session_alt_speeds::tr_session_alt_speeds__Speed> {
+        unimplemented!("forward stub: tr_session::active_speed_limit")
+    }
+
+    pub fn maybe_add_dht_node(&mut self, _addr: &tr_address, _port: tr_port) {
+        unimplemented!("forward stub: tr_session::maybe_add_dht_node")
+    }
+}
