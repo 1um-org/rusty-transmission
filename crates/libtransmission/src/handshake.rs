@@ -396,11 +396,12 @@ impl tr_handshake {
 //|     ReadState done(bool is_connected)
 //|     {
 impl tr_handshake {
-    fn done(&mut self, is_connected: bool) -> ReadState {
+    // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
+    unsafe fn done(this: *mut Self, is_connected: bool) -> ReadState {
 //|         // The responding client of a handshake usually starts sending BT messages immediately after
 //|         // the handshake, so we need to return ReadState::Break to ensure those messages are processed.
 //|         return fire_done(is_connected) ? ReadState::Break : ReadState::Err;
-        return if self.fire_done(is_connected) { ReadState::Break } else { ReadState::Err };
+        return if Self::fire_done(this, is_connected) { ReadState::Break } else { ReadState::Err };
 //|     }
     } }
 //|
@@ -523,11 +524,11 @@ static tr_handshake__dh_pool_mutex: shim::Global<shim::Mutex> = shim::Global::ne
 impl tr_handshake {
     fn pop_dh_pool() -> Option<tr_handshake__DH> {
         // [deviation: handshake.002]
-        // SAFETY: the pool is only used while dh_pool_mutex is held, as in upstream
-        let dh_pool = unsafe { tr_handshake__dh_pool.get() };
 //|         auto lock = std::unique_lock(dh_pool_mutex);
         // SAFETY: the pool mutex is a static that lives for the whole program
-        let lock = unsafe { tr_handshake__dh_pool_mutex.get() }.lock();
+        let mut lock = unsafe { tr_handshake__dh_pool_mutex.get() }.lock();
+        // SAFETY: dh_pool_mutex is held by lock for the rest of this function, so no other reference to the pool exists
+        let dh_pool = unsafe { tr_handshake__dh_pool.get() };
 //|
 //|         if (std::empty(dh_pool))
 //|         {
@@ -538,7 +539,7 @@ impl tr_handshake {
         }
 //|
 //|         auto dh = std::move(dh_pool.back());
-        let dh = dh_pool.pop().unwrap();
+        let mut dh = dh_pool.pop().unwrap();
 //|         dh_pool.pop_back();
 // [no-equivalent: removed from the pool by the pop() on the line above]
 //|         return dh;
@@ -551,11 +552,11 @@ impl tr_handshake {
 impl tr_handshake {
     fn push_dh_pool(dh: tr_handshake__DH) {
         // [deviation: handshake.003]
-        // SAFETY: the pool is only used while dh_pool_mutex is held, as in upstream
-        let dh_pool = unsafe { tr_handshake__dh_pool.get() };
 //|         auto lock = std::unique_lock(dh_pool_mutex);
         // SAFETY: the pool mutex is a static that lives for the whole program
-        let lock = unsafe { tr_handshake__dh_pool_mutex.get() }.lock();
+        let mut lock = unsafe { tr_handshake__dh_pool_mutex.get() }.lock();
+        // SAFETY: dh_pool_mutex is held by lock for the rest of this function, so no other reference to the pool exists
+        let dh_pool = unsafe { tr_handshake__dh_pool.get() };
 //|
 //|         if (std::size(dh_pool) < dh_pool.max_size())
 //|         {
@@ -672,7 +673,6 @@ impl tr_handshake {
 // [no-equivalent: field; see struct tr_handshake below]
 //| };
 // [gap: drop order; the destructor reads fields through maybe_recycle_dh, so fields are in reverse C++ order]
-#[repr(C)]
 pub struct tr_handshake {
     have_sent_bittorrent_handshake_: bool,
     have_read_anything_from_peer_: bool,
@@ -704,7 +704,6 @@ pub struct tr_handshake {
 //| #include <array>
 // [no-equivalent: #include of C++ standard library]
 //| #include <cerrno> // ECONNREFUSED, ETIMEDOUT
-// [no-equivalent: #include of C/C++ standard library]
 use libc;
 //| #include <cstddef>
 // [no-equivalent: #include of C/C++ standard library]
@@ -785,10 +784,11 @@ impl tr_handshake {
 //| ReadState tr_handshake::read_yb(tr_peerIo* peer_io)
 //| {
 impl tr_handshake {
-    fn read_yb(&mut self, peer_io: &mut tr_peerIo) -> ReadState {
+    // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
+    unsafe fn read_yb(this: *mut Self, peer_io: *mut tr_peerIo) -> ReadState {
 //|     if (peer_io->read_buffer_size() < std::size(HandshakeName))
 //|     {
-        if peer_io.read_buffer_size() < Self::HandshakeName.len() {
+        if (*peer_io).read_buffer_size() < Self::HandshakeName.len() {
 //|         return ReadState::Later;
             return ReadState::Later;
 //|     }
@@ -797,11 +797,11 @@ impl tr_handshake {
 //|     // Jump to plain handshake
 //|     if (peer_io->read_buffer_starts_with(HandshakeName))
 //|     {
-        if peer_io.read_buffer_starts_with(&Self::HandshakeName) {
+        if (*peer_io).read_buffer_starts_with(&Self::HandshakeName) {
 //|         tr_logAddTraceHand(this, "in read_yb... got a plain incoming handshake");
-            tr_logAddTraceHand!(self, b"in read_yb... got a plain incoming handshake".to_vec());
+            tr_logAddTraceHand!(&*this, b"in read_yb... got a plain incoming handshake".to_vec());
 //|         set_state(tr_handshake::State::AwaitingHandshake);
-            self.set_state(tr_handshake__State::AwaitingHandshake);
+            (*this).set_state(tr_handshake__State::AwaitingHandshake);
 //|         return ReadState::Now;
             return ReadState::Now;
 //|     }
@@ -813,38 +813,38 @@ impl tr_handshake {
 //|         this,
 //|         fmt::format("in read_yb... need {}, have {}", std::size(peer_public_key), peer_io->read_buffer_size()));
         // [deviation: handshake.103]
-        tr_logAddTraceHand!(self, bformat!("in read_yb... need {}, have {}", peer_public_key.len(), peer_io.read_buffer_size()));
+        tr_logAddTraceHand!(&*this, bformat!("in read_yb... need {}, have {}", peer_public_key.len(), (*peer_io).read_buffer_size()));
 //|     if (peer_io->read_buffer_size() < std::size(peer_public_key))
 //|     {
-        if peer_io.read_buffer_size() < peer_public_key.len() {
+        if (*peer_io).read_buffer_size() < peer_public_key.len() {
 //|         return ReadState::Later;
             return ReadState::Later;
 //|     }
         }
 //|
 //|     have_read_anything_from_peer_ = true;
-        self.have_read_anything_from_peer_ = true;
+        (*this).have_read_anything_from_peer_ = true;
 //|
 //|     // get the peer's public key
 //|     peer_io->read_bytes(std::data(peer_public_key), std::size(peer_public_key));
-        peer_io.read_bytes(peer_public_key.as_mut_ptr() as *mut c_void, peer_public_key.len());
+        (*peer_io).read_bytes(peer_public_key.as_mut_ptr() as *mut c_void, peer_public_key.len());
 //|     get_dh().setPeerPublicKey(peer_public_key);
-        self.get_dh().setPeerPublicKey(&peer_public_key);
+        (*this).get_dh().setPeerPublicKey(&peer_public_key);
 //|
 //|     // everything received so far is Yb+PadB; peer has not yet sent VC for resync.
 //|     // so throw away buffer, and do early exit check: we know it's not legit MSE if > max PadB
 //|     pad_b_len_ = peer_io->read_buffer_size();
         // [upstream-bug: UB-handshake-101]
-        self.pad_b_len_ = peer_io.read_buffer_size() as u16;
+        (*this).pad_b_len_ = (*peer_io).read_buffer_size() as u16;
 //|     if (pad_b_len_ > PadbMaxlen)
 //|     {
-        if self.pad_b_len_ > tr_handshake::PadbMaxlen {
+        if (*this).pad_b_len_ > tr_handshake::PadbMaxlen {
 //|         return done(false);
-            return self.done(false);
+            return Self::done(this, false);
 //|     }
         }
 //|     peer_io->read_buffer_discard(pad_b_len_);
-        peer_io.read_buffer_discard(self.pad_b_len_ as usize);
+        (*peer_io).read_buffer_discard((*this).pad_b_len_ as usize);
 //|
 //|     /* now send these: HASH('req1', S), HASH('req2', SKEY) xor HASH('req3', S),
 //|      * ENCRYPT(VC, crypto_provide, len(PadC), PadC, len(IA)), ENCRYPT(IA) */
@@ -857,11 +857,11 @@ impl tr_handshake {
 //|
 //|     /* HASH('req1', S) */
 //|     outbuf.add(tr_sha1::digest("req1"sv, get_dh().secret()));
-        outbuf.add__2(&tr_sha1::digest((sv!("req1"), self.get_dh().secret())));
+        outbuf.add__2(&tr_sha1::digest((sv!("req1"), (*this).get_dh().secret())));
 //|
 //|     auto const& info_hash = peer_io->torrent_hash();
         // [deviation: handshake.114]
-        let info_hash: tr_sha1_digest_t = *peer_io.torrent_hash();
+        let info_hash: tr_sha1_digest_t = *(*peer_io).torrent_hash();
 //|     TR_ASSERT_MSG(info_hash != tr_sha1_digest_t{}, "readYb requires an info_hash");
         TR_ASSERT_MSG!(info_hash != [0; 20], b"readYb requires an info_hash");
 //|
@@ -871,7 +871,7 @@ impl tr_handshake {
 //|         auto const req2 = tr_sha1::digest("req2"sv, info_hash);
             let req2 = tr_sha1::digest((sv!("req2"), info_hash));
 //|         auto const req3 = tr_sha1::digest("req3"sv, get_dh().secret());
-            let req3 = tr_sha1::digest((sv!("req3"), self.get_dh().secret()));
+            let req3 = tr_sha1::digest((sv!("req3"), (*this).get_dh().secret()));
 //|         auto [x_or, n_x_or] = outbuf.reserve_space(std::tuple_size_v<tr_sha1_digest_t>);
             // [gap: std::tuple_size_v; size_of of the [u8; 20] alias used instead]
             let (x_or, n_x_or) = outbuf.reserve_space(std::mem::size_of::<tr_sha1_digest_t>());
@@ -895,43 +895,43 @@ impl tr_handshake {
 //|      * PadC is reserved for future extensions to the handshake...
 //|      * standard practice at this time is for it to be zero-length */
 //|     crypto_provide_ = crypto_provide();
-        self.crypto_provide_ = self.crypto_provide();
+        (*this).crypto_provide_ = (*this).crypto_provide();
 //|     peer_io->write(outbuf, false);
-        peer_io.write(&mut outbuf, false);
+        (*peer_io).write(&mut outbuf, false);
 //|     peer_io->encrypt_init(peer_io->is_incoming(), get_dh(), info_hash);
-        peer_io.encrypt_init(peer_io.is_incoming(), self.get_dh(), &info_hash);
+        (*peer_io).encrypt_init((*peer_io).is_incoming(), (*this).get_dh(), &info_hash);
 //|     outbuf.add(VC);
         outbuf.add__2(&tr_handshake::VC);
 //|     outbuf.add_uint32(crypto_provide_);
-        outbuf.add_uint32(self.crypto_provide_);
+        outbuf.add_uint32((*this).crypto_provide_);
 //|     outbuf.add_uint16(0);
         outbuf.add_uint16(0);
 //|
 //|     /* ENCRYPT len(IA)), ENCRYPT(IA) */
 //|     ia_len_ = HandshakeSize;
-        self.ia_len_ = tr_handshake::HandshakeSize as u16;
+        (*this).ia_len_ = tr_handshake::HandshakeSize as u16;
 //|     outbuf.add_uint16(HandshakeSize);
         outbuf.add_uint16(tr_handshake::HandshakeSize as u16);
 //|     if (build_handshake_message(peer_io, outbuf))
 //|     {
-        if self.build_handshake_message(peer_io, &mut outbuf) {
+        if (*this).build_handshake_message(&mut *peer_io, &mut outbuf) {
 //|         have_sent_bittorrent_handshake_ = true;
-            self.have_sent_bittorrent_handshake_ = true;
+            (*this).have_sent_bittorrent_handshake_ = true;
 //|     }
 //|     else
 //|     {
         } else {
 //|         return done(false);
-            return self.done(false);
+            return Self::done(this, false);
 //|     }
         }
 //|
 //|     /* send it */
 //|     peer_io->write(outbuf, false);
-        peer_io.write(&mut outbuf, false);
+        (*peer_io).write(&mut outbuf, false);
 //|
 //|     set_state(State::AwaitingVc);
-        self.set_state(tr_handshake__State::AwaitingVc);
+        (*this).set_state(tr_handshake__State::AwaitingVc);
 //|     // LATER, not NOW: recv buffer was just drained and peer was blocking
 //|     return ReadState::Later;
         return ReadState::Later;
@@ -944,9 +944,10 @@ impl tr_handshake {
 //| ReadState tr_handshake::read_vc(tr_peerIo* peer_io)
 //| {
 impl tr_handshake {
-    fn read_vc(&mut self, peer_io: &mut tr_peerIo) -> ReadState {
+    // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
+    unsafe fn read_vc(this: *mut Self, peer_io: *mut tr_peerIo) -> ReadState {
 //|     auto const info_hash = peer_io->torrent_hash();
-        let info_hash: tr_sha1_digest_t = *peer_io.torrent_hash();
+        let info_hash: tr_sha1_digest_t = *(*peer_io).torrent_hash();
 //|     TR_ASSERT_MSG(info_hash != tr_sha1_digest_t{}, "read_vc requires an info_hash");
         TR_ASSERT_MSG!(info_hash != [0; 20], b"read_vc requires an info_hash");
 //|
@@ -954,32 +955,32 @@ impl tr_handshake {
 //|     // so calculate and cache the value of `ENCRYPT(VC)`.
 //|     if (!encrypted_vc_)
 //|     {
-        if self.encrypted_vc_.is_none() {
+        if (*this).encrypted_vc_.is_none() {
 //|         auto filter = tr_message_stream_encryption::Filter{};
             let mut filter = Filter::new();
 //|         filter.encrypt_init(true, get_dh(), info_hash);
-            filter.encrypt_init(true, self.get_dh(), &info_hash);
+            filter.encrypt_init(true, (*this).get_dh(), &info_hash);
 //|
 //|         encrypted_vc_.emplace();
-            self.encrypted_vc_ = Some([0u8; 8]);
+            (*this).encrypted_vc_ = Some([0u8; 8]);
 //|         filter.encrypt(std::data(VC), std::size(VC), std::data(*encrypted_vc_));
-            filter.encrypt(tr_handshake::VC.as_ptr(), tr_handshake::VC.len(), self.encrypted_vc_.as_mut().unwrap().as_mut_ptr());
+            filter.encrypt(tr_handshake::VC.as_ptr(), tr_handshake::VC.len(), (*this).encrypted_vc_.as_mut().unwrap().as_mut_ptr());
 //|     }
         }
 //|
 //|     for (; pad_b_len_ <= PadbMaxlen; ++pad_b_len_)
 //|     {
-        while self.pad_b_len_ <= tr_handshake::PadbMaxlen {
+        while (*this).pad_b_len_ <= tr_handshake::PadbMaxlen {
 //|         static auto constexpr Needlen = std::size(VC);
             const Needlen: usize = std::mem::size_of::<tr_handshake__vc_t>();
 //|         if (peer_io->read_buffer_size() < Needlen)
 //|         {
-            if peer_io.read_buffer_size() < Needlen {
+            if (*peer_io).read_buffer_size() < Needlen {
 //|             tr_logAddTraceHand(
 //|                 this,
 //|                 fmt::format("in read_vc... need {}, read {}, have {}", Needlen, pad_b_len_, peer_io->read_buffer_size()));
                 // [deviation: handshake.104]
-                tr_logAddTraceHand!(self, bformat!("in read_vc... need {}, read {}, have {}", Needlen, self.pad_b_len_, peer_io.read_buffer_size()));
+                tr_logAddTraceHand!(&*this, bformat!("in read_vc... need {}, read {}, have {}", Needlen, (*this).pad_b_len_, (*peer_io).read_buffer_size()));
 //|             return ReadState::Later;
                 return ReadState::Later;
 //|         }
@@ -987,32 +988,32 @@ impl tr_handshake {
 //|
 //|         if (peer_io->read_buffer_starts_with(*encrypted_vc_))
 //|         {
-            if peer_io.read_buffer_starts_with(self.encrypted_vc_.as_ref().unwrap()) {
+            if (*peer_io).read_buffer_starts_with((*this).encrypted_vc_.as_ref().unwrap()) {
 //|             tr_logAddTraceHand(this, "found ENCRYPT(VC)!");
-                tr_logAddTraceHand!(self, b"found ENCRYPT(VC)!".to_vec());
+                tr_logAddTraceHand!(&*this, b"found ENCRYPT(VC)!".to_vec());
 //|             // We already know it's a match; now we just need to
 //|             // consume it from the read buffer.
 //|             peer_io->decrypt_init(peer_io->is_incoming(), get_dh(), info_hash);
-                peer_io.decrypt_init(peer_io.is_incoming(), self.get_dh(), &info_hash);
+                (*peer_io).decrypt_init((*peer_io).is_incoming(), (*this).get_dh(), &info_hash);
 //|             peer_io->read_buffer_discard(Needlen);
-                peer_io.read_buffer_discard(Needlen);
+                (*peer_io).read_buffer_discard(Needlen);
 //|             set_state(tr_handshake::State::AwaitingCryptoSelect);
-                self.set_state(tr_handshake__State::AwaitingCryptoSelect);
+                (*this).set_state(tr_handshake__State::AwaitingCryptoSelect);
 //|             return ReadState::Now;
                 return ReadState::Now;
 //|         }
             }
 //|
 //|         peer_io->read_buffer_discard(1U);
-            peer_io.read_buffer_discard(1);
+            (*peer_io).read_buffer_discard(1);
 //|     }
-            self.pad_b_len_ = self.pad_b_len_.wrapping_add(1);
+            (*this).pad_b_len_ = (*this).pad_b_len_.wrapping_add(1);
         }
 //|
 //|     tr_logAddTraceHand(this, "couldn't find ENCRYPT(VC)");
-        tr_logAddTraceHand!(self, b"couldn't find ENCRYPT(VC)".to_vec());
+        tr_logAddTraceHand!(&*this, b"couldn't find ENCRYPT(VC)".to_vec());
 //|     return done(false);
-        return self.done(false);
+        return Self::done(this, false);
 //| }
     }
 }
@@ -1020,49 +1021,50 @@ impl tr_handshake {
 //| ReadState tr_handshake::read_crypto_select(tr_peerIo* peer_io)
 //| {
 impl tr_handshake {
-    fn read_crypto_select(&mut self, peer_io: &mut tr_peerIo) -> ReadState {
+    // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
+    unsafe fn read_crypto_select(this: *mut Self, peer_io: *mut tr_peerIo) -> ReadState {
 //|     if (static auto constexpr NeedLen = sizeof(crypto_select_) + sizeof(pad_d_len_); peer_io->read_buffer_size() < NeedLen)
 //|     {
         { const NeedLen: usize = std::mem::size_of::<u32>() + std::mem::size_of::<u16>();
-            if peer_io.read_buffer_size() < NeedLen {
+            if (*peer_io).read_buffer_size() < NeedLen {
 //|         return ReadState::Later;
                 return ReadState::Later;
 //|     }
             } }
 //|
 //|     peer_io->read_uint32(&crypto_select_);
-        peer_io.read_uint32(&mut self.crypto_select_);
+        (*peer_io).read_uint32(&mut (*this).crypto_select_);
 //|     tr_logAddTraceHand(this, fmt::format("crypto select is {}", crypto_select_));
         // [deviation: handshake.105]
-        tr_logAddTraceHand!(self, bformat!("crypto select is {}", self.crypto_select_));
+        tr_logAddTraceHand!(&*this, bformat!("crypto select is {}", (*this).crypto_select_));
 //|
 //|     if ((crypto_select_ & crypto_provide_) == 0U)
 //|     {
-        if (self.crypto_select_ & self.crypto_provide_) == 0 {
+        if ((*this).crypto_select_ & (*this).crypto_provide_) == 0 {
 //|         tr_logAddTraceHand(this, "peer selected an encryption option we didn't offer");
-            tr_logAddTraceHand!(self, b"peer selected an encryption option we didn't offer".to_vec());
+            tr_logAddTraceHand!(&*this, b"peer selected an encryption option we didn't offer".to_vec());
 //|         return done(false);
-            return self.done(false);
+            return Self::done(this, false);
 //|     }
         }
 //|
 //|     peer_io->read_uint16(&pad_d_len_);
-        peer_io.read_uint16(&mut self.pad_d_len_);
+        (*peer_io).read_uint16(&mut (*this).pad_d_len_);
 //|     tr_logAddTraceHand(this, fmt::format("len(PadD) is {}", pad_d_len_));
         // [deviation: handshake.106]
-        tr_logAddTraceHand!(self, bformat!("len(PadD) is {}", self.pad_d_len_));
+        tr_logAddTraceHand!(&*this, bformat!("len(PadD) is {}", (*this).pad_d_len_));
 //|     if (pad_d_len_ > PaddMaxlen)
 //|     {
-        if self.pad_d_len_ > tr_handshake::PaddMaxlen {
+        if (*this).pad_d_len_ > tr_handshake::PaddMaxlen {
 //|         tr_logAddTraceHand(this, "MSE handshake: len(PadD) is too long");
-            tr_logAddTraceHand!(self, b"MSE handshake: len(PadD) is too long".to_vec());
+            tr_logAddTraceHand!(&*this, b"MSE handshake: len(PadD) is too long".to_vec());
 //|         return done(false);
-            return self.done(false);
+            return Self::done(this, false);
 //|     }
         }
 //|
 //|     set_state(tr_handshake::State::AwaitingPadD);
-        self.set_state(tr_handshake__State::AwaitingPadD);
+        (*this).set_state(tr_handshake__State::AwaitingPadD);
 //|     return ReadState::Now;
         return ReadState::Now;
 //| }
@@ -1072,34 +1074,35 @@ impl tr_handshake {
 //| ReadState tr_handshake::read_pad_d(tr_peerIo* peer_io)
 //| {
 impl tr_handshake {
-    fn read_pad_d(&mut self, peer_io: &mut tr_peerIo) -> ReadState {
+    // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
+    unsafe fn read_pad_d(this: *mut Self, peer_io: *mut tr_peerIo) -> ReadState {
 //|     tr_logAddTraceHand(this, fmt::format("PadD: need {}, got {}", pad_d_len_, peer_io->read_buffer_size()));
         // [deviation: handshake.107]
-        tr_logAddTraceHand!(self, bformat!("PadD: need {}, got {}", self.pad_d_len_, peer_io.read_buffer_size()));
+        tr_logAddTraceHand!(&*this, bformat!("PadD: need {}, got {}", (*this).pad_d_len_, (*peer_io).read_buffer_size()));
 //|     if (peer_io->read_buffer_size() < pad_d_len_)
 //|     {
-        if peer_io.read_buffer_size() < self.pad_d_len_ as usize {
+        if (*peer_io).read_buffer_size() < (*this).pad_d_len_ as usize {
 //|         return ReadState::Later;
             return ReadState::Later;
 //|     }
         }
 //|
 //|     peer_io->read_buffer_discard(pad_d_len_);
-        peer_io.read_buffer_discard(self.pad_d_len_ as usize);
+        (*peer_io).read_buffer_discard((*this).pad_d_len_ as usize);
 //|
 //|     /* maybe de-encrypt our connection */
 //|     if (crypto_select_ == CryptoProvidePlaintext)
 //|     {
-        if self.crypto_select_ == Self::CryptoProvidePlaintext {
+        if (*this).crypto_select_ == Self::CryptoProvidePlaintext {
 //|         peer_io->encrypt_disable();
-            peer_io.encrypt_disable();
+            (*peer_io).encrypt_disable();
 //|         peer_io->decrypt_disable();
-            peer_io.decrypt_disable(0);
+            (*peer_io).decrypt_disable(0);
 //|     }
         }
 //|
 //|     set_state(tr_handshake::State::AwaitingHandshake);
-        self.set_state(tr_handshake__State::AwaitingHandshake);
+        (*this).set_state(tr_handshake__State::AwaitingHandshake);
 //|     return ReadState::Now;
         return ReadState::Now;
 //| }
@@ -1111,15 +1114,16 @@ impl tr_handshake {
 //| ReadState tr_handshake::read_handshake(tr_peerIo* peer_io)
 //| {
 impl tr_handshake {
-    fn read_handshake(&mut self, peer_io: &mut tr_peerIo) -> ReadState {
+    // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
+    unsafe fn read_handshake(this: *mut Self, peer_io: *mut tr_peerIo) -> ReadState {
 //|     static auto constexpr Needlen = IncomingHandshakeLen;
         const Needlen: usize = tr_handshake::IncomingHandshakeLen;
 //|     tr_logAddTraceHand(this, fmt::format("read_handshake: need {}, got {}", Needlen, peer_io->read_buffer_size()));
         // [deviation: handshake.108]
-        tr_logAddTraceHand!(self, bformat!("read_handshake: need {}, got {}", Needlen, peer_io.read_buffer_size()));
+        tr_logAddTraceHand!(&*this, bformat!("read_handshake: need {}, got {}", Needlen, (*peer_io).read_buffer_size()));
 //|     if (peer_io->read_buffer_size() < Needlen)
 //|     {
-        if peer_io.read_buffer_size() < Needlen {
+        if (*peer_io).read_buffer_size() < Needlen {
 //|         return ReadState::Later;
             return ReadState::Later;
 //|     }
@@ -1127,55 +1131,55 @@ impl tr_handshake {
 //|
 //|     if (is_incoming() && ia_len_ > 0U)
 //|     {
-        if self.is_incoming() && self.ia_len_ > 0 {
+        if (*this).is_incoming() && (*this).ia_len_ > 0 {
 //|         // do nothing, the check below won't work correctly
 //|     }
 //|     else if (peer_io->read_buffer_starts_with(HandshakeName)) // unencrypted
 //|     {
-        } else if peer_io.read_buffer_starts_with(&Self::HandshakeName) {
+        } else if (*peer_io).read_buffer_starts_with(&Self::HandshakeName) {
 //|         if (encryption_mode_ == TR_ENCRYPTION_REQUIRED)
 //|         {
-            if self.encryption_mode_ == TR_ENCRYPTION_REQUIRED {
+            if (*this).encryption_mode_ == TR_ENCRYPTION_REQUIRED {
 //|             tr_logAddTraceHand(this, "peer is unencrypted, and we're disallowing that");
-                tr_logAddTraceHand!(self, b"peer is unencrypted, and we're disallowing that".to_vec());
+                tr_logAddTraceHand!(&*this, b"peer is unencrypted, and we're disallowing that".to_vec());
 //|             return done(false);
-                return self.done(false);
+                return Self::done(this, false);
 //|         }
             }
 //|         if (crypto_select_ == CryptoProvideRC4)
 //|         {
-            if self.crypto_select_ == Self::CryptoProvideRC4 {
+            if (*this).crypto_select_ == Self::CryptoProvideRC4 {
 //|             tr_logAddTraceHand(this, "peer is unencrypted, and that does not agree with our handshake");
-                tr_logAddTraceHand!(self, b"peer is unencrypted, and that does not agree with our handshake".to_vec());
+                tr_logAddTraceHand!(&*this, b"peer is unencrypted, and that does not agree with our handshake".to_vec());
 //|             return done(false);
-                return self.done(false);
+                return Self::done(this, false);
 //|         }
             }
 //|     }
 //|     else if (crypto_select_ == CryptoProvidePlaintext) // encrypted
 //|     {
-        } else if self.crypto_select_ == Self::CryptoProvidePlaintext {
+        } else if (*this).crypto_select_ == Self::CryptoProvidePlaintext {
 //|         tr_logAddTraceHand(this, "peer is encrypted, and that does not agree with our handshake");
-            tr_logAddTraceHand!(self, b"peer is encrypted, and that does not agree with our handshake".to_vec());
+            tr_logAddTraceHand!(&*this, b"peer is encrypted, and that does not agree with our handshake".to_vec());
 //|         return done(false);
-            return self.done(false);
+            return Self::done(this, false);
 //|     }
         }
 //|
 //|     have_read_anything_from_peer_ = true;
-        self.have_read_anything_from_peer_ = true;
+        (*this).have_read_anything_from_peer_ = true;
 //|
 //|     auto name = decltype(HandshakeName){};
         let mut name: [u8; 20] = [0; 20];
 //|     peer_io->read_bytes(std::data(name), std::size(name));
-        peer_io.read_bytes(name.as_mut_ptr() as *mut c_void, name.len());
+        (*peer_io).read_bytes(name.as_mut_ptr() as *mut c_void, name.len());
 //|     if (name != HandshakeName)
 //|     {
         if name != Self::HandshakeName {
 //|         tr_logAddTraceHand(this, "handshake prefix not correct");
-            tr_logAddTraceHand!(self, b"handshake prefix not correct".to_vec());
+            tr_logAddTraceHand!(&*this, b"handshake prefix not correct".to_vec());
 //|         return done(false);
-            return self.done(false);
+            return Self::done(this, false);
 //|     }
         }
 //|
@@ -1185,51 +1189,51 @@ impl tr_handshake {
 //|     auto flags = tr_bitfield{ HandshakeFlagsBits };
         let mut flags = tr_bitfield::new(Self::HandshakeFlagsBits);
 //|     peer_io->read_bytes(std::data(reserved), std::size(reserved));
-        peer_io.read_bytes(reserved.as_mut_ptr() as *mut c_void, reserved.len());
+        (*peer_io).read_bytes(reserved.as_mut_ptr() as *mut c_void, reserved.len());
 //|     flags.set_raw(std::data(reserved), std::size(reserved));
         flags.set_raw(reserved.as_ptr(), reserved.len());
 //|     peer_io->set_supports_dht(flags.test(DhtFlag));
-        peer_io.set_supports_dht(flags.test(Self::DhtFlag));
+        (*peer_io).set_supports_dht(flags.test(Self::DhtFlag));
 //|     peer_io->set_supports_ltep(flags.test(LtepFlag));
-        peer_io.set_supports_ltep(flags.test(Self::LtepFlag));
+        (*peer_io).set_supports_ltep(flags.test(Self::LtepFlag));
 //|     peer_io->set_supports_fext(flags.test(FextFlag));
-        peer_io.set_supports_fext(flags.test(Self::FextFlag));
+        (*peer_io).set_supports_fext(flags.test(Self::FextFlag));
 //|
 //|     /* torrent hash */
 //|     auto hash = tr_sha1_digest_t{};
         let mut hash: tr_sha1_digest_t = [0; 20];
 //|     peer_io->read_bytes(std::data(hash), std::size(hash));
-        peer_io.read_bytes(hash.as_mut_ptr() as *mut c_void, hash.len());
+        (*peer_io).read_bytes(hash.as_mut_ptr() as *mut c_void, hash.len());
 //|
 //|     if (auto const& info = mediator_->torrent(hash); !info || !info->is_running)
 //|     {
         {
             // SAFETY: the mediator outlives this handshake, as in upstream
-            let info = unsafe { (*self.mediator_).torrent(&hash) };
+            let info = unsafe { (*(*this).mediator_).torrent(&hash) };
             if info.as_ref().map_or(true, |info| !info.is_running) {
 //|         tr_logAddTraceHand(this, "peer is trying to connect to us for a torrent we aren't running.");
-                tr_logAddTraceHand!(self, b"peer is trying to connect to us for a torrent we aren't running.".to_vec());
+                tr_logAddTraceHand!(&*this, b"peer is trying to connect to us for a torrent we aren't running.".to_vec());
 //|         return done(false);
-                return self.done(false);
+                return Self::done(this, false);
 //|     }
             } }
 //|
 //|     if (is_incoming() && peer_io->torrent_hash() == tr_sha1_digest_t{}) // incoming plain handshake
 //|     {
-        if self.is_incoming() && *peer_io.torrent_hash() == [0; 20] {
+        if (*this).is_incoming() && *(*peer_io).torrent_hash() == [0; 20] {
 //|         peer_io->set_torrent_hash(hash);
-            peer_io.set_torrent_hash(&hash);
+            (*peer_io).set_torrent_hash(&hash);
 //|     }
 //|     else // outgoing, or incoming MSE handshake
 //|     {
         } else {
 //|         if (peer_io->torrent_hash() != hash)
 //|         {
-            if *peer_io.torrent_hash() != hash {
+            if *(*peer_io).torrent_hash() != hash {
 //|             tr_logAddTraceHand(this, "peer returned the wrong hash. wtf?");
-                tr_logAddTraceHand!(self, b"peer returned the wrong hash. wtf?".to_vec());
+                tr_logAddTraceHand!(&*this, b"peer returned the wrong hash. wtf?".to_vec());
 //|             return done(false);
-                return self.done(false);
+                return Self::done(this, false);
 //|         }
             }
 //|     }
@@ -1238,21 +1242,21 @@ impl tr_handshake {
 //|     // If it's an incoming message, we need to send a response handshake
 //|     if (!have_sent_bittorrent_handshake_)
 //|     {
-        if !self.have_sent_bittorrent_handshake_ {
+        if !(*this).have_sent_bittorrent_handshake_ {
 //|         tr_logAddTraceHand(this, "sending handshake in reply");
-            tr_logAddTraceHand!(self, b"sending handshake in reply".to_vec());
+            tr_logAddTraceHand!(&*this, b"sending handshake in reply".to_vec());
 //|         if (!send_handshake(peer_io))
 //|         {
-            if !self.send_handshake(peer_io) {
+            if !(*this).send_handshake(&mut *peer_io) {
 //|             return done(false);
-                return self.done(false);
+                return Self::done(this, false);
 //|         }
             }
 //|     }
         }
 //|
 //|     set_state(State::AwaitingPeerId);
-        self.set_state(tr_handshake__State::AwaitingPeerId);
+        (*this).set_state(tr_handshake__State::AwaitingPeerId);
 //|     return ReadState::Now;
         return ReadState::Now;
 //| }
@@ -1262,7 +1266,8 @@ impl tr_handshake {
 //| ReadState tr_handshake::read_peer_id(tr_peerIo* peer_io)
 //| {
 impl tr_handshake {
-    fn read_peer_id(&mut self, peer_io: &mut tr_peerIo) -> ReadState {
+    // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
+    unsafe fn read_peer_id(this: *mut Self, peer_io: *mut tr_peerIo) -> ReadState {
 //|     // read the peer_id
 //|     auto peer_id = tr_peer_id_t{};
         let mut peer_id: tr_peer_id_t = [0; 20];
@@ -1270,18 +1275,18 @@ impl tr_handshake {
         const Needlen: usize = std::mem::size_of::<tr_peer_id_t>();
 //|     tr_logAddTraceHand(this, fmt::format("read_peer_id: need {}, got {}", Needlen, peer_io->read_buffer_size()));
         // [deviation: handshake.109]
-        tr_logAddTraceHand!(self, bformat!("read_peer_id: need {}, got {}", Needlen, peer_io.read_buffer_size()));
+        tr_logAddTraceHand!(&*this, bformat!("read_peer_id: need {}, got {}", Needlen, (*peer_io).read_buffer_size()));
 //|     if (peer_io->read_buffer_size() < Needlen)
 //|     {
-        if peer_io.read_buffer_size() < Needlen {
+        if (*peer_io).read_buffer_size() < Needlen {
 //|         return ReadState::Later;
             return ReadState::Later;
 //|     }
         }
 //|     peer_io->read_bytes(std::data(peer_id), Needlen);
-        peer_io.read_bytes(peer_id.as_mut_ptr() as *mut c_void, Needlen);
+        (*peer_io).read_bytes(peer_id.as_mut_ptr() as *mut c_void, Needlen);
 //|     set_peer_id(peer_id);
-        self.set_peer_id(&peer_id);
+        (*this).set_peer_id(&peer_id);
 //|
 //|     auto client = std::array<char, 128>{};
         let mut client = [0u8; 128];
@@ -1291,20 +1296,20 @@ impl tr_handshake {
         // SAFETY: tr_clientForId NUL-terminates client, as upstream
         let client_name = unsafe { shim::cstr_to_sv(client.as_ptr() as *const std::ffi::c_char) };
         // [deviation: handshake.110]
-        tr_logAddTraceHand!(self, bformat!("peer-id is '{}' ... isIncoming is {}", shim::B(client_name), self.is_incoming()));
+        tr_logAddTraceHand!(&*this, bformat!("peer-id is '{}' ... isIncoming is {}", shim::B(client_name), (*this).is_incoming()));
 //|
 //|     // if we've somehow connected to ourselves, don't keep the connection
 //|     auto const info_hash = peer_io_->torrent_hash();
         // SAFETY: peer_io_ is alive for as long as this handshake, as in upstream
-        let info_hash: tr_sha1_digest_t = unsafe { *(*self.peer_io_.get()).torrent_hash() };
+        let info_hash: tr_sha1_digest_t = unsafe { *(*(*this).peer_io_.get()).torrent_hash() };
 //|     auto const info = mediator_->torrent(info_hash);
         // SAFETY: the mediator outlives this handshake, as in upstream
-        let info = unsafe { (*self.mediator_).torrent(&info_hash) };
+        let info = unsafe { (*(*this).mediator_).torrent(&info_hash) };
 //|     auto const connected_to_self = info && info->client_peer_id == peer_id;
         let connected_to_self = info.as_ref().map_or(false, |info| info.client_peer_id == peer_id);
 //|
 //|     return done(!connected_to_self);
-        return self.done(!connected_to_self);
+        return Self::done(this, !connected_to_self);
 //| }
     }
 }
@@ -1314,10 +1319,11 @@ impl tr_handshake {
 //| ReadState tr_handshake::read_ya(tr_peerIo* peer_io)
 //| {
 impl tr_handshake {
-    fn read_ya(&mut self, peer_io: &mut tr_peerIo) -> ReadState {
+    // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
+    unsafe fn read_ya(this: *mut Self, peer_io: *mut tr_peerIo) -> ReadState {
 //|     if (peer_io->read_buffer_size() < std::size(HandshakeName))
 //|     {
-        if peer_io.read_buffer_size() < Self::HandshakeName.len() {
+        if (*peer_io).read_buffer_size() < Self::HandshakeName.len() {
 //|         return ReadState::Later;
             return ReadState::Later;
 //|     }
@@ -1326,11 +1332,11 @@ impl tr_handshake {
 //|     // Jump to plain handshake
 //|     if (peer_io->read_buffer_starts_with(HandshakeName))
 //|     {
-        if peer_io.read_buffer_starts_with(&Self::HandshakeName) {
+        if (*peer_io).read_buffer_starts_with(&Self::HandshakeName) {
 //|         tr_logAddTraceHand(this, "in read_ya... got a plain incoming handshake");
-            tr_logAddTraceHand!(self, b"in read_ya... got a plain incoming handshake".to_vec());
+            tr_logAddTraceHand!(&*this, b"in read_ya... got a plain incoming handshake".to_vec());
 //|         set_state(tr_handshake::State::AwaitingHandshake);
-            self.set_state(tr_handshake__State::AwaitingHandshake);
+            (*this).set_state(tr_handshake__State::AwaitingHandshake);
 //|         return ReadState::Now;
             return ReadState::Now;
 //|     }
@@ -1342,48 +1348,48 @@ impl tr_handshake {
 //|         this,
 //|         fmt::format("in read_ya... need {}, have {}", std::size(peer_public_key), peer_io->read_buffer_size()));
         // [deviation: handshake.111]
-        tr_logAddTraceHand!(self, bformat!("in read_ya... need {}, have {}", peer_public_key.len(), peer_io.read_buffer_size()));
+        tr_logAddTraceHand!(&*this, bformat!("in read_ya... need {}, have {}", peer_public_key.len(), (*peer_io).read_buffer_size()));
 //|     if (peer_io->read_buffer_size() < std::size(peer_public_key))
 //|     {
-        if peer_io.read_buffer_size() < peer_public_key.len() {
+        if (*peer_io).read_buffer_size() < peer_public_key.len() {
 //|         return ReadState::Later;
             return ReadState::Later;
 //|     }
         }
 //|
 //|     have_read_anything_from_peer_ = true;
-        self.have_read_anything_from_peer_ = true;
+        (*this).have_read_anything_from_peer_ = true;
 //|
 //|     /* read the incoming peer's public key */
 //|     peer_io->read_bytes(std::data(peer_public_key), std::size(peer_public_key));
-        peer_io.read_bytes(peer_public_key.as_mut_ptr() as *mut c_void, peer_public_key.len());
+        (*peer_io).read_bytes(peer_public_key.as_mut_ptr() as *mut c_void, peer_public_key.len());
 //|     get_dh().setPeerPublicKey(peer_public_key);
-        self.get_dh().setPeerPublicKey(&peer_public_key);
+        (*this).get_dh().setPeerPublicKey(&peer_public_key);
 //|
 //|     // everything received so far is Ya+PadA; haven't sent Yb and peer has not yet sent HASH('req1').
 //|     // so throw away buffer, and do early exit check: we know it's not legit MSE if > max PadA
 //|     pad_a_len_ = peer_io->read_buffer_size();
         // [upstream-bug: UB-handshake-102]
-        self.pad_a_len_ = peer_io.read_buffer_size() as u16;
+        (*this).pad_a_len_ = (*peer_io).read_buffer_size() as u16;
 //|     if (pad_a_len_ > PadaMaxlen)
 //|     {
-        if self.pad_a_len_ > tr_handshake::PadaMaxlen {
+        if (*this).pad_a_len_ > tr_handshake::PadaMaxlen {
 //|         return done(false);
-            return self.done(false);
+            return Self::done(this, false);
 //|     }
         }
 //|     peer_io->read_buffer_discard(pad_a_len_);
-        peer_io.read_buffer_discard(self.pad_a_len_ as usize);
+        (*peer_io).read_buffer_discard((*this).pad_a_len_ as usize);
 //|
 //|     // send our public key to the peer
 //|     pad_b_len_ = send_public_key_and_pad<PadbMaxlen>(peer_io);
-        self.pad_b_len_ = self.send_public_key_and_pad::<{ tr_handshake::PadbMaxlen as usize }>(peer_io) as u16;
+        (*this).pad_b_len_ = (*this).send_public_key_and_pad::<{ tr_handshake::PadbMaxlen as usize }>(&mut *peer_io) as u16;
 //|     tr_logAddTraceHand(this, fmt::format("sent B->A: Diffie Hellman Yb, PadB... len(PadB) = {}", pad_b_len_));
         // [deviation: handshake.112]
-        tr_logAddTraceHand!(self, bformat!("sent B->A: Diffie Hellman Yb, PadB... len(PadB) = {}", self.pad_b_len_));
+        tr_logAddTraceHand!(&*this, bformat!("sent B->A: Diffie Hellman Yb, PadB... len(PadB) = {}", (*this).pad_b_len_));
 //|
 //|     set_state(State::AwaitingPadA);
-        self.set_state(tr_handshake__State::AwaitingPadA);
+        (*this).set_state(tr_handshake__State::AwaitingPadA);
 //|     // LATER, not NOW: recv buffer was just drained and peer was blocking
 //|     return ReadState::Later;
         return ReadState::Later;
@@ -1394,24 +1400,25 @@ impl tr_handshake {
 //| ReadState tr_handshake::read_pad_a(tr_peerIo* peer_io)
 //| {
 impl tr_handshake {
-    fn read_pad_a(&mut self, peer_io: &mut tr_peerIo) -> ReadState {
+    // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
+    unsafe fn read_pad_a(this: *mut Self, peer_io: *mut tr_peerIo) -> ReadState {
 //|     // find the end of PadA by looking for HASH('req1', S)
 //|     auto const needle = tr_sha1::digest("req1"sv, get_dh().secret());
-        let needle = tr_sha1::digest((sv!("req1"), self.get_dh().secret()));
+        let needle = tr_sha1::digest((sv!("req1"), (*this).get_dh().secret()));
 //|
 //|     for (; pad_a_len_ <= PadaMaxlen; ++pad_a_len_)
 //|     {
-        while self.pad_a_len_ <= tr_handshake::PadaMaxlen {
+        while (*this).pad_a_len_ <= tr_handshake::PadaMaxlen {
 //|         static auto constexpr Needlen = std::size(needle);
             const Needlen: usize = std::mem::size_of::<tr_sha1_digest_t>();
 //|         if (peer_io->read_buffer_size() < Needlen)
 //|         {
-            if peer_io.read_buffer_size() < Needlen {
+            if (*peer_io).read_buffer_size() < Needlen {
 //|             tr_logAddTraceHand(
 //|                 this,
 //|                 fmt::format("in read_pad_a... need {}, read {}, have {}", Needlen, pad_a_len_, peer_io->read_buffer_size()));
                 // [deviation: handshake.113]
-                tr_logAddTraceHand!(self, bformat!("in read_pad_a... need {}, read {}, have {}", Needlen, self.pad_a_len_, peer_io.read_buffer_size()));
+                tr_logAddTraceHand!(&*this, bformat!("in read_pad_a... need {}, read {}, have {}", Needlen, (*this).pad_a_len_, (*peer_io).read_buffer_size()));
 //|             return ReadState::Later;
                 return ReadState::Later;
 //|         }
@@ -1419,28 +1426,28 @@ impl tr_handshake {
 //|
 //|         if (peer_io->read_buffer_starts_with(needle))
 //|         {
-            if peer_io.read_buffer_starts_with(&needle) {
+            if (*peer_io).read_buffer_starts_with(&needle) {
 //|             tr_logAddTraceHand(this, "found HASH('req1', S)!");
-                tr_logAddTraceHand!(self, b"found HASH('req1', S)!".to_vec());
+                tr_logAddTraceHand!(&*this, b"found HASH('req1', S)!".to_vec());
 //|             peer_io->read_buffer_discard(Needlen);
-                peer_io.read_buffer_discard(Needlen);
+                (*peer_io).read_buffer_discard(Needlen);
 //|             set_state(State::AwaitingCryptoProvide);
-                self.set_state(tr_handshake__State::AwaitingCryptoProvide);
+                (*this).set_state(tr_handshake__State::AwaitingCryptoProvide);
 //|             return ReadState::Now;
                 return ReadState::Now;
 //|         }
             }
 //|
 //|         peer_io->read_buffer_discard(1U);
-            peer_io.read_buffer_discard(1);
+            (*peer_io).read_buffer_discard(1);
 //|     }
-            self.pad_a_len_ = self.pad_a_len_.wrapping_add(1);
+            (*this).pad_a_len_ = (*this).pad_a_len_.wrapping_add(1);
         }
 //|
 //|     tr_logAddTraceHand(this, "couldn't find HASH('req1', S)");
-        tr_logAddTraceHand!(self, b"couldn't find HASH('req1', S)".to_vec());
+        tr_logAddTraceHand!(&*this, b"couldn't find HASH('req1', S)".to_vec());
 //|     return done(false);
-        return self.done(false);
+        return Self::done(this, false);
 //| }
     }
 }
@@ -1449,7 +1456,8 @@ impl tr_handshake {
 //| ReadState tr_handshake::read_crypto_provide(tr_peerIo* peer_io)
 //| {
 impl tr_handshake {
-    fn read_crypto_provide(&mut self, peer_io: &mut tr_peerIo) -> ReadState {
+    // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
+    unsafe fn read_crypto_provide(this: *mut Self, peer_io: *mut tr_peerIo) -> ReadState {
 //|     /* HASH('req2', SKEY) xor HASH('req3', S), ENCRYPT(VC, crypto_provide, len(PadC)) */
 //|     auto x_or = tr_sha1_digest_t{};
         let mut x_or = tr_sha1_digest_t::default();
@@ -1460,7 +1468,7 @@ impl tr_handshake {
 //|
 //|     if (peer_io->read_buffer_size() < Needlen)
 //|     {
-        if peer_io.read_buffer_size() < Needlen {
+        if (*peer_io).read_buffer_size() < Needlen {
 //|         return ReadState::Later;
             return ReadState::Later;
 //|     }
@@ -1470,15 +1478,14 @@ impl tr_handshake {
 //|      * we can get the first half of that (the obfuscatedTorrentHash)
 //|      * by building the latter and xor'ing it with what the peer sent us */
 //|     tr_logAddTraceHand(this, "reading obfuscated torrent hash...");
-        // [deviation: handshake.150]
-        tr_logAddTraceHand!(self, b"reading obfuscated torrent hash...".to_vec());
+        tr_logAddTraceHand!(&*this, b"reading obfuscated torrent hash...".to_vec());
 //|     peer_io->read_bytes(std::data(x_or), std::size(x_or));
-        peer_io.read_bytes(x_or.as_mut_ptr() as *mut c_void, x_or.len());
+        (*peer_io).read_bytes(x_or.as_mut_ptr() as *mut c_void, x_or.len());
 //|
 //|     auto obfuscated_hash = tr_sha1_digest_t{};
         let mut obfuscated_hash = tr_sha1_digest_t::default();
 //|     auto const req3 = tr_sha1::digest("req3"sv, get_dh().secret());
-        let req3 = tr_sha1::digest((b"req3", self.get_dh().secret()));
+        let req3 = tr_sha1::digest((sv!("req3"), (*this).get_dh().secret()));
 //|     for (size_t i = 0; i < std::size(obfuscated_hash); ++i)
 //|     {
         for i in 0..obfuscated_hash.len() {
@@ -1490,74 +1497,71 @@ impl tr_handshake {
 //|     if (auto const info = mediator_->torrent_from_obfuscated(obfuscated_hash); info && info->is_running)
 //|     {
         // SAFETY: the mediator outlives this handshake, as in upstream
-        let info = unsafe { (*self.mediator_).torrent_from_obfuscated(&obfuscated_hash) };
+        let info = unsafe { (*(*this).mediator_).torrent_from_obfuscated(&obfuscated_hash) };
         if info.is_some() && info.as_ref().unwrap().is_running {
             let info = info.unwrap();
 //|         tr_logAddTraceHand(this, fmt::format("got INCOMING connection's MSE handshake for torrent [{}]", info->id));
             // [deviation: handshake.151]
-            tr_logAddTraceHand!(self, bformat!("got INCOMING connection's MSE handshake for torrent [{}]", info.id));
+            tr_logAddTraceHand!(&*this, bformat!("got INCOMING connection's MSE handshake for torrent [{}]", info.id));
 //|         peer_io->set_torrent_hash(info->info_hash);
-            peer_io.set_torrent_hash(&info.info_hash);
+            (*peer_io).set_torrent_hash(&info.info_hash);
 //|     }
 //|     else
 //|     {
         } else {
 //|         tr_logAddTraceHand(this, "we are not running that torrent...");
-            // [deviation: handshake.150]
-            tr_logAddTraceHand!(self, b"we are not running that torrent...".to_vec());
+            tr_logAddTraceHand!(&*this, b"we are not running that torrent...".to_vec());
 //|         return done(false);
-            return self.done(false);
+            return Self::done(this, false);
 //|     }
         }
 //|
 //|     /* next part: ENCRYPT(VC, crypto_provide, len(PadC), */
 //|     auto const& info_hash = peer_io->torrent_hash();
         // [deviation: handshake.152]
-        let info_hash: tr_sha1_digest_t = *peer_io.torrent_hash();
+        let info_hash: tr_sha1_digest_t = *(*peer_io).torrent_hash();
 //|     TR_ASSERT_MSG(info_hash != tr_sha1_digest_t{}, "read_crypto_provide requires an info_hash");
         TR_ASSERT_MSG!(info_hash != tr_sha1_digest_t::default(), b"read_crypto_provide requires an info_hash");
 //|     peer_io->decrypt_init(peer_io->is_incoming(), get_dh(), info_hash);
-        peer_io.decrypt_init(peer_io.is_incoming(), self.get_dh(), &info_hash);
+        (*peer_io).decrypt_init((*peer_io).is_incoming(), (*this).get_dh(), &info_hash);
 //|
 //|     auto vc_in = vc_t{};
         let mut vc_in = tr_handshake__vc_t::default();
 //|     peer_io->read_bytes(std::data(vc_in), std::size(vc_in));
-        peer_io.read_bytes(vc_in.as_mut_ptr() as *mut c_void, vc_in.len());
+        (*peer_io).read_bytes(vc_in.as_mut_ptr() as *mut c_void, vc_in.len());
 //|     if (vc_in != VC)
 //|     {
         if vc_in != tr_handshake::VC {
 //|         tr_logAddTraceHand(this, "peer's VC is not all 0");
-            // [deviation: handshake.150]
-            tr_logAddTraceHand!(self, b"peer's VC is not all 0".to_vec());
+            tr_logAddTraceHand!(&*this, b"peer's VC is not all 0".to_vec());
 //|         return done(false);
-            return self.done(false);
+            return Self::done(this, false);
 //|     }
         }
 //|
 //|     peer_io->read_uint32(&crypto_provide_);
-        peer_io.read_uint32(&mut self.crypto_provide_);
+        (*peer_io).read_uint32(&mut (*this).crypto_provide_);
 //|     tr_logAddTraceHand(this, fmt::format("crypto_provide is {}", crypto_provide_));
         // [deviation: handshake.151]
-        tr_logAddTraceHand!(self, bformat!("crypto_provide is {}", self.crypto_provide_));
+        tr_logAddTraceHand!(&*this, bformat!("crypto_provide is {}", (*this).crypto_provide_));
 //|
 //|     peer_io->read_uint16(&pad_c_len_);
-        peer_io.read_uint16(&mut self.pad_c_len_);
+        (*peer_io).read_uint16(&mut (*this).pad_c_len_);
 //|     tr_logAddTraceHand(this, fmt::format("len(PadC) is {}", pad_c_len_));
         // [deviation: handshake.151]
-        tr_logAddTraceHand!(self, bformat!("len(PadC) is {}", self.pad_c_len_));
+        tr_logAddTraceHand!(&*this, bformat!("len(PadC) is {}", (*this).pad_c_len_));
 //|     if (pad_c_len_ > PadcMaxlen)
 //|     {
-        if self.pad_c_len_ > tr_handshake::PadcMaxlen {
+        if (*this).pad_c_len_ > tr_handshake::PadcMaxlen {
 //|         tr_logAddTraceHand(this, "peer's PadC is too big");
-            // [deviation: handshake.150]
-            tr_logAddTraceHand!(self, b"peer's PadC is too big".to_vec());
+            tr_logAddTraceHand!(&*this, b"peer's PadC is too big".to_vec());
 //|         return done(false);
-            return self.done(false);
+            return Self::done(this, false);
 //|     }
         }
 //|
 //|     set_state(State::AwaitingPadC);
-        self.set_state(tr_handshake__State::AwaitingPadC);
+        (*this).set_state(tr_handshake__State::AwaitingPadC);
 //|     return ReadState::Now;
         return ReadState::Now;
 //| }
@@ -1566,10 +1570,11 @@ impl tr_handshake {
 //| ReadState tr_handshake::read_pad_c(tr_peerIo* peer_io)
 //| {
 impl tr_handshake {
-    fn read_pad_c(&mut self, peer_io: &mut tr_peerIo) -> ReadState {
+    // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
+    unsafe fn read_pad_c(this: *mut Self, peer_io: *mut tr_peerIo) -> ReadState {
 //|     if (auto const needlen = pad_c_len_ + sizeof(ia_len_); peer_io->read_buffer_size() < needlen)
-        let needlen = self.pad_c_len_ as usize + std::mem::size_of::<u16>();
-        if peer_io.read_buffer_size() < needlen {
+        let needlen = (*this).pad_c_len_ as usize + std::mem::size_of::<u16>();
+        if (*peer_io).read_buffer_size() < needlen {
 //|     {
 //|         return ReadState::Later;
             return ReadState::Later;
@@ -1578,16 +1583,16 @@ impl tr_handshake {
 //|
 //|     // read the throwaway padc
 //|     peer_io->read_buffer_discard(pad_c_len_);
-        peer_io.read_buffer_discard(self.pad_c_len_ as usize);
+        (*peer_io).read_buffer_discard((*this).pad_c_len_ as usize);
 //|
 //|     /* read ia_len */
 //|     peer_io->read_uint16(&ia_len_);
-        peer_io.read_uint16(&mut self.ia_len_);
+        (*peer_io).read_uint16(&mut (*this).ia_len_);
 //|     tr_logAddTraceHand(this, fmt::format("len(IA) is {}", ia_len_));
         // [deviation: handshake.151]
-        tr_logAddTraceHand!(self, bformat!("len(IA) is {}", self.ia_len_));
+        tr_logAddTraceHand!(&*this, bformat!("len(IA) is {}", (*this).ia_len_));
 //|     set_state(State::AwaitingIa);
-        self.set_state(tr_handshake__State::AwaitingIa);
+        (*this).set_state(tr_handshake__State::AwaitingIa);
 //|     return ReadState::Now;
         return ReadState::Now;
 //| }
@@ -1596,17 +1601,18 @@ impl tr_handshake {
 //| ReadState tr_handshake::read_ia(tr_peerIo* peer_io)
 //| {
 impl tr_handshake {
-    fn read_ia(&mut self, peer_io: &mut tr_peerIo) -> ReadState {
+    // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
+    unsafe fn read_ia(this: *mut Self, peer_io: *mut tr_peerIo) -> ReadState {
 //|     size_t const needlen = ia_len_;
-        let needlen: usize = self.ia_len_ as usize;
+        let needlen: usize = (*this).ia_len_ as usize;
 //|
 //|     tr_logAddTraceHand(this, fmt::format("reading IA... have {}, need {}", peer_io->read_buffer_size(), needlen));
         // [deviation: handshake.151]
-        tr_logAddTraceHand!(self, bformat!("reading IA... have {}, need {}", peer_io.read_buffer_size(), needlen));
+        tr_logAddTraceHand!(&*this, bformat!("reading IA... have {}, need {}", (*peer_io).read_buffer_size(), needlen));
 //|
 //|     if (peer_io->read_buffer_size() < needlen)
 //|     {
-        if peer_io.read_buffer_size() < needlen {
+        if (*peer_io).read_buffer_size() < needlen {
 //|         return ReadState::Later;
             return ReadState::Later;
 //|     }
@@ -1615,50 +1621,47 @@ impl tr_handshake {
 //|     // B->A: ENCRYPT(VC, crypto_select, len(padD), padD), ENCRYPT2(Payload Stream)
 //|     auto const& info_hash = peer_io->torrent_hash();
         // [deviation: handshake.152]
-        let info_hash: tr_sha1_digest_t = *peer_io.torrent_hash();
+        let info_hash: tr_sha1_digest_t = *(*peer_io).torrent_hash();
 //|     TR_ASSERT_MSG(info_hash != tr_sha1_digest_t{}, "read_ia requires an info_hash");
         TR_ASSERT_MSG!(info_hash != tr_sha1_digest_t::default(), b"read_ia requires an info_hash");
 //|
 //|     static auto constexpr BufSize = std::size(VC) + sizeof(crypto_select_) + sizeof(pad_d_len_) + HandshakeSize;
         const BufSize: usize = tr_handshake::VC.len() + std::mem::size_of::<u32>() + std::mem::size_of::<u16>() + tr_handshake::HandshakeSize;
 //|     auto outbuf = libtransmission::StackBuffer<BufSize, std::byte>{};
-        let mut outbuf = StackBuffer::<{ BufSize }, u8>::new();
+        let mut outbuf = StackBuffer::<BufSize, u8>::default();
 //|     peer_io->encrypt_init(peer_io->is_incoming(), get_dh(), info_hash);
-        peer_io.encrypt_init(peer_io.is_incoming(), self.get_dh(), &info_hash);
+        (*peer_io).encrypt_init((*peer_io).is_incoming(), (*this).get_dh(), &info_hash);
 //|
 //|     // send VC
 //|     tr_logAddTraceHand(this, "sending vc");
-        // [deviation: handshake.150]
-        tr_logAddTraceHand!(self, b"sending vc".to_vec());
+        tr_logAddTraceHand!(&*this, b"sending vc".to_vec());
 //|     outbuf.add(VC);
         outbuf.add__2(&tr_handshake::VC);
 //|
 //|     /* send crypto_select */
 //|     crypto_select_ = get_crypto_select(encryption_mode_, crypto_provide_);
-        self.crypto_select_ = Self::get_crypto_select(self.encryption_mode_, self.crypto_provide_);
+        (*this).crypto_select_ = Self::get_crypto_select((*this).encryption_mode_, (*this).crypto_provide_);
 //|     if (crypto_select_ != 0U)
 //|     {
-        if self.crypto_select_ != 0 {
+        if (*this).crypto_select_ != 0 {
 //|         tr_logAddTraceHand(this, fmt::format("selecting crypto mode '{}'", crypto_select_));
             // [deviation: handshake.151]
-            tr_logAddTraceHand!(self, bformat!("selecting crypto mode '{}'", self.crypto_select_));
+            tr_logAddTraceHand!(&*this, bformat!("selecting crypto mode '{}'", (*this).crypto_select_));
 //|         outbuf.add_uint32(crypto_select_);
-            outbuf.add_uint32(self.crypto_select_);
+            outbuf.add_uint32((*this).crypto_select_);
 //|     }
 //|     else
         } else {
 //|     {
 //|         tr_logAddTraceHand(this, "peer didn't offer an encryption mode we like.");
-            // [deviation: handshake.150]
-            tr_logAddTraceHand!(self, b"peer didn't offer an encryption mode we like.".to_vec());
+            tr_logAddTraceHand!(&*this, b"peer didn't offer an encryption mode we like.".to_vec());
 //|         return done(false);
-            return self.done(false);
+            return Self::done(this, false);
 //|     }
         }
 //|
 //|     tr_logAddTraceHand(this, "sending pad d");
-        // [deviation: handshake.150]
-        tr_logAddTraceHand!(self, b"sending pad d".to_vec());
+        tr_logAddTraceHand!(&*this, b"sending pad d".to_vec());
 //|
 //|     /* ENCRYPT(VC, crypto_select, len(PadD), PadD
 //|      * PadD is reserved for future extensions to the handshake...
@@ -1668,26 +1671,26 @@ impl tr_handshake {
 //|
 //|     // send it
 //|     peer_io->write(outbuf, false);
-        peer_io.write::<u8>(&mut outbuf, false);
+        (*peer_io).write::<u8>(&mut outbuf, false);
 //|
 //|     /* maybe de-encrypt our connection */
 //|     if (crypto_select_ == CryptoProvidePlaintext)
 //|     {
-        if self.crypto_select_ == tr_handshake::CryptoProvidePlaintext {
+        if (*this).crypto_select_ == tr_handshake::CryptoProvidePlaintext {
 //|         TR_ASSERT(std::empty(outbuf));
             TR_ASSERT!(outbuf.empty());
 //|
 //|         // All future communications will use ENCRYPT2()
 //|         peer_io->encrypt_disable();
-            peer_io.encrypt_disable();
+            (*peer_io).encrypt_disable();
 //|         peer_io->decrypt_disable(ia_len_);
-            peer_io.decrypt_disable(self.ia_len_ as usize);
+            (*peer_io).decrypt_disable((*this).ia_len_ as usize);
 //|     }
         }
 //|
 //|     /* now await the handshake */
 //|     set_state(State::AwaitingHandshake);
-        self.set_state(tr_handshake__State::AwaitingHandshake);
+        (*this).set_state(tr_handshake__State::AwaitingHandshake);
 //|     return ReadState::Now;
         return ReadState::Now;
 //| }
@@ -1700,15 +1703,15 @@ impl tr_handshake {
 //| {
     fn can_read(peer_io: *mut tr_peerIo, vhandshake: *mut c_void, piece: &mut usize) -> ReadState {
 //|     auto* handshake = static_cast<tr_handshake*>(vhandshake);
-        let handshake: *mut tr_handshake = vhandshake as *mut tr_handshake;
+        let mut handshake: *mut tr_handshake = vhandshake as *mut tr_handshake;
 //|
 //|     /* no piece data in handshake */
 //|     *piece = 0;
         *piece = 0;
 //|
 //|     tr_logAddTraceHand(handshake, fmt::format("handling can_read; state is [{}]", handshake->state_string()));
-        // SAFETY: vhandshake is the handshake registered by the ctor, alive while the callbacks are set; peer_io is the live io calling us
         // [deviation: handshake.151]
+        // SAFETY: vhandshake is the handshake registered by the ctor, alive while the callbacks are set; peer_io is the live io calling us
         unsafe { tr_logAddTraceHand!(&*handshake, bformat!("handling can_read; state is [{}]", shim::B((*handshake).state_string__2()))); }
 //|
 //|     auto ret = ReadState::Now;
@@ -1724,7 +1727,7 @@ impl tr_handshake {
                 tr_handshake__State::AwaitingHandshake => {
 //|             ret = handshake->read_handshake(peer_io);
                     // SAFETY: handshake is the live handshake from the callback, and peer_io is the live io; both outlive this call, as upstream
-                    ret = unsafe { (*handshake).read_handshake(&mut *peer_io) };
+                    ret = unsafe { Self::read_handshake(handshake, peer_io) };
 //|             break;
                 }
 //|
@@ -1732,7 +1735,7 @@ impl tr_handshake {
                 tr_handshake__State::AwaitingPeerId => {
 //|             ret = handshake->read_peer_id(peer_io);
                     // SAFETY: handshake is the live handshake from the callback, and peer_io is the live io; both outlive this call, as upstream
-                    ret = unsafe { (*handshake).read_peer_id(&mut *peer_io) };
+                    ret = unsafe { Self::read_peer_id(handshake, peer_io) };
 //|             break;
                 }
 //|
@@ -1740,7 +1743,7 @@ impl tr_handshake {
                 tr_handshake__State::AwaitingYa => {
 //|             ret = handshake->read_ya(peer_io);
                     // SAFETY: handshake is the live handshake from the callback, and peer_io is the live io; both outlive this call, as upstream
-                    ret = unsafe { (*handshake).read_ya(&mut *peer_io) };
+                    ret = unsafe { Self::read_ya(handshake, peer_io) };
 //|             break;
                 }
 //|
@@ -1748,7 +1751,7 @@ impl tr_handshake {
                 tr_handshake__State::AwaitingPadA => {
 //|             ret = handshake->read_pad_a(peer_io);
                     // SAFETY: handshake is the live handshake from the callback, and peer_io is the live io; both outlive this call, as upstream
-                    ret = unsafe { (*handshake).read_pad_a(&mut *peer_io) };
+                    ret = unsafe { Self::read_pad_a(handshake, peer_io) };
 //|             break;
                 }
 //|
@@ -1756,7 +1759,7 @@ impl tr_handshake {
                 tr_handshake__State::AwaitingCryptoProvide => {
 //|             ret = handshake->read_crypto_provide(peer_io);
                     // SAFETY: handshake is the live handshake from the callback, and peer_io is the live io; both outlive this call, as upstream
-                    ret = unsafe { (*handshake).read_crypto_provide(&mut *peer_io) };
+                    ret = unsafe { Self::read_crypto_provide(handshake, peer_io) };
 //|             break;
                 }
 //|
@@ -1764,7 +1767,7 @@ impl tr_handshake {
                 tr_handshake__State::AwaitingPadC => {
 //|             ret = handshake->read_pad_c(peer_io);
                     // SAFETY: handshake is the live handshake from the callback, and peer_io is the live io; both outlive this call, as upstream
-                    ret = unsafe { (*handshake).read_pad_c(&mut *peer_io) };
+                    ret = unsafe { Self::read_pad_c(handshake, peer_io) };
 //|             break;
                 }
 //|
@@ -1772,7 +1775,7 @@ impl tr_handshake {
                 tr_handshake__State::AwaitingIa => {
 //|             ret = handshake->read_ia(peer_io);
                     // SAFETY: handshake is the live handshake from the callback, and peer_io is the live io; both outlive this call, as upstream
-                    ret = unsafe { (*handshake).read_ia(&mut *peer_io) };
+                    ret = unsafe { Self::read_ia(handshake, peer_io) };
 //|             break;
                 }
 //|
@@ -1780,7 +1783,7 @@ impl tr_handshake {
                 tr_handshake__State::AwaitingYb => {
 //|             ret = handshake->read_yb(peer_io);
                     // SAFETY: handshake is the live handshake from the callback, and peer_io is the live io; both outlive this call, as upstream
-                    ret = unsafe { (*handshake).read_yb(&mut *peer_io) };
+                    ret = unsafe { Self::read_yb(handshake, peer_io) };
 //|             break;
                 }
 //|
@@ -1788,7 +1791,7 @@ impl tr_handshake {
                 tr_handshake__State::AwaitingVc => {
 //|             ret = handshake->read_vc(peer_io);
                     // SAFETY: handshake is the live handshake from the callback, and peer_io is the live io; both outlive this call, as upstream
-                    ret = unsafe { (*handshake).read_vc(&mut *peer_io) };
+                    ret = unsafe { Self::read_vc(handshake, peer_io) };
 //|             break;
                 }
 //|
@@ -1796,7 +1799,7 @@ impl tr_handshake {
                 tr_handshake__State::AwaitingCryptoSelect => {
 //|             ret = handshake->read_crypto_select(peer_io);
                     // SAFETY: handshake is the live handshake from the callback, and peer_io is the live io; both outlive this call, as upstream
-                    ret = unsafe { (*handshake).read_crypto_select(&mut *peer_io) };
+                    ret = unsafe { Self::read_crypto_select(handshake, peer_io) };
 //|             break;
                 }
 //|
@@ -1804,15 +1807,15 @@ impl tr_handshake {
                 tr_handshake__State::AwaitingPadD => {
 //|             ret = handshake->read_pad_d(peer_io);
                     // SAFETY: handshake is the live handshake from the callback, and peer_io is the live io; both outlive this call, as upstream
-                    ret = unsafe { (*handshake).read_pad_d(&mut *peer_io) };
+                    ret = unsafe { Self::read_pad_d(handshake, peer_io) };
 //|             break;
                 }
 //|
 //|         default:
                 _ => {
 //|             TR_ASSERT_MSG(false, fmt::format("unhandled handshake state {:d}", static_cast<int>(handshake->state())));
-                    // SAFETY: as above
                     // [deviation: handshake.151]
+                    // SAFETY: as above
                     TR_ASSERT_MSG!(false, &bformat!("unhandled handshake state {}", unsafe { (*handshake).state() }.0 as i32));
 //|             return ReadState::Err;
                     return ReadState::Err;
@@ -1832,7 +1835,7 @@ impl tr_handshake {
 //| {
     fn on_error(io: *mut tr_peerIo, error: &tr_error, vhandshake: *mut c_void) {
 //|     auto* handshake = static_cast<tr_handshake*>(vhandshake);
-        let handshake: *mut tr_handshake = vhandshake as *mut tr_handshake;
+        let mut handshake: *mut tr_handshake = vhandshake as *mut tr_handshake;
         // SAFETY: vhandshake is the handshake registered by the ctor and io is the live io calling us; every use re-derives a short-lived reference from the raw pointers (D-080)
         unsafe {
 //|
@@ -1852,7 +1855,7 @@ impl tr_handshake {
             // [deviation: handshake.151]
             tr_logAddTraceHand!(&*handshake, bformat!("handshake socket err: {} ({})", shim::B(error.message()), error.code()));
 //|         handshake->done(false);
-            (*handshake).done(false);
+            Self::done(handshake, false);
 //|     };
         };
 //|
@@ -1882,7 +1885,6 @@ impl tr_handshake {
 //|         {
             if (*io).reconnect() {
 //|             tr_logAddTraceHand(handshake, "uTP connection failed, trying TCP...");
-                // [deviation: handshake.150]
                 tr_logAddTraceHand!(&*handshake, b"uTP connection failed, trying TCP...".to_vec());
 //|             if (handshake->encryption_mode_ != TR_CLEAR_PREFERRED)
 //|             {
@@ -1916,7 +1918,6 @@ impl tr_handshake {
 //|     {
         if (*handshake).is_state(tr_handshake__State::AwaitingYb) && (*handshake).encryption_mode_ != TR_ENCRYPTION_REQUIRED && (*io).reconnect() {
 //|         tr_logAddTraceHand(handshake, "MSE handshake failed, trying plaintext...");
-            // [deviation: handshake.150]
             tr_logAddTraceHand!(&*handshake, b"MSE handshake failed, trying plaintext...".to_vec());
 //|         retry_plain();
             retry_plain();
@@ -1995,7 +1996,7 @@ impl tr_handshake {
 impl tr_handshake {
     fn send_handshake(&mut self, io: &mut tr_peerIo) -> bool {
 //|     auto msg = libtransmission::StackBuffer<HandshakeSize, std::byte>{};
-        let mut msg = StackBuffer::<{ tr_handshake::HandshakeSize }, u8>::new();
+        let mut msg = StackBuffer::<{ tr_handshake::HandshakeSize }, u8>::default();
 //|     if (!build_handshake_message(io, msg))
         if !self.build_handshake_message(io, &mut msg) {
 //|     {
@@ -2108,12 +2109,13 @@ impl tr_handshake {
 //| bool tr_handshake::fire_done(bool is_connected)
 //| {
 impl tr_handshake {
-    fn fire_done(&mut self, is_connected: bool) -> bool {
+    // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
+    unsafe fn fire_done(this: *mut Self, is_connected: bool) -> bool {
 //|     peer_io_->clear_callbacks();
-        // SAFETY: peer_io_ is alive for as long as this handshake, as in upstream
-        unsafe { (*self.peer_io_.get()).clear_callbacks(); }
+        // SAFETY: this is the live handshake and peer_io_ is alive for as long as it; no reference to either is held across the on_done call (D-075(e))
+        unsafe { (*(*this).peer_io_.get()).clear_callbacks(); }
 //|     maybe_recycle_dh();
-        self.maybe_recycle_dh();
+        (*this).maybe_recycle_dh();
 //|
 //|     if (!on_done_)
 //|     {
@@ -2129,22 +2131,22 @@ impl tr_handshake {
         // [deviation: handshake.154]
         let mut cb: tr_handshake__DoneFunc = Box::new(|_: &tr_handshake__Result| false);
 //|     std::swap(cb, on_done_);
-        std::mem::swap(&mut cb, &mut self.on_done_);
+        std::mem::swap(&mut cb, &mut (*this).on_done_);
 //|
 //|     return (cb)(Result{ peer_io_, peer_id_, have_read_anything_from_peer_, is_connected });
-        return (cb)(&tr_handshake__Result { io: self.peer_io_.clone(), peer_id: self.peer_id_, read_anything_from_peer: self.have_read_anything_from_peer_, is_connected: is_connected });
+        return (cb)(&tr_handshake__Result { io: (*this).peer_io_.clone(), peer_id: (*this).peer_id_, read_anything_from_peer: (*this).have_read_anything_from_peer_, is_connected: is_connected });
 //| }
     } }
 //|
 //| void tr_handshake::fire_timer()
 //| {
 impl tr_handshake {
-    fn fire_timer(&mut self) {
+    // SAFETY: caller passes the live handshake (and io) from the can_read/on_error/timer callbacks; no `&mut` to them is held across the on_done callback (D-075(e), handshake.201)
+    unsafe fn fire_timer(this: *mut Self) {
 //|     tr_logAddTraceHand(this, "timer expired");
-        // [deviation: handshake.150]
-        tr_logAddTraceHand!(self, b"timer expired".to_vec());
+        tr_logAddTraceHand!(&*this, b"timer expired".to_vec());
 //|     fire_done(false);
-        self.fire_done(false);
+        Self::fire_done(this, false);
 //| }
     } }
 //|
@@ -2256,7 +2258,7 @@ impl tr_handshake {
             // [deviation: handshake.155]
             (*this_ptr).timeout_timer_ = (*mediator).timer_maker().create__2(Box::new(move || {
                 // SAFETY: the timer is owned by the handshake, so the handshake is alive whenever it fires
-                unsafe { (*this_ptr).fire_timer(); }
+                unsafe { tr_handshake::fire_timer(this_ptr); }
             }));
 //|     timeout_timer_->start_single_shot(HandshakeTimeoutSec);
             (*this_ptr).timeout_timer_.as_mut().unwrap().start_single_shot(milliseconds::from(Self::HandshakeTimeoutSec));
@@ -2283,7 +2285,6 @@ impl tr_handshake {
             else {
 //|     {
 //|         tr_logAddTraceHand(this, "sending plain handshake");
-                // [deviation: handshake.150]
                 tr_logAddTraceHand!(&*this_ptr, b"sending plain handshake".to_vec());
 //|         send_handshake(peer_io_.get());
                 (*this_ptr).send_handshake(&mut *io_ptr);
