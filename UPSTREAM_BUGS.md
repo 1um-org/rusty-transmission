@@ -45,3 +45,12 @@ Append-only list of bugs or undefined-behaviour sites found in upstream Transmis
 - why-bug: With key_length == 0 the modulo is a division by zero (undefined behaviour in C++); with a too-short key the read is out of bounds. Callers are not checked here.
 - translated-as: panics
 - status: open
+
+## UB-crypto_utils-001
+- upstream: libtransmission/crypto-utils.h:267
+- rust: crates/libtransmission/src/crypto_utils.rs   (anchor: `// [upstream-bug: UB-crypto_utils-001]`)
+- kind: logic
+- what: tr_rand_int(0) computes upper_bound - 1 on an unsigned type, wrapping to T::MAX, and returns a value over the whole range.
+- why-bug: The documented range [0...upper_bound) is empty for 0; callers such as peer-mgr.cc:2184 may pass 0.
+- translated-as: faithful behaviour
+- status: open
