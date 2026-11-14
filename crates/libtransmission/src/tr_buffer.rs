@@ -249,8 +249,10 @@ pub trait BufferReader<value_type: Copy + PartialEq + Default> {
         unsafe { self.begin().add(self.size()) }
     }
     // [deviation: tr_buffer.002]
-    fn starts_with<T: AsRef<[u8]> + ?Sized>(&self, needle: &T) -> bool {
-        // [gap: std::size/std::data of a generic contiguous container; bound AsRef<[u8]>]
+    fn starts_with<T: AsRef<[u8]> + ?Sized>(&self, needle: &T) -> bool
+    where
+        Self: Sized,
+    {
         let needle_bytes: &[u8] = needle.as_ref();
         let n_bytes = needle_bytes.len();
         let needle_begin = needle_bytes.as_ptr() as *const value_type;
@@ -541,13 +543,18 @@ pub trait BufferWriter<value_type: Copy + PartialEq + Default> {
         self.commit_space(span_len);
     }
 
-    fn add__2<ContiguousContainer: AsRef<[u8]>>(&mut self, container: &ContiguousContainer) {
-        // [gap: std::data/std::size of a generic contiguous container; bound AsRef<[u8]>]
+    fn add__2<ContiguousContainer: AsRef<[u8]>>(&mut self, container: &ContiguousContainer)
+    where
+        Self: Sized,
+    {
         let bytes: &[u8] = container.as_ref();
         self.add(bytes.as_ptr() as *const c_void, bytes.len());
     }
 
-    fn push_back<OneByteType>(&mut self, ch: OneByteType) {
+    fn push_back<OneByteType>(&mut self, ch: OneByteType)
+    where
+        Self: Sized,
+    {
         self.add(&ch as *const OneByteType as *const c_void, 1);
     }
 
@@ -590,14 +597,14 @@ pub trait BufferWriter<value_type: Copy + PartialEq + Default> {
         match addr.r#type {
             TR_AF_INET => {
                 // SAFETY: the union holds addr4 when the type is TR_AF_INET
-                let s_addr = unsafe { addr.addr.addr4.s_addr };
-                self.add(&s_addr as *const _ as *const c_void, std::mem::size_of_val(&s_addr));
+                let s_addr = unsafe { std::ptr::addr_of!(addr.addr.addr4.s_addr) };
+                self.add(s_addr as *const c_void, std::mem::size_of::<u32>());
                 // [no-equivalent: trailing break; the match arm ends the case]
             }
             TR_AF_INET6 => {
                 // SAFETY: the union holds addr6 when the type is TR_AF_INET6
-                let s6_addr = unsafe { addr.addr.addr6.s6_addr };
-                self.add(&s6_addr as *const _ as *const c_void, std::mem::size_of_val(&s6_addr));
+                let s6_addr = unsafe { std::ptr::addr_of!(addr.addr.addr6.s6_addr) };
+                self.add(s6_addr as *const c_void, std::mem::size_of::<[u8; 16]>());
                 // [no-equivalent: trailing break; the match arm ends the case]
             }
             _ => {

@@ -543,6 +543,7 @@ impl tr_verify_worker {
 //|         auto thread = std::thread(&tr_verify_worker::verify_thread_func, this);
             // SAFETY: the worker outlives its detached thread, as in upstream
             let this = shim::AssertSend(self as *mut tr_verify_worker);
+            // SAFETY: as above; the worker outlives its detached thread, as in upstream
             let thread = std::thread::spawn(move || unsafe { (*this.0).verify_thread_func() });
 //|         verify_thread_id_ = thread.get_id();
             self.verify_thread_id_ = Some(thread.thread().id());

@@ -1023,13 +1023,16 @@ impl tr_dht_impl {
                     // SAFETY: out has room for MaxNodes * CompactLen bytes and r#in points at a live entry
                     unsafe { libc::memcpy(out as *mut c_void, std::ptr::addr_of!((*r#in).sin_addr) as *const c_void, CompactAddrLen) };
 //|                 out += CompactAddrLen;
+                    // SAFETY: out has room for MaxNodes * CompactLen bytes, as above; out stays inside that buffer
                     out = unsafe { out.add(CompactAddrLen) };
 //|                 memcpy(out, &in->sin_port, PortLen); // saved in network byte order
                     // SAFETY: as above; the port is saved in network byte order
                     unsafe { libc::memcpy(out as *mut c_void, std::ptr::addr_of!((*r#in).sin_port) as *const c_void, PortLen) };
 //|                 out += PortLen;
+                    // SAFETY: as above; the port bytes stay inside the output buffer
                     out = unsafe { out.add(PortLen) };
 //|             }
+                    // SAFETY: r#in steps through the live entries of the input array; the loop bound keeps it in range
                     r#in = unsafe { r#in.add(1) };
                 }
             }
@@ -1058,13 +1061,16 @@ impl tr_dht_impl {
                     // SAFETY: out6 has room for MaxNodes * Compact6Len bytes and r#in points at a live entry
                     unsafe { libc::memcpy(out6 as *mut c_void, std::ptr::addr_of!((*r#in).sin6_addr) as *const c_void, Compact6AddrLen) };
 //|                 out6 += Compact6AddrLen;
+                    // SAFETY: out6 has room for MaxNodes * Compact6Len bytes, as above; out6 stays inside that buffer
                     out6 = unsafe { out6.add(Compact6AddrLen) };
 //|                 memcpy(out6, &in->sin6_port, PortLen); // saved in network byte order
                     // SAFETY: as above; the port is saved in network byte order
                     unsafe { libc::memcpy(out6 as *mut c_void, std::ptr::addr_of!((*r#in).sin6_port) as *const c_void, PortLen) };
 //|                 out6 += PortLen;
+                    // SAFETY: as above; the port bytes stay inside the output buffer
                     out6 = unsafe { out6.add(PortLen) };
 //|             }
+                    // SAFETY: r#in steps through the live entries of the input array; the loop bound keeps it in range
                     r#in = unsafe { r#in.add(1) };
                 }
             }

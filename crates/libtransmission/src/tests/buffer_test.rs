@@ -62,7 +62,7 @@ TEST_F!(BufferTest, startsWithInSingleSegment, |this| {
 //|     buf.add(Bang);
     buf.add__2(&Bang);
 //|     EXPECT_FALSE(buf.starts_with("Hello!"));
-    EXPECT_FALSE!(buf.starts_with(b"Hello!"));
+    EXPECT_FALSE!(buf.starts_with(b"Hello!\0"));
 //|     EXPECT_TRUE(buf.starts_with(Hello));
     EXPECT_TRUE!(buf.starts_with(Hello));
 //|     EXPECT_TRUE(buf.starts_with("Hello, Worl"sv));
@@ -106,7 +106,7 @@ TEST_F!(BufferTest, startsWithInMultiSegment, |this| {
 //|     buf->add(Buffer{ Bang });
     buf.as_mut().unwrap().add__2(&Buffer::new__2(&Bang));
 //|     EXPECT_FALSE(buf->starts_with("Hello!"));
-    EXPECT_FALSE!(buf.as_ref().unwrap().starts_with(b"Hello!"));
+    EXPECT_FALSE!(buf.as_ref().unwrap().starts_with(b"Hello!\0"));
 //|     EXPECT_TRUE(buf->starts_with(Hello));
     EXPECT_TRUE!(buf.as_ref().unwrap().starts_with(Hello));
 //|     EXPECT_TRUE(buf->starts_with("Hello, Worl"sv));

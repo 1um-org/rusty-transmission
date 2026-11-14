@@ -173,6 +173,7 @@ impl INotifyWatchdir {
                 __!(b"Couldn't watch '{path}': {error} ({error_code})"),
                 &[
                     ("path", &B(self.base.dirname()) as &dyn std::fmt::Display),
+                    // SAFETY: tr_strerror returns a valid NUL-terminated string; cstr_to_sv only reads it
                     ("error", &B(unsafe { cstr_to_sv(tr_strerror(error_code)) }) as &dyn std::fmt::Display),
                     ("error_code", &error_code as &dyn std::fmt::Display),
                 ]
@@ -202,6 +203,7 @@ impl INotifyWatchdir {
                 __!(b"Couldn't watch '{path}': {error} ({error_code})"),
                 &[
                     ("path", &B(self.base.dirname()) as &dyn std::fmt::Display),
+                    // SAFETY: tr_strerror returns a valid NUL-terminated string; cstr_to_sv only reads it
                     ("error", &B(unsafe { cstr_to_sv(tr_strerror(error_code)) }) as &dyn std::fmt::Display),
                     ("error_code", &error_code as &dyn std::fmt::Display),
                 ]
@@ -231,6 +233,7 @@ impl INotifyWatchdir {
                 __!(b"Couldn't watch '{path}': {error} ({error_code})"),
                 &[
                     ("path", &B(self.base.dirname()) as &dyn std::fmt::Display),
+                    // SAFETY: tr_strerror returns a valid NUL-terminated string; cstr_to_sv only reads it
                     ("error", &B(unsafe { cstr_to_sv(tr_strerror(error_code)) }) as &dyn std::fmt::Display),
                     ("error_code", &error_code as &dyn std::fmt::Display),
                 ]
@@ -296,6 +299,7 @@ impl INotifyWatchdir {
                 tr_logAddError!(shim::fmt_runtime(
                     __!(b"Couldn't read event: {error} ({error_code})"),
                     &[
+                        // SAFETY: tr_strerror returns a valid NUL-terminated string; cstr_to_sv only reads it
                         ("error", &B(unsafe { cstr_to_sv(tr_strerror(error_code)) }) as &dyn std::fmt::Display),
                         ("error_code", &error_code as &dyn std::fmt::Display),
                     ]
@@ -354,6 +358,7 @@ impl INotifyWatchdir {
                 tr_logAddError!(shim::fmt_runtime(
                     __!(b"Couldn't read filename: {error} ({error_code})"),
                     &[
+                        // SAFETY: tr_strerror returns a valid NUL-terminated string; cstr_to_sv only reads it
                         ("error", &B(unsafe { cstr_to_sv(tr_strerror(error_code)) }) as &dyn std::fmt::Display),
                         ("error_code", &error_code as &dyn std::fmt::Display),
                     ]

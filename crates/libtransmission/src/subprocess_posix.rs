@@ -52,7 +52,7 @@ use crate::utils::*;
 // [no-equivalent: anonymous namespace; items are private]
 //| void handle_sigchld(int /*i*/)
 //| {
-extern "C" fn handle_sigchld(_: i32) {
+unsafe extern "C" fn handle_sigchld(_: i32) {
 //|     for (;;)
 //|     {
 loop {
@@ -84,7 +84,8 @@ fn set_system_error(error: Option<&mut tr_error>, code: i32, what: &[u8]) {
 if error.is_some() {
 //|         error->set(code, fmt::format("{:s} failed: {:s} ({:d})", what, tr_strerror(code), code));
 // SAFETY: tr_strerror returns a NUL-terminated string.
-error.unwrap().set(code, bformat!("{} failed: {} ({})", B(what), B(unsafe { cstr_to_sv(tr_strerror(code)) }), code));
+let strerror_text = unsafe { cstr_to_sv(tr_strerror(code)) };
+error.unwrap().set(code, bformat!("{} failed: {} ({})", B(what), B(strerror_text), code));
 //|     }
 }
 //| }

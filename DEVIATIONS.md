@@ -436,3 +436,31 @@ DEV ip_cache_test.005 | crates/libtransmission/src/tests/ip_cache_test.rs | 0 | 
 DEV ip_cache_test.006 | crates/libtransmission/src/tests/ip_cache_test.rs | 0 | test | upstream/tests/libtransmission/ip-cache-test.cc:233 | the FetchResponse aggregate has no error field; the 3rd member is primary_ip (empty), as upstream passes std::string{}.
 DEV ip_cache_test.007 | crates/libtransmission/src/tests/ip_cache_test.rs | 0 | compile | upstream/tests/libtransmission/ip-cache-test.cc:128 | std::size(array) is the array length, written as .len() (std::size is not in the shim).
 DEV web.023 | crates/libtransmission/src/web.rs | 0 | compile | libtransmission/web.cc:219 | the curl thread id is published in a OnceLock written by the thread itself, and the TR_ASSERTs read it; they no longer read curl_thread, which ~Impl takes while the thread may still run (the unwrap on None panicked the curl thread).
+DEV web.024 | crates/libtransmission/src/web.rs | 1797 | compile | libtransmission/web.cc:674, 727 | curlThreadFunc and resumePausedTasks take the Impl as *mut (RULEBOOK 1.4 item 38) so the curl thread never holds a whole-object &mut; each access is a short reborrow or a place expression, and no reference into the paused map is kept across curl_easy_pause.
+DEV web.025 | crates/libtransmission/src/web.rs | 664 | compile | libtransmission/web.cc:839 | tasks_mutex_ is boxed so the mutex has an address outside the Impl; every lock is taken through a raw pointer to it, so a guard does not borrow the Impl and no &mut Impl covers the lock memory.
+CORRECTION web.011 | the lock guard is taken through a raw pointer to the boxed tasks_mutex_ (web.025), not a raw reborrow of self; the guard no longer borrows self.
+CORRECTION web.017 | remove_task and timeout_task now return the removed task, and the caller drops it after its &mut self call has ended, so that Task::drop never writes the Impl through a second live &mut (R17 R-8). The drop therefore runs after the tasks_mutex_ guard is released; the maps it touches are used only on the curl thread.
+CORRECTION web.019 | the lock is taken through a raw pointer to the boxed tasks_mutex_ (web.025); the raw reborrow of self is removed.
+CORRECTION web.020 | the queue is walked by index, re-deriving the element through the list pointer on every step; the pop-one-at-a-time form was not used because moving a Task would move the address that CURLOPT_PRIVATE holds.
+WITHDRAWN web.012 | Task::new takes the Impl as &mut self directly, so no raw reborrow is needed and the tag is removed (R17 R-3).
+CORRECTION web.001 | path is crates/libtransmission/src/web.rs (parts reassembled, D-059); the line is informational.
+CORRECTION web.002 | path is crates/libtransmission/src/web.rs (parts reassembled, D-059); the line is informational.
+CORRECTION web.003 | path is crates/libtransmission/src/web.rs (parts reassembled, D-059); the line is informational.
+CORRECTION web.004 | path is crates/libtransmission/src/web.rs (parts reassembled, D-059); the line is informational.
+CORRECTION web.005 | path is crates/libtransmission/src/web.rs (parts reassembled, D-059); the line is informational.
+CORRECTION web.006 | path is crates/libtransmission/src/web.rs (parts reassembled, D-059); the line is informational.
+CORRECTION web.007 | path is crates/libtransmission/src/web.rs (parts reassembled, D-059); the line is informational.
+CORRECTION web.008 | path is crates/libtransmission/src/web.rs (parts reassembled, D-059); the line is informational.
+CORRECTION web.009 | path is crates/libtransmission/src/web.rs (parts reassembled, D-059); the line is informational.
+CORRECTION web.010 | path is crates/libtransmission/src/web.rs (parts reassembled, D-059); the line is informational.
+CORRECTION web.013 | path is crates/libtransmission/src/web.rs (parts reassembled, D-059); the line is informational.
+CORRECTION web.014 | path is crates/libtransmission/src/web.rs (parts reassembled, D-059); the line is informational.
+CORRECTION web.015 | path is crates/libtransmission/src/web.rs (parts reassembled, D-059); the line is informational.
+CORRECTION web.016 | path is crates/libtransmission/src/web.rs (parts reassembled, D-059); the line is informational.
+CORRECTION web.018 | path is crates/libtransmission/src/web.rs (parts reassembled, D-059); the line is informational.
+DEV ip_cache.014 | crates/libtransmission/src/ip_cache.rs | 791 | replaced-library | libtransmission/ip-cache.cc:302 | fmt::format of the source-address failure message becomes bformat! with B-wrapped args (as ip_cache.001)
+DEV ip_cache.015 | crates/libtransmission/src/ip_cache.rs | 908 | compile | libtransmission/ip-cache.cc:372 | unset_global_addr's body takes the global mutex and array as explicit fields, so unset_addr can keep its source guard without a whole-struct &mut (ip_cache.011)
+DEV subprocess_test.002 | crates/libtransmission/src/tests/subprocess_test.rs | 88 | replaced-library | upstream/tests/libtransmission/subprocess-test.cc:74 | std::ifstream and std::getline replaced by File + BufReader helpers (ifstream_open, getline)
+CORRECTION ip_cache.011 | unset_addr no longer uses a raw-pointer guard and a whole-struct &mut; the global side goes through ip_cache.015 with its fields passed explicitly (RF3a-2)
+CORRECTION ip_cache.013 | the object is built with shim::SharedPtr::from_box (D-065, RULEBOOK 1.4 item 3); weak_this is set as make_shared_esft did (RF3a-2)
+CORRECTION ip_cache_test.003 | settings_bind_addr takes &mut self in the trait and in the test mocks: upstream is non-const (ip-cache.h:48) (RF3a-2)

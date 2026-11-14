@@ -547,6 +547,7 @@ impl tr_lpd_impl {
         // SAFETY: this_ptr is live; init() only touches the object through this pointer during construction.
         if !(unsafe { (*this_ptr).init(event_base) }) {
 //|             return;
+            // SAFETY: this_ptr is the box allocation made above; init() has returned, so the box takes ownership back
             return unsafe { Box::from_raw(this_ptr) };
 //|         }
         }

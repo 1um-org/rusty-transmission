@@ -369,6 +369,7 @@ fn save(filename: &[u8], ranges: *const address_range_t, n_ranges: usize) {
 //|     {
     // SAFETY: ranges points to n_ranges initialised address ranges, as the caller passes them
     let write_failed = out.write_all(BinContentsPrefix).is_err()
+        // SAFETY: as above; the slice covers the n_ranges initialised address ranges
         || out.write_all(unsafe { shim::slice_from_raw_parts(ranges as *const u8, n_ranges * std::mem::size_of::<address_range_t>()) }).is_err();
     if write_failed {
 //|         tr_logAddWarn(

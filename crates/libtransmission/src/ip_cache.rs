@@ -62,21 +62,28 @@ use crate::web::*;
 // [no-equivalent: destructor is implicit]
 //|
 //|         virtual void fetch(tr_web::FetchOptions&& /* options */)
+// [no-equivalent: trait member; body in trait tr_ip_cache__Mediator at class end]
 //|         {
+// [no-equivalent: trait member; body in trait tr_ip_cache__Mediator at class end]
 //|         }
+// [no-equivalent: trait member; body in trait tr_ip_cache__Mediator at class end]
 //|
+// [no-equivalent: trait member; body in trait tr_ip_cache__Mediator at class end]
 //|         [[nodiscard]] virtual std::string_view settings_bind_addr(tr_address_type /* type */)
+// [no-equivalent: trait member; body in trait tr_ip_cache__Mediator at class end]
 //|         {
+// [no-equivalent: trait member; body in trait tr_ip_cache__Mediator at class end]
 //|             return {};
-// [no-equivalent: body emitted in trait tr_ip_cache__Mediator at class end]
+// [no-equivalent: trait member; body in trait tr_ip_cache__Mediator at class end]
 //|         }
+// [no-equivalent: trait member; body in trait tr_ip_cache__Mediator at class end]
 //|
 //|         [[nodiscard]] virtual libtransmission::TimerMaker& timer_maker() = 0;
 // [no-equivalent: pure virtual declaration; see trait tr_ip_cache__Mediator below]
 //|     };
 pub trait tr_ip_cache__Mediator {
     fn fetch(&mut self, options: tr_web__FetchOptions) {}
-    fn settings_bind_addr(&self, r#type: tr_address_type) -> &[u8] {
+    fn settings_bind_addr(&mut self, r#type: tr_address_type) -> &[u8] {
         &[]
     }
     fn timer_maker(&mut self) -> &mut dyn TimerMaker;
@@ -208,7 +215,7 @@ impl tr_ip_cache__is_updating_t {
 //|     };
 #[repr(transparent)]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
-struct tr_ip_cache__is_updating_t(u8);
+pub struct tr_ip_cache__is_updating_t(pub u8);
 //|     array_ip_t<is_updating_t> is_updating_ = {};
 // [no-equivalent: field; see struct tr_ip_cache below]
 //|
@@ -238,19 +245,20 @@ struct tr_ip_cache__is_updating_t(u8);
 //|     array_ip_t<size_t> ix_service_ = {};
 // [no-equivalent: field; see struct tr_ip_cache below]
 //| };
+// [gap: drop order]
 #[repr(C)]
 pub struct tr_ip_cache {
-    weak_this: WeakPtr<tr_ip_cache>,
-    mediator_: *mut (dyn tr_ip_cache__Mediator + 'static),
-    is_updating_: tr_ip_cache__array_ip_t<tr_ip_cache__is_updating_t>,
-    global_addr_mutex_: tr_ip_cache__array_ip_t<SharedMutex>,
-    global_addr_: tr_ip_cache__array_ip_t<Option<tr_address>>,
-    source_addr_mutex_: tr_ip_cache__array_ip_t<SharedMutex>,
-    source_addr_: tr_ip_cache__array_ip_t<Option<tr_address>>,
-    source_addr_checked_: tr_ip_cache__array_ip_t<bool>,
-    upkeep_timers_: tr_ip_cache__array_ip_t<Option<Box<dyn Timer>>>,
-    has_ip_protocol_: tr_ip_cache__array_ip_t<bool>,
     ix_service_: tr_ip_cache__array_ip_t<usize>,
+    has_ip_protocol_: tr_ip_cache__array_ip_t<bool>,
+    upkeep_timers_: tr_ip_cache__array_ip_t<Option<Box<dyn Timer>>>,
+    source_addr_checked_: tr_ip_cache__array_ip_t<bool>,
+    source_addr_: tr_ip_cache__array_ip_t<Option<tr_address>>,
+    source_addr_mutex_: tr_ip_cache__array_ip_t<SharedMutex>,
+    global_addr_: tr_ip_cache__array_ip_t<Option<tr_address>>,
+    global_addr_mutex_: tr_ip_cache__array_ip_t<SharedMutex>,
+    is_updating_: tr_ip_cache__array_ip_t<tr_ip_cache__is_updating_t>,
+    mediator_: *mut (dyn tr_ip_cache__Mediator + 'static),
+    weak_this: WeakPtr<tr_ip_cache>,
 }
 
 //@ upstream: libtransmission/ip-cache.cc
@@ -292,7 +300,6 @@ use libc;
 //|
 //| #include <fmt/format.h>
 // [no-equivalent: replaced library fmt]
-use crate::shim::*;
 //|
 //| #include "libtransmission/ip-cache.h"
 // [no-equivalent: header of this module is in the same file]
@@ -482,8 +489,7 @@ impl EnableSharedFromThis for tr_ip_cache {
 impl tr_ip_cache {
 fn new(mediator_in: &mut dyn tr_ip_cache__Mediator) -> SharedPtr<Self> {
 // [deviation: ip_cache.013]
-// SAFETY: sp owns the heap object (make_shared_esft); this_ptr is its stable address and stays valid while sp is alive; the timer callbacks only run after create() returns the SharedPtr
-let sp = make_shared_esft(tr_ip_cache {
+let sp = SharedPtr::from_box(Box::new(tr_ip_cache {
     weak_this: WeakPtr::new(),
     // SAFETY: the caller keeps the mediator valid for the Impl's lifetime (upstream contract); only the borrow lifetime is erased.
     mediator_: unsafe { std::mem::transmute::<*mut (dyn tr_ip_cache__Mediator), *mut (dyn tr_ip_cache__Mediator + 'static)>(mediator_in as *mut dyn tr_ip_cache__Mediator) },
@@ -496,7 +502,10 @@ let sp = make_shared_esft(tr_ip_cache {
     upkeep_timers_: [mediator_in.timer_maker().create(), mediator_in.timer_maker().create()],
     has_ip_protocol_: [true, true],
     ix_service_: Default::default(),
-});
+}));
+// SAFETY: the pointer is fresh and no other reference exists yet (as make_shared_esft)
+unsafe { *(*sp.get()).weak_this_mut() = sp.downgrade() };
+// SAFETY: sp owns the boxed object; this_ptr is its stable address and stays valid while sp is alive; the timer callbacks only run after create() returns the SharedPtr
 let this_ptr: *mut tr_ip_cache = sp.get();
 //|     static_assert(TR_AF_INET == 0);
 const _: () = assert!(TR_AF_INET.0 == 0);
@@ -548,7 +557,7 @@ fn drop(&mut self) {
 //|                                          global_addr_mutex_[TR_AF_INET6],
 //|                                          source_addr_mutex_[TR_AF_INET],
 //|                                          source_addr_mutex_[TR_AF_INET6] };
-// [gap: scoped_lock of four mutexes; shim::lock_all takes two]
+// [gap: scoped_lock of four mutexes; shim::lock_all takes two (shim arity limit)]
 let locks = (self.global_addr_mutex_[TR_AF_INET.0 as usize].lock(), self.global_addr_mutex_[TR_AF_INET6.0 as usize].lock(), self.source_addr_mutex_[TR_AF_INET.0 as usize].lock(), self.source_addr_mutex_[TR_AF_INET6.0 as usize].lock());
 //|
 //|     if (!std::all_of(
@@ -699,7 +708,6 @@ const IPProtocolMap: [tr_web__FetchOptions__IPProtocol; 2] = [tr_web__FetchOptio
 //|         IPQueryServices[type][ix_service],
 //|         [weak = weak_from_this(), type](tr_web::FetchResponse const& response)
 //|         {
-// [gap: weak_from_this copies weak_this; WeakPtr is assumed Clone]
 let weak = self.weak_this.clone();
 let done_func: Box<dyn FnMut(&tr_web__FetchResponse)> = Box::new(move |response: &tr_web__FetchResponse| {
 //|             if (auto const ptr = weak.lock())
@@ -766,8 +774,8 @@ self.set_source_addr(source_addr.as_ref().unwrap());
 //|                 fmt::runtime(_("Successfully updated source {protocol} address to {ip}")),
 //|                 fmt::arg("protocol", protocol),
 //|                 fmt::arg("ip", source_addr->display_name())));
-// [deviation: ip_cache.003]
 let ip_bytes = source_addr.as_ref().unwrap().display_name__2();
+// [deviation: ip_cache.003]
 tr_logAddDebug!(shim::fmt_runtime(__!(b"Successfully updated source {protocol} address to {ip}"), &[("protocol", &B(protocol) as &dyn std::fmt::Display), ("ip", &B(&ip_bytes) as &dyn std::fmt::Display)]).to_vec());
 //|     }
 } else {
@@ -780,6 +788,7 @@ self.unset_addr(r#type);
 self.upkeep_timers_[r#type.0 as usize].as_mut().unwrap().set_interval(milliseconds::from(RetryUpkeepInterval));
 //|
 //|         tr_logAddDebug(fmt::format("Couldn't obtain source {} address: {} ({})", protocol, tr_net_strerror(err), err));
+// [deviation: ip_cache.014]
 tr_logAddDebug!(bformat!("Couldn't obtain source {} address: {} ({})", B(protocol), B(&tr_net_strerror(err)), err));
 //|         if (std::all_of(std::begin(source_addr_checked_), std::end(source_addr_checked_), [](bool u) { return u; }) &&
 //|             std::all_of(std::begin(source_addr_), std::end(source_addr_), std::logical_not{}))
@@ -847,8 +856,8 @@ self.upkeep_timers_[r#type.0 as usize].as_mut().unwrap().set_interval(millisecon
 //|                     fmt::arg("type", protocol),
 //|                     fmt::arg("ip", addr->display_name()),
 //|                     fmt::arg("url", IPQueryServices[type][ix_service])));
-// [deviation: ip_cache.006]
 let ip_bytes = addr.as_ref().unwrap().display_name__2();
+// [deviation: ip_cache.006]
 tr_logAddDebug!(shim::fmt_runtime(__!(b"Successfully updated global {type} address to {ip} using {url}"), &[("type", &B(protocol) as &dyn std::fmt::Display), ("ip", &B(&ip_bytes) as &dyn std::fmt::Display), ("url", &B(IPQueryServices[r#type.0 as usize][self.ix_service_[r#type.0 as usize]]) as &dyn std::fmt::Display)]).to_vec());
 //|         }
 } }
@@ -896,10 +905,17 @@ self.unset_is_updating(r#type);
 //| {
 impl tr_ip_cache {
 fn unset_global_addr(&mut self, r#type: tr_address_type) {
+// [deviation: ip_cache.015]
+Self::unset_global_addr_fields(&self.global_addr_mutex_, &mut self.global_addr_, r#type);
+//| }
+} }
+// [deviation: ip_cache.015]
+impl tr_ip_cache {
+fn unset_global_addr_fields(global_addr_mutex_: &tr_ip_cache__array_ip_t<SharedMutex>, global_addr_: &mut tr_ip_cache__array_ip_t<Option<tr_address>>, r#type: tr_address_type) {
 //|     auto const lock = std::scoped_lock{ global_addr_mutex_[type] };
-let lock = self.global_addr_mutex_[r#type.0 as usize].lock();
+let lock = global_addr_mutex_[r#type.0 as usize].lock();
 //|     global_addr_[type].reset();
-self.global_addr_[r#type.0 as usize] = None;
+global_addr_[r#type.0 as usize] = None;
 //|     tr_logAddTrace(fmt::format("Unset {} global address cache", tr_ip_protocol_to_sv(type)));
 // [deviation: ip_cache.008]
 tr_logAddTrace!(bformat!("Unset {} global address cache", B(tr_ip_protocol_to_sv(r#type))));
@@ -928,11 +944,11 @@ tr_logAddInfo!(bformat!("Cached {} source address {}", B(tr_ip_protocol_to_sv(ad
 //| void tr_ip_cache::unset_addr(tr_address_type type) noexcept
 //| {
 impl tr_ip_cache {
+// [upstream-bug: UB-ip_cache-001]
 fn unset_addr(&mut self, r#type: tr_address_type) {
 //|     auto const lock = std::scoped_lock{ source_addr_mutex_[type] };
 // [deviation: ip_cache.011]
-// SAFETY: the mutex lives inside self and is not moved while locked; the guard is released before this function returns
-let lock = unsafe { &*(&self.source_addr_mutex_[r#type.0 as usize] as *const SharedMutex) }.lock();
+let lock = self.source_addr_mutex_[r#type.0 as usize].lock();
 //|     source_addr_[type].reset();
 self.source_addr_[r#type.0 as usize] = None;
 //|     tr_logAddTrace(fmt::format("Unset {} source address cache", tr_ip_protocol_to_sv(type)));
@@ -942,8 +958,7 @@ tr_logAddTrace!(bformat!("Unset {} source address cache", B(tr_ip_protocol_to_sv
 //|     // No public internet connectivity means no global IP address
 //|     unset_global_addr(type);
 // [deviation: ip_cache.011]
-// SAFETY: the source lock guards only source_addr_*; unset_global_addr touches only global_addr_* under its own lock, as upstream
-unsafe { (*(self as *mut tr_ip_cache)).unset_global_addr(r#type) };
+Self::unset_global_addr_fields(&self.global_addr_mutex_, &mut self.global_addr_, r#type);
 //| }
 } }
 //|

@@ -56,9 +56,9 @@ use super::test_fixtures::*;
 // [no-equivalent: namespace flattened]
 //|
 //| namespace
-// [no-equivalent: namespace flattened]
+// [no-equivalent: anonymous namespace; items are private]
 //| {
-// [no-equivalent: namespace flattened]
+// [no-equivalent: anonymous namespace; items are private]
 //|
 //| std::string getTestProgramPath(std::string_view const filename)
 //| {
@@ -85,16 +85,16 @@ fn getTestProgramPath(filename: &[u8]) -> Vec<u8> {
     return bformat!("{}/{}", B(exe_dir), B(filename));
 //| }
 }
-// [gap: std::ifstream has no rule row; open read-only, is_open() is is_some()]
+// [deviation: subprocess_test.002]
 fn ifstream_open(path: &[u8]) -> Option<BufReader<File>> {
     File::open(OsStr::from_bytes(path)).ok().map(BufReader::new)
 }
-// [gap: std::getline on std::ifstream has no rule row; reads one line without its newline, false when nothing was read]
+// [deviation: subprocess_test.002]
 fn getline(in_: &mut Option<BufReader<File>>, line: &mut Vec<u8>) -> bool {
-    line.clear();
     let Some(reader) = in_.as_mut() else {
         return false;
     };
+    line.clear();
     let mut buf: Vec<u8> = Vec::new();
     match reader.read_until(b'\n', &mut buf) {
         Ok(n) if n > 0 => {
@@ -108,9 +108,9 @@ fn getline(in_: &mut Option<BufReader<File>>, line: &mut Vec<u8>) -> bool {
     }
 }
 //|
-// [no-equivalent: namespace flattened]
+// [no-equivalent: anonymous namespace; items are private]
 //| } // unnamed namespace
-// [no-equivalent: namespace flattened]
+// [no-equivalent: anonymous namespace; items are private]
 //|
 //| class SubprocessTest
 //|     : public ::libtransmission::test::TransmissionTest
@@ -186,14 +186,15 @@ impl SubprocessTest {
     }
 }
 //| };
+#[repr(C)]
 pub struct SubprocessTest {
     pub base: TransmissionTest,
-    sandbox_: Sandbox,
-    arg_dump_args_: Vec<u8>,
-    arg_dump_env_: Vec<u8>,
-    arg_dump_cwd_: Vec<u8>,
-    self_path_: Vec<u8>,
-    param: Vec<u8>,
+    pub(crate) sandbox_: Sandbox,
+    pub(crate) arg_dump_args_: Vec<u8>,
+    pub(crate) arg_dump_env_: Vec<u8>,
+    pub(crate) arg_dump_cwd_: Vec<u8>,
+    pub(crate) self_path_: Vec<u8>,
+    pub(crate) param: Vec<u8>,
 }
 impl Fixture for SubprocessTest {
     fn __new() -> Self {
@@ -231,7 +232,7 @@ TEST_P!(SubprocessTest, SpawnAsyncMissingExec, |this| {
 //|
 //|     auto args = std::array<char const*, 2>{ missing_exe_path.data(), nullptr };
     let missing_exe_path_c = shim::c_str(&missing_exe_path);
-    let args: [*const c_char; 2] = [missing_exe_path_c.as_ptr(), std::ptr::null()];
+    let mut args: [*const c_char; 2] = [missing_exe_path_c.as_ptr(), std::ptr::null()];
 //|
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
@@ -296,7 +297,6 @@ TEST_P!(SubprocessTest, SpawnAsyncArgs, |this| {
 //|     bool const ret = tr_spawn_async(std::data(args), {}, {}, &error);
     let ret: bool = tr_spawn_async(args.as_ptr(), &BTreeMap::new(), b"", Some(&mut error));
 //|     EXPECT_TRUE(ret) << args[0] << ' ' << args[1];
-// [gap: C++ streams char const* arguments as addresses; the failure message shows the path bytes instead]
     EXPECT_TRUE!(ret; B(&this.self_path_), ' ', B(&result_path));
 //|     EXPECT_FALSE(error) << error;
     EXPECT_FALSE!(error.operator_bool(); error);
@@ -307,8 +307,9 @@ TEST_P!(SubprocessTest, SpawnAsyncArgs, |this| {
 //|     auto in = std::ifstream{ result_path, std::ios_base::in };
     let mut in_ = ifstream_open(&result_path);
 //|     EXPECT_TRUE(in.is_open()) << strerror(errno);
-// [gap: strerror(errno) message is rendered through std::io::Error]
-    EXPECT_TRUE!(in_.is_some(); std::io::Error::from_raw_os_error(errno()));
+    // SAFETY: strerror returns a valid NUL-terminated string, read at once
+    let strerror_text = unsafe { cstr_to_sv(libc::strerror(errno()) as *const c_char) };
+    EXPECT_TRUE!(in_.is_some(); B(strerror_text));
 //|
 //|     auto line = std::string{};
     let mut line: Vec<u8> = Vec::new();
@@ -393,7 +394,7 @@ TEST_P!(SubprocessTest, SpawnAsyncEnv, |this| {
     let test_env_key4_c = shim::c_str(&test_env_key4);
     let test_env_key5_c = shim::c_str(&test_env_key5);
     let test_env_key6_c = shim::c_str(&test_env_key6);
-    let args: [*const c_char; 10] = [
+    let mut args: [*const c_char; 10] = [
         self_path_c.as_ptr(),
         result_path_c.as_ptr(),
         arg_dump_env_c.as_ptr(),
@@ -420,10 +421,10 @@ TEST_P!(SubprocessTest, SpawnAsyncEnv, |this| {
     ]);
 //|
 //|     setenv("FOO", "bar", 1 /*true*/); // inherited
-    // SAFETY: the arguments are NUL-terminated literals; setenv copies them and the test is single-threaded here.
+    // SAFETY: the arguments are NUL-terminated literals; setenv copies them. Other test threads are not synchronised here, as upstream.
     unsafe { libc::setenv(c"FOO".as_ptr(), c"bar".as_ptr(), 1) };
 //|     setenv("ZOO", "tar", 1 /*true*/); // overridden
-    // SAFETY: the arguments are NUL-terminated literals; setenv copies them and the test is single-threaded here.
+    // SAFETY: the arguments are NUL-terminated literals; setenv copies them. Other test threads are not synchronised here, as upstream.
     unsafe { libc::setenv(c"ZOO".as_ptr(), c"tar".as_ptr(), 1) };
 //|
 //|     auto error = tr_error{};
@@ -441,8 +442,9 @@ TEST_P!(SubprocessTest, SpawnAsyncEnv, |this| {
 //|     auto in = std::ifstream{ result_path, std::ios_base::in };
     let mut in_ = ifstream_open(&result_path);
 //|     EXPECT_TRUE(in.is_open()) << strerror(errno);
-// [gap: strerror(errno) message is rendered through std::io::Error]
-    EXPECT_TRUE!(in_.is_some(); std::io::Error::from_raw_os_error(errno()));
+    // SAFETY: strerror returns a valid NUL-terminated string, read at once
+    let strerror_text = unsafe { cstr_to_sv(libc::strerror(errno()) as *const c_char) };
+    EXPECT_TRUE!(in_.is_some(); B(strerror_text));
 //|
 //|     auto line = std::string{};
     let mut line: Vec<u8> = Vec::new();
@@ -510,8 +512,9 @@ TEST_P!(SubprocessTest, SpawnAsyncCwdExplicit, |this| {
 //|     auto in = std::ifstream{ result_path, std::ios_base::in };
     let mut in_ = ifstream_open(&result_path);
 //|     EXPECT_TRUE(in.is_open()) << strerror(errno);
-// [gap: strerror(errno) message is rendered through std::io::Error]
-    EXPECT_TRUE!(in_.is_some(); std::io::Error::from_raw_os_error(errno()));
+    // SAFETY: strerror returns a valid NUL-terminated string, read at once
+    let strerror_text = unsafe { cstr_to_sv(libc::strerror(errno()) as *const c_char) };
+    EXPECT_TRUE!(in_.is_some(); B(strerror_text));
 //|
 //|     auto line = std::string{};
     let mut line: Vec<u8> = Vec::new();
@@ -562,8 +565,9 @@ TEST_P!(SubprocessTest, SpawnAsyncCwdInherit, |this| {
 //|     auto in = std::ifstream{ result_path, std::ios_base::in };
     let mut in_ = ifstream_open(&result_path);
 //|     EXPECT_TRUE(in.is_open()) << strerror(errno);
-// [gap: strerror(errno) message is rendered through std::io::Error]
-    EXPECT_TRUE!(in_.is_some(); std::io::Error::from_raw_os_error(errno()));
+    // SAFETY: strerror returns a valid NUL-terminated string, read at once
+    let strerror_text = unsafe { cstr_to_sv(libc::strerror(errno()) as *const c_char) };
+    EXPECT_TRUE!(in_.is_some(); B(strerror_text));
 //|
 //|     auto line = std::string{};
     let mut line: Vec<u8> = Vec::new();

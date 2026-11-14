@@ -546,3 +546,15 @@ CORRECTION UB-magnet_metainfo-002 | the consumer is torrents.cc:50, which return
 - why-bug: unsynchronised concurrent access is a data race.
 - translated-as: faithful behaviour
 - status: open
+
+CORRECTION UB-web-001 | rust path is crates/libtransmission/src/web.rs (parts reassembled, D-059); anchor is unchanged. status stays open.
+CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts reassembled, D-059). anchors are now `// [upstream-bug: UB-web-002]` above the is_idle return in impl tr_web__Impl (web.cc:259-262) and above the running-task test in curlThreadFunc's deadline loop (web.cc:736). status stays open.
+
+## UB-ip_cache-001
+- upstream: libtransmission/ip-cache.cc:389
+- rust: crates/libtransmission/src/ip_cache.rs (anchor: `// [upstream-bug: UB-ip_cache-001]`)
+- kind: other
+- what: unset_addr holds source_addr_mutex_ and then takes global_addr_mutex_ through unset_global_addr.
+- why-bug: the destructor (ip-cache.cc:165-168) takes the global locks before the source locks, so the two paths take the same locks in opposite order; a deadlock is possible in principle, confidence low (the destructor runs only when no owner remains).
+- translated-as: faithful behaviour
+- status: open

@@ -253,24 +253,25 @@ TEST_F!(IPCacheTest, bindAddr, |this| {
 //|     {
 //|         [[nodiscard]] std::string_view settings_bind_addr(tr_address_type type) override
 //|         {
-    struct LocalMockMediator {
-        base: IPCacheTest__MockMediator,
-        j_: usize,
-    }
     impl LocalMockMediator {
         // [deviation: ip_cache_test.003]
-        pub fn settings_bind_addr(&self, type_: tr_address_type) -> &[u8] {
+        pub fn settings_bind_addr(&mut self, type_: tr_address_type) -> &[u8] {
 //|             return AddrTests[type][j_].first;
             return AddrTests[type_.0 as usize][self.j_].0;
 //|         }
         }
 //|
+// [no-equivalent: field; see struct LocalMockMediator below]
 //|         std::size_t j_{};
 //|     };
     }
+    struct LocalMockMediator {
+        base: IPCacheTest__MockMediator,
+        j_: usize,
+    }
     impl tr_ip_cache__Mediator for LocalMockMediator {
         // [deviation: ip_cache_test.003]
-        fn settings_bind_addr(&self, type_: tr_address_type) -> &[u8] {
+        fn settings_bind_addr(&mut self, type_: tr_address_type) -> &[u8] {
             LocalMockMediator::settings_bind_addr(self, type_)
         }
         fn timer_maker(&mut self) -> &mut dyn TimerMaker {
@@ -341,7 +342,7 @@ TEST_F!(IPCacheTest, setGlobalAddr, |this| {
 //|
 //|     for (std::size_t i = 0; i < std::size(AddrStr); ++i)
 //|     {
-    for i in 0..AddrStr.len() {
+    { let mut i: usize = 0; while i < AddrStr.len() {
 //|         auto const addr = tr_address::from_string(AddrStr[i]);
         let addr = tr_address::from_string(AddrStr[i]);
 //|         ASSERT_TRUE(addr.has_value());
@@ -361,7 +362,7 @@ TEST_F!(IPCacheTest, setGlobalAddr, |this| {
 //|         }
         }
 //|     }
-    }
+    i = i.wrapping_add(1); } }
 //| }
 });
 //|
@@ -377,7 +378,7 @@ TEST_F!(IPCacheTest, globalSourceIPv4, |this| {
     }
     impl LocalMockMediator {
         // [deviation: ip_cache_test.003]
-        pub fn settings_bind_addr(&self, _type: tr_address_type) -> &[u8] {
+        pub fn settings_bind_addr(&mut self, _type: tr_address_type) -> &[u8] {
 //|             return "0.0.0.0"sv;
             return sv!("0.0.0.0");
 //|         }
@@ -386,7 +387,7 @@ TEST_F!(IPCacheTest, globalSourceIPv4, |this| {
     }
     impl tr_ip_cache__Mediator for LocalMockMediator {
         // [deviation: ip_cache_test.003]
-        fn settings_bind_addr(&self, type_: tr_address_type) -> &[u8] {
+        fn settings_bind_addr(&mut self, type_: tr_address_type) -> &[u8] {
             LocalMockMediator::settings_bind_addr(self, type_)
         }
         fn timer_maker(&mut self) -> &mut dyn TimerMaker {
@@ -431,7 +432,7 @@ TEST_F!(IPCacheTest, globalSourceIPv6, |this| {
     }
     impl LocalMockMediator {
         // [deviation: ip_cache_test.003]
-        pub fn settings_bind_addr(&self, _type: tr_address_type) -> &[u8] {
+        pub fn settings_bind_addr(&mut self, _type: tr_address_type) -> &[u8] {
 //|             return "::"sv;
             return sv!("::");
 //|         }
@@ -440,7 +441,7 @@ TEST_F!(IPCacheTest, globalSourceIPv6, |this| {
     }
     impl tr_ip_cache__Mediator for LocalMockMediator {
         // [deviation: ip_cache_test.003]
-        fn settings_bind_addr(&self, type_: tr_address_type) -> &[u8] {
+        fn settings_bind_addr(&mut self, type_: tr_address_type) -> &[u8] {
             LocalMockMediator::settings_bind_addr(self, type_)
         }
         fn timer_maker(&mut self) -> &mut dyn TimerMaker {
@@ -508,19 +509,12 @@ TEST_F!(IPCacheTest, onResponseIPQuery, |this| {
 //|     {
 //|         void fetch(tr_web::FetchOptions&& options) override // NOLINT(cppcoreguidelines-rvalue-reference-param-not-moved)
 //|         {
-    struct LocalMockMediator {
-        base: IPCacheTest__MockMediator,
-        address_type: usize,
-        http_code: i64,
-        k_: usize,
-    }
     impl LocalMockMediator {
         pub fn fetch(&mut self, mut options: tr_web__FetchOptions) {
 //|             auto response = tr_web::FetchResponse{
 //|                 http_code, std::string{ AddrStr[k_] }, std::string{}, true, false, options.done_func_user_data,
 //|             };
             let mut response = tr_web__FetchResponse {
-               
                 status: self.http_code,
                 body: AddrStr[self.k_].to_vec(),
                 // [deviation: ip_cache_test.006]
@@ -530,14 +524,23 @@ TEST_F!(IPCacheTest, onResponseIPQuery, |this| {
                 user_data: options.done_func_user_data,
             };
 //|             options.done_func(response);
-            (options.done_func.as_mut().unwrap())(&mut response);
+            (options.done_func.as_mut().unwrap())(&response);
 //|         }
         }
 //|
+// [no-equivalent: field; see struct LocalMockMediator below]
 //|         std::size_t address_type{};
+// [no-equivalent: field; see struct LocalMockMediator below]
 //|         long http_code{};
+// [no-equivalent: field; see struct LocalMockMediator below]
 //|         std::size_t k_{};
 //|     };
+    }
+    struct LocalMockMediator {
+        base: IPCacheTest__MockMediator,
+        address_type: usize,
+        http_code: i64,
+        k_: usize,
     }
     impl tr_ip_cache__Mediator for LocalMockMediator {
         fn fetch(&mut self, options: tr_web__FetchOptions) {
@@ -559,22 +562,19 @@ TEST_F!(IPCacheTest, onResponseIPQuery, |this| {
 //|     {
     // [deviation: ip_cache_test.004]
     while mediator.address_type < NUM_TR_AF_INET_TYPES.0 as usize {
-        let i = mediator.address_type;
 //|         // https://developer.mozilla.org/en-US/docs/Web/HTTP/Status
 //|         mediator.http_code = 100;
         mediator.http_code = 100;
 //|         for (long& j = mediator.http_code; j <= 599; ++j)
 //|         {
         while mediator.http_code <= 599 {
-            let j = mediator.http_code;
 //|             mediator.k_ = 0;
             mediator.k_ = 0;
 //|             for (std::size_t& k = mediator.k_; k < std::size(AddrStr); ++k)
 //|             {
             while mediator.k_ < AddrStr.len() {
-                let k = mediator.k_;
 //|                 auto const type = static_cast<tr_address_type>(i);
-                let type_ = tr_address_type(i as u8);
+                let type_ = tr_address_type(mediator.address_type as u8);
 //|
 //|                 ip_cache_->update_global_addr(type);
                 // [deviation: ip_cache_test.002]
@@ -585,13 +585,13 @@ TEST_F!(IPCacheTest, onResponseIPQuery, |this| {
                 let global_addr = ip_cache_mut(this.ip_cache_.as_ref().unwrap()).global_addr(type_);
 //|                 EXPECT_EQ(!!global_addr, j == 200 /* HTTP_OK */ && AddrTests[i][k])
 //|                     << "i = " << i << ", j = "sv << j << ", addr = "sv << AddrStr[k];
-                EXPECT_EQ!(global_addr.is_some(), j == 200 /* HTTP_OK */ && AddrTests[i][k]; "i = ", i, ", j = ", j, ", addr = ", B(AddrStr[k]));
+                EXPECT_EQ!(global_addr.is_some(), mediator.http_code == 200 /* HTTP_OK */ && AddrTests[mediator.address_type as usize][mediator.k_ as usize]; "i = ", mediator.address_type, ", j = ", mediator.http_code, ", addr = ", B(AddrStr[mediator.k_ as usize]));
 //|                 if (global_addr)
 //|                 {
                 if global_addr.is_some() {
 //|                     EXPECT_EQ(global_addr->display_name(), AddrStr[k]);
                     // [deviation: ip_cache_test.005]
-                    EXPECT_EQ!(global_addr.as_ref().unwrap().display_name__2(), AddrStr[k]);
+                    EXPECT_EQ!(global_addr.as_ref().unwrap().display_name__2(), AddrStr[mediator.k_ as usize]);
 //|                 }
                 }
 //|             }
