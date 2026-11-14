@@ -1,0 +1,134 @@
+Running main() from /opt/transmission-src/third-party/googletest/googletest/src/gtest_main.cc
+[==========] Running 53 tests from 2 test suites.
+[----------] Global test environment set-up.
+[----------] 14 tests from DBusPeerRecordTest
+[ RUN      ] DBusPeerRecordTest.roundTrips
+[       OK ] DBusPeerRecordTest.roundTrips (0 ms)
+[ RUN      ] DBusPeerRecordTest.readsNothingWhenNothingWasRecorded
+[       OK ] DBusPeerRecordTest.readsNothingWhenNothingWasRecorded (0 ms)
+[ RUN      ] DBusPeerRecordTest.readsNothingFromARecordItCannotUnderstand
+[       OK ] DBusPeerRecordTest.readsNothingFromARecordItCannotUnderstand (1 ms)
+[ RUN      ] DBusPeerRecordTest.readsNothingFromANameDBusWouldReject
+[       OK ] DBusPeerRecordTest.readsNothingFromANameDBusWouldReject (1 ms)
+[ RUN      ] DBusPeerRecordTest.readsTheNamesAnotherClientMayLegitimatelyUse
+[       OK ] DBusPeerRecordTest.readsTheNamesAnotherClientMayLegitimatelyUse (0 ms)
+[ RUN      ] DBusPeerRecordTest.ignoresKeysItDoesNotKnow
+[       OK ] DBusPeerRecordTest.ignoresKeysItDoesNotKnow (0 ms)
+[ RUN      ] DBusPeerRecordTest.toleratesWhitespaceAroundKeysAndValues
+[       OK ] DBusPeerRecordTest.toleratesWhitespaceAroundKeysAndValues (0 ms)
+[ RUN      ] DBusPeerRecordTest.readsNothingFromAnOversizeFile
+[       OK ] DBusPeerRecordTest.readsNothingFromAnOversizeFile (0 ms)
+[ RUN      ] DBusPeerRecordTest.prefersWhoeverRecordedItselfOnTheConfigDir
+[       OK ] DBusPeerRecordTest.prefersWhoeverRecordedItselfOnTheConfigDir (0 ms)
+[ RUN      ] DBusPeerRecordTest.passesOverARecordedNameNobodyOwns
+[       OK ] DBusPeerRecordTest.passesOverARecordedNameNobodyOwns (0 ms)
+[ RUN      ] DBusPeerRecordTest.neverSelectsThisProcess
+[       OK ] DBusPeerRecordTest.neverSelectsThisProcess (0 ms)
+[ RUN      ] DBusPeerRecordTest.fallsBackToTheWellKnownNameWithNoRecord
+[       OK ] DBusPeerRecordTest.fallsBackToTheWellKnownNameWithNoRecord (0 ms)
+[ RUN      ] DBusPeerRecordTest.findsNobodyOnAnEmptyBus
+[       OK ] DBusPeerRecordTest.findsNobodyOnAnEmptyBus (0 ms)
+[ RUN      ] DBusPeerRecordTest.callsAPeerAtTheNamesItRecorded
+[       OK ] DBusPeerRecordTest.callsAPeerAtTheNamesItRecorded (0 ms)
+[----------] 14 tests from DBusPeerRecordTest (5 ms total)
+
+[----------] 39 tests from InteropTest
+[ RUN      ] InteropTest.startsWhenNoInstanceIsRunning
+[       OK ] InteropTest.startsWhenNoInstanceIsRunning (0 ms)
+[ RUN      ] InteropTest.contendingLaunchDelegatesToThePublisher
+Already running on '/opt/transmission-build/tests/libtransmission-app/transmission-test-RLLL8R'; presenting it.
+[       OK ] InteropTest.contendingLaunchDelegatesToThePublisher (0 ms)
+[ RUN      ] InteropTest.presentsTheInstanceServingTheConfigDir
+Already running on '/opt/transmission-build/tests/libtransmission-app/transmission-test-Awr54W'; presenting it.
+[       OK ] InteropTest.presentsTheInstanceServingTheConfigDir (0 ms)
+[ RUN      ] InteropTest.presentCarriesTheActivationToken
+Already running on '/opt/transmission-build/tests/libtransmission-app/transmission-test-rtomAU'; presenting it.
+[       OK ] InteropTest.presentCarriesTheActivationToken (0 ms)
+[ RUN      ] InteropTest.handsTorrentsToTheInstanceServingTheConfigDir
+[       OK ] InteropTest.handsTorrentsToTheInstanceServingTheConfigDir (0 ms)
+[ RUN      ] InteropTest.keepsALaunchNoInstanceCanServe
+[       OK ] InteropTest.keepsALaunchNoInstanceCanServe (0 ms)
+[ RUN      ] InteropTest.ignoresAnInstanceServingAnotherConfigDir
+[       OK ] InteropTest.ignoresAnInstanceServingAnotherConfigDir (0 ms)
+[ RUN      ] InteropTest.twoSpellingsOfOneConfigDirNameOneInstance
+Already running on '/opt/transmission-build/tests/libtransmission-app/transmission-test-gXPPYq'; presenting it.
+[       OK ] InteropTest.twoSpellingsOfOneConfigDirNameOneInstance (0 ms)
+[ RUN      ] InteropTest.aSymlinkAndItsTargetNameOneInstance
+Already running on '/opt/transmission-build/tests/libtransmission-app/transmission-test-aCgOMJ/link'; presenting it.
+[       OK ] InteropTest.aSymlinkAndItsTargetNameOneInstance (0 ms)
+[ RUN      ] InteropTest.comparesConfigDirsThatDoNotResolveAsSpelled
+Already running on '/opt/transmission-build/tests/libtransmission-app/transmission-test-xC4sT0/missing'; presenting it.
+[       OK ] InteropTest.comparesConfigDirsThatDoNotResolveAsSpelled (0 ms)
+[ RUN      ] InteropTest.takesAnInstanceThatNamesNoConfigDir
+[       OK ] InteropTest.takesAnInstanceThatNamesNoConfigDir (0 ms)
+[ RUN      ] InteropTest.reportsWhenTheInstanceDeclinesTheTorrents
+The client already running on '/opt/transmission-build/tests/libtransmission-app/transmission-test-iXX114' could not do that.
+[       OK ] InteropTest.reportsWhenTheInstanceDeclinesTheTorrents (0 ms)
+[ RUN      ] InteropTest.reportsWhenTheInstanceDeclinesToPresent
+The client already running on '/opt/transmission-build/tests/libtransmission-app/transmission-test-5uUOM7' could not do that.
+[       OK ] InteropTest.reportsWhenTheInstanceDeclinesToPresent (0 ms)
+[ RUN      ] InteropTest.failsTheLaunchWhenNoArgumentIsUsable
+[       OK ] InteropTest.failsTheLaunchWhenNoArgumentIsUsable (0 ms)
+[ RUN      ] InteropTest.reportsARefusalAmongTorrentsThatLanded
+The client already running on '/opt/transmission-build/tests/libtransmission-app/transmission-test-khFxCy' could not do that.
+[       OK ] InteropTest.reportsARefusalAmongTorrentsThatLanded (0 ms)
+[ RUN      ] InteropTest.acceptsWhenEveryTorrentLands
+[       OK ] InteropTest.acceptsWhenEveryTorrentLands (0 ms)
+[ RUN      ] InteropTest.startsWhenAMatchedInstanceNeverAnswers
+[       OK ] InteropTest.startsWhenAMatchedInstanceNeverAnswers (0 ms)
+[ RUN      ] InteropTest.startsWhenNoTorrentIsAnswered
+[       OK ] InteropTest.startsWhenNoTorrentIsAnswered (0 ms)
+[ RUN      ] InteropTest.startsWhenTheInstanceDiesMidHandoff
+[       OK ] InteropTest.startsWhenTheInstanceDiesMidHandoff (0 ms)
+[ RUN      ] InteropTest.reportsAHandoffTheInstanceStoppedAnswering
+The client running on '/opt/transmission-build/tests/libtransmission-app/transmission-test-b9ch8G' stopped answering; not every torrent was handed over.
+[       OK ] InteropTest.reportsAHandoffTheInstanceStoppedAnswering (0 ms)
+[ RUN      ] InteropTest.encodesLinksAsThemselves
+[       OK ] InteropTest.encodesLinksAsThemselves (0 ms)
+[ RUN      ] InteropTest.encodesFilesAsTheirContentsBase64d
+[       OK ] InteropTest.encodesFilesAsTheirContentsBase64d (0 ms)
+[ RUN      ] InteropTest.encodesTheUsableArgumentsAndDropsTheRest
+Skipping '/opt/transmission-build/tests/libtransmission-app/transmission-test-255LTl/no-such-file.torrent': not a torrent file, URL or magnet link.
+[2026-11-14T12:46:02.849+0000] utils.cc:140: Couldn't read '/opt/transmission-build/tests/libtransmission-app/transmission-test-255LTl/no-such-file.torrent': No such file or directory (2)
+[       OK ] InteropTest.encodesTheUsableArgumentsAndDropsTheRest (0 ms)
+[ RUN      ] InteropTest.encodesNothingFromAnUnreadableArg
+[2026-11-14T12:46:02.849+0000] utils.cc:140: Couldn't read '/opt/transmission-build/tests/libtransmission-app/transmission-test-CHpQRd/no-such-file.torrent': No such file or directory (2)
+[       OK ] InteropTest.encodesNothingFromAnUnreadableArg (0 ms)
+[ RUN      ] InteropTest.canonicalConfigDirIsAbsolute
+[       OK ] InteropTest.canonicalConfigDirIsAbsolute (0 ms)
+[ RUN      ] InteropTest.comMonikerItemCarriesTheSharedPrefix
+[       OK ] InteropTest.comMonikerItemCarriesTheSharedPrefix (0 ms)
+[ RUN      ] InteropTest.comMonikerItemNamesTheCanonicalDir
+[       OK ] InteropTest.comMonikerItemNamesTheCanonicalDir (0 ms)
+[ RUN      ] InteropTest.oneConfigDirHasOneComMonikerItem
+[       OK ] InteropTest.oneConfigDirHasOneComMonikerItem (0 ms)
+[ RUN      ] InteropTest.twoConfigDirsHaveDifferentComMonikerItems
+[       OK ] InteropTest.twoConfigDirsHaveDifferentComMonikerItems (0 ms)
+[ RUN      ] InteropTest.aSymlinkedConfigDirHasTheComMonikerItemOfItsTarget
+[       OK ] InteropTest.aSymlinkedConfigDirHasTheComMonikerItemOfItsTarget (0 ms)
+[ RUN      ] InteropTest.canonicalConfigDirCreatedResolvesADirThatWasNotThere
+[       OK ] InteropTest.canonicalConfigDirCreatedResolvesADirThatWasNotThere (0 ms)
+[ RUN      ] InteropTest.canonicalConfigDirCreatedResolvesSymlinksAnUncreatedDirCannot
+[       OK ] InteropTest.canonicalConfigDirCreatedResolvesSymlinksAnUncreatedDirCannot (0 ms)
+[ RUN      ] InteropTest.canonicalConfigDirResolvesSymlinks
+[       OK ] InteropTest.canonicalConfigDirResolvesSymlinks (0 ms)
+[ RUN      ] InteropTest.encodesTheMetainfosOnlyWhenAnInstanceIsFound
+[       OK ] InteropTest.encodesTheMetainfosOnlyWhenAnInstanceIsFound (0 ms)
+[ RUN      ] InteropTest.contendedLaunchWaitsOutThePublisherThenDelegates
+Already running on '/opt/transmission-build/tests/libtransmission-app/transmission-test-vq23rV'; presenting it.
+[       OK ] InteropTest.contendedLaunchWaitsOutThePublisherThenDelegates (121 ms)
+[ RUN      ] InteropTest.busyWhenThePublisherNeverYields
+Another process is already using '/opt/transmission-build/tests/libtransmission-app/transmission-test-o82ckI'.
+[       OK ] InteropTest.busyWhenThePublisherNeverYields (227 ms)
+[ RUN      ] InteropTest.carriesARefusalThroughToTheExitCode
+The client already running on '/opt/transmission-build/tests/libtransmission-app/transmission-test-L7NCIt' could not do that.
+[       OK ] InteropTest.carriesARefusalThroughToTheExitCode (0 ms)
+[ RUN      ] InteropTest.publishesBeforeReleasingTheStartupLock
+[       OK ] InteropTest.publishesBeforeReleasingTheStartupLock (0 ms)
+[ RUN      ] InteropTest.destroysTransportWhenDestroyed
+[       OK ] InteropTest.destroysTransportWhenDestroyed (0 ms)
+[----------] 39 tests from InteropTest (352 ms total)
+
+[----------] Global test environment tear-down
+[==========] 53 tests from 2 test suites ran. (359 ms total)
+[  PASSED  ] 53 tests.
