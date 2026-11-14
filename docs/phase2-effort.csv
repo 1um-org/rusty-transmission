@@ -38,3 +38,5 @@ BFB build-fix LB (6 modules + 3 tests + D-037 stubs),build-fix,haiku,low,4076,23
 RW1 RULEBOOK 1.2 compaction,rulebook-edit,sonnet,low,0,125943,11,2.7,"c359a38; core 333 lines + 16 topic files (D-050)",
 RW2 rulebook 1.1 vs 1.2 check,rulebook-check,haiku,low,0,154381,24,2.4,"9136f0f; all sections ok, 2 fixed; core 334 lines",
 RF1 review-fix L0+LA,build-fix,haiku,low,5500,218589,82,7.2,"CI PASSED 240; all findings fixed except 2 (justified); 6 UB added; 4 devs withdrawn; 54f9819",
+VR1 verification of RF1,reviewer,haiku,low,5500,168782,23,3.2,12/12 sign-off; 4 cosmetic left,
+RF2 review-fix LB + gap sweep,build-fix,haiku,low,4500,184867,58,6.2,"CI PASSED (289 workspace); R06-R08/R10 fixed (4 not applied, justified); 13 gap kinds removed, 7 remain; 1d8ca97",
