@@ -409,3 +409,12 @@ CORRECTION UB-variant_benc-001 | translated-as: panics (write_real asserts that 
 - why-bug: with `buflen == 0` the write is outside the caller's buffer, and the formatters then compute `buflen - 1`, which wraps around.
 - translated-as: panics (the Rust adds `assert!(buflen > 0)` before the first write; this assert is not in upstream)
 - status: open
+
+## UB-api_compat-001
+- upstream: libtransmission/api-compat.cc:540
+- rust: crates/libtransmission/src/api_compat.rs   (anchor: `// [upstream-bug: UB-api_compat-001]`)
+- kind: logic
+- what: in the `total_size` crazy case of `convert_key` the return expression is `state.style == Style::Tr5 || state.is_free_space_response ? TR_KEY_total_size : TR_KEY_total_size_camel_APICOMPAT`, inside an `if` that already requires `state.is_free_space_response`.
+- why-bug: the condition is always true there, so the camel-case branch is dead code; the comment says Tr4 torrent-get uses `totalSize`, which suggests the intended test was `!state.is_free_space_response`.
+- translated-as: faithful behaviour
+- status: open
