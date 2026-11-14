@@ -27,7 +27,7 @@
      3 unsafe      3 SAFETY  crates/libtransmission/src/peer_mse.rs
     14 unsafe     14 SAFETY  crates/libtransmission/src/peer_socket.rs
      5 unsafe      5 SAFETY  crates/libtransmission/src/platform.rs
-    11 unsafe     11 SAFETY  crates/libtransmission/src/port_forwarding.rs
+    15 unsafe     15 SAFETY  crates/libtransmission/src/port_forwarding.rs
     22 unsafe     22 SAFETY  crates/libtransmission/src/port_forwarding_natpmp.rs
     22 unsafe     22 SAFETY  crates/libtransmission/src/port_forwarding_upnp.rs
      7 unsafe      7 SAFETY  crates/libtransmission/src/quark.rs
@@ -79,4 +79,4 @@
     22 unsafe     22 SAFETY  crates/libtransmission/src/watchdir_inotify.rs
    173 unsafe    171 SAFETY  crates/libtransmission/src/web.rs
     27 unsafe     27 SAFETY  crates/libtransmission/src/web_utils.rs
-TOTAL unsafe=1467 SAFETY=1454
+TOTAL unsafe=1471 SAFETY=1458

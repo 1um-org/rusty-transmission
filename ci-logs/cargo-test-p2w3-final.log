@@ -20,7 +20,7 @@ warning: unused dependency `libtransmission`
    = note: `cargo::unused_dependencies` is set to `warn` by default
 help: consider removing the dependency on `libtransmission`
 warning: `utils` (manifest) generated 1 warning
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.45s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.31s
      Running unittests src/lib.rs (target/linux/debug/build/daemon/e998453d3af26ccf/out/daemon-e998453d3af26ccf)
 
 running 0 tests
@@ -442,9 +442,9 @@ test tests::web_utils_test::WebUtilsTest_urlParseFuzz ... ok
 test tests::web_utils_test::WebUtilsTest_urlPercentDecode ... ok
 test tests::web_utils_test::WebUtilsTest_urlQueryEntries ... ok
 
-test result: ok. 402 passed; 0 failed; 9 ignored; 0 measured; 0 filtered out; finished in 16.77s
+test result: ok. 402 passed; 0 failed; 9 ignored; 0 measured; 0 filtered out; finished in 16.74s
 
-[2026-11-14T19:05:03.644+0000] utils.rs:679: Couldn't read '/this/path/does/not/exist': No such file or directory (2)
+[2026-11-14T19:13:11.512+0000] utils.rs:679: Couldn't read '/this/path/does/not/exist': No such file or directory (2)
      Running unittests src/bin/subprocess-test.rs (target/linux/debug/build/libtransmission/28991b4ba2188030/out/subprocess_test-28991b4ba2188030)
 
 running 0 tests
@@ -558,9 +558,9 @@ running 2 tests
 test crc32_check_value ... ok
 test gzip_round_trip ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s     Running unittests src/lib.rs (target/linux/debug/build/tr-libevent-sys/8dc3c118e574e70e/out/tr_libevent_sys-8dc3c118e574e70e)
 
-     Running unittests src/lib.rs (target/linux/debug/build/tr-libevent-sys/8dc3c118e574e70e/out/tr_libevent_sys-8dc3c118e574e70e)
+
 
 running 0 tests
 
@@ -630,7 +630,7 @@ running 2 tests
 test discover_short_timeout_does_not_crash ... ok
 test error_string_known_codes ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.04s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.03s
 
      Running unittests src/lib.rs (target/linux/debug/build/tr-openssl-sys/647983fe99969f29/out/tr_openssl_sys-647983fe99969f29)
 
