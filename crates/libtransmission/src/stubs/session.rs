@@ -700,7 +700,7 @@ impl tr_session {
         unimplemented!("forward stub: tr_session::udpPort")
     }
 
-    pub fn reqq(&self) -> u16 {
+    pub fn reqq(&self) -> usize {
         unimplemented!("forward stub: tr_session::reqq")
     }
 

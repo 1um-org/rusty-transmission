@@ -125,14 +125,23 @@ impl tr_pex {
 }
 
 impl PartialEq for tr_pex {
-    fn eq(&self, _other: &tr_pex) -> bool {
-        unimplemented!("forward stub: tr_pex::eq")
+    // peer-mgr.h:659 `operator==`: compare(that) == 0 (D-088)
+    fn eq(&self, other: &tr_pex) -> bool {
+        self.socket_address.compare(&other.socket_address) == 0
     }
 }
 
 impl PartialOrd for tr_pex {
-    fn partial_cmp(&self, _other: &tr_pex) -> Option<std::cmp::Ordering> {
-        unimplemented!("forward stub: tr_pex::partial_cmp")
+    // peer-mgr.h:663 `operator<`: compare(that) < 0; glue per operators rule (D-088)
+    fn partial_cmp(&self, other: &tr_pex) -> Option<std::cmp::Ordering> {
+        let c = self.socket_address.compare(&other.socket_address);
+        if c < 0 {
+            Some(std::cmp::Ordering::Less)
+        } else if other.socket_address.compare(&self.socket_address) < 0 {
+            Some(std::cmp::Ordering::Greater)
+        } else {
+            Some(std::cmp::Ordering::Equal)
+        }
     }
 }
 
