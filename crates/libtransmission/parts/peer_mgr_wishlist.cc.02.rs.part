@@ -1,0 +1,533 @@
+//|     tr_piece_index_t get_salt(tr_piece_index_t const piece)
+//|     {
+impl Wishlist__Impl {
+fn get_salt(&mut self, piece: tr_piece_index_t) -> tr_piece_index_t {
+//|         auto const is_sequential = mediator_.is_sequential_download();
+// SAFETY: mediator_ outlives this Wishlist, as upstream
+let is_sequential = unsafe { (*self.mediator_).is_sequential_download() };
+//|         auto const sequential_download_from_piece = mediator_.sequential_download_from_piece();
+// SAFETY: mediator_ outlives this Wishlist, as upstream
+let sequential_download_from_piece = unsafe { (*self.mediator_).sequential_download_from_piece() };
+//|         auto const n_pieces = mediator_.piece_count();
+// SAFETY: mediator_ outlives this Wishlist, as upstream
+let n_pieces = unsafe { (*self.mediator_).piece_count() };
+//|
+//|         if (!is_sequential)
+//|         {
+if !is_sequential {
+//|             return salter_();
+return self.salter_.operator_call();
+//|         }
+}
+//|
+//|         // Download first and last piece first
+//|         if (piece == 0U)
+//|         {
+if piece == 0 {
+//|             return 0U;
+return 0;
+//|         }
+}
+//|
+//|         if (piece == n_pieces - 1U)
+//|         {
+if piece == n_pieces.wrapping_sub(1) {
+//|             return 1U;
+return 1;
+//|         }
+}
+//|
+//|         if (sequential_download_from_piece <= 1)
+//|         {
+if sequential_download_from_piece <= 1 {
+//|             return piece + 1U;
+return piece.wrapping_add(1);
+//|         }
+}
+//|
+//|         // Rotate remaining pieces
+//|         // 1 2 3 4 5 -> 3 4 5 1 2 if sequential_download_from_piece is 3
+//|         if (piece < sequential_download_from_piece)
+//|         {
+if piece < sequential_download_from_piece {
+//|             return n_pieces - (sequential_download_from_piece - piece);
+return n_pieces.wrapping_sub(sequential_download_from_piece.wrapping_sub(piece));
+//|         }
+}
+//|
+//|         return piece - sequential_download_from_piece + 2U;
+return piece.wrapping_sub(sequential_download_from_piece).wrapping_add(2);
+//|     }
+} }
+//|
+//|     // ---
+//|
+//|     void candidate_list_upkeep()
+//|     {
+impl Wishlist__Impl {
+fn candidate_list_upkeep(&mut self) {
+//|         auto n_old_c = std::size(candidates_);
+let mut n_old_c: usize = self.candidates_.len();
+//|         auto const n_pieces = mediator_.piece_count();
+// SAFETY: mediator_ outlives this Wishlist, as upstream
+let n_pieces = unsafe { (*self.mediator_).piece_count() };
+//|         candidates_.reserve(n_pieces);
+self.candidates_.reserve(n_pieces as usize);
+//|
+//|         std::sort(
+//|             std::begin(candidates_),
+//|             std::end(candidates_),
+//|             [](auto const& lhs, auto const& rhs) { return lhs.piece < rhs.piece; });
+self.candidates_.sort_unstable_by(|lhs, rhs| lhs.piece.cmp(&rhs.piece));
+//|
+//|         Candidate* prev = nullptr;
+let mut prev: Option<usize> = None;
+//|         for (tr_piece_index_t piece = 0U, idx_c = 0U; piece < n_pieces; ++piece)
+//|         {
+{ let mut piece: tr_piece_index_t = 0; let mut idx_c: usize = 0; while piece < n_pieces {
+//|             auto const existing_candidate = idx_c < n_old_c && piece == candidates_[idx_c].piece;
+let existing_candidate = idx_c < n_old_c && piece == self.candidates_[idx_c].piece;
+//|             auto const client_wants_piece = mediator_.client_wants_piece(piece);
+// SAFETY: mediator_ outlives this Wishlist, as upstream
+let client_wants_piece = unsafe { (*self.mediator_).client_wants_piece(piece) };
+//|             auto const client_has_piece = mediator_.client_has_piece(piece);
+// SAFETY: mediator_ outlives this Wishlist, as upstream
+let client_has_piece = unsafe { (*self.mediator_).client_has_piece(piece) };
+//|             if (client_wants_piece && !client_has_piece)
+//|             {
+if client_wants_piece && !client_has_piece {
+//|                 if (existing_candidate)
+//|                 {
+if existing_candidate {
+//|                     auto& candidate = candidates_[idx_c];
+let candidate: usize = idx_c;
+//|
+//|                     if (auto& begin = candidate.block_span.begin; prev != nullptr)
+//|                     {
+let begin = self.candidates_[candidate].block_span.begin; if let Some(prev_idx) = prev {
+//|                         // Shrink the block span of the previous candidate if the
+//|                         // previous candidate shares the edge block with this candidate.
+//|                         auto& previous_end = prev->block_span.end;
+let previous_end = self.candidates_[prev_idx].block_span.end;
+//|                         for (tr_block_index_t i = previous_end; i > begin; --i)
+//|                         {
+{ let mut i: tr_block_index_t = previous_end; while i > begin {
+//|                             prev->unrequested.erase(i - 1U);
+self.candidates_[prev_idx].unrequested.remove(&Reverse(i - 1));
+//|                         }
+i -= 1; } }
+//|                         previous_end = std::min(previous_end, begin);
+self.candidates_[prev_idx].block_span.end = std::cmp::min(previous_end, begin);
+//|                     }
+}
+//|
+//|                     ++idx_c;
+idx_c += 1;
+//|                     prev = &candidate;
+prev = Some(candidate);
+//|                 }
+//|                 else
+//|                 {
+} else {
+//|                     auto const salt = get_salt(piece);
+let salt = self.get_salt(piece);
+//|                     auto& candidate = candidates_.emplace_back(piece, salt, &mediator_);
+// SAFETY: mediator_ outlives this Wishlist, as upstream
+self.candidates_.push(Wishlist__Impl__Candidate::new(piece, salt, unsafe { &*self.mediator_ }));
+let candidate: usize = self.candidates_.len() - 1;
+//|
+//|                     if (auto& begin = candidate.block_span.begin; prev != nullptr)
+//|                     {
+let begin = self.candidates_[candidate].block_span.begin; if let Some(prev_idx) = prev {
+//|                         // Shrink the block span of this candidate if the previous candidate
+//|                         // shares the edge block with this candidate.
+//|                         auto const previous_end = prev->block_span.end;
+let previous_end = self.candidates_[prev_idx].block_span.end;
+//|                         for (tr_block_index_t i = previous_end; i > begin; --i)
+//|                         {
+{ let mut i: tr_block_index_t = previous_end; while i > begin {
+//|                             candidate.unrequested.erase(i - 1U);
+self.candidates_[candidate].unrequested.remove(&Reverse(i - 1));
+//|                         }
+i -= 1; } }
+//|                         begin = std::max(previous_end, begin);
+self.candidates_[candidate].block_span.begin = std::cmp::max(previous_end, begin);
+//|                     }
+}
+//|
+//|                     prev = &candidate;
+prev = Some(candidate);
+//|                 }
+}
+//|             }
+//|             else if (existing_candidate)
+//|             {
+} else if existing_candidate {
+//|                 auto const iter = std::next(std::begin(candidates_), idx_c);
+let iter: usize = idx_c;
+//|
+//|                 if (prev != nullptr && prev->piece + 1U == iter->piece)
+//|                 {
+if let Some(prev_idx) = prev.filter(|&p| self.candidates_[p].piece.wrapping_add(1) == self.candidates_[iter].piece) {
+//|                     // If the previous candidate was consecutive with this candidate,
+//|                     // reset its ending block index and transfer unrequested blocks to it.
+//|                     for (auto i = prev->raw_block_span.end; i > prev->block_span.end; --i)
+//|                     {
+{ let mut i: tr_block_index_t = self.candidates_[prev_idx].raw_block_span.end; while i > self.candidates_[prev_idx].block_span.end {
+//|                         if (auto const block = i - 1U; iter->unrequested.contains(block))
+//|                         {
+let block = i - 1; if self.candidates_[iter].unrequested.contains(&Reverse(block)) {
+//|                             prev->unrequested.insert(block);
+self.candidates_[prev_idx].unrequested.insert(Reverse(block));
+//|                         }
+}
+//|                     }
+i -= 1; } }
+//|                     prev->block_span.end = prev->raw_block_span.end;
+self.candidates_[prev_idx].block_span.end = self.candidates_[prev_idx].raw_block_span.end;
+//|                 }
+}
+//|
+//|                 if (auto const idx_next = idx_c + 1U; idx_next < n_old_c && candidates_[idx_next].piece == iter->piece + 1U)
+//|                 {
+let idx_next = idx_c + 1; if idx_next < n_old_c && self.candidates_[idx_next].piece == self.candidates_[iter].piece.wrapping_add(1) {
+//|                     // If the next candidate was consecutive with this candidate,
+//|                     // reset its beginning block index and transfer unrequested blocks to it.
+//|                     auto& next = candidates_[idx_next];
+let next: usize = idx_next;
+//|                     for (auto i = next.block_span.begin; i > next.raw_block_span.begin; --i)
+//|                     {
+{ let mut i: tr_block_index_t = self.candidates_[next].block_span.begin; while i > self.candidates_[next].raw_block_span.begin {
+//|                         if (auto const block = i - 1U; iter->unrequested.contains(block))
+//|                         {
+let block = i - 1; if self.candidates_[iter].unrequested.contains(&Reverse(block)) {
+//|                             next.unrequested.insert(block);
+self.candidates_[next].unrequested.insert(Reverse(block));
+//|                         }
+}
+//|                     }
+i -= 1; } }
+//|                     next.block_span.begin = next.raw_block_span.begin;
+self.candidates_[next].block_span.begin = self.candidates_[next].raw_block_span.begin;
+//|                 }
+}
+//|
+//|                 candidates_.erase(iter);
+self.candidates_.remove(iter);
+//|                 --n_old_c;
+n_old_c -= 1;
+//|
+//|                 // We can be sure that the next candidate's first block will not
+//|                 // be shared with the previous candidate
+//|                 prev = nullptr;
+prev = None;
+//|             }
+//|         }
+piece = piece.wrapping_add(1); } }
+//|
+//|         std::sort(std::begin(candidates_), std::end(candidates_));
+self.candidates_.sort_unstable_by(|a, b| a.compare(b).cmp(&0));
+//|     }
+} }
+//|
+//|     // ---
+//|
+//|     TR_CONSTEXPR20 void remove_piece(tr_piece_index_t const piece)
+//|     {
+impl Wishlist__Impl {
+fn remove_piece(&mut self, piece: tr_piece_index_t) {
+//|         if (auto iter = find_by_piece(piece); iter != std::end(candidates_))
+//|         {
+let iter = self.find_by_piece(piece); if iter != self.candidates_.len() {
+//|             candidates_.erase(iter);
+self.candidates_.remove(iter);
+//|         }
+}
+//|     }
+} }
+//|
+//|     // ---
+//|
+//|     void recalculate_salt()
+//|     {
+impl Wishlist__Impl {
+fn recalculate_salt(&mut self) {
+//|         for (auto& candidate : candidates_)
+//|         {
+for idx in 0..self.candidates_.len() {
+//|             candidate.salt = get_salt(candidate.piece);
+let piece = self.candidates_[idx].piece; let salt = self.get_salt(piece); self.candidates_[idx].salt = salt;
+//|         }
+}
+//|
+//|         std::sort(std::begin(candidates_), std::end(candidates_));
+self.candidates_.sort_unstable_by(|a, b| a.compare(b).cmp(&0));
+//|     }
+} }
+//|
+//|     // ---
+//|
+//|     void recalculate_priority()
+//|     {
+impl Wishlist__Impl {
+fn recalculate_priority(&mut self) {
+//|         for (auto& candidate : candidates_)
+//|         {
+for idx in 0..self.candidates_.len() {
+//|             candidate.priority = mediator_.priority(candidate.piece);
+// SAFETY: mediator_ outlives this Wishlist, as upstream
+let piece = self.candidates_[idx].piece; let priority = unsafe { (*self.mediator_).priority(piece) }; self.candidates_[idx].priority = priority;
+//|         }
+}
+//|
+//|         std::sort(std::begin(candidates_), std::end(candidates_));
+self.candidates_.sort_unstable_by(|a, b| a.compare(b).cmp(&0));
+//|     }
+} }
+//|
+//|     // ---
+//|
+//|     TR_CONSTEXPR20 void resort_piece(CandidateVec::iterator const& pos_old)
+//|     {
+impl Wishlist__Impl {
+fn resort_piece(&mut self, pos_old: usize) {
+//|         auto const pos_begin = std::begin(candidates_);
+let pos_begin: usize = 0;
+//|
+//|         // Candidate needs to be moved towards the front of the list
+//|         if (auto const pos_next = std::next(pos_old); pos_old > pos_begin && *pos_old < *std::prev(pos_old))
+//|         {
+let pos_next = pos_old + 1; if pos_old > pos_begin && self.candidates_[pos_old].operator_lt(&self.candidates_[pos_old - 1]) {
+//|             auto const pos_new = std::lower_bound(pos_begin, pos_old, *pos_old);
+let pos_new = pos_begin + self.candidates_[pos_begin..pos_old].partition_point(|c| c.operator_lt(&self.candidates_[pos_old]));
+//|             std::rotate(pos_new, pos_old, pos_next);
+self.candidates_[pos_new..pos_next].rotate_right(1);
+//|         }
+//|         // Candidate needs to be moved towards the end of the list
+//|         else if (auto const pos_end = std::end(candidates_); pos_next < pos_end && *pos_next < *pos_old)
+//|         {
+} else if pos_next < self.candidates_.len() && self.candidates_[pos_next].operator_lt(&self.candidates_[pos_old]) {
+let pos_end: usize = self.candidates_.len();
+//|             auto const pos_new = std::lower_bound(pos_next, pos_end, *pos_old);
+let pos_new = pos_next + self.candidates_[pos_next..pos_end].partition_point(|c| c.operator_lt(&self.candidates_[pos_old]));
+//|             std::rotate(pos_old, pos_next, pos_new);
+self.candidates_[pos_old..pos_new].rotate_left(pos_next - pos_old);
+//|         }
+}
+//|     }
+} }
+//|
+//|     // ---
+//|
+//|     CandidateVec candidates_;
+// [no-equivalent: field; see struct Wishlist__Impl below]
+//|
+//|     std::array<libtransmission::ObserverTag, 15U> const tags_;
+// [no-equivalent: field; see struct Wishlist__Impl below]
+//|
+//|     tr_salt_shaker<tr_piece_index_t> salter_ = {};
+// [no-equivalent: field; see struct Wishlist__Impl below]
+//|
+//|     Mediator& mediator_;
+// [no-equivalent: field; see struct Wishlist__Impl below]
+//| };
+pub struct Wishlist__Impl {
+candidates_: Wishlist__Impl__CandidateVec,
+tags_: [ObserverTag; 15],
+salter_: tr_salt_shaker<tr_piece_index_t, 1024>,
+mediator_: *mut (dyn Wishlist__Mediator + 'static),
+}
+//|
+//| Wishlist::Impl::Impl(Mediator& mediator_in)
+//|     : tags_{ {
+//|           // candidates
+//|           mediator_in.observe_files_wanted_changed([this](tr_torrent*, tr_file_index_t const*, tr_file_index_t, bool)
+//|                                                    { candidate_list_upkeep(); }),
+//|           // replication, unrequested
+//|           mediator_in.observe_peer_disconnect([this](tr_torrent*, tr_bitfield const& b, tr_bitfield const& ar)
+//|                                               { peer_disconnect(b, ar); }),
+//|           // unrequested
+//|           mediator_in.observe_got_bad_piece([this](tr_torrent*, tr_piece_index_t p) { got_bad_piece(p); }),
+//|           // replication
+//|           mediator_in.observe_got_bitfield([this](tr_torrent*, tr_bitfield const& b) { inc_replication_bitfield(b); }),
+//|           // unrequested
+//|           mediator_in.observe_got_block([this](tr_torrent*, tr_block_index_t b) { client_got_block(b); }),
+//|           // unrequested
+//|           mediator_in.observe_got_choke([this](tr_torrent*, tr_bitfield const& b) { reset_blocks_bitfield(b); }),
+//|           // replication
+//|           mediator_in.observe_got_have([this](tr_torrent*, tr_piece_index_t p) { inc_replication_piece(p); }),
+//|           // replication
+//|           mediator_in.observe_got_have_all([this](tr_torrent*) { inc_replication(); }),
+//|           // unrequested
+//|           mediator_in.observe_got_reject([this](tr_torrent*, tr_peer*, tr_block_index_t b) { reset_block(b); }),
+//|           // candidates
+//|           mediator_in.observe_piece_completed([this](tr_torrent*, tr_piece_index_t p) { remove_piece(p); }),
+//|           // priority
+//|           mediator_in.observe_priority_changed([this](tr_torrent*, tr_file_index_t const*, tr_file_index_t, tr_priority_t)
+//|                                                { recalculate_priority(); }),
+//|           // unrequested
+//|           mediator_in.observe_sent_cancel([this](tr_torrent*, tr_peer*, tr_block_index_t b) { reset_block(b); }),
+//|           // unrequested
+//|           mediator_in.observe_sent_request([this](tr_torrent*, tr_peer*, tr_block_span_t bs) { requested_block_span(bs); }),
+//|           // salt
+//|           mediator_in.observe_sequential_download_changed([this](tr_torrent*, bool) { recalculate_salt(); }),
+//|           // salt
+//|           mediator_in.observe_sequential_download_from_piece_changed([this](tr_torrent*, tr_piece_index_t)
+//|                                                                      { recalculate_salt(); }),
+//|       } }
+//|     , mediator_{ mediator_in }
+//| {
+impl Wishlist__Impl {
+pub fn new(mediator_in: &mut dyn Wishlist__Mediator) -> Box<Self> {
+let mediator_ptr: *mut (dyn Wishlist__Mediator + 'static) = mediator_in as *mut dyn Wishlist__Mediator as *mut (dyn Wishlist__Mediator + 'static);
+// SAFETY: the Box is leaked to this_ptr only until Box::from_raw at the end of this constructor; mediator_ outlives this Wishlist, as upstream
+let this_ptr: *mut Self = Box::into_raw(Box::new(Self { candidates_: Vec::new(), tags_: std::array::from_fn(|_| ObserverTag::new()), salter_: tr_salt_shaker::default(), mediator_: mediator_ptr }));
+unsafe {
+(*this_ptr).tags_ = [
+(*mediator_ptr).observe_files_wanted_changed(Box::new(move |_: (*mut tr_torrent, *const tr_file_index_t, tr_file_index_t, bool)| (*this_ptr).candidate_list_upkeep())),
+(*mediator_ptr).observe_peer_disconnect(Box::new(move |(_, b, ar): (*mut tr_torrent, *const tr_bitfield, *const tr_bitfield)| (*this_ptr).peer_disconnect(&*b, &*ar))),
+(*mediator_ptr).observe_got_bad_piece(Box::new(move |(_, p): (*mut tr_torrent, tr_piece_index_t)| (*this_ptr).got_bad_piece(p))),
+(*mediator_ptr).observe_got_bitfield(Box::new(move |(_, b): (*mut tr_torrent, *const tr_bitfield)| (*this_ptr).inc_replication_bitfield(&*b))),
+(*mediator_ptr).observe_got_block(Box::new(move |(_, b): (*mut tr_torrent, tr_block_index_t)| (*this_ptr).client_got_block(b))),
+(*mediator_ptr).observe_got_choke(Box::new(move |(_, b): (*mut tr_torrent, *const tr_bitfield)| (*this_ptr).reset_blocks_bitfield(&*b))),
+(*mediator_ptr).observe_got_have(Box::new(move |(_, p): (*mut tr_torrent, tr_piece_index_t)| (*this_ptr).inc_replication_piece(p))),
+(*mediator_ptr).observe_got_have_all(Box::new(move |_: (*mut tr_torrent,)| (*this_ptr).inc_replication())),
+(*mediator_ptr).observe_got_reject(Box::new(move |(_, _, b): (*mut tr_torrent, *mut tr_peer, tr_block_index_t)| (*this_ptr).reset_block(b))),
+(*mediator_ptr).observe_piece_completed(Box::new(move |(_, p): (*mut tr_torrent, tr_piece_index_t)| (*this_ptr).remove_piece(p))),
+(*mediator_ptr).observe_priority_changed(Box::new(move |_: (*mut tr_torrent, *const tr_file_index_t, tr_file_index_t, tr_priority_t)| (*this_ptr).recalculate_priority())),
+(*mediator_ptr).observe_sent_cancel(Box::new(move |(_, _, b): (*mut tr_torrent, *mut tr_peer, tr_block_index_t)| (*this_ptr).reset_block(b))),
+(*mediator_ptr).observe_sent_request(Box::new(move |(_, _, bs): (*mut tr_torrent, *mut tr_peer, tr_block_span_t)| (*this_ptr).requested_block_span(bs))),
+(*mediator_ptr).observe_sequential_download_changed(Box::new(move |_: (*mut tr_torrent, bool)| (*this_ptr).recalculate_salt())),
+(*mediator_ptr).observe_sequential_download_from_piece_changed(Box::new(move |_: (*mut tr_torrent, tr_piece_index_t)| (*this_ptr).recalculate_salt())),
+];
+(*this_ptr).candidate_list_upkeep();
+}
+//|     candidate_list_upkeep();
+//| }
+// SAFETY: this_ptr was created by Box::into_raw above and is reclaimed exactly once here
+unsafe { Box::from_raw(this_ptr) }
+} }
+//|
+//| std::vector<tr_block_span_t> Wishlist::Impl::next(
+//|     size_t const n_wanted_blocks,
+//|     std::function<bool(tr_piece_index_t)> const& peer_has_piece)
+//| {
+impl Wishlist__Impl {
+pub fn next(&mut self, n_wanted_blocks: usize, peer_has_piece: &mut dyn FnMut(tr_piece_index_t) -> bool) -> Vec<tr_block_span_t> {
+//|     if (n_wanted_blocks == 0U)
+//|     {
+if n_wanted_blocks == 0 {
+//|         return {};
+return Vec::new();
+//|     }
+}
+//|
+//|     auto blocks = small::vector<tr_block_index_t>{};
+// [deviation: peer_mgr_wishlist.050]
+let mut blocks: Vec<tr_block_index_t> = Vec::new();
+//|     blocks.reserve(n_wanted_blocks);
+blocks.reserve(n_wanted_blocks);
+//|     for (auto const& candidate : candidates_)
+//|     {
+for candidate in self.candidates_.iter() {
+//|         auto const n_added = std::size(blocks);
+let n_added = blocks.len();
+//|         TR_ASSERT(n_added <= n_wanted_blocks);
+TR_ASSERT!(n_added <= n_wanted_blocks);
+//|
+//|         // do we have enough?
+//|         if (n_added >= n_wanted_blocks)
+//|         {
+if n_added >= n_wanted_blocks {
+//|             break;
+break;
+//|         }
+}
+//|
+//|         // if the peer doesn't have this piece that we want...
+//|         if (candidate.replication == 0 || !peer_has_piece(candidate.piece))
+//|         {
+if candidate.replication == 0 || !peer_has_piece(candidate.piece) {
+//|             continue;
+continue;
+//|         }
+}
+//|
+//|         // walk the blocks in this piece that we don't have or not requested
+//|         auto const n_to_add = std::min(std::size(candidate.unrequested), n_wanted_blocks - n_added);
+let n_to_add = std::cmp::min(candidate.unrequested.len(), n_wanted_blocks - n_added);
+//|         std::copy_n(std::rbegin(candidate.unrequested), n_to_add, std::back_inserter(blocks));
+blocks.extend(candidate.unrequested.iter().rev().take(n_to_add).map(|r| r.0));
+//|     }
+}
+//|
+//|     // Ensure the list of blocks are sorted
+//|     // The list needs to be unique as well, but that should come naturally
+//|     std::sort(std::begin(blocks), std::end(blocks));
+blocks.sort_unstable();
+//|     return make_spans(blocks);
+return make_spans(&blocks);
+//| }
+} }
+//|
+//| int Wishlist::Impl::Candidate::compare(Candidate const& that) const noexcept
+//| {
+impl Wishlist__Impl__Candidate {
+pub fn compare(&self, that: &Wishlist__Impl__Candidate) -> i32 {
+//|     // prefer pieces closer to completion
+//|     if (auto const val = tr_compare_3way(std::size(unrequested), std::size(that.unrequested)); val != 0)
+//|     {
+let val = tr_compare_3way(&self.unrequested.len(), &that.unrequested.len()); if val != 0 {
+//|         return val;
+return val;
+//|     }
+}
+//|
+//|     // prefer higher priority
+//|     if (auto const val = tr_compare_3way(priority, that.priority); val != 0)
+//|     {
+let val = tr_compare_3way(&self.priority, &that.priority); if val != 0 {
+//|         return -val;
+return -val;
+//|     }
+}
+//|
+//|     // prefer rarer pieces
+//|     if (auto const val = tr_compare_3way(replication, that.replication); val != 0)
+//|     {
+let val = tr_compare_3way(&self.replication, &that.replication); if val != 0 {
+//|         return val;
+return val;
+//|     }
+}
+//|
+//|     return tr_compare_3way(salt, that.salt);
+return tr_compare_3way(&self.salt, &that.salt);
+//| }
+} }
+//|
+//| // ---
+//|
+//| Wishlist::Wishlist(Mediator& mediator_in)
+//|     : impl_{ std::make_unique<Impl>(mediator_in) }
+//| {
+impl Wishlist {
+pub fn new(mediator_in: &mut dyn Wishlist__Mediator) -> Self {
+let mut this = Self { impl_: Some(Wishlist__Impl::new(mediator_in)) };
+//| }
+this
+} }
+//|
+//| Wishlist::~Wishlist() = default;
+// [no-equivalent: destructor is implicit]
+//|
+//| std::vector<tr_block_span_t> Wishlist::next(
+//|     size_t const n_wanted_blocks,
+//|     std::function<bool(tr_piece_index_t)> const& peer_has_piece)
+//| {
+impl Wishlist {
+pub fn next(&mut self, n_wanted_blocks: usize, peer_has_piece: &mut dyn FnMut(tr_piece_index_t) -> bool) -> Vec<tr_block_span_t> {
+//|     return impl_->next(n_wanted_blocks, peer_has_piece);
+return self.impl_.as_mut().unwrap().next(n_wanted_blocks, peer_has_piece);
+//| }
+} }
