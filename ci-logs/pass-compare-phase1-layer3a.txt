@@ -1,1 +1,5 @@
 file                                             expected passed failed missing  extra
+tests/libtransmission/crypto-test.cc                   12     12      0       0      0
+tests/libtransmission/bitfield-test.cc                  9      9      0       0      0
+tests/libtransmission/error-test.cc                     1      1      0       0      0
+TOTAL                                                  22     22      0       0      0
