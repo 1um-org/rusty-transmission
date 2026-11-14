@@ -70,3 +70,7 @@ Findings outside this scope, not applied (not in RF3a-2's files): R06 `watchdir_
 - Item 7 wording `[no-equivalent: pure virtual; implemented in <Type>]` differs from the `pure virtual declaration; see trait X below` text used across the crate.
 - No standard tag for trait bodies emitted at class end on lines with no Rust (R06 #3).
 - No §1.1 row for `reference alias` (R12 #7).
+
+## Correction after COORD check (aa3deb1)
+- The first commit broke the line checker: `ip_cache.rs:910` (upstream ip-cache.cc:374), because the `unset_global_addr` wrapper's `//| }` sat between the upstream `//| {` and the helper body's `//|` lines. Fixed by moving the wrapper after the helper's closing `//| }`; the `//|` text is unchanged. `line-check` now prints OK for ip_cache.rs.
+- Why the earlier CI check missed it: my report said `scripts/ci.sh` exited 0, but the wrapper recorded the status of its own `echo`, not of `ci.sh`. The log did contain the line-check error (ci-logs/ci-run-p2w3-RF3a-2.log, line-check step). The earlier report was wrong; the CI result is the re-run below.

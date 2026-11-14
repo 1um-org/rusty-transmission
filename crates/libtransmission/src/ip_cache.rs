@@ -903,12 +903,6 @@ self.unset_is_updating(r#type);
 //|
 //| void tr_ip_cache::unset_global_addr(tr_address_type type) noexcept
 //| {
-impl tr_ip_cache {
-fn unset_global_addr(&mut self, r#type: tr_address_type) {
-// [deviation: ip_cache.015]
-Self::unset_global_addr_fields(&self.global_addr_mutex_, &mut self.global_addr_, r#type);
-//| }
-} }
 // [deviation: ip_cache.015]
 impl tr_ip_cache {
 fn unset_global_addr_fields(global_addr_mutex_: &tr_ip_cache__array_ip_t<SharedMutex>, global_addr_: &mut tr_ip_cache__array_ip_t<Option<tr_address>>, r#type: tr_address_type) {
@@ -920,6 +914,11 @@ global_addr_[r#type.0 as usize] = None;
 // [deviation: ip_cache.008]
 tr_logAddTrace!(bformat!("Unset {} global address cache", B(tr_ip_protocol_to_sv(r#type))));
 //| }
+} }
+// [deviation: ip_cache.015]
+impl tr_ip_cache {
+fn unset_global_addr(&mut self, r#type: tr_address_type) {
+Self::unset_global_addr_fields(&self.global_addr_mutex_, &mut self.global_addr_, r#type);
 } }
 //|
 //| void tr_ip_cache::set_source_addr(tr_address const& addr_new) noexcept

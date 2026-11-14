@@ -52,6 +52,7 @@ use crate::utils::*;
 // [no-equivalent: anonymous namespace; items are private]
 //| void handle_sigchld(int /*i*/)
 //| {
+// SAFETY: installed as a signal handler; it only calls waitpid, which is async-signal-safe.
 unsafe extern "C" fn handle_sigchld(_: i32) {
 //|     for (;;)
 //|     {
