@@ -1,0 +1,1899 @@
+use crate::*;
+//@ upstream: libtransmission/file-posix.cc
+//| // This file Copyright © Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #undef _GNU_SOURCE
+// [no-equivalent: preprocessor directive]
+//| #define _GNU_SOURCE // NOLINT
+// [no-equivalent: preprocessor directive]
+//|
+//| #include <algorithm>
+// [no-equivalent: #include of C++ standard library]
+//| #include <array>
+// [no-equivalent: #include of C++ standard library]
+//| #include <cerrno>
+use libc;
+//| #include <climits> /* PATH_MAX */
+// [no-equivalent: already imported]
+//| #include <cstdint> /* SIZE_MAX */
+// [no-equivalent: already imported]
+//| #include <cstdio> // remove, rename
+// [no-equivalent: already imported]
+//| #include <cstdlib> // mkdtemp, mkstemp, realpath
+// [no-equivalent: already imported]
+//| #include <optional>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string_view>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string>
+// [no-equivalent: #include of C++ standard library]
+//| #include <vector>
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #include <dirent.h>
+// [no-equivalent: already imported]
+//| #include <fcntl.h> /* O_LARGEFILE, posix_fadvise(), [posix_]fallocate(), fcntl() */
+// [no-equivalent: already imported]
+//| #include <sys/stat.h>
+// [no-equivalent: already imported]
+//| #include <unistd.h> /* lseek(), write(), ftruncate(), pread(), pwrite(), pathconf(), etc */
+// [no-equivalent: already imported]
+//|
+//| #ifdef HAVE_FLOCK
+// [no-equivalent: preprocessor directive]
+//| #include <sys/file.h> /* flock() */
+// [no-equivalent: already imported]
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//| #ifdef HAVE_XFS_XFS_H
+// [no-equivalent-block: inactive configuration (HAVE_XFS_XFS_H)]
+//| #include <xfs/xfs.h>
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//| /* OS-specific file copy (copy_file_range, sendfile64, or copyfile). */
+//| #if defined(__linux__)
+// [no-equivalent: preprocessor directive]
+//| #include <linux/version.h>
+// [no-equivalent: already imported]
+//| /* Linux's copy_file_range(2) is buggy prior to 5.3. */
+//| #if defined(HAVE_COPY_FILE_RANGE) && LINUX_VERSION_CODE >= KERNEL_VERSION(5, 3, 0)
+// [no-equivalent: preprocessor directive]
+//| #define USE_COPY_FILE_RANGE
+// [no-equivalent: preprocessor directive]
+//| #elif defined(HAVE_SENDFILE64)
+// [no-equivalent-block: inactive configuration (HAVE_SENDFILE64)]
+//| #include <sys/sendfile.h>
+//| #define USE_SENDFILE64
+//| #endif
+// [no-equivalent: preprocessor directive]
+//| #elif defined(__APPLE__) && defined(HAVE_COPYFILE)
+// [no-equivalent-block: out-of-scope platform]
+//| #include <copyfile.h>
+//| #ifndef COPYFILE_CLONE /* macos < 10.12 */
+//| #define COPYFILE_CLONE 0
+//| #endif
+//| #define USE_COPYFILE
+//| #elif defined(HAVE_COPY_FILE_RANGE)
+// [no-equivalent-block: out-of-scope platform]
+//| /* Presently this is only FreeBSD 13+. */
+//| #define USE_COPY_FILE_RANGE
+//| #endif /* __linux__ */
+// [no-equivalent: preprocessor directive]
+//|
+//| #include <fmt/format.h>
+// [no-equivalent: replaced library fmt]
+//|
+//| #include "libtransmission/error.h"
+use crate::error::*;
+//| #include "libtransmission/file.h"
+use crate::file::*;
+//| #include "libtransmission/tr-assert.h"
+use crate::tr_assert::*;
+//| #include "libtransmission/tr-macros.h" // TR_UCLIBC_CHECK_VERSION
+use crate::tr_macros::*;
+//| #include "libtransmission/tr-strbuf.h"
+use crate::tr_strbuf::*;
+//|
+//| #ifndef O_LARGEFILE
+// [no-equivalent-block: inactive configuration (O_LARGEFILE)]
+//| #define O_LARGEFILE 0
+//| #endif
+// [no-equivalent: preprocessor directive]
+//| #ifndef O_BINARY
+// [no-equivalent: preprocessor directive]
+//| #define O_BINARY 0
+const O_BINARY: i32 = 0;
+//| #endif
+// [no-equivalent: preprocessor directive]
+//| #ifndef O_SEQUENTIAL
+// [no-equivalent: preprocessor directive]
+//| #define O_SEQUENTIAL 0
+const O_SEQUENTIAL: i32 = 0;
+//| #endif
+// [no-equivalent: preprocessor directive]
+//| #ifndef O_CLOEXEC
+// [no-equivalent-block: inactive configuration (O_CLOEXEC)]
+//| #define O_CLOEXEC 0
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//| #ifndef PATH_MAX
+// [no-equivalent-block: inactive configuration (PATH_MAX)]
+//| #define PATH_MAX 4096
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//| /* don't use pread/pwrite on old versions of uClibc because they're buggy.
+//|  * https://trac.transmissionbt.com/ticket/3826 */
+//| #if defined(__UCLIBC__) && !TR_UCLIBC_CHECK_VERSION(0, 9, 28)
+// [no-equivalent-block: inactive configuration (__UCLIBC__)]
+//| #undef HAVE_PREAD
+//| #undef HAVE_PWRITE
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//| #ifdef __APPLE__
+// [no-equivalent-block: out-of-scope platform]
+//| #ifndef HAVE_PREAD
+//| #define HAVE_PREAD
+//| #endif
+//| #ifndef HAVE_PWRITE
+//| #define HAVE_PWRITE
+//| #endif
+//| #ifndef HAVE_MKDTEMP
+//| #define HAVE_MKDTEMP
+//| #endif
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//| using namespace std::literals;
+// [no-equivalent: using-directive]
+//|
+//| namespace
+//| {
+// [no-equivalent: anonymous namespace; items are private]
+//| void set_file_for_single_pass(tr_sys_file_t handle)
+//| {
+fn set_file_for_single_pass(handle: tr_sys_file_t) {
+//|     /* Set hints about the lookahead buffer and caching. It's okay
+//|        for these to fail silently, so don't let them affect errno */
+//|
+//|     int const err = errno;
+let err: i32 = shim::errno();
+//|
+//|     if (handle == TR_BAD_SYS_FILE)
+//|     {
+if handle == TR_BAD_SYS_FILE {
+//|         return;
+    return;
+//|     }
+}
+//|
+//| #ifdef HAVE_POSIX_FADVISE
+// [no-equivalent: preprocessor directive]
+//|
+//|     (void)posix_fadvise(handle, 0, 0, POSIX_FADV_SEQUENTIAL);
+// SAFETY: plain libc call on a descriptor; a failure is ignored, as upstream.
+unsafe { libc::posix_fadvise(handle, 0, 0, libc::POSIX_FADV_SEQUENTIAL); }
+//|
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//| #ifdef __APPLE__
+// [no-equivalent-block: out-of-scope platform]
+//|
+//|     (void)fcntl(handle, F_RDAHEAD, 1);
+//|     (void)fcntl(handle, F_NOCACHE, 1);
+//|
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//|     errno = err;
+shim::set_errno(err);
+//| }
+}
+//| } // namespace
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| bool tr_sys_path_exists(char const* path, tr_error* error)
+//| {
+pub fn tr_sys_path_exists(path: *const c_char, mut error: Option<&mut tr_error>) -> bool {
+//|     TR_ASSERT(path != nullptr);
+TR_ASSERT!(!path.is_null());
+//|
+//|     bool const ret = access(path, F_OK) != -1;
+// SAFETY: path is a NUL-terminated C string supplied by the caller, as in upstream.
+let ret: bool = unsafe { libc::access(path, libc::F_OK) } != -1;
+//|
+//|     if (error != nullptr && !ret && errno != ENOENT)
+//|     {
+if error.is_some() && !ret && shim::errno() != libc::ENOENT {
+//|         error->set_from_errno(errno);
+    error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+//|     }
+}
+//|
+//|     return ret;
+return ret;
+//| }
+}
+//|
+//| std::optional<tr_sys_path_info> tr_sys_path_get_info(std::string_view path, int flags, tr_error* error)
+//| {
+pub fn tr_sys_path_get_info(path: &[u8], flags: i32, mut error: Option<&mut tr_error>) -> Option<tr_sys_path_info> {
+//|     struct stat sb = {};
+// SAFETY: libc::stat is plain data for which all-zero bytes are a valid value.
+let mut sb: libc::stat = unsafe { std::mem::zeroed() };
+//|
+//|     bool ok = false;
+let mut ok: bool = false;
+//|     auto const szpath = tr_pathbuf{ path };
+let szpath = tr_pathbuf::new__2((&path,));
+//|
+//|     if ((flags & TR_SYS_PATH_NO_FOLLOW) == 0)
+//|     {
+if (flags & (TR_SYS_PATH_NO_FOLLOW.0 as i32)) == 0 {
+//|         ok = stat(szpath, &sb) != -1;
+// SAFETY: szpath is NUL-terminated and sb is a live stat buffer.
+ok = unsafe { libc::stat(szpath.operator_auto() as *const c_char, &mut sb) } != -1;
+//|     }
+}
+//|     else
+//|     {
+else {
+//|         ok = lstat(szpath, &sb) != -1;
+// SAFETY: szpath is NUL-terminated and sb is a live stat buffer.
+ok = unsafe { libc::lstat(szpath.operator_auto() as *const c_char, &mut sb) } != -1;
+//|     }
+}
+//|
+//|     if (!ok)
+//|     {
+if !ok {
+//|         if (error != nullptr)
+//|         {
+if let Some(error) = error.as_deref_mut() {
+//|             error->set_from_errno(errno);
+    error.set_from_errno(shim::errno());
+//|         }
+}
+//|
+//|         return {};
+    return None;
+//|     }
+}
+//|
+//|     auto info = tr_sys_path_info{};
+let mut info = tr_sys_path_info { r#type: tr_sys_path_type_t(0), size: 0, last_modified_at: 0 };
+//|
+//|     if (S_ISREG(sb.st_mode))
+//|     {
+if (sb.st_mode & libc::S_IFMT) == libc::S_IFREG {
+//|         info.type = TR_SYS_PATH_IS_FILE;
+    info.r#type = TR_SYS_PATH_IS_FILE;
+//|     }
+}
+//|     else if (S_ISDIR(sb.st_mode))
+//|     {
+else if (sb.st_mode & libc::S_IFMT) == libc::S_IFDIR {
+//|         info.type = TR_SYS_PATH_IS_DIRECTORY;
+    info.r#type = TR_SYS_PATH_IS_DIRECTORY;
+//|     }
+}
+//|     else
+//|     {
+else {
+//|         info.type = TR_SYS_PATH_IS_OTHER;
+    info.r#type = TR_SYS_PATH_IS_OTHER;
+//|     }
+}
+//|
+//|     info.size = static_cast<uint64_t>(sb.st_size);
+info.size = sb.st_size as u64;
+//|     info.last_modified_at = sb.st_mtime;
+info.last_modified_at = sb.st_mtime as i64;
+//|
+//|     return info;
+return Some(info);
+//| }
+}
+//|
+//| bool tr_sys_path_is_relative(std::string_view path)
+//| {
+pub fn tr_sys_path_is_relative(path: &[u8]) -> bool {
+//|     return std::empty(path) || path.front() != '/';
+return path.is_empty() || path[0] != b'/';
+//| }
+}
+//|
+//| bool tr_sys_path_is_same(char const* path1, char const* path2, tr_error* error)
+//| {
+pub fn tr_sys_path_is_same(path1: *const c_char, path2: *const c_char, mut error: Option<&mut tr_error>) -> bool {
+//|     TR_ASSERT(path1 != nullptr);
+TR_ASSERT!(!path1.is_null());
+//|     TR_ASSERT(path2 != nullptr);
+TR_ASSERT!(!path2.is_null());
+//|
+//|     bool ret = false;
+let mut ret: bool = false;
+//|     struct stat sb1 = {};
+// SAFETY: libc::stat is plain data for which all-zero bytes are a valid value.
+let mut sb1: libc::stat = unsafe { std::mem::zeroed() };
+//|     struct stat sb2 = {};
+// SAFETY: libc::stat is plain data for which all-zero bytes are a valid value.
+let mut sb2: libc::stat = unsafe { std::mem::zeroed() };
+//|
+//|     if (stat(path1, &sb1) != -1 && stat(path2, &sb2) != -1)
+//|     {
+// SAFETY: path1 and path2 are NUL-terminated C strings supplied by the caller; sb1 and sb2 are live stat buffers.
+if unsafe { libc::stat(path1, &mut sb1) } != -1 && unsafe { libc::stat(path2, &mut sb2) } != -1 {
+//|         ret = sb1.st_dev == sb2.st_dev && sb1.st_ino == sb2.st_ino;
+    ret = sb1.st_dev == sb2.st_dev && sb1.st_ino == sb2.st_ino;
+//|     }
+}
+//|     else if (error != nullptr && errno != ENOENT)
+//|     {
+else if error.is_some() && shim::errno() != libc::ENOENT {
+//|         error->set_from_errno(errno);
+    error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+//|     }
+}
+//|
+//|     return ret;
+return ret;
+//| }
+}
+//|
+//| std::string tr_sys_path_resolve(std::string_view path, tr_error* error)
+//| {
+pub fn tr_sys_path_resolve(path: &[u8], mut error: Option<&mut tr_error>) -> Vec<u8> {
+//|     auto const szpath = tr_pathbuf{ path };
+let szpath = tr_pathbuf::new__2((&path,));
+//|     auto buf = std::array<char, PATH_MAX>{};
+let mut buf: [u8; libc::PATH_MAX as usize] = [0; libc::PATH_MAX as usize];
+//|
+//|     if (auto const* const ret = realpath(szpath, std::data(buf)); ret != nullptr)
+//|     {
+{
+// SAFETY: szpath is NUL-terminated and buf holds PATH_MAX bytes, as realpath() requires.
+let ret = unsafe { libc::realpath(szpath.operator_auto() as *const c_char, buf.as_mut_ptr() as *mut c_char) };
+if !ret.is_null() {
+//|         return ret;
+    // SAFETY: realpath() returned a NUL-terminated string inside buf, which is still alive.
+    return unsafe { shim::cstr_to_sv(ret as *const c_char) }.to_vec();
+//|     }
+} }
+//|
+//|     if (error != nullptr)
+//|     {
+if let Some(error) = error.as_deref_mut() {
+//|         error->set_from_errno(errno);
+    error.set_from_errno(shim::errno());
+//|     }
+}
+//|
+//|     return {};
+return Vec::new();
+//| }
+}
+//|
+//| std::string_view tr_sys_path_basename(std::string_view path, tr_error* /*error*/)
+//| {
+pub fn tr_sys_path_basename<'a>(mut path: &'a [u8], error: Option<&mut tr_error>) -> &'a [u8] {
+//|     // As per the basename() manpage:
+//|     // If path [is] an empty string, then basename() return[s] the string "."
+//|     if (std::empty(path))
+//|     {
+if path.is_empty() {
+//|         return "."sv;
+    return sv!(".");
+//|     }
+}
+//|
+//|     // Remove all trailing slashes.
+//|     // If nothing is left, return "/"
+//|     if (auto pos = path.find_last_not_of('/'); pos != std::string_view::npos)
+//|     {
+{
+let pos: usize = path.iter().rposition(|c| *c != b'/').unwrap_or(usize::MAX);
+if pos != usize::MAX {
+//|         path = path.substr(0, pos + 1);
+    path = &path[0..std::cmp::min(pos.wrapping_add(1), path.len())];
+//|     }
+}
+//|     else // all slashes
+//|     {
+else {
+//|         return "/"sv;
+    return sv!("/");
+//|     }
+} }
+//|
+//|     if (auto pos = path.find_last_of('/'); pos != std::string_view::npos)
+//|     {
+{
+let pos: usize = path.iter().rposition(|c| *c == b'/').unwrap_or(usize::MAX);
+if pos != usize::MAX {
+//|         path.remove_prefix(pos + 1);
+    path = &path[pos.wrapping_add(1)..];
+//|     }
+} }
+//|
+//|     return std::empty(path) ? "/"sv : path;
+return if path.is_empty() { sv!("/") } else { path };
+//| }
+}
+//|
+//| // This function is adapted from Node.js's path.posix.dirname() function,
+//| // which is copyrighted by Joyent, Inc. and other Node contributors
+//| // and is distributed under MIT (SPDX:MIT) license.
+//| std::string_view tr_sys_path_dirname(std::string_view path)
+//| {
+pub fn tr_sys_path_dirname(path: &[u8]) -> &[u8] {
+//|     auto const len = std::size(path);
+let len: usize = path.len();
+//|
+//|     if (len == 0U)
+//|     {
+if len == 0 {
+//|         return "."sv;
+    return sv!(".");
+//|     }
+}
+//|
+//|     auto const has_root = path[0] == '/';
+let has_root: bool = path[0] == b'/';
+//|     auto end = std::string_view::npos;
+let mut end: usize = usize::MAX;
+//|     auto matched_slash = true;
+let mut matched_slash: bool = true;
+//|
+//|     for (auto i = len - 1; i >= 1U; --i)
+//|     {
+{
+let mut i: usize = len.wrapping_sub(1);
+while i >= 1 {
+//|         if (path[i] == '/')
+//|         {
+if path[i] == b'/' {
+//|             if (!matched_slash)
+//|             {
+if !matched_slash {
+//|                 end = i;
+    end = i;
+//|                 break;
+    break;
+//|             }
+}
+//|         }
+}
+//|         else
+//|         {
+else {
+//|             // We saw the first non-path separator
+//|             matched_slash = false;
+    matched_slash = false;
+//|         }
+}
+//|     }
+    i = i.wrapping_sub(1);
+} }
+//|
+//|     if (end == std::string_view::npos)
+//|     {
+if end == usize::MAX {
+//|         return has_root ? "/"sv : "."sv;
+    return if has_root { sv!("/") } else { sv!(".") };
+//|     }
+}
+//|
+//|     if (has_root && end == 1)
+//|     {
+if has_root && end == 1 {
+//|         return "//"sv;
+    return sv!("//");
+//|     }
+}
+//|
+//|     return path.substr(0, end);
+return &path[0..std::cmp::min(end, path.len())];
+//| }
+}
+//|
+//| bool tr_sys_path_rename(char const* src_path, char const* dst_path, tr_error* error)
+//| {
+pub fn tr_sys_path_rename(src_path: *const c_char, dst_path: *const c_char, mut error: Option<&mut tr_error>) -> bool {
+//|     TR_ASSERT(src_path != nullptr);
+TR_ASSERT!(!src_path.is_null());
+//|     TR_ASSERT(dst_path != nullptr);
+TR_ASSERT!(!dst_path.is_null());
+//|
+//|     bool const ret = rename(src_path, dst_path) != -1;
+// SAFETY: src_path and dst_path are NUL-terminated C strings supplied by the caller.
+let ret: bool = unsafe { libc::rename(src_path, dst_path) } != -1;
+//|
+//|     if (error != nullptr && !ret)
+//|     {
+if error.is_some() && !ret {
+//|         error->set_from_errno(errno);
+    error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+//|     }
+}
+//|
+//|     return ret;
+return ret;
+//| }
+}
+//|
+//| /* We try to do a fast (in-kernel) copy using a variety of non-portable system
+//|  * calls. If the current implementation does not support in-kernel copying, we
+//|  * use a user-space fallback instead. */
+//| bool tr_sys_path_copy(char const* src_path, char const* dst_path, tr_error* error)
+//| {
+pub fn tr_sys_path_copy(src_path: *const c_char, dst_path: *const c_char, error: Option<&mut tr_error>) -> bool {
+//|     TR_ASSERT(src_path != nullptr);
+TR_ASSERT!(!src_path.is_null());
+//|     TR_ASSERT(dst_path != nullptr);
+TR_ASSERT!(!dst_path.is_null());
+//|
+//|     auto local_error = tr_error{};
+let mut local_error = tr_error::new();
+// [deviation: file_posix.101]
+let mut error = error;
+//|     if (error == nullptr)
+//|     {
+if error.is_none() {
+//|         error = &local_error;
+    error = Some(&mut local_error);
+//|     }
+}
+//|
+//| #if defined(USE_COPYFILE)
+// [no-equivalent-block: inactive configuration (USE_COPYFILE)]
+//|     if (copyfile(src_path, dst_path, nullptr, COPYFILE_CLONE | COPYFILE_ALL) < 0)
+//|     {
+//|         error->set_from_errno(errno);
+//|         return false;
+//|     }
+//|
+//|     return true;
+//|
+//| #else /* USE_COPYFILE */
+// [no-equivalent: preprocessor directive]
+//|
+//|     auto const info = tr_sys_path_get_info(src_path, 0, error);
+// SAFETY: src_path is a NUL-terminated C string supplied by the caller.
+let info = tr_sys_path_get_info(unsafe { shim::cstr_to_sv(src_path) }, 0, error.as_deref_mut());
+//|     if (!info)
+//|     {
+if info.is_none() {
+//|         error->prefix_message("Unable to get information on source file: ");
+    error.as_deref_mut().unwrap().prefix_message(b"Unable to get information on source file: ");
+//|         return false;
+    return false;
+//|     }
+}
+//|
+//|     /* Other OSes require us to copy between file descriptors, so open them. */
+//|     tr_sys_file_t const in = tr_sys_file_open(src_path, TR_SYS_FILE_READ | TR_SYS_FILE_SEQUENTIAL, 0, error);
+let r#in: tr_sys_file_t = tr_sys_file_open(src_path, (TR_SYS_FILE_READ.0 as i32) | (TR_SYS_FILE_SEQUENTIAL.0 as i32), 0, error.as_deref_mut());
+//|     if (in == TR_BAD_SYS_FILE)
+//|     {
+if r#in == TR_BAD_SYS_FILE {
+//|         error->prefix_message("Unable to open source file: ");
+    error.as_deref_mut().unwrap().prefix_message(b"Unable to open source file: ");
+//|         return false;
+    return false;
+//|     }
+}
+//|
+//|     tr_sys_file_t const out = tr_sys_file_open(
+//|         dst_path,
+//|         TR_SYS_FILE_WRITE | TR_SYS_FILE_CREATE | TR_SYS_FILE_TRUNCATE,
+//|         0666,
+//|         error);
+let out: tr_sys_file_t = tr_sys_file_open(
+    dst_path,
+    (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_CREATE.0 as i32) | (TR_SYS_FILE_TRUNCATE.0 as i32),
+    0o666,
+    error.as_deref_mut(),
+);
+//|     if (out == TR_BAD_SYS_FILE)
+//|     {
+if out == TR_BAD_SYS_FILE {
+//|         tr_sys_file_close(in);
+    tr_sys_file_close(r#in, None);
+//|         error->prefix_message("Unable to open destination file: ");
+    error.as_deref_mut().unwrap().prefix_message(b"Unable to open destination file: ");
+//|         return false;
+    return false;
+//|     }
+}
+//|
+//|     uint64_t file_size = info->size;
+let mut file_size: u64 = info.as_ref().unwrap().size;
+//|     int errno_cpy = 0; /* keep errno intact across copy attempts */
+let mut errno_cpy: i32 = 0;
+//|
+//| #if defined(USE_COPY_FILE_RANGE)
+// [no-equivalent: preprocessor directive]
+//|
+//|     /* Kernel copy by copy_file_range */
+//|     /* try this first if available, no need to check previous copy attempts */
+//|     /* might throw EXDEV when used between filesystems in most kernels */
+//|
+//|     while (file_size > 0U)
+//|     {
+while file_size > 0 {
+//|         size_t const chunk_size = std::min({ file_size, uint64_t{ SSIZE_MAX }, uint64_t{ INT32_MAX } });
+    let chunk_size: usize = std::cmp::min(std::cmp::min(file_size, isize::MAX as u64), i32::MAX as u64) as usize;
+//|         auto const copied = copy_file_range(in, nullptr, out, nullptr, chunk_size, 0);
+    // SAFETY: r#in and out are open descriptors; null offsets make the kernel use and advance the file positions.
+    let copied = unsafe { libc::copy_file_range(r#in, std::ptr::null_mut(), out, std::ptr::null_mut(), chunk_size, 0) };
+//|
+//|         TR_ASSERT(copied == -1 || copied >= 0); /* -1 for error; some non-negative value otherwise. */
+    TR_ASSERT!(copied == -1 || copied >= 0);
+//|
+//|         if (copied == -1)
+//|         {
+    if copied == -1 {
+//|             errno_cpy = errno; /* remember me for later */
+        errno_cpy = shim::errno();
+//|             if (errno != EXDEV) /* EXDEV is expected, don't log error */
+//|             {
+        if shim::errno() != libc::EXDEV {
+//|                 error->set_from_errno(errno);
+            error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+//|             }
+        }
+//|             if (file_size > 0U)
+//|             {
+        if file_size > 0 {
+//|                 file_size = info->size; /* restore file_size for next fallback */
+            file_size = info.as_ref().unwrap().size;
+//|             }
+        }
+//|             break; /* break copy */
+        break;
+//|         }
+    }
+//|
+//|         TR_ASSERT(copied >= 0 && ((uint64_t)copied) <= file_size);
+    TR_ASSERT!(copied >= 0 && ((copied as u64) <= file_size));
+//|         TR_ASSERT(copied >= 0 && ((uint64_t)copied) <= chunk_size);
+    TR_ASSERT!(copied >= 0 && ((copied as u64) <= (chunk_size as u64)));
+//|         file_size -= copied;
+    file_size = file_size.wrapping_sub(copied as u64);
+//|     } /* end file_size loop */
+}
+//|     /* at this point errno_cpy is either set or file_size is 0 due to while condition */
+//|
+//| #endif /* USE_COPY_FILE_RANGE */
+// [no-equivalent: preprocessor directive]
+//|
+//| #if defined(USE_SENDFILE64)
+// [no-equivalent-block: inactive configuration (USE_SENDFILE64)]
+//|
+//|     /* Kernel copy by sendfile64 */
+//|     /* if file_size>0 and errno_cpy==0, we probably never entered any previous copy attempt, also: */
+//|     /* if we (still) got something to copy and we encountered certain error in copy_file_range */
+//|
+//|     /* duplicated code, this could be refactored in a function */
+//|     /* keeping the copy paths in blocks helps with error tracing though */
+//|     /* trying sendfile after EXDEV is more efficient than falling to user-space straight away */
+//|
+//|     if (file_size > 0U && (errno_cpy == 0 || errno_cpy == EXDEV))
+//|     {
+//|         /* set file offsets to 0 in case previous copy did move them */
+//|         /* TR_BAD_SYS_FILE has previously been checked, we can directly lseek */
+//|         /* in case we have no pending errno, be kind enough to report any error */
+//|         if (lseek(in, 0, SEEK_SET) == -1 || lseek(out, 0, SEEK_SET) == -1)
+//|         {
+//|             if (errno_cpy == 0)
+//|             {
+//|                 error->set_from_errno(errno);
+//|             }
+//|         }
+//|         else
+//|         {
+//|             while (file_size > 0U)
+//|             {
+//|                 size_t const chunk_size = std::min({ file_size, uint64_t{ SSIZE_MAX }, uint64_t{ INT32_MAX } });
+//|                 auto const copied = sendfile64(out, in, nullptr, chunk_size);
+//|                 TR_ASSERT(copied == -1 || copied >= 0); /* -1 for error; some non-negative value otherwise. */
+//|
+//|                 if (copied == -1)
+//|                 {
+//|                     errno_cpy = errno; /* remember me for later */
+//|                     /* use sendfile with EINVAL (invalid argument) for falling to user-space copy */
+//|                     if (errno != EINVAL) /* EINVAL is expected on some 32-bit devices (of Synology), don't log error */
+//|                     {
+//|                         error->set_from_errno(errno);
+//|                     }
+//|                     if (file_size > 0U)
+//|                     {
+//|                         file_size = info->size; /* restore file_size for next fallback */
+//|                     }
+//|                     break; /* break copy */
+//|                 }
+//|
+//|                 TR_ASSERT(copied >= 0 && ((uint64_t)copied) <= file_size);
+//|                 TR_ASSERT(copied >= 0 && ((uint64_t)copied) <= chunk_size);
+//|                 file_size -= copied;
+//|             } /* end file_size loop */
+//|         } /* end lseek error */
+//|     } /* end fallback check */
+//|     /* at this point errno_cpy is either set or file_size is 0 due to while condition */
+//|
+//| #endif /* USE_SENDFILE64 */
+// [no-equivalent: preprocessor directive]
+//|
+//|     /* Fallback to user-space copy. */
+//|     /* if file_size>0 and errno_cpy==0, we probably never entered any copy attempt, also: */
+//|     /* if we (still) got something to copy and we encountered certain error in previous attempts */
+//|     if (file_size > 0U && (errno_cpy == 0 || errno_cpy == EXDEV || errno_cpy == EINVAL))
+//|     {
+if file_size > 0 && (errno_cpy == 0 || errno_cpy == libc::EXDEV || errno_cpy == libc::EINVAL) {
+//|         static auto constexpr Buflen = size_t{ 1024U * 1024U }; /* 1024 KiB buffer */
+    const Buflen: usize = 1024 * 1024;
+//|         auto buf = std::vector<char>{};
+    let mut buf: Vec<u8> = Vec::new();
+//|         buf.resize(Buflen);
+    buf.resize(Buflen, Default::default());
+//|
+//|         /* set file offsets to 0 in case previous copy did move them */
+//|         /* TR_BAD_SYS_FILE has previously been checked, we can directly lseek */
+//|         /* in case we have no pending errno, be kind enough to report any error */
+//|         if (lseek(in, 0, SEEK_SET) == -1 || lseek(out, 0, SEEK_SET) == -1)
+//|         {
+    // SAFETY: r#in and out are open descriptors.
+    if unsafe { libc::lseek(r#in, 0, libc::SEEK_SET) } == -1 || unsafe { libc::lseek(out, 0, libc::SEEK_SET) } == -1 {
+//|             if (errno_cpy == 0)
+//|             {
+    if errno_cpy == 0 {
+//|                 error->set_from_errno(errno);
+        error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+//|             }
+    }
+//|         }
+    }
+//|         else
+//|         {
+    else {
+//|             while (file_size > 0U)
+//|             {
+    while file_size > 0 {
+//|                 uint64_t const chunk_size = std::min(file_size, uint64_t{ Buflen });
+        let chunk_size: u64 = std::cmp::min(file_size, Buflen as u64);
+//|                 uint64_t bytes_read = 0;
+        let mut bytes_read: u64 = 0;
+//|                 uint64_t bytes_written = 0;
+        let mut bytes_written: u64 = 0;
+//|
+//|                 if (!tr_sys_file_read(in, std::data(buf), chunk_size, &bytes_read, error))
+//|                 {
+        if !tr_sys_file_read(r#in, buf.as_mut_ptr() as *mut c_void, chunk_size, Some(&mut bytes_read), error.as_deref_mut()) {
+//|                     break;
+            break;
+//|                 }
+        }
+//|
+//|                 if (!tr_sys_file_write(out, std::data(buf), bytes_read, &bytes_written, error))
+//|                 {
+        if !tr_sys_file_write(out, buf.as_ptr() as *const c_void, bytes_read, Some(&mut bytes_written), error.as_deref_mut()) {
+//|                     break;
+            break;
+//|                 }
+        }
+//|
+//|                 TR_ASSERT(bytes_read == bytes_written);
+        TR_ASSERT!(bytes_read == bytes_written);
+//|                 TR_ASSERT(bytes_written <= file_size);
+        TR_ASSERT!(bytes_written <= file_size);
+//|                 file_size -= bytes_written;
+        file_size = file_size.wrapping_sub(bytes_written);
+//|             } /* end file_size loop */
+    }
+//|         } /* end lseek error */
+    }
+//|     } /* end fallback check */
+}
+//|
+//|     /* all copy paths will end here, file_size>0 signifies error */
+//|
+//|     /* cleanup */
+//|     tr_sys_file_close(out);
+tr_sys_file_close(out, None);
+//|     tr_sys_file_close(in);
+tr_sys_file_close(r#in, None);
+//|
+//|     if (file_size != 0)
+//|     {
+if file_size != 0 {
+//|         error->prefix_message("Unable to read/write: ");
+    error.as_deref_mut().unwrap().prefix_message(b"Unable to read/write: ");
+//|         return false;
+    return false;
+//|     }
+}
+//|
+//|     return true;
+return true;
+//|
+//| #endif /* USE_COPYFILE */
+// [no-equivalent: preprocessor directive]
+//| }
+}
+//|
+//| bool tr_sys_path_remove(char const* path, tr_error* error)
+//| {
+pub fn tr_sys_path_remove(path: *const c_char, mut error: Option<&mut tr_error>) -> bool {
+//|     TR_ASSERT(path != nullptr);
+TR_ASSERT!(!path.is_null());
+//|
+//|     bool const ret = remove(path) != -1;
+// SAFETY: path is a NUL-terminated C string supplied by the caller.
+let ret: bool = unsafe { libc::remove(path) } != -1;
+//|
+//|     if (error != nullptr && !ret)
+//|     {
+if error.is_some() && !ret {
+//|         error->set_from_errno(errno);
+    error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+//|     }
+}
+//|
+//|     return ret;
+return ret;
+//| }
+}
+//|
+//| char* tr_sys_path_native_separators(char* path)
+//| {
+pub fn tr_sys_path_native_separators(path: *mut c_char) -> *mut c_char {
+//|     return path;
+return path;
+//| }
+}
+//|
+//| tr_sys_file_t tr_sys_file_open(char const* path, int flags, int permissions, tr_error* error)
+//| {
+pub fn tr_sys_file_open(path: *const c_char, flags: i32, permissions: i32, mut error: Option<&mut tr_error>) -> tr_sys_file_t {
+//|     TR_ASSERT(path != nullptr);
+TR_ASSERT!(!path.is_null());
+//|     TR_ASSERT((flags & (TR_SYS_FILE_READ | TR_SYS_FILE_WRITE)) != 0);
+TR_ASSERT!((flags & ((TR_SYS_FILE_READ.0 as i32) | (TR_SYS_FILE_WRITE.0 as i32))) != 0);
+//|
+//|     struct native_map_item
+//|     {
+//|         int symbolic_mask;
+// [no-equivalent: field; see struct native_map_item below]
+//|         int symbolic_value;
+// [no-equivalent: field; see struct native_map_item below]
+//|         int native_value;
+// [no-equivalent: field; see struct native_map_item below]
+//|     };
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+struct native_map_item {
+    symbolic_mask: i32,
+    symbolic_value: i32,
+    native_value: i32,
+}
+//|
+//|     auto constexpr NativeMap = std::array<native_map_item, 7U>{
+//|         { { TR_SYS_FILE_READ | TR_SYS_FILE_WRITE, TR_SYS_FILE_READ | TR_SYS_FILE_WRITE, O_RDWR },
+//|           { TR_SYS_FILE_READ | TR_SYS_FILE_WRITE, TR_SYS_FILE_READ, O_RDONLY },
+//|           { TR_SYS_FILE_READ | TR_SYS_FILE_WRITE, TR_SYS_FILE_WRITE, O_WRONLY },
+//|           { TR_SYS_FILE_CREATE, TR_SYS_FILE_CREATE, O_CREAT },
+//|           { TR_SYS_FILE_TRUNCATE, TR_SYS_FILE_TRUNCATE, O_TRUNC },
+//|           { TR_SYS_FILE_SEQUENTIAL, TR_SYS_FILE_SEQUENTIAL, O_SEQUENTIAL } }
+//|     };
+const NativeMap: [native_map_item; 7] = [
+    native_map_item { symbolic_mask: (TR_SYS_FILE_READ.0 as i32) | (TR_SYS_FILE_WRITE.0 as i32), symbolic_value: (TR_SYS_FILE_READ.0 as i32) | (TR_SYS_FILE_WRITE.0 as i32), native_value: libc::O_RDWR },
+    native_map_item { symbolic_mask: (TR_SYS_FILE_READ.0 as i32) | (TR_SYS_FILE_WRITE.0 as i32), symbolic_value: TR_SYS_FILE_READ.0 as i32, native_value: libc::O_RDONLY },
+    native_map_item { symbolic_mask: (TR_SYS_FILE_READ.0 as i32) | (TR_SYS_FILE_WRITE.0 as i32), symbolic_value: TR_SYS_FILE_WRITE.0 as i32, native_value: libc::O_WRONLY },
+    native_map_item { symbolic_mask: TR_SYS_FILE_CREATE.0 as i32, symbolic_value: TR_SYS_FILE_CREATE.0 as i32, native_value: libc::O_CREAT },
+    native_map_item { symbolic_mask: TR_SYS_FILE_TRUNCATE.0 as i32, symbolic_value: TR_SYS_FILE_TRUNCATE.0 as i32, native_value: libc::O_TRUNC },
+    native_map_item { symbolic_mask: TR_SYS_FILE_SEQUENTIAL.0 as i32, symbolic_value: TR_SYS_FILE_SEQUENTIAL.0 as i32, native_value: O_SEQUENTIAL },
+    native_map_item { symbolic_mask: 0, symbolic_value: 0, native_value: 0 },
+];
+//|
+//|     int native_flags = O_BINARY | O_LARGEFILE | O_CLOEXEC; // NOLINT(misc-redundant-expression)
+let mut native_flags: i32 = O_BINARY | libc::O_LARGEFILE | libc::O_CLOEXEC;
+//|
+//|     for (auto const& item : NativeMap)
+//|     {
+for item in NativeMap.iter() {
+//|         if ((flags & item.symbolic_mask) == item.symbolic_value)
+//|         {
+if (flags & item.symbolic_mask) == item.symbolic_value {
+//|             native_flags |= item.native_value;
+    native_flags |= item.native_value;
+//|         }
+}
+//|     }
+}
+//|
+//|     tr_sys_file_t const ret = open(path, native_flags, permissions);
+// SAFETY: path is a NUL-terminated C string supplied by the caller.
+let ret: tr_sys_file_t = unsafe { libc::open(path, native_flags, permissions) };
+//|
+//|     if (ret != TR_BAD_SYS_FILE)
+//|     {
+if ret != TR_BAD_SYS_FILE {
+//|         if ((flags & TR_SYS_FILE_SEQUENTIAL) != 0)
+//|         {
+if (flags & (TR_SYS_FILE_SEQUENTIAL.0 as i32)) != 0 {
+//|             set_file_for_single_pass(ret);
+    set_file_for_single_pass(ret);
+//|         }
+}
+//|     }
+}
+//|     else if (error != nullptr)
+//|     {
+else if error.is_some() {
+//|         error->set_from_errno(errno);
+    error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+//|     }
+}
+//|
+//|     return ret;
+return ret;
+//| }
+}
+//|
+//| tr_sys_file_t tr_sys_file_open_temp(char* path_template, tr_error* error)
+//| {
+pub fn tr_sys_file_open_temp(path_template: *mut c_char, mut error: Option<&mut tr_error>) -> tr_sys_file_t {
+//|     TR_ASSERT(path_template != nullptr);
+    TR_ASSERT!(!path_template.is_null());
+//|
+//|     tr_sys_file_t const ret = mkstemp(path_template);
+    // SAFETY: path_template is a caller-supplied, NUL-terminated, writable template, as mkstemp requires.
+    let ret: tr_sys_file_t = unsafe { libc::mkstemp(path_template as *mut libc::c_char) };
+//|
+//|     if (error != nullptr && ret == TR_BAD_SYS_FILE)
+//|     {
+    if error.is_some() && ret == TR_BAD_SYS_FILE {
+//|         error->set_from_errno(errno);
+        error.as_deref_mut().unwrap().set_from_errno(errno());
+//|     }
+    }
+//|
+//|     set_file_for_single_pass(ret);
+    set_file_for_single_pass(ret);
+//|
+//|     return ret;
+    return ret;
+//| }
+}
+//|
+//| bool tr_sys_file_close(tr_sys_file_t handle, tr_error* error)
+//| {
+pub fn tr_sys_file_close(handle: tr_sys_file_t, mut error: Option<&mut tr_error>) -> bool {
+//|     TR_ASSERT(handle != TR_BAD_SYS_FILE);
+    TR_ASSERT!(handle != TR_BAD_SYS_FILE);
+//|
+//|     bool const ret = close(handle) != -1;
+    // SAFETY: close() on a descriptor value; invalid descriptors only yield an error return.
+    let ret: bool = unsafe { libc::close(handle) } != -1;
+//|
+//|     if (error != nullptr && !ret)
+//|     {
+    if error.is_some() && !ret {
+//|         error->set_from_errno(errno);
+        error.as_deref_mut().unwrap().set_from_errno(errno());
+//|     }
+    }
+//|
+//|     return ret;
+    return ret;
+//| }
+}
+//|
+//| bool tr_sys_file_read(tr_sys_file_t handle, void* buffer, uint64_t size, uint64_t* bytes_read, tr_error* error)
+//| {
+pub fn tr_sys_file_read(handle: tr_sys_file_t, buffer: *mut c_void, size: u64, mut bytes_read: Option<&mut u64>, mut error: Option<&mut tr_error>) -> bool {
+//|     TR_ASSERT(handle != TR_BAD_SYS_FILE);
+    TR_ASSERT!(handle != TR_BAD_SYS_FILE);
+//|     TR_ASSERT(buffer != nullptr || size == 0);
+    TR_ASSERT!(!buffer.is_null() || size == 0);
+//|
+//|     bool ret = false;
+    let mut ret: bool = false;
+//|
+//|     auto const my_bytes_read = read(handle, buffer, size);
+    // SAFETY: buffer is valid for `size` bytes (caller contract, as upstream).
+    let my_bytes_read: isize = unsafe { libc::read(handle, buffer, size as usize) };
+//|     static_assert(sizeof(*bytes_read) >= sizeof(my_bytes_read));
+    const _: () = assert!(std::mem::size_of::<u64>() >= std::mem::size_of::<isize>());
+//|
+//|     if (my_bytes_read != -1)
+//|     {
+    if my_bytes_read != -1 {
+//|         if (bytes_read != nullptr)
+//|         {
+        if let Some(bytes_read) = bytes_read.as_deref_mut() {
+//|             *bytes_read = my_bytes_read;
+            *bytes_read = my_bytes_read as u64;
+//|         }
+        }
+//|
+//|         ret = true;
+        ret = true;
+//|     }
+    }
+//|     else if (error != nullptr)
+//|     {
+    else if error.is_some() {
+//|         error->set_from_errno(errno);
+        error.as_deref_mut().unwrap().set_from_errno(errno());
+//|     }
+    }
+//|
+//|     return ret;
+    return ret;
+//| }
+}
+//|
+//| bool tr_sys_file_read_at(
+//|     tr_sys_file_t handle,
+//|     void* buffer,
+//|     uint64_t size,
+//|     uint64_t offset,
+//|     uint64_t* bytes_read,
+//|     tr_error* error)
+//| {
+pub fn tr_sys_file_read_at(handle: tr_sys_file_t, buffer: *mut c_void, size: u64, offset: u64, mut bytes_read: Option<&mut u64>, mut error: Option<&mut tr_error>) -> bool {
+//|     TR_ASSERT(handle != TR_BAD_SYS_FILE);
+    TR_ASSERT!(handle != TR_BAD_SYS_FILE);
+//|     TR_ASSERT(buffer != nullptr || size == 0);
+    TR_ASSERT!(!buffer.is_null() || size == 0);
+//|     /* seek requires signed offset, so it should be in mod range */
+//|     TR_ASSERT(offset < UINT64_MAX / 2);
+    TR_ASSERT!(offset < u64::MAX / 2);
+//|
+//|     bool ret = false;
+    let mut ret: bool = false;
+//|
+//| #ifdef HAVE_PREAD
+// [no-equivalent: preprocessor directive]
+//|
+//|     auto const my_bytes_read = pread(handle, buffer, size, offset);
+    // SAFETY: buffer is valid for `size` bytes (caller contract, as upstream).
+    let my_bytes_read: isize = unsafe { libc::pread(handle, buffer, size as usize, offset as libc::off_t) };
+//|
+//| #else
+// [no-equivalent-block: inactive configuration (HAVE_PREAD)]
+//|
+//|     ssize_t const my_bytes_read = lseek(handle, offset, SEEK_SET) == -1 ? -1 : read(handle, buffer, size);
+//|
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//|     static_assert(sizeof(*bytes_read) >= sizeof(my_bytes_read));
+    const _: () = assert!(std::mem::size_of::<u64>() >= std::mem::size_of::<isize>());
+//|
+//|     if (my_bytes_read > 0)
+//|     {
+    if my_bytes_read > 0 {
+//|         if (bytes_read != nullptr)
+//|         {
+        if let Some(bytes_read) = bytes_read.as_deref_mut() {
+//|             *bytes_read = my_bytes_read;
+            *bytes_read = my_bytes_read as u64;
+//|         }
+        }
+//|
+//|         ret = true;
+        ret = true;
+//|     }
+    }
+//|     else if (error != nullptr && my_bytes_read == -1)
+//|     {
+    else if error.is_some() && my_bytes_read == -1 {
+//|         error->set_from_errno(errno);
+        error.as_deref_mut().unwrap().set_from_errno(errno());
+//|     }
+    }
+//|
+//|     return ret;
+    return ret;
+//| }
+}
+//|
+//| bool tr_sys_file_write(tr_sys_file_t handle, void const* buffer, uint64_t size, uint64_t* bytes_written, tr_error* error)
+//| {
+pub fn tr_sys_file_write(handle: tr_sys_file_t, buffer: *const c_void, size: u64, mut bytes_written: Option<&mut u64>, mut error: Option<&mut tr_error>) -> bool {
+//|     TR_ASSERT(handle != TR_BAD_SYS_FILE);
+    TR_ASSERT!(handle != TR_BAD_SYS_FILE);
+//|     TR_ASSERT(buffer != nullptr || size == 0);
+    TR_ASSERT!(!buffer.is_null() || size == 0);
+//|
+//|     bool ret = false;
+    let mut ret: bool = false;
+//|
+//|     auto const my_bytes_written = write(handle, buffer, size);
+    // SAFETY: buffer is valid for `size` bytes (caller contract, as upstream).
+    let my_bytes_written: isize = unsafe { libc::write(handle, buffer, size as usize) };
+//|     static_assert(sizeof(*bytes_written) >= sizeof(my_bytes_written));
+    const _: () = assert!(std::mem::size_of::<u64>() >= std::mem::size_of::<isize>());
+//|
+//|     if (my_bytes_written != -1)
+//|     {
+    if my_bytes_written != -1 {
+//|         if (bytes_written != nullptr)
+//|         {
+        if let Some(bytes_written) = bytes_written.as_deref_mut() {
+//|             *bytes_written = my_bytes_written;
+            *bytes_written = my_bytes_written as u64;
+//|         }
+        }
+//|
+//|         ret = true;
+        ret = true;
+//|     }
+    }
+//|     else if (error != nullptr)
+//|     {
+    else if error.is_some() {
+//|         error->set_from_errno(errno);
+        error.as_deref_mut().unwrap().set_from_errno(errno());
+//|     }
+    }
+//|
+//|     return ret;
+    return ret;
+//| }
+}
+//|
+//| bool tr_sys_file_write_at(
+//|     tr_sys_file_t handle,
+//|     void const* buffer,
+//|     uint64_t size,
+//|     uint64_t offset,
+//|     uint64_t* bytes_written,
+//|     tr_error* error)
+//| {
+pub fn tr_sys_file_write_at(handle: tr_sys_file_t, buffer: *const c_void, size: u64, offset: u64, mut bytes_written: Option<&mut u64>, mut error: Option<&mut tr_error>) -> bool {
+//|     TR_ASSERT(handle != TR_BAD_SYS_FILE);
+    TR_ASSERT!(handle != TR_BAD_SYS_FILE);
+//|     TR_ASSERT(buffer != nullptr || size == 0);
+    TR_ASSERT!(!buffer.is_null() || size == 0);
+//|     /* seek requires signed offset, so it should be in mod range */
+//|     TR_ASSERT(offset < UINT64_MAX / 2);
+    TR_ASSERT!(offset < u64::MAX / 2);
+//|
+//|     bool ret = false;
+    let mut ret: bool = false;
+//|
+//| #ifdef HAVE_PWRITE
+// [no-equivalent: preprocessor directive]
+//|
+//|     auto const my_bytes_written = pwrite(handle, buffer, size, offset);
+    // SAFETY: buffer is valid for `size` bytes (caller contract, as upstream).
+    let my_bytes_written: isize = unsafe { libc::pwrite(handle, buffer, size as usize, offset as libc::off_t) };
+//|
+//| #else
+// [no-equivalent-block: inactive configuration (HAVE_PWRITE)]
+//|
+//|     ssize_t const my_bytes_written = lseek(handle, offset, SEEK_SET) == -1 ? -1 : write(handle, buffer, size);
+//|
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//|     static_assert(sizeof(*bytes_written) >= sizeof(my_bytes_written));
+    const _: () = assert!(std::mem::size_of::<u64>() >= std::mem::size_of::<isize>());
+//|
+//|     if (my_bytes_written != -1)
+//|     {
+    if my_bytes_written != -1 {
+//|         if (bytes_written != nullptr)
+//|         {
+        if let Some(bytes_written) = bytes_written.as_deref_mut() {
+//|             *bytes_written = my_bytes_written;
+            *bytes_written = my_bytes_written as u64;
+//|         }
+        }
+//|
+//|         ret = true;
+        ret = true;
+//|     }
+    }
+//|     else if (error != nullptr)
+//|     {
+    else if error.is_some() {
+//|         error->set_from_errno(errno);
+        error.as_deref_mut().unwrap().set_from_errno(errno());
+//|     }
+    }
+//|
+//|     return ret;
+    return ret;
+//| }
+}
+//|
+//| bool tr_sys_file_truncate(tr_sys_file_t handle, uint64_t size, tr_error* error)
+//| {
+pub fn tr_sys_file_truncate(handle: tr_sys_file_t, size: u64, mut error: Option<&mut tr_error>) -> bool {
+//|     TR_ASSERT(handle != TR_BAD_SYS_FILE);
+    TR_ASSERT!(handle != TR_BAD_SYS_FILE);
+//|
+//|     bool const ret = ftruncate(handle, size) != -1;
+    // SAFETY: ftruncate() on a descriptor value; invalid descriptors only yield an error return.
+    let ret: bool = unsafe { libc::ftruncate(handle, size as libc::off_t) } != -1;
+//|
+//|     if (error != nullptr && !ret)
+//|     {
+    if error.is_some() && !ret {
+//|         error->set_from_errno(errno);
+        error.as_deref_mut().unwrap().set_from_errno(errno());
+//|     }
+    }
+//|
+//|     return ret;
+    return ret;
+//| }
+}
+//|
+//| namespace
+//| {
+// [no-equivalent: anonymous namespace; items are private]
+//| namespace preallocate_helpers
+//| {
+mod preallocate_helpers {
+    use super::*;
+//| #ifdef HAVE_FALLOCATE64
+// [no-equivalent: preprocessor directive]
+//| bool preallocate_fallocate64(tr_sys_file_t handle, uint64_t size)
+//| {
+    pub fn preallocate_fallocate64(handle: tr_sys_file_t, size: u64) -> bool {
+//|     return fallocate64(handle, 0, 0, size) == 0;
+        // SAFETY: fallocate64() on a descriptor value; failure is reported by the return value.
+        return unsafe { libc::fallocate64(handle, 0, 0, size as libc::off64_t) } == 0;
+//| }
+    }
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//| #ifdef HAVE_XFS_XFS_H
+// [no-equivalent-block: inactive configuration (HAVE_XFS_XFS_H)]
+//| bool full_preallocate_xfs(tr_sys_file_t handle, uint64_t size)
+//| {
+//|     if (platform_test_xfs_fd(handle) == 0) // true if on xfs filesystem
+//|     {
+//|         return false;
+//|     }
+//|
+//|     xfs_flock64_t fl;
+//|     fl.l_whence = 0;
+//|     fl.l_start = 0;
+//|     fl.l_len = size;
+//|
+//|     // The blocks are allocated, but not zeroed, and the file size does not change
+//|     bool ok = xfsctl(nullptr, handle, XFS_IOC_RESVSP64, &fl) != -1;
+//|
+//|     if (ok)
+//|     {
+//|         ok = ftruncate(handle, size) == 0;
+//|     }
+//|
+//|     return ok;
+//| }
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//| #ifdef __APPLE__
+// [no-equivalent-block: out-of-scope platform]
+//| bool full_preallocate_apple(tr_sys_file_t handle, uint64_t size)
+//| {
+//|     fstore_t fst;
+//|
+//|     fst.fst_flags = F_ALLOCATEALL;
+//|     fst.fst_posmode = F_PEOFPOSMODE;
+//|     fst.fst_offset = 0;
+//|     fst.fst_length = size;
+//|     fst.fst_bytesalloc = 0;
+//|
+//|     bool ok = fcntl(handle, F_PREALLOCATE, &fst) != -1;
+//|
+//|     if (ok)
+//|     {
+//|         ok = ftruncate(handle, size) == 0;
+//|     }
+//|
+//|     return ok;
+//| }
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//| #ifdef HAVE_POSIX_FALLOCATE
+// [no-equivalent: preprocessor directive]
+//| bool full_preallocate_posix(tr_sys_file_t handle, uint64_t size)
+//| {
+    pub fn full_preallocate_posix(handle: tr_sys_file_t, size: u64) -> bool {
+//|     return posix_fallocate(handle, 0, size) == 0;
+        // SAFETY: posix_fallocate() on a descriptor value; failure is reported by the return value.
+        return unsafe { libc::posix_fallocate(handle, 0, size as libc::off_t) } == 0;
+//| }
+    }
+//| #endif
+// [no-equivalent: preprocessor directive]
+//| } // namespace preallocate_helpers
+}
+//| } // unnamed namespace
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| bool tr_sys_file_preallocate(tr_sys_file_t handle, uint64_t size, int flags, tr_error* error)
+//| {
+pub fn tr_sys_file_preallocate(handle: tr_sys_file_t, size: u64, flags: i32, mut error: Option<&mut tr_error>) -> bool {
+//|     using namespace preallocate_helpers;
+    use preallocate_helpers::*;
+//|
+//|     TR_ASSERT(handle != TR_BAD_SYS_FILE);
+    TR_ASSERT!(handle != TR_BAD_SYS_FILE);
+//|
+//|     using prealloc_func = bool (*)(tr_sys_file_t, uint64_t);
+    type prealloc_func = Option<fn(tr_sys_file_t, u64) -> bool>;
+//|
+//|     // these approaches are fast and should be tried first
+//|     auto approaches = std::vector<prealloc_func>{
+//| #ifdef HAVE_FALLOCATE64
+// [no-equivalent: preprocessor directive]
+//|         preallocate_fallocate64
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|     };
+    let mut approaches: Vec<prealloc_func> = vec![Some(preallocate_fallocate64 as fn(tr_sys_file_t, u64) -> bool)];
+//|
+//|     // these approaches are sometimes slower in some settings (e.g.
+//|     // a slow zeroing of all the preallocated space) so only use them
+//|     // if specified by `flags`
+//|     if ((flags & TR_SYS_FILE_PREALLOC_SPARSE) == 0)
+//|     {
+    if (flags & (TR_SYS_FILE_PREALLOC_SPARSE.0 as i32)) == 0 {
+//|         // TODO: these functions haven't been reviewed in awhile.
+//|         // It's possible that some are faster now & should be promoted
+//|         // to 'always try' and/or replaced with fresher platform API.
+//|         approaches.insert(
+//|             std::end(approaches),
+//|             {
+//| #ifdef HAVE_XFS_XFS_H
+// [no-equivalent-block: inactive configuration (HAVE_XFS_XFS_H)]
+//|                 full_preallocate_xfs,
+//| #endif
+// [no-equivalent: preprocessor directive]
+//| #ifdef __APPLE__
+// [no-equivalent-block: out-of-scope platform]
+//|                 full_preallocate_apple,
+//| #endif
+// [no-equivalent: preprocessor directive]
+//| #ifdef HAVE_POSIX_FALLOCATE
+// [no-equivalent: preprocessor directive]
+//|                 full_preallocate_posix,
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|             });
+        let __end: usize = approaches.len();
+        approaches.splice(__end..__end, [Some(full_preallocate_posix as fn(tr_sys_file_t, u64) -> bool)]).for_each(drop);
+//|     }
+    }
+//|
+//|     for (auto& approach : approaches) // try until one of them works
+//|     {
+    for approach in approaches.iter_mut() {
+//|         errno = 0;
+        set_errno(0);
+//|
+//|         if (auto const success = approach(handle, size); success)
+//|         {
+        {
+            let success: bool = (approach.unwrap())(handle, size);
+            if success {
+//|             return success;
+                return success;
+//|         }
+            }
+        }
+//|
+//|         if (errno == ENOSPC) // disk full, so subsequent approaches will fail too
+//|         {
+        if errno() == libc::ENOSPC {
+//|             break;
+            break;
+//|         }
+        }
+//|     }
+    }
+//|
+//|     if (error != nullptr)
+//|     {
+    if error.is_some() {
+//|         error->set_from_errno(errno ? errno : ENOSYS);
+        error.as_deref_mut().unwrap().set_from_errno(if errno() != 0 { errno() } else { libc::ENOSYS });
+//|     }
+    }
+//|
+//|     return false;
+    return false;
+//| }
+}
+//|
+//| bool tr_sys_file_lock([[maybe_unused]] tr_sys_file_t handle, [[maybe_unused]] int operation, tr_error* error)
+//| {
+pub fn tr_sys_file_lock(handle: tr_sys_file_t, operation: i32, mut error: Option<&mut tr_error>) -> bool {
+//|     TR_ASSERT(handle != TR_BAD_SYS_FILE);
+    TR_ASSERT!(handle != TR_BAD_SYS_FILE);
+//|     TR_ASSERT((operation & ~(TR_SYS_FILE_LOCK_SH | TR_SYS_FILE_LOCK_EX | TR_SYS_FILE_LOCK_NB)) == 0);
+    TR_ASSERT!((operation & !((TR_SYS_FILE_LOCK_SH.0 as i32) | (TR_SYS_FILE_LOCK_EX.0 as i32) | (TR_SYS_FILE_LOCK_NB.0 as i32))) == 0);
+//|     TR_ASSERT(!!(operation & TR_SYS_FILE_LOCK_SH) + !!(operation & TR_SYS_FILE_LOCK_EX) == 1);
+    TR_ASSERT!(((((operation & (TR_SYS_FILE_LOCK_SH.0 as i32)) != 0) as i32) + (((operation & (TR_SYS_FILE_LOCK_EX.0 as i32)) != 0) as i32)) == 1);
+//|
+//| #if defined(F_OFD_SETLK)
+// [no-equivalent: preprocessor directive]
+//|
+//|     struct flock fl = {};
+    // SAFETY: libc::flock is a plain C struct; all-zero is a valid value, as upstream's `= {}`.
+    let mut fl: libc::flock = unsafe { std::mem::zeroed() };
+//|
+//|     switch (operation & (TR_SYS_FILE_LOCK_SH | TR_SYS_FILE_LOCK_EX))
+//|     {
+    const __SH: i32 = TR_SYS_FILE_LOCK_SH.0 as i32;
+    const __EX: i32 = TR_SYS_FILE_LOCK_EX.0 as i32;
+    match operation & (__SH | __EX) {
+//|     case TR_SYS_FILE_LOCK_SH:
+        __SH => {
+//|         fl.l_type = F_RDLCK;
+            fl.l_type = libc::F_RDLCK as i16;
+//|         break;
+// [no-equivalent: break ends switch case]
+        }
+//|
+//|     case TR_SYS_FILE_LOCK_EX:
+        __EX => {
+//|         fl.l_type = F_WRLCK;
+            fl.l_type = libc::F_WRLCK as i16;
+//|         break;
+// [no-equivalent: break ends switch case]
+        }
+//|
+//|     default:
+        _ => {
+//|         errno = EINVAL;
+            set_errno(libc::EINVAL);
+//|         break;
+// [no-equivalent: break ends switch case]
+        }
+//|     }
+    }
+//|
+//|     fl.l_whence = SEEK_SET;
+    fl.l_whence = libc::SEEK_SET as i16;
+//|
+//|     int const native_operation = (operation & TR_SYS_FILE_LOCK_NB) != 0 ? F_OFD_SETLK : F_OFD_SETLKW;
+    let native_operation: i32 = if (operation & (TR_SYS_FILE_LOCK_NB.0 as i32)) != 0 { libc::F_OFD_SETLK } else { libc::F_OFD_SETLKW };
+//|
+//|     auto result = std::optional<bool>{};
+    let mut result: Option<bool> = None;
+//|     while (!result)
+//|     {
+    while result.is_none() {
+//|         if (fcntl(handle, native_operation, &fl) != -1)
+//|         {
+        // SAFETY: fl is a live flock struct and handle an open descriptor, per fcntl(2).
+        if unsafe { libc::fcntl(handle, native_operation, &mut fl as *mut libc::flock) } != -1 {
+//|             result = true;
+            result = Some(true);
+//|         }
+        }
+//|         else if (errno != EINTR)
+//|         {
+        else if errno() != libc::EINTR {
+//|             result = false;
+            result = Some(false);
+//|         }
+        }
+//|     }
+    }
+//|
+//| #elif defined(HAVE_FLOCK)
+// [no-equivalent-block: inactive configuration (F_OFD_SETLK)]
+//|
+//|     int const native_operation = //
+//|         (((operation & TR_SYS_FILE_LOCK_SH) != 0) ? LOCK_SH : 0) | //
+//|         (((operation & TR_SYS_FILE_LOCK_EX) != 0) ? LOCK_EX : 0) | //
+//|         (((operation & TR_SYS_FILE_LOCK_NB) != 0) ? LOCK_NB : 0);
+//|
+//|     auto result = std::optional<bool>{};
+//|     while (!result)
+//|     {
+//|         if (flock(handle, native_operation) != -1)
+//|         {
+//|             result = true;
+//|         }
+//|         else if (errno != EINTR)
+//|         {
+//|             result = false;
+//|         }
+//|     }
+//|
+//| #else
+// [no-equivalent-block: inactive configuration (F_OFD_SETLK)]
+//|
+//|     errno = ENOSYS;
+//|     auto const result = std::optional<bool>{ false };
+//|
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//|     TR_ASSERT(result);
+    TR_ASSERT!(result.is_some());
+//|     if (!*result && errno == EAGAIN)
+//|     {
+    if !result.unwrap() && errno() == libc::EAGAIN {
+//|         errno = EWOULDBLOCK;
+        set_errno(libc::EWOULDBLOCK);
+//|     }
+    }
+//|
+//|     if (error != nullptr && !*result)
+//|     {
+    if error.is_some() && !result.unwrap() {
+//|         error->set_from_errno(errno);
+        error.as_deref_mut().unwrap().set_from_errno(errno());
+//|     }
+    }
+//|
+//|     return *result;
+    return result.unwrap();
+//| }
+}
+//|
+//| bool tr_sys_file_lock_error_is_contended(tr_error const& error) noexcept
+//| {
+pub fn tr_sys_file_lock_error_is_contended(error: &tr_error) -> bool {
+//|     return error.code() == EWOULDBLOCK || error.code() == EACCES;
+    return error.code() == libc::EWOULDBLOCK || error.code() == libc::EACCES;
+//| }
+}
+//|
+//| std::string tr_sys_dir_get_current(tr_error* error)
+//| {
+pub fn tr_sys_dir_get_current(mut error: Option<&mut tr_error>) -> Vec<u8> {
+//|     auto buf = std::vector<char>{};
+    let mut buf: Vec<u8> = Vec::new();
+//|     buf.resize(PATH_MAX);
+    buf.resize(libc::PATH_MAX as usize, 0);
+//|
+//|     for (;;)
+//|     {
+    loop {
+//|         if (char const* const ret = getcwd(std::data(buf), std::size(buf)); ret != nullptr)
+//|         {
+        {
+            // SAFETY: buf is a live, writable buffer of buf.len() bytes, per getcwd(3).
+            let ret: *const c_char = unsafe { libc::getcwd(buf.as_mut_ptr() as *mut libc::c_char, buf.len()) } as *const c_char;
+            if !ret.is_null() {
+//|             return ret;
+                // SAFETY: on success getcwd() leaves a NUL-terminated string in buf.
+                return unsafe { cstr_to_sv(ret) }.to_vec();
+//|         }
+            }
+        }
+//|
+//|         if (errno == ERANGE)
+//|         {
+        if errno() == libc::ERANGE {
+//|             buf.resize(std::size(buf) * 2U);
+            buf.resize(buf.len().wrapping_mul(2), 0);
+//|             continue;
+            continue;
+//|         }
+        }
+//|
+//|         if (error != nullptr)
+//|         {
+        if error.is_some() {
+//|             error->set_from_errno(errno);
+            error.as_deref_mut().unwrap().set_from_errno(errno());
+//|         }
+        }
+//|
+//|         return {};
+        return Vec::new();
+//|     }
+    }
+//| }
+}
+//|
+//| namespace
+//| {
+// [no-equivalent: anonymous namespace; items are private]
+//| #ifndef HAVE_MKDIRP
+// [no-equivalent: preprocessor directive]
+//| [[nodiscard]] bool tr_mkdirp_(std::string_view path, int permissions, tr_error* error)
+//| {
+fn tr_mkdirp_(path: &[u8], permissions: i32, mut error: Option<&mut tr_error>) -> bool {
+//|     auto walk = path.find_first_not_of('/'); // walk past the root
+    // [gap: stl find_first_not_of]
+    let mut walk: usize = path.iter().position(|c| *c != b'/').unwrap_or(usize::MAX);
+//|     auto subpath = tr_pathbuf{};
+    let mut subpath = tr_pathbuf::new();
+//|
+//|     while (walk < std::size(path))
+//|     {
+    while walk < path.len() {
+//|         auto const end = path.find('/', walk);
+        let end: usize = { let __f: usize = sv_find(&path[walk..], &b'/'); if __f == usize::MAX { usize::MAX } else { walk.wrapping_add(__f) } };
+//|         subpath.assign(path.substr(0, end));
+        subpath.assign((&path[..std::cmp::min(end, path.len())],));
+//|         auto const info = tr_sys_path_get_info(subpath, 0);
+        let info = tr_sys_path_get_info(subpath.operator_basic_string_view(), 0, None);
+//|         if (info && !info->isFolder())
+//|         {
+        if info.is_some() && !info.as_ref().unwrap().isFolder() {
+//|             if (error != nullptr)
+//|             {
+            if error.is_some() {
+//|                 error->set(ENOTDIR, fmt::format("File is in the way: {:s}", path));
+                error.as_deref_mut().unwrap().set(libc::ENOTDIR, bformat!("File is in the way: {}", B(path)));
+//|             }
+            }
+//|
+//|             return false;
+            return false;
+//|         }
+        }
+//|         if (!info && mkdir(subpath, permissions) == -1)
+//|         {
+        // SAFETY: subpath is a live NUL-terminated path buffer, per mkdir(2).
+        if info.is_none() && unsafe { libc::mkdir(subpath.operator_auto() as *const libc::c_char, permissions as libc::mode_t) } == -1 {
+//|             if (error != nullptr)
+//|             {
+            if error.is_some() {
+//|                 error->set_from_errno(errno);
+                error.as_deref_mut().unwrap().set_from_errno(errno());
+//|             }
+            }
+//|
+//|             return false;
+            return false;
+//|         }
+        }
+//|         if (end == std::string_view::npos)
+//|         {
+        if end == usize::MAX {
+//|             break;
+            break;
+//|         }
+        }
+//|         walk = end + 1;
+        walk = end.wrapping_add(1);
+//|     }
+    }
+//|
+//|     return true;
+    return true;
+//| }
+}
+//| #endif
+// [no-equivalent: preprocessor directive]
+//| } // namespace
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| bool tr_sys_dir_create(char const* path, int flags, int permissions, tr_error* error)
+//| {
+pub fn tr_sys_dir_create(path: *const c_char, flags: i32, permissions: i32, mut error: Option<&mut tr_error>) -> bool {
+//|     TR_ASSERT(path != nullptr);
+    TR_ASSERT!(!path.is_null());
+//|
+//|     auto ret = false;
+    let mut ret: bool = false;
+//|     auto local_error = tr_error{};
+    let mut local_error = tr_error::new();
+//|
+//|     if ((flags & TR_SYS_DIR_CREATE_PARENTS) != 0)
+//|     {
+    if (flags & (TR_SYS_DIR_CREATE_PARENTS.0 as i32)) != 0 {
+//| #ifdef HAVE_MKDIRP
+// [no-equivalent-block: inactive configuration (HAVE_MKDIRP)]
+//|         ret = mkdirp(path, permissions) != -1;
+//| #else
+// [no-equivalent: preprocessor directive]
+//|         ret = tr_mkdirp_(path, permissions, &local_error);
+        // SAFETY: path is a NUL-terminated C string supplied by the caller, as upstream.
+        ret = tr_mkdirp_(unsafe { cstr_to_sv(path) }, permissions, Some(&mut local_error));
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|     }
+    }
+//|     else
+//|     {
+    else {
+//|         ret = mkdir(path, permissions) != -1;
+        // SAFETY: path is a NUL-terminated C string supplied by the caller, per mkdir(2).
+        ret = unsafe { libc::mkdir(path as *const libc::c_char, permissions as libc::mode_t) } != -1;
+//|     }
+    }
+//|
+//|     if (!ret && errno == EEXIST)
+//|     {
+    if !ret && errno() == libc::EEXIST {
+//|         if (auto const info = tr_sys_path_get_info(path); info && info->type == TR_SYS_PATH_IS_DIRECTORY)
+//|         {
+        {
+            // SAFETY: path is a NUL-terminated C string supplied by the caller, as upstream.
+            let info = tr_sys_path_get_info(unsafe { cstr_to_sv(path) }, 0, None);
+            if info.is_some() && info.as_ref().unwrap().r#type == TR_SYS_PATH_IS_DIRECTORY {
+//|             local_error = {};
+                local_error = tr_error::new();
+//|             ret = true;
+                ret = true;
+//|         }
+            }
+//|         else
+//|         {
+            else {
+//|             errno = EEXIST;
+                set_errno(libc::EEXIST);
+//|         }
+            }
+        }
+//|     }
+    }
+//|
+//|     if (error != nullptr && !ret)
+//|     {
+    if error.is_some() && !ret {
+//|         if (!local_error)
+//|         {
+        if !local_error.operator_bool() {
+//|             local_error.set_from_errno(errno);
+            local_error.set_from_errno(errno());
+//|         }
+        }
+//|
+//|         *error = std::move(local_error);
+        *error.as_deref_mut().unwrap() = local_error;
+//|     }
+    }
+//|
+//|     return ret;
+    return ret;
+//| }
+}
+//|
+//| bool tr_sys_dir_create_temp(char* path_template, tr_error* error)
+//| {
+pub fn tr_sys_dir_create_temp(path_template: *mut c_char, mut error: Option<&mut tr_error>) -> bool {
+//|     TR_ASSERT(path_template != nullptr);
+    TR_ASSERT!(!path_template.is_null());
+//|
+//| #ifdef HAVE_MKDTEMP
+// [no-equivalent: preprocessor directive]
+//|
+//|     bool const ret = mkdtemp(path_template) != nullptr;
+    // SAFETY: path_template is a caller-supplied, NUL-terminated, writable template, as mkdtemp requires.
+    let ret: bool = !unsafe { libc::mkdtemp(path_template as *mut libc::c_char) }.is_null();
+//|
+//| #else
+// [no-equivalent-block: inactive configuration (HAVE_MKDTEMP)]
+//|
+//|     bool const ret = mktemp(path_template) != nullptr && mkdir(path_template, 0700) != -1;
+//|
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//|     if (error != nullptr && !ret)
+//|     {
+    if error.is_some() && !ret {
+//|         error->set_from_errno(errno);
+        error.as_deref_mut().unwrap().set_from_errno(errno());
+//|     }
+    }
+//|
+//|     return ret;
+    return ret;
+//| }
+}
+//|
+//| tr_sys_dir_t tr_sys_dir_open(std::string_view path, tr_error* error)
+//| {
+pub fn tr_sys_dir_open(path: &[u8], mut error: Option<&mut tr_error>) -> tr_sys_dir_t {
+//|     if (auto* const ret = opendir(tr_pathbuf{ path }); ret != nullptr)
+//|     {
+    {
+        // SAFETY: the temporary tr_pathbuf is NUL-terminated and outlives the opendir() call.
+        let ret: *mut libc::DIR = unsafe { libc::opendir(tr_pathbuf::new__2((path,)).operator_auto() as *const libc::c_char) };
+        if !ret.is_null() {
+//|         return (tr_sys_dir_t)ret;
+            return ret as tr_sys_dir_t;
+//|     }
+        }
+    }
+//|
+//|     if (error != nullptr)
+//|     {
+    if error.is_some() {
+//|         error->set_from_errno(errno);
+        error.as_deref_mut().unwrap().set_from_errno(errno());
+//|     }
+    }
+//|
+//|     return TR_BAD_SYS_DIR;
+    return TR_BAD_SYS_DIR;
+//| }
+}
+//|
+//| char const* tr_sys_dir_read_name(tr_sys_dir_t handle, tr_error* error)
+//| {
+pub fn tr_sys_dir_read_name(handle: tr_sys_dir_t, mut error: Option<&mut tr_error>) -> *const c_char {
+//|     TR_ASSERT(handle != TR_BAD_SYS_DIR);
+    TR_ASSERT!(handle != TR_BAD_SYS_DIR);
+//|
+//|     errno = 0;
+    set_errno(0);
+//|
+//|     if (auto const* const entry = readdir(static_cast<DIR*>(handle)); entry != nullptr)
+//|     {
+    {
+        // SAFETY: handle is a DIR* from tr_sys_dir_open(), per readdir(3).
+        let entry: *const libc::dirent = unsafe { libc::readdir(handle as *mut libc::DIR) };
+        if !entry.is_null() {
+//|         return entry->d_name;
+            // SAFETY: entry is non-null and points to a live dirent; d_name is NUL-terminated.
+            return unsafe { (*entry).d_name.as_ptr() } as *const c_char;
+//|     }
+        }
+    }
+//|
+//|     if (error != nullptr && errno != 0)
+//|     {
+    if error.is_some() && errno() != 0 {
+//|         error->set_from_errno(errno);
+        error.as_deref_mut().unwrap().set_from_errno(errno());
+//|     }
+    }
+//|
+//|     return {};
+    return std::ptr::null();
+//| }
+}
+//|
+//| bool tr_sys_dir_close(tr_sys_dir_t handle, tr_error* error)
+//| {
+pub fn tr_sys_dir_close(handle: tr_sys_dir_t, mut error: Option<&mut tr_error>) -> bool {
+//|     TR_ASSERT(handle != TR_BAD_SYS_DIR);
+    TR_ASSERT!(handle != TR_BAD_SYS_DIR);
+//|
+//|     if (auto const ret = closedir(static_cast<DIR*>(handle)) != -1; ret)
+//|     {
+    {
+        // SAFETY: handle is a DIR* from tr_sys_dir_open(), per closedir(3).
+        let ret: bool = unsafe { libc::closedir(handle as *mut libc::DIR) } != -1;
+        if ret {
+//|         return ret;
+            return ret;
+//|     }
+        }
+    }
+//|
+//|     if (error != nullptr)
+//|     {
+    if error.is_some() {
+//|         error->set_from_errno(errno);
+        error.as_deref_mut().unwrap().set_from_errno(errno());
+//|     }
+    }
+//|
+//|     return {};
+    return false;
+//| }
+}

@@ -18,10 +18,10 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 | S1 | libevent/libc symbol audit for W1 | haiku/low | done b09c585 (D-038 shim; libc gaps → D-039) | crates/tr-libevent-sys |
 | GS1 | `[gap:` sweep report | haiku/low | done c46cc99 (84 tags: 57 tag-only, 17 change, 10 B) | docs/phase2/gap-sweep.md |
 | T01 | version, history, lru_cache, observable | haiku/low | spawned | |
-| T02 | block_info, interned_string | haiku/low | spawned | |
+| T02 | block_info, interned_string | haiku/low | done 0d02e9d, 9c7ffa0 | |
 | T03 | timer, utils_ev, timer_ev | sonnet/low | done (3 commits; Q3 rule worked on paper) | |
-| T04 | file | haiku/low | spawned | |
-| T05/T06 | file_posix parts 01/02 | sonnet/low | spawned | parts/ |
+| T04 | file | haiku/low | done 60cebb3 | |
+| T05/T06 | file_posix parts 01/02 | sonnet/low | done 8f69bff, a495cf0; reassembled src/file_posix.rs line-check OK | parts/ |
 | T07 | file_capacity | haiku/low | done c9faccf (check XFS/HAVE_* branch choices vs docs/config-macros.md in review) | |
 | T08 | lock_file, config_dir_lock | haiku/low | done f5d0da7, 9df3ecc | |
 | T09 | platform | haiku/low | spawned | |
@@ -32,6 +32,7 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 | TT02 | file_piece_map_test | haiku/low | done 2fd1512 (lambdas: apply D-040 in LB) | |
 | TT03 | getopt_test, strbuf_test | haiku/low | done a88ac98, 81b27dc, 7265aae (uses i8 for c_char: build-fix must use std::ffi::c_char, arm64) | |
 | TT04 | timer_test | haiku/low | done f7b493d (apply D-040 in build-fix LB) | |
+| OV1 | fix tools/overloads (definition matching by types; template overloads), regenerate OVERLOADS.tsv | haiku/low | spawned | |
 | TT05 | utils_test, copy_test, config_dir_lock_test | haiku/low | spawned | |
 
 ## Status (latest)
@@ -46,5 +47,8 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 - TT03: `use crate::*;` does not bring `c_char` into scope (worker used `i8`, wrong on arm64); while-with-assignment-in-condition has no rule (`while { c = f(); c != X } {`).
 - T03: make_unique of a class with `Box<Self>` ctor (R4.14 vs R4.8) must not double-box; R4.5 trait at `};` leaves inline provided-method body lines without position (tagged); reopened namespace `N__2` needs `use super::N::*;` (§2.3); R4.7 drop-order wording; R4.13 deleter `Option<&mut T>` on opaque C handles awkward.
 - T13: R4.23 enum emission position/enumerator tags unstated; `tr_error*` inside fn-pointer types (worker used Option<&mut>, R4.13 says raw); R4.8 "upstream default-constructs" not checkable from a header.
+- T02: R4.8 aggregate `Foo{}` vs §2.2 implicit `new()` conflict (used new()); string_view rbegin/rend missing from R4.15.
+- T04: OVERLOADS.tsv counted tr_sys_dir_get_files definition as new member (tool bug → OV1; §2.2 wins: plain name); `for(;;)` mapping (R4.10) missing; HasCStr method unspecified in §11.
+- T05: config-macros.md lists USE_COPY_FILE_RANGE undefined, but file-posix.cc defines it itself (followed the file).
 - TT02: std::iota / std::fill on vectors missing from R4.15; [&] lambdas → D-040.
 - GS1: 9 distinct class-B gaps (docs/phase2/gap-sweep.md).
