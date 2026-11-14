@@ -73,8 +73,8 @@ libtransmission/peer-mgr.cc,source,crates/libtransmission/src/peer_mgr.rs,2856,a
 libtransmission/peer-mgr.h,header,crates/libtransmission/src/peer_mgr.rs,723,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,
 libtransmission/peer-mse.cc,source,crates/libtransmission/src/peer_mse.rs,136,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,P1,yes,yes,yes,"n/a (no own test; compiles, used by passing tests)",yes,"source section after header section in same .rs (D-005); P1: done early (pulled forward, D-021)"
 libtransmission/peer-mse.h,header,crates/libtransmission/src/peer_mse.rs,142,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,P1,yes,yes,yes,"n/a (no own test; compiles, used by passing tests)",yes,"P1: done early (pulled forward, D-021)"
-libtransmission/peer-msgs.cc,source,crates/libtransmission/src/peer_msgs.rs,2210,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,2,,no,no,no,no,no,split at function boundaries (>1500 lines); source section after header section in same .rs (D-005)
-libtransmission/peer-msgs.h,header,crates/libtransmission/src/peer_msgs.rs,207,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,
+libtransmission/peer-msgs.cc,source,crates/libtransmission/src/peer_msgs.rs,2210,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,6,P2W4,yes,yes,yes,n/a,yes,split at function boundaries (>1500 lines); source section after header section in same .rs (D-005)
+libtransmission/peer-msgs.h,header,crates/libtransmission/src/peer_msgs.rs,207,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,P2W4,yes,yes,yes,n/a,yes,
 libtransmission/peer-socket.cc,source,crates/libtransmission/src/peer_socket.rs,135,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,n/a,yes,source section after header section in same .rs (D-005)
 libtransmission/peer-socket.h,header,crates/libtransmission/src/peer_socket.rs,118,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,n/a,yes,
 libtransmission/platform.cc,source,crates/libtransmission/src/platform.rs,353,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,n/a (no own test; compiles),yes,source section after header section in same .rs (D-005)
