@@ -651,3 +651,21 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 - severity: minor
 - translated-as: faithful behaviour
 - status: open (needs confirmation)
+
+## UB-handshake-101
+- upstream: libtransmission/handshake.cc:80
+- rust: crates/libtransmission/parts/handshake.cc.01.rs.part (anchor: `// [upstream-bug: UB-handshake-101]`, above `self.pad_b_len_ = ...` in read_yb)
+- kind: logic
+- what: `pad_b_len_` (`uint16_t`) is assigned the read-buffer size (`size_t`), so a buffer of more than 65535 bytes is truncated before the `PadbMaxlen` early-exit check.
+- why-bug: the truncated count can pass the check, and the handshake then discards only the wrapped count instead of rejecting the peer.
+- translated-as: faithful behaviour (`as u16`)
+- status: open
+
+## UB-handshake-102
+- upstream: libtransmission/handshake.cc:386
+- rust: crates/libtransmission/parts/handshake.cc.01.rs.part (anchor: `// [upstream-bug: UB-handshake-102]`, above `self.pad_a_len_ = ...` in read_ya)
+- kind: logic
+- what: `pad_a_len_` (`uint16_t`) is assigned the read-buffer size (`size_t`), so a buffer of more than 65535 bytes is truncated before the `PadaMaxlen` early-exit check.
+- why-bug: same as UB-handshake-101: the wrapped count can pass the check and the rest of the buffer is treated as PadA.
+- translated-as: faithful behaviour (`as u16`)
+- status: open
