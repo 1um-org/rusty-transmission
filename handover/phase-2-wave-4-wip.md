@@ -37,7 +37,8 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 
 | T4c-1 | part handshake.h.01 | haiku/low | done 49181a3, 4 gaps, DEV handshake.001-003 (220k) | parts/handshake.h.01.rs.part |
 | T4c-4 | torrent_magnet | haiku/low | done 6e6f761, 0 gaps, DEV torrent_magnet.001-009, UB-torrent_magnet-001, 7 rulebook problems | src/torrent_magnet.rs |
-| T4c-2 | part handshake.cc.01 (cc:1-432) | haiku/low | in flight (DEV ids 101-149) | |
+| T4c-2 | part handshake.cc.01 (cc:1-432) | haiku/low | done 7a54664, 2 gaps, DEV handshake.101-114, UB-handshake-101/102 (216k) | |
+| COORD | reassemble src/handshake.rs (line-check OK, 2 sections 1235 lines; 2283 rs lines), parts deleted | — | done | |
 | T4c-3 | part handshake.cc.02 (cc:433-883) | sonnet/low | done a8ad9f8, 0 gaps, DEV handshake.150-155; expects macro tr_logAddTraceHand!(h, msg Vec<u8>) from cc.01 | |
 
 ## Status for the successor COORD
