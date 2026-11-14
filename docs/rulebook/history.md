@@ -1,0 +1,38 @@
+# history.md
+
+Rule IDs detailed here: §12 (Q1-Q16), §13 change log.
+
+### Resolved questions (Phase 1)
+
+1. **Q1 block tags: resolved.** Allowed, optional (D-028; RULEBOOK 0.2/0.3).
+2. **Q2 bytes vs `String`: resolved.** Bytes kept; byte-exact formatting through lossless `B` and the `bformat!` family (D-031). Evidence: benc/json round-trip tests pass (variant-test 32/32).
+3. **Q3 `this` escaping in constructors: resolved (Wave 1, D-046).** Form in R4.8 (`Box::into_raw`, `this_ptr`); first exercised by `timer_ev`. Whether later moves of the returned `Box` retag the heap allocation is listed below (Phase 4 Miri).
+4. **Q4 pointer-and-length pairs: resolved.** Kept raw at signatures (design fidelity). Pilot count: 318 `unsafe` over about 10.7k source lines plus 2.4k test lines, all with SAFETY notes; slices are formed only through the null-safe `shim::slice_from_raw_parts`, which removed the one latent UB found (bitfield `set_raw`). Revisit in Phase 6.
+5. **Q5 `std::function` copies and `Send`: resolved.** Not exercised (no threads crossed in pilot modules except test_fixtures' verify callback, handled with raw `this_ptr` and a SAFETY note). Rule kept; open item for waves 3 and 4 (session thread, web).
+6. **Q6 downcasts of polymorphic bases: resolved.** R4.5 form (`as *mut Derived`; `as_any` only where upstream uses `dynamic_cast`). Not exercised in the pilot.
+7. **Q7 struct emission at class end: resolved.** Confirmed workable on `tr_variant` (`variant.h`, about 580 lines with nested classes) and `tr_strbuf`; no readability complaints from reviewers.
+8. **Q8 config macros: resolved.** `docs/config-macros.md` (D-032).
+9. **Q9 sys crate names: resolved.** Confirmed, 12 `tr-*-sys` crates; `tr-openssl-sys` extended with libssl/X509 symbols (6de7e28).
+10. **Q10 locale formatting: resolved.** Tests run in the C locale (Docker); `shim::fmt_locale_*` follow the process locale set via `tr_locale_set_global` (`shim::locale`). Locale-specific tests (json-test, da_DK etc. installed in the reference image) are Phase 2 wave-2 evidence.
+11. **Q11 drop order: resolved.** No pilot class needed reversed fields; rule kept.
+12. **Q12 `OVERLOADS.tsv` / `count-unsafe.sh`: resolved.** Both exist (4890a3a); `OVERLOADS.tsv` must be regenerated to include explicit-template-argument overloads (`get_if__3`/`__4`), listed below.
+13. **Q13 `const fn`: resolved.** 0 `compile` deviations from the plain-`fn` policy in the pilot; the one const need (`quarks_are_sorted` for a `static_assert`) is rule-mandated by R4.20 (0.2).
+14. **Q14 `std::sort` ordering: resolved.** No pilot test depended on it; rule kept.
+15. **Q15 `TEST_P` registry: resolved.** Confirmed (crypto-test `CryptoRandBufferTest` x4 pass; names map by count in pass-compare).
+16. **Q16 `static mut`: resolved.** 0 occurrences in translated code; `Global<T>` covers all globals (grep evidence).
+
+### Open items for Phase 2
+
+- Q5, Q6 first real cases (session thread, peer classes).
+- `const_cast` this sites (R4.13) for Phase 4 Miri.
+- `OVERLOADS.tsv` template-argument overloads (tool fix).
+- Box retag: whether later moves of a `Box<Self>` returned by a constructor (R4.8, D-046) retag the heap allocation (Phase 4 Miri).
+- `TR_ASSERT` is active in Rust tests but compiled out in the oracle (NDEBUG): classify assertion-only failures.
+**Change log:** 0.1 (Phase 0, 2026-11-14): initial version from PLAN §3 and D-005, D-008, D-012.
+0.2 (Phase 1, 2026-11-14): pilot batch A translator findings. Touched: §1.1, §1.2, §1.3, §2.2, §2.3, R4.6, R4.8, R4.9, R4.15, R4.20, R4.22, R4.23, R4.26, R4.27, §9.2, §10.1.
+0.3 (Phase 1, 2026-11-14): batch B translation, build-fix and review findings; D-029, D-030, D-031 folded in
+Touched: §1.1, §1.3, §2.2, §2.3, R4.3, R4.5, R4.6, R4.8, R4.11, R4.13, R4.14, R4.15, R4.17, R4.20, R4.21, R4.22, R4.23, R4.24, R4.26, R4.27, §5.1, §5.3, §5.5, §8, §9.1, §9.3, §9.4, §9.5, §10.1, §10.3, §11, §12.
+1.0 (Phase 1 exit, 2026-11-14): pilot complete; §12 resolved; rules 1–13 of the 1.0 list
+1.1 (Phase 2 W1, 2026-11-14): D-038..D-047 and W1 findings. Touched: §1.1, §1.3, §1.4, R4.1, R4.7, R4.8, R4.10, R4.13, R4.15, R4.16, R4.21, R4.22, R4.23, R4.26, §5.1, §6.2, §9.1, §11, §12.
+
+1.2 (2026-11-14): 1.1 rules, reorganised (OWNER directive, D-050); no rule changed. Core RULEBOOK.md reduced to a terse rule list; detail moved to docs/rulebook/*.md; verbatim 1.1 kept as docs/rulebook/RULEBOOK-1.1-full.md.
