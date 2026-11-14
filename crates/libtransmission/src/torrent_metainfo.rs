@@ -379,15 +379,17 @@ impl tr_torrent_metainfo {
 //|     enum class BasenameFormat : uint8_t
 //|     {
 //|         Hash,
+impl tr_torrent_metainfo__BasenameFormat {
+    pub const Hash: tr_torrent_metainfo__BasenameFormat = tr_torrent_metainfo__BasenameFormat(0);
+}
 //|         NameAndPartialHash
+impl tr_torrent_metainfo__BasenameFormat {
+    pub const NameAndPartialHash: tr_torrent_metainfo__BasenameFormat = tr_torrent_metainfo__BasenameFormat(tr_torrent_metainfo__BasenameFormat::Hash.0 + 1);
+}
 //|     };
 #[repr(transparent)]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
 pub struct tr_torrent_metainfo__BasenameFormat(pub u8);
-impl tr_torrent_metainfo__BasenameFormat {
-    pub const Hash: tr_torrent_metainfo__BasenameFormat = tr_torrent_metainfo__BasenameFormat(0);
-    pub const NameAndPartialHash: tr_torrent_metainfo__BasenameFormat = tr_torrent_metainfo__BasenameFormat(tr_torrent_metainfo__BasenameFormat::Hash.0 + 1);
-}
 //|
 //|     [[nodiscard]] static std::string make_filename(
 //|         std::string_view dirname,
@@ -603,21 +605,29 @@ pub type MetainfoHandler__BasicHandler = benc::BasicHandler<{ MaxBencDepth as us
 //|     enum class State : uint8_t
 //|     {
 //|         UsePath,
+impl MetainfoHandler__State {
+    pub const UsePath: MetainfoHandler__State = MetainfoHandler__State(0);
+}
 //|         FileTree,
+impl MetainfoHandler__State {
+    pub const FileTree: MetainfoHandler__State = MetainfoHandler__State(MetainfoHandler__State::UsePath.0 + 1);
+}
 //|         Files,
+impl MetainfoHandler__State {
+    pub const Files: MetainfoHandler__State = MetainfoHandler__State(MetainfoHandler__State::FileTree.0 + 1);
+}
 //|         FilesIgnored,
+impl MetainfoHandler__State {
+    pub const FilesIgnored: MetainfoHandler__State = MetainfoHandler__State(MetainfoHandler__State::Files.0 + 1);
+}
 //|         PieceLayers,
+impl MetainfoHandler__State {
+    pub const PieceLayers: MetainfoHandler__State = MetainfoHandler__State(MetainfoHandler__State::FilesIgnored.0 + 1);
+}
 //|     };
 #[repr(transparent)]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
 pub struct MetainfoHandler__State(pub u8);
-impl MetainfoHandler__State {
-    pub const UsePath: MetainfoHandler__State = MetainfoHandler__State(0);
-    pub const FileTree: MetainfoHandler__State = MetainfoHandler__State(MetainfoHandler__State::UsePath.0 + 1);
-    pub const Files: MetainfoHandler__State = MetainfoHandler__State(MetainfoHandler__State::FileTree.0 + 1);
-    pub const FilesIgnored: MetainfoHandler__State = MetainfoHandler__State(MetainfoHandler__State::Files.0 + 1);
-    pub const PieceLayers: MetainfoHandler__State = MetainfoHandler__State(MetainfoHandler__State::FilesIgnored.0 + 1);
-}
 //|     State state_ = State::UsePath;
 // [no-equivalent: field; see struct MetainfoHandler below]
 //|

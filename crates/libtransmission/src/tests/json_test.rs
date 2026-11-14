@@ -135,16 +135,7 @@ TEST_P!(JSONTest, testElements, |this| {
 //|         "  \"false\": false, "
 //|         "  \"null\": null }"
 //|     };
-// [gap: adjacent string literal concatenation]
-const In: &[u8] = sv!(concat!(
-    "{ \"string\": \"hello world\",",
-    "  \"escaped\": \"bell \\b formfeed \\f linefeed \\n carriage return \\r tab \\t\",",
-    "  \"int\": 5, ",
-    "  \"float\": 6.5, ",
-    "  \"true\": true, ",
-    "  \"false\": false, ",
-    "  \"null\": null }"
-));
+const In: &[u8] = sv!("{ \"string\": \"hello world\",  \"escaped\": \"bell \\b formfeed \\f linefeed \\n carriage return \\r tab \\t\",  \"int\": 5,   \"float\": 6.5,   \"true\": true,   \"false\": false,   \"null\": null }");
 //|
 //|     // Same as In, just formatted differently
 //|     static auto constexpr Out = std::string_view{
@@ -160,18 +151,7 @@ const In: &[u8] = sv!(concat!(
 //|         "}"
 //|         // clang-format on
 //|     };
-// [gap: adjacent string literal concatenation]
-const Out: &[u8] = sv!(concat!(
-    "{",
-    "\"escaped\":\"bell \\b formfeed \\f linefeed \\n carriage return \\r tab \\t\",",
-    "\"false\":false,",
-    "\"float\":6.5,",
-    "\"int\":5,",
-    "\"null\":null,",
-    "\"string\":\"hello world\",",
-    "\"true\":true",
-    "}"
-));
+const Out: &[u8] = sv!("{\"escaped\":\"bell \\b formfeed \\f linefeed \\n carriage return \\r tab \\t\",\"false\":false,\"float\":6.5,\"int\":5,\"null\":null,\"string\":\"hello world\",\"true\":true}");
 //|
 //|     auto serde = tr_variant_serde::json().inplace().compact();
 let mut serde = tr_variant_serde::json();
@@ -310,7 +290,7 @@ EXPECT_FALSE!(json.is_empty());
 //|     EXPECT_EQ(R"({"key":"Letöltések"})"sv, json);
 EXPECT_EQ!(sv!(r#"{"key":"Letöltések"}"#), json);
 //|     var = serde.parse(json).value_or(tr_variant{});
-var = serde.parse(&json).unwrap_or(tr_variant::new());
+var = serde.parse__2(&json).unwrap_or(tr_variant::new());
 //|     map = var.get_if<tr_variant::Map>();
 map = var.get_if::<tr_variant__Map>();
 //|     ASSERT_NE(map, nullptr);
@@ -337,7 +317,7 @@ json = serde.to_string(&var);
 //|     EXPECT_EQ(R"({"key":"Дыскаграфія"})"sv, json);
 EXPECT_EQ!(sv!(r#"{"key":"Дыскаграфія"}"#), json);
 //|     var = serde.parse(json).value_or(tr_variant{});
-var = serde.parse(&json).unwrap_or(tr_variant::new());
+var = serde.parse__2(&json).unwrap_or(tr_variant::new());
 //|     map = var.get_if<tr_variant::Map>();
 map = var.get_if::<tr_variant__Map>();
 //|     ASSERT_NE(map, nullptr);
@@ -363,7 +343,7 @@ json = serde.to_string(&var);
 //|     EXPECT_EQ("{\"key\":\"\xf0\x9f\xa4\x94\"}"sv, json);
 EXPECT_EQ!(&b"{\"key\":\"\xf0\x9f\xa4\x94\"}"[..], json);
 //|     var = serde.parse(json).value_or(tr_variant{});
-var = serde.parse(&json).unwrap_or(tr_variant::new());
+var = serde.parse__2(&json).unwrap_or(tr_variant::new());
 //|     map = var.get_if<tr_variant::Map>();
 map = var.get_if::<tr_variant__Map>();
 //|     ASSERT_NE(map, nullptr);
@@ -393,21 +373,7 @@ TEST_P!(JSONTest, test1, |this| {
 //|         "        }\n"
 //|         "    }\n"
 //|         "}\n"sv;
-// [gap: adjacent string literal concatenation]
-const Input: &[u8] = sv!(concat!(
-    "{\n",
-    "    \"headers\": {\n",
-    "        \"type\": \"request\",\n",
-    "        \"tag\": 666\n",
-    "    },\n",
-    "    \"body\": {\n",
-    "        \"name\": \"torrent-info\",\n",
-    "        \"arguments\": {\n",
-    "            \"ids\": [ 7, 10 ]\n",
-    "        }\n",
-    "    }\n",
-    "}\n"
-));
+const Input: &[u8] = sv!("{\n    \"headers\": {\n        \"type\": \"request\",\n        \"tag\": 666\n    },\n    \"body\": {\n        \"name\": \"torrent-info\",\n        \"arguments\": {\n            \"ids\": [ 7, 10 ]\n        }\n    }\n}\n");
 //|
 //|     auto serde = tr_variant_serde::json();
 let mut serde = tr_variant_serde::json();
@@ -490,14 +456,7 @@ TEST_P!(JSONTest, test3, |this| {
 //|         "  \"eta\": 262792,"
 //|         "  \"id\": 25,"
 //|         "  \"left_until_done\": 2275655680 }"sv;
-// [gap: adjacent string literal concatenation]
-const Input: &[u8] = sv!(concat!(
-    "{ \"error\": 2,",
-    "  \"error_string\": \"torrent not registered with this tracker 6UHsVW'*C\",",
-    "  \"eta\": 262792,",
-    "  \"id\": 25,",
-    "  \"left_until_done\": 2275655680 }"
-));
+const Input: &[u8] = sv!("{ \"error\": 2,  \"error_string\": \"torrent not registered with this tracker 6UHsVW'*C\",  \"eta\": 262792,  \"id\": 25,  \"left_until_done\": 2275655680 }");
 //|
 //|     auto var = tr_variant_serde::json().inplace().parse(Input).value_or(tr_variant{});
 let mut var = tr_variant_serde::json().inplace().parse(Input).unwrap_or(tr_variant::new());
@@ -558,7 +517,7 @@ let mut buf: Vec<u8> = Vec::new();
     let mut i: usize = 0;
     while i < 100000 {
 //|         buf.resize(tr_rand_int(1024U));
-buf.resize(tr_rand_int(1024u32) as usize, 0);
+buf.resize(tr_rand_int(1024u32) as usize, Default::default());
 //|         tr_rand_buffer(std::data(buf), std::size(buf));
 tr_rand_buffer(buf.as_mut_ptr() as *mut c_void, buf.len());
 //|

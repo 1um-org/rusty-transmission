@@ -1,5 +1,5 @@
 use crate::*;
-use std::ffi::{c_char, c_void};
+use std::ffi::c_void;
 //@ upstream: tests/libtransmission/torrent-files-test.cc
 //| // This file Copyright (C) 2022 Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),

@@ -45,7 +45,7 @@ const ExpectedHash: tr_sha1_digest_t = [210, 53, 64, 16, 163, 202, 74, 222, 91, 
 //|         "&tr=http%3A%2F%2Ftracker.openbittorrent.com%2Fannounce"
 //|         "&tr=http%3A%2F%2Ftracker.opentracker.org%2Fannounce"
 //|         "&ws=http%3A%2F%2Fserver.webseed.org%2Fpath%2Fto%2Ffile"sv;
-const UriHex: &[u8] = sv!(concat!("magnet:?xt=urn:btih:", "d2354010a3ca4ade5b7427bb093a62a3899ff381", "&dn=Display%20Name", "&tr=http%3A%2F%2Ftracker.openbittorrent.com%2Fannounce", "&tr=http%3A%2F%2Ftracker.opentracker.org%2Fannounce", "&ws=http%3A%2F%2Fserver.webseed.org%2Fpath%2Fto%2Ffile"));
+const UriHex: &[u8] = sv!("magnet:?xt=urn:btih:d2354010a3ca4ade5b7427bb093a62a3899ff381&dn=Display%20Name&tr=http%3A%2F%2Ftracker.openbittorrent.com%2Fannounce&tr=http%3A%2F%2Ftracker.opentracker.org%2Fannounce&ws=http%3A%2F%2Fserver.webseed.org%2Fpath%2Fto%2Ffile");
 //|
 //|     auto constexpr UriHexWithEmptyValue =
 //|         "magnet:?xt=urn:btih:"
@@ -55,7 +55,7 @@ const UriHex: &[u8] = sv!(concat!("magnet:?xt=urn:btih:", "d2354010a3ca4ade5b742
 //|         "&tr=http%3A%2F%2Ftracker.openbittorrent.com%2Fannounce"
 //|         "&tr=http%3A%2F%2Ftracker.opentracker.org%2Fannounce"
 //|         "&ws=http%3A%2F%2Fserver.webseed.org%2Fpath%2Fto%2Ffile"sv;
-const UriHexWithEmptyValue: &[u8] = sv!(concat!("magnet:?xt=urn:btih:", "d2354010a3ca4ade5b7427bb093a62a3899ff381", "&empty", "&dn=Display%20Name", "&tr=http%3A%2F%2Ftracker.openbittorrent.com%2Fannounce", "&tr=http%3A%2F%2Ftracker.opentracker.org%2Fannounce", "&ws=http%3A%2F%2Fserver.webseed.org%2Fpath%2Fto%2Ffile"));
+const UriHexWithEmptyValue: &[u8] = sv!("magnet:?xt=urn:btih:d2354010a3ca4ade5b7427bb093a62a3899ff381&empty&dn=Display%20Name&tr=http%3A%2F%2Ftracker.openbittorrent.com%2Fannounce&tr=http%3A%2F%2Ftracker.opentracker.org%2Fannounce&ws=http%3A%2F%2Fserver.webseed.org%2Fpath%2Fto%2Ffile");
 //|
 //|     auto constexpr UriHexWithJunkValues =
 //|         "magnet:?xt=urn:btih:"
@@ -68,7 +68,7 @@ const UriHexWithEmptyValue: &[u8] = sv!(concat!("magnet:?xt=urn:btih:", "d235401
 //|         "&="
 //|         "&ws=http%3A%2F%2Fserver.webseed.org%2Fpath%2Fto%2Ffile"
 //|         "&tr=http%3A%2F%2Ftracker.opentracker.org%2Fannounce"sv;
-const UriHexWithJunkValues: &[u8] = sv!(concat!("magnet:?xt=urn:btih:", "d2354010a3ca4ade5b7427bb093a62a3899ff381", "&empty", "&empty_again", "&dn=Display%20Name", "&tr=http%3A%2F%2Ftracker.openbittorrent.com%2Fannounce", "&empty_again", "&=", "&ws=http%3A%2F%2Fserver.webseed.org%2Fpath%2Fto%2Ffile", "&tr=http%3A%2F%2Ftracker.opentracker.org%2Fannounce"));
+const UriHexWithJunkValues: &[u8] = sv!("magnet:?xt=urn:btih:d2354010a3ca4ade5b7427bb093a62a3899ff381&empty&empty_again&dn=Display%20Name&tr=http%3A%2F%2Ftracker.openbittorrent.com%2Fannounce&empty_again&=&ws=http%3A%2F%2Fserver.webseed.org%2Fpath%2Fto%2Ffile&tr=http%3A%2F%2Ftracker.opentracker.org%2Fannounce");
 //|
 //|     auto constexpr UriBase32 =
 //|         "magnet:?xt=urn:btih:"
@@ -77,7 +77,7 @@ const UriHexWithJunkValues: &[u8] = sv!(concat!("magnet:?xt=urn:btih:", "d235401
 //|         "&tr=http%3A%2F%2Ftracker.openbittorrent.com%2Fannounce"
 //|         "&ws=http%3A%2F%2Fserver.webseed.org%2Fpath%2Fto%2Ffile"
 //|         "&tr=http%3A%2F%2Ftracker.opentracker.org%2Fannounce"sv;
-const UriBase32: &[u8] = sv!(concat!("magnet:?xt=urn:btih:", "2I2UAEFDZJFN4W3UE65QSOTCUOEZ744B", "&dn=Display%20Name", "&tr=http%3A%2F%2Ftracker.openbittorrent.com%2Fannounce", "&ws=http%3A%2F%2Fserver.webseed.org%2Fpath%2Fto%2Ffile", "&tr=http%3A%2F%2Ftracker.opentracker.org%2Fannounce"));
+const UriBase32: &[u8] = sv!("magnet:?xt=urn:btih:2I2UAEFDZJFN4W3UE65QSOTCUOEZ744B&dn=Display%20Name&tr=http%3A%2F%2Ftracker.openbittorrent.com%2Fannounce&ws=http%3A%2F%2Fserver.webseed.org%2Fpath%2Fto%2Ffile&tr=http%3A%2F%2Ftracker.opentracker.org%2Fannounce");
 //|
 //|     for (auto const& uri : { UriHex, UriHexWithEmptyValue, UriHexWithJunkValues, UriBase32 })
 //|     {

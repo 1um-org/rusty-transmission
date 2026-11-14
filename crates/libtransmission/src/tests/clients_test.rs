@@ -11,7 +11,7 @@ use std::ffi::{c_char};
 //| #include <array>
 // [no-equivalent: #include of C++ standard library]
 //| #include <cstddef> // size_t
-// [no-equivalent: #include of C++ standard library]
+// [no-equivalent: #include of C/C++ standard library]
 //| #include <string_view>
 // [no-equivalent: #include of C++ standard library]
 //|

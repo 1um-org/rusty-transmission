@@ -191,7 +191,7 @@ EXPECT_FALSE!(parsed.is_some());
 //|         "&tr=http%3A%2F%2Ftracker.publicbt.com%2Fannounce"
 //|         "&tr=udp%3A%2F%2Ftracker.publicbt.com%3A80"
 //|         "&ws=http%3A%2F%2Ftransmissionbt.com"sv;
-url = sv!(concat!("magnet:", "?xt=urn:btih:14ffe5dd23188fd5cb53a1d47f1289db70abf31e", "&dn=ubuntu_12_04_1_desktop_32_bit", "&tr=http%3A%2F%2Ftracker.publicbt.com%2Fannounce", "&tr=udp%3A%2F%2Ftracker.publicbt.com%3A80", "&ws=http%3A%2F%2Ftransmissionbt.com"));
+url = sv!("magnet:?xt=urn:btih:14ffe5dd23188fd5cb53a1d47f1289db70abf31e&dn=ubuntu_12_04_1_desktop_32_bit&tr=http%3A%2F%2Ftracker.publicbt.com%2Fannounce&tr=udp%3A%2F%2Ftracker.publicbt.com%3A80&ws=http%3A%2F%2Ftransmissionbt.com");
 //|     parsed = tr_urlParse(url);
 parsed = tr_urlParse(url);
 //|     EXPECT_TRUE(parsed);
@@ -216,7 +216,7 @@ EXPECT_EQ!(sv!(""), unsafe { &*parsed.as_ref().unwrap().path });
 //|         "&ws=http%3A%2F%2Ftransmissionbt.com"sv,
 //|         parsed->query);
 // SAFETY: the view points into a string literal, which is 'static
-EXPECT_EQ!(sv!(concat!("xt=urn:btih:14ffe5dd23188fd5cb53a1d47f1289db70abf31e", "&dn=ubuntu_12_04_1_desktop_32_bit", "&tr=http%3A%2F%2Ftracker.publicbt.com%2Fannounce", "&tr=udp%3A%2F%2Ftracker.publicbt.com%3A80", "&ws=http%3A%2F%2Ftransmissionbt.com")), unsafe { &*parsed.as_ref().unwrap().query });
+EXPECT_EQ!(sv!("xt=urn:btih:14ffe5dd23188fd5cb53a1d47f1289db70abf31e&dn=ubuntu_12_04_1_desktop_32_bit&tr=http%3A%2F%2Ftracker.publicbt.com%2Fannounce&tr=udp%3A%2F%2Ftracker.publicbt.com%3A80&ws=http%3A%2F%2Ftransmissionbt.com"), unsafe { &*parsed.as_ref().unwrap().query });
 //|
 //|     // test a host whose public suffix contains >1 dot
 //|     url = "https://www.example.co.uk:8080/some/path"sv;
@@ -389,77 +389,63 @@ let mut it: usize = 0;
 //|     EXPECT_NE(end, it);
 EXPECT_NE!(end, it);
 //|     EXPECT_EQ("a"sv, it->first);
-// SAFETY: the view points into a string literal, which is 'static
-EXPECT_EQ!(sv!("a"), unsafe { &*keyvals[it].0 });
+EXPECT_EQ!(sv!("a"), &*keyvals[it].0);
 //|     EXPECT_EQ("1"sv, it->second);
-// SAFETY: the view points into a string literal, which is 'static
-EXPECT_EQ!(sv!("1"), unsafe { &*keyvals[it].1 });
+EXPECT_EQ!(sv!("1"), &*keyvals[it].1);
 //|
 //|     ++it;
 it = it.wrapping_add(1);
 //|     EXPECT_NE(end, it);
 EXPECT_NE!(end, it);
 //|     EXPECT_EQ("b"sv, it->first);
-// SAFETY: the view points into a string literal, which is 'static
-EXPECT_EQ!(sv!("b"), unsafe { &*keyvals[it].0 });
+EXPECT_EQ!(sv!("b"), &*keyvals[it].0);
 //|     EXPECT_EQ("two"sv, it->second);
-// SAFETY: the view points into a string literal, which is 'static
-EXPECT_EQ!(sv!("two"), unsafe { &*keyvals[it].1 });
+EXPECT_EQ!(sv!("two"), &*keyvals[it].1);
 //|
 //|     ++it;
 it = it.wrapping_add(1);
 //|     EXPECT_NE(end, it);
 EXPECT_NE!(end, it);
 //|     EXPECT_EQ("c"sv, it->first);
-// SAFETY: the view points into a string literal, which is 'static
-EXPECT_EQ!(sv!("c"), unsafe { &*keyvals[it].0 });
+EXPECT_EQ!(sv!("c"), &*keyvals[it].0);
 //|     EXPECT_EQ("si"sv, it->second);
-// SAFETY: the view points into a string literal, which is 'static
-EXPECT_EQ!(sv!("si"), unsafe { &*keyvals[it].1 });
+EXPECT_EQ!(sv!("si"), &*keyvals[it].1);
 //|
 //|     ++it;
 it = it.wrapping_add(1);
 //|     EXPECT_NE(end, it);
 EXPECT_NE!(end, it);
 //|     EXPECT_EQ("d_has_no_val"sv, it->first);
-// SAFETY: the view points into a string literal, which is 'static
-EXPECT_EQ!(sv!("d_has_no_val"), unsafe { &*keyvals[it].0 });
+EXPECT_EQ!(sv!("d_has_no_val"), &*keyvals[it].0);
 //|     EXPECT_EQ(""sv, it->second);
-// SAFETY: the view points into a string literal, which is 'static
-EXPECT_EQ!(sv!(""), unsafe { &*keyvals[it].1 });
+EXPECT_EQ!(sv!(""), &*keyvals[it].1);
 //|
 //|     ++it;
 it = it.wrapping_add(1);
 //|     EXPECT_NE(end, it);
 EXPECT_NE!(end, it);
 //|     EXPECT_EQ("e"sv, it->first);
-// SAFETY: the view points into a string literal, which is 'static
-EXPECT_EQ!(sv!("e"), unsafe { &*keyvals[it].0 });
+EXPECT_EQ!(sv!("e"), &*keyvals[it].0);
 //|     EXPECT_EQ(""sv, it->second);
-// SAFETY: the view points into a string literal, which is 'static
-EXPECT_EQ!(sv!(""), unsafe { &*keyvals[it].1 });
+EXPECT_EQ!(sv!(""), &*keyvals[it].1);
 //|
 //|     ++it;
 it = it.wrapping_add(1);
 //|     EXPECT_NE(end, it);
 EXPECT_NE!(end, it);
 //|     EXPECT_EQ("f"sv, it->first);
-// SAFETY: the view points into a string literal, which is 'static
-EXPECT_EQ!(sv!("f"), unsafe { &*keyvals[it].0 });
+EXPECT_EQ!(sv!("f"), &*keyvals[it].0);
 //|     EXPECT_EQ(""sv, it->second);
-// SAFETY: the view points into a string literal, which is 'static
-EXPECT_EQ!(sv!(""), unsafe { &*keyvals[it].1 });
+EXPECT_EQ!(sv!(""), &*keyvals[it].1);
 //|
 //|     ++it;
 it = it.wrapping_add(1);
 //|     EXPECT_NE(end, it);
 EXPECT_NE!(end, it);
 //|     EXPECT_EQ("g"sv, it->first);
-// SAFETY: the view points into a string literal, which is 'static
-EXPECT_EQ!(sv!("g"), unsafe { &*keyvals[it].0 });
+EXPECT_EQ!(sv!("g"), &*keyvals[it].0);
 //|     EXPECT_EQ("gee"sv, it->second);
-// SAFETY: the view points into a string literal, which is 'static
-EXPECT_EQ!(sv!("gee"), unsafe { &*keyvals[it].1 });
+EXPECT_EQ!(sv!("gee"), &*keyvals[it].1);
 //|
 //|     ++it;
 it = it.wrapping_add(1);
