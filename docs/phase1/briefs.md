@@ -4,6 +4,10 @@ Repo: `/Users/amartins/Desktop/1um/rusty-transmission`, branch `port`. Upstream 
 
 Docker: if a `docker` command fails because the daemon is down, run `orb start`. The VM has 8 GB RAM: never run more than one cargo build at a time in your task, keep `CARGO_BUILD_JOBS=4`.
 
+Sub-agents: if you spawn any, give each an explicit `model` (`haiku` by default, `sonnet` only if haiku clearly cannot do it or has failed; never opus) and the lowest effort (OPERATING_RULES, Delegation).
+
+Scratch files: use your own subdirectory `<scratchpad>/<your task id>/` (other agents share the scratchpad).
+
 Commits: commit only your own files (`git add <paths>`, never `git add -A`), message ending with the line `Co-Authored-By: Claude <noreply@anthropic.com>`. Other agents work in the same tree at the same time: never revert, reformat or delete files you did not create.
 
 Your final reply to the COORD: at most 150 words: what you produced (paths), line-check / build / test result, gaps you tagged (`[gap: …]` count and kinds), and rulebook problems you hit (one line each, with `file:line`). No file dumps.

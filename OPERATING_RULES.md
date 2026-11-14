@@ -21,6 +21,7 @@ Applies to every agent working on this project. Read together with `PLAN.md`.
 - Always use the least capable model (haiku < sonnet < opus) and the lowest effort that can achieve the task.
 - Escalate one step, and only after a failure.
 - An agent that cannot spawn sub-agents does the work itself.
+- OWNER directive (Phase 1, 2026-11-14): every spawned sub-agent carries an explicit `model`: `haiku` by default, `sonnet` only when the task clearly exceeds haiku or haiku has already failed it. Never spawn a worker without a `model` (it would inherit the parent's) and never use opus or above for workers. Use the lowest effort. Workers that spawn their own agents follow the same rule.
 
 ## Context and handover
 

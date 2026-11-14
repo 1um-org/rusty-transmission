@@ -32,6 +32,7 @@ Read PLAN.md, OPERATING_RULES.md, handover/phase-0.md, DECISIONS.md (D-021..), d
 - Next: RF2 for RV7-10 findings, re-review sign-offs, LEDGER status update, RULEBOOK 1.0 (resolve §12 Q3-Q7, Q9-Q11, Q13-Q16), effort analysis, handover/phase-1.md.
 
 ## Notes
+- OWNER directive (recorded in OPERATING_RULES Delegation): every sub-agent gets an explicit `model`, haiku by default, sonnet only when haiku clearly cannot or has failed, never opus; lowest effort; applies to workers' own sub-agents. All Phase 1 spawns so far carried an explicit model (haiku or sonnet).
 - Pilot 1 (bitfield): translated (haiku), compiles, 9/9 tests pass vs pass list (BF2). Review of bitfield pending.
 - Decisions so far: D-021..D-031. Rulebook v0.3 pending (issues list in COORD scratch rb-issues.md; review fixes in review-fixes.md).
 - Rulebook issues collected in COORD scratch; v0.2 decision list is in RE1's prompt / §13 change log.
