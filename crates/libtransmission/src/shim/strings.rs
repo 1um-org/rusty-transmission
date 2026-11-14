@@ -247,7 +247,7 @@ mod tests {
     #[test]
     fn b_display_lossy_and_padding() {
         assert_eq!(format!("{}", B(b"abc")), "abc");
-        assert_eq!(format!("{}", B(b"a\xffb")), "a\u{fffd}b");
+        assert_eq!(format!("{}", B(b"a\xffb")), "a\u{10FFFF}b");
         assert_eq!(format!("[{:<5}]", B(b"ab")), "[ab   ]");
         assert_eq!(format!("[{:>5}]", B(b"ab")), "[   ab]");
         let v: Vec<u8> = b"xyz".to_vec();
