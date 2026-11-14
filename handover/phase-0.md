@@ -16,10 +16,10 @@ Read first: `PLAN.md`, `OPERATING_RULES.md`, `DECISIONS.md` (D-001 to D-020), `R
 | Rulebook v0.1, plus `DEVIATIONS.md` and `UPSTREAM_BUGS.md` templates | `RULEBOOK.md` | ed46558 |
 | Line checker (`check` and `scaffold`) | `tools/line-check/` | 35f35fc |
 | Cargo workspace and dev image (`rust:1.100.0-trixie`) | `Cargo.toml`, `docker/dev/`, `scripts/dev.sh` | 0108273 |
-| 13 `tr-*-sys` crates | `crates/`, conventions and symbol lists in `crates/README.md` | 0108273, f4310d7, 12700a4, cea3a4e |
+| 12 `tr-*-sys` crates | `crates/`, conventions and symbol lists in `crates/README.md` | 0108273, f4310d7, 12700a4, cea3a4e |
 | CI script and GitHub workflow | `scripts/ci.sh`, `scripts/ci-inner.sh`, `.github/workflows/ci.yml` | bef076b |
 
-The 13 sys crates are: libevent, openssl, curl, libutp, dht, libnatpmp, miniupnpc, libdeflate, libpsl, libb64, wildmat, crcany, plus one more listed in `crates/`.
+The 12 sys crates are: libevent, openssl, curl, libutp, dht, libnatpmp, miniupnpc, libdeflate, libpsl, libb64, wildmat, crcany.
 
 ## Exit criteria and evidence
 
@@ -44,7 +44,7 @@ The 13 sys crates are: libevent, openssl, curl, libutp, dht, libnatpmp, miniupnp
 - `ci-logs/ci-run-phase0.log` records a clean run of `scripts/ci.sh` (after removing `target/linux`) in the dev container.
 - The run includes fmt check, a full build, clippy `-D warnings`, `cargo test --workspace`, and the line check, with 0 warnings.
 - 47 tests passed, 0 failed, ending with `CI PASSED`.
-- Every one of the 13 sys crates has a `tests/link.rs` smoke test that calls the real library and checks a known result, for example:
+- Every one of the 12 sys crates has a `tests/link.rs` smoke test that calls the real library and checks a known result, for example:
   - SHA-1 of "abc"
   - crc32c and crc32 check values
   - a libevent timer firing
