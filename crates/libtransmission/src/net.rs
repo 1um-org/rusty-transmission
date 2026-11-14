@@ -1166,6 +1166,7 @@ impl std__hash__tr_socket_address {
                 // [gap: stl std::hash<std::string_view> (libstdc++ _Hash_bytes) over the addr6 bytes; hashed with DefaultHasher]
                 // SAFETY: type is TR_AF_INET6, so addr6 is the active union member.
                 let bytes: [u8; 16] = unsafe { addr.addr.addr6.s6_addr };
+                // [deviation: net.023]
                 let mut hasher = std::collections::hash_map::DefaultHasher::new();
                 std::hash::Hasher::write(&mut hasher, &bytes);
                 return std::hash::Hasher::finish(&hasher) as usize;
@@ -2169,7 +2170,7 @@ const _: () = assert!(PortLen == std::mem::size_of::<u16>());
 let mut nport: u16 = 0;
 //|     std::copy_n(compact, PortLen, reinterpret_cast<std::byte*>(&nport));
 // SAFETY: compact points at two readable bytes, and nport is a live u16 with room for them.
-unsafe { std::ptr::copy_nonoverlapping(compact, &mut nport as *mut u16 as *mut u8, PortLen) };
+unsafe { shim::copy_n(shim::slice_from_raw_parts(compact, PortLen), PortLen, &mut nport as *mut u16 as *mut u8) };
 //|     compact += PortLen;
 // SAFETY: compact points into the caller's buffer, which holds the two port bytes just read.
 compact = unsafe { compact.add(PortLen) };
@@ -2288,7 +2289,7 @@ const _: () = assert!(std::mem::size_of::<libc::in_addr>() == Addr4Len as usize)
 address.r#type = TR_AF_INET;
 //|     std::copy_n(compact, Addr4Len, reinterpret_cast<std::byte*>(&address.addr));
 // SAFETY: compact holds Addr4Len readable bytes, and address.addr is a live 4-byte union field.
-unsafe { std::ptr::copy_nonoverlapping(compact, &mut address.addr as *mut _ as *mut u8, Addr4Len as usize) };
+unsafe { shim::copy_n(shim::slice_from_raw_parts(compact, Addr4Len as usize), Addr4Len as usize, &mut address.addr as *mut _ as *mut u8) };
 //|     compact += Addr4Len;
 // SAFETY: compact points into the caller's buffer, which holds the address bytes just read.
 compact = unsafe { compact.add(Addr4Len as usize) };
@@ -2311,7 +2312,7 @@ let mut address = tr_address::new();
 address.r#type = TR_AF_INET6;
 //|     std::copy_n(compact, Addr6Len, reinterpret_cast<std::byte*>(&address.addr.addr6.s6_addr));
 // SAFETY: compact holds Addr6Len readable bytes, and s6_addr is a live 16-byte array.
-unsafe { std::ptr::copy_nonoverlapping(compact, address.addr.addr6.s6_addr.as_mut_ptr(), Addr6Len as usize) };
+unsafe { shim::copy_n(shim::slice_from_raw_parts(compact, Addr6Len as usize), Addr6Len as usize, address.addr.addr6.s6_addr.as_mut_ptr()) };
 //|     compact += Addr6Len;
 // SAFETY: compact points into the caller's buffer, which holds the address bytes just read.
 compact = unsafe { compact.add(Addr6Len as usize) };

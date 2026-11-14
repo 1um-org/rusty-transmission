@@ -29,8 +29,8 @@ pub mod wide;
 
 pub use cint::CInt;
 pub use conc::{
-    lock_all, sleep_for, Condvar, ExclusiveGuard, Future, Lockable, Mutex, MutexGuard, Promise,
-    RecursiveGuard, RecursiveMutex, SharedGuard, SharedMutex,
+    async_launch, lock_all, sleep_for, AsyncFuture, Condvar, ExclusiveGuard, Future, Lockable,
+    Mutex, MutexGuard, Promise, RecursiveGuard, RecursiveMutex, SharedGuard, SharedMutex,
 };
 pub use fast_float::{from_chars_f64, FromCharsResult};
 pub use fmt::{

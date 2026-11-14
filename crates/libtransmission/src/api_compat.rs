@@ -1563,7 +1563,7 @@ if wanted_iter != first_vec.as_ref().unwrap().len() {
 let wanted_idx = wanted_iter;
 //|                     for (auto it = std::next(std::begin(*torrents)); it != std::end(*torrents); ++it)
 //|                     {
-{ let mut it: usize = 0 + 1; while it != torrents.as_ref().unwrap().len() {
+{ let mut it: usize = 0usize.wrapping_add(1); while it != torrents.as_ref().unwrap().len() {
 //|                         if (auto* const row = it->get_if<tr_variant::Vector>(); row != nullptr && wanted_idx < std::size(*row))
 //|                         {
 // [deviation: api_compat.004]

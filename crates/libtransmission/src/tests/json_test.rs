@@ -55,7 +55,7 @@ tr_lib_init();
 impl JSONTest {
     pub(crate) fn SetUp(&mut self) {
 //|         ::testing::TestWithParam<char const*>::SetUp();
-// [no-equivalent: gtest base SetUp is empty]
+// [gap: base-class call ::testing::TestWithParam::SetUp (empty in gtest); no rule row covers a base-class call]
 //|
 //|         auto const* locale_str = GetParam();
 let locale_str: *const c_char = *self.GetParam();
@@ -85,7 +85,7 @@ tr_locale_set_global__2(self.old_locale_.as_ref().unwrap());
 }
 //|
 //|         ::testing::TestWithParam<char const*>::TearDown();
-// [no-equivalent: gtest base TearDown is empty]
+// [gap: base-class call ::testing::TestWithParam::TearDown (empty in gtest); no rule row covers a base-class call]
 //|     }
     }
 }

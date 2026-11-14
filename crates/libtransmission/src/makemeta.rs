@@ -67,7 +67,7 @@ use crate::tr_macros::*;
 //|     std::future<tr_error> make_checksums()
 //|     {
 impl tr_metainfo_builder {
-    pub fn make_checksums(&mut self) -> std::thread::JoinHandle<tr_error> {
+    pub fn make_checksums(&mut self) -> shim::AsyncFuture<tr_error> {
 //|         return std::async(
 //|             std::launch::async,
 //|             [this]()
@@ -78,7 +78,7 @@ impl tr_metainfo_builder {
 //|             });
         // the builder crosses to the worker thread through AssertSend (R4.19); it outlives the thread, as upstream
         let this__p = shim::AssertSend(self as *mut Self);
-        return std::thread::spawn(move || {
+        return shim::async_launch(move || {
             let this__p = this__p;
             let mut error = tr_error::new();
             // SAFETY: the pointee outlives this call, as upstream: the builder is alive while its checksum future is pending

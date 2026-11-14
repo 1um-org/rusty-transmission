@@ -364,6 +364,44 @@ pub fn sleep_for(d: impl ChronoDuration) {
     }
 }
 
+/// `std::future<T>` returned by `std::async(std::launch::async, f)` (RULEBOOK 1.3 item 16, D-058).
+/// `get()` joins the task and returns its value. Dropping it without `get()` joins too, as the C++
+/// future's destructor blocks, so the task never outlives what it borrows.
+pub struct AsyncFuture<T> {
+    handle: Option<thread::JoinHandle<T>>,
+}
+
+/// `std::async(std::launch::async, f)`: runs `f` on a new thread.
+pub fn async_launch<T, F>(f: F) -> AsyncFuture<T>
+where
+    T: Send + 'static,
+    F: FnOnce() -> T + Send + 'static,
+{
+    AsyncFuture {
+        handle: Some(thread::spawn(f)),
+    }
+}
+
+impl<T> AsyncFuture<T> {
+    /// Blocks until the task ends and returns its value; panics if the task panicked.
+    pub fn get(mut self) -> T {
+        self.handle
+            .take()
+            .expect("handle is taken only by get or drop")
+            .join()
+            .unwrap()
+    }
+}
+
+impl<T> Drop for AsyncFuture<T> {
+    fn drop(&mut self) {
+        if let Some(handle) = self.handle.take() {
+            // a task panic is not rethrown here, as C++ future destructors do not rethrow
+            let _ = handle.join();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::time::{milliseconds, seconds};
@@ -510,5 +548,44 @@ mod tests {
         sleep_for(milliseconds(15));
         assert!(t.elapsed() >= Duration::from_millis(15));
         sleep_for(milliseconds(-5));
+    }
+
+    #[test]
+    fn async_get_returns_value() {
+        assert_eq!(async_launch(|| 40 + 2).get(), 42);
+    }
+
+    #[test]
+    fn async_get_waits_for_task() {
+        let done = Arc::new(AtomicBool::new(false));
+        let d = done.clone();
+        let f = async_launch(move || {
+            sleep_for(milliseconds(20));
+            d.store(true, Ordering::SeqCst);
+        });
+        f.get();
+        assert!(done.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn async_drop_joins_unjoined_task() {
+        let done = Arc::new(AtomicBool::new(false));
+        let d = done.clone();
+        drop(async_launch(move || {
+            sleep_for(milliseconds(20));
+            d.store(true, Ordering::SeqCst);
+        }));
+        assert!(done.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    #[should_panic]
+    fn async_get_rethrows_task_panic() {
+        async_launch(|| -> i32 { panic!("task") }).get();
+    }
+
+    #[test]
+    fn async_drop_ignores_task_panic() {
+        drop(async_launch(|| -> i32 { panic!("task") }));
     }
 }

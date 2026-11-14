@@ -1015,10 +1015,11 @@ fn is_win32_reserved_file(r#in: &[u8]) -> bool {
 //|     auto in_upper = tr_pathbuf{ in };
     let mut in_upper = tr_pathbuf::new__2((&r#in,));
 //|     std::transform(std::begin(in_upper), std::end(in_upper), std::begin(in_upper), [](auto ch) { return toupper(ch); });
-    for i in 0..in_upper.size() {
+    {
+        let mut upper = tr_pathbuf::new();
         // SAFETY: toupper is a pure libc function that takes a plain int.
-        let up = unsafe { libc::toupper(in_upper.operator_index__2(i) as i32) } as u8;
-        *in_upper.operator_index(i) = up;
+        unsafe { shim::transform(in_upper.sv(), shim::back_inserter(&mut upper), |&ch| libc::toupper(ch as i32) as u8) };
+        in_upper = upper;
     }
 //|     auto const in_upper_sv = in_upper.sv();
     let in_upper_sv = in_upper.sv();

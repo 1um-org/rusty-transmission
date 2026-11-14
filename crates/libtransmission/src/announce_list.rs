@@ -547,7 +547,7 @@ impl tr_announce_list {
         { let pos: usize = announce.iter().rposition(|c| *c == *Oldval.first().unwrap()).unwrap_or(usize::MAX); if pos != usize::MAX && shim::sv_find(&announce[pos..], Oldval) == 0 {
 //|         return std::string{ announce }.replace(pos, std::size(Oldval), Newval);
             let mut replaced: Vec<u8> = announce.to_vec();
-            replaced.splice(pos..pos + Oldval.len(), Newval.iter().copied()).for_each(drop);
+            replaced.splice(pos..pos.wrapping_add(Oldval.len()), Newval.iter().copied()).for_each(drop);
             return Some(replaced);
 //|     }
         } }

@@ -59,5 +59,14 @@ if [ "$rc" -ne 1 ]; then
 fi
 echo "line-check self-test: altered.rs fails with exit 1 (expected)"
 
+step "[f] count-unsafe (RULEBOOK §7: every unsafe has a SAFETY note; MISSING lines fail)"
+rc=0
+unsafe_report="$(scripts/count-unsafe.sh /w 2>&1)" || rc=$?
+printf '%s\n' "$unsafe_report"
+if [ "$rc" -ne 0 ] || grep -q '^MISSING' <<<"$unsafe_report"; then
+  echo "count-unsafe: MISSING SAFETY note(s) (exit $rc)" >&2
+  exit 1
+fi
+
 echo
 echo "CI PASSED"

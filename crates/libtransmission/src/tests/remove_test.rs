@@ -350,6 +350,7 @@ impl RemoveTest {
             let n: tr_file_index_t = files.file_count();
             while i < n {
 //|             auto walk = tr_pathbuf{ parent, '/', files.path(i) };
+            // [deviation: remove_test.001]
             let mut walk = tr_pathbuf::new__2((&(parent as *const u8), &b'/', files.path(i)));
 //|             createFileWithContents(walk, std::data(Content), std::size(Content));
             SandboxedTest::createFileWithContents(walk.operator_string_view(), RemoveTest::Content.as_ptr() as *const c_void, RemoveTest::Content.len());

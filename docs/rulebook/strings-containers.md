@@ -120,5 +120,5 @@ let ins = shim::back_inserter(&mut c);
 - `s.replace(pos, n, t)` → `s.splice(pos..pos + n, t.iter().copied())`.
 - `std::clamp(v, lo, hi)` → `if v < lo { lo } else if hi < v { hi } else { v }` (C++ order, so ties and NaN match).
 - `std::log2` → `f64::log2`; `std::lround(x)` → `x.round() as i64`.
-- `std::async(f)` → `std::thread::spawn(f)`; `.get()` → `.join().unwrap()`.
+- `std::async(std::launch::async, f)` → `shim::async_launch(f)`, returning `shim::AsyncFuture<T>` (D-058; `std::thread::spawn` is not used, because a dropped `JoinHandle` detaches where a C++ future blocks). `.get()` → `.get()`: it joins and returns the value. `Drop` of an unjoined `AsyncFuture` joins the task, as the C++ future's destructor does, so the task cannot outlive what it borrows. The form is the same for any `std::async(std::launch::async, f)`.
 - `std::initializer_list<T>` parameter → `&[T]`.

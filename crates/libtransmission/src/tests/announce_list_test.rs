@@ -69,8 +69,10 @@ TEST_F!(AnnounceListTest, canAdd, |this| {
 //|     EXPECT_EQ(Tier, tracker.tier);
     EXPECT_EQ!(Tier, tracker.tier);
 //|     EXPECT_EQ("example.org", tracker.announce_parsed.host);
+    // SAFETY: the parsed host points into the announce URL owned by the tracker, which is alive for this assertion.
     EXPECT_EQ!(sv!("example.org"), unsafe { &*tracker.announce_parsed.host });
 //|     EXPECT_EQ("example.org"sv, tracker.announce_parsed.authority);
+    // SAFETY: the parsed authority points into the announce URL owned by the tracker, which is alive for this assertion.
     EXPECT_EQ!(sv!("example.org"), unsafe { &*tracker.announce_parsed.authority });
 //|     EXPECT_EQ(443, tracker.announce_parsed.port);
     EXPECT_EQ!(443, tracker.announce_parsed.port);
@@ -117,10 +119,13 @@ TEST_F!(AnnounceListTest, groupsSiblingsIntoSameTier, |this| {
 //|     EXPECT_EQ(Announce3, announce_list.at(2).announce.sv());
     EXPECT_EQ!(Announce3, announce_list.at(2).announce.sv());
 //|     EXPECT_EQ("example.org"sv, announce_list.at(0).announce_parsed.host);
+    // SAFETY: the parsed host points into the announce URL owned by the tracker, which is alive for this assertion.
     EXPECT_EQ!(sv!("example.org"), unsafe { &*announce_list.at(0).announce_parsed.host });
 //|     EXPECT_EQ("example.org"sv, announce_list.at(1).announce_parsed.host);
+    // SAFETY: the parsed host points into the announce URL owned by the tracker, which is alive for this assertion.
     EXPECT_EQ!(sv!("example.org"), unsafe { &*announce_list.at(1).announce_parsed.host });
 //|     EXPECT_EQ("example.org"sv, announce_list.at(2).announce_parsed.host);
+    // SAFETY: the parsed host points into the announce URL owned by the tracker, which is alive for this assertion.
     EXPECT_EQ!(sv!("example.org"), unsafe { &*announce_list.at(2).announce_parsed.host });
 //|     EXPECT_EQ(443, announce_list.at(0).announce_parsed.port);
     EXPECT_EQ!(443, announce_list.at(0).announce_parsed.port);
@@ -129,10 +134,13 @@ TEST_F!(AnnounceListTest, groupsSiblingsIntoSameTier, |this| {
 //|     EXPECT_EQ(999, announce_list.at(2).announce_parsed.port);
     EXPECT_EQ!(999, announce_list.at(2).announce_parsed.port);
 //|     EXPECT_EQ("example.org"sv, announce_list.at(0).announce_parsed.authority);
+    // SAFETY: the parsed authority points into the announce URL owned by the tracker, which is alive for this assertion.
     EXPECT_EQ!(sv!("example.org"), unsafe { &*announce_list.at(0).announce_parsed.authority });
 //|     EXPECT_EQ("example.org"sv, announce_list.at(1).announce_parsed.authority);
+    // SAFETY: the parsed authority points into the announce URL owned by the tracker, which is alive for this assertion.
     EXPECT_EQ!(sv!("example.org"), unsafe { &*announce_list.at(1).announce_parsed.authority });
 //|     EXPECT_EQ("example.org:999"sv, announce_list.at(2).announce_parsed.authority);
+    // SAFETY: the parsed authority points into the announce URL owned by the tracker, which is alive for this assertion.
     EXPECT_EQ!(sv!("example.org:999"), unsafe { &*announce_list.at(2).announce_parsed.authority });
 //| }
 });
