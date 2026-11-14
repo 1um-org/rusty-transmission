@@ -1,0 +1,137 @@
+crates/libtransmission/src/benc.rs:35:// [gap: namespace transmission::benc is a nested module of the file module benc, so its items are crate::benc::benc::X; `transmission` is flattened]
+crates/libtransmission/src/benc.rs:49:// [gap: namespace transmission::benc::impl spans two files; the definitions are in variant_benc.rs and are re-exported here]
+crates/libtransmission/src/benc.rs:289:// [gap: type of the std::nullopt constant; written as the optional it is compared with]
+crates/libtransmission/src/benc.rs:392:    // [gap: stored string_view]
+crates/libtransmission/src/benc.rs:395:// [gap: implicit default constructor of BasicHandler]
+crates/libtransmission/src/benc.rs:429:// [gap: variadic template members pathStartsWith/pathIs; tuple glue traits per R4.6 (variadics that do not forward)]
+crates/libtransmission/src/benc.rs:629:// [gap: aggregate initialisation of a template struct; Default glue stands in for `ParserStack<N>{}`]
+crates/libtransmission/src/version.rs:21:// [gap: unquoted pp-number macro value (4.1.4 is not a C token); no upstream use outside Info.plist]
+crates/libtransmission/src/version.rs:24:// [gap: unquoted pp-number macro value (14718.1.499 is not a C token); no upstream use outside Info.plist]
+crates/libtransmission/src/torrent_metainfo.rs:645:            // [gap: stored string_view]
+crates/libtransmission/src/torrent_metainfo.rs:1164:            // [gap: stl tuple_size_v]
+crates/libtransmission/src/torrent_metainfo.rs:1397:            // [gap: stl adjacent_find]
+crates/libtransmission/src/torrent_metainfo.rs:1838:    // [gap: stored string_view]
+crates/libtransmission/src/net.rs:1132:        // [gap: stl std::hash<uint16_t>; identity in libstdc++]
+crates/libtransmission/src/net.rs:1159:                // [gap: stl std::hash<uint32_t>; identity in libstdc++]
+crates/libtransmission/src/net.rs:1166:                // [gap: stl std::hash<std::string_view> (libstdc++ _Hash_bytes) over the addr6 bytes; hashed with DefaultHasher]
+crates/libtransmission/src/net.rs:1187:// [gap: stl std::hash<uint32_t> functor static member; identity in libstdc++, see ip_hash]
+crates/libtransmission/src/net.rs:1189:// [gap: stl std::hash<std::string_view> functor static member]
+crates/libtransmission/src/net.rs:1191:// [gap: stl std::hash<uint16_t> functor static member; identity in libstdc++, see operator_call]
+crates/libtransmission/src/values.rs:51:// [gap: static_cast of a template enum parameter to an integer; glue trait implemented for the unit enums]
+crates/libtransmission/src/values.rs:272:// [gap: static data members Config::memory, speed and storage are defined in utils.cc; they are statics Config__memory, Config__speed, Config__storage of module utils]
+crates/libtransmission/src/values.rs:626:// [gap: template arithmetic on Number (value * uint64_t, then static_cast<uint64_t>); glue trait implemented for the integer and floating types]
+crates/libtransmission/src/torrent_files.rs:125:            // [gap: stl std::string::insert(pos, sv); spliced in place]
+crates/libtransmission/src/variant_json.rs:83:// [gap: named namespace inside an anonymous namespace: private module whose items are pub so the enclosing module can use them]
+crates/libtransmission/src/variant_json.rs:195:// [gap: unmanaged_string() keeps a view of the parser input; the shim hands the handler a borrowed slice, assumed to be accepted as the view]
+crates/libtransmission/src/variant_json.rs:236:// [gap: stored string_view]
+crates/libtransmission/src/variant_json.rs:467:// [gap: private member defined outside the module of its class; pub(crate) so variant.rs can call it]
+crates/libtransmission/src/variant_json.rs:562:// [gap: named namespace inside an anonymous namespace: private module whose items are pub so the enclosing module can use them]
+crates/libtransmission/src/variant_json.rs:653:// [gap: the visitor protocol of tr_variant::visit__2 is not specified by the rulebook; JsonWriter exposes operator_call..operator_call__8 (monostate, nullptr_t, bool, int64_t, double, string_view, Vector, Map) and is passed by value (it is Copy)]
+crates/libtransmission/src/variant_json.rs:662:// [gap: std::nullptr_t parameter written as ()]
+crates/libtransmission/src/variant_json.rs:775:// [gap: template argument WriterT is one of rapidjson::Writer / rapidjson::PrettyWriter, which share no trait in the shim; JsonWriter__WriterT is the glue trait with one impl per instantiation]
+crates/libtransmission/src/variant_json.rs:838:// [gap: private member defined outside the module of its class; pub(crate) so variant.rs can call it]
+crates/libtransmission/src/lru_cache.rs:169:// [gap: nested default member initialiser reads outer static constexpr InvalidSeq; its value 0 is written]
+crates/libtransmission/src/variant.rs:610:        // [gap: enum-class values need their own impl, see above]
+crates/libtransmission/src/variant.rs:996:    // [gap: stored string_view]
+crates/libtransmission/src/variant.rs:1280:// [gap: members the other variant-*.cc translations reach (parse_json, parse_benc, to_*_string, the Type enum and the fields) are
+crates/libtransmission/src/variant.rs:1697:        // [gap: generic lambda] the lambda is a visitor struct with one method per alternative; each method holds the
+crates/libtransmission/src/log.rs:286:// [gap: variable template with SFINAE detection (tm_gmtoff)]
+crates/libtransmission/src/log.rs:408:        // [gap: new/delete expression]
+crates/libtransmission/src/log.rs:585:        // [gap: new/delete expression]
+crates/libtransmission/src/log.rs:728:        // [gap: new/delete expression]
+crates/libtransmission/src/log.rs:758:        // [gap: `_!` (R4.22) is not a valid Rust macro name, so the NLS identity is written inline]
+crates/libtransmission/src/file_piece_map.rs:377:// [gap: vector assign from set range]
+crates/libtransmission/src/interned_string.rs:213:        // [gap: std::rend reverse iterator over string_view; translated as the begin position]
+crates/libtransmission/src/web_utils.rs:74:// [gap: stored string_view; the fields are views into the caller's url buffer, kept as raw slice pointers]
+crates/libtransmission/src/tr_strbuf.rs:546:// [gap: name of the conversion operator `operator auto`]
+crates/libtransmission/src/tr_strbuf.rs:645:// [gap: overload resolution of the ContiguousRange/variadic append templates cannot be written per call on a generic class; this per-argument dispatch trait stands in for C++ overload resolution]
+crates/libtransmission/src/platform.rs:263:// [gap: stl replace]
+crates/libtransmission/src/crypto_utils.rs:123:// [gap: private field is read by the tr_sha1 members defined in crypto_utils_openssl.rs (another module); made pub(crate)]
+crates/libtransmission/src/crypto_utils.rs:129:// [gap: variadic static member template digest(); one tuple parameter plus the glue traits tr_sha1__Arg / tr_sha1__Args, as R4.6 prescribes for tr_strbuf]
+crates/libtransmission/src/crypto_utils.rs:209:// [gap: private field is read by the tr_sha256 members defined in crypto_utils_openssl.rs (another module); made pub(crate)]
+crates/libtransmission/src/crypto_utils.rs:215:// [gap: variadic static member template digest(); one tuple parameter plus the glue traits tr_sha256__Arg / tr_sha256__Args, as R4.6 prescribes for tr_strbuf]
+crates/libtransmission/src/crypto_utils.rs:427:// [gap: implicit default constructor of a class with no user constructor; Default glue stands in for `tr_salt_shaker<>{}` (buf_ is zero-filled instead of indeterminate)]
+crates/libtransmission/src/crypto_utils.rs:484:// [gap: implicit default constructor of a class with no user constructor; Default glue stands in for `tr_urbg<T>{}`]
+crates/libtransmission/src/crypto_utils.rs:503:// [gap: thread_local variable in a function template; one thread_local per instantiation, written in tr_rand_int__Impl]
+crates/libtransmission/src/crypto_utils.rs:668:    // [gap: stl transform]
+crates/libtransmission/src/crypto_utils.rs:771:    // [gap: stl copy_if with back_inserter]
+crates/libtransmission/src/crypto_utils.rs:817:    // [gap: iterator type parameters; InIt is fixed to *const u8 (the only instantiation, std::begin/std::end of a digest array) and OutIt is the glue trait tr_binary_to_hex__OutIt]
+crates/libtransmission/src/variant_benc.rs:64:// [gap: namespace transmission::benc::impl is split over benc.rs and this file; the module is crate::variant_benc::r#impl and benc.rs re-exports its two functions]
+crates/libtransmission/src/variant_benc.rs:218:// [gap: named namespace inside an anonymous namespace: private module whose items are pub so the enclosing module can use them]
+crates/libtransmission/src/variant_benc.rs:276:        // [gap: tr_variant template operator= overload for Val = int64_t; ordinal assumed]
+crates/libtransmission/src/variant_benc.rs:434:            // [gap: tr_variant::holds_alternative<Val> template member; written with a turbofish]
+crates/libtransmission/src/variant_benc.rs:499:// [gap: private member defined outside the module of its class; pub(crate) so variant.rs can call it]
+crates/libtransmission/src/variant_benc.rs:579:    // [gap: std::nullptr_t parameter written as ()]
+crates/libtransmission/src/variant_benc.rs:738:// [gap: the visitor protocol of tr_variant::visit__2 is not specified by the rulebook; BencWriter exposes operator_call..operator_call__8 and is passed by value (it is Copy)]
+crates/libtransmission/src/variant_benc.rs:761:// [gap: private static member defined outside the module of its class; pub(crate) so variant.rs can call it]
+crates/libtransmission/src/utils.rs:54:// [gap: `_` is not a valid macro name; spelled `__` (COORD v0.3)]
+crates/libtransmission/src/utils.rs:130:// [gap: object-like macro that names the function `main` (tr_main); callers write `fn main`]
+crates/libtransmission/src/utils.rs:150:// [gap: stl for_each]
+crates/libtransmission/src/utils.rs:166:// [gap: stl for_each]
+crates/libtransmission/src/utils.rs:260:// [gap: stl find_first_of]
+crates/libtransmission/src/utils.rs:906:// [gap: stl find_if_not]
+crates/libtransmission/src/utils.rs:993:// [gap: shim::utf8_replace_invalid signature assumed (sv, u32) -> Vec<u8>]
+crates/libtransmission/src/utils.rs:1249:// [gap: stl unique]
+crates/libtransmission/src/utils.rs:1738:// [gap: stl rfind]
+crates/libtransmission/src/utils.rs:1884:// [gap: floating-point bound trait; the shim has no float counterpart of CInt]
+crates/libtransmission/src/tests/timer_test.rs:48:        self.evbase_ = evhelpers::evbase_unique_ptr::new(unsafe { event_base_new() }); // [gap: evbase_unique_ptr constructor name is set by the utils-ev translation]
+crates/libtransmission/src/tests/timer_test.rs:58:        self.evbase_ = evhelpers::evbase_unique_ptr::new(std::ptr::null_mut()); // [gap: evbase_unique_ptr null value; reset() drops the old base]
+crates/libtransmission/src/tests/timer_test.rs:67:// [gap: generic lambda (auto parameter) in a static member; translated as a generic associated fn]
+crates/libtransmission/src/tests/timer_test.rs:359:// [gap: generic lambda (auto parameter); translated with milliseconds parameter]
+crates/libtransmission/src/tests/timer_test.rs:415:// [gap: generic lambda (auto parameter); translated with milliseconds parameter]
+crates/libtransmission/src/serializer.rs:60:// [gap: variable template with partial specializations; written as a trait whose default is the primary template and one impl per instantiation used]
+crates/libtransmission/src/serializer.rs:84:// [gap: variable template with partial specializations; written as a trait whose default is the primary template and one impl per instantiation used]
+crates/libtransmission/src/serializer.rs:104:// [gap: variable template with partial specializations; written as a trait whose default is the primary template and one impl per instantiation used]
+crates/libtransmission/src/serializer.rs:117:// [gap: variable template with partial specializations; written as a trait whose default is the primary template and one impl per instantiation used]
+crates/libtransmission/src/serializer.rs:127:// [gap: C++ expresses the range operations (std::size, range-for, push_back, insert, reserve, operator[]) by duck typing; these glue traits carry them for the container types used (Vec, VecDeque, BTreeSet, arrays)]
+crates/libtransmission/src/serializer.rs:220:// [gap: ambiguous overload reserve_if_possible; the SFINAE choice depends on C, and every container type used has reserve(), so overload 1 is chosen]
+crates/libtransmission/src/serializer.rs:270:// [gap: if constexpr on type; the chain of branches is the trait Converters__Dispatch (defined after struct Converters), the instantiation set is open]
+crates/libtransmission/src/serializer.rs:374:// [gap: a derived Clone/Copy would require T: Clone/Copy; the fields are function pointers, so both are written by hand]
+crates/libtransmission/src/serializer.rs:382:// [gap: static data member template; Rust statics cannot be generic, so a shim::TypeMap (one lazily created value per type, R4.6) holds every instantiation of converter_storage<T>]
+crates/libtransmission/src/serializer.rs:395:// [gap: if constexpr on type in serialize()/deserialize(); the branch chain is this trait, with one impl per container family and the error branch as the default methods; leaf types opt in with an empty impl (the open instantiation set)]
+crates/libtransmission/src/serializer.rs:490:// [gap: pointer-to-member template parameter (T Owner::* MemberPtr); a marker type implementing Field__MemberPtr stands for &Owner::member]
+crates/libtransmission/src/serializer.rs:528:// [gap: tr_variant::Map iterator; Map::find() is taken to return a position into the private vec_ (R4.15), so iter->second is vec_[iter].1]
+crates/libtransmission/src/serializer.rs:558:// [gap: std::apply over a tuple of Field<>; the tuple is described by this trait, implemented for tuples of up to 16 fields]
+crates/libtransmission/src/serializer.rs:849:// [gap: nullptr_t argument of the tr_variant converting constructor (Alt1 of tr_variant__val_)]
+crates/libtransmission/src/serializer.rs:1821:// [gap: if constexpr on type; the leaf types registered above opt in to Converters__Dispatch with an empty impl (their converters come from converter_storage)]
+crates/libtransmission/src/serializer.rs:1836:// [gap: implicit conversion of an unscoped enum to int64_t in tr_variant's converting constructor (variant.rs note on tr_variant__Val)]
+crates/libtransmission/src/tests/test_fixtures.rs:47:// [gap: names used here come from headers this file reaches only transitively (transmission.h, log.h, session.h, torrent-metainfo.h, tr-strbuf.h)]
+crates/libtransmission/src/tests/test_fixtures.rs:224:    // [gap: protected members are used by derived test classes in other test modules; written pub(crate)]
+crates/libtransmission/src/tests/test_fixtures.rs:250:        // [gap: mem-initialiser refers to an earlier member; both are computed first]
+crates/libtransmission/src/tests/crypto_test.rs:62:// [gap: stl std::ostringstream; a Vec<u8> is used instead]
+crates/libtransmission/src/tests/crypto_test.rs:183:    // [gap: libc memcmp on digest bytes]
+crates/libtransmission/src/tests/crypto_test.rs:204:    // [gap: libc memcmp on digest bytes]
+crates/libtransmission/src/tests/json_test.rs:58:// [gap: base-class call ::testing::TestWithParam::SetUp (empty in gtest); no rule row covers a base-class call]
+crates/libtransmission/src/tests/json_test.rs:88:// [gap: base-class call ::testing::TestWithParam::TearDown (empty in gtest); no rule row covers a base-class call]
+crates/libtransmission/src/tests/variant_test.rs:66:// [gap: class template deriving from a parameter pack of lambdas; modelled as a struct over a tuple of closures,
+crates/libtransmission/src/tests/variant_test.rs:123:// [gap: tr_variant converting constructor / operator= are templates over Val; assumed generic new__2 / operator_assign]
+crates/libtransmission/src/tests/variant_test.rs:1264:// [gap: tr_variant::visit visitor interface; the visitor is an object with operator_call per alternative]
+crates/libtransmission/src/tests/variant_test.rs:1326:// [gap: recursive generic lambda (self-passing); modelled as a struct with operator_call, and the inner generic lambda
+--- per-file count ---
+   1 --- per-file count ---
+   7 crates/libtransmission/src/benc.rs
+  10 crates/libtransmission/src/crypto_utils.rs
+   1 crates/libtransmission/src/file_piece_map.rs
+   1 crates/libtransmission/src/interned_string.rs
+   5 crates/libtransmission/src/log.rs
+   1 crates/libtransmission/src/lru_cache.rs
+   6 crates/libtransmission/src/net.rs
+   1 crates/libtransmission/src/platform.rs
+  16 crates/libtransmission/src/serializer.rs
+   3 crates/libtransmission/src/tests/crypto_test.rs
+   2 crates/libtransmission/src/tests/json_test.rs
+   3 crates/libtransmission/src/tests/test_fixtures.rs
+   5 crates/libtransmission/src/tests/timer_test.rs
+   4 crates/libtransmission/src/tests/variant_test.rs
+   1 crates/libtransmission/src/torrent_files.rs
+   4 crates/libtransmission/src/torrent_metainfo.rs
+   2 crates/libtransmission/src/tr_strbuf.rs
+  10 crates/libtransmission/src/utils.rs
+   3 crates/libtransmission/src/values.rs
+   4 crates/libtransmission/src/variant.rs
+   8 crates/libtransmission/src/variant_benc.rs
+   9 crates/libtransmission/src/variant_json.rs
+   2 crates/libtransmission/src/version.rs
+   1 crates/libtransmission/src/web_utils.rs
+--- total ---
+     136
