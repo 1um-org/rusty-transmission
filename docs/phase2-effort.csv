@@ -82,3 +82,31 @@ VR3 verify RFC,reviewer,haiku,low,2071,174397,32,4.8,"12fc1b1; 5 sign-off 2 reje
 RFD final review-fix + async_launch + CI MISSING step,build-fix,haiku,low,0,166763,50,4.7,"1ca0a7a; CI PASSED; 225/225",
 CL evidence run,evidence,haiku,low,0,48398,16,1.2,"35606b3; CI PASSED; 225/225",
 VR4 verify RFD,reviewer,haiku,low,0,132450,25,3.1,"4ef7c35; all sign-off",
+W3 R18+RC1 dht_test review + count reconciliation,reviewer,haiku,low,0,183040,33,4.4,"f90529c; R18 reject 2/5/3; RC1 no lost tests",COORD2 run
+W3 BFB build-fix LB (partial),build-fix,haiku,low,0,240401,130,13.8,"4ea9c02; 400 pass/2 fail; handover",COORD2 run
+W3 BFB2 build-fix LB (finish),build-fix,haiku,low,0,101517,43,4.5,"c5ef5c8; CI PASSED; 274/274",COORD2 run
+W3 RF3b-1 review-fix tr_dht dht_test,build-fix,haiku,low,0,159672,77,11.0,"ccbdc90; 16/5/5",COORD2 run
+W3 RF3b-2 review-fix blocklist session_thread open_files,build-fix,haiku,low,0,197342,39,5.9,"8586180",COORD2 run
+W3 RF3b-3 review-fix watchdir*,build-fix,haiku,low,0,217561,134,9.5,"82d66c5; 19/2/3",COORD2 run
+W3 VC3b-1 verify,reviewer,haiku,low,0,126656,36,3.3,"9a21e1a; 4 reject",COORD2 run
+W3 VC3b-2 verify watchdir (partial),reviewer,haiku,low,0,103662,24,1.8,"no commit; handed back early",COORD2 run
+W3 VC3b-2b 3b evidence write-up,evidence,haiku,low,0,45397,10,0.6,"c2adb8f; CI PASSED; 451/0/9; 274/274",COORD2 run
+W3 RF3b-4 3b residuals + .bin layout,build-fix,haiku,low,0,146241,56,12.2,"f648471",COORD2 run
+W3 VR3b verify RF3b-4,reviewer,haiku,low,0,77456,10,1.3,"bf80d75; blocklist reject",COORD2 run
+W3 RF3b-5 blocklist save,build-fix,haiku,low,0,82692,28,2.0,"da01c06",COORD2 run
+W3 VR3b-2 re-verify blocklist,reviewer,haiku,low,0,63417,10,0.8,"d30ecdf; sign-off",COORD2 run
+W3 BFC build-fix LC,build-fix,haiku,low,0,194070,80,8.1,"9ca4898; CI PASSED; 274/274",COORD2 run
+W3 RF3c-1 review-fix bandwidth peer_common peer_socket,build-fix,haiku,low,0,174361,92,5.5,"7c5b4aa; 19/4/3",COORD2 run
+W3 RF3c-2 review-fix cache inout verify,build-fix,haiku,low,0,201638,48,8.1,"2eba781; 25/3/3",COORD2 run
+W3 OV3 OVERLOADS check,analysis,haiku,low,0,64614,12,1.0,"a03510c; unchanged",COORD2 run
+W3 VC3c-1 verify + 3c evidence,reviewer,haiku,low,0,130675,46,4.5,"15d58a2; sign-off; 451/0/9",COORD2 run
+W3 VC3c-2 verify cache inout verify,reviewer,haiku,low,0,116324,24,2.6,"ad4cb61; 2 reject",COORD2 run
+W3 RF3c-3..6 3c aliasing fix rounds,build-fix,sonnet,low,0,89871,71,7.7,"45c81ac 5a1fef4 816f776 6bf1343 (one agent resumed 4x)",COORD2 run
+W3 VR3c..VR3c-4 re-verifications,reviewer,haiku,low,0,227961,36,3.8,"8a0a86b be322c9 2b6e816 964b11b; final sign-off",COORD2 run
+W3 BFD build-fix LD,build-fix,haiku,low,0,159689,56,6.2,"fdd14f7; CI PASSED; 274/274",COORD2 run
+W3 RF3d-1 review-fix port forwarding,build-fix,haiku,low,0,170818,40,5.6,"669f8cf; 16/1/2",COORD2 run
+W3 RF3d-2 review-fix tr_lpd tr_utp,build-fix,haiku,low,0,139799,33,4.5,"1a40be0",COORD2 run
+W3 VC3d-1 verify pf + evidence,reviewer,haiku,low,0,109641,26,2.9,"3948669; sign-off",COORD2 run
+W3 VC3d-2 verify tr_lpd tr_utp,reviewer,haiku,low,0,92838,18,1.8,"1bf574e; residuals",COORD2 run
+W3 RF3d-3 3d residuals,build-fix,sonnet,low,0,95079,32,4.9,"4ccd31a",COORD2 run
+W3 VR3d verify + final evidence,reviewer,haiku,low,0,114653,22,3.1,"a98e2c0; sign-off; CI PASSED; 451/0/9; 274/274",COORD2 run
