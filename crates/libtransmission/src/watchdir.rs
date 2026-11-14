@@ -75,7 +75,7 @@ impl dyn Watchdir {
         // SAFETY: the static is lazily initialised on first access and only read here, as in upstream.
         return unsafe { *Watchdir__generic_rescan_interval_.get() };
 //|     }
-    } }
+} }
 //|
 //|     static void set_generic_rescan_interval(std::chrono::milliseconds interval) noexcept
 //|     {

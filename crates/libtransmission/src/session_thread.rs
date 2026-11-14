@@ -78,16 +78,20 @@ use crate::shim::sys::evutil_socket_t;
 pub trait tr_session_thread {
     fn event_base(&mut self) -> *mut event_base;
     fn am_in_session_thread(&self) -> bool;
+    // [deviation: session_thread.011]
     fn queue(&mut self, func: Box<dyn FnOnce()>);
+    // [deviation: session_thread.011]
     fn run(&mut self, func: Box<dyn FnOnce()>);
+    // [deviation: session_thread.001]
     fn queue__2<Func: 'static, Args: tr_session_thread__Args<Func> + 'static>(&mut self, func: Func, args: Args) where Self: Sized {
         self.queue(Box::new(move || Args::apply(func, args)));
     }
+    // [deviation: session_thread.001]
     fn run__2<Func: 'static, Args: tr_session_thread__Args<Func> + 'static>(&mut self, func: Func, args: Args) where Self: Sized {
         self.run(Box::new(move || Args::apply(func, args)));
     }
 }
-// [no-equivalent: glue; std::apply over the packed arguments, one impl per arity]
+// [no-equivalent: trait member; body in trait tr_session_thread at class end]
 // [deviation: session_thread.007]
 pub trait tr_session_thread__Args<F> {
     fn apply(f: F, args: Self);
@@ -292,6 +296,7 @@ pub unsafe extern "C" fn cond_wait(vcond: *mut c_void, vlock: *mut c_void, tv: *
 //|     auto const duration = std::chrono::seconds(tv->tv_sec) + std::chrono::microseconds(tv->tv_usec);
     let duration = microseconds::from(seconds((*tv).tv_sec)) + microseconds((*tv).tv_usec);
 //|     auto const success = cond->wait_for(*lock, duration);
+    // [deviation: session_thread.003]
     let success = cond.wait_any_for(lock, duration);
 //|     return success == std::cv_status::timeout ? 1 : 0;
     return if success { 0 } else { 1 };
@@ -337,6 +342,7 @@ pub fn init_evthreads_once() {
 //|         EVTHREAD_LOCK_API_VERSION, EVTHREAD_LOCKTYPE_RECURSIVE, lock_alloc, lock_free, lock_lock, lock_unlock
 //|     };
     let LockCbs = evthread_lock_callbacks {
+        // [deviation: session_thread.002]
         lock_api_version: EVTHREAD_LOCK_API_VERSION as c_int,
         supported_locktypes: EVTHREAD_LOCKTYPE_RECURSIVE as u32,
         alloc: Some(lock_alloc),
@@ -439,6 +445,7 @@ impl tr_session_thread_impl {
         ));
 //|         thread_ = std::thread(&tr_session_thread_impl::session_thread_func, this, event_base());
             let evbase = (*this_ptr).event_base();
+            // [deviation: session_thread.004]
             let args = shim::AssertSend((this_ptr, evbase));
             (*this_ptr).thread_ = Some(std::thread::spawn(move || {
                 let a = args;
@@ -480,6 +487,7 @@ impl Drop for tr_session_thread_impl {
 //|         is_shutting_down_ = true;
         self.is_shutting_down_.store(true, Ordering::SeqCst);
 //|         event_base_loopexit(event_base(), nullptr);
+        // [deviation: session_thread.005]
         // SAFETY: the event base is live until this destructor ends.
         unsafe { event_base_loopexit(self.event_base(), std::ptr::null()) };
 //|
@@ -523,6 +531,7 @@ impl tr_session_thread_impl {
 //|     void queue(std::function<void(void)>&& func) override
 //|     {
 impl tr_session_thread_impl {
+    // [deviation: session_thread.011]
     pub fn queue(&mut self, func: Box<dyn FnOnce()>) {
 //|         work_queue_mutex_.lock();
         let mut work_queue_mutex_guard = self.work_queue_mutex_.lock();
@@ -541,6 +550,7 @@ impl tr_session_thread_impl {
 //|     void run(std::function<void(void)>&& func) override
 //|     {
 impl tr_session_thread_impl {
+    // [deviation: session_thread.011]
     pub fn run(&mut self, func: Box<dyn FnOnce()>) {
 //|         if (am_in_session_thread())
 //|         {
@@ -562,6 +572,7 @@ impl tr_session_thread_impl {
 //| private:
 // [no-equivalent: access specifier]
 //|     using callback = std::function<void(void)>;
+// [deviation: session_thread.011]
 pub type tr_session_thread_impl__callback = Box<dyn FnOnce()>;
 //|     using work_queue_t = std::list<callback>;
 pub type tr_session_thread_impl__work_queue_t = std::collections::LinkedList<tr_session_thread_impl__callback>;
@@ -731,9 +742,11 @@ impl tr_session_thread for tr_session_thread_impl {
     fn am_in_session_thread(&self) -> bool {
         tr_session_thread_impl::am_in_session_thread(self)
     }
+    // [deviation: session_thread.011]
     fn queue(&mut self, func: Box<dyn FnOnce()>) {
         tr_session_thread_impl::queue(self, func)
     }
+    // [deviation: session_thread.011]
     fn run(&mut self, func: Box<dyn FnOnce()>) {
         tr_session_thread_impl::run(self, func)
     }

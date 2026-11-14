@@ -332,6 +332,17 @@ const BinFileSuffix: &[u8] = b".bin";
 //|
 //| using address_range_t = std::pair<tr_address, tr_address>;
 type address_range_t = (tr_address, tr_address);
+// [deviation: blocklist.022]
+// The .bin file holds upstream's std::pair<tr_address, tr_address> bytes: first, then second.
+// Rust tuple layout is unspecified, so records are copied through this repr(C) mirror.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct AddressRangeMirror {
+    first: tr_address,
+    second: tr_address,
+}
+// [deviation: blocklist.022]
+const _: () = assert!(std::mem::size_of::<AddressRangeMirror>() == 40);
 //|
 //| void save(std::string_view filename, address_range_t const* ranges, size_t n_ranges)
 //| {
@@ -368,8 +379,12 @@ fn save(filename: &[u8], ranges: *const address_range_t, n_ranges: usize) {
 //|         !out.write(reinterpret_cast<char const*>(ranges), n_ranges * sizeof(*ranges)))
 //|     {
     let write_failed = out.write_all(BinContentsPrefix).is_err() || {
+        // [deviation: blocklist.022]
         // SAFETY: ranges points to n_ranges initialised address ranges, as the caller passes them
-        let bytes = unsafe { shim::slice_from_raw_parts(ranges as *const u8, n_ranges.wrapping_mul(std::mem::size_of::<address_range_t>())) };
+        let src = unsafe { std::slice::from_raw_parts(ranges, n_ranges) };
+        let mirrors: Vec<AddressRangeMirror> = src.iter().map(|&(first, second)| AddressRangeMirror { first, second }).collect();
+        // SAFETY: mirrors holds repr(C) pairs of plain data, each size_of::<AddressRangeMirror>() bytes
+        let bytes = unsafe { std::slice::from_raw_parts(mirrors.as_ptr() as *const u8, mirrors.len() * std::mem::size_of::<AddressRangeMirror>()) };
         out.write_all(bytes).is_err()
     };
     if write_failed {
@@ -814,6 +829,7 @@ fn parseFile(filename: &[u8]) -> Vec<address_range_t> {
     }
 //|
 //|     TR_ASSERT_MSG(keep + 1 <= std::size(ranges), "Can shrink `ranges` or leave intact, but not grow");
+    // [deviation: blocklist.010]
     TR_ASSERT_MSG!(keep.wrapping_add(1) <= ranges.len(), b"Can shrink `ranges` or leave intact, but not grow");
 //|     ranges.resize(keep + 1);
     ranges.resize(keep.wrapping_add(1), address_range_t::default());
@@ -963,7 +979,7 @@ impl Blocklists__Blocklist {
         }
 //|     else if (((file_info->size - std::size(BinContentsPrefix)) % sizeof(address_range_t)) != 0) // wrong size
 //|     {
-        else if ((file_info.size.wrapping_sub(BinContentsPrefix.len() as u64)) % (std::mem::size_of::<address_range_t>() as u64)) != 0 {
+        else if ((file_info.size.wrapping_sub(BinContentsPrefix.len() as u64)) % (std::mem::size_of::<AddressRangeMirror>() as u64)) != 0 {
 //|         supported_file = false;
             supported_file = false;
 //|     }
@@ -1000,6 +1016,7 @@ impl Blocklists__Blocklist {
 //|             {
                     if !self.rules_.borrow().is_empty() {
 //|                 tr_logAddInfo(_("Rewriting old blocklist file format to new format"));
+                        // [deviation: blocklist.012]
                         tr_logAddInfo!(bformat!("Rewriting old blocklist file format to new format"));
 //|                 tr_sys_path_remove(bin_file_);
                         tr_sys_path_remove__2(&self.bin_file_, None);
@@ -1017,20 +1034,21 @@ impl Blocklists__Blocklist {
         }
 //|
 //|     auto range = address_range_t{};
-        let mut range = address_range_t::default();
+        // [deviation: blocklist.022]
+        let mut range = AddressRangeMirror::default();
 //|     rules_.reserve((file_info->size - std::size(BinContentsPrefix)) / sizeof(address_range_t));
-        self.rules_.borrow_mut().reserve(((file_info.size as usize).wrapping_sub(BinContentsPrefix.len())) / std::mem::size_of::<address_range_t>());
+        self.rules_.borrow_mut().reserve(((file_info.size as usize).wrapping_sub(BinContentsPrefix.len())) / std::mem::size_of::<AddressRangeMirror>());
 //|     while (in.read(reinterpret_cast<char*>(&range), sizeof(range)))
 //|     {
         loop {
             // SAFETY: range is a plain-data pair of addresses; its bytes are written by the read below
-            let buf = unsafe { shim::slice_from_raw_parts_mut(&mut range as *mut address_range_t as *mut u8, std::mem::size_of::<address_range_t>()) };
+            let buf = unsafe { shim::slice_from_raw_parts_mut(&mut range as *mut AddressRangeMirror as *mut u8, std::mem::size_of::<AddressRangeMirror>()) };
             // [deviation: blocklist.021]
             if r#in.read_exact(buf).is_err() {
                 break;
             }
 //|         rules_.emplace_back(range);
-            self.rules_.borrow_mut().push(range);
+            self.rules_.borrow_mut().push((range.first, range.second));
 //|     }
         }
 //|
@@ -1063,6 +1081,7 @@ impl Blocklists__Blocklist {
 impl Blocklists__Blocklist {
     pub fn contains(&self, addr: &tr_address) -> bool {
 //|     TR_ASSERT(addr.is_valid());
+        // [deviation: blocklist.011]
         TR_ASSERT!(addr.is_valid__2());
 //|
 //|     if (!is_enabled_)

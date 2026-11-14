@@ -120,6 +120,7 @@ use crate::tr_macros::*;
 //|         }
 //|     };
 pub trait tr_dht__API {
+    // [deviation: tr_dht.007]
     fn get_nodes(&mut self, sin: *mut tr_dht_sys::sockaddr_in, num: *mut i32, sin6: *mut tr_dht_sys::sockaddr_in6, num6: *mut i32) -> i32 {
         // SAFETY: the pointers are the caller's and valid for the dht library, as upstream
         unsafe { dht_get_nodes(sin, num, sin6, num6) }
@@ -319,6 +320,7 @@ use crate::variant::*;
 //| #include "libtransmission/utils.h" // for tr_time(), _()
 use crate::utils::*;
 use crate::timer::*;
+// [deviation: tr_dht.008]
 use crate::peer_mgr::*;
 //|
 //| using namespace std::literals;
@@ -465,6 +467,7 @@ impl tr_dht_impl {
         peer_port_: peer_port,
         udp4_socket_: udp4_socket,
         udp6_socket_: udp6_socket,
+        // [deviation: tr_dht.013]
         // SAFETY: the mediator outlives the DHT object (it is the caller's, as upstream); only the lifetime is erased
         mediator_: unsafe { std::mem::transmute::<*mut (dyn tr_dht__Mediator__virtual + '_), *mut dyn tr_dht__Mediator__virtual>(mediator) },
         state_filename_: Vec::new(),
@@ -479,7 +482,8 @@ impl tr_dht_impl {
     }));
     // SAFETY: this_ptr is the live object boxed above; the mediator outlives the DHT object, as upstream
     unsafe {
-        (*this_ptr).state_filename_ = tr_pathbuf::new__2(((*(*this_ptr).mediator_).config_dir(), b"/dht.dat")).sv().to_vec();
+        // [deviation: tr_dht.010]
+        (*this_ptr).state_filename_ = tr_pathbuf::new__2((&(*(*this_ptr).mediator_).config_dir(), &b"/dht.dat")).sv().to_vec();
         // SAFETY: the closure is only called while this_ptr's object is alive, as upstream's [this] capture assumes
         (*this_ptr).announce_timer_ = (*(*this_ptr).mediator_).timer_maker().create__2(Box::new(move || unsafe { (*this_ptr).on_announce_timer() }));
         // SAFETY: the closure is only called while this_ptr's object is alive, as upstream's [this] capture assumes
@@ -497,7 +501,7 @@ impl tr_dht_impl {
         (*this_ptr).init_state(&state_filename);
 //|
 //|         get_nodes_from_bootstrap_file(tr_pathbuf{ mediator_.config_dir(), "/dht.bootstrap"sv }, bootstrap_queue_);
-        Self::get_nodes_from_bootstrap_file(tr_pathbuf::new__2(((*(*this_ptr).mediator_).config_dir(), b"/dht.bootstrap")).sv(), &mut (*this_ptr).bootstrap_queue_);
+        Self::get_nodes_from_bootstrap_file(tr_pathbuf::new__2((&(*(*this_ptr).mediator_).config_dir(), &b"/dht.bootstrap")).sv(), &mut (*this_ptr).bootstrap_queue_);
 //|         get_nodes_from_name("dht.transmissionbt.com", tr_port::from_host(6881), bootstrap_queue_);
         Self::get_nodes_from_name(c"dht.transmissionbt.com".as_ptr(), tr_port::from_host(6881), &mut (*this_ptr).bootstrap_queue_);
 //|         bootstrap_timer_->start_single_shot(100ms);
@@ -509,6 +513,7 @@ impl tr_dht_impl {
 //|         on_announce_timer();
         (*this_ptr).on_announce_timer();
 //|         announce_timer_->start_repeating(1s);
+        // [deviation: tr_dht.010]
         (*this_ptr).announce_timer_.as_mut().unwrap().start_repeating(milliseconds::from(seconds(1)));
 //|
 //|         on_periodic_timer();
@@ -570,6 +575,7 @@ impl tr_dht_impl {
 //|             sin.sin_family = AF_INET;
             sin.sin_family = libc::AF_INET as libc::sa_family_t;
 //|             sin.sin_addr = addr.addr.addr4;
+            // [deviation: tr_dht.014]
             // SAFETY: the address union holds the IPv4 (resp. IPv6) member for this address family, as upstream
             sin.sin_addr = tr_dht_sys::in_addr { s_addr: unsafe { addr.addr.addr4.s_addr } };
 //|             sin.sin_port = port.network();
@@ -588,6 +594,7 @@ impl tr_dht_impl {
 //|             sin6.sin6_family = AF_INET6;
             sin6.sin6_family = libc::AF_INET6 as libc::sa_family_t;
 //|             sin6.sin6_addr = addr.addr.addr6;
+            // [deviation: tr_dht.014]
             // SAFETY: the address union holds the IPv4 (resp. IPv6) member for this address family, as upstream
             sin6.sin6_addr = unsafe { std::mem::transmute::<libc::in6_addr, tr_dht_sys::in6_addr>(addr.addr.addr6) };
 //|             sin6.sin6_port = port.network();
@@ -606,6 +613,7 @@ impl tr_dht_impl {
 impl tr_dht_impl {
     pub fn handle_message(&mut self, msg: *const u8, msglen: usize, from: *mut libc::sockaddr, fromlen: libc::socklen_t) {
 //|         auto const call_again_in_n_secs = periodic(msg, msglen, from, fromlen);
+        // [deviation: tr_dht.016]
         let call_again_in_n_secs = self.periodic(msg, msglen, from as *const tr_dht_sys::sockaddr, fromlen);
 //|
 //|         // Being slightly late is fine,
@@ -679,41 +687,42 @@ impl tr_dht_impl {
 //|         mediator_.api().nodes(family, &good, &dubious, nullptr, &incoming);
         // SAFETY: the mediator outlives the DHT object, and good, dubious, incoming are live locals
         unsafe { (*self.mediator_).api().nodes(family, &mut good, &mut dubious, std::ptr::null_mut(), &mut incoming) };
-        if let Some(setme_node_count) = setme_node_count {
-            *setme_node_count = good + dubious;
-        }
-        if good < 4 || good + dubious <= 8 {
-            return tr_dht_impl__SwarmStatus::Broken;
-        }
-        if good < 40 {
-            return tr_dht_impl__SwarmStatus::Poor;
-        }
-        if incoming < 8 {
-            return tr_dht_impl__SwarmStatus::Firewalled;
-        }
-        tr_dht_impl__SwarmStatus::Good
 //|
 //|         if (setme_node_count != nullptr)
 //|         {
+        // [deviation: tr_dht.012]
+        if let Some(setme_node_count) = setme_node_count {
 //|             *setme_node_count = good + dubious;
+            *setme_node_count = good + dubious;
 //|         }
+        }
 //|
 //|         if (good < 4 || good + dubious <= 8)
 //|         {
+        if good < 4 || good + dubious <= 8 {
 //|             return SwarmStatus::Broken;
+            return tr_dht_impl__SwarmStatus::Broken;
 //|         }
+        }
 //|
 //|         if (good < 40)
 //|         {
+        if good < 40 {
 //|             return SwarmStatus::Poor;
+            return tr_dht_impl__SwarmStatus::Poor;
 //|         }
+        }
 //|
 //|         if (incoming < 8)
 //|         {
+        if incoming < 8 {
 //|             return SwarmStatus::Firewalled;
+            return tr_dht_impl__SwarmStatus::Firewalled;
 //|         }
+        }
 //|
 //|         return SwarmStatus::Good;
+        tr_dht_impl__SwarmStatus::Good
 //|     }
     }
 }
@@ -849,6 +858,7 @@ impl tr_dht_impl {
         // SAFETY: the mediator outlives the DHT object, as upstream
         for id in unsafe { (*self.mediator_).torrents_allowing_dht() }.into_iter() {
 //|             auto& times = announce_times_[id];
+            // [deviation: tr_dht.015]
             let times = self.announce_times_.entry(id).or_default() as *mut tr_dht_impl__AnnounceInfo;
 //|
 //|             if (auto& announce_after = times.ipv4_announce_after; announce_after < now)
@@ -1000,6 +1010,7 @@ impl tr_dht_impl {
 //|         static auto constexpr PortLen = tr_port::CompactPortBytes;
         const PortLen: usize = tr_port::CompactPortBytes as usize;
 //|         static auto constexpr CompactAddrLen = tr_address::CompactAddrBytes[TR_AF_INET];
+        // [deviation: tr_dht.009]
         const CompactAddrLen: usize = tr_address::CompactAddrBytes[TR_AF_INET.0 as usize] as usize;
 //|         static auto constexpr CompactLen = tr_socket_address::CompactSockAddrBytes[TR_AF_INET];
         const CompactLen: usize = tr_socket_address::CompactSockAddrBytes[TR_AF_INET.0 as usize] as usize;
@@ -1030,6 +1041,7 @@ impl tr_dht_impl {
 //|         tr_variantInitDict(&benc, 4);
         tr_variantInitDict(&mut benc, 4);
 //|         tr_variantDictAddRaw(&benc, TR_KEY_id, std::data(id_), std::size(id_));
+        // [deviation: tr_dht.011]
         tr_variantDictAddRaw(Some(&mut benc), TR_KEY_id, self.id_.as_ptr() as *const c_void, self.id_.len());
 //|         tr_variantDictAddInt(&benc, TR_KEY_id_timestamp, id_timestamp_);
         tr_variantDictAddInt(Some(&mut benc), TR_KEY_id_timestamp, self.id_timestamp_);

@@ -114,8 +114,8 @@ impl WatchDirTest {
 //|         SandboxedTest::SetUp();
         self.base.SetUp();
 //|         ev_base_.reset(event_base_new(), event_base_free);
-        // SAFETY: event_base_new() takes no pointer arguments.
         // [deviation: watchdir_test.001]
+        // SAFETY: event_base_new() takes no pointer arguments.
         self.ev_base_ = Some(std::sync::Arc::new(EvBaseOwner(unsafe { event_base_new() }))); // [gap: shared_ptr with custom deleter event_base_free]
 //|         timer_maker_ = std::make_unique<libtransmission::EvTimerMaker>(ev_base_.get());
         self.timer_maker_ = Some(Box::new(EvTimerMaker::new(self.ev_base_.as_ref().unwrap().get())));

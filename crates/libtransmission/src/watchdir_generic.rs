@@ -131,7 +131,6 @@ impl dyn Watchdir {
 //| }
 //| #endif
 // [no-equivalent: preprocessor directive]
-// [no-equivalent: preprocessor directive]
 //|
 //| } // namespace libtransmission
 // [no-equivalent: namespace flattened]
