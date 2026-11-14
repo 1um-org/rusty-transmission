@@ -1,0 +1,51 @@
+use tr_libdeflate_sys::*;
+
+#[test]
+fn crc32_check_value() {
+    let data = b"123456789";
+    let crc = unsafe { libdeflate_crc32(0, data.as_ptr().cast(), data.len()) };
+    assert_eq!(crc, 0xCBF4_3926);
+}
+
+#[test]
+fn gzip_round_trip() {
+    let input: Vec<u8> = b"hello deflate world, "
+        .iter()
+        .cycle()
+        .take(10_000)
+        .copied()
+        .collect();
+    unsafe {
+        let c = libdeflate_alloc_compressor(6);
+        assert!(!c.is_null());
+        let bound = libdeflate_deflate_compress_bound(c, input.len());
+        let mut comp = vec![0u8; bound];
+        let clen = libdeflate_gzip_compress(
+            c,
+            input.as_ptr().cast(),
+            input.len(),
+            comp.as_mut_ptr().cast(),
+            comp.len(),
+        );
+        libdeflate_free_compressor(c);
+        assert!(clen > 0 && clen < input.len());
+        assert_eq!(&comp[..2], &[0x1f, 0x8b]);
+
+        let d = libdeflate_alloc_decompressor();
+        assert!(!d.is_null());
+        let mut out = vec![0u8; input.len()];
+        let mut actual = 0usize;
+        let r = libdeflate_gzip_decompress(
+            d,
+            comp.as_ptr().cast(),
+            clen,
+            out.as_mut_ptr().cast(),
+            out.len(),
+            &mut actual,
+        );
+        libdeflate_free_decompressor(d);
+        assert_eq!(r, libdeflate_result::LIBDEFLATE_SUCCESS);
+        assert_eq!(actual, input.len());
+        assert_eq!(out, input);
+    }
+}
