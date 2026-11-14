@@ -1127,6 +1127,7 @@ pub fn new(mediator_in: &mut dyn Wishlist__Mediator) -> Box<Self> {
 let mediator_ptr: *mut (dyn Wishlist__Mediator + 'static) = unsafe { std::mem::transmute::<*mut dyn Wishlist__Mediator, *mut (dyn Wishlist__Mediator + 'static)>(mediator_in as *mut dyn Wishlist__Mediator) };
 // SAFETY: the Box is leaked to this_ptr only until Box::from_raw at the end of this constructor; mediator_ outlives this Wishlist, as upstream
 let this_ptr: *mut Self = Box::into_raw(Box::new(Self { candidates_: Vec::new(), tags_: std::array::from_fn(|_| ObserverTag::new()), salter_: tr_salt_shaker::default(), mediator_: mediator_ptr }));
+// SAFETY: this_ptr and mediator_ptr are valid until the Box is reclaimed below; the observers are stored in this_ptr's tags_ and the Wishlist owns them.
 unsafe {
 (*this_ptr).tags_ = [
 (*mediator_ptr).observe_files_wanted_changed(Box::new(move |_: (*mut tr_torrent, *const tr_file_index_t, tr_file_index_t, bool)| (*this_ptr).candidate_list_upkeep())),

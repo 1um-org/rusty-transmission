@@ -508,11 +508,11 @@ impl Wishlist__Mediator for PeerMgrWishlistTest__MockMediator {
 //|     static auto constexpr PeerHasAllPieces = [](tr_piece_index_t)
 //|     {
 impl PeerMgrWishlistTest {
-    pub(crate) const PeerHasAllPieces: fn(tr_piece_index_t) -> bool = |_| {
+    pub(crate) fn PeerHasAllPieces(_: tr_piece_index_t) -> bool {
 //|         return true;
         return true;
 //|     };
-    };
+    }
 }
 //| };
 #[repr(C)]
@@ -680,11 +680,11 @@ TEST_F!(PeerMgrWishlistTest, onlyRequestBlocksThePeerHas, |this| {
 //|     // request blocks other than these
 //|     static auto constexpr IsPieceOne = [](tr_piece_index_t p)
 //|     {
-    const IsPieceOne: fn(tr_piece_index_t) -> bool = |p| {
+    fn IsPieceOne(p: tr_piece_index_t) -> bool {
 //|         return p == 1U;
         return p == 1;
 //|     };
-    };
+    }
 //|
 //|     // even if we ask wishlist for more blocks than what the peer has,
 //|     // it should only return blocks [100..200)
