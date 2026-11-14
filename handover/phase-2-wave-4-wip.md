@@ -41,8 +41,10 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | COORD | reassemble src/handshake.rs (line-check OK, 2 sections 1235 lines; 2283 rs lines), parts deleted | — | done | |
 | T4c-3 | part handshake.cc.02 (cc:433-883) | sonnet/low | done a8ad9f8, 0 gaps, DEV handshake.150-155; expects macro tr_logAddTraceHand!(h, msg Vec<u8>) from cc.01 | |
 | BF4c | build-fix 4c, remove stubs/torrent_magnet.rs | haiku/low | done d34b249: CI PASSED, 470/0/9, 293/293, unsafe 1714/1700/0, stubs 5/274; DEV handshake.200, torrent_magnet.100-106 (136k) | docs/phase2/w4-build/BF4c.md |
-| R4c-1 | review handshake.rs (+T4c-2 items, BF4c hunks) | haiku/low | in flight | R4c-1.md |
-| R4c-2 | review torrent_magnet.rs + BF4c rest | haiku/low | in flight | R4c-2.md |
+| R4c-1 | review handshake.rs (+T4c-2 items, BF4c hunks) | haiku/low | done ec9e8b9: reject 1/6/4 (199k) | R4c-1.md |
+| R4c-2 | review torrent_magnet.rs + BF4c rest | haiku/low | done f32876a: torrent_magnet reject 0/6/2, DEV .105 withdraw, stubs sign-off (178k) | R4c-2.md |
+| RF4c-1 | fix handshake.rs per R4c-1 + D-084 | sonnet/low | in flight | RF4c-1-applied.md |
+| RF4c-2 | fix torrent_magnet.rs, stubs/session.rs, stubs/torrent.rs, DEV .105 per R4c-2 + D-084 | haiku/low | in flight | RF4c-2-applied.md |
 
 ## Status for the successor COORD
 HANDOVER at 4b closed (COORD1 context ~150k). 4a and 4b are closed; 4c..4g not started; nothing in flight; tree clean. Resume at **4c** with the plan below; read D-073..D-082 first. Counts at 4b end: CI PASSED, cargo test 470/0/9 (47 binaries), pass-compare 293/293/0/0 (+7 extra), unsafe 1671/SAFETY 1656/MISSING 0, stubs 6 files/266 items, DEV 535 (0 dup), UB 56. Evidence logs: ci-logs/*-p2w4-4a*, *-p2w4-4b-final2*.
