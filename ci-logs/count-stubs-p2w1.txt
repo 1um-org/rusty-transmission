@@ -1,0 +1,10 @@
+0 items  crates/libtransmission/src/stubs/api_compat.rs
+5 items  crates/libtransmission/src/stubs/net.rs
+0 items  crates/libtransmission/src/stubs/open_files.rs
+0 items  crates/libtransmission/src/stubs/peer_io.rs
+123 items  crates/libtransmission/src/stubs/session.rs
+67 items  crates/libtransmission/src/stubs/torrent.rs
+21 items  crates/libtransmission/src/stubs/torrent_ctor.rs
+2 items  crates/libtransmission/src/stubs/torrent_magnet.rs
+5 items  crates/libtransmission/src/stubs/torrent_metainfo.rs
+TOTAL stub files=9 forward-stub items=223

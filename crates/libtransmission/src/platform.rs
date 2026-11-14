@@ -344,12 +344,13 @@ return bformat!("{}/{}", shim::B(&xdgConfigHome()), shim::B(appname));
 //| {
 pub fn tr_getDefaultConfigDirToBuf(appname: *const c_char, buf: *mut u8, buflen: usize) -> usize {
 //|     return tr_strv_to_buf(tr_getDefaultConfigDir(appname != nullptr ? appname : ""), buf, buflen);
-// SAFETY: appname is either null (checked first) or a NUL-terminated C string supplied by the caller.
-return tr_strv_to_buf(
-    &tr_getDefaultConfigDir(if !appname.is_null() { unsafe { shim::cstr_to_sv(appname) } } else { sv!("") }),
-    buf,
-    buflen,
-);
+let appname_sv = if !appname.is_null() {
+    // SAFETY: appname is either null (checked first) or a NUL-terminated C string supplied by the caller.
+    unsafe { shim::cstr_to_sv(appname) }
+} else {
+    sv!("")
+};
+return tr_strv_to_buf(&tr_getDefaultConfigDir(appname_sv), buf, buflen);
 //| }
 }
 //|
