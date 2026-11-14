@@ -1,0 +1,785 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling utils v0.1.0 (/w/crates/utils)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+warning: unused dependency `libtransmission`
+  --> crates/daemon/Cargo.toml:13:1
+   |
+13 | libtransmission = { path = "../libtransmission" }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `libtransmission`
+warning: `daemon` (manifest) generated 1 warning
+warning: unused dependency `libtransmission`
+  --> crates/utils/Cargo.toml:13:1
+   |
+13 | libtransmission = { path = "../libtransmission" }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `libtransmission`
+warning: `utils` (manifest) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.70s
+     Running unittests src/lib.rs (target/linux/debug/build/daemon/e998453d3af26ccf/out/daemon-e998453d3af26ccf)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 430 tests
+test log::time_str_tests::time_string_matches_upstream_fmt_format ... ok
+test shim::cint::tests::casts_truncate_and_extend ... ok
+test shim::cint::tests::consts_and_unsigned ... ok
+test shim::cint::tests::wrapping_generic ... ok
+test shim::conc::tests::async_drop_ignores_task_panic ... ok
+test shim::conc::tests::async_drop_joins_unjoined_task ... ok
+test shim::conc::tests::async_get_rethrows_task_panic - should panic ... ok
+test shim::conc::tests::async_get_returns_value ... ok
+test shim::conc::tests::async_get_waits_for_task ... ok
+test shim::conc::tests::broken_promise - should panic ... ok
+test shim::conc::tests::condvar_any_with_shim_mutex ... ok
+test shim::conc::tests::condvar_wait_and_wait_for ... ok
+test shim::conc::tests::lock_all_no_deadlock ... ok
+test shim::conc::tests::mutex_excludes_and_unlocks ... ok
+test shim::conc::tests::packaged_task_delivers_value ... ok
+test shim::conc::tests::packaged_task_panic_breaks_promise - should panic ... ok
+test shim::conc::tests::poison_is_ignored ... ok
+test shim::conc::tests::promise_future ... ok
+test shim::conc::tests::raw_lock_unlock_across_calls ... ok
+test shim::conc::tests::recursive_mutex ... ok
+test shim::conc::tests::shared_mutex ... ok
+test shim::conc::tests::sleep_for_sleeps ... ok
+test shim::fast_float::tests::infnan ... ok
+test shim::fast_float::tests::invalid ... ok
+test shim::fast_float::tests::malformed_exponent_is_left_unparsed ... ok
+test shim::fast_float::tests::plain_numbers ... ok
+test shim::fast_float::tests::range ... ok
+test shim::fmt::tests::alt_octal ... ok
+test shim::fmt::tests::float_forms ... ok
+test shim::fmt::tests::format_to_n_truncates_without_nul ... ok
+test shim::fmt::tests::grouping_logic ... ok
+test shim::fmt::tests::locale_c_has_no_grouping ... ok
+test shim::fmt::tests::runtime_missing_arg_panics - should panic ... ok
+test shim::fmt::tests::runtime_named ... ok
+test shim::fmt::tests::strftime_c_locale ... ok
+test shim::global::tests::lazy_once_and_mutable ... ok
+test shim::global::tests::non_sync_payload_in_static ... ok
+test shim::gtest::tests::Shim_ParamFixture_DISABLED_never_runs_0 ... ignored
+test shim::gtest::tests::Shim_ParamFixture_DISABLED_never_runs_1 ... ignored
+test shim::gtest::tests::Shim_ParamFixture_doubles_0 ... ok
+test shim::gtest::tests::Shim_ParamFixture_doubles_1 ... ok
+test shim::gtest::tests::assert_returns ... ok
+test shim::gtest::tests::current_info_and_tempdir ... ok
+test shim::gtest::tests::expect_is_soft ... ok
+test shim::gtest::tests::failure_outside_test_panics ... ok
+test shim::gtest::tests::fixture_lifecycle_once_per_type_and_teardown_after_panic ... ok
+test shim::gtest::tests::helper_thread_failure_fails_the_test ... ok
+test shim::gtest::tests::helper_thread_pass_is_silent ... ok
+test shim::gtest::tests::numeric_and_string_matchers_fail ... ok
+test shim::gtest::tests::panic_in_body_propagates_original ... ok
+test shim::gtest::tests::passing_run_does_not_panic ... ok
+test shim::gtest::tests::scoped_trace_and_add_failure ... ok
+test shim::gtest::tests::skip_returns_and_passes ... ok
+test shim::gtest::tests::value_and_message_display ... ok
+test shim::iter::tests::copy_appends_all_to_vec ... ok
+test shim::iter::tests::copy_into_raw_pointer_advances ... ok
+test shim::iter::tests::copy_into_tr_strbuf_grows_past_inline_capacity ... ok
+test shim::iter::tests::copy_n_appends_prefix_to_vec ... ok
+test shim::iter::tests::copy_n_into_raw_pointer_writes_prefix ... ok
+test shim::iter::tests::copy_n_past_end_of_src_panics - should panic ... ok
+test shim::iter::tests::transform_maps_into_vec ... ok
+test shim::locale::tests::locale ... ok
+test shim::ptr::tests::assert_send_crosses_threads ... ok
+test shim::ptr::tests::deleter_runs_once_after_last_owner ... ok
+test shim::ptr::tests::dyn_pointee ... ok
+test shim::ptr::tests::enable_shared_from_this ... ok
+test shim::ptr::tests::from_box_dyn_pointee ... ok
+test shim::ptr::tests::from_box_keeps_address ... ok
+test shim::ptr::tests::from_box_owns_value ... ok
+test shim::ptr::tests::into_arc_rejects_box - should panic ... ok
+test shim::ptr::tests::into_arc_rejects_deleter - should panic ... ok
+test shim::ptr::tests::shared_and_weak ... ok
+test shim::random::tests::matches_libstdcxx ... ok
+test shim::rapidjson::tests::bom_and_utf16 ... ok
+test shim::rapidjson::tests::double_formatting ... ok
+test shim::rapidjson::tests::double_roundtrip ... ok
+test shim::rapidjson::tests::error_messages ... ok
+test shim::rapidjson::tests::errors_and_offsets ... ok
+test shim::rapidjson::tests::integer_writes ... ok
+test shim::rapidjson::tests::json_test_elements_output ... ok
+test shim::rapidjson::tests::nonfinite_emits_separator_only ... ok
+test shim::rapidjson::tests::number_classification ... ok
+test shim::rapidjson::tests::parses_events_in_order ... ok
+test shim::rapidjson::tests::serde_end_positions ... ok
+test shim::rapidjson::tests::stop_when_done_leaves_trailing_data ... ok
+test shim::rapidjson::tests::strings_utf8_validation ... ok
+test shim::rapidjson::tests::termination ... ok
+test shim::rapidjson::tests::writer_compact ... ok
+test shim::rapidjson::tests::writer_pretty ... ok
+test shim::slice::tests::ints ... ok
+test shim::slice::tests::nullptr_and_typemap ... ok
+test shim::slice::tests::slices ... ok
+test shim::small::tests::map_keeps_insertion_order ... ok
+test shim::small::tests::set_keeps_insertion_order ... ok
+test shim::strings::bformat_tests::invalid_and_private_use ... ok
+test shim::strings::bformat_tests::roundtrip_random ... ok
+test shim::strings::bformat_tests::spec_and_mixed ... ok
+test shim::strings::tests::b_display_lossy_and_padding ... ok
+test shim::strings::tests::c_strings ... ok
+test shim::strings::tests::find_starts_ends ... ok
+test shim::strings::tests::sv_find_of_and_not_of ... ok
+test shim::strings::tests::sv_ge_matches_slice_ord ... ok
+test shim::strings::tests::sv_macro_is_static_bytes ... ok
+test shim::sys::tests::errno_roundtrip_and_thread_local ... ok
+test shim::time::tests::cast_truncates_toward_zero ... ok
+test shim::time::tests::clocks ... ok
+test shim::time::tests::counts_and_const ... ok
+test shim::time::tests::cross_type_compare ... ok
+test shim::utf8::tests::invalid_sequences ... ok
+test shim::utf8::tests::matches_std_lossy_on_wellformed_prefix_cases ... ok
+test shim::utf8::tests::valid_is_unchanged ... ok
+test shim::wide::tests::dh_known_answers ... ok
+test shim::wide::tests::hex_constructor ... ok
+test shim::wide::tests::import_export_roundtrip_and_shifts ... ok
+test shim::wide::tests::powm_small_cases ... ok
+test tests::announce_list_test::AnnounceListTest_SingleAnnounce ... ok
+test tests::announce_list_test::AnnounceListTest_addAnnounceListWithMultiTier ... ok
+test tests::announce_list_test::AnnounceListTest_addAnnounceListWithSingleTracker ... ok
+test tests::announce_list_test::AnnounceListTest_addAnnounceWithSingleTier ... ok
+test tests::announce_list_test::AnnounceListTest_announceToScrape ... ok
+test tests::announce_list_test::AnnounceListTest_canAdd ... ok
+test tests::announce_list_test::AnnounceListTest_canAddUdp ... ok
+test tests::announce_list_test::AnnounceListTest_canAddWithoutScrape ... ok
+test tests::announce_list_test::AnnounceListTest_canNotAddDuplicateAnnounce ... ok
+test tests::announce_list_test::AnnounceListTest_canNotAddInvalidUrl ... ok
+test tests::announce_list_test::AnnounceListTest_canNotRemoveByInvalidAnnounce ... ok
+test tests::announce_list_test::AnnounceListTest_canNotRemoveByInvalidId ... ok
+test tests::announce_list_test::AnnounceListTest_canNotReplaceInvalidId ... ok
+test tests::announce_list_test::AnnounceListTest_canNotReplaceWithDuplicate ... ok
+test tests::announce_list_test::AnnounceListTest_canNotReplaceWithInvalidAnnounce ... ok
+test tests::announce_list_test::AnnounceListTest_canRemoveByAnnounce ... ok
+test tests::announce_list_test::AnnounceListTest_canRemoveById ... ok
+test tests::announce_list_test::AnnounceListTest_canReplace ... ok
+test tests::announce_list_test::AnnounceListTest_canReplaceWithDiffQuery ... ok
+test tests::announce_list_test::AnnounceListTest_canSet ... ok
+test tests::announce_list_test::AnnounceListTest_canSetExceptDuplicate ... ok
+test tests::announce_list_test::AnnounceListTest_canSetExceptInvalid ... ok
+test tests::announce_list_test::AnnounceListTest_canSetUnsortedWithBackupsInTiers ... ok
+test tests::announce_list_test::AnnounceListTest_groupsSiblingsIntoSameTier ... ok
+test tests::announce_list_test::AnnounceListTest_parseDuplicateUrl ... ok
+test tests::announce_list_test::AnnounceListTest_parseInvalidUrl ... ok
+test tests::announce_list_test::AnnounceListTest_parseMultiTrackerInTier ... ok
+test tests::announce_list_test::AnnounceListTest_parseThreeTier ... ok
+test tests::announce_list_test::AnnounceListTest_parseThreeTierCrLf ... ok
+test tests::announce_list_test::AnnounceListTest_parseThreeTierWithExcessLf ... ok
+test tests::announce_list_test::AnnounceListTest_parseThreeTierWithTrailingLf ... ok
+test tests::announce_list_test::AnnounceListTest_parseThreeTierWithWhitespace ... ok
+test tests::announce_list_test::AnnounceListTest_save ... ok
+test tests::benc_test::BencTest_ContextTokenIsCorrect ... ok
+test tests::benc_test::BencTest_MalformedBenc ... ok
+test tests::bitfield_test::Bitfield_bitfields ... ok
+test tests::bitfield_test::Bitfield_bitwiseAnd ... ok
+test tests::bitfield_test::Bitfield_bitwiseOr ... ok
+test tests::bitfield_test::Bitfield_count ... ok
+test tests::bitfield_test::Bitfield_ctorFromFlagArray ... ok
+test tests::bitfield_test::Bitfield_hasAllNone ... ok
+test tests::bitfield_test::Bitfield_intersects ... ok
+test tests::bitfield_test::Bitfield_percent ... ok
+test tests::bitfield_test::Bitfield_setRaw ... ok
+test tests::block_info_test::BlockInfoTest_blockLastLoc ... ok
+test tests::block_info_test::BlockInfoTest_blockLoc ... ok
+test tests::block_info_test::BlockInfoTest_blockSize ... ok
+test tests::block_info_test::BlockInfoTest_blockSpanForPiece ... ok
+test tests::block_info_test::BlockInfoTest_byteLoc ... ok
+test tests::block_info_test::BlockInfoTest_fieldsAreSet ... ok
+test tests::block_info_test::BlockInfoTest_handlesOddSize ... ok
+test tests::block_info_test::BlockInfoTest_pieceLoc ... ok
+test tests::block_info_test::BlockInfoTest_pieceSize ... ok
+test tests::buffer_test::BufferTest_Numbers ... ok
+test tests::buffer_test::BufferTest_startsWithInMultiSegment ... ok
+test tests::buffer_test::BufferTest_startsWithInSingleSegment ... ok
+test tests::clients_test::Client_clientForId ... ok
+test tests::clients_test::Client_clientForIdFuzz ... ok
+test tests::clients_test::Client_clientForIdFuzzRegressions ... ok
+test tests::completion_test::CompletionTest_MagnetLink ... ok
+test tests::completion_test::CompletionTest_amountDone ... ok
+test tests::completion_test::CompletionTest_countHasBytesInSpan ... ok
+test tests::completion_test::CompletionTest_countMissingBytesInPiece ... ok
+test tests::completion_test::CompletionTest_createPieceBitfield ... ok
+test tests::completion_test::CompletionTest_hasBlock ... ok
+test tests::completion_test::CompletionTest_hasBlocks ... ok
+test tests::completion_test::CompletionTest_hasNone ... ok
+test tests::completion_test::CompletionTest_hasPiece ... ok
+test tests::completion_test::CompletionTest_hasTotalAndValid ... ok
+test tests::completion_test::CompletionTest_leftUntilDone ... ok
+test tests::completion_test::CompletionTest_percentCompleteAndDone ... ok
+test tests::completion_test::CompletionTest_setBlocks ... ok
+test tests::completion_test::CompletionTest_setHasPiece ... ok
+test tests::completion_test::CompletionTest_sizeWhenDone ... ok
+test tests::completion_test::CompletionTest_wantNone ... ok
+test tests::config_dir_lock_test::ConfigDirLockTest_doesNotLockAConfigDirAnotherLockHolds ... ok
+test tests::config_dir_lock_test::ConfigDirLockTest_doesNotLockAConfigDirItCannotOpen ... ok
+test tests::config_dir_lock_test::ConfigDirLockTest_locksAConfigDirNoOneElseIsUsing ... ok
+test tests::config_dir_lock_test::ConfigDirLockTest_oneLockedConfigDirDoesNotLockAnother ... ok
+test tests::config_dir_lock_test::ConfigDirLockTest_probingDoesNotKeepTheDir ... ok
+test tests::config_dir_lock_test::ConfigDirLockTest_releasesTheLockWhenDestroyed ... ok
+test tests::config_dir_lock_test::ConfigDirLockTest_reportsWhetherAnotherProcessHoldsTheDir ... ok
+test tests::copy_test::CopyTest_copy ... ok
+test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_0 ... ok
+test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_1 ... ok
+test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_2 ... ok
+test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_3 ... ok
+test tests::crypto_test::Crypto_DH ... ok
+test tests::crypto_test::Crypto_base64 ... ok
+test tests::crypto_test::Crypto_encryptDecrypt ... ok
+test tests::crypto_test::Crypto_random ... ok
+test tests::crypto_test::Crypto_sha1 ... ok
+test tests::crypto_test::Crypto_sha1FromString ... ok
+test tests::crypto_test::Crypto_sha256FromString ... ok
+test tests::crypto_test::Crypto_ssha1 ... ok
+test tests::dht_test::DhtTest_announcesTorrents ... ok
+test tests::dht_test::DhtTest_callsPeriodicPeriodically ... ok
+test tests::dht_test::DhtTest_callsUninitOnDestruct ... ok
+test tests::dht_test::DhtTest_doesNotSaveStateIfSwarmIsBad ... ok
+test tests::dht_test::DhtTest_doesNotSaveStateToAConfigDirAnotherSessionHolds ... ok
+test tests::dht_test::DhtTest_initsWithCorrectSockets ... ok
+test tests::dht_test::DhtTest_loadsStateFromStateFile ... ok
+test tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId ... ok
+test tests::dht_test::DhtTest_pingsAddedNodes ... ok
+test tests::dht_test::DhtTest_savesStateIfSwarmIsGood ... ok
+test tests::dht_test::DhtTest_stopsBootstrappingWhenSwarmHealthIsGoodEnough ... ok
+test tests::dht_test::DhtTest_usesBootstrapFile ... ok
+test tests::error_test::Error_errorSet ... ok
+test tests::file_piece_map_test::FilePieceMapTest_fileOffset ... ok
+test tests::file_piece_map_test::FilePieceMapTest_pieceSpan ... ok
+test tests::file_piece_map_test::FilePieceMapTest_priorities ... ok
+test tests::file_piece_map_test::FilePieceMapTest_priorityBounds ... ok
+test tests::file_piece_map_test::FilePieceMapTest_wanted ... ok
+test tests::getopt_test::GetoptTest_longNoarg ... ok
+test tests::getopt_test::GetoptTest_longWithOptionalArg ... ok
+test tests::getopt_test::GetoptTest_longWithOptionalArgAfterEq ... ok
+test tests::getopt_test::GetoptTest_longWithRequiredArg ... ok
+test tests::getopt_test::GetoptTest_longWithRequiredArgAfterEq ... ok
+test tests::getopt_test::GetoptTest_longWithoutOptionalArgEnd ... ok
+test tests::getopt_test::GetoptTest_longWithoutOptionalArgMiddle ... ok
+test tests::getopt_test::GetoptTest_lotsOfOptions ... ok
+test tests::getopt_test::GetoptTest_matchLongerKey ... ok
+test tests::getopt_test::GetoptTest_missingArgEnd ... ok
+test tests::getopt_test::GetoptTest_missingArgMiddle ... ok
+test tests::getopt_test::GetoptTest_noOptions ... ok
+test tests::getopt_test::GetoptTest_shortNoarg ... ok
+test tests::getopt_test::GetoptTest_shortWithOptionalArg ... ok
+test tests::getopt_test::GetoptTest_shortWithOptionalArgAfterEq ... ok
+test tests::getopt_test::GetoptTest_shortWithRequiredArg ... ok
+test tests::getopt_test::GetoptTest_shortWithRequiredArgAfterEq ... ok
+test tests::getopt_test::GetoptTest_shortWithoutOptionalArgEnd ... ok
+test tests::getopt_test::GetoptTest_shortWithoutOptionalArgMiddle ... ok
+test tests::getopt_test::GetoptTest_unknownOption ... ok
+test tests::history_test::History_recentHistory ... ok
+test tests::ip_cache_test::IPCacheTest_bindAddr ... ok
+test tests::ip_cache_test::IPCacheTest_globalSourceIPv4 ... ok
+test tests::ip_cache_test::IPCacheTest_globalSourceIPv6 ... ok
+test tests::ip_cache_test::IPCacheTest_onResponseIPQuery ... ok
+test tests::ip_cache_test::IPCacheTest_setGlobalAddr ... ok
+test tests::json_test::JSON_JSONTest_parseJsonFuzz_0 ... ok
+test tests::json_test::JSON_JSONTest_parseJsonFuzz_1 ... ok
+test tests::json_test::JSON_JSONTest_parseJsonFuzz_2 ... ok
+test tests::json_test::JSON_JSONTest_parseJsonFuzz_3 ... ok
+test tests::json_test::JSON_JSONTest_test1_0 ... ok
+test tests::json_test::JSON_JSONTest_test1_1 ... ok
+test tests::json_test::JSON_JSONTest_test1_2 ... ok
+test tests::json_test::JSON_JSONTest_test1_3 ... ok
+test tests::json_test::JSON_JSONTest_test2_0 ... ok
+test tests::json_test::JSON_JSONTest_test2_1 ... ok
+test tests::json_test::JSON_JSONTest_test2_2 ... ok
+test tests::json_test::JSON_JSONTest_test2_3 ... ok
+test tests::json_test::JSON_JSONTest_test3_0 ... ok
+test tests::json_test::JSON_JSONTest_test3_1 ... ok
+test tests::json_test::JSON_JSONTest_test3_2 ... ok
+test tests::json_test::JSON_JSONTest_test3_3 ... ok
+test tests::json_test::JSON_JSONTest_testElements_0 ... ok
+test tests::json_test::JSON_JSONTest_testElements_1 ... ok
+test tests::json_test::JSON_JSONTest_testElements_2 ... ok
+test tests::json_test::JSON_JSONTest_testElements_3 ... ok
+test tests::json_test::JSON_JSONTest_testUtf8_0 ... ok
+test tests::json_test::JSON_JSONTest_testUtf8_1 ... ok
+test tests::json_test::JSON_JSONTest_testUtf8_2 ... ok
+test tests::json_test::JSON_JSONTest_testUtf8_3 ... ok
+test tests::json_test::JSON_JSONTest_unescape_0 ... ok
+test tests::json_test::JSON_JSONTest_unescape_1 ... ok
+test tests::json_test::JSON_JSONTest_unescape_2 ... ok
+test tests::json_test::JSON_JSONTest_unescape_3 ... ok
+test tests::magnet_metainfo_test::MagnetMetainfoTest_magnetParse ... ok
+test tests::magnet_metainfo_test::MagnetMetainfoTest_parseMagnetFuzz ... ok
+test tests::magnet_metainfo_test::MagnetMetainfoTest_parseMagnetFuzzRegressions ... ok
+test tests::peer_msgs_test::PeerMsgs_placeholder ... ok
+test tests::quark_test::QuarkTest_allPredefinedKeysCanBeLookedUp ... ok
+test tests::quark_test::QuarkTest_newQuarkByStringView ... ok
+test tests::remove_test::RemoveTest_LeavesNonJunkAlone ... ok
+test tests::remove_test::RemoveTest_LeavesSiblingsAlone ... ok
+test tests::remove_test::RemoveTest_PreservesDirectoryHierarchyIfPossible ... ok
+test tests::remove_test::RemoveTest_RemovesLeftoverJunk ... ok
+test tests::remove_test::RemoveTest_RemovesSingleFile ... ok
+test tests::remove_test::RemoveTest_RemovesSubtree ... ok
+test tests::serializer_tests::SerializerTest_fieldLoadIgnoresMissingKeys ... ok
+test tests::serializer_tests::SerializerTest_fieldLoadIgnoresNonMap ... ok
+test tests::serializer_tests::SerializerTest_fieldSaveLoad ... ok
+test tests::serializer_tests::SerializerTest_optionalRejectsWrongType ... ok
+test tests::serializer_tests::SerializerTest_usesBuiltins ... ok
+test tests::serializer_tests::SerializerTest_usesCustomTypes ... ok
+test tests::serializer_tests::SerializerTest_usesLists ... ok
+test tests::serializer_tests::SerializerTest_usesNestedVectors ... ok
+test tests::serializer_tests::SerializerTest_usesNullOptional ... ok
+test tests::serializer_tests::SerializerTest_usesOptional ... ok
+test tests::serializer_tests::SerializerTest_usesOptionalOfCustom ... ok
+test tests::serializer_tests::SerializerTest_usesVectors ... ok
+test tests::serializer_tests::SerializerTest_usesVectorsOfCustom ... ok
+test tests::serializer_tests::SerializerTest_vectorIsNondestructiveOnPartialFailure ... ok
+test tests::serializer_tests::SerializerTest_vectorRejectsWrongType ... ok
+test tests::session_alt_speeds_test::SessionAltSpeedsTest_canActivate ... ok
+test tests::session_alt_speeds_test::SessionAltSpeedsTest_canInstantiate ... ok
+test tests::session_alt_speeds_test::SessionAltSpeedsTest_canSchedule ... ok
+test tests::shim_demo::DemoFixture_second_test_same_suite_setup ... ok
+test tests::shim_demo::DemoFixture_sees_setup ... ok
+test tests::shim_demo::ShimDemo_DISABLED_ignored_is_generated ... ignored
+test tests::shim_demo::ShimDemo_assert_returns_early ... ok
+test tests::shim_demo::ShimDemo_macro_from_later_module_is_visible ... ok
+test tests::shim_demo::ShimDemo_plain ... ok
+test tests::shim_demo::ShimDemo_soft_failure_detected_and_run_continues - should panic ... ok
+test tests::shim_demo::Sizes_ParamFixture_doubles_0 ... ok
+test tests::shim_demo::Sizes_ParamFixture_doubles_1 ... ok
+test tests::shim_demo::Sizes_ParamFixture_doubles_2 ... ok
+test tests::shim_demo::Sizes_ParamFixture_doubles_3 ... ok
+test tests::shim_demo::Sizes_ParamFixture_nonzero_or_zero_0 ... ok
+test tests::shim_demo::Sizes_ParamFixture_nonzero_or_zero_1 ... ok
+test tests::shim_demo::Sizes_ParamFixture_nonzero_or_zero_2 ... ok
+test tests::shim_demo::Sizes_ParamFixture_nonzero_or_zero_3 ... ok
+test tests::strbuf_test::StrbufTest_append ... ok
+test tests::strbuf_test::StrbufTest_assign ... ok
+test tests::strbuf_test::StrbufTest_cStr ... ok
+test tests::strbuf_test::StrbufTest_clear ... ok
+test tests::strbuf_test::StrbufTest_constructorAssign ... ok
+test tests::strbuf_test::StrbufTest_constructorDefault ... ok
+test tests::strbuf_test::StrbufTest_endsWith ... ok
+test tests::strbuf_test::StrbufTest_heap ... ok
+test tests::strbuf_test::StrbufTest_indexOperator ... ok
+test tests::strbuf_test::StrbufTest_iterators ... ok
+test tests::strbuf_test::StrbufTest_move ... ok
+test tests::strbuf_test::StrbufTest_startsWith ... ok
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncArgs_0 ... ok
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncCwdExplicit_0 ... ok
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncCwdInherit_0 ... ok
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncCwdMissing_0 ... ok
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncEnv_0 ... ok
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncMissingExec_0 ... ok
+test tests::timer_test::TimerTest_DISABLED_repeatingThenSingleShot ... ignored
+test tests::timer_test::TimerTest_DISABLED_restartWithDifferentInterval ... ignored
+test tests::timer_test::TimerTest_DISABLED_restartWithSameInterval ... ignored
+test tests::timer_test::TimerTest_DISABLED_singleShotStop ... ignored
+test tests::timer_test::TimerTest_canInstantiate ... ok
+test tests::timer_test::TimerTest_destroyedTimersStop ... ok
+test tests::timer_test::TimerTest_repeatingCallsCallback ... ok
+test tests::timer_test::TimerTest_repeatingHonorsInterval ... ok
+test tests::timer_test::TimerTest_repeatingStop ... ok
+test tests::timer_test::TimerTest_singleShotCallsCallback ... ok
+test tests::timer_test::TimerTest_singleShotHonorsInterval ... ok
+test tests::torrent_files_test::TorrentFilesTest_add ... ok
+test tests::torrent_files_test::TorrentFilesTest_clear ... ok
+test tests::torrent_files_test::TorrentFilesTest_find ... ok
+test tests::torrent_files_test::TorrentFilesTest_hasAnyLocalData ... ok
+test tests::torrent_files_test::TorrentFilesTest_isSubpathPortable ... ok
+test tests::torrent_files_test::TorrentFilesTest_mimeType ... ok
+test tests::torrent_files_test::TorrentFilesTest_mimeTypeVideoMp4 ... ok
+test tests::torrent_files_test::TorrentFilesTest_setPath ... ok
+test tests::utils_test::UtilsTest_env ... ok
+test tests::utils_test::UtilsTest_mimeTypes ... ok
+test tests::utils_test::UtilsTest_ratioToString ... ok
+test tests::utils_test::UtilsTest_saveFile ... ok
+test tests::utils_test::UtilsTest_strvConvertUtf8Fuzz ... ok
+test tests::utils_test::UtilsTest_strvReplaceInvalid ... ok
+test tests::utils_test::UtilsTest_trParseNumberRange ... ok
+test tests::utils_test::UtilsTest_trStrlower ... ok
+test tests::utils_test::UtilsTest_trStrvContains ... ok
+test tests::utils_test::UtilsTest_trStrvEndsWith ... ok
+test tests::utils_test::UtilsTest_trStrvSep ... ok
+test tests::utils_test::UtilsTest_trStrvStartsWith ... ok
+test tests::utils_test::UtilsTest_trStrvStrip ... ok
+test tests::utils_test::UtilsTest_truncd ... ok
+test tests::values_test::ValuesTest_baseQuantity ... ok
+test tests::values_test::ValuesTest_count ... ok
+test tests::values_test::ValuesTest_isZero ... ok
+test tests::values_test::ValuesTest_toString ... ok
+test tests::variant_test::VariantTest_bencMalformedIncompleteString ... ok
+test tests::variant_test::VariantTest_bencMalformedNoEnding ... ok
+test tests::variant_test::VariantTest_bencMalformedTooManyEndings ... ok
+test tests::variant_test::VariantTest_bencParseAndReencode ... ok
+test tests::variant_test::VariantTest_bencSortWhenSerializing ... ok
+test tests::variant_test::VariantTest_bencToJson ... ok
+test tests::variant_test::VariantTest_dictFindType ... ok
+test tests::variant_test::VariantTest_getType ... ok
+test tests::variant_test::VariantTest_mapContains ... ok
+test tests::variant_test::VariantTest_mergeMapsCreatesCombinedMap ... ok
+test tests::variant_test::VariantTest_mergeMapsOverwritesSrcMapEntries ... ok
+test tests::variant_test::VariantTest_mergeOverwritesDifferingTypes ... ok
+test tests::variant_test::VariantTest_mergeStringsTakesOwnership ... ok
+test tests::variant_test::VariantTest_parse ... ok
+test tests::variant_test::VariantTest_parseInt ... ok
+test tests::variant_test::VariantTest_parseIntEmptyBuffer ... ok
+test tests::variant_test::VariantTest_parseIntWithBadDigits ... ok
+test tests::variant_test::VariantTest_parseIntWithLeadingZero ... ok
+test tests::variant_test::VariantTest_parseIntWithMissingEnd ... ok
+test tests::variant_test::VariantTest_parseIntZero ... ok
+test tests::variant_test::VariantTest_parseNegativeInt ... ok
+test tests::variant_test::VariantTest_parseNegativeWithLeadingZero ... ok
+test tests::variant_test::VariantTest_serdeEnd ... ok
+test tests::variant_test::VariantTest_stackSmashBenc ... ok
+test tests::variant_test::VariantTest_stackSmashJson ... ok
+test tests::variant_test::VariantTest_str ... ok
+test tests::variant_test::VariantTest_valueIfCanReadBoolsAndIntsInterchangeably ... ok
+test tests::variant_test::VariantTest_variantAssingmentOperator ... ok
+test tests::variant_test::VariantTest_variantConstructor ... ok
+test tests::variant_test::VariantTest_variantFromBufFuzz ... ok
+test tests::variant_test::VariantTest_visitConstVariant ... ok
+test tests::variant_test::VariantTest_visitsNodesDepthFirst ... ok
+test tests::watchdir_test::WatchDir_WatchDirTest_DISABLED_retry_0 ... ignored
+test tests::watchdir_test::WatchDir_WatchDirTest_DISABLED_retry_1 ... ignored
+test tests::watchdir_test::WatchDir_WatchDirTest_construct_0 ... ok
+test tests::watchdir_test::WatchDir_WatchDirTest_construct_1 ... ok
+test tests::watchdir_test::WatchDir_WatchDirTest_initialScan_0 ... ok
+test tests::watchdir_test::WatchDir_WatchDirTest_initialScan_1 ... ok
+test tests::watchdir_test::WatchDir_WatchDirTest_watch_0 ... ok
+test tests::watchdir_test::WatchDir_WatchDirTest_watch_1 ... ok
+test tests::web_test::WebTest_destroyWhileIdleDoesNotHang ... ok
+test tests::web_test::WebTest_destroyWithTaskInFlightDoesNotHang ... ok
+test tests::web_test::WebTest_startShutdownThenDestroyDoesNotHang ... ok
+test tests::web_utils_test::WebUtilsTest_urlIsValid ... ok
+test tests::web_utils_test::WebUtilsTest_urlParse ... ok
+test tests::web_utils_test::WebUtilsTest_urlParseFuzz ... ok
+test tests::web_utils_test::WebUtilsTest_urlPercentDecode ... ok
+test tests::web_utils_test::WebUtilsTest_urlQueryEntries ... ok
+
+test result: ok. 421 passed; 0 failed; 9 ignored; 0 measured; 0 filtered out; finished in 20.23s
+
+[2026-11-14T21:17:18.949+0000] utils.rs:679: Couldn't read '/this/path/does/not/exist': No such file or directory (2)
+     Running unittests src/bin/subprocess-test.rs (target/linux/debug/build/libtransmission/28991b4ba2188030/out/subprocess_test-28991b4ba2188030)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/linux/debug/build/line-check/c88647e29ca8e098/out/line_check-c88647e29ca8e098)
+
+running 15 tests
+test tests::check_source_rejects_duplicate_upstream ... ok
+test tests::check_source_rejects_file_without_sections ... ok
+test tests::check_source_reports_missing_upstream_file ... ok
+test tests::compare_final_newline_adds_no_line ... ok
+test tests::compare_identical_passes ... ok
+test tests::compare_ignores_trailing_whitespace_only ... ok
+test tests::compare_reports_extra_lines ... ok
+test tests::compare_reports_first_mismatch_and_count ... ok
+test tests::compare_reports_missing_at_end ... ok
+test tests::parse_collects_original_lines_and_ignores_rust ... ok
+test tests::parse_keeps_text_after_one_space_verbatim ... ok
+test tests::parse_reports_malformed_markers ... ok
+test tests::parse_reports_original_before_section ... ok
+test tests::scaffold_output_passes_checker ... ok
+test tests::scaffold_rejects_missing_path ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/linux/debug/build/line-check/63b19fa4b660e9f0/out/line_check-63b19fa4b660e9f0)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/cli.rs (target/linux/debug/build/line-check/0c579dbb98b9c7d7/out/cli-0c579dbb98b9c7d7)
+
+running 10 tests
+test all_files_are_checked_and_any_failure_fails_the_run ... ok
+test altered_line_is_a_mismatch ... ok
+test deleted_line_is_a_mismatch_at_its_position ... ok
+test file_without_sections_fails ... ok
+test good_sample_passes ... ok
+test invented_line_is_an_extra_line ... ok
+test missing_upstream_directory_fails ... ok
+test scaffold_output_passes_the_checker ... ok
+test swapped_lines_are_a_mismatch ... ok
+test usage_error_exits_with_two ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (target/linux/debug/build/tr-crcany-sys/350e0de0be534beb/out/tr_crcany_sys-350e0de0be534beb)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/link.rs (target/linux/debug/build/tr-crcany-sys/984cd12f62bcebd2/out/link-984cd12f62bcebd2)
+
+running 1 test
+test crc32c_check_value ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/linux/debug/build/tr-curl-sys/5a1f9346591b102e/out/tr_curl_sys-5a1f9346591b102e)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/link.rs (target/linux/debug/build/tr-curl-sys/6cc130d5654def2b/out/link-6cc130d5654def2b)
+
+running 1 test
+test global_init_easy_init_and_version ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/linux/debug/build/tr-dht-sys/16d1697edc3697ce/out/tr_dht_sys-16d1697edc3697ce)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/link.rs (target/linux/debug/build/tr-dht-sys/a88be05c11250512/out/link-a88be05c11250512)
+
+running 1 test
+test init_and_uninit_on_loopback_socket ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/linux/debug/build/tr-libb64-sys/4575b346cfe91537/out/tr_libb64_sys-4575b346cfe91537)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/link.rs (target/linux/debug/build/tr-libb64-sys/e93ba438e7ea5388/out/link-e93ba438e7ea5388)
+
+running 1 test
+test encode_decode_roundtrip ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/linux/debug/build/tr-libdeflate-sys/5e1eb495cae28560/out/tr_libdeflate_sys-5e1eb495cae28560)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/link.rs (target/linux/debug/build/tr-libdeflate-sys/c502088532b02180/out/link-c502088532b02180)
+
+running 2 tests
+test crc32_check_value ... ok
+test gzip_round_trip ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/linux/debug/build/tr-libevent-sys/8dc3c118e574e70e/out/tr_libevent_sys-8dc3c118e574e70e)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/link.rs (target/linux/debug/build/tr-libevent-sys/e2800a04a0740fbe/out/link-e2800a04a0740fbe)
+
+running 3 tests
+test evbuffer_round_trip ... ok
+test evhttp_new_succeeds ... ok
+test zero_timeout_timer_fires_once ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/linux/debug/build/tr-libnatpmp-sys/964137e57726c127/out/tr_libnatpmp_sys-964137e57726c127)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/link.rs (target/linux/debug/build/tr-libnatpmp-sys/0bc583315ba649c2/out/link-0bc583315ba649c2)
+
+running 3 tests
+test error_strings ... ok
+test init_null_is_invalid_args ... ok
+test init_with_explicit_gateway_and_close ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/linux/debug/build/tr-libpsl-sys/276644d7ced9e6b2/out/tr_libpsl_sys-276644d7ced9e6b2)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/link.rs (target/linux/debug/build/tr-libpsl-sys/9637d93576211c05/out/link-9637d93576211c05)
+
+running 2 tests
+test builtin_list_lookups ... ok
+test utf8lower ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/linux/debug/build/tr-libutp-sys/52b995282520c67f/out/tr_libutp_sys-52b995282520c67f)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/link.rs (target/linux/debug/build/tr-libutp-sys/0138347be9b05843/out/link-0138347be9b05843)
+
+running 2 tests
+test error_code_names ... ok
+test init_set_callback_userdata_destroy ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/linux/debug/build/tr-miniupnpc-sys/1e794362f57de766/out/tr_miniupnpc_sys-1e794362f57de766)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/link.rs (target/linux/debug/build/tr-miniupnpc-sys/dc582c6a1a46c4da/out/link-dc582c6a1a46c4da)
+
+running 2 tests
+test discover_short_timeout_does_not_crash ... ok
+test error_string_known_codes ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.04s
+
+     Running unittests src/lib.rs (target/linux/debug/build/tr-openssl-sys/647983fe99969f29/out/tr_openssl_sys-647983fe99969f29)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/link.rs (target/linux/debug/build/tr-openssl-sys/91a208cdc6a1417b/out/link-91a208cdc6a1417b)
+
+running 5 tests
+test d2i_x509_garbage_returns_null ... ok
+test rand_bytes_succeeds ... ok
+test sha1_of_abc ... ok
+test version_is_openssl3 ... ok
+test x509_free_null_is_noop ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/linux/debug/build/tr-wildmat-sys/f83817d9c65bc4ee/out/tr_wildmat_sys-f83817d9c65bc4ee)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/link.rs (target/linux/debug/build/tr-wildmat-sys/d62f83ac8134b912/out/link-d62f83ac8134b912)
+
+running 1 test
+test matches ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/linux/debug/build/utils/12f50fdd7baaa308/out/utils-12f50fdd7baaa308)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests daemon
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests libtransmission
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests line_check
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests tr_crcany_sys
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests tr_curl_sys
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests tr_dht_sys
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests tr_libb64_sys
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests tr_libdeflate_sys
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests tr_libevent_sys
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests tr_libnatpmp_sys
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests tr_libpsl_sys
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests tr_libutp_sys
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests tr_miniupnpc_sys
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests tr_openssl_sys
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests tr_wildmat_sys
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests utils
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

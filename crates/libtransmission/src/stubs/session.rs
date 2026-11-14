@@ -76,9 +76,10 @@ impl tr_session {
 // [deviation: session.003]
 impl tr_session {
     // [deviation: session.004]
-    pub fn unique_lock(&self) -> crate::shim::RecursiveRawGuard {
-        // SAFETY: the guard is built from a raw pointer to the session mutex, so it holds no borrow of the session and `&mut tr_session` members may be called while it lives; the session outlives every guard, as upstream (D-080).
-        unsafe { crate::shim::RecursiveRawGuard::new(std::ptr::addr_of!(self.session_mutex_)) }
+    // SAFETY: `this` is a raw pointer to the live session (not a reference); the guard must not outlive the session, as upstream (D-081)
+    pub unsafe fn unique_lock(this: *const tr_session) -> crate::shim::RecursiveRawGuard {
+        // SAFETY: `this` is live (function note); `addr_of!` through the raw pointer keeps the caller's pointer provenance, so a later `&mut tr_session` reborrow from the same raw pointer does not invalidate the mutex pointer, and the guard holds no borrow of the session (D-080, D-081)
+        unsafe { crate::shim::RecursiveRawGuard::new(std::ptr::addr_of!((*this).session_mutex_)) }
     }
     pub fn preferred_transports(&self) -> &Vec<crate::peer_io::tr_preferred_transport> {
         unimplemented!("forward stub: tr_session::preferred_transports")

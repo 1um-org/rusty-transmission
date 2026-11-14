@@ -933,8 +933,9 @@ impl tr_webseed_task {
     // SAFETY: callers pass a pointer to a live task; only field place expressions are used and no `&mut` to the task is live across the session-thread closure, which runs synchronously on the session thread and can reach the webseed and its tasks through other pointers (D-075(e))
     unsafe fn use_fetched_blocks(this: *mut Self) {
 //|     auto const lock = session_->unique_lock();
-        // SAFETY: `this` points to a live task (see the function note); session_ outlives the task and every guard, as upstream; the guard is raw-backed and borrows nothing, so `&mut tr_session` calls below may run while it lives (D-080)
-        let lock = unsafe { (*(*this).session_).unique_lock() };
+        // [deviation: webseed.009]
+        // SAFETY: `this` points to a live task (see the function note); `session_` is the live session raw pointer and outlives the task and every guard, as upstream; the mutex pointer is derived from that raw pointer (not from a reference), so the `&mut tr_session` calls below, made from the same raw pointer while the guard lives, do not invalidate it (D-080, D-081)
+        let lock = unsafe { tr_session::unique_lock((*this).session_) };
 //|
 //|     auto const& tor = webseed_->tor;
         // SAFETY: `this` points to a live task (see the function note); webseed_ is alive while its tasks are, as upstream
@@ -1055,8 +1056,9 @@ impl tr_webseed_task {
         }
 //|
 //|     auto const lock = session_->unique_lock();
-        // SAFETY: `this` points to a live task (see the function note); session_ outlives the task and every guard, as upstream; the guard is raw-backed and borrows nothing, so `&mut tr_session` calls below may run while it lives (D-080)
-        let lock = unsafe { (*(*this).session_).unique_lock() };
+        // [deviation: webseed.010]
+        // SAFETY: `this` points to a live task (see the function note); `session_` is the live session raw pointer and outlives the task and every guard, as upstream; the mutex pointer is derived from that raw pointer (not from a reference), so the `&mut tr_session` calls below, made from the same raw pointer while the guard lives, do not invalidate it (D-080, D-081)
+        let lock = unsafe { tr_session::unique_lock((*this).session_) };
 //|     webseed_->got_piece_data(n_bytes);
         // SAFETY: `this` points to a live task (see the function note); webseed_ is alive while its tasks are, as upstream
         unsafe { tr_webseed_impl::got_piece_data((*this).webseed_, n_bytes as u32) };

@@ -944,8 +944,9 @@ impl tr_peerIo {
 //|     TR_ASSERT(session != nullptr);
         TR_ASSERT!(!session.is_null());
 //|     auto lock = session->unique_lock();
-        // SAFETY: the caller passes a live session; the guard is dropped at the end of this function, as upstream.
-        let mut lock = unsafe { (*session).unique_lock() };
+        // [deviation: peer_io.118]
+        // SAFETY: the caller passes a live session raw pointer; the mutex pointer is derived from it (not from a reference), so the `&mut tr_session` call in `new` (`timerMaker`) does not invalidate the guard; the guard is dropped at the end of this function, as upstream (D-081).
+        let mut lock = unsafe { tr_session::unique_lock(session) };
 //|
 //|     auto const io = std::shared_ptr<tr_peerIo>{
 //|         new tr_peerIo{ session, std::move(socket), parent, info_hash, is_incoming, is_seed }
@@ -1112,8 +1113,9 @@ impl tr_peerIo {
 impl Drop for tr_peerIo {
     fn drop(&mut self) {
 //|     auto const lock = session_->unique_lock();
-        // SAFETY: session_ is the live session that owns this object's lifetime, as upstream.
-        let lock = unsafe { (*self.session_).unique_lock() };
+        // [deviation: peer_io.119]
+        // SAFETY: session_ is the live session raw pointer that outlives this object, as upstream; the mutex pointer is derived from it, not from a reference (D-081).
+        let lock = unsafe { tr_session::unique_lock(self.session_) };
 //|
 //|     clear_callbacks();
         self.clear_callbacks();
@@ -1439,8 +1441,9 @@ impl tr_peerIo {
         }
 //|
 //|     auto const lock = session_->unique_lock();
-        // SAFETY: session_ is the live session and outlives the guard; the guard is raw-backed and borrows nothing, so the can_read_ callbacks below may reach the session through `&mut` receivers while it lives (D-080).
-        let lock = unsafe { (*(*this).session_).unique_lock() };
+        // [deviation: peer_io.120]
+        // SAFETY: session_ is the live session raw pointer and outlives the guard; the mutex pointer is derived from it (not from a reference), so the can_read_ callbacks below may reach the session through `&mut` receivers derived from the same raw pointer while it lives (D-080, D-081).
+        let lock = unsafe { tr_session::unique_lock((*this).session_) };
 //|     auto const keep_alive = shared_from_this();
         let keep_alive = (*this).weak_this.lock();
 //|
