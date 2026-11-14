@@ -1,0 +1,768 @@
+//| TEST_F(PeerMgrWishlistTest, sentCancelResetsBlocks)
+//| {
+TEST_F!(PeerMgrWishlistTest, sentCancelResetsBlocks, |this| {
+//|     auto const get_spans = [this](size_t n_wanted)
+//|     {
+// [deviation: peer_mgr_wishlist_test.400]
+    let mut get_spans = |n_wanted: usize| {
+//|         auto mediator = MockMediator{ *this };
+        let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
+//|
+//|         // setup: three pieces, all missing
+//|         mediator.block_span_[0] = { 0, 100 };
+        mediator.block_span_.borrow_mut().insert(0, tr_block_span_t { begin: 0, end: 100 });
+//|         mediator.block_span_[1] = { 100, 200 };
+        mediator.block_span_.borrow_mut().insert(1, tr_block_span_t { begin: 100, end: 200 });
+//|         mediator.block_span_[2] = { 200, 300 };
+        mediator.block_span_.borrow_mut().insert(2, tr_block_span_t { begin: 200, end: 300 });
+//|
+//|         // peers has all pieces
+//|         mediator.piece_replication_[0] = 2;
+        mediator.piece_replication_.borrow_mut().insert(0, 2);
+//|         mediator.piece_replication_[1] = 2;
+        mediator.piece_replication_.borrow_mut().insert(1, 2);
+//|         mediator.piece_replication_[2] = 2;
+        mediator.piece_replication_.borrow_mut().insert(2, 2);
+//|
+//|         // and we want everything
+//|         for (tr_piece_index_t i = 0; i < mediator.piece_count(); ++i)
+//|         {
+        { let mut i: tr_piece_index_t = 0; while i < mediator.piece_count() {
+//|             mediator.client_wants_piece_.insert(i);
+            mediator.client_wants_piece_.borrow_mut().insert(i);
+//|         }
+            i = i.wrapping_add(1);
+        } }
+//|
+//|         // allow the wishlist to build its cache
+//|         auto wishlist = Wishlist{ mediator };
+        let mut wishlist = Wishlist::new(&mut mediator);
+//|
+//|         // we have active requests to the first 250 blocks
+//|         sent_request_.emit(nullptr, nullptr, { 0, 250 });
+        this.sent_request_.emit((null_mut(), null_mut(), tr_block_span_t { begin: 0, end: 250 }));
+//|
+//|         // we sent some "Cancel" messages
+//|         auto cancelled_bitfield = tr_bitfield{ 300 };
+        let mut cancelled_bitfield = tr_bitfield::new(300);
+//|         for (tr_block_index_t i = 0, n = tr_rand_int(250U); i <= n; ++i)
+//|         {
+        { let mut i: tr_block_index_t = 0; let n: tr_block_index_t = tr_rand_int(250); while i <= n {
+//|             auto const block = tr_rand_int(250U);
+            let block: tr_block_index_t = tr_rand_int(250);
+//|             cancelled_bitfield.set(block);
+            cancelled_bitfield.set(block, true);
+//|             sent_cancel_.emit(nullptr, nullptr, block);
+            this.sent_cancel_.emit((null_mut(), null_mut(), block));
+//|         }
+            i = i.wrapping_add(1);
+        } }
+//|
+//|         return std::pair{ wishlist.next(n_wanted, PeerHasAllPieces), std::move(cancelled_bitfield) };
+        return (wishlist.next(n_wanted, &mut PeerMgrWishlistTest::PeerHasAllPieces), cancelled_bitfield);
+//|     };
+    };
+//|
+//|     // wishlist only picks blocks with no active requests, which are
+//|     // [250, 300) and some other random blocks.
+//|     // NB: when all other things are equal in the wishlist, pieces are
+//|     // picked at random so this test -could- pass even if there's a bug.
+//|     // So test several times to shake out any randomness
+//|     static auto constexpr NumRuns = 1000;
+    const NumRuns: i32 = 1000;
+//|     for (int run = 0; run < NumRuns; ++run)
+//|     {
+    { let mut run: i32 = 0; while run < NumRuns {
+//|         auto const [spans, expected] = get_spans(300);
+        let (spans, expected) = get_spans(300);
+//|         auto requested = tr_bitfield{ 300 };
+        let mut requested = tr_bitfield::new(300);
+//|         for (auto const& [begin, end] : spans)
+//|         {
+        for span in spans.iter() {
+// [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
+            let tr_block_span_t { begin, end } = *span;
+//|             requested.set_span(begin, end);
+            requested.set_span(begin, end, true);
+//|         }
+        }
+//|         EXPECT_EQ(50U + expected.count(), requested.count());
+        EXPECT_EQ!(50 + expected.count(), requested.count());
+//|         EXPECT_EQ(50U, requested.count(250, 300));
+        EXPECT_EQ!(50, requested.count__2(250, 300));
+//|         for (tr_block_index_t i = 0; i < 250; ++i)
+//|         {
+        { let mut i: tr_block_index_t = 0; while i < 250 {
+//|             EXPECT_EQ(expected.test(i), requested.test(i));
+            EXPECT_EQ!(expected.test(i as usize), requested.test(i as usize));
+//|         }
+            i = i.wrapping_add(1);
+        } }
+//|     }
+        run += 1;
+    } }
+//| }
+});
+//|
+//| TEST_F(PeerMgrWishlistTest, doesNotRequestBlockAfterBlockCompleted)
+//| {
+TEST_F!(PeerMgrWishlistTest, doesNotRequestBlockAfterBlockCompleted, |this| {
+//|     auto const get_spans = [this](size_t n_wanted)
+//|     {
+// [deviation: peer_mgr_wishlist_test.401]
+    let mut get_spans = |n_wanted: usize| {
+//|         auto mediator = MockMediator{ *this };
+        let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
+//|
+//|         // setup: three pieces, all missing
+//|         mediator.block_span_[0] = { 0, 100 };
+        mediator.block_span_.borrow_mut().insert(0, tr_block_span_t { begin: 0, end: 100 });
+//|         mediator.block_span_[1] = { 100, 200 };
+        mediator.block_span_.borrow_mut().insert(1, tr_block_span_t { begin: 100, end: 200 });
+//|         mediator.block_span_[2] = { 200, 300 };
+        mediator.block_span_.borrow_mut().insert(2, tr_block_span_t { begin: 200, end: 300 });
+//|
+//|         // peers has all pieces
+//|         mediator.piece_replication_[0] = 2;
+        mediator.piece_replication_.borrow_mut().insert(0, 2);
+//|         mediator.piece_replication_[1] = 2;
+        mediator.piece_replication_.borrow_mut().insert(1, 2);
+//|         mediator.piece_replication_[2] = 2;
+        mediator.piece_replication_.borrow_mut().insert(2, 2);
+//|
+//|         // and we want everything
+//|         for (tr_piece_index_t i = 0; i < mediator.piece_count(); ++i)
+//|         {
+        { let mut i: tr_piece_index_t = 0; while i < mediator.piece_count() {
+//|             mediator.client_wants_piece_.insert(i);
+            mediator.client_wants_piece_.borrow_mut().insert(i);
+//|         }
+            i = i.wrapping_add(1);
+        } }
+//|
+//|         // allow the wishlist to build its cache
+//|         auto wishlist = Wishlist{ mediator };
+        let mut wishlist = Wishlist::new(&mut mediator);
+//|
+//|         // we sent "Request" messages
+//|         sent_request_.emit(nullptr, nullptr, { 0, 120 });
+        this.sent_request_.emit((null_mut(), null_mut(), tr_block_span_t { begin: 0, end: 120 }));
+//|
+//|         return wishlist.next(n_wanted, PeerHasAllPieces);
+        return wishlist.next(n_wanted, &mut PeerMgrWishlistTest::PeerHasAllPieces);
+//|     };
+    };
+//|
+//|     // wishlist only picks blocks with no active requests, which are
+//|     // [0, 120).
+//|     // NB: when all other things are equal in the wishlist, pieces are
+//|     // picked at random so this test -could- pass even if there's a bug.
+//|     // So test several times to shake out any randomness
+//|     static auto constexpr NumRuns = 1000;
+    const NumRuns: i32 = 1000;
+//|     for (int run = 0; run < NumRuns; ++run)
+//|     {
+    { let mut run: i32 = 0; while run < NumRuns {
+//|         auto const spans = get_spans(300);
+        let spans = get_spans(300);
+//|         auto requested = tr_bitfield{ 300 };
+        let mut requested = tr_bitfield::new(300);
+//|         for (auto const& [begin, end] : spans)
+//|         {
+        for span in spans.iter() {
+// [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
+            let tr_block_span_t { begin, end } = *span;
+//|             requested.set_span(begin, end);
+            requested.set_span(begin, end, true);
+//|         }
+        }
+//|         EXPECT_EQ(180U, requested.count());
+        EXPECT_EQ!(180, requested.count());
+//|         EXPECT_EQ(0U, requested.count(0, 120));
+        EXPECT_EQ!(0, requested.count__2(0, 120));
+//|         EXPECT_EQ(180U, requested.count(120, 300));
+        EXPECT_EQ!(180, requested.count__2(120, 300));
+//|     }
+        run += 1;
+    } }
+//| }
+});
+//|
+//| TEST_F(PeerMgrWishlistTest, doesNotRequestPieceAfterPieceCompleted)
+//| {
+TEST_F!(PeerMgrWishlistTest, doesNotRequestPieceAfterPieceCompleted, |this| {
+//|     auto mediator = MockMediator{ *this };
+    let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
+//|
+//|     // setup: three pieces, piece 0 is nearly complete
+//|     mediator.block_span_[0] = { 0, 100 };
+    mediator.block_span_.borrow_mut().insert(0, tr_block_span_t { begin: 0, end: 100 });
+//|     mediator.block_span_[1] = { 100, 200 };
+    mediator.block_span_.borrow_mut().insert(1, tr_block_span_t { begin: 100, end: 200 });
+//|     mediator.block_span_[2] = { 200, 300 };
+    mediator.block_span_.borrow_mut().insert(2, tr_block_span_t { begin: 200, end: 300 });
+//|
+//|     // peer has all pieces
+//|     mediator.piece_replication_[0] = 1;
+    mediator.piece_replication_.borrow_mut().insert(0, 1);
+//|     mediator.piece_replication_[1] = 1;
+    mediator.piece_replication_.borrow_mut().insert(1, 1);
+//|     mediator.piece_replication_[2] = 1;
+    mediator.piece_replication_.borrow_mut().insert(2, 1);
+//|
+//|     // and we want everything
+//|     for (tr_piece_index_t i = 0; i < mediator.piece_count(); ++i)
+//|     {
+    { let mut i: tr_piece_index_t = 0; while i < mediator.piece_count() {
+//|         mediator.client_wants_piece_.insert(i);
+        mediator.client_wants_piece_.borrow_mut().insert(i);
+//|     }
+        i = i.wrapping_add(1);
+    } }
+//|
+//|     // allow the wishlist to build its cache, it should have all 3 pieces
+//|     // at this point
+//|     auto wishlist = Wishlist{ mediator };
+    let mut wishlist = Wishlist::new(&mut mediator);
+//|
+//|     // we just completed piece 0
+//|     sent_request_.emit(nullptr, nullptr, mediator.block_span_[0]);
+    this.sent_request_.emit((null_mut(), null_mut(), mediator.block_span_.borrow()[&0]));
+//|     for (auto [block, end] = mediator.block_span_[0]; block < end; ++block)
+//|     {
+// [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
+    { let tr_block_span_t { begin: mut block, end } = mediator.block_span_.borrow()[&0]; while block < end {
+//|         mediator.client_has_block_.insert(block);
+        mediator.client_has_block_.borrow_mut().insert(block);
+//|         got_block_.emit(nullptr, block);
+        this.got_block_.emit((null_mut(), block));
+//|     }
+        block = block.wrapping_add(1);
+    } }
+//|     mediator.client_has_piece_.insert(0);
+    mediator.client_has_piece_.borrow_mut().insert(0);
+//|     piece_completed_.emit(nullptr, 0);
+    this.piece_completed_.emit((null_mut(), 0));
+//|
+//|     // receiving a "piece_completed" signal removes the piece from the
+//|     // wishlist's cache, its blocks should not be in the return set.
+//|     auto const spans = wishlist.next(10, PeerHasAllPieces);
+    let spans = wishlist.next(10, &mut PeerMgrWishlistTest::PeerHasAllPieces);
+//|     auto requested = tr_bitfield{ 300 };
+    let mut requested = tr_bitfield::new(300);
+//|     for (auto const& [begin, end] : spans)
+//|     {
+    for span in spans.iter() {
+// [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
+        let tr_block_span_t { begin, end } = *span;
+//|         requested.set_span(begin, end);
+        requested.set_span(begin, end, true);
+//|     }
+    }
+//|     EXPECT_EQ(10U, requested.count());
+    EXPECT_EQ!(10, requested.count());
+//|     EXPECT_EQ(0U, requested.count(0, 100));
+    EXPECT_EQ!(0, requested.count__2(0, 100));
+//|     EXPECT_EQ(10U, requested.count(100, 300));
+    EXPECT_EQ!(10, requested.count__2(100, 300));
+//| }
+});
+//|
+//| TEST_F(PeerMgrWishlistTest, settingPriorityResortsCandidates)
+//| {
+TEST_F!(PeerMgrWishlistTest, settingPriorityResortsCandidates, |this| {
+//|     auto const get_spans = [this](size_t n_wanted)
+//|     {
+// [deviation: peer_mgr_wishlist_test.402]
+    let mut get_spans = |n_wanted: usize| {
+//|         auto mediator = MockMediator{ *this };
+        let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
+//|
+//|         // setup: three pieces, all missing
+//|         mediator.block_span_[0] = { 0, 100 };
+        mediator.block_span_.borrow_mut().insert(0, tr_block_span_t { begin: 0, end: 100 });
+//|         mediator.block_span_[1] = { 100, 200 };
+        mediator.block_span_.borrow_mut().insert(1, tr_block_span_t { begin: 100, end: 200 });
+//|         mediator.block_span_[2] = { 200, 300 };
+        mediator.block_span_.borrow_mut().insert(2, tr_block_span_t { begin: 200, end: 300 });
+//|
+//|         // peer has all pieces
+//|         mediator.piece_replication_[0] = 1;
+        mediator.piece_replication_.borrow_mut().insert(0, 1);
+//|         mediator.piece_replication_[1] = 1;
+        mediator.piece_replication_.borrow_mut().insert(1, 1);
+//|         mediator.piece_replication_[2] = 1;
+        mediator.piece_replication_.borrow_mut().insert(2, 1);
+//|
+//|         // and we want everything
+//|         for (tr_piece_index_t i = 0; i < mediator.piece_count(); ++i)
+//|         {
+        { let mut i: tr_piece_index_t = 0; while i < mediator.piece_count() {
+//|             mediator.client_wants_piece_.insert(i);
+            mediator.client_wants_piece_.borrow_mut().insert(i);
+//|         }
+            i = i.wrapping_add(1);
+        } }
+//|
+//|         // allow the wishlist to build its cache
+//|         auto wishlist = Wishlist{ mediator };
+        let mut wishlist = Wishlist::new(&mut mediator);
+//|
+//|         // a file priority changed, the cache should be rebuilt.
+//|         // let's say the file was in piece 1
+//|         mediator.piece_priority_[1] = TR_PRI_HIGH;
+        mediator.piece_priority_.borrow_mut().insert(1, TR_PRI_HIGH);
+//|         priority_changed_.emit(nullptr, nullptr, 0U, TR_PRI_HIGH);
+        this.priority_changed_.emit((null_mut(), null(), 0, TR_PRI_HIGH));
+//|
+//|         return wishlist.next(n_wanted, PeerHasAllPieces);
+        return wishlist.next(n_wanted, &mut PeerMgrWishlistTest::PeerHasAllPieces);
+//|     };
+    };
+//|
+//|     // wishlist should pick the high priority piece's blocks first.
+//|     //
+//|     // NB: when all other things are equal in the wishlist, pieces are
+//|     // picked at random so this test -could- pass even if there's a bug.
+//|     // So test several times to shake out any randomness
+//|     static auto constexpr NumRuns = 1000;
+    const NumRuns: i32 = 1000;
+//|     for (int run = 0; run < NumRuns; ++run)
+//|     {
+    { let mut run: i32 = 0; while run < NumRuns {
+//|         auto const spans = get_spans(10);
+        let spans = get_spans(10);
+//|         auto requested = tr_bitfield{ 300 };
+        let mut requested = tr_bitfield::new(300);
+//|         for (auto const& [begin, end] : spans)
+//|         {
+        for span in spans.iter() {
+// [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
+            let tr_block_span_t { begin, end } = *span;
+//|             requested.set_span(begin, end);
+            requested.set_span(begin, end, true);
+//|         }
+        }
+//|         EXPECT_EQ(10U, requested.count());
+        EXPECT_EQ!(10, requested.count());
+//|         EXPECT_EQ(0U, requested.count(0, 100));
+        EXPECT_EQ!(0, requested.count__2(0, 100));
+//|         EXPECT_EQ(10U, requested.count(100, 200));
+        EXPECT_EQ!(10, requested.count__2(100, 200));
+//|         EXPECT_EQ(0U, requested.count(200, 300));
+        EXPECT_EQ!(0, requested.count__2(200, 300));
+//|     }
+        run += 1;
+    } }
+//| }
+});
+//|
+//| TEST_F(PeerMgrWishlistTest, settingSequentialDownloadResortsCandidates)
+//| {
+TEST_F!(PeerMgrWishlistTest, settingSequentialDownloadResortsCandidates, |this| {
+//|     auto const get_spans = [this](size_t n_wanted)
+//|     {
+// [deviation: peer_mgr_wishlist_test.403]
+    let mut get_spans = |n_wanted: usize| {
+//|         auto mediator = MockMediator{ *this };
+        let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
+//|
+//|         // setup: three pieces, all missing
+//|         mediator.block_span_[0] = { 0, 100 };
+        mediator.block_span_.borrow_mut().insert(0, tr_block_span_t { begin: 0, end: 100 });
+//|         mediator.block_span_[1] = { 100, 200 };
+        mediator.block_span_.borrow_mut().insert(1, tr_block_span_t { begin: 100, end: 200 });
+//|         mediator.block_span_[2] = { 200, 300 };
+        mediator.block_span_.borrow_mut().insert(2, tr_block_span_t { begin: 200, end: 300 });
+//|
+//|         // peer has all pieces
+//|         mediator.piece_replication_[0] = 1;
+        mediator.piece_replication_.borrow_mut().insert(0, 1);
+//|         mediator.piece_replication_[1] = 1;
+        mediator.piece_replication_.borrow_mut().insert(1, 1);
+//|         mediator.piece_replication_[2] = 1;
+        mediator.piece_replication_.borrow_mut().insert(2, 1);
+//|
+//|         // and we want everything
+//|         for (tr_piece_index_t i = 0; i < mediator.piece_count(); ++i)
+//|         {
+        { let mut i: tr_piece_index_t = 0; while i < mediator.piece_count() {
+//|             mediator.client_wants_piece_.insert(i);
+            mediator.client_wants_piece_.borrow_mut().insert(i);
+//|         }
+            i = i.wrapping_add(1);
+        } }
+//|
+//|         // allow the wishlist to build its cache
+//|         auto wishlist = Wishlist{ mediator };
+        let mut wishlist = Wishlist::new(&mut mediator);
+//|
+//|         // the sequential download setting was changed,
+//|         // the cache should be rebuilt
+//|         mediator.is_sequential_download_ = true;
+        mediator.is_sequential_download_ = true;
+//|         sequential_download_changed_.emit(nullptr, true);
+        this.sequential_download_changed_.emit((null_mut(), true));
+//|
+//|         return wishlist.next(n_wanted, PeerHasAllPieces);
+        return wishlist.next(n_wanted, &mut PeerMgrWishlistTest::PeerHasAllPieces);
+//|     };
+    };
+//|
+//|     // we should get pieces in sequential order when we ask for blocks,
+//|     // except the last piece should follow immediately after the first piece
+//|     // NB: when all other things are equal in the wishlist, pieces are
+//|     // picked at random so this test -could- pass even if there's a bug.
+//|     // So test several times to shake out any randomness
+//|     static auto constexpr NumRuns = 1000;
+    const NumRuns: i32 = 1000;
+//|     for (int run = 0; run < NumRuns; ++run)
+//|     {
+    { let mut run: i32 = 0; while run < NumRuns {
+//|         auto requested = tr_bitfield{ 300 };
+        let mut requested = tr_bitfield::new(300);
+//|         auto spans = get_spans(150);
+        let mut spans = get_spans(150);
+//|         for (auto const& [begin, end] : spans)
+//|         {
+        for span in spans.iter() {
+// [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
+            let tr_block_span_t { begin, end } = *span;
+//|             requested.set_span(begin, end);
+            requested.set_span(begin, end, true);
+//|         }
+        }
+//|         EXPECT_EQ(150U, requested.count());
+        EXPECT_EQ!(150, requested.count());
+//|         EXPECT_EQ(100U, requested.count(0, 100));
+        EXPECT_EQ!(100, requested.count__2(0, 100));
+//|         EXPECT_EQ(0U, requested.count(100, 200));
+        EXPECT_EQ!(0, requested.count__2(100, 200));
+//|         EXPECT_EQ(50U, requested.count(200, 300));
+        EXPECT_EQ!(50, requested.count__2(200, 300));
+//|     }
+        run += 1;
+    } }
+//|
+//|     // Same premise as previous test, but ask for more blocks.
+//|     for (int run = 0; run < NumRuns; ++run)
+//|     {
+    { let mut run: i32 = 0; while run < NumRuns {
+//|         auto requested = tr_bitfield{ 300 };
+        let mut requested = tr_bitfield::new(300);
+//|         auto spans = get_spans(250);
+        let mut spans = get_spans(250);
+//|         for (auto const& span : spans)
+//|         {
+        for span in spans.iter() {
+//|             requested.set_span(span.begin, span.end);
+            requested.set_span(span.begin, span.end, true);
+//|         }
+        }
+//|         EXPECT_EQ(250U, requested.count());
+        EXPECT_EQ!(250, requested.count());
+//|         EXPECT_EQ(100U, requested.count(0, 100));
+        EXPECT_EQ!(100, requested.count__2(0, 100));
+//|         EXPECT_EQ(50U, requested.count(100, 200));
+        EXPECT_EQ!(50, requested.count__2(100, 200));
+//|         EXPECT_EQ(100U, requested.count(200, 300));
+        EXPECT_EQ!(100, requested.count__2(200, 300));
+//|     }
+        run += 1;
+    } }
+//| }
+});
+//|
+//| TEST_F(PeerMgrWishlistTest, sequentialDownloadFromPieceResortsCandidates)
+//| {
+TEST_F!(PeerMgrWishlistTest, sequentialDownloadFromPieceResortsCandidates, |this| {
+//|     auto const get_spans = [this](size_t n_wanted)
+//|     {
+// [deviation: peer_mgr_wishlist_test.404]
+    let mut get_spans = |n_wanted: usize| {
+//|         auto mediator = MockMediator{ *this };
+        let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
+//|
+//|         // setup: four pieces, all missing
+//|         mediator.block_span_[0] = { 0, 100 };
+        mediator.block_span_.borrow_mut().insert(0, tr_block_span_t { begin: 0, end: 100 });
+//|         mediator.block_span_[1] = { 100, 200 };
+        mediator.block_span_.borrow_mut().insert(1, tr_block_span_t { begin: 100, end: 200 });
+//|         mediator.block_span_[2] = { 200, 300 };
+        mediator.block_span_.borrow_mut().insert(2, tr_block_span_t { begin: 200, end: 300 });
+//|         mediator.block_span_[3] = { 300, 400 };
+        mediator.block_span_.borrow_mut().insert(3, tr_block_span_t { begin: 300, end: 400 });
+//|
+//|         // peer has all pieces
+//|         mediator.piece_replication_[0] = 1;
+        mediator.piece_replication_.borrow_mut().insert(0, 1);
+//|         mediator.piece_replication_[1] = 1;
+        mediator.piece_replication_.borrow_mut().insert(1, 1);
+//|         mediator.piece_replication_[2] = 1;
+        mediator.piece_replication_.borrow_mut().insert(2, 1);
+//|         mediator.piece_replication_[3] = 1;
+        mediator.piece_replication_.borrow_mut().insert(3, 1);
+//|
+//|         // and we want all pieces
+//|         for (tr_piece_index_t i = 0; i < mediator.piece_count(); ++i)
+//|         {
+        { let mut i: tr_piece_index_t = 0; while i < mediator.piece_count() {
+//|             mediator.client_wants_piece_.insert(i);
+            mediator.client_wants_piece_.borrow_mut().insert(i);
+//|         }
+            i = i.wrapping_add(1);
+        } }
+//|
+//|         // allow the wishlist to build its cache
+//|         auto wishlist = Wishlist{ mediator };
+        let mut wishlist = Wishlist::new(&mut mediator);
+//|
+//|         // we enabled sequential download, from piece 2
+//|         mediator.is_sequential_download_ = true;
+        mediator.is_sequential_download_ = true;
+//|         sequential_download_changed_.emit(nullptr, true);
+        this.sequential_download_changed_.emit((null_mut(), true));
+//|         mediator.sequential_download_from_piece_ = 2;
+        mediator.sequential_download_from_piece_ = 2;
+//|         sequential_download_from_piece_changed_.emit(nullptr, 2);
+        this.sequential_download_from_piece_changed_.emit((null_mut(), 2));
+//|
+//|         // the sequential download setting was changed,
+//|         // the candidate list should be resorted
+//|         return wishlist.next(n_wanted, PeerHasAllPieces);
+        return wishlist.next(n_wanted, &mut PeerMgrWishlistTest::PeerHasAllPieces);
+//|     };
+    };
+//|
+//|     // First and last piece come first in sequential download mode regardless
+//|     // of "sequential download from piece", piece 2 comes next.
+//|     // NB: when all other things are equal in the wishlist, pieces are
+//|     // picked at random so this test -could- pass even if there's a bug.
+//|     // So test several times to shake out any randomness
+//|     static auto constexpr NumRuns = 1000;
+    const NumRuns: i32 = 1000;
+//|
+//|     for (int run = 0; run < NumRuns; ++run)
+//|     {
+    { let mut run: i32 = 0; while run < NumRuns {
+//|         auto requested = tr_bitfield{ 400 };
+        let mut requested = tr_bitfield::new(400);
+//|         auto const spans = get_spans(300);
+        let spans = get_spans(300);
+//|         for (auto const& [begin, end] : spans)
+//|         {
+        for span in spans.iter() {
+// [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
+            let tr_block_span_t { begin, end } = *span;
+//|             requested.set_span(begin, end);
+            requested.set_span(begin, end, true);
+//|         }
+        }
+//|         EXPECT_EQ(300U, requested.count());
+        EXPECT_EQ!(300, requested.count());
+//|         EXPECT_EQ(100U, requested.count(0, 100));
+        EXPECT_EQ!(100, requested.count__2(0, 100));
+//|         EXPECT_EQ(0U, requested.count(100, 200));
+        EXPECT_EQ!(0, requested.count__2(100, 200));
+//|         // piece 2 should be downloaded before piece 1
+//|         EXPECT_EQ(100U, requested.count(200, 300));
+        EXPECT_EQ!(100, requested.count__2(200, 300));
+//|         EXPECT_EQ(100U, requested.count(300, 400));
+        EXPECT_EQ!(100, requested.count__2(300, 400));
+//|     }
+        run += 1;
+    } }
+//| }
+});
+//|
+//| TEST_F(PeerMgrWishlistTest, setFileWantedUpdatesCandidateListAdd)
+//| {
+TEST_F!(PeerMgrWishlistTest, setFileWantedUpdatesCandidateListAdd, |this| {
+//|     auto const get_spans = [this](size_t n_wanted)
+//|     {
+// [deviation: peer_mgr_wishlist_test.405]
+    let mut get_spans = |n_wanted: usize| {
+//|         auto mediator = MockMediator{ *this };
+        let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
+//|
+//|         // setup: four pieces, all missing
+//|         mediator.block_span_[0] = { 0, 100 };
+        mediator.block_span_.borrow_mut().insert(0, tr_block_span_t { begin: 0, end: 100 });
+//|         mediator.block_span_[1] = { 100, 200 };
+        mediator.block_span_.borrow_mut().insert(1, tr_block_span_t { begin: 100, end: 200 });
+//|         mediator.block_span_[2] = { 200, 300 };
+        mediator.block_span_.borrow_mut().insert(2, tr_block_span_t { begin: 200, end: 300 });
+//|         mediator.block_span_[3] = { 300, 400 };
+        mediator.block_span_.borrow_mut().insert(3, tr_block_span_t { begin: 300, end: 400 });
+//|
+//|         // peer has all pieces
+//|         mediator.piece_replication_[0] = 1;
+        mediator.piece_replication_.borrow_mut().insert(0, 1);
+//|         mediator.piece_replication_[1] = 1;
+        mediator.piece_replication_.borrow_mut().insert(1, 1);
+//|         mediator.piece_replication_[2] = 1;
+        mediator.piece_replication_.borrow_mut().insert(2, 1);
+//|         mediator.piece_replication_[3] = 1;
+        mediator.piece_replication_.borrow_mut().insert(3, 1);
+//|
+//|         // we initially only want the first 2 pieces
+//|         mediator.client_wants_piece_.insert(0);
+        mediator.client_wants_piece_.borrow_mut().insert(0);
+//|         mediator.client_wants_piece_.insert(1);
+        mediator.client_wants_piece_.borrow_mut().insert(1);
+//|
+//|         // allow the wishlist to build its cache
+//|         auto wishlist = Wishlist{ mediator };
+        let mut wishlist = Wishlist::new(&mut mediator);
+//|
+//|         // now we want the file that consists of piece 2 and piece 3 also
+//|         mediator.client_wants_piece_.insert(2);
+        mediator.client_wants_piece_.borrow_mut().insert(2);
+//|         mediator.client_wants_piece_.insert(3);
+        mediator.client_wants_piece_.borrow_mut().insert(3);
+//|         files_wanted_changed_.emit(nullptr, nullptr, 0, true);
+        this.files_wanted_changed_.emit((null_mut(), null(), 0, true));
+//|
+//|         // a candidate should be inserted into the wishlist for
+//|         // piece 2 and piece 3
+//|         return wishlist.next(n_wanted, PeerHasAllPieces);
+        return wishlist.next(n_wanted, &mut PeerMgrWishlistTest::PeerHasAllPieces);
+//|     };
+    };
+//|
+//|     // We should request all 4 pieces here.
+//|     // NB: when all other things are equal in the wishlist, pieces are
+//|     // picked at random so this test -could- pass even if there's a bug.
+//|     // So test several times to shake out any randomness
+//|     static auto constexpr NumRuns = 1000;
+    const NumRuns: i32 = 1000;
+//|     for (int run = 0; run < NumRuns; ++run)
+//|     {
+    { let mut run: i32 = 0; while run < NumRuns {
+//|         auto requested = tr_bitfield{ 400 };
+        let mut requested = tr_bitfield::new(400);
+//|         auto const spans = get_spans(400);
+        let spans = get_spans(400);
+//|         for (auto const& [begin, end] : spans)
+//|         {
+        for span in spans.iter() {
+// [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
+            let tr_block_span_t { begin, end } = *span;
+//|             requested.set_span(begin, end);
+            requested.set_span(begin, end, true);
+//|         }
+        }
+//|         EXPECT_EQ(400U, requested.count());
+        EXPECT_EQ!(400, requested.count());
+//|         EXPECT_NE(0U, requested.count(0, 100));
+        EXPECT_NE!(0, requested.count__2(0, 100));
+//|         EXPECT_NE(0U, requested.count(100, 200));
+        EXPECT_NE!(0, requested.count__2(100, 200));
+//|         EXPECT_NE(0U, requested.count(200, 300));
+        EXPECT_NE!(0, requested.count__2(200, 300));
+//|         EXPECT_NE(0U, requested.count(300, 400));
+        EXPECT_NE!(0, requested.count__2(300, 400));
+//|     }
+        run += 1;
+    } }
+//| }
+});
+//|
+//| TEST_F(PeerMgrWishlistTest, setFileWantedUpdatesCandidateListAddHad)
+//| {
+TEST_F!(PeerMgrWishlistTest, setFileWantedUpdatesCandidateListAddHad, |this| {
+//|     auto const get_spans = [this](size_t n_wanted)
+//|     {
+// [deviation: peer_mgr_wishlist_test.406]
+    let mut get_spans = |n_wanted: usize| {
+//|         auto mediator = MockMediator{ *this };
+        let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
+//|
+//|         // setup: four pieces
+//|         mediator.block_span_[0] = { 0, 100 };
+        mediator.block_span_.borrow_mut().insert(0, tr_block_span_t { begin: 0, end: 100 });
+//|         mediator.block_span_[1] = { 100, 200 };
+        mediator.block_span_.borrow_mut().insert(1, tr_block_span_t { begin: 100, end: 200 });
+//|         mediator.block_span_[2] = { 200, 300 };
+        mediator.block_span_.borrow_mut().insert(2, tr_block_span_t { begin: 200, end: 300 });
+//|         mediator.block_span_[3] = { 300, 400 };
+        mediator.block_span_.borrow_mut().insert(3, tr_block_span_t { begin: 300, end: 400 });
+//|
+//|         // we have pieces 2, 3
+//|         mediator.client_has_piece_.insert(2);
+        mediator.client_has_piece_.borrow_mut().insert(2);
+//|         mediator.client_has_piece_.insert(3);
+        mediator.client_has_piece_.borrow_mut().insert(3);
+//|
+//|         // peer has all pieces
+//|         mediator.piece_replication_[0] = 1;
+        mediator.piece_replication_.borrow_mut().insert(0, 1);
+//|         mediator.piece_replication_[1] = 1;
+        mediator.piece_replication_.borrow_mut().insert(1, 1);
+//|         mediator.piece_replication_[2] = 1;
+        mediator.piece_replication_.borrow_mut().insert(2, 1);
+//|         mediator.piece_replication_[3] = 1;
+        mediator.piece_replication_.borrow_mut().insert(3, 1);
+//|
+//|         // we initially wanted the first 2 pieces only
+//|         mediator.client_wants_piece_.insert(0);
+        mediator.client_wants_piece_.borrow_mut().insert(0);
+//|         mediator.client_wants_piece_.insert(1);
+        mediator.client_wants_piece_.borrow_mut().insert(1);
+//|
+//|         // allow the wishlist to build its cache
+//|         auto wishlist = Wishlist{ mediator };
+        let mut wishlist = Wishlist::new(&mut mediator);
+//|
+//|         // now we want piece 2 and piece 3
+//|         mediator.client_wants_piece_.insert(2);
+        mediator.client_wants_piece_.borrow_mut().insert(2);
+//|         mediator.client_wants_piece_.insert(3);
+        mediator.client_wants_piece_.borrow_mut().insert(3);
+//|         files_wanted_changed_.emit(nullptr, nullptr, 0, true);
+        this.files_wanted_changed_.emit((null_mut(), null(), 0, true));
+//|
+//|         // the candidate list should remain unchanged
+//|         return wishlist.next(n_wanted, PeerHasAllPieces);
+        return wishlist.next(n_wanted, &mut PeerMgrWishlistTest::PeerHasAllPieces);
+//|     };
+    };
+//|
+//|     // We should only request pieces 0, 1 here.
+//|     // NB: when all other things are equal in the wishlist, pieces are
+//|     // picked at random so this test -could- pass even if there's a bug.
+//|     // So test several times to shake out any randomness
+//|     static auto constexpr NumRuns = 1000;
+    const NumRuns: i32 = 1000;
+//|     for (int run = 0; run < NumRuns; ++run)
+//|     {
+    { let mut run: i32 = 0; while run < NumRuns {
+//|         auto requested = tr_bitfield{ 400 };
+        let mut requested = tr_bitfield::new(400);
+//|         auto const spans = get_spans(350);
+        let spans = get_spans(350);
+//|         for (auto const& [begin, end] : spans)
+//|         {
+        for span in spans.iter() {
+// [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
+            let tr_block_span_t { begin, end } = *span;
+//|             requested.set_span(begin, end);
+            requested.set_span(begin, end, true);
+//|         }
+        }
+//|         EXPECT_EQ(200U, requested.count());
+        EXPECT_EQ!(200, requested.count());
+//|         EXPECT_NE(0U, requested.count(0, 100));
+        EXPECT_NE!(0, requested.count__2(0, 100));
+//|         EXPECT_NE(0U, requested.count(100, 200));
+        EXPECT_NE!(0, requested.count__2(100, 200));
+//|         EXPECT_EQ(0U, requested.count(200, 300));
+        EXPECT_EQ!(0, requested.count__2(200, 300));
+//|         EXPECT_EQ(0U, requested.count(300, 400));
+        EXPECT_EQ!(0, requested.count__2(300, 400));
+//|     }
+        run += 1;
+    } }
+//| }
+});
+//|
