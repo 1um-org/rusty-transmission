@@ -15,7 +15,7 @@ Read PLAN.md, OPERATING_RULES.md, DECISIONS.md first. Branch `port`.
 |---|---|---|---|---|
 | A | C++ reference image + test run + pass list | sonnet | started | `docker/reference/`, `reference/` |
 | B | Survey re-run, include graph, waves, LEDGER.csv | sonnet | DONE 0b77476 (229 ledger rows; D-016/D-017) | `docs/survey-4.1.4.md`, `DEPGRAPH.md`, `LEDGER.csv`, `tools/depgraph/` |
-| C | RULEBOOK.md | sonnet | started | `RULEBOOK.md` |
+| C | RULEBOOK.md | sonnet | DONE ed46558 (example line-checked by COORD; D-018) | `RULEBOOK.md` |
 | D | Line checker + sample | haiku | DONE 35f35fc (25 tests; COORD re-verified samples) | `tools/line-check/` |
 | E1 | Dev image + libb64/wildmat/crcany sys crates | sonnet | DONE 0108273 | `docker/dev/`, `crates/tr-*-sys` |
 | E2 | libevent/openssl/curl sys | sonnet | DONE 12700a4 | |
