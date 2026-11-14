@@ -71,7 +71,10 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | T4e-2 | part peer_mgr_wishlist.cc.02 (cc:326-651) | haiku/low | done 3f9f674: 0 gaps, DEV 050 |
 | COORD | reassemble src/peer_mgr_wishlist.rs (line-check OK, 740 lines), parts deleted | — | done | |
 | BF4e | build-fix module + test, target 334/334 | haiku/low | BLOCKED b94ee1c (compiles) + handover d8067e8: hung test container holds lock (D-092) (166k) |
-| BF4e-2 | continue BF4e from handover, alt target dir linux2 + cargo2.lock (D-092) | haiku/low | in flight | docs/phase2/w4-build/BF4e.md | |
+| BF4e-2 | continue BF4e from handover, alt target dir linux2 + cargo2.lock (D-092) | haiku/low | done 124cf43 (code 3020ab9): CI PASSED, 511/0/9, 334/334/0/0, line-check OK |
+| R4e-1 | review peer_mgr_wishlist.rs + BF hunks | haiku/low | in flight | R4e-1.md |
+| R4e-2 | review test 1-1327 | haiku/low | in flight | R4e-2.md |
+| R4e-3 | review test 1328-2625 + BF test hunks | haiku/low | in flight | R4e-3.md | docs/phase2/w4-build/BF4e.md | |
 | TT4e-2 | test part 02 (455-879) | haiku/low | done 6678996: 7 TEST_F, 10 gaps, DEV _test.200-205; flag set_span u32/usize |
 | TT4e-3 | test part 03 (880-1327) | haiku/low | done d6cca17: 7 TEST_F, 11 gaps, DEV _test.300 (left uncommitted in DEVIATIONS.md; COORD commits per D-066) |
 | TT4e-4 | test part 04 (1328-1788) | haiku/low | done a8a8ff8: 8 TEST_F, 9 gaps, DEV _test.400-406 |

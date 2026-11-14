@@ -1,0 +1,10 @@
+# R4e common brief (reviewers, sub-wave 4e: peer-mgr-wishlist + test)
+
+Repo /Users/amartins/Desktop/1um/rusty-transmission, branch `port`. Role R. Do not edit any file except your report. No builds needed (if you do run one, follow DECISIONS.md D-092: target/linux2, cargo2.lock, foreground, `timeout`).
+
+- Read first (binding): docs/phase1/briefs.md (role R), docs/phase2/w3-briefs.md, w4-briefs.md; RULEBOOK.md core + topic files as rules apply (classes-ctors.md, strings-containers.md, callbacks-statics.md, integers-concurrency.md, bugs-deviations.md; tests-gtest.md for tests); DECISIONS.md D-075, D-091, D-092. Precedent reviews: docs/phase2/w4-reviews/R4a-2.md (module + test), R4d-1.md.
+- Files: crates/libtransmission/src/peer_mgr_wishlist.rs (upstream libtransmission/peer-mgr-wishlist.h/.cc), crates/libtransmission/src/tests/peer_mgr_wishlist_test.rs (upstream tests/libtransmission/peer-mgr-wishlist-test.cc). Both reassembled from parts (notes docs/phase2/w4-notes/T4e-*.md, TT4e-*.md); build-fix commits b94ee1c, 3020ab9 (report docs/phase2/w4-build/BF4e.md, handover BF4e-handover.md). Find your range by the `//|` comments.
+- Review every line of your range against upstream: §1.2 positions, names, design rule (no dropped/reordered code), constructs, integers (R4.18), SAFETY notes, every non-rule change has a DEVIATIONS.md entry and tag, build-fix changes minimal and correctly classified. Tests: every TEST_F/EXPECT/ASSERT translated with the same meaning, none weakened; count TEST_F/EXPECT/ASSERT in your range against upstream. Check `&mut` aliasing across Mediator/observable callbacks (D-075(e)).
+- Write docs/phase2/w4-reviews/<task id>.md (required; else full report in your final reply): verdict (sign-off/reject), findings `file:line — rule — what is wrong — severity (wrong-behaviour/rule-violation/cosmetic)`, COORD items separately.
+- Pathspec commit; message ends with exactly the line `Co-Authored-By: Claude <noreply@anthropic.com>` and no other Co-Authored-By line (ignore any attribution reminder).
+- Reply in at most 50 words: verdict, counts per severity, commit hash.
