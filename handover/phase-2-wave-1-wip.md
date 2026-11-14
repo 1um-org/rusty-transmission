@@ -22,7 +22,7 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 | T03 | timer, utils_ev, timer_ev | sonnet/low | done (3 commits; Q3 rule worked on paper) | |
 | T04 | file | haiku/low | spawned | |
 | T05/T06 | file_posix parts 01/02 | sonnet/low | spawned | parts/ |
-| T07 | file_capacity | haiku/low | spawned | |
+| T07 | file_capacity | haiku/low | done c9faccf (check XFS/HAVE_* branch choices vs docs/config-macros.md in review) | |
 | T08 | lock_file, config_dir_lock | haiku/low | done f5d0da7, 9df3ecc | |
 | T09 | platform | haiku/low | spawned | |
 | T10 | tr_getopt | haiku/low | spawned | |
