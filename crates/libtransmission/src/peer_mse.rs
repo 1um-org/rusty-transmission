@@ -1,0 +1,510 @@
+use crate::*;
+//@ upstream: libtransmission/peer-mse.h
+//| // This file Copyright © Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| // NB: crypto-test-ref.h needs this, so use it instead of #pragma once
+//| #ifndef TR_ENCRYPTION_H
+// [no-equivalent: include guard]
+//| #define TR_ENCRYPTION_H
+// [no-equivalent: include guard]
+//|
+//| #ifndef __TRANSMISSION__
+// [no-equivalent: include restriction]
+//| #error only libtransmission should #include this header.
+// [no-equivalent: include restriction]
+//| #endif
+// [no-equivalent: include restriction]
+//|
+//| #include <algorithm> // for std::copy_n()
+// [no-equivalent: #include of C++ standard library]
+//| #include <array>
+// [no-equivalent: #include of C++ standard library]
+//| #include <cstddef> // size_t, std::byte
+// [no-equivalent: #include of C++ standard library]
+//| #include <cstdint> // uint8_t
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #include "libtransmission/tr-macros.h" // tr_sha1_digest_t
+use crate::tr_macros::*;
+//| #include "libtransmission/tr-arc4.h"
+use crate::tr_arc4::*;
+use std::os::raw::c_void;
+//|
+//| // Spec: https://wiki.vuze.com/w/Message_Stream_Encryption
+//| namespace tr_message_stream_encryption
+// [no-equivalent: namespace flattened]
+//| {
+//|
+//| /**
+//|  * Holds state for the Diffie-Hellman key exchange that takes place
+//|  * during encrypted peer handshakes
+//|  */
+//| class DH
+//| {
+//| public:
+// [no-equivalent: access specifier]
+//|     // MSE spec: "Minimum length [for the private key] is 128 bit.
+//|     // Anything beyond 180 bit is not believed to add any further
+//|     // security and only increases the necessary calculation time.
+//|     // You should use a length of 160bits whenever possible[.]"
+//|     static auto constexpr PrivateKeySize = size_t{ 20 };
+impl DH {
+    pub const PrivateKeySize: usize = 20;
+}
+//|
+//|     // MSE spec: "P, S [the shared secret], Ya and Yb
+//|     // [the public keys] are 768bits long[.]"
+//|     static auto constexpr KeySize = size_t{ 96 };
+impl DH {
+    pub const KeySize: usize = 96;
+}
+//|
+//|     // big-endian byte arrays holding the keys and shared secret.
+//|     // MSE spec: "The entire handshake is in big-endian."
+//|     using private_key_bigend_t = std::array<std::byte, PrivateKeySize>;
+pub type DH__private_key_bigend_t = [u8; DH::PrivateKeySize];
+//|     using key_bigend_t = std::array<std::byte, KeySize>;
+pub type DH__key_bigend_t = [u8; DH::KeySize];
+//|
+//|     // In actual code, a private key is randomly generated.
+//|     // Providing a predefined one is useful for reproducible unit tests.
+//|     constexpr explicit DH(private_key_bigend_t const& private_key) noexcept
+//|         : private_key_{ private_key }
+//|     {
+impl DH {
+    pub fn new(private_key: &DH__private_key_bigend_t) -> Self {
+        let mut this = Self { private_key_: *private_key, public_key_: [0; DH::KeySize], secret_: [0; DH::KeySize] };
+//|     }
+        this
+    }
+}
+//|
+//|     // Returns our own public key to be shared with a peer.
+//|     [[nodiscard]] key_bigend_t publicKey() noexcept;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     // Compute the shared secret from our private key and the peer's public key.
+//|     void setPeerPublicKey(key_bigend_t const& peer_public_key);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     // Returns the shared secret.
+//|     [[nodiscard]] constexpr auto const& secret() const noexcept
+//|     {
+impl DH {
+    #[must_use]
+    pub fn secret(&self) -> &DH__key_bigend_t {
+//|         return secret_;
+        return &self.secret_;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] static private_key_bigend_t randomPrivateKey() noexcept;
+// [no-equivalent: declaration; definition in source section]
+//|
+//| private:
+// [no-equivalent: access specifier]
+//|     private_key_bigend_t private_key_ = {};
+// [no-equivalent: field; see struct DH below]
+//|     key_bigend_t public_key_ = {};
+// [no-equivalent: field; see struct DH below]
+//|     key_bigend_t secret_ = {};
+// [no-equivalent: field; see struct DH below]
+//| };
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct DH {
+    private_key_: DH__private_key_bigend_t,
+    public_key_: DH__key_bigend_t,
+    secret_: DH__key_bigend_t,
+}
+//|
+//| // --- arc4 encryption for both incoming and outgoing stream
+//| class Filter
+//| {
+//| public:
+// [no-equivalent: access specifier]
+//|     void decrypt_init(bool is_incoming, DH const& dh, tr_sha1_digest_t const& info_hash);
+// [no-equivalent: declaration; definition in source section]
+//|     constexpr void decrypt_disable() noexcept
+//|     {
+impl Filter {
+    pub fn decrypt_disable(&mut self) {
+//|         dec_active_ = false;
+        self.dec_active_ = false;
+//|     }
+    }
+}
+//|
+//|     template<typename T>
+//|     constexpr void decrypt(T const* buf_in, size_t buf_len, T* buf_out) noexcept
+//|     {
+impl Filter {
+    pub fn decrypt<T>(&mut self, buf_in: *const T, buf_len: usize, buf_out: *mut T) {
+//|         process(buf_in, buf_len, buf_out, dec_active_, dec_key_);
+        Filter::process(buf_in, buf_len, buf_out, self.dec_active_, &mut self.dec_key_);
+//|     }
+    }
+}
+//|
+//|     void encrypt_init(bool is_incoming, DH const& dh, tr_sha1_digest_t const& info_hash);
+// [no-equivalent: declaration; definition in source section]
+//|     constexpr void encrypt_disable() noexcept
+//|     {
+impl Filter {
+    pub fn encrypt_disable(&mut self) {
+//|         enc_active_ = false;
+        self.enc_active_ = false;
+//|     }
+    }
+}
+//|
+//|     template<typename T>
+//|     constexpr void encrypt(T const* buf_in, size_t buf_len, T* buf_out) noexcept
+//|     {
+impl Filter {
+    pub fn encrypt<T>(&mut self, buf_in: *const T, buf_len: usize, buf_out: *mut T) {
+//|         process(buf_in, buf_len, buf_out, enc_active_, enc_key_);
+        Filter::process(buf_in, buf_len, buf_out, self.enc_active_, &mut self.enc_key_);
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto is_active() const noexcept
+//|     {
+impl Filter {
+    #[must_use]
+    pub fn is_active(&self) -> bool {
+//|         return dec_active_ || enc_active_;
+        return self.dec_active_ || self.enc_active_;
+//|     }
+    }
+}
+//|
+//| private:
+// [no-equivalent: access specifier]
+//|     template<typename T>
+//|     static constexpr void process(T const* buf_in, size_t buf_len, T* buf_out, bool active, tr_arc4& arc4) noexcept
+//|     {
+impl Filter {
+    fn process<T>(buf_in: *const T, buf_len: usize, buf_out: *mut T, active: bool, arc4: &mut tr_arc4) {
+//|         if (buf_in == nullptr || buf_out == nullptr)
+//|         {
+        if buf_in.is_null() || buf_out.is_null() {
+//|             skip(buf_len, active, arc4);
+            Filter::skip(buf_len, active, arc4);
+//|         }
+//|         else if (active)
+//|         {
+        } else if active {
+//|             arc4.process(reinterpret_cast<uint8_t const*>(buf_in), buf_len, reinterpret_cast<uint8_t*>(buf_out));
+            arc4.process(buf_in as *const u8, buf_len, buf_out as *mut u8);
+//|         }
+//|         else if (buf_in != buf_out)
+//|         {
+        } else if buf_in != (buf_out as *const T) {
+//|             std::copy_n(buf_in, buf_len, buf_out);
+            // SAFETY: buf_in and buf_out each address buf_len elements and are distinct buffers, as std::copy_n requires upstream.
+            unsafe { std::ptr::copy_nonoverlapping(buf_in, buf_out, buf_len); }
+//|         }
+        }
+//|     }
+    }
+}
+//|
+//|     static constexpr void skip(size_t len, bool active, tr_arc4& arc4)
+//|     {
+impl Filter {
+    fn skip(len: usize, active: bool, arc4: &mut tr_arc4) {
+//|         if (active)
+//|         {
+        if active {
+//|             arc4.discard(len);
+            arc4.discard(len);
+//|         }
+        }
+//|     }
+    }
+}
+//|
+//|     tr_arc4 dec_key_;
+// [no-equivalent: field; see struct Filter below]
+//|     tr_arc4 enc_key_;
+// [no-equivalent: field; see struct Filter below]
+//|     bool dec_active_ = false;
+// [no-equivalent: field; see struct Filter below]
+//|     bool enc_active_ = false;
+// [no-equivalent: field; see struct Filter below]
+//| };
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct Filter {
+    dec_key_: tr_arc4,
+    enc_key_: tr_arc4,
+    dec_active_: bool,
+    enc_active_: bool,
+}
+// [gap: implicit default constructor of Filter; glue Default impl (R4.8 covers only declared constructors)]
+impl Default for Filter {
+    fn default() -> Self {
+        Self { dec_key_: tr_arc4::new(), enc_key_: tr_arc4::new(), dec_active_: false, enc_active_: false }
+    }
+}
+//|
+//| } // namespace tr_message_stream_encryption
+// [no-equivalent: namespace flattened]
+//|
+//| #endif // TR_ENCRYPTION_H
+// [no-equivalent: include guard]
+
+//@ upstream: libtransmission/peer-mse.cc
+//| // This file Copyright © Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #include <array>
+// [no-equivalent: #include of C++ standard library]
+//| #include <cstddef> // std::byte
+// [no-equivalent: #include of C++ standard library]
+//| #include <cstdint>
+// [no-equivalent: #include of C++ standard library]
+//| #include <limits> // std::numeric_limits
+// [no-equivalent: #include of C++ standard library]
+//| #include <string_view>
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #include <math/wide_integer/uintwide_t.h>
+// [no-equivalent: replaced library wide-integer]
+use crate::shim::wide::*;
+use crate::shim::Global;
+//|
+//| #include "libtransmission/crypto-utils.h" // tr_sha1
+use crate::crypto_utils::*;
+//| #include "libtransmission/peer-mse.h"
+// [no-equivalent: header of this module is in the same file]
+//| #include "libtransmission/tr-arc4.h"
+use crate::tr_arc4::*;
+//| #include "libtransmission/tr-assert.h"
+use crate::tr_assert::*;
+//| #include "libtransmission/tr-macros.h" // tr_sha1_digest_t
+use crate::tr_macros::*;
+//|
+//| // workaround bug in GCC < 10.4
+//| // https://gcc.gnu.org/bugzilla/show_bug.cgi?id=99859
+//| #if __GNUC__ < 10 || (__GNUC__ == 10 && __GNUC_MINOR__ < 4)
+// [no-equivalent: preprocessor directive]
+// [no-equivalent-block: inactive configuration (__GNUC__)]
+//| #define PRIME_CONSTEXPR const
+//| #else
+// [no-equivalent: preprocessor directive]
+//| #define PRIME_CONSTEXPR constexpr
+// [no-equivalent: C++ language-version macro]
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//| using namespace std::literals;
+// [no-equivalent: using-directive]
+//|
+//| namespace
+// [no-equivalent: anonymous namespace; items are private]
+//| {
+//| namespace wi
+//| {
+mod wi {
+    use super::*;
+//| // clang-format off: compatibility with #ifdef
+//| using key_t = math::wide_integer::uintwide_t<
+//|     tr_message_stream_encryption::DH::KeySize * std::numeric_limits<unsigned char>::digits
+//| #ifdef WIDE_INTEGER_HAS_LIMB_TYPE_UINT64
+// [no-equivalent: preprocessor directive]
+//|     , uint64_t
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|     >;
+// [deviation: peer_mse.001]
+pub type key_t = UintWide<{ DH::KeySize.wrapping_mul(u8::BITS as usize) }>;
+//| // clang-format on
+//|
+//| using private_key_t = math::wide_integer::uintwide_t<
+//|     tr_message_stream_encryption::DH::PrivateKeySize * std::numeric_limits<unsigned char>::digits>;
+// [deviation: peer_mse.002]
+pub type private_key_t = UintWide<{ DH::PrivateKeySize.wrapping_mul(u8::BITS as usize) }>;
+//|
+//| template<typename UIntWide>
+//| auto import_bits(std::array<std::byte, UIntWide::my_width2 / std::numeric_limits<uint8_t>::digits> const& bigend_bin)
+//| {
+// [deviation: peer_mse.003]
+pub fn import_bits<const BITS: usize>(bigend_bin: &[u8]) -> UintWide<BITS> {
+//|     auto ret = UIntWide{};
+    let mut ret = UintWide::<BITS>::default();
+//|     static_assert(sizeof(UIntWide) == sizeof(bigend_bin));
+// [no-equivalent: static_assert]
+//|
+//|     for (auto const walk : bigend_bin)
+//|     {
+    for walk in bigend_bin.iter().copied() {
+//|         ret <<= 8;
+        ret <<= 8usize;
+//|         ret += static_cast<uint8_t>(walk);
+        ret += walk;
+//|     }
+    }
+//|
+//|     return ret;
+    return ret;
+//| }
+}
+//|
+//| template<typename UIntWide>
+//| auto export_bits(UIntWide i)
+//| {
+// [deviation: peer_mse.004]
+pub fn export_bits<const BITS: usize, const N: usize>(mut i: UintWide<BITS>) -> [u8; N] {
+//|     auto ret = std::array<std::byte, UIntWide::my_width2 / std::numeric_limits<uint8_t>::digits>{};
+    let mut ret: [u8; N] = [0; N];
+//|
+//|     for (auto walk = std::rbegin(ret), end = std::rend(ret); walk != end; ++walk)
+//|     {
+    {
+        let mut walk: usize = 0;
+        let end: usize = ret.len();
+        while walk != end {
+//|         *walk = std::byte(static_cast<uint8_t>(i & 0xFF));
+            let __idx: usize = ret.len().wrapping_sub(1).wrapping_sub(walk);
+            ret[__idx] = (&i & 0xFF).as_u8();
+//|         i >>= 8;
+            i >>= 8usize;
+//|     }
+            walk = walk.wrapping_add(1);
+        }
+    }
+//|
+//|     return ret;
+    return ret;
+//| }
+}
+//|
+//| auto constexpr Generator = wi::key_t{ 2U };
+// [deviation: peer_mse.005]
+pub static Generator: Global<key_t> = Global::new(|| key_t::from_u64(2));
+//| // NOLINTBEGIN(readability-identifier-naming)
+//| auto PRIME_CONSTEXPR Prime = wi::key_t{
+//|     "0xFFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B302B0A6DF25F14374FE1356D6D51C245E485B576625E7EC6F44C42E9A63A36210000000000090563"
+//| };
+// [deviation: peer_mse.006]
+pub static Prime: Global<key_t> = Global::new(|| key_t::from_hex_str("0xFFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B302B0A6DF25F14374FE1356D6D51C245E485B576625E7EC6F44C42E9A63A36210000000000090563"));
+//| // NOLINTEND(readability-identifier-naming)
+//|
+//| } // namespace wi
+}
+//| } // namespace
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| namespace tr_message_stream_encryption
+// [no-equivalent: namespace flattened]
+//| {
+//|
+//| // --- DH
+//|
+//| [[nodiscard]] DH::private_key_bigend_t DH::randomPrivateKey() noexcept
+//| {
+impl DH {
+    #[must_use]
+    pub fn randomPrivateKey() -> DH__private_key_bigend_t {
+//|     return tr_rand_obj<DH::private_key_bigend_t>();
+        return tr_rand_obj::<DH__private_key_bigend_t>();
+//| }
+    }
+}
+//|
+//| DH::key_bigend_t DH::publicKey() noexcept
+//| {
+impl DH {
+    pub fn publicKey(&mut self) -> DH__key_bigend_t {
+//|     if (public_key_ == key_bigend_t{})
+//|     {
+        if self.public_key_ == [0; DH::KeySize] {
+//|         auto const private_key_wi = wi::import_bits<wi::private_key_t>(private_key_);
+            let private_key_wi = wi::import_bits::<{ wi::private_key_t::my_width2 }>(&self.private_key_);
+//|         auto const public_key_wi = math::wide_integer::powm(wi::Generator, private_key_wi, wi::Prime);
+            // [deviation: peer_mse.007]
+            // SAFETY: Generator and Prime are only ever read after their initialisation, as upstream treats them as constants.
+            let public_key_wi = unsafe { powm(wi::Generator.get(), &private_key_wi, wi::Prime.get()) };
+//|         public_key_ = wi::export_bits(public_key_wi);
+            self.public_key_ = wi::export_bits(public_key_wi);
+//|     }
+        }
+//|
+//|     return public_key_;
+        return self.public_key_;
+//| }
+    }
+}
+//|
+//| void DH::setPeerPublicKey(key_bigend_t const& peer_public_key)
+//| {
+impl DH {
+    pub fn setPeerPublicKey(&mut self, peer_public_key: &DH__key_bigend_t) {
+//|     auto const secret = math::wide_integer::powm(
+//|         wi::import_bits<wi::key_t>(peer_public_key),
+//|         wi::import_bits<wi::private_key_t>(private_key_),
+//|         wi::Prime);
+        // [deviation: peer_mse.008]
+        // SAFETY: Prime is only ever read after its initialisation, as upstream treats it as a constant.
+        let secret = unsafe {
+            powm(
+                &wi::import_bits::<{ wi::key_t::my_width2 }>(peer_public_key),
+                &wi::import_bits::<{ wi::private_key_t::my_width2 }>(&self.private_key_),
+                wi::Prime.get(),
+            )
+        };
+//|     secret_ = wi::export_bits(secret);
+        self.secret_ = wi::export_bits(secret);
+//| }
+    }
+}
+//|
+//| // --- Filter
+//|
+//| void Filter::decrypt_init(bool is_incoming, DH const& dh, tr_sha1_digest_t const& info_hash)
+//| {
+impl Filter {
+    pub fn decrypt_init(&mut self, is_incoming: bool, dh: &DH, info_hash: &tr_sha1_digest_t) {
+//|     auto const key = is_incoming ? "keyA"sv : "keyB"sv;
+        let key = if is_incoming { sv!("keyA") } else { sv!("keyB") };
+//|     auto const buf = tr_sha1::digest(key, dh.secret(), info_hash);
+        let buf = tr_sha1::digest((key, dh.secret(), info_hash));
+//|     dec_active_ = true;
+        self.dec_active_ = true;
+//|     dec_key_.init(std::data(buf), std::size(buf));
+        self.dec_key_.init(buf.as_ptr() as *const c_void, buf.len());
+//|     dec_key_.discard(1024);
+        self.dec_key_.discard(1024);
+//| }
+    }
+}
+//|
+//| void Filter::encrypt_init(bool is_incoming, DH const& dh, tr_sha1_digest_t const& info_hash)
+//| {
+impl Filter {
+    pub fn encrypt_init(&mut self, is_incoming: bool, dh: &DH, info_hash: &tr_sha1_digest_t) {
+//|     auto const key = is_incoming ? "keyB"sv : "keyA"sv;
+        let key = if is_incoming { sv!("keyB") } else { sv!("keyA") };
+//|     auto const buf = tr_sha1::digest(key, dh.secret(), info_hash);
+        let buf = tr_sha1::digest((key, dh.secret(), info_hash));
+//|     enc_active_ = true;
+        self.enc_active_ = true;
+//|     enc_key_.init(std::data(buf), std::size(buf));
+        self.enc_key_.init(buf.as_ptr() as *const c_void, buf.len());
+//|     enc_key_.discard(1024);
+        self.enc_key_.discard(1024);
+//| }
+    }
+}
+//|
+//| } // namespace tr_message_stream_encryption
+// [no-equivalent: namespace flattened]
