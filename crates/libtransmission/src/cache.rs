@@ -1,5 +1,4 @@
 use crate::*;
-use std::cell::Cell;
 //@ upstream: libtransmission/cache.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -85,8 +84,8 @@ pub type Cache__Key = (tr_torrent_id_t, tr_block_index_t);
 #[repr(C)]
 #[derive(Debug)]
 pub struct Cache__CacheBlock {
-    key: Cache__Key,
-    buf: Option<Box<Cache__BlockData>>,
+    pub key: Cache__Key,
+    pub buf: Option<Box<Cache__BlockData>>,
 }
 //|
 //|     using Blocks = std::vector<CacheBlock>;
@@ -122,7 +121,7 @@ pub type Cache__CIter = usize;
 //|     [[nodiscard]] static constexpr size_t get_max_blocks(Memory const max_size) noexcept
 //|     {
 impl Cache {
-pub fn get_max_blocks(max_size: Cache__Memory) -> usize {
+fn get_max_blocks(max_size: Cache__Memory) -> usize {
 //|         return max_size.base_quantity() / tr_block_info::BlockSize;
 return (max_size.base_quantity() / (tr_block_info::BlockSize as u64)) as usize;
 //|     }
@@ -174,10 +173,11 @@ impl Cache {
 pub const CompareCacheBlockByKey: Cache__CompareCacheBlockByKey = Cache__CompareCacheBlockByKey;
 }
 //| };
+use std::cell::Cell;
 // [gap: mutable members are Cell; the const member functions update them]
 #[repr(C)]
 pub struct Cache {
-    torrents_: *const tr_torrents,
+    torrents_: *mut tr_torrents,
     blocks_: Cache__Blocks,
     max_blocks_: usize,
     disk_writes_: Cell<usize>,
@@ -235,7 +235,7 @@ use crate::tr_assert::*;
 //| Cache::Key Cache::make_key(tr_torrent const& tor, tr_block_info::Location const loc) noexcept
 //| {
 impl Cache {
-pub fn make_key(tor: &tr_torrent, loc: tr_block_info__Location) -> Cache__Key {
+fn make_key(tor: &tr_torrent, loc: tr_block_info__Location) -> Cache__Key {
 //|     return std::make_pair(tor.id(), loc.block);
 return (tor.id(), loc.block);
 //| }
@@ -244,8 +244,8 @@ return (tor.id(), loc.block);
 //| Cache::CIter Cache::find_span_end(CIter const& span_begin, CIter const& end) noexcept
 //| {
 impl Cache {
-// [gap: static member reads blocks_; the block array is passed as the first argument]
-pub fn find_span_end(blocks: &[Cache__CacheBlock], span_begin: &usize, end: &usize) -> usize {
+// [gap: static member; it reads elements through CIter indices, so the block array is the first argument (R4.15)]
+fn find_span_end(blocks: &[Cache__CacheBlock], span_begin: &usize, end: &usize) -> usize {
 //|     static constexpr auto NotAdjacent = [](CacheBlock const& block1, CacheBlock const& block2)
 //|     {
 let NotAdjacent = |block1: &Cache__CacheBlock, block2: &Cache__CacheBlock| -> bool {
@@ -275,8 +275,8 @@ return if span_end == *end { *end } else { span_end + 1 };
 //| std::pair<Cache::CIter, Cache::CIter> Cache::find_biggest_span(CIter const& begin, CIter const& end) noexcept
 //| {
 impl Cache {
-// [gap: static member reads blocks_; the block array is passed as the first argument]
-pub fn find_biggest_span(blocks: &[Cache__CacheBlock], begin: &usize, end: &usize) -> (usize, usize) {
+// [gap: static member; it reads elements through CIter indices, so the block array is the first argument (R4.15)]
+fn find_biggest_span(blocks: &[Cache__CacheBlock], begin: &usize, end: &usize) -> (usize, usize) {
 //|     auto biggest_begin = begin;
 let mut biggest_begin: usize = *begin;
 //|     auto biggest_end = begin;
@@ -315,7 +315,7 @@ return (biggest_begin, biggest_end);
 //| int Cache::write_contiguous(CIter const& begin, CIter const& end) const
 //| {
 impl Cache {
-pub fn write_contiguous(&self, begin: &usize, end: &usize) -> i32 {
+fn write_contiguous(&self, begin: &usize, end: &usize) -> i32 {
 //|     // The most common case without an extra data copy.
 //|     auto const* out = std::data(*begin->buf);
 let mut out: *const u8 = self.blocks_[*begin].buf.as_deref().unwrap().as_ptr();
@@ -421,8 +421,9 @@ return self.cache_trim();
 //|     , max_blocks_{ get_max_blocks(max_size) }
 //| {
 impl Cache {
-pub fn new(torrents: &tr_torrents, max_size: Cache__Memory) -> Self {
-let mut this = Self { torrents_: torrents as *const tr_torrents, blocks_: Vec::new(), max_blocks_: Cache::get_max_blocks(max_size), disk_writes_: Cell::new(0), disk_write_bytes_: Cell::new(0), cache_writes_: Cell::new(0), cache_write_bytes_: Cell::new(0) };
+// [deviation: cache.004]
+pub fn new(torrents: &mut tr_torrents, max_size: Cache__Memory) -> Self {
+let mut this = Self { torrents_: torrents as *mut tr_torrents, blocks_: Vec::new(), max_blocks_: Cache::get_max_blocks(max_size), disk_writes_: Cell::new(0), disk_write_bytes_: Cell::new(0), cache_writes_: Cell::new(0), cache_write_bytes_: Cell::new(0) };
 //| }
 this } }
 //|
@@ -445,15 +446,18 @@ TR_ASSERT!(self.blocks_.is_empty());
 // SAFETY: torrents_ points to the torrent registry that outlives this cache, as upstream.
 let tor: *mut tr_torrent = unsafe { (*self.torrents_).get(tor_id) };
 //|         return tor == nullptr ? EINVAL : tr_ioWrite(*tor, tor->block_loc(block), std::size(*writeme), std::data(*writeme));
+return if tor.is_null() { libc::EINVAL } else {
+// SAFETY: tor is live when non-null, as checked above.
+let loc = unsafe { (*tor).block_loc(block) };
 // SAFETY: tor is live when non-null, and writeme is the caller's block buffer.
-return if tor.is_null() { libc::EINVAL } else { let loc = unsafe { (*tor).block_loc(block) }; tr_ioWrite(unsafe { &mut *tor }, &loc, writeme.as_ref().unwrap().len(), writeme.as_ref().unwrap().as_ptr()) };
+let tor_ref = unsafe { &mut *tor };
+tr_ioWrite(tor_ref, &loc, writeme.as_ref().unwrap().len(), writeme.as_ref().unwrap().as_ptr()) };
 //|     }
 }
 //|
 //|     auto const key = Key{ tor_id, block };
 let key: Cache__Key = (tor_id, block);
 //|     auto iter = std::lower_bound(std::begin(blocks_), std::end(blocks_), key, CompareCacheBlockByKey);
-// [gap: stl lower_bound; partition_point over the block array]
 let mut iter: usize = self.blocks_.partition_point(|e| Cache::CompareCacheBlockByKey.operator_call__2(e, &key));
 //|     if (iter == std::end(blocks_) || iter->key != key)
 //|     {
@@ -481,7 +485,7 @@ return self.cache_trim();
 //| Cache::CIter Cache::get_block(tr_torrent const& tor, tr_block_info::Location const& loc) noexcept
 //| {
 impl Cache {
-pub fn get_block(&mut self, tor: &tr_torrent, loc: &tr_block_info__Location) -> usize {
+fn get_block(&mut self, tor: &tr_torrent, loc: &tr_block_info__Location) -> usize {
 //|     if (auto const [begin, end] = std::equal_range(
 //|             std::begin(blocks_),
 //|             std::end(blocks_),
@@ -490,7 +494,6 @@ pub fn get_block(&mut self, tor: &tr_torrent, loc: &tr_block_info__Location) -> 
 //|         begin < end)
 //|     {
 {
-// [gap: stl equal_range; two partition_point calls over the block array]
 let key: Cache__Key = Cache::make_key(tor, loc.clone());
 let begin: usize = self.blocks_.partition_point(|e| Cache::CompareCacheBlockByKey.operator_call__2(e, &key));
 let end: usize = self.blocks_.partition_point(|e| !Cache::CompareCacheBlockByKey.operator_call(&key, e));
@@ -530,7 +533,7 @@ return tr_ioRead(tor, loc, len, setme);
 //| int Cache::flush_span(CIter const& begin, CIter const& end)
 //| {
 impl Cache {
-pub fn flush_span(&mut self, begin: &usize, end: &usize) -> i32 {
+fn flush_span(&mut self, begin: &usize, end: &usize) -> i32 {
 //|     for (auto span_begin = begin; span_begin < end;)
 //|     {
 { let mut span_begin: usize = *begin; while span_begin < *end {
@@ -564,6 +567,7 @@ pub fn flush_file(&mut self, tor: &tr_torrent, file: tr_file_index_t) -> i32 {
 //|     auto const tor_id = tor.id();
 let tor_id: tr_torrent_id_t = tor.id();
 //|     auto const [block_begin, block_end] = tor.block_span_for_file(file);
+// [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
 let tr_block_span_t { begin: block_begin, end: block_end } = tor.block_span_for_file(file);
 //|
 //|     return flush_span(
@@ -591,7 +595,7 @@ return self.flush_span(&lo, &hi);
 //| int Cache::flush_biggest()
 //| {
 impl Cache {
-pub fn flush_biggest(&mut self) -> i32 {
+fn flush_biggest(&mut self) -> i32 {
 //|     auto const [begin, end] = find_biggest_span(std::begin(blocks_), std::end(blocks_));
 let (begin, end) = Cache::find_biggest_span(&self.blocks_, &0usize, &self.blocks_.len());
 //|
@@ -621,7 +625,7 @@ return 0;
 //| int Cache::cache_trim()
 //| {
 impl Cache {
-pub fn cache_trim(&mut self) -> i32 {
+fn cache_trim(&mut self) -> i32 {
 //|     while (std::size(blocks_) > max_blocks_)
 //|     {
 while self.blocks_.len() > self.max_blocks_ {

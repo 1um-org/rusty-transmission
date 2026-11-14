@@ -1,5 +1,4 @@
 use crate::*;
-use std::ffi::c_void;
 //@ upstream: libtransmission/verify.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -258,16 +257,17 @@ pub struct tr_verify_worker {
 // [no-equivalent: #include of C++ standard library]
 //| #include <vector>
 // [no-equivalent: #include of C++ standard library]
+use std::ffi::c_void;
 //|
 //| #include "libtransmission/transmission.h"
-use crate::transmission::*;
+// [no-equivalent: already imported]
 //|
 //| #include "libtransmission/crypto-utils.h"
 use crate::crypto_utils::*;
 //| #include "libtransmission/file.h"
 use crate::file::*;
 //| #include "libtransmission/tr-macros.h"
-use crate::tr_macros::*;
+// [no-equivalent: already imported]
 //| #include "libtransmission/verify.h"
 // [no-equivalent: header of this module is in the same file]
 //|
@@ -280,7 +280,7 @@ use crate::tr_macros::*;
 // [no-equivalent: namespace flattened]
 //| [[nodiscard]] auto current_time_secs()
 //| {
-// [gap: std::chrono::time_point_cast; no shim equivalent]
+// [gap: std::chrono::time_point_cast; shim has no time_point_cast, the cast is duration_cast wrapped in shim::time_point (verify.001)]
 fn current_time_secs() -> shim::time_point<shim::steady_clock> {
 //|     return std::chrono::time_point_cast<std::chrono::seconds>(std::chrono::steady_clock::now());
     // [deviation: verify.001]
@@ -296,7 +296,7 @@ fn current_time_secs() -> shim::time_point<shim::steady_clock> {
 //|     std::chrono::milliseconds const sleep_per_seconds_during_verify)
 //| {
 impl tr_verify_worker {
-    pub fn verify_torrent(
+    fn verify_torrent(
         verify_mediator: &mut dyn tr_verify_worker__Mediator,
         abort_flag: &std::sync::atomic::AtomicBool,
         sleep_per_seconds_during_verify: shim::milliseconds,
@@ -324,13 +324,13 @@ impl tr_verify_worker {
         let mut last_slept_at = current_time_secs();
 //|
 //|     auto const& metainfo = verify_mediator.metainfo();
-        // SAFETY: the mediator owns the metainfo for the whole verification, as in upstream
-        let metainfo = unsafe { &*(verify_mediator.metainfo() as *const tr_torrent_metainfo) };
 //|     while (!abort_flag && piece < metainfo.piece_count())
 //|     {
-        while !abort_flag.load(std::sync::atomic::Ordering::SeqCst) && piece < metainfo.piece_count() {
+        // [deviation: verify.002]
+        while !abort_flag.load(std::sync::atomic::Ordering::SeqCst) && piece < verify_mediator.metainfo().piece_count() {
 //|         auto const file_length = metainfo.file_size(file_index);
-            let file_length = metainfo.file_size(file_index);
+            // [deviation: verify.002]
+            let file_length = verify_mediator.metainfo().file_size(file_index);
 //|
 //|         /* if we're starting a new file... */
 //|         if (file_pos == 0U && fd == TR_BAD_SYS_FILE && file_index != prev_file_index)
@@ -357,7 +357,8 @@ impl tr_verify_worker {
 //|
 //|         /* figure out how much we can read this pass */
 //|         uint64_t left_in_piece = metainfo.piece_size(piece) - piece_pos;
-            let mut left_in_piece: u64 = (metainfo.piece_size__2(piece) as u64).wrapping_sub(piece_pos as u64);
+            // [deviation: verify.002]
+            let mut left_in_piece: u64 = verify_mediator.metainfo().piece_size__2(piece).wrapping_sub(piece_pos) as u64;
 //|         uint64_t left_in_file = file_length - file_pos;
             let mut left_in_file: u64 = file_length.wrapping_sub(file_pos);
 //|         uint64_t bytes_this_pass = std::min(left_in_file, left_in_piece);
@@ -398,7 +399,8 @@ impl tr_verify_worker {
 //|         left_in_file -= bytes_this_pass;
             left_in_file = left_in_file.wrapping_sub(bytes_this_pass);
 //|         piece_pos += bytes_this_pass;
-            piece_pos = piece_pos.wrapping_add(bytes_this_pass as u32);
+            // [deviation: verify.002]
+            piece_pos = (piece_pos as u64).wrapping_add(bytes_this_pass) as u32;
 //|         file_pos += bytes_this_pass;
             file_pos = file_pos.wrapping_add(bytes_this_pass);
 //|
@@ -407,7 +409,8 @@ impl tr_verify_worker {
 //|         {
             if left_in_piece == 0 {
 //|             auto const has_piece = sha.finish() == metainfo.piece_hash(piece);
-                let has_piece = sha.finish() == *metainfo.piece_hash(piece);
+                // [deviation: verify.002]
+                let has_piece = sha.finish() == *verify_mediator.metainfo().piece_hash(piece);
 //|             verify_mediator.on_piece_checked(piece, has_piece);
                 verify_mediator.on_piece_checked(piece, has_piece);
 //|
@@ -481,48 +484,58 @@ impl tr_verify_worker {
 //| void tr_verify_worker::verify_thread_func()
 //| {
 impl tr_verify_worker {
-    pub fn verify_thread_func(&mut self) {
+    // SAFETY: this is the worker that spawned the detached thread; it outlives the thread, as upstream. Every access is a field place through this, with shared state under verify_mutex_.
+    unsafe fn verify_thread_func(this: *mut tr_verify_worker) {
 //|     for (;;)
 //|     {
         loop {
 //|         {
             {
 //|             auto const lock = std::scoped_lock{ verify_mutex_ };
-                let lock = self.verify_mutex_.lock();
+                // [deviation: verify.003]
+                // SAFETY: this is live (see the function note); the guard borrows only the mutex field.
+                let lock = unsafe { (*this).verify_mutex_.lock() };
 //|
 //|             if (stop_current_)
 //|             {
-                if self.stop_current_.load(std::sync::atomic::Ordering::SeqCst) {
+                // SAFETY: this is live (see the function note); stop_current_ is an atomic field.
+                if unsafe { (*this).stop_current_.load(std::sync::atomic::Ordering::SeqCst) } {
 //|                 stop_current_ = false;
-                    self.stop_current_.store(false, std::sync::atomic::Ordering::SeqCst);
+                    // SAFETY: as above.
+                    unsafe { (*this).stop_current_.store(false, std::sync::atomic::Ordering::SeqCst) };
 //|                 stop_current_cv_.notify_one();
-                    self.stop_current_cv_.notify_one();
+                    // SAFETY: as above.
+                    unsafe { (*this).stop_current_cv_.notify_one() };
 //|             }
                 }
 //|
 //|             if (std::empty(todo_))
 //|             {
-                if self.todo_.is_empty() {
+                // SAFETY: as above; todo_ is only used under verify_mutex_, held here.
+                if unsafe { (*this).todo_.is_empty() } {
 //|                 current_node_.reset();
-                    self.current_node_ = None;
+                    // SAFETY: as above.
+                    unsafe { (*this).current_node_ = None };
 //|                 verify_thread_id_.reset();
-                    self.verify_thread_id_ = None;
+                    // SAFETY: as above.
+                    unsafe { (*this).verify_thread_id_ = None };
 //|                 return;
                     return;
 //|             }
                 }
 //|
 //|             current_node_ = std::move(todo_.extract(std::begin(todo_)).value());
-                self.current_node_ = Some(self.todo_.pop_first().unwrap());
+                // SAFETY: as above; the pop and the store both happen under verify_mutex_.
+                unsafe { (*this).current_node_ = Some((*this).todo_.pop_first().unwrap()) };
 //|         }
             }
 //|
 //|         verify_torrent(*current_node_->mediator_, stop_current_, sleep_per_seconds_during_verify_);
-            tr_verify_worker::verify_torrent(
-                self.current_node_.as_mut().unwrap().mediator_.as_deref_mut().unwrap(),
-                &self.stop_current_,
-                self.sleep_per_seconds_during_verify_,
-            );
+            // [deviation: verify.003]
+            // SAFETY: the node was stored under verify_mutex_ just above and its mediator outlives this call, as upstream; the pointer is taken under the lock and used outside it, as upstream does.
+            let mediator: *mut dyn tr_verify_worker__Mediator = unsafe { &mut **(*this).current_node_.as_mut().unwrap().mediator_.as_mut().unwrap() as *mut dyn tr_verify_worker__Mediator };
+            // SAFETY: the mediator is live for this call (see above); the stop flag and sleep period are fields read through this.
+            unsafe { tr_verify_worker::verify_torrent(&mut *mediator, &(*this).stop_current_, (*this).sleep_per_seconds_during_verify_) };
 //|     }
         }
 //| }
@@ -551,7 +564,8 @@ impl tr_verify_worker {
             // SAFETY: the worker outlives its detached thread, as in upstream
             let this = shim::AssertSend(self_ptr);
             // SAFETY: as above; the worker outlives its detached thread, as in upstream
-            let thread = std::thread::spawn(move || { let this = this; unsafe { (*this.0).verify_thread_func() } });
+            // [deviation: verify.003]
+            let thread = std::thread::spawn(move || { let this = this; unsafe { tr_verify_worker::verify_thread_func(this.0) } });
 //|         verify_thread_id_ = thread.get_id();
             self.verify_thread_id_ = Some(thread.thread().id());
 //|         thread.detach();
@@ -588,22 +602,20 @@ impl tr_verify_worker {
 //|     {
             // [gap: std::set erase by find iterator; the set is rebuilt without the match]
             let mut kept = std::collections::BTreeSet::new();
-            let mut found: Option<tr_verify_worker__Node> = None;
-            for node in std::mem::take(&mut self.todo_) {
-                if found.is_none() && node.matches(info_hash) {
-                    found = Some(node);
+            let mut found = false;
+            for mut node in std::mem::take(&mut self.todo_) {
+                if !found && node.matches(info_hash) {
+                    found = true;
+//|         iter->mediator_->on_verify_done(true /*aborted*/);
+                    node.mediator_.as_mut().unwrap().on_verify_done(true);
+//|         todo_.erase(iter);
+// [gap: std::set erase by find iterator; the matching node is dropped, not re-inserted]
                 } else {
                     kept.insert(node);
                 }
             }
             self.todo_ = kept;
-            if let Some(mut node) = found {
-//|         iter->mediator_->on_verify_done(true /*aborted*/);
-                node.mediator_.as_mut().unwrap().on_verify_done(true);
-//|         todo_.erase(iter);
-// [gap: std::set erase by find iterator; erased by the rebuild above]
 //|     }
-            }
         }
 //| }
     }
