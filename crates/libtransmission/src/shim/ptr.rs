@@ -5,9 +5,83 @@ use std::cell::UnsafeCell;
 use std::ops::{Deref, DerefMut};
 use std::sync::{Arc, Weak};
 
+/// The owning storage of a `SharedPtr`. `Boxed` keeps a `Box<T>` allocation as it was
+/// (`from_box`), so the pointee's address does not change.
+enum Slot<T: ?Sized> {
+    Direct(Arc<UnsafeCell<T>>),
+    Boxed(Arc<UnsafeCell<Box<T>>>),
+}
+
+enum WeakSlot<T: ?Sized> {
+    Direct(Weak<UnsafeCell<T>>),
+    Boxed(Weak<UnsafeCell<Box<T>>>),
+}
+
+impl<T: ?Sized> Slot<T> {
+    fn ptr(&self) -> *mut T {
+        match self {
+            Slot::Direct(a) => a.get(),
+            // SAFETY: reads the box pointer only; the pointee is reached through it, never moved.
+            Slot::Boxed(a) => unsafe { &raw mut **a.get() },
+        }
+    }
+    fn strong(&self) -> usize {
+        match self {
+            Slot::Direct(a) => Arc::strong_count(a),
+            Slot::Boxed(a) => Arc::strong_count(a),
+        }
+    }
+    fn same(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Slot::Direct(a), Slot::Direct(b)) => Arc::ptr_eq(a, b),
+            (Slot::Boxed(a), Slot::Boxed(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+    fn downgrade(&self) -> WeakSlot<T> {
+        match self {
+            Slot::Direct(a) => WeakSlot::Direct(Arc::downgrade(a)),
+            Slot::Boxed(a) => WeakSlot::Boxed(Arc::downgrade(a)),
+        }
+    }
+}
+
+impl<T: ?Sized> Clone for Slot<T> {
+    fn clone(&self) -> Self {
+        match self {
+            Slot::Direct(a) => Slot::Direct(a.clone()),
+            Slot::Boxed(a) => Slot::Boxed(a.clone()),
+        }
+    }
+}
+
+impl<T: ?Sized> WeakSlot<T> {
+    fn upgrade(&self) -> Option<Slot<T>> {
+        match self {
+            WeakSlot::Direct(w) => w.upgrade().map(Slot::Direct),
+            WeakSlot::Boxed(w) => w.upgrade().map(Slot::Boxed),
+        }
+    }
+    fn strong(&self) -> usize {
+        match self {
+            WeakSlot::Direct(w) => w.strong_count(),
+            WeakSlot::Boxed(w) => w.strong_count(),
+        }
+    }
+}
+
+impl<T: ?Sized> Clone for WeakSlot<T> {
+    fn clone(&self) -> Self {
+        match self {
+            WeakSlot::Direct(w) => WeakSlot::Direct(w.clone()),
+            WeakSlot::Boxed(w) => WeakSlot::Boxed(w.clone()),
+        }
+    }
+}
+
 /// `std::shared_ptr<T>`: `Arc`-backed, nullable, with unsynchronised mutable access via `get()`.
 pub struct SharedPtr<T: ?Sized> {
-    inner: Option<Arc<UnsafeCell<T>>>,
+    inner: Option<Slot<T>>,
     // Present only for a pointer made by `with_deleter`: one clone per strong owner; its drop runs
     // the deleter (see `DeleteGuard`).
     guard: Option<Arc<dyn Any + Send + Sync>>,
@@ -29,17 +103,30 @@ impl<T: ?Sized> SharedPtr<T> {
     /// Wrap an existing `Arc`; use it to build a `SharedPtr<dyn Trait>` by unsizing first.
     pub fn from_arc(a: Arc<UnsafeCell<T>>) -> Self {
         SharedPtr {
-            inner: Some(a),
+            inner: Some(Slot::Direct(a)),
             guard: None,
         }
     }
-    /// The inner `Arc`; panics on a pointer made by `with_deleter` (its deleter would be lost).
+    /// `shared_ptr<T>` owning an existing box: the pointee stays at its address (`get()` returns
+    /// the box's pointer). Works for unsized `T` too, through `Box<T>`.
+    pub fn from_box(b: Box<T>) -> Self {
+        SharedPtr {
+            inner: Some(Slot::Boxed(Arc::new(UnsafeCell::new(b)))),
+            guard: None,
+        }
+    }
+    /// The inner `Arc`; panics on a pointer made by `with_deleter` (its deleter would be lost)
+    /// or by `from_box` (its storage is a box).
     pub fn into_arc(self) -> Option<Arc<UnsafeCell<T>>> {
         assert!(
             self.guard.is_none(),
             "into_arc on a SharedPtr with a deleter"
         );
-        self.inner
+        match self.inner {
+            None => None,
+            Some(Slot::Direct(a)) => Some(a),
+            Some(Slot::Boxed(_)) => panic!("into_arc on a SharedPtr made from a box"),
+        }
     }
     /// The raw pointer (`sp.get()`), null when empty.
     pub fn get(&self) -> *mut T
@@ -47,13 +134,13 @@ impl<T: ?Sized> SharedPtr<T> {
         T: Sized,
     {
         match &self.inner {
-            Some(a) => a.get(),
+            Some(s) => s.ptr(),
             None => std::ptr::null_mut(),
         }
     }
     /// Raw pointer for unsized pointees; panics when empty.
     pub fn get_unsized(&self) -> *mut T {
-        self.inner.as_ref().expect("null SharedPtr").get()
+        self.inner.as_ref().expect("null SharedPtr").ptr()
     }
     pub fn is_null(&self) -> bool {
         self.inner.is_none()
@@ -64,7 +151,7 @@ impl<T: ?Sized> SharedPtr<T> {
     pub fn use_count(&self) -> usize {
         match &self.guard {
             Some(g) => Arc::strong_count(g),
-            None => self.inner.as_ref().map_or(0, Arc::strong_count),
+            None => self.inner.as_ref().map_or(0, Slot::strong),
         }
     }
     pub fn reset(&mut self) {
@@ -73,14 +160,14 @@ impl<T: ?Sized> SharedPtr<T> {
     }
     pub fn downgrade(&self) -> WeakPtr<T> {
         WeakPtr {
-            inner: self.inner.as_ref().map(Arc::downgrade),
+            inner: self.inner.as_ref().map(Slot::downgrade),
             guard: self.guard.as_ref().map(Arc::downgrade),
         }
     }
     /// Pointer identity (`a == b` on shared_ptrs).
     pub fn ptr_eq(&self, other: &Self) -> bool {
         match (&self.inner, &other.inner) {
-            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (Some(a), Some(b)) => a.same(b),
             (None, None) => true,
             _ => false,
         }
@@ -90,11 +177,6 @@ impl<T: ?Sized> SharedPtr<T> {
 impl<T> SharedPtr<T> {
     pub fn new(v: T) -> Self {
         make_shared(v)
-    }
-    /// `shared_ptr<T>(new T(*b))` from an existing box. The value moves into the shared
-    /// allocation, so its address changes: take any `this` pointer after this call.
-    pub fn from_box(b: Box<T>) -> Self {
-        make_shared(*b)
     }
     /// `shared_ptr<T>(p, deleter)`: owns `v`; when the last owner goes, `deleter` runs on the
     /// pointee first (then the pointee is dropped). The deleter sees `&mut T`.
@@ -109,7 +191,7 @@ impl<T> SharedPtr<T> {
             deleter: Some(deleter),
         });
         SharedPtr {
-            inner: Some(inner),
+            inner: Some(Slot::Direct(inner)),
             guard: Some(guard),
         }
     }
@@ -167,7 +249,7 @@ impl<T: ?Sized> std::fmt::Debug for SharedPtr<T> {
 
 /// `std::weak_ptr<T>`.
 pub struct WeakPtr<T: ?Sized> {
-    inner: Option<Weak<UnsafeCell<T>>>,
+    inner: Option<WeakSlot<T>>,
     guard: Option<Weak<dyn Any + Send + Sync>>,
 }
 
@@ -185,7 +267,7 @@ impl<T: ?Sized> WeakPtr<T> {
     }
     /// `weak.lock()`: a null `SharedPtr` when expired.
     pub fn lock(&self) -> SharedPtr<T> {
-        let inner = self.inner.as_ref().and_then(Weak::upgrade);
+        let inner = self.inner.as_ref().and_then(WeakSlot::upgrade);
         let guard = match &self.guard {
             Some(g) => match g.upgrade() {
                 Some(g) => Some(g),
@@ -199,12 +281,12 @@ impl<T: ?Sized> WeakPtr<T> {
         SharedPtr { inner, guard }
     }
     pub fn expired(&self) -> bool {
-        self.inner.as_ref().is_none_or(|w| w.strong_count() == 0)
+        self.inner.as_ref().is_none_or(|w| w.strong() == 0)
     }
     pub fn use_count(&self) -> usize {
         match &self.guard {
             Some(g) => g.strong_count(),
-            None => self.inner.as_ref().map_or(0, Weak::strong_count),
+            None => self.inner.as_ref().map_or(0, WeakSlot::strong),
         }
     }
 }
@@ -239,7 +321,7 @@ impl<T: ?Sized> std::fmt::Debug for WeakPtr<T> {
 /// `std::make_shared<T>(...)`.
 pub fn make_shared<T>(v: T) -> SharedPtr<T> {
     SharedPtr {
-        inner: Some(Arc::new(UnsafeCell::new(v))),
+        inner: Some(Slot::Direct(Arc::new(UnsafeCell::new(v)))),
         guard: None,
     }
 }
@@ -314,7 +396,6 @@ mod tests {
         assert!(w.lock().is_null());
         assert!(w.lock().get().is_null());
         assert!(SharedPtr::<i32>::default().is_null());
-        assert!(SharedPtr::from_box(Box::new(1)).get_unsized() != std::ptr::null_mut());
         assert!(WeakPtr::<i32>::default().expired());
     }
 
@@ -337,25 +418,42 @@ mod tests {
     }
 
     #[test]
-    fn enable_shared_from_this() {
-        struct P {
-            weak_this: WeakPtr<P>,
-            v: i32,
+    fn from_box_keeps_address() {
+        let b = Box::new(77i64);
+        let addr = &*b as *const i64;
+        let sp = SharedPtr::from_box(b);
+        assert_eq!(sp.get() as *const i64, addr);
+        let w = WeakPtr::from(&sp);
+        assert_eq!(w.lock().get() as *const i64, addr);
+        assert_eq!(sp.use_count(), 1);
+        // SAFETY: single thread.
+        assert_eq!(unsafe { *sp.get() }, 77);
+        drop(sp);
+        assert!(w.expired());
+    }
+
+    #[test]
+    fn from_box_dyn_pointee() {
+        trait T {
+            fn n(&self) -> i32;
         }
-        impl EnableSharedFromThis for P {
-            fn weak_this_mut(&mut self) -> &mut WeakPtr<P> {
-                &mut self.weak_this
+        impl T for i32 {
+            fn n(&self) -> i32 {
+                *self
             }
         }
-        let sp = make_shared_esft(P {
-            weak_this: WeakPtr::new(),
-            v: 3,
-        });
+        let b: Box<dyn T> = Box::new(4i32);
+        let addr = &*b as *const dyn T as *const u8;
+        let sp: SharedPtr<dyn T> = SharedPtr::from_box(b);
+        assert_eq!(sp.get_unsized() as *const u8, addr);
         // SAFETY: single thread.
-        let again = unsafe { (*sp.get()).weak_this.lock() };
-        assert!(again.ptr_eq(&sp));
-        // SAFETY: single thread.
-        assert_eq!(unsafe { (*again.get()).v }, 3);
+        assert_eq!(unsafe { (*sp.get_unsized()).n() }, 4);
+    }
+
+    #[test]
+    #[should_panic(expected = "made from a box")]
+    fn into_arc_rejects_box() {
+        let _ = SharedPtr::from_box(Box::new(1i32)).into_arc();
     }
 
     #[test]
@@ -397,6 +495,28 @@ mod tests {
     fn into_arc_rejects_deleter() {
         let sp = SharedPtr::with_deleter(1i32, |_: &mut i32| {});
         let _ = sp.into_arc();
+    }
+
+    #[test]
+    fn enable_shared_from_this() {
+        struct P {
+            weak_this: WeakPtr<P>,
+            v: i32,
+        }
+        impl EnableSharedFromThis for P {
+            fn weak_this_mut(&mut self) -> &mut WeakPtr<P> {
+                &mut self.weak_this
+            }
+        }
+        let sp = make_shared_esft(P {
+            weak_this: WeakPtr::new(),
+            v: 3,
+        });
+        // SAFETY: single thread.
+        let again = unsafe { (*sp.get()).weak_this.lock() };
+        assert!(again.ptr_eq(&sp));
+        // SAFETY: single thread.
+        assert_eq!(unsafe { (*again.get()).v }, 3);
     }
 
     #[test]
