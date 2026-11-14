@@ -32,6 +32,12 @@ Applies to every agent working on this project. Read together with `PLAN.md`.
 - Each COORD keeps `handover/phase-N-wip.md` current during the phase, so a replacement can resume.
 - At the end of the phase the COORD writes `handover/phase-N.md`: what was done, evidence for each exit criterion, open issues, and what the next phase needs.
 
+## Sub-waves
+
+- OWNER directive (P2W3, 2026-11-14): work in small dependency-ordered sub-waves of a few modules each. Close each sub-wave completely (line-checked, compiling, tests passing, reviewed, ledger and wip handover updated, committed) before starting the next; never leave a large batch half-open.
+- Inside a sub-wave, run small independent tasks (single-module translations, test translations, reviews) in parallel; keep only dependent tasks sequential.
+- This replaces the earlier "run fewer workers in parallel" instruction given after the usage-limit interruption. Phase/wave handovers propose the sub-wave split of the next waves (modules, order, rough size) so OWNER can run one COORD per sub-wave.
+
 ## Communication
 
 - Minimal.
