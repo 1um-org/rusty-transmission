@@ -64,7 +64,8 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | RF4d-1 | fix all R4d-1..3 findings + D-088 (peer_msgs.rs, stubs) | sonnet/low | done ac831f5: 27/2/4 (not-applied with reasons), CI PASSED, 470/0/9, 293/293 (128k) | RF4d-1-applied.md |
 | VR4d | verify RF4d-1 + 4d evidence | haiku/low | done 0ece66b: stubs/DEVIATIONS sign-off; peer_msgs reject R1 (+R2/R3 low, C1-C5); CI PASSED 470/0/9, 293/293, unsafe 1826/1821/0, stubs 311 (124k) | VR4d.md |
 | RF4d-2 | fix VR4d R1-R3, C1/C3/C5 (D-089) | sonnet/low | done 71c970f: 6/6, CI PASSED, 470/0/9, 293/293; DEV peer_msgs.460-461, webseed.011 | RF4d-2-applied.md |
-| VR4d-2 | re-verify RF4d-2 + final 4d evidence | haiku/low | in flight | VR4d-2.md |
+| VR4d-2 | re-verify RF4d-2 + final 4d evidence | haiku/low | done 2a7991c: peer_msgs/webseed/stubs peer_mgr sign-off; DEVIATIONS reject (dup CORRECTION 301/421, stale 739/744); CI PASSED 470/0/9, 293/293, unsafe 1830/1825 | VR4d-2.md |
+| RF4d-3 | DEVIATIONS.md cleanup (VR4d-2) | haiku/low | in flight | RF4d-3-applied.md |
 
 ## Status for the successor COORD
 COORD2: 4a, 4b, 4c closed; read D-073..D-086 first. Counts at 4c end: CI PASSED, cargo test 470/0/9, pass-compare 293/293/0/0 (+7 extra), unsafe 1731/SAFETY 1717/MISSING 0, stubs 5 files/274 items. Evidence logs: ci-logs/*-p2w4-4c-final2*.
