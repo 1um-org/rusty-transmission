@@ -54,3 +54,21 @@ Append-only list of bugs or undefined-behaviour sites found in upstream Transmis
 - why-bug: The documented range [0...upper_bound) is empty for 0; callers such as peer-mgr.cc:2184 may pass 0.
 - translated-as: faithful behaviour
 - status: open
+
+## UB-log-001
+- upstream: libtransmission/log.cc:165
+- rust: crates/libtransmission/src/log.rs   (anchor: `// [upstream-bug: UB-log-001]`)
+- kind: race
+- what: tr_logGetLevel, tr_logSetLevel and tr_logSetQueueEnabled read and write log_state.level and log_state.queue_enabled_ without taking message_mutex_, while logAddImpl reads queue_enabled_ under the lock.
+- why-bug: Plain (non-atomic) accesses from several threads to the same variables are a data race, undefined behaviour in C++.
+- translated-as: faithful behaviour
+- status: open
+
+## UB-log-002
+- upstream: libtransmission/log.cc:211
+- rust: crates/libtransmission/src/log.rs   (anchor: `// [upstream-bug: UB-log-002]`)
+- kind: ub-memory
+- what: tr_logGetTimeStr dereferences the result of std::localtime without a null check.
+- why-bug: localtime returns null for times it cannot represent (null dereference), and its static result buffer is shared between threads.
+- translated-as: faithful behaviour
+- status: open
