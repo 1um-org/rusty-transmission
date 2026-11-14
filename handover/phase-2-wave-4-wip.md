@@ -69,8 +69,10 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | T4e-1 | parts peer_mgr_wishlist.h.01 + cc.01 (cc:1-325) | haiku/low | done 6645346: 4 gaps, DEV 001-002, UB-peer_mgr_wishlist-001 (249k) | |
 | TT4e-1 | test part 01 (1-454: fixture, MockMediator, first tests) | haiku/low | done 941d530: 6 TEST_F, 5 gaps, DEV _test.100-102 | |
 | T4e-2 | part peer_mgr_wishlist.cc.02 (cc:326-651) | haiku/low | in flight | |
-| TT4e-2..4 | test parts 02-04 (455-879, 880-1327, 1328-1788) | haiku/low | in flight |
-| TT4e-5..6 | test parts 05-06 (1789-2245, 2246-2625) | haiku/low | next batch | |
+| TT4e-2 | test part 02 (455-879) | haiku/low | done 6678996: 7 TEST_F, 10 gaps, DEV _test.200-205; flag set_span u32/usize |
+| TT4e-3..4 | test parts 03-04 (880-1327, 1328-1788) | haiku/low | in flight |
+| TT4e-5 | test part 05 (1789-2245) | haiku/low | in flight |
+| TT4e-6 | test part 06 (2246-2625) | haiku/low | next | |
 
 ## Status for the successor COORD
 COORD2: 4a, 4b, 4c, 4d closed; read D-073..D-090 first. Counts at 4d end: CI PASSED, cargo test 470/0/9, pass-compare 293/293/0/0 (+7 extra), unsafe 1830/SAFETY 1825/MISSING 0, stubs 5 files/311 items. Evidence logs: ci-logs/*-p2w4-4d-final2*.
