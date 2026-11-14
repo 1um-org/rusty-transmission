@@ -69,6 +69,8 @@ use crate::net::*;
 //| class BufferWriter;
 // [no-equivalent: forward declaration]
 use crate::tr_buffer::*;
+// [deviation: handshake.200]
+use crate::shim::milliseconds;
 //| }
 // [no-equivalent: namespace flattened]
 //|
@@ -752,6 +754,7 @@ use crate::tr_assert::*;
 // SAFETY: the handshake's peer_io_ is alive for as long as the handshake, as in upstream
 macro_rules! tr_logAddTraceHand {
     ($handshake:expr, $msg:expr) => {
+        // SAFETY: display_name is read-only and the peer io outlives the log call, as upstream
         tr_logAddTrace!($msg, &bformat!("handshake {}", shim::B(&unsafe { (*($handshake).peer_io_.get()).display_name() })))
     };
 }
@@ -1720,6 +1723,7 @@ impl tr_handshake {
 //|         case State::AwaitingHandshake:
                 tr_handshake__State::AwaitingHandshake => {
 //|             ret = handshake->read_handshake(peer_io);
+                    // SAFETY: handshake is the live handshake from the callback, and peer_io is the live io; both outlive this call, as upstream
                     ret = unsafe { (*handshake).read_handshake(&mut *peer_io) };
 //|             break;
                 }
@@ -1727,6 +1731,7 @@ impl tr_handshake {
 //|         case State::AwaitingPeerId:
                 tr_handshake__State::AwaitingPeerId => {
 //|             ret = handshake->read_peer_id(peer_io);
+                    // SAFETY: handshake is the live handshake from the callback, and peer_io is the live io; both outlive this call, as upstream
                     ret = unsafe { (*handshake).read_peer_id(&mut *peer_io) };
 //|             break;
                 }
@@ -1734,6 +1739,7 @@ impl tr_handshake {
 //|         case State::AwaitingYa:
                 tr_handshake__State::AwaitingYa => {
 //|             ret = handshake->read_ya(peer_io);
+                    // SAFETY: handshake is the live handshake from the callback, and peer_io is the live io; both outlive this call, as upstream
                     ret = unsafe { (*handshake).read_ya(&mut *peer_io) };
 //|             break;
                 }
@@ -1741,6 +1747,7 @@ impl tr_handshake {
 //|         case State::AwaitingPadA:
                 tr_handshake__State::AwaitingPadA => {
 //|             ret = handshake->read_pad_a(peer_io);
+                    // SAFETY: handshake is the live handshake from the callback, and peer_io is the live io; both outlive this call, as upstream
                     ret = unsafe { (*handshake).read_pad_a(&mut *peer_io) };
 //|             break;
                 }
@@ -1748,6 +1755,7 @@ impl tr_handshake {
 //|         case State::AwaitingCryptoProvide:
                 tr_handshake__State::AwaitingCryptoProvide => {
 //|             ret = handshake->read_crypto_provide(peer_io);
+                    // SAFETY: handshake is the live handshake from the callback, and peer_io is the live io; both outlive this call, as upstream
                     ret = unsafe { (*handshake).read_crypto_provide(&mut *peer_io) };
 //|             break;
                 }
@@ -1755,6 +1763,7 @@ impl tr_handshake {
 //|         case State::AwaitingPadC:
                 tr_handshake__State::AwaitingPadC => {
 //|             ret = handshake->read_pad_c(peer_io);
+                    // SAFETY: handshake is the live handshake from the callback, and peer_io is the live io; both outlive this call, as upstream
                     ret = unsafe { (*handshake).read_pad_c(&mut *peer_io) };
 //|             break;
                 }
@@ -1762,6 +1771,7 @@ impl tr_handshake {
 //|         case State::AwaitingIa:
                 tr_handshake__State::AwaitingIa => {
 //|             ret = handshake->read_ia(peer_io);
+                    // SAFETY: handshake is the live handshake from the callback, and peer_io is the live io; both outlive this call, as upstream
                     ret = unsafe { (*handshake).read_ia(&mut *peer_io) };
 //|             break;
                 }
@@ -1769,6 +1779,7 @@ impl tr_handshake {
 //|         case State::AwaitingYb:
                 tr_handshake__State::AwaitingYb => {
 //|             ret = handshake->read_yb(peer_io);
+                    // SAFETY: handshake is the live handshake from the callback, and peer_io is the live io; both outlive this call, as upstream
                     ret = unsafe { (*handshake).read_yb(&mut *peer_io) };
 //|             break;
                 }
@@ -1776,6 +1787,7 @@ impl tr_handshake {
 //|         case State::AwaitingVc:
                 tr_handshake__State::AwaitingVc => {
 //|             ret = handshake->read_vc(peer_io);
+                    // SAFETY: handshake is the live handshake from the callback, and peer_io is the live io; both outlive this call, as upstream
                     ret = unsafe { (*handshake).read_vc(&mut *peer_io) };
 //|             break;
                 }
@@ -1783,6 +1795,7 @@ impl tr_handshake {
 //|         case State::AwaitingCryptoSelect:
                 tr_handshake__State::AwaitingCryptoSelect => {
 //|             ret = handshake->read_crypto_select(peer_io);
+                    // SAFETY: handshake is the live handshake from the callback, and peer_io is the live io; both outlive this call, as upstream
                     ret = unsafe { (*handshake).read_crypto_select(&mut *peer_io) };
 //|             break;
                 }
@@ -1790,6 +1803,7 @@ impl tr_handshake {
 //|         case State::AwaitingPadD:
                 tr_handshake__State::AwaitingPadD => {
 //|             ret = handshake->read_pad_d(peer_io);
+                    // SAFETY: handshake is the live handshake from the callback, and peer_io is the live io; both outlive this call, as upstream
                     ret = unsafe { (*handshake).read_pad_d(&mut *peer_io) };
 //|             break;
                 }
@@ -2279,5 +2293,6 @@ impl tr_handshake {
             }
 //| }
         }
+        // SAFETY: this_ptr came from Box::into_raw in this constructor and is consumed exactly once here
         return unsafe { Box::from_raw(this_ptr) };
     } }

@@ -672,3 +672,18 @@ impl tr_session {
         unimplemented!("forward stub: tr_session::peerLimit")
     }
 }
+
+// [deviation: session.005]
+// Forward members of tr_session used by torrent-magnet (session.h / session.cc, wave 5); compile-time only.
+impl tr_session {
+    pub fn torrents(&self) -> &crate::torrents::tr_torrents {
+        unimplemented!("forward stub: tr_session::torrents")
+    }
+}
+
+// [deviation: session.005]
+impl tr_session {
+    pub fn queue_session_thread<F: FnOnce() + 'static>(session: *mut tr_session, func: F) {
+        unimplemented!("forward stub: tr_session::queue_session_thread")
+    }
+}

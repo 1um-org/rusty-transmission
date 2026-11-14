@@ -214,6 +214,8 @@ use crate::tr_assert::*;
 use crate::utils::*;
 //| #include "libtransmission/variant.h"
 use crate::variant::*;
+// [deviation: torrent_magnet.100]
+use crate::session::*;
 //|
 //| #define tr_logAddDebugMagnet(magnet, msg) tr_logAddDebug(msg, (magnet)->log_name())
 macro_rules! tr_logAddDebugMagnet {
@@ -233,8 +235,8 @@ const MinRepeatIntervalSecs: i64 = 3;
 //| {
 fn div_ceil(numerator: i64, denominator: i64) -> i64 {
 //|     auto const [quot, rem] = std::lldiv(numerator, denominator);
-    // SAFETY: lldiv only reads its two integer arguments
-    let libc::lldiv_t { quot, rem } = unsafe { libc::lldiv(numerator, denominator) };
+    // [deviation: torrent_magnet.102]
+    let (quot, rem) = (numerator / denominator, numerator % denominator);
 //|     return quot + (rem == 0 ? 0 : 1);
     return quot + (if rem == 0 { 0 } else { 1 });
 //| }
@@ -432,6 +434,8 @@ impl tr_torrent {
 //| namespace set_metadata_piece_helpers
 //| {
 mod set_metadata_piece_helpers {
+    // [deviation: torrent_magnet.101]
+    use super::*;
 //| tr_variant build_metainfo_except_info_dict(tr_torrent_metainfo const& tm)
 //| {
 pub fn build_metainfo_except_info_dict(tm: &tr_torrent_metainfo) -> tr_variant {
@@ -442,7 +446,8 @@ pub fn build_metainfo_except_info_dict(tm: &tr_torrent_metainfo) -> tr_variant {
 //|     {
     { let val = tm.comment(); if !val.is_empty() {
 //|         top.try_emplace(TR_KEY_comment, val);
-        top.try_emplace(TR_KEY_comment, val);
+        // [deviation: torrent_magnet.103]
+        top.try_emplace(TR_KEY_comment, val.as_slice());
 //|     }
     } }
 //|
@@ -450,7 +455,8 @@ pub fn build_metainfo_except_info_dict(tm: &tr_torrent_metainfo) -> tr_variant {
 //|     {
     { let val = tm.source(); if !val.is_empty() {
 //|         top.try_emplace(TR_KEY_source, val);
-        top.try_emplace(TR_KEY_source, val);
+        // [deviation: torrent_magnet.103]
+        top.try_emplace(TR_KEY_source, val.as_slice());
 //|     }
     } }
 //|
@@ -458,7 +464,8 @@ pub fn build_metainfo_except_info_dict(tm: &tr_torrent_metainfo) -> tr_variant {
 //|     {
     { let val = tm.creator(); if !val.is_empty() {
 //|         top.try_emplace(TR_KEY_created_by, val);
-        top.try_emplace(TR_KEY_created_by, val);
+        // [deviation: torrent_magnet.103]
+        top.try_emplace(TR_KEY_created_by, val.as_slice());
 //|     }
     } }
 //|
@@ -472,7 +479,8 @@ pub fn build_metainfo_except_info_dict(tm: &tr_torrent_metainfo) -> tr_variant {
 //|
 //|     if (auto const& announce_list = tm.announce_list(); !std::empty(announce_list))
 //|     {
-    { let announce_list = tm.announce_list__2(); if !announce_list.empty() {
+    // [deviation: torrent_magnet.104]
+    { let announce_list = tm.base.announce_list__2(); if !announce_list.empty() {
 //|         announce_list.add_to_map(top);
         announce_list.add_to_map(&mut top);
 //|     }
@@ -480,7 +488,8 @@ pub fn build_metainfo_except_info_dict(tm: &tr_torrent_metainfo) -> tr_variant {
 //|
 //|     if (auto const n_webseeds = tm.webseed_count(); n_webseeds > 0U)
 //|     {
-    { let n_webseeds = tm.webseed_count(); if n_webseeds > 0 {
+    // [deviation: torrent_magnet.104]
+    { let n_webseeds = tm.base.webseed_count(); if n_webseeds > 0 {
 //|         auto webseed_vec = tr_variant::Vector{};
 // [upstream-bug: UB-torrent_magnet-001]
         let mut webseed_vec: tr_variant__Vector = Vec::new();
@@ -490,7 +499,8 @@ pub fn build_metainfo_except_info_dict(tm: &tr_torrent_metainfo) -> tr_variant {
 //|         {
         { let mut i: usize = 0; while i < n_webseeds {
 //|             webseed_vec.emplace_back(tm.webseed(i));
-            webseed_vec.push(tr_variant::new__2(tm.webseed(i).clone()));
+            // [deviation: torrent_magnet.104]
+            webseed_vec.push(tr_variant::new__2(tm.base.webseed(i).clone()));
 //|         }
             i += 1; } }
 //|     }
@@ -508,7 +518,8 @@ pub fn build_metainfo_except_info_dict(tm: &tr_torrent_metainfo) -> tr_variant {
 //| [[nodiscard]] bool tr_torrent::use_new_metainfo(tr_error* error)
 //| {
 impl tr_torrent {
-    pub fn use_new_metainfo(&mut self, error: Option<&mut tr_error>) -> bool {
+    // [deviation: torrent_magnet.106]
+    pub fn use_new_metainfo(&mut self, mut error: Option<&mut tr_error>) -> bool {
 //|     using namespace set_metadata_piece_helpers;
 // [no-equivalent: using-directive]
 //|
@@ -520,7 +531,8 @@ impl tr_torrent {
 //|     // test the info_dict checksum
 //|     if (tr_sha1::digest(m->get_metadata()) != info_hash())
 //|     {
-    if tr_sha1::digest(m.as_ref().unwrap().get_metadata()) != *self.info_hash() {
+    // [deviation: torrent_magnet.105]
+    if tr_sha1::digest((m.as_ref().unwrap().get_metadata().as_slice(),)) != *self.info_hash() {
 //|         return false;
         return false;
 //|     }

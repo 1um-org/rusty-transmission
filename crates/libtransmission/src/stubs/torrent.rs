@@ -18,6 +18,8 @@ use std::ffi::{c_char, c_void};
 
 pub struct tr_torrent {
     pub session: *mut tr_session,
+    // [deviation: torrent.005]
+    pub metadata_download_: Option<Box<crate::torrent_magnet::tr_metadata_download>>,
 }
 
 pub fn tr_torrentNew(
@@ -444,5 +446,51 @@ impl tr_torrent {
 macro_rules! tr_logAddErrorTor {
     ($tor:expr, $($args:tt)*) => {
         $crate::tr_logAddError!($($args)*, ($tor).name())
+    };
+}
+
+// [deviation: torrent.005]
+// Forward members of tr_torrent used by torrent-magnet (torrent.h / torrent.cc, wave 5); compile-time only.
+impl tr_torrent {
+    pub fn has_metainfo(&self) -> bool {
+        unimplemented!("forward stub: tr_torrent::has_metainfo")
+    }
+    pub fn info_dict_size(&self) -> u64 {
+        unimplemented!("forward stub: tr_torrent::info_dict_size")
+    }
+    pub fn info_dict_offset(&self) -> u64 {
+        unimplemented!("forward stub: tr_torrent::info_dict_offset")
+    }
+    pub fn torrent_file(&self) -> Vec<u8> {
+        unimplemented!("forward stub: tr_torrent::torrent_file")
+    }
+    pub fn magnet_file(&self) -> Vec<u8> {
+        unimplemented!("forward stub: tr_torrent::magnet_file")
+    }
+    pub fn magnet(&self) -> Vec<u8> {
+        unimplemented!("forward stub: tr_torrent::magnet")
+    }
+    pub fn metainfo(&self) -> &tr_torrent_metainfo {
+        unimplemented!("forward stub: tr_torrent::metainfo")
+    }
+    pub fn set_metainfo(&mut self, metainfo: tr_torrent_metainfo) {
+        unimplemented!("forward stub: tr_torrent::set_metainfo")
+    }
+}
+
+// [deviation: torrent.005]
+// torrent.h macros (torrent.h:1449 family), the torrent-named log macros used by torrent-magnet.
+#[macro_export]
+macro_rules! tr_logAddDebugTor {
+    ($tor:expr, $($args:tt)*) => {
+        $crate::tr_logAddDebug!($($args)*, ($tor).name())
+    };
+}
+
+// [deviation: torrent.005]
+#[macro_export]
+macro_rules! tr_logAddWarnTor {
+    ($tor:expr, $($args:tt)*) => {
+        $crate::tr_logAddWarn!($($args)*, ($tor).name())
     };
 }
