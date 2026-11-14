@@ -78,3 +78,4 @@ RFB review-fix LB modules,build-fix,haiku,low,4128,220808,130,8.2,"a33db86; CI P
 RFC review-fix tests,build-fix,haiku,low,2071,193090,63,5.1,"323aeea; CI PASSED; 16 applied 8 not",
 VR1 verify RFA,reviewer,haiku,low,3499,205003,72,5.5,"stored 75586ad; 2 sign-off 2 reject (3 rule)",
 VR2 verify RFB,reviewer,haiku,low,4128,206641,54,6.2,"17096c3; 4 sign-off, makemeta reject (async)",
+VR3 verify RFC,reviewer,haiku,low,2071,174397,32,4.8,"12fc1b1; 5 sign-off 2 reject",
