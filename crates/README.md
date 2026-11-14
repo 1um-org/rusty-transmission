@@ -59,8 +59,9 @@ Notes: `evutil_socket_t` is a C macro (`int` on Linux), so it is not emitted; us
 
 ## tr-openssl-sys
 
-System OpenSSL 3 (`libcrypto`) via pkg-config, `links = "crypto"` (D-009). Bindings (crypto-utils-openssl.cc): `EVP_sha1`, `EVP_sha256`, `EVP_MD_CTX_new/free`, `EVP_DigestInit_ex/Update/Final_ex`, `RAND_bytes`, `ERR_get_error`, `ERR_error_string_n`, `OPENSSL_init_crypto`; types `EVP_MD`, `EVP_MD_CTX`; consts `OPENSSL_VERSION_NUMBER`, `OPENSSL_INIT_LOAD_CRYPTO_STRINGS`, `EVP_MAX_MD_SIZE`.
-Macros: `EVP_MD_CTX_create/destroy` and `ERR_load_crypto_strings` are function-like macros in C (aliases of `EVP_MD_CTX_new/free` and `OPENSSL_init_crypto(OPENSSL_INIT_LOAD_CRYPTO_STRINGS, NULL)`); bindgen cannot expose them, so call the underlying functions. `SSL_CTX`, `X509_STORE*`, `X509_free` (Windows cert-store code path only) are not bound; add libssl/x509 only if a Linux code path needs them (the `SSL_CTX` ssl-ctx callback in web.cc is handled in tr-curl-sys users as an opaque pointer).
+System OpenSSL 3 (`libcrypto` + `libssl`) via pkg-config, `links = "crypto"` (D-009). Bindings (crypto-utils-openssl.cc, crypto_utils_openssl.rs): `EVP_sha1`, `EVP_sha256`, `EVP_MD_CTX_new/free`, `EVP_DigestInit_ex/Update/Final_ex`, `RAND_bytes`, `ERR_get_error`, `ERR_error_string_n`, `OPENSSL_init_crypto`, `SSL_CTX_get_cert_store` (libssl), `X509_STORE_add_cert`, `d2i_X509`, `X509_free`; types `EVP_MD`, `EVP_MD_CTX`, `SSL_CTX`, `X509_STORE`, `X509`; consts `OPENSSL_VERSION_NUMBER`, `OPENSSL_INIT_LOAD_CRYPTO_STRINGS`, `EVP_MAX_MD_SIZE`.
+Macros: `EVP_MD_CTX_create/destroy` and `ERR_load_crypto_strings` are function-like macros in C (aliases of `EVP_MD_CTX_new/free` and `OPENSSL_init_crypto(OPENSSL_INIT_LOAD_CRYPTO_STRINGS, NULL)`); bindgen cannot expose them, so call the underlying functions.
+Smoke tests: SHA-1 of "abc", `RAND_bytes`, `X509_free(NULL)` no-op, `d2i_X509` on garbage returns null.
 
 ## tr-curl-sys
 

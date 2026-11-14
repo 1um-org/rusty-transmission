@@ -1,5 +1,5 @@
-//! Links system OpenSSL libcrypto via pkg-config (D-009) and generates bindings
-//! for what `crypto-utils-openssl.cc` uses.
+//! Links system OpenSSL libcrypto and libssl via pkg-config (D-009) and generates bindings
+//! for what `crypto-utils-openssl.cc` and `crypto_utils_openssl.rs` use.
 //!
 //! Macro notes: in OpenSSL 3, `EVP_MD_CTX_create`/`EVP_MD_CTX_destroy` are macros for
 //! `EVP_MD_CTX_new`/`EVP_MD_CTX_free`; bindgen cannot wrap function-like macros, so the
@@ -10,17 +10,22 @@ use std::env;
 use std::path::PathBuf;
 
 fn main() {
-    let lib = pkg_config::Config::new()
+    let crypto = pkg_config::Config::new()
         .atleast_version("3.0")
         .probe("libcrypto")
         .expect("libcrypto not found via pkg-config");
+    let ssl = pkg_config::Config::new()
+        .atleast_version("3.0")
+        .probe("libssl")
+        .expect("libssl not found via pkg-config");
 
     let wrapper = "#include <openssl/crypto.h>\n#include <openssl/err.h>\n\
-        #include <openssl/evp.h>\n#include <openssl/rand.h>\n#include <openssl/opensslv.h>\n";
+        #include <openssl/evp.h>\n#include <openssl/rand.h>\n#include <openssl/opensslv.h>\n\
+        #include <openssl/ssl.h>\n#include <openssl/x509.h>\n#include <openssl/x509_vfy.h>\n";
     let mut b = bindgen::Builder::default()
         .header_contents("wrapper.h", wrapper)
         .parse_callbacks(Box::new(bindgen::CargoCallbacks::new()));
-    for p in &lib.include_paths {
+    for p in crypto.include_paths.iter().chain(ssl.include_paths.iter()) {
         b = b.clang_arg(format!("-I{}", p.display()));
     }
     for f in [
@@ -35,10 +40,14 @@ fn main() {
         "ERR_get_error",
         "ERR_error_string_n",
         "OPENSSL_init_crypto",
+        "SSL_CTX_get_cert_store",
+        "X509_STORE_add_cert",
+        "d2i_X509",
+        "X509_free",
     ] {
         b = b.allowlist_function(f);
     }
-    for t in ["EVP_MD", "EVP_MD_CTX"] {
+    for t in ["EVP_MD", "EVP_MD_CTX", "SSL_CTX", "X509_STORE", "X509"] {
         b = b.allowlist_type(t);
     }
     for v in [
