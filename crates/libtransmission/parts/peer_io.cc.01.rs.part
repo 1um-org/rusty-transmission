@@ -1,0 +1,1443 @@
+//@ upstream: libtransmission/peer-io.cc
+//| // This file Copyright © Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #include <cerrno>
+use libc;
+//| #include <cstdint>
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <functional>
+// [no-equivalent: #include of C++ standard library]
+//| #include <type_traits> // std::underlying_type_t
+// [no-equivalent: #include of C++ standard library]
+//| #include <utility> // std::move
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #ifdef _WIN32
+// [no-equivalent-block: out-of-scope platform]
+//| #include <ws2tcpip.h>
+//| #else
+// [no-equivalent: preprocessor directive]
+//| #include <arpa/inet.h> // ntohl, ntohs
+// [no-equivalent: already imported]
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//| #include <event2/event.h>
+// [no-equivalent: already imported]
+//|
+//| #include <libutp/utp.h>
+use tr_libutp_sys::*;
+//|
+//| #include <fmt/format.h>
+// [no-equivalent: replaced library fmt]
+use crate::shim::*;
+//|
+//| #include "libtransmission/transmission.h"
+// [no-equivalent: already imported]
+//|
+//| #include "libtransmission/bandwidth.h"
+// [no-equivalent: already imported]
+//| #include "libtransmission/block-info.h" // tr_block_info
+// [no-equivalent: already imported]
+//| #include "libtransmission/error.h"
+// [no-equivalent: already imported]
+//| #include "libtransmission/log.h"
+use crate::log::*;
+//| #include "libtransmission/net.h"
+// [no-equivalent: already imported]
+//| #include "libtransmission/peer-io.h"
+// [no-equivalent: header of this module is in the same file]
+//| #include "libtransmission/peer-socket.h" // tr_peer_socket, tr_netOpen...
+// [no-equivalent: already imported]
+//| #include "libtransmission/session.h"
+// [no-equivalent: already imported]
+//| #include "libtransmission/timer.h"
+// [no-equivalent: already imported]
+//| #include "libtransmission/tr-assert.h"
+use crate::tr_assert::*;
+//| #include "libtransmission/utils.h" // for _()
+use crate::utils::*;
+//|
+//| struct sockaddr;
+// [no-equivalent: forward declaration]
+//|
+//| #define tr_logAddErrorIo(io, msg) tr_logAddError(msg, (io)->display_name())
+macro_rules! tr_logAddErrorIo {
+    ($io:expr, $msg:expr) => { tr_logAddError!($msg, &($io).display_name()) };
+}
+//| #define tr_logAddWarnIo(io, msg) tr_logAddWarn(msg, (io)->display_name())
+macro_rules! tr_logAddWarnIo {
+    ($io:expr, $msg:expr) => { tr_logAddWarn!($msg, &($io).display_name()) };
+}
+//| #define tr_logAddDebugIo(io, msg) tr_logAddDebug(msg, (io)->display_name())
+macro_rules! tr_logAddDebugIo {
+    ($io:expr, $msg:expr) => { tr_logAddDebug!($msg, &($io).display_name()) };
+}
+//| #define tr_logAddTraceIo(io, msg) tr_logAddTrace(msg, (io)->display_name())
+macro_rules! tr_logAddTraceIo {
+    ($io:expr, $msg:expr) => { tr_logAddTrace!($msg, &($io).display_name()) };
+}
+//|
+//| namespace
+//| {
+// [no-equivalent: anonymous namespace; items are private]
+//| // Helps us to ignore errors that say "try again later"
+//| // since that's what peer-io does by default anyway.
+//| [[nodiscard]] constexpr auto can_retry_from_error(int error_code) noexcept
+//| {
+fn can_retry_from_error(error_code: i32) -> bool {
+//| #ifdef _WIN32
+// [no-equivalent-block: out-of-scope platform]
+//|     return error_code == 0 || error_code == WSAEWOULDBLOCK || error_code == WSAEINTR || error_code == WSAEINPROGRESS;
+//| #else
+// [no-equivalent: preprocessor directive]
+//|     return error_code == 0 || error_code == EAGAIN || error_code == EWOULDBLOCK || error_code == EINTR ||
+//|         error_code == EINPROGRESS;
+    return error_code == 0 || error_code == libc::EAGAIN || error_code == libc::EWOULDBLOCK || error_code == libc::EINTR || error_code == libc::EINPROGRESS;
+//| #endif
+// [no-equivalent: preprocessor directive]
+//| }
+}
+//|
+//| size_t get_desired_output_buffer_size(tr_peerIo const* io, uint64_t now)
+//| {
+fn get_desired_output_buffer_size(io: &tr_peerIo, now: u64) -> usize {
+//|     // this is all kind of arbitrary, but what seems to work well is
+//|     // being large enough to hold the next 20 seconds' worth of input,
+//|     // or a few blocks, whichever is bigger. OK to tweak this as needed.
+//|     static auto constexpr PeriodSecs = uint64_t{ 15U };
+    const PeriodSecs: u64 = 15;
+//|
+//|     // the 3 is an arbitrary number of blocks;
+//|     // the .5 is to leave room for protocol messages
+//|     static auto constexpr Floor = static_cast<uint64_t>(tr_block_info::BlockSize * 3.5);
+    const Floor: u64 = (tr_block_info::BlockSize as f64 * 3.5) as u64;
+//|
+//|     auto const current_speed = io->get_piece_speed(now, TR_UP);
+    let current_speed = io.get_piece_speed(now, TR_UP);
+//|     return std::max(Floor, current_speed.base_quantity() * PeriodSecs);
+    return std::cmp::max(Floor, current_speed.base_quantity().wrapping_mul(PeriodSecs)) as usize;
+//| }
+}
+//| } // namespace
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| // ---
+//|
+//| tr_peerIo::tr_peerIo(
+//|     tr_session* session,
+//|     tr_peer_socket&& socket,
+//|     tr_bandwidth* parent_bandwidth,
+//|     tr_sha1_digest_t const* info_hash,
+//|     bool is_incoming,
+//|     bool client_is_seed)
+//|     : bandwidth_{ parent_bandwidth }
+//|     , info_hash_{ info_hash != nullptr ? *info_hash : tr_sha1_digest_t{} }
+//|     , session_{ session }
+//|     , flush_outbuf_trigger_{ session->timerMaker().create() }
+//|     , client_is_seed_{ client_is_seed }
+//|     , is_incoming_{ is_incoming }
+//| {
+impl tr_peerIo {
+    fn new(session: *mut tr_session, socket: tr_peer_socket, parent_bandwidth: *mut tr_bandwidth, info_hash: Option<&tr_sha1_digest_t>, is_incoming: bool, client_is_seed: bool) -> Box<Self> {
+        let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
+            weak_this: shim::WeakPtr::new(),
+            filter_: Default::default(),
+            n_decrypt_remain_: None,
+            outbuf_info_: Default::default(),
+            socket_: tr_peer_socket::new(),
+            // SAFETY: the caller passes null or a live parent bandwidth that outlives this object, as upstream.
+            bandwidth_: tr_bandwidth::new(unsafe { parent_bandwidth.as_mut() }, false),
+            info_hash_: if info_hash.is_some() { *info_hash.unwrap() } else { tr_sha1_digest_t::default() },
+            inbuf_: Default::default(),
+            outbuf_: Default::default(),
+            session_: session,
+            can_read_: None,
+            did_write_: None,
+            got_error_: None,
+            user_data_: std::ptr::null_mut(),
+            // SAFETY: the caller passes a live session, as upstream.
+            flush_outbuf_trigger_: unsafe { (*session).timerMaker().create() },
+            event_read_: Default::default(),
+            event_write_: Default::default(),
+            pending_events_: 0,
+            priority_: TR_PRI_NORMAL,
+            client_is_seed_: client_is_seed,
+            is_incoming_: is_incoming,
+            dht_supported_: false,
+            extended_protocol_supported_: false,
+            fast_extension_supported_: false,
+        }));
+//|     set_socket(std::move(socket));
+        // SAFETY: this_ptr was just allocated by Box::into_raw and is not freed before the end of this constructor.
+        unsafe { (*this_ptr).set_socket(socket); }
+//| }
+        // SAFETY: this_ptr came from Box::into_raw above and is turned back into the returned Box exactly once.
+        unsafe { Box::from_raw(this_ptr) }
+    }
+}
+//|
+//| std::shared_ptr<tr_peerIo> tr_peerIo::create(
+//|     tr_session* session,
+//|     tr_peer_socket&& socket,
+//|     tr_bandwidth* parent,
+//|     tr_sha1_digest_t const* info_hash,
+//|     bool is_incoming,
+//|     bool is_seed)
+//| {
+impl tr_peerIo {
+    pub(crate) fn create(session: *mut tr_session, socket: tr_peer_socket, parent: *mut tr_bandwidth, info_hash: Option<&tr_sha1_digest_t>, is_incoming: bool, is_seed: bool) -> shim::SharedPtr<tr_peerIo> {
+//|     TR_ASSERT(session != nullptr);
+        TR_ASSERT!(!session.is_null());
+//|     auto lock = session->unique_lock();
+        // SAFETY: the caller passes a live session; the guard is dropped at the end of this function, as upstream.
+        let mut lock = unsafe { (*session).unique_lock() };
+//|
+//|     auto const io = std::shared_ptr<tr_peerIo>{
+//|         new tr_peerIo{ session, std::move(socket), parent, info_hash, is_incoming, is_seed }
+//|     };
+        let io = shim::SharedPtr::from_box(tr_peerIo::new(session, socket, parent, info_hash, is_incoming, is_seed));
+        // [deviation: peer_io.101]
+        // SAFETY: io owns the object just built and no other reference to it exists yet.
+        unsafe { (*io.get()).weak_this = io.downgrade(); }
+//|     io->bandwidth().set_peer(io);
+        // SAFETY: io owns the live object built above.
+        unsafe { (*io.get()).bandwidth__2().set_peer(io.downgrade()); }
+//|     io->flush_outbuf_trigger_->set_callback(
+//|         [weak = io->weak_from_this()]
+        // SAFETY: io owns the live object built above.
+        let weak = unsafe { (*io.get()).weak_this.clone() };
+//|         {
+        let flush_cb: Box<dyn FnMut()> = Box::new(move || {
+//|             // https://github.com/transmission/transmission/issues/7307
+//|             static auto constexpr MinPayloadSize = 128U;
+            const MinPayloadSize: u32 = 128;
+//|
+//|             if (auto const ptr = weak.lock())
+//|             {
+            { let ptr = weak.lock(); if ptr.is_some() {
+//|                 if (ptr->outbuf_.size() >= MinPayloadSize)
+//|                 {
+                // SAFETY: ptr keeps the object alive for the duration of the call, as upstream.
+                if unsafe { (*ptr.get()).outbuf_.size() } >= MinPayloadSize as usize {
+//|                     ptr->try_write(SIZE_MAX);
+                    // SAFETY: ptr keeps the object alive for the duration of the call, as upstream.
+                    unsafe { (*ptr.get()).try_write(usize::MAX); }
+//|                 }
+                }
+//|             }
+            } }
+//|         });
+        });
+        // SAFETY: io owns the live object built above.
+        unsafe { (*io.get()).flush_outbuf_trigger_.as_mut().unwrap().set_callback(flush_cb); }
+//|     tr_logAddTraceIo(io, fmt::format("bandwidth is {}; its parent is {}", fmt::ptr(&io->bandwidth()), fmt::ptr(parent)));
+        // SAFETY: io owns the live object built above.
+        let bandwidth_ptr: *mut tr_bandwidth = unsafe { (*io.get()).bandwidth__2() };
+        // SAFETY: as above.
+        let io_ref = unsafe { &*io.get() };
+        // [deviation: peer_io.102]
+        tr_logAddTraceIo!(io_ref, bformat!("bandwidth is {:p}; its parent is {:p}", bandwidth_ptr, parent));
+//|     return io;
+        return io;
+//| }
+    }
+}
+//|
+//| std::shared_ptr<tr_peerIo> tr_peerIo::new_incoming(tr_session* session, tr_bandwidth* parent, tr_peer_socket socket)
+//| {
+impl tr_peerIo {
+    pub fn new_incoming(session: *mut tr_session, parent: *mut tr_bandwidth, socket: tr_peer_socket) -> shim::SharedPtr<tr_peerIo> {
+//|     TR_ASSERT(session != nullptr);
+        TR_ASSERT!(!session.is_null());
+//|     return tr_peerIo::create(session, std::move(socket), parent, nullptr, true, false);
+        return tr_peerIo::create(session, socket, parent, None, true, false);
+//| }
+    }
+}
+//|
+//| std::shared_ptr<tr_peerIo> tr_peerIo::new_outgoing(
+//|     tr_session* session,
+//|     tr_bandwidth* parent,
+//|     tr_socket_address const& socket_address,
+//|     tr_sha1_digest_t const& info_hash,
+//|     bool client_is_seed,
+//|     bool utp)
+//| {
+impl tr_peerIo {
+    pub fn new_outgoing(session: *mut tr_session, parent: *mut tr_bandwidth, socket_address: &tr_socket_address, info_hash: &tr_sha1_digest_t, client_is_seed: bool, utp: bool) -> shim::SharedPtr<tr_peerIo> {
+//|     TR_ASSERT(session != nullptr);
+        TR_ASSERT!(!session.is_null());
+//|     TR_ASSERT(socket_address.is_valid());
+        TR_ASSERT!(socket_address.is_valid());
+//|     TR_ASSERT(!std::empty(session->preferred_transports()));
+        // SAFETY: the caller passes a live session.
+        let preferred_transports = unsafe { (*session).preferred_transports() };
+        TR_ASSERT!(!preferred_transports.is_empty());
+//|
+//|     // N.B. This array needs to be kept in the same order as
+//|     // the tr_preferred_transport enum.
+//|     auto const get_socket = std::array<std::function<tr_peer_socket()>, TR_NUM_PREFERRED_TRANSPORT>{
+//|         [&]() -> tr_peer_socket
+//|         {
+        let get_socket__0: Box<dyn FnMut() -> tr_peer_socket + '_> = Box::new(|| -> tr_peer_socket {
+//| #ifdef WITH_UTP
+// [no-equivalent: preprocessor directive]
+//|             if (utp)
+//|             {
+            if utp {
+//|                 auto* const sock = utp_create_socket(session->utp_context);
+                // SAFETY: session is a live tr_session and utp_context is its libutp context.
+                let sock = unsafe { utp_create_socket((*session).utp_context) };
+//|                 auto const [ss, sslen] = socket_address.to_sockaddr();
+                let (ss, sslen) = socket_address.to_sockaddr__2();
+//|                 if (utp_connect(sock, reinterpret_cast<sockaddr const*>(&ss), sslen) == 0)
+//|                 {
+                // [deviation: peer_io.104]
+                // SAFETY: sock is the live socket just created and ss/sslen describe the address; the cast only changes the pointer type.
+                if unsafe { utp_connect(sock, &ss as *const libc::sockaddr_storage as *const tr_libutp_sys::sockaddr, sslen) } == 0 {
+//|                     return { socket_address, sock };
+                    return tr_peer_socket::new__3(socket_address, sock);
+//|                 }
+                }
+//|             }
+            }
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|             return {};
+            return tr_peer_socket::new();
+//|         },
+        });
+//|         [&]() -> tr_peer_socket
+//|         {
+        let get_socket__1: Box<dyn FnMut() -> tr_peer_socket + '_> = Box::new(|| -> tr_peer_socket {
+//|             if (auto sock = tr_net_open_peer_socket(session, socket_address, client_is_seed); is_valid_socket(sock))
+//|             {
+            // SAFETY: session is a live tr_session, as upstream.
+            { let sock = unsafe { tr_net_open_peer_socket(&mut *session, socket_address, client_is_seed) }; if is_valid_socket(sock) {
+//|                 return { session, socket_address, sock };
+                // SAFETY: session is a live tr_session, as upstream.
+                return tr_peer_socket::new__2(unsafe { &*session }, socket_address, sock);
+//|             }
+            } }
+//|             return {};
+            return tr_peer_socket::new();
+//|         }
+        });
+//|     };
+        // [deviation: peer_io.103]
+        let mut get_socket: [Box<dyn FnMut() -> tr_peer_socket + '_>; TR_NUM_PREFERRED_TRANSPORT.0 as usize] = [get_socket__0, get_socket__1];
+//|
+//|     for (auto const& transport : session->preferred_transports())
+//|     {
+        // SAFETY: session is a live tr_session, as upstream.
+        for transport in unsafe { (*session).preferred_transports() }.iter() {
+//|         if (auto sock = get_socket[transport](); sock.is_valid())
+//|         {
+            { let sock = (get_socket[transport.0 as usize])(); if sock.is_valid() {
+//|             return tr_peerIo::create(session, std::move(sock), parent, &info_hash, false, client_is_seed);
+                return tr_peerIo::create(session, sock, parent, Some(info_hash), false, client_is_seed);
+//|         }
+            } }
+//|     }
+        }
+//|
+//|     return {};
+        return shim::SharedPtr::null();
+//| }
+    }
+}
+//|
+//| tr_peerIo::~tr_peerIo()
+//| {
+impl Drop for tr_peerIo {
+    fn drop(&mut self) {
+//|     auto const lock = session_->unique_lock();
+        // SAFETY: session_ is the live session that owns this object's lifetime, as upstream.
+        let lock = unsafe { (*self.session_).unique_lock() };
+//|
+//|     clear_callbacks();
+        self.clear_callbacks();
+//|     tr_logAddTraceIo(this, "in tr_peerIo destructor");
+        // [deviation: peer_io.113]
+        tr_logAddTraceIo!(self, b"in tr_peerIo destructor".to_vec());
+//|     event_disable(EV_READ | EV_WRITE);
+        self.event_disable((EV_READ | EV_WRITE) as i16);
+//|     close();
+        self.close();
+//| }
+    }
+}
+//|
+//| // ---
+//|
+//| void tr_peerIo::set_socket(tr_peer_socket socket_in)
+//| {
+impl tr_peerIo {
+    pub fn set_socket(&mut self, mut socket_in: tr_peer_socket) {
+//|     close(); // tear down the previous socket, if any
+        self.close();
+//|
+//|     socket_ = std::move(socket_in);
+        self.socket_.operator_move_assign(&mut socket_in);
+//|
+//|     if (socket_.is_tcp())
+//|     {
+        if self.socket_.is_tcp() {
+//|         event_read_.reset(event_new(session_->event_base(), socket_.handle.tcp, EV_READ, &tr_peerIo::event_read_cb, this));
+            // [deviation: peer_io.112]
+            let this_ptr: *mut Self = self;
+            // SAFETY: session_ is the live session and handle.tcp is the active union member since is_tcp() holds; this_ptr outlives the event, which close() frees first; libevent contract.
+            self.event_read_.reset(unsafe { event_new((*self.session_).event_base(), self.socket_.handle.tcp, EV_READ as i16, Some(tr_peerIo::event_read_cb), this_ptr as *mut c_void) });
+//|         event_write_.reset(event_new(session_->event_base(), socket_.handle.tcp, EV_WRITE, &tr_peerIo::event_write_cb, this));
+            // SAFETY: as above.
+            self.event_write_.reset(unsafe { event_new((*self.session_).event_base(), self.socket_.handle.tcp, EV_WRITE as i16, Some(tr_peerIo::event_write_cb), this_ptr as *mut c_void) });
+//|     }
+//| #ifdef WITH_UTP
+// [no-equivalent: preprocessor directive]
+//|     else if (socket_.is_utp())
+//|     {
+        } else if self.socket_.is_utp() {
+//|         utp_set_userdata(socket_.handle.utp, this);
+            // SAFETY: handle.utp is the active union member since is_utp() holds; the libutp callbacks only read the userdata back while this object is alive.
+            unsafe { utp_set_userdata(self.socket_.handle.utp, self as *mut Self as *mut c_void) };
+//|     }
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|     else
+//|     {
+        } else {
+//|         TR_ASSERT_MSG(false, "unsupported peer socket type");
+            TR_ASSERT_MSG!(false, b"unsupported peer socket type");
+//|     }
+        }
+//| }
+    }
+}
+//|
+//| void tr_peerIo::close()
+//| {
+impl tr_peerIo {
+    fn close(&mut self) {
+//|     socket_.close();
+        self.socket_.close();
+//|     event_write_.reset();
+        self.event_write_.reset(std::ptr::null_mut());
+//|     event_read_.reset();
+        self.event_read_.reset(std::ptr::null_mut());
+//|     inbuf_.clear();
+        self.inbuf_.clear();
+//|     outbuf_.clear();
+        self.outbuf_.clear();
+//|     outbuf_info_.clear();
+        self.outbuf_info_.clear();
+//|     encrypt_disable();
+        self.encrypt_disable();
+//|     decrypt_disable();
+        self.decrypt_disable(0);
+//| }
+    }
+}
+//|
+//| void tr_peerIo::clear()
+//| {
+impl tr_peerIo {
+    pub fn clear(&mut self) {
+//|     clear_callbacks();
+        self.clear_callbacks();
+//|     set_enabled(TR_UP, false);
+        self.set_enabled(TR_UP, false);
+//|     set_enabled(TR_DOWN, false);
+        self.set_enabled(TR_DOWN, false);
+//|     close();
+        self.close();
+//| }
+    }
+}
+//|
+//| bool tr_peerIo::reconnect()
+//| {
+impl tr_peerIo {
+    pub fn reconnect(&mut self) -> bool {
+//|     TR_ASSERT(!is_incoming());
+        TR_ASSERT!(!self.is_incoming());
+//|     if (!session_->allowsTCP())
+//|     {
+        // SAFETY: session_ is the live session.
+        if !(unsafe { (*self.session_).allowsTCP() }) {
+//|         return false;
+            return false;
+//|     }
+        }
+//|
+//|     auto const pending_events = pending_events_;
+        let pending_events = self.pending_events_;
+//|     event_disable(EV_READ | EV_WRITE);
+        self.event_disable((EV_READ | EV_WRITE) as i16);
+//|
+//|     close();
+        self.close();
+//|
+//|     auto const s = tr_net_open_peer_socket(session_, socket_address(), client_is_seed());
+        // SAFETY: session_ is the live session.
+        let s = unsafe { tr_net_open_peer_socket(&mut *self.session_, self.socket_address(), self.client_is_seed()) };
+//|     if (!is_valid_socket(s))
+//|     {
+        if !is_valid_socket(s) {
+//|         return false;
+            return false;
+//|     }
+        }
+//|     set_socket({ session_, socket_address(), s });
+        // SAFETY: session_ is the live session.
+        self.set_socket(tr_peer_socket::new__2(unsafe { &*self.session_ }, self.socket_address(), s));
+//|
+//|     event_enable(pending_events);
+        self.event_enable(pending_events);
+//|
+//|     return true;
+        return true;
+//| }
+    }
+}
+//|
+//| // ---
+//|
+//| void tr_peerIo::did_write_wrapper(size_t bytes_transferred)
+//| {
+impl tr_peerIo {
+    fn did_write_wrapper(&mut self, mut bytes_transferred: usize) {
+//|     auto const keep_alive = shared_from_this();
+        let keep_alive = self.weak_this.lock();
+//|     auto const now = tr_time_msec();
+        let now = tr_time_msec();
+//|
+//|     if (bytes_transferred > 0U)
+//|     {
+        if bytes_transferred > 0 {
+//|         bandwidth().notify_bandwidth_consumed(TR_UP, bytes_transferred, false, now);
+            self.bandwidth__2().notify_bandwidth_consumed(TR_UP, bytes_transferred, false, now);
+//|     }
+        }
+//|
+//|     while (bytes_transferred > 0U && !std::empty(outbuf_info_))
+//|     {
+        while bytes_transferred > 0 && !self.outbuf_info_.is_empty() {
+//|         auto& [n_bytes_left, is_piece_data] = outbuf_info_.front();
+// [no-equivalent: reference alias; uses below read self.outbuf_info_.front() directly (R4.13)]
+//|         auto const payload = std::min(n_bytes_left, bytes_transferred);
+            let payload = std::cmp::min(self.outbuf_info_.front().unwrap().0, bytes_transferred);
+//|
+//|         if (is_piece_data)
+//|         {
+            if self.outbuf_info_.front().unwrap().1 {
+//|             bandwidth().notify_bandwidth_consumed(TR_UP, payload, true, now);
+                self.bandwidth__2().notify_bandwidth_consumed(TR_UP, payload, true, now);
+//|         }
+            }
+//|
+//|         if (did_write_ != nullptr)
+//|         {
+            if self.did_write_.is_some() {
+//|             did_write_(this, payload, is_piece_data, user_data_);
+                (self.did_write_.unwrap())(self as *mut tr_peerIo, payload, self.outbuf_info_.front().unwrap().1, self.user_data_);
+//|         }
+            }
+//|
+//|         bytes_transferred -= payload;
+            bytes_transferred = bytes_transferred.wrapping_sub(payload);
+//|         n_bytes_left -= payload;
+            self.outbuf_info_.front_mut().unwrap().0 = self.outbuf_info_.front().unwrap().0.wrapping_sub(payload);
+//|         if (n_bytes_left == 0U)
+//|         {
+            if self.outbuf_info_.front().unwrap().0 == 0 {
+//|             outbuf_info_.pop_front();
+                self.outbuf_info_.pop_front();
+//|         }
+            }
+//|     }
+        }
+//| }
+    }
+}
+//|
+//| size_t tr_peerIo::try_write(size_t max)
+//| {
+impl tr_peerIo {
+    fn try_write(&mut self, mut max: usize) -> usize {
+//|     static auto constexpr Dir = TR_UP;
+        const Dir: tr_direction = TR_UP;
+//|
+//|     if (max == 0U)
+//|     {
+        if max == 0 {
+//|         return {};
+            return 0usize;
+//|     }
+        }
+//|
+//|     auto& buf = outbuf_;
+// [no-equivalent: reference alias; uses below read self.outbuf_ directly (R4.13)]
+//|     max = std::min(max, std::size(buf));
+        max = std::cmp::min(max, self.outbuf_.size());
+//|     max = bandwidth().clamp(Dir, max);
+        max = self.bandwidth__2().clamp(Dir, max);
+//|     if (max == 0U)
+//|     {
+        if max == 0 {
+//|         set_enabled(Dir, false);
+            self.set_enabled(Dir, false);
+//|         return {};
+            return 0usize;
+//|     }
+        }
+//|
+//|     auto error = tr_error{};
+        let mut error = tr_error::new();
+//|     auto const n_written = socket_.try_write(buf, max, &error);
+        let n_written = self.socket_.try_write(&mut self.outbuf_, max, Some(&mut error));
+//|     // enable further writes if there's more data to write
+//|     set_enabled(Dir, !std::empty(buf) && (!error || can_retry_from_error(error.code())));
+        self.set_enabled(Dir, !self.outbuf_.empty() && (!error.operator_bool() || can_retry_from_error(error.code())));
+//|
+//|     if (error)
+//|     {
+        if error.operator_bool() {
+//|         if (!can_retry_from_error(error.code()))
+//|         {
+            if !can_retry_from_error(error.code()) {
+//|             tr_logAddTraceIo(
+//|                 this,
+//|                 fmt::format("try_write err: wrote:{}, errno:{} ({})", n_written, error.code(), error.message()));
+                // [deviation: peer_io.105]
+                tr_logAddTraceIo!(self, bformat!("try_write err: wrote:{}, errno:{} ({})", n_written, error.code(), shim::B(error.message())));
+//|             call_error_callback(error);
+                self.call_error_callback(&error);
+//|         }
+            }
+//|     }
+//|     else if (n_written > 0U)
+//|     {
+        } else if n_written > 0 {
+//|         did_write_wrapper(n_written);
+            self.did_write_wrapper(n_written);
+//|     }
+        }
+//|
+//|     return n_written;
+        return n_written;
+//| }
+    }
+}
+//|
+//| void tr_peerIo::event_write_cb([[maybe_unused]] evutil_socket_t fd, short /*event*/, void* vio)
+//| {
+impl tr_peerIo {
+    // SAFETY: libevent hands back the vio registered in set_socket(), a live tr_peerIo.
+    pub unsafe extern "C" fn event_write_cb(fd: crate::shim::sys::evutil_socket_t, _: std::ffi::c_short, vio: *mut c_void) {
+//|     auto* const io = static_cast<tr_peerIo*>(vio);
+        let io = vio as *mut tr_peerIo;
+//|     tr_logAddTraceIo(io, "libevent says this peer socket is ready for writing");
+        // [deviation: peer_io.113]
+        tr_logAddTraceIo!((*io), b"libevent says this peer socket is ready for writing".to_vec());
+//|
+//|     TR_ASSERT(io->socket_.is_tcp());
+        TR_ASSERT!((*io).socket_.is_tcp());
+//|     TR_ASSERT(io->socket_.handle.tcp == fd);
+        TR_ASSERT!((*io).socket_.handle.tcp == fd);
+//|
+//|     io->pending_events_ &= ~EV_WRITE;
+        (*io).pending_events_ = (((*io).pending_events_ as i32) & !(EV_WRITE as i32)) as i16;
+//|
+//|     // Write as much as possible. Since the socket is non-blocking,
+//|     // write() will return if it can't write any more without blocking
+//|     io->try_write(SIZE_MAX);
+        (*io).try_write(usize::MAX);
+//| }
+    }
+}
+//|
+//| // ---
+//|
+//| void tr_peerIo::can_read_wrapper(size_t bytes_transferred)
+//| {
+impl tr_peerIo {
+    fn can_read_wrapper(&mut self, bytes_transferred: usize) {
+//|     // try to consume the input buffer
+//|
+//|     if (can_read_ == nullptr)
+//|     {
+        if self.can_read_.is_none() {
+//|         return;
+            return;
+//|     }
+        }
+//|
+//|     auto const lock = session_->unique_lock();
+        // SAFETY: session_ is the live session.
+        let lock = unsafe { (*self.session_).unique_lock() };
+//|     auto const keep_alive = shared_from_this();
+        let keep_alive = self.weak_this.lock();
+//|
+//|     auto const now = tr_time_msec();
+        let now = tr_time_msec();
+//|     auto done = false;
+        let mut done = false;
+//|     auto err = false;
+        let mut err = false;
+//|
+//|     if (socket_.is_tcp() && bytes_transferred > 0U)
+//|     {
+        if self.socket_.is_tcp() && bytes_transferred > 0 {
+//|         bandwidth().notify_bandwidth_consumed(TR_DOWN, bytes_transferred, false, now);
+            self.bandwidth__2().notify_bandwidth_consumed(TR_DOWN, bytes_transferred, false, now);
+//|     }
+        }
+//|
+//|     // In normal conditions, only continue processing if we still have bandwidth
+//|     // quota for it.
+//|     //
+//|     // The read buffer will grow indefinitely if libutp keeps buffering data faster
+//|     // than the bandwidth limit allows. To safeguard against that, we keep
+//|     // processing if the read buffer is more than twice as large as the target size.
+//|     while (!done && !err &&
+//|            (socket_.is_tcp() || read_buffer_size() > RcvBuf * 2U || bandwidth().clamp(TR_DOWN, read_buffer_size()) != 0U))
+//|     {
+        // [deviation: peer_io.106]
+        while !done && !err && (self.socket_.is_tcp() || self.read_buffer_size() > tr_peerIo::RcvBuf.wrapping_mul(2) || self.bandwidth().clamp(TR_DOWN, self.read_buffer_size()) != 0) {
+//|         auto piece = size_t{};
+            let mut piece: usize = 0;
+//|         auto const old_size = read_buffer_size();
+            let old_size = self.read_buffer_size();
+//|         auto const read_state = can_read_ != nullptr ? can_read_(this, user_data_, &piece) : ReadState::Err;
+            let read_state = if self.can_read_.is_some() { (self.can_read_.unwrap())(self as *mut tr_peerIo, self.user_data_, &mut piece) } else { ReadState::Err };
+//|         auto const used = old_size - read_buffer_size();
+            let used = old_size.wrapping_sub(self.read_buffer_size());
+//|
+//|         if (piece > 0U)
+//|         {
+            if piece > 0 {
+//|             bandwidth().notify_bandwidth_consumed(TR_DOWN, piece, true, now);
+                self.bandwidth__2().notify_bandwidth_consumed(TR_DOWN, piece, true, now);
+//|         }
+            }
+//|
+//|         if (socket_.is_utp() && used > 0U)
+//|         {
+            if self.socket_.is_utp() && used > 0 {
+//|             bandwidth().notify_bandwidth_consumed(TR_DOWN, used, false, now);
+                self.bandwidth__2().notify_bandwidth_consumed(TR_DOWN, used, false, now);
+//|         }
+            }
+//|
+//|         switch (read_state)
+//|         {
+            match read_state {
+//|         case ReadState::Now:
+//|         case ReadState::Break:
+                ReadState::Now | ReadState::Break => {
+//|             if (std::empty(inbuf_))
+//|             {
+                    if self.inbuf_.empty() {
+//|                 done = true;
+                        done = true;
+//|             }
+                    }
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|         case ReadState::Later:
+                ReadState::Later => {
+//|             done = true;
+                    done = true;
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|         case ReadState::Err:
+                ReadState::Err => {
+//|             err = true;
+                    err = true;
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|         }
+                _ => {}
+            }
+//|     }
+        }
+//| }
+    }
+}
+//|
+//| size_t tr_peerIo::try_read(size_t max)
+//| {
+impl tr_peerIo {
+    fn try_read(&mut self, mut max: usize) -> usize {
+//|     static auto constexpr Dir = TR_DOWN;
+        const Dir: tr_direction = TR_DOWN;
+//|
+//|     if (max == 0U)
+//|     {
+        if max == 0 {
+//|         return {};
+            return 0usize;
+//|     }
+        }
+//|
+//|     // Do not write more than the bandwidth allows.
+//|     // If there is no bandwidth left available, disable writes.
+//|     max = bandwidth().clamp(Dir, max);
+        max = self.bandwidth__2().clamp(Dir, max);
+//|     if (max == 0U)
+//|     {
+        if max == 0 {
+//|         set_enabled(Dir, false);
+            self.set_enabled(Dir, false);
+//|         return {};
+            return 0usize;
+//|     }
+        }
+//|
+//|     auto& buf = inbuf_;
+// [no-equivalent: reference alias; uses below read self.inbuf_ directly (R4.13)]
+//|     auto error = tr_error{};
+        let mut error = tr_error::new();
+//|     auto const n_read = socket_.try_read(buf, max, std::empty(buf), &error);
+        // [deviation: peer_io.108]
+        let buf_is_empty = self.inbuf_.empty();
+        let n_read = self.socket_.try_read(&mut self.inbuf_, max, buf_is_empty, Some(&mut error));
+//|     set_enabled(Dir, !error || can_retry_from_error(error.code()));
+        self.set_enabled(Dir, !error.operator_bool() || can_retry_from_error(error.code()));
+//|
+//|     if (error)
+//|     {
+        if error.operator_bool() {
+//|         if (!can_retry_from_error(error.code()))
+//|         {
+            if !can_retry_from_error(error.code()) {
+//|             tr_logAddTraceIo(this, fmt::format("try_read err: n_read:{} errno:{} ({})", n_read, error.code(), error.message()));
+                // [deviation: peer_io.107]
+                tr_logAddTraceIo!(self, bformat!("try_read err: n_read:{} errno:{} ({})", n_read, error.code(), shim::B(error.message())));
+//|             call_error_callback(error);
+                self.call_error_callback(&error);
+//|         }
+            }
+//|     }
+//|     else if (!std::empty(buf))
+//|     {
+        } else if !self.inbuf_.empty() {
+//|         can_read_wrapper(n_read);
+            self.can_read_wrapper(n_read);
+//|     }
+        }
+//|
+//|     return n_read;
+        return n_read;
+//| }
+    }
+}
+//|
+//| void tr_peerIo::event_read_cb([[maybe_unused]] evutil_socket_t fd, short /*event*/, void* vio)
+//| {
+impl tr_peerIo {
+    // SAFETY: libevent hands back the vio registered in set_socket(), a live tr_peerIo.
+    pub unsafe extern "C" fn event_read_cb(fd: crate::shim::sys::evutil_socket_t, _: std::ffi::c_short, vio: *mut c_void) {
+//|     static auto constexpr MaxLen = RcvBuf;
+        const MaxLen: usize = tr_peerIo::RcvBuf;
+//|
+//|     auto* const io = static_cast<tr_peerIo*>(vio);
+        let io = vio as *mut tr_peerIo;
+//|     tr_logAddTraceIo(io, "libevent says this peer socket is ready for reading");
+        // [deviation: peer_io.113]
+        tr_logAddTraceIo!((*io), b"libevent says this peer socket is ready for reading".to_vec());
+//|
+//|     TR_ASSERT(io->socket_.is_tcp());
+        TR_ASSERT!((*io).socket_.is_tcp());
+//|     TR_ASSERT(io->socket_.handle.tcp == fd);
+        TR_ASSERT!((*io).socket_.handle.tcp == fd);
+//|
+//|     io->pending_events_ &= ~EV_READ;
+        (*io).pending_events_ = (((*io).pending_events_ as i32) & !(EV_READ as i32)) as i16;
+//|
+//|     // if we don't have any bandwidth left, stop reading
+//|     auto const n_used = std::size(io->inbuf_);
+        let n_used = (*io).inbuf_.size();
+//|     auto const n_left = n_used >= MaxLen ? 0U : MaxLen - n_used;
+        let n_left = if n_used >= MaxLen { 0 } else { MaxLen.wrapping_sub(n_used) };
+//|     io->try_read(n_left);
+        (*io).try_read(n_left);
+//| }
+    }
+}
+//|
+//| // ---
+//|
+//| void tr_peerIo::event_enable(short event)
+//| {
+impl tr_peerIo {
+    fn event_enable(&mut self, event: i16) {
+//|     TR_ASSERT(session_ != nullptr);
+        TR_ASSERT!(!self.session_.is_null());
+//|
+//|     bool const need_events = socket_.is_tcp();
+        let need_events: bool = self.socket_.is_tcp();
+//|     TR_ASSERT(!need_events || event_read_);
+        TR_ASSERT!(!need_events || !self.event_read_.get().is_null());
+//|     TR_ASSERT(!need_events || event_write_);
+        TR_ASSERT!(!need_events || !self.event_write_.get().is_null());
+//|
+//|     if ((event & EV_READ) != 0 && (pending_events_ & EV_READ) == 0)
+//|     {
+        if ((event as i32) & (EV_READ as i32)) != 0 && ((self.pending_events_ as i32) & (EV_READ as i32)) == 0 {
+//|         tr_logAddTraceIo(this, "enabling ready-to-read polling");
+            // [deviation: peer_io.113]
+            tr_logAddTraceIo!(self, b"enabling ready-to-read polling".to_vec());
+//|
+//|         if (need_events)
+//|         {
+            if need_events {
+//|             event_add(event_read_.get(), nullptr);
+                // SAFETY: event_read_ holds the live event created in set_socket(); libevent contract.
+                unsafe { event_add(self.event_read_.get(), std::ptr::null()) };
+//|         }
+            }
+//|
+//|         pending_events_ |= EV_READ;
+            self.pending_events_ = ((self.pending_events_ as i32) | (EV_READ as i32)) as i16;
+//|     }
+        }
+//|
+//|     if ((event & EV_WRITE) != 0 && (pending_events_ & EV_WRITE) == 0)
+//|     {
+        if ((event as i32) & (EV_WRITE as i32)) != 0 && ((self.pending_events_ as i32) & (EV_WRITE as i32)) == 0 {
+//|         tr_logAddTraceIo(this, "enabling ready-to-write polling");
+            // [deviation: peer_io.113]
+            tr_logAddTraceIo!(self, b"enabling ready-to-write polling".to_vec());
+//|
+//|         if (need_events)
+//|         {
+            if need_events {
+//|             event_add(event_write_.get(), nullptr);
+                // SAFETY: event_write_ holds the live event created in set_socket(); libevent contract.
+                unsafe { event_add(self.event_write_.get(), std::ptr::null()) };
+//|         }
+            }
+//|
+//|         pending_events_ |= EV_WRITE;
+            self.pending_events_ = ((self.pending_events_ as i32) | (EV_WRITE as i32)) as i16;
+//|     }
+        }
+//| }
+    }
+}
+//|
+//| void tr_peerIo::event_disable(short event)
+//| {
+impl tr_peerIo {
+    fn event_disable(&mut self, event: i16) {
+//|     bool const need_events = socket_.is_tcp();
+        let need_events: bool = self.socket_.is_tcp();
+//|     TR_ASSERT(!need_events || event_read_);
+        TR_ASSERT!(!need_events || !self.event_read_.get().is_null());
+//|     TR_ASSERT(!need_events || event_write_);
+        TR_ASSERT!(!need_events || !self.event_write_.get().is_null());
+//|
+//|     if ((event & EV_READ) != 0 && (pending_events_ & EV_READ) != 0)
+//|     {
+        if ((event as i32) & (EV_READ as i32)) != 0 && ((self.pending_events_ as i32) & (EV_READ as i32)) != 0 {
+//|         tr_logAddTraceIo(this, "disabling ready-to-read polling");
+            // [deviation: peer_io.113]
+            tr_logAddTraceIo!(self, b"disabling ready-to-read polling".to_vec());
+//|
+//|         if (need_events)
+//|         {
+            if need_events {
+//|             event_del(event_read_.get());
+                // SAFETY: event_read_ holds the live event created in set_socket(); libevent contract.
+                unsafe { event_del(self.event_read_.get()) };
+//|         }
+            }
+//|
+//|         pending_events_ &= ~EV_READ;
+            self.pending_events_ = ((self.pending_events_ as i32) & !(EV_READ as i32)) as i16;
+//|     }
+        }
+//|
+//|     if ((event & EV_WRITE) != 0 && (pending_events_ & EV_WRITE) != 0)
+//|     {
+        if ((event as i32) & (EV_WRITE as i32)) != 0 && ((self.pending_events_ as i32) & (EV_WRITE as i32)) != 0 {
+//|         tr_logAddTraceIo(this, "disabling ready-to-write polling");
+            // [deviation: peer_io.113]
+            tr_logAddTraceIo!(self, b"disabling ready-to-write polling".to_vec());
+//|
+//|         if (need_events)
+//|         {
+            if need_events {
+//|             event_del(event_write_.get());
+                // SAFETY: event_write_ holds the live event created in set_socket(); libevent contract.
+                unsafe { event_del(self.event_write_.get()) };
+//|         }
+            }
+//|
+//|         pending_events_ &= ~EV_WRITE;
+            self.pending_events_ = ((self.pending_events_ as i32) & !(EV_WRITE as i32)) as i16;
+//|     }
+        }
+//| }
+    }
+}
+//|
+//| void tr_peerIo::set_enabled(tr_direction dir, bool is_enabled)
+//| {
+impl tr_peerIo {
+    pub fn set_enabled(&mut self, dir: tr_direction, is_enabled: bool) {
+//|     TR_ASSERT(tr_isDirection(dir));
+        TR_ASSERT!(tr_isDirection(dir));
+//|
+//|     short const event = dir == TR_UP ? EV_WRITE : EV_READ;
+        let event: i16 = (if dir == TR_UP { EV_WRITE } else { EV_READ }) as i16;
+//|
+//|     if (is_enabled)
+//|     {
+        if is_enabled {
+//|         event_enable(event);
+            self.event_enable(event);
+//|     }
+//|     else
+//|     {
+        } else {
+//|         event_disable(event);
+            self.event_disable(event);
+//|     }
+        }
+//| }
+    }
+}
+//|
+//| size_t tr_peerIo::flush(tr_direction dir, size_t limit)
+//| {
+impl tr_peerIo {
+    pub fn flush(&mut self, dir: tr_direction, limit: usize) -> usize {
+//|     TR_ASSERT(tr_isDirection(dir));
+        TR_ASSERT!(tr_isDirection(dir));
+//|
+//|     return dir == TR_DOWN ? try_read(limit) : try_write(limit);
+        return if dir == TR_DOWN { self.try_read(limit) } else { self.try_write(limit) };
+//| }
+    }
+}
+//|
+//| size_t tr_peerIo::flush_outgoing_protocol_msgs()
+//| {
+impl tr_peerIo {
+    pub fn flush_outgoing_protocol_msgs(&mut self) -> usize {
+//|     size_t byte_count = 0U;
+        let mut byte_count: usize = 0;
+//|
+//|     /* count up how many bytes are used by non-piece-data messages
+//|        at the front of our outbound queue */
+//|     for (auto const& [n_bytes, is_piece_data] : outbuf_info_)
+//|     {
+        for &(n_bytes, is_piece_data) in self.outbuf_info_.iter() {
+//|         if (is_piece_data)
+//|         {
+            if is_piece_data {
+//|             break;
+                break;
+//|         }
+            }
+//|
+//|         byte_count += n_bytes;
+            byte_count = byte_count.wrapping_add(n_bytes);
+//|     }
+        }
+//|
+//|     return flush(TR_UP, byte_count);
+        return self.flush(TR_UP, byte_count);
+//| }
+    }
+}
+//|
+//| void tr_peerIo::flush_outbuf_soon()
+//| {
+impl tr_peerIo {
+    fn flush_outbuf_soon(&mut self) {
+//|     flush_outbuf_trigger_->start_single_shot(std::chrono::milliseconds::zero());
+        self.flush_outbuf_trigger_.as_mut().unwrap().start_single_shot(milliseconds::zero());
+//| }
+    }
+}
+//|
+//| void tr_peerIo::write_bytes(void const* bytes, size_t n_bytes, bool is_piece_data)
+//| {
+impl tr_peerIo {
+    pub fn write_bytes(&mut self, bytes: *const c_void, n_bytes: usize, is_piece_data: bool) {
+//|     if (n_bytes == 0U)
+//|     {
+        if n_bytes == 0 {
+//|         return;
+            return;
+//|     }
+        }
+//|
+//|     outbuf_info_.emplace_back(n_bytes, is_piece_data);
+        self.outbuf_info_.push_back((n_bytes, is_piece_data));
+//|
+//|     auto [resbuf, reslen] = outbuf_.reserve_space(n_bytes);
+        let (mut resbuf, mut reslen) = self.outbuf_.reserve_space(n_bytes);
+//|     filter_.encrypt(reinterpret_cast<std::byte const*>(bytes), n_bytes, resbuf);
+        self.filter_.encrypt(bytes as *const u8, n_bytes, resbuf);
+//|     outbuf_.commit_space(n_bytes);
+        self.outbuf_.commit_space(n_bytes);
+//|
+//|     flush_outbuf_soon();
+        self.flush_outbuf_soon();
+//| }
+    }
+}
+//|
+//| // ---
+//|
+//| size_t tr_peerIo::get_write_buffer_space(uint64_t now) const noexcept
+//| {
+impl tr_peerIo {
+    pub fn get_write_buffer_space(&self, now: u64) -> usize {
+//|     size_t const desired_len = get_desired_output_buffer_size(this, now);
+        let desired_len: usize = get_desired_output_buffer_size(self, now);
+//|     size_t const current_len = std::size(outbuf_);
+        let current_len: usize = self.outbuf_.size();
+//|     return desired_len > current_len ? desired_len - current_len : 0U;
+        return if desired_len > current_len { desired_len.wrapping_sub(current_len) } else { 0 };
+//| }
+    }
+}
+//|
+//| // ---
+//|
+//| void tr_peerIo::read_bytes(void* bytes, size_t n_bytes)
+//| {
+impl tr_peerIo {
+    pub fn read_bytes(&mut self, bytes: *mut c_void, mut n_bytes: usize) {
+//|     auto walk = reinterpret_cast<std::byte*>(bytes);
+        let mut walk = bytes as *mut u8;
+//|     n_bytes = std::min(n_bytes, std::size(inbuf_));
+        n_bytes = std::cmp::min(n_bytes, self.inbuf_.size());
+//|     if (n_decrypt_remain_)
+//|     {
+        if self.n_decrypt_remain_.is_some() {
+//|         if (auto& n_remain = *n_decrypt_remain_; n_remain <= n_bytes)
+//|         {
+            { if self.n_decrypt_remain_.unwrap() <= n_bytes {
+//|             filter_.decrypt(std::data(inbuf_), n_remain, walk);
+                self.filter_.decrypt(self.inbuf_.data(), self.n_decrypt_remain_.unwrap(), walk);
+//|             inbuf_.drain(n_remain);
+                self.inbuf_.drain(self.n_decrypt_remain_.unwrap());
+//|             if (walk != nullptr)
+//|             {
+                if !walk.is_null() {
+//|                 walk += n_remain;
+                    // SAFETY: walk points into the caller's buffer, which has room for the n_remain bytes decrypted above, as upstream assumes.
+                    walk = unsafe { walk.add(self.n_decrypt_remain_.unwrap()) };
+//|             }
+                }
+//|             n_bytes -= n_remain;
+                n_bytes = n_bytes.wrapping_sub(self.n_decrypt_remain_.unwrap());
+//|             filter_.decrypt_disable();
+                self.filter_.decrypt_disable();
+//|             n_decrypt_remain_.reset();
+                self.n_decrypt_remain_ = None;
+//|         }
+//|         else
+//|         {
+            } else {
+//|             n_remain -= n_bytes;
+                *self.n_decrypt_remain_.as_mut().unwrap() = self.n_decrypt_remain_.unwrap().wrapping_sub(n_bytes);
+//|         }
+            } }
+//|     }
+        }
+//|     filter_.decrypt(std::data(inbuf_), n_bytes, walk);
+        self.filter_.decrypt(self.inbuf_.data(), n_bytes, walk);
+//|     inbuf_.drain(n_bytes);
+        self.inbuf_.drain(n_bytes);
+//| }
+    }
+}
+//|
+//| void tr_peerIo::read_uint16(uint16_t* setme)
+//| {
+impl tr_peerIo {
+    pub fn read_uint16(&mut self, setme: &mut u16) {
+//|     auto tmp = uint16_t{};
+        let mut tmp: u16 = 0;
+//|     read_bytes(&tmp, sizeof(tmp));
+        self.read_bytes(&mut tmp as *mut u16 as *mut c_void, std::mem::size_of::<u16>());
+//|     *setme = ntohs(tmp);
+        *setme = libc::ntohs(tmp);
+//| }
+    }
+}
+//|
+//| void tr_peerIo::read_uint32(uint32_t* setme)
+//| {
+impl tr_peerIo {
+    pub fn read_uint32(&mut self, setme: &mut u32) {
+//|     auto tmp = uint32_t{};
+        let mut tmp: u32 = 0;
+//|     read_bytes(&tmp, sizeof(tmp));
+        self.read_bytes(&mut tmp as *mut u32 as *mut c_void, std::mem::size_of::<u32>());
+//|     *setme = ntohl(tmp);
+        *setme = libc::ntohl(tmp);
+//| }
+    }
+}
+//|
+//| // --- UTP
+//|
+//| #ifdef WITH_UTP
+// [no-equivalent: preprocessor directive]
+//|
+//| void tr_peerIo::on_utp_state_change(int state)
+//| {
+impl tr_peerIo {
+    fn on_utp_state_change(&mut self, state: i32) {
+//|     if (state == UTP_STATE_CONNECT)
+//|     {
+        if state == UTP_STATE_CONNECT as i32 {
+//|         tr_logAddTraceIo(this, "utp_on_state_change -- changed to connected");
+            // [deviation: peer_io.113]
+            tr_logAddTraceIo!(self, b"utp_on_state_change -- changed to connected".to_vec());
+//|     }
+//|     else if (state == UTP_STATE_WRITABLE)
+//|     {
+        } else if state == UTP_STATE_WRITABLE as i32 {
+//|         tr_logAddTraceIo(this, "utp_on_state_change -- changed to writable");
+            // [deviation: peer_io.113]
+            tr_logAddTraceIo!(self, b"utp_on_state_change -- changed to writable".to_vec());
+//|
+//|         if ((pending_events_ & EV_WRITE) != 0)
+//|         {
+            if ((self.pending_events_ as i32) & (EV_WRITE as i32)) != 0 {
+//|             try_write(SIZE_MAX);
+                self.try_write(usize::MAX);
+//|         }
+            }
+//|     }
+//|     else if (state == UTP_STATE_EOF)
+//|     {
+        } else if state == UTP_STATE_EOF as i32 {
+//|         auto error = tr_error{};
+            let mut error = tr_error::new();
+//|         error.set_from_errno(ENOTCONN);
+            error.set_from_errno(libc::ENOTCONN);
+//|         call_error_callback(error);
+            self.call_error_callback(&error);
+//|     }
+//|     else if (state == UTP_STATE_DESTROYING)
+//|     {
+        } else if state == UTP_STATE_DESTROYING as i32 {
+//|         tr_logAddErrorIo(this, "Impossible state UTP_STATE_DESTROYING");
+            // [deviation: peer_io.113]
+            tr_logAddErrorIo!(self, b"Impossible state UTP_STATE_DESTROYING".to_vec());
+//|     }
+//|     else
+//|     {
+        } else {
+//|         tr_logAddErrorIo(this, fmt::format(fmt::runtime(_("Unknown state: {state}")), fmt::arg("state", state)));
+            // [deviation: peer_io.109]
+            tr_logAddErrorIo!(self, shim::fmt_runtime(__!(b"Unknown state: {state}"), &[("state", &state as &dyn std::fmt::Display)]));
+//|     }
+        }
+//| }
+    }
+}
+//|
+//| void tr_peerIo::on_utp_error(int errcode)
+//| {
+impl tr_peerIo {
+    fn on_utp_error(&mut self, errcode: i32) {
+//|     tr_logAddTraceIo(this, fmt::format("utp_on_error -- {}", utp_error_code_names[errcode]));
+        // [deviation: peer_io.111]
+        // SAFETY: utp_error_code_names is libutp's table of NUL-terminated names indexed by error code (the binding declares it with length 0), and errcode is an error code libutp passed.
+        let error_name = unsafe { shim::cstr_to_sv(*std::ptr::addr_of!(utp_error_code_names).cast::<*const std::ffi::c_char>().add(errcode as usize)) };
+        // [deviation: peer_io.110]
+        tr_logAddTraceIo!(self, bformat!("utp_on_error -- {}", shim::B(error_name)));
+//|
+//|     if (got_error_ == nullptr)
+//|     {
+        if self.got_error_.is_none() {
+//|         return;
+            return;
+//|     }
+        }
+//|
+//|     auto error = tr_error{};
+        let mut error = tr_error::new();
+//|     switch (errcode)
+//|     {
+        // [deviation: peer_io.114]
+        match errcode as u32 {
+//|     case UTP_ECONNREFUSED:
+            UTP_ECONNREFUSED => {
+//|         error.set_from_errno(ECONNREFUSED);
+                error.set_from_errno(libc::ECONNREFUSED);
+//|         break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|     case UTP_ECONNRESET:
+            UTP_ECONNRESET => {
+//|         error.set_from_errno(ECONNRESET);
+                error.set_from_errno(libc::ECONNRESET);
+//|         break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|     case UTP_ETIMEDOUT:
+            UTP_ETIMEDOUT => {
+//|         error.set_from_errno(ETIMEDOUT);
+                error.set_from_errno(libc::ETIMEDOUT);
+//|         break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|     default:
+            _ => {
+//|         error.set(errcode, utp_error_code_names[errcode]);
+                // [deviation: peer_io.111]
+                // SAFETY: as above, errcode indexes libutp's table of NUL-terminated names.
+                error.set(errcode, unsafe { shim::cstr_to_sv(*std::ptr::addr_of!(utp_error_code_names).cast::<*const std::ffi::c_char>().add(errcode as usize)) }.to_vec());
+//|         break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|     }
+        }
+//|
+//|     call_error_callback(error);
+        self.call_error_callback(&error);
+//| }
+    }
+}
+//|
+//| #endif /* #ifdef WITH_UTP */
+// [no-equivalent: preprocessor directive]
+//|
+//| void tr_peerIo::utp_init([[maybe_unused]] struct_utp_context* ctx)
+//| {
+impl tr_peerIo {
+    pub fn utp_init(ctx: *mut struct_utp_context) {
+//| #ifdef WITH_UTP
+// [no-equivalent: preprocessor directive]
+//|     utp_context_set_option(ctx, UTP_RCVBUF, RcvBuf);
+        // SAFETY: ctx is the live libutp context passed by tr_utpInit().
+        unsafe { utp_context_set_option(ctx, UTP_RCVBUF as i32, tr_peerIo::RcvBuf as i32) };
+//|
+//|     // note: all the callback handlers here need to check `userdata` for nullptr
+//|     // because libutp can fire callbacks on a socket after utp_close() is called
+//|
+//|     utp_set_callback(
+//|         ctx,
+//|         UTP_ON_READ,
+//|         [](utp_callback_arguments* args) -> uint64
+//|         {
+        // SAFETY: libutp passes live callback arguments; the userdata is null or the tr_peerIo registered in set_socket().
+        unsafe extern "C" fn utp_on_read(args: *mut utp_callback_arguments) -> u64 {
+//|             if (auto* const io = static_cast<tr_peerIo*>(utp_get_userdata(args->socket)); io != nullptr)
+//|             {
+            { let io = utp_get_userdata((*args).socket) as *mut tr_peerIo; if !io.is_null() {
+//|                 // The peer io object can destruct inside can_read_wrapper(), so keep
+//|                 // it alive for the duration of this code block. This can happen when
+//|                 // a BT handshake did not complete successfully for example.
+//|                 auto const keep_alive = io->shared_from_this();
+                let keep_alive = (*io).weak_this.lock();
+//|
+//|                 io->inbuf_.add(args->buf, args->len);
+                (*io).inbuf_.add((*args).buf as *const c_void, (*args).len);
+//|                 io->set_enabled(TR_DOWN, true);
+                (*io).set_enabled(TR_DOWN, true);
+//|                 io->can_read_wrapper(args->len);
+                (*io).can_read_wrapper((*args).len);
+//|
+//|                 // utp_read_drained() notifies libutp that we read a packet from them.
+//|                 // It opens up the congestion window by sending an ACK (soonish) if
+//|                 // one was not going to be sent.
+//|                 utp_read_drained(args->socket);
+                utp_read_drained((*args).socket);
+//|             }
+            } }
+//|             return {};
+            return 0;
+//|         });
+        }
+        // SAFETY: ctx is the live libutp context and the callback has the signature libutp expects.
+        unsafe { utp_set_callback(ctx, UTP_ON_READ as i32, Some(utp_on_read)) };
+//|
+//|     utp_set_callback(
+//|         ctx,
+//|         UTP_GET_READ_BUFFER_SIZE,
+//|         [](utp_callback_arguments* args) -> uint64
+//|         {
+        // SAFETY: libutp passes live callback arguments; the userdata is null or the tr_peerIo registered in set_socket().
+        unsafe extern "C" fn utp_get_read_buffer_size(args: *mut utp_callback_arguments) -> u64 {
+//|             if (auto const* const io = static_cast<tr_peerIo*>(utp_get_userdata(args->socket)); io != nullptr)
+//|             {
+            { let io = utp_get_userdata((*args).socket) as *const tr_peerIo; if !io.is_null() {
+//|                 return io->read_buffer_size();
+                return (*io).read_buffer_size() as u64;
+//|             }
+            } }
+//|             return {};
+            return 0;
+//|         });
+        }
+        // SAFETY: ctx is the live libutp context and the callback has the signature libutp expects.
+        unsafe { utp_set_callback(ctx, UTP_GET_READ_BUFFER_SIZE as i32, Some(utp_get_read_buffer_size)) };
+//|
+//|     utp_set_callback(
+//|         ctx,
+//|         UTP_ON_ERROR,
+//|         [](utp_callback_arguments* args) -> uint64
+//|         {
+        // SAFETY: libutp passes live callback arguments; the userdata is null or the tr_peerIo registered in set_socket().
+        unsafe extern "C" fn utp_on_error(args: *mut utp_callback_arguments) -> u64 {
+//|             if (auto* const io = static_cast<tr_peerIo*>(utp_get_userdata(args->socket)); io != nullptr)
+//|             {
+            { let io = utp_get_userdata((*args).socket) as *mut tr_peerIo; if !io.is_null() {
+//|                 io->on_utp_error(args->error_code);
+                (*io).on_utp_error((*args).__bindgen_anon_1.error_code);
+//|             }
+            } }
+//|             return {};
+            return 0;
+//|         });
+        }
+        // SAFETY: ctx is the live libutp context and the callback has the signature libutp expects.
+        unsafe { utp_set_callback(ctx, UTP_ON_ERROR as i32, Some(utp_on_error)) };
+//|
+//|     utp_set_callback(
+//|         ctx,
+//|         UTP_ON_STATE_CHANGE,
+//|         [](utp_callback_arguments* args) -> uint64
+//|         {
+        // SAFETY: libutp passes live callback arguments; the userdata is null or the tr_peerIo registered in set_socket().
+        unsafe extern "C" fn utp_on_state_change(args: *mut utp_callback_arguments) -> u64 {
+//|             if (auto* const io = static_cast<tr_peerIo*>(utp_get_userdata(args->socket)); io != nullptr)
+//|             {
+            { let io = utp_get_userdata((*args).socket) as *mut tr_peerIo; if !io.is_null() {
+//|                 io->on_utp_state_change(args->state);
+                (*io).on_utp_state_change((*args).__bindgen_anon_1.state);
+//|             }
+            } }
+//|             return {};
+            return 0;
+//|         });
+        }
+        // SAFETY: ctx is the live libutp context and the callback has the signature libutp expects.
+        unsafe { utp_set_callback(ctx, UTP_ON_STATE_CHANGE as i32, Some(utp_on_state_change)) };
+//| #endif
+// [no-equivalent: preprocessor directive]
+//| }
+    }
+}
