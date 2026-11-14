@@ -16,11 +16,12 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | BF4a | build-fix 4a, remove stubs/torrents.rs, target 293/293 | haiku/low | done 62561b0: CI PASSED, 293/293, lib 421/0/9; DEV session_alt_speeds.003, torrent.003 (147k) |
 | R4a-1 | review session_id, stats, torrent_queue, session_alt_speeds, torrents | haiku/low | done (no file: harness; COORD stored c6aa41d): all reject, 0 wrong-behaviour, 16 rule, 6 cosmetic (298k) | docs/phase2/w4-reviews/R4a-1.md |
 | R4a-2 | review completion, completion_test, session_alt_speeds_test | haiku/low | done 5231813: all reject, 9 rule, 1 cosmetic; BF4a sign-off (254k) |
-| RF4a-1 | fix session_id, stats, torrent_queue, torrents, completion, completion_test, crypto_utils bound | haiku/low | running | RF4a-1-applied.md |
-| RF4a-2 | fix session_alt_speeds(+test) incl. aliasing, localtime UB (D-075) | sonnet/low | running | RF4a-2-applied.md | docs/phase2/w4-reviews/R4a-2.md | docs/phase2/w4-build/BF4a.md |
+| RF4a-1 | fix session_id, stats, torrent_queue, torrents, completion, completion_test, crypto_utils bound | haiku/low | done 7bbb158: 16/1/0, CI PASSED, 293/293 (159k) | RF4a-1-applied.md |
+| RF4a-2 | fix session_alt_speeds(+test) incl. aliasing, localtime UB (D-075) | sonnet/low | done 26850c2: 16/0/0, CI PASSED, 293/293; wrong trailer (D-076) (97k) | RF4a-2-applied.md |
+| VR4a | verify RF4a-1/2 + 4a evidence | haiku/low | running | docs/phase2/w4-reviews/VR4a.md | docs/phase2/w4-reviews/R4a-2.md | docs/phase2/w4-build/BF4a.md |
 
 ## Sub-wave status
-- 4a: translation + TT done; BF4a, reviews done (D-075 rulings); RF4a-1/2 running; next VR4a (verify + 4a evidence) → (build-fix, removes stubs/torrents.rs, 19 cases expected) → R4a → RF4a → VR4a → LEDGER.
+- 4a: translation + TT done; BF4a, reviews done (D-075 rulings); RF4a-1/2 done; VR4a running; next (build-fix, removes stubs/torrents.rs, 19 cases expected) → R4a → RF4a → VR4a → LEDGER.
 - D-074 amendments: announcer-test → W5; net-test → 4f; parts per w4-plan §4.
 - 4b..4g: not started.
 
