@@ -1,0 +1,33 @@
+use tr_openssl_sys::*;
+
+#[test]
+fn sha1_of_abc() {
+    unsafe {
+        let ctx = EVP_MD_CTX_new();
+        assert!(!ctx.is_null());
+        assert_eq!(EVP_DigestInit_ex(ctx, EVP_sha1(), std::ptr::null_mut()), 1);
+        assert_eq!(EVP_DigestUpdate(ctx, b"abc".as_ptr().cast(), 3), 1);
+        let mut md = [0u8; EVP_MAX_MD_SIZE as usize];
+        let mut len: u32 = 0;
+        assert_eq!(EVP_DigestFinal_ex(ctx, md.as_mut_ptr(), &mut len), 1);
+        EVP_MD_CTX_free(ctx);
+        let hex: String = md[..len as usize]
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        assert_eq!(hex, "a9993e364706816aba3e25717850c26c9cd0d89d");
+    }
+}
+
+#[test]
+fn rand_bytes_succeeds() {
+    let mut buf = [0u8; 32];
+    assert_eq!(unsafe { RAND_bytes(buf.as_mut_ptr(), buf.len() as i32) }, 1);
+    assert_ne!(buf, [0u8; 32]);
+}
+
+#[test]
+fn version_is_openssl3() {
+    let v = std::hint::black_box(OPENSSL_VERSION_NUMBER);
+    assert!(v >= 0x3000_0000);
+}
