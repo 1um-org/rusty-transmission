@@ -760,8 +760,9 @@ impl tr_webseed_impl {
 //|         // The actual value of '64' is arbitrary here; we could probably
 //|         // be smarter about this.
 //|         auto spans = tr_peerMgrGetNextRequests(&tor, this, max_blocks);
-        // SAFETY: `this` points to a live object (see the function note); tor is the torrent this webseed belongs to, as upstream; both borrows end with the call
-        let mut spans = tr_peerMgrGetNextRequests(unsafe { &mut *(*this).tor }, unsafe { &(*this).base.base }, max_blocks);
+        // [deviation: webseed.011]
+        // SAFETY: `this` points to a live object (see the function note); tor is the torrent this webseed belongs to, as upstream; both go to peer-mgr as raw pointers (D-089 R1)
+        let mut spans = unsafe { tr_peerMgrGetNextRequests((*this).tor, std::ptr::addr_of!((*this).base.base), max_blocks) };
 //|         if (std::size(spans) > max_spans)
 //|         {
         if spans.len() > max_spans {

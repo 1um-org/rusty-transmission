@@ -34,7 +34,7 @@ impl tr_pex {
 }
 
 // [deviation: peer_mgr.001]
-// tr_swarm (peer-mgr.h) and tr_swarmGetStats for peer_common.rs (LC); unimplemented until the peer-mgr translation.
+// tr_swarm (peer-mgr.h) and tr_swarmGetStats for peer_common.rs (LC); unimplemented!() until the peer-mgr translation, except the tr_pex comparisons (below), which follow upstream operator== / operator<.
 pub struct tr_swarm {
     _opaque: [u8; 0],
 }
@@ -49,8 +49,8 @@ impl tr_peer {
 
 // [deviation: peer_mgr.002]
 pub fn tr_peerMgrGetNextRequests(
-    torrent: &mut tr_torrent,
-    peer: &tr_peer,
+    torrent: *mut tr_torrent,
+    peer: *const tr_peer,
     numwant: usize,
 ) -> Vec<tr_block_span_t> {
     unimplemented!("forward stub: tr_peerMgrGetNextRequests")
@@ -62,7 +62,7 @@ pub fn tr_swarmGetStats(swarm: *const tr_swarm) -> tr_swarm_stats {
 
 // [deviation: peer_msgs.402]
 // tr_peer_info (peer-mgr.h:61), tr_pex comparison (peer-mgr.h:663), TR_PEERS_* (peer-mgr.h:698) and
-// tr_peerMgrAddPex / tr_peerMgrGetPeers (peer-mgr.h:696, 704) for peer_msgs.rs (4d); unimplemented until the peer-mgr translation.
+// tr_peerMgrAddPex / tr_peerMgrGetPeers (peer-mgr.h:696, 704) for peer_msgs.rs (4d); unimplemented!() until the peer-mgr translation, except the tr_pex comparisons (below), which follow upstream operator== / operator<.
 pub struct tr_peer_info {
     _opaque: [u8; 0],
 }
