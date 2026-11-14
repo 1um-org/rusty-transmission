@@ -300,3 +300,35 @@ CORRECTION UB-variant_benc-001 | translated-as: panics (write_real asserts that 
 - translated-as: panics (`unwrap()` on the empty Option)
 
 - status: open
+
+## UB-torrent_metainfo-001
+
+- upstream: libtransmission/torrent-metainfo.cc:739-748 (tr_torrent_metainfo::migrate_file)
+
+- rust: crates/libtransmission/src/torrent_metainfo.rs   (anchor: `// [upstream-bug: UB-torrent_metainfo-001]`)
+
+- kind: logic
+
+- what: when tr_sys_path_rename fails (!renamed), the code logs the message "Migrated torrent file from '{old_path}' to '{path}'" at error level and returns true.
+
+- why-bug: the success-sounding message is logged on failure and the failure is reported to the caller as success; the log/return logic looks inverted.
+
+- translated-as: faithful behaviour
+
+- status: open
+
+## UB-torrent_metainfo-002
+
+- upstream: libtransmission/torrent-metainfo.cc:234 (MetainfoHandler::Int64, piece_size_ = static_cast<uint32_t>(value))
+
+- rust: crates/libtransmission/src/torrent_metainfo.rs   (anchor: `// [upstream-bug: UB-torrent_metainfo-002]`)
+
+- kind: logic
+
+- what: the 'piece length' int64 from the torrent file is narrowed to uint32_t without a range check.
+
+- why-bug: a piece length of 2^32 or more (or a negative value) wraps silently, e.g. 2^32 becomes 0 and a bogus size is accepted or rejected for the wrong reason.
+
+- translated-as: faithful behaviour (value as u32 truncates the same way)
+
+- status: open
