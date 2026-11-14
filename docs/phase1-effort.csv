@@ -20,4 +20,5 @@ TTB1 test_fixtures,test-translator,sonnet,medium,559,232527,30,9.6,line-check OK
 S2 shim libraries (rapidjson/fast_float/utf8/wide),ffi,sonnet,medium,0,217825,52,12.3,CI PASSED; differential vs vendored C++ (300k doubles etc.),
 TB1 utils,translator,sonnet,medium,1231,242053,26,9.6,line-check OK; 20 gaps; 16 DEV; 2 UB,
 TB9 serializer,translator,sonnet,medium,1030,238568,32,9.9,line-check OK; 16 gaps; 11 DEV,
-BF1 build-fix layer1 (8 modules 4179 lines),build-fix,sonnet,medium,4179,PENDING,,20,CI PASSED; 76 tests; 9 rule-mandated + 2 compile DEV,
+BF1 build-fix layer1 (8 modules),build-fix,sonnet,medium,4179,64461,19,1.8,CI PASSED; 76 tests; 9 rule-mandated + 2 compile DEV,
+TB8 benc+variant_benc,translator,sonnet,medium,816,PENDING,,,line-check OK; 19 gaps; 7 DEV; 2 UB; scratch compile,
