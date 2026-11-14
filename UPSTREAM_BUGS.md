@@ -81,3 +81,21 @@ Append-only list of bugs or undefined-behaviour sites found in upstream Transmis
 - why-bug: This does not compile if the const overload is ever instantiated (binding `Node&` to a const element); it is never used in 4.1.4.
 - translated-as: faithful behaviour (returns `&ParserStack__Node`, a shared reference, since safe Rust cannot return `&mut` from `&self`)
 - status: open
+
+## UB-utils-001
+- upstream: libtransmission/utils.h:97
+- rust: crates/libtransmission/src/utils.rs   (anchor: `// [upstream-bug: UB-utils-001]`)
+- kind: ub-integer
+- what: `tr_strlower`/`tr_strupper` pass a `char` straight to `std::tolower`/`std::toupper`, which take an int that must be representable as unsigned char or EOF.
+- why-bug: on platforms where `char` is signed, bytes above 127 give negative values, which is undefined behaviour.
+- translated-as: faithful behaviour (char is u8, so values are 0..=255)
+- status: open
+
+## UB-utils-002
+- upstream: libtransmission/utils.cc:572
+- rust: crates/libtransmission/src/utils.rs   (not anchored; see tr_strratio)
+- kind: logic
+- what: `tr_strratio` tests `(int)ratio == TR_RATIO_NA` / `TR_RATIO_INF` on a truncated double.
+- why-bug: any ratio in (-2, 0) truncates to -1 and (-3, -2] to -2, so values that are not the sentinels are reported as none/infinity.
+- translated-as: faithful behaviour
+- status: open
