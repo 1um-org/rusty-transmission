@@ -50,7 +50,8 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 | BFA | build-fix 3a/LA | haiku/low | done 3dfc318: pass-compare 256/256 (5 extra); fmt/build/clippy/tests/line-check OK; CI NOT PASSED only on count-unsafe MISSING in 3b files blocklist.rs:372, tr_dht.rs:1026/1031/1033 (fix in RF3a); cargo test reports 370 passed vs W2 387 workspace — verify count basis (240k) | docs/phase2/w3-build/BFA.md |
 | R16 | web.h section | haiku/low | done 2298176: sign-off 0/0/1 | R16.md |
 | R17 | web.cc section | haiku/low | running | |
-| R19 | subprocess_test(+program) | haiku/low | running | |
+| R19 | subprocess_test(+program) | haiku/low | done 69abb48: subprocess_test reject 1/8/2; program sign-off; 6 TEST_P, 49 EXPECT both sides | R19.md |
+| RL1 | rulebook 1.4 candidates from w3 notes+reviews | haiku/low | running | docs/phase2/rulebook-1.4-candidates.md |
 | R01..R10 | reviews: R01 bandwidth, R02 blocklist, R03 peer_common+verify, R04 natpmp+port_forwarding, R05 session_thread+tr_utp, R06 tr_buffer+watchdir_base+generic, R07 watchdir+inotify, R08 tr_dht, R09 buffer/web/ip_cache tests, R10 watchdir/serializer tests | haiku/low | interrupted | docs/phase2/w3-reviews/Rxx.md |
 
 ## Sub-waves (D-062, OWNER directive)
