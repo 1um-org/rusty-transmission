@@ -1,0 +1,3 @@
+# The image build needs no files from the context.
+*
+!Dockerfile

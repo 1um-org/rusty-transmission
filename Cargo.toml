@@ -1,8 +1,16 @@
 [workspace]
 resolver = "2"
 members = ["crates/*", "tools/*"]
+# tools/* may hold non-Cargo tools (e.g. python); exclude them explicitly.
+exclude = ["tools/depgraph"]
 
 [workspace.package]
 edition = "2021"
 license-file = "COPYING"
 publish = false
+
+[workspace.dependencies]
+bindgen = "0.72"
+cc = "1"
+cmake = "0.1"
+pkg-config = "0.3"
