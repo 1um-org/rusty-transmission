@@ -34,7 +34,8 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 | TT04 | timer_test | haiku/low | done f7b493d (apply D-040 in build-fix LB) | |
 | OV1 | fix tools/overloads (definition matching by types; template overloads), regenerate OVERLOADS.tsv | haiku/low | done 97dd560 (file: tr_sys_dir_get_files plain name; tr_sys_path_remove__2 template) | |
 | TT05 | utils_test, copy_test, config_dir_lock_test | haiku/low | done 1edc76d, 72ab69b, ed2cbbf | |
-| BF0 | build-fix L0 | haiku/low | running | ci-logs/ci-run-p2w1-L0.log |
+| BF0 | build-fix L0 | haiku/low | done 03f42ea: CI PASSED, 18/18 (haiku build-fix trial succeeded) | ci-logs/ci-run-p2w1-L0.log |
+| BFA | build-fix LA | sonnet/low | running | ci-logs/ci-run-p2w1-LA.log |
 | R01–R11 | reviews (R01 file+lock+cdl; R02/R03 file_posix halves; R04 file_capacity+platform; R05 getopt+small headers; R06/R07 transmission.h halves; R08 block_info+fpm+timers; R09–R11 tests) | haiku/low | running | docs/phase2/w1-reviews/Rnn.md |
 
 ## Status (latest)
