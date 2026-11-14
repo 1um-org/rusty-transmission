@@ -501,3 +501,12 @@ CORRECTION UB-magnet_metainfo-002 | the consumer is torrents.cc:50, which return
 - why-bug: subpath is non-empty on every entry (early return at makemeta.cc:68-71 and the assertion at :66, and the recursive calls always append a name), so the branch is dead code and suggests a missed case.
 - translated-as: faithful behaviour
 - status: open
+
+## UB-blocklist-001
+- upstream: libtransmission/blocklist.cc:211 (parseCidrLine, reached from parseFile via parseLine)
+- rust: crates/libtransmission/src/blocklist.rs   (anchor: `// [upstream-bug: UB-blocklist-001]`)
+- kind: logic
+- what: the CIDR mask is computed as `~(~uint32_t{ 0 } >> *pflen)`, where *pflen is the prefix length parsed from the line without an upper bound.
+- why-bug: a prefix length of 32 or more shifts a 32-bit value by its full width or more, which is undefined behaviour in C++; a prefix length above 32 is also not a valid CIDR mask.
+- translated-as: panics
+- status: open

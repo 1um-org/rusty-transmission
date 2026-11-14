@@ -1,0 +1,1365 @@
+use crate::*;
+//@ upstream: libtransmission/blocklist.h
+//| // This file Copyright © Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #pragma once
+// [no-equivalent: include guard]
+//|
+//| #ifndef __TRANSMISSION__
+// [no-equivalent: include restriction]
+//| #error only libtransmission should #include this header.
+// [no-equivalent: include restriction]
+//| #endif
+// [no-equivalent: include restriction]
+//|
+//| #include <algorithm> // std::any_of
+// [no-equivalent: #include of C++ standard library]
+//| #include <cstddef> // size_t
+// [no-equivalent: #include of C++ standard library]
+//| #include <numeric>
+// [no-equivalent: #include of C++ standard library]
+//| #include <optional>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string_view>
+// [no-equivalent: #include of C++ standard library]
+//| #include <utility> // for std::pair
+// [no-equivalent: #include of C++ standard library]
+//| #include <vector>
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #include "libtransmission/tr-macros.h" // for TR_CONSTEXPR20
+use crate::tr_macros::*;
+//| #include "libtransmission/net.h" // for tr_address
+use crate::net::*;
+//| #include "libtransmission/observable.h"
+use crate::observable::*;
+//|
+//| namespace libtransmission
+// [no-equivalent: namespace flattened]
+//| {
+// [no-equivalent: namespace flattened]
+//|
+//| class Blocklists
+//| {
+//| public:
+// [no-equivalent: access specifier]
+//|     Blocklists() = default;
+impl Blocklists {
+    pub fn new() -> Self {
+        let mut this = Self { blocklists_: Vec::new(), folder_: Vec::new(), changed_: SimpleObservable::new() };
+        this
+    }
+}
+impl Default for Blocklists {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+//|
+//|     [[nodiscard]] bool contains(tr_address const& addr) const noexcept
+//|     {
+impl Blocklists {
+    pub fn contains(&self, addr: &tr_address) -> bool {
+//|         return std::any_of(
+//|             std::begin(blocklists_),
+//|             std::end(blocklists_),
+//|             [&addr](auto const& blocklist) { return blocklist.enabled() && blocklist.contains(addr); });
+        return self.blocklists_.iter().any(|blocklist| blocklist.enabled() && blocklist.contains(addr));
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] TR_CONSTEXPR20 auto num_lists() const noexcept
+//|     {
+impl Blocklists {
+    pub fn num_lists(&self) -> usize {
+//|         return std::size(blocklists_);
+        return self.blocklists_.len();
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] TR_CONSTEXPR20 auto num_rules() const noexcept
+//|     {
+impl Blocklists {
+    pub fn num_rules(&self) -> usize {
+//|         return std::accumulate(
+//|             std::begin(blocklists_),
+//|             std::end(blocklists_),
+//|             size_t{},
+//|             [](auto sum, auto& cur) { return sum + std::size(cur); });
+        return self.blocklists_.iter().fold(0usize, |sum, cur| sum.wrapping_add(cur.size()));
+//|     }
+    }
+}
+//|
+//|     void load(std::string_view folder, bool is_enabled);
+// [no-equivalent: declaration; definition in source section]
+//|     void set_enabled(bool is_enabled);
+// [no-equivalent: declaration; definition in source section]
+//|     size_t update_primary_blocklist(std::string_view external_file, bool is_enabled);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     template<typename Observer>
+//|     [[nodiscard]] auto observe_changes(Observer observer)
+//|     {
+impl Blocklists {
+    pub fn observe_changes<Observer: FnMut(()) + 'static>(&mut self, observer: Observer) -> ObserverTag {
+//|         return changed_.observe(std::move(observer));
+        return self.changed_.observe(Box::new(observer));
+//|     }
+    }
+}
+//|
+//| private:
+// [no-equivalent: access specifier]
+//|     class Blocklist
+//|     {
+//|     public:
+// [no-equivalent: access specifier]
+//|         static std::optional<Blocklist> saveNew(std::string_view external_file, std::string_view bin_file, bool is_enabled);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|         Blocklist() = default;
+impl Blocklists__Blocklist {
+    pub fn new() -> Self {
+        let mut this = Self { rules_: std::cell::RefCell::new(Vec::new()), bin_file_: Vec::new(), is_enabled_: false };
+        this
+    }
+}
+impl Default for Blocklists__Blocklist {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+//|
+//|         Blocklist(std::string_view bin_file, bool is_enabled)
+//|             : bin_file_{ bin_file }
+//|             , is_enabled_{ is_enabled }
+//|         {
+impl Blocklists__Blocklist {
+    pub fn new__2(bin_file: &[u8], is_enabled: bool) -> Self {
+        let mut this = Self { rules_: std::cell::RefCell::new(Vec::new()), bin_file_: bin_file.to_vec(), is_enabled_: is_enabled };
+//|         }
+        this
+    }
+}
+//|
+//|         [[nodiscard]] bool contains(tr_address const& addr) const;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|         [[nodiscard]] size_t size() const
+//|         {
+impl Blocklists__Blocklist {
+    pub fn size(&self) -> usize {
+//|             ensureLoaded();
+        self.ensureLoaded();
+//|
+//|             return std::size(rules_);
+        return self.rules_.borrow().len();
+//|         }
+    }
+}
+//|
+//|         [[nodiscard]] constexpr bool enabled() const noexcept
+//|         {
+impl Blocklists__Blocklist {
+    pub fn enabled(&self) -> bool {
+//|             return is_enabled_;
+        return self.is_enabled_;
+//|         }
+    }
+}
+//|
+//|         constexpr void setEnabled(bool is_enabled) noexcept
+//|         {
+impl Blocklists__Blocklist {
+    pub fn setEnabled(&mut self, is_enabled: bool) {
+//|             is_enabled_ = is_enabled;
+        self.is_enabled_ = is_enabled;
+//|         }
+    }
+}
+//|
+//|         [[nodiscard]] constexpr auto const& binFile() const noexcept
+//|         {
+impl Blocklists__Blocklist {
+    pub fn binFile(&self) -> &Vec<u8> {
+//|             return bin_file_;
+        return &self.bin_file_;
+//|         }
+    }
+}
+//|
+//|     private:
+// [no-equivalent: access specifier]
+//|         void ensureLoaded() const;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|         mutable std::vector<std::pair<tr_address, tr_address>> rules_;
+// [no-equivalent: field; see struct Blocklists__Blocklist below]
+//|
+//|         std::string bin_file_;
+// [no-equivalent: field; see struct Blocklists__Blocklist below]
+//|         bool is_enabled_ = false;
+// [no-equivalent: field; see struct Blocklists__Blocklist below]
+//|     };
+// [gap: mutable field: rules_ is a RefCell so that const members can fill it lazily]
+#[repr(C)]
+#[derive(Clone)]
+pub struct Blocklists__Blocklist {
+    rules_: std::cell::RefCell<Vec<(tr_address, tr_address)>>,
+    bin_file_: Vec<u8>,
+    is_enabled_: bool,
+}
+//|
+//|     std::vector<Blocklist> blocklists_;
+// [no-equivalent: field; see struct Blocklists below]
+//|
+//|     std::string folder_;
+// [no-equivalent: field; see struct Blocklists below]
+//|
+//|     libtransmission::SimpleObservable<> changed_;
+// [no-equivalent: field; see struct Blocklists below]
+//|
+//|     [[nodiscard]] static std::vector<Blocklist> load_folder(std::string_view folder, bool is_enabled);
+// [no-equivalent: declaration; definition in source section]
+//| };
+#[repr(C)]
+pub struct Blocklists {
+    blocklists_: Vec<Blocklists__Blocklist>,
+    folder_: Vec<u8>,
+    changed_: SimpleObservable<()>,
+}
+//| } // namespace libtransmission
+// [no-equivalent: namespace flattened]
+
+//@ upstream: libtransmission/blocklist.cc
+//| // This file Copyright © Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #include <algorithm>
+// [no-equivalent: #include of C++ standard library]
+use std::os::unix::ffi::OsStrExt;
+use std::io::{BufRead, Read, Write};
+//| #include <array>
+// [no-equivalent: #include of C++ standard library]
+//| #include <cstddef>
+// [no-equivalent: #include of C++ standard library]
+//| #include <cstdint>
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <fstream>
+// [no-equivalent: #include of C++ standard library]
+//| #include <initializer_list>
+// [no-equivalent: #include of C++ standard library]
+//| #include <ios>
+// [no-equivalent: #include of C++ standard library]
+//| #include <optional>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string> // std::getline()
+// [no-equivalent: #include of C++ standard library]
+//| #include <string_view>
+// [no-equivalent: #include of C++ standard library]
+//| #include <utility> // for std::move, std::pair
+// [no-equivalent: #include of C++ standard library]
+//| #include <vector>
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #ifdef _WIN32
+// [no-equivalent-block: out-of-scope platform]
+//| #include <ws2tcpip.h>
+//| #else
+// [no-equivalent: preprocessor directive]
+//| #include <arpa/inet.h>
+use libc;
+//| #include <cerrno>
+// [no-equivalent: already imported]
+//| #include <netinet/in.h>
+// [no-equivalent: already imported]
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//| #include <fmt/format.h>
+// [no-equivalent: replaced library fmt]
+//|
+//| #include "libtransmission/transmission.h"
+use crate::transmission::*;
+//|
+//| #include "libtransmission/blocklist.h"
+// [no-equivalent: header of this module is in the same file]
+//| #include "libtransmission/error.h"
+use crate::error::*;
+//| #include "libtransmission/file.h"
+use crate::file::*;
+//| #include "libtransmission/log.h"
+use crate::log::*;
+//| #include "libtransmission/net.h"
+// [no-equivalent: already imported]
+//| #include "libtransmission/tr-assert.h"
+use crate::tr_assert::*;
+//| #include "libtransmission/tr-strbuf.h"
+use crate::tr_strbuf::*;
+//| #include "libtransmission/utils.h" // for _(), tr_strerror(), tr_strv_ends_with()
+use crate::utils::*;
+//|
+//| using namespace std::literals;
+// [no-equivalent: using-directive]
+//|
+//| namespace libtransmission
+// [no-equivalent: namespace flattened]
+//| {
+// [no-equivalent: namespace flattened]
+//| namespace
+// [no-equivalent: anonymous namespace; items are private]
+//| {
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| // A string at the beginning of .bin files to test & make sure we don't load incompatible files
+//| auto constexpr BinContentsPrefix = std::string_view{ "-tr-blocklist-file-format-v3-" };
+const BinContentsPrefix: &[u8] = b"-tr-blocklist-file-format-v3-";
+//|
+//| // In the blocklists directory, the plaintext source file can be anything, e.g. "level1".
+//| // The pre-parsed, fast-to-load binary file will have a ".bin" suffix e.g. "level1.bin".
+//| auto constexpr BinFileSuffix = std::string_view{ ".bin" };
+const BinFileSuffix: &[u8] = b".bin";
+//|
+//| using address_range_t = std::pair<tr_address, tr_address>;
+type address_range_t = (tr_address, tr_address);
+//|
+//| void save(std::string_view filename, address_range_t const* ranges, size_t n_ranges)
+//| {
+fn save(filename: &[u8], ranges: *const address_range_t, n_ranges: usize) {
+//|     auto out = std::ofstream{ tr_pathbuf{ filename }, std::ios_base::out | std::ios_base::trunc | std::ios_base::binary };
+    // [gap: stl std::ofstream]
+    let out = std::fs::OpenOptions::new().write(true).create(true).truncate(true).open(std::ffi::OsStr::from_bytes(tr_pathbuf::new__2((&filename,)).sv()));
+//|     if (!out.is_open())
+//|     {
+    if out.is_err() {
+//|         tr_logAddWarn(
+//|             fmt::format(
+//|                 fmt::runtime(_("Couldn't read '{path}': {error} ({error_code})")),
+//|                 fmt::arg("path", filename),
+//|                 fmt::arg("error", tr_strerror(errno)),
+//|                 fmt::arg("error_code", errno)));
+        // [deviation: blocklist.001]
+        tr_logAddWarn!(shim::fmt_runtime(
+            __!(b"Couldn't read '{path}': {error} ({error_code})"),
+            &[
+                ("path", &shim::B(filename) as &dyn std::fmt::Display),
+                // SAFETY: tr_strerror returns a NUL-terminated message that stays valid for the call
+                ("error", &shim::B(unsafe { shim::cstr_to_sv(tr_strerror(shim::errno())) }) as &dyn std::fmt::Display),
+                ("error_code", &shim::errno() as &dyn std::fmt::Display),
+            ]
+        ));
+//|         return;
+        return;
+//|     }
+    }
+    let mut out = out.unwrap();
+//|
+//|     if (!out.write(std::data(BinContentsPrefix), std::size(BinContentsPrefix)) ||
+//|         !out.write(reinterpret_cast<char const*>(ranges), n_ranges * sizeof(*ranges)))
+//|     {
+    // SAFETY: ranges points to n_ranges initialised address ranges, as the caller passes them
+    let write_failed = out.write_all(BinContentsPrefix).is_err()
+        || out.write_all(unsafe { shim::slice_from_raw_parts(ranges as *const u8, n_ranges * std::mem::size_of::<address_range_t>()) }).is_err();
+    if write_failed {
+//|         tr_logAddWarn(
+//|             fmt::format(
+//|                 fmt::runtime(_("Couldn't save '{path}': {error} ({error_code})")),
+//|                 fmt::arg("path", filename),
+//|                 fmt::arg("error", tr_strerror(errno)),
+//|                 fmt::arg("error_code", errno)));
+        // [deviation: blocklist.002]
+        tr_logAddWarn!(shim::fmt_runtime(
+            __!(b"Couldn't save '{path}': {error} ({error_code})"),
+            &[
+                ("path", &shim::B(filename) as &dyn std::fmt::Display),
+                // SAFETY: tr_strerror returns a NUL-terminated message that stays valid for the call
+                ("error", &shim::B(unsafe { shim::cstr_to_sv(tr_strerror(shim::errno())) }) as &dyn std::fmt::Display),
+                ("error_code", &shim::errno() as &dyn std::fmt::Display),
+            ]
+        ));
+//|     }
+    } else {
+//|     else
+//|     {
+//|         tr_logAddInfo(
+//|             fmt::format(
+//|                 fmt::runtime(
+//|                     tr_ngettext("Blocklist '{path}' has {count} entry", "Blocklist '{path}' has {count} entries", n_ranges)),
+//|                 fmt::arg("path", tr_sys_path_basename(filename)),
+//|                 fmt::arg("count", n_ranges)));
+        // [deviation: blocklist.003]
+        tr_logAddInfo!(shim::fmt_runtime(
+            tr_ngettext!(
+                sv!("Blocklist '{path}' has {count} entry"),
+                sv!("Blocklist '{path}' has {count} entries"),
+                n_ranges
+            ),
+            &[
+                ("path", &shim::B(tr_sys_path_basename(filename, None)) as &dyn std::fmt::Display),
+                ("count", &n_ranges as &dyn std::fmt::Display),
+            ]
+        ));
+//|     }
+    }
+//|
+//|     out.close();
+    drop(out);
+//| }
+}
+//|
+//| namespace ParseHelpers
+//| {
+mod ParseHelpers {
+    use super::*;
+//| // P2P plaintext format: "comment:x.x.x.x-y.y.y.y" / "comment:x:x:x:x:x:x:x:x-x:x:x:x:x:x:x:x"
+//| // https://web.archive.org/web/20100328075307/http://wiki.phoenixlabs.org/wiki/P2P_Format
+//| // https://en.wikipedia.org/wiki/PeerGuardian#P2P_plaintext_format
+//| std::optional<address_range_t> parsePeerGuardianLine(std::string_view line)
+//| {
+pub fn parsePeerGuardianLine(line: &[u8]) -> Option<address_range_t> {
+//|     // remove leading "comment:"
+//|     auto pos = line.find(':');
+//|     if (pos == std::string_view::npos)
+//|     {
+//|         return {};
+//|     }
+//|     line = line.substr(pos + 1);
+    let mut line = line;
+    let mut pos = line.iter().position(|&c| c == b':').unwrap_or(usize::MAX);
+    if pos == usize::MAX {
+        return None;
+    }
+    line = &line[pos + 1..];
+//|
+//|     // parse the leading 'x.x.x.x'
+//|     pos = line.find('-');
+//|     if (pos == std::string_view::npos)
+//|     {
+//|         return {};
+//|     }
+    pos = line.iter().position(|&c| c == b'-').unwrap_or(usize::MAX);
+    if pos == usize::MAX {
+        return None;
+    }
+//|
+//|     auto addrpair = address_range_t{};
+    let mut addrpair = address_range_t::default();
+//|     if (auto const addr = tr_address::from_string(line.substr(0, pos)); addr)
+//|     {
+    {
+        let addr = tr_address::from_string(&line[..pos]);
+        if addr.is_some() {
+//|         addrpair.first = *addr;
+            addrpair.0 = addr.unwrap();
+//|     }
+        }
+//|     else
+//|     {
+        else {
+//|         return {};
+            return None;
+//|     }
+        }
+    }
+//|
+//|     line = line.substr(pos + 1);
+    line = &line[pos + 1..];
+//|
+//|     // parse the trailing 'y.y.y.y'
+//|     if (auto const addr = tr_address::from_string(line); addr)
+//|     {
+    {
+        let addr = tr_address::from_string(line);
+        if addr.is_some() {
+//|         addrpair.second = *addr;
+            addrpair.1 = addr.unwrap();
+//|     }
+        }
+//|     else
+//|     {
+        else {
+//|         return {};
+            return None;
+//|     }
+        }
+    }
+//|
+//|     return addrpair;
+    return Some(addrpair);
+//| }
+}
+//|
+//| // DAT / eMule format: "000.000.000.000 - 000.255.255.255 , 000 , invalid ip"
+//| // https://sourceforge.net/p/peerguardian/wiki/dev-blocklist-format-dat/
+//| std::optional<address_range_t> parseEmuleLine(std::string_view line)
+//| {
+pub fn parseEmuleLine(line: &[u8]) -> Option<address_range_t> {
+//|     static auto constexpr Delim1 = std::string_view{ " - " };
+//|     static auto constexpr Delim2 = std::string_view{ " , " };
+    const Delim1: &[u8] = b" - ";
+    const Delim2: &[u8] = b" , ";
+//|
+//|     auto pos = line.find(Delim1);
+//|     if (pos == std::string_view::npos)
+//|     {
+//|         return {};
+//|     }
+    let mut line = line;
+    let mut pos = match line.windows(Delim1.len()).position(|w| w == Delim1) {
+        Some(p) => p,
+        None => return None,
+    };
+//|
+//|     auto addrpair = address_range_t{};
+    let mut addrpair = address_range_t::default();
+//|
+//|     if (auto const addr = tr_address::from_string(line.substr(0, pos)); addr)
+//|     {
+    {
+        let addr = tr_address::from_string(&line[..pos]);
+        if addr.is_some() {
+//|         addrpair.first = *addr;
+            addrpair.0 = addr.unwrap();
+//|     }
+        }
+//|     else
+//|     {
+        else {
+//|         return {};
+            return None;
+//|     }
+        }
+    }
+//|
+//|     line = line.substr(pos + std::size(Delim1));
+    line = &line[pos + Delim1.len()..];
+//|     pos = line.find(Delim2);
+    pos = match line.windows(Delim2.len()).position(|w| w == Delim2) {
+        Some(p) => p,
+        None => return None,
+    };
+//|     if (pos == std::string_view::npos)
+//|     {
+//|         return {};
+//|     }
+//|
+//|     if (auto const addr = tr_address::from_string(line.substr(0, pos)); addr)
+//|     {
+    {
+        let addr = tr_address::from_string(&line[..pos]);
+        if addr.is_some() {
+//|         addrpair.second = *addr;
+            addrpair.1 = addr.unwrap();
+//|     }
+        }
+//|     else
+//|     {
+        else {
+//|         return {};
+            return None;
+//|     }
+        }
+    }
+//|
+//|     return addrpair;
+    return Some(addrpair);
+//| }
+}
+//|
+//| // CIDR notation: "0.0.0.0/8", "::/64"
+//| // https://en.wikipedia.org/wiki/Classless_Inter-Domain_Routing#CIDR_notation
+//| // Example: `10.5.6.7/8` will block the range [10.0.0.0 .. 10.255.255.255]
+//| std::optional<address_range_t> parseCidrLine(std::string_view line)
+//| {
+pub fn parseCidrLine(line: &[u8]) -> Option<address_range_t> {
+//|     auto addrpair = address_range_t{};
+    let mut addrpair = address_range_t::default();
+//|
+//|     auto pos = line.find('/');
+//|     if (pos == std::string_view::npos)
+//|     {
+//|         return {};
+//|     }
+    let pos = match line.iter().position(|&c| c == b'/') {
+        Some(p) => p,
+        None => return None,
+    };
+//|
+//|     if (auto const addr = tr_address::from_string(line.substr(0, pos)); addr && addr->is_ipv4())
+//|     {
+    {
+        let addr = tr_address::from_string(&line[..pos]);
+        if addr.is_some() && addr.as_ref().unwrap().is_ipv4() {
+//|         addrpair.first = *addr;
+            addrpair.0 = addr.unwrap();
+//|     }
+        }
+//|     else
+//|     {
+        else {
+//|         return {};
+            return None;
+//|     }
+        }
+    }
+//|
+//|     auto const pflen = tr_num_parse<size_t>(line.substr(pos + 1));
+    let pflen = tr_num_parse::<usize>(&line[pos + 1..], None, 10);
+//|     if (!pflen)
+//|     {
+    if pflen.is_none() {
+//|         return {};
+        return None;
+//|     }
+    }
+    let pflen = pflen.unwrap();
+//|
+//|     auto const mask = ~(~uint32_t{ 0 } >> *pflen);
+    // [upstream-bug: UB-blocklist-001]
+    let mask: u32 = !(!0u32 >> pflen);
+//|     auto const ip_u = ntohl(addrpair.first.addr.addr4.s_addr);
+    // SAFETY: addrpair.0 was set from an IPv4 string above, so its addr4 variant is the live one
+    let ip_u = unsafe { libc::ntohl(addrpair.0.addr.addr4.s_addr) };
+//|     auto tmp = htonl(ip_u & mask);
+    // SAFETY: htonl is a pure function of its argument
+    let mut tmp = unsafe { libc::htonl(ip_u & mask) };
+//|     std::tie(addrpair.first, std::ignore) = tr_address::from_compact_ipv4(reinterpret_cast<std::byte*>(&tmp));
+    (addrpair.0, _) = tr_address::from_compact_ipv4(&mut tmp as *mut u32 as *mut u8);
+//|     tmp = htonl(ip_u | (~mask));
+    // SAFETY: htonl is a pure function of its argument
+    tmp = unsafe { libc::htonl(ip_u | (!mask)) };
+//|     std::tie(addrpair.second, std::ignore) = tr_address::from_compact_ipv4(reinterpret_cast<std::byte*>(&tmp));
+    (addrpair.1, _) = tr_address::from_compact_ipv4(&mut tmp as *mut u32 as *mut u8);
+//|     return addrpair;
+    return Some(addrpair);
+//| }
+}
+//|
+//| std::optional<address_range_t> parseLine(std::string_view line)
+//| {
+pub fn parseLine(line: &[u8]) -> Option<address_range_t> {
+//|     for (auto const& line_parser : { parsePeerGuardianLine, parseEmuleLine, parseCidrLine })
+//|     {
+    for line_parser in [parsePeerGuardianLine, parseEmuleLine, parseCidrLine] {
+//|         if (auto range = line_parser(line); range)
+//|         {
+        {
+            let range = line_parser(line);
+            if range.is_some() {
+//|             return range;
+                return range;
+//|         }
+            }
+//|     }
+        }
+    }
+//|
+//|     return {};
+    return None;
+//| }
+}
+//| } // namespace ParseHelpers
+}
+//|
+//| auto parseFile(std::string_view filename)
+//| {
+fn parseFile(filename: &[u8]) -> Vec<address_range_t> {
+//|     using namespace ParseHelpers;
+// [no-equivalent: using-directive]
+//|
+//|     auto ranges = std::vector<address_range_t>{};
+    let mut ranges: Vec<address_range_t> = Vec::new();
+//|
+//|     auto in = std::ifstream{ tr_pathbuf{ filename } };
+    // [gap: stl std::ifstream]
+    let in_ = std::fs::File::open(std::ffi::OsStr::from_bytes(tr_pathbuf::new__2((&filename,)).sv()));
+//|     if (!in.is_open())
+//|     {
+    if in_.is_err() {
+//|         tr_logAddWarn(
+//|             fmt::format(
+//|                 fmt::runtime(_("Couldn't read '{path}': {error} ({error_code})")),
+//|                 fmt::arg("path", filename),
+//|                 fmt::arg("error", tr_strerror(errno)),
+//|                 fmt::arg("error_code", errno)));
+        // [deviation: blocklist.004]
+        tr_logAddWarn!(shim::fmt_runtime(
+            __!(b"Couldn't read '{path}': {error} ({error_code})"),
+            &[
+                ("path", &shim::B(filename) as &dyn std::fmt::Display),
+                // SAFETY: tr_strerror returns a NUL-terminated message that stays valid for the call
+                ("error", &shim::B(unsafe { shim::cstr_to_sv(tr_strerror(shim::errno())) }) as &dyn std::fmt::Display),
+                ("error_code", &shim::errno() as &dyn std::fmt::Display),
+            ]
+        ));
+//|         return ranges;
+        return ranges;
+//|     }
+    }
+    let mut in_ = std::io::BufReader::new(in_.unwrap());
+//|
+//|     auto line = std::string{};
+    let mut line: Vec<u8> = Vec::new();
+//|     auto line_number = size_t{ 0U };
+    let mut line_number: usize = 0;
+//|     while (std::getline(in, line))
+//|     {
+    // [gap: stl std::getline]
+    while {
+        line.clear();
+        let n = in_.read_until(b'\n', &mut line).unwrap_or(0);
+        if line.last() == Some(&b'\n') {
+            line.pop();
+        }
+        n > 0
+    } {
+//|         ++line_number;
+        line_number = line_number.wrapping_add(1);
+//|         if (auto range = parseLine(line); range && (range->first.type == range->second.type))
+//|         {
+        {
+            let range = ParseHelpers::parseLine(&line);
+            if range.is_some() && range.as_ref().unwrap().0.r#type == range.as_ref().unwrap().1.r#type {
+//|             ranges.push_back(*range);
+                ranges.push(range.unwrap());
+//|         }
+            }
+//|         else
+//|         {
+            else {
+//|             // don't try to display the actual lines - it causes issues
+//|             tr_logAddWarn(fmt::format(fmt::runtime(_("Couldn't parse line: '{line}'")), fmt::arg("line", line_number)));
+                // [deviation: blocklist.005]
+                tr_logAddWarn!(shim::fmt_runtime(
+                    __!(b"Couldn't parse line: '{line}'"),
+                    &[("line", &line_number as &dyn std::fmt::Display)]
+                ));
+//|         }
+            }
+        }
+//|     }
+    }
+//|     in.close();
+    drop(in_);
+//|
+//|     if (std::empty(ranges))
+//|     {
+    if ranges.is_empty() {
+//|         return ranges;
+        return ranges;
+//|     }
+    }
+//|
+//|     // safeguard against some joker swapping the begin & end ranges
+//|     for (auto& [low, high] : ranges)
+//|     {
+    for (low, high) in ranges.iter_mut() {
+//|         if (low > high)
+//|         {
+        if *low > *high {
+//|             std::swap(low, high);
+            std::mem::swap(low, high);
+//|         }
+        }
+//|     }
+    }
+//|
+//|     // sort ranges by start address
+//|     std::sort(std::begin(ranges), std::end(ranges), [](auto const& a, auto const& b) { return a.first < b.first; });
+    ranges.sort_unstable_by(|a, b| {
+        if a.0 < b.0 {
+            std::cmp::Ordering::Less
+        } else if b.0 < a.0 {
+            std::cmp::Ordering::Greater
+        } else {
+            std::cmp::Ordering::Equal
+        }
+    });
+//|
+//|     // merge overlapping ranges
+//|     auto keep = size_t{ 0U };
+    let mut keep: usize = 0;
+//|     for (auto const& range : ranges)
+//|     {
+    for i in 0..ranges.len() {
+        let range = ranges[i];
+//|         if (ranges[keep].second < range.first)
+//|         {
+        if ranges[keep].1 < range.0 {
+//|             ranges[++keep] = range;
+            keep += 1;
+            ranges[keep] = range;
+//|         }
+        } else if ranges[keep].1 < range.1 {
+//|         else if (ranges[keep].second < range.second)
+//|         {
+//|             ranges[keep].second = range.second;
+            ranges[keep].1 = range.1;
+//|         }
+        }
+//|     }
+    }
+//|
+//|     TR_ASSERT_MSG(keep + 1 <= std::size(ranges), "Can shrink `ranges` or leave intact, but not grow");
+    TR_ASSERT_MSG!(keep + 1 <= ranges.len(), "Can shrink `ranges` or leave intact, but not grow");
+//|     ranges.resize(keep + 1);
+    ranges.truncate(keep + 1);
+//|
+//| #ifdef TR_ENABLE_ASSERTS
+// [no-equivalent: preprocessor directive]
+#[cfg(debug_assertions)]
+{
+//|     for (auto const& [low, high] : ranges)
+//|     {
+    for (low, high) in ranges.iter() {
+//|         TR_ASSERT(low <= high);
+        TR_ASSERT!(*low <= *high);
+//|     }
+    }
+//|     for (size_t i = 1, n = std::size(ranges); i < n; ++i)
+//|     {
+    {
+        let n = ranges.len();
+        let mut i: usize = 1;
+        while i < n {
+//|         TR_ASSERT(ranges[i - 1].second < ranges[i].first);
+            TR_ASSERT!(ranges[i.wrapping_sub(1)].1 < ranges[i].0);
+//|     }
+            i += 1;
+        }
+    }
+}
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//|     return ranges;
+    return ranges;
+//| }
+}
+//|
+//| auto getFilenamesInDir(std::string_view folder)
+//| {
+fn getFilenamesInDir(folder: &[u8]) -> Vec<Vec<u8>> {
+//|     auto const prefix = std::string{ folder } + '/';
+    let prefix = {
+        let mut p = folder.to_vec();
+        p.push(b'/');
+        p
+    };
+//|     auto files = tr_sys_dir_get_files(folder);
+    let mut files = tr_sys_dir_get_files(folder, &mut tr_basename_is_not_dotfile, None);
+//|     for (auto& file : files)
+//|     {
+    for file in files.iter_mut() {
+//|         file.insert(0, prefix);
+        file.splice(0..0, prefix.iter().copied()).for_each(drop);
+//|     }
+    }
+//|     return files;
+    return files;
+//| }
+}
+//|
+//| } // namespace
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| void Blocklists::Blocklist::ensureLoaded() const
+//| {
+impl Blocklists__Blocklist {
+    pub fn ensureLoaded(&self) {
+//|     if (!std::empty(rules_))
+//|     {
+        if !self.rules_.borrow().is_empty() {
+//|         return;
+            return;
+//|     }
+        }
+//|
+//|     // get the file's size
+//|     auto error = tr_error{};
+        let mut error = tr_error::new();
+//|     auto const file_info = tr_sys_path_get_info(bin_file_, 0, &error);
+        let file_info = tr_sys_path_get_info(&self.bin_file_, 0, Some(&mut error));
+//|     if (error)
+//|     {
+        if error.operator_bool() {
+//|         tr_logAddWarn(
+//|             fmt::format(
+//|                 fmt::runtime(_("Couldn't read '{path}': {error} ({error_code})")),
+//|                 fmt::arg("path", bin_file_),
+//|                 fmt::arg("error", error.message()),
+//|                 fmt::arg("error_code", error.code())));
+            // [deviation: blocklist.006]
+            tr_logAddWarn!(shim::fmt_runtime(
+                __!(b"Couldn't read '{path}': {error} ({error_code})"),
+                &[
+                    ("path", &shim::B(&self.bin_file_) as &dyn std::fmt::Display),
+                    ("error", &shim::B(error.message()) as &dyn std::fmt::Display),
+                    ("error_code", &error.code() as &dyn std::fmt::Display),
+                ]
+            ));
+//|     }
+        }
+//|     if (!file_info)
+//|     {
+        if file_info.is_none() {
+//|         return;
+            return;
+//|     }
+        }
+        let file_info = file_info.unwrap();
+//|
+//|     // open the file
+//|     auto in = std::ifstream{ bin_file_, std::ios_base::in | std::ios_base::binary };
+        // [gap: stl std::ifstream]
+        let in_ = std::fs::File::open(std::ffi::OsStr::from_bytes(&self.bin_file_));
+//|     if (!in)
+//|     {
+        if in_.is_err() {
+//|         tr_logAddWarn(
+//|             fmt::format(
+//|                 fmt::runtime(_("Couldn't read '{path}': {error} ({error_code})")),
+//|                 fmt::arg("path", bin_file_),
+//|                 fmt::arg("error", tr_strerror(errno)),
+//|                 fmt::arg("error_code", errno)));
+            // [deviation: blocklist.007]
+            tr_logAddWarn!(shim::fmt_runtime(
+                __!(b"Couldn't read '{path}': {error} ({error_code})"),
+                &[
+                    ("path", &shim::B(&self.bin_file_) as &dyn std::fmt::Display),
+                    // SAFETY: tr_strerror returns a NUL-terminated message that stays valid for the call
+                    ("error", &shim::B(unsafe { shim::cstr_to_sv(tr_strerror(shim::errno())) }) as &dyn std::fmt::Display),
+                    ("error_code", &shim::errno() as &dyn std::fmt::Display),
+                ]
+            ));
+//|         return;
+            return;
+//|     }
+        }
+        let mut in_ = std::io::BufReader::new(in_.unwrap());
+//|
+//|     // check to see if the file is usable
+//|     bool supported_file = true;
+        let mut supported_file = true;
+//|     if (file_info->size < std::size(BinContentsPrefix)) // too small
+//|     {
+        if (file_info.size as usize) < BinContentsPrefix.len() {
+//|         supported_file = false;
+            supported_file = false;
+//|     }
+        }
+//|     else if (((file_info->size - std::size(BinContentsPrefix)) % sizeof(address_range_t)) != 0) // wrong size
+//|     {
+        else if ((file_info.size.wrapping_sub(BinContentsPrefix.len() as u64)) % (std::mem::size_of::<address_range_t>() as u64)) != 0 {
+//|         supported_file = false;
+            supported_file = false;
+//|     }
+        }
+//|     else
+//|     {
+        else {
+//|         auto tmp = std::array<char, std::size(BinContentsPrefix)>{};
+            let mut tmp = [0u8; BinContentsPrefix.len()];
+//|         in.read(std::data(tmp), std::size(tmp));
+            let _ = in_.read_exact(&mut tmp);
+//|         supported_file = BinContentsPrefix == std::string_view{ std::data(tmp), std::size(tmp) };
+            supported_file = BinContentsPrefix == &tmp[..];
+//|     }
+        }
+//|
+//|     if (!supported_file)
+//|     {
+        if !supported_file {
+//|         // bad binary file; try to rebuild it
+//|         in.close();
+            drop(in_);
+//|         if (auto const sz_src_file = std::string{ std::data(bin_file_), std::size(bin_file_) - std::size(BinFileSuffix) };
+//|             tr_sys_path_exists(sz_src_file))
+//|         {
+            {
+                let sz_src_file = self.bin_file_[..self.bin_file_.len() - BinFileSuffix.len()].to_vec();
+                if tr_sys_path_exists__2(&sz_src_file, None) {
+//|             rules_ = parseFile(sz_src_file);
+                    *self.rules_.borrow_mut() = parseFile(&sz_src_file);
+//|             if (!std::empty(rules_))
+//|             {
+                    if !self.rules_.borrow().is_empty() {
+//|                 tr_logAddInfo(_("Rewriting old blocklist file format to new format"));
+                        tr_logAddInfo!(__!(b"Rewriting old blocklist file format to new format"));
+//|                 tr_sys_path_remove(bin_file_);
+                        tr_sys_path_remove__2(&self.bin_file_, None);
+//|                 save(bin_file_, std::data(rules_), std::size(rules_));
+                        let rules = self.rules_.borrow();
+                        save(&self.bin_file_, rules.as_ptr(), rules.len());
+//|             }
+                    }
+//|         }
+                }
+            }
+//|         return;
+            return;
+//|     }
+        }
+//|
+//|     auto range = address_range_t{};
+        let mut range = address_range_t::default();
+//|     rules_.reserve((file_info->size - std::size(BinContentsPrefix)) / sizeof(address_range_t));
+        self.rules_.borrow_mut().reserve(((file_info.size as usize) - BinContentsPrefix.len()) / std::mem::size_of::<address_range_t>());
+//|     while (in.read(reinterpret_cast<char*>(&range), sizeof(range)))
+//|     {
+        loop {
+            // SAFETY: range is a plain-data pair of addresses; its bytes are written by the read below
+            let buf = unsafe { shim::slice_from_raw_parts_mut(&mut range as *mut address_range_t as *mut u8, std::mem::size_of::<address_range_t>()) };
+            if in_.read_exact(buf).is_err() {
+                break;
+            }
+//|         rules_.emplace_back(range);
+            self.rules_.borrow_mut().push(range);
+//|     }
+        }
+//|
+//|     tr_logAddInfo(
+//|         fmt::format(
+//|             fmt::runtime(tr_ngettext(
+//|                 "Blocklist '{path}' has {count} entry",
+//|                 "Blocklist '{path}' has {count} entries",
+//|                 std::size(rules_))),
+//|             fmt::arg("path", tr_sys_path_basename(bin_file_)),
+//|             fmt::arg("count", std::size(rules_))));
+        // [deviation: blocklist.008]
+        tr_logAddInfo!(shim::fmt_runtime(
+            tr_ngettext!(
+                sv!("Blocklist '{path}' has {count} entry"),
+                sv!("Blocklist '{path}' has {count} entries"),
+                self.rules_.borrow().len()
+            ),
+            &[
+                ("path", &shim::B(tr_sys_path_basename(&self.bin_file_, None)) as &dyn std::fmt::Display),
+                ("count", &self.rules_.borrow().len() as &dyn std::fmt::Display),
+            ]
+        ));
+//| }
+    }
+}
+//|
+//| bool Blocklists::Blocklist::contains(tr_address const& addr) const
+//| {
+impl Blocklists__Blocklist {
+    pub fn contains(&self, addr: &tr_address) -> bool {
+//|     TR_ASSERT(addr.is_valid());
+        TR_ASSERT!(addr.is_valid());
+//|
+//|     if (!is_enabled_)
+//|     {
+        if !self.is_enabled_ {
+//|         return false;
+            return false;
+//|     }
+        }
+//|
+//|     ensureLoaded();
+        self.ensureLoaded();
+//|
+//|     struct Compare
+//|     {
+        impl Compare {
+//|         [[nodiscard]] static auto compare(tr_address const& a, address_range_t const& b) noexcept // <=>
+//|         {
+            pub fn compare(a: &tr_address, b: &address_range_t) -> i32 {
+//|             if (a < b.first)
+//|             {
+                if *a < b.0 {
+//|                 return -1;
+                    return -1;
+//|             }
+                }
+//|             if (b.second < a)
+//|             {
+                if b.1 < *a {
+//|                 return 1;
+                    return 1;
+//|             }
+                }
+//|             return 0;
+                return 0;
+//|         }
+            }
+//|
+//|         [[nodiscard]] static auto compare(address_range_t const& a, tr_address const& b) noexcept // <=>
+//|         {
+            pub fn compare__2(a: &address_range_t, b: &tr_address) -> i32 {
+//|             return -compare(b, a);
+                return -Compare::compare(b, a);
+//|         }
+            }
+//|
+//|         [[nodiscard]] auto operator()(address_range_t const& a, tr_address const& b) const noexcept // <
+//|         {
+            pub fn operator_call(&self, a: &address_range_t, b: &tr_address) -> bool {
+//|             return compare(a, b) < 0;
+                return Compare::compare__2(a, b) < 0;
+//|         }
+            }
+//|
+//|         [[nodiscard]] auto operator()(tr_address const& a, address_range_t const& b) const noexcept // <
+//|         {
+            pub fn operator_call__2(&self, a: &tr_address, b: &address_range_t) -> bool {
+//|             return compare(a, b) < 0;
+                return Compare::compare(a, b) < 0;
+//|         }
+            }
+        }
+//|     };
+struct Compare;
+//|
+//|     return std::binary_search(std::begin(rules_), std::end(rules_), addr, Compare{});
+        // binary_search as partition_point plus equality check (RULEBOOK 4.15)
+        let rules = self.rules_.borrow();
+        let idx = rules.partition_point(|e| Compare.operator_call(e, addr));
+        return idx < rules.len() && !Compare.operator_call__2(addr, &rules[idx]);
+//| }
+    }
+}
+//|
+//| std::optional<Blocklists::Blocklist> Blocklists::Blocklist::saveNew(
+//|     std::string_view external_file,
+//|     std::string_view bin_file,
+//|     bool is_enabled)
+//| {
+impl Blocklists__Blocklist {
+    pub fn saveNew(external_file: &[u8], bin_file: &[u8], is_enabled: bool) -> Option<Blocklists__Blocklist> {
+//|     // if we can't parse the file, do nothing
+//|     auto rules = parseFile(external_file);
+        let rules = parseFile(external_file);
+//|     if (std::empty(rules))
+//|     {
+        if rules.is_empty() {
+//|         return {};
+            return None;
+//|     }
+        }
+//|
+//|     // make a copy of `external_file` for our own safekeeping
+//|     auto const src_file = std::string{ std::data(bin_file), std::size(bin_file) - std::size(BinFileSuffix) };
+        let src_file: Vec<u8> = bin_file[..bin_file.len() - BinFileSuffix.len()].to_vec();
+//|     tr_sys_path_remove(src_file.c_str());
+        tr_sys_path_remove(shim::c_str(&src_file).as_ptr(), None);
+//|     auto error = tr_error{};
+        let mut error = tr_error::new();
+//|     auto const copied = tr_sys_path_copy(tr_pathbuf{ external_file }, src_file.c_str(), &error);
+        let copied = tr_sys_path_copy(
+            shim::c_str(tr_pathbuf::new__2((&external_file,)).sv()).as_ptr(),
+            shim::c_str(&src_file).as_ptr(),
+            Some(&mut error),
+        );
+//|     if (error)
+//|     {
+        if error.operator_bool() {
+//|         tr_logAddWarn(
+//|             fmt::format(
+//|                 fmt::runtime(_("Couldn't save '{path}': {error} ({error_code})")),
+//|                 fmt::arg("path", src_file),
+//|                 fmt::arg("error", error.message()),
+//|                 fmt::arg("error_code", error.code())));
+            // [deviation: blocklist.009]
+            tr_logAddWarn!(shim::fmt_runtime(
+                __!(b"Couldn't save '{path}': {error} ({error_code})"),
+                &[
+                    ("path", &shim::B(&src_file) as &dyn std::fmt::Display),
+                    ("error", &shim::B(error.message()) as &dyn std::fmt::Display),
+                    ("error_code", &error.code() as &dyn std::fmt::Display),
+                ]
+            ));
+//|     }
+        }
+//|     if (!copied)
+//|     {
+        if !copied {
+//|         return {};
+            return None;
+//|     }
+        }
+//|
+//|     save(bin_file, std::data(rules), std::size(rules));
+        save(bin_file, rules.as_ptr(), rules.len());
+//|
+//|     // return a new Blocklist with these rules
+//|     auto ret = Blocklist{ bin_file, is_enabled };
+        let mut ret = Blocklists__Blocklist::new__2(bin_file, is_enabled);
+//|     ret.rules_ = std::move(rules);
+        *ret.rules_.borrow_mut() = rules;
+//|     return ret;
+        return Some(ret);
+//| }
+    }
+}
+//|
+//| // ---
+//|
+//| void Blocklists::set_enabled(bool is_enabled)
+//| {
+impl Blocklists {
+    pub fn set_enabled(&mut self, is_enabled: bool) {
+//|     for (auto& blocklist : blocklists_)
+//|     {
+        for blocklist in self.blocklists_.iter_mut() {
+//|         blocklist.setEnabled(is_enabled);
+            blocklist.setEnabled(is_enabled);
+//|     }
+        }
+//|
+//|     changed_.emit();
+        self.changed_.emit(());
+//| }
+    }
+}
+//|
+//| void Blocklists::load(std::string_view folder, bool is_enabled)
+//| {
+impl Blocklists {
+    pub fn load(&mut self, folder: &[u8], is_enabled: bool) {
+//|     folder_ = folder;
+        self.folder_ = folder.to_vec();
+//|     blocklists_ = load_folder(folder, is_enabled);
+        self.blocklists_ = Blocklists::load_folder(folder, is_enabled);
+//|
+//|     changed_.emit();
+        self.changed_.emit(());
+//| }
+    }
+}
+//|
+//| // static
+//| std::vector<Blocklists::Blocklist> Blocklists::Blocklists::load_folder(std::string_view const folder, bool const is_enabled)
+//| {
+impl Blocklists {
+    pub fn load_folder(folder: &[u8], is_enabled: bool) -> Vec<Blocklists__Blocklist> {
+//|     // check for files that need to be updated
+//|     for (auto const& src_file : getFilenamesInDir(folder))
+//|     {
+        for src_file in getFilenamesInDir(folder) {
+//|         if (tr_strv_ends_with(src_file, BinFileSuffix))
+//|         {
+            if tr_strv_ends_with(&src_file, BinFileSuffix) {
+//|             continue;
+                continue;
+//|         }
+            }
+//|
+//|         // ensure this src_file has an up-to-date corresponding bin_file
+//|         auto const src_info = tr_sys_path_get_info(src_file);
+            let src_info = tr_sys_path_get_info(&src_file, 0, None);
+//|         auto const bin_file = tr_pathbuf{ src_file, BinFileSuffix };
+            let bin_file = tr_pathbuf::new__2((&src_file, &BinFileSuffix));
+//|         auto const bin_info = tr_sys_path_get_info(bin_file);
+            let bin_info = tr_sys_path_get_info(bin_file.sv(), 0, None);
+//|         auto const bin_needs_update = src_info && (!bin_info || bin_info->last_modified_at <= src_info->last_modified_at);
+            let bin_needs_update = src_info.is_some()
+                && (bin_info.is_none()
+                    || bin_info.as_ref().unwrap().last_modified_at <= src_info.as_ref().unwrap().last_modified_at);
+//|         if (bin_needs_update)
+//|         {
+            if bin_needs_update {
+//|             if (auto const ranges = parseFile(src_file); !std::empty(ranges))
+//|             {
+                {
+                    let ranges = parseFile(&src_file);
+                    if !ranges.is_empty() {
+//|                 save(bin_file, std::data(ranges), std::size(ranges));
+                        save(bin_file.sv(), ranges.as_ptr(), ranges.len());
+//|             }
+                    }
+                }
+//|         }
+            }
+//|     }
+        }
+//|
+//|     auto ret = std::vector<Blocklist>{};
+        let mut ret: Vec<Blocklists__Blocklist> = Vec::new();
+//|     for (auto const& bin_file : getFilenamesInDir(folder))
+//|     {
+        for bin_file in getFilenamesInDir(folder) {
+//|         if (tr_strv_ends_with(bin_file, BinFileSuffix))
+//|         {
+            if tr_strv_ends_with(&bin_file, BinFileSuffix) {
+//|             ret.emplace_back(bin_file, is_enabled);
+                ret.push(Blocklists__Blocklist::new__2(&bin_file, is_enabled));
+//|         }
+            }
+//|     }
+        }
+//|     return ret;
+        return ret;
+//| }
+    }
+}
+//|
+//| size_t Blocklists::update_primary_blocklist(std::string_view external_file, bool is_enabled)
+//| {
+impl Blocklists {
+    pub fn update_primary_blocklist(&mut self, external_file: &[u8], is_enabled: bool) -> usize {
+//|     // These rules will replace the default blocklist.
+//|     // Build the path of the default blocklist .bin file where we'll save these rules.
+//|     auto const bin_file = tr_pathbuf{ folder_, '/', DEFAULT_BLOCKLIST_FILENAME };
+        let bin_file = tr_pathbuf::new__2((&self.folder_, &b'/', &DEFAULT_BLOCKLIST_FILENAME));
+//|
+//|     // Try to save it
+//|     auto added = Blocklist::saveNew(external_file, bin_file, is_enabled);
+        let added = Blocklists__Blocklist::saveNew(external_file, bin_file.sv(), is_enabled);
+//|     if (!added)
+//|     {
+        if added.is_none() {
+//|         return 0U;
+            return 0usize;
+//|     }
+        }
+        let mut added = added.unwrap();
+//|
+//|     auto const n_rules = std::size(*added);
+        let n_rules = added.size();
+//|
+//|     // Add (or replace) it in our blocklists_ vector
+//|     if (auto iter = std::find_if(
+//|             std::begin(blocklists_),
+//|             std::end(blocklists_),
+//|             [&bin_file](auto const& candidate) { return bin_file == candidate.binFile(); });
+//|         iter != std::end(blocklists_))
+//|     {
+        {
+            let iter = self.blocklists_.iter().position(|candidate| bin_file.sv() == candidate.binFile().as_slice());
+            if iter.is_some() {
+//|         *iter = std::move(*added);
+                self.blocklists_[iter.unwrap()] = added;
+//|     }
+            }
+//|     else
+//|     {
+            else {
+//|         blocklists_.emplace_back(std::move(*added));
+                self.blocklists_.push(added);
+//|     }
+            }
+        }
+//|
+//|     changed_.emit();
+        self.changed_.emit(());
+//|
+//|     return n_rules;
+        return n_rules;
+//| }
+    }
+}
+//|
+//| } // namespace libtransmission
+// [no-equivalent: namespace flattened]
