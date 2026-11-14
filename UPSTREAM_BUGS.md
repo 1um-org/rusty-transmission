@@ -436,3 +436,35 @@ CORRECTION UB-variant_benc-001 | translated-as: panics (write_real asserts that 
 - why-bug: the trailing-slash removal is meant only for the '/' that the loop appended; with an empty path and a non-empty append_me it truncates caller data (e.g. "abc" becomes "ab").
 - translated-as: faithful behaviour
 - status: open
+
+## UB-magnet_metainfo-001
+
+- upstream: libtransmission/magnet-metainfo.cc:70
+
+- rust: crates/libtransmission/src/magnet_metainfo.rs   (anchor: `// [upstream-bug: UB-magnet_metainfo-001]`)
+
+- kind: ub-memory
+
+- what: bitzi::base32_to_sha1() indexes Base32Lookup (80 entries) with `in[i] - '0'` and checks only that the index is not negative.
+
+- why-bug: for a byte of 0x80 or more on a platform where char is unsigned (arm64 Linux), the index is 80 or more, an out-of-bounds read; parseBase32Hash() validates the characters first, so the only caller never reaches it.
+
+- translated-as: panics (Rust indexing panics on the out-of-bounds index)
+
+- status: open
+
+## UB-magnet_metainfo-002
+
+- upstream: libtransmission/magnet-metainfo.cc:273
+
+- rust: crates/libtransmission/src/magnet_metainfo.rs   (anchor: `// [upstream-bug: UB-magnet_metainfo-002]`)
+
+- kind: logic
+
+- what: parseMagnet() stores a `urn:btmh:1220` (v2) info-hash in info_hash2_ but does not set got_hash, which is the only value it returns.
+
+- why-bug: a magnet link that carries only a v2 info-hash is reported as failed (return false) even though its hash was parsed; it may be intentional, but nothing in the code says so.
+
+- translated-as: faithful behaviour (got_hash is left unchanged, so the function still returns false for a v2-only link)
+
+- status: open
