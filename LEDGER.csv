@@ -41,8 +41,8 @@ libtransmission/file-piece-map.h,header,crates/libtransmission/src/file_piece_ma
 libtransmission/file-posix.cc,source,crates/libtransmission/src/file_posix.rs,1188,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,"yes (copy-test, utils-test, config-dir-lock-test)",yes,"POSIX implementation of file.h; Windows counterpart out of scope; split 2 parts, reassembled (D-036, D-051)"
 libtransmission/file.cc,source,crates/libtransmission/src/file.rs,46,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,"yes (copy-test, utils-test, config-dir-lock-test)",yes,source section after header section in same .rs (D-005)
 libtransmission/file.h,header,crates/libtransmission/src/file.rs,558,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,"yes (copy-test, utils-test, config-dir-lock-test)",yes,
-libtransmission/handshake.cc,source,crates/libtransmission/src/handshake.rs,883,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
-libtransmission/handshake.h,header,crates/libtransmission/src/handshake.rs,352,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,
+libtransmission/handshake.cc,source,crates/libtransmission/src/handshake.rs,883,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,3,P2W4,yes,yes,yes,n/a,yes,source section after header section in same .rs (D-005)
+libtransmission/handshake.h,header,crates/libtransmission/src/handshake.rs,352,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,3,P2W4,yes,yes,yes,n/a,yes,
 libtransmission/history.h,header,crates/libtransmission/src/history.rs,69,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,yes (history-test),yes,
 libtransmission/inout.cc,source,crates/libtransmission/src/inout.rs,275,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,n/a,yes,source section after header section in same .rs (D-005)
 libtransmission/inout.h,header,crates/libtransmission/src/inout.rs,43,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,n/a,yes,
@@ -114,8 +114,8 @@ libtransmission/torrent-ctor.cc,source,crates/libtransmission/src/torrent_ctor.r
 libtransmission/torrent-ctor.h,header,crates/libtransmission/src/torrent_ctor.rs,265,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
 libtransmission/torrent-files.cc,source,crates/libtransmission/src/torrent_files.rs,503,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,"yes (torrent-files-test, remove-test)",yes,source section after header section in same .rs (D-005)
 libtransmission/torrent-files.h,header,crates/libtransmission/src/torrent_files.rs,201,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,"yes (torrent-files-test, remove-test)",yes,
-libtransmission/torrent-magnet.cc,source,crates/libtransmission/src/torrent_magnet.rs,390,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
-libtransmission/torrent-magnet.h,header,crates/libtransmission/src/torrent_magnet.rs,77,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,
+libtransmission/torrent-magnet.cc,source,crates/libtransmission/src/torrent_magnet.rs,390,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,P2W4,yes,yes,yes,n/a,yes,source section after header section in same .rs (D-005)
+libtransmission/torrent-magnet.h,header,crates/libtransmission/src/torrent_magnet.rs,77,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,P2W4,yes,yes,yes,n/a,yes,
 libtransmission/torrent-metainfo.cc,source,crates/libtransmission/src/torrent_metainfo.rs,764,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,"no (own torrent-metainfo-test is W5; exercised by passing announce-list-test, torrent-files-test)",yes,source section after header section in same .rs (D-005)
 libtransmission/torrent-metainfo.h,header,crates/libtransmission/src/torrent_metainfo.rs,240,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,"no (own torrent-metainfo-test is W5; exercised by passing announce-list-test, torrent-files-test)",yes,
 libtransmission/torrent-queue.cc,source,crates/libtransmission/src/torrent_queue.rs,151,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,P2W4,yes,yes,yes,no (torrent-queue-test is W5),yes,source section after header section in same .rs (D-005)
