@@ -36,4 +36,5 @@ RV3 review bitfield+error+tests,reviewer,haiku,low,1068,225589,36,6.3,bitfield r
 RV6 review crypto x3 + shim/random,reviewer,haiku,low,796,183776,29,8.0,crypto_utils/openssl/random reject (latent u8/u16 distribution; logs); fallback sign-off,
 RV5 review log+tr_strbuf+values,reviewer,haiku,low,1067,255182,35,8.8,3 reject (tr_strbuf at() bound wrong-behaviour; D-029 not applied in log/values; R4.9 special members),
 SH4 shim v0.3 additions (slice/from_chars_int/locale/TypeMap/nullptr_t/random fallback),ffi,sonnet,low,0,55496,10,1.5,13 tests in scratch; random vs g++14,
-RE2 rulebook v0.3,editor,sonnet,low,0,PENDING,,,30 decisions applied,
+RE2 rulebook v0.3,editor,sonnet,low,0,111945,18,2.7,30 decisions applied,
+BF3b build-fix variant family + test_fixtures + 3 tests,build-fix,sonnet,medium,5229,202654,84,9.4,CI PASSED; pass-compare 58/58; ~50 fixes; 13 DEV,
