@@ -36,7 +36,7 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | VR4b-3 | verify RF4b-4 + final 4b evidence | haiku/low | done 77fb623: all sign-off; CI PASSED 470/0/9, 293/293, unsafe 1671/1656/0, stubs 6/266 | VR4b-3.md | RF4b-4-applied.md | RF4b-3-applied.md | RF4b-2-applied.md | docs/phase2/w4-build/BF4b.md |
 
 | T4c-1 | part handshake.h.01 | haiku/low | done 49181a3, 4 gaps, DEV handshake.001-003 (220k) | parts/handshake.h.01.rs.part |
-| T4c-4 | torrent_magnet | haiku/low | in flight (COORD2) | src/torrent_magnet.rs |
+| T4c-4 | torrent_magnet | haiku/low | done 6e6f761, 0 gaps, DEV torrent_magnet.001-009, UB-torrent_magnet-001, 7 rulebook problems | src/torrent_magnet.rs |
 | T4c-2 | part handshake.cc.01 (cc:1-432) | haiku/low | in flight (DEV ids 101-149) | |
 | T4c-3 | part handshake.cc.02 (cc:433-883) | sonnet/low | in flight (DEV ids 150-199) | |
 
