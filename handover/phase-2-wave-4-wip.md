@@ -46,7 +46,8 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | RF4c-1 | fix handshake.rs per R4c-1 + D-084 | sonnet/low | done 8cc32a0: 12/0/0, CI PASSED, 470/0/9, 293/293; DEV handshake.201, .150 withdrawn | RF4c-1-applied.md |
 | RF4c-2 | fix torrent_magnet.rs, stubs/session.rs, stubs/torrent.rs, DEV .105 per R4c-2 + D-084 | haiku/low | done 85b867d: 11/0/0, CI PASSED, 470/0/9, 293/293; DEV torrent_magnet.107, .105 withdrawn | RF4c-2-applied.md |
 | VR4c | verify RF4c-1/2 + 4c evidence | haiku/low | done 755a2b4: session/torrent stubs sign-off; handshake F1, DEVIATIONS F2, torrent_magnet F3 reject (rule); CI PASSED 470/0/9, 293/293, unsafe 1730/1716, stubs 5/274; wrong trailer (D-085) | VR4c.md |
-| RF4c-3 | fix VR4c F1-F3 (D-085) | haiku/low | in flight | RF4c-3-applied.md |
+| RF4c-3 | fix VR4c F1-F3 (D-085) | haiku/low | done f5ee748: F1 14 tags, F2, F3 2 sigs; CI PASSED, 470/0/9, 293/293 | RF4c-3-applied.md |
+| VR4c-2 | re-verify RF4c-3 + final 4c evidence | haiku/low | in flight | VR4c-2.md |
 
 ## Status for the successor COORD
 HANDOVER at 4b closed (COORD1 context ~150k). 4a and 4b are closed; 4c..4g not started; nothing in flight; tree clean. Resume at **4c** with the plan below; read D-073..D-082 first. Counts at 4b end: CI PASSED, cargo test 470/0/9 (47 binaries), pass-compare 293/293/0/0 (+7 extra), unsafe 1671/SAFETY 1656/MISSING 0, stubs 6 files/266 items, DEV 535 (0 dup), UB 56. Evidence logs: ci-logs/*-p2w4-4a*, *-p2w4-4b-final2*.
