@@ -510,3 +510,12 @@ CORRECTION UB-magnet_metainfo-002 | the consumer is torrents.cc:50, which return
 - why-bug: a prefix length of 32 or more shifts a 32-bit value by its full width or more, which is undefined behaviour in C++; a prefix length above 32 is also not a valid CIDR mask.
 - translated-as: panics
 - status: open
+
+## UB-tr_dht-001
+- upstream: libtransmission/tr-dht.cc:373
+- rust: crates/libtransmission/src/tr_dht.rs   (anchor: `// [upstream-bug: UB-tr_dht-001]`)
+- kind: ub-memory
+- what: TR_ASSERT_MSG reads msg[msglen] when msglen is non-zero; the buffer passed by the caller has msglen bytes, so the read is one byte past the end.
+- why-bug: an out-of-bounds read is undefined behaviour in C++; the assertion expression itself performs it.
+- translated-as: faithful behaviour
+- status: open
