@@ -221,6 +221,11 @@ pub mod peer_io;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod peer_mgr_wishlist;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod peer_mse;
 
 #[allow(clippy::deprecated_cfg_attr)]

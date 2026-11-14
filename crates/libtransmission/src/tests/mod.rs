@@ -96,6 +96,11 @@ pub mod magnet_metainfo_test;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod peer_mgr_wishlist_test;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod peer_msgs_test;
 
 #[allow(clippy::deprecated_cfg_attr)]

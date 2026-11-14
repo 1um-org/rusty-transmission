@@ -30,6 +30,13 @@ use crate::peer_mgr_wishlist::*;
 //| #include "test-fixtures.h"
 use super::test_fixtures::*;
 use crate::shim::gtest::*;
+// [deviation: peer_mgr_wishlist_test.702]
+use crate::observable::*;
+use crate::torrent::*;
+use crate::peer_common::*;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::ptr::{null, null_mut};
 //|
 //| class PeerMgrWishlistTest : public ::libtransmission::test::TransmissionTest
 //| {
@@ -691,7 +698,8 @@ TEST_F!(PeerMgrWishlistTest, onlyRequestBlocksThePeerHas, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
         let tr_block_span_t { begin, end } = *span;
 //|         requested.set_span(begin, end);
-        requested.set_span(begin, end, true);
+        // [deviation: peer_mgr_wishlist_test.700]
+        requested.set_span(begin as usize, end as usize, true);
 //|     }
     }
 //|     EXPECT_EQ(100U, requested.count());
@@ -756,7 +764,8 @@ TEST_F!(PeerMgrWishlistTest, doesNotRequestSameBlockTwice, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
         let tr_block_span_t { begin, end } = *span;
 //|         requested.set_span(begin, end);
-        requested.set_span(begin, end, true);
+        // [deviation: peer_mgr_wishlist_test.700]
+        requested.set_span(begin as usize, end as usize, true);
 //|     }
     }
 //|     EXPECT_EQ(240U, requested.count());
@@ -832,7 +841,8 @@ TEST_F!(PeerMgrWishlistTest, sequentialDownload, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
-            requested.set_span(begin, end, true);
+            // [deviation: peer_mgr_wishlist_test.700]
+            requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
 //|         EXPECT_EQ(100U, requested.count());
@@ -861,7 +871,8 @@ TEST_F!(PeerMgrWishlistTest, sequentialDownload, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
-            requested.set_span(begin, end, true);
+            // [deviation: peer_mgr_wishlist_test.700]
+            requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
 //|         EXPECT_EQ(200U, requested.count());
@@ -950,7 +961,8 @@ TEST_F!(PeerMgrWishlistTest, sequentialDownloadFromPiece, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
-            requested.set_span(begin, end, true);
+            // [deviation: peer_mgr_wishlist_test.700]
+            requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
 //|         EXPECT_EQ(300U, requested.count());
@@ -2480,7 +2492,8 @@ TEST_F!(PeerMgrWishlistTest, sentCancelResetsBlocks, |this| {
 //|             auto const block = tr_rand_int(250U);
             let block: tr_block_index_t = tr_rand_int(250);
 //|             cancelled_bitfield.set(block);
-            cancelled_bitfield.set(block, true);
+            // [deviation: peer_mgr_wishlist_test.700]
+            cancelled_bitfield.set(block as usize, true);
 //|             sent_cancel_.emit(nullptr, nullptr, block);
             this.sent_cancel_.emit((null_mut(), null_mut(), block));
 //|         }
@@ -2512,7 +2525,8 @@ TEST_F!(PeerMgrWishlistTest, sentCancelResetsBlocks, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
-            requested.set_span(begin, end, true);
+            // [deviation: peer_mgr_wishlist_test.700]
+            requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
 //|         EXPECT_EQ(50U + expected.count(), requested.count());
@@ -2602,7 +2616,8 @@ TEST_F!(PeerMgrWishlistTest, doesNotRequestBlockAfterBlockCompleted, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
-            requested.set_span(begin, end, true);
+            // [deviation: peer_mgr_wishlist_test.700]
+            requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
 //|         EXPECT_EQ(180U, requested.count());
@@ -2685,7 +2700,8 @@ TEST_F!(PeerMgrWishlistTest, doesNotRequestPieceAfterPieceCompleted, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
         let tr_block_span_t { begin, end } = *span;
 //|         requested.set_span(begin, end);
-        requested.set_span(begin, end, true);
+        // [deviation: peer_mgr_wishlist_test.700]
+        requested.set_span(begin as usize, end as usize, true);
 //|     }
     }
 //|     EXPECT_EQ(10U, requested.count());
@@ -2769,7 +2785,8 @@ TEST_F!(PeerMgrWishlistTest, settingPriorityResortsCandidates, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
-            requested.set_span(begin, end, true);
+            // [deviation: peer_mgr_wishlist_test.700]
+            requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
 //|         EXPECT_EQ(10U, requested.count());
@@ -2858,7 +2875,8 @@ TEST_F!(PeerMgrWishlistTest, settingSequentialDownloadResortsCandidates, |this| 
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
-            requested.set_span(begin, end, true);
+            // [deviation: peer_mgr_wishlist_test.700]
+            requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
 //|         EXPECT_EQ(150U, requested.count());
@@ -2885,7 +2903,8 @@ TEST_F!(PeerMgrWishlistTest, settingSequentialDownloadResortsCandidates, |this| 
 //|         {
         for span in spans.iter() {
 //|             requested.set_span(span.begin, span.end);
-            requested.set_span(span.begin, span.end, true);
+            // [deviation: peer_mgr_wishlist_test.700]
+            requested.set_span(span.begin as usize, span.end as usize, true);
 //|         }
         }
 //|         EXPECT_EQ(250U, requested.count());
@@ -2984,7 +3003,8 @@ TEST_F!(PeerMgrWishlistTest, sequentialDownloadFromPieceResortsCandidates, |this
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
-            requested.set_span(begin, end, true);
+            // [deviation: peer_mgr_wishlist_test.700]
+            requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
 //|         EXPECT_EQ(300U, requested.count());
@@ -3078,7 +3098,8 @@ TEST_F!(PeerMgrWishlistTest, setFileWantedUpdatesCandidateListAdd, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
-            requested.set_span(begin, end, true);
+            // [deviation: peer_mgr_wishlist_test.700]
+            requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
 //|         EXPECT_EQ(400U, requested.count());
@@ -3176,7 +3197,8 @@ TEST_F!(PeerMgrWishlistTest, setFileWantedUpdatesCandidateListAddHad, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
-            requested.set_span(begin, end, true);
+            // [deviation: peer_mgr_wishlist_test.700]
+            requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
 //|         EXPECT_EQ(200U, requested.count());
@@ -4247,7 +4269,8 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentDeselectedPiece, |this| {
 //|         tr_file_index_t constexpr Deselected = 1;
         const Deselected: tr_file_index_t = 1;
 //|         mediator.client_wants_piece_.erase(Deselected);
-        mediator.client_wants_piece_.borrow_mut().remove(&Deselected);
+        // [deviation: peer_mgr_wishlist_test.701]
+        mediator.client_wants_piece_.borrow_mut().remove(&(Deselected as tr_piece_index_t));
 //|         files_wanted_changed_.emit(nullptr, &Deselected, 1, false);
         this.files_wanted_changed_.emit((null_mut(), &Deselected as *const tr_file_index_t, 1, false));
 //|
@@ -4349,7 +4372,8 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentDeselected2ConsecutivePieces, |this
 //|         {
         for idx in Deselected.iter() {
 //|             mediator.client_wants_piece_.erase(idx);
-            mediator.client_wants_piece_.borrow_mut().remove(idx);
+            // [deviation: peer_mgr_wishlist_test.701]
+            mediator.client_wants_piece_.borrow_mut().remove(&(*idx as tr_piece_index_t));
 //|         }
         }
 //|         files_wanted_changed_.emit(nullptr, std::data(Deselected), std::size(Deselected), false);
@@ -4448,7 +4472,8 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentSelectedPiece, |this| {
 //|         tr_file_index_t constexpr Selected = 1;
         const Selected: tr_file_index_t = 1;
 //|         mediator.client_wants_piece_.insert(Selected);
-        mediator.client_wants_piece_.borrow_mut().insert(Selected);
+        // [deviation: peer_mgr_wishlist_test.701]
+        mediator.client_wants_piece_.borrow_mut().insert(Selected as tr_piece_index_t);
 //|         files_wanted_changed_.emit(nullptr, &Selected, 1, true);
         this.files_wanted_changed_.emit((null_mut(), &Selected as *const tr_file_index_t, 1, true));
 //|
@@ -4542,7 +4567,8 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentSelected2ConsecutivePieces, |this| 
 //|         {
         for idx in Selected.iter() {
 //|             mediator.client_wants_piece_.insert(idx);
-            mediator.client_wants_piece_.borrow_mut().insert(*idx);
+            // [deviation: peer_mgr_wishlist_test.701]
+            mediator.client_wants_piece_.borrow_mut().insert(*idx as tr_piece_index_t);
 //|         }
         }
 //|         files_wanted_changed_.emit(nullptr, std::data(Selected), std::size(Selected), true);

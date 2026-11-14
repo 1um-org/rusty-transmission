@@ -204,6 +204,10 @@ use crate::bitfield::*;
 use crate::crypto_utils::*;
 //| #include "libtransmission/tr-macros.h"
 use crate::tr_macros::*;
+// [deviation: peer_mgr_wishlist.101]
+use crate::torrent::*;
+use crate::peer_common::*;
+use std::ptr::{null, null_mut};
 //| #include "libtransmission/peer-mgr-wishlist.h"
 // [no-equivalent: header of this module is in the same file]
 //|
@@ -960,12 +964,14 @@ n_old_c -= 1;
 prev = None;
 //|             }
 //|         }
-piece = piece.wrapping_add(1); } }
+// [deviation: peer_mgr_wishlist.103]
+} piece = piece.wrapping_add(1); }
 //|
 //|         std::sort(std::begin(candidates_), std::end(candidates_));
 self.candidates_.sort_unstable_by(|a, b| a.compare(b).cmp(&0));
 //|     }
-} }
+// [deviation: peer_mgr_wishlist.100]
+} } }
 //|
 //|     // ---
 //|
@@ -1116,7 +1122,9 @@ mediator_: *mut (dyn Wishlist__Mediator + 'static),
 //| {
 impl Wishlist__Impl {
 pub fn new(mediator_in: &mut dyn Wishlist__Mediator) -> Box<Self> {
-let mediator_ptr: *mut (dyn Wishlist__Mediator + 'static) = mediator_in as *mut dyn Wishlist__Mediator as *mut (dyn Wishlist__Mediator + 'static);
+// [deviation: peer_mgr_wishlist.102]
+// SAFETY: the mediator outlives this Wishlist, as upstream; the lifetime is only erased for the stored pointer.
+let mediator_ptr: *mut (dyn Wishlist__Mediator + 'static) = unsafe { std::mem::transmute::<*mut dyn Wishlist__Mediator, *mut (dyn Wishlist__Mediator + 'static)>(mediator_in as *mut dyn Wishlist__Mediator) };
 // SAFETY: the Box is leaked to this_ptr only until Box::from_raw at the end of this constructor; mediator_ outlives this Wishlist, as upstream
 let this_ptr: *mut Self = Box::into_raw(Box::new(Self { candidates_: Vec::new(), tags_: std::array::from_fn(|_| ObserverTag::new()), salter_: tr_salt_shaker::default(), mediator_: mediator_ptr }));
 unsafe {
