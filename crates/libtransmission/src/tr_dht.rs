@@ -853,6 +853,7 @@ impl tr_dht_impl {
 //|             if (auto& announce_after = times.ipv4_announce_after; announce_after < now)
 //|             {
             {
+                // SAFETY: times points into self.announce_times_, which is not resized here
                 let announce_after = unsafe { &mut (*times).ipv4_announce_after };
                 if *announce_after < now {
 //|                 auto const announce_again_in_n_secs = announce_torrent(mediator_.torrent_info_hash(id), AF_INET, peer_port_);
@@ -867,6 +868,7 @@ impl tr_dht_impl {
 //|             if (auto& announce_after = times.ipv6_announce_after; announce_after < now)
 //|             {
             {
+                // SAFETY: times points into self.announce_times_, which is not resized here
                 let announce_after = unsafe { &mut (*times).ipv6_announce_after };
                 if *announce_after < now {
 //|                 auto const announce_again_in_n_secs = announce_torrent(mediator_.torrent_info_hash(id), AF_INET6, peer_port_);
@@ -1125,7 +1127,10 @@ impl tr_dht_impl {
 //|
 //|         if (!tr_sys_path_exists(std::data(filename)))
 //|         {
-        if !tr_sys_path_exists(filename.as_ptr() as *const c_char, None) {
+        // [deviation: tr_dht.017]
+        let mut filename_c = filename.to_vec();
+        filename_c.push(0);
+        if !tr_sys_path_exists(filename_c.as_ptr() as *const c_char, None) {
 //|             return;
             return;
 //|         }

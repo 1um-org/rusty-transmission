@@ -505,3 +505,4 @@ DEV dht_test.005 | crates/libtransmission/src/tests/dht_test.rs | 2 | test | ups
 DEV dht_test.006 | crates/libtransmission/src/tests/dht_test.rs | 76 | compile | upstream/tests/libtransmission/tr-dht-test.cc:1 | static call path to the trait impl (tr_evthread_init is an associated fn of dyn tr_session_thread).
 DEV dht_test.007 | crates/libtransmission/src/tests/dht_test.rs | 1002 | compile | upstream/tests/libtransmission/tr-dht-test.cc:1 | trait path qualified (module and trait share the name tr_dht).
 
+DEV tr_dht.017 | crates/libtransmission/src/tr_dht.rs | 1128 | compile | libtransmission/tr-dht.cc:446 | state_filename_ is stored without its NUL (sv().to_vec()), so passing filename.as_ptr() to tr_sys_path_exists read past the path and the state file was never found; init_state now passes a NUL-terminated copy (std::string c_str semantics).

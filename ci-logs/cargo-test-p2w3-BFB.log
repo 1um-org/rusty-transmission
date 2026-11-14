@@ -1,6 +1,6 @@
    Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
    Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.94s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.30s
      Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
 
 running 411 tests
@@ -204,8 +204,8 @@ test tests::dht_test::DhtTest_callsUninitOnDestruct ... ok
 test tests::dht_test::DhtTest_doesNotSaveStateIfSwarmIsBad ... ok
 test tests::dht_test::DhtTest_doesNotSaveStateToAConfigDirAnotherSessionHolds ... ok
 test tests::dht_test::DhtTest_initsWithCorrectSockets ... ok
-test tests::dht_test::DhtTest_loadsStateFromStateFile ... FAILED
-test tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId ... FAILED
+test tests::dht_test::DhtTest_loadsStateFromStateFile ... ok
+test tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId ... ok
 test tests::dht_test::DhtTest_pingsAddedNodes ... ok
 test tests::dht_test::DhtTest_savesStateIfSwarmIsGood ... ok
 test tests::dht_test::DhtTest_stopsBootstrappingWhenSwarmHealthIsGoodEnough ... ok
@@ -416,33 +416,18 @@ test tests::web_utils_test::WebUtilsTest_urlParseFuzz ... ok
 test tests::web_utils_test::WebUtilsTest_urlPercentDecode ... ok
 test tests::web_utils_test::WebUtilsTest_urlQueryEntries ... ok
 
-failures:
+test result: ok. 402 passed; 0 failed; 9 ignored; 0 measured; 0 filtered out; finished in 16.78s
 
----- tests::dht_test::DhtTest_loadsStateFromStateFile stdout ----
+[2026-11-14T17:50:33.907+0000] utils.rs:679: Couldn't read '/this/path/does/not/exist': No such file or directory (2)
+     Running unittests src/bin/subprocess-test.rs (target/linux/debug/build/libtransmission/28991b4ba2188030/out/subprocess_test-28991b4ba2188030)
 
-thread 'tests::dht_test::DhtTest_loadsStateFromStateFile' (820) panicked at crates/libtransmission/src/shim/gtest.rs:650:5:
-crates/libtransmission/src/tests/dht_test.rs:1082: Failure
-Expected: (state_file.id_) == (mediator.mock_dht_.id_), actual: [193, 220, 72, 217, 231, 219, 42, 40, 119, 197, 69, 232, 168, 163, 7, 36, 12, 154, 239, 85] vs [200, 151, 234, 132, 221, 174, 154, 78, 40, 183, 66, 237, 208, 72, 195, 44, 191, 14, 177, 143]
+running 0 tests
 
-crates/libtransmission/src/tests/dht_test.rs:1086: Failure
-Expected: (state_file.nodesString()) == (actual_nodes_str), actual: "10.10.10.1:128,10.10.10.2:129,10.10.10.3:130,10.10.10.4:131,10.10.10.5:132,[1002:1035:4527:3546:7854:1237:3247:3217]:6881,[1002:1035:4527:3546:7854:1237:3247:3218]:6882,[1002:1035:4527:3546:7854:1237:3247:3219]:6883,[1002:1035:4527:3546:7854:1237:3247:3220]:6884,[1002:1035:4527:3546:7854:1237:3247:3221]:6885," vs "212.129.33.59:6881,87.98.162.88:6881,[2001:41d0:203:4cca:5::]:6881,"
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-[  FAILED  ] DhtTest.loadsStateFromStateFile (2 failure(s))
+   Doc-tests libtransmission
 
----- tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId stdout ----
+running 0 tests
 
-thread 'tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId' (821) panicked at crates/libtransmission/src/shim/gtest.rs:650:5:
-crates/libtransmission/src/tests/dht_test.rs:1141: Failure
-Expected: (state_file.nodesString()) == (actual_nodes_str), actual: "10.10.10.1:128,10.10.10.2:129,10.10.10.3:130,10.10.10.4:131,10.10.10.5:132,[1002:1035:4527:3546:7854:1237:3247:3217]:6881,[1002:1035:4527:3546:7854:1237:3247:3218]:6882,[1002:1035:4527:3546:7854:1237:3247:3219]:6883,[1002:1035:4527:3546:7854:1237:3247:3220]:6884,[1002:1035:4527:3546:7854:1237:3247:3221]:6885," vs "212.129.33.59:6881,87.98.162.88:6881,[2001:41d0:203:4cca:5::]:6881,"
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-[  FAILED  ] DhtTest.loadsStateFromStateFileExpiredId (1 failure(s))
-
-
-failures:
-    tests::dht_test::DhtTest_loadsStateFromStateFile
-    tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId
-
-test result: FAILED. 400 passed; 2 failed; 9 ignored; 0 measured; 0 filtered out; finished in 26.02s
-
-[2026-11-14T17:45:33.744+0000] utils.rs:679: Couldn't read '/this/path/does/not/exist': No such file or directory (2)
-error: test failed, to rerun pass `-p libtransmission --lib`

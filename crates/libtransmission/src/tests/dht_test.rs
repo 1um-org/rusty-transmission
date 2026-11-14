@@ -412,6 +412,7 @@ let mut info_hash = tr_sha1_digest_t::default();
 // [gap: shim::copy_n is not in shim; std::slice::from_raw_parts used]
 // SAFETY: id points to a 20-byte SHA-1 digest, as the DHT library passes it.
 let n_ = info_hash.len();
+        // SAFETY: id points to a 20-byte SHA-1 digest, as the DHT library passes it.
         info_hash.copy_from_slice(unsafe { std::slice::from_raw_parts(id, n_) });
 //|             searched_.push_back(Searched{ info_hash, tr_port::from_host(port), af });
 self.searched_.push(DhtTest__MockDht__Searched { info_hash, port: tr_port::from_host(port as u16), af });
@@ -435,6 +436,7 @@ self.dht_socket6_ = dht_socket6;
 // [gap: shim::copy_n is not in shim; std::slice::from_raw_parts used]
 // SAFETY: id points to IdLength bytes, the node id the DHT library passes.
 let n_ = self.id_.len();
+        // SAFETY: id points to IdLength bytes, the node id the DHT library passes.
         self.id_.copy_from_slice(unsafe { std::slice::from_raw_parts(id, n_) });
 //|             return 0;
 return 0;
@@ -1454,7 +1456,7 @@ let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *unsafe { DhtTe
 let baseline = mediator.mock_dht_.n_periodic_calls_;
 //|     static auto constexpr Periods = 10;
 const Periods: i32 = 10;
-//|     waitFor(event_base_, std::chrono::duration_cast<std::chrono::milliseconds>(MockTimerInterval * (Periods as i64)));
+//|     waitFor(event_base_, std::chrono::duration_cast<std::chrono::milliseconds>(MockTimerInterval * Periods));
 waitFor(this.event_base_, duration_cast::<milliseconds>(MockTimerInterval * (Periods as i64)));
 //|     EXPECT_NEAR(mock_dht.n_periodic_calls_, baseline + Periods, Periods / 2.0);
 EXPECT_NEAR!(mediator.mock_dht_.n_periodic_calls_ as f64, (baseline + Periods as usize) as f64, Periods as f64 / 2.0);
