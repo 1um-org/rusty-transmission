@@ -95,6 +95,7 @@ impl SessionAltSpeedsTest__MockMediator__Change {
 //|             time_t timestamp = 0;
 // [no-equivalent: field; see struct SessionAltSpeedsTest__MockMediator__Change below]
 //|         };
+#[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct SessionAltSpeedsTest__MockMediator__Change {
     pub is_active: bool,
@@ -105,8 +106,9 @@ pub struct SessionAltSpeedsTest__MockMediator__Change {
 //|         std::vector<Change> changelog_;
 // [no-equivalent: field; see struct SessionAltSpeedsTest__MockMediator below]
 //|     };
+#[repr(C)]
 #[derive(Clone, Debug)]
-pub struct SessionAltSpeedsTest__MockMediator {
+pub(crate) struct SessionAltSpeedsTest__MockMediator {
     pub current_time_: i64,
     pub changelog_: Vec<SessionAltSpeedsTest__MockMediator__Change>,
 }
@@ -131,13 +133,13 @@ impl tr_session_alt_speeds__Mediator for SessionAltSpeedsTest__MockMediator {
 //|
 //|     static auto constexpr ArbitraryTimestamp1 = time_t{ 666 };
 impl SessionAltSpeedsTest {
-    pub const ArbitraryTimestamp1: i64 = 666;
+    pub(crate) const ArbitraryTimestamp1: i64 = 666;
 }
 //|
 //|     static auto midnightSundayMorning()
 //|     {
 impl SessionAltSpeedsTest {
-    pub fn midnightSundayMorning() -> i64 {
+    pub(crate) fn midnightSundayMorning() -> i64 {
 //|         // new year's, Sun Jan 1 2023
 //|         auto tmdate = tm{};
         // SAFETY: a zeroed struct tm is the value-initialised tm{} of upstream
@@ -167,6 +169,7 @@ impl SessionAltSpeedsTest {
     }
 }
 //| };
+#[repr(C)]
 pub struct SessionAltSpeedsTest {
     pub base: TransmissionTest,
 }

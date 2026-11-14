@@ -140,7 +140,7 @@ pub type tr_session_alt_speeds__Settings__Field<MemberPtr> = Field<MemberPtr>;
 //|             Field<&Settings::minute_begin>{ TR_KEY_alt_speed_time_begin },
 //|             Field<&Settings::minute_end>{ TR_KEY_alt_speed_time_end },
 //|         };
-// [gap: constexpr Field(Key) is not const in Rust; the Fields tuple is written as struct literals]
+// [gap: constexpr Field(Key) constructor; Field::new is not a const fn in Rust, so the const Fields tuple is built from Field struct literals]
 impl tr_session_alt_speeds__Settings {
     // [deviation: session_alt_speeds.003]
     const Fields: (
@@ -453,7 +453,9 @@ impl tr_session_alt_speeds {
 impl tr_session_alt_speeds {
     pub fn set_active(&mut self, active: bool, reason: tr_session_alt_speeds__ChangeReason) {
 //|         set_active(active, reason, false);
-        self.set_active__2(active, reason, false);
+        // [deviation: session_alt_speeds.004]
+        // SAFETY: `self` is the live object and is not used again after this call (D-075(e))
+        unsafe { Self::set_active__2(self as *mut Self, active, reason, false) };
 //|     }
     } }
 //|
@@ -501,7 +503,7 @@ impl tr_session_alt_speeds {
 //| };
 // [gap: stl std::bitset<10080>; a fixed bool array with set/reset/test as array writes and reads]
 #[repr(C)]
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 pub struct tr_session_alt_speeds {
     mediator_: *mut dyn tr_session_alt_speeds__Mediator,
     settings_: tr_session_alt_speeds__Settings,
@@ -522,7 +524,7 @@ pub struct tr_session_alt_speeds {
 //| #include <ctime>
 use libc;
 //| #include <utility>
-// [no-equivalent: #include of C/C++ standard library]
+// [no-equivalent: #include of C++ standard library]
 //|
 //| #include <fmt/chrono.h>
 // [no-equivalent: replaced library fmt]
@@ -552,14 +554,17 @@ impl tr_session_alt_speeds {
 //|     update_scheduler();
         self.update_scheduler();
 //|     set_active(settings_.is_active, ChangeReason::LoadSettings, true);
-        self.set_active__2(self.settings_.is_active, tr_session_alt_speeds__ChangeReason::LoadSettings, true);
+        let this: *mut Self = self;
+        // [deviation: session_alt_speeds.004]
+        // SAFETY: `this` is the live object behind `self`; `self` is not used again after this call (D-075(e))
+        unsafe { Self::set_active__2(this, (*this).settings_.is_active, tr_session_alt_speeds__ChangeReason::LoadSettings, true) };
 //| }
     } }
 //|
 //| void tr_session_alt_speeds::update_minutes()
 //| {
 impl tr_session_alt_speeds {
-    pub fn update_minutes(&mut self) {
+    fn update_minutes(&mut self) {
 //|     minutes_.reset();
         self.minutes_ = [false; 10080];
 //|
@@ -591,7 +596,7 @@ impl tr_session_alt_speeds {
 //| void tr_session_alt_speeds::update_scheduler()
 //| {
 impl tr_session_alt_speeds {
-    pub fn update_scheduler(&mut self) {
+    fn update_scheduler(&mut self) {
 //|     update_minutes();
         self.update_minutes();
 //|     scheduler_set_is_active_to_.reset();
@@ -633,15 +638,19 @@ impl tr_session_alt_speeds {
 //| void tr_session_alt_speeds::set_active(bool active, ChangeReason reason, bool force)
 //| {
 impl tr_session_alt_speeds {
-    pub fn set_active__2(&mut self, active: bool, reason: tr_session_alt_speeds__ChangeReason, force: bool) {
+    // [deviation: session_alt_speeds.004]
+    // SAFETY: callers pass a pointer to a live object; only field place expressions are used and no `&mut` to the whole object is live across the mediator call, which may reach this object through another pointer (D-075(e))
+    unsafe fn set_active__2(this: *mut Self, active: bool, reason: tr_session_alt_speeds__ChangeReason, force: bool) {
 //|     if (auto& tgt = settings_.is_active; force || tgt != active)
 //|     {
-        if force || self.settings_.is_active != active {
+        // SAFETY: `this` points to a live object (see the function note)
+        if force || unsafe { (*this).settings_.is_active } != active {
 //|         tgt = active;
-            self.settings_.is_active = active;
+            // SAFETY: `this` points to a live object (see the function note)
+            unsafe { (*this).settings_.is_active = active };
 //|         mediator_.is_active_changed(tgt, reason);
-            // SAFETY: the mediator outlives this object, as upstream
-            unsafe { (*self.mediator_).is_active_changed(self.settings_.is_active, reason) };
+            // SAFETY: the mediator outlives this object, as upstream; `this` is only read for the mediator pointer and the flag, not borrowed across the call
+            unsafe { (*(*this).mediator_).is_active_changed((*this).settings_.is_active, reason) };
 //|     }
         }
 //| }
@@ -650,10 +659,15 @@ impl tr_session_alt_speeds {
 //| [[nodiscard]] bool tr_session_alt_speeds::is_active_minute(time_t time) const noexcept
 //| {
 impl tr_session_alt_speeds {
-    pub fn is_active_minute(&self, time: i64) -> bool {
+    fn is_active_minute(&self, time: i64) -> bool {
 //|     auto const tm = *std::localtime(&time);
-    // SAFETY: localtime returns a pointer to static storage; null only for unrepresentable times, as upstream assumes
-    let tm = unsafe { *libc::localtime(&time as *const i64 as *const libc::time_t) };
+    // [upstream-bug: UB-session_alt_speeds-001]
+    // SAFETY: localtime returns a pointer to static storage or null (unrepresentable time); null is checked and panics (upstream dereferences it unchecked)
+    let tm = unsafe {
+        let tm_ptr = libc::localtime(&time as *const i64 as *const libc::time_t);
+        assert!(!tm_ptr.is_null(), "std::localtime returned null (UB-session_alt_speeds-001)");
+        *tm_ptr
+    };
 //|
 //|     size_t minute_of_the_week = (tm.tm_wday * MinutesPerDay) + (tm.tm_hour * MinutesPerHour) + tm.tm_min;
     let mut minute_of_the_week: usize = ((tm.tm_wday * tr_session_alt_speeds::MinutesPerDay) + (tm.tm_hour * tr_session_alt_speeds::MinutesPerHour) + tm.tm_min) as usize;

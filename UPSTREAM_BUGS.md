@@ -632,3 +632,12 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 - severity: minor
 - translated-as: faithful behaviour
 - status: open
+
+## UB-session_alt_speeds-001
+- upstream: libtransmission/session-alt-speeds.cc:82
+- rust: crates/libtransmission/src/session_alt_speeds.rs   (anchor: `// [upstream-bug: UB-session_alt_speeds-001]`)
+- kind: ub-memory
+- what: `is_active_minute` dereferences the result of `std::localtime(&time)` with no null check.
+- why-bug: `std::localtime` returns null when the time cannot be represented (for example a huge time_t); dereferencing it is undefined behaviour.
+- translated-as: panics (null check with assert)
+- status: open
