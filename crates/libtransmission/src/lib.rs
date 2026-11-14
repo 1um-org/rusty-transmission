@@ -79,6 +79,11 @@ pub mod mime_types;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod peer_mse;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod quark;
 
 #[allow(clippy::deprecated_cfg_attr)]

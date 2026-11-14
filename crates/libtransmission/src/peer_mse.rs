@@ -31,6 +31,7 @@ use crate::*;
 use crate::tr_macros::*;
 //| #include "libtransmission/tr-arc4.h"
 use crate::tr_arc4::*;
+use crate::tr_arc4::tr_arc4;
 use std::os::raw::c_void;
 //|
 //| // Spec: https://wiki.vuze.com/w/Message_Stream_Encryption
@@ -248,6 +249,11 @@ pub struct Filter {
     enc_active_: bool,
 }
 // [gap: implicit default constructor of Filter; glue Default impl (R4.8 covers only declared constructors)]
+impl Filter {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 impl Default for Filter {
     fn default() -> Self {
         Self { dec_key_: tr_arc4::new(), enc_key_: tr_arc4::new(), dec_active_: false, enc_active_: false }
