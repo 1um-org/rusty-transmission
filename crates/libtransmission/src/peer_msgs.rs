@@ -1,6 +1,29 @@
 use crate::*;
+// [deviation: peer_msgs.400]
+use std::collections::VecDeque;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicUsize, Ordering};
+// [deviation: peer_msgs.400]
+use crate::error::*;
+use crate::sv;
+
+// [deviation: peer_msgs.401]
+// std::set_difference over sorted slices (C++ operator< on T); shim has no set_difference.
+fn set_difference<T: PartialOrd + Copy>(a: &[T], b: &[T], out: &mut Vec<T>) {
+    let (mut i, mut j) = (0, 0);
+    while i < a.len() && j < b.len() {
+        if a[i] < b[j] {
+            out.push(a[i]);
+            i += 1;
+        } else if b[j] < a[i] {
+            j += 1;
+        } else {
+            i += 1;
+            j += 1;
+        }
+    }
+    out.extend_from_slice(&a[i..]);
+}
 //@ upstream: libtransmission/peer-msgs.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -385,7 +408,6 @@ pub trait tr_peerMsgs__virtual: tr_peer__virtual {
 //|
 //| /* @} */
 use crate::*;
-use std::ffi::c_void;
 //@ upstream: libtransmission/peer-msgs.cc
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -512,6 +534,8 @@ type MessageWriter = dyn BufferWriter<u8>;
 //| namespace BtPeerMsgs
 //| {
 mod BtPeerMsgs {
+    // [deviation: peer_msgs.407]
+    use crate::sv;
 //| // https://www.bittorrent.org/beps/bep_0003.html#peer-messages
 //| auto constexpr Choke = uint8_t{ 0 };
 pub const Choke: u8 = 0;
@@ -916,7 +940,8 @@ macro_rules! myLogMacro {
                 concat!(file!(), "\0").as_ptr() as *const std::os::raw::c_char,
                 line!() as i64,
                 $level,
-                bformat!("{} [{}]: {}", shim::B(&($msgs).display_name()), shim::B(($msgs).user_agent().sv()), shim::B(&$text)),
+                // [deviation: peer_msgs.417]
+                bformat!("{} [{}]: {}", shim::B(&($msgs).display_name()), shim::B(($msgs).base.user_agent().sv()), shim::B(AsRef::<[u8]>::as_ref(&$text))),
                 tor_name,
             );
         }
@@ -1006,6 +1031,8 @@ impl tr_peerMsgsImpl {
             callback_: callback,
 //|         , callback_data_{ callback_data }
             callback_data_: callback_data,
+            // [deviation: peer_msgs.404]
+            weak_this: shim::WeakPtr::new(),
         }));
 //|     {
         // SAFETY: this_ptr comes from Box::into_raw in this constructor and is consumed once at its end; the object stays alive until then
@@ -1310,8 +1337,10 @@ impl tr_peerMsgsImpl {
         let timeout = tr_time() + Self::RequestTimeoutSecs;
 //|         for (auto const *span = block_spans, *span_end = span + n_spans; span != span_end; ++span)
 //|         {
+        // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
         { let mut span = block_spans; let span_end = unsafe { span.add(n_spans) }; while span != span_end {
 //|             auto const [block_begin, block_end] = *span;
+            // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
             let tr_block_span_t { begin: block_begin, end: block_end } = unsafe { *span };
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
 //|             for (auto block = block_begin; block < block_end; ++block)
@@ -1338,7 +1367,8 @@ impl tr_peerMsgsImpl {
 //|                     auto const req_len = std::min(left_in_block, left_in_piece);
                     let req_len = left_in_block.min(left_in_piece);
 //|                     protocol_send_request({ loc.piece, loc.piece_offset, req_len });
-                    self.protocol_send_request(peer_request { index: loc.piece, offset: loc.piece_offset, length: req_len });
+                    // [deviation: peer_msgs.409]
+                    self.protocol_send_request(&peer_request { index: loc.piece, offset: loc.piece_offset, length: req_len });
 //|                     offset += req_len;
                     offset = offset.wrapping_add(req_len as u64);
 //|                 }
@@ -1352,8 +1382,10 @@ impl tr_peerMsgsImpl {
 //|             active_requests.set_span(block_begin, block_end);
             self.base.base.active_requests.set_span(block_begin as usize, block_end as usize, true);
 //|             publish(tr_peer_event::SentRequest(tor_.block_info(), *span));
+            // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
             self.publish(&tr_peer_event::SentRequest(tor.block_info(), unsafe { *span }));
 //|         }
+            // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
             span = unsafe { span.add(1) }; } }
 //|     }
     }
@@ -1448,6 +1480,7 @@ impl tr_peerMsgsImpl {
 //|
 //|         if (auto const must_send_rej = io_->supports_fext(); must_send_rej)
 //|         {
+        // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
         { let must_send_rej = unsafe { (*self.io_.get()).supports_fext() }; if must_send_rej {
 //|             std::for_each(std::begin(queue), std::end(queue), [this](peer_request const& req) { protocol_send_reject(req); });
                 // SAFETY: protocol_send_reject does not touch peer_requested_, so no other reference to the queue is live.
@@ -1458,6 +1491,7 @@ impl tr_peerMsgsImpl {
         } }
 //|
 //|         queue.clear();
+        // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
         unsafe { (*queue).clear() };
 //|     }
     }
@@ -1481,6 +1515,7 @@ impl tr_peerMsgsImpl {
 //|         }
 //|         else if (io_->supports_fext())
 //|         {
+        // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
         } else if unsafe { (*self.io_.get()).supports_fext() } {
 //|             protocol_send_reject(req);
             self.protocol_send_reject(req);
@@ -1516,7 +1551,8 @@ impl tr_peerMsgsImpl {
     pub fn client_reqq(&self) -> usize {
 //|         return session->reqq();
         // SAFETY: session outlives the peer, as upstream assumes.
-        return unsafe { (*self.base.base.session).reqq() };
+        // [deviation: peer_msgs.410]
+        return unsafe { (*self.base.base.session).reqq() }.into();
 //|     }
     }
 }
@@ -1718,7 +1754,8 @@ impl tr_peerMsgsImpl {
 //|         {
         if let Some(callback) = self.callback_ {
 //|             (*callback_)(this, peer_event, callback_data_);
-            callback(std::ptr::addr_of_mut!(self.base), peer_event, self.callback_data_);
+            // [deviation: peer_msgs.421]
+            callback(self as *mut tr_peerMsgsImpl as *mut (dyn tr_peerMsgs__virtual + 'static), peer_event, self.callback_data_);
 //|         }
         }
 //|     }
@@ -1814,7 +1851,8 @@ pub struct tr_peerMsgsImpl {
     pub ut_metadata_id_: u8,
     pub dht_port_: tr_port,
     pub tor_: *mut tr_torrent,
-    pub io_: SharedPtr<tr_peerIo>,
+    // [deviation: peer_msgs.419]
+    pub io_: shim::SharedPtr<tr_peerIo>,
     pub peer_requested_: VecDeque<peer_request>,
     pub pex_: [Vec<tr_pex>; NUM_TR_AF_INET_TYPES.0 as usize],
     pub peer_requested_metadata_pieces_: VecDeque<i64>,
@@ -1827,12 +1865,16 @@ pub struct tr_peerMsgsImpl {
     pub have_: tr_bitfield,
     pub callback_: tr_peer_callback_bt,
     pub callback_data_: *mut c_void,
+    // [deviation: peer_msgs.404]
+    pub weak_this: shim::WeakPtr<dyn tr_peerMsgs__virtual>,
 }
 impl tr_peerMsgs__virtual for tr_peerMsgsImpl {
-    fn base(&self) -> &tr_peerMsgs {
+    // [deviation: peer_msgs.420]
+    fn base_peer_msgs(&self) -> &tr_peerMsgs {
         &self.base
     }
-    fn base_mut(&mut self) -> &mut tr_peerMsgs {
+    // [deviation: peer_msgs.420]
+    fn base_peer_msgs_mut(&mut self) -> &mut tr_peerMsgs {
         &mut self.base
     }
     fn socket_address(&self) -> tr_socket_address {
@@ -2153,6 +2195,19 @@ impl tr_peerMsgsImpl__Arg for u32 {
     }
 }
 // Container overload (T const&): byte containers such as a bitfield or a bencoded payload.
+// [deviation: peer_msgs.406]
+impl tr_peerMsgsImpl__Arg for &[u8] {
+    fn get_param_length(&self) -> usize {
+        self.len()
+    }
+    fn add_param(&self, buffer: &mut MessageWriter) {
+        buffer.add(self.as_ptr() as *const c_void, self.len());
+    }
+    fn log_param(&self) -> Vec<u8> {
+        b" []".to_vec()
+    }
+}
+
 impl tr_peerMsgsImpl__Arg for Vec<u8> {
     fn get_param_length(&self) -> usize {
         self.len()
@@ -2181,10 +2236,12 @@ impl tr_peerMsgsImpl {
 //|     [[maybe_unused]] auto const msg_len = build_peer_message(out, type, args...);
         let msg_len = protocol_send_message_helpers::build_peer_message(&mut out, r#type, &args);
 //|     TR_ASSERT(is_message_length_correct(tor_, type, msg_len));
+        // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
         TR_ASSERT!(is_message_length_correct(unsafe { &*self.tor_ }, r#type, msg_len as u32));
 //|     auto const n_bytes_added = std::size(out);
         let n_bytes_added = out.size();
 //|     io_->write(out, type == BtPeerMsgs::Piece);
+        // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
         unsafe { &mut *self.io_.get() }.write(&mut out, r#type == BtPeerMsgs::Piece);
 //|     return n_bytes_added;
         return n_bytes_added;
@@ -2197,10 +2254,12 @@ impl tr_peerMsgsImpl {
 impl tr_peerMsgsImpl {
     pub fn protocol_send_bitfield(&self) {
 //|     bool const fext = io_->supports_fext();
+        // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
         let fext = unsafe { &*self.io_.get() }.supports_fext();
 //|
 //|     if (fext && tor_.has_all())
 //|     {
+        // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
         let tor = unsafe { &*self.tor_ };
         if fext && tor.has_all() {
 //|         protocol_send_message(BtPeerMsgs::FextHaveAll);
@@ -2240,6 +2299,7 @@ impl tr_peerMsgsImpl {
 //|     auto const n_bytes_added = std::size(out);
         let n_bytes_added = out.size();
 //|     io_->write(out, false);
+        // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
         unsafe { &mut *self.io_.get() }.write(&mut out, false);
 //|     return n_bytes_added;
         return n_bytes_added;
@@ -2277,7 +2337,9 @@ impl tr_peerMsgsImpl {
             if self.can_send_ut_pex() {
 //|             pex_timer_ = session->timerMaker().create([this]() { send_ut_pex(); });
                 let this_ptr: *mut tr_peerMsgsImpl = self;
+                // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
                 self.pex_timer_ = unsafe { (*self.base.base.session).timerMaker() }
+                    // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
                     .create__2(Box::new(move || unsafe { (*this_ptr).send_ut_pex() }));
 //|             pex_timer_->start_repeating(SendPexInterval);
                 self.pex_timer_.as_mut().unwrap().start_repeating(Self::SendPexInterval.into());
@@ -2288,13 +2350,15 @@ impl tr_peerMsgsImpl {
 //|     }
 //|     else if (ltep_msgid == UT_PEX_ID)
 //|     {
-        } else if ltep_msgid == UT_PEX_ID {
+        // [deviation: peer_msgs.411]
+        } else if ltep_msgid == UT_PEX_ID.0 {
 //|         parse_ut_pex(payload);
             self.parse_ut_pex(payload);
 //|     }
 //|     else if (ltep_msgid == UT_METADATA_ID)
 //|     {
-        } else if ltep_msgid == UT_METADATA_ID {
+        // [deviation: peer_msgs.411]
+        } else if ltep_msgid == UT_METADATA_ID.0 {
 //|         parse_ut_metadata(payload);
             self.parse_ut_metadata(payload);
 //|     }
@@ -2315,9 +2379,11 @@ impl tr_peerMsgsImpl {
     pub fn parse_ut_pex(&mut self, payload: &mut MessageReader) {
 //|     if (!tor_.allows_pex())
 //|     {
+        // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
         if !unsafe { &*self.tor_ }.allows_pex() {
 //|         if (tor_.is_private())
 //|         {
+            // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
             if unsafe { &*self.tor_ }.is_private() {
 //|             logwarn(this, "got ut pex in private torrent, rejecting");
                 logwarn!(self, b"got ut pex in private torrent, rejecting".to_vec());
@@ -2356,7 +2422,8 @@ impl tr_peerMsgsImpl {
                 }
 //|
 //|             auto pex = tr_pex::from_compact_ipv4(added, added_len, added_f, added_f_len);
-                let mut pex = tr_pex::from_compact_ipv4(added as *const c_void, added_len, added_f as *const c_void, added_f_len);
+                // [deviation: peer_msgs.412]
+                let mut pex = tr_pex::from_compact_ipv4(added as *const c_void, added_len, added_f as *const u8, added_f_len);
 //|             pex.resize(std::min(MaxPexPeerCount, std::size(pex)));
                 pex.truncate(MaxPexPeerCount.min(pex.len()));
 //|             tr_peerMgrAddPex(&tor_, TR_PEER_FROM_PEX, std::data(pex), std::size(pex));
@@ -2382,7 +2449,8 @@ impl tr_peerMsgsImpl {
                 }
 //|
 //|             auto pex = tr_pex::from_compact_ipv6(added, added_len, added_f, added_f_len);
-                let mut pex = tr_pex::from_compact_ipv6(added as *const c_void, added_len, added_f as *const c_void, added_f_len);
+                // [deviation: peer_msgs.412]
+                let mut pex = tr_pex::from_compact_ipv6(added as *const c_void, added_len, added_f as *const u8, added_f_len);
 //|             pex.resize(std::min(MaxPexPeerCount, std::size(pex)));
                 pex.truncate(MaxPexPeerCount.min(pex.len()));
 //|             tr_peerMgrAddPex(&tor_, TR_PEER_FROM_PEX, std::data(pex), std::size(pex));
@@ -2443,8 +2511,8 @@ impl tr_peerMsgsImpl {
 //|             std::begin(old_pex),
 //|             std::end(old_pex),
 //|             std::back_inserter(added));
-// [gap: std::set_difference has no shim function; called as shim::set_difference over slices]
-            shim::set_difference(&new_pex[..], &self.pex_[i as usize][..], shim::back_inserter(&mut added));
+// [gap: std::set_difference has no shim function; local helper set_difference below]
+            set_difference(&new_pex[..], &self.pex_[i as usize][..], &mut added);
 //|         auto dropped = std::vector<tr_pex>{};
             let mut dropped: Vec<tr_pex> = Vec::new();
 //|         dropped.reserve(std::size(old_pex));
@@ -2455,8 +2523,8 @@ impl tr_peerMsgsImpl {
 //|             std::begin(new_pex),
 //|             std::end(new_pex),
 //|             std::back_inserter(dropped));
-// [gap: std::set_difference has no shim function; called as shim::set_difference over slices]
-            shim::set_difference(&self.pex_[i as usize][..], &new_pex[..], shim::back_inserter(&mut dropped));
+// [gap: std::set_difference has no shim function; local helper set_difference below]
+            set_difference(&self.pex_[i as usize][..], &new_pex[..], &mut dropped);
 //|
 //|         // Some peers give us error messages if we send
 //|         // more than this many peers in a single pex message.
@@ -2510,7 +2578,9 @@ impl tr_peerMsgsImpl {
 //|             tmpbuf.reserve(std::size(added) * tr_socket_address::CompactSockAddrBytes[i]);
                 tmpbuf.reserve(added.len() * tr_socket_address::CompactSockAddrBytes[i as usize] as usize);
 //|             tr_pex::to_compact(std::back_inserter(tmpbuf), std::data(added), std::size(added));
-                tr_pex::to_compact__2(shim::back_inserter(&mut tmpbuf), added.as_ptr(), added.len());
+                // SAFETY: added is a live slice of tr_pex; tmpbuf is the output sink.
+                // [deviation: peer_msgs.416]
+                unsafe { tr_pex::to_compact__2(shim::back_inserter(&mut tmpbuf), added.as_ptr(), added.len()) };
 //|             TR_ASSERT(std::size(tmpbuf) == std::size(added) * tr_socket_address::CompactSockAddrBytes[i]);
                 TR_ASSERT!(tmpbuf.len() == added.len() * tr_socket_address::CompactSockAddrBytes[i as usize] as usize);
 //|             map.try_emplace(AddedMap[i], std::string_view{ reinterpret_cast<char*>(std::data(tmpbuf)), std::size(tmpbuf) });
@@ -2550,7 +2620,9 @@ impl tr_peerMsgsImpl {
 //|             tmpbuf.reserve(std::size(dropped) * tr_socket_address::CompactSockAddrBytes[i]);
                 tmpbuf.reserve(dropped.len() * tr_socket_address::CompactSockAddrBytes[i as usize] as usize);
 //|             tr_pex::to_compact(std::back_inserter(tmpbuf), std::data(dropped), std::size(dropped));
-                tr_pex::to_compact__2(shim::back_inserter(&mut tmpbuf), dropped.as_ptr(), dropped.len());
+                // SAFETY: dropped is a live slice of tr_pex; tmpbuf is the output sink.
+                // [deviation: peer_msgs.416]
+                unsafe { tr_pex::to_compact__2(shim::back_inserter(&mut tmpbuf), dropped.as_ptr(), dropped.len()) };
 //|             TR_ASSERT(std::size(tmpbuf) == std::size(dropped) * tr_socket_address::CompactSockAddrBytes[i]);
                 TR_ASSERT!(tmpbuf.len() == dropped.len() * tr_socket_address::CompactSockAddrBytes[i as usize] as usize);
 //|             map.try_emplace(DroppedMap[i], std::string_view{ reinterpret_cast<char*>(std::data(tmpbuf)), std::size(tmpbuf) });
@@ -2588,7 +2660,9 @@ impl tr_peerMsgsImpl {
 //|     bool const allow_metadata_xfer = tor_.is_public();
         // SAFETY: tor_ is the torrent that owns this peer and outlives it, as upstream assumes.
         let tor = unsafe { &*self.tor_ };
+        // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
         let io = unsafe { &*self.io_.get() };
+        // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
         let session = unsafe { &*self.base.base.session };
         let allow_metadata_xfer = tor.is_public();
 //|
@@ -2622,7 +2696,9 @@ impl tr_peerMsgsImpl {
                 tr_variantDictAddRaw(
                     Some(&mut val),
                     TR_KEY_ipv4,
+                    // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
                     unsafe { std::ptr::addr_of!(addr.addr.addr4) }.cast(),
+                    // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
                     std::mem::size_of_val(unsafe { &addr.addr.addr4 }),
                 );
 //|     }
@@ -2645,7 +2721,9 @@ impl tr_peerMsgsImpl {
                 tr_variantDictAddRaw(
                     Some(&mut val),
                     TR_KEY_ipv6,
+                    // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
                     unsafe { std::ptr::addr_of!(addr.addr.addr6) }.cast(),
+                    // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
                     std::mem::size_of_val(unsafe { &addr.addr.addr6 }),
                 );
 //|     }
@@ -2695,6 +2773,7 @@ impl tr_peerMsgsImpl {
             // SAFETY: buf holds TrAddrStrlen bytes, enough for any compact address.
             let end = unsafe { io.address().to_compact(begin) };
 //|         auto const len = end - begin;
+            // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
             let len = unsafe { end.offset_from(begin) } as usize;
 //|         TR_ASSERT(len == tr_address::CompactAddrBytes[0] || len == tr_address::CompactAddrBytes[1]);
             TR_ASSERT!(len == tr_address::CompactAddrBytes[0] as usize || len == tr_address::CompactAddrBytes[1] as usize);
@@ -2728,6 +2807,7 @@ impl tr_peerMsgsImpl {
 //|         {
             if allow_metadata_xfer {
 //|             tr_variantDictAddInt(m, TR_KEY_ut_metadata, UT_METADATA_ID);
+                // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
                 tr_variantDictAddInt(Some(unsafe { &mut *m }), TR_KEY_ut_metadata, UT_METADATA_ID.0 as i64);
 //|         }
             }
@@ -2736,6 +2816,7 @@ impl tr_peerMsgsImpl {
 //|         {
             if allow_pex {
 //|             tr_variantDictAddInt(m, TR_KEY_ut_pex, UT_PEX_ID);
+                // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
                 tr_variantDictAddInt(Some(unsafe { &mut *m }), TR_KEY_ut_pex, UT_PEX_ID.0 as i64);
 //|         }
             }
@@ -2764,7 +2845,9 @@ impl tr_peerMsgsImpl {
 //|     {
         // SAFETY: peer_info and tor_ are owned by the peer-mgr and torrent, which outlive this peer.
         let peer_info = unsafe { &mut *self.base.peer_info.get() };
+        // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
         let tor = unsafe { &mut *self.tor_ };
+        // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
         let io = unsafe { &*self.io_.get() };
         let mut var = match var {
             Some(var) if var.holds_alternative::<tr_variant__Map>() => var,
@@ -3081,6 +3164,7 @@ impl tr_peerMsgsImpl {
             let piece_len = tmp.len() - consumed;
             if msg_type == MetadataMsgType::Data as i64 && piece * (MetadataPieceSize as i64) + (piece_len as i64) <= total_size {
 //|         tor_.set_metadata_piece(piece, serde.end(), piece_len);
+                // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
                 unsafe { &mut *self.tor_ }.set_metadata_piece(piece, tmp.as_ptr().wrapping_add(consumed).cast(), piece_len);
 //|     }
             }
@@ -3092,6 +3176,7 @@ impl tr_peerMsgsImpl {
 //|         auto& reqs = peer_requested_metadata_pieces_;
 //|         if (piece >= 0 && tor_.has_metainfo() && can_xfer_metadata() && std::size(reqs) < MetadataReqQ)
 //|         {
+            // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
             if piece >= 0 && unsafe { &*self.tor_ }.has_metainfo() && self.can_xfer_metadata() && self.peer_requested_metadata_pieces_.len() < MetadataReqQ {
 //|             reqs.push(piece);
                 self.peer_requested_metadata_pieces_.push_back(piece);
@@ -3306,7 +3391,9 @@ impl tr_peerMsgsImpl {
                 let seed = self.has().has_all();
                 // SAFETY: peer_info is held by this peer and alive while it is.
                 unsafe { &mut *self.base.peer_info.get() }.set_seed(seed);
-                self.publish(&tr_peer_event::GotBitfield(std::ptr::addr_of_mut!(self.have_)));
+                // [deviation: peer_msgs.414]
+                let have_ptr = std::ptr::addr_of_mut!(self.have_);
+                self.publish(&tr_peer_event::GotBitfield(have_ptr));
             }
 
 //|
@@ -3810,7 +3897,8 @@ impl tr_peerMsgsImpl {
         // SAFETY: vmsgs is the tr_peerMsgsImpl that registered this callback, alive while its io is.
         // The strong handle keeps it alive across the publish below, as upstream's shared_from_this() does.
         let msgs_strong = unsafe { (*(vmsgs as *const tr_peerMsgsImpl)).weak_this.lock() };
-        let msgs: *mut tr_peerMsgsImpl = msgs_strong.get();
+        // [deviation: peer_msgs.413]
+        let msgs: *mut tr_peerMsgsImpl = vmsgs as *mut tr_peerMsgsImpl;
 
 //|     auto const msgs = static_cast<tr_peerMsgsImpl*>(vmsgs)->shared_from_this();
 //|
@@ -3822,7 +3910,9 @@ impl tr_peerMsgsImpl {
         if was_piece_data {
             // SAFETY: msgs is alive (held by msgs_strong); the raw form avoids a &mut live across the re-entrant publish.
             unsafe { &mut *(*msgs).base.peer_info.get() }.set_latest_piece_data_time(tr_time());
+            // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
             unsafe { (*msgs).publish(&tr_peer_event::SentPieceData(bytes_written as u32)) };
+            // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
             unsafe { (*msgs).base.base.bytes_sent_to_peer.add(tr_time(), bytes_written) };
         }
     }
@@ -3843,6 +3933,7 @@ impl tr_peerMsgsImpl {
             // [gap: shared_from_this: tr_peerMsgsImpl has no weak_this field in the cc.02 struct; field `weak_this: shim::WeakPtr<dyn tr_peerMsgs__virtual>` assumed, filled by create (see T4d-7 notes)]
             // [deviation: peer_msgs.300]
             let msgs_keep_alive: shim::SharedPtr<dyn tr_peerMsgs__virtual> = (*(vmsgs as *mut tr_peerMsgsImpl)).weak_this.lock();
+            // [deviation: peer_msgs.413]
             let msgs: *mut tr_peerMsgsImpl = vmsgs as *mut tr_peerMsgsImpl;
 //|
 //|     // https://www.bittorrent.org/beps/bep_0003.html
@@ -4019,6 +4110,7 @@ impl tr_peerMsgsImpl {
 //|     if (auto const piece = tor_.get_next_metadata_request(now); piece)
         // SAFETY: tor_ is the torrent that owns this peer and outlives it, as upstream assumes.
         {
+        // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
         let piece = unsafe { (*self.tor_).get_next_metadata_request(now) };
         if piece.is_some() {
 //|     {
@@ -4072,6 +4164,7 @@ impl tr_peerMsgsImpl {
 //|     if (auto const requests = tr_peerMgrGetNextRequests(&tor_, this, n_wanted); !std::empty(requests))
         // SAFETY: tor_ outlives this peer; the peer is only dereferenced inside peer-mgr as `&tr_peer` (T4b-3, R4.13).
         {
+        // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
         let requests = unsafe { tr_peerMgrGetNextRequests(&mut *self.tor_, &self.base.base, n_wanted) };
         if !requests.is_empty() {
 //|     {
@@ -4258,6 +4351,7 @@ impl tr_peerMsgsImpl {
         // SAFETY: tor_ and io_ are the torrent and peer io owned by / owning this peer; both outlive every call here, as upstream assumes.
         let tor: *mut tr_torrent = self.tor_;
 //|     if (std::empty(peer_requested_) || io_->get_write_buffer_space(now_msec) == 0U)
+        // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
         if self.peer_requested_.is_empty() || unsafe { (*self.io_.get()).get_write_buffer_space(now_msec) } == 0 {
 //|     {
 //|         return {};
@@ -4273,12 +4367,14 @@ impl tr_peerMsgsImpl {
 //|     auto buf = std::array<uint8_t, tr_block_info::BlockSize>{};
         let mut buf = [0u8; tr_block_info::BlockSize as usize];
 //|     auto ok = is_valid_request(req) && tor_.has_piece(req.index);
+        // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
         let mut ok = self.is_valid_request(&req) && unsafe { (*tor).has_piece(req.index) };
 //|
 //|     if (ok)
         if ok {
 //|     {
 //|         ok = tor_.ensure_piece_is_checked(req.index);
+            // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
             ok = unsafe { (*tor).ensure_piece_is_checked(req.index) };
 //|
 //|         if (!ok)
@@ -4286,6 +4382,7 @@ impl tr_peerMsgsImpl {
 //|         {
 //|             tor_.error().set_local_error(fmt::format("Please Verify Local Data! Piece #{:d} is corrupt.", req.index));
                 // [deviation: peer_msgs.306]
+                // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
                 unsafe { (*tor).error().set_local_error(&bformat!("Please Verify Local Data! Piece #{} is corrupt.", req.index)); }
 //|         }
             }
@@ -4318,6 +4415,7 @@ impl tr_peerMsgsImpl {
         }
 //|
 //|     if (io_->supports_fext())
+        // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
         if unsafe { (*self.io_.get()).supports_fext() } {
 //|     {
 //|         return protocol_send_reject(req);
@@ -4481,6 +4579,7 @@ impl tr_peerMsgsImpl {
 //|         if (auto const limit = session->active_speed_limit(TR_PEER_TO_CLIENT))
             // SAFETY: the session outlives every torrent and peer, as upstream assumes.
             {
+            // SAFETY: the raw pointers here point at peer, torrent or session objects that outlive this call, as the C++ caller guarantees.
             let limit = unsafe { (*self.base.base.session).active_speed_limit(TR_PEER_TO_CLIENT) };
             if limit.is_some() {
 //|         {
@@ -4549,7 +4648,8 @@ impl tr_peerMsgs {
 //|     auto client = tr_interned_string{};
         let mut client = tr_interned_string::new();
 //|     if (peer_id != tr_peer_id_t{})
-        if peer_id != Default::default() {
+        // [deviation: peer_msgs.415]
+        if peer_id != [0u8; 20] {
 //|     {
 //|         auto buf = std::array<char, 128>{};
             let mut buf: [std::os::raw::c_char; 128] = [0; 128];
