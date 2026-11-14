@@ -121,24 +121,16 @@ impl dyn Watchdir {
 //| #if !defined(WITH_INOTIFY) && !defined(WITH_KQUEUE) && !defined(_WIN32)
 // [no-equivalent-block: inactive configuration (WITH_INOTIFY)]
 //| // no native impl, so use generic
-// [no-equivalent-block: inactive configuration (WITH_INOTIFY)]
 //| std::unique_ptr<Watchdir> Watchdir::create(
-// [no-equivalent-block: inactive configuration (WITH_INOTIFY)]
 //|     std::string_view dirname,
-// [no-equivalent-block: inactive configuration (WITH_INOTIFY)]
 //|     Callback callback,
-// [no-equivalent-block: inactive configuration (WITH_INOTIFY)]
 //|     libtransmission::TimerMaker& timer_maker,
-// [no-equivalent-block: inactive configuration (WITH_INOTIFY)]
 //|     struct event_base* /*evbase*/)
-// [no-equivalent-block: inactive configuration (WITH_INOTIFY)]
 //| {
-// [no-equivalent-block: inactive configuration (WITH_INOTIFY)]
 //|     return std::make_unique<GenericWatchdir>(dirname, std::move(callback), timer_maker, generic_rescan_interval());
-// [no-equivalent-block: inactive configuration (WITH_INOTIFY)]
 //| }
-// [no-equivalent-block: inactive configuration (WITH_INOTIFY)]
 //| #endif
+// [no-equivalent: preprocessor directive]
 // [no-equivalent: preprocessor directive]
 //|
 //| } // namespace libtransmission

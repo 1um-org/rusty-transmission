@@ -30,13 +30,14 @@ use crate::*;
 //| #include <sys/time.h> // timeval
 use libc;
 //| #endif
+// [no-equivalent: preprocessor directive]
 //|
 //| #include <event2/event.h>
 // [no-equivalent: replaced library libevent]
 use tr_libevent_sys::*;
 //|
 //| #define LIBTRANSMISSION_WATCHDIR_MODULE
-// [no-equivalent: include guard macro; the watchdir-base module gate is not needed]
+// [no-equivalent: preprocessor directive]
 //|
 //| #include <libtransmission/file.h>
 use crate::file::*;
@@ -72,7 +73,7 @@ const RetryDuration: milliseconds = milliseconds(100);
 //| static auto constexpr ProcessEventsTimeout = 300ms;
 const ProcessEventsTimeout: milliseconds = milliseconds(300);
 //| static_assert(ProcessEventsTimeout > GenericRescanInterval);
-// [gap: static_assert on chrono durations is not translated; 300ms > 100ms by the constants above]
+const _: () = assert!(ProcessEventsTimeout.count() > GenericRescanInterval.count());
 //|
 //| namespace libtransmission::test
 // [no-equivalent: namespace flattened]
@@ -81,15 +82,17 @@ const ProcessEventsTimeout: milliseconds = milliseconds(300);
 //| enum class WatchMode : uint8_t
 //| {
 //|     NATIVE,
+impl WatchMode {
+    pub const NATIVE: WatchMode = WatchMode(0);
+}
 //|     GENERIC
+impl WatchMode {
+    pub const GENERIC: WatchMode = WatchMode(1);
+}
 //| };
 #[repr(transparent)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct WatchMode(pub u8);
-impl WatchMode {
-    pub const NATIVE: WatchMode = WatchMode(0);
-    pub const GENERIC: WatchMode = WatchMode(1);
-}
 //|
 //| class WatchDirTest
 //|     : public SandboxedTest
@@ -98,7 +101,9 @@ impl WatchMode {
 //| private:
 // [no-equivalent: access specifier]
 //|     std::shared_ptr<struct event_base> ev_base_;
+// [no-equivalent: field; see struct WatchDirTest below]
 //|     std::unique_ptr<libtransmission::TimerMaker> timer_maker_;
+// [no-equivalent: field; see struct WatchDirTest below]
 //|
 //| protected:
 // [no-equivalent: access specifier]
@@ -153,7 +158,7 @@ impl WatchDirTest {
         let mut watchdir = watchdir;
         // [gap: dynamic_cast to impl::BaseWatchdir via as_any_mut on the Watchdir trait object]
         // [deviation: watchdir_test.002]
-        if let Some(base_watchdir) = base_watchdir_of(&mut **watchdir.as_mut().unwrap()) {
+        if let Some(base_watchdir) = watchdir.as_mut().and_then(|w| base_watchdir_of(&mut **w)) {
 //|             base_watchdir->setRetryDuration(RetryDuration);
             base_watchdir.setRetryDuration(RetryDuration);
 //|         }
@@ -223,7 +228,7 @@ impl WatchDirTest {
 //| };
 pub struct WatchDirTest {
     pub base: SandboxedTest,
-    pub param_: WatchMode,
+    pub param: WatchMode,
     ev_base_: Option<std::sync::Arc<EvBaseOwner>>,
     timer_maker_: Option<Box<dyn TimerMaker>>,
 }
@@ -249,15 +254,15 @@ fn base_watchdir_of(w: &mut dyn Watchdir) -> Option<&mut crate::watchdir_base::r
 // [deviation: watchdir_test.005]
 impl WithParam<WatchMode> for WatchDirTest {
     fn GetParam(&self) -> &WatchMode {
-        &self.param_
+        &self.param
     }
     fn set_param(&mut self, p: WatchMode) {
-        self.param_ = p;
+        self.param = p;
     }
 }
 impl Fixture for WatchDirTest {
     fn __new() -> Self {
-        WatchDirTest { base: SandboxedTest::__new(), param_: WatchMode::NATIVE, ev_base_: None, timer_maker_: None }
+        WatchDirTest { base: SandboxedTest::__new(), param: WatchMode::NATIVE, ev_base_: None, timer_maker_: None }
     }
     fn SetUpTestSuite() {
         SandboxedTest::SetUpTestSuite()
@@ -407,7 +412,7 @@ TEST_P!(WatchDirTest, watch, |this| {
 //|     {
     if !names.is_empty() {
 //|         EXPECT_EQ(file1, names.front());
-        EXPECT_EQ!(file1, names[0].as_slice());
+        EXPECT_EQ!(file1, names.first().unwrap().as_slice());
 //|     }
     }
 //|
@@ -428,7 +433,7 @@ TEST_P!(WatchDirTest, watch, |this| {
 //|     {
     if !names.is_empty() {
 //|         EXPECT_EQ(file2, names.front());
-        EXPECT_EQ!(file2, names[0].as_slice());
+        EXPECT_EQ!(file2, names.first().unwrap().as_slice());
 //|     }
     }
 //|

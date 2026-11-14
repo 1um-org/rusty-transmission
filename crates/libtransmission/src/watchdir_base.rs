@@ -162,9 +162,9 @@ impl BaseWatchdir {
 //| protected:
 // [no-equivalent: access specifier]
 //|     void scan();
-// [no-equivalent: declaration; definition in watchdir.cc]
+// [no-equivalent: member; definition in watchdir.cc]
 //|     void processFile(std::string_view basename);
-// [no-equivalent: declaration; definition in watchdir.cc]
+// [no-equivalent: member; definition in watchdir.cc]
 //|
 //| private:
 // [no-equivalent: access specifier]
@@ -189,10 +189,25 @@ pub(crate) struct BaseWatchdir__Pending {
     pub last_kick_at: BaseWatchdir__Timestamp,
     pub next_kick_at: BaseWatchdir__Timestamp,
 }
+impl BaseWatchdir__Pending {
+    // C++ default-constructs Pending (watchdir.cc:78 try_emplace); all fields take their default values
+    pub(crate) fn new() -> Self {
+        Self {
+            strikes: 0usize,
+            first_kick_at: BaseWatchdir__Timestamp::default(),
+            last_kick_at: BaseWatchdir__Timestamp::default(),
+            next_kick_at: BaseWatchdir__Timestamp::default(),
+        }
+    }
+}
+impl Default for BaseWatchdir__Pending {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 //|
 //|     void setNextKickTime(Pending& item)
 //|     {
-// [deviation: watchdir_base.001]
 //|         item.next_kick_at = item.last_kick_at + retry_duration_;
 //|     }
 impl BaseWatchdir {

@@ -105,7 +105,7 @@ impl dyn Watchdir {
 // [no-equivalent: access specifier]
 //|     // NOLINTNEXTLINE(readability-identifier-naming)
 //|     static inline auto generic_rescan_interval_ = std::chrono::milliseconds{ 1000 };
-pub static Watchdir__generic_rescan_interval_: shim::Global<milliseconds> = shim::Global::new(|| milliseconds(1000));
+static Watchdir__generic_rescan_interval_:shim::Global<milliseconds> = shim::Global::new(|| milliseconds(1000));
 //| };
 pub trait Watchdir {
     fn dirname(&self) -> &[u8];
@@ -254,7 +254,7 @@ impl BaseWatchdir {
 //|         auto const [iter, added] = pending_.try_emplace(std::string{ basename });
             // [deviation: watchdir.003]
             let (iter, added) = match self.pending_.entry(basename.to_vec()) {
-                std::collections::btree_map::Entry::Vacant(e) => (e.insert(BaseWatchdir__Pending { strikes: 0usize, first_kick_at: BaseWatchdir__Timestamp::default(), last_kick_at: BaseWatchdir__Timestamp::default(), next_kick_at: BaseWatchdir__Timestamp::default() }) as *mut BaseWatchdir__Pending, true),
+                std::collections::btree_map::Entry::Vacant(e) => (e.insert(BaseWatchdir__Pending::new()) as *mut BaseWatchdir__Pending, true),
                 std::collections::btree_map::Entry::Occupied(e) => (e.into_mut() as *mut BaseWatchdir__Pending, false),
             };
 //|
