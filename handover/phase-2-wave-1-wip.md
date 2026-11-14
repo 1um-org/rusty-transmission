@@ -38,10 +38,12 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 | BFA | build-fix LA | haiku/low | done 8746df8: CI PASSED; 42/42 (Copy 1, CDL 7, Getopt 20, Utils 14); file stub removed | ci-logs/ci-run-p2w1-LA.log |
 | BFB | build-fix LB (transmission + D-037 stubs, block_info, fpm, timers + 3 tests) | haiku/low | done 1588ba3: 21/21 (BlockInfo 9, FPM 5, Timer 7; 4 DISABLED ignored); stubs 223 items (D-037); stray variant.rs edit discarded (D-049) | ci-logs/ci-run-p2w1-LB.log |
 | RE1 | RULEBOOK 1.1 edit from docs/phase2/rulebook-1.1-changes.md | haiku/low | done 06e250c (20/20 items) | RULEBOOK.md |
+| RF1 | review-fix: R01–R05, R09, R11 findings + tr_strbuf rename + shim (D-045, sv_find_*) + UB log + config-macros.md | haiku/low | running | docs/phase2/w1-reviews/RF1-applied.md |
+| RF2 | review-fix: R06–R08, R10 findings (LB files) | haiku/low | after RF1 | |
 | R01–R11 | reviews (R01 file+lock+cdl; R02/R03 file_posix halves; R04 file_capacity+platform; R05 getopt+small headers; R06/R07 transmission.h halves; R08 block_info+fpm+timers; R09–R11 tests) | haiku/low | all done: verdicts in docs/phase2/w1-reviews/; sign-off: lock_file, cdl_test, block_info, timer, version, history, interned_string, block_info_test, values_test, history_test, peer_msgs_test; rest reject → RF pass | docs/phase2/w1-reviews/Rnn.md |
 
 ## Status (latest)
-- L0 and LA green (BF0 03f42ea, BFA 8746df8). Reviews R01–R11 done. RULEBOOK 1.1 change list decided (D-048), RE1 applying it. BFB (LB) running.
+- L0 and LA green (BF0 03f42ea, BFA 8746df8). Reviews R01–R11 done. RULEBOOK 1.1 change list decided (D-048), RE1 applying it. BFB (LB) done; COORD CI re-run on main tree: CI PASSED, 239 passed (ci-logs/ci-run-p2w1-LB-coord.log). RF1 running.
 - Next: RF1 (review-fix for L0+LA files + tr_strbuf rename + shim helpers, build), RF2 (review-fix for LB files, build), then VR1..VRn verification re-reviews (haiku) of the RF diffs, pass-compare, CI, LEDGER, handover.
 - Wave start: D-035..D-037 recorded; briefs docs/phase2/w1-briefs.md; effort log docs/phase2-effort.csv.
 
