@@ -86,6 +86,11 @@ pub mod clients;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod completion;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod config_dir_lock;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -246,7 +251,22 @@ pub mod serializer;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod session_alt_speeds;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod session_id;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod session_thread;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod stats;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
@@ -277,6 +297,16 @@ pub mod torrent_files;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod torrent_metainfo;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod torrent_queue;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod torrents;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
@@ -433,9 +463,6 @@ pub mod torrent_ctor;
 
 #[path = "stubs/torrent_magnet.rs"]
 pub mod torrent_magnet;
-
-#[path = "stubs/torrents.rs"]
-pub mod torrents;
 
 #[cfg(test)]
 #[macro_use]

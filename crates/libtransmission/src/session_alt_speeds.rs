@@ -142,21 +142,22 @@ pub type tr_session_alt_speeds__Settings__Field<MemberPtr> = Field<MemberPtr>;
 //|         };
 // [gap: constexpr Field(Key) is not const in Rust; the Fields tuple is written as struct literals]
 impl tr_session_alt_speeds__Settings {
+    // [deviation: session_alt_speeds.003]
     const Fields: (
-        Field<tr_session_alt_speeds__Settings__is_active>,,
-        Field<tr_session_alt_speeds__Settings__speed_up_kbyps>,,
-        Field<tr_session_alt_speeds__Settings__speed_down_kbyps>,,
-        Field<tr_session_alt_speeds__Settings__scheduler_enabled>,,
-        Field<tr_session_alt_speeds__Settings__use_on_these_weekdays>,,
-        Field<tr_session_alt_speeds__Settings__minute_begin>,,
+        Field<tr_session_alt_speeds__Settings__is_active>,
+        Field<tr_session_alt_speeds__Settings__speed_up_kbyps>,
+        Field<tr_session_alt_speeds__Settings__speed_down_kbyps>,
+        Field<tr_session_alt_speeds__Settings__scheduler_enabled>,
+        Field<tr_session_alt_speeds__Settings__use_on_these_weekdays>,
+        Field<tr_session_alt_speeds__Settings__minute_begin>,
         Field<tr_session_alt_speeds__Settings__minute_end>,
     ) = (
-        Field { key: TR_KEY_alt_speed_enabled, _phantom: std::marker::PhantomData },,
-        Field { key: TR_KEY_alt_speed_up, _phantom: std::marker::PhantomData },,
-        Field { key: TR_KEY_alt_speed_down, _phantom: std::marker::PhantomData },,
-        Field { key: TR_KEY_alt_speed_time_enabled, _phantom: std::marker::PhantomData },,
-        Field { key: TR_KEY_alt_speed_time_day, _phantom: std::marker::PhantomData },,
-        Field { key: TR_KEY_alt_speed_time_begin, _phantom: std::marker::PhantomData },,
+        Field { key: TR_KEY_alt_speed_enabled, _phantom: std::marker::PhantomData },
+        Field { key: TR_KEY_alt_speed_up, _phantom: std::marker::PhantomData },
+        Field { key: TR_KEY_alt_speed_down, _phantom: std::marker::PhantomData },
+        Field { key: TR_KEY_alt_speed_time_enabled, _phantom: std::marker::PhantomData },
+        Field { key: TR_KEY_alt_speed_time_day, _phantom: std::marker::PhantomData },
+        Field { key: TR_KEY_alt_speed_time_begin, _phantom: std::marker::PhantomData },
         Field { key: TR_KEY_alt_speed_time_end, _phantom: std::marker::PhantomData },
     );
 }

@@ -403,6 +403,19 @@ impl tr_torrent {
     }
 }
 
+// [deviation: torrent.003]
+impl tr_torrent {
+    pub fn info_hash(&self) -> &tr_sha1_digest_t {
+        unimplemented!("forward stub: tr_torrent::info_hash")
+    }
+    pub fn piece_is_wanted(&self, piece: tr_piece_index_t) -> bool {
+        unimplemented!("forward stub: tr_torrent::piece_is_wanted")
+    }
+    pub fn obfuscated_hash_equals(&self, test: &tr_sha1_digest_t) -> bool {
+        unimplemented!("forward stub: tr_torrent::obfuscated_hash_equals")
+    }
+}
+
 // [deviation: torrent.002]
 // tr_logAddErrorTor (torrent.h:1449), the torrent-named log macro, for the LC modules.
 #[macro_export]
