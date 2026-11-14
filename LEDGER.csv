@@ -65,8 +65,8 @@ libtransmission/observable.h,header,crates/libtransmission/src/observable.rs,110
 libtransmission/open-files.cc,source,crates/libtransmission/src/open_files.rs,280,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,no (open-files-test is W5),yes,source section after header section in same .rs (D-005)
 libtransmission/open-files.h,header,crates/libtransmission/src/open_files.rs,79,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,no (open-files-test is W5),yes,
 libtransmission/peer-common.h,header,crates/libtransmission/src/peer_common.rs,295,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,n/a,yes,
-libtransmission/peer-io.cc,source,crates/libtransmission/src/peer_io.rs,796,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
-libtransmission/peer-io.h,header,crates/libtransmission/src/peer_io.rs,410,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,
+libtransmission/peer-io.cc,source,crates/libtransmission/src/peer_io.rs,796,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,P2W4,yes,yes,yes,n/a,yes,source section after header section in same .rs (D-005)
+libtransmission/peer-io.h,header,crates/libtransmission/src/peer_io.rs,410,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,P2W4,yes,yes,yes,n/a,yes,
 libtransmission/peer-mgr-wishlist.cc,source,crates/libtransmission/src/peer_mgr_wishlist.rs,651,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
 libtransmission/peer-mgr-wishlist.h,header,crates/libtransmission/src/peer_mgr_wishlist.rs,89,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,
 libtransmission/peer-mgr.cc,source,crates/libtransmission/src/peer_mgr.rs,2856,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,2,,no,no,no,no,no,split at function boundaries (>1500 lines); source section after header section in same .rs (D-005)
@@ -162,8 +162,8 @@ libtransmission/web-utils.cc,source,crates/libtransmission/src/web_utils.rs,495,
 libtransmission/web-utils.h,header,crates/libtransmission/src/web_utils.rs,95,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,yes (web-utils-test),yes,
 libtransmission/web.cc,source,crates/libtransmission/src/web.rs,898,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,yes (web-test),yes,source section after header section in same .rs (D-005)
 libtransmission/web.h,header,crates/libtransmission/src/web.rs,184,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,yes (web-test),yes,
-libtransmission/webseed.cc,source,crates/libtransmission/src/webseed.rs,513,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
-libtransmission/webseed.h,header,crates/libtransmission/src/webseed.rs,37,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,
+libtransmission/webseed.cc,source,crates/libtransmission/src/webseed.rs,513,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,P2W4,yes,yes,yes,n/a,yes,source section after header section in same .rs (D-005)
+libtransmission/webseed.h,header,crates/libtransmission/src/webseed.rs,37,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,P2W4,yes,yes,yes,n/a,yes,
 tests/libtransmission/announce-list-test.cc,test,crates/libtransmission/src/tests/announce_list_test.rs,716,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,yes,yes,D-023: strict wave 5
 tests/libtransmission/announcer-test.cc,test,crates/libtransmission/src/tests/announcer_test.rs,309,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,D-023: strict wave 5; D-074: re-waved W4->W5 (executes announcer-http.cc)
 tests/libtransmission/announcer-udp-test.cc,test,crates/libtransmission/src/tests/announcer_udp_test.rs,1253,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,

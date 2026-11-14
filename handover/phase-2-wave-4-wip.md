@@ -33,13 +33,16 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | RF4b-3 | D-080: session guard raw-backed; webseed/peer_io callers; utp_error_code_names binding | sonnet/low | done 8e7c560: shim::RecursiveRawGuard, CI PASSED, 293/293 (85k) |
 | VR4b-2 | re-verify RF4b-3 + final 4b evidence | haiku/low | done 0c8eae9: conc.rs, tr-libutp-sys sign-off; session stub/webseed/peer_io reject RS-1 (guard ptr from &self); CI PASSED 470/0/9, 293/293, unsafe 1670/1655/0, stubs 6/266 (140k) | VR4b-2.md |
 | RF4b-4 | D-081: raw-receiver unique_lock, 5 call sites | sonnet/low | done cf13df7: DEV webseed.009/010, peer_io.118-120; CI PASSED, 293/293, 470/0/9 (67k) |
-| VR4b-3 | verify RF4b-4 + final 4b evidence | haiku/low | running | VR4b-3.md | RF4b-4-applied.md | RF4b-3-applied.md | RF4b-2-applied.md | docs/phase2/w4-build/BF4b.md |
+| VR4b-3 | verify RF4b-4 + final 4b evidence | haiku/low | done 77fb623: all sign-off; CI PASSED 470/0/9, 293/293, unsafe 1671/1656/0, stubs 6/266 | VR4b-3.md | RF4b-4-applied.md | RF4b-3-applied.md | RF4b-2-applied.md | docs/phase2/w4-build/BF4b.md |
 
 ## Sub-wave status
 - **4a CLOSED** (D-077): LEDGER 14 rows set. Residuals: tr_rand_obj POD reliance; session_alt_speeds outer &mut frames (Miri list).
-- 4b (D-078): translated, reassembled; BF4b, reviews done; RF4b-1/2, VR4b done; RF4b-3, VR4b-2 done; RF4b-4 done; VR4b-3 running → LEDGER 4b rows (peer-io.h/.cc, webseed.h/.cc; tests_pass n/a — no upstream peer-io/webseed test) → close (narrow re-verify + evidence) → BF4b (removes stubs/peer_io.rs) → R4b → RF4b → VR4b → LEDGER.
+- **4b CLOSED** (D-082): LEDGER 4 rows set. Carried: R-P1 (Miri), R-W2/R-W3 low, RS-3 log.rs (Miri/follow-up), peer_mgr stub &mut tr_torrent re-check at 4f.
+- **Next: 4c** (handshake 1,235 lines + torrent-magnet 467; handshake-test is W5; stub torrent_magnet superseded). Suggested tasks (≤ ~450-650 lines each): handshake split by file (D-053 form) — part handshake.h.01 (352, haiku) + part handshake.cc.01 (883, sonnet/low: libevent/peer-io callbacks, MSE crypto state machine); T torrent_magnet (467, haiku). Then reassemble → BF4c (removes stubs/torrent_magnet.rs) → R4c → RF4c (sonnet for aliasing) → VR4c → LEDGER.
 - D-074 amendments: announcer-test → W5; net-test → 4f; parts per w4-plan §4.
 - 4b..4g: not started.
 
 ## Lessons
 - Translator bundles of ~550-650 upstream lines cost haiku ~340k tokens (over 300k): keep W4 translator tasks ≤ ~450 lines.
+- Every W4 file so far needed a sonnet aliasing round (&mut self across re-entrant callbacks, D-075(e)); plan RF on sonnet/low directly for callback-heavy files (handshake, peer-msgs, peer-mgr, announcer*). Reviewer verdicts often ask for COORD rulings; record them as D-entries before RF.
+- R4a-1's harness refused to write the report file; briefs now say the file is required, else put it in the final reply.
