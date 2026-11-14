@@ -367,6 +367,7 @@ impl tr_completion {
 //|     uint64_t size_now_ = 0;
 // [no-equivalent: field; see struct tr_completion below]
 //| };
+// [gap: std::function copy]
 #[repr(C)]
 pub struct tr_completion {
     piece_is_wanted_: tr_completion__PieceIsWantedFunc,

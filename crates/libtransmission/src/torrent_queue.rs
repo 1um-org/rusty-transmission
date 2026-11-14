@@ -218,7 +218,7 @@ impl tr_torrent_queue {
 //|     {
         else {
 //|         auto const remove_it = std::remove(std::begin(queue_), std::end(queue_), id);
-            // std::remove followed by erase, as the remove_if idiom: retain keeps the other elements in order
+            // [gap: std::remove followed by erase; mapped to retain as remove_if followed by erase]
             let remove_it: usize = { self.queue_.retain(|e| *e != id); self.queue_.len() };
 //|         queue_.erase(remove_it, std::end(queue_));
             self.queue_.drain(remove_it..);
@@ -239,13 +239,13 @@ impl tr_torrent_queue {
 //|     if (auto n_cache = std::size(pos_cache_);
 //|         uid >= n_cache || pos_cache_[uid] >= std::size(queue_) || id != queue_[pos_cache_[uid]])
 //|     {
-        { let n_cache = self.pos_cache_.len(); if uid >= n_cache || self.pos_cache_[uid] >= self.queue_.len() || id != self.queue_[self.pos_cache_[uid]] {
+        { let mut n_cache = self.pos_cache_.len(); if uid >= n_cache || self.pos_cache_[uid] >= self.queue_.len() || id != self.queue_[self.pos_cache_[uid]] {
 //|         auto const begin = std::begin(queue_);
             let begin: usize = 0;
 //|         auto const end = std::end(queue_);
             let end = self.queue_.len();
 //|         auto it = std::find(begin, end, id);
-            let it = self.queue_.iter().position(|e| *e == id).unwrap_or(end);
+            let mut it = self.queue_.iter().position(|e| *e == id).unwrap_or(end);
 //|         if (it == end)
 //|         {
             if it == end {
@@ -405,7 +405,7 @@ impl tr_torrent_queue {
         for var in vec.as_ref().unwrap().iter() {
 //|         if (auto file = var.value_if<std::string_view>(); file)
 //|         {
-            { let file = var.value_if__2::<&[u8]>(); if file.is_some() {
+            { let mut file = var.value_if__2::<&[u8]>(); if file.is_some() {
 //|             ret.emplace_back(*file);
                 ret.push(file.unwrap().to_vec());
 //|         }

@@ -105,15 +105,16 @@ pub type tr_session_id__session_id_t = [u8; tr_session_id::SessionIdSize + 1];
 //|     mutable time_t expires_at_ = 0;
 // [no-equivalent: field; see struct tr_session_id below]
 //| };
+// [gap: drop order]
 // [deviation: session_id.004]
 #[repr(C)]
 pub struct tr_session_id {
-    get_current_time_: tr_session_id__current_time_func_t,
-    current_value_: Cell<tr_session_id__session_id_t>,
-    previous_value_: Cell<tr_session_id__session_id_t>,
-    current_lock_file_: Cell<tr_sys_file_t>,
-    previous_lock_file_: Cell<tr_sys_file_t>,
     expires_at_: Cell<i64>,
+    previous_lock_file_: Cell<tr_sys_file_t>,
+    current_lock_file_: Cell<tr_sys_file_t>,
+    previous_value_: Cell<tr_session_id__session_id_t>,
+    current_value_: Cell<tr_session_id__session_id_t>,
+    get_current_time_: tr_session_id__current_time_func_t,
 }
 
 //@ upstream: libtransmission/session-id.cc
@@ -283,10 +284,7 @@ fn destroy_lockfile(lockfile_fd: tr_sys_file_t, session_id: &[u8]) {
 impl tr_session_id {
     fn make_session_id() -> tr_session_id__session_id_t {
 //|     auto session_id = tr_rand_obj<session_id_t>();
-        // [gap: tr_rand_obj needs Default, which [u8; 49] lacks; zeroed here, then filled by tr_rand_buffer exactly as tr_rand_obj does]
-        // [deviation: session_id.005]
-        let mut session_id: tr_session_id__session_id_t = [0u8; tr_session_id::SessionIdSize + 1];
-        tr_rand_buffer(&mut session_id as *mut _ as *mut c_void, std::mem::size_of::<tr_session_id__session_id_t>());
+        let mut session_id = tr_rand_obj::<tr_session_id__session_id_t>();
 //|     static auto constexpr Pool = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"sv;
         const Pool: &[u8] = sv!("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ");
 //|     for (auto& chr : session_id)
@@ -306,7 +304,6 @@ impl tr_session_id {
 //|
 //| tr_session_id::~tr_session_id()
 //| {
-// [gap: drop order; the destructor reads fields, so upstream's member order is not reproduced]
 impl Drop for tr_session_id {
     fn drop(&mut self) {
 //|     destroy_lockfile(current_lock_file_, std::data(current_value_));
@@ -341,7 +338,7 @@ impl tr_session_id {
         let mut error = tr_error::new();
 //|     if (auto lockfile_fd = tr_sys_file_open(lockfile_path, TR_SYS_FILE_READ, 0, &error); lockfile_fd == TR_BAD_SYS_FILE)
 //|     {
-        { let lockfile_fd = tr_sys_file_open(lockfile_path.operator_auto() as *const c_char, (TR_SYS_FILE_READ.0 as i32), 0, Some(&mut error)); if lockfile_fd == TR_BAD_SYS_FILE {
+        { let mut lockfile_fd = tr_sys_file_open(lockfile_path.operator_auto() as *const c_char, (TR_SYS_FILE_READ.0 as i32), 0, Some(&mut error)); if lockfile_fd == TR_BAD_SYS_FILE {
 //|         if (tr_error_is_enoent(error.code()))
 //|         {
             if tr_error_is_enoent(error.code()) {

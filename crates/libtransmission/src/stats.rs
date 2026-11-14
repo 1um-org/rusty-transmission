@@ -62,7 +62,6 @@ impl tr_stats {
 //|
 //|     ~tr_stats()
 //|     {
-// [gap: drop order; the destructor calls save(), which reads fields, so upstream's member order is not reproduced]
 impl Drop for tr_stats {
     fn drop(&mut self) {
 //|         save();
@@ -163,14 +162,15 @@ impl tr_stats {
 //|     bool is_dirty_ = false;
 // [no-equivalent: field; see struct tr_stats below]
 //| };
+// [gap: drop order]
 #[repr(C)]
 pub struct tr_stats {
-    config_dir_: Vec<u8>,
-    start_time_: i64,
-    single_: tr_session_stats,
-    old_: tr_session_stats,
-    persist_: bool,
     is_dirty_: bool,
+    persist_: bool,
+    old_: tr_session_stats,
+    single_: tr_session_stats,
+    start_time_: i64,
+    config_dir_: Vec<u8>,
 }
 
 //@ upstream: libtransmission/stats.cc
@@ -284,14 +284,14 @@ impl tr_stats {
 //|
 //|     if (auto file = tr_pathbuf{ config_dir, "/stats.json"sv }; tr_sys_path_exists(file))
 //|     {
-        { let file = tr_pathbuf::new__2((config_dir, sv!("/stats.json"))); if tr_sys_path_exists__2(&file, None) {
+        { let mut file = tr_pathbuf::new__2((config_dir, sv!("/stats.json"))); if tr_sys_path_exists__2(&file, None) {
 //|         var = tr_variant_serde::json().parse_file(file);
             var = tr_variant_serde::json().parse_file(file.sv());
 //|     }
         } else {
 //|     else if (auto oldfile = tr_pathbuf{ config_dir, "/stats.benc"sv }; tr_sys_path_exists(oldfile))
 //|     {
-            let oldfile = tr_pathbuf::new__2((config_dir, sv!("/stats.benc"))); if tr_sys_path_exists__2(&oldfile, None) {
+            let mut oldfile = tr_pathbuf::new__2((config_dir, sv!("/stats.benc"))); if tr_sys_path_exists__2(&oldfile, None) {
 //|         var = tr_variant_serde::benc().parse_file(oldfile);
                 var = tr_variant_serde::benc().parse_file(oldfile.sv());
 //|     }

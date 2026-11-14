@@ -181,6 +181,7 @@ impl tr_torrents {
     pub fn get_matching(&self, mut pred_in: Box<dyn FnMut(*const tr_torrent) -> bool>) -> Vec<*mut tr_torrent> {
 //|         auto const pred = [&pred_in](tr_torrent const* const tor)
 //|         {
+        // [deviation: torrents.002]
         let mut pred = |tor: *const tr_torrent| -> bool {
 //|             return tor != nullptr && pred_in(tor);
             return !tor.is_null() && pred_in(tor);

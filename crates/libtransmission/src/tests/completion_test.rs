@@ -1,5 +1,4 @@
 use crate::*;
-use std::os::raw::c_void;
 //@ upstream: tests/libtransmission/completion-test.cc
 //| // This file Copyright (C) 2021-2022 Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -59,8 +58,9 @@ impl TestTorrent {
     }
 }
 //| };
+#[repr(C)]
 #[derive(Clone, Debug)]
-pub struct TestTorrent {
+struct TestTorrent {
     pub dnd_pieces: BTreeSet<tr_piece_index_t>,
 }
 //|
@@ -595,10 +595,7 @@ TEST_F!(CompletionTest, createPieceBitfield, |this| {
 //|     auto completion = torrent.makeCompletion(block_info);
     let mut completion = torrent.makeCompletion(&block_info);
 //|     auto buf = tr_rand_obj<std::array<char, 65>>();
-    // [deviation: completion_test.001]
-    let mut buf: [u8; 65] = [0; 65];
-    // SAFETY: buf is a live 65-byte array and is filled over its full length, as tr_rand_obj fills sizeof(T)
-    unsafe { tr_rand_buffer(buf.as_mut_ptr() as *mut c_void, 65) };
+    let mut buf = tr_rand_obj::<[u8; 65]>();
 //|     ASSERT_EQ(std::size(buf), block_info.piece_count());
     ASSERT_EQ!(buf.len(), block_info.piece_count() as usize);
 //|     for (uint64_t i = 0; i < block_info.piece_count(); ++i)

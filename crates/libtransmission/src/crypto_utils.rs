@@ -298,9 +298,11 @@ pub type tr_x509_cert_t = *mut c_void;
 //| template<typename T>
 //| T tr_rand_obj()
 //| {
-pub fn tr_rand_obj<T: Default>() -> T {
+// [deviation: crypto_utils.006]
+pub fn tr_rand_obj<T: Copy>() -> T {
 //|     auto t = T{};
-    let mut t = T::default();
+    // SAFETY: T is a trivially copyable POD (integer or byte array), so all-zero bytes are its value-initialised T{}, as upstream
+    let mut t: T = unsafe { std::mem::zeroed() };
 //|     tr_rand_buffer(&t, sizeof(T));
     tr_rand_buffer(&mut t as *mut T as *mut c_void, std::mem::size_of::<T>());
 //|     return t;
