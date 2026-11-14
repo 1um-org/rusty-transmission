@@ -40,6 +40,7 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | T4c-2 | part handshake.cc.01 (cc:1-432) | haiku/low | done 7a54664, 2 gaps, DEV handshake.101-114, UB-handshake-101/102 (216k) | |
 | COORD | reassemble src/handshake.rs (line-check OK, 2 sections 1235 lines; 2283 rs lines), parts deleted | — | done | |
 | T4c-3 | part handshake.cc.02 (cc:433-883) | sonnet/low | done a8ad9f8, 0 gaps, DEV handshake.150-155; expects macro tr_logAddTraceHand!(h, msg Vec<u8>) from cc.01 | |
+| BF4c | build-fix 4c, remove stubs/torrent_magnet.rs | haiku/low | in flight | docs/phase2/w4-build/BF4c.md |
 
 ## Status for the successor COORD
 HANDOVER at 4b closed (COORD1 context ~150k). 4a and 4b are closed; 4c..4g not started; nothing in flight; tree clean. Resume at **4c** with the plan below; read D-073..D-082 first. Counts at 4b end: CI PASSED, cargo test 470/0/9 (47 binaries), pass-compare 293/293/0/0 (+7 extra), unsafe 1671/SAFETY 1656/MISSING 0, stubs 6 files/266 items, DEV 535 (0 dup), UB 56. Evidence logs: ci-logs/*-p2w4-4a*, *-p2w4-4b-final2*.
