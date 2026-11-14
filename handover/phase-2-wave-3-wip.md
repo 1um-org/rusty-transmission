@@ -36,6 +36,11 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 | R03 | peer_common, verify | haiku/low | done 715dc2d: peer_common sign-off 0/2/3; verify reject 2/6/4 (shared &mut across detached thread, raw reborrow aliasing, missing DEV) | R03.md |
 | R04 | natpmp, port_forwarding | haiku/low | done fb1eae3 (stored by COORD): both reject 0/4/4 total; rulebook A-D | R04.md |
 | R05 | session_thread, tr_utp | haiku/low | done 05bef18: session_thread reject 1/8/3 (work_queue_event_ never event_new'd); tr_utp sign-off 0/0/1 | R05.md |
+| R02 | blocklist | haiku/low | done 5056db3: reject 1/17/4 (latent .bin tuple layout) | R02.md |
+| R06 | tr_buffer, watchdir_base, watchdir_generic | haiku/low | done cff12ff: all reject 0/4/8 total | R06.md |
+| R10 | watchdir_test, serializer_tests | haiku/low | done 9ca48cd: watchdir_test reject 2/3/4 (DISABLED_retry TEST_P instantiated: shim drops #[ignore] for TEST_P → 8 active vs 6; fix in BFB/shim), serializer_tests reject (LinkedList, being fixed by BFA) | R10.md |
+| R11 | cache, inout | haiku/low | running | |
+| R12 | ip_cache | haiku/low | running | |
 | R01..R10 | reviews: R01 bandwidth, R02 blocklist, R03 peer_common+verify, R04 natpmp+port_forwarding, R05 session_thread+tr_utp, R06 tr_buffer+watchdir_base+generic, R07 watchdir+inotify, R08 tr_dht, R09 buffer/web/ip_cache tests, R10 watchdir/serializer tests | haiku/low | interrupted | docs/phase2/w3-reviews/Rxx.md |
 
 ## Status (latest)
@@ -44,7 +49,7 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 ## Interruption (API usage limit)
 All in-flight workers were killed by the 5-hour usage limit: T03, T04, T05, T08, T13, T15, TT02, TT05, R01–R10 (status 'running'/'interrupted' above means: check disk). S1 (haiku) establishes on-disk/committed state → scratchpad S1/state.md; then resume (SendMessage to the same agent, context intact) or re-dispatch only incomplete tasks. From now on: at most ~6 workers in parallel; update this file before each batch.
 S1 result (scratchpad S1/state.md): T05 files + notes staged, done; T13 tr_lpd staged, near done; T04 ip_cache.rs exists (no logs/notes); T08 upnp + subprocess.rs exist, subprocess_posix.rs missing; T03 nothing in repo; TT05 both files exist; T15 web.cc part, TT02 dht_test: nothing; no review reports. Empty stray tests/serializer_tests 2.rs deleted. D-061.
-Batch 1 (resumed via SendMessage, same agents): T05, T13, T04, T08, T03, TT05. All translations done except TT02 (resumed, running). Running: BFA, R02, R06, R07, R08, R09, R10 (resumed). Next: then reviews of cache/inout, ip_cache, open_files/peer_socket, upnp/subprocess, tr_lpd, web, dht_test, subprocess_test; BFB after BFA.
+Batch 1 (resumed via SendMessage, same agents): T05, T13, T04, T08, T03, TT05. All translations done except TT02 (resumed, running). Running: BFA, R07, R08, R09, R11, R12. Next: R13 open_files+peer_socket, R14 upnp+subprocess(+posix), R15 tr_lpd, R16 web.h section, R17 web.cc section, R18 dht_test, R19 subprocess_test(+program); then reviews of cache/inout, ip_cache, open_files/peer_socket, upnp/subprocess, tr_lpd, web, dht_test, subprocess_test; BFB after BFA.
 
 ## Notes for build-fix
 - DEV lines of one worker were swept into another worker's commit several times (T07/T10/T11, T12 index-only commit): harmless; check at evidence that DEVIATIONS.md has no duplicate/missing ids.
