@@ -14,9 +14,9 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 | P0 | reach analysis, pass-list counts, layers | haiku/low | done 1231a6a (120k tok, 36 tools, 3.4 min) | docs/phase2/w3-plan.md |
 | T01 | bandwidth | haiku/low | done 9f44943, 6 gaps (252k, 25, 8.8) | |
 | T02 | blocklist | haiku/low | done 5175893, 5 gaps (258k, 51, 7.0) | |
-| T03 | cache, inout | haiku/low | running | |
-| T04 | ip_cache | haiku/low | running | |
-| T05 | open_files, peer_socket | haiku/low | running | |
+| T03 | cache, inout | haiku/low | done bba9279, 7 gaps (cache) (269k+) | |
+| T04 | ip_cache | haiku/low | done cf8a1d8, 3 gaps, DEV .001-.011 (296k) | |
+| T05 | open_files, peer_socket | haiku/low | done dda9bdd, 1 gap (277k) | |
 | T06 | peer_common, verify | haiku/low | done 8e02853, 3 gaps (189k, 34, 6.4) | |
 | T07 | port_forwarding_natpmp, port_forwarding | haiku/low | done 4ed1078, 0 gaps; port_forwarding assumes T08 upnp signatures (LD) (253k, 39, 8.4) | |
 | T08 | port_forwarding_upnp, subprocess, subprocess_posix | haiku/low | running | |
@@ -24,14 +24,14 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 | T10 | tr_buffer, watchdir_base, watchdir_generic | haiku/low | done 9443427, 3 gaps (268k, 46, 8.6) | |
 | T11 | watchdir, watchdir_inotify | haiku/low | done 68f6611, 0 gaps (262k, 48, 8.4) | |
 | T12 | tr_dht | haiku/low | done cd53249, 4 gaps (254k, 34, 7.6) | |
-| T13 | tr_lpd | haiku/low | running | |
+| T13 | tr_lpd | haiku/low | done 28343b1, 8 gaps (268k) | |
 | T14 | web.h part | haiku/low | done 0174999, 0 gaps (179k, 25, 3.5) | parts/web.h.01.rs.part |
 | T15 | web.cc part | sonnet/low | running | parts/web.cc.01.rs.part |
 | TT01 | buffer_test, web_test | haiku/low | done 8c6509c: 3/30, 3/1 (127k, 35, 3.1) | |
 | TT02 | dht_test | haiku/low | running | |
 | TT03 | ip_cache_test, watchdir_test | haiku/low | done 4a5de65: ip_cache 5 tests (globalSourceIPv6 is a reference SKIP; pass-list 4), watchdir 4 TEST_P/6 cases (139k, 28, 3.1) | |
 | TT04 | serializer_tests | haiku/low | done 9a5eb9f+2773d95: 15/69; used VecDeque for std::list against strings-containers.md:48 (LinkedList) → fix in BFA (160k, 27, 4.2) | |
-| TT05 | subprocess_test(+program) | haiku/low | running | |
+| TT05 | subprocess_test(+program) | haiku/low | done 12a9410: 6 TEST_P, 49 asserts, 11 gaps (161k) | |
 | R01..R10 | reviews: R01 bandwidth, R02 blocklist, R03 peer_common+verify, R04 natpmp+port_forwarding, R05 session_thread+tr_utp, R06 tr_buffer+watchdir_base+generic, R07 watchdir+inotify, R08 tr_dht, R09 buffer/web/ip_cache tests, R10 watchdir/serializer tests | haiku/low | interrupted | docs/phase2/w3-reviews/Rxx.md |
 
 ## Status (latest)
@@ -40,7 +40,7 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 ## Interruption (API usage limit)
 All in-flight workers were killed by the 5-hour usage limit: T03, T04, T05, T08, T13, T15, TT02, TT05, R01–R10 (status 'running'/'interrupted' above means: check disk). S1 (haiku) establishes on-disk/committed state → scratchpad S1/state.md; then resume (SendMessage to the same agent, context intact) or re-dispatch only incomplete tasks. From now on: at most ~6 workers in parallel; update this file before each batch.
 S1 result (scratchpad S1/state.md): T05 files + notes staged, done; T13 tr_lpd staged, near done; T04 ip_cache.rs exists (no logs/notes); T08 upnp + subprocess.rs exist, subprocess_posix.rs missing; T03 nothing in repo; TT05 both files exist; T15 web.cc part, TT02 dht_test: nothing; no review reports. Empty stray tests/serializer_tests 2.rs deleted. D-061.
-Batch 1 (resumed via SendMessage, same agents): T05, T13, T04, T08, T03, TT05. Batch 2 next: T15, TT02 (resume), R01–R04 (resume). Batch 3: R05–R10 (resume).
+Batch 1 (resumed via SendMessage, same agents): T05, T13, T04, T08, T03, TT05. Batch 2 running (resumed): T08, T15, TT02, R01, R02, R03, R04. Batch 3 next: R05–R10 (resume, as slots free).
 
 ## Notes for build-fix
 - DEV lines of one worker were swept into another worker's commit several times (T07/T10/T11, T12 index-only commit): harmless; check at evidence that DEVIATIONS.md has no duplicate/missing ids.
