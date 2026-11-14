@@ -41,7 +41,8 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 | R01–R11 | reviews (R01 file+lock+cdl; R02/R03 file_posix halves; R04 file_capacity+platform; R05 getopt+small headers; R06/R07 transmission.h halves; R08 block_info+fpm+timers; R09–R11 tests) | haiku/low | all done: verdicts in docs/phase2/w1-reviews/; sign-off: lock_file, cdl_test, block_info, timer, version, history, interned_string, block_info_test, values_test, history_test, peer_msgs_test; rest reject → RF pass | docs/phase2/w1-reviews/Rnn.md |
 
 ## Status (latest)
-- All translators and test translators done. BF0 (L0, haiku trial) running. Reviews R01–R11 running in parallel on the translations (verification re-review of build-fix diffs comes after).
+- L0 and LA green (BF0 03f42ea, BFA 8746df8). Reviews R01–R11 done. RULEBOOK 1.1 change list decided (D-048), RE1 applying it. BFB (LB) running.
+- Next: RF1 (review-fix for L0+LA files + tr_strbuf rename + shim helpers, build), RF2 (review-fix for LB files, build), then VR1..VRn verification re-reviews (haiku) of the RF diffs, pass-compare, CI, LEDGER, handover.
 - Wave start: D-035..D-037 recorded; briefs docs/phase2/w1-briefs.md; effort log docs/phase2-effort.csv.
 
 ## Rulebook issues collected (for 1.1)
