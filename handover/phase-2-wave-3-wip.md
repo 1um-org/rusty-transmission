@@ -59,7 +59,8 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 | RF3a-2 | review-fix tr_buffer, ip_cache, subprocess(+posix), buffer/ip_cache/serializer/subprocess tests + SAFETY at MISSING sites in blocklist/tr_dht/tr_lpd/verify/watchdir_inotify | haiku/low | done aa3deb1: 29 applied, 5 not applied, 5 already conforming; ci.sh exit 0; LA tests 28/28 (251k) | RF3a-2-applied.md |
 | VR3a-2 | verify RF3a-2 (+BFA changes in those files) | haiku/low | done 42d126d: 8 files sign-off; ip_cache reject (line-check :910 only, being fixed by RF3a-2b); residuals 1 blocking, 5 minor, 4 cosmetic | VR3a-2.md |
 | VR3a-1 | verify RF3a-1 (web.rs, web_test.rs) | haiku/low | done 10ec8d6: both reject; R17 R-1 (whole-object &mut on two threads) + R-2 open, 2 low web.rs, 1 stale gap tag web_test | VR3a-1.md |
-| RF3a-3 | web thread aliasing + VR3a-1 residuals + web.rs:1180 SAFETY | sonnet/low (haiku failed it) | running | RF3a-1-applied.md §RF3a-3 |
+| RF3a-3 | web thread aliasing + VR3a-1 residuals + web.rs:1180 SAFETY | sonnet/low (haiku failed it) | done f59d4c3: R-1, R-2, 3 low closed; CI PASSED; 256/256; open: mutex Box retag, Miri item (99k) | RF3a-1-applied.md §RF3a-3 |
+| VC3a | verify f59d4c3 + 6766309; evidence run for 3a | haiku/low | running | docs/phase2/w3-reviews/VC3a.md, ci-logs/*-p2w3-3a* |
 | RF3a-2b | RF3a-2 resumed: ip_cache.rs line-check fix | haiku/low | done 6766309: line-check OK; CI only count-unsafe MISSING web.rs:1180 (RF3a-1 file); earlier 'exit 0' claim was wrong (wrapper status) | |
 | R01..R10 | reviews: R01 bandwidth, R02 blocklist, R03 peer_common+verify, R04 natpmp+port_forwarding, R05 session_thread+tr_utp, R06 tr_buffer+watchdir_base+generic, R07 watchdir+inotify, R08 tr_dht, R09 buffer/web/ip_cache tests, R10 watchdir/serializer tests | haiku/low | interrupted | docs/phase2/w3-reviews/Rxx.md |
 
