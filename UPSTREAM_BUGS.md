@@ -519,3 +519,30 @@ CORRECTION UB-magnet_metainfo-002 | the consumer is torrents.cc:50, which return
 - why-bug: an out-of-bounds read is undefined behaviour in C++; the assertion expression itself performs it.
 - translated-as: faithful behaviour
 - status: open
+
+## UB-port_forwarding_upnp-001
+- upstream: libtransmission/port-forwarding-upnp.cc:355-357 (tr_upnpPulse WillMap branch, debug log)
+- rust: crates/libtransmission/src/port_forwarding_upnp.rs   (anchor: `// SAFETY: controlURL is NUL-terminated when set; a null value is read as the empty string (cstr_to_sv).`)
+- kind: ub-memory
+- what: the WillMap debug log passes handle->urls.controlURL to fmt::arg even when that pointer is nullptr (the preceding branch only skips the mapping).
+- why-bug: fmt reads a char const* argument as a NUL-terminated string; a nullptr argument is undefined behaviour in C++.
+- translated-as: faithful behaviour (shim::cstr_to_sv maps null to the empty string, so no crash is reproduced)
+- status: open
+
+## UB-web-001
+- upstream: libtransmission/web.cc:583, 670
+- rust: crates/libtransmission/parts/web.cc.01.rs.part   (anchor: `// [upstream-bug: UB-web-001]`)
+- kind: abi
+- what: curl_easy_setopt (variadic, reads long) is given an int (CURL_IPRESOLVE_* from ipProtocol(), CURL_HTTP_VERSION_1_1).
+- why-bug: variadic argument type mismatch is undefined behaviour.
+- translated-as: faithful behaviour (value passed as i64)
+- status: open
+
+## UB-web-002
+- upstream: libtransmission/web.cc:259-262, 736
+- rust: crates/libtransmission/parts/web.cc.01.rs.part   (anchor: none)
+- kind: race
+- what: is_idle() and the running_tasks_ test at curlThreadFunc read the task lists without tasks_mutex_ while other threads modify them.
+- why-bug: unsynchronised concurrent access is a data race.
+- translated-as: faithful behaviour
+- status: open
