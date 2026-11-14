@@ -12,7 +12,7 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 | ID | Task | Model | Status | Output |
 |---|---|---|---|---|
 | P0 | reach analysis, pass-list counts, layers | haiku/low | done 1231a6a (120k tok, 36 tools, 3.4 min) | docs/phase2/w3-plan.md |
-| T01 | bandwidth | haiku/low | running | |
+| T01 | bandwidth | haiku/low | done 9f44943, 6 gaps (252k, 25, 8.8) | |
 | T02 | blocklist | haiku/low | done 5175893, 5 gaps (258k, 51, 7.0) | |
 | T03 | cache, inout | haiku/low | running | |
 | T04 | ip_cache | haiku/low | running | |
@@ -32,9 +32,13 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 | TT03 | ip_cache_test, watchdir_test | haiku/low | done 4a5de65: ip_cache 5 tests (globalSourceIPv6 is a reference SKIP; pass-list 4), watchdir 4 TEST_P/6 cases (139k, 28, 3.1) | |
 | TT04 | serializer_tests | haiku/low | done 9a5eb9f+2773d95: 15/69; used VecDeque for std::list against strings-containers.md:48 (LinkedList) → fix in BFA (160k, 27, 4.2) | |
 | TT05 | subprocess_test(+program) | haiku/low | running | |
+| R01..R10 | reviews: R01 bandwidth, R02 blocklist, R03 peer_common+verify, R04 natpmp+port_forwarding, R05 session_thread+tr_utp, R06 tr_buffer+watchdir_base+generic, R07 watchdir+inotify, R08 tr_dht, R09 buffer/web/ip_cache tests, R10 watchdir/serializer tests | haiku/low | interrupted | docs/phase2/w3-reviews/Rxx.md |
 
 ## Status (latest)
 - D-059, D-060 recorded; translators T01–T15 and TT01–TT05 spawned. Next: reassemble web parts when T14+T15 done; build-fix LA once its modules+tests are in.
+
+## Interruption (API usage limit)
+All in-flight workers were killed by the 5-hour usage limit: T03, T04, T05, T08, T13, T15, TT02, TT05, R01–R10 (status 'running'/'interrupted' above means: check disk). S1 (haiku) establishes on-disk/committed state → scratchpad S1/state.md; then resume (SendMessage to the same agent, context intact) or re-dispatch only incomplete tasks. From now on: at most ~6 workers in parallel; update this file before each batch.
 
 ## Notes for build-fix
 - DEV lines of one worker were swept into another worker's commit several times (T07/T10/T11, T12 index-only commit): harmless; check at evidence that DEVIATIONS.md has no duplicate/missing ids.
