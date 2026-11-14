@@ -70,9 +70,9 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 - Next: sub-wave 3b (plan below).
 
 ## Sub-wave 3b plan (COORD2)
-1. BFB (haiku): build-fix LB, stubs/open_files.rs removed, DISABLED_retry #[ignore]; CI PASSED; pass-compare target 274/274 → docs/phase2/w3-build/BFB.md. BFB (haiku) partial 4ea9c02 at 240k: LB compiles, stubs/open_files.rs removed, stubs/peer_mgr.rs added, 400 pass / 2 fail (DhtTest.loadsStateFromStateFile*) → handover docs/phase2/w3-build/BFB-handover.md; BFB2 (haiku) continuing: DHT failures, CI, pass-compare, BFB.md. RUNNING.
+1. BFB done: 4ea9c02 (partial, BFB at 240k) + c5ef5c8 (BFB2): LB compiles, stubs/open_files.rs removed, stubs/peer_mgr.rs added; DHT failures = code translation (state_filename_ NUL, tr_dht.017); CI PASSED; cargo test 402 passed/9 ignored; pass-compare 274/274, 0 missing, 7 extra → docs/phase2/w3-build/BFB.md.
    R18 + RC1 done f90529c: R18 dht_test reject 2/5/3 (36 asserts, 12 TEST_F both sides); RC1: 387 and 433 same basis (sum of all test result lines), no lost tests, +46 W3 tests; VC3a 'different basis' remark wrong.
-2. RF3b-1 (haiku): tr_dht, dht_test, blocklist: R08, R18, R02 + 1.4 output-changing items + A–K. RF3b-2 (haiku): watchdir, watchdir_base, watchdir_generic, watchdir_inotify, watchdir_test, session_thread, open_files: R05 (session_thread part), R06 (watchdir parts), R07, R10 (watchdir_test), R13 (open_files part) + 1.4 + A–K. Both after BFB; concurrent (cargo lock).
+2. Review-fix, three haiku workers concurrently (load too large for two: ~90 findings): RF3b-1 tr_dht, dht_test (R08, R18, BFB open items); RF3b-2 blocklist, session_thread, open_files (R02, R05 part, R13 part); RF3b-3 watchdir, watchdir_base, watchdir_generic, watchdir_inotify, watchdir_test (R06 part, R07, R10 part); all + 1.4 output-changing items + A–K. Reports docs/phase2/w3-reviews/RF3b-N-applied.md, logs ci-logs/*-p2w3-RF3b-N*. RUNNING.
 3. VC3b (haiku): verify RF3b-1/2 + evidence (CI, cargo test, pass-compare, counts) → docs/phase2/w3-reviews/VC3b.md, logs ci-logs/*-p2w3-3b*.
 4. COORD: LEDGER LB rows, wip, commit → 3b closed.
 
