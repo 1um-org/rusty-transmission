@@ -13,10 +13,12 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | T4a-2 | session_alt_speeds, torrents | haiku/low | done 943fcbb, 4 gaps, DEV session_alt_speeds.001-002 (340k) | |
 | T4a-3 | completion | haiku/low | done d969641+ff5db25, 1 gap, DEV completion.001-003 (247k) | |
 | TT4a | session_alt_speeds_test (3), completion_test (16) | haiku/low | done e30015e, counts match, DEV completion_test.001 (259k) | |
-| BF4a | build-fix 4a, remove stubs/torrents.rs, target 293/293 | haiku/low | running | docs/phase2/w4-build/BF4a.md |
+| BF4a | build-fix 4a, remove stubs/torrents.rs, target 293/293 | haiku/low | done 62561b0: CI PASSED, 293/293, lib 421/0/9; DEV session_alt_speeds.003, torrent.003 (147k) |
+| R4a-1 | review session_id, stats, torrent_queue, session_alt_speeds, torrents | haiku/low | running | docs/phase2/w4-reviews/R4a-1.md |
+| R4a-2 | review completion, completion_test, session_alt_speeds_test | haiku/low | running | docs/phase2/w4-reviews/R4a-2.md | docs/phase2/w4-build/BF4a.md |
 
 ## Sub-wave status
-- 4a: translation + TT done; BF4a running; next (build-fix, removes stubs/torrents.rs, 19 cases expected) → R4a → RF4a → VR4a → LEDGER.
+- 4a: translation + TT done; BF4a done; reviews running; next (build-fix, removes stubs/torrents.rs, 19 cases expected) → R4a → RF4a → VR4a → LEDGER.
 - D-074 amendments: announcer-test → W5; net-test → 4f; parts per w4-plan §4.
 - 4b..4g: not started.
 
