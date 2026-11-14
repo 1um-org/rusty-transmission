@@ -358,7 +358,7 @@ impl RemoveTest {
 //|
 //|             while (!tr_sys_path_is_same(parent, walk))
 //|             {
-            // [gap: tr_sys_path_is_same overload selection: C++ picks the T const& overload for a tr_pathbuf argument; its HasCStr bound has no impl for *const c_char, so the char const* overload is called]
+            // C++ picks the char const* overload here: the T const& template is removed by its decltype(&T::c_str) SFINAE for T = char const*, and tr_strbuf converts through operator auto (tr-strbuf.h).
             while !tr_sys_path_is_same(parent, walk.operator_auto() as *const c_char, None) {
 //|                 walk.popdir();
                 walk.popdir();
@@ -619,7 +619,7 @@ TEST_F!(RemoveTest, PreservesDirectoryHierarchyIfPossible, |this| {
 //|     {
     let mut recycle_func = |filename: *const c_char| {
 //|         tr_sys_path_rename(filename, tr_pathbuf{ recycle_bin, '/', tr_sys_path_basename(filename) });
-        // [gap: tr_sys_path_rename overload selection: C++ picks the T const& overload for a tr_pathbuf argument; its HasCStr bound has no impl for *const c_char, so the char const* overload is called]
+        // C++ picks the char const* overload here: the T const& template is removed by its decltype(&T::c_str) SFINAE for T = char const*, and tr_strbuf converts through operator auto (tr-strbuf.h).
         // SAFETY: filename is a NUL-terminated C string passed by depthFirstWalk(), as upstream.
         tr_sys_path_rename(filename, tr_pathbuf::new__2((&recycle_bin, &b'/', tr_sys_path_basename(unsafe { cstr_to_sv(filename) }, None))).operator_auto() as *const c_char, None);
 //|     };

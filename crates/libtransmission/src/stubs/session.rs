@@ -1,5 +1,6 @@
 // FORWARD-STUB (D-022): libtransmission/session.h, session.cc; replaced by the translation in wave 5
 use crate::error::*;
+use crate::net::*;
 use crate::torrent::*;
 use crate::torrent_ctor::*;
 use crate::torrent_magnet::*;
@@ -16,6 +17,12 @@ pub struct tr_session {
 impl tr_session {
     pub fn am_in_session_thread(&self) -> bool {
         unimplemented!("forward stub: tr_session::am_in_session_thread")
+    }
+    pub fn allowsTCP(&self) -> bool {
+        unimplemented!("forward stub: tr_session::allowsTCP")
+    }
+    pub fn bind_address(&self, r#type: tr_address_type) -> tr_address {
+        unimplemented!("forward stub: tr_session::bind_address")
     }
 }
 

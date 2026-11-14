@@ -717,7 +717,8 @@ impl tr_torrent_files {
 //|     tr_error* error) const
 //| {
 impl tr_torrent_files {
-    pub fn r#move(&self, old_parent_in: &[u8], parent_in: &[u8], parent_name: &[u8], error: Option<&mut tr_error>) -> bool {
+// [deviation: torrent_files.005]
+    pub fn r#move(&self, old_parent_in: &[u8], parent_in: &[u8], parent_name: &[u8], mut error: Option<&mut tr_error>) -> bool {
 //|     auto const old_parent = tr_pathbuf{ old_parent_in };
         let old_parent = tr_pathbuf::new__2((&old_parent_in,));
 //|     auto const parent = tr_pathbuf{ parent_in };
@@ -837,7 +838,8 @@ impl tr_torrent_files {
 //|     const
 //| {
 impl tr_torrent_files {
-    pub fn remove(&self, parent_in: &[u8], tmpdir_prefix: &[u8], func: &mut dyn FnMut(*const c_char), error: Option<&mut tr_error>) {
+// [deviation: torrent_files.006]
+    pub fn remove(&self, parent_in: &[u8], tmpdir_prefix: &[u8], func: &mut dyn FnMut(*const c_char), mut error: Option<&mut tr_error>) {
 //|     auto const parent = tr_pathbuf{ parent_in };
         let parent = tr_pathbuf::new__2((&parent_in,));
 //|

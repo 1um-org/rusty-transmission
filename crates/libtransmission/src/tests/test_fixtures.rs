@@ -85,7 +85,7 @@ pub type file_func_t = Box<dyn FnMut(*const c_char)>;
 //|
 //| static void depthFirstWalk(char const* path, file_func_t const& func)
 //| {
-fn depthFirstWalk(path: *const c_char, func: &mut dyn FnMut(*const c_char)) {
+pub fn depthFirstWalk(path: *const c_char, func: &mut dyn FnMut(*const c_char)) {
 //|     if (auto const info = tr_sys_path_get_info(path); info && info->isFolder())
 //|     {
 {

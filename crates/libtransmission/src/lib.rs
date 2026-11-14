@@ -56,6 +56,11 @@ pub mod block_info;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod clients;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod config_dir_lock;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -136,6 +141,11 @@ pub mod mime_types;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod net;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod observable;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -167,6 +177,11 @@ pub mod timer_ev;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod timer;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod torrent_files;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
@@ -241,6 +256,11 @@ pub mod version;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod web_utils;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod macro_probe_a;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -251,14 +271,14 @@ pub mod macro_probe_b;
 #[path = "stubs/api_compat.rs"]
 pub mod api_compat;
 
-#[path = "stubs/net.rs"]
-pub mod net;
-
 #[path = "stubs/open_files.rs"]
 pub mod open_files;
 
 #[path = "stubs/peer_io.rs"]
 pub mod peer_io;
+
+#[path = "stubs/peer_socket.rs"]
+pub mod peer_socket;
 
 #[path = "stubs/session.rs"]
 pub mod session;

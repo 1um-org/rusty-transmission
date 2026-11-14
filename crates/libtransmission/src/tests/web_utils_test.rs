@@ -286,7 +286,7 @@ EXPECT_EQ!(8080, parsed.as_ref().unwrap().port);
 //|
 //|     // test a host with a bracketed IPv6 address and explicit port
 //|     url = "http://[2001:0db8:11a3:09d7:1f34:8a2e:07a0:765d]:8080/announce"sv;
-url = sv!("[2001:0db8:11a3:09d7:1f34:8a2e:07a0:765d]:8080/announce");
+url = sv!("http://[2001:0db8:11a3:09d7:1f34:8a2e:07a0:765d]:8080/announce");
 //|     parsed = tr_urlParse(url);
 parsed = tr_urlParse(url);
 //|     EXPECT_EQ("http"sv, parsed->scheme);
@@ -306,7 +306,7 @@ EXPECT_EQ!(8080, parsed.as_ref().unwrap().port);
 //|
 //|     // test a host with a bracketed IPv6 address and implicit port
 //|     url = "http://[2001:0db8:11a3:09d7:1f34:8a2e:07a0:765d]/announce"sv;
-url = sv!("[2001:0db8:11a3:09d7:1f34:8a2e:07a0:765d]/announce");
+url = sv!("http://[2001:0db8:11a3:09d7:1f34:8a2e:07a0:765d]/announce");
 //|     parsed = tr_urlParse(url);
 parsed = tr_urlParse(url);
 //|     EXPECT_EQ("http"sv, parsed->scheme);
@@ -326,7 +326,7 @@ EXPECT_EQ!(80, parsed.as_ref().unwrap().port);
 //|
 //|     // test a host with an unbracketed IPv6 address and implicit port
 //|     url = "http://2001:0db8:11a3:09d7:1f34:8a2e:07a0:765d/announce"sv;
-url = sv!("2001:0db8:11a3:09d7:1f34:8a2e:07a0:765d/announce");
+url = sv!("http://2001:0db8:11a3:09d7:1f34:8a2e:07a0:765d/announce");
 //|     parsed = tr_urlParse(url);
 parsed = tr_urlParse(url);
 //|     EXPECT_EQ("http"sv, parsed->scheme);

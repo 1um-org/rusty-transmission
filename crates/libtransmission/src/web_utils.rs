@@ -753,8 +753,9 @@ pub fn tr_urlParse(mut url: &[u8]) -> Option<tr_url_parsed_t> {
     parsed.scheme = tr_strv_sep__3(&mut url, b':') as *const [u8];
 //|     if (std::empty(parsed.scheme))
 //|     {
+// [deviation: web_utils.003]
 // SAFETY: parsed.scheme was just set to a view into url, which outlives parsed.
-    if unsafe { (*parsed.scheme).is_empty() } {
+    if unsafe { (&*parsed.scheme).is_empty() } {
 //|         return std::nullopt;
         return None;
 //|     }
@@ -818,8 +819,9 @@ pub fn tr_urlParse(mut url: &[u8]) -> Option<tr_url_parsed_t> {
 //|             parsed.host = remain.substr(0, pos);
             parsed.host = &remain[0..std::cmp::min(pos, remain.len())] as *const [u8];
 //|             remain.remove_prefix(std::size(parsed.host));
+// [deviation: web_utils.004]
 // SAFETY: parsed.host was just set to a view into remain's buffer, which outlives this use.
-            remain = &remain[unsafe { (*parsed.host).len() }..];
+            remain = &remain[unsafe { (&*parsed.host).len() }..];
 //|         }
         }
 //|

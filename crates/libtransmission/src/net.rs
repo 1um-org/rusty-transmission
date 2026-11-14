@@ -375,7 +375,7 @@ impl tr_address {
 //|         default:
 //|             TR_ASSERT_MSG(false, "invalid address type");
             _ => {
-                TR_ASSERT_MSG!(false, "invalid address type");
+                TR_ASSERT_MSG!(false, b"invalid address type");
 //|             return out;
                 return out;
             }
@@ -793,7 +793,7 @@ impl tr_address {
 //|         default:
 //|             TR_ASSERT_MSG(false, "invalid type");
             _ => {
-                TR_ASSERT_MSG!(false, "invalid type");
+                TR_ASSERT_MSG!(false, b"invalid type");
 //|             return tr_address{};
                 return tr_address::new();
             }
@@ -1155,7 +1155,7 @@ impl std__hash__tr_socket_address {
 //|         default:
 //|             TR_ASSERT_MSG(false, "Invalid type");
             _ => {
-                TR_ASSERT_MSG!(false, "Invalid type");
+                TR_ASSERT_MSG!(false, b"Invalid type");
 //|             return {};
                 return 0;
             }
@@ -2018,8 +2018,9 @@ let _ = unsafe { libc::setsockopt(fd, libc::SOL_TCP, libc::TCP_FASTOPEN, &optval
 //| #endif /* _WIN32 */
 // [no-equivalent: preprocessor directive]
 //|     {
+// [deviation: net.022]
 // SAFETY: fd is an open socket.
-if unsafe { libc::listen(fd, libc::INT_MAX) } == -1 {
+if unsafe { libc::listen(fd, libc::c_int::MAX) } == -1 {
 //|         *err_out = sockerrno;
 *err_out = sockerrno!();
 //|         tr_net_close_socket(fd);
@@ -2107,6 +2108,8 @@ unsafe { evutil_closesocket(sockfd); }
 //| namespace is_valid_for_peers_helpers
 //| {
 mod is_valid_for_peers_helpers {
+// [deviation: net.021]
+use super::*;
 //|
 //| /* isMartianAddr was written by Juliusz Chroboczek,
 //|    and is covered under the same license as third-party/dht/dht.c. */
@@ -2168,8 +2171,9 @@ let mut ss: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
 let mut sslen: i32 = std::mem::size_of_val(&ss) as i32;
 //|     if (evutil_parse_sockaddr_port(address_sz, reinterpret_cast<sockaddr*>(&ss), &sslen) != 0)
 //|     {
+// [deviation: net.019]
 // SAFETY: address_sz is NUL-terminated, and ss and sslen are live locals sized as the call expects.
-if unsafe { evutil_parse_sockaddr_port(address_sz.operator_auto() as *const c_char, &mut ss as *mut libc::sockaddr_storage as *mut libc::sockaddr, &mut sslen) } != 0 {
+if unsafe { evutil_parse_sockaddr_port(address_sz.operator_auto() as *const c_char, &mut ss as *mut libc::sockaddr_storage as *mut tr_libevent_sys::sockaddr, &mut sslen) } != 0 {
 //|         return {};
 return None;
 //|     }
@@ -2239,7 +2243,7 @@ return sv!("Invalid address");
 impl tr_address {
 pub fn display_name__2(&self) -> Vec<u8> {
 //|     auto buf = std::array<char, std::max(INET_ADDRSTRLEN, INET6_ADDRSTRLEN)>{};
-let mut buf = [0u8; if libc::INET_ADDRSTRLEN as usize > libc::INET6_ADDRSTRLEN as usize { libc::INET_ADDRSTRLEN as usize } else { libc::INET6_ADDRSTRLEN as usize }];
+let mut buf = [0u8; if shim::sys::INET_ADDRSTRLEN as usize > shim::sys::INET6_ADDRSTRLEN as usize { shim::sys::INET_ADDRSTRLEN as usize } else { shim::sys::INET6_ADDRSTRLEN as usize }];
 //|     return std::string{ display_name(std::data(buf), std::size(buf)) };
 return self.display_name(buf.as_mut_ptr(), buf.len()).to_vec();
 //| }
@@ -2548,8 +2552,9 @@ let mut ss: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
 let mut sslen: i32 = std::mem::size_of_val(&ss) as i32;
 //|     if (evutil_parse_sockaddr_port(tr_strbuf<char, TrAddrStrlen>{ sockaddr_sv }, reinterpret_cast<sockaddr*>(&ss), &sslen) != 0)
 //|     {
+// [deviation: net.020]
 // SAFETY: the strbuf holds a NUL-terminated copy of the input, and ss and sslen are sized as the call expects.
-if unsafe { evutil_parse_sockaddr_port(tr_strbuf::<u8, { TrAddrStrlen as usize }>::new__2((sockaddr_sv,)).operator_auto() as *const c_char, &mut ss as *mut libc::sockaddr_storage as *mut libc::sockaddr, &mut sslen) } != 0 {
+if unsafe { evutil_parse_sockaddr_port(tr_strbuf::<u8, { TrAddrStrlen as usize }>::new__2((sockaddr_sv,)).operator_auto() as *const c_char, &mut ss as *mut libc::sockaddr_storage as *mut tr_libevent_sys::sockaddr, &mut sslen) } != 0 {
 //|         return {};
 return None;
 //|     }

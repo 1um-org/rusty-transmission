@@ -726,3 +726,10 @@ impl<const N: usize> crate::shim::HasCStr for tr_strbuf<u8, N> {
         crate::shim::c_str(self.as_ref())
     }
 }
+
+// glue (R4.21, PartialEq): EXPECT_EQ on tr_pathbuf values compares the byte views.
+impl<const N: usize> PartialEq for tr_strbuf<u8, N> {
+    fn eq(&self, other: &Self) -> bool {
+        self.sv() == other.sv()
+    }
+}

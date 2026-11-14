@@ -1,0 +1,5 @@
+# Upstream runs each gtest case in its own process (gtest_discover_tests). The Rust harness runs
+# every case of a test binary in one process, and JSONTest changes the process-wide locale
+# (tr_locale_set_global, restored in TearDown). One test at a time keeps that state isolated.
+[env]
+RUST_TEST_THREADS = { value = "1", force = false }
