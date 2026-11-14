@@ -165,7 +165,7 @@ libtransmission/web.h,header,crates/libtransmission/src/web.rs,184,a6d907d9ea231
 libtransmission/webseed.cc,source,crates/libtransmission/src/webseed.rs,513,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
 libtransmission/webseed.h,header,crates/libtransmission/src/webseed.rs,37,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,
 tests/libtransmission/announce-list-test.cc,test,crates/libtransmission/src/tests/announce_list_test.rs,716,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,yes,yes,D-023: strict wave 5
-tests/libtransmission/announcer-test.cc,test,crates/libtransmission/src/tests/announcer_test.rs,309,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,D-023: strict wave 5
+tests/libtransmission/announcer-test.cc,test,crates/libtransmission/src/tests/announcer_test.rs,309,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,D-023: strict wave 5; D-074: re-waved W4->W5 (executes announcer-http.cc)
 tests/libtransmission/announcer-udp-test.cc,test,crates/libtransmission/src/tests/announcer_udp_test.rs,1253,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
 tests/libtransmission/api-compat-test.cc,test,crates/libtransmission/src/tests/api_compat_test.rs,1364,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,D-023: strict wave 5; D-052: re-waved to W5 (canConvertRpc reaches rpcimpl JsonRpc::Error::to_string at run time)
 tests/libtransmission/benc-test.cc,test,crates/libtransmission/src/tests/benc_test.rs,100,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,P1,yes,yes,yes,yes,yes,P1 pilot (D-021)
