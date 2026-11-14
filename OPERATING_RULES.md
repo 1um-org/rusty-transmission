@@ -25,7 +25,10 @@ Applies to every agent working on this project. Read together with `PLAN.md`.
 
 ## Context and handover
 
-- Any non-OWNER agent approaching 300k context writes a handover in `handover/`, and a fresh agent continues from it.
+- OWNER directive (P2W2, 2026-11-14): every agent, COORDs included, keeps its context as small as possible and hands over at ~300k tokens (hard ceiling 500k; earlier at a natural boundary if unsure).
+- A COORD past ~300k stops spawning, lets in-flight workers finish, brings its `handover/<phase>-wip.md` fully up to date (done, in progress, next steps, anything a successor cannot rederive), commits, and ends with a final reply whose first word is `HANDOVER` plus the wip path; OWNER starts a fresh COORD from that file.
+- Workers past ~300k write a handover file in their scratch directory (or `handover/` if the COORD names it) and a fresh worker continues from it.
+- Low context throughout: workers reply in at most 50 words (status, paths, blockers) and write detail to files; COORDs never pull logs, diffs, source files or test output into their own context, but have a haiku worker read them and answer a specific question; briefs carry paths and rule IDs, not pasted content.
 - Each COORD keeps `handover/phase-N-wip.md` current during the phase, so a replacement can resume.
 - At the end of the phase the COORD writes `handover/phase-N.md`: what was done, evidence for each exit criterion, open issues, and what the next phase needs.
 
