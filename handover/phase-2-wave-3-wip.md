@@ -13,28 +13,32 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 |---|---|---|---|---|
 | P0 | reach analysis, pass-list counts, layers | haiku/low | done 1231a6a (120k tok, 36 tools, 3.4 min) | docs/phase2/w3-plan.md |
 | T01 | bandwidth | haiku/low | running | |
-| T02 | blocklist | haiku/low | running | |
+| T02 | blocklist | haiku/low | done 5175893, 5 gaps (258k, 51, 7.0) | |
 | T03 | cache, inout | haiku/low | running | |
 | T04 | ip_cache | haiku/low | running | |
 | T05 | open_files, peer_socket | haiku/low | running | |
-| T06 | peer_common, verify | haiku/low | running | |
-| T07 | port_forwarding_natpmp, port_forwarding | haiku/low | running | |
+| T06 | peer_common, verify | haiku/low | done 8e02853, 3 gaps (189k, 34, 6.4) | |
+| T07 | port_forwarding_natpmp, port_forwarding | haiku/low | done 4ed1078, 0 gaps; port_forwarding assumes T08 upnp signatures (LD) (253k, 39, 8.4) | |
 | T08 | port_forwarding_upnp, subprocess, subprocess_posix | haiku/low | running | |
-| T09 | session_thread, tr_utp | haiku/low | running | |
-| T10 | tr_buffer, watchdir_base, watchdir_generic | haiku/low | running | |
-| T11 | watchdir, watchdir_inotify | haiku/low | running | |
-| T12 | tr_dht | haiku/low | running | |
+| T09 | session_thread, tr_utp | haiku/low | done 8faa15d, 10 gaps (228k, 44, 7.8) | |
+| T10 | tr_buffer, watchdir_base, watchdir_generic | haiku/low | done 9443427, 3 gaps (268k, 46, 8.6) | |
+| T11 | watchdir, watchdir_inotify | haiku/low | done 68f6611, 0 gaps (262k, 48, 8.4) | |
+| T12 | tr_dht | haiku/low | done cd53249, 4 gaps (254k, 34, 7.6) | |
 | T13 | tr_lpd | haiku/low | running | |
 | T14 | web.h part | haiku/low | done 0174999, 0 gaps (179k, 25, 3.5) | parts/web.h.01.rs.part |
 | T15 | web.cc part | sonnet/low | running | parts/web.cc.01.rs.part |
-| TT01 | buffer_test, web_test | haiku/low | running | |
+| TT01 | buffer_test, web_test | haiku/low | done 8c6509c: 3/30, 3/1 (127k, 35, 3.1) | |
 | TT02 | dht_test | haiku/low | running | |
-| TT03 | ip_cache_test, watchdir_test | haiku/low | running | |
-| TT04 | serializer_tests | haiku/low | running | |
+| TT03 | ip_cache_test, watchdir_test | haiku/low | done 4a5de65: ip_cache 5 tests (globalSourceIPv6 is a reference SKIP; pass-list 4), watchdir 4 TEST_P/6 cases (139k, 28, 3.1) | |
+| TT04 | serializer_tests | haiku/low | done 9a5eb9f+2773d95: 15/69; used VecDeque for std::list against strings-containers.md:48 (LinkedList) → fix in BFA (160k, 27, 4.2) | |
 | TT05 | subprocess_test(+program) | haiku/low | running | |
 
 ## Status (latest)
 - D-059, D-060 recorded; translators T01–T15 and TT01–TT05 spawned. Next: reassemble web parts when T14+T15 done; build-fix LA once its modules+tests are in.
+
+## Notes for build-fix
+- DEV lines of one worker were swept into another worker's commit several times (T07/T10/T11, T12 index-only commit): harmless; check at evidence that DEVIATIONS.md has no duplicate/missing ids.
+- BFA: serializer_tests std::list → LinkedList (rule); add LinkedList glue to serializer.rs if needed.
 
 ## Rulebook issues collected
 (from docs/phase2/w3-notes/*.md)
