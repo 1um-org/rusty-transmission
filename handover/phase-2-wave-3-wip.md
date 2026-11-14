@@ -88,8 +88,8 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 5. **Sub-wave 3c CLOSED**: LEDGER 11 LC rows set (tests_pass n/a: no upstream tests for these modules). Carried: cache.rs Miri item (tor &tr_torrent live across tr_ioRead); verify.rs optional hardening (raw slot pointer at :530); OVERLOADS generator gap (cache anonymous struct operator_call).
 
 ## Sub-wave 3d plan (COORD2)
-1. BFD (haiku): build-fix LD (port_forwarding_natpmp, port_forwarding_upnp, port_forwarding, tr_lpd, tr_utp); GEN_MODS_EXCLUDE emptied for W3; CI PASSED, 274/274 → docs/phase2/w3-build/BFD.md.
-2. Review-fix: RF3d-1 natpmp, upnp, port_forwarding (R04, R14 upnp part); RF3d-2 tr_lpd, tr_utp (R15, R05 tr_utp part); + 1.4 items + A–K.
+1. BFD (haiku): build-fix LD (port_forwarding_natpmp, port_forwarding_upnp, port_forwarding, tr_lpd, tr_utp); GEN_MODS_EXCLUDE emptied for W3; CI PASSED, 274/274 → docs/phase2/w3-build/BFD.md. DONE fdd14f7 (22 DEV, 2 stub files extended).
+2. Review-fix (RUNNING, two haiku workers): RF3d-1 natpmp, upnp, port_forwarding (R04, R14 upnp part); RF3d-2 tr_lpd, tr_utp (R15, R05 tr_utp part); + 1.4 items + A–K.
 3. VC3d verify (+ final W3 evidence: CI, cargo test, pass-compare, counts). 4. LEDGER LD rows; handover/phase-2-wave-3.md.
 
 ## Status (previous COORD)
