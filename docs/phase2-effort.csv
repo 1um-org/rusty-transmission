@@ -14,3 +14,5 @@ T02 block_info+interned_string,translator,haiku,low,365,180539,29,5.0,line-check
 T06 file_posix part 02,translator,sonnet,low,590,196543,32,5.1,line-check OK (assembled); 1 gap,
 T05 file_posix part 01,translator,sonnet,low,598,181434,30,5.3,line-check OK (assembled); 0 gaps; DEV file_posix.101,
 T04 file,translator,haiku,low,604,204171,32,5.2,line-check OK; 1 gap (for(;;)); OVERLOADS.tsv bug found -> OV1,
+T09 platform,translator,haiku,low,373,193656,32,5.6,line-check OK; 5 gaps; 8 replaced-library devs,
+T10 tr_getopt,translator,haiku,low,312,219871,42,6.6,line-check OK; 3 gaps; 4 replaced-library devs,

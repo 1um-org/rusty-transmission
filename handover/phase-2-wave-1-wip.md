@@ -24,8 +24,8 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 | T05/T06 | file_posix parts 01/02 | sonnet/low | done 8f69bff, a495cf0; reassembled src/file_posix.rs line-check OK | parts/ |
 | T07 | file_capacity | haiku/low | done c9faccf (check XFS/HAVE_* branch choices vs docs/config-macros.md in review) | |
 | T08 | lock_file, config_dir_lock | haiku/low | done f5d0da7, 9df3ecc | |
-| T09 | platform | haiku/low | spawned | |
-| T10 | tr_getopt | haiku/low | spawned | |
+| T09 | platform | haiku/low | done be9541e (BUILD_MAC_CLIENT tagged gap: it is undefined on Linux → inactive branch) | |
+| T10 | tr_getopt | haiku/low | done a514aeb (setme_optarg → R4.13 per D-043 in LA) | |
 | T11 | file_piece_map | haiku/low | spawned | |
 | T12/T13 | transmission.h parts 01/02 | haiku/low | done 0889290, eb3cc6b; reassembled src/transmission.rs line-check OK (214 re-exports) | parts/ |
 | TT01 | block_info_test, values_test, history_test, peer_msgs_test | haiku/low | done (8ef3b18..024c4ac) | |
@@ -50,5 +50,6 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 - T02: R4.8 aggregate `Foo{}` vs §2.2 implicit `new()` conflict (used new()); string_view rbegin/rend missing from R4.15.
 - T04: OVERLOADS.tsv counted tr_sys_dir_get_files definition as new member (tool bug → OV1; §2.2 wins: plain name); `for(;;)` mapping (R4.10) missing; HasCStr method unspecified in §11.
 - T05: config-macros.md lists USE_COPY_FILE_RANGE undefined, but file-posix.cc defines it itself (followed the file).
+- T09: BUILD_MAC_CLIENT missing from docs/config-macros.md (undefined in reference build); std::search/std::advance missing from R4.15; `char* buf` byte buffer → *mut u8 vs *mut c_char unclear.
 - TT02: std::iota / std::fill on vectors missing from R4.15; [&] lambdas → D-040.
 - GS1: 9 distinct class-B gaps (docs/phase2/gap-sweep.md).
