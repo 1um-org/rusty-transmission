@@ -44,3 +44,4 @@ RV7 review variant,reviewer,haiku,low,1179,237348,24,10.9,reject (try_emplace le
 RV8 review benc+variant_benc+variant_json,reviewer,haiku,low,1210,281853,20,10.9,3 reject (benc::Handler must be trait; write_real UB should panic; bwrite!; Map iteration),
 RF1 review-fix layers 1-2 + 0.3 mechanics,build-fix,sonnet,medium,8301,230043,94,10.3,CI PASSED; 58/58; 3 behaviour fixes,
 RE3 rulebook v1.0,editor,sonnet,low,0,64529,13,1.0,13 rules + 16 Q resolved,
+RF2 review-fix layer 3,build-fix,sonnet,medium,6537,167408,64,6.5,CI PASSED; 58/58; 3 behaviour fixes,
