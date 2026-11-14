@@ -27,6 +27,7 @@ Read PLAN.md, OPERATING_RULES.md, handover/phase-0.md, DECISIONS.md (D-021..), d
 | RV1, RV2 | reviews of layer-1 modules | haiku/low | done: findings queued for a review-fix pass | |
 
 ## Status (latest)
+- PHASE 1 COMPLETE (11:01): see handover/phase-1.md. Final evidence: ci-logs/pass-compare-phase1-final.txt (58/58), ci-logs/ci-run-phase1-coord-verify.log (COORD re-run, CI PASSED).
 - All three pilots pass: pass-compare 58/58 (variant 32, benc 2, quark 2, crypto 12, bitfield 9, error 1) at 670c330, `ci-logs/pass-compare-phase1.txt`, CI PASSED `ci-logs/ci-run-phase1-layer3b.log`.
 - RULEBOOK 0.3 (D-032). Running: RF1 (apply RV1-RV6 findings + 0.3 mechanics to layers 1-2), RV7-RV10 (reviews of layer 3 + tests).
 - Next: RF2 for RV7-10 findings, re-review sign-offs, LEDGER status update, RULEBOOK 1.0 (resolve §12 Q3-Q7, Q9-Q11, Q13-Q16), effort analysis, handover/phase-1.md.

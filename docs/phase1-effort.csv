@@ -48,3 +48,4 @@ RF2 review-fix layer 3,build-fix,sonnet,medium,6537,167408,64,6.5,CI PASSED; 58/
 VR2 verify layer 3 fixes,reviewer,haiku,low,6537,105523,13,1.3,10 sign-off; serializer reject (TypeMap &static mut from safe fn; debug_assert),
 VR1 verify layers 1-2 fixes,reviewer,haiku,low,8301,124688,20,1.8,16 sign-off; tr_strbuf reject (bound check; COORD ruled acceptable per R4.24 + UB entry),
 RF3 final small review fixes,build-fix,haiku,low,1500,63537,15,1.4,CI PASSED; 58/58; haiku build-fix adequate for small listed fixes,
+LG ledger update,coord-support,haiku,low,0,60079,8,0.8,39 P1 rows; 28 tests re-waved (D-023),
