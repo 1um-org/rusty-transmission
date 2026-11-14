@@ -14,7 +14,7 @@ Your final reply to the COORD: at most 150 words: what you produced (paths), lin
 
 ## T: Translator (one module)
 
-1. Read `RULEBOOK.md` in full. It is binding; where it is silent, tag `// [gap: …]` and translate as closely as you can.
+1. Read `RULEBOOK.md` (the ~330-line core; binding) and the `docs/rulebook/` topic files your brief names (D-050). It is binding; where it is silent, tag `// [gap: …]` and translate as closely as you can.
 2. Generate the skeleton: `target/host/debug/line-check scaffold --upstream upstream <upstream .h> <upstream .cc>` (header first; only the files that exist), write it to the target `.rs` path (`LEDGER.csv` column `rs_path`).
 3. Translate following §1.2 positions. Do not edit `lib.rs`/`mod.rs`. Do not create stubs for other modules. Name other modules' items as the rulebook says they will be translated (`use crate::<module>::*;` after the `#include` line).
 4. Run `target/host/debug/line-check --upstream upstream <your .rs>` until it prints `OK`.
