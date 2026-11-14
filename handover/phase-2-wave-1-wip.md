@@ -36,8 +36,8 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 | TT05 | utils_test, copy_test, config_dir_lock_test | haiku/low | done 1edc76d, 72ab69b, ed2cbbf | |
 | BF0 | build-fix L0 | haiku/low | done 03f42ea: CI PASSED, 18/18 (haiku build-fix trial succeeded) | ci-logs/ci-run-p2w1-L0.log |
 | BFA | build-fix LA | haiku/low | done 8746df8: CI PASSED; 42/42 (Copy 1, CDL 7, Getopt 20, Utils 14); file stub removed | ci-logs/ci-run-p2w1-LA.log |
-| BFB | build-fix LB (transmission + D-037 stubs, block_info, fpm, timers + 3 tests) | haiku/low | running | ci-logs/ci-run-p2w1-LB.log |
-| RE1 | RULEBOOK 1.1 edit from docs/phase2/rulebook-1.1-changes.md | haiku/low | running | RULEBOOK.md |
+| BFB | build-fix LB (transmission + D-037 stubs, block_info, fpm, timers + 3 tests) | haiku/low | done 1588ba3: 21/21 (BlockInfo 9, FPM 5, Timer 7; 4 DISABLED ignored); stubs 223 items (D-037); stray variant.rs edit discarded (D-049) | ci-logs/ci-run-p2w1-LB.log |
+| RE1 | RULEBOOK 1.1 edit from docs/phase2/rulebook-1.1-changes.md | haiku/low | done 06e250c (20/20 items) | RULEBOOK.md |
 | R01–R11 | reviews (R01 file+lock+cdl; R02/R03 file_posix halves; R04 file_capacity+platform; R05 getopt+small headers; R06/R07 transmission.h halves; R08 block_info+fpm+timers; R09–R11 tests) | haiku/low | all done: verdicts in docs/phase2/w1-reviews/; sign-off: lock_file, cdl_test, block_info, timer, version, history, interned_string, block_info_test, values_test, history_test, peer_msgs_test; rest reject → RF pass | docs/phase2/w1-reviews/Rnn.md |
 
 ## Status (latest)

@@ -33,3 +33,5 @@ R04 review file_capacity+platform,reviewer,haiku,low,915,255362,33,5.6,reject x2
 R05 review getopt+version+history+lru_cache+observable+interned_string,reviewer,haiku,low,817,263328,45,7.1,3 sign-off; 3 reject (2 wrong-behaviour: printf/bprint ordering -> D-045; lru_cache erase const -> D-047b),
 R08 review block_info+fpm+timer+utils_ev+timer_ev,reviewer,haiku,low,930,270729,36,7.2,2 sign-off; 3 reject (1 wrong-behaviour: Q3 this_ptr SB invalidation -> D-046),
 BFA build-fix LA (7 modules + 4 tests),build-fix,haiku,low,4528,177919,67,5.3,"CI PASSED; CopyTest 1, ConfigDirLockTest 7, GetoptTest 20, UtilsTest 14; 218 pass crate-wide; file stub removed; 8746df8",
+RE1 RULEBOOK 1.1 edit,rulebook-edit,haiku,low,0,117508,17,2.6,06e250c; 20/20 items,
+BFB build-fix LB (6 modules + 3 tests + D-037 stubs),build-fix,haiku,low,4076,234389,92,11.5,"CI PASSED (isolated copy); BlockInfo 9, FilePieceMap 5, Timer 7 (+4 ignored); 239 pass; stubs 25->223 items; 1588ba3",
