@@ -57,3 +57,16 @@ Note on DEV web.023 (BFA): the `curl_thread_id` `OnceLock` is unchanged; it is s
 Counts: R16 1 (applied 1); R17 16 (applied 14, partial 2: R-1, R-2; not applied 0); R09 3 (applied/already conforms 1, deferred to SH2 1, not applied 1).
 
 CI result: not PASSED (line-check of another worker's `ip_cache.rs`; count-unsafe not reached). pass-compare: 256/256 of the expected cases pass, 0 failed.
+
+## RF3a-3
+
+Residuals of `VR3a-1.md` (web.rs, web_test.rs). DEV web.026 plus CORRECTION lines for web.010/017/023/024.
+
+- R-1 (two live whole-object `&mut` across threads): **done**. startShutdown, fetch, is_idle, deadline, deadline_exists, deadline_reached, get_easy, shared, remove_task, timeout_task, initEasy and `Task::new` are associated `unsafe fn` taking `*mut Impl` / `*const Impl` (field place expressions only, shared state under `tasks_mutex_` or atomics as upstream). `tr_web` holds a raw `*mut Impl` (no `Box<Impl>`); its methods forward the pointer. `Drop for Impl` became `Impl::destructor(this)` (shutdown, join, free), called from the new `Drop for tr_web`, so no `&mut Impl` is held across `join()`. web_test.rs needed no change for this.
+- R-2 (spawner writes a field after spawn): **done**. The JoinHandle sits in a separate heap cell; `curl_thread` (raw pointer to it) is written before spawn, and the handle is stored through the cell. The constructor returns the raw pointer; the `Box::from_raw` reclaim is gone (the Box<Self> retag open item no longer exists). The mutex Box retag note: `tasks_mutex_` is still a Box field that is only read; leave to the §12 Miri item.
+- Low 1, drop outside the lock (remove_task): **done by logging** (CORRECTION web.017 states the lock-release point).
+- Low 2, item 36 order at the `static ver` (`CURLVERSION_NOW`): **done** (const and tag above the SAFETY line; count-unsafe has no MISSING).
+- Low 3, stale gap tag at `web_test.rs:139`: **done** (tag removed, test body unchanged, helper-thread sink from SH2 applies).
+- Mutex Box retag note, Miri §12: **not done** (noted in VR3a-1 as not a verdict item; COORD/Miri).
+
+Verification: line-check web.rs OK. `scripts/ci.sh` (`ci-logs/ci-run-p2w3-RF3a-3.log`): final line `CI PASSED`. `cargo test -p libtransmission -- --test-threads=1` (`ci-logs/cargo-test-p2w3-RF3a-3.log`): 384 passed, 0 failed, 7 ignored. pass-compare (`ci-logs/pass-compare-p2w3-RF3a-3.txt`): 256 passed, 0 failed, 18 missing (dht 12, watchdir 6, excluded modules), 5 extra: 256/256.

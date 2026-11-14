@@ -323,7 +323,8 @@ pub trait tr_web__Mediator {
 //| };
 #[repr(C)]
 pub struct tr_web {
-    impl_: Option<Box<tr_web__Impl>>,
+    // [deviation: web.026]
+    impl_: *mut tr_web__Impl,
 }
 //|
 //| void tr_sessionFetch(struct tr_session* session, tr_web::FetchOptions&& options);
@@ -641,7 +642,8 @@ impl Drop for easy_unique_ptr {
 //|         : mediator{ mediator_in }
 //|     {
 impl tr_web__Impl {
-pub fn new(mediator_in: &mut dyn tr_web__Mediator) -> Box<Self> {
+// [deviation: web.026]
+pub fn new(mediator_in: &mut dyn tr_web__Mediator) -> *mut Self {
 let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
     curl_verbose: tr_env_key_exists(c"TR_CURL_VERBOSE".as_ptr()),
     curl_ssl_verify: !tr_env_key_exists(c"TR_CURL_SSL_NO_VERIFY".as_ptr()),
@@ -653,8 +655,8 @@ let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
     curl_ca_bundle: Vec::new(),
     cookie_file: Vec::new(),
     user_agent: Vec::new(),
-    // [deviation: web.023]
-    curl_thread: None,
+    // [deviation: web.026]
+    curl_thread: Box::into_raw(Box::new(None)),
     // [deviation: web.023]
     curl_thread_id: std::sync::OnceLock::new(),
     deadline_: std::sync::atomic::AtomicI64::new(0),
@@ -767,19 +769,23 @@ unsafe { (*this_ptr).user_agent = ua.unwrap().to_vec(); }
 // SAFETY: this_ptr is the box leaked above; the guard is released when the constructor returns, as in upstream.
 let lock = unsafe { (*this_ptr).tasks_mutex_.lock() };
 //|         curl_thread = std::make_unique<std::thread>(&Impl::curlThreadFunc, this);
+// [deviation: web.026]
+// SAFETY: this_ptr is the box leaked above; the field is only read, and the cell it points to is never reached by the curl thread.
+let curl_thread_cell = unsafe { (*this_ptr).curl_thread };
 let this_send = AssertSend(this_ptr);
-// SAFETY: this_ptr is the box leaked above; the thread is joined in Drop before the Impl is freed, as in upstream.
-unsafe { (*this_ptr).curl_thread = Some(Box::new(std::thread::spawn(move || {
+// [deviation: web.026]
+// SAFETY: curl_thread_cell is the live cell allocated above, owned by this spawner until ~Impl; no Impl field is written after the spawn.
+unsafe { *curl_thread_cell = Some(std::thread::spawn(move || {
     let this_ptr = this_send.into_inner();
     // [deviation: web.023]
     // SAFETY: the Impl outlives its curl thread, which ~Impl joins; the id cell is written once, by this thread.
     let _ = unsafe { &(*this_ptr).curl_thread_id }.set(std::thread::current().id());
     // SAFETY: the Impl outlives its curl thread, which ~Impl joins.
     unsafe { tr_web__Impl::curlThreadFunc(this_ptr); }
-}))); }
+})); }
 //|     }
-// SAFETY: this_ptr was leaked above and is reclaimed exactly once, here, as the returned box.
-unsafe { Box::from_raw(this_ptr) }
+// [deviation: web.026]
+this_ptr
 } }
 //|
 //|     Impl(Impl&&) = delete;
@@ -793,20 +799,29 @@ unsafe { Box::from_raw(this_ptr) }
 //|
 //|     ~Impl()
 //|     {
-impl Drop for tr_web__Impl {
-    fn drop(&mut self) {
+impl tr_web__Impl {
+    // [deviation: web.026]
+    // SAFETY: this came from Impl::new and is destroyed exactly once, here; no whole-object reference is held while the curl thread runs.
+    pub unsafe fn destructor(this: *mut tr_web__Impl) {
 //|         startShutdown(0ms);
-self.startShutdown(milliseconds(0));
+// SAFETY: this is the live Impl (see the function note above).
+unsafe { tr_web__Impl::startShutdown(this, milliseconds(0)) };
 //|         curl_thread->join();
 // [deviation: web.010]
-self.curl_thread.take().unwrap().join().unwrap();
+// SAFETY: curl_thread is the cell allocated by Impl::new; the curl thread never reaches it.
+unsafe { (*(*this).curl_thread).take().unwrap().join().unwrap() };
 //|     }
+// [deviation: web.026]
+// SAFETY: the curl thread is joined, so nothing else touches the Impl or the cell; both were leaked by Impl::new and are reclaimed once.
+unsafe { drop(Box::from_raw((*this).curl_thread)); drop(Box::from_raw(this)); }
 } }
 //|
 //|     void startShutdown(std::chrono::milliseconds deadline)
 //|     {
 impl tr_web__Impl {
-    pub fn startShutdown(&mut self, deadline: milliseconds) {
+    // [deviation: web.026]
+    // SAFETY: this is the live Impl; only individual fields are accessed, shared ones under tasks_mutex_ as upstream.
+    pub unsafe fn startShutdown(this: *mut tr_web__Impl, deadline: milliseconds) {
 //|         // Set the deadline under the mutex.
 //|         // curlThreadFunc() tests the deadline to decide whether to sleep.
 //|         // An unsynchronized store could land between that test and the
@@ -814,50 +829,63 @@ impl tr_web__Impl {
 //|         {
 {
 //|             auto const lock = std::unique_lock{ tasks_mutex_ };
-let lock = self.tasks_mutex_.lock();
+// [deviation: web.026]
+// SAFETY: the mutex is boxed in the live Impl and only read; the guard does not borrow the whole Impl.
+let lock = unsafe { (*this).tasks_mutex_.lock() };
 //|             deadline_ = mediator.now() + std::chrono::duration_cast<std::chrono::seconds>(deadline).count();
-// SAFETY: the mediator outlives tr_web (upstream contract).
-self.deadline_.store(unsafe { (*self.mediator).now() } + duration_cast::<seconds>(deadline).count(), std::sync::atomic::Ordering::SeqCst);
+// SAFETY: the mediator outlives tr_web (upstream contract); deadline_ is an atomic.
+unsafe { (*this).deadline_.store((*(*this).mediator).now() + duration_cast::<seconds>(deadline).count(), std::sync::atomic::Ordering::SeqCst) };
 //|         }
 }
 //|         queued_tasks_cv_.notify_one();
-self.queued_tasks_cv_.notify_one();
+// SAFETY: this is the live Impl; the condvar synchronises internally.
+unsafe { (*this).queued_tasks_cv_.notify_one() };
 //|     }
 } }
 //|
 //|     void fetch(FetchOptions&& options)
 //|     {
 impl tr_web__Impl {
-    pub fn fetch(&mut self, options: tr_web__FetchOptions) {
+    // [deviation: web.026]
+    // SAFETY: this is the live Impl; only individual fields are accessed, shared ones under tasks_mutex_ as upstream.
+    pub unsafe fn fetch(this: *mut tr_web__Impl, options: tr_web__FetchOptions) {
 //|         auto const lock = std::unique_lock{ tasks_mutex_ };
 // [deviation: web.011]
-let mutex: *const shim::Mutex = &*self.tasks_mutex_;
-// SAFETY: mutex is the boxed mutex of self, which has a stable address and outlives the guard; the guard does not borrow self.
+// SAFETY: the mutex is boxed in the live Impl and only read.
+let mutex: *const shim::Mutex = unsafe { &*(*this).tasks_mutex_ };
+// SAFETY: mutex is the boxed mutex of the Impl, which has a stable address and outlives the guard; the guard does not borrow the Impl.
 let lock = unsafe { (*mutex).lock() };
 //|
 //|         if (deadline_exists()) // no new tasks once shutdown has begun
 //|         {
-if self.deadline_exists() {
+// SAFETY: this is the live Impl (see the function note above).
+if unsafe { tr_web__Impl::deadline_exists(this) } {
 //|             return;
 return;
 //|         }
 }
 //|
 //|         queued_tasks_.emplace_back(*this, std::move(options));
-let task = tr_web__Impl__Task::new(self, options);
-self.queued_tasks_.push_back(task);
+// SAFETY: this is the live Impl and tasks_mutex_ is held.
+let task = unsafe { tr_web__Impl__Task::new(this, options) };
+// SAFETY: this is the live Impl and tasks_mutex_ is held, which guards queued_tasks_.
+unsafe { (*this).queued_tasks_.push_back(task) };
 //|         queued_tasks_cv_.notify_one();
-self.queued_tasks_cv_.notify_one();
+// SAFETY: this is the live Impl; the condvar synchronises internally.
+unsafe { (*this).queued_tasks_cv_.notify_one() };
 //|     }
 } }
 //|
 //|     [[nodiscard]] bool is_idle() const noexcept
 //|     {
 impl tr_web__Impl {
-    pub fn is_idle(&self) -> bool {
+    // [deviation: web.026]
+    // SAFETY: this is the live Impl; only the two list fields are read.
+    pub unsafe fn is_idle(this: *const tr_web__Impl) -> bool {
 //|         return std::empty(queued_tasks_) && std::empty(running_tasks_);
 // [upstream-bug: UB-web-002]
-return self.queued_tasks_.is_empty() && self.running_tasks_.is_empty();
+// SAFETY: this is the live Impl (see the function note above).
+return unsafe { (*this).queued_tasks_.is_empty() && (*this).running_tasks_.is_empty() };
 //|     }
 } }
 //|
@@ -870,14 +898,16 @@ return self.queued_tasks_.is_empty() && self.running_tasks_.is_empty();
 //|             , options_{ std::move(options_in) }
 //|         {
 impl tr_web__Impl__Task {
-pub fn new(impl_in: &mut tr_web__Impl, options_in: tr_web__FetchOptions) -> Self {
-let mut this = Self { r#impl: impl_in as *mut tr_web__Impl, response: tr_web__FetchResponse::new(), options_: options_in, easy_: std::ptr::null_mut() };
+// [deviation: web.026]
+// SAFETY: impl_in is the live Impl constructing this task; only individual fields are accessed through it.
+pub unsafe fn new(impl_in: *mut tr_web__Impl, options_in: tr_web__FetchOptions) -> Self {
+let mut this = Self { r#impl: impl_in, response: tr_web__FetchResponse::new(), options_: options_in, easy_: std::ptr::null_mut() };
 //|             auto const parsed = tr_urlParse(options_.url);
 let parsed = tr_urlParse(&this.options_.url);
 //|             easy_ = parsed ? impl.get_easy(parsed->host) : nullptr;
 if parsed.is_some() {
     // SAFETY: impl is the live Impl constructing this task; the host view points into options_.url, which this task owns.
-    this.easy_ = unsafe { (*this.r#impl).get_easy(&*parsed.as_ref().unwrap().host) };
+    this.easy_ = unsafe { tr_web__Impl::get_easy(this.r#impl, &*parsed.as_ref().unwrap().host) };
 } else {
     this.easy_ = std::ptr::null_mut();
 }
@@ -1174,9 +1204,9 @@ pub struct tr_web__Impl__Task {
 impl tr_web__Impl {
     pub fn get_curl_version() -> u32 {
 //|         static auto const ver = curl_version_info(CURLVERSION_NOW)->version_num;
-// SAFETY: curl_version_info returns a pointer to static data valid for the program's lifetime; libcurl contract.
 // [deviation: web.021]
 const CURLVERSION_NOW: CURLversion = CURLVERSION_ELEVENTH;
+// SAFETY: curl_version_info returns a pointer to static data valid for the program's lifetime; libcurl contract.
 static ver: Global<u32> = Global::new(|| unsafe { (*curl_version_info(CURLVERSION_NOW)).version_num });
 //|         return ver;
 // SAFETY: the Global is initialised once and only read afterwards.
@@ -1255,42 +1285,50 @@ impl tr_web__Impl {
 //|     [[nodiscard]] auto deadline() const
 //|     {
 impl tr_web__Impl {
-    pub fn deadline(&self) -> i64 {
+    // [deviation: web.026]
+    // SAFETY: this is the live Impl; deadline_ is an atomic.
+    pub unsafe fn deadline(this: *const tr_web__Impl) -> i64 {
 //|         return deadline_.load();
-return self.deadline_.load(std::sync::atomic::Ordering::SeqCst);
+return (*this).deadline_.load(std::sync::atomic::Ordering::SeqCst);
 //|     }
 } }
 //|
 //|     [[nodiscard]] bool deadline_exists() const
 //|     {
 impl tr_web__Impl {
-    pub fn deadline_exists(&self) -> bool {
+    // [deviation: web.026]
+    // SAFETY: this is the live Impl; deadline_ is an atomic.
+    pub unsafe fn deadline_exists(this: *const tr_web__Impl) -> bool {
 //|         return deadline() != time_t{};
-return self.deadline() != 0i64;
+return tr_web__Impl::deadline(this) != 0i64;
 //|     }
 } }
 //|
 //|     [[nodiscard]] bool deadline_reached() const
 //|     {
 impl tr_web__Impl {
-    pub fn deadline_reached(&self) -> bool {
+    // [deviation: web.026]
+    // SAFETY: this is the live Impl; deadline_ is an atomic and mediator is only read.
+    pub unsafe fn deadline_reached(this: *const tr_web__Impl) -> bool {
 //|         return deadline_exists() && deadline() <= mediator.now();
 // SAFETY: the mediator outlives tr_web (upstream contract).
-return self.deadline_exists() && self.deadline() <= unsafe { (*self.mediator).now() };
+return tr_web__Impl::deadline_exists(this) && tr_web__Impl::deadline(this) <= unsafe { (*(*this).mediator).now() };
 //|     }
 } }
 //|
 //|     [[nodiscard]] CURL* get_easy(std::string_view host)
 //|     {
 impl tr_web__Impl {
-    pub fn get_easy(&mut self, host: &[u8]) -> *mut CURL {
+    // [deviation: web.026]
+    // SAFETY: this is the live Impl; only the easy_pool_ field is accessed.
+    pub unsafe fn get_easy(this: *mut tr_web__Impl, host: &[u8]) -> *mut CURL {
 //|         CURL* easy = nullptr;
 let mut easy: *mut CURL = std::ptr::null_mut();
 //|
 //|         if (auto iter = easy_pool_.find(host); iter != std::end(easy_pool_) && !std::empty(iter->second))
 //|         {
 {
-let mut iter = self.easy_pool_.get_mut(host);
+let mut iter = (*this).easy_pool_.get_mut(host);
 if iter.is_some() && !iter.as_ref().unwrap().is_empty() {
 //|             easy = iter->second.top().release();
 easy = iter.as_mut().unwrap().last_mut().unwrap().release();
@@ -1456,15 +1494,17 @@ return 0;
 //|     void initEasy(Task& task)
 //|     {
 impl tr_web__Impl {
-    pub fn initEasy(&mut self, task: &mut tr_web__Impl__Task) {
+    // [deviation: web.026]
+    // SAFETY: this is the live Impl, used on the curl thread; only individual fields are accessed, all written before the thread was spawned.
+    pub unsafe fn initEasy(this: *mut tr_web__Impl, task: &mut tr_web__Impl__Task) {
 //|         TR_ASSERT(std::this_thread::get_id() == curl_thread->get_id());
-TR_ASSERT!(std::thread::current().id() == self.curl_thread_id.get().copied().unwrap());
+TR_ASSERT!(std::thread::current().id() == (*this).curl_thread_id.get().copied().unwrap());
 //|         auto* const e = task.easy();
 let e = task.easy();
 //|
 //|         (void)curl_easy_setopt(e, CURLOPT_SHARE, shared());
 // SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_SHARE, self.shared()) };
+let _ = unsafe { curl_easy_setopt(e, CURLOPT_SHARE, tr_web__Impl::shared(this)) };
 //|         (void)curl_easy_setopt(e, CURLOPT_DNS_CACHE_TIMEOUT, DnsCacheTimeoutSecs);
 // SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
 let _ = unsafe { curl_easy_setopt(e, CURLOPT_DNS_CACHE_TIMEOUT, tr_web__Impl::DnsCacheTimeoutSecs) };
@@ -1499,7 +1539,7 @@ let _ = unsafe { curl_easy_setopt(e, CURLOPT_SOCKOPTDATA, &mut *task as *mut tr_
 //|
 //|         if (!curl_ssl_verify)
 //|         {
-if !self.curl_ssl_verify {
+if !(*this).curl_ssl_verify {
 //|             (void)curl_easy_setopt(e, CURLOPT_CAINFO, nullptr);
 // SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
 let _ = unsafe { curl_easy_setopt(e, CURLOPT_CAINFO, std::ptr::null::<std::ffi::c_char>()) };
@@ -1519,10 +1559,10 @@ let _ = unsafe { curl_easy_setopt(e, CURLOPT_SSL_VERIFYPEER, 0i64) };
 //|         }
 //|         else if (!std::empty(curl_ca_bundle))
 //|         {
-} else if !self.curl_ca_bundle.is_empty() {
+} else if !(*this).curl_ca_bundle.is_empty() {
 //|             (void)curl_easy_setopt(e, CURLOPT_CAINFO, curl_ca_bundle.c_str());
 // SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_CAINFO, shim::c_str(&self.curl_ca_bundle).as_ptr()) };
+let _ = unsafe { curl_easy_setopt(e, CURLOPT_CAINFO, shim::c_str(&(*this).curl_ca_bundle).as_ptr()) };
 //|         }
 //|         else
 //|         {
@@ -1537,7 +1577,7 @@ let _ = unsafe { curl_easy_setopt(e, CURLOPT_CAINFO, shim::c_str(&self.curl_ca_b
 //|
 //|         if (!curl_proxy_ssl_verify)
 //|         {
-if !self.curl_proxy_ssl_verify {
+if !(*this).curl_proxy_ssl_verify {
 //| #if LIBCURL_VERSION_NUM >= 0x073400 /* 7.52.0 */
 // [no-equivalent: preprocessor directive]
 //|             (void)curl_easy_setopt(e, CURLOPT_PROXY_SSL_VERIFYHOST, 0L);
@@ -1551,12 +1591,12 @@ let _ = unsafe { curl_easy_setopt(e, CURLOPT_PROXY_SSL_VERIFYPEER, 0i64) };
 //|         }
 //|         else if (!std::empty(curl_ca_bundle))
 //|         {
-} else if !self.curl_ca_bundle.is_empty() {
+} else if !(*this).curl_ca_bundle.is_empty() {
 //| #if LIBCURL_VERSION_NUM >= 0x073400 /* 7.52.0 */
 // [no-equivalent: preprocessor directive]
 //|             (void)curl_easy_setopt(e, CURLOPT_PROXY_CAINFO, curl_ca_bundle.c_str());
 // SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_PROXY_CAINFO, shim::c_str(&self.curl_ca_bundle).as_ptr()) };
+let _ = unsafe { curl_easy_setopt(e, CURLOPT_PROXY_CAINFO, shim::c_str(&(*this).curl_ca_bundle).as_ptr()) };
 //| #endif
 // [no-equivalent: preprocessor directive]
 //|         }
@@ -1565,7 +1605,7 @@ let _ = unsafe { curl_easy_setopt(e, CURLOPT_PROXY_CAINFO, shim::c_str(&self.cur
 //|         if (auto const& ua = user_agent; !std::empty(ua))
 //|         {
 {
-let ua = &self.user_agent;
+let ua = &(*this).user_agent;
 if !ua.is_empty() {
 //|             (void)curl_easy_setopt(e, CURLOPT_USERAGENT, ua.c_str());
 // SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
@@ -1581,7 +1621,7 @@ let _ = unsafe { curl_easy_setopt(e, CURLOPT_TIMEOUT, task.timeoutSecs().count()
 let _ = unsafe { curl_easy_setopt(e, CURLOPT_URL, shim::c_str(task.url()).as_ptr()) };
 //|         (void)curl_easy_setopt(e, CURLOPT_VERBOSE, curl_verbose ? 1L : 0L);
 // SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_VERBOSE, if self.curl_verbose { 1i64 } else { 0i64 }) };
+let _ = unsafe { curl_easy_setopt(e, CURLOPT_VERBOSE, if (*this).curl_verbose { 1i64 } else { 0i64 }) };
 //|         (void)curl_easy_setopt(e, CURLOPT_WRITEDATA, &task);
 // SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
 let _ = unsafe { curl_easy_setopt(e, CURLOPT_WRITEDATA, &mut *task as *mut tr_web__Impl__Task as *mut std::ffi::c_void) };
@@ -1614,7 +1654,7 @@ let _ = unsafe { curl_easy_setopt(e, CURLOPT_COOKIE, shim::c_str(cookies.as_ref(
 //|         if (auto const& file = cookie_file; !std::empty(file))
 //|         {
 {
-let file = &self.cookie_file;
+let file = &(*this).cookie_file;
 if !file.is_empty() {
 //|             (void)curl_easy_setopt(e, CURLOPT_COOKIEFILE, file.c_str());
 // SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
@@ -1626,7 +1666,7 @@ let _ = unsafe { curl_easy_setopt(e, CURLOPT_COOKIEFILE, shim::c_str(file).as_pt
 //|         {
 {
 // SAFETY: the mediator outlives tr_web (upstream contract).
-let proxy_url = unsafe { (*self.mediator).proxyUrl() };
+let proxy_url = unsafe { (*(*this).mediator).proxyUrl() };
 if proxy_url.is_some() {
 //|             (void)curl_easy_setopt(e, CURLOPT_PROXY, proxy_url->c_str());
 // SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
@@ -1668,7 +1708,7 @@ let _ = unsafe { curl_easy_setopt(e, CURLOPT_RANGE, shim::c_str(&str).as_ptr()) 
 //|
 //|         if (curl_avoid_http2)
 //|         {
-if self.curl_avoid_http2 {
+if (*this).curl_avoid_http2 {
 //|             (void)curl_easy_setopt(e, CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_1_1);
 // [upstream-bug: UB-web-001]
 // SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
@@ -1746,30 +1786,33 @@ it = it.wrapping_add(1);
 //|     {
 impl tr_web__Impl {
     // [deviation: web.017]
-    pub fn remove_task(&mut self, task: *const tr_web__Impl__Task) -> Option<tr_web__Impl__Task> {
+    // [deviation: web.026]
+    // SAFETY: this is the live Impl; only individual fields are accessed, the task lists under tasks_mutex_.
+    pub unsafe fn remove_task(this: *mut tr_web__Impl, task: *const tr_web__Impl__Task) -> Option<tr_web__Impl__Task> {
 //|         auto const lock = std::unique_lock{ tasks_mutex_ };
-let lock = self.tasks_mutex_.lock();
+// SAFETY: the mutex is boxed in the live Impl and only read; the guard does not borrow the whole Impl.
+let lock = unsafe { (*this).tasks_mutex_.lock() };
 //|
 //|         auto const iter = std::find(std::begin(running_tasks_), std::end(running_tasks_), task);
 // SAFETY: task points into running_tasks_ or is a live task of the caller; it is not freed before the comparison ends.
-let iter = self.running_tasks_.iter().position(|e| e.operator_eq(unsafe { &*task })).unwrap_or(self.running_tasks_.len());
+let iter = (*this).running_tasks_.iter().position(|e| e.operator_eq(unsafe { &*task })).unwrap_or((*this).running_tasks_.len());
 //|         TR_ASSERT(iter != std::end(running_tasks_));
-TR_ASSERT!(iter != self.running_tasks_.len());
+TR_ASSERT!(iter != (*this).running_tasks_.len());
 //|         if (iter == std::end(running_tasks_))
 //|         {
-if iter == self.running_tasks_.len() {
+if iter == (*this).running_tasks_.len() {
 //|             return;
 return None;
 //|         }
 }
 //|
 //|         iter->done();
-self.running_tasks_.iter_mut().nth(iter).unwrap().done();
+(*this).running_tasks_.iter_mut().nth(iter).unwrap().done();
 //|         running_tasks_.erase(iter);
 // [gap: stl list erase; the node at position iter is split off, dropped and the rest re-appended]
-let mut tail = self.running_tasks_.split_off(iter);
+let mut tail = (*this).running_tasks_.split_off(iter);
 let removed = tail.pop_front();
-self.running_tasks_.append(&mut tail);
+(*this).running_tasks_.append(&mut tail);
 return removed;
 //|     }
 } }
@@ -1778,7 +1821,9 @@ return removed;
 //|     {
 impl tr_web__Impl {
     // [deviation: web.017]
-    pub fn timeout_task(&mut self, task: *mut tr_web__Impl__Task) -> Option<tr_web__Impl__Task> {
+    // [deviation: web.026]
+    // SAFETY: this is the live Impl and task a live task of running_tasks_.
+    pub unsafe fn timeout_task(this: *mut tr_web__Impl, task: *mut tr_web__Impl__Task) -> Option<tr_web__Impl__Task> {
 //|         task.response.status = 408; // request timed out
 // SAFETY: task points to a live task in running_tasks_.
 unsafe { (*task).response.status = 408; } // request timed out
@@ -1786,7 +1831,7 @@ unsafe { (*task).response.status = 408; } // request timed out
 // SAFETY: task points to a live task in running_tasks_.
 unsafe { (*task).response.did_timeout = true; }
 //|         remove_task(task);
-return self.remove_task(task);
+return tr_web__Impl::remove_task(this, task);
 //|     }
 } }
 //|
@@ -1809,7 +1854,7 @@ loop {
 //|             if (deadline_reached())
 //|             {
 // SAFETY: this is the live Impl (see the function note above).
-if unsafe { (*this).deadline_reached() } {
+if unsafe { tr_web__Impl::deadline_reached(this) } {
 //|                 while (!std::empty(running_tasks_))
 //|                 {
 // [upstream-bug: UB-web-002]
@@ -1824,7 +1869,7 @@ let task: *mut tr_web__Impl__Task = unsafe { (*this).running_tasks_.front_mut().
 unsafe { curl_multi_remove_handle(multi.get(), (*task).easy()) };
 //|                     timeout_task(task);
 // SAFETY: this is the live Impl; the removed task is dropped after the borrow of the Impl ends.
-let removed = unsafe { (*this).timeout_task(task) };
+let removed = unsafe { tr_web__Impl::timeout_task(this, task) };
 drop(removed);
 //|                 }
 }
@@ -1845,7 +1890,7 @@ if lock.owns_lock() {
 let stop_waiting = || {
 //|                     return !is_idle() || deadline_exists();
 // SAFETY: this is the live Impl and the lock is held, so the task lists do not change.
-return unsafe { !(*this).is_idle() || (*this).deadline_exists() };
+return unsafe { !tr_web__Impl::is_idle(this) || tr_web__Impl::deadline_exists(this) };
 //|                 };
 };
 //|
@@ -1867,7 +1912,7 @@ unsafe { (*this).queued_tasks_cv_.wait_for(&mut lock, IdleUpkeepInterval, stop_w
 //|                 if (deadline_exists() && is_idle())
 //|                 {
 // SAFETY: this is the live Impl and the lock is held.
-if unsafe { (*this).deadline_exists() && (*this).is_idle() } {
+if unsafe { tr_web__Impl::deadline_exists(this) && tr_web__Impl::is_idle(this) } {
 //|                     break;
 break;
 //|                 }
@@ -1890,7 +1935,7 @@ while i < unsafe { (*queued).len() } {
     let task: *mut tr_web__Impl__Task = unsafe { (*queued).iter_mut().nth(i).unwrap() as *mut tr_web__Impl__Task };
 //|                         initEasy(task);
     // SAFETY: this is the live Impl and task is a live element of its queue, which initEasy leaves in place.
-    unsafe { (*this).initEasy(&mut *task) };
+    unsafe { tr_web__Impl::initEasy(this, &mut *task) };
 //|                         curl_multi_add_handle(multi.get(), task.easy());
     // SAFETY: multi is a live multi handle and task.easy() a live easy handle initialised above; libcurl contract.
     unsafe { curl_multi_add_handle(multi.get(), (*task).easy()) };
@@ -2009,7 +2054,7 @@ unsafe { (*task).response.primary_ip = cstr_to_sv(primary_ip).to_vec(); }
 unsafe { curl_multi_remove_handle(multi.get(), e) };
 //|                     remove_task(*task);
 // SAFETY: this is the live Impl; the removed task is dropped after the borrow of the Impl ends.
-let removed = unsafe { (*this).remove_task(task) };
+let removed = unsafe { tr_web__Impl::remove_task(this, task) };
 drop(removed);
 //|                 }
 }
@@ -2039,9 +2084,11 @@ drop(removed);
 //|     CURLSH* shared()
 //|     {
 impl tr_web__Impl {
-    pub fn shared(&mut self) -> *mut CURLSH {
+    // [deviation: web.026]
+    // SAFETY: this is the live Impl; only the curlsh_ field is read.
+    pub unsafe fn shared(this: *mut tr_web__Impl) -> *mut CURLSH {
 //|         return curlsh_.get();
-return self.curlsh_.get();
+return (*this).curlsh_.get();
 //|     }
 } }
 //|
@@ -2053,7 +2100,8 @@ impl tr_web__Impl {
 //|         // https://github.com/transmission/transmission/issues/5199
 //|
 //|         auto* const sh = shared();
-let sh = self.shared();
+// SAFETY: self is the live Impl, not yet shared with any thread.
+let sh = unsafe { tr_web__Impl::shared(self) };
 //|         curl_share_setopt(sh, CURLSHOPT_SHARE, CURL_LOCK_DATA_COOKIE);
 // SAFETY: sh is the live share handle owned by curlsh_; libcurl contract.
 unsafe { curl_share_setopt(sh, CURLSHOPT_SHARE, CURL_LOCK_DATA_COOKIE as i32) };
@@ -2099,7 +2147,8 @@ pub struct tr_web__Impl {
     pub easy_pool_: std::collections::BTreeMap<Vec<u8>, Vec<curl_helpers::easy_unique_ptr>>,
     pub curlsh_: curl_helpers::shared_unique_ptr,
     pub deadline_: std::sync::atomic::AtomicI64,
-    pub curl_thread: Option<Box<std::thread::JoinHandle<()>>>,
+    // [deviation: web.026]
+    pub curl_thread: *mut Option<std::thread::JoinHandle<()>>,
     // [deviation: web.023]
     pub curl_thread_id: std::sync::OnceLock<std::thread::ThreadId>,
     pub user_agent: Vec<u8>,
@@ -2117,7 +2166,7 @@ pub struct tr_web__Impl {
 //| {
 impl tr_web {
     fn new(mediator: &mut dyn tr_web__Mediator) -> Self {
-let mut this = Self { impl_: Some(tr_web__Impl::new(mediator)) };
+let mut this = Self { impl_: tr_web__Impl::new(mediator) };
 //| }
 this
 } }
@@ -2125,7 +2174,13 @@ this
 //| // ~Impl() itself starts an immediate shutdown before joining the curl
 //| // thread, so there's nothing to do here beyond destroying the members
 //| tr_web::~tr_web() = default;
-// [no-equivalent: destructor is implicit]
+// [deviation: web.026]
+impl Drop for tr_web {
+    fn drop(&mut self) {
+        // SAFETY: impl_ came from Impl::new and is destroyed exactly once, here; tr_web holds no reference into it.
+        unsafe { tr_web__Impl::destructor(self.impl_) };
+    }
+}
 //|
 //| std::unique_ptr<tr_web> tr_web::create(Mediator& mediator)
 //| {
@@ -2141,7 +2196,8 @@ return Some(Box::new(tr_web::new(mediator)));
 impl tr_web {
     pub fn fetch(&mut self, options: tr_web__FetchOptions) {
 //|     impl_->fetch(std::move(options));
-self.impl_.as_mut().unwrap().fetch(options);
+// SAFETY: impl_ is the live Impl owned by this tr_web; no whole-object reference to it exists.
+unsafe { tr_web__Impl::fetch(self.impl_, options) };
 //| }
 } }
 //|
@@ -2150,7 +2206,8 @@ self.impl_.as_mut().unwrap().fetch(options);
 impl tr_web {
     pub fn startShutdown(&mut self, deadline: milliseconds) {
 //|     impl_->startShutdown(deadline);
-self.impl_.as_mut().unwrap().startShutdown(deadline);
+// SAFETY: impl_ is the live Impl owned by this tr_web; no whole-object reference to it exists.
+unsafe { tr_web__Impl::startShutdown(self.impl_, deadline) };
 //| }
 } }
 //|
@@ -2159,6 +2216,7 @@ self.impl_.as_mut().unwrap().startShutdown(deadline);
 impl tr_web {
     pub fn is_idle(&self) -> bool {
 //|     return impl_->is_idle();
-return self.impl_.as_ref().unwrap().is_idle();
+// SAFETY: impl_ is the live Impl owned by this tr_web; no whole-object reference to it exists.
+return unsafe { tr_web__Impl::is_idle(self.impl_) };
 //| }
 } }

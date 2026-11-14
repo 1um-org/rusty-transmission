@@ -136,7 +136,7 @@ TEST_F!(WebTest, destroyWhileIdleDoesNotHang, |this| {
                     // [deviation: web_test.002]
                     let mut web = tr_web::create(&mut mediator);
 //|                 EXPECT_TRUE(web->is_idle());
-                    EXPECT_TRUE!(web.as_ref().unwrap().is_idle()); // [gap: EXPECT on a helper thread; shim failure list is thread-local]
+                    EXPECT_TRUE!(web.as_ref().unwrap().is_idle());
 //|                 ++n_done;
                     n_done.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
 //|             }
