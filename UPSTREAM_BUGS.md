@@ -36,3 +36,12 @@ Append-only list of bugs or undefined-behaviour sites found in upstream Transmis
 - why-bug: The moved-from tr_strbuf is not re-terminated, so its c_str() may not be NUL-terminated and strlen(c_str()) != size().
 - translated-as: faithful behaviour (Rust move; the moved-from value is unusable)
 - status: open
+
+## UB-tr_arc4-001
+- upstream: libtransmission/tr-arc4.h:45
+- rust: crates/libtransmission/src/tr_arc4.rs   (anchor: `// [upstream-bug: UB-tr_arc4-001]`)
+- kind: ub-integer
+- what: `init()` computes `i % key_length` with no check that key_length is non-zero, and reads `key` through a byte pointer at that index.
+- why-bug: With key_length == 0 the modulo is a division by zero (undefined behaviour in C++); with a too-short key the read is out of bounds. Callers are not checked here.
+- translated-as: panics
+- status: open
