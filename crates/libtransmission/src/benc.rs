@@ -145,28 +145,23 @@ pub struct Handler__Context {
 // [no-equivalent: destructor is implicit]
 //|
 //|     virtual bool Int64(int64_t, Context const& context) = 0;
-// [no-equivalent: pure virtual declaration; see trait Handler__virtual below]
+// [no-equivalent: pure virtual declaration; see trait Handler below]
 //|     virtual bool String(std::string_view, Context const& context) = 0;
-// [no-equivalent: pure virtual declaration; see trait Handler__virtual below]
+// [no-equivalent: pure virtual declaration; see trait Handler below]
 //|
 //|     virtual bool StartDict(Context const& context) = 0;
-// [no-equivalent: pure virtual declaration; see trait Handler__virtual below]
+// [no-equivalent: pure virtual declaration; see trait Handler below]
 //|     virtual bool Key(std::string_view, Context const& context) = 0;
-// [no-equivalent: pure virtual declaration; see trait Handler__virtual below]
+// [no-equivalent: pure virtual declaration; see trait Handler below]
 //|     virtual bool EndDict(Context const& context) = 0;
-// [no-equivalent: pure virtual declaration; see trait Handler__virtual below]
+// [no-equivalent: pure virtual declaration; see trait Handler below]
 //|
 //|     virtual bool StartArray(Context const& context) = 0;
-// [no-equivalent: pure virtual declaration; see trait Handler__virtual below]
+// [no-equivalent: pure virtual declaration; see trait Handler below]
 //|     virtual bool EndArray(Context const& context) = 0;
-// [no-equivalent: pure virtual declaration; see trait Handler__virtual below]
+// [no-equivalent: pure virtual declaration; see trait Handler below]
 //| };
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-pub struct Handler;
-pub trait Handler__virtual {
-    fn base(&self) -> &Handler;
-    fn base_mut(&mut self) -> &mut Handler;
+pub trait Handler {
     fn Int64(&mut self, _: i64, context: &Handler__Context) -> bool;
     fn String(&mut self, _: &[u8], context: &Handler__Context) -> bool;
     fn StartDict(&mut self, context: &Handler__Context) -> bool;
@@ -301,7 +296,7 @@ impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
 //|     [[nodiscard]] std::string path() const
 //|     {
 impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
-    fn path(&self) -> Vec<u8> {
+    pub(crate) fn path(&self) -> Vec<u8> {
 //|         auto ret = std::string{};
         let mut ret: Vec<u8> = Vec::new();
 //|         for (size_t i = 0; i <= depth(); ++i)
@@ -329,7 +324,7 @@ impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
 //|     [[nodiscard]] bool pathStartsWith(Args... args) const noexcept
 //|     {
 impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
-    fn pathStartsWith<Args: BasicHandler__Args>(&self, args: Args) -> bool {
+    pub(crate) fn pathStartsWith<Args: BasicHandler__Args>(&self, args: Args) -> bool {
 //|         auto i = 1U;
         let mut i: u32 = 1;
 //|         return (depth() >= sizeof...(args)) && ((key(i++) == args) && ...);
@@ -347,7 +342,7 @@ impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
 //|     [[nodiscard]] bool pathIs(Args... args) const noexcept
 //|     {
 impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
-    fn pathIs<Args: BasicHandler__Args>(&self, args: Args) -> bool {
+    pub(crate) fn pathIs<Args: BasicHandler__Args>(&self, args: Args) -> bool {
 //|         auto i = 1U;
         let mut i: u32 = 1;
 //|         return (depth() == sizeof...(args)) && ((key(i++) == args) && ...);
@@ -393,7 +388,6 @@ impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct BasicHandler<const MaxDepth: usize> {
-    pub base: Handler,
     depth_: usize,
     // [gap: stored string_view]
     keys_: [Option<*const [u8]>; MaxDepth],
@@ -401,7 +395,7 @@ pub struct BasicHandler<const MaxDepth: usize> {
 // [gap: implicit default constructor of BasicHandler]
 impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
     pub fn new() -> Self {
-        Self { base: Handler, depth_: 0, keys_: [None; MaxDepth] }
+        Self { depth_: 0, keys_: [None; MaxDepth] }
     }
 }
 impl<const MaxDepth: usize> Default for BasicHandler<MaxDepth> {
@@ -409,13 +403,7 @@ impl<const MaxDepth: usize> Default for BasicHandler<MaxDepth> {
         Self::new()
     }
 }
-impl<const MaxDepth: usize> Handler__virtual for BasicHandler<MaxDepth> {
-    fn base(&self) -> &Handler {
-        &self.base
-    }
-    fn base_mut(&mut self) -> &mut Handler {
-        &mut self.base
-    }
+impl<const MaxDepth: usize> Handler for BasicHandler<MaxDepth> {
     fn Int64(&mut self, a: i64, context: &Handler__Context) -> bool {
         BasicHandler::<MaxDepth>::Int64(self, a, context)
     }
@@ -486,11 +474,12 @@ BasicHandler__tuple_args!(A0 0, A1 1, A2 2, A3 3, A4 4);
 //|         Array,
 //|         Dict
 //|     };
-#[repr(u8)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum ParserStack__ParentType {
-    Array,
-    Dict,
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct ParserStack__ParentType(pub u8);
+impl ParserStack__ParentType {
+    pub const Array: ParserStack__ParentType = ParserStack__ParentType(0);
+    pub const Dict: ParserStack__ParentType = ParserStack__ParentType(ParserStack__ParentType::Array.0 + 1);
 }
 //|     struct Node
 //|     {
@@ -663,7 +652,7 @@ impl<const MaxDepth: usize> Default for ParserStack<MaxDepth> {
 pub fn parse<const MaxDepth: usize>(
     mut benc: &[u8],
     stack: &mut ParserStack<MaxDepth>,
-    handler: &mut dyn Handler__virtual,
+    handler: &mut dyn Handler,
     setme_end: Option<&mut *const c_char>,
     error: Option<&mut tr_error>,
 ) -> bool {

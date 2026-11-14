@@ -38,7 +38,7 @@ use std::io::Write;
 // [no-equivalent: replaced library small]
 //|
 //| #define LIBTRANSMISSION_VARIANT_MODULE
-// [no-equivalent: include restriction]
+// [no-equivalent: preprocessor directive]
 //|
 //| #include "libtransmission/benc.h"
 use crate::benc::*;
@@ -236,7 +236,6 @@ mod parse_helpers {
 impl MyHandler {
     pub fn new(top: *mut tr_variant, inplace: bool) -> Self {
         let mut this = Self {
-            base: benc::Handler,
             top_: top,
             inplace_: inplace,
             stack_: std::collections::VecDeque::new(),
@@ -462,19 +461,12 @@ impl MyHandler {
 #[repr(C)]
 #[derive(Debug)]
 pub struct MyHandler {
-    pub base: benc::Handler,
     pub top_: *mut tr_variant,
     pub inplace_: bool,
     pub stack_: std::collections::VecDeque<*mut tr_variant>,
     pub key_: Option<tr_quark>,
 }
-impl benc::Handler__virtual for MyHandler {
-    fn base(&self) -> &benc::Handler {
-        &self.base
-    }
-    fn base_mut(&mut self) -> &mut benc::Handler {
-        &mut self.base
-    }
+impl benc::Handler for MyHandler {
     fn Int64(&mut self, a: i64, context: &benc::Handler__Context) -> bool {
         MyHandler::Int64(self, a, context)
     }
@@ -508,6 +500,7 @@ impl benc::Handler__virtual for MyHandler {
 impl tr_variant_serde {
     pub(crate) fn parse_benc(&mut self, input: &[u8]) -> Option<tr_variant> {
 //|     using namespace parse_helpers;
+        // [no-equivalent: using-directive]
         use parse_helpers::*;
 //|     using Stack = transmission::benc::ParserStack<512>;
         type Stack = benc::ParserStack<512>;
@@ -558,8 +551,7 @@ pub fn sorted_entries(map: &tr_variant__Map) -> Vec<(&'static [u8], *const tr_va
 //|     for (auto const& [key, child] : map)
 //|     {
     // [gap: range-for over tr_variant::Map (class with begin()/end() over a vector of pairs); assumes Map::iter() yielding &(tr_quark, tr_variant)]
-    // [deviation: variant_benc.007]
-    for (key, child) in map.vec_.iter().map(|e| (&e.0, &e.1)) {
+    for (key, child) in map.iter() {
 //|         entries.emplace_back(tr_quark_get_string_view(key), &child);
         entries.push((tr_quark_get_string_view(*key), child as *const tr_variant));
 //|     }
@@ -690,12 +682,8 @@ impl BencWriter {
 impl BencWriter {
     fn write_string(&self, sv: &[u8]) {
 //|         fmt::format_to(fmt::appender(out_), "{:d}:{:s}", std::size(sv), sv);
-        // [deviation: variant_benc.003]
         // SAFETY: out_ points at the buffer owned by the caller of to_benc_string, which outlives the writer, as in upstream.
-        unsafe {
-            write!(&mut *self.out_, "{}:", sv.len()).unwrap();
-            (*self.out_).extend_from_slice(sv);
-        }
+        unsafe { bwrite!((*self.out_), "{}:{}", sv.len(), B(sv)); }
 //|     }
     }
 }
@@ -705,9 +693,8 @@ impl BencWriter {
 impl BencWriter {
     fn write_int(&self, val: i64) {
 //|         fmt::format_to(fmt::appender(out_), "i{:d}e", val);
-        // [deviation: variant_benc.004]
         // SAFETY: out_ points at the buffer owned by the caller of to_benc_string, which outlives the writer, as in upstream.
-        unsafe { write!(&mut *self.out_, "i{}e", val).unwrap(); }
+        unsafe { bwrite!((*self.out_), "i{}e", val); }
 //|     }
     }
 }
@@ -722,7 +709,10 @@ impl BencWriter {
         // [deviation: variant_benc.005]
         // [upstream-bug: UB-variant_benc-001]
         // SAFETY: buf is valid for writes of buf.len() bytes; format_to_n never writes more.
-        let out_ptr: *const u8 = unsafe { format_to_n(buf.as_mut_ptr(), buf.len(), format_args!("{:.6}", val)) }.out as *const u8;
+        let res = unsafe { format_to_n(buf.as_mut_ptr(), buf.len(), format_args!("{:.6}", val)) };
+        // upstream writes past the end of buf here (UB); Rust panics instead (RULEBOOK 3.1)
+        assert!(res.size <= buf.len(), "write_real: formatted double exceeds the 64-byte buffer");
+        let out_ptr: *const u8 = res.out as *const u8;
 //|         write_string({ std::data(buf), static_cast<size_t>(out_ptr - std::data(buf)) });
         // SAFETY: out_ptr and buf.as_ptr() point into the same array and the prefix between them was written above.
         self.write_string(unsafe { slice_from_raw_parts(buf.as_ptr(), out_ptr.offset_from(buf.as_ptr()) as usize) });
@@ -752,7 +742,7 @@ pub struct BencWriter {
 impl tr_variant__Visitor for BencWriter {
     type Output = ();
     fn operator_call(&mut self, value: &()) { BencWriter::operator_call(self, *value) }
-    fn operator_call__2(&mut self, value: &std_nullptr_t) { BencWriter::operator_call__2(self, ()) }
+    fn operator_call__2(&mut self, value: &shim::nullptr_t) { BencWriter::operator_call__2(self, ()) }
     fn operator_call__3(&mut self, value: &bool) { BencWriter::operator_call__3(self, *value) }
     fn operator_call__4(&mut self, value: &i64) { BencWriter::operator_call__4(self, *value) }
     fn operator_call__5(&mut self, value: &f64) { BencWriter::operator_call__5(self, *value) }
@@ -773,6 +763,7 @@ impl tr_variant__Visitor for BencWriter {
 impl tr_variant_serde {
     pub(crate) fn to_benc_string(var: &tr_variant) -> Vec<u8> {
 //|     using namespace to_string_helpers;
+        // [no-equivalent: using-directive]
         use to_string_helpers::*;
 //|
 //|     auto buf = OutBuf{};

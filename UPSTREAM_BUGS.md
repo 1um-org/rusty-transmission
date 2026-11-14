@@ -130,3 +130,4 @@ CORRECTION UB-tr_strbuf-001 | translated-as: faithful behaviour; the moved-from 
 - why-bug: two threads logging an OpenSSL error concurrently race on the plain bool (undefined behaviour in C++); the effect is a repeated, idempotent OPENSSL_init_crypto.
 - translated-as: faithful behaviour
 - status: open
+CORRECTION UB-variant_benc-001 | translated-as: panics (write_real asserts that the formatted double fits the 64-byte buffer; RULEBOOK 3.1: an out-of-bounds write is translated to the operation that panics)

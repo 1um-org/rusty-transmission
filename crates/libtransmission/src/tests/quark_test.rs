@@ -21,7 +21,6 @@ use crate::quark::*;
 use super::test_fixtures::*;
 //|
 //| using QuarkTest = ::libtransmission::test::TransmissionTest;
-// [deviation: quark_test.001]
 pub type QuarkTest = TransmissionTest;
 //|
 //| TEST_F(QuarkTest, allPredefinedKeysCanBeLookedUp)
@@ -37,7 +36,7 @@ TEST_F!(QuarkTest, allPredefinedKeysCanBeLookedUp, |this| {
 //|         ASSERT_TRUE(q.has_value());
     ASSERT_TRUE!(q.is_some());
 //|         assert(q.has_value());
-    assert!(q.is_some()); // [gap: std assert() macro from <cassert>]
+    debug_assert!(q.is_some());
 //|         EXPECT_EQ(i, *q);
     EXPECT_EQ!(i, q.unwrap());
 //|     }

@@ -175,3 +175,24 @@ DEV quark.001 | crates/libtransmission/src/quark.rs | 2960 | compile | libtransm
 DEV utils.018 | crates/libtransmission/src/utils.rs | 1692 | platform | libtransmission/utils.cc:789 | tr_net_init_mgr::instance (unique_ptr static) is destroyed at process exit in C++, which calls curl_global_cleanup; Rust statics are never dropped, so curl_global_cleanup is not called at exit
 DEV utils.019 | crates/libtransmission/src/utils.rs | 626 | platform | libtransmission/utils.cc:111 | std::cout.imbue / std::cerr.imbue dropped: Rust output (print!, eprint!, bprint!) does not use C++ stream locales
 CORRECTION log.008 | the parameter rebinding is only needed because name is later pointed at the local name_fallback; no other change
+CORRECTION variant.001 | try_emplace no longer forgets its argument (a by-value Val is dropped normally when the key exists); insert_or_assign does its own find and then try_emplace (key absent) or operator_assign (key present), moving the value through an Option so exactly one path consumes it (RF2, COORD ruling)
+WITHDRAWN variant.002 | superseded by variant.001 as corrected: the bit-copy with ManuallyDrop/ptr::read is removed
+WITHDRAWN variant_test.005 | rule-mandated in RULEBOOK 0.3 (std::nullptr_t is shim::nullptr_t); tag removed from the code
+WITHDRAWN variant_test.006 | rule-mandated in RULEBOOK 0.3 (std::nullptr_t is shim::nullptr_t); tag removed from the code
+WITHDRAWN variant_test.007 | rule-mandated in RULEBOOK 0.3 (std::nullptr_t is shim::nullptr_t); tag removed from the code
+WITHDRAWN variant_json.010 | rule-mandated in RULEBOOK 0.3 (std::nullptr_t is shim::nullptr_t); tag removed from the code
+WITHDRAWN variant_test.008 | rule-mandated (range-for over a translated container class uses the glue iter()/iter_mut() on tr_variant__Map); tag removed from the code
+WITHDRAWN variant_benc.007 | rule-mandated (range-for over tr_variant::Map uses the glue iter()); tag removed from the code
+WITHDRAWN variant_json.009 | rule-mandated (range-for over tr_variant::Map uses the glue iter()); tag removed from the code
+WITHDRAWN benc_test.001 | rule-mandated (R4.5: benc::Handler is a pure interface, so a trait named Handler with no base()/base_mut()); tag removed from the code
+WITHDRAWN variant_benc.003 | rule-mandated (D-031: fmt::format_to is bwrite!); tag removed from the code
+WITHDRAWN variant_benc.004 | rule-mandated (D-031: fmt::format_to is bwrite!); tag removed from the code
+CORRECTION serializer.001 | converter_storage<T> is now a shim::TypeMap (R4.6 generic static data members) and is no longer a deviation
+WITHDRAWN serializer.001 | rule-mandated in RULEBOOK 0.3 (generic static data members are a shim::TypeMap); tag removed from the code
+CORRECTION serializer.002 | fmt::print(stderr, ...) is now beprint! (rule-mandated); only the difference in the printed type name (std::any::type_name for typeid(T).name()) remains the deviation
+CORRECTION serializer.003 | fmt::print(stderr, ...) is now beprint! (rule-mandated); only the difference in the printed type name (std::any::type_name for typeid(T).name()) remains the deviation
+WITHDRAWN peer_mse.005 | rule-mandated in RULEBOOK 0.3 (a non-const-constructible constexpr global is a shim::Global); tag removed from the code
+WITHDRAWN peer_mse.006 | rule-mandated in RULEBOOK 0.3 (a non-const-constructible global is a shim::Global); tag removed from the code
+WITHDRAWN crypto_test.002 | rule-mandated (R4.6 tuple form for variadic calls); tag removed from the code
+WITHDRAWN crypto_test.004 | rule-mandated (R2.3 namespace flattening drops the qualifier); tag removed from the code
+WITHDRAWN quark_test.001 | rule-mandated (R2.3: ::libtransmission::test::X is the flattened alias); tag removed from the code

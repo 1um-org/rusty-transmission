@@ -28,10 +28,6 @@ use crate::*;
 // [no-equivalent: #include of C++ standard library]
 //| #include <variant>
 // [no-equivalent: #include of C++ standard library]
-// [gap: std::nullptr_t has no Rust mapping (R4.1 only gives the value `nullptr`); it is a distinct unit struct so that the
-// `std::monostate` (`()`) and `std::nullptr_t` alternatives of tr_variant have different Rust types]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub struct std_nullptr_t;
 //| #include <vector>
 // [no-equivalent: #include of C++ standard library]
 //|
@@ -41,6 +37,7 @@ use crate::error::*;
 use crate::quark::*;
 //| #include "libtransmission/tr-macros.h" // TR_CONSTEXPR20
 use crate::shim::*;
+use crate::tr_macros::*;
 use std::os::raw::{c_char, c_void};
 //|
 //| /**
@@ -66,17 +63,19 @@ use std::os::raw::{c_char, c_void};
 //|         VectorIndex,
 //|         MapIndex
 //|     };
-pub type tr_variant__Type = u8;
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct tr_variant__Type(pub u8);
 impl tr_variant {
-    pub const NoneIndex: tr_variant__Type = 0;
-    pub const NullIndex: tr_variant__Type = tr_variant::NoneIndex + 1;
-    pub const BoolIndex: tr_variant__Type = tr_variant::NullIndex + 1;
-    pub const IntIndex: tr_variant__Type = tr_variant::BoolIndex + 1;
-    pub const DoubleIndex: tr_variant__Type = tr_variant::IntIndex + 1;
-    pub const StringIndex: tr_variant__Type = tr_variant::DoubleIndex + 1;
-    pub const StringViewIndex: tr_variant__Type = tr_variant::StringIndex + 1;
-    pub const VectorIndex: tr_variant__Type = tr_variant::StringViewIndex + 1;
-    pub const MapIndex: tr_variant__Type = tr_variant::VectorIndex + 1;
+    pub const NoneIndex: tr_variant__Type = tr_variant__Type(0);
+    pub const NullIndex: tr_variant__Type = tr_variant__Type(tr_variant::NoneIndex.0 + 1);
+    pub const BoolIndex: tr_variant__Type = tr_variant__Type(tr_variant::NullIndex.0 + 1);
+    pub const IntIndex: tr_variant__Type = tr_variant__Type(tr_variant::BoolIndex.0 + 1);
+    pub const DoubleIndex: tr_variant__Type = tr_variant__Type(tr_variant::IntIndex.0 + 1);
+    pub const StringIndex: tr_variant__Type = tr_variant__Type(tr_variant::DoubleIndex.0 + 1);
+    pub const StringViewIndex: tr_variant__Type = tr_variant__Type(tr_variant::StringIndex.0 + 1);
+    pub const VectorIndex: tr_variant__Type = tr_variant__Type(tr_variant::StringViewIndex.0 + 1);
+    pub const MapIndex: tr_variant__Type = tr_variant__Type(tr_variant::VectorIndex.0 + 1);
 }
 //|
 //|     using Vector = std::vector<tr_variant>;
@@ -324,8 +323,6 @@ impl tr_variant__Map {
             let mut iter = self.find(key);
             if iter != self.end() {
 //|                 return { iter->second, false };
-                // [deviation: variant.001]
-                std::mem::forget(val);
                 return (&mut self.vec_[iter].1, false);
 //|             }
             }
@@ -344,17 +341,15 @@ impl tr_variant__Map {
 impl tr_variant__Map {
     pub fn insert_or_assign<Val: tr_variant__Val>(&mut self, key: tr_quark, val: Val) -> (&mut tr_variant, bool) {
 //|             auto res = try_emplace(key, std::forward<Val>(val));
-        // [deviation: variant.002]
-        let val = std::mem::ManuallyDrop::new(val);
-        // SAFETY: `val` is a forwarding reference upstream: try_emplace() consumes it only when it inserts, and the assignment
-        // below runs only when it did not, so exactly one of the two bit-copies is ever consumed.
-        let mut res = self.try_emplace(key, unsafe { std::ptr::read(&*val) });
+        // [deviation: variant.001]
+        let mut val = Some(val);
+        let found = { let iter = self.find(key); if iter != self.end() { Some(iter) } else { None } };
+        let mut res = if let Some(iter) = found { (&mut self.vec_[iter].1, false) } else { self.try_emplace(key, val.take().unwrap()) };
 //|             if (!res.second)
 //|             {
         if !res.1 {
 //|                 res.first = std::forward<Val>(val);
-            // SAFETY: see above; this is the single consumed copy on this path.
-            res.0.operator_assign(unsafe { std::ptr::read(&*val) });
+            res.0.operator_assign(val.take().unwrap());
 //|             }
         }
 //|             return res;
@@ -423,6 +418,15 @@ pub(crate) type tr_variant__Map__Vector = Vec<(tr_quark, tr_variant)>;
 #[derive(Debug)]
 pub struct tr_variant__Map {
     pub(crate) vec_: tr_variant__Map__Vector,
+}
+// [glue: R4.10] range-for support: `for (auto const& [key, child] : map)` is `for (key, child) in map.iter()`
+impl tr_variant__Map {
+    pub fn iter(&self) -> impl Iterator<Item = (&tr_quark, &tr_variant)> {
+        self.vec_.iter().map(|e| (&e.0, &e.1))
+    }
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = (&tr_quark, &mut tr_variant)> {
+        self.vec_.iter_mut().map(|e| (&e.0, &mut e.1))
+    }
 }
 //|
 //|     constexpr tr_variant() noexcept = default;
@@ -610,7 +614,7 @@ impl tr_variant {
 //|         {
 //|             val_ = std::move(value);
         impl tr_variant__Val for () { fn assign_to(self, this: &mut tr_variant) { this.val_ = V::Alt0(self); } }
-        impl tr_variant__Val for std_nullptr_t { fn assign_to(self, this: &mut tr_variant) { this.val_ = V::Alt1(self); } }
+        impl tr_variant__Val for shim::nullptr_t { fn assign_to(self, this: &mut tr_variant) { this.val_ = V::Alt1(self); } }
         impl tr_variant__Val for f64 { fn assign_to(self, this: &mut tr_variant) { this.val_ = V::Alt4(self); } }
         impl tr_variant__Val for Vec<u8> { fn assign_to(self, this: &mut tr_variant) { this.val_ = V::Alt5(self); } }
         impl tr_variant__Val for tr_variant__Vector { fn assign_to(self, this: &mut tr_variant) { this.val_ = V::Alt7(self); } }
@@ -640,7 +644,7 @@ impl tr_variant {
 impl tr_variant {
     pub fn has_value(&self) -> bool {
 //|         return index() != NoneIndex;
-        return self.index() != tr_variant::NoneIndex as usize;
+        return self.index() != tr_variant::NoneIndex.0 as usize;
 //|     }
     }
 }
@@ -668,8 +672,8 @@ impl tr_variant__Alt for () {
         return match val { V::Alt0(x) => Some(x), _ => None };
     }
 }
-impl tr_variant__Alt for std_nullptr_t {
-    fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut std_nullptr_t> {
+impl tr_variant__Alt for shim::nullptr_t {
+    fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut shim::nullptr_t> {
         return match val { V::Alt1(x) => Some(x), _ => None };
     }
 }
@@ -763,8 +767,8 @@ impl tr_variant__AltAt<0> for tr_variant__val_ {
     fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut ()> { return match val { V::Alt0(x) => Some(x), _ => None }; }
 }
 impl tr_variant__AltAt<1> for tr_variant__val_ {
-    type T = std_nullptr_t;
-    fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut std_nullptr_t> { return match val { V::Alt1(x) => Some(x), _ => None }; }
+    type T = shim::nullptr_t;
+    fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut shim::nullptr_t> { return match val { V::Alt1(x) => Some(x), _ => None }; }
 }
 impl tr_variant__AltAt<2> for tr_variant__val_ {
     type T = bool;
@@ -805,7 +809,7 @@ pub trait tr_variant__ValueIf: Sized {
     fn value_if(this: &mut tr_variant) -> Option<Self>;
 }
 pub trait tr_variant__ValueIfGeneric {}
-impl tr_variant__ValueIfGeneric for std_nullptr_t {}
+impl tr_variant__ValueIfGeneric for shim::nullptr_t {}
 impl<Val: tr_variant__ValueIfGeneric + tr_variant__Alt + Clone> tr_variant__ValueIf for Val {
     fn value_if(this: &mut tr_variant) -> Option<Val> {
 //|         if (auto const* const val = get_if<Val>())
@@ -863,7 +867,7 @@ impl tr_variant {
 //|         {
 //|             return std::holds_alternative<Val>(val_);
         impl tr_variant__HoldsAlternative for () { fn holds_alternative(val: &tr_variant__val_) -> bool { return matches!(val, V::Alt0(_)); } }
-        impl tr_variant__HoldsAlternative for std_nullptr_t { fn holds_alternative(val: &tr_variant__val_) -> bool { return matches!(val, V::Alt1(_)); } }
+        impl tr_variant__HoldsAlternative for shim::nullptr_t { fn holds_alternative(val: &tr_variant__val_) -> bool { return matches!(val, V::Alt1(_)); } }
         impl tr_variant__HoldsAlternative for bool { fn holds_alternative(val: &tr_variant__val_) -> bool { return matches!(val, V::Alt2(_)); } }
         impl tr_variant__HoldsAlternative for i64 { fn holds_alternative(val: &tr_variant__val_) -> bool { return matches!(val, V::Alt3(_)); } }
         impl tr_variant__HoldsAlternative for f64 { fn holds_alternative(val: &tr_variant__val_) -> bool { return matches!(val, V::Alt4(_)); } }
@@ -894,7 +898,7 @@ impl tr_variant {
 pub trait tr_variant__VisitorMut {
     type Output;
     fn operator_call(&mut self, value: &mut ()) -> Self::Output;
-    fn operator_call__2(&mut self, value: &mut std_nullptr_t) -> Self::Output;
+    fn operator_call__2(&mut self, value: &mut shim::nullptr_t) -> Self::Output;
     fn operator_call__3(&mut self, value: &mut bool) -> Self::Output;
     fn operator_call__4(&mut self, value: &mut i64) -> Self::Output;
     fn operator_call__5(&mut self, value: &mut f64) -> Self::Output;
@@ -906,7 +910,7 @@ pub trait tr_variant__VisitorMut {
 pub trait tr_variant__Visitor {
     type Output;
     fn operator_call(&mut self, value: &()) -> Self::Output;
-    fn operator_call__2(&mut self, value: &std_nullptr_t) -> Self::Output;
+    fn operator_call__2(&mut self, value: &shim::nullptr_t) -> Self::Output;
     fn operator_call__3(&mut self, value: &bool) -> Self::Output;
     fn operator_call__4(&mut self, value: &i64) -> Self::Output;
     fn operator_call__5(&mut self, value: &f64) -> Self::Output;
@@ -975,7 +979,7 @@ impl tr_variant {
 #[derive(Debug)]
 pub enum tr_variant__val_ {
     Alt0(()),
-    Alt1(std_nullptr_t),
+    Alt1(shim::nullptr_t),
     Alt2(bool),
     Alt3(i64),
     Alt4(f64),
@@ -1266,11 +1270,12 @@ impl tr_variant_serde {
 //|     };
 // [gap: members the other variant-*.cc translations reach (parse_json, parse_benc, to_*_string, the Type enum and the fields) are
 // pub(crate) here, because those files are separate Rust modules; private members would be invisible to them]
-#[repr(u8)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum tr_variant_serde__Type {
-    Benc,
-    Json,
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub(crate) struct tr_variant_serde__Type(pub u8);
+impl tr_variant_serde__Type {
+    pub const Benc: tr_variant_serde__Type = tr_variant_serde__Type(0);
+    pub const Json: tr_variant_serde__Type = tr_variant_serde__Type(tr_variant_serde__Type::Benc.0 + 1);
 }
 //|
 //|     explicit tr_variant_serde(Type type)
@@ -1431,7 +1436,7 @@ fn dict_set<T: tr_variant__Val>(mut var: Option<&mut tr_variant>, key: tr_quark,
 //|     if (auto* const map = var != nullptr ? var->get_if<tr_variant::MapIndex>() : nullptr; map != nullptr)
 //|     {
     {
-        let map = if var.is_some() { var.as_mut().unwrap().get_if__3::<{ tr_variant::MapIndex as usize }>() } else { None };
+        let map = if var.is_some() { var.as_mut().unwrap().get_if__3::<{ tr_variant::MapIndex.0 as usize }>() } else { None };
         if let Some(map) = map {
 //|         return &map->insert_or_assign(key, std::forward<T>(val)).first;
             return map.insert_or_assign(key, val).0 as *mut tr_variant;
@@ -1456,7 +1461,7 @@ fn vec_add<T: tr_variant__Val>(mut var: Option<&mut tr_variant>, val: T) -> *mut
 //|     if (auto* const vec = var != nullptr ? var->get_if<tr_variant::VectorIndex>() : nullptr; vec != nullptr)
 //|     {
     {
-        let vec = if var.is_some() { var.as_mut().unwrap().get_if__3::<{ tr_variant::VectorIndex as usize }>() } else { None };
+        let vec = if var.is_some() { var.as_mut().unwrap().get_if__3::<{ tr_variant::VectorIndex.0 as usize }>() } else { None };
         if let Some(vec) = vec {
 //|         return &vec->emplace_back(std::forward<T>(val));
             vec.push(tr_variant::new__2(val));
@@ -1484,17 +1489,17 @@ impl tr_variant__ValueIf for i64 {
     fn value_if(this: &mut tr_variant) -> Option<i64> {
 //|     switch (index())
 //|     {
-        match this.index() as u8 {
+        match tr_variant__Type(this.index() as u8) {
 //|     case IntIndex:
             tr_variant::IntIndex => {
 //|         return *get_if<IntIndex>();
-                return Some(*this.get_if__3::<{ tr_variant::IntIndex as usize }>().unwrap());
+                return Some(*this.get_if__3::<{ tr_variant::IntIndex.0 as usize }>().unwrap());
             }
 //|
 //|     case BoolIndex:
             tr_variant::BoolIndex => {
 //|         return *get_if<BoolIndex>() ? 1 : 0;
-                return Some(if *this.get_if__3::<{ tr_variant::BoolIndex as usize }>().unwrap() { 1 } else { 0 });
+                return Some(if *this.get_if__3::<{ tr_variant::BoolIndex.0 as usize }>().unwrap() { 1 } else { 0 });
             }
 //|
 //|     default:
@@ -1515,11 +1520,11 @@ impl tr_variant__ValueIf for bool {
     fn value_if(this: &mut tr_variant) -> Option<bool> {
 //|     switch (index())
 //|     {
-        match this.index() as u8 {
+        match tr_variant__Type(this.index() as u8) {
 //|     case BoolIndex:
             tr_variant::BoolIndex => {
 //|         return *get_if<BoolIndex>();
-                return Some(*this.get_if__3::<{ tr_variant::BoolIndex as usize }>().unwrap());
+                return Some(*this.get_if__3::<{ tr_variant::BoolIndex.0 as usize }>().unwrap());
             }
 //|
 //|     case IntIndex:
@@ -1527,7 +1532,7 @@ impl tr_variant__ValueIf for bool {
 //|         if (auto const val = *get_if<IntIndex>(); val == 0 || val == 1)
 //|         {
                 {
-                        let val = *this.get_if__3::<{ tr_variant::IntIndex as usize }>().unwrap();
+                        let val = *this.get_if__3::<{ tr_variant::IntIndex.0 as usize }>().unwrap();
                     if val == 0 || val == 1 {
 //|             return val != 0;
                         return Some(val != 0);
@@ -1580,17 +1585,17 @@ impl tr_variant__ValueIf for f64 {
     fn value_if(this: &mut tr_variant) -> Option<f64> {
 //|     switch (index())
 //|     {
-        match this.index() as u8 {
+        match tr_variant__Type(this.index() as u8) {
 //|     case DoubleIndex:
             tr_variant::DoubleIndex => {
 //|         return *get_if<DoubleIndex>();
-                return Some(*this.get_if__3::<{ tr_variant::DoubleIndex as usize }>().unwrap());
+                return Some(*this.get_if__3::<{ tr_variant::DoubleIndex.0 as usize }>().unwrap());
             }
 //|
 //|     case IntIndex:
             tr_variant::IntIndex => {
 //|         return static_cast<double>(*get_if<IntIndex>());
-                return Some(*this.get_if__3::<{ tr_variant::IntIndex as usize }>().unwrap() as f64);
+                return Some(*this.get_if__3::<{ tr_variant::IntIndex.0 as usize }>().unwrap() as f64);
             }
 //|
 //|     case StringIndex:
@@ -1629,7 +1634,7 @@ impl<'a> tr_variant__ValueIf for &'a [u8] {
     fn value_if(this: &mut tr_variant) -> Option<&'a [u8]> {
 //|     switch (index())
 //|     {
-        match this.index() as u8 {
+        match tr_variant__Type(this.index() as u8) {
 //|     case StringIndex:
             tr_variant::StringIndex => {
 //|         return *std::get_if<std::string>(&val_);
@@ -1699,7 +1704,7 @@ impl tr_variant {
             fn operator_call(&mut self, value: &()) {
                 self.this.operator_assign(*value);
             }
-            fn operator_call__2(&mut self, value: &std_nullptr_t) {
+            fn operator_call__2(&mut self, value: &shim::nullptr_t) {
                 self.this.operator_assign(*value);
             }
             fn operator_call__3(&mut self, value: &bool) {
@@ -1745,7 +1750,7 @@ impl tr_variant {
             fn operator_call__9(&mut self, value: &tr_variant__Map) {
 //|                 if (index() != MapIndex)
 //|                 {
-                if self.this.index() != tr_variant::MapIndex as usize {
+                if self.this.index() != tr_variant::MapIndex.0 as usize {
 //|                     val_.emplace<Map>();
                     self.this.val_ = V::Alt8(tr_variant__Map::new());
 //|                 }
@@ -1754,7 +1759,7 @@ impl tr_variant {
 //|                 if (auto* dest = this->template get_if<MapIndex>(); dest != nullptr)
 //|                 {
                 {
-                    let dest = self.this.get_if__3::<{ tr_variant::MapIndex as usize }>();
+                    let dest = self.this.get_if__3::<{ tr_variant::MapIndex.0 as usize }>();
                     if let Some(dest) = dest {
 //|                     dest->reserve(std::size(*dest) + std::size(value));
                         dest.reserve(dest.size().wrapping_add(value.size()));
@@ -1788,7 +1793,7 @@ pub fn tr_variantDictFind(mut var: Option<&mut tr_variant>, key: tr_quark) -> *m
 //|     if (auto* const map = var != nullptr ? var->get_if<tr_variant::MapIndex>() : nullptr; map != nullptr)
 //|     {
     {
-        let map = if var.is_some() { var.as_mut().unwrap().get_if__3::<{ tr_variant::MapIndex as usize }>() } else { None };
+        let map = if var.is_some() { var.as_mut().unwrap().get_if__3::<{ tr_variant::MapIndex.0 as usize }>() } else { None };
         if let Some(map) = map {
 //|         if (auto iter = map->find(key); iter != std::end(*map))
 //|         {
@@ -1815,7 +1820,7 @@ pub fn tr_variantListChild(mut var: Option<&mut tr_variant>, pos: usize) -> *mut
 //|     if (auto* const vec = var != nullptr ? var->get_if<tr_variant::VectorIndex>() : nullptr; vec != nullptr)
 //|     {
     {
-        let vec = if var.is_some() { var.as_mut().unwrap().get_if__3::<{ tr_variant::VectorIndex as usize }>() } else { None };
+        let vec = if var.is_some() { var.as_mut().unwrap().get_if__3::<{ tr_variant::VectorIndex.0 as usize }>() } else { None };
         if let Some(vec) = vec {
 //|         if (pos < std::size(*vec))
 //|         {
@@ -1840,7 +1845,7 @@ pub fn tr_variantListRemove(mut var: Option<&mut tr_variant>, pos: usize) -> boo
 //|         vec != nullptr && pos < std::size(*vec))
 //|     {
     {
-        let vec = if var.is_some() { var.as_mut().unwrap().get_if__3::<{ tr_variant::VectorIndex as usize }>() } else { None };
+        let vec = if var.is_some() { var.as_mut().unwrap().get_if__3::<{ tr_variant::VectorIndex.0 as usize }>() } else { None };
         if vec.is_some() && pos < vec.as_ref().unwrap().len() {
 //|         vec->erase(std::begin(*vec) + pos);
             vec.unwrap().remove(pos);
@@ -2068,7 +2073,7 @@ pub fn tr_variantListReserve(mut var: Option<&mut tr_variant>, n_reserve: usize)
 //|     if (auto* const vec = var != nullptr ? var->get_if<tr_variant::VectorIndex>() : nullptr; vec != nullptr)
 //|     {
     {
-        let vec = if var.is_some() { var.as_mut().unwrap().get_if__3::<{ tr_variant::VectorIndex as usize }>() } else { None };
+        let vec = if var.is_some() { var.as_mut().unwrap().get_if__3::<{ tr_variant::VectorIndex.0 as usize }>() } else { None };
         if let Some(vec) = vec {
 //|         vec->reserve(std::size(*vec) + n_reserve);
             vec.reserve(vec.len().wrapping_add(n_reserve));
@@ -2097,7 +2102,7 @@ pub fn tr_variantDictReserve(mut var: Option<&mut tr_variant>, n_reserve: usize)
 //|     if (auto* const map = var != nullptr ? var->get_if<tr_variant::MapIndex>() : nullptr; map != nullptr)
 //|     {
     {
-        let map = if var.is_some() { var.as_mut().unwrap().get_if__3::<{ tr_variant::MapIndex as usize }>() } else { None };
+        let map = if var.is_some() { var.as_mut().unwrap().get_if__3::<{ tr_variant::MapIndex.0 as usize }>() } else { None };
         if let Some(map) = map {
 //|         map->reserve(std::size(*map) + n_reserve);
             map.reserve(map.size().wrapping_add(n_reserve));
@@ -2118,7 +2123,7 @@ pub fn tr_variantListAdd(mut var: Option<&mut tr_variant>) -> *mut tr_variant {
 //|     if (auto* const vec = var != nullptr ? var->get_if<tr_variant::VectorIndex>() : nullptr; vec != nullptr)
 //|     {
     {
-        let vec = if var.is_some() { var.as_mut().unwrap().get_if__3::<{ tr_variant::VectorIndex as usize }>() } else { None };
+        let vec = if var.is_some() { var.as_mut().unwrap().get_if__3::<{ tr_variant::VectorIndex.0 as usize }>() } else { None };
         if let Some(vec) = vec {
 //|         return &vec->emplace_back();
             vec.push(tr_variant::new());
@@ -2207,7 +2212,7 @@ pub fn tr_variantDictAdd(mut var: Option<&mut tr_variant>, key: tr_quark) -> *mu
 //|     if (auto* const map = var != nullptr ? var->get_if<tr_variant::MapIndex>() : nullptr; map != nullptr)
 //|     {
     {
-        let map = if var.is_some() { var.as_mut().unwrap().get_if__3::<{ tr_variant::MapIndex as usize }>() } else { None };
+        let map = if var.is_some() { var.as_mut().unwrap().get_if__3::<{ tr_variant::MapIndex.0 as usize }>() } else { None };
         if let Some(map) = map {
 //|         return &(*map)[key];
             return map.operator_index(&key) as *mut tr_variant;
@@ -2291,7 +2296,7 @@ pub fn tr_variantDictRemove(mut var: Option<&mut tr_variant>, key: tr_quark) -> 
 //|     if (auto* const map = var != nullptr ? var->get_if<tr_variant::MapIndex>() : nullptr; map != nullptr)
 //|     {
     {
-        let map = if var.is_some() { var.as_mut().unwrap().get_if__3::<{ tr_variant::MapIndex as usize }>() } else { None };
+        let map = if var.is_some() { var.as_mut().unwrap().get_if__3::<{ tr_variant::MapIndex.0 as usize }>() } else { None };
         if let Some(map) = map {
 //|         return map->erase(key) != 0U;
             return map.erase(key) != 0;
@@ -2318,7 +2323,7 @@ pub fn tr_variantDictChild(mut var: Option<&mut tr_variant>, pos: usize, key: &m
 //|         map != nullptr && pos < std::size(*map))
 //|     {
     {
-        let map = if var.is_some() { var.as_mut().unwrap().get_if__3::<{ tr_variant::MapIndex as usize }>() } else { None };
+        let map = if var.is_some() { var.as_mut().unwrap().get_if__3::<{ tr_variant::MapIndex.0 as usize }>() } else { None };
         if map.is_some() && pos < map.as_ref().unwrap().size() {
             let map = map.unwrap();
 //|         auto iter = std::begin(*map);
@@ -2342,13 +2347,13 @@ pub fn tr_variantDictChild(mut var: Option<&mut tr_variant>, pos: usize, key: &m
 //|
 //| void tr_variantMergeDicts(tr_variant* const tgt, tr_variant const* const src)
 //| {
-pub fn tr_variantMergeDicts(mut tgt: Option<&mut tr_variant>, src: Option<&tr_variant>) {
+pub fn tr_variantMergeDicts(tgt: &mut tr_variant, src: &tr_variant) {
 //|     TR_ASSERT(tgt != nullptr);
-    TR_ASSERT!(tgt.is_some());
+    TR_ASSERT!((tgt as *mut tr_variant as usize) != 0);
 //|     TR_ASSERT(src != nullptr);
-    TR_ASSERT!(src.is_some());
+    TR_ASSERT!((src as *const tr_variant as usize) != 0);
 //|     tgt->merge(*src);
-    tgt.as_mut().unwrap().merge(src.unwrap());
+    tgt.merge(src);
 //| }
 }
 //|

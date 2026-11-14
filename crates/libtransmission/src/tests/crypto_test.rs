@@ -84,10 +84,8 @@ fn toString<const N: usize>(array: &[u8; N]) -> Vec<u8> {
 //| {
 TEST!(Crypto, DH, {
 //|     auto a = tr_message_stream_encryption::DH{ tr_message_stream_encryption::DH::randomPrivateKey() };
-    // [deviation: crypto_test.004]
     let mut a = DH::new(&DH::randomPrivateKey());
 //|     auto b = tr_message_stream_encryption::DH{ tr_message_stream_encryption::DH::randomPrivateKey() };
-    // [deviation: crypto_test.004]
     let mut b = DH::new(&DH::randomPrivateKey());
 //|
 //|     a.setPeerPublicKey(b.publicKey());
@@ -102,7 +100,6 @@ TEST!(Crypto, DH, {
     EXPECT_EQ!(96, a.secret().len());
 //|
 //|     auto c = tr_message_stream_encryption::DH{ tr_message_stream_encryption::DH::randomPrivateKey() };
-    // [deviation: crypto_test.004]
     let mut c = DH::new(&DH::randomPrivateKey());
 //|     c.setPeerPublicKey(b.publicKey());
     c.setPeerPublicKey(&b.publicKey());
@@ -117,10 +114,8 @@ TEST!(Crypto, DH, {
 //| {
 TEST!(Crypto, encryptDecrypt, {
 //|     auto a_dh = tr_message_stream_encryption::DH{ tr_message_stream_encryption::DH::randomPrivateKey() };
-    // [deviation: crypto_test.004]
     let mut a_dh = DH::new(&DH::randomPrivateKey());
 //|     auto b_dh = tr_message_stream_encryption::DH{ tr_message_stream_encryption::DH::randomPrivateKey() };
-    // [deviation: crypto_test.004]
     let mut b_dh = DH::new(&DH::randomPrivateKey());
 //|
 //|     a_dh.setPeerPublicKey(b_dh.publicKey());
@@ -136,14 +131,12 @@ TEST!(Crypto, encryptDecrypt, {
     let mut decrypted1: [u8; 128] = [0; 128];
 //|
 //|     auto a = tr_message_stream_encryption::Filter{};
-    // [deviation: crypto_test.004]
     let mut a = Filter::new();
 //|     a.encrypt_init(false, a_dh, SomeHash);
     a.encrypt_init(false, &a_dh, &SomeHash);
 //|     a.encrypt(std::data(Input1), std::size(Input1), std::data(encrypted1));
     a.encrypt(Input1.as_ptr(), Input1.len(), encrypted1.as_mut_ptr());
 //|     auto b = tr_message_stream_encryption::Filter{};
-    // [deviation: crypto_test.004]
     let mut b = Filter::new();
 //|     b.decrypt_init(true, b_dh, SomeHash);
     b.decrypt_init(true, &b_dh, &SomeHash);
@@ -180,7 +173,6 @@ TEST!(Crypto, encryptDecrypt, {
 //| {
 TEST!(Crypto, sha1, {
 //|     auto hash1 = tr_sha1::digest("test"sv);
-    // [deviation: crypto_test.002]
     let mut hash1 = tr_sha1::digest((sv!("test"),));
 //|     EXPECT_EQ(
 //|         0,
@@ -193,16 +185,13 @@ TEST!(Crypto, sha1, {
     EXPECT_EQ!(0, unsafe { libc::memcmp(hash1.as_ptr() as *const std::ffi::c_void, b"\xa9\x4a\x8f\xe5\xcc\xb1\x9b\xa6\x1c\x4c\x08\x73\xd3\x91\xe9\x87\x98\x2f\xbb\xd3".as_ptr() as *const std::ffi::c_void, hash1.len()) });
 //|
 //|     auto hash2 = tr_sha1::digest("test"sv);
-    // [deviation: crypto_test.002]
     let mut hash2 = tr_sha1::digest((sv!("test"),));
 //|     EXPECT_EQ(hash1, hash2);
     EXPECT_EQ!(hash1, hash2);
 //|
 //|     hash1 = tr_sha1::digest("1"sv, "22"sv, "333"sv);
-    // [deviation: crypto_test.002]
     hash1 = tr_sha1::digest((sv!("1"), sv!("22"), sv!("333")));
 //|     hash2 = tr_sha1::digest("1"sv, "22"sv, "333"sv);
-    // [deviation: crypto_test.002]
     hash2 = tr_sha1::digest((sv!("1"), sv!("22"), sv!("333")));
 //|     EXPECT_EQ(hash1, hash2);
     EXPECT_EQ!(hash1, hash2);
@@ -217,21 +206,18 @@ TEST!(Crypto, sha1, {
     EXPECT_EQ!(0, unsafe { libc::memcmp(hash1.as_ptr() as *const std::ffi::c_void, b"\x1f\x74\x64\x8e\x50\xa6\xa6\x70\x8e\xc5\x4a\xb3\x27\xa1\x63\xd5\x53\x6b\x7c\xed".as_ptr() as *const std::ffi::c_void, hash1.len()) });
 //|
 //|     auto const hash3 = tr_sha1::digest("test"sv);
-    // [deviation: crypto_test.002]
     let hash3 = tr_sha1::digest((sv!("test"),));
 //|     EXPECT_EQ("a94a8fe5ccb19ba61c4c0873d391e987982fbbd3"sv, tr_sha1_to_string(hash3));
     // [deviation: crypto_test.003]
     EXPECT_EQ!(sv!("a94a8fe5ccb19ba61c4c0873d391e987982fbbd3"), tr_sha1_to_string(&hash3).operator_basic_string_view());
 //|
 //|     auto const hash4 = tr_sha1::digest("te"sv, "st"sv);
-    // [deviation: crypto_test.002]
     let hash4 = tr_sha1::digest((sv!("te"), sv!("st")));
 //|     EXPECT_EQ("a94a8fe5ccb19ba61c4c0873d391e987982fbbd3"sv, tr_sha1_to_string(hash4));
     // [deviation: crypto_test.003]
     EXPECT_EQ!(sv!("a94a8fe5ccb19ba61c4c0873d391e987982fbbd3"), tr_sha1_to_string(&hash4).operator_basic_string_view());
 //|
 //|     auto const hash5 = tr_sha1::digest("t"sv, "e"sv, std::string{ "s" }, std::array<char, 1>{ { 't' } });
-    // [deviation: crypto_test.002]
     let hash5 = tr_sha1::digest((sv!("t"), sv!("e"), b"s".to_vec(), [b't']));
 //|     EXPECT_EQ("a94a8fe5ccb19ba61c4c0873d391e987982fbbd3"sv, tr_sha1_to_string(hash5));
     // [deviation: crypto_test.003]
@@ -342,7 +328,7 @@ TEST!(Crypto, sha1FromString, {
 //|     EXPECT_TRUE(lc.has_value());
     EXPECT_TRUE!(lc.is_some());
 //|     assert(lc.has_value());
-    assert!(lc.is_some());
+    debug_assert!(lc.is_some());
 //|     EXPECT_EQ(baseline, tr_sha1_to_string(*lc));
     // [deviation: crypto_test.003]
     EXPECT_EQ!(baseline, tr_sha1_to_string(&lc.unwrap()).operator_basic_string_view());
@@ -353,7 +339,7 @@ TEST!(Crypto, sha1FromString, {
 //|     EXPECT_TRUE(uc.has_value());
     EXPECT_TRUE!(uc.is_some());
 //|     assert(uc.has_value());
-    assert!(uc.is_some());
+    debug_assert!(uc.is_some());
 //|     EXPECT_EQ(*lc, *uc);
     EXPECT_EQ!(lc.unwrap(), uc.unwrap());
 //| }
@@ -387,7 +373,7 @@ TEST!(Crypto, sha256FromString, {
 //|     EXPECT_TRUE(lc.has_value());
     EXPECT_TRUE!(lc.is_some());
 //|     assert(lc.has_value());
-    assert!(lc.is_some());
+    debug_assert!(lc.is_some());
 //|     EXPECT_EQ(baseline, tr_sha256_to_string(*lc));
     // [deviation: crypto_test.003]
     EXPECT_EQ!(baseline, tr_sha256_to_string(&lc.unwrap()).operator_basic_string_view());
@@ -398,7 +384,7 @@ TEST!(Crypto, sha256FromString, {
 //|     EXPECT_TRUE(uc.has_value());
     EXPECT_TRUE!(uc.is_some());
 //|     assert(uc.has_value());
-    assert!(uc.is_some());
+    debug_assert!(uc.is_some());
 //|     EXPECT_EQ(*lc, *uc);
     EXPECT_EQ!(lc.unwrap(), uc.unwrap());
 //| }

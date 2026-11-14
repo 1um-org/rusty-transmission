@@ -160,14 +160,7 @@ impl ContextHandler {
     }
 }
 //|     };
-// [deviation: benc_test.001]
-impl benc::Handler__virtual for ContextHandler {
-    fn base(&self) -> &benc::Handler {
-        self.base.base()
-    }
-    fn base_mut(&mut self) -> &mut benc::Handler {
-        self.base.base_mut()
-    }
+impl benc::Handler for ContextHandler {
     fn Key(&mut self, value: &[u8], context: &benc::Handler__Context) -> bool {
         ContextHandler__BasicHandler::Key(&mut self.base, value, context)
     }

@@ -680,12 +680,13 @@ impl SessionTest {
 //|         Partial,
 //|         Complete
 //|     };
-#[repr(u8)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum SessionTest__ZeroTorrentState {
-    NoFiles,
-    Partial,
-    Complete,
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct SessionTest__ZeroTorrentState(pub u8);
+impl SessionTest__ZeroTorrentState {
+    pub const NoFiles: SessionTest__ZeroTorrentState = SessionTest__ZeroTorrentState(0);
+    pub const Partial: SessionTest__ZeroTorrentState = SessionTest__ZeroTorrentState(SessionTest__ZeroTorrentState::NoFiles.0 + 1);
+    pub const Complete: SessionTest__ZeroTorrentState = SessionTest__ZeroTorrentState(SessionTest__ZeroTorrentState::Partial.0 + 1);
 }
 //|
 //|     [[nodiscard]] tr_torrent* createTorrentAndWaitForVerifyDone(tr_ctor* ctor)
@@ -693,6 +694,7 @@ pub enum SessionTest__ZeroTorrentState {
 impl SessionTest {
     pub(crate) fn createTorrentAndWaitForVerifyDone(&mut self, ctor: &mut tr_ctor) -> *mut tr_torrent {
         // [deviation: test_fixtures.007]
+        // SAFETY: this_ptr aliases `self` while the verify thread runs the callback; the shared members (verified_, verified_cv_) are only touched under verified_mutex_, as upstream.
         let this_ptr = self as *mut Self;
 //|         auto verified_lock = std::unique_lock(verified_mutex_);
         let mut verified_lock = self.verified_mutex_.lock();

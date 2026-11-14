@@ -246,15 +246,14 @@ pub struct Filter {
     dec_active_: bool,
     enc_active_: bool,
 }
-// [gap: implicit default constructor of Filter; glue Default impl (R4.8 covers only declared constructors)]
 impl Filter {
     pub fn new() -> Self {
-        Self::default()
+        Self { dec_key_: tr_arc4::new(), enc_key_: tr_arc4::new(), dec_active_: false, enc_active_: false }
     }
 }
 impl Default for Filter {
     fn default() -> Self {
-        Self { dec_key_: tr_arc4::new(), enc_key_: tr_arc4::new(), dec_active_: false, enc_active_: false }
+        Self::new()
     }
 }
 //|
@@ -300,7 +299,6 @@ use crate::tr_macros::*;
 //| // workaround bug in GCC < 10.4
 //| // https://gcc.gnu.org/bugzilla/show_bug.cgi?id=99859
 //| #if __GNUC__ < 10 || (__GNUC__ == 10 && __GNUC_MINOR__ < 4)
-// [no-equivalent: preprocessor directive]
 // [no-equivalent-block: inactive configuration (__GNUC__)]
 //| #define PRIME_CONSTEXPR const
 //| #else
@@ -326,6 +324,7 @@ mod wi {
 //| #ifdef WIDE_INTEGER_HAS_LIMB_TYPE_UINT64
 // [no-equivalent: preprocessor directive]
 //|     , uint64_t
+// [no-equivalent: replaced library math::wide_integer (limb type argument dropped)]
 //| #endif
 // [no-equivalent: preprocessor directive]
 //|     >;
@@ -393,13 +392,11 @@ pub fn export_bits<const BITS: usize, const N: usize>(mut i: UintWide<BITS>) -> 
 }
 //|
 //| auto constexpr Generator = wi::key_t{ 2U };
-// [deviation: peer_mse.005]
 pub static Generator: Global<key_t> = Global::new(|| key_t::from_u64(2));
 //| // NOLINTBEGIN(readability-identifier-naming)
 //| auto PRIME_CONSTEXPR Prime = wi::key_t{
 //|     "0xFFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B302B0A6DF25F14374FE1356D6D51C245E485B576625E7EC6F44C42E9A63A36210000000000090563"
 //| };
-// [deviation: peer_mse.006]
 pub static Prime: Global<key_t> = Global::new(|| key_t::from_hex_str("0xFFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B302B0A6DF25F14374FE1356D6D51C245E485B576625E7EC6F44C42E9A63A36210000000000090563"));
 //| // NOLINTEND(readability-identifier-naming)
 //|

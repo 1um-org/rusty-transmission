@@ -82,7 +82,7 @@ impl<F0, F1: FnMut(()) -> i64> Overloaded<(F0, F1)> {
 impl<F0: FnMut(&tr_variant__Vector) -> i64, F1: FnMut(()) -> i64> tr_variant__Visitor for Overloaded<(F0, F1)> {
     type Output = i64;
     fn operator_call(&mut self, value: &()) -> i64 { Overloaded::<(F0, F1)>::operator_call__2(self, ()) }
-    fn operator_call__2(&mut self, value: &std_nullptr_t) -> i64 { Overloaded::<(F0, F1)>::operator_call__2(self, ()) }
+    fn operator_call__2(&mut self, value: &shim::nullptr_t) -> i64 { Overloaded::<(F0, F1)>::operator_call__2(self, ()) }
     fn operator_call__3(&mut self, value: &bool) -> i64 { Overloaded::<(F0, F1)>::operator_call__2(self, ()) }
     fn operator_call__4(&mut self, value: &i64) -> i64 { Overloaded::<(F0, F1)>::operator_call__2(self, ()) }
     fn operator_call__5(&mut self, value: &f64) -> i64 { Overloaded::<(F0, F1)>::operator_call__2(self, ()) }
@@ -794,9 +794,7 @@ TEST_F!(VariantTest, variantConstructor, |this| {
 //|     auto const var_none = tr_variant{};
 let var_none = tr_variant::new();
 //|     auto const var_null = tr_variant{ nullptr };
-// [gap: std::nullptr_t argument of tr_variant; modelled as variant.rs's std_nullptr_t]
-// [deviation: variant_test.005]
-let var_null = tr_variant::new__2(std_nullptr_t);
+let var_null = tr_variant::new__2(shim::nullptr_t);
 //|     auto const var_true = tr_variant{ true };
 let var_true = tr_variant::new__2(true);
 //|     auto const var_false = tr_variant{ false };
@@ -815,25 +813,25 @@ let var_char_ptr = tr_variant::new__2(c"foo".as_ptr());
 let var_char_nullptr = tr_variant::new__2(std::ptr::null::<c_char>());
 //|
 //|     EXPECT_EQ(var_none.index(), tr_variant::NoneIndex);
-EXPECT_EQ!(var_none.index(), tr_variant::NoneIndex as usize);
+EXPECT_EQ!(var_none.index(), tr_variant::NoneIndex.0 as usize);
 //|     EXPECT_EQ(var_null.index(), tr_variant::NullIndex);
-EXPECT_EQ!(var_null.index(), tr_variant::NullIndex as usize);
+EXPECT_EQ!(var_null.index(), tr_variant::NullIndex.0 as usize);
 //|     EXPECT_EQ(var_true.index(), tr_variant::BoolIndex);
-EXPECT_EQ!(var_true.index(), tr_variant::BoolIndex as usize);
+EXPECT_EQ!(var_true.index(), tr_variant::BoolIndex.0 as usize);
 //|     EXPECT_EQ(var_false.index(), tr_variant::BoolIndex);
-EXPECT_EQ!(var_false.index(), tr_variant::BoolIndex as usize);
+EXPECT_EQ!(var_false.index(), tr_variant::BoolIndex.0 as usize);
 //|     EXPECT_EQ(var_int.index(), tr_variant::IntIndex);
-EXPECT_EQ!(var_int.index(), tr_variant::IntIndex as usize);
+EXPECT_EQ!(var_int.index(), tr_variant::IntIndex.0 as usize);
 //|     EXPECT_EQ(var_real.index(), tr_variant::DoubleIndex);
-EXPECT_EQ!(var_real.index(), tr_variant::DoubleIndex as usize);
+EXPECT_EQ!(var_real.index(), tr_variant::DoubleIndex.0 as usize);
 //|     EXPECT_EQ(var_sv.index(), tr_variant::StringIndex);
-EXPECT_EQ!(var_sv.index(), tr_variant::StringIndex as usize);
+EXPECT_EQ!(var_sv.index(), tr_variant::StringIndex.0 as usize);
 //|     EXPECT_EQ(var_s.index(), tr_variant::StringIndex);
-EXPECT_EQ!(var_s.index(), tr_variant::StringIndex as usize);
+EXPECT_EQ!(var_s.index(), tr_variant::StringIndex.0 as usize);
 //|     EXPECT_EQ(var_char_ptr.index(), tr_variant::StringIndex);
-EXPECT_EQ!(var_char_ptr.index(), tr_variant::StringIndex as usize);
+EXPECT_EQ!(var_char_ptr.index(), tr_variant::StringIndex.0 as usize);
 //|     EXPECT_EQ(var_char_nullptr.index(), tr_variant::StringIndex);
-EXPECT_EQ!(var_char_nullptr.index(), tr_variant::StringIndex as usize);
+EXPECT_EQ!(var_char_nullptr.index(), tr_variant::StringIndex.0 as usize);
 //| }
 });
 //|
@@ -844,50 +842,49 @@ TEST_F!(VariantTest, variantAssingmentOperator, |this| {
 let mut var = tr_variant::new();
 //|
 //|     var = nullptr;
-// [deviation: variant_test.006]
-var.operator_assign(std_nullptr_t);
+var.operator_assign(shim::nullptr_t);
 //|     EXPECT_EQ(var.index(), tr_variant::NullIndex);
-EXPECT_EQ!(var.index(), tr_variant::NullIndex as usize);
+EXPECT_EQ!(var.index(), tr_variant::NullIndex.0 as usize);
 //|
 //|     var = true;
 var.operator_assign(true);
 //|     EXPECT_EQ(var.index(), tr_variant::BoolIndex);
-EXPECT_EQ!(var.index(), tr_variant::BoolIndex as usize);
+EXPECT_EQ!(var.index(), tr_variant::BoolIndex.0 as usize);
 //|
 //|     var = false;
 var.operator_assign(false);
 //|     EXPECT_EQ(var.index(), tr_variant::BoolIndex);
-EXPECT_EQ!(var.index(), tr_variant::BoolIndex as usize);
+EXPECT_EQ!(var.index(), tr_variant::BoolIndex.0 as usize);
 //|
 //|     var = 123;
 var.operator_assign(123);
 //|     EXPECT_EQ(var.index(), tr_variant::IntIndex);
-EXPECT_EQ!(var.index(), tr_variant::IntIndex as usize);
+EXPECT_EQ!(var.index(), tr_variant::IntIndex.0 as usize);
 //|
 //|     var = 4.5;
 var.operator_assign(4.5);
 //|     EXPECT_EQ(var.index(), tr_variant::DoubleIndex);
-EXPECT_EQ!(var.index(), tr_variant::DoubleIndex as usize);
+EXPECT_EQ!(var.index(), tr_variant::DoubleIndex.0 as usize);
 //|
 //|     var = "foo"sv;
 var.operator_assign(sv!("foo"));
 //|     EXPECT_EQ(var.index(), tr_variant::StringIndex);
-EXPECT_EQ!(var.index(), tr_variant::StringIndex as usize);
+EXPECT_EQ!(var.index(), tr_variant::StringIndex.0 as usize);
 //|
 //|     var = "foo"s;
 var.operator_assign(b"foo".to_vec());
 //|     EXPECT_EQ(var.index(), tr_variant::StringIndex);
-EXPECT_EQ!(var.index(), tr_variant::StringIndex as usize);
+EXPECT_EQ!(var.index(), tr_variant::StringIndex.0 as usize);
 //|
 //|     var = "foo";
 var.operator_assign(c"foo".as_ptr());
 //|     EXPECT_EQ(var.index(), tr_variant::StringIndex);
-EXPECT_EQ!(var.index(), tr_variant::StringIndex as usize);
+EXPECT_EQ!(var.index(), tr_variant::StringIndex.0 as usize);
 //|
 //|     var = static_cast<char const*>(nullptr);
 var.operator_assign(std::ptr::null::<c_char>());
 //|     EXPECT_EQ(var.index(), tr_variant::StringIndex);
-EXPECT_EQ!(var.index(), tr_variant::StringIndex as usize);
+EXPECT_EQ!(var.index(), tr_variant::StringIndex.0 as usize);
 //| }
 });
 //|
@@ -908,8 +905,7 @@ let variants: [(tr_variant, &[u8]); 7] = [
     (tr_variant::new__2(123i64), &b"123"[..]),
     (tr_variant::new__2(4.5), &b"4.5"[..]),
     (tr_variant::new__2(sv!("foo")), sv!(r#""foo""#)),
-    // [deviation: variant_test.007]
-    (tr_variant::new__2(std_nullptr_t), sv!("null")),
+    (tr_variant::new__2(shim::nullptr_t), sv!("null")),
     (tr_variant::make_map(0), sv!("{}")),
     (tr_variant::make_vector(0), sv!("[]")),
 ];
@@ -1359,7 +1355,7 @@ struct FlattenVisit<'a, 'b> {
 //|                 {
 //|                     flattened.emplace_back(val);
 impl<'a, 'b> FlattenVisit<'a, 'b> { pub fn operator_call(&mut self, val: &()) { self.flatten.flattened.push(tr_variant::new__2(*val)); } }
-impl<'a, 'b> FlattenVisit<'a, 'b> { pub fn operator_call__2(&mut self, val: &std_nullptr_t) { self.flatten.flattened.push(tr_variant::new__2(*val)); } }
+impl<'a, 'b> FlattenVisit<'a, 'b> { pub fn operator_call__2(&mut self, val: &shim::nullptr_t) { self.flatten.flattened.push(tr_variant::new__2(*val)); } }
 impl<'a, 'b> FlattenVisit<'a, 'b> { pub fn operator_call__3(&mut self, val: &bool) { self.flatten.flattened.push(tr_variant::new__2(*val)); } }
 impl<'a, 'b> FlattenVisit<'a, 'b> { pub fn operator_call__4(&mut self, val: &i64) { self.flatten.flattened.push(tr_variant::new__2(*val)); } }
 impl<'a, 'b> FlattenVisit<'a, 'b> { pub fn operator_call__5(&mut self, val: &f64) { self.flatten.flattened.push(tr_variant::new__2(*val)); } }
@@ -1384,8 +1380,7 @@ impl<'a, 'b> FlattenVisit<'a, 'b> { pub fn operator_call__9(&mut self, val: &tr_
 //|                     for (auto const& [key, child] : val)
 //|                     {
 // [gap: range-for over tr_variant::Map (begin/end iterators of the wrapped vector); assumed iter() over (tr_quark, tr_variant) pairs]
-// [deviation: variant_test.008]
-for (key, child) in val.vec_.iter().map(|e| (&e.0, &e.1)) {
+for (key, child) in val.iter() {
 //|                         flattened.emplace_back(tr_variant::unmanaged_string(key));
 self.flatten.flattened.push(tr_variant::unmanaged_string__2(*key));
 //|                         self(child, self);
@@ -1398,7 +1393,7 @@ self.flatten.operator_call(child);
 impl<'a, 'b> tr_variant__Visitor for FlattenVisit<'a, 'b> {
     type Output = ();
     fn operator_call(&mut self, value: &()) { FlattenVisit::operator_call(self, value) }
-    fn operator_call__2(&mut self, value: &std_nullptr_t) { FlattenVisit::operator_call__2(self, value) }
+    fn operator_call__2(&mut self, value: &shim::nullptr_t) { FlattenVisit::operator_call__2(self, value) }
     fn operator_call__3(&mut self, value: &bool) { FlattenVisit::operator_call__3(self, value) }
     fn operator_call__4(&mut self, value: &i64) { FlattenVisit::operator_call__4(self, value) }
     fn operator_call__5(&mut self, value: &f64) { FlattenVisit::operator_call__5(self, value) }
@@ -1437,11 +1432,11 @@ EXPECT_EQ!(Expected, actual);
 //|         { tr_variant::VectorIndex, 3U }, //
 //|     };
 let expected_visited_count: BTreeMap<usize, usize> = BTreeMap::from([
-    (tr_variant::BoolIndex as usize, 1),
-    (tr_variant::IntIndex as usize, 4),
-    (tr_variant::MapIndex as usize, 4),
-    (tr_variant::StringIndex as usize, 2),
-    (tr_variant::VectorIndex as usize, 3),
+    (tr_variant::BoolIndex.0 as usize, 1),
+    (tr_variant::IntIndex.0 as usize, 4),
+    (tr_variant::MapIndex.0 as usize, 4),
+    (tr_variant::StringIndex.0 as usize, 2),
+    (tr_variant::VectorIndex.0 as usize, 3),
 ]);
 //|     EXPECT_EQ(expected_visited_count, visited_counts);
 EXPECT_EQ!(expected_visited_count, visited_counts);

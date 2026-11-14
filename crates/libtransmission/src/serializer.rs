@@ -43,7 +43,6 @@ use crate::variant::*;
 //| // Example uses: (de)serializing std::vector<T>, QStringList, small::set<T>
 //| namespace detail
 //| {
-// [gap: namespace detail is reopened at serializer.h:316; a Rust module cannot be reopened, so the second block is module detail__2 and is re-exported from here]
 pub mod detail {
 use super::*;
 pub use super::detail__2::*;
@@ -258,9 +257,9 @@ impl Converters {
     pub fn serialize<T: Converters__Dispatch>(src: &T) -> tr_variant {
 //|         if (converter_storage<T>.serialize != nullptr)
 //|         {
-if Converters__converter_storage_get::<T>().serialize.is_some() {
+if Converters__converter_storage::<T>().serialize.is_some() {
 //|             return converter_storage<T>.serialize(src);
-return (Converters__converter_storage_get::<T>().serialize.unwrap())(src);
+return (Converters__converter_storage::<T>().serialize.unwrap())(src);
 //|         }
 }
 //|
@@ -304,9 +303,9 @@ impl Converters {
     pub fn deserialize<T: Converters__Dispatch>(src: &tr_variant, ptgt: &mut T) -> bool {
 //|         if (converter_storage<T>.deserialize != nullptr)
 //|         {
-if Converters__converter_storage_get::<T>().deserialize.is_some() {
+if Converters__converter_storage::<T>().deserialize.is_some() {
 //|             return converter_storage<T>.deserialize(src, ptgt);
-return (Converters__converter_storage_get::<T>().deserialize.unwrap())(src, ptgt);
+return (Converters__converter_storage::<T>().deserialize.unwrap())(src, ptgt);
 //|         }
 }
 //|
@@ -349,7 +348,7 @@ return T::deserialize_chain(src, ptgt);
 impl Converters {
     pub fn add<T: 'static>(deserialize: Converters__Deserialize<T>, serialize: Converters__Serialize<T>) {
 //|         converter_storage<T> = { deserialize, serialize };
-Converters__converter_storage_set::<T>(Converters__ConverterStorage { deserialize, serialize });
+*Converters__converter_storage::<T>() = Converters__ConverterStorage { deserialize, serialize };
 //|     }
 }
 }
@@ -368,9 +367,9 @@ Converters__converter_storage_set::<T>(Converters__ConverterStorage { deserializ
 // [no-equivalent: field; see struct Converters__ConverterStorage below]
 //|     };
 #[repr(C)]
-pub struct Converters__ConverterStorage<T> {
-    pub deserialize: Converters__Deserialize<T>,
-    pub serialize: Converters__Serialize<T>,
+struct Converters__ConverterStorage<T> {
+    deserialize: Converters__Deserialize<T>,
+    serialize: Converters__Serialize<T>,
 }
 // [gap: a derived Clone/Copy would require T: Clone/Copy; the fields are function pointers, so both are written by hand]
 impl<T> Clone for Converters__ConverterStorage<T> {
@@ -380,22 +379,13 @@ impl<T> Copy for Converters__ConverterStorage<T> {}
 //|
 //|     template<typename T>
 //|     static inline ConverterStorage<T> converter_storage;
-// [gap: static data member template; Rust statics cannot be generic, so one registry keyed by TypeId stands for every instantiation of converter_storage<T>]
-// [deviation: serializer.001]
-static Converters__converter_storage: Global<std::collections::HashMap<std::any::TypeId, Box<dyn std::any::Any>>> =
-    Global::new(|| std::collections::HashMap::new());
-fn Converters__converter_storage_get<T: 'static>() -> Converters__ConverterStorage<T> {
-    // SAFETY: same discipline as upstream (registration at start-up under call_once, no concurrent mutation); the copy returned is not held across calls.
-    let map = unsafe { Converters__converter_storage.get() };
-    match map.get(&std::any::TypeId::of::<T>()) {
-        Some(e) => *e.downcast_ref::<Converters__ConverterStorage<T>>().unwrap(),
-        None => Converters__ConverterStorage { deserialize: None, serialize: None },
-    }
-}
-fn Converters__converter_storage_set<T: 'static>(value: Converters__ConverterStorage<T>) {
-    // SAFETY: same discipline as upstream (registration at start-up under call_once, no concurrent mutation).
-    let map = unsafe { Converters__converter_storage.get() };
-    map.insert(std::any::TypeId::of::<T>(), Box::new(value));
+// [gap: static data member template; Rust statics cannot be generic, so a shim::TypeMap (one lazily created value per type, R4.6) holds every instantiation of converter_storage<T>]
+static Converters__converter_storage_map: TypeMap<Box<dyn std::any::Any>> = TypeMap::new();
+fn Converters__converter_storage<T: 'static>() -> &'static mut Converters__ConverterStorage<T> {
+    return Converters__converter_storage_map
+        .get_or_insert_with::<T>(|| Box::new(Converters__ConverterStorage::<T> { deserialize: None, serialize: None }))
+        .downcast_mut::<Converters__ConverterStorage<T>>()
+        .unwrap();
 }
 //| };
 pub struct Converters;
@@ -403,18 +393,29 @@ pub struct Converters;
 pub trait Converters__Dispatch: Sized + 'static {
     fn serialize_chain(src: &Self) -> tr_variant {
         // [deviation: serializer.002]
-        eprint!("ERROR: No serializer registered for type '{}'\n", std::any::type_name::<Self>());
+        beprint!("ERROR: No serializer registered for type '{}'\n", std::any::type_name::<Self>());
         return tr_variant::new();
     }
     fn deserialize_chain(src: &tr_variant, ptgt: &mut Self) -> bool {
         // [deviation: serializer.003]
-        eprint!("ERROR: No deserializer registered for type '{}'\n", std::any::type_name::<Self>());
+        beprint!("ERROR: No deserializer registered for type '{}'\n", std::any::type_name::<Self>());
         return false;
     }
 }
 impl<T: Converters__Dispatch + Default> Converters__Dispatch for Vec<T> {
-    fn serialize_chain(src: &Self) -> tr_variant { return detail::from_push_back_range(src); }
-    fn deserialize_chain(src: &tr_variant, ptgt: &mut Self) -> bool { return detail::to_push_back_range(src, ptgt); }
+    // is_push_back_range_v is false for std::basic_string (Vec<u8> here): that type falls to the error branch
+    fn serialize_chain(src: &Self) -> tr_variant {
+        if <Vec<T> as detail::is_push_back_range_v>::value() { return detail::from_push_back_range(src); }
+        // [deviation: serializer.002]
+        beprint!("ERROR: No serializer registered for type '{}'\n", std::any::type_name::<Self>());
+        return tr_variant::new();
+    }
+    fn deserialize_chain(src: &tr_variant, ptgt: &mut Self) -> bool {
+        if <Vec<T> as detail::is_push_back_range_v>::value() { return detail::to_push_back_range(src, ptgt); }
+        // [deviation: serializer.003]
+        beprint!("ERROR: No deserializer registered for type '{}'\n", std::any::type_name::<Self>());
+        return false;
+    }
 }
 impl<T: Converters__Dispatch + Default> Converters__Dispatch for std::collections::VecDeque<T> {
     fn serialize_chain(src: &Self) -> tr_variant { return detail::from_push_back_range(src); }
@@ -515,6 +516,7 @@ impl<MemberPtr: Field__MemberPtr, Key: Clone + Into<tr_quark>> Field<MemberPtr, 
     pub fn load<Derived>(&self, derived: &mut Derived, map: &tr_variant__Map) {
 //|         static_assert(std::is_base_of_v<Owner, Derived>);
 // [no-equivalent: static_assert]
+debug_assert!(std::mem::size_of::<Derived>() >= std::mem::size_of::<MemberPtr::Owner>());
 //|         if (auto const iter = map.find(key); iter != std::end(map))
 //|         {
 {
@@ -522,7 +524,7 @@ impl<MemberPtr: Field__MemberPtr, Key: Clone + Into<tr_quark>> Field<MemberPtr, 
     if iter != map.end__2() {
 //|             (void)Converters::deserialize(iter->second, &(static_cast<Owner*>(derived)->*MemberPtr));
 // [gap: tr_variant::Map iterator; Map::find() is taken to return a position into the private vec_ (R4.15), so iter->second is vec_[iter].1]
-// SAFETY: Derived has Owner as its first repr(C) base (static_assert(is_base_of_v<Owner, Derived>) upstream), so the pointer cast is the static_cast.
+// SAFETY: is_base_of_v<Owner, Derived> is a compile-time-only check upstream; Rust cannot state it, so callers (the Fields tuples) must pass an Owner or a repr(C) type whose first base is Owner (checked for size in debug builds).
 let _ = Converters::deserialize(&map.vec_[iter].1, unsafe { MemberPtr::member_mut(&mut *(derived as *mut Derived as *mut MemberPtr::Owner)) });
 //|         }
 }
@@ -538,8 +540,9 @@ impl<MemberPtr: Field__MemberPtr, Key: Clone + Into<tr_quark>> Field<MemberPtr, 
     pub fn save<Derived>(&self, derived: &Derived, map: &mut tr_variant__Map) {
 //|         static_assert(std::is_base_of_v<Owner, Derived>);
 // [no-equivalent: static_assert]
+debug_assert!(std::mem::size_of::<Derived>() >= std::mem::size_of::<MemberPtr::Owner>());
 //|         map.try_emplace(key, Converters::serialize(static_cast<Owner const*>(derived)->*MemberPtr));
-// SAFETY: Derived has Owner as its first repr(C) base (static_assert(is_base_of_v<Owner, Derived>) upstream), so the pointer cast is the static_cast.
+// SAFETY: is_base_of_v<Owner, Derived> is a compile-time-only check upstream; Rust cannot state it, so callers (the Fields tuples) must pass an Owner or a repr(C) type whose first base is Owner (checked for size in debug builds).
 map.try_emplace(self.key.clone().into(), Converters::serialize(unsafe { MemberPtr::member(&*(derived as *const Derived as *const MemberPtr::Owner)) }));
 //|     }
     }
@@ -843,7 +846,7 @@ pub fn from_optional<T: Converters__Dispatch>(src: &Option<T>) -> tr_variant {
 // [no-equivalent: static_assert]
 //|     return src ? Converters::serialize(*src) : nullptr;
 // [gap: nullptr_t argument of the tr_variant converting constructor (Alt1 of tr_variant__val_)]
-return if src.is_some() { Converters::serialize(src.as_ref().unwrap()) } else { tr_variant::new__2(std_nullptr_t) };
+return if src.is_some() { Converters::serialize(src.as_ref().unwrap()) } else { tr_variant::new__2(shim::nullptr_t) };
 //| }
 }
 //|
@@ -855,7 +858,7 @@ pub fn to_optional<T: Default + Converters__Dispatch>(src: &tr_variant, ptgt: &m
 // [no-equivalent: static_assert]
 //|     if (src.index() == tr_variant::NullIndex)
 //|     {
-if src.index() == (tr_variant::NullIndex as usize) {
+if src.index() == (tr_variant::NullIndex.0 as usize) {
 //|         ptgt->reset();
 *ptgt = None;
 //|         return true;

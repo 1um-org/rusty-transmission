@@ -111,8 +111,7 @@ impl json_to_variant_handler {
     pub fn Null(&mut self) -> bool {
 //|         *get_leaf() = nullptr;
 // SAFETY: get_leaf() returns a live node of the tree under construction.
-// [deviation: variant_json.010]
-unsafe { (*self.get_leaf()).operator_assign(std_nullptr_t); }
+unsafe { (*self.get_leaf()).operator_assign(shim::nullptr_t); }
 //|         return true;
 return true;
 //|     }
@@ -632,8 +631,7 @@ entries.reserve(map.size());
 //|     for (auto const& [key, child] : map)
 //|     {
 // [gap: range-for over tr_variant::Map (class with begin()/end() over a vector of pairs); assumes Map::iter() yielding &(tr_quark, tr_variant)]
-// [deviation: variant_json.009]
-for (key, child) in map.vec_.iter().map(|e| (&e.0, &e.1)) {
+for (key, child) in map.iter() {
 //|         entries.emplace_back(tr_quark_get_string_view(key), &child);
 entries.push((tr_quark_get_string_view(*key), child as *const tr_variant));
 //|     }
@@ -817,7 +815,7 @@ impl<'a, OS: rapidjson::OutputStream> JsonWriter__WriterT for rapidjson::PrettyW
 impl<WriterT: JsonWriter__WriterT> tr_variant__Visitor for JsonWriter<WriterT> {
     type Output = ();
     fn operator_call(&mut self, value: &()) { JsonWriter::<WriterT>::operator_call(self, *value) }
-    fn operator_call__2(&mut self, value: &std_nullptr_t) { JsonWriter::<WriterT>::operator_call__2(self, ()) }
+    fn operator_call__2(&mut self, value: &shim::nullptr_t) { JsonWriter::<WriterT>::operator_call__2(self, ()) }
     fn operator_call__3(&mut self, value: &bool) { JsonWriter::<WriterT>::operator_call__3(self, *value) }
     fn operator_call__4(&mut self, value: &i64) { JsonWriter::<WriterT>::operator_call__4(self, *value) }
     fn operator_call__5(&mut self, value: &f64) { JsonWriter::<WriterT>::operator_call__5(self, *value) }
