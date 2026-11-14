@@ -2,15 +2,15 @@ upstream_path,kind,rs_path,lines,upstream_commit,wave,split_parts,owner,translat
 daemon/daemon-posix.cc,source,crates/daemon/src/daemon_posix.rs,195,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,POSIX daemonize; daemon-win32.cc out of scope
 daemon/daemon.cc,source,crates/daemon/src/daemon.rs,1144,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
 daemon/daemon.h,header,crates/daemon/src/daemon.rs,62,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
-libtransmission/announce-list.cc,source,crates/libtransmission/src/announce_list.rs,364,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
-libtransmission/announce-list.h,header,crates/libtransmission/src/announce_list.rs,144,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,,no,no,no,no,no,
+libtransmission/announce-list.cc,source,crates/libtransmission/src/announce_list.rs,364,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,yes (announce-list-test),yes,source section after header section in same .rs (D-005)
+libtransmission/announce-list.h,header,crates/libtransmission/src/announce_list.rs,144,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,yes (announce-list-test),yes,
 libtransmission/announcer-common.h,header,crates/libtransmission/src/announcer_common.rs,241,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,
 libtransmission/announcer-http.cc,source,crates/libtransmission/src/announcer_http.rs,680,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
 libtransmission/announcer-udp.cc,source,crates/libtransmission/src/announcer_udp.rs,912,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,
 libtransmission/announcer.cc,source,crates/libtransmission/src/announcer.rs,1834,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,2,,no,no,no,no,no,split at function boundaries (>1500 lines); source section after header section in same .rs (D-005)
 libtransmission/announcer.h,header,crates/libtransmission/src/announcer.rs,166,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,
-libtransmission/api-compat.cc,source,crates/libtransmission/src/api_compat.rs,1035,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
-libtransmission/api-compat.h,header,crates/libtransmission/src/api_compat.rs,24,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,,no,no,no,no,no,
+libtransmission/api-compat.cc,source,crates/libtransmission/src/api_compat.rs,1035,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,"no (api-compat-test re-waved to W5, D-052)",yes,source section after header section in same .rs (D-005)
+libtransmission/api-compat.h,header,crates/libtransmission/src/api_compat.rs,24,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,"no (api-compat-test re-waved to W5, D-052)",yes,
 libtransmission/bandwidth.cc,source,crates/libtransmission/src/bandwidth.rs,339,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
 libtransmission/bandwidth.h,header,crates/libtransmission/src/bandwidth.rs,283,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,,no,no,no,no,no,
 libtransmission/benc.h,header,crates/libtransmission/src/benc.rs,431,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P1,yes,yes,yes,yes,yes,"P1: done early (pulled forward, D-021)"
@@ -22,8 +22,8 @@ libtransmission/blocklist.cc,source,crates/libtransmission/src/blocklist.rs,593,
 libtransmission/blocklist.h,header,crates/libtransmission/src/blocklist.rs,120,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,,no,no,no,no,no,
 libtransmission/cache.cc,source,crates/libtransmission/src/cache.rs,252,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
 libtransmission/cache.h,header,crates/libtransmission/src/cache.rs,103,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,,no,no,no,no,no,
-libtransmission/clients.cc,source,crates/libtransmission/src/clients.rs,699,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
-libtransmission/clients.h,header,crates/libtransmission/src/clients.rs,20,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,,no,no,no,no,no,
+libtransmission/clients.cc,source,crates/libtransmission/src/clients.rs,699,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,yes (clients-test),yes,source section after header section in same .rs (D-005)
+libtransmission/clients.h,header,crates/libtransmission/src/clients.rs,20,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,yes (clients-test),yes,
 libtransmission/completion.cc,source,crates/libtransmission/src/completion.rs,240,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
 libtransmission/completion.h,header,crates/libtransmission/src/completion.rs,191,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,
 libtransmission/config-dir-lock.cc,source,crates/libtransmission/src/config_dir_lock.rs,33,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,yes (config-dir-lock-test),yes,source section after header section in same .rs (D-005)
@@ -54,13 +54,13 @@ libtransmission/lock-file.h,header,crates/libtransmission/src/lock_file.rs,65,a6
 libtransmission/log.cc,source,crates/libtransmission/src/log.rs,344,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P1,yes,yes,yes,"n/a (no own test; compiles, used by passing tests)",yes,source section after header section in same .rs (D-005); P1 pilot (D-021)
 libtransmission/log.h,header,crates/libtransmission/src/log.rs,115,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P1,yes,yes,yes,"n/a (no own test; compiles, used by passing tests)",yes,P1 pilot (D-021)
 libtransmission/lru-cache.h,header,crates/libtransmission/src/lru_cache.rs,126,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,n/a (no own test; compiles),yes,
-libtransmission/magnet-metainfo.cc,source,crates/libtransmission/src/magnet_metainfo.rs,286,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
-libtransmission/magnet-metainfo.h,header,crates/libtransmission/src/magnet_metainfo.rs,80,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,,no,no,no,no,no,
-libtransmission/makemeta.cc,source,crates/libtransmission/src/makemeta.rs,391,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
-libtransmission/makemeta.h,header,crates/libtransmission/src/makemeta.rs,210,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,,no,no,no,no,no,
+libtransmission/magnet-metainfo.cc,source,crates/libtransmission/src/magnet_metainfo.rs,286,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,yes (magnet-metainfo-test),yes,source section after header section in same .rs (D-005)
+libtransmission/magnet-metainfo.h,header,crates/libtransmission/src/magnet_metainfo.rs,80,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,yes (magnet-metainfo-test),yes,
+libtransmission/makemeta.cc,source,crates/libtransmission/src/makemeta.rs,391,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,"no (makemeta-test is W5, D-052)",yes,source section after header section in same .rs (D-005)
+libtransmission/makemeta.h,header,crates/libtransmission/src/makemeta.rs,210,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,"no (makemeta-test is W5, D-052)",yes,
 libtransmission/mime-types.h,header,crates/libtransmission/src/mime_types.rs,1264,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P1,yes,yes,yes,"n/a (no own test; compiles, used by passing tests)",yes,generated from mime-types.js upstream; checked-in output ported as is; P1 pilot (D-021)
-libtransmission/net.cc,source,crates/libtransmission/src/net.rs,774,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
-libtransmission/net.h,header,crates/libtransmission/src/net.rs,712,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,,no,no,no,no,no,
+libtransmission/net.cc,source,crates/libtransmission/src/net.rs,774,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,no (net-test is W4; exercised by passing web-utils-test),yes,"source section after header section in same .rs (D-005); pulled forward from W3 (D-052); split by file into 2 parts, reassembled (D-053)"
+libtransmission/net.h,header,crates/libtransmission/src/net.rs,712,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,no (net-test is W4; exercised by passing web-utils-test),yes,"pulled forward from W3 (D-052); split by file into 2 parts, reassembled (D-053)"
 libtransmission/observable.h,header,crates/libtransmission/src/observable.rs,110,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,n/a (no own test; compiles),yes,
 libtransmission/open-files.cc,source,crates/libtransmission/src/open_files.rs,280,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
 libtransmission/open-files.h,header,crates/libtransmission/src/open_files.rs,79,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,,no,no,no,no,no,
@@ -112,12 +112,12 @@ libtransmission/timer-ev.h,header,crates/libtransmission/src/timer_ev.rs,34,a6d9
 libtransmission/timer.h,header,crates/libtransmission/src/timer.rs,82,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,yes (timer-test),yes,
 libtransmission/torrent-ctor.cc,source,crates/libtransmission/src/torrent_ctor.rs,212,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
 libtransmission/torrent-ctor.h,header,crates/libtransmission/src/torrent_ctor.rs,265,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
-libtransmission/torrent-files.cc,source,crates/libtransmission/src/torrent_files.rs,503,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
-libtransmission/torrent-files.h,header,crates/libtransmission/src/torrent_files.rs,201,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,,no,no,no,no,no,
+libtransmission/torrent-files.cc,source,crates/libtransmission/src/torrent_files.rs,503,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,"yes (torrent-files-test, remove-test)",yes,source section after header section in same .rs (D-005)
+libtransmission/torrent-files.h,header,crates/libtransmission/src/torrent_files.rs,201,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,"yes (torrent-files-test, remove-test)",yes,
 libtransmission/torrent-magnet.cc,source,crates/libtransmission/src/torrent_magnet.rs,390,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
 libtransmission/torrent-magnet.h,header,crates/libtransmission/src/torrent_magnet.rs,77,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,
-libtransmission/torrent-metainfo.cc,source,crates/libtransmission/src/torrent_metainfo.rs,764,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
-libtransmission/torrent-metainfo.h,header,crates/libtransmission/src/torrent_metainfo.rs,240,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,,no,no,no,no,no,
+libtransmission/torrent-metainfo.cc,source,crates/libtransmission/src/torrent_metainfo.rs,764,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,"no (own torrent-metainfo-test is W5; exercised by passing announce-list-test, torrent-files-test)",yes,source section after header section in same .rs (D-005)
+libtransmission/torrent-metainfo.h,header,crates/libtransmission/src/torrent_metainfo.rs,240,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,"no (own torrent-metainfo-test is W5; exercised by passing announce-list-test, torrent-files-test)",yes,
 libtransmission/torrent-queue.cc,source,crates/libtransmission/src/torrent_queue.rs,151,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
 libtransmission/torrent-queue.h,header,crates/libtransmission/src/torrent_queue.rs,73,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,
 libtransmission/torrent.cc,source,crates/libtransmission/src/torrent.rs,2718,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,2,,no,no,no,no,no,split at function boundaries (>1500 lines); source section after header section in same .rs (D-005)
@@ -158,22 +158,22 @@ libtransmission/watchdir-generic.cc,source,crates/libtransmission/src/watchdir_g
 libtransmission/watchdir-inotify.cc,source,crates/libtransmission/src/watchdir_inotify.rs,212,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,,no,no,no,no,no,Linux watchdir backend
 libtransmission/watchdir.cc,source,crates/libtransmission/src/watchdir.rs,128,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
 libtransmission/watchdir.h,header,crates/libtransmission/src/watchdir.rs,67,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,,no,no,no,no,no,
-libtransmission/web-utils.cc,source,crates/libtransmission/src/web_utils.rs,495,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
-libtransmission/web-utils.h,header,crates/libtransmission/src/web_utils.rs,95,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,,no,no,no,no,no,
+libtransmission/web-utils.cc,source,crates/libtransmission/src/web_utils.rs,495,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,yes (web-utils-test),yes,source section after header section in same .rs (D-005)
+libtransmission/web-utils.h,header,crates/libtransmission/src/web_utils.rs,95,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,yes (web-utils-test),yes,
 libtransmission/web.cc,source,crates/libtransmission/src/web.rs,898,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
 libtransmission/web.h,header,crates/libtransmission/src/web.rs,184,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,,no,no,no,no,no,
 libtransmission/webseed.cc,source,crates/libtransmission/src/webseed.rs,513,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
 libtransmission/webseed.h,header,crates/libtransmission/src/webseed.rs,37,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,
-tests/libtransmission/announce-list-test.cc,test,crates/libtransmission/src/tests/announce_list_test.rs,716,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,,no,no,no,no,no,D-023: strict wave 5
+tests/libtransmission/announce-list-test.cc,test,crates/libtransmission/src/tests/announce_list_test.rs,716,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,yes,yes,D-023: strict wave 5
 tests/libtransmission/announcer-test.cc,test,crates/libtransmission/src/tests/announcer_test.rs,309,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,D-023: strict wave 5
 tests/libtransmission/announcer-udp-test.cc,test,crates/libtransmission/src/tests/announcer_udp_test.rs,1253,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
-tests/libtransmission/api-compat-test.cc,test,crates/libtransmission/src/tests/api_compat_test.rs,1364,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,,no,no,no,no,no,D-023: strict wave 5
+tests/libtransmission/api-compat-test.cc,test,crates/libtransmission/src/tests/api_compat_test.rs,1364,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,D-023: strict wave 5; D-052: re-waved to W5 (canConvertRpc reaches rpcimpl JsonRpc::Error::to_string at run time)
 tests/libtransmission/benc-test.cc,test,crates/libtransmission/src/tests/benc_test.rs,100,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,P1,yes,yes,yes,yes,yes,P1 pilot (D-021)
 tests/libtransmission/bitfield-test.cc,test,crates/libtransmission/src/tests/bitfield_test.rs,496,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P1,yes,yes,yes,yes,yes,P1 pilot (D-021)
 tests/libtransmission/block-info-test.cc,test,crates/libtransmission/src/tests/block_info_test.rs,280,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,yes (pass-compare p2w1),yes,D-023: strict wave 5
 tests/libtransmission/blocklist-test.cc,test,crates/libtransmission/src/tests/blocklist_test.rs,124,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
 tests/libtransmission/buffer-test.cc,test,crates/libtransmission/src/tests/buffer_test.rs,100,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,,no,no,no,no,no,D-023: strict wave 5
-tests/libtransmission/clients-test.cc,test,crates/libtransmission/src/tests/clients_test.rs,113,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,,no,no,no,no,no,
+tests/libtransmission/clients-test.cc,test,crates/libtransmission/src/tests/clients_test.rs,113,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,yes,yes,
 tests/libtransmission/completion-test.cc,test,crates/libtransmission/src/tests/completion_test.rs,508,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,D-023: strict wave 5
 tests/libtransmission/config-dir-lock-test.cc,test,crates/libtransmission/src/tests/config_dir_lock_test.rs,84,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,yes (pass-compare p2w1),yes,D-023: strict wave 5
 tests/libtransmission/copy-test.cc,test,crates/libtransmission/src/tests/copy_test.rs,90,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,yes (pass-compare p2w1),yes,D-023: strict wave 5
@@ -186,9 +186,9 @@ tests/libtransmission/getopt-test.cc,test,crates/libtransmission/src/tests/getop
 tests/libtransmission/handshake-test.cc,test,crates/libtransmission/src/tests/handshake_test.rs,523,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
 tests/libtransmission/history-test.cc,test,crates/libtransmission/src/tests/history_test.rs,25,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,yes (pass-compare p2w1),yes,
 tests/libtransmission/ip-cache-test.cc,test,crates/libtransmission/src/tests/ip_cache_test.rs,271,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,,no,no,no,no,no,D-023: strict wave 5
-tests/libtransmission/json-test.cc,test,crates/libtransmission/src/tests/json_test.rs,308,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,,no,no,no,no,no,
+tests/libtransmission/json-test.cc,test,crates/libtransmission/src/tests/json_test.rs,308,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,yes,yes,
 tests/libtransmission/lpd-test.cc,test,crates/libtransmission/src/tests/lpd_test.rs,221,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
-tests/libtransmission/magnet-metainfo-test.cc,test,crates/libtransmission/src/tests/magnet_metainfo_test.rs,119,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,,no,no,no,no,no,D-023: strict wave 5
+tests/libtransmission/magnet-metainfo-test.cc,test,crates/libtransmission/src/tests/magnet_metainfo_test.rs,119,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,yes,yes,D-023: strict wave 5
 tests/libtransmission/makemeta-test.cc,test,crates/libtransmission/src/tests/makemeta_test.rs,294,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
 tests/libtransmission/move-test.cc,test,crates/libtransmission/src/tests/move_test.rs,196,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
 tests/libtransmission/net-test.cc,test,crates/libtransmission/src/tests/net_test.rs,977,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,D-023: strict wave 5
@@ -197,7 +197,7 @@ tests/libtransmission/peer-mgr-wishlist-test.cc,test,crates/libtransmission/src/
 tests/libtransmission/peer-msgs-test.cc,test,crates/libtransmission/src/tests/peer_msgs_test.rs,10,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,yes (pass-compare p2w1),yes,
 tests/libtransmission/platform-test.cc,test,crates/libtransmission/src/tests/platform_test.rs,128,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
 tests/libtransmission/quark-test.cc,test,crates/libtransmission/src/tests/quark_test.rs,34,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,P1,yes,yes,yes,yes,yes,P1 pilot (D-021)
-tests/libtransmission/remove-test.cc,test,crates/libtransmission/src/tests/remove_test.rs,343,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,,no,no,no,no,no,D-023: strict wave 5
+tests/libtransmission/remove-test.cc,test,crates/libtransmission/src/tests/remove_test.rs,343,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,yes,yes,D-023: strict wave 5
 tests/libtransmission/rename-test.cc,test,crates/libtransmission/src/tests/rename_test.rs,497,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
 tests/libtransmission/resume-test.cc,test,crates/libtransmission/src/tests/resume_test.rs,472,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
 tests/libtransmission/rpc-test.cc,test,crates/libtransmission/src/tests/rpc_test.rs,941,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
@@ -210,7 +210,7 @@ tests/libtransmission/subprocess-test-program.cc,test-support,crates/libtransmis
 tests/libtransmission/subprocess-test.cc,test,crates/libtransmission/src/tests/subprocess_test.rs,297,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,,no,no,no,no,no,D-023: strict wave 5
 tests/libtransmission/test-fixtures.h,test-support,crates/libtransmission/src/tests/test_fixtures.rs,559,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,P1,yes,yes,yes,yes (TransmissionTest path; SessionTest pending stubs),yes,shared fixtures for all libtransmission tests; P1 pilot (D-021)
 tests/libtransmission/timer-test.cc,test,crates/libtransmission/src/tests/timer_test.rs,369,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,yes (pass-compare p2w1),yes,D-023: strict wave 5
-tests/libtransmission/torrent-files-test.cc,test,crates/libtransmission/src/tests/torrent_files_test.rs,203,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,,no,no,no,no,no,D-023: strict wave 5
+tests/libtransmission/torrent-files-test.cc,test,crates/libtransmission/src/tests/torrent_files_test.rs,203,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,yes,yes,D-023: strict wave 5
 tests/libtransmission/torrent-magnet-test.cc,test,crates/libtransmission/src/tests/torrent_magnet_test.rs,92,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
 tests/libtransmission/torrent-metainfo-test.cc,test,crates/libtransmission/src/tests/torrent_metainfo_test.rs,271,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
 tests/libtransmission/torrent-queue-test.cc,test,crates/libtransmission/src/tests/torrent_queue_test.rs,181,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
@@ -222,7 +222,7 @@ tests/libtransmission/values-test.cc,test,crates/libtransmission/src/tests/value
 tests/libtransmission/variant-test.cc,test,crates/libtransmission/src/tests/variant_test.rs,836,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,P1,yes,yes,yes,yes,yes,P1 pilot (D-021)
 tests/libtransmission/watchdir-test.cc,test,crates/libtransmission/src/tests/watchdir_test.rs,262,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,,no,no,no,no,no,D-023: strict wave 5
 tests/libtransmission/web-test.cc,test,crates/libtransmission/src/tests/web_test.rs,111,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,,no,no,no,no,no,D-023: strict wave 5
-tests/libtransmission/web-utils-test.cc,test,crates/libtransmission/src/tests/web_utils_test.rs,269,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,,no,no,no,no,no,D-023: strict wave 5
+tests/libtransmission/web-utils-test.cc,test,crates/libtransmission/src/tests/web_utils_test.rs,269,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,yes,yes,D-023: strict wave 5
 tests/utils/run_transmission_show.cmake,test-support,crates/utils/src/tests/run_transmission_show.rs,60,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,CMake test driver for transmission-show; reimplement as Rust integration test; assets stay in upstream/tests/utils/assets; D-035: re-waved with utils/show.cc
 utils/create.cc,source,crates/utils/src/create.rs,303,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
 utils/edit.cc,source,crates/utils/src/edit.rs,412,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,

@@ -81,3 +81,4 @@ VR2 verify RFB,reviewer,haiku,low,4128,206641,54,6.2,"17096c3; 4 sign-off, makem
 VR3 verify RFC,reviewer,haiku,low,2071,174397,32,4.8,"12fc1b1; 5 sign-off 2 reject",
 RFD final review-fix + async_launch + CI MISSING step,build-fix,haiku,low,0,166763,50,4.7,"1ca0a7a; CI PASSED; 225/225",
 CL evidence run,evidence,haiku,low,0,48398,16,1.2,"35606b3; CI PASSED; 225/225",
+VR4 verify RFD,reviewer,haiku,low,0,132450,25,3.1,"4ef7c35; all sign-off",

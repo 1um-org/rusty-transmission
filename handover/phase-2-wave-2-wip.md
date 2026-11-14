@@ -46,7 +46,7 @@ Layers (D-053): LA = clients, torrent_files, net, web_utils + clients_test, json
 | VR2 | verify RFB (announce_list, magnet_metainfo, torrent_metainfo, makemeta, api_compat) | haiku/low | done 17096c3: 4 sign-off; makemeta reject (1 latent wrong-behaviour: std::async drop must join → D-058); 2 cosmetic (announce_list.rs:550, api_compat.rs:1566) + 2 DEV notes | VR2.md |
 | VR3 | verify RFC (7 test files + torrent_metainfo item 18) | haiku/low | done 12fc1b1: 5 sign-off; announce_list_test reject (8 unsafe w/o SAFETY), remove_test reject (tr_strbuf ptr cast w/o DEV/glue); 2 cosmetic json_test | VR3.md |
 | RFD | fix VR1/VR2/VR3 residuals + shim async_launch (D-058) + count-unsafe MISSING in CI | haiku/low | done 1ca0a7a: CI PASSED (now incl. count-unsafe MISSING step), 225/225; all applied except 3 accepted (DEV <line> informational; std_locale shim name; remove_test.001 test deviation) | RFD-applied.md |
-| VR4 | verify RFD diff (fe on files touched since 12fc1b1) | haiku/low | running | VR4.md |
+| VR4 | verify RFD diff | haiku/low | done 4ef7c35: all sign-off (cosmetic only) | VR4.md |
 | CL | evidence: final CI, cargo test, pass-compare, count-stubs, count-unsafe, gap tags | haiku/low | done 35606b3: CI PASSED; 225/225; workspace 387 passed/5 ignored/0 failed; stubs 8 files 217 items; unsafe 855/SAFETY 842 MISSING 0; gaps 136 (W2 files 14); DEV 246; UB 41; no unimplemented! outside stubs | ci-logs/*-p2w2-final* |
 | BFA | build-fix LA (stubs/net.rs removed; shim::sys IN6_*; tr_strbuf PartialEq; HasCStr overload fix; depthFirstWalk pub) | haiku/low | done d4dadc9: CI PASSED; pass-compare LA 42/42 (clients 3, json 28, remove 6, web_utils 5) | docs/phase2/w2-build/BFA.md, ci-logs/*-p2w2-LA* |
 | R10 | review announce_list_test, clients_test | haiku/low | done 0731803: both reject (0 wrong-behaviour, 3 rule, 3 cosmetic) | R10.md |
@@ -56,6 +56,7 @@ Layers (D-053): LA = clients, torrent_files, net, web_utils + clients_test, json
 | LOC1 | dev image locales (D-054) | haiku/low | done 4f31371 (locale -a OK) | docker/dev/Dockerfile |
 
 ## Status (latest)
+- WAVE 2 COMPLETE: see handover/phase-2-wave-2.md. CI PASSED, pass-compare 225/225 (W2 86/86), 16/16 files signed off, LEDGER updated (26 rows).
 - Next after RFC: VR3 (tests + torrent_metainfo item 18), fixes of any VR rejects, then CL (final CI, pass-compare, count-stubs, count-unsafe MISSING, gap tags), LEDGER, handover/phase-2-wave-2.md.
 - D-056 RULEBOOK 1.3 change list (10f9d7c); RE2 applied 48e3b84. Next after BFA: SH1 shim (OutputIt/back_inserter/copy_n/copy/transform; Map::entry_at glue in variant.rs), then BFB (layer LB), then review-fix RF-A (LA files) / RF-B (LB files) applying R01–R12 findings + 1.3 output-changing items, then verification VR, cleanup/evidence, LEDGER.
 - net.rs reassembled c66d224 (parts deleted). BFA running; reviews running. All translations done.
