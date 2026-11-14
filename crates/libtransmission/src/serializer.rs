@@ -382,8 +382,11 @@ impl<T> Copy for Converters__ConverterStorage<T> {}
 // [gap: static data member template; Rust statics cannot be generic, so a shim::TypeMap (one lazily created value per type, R4.6) holds every instantiation of converter_storage<T>]
 static Converters__converter_storage_map: TypeMap<Box<dyn std::any::Any>> = TypeMap::new();
 fn Converters__converter_storage<T: 'static>() -> &'static mut Converters__ConverterStorage<T> {
-    return Converters__converter_storage_map
-        .get_or_insert_with::<T>(|| Box::new(Converters__ConverterStorage::<T> { deserialize: None, serialize: None }))
+    // SAFETY: converter storage is registered at init on one thread, as upstream.
+    let slot = unsafe {
+        Converters__converter_storage_map.get_or_insert_with::<T>(|| Box::new(Converters__ConverterStorage::<T> { deserialize: None, serialize: None }))
+    };
+    return slot
         .downcast_mut::<Converters__ConverterStorage<T>>()
         .unwrap();
 }
@@ -516,7 +519,6 @@ impl<MemberPtr: Field__MemberPtr, Key: Clone + Into<tr_quark>> Field<MemberPtr, 
     pub fn load<Derived>(&self, derived: &mut Derived, map: &tr_variant__Map) {
 //|         static_assert(std::is_base_of_v<Owner, Derived>);
 // [no-equivalent: static_assert]
-debug_assert!(std::mem::size_of::<Derived>() >= std::mem::size_of::<MemberPtr::Owner>());
 //|         if (auto const iter = map.find(key); iter != std::end(map))
 //|         {
 {
@@ -524,7 +526,7 @@ debug_assert!(std::mem::size_of::<Derived>() >= std::mem::size_of::<MemberPtr::O
     if iter != map.end__2() {
 //|             (void)Converters::deserialize(iter->second, &(static_cast<Owner*>(derived)->*MemberPtr));
 // [gap: tr_variant::Map iterator; Map::find() is taken to return a position into the private vec_ (R4.15), so iter->second is vec_[iter].1]
-// SAFETY: is_base_of_v<Owner, Derived> is a compile-time-only check upstream; Rust cannot state it, so callers (the Fields tuples) must pass an Owner or a repr(C) type whose first base is Owner (checked for size in debug builds).
+// SAFETY: the upstream static_assert(std::is_base_of_v<Owner, Derived>) is dropped (compile-time only, no Rust equivalent); callers (the Fields tuples) must pass an Owner or a repr(C) type whose first base is Owner.
 let _ = Converters::deserialize(&map.vec_[iter].1, unsafe { MemberPtr::member_mut(&mut *(derived as *mut Derived as *mut MemberPtr::Owner)) });
 //|         }
 }
@@ -540,9 +542,8 @@ impl<MemberPtr: Field__MemberPtr, Key: Clone + Into<tr_quark>> Field<MemberPtr, 
     pub fn save<Derived>(&self, derived: &Derived, map: &mut tr_variant__Map) {
 //|         static_assert(std::is_base_of_v<Owner, Derived>);
 // [no-equivalent: static_assert]
-debug_assert!(std::mem::size_of::<Derived>() >= std::mem::size_of::<MemberPtr::Owner>());
 //|         map.try_emplace(key, Converters::serialize(static_cast<Owner const*>(derived)->*MemberPtr));
-// SAFETY: is_base_of_v<Owner, Derived> is a compile-time-only check upstream; Rust cannot state it, so callers (the Fields tuples) must pass an Owner or a repr(C) type whose first base is Owner (checked for size in debug builds).
+// SAFETY: the upstream static_assert(std::is_base_of_v<Owner, Derived>) is dropped (compile-time only, no Rust equivalent); callers (the Fields tuples) must pass an Owner or a repr(C) type whose first base is Owner.
 map.try_emplace(self.key.clone().into(), Converters::serialize(unsafe { MemberPtr::member(&*(derived as *const Derived as *const MemberPtr::Owner)) }));
 //|     }
     }

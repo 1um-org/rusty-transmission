@@ -550,7 +550,6 @@ pub fn sorted_entries(map: &tr_variant__Map) -> Vec<(&'static [u8], *const tr_va
     entries.reserve(map.size());
 //|     for (auto const& [key, child] : map)
 //|     {
-    // [gap: range-for over tr_variant::Map (class with begin()/end() over a vector of pairs); assumes Map::iter() yielding &(tr_quark, tr_variant)]
     for (key, child) in map.iter() {
 //|         entries.emplace_back(tr_quark_get_string_view(key), &child);
         entries.push((tr_quark_get_string_view(*key), child as *const tr_variant));

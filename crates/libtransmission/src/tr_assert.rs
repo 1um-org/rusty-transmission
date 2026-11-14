@@ -88,7 +88,7 @@ macro_rules! TR_ASSERT_MSG {
 #[cfg(debug_assertions)]
 pub fn tr_assert_report(file: &[u8], line: i64, message: &[u8]) -> ! {
 //|     std::cerr << "assertion failed: " << message << " (" << file << ':' << line << ")\n";
-    eprint!("assertion failed: {} ({}:{})\n", crate::shim::B(message), crate::shim::B(file), line);
+    beprint!("assertion failed: {} ({}:{})\n", crate::shim::B(message), crate::shim::B(file), line);
 //|     abort();
     std::process::abort();
 //| }

@@ -181,6 +181,7 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
 //|     [[nodiscard]] constexpr Char& at(size_t pos) noexcept
 //|     {
 impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
+    // [upstream-bug: UB-tr_strbuf-002]
     pub fn at(&mut self, pos: usize) -> &mut Char {
 //|         return buffer_[pos];
         // [deviation: tr_strbuf.005]

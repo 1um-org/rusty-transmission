@@ -623,12 +623,12 @@ pub fn tr_locale_set_global__2(locale: &std_locale) -> Option<std_locale> {
 let old_locale = std_locale::global(locale);
 //|
 //|         std::cout.imbue(std::locale{});
-// [deviation: utils.019]
 // [no-equivalent: iostream imbue; Rust output does not use C++ locales]
 //|         std::cerr.imbue(std::locale{});
 // [no-equivalent: iostream imbue; Rust output does not use C++ locales]
 //|
 //|         return old_locale;
+// [deviation: utils.019]
 return Some(old_locale);
 //|     }
 //| #ifndef WORKAROUND_CLANG_TIDY_GH44701

@@ -131,3 +131,12 @@ CORRECTION UB-tr_strbuf-001 | translated-as: faithful behaviour; the moved-from 
 - translated-as: faithful behaviour
 - status: open
 CORRECTION UB-variant_benc-001 | translated-as: panics (write_real asserts that the formatted double fits the 64-byte buffer; RULEBOOK 3.1: an out-of-bounds write is translated to the operation that panics)
+
+## UB-tr_strbuf-002
+- upstream: libtransmission/tr-strbuf.h:95-113
+- rust: crates/libtransmission/src/tr_strbuf.rs   (anchor: `// [upstream-bug: UB-tr_strbuf-002]`)
+- kind: ub-memory
+- what: `at()` and `operator[]` index `buffer_` unchecked, so a position past size() but within capacity reads buffer contents that are unspecified (uninitialised beyond size()).
+- why-bug: reading past size() reads unspecified memory; in Rust that cannot be done soundly.
+- translated-as: panics (at()/operator[] assert pos <= size(); COORD ruling per RULEBOOK 3.1 and R4.24)
+- status: open

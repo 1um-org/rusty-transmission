@@ -1379,7 +1379,6 @@ self.flatten.operator_call(child);
 impl<'a, 'b> FlattenVisit<'a, 'b> { pub fn operator_call__9(&mut self, val: &tr_variant__Map) {
 //|                     for (auto const& [key, child] : val)
 //|                     {
-// [gap: range-for over tr_variant::Map (begin/end iterators of the wrapped vector); assumed iter() over (tr_quark, tr_variant) pairs]
 for (key, child) in val.iter() {
 //|                         flattened.emplace_back(tr_variant::unmanaged_string(key));
 self.flatten.flattened.push(tr_variant::unmanaged_string__2(*key));

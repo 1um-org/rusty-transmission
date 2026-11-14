@@ -116,7 +116,7 @@ impl<V: 'static> TypeMap<V> {
     }
     /// Thread-safe lazy init (once per `T`); mutable access discipline is the caller's, as for a C++ static.
     #[allow(clippy::mut_from_ref)]
-    pub fn get_or_insert_with<T: 'static>(&self, f: impl FnOnce() -> V) -> &mut V {
+    pub unsafe fn get_or_insert_with<T: 'static>(&self, f: impl FnOnce() -> V) -> &mut V {
         let mut g = self.map.lock().unwrap();
         let m = g.get_or_insert_with(HashMap::new);
         let p = *m
@@ -185,8 +185,11 @@ mod tests {
     fn nullptr_and_typemap() {
         assert_eq!(nullptr_t, nullptr_t::default());
         static M: TypeMap<i32> = TypeMap::new();
-        *M.get_or_insert_with::<u8>(|| 1) += 1;
-        assert_eq!(*M.get_or_insert_with::<u8>(|| 100), 2);
-        assert_eq!(*M.get_or_insert_with::<u16>(|| 100), 100);
+        // SAFETY: single-threaded test; the map is touched only by this test.
+        unsafe {
+            *M.get_or_insert_with::<u8>(|| 1) += 1;
+            assert_eq!(*M.get_or_insert_with::<u8>(|| 100), 2);
+            assert_eq!(*M.get_or_insert_with::<u16>(|| 100), 100);
+        }
     }
 }
