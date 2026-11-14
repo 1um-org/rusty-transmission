@@ -10,5 +10,17 @@ Read PLAN.md, OPERATING_RULES.md, handover/phase-0.md, DECISIONS.md (D-021..), d
 ## Workstreams
 | ID | Task | Model | Status | Output |
 |---|---|---|---|---|
+| S1 | crates + shim core + gen-mods | sonnet/medium | running | crates/libtransmission/src/shim |
+| TL | count-unsafe, count-stubs, OVERLOADS.tsv, pass-compare | sonnet/low | done 4890a3a | scripts/, tools/ |
+| TA1 | tr_macros, tr_assert, tr_popcount, error_types, error | haiku/low | done (5 commits) | |
+| TA2 | bitfield | haiku/low | done 0a74ee7 | |
+| TA3 | tr_strbuf | sonnet/medium | done 4d42cfe | |
+| TA4 | quark | sonnet/medium | done 64f0f2d | |
+| TTA1 | bitfield_test | haiku/low | done f2a200c | |
+| TTA2 | error_test, quark_test | haiku/low | done 5b9d583 | |
+| S2 | shim libraries (rapidjson, fast_float, utf8, wide) | sonnet/medium | running | |
+| RE1 | RULEBOOK v0.2 edits (COORD decisions from batch-A translator reports) | sonnet/low | running | |
 
 ## Notes
+- Rulebook issues collected in COORD scratch; v0.2 decision list is in RE1's prompt / §13 change log.
+- `subagent_tokens` in effort CSV is the token figure reported by the harness at completion.

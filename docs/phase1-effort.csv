@@ -1,1 +1,8 @@
 task,role,model,effort,upstream_lines,total_tokens,tool_uses,wall_min,outcome,notes
+TTA2 error_test+quark_test,test-translator,haiku,low,71,119361,15,1.7,line-check OK first run; error_test copied from RULEBOOK 10.3,
+TA4 quark,translator,sonnet,medium,1566,119716,18,2.7,line-check OK; standalone smoke compile,table-heavy; likely script-assisted
+TTA1 bitfield_test,test-translator,haiku,low,496,156501,13,2.9,line-check OK,
+TL tools,tooling,sonnet,low,0,79708,18,3.8,4 tools + OVERLOADS.tsv (297 rows),
+TA1 tr_macros+tr_assert+tr_popcount+error_types+error,translator,haiku,low,334,168546,24,4.3,5x line-check OK; error copied from RULEBOOK 10.1,
+TA3 tr_strbuf,translator,sonnet,medium,338,143141,17,4.9,line-check OK; scratch compile,18 DEV + 1 UB
+TA2 bitfield,translator,haiku,low,666,205363,13,5.4,line-check OK; rustfmt parses,
