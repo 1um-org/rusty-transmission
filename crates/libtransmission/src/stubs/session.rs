@@ -71,6 +71,25 @@ impl tr_session {
     }
 }
 
+// [deviation: session.003]
+impl tr_session {
+    pub fn unique_lock(&self) -> crate::shim::RecursiveGuard<'_> {
+        unimplemented!("forward stub: tr_session::unique_lock")
+    }
+    pub fn preferred_transports(&self) -> &Vec<crate::peer_io::tr_preferred_transport> {
+        unimplemented!("forward stub: tr_session::preferred_transports")
+    }
+    pub fn event_base(&self) -> *mut tr_libevent_sys::event_base {
+        unimplemented!("forward stub: tr_session::event_base")
+    }
+    pub fn run_in_session_thread<F: FnOnce()>(&self, func: F) {
+        unimplemented!("forward stub: tr_session::run_in_session_thread")
+    }
+    pub fn fetch(&self, options: crate::web::tr_web__FetchOptions) {
+        unimplemented!("forward stub: tr_session::fetch")
+    }
+}
+
 // web.h:184 `void tr_sessionFetch(struct tr_session*, tr_web::FetchOptions&&)`, defined session.cc:369 (W5)
 pub fn tr_sessionFetch(session: *mut tr_session, options: crate::web::tr_web__FetchOptions) {
     unimplemented!("forward stub: tr_sessionFetch")

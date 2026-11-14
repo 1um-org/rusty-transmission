@@ -743,7 +743,7 @@ impl tr_bandwidth {
 //| void tr_bandwidth::set_parent(tr_bandwidth* new_parent)
 //| {
 impl tr_bandwidth {
-    fn set_parent(&mut self, new_parent: Option<&mut tr_bandwidth>) {
+    pub(crate) fn set_parent(&mut self, new_parent: Option<&mut tr_bandwidth>) {
 //|     TR_ASSERT(this != new_parent);
         TR_ASSERT!(new_parent.as_deref().map_or(true, |p| !std::ptr::eq(p, self as *const Self)));
 //|

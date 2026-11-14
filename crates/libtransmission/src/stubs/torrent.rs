@@ -416,6 +416,28 @@ impl tr_torrent {
     }
 }
 
+// [deviation: torrent.004]
+impl tr_torrent {
+    pub fn bandwidth(&mut self) -> &mut crate::bandwidth::tr_bandwidth {
+        unimplemented!("forward stub: tr_torrent::bandwidth")
+    }
+    pub fn bandwidth__2(&self) -> &crate::bandwidth::tr_bandwidth {
+        unimplemented!("forward stub: tr_torrent::bandwidth (const)")
+    }
+    pub fn is_running(&self) -> bool {
+        unimplemented!("forward stub: tr_torrent::is_running")
+    }
+    pub fn is_done(&self) -> bool {
+        unimplemented!("forward stub: tr_torrent::is_done")
+    }
+    pub fn has_block(&self, block: tr_block_index_t) -> bool {
+        unimplemented!("forward stub: tr_torrent::has_block")
+    }
+    pub fn byte_loc(&self, byte: u64) -> tr_block_info__Location {
+        unimplemented!("forward stub: tr_torrent::byte_loc")
+    }
+}
+
 // [deviation: torrent.002]
 // tr_logAddErrorTor (torrent.h:1449), the torrent-named log macro, for the LC modules.
 #[macro_export]

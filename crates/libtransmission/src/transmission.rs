@@ -70,7 +70,7 @@ pub type tr_mode_t = u16;
 // [no-equivalent: field; see struct tr_block_span_t below]
 //| };
 #[repr(C)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct tr_block_span_t {
     pub begin: tr_block_index_t,
     pub end: tr_block_index_t,

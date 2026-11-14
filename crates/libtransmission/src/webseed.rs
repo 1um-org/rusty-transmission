@@ -87,6 +87,7 @@ pub trait tr_webseed__virtual {
 // [no-equivalent: #include of C++ standard library]
 //| #include <set>
 // [no-equivalent: #include of C++ standard library]
+use std::collections::BTreeSet;
 //| #include <string>
 // [no-equivalent: #include of C++ standard library]
 //| #include <string_view>
@@ -1100,7 +1101,9 @@ pub fn makeUrl<OutputIt: shim::OutputIt<u8>>(webseed: &tr_webseed_impl, name: &[
     let url = &webseed.base_url;
 //|
 //|     out = std::copy(std::begin(url), std::end(url), out);
-    out = shim::copy(url.as_slice(), out);
+    // [deviation: webseed.004]
+    // SAFETY: out is a back-insert iterator over a live buffer, as upstream
+    out = unsafe { shim::copy(url.as_slice(), out) };
 //|
 //|     if (tr_strv_ends_with(url, "/"sv) && !std::empty(name))
 //|     {
@@ -1125,7 +1128,8 @@ impl tr_webseed_task {
         let downloaded_loc = tor.byte_loc(self.loc_.byte.wrapping_add(self.content_.size() as u64));
 //|
 //|     auto const [file_index, file_offset] = tor.file_offset(downloaded_loc);
-        let (file_index, file_offset) = tor.file_offset(downloaded_loc);
+        // [deviation: webseed.003]
+        let (file_index, file_offset) = { let o = tor.file_offset(downloaded_loc); (o.index, o.offset) };
 //|     auto const left_in_file = tor.file_size(file_index) - file_offset;
         let left_in_file = tor.file_size(file_index).wrapping_sub(file_offset);
 //|     auto const left_in_task = end_byte_ - downloaded_loc.byte;
@@ -1143,7 +1147,8 @@ impl tr_webseed_task {
         let mut url = tr_urlbuf::new();
 //|     makeUrl(webseed_, tor.file_subpath(file_index), std::back_inserter(url));
         // SAFETY: webseed_ is alive while its tasks are, as upstream
-        makeUrl(unsafe { &*self.webseed_ }, tor.file_subpath(file_index).as_slice(), shim::back_inserter(&mut url));
+        // [deviation: webseed.005]
+        makeUrl(unsafe { &*self.webseed_ }, tor.file_subpath(file_index).sv(), shim::back_inserter(&mut url));
 //|     auto options = tr_web::FetchOptions{ url.sv(), on_partial_data_fetched, this };
         let mut options = tr_web__FetchOptions::new(
             url.sv(),

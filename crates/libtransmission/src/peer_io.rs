@@ -739,7 +739,7 @@ pub struct tr_peerIo {
     outbuf_: tr_peerIo__PeerBuffer,
     inbuf_: tr_peerIo__PeerBuffer,
     info_hash_: tr_sha1_digest_t,
-    bandwidth_: tr_bandwidth,
+    bandwidth_: Box<tr_bandwidth>,
     socket_: tr_peer_socket,
     outbuf_info_: VecDeque<(usize, bool)>,
     n_decrypt_remain_: Option<usize>,

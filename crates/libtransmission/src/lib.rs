@@ -211,6 +211,11 @@ pub mod peer_common;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod peer_io;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod peer_mse;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -436,15 +441,17 @@ pub mod web;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod webseed;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod macro_probe_a;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod macro_probe_b;
-
-#[path = "stubs/peer_io.rs"]
-pub mod peer_io;
 
 #[path = "stubs/peer_mgr.rs"]
 pub mod peer_mgr;
