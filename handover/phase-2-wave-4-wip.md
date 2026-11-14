@@ -35,6 +35,11 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | RF4b-4 | D-081: raw-receiver unique_lock, 5 call sites | sonnet/low | done cf13df7: DEV webseed.009/010, peer_io.118-120; CI PASSED, 293/293, 470/0/9 (67k) |
 | VR4b-3 | verify RF4b-4 + final 4b evidence | haiku/low | done 77fb623: all sign-off; CI PASSED 470/0/9, 293/293, unsafe 1671/1656/0, stubs 6/266 | VR4b-3.md | RF4b-4-applied.md | RF4b-3-applied.md | RF4b-2-applied.md | docs/phase2/w4-build/BF4b.md |
 
+| T4c-1 | part handshake.h.01 | haiku/low | in flight (COORD2) | parts/handshake.h.01.rs.part |
+| T4c-4 | torrent_magnet | haiku/low | in flight (COORD2) | src/torrent_magnet.rs |
+| T4c-2 | part handshake.cc.01 (cc:1-432) | haiku/low | after T4c-1 | |
+| T4c-3 | part handshake.cc.02 (cc:433-883) | sonnet/low | after T4c-1 | |
+
 ## Status for the successor COORD
 HANDOVER at 4b closed (COORD1 context ~150k). 4a and 4b are closed; 4c..4g not started; nothing in flight; tree clean. Resume at **4c** with the plan below; read D-073..D-082 first. Counts at 4b end: CI PASSED, cargo test 470/0/9 (47 binaries), pass-compare 293/293/0/0 (+7 extra), unsafe 1671/SAFETY 1656/MISSING 0, stubs 6 files/266 items, DEV 535 (0 dup), UB 56. Evidence logs: ci-logs/*-p2w4-4a*, *-p2w4-4b-final2*.
 
@@ -43,7 +48,7 @@ HANDOVER at 4b closed (COORD1 context ~150k). 4a and 4b are closed; 4c..4g not s
 - **4b CLOSED** (D-082): LEDGER 4 rows set. Carried: R-P1 (Miri), R-W2/R-W3 low, RS-3 log.rs (Miri/follow-up), peer_mgr stub &mut tr_torrent re-check at 4f.
 - **Next: 4c** (handshake 1,235 lines + torrent-magnet 467; handshake-test is W5; stub torrent_magnet superseded). Suggested tasks (≤ ~450-650 lines each): handshake split by file (D-053 form) — part handshake.h.01 (352, haiku) + part handshake.cc.01 (883, sonnet/low: libevent/peer-io callbacks, MSE crypto state machine); T torrent_magnet (467, haiku). Then reassemble → BF4c (removes stubs/torrent_magnet.rs) → R4c → RF4c (sonnet for aliasing) → VR4c → LEDGER.
 - D-074 amendments: announcer-test → W5; net-test → 4f; parts per w4-plan §4.
-- 4b..4g: not started.
+- **4c IN PROGRESS** (COORD2, D-083). 4d..4g: not started. COORD brief for successors: handover/coord-brief-wave-4.md.
 
 ## Lessons
 - Translator bundles of ~550-650 upstream lines cost haiku ~340k tokens (over 300k): keep W4 translator tasks ≤ ~450 lines.
