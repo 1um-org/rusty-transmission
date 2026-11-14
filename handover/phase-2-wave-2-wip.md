@@ -41,9 +41,10 @@ Layers (D-053): LA = clients, torrent_files, net, web_utils + clients_test, json
 | BFB | build-fix LB (announce_list, magnet_metainfo, torrent_metainfo, makemeta, api_compat + 3 tests; stubs torrent_metainfo/api_compat removed; rpcimpl stub) | haiku/low | done 8791e3e: CI PASSED; pass-compare 225/225 (LB 44, LA 42, earlier 139) | docs/phase2/w2-build/BFB.md |
 | RFA | review-fix module files clients, torrent_files, web_utils, net (R01, R03, R06, R08, R09 + 1.3 items) | haiku/low | done b447684: CI PASSED, 225/225; 19 applied, 10 not applied (accepted, D-057; R06 F-1 → RFB) | docs/phase2/w2-reviews/RFA-applied.md |
 | RFB | review-fix modules announce_list, magnet_metainfo, torrent_metainfo, makemeta, api_compat (R02, R04, R05, R07 + 1.3 items) + web_utils R06 F-1 + clients D-057 entries | haiku/low | done a33db86: CI PASSED, 225/225; ~55 applied, 9 not applied (accepted, except item 18 in torrent_metainfo → RFC) | RFB-applied.md |
-| RFC | review-fix the 7 test files (R10, R11, R12 + 1.3 items 7, 9) + torrent_metainfo item 18 | haiku/low | running | RFC-applied.md |
+| RFC | review-fix the 7 test files (R10, R11, R12 + 1.3 items 7, 9) + torrent_metainfo item 18 | haiku/low | done 323aeea: CI PASSED, 225/225; 16 applied, 8 not applied (accepted: conform to 1.3 items 7/9, R4.20 both forms, gtest base SetUp no-op, shim locale name authoritative) | RFC-applied.md |
 | VR1 | verify RFA (clients, torrent_files, web_utils, net) | haiku/low | running | VR1.md |
 | VR2 | verify RFB (announce_list, magnet_metainfo, torrent_metainfo, makemeta, api_compat) | haiku/low | running | VR2.md |
+| VR3 | verify RFC (7 test files + torrent_metainfo item 18) | haiku/low | running | VR3.md |
 | BFA | build-fix LA (stubs/net.rs removed; shim::sys IN6_*; tr_strbuf PartialEq; HasCStr overload fix; depthFirstWalk pub) | haiku/low | done d4dadc9: CI PASSED; pass-compare LA 42/42 (clients 3, json 28, remove 6, web_utils 5) | docs/phase2/w2-build/BFA.md, ci-logs/*-p2w2-LA* |
 | R10 | review announce_list_test, clients_test | haiku/low | done 0731803: both reject (0 wrong-behaviour, 3 rule, 3 cosmetic) | R10.md |
 | R11 | review json_test, magnet_metainfo_test, web_utils_test | haiku/low | done a34f68f: json reject (0/1/4), magnet sign-off (0/0/1), web_utils_test reject (3 wrong-behaviour: `http://` dropped in literals ~289/309/329; 1/2) | R11.md |
