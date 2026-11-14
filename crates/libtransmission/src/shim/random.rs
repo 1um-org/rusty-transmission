@@ -69,8 +69,9 @@ pub fn std_uniform_int_distribution_ull(urng: &mut std_mt19937) -> u64 {
     (hi << 32).wrapping_add(lo)
 }
 
-/// libstdc++ uniform_int_distribution<T> over [0, urange] for a URBG whose range is the whole of T
-/// (downscaling branch, Lemire's method). `W` is the double-width type of `T`.
+/// libstdc++ 14 uniform_int_distribution<T> over [0, urange] for a URBG whose range is the whole of T:
+/// urange == T::MAX returns one draw; 32/64-bit T use `_S_nd` (Lemire); narrower T use the
+/// 2-division scaling fallback (bits/uniform_int_dist.h). `W` is the double-width type of `T`.
 pub fn uniform_int_below<T, W>(urange: T, mut next: impl FnMut() -> T) -> T
 where
     T: UniformInt<W>,
@@ -78,6 +79,10 @@ where
 {
     if urange == T::MAXV {
         return next();
+    }
+    if !T::LEMIRE {
+        // libstdc++ fallback (2 divisions): urngrange is not exactly UINT32_MAX / UINT64_MAX.
+        return T::fallback(urange, &mut next);
     }
     let uerange: W = T::widen_plus1(urange);
     let mut product: W = T::mul_w(next(), uerange);
@@ -94,6 +99,10 @@ where
 
 pub trait UniformInt<W: Copy>: Copy + PartialEq + PartialOrd {
     const MAXV: Self;
+    /// true when the URBG range (T::MAX) is exactly UINT32_MAX or UINT64_MAX (`_S_nd` path)
+    const LEMIRE: bool;
+    /// `scaling = urngrange / uerange; past = uerange * scaling; do ret = g(); while (ret >= past); ret / scaling`
+    fn fallback(urange: Self, next: &mut dyn FnMut() -> Self) -> Self;
     fn widen_plus1(x: Self) -> W;
     fn widen_lt(x: Self, w: W) -> bool;
     fn mul_w(a: Self, b: W) -> W;
@@ -107,6 +116,17 @@ macro_rules! uniform_int_impl {
     ($T:ty, $W:ty) => {
         impl UniformInt<$W> for $T {
             const MAXV: $T = <$T>::MAX;
+            const LEMIRE: bool = <$T>::BITS == 32 || <$T>::BITS == 64;
+            fn fallback(urange: $T, next: &mut dyn FnMut() -> $T) -> $T {
+                let uerange: $W = (urange as $W) + 1;
+                let scaling: $W = (<$T>::MAX as $W) / uerange;
+                let past: $W = uerange * scaling;
+                let mut ret: $W = next() as $W;
+                while ret >= past {
+                    ret = next() as $W;
+                }
+                (ret / scaling) as $T
+            }
             fn widen_plus1(x: $T) -> $W {
                 (x as $W) + 1
             }
@@ -133,3 +153,34 @@ uniform_int_impl!(u16, u32);
 uniform_int_impl!(u32, u64);
 uniform_int_impl!(u64, u128);
 uniform_int_impl!(usize, u128);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Expected values generated with g++ 14 (rusty-transmission/dev) from a URBG of range [0, T::MAX]
+    // over mt19937(42) (u64: two draws, high first), std::uniform_int_distribution<T>, param (0, ub-1).
+    fn check<T, W>(ubs: &[T], exp: &[T], mut draw: impl FnMut() -> T)
+    where
+        T: UniformInt<W> + std::fmt::Debug + std::ops::Sub<Output = T> + From<u8>,
+        W: Copy,
+    {
+        for (u, e) in ubs.iter().zip(exp) {
+            assert_eq!(uniform_int_below::<T, W>(*u - T::from(1), &mut draw), *e);
+        }
+    }
+
+    #[test]
+    fn matches_libstdcxx() {
+        // one generator shared across the four runs, as in the C++ program
+        let mut mt = std_mt19937::new(42);
+        check::<u8, u16>(&[2, 3, 7, 10, 100, 200, 255, 5], &[0, 2, 2, 0, 53, 71, 188, 0], || mt.operator_call() as u8);
+        check::<u16, u32>(&[3, 1000, 40000, 65535, 7, 50000, 12, 300], &[2, 96, 16850, 62678, 3, 21962, 8, 278], || mt.operator_call() as u16);
+        check::<u32, u64>(&[3, 1000, 4000000000, 65535, 7, 50000, 12, 300], &[1, 142, 2832290313, 42655, 0, 2820, 11, 216], || mt.operator_call());
+        check::<u64, u128>(
+            &[3, 1000, 10000000000000000000, 65535, 7, 50000, 12, 300],
+            &[2, 212, 1834045100532196246, 19938, 3, 21597, 3, 183],
+            || std_uniform_int_distribution_ull(&mut mt),
+        );
+    }
+}

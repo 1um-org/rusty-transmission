@@ -1,0 +1,175 @@
+//! `std::from_chars` for integers, `std::span`/pointer+length slices, `std::nullptr_t`, and per-type
+//! static data members (RULEBOOK section 11). Not translated, no line format.
+//!
+//! C++ behaviour reproduced:
+//! * `slice_from_raw_parts(ptr, 0)` is a valid empty range even when `ptr == nullptr` (std's
+//!   `from_raw_parts` requires non-null).
+//! * `from_chars_int`: libstdc++ `std::from_chars(first, last, int&, base)`: optional '-' only for
+//!   signed types, no '+', no whitespace, no 0x prefix, base 2..36 (case-insensitive digits); no digits
+//!   gives invalid_argument with ptr = first; overflow consumes all digits, returns
+//!   result_out_of_range and leaves the value untouched.
+
+use super::cint::CInt;
+use super::fast_float::Errc;
+use std::any::TypeId;
+use std::collections::HashMap;
+use std::sync::Mutex as StdMutex;
+
+/// # Safety
+/// As `std::slice::from_raw_parts` when `len > 0`; `ptr` may be null when `len == 0`.
+pub unsafe fn slice_from_raw_parts<'a, T>(ptr: *const T, len: usize) -> &'a [T] {
+    if len == 0 {
+        return &[];
+    }
+    std::slice::from_raw_parts(ptr, len)
+}
+
+/// # Safety
+/// As `std::slice::from_raw_parts_mut` when `len > 0`; `ptr` may be null when `len == 0`.
+pub unsafe fn slice_from_raw_parts_mut<'a, T>(ptr: *mut T, len: usize) -> &'a mut [T] {
+    if len == 0 {
+        return &mut [];
+    }
+    std::slice::from_raw_parts_mut(ptr, len)
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct FromCharsIntResult<T> {
+    pub ptr: usize,
+    pub ec: Errc,
+    pub value: T,
+}
+
+/// `std::from_chars(s.begin(), s.end(), value, base)`; `value` of the result is the caller's
+/// prior value only in the sense that it is `T::default`-free: pass it back via `from_chars_int_into`.
+/// Here the untouched value on error is 0 (use `from_chars_int_into` to keep a previous value).
+pub fn from_chars_int<T: CInt>(s: &[u8], base: i32) -> FromCharsIntResult<T> {
+    let mut v = T::from_wide(0);
+    let r = from_chars_int_into(s, base, &mut v);
+    FromCharsIntResult { ptr: r.0, ec: r.1, value: v }
+}
+
+/// As `from_chars_int` but writes into `value`, leaving it untouched on error.
+pub fn from_chars_int_into<T: CInt>(s: &[u8], base: i32, value: &mut T) -> (usize, Errc) {
+    assert!((2..=36).contains(&base));
+    let mut i = 0;
+    let neg = T::IS_SIGNED && s.first() == Some(&b'-');
+    if neg {
+        i = 1;
+    }
+    let start = i;
+    let mut acc: i128 = 0;
+    let mut overflow = false;
+    let (lo, hi) = (T::MIN.to_wide(), T::MAX.to_wide());
+    while i < s.len() {
+        let d = match s[i] {
+            c @ b'0'..=b'9' => (c - b'0') as i32,
+            c @ b'a'..=b'z' => (c - b'a') as i32 + 10,
+            c @ b'A'..=b'Z' => (c - b'A') as i32 + 10,
+            _ => break,
+        };
+        if d >= base {
+            break;
+        }
+        if !overflow {
+            // accumulate as a negative number for signed types is unnecessary: i128 holds 64 bits + margin
+            acc = acc * base as i128 + d as i128;
+            if acc > hi.max(-lo) + 1 {
+                overflow = true;
+            }
+        }
+        i += 1;
+    }
+    if i == start {
+        return (0, Errc::InvalidArgument);
+    }
+    let val = if neg { -acc } else { acc };
+    if overflow || val < lo || val > hi {
+        return (i, Errc::ResultOutOfRange);
+    }
+    *value = T::from_wide(val);
+    (i, Errc::Ok)
+}
+
+/// `std::nullptr_t`
+#[allow(non_camel_case_types)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct nullptr_t;
+
+/// One lazily created `V` per type `T`: a static data member of a class template.
+pub struct TypeMap<V: 'static> {
+    map: StdMutex<Option<HashMap<TypeId, *mut V>>>,
+}
+// SAFETY: values are heap-leaked and handed out under the caller's exclusion discipline (as `Global`).
+unsafe impl<V> Sync for TypeMap<V> {}
+unsafe impl<V> Send for TypeMap<V> {}
+
+impl<V: 'static> TypeMap<V> {
+    pub const fn new() -> Self {
+        TypeMap { map: StdMutex::new(None) }
+    }
+    /// Thread-safe lazy init (once per `T`); mutable access discipline is the caller's, as for a C++ static.
+    #[allow(clippy::mut_from_ref)]
+    pub fn get_or_insert_with<T: 'static>(&self, f: impl FnOnce() -> V) -> &mut V {
+        let mut g = self.map.lock().unwrap();
+        let m = g.get_or_insert_with(HashMap::new);
+        let p = *m.entry(TypeId::of::<T>()).or_insert_with(|| Box::into_raw(Box::new(f())));
+        // SAFETY: leaked box, never freed.
+        unsafe { &mut *p }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn p<T: CInt>(s: &str, b: i32) -> (usize, Errc, i128) {
+        let r = from_chars_int::<T>(s.as_bytes(), b);
+        (r.ptr, r.ec, r.value.to_wide())
+    }
+
+    #[test]
+    fn slices() {
+        // SAFETY: len 0 / valid pointer.
+        unsafe {
+            assert!(slice_from_raw_parts::<u8>(std::ptr::null(), 0).is_empty());
+            assert!(slice_from_raw_parts_mut::<u8>(std::ptr::null_mut(), 0).is_empty());
+            let a = [1, 2, 3];
+            assert_eq!(slice_from_raw_parts(a.as_ptr(), 2), &[1, 2]);
+        }
+    }
+
+    #[test]
+    fn ints() {
+        assert_eq!(p::<i32>("-12x", 10), (3, Errc::Ok, -12));
+        assert_eq!(p::<u32>("-12", 10), (0, Errc::InvalidArgument, 0));
+        assert_eq!(p::<i32>("+1", 10), (0, Errc::InvalidArgument, 0));
+        assert_eq!(p::<i32>(" 1", 10), (0, Errc::InvalidArgument, 0));
+        assert_eq!(p::<i32>("-", 10), (0, Errc::InvalidArgument, 0));
+        assert_eq!(p::<u32>("0x10", 16), (1, Errc::Ok, 0));
+        assert_eq!(p::<u32>("ff", 16), (2, Errc::Ok, 255));
+        assert_eq!(p::<u32>("FFz", 16), (2, Errc::Ok, 255));
+        assert_eq!(p::<u8>("256", 10), (3, Errc::ResultOutOfRange, 0));
+        assert_eq!(p::<u8>("255", 10), (3, Errc::Ok, 255));
+        assert_eq!(p::<i8>("-128", 10), (4, Errc::Ok, -128));
+        assert_eq!(p::<i8>("-129", 10), (4, Errc::ResultOutOfRange, 0));
+        assert_eq!(p::<u64>("18446744073709551615", 10).1, Errc::Ok);
+        assert_eq!(p::<u64>("18446744073709551616", 10).1, Errc::ResultOutOfRange);
+        assert_eq!(p::<i64>("-9223372036854775808", 10).2, i64::MIN as i128);
+        assert_eq!(p::<u32>("999999999999999999999999999999999999999999999", 10).1, Errc::ResultOutOfRange);
+        assert_eq!(p::<u32>("101", 2), (3, Errc::Ok, 5));
+        assert_eq!(p::<u32>("12", 2), (1, Errc::Ok, 1));
+        let mut v = 7u32;
+        assert_eq!(from_chars_int_into(b"x", 10, &mut v).1, Errc::InvalidArgument);
+        assert_eq!(v, 7);
+    }
+
+    #[test]
+    fn nullptr_and_typemap() {
+        assert_eq!(nullptr_t, nullptr_t::default());
+        static M: TypeMap<i32> = TypeMap::new();
+        *M.get_or_insert_with::<u8>(|| 1) += 1;
+        assert_eq!(*M.get_or_insert_with::<u8>(|| 100), 2);
+        assert_eq!(*M.get_or_insert_with::<u16>(|| 100), 100);
+    }
+}
