@@ -3,73 +3,157 @@
 use super::time::ChronoDuration;
 use std::sync::{self, PoisonError};
 use std::thread::{self, ThreadId};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 fn unpoison<T>(r: Result<T, PoisonError<T>>) -> T {
     r.unwrap_or_else(PoisonError::into_inner)
 }
 
-/// `std::mutex`.
+/// `std::mutex`. The state is a flag under a std mutex, so the lock can also be taken and
+/// released without a guard (`lock_raw`/`unlock_raw`, for C callbacks).
 #[derive(Debug, Default)]
-pub struct Mutex(sync::Mutex<()>);
+pub struct Mutex {
+    locked: sync::Mutex<bool>,
+    cv: sync::Condvar,
+}
 
 /// The guard (`std::unique_lock<std::mutex>` / `lock_guard`); may be unlocked and relocked.
 pub struct MutexGuard<'a> {
-    g: Option<sync::MutexGuard<'a, ()>>,
     m: &'a Mutex,
+    held: bool,
 }
 
 impl Mutex {
     pub const fn new() -> Self {
-        Mutex(sync::Mutex::new(()))
+        Mutex {
+            locked: sync::Mutex::new(false),
+            cv: sync::Condvar::new(),
+        }
+    }
+    fn state(&self) -> sync::MutexGuard<'_, bool> {
+        unpoison(self.locked.lock())
+    }
+    fn acquire(&self) {
+        let mut l = self.state();
+        while *l {
+            l = unpoison(self.cv.wait(l));
+        }
+        *l = true;
+    }
+    fn try_acquire(&self) -> bool {
+        let mut l = self.state();
+        if *l {
+            false
+        } else {
+            *l = true;
+            true
+        }
+    }
+    fn release(&self) {
+        *self.state() = false;
+        self.cv.notify_one();
     }
     pub fn lock(&self) -> MutexGuard<'_> {
+        self.acquire();
         MutexGuard {
-            g: Some(unpoison(self.0.lock())),
             m: self,
+            held: true,
         }
     }
     pub fn try_lock(&self) -> Option<MutexGuard<'_>> {
-        match self.0.try_lock() {
-            Ok(g) => Some(MutexGuard {
-                g: Some(g),
-                m: self,
-            }),
-            Err(sync::TryLockError::Poisoned(p)) => Some(MutexGuard {
-                g: Some(p.into_inner()),
-                m: self,
-            }),
-            Err(sync::TryLockError::WouldBlock) => None,
-        }
+        self.try_acquire().then(|| MutexGuard {
+            m: self,
+            held: true,
+        })
+    }
+    /// `m.lock()` without a guard, for a lock taken in one C callback and released in another.
+    ///
+    /// # Safety
+    /// Every call must be paired with exactly one later `unlock_raw` on the same mutex, and the
+    /// mutex must not be moved or dropped while locked. Do not mix with a guard on the same lock
+    /// in the same scope.
+    pub unsafe fn lock_raw(&self) {
+        self.acquire();
+    }
+    /// Releases a lock taken by `lock_raw` or `try_lock_raw`.
+    ///
+    /// # Safety
+    /// The mutex must be held by a `lock_raw`/`try_lock_raw` call that has not been released.
+    pub unsafe fn unlock_raw(&self) {
+        self.release();
+    }
+    /// `m.try_lock()` without a guard; true when the lock was taken (then `unlock_raw` is owed).
+    ///
+    /// # Safety
+    /// Same contract as `lock_raw` when this returns true; nothing is owed when it returns false.
+    pub unsafe fn try_lock_raw(&self) -> bool {
+        self.try_acquire()
     }
 }
 
 impl MutexGuard<'_> {
     pub fn owns_lock(&self) -> bool {
-        self.g.is_some()
+        self.held
     }
     pub fn unlock(&mut self) {
-        self.g = None;
+        if self.held {
+            self.m.release();
+            self.held = false;
+        }
     }
     pub fn relock(&mut self) {
-        if self.g.is_none() {
-            self.g = Some(unpoison(self.m.0.lock()));
+        if !self.held {
+            self.m.acquire();
+            self.held = true;
         }
     }
 }
 
-/// `std::condition_variable`.
+impl Drop for MutexGuard<'_> {
+    fn drop(&mut self) {
+        self.unlock();
+    }
+}
+
+/// `std::condition_variable`. Waiters park on a generation counter: a notify bumps it, and a
+/// waiter reads it while still holding the mutex, so no wakeup is lost.
 #[derive(Debug, Default)]
-pub struct Condvar(sync::Condvar);
+pub struct Condvar {
+    generation: sync::Mutex<u64>,
+    cv: sync::Condvar,
+}
+
+/// `std::condition_variable_any`: the same type serves the shim mutex (its only lock type).
+pub type CondvarAny = Condvar;
 
 impl Condvar {
     pub const fn new() -> Self {
-        Condvar(sync::Condvar::new())
+        Condvar {
+            generation: sync::Mutex::new(0),
+            cv: sync::Condvar::new(),
+        }
+    }
+    /// Reads the generation under the held lock, then releases the lock.
+    fn park_begin(&self, lock: &mut MutexGuard<'_>) -> u64 {
+        let seen = *unpoison(self.generation.lock());
+        lock.unlock();
+        seen
+    }
+    /// Blocks until a notify moves the generation past `seen` (or the timeout passes).
+    fn park_end(&self, seen: u64, timeout: Option<Duration>) {
+        let g = unpoison(self.generation.lock());
+        match timeout {
+            None => drop(unpoison(self.cv.wait_while(g, |v| *v == seen))),
+            Some(t) => drop(unpoison(self.cv.wait_timeout_while(g, t, |v| *v == seen))),
+        }
     }
     /// Waits until `pred()` is true.
     pub fn wait(&self, lock: &mut MutexGuard<'_>, mut pred: impl FnMut() -> bool) {
-        let g = lock.g.take().expect("wait on an unlocked guard");
-        lock.g = Some(unpoison(self.0.wait_while(g, |_| !pred())));
+        while !pred() {
+            let seen = self.park_begin(lock);
+            self.park_end(seen, None);
+            lock.relock();
+        }
     }
     /// Waits until `pred()` is true or the duration passes; returns `pred()`'s final value.
     pub fn wait_for(
@@ -78,16 +162,32 @@ impl Condvar {
         d: impl ChronoDuration,
         mut pred: impl FnMut() -> bool,
     ) -> bool {
-        let g = lock.g.take().expect("wait on an unlocked guard");
-        let (g, res) = unpoison(self.0.wait_timeout_while(g, d.to_std(), |_| !pred()));
-        lock.g = Some(g);
-        !res.timed_out()
+        let deadline = Instant::now().checked_add(d.to_std());
+        loop {
+            if pred() {
+                return true;
+            }
+            let timeout = match deadline {
+                None => None,
+                Some(dl) => {
+                    let left = dl.saturating_duration_since(Instant::now());
+                    if left.is_zero() {
+                        return false;
+                    }
+                    Some(left)
+                }
+            };
+            let seen = self.park_begin(lock);
+            self.park_end(seen, timeout);
+            lock.relock();
+        }
     }
     pub fn notify_one(&self) {
-        self.0.notify_one();
+        self.notify_all();
     }
     pub fn notify_all(&self) {
-        self.0.notify_all();
+        *unpoison(self.generation.lock()) += 1;
+        self.cv.notify_all();
     }
 }
 
@@ -356,6 +456,19 @@ impl<T> Future<T> {
     }
 }
 
+/// `std::packaged_task<T()>` run on a new thread: returns the future of its result. A panic in
+/// `f` breaks the promise, so `get()` panics as with a broken C++ promise.
+pub fn packaged_task<T, F>(f: F) -> Future<T>
+where
+    T: Send + 'static,
+    F: FnOnce() -> T + Send + 'static,
+{
+    let mut p = Promise::new();
+    let fut = p.get_future();
+    thread::spawn(move || p.set_value(f()));
+    fut
+}
+
 /// `std::this_thread::sleep_for(d)` (negative durations return at once).
 pub fn sleep_for(d: impl ChronoDuration) {
     let d: Duration = d.to_std();
@@ -540,6 +653,53 @@ mod tests {
         let f = p.get_future();
         drop(p);
         f.get();
+    }
+
+    #[test]
+    fn raw_lock_unlock_across_calls() {
+        let m = Mutex::new();
+        // SAFETY: paired with the unlock_raw below; m is not moved while locked.
+        unsafe { m.lock_raw() };
+        assert!(m.try_lock().is_none());
+        // SAFETY: m was locked by lock_raw above.
+        unsafe { m.unlock_raw() };
+        assert!(m.try_lock().is_some());
+        // SAFETY: m is unlocked, so try_lock_raw takes it and unlock_raw releases it.
+        assert!(unsafe { m.try_lock_raw() });
+        assert!(m.try_lock().is_none());
+        // SAFETY: m was taken by try_lock_raw above.
+        unsafe { m.unlock_raw() };
+    }
+
+    #[test]
+    fn condvar_any_with_shim_mutex() {
+        let m = Arc::new(Mutex::new());
+        let cv = Arc::new(CondvarAny::new());
+        let ready = Arc::new(AtomicUsize::new(0));
+        let (m2, cv2, r2) = (m.clone(), cv.clone(), ready.clone());
+        let h = thread::spawn(move || {
+            sleep_for(milliseconds(10));
+            let _g = m2.lock();
+            r2.store(1, Ordering::SeqCst);
+            cv2.notify_one();
+        });
+        let mut lock = m.lock();
+        let r3 = ready.clone();
+        cv.wait(&mut lock, || r3.load(Ordering::SeqCst) == 1);
+        assert!(cv.wait_for(&mut lock, milliseconds(1), || true));
+        drop(lock);
+        h.join().unwrap();
+    }
+
+    #[test]
+    fn packaged_task_delivers_value() {
+        assert_eq!(packaged_task(|| 21 * 2).get(), 42);
+    }
+
+    #[test]
+    #[should_panic(expected = "broken promise")]
+    fn packaged_task_panic_breaks_promise() {
+        packaged_task(|| -> i32 { panic!("task") }).get();
     }
 
     #[test]

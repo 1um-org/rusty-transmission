@@ -1,5 +1,6 @@
 //! Smart pointers (RULEBOOK R4.14, R4.19, section 11).
 
+use std::any::Any;
 use std::cell::UnsafeCell;
 use std::ops::{Deref, DerefMut};
 use std::sync::{Arc, Weak};
@@ -7,6 +8,9 @@ use std::sync::{Arc, Weak};
 /// `std::shared_ptr<T>`: `Arc`-backed, nullable, with unsynchronised mutable access via `get()`.
 pub struct SharedPtr<T: ?Sized> {
     inner: Option<Arc<UnsafeCell<T>>>,
+    // Present only for a pointer made by `with_deleter`: one clone per strong owner; its drop runs
+    // the deleter (see `DeleteGuard`).
+    guard: Option<Arc<dyn Any + Send + Sync>>,
 }
 
 // SAFETY: like std::shared_ptr, the pointee's synchronisation is the caller's business.
@@ -17,13 +21,24 @@ unsafe impl<T: ?Sized> Sync for SharedPtr<T> {}
 impl<T: ?Sized> SharedPtr<T> {
     /// The null `shared_ptr` (`shared_ptr<T>{}` / `nullptr`).
     pub const fn null() -> Self {
-        SharedPtr { inner: None }
+        SharedPtr {
+            inner: None,
+            guard: None,
+        }
     }
     /// Wrap an existing `Arc`; use it to build a `SharedPtr<dyn Trait>` by unsizing first.
     pub fn from_arc(a: Arc<UnsafeCell<T>>) -> Self {
-        SharedPtr { inner: Some(a) }
+        SharedPtr {
+            inner: Some(a),
+            guard: None,
+        }
     }
+    /// The inner `Arc`; panics on a pointer made by `with_deleter` (its deleter would be lost).
     pub fn into_arc(self) -> Option<Arc<UnsafeCell<T>>> {
+        assert!(
+            self.guard.is_none(),
+            "into_arc on a SharedPtr with a deleter"
+        );
         self.inner
     }
     /// The raw pointer (`sp.get()`), null when empty.
@@ -47,14 +62,19 @@ impl<T: ?Sized> SharedPtr<T> {
         self.inner.is_some()
     }
     pub fn use_count(&self) -> usize {
-        self.inner.as_ref().map_or(0, Arc::strong_count)
+        match &self.guard {
+            Some(g) => Arc::strong_count(g),
+            None => self.inner.as_ref().map_or(0, Arc::strong_count),
+        }
     }
     pub fn reset(&mut self) {
         self.inner = None;
+        self.guard = None;
     }
     pub fn downgrade(&self) -> WeakPtr<T> {
         WeakPtr {
             inner: self.inner.as_ref().map(Arc::downgrade),
+            guard: self.guard.as_ref().map(Arc::downgrade),
         }
     }
     /// Pointer identity (`a == b` on shared_ptrs).
@@ -71,6 +91,51 @@ impl<T> SharedPtr<T> {
     pub fn new(v: T) -> Self {
         make_shared(v)
     }
+    /// `shared_ptr<T>(new T(*b))` from an existing box. The value moves into the shared
+    /// allocation, so its address changes: take any `this` pointer after this call.
+    pub fn from_box(b: Box<T>) -> Self {
+        make_shared(*b)
+    }
+    /// `shared_ptr<T>(p, deleter)`: owns `v`; when the last owner goes, `deleter` runs on the
+    /// pointee first (then the pointee is dropped). The deleter sees `&mut T`.
+    pub fn with_deleter<D>(v: T, deleter: D) -> Self
+    where
+        T: 'static,
+        D: FnOnce(&mut T) + Send + 'static,
+    {
+        let inner = Arc::new(UnsafeCell::new(v));
+        let guard: Arc<dyn Any + Send + Sync> = Arc::new(DeleteGuard {
+            inner: Some(inner.clone()),
+            deleter: Some(deleter),
+        });
+        SharedPtr {
+            inner: Some(inner),
+            guard: Some(guard),
+        }
+    }
+}
+
+/// Holds the pointee for a `with_deleter` pointer; dropped with the last owner, it runs the
+/// deleter on the pointee and then releases it.
+struct DeleteGuard<T, D: FnOnce(&mut T)> {
+    inner: Option<Arc<UnsafeCell<T>>>,
+    deleter: Option<D>,
+}
+
+// SAFETY: the pointee is reached only through the owners' `get()` (the same contract as
+// SharedPtr) and by the deleter, which runs on the thread that drops the last owner.
+unsafe impl<T, D: FnOnce(&mut T) + Send> Send for DeleteGuard<T, D> {}
+// SAFETY: as above; the deleter is only ever taken and called in `drop`, which has `&mut self`.
+unsafe impl<T, D: FnOnce(&mut T) + Send> Sync for DeleteGuard<T, D> {}
+
+impl<T, D: FnOnce(&mut T)> Drop for DeleteGuard<T, D> {
+    fn drop(&mut self) {
+        if let (Some(d), Some(i)) = (self.deleter.take(), self.inner.as_ref()) {
+            // SAFETY: the last owner is dropping, so nothing else refers to the pointee.
+            d(unsafe { &mut *i.get() });
+        }
+        self.inner = None;
+    }
 }
 
 impl<T: ?Sized> Default for SharedPtr<T> {
@@ -83,6 +148,7 @@ impl<T: ?Sized> Clone for SharedPtr<T> {
     fn clone(&self) -> Self {
         SharedPtr {
             inner: self.inner.clone(),
+            guard: self.guard.clone(),
         }
     }
 }
@@ -102,6 +168,7 @@ impl<T: ?Sized> std::fmt::Debug for SharedPtr<T> {
 /// `std::weak_ptr<T>`.
 pub struct WeakPtr<T: ?Sized> {
     inner: Option<Weak<UnsafeCell<T>>>,
+    guard: Option<Weak<dyn Any + Send + Sync>>,
 }
 
 // SAFETY: see SharedPtr.
@@ -111,19 +178,34 @@ unsafe impl<T: ?Sized> Sync for WeakPtr<T> {}
 
 impl<T: ?Sized> WeakPtr<T> {
     pub const fn new() -> Self {
-        WeakPtr { inner: None }
+        WeakPtr {
+            inner: None,
+            guard: None,
+        }
     }
     /// `weak.lock()`: a null `SharedPtr` when expired.
     pub fn lock(&self) -> SharedPtr<T> {
-        SharedPtr {
-            inner: self.inner.as_ref().and_then(Weak::upgrade),
+        let inner = self.inner.as_ref().and_then(Weak::upgrade);
+        let guard = match &self.guard {
+            Some(g) => match g.upgrade() {
+                Some(g) => Some(g),
+                None => return SharedPtr::null(),
+            },
+            None => None,
+        };
+        if inner.is_none() {
+            return SharedPtr::null();
         }
+        SharedPtr { inner, guard }
     }
     pub fn expired(&self) -> bool {
         self.inner.as_ref().is_none_or(|w| w.strong_count() == 0)
     }
     pub fn use_count(&self) -> usize {
-        self.inner.as_ref().map_or(0, Weak::strong_count)
+        match &self.guard {
+            Some(g) => g.strong_count(),
+            None => self.inner.as_ref().map_or(0, Weak::strong_count),
+        }
     }
 }
 
@@ -137,6 +219,7 @@ impl<T: ?Sized> Clone for WeakPtr<T> {
     fn clone(&self) -> Self {
         WeakPtr {
             inner: self.inner.clone(),
+            guard: self.guard.clone(),
         }
     }
 }
@@ -157,6 +240,7 @@ impl<T: ?Sized> std::fmt::Debug for WeakPtr<T> {
 pub fn make_shared<T>(v: T) -> SharedPtr<T> {
     SharedPtr {
         inner: Some(Arc::new(UnsafeCell::new(v))),
+        guard: None,
     }
 }
 
@@ -230,6 +314,7 @@ mod tests {
         assert!(w.lock().is_null());
         assert!(w.lock().get().is_null());
         assert!(SharedPtr::<i32>::default().is_null());
+        assert!(SharedPtr::from_box(Box::new(1)).get_unsized() != std::ptr::null_mut());
         assert!(WeakPtr::<i32>::default().expired());
     }
 
@@ -271,6 +356,47 @@ mod tests {
         assert!(again.ptr_eq(&sp));
         // SAFETY: single thread.
         assert_eq!(unsafe { (*again.get()).v }, 3);
+    }
+
+    #[test]
+    fn from_box_owns_value() {
+        let sp = SharedPtr::from_box(Box::new(String::from("box")));
+        let w = WeakPtr::from(&sp);
+        assert_eq!(sp.use_count(), 1);
+        // SAFETY: single thread.
+        assert_eq!(unsafe { (*sp.get()).as_str() }, "box");
+        assert_eq!(w.lock().use_count(), 2);
+        drop(sp);
+        assert!(w.expired());
+    }
+
+    #[test]
+    fn deleter_runs_once_after_last_owner() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let runs = Arc::new(AtomicUsize::new(0));
+        let r = runs.clone();
+        let a = SharedPtr::with_deleter(7i32, move |v: &mut i32| {
+            assert_eq!(*v, 7);
+            r.fetch_add(1, Ordering::SeqCst);
+        });
+        let b = a.clone();
+        let w = WeakPtr::from(&a);
+        assert_eq!(a.use_count(), 2);
+        assert_eq!(w.use_count(), 2);
+        drop(a);
+        assert_eq!(runs.load(Ordering::SeqCst), 0);
+        assert_eq!(w.lock().use_count(), 2);
+        drop(b);
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
+        assert!(w.expired());
+        assert!(w.lock().is_null());
+    }
+
+    #[test]
+    #[should_panic(expected = "into_arc")]
+    fn into_arc_rejects_deleter() {
+        let sp = SharedPtr::with_deleter(1i32, |_: &mut i32| {});
+        let _ = sp.into_arc();
     }
 
     #[test]

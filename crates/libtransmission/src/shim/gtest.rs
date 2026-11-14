@@ -8,6 +8,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString};
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Once, OnceLock};
 
 pub use paste as __paste;
@@ -54,6 +55,17 @@ struct State {
 thread_local! {
     // A stack: run_test may nest (a test of the runner itself).
     static STATE: RefCell<Vec<State>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Failures reported on a helper thread (one with no test state, spawned by a test body) while
+/// a test is running. `finish` takes them as failures of the test that ends next, so a helper
+/// that joins before its test ends is reported by that test (RULEBOOK 1.4 item 29).
+static HELPER_FAILURES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// Tests between `begin` and `finish`, over all threads.
+static ACTIVE_TESTS: AtomicUsize = AtomicUsize::new(0);
+
+fn helper_failures() -> std::sync::MutexGuard<'static, Vec<String>> {
+    HELPER_FAILURES.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// The running test's info (leaked per test run, a few bytes).
@@ -104,6 +116,14 @@ pub fn __report(file: &str, line: u32, fatal: bool, summary: String, extra: Stri
                 if fatal {
                     st.fatal = true;
                 }
+                None
+            }
+            // A helper thread (unnamed; libtest names its test threads) during a test: keep it
+            // for the test that ends next.
+            None if ACTIVE_TESTS.load(Ordering::SeqCst) > 0
+                && std::thread::current().name().is_none() =>
+            {
+                helper_failures().push(msg);
                 None
             }
             None => Some(msg),
@@ -586,6 +606,7 @@ fn begin(suite: &str, name: &str) {
         suite: CString::new(suite).unwrap_or_default(),
         name: CString::new(name).unwrap_or_default(),
     }));
+    ACTIVE_TESTS.fetch_add(1, Ordering::SeqCst);
     STATE.with(|s| {
         s.borrow_mut().push(State {
             failures: Vec::new(),
@@ -598,7 +619,9 @@ fn begin(suite: &str, name: &str) {
 
 /// Ends the test: panics once with every collected failure (and panic message).
 fn finish(mut panics: Vec<Payload>) {
-    let st = STATE.with(|s| s.borrow_mut().pop()).expect("test state");
+    let mut st = STATE.with(|s| s.borrow_mut().pop()).expect("test state");
+    st.failures.append(&mut helper_failures());
+    ACTIVE_TESTS.fetch_sub(1, Ordering::SeqCst);
     if st.failures.is_empty() {
         match panics.len() {
             0 => {}
@@ -736,6 +759,16 @@ macro_rules! TEST_P {
     ($(#[$meta:meta])* $suite:ident, $name:ident, |$this:ident| $body:block) => {
         $crate::shim::gtest::__paste::paste! {
             fn [<$suite __ $name _body>]($this: &mut $suite) $body
+
+            // The instantiation wraps each generated `#[test] fn` in this macro, so the leading
+            // attributes of the TEST_P (`#[ignore]` on a DISABLED_ test, D-038) reach it.
+            #[allow(unused_macros)]
+            macro_rules! [<$suite __ $name _gate>] {
+                ($__t:item) => {
+                    $(#[$meta])*
+                    $__t
+                };
+            }
         }
     };
 }
@@ -764,14 +797,16 @@ macro_rules! __gt_inst {
     };
     (@one $prefix:ident, $suite:ident, $name:ident, $i:tt, $v:expr) => {
         $crate::shim::gtest::__paste::paste! {
-            #[test]
-            fn [<$prefix _ $suite _ $name _ $i>]() {
-                $crate::shim::gtest::run_test_p::<$suite, _>(
-                    concat!(stringify!($prefix), "/", stringify!($suite)),
-                    concat!(stringify!($name), "/", stringify!($i)),
-                    $v,
-                    |this: &mut $suite| [<$suite __ $name _body>](this),
-                )
+            [<$suite __ $name _gate>]! {
+                #[test]
+                fn [<$prefix _ $suite _ $name _ $i>]() {
+                    $crate::shim::gtest::run_test_p::<$suite, _>(
+                        concat!(stringify!($prefix), "/", stringify!($suite)),
+                        concat!(stringify!($name), "/", stringify!($i)),
+                        $v,
+                        |this: &mut $suite| [<$suite __ $name _body>](this),
+                    )
+                }
             }
         }
     };
@@ -937,6 +972,58 @@ mod tests {
         assert!(t.starts_with(b"/") && t.ends_with(b"/"));
         assert!(LIBTRANSMISSION_TEST_ASSETS_DIR.ends_with("tests/libtransmission/assets"));
         assert!(UTILS_TEST_ASSETS_DIR.ends_with("tests/utils/assets"));
+    }
+
+    struct ParamFixture {
+        v: u32,
+    }
+    impl Fixture for ParamFixture {
+        fn __new() -> Self {
+            ParamFixture { v: 0 }
+        }
+    }
+    impl WithParam<u32> for ParamFixture {
+        fn GetParam(&self) -> &u32 {
+            &self.v
+        }
+        fn set_param(&mut self, p: u32) {
+            self.v = p;
+        }
+    }
+    TEST_P!(ParamFixture, doubles, |this| {
+        assert_eq!(*this.GetParam() * 2, *this.GetParam() + *this.GetParam());
+    });
+    // A DISABLED_ TEST_P: its instances carry #[ignore], so the panic never runs (listed as ignored).
+    TEST_P!(
+        #[ignore]
+        ParamFixture,
+        DISABLED_never_runs,
+        |this| {
+            panic!("a DISABLED_ TEST_P instance ran: {}", this.GetParam());
+        }
+    );
+    INSTANTIATE_TEST_SUITE_P!(
+        Shim,
+        ParamFixture,
+        [doubles, DISABLED_never_runs],
+        [1u32, 5]
+    );
+
+    #[test]
+    fn helper_thread_failure_fails_the_test() {
+        let msg = failure_text(|| {
+            run_test("Helper", "fails", || {
+                std::thread::spawn(|| EXPECT_EQ!(1, 2)).join().unwrap();
+            })
+        });
+        assert!(msg.contains("FAILED") && msg.contains("Failure"), "{msg}");
+    }
+
+    #[test]
+    fn helper_thread_pass_is_silent() {
+        run_test("Helper", "passes", || {
+            std::thread::spawn(|| EXPECT_EQ!(2, 2)).join().unwrap();
+        });
     }
 
     #[test]
