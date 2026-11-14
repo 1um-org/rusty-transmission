@@ -13,7 +13,7 @@ Read PLAN.md, OPERATING_RULES.md, DECISIONS.md first. Branch `port`.
 ## Workstreams
 | ID | Task | Model | Status | Output |
 |---|---|---|---|---|
-| A | C++ reference image + test run + pass list | sonnet | started | `docker/reference/`, `reference/` |
+| A | C++ reference image + test run + pass list | sonnet | DONE 2fd30ed (617 pass/0 fail/12 skip) | `docker/reference/`, `reference/` |
 | B | Survey re-run, include graph, waves, LEDGER.csv | sonnet | DONE 0b77476 (229 ledger rows; D-016/D-017) | `docs/survey-4.1.4.md`, `DEPGRAPH.md`, `LEDGER.csv`, `tools/depgraph/` |
 | C | RULEBOOK.md | sonnet | DONE ed46558 (example line-checked by COORD; D-018) | `RULEBOOK.md` |
 | D | Line checker + sample | haiku | DONE 35f35fc (25 tests; COORD re-verified samples) | `tools/line-check/` |
@@ -24,4 +24,4 @@ Read PLAN.md, OPERATING_RULES.md, DECISIONS.md first. Branch `port`.
 | F | CI script + workflow | haiku | DONE bef076b (clean run, 47 tests pass, ci-logs/ci-run-phase0.log) | `scripts/ci.sh`, `.github/workflows/` |
 
 ## Next
-Wait for A, C, F; verify exit criteria; write `handover/phase-0.md`.
+Phase 0 COMPLETE. See `handover/phase-0.md`.
