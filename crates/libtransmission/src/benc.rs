@@ -1,3 +1,4 @@
+use crate::*;
 //@ upstream: libtransmission/benc.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -649,6 +650,11 @@ pub struct ParserStack<const MaxDepth: usize> {
     pub depth: usize,
 }
 // [gap: aggregate initialisation of a template struct; Default glue stands in for `ParserStack<N>{}`]
+impl<const MaxDepth: usize> ParserStack<MaxDepth> {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 impl<const MaxDepth: usize> Default for ParserStack<MaxDepth> {
     fn default() -> Self {
         Self {

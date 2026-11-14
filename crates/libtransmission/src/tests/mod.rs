@@ -6,6 +6,11 @@ pub use crate::shim::gtest::*;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod benc_test;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod bitfield_test;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -18,5 +23,17 @@ pub mod crypto_test;
 #[macro_use]
 pub mod error_test;
 
-#[path = "../stubs/test_fixtures.rs"]
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod quark_test;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod test_fixtures;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod variant_test;

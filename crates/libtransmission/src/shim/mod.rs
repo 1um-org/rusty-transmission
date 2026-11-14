@@ -7,8 +7,8 @@ pub mod fast_float;
 pub mod fmt;
 pub mod global;
 pub mod gtest;
-pub mod ptr;
 pub mod locale;
+pub mod ptr;
 pub mod random;
 pub mod rapidjson;
 pub mod slice;
@@ -38,12 +38,12 @@ pub use fmt::{
 };
 pub use global::Global;
 pub use locale::std_locale;
+pub use ptr::{
+    make_shared, make_shared_esft, AssertSend, EnableSharedFromThis, SharedPtr, WeakPtr,
+};
 pub use slice::{
     from_chars_int, from_chars_int_into, nullptr_t, slice_from_raw_parts, slice_from_raw_parts_mut,
     FromCharsIntResult, TypeMap,
-};
-pub use ptr::{
-    make_shared, make_shared_esft, AssertSend, EnableSharedFromThis, SharedPtr, WeakPtr,
 };
 pub use strings::{
     bdecode, bescape, c_str, cstr_to_sv, sv_ends_with, sv_find, sv_starts_with, CStrTemp, HasCStr,

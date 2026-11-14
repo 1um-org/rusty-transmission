@@ -21,7 +21,8 @@ use crate::quark::*;
 use super::test_fixtures::*;
 //|
 //| using QuarkTest = ::libtransmission::test::TransmissionTest;
-pub type QuarkTest = test::TransmissionTest;
+// [deviation: quark_test.001]
+pub type QuarkTest = TransmissionTest;
 //|
 //| TEST_F(QuarkTest, allPredefinedKeysCanBeLookedUp)
 //| {

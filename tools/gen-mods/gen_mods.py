@@ -51,6 +51,8 @@ ATTRS = """\
 )]
 #![allow(clippy::all, clippy::pedantic, clippy::nursery)]
 #![allow(unsafe_op_in_unsafe_fn)]
+#![allow(non_local_definitions)]
+#![allow(unused_must_use)]
 #![recursion_limit = "1024"]
 """
 

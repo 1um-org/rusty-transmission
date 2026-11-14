@@ -1,3 +1,4 @@
+use crate::*;
 //@ upstream: libtransmission/variant.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -429,14 +430,14 @@ impl tr_variant__Map {
 //|     private:
 // [no-equivalent: access specifier]
 //|         using Vector = std::vector<std::pair<tr_quark, tr_variant>>;
-type tr_variant__Map__Vector = Vec<(tr_quark, tr_variant)>;
+pub(crate) type tr_variant__Map__Vector = Vec<(tr_quark, tr_variant)>;
 //|         Vector vec_;
 // [no-equivalent: field; see struct tr_variant__Map below]
 //|     };
 #[repr(C)]
 #[derive(Debug)]
 pub struct tr_variant__Map {
-    vec_: tr_variant__Map__Vector,
+    pub(crate) vec_: tr_variant__Map__Vector,
 }
 //|
 //|     constexpr tr_variant() noexcept = default;

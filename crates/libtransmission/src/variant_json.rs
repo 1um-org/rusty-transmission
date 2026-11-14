@@ -111,7 +111,8 @@ impl json_to_variant_handler {
     pub fn Null(&mut self) -> bool {
 //|         *get_leaf() = nullptr;
 // SAFETY: get_leaf() returns a live node of the tree under construction.
-unsafe { (*self.get_leaf()).operator_assign(std::ptr::null_mut::<std::ffi::c_void>()); }
+// [deviation: variant_json.010]
+unsafe { (*self.get_leaf()).operator_assign(std_nullptr_t); }
 //|         return true;
 return true;
 //|     }
@@ -388,7 +389,7 @@ TR_ASSERT!(parent != std::ptr::null_mut());
 if unsafe { (*parent).holds_alternative::<tr_variant__Vector>() } {
 //|             return tr_variantListAdd(parent);
 // SAFETY: parent is a live node of the tree under construction, as in upstream.
-return unsafe { tr_variantListAdd(&mut *parent) };
+return unsafe { tr_variantListAdd(Some(&mut *parent)) };
 //|         }
 }
 //|         if (parent->holds_alternative<tr_variant::Map>())
@@ -397,14 +398,14 @@ return unsafe { tr_variantListAdd(&mut *parent) };
 if unsafe { (*parent).holds_alternative::<tr_variant__Map>() } {
 //|             TR_ASSERT(!std::empty(cur_key_));
 // SAFETY: cur_key_ points into key_buf_ or into the parser input, both alive here, as in upstream.
-TR_ASSERT!(!unsafe { (*self.cur_key_).is_empty() });
+TR_ASSERT!(!unsafe { (&*self.cur_key_).is_empty() });
 //|             auto tmp = std::string_view{};
 let mut tmp: *const [u8] = &[] as &[u8] as *const [u8];
 //|             std::swap(cur_key_, tmp);
 std::mem::swap(&mut self.cur_key_, &mut tmp);
 //|             return tr_variantDictAdd(parent, tr_quark_new(tmp));
 // SAFETY: tmp points into key_buf_ or into the parser input, both alive here, as in upstream; parent is a live node.
-return unsafe { tr_variantDictAdd(&mut *parent, tr_quark_new(&*tmp)) };
+return unsafe { tr_variantDictAdd(Some(&mut *parent), tr_quark_new(&*tmp)) };
 //|         }
 }
 //|
@@ -634,7 +635,8 @@ entries.reserve(map.size());
 //|     for (auto const& [key, child] : map)
 //|     {
 // [gap: range-for over tr_variant::Map (class with begin()/end() over a vector of pairs); assumes Map::iter() yielding &(tr_quark, tr_variant)]
-for (key, child) in map.iter() {
+// [deviation: variant_json.009]
+for (key, child) in map.vec_.iter().map(|e| (&e.0, &e.1)) {
 //|         entries.emplace_back(tr_quark_get_string_view(key), &child);
 entries.push((tr_quark_get_string_view(*key), child as *const tr_variant));
 //|     }
@@ -812,6 +814,20 @@ impl<'a, OS: rapidjson::OutputStream> JsonWriter__WriterT for rapidjson::PrettyW
     fn EndObject(&mut self) -> bool { rapidjson::PrettyWriter::<OS>::EndObject(self) }
     fn StartArray(&mut self) -> bool { rapidjson::PrettyWriter::<OS>::StartArray(self) }
     fn EndArray(&mut self) -> bool { rapidjson::PrettyWriter::<OS>::EndArray(self) }
+}
+// [glue: R4.11] tr_variant__Visitor (variant.rs) has one method per alternative of the variant; std::string and std::string_view
+// both select operator()(std::string_view); Vector and Map select operator_call__7/__8 above.
+impl<WriterT: JsonWriter__WriterT> tr_variant__Visitor for JsonWriter<WriterT> {
+    type Output = ();
+    fn operator_call(&mut self, value: &()) { JsonWriter::<WriterT>::operator_call(self, *value) }
+    fn operator_call__2(&mut self, value: &std_nullptr_t) { JsonWriter::<WriterT>::operator_call__2(self, ()) }
+    fn operator_call__3(&mut self, value: &bool) { JsonWriter::<WriterT>::operator_call__3(self, *value) }
+    fn operator_call__4(&mut self, value: &i64) { JsonWriter::<WriterT>::operator_call__4(self, *value) }
+    fn operator_call__5(&mut self, value: &f64) { JsonWriter::<WriterT>::operator_call__5(self, *value) }
+    fn operator_call__6(&mut self, value: &Vec<u8>) { JsonWriter::<WriterT>::operator_call__6(self, value.as_slice()) }
+    fn operator_call__7(&mut self, value: &[u8]) { JsonWriter::<WriterT>::operator_call__6(self, value) }
+    fn operator_call__8(&mut self, value: &tr_variant__Vector) { JsonWriter::<WriterT>::operator_call__7(self, value) }
+    fn operator_call__9(&mut self, value: &tr_variant__Map) { JsonWriter::<WriterT>::operator_call__8(self, value) }
 }
 //|
 //| template<typename WriterT>

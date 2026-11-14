@@ -1,3 +1,4 @@
+use crate::*;
 //@ upstream: tests/libtransmission/test-fixtures.h
 //| // This file Copyright (C) 2013-2022 Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -428,7 +429,7 @@ impl SandboxedTest {
 //|             auto error = tr_error{};
                 let mut error = tr_error::new();
 //|             tr_sys_dir_create(dir, TR_SYS_DIR_CREATE_PARENTS, 0700, &error);
-                tr_sys_dir_create__2(&dir, TR_SYS_DIR_CREATE_PARENTS as i32, 0o700, Some(&mut error));
+                tr_sys_dir_create__2(&dir, TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o700, Some(&mut error));
 //|             EXPECT_FALSE(error) << "path[" << path << "] dir[" << dir << "] " << error;
                 EXPECT_FALSE!(error.operator_bool(); "path[", B(path), "] dir[", dir, "] ", error);
 //|         }
@@ -543,7 +544,7 @@ impl SandboxedTest {
 //|             TR_SYS_FILE_WRITE | TR_SYS_FILE_CREATE | TR_SYS_FILE_TRUNCATE,
 //|             0600,
 //|             nullptr);
-        let fd = tr_sys_file_open(tr_pathbuf::new__2((path,)).operator_auto() as *const c_char, (TR_SYS_FILE_WRITE as i32) | (TR_SYS_FILE_CREATE as i32) | (TR_SYS_FILE_TRUNCATE as i32), 0o600, None);
+        let fd = tr_sys_file_open(tr_pathbuf::new__2((path,)).operator_auto() as *const c_char, (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_CREATE.0 as i32) | (TR_SYS_FILE_TRUNCATE.0 as i32), 0o600, None);
 //|         blockingFileWrite(fd, payload, n);
         SandboxedTest::blockingFileWrite(fd, payload, n, None);
 //|         tr_sys_file_close(fd);
@@ -629,7 +630,8 @@ impl Fixture for SandboxedTest {
 impl SessionTest {
     fn sessionInit(&mut self, settings: &mut tr_variant) -> *mut tr_session {
 //|         auto* const settings_map = settings.get_if<tr_variant::Map>();
-        let settings_map: *mut tr_variant__Map = settings.get_if::<tr_variant__Map>();
+        // [deviation: test_fixtures.011]
+        let settings_map: *mut tr_variant__Map = settings.get_if::<tr_variant__Map>().map_or(std::ptr::null_mut(), |m| m as *mut tr_variant__Map);
 //|         EXPECT_NE(settings_map, nullptr);
         EXPECT_NE!(settings_map, std::ptr::null_mut::<tr_variant__Map>());
 //|
@@ -642,7 +644,7 @@ impl SessionTest {
 //|         auto const download_dir = tr_pathbuf{ sandboxDir(), '/', val };
         let download_dir = tr_pathbuf::new__2((&self.base.sandboxDir(), &b'/', &val));
 //|         tr_sys_dir_create(download_dir, TR_SYS_DIR_CREATE_PARENTS, 0700);
-        tr_sys_dir_create__2(&download_dir, TR_SYS_DIR_CREATE_PARENTS as i32, 0o700, None);
+        tr_sys_dir_create__2(&download_dir, TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o700, None);
 //|         (*settings_map)[key] = download_dir.sv();
         // SAFETY: settings_map is non-null (checked above) and points into `settings`, which outlives this function.
         unsafe { (*settings_map).operator_index(&(key as tr_quark)) }.operator_assign(download_dir.sv());
@@ -661,7 +663,7 @@ impl SessionTest {
 //|
 //|         // blocklists
 //|         tr_sys_dir_create(tr_pathbuf{ sandboxDir(), "/blocklists" }, TR_SYS_DIR_CREATE_PARENTS, 0700);
-        tr_sys_dir_create__2(&tr_pathbuf::new__2((&self.base.sandboxDir(), b"/blocklists")), TR_SYS_DIR_CREATE_PARENTS as i32, 0o700, None);
+        tr_sys_dir_create__2(&tr_pathbuf::new__2((&self.base.sandboxDir(), b"/blocklists")), TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o700, None);
 //|
 //|         applyQuietDefaults(*settings_map);
         // SAFETY: settings_map is non-null (checked above) and points into `settings`, which outlives this function.
@@ -838,10 +840,10 @@ impl SessionTest {
 //|                 dirname.popdir();
                     dirname.popdir();
 //|                 tr_sys_dir_create(dirname, TR_SYS_DIR_CREATE_PARENTS, 0700);
-                    tr_sys_dir_create__2(&dirname, TR_SYS_DIR_CREATE_PARENTS as i32, 0o700, None);
+                    tr_sys_dir_create__2(&dirname, TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o700, None);
 //|
 //|                 auto fd = tr_sys_file_open(filename, TR_SYS_FILE_WRITE | TR_SYS_FILE_CREATE | TR_SYS_FILE_TRUNCATE, 0600);
-                    let fd = tr_sys_file_open(filename.operator_auto() as *const c_char, (TR_SYS_FILE_WRITE as i32) | (TR_SYS_FILE_CREATE as i32) | (TR_SYS_FILE_TRUNCATE as i32), 0o600, None);
+                    let fd = tr_sys_file_open(filename.operator_auto() as *const c_char, (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_CREATE.0 as i32) | (TR_SYS_FILE_TRUNCATE.0 as i32), 0o600, None);
 //|                 auto const file_size = metainfo->file_size(i);
                     // SAFETY: `metainfo` points into the live `ctor`.
                     let file_size: u64 = unsafe { (*metainfo).file_size(i) };
@@ -1020,7 +1022,8 @@ impl SessionTest {
 //|         auto settings = tr_variant::make_map();
         let mut settings = tr_variant::make_map(0);
 //|         auto* const settings_map = settings.get_if<tr_variant::Map>();
-        let settings_map: *mut tr_variant__Map = settings.get_if::<tr_variant__Map>();
+        // [deviation: test_fixtures.012]
+        let settings_map: *mut tr_variant__Map = settings.get_if::<tr_variant__Map>().map_or(std::ptr::null_mut(), |m| m as *mut tr_variant__Map);
 //|         settings_map->insert_or_assign(TR_KEY_peer_port_random_on_start, true);
         // SAFETY: settings_map points into `settings`, which is live; get_if() on a map variant is non-null.
         unsafe { (*settings_map).insert_or_assign(TR_KEY_peer_port_random_on_start as tr_quark, true); }

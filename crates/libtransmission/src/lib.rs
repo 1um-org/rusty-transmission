@@ -24,6 +24,8 @@
 )]
 #![allow(clippy::all, clippy::pedantic, clippy::nursery)]
 #![allow(unsafe_op_in_unsafe_fn)]
+#![allow(non_local_definitions)]
+#![allow(unused_must_use)]
 #![recursion_limit = "1024"]
 
 #[macro_use]
@@ -35,6 +37,11 @@ pub use shim::gtest::{
     ScopedTrace, TempDir, TestInfo, WithParam, LIBTRANSMISSION_TEST_ASSETS_DIR,
     UTILS_TEST_ASSETS_DIR,
 };
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod benc;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
@@ -89,6 +96,11 @@ pub mod quark;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod serializer;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod tr_arc4;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -121,11 +133,47 @@ pub mod utils;
 #[macro_use]
 pub mod values;
 
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod variant_benc;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod variant_json;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod variant;
+
+#[path = "stubs/api_compat.rs"]
+pub mod api_compat;
+
 #[path = "stubs/file.rs"]
 pub mod file;
 
-#[path = "stubs/serializer.rs"]
-pub mod serializer;
+#[path = "stubs/net.rs"]
+pub mod net;
+
+#[path = "stubs/open_files.rs"]
+pub mod open_files;
+
+#[path = "stubs/peer_io.rs"]
+pub mod peer_io;
+
+#[path = "stubs/session.rs"]
+pub mod session;
+
+#[path = "stubs/torrent.rs"]
+pub mod torrent;
+
+#[path = "stubs/torrent_ctor.rs"]
+pub mod torrent_ctor;
+
+#[path = "stubs/torrent_metainfo.rs"]
+pub mod torrent_metainfo;
 
 #[path = "stubs/transmission.rs"]
 pub mod transmission;

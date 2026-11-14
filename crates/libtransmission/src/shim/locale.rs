@@ -28,7 +28,9 @@ impl std_locale {
         // SAFETY: loc was just created and is not used again.
         unsafe { libc::freelocale(loc) };
         // SAFETY: NUL-terminated as above.
-        Some(std_locale { name: unsafe { CStr::from_ptr(locale_name) }.to_bytes().to_vec() })
+        Some(std_locale {
+            name: unsafe { CStr::from_ptr(locale_name) }.to_bytes().to_vec(),
+        })
     }
 
     /// `std::locale::global(locale)`: returns the previous global locale.
@@ -50,7 +52,9 @@ impl std_locale {
 
     /// `std::locale::classic()`
     pub fn classic() -> std_locale {
-        std_locale { name: b"C".to_vec() }
+        std_locale {
+            name: b"C".to_vec(),
+        }
     }
 }
 

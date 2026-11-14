@@ -46,7 +46,11 @@ pub struct FromCharsIntResult<T> {
 pub fn from_chars_int<T: CInt>(s: &[u8], base: i32) -> FromCharsIntResult<T> {
     let mut v = T::from_wide(0);
     let r = from_chars_int_into(s, base, &mut v);
-    FromCharsIntResult { ptr: r.0, ec: r.1, value: v }
+    FromCharsIntResult {
+        ptr: r.0,
+        ec: r.1,
+        value: v,
+    }
 }
 
 /// As `from_chars_int` but writes into `value`, leaving it untouched on error.
@@ -106,14 +110,18 @@ unsafe impl<V> Send for TypeMap<V> {}
 
 impl<V: 'static> TypeMap<V> {
     pub const fn new() -> Self {
-        TypeMap { map: StdMutex::new(None) }
+        TypeMap {
+            map: StdMutex::new(None),
+        }
     }
     /// Thread-safe lazy init (once per `T`); mutable access discipline is the caller's, as for a C++ static.
     #[allow(clippy::mut_from_ref)]
     pub fn get_or_insert_with<T: 'static>(&self, f: impl FnOnce() -> V) -> &mut V {
         let mut g = self.map.lock().unwrap();
         let m = g.get_or_insert_with(HashMap::new);
-        let p = *m.entry(TypeId::of::<T>()).or_insert_with(|| Box::into_raw(Box::new(f())));
+        let p = *m
+            .entry(TypeId::of::<T>())
+            .or_insert_with(|| Box::into_raw(Box::new(f())));
         // SAFETY: leaked box, never freed.
         unsafe { &mut *p }
     }
@@ -154,13 +162,22 @@ mod tests {
         assert_eq!(p::<i8>("-128", 10), (4, Errc::Ok, -128));
         assert_eq!(p::<i8>("-129", 10), (4, Errc::ResultOutOfRange, 0));
         assert_eq!(p::<u64>("18446744073709551615", 10).1, Errc::Ok);
-        assert_eq!(p::<u64>("18446744073709551616", 10).1, Errc::ResultOutOfRange);
+        assert_eq!(
+            p::<u64>("18446744073709551616", 10).1,
+            Errc::ResultOutOfRange
+        );
         assert_eq!(p::<i64>("-9223372036854775808", 10).2, i64::MIN as i128);
-        assert_eq!(p::<u32>("999999999999999999999999999999999999999999999", 10).1, Errc::ResultOutOfRange);
+        assert_eq!(
+            p::<u32>("999999999999999999999999999999999999999999999", 10).1,
+            Errc::ResultOutOfRange
+        );
         assert_eq!(p::<u32>("101", 2), (3, Errc::Ok, 5));
         assert_eq!(p::<u32>("12", 2), (1, Errc::Ok, 1));
         let mut v = 7u32;
-        assert_eq!(from_chars_int_into(b"x", 10, &mut v).1, Errc::InvalidArgument);
+        assert_eq!(
+            from_chars_int_into(b"x", 10, &mut v).1,
+            Errc::InvalidArgument
+        );
         assert_eq!(v, 7);
     }
 

@@ -1,3 +1,4 @@
+use crate::*;
 //@ upstream: tests/libtransmission/benc-test.cc
 //| // This file Copyright (C) 2022 Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -14,6 +15,9 @@
 //|
 //| #include <libtransmission/benc.h>
 use crate::benc::*;
+use crate::benc::benc;
+// [deviation: benc_test.003]
+use crate::shim::*;
 //| #include <libtransmission/error.h>
 use crate::error::*;
 //|
@@ -77,8 +81,9 @@ TEST_F!(BencTest, ContextTokenIsCorrect, |this| {
 //|
 //|         bool StartArray(Context const& context) override
 //|         {
+// [deviation: benc_test.002]
 impl ContextHandler {
-    pub fn StartArray(&mut self, context: &Handler__Context) -> bool {
+    pub fn StartArray(&mut self, context: &benc::Handler__Context) -> bool {
 //|             BasicHandler::StartArray(context);
             ContextHandler__BasicHandler::StartArray(&mut self.base, context);
 //|             EXPECT_EQ("l"sv, context.raw());
@@ -92,7 +97,7 @@ impl ContextHandler {
 //|         bool EndArray(Context const& context) override
 //|         {
 impl ContextHandler {
-    pub fn EndArray(&mut self, context: &Handler__Context) -> bool {
+    pub fn EndArray(&mut self, context: &benc::Handler__Context) -> bool {
 //|             BasicHandler::EndArray(context);
             ContextHandler__BasicHandler::EndArray(&mut self.base, context);
 //|             EXPECT_EQ("e"sv, context.raw());
@@ -106,7 +111,7 @@ impl ContextHandler {
 //|         bool StartDict(Context const& context) override
 //|         {
 impl ContextHandler {
-    pub fn StartDict(&mut self, context: &Handler__Context) -> bool {
+    pub fn StartDict(&mut self, context: &benc::Handler__Context) -> bool {
 //|             BasicHandler::StartDict(context);
             ContextHandler__BasicHandler::StartDict(&mut self.base, context);
 //|             EXPECT_EQ("d"sv, context.raw());
@@ -120,7 +125,7 @@ impl ContextHandler {
 //|         bool EndDict(Context const& context) override
 //|         {
 impl ContextHandler {
-    pub fn EndDict(&mut self, context: &Handler__Context) -> bool {
+    pub fn EndDict(&mut self, context: &benc::Handler__Context) -> bool {
 //|             BasicHandler::EndDict(context);
             ContextHandler__BasicHandler::EndDict(&mut self.base, context);
 //|             EXPECT_EQ("e"sv, context.raw());
@@ -134,7 +139,7 @@ impl ContextHandler {
 //|         bool Int64(int64_t value, Context const& context) override
 //|         {
 impl ContextHandler {
-    pub fn Int64(&mut self, value: i64, context: &Handler__Context) -> bool {
+    pub fn Int64(&mut self, value: i64, context: &benc::Handler__Context) -> bool {
 //|             EXPECT_EQ(fmt::format("i{:d}e", value), context.raw());
             EXPECT_EQ!(format!("i{}e", value).into_bytes(), context.raw());
 //|             return true;
@@ -146,7 +151,7 @@ impl ContextHandler {
 //|         bool String(std::string_view value, Context const& context) override
 //|         {
 impl ContextHandler {
-    pub fn String(&mut self, value: &[u8], context: &Handler__Context) -> bool {
+    pub fn String(&mut self, value: &[u8], context: &benc::Handler__Context) -> bool {
 //|             EXPECT_EQ(fmt::format("{:d}:{:s}", std::size(value), value), context.raw());
             EXPECT_EQ!(format!("{}:{}", value.len(), B(value)).into_bytes(), context.raw());
 //|             return true;
@@ -155,23 +160,33 @@ impl ContextHandler {
     }
 }
 //|     };
-impl Handler for ContextHandler {
-    fn StartArray(&mut self, context: &Handler__Context) -> bool {
+// [deviation: benc_test.001]
+impl benc::Handler__virtual for ContextHandler {
+    fn base(&self) -> &benc::Handler {
+        self.base.base()
+    }
+    fn base_mut(&mut self) -> &mut benc::Handler {
+        self.base.base_mut()
+    }
+    fn Key(&mut self, value: &[u8], context: &benc::Handler__Context) -> bool {
+        ContextHandler__BasicHandler::Key(&mut self.base, value, context)
+    }
+    fn StartArray(&mut self, context: &benc::Handler__Context) -> bool {
         ContextHandler::StartArray(self, context)
     }
-    fn EndArray(&mut self, context: &Handler__Context) -> bool {
+    fn EndArray(&mut self, context: &benc::Handler__Context) -> bool {
         ContextHandler::EndArray(self, context)
     }
-    fn StartDict(&mut self, context: &Handler__Context) -> bool {
+    fn StartDict(&mut self, context: &benc::Handler__Context) -> bool {
         ContextHandler::StartDict(self, context)
     }
-    fn EndDict(&mut self, context: &Handler__Context) -> bool {
+    fn EndDict(&mut self, context: &benc::Handler__Context) -> bool {
         ContextHandler::EndDict(self, context)
     }
-    fn Int64(&mut self, value: i64, context: &Handler__Context) -> bool {
+    fn Int64(&mut self, value: i64, context: &benc::Handler__Context) -> bool {
         ContextHandler::Int64(self, value, context)
     }
-    fn String(&mut self, value: &[u8], context: &Handler__Context) -> bool {
+    fn String(&mut self, value: &[u8], context: &benc::Handler__Context) -> bool {
         ContextHandler::String(self, value, context)
     }
 }

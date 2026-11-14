@@ -1,3 +1,4 @@
+use crate::*;
 //@ upstream: libtransmission/variant-benc.cc
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -41,6 +42,7 @@ use std::io::Write;
 //|
 //| #include "libtransmission/benc.h"
 use crate::benc::*;
+use crate::benc::benc;
 //| #include "libtransmission/quark.h"
 use crate::quark::*;
 //| #include "libtransmission/utils.h"
@@ -113,6 +115,7 @@ pub fn ParseInt(benc: &mut &[u8]) -> Option<i64> {
 //|     {
     // SAFETY: isdigit() is called with a value in the range of unsigned char.
     if (walk[0] == b'0' && (unsafe { libc::isdigit(walk[1] as i32) } != 0))
+    // SAFETY: isdigit() is called with a value in the range of unsigned char.
         || (walk[0] == b'-' && walk[1] == b'0' && (unsafe { libc::isdigit(walk[2] as i32) } != 0))
     {
 //|         return {};
@@ -434,7 +437,7 @@ impl MyHandler {
             if !parent.is_null() && unsafe { (*parent).holds_alternative::<tr_variant__Vector>() } {
 //|             node = tr_variantListAdd(parent);
                 // SAFETY: parent is a live node of the tree under construction, pushed by StartDict/StartArray.
-                node = unsafe { tr_variantListAdd(&mut *parent) };
+                node = unsafe { tr_variantListAdd(Some(&mut *parent)) };
 //|         }
             }
 //|         else if (key_ && parent != nullptr && parent->holds_alternative<tr_variant::Map>())
@@ -443,7 +446,7 @@ impl MyHandler {
             else if self.key_.is_some() && !parent.is_null() && unsafe { (*parent).holds_alternative::<tr_variant__Map>() } {
 //|             node = tr_variantDictAdd(parent, *key_);
                 // SAFETY: parent is a live node of the tree under construction, pushed by StartDict/StartArray.
-                node = unsafe { tr_variantDictAdd(&mut *parent, self.key_.unwrap()) };
+                node = unsafe { tr_variantDictAdd(Some(&mut *parent), self.key_.unwrap()) };
 //|             key_.reset();
                 self.key_ = None;
 //|         }
@@ -556,7 +559,8 @@ pub fn sorted_entries(map: &tr_variant__Map) -> Vec<(&'static [u8], *const tr_va
 //|     for (auto const& [key, child] : map)
 //|     {
     // [gap: range-for over tr_variant::Map (class with begin()/end() over a vector of pairs); assumes Map::iter() yielding &(tr_quark, tr_variant)]
-    for (key, child) in map.iter() {
+    // [deviation: variant_benc.007]
+    for (key, child) in map.vec_.iter().map(|e| (&e.0, &e.1)) {
 //|         entries.emplace_back(tr_quark_get_string_view(key), &child);
         entries.push((tr_quark_get_string_view(*key), child as *const tr_variant));
 //|     }
@@ -744,6 +748,20 @@ pub struct BencWriter {
     pub out_: *mut OutBuf,
 }
 // [gap: the visitor protocol of tr_variant::visit__2 is not specified by the rulebook; BencWriter exposes operator_call..operator_call__8 and is passed by value (it is Copy)]
+// [glue: R4.11] tr_variant__Visitor (variant.rs) has one method per alternative of the variant; std::string and std::string_view
+// both select operator()(std::string_view), Vector and Map select the Vector/Map overloads (operator_call__7/__8 above).
+impl tr_variant__Visitor for BencWriter {
+    type Output = ();
+    fn operator_call(&mut self, value: &()) { BencWriter::operator_call(self, *value) }
+    fn operator_call__2(&mut self, value: &std_nullptr_t) { BencWriter::operator_call__2(self, ()) }
+    fn operator_call__3(&mut self, value: &bool) { BencWriter::operator_call__3(self, *value) }
+    fn operator_call__4(&mut self, value: &i64) { BencWriter::operator_call__4(self, *value) }
+    fn operator_call__5(&mut self, value: &f64) { BencWriter::operator_call__5(self, *value) }
+    fn operator_call__6(&mut self, value: &Vec<u8>) { BencWriter::operator_call__6(self, value.as_slice()) }
+    fn operator_call__7(&mut self, value: &[u8]) { BencWriter::operator_call__6(self, value) }
+    fn operator_call__8(&mut self, value: &tr_variant__Vector) { BencWriter::operator_call__7(self, value) }
+    fn operator_call__9(&mut self, value: &tr_variant__Map) { BencWriter::operator_call__8(self, value) }
+}
 //|
 //| } // namespace to_string_helpers
 }

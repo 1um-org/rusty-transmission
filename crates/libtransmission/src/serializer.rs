@@ -1,3 +1,4 @@
+use crate::*;
 //@ upstream: libtransmission/serializer.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -845,7 +846,7 @@ pub fn from_optional<T: Converters__Dispatch>(src: &Option<T>) -> tr_variant {
 // [no-equivalent: static_assert]
 //|     return src ? Converters::serialize(*src) : nullptr;
 // [gap: nullptr_t argument of the tr_variant converting constructor (Alt1 of tr_variant__val_)]
-return if src.is_some() { Converters::serialize(src.as_ref().unwrap()) } else { tr_variant::new__2(std::ptr::null::<()>()) };
+return if src.is_some() { Converters::serialize(src.as_ref().unwrap()) } else { tr_variant::new__2(std_nullptr_t) };
 //| }
 }
 //|
@@ -1090,7 +1091,7 @@ return true;
 for (key, encryption) in Keys.iter() {
 //|             if (encryption == *val)
 //|             {
-if (*encryption as i64) == val.unwrap() {
+if (encryption.0 as i64) == val.unwrap() {
 //|                 *tgt = encryption;
 *tgt = *encryption;
 //|                 return true;
@@ -1127,7 +1128,7 @@ return tr_variant::unmanaged_string(*key);
 }
 //|
 //|     return static_cast<int64_t>(val);
-return tr_variant::new__2(*val as i64);
+return tr_variant::new__2(val.0 as i64);
 //| }
 }
 //|
@@ -1390,7 +1391,7 @@ return false;
 //| {
 fn from_preallocation_mode(val: &tr_open_files__Preallocation) -> tr_variant {
 //|     return static_cast<int64_t>(val);
-return tr_variant::new__2(*val as i64);
+return tr_variant::new__2(val.0 as i64);
 //| }
 }
 //|
@@ -1400,7 +1401,7 @@ return tr_variant::new__2(*val as i64);
 //|     { "utp", TR_PREFER_UTP },
 //|     { "tcp", TR_PREFER_TCP },
 //| } };
-const PreferredTransportKeys: Lookup<tr_preferred_transport, { TR_NUM_PREFERRED_TRANSPORT as usize }> = [
+const PreferredTransportKeys: Lookup<tr_preferred_transport, { TR_NUM_PREFERRED_TRANSPORT.0 as usize }> = [
     (sv!("utp"), TR_PREFER_UTP),
     (sv!("tcp"), TR_PREFER_TCP),
 ];
@@ -1443,9 +1444,9 @@ return *value;
 { let val = var.value_if__2::<i64>(); if val.is_some() {
 //|             if (auto const i = *val; i >= 0 && i < TR_NUM_PREFERRED_TRANSPORT)
 //|             {
-{ let i = val.unwrap(); if i >= 0 && i < (TR_NUM_PREFERRED_TRANSPORT as i64) {
+{ let i = val.unwrap(); if i >= 0 && i < (TR_NUM_PREFERRED_TRANSPORT.0 as i64) {
 //|                 return static_cast<tr_preferred_transport>(i);
-return i as tr_preferred_transport;
+return tr_preferred_transport(i as u8);
 //|             }
 } }
 //|         }
@@ -1464,12 +1465,12 @@ return TR_NUM_PREFERRED_TRANSPORT;
 let mut tmp: UnorderedSet<tr_preferred_transport> = UnorderedSet::new();
 //|         tmp.reserve(tmp.max_size());
 // [deviation: serializer.007]
-tmp.reserve(TR_NUM_PREFERRED_TRANSPORT as usize);
+tmp.reserve(TR_NUM_PREFERRED_TRANSPORT.0 as usize);
 //|
 //|         for (size_t i = 0, n = std::min(std::size(*l), tmp.max_size()); i < n; ++i)
 //|         {
 // [deviation: serializer.008]
-{ let mut i: usize = 0; let n: usize = std::cmp::min(l.unwrap().len(), TR_NUM_PREFERRED_TRANSPORT as usize); while i < n {
+{ let mut i: usize = 0; let n: usize = std::cmp::min(l.unwrap().len(), TR_NUM_PREFERRED_TRANSPORT.0 as usize); while i < n {
 //|             auto const value = LoadSingle((*l)[i]);
 let value = LoadSingle(&l.unwrap()[i]);
 //|             if (value >= TR_NUM_PREFERRED_TRANSPORT || !tmp.insert(value).second)
@@ -1730,7 +1731,7 @@ return true;
 for (name, value) in Keys.iter() {
 //|             if (value == *val)
 //|             {
-if (*value as i64) == val.unwrap() {
+if (value.0 as i64) == val.unwrap() {
 //|                 *tgt = value;
 *tgt = *value;
 //|                 return true;
@@ -1764,7 +1765,7 @@ return tr_variant::new__2(*key);
 }
 //|
 //|     return static_cast<int64_t>(val);
-return tr_variant::new__2(*val as i64);
+return tr_variant::new__2(val.0 as i64);
 //| }
 }
 //| } // unnamed namespace
@@ -1830,6 +1831,16 @@ impl Converters__Dispatch for milliseconds {}
 impl Converters__Dispatch for tr_port {}
 impl Converters__Dispatch for tr_diffserv_t {}
 impl Converters__Dispatch for tr_open_files__Preallocation {}
+// [gap: D-029 enum newtypes; each registered enum opts in like the leaf types above]
+impl Converters__Dispatch for tr_encryption_mode {}
+impl Converters__Dispatch for tr_verify_added_mode {}
+impl Converters__Dispatch for tr_preferred_transport {}
+// [gap: implicit conversion of an unscoped enum to int64_t in tr_variant's converting constructor (variant.rs note on tr_variant__Val)]
+impl tr_variant__Val for tr_preferred_transport {
+    fn assign_to(self, this: &mut tr_variant) {
+        this.operator_assign(self.0 as i64);
+    }
+}
 //|
 //| } // namespace libtransmission::serializer
 // [no-equivalent: namespace flattened]

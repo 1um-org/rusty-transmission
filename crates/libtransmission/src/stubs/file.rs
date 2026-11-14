@@ -110,3 +110,28 @@ impl tr_sys_path_info {
         unimplemented!("forward stub: tr_sys_path_info::isFolder")
     }
 }
+
+pub type tr_sys_dir_t = *mut c_void;
+pub const TR_BAD_SYS_DIR: tr_sys_dir_t = std::ptr::null_mut();
+
+pub fn tr_sys_dir_open(path: &[u8], error: Option<&mut tr_error>) -> tr_sys_dir_t {
+    unimplemented!("forward stub: tr_sys_dir_open")
+}
+pub fn tr_sys_dir_read_name(handle: tr_sys_dir_t, error: Option<&mut tr_error>) -> *const c_char {
+    unimplemented!("forward stub: tr_sys_dir_read_name")
+}
+pub fn tr_sys_dir_close(handle: tr_sys_dir_t, error: Option<&mut tr_error>) -> bool {
+    unimplemented!("forward stub: tr_sys_dir_close")
+}
+pub fn tr_sys_dir_create_temp(path_template: *mut c_char, error: Option<&mut tr_error>) -> bool {
+    unimplemented!("forward stub: tr_sys_dir_create_temp")
+}
+pub fn tr_sys_path_native_separators(path: *mut c_char) -> *mut c_char {
+    unimplemented!("forward stub: tr_sys_path_native_separators")
+}
+pub fn tr_sys_dir_get_current(error: Option<&mut tr_error>) -> Vec<u8> {
+    unimplemented!("forward stub: tr_sys_dir_get_current")
+}
+pub fn tr_sys_path_remove(path: *const c_char, error: Option<&mut tr_error>) -> bool {
+    unimplemented!("forward stub: tr_sys_path_remove")
+}

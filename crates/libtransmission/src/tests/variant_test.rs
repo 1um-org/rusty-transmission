@@ -1,3 +1,4 @@
+use crate::*;
 //@ upstream: tests/libtransmission/variant-test.cc
 //| // This file Copyright (C) 2013-2022 Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -34,6 +35,7 @@ use crate::shim::*;
 //|
 //| #include <libtransmission/benc.h>
 use crate::benc::*;
+use crate::benc::benc;
 //| #include <libtransmission/crypto-utils.h> // tr_rand_buffer(), tr_rand_int()
 use crate::crypto_utils::*;
 //| #include <libtransmission/error.h>
@@ -75,6 +77,19 @@ impl<F0, F1: FnMut(()) -> i64> Overloaded<(F0, F1)> {
     pub fn operator_call__2<T>(&mut self, _: T) -> i64 {
         (self.ts.1)(())
     }
+}
+// [glue: R4.11] tr_variant__Visitor (variant.rs): the Vector alternative selects the first closure, every other one the generic fallback.
+impl<F0: FnMut(&tr_variant__Vector) -> i64, F1: FnMut(()) -> i64> tr_variant__Visitor for Overloaded<(F0, F1)> {
+    type Output = i64;
+    fn operator_call(&mut self, value: &()) -> i64 { Overloaded::<(F0, F1)>::operator_call__2(self, ()) }
+    fn operator_call__2(&mut self, value: &std_nullptr_t) -> i64 { Overloaded::<(F0, F1)>::operator_call__2(self, ()) }
+    fn operator_call__3(&mut self, value: &bool) -> i64 { Overloaded::<(F0, F1)>::operator_call__2(self, ()) }
+    fn operator_call__4(&mut self, value: &i64) -> i64 { Overloaded::<(F0, F1)>::operator_call__2(self, ()) }
+    fn operator_call__5(&mut self, value: &f64) -> i64 { Overloaded::<(F0, F1)>::operator_call__2(self, ()) }
+    fn operator_call__6(&mut self, value: &Vec<u8>) -> i64 { Overloaded::<(F0, F1)>::operator_call__2(self, ()) }
+    fn operator_call__7(&mut self, value: &[u8]) -> i64 { Overloaded::<(F0, F1)>::operator_call__2(self, ()) }
+    fn operator_call__8(&mut self, value: &tr_variant__Vector) -> i64 { Overloaded::<(F0, F1)>::operator_call(self, value) }
+    fn operator_call__9(&mut self, value: &tr_variant__Map) -> i64 { Overloaded::<(F0, F1)>::operator_call__2(self, ()) }
 }
 //|
 //| template<class... Ts>
@@ -779,8 +794,9 @@ TEST_F!(VariantTest, variantConstructor, |this| {
 //|     auto const var_none = tr_variant{};
 let var_none = tr_variant::new();
 //|     auto const var_null = tr_variant{ nullptr };
-// [gap: std::nullptr_t argument of tr_variant; modelled as a null *mut c_void]
-let var_null = tr_variant::new__2(std::ptr::null_mut::<c_void>());
+// [gap: std::nullptr_t argument of tr_variant; modelled as variant.rs's std_nullptr_t]
+// [deviation: variant_test.005]
+let var_null = tr_variant::new__2(std_nullptr_t);
 //|     auto const var_true = tr_variant{ true };
 let var_true = tr_variant::new__2(true);
 //|     auto const var_false = tr_variant{ false };
@@ -828,7 +844,8 @@ TEST_F!(VariantTest, variantAssingmentOperator, |this| {
 let mut var = tr_variant::new();
 //|
 //|     var = nullptr;
-var.operator_assign(std::ptr::null_mut::<c_void>());
+// [deviation: variant_test.006]
+var.operator_assign(std_nullptr_t);
 //|     EXPECT_EQ(var.index(), tr_variant::NullIndex);
 EXPECT_EQ!(var.index(), tr_variant::NullIndex as usize);
 //|
@@ -891,7 +908,8 @@ let variants: [(tr_variant, &[u8]); 7] = [
     (tr_variant::new__2(123i64), &b"123"[..]),
     (tr_variant::new__2(4.5), &b"4.5"[..]),
     (tr_variant::new__2(sv!("foo")), sv!(r#""foo""#)),
-    (tr_variant::new__2(std::ptr::null_mut::<c_void>()), sv!("null")),
+    // [deviation: variant_test.007]
+    (tr_variant::new__2(std_nullptr_t), sv!("null")),
     (tr_variant::make_map(0), sv!("{}")),
     (tr_variant::make_vector(0), sv!("[]")),
 ];
@@ -1341,7 +1359,7 @@ struct FlattenVisit<'a, 'b> {
 //|                 {
 //|                     flattened.emplace_back(val);
 impl<'a, 'b> FlattenVisit<'a, 'b> { pub fn operator_call(&mut self, val: &()) { self.flatten.flattened.push(tr_variant::new__2(*val)); } }
-impl<'a, 'b> FlattenVisit<'a, 'b> { pub fn operator_call__2(&mut self, val: &*mut c_void) { self.flatten.flattened.push(tr_variant::new__2(*val)); } }
+impl<'a, 'b> FlattenVisit<'a, 'b> { pub fn operator_call__2(&mut self, val: &std_nullptr_t) { self.flatten.flattened.push(tr_variant::new__2(*val)); } }
 impl<'a, 'b> FlattenVisit<'a, 'b> { pub fn operator_call__3(&mut self, val: &bool) { self.flatten.flattened.push(tr_variant::new__2(*val)); } }
 impl<'a, 'b> FlattenVisit<'a, 'b> { pub fn operator_call__4(&mut self, val: &i64) { self.flatten.flattened.push(tr_variant::new__2(*val)); } }
 impl<'a, 'b> FlattenVisit<'a, 'b> { pub fn operator_call__5(&mut self, val: &f64) { self.flatten.flattened.push(tr_variant::new__2(*val)); } }
@@ -1366,7 +1384,8 @@ impl<'a, 'b> FlattenVisit<'a, 'b> { pub fn operator_call__9(&mut self, val: &tr_
 //|                     for (auto const& [key, child] : val)
 //|                     {
 // [gap: range-for over tr_variant::Map (begin/end iterators of the wrapped vector); assumed iter() over (tr_quark, tr_variant) pairs]
-for (key, child) in val.iter() {
+// [deviation: variant_test.008]
+for (key, child) in val.vec_.iter().map(|e| (&e.0, &e.1)) {
 //|                         flattened.emplace_back(tr_variant::unmanaged_string(key));
 self.flatten.flattened.push(tr_variant::unmanaged_string__2(*key));
 //|                         self(child, self);
@@ -1376,6 +1395,18 @@ self.flatten.operator_call(child);
 //|                 }
 } }
 //|             });
+impl<'a, 'b> tr_variant__Visitor for FlattenVisit<'a, 'b> {
+    type Output = ();
+    fn operator_call(&mut self, value: &()) { FlattenVisit::operator_call(self, value) }
+    fn operator_call__2(&mut self, value: &std_nullptr_t) { FlattenVisit::operator_call__2(self, value) }
+    fn operator_call__3(&mut self, value: &bool) { FlattenVisit::operator_call__3(self, value) }
+    fn operator_call__4(&mut self, value: &i64) { FlattenVisit::operator_call__4(self, value) }
+    fn operator_call__5(&mut self, value: &f64) { FlattenVisit::operator_call__5(self, value) }
+    fn operator_call__6(&mut self, value: &Vec<u8>) { FlattenVisit::operator_call__6(self, value) }
+    fn operator_call__7(&mut self, value: &[u8]) { FlattenVisit::operator_call__7(self, &value) }
+    fn operator_call__8(&mut self, value: &tr_variant__Vector) { FlattenVisit::operator_call__8(self, value) }
+    fn operator_call__9(&mut self, value: &tr_variant__Map) { FlattenVisit::operator_call__9(self, value) }
+}
 FlattenVisit { flatten: self } });
 //|     };
 } }
