@@ -40,15 +40,16 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 | RE1 | RULEBOOK 1.1 edit from docs/phase2/rulebook-1.1-changes.md | haiku/low | done 06e250c (20/20 items) | RULEBOOK.md |
 | RF1 | review-fix: R01–R05, R09, R11 findings + tr_strbuf rename + shim (D-045, sv_find_*) + UB log + config-macros.md | haiku/low | done 54f9819: CI PASSED 240 (2 findings not applied, justified in RF1-applied.md) | docs/phase2/w1-reviews/RF1-applied.md |
 | VR1 | verification of RF1 fixes (R01–R05, R09, R11 files) | haiku/low | done a2fc860: 12/12 sign-off; 4 cosmetic left (platform.rs:348 SAFETY placement, strbuf_test.rs:263 tag order, values_test.rs:35/37 indent, stale parts/) → CL1 | docs/phase2/w1-reviews/VR1.md |
-| VR2 | verification of RF2 fixes (R06–R08, R10 files) + re-confirm earlier sign-offs | haiku/low | running |
+| VR2 | verification of RF2 fixes (R06–R08, R10 files) + re-confirm earlier sign-offs | haiku/low | done bce1cd3: 17/17 sign-off |
 | CL1 | VR1 cosmetics, delete parts/ (D-051), final CI, pass-compare, stub/unsafe/gap counts | haiku/low | done 28eea90: CI PASSED; pass-compare 139/139 (W1 81/81 + P1 58/58); 6 MISSING SAFETY in fpm_test → CL2 |
-| CL2 | fix 6 missing SAFETY notes (fpm_test), re-run CI | haiku/low | running | ci-logs/*-p2w1-final* | |
+| CL2 | fix 6 missing SAFETY notes (fpm_test), re-run CI | haiku/low | done 89982c7: MISSING 0; CI PASSED | ci-logs/*-p2w1-final* | |
 | RW1 | RULEBOOK 1.2 compaction (D-050, OWNER directive) | sonnet/low | done c359a38 (core 333 lines, 16 topic files) | RULEBOOK.md, docs/rulebook/ |
 | RW2 | rule-by-rule check 1.1 vs 1.2, fix gaps | haiku/low | done 9136f0f (2 fixed; docs/rulebook/check-1.1-vs-1.2.md) | |
 | RF2 | review-fix: R06–R08, R10 findings (LB files) + W1 gap-tag sweep for 1.1 R4.15 rows | haiku/low | done 1d8ca97: CI PASSED; 13 gap kinds removed, 7 kinds remain (no rule) | |
 | R01–R11 | reviews (R01 file+lock+cdl; R02/R03 file_posix halves; R04 file_capacity+platform; R05 getopt+small headers; R06/R07 transmission.h halves; R08 block_info+fpm+timers; R09–R11 tests) | haiku/low | all done: verdicts in docs/phase2/w1-reviews/; sign-off: lock_file, cdl_test, block_info, timer, version, history, interned_string, block_info_test, values_test, history_test, peer_msgs_test; rest reject → RF pass | docs/phase2/w1-reviews/Rnn.md |
 
 ## Status (latest)
+- WAVE 1 COMPLETE: see handover/phase-2-wave-1.md. CI PASSED (ci-logs/ci-run-p2w1-final.log), pass-compare 139/139 (W1 81/81), 29/29 files signed off, LEDGER updated.
 - L0 and LA green (BF0 03f42ea, BFA 8746df8). Reviews R01–R11 done. RULEBOOK 1.1 change list decided (D-048), RE1 applying it. BFB (LB) done; COORD CI re-run on main tree: CI PASSED, 239 passed (ci-logs/ci-run-p2w1-LB-coord.log). RF1 running.
 - Next: RF1 (review-fix for L0+LA files + tr_strbuf rename + shim helpers, build), RF2 (review-fix for LB files, build), then VR1..VRn verification re-reviews (haiku) of the RF diffs, pass-compare, CI, LEDGER, handover.
 - Wave start: D-035..D-037 recorded; briefs docs/phase2/w1-briefs.md; effort log docs/phase2-effort.csv.

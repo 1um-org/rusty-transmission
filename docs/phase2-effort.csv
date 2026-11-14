@@ -41,3 +41,5 @@ RF1 review-fix L0+LA,build-fix,haiku,low,5500,218589,82,7.2,"CI PASSED 240; all 
 VR1 verification of RF1,reviewer,haiku,low,5500,168782,23,3.2,12/12 sign-off; 4 cosmetic left,
 RF2 review-fix LB + gap sweep,build-fix,haiku,low,4500,184867,58,6.2,"CI PASSED (289 workspace); R06-R08/R10 fixed (4 not applied, justified); 13 gap kinds removed, 7 remain; 1d8ca97",
 CL1 cosmetics + parts removal + evidence run,build-fix,haiku,low,0,40730,9,0.9,"28eea90; CI PASSED; pass-compare 139/139; stubs 9/223; 6 MISSING SAFETY -> CL2",
+CL2 SAFETY notes fpm_test,build-fix,haiku,low,0,34610,4,0.5,"89982c7; MISSING 6->0; CI PASSED",
+VR2 verification of RF2 + re-confirm,reviewer,haiku,low,4500,86728,17,1.8,17/17 sign-off,
