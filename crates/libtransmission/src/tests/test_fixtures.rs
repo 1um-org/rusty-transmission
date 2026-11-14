@@ -1,0 +1,1127 @@
+//@ upstream: tests/libtransmission/test-fixtures.h
+//| // This file Copyright (C) 2013-2022 Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #pragma once
+//|
+//| #include <chrono>
+// [no-equivalent: #include of C++ standard library]
+//| #include <condition_variable>
+// [no-equivalent: #include of C++ standard library]
+//| #include <cstdlib> // getenv()
+use libc;
+use std::os::raw::{c_char, c_void};
+//| #include <cstring> // strlen()
+// [no-equivalent: already imported]
+//| #include <iostream>
+// [no-equivalent: #include of C++ standard library]
+//| #include <memory>
+// [no-equivalent: #include of C++ standard library]
+//| #include <mutex> // std::once_flag()
+// [no-equivalent: #include of C++ standard library]
+//| #include <string>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string_view>
+// [no-equivalent: #include of C++ standard library]
+//| #include <thread>
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #include <event2/event.h>
+use tr_libevent_sys::*;
+//|
+//| #include <libtransmission/crypto-utils.h> // tr_base64_decode()
+use crate::crypto_utils::*;
+//| #include <libtransmission/error.h>
+use crate::error::*;
+//| #include <libtransmission/file.h> // tr_sys_file_*()
+use crate::file::*;
+//| #include <libtransmission/quark.h>
+use crate::quark::*;
+//| #include <libtransmission/torrent-ctor.h>
+use crate::torrent_ctor::*;
+//| #include <libtransmission/torrent.h>
+use crate::torrent::*;
+// [gap: names used here come from headers this file reaches only transitively (transmission.h, log.h, session.h, torrent-metainfo.h, tr-strbuf.h)]
+use crate::transmission::*;
+use crate::log::*;
+use crate::session::*;
+use crate::torrent_metainfo::*;
+use crate::tr_strbuf::*;
+//| #include <libtransmission/utils.h>
+use crate::utils::*;
+//| #include <libtransmission/variant.h>
+use crate::variant::*;
+//|
+//| #include "gtest/gtest.h"
+// [no-equivalent: replaced library googletest]
+use crate::shim::gtest::*;
+use crate::shim::*;
+//|
+//| using namespace std::literals;
+// [no-equivalent: using-directive]
+//|
+//| inline std::ostream& operator<<(std::ostream& os, tr_error const& err)
+//| {
+impl std::fmt::Display for tr_error {
+    fn fmt(&self, os: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let err = self;
+//|     os << err.message() << ' ' << err.code();
+        write!(os, "{}{}{}", B(err.message()), ' ', err.code())?;
+//|     return os;
+        return Ok(());
+//| }
+    }
+}
+//|
+//| namespace libtransmission::test
+// [no-equivalent: namespace flattened]
+//| {
+//|
+//| using file_func_t = std::function<void(char const* filename)>;
+pub type file_func_t = Box<dyn FnMut(*const c_char)>;
+//|
+//| static void depthFirstWalk(char const* path, file_func_t const& func)
+//| {
+fn depthFirstWalk(path: *const c_char, func: &mut dyn FnMut(*const c_char)) {
+//|     if (auto const info = tr_sys_path_get_info(path); info && info->isFolder())
+//|     {
+{
+    // SAFETY: `path` is a NUL-terminated C string supplied by the caller, as in upstream.
+    let info = tr_sys_path_get_info(unsafe { cstr_to_sv(path) }, 0, None);
+    if info.is_some() && info.as_ref().unwrap().isFolder() {
+//|         if (auto const odir = tr_sys_dir_open(path); odir != TR_BAD_SYS_DIR)
+//|         {
+{
+    // SAFETY: `path` is a NUL-terminated C string supplied by the caller, as in upstream.
+    let odir = tr_sys_dir_open(unsafe { cstr_to_sv(path) }, None);
+    if odir != TR_BAD_SYS_DIR {
+//|             for (;;)
+//|             {
+loop {
+//|                 char const* const name = tr_sys_dir_read_name(odir);
+let name: *const c_char = tr_sys_dir_read_name(odir, None);
+//|                 if (name == nullptr)
+//|                 {
+if name.is_null() {
+//|                     break;
+break;
+//|                 }
+}
+//|
+//|                 if ("."sv != name && ".."sv != name)
+//|                 {
+// SAFETY: `name` is non-null (checked above) and NUL-terminated, as returned by tr_sys_dir_read_name().
+if sv!(".") != unsafe { cstr_to_sv(name) } && sv!("..") != unsafe { cstr_to_sv(name) } {
+//|                     auto const child = fmt::format("{:s}/{:s}"sv, path, name);
+// [deviation: test_fixtures.001]
+// SAFETY: `path` and `name` are NUL-terminated C strings.
+let child = format!("{}/{}", B(unsafe { cstr_to_sv(path) }), B(unsafe { cstr_to_sv(name) })).into_bytes();
+//|                     depthFirstWalk(child.c_str(), func);
+depthFirstWalk(c_str(&child).as_ptr(), func);
+//|                 }
+}
+//|             }
+}
+//|
+//|             tr_sys_dir_close(odir);
+tr_sys_dir_close(odir, None);
+//|         }
+} }
+//|     }
+} }
+//|
+//|     func(path);
+func(path);
+//| }
+}
+//|
+//| inline bool waitFor(std::function<bool()> const& test, std::chrono::milliseconds msec)
+//| {
+pub fn waitFor(test: &mut dyn FnMut() -> bool, msec: milliseconds) -> bool {
+//|     auto const deadline = std::chrono::steady_clock::now() + msec;
+let deadline = steady_clock::now() + msec;
+//|
+//|     for (;;)
+//|     {
+loop {
+//|         if (test())
+//|         {
+if test() {
+//|             return true;
+return true;
+//|         }
+}
+//|
+//|         if (std::chrono::steady_clock::now() > deadline)
+//|         {
+if steady_clock::now() > deadline {
+//|             return false;
+return false;
+//|         }
+}
+//|
+//|         std::this_thread::sleep_for(10ms);
+sleep_for(milliseconds(10));
+//|     }
+}
+//| }
+}
+//|
+//| inline bool waitFor(std::function<bool()> const& test, int msec)
+//| {
+pub fn waitFor__2(test: &mut dyn FnMut() -> bool, msec: i32) -> bool {
+//|     return waitFor(test, std::chrono::milliseconds{ msec });
+return waitFor(test, milliseconds(msec as i64));
+//| }
+}
+//|
+//| inline bool waitFor(
+//|     struct event_base* evb,
+//|     std::function<bool()> const& test,
+//|     std::chrono::milliseconds msec = std::chrono::seconds{ 5 })
+//| {
+pub fn waitFor__3(evb: *mut event_base, test: &mut dyn FnMut() -> bool, msec: milliseconds) -> bool {
+//|     auto const deadline = std::chrono::steady_clock::now() + msec;
+let deadline = steady_clock::now() + msec;
+//|
+//|     for (;;)
+//|     {
+loop {
+//|         if (test())
+//|         {
+if test() {
+//|             return true;
+return true;
+//|         }
+}
+//|
+//|         if (std::chrono::steady_clock::now() > deadline)
+//|         {
+if steady_clock::now() > deadline {
+//|             return false;
+return false;
+//|         }
+}
+//|
+//|         event_base_loop(evb, EVLOOP_ONCE | EVLOOP_NONBLOCK);
+// SAFETY: `evb` is a live event_base supplied by the caller, as in upstream.
+unsafe { event_base_loop(evb, (EVLOOP_ONCE | EVLOOP_NONBLOCK) as i32); }
+//|     }
+}
+//| }
+}
+//|
+//| class TransmissionTest : public ::testing::Test
+//| {
+//| protected:
+// [no-equivalent: access specifier]
+//|     static void SetUpTestSuite()
+//|     {
+impl TransmissionTest {
+    // [gap: protected members are used by derived test classes in other test modules; written pub(crate)]
+    pub(crate) fn SetUpTestSuite() {
+//|         tr_lib_init();
+tr_lib_init();
+//|     }
+    }
+}
+//| };
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct TransmissionTest;
+impl Fixture for TransmissionTest {
+    fn __new() -> Self { TransmissionTest }
+    fn SetUpTestSuite() { TransmissionTest::SetUpTestSuite() }
+}
+//|
+//| class Sandbox
+//| {
+//| public:
+// [no-equivalent: access specifier]
+//|     Sandbox()
+//|         : parent_dir_{ getDefaultParentDir() }
+//|         , sandbox_dir_{ createSandbox(parent_dir_, "transmission-test-XXXXXX") }
+//|     {
+impl Sandbox {
+    pub fn new() -> Self {
+        // [gap: mem-initialiser refers to an earlier member; both are computed first]
+        let parent_dir_ = Sandbox::getDefaultParentDir();
+        let sandbox_dir_ = Sandbox::createSandbox(&parent_dir_, &b"transmission-test-XXXXXX".to_vec());
+        let mut this = Self { parent_dir_, sandbox_dir_ };
+//|     }
+        this
+    }
+}
+//|
+//|     ~Sandbox()
+//|     {
+impl Drop for Sandbox {
+    fn drop(&mut self) {
+//|         rimraf(sandbox_dir_);
+        Sandbox::rimraf(&self.sandbox_dir_, false);
+//|     }
+    }
+}
+//|
+//|     Sandbox(Sandbox const&) = delete;
+// [no-equivalent: deleted special member]
+//|     Sandbox(Sandbox&&) = delete;
+// [no-equivalent: deleted special member]
+//|     Sandbox& operator=(Sandbox const&) = delete;
+// [no-equivalent: deleted special member]
+//|     Sandbox& operator=(Sandbox&&) = delete;
+// [no-equivalent: deleted special member]
+//|
+//|     [[nodiscard]] constexpr std::string const& path() const
+//|     {
+impl Sandbox {
+    #[must_use]
+    pub fn path(&self) -> &Vec<u8> {
+//|         return sandbox_dir_;
+        return &self.sandbox_dir_;
+//|     }
+    }
+}
+//|
+//|     static std::string createSandbox(std::string const& parent_dir, std::string const& tmpl)
+//|     {
+impl Sandbox {
+    pub fn createSandbox(parent_dir: &Vec<u8>, tmpl: &Vec<u8>) -> Vec<u8> {
+//|         auto path = fmt::format(FMT_STRING("{:s}/{:s}"sv), tr_sys_path_resolve(parent_dir), tmpl);
+        // [deviation: test_fixtures.002]
+        let mut path = format!("{}/{}", B(&tr_sys_path_resolve(parent_dir, None)), B(tmpl)).into_bytes();
+        // [deviation: test_fixtures.005]
+        path.push(0);
+//|         tr_sys_dir_create_temp(std::data(path));
+        tr_sys_dir_create_temp(path.as_mut_ptr() as *mut c_char, None);
+//|         tr_sys_path_native_separators(std::data(path));
+        tr_sys_path_native_separators(path.as_mut_ptr() as *mut c_char);
+        // [deviation: test_fixtures.006]
+        path.pop();
+//|         return path;
+        return path;
+//|     }
+    }
+}
+//|
+//| protected:
+// [no-equivalent: access specifier]
+//|     static std::string getDefaultParentDir()
+//|     {
+impl Sandbox {
+    fn getDefaultParentDir() -> Vec<u8> {
+//|         if (auto* const path = getenv("TMPDIR"); path != nullptr)
+//|         {
+        {
+            // SAFETY: getenv() is called with a NUL-terminated name.
+            let path: *mut c_char = unsafe { libc::getenv(c"TMPDIR".as_ptr()) };
+            if !path.is_null() {
+//|             return path;
+                // SAFETY: a non-null getenv() result is a NUL-terminated string.
+                return unsafe { cstr_to_sv(path) }.to_vec();
+//|         }
+            } }
+//|
+//|         auto error = tr_error{};
+        let mut error = tr_error::new();
+//|         return tr_sys_dir_get_current(&error);
+        return tr_sys_dir_get_current(Some(&mut error));
+//|     }
+    }
+}
+//|
+//|     static void rimraf(std::string const& path, bool verbose = false)
+//|     {
+impl Sandbox {
+    fn rimraf(path: &Vec<u8>, verbose: bool) {
+//|         auto remove = [verbose](char const* filename)
+//|         {
+        let mut remove = move |filename: *const c_char| {
+//|             if (verbose)
+//|             {
+            if verbose {
+//|                 std::cerr << "cleanup: removing '" << filename << "'\n";
+                // SAFETY: `filename` is a NUL-terminated C string passed by depthFirstWalk().
+                eprint!("cleanup: removing '{}'\n", B(unsafe { cstr_to_sv(filename) }));
+//|             }
+            }
+//|
+//|             tr_sys_path_remove(filename);
+            tr_sys_path_remove(filename, None);
+//|         };
+        };
+//|
+//|         depthFirstWalk(path.c_str(), remove);
+        depthFirstWalk(c_str(path).as_ptr(), &mut remove);
+//|     }
+    }
+}
+//|
+//| private:
+// [no-equivalent: access specifier]
+//|     std::string const parent_dir_;
+// [no-equivalent: field; see struct Sandbox below]
+//|     std::string const sandbox_dir_;
+// [no-equivalent: field; see struct Sandbox below]
+//| };
+#[repr(C)]
+#[derive(Debug)]
+pub struct Sandbox {
+    parent_dir_: Vec<u8>,
+    sandbox_dir_: Vec<u8>,
+}
+//|
+//| class SandboxedTest : public TransmissionTest
+//| {
+//| protected:
+// [no-equivalent: access specifier]
+//|     [[nodiscard]] std::string sandboxDir() const
+//|     {
+impl SandboxedTest {
+    #[must_use]
+    pub(crate) fn sandboxDir(&self) -> Vec<u8> {
+//|         return sandbox_.path();
+        return self.sandbox_.path().clone();
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] static auto currentTestName()
+//|     {
+impl SandboxedTest {
+    #[must_use]
+    pub(crate) fn currentTestName() -> Vec<u8> {
+//|         auto const* i = ::testing::UnitTest::GetInstance()->current_test_info();
+        let i = current_test_info();
+//|         auto child = std::string(i->test_suite_name());
+        // SAFETY: test_suite_name() is a NUL-terminated string owned by the test registry.
+        let mut child = unsafe { cstr_to_sv(i.test_suite_name()) }.to_vec();
+//|         child += '_';
+        child.push(b'_');
+//|         child += i->name();
+        // SAFETY: name() is a NUL-terminated string owned by the test registry.
+        child.extend_from_slice(unsafe { cstr_to_sv(i.name()) });
+//|         return child;
+        return child;
+//|     }
+    }
+}
+//|
+//|     static void buildParentDir(std::string_view path)
+//|     {
+impl SandboxedTest {
+    pub(crate) fn buildParentDir(path: &[u8]) {
+//|         auto const tmperr = errno;
+        let tmperr = errno();
+//|
+//|         auto dir = tr_pathbuf{ path };
+        let mut dir = tr_pathbuf::new__2((path,));
+//|         dir.popdir();
+        dir.popdir();
+//|         if (auto const info = tr_sys_path_get_info(path); !info)
+//|         {
+        {
+            let info = tr_sys_path_get_info(path, 0, None);
+            if info.is_none() {
+//|             auto error = tr_error{};
+                let mut error = tr_error::new();
+//|             tr_sys_dir_create(dir, TR_SYS_DIR_CREATE_PARENTS, 0700, &error);
+                tr_sys_dir_create__2(&dir, TR_SYS_DIR_CREATE_PARENTS as i32, 0o700, Some(&mut error));
+//|             EXPECT_FALSE(error) << "path[" << path << "] dir[" << dir << "] " << error;
+                EXPECT_FALSE!(error.operator_bool(); "path[", B(path), "] dir[", dir, "] ", error);
+//|         }
+            } }
+//|
+//|         errno = tmperr;
+        set_errno(tmperr);
+//|     }
+    }
+}
+//|
+//|     static void blockingFileWrite(tr_sys_file_t fd, void const* data, size_t data_len, tr_error* error = nullptr)
+//|     {
+impl SandboxedTest {
+    pub(crate) fn blockingFileWrite(fd: tr_sys_file_t, data: *const c_void, data_len: usize, error: Option<&mut tr_error>) {
+//|         auto local_error = tr_error{};
+        let mut local_error = tr_error::new();
+        // [deviation: test_fixtures.010]
+        let mut error = error;
+//|         if (error == nullptr)
+//|         {
+        if error.is_none() {
+//|             error = &local_error;
+            error = Some(&mut local_error);
+//|         }
+        }
+//|
+//|         uint64_t n_left = data_len;
+        let mut n_left: u64 = data_len as u64;
+//|         auto const* left = static_cast<uint8_t const*>(data);
+        let mut left: *const u8 = data as *const u8;
+//|         while (n_left > 0)
+//|         {
+        while n_left > 0 {
+//|             uint64_t n = {};
+            let mut n: u64 = 0;
+//|             if (!tr_sys_file_write(fd, left, n_left, &n, error))
+//|             {
+            if !tr_sys_file_write(fd, left as *const c_void, n_left, Some(&mut n), error.as_deref_mut()) {
+//|                 fmt::print(stderr, "Error writing file: '{:s}'\n", error->message());
+                // [deviation: test_fixtures.003]
+                eprint!("Error writing file: '{}'\n", B(error.as_ref().unwrap().message()));
+//|                 break;
+                break;
+//|             }
+            }
+//|
+//|             left += n;
+            // SAFETY: tr_sys_file_write() wrote n bytes from `left`, so `left + n` stays within the buffer.
+            left = unsafe { left.add(n as usize) };
+//|             n_left -= n;
+            n_left = n_left.wrapping_sub(n);
+//|         }
+        }
+//|     }
+    }
+}
+//|
+//|     static void createTmpfileWithContents(char* tmpl, void const* payload, size_t n)
+//|     {
+impl SandboxedTest {
+    pub(crate) fn createTmpfileWithContents(tmpl: *mut c_char, payload: *const c_void, n: usize) {
+//|         auto const tmperr = errno;
+        let tmperr = errno();
+//|
+//|         buildParentDir(tmpl);
+        // SAFETY: `tmpl` is a NUL-terminated path supplied by the caller.
+        SandboxedTest::buildParentDir(unsafe { cstr_to_sv(tmpl) });
+//|
+//|         auto error = tr_error{};
+        let mut error = tr_error::new();
+//|         auto const fd = tr_sys_file_open_temp(tmpl, &error);
+        let fd = tr_sys_file_open_temp(tmpl, Some(&mut error));
+//|         blockingFileWrite(fd, payload, n, &error);
+        SandboxedTest::blockingFileWrite(fd, payload, n, Some(&mut error));
+//|         tr_sys_file_close(fd, &error);
+        tr_sys_file_close(fd, Some(&mut error));
+//|         if (error)
+//|         {
+        if error.operator_bool() {
+//|             fmt::print(
+//|                 "Couldn't create '{path}': {error} ({error_code})\n",
+//|                 fmt::arg("path", tmpl),
+//|                 fmt::arg("error", error.message()),
+//|                 fmt::arg("error_code", error.code()));
+            // [deviation: test_fixtures.004]
+            // SAFETY: `tmpl` is a NUL-terminated path supplied by the caller.
+            print!("Couldn't create '{path}': {error} ({error_code})\n", path = B(unsafe { cstr_to_sv(tmpl) }), error = B(error.message()), error_code = error.code());
+//|         }
+        }
+//|         sync();
+        SandboxedTest::sync();
+//|
+//|         errno = tmperr;
+        set_errno(tmperr);
+//|     }
+    }
+}
+//|
+//|     static void createFileWithContents(std::string_view path, void const* payload, size_t n)
+//|     {
+impl SandboxedTest {
+    pub(crate) fn createFileWithContents(path: &[u8], payload: *const c_void, n: usize) {
+//|         auto const tmperr = errno;
+        let tmperr = errno();
+//|
+//|         buildParentDir(path);
+        SandboxedTest::buildParentDir(path);
+//|
+//|         auto const fd = tr_sys_file_open(
+//|             tr_pathbuf{ path },
+//|             TR_SYS_FILE_WRITE | TR_SYS_FILE_CREATE | TR_SYS_FILE_TRUNCATE,
+//|             0600,
+//|             nullptr);
+        let fd = tr_sys_file_open(tr_pathbuf::new__2((path,)).operator_auto() as *const c_char, (TR_SYS_FILE_WRITE as i32) | (TR_SYS_FILE_CREATE as i32) | (TR_SYS_FILE_TRUNCATE as i32), 0o600, None);
+//|         blockingFileWrite(fd, payload, n);
+        SandboxedTest::blockingFileWrite(fd, payload, n, None);
+//|         tr_sys_file_close(fd);
+        tr_sys_file_close(fd, None);
+//|         sync();
+        SandboxedTest::sync();
+//|
+//|         errno = tmperr;
+        set_errno(tmperr);
+//|     }
+    }
+}
+//|
+//|     static void createFileWithContents(std::string_view path, std::string_view payload)
+//|     {
+impl SandboxedTest {
+    pub(crate) fn createFileWithContents__2(path: &[u8], payload: &[u8]) {
+//|         createFileWithContents(path, std::data(payload), std::size(payload));
+        SandboxedTest::createFileWithContents(path, payload.as_ptr() as *const c_void, payload.len());
+//|     }
+    }
+}
+//|
+//|     static void createFileWithContents(std::string_view path, void const* payload)
+//|     {
+impl SandboxedTest {
+    pub(crate) fn createFileWithContents__3(path: &[u8], payload: *const c_void) {
+//|         createFileWithContents(path, payload, strlen(static_cast<char const*>(payload)));
+        // SAFETY: `payload` is a NUL-terminated string, as upstream requires.
+        SandboxedTest::createFileWithContents(path, payload, unsafe { libc::strlen(payload as *const c_char) });
+//|     }
+    }
+}
+//|
+//|     bool verbose_ = false;
+// [no-equivalent: field; see struct SandboxedTest below]
+//|
+//|     static void sync()
+//|     {
+impl SandboxedTest {
+    pub(crate) fn sync() {
+//| #ifndef _WIN32
+// [no-equivalent: preprocessor directive]
+//|         ::sync();
+        // SAFETY: sync() takes no arguments and has no preconditions.
+        unsafe { libc::sync(); }
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|     }
+    }
+}
+//|
+//| private:
+// [no-equivalent: access specifier]
+//|     Sandbox sandbox_;
+// [no-equivalent: field; see struct SandboxedTest below]
+//| };
+#[repr(C)]
+#[derive(Debug)]
+pub struct SandboxedTest {
+    pub base: TransmissionTest,
+    pub(crate) verbose_: bool,
+    sandbox_: Sandbox,
+}
+impl Fixture for SandboxedTest {
+    fn __new() -> Self {
+        SandboxedTest { base: TransmissionTest::__new(), verbose_: false, sandbox_: Sandbox::new() }
+    }
+    fn SetUpTestSuite() { TransmissionTest::SetUpTestSuite() }
+    fn SetUp(&mut self) { self.base.SetUp() }
+    fn TearDown(&mut self) { self.base.TearDown() }
+}
+//|
+//| class SessionTest : public SandboxedTest
+//| {
+//| private:
+// [no-equivalent: access specifier]
+//|     std::shared_ptr<tr_variant> settings_;
+// [no-equivalent: field; see struct SessionTest below]
+//|
+//|     tr_session* sessionInit(tr_variant& settings)
+//|     {
+impl SessionTest {
+    fn sessionInit(&mut self, settings: &mut tr_variant) -> *mut tr_session {
+//|         auto* const settings_map = settings.get_if<tr_variant::Map>();
+        let settings_map: *mut tr_variant__Map = settings.get_if::<tr_variant__Map>();
+//|         EXPECT_NE(settings_map, nullptr);
+        EXPECT_NE!(settings_map, std::ptr::null_mut::<tr_variant__Map>());
+//|
+//|         // download dir
+//|         auto key = TR_KEY_download_dir;
+        let mut key = TR_KEY_download_dir;
+//|         auto val = settings_map->value_if<std::string_view>(key).value_or("Downloads"sv);
+        // SAFETY: settings_map is non-null (checked above) and points into `settings`, which outlives this function.
+        let mut val: &[u8] = unsafe { (*settings_map).value_if::<&[u8]>(key as tr_quark) }.unwrap_or(sv!("Downloads"));
+//|         auto const download_dir = tr_pathbuf{ sandboxDir(), '/', val };
+        let download_dir = tr_pathbuf::new__2((&self.base.sandboxDir(), &b'/', &val));
+//|         tr_sys_dir_create(download_dir, TR_SYS_DIR_CREATE_PARENTS, 0700);
+        tr_sys_dir_create__2(&download_dir, TR_SYS_DIR_CREATE_PARENTS as i32, 0o700, None);
+//|         (*settings_map)[key] = download_dir.sv();
+        // SAFETY: settings_map is non-null (checked above) and points into `settings`, which outlives this function.
+        unsafe { (*settings_map).operator_index(&(key as tr_quark)) }.operator_assign(download_dir.sv());
+//|
+//|         // incomplete dir
+//|         key = TR_KEY_incomplete_dir;
+        key = TR_KEY_incomplete_dir;
+//|         val = settings_map->value_if<std::string_view>(key).value_or("Incomplete"sv);
+        // SAFETY: settings_map is non-null (checked above) and points into `settings`, which outlives this function.
+        val = unsafe { (*settings_map).value_if::<&[u8]>(key as tr_quark) }.unwrap_or(sv!("Incomplete"));
+//|         auto const incomplete_dir = tr_pathbuf{ sandboxDir(), '/', val };
+        let incomplete_dir = tr_pathbuf::new__2((&self.base.sandboxDir(), &b'/', &val));
+//|         (*settings_map)[key] = incomplete_dir.sv();
+        // SAFETY: settings_map is non-null (checked above) and points into `settings`, which outlives this function.
+        unsafe { (*settings_map).operator_index(&(key as tr_quark)) }.operator_assign(incomplete_dir.sv());
+//|
+//|         // blocklists
+//|         tr_sys_dir_create(tr_pathbuf{ sandboxDir(), "/blocklists" }, TR_SYS_DIR_CREATE_PARENTS, 0700);
+        tr_sys_dir_create__2(&tr_pathbuf::new__2((&self.base.sandboxDir(), b"/blocklists")), TR_SYS_DIR_CREATE_PARENTS as i32, 0o700, None);
+//|
+//|         applyQuietDefaults(*settings_map);
+        // SAFETY: settings_map is non-null (checked above) and points into `settings`, which outlives this function.
+        self.applyQuietDefaults(unsafe { &mut *settings_map });
+//|
+//|         return tr_sessionInit(sandboxDir(), !verbose_, settings);
+        return tr_sessionInit(&self.base.sandboxDir(), !self.base.verbose_, settings);
+//|     }
+    }
+}
+//|
+//| protected:
+// [no-equivalent: access specifier]
+//|     enum class ZeroTorrentState : uint8_t
+//|     {
+//|         NoFiles,
+//|         Partial,
+//|         Complete
+//|     };
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SessionTest__ZeroTorrentState {
+    NoFiles,
+    Partial,
+    Complete,
+}
+//|
+//|     [[nodiscard]] tr_torrent* createTorrentAndWaitForVerifyDone(tr_ctor* ctor)
+//|     {
+impl SessionTest {
+    #[must_use]
+    pub(crate) fn createTorrentAndWaitForVerifyDone(&mut self, ctor: &mut tr_ctor) -> *mut tr_torrent {
+        // [deviation: test_fixtures.007]
+        let this_ptr = self as *mut Self;
+//|         auto verified_lock = std::unique_lock(verified_mutex_);
+        let mut verified_lock = self.verified_mutex_.lock();
+//|         auto const n_previously_verified = std::size(verified_);
+        let n_previously_verified: usize = self.verified_.len();
+//|
+//|         ctor->set_verify_done_callback(
+//|             [this](tr_torrent* const tor)
+//|             {
+        ctor.set_verify_done_callback(Box::new(move |tor: *mut tr_torrent| {
+//|                 auto lambda_verified_lock = std::lock_guard{ verified_mutex_ };
+            // SAFETY: this_ptr is the live fixture, which outlives the torrent; verified_ is guarded by verified_mutex_, as upstream.
+            let lambda_verified_lock = unsafe { (*this_ptr).verified_mutex_.lock() };
+//|                 verified_.emplace_back(tor);
+            // SAFETY: as above, the fixture is live and verified_mutex_ is held.
+            unsafe { (*this_ptr).verified_.push(tor); }
+//|                 verified_cv_.notify_one();
+            // SAFETY: as above, the fixture is live.
+            unsafe { (*this_ptr).verified_cv_.notify_one(); }
+//|             });
+        }));
+//|
+//|         auto* const tor = tr_torrentNew(ctor, nullptr);
+        let tor: *mut tr_torrent = tr_torrentNew(Some(ctor), None);
+//|         auto const stop_waiting = [this, tor, n_previously_verified]()
+//|         {
+        let stop_waiting = move || {
+//|             return std::size(verified_) > n_previously_verified && verified_.back() == tor;
+            // SAFETY: this_ptr is the live fixture; verified_ is guarded by verified_mutex_, held by the waiting thread, as upstream.
+            return unsafe { (*this_ptr).verified_.len() > n_previously_verified && *(*this_ptr).verified_.last().unwrap() == tor };
+//|         };
+        };
+//|
+//|         EXPECT_NE(nullptr, tor);
+        EXPECT_NE!(std::ptr::null_mut::<tr_torrent>(), tor);
+//|         verified_cv_.wait_for(verified_lock, 20s, stop_waiting);
+        self.verified_cv_.wait_for(&mut verified_lock, seconds(20), stop_waiting);
+//|         return tor;
+        return tor;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] tr_torrent* zeroTorrentInit(ZeroTorrentState state)
+//|     {
+impl SessionTest {
+    #[must_use]
+    pub(crate) fn zeroTorrentInit(&mut self, state: SessionTest__ZeroTorrentState) -> *mut tr_torrent {
+//|         // 1048576 files-filled-with-zeroes/1048576
+//|         //    4096 files-filled-with-zeroes/4096
+//|         //     512 files-filled-with-zeroes/512
+//|         static auto constexpr BencBase64 =
+//|             "ZDg6YW5ub3VuY2UzMTpodHRwOi8vd3d3LmV4YW1wbGUuY29tL2Fubm91bmNlMTA6Y3JlYXRlZCBi"
+//|             "eTI1OlRyYW5zbWlzc2lvbi8yLjYxICgxMzQwNykxMzpjcmVhdGlvbiBkYXRlaTEzNTg3MDQwNzVl"
+//|             "ODplbmNvZGluZzU6VVRGLTg0OmluZm9kNTpmaWxlc2xkNjpsZW5ndGhpMTA0ODU3NmU0OnBhdGhs"
+//|             "NzoxMDQ4NTc2ZWVkNjpsZW5ndGhpNDA5NmU0OnBhdGhsNDo0MDk2ZWVkNjpsZW5ndGhpNTEyZTQ6"
+//|             "cGF0aGwzOjUxMmVlZTQ6bmFtZTI0OmZpbGVzLWZpbGxlZC13aXRoLXplcm9lczEyOnBpZWNlIGxl"
+//|             "bmd0aGkzMjc2OGU2OnBpZWNlczY2MDpRiEMYSbRhMVL9e9umo/8KT9ZCS1GIQxhJtGExUv1726aj"
+//|             "/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8KT9ZCS1GIQxhJtGExUv17"
+//|             "26aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8KT9ZCS1GIQxhJtGEx"
+//|             "Uv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8KT9ZCS1GIQxhJ"
+//|             "tGExUv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8KT9ZCS1GI"
+//|             "QxhJtGExUv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8KT9ZC"
+//|             "S1GIQxhJtGExUv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8K"
+//|             "T9ZCS1GIQxhJtGExUv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9um"
+//|             "o/8KT9ZCS1GIQxhJtGExUv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9"
+//|             "e9umo/8KT9ZCS1GIQxhJtGExUv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRh"
+//|             "MVL9e9umo/8KT9ZCS1GIQxhJtGExUv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMY"
+//|             "SbRhMVL9e9umo/8KT9ZCS1GIQxhJtGExUv1726aj/wpP1kJLOlf5A+Tz30nMBVuNM2hpV3wg/103"
+//|             "OnByaXZhdGVpMGVlZQ==";
+        const BencBase64: &[u8] = concat!(
+            "ZDg6YW5ub3VuY2UzMTpodHRwOi8vd3d3LmV4YW1wbGUuY29tL2Fubm91bmNlMTA6Y3JlYXRlZCBi",
+            "eTI1OlRyYW5zbWlzc2lvbi8yLjYxICgxMzQwNykxMzpjcmVhdGlvbiBkYXRlaTEzNTg3MDQwNzVl",
+            "ODplbmNvZGluZzU6VVRGLTg0OmluZm9kNTpmaWxlc2xkNjpsZW5ndGhpMTA0ODU3NmU0OnBhdGhs",
+            "NzoxMDQ4NTc2ZWVkNjpsZW5ndGhpNDA5NmU0OnBhdGhsNDo0MDk2ZWVkNjpsZW5ndGhpNTEyZTQ6",
+            "cGF0aGwzOjUxMmVlZTQ6bmFtZTI0OmZpbGVzLWZpbGxlZC13aXRoLXplcm9lczEyOnBpZWNlIGxl",
+            "bmd0aGkzMjc2OGU2OnBpZWNlczY2MDpRiEMYSbRhMVL9e9umo/8KT9ZCS1GIQxhJtGExUv1726aj",
+            "/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8KT9ZCS1GIQxhJtGExUv17",
+            "26aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8KT9ZCS1GIQxhJtGEx",
+            "Uv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8KT9ZCS1GIQxhJ",
+            "tGExUv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8KT9ZCS1GI",
+            "QxhJtGExUv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8KT9ZC",
+            "S1GIQxhJtGExUv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9umo/8K",
+            "T9ZCS1GIQxhJtGExUv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9e9um",
+            "o/8KT9ZCS1GIQxhJtGExUv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRhMVL9",
+            "e9umo/8KT9ZCS1GIQxhJtGExUv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMYSbRh",
+            "MVL9e9umo/8KT9ZCS1GIQxhJtGExUv1726aj/wpP1kJLUYhDGEm0YTFS/XvbpqP/Ck/WQktRiEMY",
+            "SbRhMVL9e9umo/8KT9ZCS1GIQxhJtGExUv1726aj/wpP1kJLOlf5A+Tz30nMBVuNM2hpV3wg/103",
+            "OnByaXZhdGVpMGVlZQ=="
+        ).as_bytes();
+//|
+//|         // create the torrent ctor
+//|         auto const benc = tr_base64_decode(BencBase64);
+        let benc: Vec<u8> = tr_base64_decode(BencBase64);
+//|         EXPECT_LT(0U, std::size(benc));
+        EXPECT_LT!(0, benc.len());
+//|         auto* ctor = tr_ctorNew(session_);
+        let ctor: *mut tr_ctor = tr_ctorNew(self.session_);
+//|         auto error = tr_error{};
+        let mut error = tr_error::new();
+//|         EXPECT_TRUE(tr_ctorSetMetainfo(ctor, std::data(benc), std::size(benc), &error));
+        // SAFETY: `ctor` was just returned by tr_ctorNew() and is not freed until tr_ctorFree() below.
+        EXPECT_TRUE!(tr_ctorSetMetainfo(unsafe { &mut *ctor }, benc.as_ptr() as *const c_char, benc.len(), Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|         tr_ctorSetPaused(ctor, TR_FORCE, true);
+        // SAFETY: `ctor` is live until tr_ctorFree() below.
+        tr_ctorSetPaused(unsafe { &mut *ctor }, TR_FORCE, true);
+//|
+//|         // maybe create the files
+//|         if (state != ZeroTorrentState::NoFiles)
+//|         {
+        if state != SessionTest__ZeroTorrentState::NoFiles {
+//|             auto const* const metainfo = tr_ctorGetMetainfo(ctor);
+            // SAFETY: `ctor` is live until tr_ctorFree() below.
+            let metainfo: *const tr_torrent_metainfo = tr_ctorGetMetainfo(unsafe { &*ctor });
+//|             for (tr_file_index_t i = 0, n = metainfo->file_count(); i < n; ++i)
+//|             {
+            {
+                let mut i: tr_file_index_t = 0;
+                // SAFETY: `metainfo` points into the live `ctor`.
+                let n: tr_file_index_t = unsafe { (*metainfo).file_count() };
+                while i < n {
+//|                 auto const base = state == ZeroTorrentState::Partial && tr_sessionIsIncompleteDirEnabled(session_) ?
+//|                     tr_sessionGetIncompleteDir(session_) :
+//|                     tr_sessionGetDownloadDir(session_);
+                    // SAFETY: session_ is the live session created in SetUp().
+                    let base: *const c_char = if state == SessionTest__ZeroTorrentState::Partial && tr_sessionIsIncompleteDirEnabled(unsafe { &*self.session_ }) { tr_sessionGetIncompleteDir(unsafe { &*self.session_ }) } else { tr_sessionGetDownloadDir(unsafe { &*self.session_ }) };
+//|                 auto const& subpath = metainfo->file_subpath(i);
+                    // SAFETY: `metainfo` points into the live `ctor`.
+                    let subpath: &Vec<u8> = unsafe { (*metainfo).file_subpath(i) };
+//|                 auto const partial = state == ZeroTorrentState::Partial && i == 0;
+                    let partial: bool = state == SessionTest__ZeroTorrentState::Partial && i == 0;
+//|                 auto const suffix = std::string_view{ partial ? ".part" : "" };
+                    let suffix: &[u8] = if partial { b".part" } else { b"" };
+//|                 auto const filename = tr_pathbuf{ base, '/', subpath, suffix };
+                    let filename = tr_pathbuf::new__2((&(base as *const u8), &b'/', subpath, suffix));
+//|
+//|                 auto dirname = tr_pathbuf{ filename.sv() };
+                    let mut dirname = tr_pathbuf::new__2((filename.sv(),));
+//|                 dirname.popdir();
+                    dirname.popdir();
+//|                 tr_sys_dir_create(dirname, TR_SYS_DIR_CREATE_PARENTS, 0700);
+                    tr_sys_dir_create__2(&dirname, TR_SYS_DIR_CREATE_PARENTS as i32, 0o700, None);
+//|
+//|                 auto fd = tr_sys_file_open(filename, TR_SYS_FILE_WRITE | TR_SYS_FILE_CREATE | TR_SYS_FILE_TRUNCATE, 0600);
+                    let fd = tr_sys_file_open(filename.operator_auto() as *const c_char, (TR_SYS_FILE_WRITE as i32) | (TR_SYS_FILE_CREATE as i32) | (TR_SYS_FILE_TRUNCATE as i32), 0o600, None);
+//|                 auto const file_size = metainfo->file_size(i);
+                    // SAFETY: `metainfo` points into the live `ctor`.
+                    let file_size: u64 = unsafe { (*metainfo).file_size(i) };
+//|                 for (uint64_t j = 0; j < file_size; ++j)
+//|                 {
+                    {
+                        let mut j: u64 = 0;
+                        while j < file_size {
+//|                     auto const ch = partial && j < metainfo->piece_size() ? '\1' : '\0';
+                            // SAFETY: `metainfo` points into the live `ctor`.
+                            let ch: u8 = if partial && j < (unsafe { (*metainfo).piece_size() } as u64) { 1 } else { 0 };
+//|                     tr_sys_file_write(fd, &ch, 1, nullptr);
+                            tr_sys_file_write(fd, &ch as *const u8 as *const c_void, 1, None, None);
+//|                 }
+                            j = j.wrapping_add(1);
+                        }
+                    }
+//|
+//|                 tr_sys_file_close(fd);
+                    tr_sys_file_close(fd, None);
+//|                 sync();
+                    SandboxedTest::sync();
+//|             }
+                    i = i.wrapping_add(1);
+                }
+            }
+//|         }
+        }
+//|
+//|         auto* const tor = createTorrentAndWaitForVerifyDone(ctor);
+        // SAFETY: `ctor` is live until tr_ctorFree() below.
+        let tor: *mut tr_torrent = self.createTorrentAndWaitForVerifyDone(unsafe { &mut *ctor });
+//|         tr_ctorFree(ctor);
+        tr_ctorFree(ctor);
+//|         return tor;
+        return tor;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] tr_torrent* zeroTorrentMagnetInit()
+//|     {
+impl SessionTest {
+    #[must_use]
+    pub(crate) fn zeroTorrentMagnetInit(&mut self) -> *mut tr_torrent {
+//|         static auto constexpr V1Hash = "fa5794674a18241bec985ddc3390e3cb171345e4";
+        const V1Hash: &[u8] = b"fa5794674a18241bec985ddc3390e3cb171345e4";
+//|
+//|         auto ctor = tr_ctorNew(session_);
+        let ctor: *mut tr_ctor = tr_ctorNew(self.session_);
+//|         ctor->set_metainfo_from_magnet_link(V1Hash);
+        // SAFETY: `ctor` was just returned by tr_ctorNew() and is not freed until tr_ctorFree() below.
+        unsafe { (*ctor).set_metainfo_from_magnet_link(V1Hash, None); }
+//|         tr_ctorSetPaused(ctor, TR_FORCE, true);
+        // SAFETY: `ctor` is live until tr_ctorFree() below.
+        tr_ctorSetPaused(unsafe { &mut *ctor }, TR_FORCE, true);
+//|
+//|         auto* const tor = tr_torrentNew(ctor, nullptr);
+        // SAFETY: `ctor` is live until tr_ctorFree() below.
+        let tor: *mut tr_torrent = tr_torrentNew(Some(unsafe { &mut *ctor }), None);
+//|         EXPECT_NE(nullptr, tor);
+        EXPECT_NE!(std::ptr::null_mut::<tr_torrent>(), tor);
+//|         tr_ctorFree(ctor);
+        tr_ctorFree(ctor);
+//|         return tor;
+        return tor;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] tr_torrent* torrentInitFromFile(std::string_view filename)
+//|     {
+impl SessionTest {
+    #[must_use]
+    pub(crate) fn torrentInitFromFile(&mut self, filename: &[u8]) -> *mut tr_torrent {
+//|         auto* const ctor = tr_ctorNew(session_);
+        let ctor: *mut tr_ctor = tr_ctorNew(self.session_);
+//|
+//|         auto const path = tr_pathbuf{ LIBTRANSMISSION_TEST_ASSETS_DIR, '/', filename };
+        let path = tr_pathbuf::new__2((LIBTRANSMISSION_TEST_ASSETS_DIR.as_bytes(), &b'/', filename));
+//|         EXPECT_TRUE(ctor->set_metainfo_from_file(path));
+        // SAFETY: `ctor` was just returned by tr_ctorNew() and is not freed until tr_ctorFree() below.
+        EXPECT_TRUE!(unsafe { (*ctor).set_metainfo_from_file(path.operator_basic_string_view(), None) });
+//|
+//|         auto* const tor = createTorrentAndWaitForVerifyDone(ctor);
+        // SAFETY: `ctor` is live until tr_ctorFree() below.
+        let tor: *mut tr_torrent = self.createTorrentAndWaitForVerifyDone(unsafe { &mut *ctor });
+//|         tr_ctorFree(ctor);
+        tr_ctorFree(ctor);
+//|         return tor;
+        return tor;
+//|     }
+    }
+}
+//|
+//|     void blockingTorrentVerify(tr_torrent* tor)
+//|     {
+impl SessionTest {
+    pub(crate) fn blockingTorrentVerify(&mut self, tor: *mut tr_torrent) {
+        // [deviation: test_fixtures.008]
+        let this_ptr = self as *mut Self;
+//|         EXPECT_NE(nullptr, tor->session);
+        // SAFETY: `tor` is a live torrent supplied by the caller.
+        EXPECT_NE!(std::ptr::null_mut::<tr_session>(), unsafe { (*tor).session });
+//|         EXPECT_FALSE(tor->session->am_in_session_thread());
+        // SAFETY: `tor` is a live torrent whose session is live.
+        EXPECT_FALSE!(unsafe { (*(*tor).session).am_in_session_thread() });
+//|
+//|         auto verified_lock = std::unique_lock(verified_mutex_);
+        let mut verified_lock = self.verified_mutex_.lock();
+//|
+//|         auto const n_previously_verified = std::size(verified_);
+        let n_previously_verified: usize = self.verified_.len();
+//|         auto const stop_waiting = [this, tor, n_previously_verified]()
+//|         {
+        let stop_waiting = move || {
+//|             return std::size(verified_) > n_previously_verified && verified_.back() == tor;
+            // SAFETY: this_ptr is the live fixture; verified_ is guarded by verified_mutex_, held by the waiting thread, as upstream.
+            return unsafe { (*this_ptr).verified_.len() > n_previously_verified && *(*this_ptr).verified_.last().unwrap() == tor };
+//|         };
+        };
+//|         tr_torrentVerify(tor);
+        tr_torrentVerify(tor);
+//|         verified_cv_.wait_for(verified_lock, 20s, stop_waiting);
+        self.verified_cv_.wait_for(&mut verified_lock, seconds(20), stop_waiting);
+//|     }
+    }
+}
+//|
+//|     tr_session* session_ = nullptr;
+// [no-equivalent: field; see struct SessionTest below]
+//|
+//|     tr_variant* settings()
+//|     {
+impl SessionTest {
+    pub(crate) fn settings(&mut self) -> *mut tr_variant {
+//|         if (!settings_)
+//|         {
+        if self.settings_.is_null() {
+//|             settings_ = std::make_shared<tr_variant>(tr_variant::make_map(10U));
+            self.settings_ = make_shared(tr_variant::make_map(10));
+//|         }
+        }
+//|
+//|         return settings_.get();
+        return self.settings_.get();
+//|     }
+    }
+}
+//|
+//|     // Fills in any missing setting with one that keeps a session quiet and off the network.
+//|     // Tests that start one of their own want the same treatment.
+//|     void applyQuietDefaults(tr_variant::Map& settings_map) const
+//|     {
+impl SessionTest {
+    pub(crate) fn applyQuietDefaults(&self, settings_map: &mut tr_variant__Map) {
+//|         settings_map.try_emplace(TR_KEY_port_forwarding_enabled, false);
+        settings_map.try_emplace(TR_KEY_port_forwarding_enabled as tr_quark, false);
+//|         settings_map.try_emplace(TR_KEY_dht_enabled, false);
+        settings_map.try_emplace(TR_KEY_dht_enabled as tr_quark, false);
+//|         settings_map.try_emplace(TR_KEY_message_level, verbose_ ? TR_LOG_DEBUG : TR_LOG_ERROR);
+        settings_map.try_emplace(TR_KEY_message_level as tr_quark, if self.base.verbose_ { TR_LOG_DEBUG } else { TR_LOG_ERROR });
+//|     }
+    }
+}
+//|
+//|     // Settings for a test that starts a second session, quieted the same way the fixture's own session is.
+//|     // Only the settings named here are set. The quiet ones are left missing for
+//|     // applyQuietDefaults() to fill in, and tr_sessionInit() supplies the rest.
+//|     // The port is randomized so the two sessions do not contend for one.
+//|     [[nodiscard]] tr_variant quietSettings() const
+//|     {
+impl SessionTest {
+    #[must_use]
+    pub(crate) fn quietSettings(&self) -> tr_variant {
+//|         auto settings = tr_variant::make_map();
+        let mut settings = tr_variant::make_map(0);
+//|         auto* const settings_map = settings.get_if<tr_variant::Map>();
+        let settings_map: *mut tr_variant__Map = settings.get_if::<tr_variant__Map>();
+//|         settings_map->insert_or_assign(TR_KEY_peer_port_random_on_start, true);
+        // SAFETY: settings_map points into `settings`, which is live; get_if() on a map variant is non-null.
+        unsafe { (*settings_map).insert_or_assign(TR_KEY_peer_port_random_on_start as tr_quark, true); }
+//|         applyQuietDefaults(*settings_map);
+        // SAFETY: settings_map points into `settings`, which is live.
+        self.applyQuietDefaults(unsafe { &mut *settings_map });
+//|         return settings;
+        return settings;
+//|     }
+    }
+}
+//|
+//|     // Ends the fixture's session, releasing its hold on the config dir.
+//|     void closeSession()
+//|     {
+impl SessionTest {
+    pub(crate) fn closeSession(&mut self) {
+//|         static auto constexpr DeadlineSecs = size_t{ 1 };
+        const DeadlineSecs: usize = 1;
+//|
+//|         if (session_ != nullptr)
+//|         {
+        if !self.session_.is_null() {
+//|             tr_sessionClose(session_, DeadlineSecs);
+            // SAFETY: session_ is the live session created in SetUp().
+            tr_sessionClose(Some(unsafe { &mut *self.session_ }), DeadlineSecs);
+//|             session_ = nullptr;
+            self.session_ = std::ptr::null_mut();
+//|         }
+        }
+//|
+//|         tr_logFreeQueue(tr_logGetQueue());
+        tr_logFreeQueue(tr_logGetQueue());
+//|     }
+    }
+}
+//|
+//|     void SetUp() override
+//|     {
+impl SessionTest {
+    pub(crate) fn SetUp(&mut self) {
+//|         SandboxedTest::SetUp();
+        self.base.SetUp();
+//|
+//|         session_ = sessionInit(*settings());
+        // [deviation: test_fixtures.009]
+        let settings_ptr = self.settings();
+        // SAFETY: settings_ptr points into the shared tr_variant owned by `settings_`, which outlives the call.
+        self.session_ = self.sessionInit(unsafe { &mut *settings_ptr });
+//|     }
+    }
+}
+//|
+//|     void TearDown() override
+//|     {
+impl SessionTest {
+    pub(crate) fn TearDown(&mut self) {
+//|         closeSession();
+        self.closeSession();
+//|         settings_.reset();
+        self.settings_.reset();
+//|
+//|         SandboxedTest::TearDown();
+        self.base.TearDown();
+//|     }
+    }
+}
+//|
+//| private:
+// [no-equivalent: access specifier]
+//|     std::mutex verified_mutex_;
+// [no-equivalent: field; see struct SessionTest below]
+//|     std::condition_variable verified_cv_;
+// [no-equivalent: field; see struct SessionTest below]
+//|     std::vector<tr_torrent*> verified_;
+// [no-equivalent: field; see struct SessionTest below]
+//| };
+#[repr(C)]
+pub struct SessionTest {
+    pub base: SandboxedTest,
+    settings_: SharedPtr<tr_variant>,
+    pub(crate) session_: *mut tr_session,
+    verified_mutex_: Mutex,
+    verified_cv_: Condvar,
+    verified_: Vec<*mut tr_torrent>,
+}
+impl Fixture for SessionTest {
+    fn __new() -> Self {
+        SessionTest {
+            base: SandboxedTest::__new(),
+            settings_: Default::default(),
+            session_: std::ptr::null_mut(),
+            verified_mutex_: Default::default(),
+            verified_cv_: Default::default(),
+            verified_: Vec::new(),
+        }
+    }
+    fn SetUpTestSuite() { SandboxedTest::SetUpTestSuite() }
+    fn SetUp(&mut self) { SessionTest::SetUp(self) }
+    fn TearDown(&mut self) { SessionTest::TearDown(self) }
+}
+//|
+//| } // namespace libtransmission::test
+// [no-equivalent: namespace flattened]
