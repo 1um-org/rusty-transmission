@@ -78,8 +78,8 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 4. **Sub-wave 3b CLOSED**: LEDGER 15 LB rows set (D-069). Carried residuals: VR3b minor 2 (session_thread.rs:91 tag), 3, 5 (open_files enumerator, D-068(b)), cosmetic 4, 6; VR3b-2 minor blocklist.rs:1067 SAFETY wording.
 
 ## Sub-wave 3c plan (COORD2)
-1. BFC (haiku): build-fix LC (peer_common, peer_socket, bandwidth, inout, cache, verify), stubs/peer_socket.rs removed, torrents stub if needed; CI PASSED, 274/274 → docs/phase2/w3-build/BFC.md. RUNNING (started during VR3b-2, D-069).
-2. Review-fix: RF3c-1 bandwidth, peer_common, peer_socket (R01, R03 peer_common part, R13 peer_socket part); RF3c-2 cache, inout, verify (R11, R03 verify part); + 1.4 output-changing items + A–K.
+1. BFC (haiku): build-fix LC (peer_common, peer_socket, bandwidth, inout, cache, verify), stubs/peer_socket.rs removed, torrents stub if needed; CI PASSED, 274/274 → docs/phase2/w3-build/BFC.md. DONE 9ca4898: CI PASSED, lib tests 402/0/9, 274/274; 13 DEV; stubs/peer_socket.rs removed; stubs torrents (new), torrent, session, peer_io, peer_mgr extended (unverified until W4/W5).
+2. Review-fix: RF3c-1 bandwidth, peer_common, peer_socket (R01, R03 peer_common part, R13 peer_socket part); RF3c-2 cache, inout, verify (R11, R03 verify part); + 1.4 output-changing items + A–K. RUNNING (two haiku workers concurrently) → RF3c-N-applied.md.
 3. VC3c verify + evidence (explain count-unsafe unsafe>SAFETY basis). 4. LEDGER LC rows (tests_pass: no own W3 tests).
 4. COORD: LEDGER LB rows, wip, commit → 3b closed.
 
