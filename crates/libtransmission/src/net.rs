@@ -1,3 +1,1343 @@
+use crate::*;
+//@ upstream: libtransmission/net.h
+//| // This file Copyright © Transmission authors and contributors.
+//| // This file is licensed under the MIT (SPDX: MIT) license,
+//| // A copy of this license can be found in licenses/ .
+//|
+//| #pragma once
+// [no-equivalent: include guard]
+//|
+//| #ifndef __TRANSMISSION__
+// [no-equivalent: include restriction]
+//| #error only libtransmission should #include this header.
+// [no-equivalent: include restriction]
+//| #endif
+// [no-equivalent: include restriction]
+//|
+//| #include <algorithm> // for std::copy_n
+// [no-equivalent: #include of C++ standard library]
+//| #include <array>
+// [no-equivalent: #include of C++ standard library]
+//| #include <cstddef> // size_t
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <cstdint> // uint16_t, uint32_t, uint8_t
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <optional>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string_view>
+// [no-equivalent: #include of C++ standard library]
+//| #include <utility> // std::pair
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #ifdef _WIN32
+// [no-equivalent-block: out-of-scope platform]
+//| #include <ws2tcpip.h>
+//| #else
+// [no-equivalent: preprocessor directive]
+//| #include <arpa/inet.h>
+use libc;
+//| #include <cerrno>
+// [no-equivalent: already imported]
+//| #include <sys/socket.h>
+// [no-equivalent: already imported]
+//| #include <netinet/in.h>
+// [no-equivalent: already imported]
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//| #ifdef _WIN32
+// [no-equivalent-block: out-of-scope platform]
+//| using tr_socket_t = SOCKET;
+//| #define TR_BAD_SOCKET INVALID_SOCKET
+//|
+//| #undef EADDRINUSE
+//| #define EADDRINUSE WSAEADDRINUSE
+//| #undef ECONNREFUSED
+//| #define ECONNREFUSED WSAECONNREFUSED
+//| #undef ECONNRESET
+//| #define ECONNRESET WSAECONNRESET
+//| #undef EHOSTUNREACH
+//| #define EHOSTUNREACH WSAEHOSTUNREACH
+//| #undef EINPROGRESS
+//| #define EINPROGRESS WSAEINPROGRESS
+//| #undef ENOTCONN
+//| #define ENOTCONN WSAENOTCONN
+//| #undef EWOULDBLOCK
+//| #define EWOULDBLOCK WSAEWOULDBLOCK
+//| #undef EAFNOSUPPORT
+//| #define EAFNOSUPPORT WSAEAFNOSUPPORT
+//| #undef ENETUNREACH
+//| #define ENETUNREACH WSAENETUNREACH
+//|
+//| #define sockerrno WSAGetLastError()
+//| #define set_sockerrno(save)
+//| #else
+// [no-equivalent: preprocessor directive]
+//| /** @brief Platform-specific socket descriptor type. */
+//| using tr_socket_t = int;
+pub type tr_socket_t = i32;
+//| /** @brief Platform-specific invalid socket descriptor constant. */
+//| #define TR_BAD_SOCKET (-1)
+pub const TR_BAD_SOCKET: tr_socket_t = -1;
+//|
+//| #define sockerrno errno
+#[macro_export]
+macro_rules! sockerrno {
+    () => { shim::errno() };
+}
+//| #define set_sockerrno(save) (sockerrno) = (save)
+#[macro_export]
+macro_rules! set_sockerrno {
+    ($save:expr) => { shim::set_errno($save) };
+}
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//| #include "libtransmission/transmission.h" // tr_peer_from
+use crate::transmission::*;
+//|
+//| [[nodiscard]] constexpr bool is_valid_socket(tr_socket_t s) noexcept
+//| {
+pub fn is_valid_socket(s: tr_socket_t) -> bool {
+//|     return s != static_cast<tr_socket_t>(TR_BAD_SOCKET);
+    return s != TR_BAD_SOCKET;
+//| }
+}
+//|
+//| #include "libtransmission/tr-assert.h"
+use crate::tr_assert::*;
+//| #include "libtransmission/utils.h" // for tr_compare_3way()
+use crate::utils::*;
+//|
+//| /**
+//|  * Literally just a port number.
+//|  *
+//|  * Exists so that you never have to wonder what byte order a port variable is in.
+//|  */
+//| class tr_port
+//| {
+//| public:
+// [no-equivalent: access specifier]
+//|     tr_port() noexcept = default;
+impl tr_port {
+    pub fn new() -> Self {
+        Self { hport_: 0 }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr static tr_port from_host(uint16_t hport) noexcept
+//|     {
+impl tr_port {
+    pub fn from_host(hport: u16) -> tr_port {
+//|         return tr_port{ hport };
+        return tr_port::new__2(hport);
+//|     }
+} }
+//|
+//|     [[nodiscard]] static tr_port from_network(uint16_t nport) noexcept
+//|     {
+impl tr_port {
+    pub fn from_network(nport: u16) -> tr_port {
+//|         return tr_port{ ntohs(nport) };
+        return tr_port::new__2(libc::ntohs(nport));
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr uint16_t host() const noexcept
+//|     {
+impl tr_port {
+    pub fn host(&self) -> u16 {
+//|         return hport_;
+        return self.hport_;
+//|     }
+} }
+//|
+//|     [[nodiscard]] uint16_t network() const noexcept
+//|     {
+impl tr_port {
+    pub fn network(&self) -> u16 {
+//|         return htons(hport_);
+        return libc::htons(self.hport_);
+//|     }
+} }
+//|
+//|     constexpr void set_host(uint16_t hport) noexcept
+//|     {
+impl tr_port {
+    pub fn set_host(&mut self, hport: u16) {
+//|         hport_ = hport;
+        self.hport_ = hport;
+//|     }
+} }
+//|
+//|     [[nodiscard]] static std::pair<tr_port, std::byte const*> from_compact(std::byte const* compact) noexcept;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] constexpr auto operator<(tr_port const& that) const noexcept
+//|     {
+impl tr_port {
+    pub fn operator_lt(&self, that: &tr_port) -> bool {
+//|         return hport_ < that.hport_;
+        return self.hport_ < that.hport_;
+//|     }
+} }
+impl PartialOrd for tr_port {
+    fn partial_cmp(&self, other: &tr_port) -> Option<std::cmp::Ordering> {
+        if self.operator_lt(other) {
+            Some(std::cmp::Ordering::Less)
+        } else if other.operator_lt(self) {
+            Some(std::cmp::Ordering::Greater)
+        } else {
+            Some(std::cmp::Ordering::Equal)
+        }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto operator==(tr_port const& that) const noexcept
+//|     {
+impl tr_port {
+    pub fn operator_eq(&self, that: &tr_port) -> bool {
+//|         return hport_ == that.hport_;
+        return self.hport_ == that.hport_;
+//|     }
+} }
+impl PartialEq for tr_port {
+    fn eq(&self, other: &tr_port) -> bool {
+        self.operator_eq(other)
+    }
+}
+impl Eq for tr_port {}
+//|
+//|     // Can be removed once we use C++20
+//|     [[nodiscard]] constexpr auto operator!=(tr_port const& that) const noexcept
+//|     {
+impl tr_port {
+    pub fn operator_ne(&self, that: &tr_port) -> bool {
+//|         return hport_ != that.hport_;
+        return self.hport_ != that.hport_;
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto empty() const noexcept
+//|     {
+impl tr_port {
+    pub fn empty(&self) -> bool {
+//|         return hport_ == 0;
+        return self.hport_ == 0;
+//|     }
+} }
+//|
+//|     constexpr void clear() noexcept
+//|     {
+impl tr_port {
+    pub fn clear(&mut self) {
+//|         hport_ = 0;
+        self.hport_ = 0;
+//|     }
+} }
+//|
+//|     static auto constexpr CompactPortBytes = 2U;
+impl tr_port {
+    pub const CompactPortBytes: u32 = 2;
+}
+//|
+//| private:
+// [no-equivalent: access specifier]
+//|     explicit constexpr tr_port(uint16_t hport) noexcept
+//|         : hport_{ hport }
+//|     {
+impl tr_port {
+    fn new__2(hport: u16) -> Self {
+        let mut this = Self { hport_: hport };
+//|     }
+        this
+} }
+//|
+//|     uint16_t hport_ = 0;
+// [no-equivalent: field; see struct tr_port below]
+//| };
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct tr_port {
+    hport_: u16,
+}
+impl Default for tr_port {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+//|
+//| enum tr_address_type : uint8_t
+//| {
+//|     TR_AF_INET = 0,
+pub const TR_AF_INET: tr_address_type = tr_address_type(0);
+//|     TR_AF_INET6,
+pub const TR_AF_INET6: tr_address_type = tr_address_type(TR_AF_INET.0 + 1);
+//|     NUM_TR_AF_INET_TYPES,
+pub const NUM_TR_AF_INET_TYPES: tr_address_type = tr_address_type(TR_AF_INET6.0 + 1);
+//|     TR_AF_UNSPEC = NUM_TR_AF_INET_TYPES
+pub const TR_AF_UNSPEC: tr_address_type = tr_address_type(NUM_TR_AF_INET_TYPES.0);
+//| };
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct tr_address_type(pub u8);
+//|
+//| std::string_view tr_ip_protocol_to_sv(tr_address_type type);
+// [no-equivalent: declaration; definition in source section]
+//| int tr_ip_protocol_to_af(tr_address_type type);
+// [no-equivalent: declaration; definition in source section]
+//| tr_address_type tr_af_to_ip_protocol(int af);
+// [no-equivalent: declaration; definition in source section]
+//|
+//| struct tr_address
+//| {
+//|     [[nodiscard]] static std::optional<tr_address> from_string(std::string_view address_sv);
+// [no-equivalent: declaration; definition in source section]
+//|     [[nodiscard]] static std::pair<tr_address, std::byte const*> from_compact_ipv4(std::byte const* compact) noexcept;
+// [no-equivalent: declaration; definition in source section]
+//|     [[nodiscard]] static std::pair<tr_address, std::byte const*> from_compact_ipv6(std::byte const* compact) noexcept;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     // --- write the text form of the address, e.g. inet_ntop()
+//|     std::string_view display_name(char* out, size_t outlen) const;
+// [no-equivalent: declaration; definition in source section]
+//|     [[nodiscard]] std::string display_name() const;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     // ---
+//|
+//|     [[nodiscard]] constexpr auto is_ipv4() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_ipv4(&self) -> bool {
+//|         return type == TR_AF_INET;
+        return self.r#type == TR_AF_INET;
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto is_ipv6() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_ipv6(&self) -> bool {
+//|         return type == TR_AF_INET6;
+        return self.r#type == TR_AF_INET6;
+//|     }
+} }
+//|
+//|     // --- bt protocol compact form
+//|
+//|     // compact addr only -- used e.g. as `yourip` value in extension protocol handshake
+//|
+//|     template<typename OutputIt>
+//|     static OutputIt to_compact_ipv4(OutputIt out, in_addr const& addr4)
+//|     {
+impl tr_address {
+    pub fn to_compact_ipv4<OutputIt>(out: OutputIt, addr4: &libc::in_addr) -> OutputIt {
+//|         return std::copy_n(reinterpret_cast<std::byte const*>(&addr4.s_addr), sizeof(addr4.s_addr), out);
+        // [gap: std::copy_n into generic OutputIt]
+        unimplemented!("gap: std::copy_n into generic OutputIt")
+//|     }
+} }
+//|
+//|     template<typename OutputIt>
+//|     static OutputIt to_compact_ipv6(OutputIt out, in6_addr const& addr6)
+//|     {
+impl tr_address {
+    pub fn to_compact_ipv6<OutputIt>(out: OutputIt, addr6: &libc::in6_addr) -> OutputIt {
+//|         return std::copy_n(reinterpret_cast<std::byte const*>(&addr6.s6_addr), sizeof(addr6.s6_addr), out);
+        // [gap: std::copy_n into generic OutputIt]
+        unimplemented!("gap: std::copy_n into generic OutputIt")
+//|     }
+} }
+//|
+//|     template<typename OutputIt>
+//|     OutputIt to_compact(OutputIt out) const // NOLINT(modernize-use-nodiscard)
+//|     {
+impl tr_address {
+    pub fn to_compact<OutputIt>(&self, out: OutputIt) -> OutputIt {
+//|         switch (type)
+//|         {
+        match self.r#type {
+//|         case TR_AF_INET:
+//|             return to_compact_ipv4(out, addr.addr4);
+            TR_AF_INET => {
+                // SAFETY: type is TR_AF_INET, so addr4 is the active union member
+                return tr_address::to_compact_ipv4(out, unsafe { &self.addr.addr4 });
+            }
+//|         case TR_AF_INET6:
+//|             return to_compact_ipv6(out, addr.addr6);
+            TR_AF_INET6 => {
+                // SAFETY: type is TR_AF_INET6, so addr6 is the active union member
+                return tr_address::to_compact_ipv6(out, unsafe { &self.addr.addr6 });
+            }
+//|         default:
+//|             TR_ASSERT_MSG(false, "invalid address type");
+            _ => {
+                TR_ASSERT_MSG!(false, "invalid address type");
+//|             return out;
+                return out;
+            }
+//|         }
+        }
+//|     }
+} }
+//|
+//|     // ---
+//|
+//|     [[nodiscard]] std::optional<unsigned> to_interface_index() const noexcept;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     // --- comparisons
+//|
+//|     [[nodiscard]] int compare(tr_address const& that) const noexcept;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] bool operator==(tr_address const& that) const noexcept
+//|     {
+impl tr_address {
+    pub fn operator_eq(&self, that: &tr_address) -> bool {
+//|         return this->compare(that) == 0;
+        return self.compare(that) == 0;
+//|     }
+} }
+impl PartialEq for tr_address {
+    fn eq(&self, other: &tr_address) -> bool {
+        self.operator_eq(other)
+    }
+}
+impl Eq for tr_address {}
+//|
+//|     [[nodiscard]] bool operator!=(tr_address const& that) const noexcept
+//|     {
+impl tr_address {
+    pub fn operator_ne(&self, that: &tr_address) -> bool {
+//|         return !(*this == that);
+        return !self.operator_eq(that);
+//|     }
+} }
+//|
+//|     [[nodiscard]] bool operator<(tr_address const& that) const noexcept
+//|     {
+impl tr_address {
+    pub fn operator_lt(&self, that: &tr_address) -> bool {
+//|         return this->compare(that) < 0;
+        return self.compare(that) < 0;
+//|     }
+} }
+impl PartialOrd for tr_address {
+    fn partial_cmp(&self, other: &tr_address) -> Option<std::cmp::Ordering> {
+        if self.operator_lt(other) {
+            Some(std::cmp::Ordering::Less)
+        } else if other.operator_lt(self) {
+            Some(std::cmp::Ordering::Greater)
+        } else {
+            Some(std::cmp::Ordering::Equal)
+        }
+    }
+}
+//|
+//|     [[nodiscard]] bool operator<=(tr_address const& that) const noexcept
+//|     {
+impl tr_address {
+    pub fn operator_le(&self, that: &tr_address) -> bool {
+//|         return this->compare(that) <= 0;
+        return self.compare(that) <= 0;
+//|     }
+} }
+//|
+//|     [[nodiscard]] bool operator>(tr_address const& that) const noexcept
+//|     {
+impl tr_address {
+    pub fn operator_gt(&self, that: &tr_address) -> bool {
+//|         return this->compare(that) > 0;
+        return self.compare(that) > 0;
+//|     }
+} }
+//|
+//|     // ---
+//|
+//|     [[nodiscard]] bool is_global_unicast() const noexcept;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     // 0.0.0.0/8
+//|     [[nodiscard]] constexpr bool is_ipv4_current_network() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_ipv4_current_network(&self) -> bool {
+//|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 0U;
+        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
+        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 0 };
+//|     }
+} }
+//|
+//|     // 10.0.0.0/8
+//|     [[nodiscard]] constexpr bool is_ipv4_10_private() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_ipv4_10_private(&self) -> bool {
+//|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 10U;
+        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
+        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 10 };
+//|     }
+} }
+//|
+//|     // 100.64.0.0/10
+//|     [[nodiscard]] constexpr bool is_ipv4_carrier_grade_nat() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_ipv4_carrier_grade_nat(&self) -> bool {
+//|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 100U &&
+//|             (reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[1] & 0xC0U) == 64U;
+        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
+        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 100 && ((*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(1)) as i32 as u32 & 0xC0) == 64 };
+//|     }
+} }
+//|
+//|     // 127.0.0.0/8
+//|     [[nodiscard]] constexpr bool is_ipv4_loopback() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_ipv4_loopback(&self) -> bool {
+//|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 127U;
+        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
+        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 127 };
+//|     }
+} }
+//|
+//|     // 169.254.0.0/16
+//|     [[nodiscard]] constexpr bool is_ipv4_link_local() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_ipv4_link_local(&self) -> bool {
+//|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 169U &&
+//|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[1] == 254U;
+        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
+        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 169 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(1)) as i32 as u32 == 254 };
+//|     }
+} }
+//|
+//|     // 172.16.0.0/12
+//|     [[nodiscard]] constexpr bool is_ipv4_172_private() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_ipv4_172_private(&self) -> bool {
+//|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 172U &&
+//|             (reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[1] & 0xF0U) == 16U;
+        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
+        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 172 && ((*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(1)) as i32 as u32 & 0xF0) == 16 };
+//|     }
+} }
+//|
+//|     // 192.0.0.0/24
+//|     [[nodiscard]] constexpr bool is_ipv4_ietf_protocol_assignment() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_ipv4_ietf_protocol_assignment(&self) -> bool {
+//|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 192U &&
+//|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[1] == 0U &&
+//|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[2] == 0U;
+        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
+        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 192 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(1)) as i32 as u32 == 0 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(2)) as i32 as u32 == 0 };
+//|     }
+} }
+//|
+//|     // 192.0.2.0/24
+//|     [[nodiscard]] constexpr bool is_ipv4_test_net_1() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_ipv4_test_net_1(&self) -> bool {
+//|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 192U &&
+//|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[1] == 0U &&
+//|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[2] == 2U;
+        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
+        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 192 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(1)) as i32 as u32 == 0 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(2)) as i32 as u32 == 2 };
+//|     }
+} }
+//|
+//|     // 192.88.99.0/24
+//|     [[nodiscard]] constexpr bool is_ipv4_6to4_relay() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_ipv4_6to4_relay(&self) -> bool {
+//|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 192U &&
+//|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[1] == 88U &&
+//|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[2] == 99U;
+        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
+        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 192 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(1)) as i32 as u32 == 88 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(2)) as i32 as u32 == 99 };
+//|     }
+} }
+//|
+//|     // 192.168.0.0/16
+//|     [[nodiscard]] constexpr bool is_ipv4_192_168_private() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_ipv4_192_168_private(&self) -> bool {
+//|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 192U &&
+//|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[1] == 168U;
+        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
+        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 192 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(1)) as i32 as u32 == 168 };
+//|     }
+} }
+//|
+//|     // 198.18.0.0/15
+//|     [[nodiscard]] constexpr bool is_ipv4_benchmark() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_ipv4_benchmark(&self) -> bool {
+//|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 198U &&
+//|             (reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[1] & 0xFEU) == 18U;
+        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
+        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 198 && ((*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(1)) as i32 as u32 & 0xFE) == 18 };
+//|     }
+} }
+//|
+//|     // 198.51.100.0/24
+//|     [[nodiscard]] constexpr bool is_ipv4_test_net_2() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_ipv4_test_net_2(&self) -> bool {
+//|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 198U &&
+//|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[1] == 51U &&
+//|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[2] == 100U;
+        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
+        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 198 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(1)) as i32 as u32 == 51 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(2)) as i32 as u32 == 100 };
+//|     }
+} }
+//|
+//|     // 203.0.113.0/24
+//|     [[nodiscard]] constexpr bool is_ipv4_test_net_3() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_ipv4_test_net_3(&self) -> bool {
+//|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 203U &&
+//|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[1] == 0U &&
+//|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[2] == 113U;
+        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
+        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 203 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(1)) as i32 as u32 == 0 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(2)) as i32 as u32 == 113 };
+//|     }
+} }
+//|
+//|     // 224.0.0.0/4
+//|     [[nodiscard]] constexpr bool is_ipv4_multicast() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_ipv4_multicast(&self) -> bool {
+//|         return is_ipv4() && (reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] & 0xF0U) == 224U;
+        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
+        return self.is_ipv4() && unsafe { ((*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 & 0xF0) == 224 };
+//|     }
+} }
+//|
+//|     // 233.252.0.0/24
+//|     [[nodiscard]] constexpr bool is_ipv4_mcast_test_net() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_ipv4_mcast_test_net(&self) -> bool {
+//|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 233U &&
+//|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[1] == 252U &&
+//|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[2] == 0U;
+        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
+        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 233 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(1)) as i32 as u32 == 252 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(2)) as i32 as u32 == 0 };
+//|     }
+} }
+//|
+//|     // 240.0.0.0/4 -255.255.255.255/32
+//|     [[nodiscard]] constexpr bool is_ipv4_reserved_class_e() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_ipv4_reserved_class_e(&self) -> bool {
+//|         return is_ipv4() && !is_ipv4_limited_broadcast() &&
+//|             (reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] & 0xF0U) == 240U;
+        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
+        return self.is_ipv4() && !self.is_ipv4_limited_broadcast() && unsafe { ((*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 & 0xF0) == 240 };
+//|     }
+} }
+//|
+//|     // 255.255.255.255/32
+//|     [[nodiscard]] constexpr bool is_ipv4_limited_broadcast() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_ipv4_limited_broadcast(&self) -> bool {
+//|         return is_ipv4() && addr.addr4.s_addr == 0xFFFFFFFFU;
+        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
+        return self.is_ipv4() && unsafe { self.addr.addr4.s_addr == 0xFFFF_FFFF };
+//|     }
+} }
+//|
+//|     // ::/128
+//|     [[nodiscard]] constexpr bool is_ipv6_unspecified() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_ipv6_unspecified(&self) -> bool {
+//|         return is_ipv6() && IN6_IS_ADDR_UNSPECIFIED(&addr.addr6);
+        // SAFETY: addr6 is the active union member whenever is_ipv6() holds
+        return self.is_ipv6() && unsafe { shim::sys::IN6_IS_ADDR_UNSPECIFIED(&self.addr.addr6) };
+//|     }
+} }
+//|
+//|     // ::1/128
+//|     [[nodiscard]] constexpr bool is_ipv6_loopback() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_ipv6_loopback(&self) -> bool {
+//|         return is_ipv6() && IN6_IS_ADDR_LOOPBACK(&addr.addr6);
+        // SAFETY: addr6 is the active union member whenever is_ipv6() holds
+        return self.is_ipv6() && unsafe { shim::sys::IN6_IS_ADDR_LOOPBACK(&self.addr.addr6) };
+//|     }
+} }
+//|
+//|     // ::ffff:0:0/96
+//|     [[nodiscard]] constexpr bool is_ipv6_ipv4_mapped() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_ipv6_ipv4_mapped(&self) -> bool {
+//|         return is_ipv6() && IN6_IS_ADDR_V4MAPPED(&addr.addr6);
+        // SAFETY: addr6 is the active union member whenever is_ipv6() holds
+        return self.is_ipv6() && unsafe { shim::sys::IN6_IS_ADDR_V4MAPPED(&self.addr.addr6) };
+//|     }
+} }
+//|
+//|     // 2001::/32
+//|     [[nodiscard]] constexpr bool is_ipv6_teredo() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_ipv6_teredo(&self) -> bool {
+//|         return is_ipv6() && reinterpret_cast<uint32_t const*>(&addr.addr6)[0] == htonl(0x20010000U);
+        // SAFETY: addr6 is the active union member whenever is_ipv6() holds
+        return self.is_ipv6() && unsafe { *(std::ptr::addr_of!(self.addr.addr6) as *const u32).add(0) == libc::htonl(0x2001_0000) };
+//|     }
+} }
+//|
+//|     // 2002::/16
+//|     [[nodiscard]] constexpr bool is_ipv6_6to4() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_ipv6_6to4(&self) -> bool {
+//|         return is_ipv6() && reinterpret_cast<uint16_t const*>(&addr.addr6)[0] == htons(0x2002U);
+        // SAFETY: addr6 is the active union member whenever is_ipv6() holds
+        return self.is_ipv6() && unsafe { *(std::ptr::addr_of!(self.addr.addr6) as *const u16).add(0) == libc::htons(0x2002) };
+//|     }
+} }
+//|
+//|     // fe80::/64 from fe80::/10
+//|     [[nodiscard]] constexpr bool is_ipv6_link_local() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_ipv6_link_local(&self) -> bool {
+//|         return is_ipv6() && IN6_IS_ADDR_LINKLOCAL(&addr.addr6);
+        // SAFETY: addr6 is the active union member whenever is_ipv6() holds
+        return self.is_ipv6() && unsafe { shim::sys::IN6_IS_ADDR_LINKLOCAL(&self.addr.addr6) };
+//|     }
+} }
+//|
+//|     // ff00::/8
+//|     [[nodiscard]] constexpr bool is_ipv6_multicast() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_ipv6_multicast(&self) -> bool {
+//|         return is_ipv6() && IN6_IS_ADDR_MULTICAST(&addr.addr6);
+        // SAFETY: addr6 is the active union member whenever is_ipv6() holds
+        return self.is_ipv6() && unsafe { shim::sys::IN6_IS_ADDR_MULTICAST(&self.addr.addr6) };
+//|     }
+} }
+//|
+//|     [[nodiscard]] std::optional<tr_address> from_ipv4_mapped() const noexcept;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     tr_address_type type = NUM_TR_AF_INET_TYPES;
+// [no-equivalent: field; see struct tr_address below]
+//|     union
+//|     {
+//|         struct in6_addr addr6;
+// [no-equivalent: field; see struct tr_address below]
+//|         struct in_addr addr4;
+// [no-equivalent: field; see struct tr_address below]
+//|     } addr = {};
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union tr_address__addr {
+    pub addr6: libc::in6_addr,
+    pub addr4: libc::in_addr,
+}
+//|
+//|     static auto constexpr CompactAddrBytes = std::array{ 4U, 16U };
+impl tr_address {
+    pub const CompactAddrBytes: [u32; 2] = [4, 16];
+}
+//|     static auto constexpr CompactAddrMaxBytes = *std::max_element(std::begin(CompactAddrBytes), std::end(CompactAddrBytes));
+impl tr_address {
+    pub const CompactAddrMaxBytes: u32 = if tr_address::CompactAddrBytes[1] > tr_address::CompactAddrBytes[0] { tr_address::CompactAddrBytes[1] } else { tr_address::CompactAddrBytes[0] };
+}
+//|     static_assert(std::size(CompactAddrBytes) == NUM_TR_AF_INET_TYPES);
+const _: () = assert!(tr_address::CompactAddrBytes.len() == NUM_TR_AF_INET_TYPES.0 as usize);
+//|
+//|     [[nodiscard]] static auto any(tr_address_type type) noexcept
+//|     {
+impl tr_address {
+    pub fn any(r#type: tr_address_type) -> tr_address {
+//|         switch (type)
+//|         {
+        match r#type {
+//|         case TR_AF_INET:
+//|             return tr_address{ TR_AF_INET, { { { { INADDR_ANY } } } } };
+            TR_AF_INET => {
+                return tr_address { r#type: TR_AF_INET, addr: tr_address__addr { addr4: libc::in_addr { s_addr: libc::INADDR_ANY } } };
+            }
+//|         case TR_AF_INET6:
+//|             return tr_address{ TR_AF_INET6, { IN6ADDR_ANY_INIT } };
+            TR_AF_INET6 => {
+                return tr_address { r#type: TR_AF_INET6, addr: tr_address__addr { addr6: libc::in6_addr { s6_addr: [0; 16] } } };
+            }
+//|         default:
+//|             TR_ASSERT_MSG(false, "invalid type");
+            _ => {
+                TR_ASSERT_MSG!(false, "invalid type");
+//|             return tr_address{};
+                return tr_address::new();
+            }
+//|         }
+        }
+//|     }
+} }
+//|
+//|     [[nodiscard]] static constexpr auto is_valid(tr_address_type type) noexcept
+//|     {
+impl tr_address {
+    pub fn is_valid(r#type: tr_address_type) -> bool {
+//|         return type == TR_AF_INET || type == TR_AF_INET6;
+        return r#type == TR_AF_INET || r#type == TR_AF_INET6;
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto is_valid() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_valid__2(&self) -> bool {
+//|         return is_valid(type);
+        return tr_address::is_valid(self.r#type);
+//|     }
+} }
+//|
+//|     [[nodiscard]] auto is_any() const noexcept
+//|     {
+impl tr_address {
+    pub fn is_any(&self) -> bool {
+//|         return is_valid() && *this == any(type);
+        return self.is_valid__2() && self.operator_eq(&tr_address::any(self.r#type));
+//|     }
+} }
+//| };
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct tr_address {
+    pub r#type: tr_address_type,
+    pub addr: tr_address__addr,
+}
+impl tr_address {
+    pub fn new() -> Self {
+        Self {
+            r#type: NUM_TR_AF_INET_TYPES,
+            // SAFETY: all-zero bytes are the value of `{}` for this plain union
+            addr: unsafe { std::mem::zeroed() },
+        }
+    }
+}
+impl Default for tr_address {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+//|
+//| struct tr_socket_address
+//| {
+//|     tr_socket_address() = default;
+impl tr_socket_address {
+    pub fn new() -> Self {
+        Self { address_: Default::default(), port_: Default::default() }
+    }
+}
+//|
+//|     tr_socket_address(tr_address const& address, tr_port port)
+//|         : address_{ address }
+//|         , port_{ port }
+//|     {
+impl tr_socket_address {
+    pub fn new__2(address: &tr_address, port: tr_port) -> Self {
+        let mut this = Self { address_: address.clone(), port_: port };
+//|     }
+        this
+} }
+//|
+//|     [[nodiscard]] constexpr auto const& address() const noexcept
+//|     {
+impl tr_socket_address {
+    pub fn address(&self) -> &tr_address {
+//|         return address_;
+        return &self.address_;
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto port() const noexcept
+//|     {
+impl tr_socket_address {
+    pub fn port(&self) -> tr_port {
+//|         return port_;
+        return self.port_;
+//|     }
+} }
+//|
+//|     [[nodiscard]] static std::string display_name(tr_address const& address, tr_port port) noexcept;
+// [no-equivalent: declaration; definition in source section]
+//|     [[nodiscard]] auto display_name() const noexcept
+//|     {
+impl tr_socket_address {
+    pub fn display_name__2(&self) -> Vec<u8> {
+//|         return display_name(address_, port_);
+        return tr_socket_address::display_name(&self.address_, self.port_);
+//|     }
+} }
+//|
+//|     [[nodiscard]] auto is_valid() const noexcept
+//|     {
+impl tr_socket_address {
+    pub fn is_valid(&self) -> bool {
+//|         return address_.is_valid();
+        return self.address_.is_valid__2();
+//|     }
+} }
+//|
+//|     [[nodiscard]] bool is_valid_for_peers(tr_peer_from from) const noexcept;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] int compare(tr_socket_address const& that) const noexcept
+//|     {
+impl tr_socket_address {
+    pub fn compare(&self, that: &tr_socket_address) -> i32 {
+//|         if (auto const val = tr_compare_3way(address_, that.address_); val != 0)
+//|         {
+        { let val = tr_compare_3way(&self.address_, &that.address_);
+            if val != 0 {
+//|             return val;
+                return val;
+//|         }
+            } }
+//|
+//|         return tr_compare_3way(port_, that.port_);
+        return tr_compare_3way(&self.port_, &that.port_);
+//|     }
+} }
+//|
+//|     // --- compact addr + port -- very common format used for peer exchange, dht, tracker announce responses
+//|
+//|     [[nodiscard]] static std::pair<tr_socket_address, std::byte const*> from_compact_ipv4(std::byte const* compact) noexcept
+//|     {
+impl tr_socket_address {
+    pub fn from_compact_ipv4(mut compact: *const u8) -> (tr_socket_address, *const u8) {
+//|         auto socket_address = tr_socket_address{};
+        let mut socket_address = tr_socket_address::new();
+//|         std::tie(socket_address.address_, compact) = tr_address::from_compact_ipv4(compact);
+        (socket_address.address_, compact) = tr_address::from_compact_ipv4(compact);
+//|         std::tie(socket_address.port_, compact) = tr_port::from_compact(compact);
+        (socket_address.port_, compact) = tr_port::from_compact(compact);
+//|         return { socket_address, compact };
+        return (socket_address, compact);
+//|     }
+} }
+//|
+//|     [[nodiscard]] static std::pair<tr_socket_address, std::byte const*> from_compact_ipv6(std::byte const* compact) noexcept
+//|     {
+impl tr_socket_address {
+    pub fn from_compact_ipv6(mut compact: *const u8) -> (tr_socket_address, *const u8) {
+//|         auto socket_address = tr_socket_address{};
+        let mut socket_address = tr_socket_address::new();
+//|         std::tie(socket_address.address_, compact) = tr_address::from_compact_ipv6(compact);
+        (socket_address.address_, compact) = tr_address::from_compact_ipv6(compact);
+//|         std::tie(socket_address.port_, compact) = tr_port::from_compact(compact);
+        (socket_address.port_, compact) = tr_port::from_compact(compact);
+//|         return { socket_address, compact };
+        return (socket_address, compact);
+//|     }
+} }
+//|
+//|     template<typename OutputIt>
+//|     static OutputIt to_compact(OutputIt out, tr_address const& addr, tr_port const port)
+//|     {
+impl tr_socket_address {
+    pub fn to_compact<OutputIt>(mut out: OutputIt, addr: &tr_address, port: tr_port) -> OutputIt {
+//|         out = addr.to_compact(out);
+        out = addr.to_compact(out);
+//|
+//|         auto const nport = port.network();
+        let nport = port.network();
+//|         return std::copy_n(reinterpret_cast<std::byte const*>(&nport), sizeof(nport), out);
+        // [gap: std::copy_n into generic OutputIt]
+        unimplemented!("gap: std::copy_n into generic OutputIt")
+//|     }
+} }
+//|
+//|     template<typename OutputIt>
+//|     OutputIt to_compact(OutputIt out) const // NOLINT(modernize-use-nodiscard)
+//|     {
+impl tr_socket_address {
+    pub fn to_compact__2<OutputIt>(&self, out: OutputIt) -> OutputIt {
+//|         return to_compact(out, address_, port_);
+        return tr_socket_address::to_compact(out, &self.address_, self.port_);
+//|     }
+} }
+//|
+//|     // --- compact sockaddr helpers
+//|
+//|     template<typename OutputIt>
+//|     static OutputIt to_compact(OutputIt out, sockaddr const* saddr)
+//|     {
+impl tr_socket_address {
+    pub fn to_compact__3<OutputIt>(out: OutputIt, saddr: *const libc::sockaddr) -> OutputIt {
+//|         if (auto socket_address = from_sockaddr(saddr); socket_address)
+//|         {
+        { let socket_address = tr_socket_address::from_sockaddr(saddr);
+            if socket_address.is_some() {
+//|             return socket_address->to_compact(out);
+                return socket_address.as_ref().unwrap().to_compact__2(out);
+//|         }
+            } }
+//|
+//|         return out;
+        return out;
+//|     }
+} }
+//|
+//|     template<typename OutputIt>
+//|     static OutputIt to_compact(OutputIt out, sockaddr_storage const* ss)
+//|     {
+impl tr_socket_address {
+    pub fn to_compact__4<OutputIt>(out: OutputIt, ss: *const libc::sockaddr_storage) -> OutputIt {
+//|         return to_compact(out, reinterpret_cast<sockaddr const*>(ss));
+        return tr_socket_address::to_compact__3(out, ss as *const libc::sockaddr);
+//|     }
+} }
+//|
+//|     // --- sockaddr helpers
+//|
+//|     [[nodiscard]] static std::optional<tr_socket_address> from_string(std::string_view sockaddr_sv);
+// [no-equivalent: declaration; definition in source section]
+//|     [[nodiscard]] static std::optional<tr_socket_address> from_sockaddr(sockaddr const* from);
+// [no-equivalent: declaration; definition in source section]
+//|     [[nodiscard]] static std::pair<sockaddr_storage, socklen_t> to_sockaddr(tr_address const& addr, tr_port port) noexcept;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] std::pair<sockaddr_storage, socklen_t> to_sockaddr() const noexcept
+//|     {
+impl tr_socket_address {
+    pub fn to_sockaddr__2(&self) -> (libc::sockaddr_storage, libc::socklen_t) {
+//|         return to_sockaddr(address_, port_);
+        return tr_socket_address::to_sockaddr(&self.address_, self.port_);
+//|     }
+} }
+//|
+//|     // --- Comparisons
+//|
+//|     [[nodiscard]] auto operator<(tr_socket_address const& that) const noexcept
+//|     {
+impl tr_socket_address {
+    pub fn operator_lt(&self, that: &tr_socket_address) -> bool {
+//|         return compare(that) < 0;
+        return self.compare(that) < 0;
+//|     }
+} }
+impl PartialOrd for tr_socket_address {
+    fn partial_cmp(&self, other: &tr_socket_address) -> Option<std::cmp::Ordering> {
+        if self.operator_lt(other) {
+            Some(std::cmp::Ordering::Less)
+        } else if other.operator_lt(self) {
+            Some(std::cmp::Ordering::Greater)
+        } else {
+            Some(std::cmp::Ordering::Equal)
+        }
+    }
+}
+//|
+//|     [[nodiscard]] auto operator==(tr_socket_address const& that) const noexcept
+//|     {
+impl tr_socket_address {
+    pub fn operator_eq(&self, that: &tr_socket_address) -> bool {
+//|         return compare(that) == 0;
+        return self.compare(that) == 0;
+//|     }
+} }
+impl PartialEq for tr_socket_address {
+    fn eq(&self, other: &tr_socket_address) -> bool {
+        self.operator_eq(other)
+    }
+}
+impl Eq for tr_socket_address {}
+//|
+//|     tr_address address_;
+// [no-equivalent: field; see struct tr_socket_address below]
+//|     tr_port port_;
+// [no-equivalent: field; see struct tr_socket_address below]
+//|
+//|     static auto constexpr CompactSockAddrBytes = std::array{ tr_address::CompactAddrBytes[0] + tr_port::CompactPortBytes,
+//|                                                              tr_address::CompactAddrBytes[1] + tr_port::CompactPortBytes };
+impl tr_socket_address {
+    pub const CompactSockAddrBytes: [u32; 2] = [tr_address::CompactAddrBytes[0].wrapping_add(tr_port::CompactPortBytes), tr_address::CompactAddrBytes[1].wrapping_add(tr_port::CompactPortBytes)];
+}
+//|     static auto constexpr CompactSockAddrMaxBytes = tr_address::CompactAddrMaxBytes + tr_port::CompactPortBytes;
+impl tr_socket_address {
+    pub const CompactSockAddrMaxBytes: u32 = tr_address::CompactAddrMaxBytes.wrapping_add(tr_port::CompactPortBytes);
+}
+//|     static_assert(std::size(CompactSockAddrBytes) == NUM_TR_AF_INET_TYPES);
+const _: () = assert!(tr_socket_address::CompactSockAddrBytes.len() == NUM_TR_AF_INET_TYPES.0 as usize);
+//| };
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct tr_socket_address {
+    pub address_: tr_address,
+    pub port_: tr_port,
+}
+impl Default for tr_socket_address {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+//|
+//| template<>
+//| struct std::hash<tr_socket_address>
+// [gap: explicit specialisation of std::hash; the struct name below is a placeholder]
+//| {
+//| public:
+// [no-equivalent: access specifier]
+//|     std::size_t operator()(tr_socket_address const& socket_address) const noexcept
+//|     {
+impl std__hash__tr_socket_address {
+    pub fn operator_call(&self, socket_address: &tr_socket_address) -> usize {
+//|         auto const& [addr, port] = socket_address;
+        let (addr, port) = (&socket_address.address_, &socket_address.port_);
+//|         return hash_combine(ip_hash(addr), PortHasher(port.host()));
+        // [gap: stl std::hash<uint16_t>; identity in libstdc++]
+        return Self::hash_combine(Self::ip_hash(addr), port.host() as usize);
+//|     }
+} }
+//|
+//| private:
+// [no-equivalent: access specifier]
+//|     // https://stackoverflow.com/a/27952689/11390656
+//|     [[nodiscard]] static constexpr std::size_t hash_combine(std::size_t const a, std::size_t const b)
+//|     {
+impl std__hash__tr_socket_address {
+    fn hash_combine(a: usize, b: usize) -> usize {
+//|         return a ^ (b + 0x9e3779b9U + (a << 6U) + (a >> 2U));
+        return a ^ (b.wrapping_add(0x9e37_79b9).wrapping_add(a << 6).wrapping_add(a >> 2));
+//|     }
+} }
+//|
+//|     [[nodiscard]] static std::size_t ip_hash(tr_address const& addr) noexcept
+//|     {
+impl std__hash__tr_socket_address {
+    fn ip_hash(addr: &tr_address) -> usize {
+//|         switch (addr.type)
+//|         {
+        match addr.r#type {
+//|         case TR_AF_INET:
+//|             return IPv4Hasher(addr.addr.addr4.s_addr);
+            TR_AF_INET => {
+                // [gap: stl std::hash<uint32_t>; identity in libstdc++]
+                // SAFETY: type is TR_AF_INET, so addr4 is the active union member
+                return (unsafe { addr.addr.addr4.s_addr }) as usize;
+            }
+//|         case TR_AF_INET6:
+//|             return IPv6Hasher({ reinterpret_cast<char const*>(addr.addr.addr6.s6_addr), sizeof(addr.addr.addr6.s6_addr) });
+            TR_AF_INET6 => {
+                // [gap: stl std::hash<std::string_view> (libstdc++ _Hash_bytes) over the addr6 bytes]
+                unimplemented!("gap: std::hash<std::string_view>")
+            }
+//|         default:
+//|             TR_ASSERT_MSG(false, "Invalid type");
+            _ => {
+                TR_ASSERT_MSG!(false, "Invalid type");
+//|             return {};
+                return 0;
+            }
+//|         }
+        }
+//|     }
+} }
+//|
+//|     constexpr static std::hash<uint32_t> IPv4Hasher{};
+// [gap: stl std::hash<uint32_t> functor static member; identity in libstdc++, see ip_hash]
+//|     constexpr static std::hash<std::string_view> IPv6Hasher{};
+// [gap: stl std::hash<std::string_view> functor static member]
+//|     constexpr static std::hash<uint16_t> PortHasher{};
+// [gap: stl std::hash<uint16_t> functor static member; identity in libstdc++, see operator_call]
+//| };
+pub struct std__hash__tr_socket_address;
+//|
+//| // --- Sockets
+//|
+//| struct tr_session;
+// [no-equivalent: forward declaration]
+//|
+//| tr_socket_t tr_netBindTCP(tr_address const& addr, tr_port port, bool suppress_msgs);
+// [no-equivalent: declaration; definition in source section]
+//|
+//| [[nodiscard]] std::optional<std::pair<tr_socket_address, tr_socket_t>> tr_netAccept(
+//|     tr_session* session,
+//|     tr_socket_t listening_sockfd);
+// [no-equivalent: declaration; definition in source section]
+//|
+//| void tr_netSetCongestionControl(tr_socket_t s, char const* algorithm);
+// [no-equivalent: declaration; definition in source section]
+//|
+//| [[nodiscard]] tr_socket_t tr_net_open_peer_socket(
+//|     tr_session* session,
+//|     tr_socket_address const& socket_address,
+//|     bool client_is_seed);
+// [no-equivalent: declaration; definition in source section]
+//|
+//| void tr_net_close_socket(tr_socket_t fd);
+// [no-equivalent: declaration; definition in source section]
+//|
+//| // --- TOS / DSCP
+//|
+//| /**
+//|  * A `toString()` / `from_string()` convenience wrapper around the DiffServ int value
+//|  */
+//| class tr_diffserv_t
+//| {
+//| public:
+// [no-equivalent: access specifier]
+//|     constexpr tr_diffserv_t() = default;
+impl tr_diffserv_t {
+    pub fn new() -> Self {
+        Self { value_: 0x04 }
+    }
+}
+//|
+//|     constexpr explicit tr_diffserv_t(int value)
+//|         : value_{ value }
+//|     {
+impl tr_diffserv_t {
+    pub fn new__2(value: i32) -> Self {
+        let mut this = Self { value_: value };
+//|     }
+        this
+} }
+//|
+//|     // NOLINTNEXTLINE(google-explicit-constructor)
+//|     [[nodiscard]] constexpr operator int() const noexcept
+//|     {
+impl tr_diffserv_t {
+    pub fn operator_int(&self) -> i32 {
+//|         return value_;
+        return self.value_;
+//|     }
+} }
+//|
+//|     [[nodiscard]] static std::optional<tr_diffserv_t> from_string(std::string_view name);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] std::string toString() const;
+// [no-equivalent: declaration; definition in source section]
+//|
+//| private:
+// [no-equivalent: access specifier]
+//|     int value_ = 0x04;
+// [no-equivalent: field; see struct tr_diffserv_t below]
+//|
+//|     // RFCs 2474, 3246, 4594 & 8622
+//|     // Service class names are defined in RFC 4594, RFC 5865, and RFC 8622.
+//|     // Not all platforms have these IPTOS_ definitions, so hardcode them here
+//|     static auto constexpr Names = std::array<std::pair<int, std::string_view>, 28>{ {
+impl tr_diffserv_t {
+    const Names: [(i32, &'static [u8]); 28] = [
+//|         { 0x00, "cs0" }, // IPTOS_CLASS_CS0
+        (0x00, sv!("cs0")),
+//|         { 0x04, "le" },
+        (0x04, sv!("le")),
+//|         { 0x20, "cs1" }, // IPTOS_CLASS_CS1
+        (0x20, sv!("cs1")),
+//|         { 0x28, "af11" }, // IPTOS_DSCP_AF11
+        (0x28, sv!("af11")),
+//|         { 0x30, "af12" }, // IPTOS_DSCP_AF12
+        (0x30, sv!("af12")),
+//|         { 0x38, "af13" }, // IPTOS_DSCP_AF13
+        (0x38, sv!("af13")),
+//|         { 0x40, "cs2" }, // IPTOS_CLASS_CS2
+        (0x40, sv!("cs2")),
+//|         { 0x48, "af21" }, // IPTOS_DSCP_AF21
+        (0x48, sv!("af21")),
+//|         { 0x50, "af22" }, // IPTOS_DSCP_AF22
+        (0x50, sv!("af22")),
+//|         { 0x58, "af23" }, // IPTOS_DSCP_AF23
+        (0x58, sv!("af23")),
+//|         { 0x60, "cs3" }, // IPTOS_CLASS_CS3
+        (0x60, sv!("cs3")),
+//|         { 0x68, "af31" }, // IPTOS_DSCP_AF31
+        (0x68, sv!("af31")),
+//|         { 0x70, "af32" }, // IPTOS_DSCP_AF32
+        (0x70, sv!("af32")),
+//|         { 0x78, "af33" }, // IPTOS_DSCP_AF33
+        (0x78, sv!("af33")),
+//|         { 0x80, "cs4" }, // IPTOS_CLASS_CS4
+        (0x80, sv!("cs4")),
+//|         { 0x88, "af41" }, // IPTOS_DSCP_AF41
+        (0x88, sv!("af41")),
+//|         { 0x90, "af42" }, // IPTOS_DSCP_AF42
+        (0x90, sv!("af42")),
+//|         { 0x98, "af43" }, // IPTOS_DSCP_AF43
+        (0x98, sv!("af43")),
+//|         { 0xa0, "cs5" }, // IPTOS_CLASS_CS5
+        (0xa0, sv!("cs5")),
+//|         { 0xb8, "ef" }, // IPTOS_DSCP_EF
+        (0xb8, sv!("ef")),
+//|         { 0xc0, "cs6" }, // IPTOS_CLASS_CS6
+        (0xc0, sv!("cs6")),
+//|         { 0xe0, "cs7" }, // IPTOS_CLASS_CS7
+        (0xe0, sv!("cs7")),
+//|
+//|         // <netinet/ip.h> lists these TOS names as deprecated,
+//|         // but keep them defined here for backward compatibility
+//|         { 0x00, "routine" }, // IPTOS_PREC_ROUTINE
+        (0x00, sv!("routine")),
+//|         { 0x02, "lowcost" }, // IPTOS_LOWCOST
+        (0x02, sv!("lowcost")),
+//|         { 0x02, "mincost" }, // IPTOS_MINCOST
+        (0x02, sv!("mincost")),
+//|         { 0x04, "reliable" }, // IPTOS_RELIABILITY
+        (0x04, sv!("reliable")),
+//|         { 0x08, "throughput" }, // IPTOS_THROUGHPUT
+        (0x08, sv!("throughput")),
+//|         { 0x10, "lowdelay" }, // IPTOS_LOWDELAY
+        (0x10, sv!("lowdelay")),
+//|     } };
+    ];
+}
+//| };
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct tr_diffserv_t {
+    value_: i32,
+}
+impl Default for tr_diffserv_t {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+//|
+//| // set the IPTOS_ value for the specified socket
+//| void tr_netSetDiffServ(tr_socket_t sock, int tos, tr_address_type type);
+// [no-equivalent: declaration; definition in source section]
+//|
+//| /**
+//|  * @brief get a human-representable string representing the network error.
+//|  * @param err an errno on Unix/Linux and an WSAError on win32)
+//|  */
+//| [[nodiscard]] std::string tr_net_strerror(int err);
+// [no-equivalent: declaration; definition in source section]
+//|
+//| [[nodiscard]] int tr_make_listen_socket_ipv6only(tr_socket_t sock);
+// [no-equivalent: declaration; definition in source section]
 //@ upstream: libtransmission/net.cc
 //| // This file Copyright © Transmission authors and contributors.
 //| // It may be used under the MIT (SPDX: MIT) license.
