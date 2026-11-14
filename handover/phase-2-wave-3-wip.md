@@ -67,7 +67,7 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 
 ## Status (latest)
 - COORD2 (successor) took over at bdbe17f. **Sub-wave 3a CLOSED**: VC3a evidence verified on disk (8078aff + logs); LEDGER 3a rows set (13 rows all yes, owner P2W3; the other 36 W3 rows translated+line_checked yes, line-check OK in ci-run-p2w3-3a.log for every W3 file). Open from 3a (non-blocking): web.rs 2 cosmetic notes (VC3a), Miri item (mutex Box retag); W2 '387' test figure reconciliation (RC1, running).
-- 3b closed (see Sub-wave 3b plan item 4). Next: 3c.
+- 3a, 3b, 3c closed. Next: 3d (plan below).
 
 ## Sub-wave 3b plan (COORD2)
 1. BFB done: 4ea9c02 (partial, BFB at 240k) + c5ef5c8 (BFB2): LB compiles, stubs/open_files.rs removed, stubs/peer_mgr.rs added; DHT failures = code translation (state_filename_ NUL, tr_dht.017); CI PASSED; cargo test 402 passed/9 ignored; pass-compare 274/274, 0 missing, 7 extra → docs/phase2/w3-build/BFB.md.
@@ -83,6 +83,14 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 3. DONE: VC3c-1 15d58a2 (bandwidth, peer_common, peer_socket sign-off, 4 minor; 3c evidence: CI PASSED, 451/0/9, 274/274, unsafe 1444/SAFETY 1435 MISSING 0 — several unsafe on one line share one note); VC3c-2 ad4cb61 (cache sign-off w/ Miri major, inout + verify reject: aliasing majors; UB-inout-001 real); OV3 a03510c (OVERLOADS.tsv unchanged, 0 mismatches). RF3c-3 (sonnet, D-070) fixing all → RF3c-3-applied.md. RUNNING. Then VR3c (haiku) re-verify + LEDGER LC rows.
    (was: VC3c-1 (bandwidth, peer_common, peer_socket + 3c evidence incl. count-unsafe basis) → VC3c-1.md; VC3c-2 (cache, inout, verify; UB-inout-001 check) → VC3c-2.md; OV3 (OVERLOADS.tsv regeneration/check for W3 ordinals, RF3c-2 items 11/17) → docs/phase2/w3-build/OV3.md. 4. LEDGER LC rows (tests_pass: no own W3 tests).
 4. COORD: LEDGER LB rows, wip, commit → 3b closed.
+
+4. 3c fix rounds (sonnet, D-070/D-071): RF3c-3 45c81ac, RF3c-4 5a1fef4 (verify worker Box::into_raw), RF3c-5 816f776+46cca64 (UB-verify-001 upstream destructor race logged), RF3c-6 6bf1343 (only mediator field borrowed after unlock); each CI PASSED, 274/274. Verifiers VR3c 8a0a86b, VR3c-2 be322c9, VR3c-3 2b6e816, VR3c-4 964b11b: all six 3c files sign-off (cache.rs conditional on Miri, Phase 4).
+5. **Sub-wave 3c CLOSED**: LEDGER 11 LC rows set (tests_pass n/a: no upstream tests for these modules). Carried: cache.rs Miri item (tor &tr_torrent live across tr_ioRead); verify.rs optional hardening (raw slot pointer at :530); OVERLOADS generator gap (cache anonymous struct operator_call).
+
+## Sub-wave 3d plan (COORD2)
+1. BFD (haiku): build-fix LD (port_forwarding_natpmp, port_forwarding_upnp, port_forwarding, tr_lpd, tr_utp); GEN_MODS_EXCLUDE emptied for W3; CI PASSED, 274/274 → docs/phase2/w3-build/BFD.md.
+2. Review-fix: RF3d-1 natpmp, upnp, port_forwarding (R04, R14 upnp part); RF3d-2 tr_lpd, tr_utp (R15, R05 tr_utp part); + 1.4 items + A–K.
+3. VC3d verify (+ final W3 evidence: CI, cargo test, pass-compare, counts). 4. LEDGER LD rows; handover/phase-2-wave-3.md.
 
 ## Status (previous COORD)
 - HANDOVER point (COORD run ended by harness). Sub-wave 3a: all reviews, review-fix (RF3a-1/2/2b/3) and verification done; only the 3a evidence record (VC3a.md, CI final line, pass-compare 256/256 expected, workspace totals) and LEDGER 3a rows remain, then 3a is closed. Next COORD: (1) confirm VC3a commit/logs or rerun evidence; (2) LEDGER: 3a rows (tr-buffer.h, web.h/.cc, ip-cache.h/.cc, subprocess.h, subprocess-posix.cc; tests buffer, web, ip-cache, serializer, subprocess, subprocess-test-program) translated/line_checked/compiles/tests_pass/reviewed = yes, owner P2W3; all other W3 rows translated+line_checked = yes; (3) sub-wave 3b: R18 dht_test review, BFB build-fix (LB; stubs/open_files.rs removed; watchdir_test into tests/mod.rs; DISABLED_retry must carry #[ignore] on the TEST_P per SH2), review-fix of R02, R05 (session_thread), R06 (watchdir_base/generic), R07, R08, R10 (watchdir_test), R13 (open_files part) + 1.4 items + A–K, verify, evidence, LEDGER; then 3c (R01, R03, R11, R13 peer_socket part) and 3d (R04, R05 tr_utp, R14 upnp, R15); then handover/phase-2-wave-3.md incl. W4/W5 sub-wave split proposal (OWNER directive).

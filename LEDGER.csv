@@ -11,8 +11,8 @@ libtransmission/announcer.cc,source,crates/libtransmission/src/announcer.rs,1834
 libtransmission/announcer.h,header,crates/libtransmission/src/announcer.rs,166,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,
 libtransmission/api-compat.cc,source,crates/libtransmission/src/api_compat.rs,1035,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,"no (api-compat-test re-waved to W5, D-052)",yes,source section after header section in same .rs (D-005)
 libtransmission/api-compat.h,header,crates/libtransmission/src/api_compat.rs,24,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,"no (api-compat-test re-waved to W5, D-052)",yes,
-libtransmission/bandwidth.cc,source,crates/libtransmission/src/bandwidth.rs,339,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,no,no,no,source section after header section in same .rs (D-005)
-libtransmission/bandwidth.h,header,crates/libtransmission/src/bandwidth.rs,283,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,no,no,no,
+libtransmission/bandwidth.cc,source,crates/libtransmission/src/bandwidth.rs,339,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,n/a,yes,source section after header section in same .rs (D-005)
+libtransmission/bandwidth.h,header,crates/libtransmission/src/bandwidth.rs,283,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,n/a,yes,
 libtransmission/benc.h,header,crates/libtransmission/src/benc.rs,431,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P1,yes,yes,yes,yes,yes,"P1: done early (pulled forward, D-021)"
 libtransmission/bitfield.cc,source,crates/libtransmission/src/bitfield.rs,507,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P1,yes,yes,yes,yes,yes,source section after header section in same .rs (D-005); P1 pilot (D-021)
 libtransmission/bitfield.h,header,crates/libtransmission/src/bitfield.rs,159,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P1,yes,yes,yes,yes,yes,P1 pilot (D-021)
@@ -20,8 +20,8 @@ libtransmission/block-info.cc,source,crates/libtransmission/src/block_info.rs,30
 libtransmission/block-info.h,header,crates/libtransmission/src/block_info.rs,156,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,yes (block-info-test),yes,
 libtransmission/blocklist.cc,source,crates/libtransmission/src/blocklist.rs,593,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,no (blocklist-test is W5),yes,source section after header section in same .rs (D-005)
 libtransmission/blocklist.h,header,crates/libtransmission/src/blocklist.rs,120,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,no (blocklist-test is W5),yes,
-libtransmission/cache.cc,source,crates/libtransmission/src/cache.rs,252,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,no,no,no,source section after header section in same .rs (D-005)
-libtransmission/cache.h,header,crates/libtransmission/src/cache.rs,103,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,no,no,no,
+libtransmission/cache.cc,source,crates/libtransmission/src/cache.rs,252,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,n/a,yes,source section after header section in same .rs (D-005)
+libtransmission/cache.h,header,crates/libtransmission/src/cache.rs,103,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,n/a,yes,
 libtransmission/clients.cc,source,crates/libtransmission/src/clients.rs,699,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,yes (clients-test),yes,source section after header section in same .rs (D-005)
 libtransmission/clients.h,header,crates/libtransmission/src/clients.rs,20,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,yes (clients-test),yes,
 libtransmission/completion.cc,source,crates/libtransmission/src/completion.rs,240,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
@@ -44,8 +44,8 @@ libtransmission/file.h,header,crates/libtransmission/src/file.rs,558,a6d907d9ea2
 libtransmission/handshake.cc,source,crates/libtransmission/src/handshake.rs,883,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
 libtransmission/handshake.h,header,crates/libtransmission/src/handshake.rs,352,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,
 libtransmission/history.h,header,crates/libtransmission/src/history.rs,69,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,yes (history-test),yes,
-libtransmission/inout.cc,source,crates/libtransmission/src/inout.rs,275,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,no,no,no,source section after header section in same .rs (D-005)
-libtransmission/inout.h,header,crates/libtransmission/src/inout.rs,43,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,no,no,no,
+libtransmission/inout.cc,source,crates/libtransmission/src/inout.rs,275,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,n/a,yes,source section after header section in same .rs (D-005)
+libtransmission/inout.h,header,crates/libtransmission/src/inout.rs,43,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,n/a,yes,
 libtransmission/interned-string.h,header,crates/libtransmission/src/interned_string.rs,179,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,n/a (no own test; compiles),yes,
 libtransmission/ip-cache.cc,source,crates/libtransmission/src/ip_cache.rs,413,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,yes (ip-cache-test),yes,source section after header section in same .rs (D-005)
 libtransmission/ip-cache.h,header,crates/libtransmission/src/ip_cache.rs,145,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,yes (ip-cache-test),yes,
@@ -64,7 +64,7 @@ libtransmission/net.h,header,crates/libtransmission/src/net.rs,712,a6d907d9ea231
 libtransmission/observable.h,header,crates/libtransmission/src/observable.rs,110,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,n/a (no own test; compiles),yes,
 libtransmission/open-files.cc,source,crates/libtransmission/src/open_files.rs,280,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,no (open-files-test is W5),yes,source section after header section in same .rs (D-005)
 libtransmission/open-files.h,header,crates/libtransmission/src/open_files.rs,79,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,no (open-files-test is W5),yes,
-libtransmission/peer-common.h,header,crates/libtransmission/src/peer_common.rs,295,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,no,no,no,
+libtransmission/peer-common.h,header,crates/libtransmission/src/peer_common.rs,295,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,n/a,yes,
 libtransmission/peer-io.cc,source,crates/libtransmission/src/peer_io.rs,796,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
 libtransmission/peer-io.h,header,crates/libtransmission/src/peer_io.rs,410,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,
 libtransmission/peer-mgr-wishlist.cc,source,crates/libtransmission/src/peer_mgr_wishlist.rs,651,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
@@ -75,8 +75,8 @@ libtransmission/peer-mse.cc,source,crates/libtransmission/src/peer_mse.rs,136,a6
 libtransmission/peer-mse.h,header,crates/libtransmission/src/peer_mse.rs,142,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,P1,yes,yes,yes,"n/a (no own test; compiles, used by passing tests)",yes,"P1: done early (pulled forward, D-021)"
 libtransmission/peer-msgs.cc,source,crates/libtransmission/src/peer_msgs.rs,2210,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,2,,no,no,no,no,no,split at function boundaries (>1500 lines); source section after header section in same .rs (D-005)
 libtransmission/peer-msgs.h,header,crates/libtransmission/src/peer_msgs.rs,207,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,
-libtransmission/peer-socket.cc,source,crates/libtransmission/src/peer_socket.rs,135,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,no,no,no,source section after header section in same .rs (D-005)
-libtransmission/peer-socket.h,header,crates/libtransmission/src/peer_socket.rs,118,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,no,no,no,
+libtransmission/peer-socket.cc,source,crates/libtransmission/src/peer_socket.rs,135,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,n/a,yes,source section after header section in same .rs (D-005)
+libtransmission/peer-socket.h,header,crates/libtransmission/src/peer_socket.rs,118,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,n/a,yes,
 libtransmission/platform.cc,source,crates/libtransmission/src/platform.rs,353,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,n/a (no own test; compiles),yes,source section after header section in same .rs (D-005)
 libtransmission/platform.h,header,crates/libtransmission/src/platform.rs,20,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,n/a (no own test; compiles),yes,
 libtransmission/port-forwarding-natpmp.cc,source,crates/libtransmission/src/port_forwarding_natpmp.rs,207,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,no,no,no,source section after header section in same .rs (D-005)
@@ -150,8 +150,8 @@ libtransmission/variant-benc.cc,source,crates/libtransmission/src/variant_benc.r
 libtransmission/variant-json.cc,source,crates/libtransmission/src/variant_json.rs,394,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P1,yes,yes,yes,"n/a (no own test; compiles, used by passing tests)",yes,"P1: done early (pulled forward, D-021)"
 libtransmission/variant.cc,source,crates/libtransmission/src/variant.rs,597,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P1,yes,yes,yes,yes,yes,"source section after header section in same .rs (D-005); P1: done early (pulled forward, D-021)"
 libtransmission/variant.h,header,crates/libtransmission/src/variant.rs,582,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P1,yes,yes,yes,yes,yes,"P1: done early (pulled forward, D-021)"
-libtransmission/verify.cc,source,crates/libtransmission/src/verify.rs,238,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,no,no,no,source section after header section in same .rs (D-005)
-libtransmission/verify.h,header,crates/libtransmission/src/verify.rs,106,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,no,no,no,
+libtransmission/verify.cc,source,crates/libtransmission/src/verify.rs,238,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,n/a,yes,source section after header section in same .rs (D-005)
+libtransmission/verify.h,header,crates/libtransmission/src/verify.rs,106,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,n/a,yes,
 libtransmission/version.h.in,header,crates/libtransmission/src/version.rs,21,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,n/a (no own test; compiles),yes,CMake template for generated version.h; substitute @VAR@ values from 4.1.4
 libtransmission/watchdir-base.h,header,crates/libtransmission/src/watchdir_base.rs,155,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,yes (watchdir-test),yes,
 libtransmission/watchdir-generic.cc,source,crates/libtransmission/src/watchdir_generic.rs,64,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,yes (watchdir-test),yes,polling watchdir backend
