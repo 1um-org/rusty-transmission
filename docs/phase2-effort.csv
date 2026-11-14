@@ -30,3 +30,6 @@ R07 review transmission.h 777-1649,reviewer,haiku,low,873,217233,49,4.8,reject (
 R03 review file_posix 599-1188,reviewer,haiku,low,590,233181,31,5.4,reject (7 rule-violations; 3 cosmetic; 0 wrong-behaviour),
 R02 review file_posix 1-598,reviewer,haiku,low,598,239687,25,5.6,reject (3 rule-violations; 2 cosmetic; 0 wrong-behaviour),
 R04 review file_capacity+platform,reviewer,haiku,low,915,255362,33,5.6,reject x2 (1 wrong-behaviour = compile gap QCMD (BFA); 9 rule-violation groups),
+R05 review getopt+version+history+lru_cache+observable+interned_string,reviewer,haiku,low,817,263328,45,7.1,3 sign-off; 3 reject (2 wrong-behaviour: printf/bprint ordering -> D-045; lru_cache erase const -> D-047b),
+R08 review block_info+fpm+timer+utils_ev+timer_ev,reviewer,haiku,low,930,270729,36,7.2,2 sign-off; 3 reject (1 wrong-behaviour: Q3 this_ptr SB invalidation -> D-046),
+BFA build-fix LA (7 modules + 4 tests),build-fix,haiku,low,4528,177919,67,5.3,"CI PASSED; CopyTest 1, ConfigDirLockTest 7, GetoptTest 20, UtilsTest 14; 218 pass crate-wide; file stub removed; 8746df8",

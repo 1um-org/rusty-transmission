@@ -35,8 +35,10 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 | OV1 | fix tools/overloads (definition matching by types; template overloads), regenerate OVERLOADS.tsv | haiku/low | done 97dd560 (file: tr_sys_dir_get_files plain name; tr_sys_path_remove__2 template) | |
 | TT05 | utils_test, copy_test, config_dir_lock_test | haiku/low | done 1edc76d, 72ab69b, ed2cbbf | |
 | BF0 | build-fix L0 | haiku/low | done 03f42ea: CI PASSED, 18/18 (haiku build-fix trial succeeded) | ci-logs/ci-run-p2w1-L0.log |
-| BFA | build-fix LA | haiku/low (L0 trial succeeded; escalate to sonnet on failure) | running | ci-logs/ci-run-p2w1-LA.log |
-| R01–R11 | reviews (R01 file+lock+cdl; R02/R03 file_posix halves; R04 file_capacity+platform; R05 getopt+small headers; R06/R07 transmission.h halves; R08 block_info+fpm+timers; R09–R11 tests) | haiku/low | running | docs/phase2/w1-reviews/Rnn.md |
+| BFA | build-fix LA | haiku/low | done 8746df8: CI PASSED; 42/42 (Copy 1, CDL 7, Getopt 20, Utils 14); file stub removed | ci-logs/ci-run-p2w1-LA.log |
+| BFB | build-fix LB (transmission + D-037 stubs, block_info, fpm, timers + 3 tests) | haiku/low | running | ci-logs/ci-run-p2w1-LB.log |
+| RE1 | RULEBOOK 1.1 edit from docs/phase2/rulebook-1.1-changes.md | haiku/low | running | RULEBOOK.md |
+| R01–R11 | reviews (R01 file+lock+cdl; R02/R03 file_posix halves; R04 file_capacity+platform; R05 getopt+small headers; R06/R07 transmission.h halves; R08 block_info+fpm+timers; R09–R11 tests) | haiku/low | all done: verdicts in docs/phase2/w1-reviews/; sign-off: lock_file, cdl_test, block_info, timer, version, history, interned_string, block_info_test, values_test, history_test, peer_msgs_test; rest reject → RF pass | docs/phase2/w1-reviews/Rnn.md |
 
 ## Status (latest)
 - All translators and test translators done. BF0 (L0, haiku trial) running. Reviews R01–R11 running in parallel on the translations (verification re-review of build-fix diffs comes after).
@@ -67,5 +69,7 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 - R03 (file_posix 599-1188 reject; 0 wrong-behaviour; 7 rule incl. compile breaks fixed by BFA; unlogged upstream bug file-posix.cc:933-935 switch default falls through to fcntl → log in review-fix). §1.3 should state shim import form (`use crate::shim::*;`).
 - R02 (file_posix 1-598 reject; 0 wrong-behaviour): S_ISREG/S_ISDIR inline → shim::sys (D-039); find_last_(not_)of gap tags; suspected upstream bugs at file-posix.cc:397-400/474 to log; config-macros.md wrong on USE_COPY_FILE_RANGE/USE_SENDFILE64 (file defines them itself) → fix doc.
 - R04 (file_capacity, platform reject): QCMD missing (D-039, BFA); §11 needs a shim::sys group; config-macros.md: add BUILD_MAC_CLIENT (undefined).
+- BFA: `if (auto x = f(); c)` form (bare `{` wrapper or not) unstated → 1.1 R4.10.
+- D-045 (bprint via C stdio), D-046 (Q3 into_raw form), D-047 (rulings a–h).
 - TT02: std::iota / std::fill on vectors missing from R4.15; [&] lambdas → D-040.
 - GS1: 9 distinct class-B gaps (docs/phase2/gap-sweep.md).
