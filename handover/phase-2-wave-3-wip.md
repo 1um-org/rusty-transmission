@@ -44,10 +44,10 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 | R09 | buffer_test, web_test, ip_cache_test | haiku/low | done e0c36e0+8465a7a: all reject (buffer: b"Hello!" drops NUL; web_test: EXPECT on helper thread 1 wrong-behaviour; ip_cache_test 5 rule) | R09.md |
 | R11 | cache, inout | haiku/low | done 958637b: cache reject 0/5/4, inout reject 2/1/4 | R11.md |
 | R12 | ip_cache | haiku/low | done 36fbbf3: reject 2/6/5 (create() moves Box → timer this_ptr dangles; unset_addr &mut aliasing with live guard) | R12.md |
-| R13 | open_files, peer_socket | haiku/low | running | |
+| R13 | open_files, peer_socket | haiku/low | done 541e1c5: both reject (0/1/2, 0/1/3) | R13.md |
 | R14 | upnp, subprocess(+posix) | haiku/low | done 94e23bf: upnp reject 1/4/3; subprocess sign-off; subprocess_posix reject 0/1/1 | R14.md |
-| R15 | tr_lpd | haiku/low | running | |
-| R16 | web.h section | haiku/low | running | |
+| R15 | tr_lpd | haiku/low | done 912cebc: reject 0/11/2 | R15.md |
+| R16 | web.h section | haiku/low | done 2298176: sign-off 0/0/1 | R16.md |
 | R17 | web.cc section | haiku/low | running | |
 | R19 | subprocess_test(+program) | haiku/low | running | |
 | R01..R10 | reviews: R01 bandwidth, R02 blocklist, R03 peer_common+verify, R04 natpmp+port_forwarding, R05 session_thread+tr_utp, R06 tr_buffer+watchdir_base+generic, R07 watchdir+inotify, R08 tr_dht, R09 buffer/web/ip_cache tests, R10 watchdir/serializer tests | haiku/low | interrupted | docs/phase2/w3-reviews/Rxx.md |
