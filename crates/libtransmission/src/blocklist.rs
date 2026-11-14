@@ -209,10 +209,10 @@ impl Blocklists__Blocklist {
 //|         bool is_enabled_ = false;
 // [no-equivalent: field; see struct Blocklists__Blocklist below]
 //|     };
-// [gap: mutable field: rules_ is a RefCell so that const members can fill it lazily]
 #[repr(C)]
 #[derive(Clone)]
 pub struct Blocklists__Blocklist {
+    // [deviation: blocklist.018]
     rules_: std::cell::RefCell<Vec<(tr_address, tr_address)>>,
     bin_file_: Vec<u8>,
     is_enabled_: bool,
@@ -252,7 +252,7 @@ use std::io::{BufRead, Read, Write};
 //| #include <array>
 // [no-equivalent: #include of C++ standard library]
 //| #include <cstddef>
-// [no-equivalent: #include of C++ standard library]
+// [no-equivalent: #include of C/C++ standard library]
 //| #include <cstdint>
 // [no-equivalent: #include of C/C++ standard library]
 //| #include <fstream>
@@ -280,7 +280,7 @@ use std::io::{BufRead, Read, Write};
 //| #include <arpa/inet.h>
 use libc;
 //| #include <cerrno>
-// [no-equivalent: already imported]
+// [no-equivalent: #include of C/C++ standard library]
 //| #include <netinet/in.h>
 // [no-equivalent: already imported]
 //| #endif
@@ -337,7 +337,7 @@ type address_range_t = (tr_address, tr_address);
 //| {
 fn save(filename: &[u8], ranges: *const address_range_t, n_ranges: usize) {
 //|     auto out = std::ofstream{ tr_pathbuf{ filename }, std::ios_base::out | std::ios_base::trunc | std::ios_base::binary };
-    // [gap: stl std::ofstream]
+    // [deviation: blocklist.013]
     let out = std::fs::OpenOptions::new().write(true).create(true).truncate(true).open(std::ffi::OsStr::from_bytes(tr_pathbuf::new__2((&filename,)).sv()));
 //|     if (!out.is_open())
 //|     {
@@ -367,10 +367,11 @@ fn save(filename: &[u8], ranges: *const address_range_t, n_ranges: usize) {
 //|     if (!out.write(std::data(BinContentsPrefix), std::size(BinContentsPrefix)) ||
 //|         !out.write(reinterpret_cast<char const*>(ranges), n_ranges * sizeof(*ranges)))
 //|     {
-    // SAFETY: ranges points to n_ranges initialised address ranges, as the caller passes them
-    let write_failed = out.write_all(BinContentsPrefix).is_err()
-        // SAFETY: as above; the slice covers the n_ranges initialised address ranges
-        || out.write_all(unsafe { shim::slice_from_raw_parts(ranges as *const u8, n_ranges * std::mem::size_of::<address_range_t>()) }).is_err();
+    let write_failed = out.write_all(BinContentsPrefix).is_err() || {
+        // SAFETY: ranges points to n_ranges initialised address ranges, as the caller passes them
+        let bytes = unsafe { shim::slice_from_raw_parts(ranges as *const u8, n_ranges.wrapping_mul(std::mem::size_of::<address_range_t>())) };
+        out.write_all(bytes).is_err()
+    };
     if write_failed {
 //|         tr_logAddWarn(
 //|             fmt::format(
@@ -427,28 +428,27 @@ mod ParseHelpers {
 //| // https://en.wikipedia.org/wiki/PeerGuardian#P2P_plaintext_format
 //| std::optional<address_range_t> parsePeerGuardianLine(std::string_view line)
 //| {
-pub fn parsePeerGuardianLine(line: &[u8]) -> Option<address_range_t> {
+pub fn parsePeerGuardianLine(mut line: &[u8]) -> Option<address_range_t> {
 //|     // remove leading "comment:"
 //|     auto pos = line.find(':');
+    let mut pos = line.iter().position(|&c| c == b':').unwrap_or(usize::MAX);
 //|     if (pos == std::string_view::npos)
 //|     {
 //|         return {};
 //|     }
-//|     line = line.substr(pos + 1);
-    let mut line = line;
-    let mut pos = line.iter().position(|&c| c == b':').unwrap_or(usize::MAX);
     if pos == usize::MAX {
         return None;
     }
-    line = &line[pos + 1..];
+//|     line = line.substr(pos + 1);
+    line = &line[pos.wrapping_add(1)..];
 //|
 //|     // parse the leading 'x.x.x.x'
 //|     pos = line.find('-');
+    pos = line.iter().position(|&c| c == b'-').unwrap_or(usize::MAX);
 //|     if (pos == std::string_view::npos)
 //|     {
 //|         return {};
 //|     }
-    pos = line.iter().position(|&c| c == b'-').unwrap_or(usize::MAX);
     if pos == usize::MAX {
         return None;
     }
@@ -474,7 +474,7 @@ pub fn parsePeerGuardianLine(line: &[u8]) -> Option<address_range_t> {
     }
 //|
 //|     line = line.substr(pos + 1);
-    line = &line[pos + 1..];
+    line = &line[pos.wrapping_add(1)..];
 //|
 //|     // parse the trailing 'y.y.y.y'
 //|     if (auto const addr = tr_address::from_string(line); addr)
@@ -504,22 +504,21 @@ pub fn parsePeerGuardianLine(line: &[u8]) -> Option<address_range_t> {
 //| // https://sourceforge.net/p/peerguardian/wiki/dev-blocklist-format-dat/
 //| std::optional<address_range_t> parseEmuleLine(std::string_view line)
 //| {
-pub fn parseEmuleLine(line: &[u8]) -> Option<address_range_t> {
+pub fn parseEmuleLine(mut line: &[u8]) -> Option<address_range_t> {
 //|     static auto constexpr Delim1 = std::string_view{ " - " };
 //|     static auto constexpr Delim2 = std::string_view{ " , " };
     const Delim1: &[u8] = b" - ";
     const Delim2: &[u8] = b" , ";
 //|
 //|     auto pos = line.find(Delim1);
+    let mut pos = line.windows(Delim1.len()).position(|w| w == Delim1).unwrap_or(usize::MAX);
 //|     if (pos == std::string_view::npos)
 //|     {
 //|         return {};
 //|     }
-    let mut line = line;
-    let mut pos = match line.windows(Delim1.len()).position(|w| w == Delim1) {
-        Some(p) => p,
-        None => return None,
-    };
+    if pos == usize::MAX {
+        return None;
+    }
 //|
 //|     auto addrpair = address_range_t{};
     let mut addrpair = address_range_t::default();
@@ -543,16 +542,16 @@ pub fn parseEmuleLine(line: &[u8]) -> Option<address_range_t> {
     }
 //|
 //|     line = line.substr(pos + std::size(Delim1));
-    line = &line[pos + Delim1.len()..];
+    line = &line[pos.wrapping_add(Delim1.len())..];
 //|     pos = line.find(Delim2);
-    pos = match line.windows(Delim2.len()).position(|w| w == Delim2) {
-        Some(p) => p,
-        None => return None,
-    };
+    pos = line.windows(Delim2.len()).position(|w| w == Delim2).unwrap_or(usize::MAX);
 //|     if (pos == std::string_view::npos)
 //|     {
 //|         return {};
 //|     }
+    if pos == usize::MAX {
+        return None;
+    }
 //|
 //|     if (auto const addr = tr_address::from_string(line.substr(0, pos)); addr)
 //|     {
@@ -587,14 +586,14 @@ pub fn parseCidrLine(line: &[u8]) -> Option<address_range_t> {
     let mut addrpair = address_range_t::default();
 //|
 //|     auto pos = line.find('/');
+    let pos = line.iter().position(|&c| c == b'/').unwrap_or(usize::MAX);
 //|     if (pos == std::string_view::npos)
 //|     {
 //|         return {};
 //|     }
-    let pos = match line.iter().position(|&c| c == b'/') {
-        Some(p) => p,
-        None => return None,
-    };
+    if pos == usize::MAX {
+        return None;
+    }
 //|
 //|     if (auto const addr = tr_address::from_string(line.substr(0, pos)); addr && addr->is_ipv4())
 //|     {
@@ -615,7 +614,7 @@ pub fn parseCidrLine(line: &[u8]) -> Option<address_range_t> {
     }
 //|
 //|     auto const pflen = tr_num_parse<size_t>(line.substr(pos + 1));
-    let pflen = tr_num_parse::<usize>(&line[pos + 1..], None, 10);
+    let pflen = tr_num_parse::<usize>(&line[pos.wrapping_add(1)..], None, 10);
 //|     if (!pflen)
 //|     {
     if pflen.is_none() {
@@ -626,6 +625,8 @@ pub fn parseCidrLine(line: &[u8]) -> Option<address_range_t> {
     let pflen = pflen.unwrap();
 //|
 //|     auto const mask = ~(~uint32_t{ 0 } >> *pflen);
+    // [deviation: blocklist.020]
+    assert!(pflen < 32, "CIDR prefix length of 32 or more shifts past the width of u32");
     // [upstream-bug: UB-blocklist-001]
     let mask: u32 = !(!0u32 >> pflen);
 //|     auto const ip_u = ntohl(addrpair.first.addr.addr4.s_addr);
@@ -682,11 +683,11 @@ fn parseFile(filename: &[u8]) -> Vec<address_range_t> {
     let mut ranges: Vec<address_range_t> = Vec::new();
 //|
 //|     auto in = std::ifstream{ tr_pathbuf{ filename } };
-    // [gap: stl std::ifstream]
-    let in_ = std::fs::File::open(std::ffi::OsStr::from_bytes(tr_pathbuf::new__2((&filename,)).sv()));
+    // [deviation: blocklist.014]
+    let r#in = std::fs::File::open(std::ffi::OsStr::from_bytes(tr_pathbuf::new__2((&filename,)).sv()));
 //|     if (!in.is_open())
 //|     {
-    if in_.is_err() {
+    if r#in.is_err() {
 //|         tr_logAddWarn(
 //|             fmt::format(
 //|                 fmt::runtime(_("Couldn't read '{path}': {error} ({error_code})")),
@@ -707,7 +708,7 @@ fn parseFile(filename: &[u8]) -> Vec<address_range_t> {
         return ranges;
 //|     }
     }
-    let mut in_ = std::io::BufReader::new(in_.unwrap());
+    let mut r#in = std::io::BufReader::new(r#in.unwrap());
 //|
 //|     auto line = std::string{};
     let mut line: Vec<u8> = Vec::new();
@@ -715,10 +716,10 @@ fn parseFile(filename: &[u8]) -> Vec<address_range_t> {
     let mut line_number: usize = 0;
 //|     while (std::getline(in, line))
 //|     {
-    // [gap: stl std::getline]
     while {
         line.clear();
-        let n = in_.read_until(b'\n', &mut line).unwrap_or(0);
+        // [deviation: blocklist.015]
+        let n = r#in.read_until(b'\n', &mut line).unwrap_or(0);
         if line.last() == Some(&b'\n') {
             line.pop();
         }
@@ -751,7 +752,7 @@ fn parseFile(filename: &[u8]) -> Vec<address_range_t> {
 //|     }
     }
 //|     in.close();
-    drop(in_);
+    drop(r#in);
 //|
 //|     if (std::empty(ranges))
 //|     {
@@ -793,12 +794,13 @@ fn parseFile(filename: &[u8]) -> Vec<address_range_t> {
 //|     for (auto const& range : ranges)
 //|     {
     for i in 0..ranges.len() {
+        // [deviation: blocklist.019]
         let range = ranges[i];
 //|         if (ranges[keep].second < range.first)
 //|         {
         if ranges[keep].1 < range.0 {
 //|             ranges[++keep] = range;
-            keep += 1;
+            keep = keep.wrapping_add(1);
             ranges[keep] = range;
 //|         }
         } else if ranges[keep].1 < range.1 {
@@ -812,9 +814,9 @@ fn parseFile(filename: &[u8]) -> Vec<address_range_t> {
     }
 //|
 //|     TR_ASSERT_MSG(keep + 1 <= std::size(ranges), "Can shrink `ranges` or leave intact, but not grow");
-    TR_ASSERT_MSG!(keep + 1 <= ranges.len(), b"Can shrink `ranges` or leave intact, but not grow");
+    TR_ASSERT_MSG!(keep.wrapping_add(1) <= ranges.len(), b"Can shrink `ranges` or leave intact, but not grow");
 //|     ranges.resize(keep + 1);
-    ranges.truncate(keep + 1);
+    ranges.resize(keep.wrapping_add(1), address_range_t::default());
 //|
 //| #ifdef TR_ENABLE_ASSERTS
 // [no-equivalent: preprocessor directive]
@@ -836,7 +838,7 @@ fn parseFile(filename: &[u8]) -> Vec<address_range_t> {
 //|         TR_ASSERT(ranges[i - 1].second < ranges[i].first);
             TR_ASSERT!(ranges[i.wrapping_sub(1)].1 < ranges[i].0);
 //|     }
-            i += 1;
+            i = i.wrapping_add(1);
         }
     }
 }
@@ -877,7 +879,7 @@ fn getFilenamesInDir(folder: &[u8]) -> Vec<Vec<u8>> {
 //| void Blocklists::Blocklist::ensureLoaded() const
 //| {
 impl Blocklists__Blocklist {
-    pub fn ensureLoaded(&self) {
+    fn ensureLoaded(&self) {
 //|     if (!std::empty(rules_))
 //|     {
         if !self.rules_.borrow().is_empty() {
@@ -922,11 +924,11 @@ impl Blocklists__Blocklist {
 //|
 //|     // open the file
 //|     auto in = std::ifstream{ bin_file_, std::ios_base::in | std::ios_base::binary };
-        // [gap: stl std::ifstream]
-        let in_ = std::fs::File::open(std::ffi::OsStr::from_bytes(&self.bin_file_));
+        // [deviation: blocklist.016]
+        let r#in = std::fs::File::open(std::ffi::OsStr::from_bytes(&self.bin_file_));
 //|     if (!in)
 //|     {
-        if in_.is_err() {
+        if r#in.is_err() {
 //|         tr_logAddWarn(
 //|             fmt::format(
 //|                 fmt::runtime(_("Couldn't read '{path}': {error} ({error_code})")),
@@ -947,7 +949,7 @@ impl Blocklists__Blocklist {
             return;
 //|     }
         }
-        let mut in_ = std::io::BufReader::new(in_.unwrap());
+        let mut r#in = std::io::BufReader::new(r#in.unwrap());
 //|
 //|     // check to see if the file is usable
 //|     bool supported_file = true;
@@ -972,7 +974,8 @@ impl Blocklists__Blocklist {
 //|         auto tmp = std::array<char, std::size(BinContentsPrefix)>{};
             let mut tmp = [0u8; BinContentsPrefix.len()];
 //|         in.read(std::data(tmp), std::size(tmp));
-            let _ = in_.read_exact(&mut tmp);
+            // [deviation: blocklist.017]
+        let _ = r#in.read_exact(&mut tmp);
 //|         supported_file = BinContentsPrefix == std::string_view{ std::data(tmp), std::size(tmp) };
             supported_file = BinContentsPrefix == &tmp[..];
 //|     }
@@ -983,12 +986,13 @@ impl Blocklists__Blocklist {
         if !supported_file {
 //|         // bad binary file; try to rebuild it
 //|         in.close();
-            drop(in_);
+            drop(r#in);
 //|         if (auto const sz_src_file = std::string{ std::data(bin_file_), std::size(bin_file_) - std::size(BinFileSuffix) };
 //|             tr_sys_path_exists(sz_src_file))
 //|         {
             {
-                let sz_src_file = self.bin_file_[..self.bin_file_.len() - BinFileSuffix.len()].to_vec();
+                // [upstream-bug: UB-blocklist-002]
+                let sz_src_file = self.bin_file_[..self.bin_file_.len().wrapping_sub(BinFileSuffix.len())].to_vec();
                 if tr_sys_path_exists__2(&sz_src_file, None) {
 //|             rules_ = parseFile(sz_src_file);
                     *self.rules_.borrow_mut() = parseFile(&sz_src_file);
@@ -1015,13 +1019,14 @@ impl Blocklists__Blocklist {
 //|     auto range = address_range_t{};
         let mut range = address_range_t::default();
 //|     rules_.reserve((file_info->size - std::size(BinContentsPrefix)) / sizeof(address_range_t));
-        self.rules_.borrow_mut().reserve(((file_info.size as usize) - BinContentsPrefix.len()) / std::mem::size_of::<address_range_t>());
+        self.rules_.borrow_mut().reserve(((file_info.size as usize).wrapping_sub(BinContentsPrefix.len())) / std::mem::size_of::<address_range_t>());
 //|     while (in.read(reinterpret_cast<char*>(&range), sizeof(range)))
 //|     {
         loop {
             // SAFETY: range is a plain-data pair of addresses; its bytes are written by the read below
             let buf = unsafe { shim::slice_from_raw_parts_mut(&mut range as *mut address_range_t as *mut u8, std::mem::size_of::<address_range_t>()) };
-            if in_.read_exact(buf).is_err() {
+            // [deviation: blocklist.021]
+            if r#in.read_exact(buf).is_err() {
                 break;
             }
 //|         rules_.emplace_back(range);
@@ -1152,7 +1157,8 @@ impl Blocklists__Blocklist {
 //|
 //|     // make a copy of `external_file` for our own safekeeping
 //|     auto const src_file = std::string{ std::data(bin_file), std::size(bin_file) - std::size(BinFileSuffix) };
-        let src_file: Vec<u8> = bin_file[..bin_file.len() - BinFileSuffix.len()].to_vec();
+        // [upstream-bug: UB-blocklist-002]
+        let src_file: Vec<u8> = bin_file[..bin_file.len().wrapping_sub(BinFileSuffix.len())].to_vec();
 //|     tr_sys_path_remove(src_file.c_str());
         tr_sys_path_remove(shim::c_str(&src_file).as_ptr(), None);
 //|     auto error = tr_error{};
@@ -1244,7 +1250,7 @@ impl Blocklists {
 //| std::vector<Blocklists::Blocklist> Blocklists::Blocklists::load_folder(std::string_view const folder, bool const is_enabled)
 //| {
 impl Blocklists {
-    pub fn load_folder(folder: &[u8], is_enabled: bool) -> Vec<Blocklists__Blocklist> {
+    fn load_folder(folder: &[u8], is_enabled: bool) -> Vec<Blocklists__Blocklist> {
 //|     // check for files that need to be updated
 //|     for (auto const& src_file : getFilenamesInDir(folder))
 //|     {

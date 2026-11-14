@@ -222,7 +222,7 @@ fn is_open(fd: tr_sys_file_t) -> bool {
 //|
 //| bool preallocate_file_sparse(tr_sys_file_t fd, uint64_t length, tr_error* error)
 //| {
-fn preallocate_file_sparse(fd: tr_sys_file_t, mut length: u64, mut error: Option<&mut tr_error>) -> bool {
+fn preallocate_file_sparse(fd: tr_sys_file_t, length: u64, mut error: Option<&mut tr_error>) -> bool {
 //|     if (length == 0U)
 //|     {
     if length == 0 {

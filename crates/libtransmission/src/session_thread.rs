@@ -41,16 +41,16 @@ use crate::shim::sys::evutil_socket_t;
 // [no-equivalent: destructor is implicit]
 //|
 //|     [[nodiscard]] virtual struct event_base* event_base() noexcept = 0;
-// [no-equivalent: pure virtual declaration; see trait tr_session_thread below]
+// [no-equivalent: pure virtual; implemented in tr_session_thread_impl]
 //|
 //|     [[nodiscard]] virtual bool am_in_session_thread() const noexcept = 0;
-// [no-equivalent: pure virtual declaration; see trait tr_session_thread below]
+// [no-equivalent: pure virtual; implemented in tr_session_thread_impl]
 //|
 //|     virtual void queue(std::function<void(void)>&& func) = 0;
-// [no-equivalent: pure virtual declaration; see trait tr_session_thread below]
+// [no-equivalent: pure virtual; implemented in tr_session_thread_impl]
 //|
 //|     virtual void run(std::function<void(void)>&& func) = 0;
-// [no-equivalent: pure virtual declaration; see trait tr_session_thread below]
+// [no-equivalent: pure virtual; implemented in tr_session_thread_impl]
 //|
 //|     template<typename Func, typename... Args>
 //|     void queue(Func&& func, Args&&... args)
@@ -61,7 +61,7 @@ use crate::shim::sys::evutil_socket_t;
 //|                 [func = std::forward<Func>(func), args = std::make_tuple(std::forward<Args>(args)...)]()
 //|                 { std::apply(std::move(func), std::move(args)); },
 //|             });
-// [no-equivalent: body emitted in trait tr_session_thread at class end]
+// [no-equivalent: trait member; body in trait tr_session_thread at class end]
 //|     }
 //|
 //|     template<typename Func, typename... Args>
@@ -72,7 +72,7 @@ use crate::shim::sys::evutil_socket_t;
 //|             [func = std::forward<Func>(func), args = std::make_tuple(std::forward<Args>(args)...)]()
 //|             { std::apply(std::move(func), std::move(args)); },
 //|         });
-// [no-equivalent: body emitted in trait tr_session_thread at class end]
+// [no-equivalent: trait member; body in trait tr_session_thread at class end]
 //|     }
 //| };
 pub trait tr_session_thread {
@@ -80,16 +80,15 @@ pub trait tr_session_thread {
     fn am_in_session_thread(&self) -> bool;
     fn queue(&mut self, func: Box<dyn FnOnce()>);
     fn run(&mut self, func: Box<dyn FnOnce()>);
-    // [gap: generic provided method on a trait used as dyn; not callable through dyn tr_session_thread]
     fn queue__2<Func: 'static, Args: tr_session_thread__Args<Func> + 'static>(&mut self, func: Func, args: Args) where Self: Sized {
         self.queue(Box::new(move || Args::apply(func, args)));
     }
-    // [gap: generic provided method on a trait used as dyn; not callable through dyn tr_session_thread]
     fn run__2<Func: 'static, Args: tr_session_thread__Args<Func> + 'static>(&mut self, func: Func, args: Args) where Self: Sized {
         self.run(Box::new(move || Args::apply(func, args)));
     }
 }
 // [no-equivalent: glue; std::apply over the packed arguments, one impl per arity]
+// [deviation: session_thread.007]
 pub trait tr_session_thread__Args<F> {
     fn apply(f: F, args: Self);
 }
@@ -178,6 +177,7 @@ use crate::utils_ev::*;
 //| namespace tr_evthread_init_helpers
 //| {
 mod tr_evthread_init_helpers {
+    // [deviation: session_thread.010]
     use super::*;
 //| void* lock_alloc(unsigned /*locktype*/)
 //| {
@@ -206,7 +206,6 @@ pub unsafe extern "C" fn lock_lock(mode: u32, vlock: *mut c_void) -> c_int {
 //|     {
     if (mode & EVTHREAD_TRY as u32) != 0 {
 //|         auto const success = lock->try_lock();
-        // [gap: raw recursive lock held across C callbacks; shim exposes only RAII guards]
         let success = (*lock).try_lock_raw();
 //|         return success ? 0 : -1;
         return if success { 0 } else { -1 };
@@ -234,7 +233,6 @@ pub unsafe extern "C" fn lock_unlock(_mode: u32, vlock: *mut c_void) -> c_int {
 //| {
 pub extern "C" fn cond_alloc(_condflags: u32) -> *mut c_void {
 //|     return new std::condition_variable_any();
-    // [gap: std::condition_variable_any; shim has no CondvarAny]
     Box::into_raw(Box::new(shim::CondvarAny::new())) as *mut c_void
 //| }
 }
@@ -285,7 +283,6 @@ pub unsafe extern "C" fn cond_wait(vcond: *mut c_void, vlock: *mut c_void, tv: *
 //|     {
     if tv.is_null() {
 //|         cond->wait(*lock);
-        // [gap: condition_variable_any::wait on a recursive_mutex]
         cond.wait_any(lock);
 //|         return 0;
         return 0;
@@ -378,7 +375,7 @@ pub fn init_evthreads_once() {
 //|
 //| auto make_event_base()
 //| {
-pub fn make_event_base() -> evhelpers::evbase_unique_ptr {
+fn make_event_base() -> evhelpers::evbase_unique_ptr {
 //|     tr_session_thread::tr_evthread_init();
     <dyn tr_session_thread>::tr_evthread_init();
 //|
@@ -417,7 +414,6 @@ impl dyn tr_session_thread {
 impl tr_session_thread_impl {
     pub fn new() -> Box<Self> {
         let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
-            // [gap: drop order]
             work_queue_event_: evhelpers::event_unique_ptr::new(std::ptr::null_mut()),
             evbase_: make_event_base(),
             work_queue_: tr_session_thread_impl__work_queue_t::new(),
@@ -434,13 +430,20 @@ impl tr_session_thread_impl {
 //|         auto lock = std::unique_lock(is_looping_mutex_);
             let mut lock = (*this_ptr).is_looping_mutex_.lock();
 //|
+        (*this_ptr).work_queue_event_ = evhelpers::event_unique_ptr::new(event_new(
+            (*this_ptr).evbase_.get(),
+            -1,
+            0,
+            Some(tr_session_thread_impl::on_work_available_static),
+            this_ptr as *mut c_void,
+        ));
 //|         thread_ = std::thread(&tr_session_thread_impl::session_thread_func, this, event_base());
             let evbase = (*this_ptr).event_base();
             let args = shim::AssertSend((this_ptr, evbase));
             (*this_ptr).thread_ = Some(std::thread::spawn(move || {
                 let a = args;
                 let shim::AssertSend((p, e)) = a;
-                (*p).session_thread_func(e)
+                tr_session_thread_impl::session_thread_func(p, e)
             }));
 //|         thread_id_ = thread_.get_id();
             (*this_ptr).thread_id_ = Some((*this_ptr).thread_.as_ref().unwrap().thread().id());
@@ -566,7 +569,7 @@ pub type tr_session_thread_impl__work_queue_t = std::collections::LinkedList<tr_
 //|     void session_thread_func(struct event_base* evbase)
 //|     {
 impl tr_session_thread_impl {
-    pub fn session_thread_func(&mut self, evbase: *mut event_base) {
+    fn session_thread_func(this: *mut Self, evbase: *mut event_base) {
 //| #ifndef _WIN32
 // [no-equivalent: preprocessor directive]
 //|         /* Don't exit when writing on a broken socket */
@@ -583,27 +586,29 @@ impl tr_session_thread_impl {
         // SAFETY: vself is the tr_session_thread_impl that session_thread_func passes to event_base_once; it outlives the event.
         unsafe extern "C" fn ToggleLooping(_: evutil_socket_t, _: c_short, vself: *mut c_void) {
 //|             auto* const self = static_cast<tr_session_thread_impl*>(vself);
-            let self_ = vself as *mut tr_session_thread_impl;
+            let self__ = vself as *mut tr_session_thread_impl;
 //|             self->is_looping_mutex_.lock();
-            let mut guard = (*self_).is_looping_mutex_.lock();
+            let mut guard = (*self__).is_looping_mutex_.lock();
 //|             self->is_looping_ = !self->is_looping_;
-            (*self_).is_looping_.store(!(*self_).is_looping_.load(Ordering::SeqCst), Ordering::SeqCst);
+            (*self__).is_looping_.store(!(*self__).is_looping_.load(Ordering::SeqCst), Ordering::SeqCst);
 //|             self->is_looping_mutex_.unlock();
             guard.unlock();
 //|
 //|             self->is_looping_cv_.notify_one();
-            (*self_).is_looping_cv_.notify_one();
+            (*self__).is_looping_cv_.notify_one();
 //|         };
         }
 //|
 //|         event_base_once(evbase, -1, EV_TIMEOUT, ToggleLooping, this, nullptr);
         // SAFETY: evbase is the live event base of this thread; this outlives the callback as in upstream.
-        unsafe { event_base_once(evbase, -1, EV_TIMEOUT as c_short, Some(ToggleLooping), self as *mut Self as *mut c_void, std::ptr::null()) };
+        unsafe { event_base_once(evbase, -1, EV_TIMEOUT as c_short, Some(ToggleLooping), this as *mut c_void, std::ptr::null()) };
 //|
 //|         // Start the first event loop. This is the steady-state loop that runs
 //|         // continuously until `this` is destroyed. See: ~tr_session_thread_impl()
 //|         TR_ASSERT(!is_shutting_down_);
-        TR_ASSERT!(!self.is_shutting_down_.load(Ordering::SeqCst));
+        // SAFETY: this is live for the whole session thread function, as in upstream.
+        let shutting_down = unsafe { (*this).is_shutting_down_.load(Ordering::SeqCst) };
+        TR_ASSERT!(!shutting_down);
 //|         event_base_loop(evbase, EVLOOP_NO_EXIT_ON_EMPTY);
         // SAFETY: evbase is the live event base of this thread.
         unsafe { event_base_loop(evbase, EVLOOP_NO_EXIT_ON_EMPTY as c_int) };
@@ -612,14 +617,16 @@ impl tr_session_thread_impl {
 //|         // soon as there are no events. It's used to give any remaining events
 //|         // a chance to finish up before we exit.
 //|         TR_ASSERT(is_shutting_down_);
-        TR_ASSERT!(self.is_shutting_down_.load(Ordering::SeqCst));
+        // SAFETY: this is live for the whole session thread function, as in upstream.
+        let shutting_down = unsafe { (*this).is_shutting_down_.load(Ordering::SeqCst) };
+        TR_ASSERT!(shutting_down);
 //|         event_base_loop(evbase, 0);
         // SAFETY: evbase is the live event base of this thread.
         unsafe { event_base_loop(evbase, 0) };
 //|
 //|         ToggleLooping({}, {}, this);
         // SAFETY: this is live for the whole session thread function, as in upstream.
-        unsafe { ToggleLooping(0, 0, self as *mut Self as *mut c_void) };
+        unsafe { ToggleLooping(0, 0, this as *mut c_void) };
 //|     }
     }
 }
@@ -628,33 +635,38 @@ impl tr_session_thread_impl {
 //|     {
 impl tr_session_thread_impl {
     // SAFETY: vself is the tr_session_thread_impl that was passed to event_new in the constructor.
-    pub unsafe extern "C" fn on_work_available_static(_fd: evutil_socket_t, _flags: c_short, vself: *mut c_void) {
+    unsafe extern "C" fn on_work_available_static(_fd: evutil_socket_t, _flags: c_short, vself: *mut c_void) {
 //|         static_cast<tr_session_thread_impl*>(vself)->on_work_available();
-        (*(vself as *mut tr_session_thread_impl)).on_work_available();
+        // SAFETY: vself is the live tr_session_thread_impl; libevent calls this on the session thread.
+        unsafe { tr_session_thread_impl::on_work_available(vself as *mut tr_session_thread_impl) };
 //|     }
     }
 }
 //|     void on_work_available()
 //|     {
 impl tr_session_thread_impl {
-    pub fn on_work_available(&mut self) {
+    // SAFETY: the caller passes the live tr_session_thread_impl on the session thread.
+    unsafe fn on_work_available(this: *mut Self) {
 //|         TR_ASSERT(am_in_session_thread());
-        TR_ASSERT!(self.am_in_session_thread());
+        // SAFETY: this is live; the event callback runs on the session thread.
+        let in_session = unsafe { (*this).am_in_session_thread() };
+        TR_ASSERT!(in_session);
 //|
 //|         // steal the work queue
 //|         auto work_queue_lock = std::unique_lock(work_queue_mutex_);
-        let mut work_queue_lock = self.work_queue_mutex_.lock();
+        // SAFETY: work_queue_mutex_ is a live field; the guard serialises access to work_queue_.
+        let mut work_queue_lock = unsafe { (*this).work_queue_mutex_.lock() };
 //|         auto work_queue = work_queue_t{};
         let mut work_queue = tr_session_thread_impl__work_queue_t::new();
 //|         std::swap(work_queue, work_queue_);
-        std::mem::swap(&mut work_queue, &mut self.work_queue_);
+        // SAFETY: the guard above holds work_queue_mutex_, so no other thread touches work_queue_.
+        unsafe { std::mem::swap(&mut work_queue, &mut (*this).work_queue_) };
 //|         work_queue_lock.unlock();
         work_queue_lock.unlock();
 //|
 //|         // process the work queue
 //|         for (auto const& func : work_queue)
 //|         {
-        // [gap: callbacks are FnOnce; the const& iteration consumes them]
         for func in work_queue {
 //|             func();
             func();
@@ -696,13 +708,16 @@ impl tr_session_thread_impl {
     pub const Deadline: seconds = seconds(5);
 }
 //| };
+// [gap: drop order]
 #[repr(C)]
 pub struct tr_session_thread_impl {
     is_shutting_down_: AtomicBool,
     is_looping_: AtomicBool,
     is_looping_cv_: shim::Condvar,
     is_looping_mutex_: shim::Mutex,
+    // [deviation: session_thread.008]
     thread_id_: Option<std::thread::ThreadId>,
+    // [deviation: session_thread.009]
     thread_: Option<std::thread::JoinHandle<()>>,
     work_queue_mutex_: shim::Mutex,
     work_queue_: tr_session_thread_impl__work_queue_t,
