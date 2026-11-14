@@ -408,7 +408,8 @@ pub fn set_limit(&mut self, max_size: Cache__Memory) -> i32 {
 self.max_blocks_ = Cache::get_max_blocks(max_size);
 //|     tr_logAddDebug(fmt::format("Maximum cache size set to {} ({} blocks)", max_size.to_string(), max_blocks_));
 // [deviation: cache.002]
-tr_logAddDebug!(bformat!("Maximum cache size set to {} ({} blocks)", B(&max_size.to_string()), self.max_blocks_));
+// [deviation: cache.003]
+tr_logAddDebug!(bformat!("Maximum cache size set to {} ({} blocks)", B(&max_size.to_string__2()), self.max_blocks_));
 //|
 //|     return cache_trim();
 return self.cache_trim();

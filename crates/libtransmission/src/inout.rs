@@ -108,6 +108,10 @@ use crate::tr_macros::*;
 use crate::tr_strbuf::*;
 //| #include "libtransmission/utils.h"
 use crate::utils::*;
+// [deviation: inout.003]
+use crate::open_files::*;
+// [deviation: inout.003]
+use crate::file_piece_map::*;
 //|
 //| using namespace std::literals;
 // [no-equivalent: using-directive]
@@ -212,7 +216,8 @@ let prealloc = if writable && tor.file_is_wanted(file_index) { session.prealloca
 //|     {
 { let found = tor.find_file(file_index); if found.is_some() {
 //|         return open_files.get(tor_id, file_index, writable, found->filename(), prealloc, file_size);
-return open_files.get(tor_id, file_index, writable, found.as_ref().unwrap().filename(), prealloc, file_size);
+// [deviation: inout.003]
+        return open_files.get__2(tor_id, file_index, writable, found.as_ref().unwrap().filename().sv(), prealloc, file_size);
 //|     }
 } }
 //|
@@ -227,10 +232,12 @@ let base = tor.current_dir();
 //|         auto const suffix = session.isIncompleteFileNamingEnabled() ? tr_torrent_files::PartialFileSuffix : ""sv;
 let suffix: &[u8] = if session.isIncompleteFileNamingEnabled() { tr_torrent_files::PartialFileSuffix } else { sv!("") };
 //|         auto const filename = tr_pathbuf{ base, '/', tor.file_subpath(file_index), suffix };
-let filename = tr_pathbuf::new__2((&base, &b'/', &tor.file_subpath(file_index), &suffix));
+// [deviation: inout.003]
+let filename = tr_pathbuf::new__2((&base.sv(), &b'/', &tor.file_subpath(file_index).sv(), &suffix));
 //|         if (auto const fd = open_files.get(tor_id, file_index, writable, filename, prealloc, file_size); fd)
 //|         {
-{ let fd = open_files.get(tor_id, file_index, writable, filename.sv(), prealloc, file_size); if fd.is_some() {
+// [deviation: inout.003]
+{ let fd = open_files.get__2(tor_id, file_index, writable, filename.sv(), prealloc, file_size); if fd.is_some() {
 //|             // make a note that we just created a file
 //|             session.add_file_created();
 session.add_file_created();
@@ -359,14 +366,18 @@ let tr_file_piece_map__file_offset_t { index: mut file_index, offset: mut file_o
 // SAFETY: tor.session is the session that owns this torrent, as upstream.
 let session: &mut tr_session = unsafe { &mut *tor.session };
 //|     auto& open_files = session.openFiles();
-let open_files = session.openFiles();
+// [deviation: inout.003]
+// SAFETY: the open-files table lives in the session that is passed alongside it, as the upstream reference does.
+let open_files: *mut tr_open_files = session.openFiles();
 //|     while (buflen != 0U && !error)
 //|     {
 while buflen != 0 && !error.operator_bool() {
 //|         auto const bytes_this_pass = std::min(buflen, tor.file_size(file_index) - file_offset);
 let bytes_this_pass: u64 = std::cmp::min(buflen, tor.file_size(file_index).wrapping_sub(file_offset));
 //|         read_or_write_bytes(session, open_files, tor, writable, file_index, file_offset, buf, bytes_this_pass, error);
-read_or_write_bytes(session, open_files, tor, writable, file_index, file_offset, buf, bytes_this_pass, error);
+// [deviation: inout.003]
+// SAFETY: open_files points into session (see above); no other borrow of it is live during the call.
+read_or_write_bytes(session, unsafe { &mut *open_files }, tor, writable, file_index, file_offset, buf, bytes_this_pass, error);
 //|         if (buf != nullptr)
 //|         {
 if !buf.is_null() {
@@ -506,6 +517,7 @@ pub fn tr_ioTestPiece(tor: &tr_torrent, piece: tr_piece_index_t) -> bool {
 //|     auto const hash = recalculate_hash(tor, piece);
 let hash = recalculate_hash(tor, piece);
 //|     return hash && *hash == tor.piece_hash(piece);
-return hash.is_some() && hash.unwrap() == tor.piece_hash(piece);
+// [deviation: inout.003]
+return hash.is_some() && hash.unwrap() == *tor.piece_hash(piece);
 //| }
 }

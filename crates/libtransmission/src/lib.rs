@@ -51,6 +51,11 @@ pub mod api_compat;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod bandwidth;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod benc;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -67,6 +72,11 @@ pub mod block_info;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod blocklist;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod cache;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
@@ -131,6 +141,11 @@ pub mod history;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod inout;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod interned_string;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -186,7 +201,17 @@ pub mod open_files;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod peer_common;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod peer_mse;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod peer_socket;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
@@ -316,6 +341,11 @@ pub mod variant;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod verify;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod version;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -364,9 +394,6 @@ pub mod peer_io;
 #[path = "stubs/peer_mgr.rs"]
 pub mod peer_mgr;
 
-#[path = "stubs/peer_socket.rs"]
-pub mod peer_socket;
-
 #[path = "stubs/rpcimpl.rs"]
 pub mod rpcimpl;
 
@@ -381,6 +408,9 @@ pub mod torrent_ctor;
 
 #[path = "stubs/torrent_magnet.rs"]
 pub mod torrent_magnet;
+
+#[path = "stubs/torrents.rs"]
+pub mod torrents;
 
 #[cfg(test)]
 #[macro_use]

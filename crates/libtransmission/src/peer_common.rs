@@ -45,6 +45,8 @@ use crate::net::*;
 //| class tr_swarm;
 // [no-equivalent: forward declaration]
 use crate::peer_mgr::tr_swarm;
+// [deviation: peer_common.001]
+use crate::session::tr_session;
 //| struct tr_bandwidth;
 // [no-equivalent: forward declaration]
 use crate::bandwidth::tr_bandwidth;
@@ -454,7 +456,8 @@ pub type tr_peer__Speed = crate::values::Speed;
 impl dyn tr_peer__virtual {
     pub fn has_piece(&self, piece: tr_piece_index_t) -> bool {
 //|         return has().test(piece);
-        return self.has().test(piece);
+        // [deviation: peer_common.001]
+        return self.has().test(piece as usize);
 //|     }
     }
 }

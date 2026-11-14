@@ -196,3 +196,14 @@ mod tests {
         );
     }
 }
+
+// [deviation: shim.random.001]
+/// std::shuffle (libstdc++ __shuffle) over a tr_urbg<size_t>: element i (from 1) swaps with a uniform draw d in [0, i].
+pub fn shuffle<T>(slice: &mut [T], urbg: &mut crate::crypto_utils::tr_urbg<usize>) {
+    for i in 1..slice.len() {
+        let d: usize = uniform_int_below::<usize, u128>(i, || urbg.operator_call());
+        if d != i {
+            slice.swap(i, d);
+        }
+    }
+}

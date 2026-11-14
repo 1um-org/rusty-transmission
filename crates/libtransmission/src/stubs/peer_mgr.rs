@@ -1,5 +1,7 @@
 // FORWARD-STUB (D-022): libtransmission/peer-mgr.h, peer-mgr.cc; replaced by the translation in a later wave
 use crate::net::*;
+// [deviation: peer_mgr.001]
+use crate::peer_common::*;
 use crate::*;
 use std::ffi::c_void;
 
@@ -27,4 +29,14 @@ impl tr_pex {
     ) -> Vec<tr_pex> {
         unimplemented!("forward stub: tr_pex::from_compact_ipv6")
     }
+}
+
+// [deviation: peer_mgr.001]
+// tr_swarm (peer-mgr.h) and tr_swarmGetStats for peer_common.rs (LC); unimplemented until the peer-mgr translation.
+pub struct tr_swarm {
+    _opaque: [u8; 0],
+}
+
+pub fn tr_swarmGetStats(swarm: *const tr_swarm) -> tr_swarm_stats {
+    unimplemented!("forward stub: tr_swarmGetStats")
 }

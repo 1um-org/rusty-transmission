@@ -1,6 +1,10 @@
 // FORWARD-STUB (D-022): libtransmission/session.h, session.cc; replaced by the translation in wave 5
+// [deviation: session.001]
+use crate::cache::*;
 use crate::error::*;
+// [deviation: session.001]
 use crate::net::*;
+use crate::open_files::*;
 use crate::torrent::*;
 use crate::torrent_ctor::*;
 use crate::torrent_magnet::*;
@@ -14,7 +18,8 @@ use std::ffi::{c_char, c_void};
 pub const TR_NAME: &[u8] = b"Transmission";
 
 pub struct tr_session {
-    _opaque: [u8; 0],
+    // [deviation: session.001]
+    pub cache: Option<Box<crate::cache::Cache>>,
 }
 
 impl tr_session {
@@ -572,4 +577,30 @@ pub fn tr_sessionSetIdleLimitHitCallback(
     user_data: *mut c_void,
 ) {
     unimplemented!("forward stub: tr_sessionSetIdleLimitHitCallback")
+}
+
+// [deviation: session.001]
+// Forward members of tr_session (session.h, wave 5) used by the LC modules (inout, cache, peer_socket). Never called in W3.
+impl tr_session {
+    pub fn preallocationMode(&self) -> tr_open_files__Preallocation {
+        unimplemented!("forward stub: tr_session::preallocationMode")
+    }
+    pub fn isIncompleteFileNamingEnabled(&self) -> bool {
+        unimplemented!("forward stub: tr_session::isIncompleteFileNamingEnabled")
+    }
+    pub fn add_file_created(&mut self) {
+        unimplemented!("forward stub: tr_session::add_file_created")
+    }
+    pub fn openFiles(&mut self) -> &mut tr_open_files {
+        unimplemented!("forward stub: tr_session::openFiles")
+    }
+    pub fn setSocketDiffServ(&self, sock: tr_socket_t, address_type: tr_address_type) {
+        unimplemented!("forward stub: tr_session::setSocketDiffServ")
+    }
+    pub fn peerCongestionAlgorithm(&self) -> &[u8] {
+        unimplemented!("forward stub: tr_session::peerCongestionAlgorithm")
+    }
+    pub fn peerLimit(&self) -> u16 {
+        unimplemented!("forward stub: tr_session::peerLimit")
+    }
 }

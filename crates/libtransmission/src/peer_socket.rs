@@ -40,9 +40,11 @@ use crate::tr_buffer::*;
 //| public:
 // [no-equivalent: access specifier]
 //|     using InBuf = libtransmission::BufferWriter<std::byte>;
-pub type tr_peer_socket__InBuf = BufferWriter<u8>;
+// [deviation: peer_socket.003]
+pub type tr_peer_socket__InBuf = dyn BufferWriter<u8>;
 //|     using OutBuf = libtransmission::BufferReader<std::byte>;
-pub type tr_peer_socket__OutBuf = BufferReader<u8>;
+// [deviation: peer_socket.003]
+pub type tr_peer_socket__OutBuf = dyn BufferReader<u8>;
 //|
 //|     tr_peer_socket() = default;
 impl tr_peer_socket {
@@ -293,7 +295,8 @@ macro_rules! tr_logAddDebugIo {
 }
 //| #define tr_logAddTraceIo(io, msg) tr_logAddTrace(msg, (io)->display_name())
 macro_rules! tr_logAddTraceIo {
-    ($io:expr, $msg:expr) => { tr_logAddTrace!($msg, &($io).display_name__2()) };
+    // [deviation: peer_socket.003]
+    ($io:expr, $msg:expr) => { tr_logAddTrace!($msg, &($io).display_name()) };
 }
 //|
 //| tr_peer_socket::tr_peer_socket(tr_session const* session, tr_socket_address const& socket_address, tr_socket_t sock)
@@ -427,7 +430,8 @@ impl tr_peer_socket {
 //|         // libutp's public API requires it to be non-const anyway :shrug:
 //|         auto const n_written = utp_write(handle.utp, const_cast<std::byte*>(std::data(buf)), std::min(std::size(buf), max));
             // SAFETY: is_utp() holds, so handle.utp is the live UTP socket; buf's bytes are valid for the duration of the call.
-            let n_written: isize = unsafe { utp_write(self.handle.utp, buf.data() as *mut u8, std::cmp::min(buf.size(), max)) };
+            // [deviation: peer_socket.003]
+            let n_written: isize = unsafe { utp_write(self.handle.utp, buf.data().cast_mut().cast(), std::cmp::min(buf.size(), max)) };
 //|         auto const error_code = errno;
             let error_code: i32 = shim::errno();
 //|

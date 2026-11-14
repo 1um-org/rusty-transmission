@@ -4,6 +4,13 @@ use crate::session::*;
 use crate::torrent_ctor::*;
 use crate::torrent_magnet::*;
 use crate::torrent_metainfo::*;
+// [deviation: torrent.001]
+use crate::block_info::*;
+use crate::file_piece_map::*;
+use crate::interned_string::*;
+use crate::torrent_files::*;
+use crate::torrent_metainfo::*;
+use crate::tr_macros::*;
 use crate::transmission::*;
 use crate::variant::*;
 use crate::*;
@@ -322,4 +329,85 @@ pub fn tr_torrentHasMetadata(tor: *const tr_torrent) -> bool {
 
 pub fn tr_torrentStat(torrent: *mut tr_torrent) -> *const tr_stat {
     unimplemented!("forward stub: tr_torrentStat")
+}
+
+// [deviation: torrent.001]
+// Forward members of tr_torrent (torrent.h, wave 5) used by the LC modules (cache, inout). Never called in W3 (no LC test).
+pub struct tr_torrent_error {
+    _opaque: [u8; 0],
+}
+
+impl tr_torrent_error {
+    pub fn error_type(&self) -> tr_stat_errtype {
+        unimplemented!("forward stub: tr_torrent::ErrorInfo::error_type")
+    }
+    pub fn set_local_error(&mut self, errmsg: &[u8]) {
+        unimplemented!("forward stub: tr_torrent::ErrorInfo::set_local_error")
+    }
+}
+
+impl tr_torrent {
+    pub fn id(&self) -> tr_torrent_id_t {
+        unimplemented!("forward stub: tr_torrent::id")
+    }
+    pub fn name(&self) -> &[u8] {
+        unimplemented!("forward stub: tr_torrent::name")
+    }
+    pub fn block_loc(&self, block: tr_block_index_t) -> tr_block_info__Location {
+        unimplemented!("forward stub: tr_torrent::block_loc")
+    }
+    pub fn block_span_for_file(&self, file: tr_file_index_t) -> tr_block_span_t {
+        unimplemented!("forward stub: tr_torrent::block_span_for_file")
+    }
+    pub fn block_span_for_piece(&self, piece: tr_piece_index_t) -> tr_block_span_t {
+        unimplemented!("forward stub: tr_torrent::block_span_for_piece")
+    }
+    pub fn block_info(&self) -> &tr_block_info {
+        unimplemented!("forward stub: tr_torrent::block_info")
+    }
+    pub fn block_size(&self, block: tr_block_index_t) -> u32 {
+        unimplemented!("forward stub: tr_torrent::block_size")
+    }
+    pub fn piece_size__2(&self, piece: tr_piece_index_t) -> u32 {
+        unimplemented!("forward stub: tr_torrent::piece_size")
+    }
+    pub fn piece_count(&self) -> tr_piece_index_t {
+        unimplemented!("forward stub: tr_torrent::piece_count")
+    }
+    pub fn piece_hash(&self, piece: tr_piece_index_t) -> &tr_sha1_digest_t {
+        unimplemented!("forward stub: tr_torrent::piece_hash")
+    }
+    pub fn file_count(&self) -> tr_file_index_t {
+        unimplemented!("forward stub: tr_torrent::file_count")
+    }
+    pub fn file_size(&self, file: tr_file_index_t) -> u64 {
+        unimplemented!("forward stub: tr_torrent::file_size")
+    }
+    pub fn file_is_wanted(&self, file: tr_file_index_t) -> bool {
+        unimplemented!("forward stub: tr_torrent::file_is_wanted")
+    }
+    pub fn file_offset(&self, loc: tr_block_info__Location) -> tr_file_piece_map__file_offset_t {
+        unimplemented!("forward stub: tr_torrent::file_offset")
+    }
+    pub fn file_subpath(&self, file: tr_file_index_t) -> tr_interned_string {
+        unimplemented!("forward stub: tr_torrent::file_subpath")
+    }
+    pub fn find_file(&self, file: tr_file_index_t) -> Option<tr_torrent_files__FoundFile> {
+        unimplemented!("forward stub: tr_torrent::find_file")
+    }
+    pub fn current_dir(&self) -> tr_interned_string {
+        unimplemented!("forward stub: tr_torrent::current_dir")
+    }
+    pub fn error(&mut self) -> &mut tr_torrent_error {
+        unimplemented!("forward stub: tr_torrent::error")
+    }
+}
+
+// [deviation: torrent.002]
+// tr_logAddErrorTor (torrent.h:1449), the torrent-named log macro, for the LC modules.
+#[macro_export]
+macro_rules! tr_logAddErrorTor {
+    ($tor:expr, $($args:tt)*) => {
+        $crate::tr_logAddError!($($args)*, ($tor).name())
+    };
 }

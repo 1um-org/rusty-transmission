@@ -161,7 +161,8 @@ impl tr_verify_worker__Node {
 impl tr_verify_worker__Node {
     pub fn matches(&self, info_hash: &tr_sha1_digest_t) -> bool {
 //|             return mediator_->metainfo().info_hash() == info_hash;
-        return self.mediator_.as_ref().unwrap().metainfo().info_hash() == info_hash;
+        // [deviation: verify.001]
+        return self.mediator_.as_ref().unwrap().metainfo().base.info_hash() == info_hash;
 //|         }
     }
 }
@@ -282,7 +283,8 @@ use crate::tr_macros::*;
 // [gap: std::chrono::time_point_cast; no shim equivalent]
 fn current_time_secs() -> shim::time_point<shim::steady_clock> {
 //|     return std::chrono::time_point_cast<std::chrono::seconds>(std::chrono::steady_clock::now());
-    return shim::time_point_cast::<shim::seconds>(shim::steady_clock::now());
+    // [deviation: verify.001]
+    return shim::time_point::<shim::steady_clock>::new(shim::duration_cast::<shim::seconds>(shim::steady_clock::now().time_since_epoch()));
 //| }
 }
 //| } // namespace
@@ -342,7 +344,8 @@ impl tr_verify_worker {
                 } else {
                     tr_sys_file_open(
                         shim::c_str(found.as_ref().unwrap()).as_ptr(),
-                        (TR_SYS_FILE_READ | TR_SYS_FILE_SEQUENTIAL).0 as i32,
+                        // [deviation: verify.001]
+                        (TR_SYS_FILE_READ.0 | TR_SYS_FILE_SEQUENTIAL.0) as i32,
                         0,
                         None,
                     )
@@ -382,7 +385,8 @@ impl tr_verify_worker {
 //|                 bytes_this_pass = num_read;
                     bytes_this_pass = num_read;
 //|                 sha.add(std::data(buffer), bytes_this_pass);
-                    sha.add(&buffer[..bytes_this_pass as usize]);
+                    // [deviation: verify.001]
+                    sha.add(buffer.as_ptr().cast(), bytes_this_pass as usize);
 //|             }
                 }
 //|         }
@@ -530,6 +534,8 @@ impl tr_verify_worker {
 impl tr_verify_worker {
     pub fn add(&mut self, mut mediator: Option<Box<dyn tr_verify_worker__Mediator>>, priority: tr_priority_t) {
 //|     auto const lock = std::scoped_lock{ verify_mutex_ };
+        // [deviation: verify.001]
+        let self_ptr: *mut tr_verify_worker = self;
         let lock = self.verify_mutex_.lock();
 //|
 //|     mediator->on_verify_queued();
@@ -541,10 +547,11 @@ impl tr_verify_worker {
 //|     {
         if self.verify_thread_id_.is_none() {
 //|         auto thread = std::thread(&tr_verify_worker::verify_thread_func, this);
+            // [deviation: verify.001]
             // SAFETY: the worker outlives its detached thread, as in upstream
-            let this = shim::AssertSend(self as *mut tr_verify_worker);
+            let this = shim::AssertSend(self_ptr);
             // SAFETY: as above; the worker outlives its detached thread, as in upstream
-            let thread = std::thread::spawn(move || unsafe { (*this.0).verify_thread_func() });
+            let thread = std::thread::spawn(move || { let this = this; unsafe { (*this.0).verify_thread_func() } });
 //|         verify_thread_id_ = thread.get_id();
             self.verify_thread_id_ = Some(thread.thread().id());
 //|         thread.detach();
@@ -666,9 +673,11 @@ impl tr_verify_worker__Node {
 //|
 //|     // uniqueness check
 //|     auto const& this_hash = metainfo.info_hash();
-        let this_hash = metainfo.info_hash();
+        // [deviation: verify.001]
+        let this_hash = metainfo.base.info_hash();
 //|     auto const& that_hash = that_metainfo.info_hash();
-        let that_hash = that_metainfo.info_hash();
+        // [deviation: verify.001]
+        let that_hash = that_metainfo.base.info_hash();
 //|     if (this_hash != that_hash)
 //|     {
         if this_hash != that_hash {

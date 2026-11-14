@@ -945,7 +945,8 @@ impl tr_bandwidth {
 //|
 //|         default:
 //|             TR_ASSERT_MSG(false, "invalid priority");
-                if __c <= 3 { TR_ASSERT_MSG!(false, "invalid priority");
+                if __c <= 3 { // [deviation: bandwidth.001]
+                    TR_ASSERT_MSG!(false, b"invalid priority");
 //|             break;
                     break 'sw; }
 //|         }

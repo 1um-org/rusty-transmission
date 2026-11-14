@@ -58,3 +58,5 @@ pub use time::{
     system_clock, time_now, time_point, ChronoDuration, Clock,
 };
 pub use utf8::utf8_replace_invalid;
+// [deviation: shim.random.001]
+pub use random::shuffle;
