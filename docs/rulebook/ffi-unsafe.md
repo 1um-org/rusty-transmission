@@ -67,3 +67,8 @@ For a block that covers several statements, the note covers the whole block. Sev
 
 **Counting.** The Phase 6 metric is counted by the script `scripts/count-unsafe.sh`: number of `unsafe` keyword occurrences in `crates/*/src/**` excluding `shim/` and `*-sys` crates, and the number of `SAFETY:` lines. A mismatch (an `unsafe` without a `SAFETY:`) fails CI. Do not write `unsafe` inside macro definitions meant to be silent: `unsafe` in a macro body counts once per macro definition and the macro carries the SAFETY note.
 
+## 1.4 additions (D-064)
+
+**Item 21 (R4.13): C-facing `T*`.** A `T*` parameter passed directly to a C function (libc, libevent, `*_sys`) stays raw per row 6; it is not converted to `&mut T`.
+
+**Item 36 (§7): order.** Deviation tag, then `// SAFETY:`, then the code line holding `unsafe` (bugs-deviations.md, 1.4 item 36). An `unsafe` inside macro arguments is hoisted to a `let` line with its own SAFETY.

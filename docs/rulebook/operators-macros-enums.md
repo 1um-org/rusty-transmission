@@ -116,3 +116,13 @@ impl Kind { pub const A: Kind = Kind(0); }
 //| B,
 impl Kind { pub const B: Kind = Kind(1); }
 ```
+
+## 1.4 additions (D-064)
+
+**Item 24 (R4.20): local `constexpr`.** A local `constexpr` with a literal initialiser is a `const` item; otherwise it is a `let`.
+```rust
+const BLOCK_SIZE: usize = 4096;        // local constexpr, literal
+let limit = compute_limit();           // local constexpr, computed: let
+```
+
+**Item 30 (R4.20): static_assert over chrono durations.** A non-evaluable `static_assert` (for example over chrono durations) stays `[no-equivalent: static_assert]`. The shared_ptr deleter form is in classes-ctors.md.

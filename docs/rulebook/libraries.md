@@ -97,3 +97,18 @@ See §9.
 // C++: fmt::format("{}", c) with char c
 bformat!("{}", shim::B(&[c]))
 ```
+
+## 1.4 additions (D-064)
+
+**Item 12 (§5): file streams.** `ofstream` → `File::create`/`OpenOptions`; `ifstream` → `File` + `BufReader`; `getline` → `read_until(b'\n', …)`. Each use site is a §5 replaced-library use with a DEV entry, and carries no gap tag.
+```rust
+// [deviation: blocklist.013]
+let mut out = std::fs::File::create(path)?;            // C++ std::ofstream
+// [deviation: blocklist.014]
+let mut line = Vec::new(); reader.read_until(b'\n', &mut line)?;   // C++ std::getline
+```
+
+**Item 18 (§5.1): positional runtime format.** `fmt::runtime` with positional arguments is `shim::fmt_runtime(&s, &[&a as &dyn Display, …])`. Named arguments keep the form above.
+```rust
+bformat!("{}", shim::fmt_runtime(&s, &[&a as &dyn Display, &b]))
+```

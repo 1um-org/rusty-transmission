@@ -20,3 +20,9 @@ Hand-written support code in `crates/libtransmission/src/shim/` (`pub mod shim;`
 | Libraries | `rapidjson::{Reader, Handler, Writer, PrettyWriter, ParseErrorCode, ParseFlags, MemoryStream, AutoUTFInputStream, GetParseError_En, OutputStream}`, `from_chars_f64`, `utf8_replace_invalid`, `wide::{UintWide, powm}`, optional `sigslot` |
 | Tests | `gtest::{TEST!, TEST_F!, TEST_P!, INSTANTIATE_TEST_SUITE_P!, EXPECT_*!, ASSERT_*!, GTEST_SKIP!, ADD_FAILURE!, SCOPED_TRACE!, Fixture, WithParam, run_test, run_test_f, HasFatalFailure, current_test_info, TempDir, LIBTRANSMISSION_TEST_ASSETS_DIR, UTILS_TEST_ASSETS_DIR}` |
 
+## 1.4 additions (D-064)
+
+Shim requirements raised by the 1.4 items (the shim worker adds them):
+- Item 3: `shim::SharedPtr::from_box(Box<T>)`, the from-box form (R4.8).
+- Item 25: `shim::CondvarAny`; `Mutex::lock_raw`, `unlock_raw`, `try_lock_raw`; `shim::Promise` with the `packaged_task` form.
+- Item 29: (a) `INSTANTIATE_TEST_SUITE_P` instances of a `DISABLED_` `TEST_P` carry `#[ignore]`, and `shim::gtest` honours it; (b) `shim::gtest` provides a thread-safe failure sink so `EXPECT_*` on a helper thread is reported by the test thread after join.

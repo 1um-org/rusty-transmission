@@ -58,3 +58,17 @@ DEV variant_json.001 | crates/libtransmission/src/variant_json.rs | 231 | replac
 ## 1.3 additions (D-056)
 
 **Item 4 (§3.1): gaps are still translated.** A `[gap: …]` construct is translated into working code as closely as possible; the tag records the gap, it does not replace the code. `unimplemented!`, `todo!` and `panic!` placeholders are forbidden in translated code. Only forward stubs (build-fix role, §1.3) use `unimplemented!`.
+
+## 1.4 additions (D-064)
+
+**Item 13 (§5, §8): replaced library, DEV or gap.** A use site that replaces a C++-only library always gets a DEV entry (category `replaced-library`). The gap tag is added only when no mapping exists at all. The two are not exclusive.
+
+**Item 36 (§7, §8): order of tags.** Above the code: the deviation tag, then `// SAFETY:`, then the code line holding `unsafe`. An `unsafe` inside macro arguments is hoisted to a `let` line with its own SAFETY above it.
+```rust
+// [deviation: peer_socket.009]
+// SAFETY: fd is open and owned by self, as upstream
+let n = unsafe { libc::recv(fd, buf, len, 0) };
+// SAFETY: this is valid for the log call, as upstream
+let path = unsafe { (*this).path() };
+tr_logAddError!(path);
+```

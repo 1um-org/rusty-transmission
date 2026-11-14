@@ -122,3 +122,32 @@ let ins = shim::back_inserter(&mut c);
 - `std::log2` → `f64::log2`; `std::lround(x)` → `x.round() as i64`.
 - `std::async(std::launch::async, f)` → `shim::async_launch(f)`, returning `shim::AsyncFuture<T>` (D-058; `std::thread::spawn` is not used, because a dropped `JoinHandle` detaches where a C++ future blocks). `.get()` → `.get()`: it joins and returns the value. `Drop` of an unjoined `AsyncFuture` joins the task, as the C++ future's destructor does, so the task cannot outlive what it borrows. The form is the same for any `std::async(std::launch::async, f)`.
 - `std::initializer_list<T>` parameter → `&[T]`.
+
+## 1.4 additions (D-064)
+
+**Item 9 (R4.15): static member taking an iterator.** The static member takes the container too; callers pass `self`. The iterator is the `usize` position.
+```rust
+impl Cache { fn block_at(c: &Cache, it: usize) -> u32 { c.blocks[it] } }
+let b = Cache::block_at(self, i);
+```
+
+**Item 10 (R4.15): stored `string_view`.** A stored `string_view` that refers to a literal or static is `&'static [u8]`. Otherwise it is `*const [u8]`, read as `unsafe { &*p }` with one SAFETY line per function. The gap tag is not used.
+```rust
+static NAME: &[u8] = b"text";
+let s: &[u8] = unsafe { &*self.sv };   // SAFETY: the buffer outlives the object, as upstream
+```
+
+**Item 17 (R4.15): mapped constructs.** `find`, `lower_bound`, `equal_range`, `remove_if`, sort with a bool comparator and `std::list` (→ `LinkedList`) use their mapped forms. Gap tags on them are removed.
+
+**Item 28 (R4.15): literal into a generic parameter.** A literal passed to a generic `T` whose `std::size` is taken keeps its NUL. A generic contiguous-container parameter is `T: AsRef<[u8]>`.
+```rust
+fn check<T: AsRef<[u8]>>(t: T) -> usize { t.as_ref().len() }
+check(b"Hello!\0");   // 7 bytes, as std::size
+```
+
+**Item 31 (R4.15): container operations.** `map.emplace(k, v)` does not overwrite an existing key. `std::stack` is a `Vec` (`push`, `pop`, `last`). `erase(iterator)` reads the key first and calls `remove(&key)`.
+```rust
+if !m.contains_key(&k) { m.insert(k, v); }   // emplace
+let mut st: Vec<T> = Vec::new(); st.push(x); let top = st.last();
+let key = it.key.clone(); m.remove(&key);    // erase(it)
+```

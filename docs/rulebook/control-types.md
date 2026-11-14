@@ -159,3 +159,22 @@ if a {
 ```
 
 **Item 13 (R4.11): variant glue and visitors (tags only).** The enum → `tr_variant` conversion impl (`impl tr_variant__Val for E`, variant.rs:554) is rule-mandated glue, not a gap. A lambda passed to `tr_variant::visit` is a local struct implementing the visitor trait (variant.rs form), not a closure.
+
+## 1.4 additions (D-064)
+
+**Item 11 (R4.10): bare condition declaration.** `if (T x = e) {…} else {…}` is `{ let x = e; if <truth of x> {…} else {…} }`, truth per R4.10, as for the init form.
+```rust
+{ let p = find(k); if !p.is_null() { /* … */ } else { /* … */ } }   // if (auto p = find(k))
+```
+
+**Item 21 (R4.13): C-facing pointer.** A `T*` parameter passed directly to a C function (libc, libevent, `*_sys`) stays raw (row 6), because it addresses an array.
+```rust
+unsafe { libc::memcpy(buf as *mut c_void, src as *const c_void, n) }   // SAFETY: n bytes, as upstream
+```
+
+**Item 22 (R4.13): local `T&` alias.** Use the place expression at each use (`self.x`, `v[i]`), never a copy of the value. When the owner is `&mut`-borrowed in between, use a raw pointer with a `compile` DEV entry.
+
+**Item 35 (R4.10): switch on newtype enumerators.** `case E::A:` is the pattern `E::A`, the associated const. The arms keep the enum's own form; there is no conversion to integers.
+```rust
+match state { E::A => { /* … */ } E::B => { /* … */ } _ => {} }
+```

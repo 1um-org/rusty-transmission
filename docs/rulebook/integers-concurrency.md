@@ -49,7 +49,7 @@ C++ wraps unsigned arithmetic, truncates on narrowing, converts silently between
 - Arguments: cast to the parameter type when the argument expression's type differs.
 - Index expressions `v[i]`: `v[i as usize]` unless `i` is already `usize`.
 - `std::size(c)` and similar `size_t` results keep `usize`.
-- `std::numeric_limits<T>::max()`/`min()`/`lowest()` are `T::MAX`/`T::MIN`/`f64::MIN`; `::max()` of `tr_priority_t` is `tr_priority_t::MAX`.
+- `std::numeric_limits<T>::max()`/`min()`/`lowest()` are `T::MAX`/`T::MIN`/`f64::MIN`; for a newtype `E(pub U)`, `numeric_limits<E>::max()` is `E(U::MAX)` and `min()` is `E(U::MIN)`.
 - `sizeof` results are `usize`.
 
 **Literals:** a literal takes the type of the other operand or the declared type (Rust infers). Write a suffix only when there is nothing to infer from: `U`/`u` → `u32`, `UL`/`ULL` → `u64`, `L`/`LL` → `i64`, none → `i32`, `f` → `f32`, none with a dot → `f64`. `7U` against a `size_t` operand is plain `7`.
@@ -95,3 +95,28 @@ Wrapping on index arithmetic (`n - 1`) is deliberate: it keeps C++ semantics; an
 - `consteval`, `constinit`: treated as `constexpr`.
 - Functions used in a `static_assert` must be `const fn` (`quarks_are_sorted`, `quark.h`).
 
+## 1.4 additions (D-064)
+
+**Item 14 (R4.18): enumerator values on a narrow newtype.** The enum form applies (R4.23), not `i32` arithmetic.
+```rust
+pub const B: Kind = Kind(Kind::A.0 + 1);   // enum A = 0, B (implicit +1)
+```
+
+**Item 19 (R4.18): `numeric_limits<E>::max()` of a newtype.** For `E(pub U)`, `numeric_limits<E>::max()` is `E(U::MAX)` and `min()` is `E(U::MIN)`. Line 52 is corrected accordingly.
+```rust
+let prio = tr_priority_t(i8::MAX);     // numeric_limits<tr_priority_t>::max()
+```
+
+**Item 25 (R4.19): concurrency shim names.** `condition_variable_any` → `shim::CondvarAny`; a mutex locked or unlocked by C callbacks uses `Mutex::lock_raw`/`unlock_raw`/`try_lock_raw`; `packaged_task` → `shim::Promise` plus a spawned thread. Gap tags at those sites are replaced by the mapped form once the shim provides them.
+
+**Item 33 (R4.19): default-constructed handles.** A default-constructed `std::thread` or `thread::id` member is `Option<…>` (`None` = default). The wrapper is a DEV `compile` entry.
+```rust
+pub struct Session { thread: Option<std::thread::JoinHandle<()>>, thread_id: Option<std::thread::ThreadId> }
+```
+
+**Item 38 (R4.19): thread body.** The thread body receives `*mut Self`, or a `shim::AssertSend` wrapper of it, never `&mut Self`; it makes no `&mut` to the whole object. Shared fields sit behind `shim::Mutex` or atomics. The spawner writes its fields before `spawn`.
+```rust
+self.started = true;                                  // fields written before spawn
+let p = shim::AssertSend(self as *mut Self);
+std::thread::spawn(move || { let p = p; unsafe { Web::curl_thread(p.0) } });   // SAFETY: Web outlives the thread (joined in Drop)
+```

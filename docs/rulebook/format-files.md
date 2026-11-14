@@ -115,4 +115,24 @@ A split task translates one contiguous range of one section. The orchestrator ha
 
 Upstream comments (`//`, `/* */`, `/** */`) are original lines: copy them as `//|`. Do not convert them into Rust doc comments. You may add `///` or `//` explanatory comments of your own, but never on or between a `//|` run in a way that changes it.
 
+## 1.4 additions (D-064)
 
+**Item 7 (§1.1): three tag rows.** `[no-equivalent: trait member; body in trait <Name> at class end]` only where the line has no Rust; `[no-equivalent: pure virtual; implemented in <Type>]` for a pure virtual declaration; `[no-equivalent: interface has no constructor]` for an interface constructor.
+
+**Item 8 (R4.26): member defined in another module's `.cc`.** The member's `impl <Class> { … }` is emitted in the defining module at its `.cc` position. The header declaration is tagged `[no-equivalent: member; definition in <file>]`. There is no `pub use`.
+```rust
+// header line in peer_common.rs:
+// [no-equivalent: member; definition in peer-mgr.cc]
+//@ upstream: libtransmission/peer-mgr.cc
+impl TrPeer { pub fn new(args: Args) -> Self { /* ... */ } }
+```
+
+**Item 16 (§1.3): test-tree `int main`.** Its Rust form is in tests-gtest.md (section "1.4 additions").
+
+**Item 37 (§1.1): multi-line declarations.** The tag goes after the last line of the declaration. `namespace {` and `} // namespace` are tagged per names.md:59.
+```rust
+//| bool verify_torrent(
+//|     tr_torrent const* tor,
+//|     int64_t* missing)
+// [no-equivalent: declaration; definition in source section]
+```

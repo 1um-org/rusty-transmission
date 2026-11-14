@@ -109,3 +109,12 @@ and `UTILS_TEST_ASSETS_DIR` pointing at `upstream/tests/utils/assets`. A C++ use
 
 See §10.3 for a complete test (`error-test.cc`).
 
+## 1.4 additions (D-064)
+
+**Item 16 (§1.3, §9): `int main` of a test-tree helper.** The helper's `int main(argc, argv)` becomes `pub fn main()` in its translated file (its ledger `rs_path`), reading `std::env::args_os()`. The build wires a binary target that calls it, as for `subprocess_test_program`. Tag: `[no-equivalent: program entry point; see fn main]`.
+```rust
+//@ upstream: tests/libtransmission/subprocess-test-program.cc
+pub fn main() { let args: Vec<std::ffi::OsString> = std::env::args_os().collect(); /* … */ }
+```
+
+**Item 29 (§9.1, §9.4): gtest.** (a) `EXPECT_*` on a helper thread records into a shared list that the main thread asserts after join; the test body is unchanged. (b) Instantiated functions of a `DISABLED_` `TEST_P` carry `#[ignore]`; the shim must honour it.

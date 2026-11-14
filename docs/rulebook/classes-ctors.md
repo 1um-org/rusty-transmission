@@ -267,3 +267,56 @@ impl Drop for PGuard {
 }
 let p = PGuard { p: make() };
 ```
+
+## 1.4 additions (D-064)
+
+**Item 1 (R4.13): `mutable` members.** A `mutable` field is `Cell<T>` (Copy scalars) or `RefCell<T>`; `&self` methods use `get/set/borrow_mut`. Never cast `&self` to `*mut Self` to make a `&mut` (UB). Add a DEV `compile` entry for the wrapper.
+```rust
+pub struct Bandwidth { used: Cell<u64>, rules: RefCell<Vec<Rule>> }
+impl Bandwidth { pub fn note(&self, n: u64) { self.used.set(self.used.get() + n); } }
+```
+
+**Item 3 (R4.8): from-box constructor.** A class whose `this` escapes its constructor is used only through its `Box<Self>`. A `shared_ptr` is built from the box (`shim::SharedPtr::from_box`), never by dereferencing it. A base or field of such a class is `Box<Base>`.
+```rust
+let this: Box<Self> = Self::new(args);
+let shared = shim::SharedPtr::from_box(this);   // not (*this)
+```
+
+**Item 4 (R4.5, R4.6): generic provided methods.** A generic provided method of an interface trait gets `where Self: Sized`; the trait stays usable as `dyn`, and the method is callable on concrete types only.
+```rust
+pub trait BufferReader {
+    fn data(&self) -> &[u8];
+    fn read_into<W: Write>(&self, w: &mut W) where Self: Sized { w.write_all(self.data()).unwrap(); }
+}
+```
+
+**Item 5 (R4.5): inherited pure virtual.** When a pure virtual is implemented only by a base, the forwarding `impl Trait for Derived` at the class `};` calls the base's method. It is glue (no `//|`, not a deviation).
+```rust
+impl Watchdir for WatchdirGeneric { fn scan(&mut self) { self.base.scan() } }
+```
+
+**Item 6 (R4.5): placement of non-virtual members of a polymorphic base.** A non-virtual member whose body calls a trait method is emitted as `impl dyn X__virtual { … }` at its own position. One that only touches fields uses `base()`.
+
+**Item 15 (R4.13 row 1): move parameters.** A move constructor or assignment takes `other: &mut Self` (R4.9), not `T`; row 1 excepts them.
+
+**Item 20 (R4.5): interface held by value.** A data member of interface type by value is `Box<dyn Trait>`, built in the constructor; no gap tag.
+```rust
+pub struct TrDht { api: Box<dyn Api> }   // new(): api: Box::new(TrApi::new(..))
+```
+
+**Item 23 (R4.2): reference fields.** Every reference field, including `const T&`, is a raw `*mut T`. There is no const variant; the translator changes a `*const` answer to `*mut`.
+
+**Item 27 (R4.6): enum-typed non-type parameter.** `template<E ip>` becomes `const P: U` with `U` the enum's underlying integer; uses write `E(P)`.
+```rust
+pub struct Lpd<const P: u8>;   // template<tr_address_type ip_protocol>; uses: E(P)
+```
+
+**Item 30 (R4.7, R4.14): `shared_ptr` with a deleter.** It is a `shim::SharedPtr<T>` built with the deleter as a closure (R4.7 guard form for the owner).
+
+**Item 32 (R4.2): anonymous union with a declarator.** The member is a named union `<Owner>__<name>`; the field `name` has that type and is initialised from `= {}` in the constructor.
+```rust
+#[repr(C)] pub union Peer__handle { fd: i32, sock: usize }
+pub struct Peer { handle: Peer__handle }   // new(): handle: Peer__handle { fd: 0 }
+```
+
+**Item 34 (R4.7): drop order.** Any field read in the destructor body, directly or through a method on `self`, triggers reverse field order plus `// [gap: drop order]`. A destructor that only calls methods of other objects does not.

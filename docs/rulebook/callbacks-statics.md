@@ -43,3 +43,17 @@ while i < unsafe { (*p).len() } {
     i += 1;
 }
 ```
+
+## 1.4 additions (D-064)
+
+**Item 2 (R4.17): `static thread_local`.** A thread-local static is `thread_local!` with a `RefCell`, accessed through `with`. Never `shim::Global`, which would share one value across threads.
+```rust
+thread_local! { static URBG: RefCell<Urbg> = RefCell::new(Urbg::new()); }
+let r = URBG.with(|g| g.borrow_mut().next());
+```
+
+**Item 26 (R4.16): consumed `std::function`.** A `std::function` that is moved out and invoked once is `Box<dyn FnOnce(A…) -> R>`; otherwise `Box<dyn FnMut(A…) -> R>`.
+```rust
+let f: Box<dyn FnOnce(i32) -> i32> = queue.pop().unwrap();
+let r = f(3);
+```
