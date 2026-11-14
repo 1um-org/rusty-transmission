@@ -53,7 +53,8 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 | R19 | subprocess_test(+program) | haiku/low | done 69abb48: subprocess_test reject 1/8/2; program sign-off; 6 TEST_P, 49 EXPECT both sides | R19.md |
 | R17 | web.cc section | haiku/low | done 8f76d47: reject 0/12/4 (curl thread &mut Impl shared across threads; locks/iter_mut across &mut self; UB-web-002 anchor) | R17.md |
 | RL1 | rulebook 1.4 candidates | haiku/low | done 9a880ec: 38 items + Not-rulebook A–K | docs/phase2/rulebook-1.4-candidates.md |
-| RE3 | apply RULEBOOK 1.4 (D-064) | haiku/low | running | RULEBOOK.md, docs/rulebook/ |
+| RE3 | apply RULEBOOK 1.4 (D-064) | haiku/low | done 63655bb: 38/38, core 361 lines (125k) | RULEBOOK.md, docs/rulebook/ |
+| RF3a-1 | review-fix web.rs, web_test.rs | haiku/low | running | docs/phase2/w3-reviews/RF3a-1-applied.md |
 | SH2 | shim: SharedPtr from_box/deleter, CondvarAny, lock_raw, Promise/packaged_task, gtest DISABLED TEST_P #[ignore] + helper-thread EXPECT sink | haiku/low | running | docs/phase2/w3-build/SH2.md |
 | R01..R10 | reviews: R01 bandwidth, R02 blocklist, R03 peer_common+verify, R04 natpmp+port_forwarding, R05 session_thread+tr_utp, R06 tr_buffer+watchdir_base+generic, R07 watchdir+inotify, R08 tr_dht, R09 buffer/web/ip_cache tests, R10 watchdir/serializer tests | haiku/low | interrupted | docs/phase2/w3-reviews/Rxx.md |
 
