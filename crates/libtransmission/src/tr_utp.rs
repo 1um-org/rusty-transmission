@@ -185,7 +185,8 @@ unsafe fn utp_on_accept(session: &mut tr_session, utp_sock: *mut UTPSocket) {
 //|         utp_close(utp_sock);
             utp_close(utp_sock);
 //|     }
-        } }
+        }
+    }
 //| }
 }
 //|
@@ -374,11 +375,13 @@ pub unsafe fn tr_utp_init(session: *mut tr_session) {
 //|
 //| bool tr_utp_packet(unsigned char const* buf, size_t buflen, struct sockaddr const* from, socklen_t fromlen, tr_session* ss)
 //| {
-// SAFETY: buf and from are valid for buflen and fromlen bytes, and ss is the live session whose utp_context libutp owns.
-pub unsafe fn tr_utp_packet(buf: *const u8, buflen: usize, from: *const libc::sockaddr, fromlen: libc::socklen_t, ss: &mut tr_session) -> bool {
+// [deviation: tr_utp.008]
+// SAFETY: buf and from are valid for buflen and fromlen bytes, and ss is the live session whose utp_context libutp owns; ss is not borrowed across the call, because libutp re-enters utp_callback with the same session.
+pub unsafe fn tr_utp_packet(buf: *const u8, buflen: usize, from: *const libc::sockaddr, fromlen: libc::socklen_t, ss: *mut tr_session) -> bool {
 //|     auto const ret = utp_process_udp(ss->utp_context, buf, buflen, from, fromlen);
     // [deviation: tr_utp.007]
-    let ret = utp_process_udp(ss.utp_context, buf, buflen, from as *const tr_libutp_sys::sockaddr, fromlen);
+    // [deviation: tr_utp.008]
+    let ret = utp_process_udp((*ss).utp_context, buf, buflen, from as *const tr_libutp_sys::sockaddr, fromlen);
 //|
 //|     return ret != 0;
     return ret != 0;
@@ -387,27 +390,33 @@ pub unsafe fn tr_utp_packet(buf: *const u8, buflen: usize, from: *const libc::so
 //|
 //| void tr_utp_issue_deferred_acks(tr_session* ss)
 //| {
-// SAFETY: ss is the live session whose utp_context was created by tr_utp_init.
-pub unsafe fn tr_utp_issue_deferred_acks(ss: &mut tr_session) {
+// [deviation: tr_utp.008]
+// SAFETY: ss is the live session whose utp_context was created by tr_utp_init; ss is not borrowed across the call, because libutp re-enters utp_callback.
+pub unsafe fn tr_utp_issue_deferred_acks(ss: *mut tr_session) {
 //|     utp_issue_deferred_acks(ss->utp_context);
-    utp_issue_deferred_acks(ss.utp_context);
+    // [deviation: tr_utp.008]
+    utp_issue_deferred_acks((*ss).utp_context);
 //| }
 }
 //|
 //| void tr_utp_close(tr_session* session)
 //| {
-pub fn tr_utp_close(session: &mut tr_session) {
+// [deviation: tr_utp.008]
+// SAFETY: session is the live session; it is not borrowed across utp_destroy, which may re-enter utp_callback.
+pub unsafe fn tr_utp_close(session: *mut tr_session) {
 //|     session->utp_timer.reset();
-    session.utp_timer = None;
+    // [deviation: tr_utp.008]
+    (*session).utp_timer = None;
 //|
 //|     if (session->utp_context != nullptr)
 //|     {
-    if !session.utp_context.is_null() {
+    if !(*session).utp_context.is_null() {
 //|         utp_destroy(session->utp_context);
         // SAFETY: utp_context is the live context created by tr_utp_init, destroyed once here.
-        unsafe { utp_destroy(session.utp_context) };
+        unsafe { utp_destroy((*session).utp_context) };
 //|         session->utp_context = nullptr;
-        session.utp_context = std::ptr::null_mut();
+        // [deviation: tr_utp.008]
+        (*session).utp_context = std::ptr::null_mut();
 //|     }
     }
 //| }

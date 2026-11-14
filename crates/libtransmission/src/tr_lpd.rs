@@ -316,6 +316,7 @@ fn makeAnnounceMsg(ip_protocol: tr_address_type, cookie: &[u8], port: tr_port, i
 //|     std::string_view cookie;
 // [no-equivalent: field; see struct ParsedAnnounce below]
 //| };
+#[repr(C)]
 #[derive(Clone, Debug)]
 struct ParsedAnnounce {
     major: i32,
@@ -362,7 +363,7 @@ fn parseAnnounceMsg(mut announce: &[u8]) -> Option<ParsedAnnounce> {
         if pos != usize::MAX {
 //|         // parse `${major}.${minor}`
 //|         auto walk = announce.substr(pos + std::size(key));
-            let mut walk: &[u8] = &announce[pos + key.len()..];
+            let mut walk: &[u8] = &announce[pos.wrapping_add(key.len())..];
 //|         if (auto const major = tr_num_parse<int>(walk, &walk); major && tr_strv_starts_with(walk, '.'))
 //|         {
             {
@@ -410,7 +411,7 @@ fn parseAnnounceMsg(mut announce: &[u8]) -> Option<ParsedAnnounce> {
         let pos = sv_find(announce, key);
         if pos != usize::MAX {
 //|         auto walk = announce.substr(pos + std::size(key));
-            let mut walk: &[u8] = &announce[pos + key.len()..];
+            let mut walk: &[u8] = &announce[pos.wrapping_add(key.len())..];
 //|         if (auto const port = tr_num_parse<uint16_t>(walk, &walk); port && tr_strv_starts_with(walk, CrLf))
 //|         {
             {
@@ -439,7 +440,7 @@ fn parseAnnounceMsg(mut announce: &[u8]) -> Option<ParsedAnnounce> {
         let pos = sv_find(announce, key);
         if pos != usize::MAX {
 //|         auto walk = announce.substr(pos + std::size(key));
-            let walk: &[u8] = &announce[pos + key.len()..];
+            let walk: &[u8] = &announce[pos.wrapping_add(key.len())..];
 //|         if (auto const end = walk.find(CrLf); end != std::string_view::npos)
 //|         {
             {
@@ -471,7 +472,7 @@ fn parseAnnounceMsg(mut announce: &[u8]) -> Option<ParsedAnnounce> {
             let pos = sv_find(announce, key);
             if pos != usize::MAX {
 //|             announce.remove_prefix(pos + std::size(key));
-                announce = &announce[pos + key.len()..];
+                announce = &announce[pos.wrapping_add(key.len())..];
 //|         }
             } else {
 //|         else
@@ -490,7 +491,7 @@ fn parseAnnounceMsg(mut announce: &[u8]) -> Option<ParsedAnnounce> {
 //|             ret.info_hash_strings.push_back(announce.substr(0, end));
                 ret.info_hash_strings.push(&announce[..end] as *const [u8]);
 //|             announce.remove_prefix(end + std::size(CrLf));
-                announce = &announce[end + CrLf.len()..];
+                announce = &announce[end.wrapping_add(CrLf.len())..];
 //|         }
             } else {
 //|         else
@@ -537,7 +538,7 @@ impl tr_lpd_impl {
             dos_timer_: None,
             messages_received_since_upkeep_: 0,
         }));
-        // SAFETY: this_ptr is the box leaked above and stays live until it is returned; the mediator outlives this object as in upstream.
+        // SAFETY: this_ptr is the box leaked above and stays live until it is returned; the statements below reach the object only through this_ptr, and the mediator outlives this object as in upstream.
         unsafe {
             (*this_ptr).announce_timer_ = (*(*this_ptr).mediator_).timerMaker().create__2(Box::new(move || {
                 // SAFETY: this_ptr outlives the timer that calls this closure.
@@ -547,29 +548,23 @@ impl tr_lpd_impl {
                 // SAFETY: this_ptr outlives the timer that calls this closure.
                 unsafe { (*this_ptr).dosUpkeep() }
             }));
-        }
 //|         if (!init(event_base))
 //|         {
-        // SAFETY: this_ptr is live; init() only touches the object through this pointer during construction.
-        if !(unsafe { (*this_ptr).init(event_base) }) {
 //|             return;
-            // SAFETY: this_ptr is the box allocation made above; init() has returned, so the box takes ownership back
-            return unsafe { Box::from_raw(this_ptr) };
+            if !(*this_ptr).init(event_base) {
+                return Box::from_raw(this_ptr);
+            }
 //|         }
-        }
 //|
 //|         announce_timer_->start_repeating(AnnounceInterval);
-        // SAFETY: this_ptr is live and announce_timer_ was set above.
-        unsafe { (*this_ptr).announce_timer_.as_mut().unwrap().start_repeating(milliseconds::from(Self::AnnounceInterval)) };
+            (*this_ptr).announce_timer_.as_mut().unwrap().start_repeating(milliseconds::from(Self::AnnounceInterval));
 //|         announceUpkeep();
-        // SAFETY: this_ptr is live.
-        unsafe { (*this_ptr).announceUpkeep() };
+            (*this_ptr).announceUpkeep();
 //|         dos_timer_->start_repeating(DosInterval);
-        // SAFETY: this_ptr is live and dos_timer_ was set above.
-        unsafe { (*this_ptr).dos_timer_.as_mut().unwrap().start_repeating(milliseconds::from(Self::DosInterval)) };
+            (*this_ptr).dos_timer_.as_mut().unwrap().start_repeating(milliseconds::from(Self::DosInterval));
 //|         dosUpkeep();
-        // SAFETY: this_ptr is live.
-        unsafe { (*this_ptr).dosUpkeep() };
+            (*this_ptr).dosUpkeep();
+        }
 //|     }
         // SAFETY: this_ptr was leaked above and is reclaimed exactly once, as the returned box.
         unsafe { Box::from_raw(this_ptr) }
@@ -868,8 +863,8 @@ impl tr_lpd_impl {
 //|             if (setsockopt(sock, IPPROTO_IPV6, IPV6_JOIN_GROUP, reinterpret_cast<char const*>(&mcast_req), sizeof(mcast_req)) ==
 //|                 -1)
 //|             {
-            // SAFETY: mcast_req is a live ipv6_mreq and setsockopt reads sizeof(ipv6_mreq) bytes from it.
             // [deviation: tr_lpd.011]
+            // SAFETY: mcast_req is a live ipv6_mreq and setsockopt reads sizeof(ipv6_mreq) bytes from it.
             if (unsafe { libc::setsockopt(*sock, libc::IPPROTO_IPV6, libc::IPV6_ADD_MEMBERSHIP, &mcast_req as *const libc::ipv6_mreq as *const c_void, std::mem::size_of::<libc::ipv6_mreq>() as libc::socklen_t) }) == -1 {
 //|                 return false;
                 return false;
@@ -993,8 +988,8 @@ impl tr_lpd_impl {
 //|             0,
 //|             reinterpret_cast<sockaddr*>(&foreign_addr),
 //|             &addr_len);
-        // SAFETY: the socket is a bound datagram socket; foreign_msg, foreign_addr and addr_len are live buffers of the sizes passed.
         // [deviation: tr_lpd.015]
+        // SAFETY: the socket is a bound datagram socket; foreign_msg, foreign_addr and addr_len are live buffers of the sizes passed.
         let res = unsafe { libc::recvfrom(self.mcast_sockets_[ip_protocol.0 as usize], foreign_msg.as_mut_ptr() as *mut c_void, Self::MaxDatagramLength, 0, &mut foreign_addr as *mut libc::sockaddr_storage as *mut libc::sockaddr, &mut addr_len) };
 //|
 //|         // If we couldn't read it, discard it
@@ -1110,7 +1105,6 @@ impl tr_lpd_impl {
 //|         torrents.erase(
 //|             std::remove_if(std::begin(torrents), std::end(torrents), std::not_fn(needs_announce)),
 //|             std::end(torrents));
-        // [gap: stl remove_if with erase; retain keeps the elements remove_if would keep]
         torrents.retain(|info| needs_announce(info));
 //|
 //|         if (std::empty(torrents))
@@ -1124,7 +1118,7 @@ impl tr_lpd_impl {
 //|         // prioritize the remaining torrents
 //|         static auto constexpr TorrentComparator = [](auto const& a, auto const& b)
 //|         {
-        let torrent_comparator = |a: &tr_lpd__Mediator__TorrentInfo, b: &tr_lpd__Mediator__TorrentInfo| -> bool {
+        let TorrentComparator = |a: &tr_lpd__Mediator__TorrentInfo, b: &tr_lpd__Mediator__TorrentInfo| -> bool {
 //|             if (a.activity != b.activity)
 //|             {
             if a.activity != b.activity {
@@ -1146,9 +1140,9 @@ impl tr_lpd_impl {
         };
 //|         std::sort(std::begin(torrents), std::end(torrents), TorrentComparator);
         torrents.sort_unstable_by(|a, b| {
-            if torrent_comparator(a, b) {
+            if TorrentComparator(a, b) {
                 std::cmp::Ordering::Less
-            } else if torrent_comparator(b, a) {
+            } else if TorrentComparator(b, a) {
                 std::cmp::Ordering::Greater
             } else {
                 std::cmp::Ordering::Equal
@@ -1175,9 +1169,9 @@ impl tr_lpd_impl {
                     // SAFETY: mediator_ outlives this object, and torrents is non-empty here, so its first entry's info-hash string is live.
                     let size_with_one = makeAnnounceMsg(ip_protocol, &self.cookie_, unsafe { (*self.mediator_).port() }, &vec![unsafe { &*torrents[0].info_hash_str }]).len();
 //|             auto const size_per_hash = size_with_one - baseline_size;
-                    let size_per_hash = size_with_one - baseline_size;
+                    let size_per_hash = size_with_one.wrapping_sub(baseline_size);
 //|             auto const max_torrents_per_announce = (MaxDatagramLength - baseline_size) / size_per_hash;
-                    let max_torrents_per_announce = (Self::MaxDatagramLength - baseline_size) / size_per_hash;
+                    let max_torrents_per_announce = (Self::MaxDatagramLength.wrapping_sub(baseline_size)) / size_per_hash;
 //|             auto const torrents_this_announce = std::min(std::size(torrents), max_torrents_per_announce);
                     let torrents_this_announce = std::cmp::min(torrents.len(), max_torrents_per_announce);
 //|             auto info_hash_strings = std::vector<std::string_view>{};
@@ -1189,8 +1183,8 @@ impl tr_lpd_impl {
 //|                 std::begin(torrents) + torrents_this_announce,
 //|                 std::back_inserter(info_hash_strings),
 //|                 [](auto const& tor) { return tor.info_hash_str; });
-                    // SAFETY: each info_hash_str points into the mediator's torrent info, which outlives this call.
                     // [deviation: tr_lpd.016]
+                    // SAFETY: each info_hash_str points into the mediator's torrent info, which outlives this call.
                     unsafe { shim::transform(&torrents[..torrents_this_announce], shim::back_inserter(&mut info_hash_strings), |tor| unsafe { &*tor.info_hash_str }) };
 //|
 //|             if (!sendAnnounce(static_cast<tr_address_type>(ipp), info_hash_strings))
