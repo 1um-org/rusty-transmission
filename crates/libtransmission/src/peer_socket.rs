@@ -197,7 +197,6 @@ impl tr_peer_socket {
 //|         struct UTPSocket* utp;
 // [no-equivalent: field; see union tr_peer_socket__handle below]
 //|     } handle = {};
-// [gap: unnamed union member type; named tr_peer_socket__handle after its member]
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub union tr_peer_socket__handle {
@@ -258,6 +257,7 @@ impl Default for tr_peer_socket {
 // [no-equivalent: #include of C++ standard library]
 //| #include <cerrno>
 // [no-equivalent: #include of C/C++ standard library]
+use libc;
 //| #include <cstddef> // std::byte
 // [no-equivalent: #include of C++ standard library]
 //|
@@ -326,7 +326,8 @@ impl tr_peer_socket {
 //|     tr_logAddTraceIo(this, fmt::format("socket (tcp) is {}", handle.tcp));
 // [deviation: peer_socket.001]
         // SAFETY: the tcp member was set by the initialiser above, so it is the active union field.
-        tr_logAddTraceIo!(this, bformat!("socket (tcp) is {}", unsafe { this.handle.tcp }));
+        let tcp = unsafe { this.handle.tcp };
+        tr_logAddTraceIo!(this, bformat!("socket (tcp) is {}", tcp));
 //| }
         this
     }
@@ -351,7 +352,8 @@ impl tr_peer_socket {
 //|     tr_logAddTraceIo(this, fmt::format("socket (µTP) is {}", fmt::ptr(handle.utp)));
 // [deviation: peer_socket.002]
         // SAFETY: handle.utp was set just above, so it is the active union field.
-        tr_logAddTraceIo!(this, bformat!("socket (µTP) is {:p}", unsafe { this.handle.utp }));
+        let utp = unsafe { this.handle.utp };
+        tr_logAddTraceIo!(this, bformat!("socket (µTP) is {:p}", utp));
 //| }
         this
     }

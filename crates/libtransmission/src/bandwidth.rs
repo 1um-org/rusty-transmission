@@ -17,7 +17,6 @@ use crate::*;
 //|
 //| #include <array>
 // [no-equivalent: #include of C++ standard library]
-use crate::peer_io::*;
 //| #include <cstddef> // size_t
 // [no-equivalent: #include of C++ standard library]
 //| #include <cstdint> // uint64_t
@@ -39,6 +38,7 @@ use crate::values::*;
 //|
 //| class tr_peerIo;
 // [no-equivalent: forward declaration]
+use crate::peer_io::*;
 //|
 //| /**
 //|  * @addtogroup networked_io Networked IO
@@ -228,14 +228,13 @@ impl tr_bandwidth {
 //|     [[nodiscard]] auto get_raw_speed(uint64_t const now, tr_direction const dir) const
 //|     {
 impl tr_bandwidth {
-    // [gap: mutable field band_ is updated by get_speed from a const member]
     pub fn get_raw_speed(&self, now: u64, dir: tr_direction) -> tr_bandwidth__Speed {
 //|         TR_ASSERT(tr_isDirection(dir));
         TR_ASSERT!(tr_isDirection(dir));
 //|
 //|         return get_speed(band_[dir].raw_, HistoryMSec, now);
-        // SAFETY: band_ is mutable upstream, and get_speed only updates the rate cache of this subtree
-        return unsafe { Self::get_speed(&mut (*(self as *const Self as *mut Self)).band_[dir.0 as usize].raw_, Self::HistoryMSec, now) };
+        // [deviation: bandwidth.002]
+        return Self::get_speed(&mut self.band_.borrow_mut()[dir.0 as usize].raw_, Self::HistoryMSec, now);
 //|     }
     }
 }
@@ -244,14 +243,13 @@ impl tr_bandwidth {
 //|     [[nodiscard]] auto get_piece_speed(uint64_t const now, tr_direction const dir) const
 //|     {
 impl tr_bandwidth {
-    // [gap: mutable field band_ is updated by get_speed from a const member]
     pub fn get_piece_speed(&self, now: u64, dir: tr_direction) -> tr_bandwidth__Speed {
 //|         TR_ASSERT(tr_isDirection(dir));
         TR_ASSERT!(tr_isDirection(dir));
 //|
 //|         return get_speed(band_[dir].piece_, HistoryMSec, now);
-        // SAFETY: band_ is mutable upstream, and get_speed only updates the rate cache of this subtree
-        return unsafe { Self::get_speed(&mut (*(self as *const Self as *mut Self)).band_[dir.0 as usize].piece_, Self::HistoryMSec, now) };
+        // [deviation: bandwidth.002]
+        return Self::get_speed(&mut self.band_.borrow_mut()[dir.0 as usize].piece_, Self::HistoryMSec, now);
 //|     }
     }
 }
@@ -266,7 +264,8 @@ impl tr_bandwidth {
 impl tr_bandwidth {
     pub fn set_desired_speed(&mut self, dir: tr_direction, desired_speed: tr_bandwidth__Speed) -> bool {
 //|         auto& value = band_[dir].desired_speed_;
-        let value = &mut self.band_[dir.0 as usize].desired_speed_;
+        // [deviation: bandwidth.002]
+        let value = &mut self.band_.get_mut()[dir.0 as usize].desired_speed_;
 //|         auto const did_change = desired_speed != value;
         let did_change = desired_speed != *value;
 //|         value = desired_speed;
@@ -286,7 +285,8 @@ impl tr_bandwidth {
 impl tr_bandwidth {
     pub fn get_desired_speed(&self, dir: tr_direction) -> tr_bandwidth__Speed {
 //|         return band_[dir].desired_speed_;
-        return self.band_[dir.0 as usize].desired_speed_;
+        // [deviation: bandwidth.002]
+        return self.band_.borrow()[dir.0 as usize].desired_speed_;
 //|     }
     }
 }
@@ -321,7 +321,8 @@ impl tr_bandwidth {
 impl tr_bandwidth {
     pub fn set_limited(&mut self, dir: tr_direction, is_limited: bool) -> bool {
 //|         auto& value = band_[dir].is_limited_;
-        let value = &mut self.band_[dir.0 as usize].is_limited_;
+        // [deviation: bandwidth.002]
+        let value = &mut self.band_.get_mut()[dir.0 as usize].is_limited_;
 //|         auto const did_change = is_limited != value;
         let did_change = is_limited != *value;
 //|         value = is_limited;
@@ -340,7 +341,8 @@ impl tr_bandwidth {
 impl tr_bandwidth {
     pub fn is_limited(&self, dir: tr_direction) -> bool {
 //|         return band_[dir].is_limited_;
-        return self.band_[dir.0 as usize].is_limited_;
+        // [deviation: bandwidth.002]
+        return self.band_.borrow()[dir.0 as usize].is_limited_;
 //|     }
     }
 }
@@ -356,7 +358,8 @@ impl tr_bandwidth {
 impl tr_bandwidth {
     pub fn honor_parent_limits(&mut self, direction: tr_direction, is_enabled: bool) -> bool {
 //|         auto& value = band_[direction].honor_parent_limits_;
-        let value = &mut self.band_[direction.0 as usize].honor_parent_limits_;
+        // [deviation: bandwidth.002]
+        let value = &mut self.band_.get_mut()[direction.0 as usize].honor_parent_limits_;
 //|         auto const did_change = is_enabled != value;
         let did_change = is_enabled != *value;
 //|         value = is_enabled;
@@ -372,7 +375,8 @@ impl tr_bandwidth {
 impl tr_bandwidth {
     pub fn are_parent_limits_honored(&self, direction: tr_direction) -> bool {
 //|         return band_[direction].honor_parent_limits_;
-        return self.band_[direction.0 as usize].honor_parent_limits_;
+        // [deviation: bandwidth.002]
+        return self.band_.borrow()[direction.0 as usize].honor_parent_limits_;
 //|     }
     }
 }
@@ -495,7 +499,8 @@ impl tr_bandwidth {
 //| };
 #[repr(C)]
 pub struct tr_bandwidth {
-    band_: [tr_bandwidth__Band; 2],
+    // [deviation: bandwidth.002]
+    band_: std::cell::RefCell<[tr_bandwidth__Band; 2]>,
     children_: Vec<*mut tr_bandwidth>,
     parent_: *mut tr_bandwidth,
     peer_: shim::WeakPtr<tr_peerIo>,
@@ -578,6 +583,7 @@ impl tr_bandwidth {
 //|         uint64_t bytes = 0U;
             let mut bytes: u64 = 0;
 //|         uint64_t const cutoff = now - interval_msec;
+            // [upstream-bug: UB-bandwidth-001]
             let cutoff: u64 = now.wrapping_sub(interval_msec as u64);
 //|
 //|         for (int i = r.newest_; r.date_[i] > cutoff;)
@@ -662,7 +668,8 @@ impl tr_bandwidth {
 impl tr_bandwidth {
     pub fn new(parent: Option<&mut tr_bandwidth>, is_group: bool) -> Box<Self> {
         let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
-            band_: [tr_bandwidth__Band::new(), tr_bandwidth__Band::new()],
+            // [deviation: bandwidth.002]
+            band_: std::cell::RefCell::new([tr_bandwidth__Band::new(), tr_bandwidth__Band::new()]),
             children_: Vec::new(),
             parent_: std::ptr::null_mut(),
             peer_: shim::WeakPtr::default(),
@@ -693,7 +700,6 @@ pub fn remove_child(v: &mut Vec<*mut tr_bandwidth>, remove_me: *mut tr_bandwidth
 //|     // do the cheaper option of overwriting it with the final item
 //|     if (auto it = std::find(std::begin(v), std::end(v), remove_me); it != std::end(v))
 //|     {
-// [gap: stl find]
         { let it: usize = match v.iter().position(|&x| x == remove_me) { Some(i) => i, None => v.len() }; if it != v.len() {
 //|         std::swap(*it, v.back());
             let last = v.len().wrapping_sub(1);
@@ -751,12 +757,12 @@ impl tr_bandwidth {
 // [no-equivalent: preprocessor directive]
 //|         TR_ASSERT(new_parent->parent_ != this);
             #[cfg(debug_assertions)]
+            // [upstream-bug: UB-bandwidth-002]
             TR_ASSERT!(new_parent.parent_ != (self as *mut Self));
 //|         auto& children = new_parent->children_;
             #[cfg(debug_assertions)]
             let children = &new_parent.children_;
 //|         TR_ASSERT(std::find(std::begin(children), std::end(children), this) == std::end(children)); // not already there
-            // [gap: stl find]
             #[cfg(debug_assertions)]
             TR_ASSERT!(!children.contains(&(self as *mut Self)));
 //| #endif
@@ -790,7 +796,8 @@ impl tr_bandwidth {
         for dir in [TR_UP, TR_DOWN].iter().copied() {
 //|         if (auto& bandwidth = band_[dir]; bandwidth.is_limited_)
 //|         {
-            { let bandwidth = &mut self.band_[dir.0 as usize]; if bandwidth.is_limited_ {
+            // [deviation: bandwidth.002]
+            { let bandwidth = &mut self.band_.get_mut()[dir.0 as usize]; if bandwidth.is_limited_ {
 //|             auto const next_pulse_speed = bandwidth.desired_speed_;
                 let next_pulse_speed = bandwidth.desired_speed_;
 //|             bandwidth.bytes_left_ = next_pulse_speed.base_quantity() * period_msec / 1000U;
@@ -834,17 +841,18 @@ impl tr_bandwidth {
 //|     // First phase of IO. Tries to distribute bandwidth fairly to keep faster
 //|     // peers from starving the others.
 //|     tr_logAddTrace(fmt::format("{} peers to go round-robin for {}", peers.size(), dir == TR_UP ? "upload" : "download"));
+        // [deviation: bandwidth.004]
         tr_logAddTrace!(bformat!("{} peers to go round-robin for {}", peers.len(), shim::B(if dir == TR_UP { sv!("upload") } else { sv!("download") })));
 //|
 //|     // Shuffle the peers so they all have equal chance to be first in line.
 //|     static thread_local auto urbg = tr_urbg<size_t>{};
-        // [gap: static thread_local urbg; a shared Global replaces the per-thread object]
-        static URBG: shim::Global<tr_urbg<usize>> = shim::Global::new(|| tr_urbg::<usize>::default());
+        // [deviation: bandwidth.003]
+        thread_local! {
+            static URBG: std::cell::RefCell<tr_urbg<usize>> = std::cell::RefCell::new(tr_urbg::<usize>::default());
+        }
 //|     std::shuffle(std::begin(peers), std::end(peers), urbg);
         // [gap: stl shuffle]
-        // SAFETY: phase_one runs on one thread at a time, as the upstream thread_local generator does
-        let urbg = unsafe { URBG.get() };
-        shim::shuffle(peers, urbg);
+        URBG.with(|urbg| shim::shuffle(peers, &mut *urbg.borrow_mut()));
 //|
 //|     // Give each peer `Increment` bandwidth bytes to use. Repeat this
 //|     // process until we run out of bandwidth and/or peers that can use it.
@@ -864,6 +872,7 @@ impl tr_bandwidth {
                 // SAFETY: each peer in the list is kept alive by refs in allocate for the whole call
                 let bytes_used = unsafe { (*peers[i]).flush(dir, Increment as usize) };
 //|             tr_logAddTrace(fmt::format("peer #{} of {} used {} bytes in this pass", i, n_unfinished, bytes_used));
+                // [deviation: bandwidth.005]
                 tr_logAddTrace!(bformat!("peer #{} of {} used {} bytes in this pass", i, n_unfinished, bytes_used));
 //|
 //|             if (bytes_used != Increment)
@@ -998,15 +1007,17 @@ impl tr_bandwidth {
 //|
 //|     if (band_[dir].is_limited_)
 //|     {
-        if self.band_[dir.0 as usize].is_limited_ {
+        // [deviation: bandwidth.002]
+        if self.band_.borrow()[dir.0 as usize].is_limited_ {
 //|         byte_count = std::min(byte_count, band_[dir].bytes_left_);
-            byte_count = if self.band_[dir.0 as usize].bytes_left_ < byte_count { self.band_[dir.0 as usize].bytes_left_ } else { byte_count };
+            byte_count = if self.band_.borrow()[dir.0 as usize].bytes_left_ < byte_count { self.band_.borrow()[dir.0 as usize].bytes_left_ } else { byte_count };
 //|     }
         }
 //|
 //|     if (parent_ != nullptr && band_[dir].honor_parent_limits_ && byte_count > 0U)
 //|     {
-        if !self.parent_.is_null() && self.band_[dir.0 as usize].honor_parent_limits_ && byte_count > 0 {
+        // [deviation: bandwidth.002]
+        if !self.parent_.is_null() && self.band_.borrow()[dir.0 as usize].honor_parent_limits_ && byte_count > 0 {
 //|         byte_count = parent_->clamp(dir, byte_count);
             // SAFETY: parent_ is non-null and outlives this child, which deparents itself when dropped
             byte_count = unsafe { (*self.parent_).clamp(dir, byte_count) };
@@ -1027,7 +1038,8 @@ impl tr_bandwidth {
         TR_ASSERT!(tr_isDirection(dir));
 //|
 //|     auto& band = band_[dir];
-        let band = &mut self.band_[dir.0 as usize];
+        // [deviation: bandwidth.002]
+        let band = &mut self.band_.get_mut()[dir.0 as usize];
 //|
 //|     if (is_piece_data)
 //|     {

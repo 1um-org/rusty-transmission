@@ -576,3 +576,30 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 - why-bug: the destructor (ip-cache.cc:165-168) takes the global locks before the source locks, so the two paths take the same locks in opposite order; a deadlock is possible in principle, confidence low (the destructor runs only when no owner remains).
 - translated-as: faithful behaviour
 - status: open
+
+## UB-bandwidth-001
+- upstream: libtransmission/bandwidth.cc:40 (get_speed)
+- rust: crates/libtransmission/src/bandwidth.rs   (anchor: `// [upstream-bug: UB-bandwidth-001]`)
+- kind: logic
+- what: the rate-window cutoff is computed as `now - interval_msec` on an unsigned value with no check that now is at least interval_msec.
+- why-bug: when now is smaller than the interval the subtraction wraps to a huge cutoff, so get_speed reads no history and reports 0; the result is only reachable with a small explicit now.
+- translated-as: faithful behaviour
+- status: open
+
+## UB-bandwidth-002
+- upstream: libtransmission/bandwidth.cc:134 (set_parent)
+- rust: crates/libtransmission/src/bandwidth.rs   (anchor: `// [upstream-bug: UB-bandwidth-002]`)
+- kind: logic
+- what: the cycle check in set_parent only rejects new_parent->parent_ == this, so a longer cycle (grandparent or deeper) is not detected.
+- why-bug: a deeper cycle in the bandwidth tree makes the parent walks in clamp and allocate loop without end.
+- translated-as: faithful behaviour
+- status: open
+
+## UB-inout-001
+- upstream: libtransmission/inout.cc:155
+- rust: crates/libtransmission/src/inout.rs (anchor: `// [upstream-bug: UB-inout-001]`, above the write_entire_buf and read_entire_buf calls)
+- kind: other
+- what: read_entire_buf and write_entire_buf return a bool that read_or_write_bytes discards (inout.cc:155, 160).
+- why-bug: tr_sys_file_read_at (file-posix.cc:682-695) returns false with no error when it transfers 0 bytes (error is set only on -1). A short transfer at EOF is therefore not reported, and the buffer keeps stale or uninitialised bytes.
+- translated-as: faithful behaviour
+- status: open (needs confirmation)

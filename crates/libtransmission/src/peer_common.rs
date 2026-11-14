@@ -1,5 +1,4 @@
 use crate::*;
-use std::ffi::c_void;
 //@ upstream: libtransmission/peer-common.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -27,6 +26,7 @@ use std::ffi::c_void;
 //|
 //| #include "libtransmission/transmission.h"
 use crate::transmission::*;
+use std::ffi::c_void;
 //|
 //| #include "libtransmission/bitfield.h"
 use crate::bitfield::*;
@@ -60,7 +60,7 @@ use crate::bandwidth::tr_bandwidth;
 //|     [[nodiscard]] constexpr static auto BlockEvent(tr_block_info const& block_info, tr_block_index_t block) noexcept
 //|     {
 impl tr_peer_event {
-    pub fn BlockEvent(block_info: &tr_block_info, block: tr_block_index_t) -> tr_peer_event {
+    fn BlockEvent(block_info: &tr_block_info, block: tr_block_index_t) -> tr_peer_event {
 //|         auto const loc = block_info.block_loc(block);
         let loc = block_info.block_loc(block);
 //|         auto event = tr_peer_event{};
@@ -444,12 +444,12 @@ pub type tr_peer_callback_generic = Option<fn(*mut tr_peer, &tr_peer_event, *mut
 pub type tr_peer__Speed = crate::values::Speed;
 //|
 //|     explicit tr_peer(tr_torrent const& tor);
-// [no-equivalent: constructor; definition in peer-mgr.cc]
+// [no-equivalent: member; definition in peer-mgr.cc]
 //|     virtual ~tr_peer() = default;
 // [no-equivalent: destructor is implicit]
 //|
 //|     [[nodiscard]] virtual Speed get_piece_speed(uint64_t now, tr_direction direction) const = 0;
-// [no-equivalent: pure virtual declaration; see trait tr_peer__virtual below]
+// [no-equivalent: pure virtual; implemented in tr_peerMsgs]
 //|
 //|     [[nodiscard]] bool has_piece(tr_piece_index_t piece) const noexcept
 //|     {
@@ -483,25 +483,25 @@ impl dyn tr_peer__virtual {
 }
 //|
 //|     [[nodiscard]] virtual std::string display_name() const = 0;
-// [no-equivalent: pure virtual declaration; see trait tr_peer__virtual below]
+// [no-equivalent: pure virtual; implemented in tr_peerMsgs]
 //|
 //|     [[nodiscard]] virtual tr_bitfield const& has() const noexcept = 0;
-// [no-equivalent: pure virtual declaration; see trait tr_peer__virtual below]
+// [no-equivalent: pure virtual; implemented in tr_peerMsgs]
 //|
 //|     // requests that have been made but haven't been fulfilled yet
 //|     [[nodiscard]] virtual size_t active_req_count(tr_direction) const noexcept = 0;
-// [no-equivalent: pure virtual declaration; see trait tr_peer__virtual below]
+// [no-equivalent: pure virtual; implemented in tr_peerMsgs]
 //|
 //|     virtual void request_blocks(tr_block_span_t const* block_spans, size_t n_spans) = 0;
-// [no-equivalent: pure virtual declaration; see trait tr_peer__virtual below]
+// [no-equivalent: pure virtual; implemented in tr_peerMsgs]
 //|
 //|     virtual void maybe_cancel_block_request(tr_block_index_t /*block*/)
-// [no-equivalent: virtual member with body; see trait tr_peer__virtual below]
+// [no-equivalent: trait member; body in trait tr_peer__virtual at class end]
 //|     {
 //|     }
 //|
 //|     virtual void ban() = 0;
-// [no-equivalent: pure virtual declaration; see trait tr_peer__virtual below]
+// [no-equivalent: pure virtual; implemented in tr_peerMsgs]
 //|
 //|     tr_session* const session;
 // [no-equivalent: field; see struct tr_peer below]
