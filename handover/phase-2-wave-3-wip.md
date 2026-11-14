@@ -56,7 +56,8 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 | RE3 | apply RULEBOOK 1.4 (D-064) | haiku/low | done 63655bb: 38/38, core 361 lines (125k) | RULEBOOK.md, docs/rulebook/ |
 | RF3a-1 | review-fix web.rs, web_test.rs | haiku/low | running | docs/phase2/w3-reviews/RF3a-1-applied.md |
 | SH2 | shim: SharedPtr from_box/deleter, CondvarAny, lock_raw, Promise/packaged_task, gtest DISABLED TEST_P #[ignore] + helper-thread EXPECT sink | haiku/low | done 5e404f6 + a7e5648 (address-preserving from_box, D-065) | docs/phase2/w3-build/SH2.md |
-| RF3a-2 | review-fix tr_buffer, ip_cache, subprocess(+posix), buffer/ip_cache/serializer/subprocess tests + SAFETY at MISSING sites in blocklist/tr_dht/tr_lpd/verify/watchdir_inotify | haiku/low | running | RF3a-2-applied.md |
+| RF3a-2 | review-fix tr_buffer, ip_cache, subprocess(+posix), buffer/ip_cache/serializer/subprocess tests + SAFETY at MISSING sites in blocklist/tr_dht/tr_lpd/verify/watchdir_inotify | haiku/low | done aa3deb1: 29 applied, 5 not applied, 5 already conforming; ci.sh exit 0; LA tests 28/28 (251k) | RF3a-2-applied.md |
+| VR3a-2 | verify RF3a-2 (+BFA changes in those files) | haiku/low | running | VR3a-2.md |
 | R01..R10 | reviews: R01 bandwidth, R02 blocklist, R03 peer_common+verify, R04 natpmp+port_forwarding, R05 session_thread+tr_utp, R06 tr_buffer+watchdir_base+generic, R07 watchdir+inotify, R08 tr_dht, R09 buffer/web/ip_cache tests, R10 watchdir/serializer tests | haiku/low | interrupted | docs/phase2/w3-reviews/Rxx.md |
 
 ## Sub-waves (D-062, OWNER directive)
