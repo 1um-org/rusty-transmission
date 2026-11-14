@@ -5,3 +5,7 @@ T12 transmission.h part 01,translator,haiku,low,776,181712,21,3.3,line-check OK 
 TT01 block_info_test+values_test+history_test+peer_msgs_test,test-translator,haiku,low,374,173702,23,3.6,line-check OK x4; 0 gaps,
 T08 lock_file+config_dir_lock,translator,haiku,low,193,168456,24,3.6,line-check OK x2; 1 gap ((void) cast),
 TT04 timer_test,test-translator,haiku,low,369,136778,23,3.7,line-check OK; 5 gaps; 2 compile devs (superseded by D-040),
+TT03 getopt_test+strbuf_test,test-translator,haiku,low,436,154705,22,3.8,line-check OK x2,
+T03 timer+utils_ev+timer_ev,translator,sonnet,low,370,143177,26,4.0,line-check OK x3; Q3 rule worked (unconfirmed by compile); 1 gap,
+T13 transmission.h part 02,translator,haiku,low,873,168711,28,4.3,line-check OK (assembled); 82 re-exports; eb3cc6b,
+TT02 file_piece_map_test,test-translator,haiku,low,445,158047,22,4.3,line-check OK; 4 gaps ([&] lambdas -> D-040; std::iota),

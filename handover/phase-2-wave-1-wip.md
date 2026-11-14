@@ -19,7 +19,7 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 | GS1 | `[gap:` sweep report | haiku/low | done c46cc99 (84 tags: 57 tag-only, 17 change, 10 B) | docs/phase2/gap-sweep.md |
 | T01 | version, history, lru_cache, observable | haiku/low | spawned | |
 | T02 | block_info, interned_string | haiku/low | spawned | |
-| T03 | timer, utils_ev, timer_ev | sonnet/low | spawned | |
+| T03 | timer, utils_ev, timer_ev | sonnet/low | done (3 commits; Q3 rule worked on paper) | |
 | T04 | file | haiku/low | spawned | |
 | T05/T06 | file_posix parts 01/02 | sonnet/low | spawned | parts/ |
 | T07 | file_capacity | haiku/low | spawned | |
@@ -27,10 +27,10 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 | T09 | platform | haiku/low | spawned | |
 | T10 | tr_getopt | haiku/low | spawned | |
 | T11 | file_piece_map | haiku/low | spawned | |
-| T12/T13 | transmission.h parts 01/02 | haiku/low | T12 done 0889290 (132 re-exports); T13 running | parts/ |
+| T12/T13 | transmission.h parts 01/02 | haiku/low | done 0889290, eb3cc6b; reassembled src/transmission.rs line-check OK (214 re-exports) | parts/ |
 | TT01 | block_info_test, values_test, history_test, peer_msgs_test | haiku/low | done (8ef3b18..024c4ac) | |
-| TT02 | file_piece_map_test | haiku/low | spawned | |
-| TT03 | getopt_test, strbuf_test | haiku/low | spawned | |
+| TT02 | file_piece_map_test | haiku/low | done 2fd1512 (lambdas: apply D-040 in LB) | |
+| TT03 | getopt_test, strbuf_test | haiku/low | done a88ac98, 81b27dc, 7265aae (uses i8 for c_char: build-fix must use std::ffi::c_char, arm64) | |
 | TT04 | timer_test | haiku/low | done f7b493d (apply D-040 in build-fix LB) | |
 | TT05 | utils_test, copy_test, config_dir_lock_test | haiku/low | spawned | |
 
@@ -43,4 +43,8 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 - TT01: nested typedef through alias of class template (`Speed::Units::X` → `Value__Units::<SpeedUnits>::X`); EXPECT_EQ mixed-width operands (cast actual side).
 - T08: `(void)` cast of a discarded result has no rule.
 - TT04: by-ref capture in stored std::function → D-040; evbase_unique_ptr ctor/null naming (R4.14).
+- TT03: `use crate::*;` does not bring `c_char` into scope (worker used `i8`, wrong on arm64); while-with-assignment-in-condition has no rule (`while { c = f(); c != X } {`).
+- T03: make_unique of a class with `Box<Self>` ctor (R4.14 vs R4.8) must not double-box; R4.5 trait at `};` leaves inline provided-method body lines without position (tagged); reopened namespace `N__2` needs `use super::N::*;` (§2.3); R4.7 drop-order wording; R4.13 deleter `Option<&mut T>` on opaque C handles awkward.
+- T13: R4.23 enum emission position/enumerator tags unstated; `tr_error*` inside fn-pointer types (worker used Option<&mut>, R4.13 says raw); R4.8 "upstream default-constructs" not checkable from a header.
+- TT02: std::iota / std::fill on vectors missing from R4.15; [&] lambdas → D-040.
 - GS1: 9 distinct class-B gaps (docs/phase2/gap-sweep.md).
