@@ -1,0 +1,18 @@
+# CI (D-011): all steps run inside the dev container via scripts/ci.sh.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (with upstream submodule)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Run CI
+        run: scripts/ci.sh

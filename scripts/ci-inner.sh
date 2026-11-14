@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# CI steps (D-011). Runs inside the dev container with the repo at /w.
+# Invoked by scripts/ci.sh via scripts/dev.sh; do not run on the host.
+set -euo pipefail
+cd /w
+
+target="${CARGO_TARGET_DIR:-/w/target/linux}"
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}"
+
+step() {
+  echo
+  echo "==> $*"
+}
+
+step "[a] cargo fmt --all --check"
+cargo fmt --all --check
+
+step "[b] cargo build --workspace --all-targets"
+cargo build --workspace --all-targets
+
+step "[c] cargo clippy --workspace --all-targets -- -D warnings"
+cargo clippy --workspace --all-targets -- -D warnings
+
+step "[d] cargo test --workspace"
+cargo test --workspace
+
+step "[e] line-check (D-005, D-015)"
+line_check="$target/debug/line-check"
+cargo build -p line-check
+
+# Translated files: any .rs under crates/ or tools/ with an '//@ upstream:' marker,
+# excluding the checker's own samples and any target/ directory.
+mapfile -t translated < <(
+  find crates tools \( -path tools/line-check/samples -o -name target \) -prune -o -name '*.rs' -print \
+    | sort \
+    | while IFS= read -r f; do
+        if grep -qE '^[[:space:]]*//@ upstream:' "$f"; then
+          echo "$f"
+        fi
+      done
+)
+
+if [ "${#translated[@]}" -eq 0 ]; then
+  echo "line-check: no translated files yet"
+else
+  echo "line-check: ${#translated[@]} translated file(s)"
+  "$line_check" --upstream upstream "${translated[@]}"
+fi
+
+# Self-test: the checker must accept a faithful copy and reject an altered one.
+"$line_check" --upstream upstream tools/line-check/samples/good.rs
+echo "line-check self-test: good.rs passes"
+
+rc=0
+"$line_check" --upstream upstream tools/line-check/samples/altered.rs || rc=$?
+if [ "$rc" -ne 1 ]; then
+  echo "line-check self-test: altered.rs expected exit 1, got $rc" >&2
+  exit 1
+fi
+echo "line-check self-test: altered.rs fails with exit 1 (expected)"
+
+echo
+echo "CI PASSED"
