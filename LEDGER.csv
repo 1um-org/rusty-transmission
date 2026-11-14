@@ -41,8 +41,8 @@ libtransmission/file-piece-map.h,header,crates/libtransmission/src/file_piece_ma
 libtransmission/file-posix.cc,source,crates/libtransmission/src/file_posix.rs,1188,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,"yes (copy-test, utils-test, config-dir-lock-test)",yes,"POSIX implementation of file.h; Windows counterpart out of scope; split 2 parts, reassembled (D-036, D-051)"
 libtransmission/file.cc,source,crates/libtransmission/src/file.rs,46,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,"yes (copy-test, utils-test, config-dir-lock-test)",yes,source section after header section in same .rs (D-005)
 libtransmission/file.h,header,crates/libtransmission/src/file.rs,558,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,"yes (copy-test, utils-test, config-dir-lock-test)",yes,
-libtransmission/handshake.cc,source,crates/libtransmission/src/handshake.rs,883,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,3,P2W4,yes,yes,yes,n/a,yes,source section after header section in same .rs (D-005)
-libtransmission/handshake.h,header,crates/libtransmission/src/handshake.rs,352,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,3,P2W4,yes,yes,yes,n/a,yes,
+libtransmission/handshake.cc,source,crates/libtransmission/src/handshake.rs,883,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,2,P2W4,yes,yes,yes,n/a,yes,source section after header section in same .rs (D-005)
+libtransmission/handshake.h,header,crates/libtransmission/src/handshake.rs,352,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,P2W4,yes,yes,yes,n/a,yes,
 libtransmission/history.h,header,crates/libtransmission/src/history.rs,69,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,yes (history-test),yes,
 libtransmission/inout.cc,source,crates/libtransmission/src/inout.rs,275,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,n/a,yes,source section after header section in same .rs (D-005)
 libtransmission/inout.h,header,crates/libtransmission/src/inout.rs,43,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,n/a,yes,
