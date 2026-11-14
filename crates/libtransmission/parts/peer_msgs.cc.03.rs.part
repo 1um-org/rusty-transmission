@@ -1,0 +1,626 @@
+// Element glue for the variadic protocol_send_message (R4.6): the overloads of the helpers
+// below are methods of tr_peerMsgsImpl__Arg. The tuple glue is tr_peerMsgsImpl__Args, after the namespace.
+pub trait tr_peerMsgsImpl__Arg {
+    fn get_param_length(&self) -> usize;
+    fn add_param(&self, buffer: &mut MessageWriter);
+    fn log_param(&self) -> Vec<u8>;
+}
+//| namespace protocol_send_message_helpers
+//| {
+pub mod protocol_send_message_helpers {
+    use super::*;
+//| [[nodiscard]] constexpr auto get_param_length(uint8_t param) noexcept
+//| {
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//|     return sizeof(param);
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//| }
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//|
+//| [[nodiscard]] constexpr auto get_param_length(uint16_t param) noexcept
+//| {
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//|     return sizeof(param);
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//| }
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//|
+//| [[nodiscard]] constexpr auto get_param_length(uint32_t param) noexcept
+//| {
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//|     return sizeof(param);
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//| }
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//|
+//| template<typename T>
+//| [[nodiscard]] TR_CONSTEXPR20 auto get_param_length(T const& param) noexcept
+//| {
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//|     return std::size(param);
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//| }
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//|
+//| // ---
+//|
+//| void add_param(MessageWriter& buffer, uint8_t param) noexcept
+//| {
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//|     buffer.add_uint8(param);
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//| }
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//|
+//| void add_param(MessageWriter& buffer, uint16_t param) noexcept
+//| {
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//|     buffer.add_uint16(param);
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//| }
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//|
+//| void add_param(MessageWriter& buffer, uint32_t param) noexcept
+//| {
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//|     buffer.add_uint32(param);
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//| }
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//|
+//| template<typename T>
+//| void add_param(MessageWriter& buffer, T const& param) noexcept
+//| {
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//|     buffer.add(param);
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//| }
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//|
+//| // ---
+//|
+//| [[nodiscard]] std::string log_param(uint8_t param)
+//| {
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//|     return fmt::format(" {:d}", static_cast<int>(param));
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//| }
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//|
+//| [[nodiscard]] std::string log_param(uint16_t param)
+//| {
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//|     return fmt::format(" {:d}", static_cast<int>(param));
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//| }
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//|
+//| [[nodiscard]] std::string log_param(uint32_t param)
+//| {
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//|     return fmt::format(" {:d}", static_cast<int>(param));
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//| }
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//|
+//| template<typename T>
+//| [[nodiscard]] std::string log_param(T const& /*unused*/)
+//| {
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//|     return " []";
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//| }
+// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+//|
+//| template<typename... Args>
+//| [[nodiscard]] std::string build_log_message(uint8_t type, Args const&... args)
+//| {
+    pub fn build_log_message<Args: tr_peerMsgsImpl__Args>(r#type: u8, args: &Args) -> Vec<u8> {
+//|     auto text = fmt::format("sending '{:s}'", BtPeerMsgs::debug_name(type));
+        let mut text = bformat!("sending '{}'", shim::B(BtPeerMsgs::debug_name(r#type)));
+//|     (text.append(log_param(args)), ...);
+        args.log_params(&mut text);
+//|     return text;
+        return text;
+//| }
+    }
+//|
+//| template<typename... Args>
+//| size_t build_peer_message(MessageWriter& out, uint8_t type, Args const&... args)
+//| {
+    pub fn build_peer_message<Args: tr_peerMsgsImpl__Args>(out: &mut MessageWriter, r#type: u8, args: &Args) -> usize {
+//|     auto msg_len = sizeof(type);
+        let mut msg_len: usize = std::mem::size_of::<u8>();
+//|     ((msg_len += get_param_length(args)), ...);
+        msg_len += args.get_param_lengths();
+//|     out.add_uint32(msg_len);
+        out.add_uint32(msg_len as u32);
+//|     out.add_uint8(type);
+        out.add_uint8(r#type);
+//|     (add_param(out, args), ...);
+        args.add_params(out);
+//|
+//|     return msg_len;
+        return msg_len;
+//| }
+    }
+//| } // namespace protocol_send_message_helpers
+}
+//|
+
+// Tuple glue (R4.6): protocol_send_message takes its variadic arguments as one tuple.
+pub trait tr_peerMsgsImpl__Args {
+    fn get_param_lengths(&self) -> usize;
+    fn add_params(&self, buffer: &mut MessageWriter);
+    fn log_params(&self, text: &mut Vec<u8>);
+}
+macro_rules! tr_peerMsgsImpl__Args_impl {
+    ($($T:ident $idx:tt),*) => {
+        impl<$($T: tr_peerMsgsImpl__Arg),*> tr_peerMsgsImpl__Args for ($($T,)*) {
+            fn get_param_lengths(&self) -> usize {
+                0 $(+ self.$idx.get_param_length())*
+            }
+            fn add_params(&self, buffer: &mut MessageWriter) {
+                $(self.$idx.add_param(buffer);)*
+            }
+            fn log_params(&self, text: &mut Vec<u8>) {
+                $(text.extend(self.$idx.log_param());)*
+            }
+        }
+    };
+}
+tr_peerMsgsImpl__Args_impl!();
+tr_peerMsgsImpl__Args_impl!(A 0);
+tr_peerMsgsImpl__Args_impl!(A 0, B 1);
+tr_peerMsgsImpl__Args_impl!(A 0, B 1, C 2);
+tr_peerMsgsImpl__Args_impl!(A 0, B 1, C 2, D 3);
+
+// Element glue impls: the overloads of get_param_length, add_param and log_param.
+impl tr_peerMsgsImpl__Arg for u8 {
+    fn get_param_length(&self) -> usize {
+        std::mem::size_of::<u8>()
+    }
+    fn add_param(&self, buffer: &mut MessageWriter) {
+        buffer.add_uint8(*self);
+    }
+    fn log_param(&self) -> Vec<u8> {
+        bformat!(" {}", *self as i32)
+    }
+}
+impl tr_peerMsgsImpl__Arg for u16 {
+    fn get_param_length(&self) -> usize {
+        std::mem::size_of::<u16>()
+    }
+    fn add_param(&self, buffer: &mut MessageWriter) {
+        buffer.add_uint16(*self);
+    }
+    fn log_param(&self) -> Vec<u8> {
+        bformat!(" {}", *self as i32)
+    }
+}
+impl tr_peerMsgsImpl__Arg for u32 {
+    fn get_param_length(&self) -> usize {
+        std::mem::size_of::<u32>()
+    }
+    fn add_param(&self, buffer: &mut MessageWriter) {
+        buffer.add_uint32(*self);
+    }
+    fn log_param(&self) -> Vec<u8> {
+        bformat!(" {}", *self as i32)
+    }
+}
+// Container overload (T const&): byte containers such as a bitfield or a bencoded payload.
+impl tr_peerMsgsImpl__Arg for Vec<u8> {
+    fn get_param_length(&self) -> usize {
+        self.len()
+    }
+    fn add_param(&self, buffer: &mut MessageWriter) {
+        buffer.add(self.as_ptr() as *const c_void, self.len());
+    }
+    fn log_param(&self) -> Vec<u8> {
+        b" []".to_vec()
+    }
+}
+
+//| template<typename... Args>
+//| size_t tr_peerMsgsImpl::protocol_send_message(uint8_t type, Args const&... args) const
+//| {
+impl tr_peerMsgsImpl {
+    pub fn protocol_send_message<Args: tr_peerMsgsImpl__Args>(&self, r#type: u8, args: Args) -> usize {
+//|     using namespace protocol_send_message_helpers;
+// [no-equivalent: using-directive]
+//|
+//|     logtrace(this, build_log_message(type, args...));
+        logtrace!(self, protocol_send_message_helpers::build_log_message(r#type, &args));
+//|
+//|     auto out = MessageBuffer{};
+        let mut out = MessageBuffer::default();
+//|     [[maybe_unused]] auto const msg_len = build_peer_message(out, type, args...);
+        let msg_len = protocol_send_message_helpers::build_peer_message(&mut out, r#type, &args);
+//|     TR_ASSERT(is_message_length_correct(tor_, type, msg_len));
+        TR_ASSERT!(is_message_length_correct(unsafe { &*self.tor_ }, r#type, msg_len as u32));
+//|     auto const n_bytes_added = std::size(out);
+        let n_bytes_added = out.size();
+//|     io_->write(out, type == BtPeerMsgs::Piece);
+        unsafe { &mut *self.io_.get() }.write(&mut out, r#type == BtPeerMsgs::Piece);
+//|     return n_bytes_added;
+        return n_bytes_added;
+//| }
+    }
+}
+//|
+//| void tr_peerMsgsImpl::protocol_send_bitfield()
+//| {
+impl tr_peerMsgsImpl {
+    pub fn protocol_send_bitfield(&self) {
+//|     bool const fext = io_->supports_fext();
+        let fext = unsafe { &*self.io_.get() }.supports_fext();
+//|
+//|     if (fext && tor_.has_all())
+//|     {
+        let tor = unsafe { &*self.tor_ };
+        if fext && tor.has_all() {
+//|         protocol_send_message(BtPeerMsgs::FextHaveAll);
+            self.protocol_send_message(BtPeerMsgs::FextHaveAll, ());
+//|     }
+//|     else if (fext && tor_.has_none())
+//|     {
+        } else if fext && tor.has_none() {
+//|         protocol_send_message(BtPeerMsgs::FextHaveNone);
+            self.protocol_send_message(BtPeerMsgs::FextHaveNone, ());
+//|     }
+//|     else if (!tor_.has_none())
+//|     {
+        } else if !tor.has_none() {
+//|         // https://www.bittorrent.org/beps/bep_0003.html#peer-messages
+//|         // Downloaders which don't have anything yet may skip the 'bitfield' message.
+//|         protocol_send_message(BtPeerMsgs::Bitfield, tor_.create_piece_bitfield());
+            self.protocol_send_message(BtPeerMsgs::Bitfield, (tor.create_piece_bitfield(),));
+//|     }
+        }
+//| }
+    }
+}
+//|
+//| size_t tr_peerMsgsImpl::protocol_send_keepalive() const
+//| {
+impl tr_peerMsgsImpl {
+    pub fn protocol_send_keepalive(&self) -> usize {
+//|     logtrace(this, "sending 'keepalive'");
+        logtrace!(self, b"sending 'keepalive'".to_vec());
+//|
+//|     auto out = MessageBuffer{};
+        let mut out = MessageBuffer::default();
+//|     out.add_uint32(0);
+        out.add_uint32(0);
+//|
+//|     auto const n_bytes_added = std::size(out);
+        let n_bytes_added = out.size();
+//|     io_->write(out, false);
+        unsafe { &mut *self.io_.get() }.write(&mut out, false);
+//|     return n_bytes_added;
+        return n_bytes_added;
+//| }
+    }
+}
+//|
+//| // ---
+//|
+//| void tr_peerMsgsImpl::parse_ltep(MessageReader& payload)
+//| {
+impl tr_peerMsgsImpl {
+    pub fn parse_ltep(&mut self, payload: &mut MessageReader) {
+//|     TR_ASSERT(!std::empty(payload));
+        TR_ASSERT!(payload.size() != 0);
+//|
+//|     auto const ltep_msgid = payload.to_uint8();
+        let ltep_msgid = payload.to_uint8();
+//|
+//|     if (ltep_msgid == LtepMessages::Handshake)
+//|     {
+        if ltep_msgid == LtepMessages::Handshake {
+//|         parse_ltep_handshake(payload);
+            self.parse_ltep_handshake(payload);
+//|
+//|         // The peer most likely supports LTEP, so send our LTEP handshake in
+//|         // case we haven't yet. Usually we would have sent our LTEP handshake
+//|         // by this point, unless the peer didn't set the "extended" bit (20)
+//|         // in the reserved bytes of the BT handshake.
+//|         send_ltep_handshake();
+            self.send_ltep_handshake();
+//|
+//|         if (can_send_ut_pex())
+//|         {
+            if self.can_send_ut_pex() {
+//|             pex_timer_ = session->timerMaker().create([this]() { send_ut_pex(); });
+                let this_ptr: *mut tr_peerMsgsImpl = self;
+                self.pex_timer_ = unsafe { (*self.base.base.session).timerMaker() }
+                    .create__2(Box::new(move || unsafe { (*this_ptr).send_ut_pex() }));
+//|             pex_timer_->start_repeating(SendPexInterval);
+                self.pex_timer_.as_mut().unwrap().start_repeating(Self::SendPexInterval.into());
+//|             send_ut_pex();
+                self.send_ut_pex();
+//|         }
+            }
+//|     }
+//|     else if (ltep_msgid == UT_PEX_ID)
+//|     {
+        } else if ltep_msgid == UT_PEX_ID {
+//|         parse_ut_pex(payload);
+            self.parse_ut_pex(payload);
+//|     }
+//|     else if (ltep_msgid == UT_METADATA_ID)
+//|     {
+        } else if ltep_msgid == UT_METADATA_ID {
+//|         parse_ut_metadata(payload);
+            self.parse_ut_metadata(payload);
+//|     }
+//|     else
+//|     {
+        } else {
+//|         logtrace(this, fmt::format("skipping unknown ltep message ({:d})", static_cast<int>(ltep_msgid)));
+            logtrace!(self, bformat!("skipping unknown ltep message ({})", ltep_msgid as i32));
+//|     }
+        }
+//| }
+    }
+}
+//|
+//| void tr_peerMsgsImpl::parse_ut_pex(MessageReader& payload)
+//| {
+impl tr_peerMsgsImpl {
+    pub fn parse_ut_pex(&mut self, payload: &mut MessageReader) {
+//|     if (!tor_.allows_pex())
+//|     {
+        if !unsafe { &*self.tor_ }.allows_pex() {
+//|         if (tor_.is_private())
+//|         {
+            if unsafe { &*self.tor_ }.is_private() {
+//|             logwarn(this, "got ut pex in private torrent, rejecting");
+                logwarn!(self, b"got ut pex in private torrent, rejecting".to_vec());
+//|         }
+            }
+//|         return;
+            return;
+//|     }
+        }
+//|
+//|     if (auto var = tr_variant_serde::benc().inplace().parse(payload.to_string_view()); var)
+//|     {
+        if let Some(mut var) = tr_variant_serde::benc().inplace().parse(payload.to_string_view()) {
+//|         logtrace(this, "got ut pex");
+            logtrace!(self, b"got ut pex".to_vec());
+//|
+//|         uint8_t const* added = nullptr;
+            let mut added: *const u8 = std::ptr::null();
+//|         auto added_len = size_t{};
+            let mut added_len: usize = 0;
+//|         if (tr_variantDictFindRaw(&*var, TR_KEY_added, &added, &added_len))
+//|         {
+            if tr_variantDictFindRaw(Some(&mut var), TR_KEY_added, &mut added, &mut added_len) {
+//|             uint8_t const* added_f = nullptr;
+                let mut added_f: *const u8 = std::ptr::null();
+//|             auto added_f_len = size_t{};
+                let mut added_f_len: usize = 0;
+//|             if (!tr_variantDictFindRaw(&*var, TR_KEY_added_f, &added_f, &added_f_len))
+//|             {
+                if !tr_variantDictFindRaw(Some(&mut var), TR_KEY_added_f, &mut added_f, &mut added_f_len) {
+//|                 added_f_len = 0;
+                    added_f_len = 0;
+//|                 added_f = nullptr;
+                    added_f = std::ptr::null();
+//|             }
+                }
+//|
+//|             auto pex = tr_pex::from_compact_ipv4(added, added_len, added_f, added_f_len);
+                let mut pex = tr_pex::from_compact_ipv4(added as *const c_void, added_len, added_f as *const c_void, added_f_len);
+//|             pex.resize(std::min(MaxPexPeerCount, std::size(pex)));
+                pex.truncate(MaxPexPeerCount.min(pex.len()));
+//|             tr_peerMgrAddPex(&tor_, TR_PEER_FROM_PEX, std::data(pex), std::size(pex));
+                tr_peerMgrAddPex(self.tor_, TR_PEER_FROM_PEX, pex.as_ptr(), pex.len());
+//|         }
+            }
+//|
+//|         if (tr_variantDictFindRaw(&*var, TR_KEY_added6, &added, &added_len))
+//|         {
+            if tr_variantDictFindRaw(Some(&mut var), TR_KEY_added6, &mut added, &mut added_len) {
+//|             uint8_t const* added_f = nullptr;
+                let mut added_f: *const u8 = std::ptr::null();
+//|             auto added_f_len = size_t{};
+                let mut added_f_len: usize = 0;
+//|             if (!tr_variantDictFindRaw(&*var, TR_KEY_added6_f, &added_f, &added_f_len))
+//|             {
+                if !tr_variantDictFindRaw(Some(&mut var), TR_KEY_added6_f, &mut added_f, &mut added_f_len) {
+//|                 added_f_len = 0;
+                    added_f_len = 0;
+//|                 added_f = nullptr;
+                    added_f = std::ptr::null();
+//|             }
+                }
+//|
+//|             auto pex = tr_pex::from_compact_ipv6(added, added_len, added_f, added_f_len);
+                let mut pex = tr_pex::from_compact_ipv6(added as *const c_void, added_len, added_f as *const c_void, added_f_len);
+//|             pex.resize(std::min(MaxPexPeerCount, std::size(pex)));
+                pex.truncate(MaxPexPeerCount.min(pex.len()));
+//|             tr_peerMgrAddPex(&tor_, TR_PEER_FROM_PEX, std::data(pex), std::size(pex));
+                tr_peerMgrAddPex(self.tor_, TR_PEER_FROM_PEX, pex.as_ptr(), pex.len());
+//|         }
+            }
+//|     }
+        }
+//| }
+    }
+}
+//|
+//| void tr_peerMsgsImpl::send_ut_pex()
+//| {
+impl tr_peerMsgsImpl {
+    pub fn send_ut_pex(&mut self) {
+//|     if (!can_send_ut_pex())
+//|     {
+        if !self.can_send_ut_pex() {
+//|         return;
+            return;
+//|     }
+        }
+//|
+//|     static auto constexpr MaxPexAdded = size_t{ 50U };
+        const MaxPexAdded: usize = 50;
+//|     static auto constexpr MaxPexDropped = size_t{ 50U };
+        const MaxPexDropped: usize = 50;
+//|
+//|     auto map = tr_variant::Map{ 4U };
+        let mut map = tr_variant__Map::new__2(4);
+//|     auto tmpbuf = small::vector<std::byte, std::max(MaxPexAdded, MaxPexDropped) * tr_socket_address::CompactSockAddrMaxBytes>{};
+        // [deviation: peer_msgs.150]
+        let mut tmpbuf: Vec<u8> = Vec::with_capacity(std::cmp::max(MaxPexAdded, MaxPexDropped) * tr_socket_address::CompactSockAddrMaxBytes as usize);
+//|     for (uint8_t i = 0; i < NUM_TR_AF_INET_TYPES; ++i)
+//|     {
+        { let mut i: u8 = 0; while i < NUM_TR_AF_INET_TYPES.0 {
+            'cont: {
+//|         static auto constexpr AddedMap = std::array{ TR_KEY_added, TR_KEY_added6 };
+            const AddedMap: [tr_quark; 2] = [TR_KEY_added, TR_KEY_added6];
+//|         static auto constexpr AddedFMap = std::array{ TR_KEY_added_f, TR_KEY_added6_f };
+            const AddedFMap: [tr_quark; 2] = [TR_KEY_added_f, TR_KEY_added6_f];
+//|         static auto constexpr DroppedMap = std::array{ TR_KEY_dropped, TR_KEY_dropped6 };
+            const DroppedMap: [tr_quark; 2] = [TR_KEY_dropped, TR_KEY_dropped6];
+//|         auto const ip_type = static_cast<tr_address_type>(i);
+            let ip_type = tr_address_type(i);
+//|
+//|         auto& old_pex = pex_[i];
+//|         auto new_pex = tr_peerMgrGetPeers(&tor_, ip_type, TR_PEERS_CONNECTED, MaxPexPeerCount);
+            let mut new_pex = tr_peerMgrGetPeers(self.tor_ as *const tr_torrent, ip_type.0, TR_PEERS_CONNECTED, MaxPexPeerCount);
+//|         auto added = std::vector<tr_pex>{};
+            let mut added: Vec<tr_pex> = Vec::new();
+//|         added.reserve(std::size(new_pex));
+            added.reserve(new_pex.len());
+//|         std::set_difference(
+//|             std::begin(new_pex),
+//|             std::end(new_pex),
+//|             std::begin(old_pex),
+//|             std::end(old_pex),
+//|             std::back_inserter(added));
+// [gap: std::set_difference has no shim function; called as shim::set_difference over slices]
+            shim::set_difference(&new_pex[..], &self.pex_[i as usize][..], shim::back_inserter(&mut added));
+//|         auto dropped = std::vector<tr_pex>{};
+            let mut dropped: Vec<tr_pex> = Vec::new();
+//|         dropped.reserve(std::size(old_pex));
+            dropped.reserve(self.pex_[i as usize].len());
+//|         std::set_difference(
+//|             std::begin(old_pex),
+//|             std::end(old_pex),
+//|             std::begin(new_pex),
+//|             std::end(new_pex),
+//|             std::back_inserter(dropped));
+// [gap: std::set_difference has no shim function; called as shim::set_difference over slices]
+            shim::set_difference(&self.pex_[i as usize][..], &new_pex[..], shim::back_inserter(&mut dropped));
+//|
+//|         // Some peers give us error messages if we send
+//|         // more than this many peers in a single pex message.
+//|         // https://wiki.theory.org/BitTorrentPeerExchangeConventions
+//|         added.resize(std::min(std::size(added), MaxPexAdded));
+            added.truncate(MaxPexAdded.min(added.len()));
+//|         dropped.resize(std::min(std::size(dropped), MaxPexDropped));
+            dropped.truncate(MaxPexDropped.min(dropped.len()));
+//|
+//|         logtrace(
+//|             this,
+//|             fmt::format(
+//|                 "pex: old {:s} peer count {:d}, new peer count {:d}, added {:d}, dropped {:d}",
+//|                 tr_ip_protocol_to_sv(ip_type),
+//|                 std::size(old_pex),
+//|                 std::size(new_pex),
+//|                 std::size(added),
+//|                 std::size(dropped)));
+            logtrace!(
+                self,
+                bformat!(
+                    "pex: old {} peer count {}, new peer count {}, added {}, dropped {}",
+                    shim::B(&tr_ip_protocol_to_sv(ip_type)),
+                    self.pex_[i as usize].len(),
+                    new_pex.len(),
+                    added.len(),
+                    dropped.len()
+                )
+            );
+//|
+//|         // if there's nothing to send, then we're done
+//|         if (std::empty(added) && std::empty(dropped))
+//|         {
+//|             continue;
+//|         }
+            if added.is_empty() && dropped.is_empty() {
+                break 'cont;
+            }
+//|
+//|         // update msgs
+//|         std::swap(old_pex, new_pex);
+            std::mem::swap(&mut self.pex_[i as usize], &mut new_pex);
+//|
+//|         // build the pex payload
+//|         if (!std::empty(added))
+//|         {
+            if !added.is_empty() {
+//|             // "added"
+//|             tmpbuf.clear();
+                tmpbuf.clear();
+//|             tmpbuf.reserve(std::size(added) * tr_socket_address::CompactSockAddrBytes[i]);
+                tmpbuf.reserve(added.len() * tr_socket_address::CompactSockAddrBytes[i as usize] as usize);
+//|             tr_pex::to_compact(std::back_inserter(tmpbuf), std::data(added), std::size(added));
+                tr_pex::to_compact__2(shim::back_inserter(&mut tmpbuf), added.as_ptr(), added.len());
+//|             TR_ASSERT(std::size(tmpbuf) == std::size(added) * tr_socket_address::CompactSockAddrBytes[i]);
+                TR_ASSERT!(tmpbuf.len() == added.len() * tr_socket_address::CompactSockAddrBytes[i as usize] as usize);
+//|             map.try_emplace(AddedMap[i], std::string_view{ reinterpret_cast<char*>(std::data(tmpbuf)), std::size(tmpbuf) });
+                map.try_emplace(AddedMap[i as usize], &tmpbuf[..]);
+//|
+//|             // "added.f"
+//|             tmpbuf.resize(std::size(added));
+                tmpbuf.resize(added.len(), 0);
+//|             auto* begin = std::data(tmpbuf);
+                let begin: usize = 0;
+//|             auto* walk = begin;
+                let mut walk: usize = begin;
+//|             for (auto const& p : added)
+//|             {
+                for p in added.iter() {
+//|                 *walk++ = std::byte{ p.flags };
+                    tmpbuf[walk] = p.flags;
+                    walk += 1;
+//|             }
+                }
+//|
+//|             auto const f_len = static_cast<size_t>(walk - begin);
+                let f_len = walk - begin;
+//|             TR_ASSERT(f_len == std::size(added));
+                TR_ASSERT!(f_len == added.len());
+//|             map.try_emplace(AddedFMap[i], std::string_view{ reinterpret_cast<char*>(begin), f_len });
+                map.try_emplace(AddedFMap[i as usize], &tmpbuf[begin..begin + f_len]);
+//|         }
+            }
+//|
+//|         if (!std::empty(dropped))
+//|         {
+            if !dropped.is_empty() {
+//|             // "dropped"
+//|             tmpbuf.clear();
+                tmpbuf.clear();
+//|             tmpbuf.reserve(std::size(dropped) * tr_socket_address::CompactSockAddrBytes[i]);
+                tmpbuf.reserve(dropped.len() * tr_socket_address::CompactSockAddrBytes[i as usize] as usize);
+//|             tr_pex::to_compact(std::back_inserter(tmpbuf), std::data(dropped), std::size(dropped));
+                tr_pex::to_compact__2(shim::back_inserter(&mut tmpbuf), dropped.as_ptr(), dropped.len());
+//|             TR_ASSERT(std::size(tmpbuf) == std::size(dropped) * tr_socket_address::CompactSockAddrBytes[i]);
+                TR_ASSERT!(tmpbuf.len() == dropped.len() * tr_socket_address::CompactSockAddrBytes[i as usize] as usize);
+//|             map.try_emplace(DroppedMap[i], std::string_view{ reinterpret_cast<char*>(std::data(tmpbuf)), std::size(tmpbuf) });
+                map.try_emplace(DroppedMap[i as usize], &tmpbuf[..]);
+//|         }
+            }
+//|     }
+            }
+            i += 1; } }
+//|
+//|     protocol_send_message(BtPeerMsgs::Ltep, ut_pex_id_, tr_variant_serde::benc().to_string(tr_variant{ std::move(map) }));
+        self.protocol_send_message(BtPeerMsgs::Ltep, (self.ut_pex_id_, tr_variant_serde::benc().to_string(&tr_variant::new__2(map))));
+//| }
+    }
+}
+//|
