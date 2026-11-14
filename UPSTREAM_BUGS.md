@@ -341,3 +341,71 @@ CORRECTION UB-variant_benc-001 | translated-as: panics (write_real asserts that 
 - why-bug: If lowercasing changes the byte length of a character before the registrable domain, the offset points at the wrong position in `host`, so the site name is cut at the wrong place. The offset should be taken in the same buffer it is applied to.
 - translated-as: faithful behaviour
 - status: open
+
+## UB-makemeta-001
+
+- upstream: libtransmission/makemeta.cc:205 (blocking_make_checksums, inner read loop at lines 200-205)
+
+- rust: crates/libtransmission/src/makemeta.rs   (anchor: `// [upstream-bug: UB-makemeta-001]`)
+
+- kind: logic
+
+- what: the inner loop calls tr_sys_file_read and ignores its result; n_read stays 0 on a read error or at end of file, so left_in_piece and off never advance and the loop repeats the same read.
+
+- why-bug: a file that is shorter on disk than the size recorded when the torrent was scanned (or that becomes unreadable) makes the checksum worker spin forever instead of reporting an error.
+
+- translated-as: faithful behaviour (the loop and the ignored result are kept as upstream)
+
+- status: open
+
+## UB-makemeta-002
+
+- upstream: libtransmission/makemeta.cc:108 (walkTree, files.emplace), with the comparison at makemeta.cc:53-55
+
+- rust: crates/libtransmission/src/makemeta.rs   (anchor: `// [upstream-bug: UB-makemeta-002]`)
+
+- kind: logic
+
+- what: TorrentFile orders by the lowercase name only, and std::set keeps one element per equivalent key, so two files in one folder whose names differ only by case collide and the later one is silently dropped from the torrent.
+
+- why-bug: the torrent silently loses a file; the comparison should separate names that differ in case, or the collision should be reported.
+
+- translated-as: faithful behaviour (BTreeSet keeps the first inserted element, as std::set::emplace does)
+
+- status: open
+
+## UB-clients-001
+- upstream: libtransmission/clients.cc:142
+- rust: crates/libtransmission/src/clients.rs   (anchor: `// [upstream-bug: UB-clients-001]`)
+- kind: ub-memory
+- what: `decodeShad0wClient` takes nine bytes from `in` with `std::string_view{ std::data(in), 9 }` without checking that `in` has nine bytes.
+- why-bug: if `in` is shorter, the view reads past the end of the caller's data. The only caller passes the 20-byte peer id, so this is latent.
+- translated-as: panics (`&in[..9]` panics on a shorter slice)
+- status: open
+
+## UB-clients-002
+- upstream: libtransmission/clients.cc:165
+- rust: crates/libtransmission/src/clients.rs   (anchor: `// [upstream-bug: UB-clients-002]`)
+- kind: ub-memory
+- what: `switch (peer_id.front())` reads the first byte of a view that is empty when all nine bytes of the id are '-' (the trailing-dash loop empties it).
+- why-bug: `front()` on an empty `std::string_view` is undefined behaviour. It reads `data()[0]`, which is still inside the peer id.
+- translated-as: faithful behaviour (the Rust `match` reads `in[0]`, the byte that `data()[0]` names, so typical builds give the same result)
+- status: open
+
+## UB-clients-003
+- upstream: libtransmission/clients.cc:231
+- rust: crates/libtransmission/src/clients.rs   (anchor: `// [upstream-bug: UB-clients-003]`)
+- kind: ub-memory
+- what: `decodeBitCometClient` checks only the first four bytes of the view, then reads bytes 4 and 5 and the four bytes at offset 6.
+- why-bug: a view of length 4 to 9 makes these reads go past the end of the view. The only caller passes 20 bytes, so this is latent.
+- translated-as: panics (indexing and slicing past the end of the view)
+- status: open
+
+## UB-clients-004
+- upstream: libtransmission/clients.cc:641
+- rust: crates/libtransmission/src/clients.rs   (anchor: `// [upstream-bug: UB-clients-004]`)
+- kind: ub-memory
+- what: `tr_clientForId` writes a NUL to `buf[0]` before any check on `buflen`.
+- why-bug: with `buflen == 0` the write is outside the caller's buffer, and the formatters then compute `buflen - 1`, which wraps around.
+- translated-as: panics (the Rust adds `assert!(buflen > 0)` before the first write; this assert is not in upstream)
+- status: open
