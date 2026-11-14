@@ -51,10 +51,11 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | T4d-1 | part peer_msgs.h.01 (207) | haiku/low | done c2f43a6, 0 gaps, line-check OK (COORD); BF: tr_peer::new(&tr_torrent) missing in peer_common.rs (119k) | |
 | T4d-2 | part peer_msgs.cc.01 (cc:1-446) | haiku/low | done f4c19df, 1 gap, DEV peer_msgs.050-052; cross-part mismatches listed in notes (base() naming, SharedPtr in cc.02) (265k) | |
 | T4d-3 | part peer_msgs.cc.02 (cc:447-799) | haiku/low | done 2ca38ac, 1 gap (197k) | |
-| T4d-4 | part peer_msgs.cc.03 (cc:800-1125) | haiku/low | in flight (started before T4d-2 finished) | |
+| T4d-4 | part peer_msgs.cc.03 (cc:800-1125) | haiku/low | done b3436d2, 2 gaps, DEV peer_msgs.150 (194k) | |
 | T4d-5 | part peer_msgs.cc.04 (cc:1126-1424) | haiku/low | done 58e0024 but INCOMPLETE: 9 log calls dropped, switch as if/else, holds_alternative assumed → fix task T4d-5b after T4d-2 (102k) | |
 | T4d-5b | fix cc.04 part (logs, match, holds_alternative, API assumptions) | haiku/low | done 5b09f38, gaps 11→0 | |
 | T4d-6 | part peer_msgs.cc.05 (cc:1425-1781) | haiku/low | done 550b36b, 0 gaps; cc.01 names assumed (see notes) | |
+| COORD | reassemble src/peer_msgs.rs (line-check OK, 2 sections 2417 lines; 4610 rs lines), parts deleted | — | done | |
 | T4d-7 | part peer_msgs.cc.06 (cc:1782-2210) | sonnet/low | done 503b6f2, 1 gap, DEV peer_msgs.300-306; BF: weak_this field in struct + ctor init | |
 
 ## Status for the successor COORD
