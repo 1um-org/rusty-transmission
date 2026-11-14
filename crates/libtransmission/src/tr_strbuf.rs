@@ -533,7 +533,7 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
 //|     [[nodiscard]] constexpr operator std::basic_string_view<Char>() const noexcept
 //|     {
 impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
-    pub fn operator_basic_string_view(&self) -> &[Char] {
+    pub fn operator_string_view(&self) -> &[Char] {
 //|         return sv();
         return self.sv();
 //|     }

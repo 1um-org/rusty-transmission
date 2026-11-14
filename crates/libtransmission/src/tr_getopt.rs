@@ -108,7 +108,7 @@ pub const TR_OPT_UNK: i8 = -2;
 //| #include <algorithm>
 // [no-equivalent: #include of C++ standard library]
 //| #include <cstdio>
-// [no-equivalent: #include of C++ standard library]
+// [no-equivalent: #include of C/C++ standard library]
 use libc;
 //| #include <cstdlib> /* exit() */
 // [no-equivalent: already imported]
@@ -464,8 +464,7 @@ pub fn tr_getopt(usage: *const c_char, argc: i32, argv: *const *const c_char, op
     let mut o: *const tr_option = std::ptr::null();
 //|
 //|     *setme_optarg = nullptr;
-    // SAFETY: setme_optarg is the caller's output slot, as upstream requires.
-    unsafe { *setme_optarg = std::ptr::null() };
+    *setme_optarg = std::ptr::null();
 //|
 //|     /* handle the builtin 'help' option */
 //|     for (int i = 1; i < argc; ++i)
@@ -507,12 +506,13 @@ pub fn tr_getopt(usage: *const c_char, argc: i32, argv: *const *const c_char, op
     if o.is_null() {
 //|         /* let the user know we got an unknown option... */
 //|         *setme_optarg = argv[tr_optind++];
-        // SAFETY: tr_optind indexes argv (below argc, as upstream), and setme_optarg is the caller's output slot.
-        unsafe {
+        // SAFETY: tr_optind indexes argv (below argc, as upstream).
+        let __arg = unsafe {
             let __old = *tr_optind.get();
             *tr_optind.get() += 1;
-            *setme_optarg = *argv.add(__old as usize);
-        }
+            *argv.add(__old as usize)
+        };
+        *setme_optarg = __arg;
 //|         return TR_OPT_UNK;
         return TR_OPT_UNK as i32;
 //|     }
@@ -549,8 +549,7 @@ pub fn tr_getopt(usage: *const c_char, argc: i32, argv: *const *const c_char, op
 //|     {
     if !arg.is_null() {
 //|         *setme_optarg = arg;
-        // SAFETY: setme_optarg is the caller's output slot, as upstream requires.
-        unsafe { *setme_optarg = arg };
+        *setme_optarg = arg;
 //|         return o->val;
         // SAFETY: o is a valid table entry.
         return unsafe { (*o).val };
@@ -564,6 +563,7 @@ pub fn tr_getopt(usage: *const c_char, argc: i32, argv: *const *const c_char, op
 //|         /* throw an error if the option needed an argument but didn't get one */
 //|         if (o->arg == tr_option::Arg::Required)
 //|         {
+        // SAFETY: o is a valid table entry (checked above).
         if unsafe { (*o).arg } == tr_option__Arg::Required {
 //|             return TR_OPT_ERR;
             return TR_OPT_ERR as i32;
@@ -577,12 +577,13 @@ pub fn tr_getopt(usage: *const c_char, argc: i32, argv: *const *const c_char, op
     }
 //|
 //|     *setme_optarg = argv[tr_optind++];
-    // SAFETY: tr_optind indexes argv (below argc, as upstream), and setme_optarg is the caller's output slot.
-    unsafe {
+    // SAFETY: tr_optind indexes argv (below argc, as upstream).
+    let __arg = unsafe {
         let __old = *tr_optind.get();
         *tr_optind.get() += 1;
-        *setme_optarg = *argv.add(__old as usize);
-    }
+        *argv.add(__old as usize)
+    };
+    *setme_optarg = __arg;
 //|     return o->val;
     // SAFETY: o is a valid table entry.
     return unsafe { (*o).val };

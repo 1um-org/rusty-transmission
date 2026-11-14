@@ -920,7 +920,7 @@ impl SessionTest {
         let path = tr_pathbuf::new__2((LIBTRANSMISSION_TEST_ASSETS_DIR.as_bytes(), &b'/', filename));
 //|         EXPECT_TRUE(ctor->set_metainfo_from_file(path));
         // SAFETY: `ctor` was just returned by tr_ctorNew() and is not freed until tr_ctorFree() below.
-        EXPECT_TRUE!(unsafe { (*ctor).set_metainfo_from_file(path.operator_basic_string_view(), None) });
+        EXPECT_TRUE!(unsafe { (*ctor).set_metainfo_from_file(path.operator_string_view(), None) });
 //|
 //|         auto* const tor = createTorrentAndWaitForVerifyDone(ctor);
         // SAFETY: `ctor` is live until tr_ctorFree() below.

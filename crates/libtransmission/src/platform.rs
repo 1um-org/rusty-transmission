@@ -76,7 +76,7 @@ use libc;
 //| #endif
 // [no-equivalent: preprocessor directive]
 //|
-// [gap: unknown configuration macro BUILD_MAC_CLIENT]
+// [no-equivalent-block: inactive configuration (BUILD_MAC_CLIENT undefined)]
 //| #ifdef BUILD_MAC_CLIENT
 // [no-equivalent-block: inactive configuration (BUILD_MAC_CLIENT)]
 //| #include <CoreFoundation/CoreFoundation.h>
@@ -142,13 +142,13 @@ use crate::utils::*;
 fn getHomeDir() -> Vec<u8> {
 //|     if (auto dir = tr_env_get_string("HOME"sv); !std::empty(dir))
 //|     {
+{
 let dir = tr_env_get_string(sv!("HOME"), &[]);
 if !dir.is_empty() {
 //|         return dir;
 return dir;
 //|     }
-// [deviation: platform.009]
-}
+} }
 //|
 //| #ifdef _WIN32
 // [no-equivalent-block: out-of-scope platform]
@@ -193,13 +193,13 @@ return Vec::new();
 fn xdgConfigHome() -> Vec<u8> {
 //|     if (auto dir = tr_env_get_string("XDG_CONFIG_HOME"sv); !std::empty(dir))
 //|     {
+{
 let dir = tr_env_get_string(sv!("XDG_CONFIG_HOME"), &[]);
 if !dir.is_empty() {
 //|         return dir;
 return dir;
 //|     }
-// [deviation: platform.009]
-}
+} }
 //|
 //|     return fmt::format("{:s}/.config"sv, getHomeDir());
 // [deviation: platform.001]
@@ -216,20 +216,19 @@ let mut content: Vec<u8> = Vec::new();
 //|         !tr_sys_path_exists(filename) || !tr_file_read(filename, content) || std::empty(content))
 //|     {
 // [deviation: platform.002]
+{
 let filename = bformat!("{}/{}", shim::B(&xdgConfigHome()), shim::B(sv!("user-dirs.dirs")));
 if !tr_sys_path_exists__2(&filename, None) || !tr_file_read(&filename, &mut content, None) || content.is_empty() {
 //|         return {};
 return Vec::new();
 //|     }
-// [deviation: platform.009]
-}
+} }
 //|
 //|     // search for key="val" and extract val
 //|     auto const search = fmt::format("{:s}=\"", key);
 // [deviation: platform.003]
 let search = bformat!("{}=\"", shim::B(key));
 //|     auto begin = std::search(std::begin(content), std::end(content), std::begin(search), std::end(search));
-// [gap: stl search]
 let mut begin: usize = content.windows(search.len()).position(|w| w == search.as_slice()).unwrap_or(content.len());
 //|     if (begin == std::end(content))
 //|     {
@@ -239,10 +238,9 @@ return Vec::new();
 //|     }
 }
 //|     std::advance(begin, std::size(search));
-// [gap: stl advance]
-begin += search.len();
+begin = begin.wrapping_add(search.len());
 //|     auto const end = std::find(begin, std::end(content), '"');
-let end: usize = content[begin..].iter().position(|c| *c == b'"').map_or(content.len(), |i| begin + i);
+let end: usize = content[begin..].iter().position(|c| *c == b'"').map_or(content.len(), |i| begin.wrapping_add(i));
 //|     if (end == std::end(content))
 //|     {
 if end == content.len() {
@@ -258,14 +256,14 @@ let mut val: Vec<u8> = content[begin..end].to_vec();
 let Home: &[u8] = sv!("$HOME");
 //|     if (auto const it = std::search(std::begin(val), std::end(val), std::begin(Home), std::end(Home)); it != std::end(val))
 //|     {
-// [gap: stl search]
+{
 let it: usize = val.windows(Home.len()).position(|w| w == Home).unwrap_or(val.len());
 if it != val.len() {
 //|         val.replace(it, it + std::size(Home), getHomeDir());
-val.splice(it..it + Home.len(), getHomeDir());
+// [gap: stl replace]
+val.splice(it..it.wrapping_add(Home.len()), getHomeDir());
 //|     }
-// [deviation: platform.009]
-}
+} }
 //|
 //|     return val;
 return val;
@@ -304,13 +302,13 @@ appname = sv!("Transmission");
 //|
 //|     if (auto dir = tr_env_get_string("TRANSMISSION_HOME"sv); !std::empty(dir))
 //|     {
+{
 let dir = tr_env_get_string(sv!("TRANSMISSION_HOME"), &[]);
 if !dir.is_empty() {
 //|         return dir;
 return dir;
 //|     }
-// [deviation: platform.009]
-}
+} }
 //|
 //| #ifdef __APPLE__
 // [no-equivalent-block: out-of-scope platform]
@@ -347,7 +345,11 @@ return bformat!("{}/{}", shim::B(&xdgConfigHome()), shim::B(appname));
 pub fn tr_getDefaultConfigDirToBuf(appname: *const c_char, buf: *mut u8, buflen: usize) -> usize {
 //|     return tr_strv_to_buf(tr_getDefaultConfigDir(appname != nullptr ? appname : ""), buf, buflen);
 // SAFETY: appname is either null (checked first) or a NUL-terminated C string supplied by the caller.
-return tr_strv_to_buf(&tr_getDefaultConfigDir(if !appname.is_null() { unsafe { shim::cstr_to_sv(appname) } } else { sv!("") }), buf, buflen);
+return tr_strv_to_buf(
+    &tr_getDefaultConfigDir(if !appname.is_null() { unsafe { shim::cstr_to_sv(appname) } } else { sv!("") }),
+    buf,
+    buflen,
+);
 //| }
 }
 //|
@@ -356,13 +358,13 @@ return tr_strv_to_buf(&tr_getDefaultConfigDir(if !appname.is_null() { unsafe { s
 pub fn tr_getDefaultDownloadDir() -> Vec<u8> {
 //|     if (auto dir = getXdgEntryFromUserDirs("XDG_DOWNLOAD_DIR"sv); !std::empty(dir))
 //|     {
+{
 let dir = getXdgEntryFromUserDirs(sv!("XDG_DOWNLOAD_DIR"));
 if !dir.is_empty() {
 //|         return dir;
 return dir;
 //|     }
-// [deviation: platform.009]
-}
+} }
 //|
 //| #ifdef _WIN32
 // [no-equivalent-block: out-of-scope platform]
@@ -400,25 +402,25 @@ return tr_strv_to_buf(&tr_getDefaultDownloadDir(), buf, buflen);
 pub fn tr_getWebClientDir(session: *const tr_session) -> Vec<u8> {
 //|     if (auto dir = tr_env_get_string("CLUTCH_HOME"sv); !std::empty(dir))
 //|     {
+{
 let dir = tr_env_get_string(sv!("CLUTCH_HOME"), &[]);
 if !dir.is_empty() {
 //|         return dir;
 return dir;
 //|     }
-// [deviation: platform.009]
-}
+} }
 //|
 //|     if (auto dir = tr_env_get_string("TRANSMISSION_WEB_HOME"sv); !std::empty(dir))
 //|     {
+{
 let dir = tr_env_get_string(sv!("TRANSMISSION_WEB_HOME"), &[]);
 if !dir.is_empty() {
 //|         return dir;
 return dir;
 //|     }
-// [deviation: platform.009]
-}
+} }
 //|
-// [gap: unknown configuration macro BUILD_MAC_CLIENT]
+// [no-equivalent-block: inactive configuration (BUILD_MAC_CLIENT undefined)]
 //| #ifdef BUILD_MAC_CLIENT
 // [no-equivalent-block: inactive configuration (BUILD_MAC_CLIENT)]
 //|
@@ -486,6 +488,7 @@ let mut candidates = std::collections::LinkedList::<Vec<u8>>::new();
 //|     /* XDG_DATA_HOME should be the first in the list of candidates */
 //|     if (auto tmp = tr_env_get_string("XDG_DATA_HOME"sv); !std::empty(tmp))
 //|     {
+{
 let tmp = tr_env_get_string(sv!("XDG_DATA_HOME"), &[]);
 if !tmp.is_empty() {
 //|         candidates.emplace_back(std::move(tmp));
@@ -498,8 +501,7 @@ candidates.push_back(tmp);
 // [deviation: platform.007]
 candidates.push_back(bformat!("{}/.local/share", shim::B(&getHomeDir())));
 //|     }
-// [deviation: platform.009]
-}
+} }
 //|
 //|     /* XDG_DATA_DIRS are the backup directories */
 //|     {
@@ -545,7 +547,6 @@ if isWebClientDir(path.sv()) {
 //|             return std::string{ path };
 return path.sv().to_vec();
 //|         }
-// [deviation: platform.009]
 }
 //|     }
 }

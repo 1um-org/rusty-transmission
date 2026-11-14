@@ -156,3 +156,99 @@ CORRECTION UB-variant_benc-001 | translated-as: panics (write_real asserts that 
 - translated-as: panics (the index into file_bytes_ is out of bounds, RULEBOOK 3.1 and R4.24)
 
 - status: open
+
+## UB-file_posix-001
+
+- upstream: libtransmission/file-posix.cc:397-400
+
+- rust: crates/libtransmission/src/file_posix.rs   (anchor: `// [upstream-bug: UB-file_posix-001]`)
+
+- kind: logic
+
+- what: in tr_sys_path_copy, after copy_file_range fails with an errno other than EXDEV, error->set_from_errno(errno) records that errno; the user-space fallback can then succeed and the function still returns true with the error set.
+
+- why-bug: the recorded error is stale once the fallback succeeds, so the caller sees a failure report for a successful copy (or a non-empty error on success).
+
+- translated-as: faithful behaviour (the same set_from_errno call is made before the fallback)
+
+- status: open
+
+## UB-file_posix-002
+
+- upstream: libtransmission/file-posix.cc:474
+
+- rust: crates/libtransmission/src/file_posix.rs   (anchor: `// [upstream-bug: UB-file_posix-002]`)
+
+- kind: logic
+
+- what: the user-space fallback runs only when errno_cpy is 0, EXDEV or EINVAL; any other errno (ENOSYS, EOPNOTSUPP) skips the fallback and the copy fails.
+
+- why-bug: the comment above the check says the fallback should run when certain errors were seen earlier; ENOSYS and EOPNOTSUPP from copy_file_range are the usual "not supported" results and should also fall back.
+
+- translated-as: faithful behaviour (the same condition)
+
+- status: open
+
+## UB-file_posix-003
+
+- upstream: libtransmission/file-posix.cc:933-935
+
+- rust: crates/libtransmission/src/file_posix.rs   (anchor: `// [upstream-bug: UB-file_posix-003]`)
+
+- kind: logic
+
+- what: in the lock-operation switch of tr_sys_file_lock, the default case sets errno = EINVAL and breaks, but fl.l_type is still 0 (F_RDLCK on Linux) and the code goes on to fcntl().
+
+- why-bug: an invalid operation takes a shared lock instead of failing cleanly, and errno can be overwritten by the fcntl() call.
+
+- translated-as: faithful behaviour (the arm sets EINVAL and continues to fcntl() with l_type 0)
+
+- status: open
+
+## UB-file_posix-004
+
+- upstream: libtransmission/file-posix.cc:692
+
+- rust: crates/libtransmission/src/file_posix.rs   (anchor: `// [upstream-bug: UB-file_posix-004]`)
+
+- kind: logic
+
+- what: in tr_sys_file_read_at, the error branch is taken when my_bytes_read == -1; a read that hits end of file returns false with no errno set, and the caller then reports whatever stale errno it finds.
+
+- why-bug: end of file is not an error, but no error is recorded either, so the caller can report an unrelated stale errno.
+
+- translated-as: faithful behaviour
+
+- status: open
+
+## UB-observable-001
+
+- upstream: libtransmission/observable.h:40
+
+- rust: crates/libtransmission/src/observable.rs   (anchor: `// [upstream-bug: UB-observable-001]`)
+
+- kind: logic
+
+- what: ObserverTag::operator=(ObserverTag&&) assigns on_destroy_ = std::move(that.on_destroy_) without first running or removing the callback it currently holds.
+
+- why-bug: the previous subscription is overwritten without being unsubscribed, so its observer stays registered in its SimpleObservable and is never removed.
+
+- translated-as: faithful behaviour (std::mem::take of the callback, without unsubscribing the previous one)
+
+- status: open
+
+## UB-getopt_test-001
+
+- upstream: tests/libtransmission/getopt-test.cc:52-53 (runTest: expected_c[n] and expected_args[n] read after EXPECT_LT(n, expected_n))
+
+- rust: crates/libtransmission/src/tests/getopt_test.rs   (anchor: `// [upstream-bug: UB-getopt_test-001]`)
+
+- kind: ub-memory
+
+- what: runTest reads expected_c[n] and expected_args[n] after a soft EXPECT_LT(n, expected_n); gtest does not stop the function, so the read goes past the expected arrays when the expectation has already failed.
+
+- why-bug: an out-of-bounds read is undefined behaviour; it can only happen in a test that is already failing, but the failure is then hidden by the crash or garbage value.
+
+- translated-as: faithful behaviour (the read is kept as upstream; the SAFETY note says it is in bounds only while the earlier expectation holds; RULEBOOK 1.1 D-047g)
+
+- status: open

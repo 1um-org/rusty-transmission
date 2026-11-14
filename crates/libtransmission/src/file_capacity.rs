@@ -476,7 +476,9 @@ let mut disk_space = tr_sys_path_capacity { free: -1, total: -1 };
 //|     if (quotactl(QCMD(Q_GETQUOTA, USRQUOTA), device, getuid(), reinterpret_cast<caddr_t>(&dq)) != 0)
 //|     {
 // SAFETY: device is a NUL-terminated string, and dq is a live dqblk for the duration of the call.
-if unsafe { quotactl(crate::shim::sys::QCMD(libc::Q_GETQUOTA, libc::USRQUOTA), device, libc::getuid() as i32, &mut dq as *mut libc::dqblk as *mut c_char) } != 0 {
+if unsafe {
+    quotactl(crate::shim::sys::QCMD(libc::Q_GETQUOTA, libc::USRQUOTA), device, libc::getuid() as i32, &mut dq as *mut libc::dqblk as *mut c_char)
+} != 0 {
 //|         return disk_space;
 return disk_space;
 //|     }

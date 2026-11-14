@@ -337,6 +337,7 @@ Names from `upstream/libtransmission/*.{h,cc}` (host copy), sorted. Values are f
 | `TR_CRYPTO_UTILS_H` | undefined (include guard of its own header) | undefined (include guard) |
 | `TR_CRYPTO_X509_FALLBACK` | undefined | undefined |
 | `TR_ENABLE_ASSERTS` | undefined | undefined |
+| `BUILD_MAC_CLIENT` | undefined | undefined |
 | `TR_ENCRYPTION_H` | undefined (include guard of its own header) | undefined (include guard) |
 | `TR_FORCE_ASSERTIONS` | undefined | undefined |
 | `TR_HAVE_STD_POPCOUNT` | undefined (set in `tr-popcount.h`, not by `-D`) | undefined |
@@ -344,8 +345,8 @@ Names from `upstream/libtransmission/*.{h,cc}` (host copy), sorted. Values are f
 | `TR_UCLIBC_CHECK_VERSION` | function-like macro | function-like macro |
 | `TR_UTP_TRACE` | undefined | undefined |
 | `USE_COPYFILE` | undefined | undefined |
-| `USE_COPY_FILE_RANGE` | undefined | undefined |
-| `USE_SENDFILE64` | undefined | undefined |
+| `USE_COPY_FILE_RANGE` | defined by `file-posix.cc` itself (`#define`, active: `HAVE_COPY_FILE_RANGE` and `LINUX_VERSION_CODE` >= 5.3) | defined by `file-posix.cc` itself (same condition) |
+| `USE_SENDFILE64` | undefined (inactive `#elif` branch, see below) | undefined (inactive `#elif` branch) |
 | `USE_SYSTEM_B64` | undefined | undefined |
 | `WIDE_INTEGER_HAS_LIMB_TYPE_UINT64` | `1` | `1` |
 | `WITH_CCRYPTO` | undefined | undefined |
@@ -384,7 +385,8 @@ Names from `upstream/libtransmission/*.{h,cc}` (host copy), sorted. Values are f
 
 Everything in the R4.27 table matches the reference build except these:
 
-- `USE_COPY_FILE_RANGE`, `USE_SENDFILE64`: R4.27 says "defined (if the file's own condition is met)". The reference build defines neither in any target. Only `HAVE_COPY_FILE_RANGE` and `HAVE_SENDFILE64` are defined.
+- `USE_COPY_FILE_RANGE`, `USE_SENDFILE64`: neither is a `-D` flag and neither is in any target's compile definitions. They are defined, or not, by `file-posix.cc` itself. On Linux, `#if defined(HAVE_COPY_FILE_RANGE) && LINUX_VERSION_CODE >= KERNEL_VERSION(5, 3, 0)` (`file-posix.cc:38-42`) defines `USE_COPY_FILE_RANGE`, which is active in the reference build (`HAVE_COPY_FILE_RANGE` is defined; the kernel headers are at least 5.3). `USE_SENDFILE64` is in the `#elif defined(HAVE_SENDFILE64)` branch that the `__linux__` branch above excludes, so it is inactive. A translator follows the file's `#define` and `#if`, not the `-D` list.
+- `BUILD_MAC_CLIENT`: used by `platform.cc` (`#if`/`#ifdef`); undefined in the reference build (macOS client not built), so the inactive branch is taken.
 - `WITH_UTP`: defined for `libtransmission.a`, undefined for `libtransmission-test`.
 - `HAVE_FLOCK`, `HAVE_POSIX_FADVISE`, `HAVE_PREAD`, `HAVE_PWRITE`, `HAVE_FALLOCATE64`, `HAVE_POSIX_FALLOCATE`, `HAVE_MKDTEMP`, `HAVE_GETMNTENT`, `HAVE_SYS_STATVFS_H`, `HAVE_COPY_FILE_RANGE`: defined for `libtransmission.a`, undefined for `libtransmission-test` (the test objects do not get these `-D` flags).
 - `HAVE_SYS_SIGNALFD_H` (not in the R4.27 table): undefined for both targets. It is defined only for the daemon and CLI targets.

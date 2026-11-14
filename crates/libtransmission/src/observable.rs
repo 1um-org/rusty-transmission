@@ -71,6 +71,7 @@ impl ObserverTag {
 impl ObserverTag {
     pub fn operator_move_assign(&mut self, that: &mut Self) -> &mut Self {
 //|         on_destroy_ = std::move(that.on_destroy_);
+        // [upstream-bug: UB-observable-001]
         self.on_destroy_ = std::mem::take(&mut that.on_destroy_);
 //|         that.on_destroy_ = nullptr;
         that.on_destroy_ = None;
@@ -129,7 +130,7 @@ pub struct ObserverTag {
 //| class SimpleObservable // NOLINT(cppcoreguidelines-special-member-functions)
 //| {
 //|     using Key = size_t;
-type SimpleObservable__Key = usize;
+pub type SimpleObservable__Key = usize;
 //|
 //| public:
 // [no-equivalent: access specifier]
@@ -209,6 +210,18 @@ static SimpleObservable__next_key: shim::TypeMap<usize> = shim::TypeMap::new();
 pub struct SimpleObservable<Args> {
     // [deviation: observable.001]
     observers_: BTreeMap<SimpleObservable__Key, SimpleObservable__Observer<Args>>,
+}
+
+impl<Args> SimpleObservable<Args> {
+    pub fn new() -> Self {
+        Self { observers_: BTreeMap::new() }
+    }
+}
+
+impl<Args> Default for SimpleObservable<Args> {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 //|
 //| } // namespace libtransmission

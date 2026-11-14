@@ -1,4 +1,5 @@
 use crate::*;
+use std::ffi::c_char;
 //@ upstream: tests/libtransmission/strbuf-test.cc
 //| // This file Copyright (C) 2022 Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -64,26 +65,26 @@ TEST_F!(StrbufTest, assign, |this| {
 //| {
 TEST_F!(StrbufTest, cStr, |this| {
 //|     static char const* const Value = "Hello, World!";
-    const Value: *const u8 = b"Hello, World!\0".as_ptr();
+    const Value: *const c_char = c"Hello, World!".as_ptr();
 //|
 //|     auto buf = tr_pathbuf{ Value };
-    let mut buf = tr_pathbuf::new__2((Value,));
+    // [deviation: strbuf_test.001]
+    let mut buf = tr_pathbuf::new__2((Value as *const u8,));
 //|     EXPECT_STREQ(Value, buf.c_str());
     EXPECT_STREQ!(Value, buf.c_str());
 //|     EXPECT_EQ(strlen(Value), std::size(buf));
     // SAFETY: Value is a NUL-terminated string literal.
-    // [deviation: strbuf_test.001]
-    EXPECT_EQ!(unsafe { libc::strlen(Value as *const std::ffi::c_char) }, buf.size());
+    EXPECT_EQ!(unsafe { libc::strlen(Value) }, buf.size());
 //|
 //|     buf = tr_pathbuf{ "H", Value + 1 };
+    // [deviation: strbuf_test.002]
     // SAFETY: Value + 1 stays inside the NUL-terminated literal (its length is 13).
-    buf.operator_move_assign(&mut tr_pathbuf::new__2((b"H\0".as_ptr(), unsafe { Value.add(1) })));
+    buf.operator_move_assign(&mut tr_pathbuf::new__2((c"H".as_ptr() as *const u8, unsafe { Value.add(1) } as *const u8)));
 //|     EXPECT_STREQ(Value, buf.c_str());
     EXPECT_STREQ!(Value, buf.c_str());
 //|     EXPECT_EQ(strlen(Value), std::size(buf));
     // SAFETY: Value is a NUL-terminated string literal.
-    // [deviation: strbuf_test.002]
-    EXPECT_EQ!(unsafe { libc::strlen(Value as *const std::ffi::c_char) }, buf.size());
+    EXPECT_EQ!(unsafe { libc::strlen(Value) }, buf.size());
 //| }
 });
 //|
@@ -218,7 +219,7 @@ TEST_F!(StrbufTest, iterators, |this| {
 //|         EXPECT_EQ(Value.front(), *begin);
         EXPECT_EQ!(Value[0], buf.at__2(begin));
 //|         EXPECT_EQ(std::size(Value), static_cast<size_t>(std::distance(begin, end)));
-        EXPECT_EQ!(Value.len(), end - begin);
+        EXPECT_EQ!(Value.len(), end.wrapping_sub(begin));
 //|     }
     }
 //|
@@ -235,7 +236,7 @@ TEST_F!(StrbufTest, iterators, |this| {
 //|         EXPECT_EQ(Value.front(), *begin);
         EXPECT_EQ!(Value[0], buf.at__2(begin));
 //|         EXPECT_EQ(std::size(Value), static_cast<size_t>(std::distance(begin, end)));
-        EXPECT_EQ!(Value.len(), end - begin);
+        EXPECT_EQ!(Value.len(), end.wrapping_sub(begin));
 //|     }
     }
 //| }
@@ -259,9 +260,9 @@ TEST_F!(StrbufTest, move, |this| {
 //|     EXPECT_EQ(Value, path.sv());
     EXPECT_EQ!(Value, path.sv());
 //|     EXPECT_EQ(Value, path.c_str());
-    // SAFETY: path.c_str() is NUL-terminated and path outlives this use.
     // [deviation: strbuf_test.003]
-    EXPECT_EQ!(Value, unsafe { crate::shim::cstr_to_sv(path.c_str() as *const std::ffi::c_char) });
+    // SAFETY: path.c_str() is NUL-terminated and path outlives this use.
+    EXPECT_EQ!(Value, unsafe { crate::shim::cstr_to_sv(path.c_str()) });
 //| }
 });
 //|

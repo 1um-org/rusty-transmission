@@ -116,10 +116,9 @@ const LockFilename: &[u8] = sv!("lock");
 impl tr_config_dir_lock {
     pub fn new(config_dir: &[u8]) -> Self {
         let mut this = Self {
-            lock_: tr_lock_file::new(tr_pathbuf::new__2((&config_dir, &b'/', &LockFilename)).operator_basic_string_view()),
+            lock_: tr_lock_file::new(tr_pathbuf::new__2((&config_dir, &b'/', &LockFilename)).operator_string_view()),
         };
 //|     (void)lock_.try_acquire();
-// [gap: (void) cast of a discarded [[nodiscard]] result]
         let _ = this.lock_.try_acquire();
 //| }
         this

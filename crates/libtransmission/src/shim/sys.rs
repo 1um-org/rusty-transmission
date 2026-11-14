@@ -64,3 +64,15 @@ pub const _PATH_MOUNTED: *const c_char = c"/etc/mtab".as_ptr();
 
 /// `QIF_DQBLKSIZE_BITS` from glibc `sys/quota.h` (D-039).
 pub const QIF_DQBLKSIZE_BITS: i32 = 10;
+
+/// `S_ISREG(mode)` from POSIX `sys/stat.h` (function-like macro, D-039).
+#[allow(non_snake_case)]
+pub fn S_ISREG(mode: libc::mode_t) -> bool {
+    (mode & libc::S_IFMT) == libc::S_IFREG
+}
+
+/// `S_ISDIR(mode)` from POSIX `sys/stat.h` (function-like macro, D-039).
+#[allow(non_snake_case)]
+pub fn S_ISDIR(mode: libc::mode_t) -> bool {
+    (mode & libc::S_IFMT) == libc::S_IFDIR
+}

@@ -49,7 +49,7 @@ const Options: [tr_option; 9] = [
     tr_option { val: 0, longName: std::ptr::null(), description: std::ptr::null(), shortName: std::ptr::null(), arg: tr_option__Arg::None, argName: std::ptr::null() },
 ];
 //| static_assert(Options[std::size(Options) - 2].val != 0);
-const _: () = assert!(Options[Options.len() - 2].val != 0);
+const _: () = assert!(Options[Options.len().wrapping_sub(2)].val != 0);
 //| } // namespace
 // [no-equivalent: anonymous namespace; items are private]
 //|
@@ -69,6 +69,7 @@ impl GetoptTest {
 //|         auto n = int{};
         let mut n: i32 = 0;
 //|         tr_optind = 1;
+        // SAFETY: tr_optind is the process-wide option index; the test runs on one thread, as upstream.
         unsafe { *tr_optind.get() = 1; }
 //|
 //|         auto c = int{};
@@ -77,14 +78,16 @@ impl GetoptTest {
         let mut argstr: *const c_char = std::ptr::null();
 //|         while ((c = tr_getopt("summary", argc, argv, Options.data(), &argstr)) != TR_OPT_DONE)
 //|         {
+        // SAFETY: argv holds argc entries, each NUL-terminated, and Options is the static option table, as upstream.
         while { c = unsafe { tr_getopt(c"summary".as_ptr(), argc, argv, Options.as_ptr(), &mut argstr) }; c != TR_OPT_DONE as i32 } {
 //|             EXPECT_LT(n, expected_n);
             EXPECT_LT!(n, expected_n);
 //|             EXPECT_EQ(expected_c[n], c);
-            // SAFETY: n < expected_n (checked above), and the caller passes expected_n elements, as upstream assumes.
+            // [upstream-bug: UB-getopt_test-001]
+            // SAFETY: as upstream, the read is in bounds while the EXPECT_LT above holds; it is past expected_n only after that expectation has already failed (UB-getopt_test-001).
             EXPECT_EQ!(unsafe { *expected_c.add(n as usize) }, c);
 //|             EXPECT_STREQ(expected_args[n], argstr);
-            // SAFETY: n < expected_n (checked above), and the caller passes expected_n elements, as upstream assumes.
+            // SAFETY: as upstream, the read is in bounds while the EXPECT_LT above holds; it is past expected_n only after that expectation has already failed (UB-getopt_test-001).
             EXPECT_STREQ!(unsafe { *expected_args.add(n as usize) }, argstr);
 //|             ++n;
             n += 1;

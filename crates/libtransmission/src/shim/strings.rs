@@ -87,8 +87,7 @@ macro_rules! bwrite {
 #[macro_export]
 macro_rules! bprint {
     ($($t:tt)*) => {{
-        use ::std::io::Write as _;
-        let _ = ::std::io::stdout().write_all(&$crate::bformat!($($t)*));
+        $crate::shim::strings::c_stdout_write(&$crate::bformat!($($t)*));
     }};
 }
 
@@ -96,8 +95,7 @@ macro_rules! bprint {
 #[macro_export]
 macro_rules! beprint {
     ($($t:tt)*) => {{
-        use ::std::io::Write as _;
-        let _ = ::std::io::stderr().write_all(&$crate::bformat!($($t)*));
+        $crate::shim::strings::c_stderr_write(&$crate::bformat!($($t)*));
     }};
 }
 
@@ -234,6 +232,67 @@ pub fn sv_ends_with<N: SvNeedle + ?Sized>(sv: &[u8], needle: &N) -> bool {
     needle.is_suffix_of(sv)
 }
 
+/// `std::string_view::npos`.
+pub const SV_NPOS: usize = usize::MAX;
+
+/// `sv.find_first_of(chars)`: index of the first byte of `sv` that is in `chars`, or `npos`.
+pub fn sv_find_first_of(sv: &[u8], chars: &[u8]) -> usize {
+    sv.iter().position(|b| chars.contains(b)).unwrap_or(SV_NPOS)
+}
+
+/// `sv.find_first_not_of(chars)`: index of the first byte of `sv` that is not in `chars`, or `npos`.
+pub fn sv_find_first_not_of(sv: &[u8], chars: &[u8]) -> usize {
+    sv.iter()
+        .position(|b| !chars.contains(b))
+        .unwrap_or(SV_NPOS)
+}
+
+/// `sv.find_last_of(chars)`: index of the last byte of `sv` that is in `chars`, or `npos`.
+pub fn sv_find_last_of(sv: &[u8], chars: &[u8]) -> usize {
+    sv.iter()
+        .rposition(|b| chars.contains(b))
+        .unwrap_or(SV_NPOS)
+}
+
+/// `sv.find_last_not_of(chars)`: index of the last byte of `sv` that is not in `chars`, or `npos`.
+pub fn sv_find_last_not_of(sv: &[u8], chars: &[u8]) -> usize {
+    sv.iter()
+        .rposition(|b| !chars.contains(b))
+        .unwrap_or(SV_NPOS)
+}
+
+extern "C" {
+    #[cfg_attr(target_os = "macos", link_name = "__stdoutp")]
+    static stdout: *mut libc::FILE;
+    #[cfg_attr(target_os = "macos", link_name = "__stderrp")]
+    static stderr: *mut libc::FILE;
+}
+
+/// Writes `bytes` through the C stdio stream `stream` (D-045): `libc::fwrite`, so that output
+/// interleaves with `printf`/`fputs` exactly as upstream's `fmt::print` does.
+pub fn c_stdio_write(stream: *mut libc::FILE, bytes: &[u8]) {
+    if bytes.is_empty() {
+        return;
+    }
+    // SAFETY: `bytes` is valid for `bytes.len()` reads; `stream` is the process's `stdout`/`stderr`
+    // (a valid `FILE*` for the lifetime of the process).
+    unsafe {
+        libc::fwrite(bytes.as_ptr().cast(), 1, bytes.len(), stream);
+    }
+}
+
+/// `fmt::print` to C `stdout` (D-045).
+pub fn c_stdout_write(bytes: &[u8]) {
+    // SAFETY: reading the C `stdout` global is sound; the stream is never closed by this crate.
+    c_stdio_write(unsafe { stdout }, bytes);
+}
+
+/// `fmt::print(stderr, ...)` to C `stderr` (D-045).
+pub fn c_stderr_write(bytes: &[u8]) {
+    // SAFETY: reading the C `stderr` global is sound; the stream is never closed by this crate.
+    c_stdio_write(unsafe { stderr }, bytes);
+}
+
 /// `a >= b` for `std::string_view` (lexicographic by unsigned byte, `char_traits<char>::compare`) as a
 /// `const fn`, since `PartialOrd` on slices is not usable in const contexts.
 pub const fn sv_ge(a: &[u8], b: &[u8]) -> bool {
@@ -306,6 +365,19 @@ mod tests {
         assert!(sv_ends_with(s, &b'd'));
         assert!(sv_starts_with(s, &b'h'));
         assert!(!sv_ends_with(b"", &b'd'));
+    }
+
+    #[test]
+    fn sv_find_of_and_not_of() {
+        let s = b"//a/b//";
+        assert_eq!(sv_find_first_of(s, b"/"), 0);
+        assert_eq!(sv_find_first_not_of(s, b"/"), 2);
+        assert_eq!(sv_find_last_of(s, b"/"), 6);
+        assert_eq!(sv_find_last_not_of(s, b"/"), 4);
+        assert_eq!(sv_find_first_of(b"abc", b"xyz"), SV_NPOS);
+        assert_eq!(sv_find_last_not_of(b"///", b"/"), SV_NPOS);
+        assert_eq!(sv_find_first_not_of(b"", b"/"), SV_NPOS);
+        assert_eq!(sv_find_last_of(b"a/b", b"/"), 1);
     }
 }
 

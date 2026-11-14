@@ -665,7 +665,7 @@ error = Some(&mut local_error);
 }
 //|
 //|     auto const info = tr_sys_path_get_info(szfilename, 0, error);
-let info = tr_sys_path_get_info(szfilename.operator_basic_string_view(), 0, error.as_deref_mut());
+let info = tr_sys_path_get_info(szfilename.operator_string_view(), 0, error.as_deref_mut());
 //|     if (*error)
 //|     {
 if error.as_ref().unwrap().operator_bool() {
@@ -1364,7 +1364,7 @@ error = Some(&mut local_error);
 //|
 //|     // make sure the old file exists
 //|     auto const info = tr_sys_path_get_info(oldpath, 0, error);
-let info = tr_sys_path_get_info(oldpath.operator_basic_string_view(), 0, error.as_deref_mut());
+let info = tr_sys_path_get_info(oldpath.operator_string_view(), 0, error.as_deref_mut());
 //|     if (!info)
 //|     {
 if info.is_none() {

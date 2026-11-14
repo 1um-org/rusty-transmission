@@ -145,7 +145,7 @@ TEST_F!(UtilsTest, trStrvEndsWith, |this| {
 //|     EXPECT_TRUE(tr_strv_ends_with("this is a string"sv, "a string"sv));
     EXPECT_TRUE!(tr_strv_ends_with(sv!("this is a string"), sv!("a string")));
 //|     EXPECT_TRUE(tr_strv_ends_with("this is a string"sv, "g"sv));
-    EXPECT_TRUE!(tr_strv_ends_with__2(sv!("this is a string"), b'g'));
+    EXPECT_TRUE!(tr_strv_ends_with(sv!("this is a string"), sv!("g")));
 //|     EXPECT_TRUE(tr_strv_ends_with("this is a string"sv, "string"sv));
     EXPECT_TRUE!(tr_strv_ends_with(sv!("this is a string"), sv!("string")));
 //| }
@@ -547,7 +547,7 @@ TEST_F!(UtilsTest, ratioToString, |this| {
         (TR_RATIO_INF as f64, sv!("inf")),
     ];
 //|     char const nullchar = '\0';
-    let nullchar: u8 = b'\0';
+    let nullchar: c_char = 0;
 //|
 //|     ASSERT_EQ(tr_strratio(TR_RATIO_NA, "None", "Ratio is NaN"), "None");
     ASSERT_EQ!(tr_strratio(TR_RATIO_NA as f64, sv!("None"), sv!("Ratio is NaN")), b"None".to_vec());
@@ -555,8 +555,8 @@ TEST_F!(UtilsTest, ratioToString, |this| {
     ASSERT_EQ!(tr_strratio(TR_RATIO_INF as f64, sv!("None"), sv!("A bit longer text for infinity")), b"A bit longer text for infinity".to_vec());
 //|     // Inf contains only null character
 //|     ASSERT_EQ(tr_strratio(TR_RATIO_INF, "None", &nullchar), "");
-    // char const* to string_view reads up to the NUL, so the view is empty.
-    ASSERT_EQ!(tr_strratio(TR_RATIO_INF as f64, sv!("None"), &[nullchar][..0]), b"".to_vec());
+    // SAFETY: nullchar is a NUL-terminated C string that outlives the call; the view is empty.
+    ASSERT_EQ!(tr_strratio(TR_RATIO_INF as f64, sv!("None"), unsafe { crate::shim::cstr_to_sv(&nullchar) }), b"".to_vec());
 //|
 //|     for (auto const& [input, expected] : Tests)
 //|     {

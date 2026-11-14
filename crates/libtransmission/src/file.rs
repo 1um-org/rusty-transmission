@@ -730,7 +730,7 @@ use crate::tr_assert::*;
 //|     std::function<bool(std::string_view)> const& test,
 //|     tr_error* error)
 //| {
-pub fn tr_sys_dir_get_files__2(folder: &[u8], test: &mut dyn FnMut(&[u8]) -> bool, mut error: Option<&mut tr_error>) -> Vec<Vec<u8>> {
+pub fn tr_sys_dir_get_files(folder: &[u8], test: &mut dyn FnMut(&[u8]) -> bool, mut error: Option<&mut tr_error>) -> Vec<Vec<u8>> {
 //|     if (auto const info = tr_sys_path_get_info(folder); !info || !info->isFolder())
 //|     {
     { let info = tr_sys_path_get_info(folder, 0, None); if !info.is_some() || !info.as_ref().unwrap().isFolder() {
@@ -753,7 +753,6 @@ pub fn tr_sys_dir_get_files__2(folder: &[u8], test: &mut dyn FnMut(&[u8]) -> boo
     let mut filenames: Vec<Vec<u8>> = Vec::new();
 //|     for (;;)
 //|     {
-    // [gap: for(;;) has no condition; loop is used because while true does not type-check as the function's last expression]
     loop {
 //|         char const* const name = tr_sys_dir_read_name(odir, error);
         let name = tr_sys_dir_read_name(odir, error.as_deref_mut());
@@ -771,7 +770,8 @@ pub fn tr_sys_dir_get_files__2(folder: &[u8], test: &mut dyn FnMut(&[u8]) -> boo
 //|         if (test(name))
 //|         {
         // SAFETY: name is non-null and NUL-terminated, as returned by tr_sys_dir_read_name.
-        if test(unsafe { shim::cstr_to_sv(name) }) {
+        let name_sv = unsafe { shim::cstr_to_sv(name) };
+        if test(name_sv) {
 //|             filenames.emplace_back(name);
             // SAFETY: name is non-null and NUL-terminated, as returned by tr_sys_dir_read_name.
             filenames.push(unsafe { shim::cstr_to_sv(name) }.to_vec());

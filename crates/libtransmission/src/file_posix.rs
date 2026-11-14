@@ -68,7 +68,7 @@ use libc;
 //| #define USE_COPY_FILE_RANGE
 // [no-equivalent: preprocessor directive]
 //| #elif defined(HAVE_SENDFILE64)
-// [no-equivalent-block: inactive configuration (HAVE_SENDFILE64)]
+// [no-equivalent-block: inactive: the #if defined(__linux__) branch above is taken]
 //| #include <sys/sendfile.h>
 //| #define USE_SENDFILE64
 //| #endif
@@ -275,14 +275,14 @@ let mut info = tr_sys_path_info { r#type: tr_sys_path_type_t(0), size: 0, last_m
 //|
 //|     if (S_ISREG(sb.st_mode))
 //|     {
-if (sb.st_mode & libc::S_IFMT) == libc::S_IFREG {
+if shim::sys::S_ISREG(sb.st_mode) {
 //|         info.type = TR_SYS_PATH_IS_FILE;
     info.r#type = TR_SYS_PATH_IS_FILE;
 //|     }
 }
 //|     else if (S_ISDIR(sb.st_mode))
 //|     {
-else if (sb.st_mode & libc::S_IFMT) == libc::S_IFDIR {
+else if shim::sys::S_ISDIR(sb.st_mode) {
 //|         info.type = TR_SYS_PATH_IS_DIRECTORY;
     info.r#type = TR_SYS_PATH_IS_DIRECTORY;
 //|     }
@@ -402,7 +402,7 @@ if path.is_empty() {
 //|     if (auto pos = path.find_last_not_of('/'); pos != std::string_view::npos)
 //|     {
 {
-let pos: usize = path.iter().rposition(|c| *c != b'/').unwrap_or(usize::MAX);
+let pos: usize = shim::sv_find_last_not_of(path, b"/");
 if pos != usize::MAX {
 //|         path = path.substr(0, pos + 1);
     path = &path[0..std::cmp::min(pos.wrapping_add(1), path.len())];
@@ -419,7 +419,7 @@ else {
 //|     if (auto pos = path.find_last_of('/'); pos != std::string_view::npos)
 //|     {
 {
-let pos: usize = path.iter().rposition(|c| *c == b'/').unwrap_or(usize::MAX);
+let pos: usize = shim::sv_find_last_of(path, b"/");
 if pos != usize::MAX {
 //|         path.remove_prefix(pos + 1);
     path = &path[pos.wrapping_add(1)..];
@@ -648,6 +648,7 @@ while file_size > 0 {
         errno_cpy = shim::errno();
 //|             if (errno != EXDEV) /* EXDEV is expected, don't log error */
 //|             {
+        // [upstream-bug: UB-file_posix-001]
         if shim::errno() != libc::EXDEV {
 //|                 error->set_from_errno(errno);
             error.as_deref_mut().unwrap().set_from_errno(shim::errno());
@@ -740,6 +741,7 @@ while file_size > 0 {
 //|     /* if we (still) got something to copy and we encountered certain error in previous attempts */
 //|     if (file_size > 0U && (errno_cpy == 0 || errno_cpy == EXDEV || errno_cpy == EINVAL))
 //|     {
+// [upstream-bug: UB-file_posix-002]
 if file_size > 0 && (errno_cpy == 0 || errno_cpy == libc::EXDEV || errno_cpy == libc::EINVAL) {
 //|         static auto constexpr Buflen = size_t{ 1024U * 1024U }; /* 1024 KiB buffer */
     const Buflen: usize = 1024 * 1024;
@@ -959,13 +961,13 @@ pub fn tr_sys_file_open_temp(path_template: *mut c_char, mut error: Option<&mut 
 //|
 //|     tr_sys_file_t const ret = mkstemp(path_template);
     // SAFETY: path_template is a caller-supplied, NUL-terminated, writable template, as mkstemp requires.
-    let ret: tr_sys_file_t = unsafe { libc::mkstemp(path_template as *mut libc::c_char) };
+    let ret: tr_sys_file_t = unsafe { libc::mkstemp(path_template) };
 //|
 //|     if (error != nullptr && ret == TR_BAD_SYS_FILE)
 //|     {
     if error.is_some() && ret == TR_BAD_SYS_FILE {
 //|         error->set_from_errno(errno);
-        error.as_deref_mut().unwrap().set_from_errno(errno());
+        error.as_deref_mut().unwrap().set_from_errno(shim::errno());
 //|     }
     }
 //|
@@ -991,7 +993,7 @@ pub fn tr_sys_file_close(handle: tr_sys_file_t, mut error: Option<&mut tr_error>
 //|     {
     if error.is_some() && !ret {
 //|         error->set_from_errno(errno);
-        error.as_deref_mut().unwrap().set_from_errno(errno());
+        error.as_deref_mut().unwrap().set_from_errno(shim::errno());
 //|     }
     }
 //|
@@ -1036,7 +1038,7 @@ pub fn tr_sys_file_read(handle: tr_sys_file_t, buffer: *mut c_void, size: u64, m
 //|     {
     else if error.is_some() {
 //|         error->set_from_errno(errno);
-        error.as_deref_mut().unwrap().set_from_errno(errno());
+        error.as_deref_mut().unwrap().set_from_errno(shim::errno());
 //|     }
     }
 //|
@@ -1100,9 +1102,10 @@ pub fn tr_sys_file_read_at(handle: tr_sys_file_t, buffer: *mut c_void, size: u64
     }
 //|     else if (error != nullptr && my_bytes_read == -1)
 //|     {
+    // [upstream-bug: UB-file_posix-004]
     else if error.is_some() && my_bytes_read == -1 {
 //|         error->set_from_errno(errno);
-        error.as_deref_mut().unwrap().set_from_errno(errno());
+        error.as_deref_mut().unwrap().set_from_errno(shim::errno());
 //|     }
     }
 //|
@@ -1147,7 +1150,7 @@ pub fn tr_sys_file_write(handle: tr_sys_file_t, buffer: *const c_void, size: u64
 //|     {
     else if error.is_some() {
 //|         error->set_from_errno(errno);
-        error.as_deref_mut().unwrap().set_from_errno(errno());
+        error.as_deref_mut().unwrap().set_from_errno(shim::errno());
 //|     }
     }
 //|
@@ -1213,7 +1216,7 @@ pub fn tr_sys_file_write_at(handle: tr_sys_file_t, buffer: *const c_void, size: 
 //|     {
     else if error.is_some() {
 //|         error->set_from_errno(errno);
-        error.as_deref_mut().unwrap().set_from_errno(errno());
+        error.as_deref_mut().unwrap().set_from_errno(shim::errno());
 //|     }
     }
 //|
@@ -1236,7 +1239,7 @@ pub fn tr_sys_file_truncate(handle: tr_sys_file_t, size: u64, mut error: Option<
 //|     {
     if error.is_some() && !ret {
 //|         error->set_from_errno(errno);
-        error.as_deref_mut().unwrap().set_from_errno(errno());
+        error.as_deref_mut().unwrap().set_from_errno(shim::errno());
 //|     }
     }
 //|
@@ -1337,6 +1340,7 @@ mod preallocate_helpers {
 //| {
 pub fn tr_sys_file_preallocate(handle: tr_sys_file_t, size: u64, flags: i32, mut error: Option<&mut tr_error>) -> bool {
 //|     using namespace preallocate_helpers;
+// [no-equivalent: using-directive]
     use preallocate_helpers::*;
 //|
 //|     TR_ASSERT(handle != TR_BAD_SYS_FILE);
@@ -1383,6 +1387,7 @@ pub fn tr_sys_file_preallocate(handle: tr_sys_file_t, size: u64, flags: i32, mut
 //| #endif
 // [no-equivalent: preprocessor directive]
 //|             });
+// [gap: stl vector::insert of an initializer list]
         let __end: usize = approaches.len();
         approaches.splice(__end..__end, [Some(full_preallocate_posix as fn(tr_sys_file_t, u64) -> bool)]).for_each(drop);
 //|     }
@@ -1392,7 +1397,7 @@ pub fn tr_sys_file_preallocate(handle: tr_sys_file_t, size: u64, flags: i32, mut
 //|     {
     for approach in approaches.iter_mut() {
 //|         errno = 0;
-        set_errno(0);
+        shim::set_errno(0);
 //|
 //|         if (auto const success = approach(handle, size); success)
 //|         {
@@ -1407,7 +1412,7 @@ pub fn tr_sys_file_preallocate(handle: tr_sys_file_t, size: u64, flags: i32, mut
 //|
 //|         if (errno == ENOSPC) // disk full, so subsequent approaches will fail too
 //|         {
-        if errno() == libc::ENOSPC {
+        if shim::errno() == libc::ENOSPC {
 //|             break;
             break;
 //|         }
@@ -1419,7 +1424,7 @@ pub fn tr_sys_file_preallocate(handle: tr_sys_file_t, size: u64, flags: i32, mut
 //|     {
     if error.is_some() {
 //|         error->set_from_errno(errno ? errno : ENOSYS);
-        error.as_deref_mut().unwrap().set_from_errno(if errno() != 0 { errno() } else { libc::ENOSYS });
+        error.as_deref_mut().unwrap().set_from_errno(if shim::errno() != 0 { shim::errno() } else { libc::ENOSYS });
 //|     }
     }
 //|
@@ -1455,7 +1460,7 @@ pub fn tr_sys_file_lock(handle: tr_sys_file_t, operation: i32, mut error: Option
 //|         fl.l_type = F_RDLCK;
             fl.l_type = libc::F_RDLCK as i16;
 //|         break;
-// [no-equivalent: break ends switch case]
+// [no-equivalent: trailing break; the match arm ends the case]
         }
 //|
 //|     case TR_SYS_FILE_LOCK_EX:
@@ -1463,15 +1468,16 @@ pub fn tr_sys_file_lock(handle: tr_sys_file_t, operation: i32, mut error: Option
 //|         fl.l_type = F_WRLCK;
             fl.l_type = libc::F_WRLCK as i16;
 //|         break;
-// [no-equivalent: break ends switch case]
+// [no-equivalent: trailing break; the match arm ends the case]
         }
 //|
 //|     default:
+        // [upstream-bug: UB-file_posix-003]
         _ => {
 //|         errno = EINVAL;
-            set_errno(libc::EINVAL);
+            shim::set_errno(libc::EINVAL);
 //|         break;
-// [no-equivalent: break ends switch case]
+// [no-equivalent: trailing break; the match arm ends the case]
         }
 //|     }
     }
@@ -1497,7 +1503,7 @@ pub fn tr_sys_file_lock(handle: tr_sys_file_t, operation: i32, mut error: Option
         }
 //|         else if (errno != EINTR)
 //|         {
-        else if errno() != libc::EINTR {
+        else if shim::errno() != libc::EINTR {
 //|             result = false;
             result = Some(false);
 //|         }
@@ -1539,9 +1545,9 @@ pub fn tr_sys_file_lock(handle: tr_sys_file_t, operation: i32, mut error: Option
     TR_ASSERT!(result.is_some());
 //|     if (!*result && errno == EAGAIN)
 //|     {
-    if !result.unwrap() && errno() == libc::EAGAIN {
+    if !result.unwrap() && shim::errno() == libc::EAGAIN {
 //|         errno = EWOULDBLOCK;
-        set_errno(libc::EWOULDBLOCK);
+        shim::set_errno(libc::EWOULDBLOCK);
 //|     }
     }
 //|
@@ -1549,7 +1555,7 @@ pub fn tr_sys_file_lock(handle: tr_sys_file_t, operation: i32, mut error: Option
 //|     {
     if error.is_some() && !result.unwrap() {
 //|         error->set_from_errno(errno);
-        error.as_deref_mut().unwrap().set_from_errno(errno());
+        error.as_deref_mut().unwrap().set_from_errno(shim::errno());
 //|     }
     }
 //|
@@ -1592,7 +1598,7 @@ pub fn tr_sys_dir_get_current(mut error: Option<&mut tr_error>) -> Vec<u8> {
 //|
 //|         if (errno == ERANGE)
 //|         {
-        if errno() == libc::ERANGE {
+        if shim::errno() == libc::ERANGE {
 //|             buf.resize(std::size(buf) * 2U);
             buf.resize(buf.len().wrapping_mul(2), 0);
 //|             continue;
@@ -1604,7 +1610,7 @@ pub fn tr_sys_dir_get_current(mut error: Option<&mut tr_error>) -> Vec<u8> {
 //|         {
         if error.is_some() {
 //|             error->set_from_errno(errno);
-            error.as_deref_mut().unwrap().set_from_errno(errno());
+            error.as_deref_mut().unwrap().set_from_errno(shim::errno());
 //|         }
         }
 //|
@@ -1624,8 +1630,7 @@ pub fn tr_sys_dir_get_current(mut error: Option<&mut tr_error>) -> Vec<u8> {
 //| {
 fn tr_mkdirp_(path: &[u8], permissions: i32, mut error: Option<&mut tr_error>) -> bool {
 //|     auto walk = path.find_first_not_of('/'); // walk past the root
-    // [gap: stl find_first_not_of]
-    let mut walk: usize = path.iter().position(|c| *c != b'/').unwrap_or(usize::MAX);
+    let mut walk: usize = shim::sv_find_first_not_of(path, b"/");
 //|     auto subpath = tr_pathbuf{};
     let mut subpath = tr_pathbuf::new();
 //|
@@ -1637,7 +1642,7 @@ fn tr_mkdirp_(path: &[u8], permissions: i32, mut error: Option<&mut tr_error>) -
 //|         subpath.assign(path.substr(0, end));
         subpath.assign((&path[..std::cmp::min(end, path.len())],));
 //|         auto const info = tr_sys_path_get_info(subpath, 0);
-        let info = tr_sys_path_get_info(subpath.operator_basic_string_view(), 0, None);
+        let info = tr_sys_path_get_info(subpath.operator_string_view(), 0, None);
 //|         if (info && !info->isFolder())
 //|         {
         if info.is_some() && !info.as_ref().unwrap().isFolder() {
@@ -1661,7 +1666,7 @@ fn tr_mkdirp_(path: &[u8], permissions: i32, mut error: Option<&mut tr_error>) -
 //|             {
             if error.is_some() {
 //|                 error->set_from_errno(errno);
-                error.as_deref_mut().unwrap().set_from_errno(errno());
+                error.as_deref_mut().unwrap().set_from_errno(shim::errno());
 //|             }
             }
 //|
@@ -1727,7 +1732,7 @@ pub fn tr_sys_dir_create(path: *const c_char, flags: i32, permissions: i32, mut 
 //|
 //|     if (!ret && errno == EEXIST)
 //|     {
-    if !ret && errno() == libc::EEXIST {
+    if !ret && shim::errno() == libc::EEXIST {
 //|         if (auto const info = tr_sys_path_get_info(path); info && info->type == TR_SYS_PATH_IS_DIRECTORY)
 //|         {
         {
@@ -1744,7 +1749,7 @@ pub fn tr_sys_dir_create(path: *const c_char, flags: i32, permissions: i32, mut 
 //|         {
             else {
 //|             errno = EEXIST;
-                set_errno(libc::EEXIST);
+                shim::set_errno(libc::EEXIST);
 //|         }
             }
         }
@@ -1758,7 +1763,7 @@ pub fn tr_sys_dir_create(path: *const c_char, flags: i32, permissions: i32, mut 
 //|         {
         if !local_error.operator_bool() {
 //|             local_error.set_from_errno(errno);
-            local_error.set_from_errno(errno());
+            local_error.set_from_errno(shim::errno());
 //|         }
         }
 //|
@@ -1797,7 +1802,7 @@ pub fn tr_sys_dir_create_temp(path_template: *mut c_char, mut error: Option<&mut
 //|     {
     if error.is_some() && !ret {
 //|         error->set_from_errno(errno);
-        error.as_deref_mut().unwrap().set_from_errno(errno());
+        error.as_deref_mut().unwrap().set_from_errno(shim::errno());
 //|     }
     }
 //|
@@ -1813,7 +1818,7 @@ pub fn tr_sys_dir_open(path: &[u8], mut error: Option<&mut tr_error>) -> tr_sys_
 //|     {
     {
         // SAFETY: the temporary tr_pathbuf is NUL-terminated and outlives the opendir() call.
-        let ret: *mut libc::DIR = unsafe { libc::opendir(tr_pathbuf::new__2((path,)).operator_auto() as *const libc::c_char) };
+        let ret: *mut libc::DIR = unsafe { libc::opendir(tr_pathbuf::new__2((&path,)).operator_auto() as *const libc::c_char) };
         if !ret.is_null() {
 //|         return (tr_sys_dir_t)ret;
             return ret as tr_sys_dir_t;
@@ -1825,7 +1830,7 @@ pub fn tr_sys_dir_open(path: &[u8], mut error: Option<&mut tr_error>) -> tr_sys_
 //|     {
     if error.is_some() {
 //|         error->set_from_errno(errno);
-        error.as_deref_mut().unwrap().set_from_errno(errno());
+        error.as_deref_mut().unwrap().set_from_errno(shim::errno());
 //|     }
     }
 //|
@@ -1841,7 +1846,7 @@ pub fn tr_sys_dir_read_name(handle: tr_sys_dir_t, mut error: Option<&mut tr_erro
     TR_ASSERT!(handle != TR_BAD_SYS_DIR);
 //|
 //|     errno = 0;
-    set_errno(0);
+    shim::set_errno(0);
 //|
 //|     if (auto const* const entry = readdir(static_cast<DIR*>(handle)); entry != nullptr)
 //|     {
@@ -1858,9 +1863,9 @@ pub fn tr_sys_dir_read_name(handle: tr_sys_dir_t, mut error: Option<&mut tr_erro
 //|
 //|     if (error != nullptr && errno != 0)
 //|     {
-    if error.is_some() && errno() != 0 {
+    if error.is_some() && shim::errno() != 0 {
 //|         error->set_from_errno(errno);
-        error.as_deref_mut().unwrap().set_from_errno(errno());
+        error.as_deref_mut().unwrap().set_from_errno(shim::errno());
 //|     }
     }
 //|
@@ -1891,7 +1896,7 @@ pub fn tr_sys_dir_close(handle: tr_sys_dir_t, mut error: Option<&mut tr_error>) 
 //|     {
     if error.is_some() {
 //|         error->set_from_errno(errno);
-        error.as_deref_mut().unwrap().set_from_errno(errno());
+        error.as_deref_mut().unwrap().set_from_errno(shim::errno());
 //|     }
     }
 //|
