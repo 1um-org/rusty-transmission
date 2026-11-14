@@ -67,14 +67,20 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 
 ## Status (latest)
 - COORD2 (successor) took over at bdbe17f. **Sub-wave 3a CLOSED**: VC3a evidence verified on disk (8078aff + logs); LEDGER 3a rows set (13 rows all yes, owner P2W3; the other 36 W3 rows translated+line_checked yes, line-check OK in ci-run-p2w3-3a.log for every W3 file). Open from 3a (non-blocking): web.rs 2 cosmetic notes (VC3a), Miri item (mutex Box retag); W2 '387' test figure reconciliation (RC1, running).
-- Next: sub-wave 3b (plan below).
+- 3b closed (see Sub-wave 3b plan item 4). Next: 3c.
 
 ## Sub-wave 3b plan (COORD2)
 1. BFB done: 4ea9c02 (partial, BFB at 240k) + c5ef5c8 (BFB2): LB compiles, stubs/open_files.rs removed, stubs/peer_mgr.rs added; DHT failures = code translation (state_filename_ NUL, tr_dht.017); CI PASSED; cargo test 402 passed/9 ignored; pass-compare 274/274, 0 missing, 7 extra → docs/phase2/w3-build/BFB.md.
    R18 + RC1 done f90529c: R18 dht_test reject 2/5/3 (36 asserts, 12 TEST_F both sides); RC1: 387 and 433 same basis (sum of all test result lines), no lost tests, +46 W3 tests; VC3a 'different basis' remark wrong.
 2. Review-fix done (COORD2 resumed after a premature harness hand-back): RF3b-1 ccbdc90 (tr_dht, dht_test: 16 applied/5 not/5 already), RF3b-2 8586180 (blocklist, session_thread, open_files), RF3b-3 82d66c5 (watchdir*: 19/2/3); each CI PASSED, pass-compare 274/274; shared DEV/UB lines + logs committed by COORD 3f3687b (D-066). Stale first BFB worker superseded by BFB2 c5ef5c8 (checked on disk).
 3. Verification done: VC3b-1 9a21e1a (tr_dht, dht_test, blocklist, session_thread reject: 1 major blocklist .bin layout, 9 minor, 1 cosmetic; open_files sign-off); VC3b-2 (Part 1 by af195b8, written by VC3b-2b) c2adb8f: watchdir* sign-off with 1 low + cosmetics; 3b evidence: CI PASSED, cargo test 451/0/9 (lib 402), pass-compare 274/274 0 missing 7 extra (timer 4, ip-cache 1, watchdir 2), unsafe 1428/SAFETY 1416 (count-unsafe exit 0, same per-file counting basis as 3a 1413/1407). D-067 (.bin layout), D-068 (rulebook questions) 296c1f6.
-   RF3b-4 f648471: residuals fixed (CI PASSED, 451/0/9, 274/274). VR3b bf80d75: all 3b files sign-off except blocklist.rs (save reads uninitialised padding as u8). RF3b-5 (haiku) fixing it → section in RF3b-4-applied.md. RUNNING. Then VR3b-2 (haiku) re-verify blocklist.rs; then LEDGER LB rows.
+   RF3b-4 f648471: residuals fixed (CI PASSED, 451/0/9, 274/274). VR3b bf80d75: all 3b files sign-off except blocklist.rs (save reads uninitialised padding as u8). RF3b-5 da01c06 (zeroed 40-byte records, DEV blocklist.022; CI PASSED, 274/274). VR3b-2 d30ecdf: blocklist.rs sign-off.
+4. **Sub-wave 3b CLOSED**: LEDGER 15 LB rows set (D-069). Carried residuals: VR3b minor 2 (session_thread.rs:91 tag), 3, 5 (open_files enumerator, D-068(b)), cosmetic 4, 6; VR3b-2 minor blocklist.rs:1067 SAFETY wording.
+
+## Sub-wave 3c plan (COORD2)
+1. BFC (haiku): build-fix LC (peer_common, peer_socket, bandwidth, inout, cache, verify), stubs/peer_socket.rs removed, torrents stub if needed; CI PASSED, 274/274 → docs/phase2/w3-build/BFC.md. RUNNING (started during VR3b-2, D-069).
+2. Review-fix: RF3c-1 bandwidth, peer_common, peer_socket (R01, R03 peer_common part, R13 peer_socket part); RF3c-2 cache, inout, verify (R11, R03 verify part); + 1.4 output-changing items + A–K.
+3. VC3c verify + evidence (explain count-unsafe unsafe>SAFETY basis). 4. LEDGER LC rows (tests_pass: no own W3 tests).
 4. COORD: LEDGER LB rows, wip, commit → 3b closed.
 
 ## Status (previous COORD)
