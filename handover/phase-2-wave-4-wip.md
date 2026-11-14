@@ -68,7 +68,9 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | RF4d-3 | DEVIATIONS.md cleanup (VR4d-2) | haiku/low | done a244a84; VR4d-3 26edaa9 sign-off | RF4d-3-applied.md |
 | T4e-1 | parts peer_mgr_wishlist.h.01 + cc.01 (cc:1-325) | haiku/low | done 6645346: 4 gaps, DEV 001-002, UB-peer_mgr_wishlist-001 (249k) | |
 | TT4e-1 | test part 01 (1-454: fixture, MockMediator, first tests) | haiku/low | done 941d530: 6 TEST_F, 5 gaps, DEV _test.100-102 | |
-| T4e-2 | part peer_mgr_wishlist.cc.02 (cc:326-651) | haiku/low | in flight | |
+| T4e-2 | part peer_mgr_wishlist.cc.02 (cc:326-651) | haiku/low | done 3f9f674: 0 gaps, DEV 050 |
+| COORD | reassemble src/peer_mgr_wishlist.rs (line-check OK, 740 lines), parts deleted | — | done | |
+| BF4e | build-fix module + test, target 334/334 | haiku/low | in flight | docs/phase2/w4-build/BF4e.md | |
 | TT4e-2 | test part 02 (455-879) | haiku/low | done 6678996: 7 TEST_F, 10 gaps, DEV _test.200-205; flag set_span u32/usize |
 | TT4e-3 | test part 03 (880-1327) | haiku/low | done d6cca17: 7 TEST_F, 11 gaps, DEV _test.300 (left uncommitted in DEVIATIONS.md; COORD commits per D-066) |
 | TT4e-4 | test part 04 (1328-1788) | haiku/low | done a8a8ff8: 8 TEST_F, 9 gaps, DEV _test.400-406 |
