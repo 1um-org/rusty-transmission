@@ -49,7 +49,7 @@ impl tr_peer {
 
 // [deviation: peer_mgr.002]
 pub fn tr_peerMgrGetNextRequests(
-    torrent: *mut tr_torrent,
+    torrent: &mut tr_torrent,
     peer: &tr_peer,
     numwant: usize,
 ) -> Vec<tr_block_span_t> {

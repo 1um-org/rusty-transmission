@@ -213,13 +213,14 @@ impl tr_webseed_task {
 // [no-equivalent: field; see struct tr_webseed_task below]
 //| };
 #[repr(C)]
-pub struct tr_webseed_task {
+struct tr_webseed_task {
     pub dead: bool,
     pub blocks: tr_block_span_t,
     webseed_: *mut tr_webseed_impl,
     session_: *mut tr_session,
     end_byte_: u64,
     loc_: tr_block_info__Location,
+    // [gap: std::ratio<5,1> growth factor, see tr_buffer.001]
     content_: StackBuffer<{ tr_block_info::BlockSize as usize }, u8>,
 }
 //|
@@ -351,15 +352,15 @@ impl ConnectionLimiter {
 //|
 //|     static auto constexpr TimeoutIntervalSecs = time_t{ 120 };
 impl ConnectionLimiter {
-    pub const TimeoutIntervalSecs: i64 = 120;
+    const TimeoutIntervalSecs: i64 = 120;
 }
 //|     static auto constexpr MaxConnections = size_t{ 4 };
 impl ConnectionLimiter {
-    pub const MaxConnections: usize = 4;
+    const MaxConnections: usize = 4;
 }
 //|     static auto constexpr MaxConsecutiveFailures = MaxConnections;
 impl ConnectionLimiter {
-    pub const MaxConsecutiveFailures: usize = ConnectionLimiter::MaxConnections;
+    const MaxConsecutiveFailures: usize = ConnectionLimiter::MaxConnections;
 }
 //|
 //|     size_t n_tasks_ = 0;
@@ -371,7 +372,7 @@ impl ConnectionLimiter {
 //| };
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
-pub struct ConnectionLimiter {
+struct ConnectionLimiter {
     n_tasks_: usize,
     n_consecutive_failures_: usize,
     paused_until_: i64,
@@ -446,6 +447,8 @@ impl tr_webseed_impl {
         let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
             base: tr_webseed::new(tor_in),
             tor: tor_in as *mut tr_torrent,
+            // [deviation: webseed.006]
+            base_url_c_str: shim::c_str(url),
             base_url: url.to_vec(),
             connection_limiter: ConnectionLimiter::new(),
             tasks: BTreeSet::new(),
@@ -462,7 +465,7 @@ impl tr_webseed_impl {
                 .timerMaker()
                 .create__2(Box::new(move || {
                     // SAFETY: the timer is owned by this object and dies with it, so this_ptr is valid when it fires
-                    unsafe { (*this_ptr).on_idle() };
+                    unsafe { tr_webseed_impl::on_idle(this_ptr) };
                 }))
         };
         // SAFETY: this_ptr is still the object under construction, as above
@@ -525,9 +528,9 @@ impl tr_webseed_impl {
 //|         auto const speed = get_piece_speed(tr_time_msec(), TR_DOWN);
         let speed = self.get_piece_speed(tr_time_msec(), TR_DOWN);
 //|         return { base_url.c_str(), is_downloading, speed.base_quantity() };
-        // [gap: c_str guard is a temporary; the url pointer dangles once this statement ends]
         return tr_webseed_view {
-            url: shim::c_str(&self.base_url).as_ptr(),
+            // [deviation: webseed.006]
+            url: self.base_url_c_str.as_ptr(),
             is_downloading,
             download_bytes_per_second: speed.base_quantity(),
         };
@@ -622,17 +625,23 @@ impl tr_webseed_impl {
 //|     void got_piece_data(uint32_t n_bytes)
 //|     {
 impl tr_webseed_impl {
-    pub fn got_piece_data(&mut self, n_bytes: u32) {
+    // [deviation: webseed.007]
+    // SAFETY: callers pass a pointer to a live object; only field place expressions are used and no `&mut` to the whole object is live across publish, whose callback can reach this object through another pointer (D-075(e))
+    pub unsafe fn got_piece_data(this: *mut Self, n_bytes: u32) {
 //|         auto const now = tr_time_msec();
         let now = tr_time_msec();
 //|         bandwidth_.notify_bandwidth_consumed(TR_DOWN, n_bytes, false, now);
-        self.bandwidth_.notify_bandwidth_consumed(TR_DOWN, n_bytes as usize, false, now);
+        // SAFETY: `this` points to a live object (see the function note)
+        unsafe { (*this).bandwidth_.notify_bandwidth_consumed(TR_DOWN, n_bytes as usize, false, now) };
 //|         bandwidth_.notify_bandwidth_consumed(TR_DOWN, n_bytes, true, now);
-        self.bandwidth_.notify_bandwidth_consumed(TR_DOWN, n_bytes as usize, true, now);
+        // SAFETY: `this` points to a live object (see the function note)
+        unsafe { (*this).bandwidth_.notify_bandwidth_consumed(TR_DOWN, n_bytes as usize, true, now) };
 //|         publish(tr_peer_event::GotPieceData(n_bytes));
-        self.publish(&tr_peer_event::GotPieceData(n_bytes));
+        // SAFETY: `this` points to a live object (see the function note)
+        unsafe { tr_webseed_impl::publish(this, &tr_peer_event::GotPieceData(n_bytes)) };
 //|         connection_limiter.got_data();
-        self.connection_limiter.got_data();
+        // SAFETY: `this` points to a live object (see the function note)
+        unsafe { (*this).connection_limiter.got_data() };
 //|     }
     }
 }
@@ -640,9 +649,11 @@ impl tr_webseed_impl {
 //|     void on_rejection(tr_block_span_t block_span)
 //|     {
 impl tr_webseed_impl {
-    pub fn on_rejection(&mut self, block_span: tr_block_span_t) {
-        // SAFETY: tor outlives the webseed, as upstream
-        let tor: &tr_torrent = unsafe { &*self.tor };
+    // [deviation: webseed.007]
+    // SAFETY: callers pass a pointer to a live object; only field place expressions are used and no `&mut` to the whole object is live across publish, whose callback can reach this object through another pointer (D-075(e))
+    pub unsafe fn on_rejection(this: *mut Self, block_span: tr_block_span_t) {
+        // SAFETY: `this` points to a live object (see the function note); tor outlives the webseed, as upstream
+        let tor: *mut tr_torrent = unsafe { (*this).tor };
 //|         for (auto block = block_span.begin; block < block_span.end; ++block)
 //|         {
         {
@@ -650,9 +661,11 @@ impl tr_webseed_impl {
             while block < block_span.end {
 //|             if (active_requests.test(block))
 //|             {
-                if self.base.base.active_requests.test(block as usize) {
+                // SAFETY: `this` points to a live object (see the function note)
+                if unsafe { (*this).base.base.active_requests.test(block as usize) } {
 //|                 publish(tr_peer_event::GotRejected(tor.block_info(), block));
-                    self.publish(&tr_peer_event::GotRejected(tor.block_info(), block));
+                    // SAFETY: `this` and tor are alive (see the function note); the event is built before publish runs, and no reference to either is held across it
+                    unsafe { tr_webseed_impl::publish(this, &tr_peer_event::GotRejected((*tor).block_info(), block)) };
 //|             }
                 }
 //|         }
@@ -660,7 +673,8 @@ impl tr_webseed_impl {
             }
         }
 //|         active_requests.unset_span(block_span.begin, block_span.end);
-        self.base.base.active_requests.unset_span(block_span.begin as usize, block_span.end as usize);
+        // SAFETY: `this` points to a live object (see the function note)
+        unsafe { (*this).base.base.active_requests.unset_span(block_span.begin as usize, block_span.end as usize) };
 //|     }
     }
 }
@@ -668,12 +682,15 @@ impl tr_webseed_impl {
 //|     void request_blocks(tr_block_span_t const* block_spans, size_t n_spans) override
 //|     {
 impl tr_webseed_impl {
-    pub fn request_blocks(&mut self, block_spans: *const tr_block_span_t, n_spans: usize) {
-        // SAFETY: tor outlives the webseed, as upstream
-        let tor: &tr_torrent = unsafe { &*self.tor };
+    // [deviation: webseed.007]
+    // SAFETY: callers pass a pointer to a live object; only field place expressions are used and no `&mut` to the whole object is live across the task's request or publish, which can reach this object through another pointer (D-075(e))
+    pub unsafe fn request_blocks(this: *mut Self, block_spans: *const tr_block_span_t, n_spans: usize) {
+        // SAFETY: `this` points to a live object (see the function note); tor outlives the webseed, as upstream
+        let tor: *mut tr_torrent = unsafe { (*this).tor };
 //|         if (is_banned_ || !tor.is_running() || tor.is_done())
 //|         {
-        if self.is_banned_ || !tor.is_running() || tor.is_done() {
+        // SAFETY: `this` and tor are alive (see the function note)
+        if unsafe { (*this).is_banned_ || !(*tor).is_running() || (*tor).is_done() } {
 //|             return;
             return;
 //|         }
@@ -689,18 +706,21 @@ impl tr_webseed_impl {
                 // SAFETY: span is inside the caller's array, since span != end
                 let span_val: tr_block_span_t = unsafe { *span };
 //|             auto* const task = new tr_webseed_task{ tor, this, *span };
-                let task: *mut tr_webseed_task =
-                    Box::into_raw(Box::new(tr_webseed_task::new(tor, self as *mut Self, span_val)));
+                // SAFETY: tor is alive (see the function note); the task only reads it during construction
+                let task: *mut tr_webseed_task = Box::into_raw(Box::new(tr_webseed_task::new(unsafe { &*tor }, this, span_val)));
 //|             tasks.insert(task);
-                self.tasks.insert(task);
+                // SAFETY: `this` points to a live object (see the function note)
+                unsafe { (*this).tasks.insert(task) };
 //|             task->request_next_chunk();
                 // SAFETY: task was allocated above and stays alive until it is erased and deleted
-                unsafe { (*task).request_next_chunk() };
+                unsafe { tr_webseed_task::request_next_chunk(task) };
 //|
 //|             active_requests.set_span(span->begin, span->end);
-                self.base.base.active_requests.set_span(span_val.begin as usize, span_val.end as usize, true);
+                // SAFETY: `this` points to a live object (see the function note)
+                unsafe { (*this).base.base.active_requests.set_span(span_val.begin as usize, span_val.end as usize, true) };
 //|             publish(tr_peer_event::SentRequest(tor.block_info(), *span));
-                self.publish(&tr_peer_event::SentRequest(tor.block_info(), span_val));
+                // SAFETY: `this` and tor are alive (see the function note); the event is built before publish runs, and no reference to either is held across it
+                unsafe { tr_webseed_impl::publish(this, &tr_peer_event::SentRequest((*tor).block_info(), span_val)) };
 //|         }
                 // SAFETY: span < end, so span + 1 stays within the caller's array, as upstream
                 span = unsafe { span.add(1) };
@@ -713,17 +733,21 @@ impl tr_webseed_impl {
 //|     void on_idle()
 //|     {
 impl tr_webseed_impl {
-    pub fn on_idle(&mut self) {
+    // [deviation: webseed.007]
+    // SAFETY: callers pass a pointer to a live object; only field place expressions are used and no `&mut` to the whole object is live across request_blocks, which can reach this object through another pointer (D-075(e))
+    pub unsafe fn on_idle(this: *mut Self) {
 //|         if (is_banned_)
 //|         {
-        if self.is_banned_ {
+        // SAFETY: `this` points to a live object (see the function note)
+        if unsafe { (*this).is_banned_ } {
 //|             return;
             return;
 //|         }
         }
 //|
 //|         auto const [max_spans, max_blocks] = max_available_reqs();
-        let tr_webseed_impl__RequestLimit { max_spans, max_blocks } = self.max_available_reqs();
+        // SAFETY: `this` points to a live object (see the function note); the shared borrow ends with the call
+        let tr_webseed_impl__RequestLimit { max_spans, max_blocks } = unsafe { (*this).max_available_reqs() };
 //|         if (max_spans == 0 || max_blocks == 0)
 //|         {
         if max_spans == 0 || max_blocks == 0 {
@@ -736,8 +760,8 @@ impl tr_webseed_impl {
 //|         // The actual value of '64' is arbitrary here; we could probably
 //|         // be smarter about this.
 //|         auto spans = tr_peerMgrGetNextRequests(&tor, this, max_blocks);
-        // SAFETY: tor is the torrent this webseed belongs to, as upstream
-        let mut spans = unsafe { tr_peerMgrGetNextRequests(self.tor, &self.base.base, max_blocks) };
+        // SAFETY: `this` points to a live object (see the function note); tor is the torrent this webseed belongs to, as upstream; both borrows end with the call
+        let mut spans = tr_peerMgrGetNextRequests(unsafe { &mut *(*this).tor }, unsafe { &(*this).base.base }, max_blocks);
 //|         if (std::size(spans) > max_spans)
 //|         {
         if spans.len() > max_spans {
@@ -746,7 +770,8 @@ impl tr_webseed_impl {
 //|         }
         }
 //|         request_blocks(std::data(spans), std::size(spans));
-        self.request_blocks(spans.as_ptr(), spans.len());
+        // SAFETY: `this` points to a live object (see the function note); spans outlives the call
+        unsafe { tr_webseed_impl::request_blocks(this, spans.as_ptr(), spans.len()) };
 //|     }
     }
 }
@@ -792,12 +817,16 @@ impl tr_webseed_impl {
 //|     void publish(tr_peer_event const& peer_event)
 //|     {
 impl tr_webseed_impl {
-    pub fn publish(&mut self, peer_event: &tr_peer_event) {
+    // [deviation: webseed.007]
+    // SAFETY: callers pass a pointer to a live object; only field place expressions are used and no `&mut` to the whole object is live across the callback, which can reach this object through the peer pointer it receives (D-075(e))
+    pub unsafe fn publish(this: *mut Self, peer_event: &tr_peer_event) {
 //|         if (callback_ != nullptr)
 //|         {
-        if self.callback_.is_some() {
+        // SAFETY: `this` points to a live object (see the function note)
+        if unsafe { (*this).callback_.is_some() } {
 //|             (*callback_)(this, peer_event, callback_data_);
-            (self.callback_.unwrap())(&mut self.base.base as *mut tr_peer, peer_event, self.callback_data_);
+            // SAFETY: `this` points to a live object (see the function note); the peer pointer is a raw place, no reference is created
+            unsafe { ((*this).callback_.unwrap())(std::ptr::addr_of_mut!((*this).base.base), peer_event, (*this).callback_data_) };
 //|         }
         }
 //|     }
@@ -818,7 +847,7 @@ impl tr_webseed_impl {
 // [no-equivalent: access specifier]
 //|     static auto constexpr IdleTimerInterval = 2s;
 impl tr_webseed_impl {
-    pub const IdleTimerInterval: seconds = seconds(2);
+    const IdleTimerInterval: seconds = seconds(2);
 }
 //|
 //|     std::unique_ptr<libtransmission::Timer> const idle_timer_;
@@ -840,7 +869,7 @@ impl tr_webseed_impl {
 //| };
 // [gap: drop order]
 #[repr(C)]
-pub struct tr_webseed_impl {
+struct tr_webseed_impl {
     pub base: tr_webseed,
     is_banned_: bool,
     callback_data_: *mut c_void,
@@ -848,9 +877,11 @@ pub struct tr_webseed_impl {
     bandwidth_: Box<tr_bandwidth>,
     have_: tr_bitfield,
     idle_timer_: Option<Box<dyn Timer>>,
-    tasks: BTreeSet<*mut tr_webseed_task>,
-    connection_limiter: ConnectionLimiter,
-    base_url: Vec<u8>,
+    pub tasks: BTreeSet<*mut tr_webseed_task>,
+    pub connection_limiter: ConnectionLimiter,
+    // [deviation: webseed.006]
+    base_url_c_str: shim::CStrTemp,
+    pub base_url: Vec<u8>,
     pub tor: *mut tr_torrent,
 }
 impl tr_webseed__virtual for tr_webseed_impl {
@@ -884,7 +915,8 @@ impl tr_peer__virtual for tr_webseed_impl {
         tr_webseed_impl::active_req_count(self, dir)
     }
     fn request_blocks(&mut self, block_spans: *const tr_block_span_t, n_spans: usize) {
-        tr_webseed_impl::request_blocks(self, block_spans, n_spans)
+        // SAFETY: self is a live object; see the note on request_blocks
+        unsafe { tr_webseed_impl::request_blocks(self as *mut Self, block_spans, n_spans) }
     }
     fn ban(&mut self) {
         tr_webseed_impl::ban(self)
@@ -897,23 +929,27 @@ impl tr_peer__virtual for tr_webseed_impl {
 //| void tr_webseed_task::use_fetched_blocks()
 //| {
 impl tr_webseed_task {
-    pub fn use_fetched_blocks(&mut self) {
+    // [deviation: webseed.008]
+    // SAFETY: callers pass a pointer to a live task; only field place expressions are used and no `&mut` to the task is live across the session-thread closure, which runs synchronously on the session thread and can reach the webseed and its tasks through other pointers (D-075(e))
+    unsafe fn use_fetched_blocks(this: *mut Self) {
 //|     auto const lock = session_->unique_lock();
-        // SAFETY: session_ outlives the task, as upstream
-        let lock = unsafe { (*self.session_).unique_lock() };
+        // SAFETY: `this` points to a live task (see the function note); session_ outlives the task, as upstream
+        let lock = unsafe { (*(*this).session_).unique_lock() };
 //|
 //|     auto const& tor = webseed_->tor;
-        // SAFETY: webseed_ is alive while its tasks are, as upstream
-        let tor: &tr_torrent = unsafe { &*(*self.webseed_).tor };
+        // SAFETY: `this` points to a live task (see the function note); webseed_ is alive while its tasks are, as upstream
+        let tor: *mut tr_torrent = unsafe { (*(*this).webseed_).tor };
 //|
 //|     for (;;)
 //|     {
         loop {
 //|         auto const block_size = tor.block_size(loc_.block);
-            let block_size = tor.block_size(self.loc_.block);
+            // SAFETY: `this` and tor are alive (see the function note)
+            let block_size = unsafe { (*tor).block_size((*this).loc_.block) };
 //|         if (std::size(content_) < block_size)
 //|         {
-            if self.content_.size() < block_size as usize {
+            // SAFETY: `this` points to a live task (see the function note)
+            if unsafe { (*this).content_.size() } < block_size as usize {
 //|             break;
                 break;
 //|         }
@@ -921,34 +957,42 @@ impl tr_webseed_task {
 //|
 //|         if (tor.has_block(loc_.block))
 //|         {
-            if tor.has_block(self.loc_.block) {
+            // SAFETY: `this` and tor are alive (see the function note)
+            if unsafe { (*tor).has_block((*this).loc_.block) } {
 //|             content_.drain(block_size);
-                self.content_.drain(block_size as usize);
+                // SAFETY: `this` points to a live task (see the function note)
+                unsafe { (*this).content_.drain(block_size as usize) };
 //|         }
             }
 //|         else
 //|         {
             else {
 //|             auto block_buf = new Cache::BlockData(block_size);
+                // small::max_size_vector throws std::length_error above its maximum (R5.2)
+                assert!(block_size as usize <= tr_block_info::BlockSize as usize, "make_size: max_size exceeded in small_vector");
                 // [deviation: webseed.002]
                 let block_buf: *mut Cache__BlockData = Box::into_raw(Box::new(vec![0u8; block_size as usize]));
 //|             content_.to_buf(std::data(*block_buf), std::size(*block_buf));
-                // SAFETY: block_buf was allocated just above and is released only by the session-thread closure below
+                // SAFETY: `this` points to a live task (see the function note); block_buf was allocated just above and is released only by the session-thread closure below
                 unsafe {
-                    self.content_
+                    (*this).content_
                         .to_buf((*block_buf).as_mut_ptr() as *mut c_void, (*block_buf).len())
                 };
 //|             session_->run_in_session_thread(
 //|                 [session = session_, tor_id = tor.id(), block = loc_.block, block_buf, webseed = webseed_]()
 //|                 {
-                let session = self.session_;
-                let tor_id = tor.id();
-                let block = self.loc_.block;
-                let webseed = self.webseed_;
+                // SAFETY: `this` and tor are alive (see the function note)
+                let session = unsafe { (*this).session_ };
+                // SAFETY: tor is alive (see the function note)
+                let tor_id = unsafe { (*tor).id() };
+                // SAFETY: `this` points to a live task (see the function note)
+                let block = unsafe { (*this).loc_.block };
+                // SAFETY: `this` points to a live task (see the function note)
+                let webseed = unsafe { (*this).webseed_ };
                 let captured = shim::AssertSend((session, tor_id, block, block_buf, webseed));
-                // SAFETY: session_ outlives the tasks that run on its thread, as upstream
+                // SAFETY: session_ outlives the tasks that run on its thread, as upstream; the session is reached through its raw pointer, so no reference receiver outlives the call
                 unsafe {
-                    (*self.session_).run_in_session_thread(move || {
+                    (*session).run_in_session_thread(move || {
                         let shim::AssertSend((session, tor_id, block, block_buf, webseed)) = captured;
 //|                     auto data = std::unique_ptr<Cache::BlockData>{ block_buf };
                         // SAFETY: block_buf came from Box::into_raw and is released exactly once, here
@@ -965,23 +1009,28 @@ impl tr_webseed_task {
 //|                         session->cache->write_block(tor_id, block, std::move(data));
                                 (*session).cache.as_mut().unwrap().write_block(tor_id, block, data);
 //|                         webseed->publish(tr_peer_event::GotBlock(torrent->block_info(), block));
-                                (*webseed).publish(&tr_peer_event::GotBlock((*torrent).block_info(), block));
+                                tr_webseed_impl::publish(webseed, &tr_peer_event::GotBlock((*torrent).block_info(), block));
                             }
 //|                     }
                         }
 //|                 });
-                    })
+                    }, ())
                 };
 //|         }
             }
 //|
 //|         loc_ = tor.byte_loc(loc_.byte + block_size);
-            self.loc_ = tor.byte_loc(self.loc_.byte.wrapping_add(block_size as u64));
+            // SAFETY: `this` and tor are alive (see the function note)
+            unsafe { (*this).loc_ = (*tor).byte_loc((*this).loc_.byte.wrapping_add(block_size as u64)) };
 //|
 //|         TR_ASSERT(loc_.byte <= end_byte_);
-            TR_ASSERT!(self.loc_.byte <= self.end_byte_);
+            // SAFETY: `this` points to a live task (see the function note)
+            let loc_byte_le_end = unsafe { (*this).loc_.byte <= (*this).end_byte_ };
+            TR_ASSERT!(loc_byte_le_end);
 //|         TR_ASSERT(loc_.byte == end_byte_ || loc_.block_offset == 0);
-            TR_ASSERT!(self.loc_.byte == self.end_byte_ || self.loc_.block_offset == 0);
+            // SAFETY: `this` points to a live task (see the function note)
+            let loc_at_end_or_block_start = unsafe { (*this).loc_.byte == (*this).end_byte_ || (*this).loc_.block_offset == 0 };
+            TR_ASSERT!(loc_at_end_or_block_start);
 //|     }
         }
 //| }
@@ -993,21 +1042,24 @@ impl tr_webseed_task {
 //| void tr_webseed_task::on_data_received(size_t const n_bytes)
 //| {
 impl tr_webseed_task {
-    pub fn on_data_received(&mut self, n_bytes: usize) {
+    // [deviation: webseed.008]
+    // SAFETY: callers pass a pointer to a live task; only field place expressions are used and no `&mut` to the task is live across got_piece_data, whose callback can reach the webseed and its tasks through other pointers (D-075(e))
+    unsafe fn on_data_received(this: *mut Self, n_bytes: usize) {
 //|     if (n_bytes == 0 || dead)
 //|     {
-        if n_bytes == 0 || self.dead {
+        // SAFETY: `this` points to a live task (see the function note)
+        if n_bytes == 0 || unsafe { (*this).dead } {
 //|         return;
             return;
 //|     }
         }
 //|
 //|     auto const lock = session_->unique_lock();
-        // SAFETY: session_ outlives the task, as upstream
-        let lock = unsafe { (*self.session_).unique_lock() };
+        // SAFETY: `this` points to a live task (see the function note); session_ outlives the task, as upstream
+        let lock = unsafe { (*(*this).session_).unique_lock() };
 //|     webseed_->got_piece_data(n_bytes);
-        // SAFETY: webseed_ is alive while its tasks are, as upstream
-        unsafe { (*self.webseed_).got_piece_data(n_bytes as u32) };
+        // SAFETY: `this` points to a live task (see the function note); webseed_ is alive while its tasks are, as upstream
+        unsafe { tr_webseed_impl::got_piece_data((*this).webseed_, n_bytes as u32) };
 //| }
     }
 }
@@ -1015,7 +1067,8 @@ impl tr_webseed_task {
 //| void tr_webseed_task::on_partial_data_fetched(tr_web::FetchResponse const& web_response)
 //| {
 impl tr_webseed_task {
-    pub fn on_partial_data_fetched(web_response: &tr_web__FetchResponse) {
+    // The task and the webseed are reached through raw pointers with field place expressions only, so no `&mut` to either is live across use_fetched_blocks, on_rejection, request_next_chunk or on_idle, which re-enter them (D-070..D-072).
+    fn on_partial_data_fetched(web_response: &tr_web__FetchResponse) {
 //|     auto const& [status, body, primary_ip, did_connect, did_timeout, vtask] = web_response;
         let tr_web__FetchResponse { status, body, user_data: vtask, .. } = web_response;
 //|     auto const success = status == 206;
@@ -1023,12 +1076,11 @@ impl tr_webseed_task {
 //|
 //|     auto* const task = static_cast<tr_webseed_task*>(vtask);
         let task: *mut tr_webseed_task = *vtask as *mut tr_webseed_task;
-        // SAFETY: task is the live task passed as user data; it is deleted only in this callback
-        let t: &mut tr_webseed_task = unsafe { &mut *task };
 //|
 //|     if (task->dead)
 //|     {
-        if t.dead {
+        // SAFETY: task is the live task passed as user data; it is deleted only in this callback, and no reference to it is held
+        if unsafe { (*task).dead } {
 //|         delete task;
             // SAFETY: task came from Box::into_raw in request_blocks and is released exactly once, here
             drop(unsafe { Box::from_raw(task) });
@@ -1038,19 +1090,21 @@ impl tr_webseed_task {
         }
 //|
 //|     auto* const webseed = task->webseed_;
-        let webseed: *mut tr_webseed_impl = t.webseed_;
+        // SAFETY: task is live (see above)
+        let webseed: *mut tr_webseed_impl = unsafe { (*task).webseed_ };
 //|     webseed->connection_limiter.task_finished(success);
-        // SAFETY: webseed_ is alive while its tasks are, as upstream
-        let ws: &mut tr_webseed_impl = unsafe { &mut *webseed };
-        ws.connection_limiter.task_finished(success);
+        // SAFETY: webseed_ is alive while its tasks are, as upstream; the borrow of the limiter ends with the call
+        unsafe { (*webseed).connection_limiter.task_finished(success) };
 //|
 //|     if (!success)
 //|     {
         if !success {
 //|         webseed->on_rejection({ task->loc_.block, task->blocks.end });
-            ws.on_rejection(tr_block_span_t { begin: t.loc_.block, end: t.blocks.end });
+            // SAFETY: webseed and task are live (see above)
+            unsafe { tr_webseed_impl::on_rejection(webseed, tr_block_span_t { begin: (*task).loc_.block, end: (*task).blocks.end }) };
 //|         webseed->tasks.erase(task);
-            ws.tasks.remove(&task);
+            // SAFETY: webseed is live (see above)
+            unsafe { (*webseed).tasks.remove(&task) };
 //|         delete task;
             // SAFETY: task came from Box::into_raw and is released exactly once, here
             drop(unsafe { Box::from_raw(task) });
@@ -1060,35 +1114,45 @@ impl tr_webseed_task {
         }
 //|
 //|     task->content_.add(std::data(body), std::size(body));
-        t.content_.add(body.as_ptr() as *const c_void, body.len());
+        // SAFETY: task is live (see above)
+        unsafe { (*task).content_.add(body.as_ptr() as *const c_void, body.len()) };
 //|     task->use_fetched_blocks();
-        t.use_fetched_blocks();
+        // SAFETY: task is live (see above)
+        unsafe { tr_webseed_task::use_fetched_blocks(task) };
 //|
 //|     if (task->loc_.byte < task->end_byte_)
 //|     {
-        if t.loc_.byte < t.end_byte_ {
+        // SAFETY: task is live (see above)
+        if unsafe { (*task).loc_.byte < (*task).end_byte_ } {
 //|         // Request finished successfully but there's still data missing.
 //|         // That means we've reached the end of a file and need to request
 //|         // the next one
 //|         task->request_next_chunk();
-            t.request_next_chunk();
+            // SAFETY: task is live (see above)
+            unsafe { tr_webseed_task::request_next_chunk(task) };
 //|         return;
             return;
 //|     }
         }
 //|
 //|     TR_ASSERT(std::empty(task->content_));
-        TR_ASSERT!(t.content_.empty());
+        // SAFETY: task is live (see above)
+        let content_empty = unsafe { (*task).content_.empty() };
+        TR_ASSERT!(content_empty);
 //|     TR_ASSERT(task->loc_.byte == task->end_byte_);
-        TR_ASSERT!(t.loc_.byte == t.end_byte_);
+        // SAFETY: task is live (see above)
+        let loc_at_end = unsafe { (*task).loc_.byte == (*task).end_byte_ };
+        TR_ASSERT!(loc_at_end);
 //|     webseed->tasks.erase(task);
-        ws.tasks.remove(&task);
+        // SAFETY: webseed is live (see above)
+        unsafe { (*webseed).tasks.remove(&task) };
 //|     delete task;
         // SAFETY: task came from Box::into_raw and is released exactly once, here
         drop(unsafe { Box::from_raw(task) });
 //|
 //|     webseed->on_idle();
-        ws.on_idle();
+        // SAFETY: webseed is live (see above); the task is gone but was not needed again
+        unsafe { tr_webseed_impl::on_idle(webseed) };
 //| }
     }
 }
@@ -1096,7 +1160,7 @@ impl tr_webseed_task {
 //| template<typename OutputIt>
 //| void makeUrl(tr_webseed_impl const* const webseed, std::string_view name, OutputIt out)
 //| {
-pub fn makeUrl<OutputIt: shim::OutputIt<u8>>(webseed: &tr_webseed_impl, name: &[u8], mut out: OutputIt) {
+fn makeUrl<OutputIt: shim::OutputIt<u8>>(webseed: &tr_webseed_impl, name: &[u8], mut out: OutputIt) {
 //|     auto const& url = webseed->base_url;
     let url = &webseed.base_url;
 //|
@@ -1119,59 +1183,64 @@ pub fn makeUrl<OutputIt: shim::OutputIt<u8>>(webseed: &tr_webseed_impl, name: &[
 //| void tr_webseed_task::request_next_chunk()
 //| {
 impl tr_webseed_task {
-    pub fn request_next_chunk(&mut self) {
+    // [deviation: webseed.008]
+    // SAFETY: callers pass a pointer to a live task; only field place expressions are used and the pointer, not a `&mut`, is what the fetch stores as user data and the data-received closure captures (D-070)
+    pub unsafe fn request_next_chunk(this: *mut Self) {
 //|     auto const& tor = webseed_->tor;
-        // SAFETY: webseed_ is alive while its tasks are, as upstream
-        let tor: &tr_torrent = unsafe { &*(*self.webseed_).tor };
+        // SAFETY: `this` points to a live task (see the function note); webseed_ is alive while its tasks are, as upstream
+        let tor: *mut tr_torrent = unsafe { (*(*this).webseed_).tor };
 //|
 //|     auto const downloaded_loc = tor.byte_loc(loc_.byte + std::size(content_));
-        let downloaded_loc = tor.byte_loc(self.loc_.byte.wrapping_add(self.content_.size() as u64));
+        // SAFETY: `this` and tor are alive (see the function note)
+        let downloaded_loc = unsafe { (*tor).byte_loc((*this).loc_.byte.wrapping_add((*this).content_.size() as u64)) };
 //|
 //|     auto const [file_index, file_offset] = tor.file_offset(downloaded_loc);
-        // [deviation: webseed.003]
-        let (file_index, file_offset) = { let o = tor.file_offset(downloaded_loc); (o.index, o.offset) };
+        // SAFETY: tor is alive (see the function note)
+        let crate::file_piece_map::tr_file_piece_map__file_offset_t { index: file_index, offset: file_offset } = unsafe { (*tor).file_offset(downloaded_loc) };
 //|     auto const left_in_file = tor.file_size(file_index) - file_offset;
-        let left_in_file = tor.file_size(file_index).wrapping_sub(file_offset);
+        // SAFETY: tor is alive (see the function note)
+        let left_in_file = unsafe { (*tor).file_size(file_index) }.wrapping_sub(file_offset);
 //|     auto const left_in_task = end_byte_ - downloaded_loc.byte;
-        let left_in_task = self.end_byte_.wrapping_sub(downloaded_loc.byte);
+        // SAFETY: `this` points to a live task (see the function note)
+        let left_in_task = unsafe { (*this).end_byte_ }.wrapping_sub(downloaded_loc.byte);
 //|     auto const this_chunk = std::min(left_in_file, left_in_task);
         let this_chunk = std::cmp::min(left_in_file, left_in_task);
 //|     TR_ASSERT(this_chunk > 0U);
         TR_ASSERT!(this_chunk > 0);
 //|
 //|     webseed_->connection_limiter.task_started();
-        // SAFETY: webseed_ is alive while its tasks are, as upstream
-        unsafe { (*self.webseed_).connection_limiter.task_started() };
+        // SAFETY: `this` points to a live task (see the function note); webseed_ is alive while its tasks are, as upstream
+        unsafe { (*(*this).webseed_).connection_limiter.task_started() };
 //|
 //|     auto url = tr_urlbuf{};
         let mut url = tr_urlbuf::new();
 //|     makeUrl(webseed_, tor.file_subpath(file_index), std::back_inserter(url));
-        // SAFETY: webseed_ is alive while its tasks are, as upstream
         // [deviation: webseed.005]
-        makeUrl(unsafe { &*self.webseed_ }, tor.file_subpath(file_index).sv(), shim::back_inserter(&mut url));
+        // SAFETY: `this` and tor are alive (see the function note); webseed_ is alive while its tasks are, as upstream
+        makeUrl(unsafe { &*(*this).webseed_ }, unsafe { (*tor).file_subpath(file_index) }.sv(), shim::back_inserter(&mut url));
 //|     auto options = tr_web::FetchOptions{ url.sv(), on_partial_data_fetched, this };
         let mut options = tr_web__FetchOptions::new(
             url.sv(),
             Box::new(tr_webseed_task::on_partial_data_fetched),
-            self as *mut Self as *mut c_void,
+            this as *mut c_void,
             tr_web__FetchOptions::DefaultTimeoutSecs,
         );
 //|     options.range.emplace(file_offset, file_offset + this_chunk - 1);
         options.range = Some((file_offset, file_offset.wrapping_add(this_chunk).wrapping_sub(1)));
 //|     options.speed_limit_tag = tor.id();
-        options.speed_limit_tag = Some(tor.id());
+        // SAFETY: tor is alive (see the function note)
+        options.speed_limit_tag = Some(unsafe { (*tor).id() });
 //|     options.on_data_received = [this](size_t const n_bytes)
 //|     {
-        let this = self as *mut Self;
         options.on_data_received = Some(Box::new(move |n_bytes: usize| {
 //|         on_data_received(n_bytes);
             // SAFETY: the task stays alive while its fetch is pending, as upstream
-            unsafe { (*this).on_data_received(n_bytes) };
+            unsafe { tr_webseed_task::on_data_received(this, n_bytes) };
 //|     };
         }));
 //|     tor.session->fetch(std::move(options));
-        // SAFETY: the session outlives the torrent, as upstream
-        unsafe { (*tor.session).fetch(options) };
+        // SAFETY: tor is alive (see the function note); the session outlives the torrent, as upstream
+        unsafe { (*(*tor).session).fetch(options) };
 //| }
     }
 }

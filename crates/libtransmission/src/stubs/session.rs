@@ -79,10 +79,17 @@ impl tr_session {
     pub fn preferred_transports(&self) -> &Vec<crate::peer_io::tr_preferred_transport> {
         unimplemented!("forward stub: tr_session::preferred_transports")
     }
-    pub fn event_base(&self) -> *mut tr_libevent_sys::event_base {
+    pub fn event_base(&mut self) -> *mut tr_libevent_sys::event_base {
         unimplemented!("forward stub: tr_session::event_base")
     }
-    pub fn run_in_session_thread<F: FnOnce()>(&self, func: F) {
+    pub fn run_in_session_thread<
+        Func: 'static,
+        Args: crate::session_thread::tr_session_thread__Args<Func> + 'static,
+    >(
+        &mut self,
+        func: Func,
+        args: Args,
+    ) {
         unimplemented!("forward stub: tr_session::run_in_session_thread")
     }
     pub fn fetch(&self, options: crate::web::tr_web__FetchOptions) {

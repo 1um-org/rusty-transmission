@@ -70,10 +70,20 @@ pub type tr_mode_t = u16;
 // [no-equivalent: field; see struct tr_block_span_t below]
 //| };
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct tr_block_span_t {
     pub begin: tr_block_index_t,
     pub end: tr_block_index_t,
+}
+impl tr_block_span_t {
+    pub fn new() -> Self {
+        Self { begin: 0, end: 0 }
+    }
+}
+impl Default for tr_block_span_t {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 //|
 //| struct tr_byte_span_t
