@@ -1,7 +1,13 @@
 // FORWARD-STUB (D-022): libtransmission/torrent.h, torrent.cc; replaced by the translation in wave 5
+use crate::error::*;
+use crate::session::*;
 use crate::torrent_ctor::*;
+use crate::torrent_magnet::*;
+use crate::torrent_metainfo::*;
 use crate::transmission::*;
+use crate::variant::*;
 use crate::*;
+use std::ffi::{c_char, c_void};
 
 pub struct tr_torrent {
     pub session: *mut tr_session,
@@ -15,4 +21,305 @@ pub fn tr_torrentNew(
 }
 pub fn tr_torrentVerify(torrent: *mut tr_torrent) {
     unimplemented!("forward stub: tr_torrentVerify")
+}
+
+pub fn tr_torrentGetPriority(tor: *const tr_torrent) -> tr_priority_t {
+    unimplemented!("forward stub: tr_torrentGetPriority")
+}
+
+pub fn tr_torrentSetPriority(tor: *mut tr_torrent, priority: tr_priority_t) {
+    unimplemented!("forward stub: tr_torrentSetPriority")
+}
+
+pub fn tr_torrentStartNow(tor: *mut tr_torrent) {
+    unimplemented!("forward stub: tr_torrentStartNow")
+}
+
+pub fn tr_torrentGetQueuePosition(tor: *const tr_torrent) -> usize {
+    unimplemented!("forward stub: tr_torrentGetQueuePosition")
+}
+
+pub fn tr_torrentSetQueuePosition(tor: *mut tr_torrent, queue_position: usize) {
+    unimplemented!("forward stub: tr_torrentSetQueuePosition")
+}
+
+pub fn tr_torrentsQueueMoveTop(torrents: &mut *mut tr_torrent, torrent_count: usize) {
+    unimplemented!("forward stub: tr_torrentsQueueMoveTop")
+}
+
+pub fn tr_torrentsQueueMoveUp(torrents: &mut *mut tr_torrent, torrent_count: usize) {
+    unimplemented!("forward stub: tr_torrentsQueueMoveUp")
+}
+
+pub fn tr_torrentsQueueMoveDown(torrents: &mut *mut tr_torrent, torrent_count: usize) {
+    unimplemented!("forward stub: tr_torrentsQueueMoveDown")
+}
+
+pub fn tr_torrentsQueueMoveBottom(torrents: &mut *mut tr_torrent, torrent_count: usize) {
+    unimplemented!("forward stub: tr_torrentsQueueMoveBottom")
+}
+
+pub fn tr_torrentRemove(
+    torrent: *mut tr_torrent,
+    delete_flag: bool,
+    delete_func: tr_fileFunc,
+    delete_user_data: *mut c_void,
+) {
+    unimplemented!("forward stub: tr_torrentRemove")
+}
+
+pub fn tr_torrentStart(torrent: *mut tr_torrent) {
+    unimplemented!("forward stub: tr_torrentStart")
+}
+
+pub fn tr_torrentStop(torrent: *mut tr_torrent) {
+    unimplemented!("forward stub: tr_torrentStop")
+}
+
+pub fn tr_torrentRenamePath(
+    tor: *mut tr_torrent,
+    oldpath: *const c_char,
+    newname: *const c_char,
+    callback: tr_torrent_rename_done_func,
+    callback_user_data: *mut c_void,
+) {
+    unimplemented!("forward stub: tr_torrentRenamePath")
+}
+
+pub fn tr_torrentSetLocation(
+    torrent: *mut tr_torrent,
+    location: *const c_char,
+    move_from_old_path: bool,
+    setme_state: *mut i32,
+) {
+    unimplemented!("forward stub: tr_torrentSetLocation")
+}
+
+pub fn tr_torrentGetBytesLeftToAllocate(torrent: *const tr_torrent) -> u64 {
+    unimplemented!("forward stub: tr_torrentGetBytesLeftToAllocate")
+}
+
+pub fn tr_torrentId(torrent: *const tr_torrent) -> tr_torrent_id_t {
+    unimplemented!("forward stub: tr_torrentId")
+}
+
+pub fn tr_torrentFindFromId(session: *mut tr_session, id: tr_torrent_id_t) -> *mut tr_torrent {
+    unimplemented!("forward stub: tr_torrentFindFromId")
+}
+
+pub fn tr_torrentFindFromMetainfo(
+    session: *mut tr_session,
+    metainfo: *const tr_torrent_metainfo,
+) -> *mut tr_torrent {
+    unimplemented!("forward stub: tr_torrentFindFromMetainfo")
+}
+
+pub fn tr_torrentFindFromMagnetLink(
+    session: *mut tr_session,
+    link: *const c_char,
+) -> *mut tr_torrent {
+    unimplemented!("forward stub: tr_torrentFindFromMagnetLink")
+}
+
+pub fn tr_torrentSetMetainfoFromFile(
+    torrent: *mut tr_torrent,
+    metainfo: *const tr_torrent_metainfo,
+    filename: *const c_char,
+) -> bool {
+    unimplemented!("forward stub: tr_torrentSetMetainfoFromFile")
+}
+
+pub fn tr_torrentName(tor: *const tr_torrent) -> *const c_char {
+    unimplemented!("forward stub: tr_torrentName")
+}
+
+pub fn tr_torrentFindFile(tor: *const tr_torrent, file_num: tr_file_index_t) -> Vec<u8> {
+    unimplemented!("forward stub: tr_torrentFindFile")
+}
+
+pub fn tr_torrentFindFileToBuf(
+    tor: *const tr_torrent,
+    file_num: tr_file_index_t,
+    buf: *mut u8,
+    buflen: usize,
+) -> usize {
+    unimplemented!("forward stub: tr_torrentFindFileToBuf")
+}
+
+pub fn tr_torrentGetSpeedLimit_KBps(tor: *const tr_torrent, dir: tr_direction) -> usize {
+    unimplemented!("forward stub: tr_torrentGetSpeedLimit_KBps")
+}
+
+pub fn tr_torrentSetSpeedLimit_KBps(tor: *mut tr_torrent, dir: tr_direction, limit_kbyps: usize) {
+    unimplemented!("forward stub: tr_torrentSetSpeedLimit_KBps")
+}
+
+pub fn tr_torrentUsesSpeedLimit(tor: *const tr_torrent, dir: tr_direction) -> bool {
+    unimplemented!("forward stub: tr_torrentUsesSpeedLimit")
+}
+
+pub fn tr_torrentUseSpeedLimit(tor: *mut tr_torrent, dir: tr_direction, enabled: bool) {
+    unimplemented!("forward stub: tr_torrentUseSpeedLimit")
+}
+
+pub fn tr_torrentUsesSessionLimits(tor: *const tr_torrent) -> bool {
+    unimplemented!("forward stub: tr_torrentUsesSessionLimits")
+}
+
+pub fn tr_torrentUseSessionLimits(tor: *mut tr_torrent, enabled: bool) {
+    unimplemented!("forward stub: tr_torrentUseSessionLimits")
+}
+
+pub fn tr_torrentGetRatioMode(tor: *const tr_torrent) -> tr_ratiolimit {
+    unimplemented!("forward stub: tr_torrentGetRatioMode")
+}
+
+pub fn tr_torrentSetRatioMode(tor: *mut tr_torrent, mode: tr_ratiolimit) {
+    unimplemented!("forward stub: tr_torrentSetRatioMode")
+}
+
+pub fn tr_torrentGetRatioLimit(tor: *const tr_torrent) -> f64 {
+    unimplemented!("forward stub: tr_torrentGetRatioLimit")
+}
+
+pub fn tr_torrentSetRatioLimit(tor: *mut tr_torrent, desired_ratio: f64) {
+    unimplemented!("forward stub: tr_torrentSetRatioLimit")
+}
+
+pub fn tr_torrentGetSeedRatio(tor: *const tr_torrent, ratio: *mut f64) -> bool {
+    unimplemented!("forward stub: tr_torrentGetSeedRatio")
+}
+
+pub fn tr_torrentGetIdleMode(tor: *const tr_torrent) -> tr_idlelimit {
+    unimplemented!("forward stub: tr_torrentGetIdleMode")
+}
+
+pub fn tr_torrentSetIdleMode(tor: *mut tr_torrent, mode: tr_idlelimit) {
+    unimplemented!("forward stub: tr_torrentSetIdleMode")
+}
+
+pub fn tr_torrentGetIdleLimit(tor: *const tr_torrent) -> u16 {
+    unimplemented!("forward stub: tr_torrentGetIdleLimit")
+}
+
+pub fn tr_torrentSetIdleLimit(tor: *mut tr_torrent, idle_minutes: u16) {
+    unimplemented!("forward stub: tr_torrentSetIdleLimit")
+}
+
+pub fn tr_torrentGetPeerLimit(tor: *const tr_torrent) -> u16 {
+    unimplemented!("forward stub: tr_torrentGetPeerLimit")
+}
+
+pub fn tr_torrentSetPeerLimit(tor: *mut tr_torrent, max_connected_peers: u16) {
+    unimplemented!("forward stub: tr_torrentSetPeerLimit")
+}
+
+pub fn tr_torrentSetFilePriorities(
+    torrent: *mut tr_torrent,
+    files: *const tr_file_index_t,
+    file_count: tr_file_index_t,
+    priority: tr_priority_t,
+) {
+    unimplemented!("forward stub: tr_torrentSetFilePriorities")
+}
+
+pub fn tr_torrentSetFileDLs(
+    torrent: *mut tr_torrent,
+    files: *const tr_file_index_t,
+    n_files: tr_file_index_t,
+    wanted: bool,
+) {
+    unimplemented!("forward stub: tr_torrentSetFileDLs")
+}
+
+pub fn tr_torrentGetDownloadDir(torrent: *const tr_torrent) -> *const c_char {
+    unimplemented!("forward stub: tr_torrentGetDownloadDir")
+}
+
+pub fn tr_torrentSetDownloadDir(torrent: *mut tr_torrent, path: *const c_char) {
+    unimplemented!("forward stub: tr_torrentSetDownloadDir")
+}
+
+pub fn tr_torrentGetCurrentDir(tor: *const tr_torrent) -> *const c_char {
+    unimplemented!("forward stub: tr_torrentGetCurrentDir")
+}
+
+pub fn tr_torrentGetTrackerList(tor: *const tr_torrent) -> Vec<u8> {
+    unimplemented!("forward stub: tr_torrentGetTrackerList")
+}
+
+pub fn tr_torrentGetTrackerListToBuf(tor: *const tr_torrent, buf: *mut u8, buflen: usize) -> usize {
+    unimplemented!("forward stub: tr_torrentGetTrackerListToBuf")
+}
+
+pub fn tr_torrentSetTrackerList(tor: *mut tr_torrent, text: *const c_char) -> bool {
+    unimplemented!("forward stub: tr_torrentSetTrackerList")
+}
+
+pub fn tr_torrentManualUpdate(torrent: *mut tr_torrent) {
+    unimplemented!("forward stub: tr_torrentManualUpdate")
+}
+
+pub fn tr_torrentCanManualUpdate(torrent: *const tr_torrent) -> bool {
+    unimplemented!("forward stub: tr_torrentCanManualUpdate")
+}
+
+pub fn tr_torrentPeers(torrent: *const tr_torrent, peer_count: *mut usize) -> *mut tr_peer_stat {
+    unimplemented!("forward stub: tr_torrentPeers")
+}
+
+pub fn tr_torrentPeersFree(peer_stats: *mut tr_peer_stat, peer_count: usize) {
+    unimplemented!("forward stub: tr_torrentPeersFree")
+}
+
+pub fn tr_torrentTracker(torrent: *const tr_torrent, i: usize) -> tr_tracker_view {
+    unimplemented!("forward stub: tr_torrentTracker")
+}
+
+pub fn tr_torrentTrackerCount(torrent: *const tr_torrent) -> usize {
+    unimplemented!("forward stub: tr_torrentTrackerCount")
+}
+
+pub fn tr_torrentFile(torrent: *const tr_torrent, file: tr_file_index_t) -> tr_file_view {
+    unimplemented!("forward stub: tr_torrentFile")
+}
+
+pub fn tr_torrentFileCount(torrent: *const tr_torrent) -> usize {
+    unimplemented!("forward stub: tr_torrentFileCount")
+}
+
+pub fn tr_torrentWebseed(torrent: *const tr_torrent, nth: usize) -> tr_webseed_view {
+    unimplemented!("forward stub: tr_torrentWebseed")
+}
+
+pub fn tr_torrentWebseedCount(torrent: *const tr_torrent) -> usize {
+    unimplemented!("forward stub: tr_torrentWebseedCount")
+}
+
+pub fn tr_torrentView(tor: *const tr_torrent) -> tr_torrent_view {
+    unimplemented!("forward stub: tr_torrentView")
+}
+
+pub fn tr_torrentFilename(tor: *const tr_torrent) -> Vec<u8> {
+    unimplemented!("forward stub: tr_torrentFilename")
+}
+
+pub fn tr_torrentFilenameToBuf(tor: *const tr_torrent, buf: *mut u8, buflen: usize) -> usize {
+    unimplemented!("forward stub: tr_torrentFilenameToBuf")
+}
+
+pub fn tr_torrentAvailability(torrent: *const tr_torrent, tab: *mut i8, size: i32) {
+    unimplemented!("forward stub: tr_torrentAvailability")
+}
+
+pub fn tr_torrentAmountFinished(torrent: *const tr_torrent, tab: *mut f32, n_tabs: i32) {
+    unimplemented!("forward stub: tr_torrentAmountFinished")
+}
+
+pub fn tr_torrentHasMetadata(tor: *const tr_torrent) -> bool {
+    unimplemented!("forward stub: tr_torrentHasMetadata")
+}
+
+pub fn tr_torrentStat(torrent: *mut tr_torrent) -> *const tr_stat {
+    unimplemented!("forward stub: tr_torrentStat")
 }

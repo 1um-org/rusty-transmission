@@ -1,4 +1,7 @@
 use crate::*;
+use crate::shim::sys::*;
+use crate::shim::time::*;
+use std::ffi::{c_char, c_short, c_void};
 //@ upstream: libtransmission/timer-ev.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),

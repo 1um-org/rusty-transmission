@@ -237,3 +237,5 @@ DEV copy_test.001 | crates/libtransmission/src/tests/copy_test.rs | 1 | test | t
 DEV getopt_test.001 | crates/libtransmission/src/tests/getopt_test.rs | 1 | compile | tests/libtransmission/getopt-test.cc:12 | test translation error: C string arrays declared *const i8 (wrong on linux-aarch64 where c_char is u8); written as *const c_char (R4.1)
 WITHDRAWN copy_test.001 | rule-mandated (RULEBOOK 1.1 R4.3: each member function in its own impl block; the class's static members are CopyTest:: associated functions); no deviation tag in the code
 WITHDRAWN getopt_test.001 | rule-mandated (RULEBOOK 1.1 R4.1: C string pointers are *const c_char; D-044 import); no deviation tag in the code
+WITHDRAWN timer_test.001 | rule-mandated by D-040
+WITHDRAWN timer_test.002 | rule-mandated by D-040

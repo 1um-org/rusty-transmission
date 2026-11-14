@@ -15,6 +15,9 @@ fn errno_location() -> *mut i32 {
 }
 
 /// The calling thread's `errno`.
+/// libevent `evutil_socket_t` (`typedef int` on POSIX; not emitted by the libevent bindings). D-039.
+pub type evutil_socket_t = std::ffi::c_int;
+
 pub fn errno() -> i32 {
     // SAFETY: errno_location returns the thread's own errno slot.
     unsafe { *errno_location() }

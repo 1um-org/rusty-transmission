@@ -1,4 +1,6 @@
 use crate::*;
+use crate::error::*;
+use std::ffi::{c_char, c_void};
 //@ upstream: libtransmission/transmission.h
 //| // This file Copyright © Transmission authors and contributors.
 //| // It may be used under the 3-Clause BSD (SPDX: BSD-3-Clause),

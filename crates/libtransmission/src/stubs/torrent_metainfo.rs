@@ -16,6 +16,9 @@ impl tr_torrent_metainfo {
     pub fn file_size(&self, i: tr_file_index_t) -> u64 {
         unimplemented!("forward stub: tr_torrent_metainfo::file_size")
     }
+    pub fn total_size(&self) -> u64 {
+        unimplemented!("forward stub: tr_torrent_metainfo::total_size")
+    }
     pub fn piece_size(&self) -> u32 {
         unimplemented!("forward stub: tr_torrent_metainfo::piece_size")
     }

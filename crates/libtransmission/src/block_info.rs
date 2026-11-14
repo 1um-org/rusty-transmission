@@ -1,4 +1,5 @@
 use crate::*;
+use std::ffi::{c_char, c_void};
 //@ upstream: libtransmission/block-info.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -156,6 +157,24 @@ impl tr_block_info__Location {
 }
 impl Default for tr_block_info__Location {
     fn default() -> Self { Self::new() }
+}
+// Glue (RULEBOOK R4.21, "operator_eq gives impl PartialEq; operator_lt gives impl PartialOrd").
+impl PartialEq for tr_block_info__Location {
+    fn eq(&self, that: &Self) -> bool {
+        self.operator_eq(that)
+    }
+}
+impl Eq for tr_block_info__Location {}
+impl PartialOrd for tr_block_info__Location {
+    fn partial_cmp(&self, that: &Self) -> Option<std::cmp::Ordering> {
+        if self.operator_lt(that) {
+            Some(std::cmp::Ordering::Less)
+        } else if that.operator_lt(self) {
+            Some(std::cmp::Ordering::Greater)
+        } else {
+            Some(std::cmp::Ordering::Equal)
+        }
+    }
 }
 //|
 //|     // Location of the torrent's nth byte

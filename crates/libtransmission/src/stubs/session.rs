@@ -1,2 +1,560 @@
 // FORWARD-STUB (D-022): libtransmission/session.h, session.cc; replaced by the translation in wave 5
+use crate::error::*;
+use crate::torrent::*;
+use crate::torrent_ctor::*;
+use crate::torrent_magnet::*;
+use crate::torrent_metainfo::*;
+use crate::transmission::*;
+use crate::variant::*;
 use crate::*;
+use std::ffi::{c_char, c_void};
+
+pub struct tr_session {
+    _opaque: [u8; 0],
+}
+
+impl tr_session {
+    pub fn am_in_session_thread(&self) -> bool {
+        unimplemented!("forward stub: tr_session::am_in_session_thread")
+    }
+}
+
+pub fn tr_sessionInit(
+    config_dir: &[u8],
+    message_queueing_enabled: bool,
+    settings: &tr_variant,
+) -> *mut tr_session {
+    unimplemented!("forward stub: tr_sessionInit")
+}
+pub fn tr_sessionClose(session: Option<&mut tr_session>, timeout_secs: usize) {
+    unimplemented!("forward stub: tr_sessionClose")
+}
+pub fn tr_sessionGetDownloadDir(session: &tr_session) -> *const c_char {
+    unimplemented!("forward stub: tr_sessionGetDownloadDir")
+}
+pub fn tr_sessionGetIncompleteDir(session: &tr_session) -> *const c_char {
+    unimplemented!("forward stub: tr_sessionGetIncompleteDir")
+}
+pub fn tr_sessionIsIncompleteDirEnabled(session: &tr_session) -> bool {
+    unimplemented!("forward stub: tr_sessionIsIncompleteDirEnabled")
+}
+
+pub fn tr_sessionLock(session: *const tr_session) -> std::sync::MutexGuard<'static, ()> {
+    unimplemented!("forward stub: tr_sessionLock")
+}
+
+pub fn tr_sessionGetDefaultSettings() -> tr_variant {
+    unimplemented!("forward stub: tr_sessionGetDefaultSettings")
+}
+
+pub fn tr_sessionGetSettings(session: *const tr_session) -> tr_variant {
+    unimplemented!("forward stub: tr_sessionGetSettings")
+}
+
+pub fn tr_sessionLoadSettings(config_dir: &[u8], app_defaults: *const tr_variant) -> tr_variant {
+    unimplemented!("forward stub: tr_sessionLoadSettings")
+}
+
+pub fn tr_sessionSaveSettings(
+    session: *mut tr_session,
+    config_dir: *const c_char,
+    client_settings: *const tr_variant,
+) {
+    unimplemented!("forward stub: tr_sessionSaveSettings")
+}
+
+pub fn tr_sessionSet(session: *mut tr_session, settings: *const tr_variant) {
+    unimplemented!("forward stub: tr_sessionSet")
+}
+
+pub fn tr_sessionReloadBlocklists(session: *mut tr_session) {
+    unimplemented!("forward stub: tr_sessionReloadBlocklists")
+}
+
+pub fn tr_sessionGetConfigDir(session: *const tr_session) -> *const c_char {
+    unimplemented!("forward stub: tr_sessionGetConfigDir")
+}
+
+pub fn tr_sessionConfigDirIsContended(session: *const tr_session) -> bool {
+    unimplemented!("forward stub: tr_sessionConfigDirIsContended")
+}
+
+pub fn tr_sessionSetDownloadDir(session: *mut tr_session, download_dir: *const c_char) {
+    unimplemented!("forward stub: tr_sessionSetDownloadDir")
+}
+
+pub fn tr_sessionSetIncompleteDir(session: *mut tr_session, dir: *const c_char) {
+    unimplemented!("forward stub: tr_sessionSetIncompleteDir")
+}
+
+pub fn tr_sessionSetIncompleteDirEnabled(session: *mut tr_session, enabled: bool) {
+    unimplemented!("forward stub: tr_sessionSetIncompleteDirEnabled")
+}
+
+pub fn tr_sessionIsIncompleteFileNamingEnabled(session: *const tr_session) -> bool {
+    unimplemented!("forward stub: tr_sessionIsIncompleteFileNamingEnabled")
+}
+
+pub fn tr_sessionSetIncompleteFileNamingEnabled(session: *mut tr_session, enabled: bool) {
+    unimplemented!("forward stub: tr_sessionSetIncompleteFileNamingEnabled")
+}
+
+pub fn tr_sessionIsRPCEnabled(session: *const tr_session) -> bool {
+    unimplemented!("forward stub: tr_sessionIsRPCEnabled")
+}
+
+pub fn tr_sessionSetRPCEnabled(session: *mut tr_session, is_enabled: bool) {
+    unimplemented!("forward stub: tr_sessionSetRPCEnabled")
+}
+
+pub fn tr_sessionGetRPCPort(session: *const tr_session) -> u16 {
+    unimplemented!("forward stub: tr_sessionGetRPCPort")
+}
+
+pub fn tr_sessionSetRPCPort(session: *mut tr_session, port: u16) {
+    unimplemented!("forward stub: tr_sessionSetRPCPort")
+}
+
+pub fn tr_sessionGetRPCWhitelist(session: *const tr_session) -> *const c_char {
+    unimplemented!("forward stub: tr_sessionGetRPCWhitelist")
+}
+
+pub fn tr_sessionSetRPCWhitelist(session: *mut tr_session, whitelist: *const c_char) {
+    unimplemented!("forward stub: tr_sessionSetRPCWhitelist")
+}
+
+pub fn tr_sessionGetRPCWhitelistEnabled(session: *const tr_session) -> bool {
+    unimplemented!("forward stub: tr_sessionGetRPCWhitelistEnabled")
+}
+
+pub fn tr_sessionSetRPCWhitelistEnabled(session: *mut tr_session, is_enabled: bool) {
+    unimplemented!("forward stub: tr_sessionSetRPCWhitelistEnabled")
+}
+
+pub fn tr_sessionGetRPCPassword(session: *const tr_session) -> *const c_char {
+    unimplemented!("forward stub: tr_sessionGetRPCPassword")
+}
+
+pub fn tr_sessionSetRPCPassword(session: *mut tr_session, password: *const c_char) {
+    unimplemented!("forward stub: tr_sessionSetRPCPassword")
+}
+
+pub fn tr_sessionGetRPCUsername(session: *const tr_session) -> *const c_char {
+    unimplemented!("forward stub: tr_sessionGetRPCUsername")
+}
+
+pub fn tr_sessionSetRPCUsername(session: *mut tr_session, username: *const c_char) {
+    unimplemented!("forward stub: tr_sessionSetRPCUsername")
+}
+
+pub fn tr_sessionIsRPCPasswordEnabled(session: *const tr_session) -> bool {
+    unimplemented!("forward stub: tr_sessionIsRPCPasswordEnabled")
+}
+
+pub fn tr_sessionSetRPCPasswordEnabled(session: *mut tr_session, is_enabled: bool) {
+    unimplemented!("forward stub: tr_sessionSetRPCPasswordEnabled")
+}
+
+pub fn tr_sessionSetDefaultTrackers(session: *mut tr_session, trackers: *const c_char) {
+    unimplemented!("forward stub: tr_sessionSetDefaultTrackers")
+}
+
+pub fn tr_sessionSetRPCCallback(
+    session: *mut tr_session,
+    func: tr_rpc_func,
+    user_data: *mut c_void,
+) {
+    unimplemented!("forward stub: tr_sessionSetRPCCallback")
+}
+
+pub fn tr_sessionGetStats(session: *const tr_session) -> tr_session_stats {
+    unimplemented!("forward stub: tr_sessionGetStats")
+}
+
+pub fn tr_sessionGetCumulativeStats(session: *const tr_session) -> tr_session_stats {
+    unimplemented!("forward stub: tr_sessionGetCumulativeStats")
+}
+
+pub fn tr_sessionClearStats(session: *mut tr_session) {
+    unimplemented!("forward stub: tr_sessionClearStats")
+}
+
+pub fn tr_sessionIsPexEnabled(session: *const tr_session) -> bool {
+    unimplemented!("forward stub: tr_sessionIsPexEnabled")
+}
+
+pub fn tr_sessionSetPexEnabled(session: *mut tr_session, is_enabled: bool) {
+    unimplemented!("forward stub: tr_sessionSetPexEnabled")
+}
+
+pub fn tr_sessionIsDHTEnabled(session: *const tr_session) -> bool {
+    unimplemented!("forward stub: tr_sessionIsDHTEnabled")
+}
+
+pub fn tr_sessionSetDHTEnabled(session: *mut tr_session, is_enabled: bool) {
+    unimplemented!("forward stub: tr_sessionSetDHTEnabled")
+}
+
+pub fn tr_sessionIsUTPEnabled(session: *const tr_session) -> bool {
+    unimplemented!("forward stub: tr_sessionIsUTPEnabled")
+}
+
+pub fn tr_sessionSetUTPEnabled(session: *mut tr_session, is_enabled: bool) {
+    unimplemented!("forward stub: tr_sessionSetUTPEnabled")
+}
+
+pub fn tr_sessionIsLPDEnabled(session: *const tr_session) -> bool {
+    unimplemented!("forward stub: tr_sessionIsLPDEnabled")
+}
+
+pub fn tr_sessionSetLPDEnabled(session: *mut tr_session, is_enabled: bool) {
+    unimplemented!("forward stub: tr_sessionSetLPDEnabled")
+}
+
+pub fn tr_sessionGetCacheLimit_MB(session: *const tr_session) -> usize {
+    unimplemented!("forward stub: tr_sessionGetCacheLimit_MB")
+}
+
+pub fn tr_sessionSetCacheLimit_MB(session: *mut tr_session, mbytes: usize) {
+    unimplemented!("forward stub: tr_sessionSetCacheLimit_MB")
+}
+
+pub fn tr_sessionGetEncryption(session: *const tr_session) -> tr_encryption_mode {
+    unimplemented!("forward stub: tr_sessionGetEncryption")
+}
+
+pub fn tr_sessionSetEncryption(session: *mut tr_session, mode: tr_encryption_mode) {
+    unimplemented!("forward stub: tr_sessionSetEncryption")
+}
+
+pub fn tr_sessionIsPortForwardingEnabled(session: *const tr_session) -> bool {
+    unimplemented!("forward stub: tr_sessionIsPortForwardingEnabled")
+}
+
+pub fn tr_sessionSetPortForwardingEnabled(session: *mut tr_session, enabled: bool) {
+    unimplemented!("forward stub: tr_sessionSetPortForwardingEnabled")
+}
+
+pub fn tr_sessionGetPeerPort(session: *const tr_session) -> u16 {
+    unimplemented!("forward stub: tr_sessionGetPeerPort")
+}
+
+pub fn tr_sessionSetPeerPort(session: *mut tr_session, port: u16) {
+    unimplemented!("forward stub: tr_sessionSetPeerPort")
+}
+
+pub fn tr_sessionSetPeerPortRandom(session: *mut tr_session) -> u16 {
+    unimplemented!("forward stub: tr_sessionSetPeerPortRandom")
+}
+
+pub fn tr_sessionGetPeerPortRandomOnStart(session: *const tr_session) -> bool {
+    unimplemented!("forward stub: tr_sessionGetPeerPortRandomOnStart")
+}
+
+pub fn tr_sessionSetPeerPortRandomOnStart(session: *mut tr_session, random: bool) {
+    unimplemented!("forward stub: tr_sessionSetPeerPortRandomOnStart")
+}
+
+pub fn tr_sessionGetPortForwarding(session: *const tr_session) -> tr_port_forwarding_state {
+    unimplemented!("forward stub: tr_sessionGetPortForwarding")
+}
+
+pub fn tr_sessionGetSpeedLimit_KBps(session: *const tr_session, dir: tr_direction) -> usize {
+    unimplemented!("forward stub: tr_sessionGetSpeedLimit_KBps")
+}
+
+pub fn tr_sessionSetSpeedLimit_KBps(
+    session: *mut tr_session,
+    dir: tr_direction,
+    limit_kbyps: usize,
+) {
+    unimplemented!("forward stub: tr_sessionSetSpeedLimit_KBps")
+}
+
+pub fn tr_sessionIsSpeedLimited(session: *const tr_session, dir: tr_direction) -> bool {
+    unimplemented!("forward stub: tr_sessionIsSpeedLimited")
+}
+
+pub fn tr_sessionLimitSpeed(session: *mut tr_session, dir: tr_direction, limited: bool) {
+    unimplemented!("forward stub: tr_sessionLimitSpeed")
+}
+
+pub fn tr_sessionGetAltSpeed_KBps(session: *const tr_session, dir: tr_direction) -> usize {
+    unimplemented!("forward stub: tr_sessionGetAltSpeed_KBps")
+}
+
+pub fn tr_sessionSetAltSpeed_KBps(session: *mut tr_session, dir: tr_direction, limit_kbyps: usize) {
+    unimplemented!("forward stub: tr_sessionSetAltSpeed_KBps")
+}
+
+pub fn tr_sessionUsesAltSpeed(session: *const tr_session) -> bool {
+    unimplemented!("forward stub: tr_sessionUsesAltSpeed")
+}
+
+pub fn tr_sessionUseAltSpeed(session: *mut tr_session, enabled: bool) {
+    unimplemented!("forward stub: tr_sessionUseAltSpeed")
+}
+
+pub fn tr_sessionUsesAltSpeedTime(session: *const tr_session) -> bool {
+    unimplemented!("forward stub: tr_sessionUsesAltSpeedTime")
+}
+
+pub fn tr_sessionUseAltSpeedTime(session: *mut tr_session, enabled: bool) {
+    unimplemented!("forward stub: tr_sessionUseAltSpeedTime")
+}
+
+pub fn tr_sessionGetAltSpeedBegin(session: *const tr_session) -> usize {
+    unimplemented!("forward stub: tr_sessionGetAltSpeedBegin")
+}
+
+pub fn tr_sessionSetAltSpeedBegin(session: *mut tr_session, minutes_since_midnight: usize) {
+    unimplemented!("forward stub: tr_sessionSetAltSpeedBegin")
+}
+
+pub fn tr_sessionGetAltSpeedEnd(session: *const tr_session) -> usize {
+    unimplemented!("forward stub: tr_sessionGetAltSpeedEnd")
+}
+
+pub fn tr_sessionSetAltSpeedEnd(session: *mut tr_session, minutes_since_midnight: usize) {
+    unimplemented!("forward stub: tr_sessionSetAltSpeedEnd")
+}
+
+pub fn tr_sessionGetAltSpeedDay(session: *const tr_session) -> tr_sched_day {
+    unimplemented!("forward stub: tr_sessionGetAltSpeedDay")
+}
+
+pub fn tr_sessionSetAltSpeedDay(session: *mut tr_session, day: tr_sched_day) {
+    unimplemented!("forward stub: tr_sessionSetAltSpeedDay")
+}
+
+pub fn tr_sessionSetAltSpeedFunc(
+    session: *mut tr_session,
+    func: tr_altSpeedFunc,
+    user_data: *mut c_void,
+) {
+    unimplemented!("forward stub: tr_sessionSetAltSpeedFunc")
+}
+
+pub fn tr_sessionGetRawSpeed_KBps(session: *const tr_session, dir: tr_direction) -> f64 {
+    unimplemented!("forward stub: tr_sessionGetRawSpeed_KBps")
+}
+
+pub fn tr_sessionIsRatioLimited(session: *const tr_session) -> bool {
+    unimplemented!("forward stub: tr_sessionIsRatioLimited")
+}
+
+pub fn tr_sessionSetRatioLimited(session: *mut tr_session, is_limited: bool) {
+    unimplemented!("forward stub: tr_sessionSetRatioLimited")
+}
+
+pub fn tr_sessionGetRatioLimit(session: *const tr_session) -> f64 {
+    unimplemented!("forward stub: tr_sessionGetRatioLimit")
+}
+
+pub fn tr_sessionSetRatioLimit(session: *mut tr_session, desired_ratio: f64) {
+    unimplemented!("forward stub: tr_sessionSetRatioLimit")
+}
+
+pub fn tr_sessionIsIdleLimited(session: *const tr_session) -> bool {
+    unimplemented!("forward stub: tr_sessionIsIdleLimited")
+}
+
+pub fn tr_sessionSetIdleLimited(session: *mut tr_session, is_limited: bool) {
+    unimplemented!("forward stub: tr_sessionSetIdleLimited")
+}
+
+pub fn tr_sessionGetIdleLimit(session: *const tr_session) -> u16 {
+    unimplemented!("forward stub: tr_sessionGetIdleLimit")
+}
+
+pub fn tr_sessionSetIdleLimit(session: *mut tr_session, idle_minutes: u16) {
+    unimplemented!("forward stub: tr_sessionSetIdleLimit")
+}
+
+pub fn tr_sessionGetPeerLimit(session: *const tr_session) -> u16 {
+    unimplemented!("forward stub: tr_sessionGetPeerLimit")
+}
+
+pub fn tr_sessionSetPeerLimit(session: *mut tr_session, max_global_peers: u16) {
+    unimplemented!("forward stub: tr_sessionSetPeerLimit")
+}
+
+pub fn tr_sessionGetPeerLimitPerTorrent(session: *const tr_session) -> u16 {
+    unimplemented!("forward stub: tr_sessionGetPeerLimitPerTorrent")
+}
+
+pub fn tr_sessionSetPeerLimitPerTorrent(session: *mut tr_session, max_peers: u16) {
+    unimplemented!("forward stub: tr_sessionSetPeerLimitPerTorrent")
+}
+
+pub fn tr_sessionGetPaused(session: *const tr_session) -> bool {
+    unimplemented!("forward stub: tr_sessionGetPaused")
+}
+
+pub fn tr_sessionSetPaused(session: *mut tr_session, is_paused: bool) {
+    unimplemented!("forward stub: tr_sessionSetPaused")
+}
+
+pub fn tr_sessionSetDeleteSource(session: *mut tr_session, delete_source: bool) {
+    unimplemented!("forward stub: tr_sessionSetDeleteSource")
+}
+
+pub fn tr_sessionGetAntiBruteForceThreshold(session: *const tr_session) -> i32 {
+    unimplemented!("forward stub: tr_sessionGetAntiBruteForceThreshold")
+}
+
+pub fn tr_sessionSetAntiBruteForceThreshold(session: *mut tr_session, max_bad_requests: i32) {
+    unimplemented!("forward stub: tr_sessionSetAntiBruteForceThreshold")
+}
+
+pub fn tr_sessionGetAntiBruteForceEnabled(session: *const tr_session) -> bool {
+    unimplemented!("forward stub: tr_sessionGetAntiBruteForceEnabled")
+}
+
+pub fn tr_sessionSetAntiBruteForceEnabled(session: *mut tr_session, enabled: bool) {
+    unimplemented!("forward stub: tr_sessionSetAntiBruteForceEnabled")
+}
+
+pub fn tr_sessionGetQueueSize(session: *const tr_session, dir: tr_direction) -> usize {
+    unimplemented!("forward stub: tr_sessionGetQueueSize")
+}
+
+pub fn tr_sessionSetQueueSize(
+    session: *mut tr_session,
+    dir: tr_direction,
+    max_simultaneous_torrents: usize,
+) {
+    unimplemented!("forward stub: tr_sessionSetQueueSize")
+}
+
+pub fn tr_sessionGetQueueEnabled(session: *const tr_session, dir: tr_direction) -> bool {
+    unimplemented!("forward stub: tr_sessionGetQueueEnabled")
+}
+
+pub fn tr_sessionSetQueueEnabled(
+    session: *mut tr_session,
+    dir: tr_direction,
+    do_limit_simultaneous_torrents: bool,
+) {
+    unimplemented!("forward stub: tr_sessionSetQueueEnabled")
+}
+
+pub fn tr_sessionGetQueueStalledMinutes(session: *const tr_session) -> usize {
+    unimplemented!("forward stub: tr_sessionGetQueueStalledMinutes")
+}
+
+pub fn tr_sessionSetQueueStalledMinutes(session: *mut tr_session, minutes: i32) {
+    unimplemented!("forward stub: tr_sessionSetQueueStalledMinutes")
+}
+
+pub fn tr_sessionGetQueueStalledEnabled(session: *const tr_session) -> bool {
+    unimplemented!("forward stub: tr_sessionGetQueueStalledEnabled")
+}
+
+pub fn tr_sessionSetQueueStalledEnabled(session: *mut tr_session, enabled: bool) {
+    unimplemented!("forward stub: tr_sessionSetQueueStalledEnabled")
+}
+
+pub fn tr_sessionSetQueueStartCallback(
+    session: *mut tr_session,
+    cb_1: Box<dyn Fn()>,
+    user_data: *mut c_void,
+) {
+    unimplemented!("forward stub: tr_sessionSetQueueStartCallback")
+}
+
+pub fn tr_sessionSetCompleteVerifyEnabled(session: *mut tr_session, enabled: bool) {
+    unimplemented!("forward stub: tr_sessionSetCompleteVerifyEnabled")
+}
+
+pub fn tr_sessionLoadTorrents(session: *mut tr_session, ctor: *mut tr_ctor) -> usize {
+    unimplemented!("forward stub: tr_sessionLoadTorrents")
+}
+
+pub fn tr_sessionGetAllTorrents(
+    session: *mut tr_session,
+    buf: &mut *mut tr_torrent,
+    buflen: usize,
+) -> usize {
+    unimplemented!("forward stub: tr_sessionGetAllTorrents")
+}
+
+pub fn tr_sessionGetScript(session: *const tr_session, type_: TrScript) -> *const c_char {
+    unimplemented!("forward stub: tr_sessionGetScript")
+}
+
+pub fn tr_sessionSetScript(
+    session: *mut tr_session,
+    type_: TrScript,
+    script_filename: *const c_char,
+) {
+    unimplemented!("forward stub: tr_sessionSetScript")
+}
+
+pub fn tr_sessionIsScriptEnabled(session: *const tr_session, type_: TrScript) -> bool {
+    unimplemented!("forward stub: tr_sessionIsScriptEnabled")
+}
+
+pub fn tr_sessionSetScriptEnabled(session: *mut tr_session, type_: TrScript, enabled: bool) {
+    unimplemented!("forward stub: tr_sessionSetScriptEnabled")
+}
+
+pub fn tr_blocklistSetContent(session: *mut tr_session, content_filename: *const c_char) -> usize {
+    unimplemented!("forward stub: tr_blocklistSetContent")
+}
+
+pub fn tr_blocklistGetRuleCount(session: *const tr_session) -> usize {
+    unimplemented!("forward stub: tr_blocklistGetRuleCount")
+}
+
+pub fn tr_blocklistExists(session: *const tr_session) -> bool {
+    unimplemented!("forward stub: tr_blocklistExists")
+}
+
+pub fn tr_blocklistIsEnabled(session: *const tr_session) -> bool {
+    unimplemented!("forward stub: tr_blocklistIsEnabled")
+}
+
+pub fn tr_blocklistSetEnabled(session: *mut tr_session, is_enabled: bool) {
+    unimplemented!("forward stub: tr_blocklistSetEnabled")
+}
+
+pub fn tr_blocklistGetURL(session: *const tr_session) -> *const c_char {
+    unimplemented!("forward stub: tr_blocklistGetURL")
+}
+
+pub fn tr_blocklistSetURL(session: *mut tr_session, url: *const c_char) {
+    unimplemented!("forward stub: tr_blocklistSetURL")
+}
+
+pub fn tr_sessionSetCompletenessCallback(
+    session: *mut tr_session,
+    callback: tr_torrent_completeness_func,
+    user_data: *mut c_void,
+) {
+    unimplemented!("forward stub: tr_sessionSetCompletenessCallback")
+}
+
+pub fn tr_sessionSetMetadataCallback(
+    session: *mut tr_session,
+    callback: tr_session_metadata_func,
+    user_data: *mut c_void,
+) {
+    unimplemented!("forward stub: tr_sessionSetMetadataCallback")
+}
+
+pub fn tr_sessionSetRatioLimitHitCallback(
+    session: *mut tr_session,
+    callback: tr_session_ratio_limit_hit_func,
+    user_data: *mut c_void,
+) {
+    unimplemented!("forward stub: tr_sessionSetRatioLimitHitCallback")
+}
+
+pub fn tr_sessionSetIdleLimitHitCallback(
+    session: *mut tr_session,
+    callback: tr_session_idle_limit_hit_func,
+    user_data: *mut c_void,
+) {
+    unimplemented!("forward stub: tr_sessionSetIdleLimitHitCallback")
+}

@@ -51,6 +51,11 @@ pub mod bitfield;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod block_info;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod config_dir_lock;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -82,6 +87,11 @@ pub mod error;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod file_capacity;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod file_piece_map;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
@@ -151,6 +161,16 @@ pub mod serializer;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod timer_ev;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod timer;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod tr_arc4;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -177,6 +197,16 @@ pub mod tr_popcount;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod tr_strbuf;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod transmission;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod utils_ev;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
@@ -239,11 +269,11 @@ pub mod torrent;
 #[path = "stubs/torrent_ctor.rs"]
 pub mod torrent_ctor;
 
+#[path = "stubs/torrent_magnet.rs"]
+pub mod torrent_magnet;
+
 #[path = "stubs/torrent_metainfo.rs"]
 pub mod torrent_metainfo;
-
-#[path = "stubs/transmission.rs"]
-pub mod transmission;
 
 #[cfg(test)]
 #[macro_use]
