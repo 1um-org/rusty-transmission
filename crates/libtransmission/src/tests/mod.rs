@@ -6,6 +6,11 @@ pub use crate::shim::gtest::*;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod announce_list_test;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod benc_test;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -66,6 +71,11 @@ pub mod json_test;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod magnet_metainfo_test;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod peer_msgs_test;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -92,6 +102,11 @@ pub mod test_fixtures;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod timer_test;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod torrent_files_test;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]

@@ -842,7 +842,7 @@ pub const PreferClearLegacy: &[u8] = b"tolerated";
 //|  */
 //| [[nodiscard]] JsonRpc::Error::Code guess_error_code(std::string_view const result_in)
 //| {
-fn guess_error_code(result_in: &[u8]) -> JsonRpc::Error::Code {
+fn guess_error_code(result_in: &[u8]) -> Error::Code {
 //|     using namespace JsonRpc;
 // [no-equivalent: using-directive]
 //|
@@ -853,7 +853,7 @@ let result = tr_strlower(result_in);
 //|     {
 if result == b"success"[..] {
 //|         return Error::SUCCESS;
-return JsonRpc::Error::SUCCESS;
+return Error::SUCCESS;
 //|     }
 }
 //|
@@ -873,21 +873,21 @@ return JsonRpc::Error::SUCCESS;
 //|         { "unrecognized info", Error::UNRECOGNIZED_INFO },
 //|         { MethodNotFoundLegacyErrmsg, Error::METHOD_NOT_FOUND },
 //|     } };
-const Phrases: [(&[u8], JsonRpc::Error::Code); 14] = [
-    (b"absolute", JsonRpc::Error::PATH_NOT_ABSOLUTE),
-    (b"couldn't fetch blocklist", JsonRpc::Error::HTTP_ERROR),
-    (b"couldn't save", JsonRpc::Error::SYSTEM_ERROR),
-    (b"couldn't test port", JsonRpc::Error::HTTP_ERROR),
-    (b"file index out of range", JsonRpc::Error::FILE_IDX_OOR),
-    (b"invalid ip protocol", JsonRpc::Error::INVALID_PARAMS),
-    (b"invalid or corrupt torrent", JsonRpc::Error::CORRUPT_TORRENT),
-    (b"invalid tracker list", JsonRpc::Error::INVALID_TRACKER_LIST),
-    (b"labels cannot", JsonRpc::Error::INVALID_PARAMS),
-    (b"no filename or metainfo specified", JsonRpc::Error::INVALID_PARAMS),
-    (b"no location", JsonRpc::Error::INVALID_PARAMS),
-    (b"torrent-rename-path requires 1 torrent", JsonRpc::Error::INVALID_PARAMS),
-    (b"unrecognized info", JsonRpc::Error::UNRECOGNIZED_INFO),
-    (MethodNotFoundLegacyErrmsg, JsonRpc::Error::METHOD_NOT_FOUND),
+const Phrases: [(&[u8], Error::Code); 14] = [
+    (b"absolute", Error::PATH_NOT_ABSOLUTE),
+    (b"couldn't fetch blocklist", Error::HTTP_ERROR),
+    (b"couldn't save", Error::SYSTEM_ERROR),
+    (b"couldn't test port", Error::HTTP_ERROR),
+    (b"file index out of range", Error::FILE_IDX_OOR),
+    (b"invalid ip protocol", Error::INVALID_PARAMS),
+    (b"invalid or corrupt torrent", Error::CORRUPT_TORRENT),
+    (b"invalid tracker list", Error::INVALID_TRACKER_LIST),
+    (b"labels cannot", Error::INVALID_PARAMS),
+    (b"no filename or metainfo specified", Error::INVALID_PARAMS),
+    (b"no location", Error::INVALID_PARAMS),
+    (b"torrent-rename-path requires 1 torrent", Error::INVALID_PARAMS),
+    (b"unrecognized info", Error::UNRECOGNIZED_INFO),
+    (MethodNotFoundLegacyErrmsg, Error::METHOD_NOT_FOUND),
 ];
 //|
 //|     for (auto const& [substr, code] : Phrases)
@@ -904,7 +904,7 @@ return *code;
 }
 //|
 //|     return {};
-return JsonRpc::Error::Code::default();
+return Error::Code::default();
 //| }
 }
 //|
@@ -1536,7 +1536,8 @@ pub fn convert_files_wanted_response(top: &mut tr_variant__Map, state: &State) {
 //|         if (auto* const torrents = args->find_if<tr_variant::Vector>(TR_KEY_torrents);
 //|             torrents != nullptr && !std::empty(*torrents))
 //|         {
-{ let torrents = args.find_if::<tr_variant__Vector>(TR_KEY_torrents); if torrents.is_some() && !torrents.as_ref().unwrap().is_empty() {
+// [deviation: api_compat.004]
+{ let mut torrents = args.find_if::<tr_variant__Vector>(TR_KEY_torrents); if torrents.is_some() && !torrents.as_ref().unwrap().is_empty() {
 //|             // TrFormat::Table
 //|             if (auto* const first_vec = torrents->front().get_if<tr_variant::Vector>();
 //|                 first_vec != nullptr && !std::empty(*first_vec))
@@ -1560,7 +1561,8 @@ let wanted_idx = ((wanted_iter as isize) - 0) as usize;
 { let mut it: usize = 0 + 1; while it != torrents.as_ref().unwrap().len() {
 //|                         if (auto* const row = it->get_if<tr_variant::Vector>(); row != nullptr && wanted_idx < std::size(*row))
 //|                         {
-{ let row = torrents.as_mut().unwrap()[it].get_if::<tr_variant__Vector>(); if row.is_some() && wanted_idx < row.as_ref().unwrap().len() {
+// [deviation: api_compat.004]
+{ let mut row = torrents.as_mut().unwrap()[it].get_if::<tr_variant__Vector>(); if row.is_some() && wanted_idx < row.as_ref().unwrap().len() {
 //|                             if (auto* const wanted = (*row)[wanted_idx].get_if<tr_variant::Vector>())
 //|                             {
 { let wanted = row.as_mut().unwrap()[wanted_idx].get_if::<tr_variant__Vector>(); if let Some(wanted) = wanted {
@@ -1679,7 +1681,7 @@ let is_legacy = state.style != Style::Tr5;
 //|     {
 if is_jsonrpc {
 //|         top.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(JsonRpc::Version));
-top.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(JsonRpc::Version));
+top.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(Version));
 //|         if (auto const tag = top.value_if<int64_t>(TR_KEY_tag); state.was_legacy && !tag)
 //|         {
 { let tag = top.value_if::<i64>(TR_KEY_tag); if state.was_legacy && tag.is_none() {
@@ -1756,7 +1758,7 @@ top.erase(TR_KEY_error);
 //|             // crazy case: current and legacy METHOD_NOT_FOUND has different error messages
 //|             if (auto const code = error.value_if<int64_t>(TR_KEY_code); code && *code == JsonRpc::Error::METHOD_NOT_FOUND)
 //|             {
-{ let code = error.value_if::<i64>(TR_KEY_code); if code.is_some() && code.unwrap() == (JsonRpc::Error::METHOD_NOT_FOUND.0 as i64) {
+{ let code = error.value_if::<i64>(TR_KEY_code); if code.is_some() && code.unwrap() == (Error::METHOD_NOT_FOUND.0 as i64) {
 //|                 top.try_emplace(TR_KEY_result, tr_variant::unmanaged_string(MethodNotFoundLegacyErrmsg));
 top.try_emplace(TR_KEY_result, tr_variant::unmanaged_string(MethodNotFoundLegacyErrmsg));
 //|             }
@@ -1842,7 +1844,7 @@ let mut data = tr_variant__Map::new__2(2);
 //|         auto const code = guess_error_code(errstr);
 let code = guess_error_code(errstr);
 //|         auto const errmsg = JsonRpc::Error::to_string(code);
-let errmsg = JsonRpc::Error::to_string(code);
+let errmsg = Error::to_string(code);
 //|         error.try_emplace(TR_KEY_code, code);
 error.try_emplace(TR_KEY_code, code);
 //|         error.try_emplace(TR_KEY_message, errmsg);
@@ -1935,7 +1937,7 @@ convert_jsonrpc_helpers::convert_encryption(&mut args.vec_[iter].1, state);
 //| }
 }
 // [gap: implicit conversion of an unscoped enum to int64_t in tr_variant's converting constructor (variant.rs note on tr_variant__Val)]
-impl tr_variant__Val for JsonRpc::Error::Code {
+impl tr_variant__Val for Error::Code {
     fn assign_to(self, this: &mut tr_variant) {
         this.operator_assign(self.0 as i64);
     }

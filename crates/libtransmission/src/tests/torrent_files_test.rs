@@ -177,8 +177,7 @@ TEST_F!(TorrentFilesTest, find, |this| {
 //|     assert(found.has_value());
     debug_assert!(found.is_some());
 //|     EXPECT_EQ(filename, found->filename());
-// [gap: tr_strbuf has no PartialEq glue; EXPECT_EQ compares the byte views]
-    EXPECT_EQ!(filename.sv(), found.as_ref().unwrap().filename().sv());
+    EXPECT_EQ!(filename, *found.as_ref().unwrap().filename());
 //|
 //|     // same search, but with the search paths reversed
 //|     search_path = std::vector<std::string_view>{ search_path_2.sv(), search_path_1.sv() };
@@ -190,8 +189,7 @@ TEST_F!(TorrentFilesTest, find, |this| {
 //|     assert(found.has_value());
     debug_assert!(found.is_some());
 //|     EXPECT_EQ(filename, found->filename());
-// [gap: tr_strbuf has no PartialEq glue; EXPECT_EQ compares the byte views]
-    EXPECT_EQ!(filename.sv(), found.as_ref().unwrap().filename().sv());
+    EXPECT_EQ!(filename, *found.as_ref().unwrap().filename());
 //|
 //|     // now make it an incomplete file
 //|     auto const partial_filename = tr_pathbuf{ filename, tr_torrent_files::PartialFileSuffix };
@@ -207,8 +205,7 @@ TEST_F!(TorrentFilesTest, find, |this| {
 //|     assert(found.has_value());
     debug_assert!(found.is_some());
 //|     EXPECT_EQ(partial_filename, found->filename());
-// [gap: tr_strbuf has no PartialEq glue; EXPECT_EQ compares the byte views]
-    EXPECT_EQ!(partial_filename.sv(), found.as_ref().unwrap().filename().sv());
+    EXPECT_EQ!(partial_filename, *found.as_ref().unwrap().filename());
 //|
 //|     // same search, but with the search paths reversed
 //|     search_path = std::vector<std::string_view>{ search_path_2.sv(), search_path_1.sv() };
@@ -220,8 +217,7 @@ TEST_F!(TorrentFilesTest, find, |this| {
 //|     assert(found.has_value());
     debug_assert!(found.is_some());
 //|     EXPECT_EQ(partial_filename, found->filename());
-// [gap: tr_strbuf has no PartialEq glue; EXPECT_EQ compares the byte views]
-    EXPECT_EQ!(partial_filename.sv(), found.as_ref().unwrap().filename().sv());
+    EXPECT_EQ!(partial_filename, *found.as_ref().unwrap().filename());
 //|
 //|     // what about if we look for a file that does not exist
 //|     EXPECT_TRUE(tr_sys_path_remove(partial_filename));

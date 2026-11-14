@@ -10,6 +10,9 @@ use crate::variant::*;
 use crate::*;
 use std::ffi::{c_char, c_void};
 
+// session.h:12 `#define TR_NAME "Transmission"` (RULEBOOK 1.3 item 15)
+pub const TR_NAME: &[u8] = b"Transmission";
+
 pub struct tr_session {
     _opaque: [u8; 0],
 }

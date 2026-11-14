@@ -724,7 +724,8 @@ impl tr_metainfo_builder {
 //| bool tr_metainfo_builder::blocking_make_checksums(tr_error* error)
 //| {
 impl tr_metainfo_builder {
-    fn blocking_make_checksums(&mut self, error: Option<&mut tr_error>) -> bool {
+    // [deviation: makemeta.002]
+    fn blocking_make_checksums(&mut self, mut error: Option<&mut tr_error>) -> bool {
 //|     checksum_piece_ = 0;
         self.checksum_piece_ = 0;
 //|     cancel_ = false;
@@ -930,7 +931,8 @@ impl tr_metainfo_builder {
 //| std::string tr_metainfo_builder::benc(tr_error* error) const
 //| {
 impl tr_metainfo_builder {
-    pub fn benc(&self, error: Option<&mut tr_error>) -> Vec<u8> {
+    // [deviation: makemeta.004]
+    pub fn benc(&self, mut error: Option<&mut tr_error>) -> Vec<u8> {
 //|     TR_ASSERT_MSG(!std::empty(piece_hashes_), "did you forget to call makeChecksums() first?");
         TR_ASSERT_MSG!(!self.piece_hashes_.is_empty(), b"did you forget to call makeChecksums() first?");
 //|
@@ -1117,7 +1119,8 @@ impl tr_metainfo_builder {
 //| bool tr_metainfo_builder::save(std::string_view filename, tr_error* error) const
 //| {
 impl tr_metainfo_builder {
-    pub fn save(&self, filename: &[u8], error: Option<&mut tr_error>) -> bool {
+    // [deviation: makemeta.003]
+    pub fn save(&self, filename: &[u8], mut error: Option<&mut tr_error>) -> bool {
 //|     return tr_file_save(filename, benc(error), error);
         return tr_file_save__2(filename, &self.benc(error.as_deref_mut()), error);
 //| }
