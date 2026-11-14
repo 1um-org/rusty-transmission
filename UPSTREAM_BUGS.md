@@ -669,3 +669,12 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 - why-bug: same as UB-handshake-101: the wrapped count can pass the check and the rest of the buffer is treated as PadA.
 - translated-as: faithful behaviour (`as u16`)
 - status: open
+
+## UB-peer_mgr_wishlist-001
+- upstream: libtransmission/peer-mgr-wishlist.cc:199 (and :202)
+- rust: crates/libtransmission/parts/peer_mgr_wishlist.cc.01.rs.part (anchor: `// [upstream-bug: UB-peer_mgr_wishlist-001]`, above `it_b_end = ...` in `requested_block_span`)
+- kind: ub-memory
+- what: `*std::prev(it_b_end)` and `*it_b_begin` dereference the last and first elements of `unrequested`, which is empty when every block of the candidate was already requested.
+- why-bug: dereferencing an end iterator of an empty set is undefined behaviour; the loop in `requested_block_span` can reach an empty candidate on its second and later iterations.
+- translated-as: panics (`unwrap()` on `last()`/`first()`)
+- status: open
