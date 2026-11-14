@@ -41,7 +41,8 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 | RF1 | review-fix: R01–R05, R09, R11 findings + tr_strbuf rename + shim (D-045, sv_find_*) + UB log + config-macros.md | haiku/low | done 54f9819: CI PASSED 240 (2 findings not applied, justified in RF1-applied.md) | docs/phase2/w1-reviews/RF1-applied.md |
 | VR1 | verification of RF1 fixes (R01–R05, R09, R11 files) | haiku/low | done a2fc860: 12/12 sign-off; 4 cosmetic left (platform.rs:348 SAFETY placement, strbuf_test.rs:263 tag order, values_test.rs:35/37 indent, stale parts/) → CL1 | docs/phase2/w1-reviews/VR1.md |
 | VR2 | verification of RF2 fixes (R06–R08, R10 files) + re-confirm earlier sign-offs | haiku/low | running |
-| CL1 | VR1 cosmetics, delete parts/ (D-051), final CI, pass-compare, stub/unsafe/gap counts | haiku/low | running | ci-logs/*-p2w1-final* | |
+| CL1 | VR1 cosmetics, delete parts/ (D-051), final CI, pass-compare, stub/unsafe/gap counts | haiku/low | done 28eea90: CI PASSED; pass-compare 139/139 (W1 81/81 + P1 58/58); 6 MISSING SAFETY in fpm_test → CL2 |
+| CL2 | fix 6 missing SAFETY notes (fpm_test), re-run CI | haiku/low | running | ci-logs/*-p2w1-final* | |
 | RW1 | RULEBOOK 1.2 compaction (D-050, OWNER directive) | sonnet/low | done c359a38 (core 333 lines, 16 topic files) | RULEBOOK.md, docs/rulebook/ |
 | RW2 | rule-by-rule check 1.1 vs 1.2, fix gaps | haiku/low | done 9136f0f (2 fixed; docs/rulebook/check-1.1-vs-1.2.md) | |
 | RF2 | review-fix: R06–R08, R10 findings (LB files) + W1 gap-tag sweep for 1.1 R4.15 rows | haiku/low | done 1d8ca97: CI PASSED; 13 gap kinds removed, 7 kinds remain (no rule) | |
