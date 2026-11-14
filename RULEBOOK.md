@@ -1,6 +1,6 @@
 # RULEBOOK: C++ to Rust translation rules
 
-**Version 0.1 (Phase 0).** Expanded from PLAN §3. Phase 1 (pilot) revises it. After Phase 1 only the orchestrator changes it (see §13).
+**Version 0.2 (Phase 1).** Expanded from PLAN §3. Phase 1 (pilot) revises it. After Phase 1 only the orchestrator changes it (see §13).
 
 **Audience:** translator agents, test-translator agents, build-fix agents and reviewers. Follow it mechanically. Where a rule says "exactly one mapping", do not choose another, even if it is nicer Rust. If no rule covers a construct, translate it as closely as you can, tag the place `// [gap: <what is missing>]`, and carry on. The orchestrator collects `[gap:` tags for the next revision. A gap is not a deviation.
 
@@ -32,7 +32,8 @@ A `.rs` file holds one **section** per upstream file it translates: the header s
 
 - **Section start:** `//@ upstream: <path relative to upstream/>`, for example `//@ upstream: libtransmission/bitfield.h`.
 - **Original line:** `//| <exact original text>`. An empty original line is `//|`. Leading whitespace before `//|` is ignored (rustfmt re-indents comments). Everything after `//| ` is the original text verbatim, including its own indentation and its own comment markers. An upstream comment `    // foo` becomes `//|     // foo`.
-- **No-equivalent tag:** an original line with no Rust counterpart is immediately followed by `// [no-equivalent: <reason>]`. Blank lines and comment-only original lines need no tag. Every other original line that produces no Rust needs the tag, one tag per line (no block form; see §12 Q1).
+- **No-equivalent tag:** an original line that carries content but has no Rust is immediately followed by `// [no-equivalent: <reason>]`. No tag is needed on: blank lines, comment-only lines, and head, continuation or structural lines of a statement or construct whose Rust §1.2 places at a later line (function head lines, `if (` / condition lines, `else`, the `}` that precedes `else`, `do`, `case X:` labels, intermediate lines of a multi-line statement).
+- **Block form for inactive preprocessor branches:** the directive line that opens an inactive branch (`#ifdef _WIN32`, `#elif …`, or an `#else` whose branch is inactive) carries `// [no-equivalent-block: out-of-scope platform]` or `// [no-equivalent-block: inactive configuration (<macro>)]`. It covers every line up to the next directive line of the same nesting level; those lines need no tags.
 - **Line checker:** per section, compares the `//|` lines in order against the upstream file at the pinned commit. Trailing whitespace is stripped on both sides and the final newline is ignored. Nothing else is compared. You may not alter, drop, add or reorder `//|` lines. Run the checker before handing over.
 
 Never put a translated comment, `// SAFETY:` note, `// [deviation: …]` tag or any other note on a line that starts with `//|` or `//@`. Notes are separate `//` lines.
@@ -46,11 +47,12 @@ Whole-file facts:
 |---|---|
 | `#pragma once`, include guards (`#ifndef X_H`, `#define X_H`, `#endif` of the guard) | `[no-equivalent: include guard]` |
 | `#include <std header>` | `[no-equivalent: #include of C++ standard library]` |
+| `#include "gtest/gtest.h"` | `[no-equivalent: replaced library googletest]` |
 | `#include <fmt/…>`, `<small/…>`, `<rapidjson/…>`, `<fast_float/…>`, `<utf8…>`, `<math/wide_integer/…>`, `<sigslot…>` | `[no-equivalent: replaced library <name>]` |
 | `#include "<own header>"` in the `.cc` (the header section is in the same `.rs`) | `[no-equivalent: header of this module is in the same file]` |
 | `#ifndef __TRANSMISSION__` / `#error only libtransmission should #include this header.` / its `#endif` | `[no-equivalent: include restriction]` |
 | forward declaration (`class X;`, `struct X;`, `struct event;`) | `[no-equivalent: forward declaration]` |
-| member function declaration in a class whose definition is in the `.cc` | `[no-equivalent: declaration; definition in source section]` |
+| member function declaration in a class, or free-function declaration in a header, whose definition is in the `.cc` | `[no-equivalent: declaration; definition in source section]` |
 | `public:` / `private:` / `protected:` | `[no-equivalent: access specifier]` |
 | data member declaration (struct is emitted at the class end, R4.2) | `[no-equivalent: field; see struct <name> below]` |
 | `friend …;` | `[no-equivalent: friend]` (visibility: §2.3) |
@@ -58,7 +60,7 @@ Whole-file facts:
 | `~X() = default;`, `virtual ~X() = default;` | `[no-equivalent: destructor is implicit]` |
 | `static_assert` that Rust cannot express | `[no-equivalent: static_assert]` (otherwise see R4.20) |
 | `using namespace …;` | `[no-equivalent: using-directive]` |
-| inactive `#ifdef` branch | see R4.27 |
+| inactive `#ifdef` branch | block form above; see R4.27 |
 | `namespace X {` / `} // namespace X` for a flattened namespace | `[no-equivalent: namespace flattened]` |
 | `extern "C"` / `extern "C++"` linkage line | `[no-equivalent: linkage specification]` |
 
@@ -68,6 +70,7 @@ Rust text follows the original line that it translates. The rules are positional
 
 1. **A simple statement or declaration** (ends in `;`) gets its Rust immediately after the last `//|` line of that statement.
 2. **A construct that opens a block** (function, `if`, `for`, `while`, `switch`, class, namespace, lambda): the Rust that introduces the block (signature plus the opening `{`) goes immediately after the `//|` line that holds the C++ `{`. Upstream uses Allman braces, so `{` is normally on its own `//| {` line. Head lines before the `{` (return type, parameters, constructor initialiser list, `if (` condition lines) get no Rust of their own. All of their content is translated in the Rust that follows `//| {`.
+   A **`for`** loop (R4.10 `init; while cond {`): the Rust `init` and `while cond {` go after the `//| {` of the loop body; the increment statement and the closing `} }` go after the `//| }` that closes the body.
 3. **A closing brace:** the Rust `}` goes immediately after the `//| }` line (with its `;`, `)` or `while (…)` tail if the C++ line has one).
 4. **Constructs that C++ expresses in one place but Rust in several** are emitted at the position given in §4 for that construct (struct at class end, R4.2; out-of-line member definitions in the source section, R4.3).
 5. When a statement spans several `//|` lines (a call across five lines), the Rust goes after the last of them. You may split the Rust over several lines. Do not scatter it.
@@ -107,7 +110,7 @@ Not translated, and not given a `.rs` file (the ledger marks them "skipped: out 
 #![allow(static_mut_refs, private_interfaces, private_bounds, mismatched_lifetime_syntaxes)]
 #![allow(clippy::all, clippy::pedantic, clippy::nursery)]
 #![allow(unsafe_op_in_unsafe_fn)]
-#![recursion_limit = "256"]
+#![recursion_limit = "1024"]   // the 712-enumerator chain in quark.h needs more than 512
 ```
 
 - The workspace uses Rust edition 2021 and keeps the default `overflow-checks` (on in dev/test, off in release). C++ unsigned wraparound is made explicit in code (R4.18), so overflow checks only ever catch signed overflow, which is undefined behaviour upstream.
@@ -146,6 +149,8 @@ An **overload set** is every function, method, constructor or operator with the 
 
 - Order the set by **first declaration** in file order (header section first). A definition in the `.cc` belongs to the declaration with the same signature. It never creates a new member.
 - The first member keeps the plain name. The second becomes `name__2`, the third `name__3`, and so on (two underscores, then the ordinal).
+- A `const`/non-`const` pair (`begin()` / `begin() const`) is two members of one set (`begin`, `begin__2`).
+- Functions in an anonymous namespace of the `.cc` share the module scope with the header's free functions. "Module" is the `.rs` file stem.
 - Template and non-template overloads of the same name are one set, in declaration order.
 - **Constructors** (every constructor of a class, including `= default` ones and constructor templates): name `new`, `new__2`, `new__3`… in declaration order. Copy and move constructors are not members of the set (R4.8). `= delete` constructors are not either.
 - **Operators** use the names in R4.21 and then the same ordinal scheme: `operator_assign`, `operator_assign__2`, …
@@ -170,14 +175,15 @@ Real sets:
 
 Call example: `while (tr_strv_sep(&str, &token, ',') && …)` (`utils.cc:526`): arguments are `(string_view*, string_view*, char)`, so `tr_strv_sep__4(&mut str, &mut token, b',')`.
 
-Tooling: the line-checker tool generates `OVERLOADS.tsv` (`module<TAB>scope<TAB>name<TAB>ordinal<TAB>signature`) from upstream declarations by exactly this rule. Until it exists, build the table by hand from the header. A translated function's Rust signature, once written, is authoritative for its callers.
+Tooling: `OVERLOADS.tsv` (`module<TAB>scope<TAB>name<TAB>ordinal<TAB>signature`) is generated from upstream declarations by exactly this rule with `python3 -I tools/overloads/overloads.py`. It is authoritative for ordinals. A translated function's Rust signature, once written, is authoritative for its callers.
 
 ### 2.3 Namespaces and visibility
 
 | C++ | Rust |
 |---|---|
 | `namespace libtransmission { … }` (`observable.h:20`, `timer.h`, `utils-ev.h:19`…) | **flattened** into the file module. The opening and closing lines are tagged `[no-equivalent: namespace flattened]`. A qualifier `libtransmission::X` is written `X`. |
-| nested named namespace, e.g. `libtransmission::evhelpers` (`utils-ev.h:19`), `libtransmission::detail`, `libtransmission::test` | `pub mod <last_component> { … }` inline in the file module (`pub mod evhelpers { … }`). Qualified uses are `evhelpers::X`, and from another module `crate::utils_ev::evhelpers::X`. |
+| `namespace libtransmission::test` (`test-fixtures.h` and test files) | flattened like `libtransmission`. `using VariantTest = ::libtransmission::test::TransmissionTest;` is `pub type VariantTest = TransmissionTest;`. |
+| nested named namespace, e.g. `libtransmission::evhelpers` (`utils-ev.h:19`), `libtransmission::detail` | `pub mod <last_component> { … }` inline in the file module (`pub mod evhelpers { … }`). Qualified uses are `evhelpers::X`, and from another module `crate::utils_ev::evhelpers::X`. |
 | anonymous namespace (`bitfield.cc:17`) | the items are module-level with **no `pub`** (private). The `namespace {` / `}` lines are tagged `[no-equivalent: anonymous namespace; items are private]`. |
 | `static` at file scope (functions, variables) | module-level, no `pub` |
 | `inline`, `[[maybe_unused]]`, `noexcept`, `explicit`, `override`, `final`, `[[noreturn]]` | dropped (`[[noreturn]]` function returns `-> !`) |
@@ -414,7 +420,8 @@ A type alias or nested type referenced as `Mediator::TorrentInfo` (`handshake-te
 - **`template<…> operator()`/functor classes** (`tr_salt_shaker<T, N>`, `crypto-utils.h:205`) are generic structs with `operator_call` (R4.21).
 - **SFINAE and `enable_if`** (`file.h:173`, `utils.h:210`): drop the constraint; keep the plain generic with the bound that rustc requires. `decltype(&T::c_str)` constraints (`file.h:173,205,259`) become a trait bound `T: shim::HasCStr` (§11).
 - **`if constexpr`** becomes a plain `if` when the condition does not depend on a template parameter. When it does, the template becomes a trait with one `impl` per instantiation actually used (search the repo for the call sites), and each `impl` holds the corresponding branch. Add the tag `// [gap: if constexpr on type]` when the instantiation set is open.
-- **Variadic templates** (`template<typename... Args>`, `observable.h:69`, `peer-mgr.h:282`) become a `macro_rules!` with the same name when they forward arguments, or a generic over a tuple type `Args` when they store them (`SimpleObservable<Args...>` is `SimpleObservable<Args>` where `Args` is the tuple of the pack, and the callback type is `Box<dyn FnMut(Args)>`).
+- **Variadic function/constructor templates that do not just forward** (`tr_strbuf` constructors and `append`, `tr-strbuf.h`) take one tuple parameter `args: Args` with `Args: <Class>__Args`, a glue trait implemented for the tuple arities used, plus an element glue trait `<Class>__Arg` for the accepted argument types. Call site: `tr_pathbuf::new__2((&a, &b'/', &c))`. These glue traits are rule-mandated, not deviations.
+- **Other variadic templates** (`template<typename... Args>`, `observable.h:69`, `peer-mgr.h:282`) become a `macro_rules!` with the same name when they forward arguments, or a generic over a tuple type `Args` when they store them (`SimpleObservable<Args...>` is `SimpleObservable<Args>` where `Args` is the tuple of the pack, and the callback type is `Box<dyn FnMut(Args)>`).
 - **Explicit specialisation** `template<> struct fmt::formatter<tr_interned_string>` (`interned-string.h:171`) is `impl fmt::Display for tr_interned_string` (§5.1).
 - `static_assert(std::is_integral_v<T> …)` in a template: R4.20.
 
@@ -440,7 +447,8 @@ Delegating constructors (`: tr_interned_string{ std::string_view{…} }`, `inter
 - **`= default` default constructor** (`tr_error() = default;`, `error.h:17`): `pub fn new() -> Self { Self {…defaults…} }`, plus a glue `impl Default for X { fn default() -> Self { Self::new() } }`. Glue impls have no `//|` line of their own and are not deviations.
 - **Constructors with no body and no mem-inits** are still emitted.
 - **Aggregate/brace initialisation** `auto x = Foo{ a, b };` of a struct without a constructor is a struct literal `Foo { first_field: a, second_field: b }` in declaration order. Omitted trailing members take their default member initialiser or zero. `Foo{}` or `Foo x = {};` is the all-defaults literal. `auto x = size_t{};` is `0usize`; `auto x = std::string{};` is `Vec::new()`; `auto x = std::vector<T>{};` is `Vec::new()`.
-- **Copy and move constructors** are not translated as functions: a copyable class derives `Clone` (R4.2.3); copy is `.clone()` (R4.9). `= delete` ones are tagged and ignored.
+- **Copy and move constructors** without a body (`= default`) are not translated as functions: a copyable class derives `Clone` (R4.2.3); copy is `.clone()` (R4.9). `= delete` ones are tagged and ignored. A user-defined copy constructor with a body is `impl Clone for X { fn clone(&self) -> Self { … } }` holding the translated body, at the constructor's position (R4.9 for assignment and move).
+- An empty class template whose parameter is unused gets the field `_phantom: std::marker::PhantomData<T>` (glue).
 - **`explicit`/converting constructors** are plain `new…`. The implicit conversion at use sites is written as an explicit call. A C++ call that implicitly converts through a converting constructor spells out `X::new…(arg)`.
 - **Objects whose `this` is handed out during construction** (`event_new(…, this)` in the member initialiser `timer-ev.cc:165`, `BoundSocket` `session.cc:414`): every constructor of such a class returns `Box<Self>`. In step 1, the field(s) whose initialiser mentions `this` are set to a null/empty placeholder. After `let mut this = Box::new(Self {…});` the placeholder statements are executed with `let this_ptr: *mut Self = &mut *this;` standing for `this` (SAFETY note), then the constructor body, then the closing `this`. Mark the place `// [gap: this escapes in constructor]` until Phase 1 confirms the form (§12 Q3).
 - A member initialiser that throws is not translatable (no exceptions, R4.24).
@@ -450,6 +458,8 @@ Delegating constructors (`: tr_interned_string{ std::string_view{…} }`, `inter
 - **Copy** of a class object: `.clone()` (the type derives `Clone`, R4.2.3). Copy of a `Copy` type is plain assignment. Copy of a `std::string`/`std::vector`: `.clone()`.
 - **Pass by value** of a class type is a by-value Rust parameter. A caller that keeps using its variable passes `x.clone()`.
 - **`std::move(x)`** on a field or through a reference/pointer (anything Rust cannot move out of): `std::mem::take(&mut x)` (the type has a default value; every class with a default constructor has `Default` glue, R4.8). **`std::move(x)`** on a local variable or by-value parameter: plain `x`. `std::move` on a temporary: drop `std::move`. If rustc reports use-after-move after plain `x`, switch to `std::mem::take(&mut x)` and log a `compile` deviation. `std::forward<T>(x)` is `x`.
+- **User-defined copy assignment** with a body is `fn clone_from(&mut self, source: &Self)` in the class's `impl Clone`.
+- **User-defined move constructor / move assignment** with a body are inherent methods `new_move(other: &mut Self) -> Self` / `operator_move_assign(&mut self, other: &mut Self)`, called explicitly at the C++ sites that invoke them (`std::move` of an lvalue into a new object or an assignment). Where the invocation is implicit and cannot be spotted, tag `// [gap: implicit move]`.
 - **Move-only** classes (`ObserverTag`, `observable.h:26`; `tr_variant`, `variant.h:216`) derive nothing; Rust move is the default.
 - `std::swap(a, b)` is `std::mem::swap(&mut a, &mut b)`; `std::exchange(a, v)` is `std::mem::replace(&mut a, v)`.
 - **A moved-from C++ object stays usable. A Rust one stays usable only via `take`.** Upstream relies on this in places (`move-assign to ensure the reserve memory is cleared`, `bitfield.h:138`: `flags_ = std::vector<uint8_t>{};` is `self.flags_ = Vec::new();`).
@@ -580,9 +590,10 @@ Notes:
 | `std::span<T>` / `std::span<T const>` | `&mut [T]` / `&[T]` |
 | `char const*` (C string) | `*const c_char`; literal `"x"` is `c"x".as_ptr()` |
 | `"literal"` (as `char const[]` in an expression) | `b"literal"` (type `&[u8; N]`, which coerces to `&[u8]`) |
-| `"literal"sv`, `"literal"s` | `sv!("literal")` (a `&'static [u8]`) / `b"literal".to_vec()` |
+| `"literal"sv`, `"literal"s` | `sv!("literal")` (a `&'static [u8]`) / `b"literal".to_vec()`. `sv!` is const-evaluable (it expands to `"…".as_bytes()`), so it is also used in `const`/`static` tables. |
+| `std::string_view{ "literal" }` | `b"literal"` (the literal row wins over the C-string row below) |
 | `std::string_view{ptr, len}` | `std::slice::from_raw_parts(ptr as *const u8, len)` |
-| `std::string_view{c_str}` | `shim::cstr_to_sv(ptr)` (`unsafe`; SAFETY: NUL-terminated) |
+| `std::string_view{c_str}` (not a literal) | `shim::cstr_to_sv(ptr)` (`unsafe`; SAFETY: NUL-terminated) |
 | `s.c_str()` / `s.data()` | `shim::c_str(&s)` (copies and appends NUL; the returned guard must outlive the use) / `s.as_ptr()` |
 | `s.size()`, `std::size(s)`, `s.empty()`, `std::empty(s)` | `s.len()`, `s.len()`, `s.is_empty()`, `s.is_empty()` |
 | `s[i]`, `s.at(i)` | `s[i as usize]` (panics on OOB, §4.24) |
@@ -592,7 +603,7 @@ Notes:
 | `s.substr(pos, n)`, `sv.substr(…)` | `sv[pos..pos + n]` with C++ clamping spelled by the code (`std::min`) |
 | `sv.find(x)`, `sv.starts_with`, `sv.ends_with`, `sv.remove_prefix(n)` | `shim::sv_find`, `shim::sv_starts_with`, `shim::sv_ends_with`, `sv = &sv[n..]` |
 | `sv == other` | `sv == other` (`[u8]` equality); against a literal `sv == b"x"[..]` |
-| `std::string::npos` | `usize::MAX` |
+| `std::string::npos`, `SIZE_MAX` | `usize::MAX` |
 | string concatenation `a + b` | `[a, b].concat()` |
 | `std::to_string(n)` | `n.to_string().into_bytes()` |
 | `std::wstring`, `std::wstring_view`, `wchar_t` | not translated (Windows only); the declarations are inactive-platform lines (R4.27) |
@@ -627,6 +638,7 @@ Notes:
 | `std::fill_n(p, n, x)` (`bitfield.cc:42`) | `unsafe { for i in 0..n { *p.add(i) = x; } }` (the `for` over a range is permitted here, see the note under the table) |
 | `std::copy(b, e, out)`, `std::copy_n` | `ptr::copy_nonoverlapping` for pointers, `extend_from_slice`/index loop for `Vec` |
 | `std::accumulate`, `std::any_of`, `std::all_of`, `std::count_if`, `std::equal` | `.iter().fold(…)`, `.iter().any(…)`, `.iter().all(…)`, `.iter().filter(…).count()`, slice `==` |
+| `std::count(b, e, x)` | `c.iter().filter(\|e\| **e == x).count()` |
 | `std::begin(c)`, `std::end(c)` | `0` and `c.len()` for sequence iterators |
 | `small::*` | §5.2 |
 | any algorithm or container call not listed | `// [gap: stl <name>]` |
@@ -745,9 +757,9 @@ Wrapping on index arithmetic (`n - 1`) is deliberate: it keeps C++ semantics; an
 ### R4.20 `constexpr`, `static_assert`, `TR_CONSTEXPR*`
 
 - `constexpr` on a **variable**: `const` (module level or associated) when the initialiser is a const expression that Rust can evaluate; otherwise `static … Global<T>` (R4.17); local `constexpr` variables are `const` items inside the function, or `let` when the initialiser calls a non-const function.
-- `constexpr` on a **function**, member or lambda: plain `fn`/closure. Do not write `const fn`. A later `compile` deviation converts a function to `const fn` only when a const context requires it (log it).
+- `constexpr` on a **function**, member or lambda: plain `fn`/closure, except a function called from a `static_assert` or from a `const` initialiser: that is written `const fn` when Rust accepts it (rule-mandated, no deviation). Otherwise do not write `const fn`; a later `compile` deviation converts a function only when a const context requires it (log it).
 - `TR_CONSTEXPR20`, `TR_CONSTEXPR23` (`tr-macros.h:12-24`): dropped. The macro definitions are tagged `[no-equivalent: C++ language-version macro]`. A use as a specifier (`[[nodiscard]] TR_CONSTEXPR20 bool test(size_t bit) const`, `bitfield.h:76`) is simply ignored.
-- `static_assert(cond, msg)` / `static_assert(cond)` (`handshake.h:122`, `tr-popcount.h:30`): `const _: () = assert!(cond, msg);` if `cond` is evaluable in Rust const context (arithmetic on constants, `size_of`); inside templates, or when it calls non-const functions or uses type traits, tag `[no-equivalent: static_assert]`.
+- `static_assert(cond, msg)` / `static_assert(cond)` (`handshake.h:122`, `tr-popcount.h:30`): `const _: () = assert!(cond, msg);` if `cond` is evaluable in Rust const context (arithmetic on constants, `size_of`, calls to a `const fn` as above). Only if `const fn` is impossible (inside templates, non-const callees, type traits), tag `[no-equivalent: static_assert]`.
 - `consteval`, `constinit`: treated as `constexpr`.
 
 ### R4.21 Operators
@@ -782,6 +794,9 @@ Local and header macros are translated one-for-one to `macro_rules!` with the **
 |---|---|---|
 | `TR_ASSERT(x)` | `TR_ASSERT!(x)` | `tr-assert.h:16`. Active under `cfg(debug_assertions)` (below) |
 | `TR_ASSERT_MSG(x, message)` | `TR_ASSERT_MSG!(x, message)` | `tr-assert.h:17`; `bandwidth.cc:250` |
+| `assert(x)` (`<cassert>`) | `debug_assert!(x)` | |
+| `std::cerr << a << b;` | `eprint!("{}{}", a, b)` (byte strings through `shim::B`) | |
+| `std::popcount(x)` | `(x.count_ones() as i32)` | |
 | `tr_assert_report(file, line, msg)` | translated function: prints `assertion failed: <msg> (<file>:<line>)` and calls `std::process::abort()` | `tr-assert.cc:12` |
 | `tr_logAddLevel`, `tr_logAddCritical`…`tr_logAddTrace` | `tr_logAddLevel!`, … same names, expanding to `if tr_logLevelIsActive(level) { tr_logAddMessage(concat!(file!(), "\0").as_ptr() as *const c_char, line!() as i64, level, <msg>, <default module_name>) }` (the default argument is spelled out, R4.12) | `log.h:96-109` |
 | `tr_logAddCriticalTor(tor, msg)` … | same names | `torrent.h:1448-1453` |
@@ -792,7 +807,7 @@ Local and header macros are translated one-for-one to `macro_rules!` with the **
 | `sockerrno`, `set_sockerrno(save)` (`net.h:60-61`) | `macro_rules! sockerrno { () => { shim::errno() } }`, `set_sockerrno!(save)` setting `errno` |
 | include-guard and `#define NAME` flags without a value | no Rust; the line is tagged per §1.1 |
 
-**`NDEBUG` / assertion configuration.** `#if !defined(NDEBUG) || defined(TR_FORCE_ASSERTIONS)` (`tr-assert.h:8`), `#ifdef TR_ENABLE_ASSERTS` (`bitfield.cc:341`) and `#ifdef NDEBUG` (`log.cc:111`) are build-mode conditions, not platform conditions. **Both branches are translated**, the active-with-assertions branch under `#[cfg(debug_assertions)]` and the other under `#[cfg(not(debug_assertions))]`. Statements guarded by `#ifdef TR_ENABLE_ASSERTS` are `#[cfg(debug_assertions)] { … }` (or `#[cfg(debug_assertions)]` on a `let`). The `#else`/`#endif` lines carry no Rust. Tests always run with `debug_assertions`.
+**`NDEBUG` / assertion configuration.** `#if !defined(NDEBUG) || defined(TR_FORCE_ASSERTIONS)` (`tr-assert.h:8`), `#ifdef TR_ENABLE_ASSERTS` (`bitfield.cc:341`) and `#ifdef NDEBUG` (`log.cc:111`) are build-mode conditions, not platform conditions. **Both branches are translated**, the active-with-assertions branch under `#[cfg(debug_assertions)]` and the other under `#[cfg(not(debug_assertions))]`. Statements guarded by `#ifdef TR_ENABLE_ASSERTS` are `#[cfg(debug_assertions)] { … }` (or `#[cfg(debug_assertions)]` on a `let`). Inside a function, when there is no `#else`, each statement under the `#ifdef` gets its own `#[cfg(debug_assertions)]`. `TR_ASSERT!` expands to nothing without `debug_assertions`. The `#else`/`#endif` lines carry no Rust. Tests always run with `debug_assertions`.
 
 ### R4.23 Enums
 
@@ -812,7 +827,7 @@ pub const TR_AF_UNSPEC: tr_address_type = NUM_TR_AF_INET_TYPES;
 ```
 
   (An enumerator without an explicit value is the previous value plus one, written as an addition so it stays checkable against the C++.) The underlying type is the explicit `: T` if given, else `i32`. Unscoped enums are used as array indices and combined with `|`; the alias form gives both for free (`ip-cache.h:130`, `file-posix.cc:359`).
-- **Anonymous enums** (`enum : uint8_t { … }` `announcer.h:96`, `peer-mgr.h:42`; `enum { … }` in `quark.h:33`) are module-level `pub const`s of the underlying type, with no type alias.
+- **Anonymous enums** (`enum : uint8_t { … }` `announcer.h:96`, `peer-mgr.h:42`; `enum { … }` in `quark.h:33`) are module-level `pub const`s of the underlying type, with no type alias. An anonymous enum without a fixed underlying type whose enumerators upstream uses as values of one integer alias gets that alias as the constants' type (`quark.h:33`: `pub const TR_KEY_NONE: tr_quark = 0;`, since `using tr_quark = size_t;` at `quark.h:18`); otherwise `i32`.
 - `enum` forward declarations are `[no-equivalent: forward declaration]`.
 
 ### R4.24 Error handling and exceptions
@@ -839,7 +854,7 @@ For each `#include` line:
 | a C++ standard-library header | no Rust; tag `[no-equivalent: #include of C++ standard library]` |
 | a replaced C++ library header | no Rust; tag per §1.1; the replacement is a `shim` import (§5) written as `use crate::shim::…;` after the line |
 | a kept C library header (`<event2/event.h>`, `<curl/curl.h>`, `<openssl/evp.h>`, `<libutp/utp.h>`…) | `use tr_<lib>_sys::*;` (§6.1), once per distinct crate per file (a repeat gets no Rust and the tag `[no-equivalent: already imported]`) |
-| a POSIX/libc header (`<unistd.h>`, `<sys/stat.h>`, `<fcntl.h>`, `<sys/socket.h>`, `<errno.h>`, `<stdlib.h>`…) | `use libc;` once per file; every use of a libc function, type or macro is then written `libc::name` (`mkstemp(…)` is `libc::mkstemp(…)`; `O_RDWR` is `libc::O_RDWR`; `struct stat` is `libc::stat`) |
+| a C library header (`<cerrno>`, `<cstring>`, `<cstdlib>`, `<cstdio>`, `<ctime>`, `<cctype>`) or a POSIX/libc header (`<unistd.h>`, `<sys/stat.h>`, `<fcntl.h>`, `<sys/socket.h>`, `<errno.h>`, `<stdlib.h>`…) | `use libc;` once per file (errno through `shim::errno()`); every use of a libc function, type or macro is then written `libc::name` (`mkstemp(…)` is `libc::mkstemp(…)`; `O_RDWR` is `libc::O_RDWR`; `struct stat` is `libc::stat`) |
 | `<windows.h>`, `<io.h>` and other Windows/Apple headers | inactive-platform line (R4.27) |
 
 Wildcard imports are fine. A name that two imported modules both define is resolved with the more specific module path at use.
@@ -850,7 +865,7 @@ The target is Linux (glibc) on x86_64/arm64, built with OpenSSL and the vendored
 
 1. Evaluate each conditional against the table below. Translate **only the active branch**. Keep every line of the inactive branch (and the preprocessor lines themselves) as `//|` lines.
 2. The `#if`, `#ifdef`, `#else`, `#elif`, `#endif` lines are `//|` lines tagged `[no-equivalent: preprocessor directive]`.
-3. Each non-blank, non-comment-only `//|` line of an inactive branch carries `// [no-equivalent: out-of-scope platform]` (for `_WIN32`, `__APPLE__`, `__ANDROID__`, BSDs, `__sun`, `__NetBSD__`) or `// [no-equivalent: inactive configuration (<macro>)]` (for feature macros).
+3. The directive line that opens an inactive branch carries the block tag of §1.1 (`// [no-equivalent-block: out-of-scope platform]` for `_WIN32`, `__APPLE__`, `__ANDROID__`, BSDs, `__sun`, `__NetBSD__`, or `// [no-equivalent-block: inactive configuration (<macro>)]` for feature macros). It covers the lines up to the next directive line of the same nesting level; those lines need no tags.
 4. Exceptions: build-mode macros (`NDEBUG`, `TR_ENABLE_ASSERTS`, `TR_FORCE_ASSERTIONS`) are R4.22 (both branches translated under `cfg`); `__cplusplus` version tests choose the C++20 branch (`TR_CONSTEXPR20` is dropped anyway, R4.20).
 
 Feature macro values (until the reference build's `config.h` and compile definitions from D-010 replace this table, see §12 Q8):
@@ -1112,7 +1127,7 @@ gtest `EXPECT_*` records a failure and the test **keeps running**; `ASSERT_*` re
 | `EXPECT_LT`, `EXPECT_LE`, `EXPECT_GT`, `EXPECT_GE` | `EXPECT_LT!(a, b)`, … |
 | `EXPECT_STREQ(a, b)` (`char const*`, null-safe, content equal) | `EXPECT_STREQ!(a, b)` (operands `*const c_char`) |
 | `EXPECT_DOUBLE_EQ(a, b)` | `EXPECT_DOUBLE_EQ!(a, b)` (within 4 ULPs, gtest semantics) |
-| `EXPECT_NEAR(a, b, abs)` | `EXPECT_NEAR!(a, b, abs)` |
+| `EXPECT_NEAR(a, b, abs)` | `EXPECT_NEAR!(a, b, abs)` (`f64` for all three) |
 
 **Streamed messages.** `EXPECT_TRUE(cond) << a << b;` (`error-test.cc:20`, `crypto-test.cc:84`) is `EXPECT_TRUE!(cond; a, b);` : after a `;`, the comma-separated values are appended to the failure message by `Display` (translated `operator<<` is `impl Display`, R4.21). `EXPECT_EQ(a, b) << m` is `EXPECT_EQ!(a, b; m)`.
 
@@ -1194,6 +1209,8 @@ Output file: `crates/libtransmission/src/error.rs` (header section then source s
 //|
 //| #include "libtransmission/tr-macros.h"
 use crate::tr_macros::*;
+use std::os::raw::c_char;
+use crate::shim::*;
 //|
 //| /** @brief Structure holding error information. */
 //| struct tr_error
@@ -1482,6 +1499,7 @@ The pilot modules are one leaf (bitfield), one parser (benc/variant) and one FFI
 
 ## 13. Change control
 
-This is version 0.1. Phase 1 revises it. Any translator or reviewer in Phase 1 may propose changes to the orchestrator in the handover; the Phase 1 coordinator folds them in and bumps the version (0.2, 0.3, …, 1.0 at Phase 1 exit). After Phase 1 exit **only the orchestrator changes the rulebook**, as a new numbered version with a dated change list at the end of this file and the affected `LEDGER.csv` rows marked for re-translation if a rule that changes output is revised. Workers never edit `RULEBOOK.md`. They tag the gap (`// [gap: …]`), carry on with the closest mapping, and report it. Changes that only add a mapping for an uncovered construct do not invalidate existing translations.
+This is version 0.2. Phase 1 revises it. Any translator or reviewer in Phase 1 may propose changes to the orchestrator in the handover; the Phase 1 coordinator folds them in and bumps the version (0.2, 0.3, …, 1.0 at Phase 1 exit). After Phase 1 exit **only the orchestrator changes the rulebook**, as a new numbered version with a dated change list at the end of this file and the affected `LEDGER.csv` rows marked for re-translation if a rule that changes output is revised. Workers never edit `RULEBOOK.md`. They tag the gap (`// [gap: …]`), carry on with the closest mapping, and report it. Changes that only add a mapping for an uncovered construct do not invalidate existing translations.
 
 **Change log:** 0.1 (Phase 0, 2026-11-14): initial version from PLAN §3 and D-005, D-008, D-012.
+0.2 (Phase 1, 2026-11-14): pilot batch A translator findings. Touched: §1.1, §1.2, §1.3, §2.2, §2.3, R4.6, R4.8, R4.9, R4.15, R4.20, R4.22, R4.23, R4.26, R4.27, §9.2, §10.1.
