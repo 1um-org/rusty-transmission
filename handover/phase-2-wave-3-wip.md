@@ -43,9 +43,9 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 | R08 | tr_dht | haiku/low | done 0af22bc: reject 5/10/6 (swarm_status body missing, getline buffer not cleared, bad()/fail(), non-UTF-8 path, NUL init_state) | R08.md |
 | R09 | buffer_test, web_test, ip_cache_test | haiku/low | done e0c36e0+8465a7a: all reject (buffer: b"Hello!" drops NUL; web_test: EXPECT on helper thread 1 wrong-behaviour; ip_cache_test 5 rule) | R09.md |
 | R11 | cache, inout | haiku/low | done 958637b: cache reject 0/5/4, inout reject 2/1/4 | R11.md |
-| R12 | ip_cache | haiku/low | running | |
+| R12 | ip_cache | haiku/low | done 36fbbf3: reject 2/6/5 (create() moves Box → timer this_ptr dangles; unset_addr &mut aliasing with live guard) | R12.md |
 | R13 | open_files, peer_socket | haiku/low | running | |
-| R14 | upnp, subprocess(+posix) | haiku/low | running | |
+| R14 | upnp, subprocess(+posix) | haiku/low | done 94e23bf: upnp reject 1/4/3; subprocess sign-off; subprocess_posix reject 0/1/1 | R14.md |
 | R15 | tr_lpd | haiku/low | running | |
 | R16 | web.h section | haiku/low | running | |
 | R17 | web.cc section | haiku/low | running | |
@@ -53,7 +53,7 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 | R01..R10 | reviews: R01 bandwidth, R02 blocklist, R03 peer_common+verify, R04 natpmp+port_forwarding, R05 session_thread+tr_utp, R06 tr_buffer+watchdir_base+generic, R07 watchdir+inotify, R08 tr_dht, R09 buffer/web/ip_cache tests, R10 watchdir/serializer tests | haiku/low | interrupted | docs/phase2/w3-reviews/Rxx.md |
 
 ## Sub-waves (D-062, OWNER directive)
-3a = LA (tr_buffer, web, ip_cache, subprocess(+posix) + buffer/web/ip_cache/serializer/subprocess tests) → 3b = LB (tr_dht, watchdir*, blocklist, session_thread, open_files + dht_test, watchdir_test) → 3c = LC (peer_common, peer_socket, bandwidth, inout, cache, verify) → 3d = LD (port_forwarding*, tr_lpd, tr_utp). Each closed fully (build-fix, reviews, review-fix, verification, evidence, LEDGER, wip) before the next. Plan for 3a after BFA: rulebook 1.4 candidates (RL1) → RE3 → review-fix 3a (parallel small workers) → VR 3a → CL 3a → LEDGER.
+3a = LA (tr_buffer, web, ip_cache, subprocess(+posix) + buffer/web/ip_cache/serializer/subprocess tests) → 3b = LB (tr_dht, watchdir*, blocklist, session_thread, open_files + dht_test, watchdir_test) → 3c = LC (peer_common, peer_socket, bandwidth, inout, cache, verify) → 3d = LD (port_forwarding*, tr_lpd, tr_utp). Bundling (D-063): few agents, several small tasks per worker. Each closed fully (build-fix, reviews, review-fix, verification, evidence, LEDGER, wip) before the next. Plan for 3a after BFA: rulebook 1.4 candidates (RL1) → RE3 → review-fix 3a (parallel small workers) → VR 3a → CL 3a → LEDGER.
 
 ## Status (latest)
 - D-059, D-060 recorded; translators T01–T15 and TT01–TT05 spawned. Next: reassemble web parts when T14+T15 done; build-fix LA once its modules+tests are in.
