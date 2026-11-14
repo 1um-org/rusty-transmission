@@ -79,8 +79,8 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 
 ## Sub-wave 3c plan (COORD2)
 1. BFC (haiku): build-fix LC (peer_common, peer_socket, bandwidth, inout, cache, verify), stubs/peer_socket.rs removed, torrents stub if needed; CI PASSED, 274/274 → docs/phase2/w3-build/BFC.md. DONE 9ca4898: CI PASSED, lib tests 402/0/9, 274/274; 13 DEV; stubs/peer_socket.rs removed; stubs torrents (new), torrent, session, peer_io, peer_mgr extended (unverified until W4/W5).
-2. Review-fix: RF3c-1 bandwidth, peer_common, peer_socket (R01, R03 peer_common part, R13 peer_socket part); RF3c-2 cache, inout, verify (R11, R03 verify part); + 1.4 output-changing items + A–K. RUNNING (two haiku workers concurrently) → RF3c-N-applied.md.
-3. VC3c verify + evidence (explain count-unsafe unsafe>SAFETY basis). 4. LEDGER LC rows (tests_pass: no own W3 tests).
+2. Review-fix: RF3c-1 bandwidth, peer_common, peer_socket (R01, R03 peer_common part, R13 peer_socket part); RF3c-2 cache, inout, verify (R11, R03 verify part); + 1.4 output-changing items + A–K. DONE: RF3c-1 7c5b4aa (19 applied/4 not/3 already), RF3c-2 2eba781 (25/3/3; UB-inout-001 new; open Miri item Cache::read_block); both CI PASSED, 274/274.
+3. RUNNING concurrently: VC3c-1 (bandwidth, peer_common, peer_socket + 3c evidence incl. count-unsafe basis) → VC3c-1.md; VC3c-2 (cache, inout, verify; UB-inout-001 check) → VC3c-2.md; OV3 (OVERLOADS.tsv regeneration/check for W3 ordinals, RF3c-2 items 11/17) → docs/phase2/w3-build/OV3.md. 4. LEDGER LC rows (tests_pass: no own W3 tests).
 4. COORD: LEDGER LB rows, wip, commit → 3b closed.
 
 ## Status (previous COORD)
