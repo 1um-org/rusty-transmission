@@ -20,7 +20,14 @@ Read PLAN.md, OPERATING_RULES.md, handover/phase-0.md, DECISIONS.md (D-021..), d
 | TTA2 | error_test, quark_test | haiku/low | done 5b9d583 | |
 | S2 | shim libraries (rapidjson, fast_float, utf8, wide) | sonnet/medium | running | |
 | RE1 | RULEBOOK v0.2 edits (COORD decisions from batch-A translator reports) | sonnet/low | running | |
+| BF1 | layer 1 build-fix (8 modules) | sonnet/medium | done 749db31 (CI PASSED, 76 tests) | ci-logs/ci-run-phase1-layer1.log |
+| BF2 | layer 2 build-fix (utils, log, error, tr_strbuf, values, crypto x3; bitfield_test, error_test) | sonnet/medium | done de43166 (CI PASSED; pass-compare 10/10) | ci-logs/ci-run-phase1-layer2.log |
+| TB1-11, TTB1-3 | batch B translations | mixed | done except TB7 variant (running) | |
+| S2, SH3, SYS1, CFG | shim libs, D-031 formatting, openssl sys symbols, config macros | | done | |
+| RV1, RV2 | reviews of layer-1 modules | haiku/low | done: findings queued for a review-fix pass | |
 
 ## Notes
+- Pilot 1 (bitfield): translated (haiku), compiles, 9/9 tests pass vs pass list (BF2). Review of bitfield pending.
+- Decisions so far: D-021..D-031. Rulebook v0.3 pending (issues list in COORD scratch rb-issues.md; review fixes in review-fixes.md).
 - Rulebook issues collected in COORD scratch; v0.2 decision list is in RE1's prompt / §13 change log.
 - `subagent_tokens` in effort CSV is the token figure reported by the harness at completion.
