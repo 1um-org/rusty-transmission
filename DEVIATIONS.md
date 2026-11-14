@@ -391,3 +391,7 @@ DEV ip_cache.008 | crates/libtransmission/src/ip_cache.rs | 899 | replaced-libra
 DEV ip_cache.009 | crates/libtransmission/src/ip_cache.rs | 916 | replaced-library | libtransmission/ip-cache.cc:385 | fmt::format becomes bformat! with B-wrapped protocol name.
 DEV ip_cache.010 | crates/libtransmission/src/ip_cache.rs | 932 | replaced-library | libtransmission/ip-cache.cc:393 | fmt::format becomes bformat! with B-wrapped protocol name.
 DEV ip_cache.011 | crates/libtransmission/src/ip_cache.rs | 938 | compile | libtransmission/ip-cache.cc:396 | unset_addr holds the source lock while calling &mut self unset_global_addr; a raw self pointer is used (distinct mutex, disjoint fields), since a guard borrow of self blocks the call.
+DEV cache.001 | crates/libtransmission/src/cache.rs | 51 | replaced-library | libtransmission/cache.h:31 | small::max_size_vector replaced by Vec<u8>; the BlockSize capacity bound is not asserted.
+DEV cache.002 | crates/libtransmission/src/cache.rs | 410 | replaced-library | libtransmission/cache.cc:118 | fmt::format replaced by bformat! over B(...) arguments; formatting of the block count uses Rust Display of usize.
+DEV inout.001 | crates/libtransmission/src/inout.rs | 254 | replaced-library | libtransmission/inout.cc:115 | fmt::format with fmt::runtime replaced by shim::fmt_runtime over byte strings and B(...) arguments.
+DEV inout.002 | crates/libtransmission/src/inout.rs | 330 | replaced-library | libtransmission/inout.cc:165 | fmt::format with fmt::runtime replaced by shim::fmt_runtime over byte strings and B(...) arguments.
