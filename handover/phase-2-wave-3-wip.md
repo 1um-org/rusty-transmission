@@ -69,6 +69,13 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 - COORD2 (successor) took over at bdbe17f. **Sub-wave 3a CLOSED**: VC3a evidence verified on disk (8078aff + logs); LEDGER 3a rows set (13 rows all yes, owner P2W3; the other 36 W3 rows translated+line_checked yes, line-check OK in ci-run-p2w3-3a.log for every W3 file). Open from 3a (non-blocking): web.rs 2 cosmetic notes (VC3a), Miri item (mutex Box retag); W2 '387' test figure reconciliation (RC1, running).
 - Next: sub-wave 3b (plan below).
 
+## Sub-wave 3b plan (COORD2)
+1. BFB (haiku): build-fix LB, stubs/open_files.rs removed, DISABLED_retry #[ignore]; CI PASSED; pass-compare target 274/274 → docs/phase2/w3-build/BFB.md. RUNNING.
+   R18 (dht_test review) + RC1 (W2 387 vs 3a 433 reconciliation), one haiku worker, read-only → R18.md, RC1.md. RUNNING.
+2. RF3b-1 (haiku): tr_dht, dht_test, blocklist: R08, R18, R02 + 1.4 output-changing items + A–K. RF3b-2 (haiku): watchdir, watchdir_base, watchdir_generic, watchdir_inotify, watchdir_test, session_thread, open_files: R05 (session_thread part), R06 (watchdir parts), R07, R10 (watchdir_test), R13 (open_files part) + 1.4 + A–K. Both after BFB; concurrent (cargo lock).
+3. VC3b (haiku): verify RF3b-1/2 + evidence (CI, cargo test, pass-compare, counts) → docs/phase2/w3-reviews/VC3b.md, logs ci-logs/*-p2w3-3b*.
+4. COORD: LEDGER LB rows, wip, commit → 3b closed.
+
 ## Status (previous COORD)
 - HANDOVER point (COORD run ended by harness). Sub-wave 3a: all reviews, review-fix (RF3a-1/2/2b/3) and verification done; only the 3a evidence record (VC3a.md, CI final line, pass-compare 256/256 expected, workspace totals) and LEDGER 3a rows remain, then 3a is closed. Next COORD: (1) confirm VC3a commit/logs or rerun evidence; (2) LEDGER: 3a rows (tr-buffer.h, web.h/.cc, ip-cache.h/.cc, subprocess.h, subprocess-posix.cc; tests buffer, web, ip-cache, serializer, subprocess, subprocess-test-program) translated/line_checked/compiles/tests_pass/reviewed = yes, owner P2W3; all other W3 rows translated+line_checked = yes; (3) sub-wave 3b: R18 dht_test review, BFB build-fix (LB; stubs/open_files.rs removed; watchdir_test into tests/mod.rs; DISABLED_retry must carry #[ignore] on the TEST_P per SH2), review-fix of R02, R05 (session_thread), R06 (watchdir_base/generic), R07, R08, R10 (watchdir_test), R13 (open_files part) + 1.4 items + A–K, verify, evidence, LEDGER; then 3c (R01, R03, R11, R13 peer_socket part) and 3d (R04, R05 tr_utp, R14 upnp, R15); then handover/phase-2-wave-3.md incl. W4/W5 sub-wave split proposal (OWNER directive).
 - D-059, D-060 recorded; translators T01–T15 and TT01–TT05 spawned. Next: reassemble web parts when T14+T15 done; build-fix LA once its modules+tests are in.
