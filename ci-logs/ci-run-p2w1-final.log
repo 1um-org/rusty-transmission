@@ -4,8 +4,8 @@
 ==> [b] cargo build --workspace --all-targets
    Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
    Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
-   Compiling utils v0.1.0 (/w/crates/utils)
    Compiling daemon v0.1.0 (/w/crates/daemon)
+   Compiling utils v0.1.0 (/w/crates/utils)
 warning: unused dependency `libtransmission`
   --> crates/daemon/Cargo.toml:13:1
    |
@@ -24,7 +24,7 @@ warning: unused dependency `libtransmission`
    = note: `cargo::unused_dependencies` is set to `warn` by default
 help: consider removing the dependency on `libtransmission`
 warning: `utils` (manifest) generated 1 warning
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.65s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.50s
 
 ==> [c] cargo clippy --workspace --all-targets -- -D warnings
    Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
@@ -49,7 +49,7 @@ warning: unused dependency `libtransmission`
    = note: `cargo::unused_dependencies` is set to `warn` by default
 help: consider removing the dependency on `libtransmission`
 warning: `utils` (manifest) generated 1 warning
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.06s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.08s
 
 ==> [d] cargo test --workspace
    Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
@@ -74,7 +74,7 @@ warning: unused dependency `libtransmission`
    = note: `cargo::unused_dependencies` is set to `warn` by default
 help: consider removing the dependency on `libtransmission`
 warning: `utils` (manifest) generated 1 warning
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.20s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.24s
      Running unittests src/lib.rs (target/linux/debug/build/daemon/e998453d3af26ccf/out/daemon-e998453d3af26ccf)
 
 running 0 tests
@@ -84,124 +84,124 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
      Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
 
 running 245 tests
-test shim::cint::tests::casts_truncate_and_extend ... ok
-test shim::cint::tests::wrapping_generic ... ok
 test shim::cint::tests::consts_and_unsigned ... ok
+test shim::cint::tests::wrapping_generic ... ok
 test shim::conc::tests::mutex_excludes_and_unlocks ... ok
-test shim::conc::tests::broken_promise - should panic ... ok
+test shim::cint::tests::casts_truncate_and_extend ... ok
 test log::time_str_tests::time_string_matches_upstream_fmt_format ... ok
+test shim::conc::tests::broken_promise - should panic ... ok
+test shim::conc::tests::poison_is_ignored ... ok
+test shim::conc::tests::lock_all_no_deadlock ... ok
+test shim::conc::tests::shared_mutex ... ok
 test shim::fast_float::tests::infnan ... ok
 test shim::fast_float::tests::invalid ... ok
-test shim::conc::tests::shared_mutex ... ok
 test shim::fast_float::tests::malformed_exponent_is_left_unparsed ... ok
-test shim::conc::tests::poison_is_ignored ... ok
 test shim::fast_float::tests::range ... ok
-test shim::conc::tests::lock_all_no_deadlock ... ok
-test shim::fmt::tests::alt_octal ... ok
 test shim::fast_float::tests::plain_numbers ... ok
-test shim::conc::tests::recursive_mutex ... ok
-test shim::fmt::tests::format_to_n_truncates_without_nul ... ok
 test shim::fmt::tests::float_forms ... ok
+test shim::fmt::tests::format_to_n_truncates_without_nul ... ok
+test shim::fmt::tests::alt_octal ... ok
+test shim::fmt::tests::runtime_missing_arg_panics - should panic ... ok
+test shim::conc::tests::recursive_mutex ... ok
 test shim::fmt::tests::grouping_logic ... ok
 test shim::fmt::tests::runtime_named ... ok
-test shim::fmt::tests::locale_c_has_no_grouping ... ok
-test shim::global::tests::non_sync_payload_in_static ... ok
 test shim::fmt::tests::strftime_c_locale ... ok
-test shim::fmt::tests::runtime_missing_arg_panics - should panic ... ok
+test shim::fmt::tests::locale_c_has_no_grouping ... ok
 test shim::global::tests::lazy_once_and_mutable ... ok
-test shim::gtest::tests::assert_returns ... ok
+test shim::global::tests::non_sync_payload_in_static ... ok
 test shim::gtest::tests::current_info_and_tempdir ... ok
+test shim::gtest::tests::assert_returns ... ok
 test shim::gtest::tests::expect_is_soft ... ok
 test shim::gtest::tests::failure_outside_test_panics ... ok
 test shim::gtest::tests::fixture_lifecycle_once_per_type_and_teardown_after_panic ... ok
-test shim::gtest::tests::passing_run_does_not_panic ... ok
 test shim::gtest::tests::numeric_and_string_matchers_fail ... ok
+test shim::gtest::tests::passing_run_does_not_panic ... ok
 test shim::gtest::tests::panic_in_body_propagates_original ... ok
 test shim::gtest::tests::scoped_trace_and_add_failure ... ok
 test shim::gtest::tests::skip_returns_and_passes ... ok
 test shim::gtest::tests::value_and_message_display ... ok
 test shim::locale::tests::locale ... ok
-test shim::ptr::tests::enable_shared_from_this ... ok
 test shim::ptr::tests::dyn_pointee ... ok
-test shim::random::tests::matches_libstdcxx ... ok
-test shim::rapidjson::tests::double_formatting ... ok
-test shim::rapidjson::tests::bom_and_utf16 ... ok
+test shim::ptr::tests::enable_shared_from_this ... ok
 test shim::ptr::tests::assert_send_crosses_threads ... ok
 test shim::ptr::tests::shared_and_weak ... ok
+test shim::random::tests::matches_libstdcxx ... ok
+test shim::rapidjson::tests::bom_and_utf16 ... ok
+test shim::rapidjson::tests::double_formatting ... ok
 test shim::rapidjson::tests::error_messages ... ok
-test shim::rapidjson::tests::integer_writes ... ok
-test shim::rapidjson::tests::nonfinite_emits_separator_only ... ok
 test shim::rapidjson::tests::errors_and_offsets ... ok
 test shim::rapidjson::tests::json_test_elements_output ... ok
+test shim::rapidjson::tests::nonfinite_emits_separator_only ... ok
 test shim::rapidjson::tests::number_classification ... ok
-test shim::rapidjson::tests::parses_events_in_order ... ok
 test shim::rapidjson::tests::serde_end_positions ... ok
-test shim::rapidjson::tests::stop_when_done_leaves_trailing_data ... ok
+test shim::rapidjson::tests::integer_writes ... ok
 test shim::rapidjson::tests::strings_utf8_validation ... ok
 test shim::rapidjson::tests::termination ... ok
+test shim::rapidjson::tests::stop_when_done_leaves_trailing_data ... ok
 test shim::rapidjson::tests::writer_compact ... ok
 test shim::rapidjson::tests::writer_pretty ... ok
 test shim::slice::tests::ints ... ok
 test shim::slice::tests::nullptr_and_typemap ... ok
 test shim::slice::tests::slices ... ok
-test shim::small::tests::set_keeps_insertion_order ... ok
 test shim::small::tests::map_keeps_insertion_order ... ok
+test shim::small::tests::set_keeps_insertion_order ... ok
 test shim::strings::bformat_tests::invalid_and_private_use ... ok
-test shim::strings::bformat_tests::spec_and_mixed ... ok
-test shim::strings::tests::c_strings ... ok
 test shim::strings::tests::b_display_lossy_and_padding ... ok
+test shim::strings::bformat_tests::spec_and_mixed ... ok
 test shim::strings::tests::find_starts_ends ... ok
+test shim::strings::tests::c_strings ... ok
+test shim::rapidjson::tests::parses_events_in_order ... ok
 test shim::strings::tests::sv_find_of_and_not_of ... ok
 test shim::strings::tests::sv_ge_matches_slice_ord ... ok
+test shim::strings::tests::sv_macro_is_static_bytes ... ok
+test shim::sys::tests::errno_roundtrip_and_thread_local ... ok
 test shim::time::tests::cast_truncates_toward_zero ... ok
 test shim::time::tests::clocks ... ok
-test shim::strings::tests::sv_macro_is_static_bytes ... ok
-test shim::utf8::tests::invalid_sequences ... ok
 test shim::time::tests::counts_and_const ... ok
-test shim::utf8::tests::matches_std_lossy_on_wellformed_prefix_cases ... ok
 test shim::time::tests::cross_type_compare ... ok
-test shim::sys::tests::errno_roundtrip_and_thread_local ... ok
+test shim::utf8::tests::invalid_sequences ... ok
+test shim::utf8::tests::matches_std_lossy_on_wellformed_prefix_cases ... ok
 test shim::utf8::tests::valid_is_unchanged ... ok
-test shim::wide::tests::hex_constructor ... ok
 test shim::wide::tests::import_export_roundtrip_and_shifts ... ok
+test shim::wide::tests::hex_constructor ... ok
 test shim::wide::tests::powm_small_cases ... ok
-test tests::bitfield_test::Bitfield_bitfields ... ok
 test tests::bitfield_test::Bitfield_bitwiseAnd ... ok
+test tests::bitfield_test::Bitfield_bitfields ... ok
 test tests::bitfield_test::Bitfield_bitwiseOr ... ok
-test tests::bitfield_test::Bitfield_ctorFromFlagArray ... ok
 test tests::benc_test::BencTest_ContextTokenIsCorrect ... ok
-test tests::benc_test::BencTest_MalformedBenc ... ok
+test tests::bitfield_test::Bitfield_ctorFromFlagArray ... ok
 test tests::bitfield_test::Bitfield_hasAllNone ... ok
 test tests::bitfield_test::Bitfield_intersects ... ok
 test tests::bitfield_test::Bitfield_percent ... ok
+test tests::benc_test::BencTest_MalformedBenc ... ok
 test tests::bitfield_test::Bitfield_setRaw ... ok
 test tests::block_info_test::BlockInfoTest_blockLastLoc ... ok
 test tests::block_info_test::BlockInfoTest_blockLoc ... ok
+test tests::block_info_test::BlockInfoTest_blockSize ... ok
 test tests::block_info_test::BlockInfoTest_blockSpanForPiece ... ok
 test tests::block_info_test::BlockInfoTest_byteLoc ... ok
-test tests::block_info_test::BlockInfoTest_blockSize ... ok
 test tests::block_info_test::BlockInfoTest_fieldsAreSet ... ok
 test tests::block_info_test::BlockInfoTest_handlesOddSize ... ok
 test tests::block_info_test::BlockInfoTest_pieceLoc ... ok
 test tests::block_info_test::BlockInfoTest_pieceSize ... ok
 test tests::config_dir_lock_test::ConfigDirLockTest_locksAConfigDirNoOneElseIsUsing ... ok
-test tests::config_dir_lock_test::ConfigDirLockTest_doesNotLockAConfigDirItCannotOpen ... ok
 test tests::config_dir_lock_test::ConfigDirLockTest_doesNotLockAConfigDirAnotherLockHolds ... ok
-test tests::config_dir_lock_test::ConfigDirLockTest_oneLockedConfigDirDoesNotLockAnother ... ok
+test tests::config_dir_lock_test::ConfigDirLockTest_doesNotLockAConfigDirItCannotOpen ... ok
 test tests::config_dir_lock_test::ConfigDirLockTest_probingDoesNotKeepTheDir ... ok
+test tests::config_dir_lock_test::ConfigDirLockTest_oneLockedConfigDirDoesNotLockAnother ... ok
 test tests::config_dir_lock_test::ConfigDirLockTest_releasesTheLockWhenDestroyed ... ok
 test tests::config_dir_lock_test::ConfigDirLockTest_reportsWhetherAnotherProcessHoldsTheDir ... ok
 test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_0 ... ok
-test shim::strings::bformat_tests::roundtrip_random ... ok
 test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_1 ... ok
-test shim::conc::tests::sleep_for_sleeps ... ok
 test shim::conc::tests::promise_future ... ok
+test shim::conc::tests::sleep_for_sleeps ... ok
+test shim::strings::bformat_tests::roundtrip_random ... ok
 test shim::rapidjson::tests::double_roundtrip ... ok
-test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_2 ... ok
+test shim::conc::tests::condvar_wait_and_wait_for ... ok
 test tests::crypto_test::Crypto_sha1 ... ok
 test tests::crypto_test::Crypto_sha1FromString ... ok
-test shim::conc::tests::condvar_wait_and_wait_for ... ok
 test tests::crypto_test::Crypto_sha256FromString ... ok
+test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_2 ... ok
 test tests::error_test::Error_errorSet ... ok
 test tests::file_piece_map_test::FilePieceMapTest_fileOffset ... ok
 test tests::file_piece_map_test::FilePieceMapTest_pieceSpan ... ok
@@ -216,55 +216,55 @@ test tests::getopt_test::GetoptTest_longWithRequiredArgAfterEq ... ok
 test tests::getopt_test::GetoptTest_longWithoutOptionalArgEnd ... ok
 test tests::getopt_test::GetoptTest_longWithoutOptionalArgMiddle ... ok
 test tests::getopt_test::GetoptTest_lotsOfOptions ... ok
-test tests::crypto_test::Crypto_random ... ok
-test tests::getopt_test::GetoptTest_missingArgEnd ... ok
 test tests::getopt_test::GetoptTest_matchLongerKey ... ok
-test tests::getopt_test::GetoptTest_noOptions ... ok
+test tests::getopt_test::GetoptTest_missingArgEnd ... ok
 test tests::getopt_test::GetoptTest_missingArgMiddle ... ok
+test tests::getopt_test::GetoptTest_noOptions ... ok
 test tests::getopt_test::GetoptTest_shortNoarg ... ok
 test tests::getopt_test::GetoptTest_shortWithOptionalArg ... ok
+test tests::getopt_test::GetoptTest_shortWithOptionalArgAfterEq ... ok
 test tests::getopt_test::GetoptTest_shortWithRequiredArg ... ok
 test tests::getopt_test::GetoptTest_shortWithRequiredArgAfterEq ... ok
-test tests::getopt_test::GetoptTest_shortWithOptionalArgAfterEq ... ok
 test tests::getopt_test::GetoptTest_shortWithoutOptionalArgEnd ... ok
+test tests::getopt_test::GetoptTest_shortWithoutOptionalArgMiddle ... ok
 test tests::getopt_test::GetoptTest_unknownOption ... ok
 test tests::history_test::History_recentHistory ... ok
-test tests::getopt_test::GetoptTest_shortWithoutOptionalArgMiddle ... ok
 test tests::peer_msgs_test::PeerMsgs_placeholder ... ok
+test tests::crypto_test::Crypto_random ... ok
+test tests::quark_test::QuarkTest_allPredefinedKeysCanBeLookedUp ... ok
 test tests::quark_test::QuarkTest_newQuarkByStringView ... ok
 test tests::shim_demo::DemoFixture_second_test_same_suite_setup ... ok
 test tests::shim_demo::DemoFixture_sees_setup ... ok
 test tests::shim_demo::ShimDemo_DISABLED_ignored_is_generated ... ignored
-test tests::quark_test::QuarkTest_allPredefinedKeysCanBeLookedUp ... ok
+test tests::shim_demo::ShimDemo_macro_from_later_module_is_visible ... ok
 test tests::shim_demo::ShimDemo_assert_returns_early ... ok
 test tests::shim_demo::ShimDemo_plain ... ok
-test tests::shim_demo::ShimDemo_macro_from_later_module_is_visible ... ok
 test tests::shim_demo::ShimDemo_soft_failure_detected_and_run_continues - should panic ... ok
 test tests::shim_demo::Sizes_ParamFixture_doubles_0 ... ok
 test tests::shim_demo::Sizes_ParamFixture_doubles_1 ... ok
-test tests::shim_demo::Sizes_ParamFixture_doubles_3 ... ok
 test tests::shim_demo::Sizes_ParamFixture_doubles_2 ... ok
 test tests::shim_demo::Sizes_ParamFixture_nonzero_or_zero_0 ... ok
 test tests::shim_demo::Sizes_ParamFixture_nonzero_or_zero_1 ... ok
 test tests::shim_demo::Sizes_ParamFixture_nonzero_or_zero_2 ... ok
+test tests::shim_demo::Sizes_ParamFixture_nonzero_or_zero_3 ... ok
 test tests::strbuf_test::StrbufTest_append ... ok
 test tests::strbuf_test::StrbufTest_assign ... ok
 test tests::strbuf_test::StrbufTest_cStr ... ok
 test tests::strbuf_test::StrbufTest_clear ... ok
 test tests::strbuf_test::StrbufTest_constructorAssign ... ok
+test tests::shim_demo::Sizes_ParamFixture_doubles_3 ... ok
 test tests::strbuf_test::StrbufTest_constructorDefault ... ok
 test tests::strbuf_test::StrbufTest_endsWith ... ok
 test tests::strbuf_test::StrbufTest_heap ... ok
 test tests::strbuf_test::StrbufTest_indexOperator ... ok
 test tests::strbuf_test::StrbufTest_iterators ... ok
-test tests::shim_demo::Sizes_ParamFixture_nonzero_or_zero_3 ... ok
 test tests::strbuf_test::StrbufTest_move ... ok
+test tests::strbuf_test::StrbufTest_startsWith ... ok
 test tests::timer_test::TimerTest_DISABLED_repeatingThenSingleShot ... ignored
 test tests::timer_test::TimerTest_DISABLED_restartWithDifferentInterval ... ignored
 test tests::timer_test::TimerTest_DISABLED_restartWithSameInterval ... ignored
 test tests::timer_test::TimerTest_DISABLED_singleShotStop ... ignored
 test tests::timer_test::TimerTest_canInstantiate ... ok
-test tests::strbuf_test::StrbufTest_startsWith ... ok
 test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_3 ... ok
 test tests::timer_test::TimerTest_repeatingCallsCallback ... ok
 test tests::crypto_test::Crypto_base64 ... ok
@@ -274,7 +274,7 @@ test tests::utils_test::UtilsTest_env ... ok
 test tests::utils_test::UtilsTest_mimeTypes ... ok
 test tests::utils_test::UtilsTest_ratioToString ... ok
 test tests::utils_test::UtilsTest_saveFile ... ok
-test tests::utils_test::UtilsTest_strvConvertUtf8Fuzz ... ok
+test tests::timer_test::TimerTest_singleShotHonorsInterval ... ok
 test tests::utils_test::UtilsTest_strvReplaceInvalid ... ok
 test tests::utils_test::UtilsTest_trParseNumberRange ... ok
 test tests::utils_test::UtilsTest_trStrlower ... ok
@@ -308,42 +308,42 @@ test tests::variant_test::VariantTest_parseIntWithBadDigits ... ok
 test tests::variant_test::VariantTest_parseIntWithLeadingZero ... ok
 test tests::variant_test::VariantTest_parseIntWithMissingEnd ... ok
 test tests::variant_test::VariantTest_parseIntZero ... ok
-test tests::variant_test::VariantTest_parseNegativeInt ... ok
-test tests::variant_test::VariantTest_parseNegativeWithLeadingZero ... ok
-test tests::variant_test::VariantTest_serdeEnd ... ok
-test tests::variant_test::VariantTest_stackSmashBenc ... ok
-test tests::variant_test::VariantTest_stackSmashJson ... ok
-test tests::variant_test::VariantTest_str ... ok
-test tests::variant_test::VariantTest_valueIfCanReadBoolsAndIntsInterchangeably ... ok
-test tests::variant_test::VariantTest_variantAssingmentOperator ... ok
-test tests::timer_test::TimerTest_destroyedTimersStop ... ok
-test tests::variant_test::VariantTest_variantConstructor ... ok
-test tests::timer_test::TimerTest_singleShotHonorsInterval ... ok
-test tests::variant_test::VariantTest_visitsNodesDepthFirst ... ok
-test tests::variant_test::VariantTest_visitConstVariant ... ok
 test shim::wide::tests::dh_known_answers ... ok
+test tests::variant_test::VariantTest_parseNegativeInt ... ok
+test tests::variant_test::VariantTest_serdeEnd ... ok
+test tests::variant_test::VariantTest_parseNegativeWithLeadingZero ... ok
+test tests::variant_test::VariantTest_stackSmashBenc ... ok
+test tests::variant_test::VariantTest_str ... ok
+test tests::timer_test::TimerTest_destroyedTimersStop ... ok
+test tests::variant_test::VariantTest_variantAssingmentOperator ... ok
+test tests::variant_test::VariantTest_valueIfCanReadBoolsAndIntsInterchangeably ... ok
+test tests::variant_test::VariantTest_stackSmashJson ... ok
+test tests::variant_test::VariantTest_variantConstructor ... ok
+test tests::variant_test::VariantTest_visitConstVariant ... ok
+test tests::variant_test::VariantTest_visitsNodesDepthFirst ... ok
+test tests::utils_test::UtilsTest_strvConvertUtf8Fuzz ... ok
 test tests::timer_test::TimerTest_repeatingHonorsInterval ... ok
-test tests::crypto_test::Crypto_encryptDecrypt ... ok
 test tests::copy_test::CopyTest_copy ... ok
+test tests::crypto_test::Crypto_encryptDecrypt ... ok
 test tests::timer_test::TimerTest_repeatingStop ... ok
 test tests::crypto_test::Crypto_DH ... ok
 test tests::bitfield_test::Bitfield_count ... ok
 test tests::variant_test::VariantTest_variantFromBufFuzz ... ok
 
-test result: ok. 240 passed; 0 failed; 5 ignored; 0 measured; 0 filtered out; finished in 2.84s
+test result: ok. 240 passed; 0 failed; 5 ignored; 0 measured; 0 filtered out; finished in 2.83s
 
      Running unittests src/lib.rs (target/linux/debug/build/line-check/c88647e29ca8e098/out/line_check-c88647e29ca8e098)
 
 running 15 tests
 test tests::compare_final_newline_adds_no_line ... ok
-test tests::check_source_rejects_file_without_sections ... ok
-test tests::compare_ignores_trailing_whitespace_only ... ok
-test tests::compare_reports_extra_lines ... ok
 test tests::check_source_rejects_duplicate_upstream ... ok
+test tests::check_source_rejects_file_without_sections ... ok
 test tests::check_source_reports_missing_upstream_file ... ok
 test tests::compare_identical_passes ... ok
-test tests::compare_reports_first_mismatch_and_count ... ok
+test tests::compare_ignores_trailing_whitespace_only ... ok
+test tests::compare_reports_extra_lines ... ok
 test tests::compare_reports_missing_at_end ... ok
+test tests::compare_reports_first_mismatch_and_count ... ok
 test tests::parse_collects_original_lines_and_ignores_rust ... ok
 test tests::parse_keeps_text_after_one_space_verbatim ... ok
 test tests::parse_reports_malformed_markers ... ok
@@ -362,15 +362,15 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
      Running tests/cli.rs (target/linux/debug/build/line-check/0c579dbb98b9c7d7/out/cli-0c579dbb98b9c7d7)
 
 running 10 tests
-test deleted_line_is_a_mismatch_at_its_position ... ok
-test altered_line_is_a_mismatch ... ok
 test all_files_are_checked_and_any_failure_fails_the_run ... ok
-test good_sample_passes ... ok
 test missing_upstream_directory_fails ... ok
 test file_without_sections_fails ... ok
 test swapped_lines_are_a_mismatch ... ok
-test usage_error_exits_with_two ... ok
+test deleted_line_is_a_mismatch_at_its_position ... ok
 test invented_line_is_an_extra_line ... ok
+test altered_line_is_a_mismatch ... ok
+test good_sample_passes ... ok
+test usage_error_exits_with_two ... ok
 test scaffold_output_passes_the_checker ... ok
 
 test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
@@ -451,8 +451,8 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 running 3 tests
 test evbuffer_round_trip ... ok
-test zero_timeout_timer_fires_once ... ok
 test evhttp_new_succeeds ... ok
+test zero_timeout_timer_fires_once ... ok
 
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
@@ -480,8 +480,8 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
      Running tests/link.rs (target/linux/debug/build/tr-libpsl-sys/9637d93576211c05/out/link-9637d93576211c05)
 
 running 2 tests
-test builtin_list_lookups ... ok
 test utf8lower ... ok
+test builtin_list_lookups ... ok
 
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
@@ -511,7 +511,7 @@ running 2 tests
 test error_string_known_codes ... ok
 test discover_short_timeout_does_not_crash ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.04s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.01s
 
      Running unittests src/lib.rs (target/linux/debug/build/tr-openssl-sys/647983fe99969f29/out/tr_openssl_sys-647983fe99969f29)
 
@@ -522,9 +522,9 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
      Running tests/link.rs (target/linux/debug/build/tr-openssl-sys/91a208cdc6a1417b/out/link-91a208cdc6a1417b)
 
 running 5 tests
-test x509_free_null_is_noop ... ok
 test version_is_openssl3 ... ok
 test d2i_x509_garbage_returns_null ... ok
+test x509_free_null_is_noop ... ok
 test sha1_of_abc ... ok
 test rand_bytes_succeeds ... ok
 

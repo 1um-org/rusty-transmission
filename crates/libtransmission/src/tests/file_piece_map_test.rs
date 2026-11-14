@@ -274,8 +274,11 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
     let compare_to_expected = move || {
         // SAFETY: the captured locals and `this` outlive every call of the closure, as in upstream
         let file_priorities = unsafe { &*file_priorities__p };
+        // SAFETY: the captured locals and `this` outlive every call of the closure, as in upstream
         let expected_file_priorities = unsafe { &*expected_file_priorities__p };
+        // SAFETY: the captured locals and `this` outlive every call of the closure, as in upstream
         let expected_piece_priorities = unsafe { &*expected_piece_priorities__p };
+        // SAFETY: the captured locals and `this` outlive every call of the closure, as in upstream
         let this = unsafe { &*this__p };
 //|         for (tr_file_index_t i = 0U; i < n_files; ++i)
 //|         {
@@ -607,8 +610,11 @@ TEST_F!(FilePieceMapTest, wanted, |this| {
     let compare_to_expected = move || {
         // SAFETY: the captured locals and `this` outlive every call of the closure, as in upstream
         let files_wanted = unsafe { &*files_wanted__p };
+        // SAFETY: the captured locals and `this` outlive every call of the closure, as in upstream
         let expected_files_wanted = unsafe { &*expected_files_wanted__p };
+        // SAFETY: the captured locals and `this` outlive every call of the closure, as in upstream
         let expected_pieces_wanted = unsafe { &*expected_pieces_wanted__p };
+        // SAFETY: the captured locals and `this` outlive every call of the closure, as in upstream
         let this = unsafe { &*this__p };
 //|         for (tr_file_index_t i = 0U; i < n_files; ++i)
 //|         {

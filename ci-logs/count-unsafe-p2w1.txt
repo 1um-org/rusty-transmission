@@ -18,7 +18,7 @@
      4 unsafe      4 SAFETY  crates/libtransmission/src/serializer.rs
      2 unsafe      2 SAFETY  crates/libtransmission/src/tests/copy_test.rs
      4 unsafe      4 SAFETY  crates/libtransmission/src/tests/crypto_test.rs
-     8 unsafe      2 SAFETY  crates/libtransmission/src/tests/file_piece_map_test.rs
+     8 unsafe      8 SAFETY  crates/libtransmission/src/tests/file_piece_map_test.rs
      4 unsafe      4 SAFETY  crates/libtransmission/src/tests/getopt_test.rs
      4 unsafe      4 SAFETY  crates/libtransmission/src/tests/strbuf_test.rs
     49 unsafe     45 SAFETY  crates/libtransmission/src/tests/test_fixtures.rs
@@ -35,11 +35,4 @@
     20 unsafe     20 SAFETY  crates/libtransmission/src/variant.rs
     21 unsafe     21 SAFETY  crates/libtransmission/src/variant_benc.rs
     30 unsafe     30 SAFETY  crates/libtransmission/src/variant_json.rs
-TOTAL unsafe=504 SAFETY=486
-MISSING SAFETY note above:
-  crates/libtransmission/src/tests/file_piece_map_test.rs:277
-  crates/libtransmission/src/tests/file_piece_map_test.rs:278
-  crates/libtransmission/src/tests/file_piece_map_test.rs:279
-  crates/libtransmission/src/tests/file_piece_map_test.rs:610
-  crates/libtransmission/src/tests/file_piece_map_test.rs:611
-  crates/libtransmission/src/tests/file_piece_map_test.rs:612
+TOTAL unsafe=504 SAFETY=492
