@@ -99,3 +99,12 @@ Append-only list of bugs or undefined-behaviour sites found in upstream Transmis
 - why-bug: any ratio in (-2, 0) truncates to -1 and (-3, -2] to -2, so values that are not the sentinels are reported as none/infinity.
 - translated-as: faithful behaviour
 - status: open
+
+## UB-variant_benc-001
+- upstream: libtransmission/variant-benc.cc:365
+- rust: crates/libtransmission/src/variant_benc.rs   (anchor: `// [upstream-bug: UB-variant_benc-001]`)
+- kind: ub-memory
+- what: `write_real` formats a double with `fmt::format_to` into a 64-byte stack array with no bound.
+- why-bug: `{:f}` of a large double (for example 1e300) writes more than 64 characters, overflowing the array.
+- translated-as: faithful behaviour for outputs up to 64 bytes; longer output is truncated by shim::format_to_n instead of overflowing
+- status: open
