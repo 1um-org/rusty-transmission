@@ -47,6 +47,7 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 | R13 | open_files, peer_socket | haiku/low | done 541e1c5: both reject (0/1/2, 0/1/3) | R13.md |
 | R14 | upnp, subprocess(+posix) | haiku/low | done 94e23bf: upnp reject 1/4/3; subprocess sign-off; subprocess_posix reject 0/1/1 | R14.md |
 | R15 | tr_lpd | haiku/low | done 912cebc: reject 0/11/2 | R15.md |
+| BFA | build-fix 3a/LA | haiku/low | done 3dfc318: pass-compare 256/256 (5 extra); fmt/build/clippy/tests/line-check OK; CI NOT PASSED only on count-unsafe MISSING in 3b files blocklist.rs:372, tr_dht.rs:1026/1031/1033 (fix in RF3a); cargo test reports 370 passed vs W2 387 workspace — verify count basis (240k) | docs/phase2/w3-build/BFA.md |
 | R16 | web.h section | haiku/low | done 2298176: sign-off 0/0/1 | R16.md |
 | R17 | web.cc section | haiku/low | running | |
 | R19 | subprocess_test(+program) | haiku/low | running | |
