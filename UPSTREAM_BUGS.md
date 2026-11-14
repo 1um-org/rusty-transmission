@@ -521,7 +521,7 @@ CORRECTION UB-magnet_metainfo-002 | the consumer is torrents.cc:50, which return
 - status: open
 
 ## UB-port_forwarding_upnp-001
-- upstream: libtransmission/port-forwarding-upnp.cc:355-357 (tr_upnpPulse WillMap branch, debug log)
+- upstream: libtransmission/port-forwarding-upnp.cc:349 (tr_upnpPulse WillMap branch, debug log)
 - rust: crates/libtransmission/src/port_forwarding_upnp.rs   (anchor: `// SAFETY: controlURL is NUL-terminated when set; a null value is read as the empty string (cstr_to_sv).`)
 - kind: ub-memory
 - what: the WillMap debug log passes handle->urls.controlURL to fmt::arg even when that pointer is nullptr (the preceding branch only skips the mapping).
