@@ -12,9 +12,8 @@ use crate::*;
 // [no-equivalent: #include of C++ standard library]
 //| #include <string_view>
 // [no-equivalent: #include of C++ standard library]
-// [deviation: error.001]
 use crate::shim::*;
-use std::ffi::c_char;
+use std::os::raw::c_char;
 //|
 //| #include "libtransmission/tr-macros.h"
 use crate::tr_macros::*;
@@ -49,7 +48,6 @@ impl tr_error {
 //|     [[nodiscard]] constexpr auto code() const noexcept
 //|     {
 impl tr_error {
-    #[must_use]
     pub fn code(&self) -> i32 {
 //|         return code_;
         return self.code_;
@@ -60,7 +58,6 @@ impl tr_error {
 //|     [[nodiscard]] TR_CONSTEXPR20 auto message() const noexcept
 //|     {
 impl tr_error {
-    #[must_use]
     pub fn message(&self) -> &[u8] {
 //|         return std::string_view{ message_ };
         return &self.message_[..];
@@ -71,7 +68,6 @@ impl tr_error {
 //|     [[nodiscard]] constexpr auto has_value() const noexcept
 //|     {
 impl tr_error {
-    #[must_use]
     pub fn has_value(&self) -> bool {
 //|         return code_ != 0;
         return self.code_ != 0;
@@ -82,7 +78,6 @@ impl tr_error {
 //|     [[nodiscard]] explicit constexpr operator bool() const noexcept
 //|     {
 impl tr_error {
-    #[must_use]
     pub fn operator_bool(&self) -> bool {
 //|         return has_value();
         return self.has_value();

@@ -234,9 +234,33 @@ pub fn sv_ends_with<N: SvNeedle + ?Sized>(sv: &[u8], needle: &N) -> bool {
     needle.is_suffix_of(sv)
 }
 
+/// `a >= b` for `std::string_view` (lexicographic by unsigned byte, `char_traits<char>::compare`) as a
+/// `const fn`, since `PartialOrd` on slices is not usable in const contexts.
+pub const fn sv_ge(a: &[u8], b: &[u8]) -> bool {
+    let n = if a.len() < b.len() { a.len() } else { b.len() };
+    let mut i = 0;
+    while i < n {
+        if a[i] != b[i] {
+            return a[i] > b[i];
+        }
+        i += 1;
+    }
+    a.len() >= b.len()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sv_ge_matches_slice_ord() {
+        let v: [&[u8]; 6] = [b"", b"a", b"ab", b"b", b"\xff", b"a\x00"];
+        for a in v {
+            for b in v {
+                assert_eq!(sv_ge(a, b), a >= b, "{a:?} {b:?}");
+            }
+        }
+    }
 
     #[test]
     fn sv_macro_is_static_bytes() {

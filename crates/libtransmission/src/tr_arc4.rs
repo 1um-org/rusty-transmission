@@ -40,7 +40,7 @@ impl tr_arc4 {
         Self { s_: [0; 256], i_: 0, j_: 0 }
     }
 }
-impl Default for tr_arc4 { // [glue]
+impl Default for tr_arc4 {
     fn default() -> Self { Self::new() }
 }
 //|

@@ -95,7 +95,6 @@ impl DH {
 //|     [[nodiscard]] constexpr auto const& secret() const noexcept
 //|     {
 impl DH {
-    #[must_use]
     pub fn secret(&self) -> &DH__key_bigend_t {
 //|         return secret_;
         return &self.secret_;
@@ -177,7 +176,6 @@ impl Filter {
 //|     [[nodiscard]] constexpr auto is_active() const noexcept
 //|     {
 impl Filter {
-    #[must_use]
     pub fn is_active(&self) -> bool {
 //|         return dec_active_ || enc_active_;
         return self.dec_active_ || self.enc_active_;
@@ -419,7 +417,6 @@ pub static Prime: Global<key_t> = Global::new(|| key_t::from_hex_str("0xFFFFFFFF
 //| [[nodiscard]] DH::private_key_bigend_t DH::randomPrivateKey() noexcept
 //| {
 impl DH {
-    #[must_use]
     pub fn randomPrivateKey() -> DH__private_key_bigend_t {
 //|     return tr_rand_obj<DH::private_key_bigend_t>();
         return tr_rand_obj::<DH__private_key_bigend_t>();

@@ -104,7 +104,6 @@ pub type tr_sha256_context_t = *mut EVP_MD_CTX;
 //|     [[nodiscard]] static auto digest(T const&... args)
 //|     {
 impl tr_sha1 {
-    #[must_use]
     pub fn digest<Args: tr_sha1__Args>(args: Args) -> tr_sha1_digest_t {
 //|         auto context = tr_sha1{};
     let mut context = tr_sha1::new();
@@ -191,7 +190,6 @@ tr_sha1__tuple_args!(A0 0, A1 1, A2 2, A3 3);
 //|     [[nodiscard]] static auto digest(T const&... args)
 //|     {
 impl tr_sha256 {
-    #[must_use]
     pub fn digest<Args: tr_sha256__Args>(args: Args) -> tr_sha256_digest_t {
 //|         auto context = tr_sha256{};
     let mut context = tr_sha256::new();
@@ -388,7 +386,6 @@ pub type tr_sha256_string = tr_strbuf<u8, { (std::mem::size_of::<tr_sha256_diges
 //|     [[nodiscard]] auto operator()() noexcept
 //|     {
 impl<T: Copy, const N: usize> tr_salt_shaker<T, N> {
-    #[must_use]
     pub fn operator_call(&mut self) -> T {
 //|         if (pos_ == std::size(buf_))
 //|         {
@@ -447,7 +444,6 @@ pub type tr_urbg__result_type<T> = T;
 //|     [[nodiscard]] static constexpr T min() noexcept
 //|     {
 impl<T: CInt, const N: usize> tr_urbg<T, N> {
-    #[must_use]
     pub fn min() -> T {
 //|         return std::numeric_limits<T>::min();
         return T::MIN;
@@ -458,7 +454,6 @@ impl<T: CInt, const N: usize> tr_urbg<T, N> {
 //|     [[nodiscard]] static constexpr T max() noexcept
 //|     {
 impl<T: CInt, const N: usize> tr_urbg<T, N> {
-    #[must_use]
     pub fn max() -> T {
 //|         return std::numeric_limits<T>::max();
         return T::MAX;
@@ -469,7 +464,6 @@ impl<T: CInt, const N: usize> tr_urbg<T, N> {
 //|     [[nodiscard]] T operator()() noexcept
 //|     {
 impl<T: Copy, const N: usize> tr_urbg<T, N> {
-    #[must_use]
     pub fn operator_call(&mut self) -> T {
 //|         return buf_();
         return self.buf_.operator_call();
@@ -498,13 +492,11 @@ impl<T: Copy + Default, const N: usize> Default for tr_urbg<T, N> {
 //| template<class T>
 //| [[nodiscard]] T tr_rand_int(T upper_bound)
 //| {
-#[must_use]
 pub fn tr_rand_int<T: tr_rand_int__Impl>(upper_bound: T) -> T {
 //|     static_assert(!std::is_signed<T>());
 // [no-equivalent: static_assert]
 //|     using dist_type = std::uniform_int_distribution<T>;
 // [no-equivalent: std::uniform_int_distribution is implemented inline in the per-type impls of tr_rand_int__Impl below]
-// [gap: stl uniform_int_distribution]
 //|
 //|     thread_local auto rng = tr_urbg<T>{};
 // [no-equivalent: thread_local state lives in the per-type impls of tr_rand_int__Impl below]
@@ -512,6 +504,7 @@ pub fn tr_rand_int<T: tr_rand_int__Impl>(upper_bound: T) -> T {
 //|     thread_local auto dist = dist_type{};
 // [no-equivalent: stateless distribution object; see tr_rand_int__Impl below]
 //|     return dist(rng, typename dist_type::param_type(0, upper_bound - 1));
+    // [upstream-bug: UB-crypto_utils-001]
     return T::tr_rand_int_impl(upper_bound);
 //| }
 }
@@ -643,7 +636,6 @@ mod ssha1_impl {
 //|     // convert it to a string. string holds three parts:
 //|     // DigestPrefix, stringified digest of plaintext + salt, and the salt.
 //|     return fmt::format("{:s}{:s}{:s}", SaltedPrefix, tr_sha1_to_string(digest), salt);
-        // [deviation: crypto_utils.001]
         return bformat!("{}{}{}", B(SaltedPrefix), tr_sha1_to_string(&digest), B(salt));
 //| }
     }
@@ -655,7 +647,6 @@ mod ssha1_impl {
 //|
 //| std::string tr_ssha1(std::string_view plaintext)
 //| {
-#[must_use]
 pub fn tr_ssha1(plaintext: &[u8]) -> Vec<u8> {
 //|     using namespace ssha1_impl;
     use ssha1_impl::*;
@@ -689,7 +680,6 @@ pub fn tr_ssha1(plaintext: &[u8]) -> Vec<u8> {
 //|
 //| bool tr_ssha1_test(std::string_view text)
 //| {
-#[must_use]
 pub fn tr_ssha1_test(text: &[u8]) -> bool {
 //|     using namespace ssha1_impl;
     use ssha1_impl::*;
@@ -701,7 +691,6 @@ pub fn tr_ssha1_test(text: &[u8]) -> bool {
 //|
 //| bool tr_ssha1_matches(std::string_view ssha1, std::string_view plaintext)
 //| {
-#[must_use]
 pub fn tr_ssha1_matches(ssha1: &[u8], plaintext: &[u8]) -> bool {
 //|     using namespace ssha1_impl;
     use ssha1_impl::*;
@@ -754,7 +743,6 @@ mod base64_impl {
 //|
 //| std::string tr_base64_encode(std::string_view input)
 //| {
-#[must_use]
 pub fn tr_base64_encode(input: &[u8]) -> Vec<u8> {
 //|     using namespace base64_impl;
     use base64_impl::*;
@@ -796,7 +784,6 @@ pub fn tr_base64_encode(input: &[u8]) -> Vec<u8> {
 //|
 //| std::string tr_base64_decode(std::string_view input)
 //| {
-#[must_use]
 pub fn tr_base64_decode(input: &[u8]) -> Vec<u8> {
 //|     auto buf = std::vector<char>(std::size(input) + 8);
     let mut buf: Vec<u8> = vec![0; input.len().wrapping_add(8)];
@@ -895,7 +882,6 @@ mod hex_impl {
 //|
 //| tr_sha1_string tr_sha1_to_string(tr_sha1_digest_t const& digest)
 //| {
-#[must_use]
 pub fn tr_sha1_to_string(digest: &tr_sha1_digest_t) -> tr_sha1_string {
 //|     using namespace hex_impl;
     use hex_impl::*;
@@ -913,7 +899,6 @@ pub fn tr_sha1_to_string(digest: &tr_sha1_digest_t) -> tr_sha1_string {
 //|
 //| tr_sha256_string tr_sha256_to_string(tr_sha256_digest_t const& digest)
 //| {
-#[must_use]
 pub fn tr_sha256_to_string(digest: &tr_sha256_digest_t) -> tr_sha256_string {
 //|     using namespace hex_impl;
     use hex_impl::*;
@@ -999,7 +984,6 @@ pub fn tr_sha256_from_string(hex: &[u8]) -> Option<tr_sha256_digest_t> {
 //|
 //| uint32_t tr_crc32c(void const* data, size_t count)
 //| {
-#[must_use]
 pub fn tr_crc32c(data: *const c_void, count: usize) -> u32 {
 //|     return crc32iscsi_byte(0U, data, count);
     // SAFETY: data points to count readable bytes (caller contract, as upstream); crcany contract.

@@ -52,7 +52,6 @@ use crate::*;
 //|     /* Needed regularly to avoid sign extension / get unsigned shift behavior.
 //|      */
 //|     using unsigned_T = typename std::make_unsigned_t<T>;
-// [deviation: tr_popcount.002]
 pub type tr_popcnt__unsigned_T<T> = <T as shim::CInt>::Unsigned;
 //|
 //|     /* Sanity tests. */
@@ -71,8 +70,6 @@ impl<T: shim::CInt> tr_popcnt<T> {
 //|         auto const unsigned_v = static_cast<unsigned_T>(v);
         let unsigned_v: tr_popcnt__unsigned_T<T> = v.cast();
 //|         return static_cast<unsigned>(std::popcount(unsigned_v));
-        // [gap: stl std::popcount; generic count_ones needs a CInt method in the shim]
-        // [deviation: tr_popcount.001]
         return shim::CInt::count_ones(unsigned_v);
 //|     }
     }
@@ -169,8 +166,7 @@ impl<T: shim::CInt> tr_popcnt<T> {
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct tr_popcnt<T> {
-    // [gap: empty class template; PhantomData keeps the type parameter used]
-    _marker: std::marker::PhantomData<T>,
+    _phantom: std::marker::PhantomData<T>,
 }
 //|
 //| #endif

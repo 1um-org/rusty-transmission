@@ -113,7 +113,6 @@ impl tr_variant__Map {
 //|         [[nodiscard]] TR_CONSTEXPR20 auto begin() noexcept
 //|         {
 impl tr_variant__Map {
-    #[must_use]
     pub fn begin(&mut self) -> usize {
 //|             return std::begin(vec_);
         return 0;
@@ -124,7 +123,6 @@ impl tr_variant__Map {
 //|         [[nodiscard]] TR_CONSTEXPR20 auto begin() const noexcept
 //|         {
 impl tr_variant__Map {
-    #[must_use]
     pub fn begin__2(&self) -> usize {
 //|             return std::cbegin(vec_);
         return 0;
@@ -135,7 +133,6 @@ impl tr_variant__Map {
 //|         [[nodiscard]] TR_CONSTEXPR20 auto cbegin() const noexcept
 //|         {
 impl tr_variant__Map {
-    #[must_use]
     pub fn cbegin(&self) -> usize {
 //|             return std::cbegin(vec_);
         return 0;
@@ -146,7 +143,6 @@ impl tr_variant__Map {
 //|         [[nodiscard]] TR_CONSTEXPR20 auto end() noexcept
 //|         {
 impl tr_variant__Map {
-    #[must_use]
     pub fn end(&mut self) -> usize {
 //|             return std::end(vec_);
         return self.vec_.len();
@@ -157,7 +153,6 @@ impl tr_variant__Map {
 //|         [[nodiscard]] TR_CONSTEXPR20 auto end() const noexcept
 //|         {
 impl tr_variant__Map {
-    #[must_use]
     pub fn end__2(&self) -> usize {
 //|             return std::cend(vec_);
         return self.vec_.len();
@@ -168,7 +163,6 @@ impl tr_variant__Map {
 //|         [[nodiscard]] TR_CONSTEXPR20 auto cend() const noexcept
 //|         {
 impl tr_variant__Map {
-    #[must_use]
     pub fn cend(&self) -> usize {
 //|             return std::cend(vec_);
         return self.vec_.len();
@@ -179,7 +173,6 @@ impl tr_variant__Map {
 //|         [[nodiscard]] TR_CONSTEXPR20 auto find(tr_quark const key) noexcept
 //|         {
 impl tr_variant__Map {
-    #[must_use]
     pub fn find(&mut self, key: tr_quark) -> usize {
 //|             auto const predicate = [key](auto const& item)
 //|             {
@@ -197,7 +190,6 @@ impl tr_variant__Map {
 //|         [[nodiscard]] TR_CONSTEXPR20 auto find(tr_quark const key) const noexcept
 //|         {
 impl tr_variant__Map {
-    #[must_use]
     pub fn find__2(&self, key: tr_quark) -> usize {
 //|             return Vector::const_iterator{ const_cast<Map*>(this)->find(key) };
         // SAFETY: find() only reads the vector and `self` is a live Map; the const_cast mirrors upstream.
@@ -209,7 +201,6 @@ impl tr_variant__Map {
 //|         [[nodiscard]] auto contains(tr_quark const key) const noexcept
 //|         {
 impl tr_variant__Map {
-    #[must_use]
     pub fn contains(&self, key: tr_quark) -> bool {
 //|             return find(key) != end(); // NOLINT(readability-container-contains)
         return self.find__2(key) != self.end__2();
@@ -220,7 +211,6 @@ impl tr_variant__Map {
 //|         [[nodiscard]] TR_CONSTEXPR20 auto size() const noexcept
 //|         {
 impl tr_variant__Map {
-    #[must_use]
     pub fn size(&self) -> usize {
 //|             return std::size(vec_);
         return self.vec_.len();
@@ -231,7 +221,6 @@ impl tr_variant__Map {
 //|         [[nodiscard]] TR_CONSTEXPR20 auto empty() const noexcept
 //|         {
 impl tr_variant__Map {
-    #[must_use]
     pub fn empty(&self) -> bool {
 //|             return std::empty(vec_);
         return self.vec_.is_empty();
@@ -305,7 +294,6 @@ impl tr_variant__Map {
 //|         [[nodiscard]] tr_variant& operator[](tr_quark const& key)
 //|         {
 impl tr_variant__Map {
-    #[must_use]
     pub fn operator_index(&mut self, key: &tr_quark) -> &mut tr_variant {
 //|             if (auto const iter = find(key); iter != end())
 //|             {
@@ -381,7 +369,6 @@ impl tr_variant__Map {
 //|         [[nodiscard]] TR_CONSTEXPR20 auto* find_if(tr_quark const key) noexcept
 //|         {
 impl tr_variant__Map {
-    #[must_use]
     pub fn find_if<Type: tr_variant__Alt>(&mut self, key: tr_quark) -> Option<&mut Type> {
 //|             auto const iter = find(key);
         let iter = self.find(key);
@@ -395,7 +382,6 @@ impl tr_variant__Map {
 //|         [[nodiscard]] TR_CONSTEXPR20 auto const* find_if(tr_quark const key) const noexcept
 //|         {
 impl tr_variant__Map {
-    #[must_use]
     pub fn find_if__2<Type: tr_variant__Alt>(&self, key: tr_quark) -> Option<&Type> {
 //|             return const_cast<Map*>(this)->find_if<Type>(key);
         // SAFETY: find_if() only reads the vector and `self` is a live Map; the const_cast mirrors upstream.
@@ -408,7 +394,6 @@ impl tr_variant__Map {
 //|         [[nodiscard]] std::optional<Type> value_if(tr_quark const key) const noexcept
 //|         {
 impl tr_variant__Map {
-    #[must_use]
     pub fn value_if<Type: tr_variant__ValueIf>(&self, key: tr_quark) -> Option<Type> {
 //|             if (auto it = find(key); it != end())
 //|             {
@@ -482,7 +467,6 @@ impl tr_variant {
 //|     [[nodiscard]] static auto make_map(size_t const n_reserve = 0U)
 //|     {
 impl tr_variant {
-    #[must_use]
     pub fn make_map(n_reserve: usize) -> tr_variant {
 //|         auto ret = tr_variant{};
         let mut ret = tr_variant::new();
@@ -497,7 +481,6 @@ impl tr_variant {
 //|     [[nodiscard]] static auto make_vector(size_t const n_reserve = 0U)
 //|     {
 impl tr_variant {
-    #[must_use]
     pub fn make_vector(n_reserve: usize) -> tr_variant {
 //|         auto ret = tr_variant{};
         let mut ret = tr_variant::new();
@@ -515,11 +498,10 @@ impl tr_variant {
 //|     [[nodiscard]] static auto make_raw(void const* value, size_t n_bytes)
 //|     {
 impl tr_variant {
-    #[must_use]
     pub fn make_raw(value: *const c_void, n_bytes: usize) -> tr_variant {
 //|         return tr_variant{ std::string_view{ reinterpret_cast<char const*>(value), n_bytes } };
         // SAFETY: the caller guarantees `value` points to `n_bytes` readable bytes, as upstream's string_view requires.
-        return tr_variant::new__2(unsafe { std::slice::from_raw_parts(value as *const u8, n_bytes) });
+        return tr_variant::new__2(unsafe { slice_from_raw_parts(value as *const u8, n_bytes) });
 //|     }
     }
 }
@@ -528,7 +510,6 @@ impl tr_variant {
 //|     [[nodiscard]] static auto make_raw(CharSpan const& value)
 //|     {
 impl tr_variant {
-    #[must_use]
     pub fn make_raw__2<CharSpan: AsRef<[u8]>>(value: &CharSpan) -> tr_variant {
 //|         static_assert(sizeof(typename CharSpan::value_type) == 1U);
 // [no-equivalent: static_assert]
@@ -541,7 +522,6 @@ impl tr_variant {
 //|     [[nodiscard]] static tr_variant unmanaged_string(std::string_view val)
 //|     {
 impl tr_variant {
-    #[must_use]
     pub fn unmanaged_string(val: &[u8]) -> tr_variant {
 //|         auto ret = tr_variant{};
         let mut ret = tr_variant::new();
@@ -556,7 +536,6 @@ impl tr_variant {
 //|     [[nodiscard]] static tr_variant unmanaged_string(tr_quark const key)
 //|     {
 impl tr_variant {
-    #[must_use]
     pub fn unmanaged_string__2(key: tr_quark) -> tr_variant {
 //|         return unmanaged_string(tr_quark_get_string_view(key));
         return tr_variant::unmanaged_string(tr_quark_get_string_view(key));
@@ -649,7 +628,6 @@ impl tr_variant {
 //|     [[nodiscard]] constexpr auto index() const noexcept
 //|     {
 impl tr_variant {
-    #[must_use]
     pub fn index(&self) -> usize {
 //|         return val_.index();
         return self.val_.index();
@@ -660,7 +638,6 @@ impl tr_variant {
 //|     [[nodiscard]] constexpr auto has_value() const noexcept
 //|     {
 impl tr_variant {
-    #[must_use]
     pub fn has_value(&self) -> bool {
 //|         return index() != NoneIndex;
         return self.index() != tr_variant::NoneIndex as usize;
@@ -672,7 +649,6 @@ impl tr_variant {
 //|     [[nodiscard]] constexpr auto* get_if() noexcept
 //|     {
 impl tr_variant {
-    #[must_use]
     pub fn get_if<Val: tr_variant__Alt>(&mut self) -> Option<&mut Val> {
 //|         static_assert(
 //|             !std::is_same_v<std::decay_t<Val>, std::string> && !std::is_same_v<std::decay_t<Val>, std::string_view>,
@@ -737,7 +713,6 @@ impl tr_variant__Alt for tr_variant__Map {
 //|     [[nodiscard]] constexpr auto const* get_if() const noexcept
 //|     {
 impl tr_variant {
-    #[must_use]
     pub fn get_if__2<Val: tr_variant__Alt>(&self) -> Option<&Val> {
 //|         static_assert(
 //|             !std::is_same_v<std::decay_t<Val>, std::string> && !std::is_same_v<std::decay_t<Val>, std::string_view>,
@@ -754,7 +729,6 @@ impl tr_variant {
 //|     [[nodiscard]] constexpr auto* get_if() noexcept
 //|     {
 impl tr_variant {
-    #[must_use]
     pub fn get_if__3<const Index: usize>(&mut self) -> Option<&mut <tr_variant__val_ as tr_variant__AltAt<Index>>::T>
     where
         tr_variant__val_: tr_variant__AltAt<Index>,
@@ -769,7 +743,6 @@ impl tr_variant {
 //|     [[nodiscard]] constexpr auto const* get_if() const noexcept
 //|     {
 impl tr_variant {
-    #[must_use]
     pub fn get_if__4<const Index: usize>(&self) -> Option<&<tr_variant__val_ as tr_variant__AltAt<Index>>::T>
     where
         tr_variant__val_: tr_variant__AltAt<Index>,
@@ -852,7 +825,6 @@ impl<Val: tr_variant__ValueIfGeneric + tr_variant__Alt + Clone> tr_variant__Valu
     }
 }
 impl tr_variant {
-    #[must_use]
     pub fn value_if<Val: tr_variant__ValueIf>(&mut self) -> Option<Val> {
         return Val::value_if(self);
     }
@@ -862,7 +834,6 @@ impl tr_variant {
 //|     [[nodiscard]] std::optional<Val> value_if() const noexcept
 //|     {
 impl tr_variant {
-    #[must_use]
     pub fn value_if__2<Val: tr_variant__ValueIf>(&self) -> Option<Val> {
 //|         return const_cast<tr_variant*>(this)->value_if<Val>();
         // SAFETY: value_if() does not modify the variant and `self` is live; the const_cast mirrors upstream.
@@ -878,7 +849,6 @@ pub trait tr_variant__HoldsAlternative {
     fn holds_alternative(val: &tr_variant__val_) -> bool;
 }
 impl tr_variant {
-    #[must_use]
     pub fn holds_alternative<Val: tr_variant__HoldsAlternative>(&self) -> bool {
 //|         if constexpr (std::is_same_v<Val, std::string_view>)
 //|         {
@@ -946,7 +916,6 @@ pub trait tr_variant__Visitor {
     fn operator_call__9(&mut self, value: &tr_variant__Map) -> Self::Output;
 }
 impl tr_variant {
-    #[must_use]
     pub fn visit<Visitor: tr_variant__VisitorMut>(&mut self, mut visitor: Visitor) -> Visitor::Output {
 //|         return std::visit(std::forward<Visitor>(visitor), val_);
         return match &mut self.val_ {
@@ -968,7 +937,6 @@ impl tr_variant {
 //|     [[nodiscard]] constexpr decltype(auto) visit(Visitor&& visitor) const
 //|     {
 impl tr_variant {
-    #[must_use]
     pub fn visit__2<Visitor: tr_variant__Visitor>(&self, mut visitor: Visitor) -> Visitor::Output {
 //|         return std::visit(std::forward<Visitor>(visitor), val_);
         return match &self.val_ {
@@ -1110,7 +1078,6 @@ pub struct tr_variant {
 //|
 //| [[nodiscard]] constexpr size_t tr_variantListSize(tr_variant const* const var)
 //| {
-#[must_use]
 pub fn tr_variantListSize(var: Option<&tr_variant>) -> usize {
 //|     if (var != nullptr)
 //|     {
@@ -1198,7 +1165,6 @@ pub fn tr_variantListSize(var: Option<&tr_variant>) -> usize {
 //|     [[nodiscard]] static tr_variant_serde benc() noexcept
 //|     {
 impl tr_variant_serde {
-    #[must_use]
     pub fn benc() -> tr_variant_serde {
 //|         return tr_variant_serde{ Type::Benc };
         return tr_variant_serde::new(tr_variant_serde__Type::Benc);
@@ -1209,7 +1175,6 @@ impl tr_variant_serde {
 //|     [[nodiscard]] static tr_variant_serde json() noexcept
 //|     {
 impl tr_variant_serde {
-    #[must_use]
     pub fn json() -> tr_variant_serde {
 //|         return tr_variant_serde{ Type::Json };
         return tr_variant_serde::new(tr_variant_serde__Type::Json);
@@ -1255,7 +1220,6 @@ impl tr_variant_serde {
 //|     [[nodiscard]] std::optional<tr_variant> parse(CharSpan const& input)
 //|     {
 impl tr_variant_serde {
-    #[must_use]
     pub fn parse__2<CharSpan: AsRef<[u8]> + ?Sized>(&mut self, input: &CharSpan) -> Option<tr_variant> {
 //|         return parse(std::string_view{ std::data(input), std::size(input) });
         return self.parse(input.as_ref());
@@ -1269,7 +1233,6 @@ impl tr_variant_serde {
 //|     [[nodiscard]] constexpr char const* end() const noexcept
 //|     {
 impl tr_variant_serde {
-    #[must_use]
     pub fn end(&self) -> *const c_char {
 //|         return end_;
         return self.end_;
@@ -1699,7 +1662,6 @@ impl<'a> tr_variant__ValueIf for &'a [u8] {
 //| tr_variant tr_variant::clone() const
 //| {
 impl tr_variant {
-    #[must_use]
     pub fn clone(&self) -> tr_variant {
 //|     auto ret = tr_variant{};
         let mut ret = tr_variant::new();
@@ -2295,7 +2257,7 @@ pub fn tr_variantDictAddStr(var: Option<&mut tr_variant>, key: tr_quark, val: &[
 pub fn tr_variantDictAddRaw(var: Option<&mut tr_variant>, key: tr_quark, value: *const c_void, n_bytes: usize) -> *mut tr_variant {
 //|     return dict_set(var, key, std::string{ static_cast<char const*>(value), n_bytes });
     // SAFETY: the caller guarantees `value` points to `n_bytes` readable bytes, as upstream requires.
-    return dict_set(var, key, unsafe { std::slice::from_raw_parts(value as *const u8, n_bytes) }.to_vec());
+    return dict_set(var, key, unsafe { slice_from_raw_parts(value as *const u8, n_bytes) }.to_vec());
 //| }
 }
 //|
@@ -2407,7 +2369,6 @@ impl tr_variant_serde {
 //| [[nodiscard]] std::optional<tr_variant> tr_variant_serde::parse_file(std::string_view filename)
 //| {
 impl tr_variant_serde {
-    #[must_use]
     pub fn parse_file(&mut self, filename: &[u8]) -> Option<tr_variant> {
 //|     TR_ASSERT_MSG(!parse_inplace_, "not supported in from_file()");
         TR_ASSERT_MSG!(!self.parse_inplace_, b"not supported in from_file()");
@@ -2434,7 +2395,6 @@ impl tr_variant_serde {
 //| std::string tr_variant_serde::to_string(tr_variant const& var) const
 //| {
 impl tr_variant_serde {
-    #[must_use]
     pub fn to_string(&self, var: &tr_variant) -> Vec<u8> {
 //|     return type_ == Type::Json ? to_json_string(var) : to_benc_string(var);
         return if self.type_ == tr_variant_serde__Type::Json { self.to_json_string(var) } else { tr_variant_serde::to_benc_string(var) };

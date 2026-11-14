@@ -46,8 +46,8 @@ pub use slice::{
     FromCharsIntResult, TypeMap,
 };
 pub use strings::{
-    bdecode, bescape, c_str, cstr_to_sv, sv_ends_with, sv_find, sv_starts_with, CStrTemp, HasCStr,
-    SvNeedle, B,
+    bdecode, bescape, c_str, cstr_to_sv, sv_ends_with, sv_find, sv_ge, sv_starts_with, CStrTemp,
+    HasCStr, SvNeedle, B,
 };
 pub use sys::{errno, set_errno};
 pub use time::{

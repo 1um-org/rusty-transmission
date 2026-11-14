@@ -278,7 +278,6 @@ impl Drop for Sandbox {
 //|     [[nodiscard]] constexpr std::string const& path() const
 //|     {
 impl Sandbox {
-    #[must_use]
     pub fn path(&self) -> &Vec<u8> {
 //|         return sandbox_dir_;
         return &self.sandbox_dir_;
@@ -381,7 +380,6 @@ pub struct Sandbox {
 //|     [[nodiscard]] std::string sandboxDir() const
 //|     {
 impl SandboxedTest {
-    #[must_use]
     pub(crate) fn sandboxDir(&self) -> Vec<u8> {
 //|         return sandbox_.path();
         return self.sandbox_.path().clone();
@@ -392,7 +390,6 @@ impl SandboxedTest {
 //|     [[nodiscard]] static auto currentTestName()
 //|     {
 impl SandboxedTest {
-    #[must_use]
     pub(crate) fn currentTestName() -> Vec<u8> {
 //|         auto const* i = ::testing::UnitTest::GetInstance()->current_test_info();
         let i = current_test_info();
@@ -694,7 +691,6 @@ pub enum SessionTest__ZeroTorrentState {
 //|     [[nodiscard]] tr_torrent* createTorrentAndWaitForVerifyDone(tr_ctor* ctor)
 //|     {
 impl SessionTest {
-    #[must_use]
     pub(crate) fn createTorrentAndWaitForVerifyDone(&mut self, ctor: &mut tr_ctor) -> *mut tr_torrent {
         // [deviation: test_fixtures.007]
         let this_ptr = self as *mut Self;
@@ -743,7 +739,6 @@ impl SessionTest {
 //|     [[nodiscard]] tr_torrent* zeroTorrentInit(ZeroTorrentState state)
 //|     {
 impl SessionTest {
-    #[must_use]
     pub(crate) fn zeroTorrentInit(&mut self, state: SessionTest__ZeroTorrentState) -> *mut tr_torrent {
 //|         // 1048576 files-filled-with-zeroes/1048576
 //|         //    4096 files-filled-with-zeroes/4096
@@ -887,7 +882,6 @@ impl SessionTest {
 //|     [[nodiscard]] tr_torrent* zeroTorrentMagnetInit()
 //|     {
 impl SessionTest {
-    #[must_use]
     pub(crate) fn zeroTorrentMagnetInit(&mut self) -> *mut tr_torrent {
 //|         static auto constexpr V1Hash = "fa5794674a18241bec985ddc3390e3cb171345e4";
         const V1Hash: &[u8] = b"fa5794674a18241bec985ddc3390e3cb171345e4";
@@ -917,7 +911,6 @@ impl SessionTest {
 //|     [[nodiscard]] tr_torrent* torrentInitFromFile(std::string_view filename)
 //|     {
 impl SessionTest {
-    #[must_use]
     pub(crate) fn torrentInitFromFile(&mut self, filename: &[u8]) -> *mut tr_torrent {
 //|         auto* const ctor = tr_ctorNew(session_);
         let ctor: *mut tr_ctor = tr_ctorNew(self.session_);
@@ -1005,7 +998,7 @@ impl SessionTest {
 //|         settings_map.try_emplace(TR_KEY_dht_enabled, false);
         settings_map.try_emplace(TR_KEY_dht_enabled as tr_quark, false);
 //|         settings_map.try_emplace(TR_KEY_message_level, verbose_ ? TR_LOG_DEBUG : TR_LOG_ERROR);
-        settings_map.try_emplace(TR_KEY_message_level as tr_quark, if self.base.verbose_ { TR_LOG_DEBUG } else { TR_LOG_ERROR });
+        settings_map.try_emplace(TR_KEY_message_level as tr_quark, (if self.base.verbose_ { TR_LOG_DEBUG } else { TR_LOG_ERROR }).0 as i64);
 //|     }
     }
 }
@@ -1017,7 +1010,6 @@ impl SessionTest {
 //|     [[nodiscard]] tr_variant quietSettings() const
 //|     {
 impl SessionTest {
-    #[must_use]
     pub(crate) fn quietSettings(&self) -> tr_variant {
 //|         auto settings = tr_variant::make_map();
         let mut settings = tr_variant::make_map(0);

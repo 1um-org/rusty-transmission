@@ -50,14 +50,16 @@ use libc;
 //|     // High-volume debug messages, e.g. tracing peer protocol messages
 //|     TR_LOG_TRACE
 //| };
-pub type tr_log_level = u8;
-pub const TR_LOG_OFF: tr_log_level = 0;
-pub const TR_LOG_CRITICAL: tr_log_level = TR_LOG_OFF + 1;
-pub const TR_LOG_ERROR: tr_log_level = TR_LOG_CRITICAL + 1;
-pub const TR_LOG_WARN: tr_log_level = TR_LOG_ERROR + 1;
-pub const TR_LOG_INFO: tr_log_level = TR_LOG_WARN + 1;
-pub const TR_LOG_DEBUG: tr_log_level = TR_LOG_INFO + 1;
-pub const TR_LOG_TRACE: tr_log_level = TR_LOG_DEBUG + 1;
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct tr_log_level(pub u8);
+pub const TR_LOG_OFF: tr_log_level = tr_log_level(0);
+pub const TR_LOG_CRITICAL: tr_log_level = tr_log_level(TR_LOG_OFF.0 + 1);
+pub const TR_LOG_ERROR: tr_log_level = tr_log_level(TR_LOG_CRITICAL.0 + 1);
+pub const TR_LOG_WARN: tr_log_level = tr_log_level(TR_LOG_ERROR.0 + 1);
+pub const TR_LOG_INFO: tr_log_level = tr_log_level(TR_LOG_WARN.0 + 1);
+pub const TR_LOG_DEBUG: tr_log_level = tr_log_level(TR_LOG_INFO.0 + 1);
+pub const TR_LOG_TRACE: tr_log_level = tr_log_level(TR_LOG_DEBUG.0 + 1);
 //|
 //| std::optional<tr_log_level> tr_logGetLevelFromKey(std::string_view key);
 // [no-equivalent: declaration; definition in source section]
@@ -294,7 +296,6 @@ use crate::utils::*;
 //|     [[nodiscard]] auto unique_lock()
 //|     {
 impl tr_log_state {
-    #[must_use]
     fn unique_lock(&mut self) -> RecursiveGuard<'_> {
 //|         return std::unique_lock(message_mutex_);
         return self.message_mutex_.lock();
@@ -320,6 +321,7 @@ impl tr_log_state {
 //|     std::recursive_mutex message_mutex_;
 // [no-equivalent: field; see struct tr_log_state below]
 //| };
+#[repr(C)]
 struct tr_log_state {
     level: tr_log_level,
     queue_enabled_: bool,
@@ -405,7 +407,7 @@ fn logAddImpl(file: &'static [u8], line: i64, level: tr_log_level, msg: Vec<u8>,
 //|         auto* const newmsg = new tr_log_message{};
         // [gap: new/delete expression]
         let newmsg: *mut tr_log_message = Box::into_raw(Box::new(tr_log_message {
-            level: 0,
+            level: tr_log_level(0),
             file: b"",
             line: 0,
             when: Default::default(),
@@ -481,20 +483,19 @@ fn logAddImpl(file: &'static [u8], line: i64, level: tr_log_level, msg: Vec<u8>,
 //|         auto buf = std::array<char, 64U>{};
         let mut buf: [u8; 64] = [0; 64];
 //|         auto const timestr = tr_logGetTimeStr(std::data(buf), std::size(buf));
-        let timestr = tr_logGetTimeStr__2(buf.as_mut_ptr() as *mut c_char, buf.len());
+        // SAFETY: the returned view points into buf, which outlives timestr.
+        let timestr: &[u8] = unsafe { &*tr_logGetTimeStr__2(buf.as_mut_ptr() as *mut c_char, buf.len()) };
 //|
 //|         if (std::empty(name))
 //|         {
         if name.is_empty() {
 //|             fmt::print(stderr, "[{:s}] {:s}\n", timestr, msg);
-            // [deviation: log.003]
             beprint!("[{}] {}\n", B(timestr), B(&msg));
 //|         }
 //|         else
 //|         {
         } else {
 //|             fmt::print("[{:s}] {:s}: {:s}\n", timestr, name, msg);
-            // [deviation: log.004]
             bprint!("[{}] {}: {}\n", B(timestr), B(name), B(&msg));
 //|         }
         }
@@ -510,7 +511,6 @@ fn logAddImpl(file: &'static [u8], line: i64, level: tr_log_level, msg: Vec<u8>,
 //|
 //| tr_log_level tr_logGetLevel()
 //| {
-#[must_use]
 pub fn tr_logGetLevel() -> tr_log_level {
 //|     return log_state.level;
     // [upstream-bug: UB-log-001]
@@ -521,7 +521,6 @@ pub fn tr_logGetLevel() -> tr_log_level {
 //|
 //| bool tr_logLevelIsActive(tr_log_level level)
 //| {
-#[must_use]
 pub fn tr_logLevelIsActive(level: tr_log_level) -> bool {
 //|     return tr_logGetLevel() >= level;
     return tr_logGetLevel() >= level;
@@ -550,7 +549,6 @@ pub fn tr_logSetQueueEnabled(is_enabled: bool) {
 //|
 //| tr_log_message* tr_logGetQueue()
 //| {
-#[must_use]
 pub fn tr_logGetQueue() -> *mut tr_log_message {
 //|     auto const lock = log_state.unique_lock();
     // SAFETY: log_state is only touched under message_mutex_ (this guard), as in upstream.
@@ -598,7 +596,7 @@ pub fn tr_logFreeQueue(mut freeme: *mut tr_log_message) {
 //|
 //| std::string_view tr_logGetTimeStr(std::chrono::system_clock::time_point const now, char* const buf, size_t const buflen)
 //| {
-pub fn tr_logGetTimeStr(now: time_point<system_clock>, buf: *mut c_char, buflen: usize) -> &'static [u8] {
+pub fn tr_logGetTimeStr(now: time_point<system_clock>, buf: *mut c_char, buflen: usize) -> *const [u8] {
 //|     auto* walk = buf;
     let mut walk: *mut c_char = buf;
 //|     auto const now_time_t = std::chrono::system_clock::to_time_t(now);
@@ -652,13 +650,13 @@ pub fn tr_logGetTimeStr(now: time_point<system_clock>, buf: *mut c_char, buflen:
 // [no-equivalent: preprocessor directive]
 //|     return { buf, static_cast<size_t>(walk - buf) };
     // SAFETY: walk and buf lie in the same buffer with walk >= buf, and the bytes were written above.
-    return unsafe { std::slice::from_raw_parts(buf as *const u8, walk.offset_from(buf) as usize) };
+    return unsafe { slice_from_raw_parts(buf as *const u8, walk.offset_from(buf) as usize) } as *const [u8];
 //| }
 }
 //|
 //| std::string_view tr_logGetTimeStr(char* buf, size_t buflen)
 //| {
-pub fn tr_logGetTimeStr__2(buf: *mut c_char, buflen: usize) -> &'static [u8] {
+pub fn tr_logGetTimeStr__2(buf: *mut c_char, buflen: usize) -> *const [u8] {
 //|     auto const a = std::chrono::system_clock::now();
     let a = system_clock::now();
 //|     return tr_logGetTimeStr(a, buf, buflen);
@@ -692,7 +690,6 @@ pub fn tr_logAddMessage(file: *const c_char, line: i64, level: tr_log_level, msg
 //|     {
     if name.is_empty() {
 //|         name_fallback = fmt::format("{:s}:{:d}", filename, line);
-        // [deviation: log.006]
         name_fallback = bformat!("{}:{}", B(filename), line);
 //|         name = name_fallback;
         name = &name_fallback[..];
@@ -805,7 +802,7 @@ const fn keysAreOrdered() -> bool {
         while i < n {
 //|         if (LogKeys[i].second != static_cast<tr_log_level>(i))
 //|         {
-            if LogKeys[i].1 != i as tr_log_level {
+            if LogKeys[i].1 .0 != (i as u8) {
 //|             return false;
                 return false;
 //|         }
@@ -848,4 +845,50 @@ pub fn tr_logGetLevelFromKey(key_in: &[u8]) -> Option<tr_log_level> {
 //|     return std::nullopt;
     return None;
 //| }
+}
+
+#[cfg(test)]
+mod time_str_tests {
+    use super::*;
+
+    extern "C" {
+        fn tzset();
+    }
+
+    // Pins the exact text upstream's Fmt "{0:%FT%R:}{1:%S}{0:%z}" produces (fmt formats `%S` of a
+    // millisecond time_point as "SS.mmm"): "<date>T<HH:MM>:<SS>.<mmm><+hhmm>". A POSIX TZ string
+    // fixes the zone without needing tzdata (UTC+5:30).
+    fn render(ms: i64) -> String {
+        let now = time_point::<system_clock>::new(milliseconds(ms));
+        let mut buf = [0u8; 64];
+        // SAFETY: the view points into buf, which outlives it.
+        let sv = unsafe { &*tr_logGetTimeStr(now, buf.as_mut_ptr() as *mut c_char, buf.len()) };
+        String::from_utf8(sv.to_vec()).unwrap()
+    }
+
+    #[test]
+    fn time_string_matches_upstream_fmt_format() {
+        // SAFETY: the TZ variable is only read by localtime in this test's thread of interest.
+        unsafe {
+            std::env::set_var("TZ", "XXX-5:30");
+            tzset();
+        }
+        // 1700000000 s = 2023-11-14T22:13:20Z
+        assert_eq!(render(1_700_000_000_123), "2023-11-15T03:43:20.123+0530");
+        assert_eq!(render(1_700_000_000_007), "2023-11-15T03:43:20.007+0530");
+        assert_eq!(render(1_700_000_059_999), "2023-11-15T03:44:19.999+0530");
+        // SAFETY: as above.
+        unsafe {
+            std::env::set_var("TZ", "UTC");
+            tzset();
+        }
+        assert_eq!(render(1_700_000_000_000), "2023-11-14T22:13:20.000+0000");
+        // the 2-argument form takes the current time and has the same shape
+        let mut buf = [0u8; 64];
+        // SAFETY: the view points into buf, which outlives it.
+        let sv = unsafe { &*tr_logGetTimeStr__2(buf.as_mut_ptr() as *mut c_char, buf.len()) };
+        assert_eq!(sv.len(), "2023-11-14T22:13:20.000+0000".len());
+        assert_eq!(sv[10], b'T');
+        assert_eq!(sv[19], b'.');
+    }
 }

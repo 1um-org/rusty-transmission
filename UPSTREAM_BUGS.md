@@ -108,3 +108,25 @@ Append-only list of bugs or undefined-behaviour sites found in upstream Transmis
 - why-bug: `{:f}` of a large double (for example 1e300) writes more than 64 characters, overflowing the array.
 - translated-as: faithful behaviour for outputs up to 64 bytes; longer output is truncated by shim::format_to_n instead of overflowing
 - status: open
+CORRECTION UB-tr_arc4-001 | translated-as: panics only when key_length == 0 (division by zero in `i % key_length`); a too-short key is an unchecked raw read of key[i % key_length] (in bounds for any key_length > 0 whose buffer is at least key_length bytes, so the 'out of bounds' reading in why-bug applies only to a caller passing a wrong length)
+CORRECTION UB-bitfield-001 | rust: crates/libtransmission/src/bitfield.rs (anchor: `// [upstream-bug: UB-bitfield-001]`)
+CORRECTION UB-utils-002 | upstream: libtransmission/utils.cc:572; rust: crates/libtransmission/src/utils.rs (anchor: `// [upstream-bug: UB-utils-002]` above the `(int)ratio == TR_RATIO_NA` test in tr_strratio)
+CORRECTION UB-tr_strbuf-001 | translated-as: faithful behaviour; the moved-from buffer is left as an empty Vec by mem::take (new_move / operator_move_assign), not re-terminated, as upstream does not re-terminate it
+
+## UB-quark-001
+- upstream: libtransmission/quark.cc:796
+- rust: crates/libtransmission/src/quark.rs   (anchor: `// [upstream-bug: UB-quark-001]`)
+- kind: ub-memory
+- what: `tr_quark_get_string_view(q)` indexes `my_runtime[q - TR_N_KEYS]` for any `q >= TR_N_KEYS` with no bounds check.
+- why-bug: a quark that was never returned by tr_quark_new reads past the end of the runtime vector.
+- translated-as: panics (Vec indexing out of range)
+- status: open
+
+## UB-crypto_utils_openssl-001
+- upstream: libtransmission/crypto-utils-openssl.cc:46
+- rust: crates/libtransmission/src/crypto_utils_openssl.rs   (anchor: `// [upstream-bug: UB-crypto_utils_openssl-001]`)
+- kind: race
+- what: `log_openssl_error` checks and sets the function-local `static bool strings_loaded` with no synchronisation.
+- why-bug: two threads logging an OpenSSL error concurrently race on the plain bool (undefined behaviour in C++); the effect is a repeated, idempotent OPENSSL_init_crypto.
+- translated-as: faithful behaviour
+- status: open

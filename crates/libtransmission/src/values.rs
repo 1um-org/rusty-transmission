@@ -38,14 +38,15 @@ use std::os::raw::c_char;
 //|     GBytes,
 //|     TBytes
 //| };
-#[repr(u8)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum MemoryUnits {
-    Bytes,
-    KBytes,
-    MBytes,
-    GBytes,
-    TBytes,
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct MemoryUnits(pub u8);
+impl MemoryUnits {
+    pub const Bytes: MemoryUnits = MemoryUnits(0);
+    pub const KBytes: MemoryUnits = MemoryUnits(MemoryUnits::Bytes.0 + 1);
+    pub const MBytes: MemoryUnits = MemoryUnits(MemoryUnits::KBytes.0 + 1);
+    pub const GBytes: MemoryUnits = MemoryUnits(MemoryUnits::MBytes.0 + 1);
+    pub const TBytes: MemoryUnits = MemoryUnits(MemoryUnits::GBytes.0 + 1);
 }
 // [gap: static_cast of a template enum parameter to an integer; glue trait implemented for the unit enums]
 pub trait Values__UnitsEnum: Copy + 'static {
@@ -53,7 +54,7 @@ pub trait Values__UnitsEnum: Copy + 'static {
 }
 impl Values__UnitsEnum for MemoryUnits {
     fn as_usize(self) -> usize {
-        self as usize
+        self.0 as usize
     }
 }
 //|
@@ -68,18 +69,19 @@ pub type StorageUnits = MemoryUnits;
 //|     GByps,
 //|     TByps
 //| };
-#[repr(u8)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum SpeedUnits {
-    Byps,
-    KByps,
-    MByps,
-    GByps,
-    TByps,
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct SpeedUnits(pub u8);
+impl SpeedUnits {
+    pub const Byps: SpeedUnits = SpeedUnits(0);
+    pub const KByps: SpeedUnits = SpeedUnits(SpeedUnits::Byps.0 + 1);
+    pub const MByps: SpeedUnits = SpeedUnits(SpeedUnits::KByps.0 + 1);
+    pub const GByps: SpeedUnits = SpeedUnits(SpeedUnits::MByps.0 + 1);
+    pub const TByps: SpeedUnits = SpeedUnits(SpeedUnits::GByps.0 + 1);
 }
 impl Values__UnitsEnum for SpeedUnits {
     fn as_usize(self) -> usize {
-        self as usize
+        self.0 as usize
     }
 }
 //|
@@ -90,11 +92,12 @@ impl Values__UnitsEnum for SpeedUnits {
 //|         Kilo = 1000U,
 //|         Kibi = 1024U
 //|     };
-#[repr(u16)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Config__Base {
-    Kilo = 1000,
-    Kibi = 1024,
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct Config__Base(pub u16);
+impl Config__Base {
+    pub const Kilo: Config__Base = Config__Base(1000);
+    pub const Kibi: Config__Base = Config__Base(1024);
 }
 //|
 //|     template<typename UnitsEnum>
@@ -105,7 +108,7 @@ pub enum Config__Base {
 //|         {
 impl<UnitsEnum: Values__UnitsEnum> Config__Units<UnitsEnum> {
     pub fn new<Args: Config__Units__Args>(base: Config__Base, names: Args) -> Self {
-        let mut this = Self { display_names_: [[0; 32]; 5], multipliers_: [0; 5], base_: 0, _phantom: PhantomData };
+        let mut this = Self { display_names_: [[0; 32]; 5], multipliers_: [0; 5], base_: Config__Base(0), _phantom: PhantomData };
 //|             set_base(base);
         this.set_base(base);
 //|
@@ -124,10 +127,9 @@ impl<UnitsEnum: Values__UnitsEnum> Config__Units<UnitsEnum> {
 //|         [[nodiscard]] constexpr auto base() const noexcept
 //|         {
 impl<UnitsEnum: Values__UnitsEnum> Config__Units<UnitsEnum> {
-    #[must_use]
     pub fn base(&self) -> usize {
 //|             return static_cast<size_t>(base_);
-        return self.base_ as usize;
+        return self.base_.0 as usize;
 //|         }
     }
 }
@@ -135,7 +137,6 @@ impl<UnitsEnum: Values__UnitsEnum> Config__Units<UnitsEnum> {
 //|         [[nodiscard]] constexpr auto display_name(size_t units) const noexcept
 //|         {
 impl<UnitsEnum: Values__UnitsEnum> Config__Units<UnitsEnum> {
-    #[must_use]
     pub fn display_name(&self, units: usize) -> &[u8] {
 //|             return std::string_view{ units < std::size(display_names_) ? std::data(display_names_[units]) : "" };
         let p: *const c_char = if units < self.display_names_.len() {
@@ -152,7 +153,6 @@ impl<UnitsEnum: Values__UnitsEnum> Config__Units<UnitsEnum> {
 //|         [[nodiscard]] constexpr auto display_name(UnitsEnum multiplier) const noexcept
 //|         {
 impl<UnitsEnum: Values__UnitsEnum> Config__Units<UnitsEnum> {
-    #[must_use]
     pub fn display_name__2(&self, multiplier: UnitsEnum) -> &[u8] {
 //|             return display_name(static_cast<size_t>(multiplier));
         return self.display_name(multiplier.as_usize());
@@ -163,7 +163,6 @@ impl<UnitsEnum: Values__UnitsEnum> Config__Units<UnitsEnum> {
 //|         [[nodiscard]] constexpr auto multiplier(UnitsEnum multiplier) const noexcept
 //|         {
 impl<UnitsEnum: Values__UnitsEnum> Config__Units<UnitsEnum> {
-    #[must_use]
     pub fn multiplier(&self, multiplier: UnitsEnum) -> u64 {
 //|             return multipliers_[static_cast<int>(multiplier)];
         return self.multipliers_[(multiplier.as_usize() as i32) as usize];
@@ -178,8 +177,7 @@ impl<UnitsEnum: Values__UnitsEnum> Config__Units<UnitsEnum> {
 impl<UnitsEnum: Values__UnitsEnum> Config__Units<UnitsEnum> {
     fn set_base(&mut self, base: Config__Base) {
 //|             base_ = base;
-        // [gap: enum value-initialised to 0 without a matching enumerator; base_ is stored as its underlying u16]
-        self.base_ = base as u16;
+        self.base_ = base;
 //|
 //|             auto val = uint64_t{ 1U };
         let mut val: u64 = 1;
@@ -189,7 +187,7 @@ impl<UnitsEnum: Values__UnitsEnum> Config__Units<UnitsEnum> {
 //|                 multiplier = val;
             *multiplier = val;
 //|                 val *= static_cast<size_t>(base);
-            val = val.wrapping_mul((base as usize) as u64);
+            val = val.wrapping_mul((base.0 as usize) as u64);
 //|             }
         }
 //|         }
@@ -220,7 +218,7 @@ impl<UnitsEnum: Values__UnitsEnum> Config__Units<UnitsEnum> {
 pub struct Config__Units<UnitsEnum> {
     display_names_: [[u8; 32]; 5],
     multipliers_: [u64; 5],
-    base_: u16,
+    base_: Config__Base,
     _phantom: PhantomData<UnitsEnum>,
 }
 // Glue for the variadic constructor (R4.6): one tuple parameter, accepted element types.
@@ -327,7 +325,6 @@ impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<Units
 //|     [[nodiscard]] constexpr auto base_quantity() const noexcept
 //|     {
 impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<UnitsEnum, units_> {
-    #[must_use]
     pub fn base_quantity(&self) -> u64 {
 //|         return base_quantity_;
         return self.base_quantity_;
@@ -338,7 +335,6 @@ impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<Units
 //|     [[nodiscard]] constexpr auto is_zero() const noexcept
 //|     {
 impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<UnitsEnum, units_> {
-    #[must_use]
     pub fn is_zero(&self) -> bool {
 //|         return base_quantity_ == 0U;
         return self.base_quantity_ == 0;
@@ -349,7 +345,6 @@ impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<Units
 //|     [[nodiscard]] constexpr auto count(Units tgt) const noexcept
 //|     {
 impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<UnitsEnum, units_> {
-    #[must_use]
     pub fn count(&self, tgt: UnitsEnum) -> f64 {
 //|         return base_quantity_ / (1.0 * units_.multiplier(tgt));
         return (self.base_quantity_ as f64) / (1.0 * (<units_ as Value__units_<UnitsEnum>>::get().multiplier(tgt) as f64));
@@ -372,7 +367,6 @@ impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<Units
 //|     [[nodiscard]] constexpr auto operator+(Value const& that) const noexcept
 //|     {
 impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<UnitsEnum, units_> {
-    #[must_use]
     pub fn operator_add(&self, that: &Self) -> Self {
 //|         auto ret = *this;
         let mut ret = *self;
@@ -397,7 +391,6 @@ impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<Units
 //|     [[nodiscard]] constexpr auto operator*(uint64_t mult) const noexcept
 //|     {
 impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<UnitsEnum, units_> {
-    #[must_use]
     pub fn operator_mul(&self, mult: u64) -> Self {
 //|         auto ret = *this;
         let mut ret = *self;
@@ -422,7 +415,6 @@ impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<Units
 //|     [[nodiscard]] constexpr auto operator/(uint64_t mult) const noexcept
 //|     {
 impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<UnitsEnum, units_> {
-    #[must_use]
     pub fn operator_div(&self, mult: u64) -> Self {
 //|         auto ret = *this;
         let mut ret = *self;
@@ -435,7 +427,6 @@ impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<Units
 //|     [[nodiscard]] constexpr auto operator<(Value const& that) const noexcept
 //|     {
 impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<UnitsEnum, units_> {
-    #[must_use]
     pub fn operator_lt(&self, that: &Self) -> bool {
 //|         return compare(that) < 0;
         return self.compare(that) < 0;
@@ -457,7 +448,6 @@ impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> PartialOrd 
 //|     [[nodiscard]] constexpr auto operator<=(Value const& that) const noexcept
 //|     {
 impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<UnitsEnum, units_> {
-    #[must_use]
     pub fn operator_le(&self, that: &Self) -> bool {
 //|         return compare(that) <= 0;
         return self.compare(that) <= 0;
@@ -468,7 +458,6 @@ impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<Units
 //|     [[nodiscard]] constexpr auto operator==(Value const& that) const noexcept
 //|     {
 impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<UnitsEnum, units_> {
-    #[must_use]
     pub fn operator_eq(&self, that: &Self) -> bool {
 //|         return compare(that) == 0;
         return self.compare(that) == 0;
@@ -485,7 +474,6 @@ impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Eq for Valu
 //|     [[nodiscard]] constexpr auto operator!=(Value const& that) const noexcept
 //|     {
 impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<UnitsEnum, units_> {
-    #[must_use]
     pub fn operator_ne(&self, that: &Self) -> bool {
 //|         return compare(that) != 0;
         return self.compare(that) != 0;
@@ -496,7 +484,6 @@ impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<Units
 //|     [[nodiscard]] constexpr auto operator>(Value const& that) const noexcept
 //|     {
 impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<UnitsEnum, units_> {
-    #[must_use]
     pub fn operator_gt(&self, that: &Self) -> bool {
 //|         return compare(that) > 0;
         return self.compare(that) > 0;
@@ -507,7 +494,6 @@ impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<Units
 //|     [[nodiscard]] constexpr auto operator>=(Value const& that) const noexcept
 //|     {
 impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<UnitsEnum, units_> {
-    #[must_use]
     pub fn operator_ge(&self, that: &Self) -> bool {
 //|         return compare(that) >= 0;
         return self.compare(that) >= 0;
@@ -578,7 +564,6 @@ impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<Units
 //|     [[nodiscard]] std::string to_string() const
 //|     {
 impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<UnitsEnum, units_> {
-    #[must_use]
     pub fn to_string__2(&self) -> Vec<u8> {
 //|         auto buf = std::array<char, 64>{};
         let mut buf: [u8; 64] = [0; 64];
@@ -591,7 +576,6 @@ impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<Units
 //|     [[nodiscard]] static constexpr auto const& units() noexcept
 //|     {
 impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<UnitsEnum, units_> {
-    #[must_use]
     pub fn units() -> &'static Config__Units<UnitsEnum> {
 //|         return units_;
         return <units_ as Value__units_<UnitsEnum>>::get();
@@ -607,7 +591,6 @@ impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<Units
 //|     [[nodiscard]] constexpr int compare(Value const& that) const noexcept // <=>
 //|     {
 impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<UnitsEnum, units_> {
-    #[must_use]
     fn compare(&self, that: &Self) -> i32 {
 //|         if (base_quantity_ < that.base_quantity_)
 //|         {
@@ -631,7 +614,6 @@ impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<Units
     }
 }
 //| };
-// [gap: reference non-type template parameter (Config::Units<UnitsEnum> const& units_); a marker type implementing Value__units_ stands for the referenced static]
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct Value<UnitsEnum, units_> {

@@ -81,7 +81,8 @@ fn log_openssl_error(file: *const c_char, line: i32) {
 //|     {
     {
         static strings_loaded: Global<bool> = Global::new(|| false);
-        // SAFETY: same discipline as upstream: the flag is only touched from this function.
+        // [upstream-bug: UB-crypto_utils_openssl-001]
+        // SAFETY: the flag is only touched from this function, but with no synchronisation: two threads logging an OpenSSL error at once race on it, exactly as in upstream (a plain bool written after the check). A lost update only repeats OPENSSL_init_crypto, which is idempotent.
         if !*unsafe { strings_loaded.get() } {
 //| #if OPENSSL_VERSION_NUMBER < 0x10100000 || (defined(LIBRESSL_VERSION_NUMBER) && LIBRESSL_VERSION_NUMBER < 0x20700000)
 // [no-equivalent: preprocessor directive]
@@ -96,7 +97,8 @@ fn log_openssl_error(file: *const c_char, line: i32) {
 // [no-equivalent: preprocessor directive]
 //|
 //|         strings_loaded = true;
-            // SAFETY: same discipline as upstream: the flag is only touched from this function.
+            // [upstream-bug: UB-crypto_utils_openssl-001]
+            // SAFETY: unsynchronised write of the flag, the race described at the read above (upstream has the same plain write).
             *unsafe { strings_loaded.get() } = true;
 //|     }
         }
@@ -116,7 +118,7 @@ fn log_openssl_error(file: *const c_char, line: i32) {
 //|             fmt::arg("crypto_library", "OpenSSL"),
 //|             fmt::arg("error", std::data(buf)),
 //|             fmt::arg("error_code", error_code)));
-    // SAFETY: buf was NUL-terminated by ERR_error_string_n (it was zero-initialised and the library truncates to the size).
+    // SAFETY: buf was NUL-terminated by ERR_error_string_n (it was zero-initialised and the library truncates to the size). cstr_to_sv returns a 'static-typed view, but error_sv is only used within this function while buf is alive.
     let error_sv = unsafe { cstr_to_sv(buf.as_ptr() as *const c_char) };
     // [deviation: crypto_utils_openssl.001]
     tr_logAddMessage(

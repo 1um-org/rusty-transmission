@@ -306,7 +306,6 @@ return true;
 //|     [[nodiscard]] size_t prealloc_guess() const noexcept
 //|     {
 impl json_to_variant_handler {
-    #[must_use]
     fn prealloc_guess(&self) -> usize {
 //|         auto const depth = std::size(stack_);
 let depth: usize = self.stack_.len();
@@ -489,7 +488,7 @@ let mut handler = parse_helpers::json_to_variant_handler::new(&mut top as *mut t
 //|     auto ms = rapidjson::MemoryStream{ begin, size };
 // [deviation: variant_json.002]
 // SAFETY: begin points to size readable bytes (the input, or an empty string when the input has no data).
-let mut ms = rapidjson::MemoryStream::new(unsafe { std::slice::from_raw_parts(begin, size) });
+let mut ms = rapidjson::MemoryStream::new(unsafe { slice_from_raw_parts(begin, size) });
 //|     auto eis = rapidjson::AutoUTFInputStream<unsigned, rapidjson::MemoryStream>{ ms };
 let mut eis = rapidjson::AutoUTFInputStream::new(ms);
 //|     auto reader = rapidjson::GenericReader<rapidjson::AutoUTF<unsigned>, rapidjson::UTF8<char>>{};
@@ -544,7 +543,7 @@ else {
 //|     }
 // [deviation: variant_json.004]
 // SAFETY: [begin + pos, begin + pos + n) lies inside the input, as in upstream.
-self.error_.set(libc::EILSEQ, fmt_runtime(__!(b"Couldn't parse JSON at position {position} '{text}': {error} ({error_code})"), &[("position", &pos as &dyn Display), ("text", &B(unsafe { std::slice::from_raw_parts(begin.add(pos), std::cmp::min(16usize, size.wrapping_sub(pos))) }) as &dyn Display), ("error", &rapidjson::GetParseError_En(err_code) as &dyn Display), ("error_code", &(err_code as i32) as &dyn Display)]));
+self.error_.set(libc::EILSEQ, fmt_runtime(__!(b"Couldn't parse JSON at position {position} '{text}': {error} ({error_code})"), &[("position", &pos as &dyn Display), ("text", &B(unsafe { slice_from_raw_parts(begin.add(pos), std::cmp::min(16usize, size.wrapping_sub(pos))) }) as &dyn Display), ("error", &rapidjson::GetParseError_En(err_code) as &dyn Display), ("error_code", &(err_code as i32) as &dyn Display)]));
     }
     }
 //|
@@ -592,7 +591,6 @@ impl FmtOutputStream {
 //|     [[nodiscard]] std::string to_string() const
 //|     {
 impl FmtOutputStream {
-    #[must_use]
     pub fn to_string(&self) -> Vec<u8> {
 //|         return fmt::to_string(buf_);
 // [deviation: variant_json.005]
@@ -623,7 +621,6 @@ impl rapidjson::OutputStream for FmtOutputStream {
 //|
 //| [[nodiscard]] auto sorted_entries(tr_variant::Map const& map)
 //| {
-#[must_use]
 pub fn sorted_entries(map: &tr_variant__Map) -> Vec<(&'static [u8], *const tr_variant)> {
 //|     static auto constexpr N = 32U;
 const N: u32 = 32;
@@ -719,7 +716,7 @@ impl<WriterT: JsonWriter__WriterT> JsonWriter<WriterT> {
 let data: *const u8 = val.as_ptr();
 //|         writer.String(data != nullptr ? data : "", std::size(val));
 // SAFETY: data is either the non-null start of val or a NUL-terminated empty string, and val.len() bytes are readable from it; writer outlives this visitor, as in upstream.
-unsafe { (*self.writer).String(std::slice::from_raw_parts(if !data.is_null() { data } else { c"".as_ptr() as *const u8 }, val.len())); }
+unsafe { (*self.writer).String(slice_from_raw_parts(if !data.is_null() { data } else { c"".as_ptr() as *const u8 }, val.len())); }
 //|     }
     }
 }

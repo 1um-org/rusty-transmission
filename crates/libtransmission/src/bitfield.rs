@@ -95,7 +95,6 @@ impl tr_bitfield {
 //|     [[nodiscard]] constexpr bool has_all() const noexcept
 //|     {
 impl tr_bitfield {
-    #[must_use]
     pub fn has_all(&self) -> bool {
 //|         return have_all_hint_ || (bit_count_ > 0 && bit_count_ == true_count_);
         return self.have_all_hint_ || (self.bit_count_ > 0 && self.bit_count_ == self.true_count_);
@@ -106,7 +105,6 @@ impl tr_bitfield {
 //|     [[nodiscard]] constexpr bool has_none() const noexcept
 //|     {
 impl tr_bitfield {
-    #[must_use]
     pub fn has_none(&self) -> bool {
 //|         return have_none_hint_ || (bit_count_ > 0 && true_count_ == 0);
         return self.have_none_hint_ || (self.bit_count_ > 0 && self.true_count_ == 0);
@@ -117,7 +115,6 @@ impl tr_bitfield {
 //|     [[nodiscard]] TR_CONSTEXPR20 bool test(size_t bit) const
 //|     {
 impl tr_bitfield {
-    #[must_use]
     pub fn test(&self, bit: usize) -> bool {
 //|         return has_all() || (!has_none() && test_flag(bit));
         return self.has_all() || (!self.has_none() && self.test_flag(bit));
@@ -128,7 +125,6 @@ impl tr_bitfield {
 //|     [[nodiscard]] constexpr size_t count() const noexcept
 //|     {
 impl tr_bitfield {
-    #[must_use]
     pub fn count(&self) -> usize {
 //|         return true_count_;
         return self.true_count_;
@@ -142,7 +138,6 @@ impl tr_bitfield {
 //|     [[nodiscard]] constexpr size_t size() const noexcept
 //|     {
 impl tr_bitfield {
-    #[must_use]
     pub fn size(&self) -> usize {
 //|         return bit_count_;
         return self.bit_count_;
@@ -153,7 +148,6 @@ impl tr_bitfield {
 //|     [[nodiscard]] constexpr bool empty() const noexcept
 //|     {
 impl tr_bitfield {
-    #[must_use]
     pub fn empty(&self) -> bool {
 //|         return size() == 0;
         return self.size() == 0;
@@ -167,7 +161,6 @@ impl tr_bitfield {
 //|     [[nodiscard]] constexpr auto percent() const noexcept
 //|     {
 impl tr_bitfield {
-    #[must_use]
     pub fn percent(&self) -> f32 {
 //|         if (has_all())
 //|         {
@@ -208,7 +201,6 @@ impl tr_bitfield {
 //|     [[nodiscard]] TR_CONSTEXPR20 bool test_flag(size_t n) const
 //|     {
 impl tr_bitfield {
-    #[must_use]
     fn test_flag(&self, n: usize) -> bool {
 //|         if (n >> 3U >= std::size(flags_))
 //|         {
@@ -311,7 +303,6 @@ use crate::tr_popcount::*;
 //|
 //| [[nodiscard]] constexpr size_t getBytesNeeded(size_t bit_count) noexcept
 //| {
-#[must_use]
 fn getBytesNeeded(bit_count: usize) -> usize {
 //|     /* NB: If can guarantee bit_count <= SIZE_MAX - 8 then faster logic
 //|        is ((bit_count + 7) >> 3). */
@@ -323,7 +314,6 @@ fn getBytesNeeded(bit_count: usize) -> usize {
 //| /* Used only in cases where it can be guaranteed bit_count <= SIZE_MAX - 8 */
 //| [[nodiscard]] constexpr size_t getBytesNeededSafe(size_t bit_count) noexcept
 //| {
-#[must_use]
 fn getBytesNeededSafe(bit_count: usize) -> usize {
 //|     return ((bit_count + 7) >> 3);
     return (bit_count.wrapping_add(7)) >> 3;
@@ -363,7 +353,6 @@ fn setAllTrue(array: *mut u8, bit_count: usize) {
 //| /* Switch to std::popcount if project upgrades to c++20 or newer */
 //| [[nodiscard]] uint32_t doPopcount(uint8_t flags) noexcept
 //| {
-#[must_use]
 fn doPopcount(flags: u8) -> u32 {
 //|     /* If flags are ever expanded to use machine words instead of
 //|        uint8_t popcnt64 is also available */
@@ -374,7 +363,6 @@ fn doPopcount(flags: u8) -> u32 {
 //|
 //| [[nodiscard]] size_t rawCountFlags(uint8_t const* flags, size_t n) noexcept
 //| {
-#[must_use]
 fn rawCountFlags(mut flags: *const u8, n: usize) -> usize {
 //|     auto ret = size_t{};
     let mut ret: usize = 0;
@@ -407,7 +395,6 @@ fn rawCountFlags(mut flags: *const u8, n: usize) -> usize {
 //| size_t tr_bitfield::count_flags() const noexcept
 //| {
 impl tr_bitfield {
-    #[must_use]
     fn count_flags(&self) -> usize {
 //|     return rawCountFlags(std::data(flags_), std::size(flags_));
         return rawCountFlags(self.flags_.as_ptr(), self.flags_.len());
@@ -418,7 +405,6 @@ impl tr_bitfield {
 //| size_t tr_bitfield::count_flags(size_t begin, size_t end) const noexcept
 //| {
 impl tr_bitfield {
-    #[must_use]
     fn count_flags__2(&self, begin: usize, end: usize) -> usize {
 //|     auto ret = size_t{};
         let mut ret: usize = 0;
@@ -576,7 +562,6 @@ impl tr_bitfield {
 //| bool tr_bitfield::is_valid() const
 //| {
 impl tr_bitfield {
-    #[must_use]
     pub fn is_valid(&self) -> bool {
 //|     return std::empty(flags_) || true_count_ == count_flags();
         return self.flags_.is_empty() || self.true_count_ == self.count_flags();
@@ -587,7 +572,6 @@ impl tr_bitfield {
 //| std::vector<uint8_t> tr_bitfield::raw() const
 //| {
 impl tr_bitfield {
-    #[must_use]
     pub fn raw(&self) -> Vec<u8> {
 //|     /* Impossible for bit_count_ to exceed SIZE_MAX - 8 */
 //|     auto const n = getBytesNeededSafe(bit_count_);
@@ -654,7 +638,6 @@ impl tr_bitfield {
 //|     // count is zero-based, so we need to allocate nth+1 bits before setting the nth */
 //|     if (nth == SIZE_MAX)
 //|     {
-        // [gap: SIZE_MAX macro of <cstdint>, mapped to usize::MAX]
         if nth == usize::MAX {
 //|         return false;
             return false;
@@ -786,7 +769,7 @@ impl tr_bitfield {
     pub fn set_raw(&mut self, raw: *const u8, byte_count: usize) {
 //|     flags_.assign(raw, raw + byte_count);
         // SAFETY: raw points to byte_count bytes, as the caller guarantees in upstream.
-        self.flags_ = unsafe { std::slice::from_raw_parts(raw, byte_count) }.to_vec();
+        self.flags_ = unsafe { shim::slice_from_raw_parts(raw, byte_count) }.to_vec();
 //|
 //|     // ensure any excess bits at the end of the array are set to '0'.
 //|     if (byte_count == getBytesNeededSafe(bit_count_))
@@ -1153,7 +1136,6 @@ impl tr_bitfield {
 //| bool tr_bitfield::intersects(tr_bitfield const& that) const noexcept
 //| {
 impl tr_bitfield {
-    #[must_use]
     pub fn intersects(&self, that: &tr_bitfield) -> bool {
 //|     if (has_none() || that.has_none())
 //|     {

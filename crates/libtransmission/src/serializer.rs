@@ -436,7 +436,6 @@ impl<T: Converters__Dispatch + Default> Converters__Dispatch for Option<T> {
 //| template<typename T>
 //| [[nodiscard]] std::optional<T> to_value(tr_variant const& var)
 //| {
-#[must_use]
 pub fn to_value<T: Default + Converters__Dispatch>(var: &tr_variant) -> Option<T> {
 //|     if (auto ret = T{}; Converters::deserialize<T>(var, &ret))
 //|     {
@@ -457,7 +456,6 @@ return None;
 //| template<typename T>
 //| [[nodiscard]] tr_variant to_variant(T const& val)
 //| {
-#[must_use]
 pub fn to_variant<T: Converters__Dispatch>(val: &T) -> tr_variant {
 //|     return Converters::serialize<T>(val);
 return Converters::serialize::<T>(val);
@@ -627,7 +625,6 @@ fields.apply_load(tgt, map.unwrap());
 //| template<typename T, typename Fields>
 //| [[nodiscard]] tr_variant::Map save(T const& src, Fields const& fields)
 //| {
-#[must_use]
 pub fn save<T, Fields: FieldsTuple<T>>(src: &T, fields: &Fields) -> tr_variant__Map {
 //|     auto map = tr_variant::Map{ std::tuple_size_v<detail::remove_cvref_t<Fields>> };
 let mut map = tr_variant__Map::new__2(<detail::remove_cvref_t<Fields> as FieldsTuple<T>>::SIZE);
@@ -1190,7 +1187,7 @@ return true;
 for (name, log_level) in Keys.iter() {
 //|             if (log_level == *val)
 //|             {
-if (*log_level as i64) == val.unwrap() {
+if (log_level.0 as i64) == val.unwrap() {
 //|                 *tgt = log_level;
 *tgt = *log_level;
 //|                 return true;
@@ -1211,7 +1208,7 @@ return false;
 //| {
 fn from_log_level(val: &tr_log_level) -> tr_variant {
 //|     return static_cast<int64_t>(val);
-return tr_variant::new__2(*val as i64);
+return tr_variant::new__2(val.0 as i64);
 //| }
 }
 //|
@@ -1789,7 +1786,6 @@ Converters::add::<tr_diffserv_t>(Some(to_diffserv_t), Some(from_diffserv_t));
 //|             Converters::add(to_double, from_double);
 Converters::add::<f64>(Some(to_double), Some(from_double));
 //|             Converters::add(to_encryption_mode, from_encryption_mode);
-// [gap: unscoped enums are aliases of u8 (R4.23), so the converters of tr_encryption_mode, tr_log_level and tr_verify_added_mode all register for T = u8 and the last registration wins]
 Converters::add::<tr_encryption_mode>(Some(to_encryption_mode), Some(from_encryption_mode));
 //|             Converters::add(to_int64, from_int64);
 Converters::add::<i64>(Some(to_int64), Some(from_int64));
@@ -1804,7 +1800,6 @@ Converters::add::<tr_port>(Some(to_port), Some(from_port));
 //|             Converters::add(to_preallocation_mode, from_preallocation_mode);
 Converters::add::<tr_open_files__Preallocation>(Some(to_preallocation_mode), Some(from_preallocation_mode));
 //|             Converters::add(to_preferred_transport, from_preferred_transport);
-// [gap: small::max_size_vector<tr_preferred_transport, N> is Vec<u8> here, the same type as std::string, so this converter and the std::string one both register for T = Vec<u8>]
 Converters::add::<Vec<tr_preferred_transport>>(Some(to_preferred_transport), Some(from_preferred_transport));
 //|             Converters::add(to_size_t, from_size_t);
 Converters::add::<usize>(Some(to_size_t), Some(from_size_t));
@@ -1831,7 +1826,6 @@ impl Converters__Dispatch for milliseconds {}
 impl Converters__Dispatch for tr_port {}
 impl Converters__Dispatch for tr_diffserv_t {}
 impl Converters__Dispatch for tr_open_files__Preallocation {}
-// [gap: D-029 enum newtypes; each registered enum opts in like the leaf types above]
 impl Converters__Dispatch for tr_encryption_mode {}
 impl Converters__Dispatch for tr_verify_added_mode {}
 impl Converters__Dispatch for tr_preferred_transport {}

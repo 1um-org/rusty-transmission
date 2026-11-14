@@ -15,7 +15,6 @@ use crate::*;
 // [no-equivalent: #include of C++ standard library]
 //| #include <string_view>
 // [no-equivalent: #include of C++ standard library]
-use crate::shim::*;
 //|
 //| struct mime_type_suffix
 //| {

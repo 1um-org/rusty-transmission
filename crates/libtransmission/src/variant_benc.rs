@@ -547,7 +547,6 @@ pub type OutBuf = Vec<u8>;
 //|
 //| [[nodiscard]] auto sorted_entries(tr_variant::Map const& map)
 //| {
-#[must_use]
 pub fn sorted_entries(map: &tr_variant__Map) -> Vec<(&'static [u8], *const tr_variant)> {
 //|     static auto constexpr N = 32U;
     const N: u32 = 32;
@@ -726,7 +725,7 @@ impl BencWriter {
         let out_ptr: *const u8 = unsafe { format_to_n(buf.as_mut_ptr(), buf.len(), format_args!("{:.6}", val)) }.out as *const u8;
 //|         write_string({ std::data(buf), static_cast<size_t>(out_ptr - std::data(buf)) });
         // SAFETY: out_ptr and buf.as_ptr() point into the same array and the prefix between them was written above.
-        self.write_string(unsafe { std::slice::from_raw_parts(buf.as_ptr(), out_ptr.offset_from(buf.as_ptr()) as usize) });
+        self.write_string(unsafe { slice_from_raw_parts(buf.as_ptr(), out_ptr.offset_from(buf.as_ptr()) as usize) });
 //|     }
     }
 }

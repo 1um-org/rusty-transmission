@@ -19,33 +19,6 @@ use libc;
 // [no-equivalent: already imported]
 //| #include <locale>
 // [no-equivalent: #include of C++ standard library]
-// [deviation: utils.001]
-// [gap: std::locale has no rulebook mapping]
-#[derive(Clone, Debug)]
-pub struct std_locale {
-    name: Vec<u8>,
-}
-impl std_locale {
-    pub fn new(locale_name: *const c_char) -> Option<std_locale> {
-        // SAFETY: locale_name is a NUL-terminated string supplied by the caller, as in upstream.
-        let loc = unsafe { libc::newlocale(libc::LC_ALL_MASK, locale_name, std::ptr::null_mut()) };
-        if loc.is_null() {
-            return None;
-        }
-        // SAFETY: loc was just returned by newlocale and is not used again.
-        unsafe { libc::freelocale(loc); }
-        // SAFETY: as above, locale_name is NUL-terminated.
-        return Some(std_locale { name: unsafe { cstr_to_sv(locale_name) }.to_vec() });
-    }
-    pub fn global(locale: &std_locale) -> std_locale {
-        // SAFETY: setlocale(LC_ALL, NULL) returns the current locale name (a valid C string).
-        let old_name = unsafe { cstr_to_sv(libc::setlocale(libc::LC_ALL, std::ptr::null())) }.to_vec();
-        let name = c_str(&locale.name);
-        // SAFETY: name is a NUL-terminated copy that outlives the call.
-        unsafe { libc::setlocale(libc::LC_ALL, name.as_ptr()); }
-        return std_locale { name: old_name };
-    }
-}
 //| #include <memory>
 // [no-equivalent: #include of C++ standard library]
 //| #include <optional>
@@ -236,7 +209,7 @@ return key.len() <= sv.len() && sv[..key.len()] == *key;
 //| [[nodiscard]] constexpr bool tr_strv_starts_with(std::wstring_view sv, std::wstring_view key) // c++20
 //| {
 //|     return std::size(key) <= std::size(sv) && sv.substr(0, std::size(key)) == key;
-// [no-equivalent: wstring_view overload (Windows only)]
+// [no-equivalent: std::wstring_view overload; no Rust mapping, wide strings are not used on Linux]
 //| }
 //|
 //| [[nodiscard]] constexpr bool tr_strv_ends_with(std::string_view sv, std::string_view key) // c++20
@@ -318,7 +291,7 @@ return true;
 pub fn tr_strv_sep__3<'a>(sv: &mut &'a [u8], delim: u8) -> &'a [u8] {
 //|     return tr_strv_sep(sv, { &delim, 1U });
 // SAFETY: the view covers the one byte of the local `delim`, which outlives the call.
-return tr_strv_sep(sv, unsafe { std::slice::from_raw_parts(&delim as *const u8, 1) });
+return tr_strv_sep(sv, unsafe { slice_from_raw_parts(&delim as *const u8, 1) });
 //| }
 }
 //|
@@ -327,7 +300,7 @@ return tr_strv_sep(sv, unsafe { std::slice::from_raw_parts(&delim as *const u8, 
 pub fn tr_strv_sep__4<'a>(sv: &mut &'a [u8], token: &mut &'a [u8], delim: u8) -> bool {
 //|     return tr_strv_sep(sv, token, { &delim, 1U });
 // SAFETY: the view covers the one byte of the local `delim`, which outlives the call.
-return tr_strv_sep__2(sv, token, unsafe { std::slice::from_raw_parts(&delim as *const u8, 1) });
+return tr_strv_sep__2(sv, token, unsafe { slice_from_raw_parts(&delim as *const u8, 1) });
 //| }
 }
 //|
@@ -423,7 +396,6 @@ pub static current_time: Global<i64> = Global::new(|| 0);
 //|  */
 //| [[nodiscard]] static inline time_t tr_time() noexcept
 //| {
-#[must_use]
 pub fn tr_time() -> i64 {
 //|     return libtransmission::detail::tr_time::current_time;
 // SAFETY: same discipline as upstream (a counter updated by the libtransmission thread).
@@ -651,6 +623,7 @@ pub fn tr_locale_set_global__2(locale: &std_locale) -> Option<std_locale> {
 let old_locale = std_locale::global(locale);
 //|
 //|         std::cout.imbue(std::locale{});
+// [deviation: utils.019]
 // [no-equivalent: iostream imbue; Rust output does not use C++ locales]
 //|         std::cerr.imbue(std::locale{});
 // [no-equivalent: iostream imbue; Rust output does not use C++ locales]
@@ -847,7 +820,6 @@ return false;
 }
 //|
 //|     tr_logAddTrace(fmt::format("Saved '{}'", filename));
-// [deviation: utils.007]
 tr_logAddTrace!(bformat!("Saved '{}'", B(filename)));
 //|     return true;
 return true;
@@ -858,7 +830,7 @@ return true;
 //|
 //| size_t tr_strv_to_buf(std::string_view src, char* buf, size_t buflen)
 //| {
-pub fn tr_strv_to_buf(src: &[u8], buf: *mut c_char, buflen: usize) -> usize {
+pub fn tr_strv_to_buf(src: &[u8], buf: *mut u8, buflen: usize) -> usize {
 //|     size_t const len = std::size(src);
 let len: usize = src.len();
 //|
@@ -867,7 +839,7 @@ let len: usize = src.len();
 if buflen >= len {
 //|         auto const out = std::copy(std::begin(src), std::end(src), buf);
 // SAFETY: buf has room for buflen >= len bytes, as the caller guarantees.
-let out: *mut u8 = unsafe { std::ptr::copy_nonoverlapping(src.as_ptr(), buf as *mut u8, len); (buf as *mut u8).add(len) };
+let out: *mut u8 = unsafe { std::ptr::copy_nonoverlapping(src.as_ptr(), buf, len); buf.add(len) };
 //|
 //|         if (buflen > len)
 //|         {
@@ -1009,7 +981,7 @@ let first_null = sv_find(sv, &b'\0');
 if first_null != usize::MAX {
 //|         sv = { std::data(sv), first_null };
 // SAFETY: first_null < sv.len(), so the view stays inside sv.
-sv = unsafe { std::slice::from_raw_parts(sv.as_ptr(), first_null) };
+sv = unsafe { slice_from_raw_parts(sv.as_ptr(), first_null) };
 //|     }
 } }
 //|     auto out = std::string{};
@@ -1348,6 +1320,7 @@ return fmt_locale_float(x, 0).into_bytes();
 pub fn tr_strratio(ratio: f64, none: &[u8], infinity: &[u8]) -> Vec<u8> {
 //|     if ((int)ratio == TR_RATIO_NA)
 //|     {
+// [upstream-bug: UB-utils-002]
 if (ratio as i32) == (TR_RATIO_NA as i32) {
 //|         return std::string{ none };
 return none.to_vec();
@@ -1496,7 +1469,6 @@ return true;
 pub fn tr_htonll(hostlonglong: u64) -> u64 {
 //| #ifdef HAVE_HTONLL
 // [no-equivalent-block: inactive configuration (HAVE_HTONLL)]
-// [gap: unknown configuration macro HAVE_HTONLL]
 //|
 //|     return htonll(hostlonglong);
 //|
@@ -1538,7 +1510,6 @@ return unsafe { u.llx };
 pub fn tr_ntohll(netlonglong: u64) -> u64 {
 //| #ifdef HAVE_NTOHLL
 // [no-equivalent-block: inactive configuration (HAVE_NTOHLL)]
-// [gap: unknown configuration macro HAVE_NTOHLL]
 //|
 //|     return ntohll(netlonglong);
 //|
@@ -1720,7 +1691,7 @@ if unsafe { tr_net_init_mgr__instance.get() }.is_none() {
 pub struct tr_net_init_mgr;
 //|
 //| std::unique_ptr<tr_net_init_mgr> tr_net_init_mgr::instance;
-// [gap: static destructor at exit is not run for Rust statics, so curl_global_cleanup is not called at process exit]
+// [deviation: utils.018]
 static tr_net_init_mgr__instance: Global<Option<Box<tr_net_init_mgr>>> = Global::new(|| None);
 //|
 //| } // namespace tr_net_init_impl
@@ -1861,51 +1832,11 @@ let end_ch: *const u8 = unsafe { begin_ch.add(str.len()) };
 //|        based solution above. */
 //|     auto const result = std::from_chars(begin_ch, end_ch, val, base);
 // [deviation: utils.015]
-let (result_ec, result_len): (i32, usize) = {
-let n = str.len();
-let mut pos: usize = 0;
-let mut neg = false;
-if T::IS_SIGNED && pos < n && str[pos] == b'-' {
-neg = true;
-pos = pos.wrapping_add(1);
-}
-let digits_start = pos;
-let mut acc: i128 = 0;
-let mut overflow = false;
-while pos < n {
-let c = str[pos];
-let d: i32 = match c {
-b'0'..=b'9' => (c - b'0') as i32,
-b'a'..=b'z' => (c - b'a') as i32 + 10,
-b'A'..=b'Z' => (c - b'A') as i32 + 10,
-_ => 99,
-};
-if d >= base {
-break;
-}
-if !overflow {
-acc = acc * (base as i128) + (d as i128);
-if acc > (u64::MAX as i128) {
-overflow = true;
-}
-}
-pos = pos.wrapping_add(1);
-}
-if pos == digits_start {
-(libc::EINVAL, 0)
-} else {
-let v: i128 = if neg { -acc } else { acc };
-if overflow || T::from_wide(v).to_wide() != v {
-(libc::ERANGE, pos)
-} else {
-val = T::from_wide(v);
-(0, pos)
-}
-}
-};
+let result = shim::from_chars_int::<T>(str, base);
+val = result.value;
 //|     if (result.ec != std::errc{})
 //|     {
-if result_ec != 0 {
+if result.ec != shim::fast_float::Errc::Ok {
 //|         return std::nullopt;
 return None;
 //|     }
@@ -1916,7 +1847,7 @@ if let Some(remainder) = remainder {
 //|         *remainder = str;
 *remainder = str;
 //|         remainder->remove_prefix(result.ptr - std::data(str));
-*remainder = &(*remainder)[result_len..];
+*remainder = &(*remainder)[result.ptr..];
 //|     }
 }
 //|     return val;

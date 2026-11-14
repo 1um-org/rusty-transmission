@@ -78,7 +78,6 @@ impl Handler__Context {
 //|         [[nodiscard]] constexpr std::pair<long, long> tokenSpan() const
 //|         {
 impl Handler__Context {
-    #[must_use]
     pub fn tokenSpan(&self) -> (i64, i64) {
 //|             return { token_begin_ - stream_begin_, token_end_ - stream_begin_ };
         // SAFETY: token_begin_, token_end_ and stream_begin_ point into the same stream, as in upstream.
@@ -95,12 +94,11 @@ impl Handler__Context {
 //|         [[nodiscard]] constexpr auto raw() const
 //|         {
 impl Handler__Context {
-    #[must_use]
     pub fn raw(&self) -> &[u8] {
 //|             return std::string_view{ token_begin_, size_t(token_end_ - token_begin_) };
         // SAFETY: [token_begin_, token_end_) lies inside the stream that the caller keeps alive, as in upstream.
         return unsafe {
-            std::slice::from_raw_parts(
+            slice_from_raw_parts(
                 self.token_begin_ as *const u8,
                 self.token_end_.offset_from(self.token_begin_) as usize,
             )
@@ -264,7 +262,6 @@ impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
 //|     [[nodiscard]] constexpr auto key(size_t i) const
 //|     {
 impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
-    #[must_use]
     pub fn key(&self, i: usize) -> Option<&[u8]> {
 //|         return keys_[i];
         // SAFETY: the view was stored by Key() and points into the input stream, which outlives the handler, as in upstream.
@@ -276,7 +273,6 @@ impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
 //|     [[nodiscard]] constexpr auto depth() const
 //|     {
 impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
-    #[must_use]
     pub fn depth(&self) -> usize {
 //|         return depth_;
         return self.depth_;
@@ -287,7 +283,6 @@ impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
 //|     [[nodiscard]] constexpr auto currentKey() const
 //|     {
 impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
-    #[must_use]
     pub fn currentKey(&self) -> Option<&[u8]> {
 //|         return key(depth());
         return self.key(self.depth());
@@ -306,7 +301,6 @@ impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
 //|     [[nodiscard]] std::string path() const
 //|     {
 impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
-    #[must_use]
     fn path(&self) -> Vec<u8> {
 //|         auto ret = std::string{};
         let mut ret: Vec<u8> = Vec::new();
@@ -335,7 +329,6 @@ impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
 //|     [[nodiscard]] bool pathStartsWith(Args... args) const noexcept
 //|     {
 impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
-    #[must_use]
     fn pathStartsWith<Args: BasicHandler__Args>(&self, args: Args) -> bool {
 //|         auto i = 1U;
         let mut i: u32 = 1;
@@ -354,7 +347,6 @@ impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
 //|     [[nodiscard]] bool pathIs(Args... args) const noexcept
 //|     {
 impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
-    #[must_use]
     fn pathIs<Args: BasicHandler__Args>(&self, args: Args) -> bool {
 //|         auto i = 1U;
         let mut i: u32 = 1;
@@ -531,7 +523,6 @@ impl<const MaxDepth: usize> ParserStack<MaxDepth> {
 //|     [[nodiscard]] constexpr auto empty() const noexcept
 //|     {
 impl<const MaxDepth: usize> ParserStack<MaxDepth> {
-    #[must_use]
     pub fn empty(&self) -> bool {
 //|         return depth == 0;
         return self.depth == 0;
@@ -552,7 +543,6 @@ impl<const MaxDepth: usize> ParserStack<MaxDepth> {
 //|     [[nodiscard]] constexpr Node& current()
 //|     {
 impl<const MaxDepth: usize> ParserStack<MaxDepth> {
-    #[must_use]
     pub fn current(&mut self) -> &mut ParserStack__Node {
 //|         return stack[depth];
         return &mut self.stack[self.depth];
@@ -564,7 +554,6 @@ impl<const MaxDepth: usize> ParserStack<MaxDepth> {
 //|     {
 // [upstream-bug: UB-benc-001]
 impl<const MaxDepth: usize> ParserStack<MaxDepth> {
-    #[must_use]
     pub fn current__2(&self) -> &ParserStack__Node {
 //|         return stack[depth];
         return &self.stack[self.depth];
@@ -575,7 +564,6 @@ impl<const MaxDepth: usize> ParserStack<MaxDepth> {
 //|     [[nodiscard]] constexpr bool expectingDictKey() const
 //|     {
 impl<const MaxDepth: usize> ParserStack<MaxDepth> {
-    #[must_use]
     pub fn expectingDictKey(&self) -> bool {
 //|         return depth > 0 && stack[depth].parent_type == ParentType::Dict && (stack[depth].n_children_walked % 2) == 0;
         return self.depth > 0

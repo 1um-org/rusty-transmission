@@ -20,7 +20,6 @@ use crate::tr_macros::*;
 //|
 //| [[noreturn]] void tr_assert_report(std::string_view file, long line, std::string_view message);
 // [no-equivalent: declaration; definition in source section]
-// [gap: free-function declaration in a header; the standard tag names member declarations only]
 //|
 //| #define TR_ASSERT(x) ((x) ? (void)0 : tr_assert_report(__FILE__, __LINE__, #x))
 #[cfg(debug_assertions)]
@@ -89,7 +88,6 @@ macro_rules! TR_ASSERT_MSG {
 #[cfg(debug_assertions)]
 pub fn tr_assert_report(file: &[u8], line: i64, message: &[u8]) -> ! {
 //|     std::cerr << "assertion failed: " << message << " (" << file << ':' << line << ")\n";
-    // [gap: std::cerr stream output; no rule, written as fmt::print(stderr) (§5.1)]
     eprint!("assertion failed: {} ({}:{})\n", crate::shim::B(message), crate::shim::B(file), line);
 //|     abort();
     std::process::abort();

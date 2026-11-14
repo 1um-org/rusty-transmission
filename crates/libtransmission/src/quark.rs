@@ -2957,14 +2957,15 @@ const MyStatic: [&[u8]; TR_N_KEYS as usize] = [
 //|
 //| bool constexpr quarks_are_sorted()
 //| {
-fn quarks_are_sorted() -> bool {
+// [deviation: quark.001]
+const fn quarks_are_sorted() -> bool {
 //|     for (size_t i = 1; i < std::size(MyStatic); ++i)
 //|     {
     let mut i: usize = 1;
     while i < MyStatic.len() {
 //|         if (MyStatic[i - 1] >= MyStatic[i])
 //|         {
-        if MyStatic[i.wrapping_sub(1)] >= MyStatic[i] {
+        if shim::sv_ge(MyStatic[i.wrapping_sub(1)], MyStatic[i]) {
 //|             return false;
             return false;
 //|         }
@@ -2979,7 +2980,7 @@ fn quarks_are_sorted() -> bool {
 }
 //|
 //| static_assert(quarks_are_sorted(), "Predefined quarks must be sorted by their string value");
-// [no-equivalent: static_assert]
+const _: () = assert!(quarks_are_sorted(), "Predefined quarks must be sorted by their string value");
 //| static_assert(std::size(MyStatic) == TR_N_KEYS);
 const _: () = assert!(MyStatic.len() == TR_N_KEYS as usize);
 //|
@@ -3020,7 +3021,7 @@ pub fn tr_quark_lookup(key: &[u8]) -> Option<tr_quark> {
 //|     {
     {
         // SAFETY: single-threaded access to the runtime quark table, as upstream.
-        let rit: usize = unsafe { my_runtime.get() }[rbegin..rend].iter().position(|e| *e == key).map_or(rend, |p| p + rbegin);
+        let rit: usize = unsafe { my_runtime.get() }[rbegin..rend].iter().position(|e| *e == key).map_or(rend, |p| p.wrapping_add(rbegin));
         if rit != rend {
 //|         return TR_N_KEYS + std::distance(rbegin, rit);
             return Some(((TR_N_KEYS as isize) + ((rit as isize) - (rbegin as isize))) as tr_quark);
@@ -3073,6 +3074,7 @@ pub fn tr_quark_new(str: &[u8]) -> tr_quark {
 pub fn tr_quark_get_string_view(q: tr_quark) -> &'static [u8] {
 //|     return q < TR_N_KEYS ? MyStatic[q] : my_runtime[q - TR_N_KEYS];
     // SAFETY: single-threaded access to the runtime quark table; index checked by the comparison, as upstream.
+    // [upstream-bug: UB-quark-001]
     return if q < (TR_N_KEYS as usize) { MyStatic[q] } else { (unsafe { my_runtime.get() })[q.wrapping_sub(TR_N_KEYS as usize)] };
 //| }
 }
