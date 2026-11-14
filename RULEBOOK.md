@@ -2,7 +2,7 @@
 
 **Version 1.2 (2026-11-14).** 1.2 = 1.1 rules, reorganised (OWNER directive, D-050); no rule changed. Full 1.1 text: `docs/rulebook/RULEBOOK-1.1-full.md`. Change log: `docs/rulebook/history.md`.
 
-**Audience:** translators, test-translators, build-fix agents, reviewers. Follow mechanically; "exactly one mapping" means no alternative. Uncovered construct: translate as closely as possible, tag `// [gap: <what is missing>]`, carry on (a gap is not a deviation). Baseline: upstream Transmission `4.1.4` (`a6d907d9ea2313143af714d7830feb6c1b60b84c`) in read-only `upstream/`. `→ file` = detail in `docs/rulebook/file` (read it when the rule applies; it is normative).
+**Audience:** translators, test-translators, build-fix agents, reviewers. Follow mechanically; "exactly one mapping" means no alternative. Uncovered construct: translate as closely as possible, tag `// [gap: <what is missing>]`, carry on (a gap is not a deviation). Baseline: upstream Transmission `4.1.4` (`a6d907d9ea2313143af714d7830feb6c1b60b84c`) in read-only `upstream/`; "C++ example" citations are `file:line` relative to `upstream/` at that commit. Rust snippets are normative for shape and naming; they show the rules, not finished code. `→ file` = detail in `docs/rulebook/file` (read it when the rule applies; it is normative).
 
 Contents: 1 Line format/files · 2 Names · 3 Design rule · 4 Construct mappings · 5 Replaced libraries · 6 FFI · 7 unsafe · 8 DEVIATIONS · 9 Tests · 10 Worked example · 11 Shim · 12 Questions · 13 Change control
 
@@ -113,6 +113,7 @@ Append-only; block per bug `## UB-<module>-<NNN>` with fields upstream, rust (an
 ---
 
 ## 4. Construct mappings
+Every rule has one mapping and at least one upstream example. The Rust code uses the §11 shim types where named.
 
 ### R4.1 Fundamental types → classes-ctors.md
 `bool`→`bool`; `intN_t/uintN_t`→`iN/uN`; `short int unsigned`→`i16 i32 u16 u32`; LP64 `long`/`long long`→`i64`/`u64`; `size_t uintptr_t`→`usize`, `ssize_t ptrdiff_t intptr_t`→`isize`; `time_t off_t`→`i64`, `pid_t`→`i32`; `float double`→`f32 f64`, `long double`→`f64` + `// [gap: long double]`; `char`→`u8` (always; `c_char` only at FFI); `signed/unsigned char`→`i8/u8`; `std::byte`→`u8`; C string `char const*`/`char*`→`*const c_char`/`*mut c_char`; byte buffer with length→`*const u8`/`*mut u8`; `void*`→`*mut c_void`/`*const c_void`; `nullptr`→`null_mut()`/`null()`/`None`. Aliases keep names (`pub type tr_sha1_digest_t = [u8; 20];`).
