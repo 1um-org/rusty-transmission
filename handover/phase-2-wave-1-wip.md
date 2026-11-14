@@ -23,15 +23,15 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 | T04 | file | haiku/low | spawned | |
 | T05/T06 | file_posix parts 01/02 | sonnet/low | spawned | parts/ |
 | T07 | file_capacity | haiku/low | spawned | |
-| T08 | lock_file, config_dir_lock | haiku/low | spawned | |
+| T08 | lock_file, config_dir_lock | haiku/low | done f5d0da7, 9df3ecc | |
 | T09 | platform | haiku/low | spawned | |
 | T10 | tr_getopt | haiku/low | spawned | |
 | T11 | file_piece_map | haiku/low | spawned | |
 | T12/T13 | transmission.h parts 01/02 | haiku/low | T12 done 0889290 (132 re-exports); T13 running | parts/ |
-| TT01 | block_info_test, values_test, history_test, peer_msgs_test | haiku/low | spawned | |
+| TT01 | block_info_test, values_test, history_test, peer_msgs_test | haiku/low | done (8ef3b18..024c4ac) | |
 | TT02 | file_piece_map_test | haiku/low | spawned | |
 | TT03 | getopt_test, strbuf_test | haiku/low | spawned | |
-| TT04 | timer_test | haiku/low | spawned | |
+| TT04 | timer_test | haiku/low | done f7b493d (apply D-040 in build-fix LB) | |
 | TT05 | utils_test, copy_test, config_dir_lock_test | haiku/low | spawned | |
 
 ## Status (latest)
@@ -39,5 +39,8 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 
 ## Rulebook issues collected (for 1.1)
 - T12: C headers `<stddef.h>/<stdint.h>/<time.h>` have no table entry (used `use libc;` + tag); R4.23 does not state enum placement (struct at `};`, consts per enumerator).
-- D-038 DISABLED_ tests → §9.1.
+- D-038 DISABLED_ tests → §9.1. D-039 libc-missing items → shim::sys (§6.2).
+- TT01: nested typedef through alias of class template (`Speed::Units::X` → `Value__Units::<SpeedUnits>::X`); EXPECT_EQ mixed-width operands (cast actual side).
+- T08: `(void)` cast of a discarded result has no rule.
+- TT04: by-ref capture in stored std::function → D-040; evbase_unique_ptr ctor/null naming (R4.14).
 - GS1: 9 distinct class-B gaps (docs/phase2/gap-sweep.md).
