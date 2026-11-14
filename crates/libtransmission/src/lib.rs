@@ -126,11 +126,6 @@ pub mod tr_strbuf;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
-pub mod utils_ev;
-
-#[allow(clippy::deprecated_cfg_attr)]
-#[cfg_attr(rustfmt, rustfmt::skip)]
-#[macro_use]
 pub mod utils;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -152,16 +147,6 @@ pub mod variant_json;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod variant;
-
-#[allow(clippy::deprecated_cfg_attr)]
-#[cfg_attr(rustfmt, rustfmt::skip)]
-#[macro_use]
-pub mod macro_probe_a;
-
-#[allow(clippy::deprecated_cfg_attr)]
-#[cfg_attr(rustfmt, rustfmt::skip)]
-#[macro_use]
-pub mod macro_probe_b;
 
 #[path = "stubs/api_compat.rs"]
 pub mod api_compat;
@@ -196,3 +181,13 @@ pub mod transmission;
 #[cfg(test)]
 #[macro_use]
 mod tests;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod macro_probe_a;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod macro_probe_b;
