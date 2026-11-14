@@ -1,0 +1,29 @@
+[package]
+name = "libtransmission"
+version = "0.1.0"
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+description = "Rust translation of Transmission libtransmission (D-012)"
+
+[lib]
+name = "libtransmission"
+
+[dependencies]
+libc = "0.2"
+paste = "1"
+tr-crcany-sys = { path = "../tr-crcany-sys" }
+tr-curl-sys = { path = "../tr-curl-sys" }
+tr-dht-sys = { path = "../tr-dht-sys" }
+tr-libb64-sys = { path = "../tr-libb64-sys" }
+tr-libdeflate-sys = { path = "../tr-libdeflate-sys" }
+tr-libevent-sys = { path = "../tr-libevent-sys" }
+tr-libnatpmp-sys = { path = "../tr-libnatpmp-sys" }
+tr-libpsl-sys = { path = "../tr-libpsl-sys" }
+tr-libutp-sys = { path = "../tr-libutp-sys" }
+tr-miniupnpc-sys = { path = "../tr-miniupnpc-sys" }
+tr-openssl-sys = { path = "../tr-openssl-sys" }
+tr-wildmat-sys = { path = "../tr-wildmat-sys" }
+
+[lints.cargo]
+unused_dependencies = "allow"

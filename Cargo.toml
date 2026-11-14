@@ -2,7 +2,7 @@
 resolver = "2"
 members = ["crates/*", "tools/*"]
 # tools/* may hold non-Cargo tools (e.g. python); exclude them explicitly.
-exclude = ["tools/depgraph"]
+exclude = ["tools/depgraph", "tools/gen-mods", "tools/overloads", "tools/pass-compare"]
 
 [workspace.package]
 edition = "2021"

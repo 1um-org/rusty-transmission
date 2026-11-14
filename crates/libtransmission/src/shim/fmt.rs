@@ -1,0 +1,518 @@
+//! Formatting helpers replacing the fmt library (RULEBOOK 5.1, section 11).
+
+use super::cint::CInt;
+use std::ffi::CStr;
+use std::fmt::{self, Display, Write as _};
+
+/// A byte pointer (`char*` buffers are `*mut c_char`, which is `i8` or `u8` by target).
+pub trait BytePtr: Copy {
+    fn to_u8(self) -> *mut u8;
+    fn from_u8(p: *mut u8) -> Self;
+}
+impl BytePtr for *mut u8 {
+    fn to_u8(self) -> *mut u8 {
+        self
+    }
+    fn from_u8(p: *mut u8) -> Self {
+        p
+    }
+}
+impl BytePtr for *mut i8 {
+    fn to_u8(self) -> *mut u8 {
+        self as *mut u8
+    }
+    fn from_u8(p: *mut u8) -> Self {
+        p as *mut i8
+    }
+}
+
+/// The result of [`format_to_n`], as `fmt::format_to_n_result`.
+#[derive(Clone, Copy, Debug)]
+pub struct FormatToNResult<P> {
+    /// One past the last byte written (`buf + min(n, size)`).
+    pub out: P,
+    /// The length the complete output would have (may exceed `n`).
+    pub size: usize,
+}
+
+impl<P> From<FormatToNResult<P>> for usize {
+    fn from(r: FormatToNResult<P>) -> usize {
+        r.size
+    }
+}
+
+/// `fmt::format_to_n(buf, n, ...)`: writes at most `n` bytes, never a NUL.
+///
+/// # Safety
+/// `buf` is valid for writes of `n` bytes.
+pub unsafe fn format_to_n<P: BytePtr>(
+    buf: P,
+    n: usize,
+    args: fmt::Arguments<'_>,
+) -> FormatToNResult<P> {
+    let mut s = String::new();
+    s.write_fmt(args).expect("formatting failed");
+    let size = s.len();
+    let k = size.min(n);
+    let p = buf.to_u8();
+    // SAFETY: caller guarantees `n` writable bytes; `k <= n`.
+    std::ptr::copy_nonoverlapping(s.as_ptr(), p, k);
+    FormatToNResult {
+        out: P::from_u8(p.add(k)),
+        size,
+    }
+}
+
+/// `{}` on a float or double, as fmt prints it: shortest round-trip digits, exponent form
+/// (`1e+16`, `1.5e-05`) when the decimal exponent is below -4 or at least 16.
+pub fn fmt_float(x: f64) -> String {
+    if x.is_nan() {
+        return if x.is_sign_negative() { "-nan" } else { "nan" }.to_string();
+    }
+    let sign = if x.is_sign_negative() { "-" } else { "" };
+    if x.is_infinite() {
+        return format!("{sign}inf");
+    }
+    if x == 0.0 {
+        return format!("{sign}0");
+    }
+    let e = format!("{:e}", x.abs());
+    let (mant, exp) = e.split_once('e').expect("exponent");
+    let exp: i32 = exp.parse().expect("exponent value");
+    let digits: String = mant.chars().filter(|c| *c != '.').collect();
+    let n = digits.len() as i32;
+    if !(-4..16).contains(&exp) {
+        let mut s = String::from(sign);
+        s.push_str(&digits[..1]);
+        if n > 1 {
+            s.push('.');
+            s.push_str(&digits[1..]);
+        }
+        let _ = write!(s, "e{}{:02}", if exp < 0 { '-' } else { '+' }, exp.abs());
+        s
+    } else if exp >= 0 {
+        if n <= exp + 1 {
+            format!("{sign}{digits}{}", "0".repeat((exp + 1 - n) as usize))
+        } else {
+            format!(
+                "{sign}{}.{}",
+                &digits[..(exp + 1) as usize],
+                &digits[(exp + 1) as usize..]
+            )
+        }
+    } else {
+        format!("{sign}0.{}{digits}", "0".repeat((-exp - 1) as usize))
+    }
+}
+
+/// `{:#o}` / `{:#0Wo}`: alternate octal prefixes a single `0` (not Rust's `0o`); zero is `0`;
+/// `width` is the total width, zero padded (0 for none).
+pub fn fmt_alt_octal<T: CInt>(v: T, width: usize) -> String {
+    let w = v.to_wide();
+    let sign = if w < 0 { "-" } else { "" };
+    let mag = w.unsigned_abs();
+    let core = if mag == 0 {
+        "0".to_string()
+    } else {
+        format!("0{mag:o}")
+    };
+    let len = sign.len() + core.len();
+    if len >= width {
+        format!("{sign}{core}")
+    } else {
+        format!("{sign}{}{core}", "0".repeat(width - len))
+    }
+}
+
+struct Locale {
+    thousands: String,
+    decimal: String,
+    grouping: Vec<u8>,
+}
+
+fn current_locale() -> Locale {
+    // SAFETY: localeconv returns a pointer to static storage valid until the next setlocale;
+    // the strings are copied immediately.
+    unsafe {
+        let lc = libc::localeconv();
+        let get = |p: *const libc::c_char| {
+            if p.is_null() {
+                String::new()
+            } else {
+                CStr::from_ptr(p).to_string_lossy().into_owned()
+            }
+        };
+        let decimal = get((*lc).decimal_point);
+        Locale {
+            thousands: get((*lc).thousands_sep),
+            decimal: if decimal.is_empty() {
+                ".".to_string()
+            } else {
+                decimal
+            },
+            grouping: get((*lc).grouping).into_bytes(),
+        }
+    }
+}
+
+fn group_digits(digits: &str, loc: &Locale) -> String {
+    if loc.thousands.is_empty() || loc.grouping.is_empty() {
+        return digits.to_string();
+    }
+    let mut groups = loc.grouping.iter().copied();
+    let mut size = groups.next().unwrap_or(0) as usize;
+    let mut last = size;
+    let chars: Vec<char> = digits.chars().collect();
+    let mut parts: Vec<String> = Vec::new();
+    let mut end = chars.len();
+    while size != 0 && size < (libc::c_char::MAX as usize) && end > size {
+        parts.push(chars[end - size..end].iter().collect());
+        end -= size;
+        match groups.next() {
+            Some(g) => {
+                size = g as usize;
+                if size != 0 {
+                    last = size;
+                } else {
+                    size = last;
+                }
+            }
+            None => size = last,
+        }
+    }
+    parts.push(chars[..end].iter().collect());
+    parts.reverse();
+    parts.join(&loc.thousands)
+}
+
+/// `{:L}` on an integer: digits grouped per the process locale (`setlocale`/`localeconv`).
+pub fn fmt_locale_int<T: CInt>(x: T) -> String {
+    let w = x.to_wide();
+    let loc = current_locale();
+    let sign = if w < 0 { "-" } else { "" };
+    format!(
+        "{sign}{}",
+        group_digits(&w.unsigned_abs().to_string(), &loc)
+    )
+}
+
+/// `{:.<prec>Lf}`: fixed notation with the locale's grouping and decimal point.
+pub fn fmt_locale_float(x: f64, prec: usize) -> String {
+    let loc = current_locale();
+    let s = format!("{:.*}", prec, x.abs());
+    let sign = if x.is_sign_negative() && !x.is_nan() {
+        "-"
+    } else {
+        ""
+    };
+    let (int, frac) = match s.split_once('.') {
+        Some((i, f)) => (i.to_string(), Some(f.to_string())),
+        None => (s.clone(), None),
+    };
+    if !int.bytes().all(|b| b.is_ascii_digit()) {
+        return format!("{sign}{s}");
+    }
+    let mut out = format!("{sign}{}", group_digits(&int, &loc));
+    if let Some(f) = frac {
+        out.push_str(&loc.decimal);
+        out.push_str(&f);
+    }
+    out
+}
+
+fn strftime_c(fmt: &str, tm: &libc::tm) -> Vec<u8> {
+    let cfmt = match std::ffi::CString::new(fmt) {
+        Ok(c) => c,
+        Err(_) => return Vec::new(),
+    };
+    // SAFETY: newlocale/uselocale/freelocale are paired; buffers are sized and checked.
+    unsafe {
+        let loc = libc::newlocale(libc::LC_TIME_MASK, c"C".as_ptr(), std::ptr::null_mut());
+        let old = if loc.is_null() {
+            std::ptr::null_mut()
+        } else {
+            libc::uselocale(loc)
+        };
+        let mut size = 128usize;
+        let mut out = Vec::new();
+        while size <= 8192 {
+            let mut buf = vec![0u8; size];
+            let n = libc::strftime(
+                buf.as_mut_ptr() as *mut libc::c_char,
+                size,
+                cfmt.as_ptr(),
+                tm,
+            );
+            if n > 0 {
+                buf.truncate(n);
+                out = buf;
+                break;
+            }
+            size *= 4;
+        }
+        if !loc.is_null() {
+            libc::uselocale(old);
+            libc::freelocale(loc);
+        }
+        out
+    }
+}
+
+/// `{:%...}` of a `time_t` converted with `localtime` (C locale names).
+pub fn fmt_strftime(fmt: &str, t: i64) -> Vec<u8> {
+    // SAFETY: localtime_r writes only into `tm`.
+    let tm = unsafe {
+        let tt = t as libc::time_t;
+        let mut tm: libc::tm = std::mem::zeroed();
+        libc::localtime_r(&tt, &mut tm);
+        tm
+    };
+    strftime_c(fmt, &tm)
+}
+
+/// Same as [`fmt_strftime`] with `gmtime` (`fmt::gmtime`).
+pub fn fmt_strftime_gmt(fmt: &str, t: i64) -> Vec<u8> {
+    // SAFETY: gmtime_r writes only into `tm`.
+    let tm = unsafe {
+        let tt = t as libc::time_t;
+        let mut tm: libc::tm = std::mem::zeroed();
+        libc::gmtime_r(&tt, &mut tm);
+        tm
+    };
+    strftime_c(fmt, &tm)
+}
+
+struct Spec {
+    fill: char,
+    align: Option<char>,
+    width: usize,
+    precision: Option<usize>,
+}
+
+fn parse_spec(spec: &str) -> Spec {
+    let mut s = Spec {
+        fill: ' ',
+        align: None,
+        width: 0,
+        precision: None,
+    };
+    let chars: Vec<char> = spec.chars().collect();
+    let mut i = 0;
+    if chars.len() >= 2 && matches!(chars[1], '<' | '>' | '^') {
+        s.fill = chars[0];
+        s.align = Some(chars[1]);
+        i = 2;
+    } else if !chars.is_empty() && matches!(chars[0], '<' | '>' | '^') {
+        s.align = Some(chars[0]);
+        i = 1;
+    }
+    if i < chars.len() && chars[i] == '0' {
+        s.fill = '0';
+        s.align.get_or_insert('>');
+        i += 1;
+    }
+    let mut w = String::new();
+    while i < chars.len() && chars[i].is_ascii_digit() {
+        w.push(chars[i]);
+        i += 1;
+    }
+    s.width = w.parse().unwrap_or(0);
+    if i < chars.len() && chars[i] == '.' {
+        i += 1;
+        let mut p = String::new();
+        while i < chars.len() && chars[i].is_ascii_digit() {
+            p.push(chars[i]);
+            i += 1;
+        }
+        s.precision = p.parse().ok();
+    }
+    s
+}
+
+fn apply_spec(mut text: String, spec: &Spec) -> String {
+    if let Some(p) = spec.precision {
+        text = text.chars().take(p).collect();
+    }
+    let len = text.chars().count();
+    if len >= spec.width {
+        return text;
+    }
+    let pad = spec.width - len;
+    // fmt right-aligns numbers and left-aligns everything else by default.
+    let numeric = text.parse::<f64>().is_ok();
+    let align = spec.align.unwrap_or(if numeric { '>' } else { '<' });
+    let (l, r) = match align {
+        '>' => (pad, 0),
+        '^' => (pad / 2, pad - pad / 2),
+        _ => (0, pad),
+    };
+    let f = |n: usize| spec.fill.to_string().repeat(n);
+    format!("{}{}{}", f(l), text, f(r))
+}
+
+/// `fmt::format(fmt::runtime(s), fmt::arg("n", v), ...)`. Supports `{name}`, `{name:spec}`,
+/// `{}` (positional, in argument order) and `{{` / `}}`; the spec understands fill, align,
+/// `0`, width and precision (type letters are ignored). Panics on an unknown name, as fmt
+/// throws `format_error`.
+pub fn fmt_runtime(fmt: &[u8], args: &[(&str, &dyn Display)]) -> Vec<u8> {
+    let fmt = String::from_utf8_lossy(fmt);
+    let mut out = String::new();
+    let mut next_pos = 0usize;
+    let mut it = fmt.chars().peekable();
+    while let Some(c) = it.next() {
+        match c {
+            '{' if it.peek() == Some(&'{') => {
+                it.next();
+                out.push('{');
+            }
+            '}' if it.peek() == Some(&'}') => {
+                it.next();
+                out.push('}');
+            }
+            '{' => {
+                let mut field = String::new();
+                loop {
+                    match it.next() {
+                        Some('}') => break,
+                        Some(ch) => field.push(ch),
+                        None => panic!("fmt_runtime: unmatched '{{' in format string"),
+                    }
+                }
+                let (name, spec) = field.split_once(':').unwrap_or((field.as_str(), ""));
+                let arg = if name.is_empty() {
+                    let a = args
+                        .get(next_pos)
+                        .unwrap_or_else(|| panic!("fmt_runtime: argument index out of range"));
+                    next_pos += 1;
+                    a
+                } else if let Ok(i) = name.parse::<usize>() {
+                    args.get(i)
+                        .unwrap_or_else(|| panic!("fmt_runtime: argument index out of range"))
+                } else {
+                    args.iter()
+                        .find(|(n, _)| *n == name)
+                        .unwrap_or_else(|| panic!("fmt_runtime: argument not found: {name}"))
+                };
+                out.push_str(&apply_spec(arg.1.to_string(), &parse_spec(spec)));
+            }
+            '}' => panic!("fmt_runtime: unmatched '}}' in format string"),
+            _ => out.push(c),
+        }
+    }
+    out.into_bytes()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn float_forms() {
+        let cases: &[(f64, &str)] = &[
+            (0.0, "0"),
+            (-0.0, "-0"),
+            (1.0, "1"),
+            (1.5, "1.5"),
+            (0.1, "0.1"),
+            (100000.0, "100000"),
+            (1e15, "1000000000000000"),
+            (1e16, "1e+16"),
+            (1e21, "1e+21"),
+            (123456789012345680.0, "1.2345678901234568e+17"),
+            (0.0001, "0.0001"),
+            (0.00001, "1e-05"),
+            (1.5e-7, "1.5e-07"),
+            (-2.25, "-2.25"),
+            (3.14159, "3.14159"),
+            (1e100, "1e+100"),
+            (f64::INFINITY, "inf"),
+            (f64::NEG_INFINITY, "-inf"),
+            (f64::NAN, "nan"),
+        ];
+        for (x, want) in cases {
+            assert_eq!(fmt_float(*x), *want, "{x:e}");
+        }
+    }
+
+    #[test]
+    fn alt_octal() {
+        assert_eq!(fmt_alt_octal(0o755u32, 0), "0755");
+        assert_eq!(fmt_alt_octal(0o755u32, 3), "0755");
+        assert_eq!(fmt_alt_octal(0o755u32, 6), "000755");
+        assert_eq!(fmt_alt_octal(0u32, 0), "0");
+        assert_eq!(fmt_alt_octal(0o7u16, 3), "007");
+        assert_eq!(fmt_alt_octal(-1i32, 0), "-01");
+    }
+
+    #[test]
+    fn format_to_n_truncates_without_nul() {
+        let mut buf = [0xAAu8; 8];
+        // SAFETY: buf has 8 bytes.
+        let r = unsafe { format_to_n(buf.as_mut_ptr(), 4, format_args!("ab{}", 12345)) };
+        assert_eq!(r.size, 7);
+        assert_eq!(&buf[..5], b"ab12\xAA");
+        // SAFETY: both pointers derive from buf.
+        assert_eq!(unsafe { r.out.offset_from(buf.as_ptr()) }, 4);
+        let mut cbuf = [0i8; 8];
+        // SAFETY: cbuf has 8 bytes.
+        let r2 = unsafe { format_to_n(cbuf.as_mut_ptr(), 8, format_args!("xyz")) };
+        // SAFETY: r2.out points inside cbuf.
+        unsafe { *r2.out = 0 };
+        assert_eq!(cbuf[..4], [b'x' as i8, b'y' as i8, b'z' as i8, 0]);
+        assert_eq!(usize::from(r2), 3);
+    }
+
+    #[test]
+    fn runtime_named() {
+        let out = fmt_runtime(b"{a} and {b:>4} {{x}} {a:<3}|", &[("a", &"hi"), ("b", &7)]);
+        assert_eq!(out, b"hi and    7 {x} hi |");
+        assert_eq!(fmt_runtime(b"{} {}", &[("", &1), ("", &2)]), b"1 2");
+        assert_eq!(fmt_runtime(b"{n:03}", &[("n", &5)]), b"005");
+        assert_eq!(fmt_runtime(b"{s:.2}", &[("s", &"abcdef")]), b"ab");
+    }
+
+    #[test]
+    #[should_panic(expected = "argument not found")]
+    fn runtime_missing_arg_panics() {
+        fmt_runtime(b"{zz}", &[("a", &1)]);
+    }
+
+    #[test]
+    fn locale_c_has_no_grouping() {
+        assert_eq!(fmt_locale_int(1234567u32), "1234567");
+        assert_eq!(fmt_locale_int(-12i32), "-12");
+        assert_eq!(fmt_locale_float(1234.5, 2), "1234.50");
+        assert_eq!(fmt_locale_float(-0.5, 1), "-0.5");
+    }
+
+    #[test]
+    fn grouping_logic() {
+        let loc = Locale {
+            thousands: ",".into(),
+            decimal: ".".into(),
+            grouping: vec![3, 3],
+        };
+        assert_eq!(group_digits("1234567", &loc), "1,234,567");
+        assert_eq!(group_digits("123", &loc), "123");
+        assert_eq!(group_digits("1234", &loc), "1,234");
+        let indian = Locale {
+            thousands: ",".into(),
+            decimal: ".".into(),
+            grouping: vec![3, 2],
+        };
+        assert_eq!(group_digits("123456789", &indian), "12,34,56,789");
+    }
+
+    #[test]
+    fn strftime_c_locale() {
+        assert_eq!(
+            fmt_strftime_gmt("%a %b %d %T %Y", 0),
+            b"Thu Jan 01 00:00:00 1970"
+        );
+        assert_eq!(
+            fmt_strftime_gmt("%a %b %d %T %Y%n", 86400 * 365),
+            b"Fri Jan 01 00:00:00 1971\n"
+        );
+        assert!(!fmt_strftime("%Y", 0).is_empty());
+    }
+}

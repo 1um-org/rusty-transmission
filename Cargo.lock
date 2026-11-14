@@ -83,6 +83,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "daemon"
+version = "0.1.0"
+dependencies = [
+ "libtransmission",
+]
+
+[[package]]
 name = "either"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -126,6 +133,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "libtransmission"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "paste",
+ "tr-crcany-sys",
+ "tr-curl-sys",
+ "tr-dht-sys",
+ "tr-libb64-sys",
+ "tr-libdeflate-sys",
+ "tr-libevent-sys",
+ "tr-libnatpmp-sys",
+ "tr-libpsl-sys",
+ "tr-libutp-sys",
+ "tr-miniupnpc-sys",
+ "tr-openssl-sys",
+ "tr-wildmat-sys",
+]
+
+[[package]]
 name = "line-check"
 version = "0.1.0"
 
@@ -156,6 +183,12 @@ dependencies = [
  "memchr",
  "minimal-lexical",
 ]
+
+[[package]]
+name = "paste"
+version = "1.0.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
 
 [[package]]
 name = "pkg-config"
@@ -350,6 +383,13 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "utils"
+version = "0.1.0"
+dependencies = [
+ "libtransmission",
+]
 
 [[package]]
 name = "windows-link"

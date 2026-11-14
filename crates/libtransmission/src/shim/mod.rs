@@ -1,0 +1,42 @@
+//! Hand-written support code for translated code (RULEBOOK section 11). Not translated, no
+//! line format. All names are re-exported flat (`shim::Global`), except `gtest` (`shim::gtest`).
+
+pub mod cint;
+pub mod conc;
+pub mod fmt;
+pub mod global;
+pub mod gtest;
+pub mod ptr;
+pub mod small;
+pub mod strings;
+pub mod sys;
+pub mod time;
+
+// The "Libraries" group is added later by another worker and declared here:
+//   pub mod rapidjson;   // shim/rapidjson.rs
+//   pub mod fast_float;  // shim/fast_float.rs  (from_chars_f64)
+//   pub mod utf8;        // shim/utf8.rs        (utf8_replace_invalid)
+//   pub mod wide;        // shim/wide.rs        (UintWide, powm)
+// (plus the matching `pub use` lines below)
+
+pub use cint::CInt;
+pub use conc::{
+    lock_all, sleep_for, Condvar, ExclusiveGuard, Future, Lockable, Mutex, MutexGuard, Promise,
+    RecursiveGuard, RecursiveMutex, SharedGuard, SharedMutex,
+};
+pub use fmt::{
+    fmt_alt_octal, fmt_float, fmt_locale_float, fmt_locale_int, fmt_runtime, fmt_strftime,
+    fmt_strftime_gmt, format_to_n, BytePtr, FormatToNResult,
+};
+pub use global::Global;
+pub use ptr::{
+    make_shared, make_shared_esft, AssertSend, EnableSharedFromThis, SharedPtr, WeakPtr,
+};
+pub use strings::{
+    c_str, cstr_to_sv, sv_ends_with, sv_find, sv_starts_with, CStrTemp, HasCStr, SvNeedle, B,
+};
+pub use sys::{errno, set_errno};
+pub use time::{
+    duration_cast, hours, microseconds, milliseconds, minutes, nanoseconds, seconds, steady_clock,
+    system_clock, time_now, time_point, ChronoDuration, Clock,
+};
