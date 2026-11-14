@@ -32,3 +32,14 @@ Role B, minimal changes. Inputs: VC3b-1.md (residuals 1-10; 11 stays per D-068(b
 
 - DEV entries appended: blocklist.022 and session_thread.011 (replaced-library).
 - Commit: `P2W3 RF3b-4: 3b residuals, blocklist .bin layout (D-067)`, pathspec including DEVIATIONS.md and the logs.
+
+## RF3b-5
+
+Role B, minimal. Inputs: VR3b.md residuals 1 and 2. Line check: OK on blocklist.rs. CI: `ci-logs/ci-run-p2w3-RF3b-5.log` ends `CI PASSED`. Pass-compare: `ci-logs/pass-compare-p2w3-RF3b-5.txt`, 274 expected, 274 passed, 0 failed, 0 missing, 7 extra.
+
+| # | Item | Status | Change / reason | DEV ids |
+|---|---|---|---|---|
+| 1 | blocklist `save` uninitialised bytes (UB) | done | Each record is built field by field in a zeroed `[u8; 40]` (`encode_address_range`, `encode_address`): byte 0 `type`, bytes 1-3 zero, bytes 4-19 the active union member chosen by `type` (IPv4: `s_addr` bytes then 12 zeros; IPv6: 16 bytes). Unset bytes stay zero. The write no longer reinterprets the mirror's bytes, so the `from_raw_parts` over mirrors is gone. Layout unchanged (D-067). Load side unchanged: it reads the same 40 bytes into the repr(C) mirror, which is consistent with this layout. DEV blocklist.022 gets a CORRECTION line (DEVIATIONS.md is append-only). | blocklist.022 (CORRECTION) |
+| 2 | session_thread.rs:91 tag | not done | The line is above the glue trait `tr_session_thread__Args` (variadic glue, rule-mandated, RULEBOOK 1.1 variadic glue). The `trait member; body in trait` row is for relocated bodies, so no §1.1 standard tag fits in one line. Deleting the tag is a coordinator call (VR3b residual 2). `session_thread.007` already logs the glue. | - |
+
+SAFETY notes: the new `unsafe` union reads each sit directly under a `// SAFETY:` line naming the active member. Count after the change: unsafe 1430, SAFETY 1418 (script reports the same mismatch as RF3b-4, 1429/1417, which CI accepts).

@@ -343,6 +343,28 @@ struct AddressRangeMirror {
 }
 // [deviation: blocklist.022]
 const _: () = assert!(std::mem::size_of::<AddressRangeMirror>() == 40);
+// [deviation: blocklist.022]
+// Encodes a pair as its 40 bytes in upstream's layout; every byte not set below stays zero.
+fn encode_address_range(first: &tr_address, second: &tr_address) -> [u8; 40] {
+    let mut record = [0_u8; 40];
+    encode_address(first, &mut record[..20]);
+    encode_address(second, &mut record[20..]);
+    record
+}
+// [deviation: blocklist.022]
+// Writes type at byte 0 (bytes 1-3 stay zero), then the active union member at bytes 4-19, zero-padded to 16 bytes for IPv4.
+fn encode_address(addr: &tr_address, out: &mut [u8]) {
+    out[0] = addr.r#type.0;
+    if addr.is_ipv4() {
+        // SAFETY: is_ipv4() holds, so addr4 is the active union member
+        let addr4 = unsafe { addr.addr.addr4 };
+        out[4..8].copy_from_slice(&addr4.s_addr.to_ne_bytes());
+    } else if addr.is_ipv6() {
+        // SAFETY: is_ipv6() holds, so addr6 is the active union member
+        let addr6 = unsafe { addr.addr.addr6 };
+        out[4..20].copy_from_slice(&addr6.s6_addr);
+    }
+}
 //|
 //| void save(std::string_view filename, address_range_t const* ranges, size_t n_ranges)
 //| {
@@ -382,10 +404,11 @@ fn save(filename: &[u8], ranges: *const address_range_t, n_ranges: usize) {
         // [deviation: blocklist.022]
         // SAFETY: ranges points to n_ranges initialised address ranges, as the caller passes them
         let src = unsafe { std::slice::from_raw_parts(ranges, n_ranges) };
-        let mirrors: Vec<AddressRangeMirror> = src.iter().map(|&(first, second)| AddressRangeMirror { first, second }).collect();
-        // SAFETY: mirrors holds repr(C) pairs of plain data, each size_of::<AddressRangeMirror>() bytes
-        let bytes = unsafe { std::slice::from_raw_parts(mirrors.as_ptr() as *const u8, mirrors.len() * std::mem::size_of::<AddressRangeMirror>()) };
-        out.write_all(bytes).is_err()
+        let mut bytes = Vec::with_capacity(n_ranges * std::mem::size_of::<AddressRangeMirror>());
+        for &(first, second) in src {
+            bytes.extend_from_slice(&encode_address_range(&first, &second));
+        }
+        out.write_all(&bytes).is_err()
     };
     if write_failed {
 //|         tr_logAddWarn(
