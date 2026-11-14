@@ -19,14 +19,14 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 | T05 | open_files, peer_socket | haiku/low | done dda9bdd, 1 gap (277k) | |
 | T06 | peer_common, verify | haiku/low | done 8e02853, 3 gaps (189k, 34, 6.4) | |
 | T07 | port_forwarding_natpmp, port_forwarding | haiku/low | done 4ed1078, 0 gaps; port_forwarding assumes T08 upnp signatures (LD) (253k, 39, 8.4) | |
-| T08 | port_forwarding_upnp, subprocess, subprocess_posix | haiku/low | running | |
+| T08 | port_forwarding_upnp, subprocess, subprocess_posix | haiku/low | done ef7935e, 2 gaps (275k) | |
 | T09 | session_thread, tr_utp | haiku/low | done 8faa15d, 10 gaps (228k, 44, 7.8) | |
 | T10 | tr_buffer, watchdir_base, watchdir_generic | haiku/low | done 9443427, 3 gaps (268k, 46, 8.6) | |
 | T11 | watchdir, watchdir_inotify | haiku/low | done 68f6611, 0 gaps (262k, 48, 8.4) | |
 | T12 | tr_dht | haiku/low | done cd53249, 4 gaps (254k, 34, 7.6) | |
 | T13 | tr_lpd | haiku/low | done 28343b1, 8 gaps (268k) | |
 | T14 | web.h part | haiku/low | done 0174999, 0 gaps (179k, 25, 3.5) | parts/web.h.01.rs.part |
-| T15 | web.cc part | sonnet/low | running | parts/web.cc.01.rs.part |
+| T15 | web.cc part | sonnet/low | done 8c95cfc, 6 gaps, DEV web.001-020, UB-web-001/002 (238k); COORD reassembled src/web.rs d9ec9f8 (line-check OK, 1082 lines), parts deleted | |
 | TT01 | buffer_test, web_test | haiku/low | done 8c6509c: 3/30, 3/1 (127k, 35, 3.1) | |
 | TT02 | dht_test | haiku/low | running | |
 | TT03 | ip_cache_test, watchdir_test | haiku/low | done 4a5de65: ip_cache 5 tests (globalSourceIPv6 is a reference SKIP; pass-list 4), watchdir 4 TEST_P/6 cases (139k, 28, 3.1) | |
@@ -40,7 +40,7 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 ## Interruption (API usage limit)
 All in-flight workers were killed by the 5-hour usage limit: T03, T04, T05, T08, T13, T15, TT02, TT05, R01–R10 (status 'running'/'interrupted' above means: check disk). S1 (haiku) establishes on-disk/committed state → scratchpad S1/state.md; then resume (SendMessage to the same agent, context intact) or re-dispatch only incomplete tasks. From now on: at most ~6 workers in parallel; update this file before each batch.
 S1 result (scratchpad S1/state.md): T05 files + notes staged, done; T13 tr_lpd staged, near done; T04 ip_cache.rs exists (no logs/notes); T08 upnp + subprocess.rs exist, subprocess_posix.rs missing; T03 nothing in repo; TT05 both files exist; T15 web.cc part, TT02 dht_test: nothing; no review reports. Empty stray tests/serializer_tests 2.rs deleted. D-061.
-Batch 1 (resumed via SendMessage, same agents): T05, T13, T04, T08, T03, TT05. Batch 2 running (resumed): T08, T15, TT02, R01, R02, R03, R04. Batch 3 next: R05–R10 (resume, as slots free).
+Batch 1 (resumed via SendMessage, same agents): T05, T13, T04, T08, T03, TT05. All translations done except TT02 (resumed, running). Running: TT02, R01–R05 (resumed), BFA (layer LA, new agent). Next: R06–R10 (resume as slots free); then reviews of cache/inout, ip_cache, open_files/peer_socket, upnp/subprocess, tr_lpd, web, dht_test, subprocess_test; BFB after BFA.
 
 ## Notes for build-fix
 - DEV lines of one worker were swept into another worker's commit several times (T07/T10/T11, T12 index-only commit): harmless; check at evidence that DEVIATIONS.md has no duplicate/missing ids.
