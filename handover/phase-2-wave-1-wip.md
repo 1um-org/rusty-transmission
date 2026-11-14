@@ -35,7 +35,7 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 | OV1 | fix tools/overloads (definition matching by types; template overloads), regenerate OVERLOADS.tsv | haiku/low | done 97dd560 (file: tr_sys_dir_get_files plain name; tr_sys_path_remove__2 template) | |
 | TT05 | utils_test, copy_test, config_dir_lock_test | haiku/low | done 1edc76d, 72ab69b, ed2cbbf | |
 | BF0 | build-fix L0 | haiku/low | done 03f42ea: CI PASSED, 18/18 (haiku build-fix trial succeeded) | ci-logs/ci-run-p2w1-L0.log |
-| BFA | build-fix LA | sonnet/low | running | ci-logs/ci-run-p2w1-LA.log |
+| BFA | build-fix LA | haiku/low (L0 trial succeeded; escalate to sonnet on failure) | running | ci-logs/ci-run-p2w1-LA.log |
 | R01–R11 | reviews (R01 file+lock+cdl; R02/R03 file_posix halves; R04 file_capacity+platform; R05 getopt+small headers; R06/R07 transmission.h halves; R08 block_info+fpm+timers; R09–R11 tests) | haiku/low | running | docs/phase2/w1-reviews/Rnn.md |
 
 ## Status (latest)
@@ -58,5 +58,14 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 - T11 (and T02): R4.8 `Foo{}` aggregate vs implicit `new()` → 1.1 clarification: when the class has `new()`, `Foo{}` is `Foo::new()`. R4.15 missing: equal_range, distance, max_element, vector::assign(n,x), set::reserve; generic nested struct Default glue.
 - T01: std::function called from a const member (observable emit; dev observable.006 &mut self); std::min_element; destructor placement wording (R4.7 vs R4.3); CMake template lines (#cmakedefine).
 - TT05: tr_strbuf Arg impl uses `*const u8` where R4.1 says `*const c_char`; second libc header include tag; `<cmath>`; `= {}` default string_view at call sites (`sv!("")`); TR_RATIO_NA typed i8 in transmission.rs (check vs `#define` int).
+- R06 (transmission.h 1-776: reject on 1 rule-violation, 0 wrong-behaviour): `};` of an anonymous enum with no Rust: untagged. COORD ruling for 1.1: `{`/`};` lines of an enum or anonymous enum are structural lines (no tag) → finding moot; `already imported` → standard tag `[no-equivalent: C header; libc already imported]`. R4.13 for pointer params in fn-pointer aliases → 1.1: same R4.13 table as parameters (raw unless a row applies; `Option<&mut tr_error>` allowed as for function parameters).
+- R10 (fpm_test, timer_test: reject; 0 wrong-behaviour; assertions 48/48, 39/39; 26 rule-violations: D-040 not applied (Rc<Cell>, added params), ~19 R4.18 unwrapped unsigned ops). Ruling for 1.1: D-040 also applies to non-stored `[&]` lambdas whose borrows conflict in Rust.
+- R11 (utils/copy reject, cdl_test sign-off; asserts 114/114, 5/5, 16/16): 1 wrong-behaviour (utils_test.rs:146 char overload vs "g"sv), 4 rule-violations. std::os::raw vs std::ffi c_char spelling (same type; 1.1 uses std::ffi).
+- R01 (file reject, lock_file sign-off, cdl reject; 0 wrong-behaviour): tr_sys_dir_get_files__2 → plain (OV1); `operator_basic_string_view` (Phase 1 tr_strbuf.rs:534, 12 sites) violates R4.21 → rename to `operator_string_view` in review-fix. for(;;), Drop placement, `(void)expr` → 1.1.
+- R09 (strbuf_test, getopt_test reject; 4 others sign-off; asserts all equal): 'block_info_test not in mod.rs' is expected (layer B), not a finding. getopt_test.rs:84/87 raw read past array if EXPECT_LT fails: same as upstream (index UB in upstream test on failure) → review-fix: SAFETY note states it holds when the preceding expectation holds, as upstream; log UB-getopt_test-001 (translated faithfully).
+- R07 (transmission.h 777-1649 reject; 0 wrong-behaviour; 4 rule-violations): missing imports (tr_error, c_char, c_void: D-044 → LB build-fix); new()/Default for tr_webseed_view, tr_peer_stat, tr_stat only if upstream default-constructs them (LB/review-fix decides from upstream uses).
+- R03 (file_posix 599-1188 reject; 0 wrong-behaviour; 7 rule incl. compile breaks fixed by BFA; unlogged upstream bug file-posix.cc:933-935 switch default falls through to fcntl → log in review-fix). §1.3 should state shim import form (`use crate::shim::*;`).
+- R02 (file_posix 1-598 reject; 0 wrong-behaviour): S_ISREG/S_ISDIR inline → shim::sys (D-039); find_last_(not_)of gap tags; suspected upstream bugs at file-posix.cc:397-400/474 to log; config-macros.md wrong on USE_COPY_FILE_RANGE/USE_SENDFILE64 (file defines them itself) → fix doc.
+- R04 (file_capacity, platform reject): QCMD missing (D-039, BFA); §11 needs a shim::sys group; config-macros.md: add BUILD_MAC_CLIENT (undefined).
 - TT02: std::iota / std::fill on vectors missing from R4.15; [&] lambdas → D-040.
 - GS1: 9 distinct class-B gaps (docs/phase2/gap-sweep.md).
