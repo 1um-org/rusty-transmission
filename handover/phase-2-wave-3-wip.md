@@ -28,10 +28,14 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 | T14 | web.h part | haiku/low | done 0174999, 0 gaps (179k, 25, 3.5) | parts/web.h.01.rs.part |
 | T15 | web.cc part | sonnet/low | done 8c95cfc, 6 gaps, DEV web.001-020, UB-web-001/002 (238k); COORD reassembled src/web.rs d9ec9f8 (line-check OK, 1082 lines), parts deleted | |
 | TT01 | buffer_test, web_test | haiku/low | done 8c6509c: 3/30, 3/1 (127k, 35, 3.1) | |
-| TT02 | dht_test | haiku/low | running | |
+| TT02 | dht_test | haiku/low | done 2434525: 12/36; claims shim::copy_n missing (it exists, shim/iter.rs) (251k) | |
 | TT03 | ip_cache_test, watchdir_test | haiku/low | done 4a5de65: ip_cache 5 tests (globalSourceIPv6 is a reference SKIP; pass-list 4), watchdir 4 TEST_P/6 cases (139k, 28, 3.1) | |
 | TT04 | serializer_tests | haiku/low | done 9a5eb9f+2773d95: 15/69; used VecDeque for std::list against strings-containers.md:48 (LinkedList) → fix in BFA (160k, 27, 4.2) | |
 | TT05 | subprocess_test(+program) | haiku/low | done 12a9410: 6 TEST_P, 49 asserts, 11 gaps (161k) | |
+| R01 | bandwidth | haiku/low | done ec83c11: reject 2/3/5 (thread_local urbg shared; mutable band_ via &self) | R01.md |
+| R03 | peer_common, verify | haiku/low | done 715dc2d: peer_common sign-off 0/2/3; verify reject 2/6/4 (shared &mut across detached thread, raw reborrow aliasing, missing DEV) | R03.md |
+| R04 | natpmp, port_forwarding | haiku/low | done fb1eae3 (stored by COORD): both reject 0/4/4 total; rulebook A-D | R04.md |
+| R05 | session_thread, tr_utp | haiku/low | done 05bef18: session_thread reject 1/8/3 (work_queue_event_ never event_new'd); tr_utp sign-off 0/0/1 | R05.md |
 | R01..R10 | reviews: R01 bandwidth, R02 blocklist, R03 peer_common+verify, R04 natpmp+port_forwarding, R05 session_thread+tr_utp, R06 tr_buffer+watchdir_base+generic, R07 watchdir+inotify, R08 tr_dht, R09 buffer/web/ip_cache tests, R10 watchdir/serializer tests | haiku/low | interrupted | docs/phase2/w3-reviews/Rxx.md |
 
 ## Status (latest)
@@ -40,7 +44,7 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 ## Interruption (API usage limit)
 All in-flight workers were killed by the 5-hour usage limit: T03, T04, T05, T08, T13, T15, TT02, TT05, R01–R10 (status 'running'/'interrupted' above means: check disk). S1 (haiku) establishes on-disk/committed state → scratchpad S1/state.md; then resume (SendMessage to the same agent, context intact) or re-dispatch only incomplete tasks. From now on: at most ~6 workers in parallel; update this file before each batch.
 S1 result (scratchpad S1/state.md): T05 files + notes staged, done; T13 tr_lpd staged, near done; T04 ip_cache.rs exists (no logs/notes); T08 upnp + subprocess.rs exist, subprocess_posix.rs missing; T03 nothing in repo; TT05 both files exist; T15 web.cc part, TT02 dht_test: nothing; no review reports. Empty stray tests/serializer_tests 2.rs deleted. D-061.
-Batch 1 (resumed via SendMessage, same agents): T05, T13, T04, T08, T03, TT05. All translations done except TT02 (resumed, running). Running: TT02, R01–R05 (resumed), BFA (layer LA, new agent). Next: R06–R10 (resume as slots free); then reviews of cache/inout, ip_cache, open_files/peer_socket, upnp/subprocess, tr_lpd, web, dht_test, subprocess_test; BFB after BFA.
+Batch 1 (resumed via SendMessage, same agents): T05, T13, T04, T08, T03, TT05. All translations done except TT02 (resumed, running). Running: BFA, R02, R06, R07, R08, R09, R10 (resumed). Next: then reviews of cache/inout, ip_cache, open_files/peer_socket, upnp/subprocess, tr_lpd, web, dht_test, subprocess_test; BFB after BFA.
 
 ## Notes for build-fix
 - DEV lines of one worker were swept into another worker's commit several times (T07/T10/T11, T12 index-only commit): harmless; check at evidence that DEVIATIONS.md has no duplicate/missing ids.
