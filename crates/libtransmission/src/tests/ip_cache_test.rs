@@ -1,0 +1,577 @@
+use crate::*;
+//@ upstream: tests/libtransmission/ip-cache-test.cc
+//| // This file Copyright © Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #include <array>
+// [no-equivalent: #include of C++ standard library]
+//| #include <chrono>
+// [no-equivalent: #include of C++ standard library]
+//| #include <cstddef> // size_t
+// [no-equivalent: #include of C++ standard library]
+//| #include <functional>
+// [no-equivalent: #include of C++ standard library]
+//| #include <memory>
+// [no-equivalent: #include of C++ standard library]
+//| #include <optional>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string_view>
+// [no-equivalent: #include of C++ standard library]
+//| #include <utility>
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #include <libtransmission/ip-cache.h>
+use crate::ip_cache::*;
+//| #include <libtransmission/net.h>
+use crate::net::*;
+//| #include <libtransmission/timer.h>
+use crate::timer::*;
+//| #include <libtransmission/web.h>
+use crate::web::*;
+//|
+//| #include "test-fixtures.h"
+use super::test_fixtures::*;
+// [gap: names used from gtest and the C++ std headers above come from the shim]
+use crate::shim::gtest::*;
+use crate::shim::*;
+//|
+//| using namespace std::literals;
+// [no-equivalent: using-directive]
+//|
+//| class IPCacheTest : public ::libtransmission::test::TransmissionTest
+//| {
+//| protected:
+// [no-equivalent: access specifier]
+//|     class MockTimerMaker final : public libtransmission::TimerMaker
+//|     {
+//|     public:
+//|         [[nodiscard]] std::unique_ptr<libtransmission::Timer> create() override
+//|         {
+impl IPCacheTest__MockTimerMaker {
+    pub fn create(&mut self) -> Option<Box<dyn Timer>> {
+//|             return std::make_unique<MockTimer>();
+        return Some(Box::new(IPCacheTest__MockTimer));
+//|         }
+    }
+}
+//|     };
+pub struct IPCacheTest__MockTimerMaker;
+impl TimerMaker for IPCacheTest__MockTimerMaker {
+    fn create(&mut self) -> Option<Box<dyn Timer>> {
+        IPCacheTest__MockTimerMaker::create(self)
+    }
+}
+//|
+//|     class MockTimer final : public libtransmission::Timer
+//|     {
+//|         void stop() override
+//|         {
+impl IPCacheTest__MockTimer {
+    pub fn stop(&mut self) {
+//|         }
+    }
+}
+//|
+//|         void set_callback(std::function<void()> /* callback */) override
+//|         {
+    pub fn set_callback(&mut self, _callback: Box<dyn FnMut()>) {
+//|         }
+    }
+//|
+//|         void set_repeating(bool /* is_repeating */ = true) override
+//|         {
+    pub fn set_repeating(&mut self, _is_repeating: bool) {
+//|         }
+    }
+//|
+//|         void set_interval(std::chrono::milliseconds /* msec */) override
+//|         {
+    pub fn set_interval(&mut self, _msec: milliseconds) {
+//|         }
+    }
+//|
+//|         void start() override
+//|         {
+    pub fn start(&mut self) {
+//|         }
+    }
+//|
+//|         [[nodiscard]] std::chrono::milliseconds interval() const noexcept override
+//|         {
+    pub fn interval(&self) -> milliseconds {
+//|             return {};
+        return milliseconds::default();
+//|         }
+    }
+//|
+//|         [[nodiscard]] bool is_repeating() const noexcept override
+//|         {
+    pub fn is_repeating(&self) -> bool {
+//|             return {};
+        return false;
+//|         }
+    }
+//|     };
+}
+pub struct IPCacheTest__MockTimer;
+impl Timer for IPCacheTest__MockTimer {
+    fn stop(&mut self) {
+        IPCacheTest__MockTimer::stop(self)
+    }
+    fn set_callback(&mut self, callback: Box<dyn FnMut()>) {
+        IPCacheTest__MockTimer::set_callback(self, callback)
+    }
+    fn set_repeating(&mut self, is_repeating: bool) {
+        IPCacheTest__MockTimer::set_repeating(self, is_repeating)
+    }
+    fn set_interval(&mut self, msec: milliseconds) {
+        IPCacheTest__MockTimer::set_interval(self, msec)
+    }
+    fn start(&mut self) {
+        IPCacheTest__MockTimer::start(self)
+    }
+    fn interval(&self) -> milliseconds {
+        IPCacheTest__MockTimer::interval(self)
+    }
+    fn is_repeating(&self) -> bool {
+        IPCacheTest__MockTimer::is_repeating(self)
+    }
+}
+//|
+//|     class MockMediator : public tr_ip_cache::Mediator
+//|     {
+//|     public:
+//|         [[nodiscard]] libtransmission::TimerMaker& timer_maker() override
+//|         {
+impl IPCacheTest__MockMediator {
+    pub fn timer_maker(&mut self) -> &mut dyn TimerMaker {
+//|             return timer_maker_;
+        return &mut self.timer_maker_;
+//|         }
+    }
+}
+//|
+//|     private:
+// [no-equivalent: access specifier]
+//|         MockTimerMaker timer_maker_;
+//|     };
+pub struct IPCacheTest__MockMediator {
+    timer_maker_: IPCacheTest__MockTimerMaker,
+}
+impl tr_ip_cache__Mediator for IPCacheTest__MockMediator {
+    fn timer_maker(&mut self) -> &mut dyn TimerMaker {
+        IPCacheTest__MockMediator::timer_maker(self)
+    }
+}
+//|
+//|     void TearDown() override
+//|     {
+impl IPCacheTest {
+    pub fn TearDown(&mut self) {
+//|         if (ip_cache_)
+//|         {
+        if self.ip_cache_.is_some() {
+//|             ip_cache_->try_shutdown();
+            self.ip_cache_.as_ref().unwrap().try_shutdown();
+//|         }
+        }
+//|         ::testing::Test::TearDown();
+        self.base.TearDown();
+//|     }
+    }
+}
+//|
+//|     // To be created within the test body
+//|     std::shared_ptr<tr_ip_cache> ip_cache_;
+// [no-equivalent: field; see struct IPCacheTest below]
+//| };
+pub struct IPCacheTest {
+    pub base: TransmissionTest,
+    pub ip_cache_: Option<shim::SharedPtr<tr_ip_cache>>,
+}
+impl Fixture for IPCacheTest {
+    fn __new() -> Self {
+        IPCacheTest { base: TransmissionTest, ip_cache_: None }
+    }
+    fn SetUpTestSuite() {
+        TransmissionTest::SetUpTestSuite()
+    }
+    fn TearDown(&mut self) {
+        IPCacheTest::TearDown(self)
+    }
+}
+//|
+//| TEST_F(IPCacheTest, bindAddr)
+//| {
+TEST_F!(IPCacheTest, bindAddr, |this| {
+//|     static constexpr auto AddrTests = std::array{
+//|         std::array<std::pair<std::string_view, std::string_view>, 4>{ {
+//|             { "8.8.8.8"sv, "8.8.8.8"sv },
+//|             { "192.168.133.133"sv, "192.168.133.133"sv },
+//|             { "2001:1890:1112:1::20"sv, "0.0.0.0"sv },
+//|             { "asdasd"sv, "0.0.0.0"sv },
+//|         } } /* IPv4 */,
+//|         std::array<std::pair<std::string_view, std::string_view>, 4>{ {
+//|             { "fd12:3456:789a:1::1"sv, "fd12:3456:789a:1::1"sv },
+//|             { "192.168.133.133"sv, "::"sv },
+//|             { "2001:1890:1112:1::20"sv, "2001:1890:1112:1::20"sv },
+//|             { "asdasd"sv, "::"sv },
+//|         } } /* IPv6 */
+//|     };
+    const AddrTests: [[(&[u8], &[u8]); 4]; 2] = [
+        [
+            (sv!("8.8.8.8"), sv!("8.8.8.8")),
+            (sv!("192.168.133.133"), sv!("192.168.133.133")),
+            (sv!("2001:1890:1112:1::20"), sv!("0.0.0.0")),
+            (sv!("asdasd"), sv!("0.0.0.0")),
+        ],
+        [
+            (sv!("fd12:3456:789a:1::1"), sv!("fd12:3456:789a:1::1")),
+            (sv!("192.168.133.133"), sv!("::")),
+            (sv!("2001:1890:1112:1::20"), sv!("2001:1890:1112:1::20")),
+            (sv!("asdasd"), sv!("::")),
+        ],
+    ];
+//|     static_assert(TR_AF_INET == 0);
+    const _: () = assert!(TR_AF_INET.0 == 0);
+//|     static_assert(TR_AF_INET6 == 1);
+    const _: () = assert!(TR_AF_INET6.0 == 1);
+//|     static_assert(NUM_TR_AF_INET_TYPES == 2);
+    const _: () = assert!(NUM_TR_AF_INET_TYPES == 2);
+//|
+//|     struct LocalMockMediator final : public MockMediator
+//|     {
+//|         [[nodiscard]] std::string_view settings_bind_addr(tr_address_type type) override
+//|         {
+    struct LocalMockMediator {
+        base: IPCacheTest__MockMediator,
+        j_: usize,
+    }
+    impl LocalMockMediator {
+        pub fn settings_bind_addr(&mut self, type_: tr_address_type) -> &[u8] {
+//|             return AddrTests[type][j_].first;
+            return AddrTests[type_.0 as usize][self.j_].0;
+//|         }
+        }
+//|
+//|         std::size_t j_{};
+//|     };
+    }
+    impl tr_ip_cache__Mediator for LocalMockMediator {
+        fn settings_bind_addr(&mut self, type_: tr_address_type) -> &[u8] {
+            LocalMockMediator::settings_bind_addr(self, type_)
+        }
+        fn timer_maker(&mut self) -> &mut dyn TimerMaker {
+            self.base.timer_maker()
+        }
+    }
+//|
+//|     auto mediator = LocalMockMediator{};
+    let mut mediator = LocalMockMediator { base: IPCacheTest__MockMediator { timer_maker_: IPCacheTest__MockTimerMaker }, j_: 0 };
+//|     ip_cache_ = tr_ip_cache::create(mediator);
+    this.ip_cache_ = Some(tr_ip_cache::create(&mut mediator));
+//|
+//|     for (std::size_t i = 0; i < NUM_TR_AF_INET_TYPES; ++i)
+//|     {
+    {
+        let mut i: usize = 0;
+        while i < NUM_TR_AF_INET_TYPES as usize {
+//|         mediator.j_ = 0;
+            mediator.j_ = 0;
+//|         for (std::size_t& j = mediator.j_; j < std::size(AddrTests[i]); ++j)
+//|         {
+            {
+                while mediator.j_ < std::size(&AddrTests[i]) {
+//|             auto const addr = ip_cache_->bind_addr(static_cast<tr_address_type>(i));
+                    let addr = this.ip_cache_.as_ref().unwrap().bind_addr(tr_address_type(i as u8));
+//|             EXPECT_EQ(addr.display_name(), AddrTests[i][j].second);
+                    EXPECT_EQ!(addr.display_name(), AddrTests[i][mediator.j_].1); // [gap: display_name return type vs byte slice]
+//|         }
+                    mediator.j_ += 1;
+                }
+            }
+//|     }
+            i += 1;
+        }
+    }
+//| }
+});
+//|
+//| TEST_F(IPCacheTest, setGlobalAddr)
+//| {
+TEST_F!(IPCacheTest, setGlobalAddr, |this| {
+//|     static auto constexpr AddrStr = std::array{
+//|         "8.8.8.8"sv, "192.168.133.133"sv, "172.16.241.133"sv, "2001:1890:1112:1::20"sv, "fd12:3456:789a:1::1"sv,
+//|     };
+    const AddrStr: [&[u8]; 5] = [
+        sv!("8.8.8.8"), sv!("192.168.133.133"), sv!("172.16.241.133"), sv!("2001:1890:1112:1::20"), sv!("fd12:3456:789a:1::1"),
+    ];
+//|     static auto constexpr AddrTests = std::array{ true, false, false, true, true };
+    const AddrTests: [bool; 5] = [true, false, false, true, true];
+//|     static_assert(TR_AF_INET == 0);
+    const _: () = assert!(TR_AF_INET.0 == 0);
+//|     static_assert(TR_AF_INET6 == 1);
+    const _: () = assert!(TR_AF_INET6.0 == 1);
+//|     static_assert(NUM_TR_AF_INET_TYPES == 2);
+    const _: () = assert!(NUM_TR_AF_INET_TYPES == 2);
+//|     static_assert(std::size(AddrStr) == std::size(AddrTests));
+    const _: () = assert!(AddrStr.len() == AddrTests.len());
+//|
+//|     auto mediator = MockMediator{};
+    let mut mediator = IPCacheTest__MockMediator { timer_maker_: IPCacheTest__MockTimerMaker };
+//|     ip_cache_ = tr_ip_cache::create(mediator);
+    this.ip_cache_ = Some(tr_ip_cache::create(&mut mediator));
+//|
+//|     for (std::size_t i = 0; i < std::size(AddrStr); ++i)
+//|     {
+    for i in 0..AddrStr.len() {
+//|         auto const addr = tr_address::from_string(AddrStr[i]);
+        let addr = tr_address::from_string(AddrStr[i]);
+//|         ASSERT_TRUE(addr.has_value());
+        ASSERT_TRUE!(addr.is_some());
+//|         EXPECT_EQ(ip_cache_->set_global_addr(*addr), AddrTests[i]) << AddrStr[i];
+        let addr = addr.unwrap();
+        EXPECT_EQ!(this.ip_cache_.as_ref().unwrap().set_global_addr(&addr), AddrTests[i]; AddrStr[i]);
+//|         if (auto const val = ip_cache_->global_addr(addr->type); val && AddrTests[i])
+//|         {
+        let val = this.ip_cache_.as_ref().unwrap().global_addr(addr.r#type);
+        if val.is_some() && AddrTests[i] {
+//|             EXPECT_EQ(val->display_name(), AddrStr[i]);
+            EXPECT_EQ!(val.as_ref().unwrap().display_name(), AddrStr[i]); // [gap: display_name return type vs byte slice]
+//|         }
+        }
+//|     }
+    }
+//| }
+});
+//|
+//| TEST_F(IPCacheTest, globalSourceIPv4)
+//| {
+TEST_F!(IPCacheTest, globalSourceIPv4, |this| {
+//|     struct LocalMockMediator final : public MockMediator
+//|     {
+//|         [[nodiscard]] std::string_view settings_bind_addr(tr_address_type /* type */) override
+//|         {
+    struct LocalMockMediator {
+        base: IPCacheTest__MockMediator,
+    }
+    impl LocalMockMediator {
+        pub fn settings_bind_addr(&mut self, _type: tr_address_type) -> &[u8] {
+//|             return "0.0.0.0"sv;
+            return sv!("0.0.0.0");
+//|         }
+        }
+//|     };
+    }
+    impl tr_ip_cache__Mediator for LocalMockMediator {
+        fn settings_bind_addr(&mut self, type_: tr_address_type) -> &[u8] {
+            LocalMockMediator::settings_bind_addr(self, type_)
+        }
+        fn timer_maker(&mut self) -> &mut dyn TimerMaker {
+            self.base.timer_maker()
+        }
+    }
+//|     auto mediator = LocalMockMediator{};
+    let mut mediator = LocalMockMediator { base: IPCacheTest__MockMediator { timer_maker_: IPCacheTest__MockTimerMaker } };
+//|     ip_cache_ = tr_ip_cache::create(mediator);
+    this.ip_cache_ = Some(tr_ip_cache::create(&mut mediator));
+//|
+//|     ip_cache_->update_source_addr(TR_AF_INET);
+    this.ip_cache_.as_ref().unwrap().update_source_addr(TR_AF_INET);
+//|     auto const addr = ip_cache_->source_addr(TR_AF_INET);
+    let addr = this.ip_cache_.as_ref().unwrap().source_addr(TR_AF_INET);
+//|     if (!addr)
+//|     {
+    if addr.is_none() {
+//|         GTEST_SKIP() << "globalSourceIPv4 did not return an address, either:\n"
+//|                      << "1. globalSourceIPv4 is broken\n"
+//|                      << "2. Your system does not support IPv4\n"
+//|                      << "3. You don't have an IPv4 address to your interface";
+        GTEST_SKIP!(; "globalSourceIPv4 did not return an address, either:\n", "1. globalSourceIPv4 is broken\n", "2. Your system does not support IPv4\n", "3. You don't have an IPv4 address to your interface");
+//|     }
+    }
+//|     EXPECT_TRUE(addr->is_ipv4());
+    EXPECT_TRUE!(addr.as_ref().unwrap().is_ipv4());
+//| }
+});
+//|
+//| TEST_F(IPCacheTest, globalSourceIPv6)
+//| {
+TEST_F!(IPCacheTest, globalSourceIPv6, |this| {
+//|     struct LocalMockMediator final : public MockMediator
+//|     {
+//|         [[nodiscard]] std::string_view settings_bind_addr(tr_address_type /* type */) override
+//|         {
+    struct LocalMockMediator {
+        base: IPCacheTest__MockMediator,
+    }
+    impl LocalMockMediator {
+        pub fn settings_bind_addr(&mut self, _type: tr_address_type) -> &[u8] {
+//|             return "::"sv;
+            return sv!("::");
+//|         }
+        }
+//|     };
+    }
+    impl tr_ip_cache__Mediator for LocalMockMediator {
+        fn settings_bind_addr(&mut self, type_: tr_address_type) -> &[u8] {
+            LocalMockMediator::settings_bind_addr(self, type_)
+        }
+        fn timer_maker(&mut self) -> &mut dyn TimerMaker {
+            self.base.timer_maker()
+        }
+    }
+//|     auto mediator = LocalMockMediator{};
+    let mut mediator = LocalMockMediator { base: IPCacheTest__MockMediator { timer_maker_: IPCacheTest__MockTimerMaker } };
+//|     ip_cache_ = tr_ip_cache::create(mediator);
+    this.ip_cache_ = Some(tr_ip_cache::create(&mut mediator));
+//|
+//|     ip_cache_->update_source_addr(TR_AF_INET6);
+    this.ip_cache_.as_ref().unwrap().update_source_addr(TR_AF_INET6);
+//|     auto const addr = ip_cache_->source_addr(TR_AF_INET6);
+    let addr = this.ip_cache_.as_ref().unwrap().source_addr(TR_AF_INET6);
+//|     if (!addr)
+//|     {
+    if addr.is_none() {
+//|         GTEST_SKIP() << "globalSourceIPv6 did not return an address, either:\n"
+//|                      << "1. globalSourceIPv6 is broken\n"
+//|                      << "2. Your system does not support IPv6\n"
+//|                      << "3. You don't have an IPv6 address to your interface";
+        GTEST_SKIP!(; "globalSourceIPv6 did not return an address, either:\n", "1. globalSourceIPv6 is broken\n", "2. Your system does not support IPv6\n", "3. You don't have an IPv6 address to your interface");
+//|     }
+    }
+//|     EXPECT_TRUE(addr->is_ipv6());
+    EXPECT_TRUE!(addr.as_ref().unwrap().is_ipv6());
+//| }
+});
+//|
+//| TEST_F(IPCacheTest, onResponseIPQuery)
+//| {
+TEST_F!(IPCacheTest, onResponseIPQuery, |this| {
+//|     static auto constexpr AddrStr = std::array{
+//|         "8.8.8.8"sv,      "192.168.133.133"sv,      "172.16.241.133"sv, "2001:1890:1112:1::20"sv, "fd12:3456:789a:1::1"sv,
+//|         "91.121.74.28"sv, "2001:1890:1112:1::20"sv,
+//|     };
+    const AddrStr: [&[u8]; 7] = [
+        sv!("8.8.8.8"), sv!("192.168.133.133"), sv!("172.16.241.133"), sv!("2001:1890:1112:1::20"), sv!("fd12:3456:789a:1::1"),
+        sv!("91.121.74.28"), sv!("2001:1890:1112:1::20"),
+    ];
+//|     static auto constexpr AddrTests = std::array{
+//|         std::array{ true, false, false, false, false, true, false /* IPv4 */ },
+//|         std::array{ false, false, false, true, true, false, true /* IPv6 */ },
+//|     };
+    const AddrTests: [[bool; 7]; 2] = [
+        [true, false, false, false, false, true, false], // IPv4
+        [false, false, false, true, true, false, true], // IPv6
+    ];
+//|     static_assert(TR_AF_INET == 0);
+    const _: () = assert!(TR_AF_INET.0 == 0);
+//|     static_assert(TR_AF_INET6 == 1);
+    const _: () = assert!(TR_AF_INET6.0 == 1);
+//|     static_assert(NUM_TR_AF_INET_TYPES == 2);
+    const _: () = assert!(NUM_TR_AF_INET_TYPES == 2);
+//|     static_assert(std::size(AddrStr) == std::size(AddrTests[TR_AF_INET]));
+    const _: () = assert!(AddrStr.len() == AddrTests[0].len());
+//|     static_assert(std::size(AddrStr) == std::size(AddrTests[TR_AF_INET6]));
+    const _: () = assert!(AddrStr.len() == AddrTests[1].len());
+//|
+//|     struct LocalMockMediator final : public MockMediator
+//|     {
+//|         void fetch(tr_web::FetchOptions&& options) override // NOLINT(cppcoreguidelines-rvalue-reference-param-not-moved)
+//|         {
+    struct LocalMockMediator {
+        base: IPCacheTest__MockMediator,
+        address_type: usize,
+        http_code: i64,
+        k_: usize,
+    }
+    impl LocalMockMediator {
+        pub fn fetch(&mut self, mut options: tr_web__FetchOptions) {
+//|             auto response = tr_web::FetchResponse{
+//|                 http_code, std::string{ AddrStr[k_] }, std::string{}, true, false, options.done_func_user_data,
+//|             };
+            let mut response = tr_web__FetchResponse {
+                // [gap: aggregate init of FetchResponse; field names per web.h translation]
+                status: self.http_code,
+                body: AddrStr[self.k_].to_vec(),
+                error: Vec::new(),
+                did_connect: true,
+                did_timeout: false,
+                user_data: options.done_func_user_data,
+            };
+//|             options.done_func(response);
+            (options.done_func.as_mut().unwrap())(&mut response);
+//|         }
+        }
+//|
+//|         std::size_t address_type{};
+//|         long http_code{};
+//|         std::size_t k_{};
+//|     };
+    }
+    impl tr_ip_cache__Mediator for LocalMockMediator {
+        fn fetch(&mut self, options: tr_web__FetchOptions) {
+            LocalMockMediator::fetch(self, options)
+        }
+        fn timer_maker(&mut self) -> &mut dyn TimerMaker {
+            self.base.timer_maker()
+        }
+    }
+//|
+//|     auto mediator = LocalMockMediator{};
+    let mut mediator = LocalMockMediator { base: IPCacheTest__MockMediator { timer_maker_: IPCacheTest__MockTimerMaker }, address_type: 0, http_code: 0, k_: 0 };
+//|     ip_cache_ = tr_ip_cache::create(mediator);
+    this.ip_cache_ = Some(tr_ip_cache::create(&mut mediator));
+//|
+//|     mediator.address_type = 0;
+    mediator.address_type = 0;
+//|     for (std::size_t& i = mediator.address_type; i < NUM_TR_AF_INET_TYPES; ++i)
+//|     {
+    while mediator.address_type < NUM_TR_AF_INET_TYPES as usize {
+        let i = mediator.address_type;
+//|         // https://developer.mozilla.org/en-US/docs/Web/HTTP/Status
+//|         mediator.http_code = 100;
+        mediator.http_code = 100;
+//|         for (long& j = mediator.http_code; j <= 599; ++j)
+//|         {
+        while mediator.http_code <= 599 {
+            let j = mediator.http_code;
+//|             mediator.k_ = 0;
+            mediator.k_ = 0;
+//|             for (std::size_t& k = mediator.k_; k < std::size(AddrStr); ++k)
+//|             {
+            while mediator.k_ < AddrStr.len() {
+                let k = mediator.k_;
+//|                 auto const type = static_cast<tr_address_type>(i);
+                let type_ = tr_address_type(i as u8);
+//|
+//|                 ip_cache_->update_global_addr(type);
+                this.ip_cache_.as_ref().unwrap().update_global_addr(type_);
+//|
+//|                 auto const global_addr = ip_cache_->global_addr(type);
+                let global_addr = this.ip_cache_.as_ref().unwrap().global_addr(type_);
+//|                 EXPECT_EQ(!!global_addr, j == 200 /* HTTP_OK */ && AddrTests[i][k])
+//|                     << "i = " << i << ", j = "sv << j << ", addr = "sv << AddrStr[k];
+                EXPECT_EQ!(global_addr.is_some(), j == 200 /* HTTP_OK */ && AddrTests[i][k]; "i = ", i, ", j = ", j, ", addr = ", B(AddrStr[k]));
+//|                 if (global_addr)
+//|                 {
+                if global_addr.is_some() {
+//|                     EXPECT_EQ(global_addr->display_name(), AddrStr[k]);
+                    EXPECT_EQ!(global_addr.as_ref().unwrap().display_name(), AddrStr[k]); // [gap: display_name return type vs byte slice]
+//|                 }
+                }
+//|             }
+                mediator.k_ += 1;
+            }
+//|         }
+            mediator.http_code += 1;
+        }
+//|     }
+        mediator.address_type += 1;
+    }
+//| }
+});
