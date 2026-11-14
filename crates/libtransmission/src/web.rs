@@ -1,3 +1,321 @@
+use crate::*;
+//@ upstream: libtransmission/web.h
+//| // This file Copyright © Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #pragma once
+// [no-equivalent: include guard]
+//|
+//| #include <chrono>
+// [no-equivalent: #include of C++ standard library]
+use crate::shim::*;
+use std::ffi::c_void;
+//| #include <cstddef> // size_t
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <cstdint> // uint64_t
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <ctime> // time_t
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <functional>
+// [no-equivalent: #include of C++ standard library]
+//| #include <memory>
+// [no-equivalent: #include of C++ standard library]
+//| #include <optional>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string_view>
+// [no-equivalent: #include of C++ standard library]
+//| #include <utility>
+// [no-equivalent: #include of C++ standard library]
+//|
+//| class tr_web
+//| {
+//| public:
+// [no-equivalent: access specifier]
+//|     // The response struct passed to the user's FetchDoneFunc callback
+//|     // when a fetch() finishes.
+//|     struct FetchResponse
+//|     {
+//|         long status = 0; // http server response, e.g. 200
+// [no-equivalent: field; see struct tr_web__FetchResponse below]
+//|         std::string body;
+// [no-equivalent: field; see struct tr_web__FetchResponse below]
+//|         std::string primary_ip;
+// [no-equivalent: field; see struct tr_web__FetchResponse below]
+//|         bool did_connect = false;
+// [no-equivalent: field; see struct tr_web__FetchResponse below]
+//|         bool did_timeout = false;
+// [no-equivalent: field; see struct tr_web__FetchResponse below]
+//|         void* user_data = nullptr;
+// [no-equivalent: field; see struct tr_web__FetchResponse below]
+//|     };
+#[repr(C)]
+#[derive(Clone, Debug)]
+pub struct tr_web__FetchResponse {
+    pub status: i64,
+    pub body: Vec<u8>,
+    pub primary_ip: Vec<u8>,
+    pub did_connect: bool,
+    pub did_timeout: bool,
+    pub user_data: *mut c_void,
+}
+impl tr_web__FetchResponse {
+    pub fn new() -> Self {
+        Self { status: 0, body: Vec::new(), primary_ip: Vec::new(), did_connect: false, did_timeout: false, user_data: std::ptr::null_mut() }
+    }
+}
+impl Default for tr_web__FetchResponse {
+    fn default() -> Self { Self::new() }
+}
+//|
+//|     // Callback to invoke when fetch() is done
+//|     using FetchDoneFunc = std::function<void(FetchResponse const&)>;
+pub type tr_web__FetchDoneFunc = Box<dyn FnMut(&tr_web__FetchResponse)>;
+//|
+//|     class FetchOptions
+//|     {
+//|     public:
+// [no-equivalent: access specifier]
+//|         enum class IPProtocol : uint8_t
+//|         {
+//|             ANY,
+impl tr_web__FetchOptions__IPProtocol {
+    pub const ANY: tr_web__FetchOptions__IPProtocol = tr_web__FetchOptions__IPProtocol(0);
+}
+//|             V4,
+impl tr_web__FetchOptions__IPProtocol {
+    pub const V4: tr_web__FetchOptions__IPProtocol = tr_web__FetchOptions__IPProtocol(tr_web__FetchOptions__IPProtocol::ANY.0 + 1);
+}
+//|             V6,
+impl tr_web__FetchOptions__IPProtocol {
+    pub const V6: tr_web__FetchOptions__IPProtocol = tr_web__FetchOptions__IPProtocol(tr_web__FetchOptions__IPProtocol::V4.0 + 1);
+}
+//|         };
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct tr_web__FetchOptions__IPProtocol(pub u8);
+//|
+//|         FetchOptions(
+//|             std::string_view url_in,
+//|             FetchDoneFunc&& done_func_in,
+//|             void* done_func_user_data_in,
+//|             std::chrono::seconds timeout_secs_in = DefaultTimeoutSecs)
+//|             : url{ url_in }
+//|             , done_func{ std::move(done_func_in) }
+//|             , done_func_user_data{ done_func_user_data_in }
+//|             , timeout_secs{ timeout_secs_in }
+//|         {
+impl tr_web__FetchOptions {
+    pub fn new(url_in: &[u8], done_func_in: tr_web__FetchDoneFunc, done_func_user_data_in: *mut c_void, timeout_secs_in: seconds) -> Self {
+        let mut this = Self { url: url_in.to_vec(), done_func: Some(done_func_in), done_func_user_data: done_func_user_data_in, cookies: None, range: None, speed_limit_tag: None, sndbuf: None, rcvbuf: None, timeout_secs: timeout_secs_in, on_data_received: None, ip_proto: tr_web__FetchOptions__IPProtocol::ANY };
+//|         }
+        this
+    }
+}
+//|
+//|         // the URL to fetch
+//|         std::string url;
+// [no-equivalent: field; see struct tr_web__FetchOptions below]
+//|
+//|         // Callback to invoke with a FetchResponse when done
+//|         FetchDoneFunc done_func = nullptr;
+// [no-equivalent: field; see struct tr_web__FetchOptions below]
+//|         void* done_func_user_data = nullptr;
+// [no-equivalent: field; see struct tr_web__FetchOptions below]
+//|
+//|         // If you need to set multiple cookies, set them all using a single
+//|         // option concatenated like this: "name1=content1; name2=content2;"
+//|         std::optional<std::string> cookies;
+// [no-equivalent: field; see struct tr_web__FetchOptions below]
+//|
+//|         // If set, bytes [range->first...range->second] are requested.
+//|         // https://developer.mozilla.org/en-US/docs/Web/HTTP/Range_requests
+//|         std::optional<std::pair<uint64_t, uint64_t>> range;
+// [no-equivalent: field; see struct tr_web__FetchOptions below]
+//|
+//|         // Tag used by tr_web::Mediator to limit some transfers' bandwidth
+//|         std::optional<int> speed_limit_tag;
+// [no-equivalent: field; see struct tr_web__FetchOptions below]
+//|
+//|         // Optionally set the underlying sockets' send/receive buffers' size.
+//|         // Can be used to conserve resources for scrapes and announces, where
+//|         // the payload is known to be small.
+//|         std::optional<int> sndbuf;
+// [no-equivalent: field; see struct tr_web__FetchOptions below]
+//|         std::optional<int> rcvbuf;
+// [no-equivalent: field; see struct tr_web__FetchOptions below]
+//|
+//|         // Maximum time to wait before timeout
+//|         std::chrono::seconds timeout_secs = DefaultTimeoutSecs;
+// [no-equivalent: field; see struct tr_web__FetchOptions below]
+//|
+//|         // Called periodically by the web internals when data is received.
+//|         // Used by webseeds to report to tr_bandwidth for data xfer stats
+//|         std::function<void(size_t /*n_bytes*/)> on_data_received;
+// [no-equivalent: field; see struct tr_web__FetchOptions below]
+//|
+//|         // IP protocol to use when making the request
+//|         IPProtocol ip_proto = IPProtocol::ANY;
+// [no-equivalent: field; see struct tr_web__FetchOptions below]
+//|
+//|         static auto constexpr DefaultTimeoutSecs = std::chrono::seconds{ 120 };
+impl tr_web__FetchOptions {
+    pub const DefaultTimeoutSecs: seconds = seconds(120);
+}
+//|     };
+#[repr(C)]
+pub struct tr_web__FetchOptions {
+    pub url: Vec<u8>,
+    pub done_func: Option<tr_web__FetchDoneFunc>,
+    pub done_func_user_data: *mut c_void,
+    pub cookies: Option<Vec<u8>>,
+    pub range: Option<(u64, u64)>,
+    pub speed_limit_tag: Option<i32>,
+    pub sndbuf: Option<i32>,
+    pub rcvbuf: Option<i32>,
+    pub timeout_secs: seconds,
+    pub on_data_received: Option<Box<dyn FnMut(usize)>>,
+    pub ip_proto: tr_web__FetchOptions__IPProtocol,
+}
+//|
+//|     void fetch(FetchOptions&& options);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     // Notify tr_web that it's going to be destroyed soon.
+//|     // New fetch() tasks will be rejected, but already-running tasks
+//|     // are left alone so that they can finish.
+//|     void startShutdown(std::chrono::milliseconds /*deadline*/);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] bool is_idle() const noexcept;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     // If you want to give running tasks a chance to finish, call closeSoon()
+//|     // before destroying the tr_web object. Deleting the object will cancel
+//|     // all of its tasks.
+//|     ~tr_web();
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     tr_web(tr_web const&) = delete;
+// [no-equivalent: deleted special member]
+//|     tr_web(tr_web&&) = delete;
+// [no-equivalent: deleted special member]
+//|     tr_web& operator=(tr_web const&) = delete;
+// [no-equivalent: deleted special member]
+//|     tr_web& operator=(tr_web&&) = delete;
+// [no-equivalent: deleted special member]
+//|
+//|     /**
+//|      * Mediates between `tr_web` and its clients.
+//|      *
+//|      * NB: Note that `tr_web` calls all these methods from its own thread.
+//|      * Overridden methods should take care to be threadsafe.
+//|      */
+//|     class Mediator
+//|     {
+pub trait tr_web__Mediator {
+//|     public:
+// [no-equivalent: access specifier]
+//|         virtual ~Mediator() = default;
+// [no-equivalent: destructor is implicit]
+//|
+//|         // Return the location of the cookie file, or nullopt to not use one
+//|         [[nodiscard]] virtual std::optional<std::string> cookieFile() const
+//|         {
+    fn cookieFile(&self) -> Option<Vec<u8>> {
+//|             return std::nullopt;
+        return None;
+//|         }
+    }
+//|
+//|         // Return IPv4 user public address string, or nullopt to not use one
+//|         [[nodiscard]] virtual std::optional<std::string> bind_address_V4() const
+//|         {
+    fn bind_address_V4(&self) -> Option<Vec<u8>> {
+//|             return std::nullopt;
+        return None;
+//|         }
+    }
+//|
+//|         // Return IPv6 user public address string, or nullopt to not use one
+//|         [[nodiscard]] virtual std::optional<std::string> bind_address_V6() const
+//|         {
+    fn bind_address_V6(&self) -> Option<Vec<u8>> {
+//|             return std::nullopt;
+        return None;
+//|         }
+    }
+//|
+//|         // Return the preferred user aagent, or nullopt to not use one
+//|         [[nodiscard]] virtual std::optional<std::string_view> userAgent() const
+//|         {
+    fn userAgent(&self) -> Option<&[u8]> {
+//|             return std::nullopt;
+        return None;
+//|         }
+    }
+//|
+//|         // Return the number of bytes that should be allowed. See tr_bandwidth::clamp()
+//|         [[nodiscard]] virtual size_t clamp([[maybe_unused]] int bandwidth_tag, size_t byte_count) const
+//|         {
+    fn clamp(&self, bandwidth_tag: i32, byte_count: usize) -> usize {
+//|             return byte_count;
+        return byte_count;
+//|         }
+    }
+//|
+//|         // Return the preferred proxy url
+//|         [[nodiscard]] virtual std::optional<std::string> proxyUrl() const
+//|         {
+    fn proxyUrl(&self) -> Option<Vec<u8>> {
+//|             return std::nullopt;
+        return None;
+//|         }
+    }
+//|
+//|         // Invoke the user-provided fetch callback
+//|         virtual void run(FetchDoneFunc&& func, FetchResponse&& response) const
+//|         {
+    fn run(&self, mut func: tr_web__FetchDoneFunc, response: tr_web__FetchResponse) {
+//|             func(response);
+        func(&response);
+//|         }
+    }
+//|
+//|         [[nodiscard]] virtual time_t now() const
+//|         {
+    fn now(&self) -> i64 {
+//|             return time(nullptr);
+        return shim::time_now();
+//|         }
+    }
+//|     };
+}
+//|
+//|     // Note that tr_web does no management of the `mediator` reference.
+//|     // The caller must ensure `mediator` is valid for tr_web's lifespan.
+//|     [[nodiscard]] static std::unique_ptr<tr_web> create(Mediator& mediator);
+// [no-equivalent: declaration; definition in source section]
+//|
+//| private:
+// [no-equivalent: access specifier]
+//|     class Impl;
+// [no-equivalent: forward declaration]
+//|     std::unique_ptr<Impl> const impl_;
+// [no-equivalent: field; see struct tr_web below]
+//|     explicit tr_web(Mediator& mediator);
+// [no-equivalent: declaration; definition in source section]
+//| };
+#[repr(C)]
+pub struct tr_web {
+    impl_: Option<Box<tr_web__Impl>>,
+}
+//|
+//| void tr_sessionFetch(struct tr_session* session, tr_web::FetchOptions&& options);
+pub use crate::session::tr_sessionFetch;
 //@ upstream: libtransmission/web.cc
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
