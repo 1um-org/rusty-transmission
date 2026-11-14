@@ -39,3 +39,26 @@ Reviewer: VR3c (role R). Scope: `crates/libtransmission/src/{bandwidth,peer_comm
 - Blocking: 0 open for bandwidth.rs, peer_common.rs, peer_socket.rs, inout.rs. verify.rs has 1 major (residual 1), which blocks its sign-off.
 - cache.rs: 1 major, Miri-deferred, does not block.
 - Minor/cosmetic: 3 (verify.rs:611-612, UPSTREAM_BUGS.md:603, and the verify.rs:550 reason in residual 1 folded into the major).
+
+## VR3c-2
+
+Scope: `crates/libtransmission/src/verify.rs` at 5a1fef4 (RF3c-4), against the VR3c major and the UPSTREAM_BUGS.md:603 minor. Read-only except this section. Cargo not run.
+
+Checks:
+- Worker heap-pinned: `tr_verify_worker::new()` returns `*mut` via `Box::into_raw` (`verify.rs:81-93`), as `web.rs:647`. Closed.
+- Destructor: `unsafe fn destructor(this)` (`verify.rs:636`) waits for the thread, then `Box::from_raw` (`verify.rs:661`). Closed as to reclamation. No caller exists yet (grep of `crates/`: only the definition and the web.rs destructor), so the Box is not reclaimed until an owner is added.
+- No `&mut` to the worker on two threads: `add`/`remove`/`destructor` take `*mut`, and the thread takes `*mut`. Open, see residuals 1 and 2.
+- SAFETY directly above each unsafe: awk scan of verify.rs finds none missing; `count-unsafe.sh` total `unsafe=1465 SAFETY=1453` as in ci-run-p2w3-RF3c-4.log. Closed.
+- DEV verify.005: present once (`DEVIATIONS.md:556`); `grep -oE '^DEV [^ ]+' DEVIATIONS.md | sort | uniq -d` returns nothing. Closed.
+- Set-rebuild gap reason: recorded in the gap tag (`verify.rs:608`) and in DEV verify.004. Closed (VR3c minor).
+- No `//|` or `//@` original line changed: `git show 5a1fef4 -- verify.rs | grep '^-//'` returns nothing; `line-check --upstream upstream verify.rs` OK. Closed.
+- UPSTREAM_BUGS.md:603: "(minor severity)" moved to `- severity: minor`. Closed.
+- CI: `ci-logs/ci-run-p2w3-RF3c-4.log` ends `CI PASSED`; `ci-logs/pass-compare-p2w3-RF3c-4.txt` reports `TOTAL 274 274 0 0 7`. Closed.
+
+Verdict: **reject** (verify.rs). The RF3c-4 pinning fix is correct, but two data races remain on the worker's fields between the detached thread and the owner. Both are in the 3c scope and need a fix before sign-off.
+
+## Residuals (`file:line — rule — what — severity`)
+
+1. `crates/libtransmission/src/verify.rs:654` — §7 / R4.13 / no unsynchronised shared access — `destructor` polls `(*this).verify_thread_id_.is_some()` without `verify_mutex_`, while the thread writes it under the lock at `verify.rs:517`. This is a non-atomic data race (UB in Rust), not just an upstream pattern. Fix: take the lock inside each poll iteration, or make the flag an atomic. — **major**
+2. `crates/libtransmission/src/verify.rs:532` — §7 / R4.13 — the thread takes `&mut` to `current_node_`'s mediator field with no lock, while `remove()` reads `current_node_` under `verify_mutex_` at `verify.rs:591`. This is an aliasing violation and a race on the field. The raw pointer is only taken after the lock scope closes. Fix: derive the mediator pointer inside the locked block (around `verify.rs:500-520`) and reuse it, so no unlocked `&mut` to the field is formed. — **major**
+3. `crates/libtransmission/src/verify.rs:81, 636` — §3 / no owner — `new()` and `destructor()` have no callers in the crate, so the pinning is untested in use and the Box is never reclaimed. Acceptable for now, but record in the gap/DEV entry that the owner is pending (Phase 3 caller). — **minor**
