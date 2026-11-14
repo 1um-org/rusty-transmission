@@ -511,13 +511,16 @@ return self.blocks_.len();
 //| int Cache::read_block(tr_torrent const& tor, tr_block_info::Location const& loc, size_t len, uint8_t* setme)
 //| {
 impl Cache {
-pub fn read_block(&mut self, tor: &tr_torrent, loc: &tr_block_info__Location, len: usize, setme: *mut u8) -> i32 {
+// [deviation: cache.005]
+// SAFETY: this points to a live Cache; no whole-object &mut is held across the tail call tr_ioRead.
+pub unsafe fn read_block(this: *mut Cache, tor: &tr_torrent, loc: &tr_block_info__Location, len: usize, setme: *mut u8) -> i32 {
 //|     if (auto const iter = get_block(tor, loc); iter != std::end(blocks_))
 //|     {
-{ let iter: usize = self.get_block(tor, loc); if iter != self.blocks_.len() {
+// SAFETY: this is live (see the function note); the borrow ends with the call.
+{ let iter: usize = unsafe { (*this).get_block(tor, loc) }; if iter != unsafe { (*this).blocks_.len() } {
 //|         std::copy_n(std::begin(*iter->buf), len, setme);
 // SAFETY: setme has room for len bytes, as upstream read_block requires.
-let _ = unsafe { shim::copy_n(&self.blocks_[iter].buf.as_deref().unwrap()[..], len, setme) };
+let _ = unsafe { shim::copy_n(&(&(*this).blocks_)[iter].buf.as_deref().unwrap()[..], len, setme) };
 //|         return {};
 return 0;
 //|     }

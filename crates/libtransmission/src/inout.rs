@@ -381,13 +381,12 @@ let tr_file_piece_map__file_offset_t { index: mut file_index, offset: mut file_o
 // SAFETY: tor.session is the session that owns this torrent, as upstream.
 let session: *mut tr_session = tor.session;
 //|     auto& open_files = session.openFiles();
-// [deviation: inout.003]
-// [deviation: inout.004]
-// SAFETY: session is the live session that owns this torrent; the table pointer is taken once and then only used through raw pointers.
-let open_files: *mut tr_open_files = unsafe { (*session).openFiles() as *mut tr_open_files };
 //|     while (buflen != 0U && !error)
 //|     {
 while buflen != 0 && !error.operator_bool() {
+// [deviation: inout.006]
+// SAFETY: session is the live session that owns this torrent; the table pointer is re-derived each pass because add_file_created takes a whole-session &mut that invalidates a pointer kept from an earlier pass.
+let open_files: *mut tr_open_files = unsafe { (*session).openFiles() as *mut tr_open_files };
 //|         auto const bytes_this_pass = std::min(buflen, tor.file_size(file_index) - file_offset);
 let bytes_this_pass: u64 = std::cmp::min(buflen, tor.file_size(file_index).wrapping_sub(file_offset));
 //|         read_or_write_bytes(session, open_files, tor, writable, file_index, file_offset, buf, bytes_this_pass, error);
@@ -424,7 +423,6 @@ let mut sha = tr_sha1::new();
 let mut buffer: [u8; tr_block_info::BlockSize as usize] = [0; tr_block_info::BlockSize as usize];
 //|
 //|     auto& cache = tor.session->cache;
-// SAFETY: tor.session is the session that owns this torrent, as upstream.
 // [deviation: inout.005]
 // SAFETY: tor.session is the session that owns this torrent, as upstream; the cache slot is re-borrowed per block and never held across tr_ioRead.
 let cache = unsafe { &raw mut (*tor.session).cache };
@@ -445,8 +443,9 @@ let block_loc = tor.block_loc(block);
 let block_len: u32 = tor.block_size(block);
 //|         if (auto const success = cache->read_block(tor, block_loc, block_len, std::data(buffer)) == 0; !success)
 //|         {
-// SAFETY: cache is the session's cache slot, live for this call; the &mut lasts for this one call.
-{ let success = unsafe { (*cache).as_deref_mut().unwrap().read_block(tor, &block_loc, block_len as usize, buffer.as_mut_ptr()) } == 0; if !success {
+// [deviation: cache.005]
+// SAFETY: cache is the session's cache slot, live for this call; only a raw Cache pointer is passed on, so no &mut is held across tr_ioRead.
+{ let success = unsafe { crate::cache::Cache::read_block((*cache).as_deref_mut().unwrap() as *mut crate::cache::Cache, tor, &block_loc, block_len as usize, buffer.as_mut_ptr()) } == 0; if !success {
 //|             return {};
 return None;
 //|         }

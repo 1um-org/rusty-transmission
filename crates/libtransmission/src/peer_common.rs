@@ -613,7 +613,7 @@ impl Default for tr_swarm_stats {
 }
 //|
 //| tr_swarm_stats tr_swarmGetStats(tr_swarm const* swarm);
-pub use crate::peer_mgr::tr_swarmGetStats;
+// [no-equivalent: free function; definition in peer-mgr.cc]
 //|
 //| // ---
 //|

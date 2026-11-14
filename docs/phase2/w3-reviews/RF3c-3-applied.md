@@ -1,0 +1,17 @@
+# RF3c-3: residuals of VC3c-2 and VC3c-1
+
+VC3c-2:
+- inout.rs open_files reused after add_file_created: done. The pointer is re-derived from the session each loop pass (DEV inout.006).
+- cache.rs read_block `&mut self` across tr_ioRead: done. It is now `unsafe fn read_block(this: *mut Cache, ...)`; inout.rs passes a raw pointer (DEV cache.005). Miri (§12) still the final check.
+- verify.rs self_ptr from `&mut self`: done. `add` and `remove` are unsafe fns taking `*mut tr_verify_worker`; the thread pointer comes from the caller (DEV verify.004). No Box leak is possible without an owner, so the worker must be pinned by the caller. This also covers item 4.
+- verify.rs unlocked mediator SAFETY text (item 5): done (wording in the SAFETY line). Tag/SAFETY order (item 6): done. Stale SAFETY line in inout.rs (item 7): done.
+- verify.rs set rebuild (item 8, suggestion): not done; kept as a documented gap.
+- UPSTREAM_BUGS.md UB-inout-001 wording: done ("stale contents").
+
+VC3c-1:
+- peer_socket.rs tag/SAFETY order: done.
+- bandwidth.rs trailing tag: done; DEV bandwidth.001 line is now 958.
+- peer_common.rs `pub use`: done, replaced by a `[no-equivalent: free function; ...]` tag (the re-export had no users).
+
+DEV ids new: cache.005, inout.006, verify.004.
+Evidence: ci-logs/ci-run-p2w3-RF3c-3.log ends CI PASSED; ci-logs/pass-compare-p2w3-RF3c-3.txt 274/274.
