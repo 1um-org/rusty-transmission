@@ -1,0 +1,567 @@
+use crate::*;
+//@ upstream: tests/libtransmission/utils-test.cc
+//| // This file Copyright (C) 2013-2022 Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #include <array>
+// [no-equivalent: #include of C++ standard library]
+//| #include <cmath> // sqrt()
+// [no-equivalent: #include of C++ standard library]
+//| #include <cstdlib> // setenv(), unsetenv()
+use libc;
+//| #include <cstring>
+// [no-equivalent: already imported]
+//| #include <iostream>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string_view>
+// [no-equivalent: #include of C++ standard library]
+//| #include <utility>
+// [no-equivalent: #include of C++ standard library]
+//| #include <vector>
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #ifdef _WIN32
+// [no-equivalent-block: out-of-scope platform]
+//| #include <windows.h>
+//| #define setenv(key, value, unused) SetEnvironmentVariableA(key, value)
+//| #define unsetenv(key) SetEnvironmentVariableA(key, nullptr)
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//| #include <fmt/format.h>
+// [no-equivalent: replaced library fmt]
+//|
+//| #include <libtransmission/transmission.h>
+use crate::transmission::*;
+//|
+//| #include <libtransmission/crypto-utils.h> // tr_rand_int()
+use crate::crypto_utils::*;
+//| #include <libtransmission/error.h>
+use crate::error::*;
+//| #include <libtransmission/file.h>
+use crate::file::*;
+//| #include <libtransmission/tr-strbuf.h>
+use crate::tr_strbuf::*;
+//| #include <libtransmission/utils.h>
+use crate::utils::*;
+//|
+//| #include "gtest/gtest.h"
+// [no-equivalent: replaced library googletest]
+//| #include "test-fixtures.h"
+use super::test_fixtures::*;
+//|
+//| using UtilsTest = ::libtransmission::test::TransmissionTest;
+pub type UtilsTest = TransmissionTest;
+//| using namespace std::literals;
+// [no-equivalent: using-directive]
+//|
+//| TEST_F(UtilsTest, trStrvContains)
+//| {
+TEST_F!(UtilsTest, trStrvContains, |this| {
+//|     EXPECT_FALSE(tr_strv_contains("a test is this"sv, "TEST"sv));
+    EXPECT_FALSE!(tr_strv_contains(sv!("a test is this"), sv!("TEST")));
+//|     EXPECT_FALSE(tr_strv_contains("test"sv, "testt"sv));
+    EXPECT_FALSE!(tr_strv_contains(sv!("test"), sv!("testt")));
+//|     EXPECT_FALSE(tr_strv_contains("test"sv, "this is a test"sv));
+    EXPECT_FALSE!(tr_strv_contains(sv!("test"), sv!("this is a test")));
+//|     EXPECT_TRUE(tr_strv_contains(" test "sv, "tes"sv));
+    EXPECT_TRUE!(tr_strv_contains(sv!(" test "), sv!("tes")));
+//|     EXPECT_TRUE(tr_strv_contains(" test"sv, "test"sv));
+    EXPECT_TRUE!(tr_strv_contains(sv!(" test"), sv!("test")));
+//|     EXPECT_TRUE(tr_strv_contains("a test is this"sv, "test"sv));
+    EXPECT_TRUE!(tr_strv_contains(sv!("a test is this"), sv!("test")));
+//|     EXPECT_TRUE(tr_strv_contains("test "sv, "test"sv));
+    EXPECT_TRUE!(tr_strv_contains(sv!("test "), sv!("test")));
+//|     EXPECT_TRUE(tr_strv_contains("test"sv, ""sv));
+    EXPECT_TRUE!(tr_strv_contains(sv!("test"), sv!("")));
+//|     EXPECT_TRUE(tr_strv_contains("test"sv, "t"sv));
+    EXPECT_TRUE!(tr_strv_contains(sv!("test"), sv!("t")));
+//|     EXPECT_TRUE(tr_strv_contains("test"sv, "te"sv));
+    EXPECT_TRUE!(tr_strv_contains(sv!("test"), sv!("te")));
+//|     EXPECT_TRUE(tr_strv_contains("test"sv, "test"sv));
+    EXPECT_TRUE!(tr_strv_contains(sv!("test"), sv!("test")));
+//|     EXPECT_TRUE(tr_strv_contains("this is a test"sv, "test"sv));
+    EXPECT_TRUE!(tr_strv_contains(sv!("this is a test"), sv!("test")));
+//|     EXPECT_TRUE(tr_strv_contains(""sv, ""sv));
+    EXPECT_TRUE!(tr_strv_contains(sv!(""), sv!("")));
+//| }
+});
+//|
+//| TEST_F(UtilsTest, trStrvStartsWith)
+//| {
+TEST_F!(UtilsTest, trStrvStartsWith, |this| {
+//|     EXPECT_FALSE(tr_strv_starts_with(""sv, "this is a string"sv));
+    EXPECT_FALSE!(tr_strv_starts_with__2(sv!(""), sv!("this is a string")));
+//|     EXPECT_FALSE(tr_strv_starts_with("this is a strin"sv, "this is a string"sv));
+    EXPECT_FALSE!(tr_strv_starts_with__2(sv!("this is a strin"), sv!("this is a string")));
+//|     EXPECT_FALSE(tr_strv_starts_with("this is a strin"sv, "this is a string"sv));
+    EXPECT_FALSE!(tr_strv_starts_with__2(sv!("this is a strin"), sv!("this is a string")));
+//|     EXPECT_FALSE(tr_strv_starts_with("this is a string"sv, " his is a string"sv));
+    EXPECT_FALSE!(tr_strv_starts_with__2(sv!("this is a string"), sv!(" his is a string")));
+//|     EXPECT_FALSE(tr_strv_starts_with("this is a string"sv, "his is a string"sv));
+    EXPECT_FALSE!(tr_strv_starts_with__2(sv!("this is a string"), sv!("his is a string")));
+//|     EXPECT_FALSE(tr_strv_starts_with("this is a string"sv, "string"sv));
+    EXPECT_FALSE!(tr_strv_starts_with__2(sv!("this is a string"), sv!("string")));
+//|     EXPECT_TRUE(tr_strv_starts_with(""sv, ""sv));
+    EXPECT_TRUE!(tr_strv_starts_with__2(sv!(""), sv!("")));
+//|     EXPECT_TRUE(tr_strv_starts_with("this is a string"sv, ""sv));
+    EXPECT_TRUE!(tr_strv_starts_with__2(sv!("this is a string"), sv!("")));
+//|     EXPECT_TRUE(tr_strv_starts_with("this is a string"sv, "this "sv));
+    EXPECT_TRUE!(tr_strv_starts_with__2(sv!("this is a string"), sv!("this ")));
+//|     EXPECT_TRUE(tr_strv_starts_with("this is a string"sv, "this is"sv));
+    EXPECT_TRUE!(tr_strv_starts_with__2(sv!("this is a string"), sv!("this is")));
+//|     EXPECT_TRUE(tr_strv_starts_with("this is a string"sv, "this"sv));
+    EXPECT_TRUE!(tr_strv_starts_with__2(sv!("this is a string"), sv!("this")));
+//| }
+});
+//|
+//| TEST_F(UtilsTest, trStrvEndsWith)
+//| {
+TEST_F!(UtilsTest, trStrvEndsWith, |this| {
+//|     EXPECT_FALSE(tr_strv_ends_with(""sv, "string"sv));
+    EXPECT_FALSE!(tr_strv_ends_with(sv!(""), sv!("string")));
+//|     EXPECT_FALSE(tr_strv_ends_with("this is a string"sv, "alphabet"sv));
+    EXPECT_FALSE!(tr_strv_ends_with(sv!("this is a string"), sv!("alphabet")));
+//|     EXPECT_FALSE(tr_strv_ends_with("this is a string"sv, "strin"sv));
+    EXPECT_FALSE!(tr_strv_ends_with(sv!("this is a string"), sv!("strin")));
+//|     EXPECT_FALSE(tr_strv_ends_with("this is a string"sv, "this is"sv));
+    EXPECT_FALSE!(tr_strv_ends_with(sv!("this is a string"), sv!("this is")));
+//|     EXPECT_FALSE(tr_strv_ends_with("this is a string"sv, "this"sv));
+    EXPECT_FALSE!(tr_strv_ends_with(sv!("this is a string"), sv!("this")));
+//|     EXPECT_FALSE(tr_strv_ends_with("tring"sv, "string"sv));
+    EXPECT_FALSE!(tr_strv_ends_with(sv!("tring"), sv!("string")));
+//|     EXPECT_TRUE(tr_strv_ends_with(""sv, ""sv));
+    EXPECT_TRUE!(tr_strv_ends_with(sv!(""), sv!("")));
+//|     EXPECT_TRUE(tr_strv_ends_with("this is a string"sv, " string"sv));
+    EXPECT_TRUE!(tr_strv_ends_with(sv!("this is a string"), sv!(" string")));
+//|     EXPECT_TRUE(tr_strv_ends_with("this is a string"sv, ""sv));
+    EXPECT_TRUE!(tr_strv_ends_with(sv!("this is a string"), sv!("")));
+//|     EXPECT_TRUE(tr_strv_ends_with("this is a string"sv, "a string"sv));
+    EXPECT_TRUE!(tr_strv_ends_with(sv!("this is a string"), sv!("a string")));
+//|     EXPECT_TRUE(tr_strv_ends_with("this is a string"sv, "g"sv));
+    EXPECT_TRUE!(tr_strv_ends_with__2(sv!("this is a string"), b'g'));
+//|     EXPECT_TRUE(tr_strv_ends_with("this is a string"sv, "string"sv));
+    EXPECT_TRUE!(tr_strv_ends_with(sv!("this is a string"), sv!("string")));
+//| }
+});
+//|
+//| TEST_F(UtilsTest, trStrvSep)
+//| {
+TEST_F!(UtilsTest, trStrvSep, |this| {
+//|     auto constexpr Delim = ',';
+    const Delim: u8 = b',';
+//|
+//|     auto sv = "token1,token2,token3"sv;
+    let mut sv: &[u8] = sv!("token1,token2,token3");
+//|     EXPECT_EQ("token1"sv, tr_strv_sep(&sv, Delim));
+    EXPECT_EQ!(sv!("token1"), tr_strv_sep__3(&mut sv, Delim));
+//|     EXPECT_EQ("token2"sv, tr_strv_sep(&sv, Delim));
+    EXPECT_EQ!(sv!("token2"), tr_strv_sep__3(&mut sv, Delim));
+//|     EXPECT_EQ("token3"sv, tr_strv_sep(&sv, Delim));
+    EXPECT_EQ!(sv!("token3"), tr_strv_sep__3(&mut sv, Delim));
+//|     EXPECT_EQ(""sv, tr_strv_sep(&sv, Delim));
+    EXPECT_EQ!(sv!(""), tr_strv_sep__3(&mut sv, Delim));
+//|
+//|     sv = " token1,token2"sv;
+    sv = sv!(" token1,token2");
+//|     EXPECT_EQ(" token1"sv, tr_strv_sep(&sv, Delim));
+    EXPECT_EQ!(sv!(" token1"), tr_strv_sep__3(&mut sv, Delim));
+//|     EXPECT_EQ("token2"sv, tr_strv_sep(&sv, Delim));
+    EXPECT_EQ!(sv!("token2"), tr_strv_sep__3(&mut sv, Delim));
+//|
+//|     sv = "token1;token2"sv;
+    sv = sv!("token1;token2");
+//|     EXPECT_EQ("token1;token2"sv, tr_strv_sep(&sv, Delim));
+    EXPECT_EQ!(sv!("token1;token2"), tr_strv_sep__3(&mut sv, Delim));
+//|     EXPECT_EQ(""sv, tr_strv_sep(&sv, Delim));
+    EXPECT_EQ!(sv!(""), tr_strv_sep__3(&mut sv, Delim));
+//|
+//|     sv = ""sv;
+    sv = sv!("");
+//|     EXPECT_EQ(""sv, tr_strv_sep(&sv, Delim));
+    EXPECT_EQ!(sv!(""), tr_strv_sep__3(&mut sv, Delim));
+//| }
+});
+//|
+//| TEST_F(UtilsTest, trStrvStrip)
+//| {
+TEST_F!(UtilsTest, trStrvStrip, |this| {
+//|     EXPECT_EQ(""sv, tr_strv_strip("              "sv));
+    EXPECT_EQ!(sv!(""), tr_strv_strip(sv!("              ")));
+//|     EXPECT_EQ("test test"sv, tr_strv_strip("    test test     "sv));
+    EXPECT_EQ!(sv!("test test"), tr_strv_strip(sv!("    test test     ")));
+//|     EXPECT_EQ("test"sv, tr_strv_strip("   test     "sv));
+    EXPECT_EQ!(sv!("test"), tr_strv_strip(sv!("   test     ")));
+//|     EXPECT_EQ("test"sv, tr_strv_strip("   test "sv));
+    EXPECT_EQ!(sv!("test"), tr_strv_strip(sv!("   test ")));
+//|     EXPECT_EQ("test"sv, tr_strv_strip(" test       "sv));
+    EXPECT_EQ!(sv!("test"), tr_strv_strip(sv!(" test       ")));
+//|     EXPECT_EQ("test"sv, tr_strv_strip(" test "sv));
+    EXPECT_EQ!(sv!("test"), tr_strv_strip(sv!(" test ")));
+//|     EXPECT_EQ("test"sv, tr_strv_strip("test"sv));
+    EXPECT_EQ!(sv!("test"), tr_strv_strip(sv!("test")));
+//| }
+});
+//|
+//| TEST_F(UtilsTest, strvReplaceInvalid)
+//| {
+TEST_F!(UtilsTest, strvReplaceInvalid, |this| {
+//|     auto in = "hello world"sv;
+    let mut r#in: &[u8] = sv!("hello world");
+//|     auto out = tr_strv_replace_invalid(in);
+    let mut out = tr_strv_replace_invalid(r#in, 0xFFFD);
+//|     EXPECT_EQ(in, out);
+    EXPECT_EQ!(r#in, out);
+//|
+//|     in = "hello world"sv;
+    r#in = sv!("hello world");
+//|     out = tr_strv_replace_invalid(in.substr(0, 5));
+    out = tr_strv_replace_invalid(&r#in[0..5], 0xFFFD);
+//|     EXPECT_EQ("hello"sv, out);
+    EXPECT_EQ!(sv!("hello"), out);
+//|
+//|     // this version is not utf-8 (but cp866)
+//|     in = "\x92\xE0\xE3\xA4\xAD\xAE \xA1\xEB\xE2\xEC \x81\xAE\xA3\xAE\xAC"sv;
+    r#in = b"\x92\xE0\xE3\xA4\xAD\xAE \xA1\xEB\xE2\xEC \x81\xAE\xA3\xAE\xAC";
+//|     out = tr_strv_replace_invalid(in, '?');
+    out = tr_strv_replace_invalid(r#in, b'?' as u32);
+//|     EXPECT_EQ(17U, std::size(out));
+    EXPECT_EQ!(17, out.len());
+//|     EXPECT_EQ(out, tr_strv_replace_invalid(out));
+    EXPECT_EQ!(out, tr_strv_replace_invalid(&out, 0xFFFD));
+//|
+//|     // same string, but utf-8 clean
+//|     in = "Трудно быть Богом"sv;
+    r#in = sv!("Трудно быть Богом");
+//|     out = tr_strv_replace_invalid(in);
+    out = tr_strv_replace_invalid(r#in, 0xFFFD);
+//|     EXPECT_NE(0U, std::size(out));
+    EXPECT_NE!(0, out.len());
+//|     EXPECT_EQ(out, tr_strv_replace_invalid(out));
+    EXPECT_EQ!(out, tr_strv_replace_invalid(&out, 0xFFFD));
+//|     EXPECT_EQ(in, out);
+    EXPECT_EQ!(r#in, out);
+//|
+//|     // https://trac.transmissionbt.com/ticket/6064
+//|     // This was a fuzzer-generated string that crashed Transmission.
+//|     // Even invalid strings shouldn't cause a crash.
+//|     in = "\xF4\x00\x81\x82"sv;
+    r#in = b"\xF4\x00\x81\x82";
+//|     out = tr_strv_replace_invalid(in);
+    out = tr_strv_replace_invalid(r#in, 0xFFFD);
+//|     EXPECT_NE(0U, std::size(out));
+    EXPECT_NE!(0, out.len());
+//|     EXPECT_EQ(out, tr_strv_replace_invalid(out));
+    EXPECT_EQ!(out, tr_strv_replace_invalid(&out, 0xFFFD));
+//|
+//|     in = "\xF4\x33\x81\x82"sv;
+    r#in = b"\xF4\x33\x81\x82";
+//|     out = tr_strv_replace_invalid(in, '?');
+    out = tr_strv_replace_invalid(r#in, b'?' as u32);
+//|     EXPECT_NE(nullptr, out.data());
+    EXPECT_NE!(std::ptr::null::<u8>(), out.as_ptr());
+//|     EXPECT_EQ(4U, std::size(out));
+    EXPECT_EQ!(4, out.len());
+//|     EXPECT_EQ(out, tr_strv_replace_invalid(out));
+    EXPECT_EQ!(out, tr_strv_replace_invalid(&out, 0xFFFD));
+//| }
+});
+//|
+//| TEST_F(UtilsTest, strvConvertUtf8Fuzz)
+//| {
+TEST_F!(UtilsTest, strvConvertUtf8Fuzz, |this| {
+//|     auto buf = std::vector<char>{};
+    let mut buf: Vec<u8> = Vec::new();
+//|     for (size_t i = 0; i < 1000; ++i)
+//|     {
+    { let mut i: usize = 0; while i < 1000 {
+//|         buf.resize(tr_rand_int(4096U));
+        buf.resize(tr_rand_int::<u32>(4096) as usize, 0);
+//|         tr_rand_buffer(std::data(buf), std::size(buf));
+        tr_rand_buffer(buf.as_mut_ptr() as *mut c_void, buf.len());
+//|         auto const out = tr_strv_convert_utf8({ std::data(buf), std::size(buf) });
+        let out = tr_strv_convert_utf8(&buf);
+//|         EXPECT_EQ(out, tr_strv_convert_utf8(out));
+        EXPECT_EQ!(out, tr_strv_convert_utf8(&out));
+//|     }
+        i = i.wrapping_add(1); } }
+//| }
+});
+//|
+//| TEST_F(UtilsTest, trParseNumberRange)
+//| {
+TEST_F!(UtilsTest, trParseNumberRange, |this| {
+//|     auto const tostring = [](std::vector<int> const& v)
+//|     {
+    let tostring = |v: &Vec<i32>| -> Vec<u8> {
+//|         std::stringstream ss;
+        let mut ss: Vec<u8> = Vec::new();
+//|         for (auto const& i : v)
+//|         {
+        for i in v.iter() {
+//|             ss << i << ' ';
+            bwrite!(ss, "{} ", i);
+//|         }
+        }
+//|         return ss.str();
+        return ss;
+//|     };
+    };
+//|
+//|     auto numbers = tr_num_parse_range("1-10,13,16-19"sv);
+    let mut numbers = tr_num_parse_range(sv!("1-10,13,16-19"));
+//|     EXPECT_EQ(std::string("1 2 3 4 5 6 7 8 9 10 13 16 17 18 19 "), tostring(numbers));
+    EXPECT_EQ!(b"1 2 3 4 5 6 7 8 9 10 13 16 17 18 19 ".to_vec(), tostring(&numbers));
+//|
+//|     numbers = tr_num_parse_range("1-5,3-7,2-6"sv);
+    numbers = tr_num_parse_range(sv!("1-5,3-7,2-6"));
+//|     EXPECT_EQ(std::string("1 2 3 4 5 6 7 "), tostring(numbers));
+    EXPECT_EQ!(b"1 2 3 4 5 6 7 ".to_vec(), tostring(&numbers));
+//|
+//|     numbers = tr_num_parse_range("1-Hello"sv);
+    numbers = tr_num_parse_range(sv!("1-Hello"));
+//|     auto const empty_string = std::string{};
+    let empty_string: Vec<u8> = Vec::new();
+//|     EXPECT_EQ(empty_string, tostring(numbers));
+    EXPECT_EQ!(empty_string, tostring(&numbers));
+//|
+//|     numbers = tr_num_parse_range("1-"sv);
+    numbers = tr_num_parse_range(sv!("1-"));
+//|     EXPECT_EQ(empty_string, tostring(numbers));
+    EXPECT_EQ!(empty_string, tostring(&numbers));
+//|
+//|     numbers = tr_num_parse_range("Hello"sv);
+    numbers = tr_num_parse_range(sv!("Hello"));
+//|     EXPECT_EQ(empty_string, tostring(numbers));
+    EXPECT_EQ!(empty_string, tostring(&numbers));
+//| }
+});
+//|
+//| TEST_F(UtilsTest, trStrlower)
+//| {
+TEST_F!(UtilsTest, trStrlower, |this| {
+//|     EXPECT_EQ(""sv, tr_strlower(""sv));
+    EXPECT_EQ!(sv!(""), tr_strlower(sv!("")));
+//|     EXPECT_EQ("apple"sv, tr_strlower("APPLE"sv));
+    EXPECT_EQ!(sv!("apple"), tr_strlower(sv!("APPLE")));
+//|     EXPECT_EQ("apple"sv, tr_strlower("Apple"sv));
+    EXPECT_EQ!(sv!("apple"), tr_strlower(sv!("Apple")));
+//|     EXPECT_EQ("apple"sv, tr_strlower("aPPLe"sv));
+    EXPECT_EQ!(sv!("apple"), tr_strlower(sv!("aPPLe")));
+//|     EXPECT_EQ("apple"sv, tr_strlower("applE"sv));
+    EXPECT_EQ!(sv!("apple"), tr_strlower(sv!("applE")));
+//|     EXPECT_EQ("hello"sv, tr_strlower("HELLO"sv));
+    EXPECT_EQ!(sv!("hello"), tr_strlower(sv!("HELLO")));
+//|     EXPECT_EQ("hello"sv, tr_strlower("hello"sv));
+    EXPECT_EQ!(sv!("hello"), tr_strlower(sv!("hello")));
+//| }
+});
+//|
+//| TEST_F(UtilsTest, truncd)
+//| {
+TEST_F!(UtilsTest, truncd, |this| {
+//|     EXPECT_EQ("100.00%"sv, fmt::format("{:.2f}%", 99.999));
+    EXPECT_EQ!(sv!("100.00%"), bformat!("{:.2}%", 99.999));
+//|     EXPECT_EQ("99.99%"sv, fmt::format("{:.2f}%", tr_truncd(99.999, 2)));
+    EXPECT_EQ!(sv!("99.99%"), bformat!("{:.2}%", tr_truncd(99.999, 2)));
+//|     EXPECT_EQ("403650.6562"sv, fmt::format("{:.4f}", tr_truncd(403650.656250, 4)));
+    EXPECT_EQ!(sv!("403650.6562"), bformat!("{:.4}", tr_truncd(403650.656250, 4)));
+//|     EXPECT_EQ("2.15"sv, fmt::format("{:.2f}", tr_truncd(2.15, 2)));
+    EXPECT_EQ!(sv!("2.15"), bformat!("{:.2}", tr_truncd(2.15, 2)));
+//|     EXPECT_EQ("2.05"sv, fmt::format("{:.2f}", tr_truncd(2.05, 2)));
+    EXPECT_EQ!(sv!("2.05"), bformat!("{:.2}", tr_truncd(2.05, 2)));
+//|     EXPECT_EQ("3.33"sv, fmt::format("{:.2f}", tr_truncd(3.333333, 2)));
+    EXPECT_EQ!(sv!("3.33"), bformat!("{:.2}", tr_truncd(3.333333, 2)));
+//|     EXPECT_EQ("3"sv, fmt::format("{:.0f}", tr_truncd(3.333333, 0)));
+    EXPECT_EQ!(sv!("3"), bformat!("{:.0}", tr_truncd(3.333333, 0)));
+//|     EXPECT_EQ("3"sv, fmt::format("{:.0f}", tr_truncd(3.9999, 0)));
+    EXPECT_EQ!(sv!("3"), bformat!("{:.0}", tr_truncd(3.9999, 0)));
+//|
+//| #if !(defined(_MSC_VER) || (defined(__MINGW32__) && defined(__MSVCRT__)))
+// [no-equivalent: preprocessor directive]
+//|     /* FIXME: MSCVRT behaves differently in case of nan */
+//|     auto const nan = sqrt(-1.0);
+    let nan = (-1.0f64).sqrt();
+//|     auto const nanstr = fmt::format("{:.2f}", tr_truncd(nan, 2));
+    let nanstr = bformat!("{:.2}", tr_truncd(nan, 2));
+//|     EXPECT_TRUE(strstr(nanstr.c_str(), "nan") != nullptr || strstr(nanstr.c_str(), "NaN") != nullptr);
+    // SAFETY: shim::c_str returns a NUL-terminated copy that lives for the whole statement; the literals are NUL-terminated.
+    EXPECT_TRUE!(unsafe { !libc::strstr(c_str(&nanstr).as_ptr(), c"nan".as_ptr()).is_null() } || unsafe { !libc::strstr(c_str(&nanstr).as_ptr(), c"NaN".as_ptr()).is_null() });
+//| #endif
+// [no-equivalent: preprocessor directive]
+//| }
+});
+//|
+//| TEST_F(UtilsTest, env)
+//| {
+TEST_F!(UtilsTest, env, |this| {
+//|     char const* test_key = "TR_TEST_ENV";
+    let test_key: *const c_char = c"TR_TEST_ENV".as_ptr();
+    // SAFETY: test_key points at a NUL-terminated literal.
+    let test_key_sv: &[u8] = unsafe { cstr_to_sv(test_key) };
+//|
+//|     unsetenv(test_key);
+    // SAFETY: test_key is NUL-terminated.
+    unsafe { libc::unsetenv(test_key) };
+//|
+//|     EXPECT_FALSE(tr_env_key_exists(test_key));
+    EXPECT_FALSE!(tr_env_key_exists(test_key));
+//|     EXPECT_EQ(""sv, tr_env_get_string(test_key));
+    EXPECT_EQ!(sv!(""), tr_env_get_string(test_key_sv, sv!("")));
+//|     EXPECT_EQ("a"sv, tr_env_get_string(test_key, "a"sv));
+    EXPECT_EQ!(sv!("a"), tr_env_get_string(test_key_sv, sv!("a")));
+//|
+//|     setenv(test_key, "", 1);
+    // SAFETY: both arguments are NUL-terminated literals.
+    unsafe { libc::setenv(test_key, c"".as_ptr(), 1) };
+//|
+//|     EXPECT_TRUE(tr_env_key_exists(test_key));
+    EXPECT_TRUE!(tr_env_key_exists(test_key));
+//|     EXPECT_EQ("", tr_env_get_string(test_key, ""));
+    EXPECT_EQ!(b"".to_vec(), tr_env_get_string(test_key_sv, sv!("")));
+//|     EXPECT_EQ("", tr_env_get_string(test_key, "b"));
+    EXPECT_EQ!(b"".to_vec(), tr_env_get_string(test_key_sv, sv!("b")));
+//|
+//|     setenv(test_key, "135", 1);
+    // SAFETY: both arguments are NUL-terminated literals.
+    unsafe { libc::setenv(test_key, c"135".as_ptr(), 1) };
+//|
+//|     EXPECT_TRUE(tr_env_key_exists(test_key));
+    EXPECT_TRUE!(tr_env_key_exists(test_key));
+//|     EXPECT_EQ("135", tr_env_get_string(test_key, ""));
+    EXPECT_EQ!(b"135".to_vec(), tr_env_get_string(test_key_sv, sv!("")));
+//|     EXPECT_EQ("135", tr_env_get_string(test_key, "c"));
+    EXPECT_EQ!(b"135".to_vec(), tr_env_get_string(test_key_sv, sv!("c")));
+//| }
+});
+//|
+//| TEST_F(UtilsTest, mimeTypes)
+//| {
+TEST_F!(UtilsTest, mimeTypes, |this| {
+//|     EXPECT_EQ("audio/x-flac"sv, tr_get_mime_type_for_filename("music.flac"sv));
+    EXPECT_EQ!(sv!("audio/x-flac"), tr_get_mime_type_for_filename(sv!("music.flac")));
+//|     EXPECT_EQ("audio/x-flac"sv, tr_get_mime_type_for_filename("music.FLAC"sv));
+    EXPECT_EQ!(sv!("audio/x-flac"), tr_get_mime_type_for_filename(sv!("music.FLAC")));
+//|     EXPECT_EQ("video/x-msvideo"sv, tr_get_mime_type_for_filename(".avi"sv));
+    EXPECT_EQ!(sv!("video/x-msvideo"), tr_get_mime_type_for_filename(sv!(".avi")));
+//|     EXPECT_EQ("video/x-msvideo"sv, tr_get_mime_type_for_filename("/path/to/FILENAME.AVI"sv));
+    EXPECT_EQ!(sv!("video/x-msvideo"), tr_get_mime_type_for_filename(sv!("/path/to/FILENAME.AVI")));
+//|     EXPECT_EQ("application/octet-stream"sv, tr_get_mime_type_for_filename("music.ajoijfeisfe"sv));
+    EXPECT_EQ!(sv!("application/octet-stream"), tr_get_mime_type_for_filename(sv!("music.ajoijfeisfe")));
+//| }
+});
+//|
+//| TEST_F(UtilsTest, saveFile)
+//| {
+TEST_F!(UtilsTest, saveFile, |this| {
+//|     auto filename = tr_pathbuf{};
+    let mut filename = tr_pathbuf::new();
+//|
+//|     // save a file to GoogleTest's temp dir
+//|     auto const sandbox = libtransmission::test::Sandbox::createSandbox(::testing::TempDir(), "transmission-test-XXXXXX");
+    let sandbox = Sandbox::createSandbox(&TempDir(), &b"transmission-test-XXXXXX".to_vec());
+//|     filename.assign(sandbox, "filename.txt"sv);
+    filename.assign((&sandbox, sv!("filename.txt")));
+//|     auto contents = "these are the contents"sv;
+    let contents = sv!("these are the contents");
+//|     auto error = tr_error{};
+    let mut error = tr_error::new();
+//|     EXPECT_TRUE(tr_file_save(filename.sv(), contents, &error));
+    EXPECT_TRUE!(tr_file_save(filename.sv(), contents, Some(&mut error)));
+//|     EXPECT_FALSE(error) << error;
+    EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|     // now read the file back in and confirm the contents are the same
+//|     auto buf = std::vector<char>{};
+    let mut buf: Vec<u8> = Vec::new();
+//|     EXPECT_TRUE(tr_file_read(filename.sv(), buf, &error));
+    EXPECT_TRUE!(tr_file_read(filename.sv(), &mut buf, Some(&mut error)));
+//|     EXPECT_FALSE(error) << error;
+    EXPECT_FALSE!(error.operator_bool(); error);
+//|     auto sv = std::string_view{ std::data(buf), std::size(buf) };
+    // SAFETY: buf.as_ptr() and buf.len() describe the Vec buf, which lives until the end of the test.
+    let sv = unsafe { slice_from_raw_parts(buf.as_ptr(), buf.len()) };
+//|     EXPECT_EQ(contents, sv);
+    EXPECT_EQ!(contents, sv);
+//|
+//|     // remove the tempfile
+//|     EXPECT_TRUE(tr_sys_path_remove(filename, &error));
+    EXPECT_TRUE!(tr_sys_path_remove__2(&filename, Some(&mut error)));
+//|     EXPECT_FALSE(error) << error;
+    EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|     // try saving a file to a path that doesn't exist
+//|     filename = "/this/path/does/not/exist/foo.txt";
+    filename.operator_assign(sv!("/this/path/does/not/exist/foo.txt"));
+//|     EXPECT_FALSE(tr_file_save(filename.sv(), contents, &error));
+    EXPECT_FALSE!(tr_file_save(filename.sv(), contents, Some(&mut error)));
+//|     ASSERT_TRUE(error);
+    ASSERT_TRUE!(error.operator_bool());
+//|     EXPECT_NE(0, error.code());
+    EXPECT_NE!(0, error.code());
+//| }
+});
+//|
+//| TEST_F(UtilsTest, ratioToString)
+//| {
+TEST_F!(UtilsTest, ratioToString, |this| {
+//|     // Testpairs contain ratio as a double and a string
+//|     static auto constexpr Tests = std::array<std::pair<double, std::string_view>, 16>{ { { 0.0, "0.00" },
+//|                                                                                          { 0.01, "0.01" },
+//|                                                                                          { 0.1, "0.10" },
+//|                                                                                          { 1.0, "1.00" },
+//|                                                                                          { 1.015, "1.01" },
+//|                                                                                          { 4.99, "4.99" },
+//|                                                                                          { 4.996, "4.99" },
+//|                                                                                          { 5.0, "5.0" },
+//|                                                                                          { 5.09999, "5.0" },
+//|                                                                                          { 5.1, "5.1" },
+//|                                                                                          { 99.99, "99.9" },
+//|                                                                                          { 100.0, "100" },
+//|                                                                                          { 4000.4, "4000" },
+//|                                                                                          { 600000.0, "600000" },
+//|                                                                                          { 900000000.0, "900000000" },
+//|                                                                                          { TR_RATIO_INF, "inf" } } };
+    const Tests: [(f64, &[u8]); 16] = [
+        (0.0, sv!("0.00")),
+        (0.01, sv!("0.01")),
+        (0.1, sv!("0.10")),
+        (1.0, sv!("1.00")),
+        (1.015, sv!("1.01")),
+        (4.99, sv!("4.99")),
+        (4.996, sv!("4.99")),
+        (5.0, sv!("5.0")),
+        (5.09999, sv!("5.0")),
+        (5.1, sv!("5.1")),
+        (99.99, sv!("99.9")),
+        (100.0, sv!("100")),
+        (4000.4, sv!("4000")),
+        (600000.0, sv!("600000")),
+        (900000000.0, sv!("900000000")),
+        (TR_RATIO_INF as f64, sv!("inf")),
+    ];
+//|     char const nullchar = '\0';
+    let nullchar: u8 = b'\0';
+//|
+//|     ASSERT_EQ(tr_strratio(TR_RATIO_NA, "None", "Ratio is NaN"), "None");
+    ASSERT_EQ!(tr_strratio(TR_RATIO_NA as f64, sv!("None"), sv!("Ratio is NaN")), b"None".to_vec());
+//|     ASSERT_EQ(tr_strratio(TR_RATIO_INF, "None", "A bit longer text for infinity"), "A bit longer text for infinity");
+    ASSERT_EQ!(tr_strratio(TR_RATIO_INF as f64, sv!("None"), sv!("A bit longer text for infinity")), b"A bit longer text for infinity".to_vec());
+//|     // Inf contains only null character
+//|     ASSERT_EQ(tr_strratio(TR_RATIO_INF, "None", &nullchar), "");
+    // char const* to string_view reads up to the NUL, so the view is empty.
+    ASSERT_EQ!(tr_strratio(TR_RATIO_INF as f64, sv!("None"), &[nullchar][..0]), b"".to_vec());
+//|
+//|     for (auto const& [input, expected] : Tests)
+//|     {
+    for &(input, expected) in Tests.iter() {
+//|         ASSERT_EQ(tr_strratio(input, "None", "inf"), expected);
+        ASSERT_EQ!(tr_strratio(input, sv!("None"), sv!("inf")), expected);
+//|     }
+    }
+//| }
+});
