@@ -82,7 +82,7 @@ impl FilePieceMapTest {
         8,
         7,
         6,
-        ((3 * Self::PieceSize) + (Self::PieceSize / 2) - 10 - 9 - 8 - 7 - 6) as u64,
+        Self::PieceSize.wrapping_mul(3).wrapping_add(Self::PieceSize / 2).wrapping_sub(10).wrapping_sub(9).wrapping_sub(8).wrapping_sub(7).wrapping_sub(6) as u64,
         0,
         0,
         0,
@@ -100,7 +100,7 @@ impl FilePieceMapTest {
 //|                 FileSizes[14] + FileSizes[15] + FileSizes[16] ==
 //|             TotalSize);
         const _: () = assert!(
-            FilePieceMapTest::FileSizes[0] + FilePieceMapTest::FileSizes[1] + FilePieceMapTest::FileSizes[2] + FilePieceMapTest::FileSizes[3] + FilePieceMapTest::FileSizes[4] + FilePieceMapTest::FileSizes[5] + FilePieceMapTest::FileSizes[6] + FilePieceMapTest::FileSizes[7] + FilePieceMapTest::FileSizes[8] + FilePieceMapTest::FileSizes[9] + FilePieceMapTest::FileSizes[10] + FilePieceMapTest::FileSizes[11] + FilePieceMapTest::FileSizes[12] + FilePieceMapTest::FileSizes[13] + FilePieceMapTest::FileSizes[14] + FilePieceMapTest::FileSizes[15] + FilePieceMapTest::FileSizes[16] == FilePieceMapTest::TotalSize as u64
+            FilePieceMapTest::FileSizes[0].wrapping_add(FilePieceMapTest::FileSizes[1]).wrapping_add(FilePieceMapTest::FileSizes[2]).wrapping_add(FilePieceMapTest::FileSizes[3]).wrapping_add(FilePieceMapTest::FileSizes[4]).wrapping_add(FilePieceMapTest::FileSizes[5]).wrapping_add(FilePieceMapTest::FileSizes[6]).wrapping_add(FilePieceMapTest::FileSizes[7]).wrapping_add(FilePieceMapTest::FileSizes[8]).wrapping_add(FilePieceMapTest::FileSizes[9]).wrapping_add(FilePieceMapTest::FileSizes[10]).wrapping_add(FilePieceMapTest::FileSizes[11]).wrapping_add(FilePieceMapTest::FileSizes[12]).wrapping_add(FilePieceMapTest::FileSizes[13]).wrapping_add(FilePieceMapTest::FileSizes[14]).wrapping_add(FilePieceMapTest::FileSizes[15]).wrapping_add(FilePieceMapTest::FileSizes[16]) == FilePieceMapTest::TotalSize as u64
         );
 //|
 //|         EXPECT_EQ(10U, block_info_.piece_count());
@@ -110,7 +110,7 @@ impl FilePieceMapTest {
 //|         EXPECT_EQ(TotalSize, block_info_.total_size());
         EXPECT_EQ!(Self::TotalSize as u64, self.block_info_.total_size());
 //|         EXPECT_EQ(TotalSize, std::accumulate(std::begin(FileSizes), std::end(FileSizes), uint64_t{ 0 }));
-        EXPECT_EQ!(Self::TotalSize as u64, Self::FileSizes.iter().fold(0u64, |a, b| a + *b));
+        EXPECT_EQ!(Self::TotalSize as u64, Self::FileSizes.iter().fold(0u64, |a, b| a.wrapping_add(*b)));
 //|     }
     }
 }
@@ -149,11 +149,11 @@ TEST_F!(FilePieceMapTest, fileOffset, |this| {
 //|
 //|     // final byte of the first file
 //|     file_offset = fpm.file_offset(FileSizes[0] - 1);
-    file_offset = fpm.file_offset(FilePieceMapTest::FileSizes[0] - 1);
+    file_offset = fpm.file_offset(FilePieceMapTest::FileSizes[0].wrapping_sub(1));
 //|     EXPECT_EQ(0U, file_offset.index);
     EXPECT_EQ!(0, file_offset.index);
 //|     EXPECT_EQ(FileSizes[0] - 1, file_offset.offset);
-    EXPECT_EQ!(FilePieceMapTest::FileSizes[0] - 1, file_offset.offset);
+    EXPECT_EQ!(FilePieceMapTest::FileSizes[0].wrapping_sub(1), file_offset.offset);
 //|
 //|     // first byte of the second file
 //|     // NB: this is an edge case, second file is 0 bytes.
@@ -169,11 +169,11 @@ TEST_F!(FilePieceMapTest, fileOffset, |this| {
 //|     // NB: reverse of previous edge case, since
 //|     // the final 4 files in the torrent are all 0 bytes
 //|     file_offset = fpm.file_offset(TotalSize - 1);
-    file_offset = fpm.file_offset(FilePieceMapTest::TotalSize as u64 - 1);
+    file_offset = fpm.file_offset((FilePieceMapTest::TotalSize as u64).wrapping_sub(1));
 //|     EXPECT_EQ(12U, file_offset.index);
     EXPECT_EQ!(12, file_offset.index);
 //|     EXPECT_EQ(FileSizes[12] - 1, file_offset.offset);
-    EXPECT_EQ!(FilePieceMapTest::FileSizes[12] - 1, file_offset.offset);
+    EXPECT_EQ!(FilePieceMapTest::FileSizes[12].wrapping_sub(1), file_offset.offset);
 //| }
 });
 //|
@@ -240,13 +240,13 @@ TEST_F!(FilePieceMapTest, pieceSpan, |this| {
 //|         EXPECT_EQ(ExpectedPieceSpans[file].end, fpm.piece_span_for_file(file).end);
         EXPECT_EQ!(ExpectedPieceSpans[file as usize].end, fpm.piece_span_for_file(file).end);
 //|         offset += FileSizes[file];
-        offset += FilePieceMapTest::FileSizes[file as usize];
+        offset = offset.wrapping_add(FilePieceMapTest::FileSizes[file as usize]);
 //|     }
-        file += 1; } }
+        file = file.wrapping_add(1); } }
 //|     EXPECT_EQ(TotalSize, offset);
     EXPECT_EQ!(FilePieceMapTest::TotalSize as u64, offset);
 //|     EXPECT_EQ(block_info_.piece_count(), fpm.piece_span_for_file(std::size(FileSizes) - 1U).end);
-    EXPECT_EQ!(this.block_info_.piece_count(), fpm.piece_span_for_file((FilePieceMapTest::FileSizes.len() - 1) as tr_file_index_t).end);
+    EXPECT_EQ!(this.block_info_.piece_count(), fpm.piece_span_for_file((FilePieceMapTest::FileSizes.len().wrapping_sub(1)) as tr_file_index_t).end);
 //| }
 });
 //|
@@ -287,7 +287,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|             EXPECT_EQ(expected, actual) << "idx[" << i << "] expected [" << expected << "] actual [" << actual << ']';
             EXPECT_EQ!(expected, actual; "idx[", i, "] expected [", expected, "] actual [", actual, ']');
 //|         }
-            i += 1; } }
+            i = i.wrapping_add(1); } }
 //|         for (tr_piece_index_t i = 0U; i < block_info_.piece_count(); ++i)
 //|         {
         { let mut i: tr_piece_index_t = 0; while i < this.block_info_.piece_count() {
@@ -298,7 +298,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|             EXPECT_EQ(expected, actual) << "idx[" << i << "] expected [" << expected << "] actual [" << actual << ']';
             EXPECT_EQ!(expected, actual; "idx[", i, "] expected [", expected, "] actual [", actual, ']');
 //|         }
-            i += 1; } }
+            i = i.wrapping_add(1); } }
 //|     };
     };
 //|
@@ -316,11 +316,11 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|             {
             if end_piece > begin_piece {
 //|                 expected_piece_priorities[end_piece - 1U] = TR_PRI_HIGH;
-                expected_piece_priorities[(end_piece - 1) as usize] = TR_PRI_HIGH;
+                expected_piece_priorities[end_piece.wrapping_sub(1) as usize] = TR_PRI_HIGH;
 //|             }
             }
 //|         }
-            file += 1; } }
+            file = file.wrapping_add(1); } }
 //|     };
     };
 //|
@@ -345,7 +345,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|         expected_piece_priorities[i] = pri;
         expected_piece_priorities[i] = pri;
 //|     }
-        i += 1; } }
+        i = i.wrapping_add(1); } }
 //|     mark_file_endpoints_as_high_priority();
     mark_file_endpoints_as_high_priority(&mut expected_piece_priorities);
 //|     compare_to_expected();
@@ -403,7 +403,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|         EXPECT_TRUE(file_priorities.set(i, pri));
         EXPECT_TRUE!(file_priorities.set(i, pri));
 //|     }
-        i += 1; } }
+        i = i.wrapping_add(1); } }
 //|     std::fill(std::begin(expected_file_priorities), std::end(expected_file_priorities), pri);
     expected_file_priorities.fill(pri);
 //|     std::fill(std::begin(expected_piece_priorities), std::end(expected_piece_priorities), pri);
@@ -453,7 +453,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|         EXPECT_EQ(expected_file_priorities[i] != pri, file_priorities.set(i, pri));
         EXPECT_EQ!(expected_file_priorities[i as usize] != pri, file_priorities.set(i, pri));
 //|     }
-        i += 1; } }
+        i = i.wrapping_add(1); } }
 //|     std::fill(std::begin(expected_file_priorities), std::end(expected_file_priorities), pri);
     expected_file_priorities.fill(pri);
 //|     std::fill(std::begin(expected_piece_priorities), std::end(expected_piece_priorities), pri);
@@ -500,7 +500,6 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|     auto file_indices = std::vector<tr_file_index_t>(n_files);
     let mut file_indices: Vec<tr_file_index_t> = vec![0; n_files as usize];
 //|     std::iota(std::begin(file_indices), std::end(file_indices), 0U);
-    // [gap: std::iota is not in R4.15; written as an enumerate loop]
     for (i, x) in file_indices.iter_mut().enumerate() { *x = i as tr_file_index_t; }
 //|     pri = TR_PRI_HIGH;
     pri = TR_PRI_HIGH;
@@ -621,7 +620,7 @@ TEST_F!(FilePieceMapTest, wanted, |this| {
 //|             EXPECT_EQ(expected, actual) << "idx[" << i << "] expected [" << expected << "] actual [" << actual << ']';
             EXPECT_EQ!(expected, actual; "idx[", i, "] expected [", expected, "] actual [", actual, ']');
 //|         }
-            i += 1; } }
+            i = i.wrapping_add(1); } }
 //|         for (tr_piece_index_t i = 0U; i < block_info_.piece_count(); ++i)
 //|         {
         { let mut i: tr_piece_index_t = 0; while i < this.block_info_.piece_count() {
@@ -632,7 +631,7 @@ TEST_F!(FilePieceMapTest, wanted, |this| {
 //|             EXPECT_EQ(expected, actual) << "idx[" << i << "] expected [" << expected << "] actual [" << actual << ']';
             EXPECT_EQ!(expected, actual; "idx[", i, "] expected [", expected, "] actual [", actual, ']');
 //|         }
-            i += 1; } }
+            i = i.wrapping_add(1); } }
 //|     };
     };
 //|
@@ -732,7 +731,7 @@ TEST_F!(FilePieceMapTest, wanted, |this| {
 //|         files_wanted.set(i, false);
         files_wanted.set(i, false);
 //|     }
-        i += 1; } }
+        i = i.wrapping_add(1); } }
 //|     expected_files_wanted.set_has_none();
     expected_files_wanted.set_has_none();
 //|     expected_pieces_wanted.set_has_none();
@@ -770,7 +769,6 @@ TEST_F!(FilePieceMapTest, wanted, |this| {
 //|     auto file_indices = std::vector<tr_file_index_t>(n_files);
     let mut file_indices: Vec<tr_file_index_t> = vec![0; n_files as usize];
 //|     std::iota(std::begin(file_indices), std::end(file_indices), 0);
-    // [gap: std::iota is not in R4.15; written as an enumerate loop]
     for (i, x) in file_indices.iter_mut().enumerate() { *x = i as tr_file_index_t; }
 //|     files_wanted.set(std::data(file_indices), std::size(file_indices), true);
     files_wanted.set__2(file_indices.as_ptr(), file_indices.len(), true);

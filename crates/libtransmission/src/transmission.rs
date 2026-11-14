@@ -20,9 +20,9 @@ use libc;
 use crate::session::tr_session;
 use crate::torrent::tr_torrent;
 //| #include <stdint.h> // uintN_t
-// [no-equivalent: already imported]
+// [no-equivalent: #include of C/C++ standard library]
 //| #include <time.h> // time_t
-// [no-equivalent: already imported]
+// [no-equivalent: #include of C/C++ standard library]
 //|
 //| #ifdef __cplusplus
 // [no-equivalent: preprocessor directive]
@@ -1750,6 +1750,42 @@ pub struct tr_peer_stat {
     pub bytes_to_peer: usize,
     pub bytes_to_client: usize,
 }
+impl tr_peer_stat {
+    pub fn new() -> Self {
+        Self {
+            isUTP: false,
+            isEncrypted: false,
+            isDownloadingFrom: false,
+            isUploadingTo: false,
+            isSeed: false,
+            peerIsChoked: false,
+            peerIsInterested: false,
+            clientIsChoked: false,
+            clientIsInterested: false,
+            isIncoming: false,
+            from: 0,
+            port: 0,
+            addr: [0; TrInet6AddrStrlen as usize],
+            flagStr: [0; 32],
+            client: std::ptr::null(),
+            peer_id: Default::default(),
+            progress: 0.0,
+            rateToPeer_KBps: 0.0,
+            rateToClient_KBps: 0.0,
+            blocksToPeer: 0,
+            blocksToClient: 0,
+            cancelsToPeer: 0,
+            cancelsToClient: 0,
+            activeReqsToClient: 0,
+            activeReqsToPeer: 0,
+            bytes_to_peer: 0,
+            bytes_to_client: 0,
+        }
+    }
+}
+impl Default for tr_peer_stat {
+    fn default() -> Self { Self::new() }
+}
 //| // NOLINTEND(modernize-avoid-c-arrays)
 //|
 //| tr_peer_stat* tr_torrentPeers(tr_torrent const* torrent, size_t* peer_count);
@@ -2014,6 +2050,18 @@ pub struct tr_webseed_view {
     pub url: *const c_char,
     pub is_downloading: bool,
     pub download_bytes_per_second: u64,
+}
+impl tr_webseed_view {
+    pub fn new() -> Self {
+        Self {
+            url: c"".as_ptr(),
+            is_downloading: false,
+            download_bytes_per_second: 0,
+        }
+    }
+}
+impl Default for tr_webseed_view {
+    fn default() -> Self { Self::new() }
 }
 //|
 //| struct tr_webseed_view tr_torrentWebseed(tr_torrent const* torrent, size_t nth);
@@ -2485,6 +2533,54 @@ pub struct tr_stat {
     pub webseedsSendingToUs: u16,
     pub finished: bool,
     pub isStalled: bool,
+}
+impl tr_stat {
+    pub fn new() -> Self {
+        Self {
+            errorString: std::ptr::null(),
+            sizeWhenDone: 0,
+            leftUntilDone: 0,
+            desiredAvailable: 0,
+            corruptEver: 0,
+            uploadedEver: 0,
+            downloadedEver: 0,
+            haveValid: 0,
+            haveUnchecked: 0,
+            addedDate: 0,
+            doneDate: 0,
+            startDate: 0,
+            activityDate: 0,
+            editDate: 0,
+            recheckProgress: 0.0,
+            percentComplete: 0.0,
+            metadataPercentComplete: 0.0,
+            percentDone: 0.0,
+            seedRatioPercentDone: 0.0,
+            pieceUploadSpeed_KBps: 0.0,
+            pieceDownloadSpeed_KBps: 0.0,
+            ratio: 0.0,
+            id: 0,
+            idleSecs: 0,
+            secondsDownloading: 0,
+            secondsSeeding: 0,
+            queuePosition: 0,
+            eta: 0,
+            etaIdle: 0,
+            activity: Default::default(),
+            error: Default::default(),
+            peersConnected: 0,
+            peersFrom: [0; TR_PEER_FROM_N_TYPES.0 as usize],
+            knownPeersFrom: [0; TR_PEER_FROM_N_TYPES.0 as usize],
+            peersSendingToUs: 0,
+            peersGettingFromUs: 0,
+            webseedsSendingToUs: 0,
+            finished: false,
+            isStalled: false,
+        }
+    }
+}
+impl Default for tr_stat {
+    fn default() -> Self { Self::new() }
 }
 //| // NOLINTEND(modernize-avoid-c-arrays)
 //|

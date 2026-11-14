@@ -249,8 +249,15 @@ impl<Key: PartialEq + Default, Val: Default, const N: usize> tr_lru_cache<Key, V
 //|             std::end(entries_),
 //|             [](auto const& a, auto const& b) { return a.sequence_ < b.sequence_; });
         // [deviation: lru_cache.001]
-        // [gap: stl min_element; position of the first minimum by sequence, as an index]
-        let iter: usize = (0..N).min_by_key(|&i| self.entries_[i].sequence_).unwrap();
+        let iter: usize = {
+            let mut best: usize = 0;
+            let mut i: usize = 0;
+            while i < N {
+                if self.entries_[i].sequence_ < self.entries_[best].sequence_ { best = i; }
+                i = i.wrapping_add(1);
+            }
+            best
+        };
         let entry: *mut tr_lru_cache__Entry<Key, Val> = &mut self.entries_[iter];
 //|         erase(*iter);
         Self::erase__2(entry);

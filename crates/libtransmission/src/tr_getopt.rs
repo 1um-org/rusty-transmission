@@ -177,7 +177,6 @@ fn get_next_line_len(mut description: &[u8], maxlen: usize) -> usize {
 //|     {
     if len > maxlen {
 //|         description.remove_suffix(len - maxlen);
-        // [gap: stl remove_suffix]
         description = &description[..description.len().wrapping_sub(len.wrapping_sub(maxlen))];
 //|         auto const pos = description.rfind(' ');
         let pos: usize = description.iter().rposition(|c| *c == b' ').unwrap_or(usize::MAX);
@@ -244,7 +243,6 @@ fn getopts_usage_line(opt: &tr_option, long_width: usize, short_width: usize, ar
     description = tr_strv_strip(description);
 //|
 //|     auto const indent = std::string(d_indent, ' ');
-    // [gap: stl std::string(count, ch)]
     let indent: Vec<u8> = vec![b' '; d_indent];
 //|     while ((len = get_next_line_len(description, d_width)) != 0)
 //|     {

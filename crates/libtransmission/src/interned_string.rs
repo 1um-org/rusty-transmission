@@ -200,10 +200,9 @@ impl tr_interned_string {
 //|     [[nodiscard]] constexpr auto rbegin() const noexcept
 //|     {
 impl tr_interned_string {
-    pub fn rbegin(&self) -> usize {
-        // [gap: std::rbegin reverse iterator over string_view; translated as the end position]
+    pub fn rbegin(&self) -> std::iter::Rev<std::slice::Iter<'_, u8>> {
 //|         return std::rbegin(sv());
-        return self.sv().len();
+        return self.sv().iter().rev();
 //|     }
     }
 }

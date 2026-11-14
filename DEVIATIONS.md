@@ -239,3 +239,6 @@ WITHDRAWN copy_test.001 | rule-mandated (RULEBOOK 1.1 R4.3: each member function
 WITHDRAWN getopt_test.001 | rule-mandated (RULEBOOK 1.1 R4.1: C string pointers are *const c_char; D-044 import); no deviation tag in the code
 WITHDRAWN timer_test.001 | rule-mandated by D-040
 WITHDRAWN timer_test.002 | rule-mandated by D-040
+DEV utils_ev.001 | crates/libtransmission/src/utils_ev.rs | 47 | replaced-library | libtransmission/utils-ev.h:26 | std::unique_ptr with a custom deleter is a raw-pointer struct (R4.7) that also exposes the unique_ptr members upstream calls (new, get, release, reset), which have no rule mapping of their own
+DEV utils_ev.002 | crates/libtransmission/src/utils_ev.rs | 92 | replaced-library | libtransmission/utils-ev.h:33 | std::unique_ptr with a custom deleter is a raw-pointer struct (R4.7) that also exposes the unique_ptr members upstream calls (new, get, release, reset), which have no rule mapping of their own
+DEV utils_ev.003 | crates/libtransmission/src/utils_ev.rs | 137 | replaced-library | libtransmission/utils-ev.h:40 | std::unique_ptr with a custom deleter is a raw-pointer struct (R4.7) that also exposes the unique_ptr members upstream calls (new, get, release, reset), which have no rule mapping of their own

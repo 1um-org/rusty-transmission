@@ -1387,9 +1387,8 @@ pub fn tr_sys_file_preallocate(handle: tr_sys_file_t, size: u64, flags: i32, mut
 //| #endif
 // [no-equivalent: preprocessor directive]
 //|             });
-// [gap: stl vector::insert of an initializer list]
         let __end: usize = approaches.len();
-        approaches.splice(__end..__end, [Some(full_preallocate_posix as fn(tr_sys_file_t, u64) -> bool)]).for_each(drop);
+        approaches.insert(__end, Some(full_preallocate_posix as fn(tr_sys_file_t, u64) -> bool));
 //|     }
     }
 //|

@@ -313,7 +313,7 @@ self.file_pieces_.shrink_to_fit();
 // [deviation: file_piece_map.001]
 let mut edge_pieces: std::collections::BTreeSet<tr_piece_index_t> = std::collections::BTreeSet::new();
 //|     edge_pieces.reserve(n_files * 2U);
-// [gap: BTreeSet has no capacity; reserve is dropped]
+// [no-equivalent: BTreeSet has no capacity]
 //|
 //|     uint64_t offset = 0U;
 let mut offset: u64 = 0;
@@ -356,7 +356,6 @@ edge_pieces.insert(final_piece);
 //|         }
 }
 //|         else
-// [no-equivalent: else; Rust else is emitted with the next block]
 //|         {
 else {
 //|             end_byte = begin_byte;
@@ -407,12 +406,12 @@ self.reset__2(&tr_block_info::new__2(tm.total_size(), tm.piece_size()), file_siz
 //| struct CompareToSpan
 //| {
 //|     using span_t = tr_file_piece_map::index_span_t<T>;
-pub type CompareToSpan__span_t<T> = tr_file_piece_map__index_span_t<T>;
+type CompareToSpan__span_t<T> = tr_file_piece_map__index_span_t<T>;
 //|
 //|     [[nodiscard]] constexpr int compare(T item, span_t span) const // <=>
 //|     {
 impl<T: PartialOrd> CompareToSpan<T> {
-pub fn compare(&self, item: T, span: CompareToSpan__span_t<T>) -> i32 {
+fn compare(&self, item: T, span: CompareToSpan__span_t<T>) -> i32 {
 //|         if (item < span.begin)
 //|         {
 if item < span.begin {
@@ -437,7 +436,7 @@ return 0;
 //|     [[nodiscard]] constexpr bool operator()(T const item, span_t const span) const // <
 //|     {
 impl<T: PartialOrd> CompareToSpan<T> {
-pub fn operator_call(&self, item: T, span: CompareToSpan__span_t<T>) -> bool {
+fn operator_call(&self, item: T, span: CompareToSpan__span_t<T>) -> bool {
 //|         return compare(item, span) < 0;
 return self.compare(item, span) < 0;
 //|     }
@@ -446,7 +445,7 @@ return self.compare(item, span) < 0;
 //|     [[nodiscard]] constexpr int compare(span_t const span, T const item) const // <=>
 //|     {
 impl<T: PartialOrd> CompareToSpan<T> {
-pub fn compare__2(&self, span: CompareToSpan__span_t<T>, item: T) -> i32 {
+fn compare__2(&self, span: CompareToSpan__span_t<T>, item: T) -> i32 {
 //|         return -compare(item, span);
 return -self.compare(item, span);
 //|     }
@@ -455,7 +454,7 @@ return -self.compare(item, span);
 //|     [[nodiscard]] constexpr bool operator()(span_t const span, T const item) const // <
 //|     {
 impl<T: PartialOrd> CompareToSpan<T> {
-pub fn operator_call__2(&self, span: CompareToSpan__span_t<T>, item: T) -> bool {
+fn operator_call__2(&self, span: CompareToSpan__span_t<T>, item: T) -> bool {
 //|         return compare(span, item) < 0;
 return self.compare__2(span, item) < 0;
 //|     }
@@ -487,7 +486,6 @@ const Compare: CompareToSpan<tr_piece_index_t> = CompareToSpan::new();
 //|     auto const begin = std::begin(file_pieces_);
 let begin: usize = 0;
 //|     auto const [equal_begin, equal_end] = std::equal_range(begin, std::end(file_pieces_), piece, Compare);
-// [gap: std::equal_range; written as lower_bound and upper_bound partition points]
 let equal_begin: usize = self.file_pieces_.partition_point(|e| Compare.operator_call__2(*e, piece));
 let equal_end: usize = self.file_pieces_.partition_point(|e| !Compare.operator_call(piece, *e));
 //|     return { static_cast<tr_file_index_t>(equal_begin - begin), static_cast<tr_file_index_t>(equal_end - begin) };
@@ -506,8 +504,7 @@ let begin: usize = 0;
 //|     auto const it = std::lower_bound(begin, std::end(file_bytes_), offset, Compare);
 let it: usize = self.file_bytes_.partition_point(|e| Compare.operator_call__2(*e, offset));
 //|     tr_file_index_t const file_index = std::distance(begin, it);
-// [gap: std::distance on index positions]
-let file_index: tr_file_index_t = it.wrapping_sub(begin);
+let file_index: tr_file_index_t = ((it as isize) - (begin as isize)) as tr_file_index_t;
 //|     auto const file_offset = offset - it->begin;
 // [upstream-bug: UB-file_piece_map-001]
 let file_offset: u64 = offset.wrapping_sub(self.file_bytes_[it].begin);
@@ -543,9 +540,9 @@ return false;
 }
 //|
 //|         priorities_.assign(fpm_->file_count(), TR_PRI_NORMAL);
+self.priorities_.clear();
 // SAFETY: fpm_ outlives this object, as upstream.
-// [gap: vector assign(n, value)]
-self.priorities_ = vec![TR_PRI_NORMAL; unsafe { (*self.fpm_).file_count() }];
+self.priorities_.resize(unsafe { (*self.fpm_).file_count() }, TR_PRI_NORMAL);
 //|         priorities_.shrink_to_fit();
 self.priorities_.shrink_to_fit();
 //|     }
@@ -562,9 +559,11 @@ impl tr_file_priorities {
 pub fn set__2(&mut self, files: *const tr_file_index_t, n: usize, new_priority: tr_priority_t) -> bool {
 //|     if (std::any_of(files, files + n, [n_files = fpm_->file_count()](tr_file_index_t file) { return file >= n_files; }))
 //|     {
-// SAFETY: fpm_ outlives this object; files..files+n is the caller's range, as upstream.
+// SAFETY: fpm_ outlives this object, as upstream.
 let n_files: usize = unsafe { (*self.fpm_).file_count() };
-if (unsafe { shim::slice_from_raw_parts(files, n) }).iter().any(move |file| *file >= n_files) {
+// SAFETY: files..files+n is the caller's range, as upstream.
+let files_sl: &[tr_file_index_t] = unsafe { shim::slice_from_raw_parts(files, n) };
+if files_sl.iter().any(move |file| *file >= n_files) {
 //|         return false;
 return false;
 //|     }
@@ -630,11 +629,18 @@ let begin = begin_file;
 let end = end_file;
 //|         if (auto const it = std::max_element(begin, end); it != end)
 //|         {
-// [gap: std::max_element; yields the largest value, which is all upstream reads]
-{ let it = self.priorities_[begin..end].iter().max().copied();
+{ let it: Option<usize> = {
+    let mut best: usize = begin;
+    let mut i: usize = begin;
+    while i < end {
+        if self.priorities_[i] > self.priorities_[best] { best = i; }
+        i = i.wrapping_add(1);
+    }
+    if begin < end { Some(best) } else { None }
+};
 if it.is_some() {
 //|             return *it;
-return it.unwrap();
+return self.priorities_[it.unwrap()];
 //|         }
 } }
 //|     }

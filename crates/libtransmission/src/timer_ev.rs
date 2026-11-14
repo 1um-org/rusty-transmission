@@ -9,6 +9,7 @@ use std::ffi::{c_char, c_short, c_void};
 //| // License text can be found in the licenses/ folder.
 //|
 //| #pragma once
+// [no-equivalent: include guard]
 //|
 //| #include <memory>
 // [no-equivalent: #include of C++ standard library]
@@ -119,23 +120,23 @@ use crate::utils_ev::*;
 //|     {
 impl EvTimer {
     pub fn new(base: *mut event_base) -> Box<Self> {
-        // [gap: this escapes in constructor]
-        let mut this = Box::new(Self {
+        let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
             interval_: milliseconds(100),
             is_repeating_: false,
             is_running_: false,
             callback_: None,
             base_: base,
             evtimer_: evhelpers::event_unique_ptr::new(std::ptr::null_mut()),
-        });
-        // this is boxed, so its address is stable; this_ptr stands for upstream's this.
-        let this_ptr: *mut Self = &mut *this;
-        // SAFETY: base_ is a live event_base supplied by the caller; this_ptr outlives the event (the event is freed by evtimer_'s deleter before the object is released); libevent contract.
-        this.evtimer_ = evhelpers::event_unique_ptr::new(unsafe {
-            event_new(this.base_, -1, EvTimer::events(this.is_repeating_), Some(EvTimer::onTimer), this_ptr as *mut c_void)
-        });
+        }));
+        // SAFETY: this_ptr is the box leaked above; base_ is a live event_base supplied by the caller; this_ptr outlives the event (the event is freed by evtimer_'s deleter before the object is released); libevent contract.
+        unsafe {
+            (*this_ptr).evtimer_ = evhelpers::event_unique_ptr::new(
+                event_new((*this_ptr).base_, -1, EvTimer::events((*this_ptr).is_repeating_), Some(EvTimer::onTimer), this_ptr as *mut c_void)
+            );
+        }
 //|     }
-        this
+        // SAFETY: this_ptr was leaked above and is reclaimed exactly once, here, as the returned box.
+        unsafe { Box::from_raw(this_ptr) }
     }
 }
 //|
@@ -196,7 +197,6 @@ impl EvTimer {
 //|         tv.tv_usec = static_cast<decltype(tv.tv_usec)>(duration_cast<microseconds>(interval_ - secs).count());
         tv.tv_usec = duration_cast::<microseconds>(self.interval_ - milliseconds::from(secs)).count() as libc::suseconds_t;
 //|         evtimer_add(evtimer_.get(), &tv);
-        // [gap: libevent macro evtimer_add(ev, tv) is event_add(ev, tv); the sys crate exposes only the function]
         // SAFETY: evtimer_ holds the live event created in the constructor and tv outlives the call; libevent contract.
         unsafe { event_add(self.evtimer_.get(), &tv as *const libc::timeval as *const _) };
 //|
@@ -329,7 +329,7 @@ impl EvTimer {
 //|     {
 impl EvTimer {
     // SAFETY: vself is the `*mut EvTimer` that event_new()/event_assign() were given, and the timer is alive while its event can fire.
-    pub unsafe extern "C" fn onTimer(_: evutil_socket_t, _: c_short, vself: *mut c_void) {
+    unsafe extern "C" fn onTimer(_: evutil_socket_t, _: c_short, vself: *mut c_void) {
 //|         static_cast<EvTimer*>(vself)->handleTimer();
         (*(vself as *mut EvTimer)).handleTimer();
 //|     }
@@ -338,7 +338,7 @@ impl EvTimer {
 //|     void handleTimer()
 //|     {
 impl EvTimer {
-    pub fn handleTimer(&mut self) {
+    fn handleTimer(&mut self) {
 //|         is_running_ = is_repeating_;
         self.is_running_ = self.is_repeating_;
 //|
@@ -352,7 +352,7 @@ impl EvTimer {
 //|     [[nodiscard]] constexpr bool isRunning() const noexcept
 //|     {
 impl EvTimer {
-    pub fn isRunning(&self) -> bool {
+    fn isRunning(&self) -> bool {
 //|         return is_running_;
         return self.is_running_;
 //|     }

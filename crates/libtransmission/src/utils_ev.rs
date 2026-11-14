@@ -44,6 +44,7 @@ pub struct EventBaseDeleter;
 pub struct evbase_unique_ptr {
     ptr_: *mut event_base,
 }
+// [deviation: utils_ev.001]
 impl evbase_unique_ptr {
     pub fn new(ptr: *mut event_base) -> Self {
         Self { ptr_: ptr }
@@ -88,6 +89,7 @@ pub struct EventDeleter;
 pub struct event_unique_ptr {
     ptr_: *mut event,
 }
+// [deviation: utils_ev.002]
 impl event_unique_ptr {
     pub fn new(ptr: *mut event) -> Self {
         Self { ptr_: ptr }
@@ -132,6 +134,7 @@ pub struct EvhttpDeleter;
 pub struct evhttp_unique_ptr {
     ptr_: *mut evhttp,
 }
+// [deviation: utils_ev.003]
 impl evhttp_unique_ptr {
     pub fn new(ptr: *mut evhttp) -> Self {
         Self { ptr_: ptr }

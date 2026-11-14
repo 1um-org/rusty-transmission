@@ -33,8 +33,8 @@ use crate::shim::gtest::*;
 // [no-equivalent: namespace flattened]
 //| class TimerTest : public TransmissionTest
 //| {
-// [no-equivalent: access specifier]
 //| protected:
+// [no-equivalent: access specifier]
 //|     // setup + teardown to manage an event_base
 //|
 //|     void SetUp() override
@@ -309,7 +309,7 @@ TEST_F!(TimerTest, repeatingHonorsInterval, |this| {
 //|     static auto constexpr Interval = 100ms;
     const Interval: milliseconds = milliseconds(100);
 //|     static auto constexpr DesiredLoops = 3;
-    const DesiredLoops: usize = 3;
+    const DesiredLoops: i32 = 3;
 //|     timer->start_repeating(Interval);
     timer.as_mut().unwrap().start_repeating(Interval);
 //|     EXPECT_TRUE(timer->is_repeating());
@@ -317,7 +317,7 @@ TEST_F!(TimerTest, repeatingHonorsInterval, |this| {
 //|     EXPECT_EQ(Interval, timer->interval());
     EXPECT_EQ!(Interval, timer.as_ref().unwrap().interval());
 //|     waitFor(evbase_.get(), [&n_calls] { return n_calls >= DesiredLoops; });
-    waitFor__3(this.evbase_.get(), &mut || n_calls >= DesiredLoops, milliseconds(5000)); // default timeout: std::chrono::seconds{ 5 }
+    waitFor__3(this.evbase_.get(), &mut || n_calls >= DesiredLoops as usize, milliseconds(5000)); // default timeout: std::chrono::seconds{ 5 }
 //|     auto const end_time = currentTime();
     let end_time = TimerTest::currentTime();
 //|
@@ -325,7 +325,7 @@ TEST_F!(TimerTest, repeatingHonorsInterval, |this| {
 //|     expectInterval(Interval * DesiredLoops, AsMSec(end_time - begin_time));
     TimerTest::expectInterval(Interval * (DesiredLoops as i64), TimerTest::AsMSec(end_time - begin_time));
 //|     EXPECT_EQ(DesiredLoops, n_calls);
-    EXPECT_EQ!(DesiredLoops, n_calls);
+    EXPECT_EQ!(DesiredLoops as usize, n_calls);
 //| }
 });
 //|
@@ -433,14 +433,11 @@ TEST_F!(#[ignore] TimerTest, DISABLED_restartWithSameInterval, |this| {
     };
 //|
 //|     test(timer->interval());
-    let iv = timer.as_ref().unwrap().interval();
-    test(iv);
+    test(timer.as_ref().unwrap().interval());
 //|     test(timer->interval());
-    let iv = timer.as_ref().unwrap().interval();
-    test(iv);
+    test(timer.as_ref().unwrap().interval());
 //|     test(timer->interval());
-    let iv = timer.as_ref().unwrap().interval();
-    test(iv);
+    test(timer.as_ref().unwrap().interval());
 //| }
 });
 //|
@@ -475,7 +472,7 @@ TEST_F!(#[ignore] TimerTest, DISABLED_repeatingThenSingleShot, |this| {
 //|     static auto constexpr RepeatingInterval = 100ms;
     const RepeatingInterval: milliseconds = milliseconds(100);
 //|     static auto constexpr DesiredLoops = 2;
-    const DesiredLoops: usize = 2;
+    const DesiredLoops: i32 = 2;
 //|     timer->start_repeating(RepeatingInterval);
     timer.as_mut().unwrap().start_repeating(RepeatingInterval);
 //|     EXPECT_EQ(RepeatingInterval, timer->interval());
@@ -483,7 +480,7 @@ TEST_F!(#[ignore] TimerTest, DISABLED_repeatingThenSingleShot, |this| {
 //|     EXPECT_TRUE(timer->is_repeating());
     EXPECT_TRUE!(timer.as_ref().unwrap().is_repeating());
 //|     waitFor(evbase_.get(), [&n_calls]() { return n_calls >= DesiredLoops; });
-    waitFor__3(this.evbase_.get(), &mut || n_calls >= DesiredLoops, milliseconds(5000)); // default timeout: std::chrono::seconds{ 5 }
+    waitFor__3(this.evbase_.get(), &mut || n_calls >= DesiredLoops as usize, milliseconds(5000)); // default timeout: std::chrono::seconds{ 5 }
 //|     auto end_time = currentTime();
     let mut end_time = TimerTest::currentTime();
 //|     expectTime(RepeatingInterval * DesiredLoops, AsMSec(end_time - begin_time), RepeatingInterval / 2);
@@ -503,7 +500,7 @@ TEST_F!(#[ignore] TimerTest, DISABLED_repeatingThenSingleShot, |this| {
 //|     EXPECT_FALSE(timer->is_repeating());
     EXPECT_FALSE!(timer.as_ref().unwrap().is_repeating());
 //|     waitFor(evbase_.get(), [&n_calls]() { return n_calls >= DesiredLoops + 1; });
-    waitFor__3(this.evbase_.get(), &mut || n_calls >= DesiredLoops.wrapping_add(1), milliseconds(5000)); // default timeout: std::chrono::seconds{ 5 }
+    waitFor__3(this.evbase_.get(), &mut || n_calls >= (DesiredLoops + 1) as usize, milliseconds(5000)); // default timeout: std::chrono::seconds{ 5 }
 //|     end_time = currentTime();
     end_time = TimerTest::currentTime();
 //|
