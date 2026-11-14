@@ -30,11 +30,12 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | RF4b-1 | fix peer_io (D-079) | sonnet/low | done 7b4edae: 9/0/0, CI PASSED, 293/293, DEV peer_io.115-117 (120k) | RF4b-1-applied.md |
 | RF4b-2 | fix webseed, stubs/session, transmission, stubs/peer_mgr (D-079) | sonnet/low | done 5988e16: 18/1/0 (StackBuffer not Clone), CI PASSED, 293/293, DEV webseed.006-008 (162k) |
 | VR4b | verify RF4b + 4b evidence | haiku/low | done b810e75: peer_io sign-off (R-P1..3 residuals), webseed reject W-1 (session guard), rest sign-off; CI PASSED 470/0/9, 293/293, unsafe 1669/1654/0, stubs 6/267 (173k) | VR4b.md |
-| RF4b-3 | D-080: session guard raw-backed; webseed/peer_io callers; utp_error_code_names binding | sonnet/low | running | RF4b-3-applied.md | RF4b-2-applied.md | docs/phase2/w4-build/BF4b.md |
+| RF4b-3 | D-080: session guard raw-backed; webseed/peer_io callers; utp_error_code_names binding | sonnet/low | done 8e7c560: shim::RecursiveRawGuard, CI PASSED, 293/293 (85k) |
+| VR4b-2 | re-verify RF4b-3 + final 4b evidence | haiku/low | running | VR4b-2.md | RF4b-3-applied.md | RF4b-2-applied.md | docs/phase2/w4-build/BF4b.md |
 
 ## Sub-wave status
 - **4a CLOSED** (D-077): LEDGER 14 rows set. Residuals: tr_rand_obj POD reliance; session_alt_speeds outer &mut frames (Miri list).
-- 4b (D-078): translated, reassembled; BF4b, reviews done; RF4b-1/2, VR4b done; RF4b-3 (D-080) running → VR4b-2 (narrow re-verify + evidence) → BF4b (removes stubs/peer_io.rs) → R4b → RF4b → VR4b → LEDGER.
+- 4b (D-078): translated, reassembled; BF4b, reviews done; RF4b-1/2, VR4b done; RF4b-3 done; VR4b-2 running (narrow re-verify + evidence) → BF4b (removes stubs/peer_io.rs) → R4b → RF4b → VR4b → LEDGER.
 - D-074 amendments: announcer-test → W5; net-test → 4f; parts per w4-plan §4.
 - 4b..4g: not started.
 
