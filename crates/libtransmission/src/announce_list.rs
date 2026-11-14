@@ -101,7 +101,7 @@ impl tr_announce_list__tracker_info {
 }
 //|     };
 #[repr(C)]
-#[derive(Clone)]
+#[derive(Clone, Copy, Debug)]
 pub struct tr_announce_list__tracker_info {
     pub announce: tr_interned_string,
     pub scrape: tr_interned_string,
@@ -274,7 +274,7 @@ impl tr_announce_list {
 // [no-equivalent: field; see struct tr_announce_list below]
 //| };
 #[repr(C)]
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct tr_announce_list {
     trackers_: tr_announce_list__trackers_t,
 }
@@ -645,7 +645,8 @@ impl tr_announce_list {
 //|         // fast test to avoid tr_urlParse()ing most trackers
 //|         if (!tr_strv_contains(tracker_announce, announce.host))
 //|         {
-            if !tr_strv_contains(tracker_announce, announce.host) {
+            // SAFETY: host is a view into the announce URL, which outlives this call, as upstream assumes.
+            if !tr_strv_contains(tracker_announce, unsafe { &*announce.host }) {
 //|             return false;
                 return false;
 //|         }
@@ -655,7 +656,8 @@ impl tr_announce_list {
             // [upstream-bug: UB-announce_list-002]
             let candidate = tr_urlParse(tracker_announce);
 //|         return candidate->host == announce.host && candidate->path == announce.path;
-            return candidate.as_ref().unwrap().host == announce.host && candidate.as_ref().unwrap().path == announce.path;
+            // SAFETY: the views of candidate point into the parsed announce URL, which outlives this call, as upstream assumes.
+            return unsafe { &*candidate.as_ref().unwrap().host == &*announce.host && &*candidate.as_ref().unwrap().path == &*announce.path };
 //|     };
         };
 //|
@@ -683,7 +685,8 @@ impl tr_announce_list {
 //|         // fast test to avoid tr_urlParse()ing most trackers
 //|         if (!tr_strv_contains(tracker_announce, announce.host))
 //|         {
-            if !tr_strv_contains(tracker_announce, announce.host) {
+            // SAFETY: host is a view into the announce URL, which outlives this call, as upstream assumes.
+            if !tr_strv_contains(tracker_announce, unsafe { &*announce.host }) {
 //|             return false;
                 return false;
 //|         }
@@ -695,9 +698,12 @@ impl tr_announce_list {
 //|         return tracker_parsed->scheme == announce.scheme && tracker_parsed->host == announce.host &&
 //|             tracker_parsed->port == announce.port && tracker_parsed->path == announce.path &&
 //|             tracker_parsed->query == announce.query;
-            return tracker_parsed.as_ref().unwrap().scheme == announce.scheme && tracker_parsed.as_ref().unwrap().host == announce.host &&
-                tracker_parsed.as_ref().unwrap().port == announce.port && tracker_parsed.as_ref().unwrap().path == announce.path &&
-                tracker_parsed.as_ref().unwrap().query == announce.query;
+            // SAFETY: the views of tracker_parsed point into the parsed announce URL, which outlives this call, as upstream assumes.
+            return unsafe {
+                &*tracker_parsed.as_ref().unwrap().scheme == &*announce.scheme && &*tracker_parsed.as_ref().unwrap().host == &*announce.host &&
+                    tracker_parsed.as_ref().unwrap().port == announce.port && &*tracker_parsed.as_ref().unwrap().path == &*announce.path &&
+                    &*tracker_parsed.as_ref().unwrap().query == &*announce.query
+            };
 //|     };
         };
 //|     return std::none_of(std::begin(trackers_), std::end(trackers_), is_same);
