@@ -35,7 +35,7 @@ Applies to every agent working on this project. Read together with `PLAN.md`.
 ## Sub-waves
 
 - OWNER directive (P2W3, 2026-11-14): work in small dependency-ordered sub-waves of a few modules each. Close each sub-wave completely (line-checked, compiling, tests passing, reviewed, ledger and wip handover updated, committed) before starting the next; never leave a large batch half-open.
-- Inside a sub-wave, run small independent tasks (single-module translations, test translations, reviews) in parallel; keep only dependent tasks sequential.
+- Inside a sub-wave, bundle small tasks into one worker rather than fanning out (OWNER correction, P2W3): give a single worker several small tasks in one brief when together they stay light on its context (two or three small modules, a module's small helper files, several short reviews); every spawn pays a fixed start-up cost (rules, rulebook, orientation). Keep concurrent agents few, roughly what one small sub-wave needs; keep dependent tasks sequential. Unchanged: a module and its test are translated by different agents; reviewers do not edit; large files are split across tasks; workers hand over near 300k.
 - This replaces the earlier "run fewer workers in parallel" instruction given after the usage-limit interruption. Phase/wave handovers propose the sub-wave split of the next waves (modules, order, rough size) so OWNER can run one COORD per sub-wave.
 
 ## Communication
