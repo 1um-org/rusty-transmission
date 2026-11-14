@@ -22,3 +22,10 @@ Evidence: ci-logs/ci-run-p2w3-RF3c-3.log ends CI PASSED; ci-logs/pass-compare-p2
 - Set-rebuild gap reason recorded in the gap tag and DEV verify.004: done.
 - UPSTREAM_BUGS.md UB-inout-001: severity moved to its own `- severity: minor` line: done.
 Evidence: ci-logs/ci-run-p2w3-RF3c-4.log (CI PASSED), ci-logs/pass-compare-p2w3-RF3c-4.txt (274/274).
+
+## RF3c-5
+
+- (a) unlocked poll in the destructor: translation kept; UB-verify-001 added with `[upstream-bug: UB-verify-001]` anchor and an accurate SAFETY line. Done.
+- (b) current_node_ aliasing: the thread takes one raw node pointer and borrows only the mediator_ field; DEV verify.006. Done.
+- (c) no change.
+Evidence: ci-logs/ci-run-p2w3-RF3c-5.log (CI PASSED), ci-logs/pass-compare-p2w3-RF3c-5.txt (274/274).

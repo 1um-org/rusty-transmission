@@ -528,8 +528,11 @@ impl tr_verify_worker {
 //|
 //|         verify_torrent(*current_node_->mediator_, stop_current_, sleep_per_seconds_during_verify_);
             // [deviation: verify.003]
-            // SAFETY: the node was stored under verify_mutex_ just above and its mediator outlives this call, as upstream; the pointer is taken after the lock scope closed and used outside it, as upstream does; reading current_node_ unlocked is safe because only this thread writes it.
-            let mediator: *mut dyn tr_verify_worker__Mediator = unsafe { &mut **(*this).current_node_.as_mut().unwrap().mediator_.as_mut().unwrap() as *mut dyn tr_verify_worker__Mediator };
+            // SAFETY: the node was stored under verify_mutex_ just above; the node is reached once as a raw pointer and only its mediator_ field place is used afterwards, so no whole-node &mut is live while the lock is released and remove() reads the node under the lock. Only this thread writes current_node_.
+            let node: *mut tr_verify_worker__Node = unsafe { (*this).current_node_.as_mut().unwrap() as *mut tr_verify_worker__Node };
+            // [deviation: verify.006]
+            // SAFETY: node is live (see above) and its mediator outlives this call, as upstream; only the mediator_ field is borrowed, for this one conversion to a raw pointer.
+            let mediator: *mut dyn tr_verify_worker__Mediator = unsafe { &mut **(*node).mediator_.as_mut().unwrap() as *mut dyn tr_verify_worker__Mediator };
             // SAFETY: the mediator is live for this call (see above); the stop flag and sleep period are fields read through this.
             unsafe { tr_verify_worker::verify_torrent(&mut *mediator, &(*this).stop_current_, (*this).sleep_per_seconds_during_verify_) };
 //|     }
@@ -650,7 +653,8 @@ impl tr_verify_worker {
 //|
 //|     while (verify_thread_id_.has_value())
 //|     {
-        // SAFETY: as above.
+        // [upstream-bug: UB-verify-001]
+        // SAFETY: verify_thread_id_ is read without verify_mutex_, exactly as upstream ~tr_verify_worker; this races with the thread's write under the lock (upstream data race, kept as translated).
         while unsafe { (*this).verify_thread_id_.is_some() } {
 //|         std::this_thread::sleep_for(20ms);
             shim::sleep_for(shim::milliseconds(20));

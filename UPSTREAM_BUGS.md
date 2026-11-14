@@ -604,3 +604,13 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 - severity: minor
 - translated-as: faithful behaviour
 - status: open (needs confirmation)
+
+## UB-verify-001
+- upstream: libtransmission/verify.cc:203 (~tr_verify_worker; while (verify_thread_id_.has_value()))
+- rust: crates/libtransmission/src/verify.rs (anchor: `// [upstream-bug: UB-verify-001]`, above the destructor wait loop)
+- kind: concurrency
+- what: the destructor polls verify_thread_id_ without holding verify_mutex_.
+- why-bug: the verify thread writes verify_thread_id_ under the lock, so the unlocked read is a data race (undefined behaviour in C++ and Rust).
+- severity: minor
+- translated-as: faithful behaviour
+- status: open
