@@ -51,11 +51,14 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
 | R16 | web.h section | haiku/low | done 2298176: sign-off 0/0/1 | R16.md |
 | R17 | web.cc section | haiku/low | running | |
 | R19 | subprocess_test(+program) | haiku/low | done 69abb48: subprocess_test reject 1/8/2; program sign-off; 6 TEST_P, 49 EXPECT both sides | R19.md |
-| RL1 | rulebook 1.4 candidates from w3 notes+reviews | haiku/low | running | docs/phase2/rulebook-1.4-candidates.md |
+| R17 | web.cc section | haiku/low | done 8f76d47: reject 0/12/4 (curl thread &mut Impl shared across threads; locks/iter_mut across &mut self; UB-web-002 anchor) | R17.md |
+| RL1 | rulebook 1.4 candidates | haiku/low | done 9a880ec: 38 items + Not-rulebook A–K | docs/phase2/rulebook-1.4-candidates.md |
+| RE3 | apply RULEBOOK 1.4 (D-064) | haiku/low | running | RULEBOOK.md, docs/rulebook/ |
+| SH2 | shim: SharedPtr from_box/deleter, CondvarAny, lock_raw, Promise/packaged_task, gtest DISABLED TEST_P #[ignore] + helper-thread EXPECT sink | haiku/low | running | docs/phase2/w3-build/SH2.md |
 | R01..R10 | reviews: R01 bandwidth, R02 blocklist, R03 peer_common+verify, R04 natpmp+port_forwarding, R05 session_thread+tr_utp, R06 tr_buffer+watchdir_base+generic, R07 watchdir+inotify, R08 tr_dht, R09 buffer/web/ip_cache tests, R10 watchdir/serializer tests | haiku/low | interrupted | docs/phase2/w3-reviews/Rxx.md |
 
 ## Sub-waves (D-062, OWNER directive)
-3a = LA (tr_buffer, web, ip_cache, subprocess(+posix) + buffer/web/ip_cache/serializer/subprocess tests) → 3b = LB (tr_dht, watchdir*, blocklist, session_thread, open_files + dht_test, watchdir_test) → 3c = LC (peer_common, peer_socket, bandwidth, inout, cache, verify) → 3d = LD (port_forwarding*, tr_lpd, tr_utp). Bundling (D-063): few agents, several small tasks per worker. Each closed fully (build-fix, reviews, review-fix, verification, evidence, LEDGER, wip) before the next. Plan for 3a after BFA: rulebook 1.4 candidates (RL1) → RE3 → review-fix 3a (parallel small workers) → VR 3a → CL 3a → LEDGER.
+3a = LA (tr_buffer, web, ip_cache, subprocess(+posix) + buffer/web/ip_cache/serializer/subprocess tests) → 3b = LB (tr_dht, watchdir*, blocklist, session_thread, open_files + dht_test, watchdir_test) → 3c = LC (peer_common, peer_socket, bandwidth, inout, cache, verify) → 3d = LD (port_forwarding*, tr_lpd, tr_utp). Bundling (D-063): few agents, several small tasks per worker. Each closed fully (build-fix, reviews, review-fix, verification, evidence, LEDGER, wip) before the next. Plan for 3a: BFA done → RL1 done → D-064 (1.4 change list) → RE3 + SH2 (running) → RF3a-1 (web.rs + web_test.rs: R16, R17, R09-web, 1.4 items, A–K) and RF3a-2 (tr_buffer, ip_cache, subprocess(+posix), buffer_test, ip_cache_test, serializer_tests, subprocess_test: R06-tr_buffer, R09, R10-serializer, R12, R14-subprocess, R19, 1.4, A–K; plus SAFETY at count-unsafe MISSING sites blocklist.rs:372, tr_dht.rs:1026/1031/1033) → VR3a (one verifier) → CL3a → LEDGER rows for 3a.
 
 ## Status (latest)
 - D-059, D-060 recorded; translators T01–T15 and TT01–TT05 spawned. Next: reassemble web parts when T14+T15 done; build-fix LA once its modules+tests are in.
