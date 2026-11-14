@@ -16,12 +16,27 @@ pub mod bitfield_test;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod config_dir_lock_test;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod copy_test;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod crypto_test;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod error_test;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod getopt_test;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
@@ -47,6 +62,11 @@ pub mod strbuf_test;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod test_fixtures;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod utils_test;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]

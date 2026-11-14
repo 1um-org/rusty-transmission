@@ -1,4 +1,5 @@
 use crate::*;
+use std::ffi::{c_char, c_void};
 //@ upstream: tests/libtransmission/getopt-test.cc
 //| // This file Copyright (C) 2013-2022 Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -64,16 +65,16 @@ const _: () = assert!(Options[Options.len() - 2].val != 0);
 //|         char const* const* expected_args)
 //|     {
 impl GetoptTest {
-    pub(crate) fn runTest(argc: i32, argv: *const *const i8, expected_n: i32, expected_c: *const i32, expected_args: *const *const i8) {
+    pub(crate) fn runTest(argc: i32, argv: *const *const c_char, expected_n: i32, expected_c: *const i32, expected_args: *const *const c_char) {
 //|         auto n = int{};
         let mut n: i32 = 0;
 //|         tr_optind = 1;
-        unsafe { tr_optind = 1; }
+        unsafe { *tr_optind.get() = 1; }
 //|
 //|         auto c = int{};
         let mut c: i32 = 0;
 //|         char const* argstr = nullptr;
-        let mut argstr: *const i8 = std::ptr::null();
+        let mut argstr: *const c_char = std::ptr::null();
 //|         while ((c = tr_getopt("summary", argc, argv, Options.data(), &argstr)) != TR_OPT_DONE)
 //|         {
         while { c = unsafe { tr_getopt(c"summary".as_ptr(), argc, argv, Options.as_ptr(), &mut argstr) }; c != TR_OPT_DONE as i32 } {
@@ -108,13 +109,13 @@ impl crate::shim::gtest::Fixture for GetoptTest {
 //| {
 TEST_F!(GetoptTest, noOptions, |this| {
 //|     static auto constexpr Args = std::array<char const*, 1>{ "/some/path/tr-getopt-test" };
-    const Args: [*const i8; 1] = [c"/some/path/tr-getopt-test".as_ptr()];
+    const Args: [*const c_char; 1] = [c"/some/path/tr-getopt-test".as_ptr()];
 //|     static auto constexpr ExpectedN = 0;
     const ExpectedN: i32 = 0;
 //|     static auto constexpr ExpectedC = std::array<int, ExpectedN>{};
     const ExpectedC: [i32; 0] = [];
 //|     static auto constexpr ExpectedOptArg = std::array<char const*, ExpectedN>{};
-    const ExpectedOptArg: [*const i8; 0] = [];
+    const ExpectedOptArg: [*const c_char; 0] = [];
 //|     runTest(Args.size(), Args.data(), ExpectedN, ExpectedC.data(), ExpectedOptArg.data());
     GetoptTest::runTest(Args.len() as i32, Args.as_ptr(), ExpectedN, ExpectedC.as_ptr(), ExpectedOptArg.as_ptr());
 //| }
@@ -124,13 +125,13 @@ TEST_F!(GetoptTest, noOptions, |this| {
 //| {
 TEST_F!(GetoptTest, shortNoarg, |this| {
 //|     static auto constexpr Args = std::array<char const*, 2>{ "/some/path/tr-getopt-test", "-p" };
-    const Args: [*const i8; 2] = [c"/some/path/tr-getopt-test".as_ptr(), c"-p".as_ptr()];
+    const Args: [*const c_char; 2] = [c"/some/path/tr-getopt-test".as_ptr(), c"-p".as_ptr()];
 //|     static auto constexpr ExpectedN = 1;
     const ExpectedN: i32 = 1;
 //|     static auto constexpr ExpectedC = std::array<int, ExpectedN>{ 'p' };
     const ExpectedC: [i32; 1] = [b'p' as i32];
 //|     static auto constexpr ExpectedOptArg = std::array<char const*, ExpectedN>{ nullptr };
-    const ExpectedOptArg: [*const i8; 1] = [std::ptr::null()];
+    const ExpectedOptArg: [*const c_char; 1] = [std::ptr::null()];
 //|     runTest(Args.size(), Args.data(), ExpectedN, ExpectedC.data(), ExpectedOptArg.data());
     GetoptTest::runTest(Args.len() as i32, Args.as_ptr(), ExpectedN, ExpectedC.as_ptr(), ExpectedOptArg.as_ptr());
 //| }
@@ -140,13 +141,13 @@ TEST_F!(GetoptTest, shortNoarg, |this| {
 //| {
 TEST_F!(GetoptTest, longNoarg, |this| {
 //|     static auto constexpr Args = std::array<char const*, 2>{ "/some/path/tr-getopt-test", "--private" };
-    const Args: [*const i8; 2] = [c"/some/path/tr-getopt-test".as_ptr(), c"--private".as_ptr()];
+    const Args: [*const c_char; 2] = [c"/some/path/tr-getopt-test".as_ptr(), c"--private".as_ptr()];
 //|     static auto constexpr ExpectedN = 1;
     const ExpectedN: i32 = 1;
 //|     static auto constexpr ExpectedC = std::array<int, ExpectedN>{ 'p' };
     const ExpectedC: [i32; 1] = [b'p' as i32];
 //|     static auto constexpr ExpectedOptArg = std::array<char const*, ExpectedN>{ nullptr };
-    const ExpectedOptArg: [*const i8; 1] = [std::ptr::null()];
+    const ExpectedOptArg: [*const c_char; 1] = [std::ptr::null()];
 //|     runTest(Args.size(), Args.data(), ExpectedN, ExpectedC.data(), ExpectedOptArg.data());
     GetoptTest::runTest(Args.len() as i32, Args.as_ptr(), ExpectedN, ExpectedC.as_ptr(), ExpectedOptArg.as_ptr());
 //| }
@@ -156,13 +157,13 @@ TEST_F!(GetoptTest, longNoarg, |this| {
 //| {
 TEST_F!(GetoptTest, shortWithRequiredArg, |this| {
 //|     static auto constexpr Args = std::array<char const*, 3>{ "/some/path/tr-getopt-test", "-o", "/tmp/outfile" };
-    const Args: [*const i8; 3] = [c"/some/path/tr-getopt-test".as_ptr(), c"-o".as_ptr(), c"/tmp/outfile".as_ptr()];
+    const Args: [*const c_char; 3] = [c"/some/path/tr-getopt-test".as_ptr(), c"-o".as_ptr(), c"/tmp/outfile".as_ptr()];
 //|     auto constexpr ExpectedN = 1;
     const ExpectedN: i32 = 1;
 //|     static auto constexpr ExpectedC = std::array<int, ExpectedN>{ 'o' };
     const ExpectedC: [i32; 1] = [b'o' as i32];
 //|     static auto constexpr ExpectedOptArg = std::array<char const*, ExpectedN>{ "/tmp/outfile" };
-    const ExpectedOptArg: [*const i8; 1] = [c"/tmp/outfile".as_ptr()];
+    const ExpectedOptArg: [*const c_char; 1] = [c"/tmp/outfile".as_ptr()];
 //|     runTest(Args.size(), Args.data(), ExpectedN, ExpectedC.data(), ExpectedOptArg.data());
     GetoptTest::runTest(Args.len() as i32, Args.as_ptr(), ExpectedN, ExpectedC.as_ptr(), ExpectedOptArg.as_ptr());
 //| }
@@ -172,13 +173,13 @@ TEST_F!(GetoptTest, shortWithRequiredArg, |this| {
 //| {
 TEST_F!(GetoptTest, longWithRequiredArg, |this| {
 //|     static auto constexpr Args = std::array<char const*, 3>{ "/some/path/tr-getopt-test", "--outfile", "/tmp/outfile" };
-    const Args: [*const i8; 3] = [c"/some/path/tr-getopt-test".as_ptr(), c"--outfile".as_ptr(), c"/tmp/outfile".as_ptr()];
+    const Args: [*const c_char; 3] = [c"/some/path/tr-getopt-test".as_ptr(), c"--outfile".as_ptr(), c"/tmp/outfile".as_ptr()];
 //|     static auto constexpr ExpectedN = 1;
     const ExpectedN: i32 = 1;
 //|     static auto constexpr ExpectedC = std::array<int, ExpectedN>{ 'o' };
     const ExpectedC: [i32; 1] = [b'o' as i32];
 //|     static auto constexpr ExpectedOptArg = std::array<char const*, ExpectedN>{ "/tmp/outfile" };
-    const ExpectedOptArg: [*const i8; 1] = [c"/tmp/outfile".as_ptr()];
+    const ExpectedOptArg: [*const c_char; 1] = [c"/tmp/outfile".as_ptr()];
 //|     runTest(Args.size(), Args.data(), ExpectedN, ExpectedC.data(), ExpectedOptArg.data());
     GetoptTest::runTest(Args.len() as i32, Args.as_ptr(), ExpectedN, ExpectedC.as_ptr(), ExpectedOptArg.as_ptr());
 //| }
@@ -188,13 +189,13 @@ TEST_F!(GetoptTest, longWithRequiredArg, |this| {
 //| {
 TEST_F!(GetoptTest, shortWithRequiredArgAfterEq, |this| {
 //|     static auto constexpr Args = std::array<char const*, 2>{ "/some/path/tr-getopt-test", "-o=/tmp/outfile" };
-    const Args: [*const i8; 2] = [c"/some/path/tr-getopt-test".as_ptr(), c"-o=/tmp/outfile".as_ptr()];
+    const Args: [*const c_char; 2] = [c"/some/path/tr-getopt-test".as_ptr(), c"-o=/tmp/outfile".as_ptr()];
 //|     static auto constexpr ExpectedN = 1;
     const ExpectedN: i32 = 1;
 //|     static auto constexpr ExpectedC = std::array<int, ExpectedN>{ 'o' };
     const ExpectedC: [i32; 1] = [b'o' as i32];
 //|     static auto constexpr ExpectedOptArg = std::array<char const*, ExpectedN>{ "/tmp/outfile" };
-    const ExpectedOptArg: [*const i8; 1] = [c"/tmp/outfile".as_ptr()];
+    const ExpectedOptArg: [*const c_char; 1] = [c"/tmp/outfile".as_ptr()];
 //|     runTest(Args.size(), Args.data(), ExpectedN, ExpectedC.data(), ExpectedOptArg.data());
     GetoptTest::runTest(Args.len() as i32, Args.as_ptr(), ExpectedN, ExpectedC.as_ptr(), ExpectedOptArg.as_ptr());
 //| }
@@ -204,13 +205,13 @@ TEST_F!(GetoptTest, shortWithRequiredArgAfterEq, |this| {
 //| {
 TEST_F!(GetoptTest, longWithRequiredArgAfterEq, |this| {
 //|     static auto constexpr Args = std::array<char const*, 2>{ "/some/path/tr-getopt-test", "--outfile=/tmp/outfile" };
-    const Args: [*const i8; 2] = [c"/some/path/tr-getopt-test".as_ptr(), c"--outfile=/tmp/outfile".as_ptr()];
+    const Args: [*const c_char; 2] = [c"/some/path/tr-getopt-test".as_ptr(), c"--outfile=/tmp/outfile".as_ptr()];
 //|     static auto constexpr ExpectedN = 1;
     const ExpectedN: i32 = 1;
 //|     static auto constexpr ExpectedC = std::array<int, ExpectedN>{ 'o' };
     const ExpectedC: [i32; 1] = [b'o' as i32];
 //|     static auto constexpr ExpectedOptArg = std::array<char const*, ExpectedN>{ "/tmp/outfile" };
-    const ExpectedOptArg: [*const i8; 1] = [c"/tmp/outfile".as_ptr()];
+    const ExpectedOptArg: [*const c_char; 1] = [c"/tmp/outfile".as_ptr()];
 //|     runTest(Args.size(), Args.data(), ExpectedN, ExpectedC.data(), ExpectedOptArg.data());
     GetoptTest::runTest(Args.len() as i32, Args.as_ptr(), ExpectedN, ExpectedC.as_ptr(), ExpectedOptArg.as_ptr());
 //| }
@@ -220,13 +221,13 @@ TEST_F!(GetoptTest, longWithRequiredArgAfterEq, |this| {
 //| {
 TEST_F!(GetoptTest, unknownOption, |this| {
 //|     static auto constexpr Args = std::array<char const*, 2>{ "/some/path/tr-getopt-test", "-z" };
-    const Args: [*const i8; 2] = [c"/some/path/tr-getopt-test".as_ptr(), c"-z".as_ptr()];
+    const Args: [*const c_char; 2] = [c"/some/path/tr-getopt-test".as_ptr(), c"-z".as_ptr()];
 //|     static auto constexpr ExpectedN = 1;
     const ExpectedN: i32 = 1;
 //|     static auto constexpr ExpectedC = std::array<int, ExpectedN>{ TR_OPT_UNK };
     const ExpectedC: [i32; 1] = [TR_OPT_UNK as i32];
 //|     static auto constexpr ExpectedOptArg = std::array<char const*, ExpectedN>{ "-z" };
-    const ExpectedOptArg: [*const i8; 1] = [c"-z".as_ptr()];
+    const ExpectedOptArg: [*const c_char; 1] = [c"-z".as_ptr()];
 //|     runTest(Args.size(), Args.data(), ExpectedN, ExpectedC.data(), ExpectedOptArg.data());
     GetoptTest::runTest(Args.len() as i32, Args.as_ptr(), ExpectedN, ExpectedC.as_ptr(), ExpectedOptArg.as_ptr());
 //| }
@@ -236,13 +237,13 @@ TEST_F!(GetoptTest, unknownOption, |this| {
 //| {
 TEST_F!(GetoptTest, missingArgEnd, |this| {
 //|     static auto constexpr Args = std::array<char const*, 2>{ "/some/path/tr-getopt-test", "-o" };
-    const Args: [*const i8; 2] = [c"/some/path/tr-getopt-test".as_ptr(), c"-o".as_ptr()];
+    const Args: [*const c_char; 2] = [c"/some/path/tr-getopt-test".as_ptr(), c"-o".as_ptr()];
 //|     static auto constexpr ExpectedN = 1;
     const ExpectedN: i32 = 1;
 //|     static auto constexpr ExpectedC = std::array<int, ExpectedN>{ TR_OPT_ERR };
     const ExpectedC: [i32; 1] = [TR_OPT_ERR as i32];
 //|     static auto constexpr ExpectedOptArg = std::array<char const*, ExpectedN>{ nullptr };
-    const ExpectedOptArg: [*const i8; 1] = [std::ptr::null()];
+    const ExpectedOptArg: [*const c_char; 1] = [std::ptr::null()];
 //|     runTest(Args.size(), Args.data(), ExpectedN, ExpectedC.data(), ExpectedOptArg.data());
     GetoptTest::runTest(Args.len() as i32, Args.as_ptr(), ExpectedN, ExpectedC.as_ptr(), ExpectedOptArg.as_ptr());
 //| }
@@ -252,13 +253,13 @@ TEST_F!(GetoptTest, missingArgEnd, |this| {
 //| {
 TEST_F!(GetoptTest, missingArgMiddle, |this| {
 //|     static auto constexpr Args = std::array<char const*, 3>{ "/some/path/tr-getopt-test", "-o", "-p" };
-    const Args: [*const i8; 3] = [c"/some/path/tr-getopt-test".as_ptr(), c"-o".as_ptr(), c"-p".as_ptr()];
+    const Args: [*const c_char; 3] = [c"/some/path/tr-getopt-test".as_ptr(), c"-o".as_ptr(), c"-p".as_ptr()];
 //|     static auto constexpr ExpectedN = 2;
     const ExpectedN: i32 = 2;
 //|     static auto constexpr ExpectedC = std::array<int, ExpectedN>{ TR_OPT_ERR, 'p' };
     const ExpectedC: [i32; 2] = [TR_OPT_ERR as i32, b'p' as i32];
 //|     static auto constexpr ExpectedOptArg = std::array<char const*, ExpectedN>{ nullptr, nullptr };
-    const ExpectedOptArg: [*const i8; 2] = [std::ptr::null(), std::ptr::null()];
+    const ExpectedOptArg: [*const c_char; 2] = [std::ptr::null(), std::ptr::null()];
 //|     runTest(Args.size(), Args.data(), ExpectedN, ExpectedC.data(), ExpectedOptArg.data());
     GetoptTest::runTest(Args.len() as i32, Args.as_ptr(), ExpectedN, ExpectedC.as_ptr(), ExpectedOptArg.as_ptr());
 //| }
@@ -270,13 +271,13 @@ TEST_F!(GetoptTest, lotsOfOptions, |this| {
 //|     static auto constexpr Args = std::array<char const*, 6>{
 //|         "/some/path/tr-getopt-test", "--piecesize=4", "-c", "hello world", "-p", "--tracker=foo"
 //|     };
-    const Args: [*const i8; 6] = [c"/some/path/tr-getopt-test".as_ptr(), c"--piecesize=4".as_ptr(), c"-c".as_ptr(), c"hello world".as_ptr(), c"-p".as_ptr(), c"--tracker=foo".as_ptr()];
+    const Args: [*const c_char; 6] = [c"/some/path/tr-getopt-test".as_ptr(), c"--piecesize=4".as_ptr(), c"-c".as_ptr(), c"hello world".as_ptr(), c"-p".as_ptr(), c"--tracker=foo".as_ptr()];
 //|     static auto constexpr ExpectedN = 4;
     const ExpectedN: i32 = 4;
 //|     static auto constexpr ExpectedC = std::array<int, ExpectedN>{ 's', 'c', 'p', 't' };
     const ExpectedC: [i32; 4] = [b's' as i32, b'c' as i32, b'p' as i32, b't' as i32];
 //|     static auto constexpr ExpectedOptArg = std::array<char const*, ExpectedN>{ "4", "hello world", nullptr, "foo" };
-    const ExpectedOptArg: [*const i8; 4] = [c"4".as_ptr(), c"hello world".as_ptr(), std::ptr::null(), c"foo".as_ptr()];
+    const ExpectedOptArg: [*const c_char; 4] = [c"4".as_ptr(), c"hello world".as_ptr(), std::ptr::null(), c"foo".as_ptr()];
 //|     runTest(Args.size(), Args.data(), ExpectedN, ExpectedC.data(), ExpectedOptArg.data());
     GetoptTest::runTest(Args.len() as i32, Args.as_ptr(), ExpectedN, ExpectedC.as_ptr(), ExpectedOptArg.as_ptr());
 //| }
@@ -287,13 +288,13 @@ TEST_F!(GetoptTest, lotsOfOptions, |this| {
 TEST_F!(GetoptTest, matchLongerKey, |this| {
 //|     // confirm that this resolves to 'q' and not 'p'
 //|     static auto constexpr Args = std::array<char const*, 2>{ "/some/path/tr-getopt-test", "-pk" };
-    const Args: [*const i8; 2] = [c"/some/path/tr-getopt-test".as_ptr(), c"-pk".as_ptr()];
+    const Args: [*const c_char; 2] = [c"/some/path/tr-getopt-test".as_ptr(), c"-pk".as_ptr()];
 //|     static auto constexpr ExpectedN = 1;
     const ExpectedN: i32 = 1;
 //|     static auto constexpr ExpectedC = std::array<int, ExpectedN>{ 'q' };
     const ExpectedC: [i32; 1] = [b'q' as i32];
 //|     static auto constexpr ExpectedOptArg = std::array<char const*, ExpectedN>{ nullptr };
-    const ExpectedOptArg: [*const i8; 1] = [std::ptr::null()];
+    const ExpectedOptArg: [*const c_char; 1] = [std::ptr::null()];
 //|     runTest(Args.size(), Args.data(), ExpectedN, ExpectedC.data(), ExpectedOptArg.data());
     GetoptTest::runTest(Args.len() as i32, Args.as_ptr(), ExpectedN, ExpectedC.as_ptr(), ExpectedOptArg.as_ptr());
 //| }
@@ -303,13 +304,13 @@ TEST_F!(GetoptTest, matchLongerKey, |this| {
 //| {
 TEST_F!(GetoptTest, shortWithOptionalArg, |this| {
 //|     static auto constexpr Args = std::array<char const*, 3>{ "/some/path/tr-getopt-test", "-seq", "12" };
-    const Args: [*const i8; 3] = [c"/some/path/tr-getopt-test".as_ptr(), c"-seq".as_ptr(), c"12".as_ptr()];
+    const Args: [*const c_char; 3] = [c"/some/path/tr-getopt-test".as_ptr(), c"-seq".as_ptr(), c"12".as_ptr()];
 //|     static auto constexpr ExpectedN = 1;
     const ExpectedN: i32 = 1;
 //|     static auto constexpr ExpectedC = std::array<int, ExpectedN>{ 994 };
     const ExpectedC: [i32; 1] = [994];
 //|     static auto constexpr ExpectedOptArg = std::array<char const*, ExpectedN>{ "12" };
-    const ExpectedOptArg: [*const i8; 1] = [c"12".as_ptr()];
+    const ExpectedOptArg: [*const c_char; 1] = [c"12".as_ptr()];
 //|     runTest(Args.size(), Args.data(), ExpectedN, ExpectedC.data(), ExpectedOptArg.data());
     GetoptTest::runTest(Args.len() as i32, Args.as_ptr(), ExpectedN, ExpectedC.as_ptr(), ExpectedOptArg.as_ptr());
 //| }
@@ -319,13 +320,13 @@ TEST_F!(GetoptTest, shortWithOptionalArg, |this| {
 //| {
 TEST_F!(GetoptTest, longWithOptionalArg, |this| {
 //|     static auto constexpr Args = std::array<char const*, 3>{ "/some/path/tr-getopt-test", "--sequential-download", "12" };
-    const Args: [*const i8; 3] = [c"/some/path/tr-getopt-test".as_ptr(), c"--sequential-download".as_ptr(), c"12".as_ptr()];
+    const Args: [*const c_char; 3] = [c"/some/path/tr-getopt-test".as_ptr(), c"--sequential-download".as_ptr(), c"12".as_ptr()];
 //|     static auto constexpr ExpectedN = 1;
     const ExpectedN: i32 = 1;
 //|     static auto constexpr ExpectedC = std::array<int, ExpectedN>{ 994 };
     const ExpectedC: [i32; 1] = [994];
 //|     static auto constexpr ExpectedOptArg = std::array<char const*, ExpectedN>{ "12" };
-    const ExpectedOptArg: [*const i8; 1] = [c"12".as_ptr()];
+    const ExpectedOptArg: [*const c_char; 1] = [c"12".as_ptr()];
 //|     runTest(Args.size(), Args.data(), ExpectedN, ExpectedC.data(), ExpectedOptArg.data());
     GetoptTest::runTest(Args.len() as i32, Args.as_ptr(), ExpectedN, ExpectedC.as_ptr(), ExpectedOptArg.as_ptr());
 //| }
@@ -335,13 +336,13 @@ TEST_F!(GetoptTest, longWithOptionalArg, |this| {
 //| {
 TEST_F!(GetoptTest, shortWithOptionalArgAfterEq, |this| {
 //|     static auto constexpr Args = std::array<char const*, 2>{ "/some/path/tr-getopt-test", "-seq=12" };
-    const Args: [*const i8; 2] = [c"/some/path/tr-getopt-test".as_ptr(), c"-seq=12".as_ptr()];
+    const Args: [*const c_char; 2] = [c"/some/path/tr-getopt-test".as_ptr(), c"-seq=12".as_ptr()];
 //|     static auto constexpr ExpectedN = 1;
     const ExpectedN: i32 = 1;
 //|     static auto constexpr ExpectedC = std::array<int, ExpectedN>{ 994 };
     const ExpectedC: [i32; 1] = [994];
 //|     static auto constexpr ExpectedOptArg = std::array<char const*, ExpectedN>{ "12" };
-    const ExpectedOptArg: [*const i8; 1] = [c"12".as_ptr()];
+    const ExpectedOptArg: [*const c_char; 1] = [c"12".as_ptr()];
 //|     runTest(Args.size(), Args.data(), ExpectedN, ExpectedC.data(), ExpectedOptArg.data());
     GetoptTest::runTest(Args.len() as i32, Args.as_ptr(), ExpectedN, ExpectedC.as_ptr(), ExpectedOptArg.as_ptr());
 //| }
@@ -351,13 +352,13 @@ TEST_F!(GetoptTest, shortWithOptionalArgAfterEq, |this| {
 //| {
 TEST_F!(GetoptTest, longWithOptionalArgAfterEq, |this| {
 //|     static auto constexpr Args = std::array<char const*, 2>{ "/some/path/tr-getopt-test", "--sequential-download=12" };
-    const Args: [*const i8; 2] = [c"/some/path/tr-getopt-test".as_ptr(), c"--sequential-download=12".as_ptr()];
+    const Args: [*const c_char; 2] = [c"/some/path/tr-getopt-test".as_ptr(), c"--sequential-download=12".as_ptr()];
 //|     static auto constexpr ExpectedN = 1;
     const ExpectedN: i32 = 1;
 //|     static auto constexpr ExpectedC = std::array<int, ExpectedN>{ 994 };
     const ExpectedC: [i32; 1] = [994];
 //|     static auto constexpr ExpectedOptArg = std::array<char const*, ExpectedN>{ "12" };
-    const ExpectedOptArg: [*const i8; 1] = [c"12".as_ptr()];
+    const ExpectedOptArg: [*const c_char; 1] = [c"12".as_ptr()];
 //|     runTest(Args.size(), Args.data(), ExpectedN, ExpectedC.data(), ExpectedOptArg.data());
     GetoptTest::runTest(Args.len() as i32, Args.as_ptr(), ExpectedN, ExpectedC.as_ptr(), ExpectedOptArg.as_ptr());
 //| }
@@ -367,13 +368,13 @@ TEST_F!(GetoptTest, longWithOptionalArgAfterEq, |this| {
 //| {
 TEST_F!(GetoptTest, shortWithoutOptionalArgEnd, |this| {
 //|     static auto constexpr Args = std::array<char const*, 2>{ "/some/path/tr-getopt-test", "-seq" };
-    const Args: [*const i8; 2] = [c"/some/path/tr-getopt-test".as_ptr(), c"-seq".as_ptr()];
+    const Args: [*const c_char; 2] = [c"/some/path/tr-getopt-test".as_ptr(), c"-seq".as_ptr()];
 //|     static auto constexpr ExpectedN = 1;
     const ExpectedN: i32 = 1;
 //|     static auto constexpr ExpectedC = std::array<int, ExpectedN>{ 994 };
     const ExpectedC: [i32; 1] = [994];
 //|     static auto constexpr ExpectedOptArg = std::array<char const*, ExpectedN>{ nullptr };
-    const ExpectedOptArg: [*const i8; 1] = [std::ptr::null()];
+    const ExpectedOptArg: [*const c_char; 1] = [std::ptr::null()];
 //|     runTest(Args.size(), Args.data(), ExpectedN, ExpectedC.data(), ExpectedOptArg.data());
     GetoptTest::runTest(Args.len() as i32, Args.as_ptr(), ExpectedN, ExpectedC.as_ptr(), ExpectedOptArg.as_ptr());
 //| }
@@ -383,13 +384,13 @@ TEST_F!(GetoptTest, shortWithoutOptionalArgEnd, |this| {
 //| {
 TEST_F!(GetoptTest, longWithoutOptionalArgEnd, |this| {
 //|     static auto constexpr Args = std::array<char const*, 2>{ "/some/path/tr-getopt-test", "--sequential-download" };
-    const Args: [*const i8; 2] = [c"/some/path/tr-getopt-test".as_ptr(), c"--sequential-download".as_ptr()];
+    const Args: [*const c_char; 2] = [c"/some/path/tr-getopt-test".as_ptr(), c"--sequential-download".as_ptr()];
 //|     static auto constexpr ExpectedN = 1;
     const ExpectedN: i32 = 1;
 //|     static auto constexpr ExpectedC = std::array<int, ExpectedN>{ 994 };
     const ExpectedC: [i32; 1] = [994];
 //|     static auto constexpr ExpectedOptArg = std::array<char const*, ExpectedN>{ nullptr };
-    const ExpectedOptArg: [*const i8; 1] = [std::ptr::null()];
+    const ExpectedOptArg: [*const c_char; 1] = [std::ptr::null()];
 //|     runTest(Args.size(), Args.data(), ExpectedN, ExpectedC.data(), ExpectedOptArg.data());
     GetoptTest::runTest(Args.len() as i32, Args.as_ptr(), ExpectedN, ExpectedC.as_ptr(), ExpectedOptArg.as_ptr());
 //| }
@@ -399,13 +400,13 @@ TEST_F!(GetoptTest, longWithoutOptionalArgEnd, |this| {
 //| {
 TEST_F!(GetoptTest, shortWithoutOptionalArgMiddle, |this| {
 //|     static auto constexpr Args = std::array<char const*, 3>{ "/some/path/tr-getopt-test", "-seq", "-p" };
-    const Args: [*const i8; 3] = [c"/some/path/tr-getopt-test".as_ptr(), c"-seq".as_ptr(), c"-p".as_ptr()];
+    const Args: [*const c_char; 3] = [c"/some/path/tr-getopt-test".as_ptr(), c"-seq".as_ptr(), c"-p".as_ptr()];
 //|     static auto constexpr ExpectedN = 2;
     const ExpectedN: i32 = 2;
 //|     static auto constexpr ExpectedC = std::array<int, ExpectedN>{ 994, 'p' };
     const ExpectedC: [i32; 2] = [994, b'p' as i32];
 //|     static auto constexpr ExpectedOptArg = std::array<char const*, ExpectedN>{ nullptr, nullptr };
-    const ExpectedOptArg: [*const i8; 2] = [std::ptr::null(), std::ptr::null()];
+    const ExpectedOptArg: [*const c_char; 2] = [std::ptr::null(), std::ptr::null()];
 //|     runTest(Args.size(), Args.data(), ExpectedN, ExpectedC.data(), ExpectedOptArg.data());
     GetoptTest::runTest(Args.len() as i32, Args.as_ptr(), ExpectedN, ExpectedC.as_ptr(), ExpectedOptArg.as_ptr());
 //| }
@@ -415,13 +416,13 @@ TEST_F!(GetoptTest, shortWithoutOptionalArgMiddle, |this| {
 //| {
 TEST_F!(GetoptTest, longWithoutOptionalArgMiddle, |this| {
 //|     static auto constexpr Args = std::array<char const*, 3>{ "/some/path/tr-getopt-test", "--sequential-download", "-p" };
-    const Args: [*const i8; 3] = [c"/some/path/tr-getopt-test".as_ptr(), c"--sequential-download".as_ptr(), c"-p".as_ptr()];
+    const Args: [*const c_char; 3] = [c"/some/path/tr-getopt-test".as_ptr(), c"--sequential-download".as_ptr(), c"-p".as_ptr()];
 //|     static auto constexpr ExpectedN = 2;
     const ExpectedN: i32 = 2;
 //|     static auto constexpr ExpectedC = std::array<int, ExpectedN>{ 994, 'p' };
     const ExpectedC: [i32; 2] = [994, b'p' as i32];
 //|     static auto constexpr ExpectedOptArg = std::array<char const*, ExpectedN>{ nullptr, nullptr };
-    const ExpectedOptArg: [*const i8; 2] = [std::ptr::null(), std::ptr::null()];
+    const ExpectedOptArg: [*const c_char; 2] = [std::ptr::null(), std::ptr::null()];
 //|     runTest(Args.size(), Args.data(), ExpectedN, ExpectedC.data(), ExpectedOptArg.data());
     GetoptTest::runTest(Args.len() as i32, Args.as_ptr(), ExpectedN, ExpectedC.as_ptr(), ExpectedOptArg.as_ptr());
 //| }

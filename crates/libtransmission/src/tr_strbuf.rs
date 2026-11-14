@@ -478,7 +478,8 @@ impl<const N: usize> tr_strbuf<u8, N> {
 //|     auto& operator+=(Arg const& arg)
 //|     {
 impl<const N: usize> tr_strbuf<u8, N> {
-    pub fn operator_add_assign<Arg: tr_strbuf__Arg<N>>(&mut self, arg: &Arg) -> &mut Self {
+    // [deviation: tr_strbuf.020]
+    pub fn operator_add_assign<Arg: tr_strbuf__Arg<N> + ?Sized>(&mut self, arg: &Arg) -> &mut Self {
 //|         append(arg);
         arg.append_to(self);
 //|         return *this;
@@ -506,7 +507,8 @@ impl<const N: usize> tr_strbuf<u8, N> {
 //|     auto& operator=(Arg const& arg)
 //|     {
 impl<const N: usize> tr_strbuf<u8, N> {
-    pub fn operator_assign<Arg: tr_strbuf__Arg<N>>(&mut self, arg: &Arg) -> &mut Self {
+    // [deviation: tr_strbuf.020]
+    pub fn operator_assign<Arg: tr_strbuf__Arg<N> + ?Sized>(&mut self, arg: &Arg) -> &mut Self {
 //|         assign(arg);
         self.assign((arg,));
 //|         return *this;
@@ -717,3 +719,10 @@ pub type tr_urlbuf = tr_strbuf<u8, 2000>;
 //|  */
 //| using tr_pathbuf = tr_strbuf<char, 4096>;
 pub type tr_pathbuf = tr_strbuf<u8, 4096>;
+
+// glue (RULEBOOK 11, HasCStr): generic `T: HasCStr` callers (tr_sys_path_*, tr_sys_dir_*) accept a tr_pathbuf.
+impl<const N: usize> crate::shim::HasCStr for tr_strbuf<u8, N> {
+    fn c_str(&self) -> crate::shim::CStrTemp {
+        crate::shim::c_str(self.as_ref())
+    }
+}

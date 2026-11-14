@@ -1,4 +1,5 @@
 use crate::*;
+use std::ffi::{c_char, c_void};
 //@ upstream: libtransmission/file-capacity.cc
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -9,6 +10,7 @@ use crate::*;
 // [no-equivalent: #include of C++ standard library]
 //| #include <cerrno>
 use libc;
+use libc::quotactl;
 //| #include <cstdint> // int64_t
 // [no-equivalent: #include of C++ standard library]
 //| #include <cstdio> // FILE
@@ -50,10 +52,9 @@ use libc;
 //| #if !defined(btodb) && defined(QIF_DQBLKSIZE_BITS)
 // [no-equivalent: preprocessor directive]
 //| #define btodb(num) ((num) >> QIF_DQBLKSIZE_BITS)
-// [gap: QIF_DQBLKSIZE_BITS (sys/quota.h, value 10) has no libc binding; written as 10]
 macro_rules! btodb {
     ($num:expr) => {
-        (($num) >> 10)
+        (($num) >> crate::shim::sys::QIF_DQBLKSIZE_BITS)
     };
 }
 //| #endif
@@ -173,9 +174,8 @@ fn getdev(path: &[u8]) -> *const c_char {
 // [no-equivalent: preprocessor directive]
 //|
 //|     FILE* const fp = setmntent(_PATH_MOUNTED, "r");
-// [gap: _PATH_MOUNTED (paths.h) has no binding; written as its glibc value]
 // SAFETY: the path and mode arguments are NUL-terminated literals.
-let fp: *mut libc::FILE = unsafe { libc::setmntent(c"/etc/mtab".as_ptr(), c"r".as_ptr()) };
+let fp: *mut libc::FILE = unsafe { libc::setmntent(crate::shim::sys::_PATH_MOUNTED, c"r".as_ptr()) };
 //|     if (fp == nullptr)
 //|     {
 if fp.is_null() {
@@ -188,13 +188,11 @@ return std::ptr::null();
 let mut mnt: *const libc::mntent = std::ptr::null();
 //|     while ((mnt = getmntent(fp)) != nullptr)
 //|     {
-loop {
-// [gap: assignment in while condition]
+while {
 // SAFETY: fp is the live stream opened by setmntent above.
 mnt = unsafe { libc::getmntent(fp) } as *const libc::mntent;
-if mnt.is_null() {
-    break;
-}
+!mnt.is_null()
+} {
 //|         if (mnt->mnt_dir != nullptr && path == mnt->mnt_dir)
 //|         {
 // SAFETY: mnt is non-null here and points at a live entry of the stream's buffer, as upstream.
@@ -272,9 +270,8 @@ fn getfstype(device: &[u8]) -> *const c_char {
 // [no-equivalent: preprocessor directive]
 //|
 //|     FILE* const fp = setmntent(_PATH_MOUNTED, "r");
-// [gap: _PATH_MOUNTED (paths.h) has no binding; written as its glibc value]
 // SAFETY: the path and mode arguments are NUL-terminated literals.
-let fp: *mut libc::FILE = unsafe { libc::setmntent(c"/etc/mtab".as_ptr(), c"r".as_ptr()) };
+let fp: *mut libc::FILE = unsafe { libc::setmntent(crate::shim::sys::_PATH_MOUNTED, c"r".as_ptr()) };
 //|     if (fp == nullptr)
 //|     {
 if fp.is_null() {
@@ -287,13 +284,11 @@ return std::ptr::null();
 let mut mnt: *const libc::mntent = std::ptr::null();
 //|     while ((mnt = getmntent(fp)) != nullptr)
 //|     {
-loop {
-// [gap: assignment in while condition]
+while {
 // SAFETY: fp is the live stream opened by setmntent above.
 mnt = unsafe { libc::getmntent(fp) } as *const libc::mntent;
-if mnt.is_null() {
-    break;
-}
+!mnt.is_null()
+} {
 //|         if (device == mnt->mnt_fsname)
 //|         {
 // SAFETY: mnt is non-null here and points at a live entry of the stream's buffer, as upstream.
@@ -480,9 +475,8 @@ let mut disk_space = tr_sys_path_capacity { free: -1, total: -1 };
 // [no-equivalent: preprocessor directive]
 //|     if (quotactl(QCMD(Q_GETQUOTA, USRQUOTA), device, getuid(), reinterpret_cast<caddr_t>(&dq)) != 0)
 //|     {
-// [gap: QCMD(cmd, type) is a sys/quota.h macro with no libc binding; kept as a call]
 // SAFETY: device is a NUL-terminated string, and dq is a live dqblk for the duration of the call.
-if unsafe { quotactl(QCMD(libc::Q_GETQUOTA, libc::USRQUOTA), device, libc::getuid() as i32, &mut dq as *mut libc::dqblk as *mut c_char) } != 0 {
+if unsafe { quotactl(crate::shim::sys::QCMD(libc::Q_GETQUOTA, libc::USRQUOTA), device, libc::getuid() as i32, &mut dq as *mut libc::dqblk as *mut c_char) } != 0 {
 //|         return disk_space;
 return disk_space;
 //|     }
@@ -748,6 +742,8 @@ return space;
 pub fn tr_sys_path_get_capacity(path: &[u8], mut error: Option<&mut tr_error>) -> Option<tr_sys_path_capacity> {
 //|     auto local_error = tr_error{};
 let mut local_error = tr_error::new();
+// [deviation: file_capacity.001]
+let mut error = error;
 //|     if (error == nullptr)
 //|     {
 if error.is_none() {

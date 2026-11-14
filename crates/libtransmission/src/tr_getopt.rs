@@ -1,4 +1,5 @@
 use crate::*;
+use std::ffi::{c_char, c_void};
 //@ upstream: libtransmission/tr-getopt.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -456,7 +457,7 @@ pub fn tr_getopt_usage(app_name: *const c_char, mut description: *const c_char, 
 //|
 //| int tr_getopt(char const* usage, int argc, char const* const* argv, tr_option const* opts, char const** setme_optarg)
 //| {
-pub fn tr_getopt(usage: *const c_char, argc: i32, argv: *const *const c_char, opts: *const tr_option, setme_optarg: *mut *const c_char) -> i32 {
+pub fn tr_getopt(usage: *const c_char, argc: i32, argv: *const *const c_char, opts: *const tr_option, setme_optarg: &mut *const c_char) -> i32 {
 //|     char const* arg = nullptr;
     let mut arg: *const c_char = std::ptr::null();
 //|     tr_option const* o = nullptr;

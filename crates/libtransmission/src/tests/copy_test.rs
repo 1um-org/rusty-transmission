@@ -1,4 +1,5 @@
 use crate::*;
+use std::ffi::{c_char, c_void};
 //@ upstream: tests/libtransmission/copy-test.cc
 //| // This file Copyright (C) 2013-2022 Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -43,6 +44,7 @@ use super::test_fixtures::*;
 // [no-equivalent: access specifier]
 //|     void testImpl(char const* filename1, char const* filename2, size_t const file_length)
 //|     {
+impl CopyTest {
     pub(crate) fn testImpl(&mut self, filename1: *const c_char, filename2: *const c_char, file_length: usize) {
 //|         auto const path1 = tr_pathbuf{ sandboxDir(), '/', filename1 };
         let path1 = tr_pathbuf::new__2((&self.base.sandboxDir(), &b'/', &(filename1 as *const u8)));
@@ -78,11 +80,13 @@ use super::test_fixtures::*;
         tr_sys_path_remove__2(&path2, None);
 //|     }
     }
+}
 //|
 //| private:
 // [no-equivalent: access specifier]
 //|     static uint64_t fillBufferFromFd(tr_sys_file_t fd, uint64_t bytes_remaining, char* buf, size_t buf_len)
 //|     {
+impl CopyTest {
     fn fillBufferFromFd(fd: tr_sys_file_t, mut bytes_remaining: u64, buf: *mut u8, buf_len: usize) -> u64 {
 //|         memset(buf, 0, buf_len);
         // SAFETY: buf points to buf_len writable bytes, as the caller guarantees.
@@ -117,9 +121,11 @@ use super::test_fixtures::*;
         return bytes_remaining;
 //|     }
     }
+}
 //|
 //|     static bool filesAreIdentical(std::string_view filename1, std::string_view filename2)
 //|     {
+impl CopyTest {
     fn filesAreIdentical(filename1: &[u8], filename2: &[u8]) -> bool {
 //|         auto contents1 = std::vector<char>{};
         let mut contents1: Vec<u8> = Vec::new();
@@ -129,6 +135,7 @@ use super::test_fixtures::*;
         return tr_file_read(filename1, &mut contents1, None) && tr_file_read(filename2, &mut contents2, None) && contents1 == contents2;
 //|     }
     }
+}
 //| };
 #[repr(C)]
 pub struct CopyTest {

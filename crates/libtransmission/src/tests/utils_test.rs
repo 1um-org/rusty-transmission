@@ -1,4 +1,6 @@
 use crate::*;
+use std::ffi::{c_char, c_void};
+use crate::shim::*;
 //@ upstream: tests/libtransmission/utils-test.cc
 //| // This file Copyright (C) 2013-2022 Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),

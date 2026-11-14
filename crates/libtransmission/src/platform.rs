@@ -1,4 +1,5 @@
 use crate::*;
+use std::ffi::{c_char, c_void};
 //@ upstream: libtransmission/platform.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -146,7 +147,8 @@ if !dir.is_empty() {
 //|         return dir;
 return dir;
 //|     }
-} }
+// [deviation: platform.009]
+}
 //|
 //| #ifdef _WIN32
 // [no-equivalent-block: out-of-scope platform]
@@ -196,7 +198,8 @@ if !dir.is_empty() {
 //|         return dir;
 return dir;
 //|     }
-} }
+// [deviation: platform.009]
+}
 //|
 //|     return fmt::format("{:s}/.config"sv, getHomeDir());
 // [deviation: platform.001]
@@ -218,7 +221,8 @@ if !tr_sys_path_exists__2(&filename, None) || !tr_file_read(&filename, &mut cont
 //|         return {};
 return Vec::new();
 //|     }
-} }
+// [deviation: platform.009]
+}
 //|
 //|     // search for key="val" and extract val
 //|     auto const search = fmt::format("{:s}=\"", key);
@@ -260,7 +264,8 @@ if it != val.len() {
 //|         val.replace(it, it + std::size(Home), getHomeDir());
 val.splice(it..it + Home.len(), getHomeDir());
 //|     }
-} }
+// [deviation: platform.009]
+}
 //|
 //|     return val;
 return val;
@@ -304,7 +309,8 @@ if !dir.is_empty() {
 //|         return dir;
 return dir;
 //|     }
-} }
+// [deviation: platform.009]
+}
 //|
 //| #ifdef __APPLE__
 // [no-equivalent-block: out-of-scope platform]
@@ -355,7 +361,8 @@ if !dir.is_empty() {
 //|         return dir;
 return dir;
 //|     }
-} }
+// [deviation: platform.009]
+}
 //|
 //| #ifdef _WIN32
 // [no-equivalent-block: out-of-scope platform]
@@ -398,7 +405,8 @@ if !dir.is_empty() {
 //|         return dir;
 return dir;
 //|     }
-} }
+// [deviation: platform.009]
+}
 //|
 //|     if (auto dir = tr_env_get_string("TRANSMISSION_WEB_HOME"sv); !std::empty(dir))
 //|     {
@@ -407,7 +415,8 @@ if !dir.is_empty() {
 //|         return dir;
 return dir;
 //|     }
-} }
+// [deviation: platform.009]
+}
 //|
 // [gap: unknown configuration macro BUILD_MAC_CLIENT]
 //| #ifdef BUILD_MAC_CLIENT
@@ -489,7 +498,8 @@ candidates.push_back(tmp);
 // [deviation: platform.007]
 candidates.push_back(bformat!("{}/.local/share", shim::B(&getHomeDir())));
 //|     }
-} }
+// [deviation: platform.009]
+}
 //|
 //|     /* XDG_DATA_DIRS are the backup directories */
 //|     {
@@ -535,7 +545,8 @@ if isWebClientDir(path.sv()) {
 //|             return std::string{ path };
 return path.sv().to_vec();
 //|         }
-} }
+// [deviation: platform.009]
+}
 //|     }
 }
 //|

@@ -1,4 +1,6 @@
-//! System (section 11): `errno`.
+//! System (section 11): `errno`, and system-header items the `libc` crate lacks (D-039).
+
+use std::ffi::c_char;
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
 fn errno_location() -> *mut i32 {
@@ -45,3 +47,17 @@ mod tests {
         assert_eq!(errno(), libc::ENOENT);
     }
 }
+
+// D-039: system header items that the `libc` crate lacks (glibc sys/quota.h, paths.h).
+
+/// `QCMD(cmd, type)` from glibc `sys/quota.h` (function-like macro, D-039).
+#[allow(non_snake_case)]
+pub fn QCMD(cmd: i32, typ: i32) -> i32 {
+    (cmd << 8) | (typ & 0x00ff)
+}
+
+/// `_PATH_MOUNTED` from glibc `paths.h` (D-039).
+pub const _PATH_MOUNTED: *const c_char = c"/etc/mtab".as_ptr();
+
+/// `QIF_DQBLKSIZE_BITS` from glibc `sys/quota.h` (D-039).
+pub const QIF_DQBLKSIZE_BITS: i32 = 10;
