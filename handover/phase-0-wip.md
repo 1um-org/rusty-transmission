@@ -21,7 +21,7 @@ Read PLAN.md, OPERATING_RULES.md, DECISIONS.md first. Branch `port`.
 | E2 | libevent/openssl/curl sys | sonnet | DONE 12700a4 | |
 | E3 | libutp/dht/natpmp/miniupnpc sys | sonnet | DONE cea3a4e | |
 | E4 | libdeflate/libpsl sys | sonnet | DONE f4310d7 | |
-| F | CI script + workflow | haiku | started | `scripts/ci.sh`, `.github/workflows/` |
+| F | CI script + workflow | haiku | DONE bef076b (clean run, 47 tests pass, ci-logs/ci-run-phase0.log) | `scripts/ci.sh`, `.github/workflows/` |
 
 ## Next
 Wait for A, C, F; verify exit criteria; write `handover/phase-0.md`.
