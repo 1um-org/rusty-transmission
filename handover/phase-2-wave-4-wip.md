@@ -70,7 +70,8 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | TT4e-1 | test part 01 (1-454: fixture, MockMediator, first tests) | haiku/low | done 941d530: 6 TEST_F, 5 gaps, DEV _test.100-102 | |
 | T4e-2 | part peer_mgr_wishlist.cc.02 (cc:326-651) | haiku/low | done 3f9f674: 0 gaps, DEV 050 |
 | COORD | reassemble src/peer_mgr_wishlist.rs (line-check OK, 740 lines), parts deleted | — | done | |
-| BF4e | build-fix module + test, target 334/334 | haiku/low | in flight | docs/phase2/w4-build/BF4e.md | |
+| BF4e | build-fix module + test, target 334/334 | haiku/low | BLOCKED b94ee1c (compiles) + handover d8067e8: hung test container holds lock (D-092) (166k) |
+| BF4e-2 | continue BF4e from handover, alt target dir linux2 + cargo2.lock (D-092) | haiku/low | in flight | docs/phase2/w4-build/BF4e.md | |
 | TT4e-2 | test part 02 (455-879) | haiku/low | done 6678996: 7 TEST_F, 10 gaps, DEV _test.200-205; flag set_span u32/usize |
 | TT4e-3 | test part 03 (880-1327) | haiku/low | done d6cca17: 7 TEST_F, 11 gaps, DEV _test.300 (left uncommitted in DEVIATIONS.md; COORD commits per D-066) |
 | TT4e-4 | test part 04 (1328-1788) | haiku/low | done a8a8ff8: 8 TEST_F, 9 gaps, DEV _test.400-406 |
@@ -89,6 +90,9 @@ COORD2: 4a, 4b, 4c, 4d closed; read D-073..D-090 first. Counts at 4d end: CI PAS
 - **4c CLOSED** (D-086): LEDGER 4 rows set (tests_pass n/a; handshake-test is W5). Carried: VR4c/VR4c-2 residuals none blocking; rulebook 1.5 candidates in D-084.
 - **4d CLOSED** (D-090): LEDGER 2 rows set.
 - **4e IN PROGRESS** (D-091). 4f, 4g: not started. COORD brief for successors: handover/coord-brief-wave-4.md.
+
+## Open blocker for OWNER
+- Hung container e4f761f48c61 (`cargo test -p libtr…`, infinite loop in an old build of peer_mgr_wishlist) holds `<scratchpad>/cargo.lock` and `/w/target/linux`; stopping it was permission-denied. Stop it with `docker stop e4f761f48c61` and `rmdir <scratchpad>/cargo.lock`. Until then, workers use target/linux2 + cargo2.lock (D-092).
 
 ## Lessons
 - Translator bundles of ~550-650 upstream lines cost haiku ~340k tokens (over 300k): keep W4 translator tasks ≤ ~450 lines.
