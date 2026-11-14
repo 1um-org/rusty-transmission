@@ -1,0 +1,1510 @@
+//@ upstream: tests/libtransmission/variant-test.cc
+//| // This file Copyright (C) 2013-2022 Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #include <array>
+// [no-equivalent: #include of C++ standard library]
+//| #include <cerrno>
+// [no-equivalent: #include of C++ standard library]
+use libc;
+use std::os::raw::{c_char, c_void};
+//| #include <cstddef> // size_t
+// [no-equivalent: #include of C++ standard library]
+//| #include <cstdint> // int64_t
+// [no-equivalent: #include of C++ standard library]
+//| #include <map>
+// [no-equivalent: #include of C++ standard library]
+use std::collections::BTreeMap;
+//| #include <string>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string_view>
+// [no-equivalent: #include of C++ standard library]
+use crate::shim::*;
+//| #include <type_traits>
+// [no-equivalent: #include of C++ standard library]
+//| #include <utility>
+// [no-equivalent: #include of C++ standard library]
+//| #include <vector>
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #define LIBTRANSMISSION_VARIANT_MODULE
+// [no-equivalent: preprocessor directive]
+//|
+//| #include <libtransmission/benc.h>
+use crate::benc::*;
+//| #include <libtransmission/crypto-utils.h> // tr_rand_buffer(), tr_rand_int()
+use crate::crypto_utils::*;
+//| #include <libtransmission/error.h>
+use crate::error::*;
+//| #include <libtransmission/quark.h>
+use crate::quark::*;
+//| #include <libtransmission/variant.h>
+use crate::variant::*;
+//|
+//| #include "test-fixtures.h"
+use super::test_fixtures::*;
+//|
+//| using VariantTest = ::libtransmission::test::TransmissionTest;
+pub type VariantTest = TransmissionTest;
+//| using namespace std::literals;
+// [no-equivalent: using-directive]
+//|
+//| namespace
+// [no-equivalent: anonymous namespace; items are private]
+//| {
+//|
+//| template<class... Ts>
+//| struct Overloaded : Ts...
+//| {
+//|     using Ts::operator()...;
+// [no-equivalent: using-declaration; operator_call methods are emitted at the end of the class]
+//| };
+// [gap: class template deriving from a parameter pack of lambdas; modelled as a struct over a tuple of closures,
+// with one operator_call per overload actually used (Vector const&, then the generic auto&& fallback taking a unit placeholder)]
+pub struct Overloaded<Ts> {
+    pub ts: Ts,
+}
+impl<F0: FnMut(&tr_variant__Vector) -> i64, F1> Overloaded<(F0, F1)> {
+    pub fn operator_call(&mut self, values: &tr_variant__Vector) -> i64 {
+        (self.ts.0)(values)
+    }
+}
+impl<F0, F1: FnMut(()) -> i64> Overloaded<(F0, F1)> {
+    pub fn operator_call__2<T>(&mut self, _: T) -> i64 {
+        (self.ts.1)(())
+    }
+}
+//|
+//| template<class... Ts>
+//| Overloaded(Ts...) -> Overloaded<Ts...>;
+// [no-equivalent: deduction guide]
+//|
+//| } // namespace
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| #ifndef _WIN32
+// [no-equivalent: preprocessor directive]
+//| #define STACK_SMASH_DEPTH (1 * 1000 * 1000)
+macro_rules! STACK_SMASH_DEPTH {
+    () => {
+        (1 * 1000 * 1000)
+    };
+}
+//| #else
+// [no-equivalent-block: out-of-scope platform]
+//| #define STACK_SMASH_DEPTH (100 * 1000)
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//| TEST_F(VariantTest, getType)
+//| {
+TEST_F!(VariantTest, getType, |this| {
+//|     auto v = tr_variant{};
+let mut v = tr_variant::new();
+//|
+//|     v = 30;
+// [gap: tr_variant converting constructor / operator= are templates over Val; assumed generic new__2 / operator_assign]
+v.operator_assign(30);
+//|     auto i = v.value_if<int64_t>();
+let i = v.value_if::<i64>();
+//|     ASSERT_TRUE(i);
+ASSERT_TRUE!(i.is_some());
+//|     EXPECT_EQ(30, *i);
+EXPECT_EQ!(30, i.unwrap());
+//|     auto d = v.value_if<double>();
+let d = v.value_if::<f64>();
+//|     ASSERT_TRUE(d);
+ASSERT_TRUE!(d.is_some());
+//|     EXPECT_EQ(30, static_cast<int>(*d));
+EXPECT_EQ!(30, d.unwrap() as i32);
+//|     EXPECT_FALSE(v.holds_alternative<bool>());
+EXPECT_FALSE!(v.holds_alternative::<bool>());
+//|     EXPECT_FALSE(v.holds_alternative<std::string_view>());
+EXPECT_FALSE!(v.holds_alternative::<&[u8]>());
+//|
+//|     auto strkey = "foo"sv;
+let mut strkey: &[u8] = sv!("foo");
+//|     v = tr_variant{ strkey };
+v = tr_variant::new__2(strkey);
+//|     EXPECT_FALSE(v.holds_alternative<bool>());
+EXPECT_FALSE!(v.holds_alternative::<bool>());
+//|     auto sv = v.value_if<std::string_view>();
+let mut sv = v.value_if::<&[u8]>();
+//|     ASSERT_TRUE(sv);
+ASSERT_TRUE!(sv.is_some());
+//|     EXPECT_EQ(strkey, *sv);
+EXPECT_EQ!(strkey, sv.unwrap());
+//|     EXPECT_NE(std::data(strkey), std::data(*sv));
+EXPECT_NE!(strkey.as_ptr(), sv.unwrap().as_ptr());
+//|     EXPECT_EQ(std::size(strkey), std::size(*sv));
+EXPECT_EQ!(strkey.len(), sv.unwrap().len());
+//|
+//|     strkey = "anything"sv;
+strkey = sv!("anything");
+//|     v = tr_variant::unmanaged_string(strkey);
+v = tr_variant::unmanaged_string(strkey);
+//|     sv = v.value_if<std::string_view>();
+sv = v.value_if::<&[u8]>();
+//|     ASSERT_TRUE(sv);
+ASSERT_TRUE!(sv.is_some());
+//|     EXPECT_EQ(strkey, *sv);
+EXPECT_EQ!(strkey, sv.unwrap());
+//|     EXPECT_EQ(std::data(strkey), std::data(*sv)); // literally the same memory
+EXPECT_EQ!(strkey.as_ptr(), sv.unwrap().as_ptr());
+//|     EXPECT_EQ(std::size(strkey), std::size(*sv));
+EXPECT_EQ!(strkey.len(), sv.unwrap().len());
+//|
+//|     strkey = "true"sv;
+strkey = sv!("true");
+//|     v = tr_variant{ strkey };
+v = tr_variant::new__2(strkey);
+//|     auto b = v.value_if<bool>();
+let mut b = v.value_if::<bool>();
+//|     ASSERT_TRUE(b);
+ASSERT_TRUE!(b.is_some());
+//|     EXPECT_TRUE(*b);
+EXPECT_TRUE!(b.unwrap());
+//|     sv = v.value_if<std::string_view>();
+sv = v.value_if::<&[u8]>();
+//|     ASSERT_TRUE(sv);
+ASSERT_TRUE!(sv.is_some());
+//|     EXPECT_EQ(strkey, *sv);
+EXPECT_EQ!(strkey, sv.unwrap());
+//|
+//|     strkey = "false"sv;
+strkey = sv!("false");
+//|     v = tr_variant{ strkey };
+v = tr_variant::new__2(strkey);
+//|     b = v.value_if<bool>();
+b = v.value_if::<bool>();
+//|     ASSERT_TRUE(b);
+ASSERT_TRUE!(b.is_some());
+//|     EXPECT_FALSE(*b);
+EXPECT_FALSE!(b.unwrap());
+//|     sv = v.value_if<std::string_view>();
+sv = v.value_if::<&[u8]>();
+//|     ASSERT_TRUE(sv);
+ASSERT_TRUE!(sv.is_some());
+//|     EXPECT_EQ(strkey, *sv);
+EXPECT_EQ!(strkey, sv.unwrap());
+//| }
+});
+//|
+//| TEST_F(VariantTest, mergeStringsTakesOwnership)
+//| {
+TEST_F!(VariantTest, mergeStringsTakesOwnership, |this| {
+//|     auto const is_equal_string = [](std::string_view const a, std::string_view const b)
+//|     {
+let is_equal_string = |a: &[u8], b: &[u8]| -> bool {
+//|         return a == b;
+return a == b;
+//|     };
+};
+//|
+//|     auto const is_same_address = [](std::string_view const a, std::string_view const b)
+//|     {
+let is_same_address = |a: &[u8], b: &[u8]| -> bool {
+//|         return std::data(a) == std::data(b);
+return a.as_ptr() == b.as_ptr();
+//|     };
+};
+//|
+//|     // set up `src` to hold an unmanaged string
+//|     auto constexpr Original = "this is the string"sv;
+const Original: &[u8] = sv!("this is the string");
+//|     auto const src = tr_variant::unmanaged_string(Original);
+let src = tr_variant::unmanaged_string(Original);
+//|     auto src_sv = src.value_if<std::string_view>().value_or(""sv);
+let src_sv = src.value_if__2::<&[u8]>().unwrap_or(sv!(""));
+//|
+//|     // set up `tgt` to hold another unmanaged string
+//|     auto constexpr WillBeReplaced = "some other string"sv;
+const WillBeReplaced: &[u8] = sv!("some other string");
+//|     static_assert(Original != WillBeReplaced);
+// [no-equivalent: static_assert]
+//|     auto tgt = tr_variant::unmanaged_string(WillBeReplaced);
+let mut tgt = tr_variant::unmanaged_string(WillBeReplaced);
+//|     auto tgt_sv = tgt.value_if<std::string_view>().value_or(""sv);
+let tgt_sv = tgt.value_if::<&[u8]>().unwrap_or(sv!(""));
+//|
+//|     // test that `src` and `tgt` hold unmanaged strings
+//|     EXPECT_TRUE(is_equal_string(Original, src_sv));
+EXPECT_TRUE!(is_equal_string(Original, src_sv));
+//|     EXPECT_TRUE(is_equal_string(WillBeReplaced, tgt_sv));
+EXPECT_TRUE!(is_equal_string(WillBeReplaced, tgt_sv));
+//|     EXPECT_TRUE(is_same_address(Original, src_sv));
+EXPECT_TRUE!(is_same_address(Original, src_sv));
+//|     EXPECT_TRUE(is_same_address(WillBeReplaced, tgt_sv));
+EXPECT_TRUE!(is_same_address(WillBeReplaced, tgt_sv));
+//|
+//|     tgt.merge(src);
+tgt.merge(&src);
+//|
+//|     // test that `tgt` now holds its own copy of `Original`.
+//|     auto const actual = tgt.value_if<std::string_view>().value_or(""sv);
+let actual = tgt.value_if::<&[u8]>().unwrap_or(sv!(""));
+//|     EXPECT_TRUE(is_equal_string(Original, actual));
+EXPECT_TRUE!(is_equal_string(Original, actual));
+//|     EXPECT_FALSE(is_same_address(Original, actual));
+EXPECT_FALSE!(is_same_address(Original, actual));
+//| }
+});
+//|
+//| TEST_F(VariantTest, parseInt)
+//| {
+TEST_F!(VariantTest, parseInt, |this| {
+//|     static auto constexpr Benc = "i64e"sv;
+const Benc: &[u8] = sv!("i64e");
+//|     static auto constexpr ExpectVal = int64_t{ 64 };
+const ExpectVal: i64 = 64;
+//|
+//|     auto benc = Benc;
+let mut benc: &[u8] = Benc;
+//|     auto const value = transmission::benc::impl::ParseInt(&benc);
+let value = benc::r#impl::ParseInt(&mut benc);
+//|     ASSERT_TRUE(value);
+ASSERT_TRUE!(value.is_some());
+//|     EXPECT_EQ(ExpectVal, *value);
+EXPECT_EQ!(ExpectVal, value.unwrap());
+//|     EXPECT_EQ(std::data(Benc) + std::size(Benc), std::data(benc));
+// SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
+EXPECT_EQ!(unsafe { Benc.as_ptr().add(Benc.len()) }, benc.as_ptr());
+//| }
+});
+//|
+//| TEST_F(VariantTest, parseIntWithMissingEnd)
+//| {
+TEST_F!(VariantTest, parseIntWithMissingEnd, |this| {
+//|     static auto constexpr Benc = "i64"sv;
+const Benc: &[u8] = sv!("i64");
+//|
+//|     auto benc = Benc;
+let mut benc: &[u8] = Benc;
+//|     EXPECT_FALSE(transmission::benc::impl::ParseInt(&benc));
+EXPECT_FALSE!(benc::r#impl::ParseInt(&mut benc).is_some());
+//|     EXPECT_EQ(std::data(Benc), std::data(benc));
+EXPECT_EQ!(Benc.as_ptr(), benc.as_ptr());
+//| }
+});
+//|
+//| TEST_F(VariantTest, parseIntEmptyBuffer)
+//| {
+TEST_F!(VariantTest, parseIntEmptyBuffer, |this| {
+//|     static auto constexpr Benc = ""sv;
+const Benc: &[u8] = sv!("");
+//|
+//|     auto benc = Benc;
+let mut benc: &[u8] = Benc;
+//|     EXPECT_FALSE(transmission::benc::impl::ParseInt(&benc));
+EXPECT_FALSE!(benc::r#impl::ParseInt(&mut benc).is_some());
+//|     EXPECT_EQ(std::data(Benc), std::data(benc));
+EXPECT_EQ!(Benc.as_ptr(), benc.as_ptr());
+//| }
+});
+//|
+//| TEST_F(VariantTest, parseIntWithBadDigits)
+//| {
+TEST_F!(VariantTest, parseIntWithBadDigits, |this| {
+//|     static auto constexpr Benc = "i6z4e"sv;
+const Benc: &[u8] = sv!("i6z4e");
+//|
+//|     auto benc = Benc;
+let mut benc: &[u8] = Benc;
+//|     EXPECT_FALSE(transmission::benc::impl::ParseInt(&benc));
+EXPECT_FALSE!(benc::r#impl::ParseInt(&mut benc).is_some());
+//|     EXPECT_EQ(std::data(Benc), std::data(benc));
+EXPECT_EQ!(Benc.as_ptr(), benc.as_ptr());
+//| }
+});
+//|
+//| TEST_F(VariantTest, parseNegativeInt)
+//| {
+TEST_F!(VariantTest, parseNegativeInt, |this| {
+//|     static auto constexpr Benc = "i-3e"sv;
+const Benc: &[u8] = sv!("i-3e");
+//|     static auto constexpr Expected = int64_t{ -3 };
+const Expected: i64 = -3;
+//|
+//|     auto benc = Benc;
+let mut benc: &[u8] = Benc;
+//|     auto const value = transmission::benc::impl::ParseInt(&benc);
+let value = benc::r#impl::ParseInt(&mut benc);
+//|     ASSERT_TRUE(value);
+ASSERT_TRUE!(value.is_some());
+//|     EXPECT_EQ(Expected, *value);
+EXPECT_EQ!(Expected, value.unwrap());
+//|     EXPECT_EQ(std::data(Benc) + std::size(Benc), std::data(benc));
+// SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
+EXPECT_EQ!(unsafe { Benc.as_ptr().add(Benc.len()) }, benc.as_ptr());
+//| }
+});
+//|
+//| TEST_F(VariantTest, parseNegativeWithLeadingZero)
+//| {
+TEST_F!(VariantTest, parseNegativeWithLeadingZero, |this| {
+//|     static auto constexpr Benc = "i-03e"sv;
+const Benc: &[u8] = sv!("i-03e");
+//|
+//|     auto benc = Benc;
+let mut benc: &[u8] = Benc;
+//|     EXPECT_FALSE(transmission::benc::impl::ParseInt(&benc));
+EXPECT_FALSE!(benc::r#impl::ParseInt(&mut benc).is_some());
+//|     EXPECT_EQ(std::data(Benc), std::data(benc));
+EXPECT_EQ!(Benc.as_ptr(), benc.as_ptr());
+//| }
+});
+//|
+//| TEST_F(VariantTest, parseIntZero)
+//| {
+TEST_F!(VariantTest, parseIntZero, |this| {
+//|     static auto constexpr Benc = "i0e"sv;
+const Benc: &[u8] = sv!("i0e");
+//|     static auto constexpr Expected = int64_t{ 0 };
+const Expected: i64 = 0;
+//|
+//|     auto benc = Benc;
+let mut benc: &[u8] = Benc;
+//|     auto const value = transmission::benc::impl::ParseInt(&benc);
+let value = benc::r#impl::ParseInt(&mut benc);
+//|     ASSERT_TRUE(value);
+ASSERT_TRUE!(value.is_some());
+//|     EXPECT_EQ(Expected, *value);
+EXPECT_EQ!(Expected, value.unwrap());
+//|     EXPECT_EQ(std::data(Benc) + std::size(Benc), std::data(benc));
+// SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
+EXPECT_EQ!(unsafe { Benc.as_ptr().add(Benc.len()) }, benc.as_ptr());
+//| }
+});
+//|
+//| TEST_F(VariantTest, parseIntWithLeadingZero)
+//| {
+TEST_F!(VariantTest, parseIntWithLeadingZero, |this| {
+//|     static auto constexpr Benc = "i04e"sv;
+const Benc: &[u8] = sv!("i04e");
+//|
+//|     auto benc = Benc;
+let mut benc: &[u8] = Benc;
+//|     EXPECT_FALSE(transmission::benc::impl::ParseInt(&benc));
+EXPECT_FALSE!(benc::r#impl::ParseInt(&mut benc).is_some());
+//|     EXPECT_EQ(std::data(Benc), std::data(benc));
+EXPECT_EQ!(Benc.as_ptr(), benc.as_ptr());
+//| }
+});
+//|
+//| TEST_F(VariantTest, str)
+//| {
+TEST_F!(VariantTest, str, |this| {
+//|     using namespace transmission::benc::impl;
+use benc::r#impl::*;
+//|
+//|     // string len is designed to overflow
+//|     auto benc = "99999999999999999999:boat"sv;
+let mut benc: &[u8] = sv!("99999999999999999999:boat");
+//|     auto inout = benc;
+let mut inout: &[u8] = benc;
+//|     auto value = ParseString(&inout);
+let mut value = ParseString(&mut inout);
+//|     EXPECT_FALSE(value);
+EXPECT_FALSE!(value.is_some());
+//|     EXPECT_EQ(benc, inout);
+EXPECT_EQ!(benc, inout);
+//|
+//|     // good string
+//|     inout = benc = "4:boat";
+benc = &b"4:boat"[..];
+inout = benc;
+//|     value = ParseString(&inout);
+value = ParseString(&mut inout);
+//|     ASSERT_TRUE(value);
+ASSERT_TRUE!(value.is_some());
+//|     EXPECT_EQ("boat"sv, *value);
+EXPECT_EQ!(sv!("boat"), value.unwrap());
+//|     EXPECT_EQ(std::data(benc) + std::size(benc), std::data(inout));
+// SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
+EXPECT_EQ!(unsafe { benc.as_ptr().add(benc.len()) }, inout.as_ptr());
+//|
+//|     // string goes past end of buffer
+//|     inout = benc = "4:boa"sv;
+benc = sv!("4:boa");
+inout = benc;
+//|     value = ParseString(&inout);
+value = ParseString(&mut inout);
+//|     EXPECT_FALSE(value);
+EXPECT_FALSE!(value.is_some());
+//|     EXPECT_EQ(benc, inout);
+EXPECT_EQ!(benc, inout);
+//|
+//|     // empty string
+//|     inout = benc = "0:"sv;
+benc = sv!("0:");
+inout = benc;
+//|     value = ParseString(&inout);
+value = ParseString(&mut inout);
+//|     ASSERT_TRUE(value);
+ASSERT_TRUE!(value.is_some());
+//|     EXPECT_EQ(""sv, *value);
+EXPECT_EQ!(sv!(""), value.unwrap());
+//|     EXPECT_EQ(std::data(benc) + std::size(benc), std::data(inout));
+// SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
+EXPECT_EQ!(unsafe { benc.as_ptr().add(benc.len()) }, inout.as_ptr());
+//|
+//|     // short string
+//|     inout = benc = "3:boat";
+benc = &b"3:boat"[..];
+inout = benc;
+//|     value = ParseString(&inout);
+value = ParseString(&mut inout);
+//|     ASSERT_TRUE(value);
+ASSERT_TRUE!(value.is_some());
+//|     EXPECT_EQ("boa"sv, *value);
+EXPECT_EQ!(sv!("boa"), value.unwrap());
+//|     EXPECT_EQ(std::data(benc) + benc.find('t'), std::data(inout));
+// SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
+EXPECT_EQ!(unsafe { benc.as_ptr().add(sv_find(benc, &b't')) }, inout.as_ptr());
+//| }
+});
+//|
+//| TEST_F(VariantTest, parse)
+//| {
+TEST_F!(VariantTest, parse, |this| {
+//|     auto serde = tr_variant_serde::benc();
+let mut serde = tr_variant_serde::benc();
+//|     serde.inplace();
+serde.inplace();
+//|
+//|     auto benc = "i64e"sv;
+let mut benc: &[u8] = sv!("i64e");
+//|     auto var = serde.parse(benc).value_or(tr_variant{});
+let mut var = serde.parse(benc).unwrap_or(tr_variant::new());
+//|     auto i = var.value_if<int64_t>();
+let mut i = var.value_if::<i64>();
+//|     ASSERT_TRUE(i);
+ASSERT_TRUE!(i.is_some());
+//|     EXPECT_EQ(64, *i);
+EXPECT_EQ!(64, i.unwrap());
+//|     EXPECT_EQ(std::data(benc) + std::size(benc), serde.end());
+// SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
+EXPECT_EQ!((unsafe { benc.as_ptr().add(benc.len()) }) as *const c_char, serde.end());
+//|     var.clear();
+var.clear();
+//|
+//|     benc = "li64ei32ei16ee"sv;
+benc = sv!("li64ei32ei16ee");
+//|     var = serde.parse(benc).value_or(tr_variant{});
+var = serde.parse(benc).unwrap_or(tr_variant::new());
+//|     auto* l = var.get_if<tr_variant::Vector>();
+let mut l = var.get_if::<tr_variant__Vector>();
+//|     ASSERT_NE(l, nullptr);
+ASSERT_TRUE!(l.is_some());
+//|     EXPECT_EQ(std::data(benc) + std::size(benc), serde.end());
+// SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
+EXPECT_EQ!((unsafe { benc.as_ptr().add(benc.len()) }) as *const c_char, serde.end());
+//|     ASSERT_EQ(3, std::size(*l));
+ASSERT_EQ!(3, l.as_ref().unwrap().len());
+//|     i = (*l)[0].value_if<int64_t>();
+i = l.as_mut().unwrap()[0].value_if::<i64>();
+//|     ASSERT_TRUE(i);
+ASSERT_TRUE!(i.is_some());
+//|     EXPECT_EQ(64, *i);
+EXPECT_EQ!(64, i.unwrap());
+//|     i = (*l)[1].value_if<int64_t>();
+i = l.as_mut().unwrap()[1].value_if::<i64>();
+//|     ASSERT_TRUE(i);
+ASSERT_TRUE!(i.is_some());
+//|     EXPECT_EQ(32, *i);
+EXPECT_EQ!(32, i.unwrap());
+//|     i = (*l)[2].value_if<int64_t>();
+i = l.as_mut().unwrap()[2].value_if::<i64>();
+//|     ASSERT_TRUE(i);
+ASSERT_TRUE!(i.is_some());
+//|     EXPECT_EQ(16, *i);
+EXPECT_EQ!(16, i.unwrap());
+//|     EXPECT_EQ(benc, serde.to_string(var));
+EXPECT_EQ!(benc, serde.to_string(&var));
+//|     var.clear();
+var.clear();
+//|
+//|     benc = "lllee"sv;
+benc = sv!("lllee");
+//|     var = serde.parse(benc).value_or(tr_variant{});
+var = serde.parse(benc).unwrap_or(tr_variant::new());
+//|     EXPECT_FALSE(var.has_value());
+EXPECT_FALSE!(var.has_value());
+//|     EXPECT_EQ(std::data(benc) + std::size(benc), serde.end());
+// SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
+EXPECT_EQ!((unsafe { benc.as_ptr().add(benc.len()) }) as *const c_char, serde.end());
+//|     var.clear();
+var.clear();
+//|
+//|     benc = "le"sv;
+benc = sv!("le");
+//|     var = serde.parse(benc).value_or(tr_variant{});
+var = serde.parse(benc).unwrap_or(tr_variant::new());
+//|     EXPECT_TRUE(var.holds_alternative<tr_variant::Vector>());
+EXPECT_TRUE!(var.holds_alternative::<tr_variant__Vector>());
+//|     EXPECT_EQ(std::data(benc) + std::size(benc), serde.end());
+// SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
+EXPECT_EQ!((unsafe { benc.as_ptr().add(benc.len()) }) as *const c_char, serde.end());
+//|     EXPECT_EQ(benc, serde.to_string(var));
+EXPECT_EQ!(benc, serde.to_string(&var));
+//|     var.clear();
+var.clear();
+//|
+//|     benc = "d20:"sv;
+benc = sv!("d20:");
+//|     var = serde.parse(benc).value_or(tr_variant{});
+var = serde.parse(benc).unwrap_or(tr_variant::new());
+//|     EXPECT_FALSE(var.has_value());
+EXPECT_FALSE!(var.has_value());
+//|     EXPECT_EQ(std::data(benc) + 1U, serde.end());
+// SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
+EXPECT_EQ!((unsafe { benc.as_ptr().add(1) }) as *const c_char, serde.end());
+//| }
+});
+//|
+//| TEST_F(VariantTest, bencParseAndReencode)
+//| {
+TEST_F!(VariantTest, bencParseAndReencode, |this| {
+//|     static auto constexpr Tests = std::array<std::pair<std::string_view, bool>, 9>{ {
+//|         { "llleee"sv, true },
+//|         { "d3:cow3:moo4:spam4:eggse"sv, true },
+//|         { "d4:spaml1:a1:bee"sv, true },
+//|         { "d5:greenli1ei2ei3ee4:spamd1:ai123e3:keyi214eee"sv, true },
+//|         { "d9:publisher3:bob17:publisher-webpage15:www.example.com18:publisher.location4:homee"sv, true },
+//|         { "d8:completei1e8:intervali1800e12:min intervali1800e5:peers0:e"sv, true },
+//|         { "d1:ai0e1:be"sv, false }, // odd number of children
+//|         { ""sv, false },
+//|         { " "sv, false },
+//|     } };
+const Tests: [(&[u8], bool); 9] = [
+    (sv!("llleee"), true),
+    (sv!("d3:cow3:moo4:spam4:eggse"), true),
+    (sv!("d4:spaml1:a1:bee"), true),
+    (sv!("d5:greenli1ei2ei3ee4:spamd1:ai123e3:keyi214eee"), true),
+    (sv!("d9:publisher3:bob17:publisher-webpage15:www.example.com18:publisher.location4:homee"), true),
+    (sv!("d8:completei1e8:intervali1800e12:min intervali1800e5:peers0:e"), true),
+    (sv!("d1:ai0e1:be"), false),
+    (sv!(""), false),
+    (sv!(" "), false),
+];
+//|
+//|     auto serde = tr_variant_serde::benc();
+let mut serde = tr_variant_serde::benc();
+//|     serde.inplace();
+serde.inplace();
+//|
+//|     for (auto const& [benc, is_good] : Tests)
+//|     {
+for (benc, is_good) in Tests.iter() {
+//|         auto var = serde.parse(benc);
+let mut var = serde.parse(*benc);
+//|         EXPECT_EQ(is_good, var.has_value());
+EXPECT_EQ!(*is_good, var.is_some());
+//|         if (var)
+//|         {
+if var.is_some() {
+//|             EXPECT_EQ(benc.data() + benc.size(), serde.end());
+// SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
+EXPECT_EQ!((unsafe { benc.as_ptr().add(benc.len()) }) as *const c_char, serde.end());
+//|             EXPECT_EQ(benc, serde.to_string(*var));
+EXPECT_EQ!(*benc, serde.to_string(var.as_ref().unwrap()));
+//|         }
+}
+//|     }
+}
+//| }
+});
+//|
+//| TEST_F(VariantTest, bencSortWhenSerializing)
+//| {
+TEST_F!(VariantTest, bencSortWhenSerializing, |this| {
+//|     static auto constexpr In = "lld1:bi32e1:ai64eeee"sv;
+const In: &[u8] = sv!("lld1:bi32e1:ai64eeee");
+//|     static auto constexpr ExpectedOut = "lld1:ai64e1:bi32eeee"sv;
+const ExpectedOut: &[u8] = sv!("lld1:ai64e1:bi32eeee");
+//|
+//|     auto serde = tr_variant_serde::benc();
+let mut serde = tr_variant_serde::benc();
+//|     auto var = serde.inplace().parse(In);
+let mut var = serde.inplace().parse(In);
+//|     EXPECT_TRUE(var.has_value());
+EXPECT_TRUE!(var.is_some());
+//|     EXPECT_EQ(std::data(In) + std::size(In), serde.end());
+// SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
+EXPECT_EQ!((unsafe { In.as_ptr().add(In.len()) }) as *const c_char, serde.end());
+//|     EXPECT_EQ(ExpectedOut, serde.to_string(*var));
+EXPECT_EQ!(ExpectedOut, serde.to_string(var.as_ref().unwrap()));
+//| }
+});
+//|
+//| TEST_F(VariantTest, bencMalformedTooManyEndings)
+//| {
+TEST_F!(VariantTest, bencMalformedTooManyEndings, |this| {
+//|     static auto constexpr In = "leee"sv;
+const In: &[u8] = sv!("leee");
+//|     static auto constexpr ExpectedOut = "le"sv;
+const ExpectedOut: &[u8] = sv!("le");
+//|
+//|     auto serde = tr_variant_serde::benc();
+let mut serde = tr_variant_serde::benc();
+//|     auto var = serde.inplace().parse(In);
+let mut var = serde.inplace().parse(In);
+//|     EXPECT_TRUE(var.has_value());
+EXPECT_TRUE!(var.is_some());
+//|     EXPECT_EQ(std::data(In) + std::size(ExpectedOut), serde.end());
+// SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
+EXPECT_EQ!((unsafe { In.as_ptr().add(ExpectedOut.len()) }) as *const c_char, serde.end());
+//|     EXPECT_EQ(ExpectedOut, serde.to_string(*var));
+EXPECT_EQ!(ExpectedOut, serde.to_string(var.as_ref().unwrap()));
+//| }
+});
+//|
+//| TEST_F(VariantTest, bencMalformedNoEnding)
+//| {
+TEST_F!(VariantTest, bencMalformedNoEnding, |this| {
+//|     static auto constexpr In = "l1:a1:b1:c"sv;
+const In: &[u8] = sv!("l1:a1:b1:c");
+//|
+//|     auto serde = tr_variant_serde::benc();
+let mut serde = tr_variant_serde::benc();
+//|     auto const var = serde.inplace().parse(In);
+let var = serde.inplace().parse(In);
+//|     EXPECT_FALSE(var.has_value());
+EXPECT_FALSE!(var.is_some());
+//| }
+});
+//|
+//| TEST_F(VariantTest, bencMalformedIncompleteString)
+//| {
+TEST_F!(VariantTest, bencMalformedIncompleteString, |this| {
+//|     static auto constexpr In = "1:"sv;
+const In: &[u8] = sv!("1:");
+//|
+//|     auto serde = tr_variant_serde::benc();
+let mut serde = tr_variant_serde::benc();
+//|     auto const var = serde.inplace().parse(In);
+let var = serde.inplace().parse(In);
+//|     EXPECT_FALSE(var.has_value());
+EXPECT_FALSE!(var.is_some());
+//| }
+});
+//|
+//| TEST_F(VariantTest, bencToJson)
+//| {
+TEST_F!(VariantTest, bencToJson, |this| {
+//|     static auto constexpr Tests = std::array<std::pair<std::string_view, std::string_view>, 5>{
+//|         { { "i6e"sv, "6"sv },
+//|           { "d5:helloi1e5:worldi2ee"sv, R"({"hello":1,"world":2})"sv },
+//|           { "d5:helloi1e5:worldi2e3:fooli1ei2ei3eee"sv, R"({"foo":[1,2,3],"hello":1,"world":2})"sv },
+//|           { "d5:helloi1e5:worldi2e3:fooli1ei2ei3ed1:ai0eeee"sv, R"({"foo":[1,2,3,{"a":0}],"hello":1,"world":2})"sv },
+//|           { "d4:argsd6:statusle7:status2lee6:result7:successe"sv,
+//|             R"({"args":{"status":[],"status2":[]},"result":"success"})"sv } }
+//|     };
+const Tests: [(&[u8], &[u8]); 5] = [
+    (sv!("i6e"), sv!("6")),
+    (sv!("d5:helloi1e5:worldi2ee"), sv!(r#"{"hello":1,"world":2}"#)),
+    (sv!("d5:helloi1e5:worldi2e3:fooli1ei2ei3eee"), sv!(r#"{"foo":[1,2,3],"hello":1,"world":2}"#)),
+    (sv!("d5:helloi1e5:worldi2e3:fooli1ei2ei3ed1:ai0eeee"), sv!(r#"{"foo":[1,2,3,{"a":0}],"hello":1,"world":2}"#)),
+    (sv!("d4:argsd6:statusle7:status2lee6:result7:successe"), sv!(r#"{"args":{"status":[],"status2":[]},"result":"success"}"#)),
+];
+//|
+//|     auto benc_serde = tr_variant_serde::benc();
+let mut benc_serde = tr_variant_serde::benc();
+//|     auto json_serde = tr_variant_serde::json();
+let mut json_serde = tr_variant_serde::json();
+//|     benc_serde.inplace();
+benc_serde.inplace();
+//|     json_serde.compact();
+json_serde.compact();
+//|
+//|     for (auto const& [benc, expected] : Tests)
+//|     {
+for (benc, expected) in Tests.iter() {
+//|         auto top = benc_serde.parse(benc).value_or(tr_variant{});
+let mut top = benc_serde.parse(*benc).unwrap_or(tr_variant::new());
+//|         EXPECT_EQ(expected, json_serde.to_string(top));
+EXPECT_EQ!(*expected, json_serde.to_string(&top));
+//|     }
+}
+//| }
+});
+//|
+//| TEST_F(VariantTest, mergeMapsCreatesCombinedMap)
+//| {
+TEST_F!(VariantTest, mergeMapsCreatesCombinedMap, |this| {
+//|     auto serde = tr_variant_serde::json();
+let mut serde = tr_variant_serde::json();
+//|     serde.compact();
+serde.compact();
+//|     serde.inplace();
+serde.inplace();
+//|
+//|     auto src = serde.parse(R"({"src_key":123})"sv).value_or(tr_variant{});
+let src = serde.parse(sv!(r#"{"src_key":123}"#)).unwrap_or(tr_variant::new());
+//|     auto tgt = serde.parse(R"({"tgt_key":456})"sv).value_or(tr_variant{});
+let mut tgt = serde.parse(sv!(r#"{"tgt_key":456}"#)).unwrap_or(tr_variant::new());
+//|     tgt.merge(src);
+tgt.merge(&src);
+//|     EXPECT_EQ(R"({"src_key":123,"tgt_key":456})"sv, serde.to_string(tgt));
+EXPECT_EQ!(sv!(r#"{"src_key":123,"tgt_key":456}"#), serde.to_string(&tgt));
+//| }
+});
+//|
+//| TEST_F(VariantTest, mergeMapsOverwritesSrcMapEntries)
+//| {
+TEST_F!(VariantTest, mergeMapsOverwritesSrcMapEntries, |this| {
+//|     auto serde = tr_variant_serde::json();
+let mut serde = tr_variant_serde::json();
+//|     serde.compact();
+serde.compact();
+//|     serde.inplace();
+serde.inplace();
+//|
+//|     auto src = serde.parse(R"({"src_key": 123, "dup_key":789})"sv).value_or(tr_variant{});
+let src = serde.parse(sv!(r#"{"src_key": 123, "dup_key":789}"#)).unwrap_or(tr_variant::new());
+//|     auto tgt = serde.parse(R"({"tgt_key": 456, "dup_key":456})"sv).value_or(tr_variant{});
+let mut tgt = serde.parse(sv!(r#"{"tgt_key": 456, "dup_key":456}"#)).unwrap_or(tr_variant::new());
+//|     tgt.merge(src);
+tgt.merge(&src);
+//|     EXPECT_EQ(R"({"dup_key":789,"src_key":123,"tgt_key":456})"sv, serde.to_string(tgt));
+EXPECT_EQ!(sv!(r#"{"dup_key":789,"src_key":123,"tgt_key":456}"#), serde.to_string(&tgt));
+//| }
+});
+//|
+//| TEST_F(VariantTest, variantConstructor)
+//| {
+TEST_F!(VariantTest, variantConstructor, |this| {
+//|     auto const var_none = tr_variant{};
+let var_none = tr_variant::new();
+//|     auto const var_null = tr_variant{ nullptr };
+// [gap: std::nullptr_t argument of tr_variant; modelled as a null *mut c_void]
+let var_null = tr_variant::new__2(std::ptr::null_mut::<c_void>());
+//|     auto const var_true = tr_variant{ true };
+let var_true = tr_variant::new__2(true);
+//|     auto const var_false = tr_variant{ false };
+let var_false = tr_variant::new__2(false);
+//|     auto const var_int = tr_variant{ 123 };
+let var_int = tr_variant::new__2(123);
+//|     auto const var_real = tr_variant{ 4.5 };
+let var_real = tr_variant::new__2(4.5);
+//|     auto const var_sv = tr_variant{ "foo"sv };
+let var_sv = tr_variant::new__2(sv!("foo"));
+//|     auto const var_s = tr_variant{ "foo"s };
+let var_s = tr_variant::new__2(b"foo".to_vec());
+//|     auto const var_char_ptr = tr_variant{ "foo" };
+let var_char_ptr = tr_variant::new__2(c"foo".as_ptr());
+//|     auto const var_char_nullptr = tr_variant{ static_cast<char const*>(nullptr) };
+let var_char_nullptr = tr_variant::new__2(std::ptr::null::<c_char>());
+//|
+//|     EXPECT_EQ(var_none.index(), tr_variant::NoneIndex);
+EXPECT_EQ!(var_none.index(), tr_variant::NoneIndex as usize);
+//|     EXPECT_EQ(var_null.index(), tr_variant::NullIndex);
+EXPECT_EQ!(var_null.index(), tr_variant::NullIndex as usize);
+//|     EXPECT_EQ(var_true.index(), tr_variant::BoolIndex);
+EXPECT_EQ!(var_true.index(), tr_variant::BoolIndex as usize);
+//|     EXPECT_EQ(var_false.index(), tr_variant::BoolIndex);
+EXPECT_EQ!(var_false.index(), tr_variant::BoolIndex as usize);
+//|     EXPECT_EQ(var_int.index(), tr_variant::IntIndex);
+EXPECT_EQ!(var_int.index(), tr_variant::IntIndex as usize);
+//|     EXPECT_EQ(var_real.index(), tr_variant::DoubleIndex);
+EXPECT_EQ!(var_real.index(), tr_variant::DoubleIndex as usize);
+//|     EXPECT_EQ(var_sv.index(), tr_variant::StringIndex);
+EXPECT_EQ!(var_sv.index(), tr_variant::StringIndex as usize);
+//|     EXPECT_EQ(var_s.index(), tr_variant::StringIndex);
+EXPECT_EQ!(var_s.index(), tr_variant::StringIndex as usize);
+//|     EXPECT_EQ(var_char_ptr.index(), tr_variant::StringIndex);
+EXPECT_EQ!(var_char_ptr.index(), tr_variant::StringIndex as usize);
+//|     EXPECT_EQ(var_char_nullptr.index(), tr_variant::StringIndex);
+EXPECT_EQ!(var_char_nullptr.index(), tr_variant::StringIndex as usize);
+//| }
+});
+//|
+//| TEST_F(VariantTest, variantAssingmentOperator)
+//| {
+TEST_F!(VariantTest, variantAssingmentOperator, |this| {
+//|     auto var = tr_variant{};
+let mut var = tr_variant::new();
+//|
+//|     var = nullptr;
+var.operator_assign(std::ptr::null_mut::<c_void>());
+//|     EXPECT_EQ(var.index(), tr_variant::NullIndex);
+EXPECT_EQ!(var.index(), tr_variant::NullIndex as usize);
+//|
+//|     var = true;
+var.operator_assign(true);
+//|     EXPECT_EQ(var.index(), tr_variant::BoolIndex);
+EXPECT_EQ!(var.index(), tr_variant::BoolIndex as usize);
+//|
+//|     var = false;
+var.operator_assign(false);
+//|     EXPECT_EQ(var.index(), tr_variant::BoolIndex);
+EXPECT_EQ!(var.index(), tr_variant::BoolIndex as usize);
+//|
+//|     var = 123;
+var.operator_assign(123);
+//|     EXPECT_EQ(var.index(), tr_variant::IntIndex);
+EXPECT_EQ!(var.index(), tr_variant::IntIndex as usize);
+//|
+//|     var = 4.5;
+var.operator_assign(4.5);
+//|     EXPECT_EQ(var.index(), tr_variant::DoubleIndex);
+EXPECT_EQ!(var.index(), tr_variant::DoubleIndex as usize);
+//|
+//|     var = "foo"sv;
+var.operator_assign(sv!("foo"));
+//|     EXPECT_EQ(var.index(), tr_variant::StringIndex);
+EXPECT_EQ!(var.index(), tr_variant::StringIndex as usize);
+//|
+//|     var = "foo"s;
+var.operator_assign(b"foo".to_vec());
+//|     EXPECT_EQ(var.index(), tr_variant::StringIndex);
+EXPECT_EQ!(var.index(), tr_variant::StringIndex as usize);
+//|
+//|     var = "foo";
+var.operator_assign(c"foo".as_ptr());
+//|     EXPECT_EQ(var.index(), tr_variant::StringIndex);
+EXPECT_EQ!(var.index(), tr_variant::StringIndex as usize);
+//|
+//|     var = static_cast<char const*>(nullptr);
+var.operator_assign(std::ptr::null::<c_char>());
+//|     EXPECT_EQ(var.index(), tr_variant::StringIndex);
+EXPECT_EQ!(var.index(), tr_variant::StringIndex as usize);
+//| }
+});
+//|
+//| TEST_F(VariantTest, mergeOverwritesDifferingTypes)
+//| {
+TEST_F!(VariantTest, mergeOverwritesDifferingTypes, |this| {
+//|     auto const variants = std::array<std::pair<tr_variant, std::string_view>, 7U>{ {
+//|         { tr_variant{ true }, "true" },
+//|         { tr_variant{ int64_t{ 123 } }, "123" },
+//|         { tr_variant{ 4.5 }, "4.5" },
+//|         { tr_variant{ "foo"sv }, R"("foo")"sv },
+//|         { tr_variant{ nullptr }, "null"sv },
+//|         { tr_variant::make_map(0U), "{}"sv },
+//|         { tr_variant::make_vector(), "[]"sv },
+//|     } };
+let variants: [(tr_variant, &[u8]); 7] = [
+    (tr_variant::new__2(true), &b"true"[..]),
+    (tr_variant::new__2(123i64), &b"123"[..]),
+    (tr_variant::new__2(4.5), &b"4.5"[..]),
+    (tr_variant::new__2(sv!("foo")), sv!(r#""foo""#)),
+    (tr_variant::new__2(std::ptr::null_mut::<c_void>()), sv!("null")),
+    (tr_variant::make_map(0), sv!("{}")),
+    (tr_variant::make_vector(0), sv!("[]")),
+];
+//|
+//|     auto serde = tr_variant_serde::json();
+let mut serde = tr_variant_serde::json();
+//|     serde.compact();
+serde.compact();
+//|     serde.inplace();
+serde.inplace();
+//|
+//|     for (auto const& [src, src_expected] : variants)
+//|     {
+for (src, src_expected) in variants.iter() {
+//|         for (auto const& [tgt, tgt_expected] : variants)
+//|         {
+for (tgt, tgt_expected) in variants.iter() {
+//|             if (&src != &tgt)
+//|             {
+if !std::ptr::eq(src, tgt) {
+//|                 // set up `var` to be a copy of `src`
+//|                 auto var = src.clone();
+let mut var = src.clone();
+//|                 EXPECT_EQ(src_expected, serde.to_string(var));
+EXPECT_EQ!(*src_expected, serde.to_string(&var));
+//|
+//|                 var.merge(tgt);
+var.merge(tgt);
+//|
+//|                 // test that `var` is now a copy of `tgt`
+//|                 EXPECT_EQ(tgt_expected, serde.to_string(var));
+EXPECT_EQ!(*tgt_expected, serde.to_string(&var));
+//|             }
+}
+//|         }
+}
+//|     }
+}
+//| }
+});
+//|
+//| TEST_F(VariantTest, stackSmashBenc)
+//| {
+TEST_F!(VariantTest, stackSmashBenc, |this| {
+//|     // set up a nested list of list of lists.
+//|     static int constexpr Depth = STACK_SMASH_DEPTH;
+const Depth: i32 = STACK_SMASH_DEPTH!();
+//|     std::string const in = std::string(Depth, 'l') + std::string(Depth, 'e');
+let r#in: Vec<u8> = [vec![b'l'; Depth as usize], vec![b'e'; Depth as usize]].concat();
+//|
+//|     // test that parsing fails without crashing
+//|     auto serde = tr_variant_serde::benc();
+let mut serde = tr_variant_serde::benc();
+//|     auto var = serde.inplace().parse(in);
+let mut var = serde.inplace().parse__2(&r#in);
+//|     EXPECT_FALSE(var.has_value());
+EXPECT_FALSE!(var.is_some());
+//|     EXPECT_TRUE(serde.error_);
+EXPECT_TRUE!(serde.error_.operator_bool());
+//|     EXPECT_EQ(E2BIG, serde.error_.code());
+EXPECT_EQ!(libc::E2BIG, serde.error_.code());
+//| }
+});
+//|
+//| TEST_F(VariantTest, stackSmashJson)
+//| {
+TEST_F!(VariantTest, stackSmashJson, |this| {
+//|     auto serde = tr_variant_serde::json();
+let mut serde = tr_variant_serde::json();
+//|     serde.inplace();
+serde.inplace();
+//|
+//|     // set up a nested array of arrays of arrays.
+//|     static auto constexpr Depth = STACK_SMASH_DEPTH;
+const Depth: i32 = STACK_SMASH_DEPTH!();
+//|     auto const in = std::string(Depth, '[') + std::string(Depth, ']');
+let r#in: Vec<u8> = [vec![b'['; Depth as usize], vec![b']'; Depth as usize]].concat();
+//|
+//|     // test that parsing fails without crashing
+//|     auto var = serde.inplace().parse(in);
+let mut var = serde.inplace().parse__2(&r#in);
+//|     EXPECT_FALSE(var.has_value());
+EXPECT_FALSE!(var.is_some());
+//|     EXPECT_TRUE(serde.error_);
+EXPECT_TRUE!(serde.error_.operator_bool());
+//|     EXPECT_EQ(E2BIG, serde.error_.code());
+EXPECT_EQ!(libc::E2BIG, serde.error_.code());
+//| }
+});
+//|
+//| TEST_F(VariantTest, valueIfCanReadBoolsAndIntsInterchangeably)
+//| {
+TEST_F!(VariantTest, valueIfCanReadBoolsAndIntsInterchangeably, |this| {
+//|     auto const key1 = tr_quark_new("key1"sv);
+let key1 = tr_quark_new(sv!("key1"));
+//|     auto const key2 = tr_quark_new("key2"sv);
+let key2 = tr_quark_new(sv!("key2"));
+//|     auto const key3 = tr_quark_new("key3"sv);
+let key3 = tr_quark_new(sv!("key3"));
+//|     auto const key4 = tr_quark_new("key4"sv);
+let key4 = tr_quark_new(sv!("key4"));
+//|
+//|     auto top = tr_variant::make_map(4U);
+let mut top = tr_variant::make_map(4);
+//|     auto* map = top.get_if<tr_variant::Map>();
+let mut map = top.get_if::<tr_variant__Map>();
+//|     map->try_emplace(key1, false);
+map.as_mut().unwrap().try_emplace(key1, false);
+//|     map->try_emplace(key2, 0);
+map.as_mut().unwrap().try_emplace(key2, 0);
+//|     map->try_emplace(key3, true);
+map.as_mut().unwrap().try_emplace(key3, true);
+//|     map->try_emplace(key4, 1);
+map.as_mut().unwrap().try_emplace(key4, 1);
+//|
+//|     // confirm we can read both bools and ints as bools
+//|     auto b = map->value_if<bool>(key1);
+let mut b = map.as_ref().unwrap().value_if::<bool>(key1);
+//|     ASSERT_TRUE(b);
+ASSERT_TRUE!(b.is_some());
+//|     EXPECT_FALSE(*b);
+EXPECT_FALSE!(b.unwrap());
+//|     b = map->value_if<bool>(key2);
+b = map.as_ref().unwrap().value_if::<bool>(key2);
+//|     ASSERT_TRUE(b);
+ASSERT_TRUE!(b.is_some());
+//|     EXPECT_FALSE(*b);
+EXPECT_FALSE!(b.unwrap());
+//|     b = map->value_if<bool>(key3);
+b = map.as_ref().unwrap().value_if::<bool>(key3);
+//|     ASSERT_TRUE(b);
+ASSERT_TRUE!(b.is_some());
+//|     EXPECT_TRUE(*b);
+EXPECT_TRUE!(b.unwrap());
+//|     b = map->value_if<bool>(key4);
+b = map.as_ref().unwrap().value_if::<bool>(key4);
+//|     ASSERT_TRUE(b);
+ASSERT_TRUE!(b.is_some());
+//|     EXPECT_TRUE(*b);
+EXPECT_TRUE!(b.unwrap());
+//|
+//|     // confirm we can read both bools and ints as ints
+//|     auto i = map->value_if<int64_t>(key1);
+let mut i = map.as_ref().unwrap().value_if::<i64>(key1);
+//|     ASSERT_TRUE(i);
+ASSERT_TRUE!(i.is_some());
+//|     EXPECT_EQ(0, *i);
+EXPECT_EQ!(0, i.unwrap());
+//|     i = map->value_if<int64_t>(key2);
+i = map.as_ref().unwrap().value_if::<i64>(key2);
+//|     ASSERT_TRUE(i);
+ASSERT_TRUE!(i.is_some());
+//|     EXPECT_EQ(0, *i);
+EXPECT_EQ!(0, i.unwrap());
+//|     i = map->value_if<int64_t>(key3);
+i = map.as_ref().unwrap().value_if::<i64>(key3);
+//|     ASSERT_TRUE(i);
+ASSERT_TRUE!(i.is_some());
+//|     EXPECT_NE(0, *i);
+EXPECT_NE!(0, i.unwrap());
+//|     i = map->value_if<int64_t>(key4);
+i = map.as_ref().unwrap().value_if::<i64>(key4);
+//|     ASSERT_TRUE(i);
+ASSERT_TRUE!(i.is_some());
+//|     EXPECT_NE(0, *i);
+EXPECT_NE!(0, i.unwrap());
+//| }
+});
+//|
+//| TEST_F(VariantTest, dictFindType)
+//| {
+TEST_F!(VariantTest, dictFindType, |this| {
+//|     static auto constexpr ExpectedStr = "this-is-a-string"sv;
+const ExpectedStr: &[u8] = sv!("this-is-a-string");
+//|     static auto constexpr ExpectedBool = true;
+const ExpectedBool: bool = true;
+//|     static auto constexpr ExpectedInt = 1234;
+const ExpectedInt: i32 = 1234;
+//|     static auto constexpr ExpectedReal = 0.3;
+const ExpectedReal: f64 = 0.3;
+//|
+//|     auto const key_bool = tr_quark_new("this-is-a-bool"sv);
+let key_bool = tr_quark_new(sv!("this-is-a-bool"));
+//|     auto const key_real = tr_quark_new("this-is-a-real"sv);
+let key_real = tr_quark_new(sv!("this-is-a-real"));
+//|     auto const key_int = tr_quark_new("this-is-an-int"sv);
+let key_int = tr_quark_new(sv!("this-is-an-int"));
+//|     auto const key_str = tr_quark_new("this-is-a-string"sv);
+let key_str = tr_quark_new(sv!("this-is-a-string"));
+//|     auto const key_unknown = tr_quark_new("this-is-a-missing-entry"sv);
+let key_unknown = tr_quark_new(sv!("this-is-a-missing-entry"));
+//|
+//|     // populate a dict
+//|     auto top = tr_variant::make_map(4U);
+let mut top = tr_variant::make_map(4);
+//|     auto* map = top.get_if<tr_variant::Map>();
+let mut map = top.get_if::<tr_variant__Map>();
+//|     map->try_emplace(key_bool, ExpectedBool);
+map.as_mut().unwrap().try_emplace(key_bool, ExpectedBool);
+//|     map->try_emplace(key_int, ExpectedInt);
+map.as_mut().unwrap().try_emplace(key_int, ExpectedInt);
+//|     map->try_emplace(key_real, ExpectedReal);
+map.as_mut().unwrap().try_emplace(key_real, ExpectedReal);
+//|     map->try_emplace(key_str, ExpectedStr);
+map.as_mut().unwrap().try_emplace(key_str, ExpectedStr);
+//|
+//|     // look up the keys as strings
+//|     EXPECT_FALSE(map->value_if<std::string_view>(key_bool));
+EXPECT_FALSE!(map.as_ref().unwrap().value_if::<&[u8]>(key_bool).is_some());
+//|     EXPECT_FALSE(map->value_if<std::string_view>(key_real));
+EXPECT_FALSE!(map.as_ref().unwrap().value_if::<&[u8]>(key_real).is_some());
+//|     EXPECT_FALSE(map->value_if<std::string_view>(key_int));
+EXPECT_FALSE!(map.as_ref().unwrap().value_if::<&[u8]>(key_int).is_some());
+//|     auto sv = map->value_if<std::string_view>(key_str);
+let mut sv = map.as_ref().unwrap().value_if::<&[u8]>(key_str);
+//|     ASSERT_TRUE(sv);
+ASSERT_TRUE!(sv.is_some());
+//|     EXPECT_EQ(ExpectedStr, *sv);
+EXPECT_EQ!(ExpectedStr, sv.unwrap());
+//|     EXPECT_FALSE(map->value_if<std::string_view>(key_unknown));
+EXPECT_FALSE!(map.as_ref().unwrap().value_if::<&[u8]>(key_unknown).is_some());
+//|
+//|     // look up the keys as bools
+//|     EXPECT_FALSE(map->value_if<bool>(key_int));
+EXPECT_FALSE!(map.as_ref().unwrap().value_if::<bool>(key_int).is_some());
+//|     EXPECT_FALSE(map->value_if<bool>(key_real));
+EXPECT_FALSE!(map.as_ref().unwrap().value_if::<bool>(key_real).is_some());
+//|     EXPECT_FALSE(map->value_if<bool>(key_str));
+EXPECT_FALSE!(map.as_ref().unwrap().value_if::<bool>(key_str).is_some());
+//|     auto b = map->value_if<bool>(key_bool);
+let mut b = map.as_ref().unwrap().value_if::<bool>(key_bool);
+//|     ASSERT_TRUE(b);
+ASSERT_TRUE!(b.is_some());
+//|     EXPECT_EQ(ExpectedBool, b);
+EXPECT_EQ!(Some(ExpectedBool), b);
+//|     EXPECT_FALSE(map->value_if<bool>(key_unknown));
+EXPECT_FALSE!(map.as_ref().unwrap().value_if::<bool>(key_unknown).is_some());
+//|
+//|     // look up the keys as doubles
+//|     EXPECT_FALSE(map->value_if<double>(key_bool));
+EXPECT_FALSE!(map.as_ref().unwrap().value_if::<f64>(key_bool).is_some());
+//|     auto d = map->value_if<double>(key_int);
+let mut d = map.as_ref().unwrap().value_if::<f64>(key_int);
+//|     ASSERT_TRUE(d);
+ASSERT_TRUE!(d.is_some());
+//|     EXPECT_EQ(static_cast<double>(ExpectedInt), *d);
+EXPECT_EQ!(ExpectedInt as f64, d.unwrap());
+//|     EXPECT_FALSE(map->value_if<double>(key_str));
+EXPECT_FALSE!(map.as_ref().unwrap().value_if::<f64>(key_str).is_some());
+//|     d = map->value_if<double>(key_real);
+d = map.as_ref().unwrap().value_if::<f64>(key_real);
+//|     ASSERT_TRUE(d);
+ASSERT_TRUE!(d.is_some());
+//|     EXPECT_EQ(ExpectedReal, *d);
+EXPECT_EQ!(ExpectedReal, d.unwrap());
+//|
+//|     // look up the keys as ints
+//|     auto i = map->value_if<int64_t>(key_bool);
+let mut i = map.as_ref().unwrap().value_if::<i64>(key_bool);
+//|     ASSERT_TRUE(i);
+ASSERT_TRUE!(i.is_some());
+//|     EXPECT_EQ(ExpectedBool ? 1 : 0, *i);
+EXPECT_EQ!((if ExpectedBool { 1 } else { 0 }) as i64, i.unwrap());
+//|     EXPECT_FALSE(map->value_if<int64_t>(key_real));
+EXPECT_FALSE!(map.as_ref().unwrap().value_if::<i64>(key_real).is_some());
+//|     EXPECT_FALSE(map->value_if<int64_t>(key_str));
+EXPECT_FALSE!(map.as_ref().unwrap().value_if::<i64>(key_str).is_some());
+//|     i = map->value_if<int64_t>(key_int);
+i = map.as_ref().unwrap().value_if::<i64>(key_int);
+//|     ASSERT_TRUE(i);
+ASSERT_TRUE!(i.is_some());
+//|     EXPECT_EQ(ExpectedInt, *i);
+EXPECT_EQ!(ExpectedInt as i64, i.unwrap());
+//| }
+});
+//|
+//| TEST_F(VariantTest, mapContains)
+//| {
+TEST_F!(VariantTest, mapContains, |this| {
+//|     auto serde = tr_variant_serde::json();
+let mut serde = tr_variant_serde::json();
+//|     serde.inplace();
+serde.inplace();
+//|     serde.compact();
+serde.compact();
+//|
+//|     // set up a map with some sample entries
+//|     static auto constexpr Input = R"({
+//|         "id": 42,
+//|         "is_finished": true,
+//|         "labels": ["a", "b"],
+//|         "units": { "speed_units": ["KB/s", "MB/s", "GB/s", "TB/s"] },
+//|         "upload_ratio": 4.2,
+//|         "version": "5.0"
+//|     })"sv;
+const Input: &[u8] = sv!(r#"{
+        "id": 42,
+        "is_finished": true,
+        "labels": ["a", "b"],
+        "units": { "speed_units": ["KB/s", "MB/s", "GB/s", "TB/s"] },
+        "upload_ratio": 4.2,
+        "version": "5.0"
+    }"#);
+//|     auto top = serde.parse(Input).value_or(tr_variant{});
+let mut top = serde.parse(Input).unwrap_or(tr_variant::new());
+//|     auto* const map = top.get_if<tr_variant::Map>();
+let mut map = top.get_if::<tr_variant__Map>();
+//|     ASSERT_NE(nullptr, map);
+ASSERT_TRUE!(map.is_some());
+//|
+//|     // test that contains() returns true for entries that exist
+//|     EXPECT_TRUE(map->contains(TR_KEY_id));
+EXPECT_TRUE!(map.as_ref().unwrap().contains(TR_KEY_id as tr_quark));
+//|     EXPECT_TRUE(map->contains(TR_KEY_is_finished));
+EXPECT_TRUE!(map.as_ref().unwrap().contains(TR_KEY_is_finished as tr_quark));
+//|     EXPECT_TRUE(map->contains(TR_KEY_labels));
+EXPECT_TRUE!(map.as_ref().unwrap().contains(TR_KEY_labels as tr_quark));
+//|     EXPECT_TRUE(map->contains(TR_KEY_units));
+EXPECT_TRUE!(map.as_ref().unwrap().contains(TR_KEY_units as tr_quark));
+//|     EXPECT_TRUE(map->contains(TR_KEY_upload_ratio));
+EXPECT_TRUE!(map.as_ref().unwrap().contains(TR_KEY_upload_ratio as tr_quark));
+//|     EXPECT_TRUE(map->contains(TR_KEY_version));
+EXPECT_TRUE!(map.as_ref().unwrap().contains(TR_KEY_version as tr_quark));
+//|
+//|     // test that contains() returns false for entries that never existed
+//|     EXPECT_FALSE(map->contains(TR_KEY_umask));
+EXPECT_FALSE!(map.as_ref().unwrap().contains(TR_KEY_umask as tr_quark));
+//|
+//|     // test that contains() returns false for entries that were removed
+//|     auto const key = TR_KEY_labels;
+let key = TR_KEY_labels;
+//|     EXPECT_TRUE(map->contains(key));
+EXPECT_TRUE!(map.as_ref().unwrap().contains(key as tr_quark));
+//|     EXPECT_EQ(1U, map->erase(key));
+EXPECT_EQ!(1, map.as_mut().unwrap().erase(key as tr_quark));
+//|     EXPECT_FALSE(map->contains(key));
+EXPECT_FALSE!(map.as_ref().unwrap().contains(key as tr_quark));
+//| }
+});
+//|
+//| TEST_F(VariantTest, visitConstVariant)
+//| {
+TEST_F!(VariantTest, visitConstVariant, |this| {
+//|     auto var = tr_variant::make_vector(1U);
+let mut var = tr_variant::make_vector(1);
+//|     auto* vec = var.get_if<tr_variant::Vector>();
+let mut vec = var.get_if::<tr_variant__Vector>();
+//|     ASSERT_NE(vec, nullptr);
+ASSERT_TRUE!(vec.is_some());
+//|     vec->emplace_back(int64_t{ 99 });
+vec.as_mut().unwrap().push(tr_variant::new__2(99i64));
+//|
+//|     auto const result = std::as_const(var).visit(
+//|         Overloaded{ [](tr_variant::Vector const& values) -> int64_t
+//|                     {
+// [gap: tr_variant::visit visitor interface; the visitor is an object with operator_call per alternative]
+let result = var.visit__2(Overloaded { ts: (|values: &tr_variant__Vector| -> i64 {
+//|                         EXPECT_EQ(1U, std::size(values));
+EXPECT_EQ!(1, values.len());
+//|                         return values[0].value_if<int64_t>().value_or(-1);
+return values[0].value_if__2::<i64>().unwrap_or(-1);
+//|                     },
+},
+//|                     [](auto&&) -> int64_t
+//|                     {
+|_: ()| -> i64 {
+//|                         ADD_FAILURE() << "unexpected alternative";
+ADD_FAILURE!(; "unexpected alternative");
+//|                         return -1;
+return -1;
+//|                     } });
+}) });
+//|
+//|     EXPECT_EQ(99, result);
+EXPECT_EQ!(99, result);
+//| }
+});
+//|
+//| TEST_F(VariantTest, visitsNodesDepthFirst)
+//| {
+TEST_F!(VariantTest, visitsNodesDepthFirst, |this| {
+//|     auto serde = tr_variant_serde::json();
+let mut serde = tr_variant_serde::json();
+//|     serde.compact();
+serde.compact();
+//|     serde.inplace();
+serde.inplace();
+//|
+//|     // set up a test variant to be visited
+//|     static auto constexpr Input = R"({
+//|         "files": [
+//|             { "name": "file1", "size": 5, "pieces": [1, 2] },
+//|             { "name": "file2", "size": 7, "pieces": [] }
+//|         ],
+//|         "meta": { "active": true }
+//|     })"sv;
+const Input: &[u8] = sv!(r#"{
+        "files": [
+            { "name": "file1", "size": 5, "pieces": [1, 2] },
+            { "name": "file2", "size": 7, "pieces": [] }
+        ],
+        "meta": { "active": true }
+    }"#);
+//|     auto const var = serde.parse(Input).value_or(tr_variant{});
+let var = serde.parse(Input).unwrap_or(tr_variant::new());
+//|
+//|     // set up some containers that we'll populate during `var.visit()`
+//|     auto visited_counts = std::map<size_t, size_t>{};
+let mut visited_counts: BTreeMap<usize, usize> = BTreeMap::new();
+//|     auto flattened = tr_variant::Vector{};
+let mut flattened: tr_variant__Vector = Vec::new();
+//|     flattened.reserve(64U);
+flattened.reserve(64);
+//|
+//|     // set up the visitor
+//|     auto flatten = [&](tr_variant const& node, auto const& self) -> void
+//|     {
+// [gap: recursive generic lambda (self-passing); modelled as a struct with operator_call, and the inner generic lambda
+// as a visitor struct with one operator_call per variant alternative (operator_call = Alt0 .. operator_call__9 = Alt8)]
+struct Flatten<'a> {
+    visited_counts: &'a mut BTreeMap<usize, usize>,
+    flattened: &'a mut tr_variant__Vector,
+}
+impl<'a> Flatten<'a> {
+    pub fn operator_call(&mut self, node: &tr_variant) {
+//|         ++visited_counts[node.index()];
+{ let n = self.visited_counts.entry(node.index()).or_default(); *n = n.wrapping_add(1); }
+//|
+//|         node.visit(
+//|             [&](auto const& val)
+//|             {
+node.visit__2({
+struct FlattenVisit<'a, 'b> {
+    flatten: &'a mut Flatten<'b>,
+}
+//|                 using ValueType = std::decay_t<decltype(val)>;
+// [no-equivalent: per-instantiation type alias; see the per-alternative methods below]
+//|
+//|                 if constexpr (
+//|                     std::is_same_v<ValueType, bool> || //
+//|                     std::is_same_v<ValueType, double> || //
+//|                     std::is_same_v<ValueType, int64_t> || //
+//|                     std::is_same_v<ValueType, std::monostate> || //
+//|                     std::is_same_v<ValueType, std::nullptr_t> || //
+//|                     std::is_same_v<ValueType, std::string_view> || //
+//|                     std::is_same_v<ValueType, std::string>)
+//|                 {
+//|                     flattened.emplace_back(val);
+impl<'a, 'b> FlattenVisit<'a, 'b> { pub fn operator_call(&mut self, val: &()) { self.flatten.flattened.push(tr_variant::new__2(*val)); } }
+impl<'a, 'b> FlattenVisit<'a, 'b> { pub fn operator_call__2(&mut self, val: &*mut c_void) { self.flatten.flattened.push(tr_variant::new__2(*val)); } }
+impl<'a, 'b> FlattenVisit<'a, 'b> { pub fn operator_call__3(&mut self, val: &bool) { self.flatten.flattened.push(tr_variant::new__2(*val)); } }
+impl<'a, 'b> FlattenVisit<'a, 'b> { pub fn operator_call__4(&mut self, val: &i64) { self.flatten.flattened.push(tr_variant::new__2(*val)); } }
+impl<'a, 'b> FlattenVisit<'a, 'b> { pub fn operator_call__5(&mut self, val: &f64) { self.flatten.flattened.push(tr_variant::new__2(*val)); } }
+impl<'a, 'b> FlattenVisit<'a, 'b> { pub fn operator_call__6(&mut self, val: &Vec<u8>) { self.flatten.flattened.push(tr_variant::new__2(val.clone())); } }
+impl<'a, 'b> FlattenVisit<'a, 'b> { pub fn operator_call__7(&mut self, val: &&[u8]) { self.flatten.flattened.push(tr_variant::new__2(*val)); } }
+//|                 }
+//|                 else if constexpr (std::is_same_v<ValueType, tr_variant::Vector>)
+//|                 {
+impl<'a, 'b> FlattenVisit<'a, 'b> { pub fn operator_call__8(&mut self, val: &tr_variant__Vector) {
+//|                     for (auto const& child : val)
+//|                     {
+for child in val.iter() {
+//|                         self(child, self);
+self.flatten.operator_call(child);
+//|                     }
+}
+//|                 }
+} }
+//|                 else if constexpr (std::is_same_v<ValueType, tr_variant::Map>)
+//|                 {
+impl<'a, 'b> FlattenVisit<'a, 'b> { pub fn operator_call__9(&mut self, val: &tr_variant__Map) {
+//|                     for (auto const& [key, child] : val)
+//|                     {
+// [gap: range-for over tr_variant::Map (begin/end iterators of the wrapped vector); assumed iter() over (tr_quark, tr_variant) pairs]
+for (key, child) in val.iter() {
+//|                         flattened.emplace_back(tr_variant::unmanaged_string(key));
+self.flatten.flattened.push(tr_variant::unmanaged_string__2(*key));
+//|                         self(child, self);
+self.flatten.operator_call(child);
+//|                     }
+}
+//|                 }
+} }
+//|             });
+FlattenVisit { flatten: self } });
+//|     };
+} }
+let mut flatten = Flatten { visited_counts: &mut visited_counts, flattened: &mut flattened };
+//|
+//|     flatten(var, flatten);
+flatten.operator_call(&var);
+//|
+//|     // test that the nodes were visited depth-first
+//|     auto const actual = serde.to_string({ std::move(flattened) });
+let actual = serde.to_string(&tr_variant::new__2(flattened));
+//|     auto constexpr Expected =
+//|         R"(["files","name","file1","size",5,"pieces",1,2,"name","file2","size",7,"pieces","meta","active",true])"sv;
+const Expected: &[u8] = sv!(r#"["files","name","file1","size",5,"pieces",1,2,"name","file2","size",7,"pieces","meta","active",true]"#);
+//|     EXPECT_EQ(Expected, actual);
+EXPECT_EQ!(Expected, actual);
+//|
+//|     // test that we visited the expected number of nodes.
+//|     //
+//|     // FIXME(ckerr): `serde.inplace()` doesn't work on JSON right now.
+//|     // RapidJSON always copies strings unless given mutable JSON input.
+//|     // That's why StringViewIndex is missing two counts here.
+//|     auto const expected_visited_count = std::map<size_t, size_t>{
+//|         { tr_variant::BoolIndex, 1U }, //
+//|         { tr_variant::IntIndex, 4U }, //
+//|         { tr_variant::MapIndex, 4U }, //
+//|         { tr_variant::StringIndex, 2U }, //
+//|         { tr_variant::VectorIndex, 3U }, //
+//|     };
+let expected_visited_count: BTreeMap<usize, usize> = BTreeMap::from([
+    (tr_variant::BoolIndex as usize, 1),
+    (tr_variant::IntIndex as usize, 4),
+    (tr_variant::MapIndex as usize, 4),
+    (tr_variant::StringIndex as usize, 2),
+    (tr_variant::VectorIndex as usize, 3),
+]);
+//|     EXPECT_EQ(expected_visited_count, visited_counts);
+EXPECT_EQ!(expected_visited_count, visited_counts);
+//| }
+});
+//|
+//| TEST_F(VariantTest, variantFromBufFuzz)
+//| {
+TEST_F!(VariantTest, variantFromBufFuzz, |this| {
+//|     auto benc_serde = tr_variant_serde::json();
+let mut benc_serde = tr_variant_serde::json();
+//|     auto json_serde = tr_variant_serde::json();
+let mut json_serde = tr_variant_serde::json();
+//|     auto buf = std::vector<char>{};
+let mut buf: Vec<u8> = Vec::new();
+//|
+//|     for (size_t i = 0; i < 100000; ++i)
+//|     {
+{ let mut i: usize = 0; while i < 100000 {
+//|         buf.resize(tr_rand_int(4096U));
+buf.resize(tr_rand_int::<u32>(4096) as usize, Default::default());
+//|         tr_rand_buffer(std::data(buf), std::size(buf));
+// SAFETY: buf is a live Vec; the pointer and length describe exactly its initialised bytes.
+unsafe { tr_rand_buffer(buf.as_mut_ptr() as *mut c_void, buf.len()); }
+//|
+//|         (void)benc_serde.inplace().parse(buf);
+let _ = benc_serde.inplace().parse__2(&buf);
+//|         (void)json_serde.inplace().parse(buf);
+let _ = json_serde.inplace().parse__2(&buf);
+//|     }
+i = i.wrapping_add(1); } }
+//| }
+});
+//|
+//| TEST_F(VariantTest, serdeEnd)
+//| {
+TEST_F!(VariantTest, serdeEnd, |this| {
+//|     static auto constexpr TestsJson = std::array{
+//|         std::tuple{ R"({ "json1": 1 }{ "json2": 2 })"sv, '{', 14U },
+//|         std::tuple{ R"({ "json1": 1 })"sv, '\0', 14U },
+//|     };
+// [deviation: variant_test.001]
+const TestsJson: [(&[u8], u8, u32); 2] = [
+    (sv!(concat!(r#"{ "json1": 1 }{ "json2": 2 }"#, "\0")), b'{', 14),
+    (sv!(concat!(r#"{ "json1": 1 }"#, "\0")), b'\0', 14),
+];
+//|     static auto constexpr TestsBenc = std::array{
+//|         std::tuple{ "d5:benc1i1eed5:benc2i2ee"sv, 'd', 12U },
+//|         std::tuple{ "d5:benc1i1ee"sv, '\0', 12U },
+//|     };
+// [deviation: variant_test.002]
+const TestsBenc: [(&[u8], u8, u32); 2] = [
+    (sv!(concat!("d5:benc1i1eed5:benc2i2ee", "\0")), b'd', 12),
+    (sv!(concat!("d5:benc1i1ee", "\0")), b'\0', 12),
+];
+//|
+//|     for (auto [in, c, pos] : TestsJson)
+//|     {
+for (r#in, c, pos) in TestsJson.iter().copied() {
+// [deviation: variant_test.003]
+let r#in = &r#in[..r#in.len() - 1];
+//|         auto json_serde = tr_variant_serde::json().inplace();
+let mut json_serde = tr_variant_serde::json().inplace().clone();
+//|         auto json_var = json_serde.parse(in).value_or(tr_variant{});
+let mut json_var = json_serde.parse(r#in).unwrap_or(tr_variant::new());
+//|         EXPECT_TRUE(json_var.holds_alternative<tr_variant::Map>()) << json_serde.error_;
+EXPECT_TRUE!(json_var.holds_alternative::<tr_variant__Map>(); json_serde.error_);
+//|         EXPECT_EQ(*json_serde.end(), c);
+// SAFETY: end() points into (or one past) the NUL-terminated input literal.
+EXPECT_EQ!((unsafe { *json_serde.end() }) as u8, c);
+//|         EXPECT_EQ(json_serde.end() - std::data(in), pos);
+// SAFETY: end() and the input pointer belong to the same allocation.
+EXPECT_EQ!(unsafe { json_serde.end().offset_from(r#in.as_ptr() as *const c_char) }, pos as isize);
+//|     }
+}
+//|
+//|     for (auto [in, c, pos] : TestsBenc)
+//|     {
+for (r#in, c, pos) in TestsBenc.iter().copied() {
+// [deviation: variant_test.004]
+let r#in = &r#in[..r#in.len() - 1];
+//|         auto benc_serde = tr_variant_serde::benc().inplace();
+let mut benc_serde = tr_variant_serde::benc().inplace().clone();
+//|         auto benc_var = benc_serde.parse(in).value_or(tr_variant{});
+let mut benc_var = benc_serde.parse(r#in).unwrap_or(tr_variant::new());
+//|         EXPECT_TRUE(benc_var.holds_alternative<tr_variant::Map>()) << benc_serde.error_;
+EXPECT_TRUE!(benc_var.holds_alternative::<tr_variant__Map>(); benc_serde.error_);
+//|         EXPECT_EQ(*benc_serde.end(), c);
+// SAFETY: end() points into (or one past) the NUL-terminated input literal.
+EXPECT_EQ!((unsafe { *benc_serde.end() }) as u8, c);
+//|         EXPECT_EQ(benc_serde.end() - std::data(in), pos);
+// SAFETY: end() and the input pointer belong to the same allocation.
+EXPECT_EQ!(unsafe { benc_serde.end().offset_from(r#in.as_ptr() as *const c_char) }, pos as isize);
+//|     }
+}
+//| }
+});
