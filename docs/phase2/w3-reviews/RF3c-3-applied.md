@@ -29,3 +29,14 @@ Evidence: ci-logs/ci-run-p2w3-RF3c-4.log (CI PASSED), ci-logs/pass-compare-p2w3-
 - (b) current_node_ aliasing: the thread takes one raw node pointer and borrows only the mediator_ field; DEV verify.006. Done.
 - (c) no change.
 Evidence: ci-logs/ci-run-p2w3-RF3c-5.log (CI PASSED), ci-logs/pass-compare-p2w3-RF3c-5.txt (274/274).
+
+## RF3c-6
+
+At 46cca64 the site formed a whole-node `&mut` after the lock (`current_node_.as_mut().unwrap() as *mut Node`). Now the node pointer is taken under verify_mutex_ (verify.rs:530) and, after the unlock, only the mediator_ field is borrowed (verify.rs:538):
+
+```
+                node = unsafe { (*this).current_node_.as_mut().unwrap() as *mut tr_verify_worker__Node };
+            let mediator: *mut dyn tr_verify_worker__Mediator = unsafe { &mut **(*(&raw mut (*node).mediator_)).as_mut().unwrap() as *mut dyn tr_verify_worker__Mediator };
+```
+
+DEV verify.006 text corrected and now cites verify.cc:155 (46cca64 had not fixed it). Evidence: ci-run-p2w3-RF3c-6.log CI PASSED; pass-compare-p2w3-RF3c-6.txt 274/274.

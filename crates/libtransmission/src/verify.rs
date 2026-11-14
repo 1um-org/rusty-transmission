@@ -485,6 +485,8 @@ impl tr_verify_worker {
 //|     for (;;)
 //|     {
         loop {
+            // [deviation: verify.006]
+            let node: *mut tr_verify_worker__Node;
 //|         {
             {
 //|             auto const lock = std::scoped_lock{ verify_mutex_ };
@@ -523,16 +525,17 @@ impl tr_verify_worker {
 //|             current_node_ = std::move(todo_.extract(std::begin(todo_)).value());
                 // SAFETY: as above; the pop and the store both happen under verify_mutex_.
                 unsafe { (*this).current_node_ = Some((*this).todo_.pop_first().unwrap()) };
+                // [deviation: verify.006]
+                // SAFETY: as above; the &mut to current_node_ exists only here, under verify_mutex_, and is turned into a raw pointer at once; the node is just stored and Some.
+                node = unsafe { (*this).current_node_.as_mut().unwrap() as *mut tr_verify_worker__Node };
 //|         }
             }
 //|
 //|         verify_torrent(*current_node_->mediator_, stop_current_, sleep_per_seconds_during_verify_);
             // [deviation: verify.003]
-            // SAFETY: the node was stored under verify_mutex_ just above; the node is reached once as a raw pointer and only its mediator_ field place is used afterwards, so no whole-node &mut is live while the lock is released and remove() reads the node under the lock. Only this thread writes current_node_.
-            let node: *mut tr_verify_worker__Node = unsafe { (*this).current_node_.as_mut().unwrap() as *mut tr_verify_worker__Node };
             // [deviation: verify.006]
-            // SAFETY: node is live (see above) and its mediator outlives this call, as upstream; only the mediator_ field is borrowed, for this one conversion to a raw pointer.
-            let mediator: *mut dyn tr_verify_worker__Mediator = unsafe { &mut **(*node).mediator_.as_mut().unwrap() as *mut dyn tr_verify_worker__Mediator };
+            // SAFETY: node was taken under verify_mutex_ and stays valid (only this thread replaces current_node_); only the mediator_ field place is borrowed, for this one conversion to a raw pointer, so no whole-node &mut exists after the lock is released and remove() reads only the node through shared references under the lock.
+            let mediator: *mut dyn tr_verify_worker__Mediator = unsafe { &mut **(*(&raw mut (*node).mediator_)).as_mut().unwrap() as *mut dyn tr_verify_worker__Mediator };
             // SAFETY: the mediator is live for this call (see above); the stop flag and sleep period are fields read through this.
             unsafe { tr_verify_worker::verify_torrent(&mut *mediator, &(*this).stop_current_, (*this).sleep_per_seconds_during_verify_) };
 //|     }
