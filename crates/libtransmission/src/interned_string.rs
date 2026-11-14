@@ -1,0 +1,362 @@
+use crate::*;
+//@ upstream: libtransmission/interned-string.h
+//| // This file Copyright © Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #pragma once
+// [no-equivalent: include guard]
+//|
+//| #include <string_view>
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #include <fmt/format.h>
+// [no-equivalent: replaced library fmt]
+use crate::shim::*;
+//|
+//| #include "libtransmission/quark.h"
+use crate::quark::*;
+//|
+//| /**
+//|  * Helper functions wrapped around tr_quark
+//|  */
+//| class tr_interned_string
+//| {
+//| public:
+// [no-equivalent: access specifier]
+//|     tr_interned_string() = default;
+impl tr_interned_string {
+    pub fn new() -> Self {
+        Self { quark_: TR_KEY_NONE, sv_: &[] }
+    }
+}
+impl Default for tr_interned_string {
+    fn default() -> Self { Self::new() }
+}
+//|
+//|     explicit tr_interned_string(tr_quark quark)
+//|         : quark_{ quark }
+//|         , sv_{ tr_quark_get_string_view(quark_) }
+//|     {
+impl tr_interned_string {
+    pub fn new__2(quark: tr_quark) -> Self {
+        let mut this = Self { quark_: quark, sv_: &[] };
+        this.sv_ = tr_quark_get_string_view(this.quark_);
+//|     }
+        this
+    }
+}
+//|
+//|     explicit tr_interned_string(std::string_view sv)
+//|         : tr_interned_string{ tr_quark_new(sv) }
+//|     {
+impl tr_interned_string {
+    pub fn new__3(sv: &[u8]) -> Self {
+        let mut this = Self::new__2(tr_quark_new(sv));
+//|     }
+        this
+    }
+}
+//|
+//|     explicit tr_interned_string(char const* c_str)
+//|         : tr_interned_string{ std::string_view{ c_str != nullptr ? c_str : "" } }
+//|     {
+impl tr_interned_string {
+    pub fn new__4(c_str: *const c_char) -> Self {
+        // SAFETY: a non-null `c_str` is a NUL-terminated C string supplied by the caller, as in upstream.
+        let mut this = Self::new__3(unsafe { cstr_to_sv(if !c_str.is_null() { c_str } else { c"".as_ptr() }) });
+//|     }
+        this
+    }
+}
+//|
+//|     tr_interned_string& operator=(tr_quark quark)
+//|     {
+impl tr_interned_string {
+    pub fn operator_assign(&mut self, quark: tr_quark) -> &mut tr_interned_string {
+//|         quark_ = quark;
+        self.quark_ = quark;
+//|         sv_ = tr_quark_get_string_view(quark_);
+        self.sv_ = tr_quark_get_string_view(self.quark_);
+//|         return *this;
+        return self;
+//|     }
+    }
+}
+//|
+//|     tr_interned_string& operator=(std::string_view sv)
+//|     {
+impl tr_interned_string {
+    pub fn operator_assign__2(&mut self, sv: &[u8]) -> &mut tr_interned_string {
+//|         return *this = tr_quark_new(sv);
+        return self.operator_assign(tr_quark_new(sv));
+//|     }
+    }
+}
+//|
+//|     tr_interned_string& operator=(char const* c_str)
+//|     {
+impl tr_interned_string {
+    pub fn operator_assign__3(&mut self, c_str: *const c_char) -> &mut tr_interned_string {
+//|         return *this = std::string_view{ c_str != nullptr ? c_str : "" };
+        // SAFETY: a non-null `c_str` is a NUL-terminated C string supplied by the caller, as in upstream.
+        return self.operator_assign__2(unsafe { cstr_to_sv(if !c_str.is_null() { c_str } else { c"".as_ptr() }) });
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto quark() const noexcept
+//|     {
+impl tr_interned_string {
+    pub fn quark(&self) -> usize {
+//|         return quark_;
+        return self.quark_;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto sv() const noexcept
+//|     {
+impl tr_interned_string {
+    pub fn sv(&self) -> &[u8] {
+//|         return sv_;
+        return self.sv_;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr char const* c_str() const noexcept
+//|     {
+impl tr_interned_string {
+    pub fn c_str(&self) -> *const c_char {
+//|         return std::data(sv()); // tr_quark strs are always zero-terminated
+        return self.sv().as_ptr() as *const c_char;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto data() const noexcept
+//|     {
+impl tr_interned_string {
+    pub fn data(&self) -> *const c_char {
+//|         return std::data(sv());
+        return self.sv().as_ptr() as *const c_char;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto empty() const noexcept
+//|     {
+impl tr_interned_string {
+    pub fn empty(&self) -> bool {
+//|         return quark_ == TR_KEY_NONE;
+        return self.quark_ == TR_KEY_NONE;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto size() const noexcept
+//|     {
+impl tr_interned_string {
+    pub fn size(&self) -> usize {
+//|         return std::size(sv());
+        return self.sv().len();
+//|     }
+    }
+}
+//|
+//|     constexpr void clear()
+//|     {
+impl tr_interned_string {
+    pub fn clear(&mut self) {
+//|         *this = tr_interned_string{};
+        *self = tr_interned_string::new();
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto begin() const noexcept
+//|     {
+impl tr_interned_string {
+    pub fn begin(&self) -> usize {
+//|         return std::begin(sv());
+        return 0;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto end() const noexcept
+//|     {
+impl tr_interned_string {
+    pub fn end(&self) -> usize {
+//|         return std::end(sv());
+        return self.sv().len();
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto rbegin() const noexcept
+//|     {
+impl tr_interned_string {
+    pub fn rbegin(&self) -> usize {
+        // [gap: std::rbegin reverse iterator over string_view; translated as the end position]
+//|         return std::rbegin(sv());
+        return self.sv().len();
+//|     }
+    }
+}
+//|     [[nodiscard]] constexpr auto rend() const noexcept
+//|     {
+impl tr_interned_string {
+    pub fn rend(&self) -> usize {
+        // [gap: std::rend reverse iterator over string_view; translated as the begin position]
+//|         return std::rend(sv());
+        return 0;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto compare(tr_interned_string const& that) const noexcept // <=>
+//|     {
+impl tr_interned_string {
+    pub fn compare(&self, that: &tr_interned_string) -> i32 {
+//|         if (this->quark() < that.quark())
+//|         {
+        if self.quark() < that.quark() {
+//|             return -1;
+            return -1;
+//|         }
+        }
+//|
+//|         if (this->quark() > that.quark())
+//|         {
+        if self.quark() > that.quark() {
+//|             return 1;
+            return 1;
+//|         }
+        }
+//|
+//|         return 0;
+        return 0;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr bool operator<(tr_interned_string const& that) const noexcept
+//|     {
+impl tr_interned_string {
+    pub fn operator_lt(&self, that: &tr_interned_string) -> bool {
+//|         return this->compare(that) < 0;
+        return self.compare(that) < 0;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr bool operator>(tr_interned_string const& that) const noexcept
+//|     {
+impl tr_interned_string {
+    pub fn operator_gt(&self, that: &tr_interned_string) -> bool {
+//|         return this->compare(that) > 0;
+        return self.compare(that) > 0;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr bool operator==(tr_interned_string const& that) const noexcept
+//|     {
+impl tr_interned_string {
+    pub fn operator_eq(&self, that: &tr_interned_string) -> bool {
+//|         return this->compare(that) == 0;
+        return self.compare(that) == 0;
+//|     }
+    }
+}
+//|     [[nodiscard]] constexpr bool operator!=(tr_interned_string const& that) const noexcept
+//|     {
+impl tr_interned_string {
+    pub fn operator_ne(&self, that: &tr_interned_string) -> bool {
+//|         return this->compare(that) != 0;
+        return self.compare(that) != 0;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto operator==(std::string_view that) const noexcept
+//|     {
+impl tr_interned_string {
+    pub fn operator_eq__2(&self, that: &[u8]) -> bool {
+//|         return sv() == that;
+        return self.sv() == that;
+//|     }
+    }
+}
+//|     [[nodiscard]] constexpr auto operator!=(std::string_view that) const noexcept
+//|     {
+impl tr_interned_string {
+    pub fn operator_ne__2(&self, that: &[u8]) -> bool {
+//|         return sv() != that;
+        return self.sv() != that;
+//|     }
+    }
+}
+//|     [[nodiscard]] constexpr bool operator==(char const* that) const noexcept
+//|     {
+impl tr_interned_string {
+    pub fn operator_eq__3(&self, that: *const c_char) -> bool {
+//|         return *this == std::string_view{ that != nullptr ? that : "" };
+        // SAFETY: a non-null `that` is a NUL-terminated C string supplied by the caller, as in upstream.
+        return self.operator_eq__2(unsafe { cstr_to_sv(if !that.is_null() { that } else { c"".as_ptr() }) });
+//|     }
+    }
+}
+//|     [[nodiscard]] constexpr bool operator!=(char const* that) const noexcept
+//|     {
+impl tr_interned_string {
+    pub fn operator_ne__3(&self, that: *const c_char) -> bool {
+//|         return *this != std::string_view{ that != nullptr ? that : "" };
+        // SAFETY: a non-null `that` is a NUL-terminated C string supplied by the caller, as in upstream.
+        return self.operator_ne__2(unsafe { cstr_to_sv(if !that.is_null() { that } else { c"".as_ptr() }) });
+//|     }
+    }
+}
+//|
+//|     // NOLINTNEXTLINE(google-explicit-constructor)
+//|     [[nodiscard]] constexpr operator std::string_view() const noexcept
+//|     {
+impl tr_interned_string {
+    pub fn operator_string_view(&self) -> &[u8] {
+//|         return sv();
+        return self.sv();
+//|     }
+    }
+}
+//|
+//| private:
+// [no-equivalent: access specifier]
+//|     tr_quark quark_ = TR_KEY_NONE;
+// [no-equivalent: field; see struct tr_interned_string below]
+//|     std::string_view sv_;
+// [no-equivalent: field; see struct tr_interned_string below]
+//| };
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct tr_interned_string {
+    quark_: tr_quark,
+    sv_: &'static [u8],
+}
+//|
+//| template<>
+//| struct fmt::formatter<tr_interned_string> : formatter<std::string_view>
+//| {
+impl std::fmt::Display for tr_interned_string {
+//|     template<typename FormatContext>
+//|     constexpr auto format(tr_interned_string const& is, FormatContext& ctx) const
+//|     {
+    fn fmt(&self, ctx: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+//|         return formatter<std::string_view>::format(is.sv(), ctx);
+        return std::fmt::Display::fmt(&B(self.sv()), ctx);
+//|     }
+    }
+//| };
+}
