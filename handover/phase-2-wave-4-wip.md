@@ -66,9 +66,9 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | RF4d-2 | fix VR4d R1-R3, C1/C3/C5 (D-089) | sonnet/low | done 71c970f: 6/6, CI PASSED, 470/0/9, 293/293; DEV peer_msgs.460-461, webseed.011 | RF4d-2-applied.md |
 | VR4d-2 | re-verify RF4d-2 + final 4d evidence | haiku/low | done 2a7991c: peer_msgs/webseed/stubs peer_mgr sign-off; DEVIATIONS reject (dup CORRECTION 301/421, stale 739/744); CI PASSED 470/0/9, 293/293, unsafe 1830/1825 | VR4d-2.md |
 | RF4d-3 | DEVIATIONS.md cleanup (VR4d-2) | haiku/low | done a244a84; VR4d-3 26edaa9 sign-off | RF4d-3-applied.md |
-| T4e-1 | parts peer_mgr_wishlist.h.01 + cc.01 (cc:1-325) | haiku/low | in flight | |
+| T4e-1 | parts peer_mgr_wishlist.h.01 + cc.01 (cc:1-325) | haiku/low | done 6645346: 4 gaps, DEV 001-002, UB-peer_mgr_wishlist-001 (249k) | |
 | TT4e-1 | test part 01 (1-454: fixture, MockMediator, first tests) | haiku/low | done 941d530: 6 TEST_F, 5 gaps, DEV _test.100-102 | |
-| T4e-2 | part peer_mgr_wishlist.cc.02 (cc:326-651) | haiku/low | after T4e-1 | |
+| T4e-2 | part peer_mgr_wishlist.cc.02 (cc:326-651) | haiku/low | in flight | |
 | TT4e-2..4 | test parts 02-04 (455-879, 880-1327, 1328-1788) | haiku/low | in flight |
 | TT4e-5..6 | test parts 05-06 (1789-2245, 2246-2625) | haiku/low | next batch | |
 
