@@ -73,7 +73,7 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | TT4e-3 | test part 03 (880-1327) | haiku/low | done d6cca17: 7 TEST_F, 11 gaps, DEV _test.300 (left uncommitted in DEVIATIONS.md; COORD commits per D-066) |
 | TT4e-4 | test part 04 (1328-1788) | haiku/low | done a8a8ff8: 8 TEST_F, 9 gaps, DEV _test.400-406 |
 | TT4e-5 | test part 05 (1789-2245) | haiku/low | in flight |
-| TT4e-6 | test part 06 (2246-2625) | haiku/low | in flight | |
+| TT4e-6 | test part 06 (2246-2625) | haiku/low | done 5e222fd: 8 gaps (committed DEVIATIONS.md whole incl. TT4e-3 line) | |
 
 ## Status for the successor COORD
 COORD2: 4a, 4b, 4c, 4d closed; read D-073..D-090 first. Counts at 4d end: CI PASSED, cargo test 470/0/9, pass-compare 293/293/0/0 (+7 extra), unsafe 1830/SAFETY 1825/MISSING 0, stubs 5 files/311 items. Evidence logs: ci-logs/*-p2w4-4d-final2*.
