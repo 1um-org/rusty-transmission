@@ -124,8 +124,8 @@ Collected from `docs/phase2/w3-notes/*.md` (T01-T15, TT01-TT05), `docs/phase2/w3
     Rule now: silent on a shared_ptr deleter; R4.20 covers evaluable `static_assert` only. Status: REAL GAP.
     Ruling: `shared_ptr<T>` with a deleter is `shim::SharedPtr<T>` built with the deleter as a closure (R4.7 guard form for the owner); a non-evaluable `static_assert` stays `[no-equivalent: static_assert]`. output-changing: no (gap tags only).
 
-31. **Container operations: `emplace` maps to overwrite; `std::stack`, `erase(iterator)`, `list::splice`.** Sources: T15 (`web.rs` `paused_easy_handles`, `web.cc:540`: insert overwrites an existing key).
-    Rule now: the map row (`RULEBOOK-1.1-full.md:670`) maps `m.emplace(k, v)` to `m.insert(k, v)`, which overwrites. Status: REAL GAP (mapping wrong for `emplace`); `stack`/`erase`/`splice` silent.
+31. **Container operations: `emplace` maps to overwrite; `std::stack`, `erase(iterator)`, `list::splice`.** Sources: T15 (`web.rs` `paused_easy_handles`, `web.cc:540`: insert overwrites an existing key), R17 R-15 (`web.rs:1352`, cosmetic: unreachable by upstream invariant).
+    Rule now: the map row (`strings-containers.md:55`; full text `RULEBOOK-1.1-full.md:670`) maps `m.emplace(k, v)` to `m.insert(k, v)`, which overwrites. Status: REAL GAP (mapping wrong for `emplace`); `stack`/`erase`/`splice` silent.
     Ruling: `map.emplace(k, v)` is `if !m.contains_key(&k) { m.insert(k, v); }` (no overwrite); `std::stack` is `Vec` (`push`/`pop`/`last`); `erase(iterator)` reads the key first and calls `remove(&key)`. output-changing: yes (web.rs one site; harmless today).
 
 32. **Anonymous union with a declarator (`union {…} handle = {};`).** Sources: T05 (gap), R13 (`peer_socket.rs:198`, gap judged justified), T05 rulebook problem.
@@ -144,7 +144,7 @@ Collected from `docs/phase2/w3-notes/*.md` (T01-T15, TT01-TT05), `docs/phase2/w3
     Rule now: R4.10 says label patterns; R4.23 derives `PartialEq, Eq`, so consts are valid patterns; not stated. Status: REAL GAP (clarification).
     Ruling: `case E::A:` is the pattern `E::A` (associated const), arms in the enum's own form; no conversion to integers. output-changing: no.
 
-36. **SAFETY line, deviation tag and macro-argument `unsafe` ordering.** Sources: R04 A and R13 #6 (`peer_socket.rs:324-326`), R07 #5-#6 (`watchdir_inotify.rs:170-176`, `unsafe` inside `tr_logAddError!` arguments), R11 #15 (`inout.rs:254-256`).
+36. **SAFETY line, deviation tag and macro-argument `unsafe` ordering.** Sources: R04 A and R13 #6 (`peer_socket.rs:324-326`), R17 R-14 (`web.rs:1370-1372`), R07 #5-#6 (`watchdir_inotify.rs:170-176`, `unsafe` inside `tr_logAddError!` arguments), R11 #15 (`inout.rs:254-256`).
     Rule now: `bugs-deviations.md` §8 wants the tag directly above the code; `ffi-unsafe.md` §7 wants SAFETY directly above the `unsafe` line. Status: REAL CONFLICT.
     Ruling: order is deviation tag, then `// SAFETY:` line, then the code line holding `unsafe`; an `unsafe` inside macro arguments is hoisted to a `let` line with its own SAFETY above it. output-changing: no (comment order and hoisting only).
 
@@ -152,11 +152,16 @@ Collected from `docs/phase2/w3-notes/*.md` (T01-T15, TT01-TT05), `docs/phase2/w3
     Rule now: format-files.md §1.1 covers single lines only. Status: REAL GAP (small).
     Ruling: the tag goes after the last line of a multi-line declaration; `namespace {` / `} // namespace` lines are tagged per names.md:59 (already covered; the reviewer's reference was wrong). output-changing: no.
 
+38. **Thread body that is a `&mut self` method of an object the caller keeps using.** Sources: R17 R-1 (`web.rs:752`, `:1734` `curlThreadFunc(&mut self)` while the caller forms `&mut` for `fetch`/`Drop`), R17 R-2 (`web.rs:749-756`, parent writes `(*this_ptr)` after `spawn`), R17 "Rulebook problems" 1.
+    Rule now: R4.19 maps `std::thread`; R4.8/D-046 covers `this` escaping a constructor; silent on the thread body's receiver. Status: REAL GAP (R17 found no mapping).
+    Ruling: a thread body receives `*mut Self` (or a `shim::AssertSend` wrapper of it), never `&mut Self`, and makes no `&mut` to the whole object; shared fields go behind `shim::Mutex`/atomics; the spawner writes its fields before `spawn`. output-changing: yes (web.rs:749-756, 1734).
+
 ## Not rulebook (translation errors common to several files; one instruction each)
 
-A. **Aliasing `&mut` across threads and across calls.** Never let two live `&mut` reach one object, including from another thread. A function run on another thread takes `*mut Self` (not `&mut self`), re-derives any pointer after each `&mut` call, and carries a `compile` DEV entry plus SAFETY. Sources: R03 `verify.rs:480,546` (thread via `&mut self`), R03 `verify.rs:326` (metainfo reborrow across `on_piece_checked`), R11 `inout.rs:291,362,369` and `:360,402,418` (`&mut tr_session` twice; `cache` held across the loop), R12 `ip_cache.rs:927-938` (guard then whole-struct `&mut`), R01 F1 `bandwidth.rs:841`.
+A. **Aliasing `&mut` across threads and across calls.** Never let two live `&mut` reach one object, including from another thread. A function run on another thread takes `*mut Self` (not `&mut self`), re-derives any pointer after each `&mut` call, and carries a `compile` DEV entry plus SAFETY. Sources: R03 `verify.rs:480,546` (thread via `&mut self`), R03 `verify.rs:326` (metainfo reborrow across `on_piece_checked`), R11 `inout.rs:291,362,369` and `:360,402,418` (`&mut tr_session` twice; `cache` held across the loop), R12 `ip_cache.rs:927-938` (guard then whole-struct `&mut`), R01 F1 `bandwidth.rs:841`, R17 R-3 `web.rs:809,822` (lock then `&mut *self`), R17 R-6 `web.rs:1639-1669` (`paused` live across `curl_easy_pause`), R17 R-7/R-8 `web.rs:1343-1361`, `:1705-1710` (`&mut Impl` nested in callbacks and `Drop`).
+   R17 R-5 `web.rs:1807-1815`: `iter_mut()` held across `self.initEasy` is already excluded by R4.16 (last bullet, callbacks-statics.md); the translator must use the pop-one-at-a-time form.
 
-B. **One `unsafe` block per statement group, with SAFETY directly above.** Every `unsafe` line has its own `// SAFETY:` line immediately above (no `{` or other line between). Do not put two `unsafe` on one line with one note (R11 `cache.rs:448`), do not split a constructor's `(*this_ptr)` statements into several blocks (R07 `watchdir_inotify.rs:96-102`, R15 `tr_lpd.rs:535-569`), and do not leave an `unsafe` in an `if` head uncovered (R14 `subprocess_posix.rs:126`). Sources also: R15 `tr_lpd.rs:550`, R12 `ip_cache.rs:378-380`, R09 `web_test.rs:80`, R08 `tr_dht.rs:1026,1031,1033,1061,1066,1068`.
+B. **One `unsafe` block per statement group, with SAFETY directly above.** Every `unsafe` line has its own `// SAFETY:` line immediately above (no `{` or other line between). Do not put two `unsafe` on one line with one note (R11 `cache.rs:448`), do not split a constructor's `(*this_ptr)` statements into several blocks (R07 `watchdir_inotify.rs:96-102`, R15 `tr_lpd.rs:535-569`), and do not leave an `unsafe` in an `if` head uncovered (R14 `subprocess_posix.rs:126`). Sources also: R15 `tr_lpd.rs:550`, R12 `ip_cache.rs:378-380`, R09 `web_test.rs:80`, R08 `tr_dht.rs:1026,1031,1033,1061,1066,1068`. R17 R-10 (`web.rs:1316-1396`): C calls and raw derefs in the bodies of `pub unsafe extern "C" fn` have no inner `unsafe {}` and no per-call SAFETY; wrap each one.
 
 C. **Call `unsafe fn` shim functions inside an `unsafe` block.** `shim::cstr_to_sv` (R08 `tr_dht.rs:1312`), `shim::transform` (R15 `tr_lpd.rs:1177`) are `pub unsafe fn`; each call needs its own block and SAFETY line (compile error E0133 otherwise).
 
@@ -168,16 +173,16 @@ F. **Gap tags removed where the rule maps the construct.** Use the mapped form (
 
 G. **Non-direct translations need a DEV entry and a `[deviation: id]` tag.** Copies instead of field addresses (R06 `tr_buffer.rs:592,598`: take the field address with `&raw const` in an `unsafe` block), `use super::*;` in an anonymous-namespace module (R05 `session_thread.rs:178`), `Option` wrappers (R05 #8), index loops with copies (R02 `blocklist.rs:794-801`), file-stream substitutions (R02 R-11). Where a DEV entry is missing, add it; do not leave the change untagged.
 
-H. **Placement of statements relative to `//|` lines.** A Rust `let` or `if` that replaces a C++ statement goes right after its own `//|` line, not after the next C++ block (R02 `blocklist.rs:437-441,450-453,517-521,589-593`, §1.2). Also: `let mut` for a non-const `auto` (R13 `open_files.rs:416`).
+H. **Placement of statements relative to `//|` lines.** A Rust `let` or `if` that replaces a C++ statement goes right after its own `//|` line, not after the next C++ block (R02 `blocklist.rs:437-441,450-453,517-521,589-593`, §1.2). Also: `let mut` for a non-const `auto` (R13 `open_files.rs:416`). `if (init; cond)` keeps its outer `{ }` (R17 R-11, `web.rs:688-694`, bindings leak into function scope; control-types.md R4.10).
 
 I. **Glob imports do not reach nested namespaces.** `use crate::watchdir_base::*;` does not bring `r#impl::BaseWatchdir`; add `use crate::watchdir_base::r#impl::*;` or write the path (R06 `watchdir_generic.rs:26`, blocks the build).
 
 J. **Shim names the rules use but the shim lacks.** `shim::transform`, `shim::cstr_to_sv` (T13); `shim::lock_raw`/`CondvarAny`/`packaged_task` (item 25); chrono `time_point_cast` and `milliseconds(n)` call form (T06, shim.md). Shim role backlog, not rule changes.
 
-K. **UB log entries missing or wrong.** Unlogged suspected bugs: unsigned subtraction in `blocklist.cc` `saveNew`/`ensureLoaded` (R02 R-17), `bandwidth.cc:40` cutoff (R01 F5); `UB-port_forwarding_upnp-001` anchor and `translated-as` (R14 #3-4); `<cerrno>` should add `use libc;` when `libc::` names are used (preprocessor.md; R13 `peer_socket.rs:258`).
+K. **UB log entries missing or wrong.** Unlogged suspected bugs: unsigned subtraction in `blocklist.cc` `saveNew`/`ensureLoaded` (R02 R-17), `bandwidth.cc:40` cutoff (R01 F5); `UB-port_forwarding_upnp-001` anchor and `translated-as` (R14 #3-4); `<cerrno>` should add `use libc;` when `libc::` names are used (preprocessor.md; R13 `peer_socket.rs:258`). R17 R-9 (`web.rs:343,371`): `<sys/socket.h>` tagged "already imported" with no earlier `use`; R4.26 needs `use libc;` there, and `libc::setsockopt` is used at `web.rs:1387`. R17 R-12 (`web.rs:2070`, `:1749`): UB-web-002 has no `// [upstream-bug: …]` anchor above the racing code.
 
 ## Coverage notes
 
 - Handover item 4 (1.4 candidates): positional `fmt::runtime` (item 18), `std::hash`-like specialisations (covered by R4.6 in 1.3, item 3 there), `if (auto x = opt)` (item 11), `char*`+buflen beyond item 8 (not re-collected; no new source), stored `string_view` reads (item 10), local `constexpr` (item 24), gtest `SetUp` in parameterised fixtures (not re-collected; no new source), shim naming `std_locale` vs `shim::locale` (covered: integers-concurrency/strings-containers name `shim::locale`, R4.15), `tr_strbuf` `remove_test.001` (a single DEV, not a rule).
 - Reviewer errors recorded for orchestrator awareness: R01 F3, R11 #3, R15 #8, R10 (`list`), R13 #1 (`sort`) cite gaps where a mapping exists (item 17). R04 D (`namespace {` tags) is covered by names.md:59 (item 37).
-- R17 did not exist at collection time (checked before writing); recheck at commit.
+- R17 appeared after the first commit and is folded in here (items 31, 36, 38; Not rulebook A, B, H, K). Its own "Rulebook problems" 1 is item 38, 2 is item 31, 3 is item 17 (stack/list/erase gaps, acceptable).
