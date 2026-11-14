@@ -25,12 +25,14 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | T4b-3 | webseed | haiku/low | done 3dd02cb, 2 gaps, DEV webseed.001-002 (317k) | |
 | COORD | reassemble src/peer_io.rs (line-check OK, 1206 lines), parts deleted | — | done | |
 | BF4b | build-fix 4b, remove stubs/peer_io.rs | haiku/low | done 4063931: CI PASSED, 293/293, 470/0/9; stubs 6 files/267 items (202k) |
-| R4b-1 | review peer_io | haiku/low | running | R4b-1.md |
-| R4b-2 | review webseed + BF4b hunks | haiku/low | running | R4b-2.md | docs/phase2/w4-build/BF4b.md |
+| R4b-1 | review peer_io | haiku/low | done ec2bb7e: reject 0/7/2 (276k) | R4b-1.md |
+| R4b-2 | review webseed + BF4b hunks | haiku/low | done 069de3d: webseed reject 5/5/5, stubs/session 0/2/0, transmission 0/1/0, rest sign-off (263k) | R4b-2.md |
+| RF4b-1 | fix peer_io (D-079) | sonnet/low | running | RF4b-1-applied.md |
+| RF4b-2 | fix webseed, stubs/session, transmission, stubs/peer_mgr (D-079) | sonnet/low | running | RF4b-2-applied.md | docs/phase2/w4-build/BF4b.md |
 
 ## Sub-wave status
 - **4a CLOSED** (D-077): LEDGER 14 rows set. Residuals: tr_rand_obj POD reliance; session_alt_speeds outer &mut frames (Miri list).
-- 4b (D-078): translated, reassembled; BF4b done; reviews running → BF4b (removes stubs/peer_io.rs) → R4b → RF4b → VR4b → LEDGER.
+- 4b (D-078): translated, reassembled; BF4b, reviews done; RF4b-1/2 running (D-079) → VR4b → BF4b (removes stubs/peer_io.rs) → R4b → RF4b → VR4b → LEDGER.
 - D-074 amendments: announcer-test → W5; net-test → 4f; parts per w4-plan §4.
 - 4b..4g: not started.
 
