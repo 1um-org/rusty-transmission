@@ -38,3 +38,8 @@ RV5 review log+tr_strbuf+values,reviewer,haiku,low,1067,255182,35,8.8,3 reject (
 SH4 shim v0.3 additions (slice/from_chars_int/locale/TypeMap/nullptr_t/random fallback),ffi,sonnet,low,0,55496,10,1.5,13 tests in scratch; random vs g++14,
 RE2 rulebook v0.3,editor,sonnet,low,0,111945,18,2.7,30 decisions applied,
 BF3b build-fix variant family + test_fixtures + 3 tests,build-fix,sonnet,medium,5229,202654,84,9.4,CI PASSED; pass-compare 58/58; ~50 fixes; 13 DEV,
+RV10 review 5 test files layer 3,reviewer,haiku,low,1840,211052,41,4.5,assertion counts equal (263/263); 3 reject on small rule items,
+RV9 review serializer+peer_mse,reviewer,haiku,low,1308,271837,29,6.4,2 reject (serializer Vec<u8> dispatch low wrong-behaviour; TypeMap; logs),
+RV7 review variant,reviewer,haiku,low,1179,236521,24,7.0,reject (try_emplace leak; const->mut cast latent UB; D-029; nullptr_t),
+RV8 review benc+variant_benc+variant_json,reviewer,haiku,low,1210,281109,20,9.0,3 reject (benc::Handler must be trait; write_real UB should panic; bwrite!; Map iteration),
+RF1 review-fix layers 1-2 + 0.3 mechanics,build-fix,sonnet,medium,8301,230043,94,10.3,CI PASSED; 58/58; 3 behaviour fixes,
