@@ -140,3 +140,19 @@ CORRECTION UB-variant_benc-001 | translated-as: panics (write_real asserts that 
 - why-bug: reading past size() reads unspecified memory; in Rust that cannot be done soundly.
 - translated-as: panics (at()/operator[] assert pos <= size(); COORD ruling per RULEBOOK 3.1 and R4.24)
 - status: open
+
+## UB-file_piece_map-001
+
+- upstream: libtransmission/file-piece-map.cc:145
+
+- rust: crates/libtransmission/src/file_piece_map.rs   (anchor: `// [upstream-bug: UB-file_piece_map-001]`)
+
+- kind: ub-memory
+
+- what: file_offset() dereferences it->begin after std::lower_bound, which returns end() when offset is at or past the total size of the torrent.
+
+- why-bug: dereferencing the past-the-end iterator is undefined behaviour; no caller check guards it.
+
+- translated-as: panics (the index into file_bytes_ is out of bounds, RULEBOOK 3.1 and R4.24)
+
+- status: open
