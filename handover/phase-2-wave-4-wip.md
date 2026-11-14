@@ -72,7 +72,8 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | TT4e-2 | test part 02 (455-879) | haiku/low | done 6678996: 7 TEST_F, 10 gaps, DEV _test.200-205; flag set_span u32/usize |
 | TT4e-3 | test part 03 (880-1327) | haiku/low | done d6cca17: 7 TEST_F, 11 gaps, DEV _test.300 (left uncommitted in DEVIATIONS.md; COORD commits per D-066) |
 | TT4e-4 | test part 04 (1328-1788) | haiku/low | done a8a8ff8: 8 TEST_F, 9 gaps, DEV _test.400-406 |
-| TT4e-5 | test part 05 (1789-2245) | haiku/low | in flight |
+| TT4e-5 | test part 05 (1789-2245) | haiku/low | done ddef0ee: 11 gaps, DEV _test.500-506 |
+| COORD | reassemble src/tests/peer_mgr_wishlist_test.rs (line-check OK), test parts deleted | — | done | |
 | TT4e-6 | test part 06 (2246-2625) | haiku/low | done 5e222fd: 8 gaps (committed DEVIATIONS.md whole incl. TT4e-3 line) | |
 
 ## Status for the successor COORD
