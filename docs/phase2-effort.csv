@@ -74,3 +74,4 @@ BFA build-fix LA,build-fix,haiku,low,3499,239407,107,13.0,"d4dadc9; CI PASSED; L
 SH1 shim iter + Map entry_at,shim,haiku,low,0,75015,20,2.0,"ea56a4c; CI PASSED",
 BFB build-fix LB,build-fix,haiku,low,4429,167040,65,6.0,"8791e3e; CI PASSED; 225/225",
 RFA review-fix LA modules,build-fix,haiku,low,3499,205972,53,7.5,"b447684; CI PASSED; 19 applied 10 not",
+RFB review-fix LB modules,build-fix,haiku,low,4128,220808,130,8.2,"a33db86; CI PASSED; ~55 applied 9 not",
