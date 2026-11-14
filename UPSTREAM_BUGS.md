@@ -27,3 +27,12 @@ Append-only list of bugs or undefined-behaviour sites found in upstream Transmis
 - why-bug: `begin - end` wraps to a huge unsigned value, so the assertion can never fail. The intended bound is almost certainly `end - begin`.
 - translated-as: faithful behaviour (`TR_ASSERT!(ret <= begin.wrapping_sub(end))`)
 - status: open
+
+## UB-tr_strbuf-001
+- upstream: libtransmission/tr-strbuf.h:54
+- rust: crates/libtransmission/src/tr_strbuf.rs   (anchor: `// [upstream-bug: UB-tr_strbuf-001]`)
+- kind: logic
+- what: The move constructor and move assignment move the fmt buffer and call ensure_sz() only on the destination.
+- why-bug: The moved-from tr_strbuf is not re-terminated, so its c_str() may not be NUL-terminated and strlen(c_str()) != size().
+- translated-as: faithful behaviour (Rust move; the moved-from value is unusable)
+- status: open
