@@ -57,6 +57,7 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | T4d-6 | part peer_msgs.cc.05 (cc:1425-1781) | haiku/low | done 550b36b, 0 gaps; cc.01 names assumed (see notes) | |
 | COORD | reassemble src/peer_msgs.rs (line-check OK, 2 sections 2417 lines; 4610 rs lines), parts deleted | — | done | |
 | T4d-7 | part peer_msgs.cc.06 (cc:1782-2210) | sonnet/low | done 503b6f2, 1 gap, DEV peer_msgs.300-306; BF: weak_this field in struct + ctor init | |
+| BF4d | build-fix peer_msgs.rs, stub items (DEV from peer_msgs.400; handover file BF4d-handover.md if >300k) | haiku/low | in flight | docs/phase2/w4-build/BF4d.md |
 
 ## Status for the successor COORD
 COORD2: 4a, 4b, 4c closed; read D-073..D-086 first. Counts at 4c end: CI PASSED, cargo test 470/0/9, pass-compare 293/293/0/0 (+7 extra), unsafe 1731/SAFETY 1717/MISSING 0, stubs 5 files/274 items. Evidence logs: ci-logs/*-p2w4-4c-final2*.
