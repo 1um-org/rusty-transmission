@@ -8,4 +8,9 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && rustup component add rustfmt clippy
 
+# Locales that upstream's JSONTest uses (otherwise those cases are skipped). Env fix only; no test changes.
+RUN apt-get update && apt-get install -y --no-install-recommends locales \
+ && for l in da_DK fr_FR ru_RU; do echo "$l.UTF-8 UTF-8" >> /etc/locale.gen; done \
+ && locale-gen && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /w
