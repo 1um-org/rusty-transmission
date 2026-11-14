@@ -83,3 +83,25 @@ Verdict: **reject** (verify.rs). Destructor poll (a) is accepted as ruled. The c
 1. `crates/libtransmission/src/verify.rs:532` — §7 / D-071 (b) / raw place expressions — `(*this).current_node_.as_mut().unwrap() as *mut _` forms a whole-node `&mut tr_verify_worker__Node` after the lock is released and before the cast, while `remove()` reads the node under the lock. The SAFETY at `verify.rs:531` and DEV verify.006 say no whole-node `&mut` is formed. Fix: take a raw slot pointer (`&raw mut (*this).current_node_`) and derive the node with `&raw mut **(*slot).as_mut().unwrap()` or equivalent, so no `&mut Node` exists; then correct the SAFETY and DEV text. — **major**
 2. `DEVIATIONS.md:557` (verify.006) — §7 / DEV accuracy — upstream cite `verify.cc:132` is the start of `verify_thread_func`; the mediator use it describes is `verify.cc:155`. Fix: change the cite to `verify.cc:155`. — **minor**
 3. `crates/libtransmission/src/verify.rs:658` — §7 / R4.13 — the unsynchronised read of `verify_thread_id_` is kept as upstream and logged as UB-verify-001 per D-071 (a). The SAFETY comment states the race but gives no soundness argument, which is accurate and accepted by ruling. — **minor (accepted)**
+
+## VR3c-4
+
+Scope: `crates/libtransmission/src/verify.rs` at 6bf1343 (RF3c-6), against the VR3c-3 residuals. Read-only except this section. Cargo not run.
+
+Checks:
+- Residual 1 (`verify.rs:530`, was 532): the only whole-node `&mut` is `(*this).current_node_.as_mut().unwrap()` at `verify.rs:530`, inside the `verify_mutex_` scope (the `//| }` closing the lock block follows the line). It is cast to a raw pointer in the same expression and no reference to it is kept. Closed.
+- After the lock is released (`verify.rs:536-538`), the only borrow is `&raw mut (*node).mediator_` followed by `.as_mut()` on that field place, then `&mut **` to the boxed mediator. No `&mut Node`, no reborrow of the node, and no `&mut self` node method is used. `verify_torrent` takes the mediator and the `stop_current_` / sleep fields only. Closed.
+- `remove()` (`verify.rs:597`) reads `current_node_` via `as_ref()` and `matches()` under the lock only. Its other writes are on `stop_current_` and `todo_`. The SAFETY at `verify.rs:537` claim that the node is read only through shared references under the lock is accurate. Closed.
+- SAFETY directly above each unsafe in the changed region: `verify.rs:529`, `530`, `537`, `538` present and accurate. The SAFETY at `verify.rs:537` states the node stays valid because only this thread replaces `current_node_`; `remove()` only waits on the flag and does not replace it. Closed.
+- No `//` original line changed: `git show 6bf1343 -- crates/libtransmission/src/verify.rs | grep '^-//'` is empty. Closed.
+- DEV verify.006 (`DEVIATIONS.md:557`): now cites `verify.cc:155`, which is the `verify_torrent(*current_node_->mediator_, ...)` line upstream. Its line `489` is the `let node` marker line. Single entry. Accurate. Closed (residual 2).
+- Residual 3 (`verify.rs:658`, UB-verify-001) stays accepted as ruled by D-071 (a). No change at HEAD.
+- CI: `ci-logs/ci-run-p2w3-RF3c-6.log` ends `CI PASSED`. `ci-logs/pass-compare-p2w3-RF3c-6.txt` reports `TOTAL 274 274 0 0 7`. Closed.
+
+Verdict: **sign-off** (verify.rs). Residuals 1 and 2 from VR3c-3 are closed. Residual 3 remains accepted. No new residuals.
+
+## Residuals (`file:line — rule — what — severity`)
+
+1. None open from VR3c-3.
+2. `crates/libtransmission/src/verify.rs:530` — §7 / hardening (optional) — the `&mut Option<Node>` and `&mut Node` at `verify.rs:530` are formed under the lock and dropped in the same expression. A raw slot pointer (`&raw mut (*this).current_node_`) would avoid even that transient `&mut`. Not required for sign-off. — **minor (optional)**
+3. `crates/libtransmission/src/verify.rs:658` — accepted as in VR3c-3 residual 3. — **minor (accepted)**
