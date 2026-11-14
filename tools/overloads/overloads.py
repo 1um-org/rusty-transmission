@@ -145,6 +145,35 @@ def norm_type(toks):
     return s
 
 
+def strip_tpl(toks):
+    """Drop leading template<...> prefixes (their '=' defaults are not initializers)."""
+    while len(toks) > 1 and toks[0] == "template" and toks[1] == "<":
+        d = 0
+        for k in range(1, len(toks)):
+            if toks[k] == "<": d += 1
+            elif toks[k] == ">":
+                d -= 1
+                if d == 0:
+                    toks = toks[k + 1:]; break
+        else:
+            return []
+    return toks
+
+
+def drop_nested_names(p):
+    """Drop parameter names inside nested parens (std::function<bool(T name)>)."""
+    out = []; d = 0
+    for k, t in enumerate(p):
+        if t == "(": d += 1
+        elif t == ")": d -= 1
+        if (d > 0 and WORDRE.fullmatch(t) and t not in BUILTIN and t not in ("const", "typename")
+                and 0 < k < len(p) - 1 and p[k + 1] in (")", ",")
+                and (WORDRE.fullmatch(p[k - 1]) or p[k - 1] in (">", "*", "&", "&&"))):
+            continue
+        out.append(t)
+    return out
+
+
 def split_params(toks):
     parts = []; cur = []; depth = 0; ang = 0
     for t in toks:
@@ -173,7 +202,7 @@ def param_type(p):
             and p[-2] not in ("::", "<", ","):
         p = p[:-1]
     # array suffix  name[]  -> keep as is
-    return norm_type(p)
+    return norm_type(drop_nested_names(p))
 
 
 class Decl:
@@ -213,7 +242,7 @@ def parse_file(path, ctx):
         if t in ("public", "private", "protected") and not stmt and i + 1 < n and toks[i + 1] == ":":
             i += 2; continue
         if t == "{":
-            kinds = [x for x in stmt]
+            kinds = strip_tpl([x for x in stmt])
             first_paren = next((k for k, x in enumerate(kinds) if x == "("), None)
             if "namespace" in kinds and first_paren is None and "using" not in kinds:
                 nm = kinds[kinds.index("namespace") + 1:]
@@ -259,14 +288,23 @@ def parse_file(path, ctx):
 def handle(stmt, body, decls, scope):
     toks = list(stmt)
     if not toks: return
-    # strip template<...> prefix(es)
+    # explicit instantiations (`template X f(...)`) and explicit specialisations (`template<> f(...)`)
+    # are not new members
+    if toks[0] == "template" and (len(toks) < 2 or toks[1] != "<" or toks[2:3] == [">"]): return
+    # strip template<...> prefix(es); keep their parameter kinds (typename / size_t ...)
+    # so that template overloads selected by explicit template argument stay distinct
+    tpl = []
     while toks and toks[0] == "template" and len(toks) > 1 and toks[1] == "<":
         d = 0
         for k in range(1, len(toks)):
             if toks[k] == "<": d += 1
             elif toks[k] == ">":
                 d -= 1
-                if d == 0: toks = toks[k + 1:]; break
+                if d == 0:
+                    for part in split_params(toks[2:k]):
+                        if "=" in part: part = part[:part.index("=")]
+                        tpl.append(" ".join(part[:-1]) if len(part) > 1 else " ".join(part))
+                    toks = toks[k + 1:]; break
         else:
             return
     if not toks or toks[0] in ("using", "typedef", "friend", "namespace", "static_assert", "enum"):
@@ -361,7 +399,8 @@ def handle(stmt, body, decls, scope):
     dd.params = ptypes
     dd.sig = "%s(%s)%s" % (name_out if name_out != "new" else cls + "::" + name, ", ".join(ptypes), " const" if dd.const else "")
     dd.body = body
-    dd.key = (tuple(full_scope), name_out, tuple(re.sub(r"\s", "", p) for p in ptypes), dd.const)
+    dd.tpl = tuple(tpl)
+    dd.key = (tuple(full_scope), name_out, tuple(re.sub(r"\s", "", p) for p in ptypes), dd.const, dd.tpl)
     dd.fullscope = full_scope; dd.qualified = bool(qual)
     dd.sig = ("%s(%s)%s" % (name_out, ", ".join(ptypes), " const" if dd.const else ""))
     decls.append(dd)

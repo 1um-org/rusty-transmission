@@ -56,10 +56,10 @@ file		tr_sys_path_is_same	1	tr_sys_path_is_same(char const*, char const*, tr_err
 file		tr_sys_path_is_same	2	tr_sys_path_is_same(T const&, U const&, tr_error*)
 file		tr_sys_path_rename	1	tr_sys_path_rename(char const*, char const*, tr_error*)
 file		tr_sys_path_rename	2	tr_sys_path_rename(T const&, U const&, tr_error*)
+file		tr_sys_path_remove	1	tr_sys_path_remove(char const*, tr_error*)
+file		tr_sys_path_remove	2	tr_sys_path_remove(T const&, tr_error*)
 file		tr_sys_dir_create	1	tr_sys_dir_create(char const*, int, int, tr_error*)
 file		tr_sys_dir_create	2	tr_sys_dir_create(T const&, int, int, tr_error*)
-file		tr_sys_dir_get_files	1	tr_sys_dir_get_files(string_view, function<bool(std::string_view name)> const&, tr_error*)
-file		tr_sys_dir_get_files	2	tr_sys_dir_get_files(string_view, function<bool(std::string_view)> const&, tr_error*)
 handshake	tr_handshake	state_string	1	state_string(State)
 handshake	tr_handshake	state_string	2	state_string() const
 interned_string	tr_interned_string	new	1	new()
@@ -200,6 +200,8 @@ tr_arc4	tr_arc4	new	1	new()
 tr_arc4	tr_arc4	new	2	new(void const*, size_t)
 tr_buffer	libtransmission::BufferWriter	add	1	add(void const*, size_t)
 tr_buffer	libtransmission::BufferWriter	add	2	add(ContiguousContainer const&)
+tr_buffer	libtransmission::StackBuffer	new	1	new()
+tr_buffer	libtransmission::StackBuffer	new	2	new(ContiguousContainer const&)
 tr_dht	tr_dht_impl	is_ready	1	is_ready(SwarmStatus)
 tr_dht	tr_dht_impl	is_ready	2	is_ready(int) const
 tr_dht	tr_dht_impl	is_ready	3	is_ready() const
@@ -281,6 +283,8 @@ variant	tr_variant	unmanaged_string	1	unmanaged_string(string_view)
 variant	tr_variant	unmanaged_string	2	unmanaged_string(tr_quark)
 variant	tr_variant	get_if	1	get_if()
 variant	tr_variant	get_if	2	get_if() const
+variant	tr_variant	get_if	3	get_if()
+variant	tr_variant	get_if	4	get_if() const
 variant	tr_variant	value_if	1	value_if()
 variant	tr_variant	value_if	2	value_if() const
 variant	tr_variant	visit	1	visit(Visitor&&)
