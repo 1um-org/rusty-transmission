@@ -14,6 +14,7 @@ use crate::*;
 //|
 //| #include <libtransmission/tr-strbuf.h>
 use crate::tr_strbuf::*;
+use crate::tr_strbuf::tr_strbuf;
 //|
 //| #include "test-fixtures.h"
 use super::test_fixtures::*;
@@ -71,7 +72,8 @@ TEST_F!(StrbufTest, cStr, |this| {
     EXPECT_STREQ!(Value, buf.c_str());
 //|     EXPECT_EQ(strlen(Value), std::size(buf));
     // SAFETY: Value is a NUL-terminated string literal.
-    EXPECT_EQ!(unsafe { libc::strlen(Value as *const i8) }, buf.size());
+    // [deviation: strbuf_test.001]
+    EXPECT_EQ!(unsafe { libc::strlen(Value as *const std::ffi::c_char) }, buf.size());
 //|
 //|     buf = tr_pathbuf{ "H", Value + 1 };
     // SAFETY: Value + 1 stays inside the NUL-terminated literal (its length is 13).
@@ -80,7 +82,8 @@ TEST_F!(StrbufTest, cStr, |this| {
     EXPECT_STREQ!(Value, buf.c_str());
 //|     EXPECT_EQ(strlen(Value), std::size(buf));
     // SAFETY: Value is a NUL-terminated string literal.
-    EXPECT_EQ!(unsafe { libc::strlen(Value as *const i8) }, buf.size());
+    // [deviation: strbuf_test.002]
+    EXPECT_EQ!(unsafe { libc::strlen(Value as *const std::ffi::c_char) }, buf.size());
 //| }
 });
 //|
@@ -257,7 +260,8 @@ TEST_F!(StrbufTest, move, |this| {
     EXPECT_EQ!(Value, path.sv());
 //|     EXPECT_EQ(Value, path.c_str());
     // SAFETY: path.c_str() is NUL-terminated and path outlives this use.
-    EXPECT_EQ!(Value, unsafe { crate::shim::cstr_to_sv(path.c_str() as *const i8) });
+    // [deviation: strbuf_test.003]
+    EXPECT_EQ!(Value, unsafe { crate::shim::cstr_to_sv(path.c_str() as *const std::ffi::c_char) });
 //| }
 });
 //|

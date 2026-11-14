@@ -405,6 +405,8 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
     pub fn resize(&mut self, n: usize) {
 //|         buffer_.resize(n);
         // [deviation: tr_strbuf.013]
+        // [deviation: tr_strbuf.019]
+        self.grow_to(n);
         self.buffer_.resize(n, Default::default());
 //|         ensure_sz();
         self.ensure_sz();
@@ -419,6 +421,8 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
 impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
     pub fn append(&mut self, value: &Char) {
 //|         buffer_.push_back(value);
+        // [deviation: tr_strbuf.019]
+        self.grow_to(self.buffer_.len() + 1);
         // [deviation: tr_strbuf.014]
         self.buffer_.push(*value);
 //|         ensure_sz();
@@ -433,6 +437,8 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
 impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
     pub fn append__2<ContiguousRange: AsRef<[Char]>>(&mut self, args: &ContiguousRange) {
 //|         buffer_.append(std::data(args), std::data(args) + std::size(args));
+        // [deviation: tr_strbuf.019]
+        self.grow_to(self.buffer_.len() + args.as_ref().len());
         // [deviation: tr_strbuf.015]
         self.buffer_.extend_from_slice(args.as_ref());
 //|         ensure_sz();
@@ -598,12 +604,24 @@ impl<const N: usize> tr_strbuf<u8, N> {
 //|     void ensure_sz()
 //|     {
 impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
+    // [deviation: tr_strbuf.019]
+    // Emulates fmt's inline capacity N: growing past it moves the elements to a new heap block, as upstream does.
+    fn grow_to(&mut self, total: usize) {
+        if total > N && self.buffer_.len() <= N && self.buffer_.capacity() <= N {
+            let mut heap = Vec::with_capacity(total.max(2 * N));
+            heap.extend_from_slice(&self.buffer_);
+            self.buffer_ = heap;
+        } else {
+            self.buffer_.reserve(total.saturating_sub(self.buffer_.len()));
+        }
+    }
     fn ensure_sz(&mut self) {
 //|         auto const n = size();
         let n = self.size();
 //|         buffer_.reserve(n + 1);
         // [deviation: tr_strbuf.017]
-        self.buffer_.reserve(n.wrapping_add(1));
+        // [deviation: tr_strbuf.019]
+        self.grow_to(n.wrapping_add(1));
 //|         buffer_[n] = '\0';
         // SAFETY: capacity is at least n + 1 after the reserve above; the slot past size() is where fmt keeps the NUL.
         unsafe { *self.buffer_.as_mut_ptr().add(n) = Char::default(); }

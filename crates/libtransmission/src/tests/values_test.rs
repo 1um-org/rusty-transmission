@@ -32,9 +32,11 @@ TEST_F!(ValuesTest, count, |this| {
 //|     auto const val = Speed{ 1, Speed::Units::MByps };
     let val = Speed::new__3(1, Value__Units::<SpeedUnits>::MByps);
 //|     EXPECT_NEAR(1000U, val.count(Speed::Units::KByps), 0.0001);
-    EXPECT_NEAR!(1000, val.count(Value__Units::<SpeedUnits>::KByps), 0.0001);
+    // [deviation: values_test.001]
+    EXPECT_NEAR!(1000.0, val.count(Value__Units::<SpeedUnits>::KByps), 0.0001);
 //|     EXPECT_NEAR(1U, val.count(Speed::Units::MByps), 0.0001);
-    EXPECT_NEAR!(1, val.count(Value__Units::<SpeedUnits>::MByps), 0.0001);
+    // [deviation: values_test.002]
+    EXPECT_NEAR!(1.0, val.count(Value__Units::<SpeedUnits>::MByps), 0.0001);
 //|     EXPECT_NEAR(0.001, val.count(Speed::Units::GByps), 0.0001);
     EXPECT_NEAR!(0.001, val.count(Value__Units::<SpeedUnits>::GByps), 0.0001);
 //| }

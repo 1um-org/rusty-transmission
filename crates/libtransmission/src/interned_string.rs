@@ -14,6 +14,8 @@ use crate::*;
 //| #include <fmt/format.h>
 // [no-equivalent: replaced library fmt]
 use crate::shim::*;
+// [deviation: interned_string.001]
+use std::ffi::c_char;
 //|
 //| #include "libtransmission/quark.h"
 use crate::quark::*;
