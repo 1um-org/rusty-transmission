@@ -3,14 +3,18 @@
 
 pub mod cint;
 pub mod conc;
+pub mod fast_float;
 pub mod fmt;
 pub mod global;
 pub mod gtest;
 pub mod ptr;
+pub mod rapidjson;
 pub mod small;
 pub mod strings;
 pub mod sys;
 pub mod time;
+pub mod utf8;
+pub mod wide;
 
 // The "Libraries" group is added later by another worker and declared here:
 //   pub mod rapidjson;   // shim/rapidjson.rs
@@ -24,6 +28,7 @@ pub use conc::{
     lock_all, sleep_for, Condvar, ExclusiveGuard, Future, Lockable, Mutex, MutexGuard, Promise,
     RecursiveGuard, RecursiveMutex, SharedGuard, SharedMutex,
 };
+pub use fast_float::{from_chars_f64, FromCharsResult};
 pub use fmt::{
     fmt_alt_octal, fmt_float, fmt_locale_float, fmt_locale_int, fmt_runtime, fmt_strftime,
     fmt_strftime_gmt, format_to_n, BytePtr, FormatToNResult,
@@ -40,3 +45,4 @@ pub use time::{
     duration_cast, hours, microseconds, milliseconds, minutes, nanoseconds, seconds, steady_clock,
     system_clock, time_now, time_point, ChronoDuration, Clock,
 };
+pub use utf8::utf8_replace_invalid;
