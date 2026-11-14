@@ -17,8 +17,6 @@ use std::ffi::{c_char, c_void};
 //|
 //| #include <cstddef> // size_t
 // [no-equivalent: #include of C/C++ standard library]
-use crate::timer::*;
-use crate::peer_mgr::*;
 //| #include <ctime>
 // [no-equivalent: #include of C/C++ standard library]
 //| #include <memory>
@@ -53,7 +51,6 @@ use crate::tr_macros::*;
 // [no-equivalent: forward declaration]
 //|
 //| namespace libtransmission
-// [no-equivalent: namespace flattened]
 // [no-equivalent: namespace flattened]
 //| {
 // [no-equivalent: namespace flattened]
@@ -189,6 +186,7 @@ pub trait tr_dht__API {
 // [no-equivalent: field; see struct tr_dht__Mediator below]
 //|     };
 // [gap: API held by value in Mediator; the default instance has no concrete Rust type]
+#[repr(C)]
 pub struct tr_dht__Mediator {
     api_: Box<dyn tr_dht__API>,
 }
@@ -320,6 +318,8 @@ use crate::tr_strbuf::*;
 use crate::variant::*;
 //| #include "libtransmission/utils.h" // for tr_time(), _()
 use crate::utils::*;
+use crate::timer::*;
+use crate::peer_mgr::*;
 //|
 //| using namespace std::literals;
 // [no-equivalent: using-directive]
@@ -335,12 +335,12 @@ use crate::utils::*;
 //|     // redistribute it.
 //|     int dht_blacklisted(sockaddr const* /*sa*/, int /*salen*/)
 //|     {
-//|         return 0;
-//|     }
 #[no_mangle]
 pub extern "C" fn dht_blacklisted(sa: *const tr_dht_sys::sockaddr, salen: i32) -> i32 {
+//|         return 0;
     return 0;
 }
+//|     }
 //|
 //|     void dht_hash(
 //|         void* hash_return,
@@ -399,8 +399,8 @@ pub extern "C" fn dht_sendto(sockfd: i32, buf: *const c_void, len: i32, flags: i
 //|     }
 }
 //|
-// [no-equivalent-block: out-of-scope platform]
 //| #if defined(_WIN32) && !defined(__MINGW32__)
+// [no-equivalent-block: out-of-scope platform]
 //|     int dht_gettimeofday(struct timeval* tv, [[maybe_unused]] struct timezone* tz)
 //|     {
 //|         TR_ASSERT(tz == nullptr);
@@ -492,6 +492,7 @@ impl tr_dht_impl {
 //|
 //|         // init state from scratch, or load from state file if it exists
 //|         init_state(state_filename_);
+        // [deviation: tr_dht.021]
         let state_filename = (*this_ptr).state_filename_.clone();
         (*this_ptr).init_state(&state_filename);
 //|
@@ -934,6 +935,7 @@ impl tr_dht_impl {
     fn remove_bad_pex(mut pex: Vec<tr_pex>) -> Vec<tr_pex> {
 //|         static constexpr auto IsBadPex = [](tr_pex const& candidate)
 //|         {
+        // [gap: static constexpr closure; a closure cannot be const-evaluated here, so it is a plain let]
         let IsBadPex = |candidate: &tr_pex| -> bool {
 //|             // paper over a bug in some DHT implementation that gives port 1.
 //|             // Xref: https://github.com/transmission/transmission/issues/527
@@ -1244,8 +1246,8 @@ impl tr_dht_impl {
 impl tr_dht_impl {
     fn get_nodes_from_bootstrap_file(filename: &[u8], nodes: &mut tr_dht_impl__Nodes) {
 //|         auto in = std::ifstream{ std::string{ filename } };
-        // [gap: stl ifstream]
-        let in_ = std::fs::File::open(std::str::from_utf8(filename).unwrap_or(""));
+        // [deviation: tr_dht.018]
+        let in_ = std::fs::File::open(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(filename));
 //|         if (!in.is_open())
 //|         {
         let Ok(in_) = in_ else {
@@ -1259,33 +1261,37 @@ impl tr_dht_impl {
         let mut line: Vec<u8> = Vec::new();
 //|         while (std::getline(in, line))
 //|         {
-        // [gap: stl getline]
+        // [deviation: tr_dht.019]
+        // getline replaces the line and drops the delimiter; read_until appends, so the line is cleared first
         let mut reader = std::io::BufReader::new(in_);
-        while std::io::BufRead::read_until(&mut reader, b'\n', &mut line).unwrap_or(0) > 0 {
+        loop {
+            line.clear();
+            if std::io::BufRead::read_until(&mut reader, b'\n', &mut line).unwrap_or(0) == 0 {
+                break;
+            }
+            if line.last() == Some(&b'\n') {
+                line.pop();
+            }
 //|             auto line_stream = std::istringstream{ line };
-            // [gap: stl istringstream]
+            // [deviation: tr_dht.020]
+            // operator>> skips whitespace and stops at the next whitespace; a failed port read leaves hport at 0
             let mut words = line.split(|c| c.is_ascii_whitespace()).filter(|w| !w.is_empty());
 //|             auto addrstr = std::string{};
             let mut addrstr: Vec<u8> = Vec::new();
 //|             auto hport = uint16_t{};
             let mut hport: u16 = 0;
-            let mut bad = false;
             if let Some(w) = words.next() {
                 addrstr = w.to_vec();
             }
             if let Some(w) = words.next() {
-                match std::str::from_utf8(w).ok().and_then(|s| s.parse::<u16>().ok()) {
-                    Some(v) => hport = v,
-                    None => bad = true,
-                }
-            } else {
-                bad = true;
+                hport = std::str::from_utf8(w).ok().and_then(|s| s.parse::<u16>().ok()).unwrap_or(0);
             }
 //|             line_stream >> addrstr >> hport;
 //|
 //|             if (line_stream.bad() || std::empty(addrstr))
 //|             {
-            if bad || addrstr.is_empty() {
+            // [upstream-bug: UB-tr_dht-002]
+            if addrstr.is_empty() {
 //|                 tr_logAddWarn(
 //|                     fmt::format(
 //|                         fmt::runtime(_("Couldn't parse '{filename}' line: '{line}'")),
@@ -1420,6 +1426,7 @@ impl tr_dht_impl {
 // [no-equivalent: field; see struct tr_dht_impl__AnnounceInfo below]
 //|     };
 #[repr(C)]
+#[derive(Clone, Copy, Debug)]
 pub struct tr_dht_impl__AnnounceInfo {
     ipv4_announce_after: i64,
     ipv6_announce_after: i64,
@@ -1438,21 +1445,22 @@ impl Default for tr_dht_impl__AnnounceInfo {
 //|     std::map<tr_torrent_id_t, AnnounceInfo> announce_times_;
 // [no-equivalent: field; see struct tr_dht_impl below]
 //| };
+// [gap: drop order; fields are declared in reverse C++ member order so Rust drops them in C++ destruction order]
 #[repr(C)]
 pub struct tr_dht_impl {
-    peer_port_: tr_port,
-    udp4_socket_: tr_socket_t,
-    udp6_socket_: tr_socket_t,
-    mediator_: *mut dyn tr_dht__Mediator__virtual,
-    state_filename_: Vec<u8>,
-    announce_timer_: Option<Box<dyn Timer>>,
-    bootstrap_timer_: Option<Box<dyn Timer>>,
-    periodic_timer_: Option<Box<dyn Timer>>,
-    id_: tr_dht_impl__Id,
-    id_timestamp_: i64,
-    bootstrap_queue_: tr_dht_impl__Nodes,
-    n_bootstrapped_: usize,
     announce_times_: std::collections::BTreeMap<tr_torrent_id_t, tr_dht_impl__AnnounceInfo>,
+    n_bootstrapped_: usize,
+    bootstrap_queue_: tr_dht_impl__Nodes,
+    id_timestamp_: i64,
+    id_: tr_dht_impl__Id,
+    periodic_timer_: Option<Box<dyn Timer>>,
+    bootstrap_timer_: Option<Box<dyn Timer>>,
+    announce_timer_: Option<Box<dyn Timer>>,
+    state_filename_: Vec<u8>,
+    mediator_: *mut dyn tr_dht__Mediator__virtual,
+    udp6_socket_: tr_socket_t,
+    udp4_socket_: tr_socket_t,
+    peer_port_: tr_port,
 }
 impl tr_dht for tr_dht_impl {
     fn maybe_add_node(&mut self, addr: &tr_address, port: tr_port) {
