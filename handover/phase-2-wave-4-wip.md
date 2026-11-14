@@ -58,9 +58,10 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | COORD | reassemble src/peer_msgs.rs (line-check OK, 2 sections 2417 lines; 4610 rs lines), parts deleted | — | done | |
 | T4d-7 | part peer_msgs.cc.06 (cc:1782-2210) | sonnet/low | done 503b6f2, 1 gap, DEV peer_msgs.300-306; BF: weak_this field in struct + ctor init | |
 | BF4d | build-fix peer_msgs.rs, stub items (DEV from peer_msgs.400; handover file BF4d-handover.md if >300k) | haiku/low | done fb59142 (3425216, 9d96c5c): CI PASSED, 470/0/9, 293/293, unsafe 1824/1814/0, stubs 313 items | docs/phase2/w4-build/BF4d.md |
-| R4d-1 | review peer_msgs.rs: header + cc:1-799 + BF4d hunks there | haiku/low | in flight | R4d-1.md |
-| R4d-2 | review cc:800-1424 + BF4d stubs/peer_common hunks | haiku/low | in flight | R4d-2.md |
-| R4d-3 | review cc:1425-2210 + BF4d hunks there | haiku/low | in flight | R4d-3.md |
+| R4d-1 | review peer_msgs.rs: header + cc:1-799 + BF4d hunks there | haiku/low | done 639796d: reject 0/6/7, 1 COORD | R4d-1.md |
+| R4d-2 | review cc:800-1424 + BF4d stubs/peer_common hunks | haiku/low | done c7372d2: 1/2/2, 2 COORD (treated as reject) | R4d-2.md |
+| R4d-3 | review cc:1425-2210 + BF4d hunks there | haiku/low | done 16b925e: reject 0/3/3, 2 COORD | R4d-3.md |
+| RF4d-1 | fix all R4d-1..3 findings + D-088 (peer_msgs.rs, stubs) | sonnet/low | in flight | RF4d-1-applied.md |
 
 ## Status for the successor COORD
 COORD2: 4a, 4b, 4c closed; read D-073..D-086 first. Counts at 4c end: CI PASSED, cargo test 470/0/9, pass-compare 293/293/0/0 (+7 extra), unsafe 1731/SAFETY 1717/MISSING 0, stubs 5 files/274 items. Evidence logs: ci-logs/*-p2w4-4c-final2*.
