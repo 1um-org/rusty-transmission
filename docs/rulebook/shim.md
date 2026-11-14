@@ -16,6 +16,7 @@ Hand-written support code in `crates/libtransmission/src/shim/` (`pub mod shim;`
 | System | `errno()`, `set_errno(i32)`, `random::{mt19937, random_device, uniform_int_distribution}` |
 | `sys` (D-039) | `shim::sys`: types, consts and function-like macros of system headers that the `libc` crate lacks (`fs_disk_quota`, `Q_XGETQUOTA`, `QCMD`, `btodb`, `QIF_DQBLKSIZE_BITS`, `_PATH_MOUNTED`, `S_ISDIR`, `S_ISREG`, …), imported `use crate::shim::sys::*;` |
 | Containers | `small::UnorderedMap`, `small::UnorderedSet` |
+| Output iterators (RULEBOOK 1.3 item 2; `shim/iter.rs`, `unsafe`) | `trait OutputIt<T>` (`put`), `*mut T` impl, `BackInserter`, `back_inserter`, `copy_n`, `copy`, `transform`; glue in variant.rs (item 14): `tr_variant__Map::entry_at`, `entry_at_mut` |
 | Libraries | `rapidjson::{Reader, Handler, Writer, PrettyWriter, ParseErrorCode, ParseFlags, MemoryStream, AutoUTFInputStream, GetParseError_En, OutputStream}`, `from_chars_f64`, `utf8_replace_invalid`, `wide::{UintWide, powm}`, optional `sigslot` |
 | Tests | `gtest::{TEST!, TEST_F!, TEST_P!, INSTANTIATE_TEST_SUITE_P!, EXPECT_*!, ASSERT_*!, GTEST_SKIP!, ADD_FAILURE!, SCOPED_TRACE!, Fixture, WithParam, run_test, run_test_f, HasFatalFailure, current_test_info, TempDir, LIBTRANSMISSION_TEST_ASSETS_DIR, UTILS_TEST_ASSETS_DIR}` |
 

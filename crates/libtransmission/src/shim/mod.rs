@@ -7,6 +7,7 @@ pub mod fast_float;
 pub mod fmt;
 pub mod global;
 pub mod gtest;
+pub mod iter;
 pub mod locale;
 pub mod ptr;
 pub mod random;
@@ -37,6 +38,7 @@ pub use fmt::{
     fmt_strftime_gmt, format_to_n, BytePtr, FormatToNResult,
 };
 pub use global::Global;
+pub use iter::{back_inserter, copy, copy_n, transform, BackInserter, OutputIt};
 pub use locale::std_locale;
 pub use ptr::{
     make_shared, make_shared_esft, AssertSend, EnableSharedFromThis, SharedPtr, WeakPtr,

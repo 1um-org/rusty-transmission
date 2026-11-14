@@ -428,6 +428,15 @@ impl tr_variant__Map {
         self.vec_.iter_mut().map(|e| (&e.0, &mut e.1))
     }
 }
+// glue (RULEBOOK 1.3 item 14)
+impl tr_variant__Map {
+    pub fn entry_at(&self, pos: usize) -> &(tr_quark, tr_variant) {
+        &self.vec_[pos]
+    }
+    pub fn entry_at_mut(&mut self, pos: usize) -> &mut (tr_quark, tr_variant) {
+        &mut self.vec_[pos]
+    }
+}
 //|
 //|     constexpr tr_variant() noexcept = default;
 impl tr_variant {
