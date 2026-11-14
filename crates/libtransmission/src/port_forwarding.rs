@@ -286,7 +286,7 @@ impl tr_port_forwarding_impl {
     fn startTimer(&mut self) {
 //|         timer_ = mediator_.timer_maker().create([this]() { this->onTimer(); });
         let this__p: *mut Self = self as *mut Self;
-        // SAFETY: the callback is owned by timer_, which this object drops; mediator_ outlives this object, as upstream
+            // SAFETY: mediator_ outlives this object, as upstream, so timer_maker() is called on the live mediator
         self.timer_ = unsafe { (*self.mediator_).timer_maker() }.create__2(Box::new(move || {
             // SAFETY: this__p points to this object, which owns the timer that calls this closure
             unsafe { (*this__p).onTimer() }
@@ -385,31 +385,31 @@ impl tr_port_forwarding_impl {
 //|     static constexpr char const* getNatStateStr(int state)
 //|     {
 impl tr_port_forwarding_impl {
-    fn getNatStateStr(state: i32) -> *const c_char {
+    fn getNatStateStr(state: tr_port_forwarding_state) -> *const c_char {
 //|         switch (state)
 //|         {
         match state {
 //|         case TR_PORT_MAPPING:
 //|             return _("Starting");
-            x if x == TR_PORT_MAPPING.0 as i32 => {
+            TR_PORT_MAPPING => {
                 return __!(c"Starting".as_ptr());
             }
 //|
 //|         case TR_PORT_MAPPED:
 //|             return _("Forwarded");
-            x if x == TR_PORT_MAPPED.0 as i32 => {
+            TR_PORT_MAPPED => {
                 return __!(c"Forwarded".as_ptr());
             }
 //|
 //|         case TR_PORT_UNMAPPING:
 //|             return _("Stopping");
-            x if x == TR_PORT_UNMAPPING.0 as i32 => {
+            TR_PORT_UNMAPPING => {
                 return __!(c"Stopping".as_ptr());
             }
 //|
 //|         case TR_PORT_UNMAPPED:
 //|             return _("Not forwarded");
-            x if x == TR_PORT_UNMAPPED.0 as i32 => {
+            TR_PORT_UNMAPPED => {
                 return __!(c"Not forwarded".as_ptr());
             }
 //|
@@ -502,9 +502,9 @@ impl tr_port_forwarding_impl {
 //|                     fmt::arg("old_state", getNatStateStr(old_state)),
 //|                     fmt::arg("state", getNatStateStr(new_state))));
                 // SAFETY: getNatStateStr returns a static NUL-terminated string
-                let old_state_str = unsafe { cstr_to_sv(Self::getNatStateStr(old_state.0 as i32)) };
+                let old_state_str = unsafe { cstr_to_sv(Self::getNatStateStr(old_state)) };
                 // SAFETY: getNatStateStr returns a static NUL-terminated string
-                let new_state_str = unsafe { cstr_to_sv(Self::getNatStateStr(new_state.0 as i32)) };
+                let new_state_str = unsafe { cstr_to_sv(Self::getNatStateStr(new_state)) };
                 // [deviation: port_forwarding.002]
                 tr_logAddInfo!(shim::fmt_runtime(__!(b"State changed from '{old_state}' to '{state}'"), &[("old_state", &B(old_state_str) as &dyn std::fmt::Display), ("state", &B(new_state_str) as &dyn std::fmt::Display)]));
 //|         }
@@ -536,17 +536,18 @@ impl tr_port_forwarding_impl {
 //|     std::unique_ptr<libtransmission::Timer> timer_;
 // [no-equivalent: field; see struct tr_port_forwarding_impl below]
 //| };
+// [gap: drop order]
 #[repr(C)]
 pub struct tr_port_forwarding_impl {
-    mediator_: *mut dyn tr_port_forwarding__Mediator,
-    is_enabled_: bool,
-    is_shutting_down_: bool,
-    do_port_check_: bool,
-    natpmp_state_: tr_port_forwarding_state,
-    upnp_state_: tr_port_forwarding_state,
-    upnp_: *mut tr_upnp,
-    natpmp_: Option<Box<tr_natpmp>>,
     timer_: Option<Box<dyn Timer>>,
+    natpmp_: Option<Box<tr_natpmp>>,
+    upnp_: *mut tr_upnp,
+    upnp_state_: tr_port_forwarding_state,
+    natpmp_state_: tr_port_forwarding_state,
+    do_port_check_: bool,
+    is_shutting_down_: bool,
+    is_enabled_: bool,
+    mediator_: *mut dyn tr_port_forwarding__Mediator,
 }
 impl tr_port_forwarding for tr_port_forwarding_impl {
     fn local_port_changed(&mut self) {

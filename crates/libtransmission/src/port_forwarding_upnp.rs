@@ -58,11 +58,11 @@ use crate::transmission::*;
 //| #include <array>
 // [no-equivalent: #include of C++ standard library]
 //| #include <cerrno>
-use libc;
+// [no-equivalent: #include of C/C++ standard library]
 //| #include <chrono>
 // [no-equivalent: #include of C++ standard library]
 //| #include <cstdint>
-// [no-equivalent: already imported]
+// [no-equivalent: #include of C/C++ standard library]
 //| #include <future>
 // [no-equivalent: #include of C++ standard library]
 //| #include <optional>
@@ -299,12 +299,11 @@ have_err = err != UPNPDISCOVER_SUCCESS as i32;
 //|     {
 if have_err {
 //|         tr_logAddDebug(fmt::format("upnpDiscover failed: {} ({})", tr_strerror(errno), errno));
-tr_logAddDebug!(bformat!(
-    "upnpDiscover failed: {} ({})",
-    // SAFETY: tr_strerror returns a NUL-terminated string.
-    shim::B(unsafe { shim::cstr_to_sv(tr_strerror(shim::errno())) }),
-    shim::errno()
-));
+// [upstream-bug: UB-port_forwarding_upnp-002]
+// [deviation: port_forwarding_upnp.002]
+// SAFETY: tr_strerror returns a NUL-terminated string.
+let strerr = shim::B(unsafe { shim::cstr_to_sv(tr_strerror(shim::errno())) });
+tr_logAddDebug!(bformat!("upnpDiscover failed: {} ({})", strerr, shim::errno()));
 //|     }
 }
 //|
@@ -428,15 +427,12 @@ let err: i32 = unsafe {
 //|     {
 if err != 0 {
 //|         tr_logAddDebug(fmt::format("{} Port forwarding failed with error {}: {} ({})", proto, err, tr_strerror(errno), errno));
-tr_logAddDebug!(bformat!(
-    "{} Port forwarding failed with error {}: {} ({})",
-    // SAFETY: proto is a NUL-terminated C string supplied by the caller.
-    shim::B(unsafe { shim::cstr_to_sv(proto) }),
-    err,
-    // SAFETY: tr_strerror returns a NUL-terminated string.
-    shim::B(unsafe { shim::cstr_to_sv(tr_strerror(shim::errno())) }),
-    shim::errno()
-));
+// [deviation: port_forwarding_upnp.003]
+// SAFETY: proto is a NUL-terminated C string supplied by the caller.
+let proto_s = shim::B(unsafe { shim::cstr_to_sv(proto) });
+// SAFETY: tr_strerror returns a NUL-terminated string.
+let strerr = shim::B(unsafe { shim::cstr_to_sv(tr_strerror(shim::errno())) });
+tr_logAddDebug!(bformat!("{} Port forwarding failed with error {}: {} ({})", proto_s, err, strerr, shim::errno()));
 //|     }
 }
 //|
@@ -526,9 +522,10 @@ return Box::into_raw(Box::new(tr_upnp::new()));
 //| {
 pub fn tr_upnpClose(handle: *mut tr_upnp) {
 //|     delete handle;
-// [gap: delete of a null handle is a no-op in C++; Box::from_raw(null) is not guarded here]
-// SAFETY: handle came from tr_upnpInit (Box::into_raw) and is released once, here.
-unsafe { drop(Box::from_raw(handle)) };
+if !handle.is_null() {
+    // SAFETY: a non-null handle came from tr_upnpInit (Box::into_raw) and is released once, here.
+    unsafe { drop(Box::from_raw(handle)) };
+}
 //| }
 }
 
@@ -556,7 +553,8 @@ if is_enabled && handle.state == UpnpState::WillDiscover {
 TR_ASSERT!(handle.discover_future.is_none());
 //|
 //|         auto task = std::packaged_task<UPNPDev*(std::string)>{ discover_thread_func };
-// [gap: std::packaged_task has no shim; the promise is filled by the detached thread below]
+// [no-equivalent: std::packaged_task; see the shim::Promise form below]
+// [deviation: port_forwarding_upnp.001]
 let mut promise = shim::Promise::<*mut UPNPDev>::new();
 //|         handle->discover_future = task.get_future();
 handle.discover_future = Some(promise.get_future());
@@ -618,23 +616,18 @@ if (unsafe {
 //|                 fmt::format(
 //|                     fmt::runtime(_("Found Internet Gateway Device '{url}'")),
 //|                     fmt::arg("url", handle->urls.controlURL)));
+// [deviation: port_forwarding_upnp.004]
+// SAFETY: controlURL was set by UPNP_GetValidIGD and is NUL-terminated.
+let url_s = shim::B(unsafe { shim::cstr_to_sv(handle.urls.controlURL) });
 tr_logAddInfo!(shim::fmt_runtime(
     __!(b"Found Internet Gateway Device '{url}'"),
-    &[(
-        "url",
-        // SAFETY: controlURL was set by UPNP_GetValidIGD and is NUL-terminated.
-        &shim::B(unsafe { shim::cstr_to_sv(handle.urls.controlURL) }) as &dyn std::fmt::Display,
-    )],
+    &[("url", &url_s as &dyn std::fmt::Display)],
 ));
 //|             tr_logAddInfo(fmt::format(fmt::runtime(_("Local Address is '{address}'")), fmt::arg("address", lanaddr.data())));
-tr_logAddInfo!(shim::fmt_runtime(
-    __!(b"Local Address is '{address}'"),
-    &[(
-        "address",
-        // SAFETY: lanaddr was NUL-terminated by UPNP_GetValidIGD.
-        &shim::B(unsafe { shim::cstr_to_sv(lanaddr.as_ptr() as *const c_char) }) as &dyn std::fmt::Display,
-    )],
-));
+// [deviation: port_forwarding_upnp.005]
+// SAFETY: lanaddr was NUL-terminated by UPNP_GetValidIGD.
+let address_s = shim::B(unsafe { shim::cstr_to_sv(lanaddr.as_ptr() as *const c_char) });
+tr_logAddInfo!(shim::fmt_runtime(__!(b"Local Address is '{address}'"), &[("address", &address_s as &dyn std::fmt::Display)]));
 //|             handle->state = UpnpState::Idle;
 handle.state = UpnpState::Idle;
 //|             handle->lanaddr = std::data(lanaddr);
@@ -648,12 +641,11 @@ else {
 //|             handle->state = UpnpState::WillDiscover;
 handle.state = UpnpState::WillDiscover;
 //|             tr_logAddDebug(fmt::format("UPNP_GetValidIGD failed: {} ({})", tr_strerror(errno), errno));
-tr_logAddDebug!(bformat!(
-    "UPNP_GetValidIGD failed: {} ({})",
-    // SAFETY: tr_strerror returns a NUL-terminated string.
-    shim::B(unsafe { shim::cstr_to_sv(tr_strerror(shim::errno())) }),
-    shim::errno()
-));
+// [upstream-bug: UB-port_forwarding_upnp-002]
+// [deviation: port_forwarding_upnp.006]
+// SAFETY: tr_strerror returns a NUL-terminated string.
+let strerr = shim::B(unsafe { shim::cstr_to_sv(tr_strerror(shim::errno())) });
+tr_logAddDebug!(bformat!("UPNP_GetValidIGD failed: {} ({})", strerr, shim::errno()));
 //|             tr_logAddDebug("If your router supports UPnP, please make sure UPnP is enabled!");
 tr_logAddDebug!(b"If your router supports UPnP, please make sure UPnP is enabled!".to_vec());
 //|         }
@@ -692,6 +684,7 @@ if is_enabled
 //|                 fmt::runtime(_("Local port {local_port} is not forwarded to {advertised_port}")),
 //|                 fmt::arg("local_port", handle->local_port.host()),
 //|                 fmt::arg("advertised_port", handle->advertised_port.host())));
+// [deviation: port_forwarding_upnp.007]
 tr_logAddInfo!(shim::fmt_runtime(
     __!(b"Local port {local_port} is not forwarded to {advertised_port}"),
     &[
@@ -717,14 +710,14 @@ tr_upnpDeletePortMapping(handle, c"UDP".as_ptr(), handle.advertised_port);
 //|                 fmt::runtime(_("Stopping port forwarding through '{url}', service '{type}'")),
 //|                 fmt::arg("url", handle->urls.controlURL),
 //|                 fmt::arg("type", handle->data.first.servicetype)));
+// [deviation: port_forwarding_upnp.008]
+// SAFETY: controlURL was set by UPNP_GetValidIGD and is NUL-terminated.
+let url_s = shim::B(unsafe { shim::cstr_to_sv(handle.urls.controlURL) });
+// SAFETY: servicetype is a NUL-terminated array filled by UPNP_GetValidIGD.
+let type_s = shim::B(unsafe { shim::cstr_to_sv(handle.data.first.servicetype.as_ptr()) });
 tr_logAddInfo!(shim::fmt_runtime(
     __!(b"Stopping port forwarding through '{url}', service '{type}'"),
-    &[
-        // SAFETY: controlURL was set by UPNP_GetValidIGD and is NUL-terminated.
-        ("url", &shim::B(unsafe { shim::cstr_to_sv(handle.urls.controlURL) }) as &dyn std::fmt::Display),
-        // SAFETY: servicetype is a NUL-terminated array filled by UPNP_GetValidIGD.
-        ("type", &shim::B(unsafe { shim::cstr_to_sv(handle.data.first.servicetype.as_ptr()) }) as &dyn std::fmt::Display),
-    ],
+    &[("url", &url_s as &dyn std::fmt::Display), ("type", &type_s as &dyn std::fmt::Display)],
 ));
 //|
 //|         handle->isMapped = false;
@@ -762,6 +755,7 @@ handle.isMapped = false;
 //|         {
 } else {
 //|             auto const desc = fmt::format("Transmission at {:d}", local_port.host());
+// [deviation: port_forwarding_upnp.009]
 let desc = bformat!("Transmission at {}", local_port.host());
 //|             int const err_tcp = upnp_add_port_mapping(handle, "TCP", advertised_port, local_port, desc.c_str());
 let err_tcp: i32 = upnp_add_port_mapping(handle, c"TCP".as_ptr(), advertised_port, local_port, shim::c_str(&desc).as_ptr());
@@ -780,13 +774,17 @@ handle.isMapped = err_tcp == 0 || err_udp == 0;
 //|                 fmt::arg("type", handle->data.first.servicetype),
 //|                 fmt::arg("address", handle->lanaddr),
 //|                 fmt::arg("port", local_port.host())));
+// [upstream-bug: UB-port_forwarding_upnp-001]
+// [deviation: port_forwarding_upnp.010]
+// SAFETY: controlURL is NUL-terminated when set; a null value is read as the empty string (cstr_to_sv).
+let url_s = shim::B(unsafe { shim::cstr_to_sv(handle.urls.controlURL) });
+// SAFETY: servicetype is a NUL-terminated array filled by UPNP_GetValidIGD.
+let type_s = shim::B(unsafe { shim::cstr_to_sv(handle.data.first.servicetype.as_ptr()) });
 tr_logAddDebug!(shim::fmt_runtime(
     __!(b"Port forwarding through '{url}', service '{type}'. (local address: {address}:{port})"),
     &[
-        // SAFETY: controlURL is NUL-terminated when set; a null value is read as the empty string (cstr_to_sv).
-        ("url", &shim::B(unsafe { shim::cstr_to_sv(handle.urls.controlURL) }) as &dyn std::fmt::Display),
-        // SAFETY: servicetype is a NUL-terminated array filled by UPNP_GetValidIGD.
-        ("type", &shim::B(unsafe { shim::cstr_to_sv(handle.data.first.servicetype.as_ptr()) }) as &dyn std::fmt::Display),
+        ("url", &url_s as &dyn std::fmt::Display),
+        ("type", &type_s as &dyn std::fmt::Display),
         ("address", &shim::B(&handle.lanaddr) as &dyn std::fmt::Display),
         ("port", &local_port.host() as &dyn std::fmt::Display),
     ],
@@ -800,6 +798,7 @@ if handle.isMapped {
 //|                     fmt::runtime(_("Forwarded local port {local_port} to {advertised_port}")),
 //|                     fmt::arg("local_port", local_port.host()),
 //|                     fmt::arg("advertised_port", advertised_port.host())));
+// [deviation: port_forwarding_upnp.011]
 tr_logAddInfo!(shim::fmt_runtime(
     __!(b"Forwarded local port {local_port} to {advertised_port}"),
     &[

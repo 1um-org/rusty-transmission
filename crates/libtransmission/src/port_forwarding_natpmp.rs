@@ -110,25 +110,25 @@ pub struct tr_natpmp__PulseResult {
 //|     enum class State : uint8_t
 //|     {
 //|         Idle,
-impl tr_natpmp__State { pub const Idle: tr_natpmp__State = tr_natpmp__State(0); }
+impl tr_natpmp__State { const Idle: tr_natpmp__State = tr_natpmp__State(0); }
 //|         Err,
-impl tr_natpmp__State { pub const Err: tr_natpmp__State = tr_natpmp__State(tr_natpmp__State::Idle.0 + 1); }
+impl tr_natpmp__State { const Err: tr_natpmp__State = tr_natpmp__State(tr_natpmp__State::Idle.0 + 1); }
 //|         Discover,
-impl tr_natpmp__State { pub const Discover: tr_natpmp__State = tr_natpmp__State(tr_natpmp__State::Err.0 + 1); }
+impl tr_natpmp__State { const Discover: tr_natpmp__State = tr_natpmp__State(tr_natpmp__State::Err.0 + 1); }
 //|         RecvPub,
-impl tr_natpmp__State { pub const RecvPub: tr_natpmp__State = tr_natpmp__State(tr_natpmp__State::Discover.0 + 1); }
+impl tr_natpmp__State { const RecvPub: tr_natpmp__State = tr_natpmp__State(tr_natpmp__State::Discover.0 + 1); }
 //|         SendMap,
-impl tr_natpmp__State { pub const SendMap: tr_natpmp__State = tr_natpmp__State(tr_natpmp__State::RecvPub.0 + 1); }
+impl tr_natpmp__State { const SendMap: tr_natpmp__State = tr_natpmp__State(tr_natpmp__State::RecvPub.0 + 1); }
 //|         RecvMap,
-impl tr_natpmp__State { pub const RecvMap: tr_natpmp__State = tr_natpmp__State(tr_natpmp__State::SendMap.0 + 1); }
+impl tr_natpmp__State { const RecvMap: tr_natpmp__State = tr_natpmp__State(tr_natpmp__State::SendMap.0 + 1); }
 //|         SendUnmap,
-impl tr_natpmp__State { pub const SendUnmap: tr_natpmp__State = tr_natpmp__State(tr_natpmp__State::RecvMap.0 + 1); }
+impl tr_natpmp__State { const SendUnmap: tr_natpmp__State = tr_natpmp__State(tr_natpmp__State::RecvMap.0 + 1); }
 //|         RecvUnmap
-impl tr_natpmp__State { pub const RecvUnmap: tr_natpmp__State = tr_natpmp__State(tr_natpmp__State::SendUnmap.0 + 1); }
+impl tr_natpmp__State { const RecvUnmap: tr_natpmp__State = tr_natpmp__State(tr_natpmp__State::SendUnmap.0 + 1); }
 //|     };
 #[repr(transparent)]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
-pub struct tr_natpmp__State(pub u8);
+struct tr_natpmp__State(u8);
 //|
 //|     static constexpr auto LifetimeSecs = uint32_t{ 3600 };
 impl tr_natpmp { const LifetimeSecs: u32 = 3600; }
@@ -183,7 +183,7 @@ pub struct tr_natpmp {
 // [no-equivalent: #include of C++ standard library]
 use std::ffi::{c_char, c_void};
 //| #include <cerrno>
-// [no-equivalent: already imported]
+// [no-equivalent: #include of C/C++ standard library]
 //|
 //| #ifdef _WIN32
 // [no-equivalent-block: out-of-scope platform]
@@ -243,7 +243,8 @@ fn log_val(func: *const c_char, ret: i32) {
 //|         tr_logAddDebug(fmt::format("{} succeeded ({})", func, ret));
         // [deviation: port_forwarding_natpmp.001]
         // SAFETY: func is a NUL-terminated C string passed by the caller
-        tr_logAddDebug!(bformat!("{} succeeded ({})", B(unsafe { cstr_to_sv(func) }), ret));
+        let func_s = B(unsafe { cstr_to_sv(func) });
+        tr_logAddDebug!(bformat!("{} succeeded ({})", func_s, ret));
 //|     }
 //|     else
 //|     {
@@ -257,16 +258,20 @@ fn log_val(func: *const c_char, ret: i32) {
 //|                 errno,
 //|                 tr_strerror(errno)));
         // [deviation: port_forwarding_natpmp.002]
+        // SAFETY: func is a NUL-terminated C string passed by the caller
+        let func_s = B(unsafe { cstr_to_sv(func) });
+        // SAFETY: strnatpmperr returns a static NUL-terminated message
+        let natpmp_msg = B(unsafe { cstr_to_sv(strnatpmperr(ret)) });
+        let errno_val = shim::errno();
+        // SAFETY: tr_strerror returns a NUL-terminated message
+        let strerr_msg = B(unsafe { cstr_to_sv(tr_strerror(errno_val)) });
         tr_logAddDebug!(bformat!(
             "{} failed. Natpmp returned {} ({}); errno is {} ({})",
-            // SAFETY: func is a NUL-terminated C string passed by the caller
-            B(unsafe { cstr_to_sv(func) }),
+            func_s,
             ret,
-            // SAFETY: strnatpmperr returns a static NUL-terminated message
-            B(unsafe { cstr_to_sv(strnatpmperr(ret)) }),
-            shim::errno(),
-            // SAFETY: tr_strerror returns a NUL-terminated message
-            B(unsafe { cstr_to_sv(tr_strerror(shim::errno())) })
+            natpmp_msg,
+            errno_val,
+            strerr_msg
         ));
 //|     }
     }
@@ -343,7 +348,8 @@ impl tr_natpmp {
 //|                 fmt::format(fmt::runtime(_("Found public address '{address}'")), fmt::arg("address", std::data(str))));
                 // [deviation: port_forwarding_natpmp.003]
                 // SAFETY: evutil_inet_ntop wrote a NUL-terminated string into str
-                tr_logAddInfo!(shim::fmt_runtime(__!(b"Found public address '{address}'"), &[("address", &B(unsafe { cstr_to_sv(str.as_ptr() as *const c_char) }) as &dyn std::fmt::Display)]));
+                let address_s = B(unsafe { cstr_to_sv(str.as_ptr() as *const c_char) });
+                tr_logAddInfo!(shim::fmt_runtime(__!(b"Found public address '{address}'"), &[("address", &address_s as &dyn std::fmt::Display)]));
 //|             state_ = State::Idle;
                 self.state_ = tr_natpmp__State::Idle;
 //|         }
@@ -412,6 +418,7 @@ impl tr_natpmp {
 //|
 //|             if (local_port_ == unmapped_port)
 //|             {
+                // [upstream-bug: UB-port_forwarding_natpmp-001]
                 if self.local_port_.operator_eq(&unmapped_port) {
 //|                 local_port_.clear();
                     self.local_port_.clear();

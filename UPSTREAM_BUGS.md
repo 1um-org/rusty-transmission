@@ -540,11 +540,29 @@ CORRECTION UB-magnet_metainfo-002 | the consumer is torrents.cc:50, which return
 
 ## UB-port_forwarding_upnp-001
 - upstream: libtransmission/port-forwarding-upnp.cc:349 (tr_upnpPulse WillMap branch, debug log)
-- rust: crates/libtransmission/src/port_forwarding_upnp.rs   (anchor: `// SAFETY: controlURL is NUL-terminated when set; a null value is read as the empty string (cstr_to_sv).`)
+- rust: crates/libtransmission/src/port_forwarding_upnp.rs   (anchor: `// [upstream-bug: UB-port_forwarding_upnp-001]`)
 - kind: ub-memory
 - what: the WillMap debug log passes handle->urls.controlURL to fmt::arg even when that pointer is nullptr (the preceding branch only skips the mapping).
 - why-bug: fmt reads a char const* argument as a NUL-terminated string; a nullptr argument is undefined behaviour in C++.
-- translated-as: faithful behaviour (shim::cstr_to_sv maps null to the empty string, so no crash is reproduced)
+- translated-as: null read as the empty string (shim::cstr_to_sv); no crash is reproduced, so the upstream undefined behaviour is not reproduced
+- status: open
+
+## UB-port_forwarding_natpmp-001
+- upstream: libtransmission/port-forwarding-natpmp.cc:132-137
+- rust: crates/libtransmission/src/port_forwarding_natpmp.rs   (anchor: `// [upstream-bug: UB-port_forwarding_natpmp-001]`)
+- kind: logic
+- what: after a successful unmap reply the state moves to Idle only when local_port_ equals the unmapped port; otherwise it stays RecvUnmap with is_mapped_ still true, so the next pulse reads a stale reply and moves to Err.
+- why-bug: the unmapped port is not checked against the reply before the state change is skipped, so the success branch can leave the state machine in RecvUnmap.
+- translated-as: faithful behaviour
+- status: open
+
+## UB-port_forwarding_upnp-002
+- upstream: libtransmission/port-forwarding-upnp.cc:120, 283
+- rust: crates/libtransmission/src/port_forwarding_upnp.rs   (anchor: `// [upstream-bug: UB-port_forwarding_upnp-002]`)
+- kind: logic
+- what: after upnpDiscover or UPNP_GetValidIGD fails, the log prints tr_strerror(errno), but miniupnpc reports the failure through its return code and does not set errno, so the printed text can be a stale errno.
+- why-bug: the message describes errno, which the failed call did not set.
+- translated-as: faithful behaviour (the same errno value is read at the same point)
 - status: open
 
 ## UB-web-001
