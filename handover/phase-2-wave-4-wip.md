@@ -20,13 +20,15 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | RF4a-2 | fix session_alt_speeds(+test) incl. aliasing, localtime UB (D-075) | sonnet/low | done 26850c2: 16/0/0, CI PASSED, 293/293; wrong trailer (D-076) (97k) | RF4a-2-applied.md |
 | VR4a | verify RF4a-1/2 + 4a evidence | haiku/low | done bce1d18: all sign-off (2 minor residuals, D-077); CI PASSED; 470/0/9; 293/293; unsafe 1522/SAFETY 1509/MISSING 0; stubs 7/261 (163k) | docs/phase2/w4-reviews/VR4a.md | docs/phase2/w4-reviews/R4a-2.md | docs/phase2/w4-build/BF4a.md |
 
-| T4b-1 | part peer_io.h.01 | haiku/low | running | parts/peer_io.h.01.rs.part |
-| T4b-2 | part peer_io.cc.01 | sonnet/low | running | parts/peer_io.cc.01.rs.part |
-| T4b-3 | webseed | haiku/low | running | |
+| T4b-1 | part peer_io.h.01 | haiku/low | done 76f9412, 1 gap (234k) | parts/peer_io.h.01.rs.part |
+| T4b-2 | part peer_io.cc.01 | sonnet/low | done fd1b8d0, 0 gaps, DEV peer_io.101-114; notes: header bandwidth_ must be Box, set_parent private (330k) | parts/peer_io.cc.01.rs.part |
+| T4b-3 | webseed | haiku/low | done 3dd02cb, 2 gaps, DEV webseed.001-002 (317k) | |
+| COORD | reassemble src/peer_io.rs (line-check OK, 1206 lines), parts deleted | — | done | |
+| BF4b | build-fix 4b, remove stubs/peer_io.rs | haiku/low | running | docs/phase2/w4-build/BF4b.md |
 
 ## Sub-wave status
 - **4a CLOSED** (D-077): LEDGER 14 rows set. Residuals: tr_rand_obj POD reliance; session_alt_speeds outer &mut frames (Miri list).
-- 4b (D-078): translation running; then COORD reassembles peer_io parts → BF4b (removes stubs/peer_io.rs) → R4b → RF4b → VR4b → LEDGER.
+- 4b (D-078): translated, reassembled; BF4b running → BF4b (removes stubs/peer_io.rs) → R4b → RF4b → VR4b → LEDGER.
 - D-074 amendments: announcer-test → W5; net-test → 4f; parts per w4-plan §4.
 - 4b..4g: not started.
 

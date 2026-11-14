@@ -1,3 +1,752 @@
+use crate::*;
+use std::ffi::c_void;
+//@ upstream: libtransmission/peer-io.h
+//| // This file Copyright © Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #pragma once
+// [no-equivalent: include guard]
+//|
+//| #ifndef __TRANSMISSION__
+// [no-equivalent: include restriction]
+//| #error only libtransmission should #include this header.
+// [no-equivalent: include restriction]
+//| #endif
+// [no-equivalent: include restriction]
+//|
+//| #include <algorithm>
+// [no-equivalent: #include of C++ standard library]
+//| #include <cstddef> // size_t
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <cstdint> // uintX_t
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <deque>
+// [no-equivalent: #include of C++ standard library]
+use std::collections::VecDeque;
+//| #include <memory>
+// [no-equivalent: #include of C++ standard library]
+//| #include <optional>
+// [no-equivalent: #include of C++ standard library]
+//| #include <utility> // std::pair
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #include <event2/util.h> // for evutil_socket_t
+use tr_libevent_sys::*;
+//|
+//| #include "libtransmission/transmission.h"
+use crate::transmission::*;
+//|
+//| #include "libtransmission/bandwidth.h"
+use crate::bandwidth::*;
+//| #include "libtransmission/block-info.h"
+use crate::block_info::*;
+//| #include "libtransmission/peer-mse.h"
+use crate::peer_mse::*;
+//| #include "libtransmission/peer-socket.h"
+use crate::peer_socket::*;
+//| #include "libtransmission/tr-buffer.h"
+use crate::tr_buffer::*;
+//| #include "libtransmission/tr-macros.h" // tr_sha1_digest_t, TR_CONSTEXPR20
+use crate::tr_macros::*;
+//| #include "libtransmission/utils-ev.h"
+use crate::utils_ev::*;
+//|
+//| struct struct_utp_context;
+// [no-equivalent: forward declaration]
+//| struct tr_error;
+// [no-equivalent: forward declaration]
+use crate::error::*;
+//| struct tr_session;
+// [no-equivalent: forward declaration]
+use crate::session::*;
+//| struct tr_socket_address;
+// [no-equivalent: forward declaration]
+use crate::net::*;
+//|
+//| namespace libtransmission
+// [no-equivalent: namespace flattened]
+//| {
+// [no-equivalent: namespace flattened]
+//| class Timer;
+// [no-equivalent: forward declaration]
+use crate::timer::*;
+//|
+//| namespace test
+// [no-equivalent: namespace flattened]
+//| {
+// [no-equivalent: namespace flattened]
+//| class HandshakeTest;
+// [no-equivalent: forward declaration]
+//| }
+// [no-equivalent: namespace flattened]
+//| } // namespace libtransmission
+// [no-equivalent: namespace flattened]
+//|
+//| enum class ReadState : uint8_t
+//| {
+//|     Now,
+impl ReadState {
+    pub const Now: ReadState = ReadState(0);
+}
+//|     Later,
+impl ReadState {
+    pub const Later: ReadState = ReadState(ReadState::Now.0 + 1);
+}
+//|     Break,
+impl ReadState {
+    pub const Break: ReadState = ReadState(ReadState::Later.0 + 1);
+}
+//|     Err
+impl ReadState {
+    pub const Err: ReadState = ReadState(ReadState::Break.0 + 1);
+}
+//| };
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct ReadState(pub u8);
+//|
+//| enum tr_preferred_transport : uint8_t
+//| {
+//|     TR_PREFER_UTP,
+pub const TR_PREFER_UTP: tr_preferred_transport = tr_preferred_transport(0);
+//|     TR_PREFER_TCP,
+pub const TR_PREFER_TCP: tr_preferred_transport = tr_preferred_transport(TR_PREFER_UTP.0 + 1);
+//|     TR_NUM_PREFERRED_TRANSPORT
+pub const TR_NUM_PREFERRED_TRANSPORT: tr_preferred_transport = tr_preferred_transport(TR_PREFER_TCP.0 + 1);
+//| };
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct tr_preferred_transport(pub u8);
+//|
+//| class tr_peerIo final : public std::enable_shared_from_this<tr_peerIo>
+//| {
+//|     using DH = tr_message_stream_encryption::DH;
+pub type tr_peerIo__DH = DH;
+//|     using Filter = tr_message_stream_encryption::Filter;
+pub type tr_peerIo__Filter = Filter;
+//|     using CanRead = ReadState (*)(tr_peerIo* io, void* user_data, size_t* setme_piece_byte_count);
+pub type tr_peerIo__CanRead = Option<fn(*mut tr_peerIo, *mut c_void, &mut usize) -> ReadState>;
+//|     using DidWrite = void (*)(tr_peerIo* io, size_t bytes_written, bool was_piece_data, void* user_data);
+pub type tr_peerIo__DidWrite = Option<fn(*mut tr_peerIo, usize, bool, *mut c_void)>;
+//|     using GotError = void (*)(tr_peerIo* io, tr_error const& error, void* user_data);
+pub type tr_peerIo__GotError = Option<fn(*mut tr_peerIo, &tr_error, *mut c_void)>;
+//|
+//| public:
+// [no-equivalent: access specifier]
+//|     ~tr_peerIo();
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     tr_peerIo(tr_peerIo const&) = delete;
+// [no-equivalent: deleted special member]
+//|     tr_peerIo(tr_peerIo&&) = delete;
+// [no-equivalent: deleted special member]
+//|     tr_peerIo& operator=(tr_peerIo const&) = delete;
+// [no-equivalent: deleted special member]
+//|     tr_peerIo& operator=(tr_peerIo&&) = delete;
+// [no-equivalent: deleted special member]
+//|
+//|     static std::shared_ptr<tr_peerIo> new_outgoing(
+//|         tr_session* session,
+//|         tr_bandwidth* parent,
+//|         tr_socket_address const& socket_address,
+//|         tr_sha1_digest_t const& info_hash,
+//|         bool client_is_seed,
+//|         bool utp);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     static std::shared_ptr<tr_peerIo> new_incoming(tr_session* session, tr_bandwidth* parent, tr_peer_socket socket);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     constexpr void set_callbacks(CanRead can_read, DidWrite did_write, GotError got_error, void* user_data)
+//|     {
+impl tr_peerIo {
+    pub fn set_callbacks(&mut self, can_read: tr_peerIo__CanRead, did_write: tr_peerIo__DidWrite, got_error: tr_peerIo__GotError, user_data: *mut c_void) {
+//|         can_read_ = can_read;
+self.can_read_ = can_read;
+//|         did_write_ = did_write;
+self.did_write_ = did_write;
+//|         got_error_ = got_error;
+self.got_error_ = got_error;
+//|         user_data_ = user_data;
+self.user_data_ = user_data;
+//|     }
+    }
+}
+//|
+//|     constexpr void clear_callbacks()
+//|     {
+impl tr_peerIo {
+    pub fn clear_callbacks(&mut self) {
+//|         set_callbacks(nullptr, nullptr, nullptr, nullptr);
+self.set_callbacks(None, None, None, std::ptr::null_mut());
+//|     }
+    }
+}
+//|
+//|     void set_socket(tr_peer_socket socket_in);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] constexpr auto is_utp() const noexcept
+//|     {
+impl tr_peerIo {
+    pub fn is_utp(&self) -> bool {
+//|         return socket_.is_utp();
+return self.socket_.is_utp();
+//|     }
+    }
+}
+//|
+//|     void clear();
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] bool reconnect();
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     void set_enabled(tr_direction dir, bool is_enabled);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     ///
+//|
+//|     [[nodiscard]] TR_CONSTEXPR20 auto read_buffer_size() const noexcept
+//|     {
+impl tr_peerIo {
+    pub fn read_buffer_size(&self) -> usize {
+//|         return std::size(inbuf_);
+return self.inbuf_.size();
+//|     }
+    }
+}
+//|
+//|     template<typename T>
+//|     [[nodiscard]] auto read_buffer_starts_with(T const& t) const noexcept
+//|     {
+impl tr_peerIo {
+    pub fn read_buffer_starts_with<T: AsRef<[u8]> + ?Sized>(&self, t: &T) -> bool {
+//|         return inbuf_.starts_with(t);
+return self.inbuf_.starts_with(t);
+//|     }
+    }
+}
+//|
+//|     void read_buffer_discard(size_t n_bytes)
+//|     {
+impl tr_peerIo {
+    pub fn read_buffer_discard(&mut self, n_bytes: usize) {
+//|         read_bytes(nullptr, n_bytes);
+self.read_bytes(std::ptr::null_mut(), n_bytes);
+//|     }
+    }
+}
+//|
+//|     void read_bytes(void* bytes, size_t n_bytes);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     void read_uint8(uint8_t* setme)
+//|     {
+impl tr_peerIo {
+    pub fn read_uint8(&mut self, setme: &mut u8) {
+//|         read_bytes(setme, sizeof(uint8_t));
+self.read_bytes(setme as *mut u8 as *mut c_void, std::mem::size_of::<u8>());
+//|     }
+    }
+}
+//|
+//|     void read_uint16(uint16_t* setme);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     void read_uint32(uint32_t* setme);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     ///
+//|
+//|     [[nodiscard]] size_t get_write_buffer_space(uint64_t now) const noexcept;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     void write_bytes(void const* bytes, size_t n_bytes, bool is_piece_data);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     // Write all the data from `buf`.
+//|     // This is a destructive add: `buf` is empty after this call.
+//|     template<typename T>
+//|     void write(libtransmission::BufferReader<T>& buf, bool is_piece_data)
+//|     {
+impl tr_peerIo {
+    pub fn write<T: Copy + PartialEq + Default>(&mut self, buf: &mut dyn BufferReader<T>, is_piece_data: bool) {
+//|         auto const n_bytes = std::size(buf);
+let n_bytes = buf.size();
+//|         write_bytes(std::data(buf), n_bytes, is_piece_data);
+self.write_bytes(buf.data() as *const c_void, n_bytes, is_piece_data);
+//|         buf.drain(n_bytes);
+buf.drain(n_bytes);
+//|     }
+    }
+}
+//|
+//|     size_t flush_outgoing_protocol_msgs();
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     size_t flush(tr_direction dir, size_t byte_limit);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     ///
+//|
+//|     [[nodiscard]] auto has_bandwidth_left(tr_direction dir) const noexcept
+//|     {
+impl tr_peerIo {
+    pub fn has_bandwidth_left(&self, dir: tr_direction) -> bool {
+//|         return bandwidth_.clamp(dir, 1024) > 0;
+return self.bandwidth_.clamp(dir, 1024) > 0;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] auto get_piece_speed(uint64_t now, tr_direction dir) const noexcept
+//|     {
+impl tr_peerIo {
+    pub fn get_piece_speed(&self, now: u64, dir: tr_direction) -> tr_bandwidth__Speed {
+//|         return bandwidth_.get_piece_speed(now, dir);
+return self.bandwidth_.get_piece_speed(now, dir);
+//|     }
+    }
+}
+//|
+//|     ///
+//|
+//|     [[nodiscard]] constexpr auto supports_fext() const noexcept
+//|     {
+impl tr_peerIo {
+    pub fn supports_fext(&self) -> bool {
+//|         return fast_extension_supported_;
+return self.fast_extension_supported_;
+//|     }
+    }
+}
+//|
+//|     constexpr void set_supports_fext(bool flag) noexcept
+//|     {
+impl tr_peerIo {
+    pub fn set_supports_fext(&mut self, flag: bool) {
+//|         fast_extension_supported_ = flag;
+self.fast_extension_supported_ = flag;
+//|     }
+    }
+}
+//|
+//|     ///
+//|
+//|     [[nodiscard]] constexpr auto supports_ltep() const noexcept
+//|     {
+impl tr_peerIo {
+    pub fn supports_ltep(&self) -> bool {
+//|         return extended_protocol_supported_;
+return self.extended_protocol_supported_;
+//|     }
+    }
+}
+//|
+//|     constexpr void set_supports_ltep(bool flag) noexcept
+//|     {
+impl tr_peerIo {
+    pub fn set_supports_ltep(&mut self, flag: bool) {
+//|         extended_protocol_supported_ = flag;
+self.extended_protocol_supported_ = flag;
+//|     }
+    }
+}
+//|
+//|     ///
+//|
+//|     [[nodiscard]] constexpr auto supports_dht() const noexcept
+//|     {
+impl tr_peerIo {
+    pub fn supports_dht(&self) -> bool {
+//|         return dht_supported_;
+return self.dht_supported_;
+//|     }
+    }
+}
+//|
+//|     constexpr void set_supports_dht(bool flag) noexcept
+//|     {
+impl tr_peerIo {
+    pub fn set_supports_dht(&mut self, flag: bool) {
+//|         dht_supported_ = flag;
+self.dht_supported_ = flag;
+//|     }
+    }
+}
+//|
+//|     ///
+//|
+//|     [[nodiscard]] constexpr auto const& bandwidth() const noexcept
+//|     {
+impl tr_peerIo {
+    pub fn bandwidth(&self) -> &tr_bandwidth {
+//|         return bandwidth_;
+return &self.bandwidth_;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto& bandwidth() noexcept
+//|     {
+impl tr_peerIo {
+    pub fn bandwidth__2(&mut self) -> &mut tr_bandwidth {
+//|         return bandwidth_;
+return &mut self.bandwidth_;
+//|     }
+    }
+}
+//|
+//|     void set_bandwidth(tr_bandwidth* parent)
+//|     {
+impl tr_peerIo {
+    pub fn set_bandwidth(&mut self, parent: Option<&mut tr_bandwidth>) {
+//|         bandwidth_.set_parent(parent);
+self.bandwidth_.set_parent(parent);
+//|     }
+    }
+}
+//|
+//|     ///
+//|
+//|     [[nodiscard]] constexpr auto const& torrent_hash() const noexcept
+//|     {
+impl tr_peerIo {
+    pub fn torrent_hash(&self) -> &tr_sha1_digest_t {
+//|         return info_hash_;
+return &self.info_hash_;
+//|     }
+    }
+}
+//|
+//|     void set_torrent_hash(tr_sha1_digest_t const& hash) noexcept
+//|     {
+impl tr_peerIo {
+    pub fn set_torrent_hash(&mut self, hash: &tr_sha1_digest_t) {
+//|         info_hash_ = hash;
+self.info_hash_ = *hash;
+//|     }
+    }
+}
+//|
+//|     ///
+//|
+//|     [[nodiscard]] constexpr auto priority() const noexcept
+//|     {
+impl tr_peerIo {
+    pub fn priority(&self) -> tr_priority_t {
+//|         return priority_;
+return self.priority_;
+//|     }
+    }
+}
+//|
+//|     constexpr void set_priority(tr_priority_t priority)
+//|     {
+impl tr_peerIo {
+    pub fn set_priority(&mut self, priority: tr_priority_t) {
+//|         priority_ = priority;
+self.priority_ = priority;
+//|     }
+    }
+}
+//|
+//|     ///
+//|
+//|     [[nodiscard]] constexpr auto is_incoming() const noexcept
+//|     {
+impl tr_peerIo {
+    pub fn is_incoming(&self) -> bool {
+//|         return is_incoming_;
+return self.is_incoming_;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto const& address() const noexcept
+//|     {
+impl tr_peerIo {
+    pub fn address(&self) -> &tr_address {
+//|         return socket_.address();
+return self.socket_.address();
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto const& socket_address() const noexcept
+//|     {
+impl tr_peerIo {
+    pub fn socket_address(&self) -> &tr_socket_address {
+//|         return socket_.socket_address();
+return self.socket_.socket_address();
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] auto display_name() const
+//|     {
+impl tr_peerIo {
+    pub fn display_name(&self) -> Vec<u8> {
+//|         return socket_.display_name();
+return self.socket_.display_name();
+//|     }
+    }
+}
+//|
+//|     ///
+//|
+//|     [[nodiscard]] constexpr auto is_encrypted() const noexcept
+//|     {
+impl tr_peerIo {
+    pub fn is_encrypted(&self) -> bool {
+//|         return filter_.is_active();
+return self.filter_.is_active();
+//|     }
+    }
+}
+//|
+//|     void decrypt_init(bool is_incoming, DH const& dh, tr_sha1_digest_t const& info_hash)
+//|     {
+impl tr_peerIo {
+    pub fn decrypt_init(&mut self, is_incoming: bool, dh: &tr_peerIo__DH, info_hash: &tr_sha1_digest_t) {
+//|         n_decrypt_remain_.reset();
+self.n_decrypt_remain_ = None;
+//|         filter_.decrypt_init(is_incoming, dh, info_hash);
+self.filter_.decrypt_init(is_incoming, dh, info_hash);
+//|     }
+    }
+}
+//|
+//|     TR_CONSTEXPR20 void decrypt_disable(size_t decrypt_len = 0U) noexcept
+//|     {
+impl tr_peerIo {
+    pub fn decrypt_disable(&mut self, decrypt_len: usize) {
+//|         // optionally decrypt decrypt_len more bytes before disabling decryption
+//|         n_decrypt_remain_ = decrypt_len;
+self.n_decrypt_remain_ = Some(decrypt_len);
+//|     }
+    }
+}
+//|
+//|     void encrypt_init(bool is_incoming, DH const& dh, tr_sha1_digest_t const& info_hash)
+//|     {
+impl tr_peerIo {
+    pub fn encrypt_init(&mut self, is_incoming: bool, dh: &tr_peerIo__DH, info_hash: &tr_sha1_digest_t) {
+//|         filter_.encrypt_init(is_incoming, dh, info_hash);
+self.filter_.encrypt_init(is_incoming, dh, info_hash);
+//|     }
+    }
+}
+//|
+//|     constexpr void encrypt_disable() noexcept
+//|     {
+impl tr_peerIo {
+    pub fn encrypt_disable(&mut self) {
+//|         // unlike the read buffer, we don't need to "encrypt xxx
+//|         // more bytes before disabling encryption" since we control
+//|         // whether we add data before or after calling encrypt_disable()
+//|         filter_.encrypt_disable();
+self.filter_.encrypt_disable();
+//|     }
+    }
+}
+//|
+//|     ///
+//|
+//|     static void utp_init(struct_utp_context* ctx);
+// [no-equivalent: declaration; definition in source section]
+//|
+//| private:
+// [no-equivalent: access specifier]
+//|     // Our target socket receive buffer size.
+//|     // Gets read from the socket buffer into the PeerBuffer inbuf_.
+//|     static constexpr auto RcvBuf = size_t{ 256 * 1024 };
+impl tr_peerIo {
+    const RcvBuf: usize = 256 * 1024;
+}
+//|
+//|     // The buffer size for incoming & outgoing peer messages.
+//|     // Starts off with enough capacity to read a single BT Piece message,
+//|     // but has a 5x GrowthFactor so that it can quickly to high volume.
+//|     using PeerBuffer = libtransmission::StackBuffer<tr_block_info::BlockSize + 16U, std::byte, std::ratio<5, 1>>;
+// [deviation: tr_buffer.001]
+pub type tr_peerIo__PeerBuffer = StackBuffer<{ (tr_block_info::BlockSize + 16) as usize }, u8>;
+//|
+//|     friend class libtransmission::test::HandshakeTest;
+// [no-equivalent: friend]
+//|
+//|     tr_peerIo(
+//|         tr_session* session,
+//|         tr_peer_socket&& socket,
+//|         tr_bandwidth* parent_bandwidth,
+//|         tr_sha1_digest_t const* info_hash,
+//|         bool is_incoming,
+//|         bool client_is_seed);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] constexpr auto client_is_seed() const noexcept
+//|     {
+impl tr_peerIo {
+    fn client_is_seed(&self) -> bool {
+//|         return client_is_seed_;
+return self.client_is_seed_;
+//|     }
+    }
+}
+//|
+//|     void call_error_callback(tr_error const& error)
+//|     {
+impl tr_peerIo {
+    fn call_error_callback(&mut self, error: &tr_error) {
+//|         if (got_error_ != nullptr)
+//|         {
+        if self.got_error_.is_some() {
+//|             got_error_(this, error, user_data_);
+            (self.got_error_.unwrap())(self as *mut tr_peerIo, error, self.user_data_);
+//|         }
+        }
+//|     }
+    }
+}
+//|
+//| #ifdef WITH_UTP
+// [no-equivalent: preprocessor directive]
+//|     void on_utp_state_change(int new_state);
+// [no-equivalent: declaration; definition in source section]
+//|     void on_utp_error(int errcode);
+// [no-equivalent: declaration; definition in source section]
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//|     void close();
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     void flush_outbuf_soon();
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     static void event_read_cb(evutil_socket_t fd, short /*event*/, void* vio);
+// [no-equivalent: declaration; definition in source section]
+//|     static void event_write_cb(evutil_socket_t fd, short /*event*/, void* vio);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     void event_enable(short event);
+// [no-equivalent: declaration; definition in source section]
+//|     void event_disable(short event);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     void can_read_wrapper(size_t bytes_transferred);
+// [no-equivalent: declaration; definition in source section]
+//|     void did_write_wrapper(size_t bytes_transferred);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     size_t try_read(size_t max);
+// [no-equivalent: declaration; definition in source section]
+//|     size_t try_write(size_t max);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     // this is only public for testing purposes.
+//|     // production code should use new_outgoing() or new_incoming()
+//|     static std::shared_ptr<tr_peerIo> create(
+//|         tr_session* session,
+//|         tr_peer_socket&& socket,
+//|         tr_bandwidth* parent,
+//|         tr_sha1_digest_t const* info_hash,
+//|         bool is_incoming,
+//|         bool is_seed);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     Filter filter_;
+// [no-equivalent: field; see struct tr_peerIo below]
+//|     std::optional<size_t> n_decrypt_remain_;
+// [no-equivalent: field; see struct tr_peerIo below]
+//|
+//|     std::deque<std::pair<size_t /*n_bytes*/, bool /*is_piece_data*/>> outbuf_info_;
+// [no-equivalent: field; see struct tr_peerIo below]
+//|
+//|     tr_peer_socket socket_;
+// [no-equivalent: field; see struct tr_peerIo below]
+//|
+//|     tr_bandwidth bandwidth_;
+// [no-equivalent: field; see struct tr_peerIo below]
+//|
+//|     tr_sha1_digest_t info_hash_;
+// [no-equivalent: field; see struct tr_peerIo below]
+//|
+//|     PeerBuffer inbuf_;
+// [no-equivalent: field; see struct tr_peerIo below]
+//|     PeerBuffer outbuf_;
+// [no-equivalent: field; see struct tr_peerIo below]
+//|
+//|     tr_session* const session_;
+// [no-equivalent: field; see struct tr_peerIo below]
+//|
+//|     CanRead can_read_ = nullptr;
+// [no-equivalent: field; see struct tr_peerIo below]
+//|     DidWrite did_write_ = nullptr;
+// [no-equivalent: field; see struct tr_peerIo below]
+//|     GotError got_error_ = nullptr;
+// [no-equivalent: field; see struct tr_peerIo below]
+//|     void* user_data_ = nullptr;
+// [no-equivalent: field; see struct tr_peerIo below]
+//|
+//|     std::unique_ptr<libtransmission::Timer> const flush_outbuf_trigger_;
+// [no-equivalent: field; see struct tr_peerIo below]
+//|
+//|     libtransmission::evhelpers::event_unique_ptr event_read_;
+// [no-equivalent: field; see struct tr_peerIo below]
+//|     libtransmission::evhelpers::event_unique_ptr event_write_;
+// [no-equivalent: field; see struct tr_peerIo below]
+//|
+//|     short int pending_events_ = 0;
+// [no-equivalent: field; see struct tr_peerIo below]
+//|
+//|     tr_priority_t priority_ = TR_PRI_NORMAL;
+// [no-equivalent: field; see struct tr_peerIo below]
+//|
+//|     bool const client_is_seed_;
+// [no-equivalent: field; see struct tr_peerIo below]
+//|     bool const is_incoming_;
+// [no-equivalent: field; see struct tr_peerIo below]
+//|
+//|     bool dht_supported_ = false;
+// [no-equivalent: field; see struct tr_peerIo below]
+//|     bool extended_protocol_supported_ = false;
+// [no-equivalent: field; see struct tr_peerIo below]
+//|     bool fast_extension_supported_ = false;
+// [no-equivalent: field; see struct tr_peerIo below]
+//| };
+// [gap: drop order]
+#[repr(C)]
+pub struct tr_peerIo {
+    fast_extension_supported_: bool,
+    extended_protocol_supported_: bool,
+    dht_supported_: bool,
+    is_incoming_: bool,
+    client_is_seed_: bool,
+    priority_: tr_priority_t,
+    pending_events_: i16,
+    event_write_: evhelpers::event_unique_ptr,
+    event_read_: evhelpers::event_unique_ptr,
+    flush_outbuf_trigger_: Option<Box<dyn Timer>>,
+    user_data_: *mut c_void,
+    got_error_: tr_peerIo__GotError,
+    did_write_: tr_peerIo__DidWrite,
+    can_read_: tr_peerIo__CanRead,
+    session_: *mut tr_session,
+    outbuf_: tr_peerIo__PeerBuffer,
+    inbuf_: tr_peerIo__PeerBuffer,
+    info_hash_: tr_sha1_digest_t,
+    bandwidth_: tr_bandwidth,
+    socket_: tr_peer_socket,
+    outbuf_info_: VecDeque<(usize, bool)>,
+    n_decrypt_remain_: Option<usize>,
+    filter_: tr_peerIo__Filter,
+    // base std::enable_shared_from_this<tr_peerIo> (R4.14): last, as C++ bases are destroyed after members
+    weak_this: shim::WeakPtr<tr_peerIo>,
+}
 //@ upstream: libtransmission/peer-io.cc
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
