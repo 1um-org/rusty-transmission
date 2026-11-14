@@ -1,3 +1,4 @@
+use crate::*;
 //@ upstream: libtransmission/tr-arc4.h
 //| // This file Copyright © Mike Gelfand
 //| // It may be used under the 3-clause BSD (SPDX: BSD-3-Clause).

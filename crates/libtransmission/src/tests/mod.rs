@@ -2,8 +2,3 @@
 
 // The gtest shim names are also re-exported at the crate root (see lib.rs), so `use crate::*;` suffices.
 pub use crate::shim::gtest::*;
-
-#[allow(clippy::deprecated_cfg_attr)]
-#[cfg_attr(rustfmt, rustfmt::skip)]
-#[macro_use]
-pub mod shim_demo;

@@ -1,3 +1,4 @@
+use crate::*;
 //@ upstream: libtransmission/error-types.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),

@@ -1,3 +1,4 @@
+use crate::*;
 //@ upstream: libtransmission/mime-types.h
 //| // This file was generated with libtransmission/mime-types.js
 //| // DO NOT EDIT MANUALLY

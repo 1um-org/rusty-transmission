@@ -96,3 +96,5 @@ DEV serializer.008 | crates/libtransmission/src/serializer.rs | 1471 | replaced-
 DEV serializer.009 | crates/libtransmission/src/serializer.rs | 1488 | replaced-library | libtransmission/serializer.cc:369 | small::vector::assign(first, last) replaced by collecting the iterator into a Vec
 DEV serializer.010 | crates/libtransmission/src/serializer.rs | 1506 | replaced-library | libtransmission/serializer.cc:379 | small::vector::assign(n, value) replaced by vec![value; n]
 DEV serializer.011 | crates/libtransmission/src/serializer.rs | 1515 | replaced-library | libtransmission/serializer.cc:383 | small::max_size_vector<tr_preferred_transport, N> replaced by Vec (maximum not enforced)
+DEV tr_popcount.001 | crates/libtransmission/src/tr_popcount.rs | 76 | compile | libtransmission/tr-popcount.h:49 | std::popcount(x) written as shim::CInt::count_ones(x) because the CInt trait is not in scope for method syntax after `use crate::*;`
+DEV tr_popcount.002 | crates/libtransmission/src/tr_popcount.rs | 55 | compile | libtransmission/tr-popcount.h:36 | trait bound removed from the type alias tr_popcnt__unsigned_T<T> (type_alias_bounds warning fails clippy -D warnings)

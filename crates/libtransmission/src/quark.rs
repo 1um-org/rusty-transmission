@@ -1,3 +1,4 @@
+use crate::*;
 //@ upstream: libtransmission/quark.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -41,1431 +42,1431 @@ pub type tr_quark = usize;
 //| {
 // [no-equivalent: anonymous enum; enumerators are module-level consts]
 //|     TR_KEY_NONE, /* represented as an empty string */
-pub const TR_KEY_NONE: i32 = 0;
+pub const TR_KEY_NONE: tr_quark = 0;
 //|     TR_KEY_active_torrent_count_camel_APICOMPAT,
-pub const TR_KEY_active_torrent_count_camel_APICOMPAT: i32 = TR_KEY_NONE + 1;
+pub const TR_KEY_active_torrent_count_camel_APICOMPAT: tr_quark = TR_KEY_NONE + 1;
 //|     TR_KEY_active_torrent_count, /* rpc */
-pub const TR_KEY_active_torrent_count: i32 = TR_KEY_active_torrent_count_camel_APICOMPAT + 1;
+pub const TR_KEY_active_torrent_count: tr_quark = TR_KEY_active_torrent_count_camel_APICOMPAT + 1;
 //|     TR_KEY_activity_date_kebab_APICOMPAT,
-pub const TR_KEY_activity_date_kebab_APICOMPAT: i32 = TR_KEY_active_torrent_count + 1;
+pub const TR_KEY_activity_date_kebab_APICOMPAT: tr_quark = TR_KEY_active_torrent_count + 1;
 //|     TR_KEY_activity_date_camel_APICOMPAT,
-pub const TR_KEY_activity_date_camel_APICOMPAT: i32 = TR_KEY_activity_date_kebab_APICOMPAT + 1;
+pub const TR_KEY_activity_date_camel_APICOMPAT: tr_quark = TR_KEY_activity_date_kebab_APICOMPAT + 1;
 //|     TR_KEY_activity_date, /* rpc, resume file */
-pub const TR_KEY_activity_date: i32 = TR_KEY_activity_date_camel_APICOMPAT + 1;
+pub const TR_KEY_activity_date: tr_quark = TR_KEY_activity_date_camel_APICOMPAT + 1;
 //|     TR_KEY_added, /* pex */
-pub const TR_KEY_added: i32 = TR_KEY_activity_date + 1;
+pub const TR_KEY_added: tr_quark = TR_KEY_activity_date + 1;
 //|     TR_KEY_added_date_kebab_APICOMPAT,
-pub const TR_KEY_added_date_kebab_APICOMPAT: i32 = TR_KEY_added + 1;
+pub const TR_KEY_added_date_kebab_APICOMPAT: tr_quark = TR_KEY_added + 1;
 //|     TR_KEY_added_f, /* pex */
-pub const TR_KEY_added_f: i32 = TR_KEY_added_date_kebab_APICOMPAT + 1;
+pub const TR_KEY_added_f: tr_quark = TR_KEY_added_date_kebab_APICOMPAT + 1;
 //|     TR_KEY_added6, /* pex */
-pub const TR_KEY_added6: i32 = TR_KEY_added_f + 1;
+pub const TR_KEY_added6: tr_quark = TR_KEY_added_f + 1;
 //|     TR_KEY_added6_f, /* pex */
-pub const TR_KEY_added6_f: i32 = TR_KEY_added6 + 1;
+pub const TR_KEY_added6_f: tr_quark = TR_KEY_added6 + 1;
 //|     TR_KEY_added_date_camel_APICOMPAT,
-pub const TR_KEY_added_date_camel_APICOMPAT: i32 = TR_KEY_added6_f + 1;
+pub const TR_KEY_added_date_camel_APICOMPAT: tr_quark = TR_KEY_added6_f + 1;
 //|     TR_KEY_added_date, /* rpc, resume file */
-pub const TR_KEY_added_date: i32 = TR_KEY_added_date_camel_APICOMPAT + 1;
+pub const TR_KEY_added_date: tr_quark = TR_KEY_added_date_camel_APICOMPAT + 1;
 //|     TR_KEY_address, /* rpc */
-pub const TR_KEY_address: i32 = TR_KEY_added_date + 1;
+pub const TR_KEY_address: tr_quark = TR_KEY_added_date + 1;
 //|     TR_KEY_alt_speed_down_kebab_APICOMPAT,
-pub const TR_KEY_alt_speed_down_kebab_APICOMPAT: i32 = TR_KEY_address + 1;
+pub const TR_KEY_alt_speed_down_kebab_APICOMPAT: tr_quark = TR_KEY_address + 1;
 //|     TR_KEY_alt_speed_enabled_kebab_APICOMPAT,
-pub const TR_KEY_alt_speed_enabled_kebab_APICOMPAT: i32 = TR_KEY_alt_speed_down_kebab_APICOMPAT + 1;
+pub const TR_KEY_alt_speed_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_alt_speed_down_kebab_APICOMPAT + 1;
 //|     TR_KEY_alt_speed_time_begin_kebab_APICOMPAT,
-pub const TR_KEY_alt_speed_time_begin_kebab_APICOMPAT: i32 = TR_KEY_alt_speed_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_alt_speed_time_begin_kebab_APICOMPAT: tr_quark = TR_KEY_alt_speed_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_alt_speed_time_day_kebab_APICOMPAT,
-pub const TR_KEY_alt_speed_time_day_kebab_APICOMPAT: i32 = TR_KEY_alt_speed_time_begin_kebab_APICOMPAT + 1;
+pub const TR_KEY_alt_speed_time_day_kebab_APICOMPAT: tr_quark = TR_KEY_alt_speed_time_begin_kebab_APICOMPAT + 1;
 //|     TR_KEY_alt_speed_time_enabled_kebab_APICOMPAT,
-pub const TR_KEY_alt_speed_time_enabled_kebab_APICOMPAT: i32 = TR_KEY_alt_speed_time_day_kebab_APICOMPAT + 1;
+pub const TR_KEY_alt_speed_time_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_alt_speed_time_day_kebab_APICOMPAT + 1;
 //|     TR_KEY_alt_speed_time_end_kebab_APICOMPAT,
-pub const TR_KEY_alt_speed_time_end_kebab_APICOMPAT: i32 = TR_KEY_alt_speed_time_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_alt_speed_time_end_kebab_APICOMPAT: tr_quark = TR_KEY_alt_speed_time_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_alt_speed_up_kebab_APICOMPAT,
-pub const TR_KEY_alt_speed_up_kebab_APICOMPAT: i32 = TR_KEY_alt_speed_time_end_kebab_APICOMPAT + 1;
+pub const TR_KEY_alt_speed_up_kebab_APICOMPAT: tr_quark = TR_KEY_alt_speed_time_end_kebab_APICOMPAT + 1;
 //|     TR_KEY_alt_speed_down, /* rpc, settings */
-pub const TR_KEY_alt_speed_down: i32 = TR_KEY_alt_speed_up_kebab_APICOMPAT + 1;
+pub const TR_KEY_alt_speed_down: tr_quark = TR_KEY_alt_speed_up_kebab_APICOMPAT + 1;
 //|     TR_KEY_alt_speed_enabled, /* rpc, settings */
-pub const TR_KEY_alt_speed_enabled: i32 = TR_KEY_alt_speed_down + 1;
+pub const TR_KEY_alt_speed_enabled: tr_quark = TR_KEY_alt_speed_down + 1;
 //|     TR_KEY_alt_speed_time_begin, /* rpc, settings */
-pub const TR_KEY_alt_speed_time_begin: i32 = TR_KEY_alt_speed_enabled + 1;
+pub const TR_KEY_alt_speed_time_begin: tr_quark = TR_KEY_alt_speed_enabled + 1;
 //|     TR_KEY_alt_speed_time_day, /* rpc, settings */
-pub const TR_KEY_alt_speed_time_day: i32 = TR_KEY_alt_speed_time_begin + 1;
+pub const TR_KEY_alt_speed_time_day: tr_quark = TR_KEY_alt_speed_time_begin + 1;
 //|     TR_KEY_alt_speed_time_enabled, /* rpc, settings */
-pub const TR_KEY_alt_speed_time_enabled: i32 = TR_KEY_alt_speed_time_day + 1;
+pub const TR_KEY_alt_speed_time_enabled: tr_quark = TR_KEY_alt_speed_time_day + 1;
 //|     TR_KEY_alt_speed_time_end, /* rpc, settings */
-pub const TR_KEY_alt_speed_time_end: i32 = TR_KEY_alt_speed_time_enabled + 1;
+pub const TR_KEY_alt_speed_time_end: tr_quark = TR_KEY_alt_speed_time_enabled + 1;
 //|     TR_KEY_alt_speed_up, /* rpc, settings */
-pub const TR_KEY_alt_speed_up: i32 = TR_KEY_alt_speed_time_end + 1;
+pub const TR_KEY_alt_speed_up: tr_quark = TR_KEY_alt_speed_time_end + 1;
 //|     TR_KEY_announce, /* metainfo */
-pub const TR_KEY_announce: i32 = TR_KEY_alt_speed_up + 1;
+pub const TR_KEY_announce: tr_quark = TR_KEY_alt_speed_up + 1;
 //|     TR_KEY_announce_ip_kebab_APICOMPAT, /* settings (legacy) */
-pub const TR_KEY_announce_ip_kebab_APICOMPAT: i32 = TR_KEY_announce + 1;
+pub const TR_KEY_announce_ip_kebab_APICOMPAT: tr_quark = TR_KEY_announce + 1;
 //|     TR_KEY_announce_ip_enabled_kebab_APICOMPAT, /* settings (legacy) */
-pub const TR_KEY_announce_ip_enabled_kebab_APICOMPAT: i32 = TR_KEY_announce_ip_kebab_APICOMPAT + 1;
+pub const TR_KEY_announce_ip_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_announce_ip_kebab_APICOMPAT + 1;
 //|     TR_KEY_announce_list, /* metainfo */
-pub const TR_KEY_announce_list: i32 = TR_KEY_announce_ip_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_announce_list: tr_quark = TR_KEY_announce_ip_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_announce_state_camel_APICOMPAT,
-pub const TR_KEY_announce_state_camel_APICOMPAT: i32 = TR_KEY_announce_list + 1;
+pub const TR_KEY_announce_state_camel_APICOMPAT: tr_quark = TR_KEY_announce_list + 1;
 //|     TR_KEY_announce_ip, /* settings */
-pub const TR_KEY_announce_ip: i32 = TR_KEY_announce_state_camel_APICOMPAT + 1;
+pub const TR_KEY_announce_ip: tr_quark = TR_KEY_announce_state_camel_APICOMPAT + 1;
 //|     TR_KEY_announce_ip_enabled, /* settings */
-pub const TR_KEY_announce_ip_enabled: i32 = TR_KEY_announce_ip + 1;
+pub const TR_KEY_announce_ip_enabled: tr_quark = TR_KEY_announce_ip + 1;
 //|     TR_KEY_announce_state, /* rpc */
-pub const TR_KEY_announce_state: i32 = TR_KEY_announce_ip_enabled + 1;
+pub const TR_KEY_announce_state: tr_quark = TR_KEY_announce_ip_enabled + 1;
 //|     TR_KEY_anti_brute_force_enabled_kebab_APICOMPAT,
-pub const TR_KEY_anti_brute_force_enabled_kebab_APICOMPAT: i32 = TR_KEY_announce_state + 1;
+pub const TR_KEY_anti_brute_force_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_announce_state + 1;
 //|     TR_KEY_anti_brute_force_threshold_kebab_APICOMPAT,
-pub const TR_KEY_anti_brute_force_threshold_kebab_APICOMPAT: i32 = TR_KEY_anti_brute_force_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_anti_brute_force_threshold_kebab_APICOMPAT: tr_quark = TR_KEY_anti_brute_force_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_anti_brute_force_enabled, /* rpc, settings */
-pub const TR_KEY_anti_brute_force_enabled: i32 = TR_KEY_anti_brute_force_threshold_kebab_APICOMPAT + 1;
+pub const TR_KEY_anti_brute_force_enabled: tr_quark = TR_KEY_anti_brute_force_threshold_kebab_APICOMPAT + 1;
 //|     TR_KEY_anti_brute_force_threshold, /* rpc, settings */
-pub const TR_KEY_anti_brute_force_threshold: i32 = TR_KEY_anti_brute_force_enabled + 1;
+pub const TR_KEY_anti_brute_force_threshold: tr_quark = TR_KEY_anti_brute_force_enabled + 1;
 //|     TR_KEY_arguments, /* rpc */
-pub const TR_KEY_arguments: i32 = TR_KEY_anti_brute_force_threshold + 1;
+pub const TR_KEY_arguments: tr_quark = TR_KEY_anti_brute_force_threshold + 1;
 //|     TR_KEY_availability, // rpc
-pub const TR_KEY_availability: i32 = TR_KEY_arguments + 1;
+pub const TR_KEY_availability: tr_quark = TR_KEY_arguments + 1;
 //|     TR_KEY_bandwidth_priority_kebab_APICOMPAT,
-pub const TR_KEY_bandwidth_priority_kebab_APICOMPAT: i32 = TR_KEY_availability + 1;
+pub const TR_KEY_bandwidth_priority_kebab_APICOMPAT: tr_quark = TR_KEY_availability + 1;
 //|     TR_KEY_bandwidth_priority_camel_APICOMPAT,
-pub const TR_KEY_bandwidth_priority_camel_APICOMPAT: i32 = TR_KEY_bandwidth_priority_kebab_APICOMPAT + 1;
+pub const TR_KEY_bandwidth_priority_camel_APICOMPAT: tr_quark = TR_KEY_bandwidth_priority_kebab_APICOMPAT + 1;
 //|     TR_KEY_bandwidth_priority,
-pub const TR_KEY_bandwidth_priority: i32 = TR_KEY_bandwidth_priority_camel_APICOMPAT + 1;
+pub const TR_KEY_bandwidth_priority: tr_quark = TR_KEY_bandwidth_priority_camel_APICOMPAT + 1;
 //|     TR_KEY_begin_piece,
-pub const TR_KEY_begin_piece: i32 = TR_KEY_bandwidth_priority + 1;
+pub const TR_KEY_begin_piece: tr_quark = TR_KEY_bandwidth_priority + 1;
 //|     TR_KEY_bind_address_ipv4_kebab_APICOMPAT,
-pub const TR_KEY_bind_address_ipv4_kebab_APICOMPAT: i32 = TR_KEY_begin_piece + 1;
+pub const TR_KEY_bind_address_ipv4_kebab_APICOMPAT: tr_quark = TR_KEY_begin_piece + 1;
 //|     TR_KEY_bind_address_ipv6_kebab_APICOMPAT,
-pub const TR_KEY_bind_address_ipv6_kebab_APICOMPAT: i32 = TR_KEY_bind_address_ipv4_kebab_APICOMPAT + 1;
+pub const TR_KEY_bind_address_ipv6_kebab_APICOMPAT: tr_quark = TR_KEY_bind_address_ipv4_kebab_APICOMPAT + 1;
 //|     TR_KEY_bind_address_ipv4,
-pub const TR_KEY_bind_address_ipv4: i32 = TR_KEY_bind_address_ipv6_kebab_APICOMPAT + 1;
+pub const TR_KEY_bind_address_ipv4: tr_quark = TR_KEY_bind_address_ipv6_kebab_APICOMPAT + 1;
 //|     TR_KEY_bind_address_ipv6,
-pub const TR_KEY_bind_address_ipv6: i32 = TR_KEY_bind_address_ipv4 + 1;
+pub const TR_KEY_bind_address_ipv6: tr_quark = TR_KEY_bind_address_ipv4 + 1;
 //|     TR_KEY_bitfield,
-pub const TR_KEY_bitfield: i32 = TR_KEY_bind_address_ipv6 + 1;
+pub const TR_KEY_bitfield: tr_quark = TR_KEY_bind_address_ipv6 + 1;
 //|     TR_KEY_blocklist_date_kebab_APICOMPAT,
-pub const TR_KEY_blocklist_date_kebab_APICOMPAT: i32 = TR_KEY_bitfield + 1;
+pub const TR_KEY_blocklist_date_kebab_APICOMPAT: tr_quark = TR_KEY_bitfield + 1;
 //|     TR_KEY_blocklist_enabled_kebab_APICOMPAT,
-pub const TR_KEY_blocklist_enabled_kebab_APICOMPAT: i32 = TR_KEY_blocklist_date_kebab_APICOMPAT + 1;
+pub const TR_KEY_blocklist_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_blocklist_date_kebab_APICOMPAT + 1;
 //|     TR_KEY_blocklist_size_kebab_APICOMPAT,
-pub const TR_KEY_blocklist_size_kebab_APICOMPAT: i32 = TR_KEY_blocklist_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_blocklist_size_kebab_APICOMPAT: tr_quark = TR_KEY_blocklist_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_blocklist_update_kebab_APICOMPAT,
-pub const TR_KEY_blocklist_update_kebab_APICOMPAT: i32 = TR_KEY_blocklist_size_kebab_APICOMPAT + 1;
+pub const TR_KEY_blocklist_update_kebab_APICOMPAT: tr_quark = TR_KEY_blocklist_size_kebab_APICOMPAT + 1;
 //|     TR_KEY_blocklist_updates_enabled_kebab_APICOMPAT,
-pub const TR_KEY_blocklist_updates_enabled_kebab_APICOMPAT: i32 = TR_KEY_blocklist_update_kebab_APICOMPAT + 1;
+pub const TR_KEY_blocklist_updates_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_blocklist_update_kebab_APICOMPAT + 1;
 //|     TR_KEY_blocklist_url_kebab_APICOMPAT,
-pub const TR_KEY_blocklist_url_kebab_APICOMPAT: i32 = TR_KEY_blocklist_updates_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_blocklist_url_kebab_APICOMPAT: tr_quark = TR_KEY_blocklist_updates_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_blocklist_date,
-pub const TR_KEY_blocklist_date: i32 = TR_KEY_blocklist_url_kebab_APICOMPAT + 1;
+pub const TR_KEY_blocklist_date: tr_quark = TR_KEY_blocklist_url_kebab_APICOMPAT + 1;
 //|     TR_KEY_blocklist_enabled,
-pub const TR_KEY_blocklist_enabled: i32 = TR_KEY_blocklist_date + 1;
+pub const TR_KEY_blocklist_enabled: tr_quark = TR_KEY_blocklist_date + 1;
 //|     TR_KEY_blocklist_size,
-pub const TR_KEY_blocklist_size: i32 = TR_KEY_blocklist_enabled + 1;
+pub const TR_KEY_blocklist_size: tr_quark = TR_KEY_blocklist_enabled + 1;
 //|     TR_KEY_blocklist_update,
-pub const TR_KEY_blocklist_update: i32 = TR_KEY_blocklist_size + 1;
+pub const TR_KEY_blocklist_update: tr_quark = TR_KEY_blocklist_size + 1;
 //|     TR_KEY_blocklist_updates_enabled,
-pub const TR_KEY_blocklist_updates_enabled: i32 = TR_KEY_blocklist_update + 1;
+pub const TR_KEY_blocklist_updates_enabled: tr_quark = TR_KEY_blocklist_update + 1;
 //|     TR_KEY_blocklist_url,
-pub const TR_KEY_blocklist_url: i32 = TR_KEY_blocklist_updates_enabled + 1;
+pub const TR_KEY_blocklist_url: tr_quark = TR_KEY_blocklist_updates_enabled + 1;
 //|     TR_KEY_blocks,
-pub const TR_KEY_blocks: i32 = TR_KEY_blocklist_url + 1;
+pub const TR_KEY_blocks: tr_quark = TR_KEY_blocklist_url + 1;
 //|     TR_KEY_bytes_completed_camel_APICOMPAT,
-pub const TR_KEY_bytes_completed_camel_APICOMPAT: i32 = TR_KEY_blocks + 1;
+pub const TR_KEY_bytes_completed_camel_APICOMPAT: tr_quark = TR_KEY_blocks + 1;
 //|     TR_KEY_bytes_completed,
-pub const TR_KEY_bytes_completed: i32 = TR_KEY_bytes_completed_camel_APICOMPAT + 1;
+pub const TR_KEY_bytes_completed: tr_quark = TR_KEY_bytes_completed_camel_APICOMPAT + 1;
 //|     TR_KEY_bytes_to_client,
-pub const TR_KEY_bytes_to_client: i32 = TR_KEY_bytes_completed + 1;
+pub const TR_KEY_bytes_to_client: tr_quark = TR_KEY_bytes_completed + 1;
 //|     TR_KEY_bytes_to_peer,
-pub const TR_KEY_bytes_to_peer: i32 = TR_KEY_bytes_to_client + 1;
+pub const TR_KEY_bytes_to_peer: tr_quark = TR_KEY_bytes_to_client + 1;
 //|     TR_KEY_cache_size_mb_kebab_APICOMPAT,
-pub const TR_KEY_cache_size_mb_kebab_APICOMPAT: i32 = TR_KEY_bytes_to_peer + 1;
+pub const TR_KEY_cache_size_mb_kebab_APICOMPAT: tr_quark = TR_KEY_bytes_to_peer + 1;
 //|     TR_KEY_cache_size_mib,
-pub const TR_KEY_cache_size_mib: i32 = TR_KEY_cache_size_mb_kebab_APICOMPAT + 1;
+pub const TR_KEY_cache_size_mib: tr_quark = TR_KEY_cache_size_mb_kebab_APICOMPAT + 1;
 //|     TR_KEY_client_is_choked_camel_APICOMPAT,
-pub const TR_KEY_client_is_choked_camel_APICOMPAT: i32 = TR_KEY_cache_size_mib + 1;
+pub const TR_KEY_client_is_choked_camel_APICOMPAT: tr_quark = TR_KEY_cache_size_mib + 1;
 //|     TR_KEY_client_is_interested_camel_APICOMPAT,
-pub const TR_KEY_client_is_interested_camel_APICOMPAT: i32 = TR_KEY_client_is_choked_camel_APICOMPAT + 1;
+pub const TR_KEY_client_is_interested_camel_APICOMPAT: tr_quark = TR_KEY_client_is_choked_camel_APICOMPAT + 1;
 //|     TR_KEY_client_name_camel_APICOMPAT,
-pub const TR_KEY_client_name_camel_APICOMPAT: i32 = TR_KEY_client_is_interested_camel_APICOMPAT + 1;
+pub const TR_KEY_client_name_camel_APICOMPAT: tr_quark = TR_KEY_client_is_interested_camel_APICOMPAT + 1;
 //|     TR_KEY_client_is_choked,
-pub const TR_KEY_client_is_choked: i32 = TR_KEY_client_name_camel_APICOMPAT + 1;
+pub const TR_KEY_client_is_choked: tr_quark = TR_KEY_client_name_camel_APICOMPAT + 1;
 //|     TR_KEY_client_is_interested,
-pub const TR_KEY_client_is_interested: i32 = TR_KEY_client_is_choked + 1;
+pub const TR_KEY_client_is_interested: tr_quark = TR_KEY_client_is_choked + 1;
 //|     TR_KEY_client_name,
-pub const TR_KEY_client_name: i32 = TR_KEY_client_is_interested + 1;
+pub const TR_KEY_client_name: tr_quark = TR_KEY_client_is_interested + 1;
 //|     TR_KEY_code,
-pub const TR_KEY_code: i32 = TR_KEY_client_name + 1;
+pub const TR_KEY_code: tr_quark = TR_KEY_client_name + 1;
 //|     TR_KEY_comment,
-pub const TR_KEY_comment: i32 = TR_KEY_code + 1;
+pub const TR_KEY_comment: tr_quark = TR_KEY_code + 1;
 //|     TR_KEY_compact_view_kebab_APICOMPAT,
-pub const TR_KEY_compact_view_kebab_APICOMPAT: i32 = TR_KEY_comment + 1;
+pub const TR_KEY_compact_view_kebab_APICOMPAT: tr_quark = TR_KEY_comment + 1;
 //|     TR_KEY_compact_view,
-pub const TR_KEY_compact_view: i32 = TR_KEY_compact_view_kebab_APICOMPAT + 1;
+pub const TR_KEY_compact_view: tr_quark = TR_KEY_compact_view_kebab_APICOMPAT + 1;
 //|     TR_KEY_complete,
-pub const TR_KEY_complete: i32 = TR_KEY_compact_view + 1;
+pub const TR_KEY_complete: tr_quark = TR_KEY_compact_view + 1;
 //|     TR_KEY_config_dir_kebab_APICOMPAT,
-pub const TR_KEY_config_dir_kebab_APICOMPAT: i32 = TR_KEY_complete + 1;
+pub const TR_KEY_config_dir_kebab_APICOMPAT: tr_quark = TR_KEY_complete + 1;
 //|     TR_KEY_config_dir,
-pub const TR_KEY_config_dir: i32 = TR_KEY_config_dir_kebab_APICOMPAT + 1;
+pub const TR_KEY_config_dir: tr_quark = TR_KEY_config_dir_kebab_APICOMPAT + 1;
 //|     TR_KEY_cookies,
-pub const TR_KEY_cookies: i32 = TR_KEY_config_dir + 1;
+pub const TR_KEY_cookies: tr_quark = TR_KEY_config_dir + 1;
 //|     TR_KEY_corrupt,
-pub const TR_KEY_corrupt: i32 = TR_KEY_cookies + 1;
+pub const TR_KEY_corrupt: tr_quark = TR_KEY_cookies + 1;
 //|     TR_KEY_corrupt_ever_camel_APICOMPAT,
-pub const TR_KEY_corrupt_ever_camel_APICOMPAT: i32 = TR_KEY_corrupt + 1;
+pub const TR_KEY_corrupt_ever_camel_APICOMPAT: tr_quark = TR_KEY_corrupt + 1;
 //|     TR_KEY_corrupt_ever,
-pub const TR_KEY_corrupt_ever: i32 = TR_KEY_corrupt_ever_camel_APICOMPAT + 1;
+pub const TR_KEY_corrupt_ever: tr_quark = TR_KEY_corrupt_ever_camel_APICOMPAT + 1;
 //|     TR_KEY_created_by,
-pub const TR_KEY_created_by: i32 = TR_KEY_corrupt_ever + 1;
+pub const TR_KEY_created_by: tr_quark = TR_KEY_corrupt_ever + 1;
 //|     TR_KEY_creation_date,
-pub const TR_KEY_creation_date: i32 = TR_KEY_created_by + 1;
+pub const TR_KEY_creation_date: tr_quark = TR_KEY_created_by + 1;
 //|     TR_KEY_creator,
-pub const TR_KEY_creator: i32 = TR_KEY_creation_date + 1;
+pub const TR_KEY_creator: tr_quark = TR_KEY_creation_date + 1;
 //|     TR_KEY_cumulative_stats_kebab_APICOMPAT,
-pub const TR_KEY_cumulative_stats_kebab_APICOMPAT: i32 = TR_KEY_creator + 1;
+pub const TR_KEY_cumulative_stats_kebab_APICOMPAT: tr_quark = TR_KEY_creator + 1;
 //|     TR_KEY_cumulative_stats,
-pub const TR_KEY_cumulative_stats: i32 = TR_KEY_cumulative_stats_kebab_APICOMPAT + 1;
+pub const TR_KEY_cumulative_stats: tr_quark = TR_KEY_cumulative_stats_kebab_APICOMPAT + 1;
 //|     TR_KEY_current_stats_kebab_APICOMPAT,
-pub const TR_KEY_current_stats_kebab_APICOMPAT: i32 = TR_KEY_cumulative_stats + 1;
+pub const TR_KEY_current_stats_kebab_APICOMPAT: tr_quark = TR_KEY_cumulative_stats + 1;
 //|     TR_KEY_current_stats,
-pub const TR_KEY_current_stats: i32 = TR_KEY_current_stats_kebab_APICOMPAT + 1;
+pub const TR_KEY_current_stats: tr_quark = TR_KEY_current_stats_kebab_APICOMPAT + 1;
 //|     TR_KEY_data,
-pub const TR_KEY_data: i32 = TR_KEY_current_stats + 1;
+pub const TR_KEY_data: tr_quark = TR_KEY_current_stats + 1;
 //|     TR_KEY_date_created_camel_APICOMPAT,
-pub const TR_KEY_date_created_camel_APICOMPAT: i32 = TR_KEY_data + 1;
+pub const TR_KEY_date_created_camel_APICOMPAT: tr_quark = TR_KEY_data + 1;
 //|     TR_KEY_date_created,
-pub const TR_KEY_date_created: i32 = TR_KEY_date_created_camel_APICOMPAT + 1;
+pub const TR_KEY_date_created: tr_quark = TR_KEY_date_created_camel_APICOMPAT + 1;
 //|     TR_KEY_default_trackers_kebab_APICOMPAT,
-pub const TR_KEY_default_trackers_kebab_APICOMPAT: i32 = TR_KEY_date_created + 1;
+pub const TR_KEY_default_trackers_kebab_APICOMPAT: tr_quark = TR_KEY_date_created + 1;
 //|     TR_KEY_default_trackers,
-pub const TR_KEY_default_trackers: i32 = TR_KEY_default_trackers_kebab_APICOMPAT + 1;
+pub const TR_KEY_default_trackers: tr_quark = TR_KEY_default_trackers_kebab_APICOMPAT + 1;
 //|     TR_KEY_delete_local_data_kebab_APICOMPAT,
-pub const TR_KEY_delete_local_data_kebab_APICOMPAT: i32 = TR_KEY_default_trackers + 1;
+pub const TR_KEY_delete_local_data_kebab_APICOMPAT: tr_quark = TR_KEY_default_trackers + 1;
 //|     TR_KEY_delete_local_data,
-pub const TR_KEY_delete_local_data: i32 = TR_KEY_delete_local_data_kebab_APICOMPAT + 1;
+pub const TR_KEY_delete_local_data: tr_quark = TR_KEY_delete_local_data_kebab_APICOMPAT + 1;
 //|     TR_KEY_desired_available_camel_APICOMPAT,
-pub const TR_KEY_desired_available_camel_APICOMPAT: i32 = TR_KEY_delete_local_data + 1;
+pub const TR_KEY_desired_available_camel_APICOMPAT: tr_quark = TR_KEY_delete_local_data + 1;
 //|     TR_KEY_desired_available,
-pub const TR_KEY_desired_available: i32 = TR_KEY_desired_available_camel_APICOMPAT + 1;
+pub const TR_KEY_desired_available: tr_quark = TR_KEY_desired_available_camel_APICOMPAT + 1;
 //|     TR_KEY_destination,
-pub const TR_KEY_destination: i32 = TR_KEY_desired_available + 1;
+pub const TR_KEY_destination: tr_quark = TR_KEY_desired_available + 1;
 //|     TR_KEY_details_window_height_kebab_APICOMPAT,
-pub const TR_KEY_details_window_height_kebab_APICOMPAT: i32 = TR_KEY_destination + 1;
+pub const TR_KEY_details_window_height_kebab_APICOMPAT: tr_quark = TR_KEY_destination + 1;
 //|     TR_KEY_details_window_width_kebab_APICOMPAT,
-pub const TR_KEY_details_window_width_kebab_APICOMPAT: i32 = TR_KEY_details_window_height_kebab_APICOMPAT + 1;
+pub const TR_KEY_details_window_width_kebab_APICOMPAT: tr_quark = TR_KEY_details_window_height_kebab_APICOMPAT + 1;
 //|     TR_KEY_details_window_height,
-pub const TR_KEY_details_window_height: i32 = TR_KEY_details_window_width_kebab_APICOMPAT + 1;
+pub const TR_KEY_details_window_height: tr_quark = TR_KEY_details_window_width_kebab_APICOMPAT + 1;
 //|     TR_KEY_details_window_width,
-pub const TR_KEY_details_window_width: i32 = TR_KEY_details_window_height + 1;
+pub const TR_KEY_details_window_width: tr_quark = TR_KEY_details_window_height + 1;
 //|     TR_KEY_dht_enabled_kebab_APICOMPAT,
-pub const TR_KEY_dht_enabled_kebab_APICOMPAT: i32 = TR_KEY_details_window_width + 1;
+pub const TR_KEY_dht_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_details_window_width + 1;
 //|     TR_KEY_dht_enabled,
-pub const TR_KEY_dht_enabled: i32 = TR_KEY_dht_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_dht_enabled: tr_quark = TR_KEY_dht_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_dnd,
-pub const TR_KEY_dnd: i32 = TR_KEY_dht_enabled + 1;
+pub const TR_KEY_dnd: tr_quark = TR_KEY_dht_enabled + 1;
 //|     TR_KEY_done_date_kebab_APICOMPAT,
-pub const TR_KEY_done_date_kebab_APICOMPAT: i32 = TR_KEY_dnd + 1;
+pub const TR_KEY_done_date_kebab_APICOMPAT: tr_quark = TR_KEY_dnd + 1;
 //|     TR_KEY_done_date_camel_APICOMPAT,
-pub const TR_KEY_done_date_camel_APICOMPAT: i32 = TR_KEY_done_date_kebab_APICOMPAT + 1;
+pub const TR_KEY_done_date_camel_APICOMPAT: tr_quark = TR_KEY_done_date_kebab_APICOMPAT + 1;
 //|     TR_KEY_done_date,
-pub const TR_KEY_done_date: i32 = TR_KEY_done_date_camel_APICOMPAT + 1;
+pub const TR_KEY_done_date: tr_quark = TR_KEY_done_date_camel_APICOMPAT + 1;
 //|     TR_KEY_download_dir_kebab_APICOMPAT,
-pub const TR_KEY_download_dir_kebab_APICOMPAT: i32 = TR_KEY_done_date + 1;
+pub const TR_KEY_download_dir_kebab_APICOMPAT: tr_quark = TR_KEY_done_date + 1;
 //|     TR_KEY_download_dir_free_space_kebab_APICOMPAT,
-pub const TR_KEY_download_dir_free_space_kebab_APICOMPAT: i32 = TR_KEY_download_dir_kebab_APICOMPAT + 1;
+pub const TR_KEY_download_dir_free_space_kebab_APICOMPAT: tr_quark = TR_KEY_download_dir_kebab_APICOMPAT + 1;
 //|     TR_KEY_download_queue_enabled_kebab_APICOMPAT,
-pub const TR_KEY_download_queue_enabled_kebab_APICOMPAT: i32 = TR_KEY_download_dir_free_space_kebab_APICOMPAT + 1;
+pub const TR_KEY_download_queue_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_download_dir_free_space_kebab_APICOMPAT + 1;
 //|     TR_KEY_download_queue_size_kebab_APICOMPAT,
-pub const TR_KEY_download_queue_size_kebab_APICOMPAT: i32 = TR_KEY_download_queue_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_download_queue_size_kebab_APICOMPAT: tr_quark = TR_KEY_download_queue_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_download_count_camel_APICOMPAT,
-pub const TR_KEY_download_count_camel_APICOMPAT: i32 = TR_KEY_download_queue_size_kebab_APICOMPAT + 1;
+pub const TR_KEY_download_count_camel_APICOMPAT: tr_quark = TR_KEY_download_queue_size_kebab_APICOMPAT + 1;
 //|     TR_KEY_download_dir_camel_APICOMPAT,
-pub const TR_KEY_download_dir_camel_APICOMPAT: i32 = TR_KEY_download_count_camel_APICOMPAT + 1;
+pub const TR_KEY_download_dir_camel_APICOMPAT: tr_quark = TR_KEY_download_count_camel_APICOMPAT + 1;
 //|     TR_KEY_download_limit_camel_APICOMPAT,
-pub const TR_KEY_download_limit_camel_APICOMPAT: i32 = TR_KEY_download_dir_camel_APICOMPAT + 1;
+pub const TR_KEY_download_limit_camel_APICOMPAT: tr_quark = TR_KEY_download_dir_camel_APICOMPAT + 1;
 //|     TR_KEY_download_limited_camel_APICOMPAT,
-pub const TR_KEY_download_limited_camel_APICOMPAT: i32 = TR_KEY_download_limit_camel_APICOMPAT + 1;
+pub const TR_KEY_download_limited_camel_APICOMPAT: tr_quark = TR_KEY_download_limit_camel_APICOMPAT + 1;
 //|     TR_KEY_download_speed_camel_APICOMPAT,
-pub const TR_KEY_download_speed_camel_APICOMPAT: i32 = TR_KEY_download_limited_camel_APICOMPAT + 1;
+pub const TR_KEY_download_speed_camel_APICOMPAT: tr_quark = TR_KEY_download_limited_camel_APICOMPAT + 1;
 //|     TR_KEY_download_count,
-pub const TR_KEY_download_count: i32 = TR_KEY_download_speed_camel_APICOMPAT + 1;
+pub const TR_KEY_download_count: tr_quark = TR_KEY_download_speed_camel_APICOMPAT + 1;
 //|     TR_KEY_download_dir,
-pub const TR_KEY_download_dir: i32 = TR_KEY_download_count + 1;
+pub const TR_KEY_download_dir: tr_quark = TR_KEY_download_count + 1;
 //|     TR_KEY_download_dir_free_space,
-pub const TR_KEY_download_dir_free_space: i32 = TR_KEY_download_dir + 1;
+pub const TR_KEY_download_dir_free_space: tr_quark = TR_KEY_download_dir + 1;
 //|     TR_KEY_download_limit,
-pub const TR_KEY_download_limit: i32 = TR_KEY_download_dir_free_space + 1;
+pub const TR_KEY_download_limit: tr_quark = TR_KEY_download_dir_free_space + 1;
 //|     TR_KEY_download_limited,
-pub const TR_KEY_download_limited: i32 = TR_KEY_download_limit + 1;
+pub const TR_KEY_download_limited: tr_quark = TR_KEY_download_limit + 1;
 //|     TR_KEY_download_queue_enabled,
-pub const TR_KEY_download_queue_enabled: i32 = TR_KEY_download_limited + 1;
+pub const TR_KEY_download_queue_enabled: tr_quark = TR_KEY_download_limited + 1;
 //|     TR_KEY_download_queue_size,
-pub const TR_KEY_download_queue_size: i32 = TR_KEY_download_queue_enabled + 1;
+pub const TR_KEY_download_queue_size: tr_quark = TR_KEY_download_queue_enabled + 1;
 //|     TR_KEY_download_speed,
-pub const TR_KEY_download_speed: i32 = TR_KEY_download_queue_size + 1;
+pub const TR_KEY_download_speed: tr_quark = TR_KEY_download_queue_size + 1;
 //|     TR_KEY_downloaded,
-pub const TR_KEY_downloaded: i32 = TR_KEY_download_speed + 1;
+pub const TR_KEY_downloaded: tr_quark = TR_KEY_download_speed + 1;
 //|     TR_KEY_downloaded_bytes_kebab_APICOMPAT,
-pub const TR_KEY_downloaded_bytes_kebab_APICOMPAT: i32 = TR_KEY_downloaded + 1;
+pub const TR_KEY_downloaded_bytes_kebab_APICOMPAT: tr_quark = TR_KEY_downloaded + 1;
 //|     TR_KEY_downloaded_bytes_camel_APICOMPAT,
-pub const TR_KEY_downloaded_bytes_camel_APICOMPAT: i32 = TR_KEY_downloaded_bytes_kebab_APICOMPAT + 1;
+pub const TR_KEY_downloaded_bytes_camel_APICOMPAT: tr_quark = TR_KEY_downloaded_bytes_kebab_APICOMPAT + 1;
 //|     TR_KEY_downloaded_ever_camel_APICOMPAT,
-pub const TR_KEY_downloaded_ever_camel_APICOMPAT: i32 = TR_KEY_downloaded_bytes_camel_APICOMPAT + 1;
+pub const TR_KEY_downloaded_ever_camel_APICOMPAT: tr_quark = TR_KEY_downloaded_bytes_camel_APICOMPAT + 1;
 //|     TR_KEY_downloaded_bytes,
-pub const TR_KEY_downloaded_bytes: i32 = TR_KEY_downloaded_ever_camel_APICOMPAT + 1;
+pub const TR_KEY_downloaded_bytes: tr_quark = TR_KEY_downloaded_ever_camel_APICOMPAT + 1;
 //|     TR_KEY_downloaded_ever,
-pub const TR_KEY_downloaded_ever: i32 = TR_KEY_downloaded_bytes + 1;
+pub const TR_KEY_downloaded_ever: tr_quark = TR_KEY_downloaded_bytes + 1;
 //|     TR_KEY_downloader_count,
-pub const TR_KEY_downloader_count: i32 = TR_KEY_downloaded_ever + 1;
+pub const TR_KEY_downloader_count: tr_quark = TR_KEY_downloaded_ever + 1;
 //|     TR_KEY_downloading_time_seconds_kebab_APICOMPAT,
-pub const TR_KEY_downloading_time_seconds_kebab_APICOMPAT: i32 = TR_KEY_downloader_count + 1;
+pub const TR_KEY_downloading_time_seconds_kebab_APICOMPAT: tr_quark = TR_KEY_downloader_count + 1;
 //|     TR_KEY_downloading_time_seconds,
-pub const TR_KEY_downloading_time_seconds: i32 = TR_KEY_downloading_time_seconds_kebab_APICOMPAT + 1;
+pub const TR_KEY_downloading_time_seconds: tr_quark = TR_KEY_downloading_time_seconds_kebab_APICOMPAT + 1;
 //|     TR_KEY_dropped,
-pub const TR_KEY_dropped: i32 = TR_KEY_downloading_time_seconds + 1;
+pub const TR_KEY_dropped: tr_quark = TR_KEY_downloading_time_seconds + 1;
 //|     TR_KEY_dropped6,
-pub const TR_KEY_dropped6: i32 = TR_KEY_dropped + 1;
+pub const TR_KEY_dropped6: tr_quark = TR_KEY_dropped + 1;
 //|     TR_KEY_e,
-pub const TR_KEY_e: i32 = TR_KEY_dropped6 + 1;
+pub const TR_KEY_e: tr_quark = TR_KEY_dropped6 + 1;
 //|     TR_KEY_edit_date_camel_APICOMPAT,
-pub const TR_KEY_edit_date_camel_APICOMPAT: i32 = TR_KEY_e + 1;
+pub const TR_KEY_edit_date_camel_APICOMPAT: tr_quark = TR_KEY_e + 1;
 //|     TR_KEY_edit_date,
-pub const TR_KEY_edit_date: i32 = TR_KEY_edit_date_camel_APICOMPAT + 1;
+pub const TR_KEY_edit_date: tr_quark = TR_KEY_edit_date_camel_APICOMPAT + 1;
 //|     TR_KEY_encoding,
-pub const TR_KEY_encoding: i32 = TR_KEY_edit_date + 1;
+pub const TR_KEY_encoding: tr_quark = TR_KEY_edit_date + 1;
 //|     TR_KEY_encryption,
-pub const TR_KEY_encryption: i32 = TR_KEY_encoding + 1;
+pub const TR_KEY_encryption: tr_quark = TR_KEY_encoding + 1;
 //|     TR_KEY_end_piece,
-pub const TR_KEY_end_piece: i32 = TR_KEY_encryption + 1;
+pub const TR_KEY_end_piece: tr_quark = TR_KEY_encryption + 1;
 //|     TR_KEY_error,
-pub const TR_KEY_error: i32 = TR_KEY_end_piece + 1;
+pub const TR_KEY_error: tr_quark = TR_KEY_end_piece + 1;
 //|     TR_KEY_error_string_camel_APICOMPAT,
-pub const TR_KEY_error_string_camel_APICOMPAT: i32 = TR_KEY_error + 1;
+pub const TR_KEY_error_string_camel_APICOMPAT: tr_quark = TR_KEY_error + 1;
 //|     TR_KEY_error_string,
-pub const TR_KEY_error_string: i32 = TR_KEY_error_string_camel_APICOMPAT + 1;
+pub const TR_KEY_error_string: tr_quark = TR_KEY_error_string_camel_APICOMPAT + 1;
 //|     TR_KEY_eta,
-pub const TR_KEY_eta: i32 = TR_KEY_error_string + 1;
+pub const TR_KEY_eta: tr_quark = TR_KEY_error_string + 1;
 //|     TR_KEY_eta_idle_camel_APICOMPAT,
-pub const TR_KEY_eta_idle_camel_APICOMPAT: i32 = TR_KEY_eta + 1;
+pub const TR_KEY_eta_idle_camel_APICOMPAT: tr_quark = TR_KEY_eta + 1;
 //|     TR_KEY_eta_idle,
-pub const TR_KEY_eta_idle: i32 = TR_KEY_eta_idle_camel_APICOMPAT + 1;
+pub const TR_KEY_eta_idle: tr_quark = TR_KEY_eta_idle_camel_APICOMPAT + 1;
 //|     TR_KEY_fields,
-pub const TR_KEY_fields: i32 = TR_KEY_eta_idle + 1;
+pub const TR_KEY_fields: tr_quark = TR_KEY_eta_idle + 1;
 //|     TR_KEY_file_count_kebab_APICOMPAT,
-pub const TR_KEY_file_count_kebab_APICOMPAT: i32 = TR_KEY_fields + 1;
+pub const TR_KEY_file_count_kebab_APICOMPAT: tr_quark = TR_KEY_fields + 1;
 //|     TR_KEY_file_stats_camel_APICOMPAT,
-pub const TR_KEY_file_stats_camel_APICOMPAT: i32 = TR_KEY_file_count_kebab_APICOMPAT + 1;
+pub const TR_KEY_file_stats_camel_APICOMPAT: tr_quark = TR_KEY_file_count_kebab_APICOMPAT + 1;
 //|     TR_KEY_file_count,
-pub const TR_KEY_file_count: i32 = TR_KEY_file_stats_camel_APICOMPAT + 1;
+pub const TR_KEY_file_count: tr_quark = TR_KEY_file_stats_camel_APICOMPAT + 1;
 //|     TR_KEY_file_stats,
-pub const TR_KEY_file_stats: i32 = TR_KEY_file_count + 1;
+pub const TR_KEY_file_stats: tr_quark = TR_KEY_file_count + 1;
 //|     TR_KEY_filename,
-pub const TR_KEY_filename: i32 = TR_KEY_file_stats + 1;
+pub const TR_KEY_filename: tr_quark = TR_KEY_file_stats + 1;
 //|     TR_KEY_files,
-pub const TR_KEY_files: i32 = TR_KEY_filename + 1;
+pub const TR_KEY_files: tr_quark = TR_KEY_filename + 1;
 //|     TR_KEY_files_added_kebab_APICOMPAT,
-pub const TR_KEY_files_added_kebab_APICOMPAT: i32 = TR_KEY_files + 1;
+pub const TR_KEY_files_added_kebab_APICOMPAT: tr_quark = TR_KEY_files + 1;
 //|     TR_KEY_files_unwanted_kebab_APICOMPAT,
-pub const TR_KEY_files_unwanted_kebab_APICOMPAT: i32 = TR_KEY_files_added_kebab_APICOMPAT + 1;
+pub const TR_KEY_files_unwanted_kebab_APICOMPAT: tr_quark = TR_KEY_files_added_kebab_APICOMPAT + 1;
 //|     TR_KEY_files_wanted_kebab_APICOMPAT,
-pub const TR_KEY_files_wanted_kebab_APICOMPAT: i32 = TR_KEY_files_unwanted_kebab_APICOMPAT + 1;
+pub const TR_KEY_files_wanted_kebab_APICOMPAT: tr_quark = TR_KEY_files_unwanted_kebab_APICOMPAT + 1;
 //|     TR_KEY_files_added_camel_APICOMPAT,
-pub const TR_KEY_files_added_camel_APICOMPAT: i32 = TR_KEY_files_wanted_kebab_APICOMPAT + 1;
+pub const TR_KEY_files_added_camel_APICOMPAT: tr_quark = TR_KEY_files_wanted_kebab_APICOMPAT + 1;
 //|     TR_KEY_files_added,
-pub const TR_KEY_files_added: i32 = TR_KEY_files_added_camel_APICOMPAT + 1;
+pub const TR_KEY_files_added: tr_quark = TR_KEY_files_added_camel_APICOMPAT + 1;
 //|     TR_KEY_files_unwanted,
-pub const TR_KEY_files_unwanted: i32 = TR_KEY_files_added + 1;
+pub const TR_KEY_files_unwanted: tr_quark = TR_KEY_files_added + 1;
 //|     TR_KEY_files_wanted,
-pub const TR_KEY_files_wanted: i32 = TR_KEY_files_unwanted + 1;
+pub const TR_KEY_files_wanted: tr_quark = TR_KEY_files_unwanted + 1;
 //|     TR_KEY_filter_mode_kebab_APICOMPAT,
-pub const TR_KEY_filter_mode_kebab_APICOMPAT: i32 = TR_KEY_files_wanted + 1;
+pub const TR_KEY_filter_mode_kebab_APICOMPAT: tr_quark = TR_KEY_files_wanted + 1;
 //|     TR_KEY_filter_text_kebab_APICOMPAT,
-pub const TR_KEY_filter_text_kebab_APICOMPAT: i32 = TR_KEY_filter_mode_kebab_APICOMPAT + 1;
+pub const TR_KEY_filter_text_kebab_APICOMPAT: tr_quark = TR_KEY_filter_mode_kebab_APICOMPAT + 1;
 //|     TR_KEY_filter_trackers_kebab_APICOMPAT,
-pub const TR_KEY_filter_trackers_kebab_APICOMPAT: i32 = TR_KEY_filter_text_kebab_APICOMPAT + 1;
+pub const TR_KEY_filter_trackers_kebab_APICOMPAT: tr_quark = TR_KEY_filter_text_kebab_APICOMPAT + 1;
 //|     TR_KEY_filter_mode,
-pub const TR_KEY_filter_mode: i32 = TR_KEY_filter_trackers_kebab_APICOMPAT + 1;
+pub const TR_KEY_filter_mode: tr_quark = TR_KEY_filter_trackers_kebab_APICOMPAT + 1;
 //|     TR_KEY_filter_text,
-pub const TR_KEY_filter_text: i32 = TR_KEY_filter_mode + 1;
+pub const TR_KEY_filter_text: tr_quark = TR_KEY_filter_mode + 1;
 //|     TR_KEY_filter_trackers,
-pub const TR_KEY_filter_trackers: i32 = TR_KEY_filter_text + 1;
+pub const TR_KEY_filter_trackers: tr_quark = TR_KEY_filter_text + 1;
 //|     TR_KEY_flag_str_camel_APICOMPAT,
-pub const TR_KEY_flag_str_camel_APICOMPAT: i32 = TR_KEY_filter_trackers + 1;
+pub const TR_KEY_flag_str_camel_APICOMPAT: tr_quark = TR_KEY_filter_trackers + 1;
 //|     TR_KEY_flag_str,
-pub const TR_KEY_flag_str: i32 = TR_KEY_flag_str_camel_APICOMPAT + 1;
+pub const TR_KEY_flag_str: tr_quark = TR_KEY_flag_str_camel_APICOMPAT + 1;
 //|     TR_KEY_flags,
-pub const TR_KEY_flags: i32 = TR_KEY_flag_str + 1;
+pub const TR_KEY_flags: tr_quark = TR_KEY_flag_str + 1;
 //|     TR_KEY_format,
-pub const TR_KEY_format: i32 = TR_KEY_flags + 1;
+pub const TR_KEY_format: tr_quark = TR_KEY_flags + 1;
 //|     TR_KEY_free_space_kebab_APICOMPAT,
-pub const TR_KEY_free_space_kebab_APICOMPAT: i32 = TR_KEY_format + 1;
+pub const TR_KEY_free_space_kebab_APICOMPAT: tr_quark = TR_KEY_format + 1;
 //|     TR_KEY_free_space,
-pub const TR_KEY_free_space: i32 = TR_KEY_free_space_kebab_APICOMPAT + 1;
+pub const TR_KEY_free_space: tr_quark = TR_KEY_free_space_kebab_APICOMPAT + 1;
 //|     TR_KEY_from_cache_camel_APICOMPAT,
-pub const TR_KEY_from_cache_camel_APICOMPAT: i32 = TR_KEY_free_space + 1;
+pub const TR_KEY_from_cache_camel_APICOMPAT: tr_quark = TR_KEY_free_space + 1;
 //|     TR_KEY_from_dht_camel_APICOMPAT,
-pub const TR_KEY_from_dht_camel_APICOMPAT: i32 = TR_KEY_from_cache_camel_APICOMPAT + 1;
+pub const TR_KEY_from_dht_camel_APICOMPAT: tr_quark = TR_KEY_from_cache_camel_APICOMPAT + 1;
 //|     TR_KEY_from_incoming_camel_APICOMPAT,
-pub const TR_KEY_from_incoming_camel_APICOMPAT: i32 = TR_KEY_from_dht_camel_APICOMPAT + 1;
+pub const TR_KEY_from_incoming_camel_APICOMPAT: tr_quark = TR_KEY_from_dht_camel_APICOMPAT + 1;
 //|     TR_KEY_from_lpd_camel_APICOMPAT,
-pub const TR_KEY_from_lpd_camel_APICOMPAT: i32 = TR_KEY_from_incoming_camel_APICOMPAT + 1;
+pub const TR_KEY_from_lpd_camel_APICOMPAT: tr_quark = TR_KEY_from_incoming_camel_APICOMPAT + 1;
 //|     TR_KEY_from_ltep_camel_APICOMPAT,
-pub const TR_KEY_from_ltep_camel_APICOMPAT: i32 = TR_KEY_from_lpd_camel_APICOMPAT + 1;
+pub const TR_KEY_from_ltep_camel_APICOMPAT: tr_quark = TR_KEY_from_lpd_camel_APICOMPAT + 1;
 //|     TR_KEY_from_pex_camel_APICOMPAT,
-pub const TR_KEY_from_pex_camel_APICOMPAT: i32 = TR_KEY_from_ltep_camel_APICOMPAT + 1;
+pub const TR_KEY_from_pex_camel_APICOMPAT: tr_quark = TR_KEY_from_ltep_camel_APICOMPAT + 1;
 //|     TR_KEY_from_tracker_camel_APICOMPAT,
-pub const TR_KEY_from_tracker_camel_APICOMPAT: i32 = TR_KEY_from_pex_camel_APICOMPAT + 1;
+pub const TR_KEY_from_tracker_camel_APICOMPAT: tr_quark = TR_KEY_from_pex_camel_APICOMPAT + 1;
 //|     TR_KEY_from_cache,
-pub const TR_KEY_from_cache: i32 = TR_KEY_from_tracker_camel_APICOMPAT + 1;
+pub const TR_KEY_from_cache: tr_quark = TR_KEY_from_tracker_camel_APICOMPAT + 1;
 //|     TR_KEY_from_dht,
-pub const TR_KEY_from_dht: i32 = TR_KEY_from_cache + 1;
+pub const TR_KEY_from_dht: tr_quark = TR_KEY_from_cache + 1;
 //|     TR_KEY_from_incoming,
-pub const TR_KEY_from_incoming: i32 = TR_KEY_from_dht + 1;
+pub const TR_KEY_from_incoming: tr_quark = TR_KEY_from_dht + 1;
 //|     TR_KEY_from_lpd,
-pub const TR_KEY_from_lpd: i32 = TR_KEY_from_incoming + 1;
+pub const TR_KEY_from_lpd: tr_quark = TR_KEY_from_incoming + 1;
 //|     TR_KEY_from_ltep,
-pub const TR_KEY_from_ltep: i32 = TR_KEY_from_lpd + 1;
+pub const TR_KEY_from_ltep: tr_quark = TR_KEY_from_lpd + 1;
 //|     TR_KEY_from_pex,
-pub const TR_KEY_from_pex: i32 = TR_KEY_from_ltep + 1;
+pub const TR_KEY_from_pex: tr_quark = TR_KEY_from_ltep + 1;
 //|     TR_KEY_from_tracker,
-pub const TR_KEY_from_tracker: i32 = TR_KEY_from_pex + 1;
+pub const TR_KEY_from_tracker: tr_quark = TR_KEY_from_pex + 1;
 //|     TR_KEY_group,
-pub const TR_KEY_group: i32 = TR_KEY_from_tracker + 1;
+pub const TR_KEY_group: tr_quark = TR_KEY_from_tracker + 1;
 //|     TR_KEY_group_get_kebab_APICOMPAT,
-pub const TR_KEY_group_get_kebab_APICOMPAT: i32 = TR_KEY_group + 1;
+pub const TR_KEY_group_get_kebab_APICOMPAT: tr_quark = TR_KEY_group + 1;
 //|     TR_KEY_group_set_kebab_APICOMPAT,
-pub const TR_KEY_group_set_kebab_APICOMPAT: i32 = TR_KEY_group_get_kebab_APICOMPAT + 1;
+pub const TR_KEY_group_set_kebab_APICOMPAT: tr_quark = TR_KEY_group_get_kebab_APICOMPAT + 1;
 //|     TR_KEY_group_get,
-pub const TR_KEY_group_get: i32 = TR_KEY_group_set_kebab_APICOMPAT + 1;
+pub const TR_KEY_group_get: tr_quark = TR_KEY_group_set_kebab_APICOMPAT + 1;
 //|     TR_KEY_group_set,
-pub const TR_KEY_group_set: i32 = TR_KEY_group_get + 1;
+pub const TR_KEY_group_set: tr_quark = TR_KEY_group_get + 1;
 //|     TR_KEY_has_announced_camel_APICOMPAT,
-pub const TR_KEY_has_announced_camel_APICOMPAT: i32 = TR_KEY_group_set + 1;
+pub const TR_KEY_has_announced_camel_APICOMPAT: tr_quark = TR_KEY_group_set + 1;
 //|     TR_KEY_has_scraped_camel_APICOMPAT,
-pub const TR_KEY_has_scraped_camel_APICOMPAT: i32 = TR_KEY_has_announced_camel_APICOMPAT + 1;
+pub const TR_KEY_has_scraped_camel_APICOMPAT: tr_quark = TR_KEY_has_announced_camel_APICOMPAT + 1;
 //|     TR_KEY_has_announced,
-pub const TR_KEY_has_announced: i32 = TR_KEY_has_scraped_camel_APICOMPAT + 1;
+pub const TR_KEY_has_announced: tr_quark = TR_KEY_has_scraped_camel_APICOMPAT + 1;
 //|     TR_KEY_has_scraped,
-pub const TR_KEY_has_scraped: i32 = TR_KEY_has_announced + 1;
+pub const TR_KEY_has_scraped: tr_quark = TR_KEY_has_announced + 1;
 //|     TR_KEY_hash_string_camel_APICOMPAT,
-pub const TR_KEY_hash_string_camel_APICOMPAT: i32 = TR_KEY_has_scraped + 1;
+pub const TR_KEY_hash_string_camel_APICOMPAT: tr_quark = TR_KEY_has_scraped + 1;
 //|     TR_KEY_hash_string,
-pub const TR_KEY_hash_string: i32 = TR_KEY_hash_string_camel_APICOMPAT + 1;
+pub const TR_KEY_hash_string: tr_quark = TR_KEY_hash_string_camel_APICOMPAT + 1;
 //|     TR_KEY_have_unchecked_camel_APICOMPAT,
-pub const TR_KEY_have_unchecked_camel_APICOMPAT: i32 = TR_KEY_hash_string + 1;
+pub const TR_KEY_have_unchecked_camel_APICOMPAT: tr_quark = TR_KEY_hash_string + 1;
 //|     TR_KEY_have_valid_camel_APICOMPAT,
-pub const TR_KEY_have_valid_camel_APICOMPAT: i32 = TR_KEY_have_unchecked_camel_APICOMPAT + 1;
+pub const TR_KEY_have_valid_camel_APICOMPAT: tr_quark = TR_KEY_have_unchecked_camel_APICOMPAT + 1;
 //|     TR_KEY_have_unchecked,
-pub const TR_KEY_have_unchecked: i32 = TR_KEY_have_valid_camel_APICOMPAT + 1;
+pub const TR_KEY_have_unchecked: tr_quark = TR_KEY_have_valid_camel_APICOMPAT + 1;
 //|     TR_KEY_have_valid,
-pub const TR_KEY_have_valid: i32 = TR_KEY_have_unchecked + 1;
+pub const TR_KEY_have_valid: tr_quark = TR_KEY_have_unchecked + 1;
 //|     TR_KEY_honors_session_limits_camel_APICOMPAT,
-pub const TR_KEY_honors_session_limits_camel_APICOMPAT: i32 = TR_KEY_have_valid + 1;
+pub const TR_KEY_honors_session_limits_camel_APICOMPAT: tr_quark = TR_KEY_have_valid + 1;
 //|     TR_KEY_honors_session_limits,
-pub const TR_KEY_honors_session_limits: i32 = TR_KEY_honors_session_limits_camel_APICOMPAT + 1;
+pub const TR_KEY_honors_session_limits: tr_quark = TR_KEY_honors_session_limits_camel_APICOMPAT + 1;
 //|     TR_KEY_host,
-pub const TR_KEY_host: i32 = TR_KEY_honors_session_limits + 1;
+pub const TR_KEY_host: tr_quark = TR_KEY_honors_session_limits + 1;
 //|     TR_KEY_id,
-pub const TR_KEY_id: i32 = TR_KEY_host + 1;
+pub const TR_KEY_id: tr_quark = TR_KEY_host + 1;
 //|     TR_KEY_id_timestamp,
-pub const TR_KEY_id_timestamp: i32 = TR_KEY_id + 1;
+pub const TR_KEY_id_timestamp: tr_quark = TR_KEY_id + 1;
 //|     TR_KEY_idle_limit_kebab_APICOMPAT,
-pub const TR_KEY_idle_limit_kebab_APICOMPAT: i32 = TR_KEY_id_timestamp + 1;
+pub const TR_KEY_idle_limit_kebab_APICOMPAT: tr_quark = TR_KEY_id_timestamp + 1;
 //|     TR_KEY_idle_mode_kebab_APICOMPAT,
-pub const TR_KEY_idle_mode_kebab_APICOMPAT: i32 = TR_KEY_idle_limit_kebab_APICOMPAT + 1;
+pub const TR_KEY_idle_mode_kebab_APICOMPAT: tr_quark = TR_KEY_idle_limit_kebab_APICOMPAT + 1;
 //|     TR_KEY_idle_seeding_limit_kebab_APICOMPAT,
-pub const TR_KEY_idle_seeding_limit_kebab_APICOMPAT: i32 = TR_KEY_idle_mode_kebab_APICOMPAT + 1;
+pub const TR_KEY_idle_seeding_limit_kebab_APICOMPAT: tr_quark = TR_KEY_idle_mode_kebab_APICOMPAT + 1;
 //|     TR_KEY_idle_seeding_limit_enabled_kebab_APICOMPAT,
-pub const TR_KEY_idle_seeding_limit_enabled_kebab_APICOMPAT: i32 = TR_KEY_idle_seeding_limit_kebab_APICOMPAT + 1;
+pub const TR_KEY_idle_seeding_limit_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_idle_seeding_limit_kebab_APICOMPAT + 1;
 //|     TR_KEY_idle_limit,
-pub const TR_KEY_idle_limit: i32 = TR_KEY_idle_seeding_limit_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_idle_limit: tr_quark = TR_KEY_idle_seeding_limit_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_idle_mode,
-pub const TR_KEY_idle_mode: i32 = TR_KEY_idle_limit + 1;
+pub const TR_KEY_idle_mode: tr_quark = TR_KEY_idle_limit + 1;
 //|     TR_KEY_idle_seeding_limit,
-pub const TR_KEY_idle_seeding_limit: i32 = TR_KEY_idle_mode + 1;
+pub const TR_KEY_idle_seeding_limit: tr_quark = TR_KEY_idle_mode + 1;
 //|     TR_KEY_idle_seeding_limit_enabled,
-pub const TR_KEY_idle_seeding_limit_enabled: i32 = TR_KEY_idle_seeding_limit + 1;
+pub const TR_KEY_idle_seeding_limit_enabled: tr_quark = TR_KEY_idle_seeding_limit + 1;
 //|     TR_KEY_ids,
-pub const TR_KEY_ids: i32 = TR_KEY_idle_seeding_limit_enabled + 1;
+pub const TR_KEY_ids: tr_quark = TR_KEY_idle_seeding_limit_enabled + 1;
 //|     TR_KEY_incomplete,
-pub const TR_KEY_incomplete: i32 = TR_KEY_ids + 1;
+pub const TR_KEY_incomplete: tr_quark = TR_KEY_ids + 1;
 //|     TR_KEY_incomplete_dir_kebab_APICOMPAT,
-pub const TR_KEY_incomplete_dir_kebab_APICOMPAT: i32 = TR_KEY_incomplete + 1;
+pub const TR_KEY_incomplete_dir_kebab_APICOMPAT: tr_quark = TR_KEY_incomplete + 1;
 //|     TR_KEY_incomplete_dir_enabled_kebab_APICOMPAT,
-pub const TR_KEY_incomplete_dir_enabled_kebab_APICOMPAT: i32 = TR_KEY_incomplete_dir_kebab_APICOMPAT + 1;
+pub const TR_KEY_incomplete_dir_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_incomplete_dir_kebab_APICOMPAT + 1;
 //|     TR_KEY_incomplete_dir,
-pub const TR_KEY_incomplete_dir: i32 = TR_KEY_incomplete_dir_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_incomplete_dir: tr_quark = TR_KEY_incomplete_dir_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_incomplete_dir_enabled,
-pub const TR_KEY_incomplete_dir_enabled: i32 = TR_KEY_incomplete_dir + 1;
+pub const TR_KEY_incomplete_dir_enabled: tr_quark = TR_KEY_incomplete_dir + 1;
 //|     TR_KEY_info,
-pub const TR_KEY_info: i32 = TR_KEY_incomplete_dir_enabled + 1;
+pub const TR_KEY_info: tr_quark = TR_KEY_incomplete_dir_enabled + 1;
 //|     TR_KEY_inhibit_desktop_hibernation_kebab_APICOMPAT,
-pub const TR_KEY_inhibit_desktop_hibernation_kebab_APICOMPAT: i32 = TR_KEY_info + 1;
+pub const TR_KEY_inhibit_desktop_hibernation_kebab_APICOMPAT: tr_quark = TR_KEY_info + 1;
 //|     TR_KEY_inhibit_desktop_hibernation,
-pub const TR_KEY_inhibit_desktop_hibernation: i32 = TR_KEY_inhibit_desktop_hibernation_kebab_APICOMPAT + 1;
+pub const TR_KEY_inhibit_desktop_hibernation: tr_quark = TR_KEY_inhibit_desktop_hibernation_kebab_APICOMPAT + 1;
 //|     TR_KEY_ip_protocol,
-pub const TR_KEY_ip_protocol: i32 = TR_KEY_inhibit_desktop_hibernation + 1;
+pub const TR_KEY_ip_protocol: tr_quark = TR_KEY_inhibit_desktop_hibernation + 1;
 //|     TR_KEY_ipv4,
-pub const TR_KEY_ipv4: i32 = TR_KEY_ip_protocol + 1;
+pub const TR_KEY_ipv4: tr_quark = TR_KEY_ip_protocol + 1;
 //|     TR_KEY_ipv6,
-pub const TR_KEY_ipv6: i32 = TR_KEY_ipv4 + 1;
+pub const TR_KEY_ipv6: tr_quark = TR_KEY_ipv4 + 1;
 //|     TR_KEY_is_backup_camel_APICOMPAT,
-pub const TR_KEY_is_backup_camel_APICOMPAT: i32 = TR_KEY_ipv6 + 1;
+pub const TR_KEY_is_backup_camel_APICOMPAT: tr_quark = TR_KEY_ipv6 + 1;
 //|     TR_KEY_is_downloading_from_camel_APICOMPAT,
-pub const TR_KEY_is_downloading_from_camel_APICOMPAT: i32 = TR_KEY_is_backup_camel_APICOMPAT + 1;
+pub const TR_KEY_is_downloading_from_camel_APICOMPAT: tr_quark = TR_KEY_is_backup_camel_APICOMPAT + 1;
 //|     TR_KEY_is_encrypted_camel_APICOMPAT,
-pub const TR_KEY_is_encrypted_camel_APICOMPAT: i32 = TR_KEY_is_downloading_from_camel_APICOMPAT + 1;
+pub const TR_KEY_is_encrypted_camel_APICOMPAT: tr_quark = TR_KEY_is_downloading_from_camel_APICOMPAT + 1;
 //|     TR_KEY_is_finished_camel_APICOMPAT,
-pub const TR_KEY_is_finished_camel_APICOMPAT: i32 = TR_KEY_is_encrypted_camel_APICOMPAT + 1;
+pub const TR_KEY_is_finished_camel_APICOMPAT: tr_quark = TR_KEY_is_encrypted_camel_APICOMPAT + 1;
 //|     TR_KEY_is_incoming_camel_APICOMPAT,
-pub const TR_KEY_is_incoming_camel_APICOMPAT: i32 = TR_KEY_is_finished_camel_APICOMPAT + 1;
+pub const TR_KEY_is_incoming_camel_APICOMPAT: tr_quark = TR_KEY_is_finished_camel_APICOMPAT + 1;
 //|     TR_KEY_is_private_camel_APICOMPAT,
-pub const TR_KEY_is_private_camel_APICOMPAT: i32 = TR_KEY_is_incoming_camel_APICOMPAT + 1;
+pub const TR_KEY_is_private_camel_APICOMPAT: tr_quark = TR_KEY_is_incoming_camel_APICOMPAT + 1;
 //|     TR_KEY_is_stalled_camel_APICOMPAT,
-pub const TR_KEY_is_stalled_camel_APICOMPAT: i32 = TR_KEY_is_private_camel_APICOMPAT + 1;
+pub const TR_KEY_is_stalled_camel_APICOMPAT: tr_quark = TR_KEY_is_private_camel_APICOMPAT + 1;
 //|     TR_KEY_is_utp_camel_APICOMPAT,
-pub const TR_KEY_is_utp_camel_APICOMPAT: i32 = TR_KEY_is_stalled_camel_APICOMPAT + 1;
+pub const TR_KEY_is_utp_camel_APICOMPAT: tr_quark = TR_KEY_is_stalled_camel_APICOMPAT + 1;
 //|     TR_KEY_is_uploading_to_camel_APICOMPAT,
-pub const TR_KEY_is_uploading_to_camel_APICOMPAT: i32 = TR_KEY_is_utp_camel_APICOMPAT + 1;
+pub const TR_KEY_is_uploading_to_camel_APICOMPAT: tr_quark = TR_KEY_is_utp_camel_APICOMPAT + 1;
 //|     TR_KEY_is_backup,
-pub const TR_KEY_is_backup: i32 = TR_KEY_is_uploading_to_camel_APICOMPAT + 1;
+pub const TR_KEY_is_backup: tr_quark = TR_KEY_is_uploading_to_camel_APICOMPAT + 1;
 //|     TR_KEY_is_downloading_from,
-pub const TR_KEY_is_downloading_from: i32 = TR_KEY_is_backup + 1;
+pub const TR_KEY_is_downloading_from: tr_quark = TR_KEY_is_backup + 1;
 //|     TR_KEY_is_encrypted,
-pub const TR_KEY_is_encrypted: i32 = TR_KEY_is_downloading_from + 1;
+pub const TR_KEY_is_encrypted: tr_quark = TR_KEY_is_downloading_from + 1;
 //|     TR_KEY_is_finished,
-pub const TR_KEY_is_finished: i32 = TR_KEY_is_encrypted + 1;
+pub const TR_KEY_is_finished: tr_quark = TR_KEY_is_encrypted + 1;
 //|     TR_KEY_is_incoming,
-pub const TR_KEY_is_incoming: i32 = TR_KEY_is_finished + 1;
+pub const TR_KEY_is_incoming: tr_quark = TR_KEY_is_finished + 1;
 //|     TR_KEY_is_private,
-pub const TR_KEY_is_private: i32 = TR_KEY_is_incoming + 1;
+pub const TR_KEY_is_private: tr_quark = TR_KEY_is_incoming + 1;
 //|     TR_KEY_is_stalled,
-pub const TR_KEY_is_stalled: i32 = TR_KEY_is_private + 1;
+pub const TR_KEY_is_stalled: tr_quark = TR_KEY_is_private + 1;
 //|     TR_KEY_is_uploading_to,
-pub const TR_KEY_is_uploading_to: i32 = TR_KEY_is_stalled + 1;
+pub const TR_KEY_is_uploading_to: tr_quark = TR_KEY_is_stalled + 1;
 //|     TR_KEY_is_utp,
-pub const TR_KEY_is_utp: i32 = TR_KEY_is_uploading_to + 1;
+pub const TR_KEY_is_utp: tr_quark = TR_KEY_is_uploading_to + 1;
 //|     TR_KEY_jsonrpc,
-pub const TR_KEY_jsonrpc: i32 = TR_KEY_is_utp + 1;
+pub const TR_KEY_jsonrpc: tr_quark = TR_KEY_is_utp + 1;
 //|     TR_KEY_labels,
-pub const TR_KEY_labels: i32 = TR_KEY_jsonrpc + 1;
+pub const TR_KEY_labels: tr_quark = TR_KEY_jsonrpc + 1;
 //|     TR_KEY_last_announce_peer_count_camel_APICOMPAT,
-pub const TR_KEY_last_announce_peer_count_camel_APICOMPAT: i32 = TR_KEY_labels + 1;
+pub const TR_KEY_last_announce_peer_count_camel_APICOMPAT: tr_quark = TR_KEY_labels + 1;
 //|     TR_KEY_last_announce_result_camel_APICOMPAT,
-pub const TR_KEY_last_announce_result_camel_APICOMPAT: i32 = TR_KEY_last_announce_peer_count_camel_APICOMPAT + 1;
+pub const TR_KEY_last_announce_result_camel_APICOMPAT: tr_quark = TR_KEY_last_announce_peer_count_camel_APICOMPAT + 1;
 //|     TR_KEY_last_announce_start_time_camel_APICOMPAT,
-pub const TR_KEY_last_announce_start_time_camel_APICOMPAT: i32 = TR_KEY_last_announce_result_camel_APICOMPAT + 1;
+pub const TR_KEY_last_announce_start_time_camel_APICOMPAT: tr_quark = TR_KEY_last_announce_result_camel_APICOMPAT + 1;
 //|     TR_KEY_last_announce_succeeded_camel_APICOMPAT,
-pub const TR_KEY_last_announce_succeeded_camel_APICOMPAT: i32 = TR_KEY_last_announce_start_time_camel_APICOMPAT + 1;
+pub const TR_KEY_last_announce_succeeded_camel_APICOMPAT: tr_quark = TR_KEY_last_announce_start_time_camel_APICOMPAT + 1;
 //|     TR_KEY_last_announce_time_camel_APICOMPAT,
-pub const TR_KEY_last_announce_time_camel_APICOMPAT: i32 = TR_KEY_last_announce_succeeded_camel_APICOMPAT + 1;
+pub const TR_KEY_last_announce_time_camel_APICOMPAT: tr_quark = TR_KEY_last_announce_succeeded_camel_APICOMPAT + 1;
 //|     TR_KEY_last_announce_timed_out_camel_APICOMPAT,
-pub const TR_KEY_last_announce_timed_out_camel_APICOMPAT: i32 = TR_KEY_last_announce_time_camel_APICOMPAT + 1;
+pub const TR_KEY_last_announce_timed_out_camel_APICOMPAT: tr_quark = TR_KEY_last_announce_time_camel_APICOMPAT + 1;
 //|     TR_KEY_last_scrape_result_camel_APICOMPAT,
-pub const TR_KEY_last_scrape_result_camel_APICOMPAT: i32 = TR_KEY_last_announce_timed_out_camel_APICOMPAT + 1;
+pub const TR_KEY_last_scrape_result_camel_APICOMPAT: tr_quark = TR_KEY_last_announce_timed_out_camel_APICOMPAT + 1;
 //|     TR_KEY_last_scrape_start_time_camel_APICOMPAT,
-pub const TR_KEY_last_scrape_start_time_camel_APICOMPAT: i32 = TR_KEY_last_scrape_result_camel_APICOMPAT + 1;
+pub const TR_KEY_last_scrape_start_time_camel_APICOMPAT: tr_quark = TR_KEY_last_scrape_result_camel_APICOMPAT + 1;
 //|     TR_KEY_last_scrape_succeeded_camel_APICOMPAT,
-pub const TR_KEY_last_scrape_succeeded_camel_APICOMPAT: i32 = TR_KEY_last_scrape_start_time_camel_APICOMPAT + 1;
+pub const TR_KEY_last_scrape_succeeded_camel_APICOMPAT: tr_quark = TR_KEY_last_scrape_start_time_camel_APICOMPAT + 1;
 //|     TR_KEY_last_scrape_time_camel_APICOMPAT,
-pub const TR_KEY_last_scrape_time_camel_APICOMPAT: i32 = TR_KEY_last_scrape_succeeded_camel_APICOMPAT + 1;
+pub const TR_KEY_last_scrape_time_camel_APICOMPAT: tr_quark = TR_KEY_last_scrape_succeeded_camel_APICOMPAT + 1;
 //|     TR_KEY_last_scrape_timed_out_camel_APICOMPAT,
-pub const TR_KEY_last_scrape_timed_out_camel_APICOMPAT: i32 = TR_KEY_last_scrape_time_camel_APICOMPAT + 1;
+pub const TR_KEY_last_scrape_timed_out_camel_APICOMPAT: tr_quark = TR_KEY_last_scrape_time_camel_APICOMPAT + 1;
 //|     TR_KEY_last_announce_peer_count,
-pub const TR_KEY_last_announce_peer_count: i32 = TR_KEY_last_scrape_timed_out_camel_APICOMPAT + 1;
+pub const TR_KEY_last_announce_peer_count: tr_quark = TR_KEY_last_scrape_timed_out_camel_APICOMPAT + 1;
 //|     TR_KEY_last_announce_result,
-pub const TR_KEY_last_announce_result: i32 = TR_KEY_last_announce_peer_count + 1;
+pub const TR_KEY_last_announce_result: tr_quark = TR_KEY_last_announce_peer_count + 1;
 //|     TR_KEY_last_announce_start_time,
-pub const TR_KEY_last_announce_start_time: i32 = TR_KEY_last_announce_result + 1;
+pub const TR_KEY_last_announce_start_time: tr_quark = TR_KEY_last_announce_result + 1;
 //|     TR_KEY_last_announce_succeeded,
-pub const TR_KEY_last_announce_succeeded: i32 = TR_KEY_last_announce_start_time + 1;
+pub const TR_KEY_last_announce_succeeded: tr_quark = TR_KEY_last_announce_start_time + 1;
 //|     TR_KEY_last_announce_time,
-pub const TR_KEY_last_announce_time: i32 = TR_KEY_last_announce_succeeded + 1;
+pub const TR_KEY_last_announce_time: tr_quark = TR_KEY_last_announce_succeeded + 1;
 //|     TR_KEY_last_announce_timed_out,
-pub const TR_KEY_last_announce_timed_out: i32 = TR_KEY_last_announce_time + 1;
+pub const TR_KEY_last_announce_timed_out: tr_quark = TR_KEY_last_announce_time + 1;
 //|     TR_KEY_last_scrape_result,
-pub const TR_KEY_last_scrape_result: i32 = TR_KEY_last_announce_timed_out + 1;
+pub const TR_KEY_last_scrape_result: tr_quark = TR_KEY_last_announce_timed_out + 1;
 //|     TR_KEY_last_scrape_start_time,
-pub const TR_KEY_last_scrape_start_time: i32 = TR_KEY_last_scrape_result + 1;
+pub const TR_KEY_last_scrape_start_time: tr_quark = TR_KEY_last_scrape_result + 1;
 //|     TR_KEY_last_scrape_succeeded,
-pub const TR_KEY_last_scrape_succeeded: i32 = TR_KEY_last_scrape_start_time + 1;
+pub const TR_KEY_last_scrape_succeeded: tr_quark = TR_KEY_last_scrape_start_time + 1;
 //|     TR_KEY_last_scrape_time,
-pub const TR_KEY_last_scrape_time: i32 = TR_KEY_last_scrape_succeeded + 1;
+pub const TR_KEY_last_scrape_time: tr_quark = TR_KEY_last_scrape_succeeded + 1;
 //|     TR_KEY_last_scrape_timed_out,
-pub const TR_KEY_last_scrape_timed_out: i32 = TR_KEY_last_scrape_time + 1;
+pub const TR_KEY_last_scrape_timed_out: tr_quark = TR_KEY_last_scrape_time + 1;
 //|     TR_KEY_leecher_count_camel_APICOMPAT,
-pub const TR_KEY_leecher_count_camel_APICOMPAT: i32 = TR_KEY_last_scrape_timed_out + 1;
+pub const TR_KEY_leecher_count_camel_APICOMPAT: tr_quark = TR_KEY_last_scrape_timed_out + 1;
 //|     TR_KEY_leecher_count,
-pub const TR_KEY_leecher_count: i32 = TR_KEY_leecher_count_camel_APICOMPAT + 1;
+pub const TR_KEY_leecher_count: tr_quark = TR_KEY_leecher_count_camel_APICOMPAT + 1;
 //|     TR_KEY_left_until_done_camel_APICOMPAT,
-pub const TR_KEY_left_until_done_camel_APICOMPAT: i32 = TR_KEY_leecher_count + 1;
+pub const TR_KEY_left_until_done_camel_APICOMPAT: tr_quark = TR_KEY_leecher_count + 1;
 //|     TR_KEY_left_until_done,
-pub const TR_KEY_left_until_done: i32 = TR_KEY_left_until_done_camel_APICOMPAT + 1;
+pub const TR_KEY_left_until_done: tr_quark = TR_KEY_left_until_done_camel_APICOMPAT + 1;
 //|     TR_KEY_length,
-pub const TR_KEY_length: i32 = TR_KEY_left_until_done + 1;
+pub const TR_KEY_length: tr_quark = TR_KEY_left_until_done + 1;
 //|     TR_KEY_location,
-pub const TR_KEY_location: i32 = TR_KEY_length + 1;
+pub const TR_KEY_location: tr_quark = TR_KEY_length + 1;
 //|     TR_KEY_lpd_enabled_kebab_APICOMPAT,
-pub const TR_KEY_lpd_enabled_kebab_APICOMPAT: i32 = TR_KEY_location + 1;
+pub const TR_KEY_lpd_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_location + 1;
 //|     TR_KEY_lpd_enabled,
-pub const TR_KEY_lpd_enabled: i32 = TR_KEY_lpd_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_lpd_enabled: tr_quark = TR_KEY_lpd_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_m,
-pub const TR_KEY_m: i32 = TR_KEY_lpd_enabled + 1;
+pub const TR_KEY_m: tr_quark = TR_KEY_lpd_enabled + 1;
 //|     TR_KEY_magnet_link_camel_APICOMPAT,
-pub const TR_KEY_magnet_link_camel_APICOMPAT: i32 = TR_KEY_m + 1;
+pub const TR_KEY_magnet_link_camel_APICOMPAT: tr_quark = TR_KEY_m + 1;
 //|     TR_KEY_magnet_link,
-pub const TR_KEY_magnet_link: i32 = TR_KEY_magnet_link_camel_APICOMPAT + 1;
+pub const TR_KEY_magnet_link: tr_quark = TR_KEY_magnet_link_camel_APICOMPAT + 1;
 //|     TR_KEY_main_window_height_kebab_APICOMPAT,
-pub const TR_KEY_main_window_height_kebab_APICOMPAT: i32 = TR_KEY_magnet_link + 1;
+pub const TR_KEY_main_window_height_kebab_APICOMPAT: tr_quark = TR_KEY_magnet_link + 1;
 //|     TR_KEY_main_window_is_maximized_kebab_APICOMPAT,
-pub const TR_KEY_main_window_is_maximized_kebab_APICOMPAT: i32 = TR_KEY_main_window_height_kebab_APICOMPAT + 1;
+pub const TR_KEY_main_window_is_maximized_kebab_APICOMPAT: tr_quark = TR_KEY_main_window_height_kebab_APICOMPAT + 1;
 //|     TR_KEY_main_window_layout_order_kebab_APICOMPAT,
-pub const TR_KEY_main_window_layout_order_kebab_APICOMPAT: i32 = TR_KEY_main_window_is_maximized_kebab_APICOMPAT + 1;
+pub const TR_KEY_main_window_layout_order_kebab_APICOMPAT: tr_quark = TR_KEY_main_window_is_maximized_kebab_APICOMPAT + 1;
 //|     TR_KEY_main_window_width_kebab_APICOMPAT,
-pub const TR_KEY_main_window_width_kebab_APICOMPAT: i32 = TR_KEY_main_window_layout_order_kebab_APICOMPAT + 1;
+pub const TR_KEY_main_window_width_kebab_APICOMPAT: tr_quark = TR_KEY_main_window_layout_order_kebab_APICOMPAT + 1;
 //|     TR_KEY_main_window_x_kebab_APICOMPAT,
-pub const TR_KEY_main_window_x_kebab_APICOMPAT: i32 = TR_KEY_main_window_width_kebab_APICOMPAT + 1;
+pub const TR_KEY_main_window_x_kebab_APICOMPAT: tr_quark = TR_KEY_main_window_width_kebab_APICOMPAT + 1;
 //|     TR_KEY_main_window_y_kebab_APICOMPAT,
-pub const TR_KEY_main_window_y_kebab_APICOMPAT: i32 = TR_KEY_main_window_x_kebab_APICOMPAT + 1;
+pub const TR_KEY_main_window_y_kebab_APICOMPAT: tr_quark = TR_KEY_main_window_x_kebab_APICOMPAT + 1;
 //|     TR_KEY_main_window_height,
-pub const TR_KEY_main_window_height: i32 = TR_KEY_main_window_y_kebab_APICOMPAT + 1;
+pub const TR_KEY_main_window_height: tr_quark = TR_KEY_main_window_y_kebab_APICOMPAT + 1;
 //|     TR_KEY_main_window_is_maximized,
-pub const TR_KEY_main_window_is_maximized: i32 = TR_KEY_main_window_height + 1;
+pub const TR_KEY_main_window_is_maximized: tr_quark = TR_KEY_main_window_height + 1;
 //|     TR_KEY_main_window_layout_order,
-pub const TR_KEY_main_window_layout_order: i32 = TR_KEY_main_window_is_maximized + 1;
+pub const TR_KEY_main_window_layout_order: tr_quark = TR_KEY_main_window_is_maximized + 1;
 //|     TR_KEY_main_window_width,
-pub const TR_KEY_main_window_width: i32 = TR_KEY_main_window_layout_order + 1;
+pub const TR_KEY_main_window_width: tr_quark = TR_KEY_main_window_layout_order + 1;
 //|     TR_KEY_main_window_x,
-pub const TR_KEY_main_window_x: i32 = TR_KEY_main_window_width + 1;
+pub const TR_KEY_main_window_x: tr_quark = TR_KEY_main_window_width + 1;
 //|     TR_KEY_main_window_y,
-pub const TR_KEY_main_window_y: i32 = TR_KEY_main_window_x + 1;
+pub const TR_KEY_main_window_y: tr_quark = TR_KEY_main_window_x + 1;
 //|     TR_KEY_manual_announce_time_camel_APICOMPAT,
-pub const TR_KEY_manual_announce_time_camel_APICOMPAT: i32 = TR_KEY_main_window_y + 1;
+pub const TR_KEY_manual_announce_time_camel_APICOMPAT: tr_quark = TR_KEY_main_window_y + 1;
 //|     TR_KEY_manual_announce_time,
-pub const TR_KEY_manual_announce_time: i32 = TR_KEY_manual_announce_time_camel_APICOMPAT + 1;
+pub const TR_KEY_manual_announce_time: tr_quark = TR_KEY_manual_announce_time_camel_APICOMPAT + 1;
 //|     TR_KEY_max_peers_kebab_APICOMPAT,
-pub const TR_KEY_max_peers_kebab_APICOMPAT: i32 = TR_KEY_manual_announce_time + 1;
+pub const TR_KEY_max_peers_kebab_APICOMPAT: tr_quark = TR_KEY_manual_announce_time + 1;
 //|     TR_KEY_max_connected_peers_camel_APICOMPAT,
-pub const TR_KEY_max_connected_peers_camel_APICOMPAT: i32 = TR_KEY_max_peers_kebab_APICOMPAT + 1;
+pub const TR_KEY_max_connected_peers_camel_APICOMPAT: tr_quark = TR_KEY_max_peers_kebab_APICOMPAT + 1;
 //|     TR_KEY_max_connected_peers,
-pub const TR_KEY_max_connected_peers: i32 = TR_KEY_max_connected_peers_camel_APICOMPAT + 1;
+pub const TR_KEY_max_connected_peers: tr_quark = TR_KEY_max_connected_peers_camel_APICOMPAT + 1;
 //|     TR_KEY_max_peers,
-pub const TR_KEY_max_peers: i32 = TR_KEY_max_connected_peers + 1;
+pub const TR_KEY_max_peers: tr_quark = TR_KEY_max_connected_peers + 1;
 //|     TR_KEY_memory_bytes_kebab_APICOMPAT,
-pub const TR_KEY_memory_bytes_kebab_APICOMPAT: i32 = TR_KEY_max_peers + 1;
+pub const TR_KEY_memory_bytes_kebab_APICOMPAT: tr_quark = TR_KEY_max_peers + 1;
 //|     TR_KEY_memory_units_kebab_APICOMPAT,
-pub const TR_KEY_memory_units_kebab_APICOMPAT: i32 = TR_KEY_memory_bytes_kebab_APICOMPAT + 1;
+pub const TR_KEY_memory_units_kebab_APICOMPAT: tr_quark = TR_KEY_memory_bytes_kebab_APICOMPAT + 1;
 //|     TR_KEY_memory_bytes,
-pub const TR_KEY_memory_bytes: i32 = TR_KEY_memory_units_kebab_APICOMPAT + 1;
+pub const TR_KEY_memory_bytes: tr_quark = TR_KEY_memory_units_kebab_APICOMPAT + 1;
 //|     TR_KEY_memory_units,
-pub const TR_KEY_memory_units: i32 = TR_KEY_memory_bytes + 1;
+pub const TR_KEY_memory_units: tr_quark = TR_KEY_memory_bytes + 1;
 //|     TR_KEY_message,
-pub const TR_KEY_message: i32 = TR_KEY_memory_units + 1;
+pub const TR_KEY_message: tr_quark = TR_KEY_memory_units + 1;
 //|     TR_KEY_message_level_kebab_APICOMPAT,
-pub const TR_KEY_message_level_kebab_APICOMPAT: i32 = TR_KEY_message + 1;
+pub const TR_KEY_message_level_kebab_APICOMPAT: tr_quark = TR_KEY_message + 1;
 //|     TR_KEY_message_level,
-pub const TR_KEY_message_level: i32 = TR_KEY_message_level_kebab_APICOMPAT + 1;
+pub const TR_KEY_message_level: tr_quark = TR_KEY_message_level_kebab_APICOMPAT + 1;
 //|     TR_KEY_metadata_percent_complete_camel_APICOMPAT,
-pub const TR_KEY_metadata_percent_complete_camel_APICOMPAT: i32 = TR_KEY_message_level + 1;
+pub const TR_KEY_metadata_percent_complete_camel_APICOMPAT: tr_quark = TR_KEY_message_level + 1;
 //|     TR_KEY_metadata_percent_complete,
-pub const TR_KEY_metadata_percent_complete: i32 = TR_KEY_metadata_percent_complete_camel_APICOMPAT + 1;
+pub const TR_KEY_metadata_percent_complete: tr_quark = TR_KEY_metadata_percent_complete_camel_APICOMPAT + 1;
 //|     TR_KEY_metadata_size,
-pub const TR_KEY_metadata_size: i32 = TR_KEY_metadata_percent_complete + 1;
+pub const TR_KEY_metadata_size: tr_quark = TR_KEY_metadata_percent_complete + 1;
 //|     TR_KEY_metainfo,
-pub const TR_KEY_metainfo: i32 = TR_KEY_metadata_size + 1;
+pub const TR_KEY_metainfo: tr_quark = TR_KEY_metadata_size + 1;
 //|     TR_KEY_method,
-pub const TR_KEY_method: i32 = TR_KEY_metainfo + 1;
+pub const TR_KEY_method: tr_quark = TR_KEY_metainfo + 1;
 //|     TR_KEY_move,
-pub const TR_KEY_move: i32 = TR_KEY_method + 1;
+pub const TR_KEY_move: tr_quark = TR_KEY_method + 1;
 //|     TR_KEY_msg_type,
-pub const TR_KEY_msg_type: i32 = TR_KEY_move + 1;
+pub const TR_KEY_msg_type: tr_quark = TR_KEY_move + 1;
 //|     TR_KEY_mtimes,
-pub const TR_KEY_mtimes: i32 = TR_KEY_msg_type + 1;
+pub const TR_KEY_mtimes: tr_quark = TR_KEY_msg_type + 1;
 //|     TR_KEY_name,
-pub const TR_KEY_name: i32 = TR_KEY_mtimes + 1;
+pub const TR_KEY_name: tr_quark = TR_KEY_mtimes + 1;
 //|     TR_KEY_next_announce_time_camel_APICOMPAT,
-pub const TR_KEY_next_announce_time_camel_APICOMPAT: i32 = TR_KEY_name + 1;
+pub const TR_KEY_next_announce_time_camel_APICOMPAT: tr_quark = TR_KEY_name + 1;
 //|     TR_KEY_next_scrape_time_camel_APICOMPAT,
-pub const TR_KEY_next_scrape_time_camel_APICOMPAT: i32 = TR_KEY_next_announce_time_camel_APICOMPAT + 1;
+pub const TR_KEY_next_scrape_time_camel_APICOMPAT: tr_quark = TR_KEY_next_announce_time_camel_APICOMPAT + 1;
 //|     TR_KEY_next_announce_time,
-pub const TR_KEY_next_announce_time: i32 = TR_KEY_next_scrape_time_camel_APICOMPAT + 1;
+pub const TR_KEY_next_announce_time: tr_quark = TR_KEY_next_scrape_time_camel_APICOMPAT + 1;
 //|     TR_KEY_next_scrape_time,
-pub const TR_KEY_next_scrape_time: i32 = TR_KEY_next_announce_time + 1;
+pub const TR_KEY_next_scrape_time: tr_quark = TR_KEY_next_announce_time + 1;
 //|     TR_KEY_nodes,
-pub const TR_KEY_nodes: i32 = TR_KEY_next_scrape_time + 1;
+pub const TR_KEY_nodes: tr_quark = TR_KEY_next_scrape_time + 1;
 //|     TR_KEY_nodes6,
-pub const TR_KEY_nodes6: i32 = TR_KEY_nodes + 1;
+pub const TR_KEY_nodes6: tr_quark = TR_KEY_nodes + 1;
 //|     TR_KEY_open_dialog_dir_kebab_APICOMPAT,
-pub const TR_KEY_open_dialog_dir_kebab_APICOMPAT: i32 = TR_KEY_nodes6 + 1;
+pub const TR_KEY_open_dialog_dir_kebab_APICOMPAT: tr_quark = TR_KEY_nodes6 + 1;
 //|     TR_KEY_open_dialog_dir,
-pub const TR_KEY_open_dialog_dir: i32 = TR_KEY_open_dialog_dir_kebab_APICOMPAT + 1;
+pub const TR_KEY_open_dialog_dir: tr_quark = TR_KEY_open_dialog_dir_kebab_APICOMPAT + 1;
 //|     TR_KEY_p,
-pub const TR_KEY_p: i32 = TR_KEY_open_dialog_dir + 1;
+pub const TR_KEY_p: tr_quark = TR_KEY_open_dialog_dir + 1;
 //|     TR_KEY_params,
-pub const TR_KEY_params: i32 = TR_KEY_p + 1;
+pub const TR_KEY_params: tr_quark = TR_KEY_p + 1;
 //|     TR_KEY_path,
-pub const TR_KEY_path: i32 = TR_KEY_params + 1;
+pub const TR_KEY_path: tr_quark = TR_KEY_params + 1;
 //|     TR_KEY_paused,
-pub const TR_KEY_paused: i32 = TR_KEY_path + 1;
+pub const TR_KEY_paused: tr_quark = TR_KEY_path + 1;
 //|     TR_KEY_paused_torrent_count_camel_APICOMPAT,
-pub const TR_KEY_paused_torrent_count_camel_APICOMPAT: i32 = TR_KEY_paused + 1;
+pub const TR_KEY_paused_torrent_count_camel_APICOMPAT: tr_quark = TR_KEY_paused + 1;
 //|     TR_KEY_paused_torrent_count,
-pub const TR_KEY_paused_torrent_count: i32 = TR_KEY_paused_torrent_count_camel_APICOMPAT + 1;
+pub const TR_KEY_paused_torrent_count: tr_quark = TR_KEY_paused_torrent_count_camel_APICOMPAT + 1;
 //|     TR_KEY_peer_congestion_algorithm_kebab_APICOMPAT,
-pub const TR_KEY_peer_congestion_algorithm_kebab_APICOMPAT: i32 = TR_KEY_paused_torrent_count + 1;
+pub const TR_KEY_peer_congestion_algorithm_kebab_APICOMPAT: tr_quark = TR_KEY_paused_torrent_count + 1;
 //|     TR_KEY_peer_limit_kebab_APICOMPAT,
-pub const TR_KEY_peer_limit_kebab_APICOMPAT: i32 = TR_KEY_peer_congestion_algorithm_kebab_APICOMPAT + 1;
+pub const TR_KEY_peer_limit_kebab_APICOMPAT: tr_quark = TR_KEY_peer_congestion_algorithm_kebab_APICOMPAT + 1;
 //|     TR_KEY_peer_limit_global_kebab_APICOMPAT,
-pub const TR_KEY_peer_limit_global_kebab_APICOMPAT: i32 = TR_KEY_peer_limit_kebab_APICOMPAT + 1;
+pub const TR_KEY_peer_limit_global_kebab_APICOMPAT: tr_quark = TR_KEY_peer_limit_kebab_APICOMPAT + 1;
 //|     TR_KEY_peer_limit_per_torrent_kebab_APICOMPAT,
-pub const TR_KEY_peer_limit_per_torrent_kebab_APICOMPAT: i32 = TR_KEY_peer_limit_global_kebab_APICOMPAT + 1;
+pub const TR_KEY_peer_limit_per_torrent_kebab_APICOMPAT: tr_quark = TR_KEY_peer_limit_global_kebab_APICOMPAT + 1;
 //|     TR_KEY_peer_port_kebab_APICOMPAT,
-pub const TR_KEY_peer_port_kebab_APICOMPAT: i32 = TR_KEY_peer_limit_per_torrent_kebab_APICOMPAT + 1;
+pub const TR_KEY_peer_port_kebab_APICOMPAT: tr_quark = TR_KEY_peer_limit_per_torrent_kebab_APICOMPAT + 1;
 //|     TR_KEY_peer_port_random_high_kebab_APICOMPAT,
-pub const TR_KEY_peer_port_random_high_kebab_APICOMPAT: i32 = TR_KEY_peer_port_kebab_APICOMPAT + 1;
+pub const TR_KEY_peer_port_random_high_kebab_APICOMPAT: tr_quark = TR_KEY_peer_port_kebab_APICOMPAT + 1;
 //|     TR_KEY_peer_port_random_low_kebab_APICOMPAT,
-pub const TR_KEY_peer_port_random_low_kebab_APICOMPAT: i32 = TR_KEY_peer_port_random_high_kebab_APICOMPAT + 1;
+pub const TR_KEY_peer_port_random_low_kebab_APICOMPAT: tr_quark = TR_KEY_peer_port_random_high_kebab_APICOMPAT + 1;
 //|     TR_KEY_peer_port_random_on_start_kebab_APICOMPAT,
-pub const TR_KEY_peer_port_random_on_start_kebab_APICOMPAT: i32 = TR_KEY_peer_port_random_low_kebab_APICOMPAT + 1;
+pub const TR_KEY_peer_port_random_on_start_kebab_APICOMPAT: tr_quark = TR_KEY_peer_port_random_low_kebab_APICOMPAT + 1;
 //|     TR_KEY_peer_socket_tos_kebab_APICOMPAT,
-pub const TR_KEY_peer_socket_tos_kebab_APICOMPAT: i32 = TR_KEY_peer_port_random_on_start_kebab_APICOMPAT + 1;
+pub const TR_KEY_peer_socket_tos_kebab_APICOMPAT: tr_quark = TR_KEY_peer_port_random_on_start_kebab_APICOMPAT + 1;
 //|     TR_KEY_peer_is_choked_camel_APICOMPAT,
-pub const TR_KEY_peer_is_choked_camel_APICOMPAT: i32 = TR_KEY_peer_socket_tos_kebab_APICOMPAT + 1;
+pub const TR_KEY_peer_is_choked_camel_APICOMPAT: tr_quark = TR_KEY_peer_socket_tos_kebab_APICOMPAT + 1;
 //|     TR_KEY_peer_is_interested_camel_APICOMPAT,
-pub const TR_KEY_peer_is_interested_camel_APICOMPAT: i32 = TR_KEY_peer_is_choked_camel_APICOMPAT + 1;
+pub const TR_KEY_peer_is_interested_camel_APICOMPAT: tr_quark = TR_KEY_peer_is_choked_camel_APICOMPAT + 1;
 //|     TR_KEY_peer_congestion_algorithm,
-pub const TR_KEY_peer_congestion_algorithm: i32 = TR_KEY_peer_is_interested_camel_APICOMPAT + 1;
+pub const TR_KEY_peer_congestion_algorithm: tr_quark = TR_KEY_peer_is_interested_camel_APICOMPAT + 1;
 //|     TR_KEY_peer_id,
-pub const TR_KEY_peer_id: i32 = TR_KEY_peer_congestion_algorithm + 1;
+pub const TR_KEY_peer_id: tr_quark = TR_KEY_peer_congestion_algorithm + 1;
 //|     TR_KEY_peer_is_choked,
-pub const TR_KEY_peer_is_choked: i32 = TR_KEY_peer_id + 1;
+pub const TR_KEY_peer_is_choked: tr_quark = TR_KEY_peer_id + 1;
 //|     TR_KEY_peer_is_interested,
-pub const TR_KEY_peer_is_interested: i32 = TR_KEY_peer_is_choked + 1;
+pub const TR_KEY_peer_is_interested: tr_quark = TR_KEY_peer_is_choked + 1;
 //|     TR_KEY_peer_limit,
-pub const TR_KEY_peer_limit: i32 = TR_KEY_peer_is_interested + 1;
+pub const TR_KEY_peer_limit: tr_quark = TR_KEY_peer_is_interested + 1;
 //|     TR_KEY_peer_limit_global,
-pub const TR_KEY_peer_limit_global: i32 = TR_KEY_peer_limit + 1;
+pub const TR_KEY_peer_limit_global: tr_quark = TR_KEY_peer_limit + 1;
 //|     TR_KEY_peer_limit_per_torrent,
-pub const TR_KEY_peer_limit_per_torrent: i32 = TR_KEY_peer_limit_global + 1;
+pub const TR_KEY_peer_limit_per_torrent: tr_quark = TR_KEY_peer_limit_global + 1;
 //|     TR_KEY_peer_port,
-pub const TR_KEY_peer_port: i32 = TR_KEY_peer_limit_per_torrent + 1;
+pub const TR_KEY_peer_port: tr_quark = TR_KEY_peer_limit_per_torrent + 1;
 //|     TR_KEY_peer_port_random_high,
-pub const TR_KEY_peer_port_random_high: i32 = TR_KEY_peer_port + 1;
+pub const TR_KEY_peer_port_random_high: tr_quark = TR_KEY_peer_port + 1;
 //|     TR_KEY_peer_port_random_low,
-pub const TR_KEY_peer_port_random_low: i32 = TR_KEY_peer_port_random_high + 1;
+pub const TR_KEY_peer_port_random_low: tr_quark = TR_KEY_peer_port_random_high + 1;
 //|     TR_KEY_peer_port_random_on_start,
-pub const TR_KEY_peer_port_random_on_start: i32 = TR_KEY_peer_port_random_low + 1;
+pub const TR_KEY_peer_port_random_on_start: tr_quark = TR_KEY_peer_port_random_low + 1;
 //|     TR_KEY_peer_socket_diffserv,
-pub const TR_KEY_peer_socket_diffserv: i32 = TR_KEY_peer_port_random_on_start + 1;
+pub const TR_KEY_peer_socket_diffserv: tr_quark = TR_KEY_peer_port_random_on_start + 1;
 //|     TR_KEY_peers,
-pub const TR_KEY_peers: i32 = TR_KEY_peer_socket_diffserv + 1;
+pub const TR_KEY_peers: tr_quark = TR_KEY_peer_socket_diffserv + 1;
 //|     TR_KEY_peers2,
-pub const TR_KEY_peers2: i32 = TR_KEY_peers + 1;
+pub const TR_KEY_peers2: tr_quark = TR_KEY_peers + 1;
 //|     TR_KEY_peers2_6_kebab_APICOMPAT,
-pub const TR_KEY_peers2_6_kebab_APICOMPAT: i32 = TR_KEY_peers2 + 1;
+pub const TR_KEY_peers2_6_kebab_APICOMPAT: tr_quark = TR_KEY_peers2 + 1;
 //|     TR_KEY_peers2_6,
-pub const TR_KEY_peers2_6: i32 = TR_KEY_peers2_6_kebab_APICOMPAT + 1;
+pub const TR_KEY_peers2_6: tr_quark = TR_KEY_peers2_6_kebab_APICOMPAT + 1;
 //|     TR_KEY_peers_connected_camel_APICOMPAT,
-pub const TR_KEY_peers_connected_camel_APICOMPAT: i32 = TR_KEY_peers2_6 + 1;
+pub const TR_KEY_peers_connected_camel_APICOMPAT: tr_quark = TR_KEY_peers2_6 + 1;
 //|     TR_KEY_peers_from_camel_APICOMPAT,
-pub const TR_KEY_peers_from_camel_APICOMPAT: i32 = TR_KEY_peers_connected_camel_APICOMPAT + 1;
+pub const TR_KEY_peers_from_camel_APICOMPAT: tr_quark = TR_KEY_peers_connected_camel_APICOMPAT + 1;
 //|     TR_KEY_peers_getting_from_us_camel_APICOMPAT,
-pub const TR_KEY_peers_getting_from_us_camel_APICOMPAT: i32 = TR_KEY_peers_from_camel_APICOMPAT + 1;
+pub const TR_KEY_peers_getting_from_us_camel_APICOMPAT: tr_quark = TR_KEY_peers_from_camel_APICOMPAT + 1;
 //|     TR_KEY_peers_sending_to_us_camel_APICOMPAT,
-pub const TR_KEY_peers_sending_to_us_camel_APICOMPAT: i32 = TR_KEY_peers_getting_from_us_camel_APICOMPAT + 1;
+pub const TR_KEY_peers_sending_to_us_camel_APICOMPAT: tr_quark = TR_KEY_peers_getting_from_us_camel_APICOMPAT + 1;
 //|     TR_KEY_peers_connected,
-pub const TR_KEY_peers_connected: i32 = TR_KEY_peers_sending_to_us_camel_APICOMPAT + 1;
+pub const TR_KEY_peers_connected: tr_quark = TR_KEY_peers_sending_to_us_camel_APICOMPAT + 1;
 //|     TR_KEY_peers_from,
-pub const TR_KEY_peers_from: i32 = TR_KEY_peers_connected + 1;
+pub const TR_KEY_peers_from: tr_quark = TR_KEY_peers_connected + 1;
 //|     TR_KEY_peers_getting_from_us,
-pub const TR_KEY_peers_getting_from_us: i32 = TR_KEY_peers_from + 1;
+pub const TR_KEY_peers_getting_from_us: tr_quark = TR_KEY_peers_from + 1;
 //|     TR_KEY_peers_sending_to_us,
-pub const TR_KEY_peers_sending_to_us: i32 = TR_KEY_peers_getting_from_us + 1;
+pub const TR_KEY_peers_sending_to_us: tr_quark = TR_KEY_peers_getting_from_us + 1;
 //|     TR_KEY_percent_complete_camel_APICOMPAT,
-pub const TR_KEY_percent_complete_camel_APICOMPAT: i32 = TR_KEY_peers_sending_to_us + 1;
+pub const TR_KEY_percent_complete_camel_APICOMPAT: tr_quark = TR_KEY_peers_sending_to_us + 1;
 //|     TR_KEY_percent_done_camel_APICOMPAT,
-pub const TR_KEY_percent_done_camel_APICOMPAT: i32 = TR_KEY_percent_complete_camel_APICOMPAT + 1;
+pub const TR_KEY_percent_done_camel_APICOMPAT: tr_quark = TR_KEY_percent_complete_camel_APICOMPAT + 1;
 //|     TR_KEY_percent_complete,
-pub const TR_KEY_percent_complete: i32 = TR_KEY_percent_done_camel_APICOMPAT + 1;
+pub const TR_KEY_percent_complete: tr_quark = TR_KEY_percent_done_camel_APICOMPAT + 1;
 //|     TR_KEY_percent_done,
-pub const TR_KEY_percent_done: i32 = TR_KEY_percent_complete + 1;
+pub const TR_KEY_percent_done: tr_quark = TR_KEY_percent_complete + 1;
 //|     TR_KEY_pex_enabled_kebab_APICOMPAT,
-pub const TR_KEY_pex_enabled_kebab_APICOMPAT: i32 = TR_KEY_percent_done + 1;
+pub const TR_KEY_pex_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_percent_done + 1;
 //|     TR_KEY_pex_enabled,
-pub const TR_KEY_pex_enabled: i32 = TR_KEY_pex_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_pex_enabled: tr_quark = TR_KEY_pex_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_pidfile,
-pub const TR_KEY_pidfile: i32 = TR_KEY_pex_enabled + 1;
+pub const TR_KEY_pidfile: tr_quark = TR_KEY_pex_enabled + 1;
 //|     TR_KEY_piece,
-pub const TR_KEY_piece: i32 = TR_KEY_pidfile + 1;
+pub const TR_KEY_piece: tr_quark = TR_KEY_pidfile + 1;
 //|     TR_KEY_piece_length,
-pub const TR_KEY_piece_length: i32 = TR_KEY_piece + 1;
+pub const TR_KEY_piece_length: tr_quark = TR_KEY_piece + 1;
 //|     TR_KEY_piece_count_camel_APICOMPAT,
-pub const TR_KEY_piece_count_camel_APICOMPAT: i32 = TR_KEY_piece_length + 1;
+pub const TR_KEY_piece_count_camel_APICOMPAT: tr_quark = TR_KEY_piece_length + 1;
 //|     TR_KEY_piece_size_camel_APICOMPAT,
-pub const TR_KEY_piece_size_camel_APICOMPAT: i32 = TR_KEY_piece_count_camel_APICOMPAT + 1;
+pub const TR_KEY_piece_size_camel_APICOMPAT: tr_quark = TR_KEY_piece_count_camel_APICOMPAT + 1;
 //|     TR_KEY_piece_count,
-pub const TR_KEY_piece_count: i32 = TR_KEY_piece_size_camel_APICOMPAT + 1;
+pub const TR_KEY_piece_count: tr_quark = TR_KEY_piece_size_camel_APICOMPAT + 1;
 //|     TR_KEY_piece_size,
-pub const TR_KEY_piece_size: i32 = TR_KEY_piece_count + 1;
+pub const TR_KEY_piece_size: tr_quark = TR_KEY_piece_count + 1;
 //|     TR_KEY_pieces,
-pub const TR_KEY_pieces: i32 = TR_KEY_piece_size + 1;
+pub const TR_KEY_pieces: tr_quark = TR_KEY_piece_size + 1;
 //|     TR_KEY_port,
-pub const TR_KEY_port: i32 = TR_KEY_pieces + 1;
+pub const TR_KEY_port: tr_quark = TR_KEY_pieces + 1;
 //|     TR_KEY_port_forwarding_enabled_kebab_APICOMPAT,
-pub const TR_KEY_port_forwarding_enabled_kebab_APICOMPAT: i32 = TR_KEY_port + 1;
+pub const TR_KEY_port_forwarding_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_port + 1;
 //|     TR_KEY_port_is_open_kebab_APICOMPAT,
-pub const TR_KEY_port_is_open_kebab_APICOMPAT: i32 = TR_KEY_port_forwarding_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_port_is_open_kebab_APICOMPAT: tr_quark = TR_KEY_port_forwarding_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_port_test_kebab_APICOMPAT,
-pub const TR_KEY_port_test_kebab_APICOMPAT: i32 = TR_KEY_port_is_open_kebab_APICOMPAT + 1;
+pub const TR_KEY_port_test_kebab_APICOMPAT: tr_quark = TR_KEY_port_is_open_kebab_APICOMPAT + 1;
 //|     TR_KEY_port_forwarding_enabled,
-pub const TR_KEY_port_forwarding_enabled: i32 = TR_KEY_port_test_kebab_APICOMPAT + 1;
+pub const TR_KEY_port_forwarding_enabled: tr_quark = TR_KEY_port_test_kebab_APICOMPAT + 1;
 //|     TR_KEY_port_is_open,
-pub const TR_KEY_port_is_open: i32 = TR_KEY_port_forwarding_enabled + 1;
+pub const TR_KEY_port_is_open: tr_quark = TR_KEY_port_forwarding_enabled + 1;
 //|     TR_KEY_port_test,
-pub const TR_KEY_port_test: i32 = TR_KEY_port_is_open + 1;
+pub const TR_KEY_port_test: tr_quark = TR_KEY_port_is_open + 1;
 //|     TR_KEY_preallocation,
-pub const TR_KEY_preallocation: i32 = TR_KEY_port_test + 1;
+pub const TR_KEY_preallocation: tr_quark = TR_KEY_port_test + 1;
 //|     TR_KEY_preferred_transports,
-pub const TR_KEY_preferred_transports: i32 = TR_KEY_preallocation + 1;
+pub const TR_KEY_preferred_transports: tr_quark = TR_KEY_preallocation + 1;
 //|     TR_KEY_primary_mime_type_kebab_APICOMPAT,
-pub const TR_KEY_primary_mime_type_kebab_APICOMPAT: i32 = TR_KEY_preferred_transports + 1;
+pub const TR_KEY_primary_mime_type_kebab_APICOMPAT: tr_quark = TR_KEY_preferred_transports + 1;
 //|     TR_KEY_primary_mime_type,
-pub const TR_KEY_primary_mime_type: i32 = TR_KEY_primary_mime_type_kebab_APICOMPAT + 1;
+pub const TR_KEY_primary_mime_type: tr_quark = TR_KEY_primary_mime_type_kebab_APICOMPAT + 1;
 //|     TR_KEY_priorities,
-pub const TR_KEY_priorities: i32 = TR_KEY_primary_mime_type + 1;
+pub const TR_KEY_priorities: tr_quark = TR_KEY_primary_mime_type + 1;
 //|     TR_KEY_priority,
-pub const TR_KEY_priority: i32 = TR_KEY_priorities + 1;
+pub const TR_KEY_priority: tr_quark = TR_KEY_priorities + 1;
 //|     TR_KEY_priority_high_kebab_APICOMPAT,
-pub const TR_KEY_priority_high_kebab_APICOMPAT: i32 = TR_KEY_priority + 1;
+pub const TR_KEY_priority_high_kebab_APICOMPAT: tr_quark = TR_KEY_priority + 1;
 //|     TR_KEY_priority_low_kebab_APICOMPAT,
-pub const TR_KEY_priority_low_kebab_APICOMPAT: i32 = TR_KEY_priority_high_kebab_APICOMPAT + 1;
+pub const TR_KEY_priority_low_kebab_APICOMPAT: tr_quark = TR_KEY_priority_high_kebab_APICOMPAT + 1;
 //|     TR_KEY_priority_normal_kebab_APICOMPAT,
-pub const TR_KEY_priority_normal_kebab_APICOMPAT: i32 = TR_KEY_priority_low_kebab_APICOMPAT + 1;
+pub const TR_KEY_priority_normal_kebab_APICOMPAT: tr_quark = TR_KEY_priority_low_kebab_APICOMPAT + 1;
 //|     TR_KEY_priority_high,
-pub const TR_KEY_priority_high: i32 = TR_KEY_priority_normal_kebab_APICOMPAT + 1;
+pub const TR_KEY_priority_high: tr_quark = TR_KEY_priority_normal_kebab_APICOMPAT + 1;
 //|     TR_KEY_priority_low,
-pub const TR_KEY_priority_low: i32 = TR_KEY_priority_high + 1;
+pub const TR_KEY_priority_low: tr_quark = TR_KEY_priority_high + 1;
 //|     TR_KEY_priority_normal,
-pub const TR_KEY_priority_normal: i32 = TR_KEY_priority_low + 1;
+pub const TR_KEY_priority_normal: tr_quark = TR_KEY_priority_low + 1;
 //|     TR_KEY_private,
-pub const TR_KEY_private: i32 = TR_KEY_priority_normal + 1;
+pub const TR_KEY_private: tr_quark = TR_KEY_priority_normal + 1;
 //|     TR_KEY_progress,
-pub const TR_KEY_progress: i32 = TR_KEY_private + 1;
+pub const TR_KEY_progress: tr_quark = TR_KEY_private + 1;
 //|     TR_KEY_prompt_before_exit_kebab_APICOMPAT,
-pub const TR_KEY_prompt_before_exit_kebab_APICOMPAT: i32 = TR_KEY_progress + 1;
+pub const TR_KEY_prompt_before_exit_kebab_APICOMPAT: tr_quark = TR_KEY_progress + 1;
 //|     TR_KEY_prompt_before_exit,
-pub const TR_KEY_prompt_before_exit: i32 = TR_KEY_prompt_before_exit_kebab_APICOMPAT + 1;
+pub const TR_KEY_prompt_before_exit: tr_quark = TR_KEY_prompt_before_exit_kebab_APICOMPAT + 1;
 //|     TR_KEY_proxy_url,
-pub const TR_KEY_proxy_url: i32 = TR_KEY_prompt_before_exit + 1;
+pub const TR_KEY_proxy_url: tr_quark = TR_KEY_prompt_before_exit + 1;
 //|     TR_KEY_queue_move_bottom_kebab_APICOMPAT,
-pub const TR_KEY_queue_move_bottom_kebab_APICOMPAT: i32 = TR_KEY_proxy_url + 1;
+pub const TR_KEY_queue_move_bottom_kebab_APICOMPAT: tr_quark = TR_KEY_proxy_url + 1;
 //|     TR_KEY_queue_move_down_kebab_APICOMPAT,
-pub const TR_KEY_queue_move_down_kebab_APICOMPAT: i32 = TR_KEY_queue_move_bottom_kebab_APICOMPAT + 1;
+pub const TR_KEY_queue_move_down_kebab_APICOMPAT: tr_quark = TR_KEY_queue_move_bottom_kebab_APICOMPAT + 1;
 //|     TR_KEY_queue_move_top_kebab_APICOMPAT,
-pub const TR_KEY_queue_move_top_kebab_APICOMPAT: i32 = TR_KEY_queue_move_down_kebab_APICOMPAT + 1;
+pub const TR_KEY_queue_move_top_kebab_APICOMPAT: tr_quark = TR_KEY_queue_move_down_kebab_APICOMPAT + 1;
 //|     TR_KEY_queue_move_up_kebab_APICOMPAT,
-pub const TR_KEY_queue_move_up_kebab_APICOMPAT: i32 = TR_KEY_queue_move_top_kebab_APICOMPAT + 1;
+pub const TR_KEY_queue_move_up_kebab_APICOMPAT: tr_quark = TR_KEY_queue_move_top_kebab_APICOMPAT + 1;
 //|     TR_KEY_queue_stalled_enabled_kebab_APICOMPAT,
-pub const TR_KEY_queue_stalled_enabled_kebab_APICOMPAT: i32 = TR_KEY_queue_move_up_kebab_APICOMPAT + 1;
+pub const TR_KEY_queue_stalled_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_queue_move_up_kebab_APICOMPAT + 1;
 //|     TR_KEY_queue_stalled_minutes_kebab_APICOMPAT,
-pub const TR_KEY_queue_stalled_minutes_kebab_APICOMPAT: i32 = TR_KEY_queue_stalled_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_queue_stalled_minutes_kebab_APICOMPAT: tr_quark = TR_KEY_queue_stalled_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_queue_position_camel_APICOMPAT,
-pub const TR_KEY_queue_position_camel_APICOMPAT: i32 = TR_KEY_queue_stalled_minutes_kebab_APICOMPAT + 1;
+pub const TR_KEY_queue_position_camel_APICOMPAT: tr_quark = TR_KEY_queue_stalled_minutes_kebab_APICOMPAT + 1;
 //|     TR_KEY_queue_move_bottom,
-pub const TR_KEY_queue_move_bottom: i32 = TR_KEY_queue_position_camel_APICOMPAT + 1;
+pub const TR_KEY_queue_move_bottom: tr_quark = TR_KEY_queue_position_camel_APICOMPAT + 1;
 //|     TR_KEY_queue_move_down,
-pub const TR_KEY_queue_move_down: i32 = TR_KEY_queue_move_bottom + 1;
+pub const TR_KEY_queue_move_down: tr_quark = TR_KEY_queue_move_bottom + 1;
 //|     TR_KEY_queue_move_top,
-pub const TR_KEY_queue_move_top: i32 = TR_KEY_queue_move_down + 1;
+pub const TR_KEY_queue_move_top: tr_quark = TR_KEY_queue_move_down + 1;
 //|     TR_KEY_queue_move_up,
-pub const TR_KEY_queue_move_up: i32 = TR_KEY_queue_move_top + 1;
+pub const TR_KEY_queue_move_up: tr_quark = TR_KEY_queue_move_top + 1;
 //|     TR_KEY_queue_position,
-pub const TR_KEY_queue_position: i32 = TR_KEY_queue_move_up + 1;
+pub const TR_KEY_queue_position: tr_quark = TR_KEY_queue_move_up + 1;
 //|     TR_KEY_queue_stalled_enabled,
-pub const TR_KEY_queue_stalled_enabled: i32 = TR_KEY_queue_position + 1;
+pub const TR_KEY_queue_stalled_enabled: tr_quark = TR_KEY_queue_position + 1;
 //|     TR_KEY_queue_stalled_minutes,
-pub const TR_KEY_queue_stalled_minutes: i32 = TR_KEY_queue_stalled_enabled + 1;
+pub const TR_KEY_queue_stalled_minutes: tr_quark = TR_KEY_queue_stalled_enabled + 1;
 //|     TR_KEY_rate_download_camel_APICOMPAT,
-pub const TR_KEY_rate_download_camel_APICOMPAT: i32 = TR_KEY_queue_stalled_minutes + 1;
+pub const TR_KEY_rate_download_camel_APICOMPAT: tr_quark = TR_KEY_queue_stalled_minutes + 1;
 //|     TR_KEY_rate_to_client_camel_APICOMPAT,
-pub const TR_KEY_rate_to_client_camel_APICOMPAT: i32 = TR_KEY_rate_download_camel_APICOMPAT + 1;
+pub const TR_KEY_rate_to_client_camel_APICOMPAT: tr_quark = TR_KEY_rate_download_camel_APICOMPAT + 1;
 //|     TR_KEY_rate_to_peer_camel_APICOMPAT,
-pub const TR_KEY_rate_to_peer_camel_APICOMPAT: i32 = TR_KEY_rate_to_client_camel_APICOMPAT + 1;
+pub const TR_KEY_rate_to_peer_camel_APICOMPAT: tr_quark = TR_KEY_rate_to_client_camel_APICOMPAT + 1;
 //|     TR_KEY_rate_upload_camel_APICOMPAT,
-pub const TR_KEY_rate_upload_camel_APICOMPAT: i32 = TR_KEY_rate_to_peer_camel_APICOMPAT + 1;
+pub const TR_KEY_rate_upload_camel_APICOMPAT: tr_quark = TR_KEY_rate_to_peer_camel_APICOMPAT + 1;
 //|     TR_KEY_rate_download,
-pub const TR_KEY_rate_download: i32 = TR_KEY_rate_upload_camel_APICOMPAT + 1;
+pub const TR_KEY_rate_download: tr_quark = TR_KEY_rate_upload_camel_APICOMPAT + 1;
 //|     TR_KEY_rate_to_client,
-pub const TR_KEY_rate_to_client: i32 = TR_KEY_rate_download + 1;
+pub const TR_KEY_rate_to_client: tr_quark = TR_KEY_rate_download + 1;
 //|     TR_KEY_rate_to_peer,
-pub const TR_KEY_rate_to_peer: i32 = TR_KEY_rate_to_client + 1;
+pub const TR_KEY_rate_to_peer: tr_quark = TR_KEY_rate_to_client + 1;
 //|     TR_KEY_rate_upload,
-pub const TR_KEY_rate_upload: i32 = TR_KEY_rate_to_peer + 1;
+pub const TR_KEY_rate_upload: tr_quark = TR_KEY_rate_to_peer + 1;
 //|     TR_KEY_ratio_limit_kebab_APICOMPAT,
-pub const TR_KEY_ratio_limit_kebab_APICOMPAT: i32 = TR_KEY_rate_upload + 1;
+pub const TR_KEY_ratio_limit_kebab_APICOMPAT: tr_quark = TR_KEY_rate_upload + 1;
 //|     TR_KEY_ratio_limit_enabled_kebab_APICOMPAT,
-pub const TR_KEY_ratio_limit_enabled_kebab_APICOMPAT: i32 = TR_KEY_ratio_limit_kebab_APICOMPAT + 1;
+pub const TR_KEY_ratio_limit_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_ratio_limit_kebab_APICOMPAT + 1;
 //|     TR_KEY_ratio_mode_kebab_APICOMPAT,
-pub const TR_KEY_ratio_mode_kebab_APICOMPAT: i32 = TR_KEY_ratio_limit_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_ratio_mode_kebab_APICOMPAT: tr_quark = TR_KEY_ratio_limit_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_ratio_limit,
-pub const TR_KEY_ratio_limit: i32 = TR_KEY_ratio_mode_kebab_APICOMPAT + 1;
+pub const TR_KEY_ratio_limit: tr_quark = TR_KEY_ratio_mode_kebab_APICOMPAT + 1;
 //|     TR_KEY_ratio_limit_enabled,
-pub const TR_KEY_ratio_limit_enabled: i32 = TR_KEY_ratio_limit + 1;
+pub const TR_KEY_ratio_limit_enabled: tr_quark = TR_KEY_ratio_limit + 1;
 //|     TR_KEY_ratio_mode,
-pub const TR_KEY_ratio_mode: i32 = TR_KEY_ratio_limit_enabled + 1;
+pub const TR_KEY_ratio_mode: tr_quark = TR_KEY_ratio_limit_enabled + 1;
 //|     TR_KEY_read_clipboard_kebab_APICOMPAT,
-pub const TR_KEY_read_clipboard_kebab_APICOMPAT: i32 = TR_KEY_ratio_mode + 1;
+pub const TR_KEY_read_clipboard_kebab_APICOMPAT: tr_quark = TR_KEY_ratio_mode + 1;
 //|     TR_KEY_read_clipboard,
-pub const TR_KEY_read_clipboard: i32 = TR_KEY_read_clipboard_kebab_APICOMPAT + 1;
+pub const TR_KEY_read_clipboard: tr_quark = TR_KEY_read_clipboard_kebab_APICOMPAT + 1;
 //|     TR_KEY_recently_active_kebab_APICOMPAT,
-pub const TR_KEY_recently_active_kebab_APICOMPAT: i32 = TR_KEY_read_clipboard + 1;
+pub const TR_KEY_recently_active_kebab_APICOMPAT: tr_quark = TR_KEY_read_clipboard + 1;
 //|     TR_KEY_recently_active,
-pub const TR_KEY_recently_active: i32 = TR_KEY_recently_active_kebab_APICOMPAT + 1;
+pub const TR_KEY_recently_active: tr_quark = TR_KEY_recently_active_kebab_APICOMPAT + 1;
 //|     TR_KEY_recheck_progress_camel_APICOMPAT,
-pub const TR_KEY_recheck_progress_camel_APICOMPAT: i32 = TR_KEY_recently_active + 1;
+pub const TR_KEY_recheck_progress_camel_APICOMPAT: tr_quark = TR_KEY_recently_active + 1;
 //|     TR_KEY_recheck_progress,
-pub const TR_KEY_recheck_progress: i32 = TR_KEY_recheck_progress_camel_APICOMPAT + 1;
+pub const TR_KEY_recheck_progress: tr_quark = TR_KEY_recheck_progress_camel_APICOMPAT + 1;
 //|     TR_KEY_remote_session_enabled_kebab_APICOMPAT,
-pub const TR_KEY_remote_session_enabled_kebab_APICOMPAT: i32 = TR_KEY_recheck_progress + 1;
+pub const TR_KEY_remote_session_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_recheck_progress + 1;
 //|     TR_KEY_remote_session_host_kebab_APICOMPAT,
-pub const TR_KEY_remote_session_host_kebab_APICOMPAT: i32 = TR_KEY_remote_session_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_remote_session_host_kebab_APICOMPAT: tr_quark = TR_KEY_remote_session_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_remote_session_https_kebab_APICOMPAT,
-pub const TR_KEY_remote_session_https_kebab_APICOMPAT: i32 = TR_KEY_remote_session_host_kebab_APICOMPAT + 1;
+pub const TR_KEY_remote_session_https_kebab_APICOMPAT: tr_quark = TR_KEY_remote_session_host_kebab_APICOMPAT + 1;
 //|     TR_KEY_remote_session_password_kebab_APICOMPAT,
-pub const TR_KEY_remote_session_password_kebab_APICOMPAT: i32 = TR_KEY_remote_session_https_kebab_APICOMPAT + 1;
+pub const TR_KEY_remote_session_password_kebab_APICOMPAT: tr_quark = TR_KEY_remote_session_https_kebab_APICOMPAT + 1;
 //|     TR_KEY_remote_session_port_kebab_APICOMPAT,
-pub const TR_KEY_remote_session_port_kebab_APICOMPAT: i32 = TR_KEY_remote_session_password_kebab_APICOMPAT + 1;
+pub const TR_KEY_remote_session_port_kebab_APICOMPAT: tr_quark = TR_KEY_remote_session_password_kebab_APICOMPAT + 1;
 //|     TR_KEY_remote_session_requres_authentication_kebab_APICOMPAT,
-pub const TR_KEY_remote_session_requres_authentication_kebab_APICOMPAT: i32 = TR_KEY_remote_session_port_kebab_APICOMPAT + 1;
+pub const TR_KEY_remote_session_requres_authentication_kebab_APICOMPAT: tr_quark = TR_KEY_remote_session_port_kebab_APICOMPAT + 1;
 //|     TR_KEY_remote_session_username_kebab_APICOMPAT,
-pub const TR_KEY_remote_session_username_kebab_APICOMPAT: i32 = TR_KEY_remote_session_requres_authentication_kebab_APICOMPAT + 1;
+pub const TR_KEY_remote_session_username_kebab_APICOMPAT: tr_quark = TR_KEY_remote_session_requres_authentication_kebab_APICOMPAT + 1;
 //|     TR_KEY_remote_session_enabled,
-pub const TR_KEY_remote_session_enabled: i32 = TR_KEY_remote_session_username_kebab_APICOMPAT + 1;
+pub const TR_KEY_remote_session_enabled: tr_quark = TR_KEY_remote_session_username_kebab_APICOMPAT + 1;
 //|     TR_KEY_remote_session_host,
-pub const TR_KEY_remote_session_host: i32 = TR_KEY_remote_session_enabled + 1;
+pub const TR_KEY_remote_session_host: tr_quark = TR_KEY_remote_session_enabled + 1;
 //|     TR_KEY_remote_session_https,
-pub const TR_KEY_remote_session_https: i32 = TR_KEY_remote_session_host + 1;
+pub const TR_KEY_remote_session_https: tr_quark = TR_KEY_remote_session_host + 1;
 //|     TR_KEY_remote_session_password,
-pub const TR_KEY_remote_session_password: i32 = TR_KEY_remote_session_https + 1;
+pub const TR_KEY_remote_session_password: tr_quark = TR_KEY_remote_session_https + 1;
 //|     TR_KEY_remote_session_port,
-pub const TR_KEY_remote_session_port: i32 = TR_KEY_remote_session_password + 1;
+pub const TR_KEY_remote_session_port: tr_quark = TR_KEY_remote_session_password + 1;
 //|     TR_KEY_remote_session_requires_authentication,
-pub const TR_KEY_remote_session_requires_authentication: i32 = TR_KEY_remote_session_port + 1;
+pub const TR_KEY_remote_session_requires_authentication: tr_quark = TR_KEY_remote_session_port + 1;
 //|     TR_KEY_remote_session_url_base_path,
-pub const TR_KEY_remote_session_url_base_path: i32 = TR_KEY_remote_session_requires_authentication + 1;
+pub const TR_KEY_remote_session_url_base_path: tr_quark = TR_KEY_remote_session_requires_authentication + 1;
 //|     TR_KEY_remote_session_username,
-pub const TR_KEY_remote_session_username: i32 = TR_KEY_remote_session_url_base_path + 1;
+pub const TR_KEY_remote_session_username: tr_quark = TR_KEY_remote_session_url_base_path + 1;
 //|     TR_KEY_removed,
-pub const TR_KEY_removed: i32 = TR_KEY_remote_session_username + 1;
+pub const TR_KEY_removed: tr_quark = TR_KEY_remote_session_username + 1;
 //|     TR_KEY_rename_partial_files_kebab_APICOMPAT,
-pub const TR_KEY_rename_partial_files_kebab_APICOMPAT: i32 = TR_KEY_removed + 1;
+pub const TR_KEY_rename_partial_files_kebab_APICOMPAT: tr_quark = TR_KEY_removed + 1;
 //|     TR_KEY_rename_partial_files,
-pub const TR_KEY_rename_partial_files: i32 = TR_KEY_rename_partial_files_kebab_APICOMPAT + 1;
+pub const TR_KEY_rename_partial_files: tr_quark = TR_KEY_rename_partial_files_kebab_APICOMPAT + 1;
 //|     TR_KEY_reqq,
-pub const TR_KEY_reqq: i32 = TR_KEY_rename_partial_files + 1;
+pub const TR_KEY_reqq: tr_quark = TR_KEY_rename_partial_files + 1;
 //|     TR_KEY_result,
-pub const TR_KEY_result: i32 = TR_KEY_reqq + 1;
+pub const TR_KEY_result: tr_quark = TR_KEY_reqq + 1;
 //|     TR_KEY_rpc_authentication_required_kebab_APICOMPAT,
-pub const TR_KEY_rpc_authentication_required_kebab_APICOMPAT: i32 = TR_KEY_result + 1;
+pub const TR_KEY_rpc_authentication_required_kebab_APICOMPAT: tr_quark = TR_KEY_result + 1;
 //|     TR_KEY_rpc_bind_address_kebab_APICOMPAT,
-pub const TR_KEY_rpc_bind_address_kebab_APICOMPAT: i32 = TR_KEY_rpc_authentication_required_kebab_APICOMPAT + 1;
+pub const TR_KEY_rpc_bind_address_kebab_APICOMPAT: tr_quark = TR_KEY_rpc_authentication_required_kebab_APICOMPAT + 1;
 //|     TR_KEY_rpc_enabled_kebab_APICOMPAT,
-pub const TR_KEY_rpc_enabled_kebab_APICOMPAT: i32 = TR_KEY_rpc_bind_address_kebab_APICOMPAT + 1;
+pub const TR_KEY_rpc_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_rpc_bind_address_kebab_APICOMPAT + 1;
 //|     TR_KEY_rpc_host_whitelist_kebab_APICOMPAT,
-pub const TR_KEY_rpc_host_whitelist_kebab_APICOMPAT: i32 = TR_KEY_rpc_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_rpc_host_whitelist_kebab_APICOMPAT: tr_quark = TR_KEY_rpc_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_rpc_host_whitelist_enabled_kebab_APICOMPAT,
-pub const TR_KEY_rpc_host_whitelist_enabled_kebab_APICOMPAT: i32 = TR_KEY_rpc_host_whitelist_kebab_APICOMPAT + 1;
+pub const TR_KEY_rpc_host_whitelist_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_rpc_host_whitelist_kebab_APICOMPAT + 1;
 //|     TR_KEY_rpc_password_kebab_APICOMPAT,
-pub const TR_KEY_rpc_password_kebab_APICOMPAT: i32 = TR_KEY_rpc_host_whitelist_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_rpc_password_kebab_APICOMPAT: tr_quark = TR_KEY_rpc_host_whitelist_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_rpc_port_kebab_APICOMPAT,
-pub const TR_KEY_rpc_port_kebab_APICOMPAT: i32 = TR_KEY_rpc_password_kebab_APICOMPAT + 1;
+pub const TR_KEY_rpc_port_kebab_APICOMPAT: tr_quark = TR_KEY_rpc_password_kebab_APICOMPAT + 1;
 //|     TR_KEY_rpc_socket_mode_kebab_APICOMPAT,
-pub const TR_KEY_rpc_socket_mode_kebab_APICOMPAT: i32 = TR_KEY_rpc_port_kebab_APICOMPAT + 1;
+pub const TR_KEY_rpc_socket_mode_kebab_APICOMPAT: tr_quark = TR_KEY_rpc_port_kebab_APICOMPAT + 1;
 //|     TR_KEY_rpc_url_kebab_APICOMPAT,
-pub const TR_KEY_rpc_url_kebab_APICOMPAT: i32 = TR_KEY_rpc_socket_mode_kebab_APICOMPAT + 1;
+pub const TR_KEY_rpc_url_kebab_APICOMPAT: tr_quark = TR_KEY_rpc_socket_mode_kebab_APICOMPAT + 1;
 //|     TR_KEY_rpc_username_kebab_APICOMPAT,
-pub const TR_KEY_rpc_username_kebab_APICOMPAT: i32 = TR_KEY_rpc_url_kebab_APICOMPAT + 1;
+pub const TR_KEY_rpc_username_kebab_APICOMPAT: tr_quark = TR_KEY_rpc_url_kebab_APICOMPAT + 1;
 //|     TR_KEY_rpc_version_kebab_APICOMPAT,
-pub const TR_KEY_rpc_version_kebab_APICOMPAT: i32 = TR_KEY_rpc_username_kebab_APICOMPAT + 1;
+pub const TR_KEY_rpc_version_kebab_APICOMPAT: tr_quark = TR_KEY_rpc_username_kebab_APICOMPAT + 1;
 //|     TR_KEY_rpc_version_minimum_kebab_APICOMPAT,
-pub const TR_KEY_rpc_version_minimum_kebab_APICOMPAT: i32 = TR_KEY_rpc_version_kebab_APICOMPAT + 1;
+pub const TR_KEY_rpc_version_minimum_kebab_APICOMPAT: tr_quark = TR_KEY_rpc_version_kebab_APICOMPAT + 1;
 //|     TR_KEY_rpc_version_semver_kebab_APICOMPAT,
-pub const TR_KEY_rpc_version_semver_kebab_APICOMPAT: i32 = TR_KEY_rpc_version_minimum_kebab_APICOMPAT + 1;
+pub const TR_KEY_rpc_version_semver_kebab_APICOMPAT: tr_quark = TR_KEY_rpc_version_minimum_kebab_APICOMPAT + 1;
 //|     TR_KEY_rpc_whitelist_kebab_APICOMPAT,
-pub const TR_KEY_rpc_whitelist_kebab_APICOMPAT: i32 = TR_KEY_rpc_version_semver_kebab_APICOMPAT + 1;
+pub const TR_KEY_rpc_whitelist_kebab_APICOMPAT: tr_quark = TR_KEY_rpc_version_semver_kebab_APICOMPAT + 1;
 //|     TR_KEY_rpc_whitelist_enabled_kebab_APICOMPAT,
-pub const TR_KEY_rpc_whitelist_enabled_kebab_APICOMPAT: i32 = TR_KEY_rpc_whitelist_kebab_APICOMPAT + 1;
+pub const TR_KEY_rpc_whitelist_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_rpc_whitelist_kebab_APICOMPAT + 1;
 //|     TR_KEY_rpc_authentication_required,
-pub const TR_KEY_rpc_authentication_required: i32 = TR_KEY_rpc_whitelist_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_rpc_authentication_required: tr_quark = TR_KEY_rpc_whitelist_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_rpc_bind_address,
-pub const TR_KEY_rpc_bind_address: i32 = TR_KEY_rpc_authentication_required + 1;
+pub const TR_KEY_rpc_bind_address: tr_quark = TR_KEY_rpc_authentication_required + 1;
 //|     TR_KEY_rpc_enabled,
-pub const TR_KEY_rpc_enabled: i32 = TR_KEY_rpc_bind_address + 1;
+pub const TR_KEY_rpc_enabled: tr_quark = TR_KEY_rpc_bind_address + 1;
 //|     TR_KEY_rpc_host_whitelist,
-pub const TR_KEY_rpc_host_whitelist: i32 = TR_KEY_rpc_enabled + 1;
+pub const TR_KEY_rpc_host_whitelist: tr_quark = TR_KEY_rpc_enabled + 1;
 //|     TR_KEY_rpc_host_whitelist_enabled,
-pub const TR_KEY_rpc_host_whitelist_enabled: i32 = TR_KEY_rpc_host_whitelist + 1;
+pub const TR_KEY_rpc_host_whitelist_enabled: tr_quark = TR_KEY_rpc_host_whitelist + 1;
 //|     TR_KEY_rpc_password,
-pub const TR_KEY_rpc_password: i32 = TR_KEY_rpc_host_whitelist_enabled + 1;
+pub const TR_KEY_rpc_password: tr_quark = TR_KEY_rpc_host_whitelist_enabled + 1;
 //|     TR_KEY_rpc_port,
-pub const TR_KEY_rpc_port: i32 = TR_KEY_rpc_password + 1;
+pub const TR_KEY_rpc_port: tr_quark = TR_KEY_rpc_password + 1;
 //|     TR_KEY_rpc_socket_mode,
-pub const TR_KEY_rpc_socket_mode: i32 = TR_KEY_rpc_port + 1;
+pub const TR_KEY_rpc_socket_mode: tr_quark = TR_KEY_rpc_port + 1;
 //|     TR_KEY_rpc_url,
-pub const TR_KEY_rpc_url: i32 = TR_KEY_rpc_socket_mode + 1;
+pub const TR_KEY_rpc_url: tr_quark = TR_KEY_rpc_socket_mode + 1;
 //|     TR_KEY_rpc_username,
-pub const TR_KEY_rpc_username: i32 = TR_KEY_rpc_url + 1;
+pub const TR_KEY_rpc_username: tr_quark = TR_KEY_rpc_url + 1;
 //|     TR_KEY_rpc_version,
-pub const TR_KEY_rpc_version: i32 = TR_KEY_rpc_username + 1;
+pub const TR_KEY_rpc_version: tr_quark = TR_KEY_rpc_username + 1;
 //|     TR_KEY_rpc_version_minimum,
-pub const TR_KEY_rpc_version_minimum: i32 = TR_KEY_rpc_version + 1;
+pub const TR_KEY_rpc_version_minimum: tr_quark = TR_KEY_rpc_version + 1;
 //|     TR_KEY_rpc_version_semver,
-pub const TR_KEY_rpc_version_semver: i32 = TR_KEY_rpc_version_minimum + 1;
+pub const TR_KEY_rpc_version_semver: tr_quark = TR_KEY_rpc_version_minimum + 1;
 //|     TR_KEY_rpc_whitelist,
-pub const TR_KEY_rpc_whitelist: i32 = TR_KEY_rpc_version_semver + 1;
+pub const TR_KEY_rpc_whitelist: tr_quark = TR_KEY_rpc_version_semver + 1;
 //|     TR_KEY_rpc_whitelist_enabled,
-pub const TR_KEY_rpc_whitelist_enabled: i32 = TR_KEY_rpc_whitelist + 1;
+pub const TR_KEY_rpc_whitelist_enabled: tr_quark = TR_KEY_rpc_whitelist + 1;
 //|     TR_KEY_scrape,
-pub const TR_KEY_scrape: i32 = TR_KEY_rpc_whitelist_enabled + 1;
+pub const TR_KEY_scrape: tr_quark = TR_KEY_rpc_whitelist_enabled + 1;
 //|     TR_KEY_scrape_paused_torrents_enabled_kebab_APICOMPAT,
-pub const TR_KEY_scrape_paused_torrents_enabled_kebab_APICOMPAT: i32 = TR_KEY_scrape + 1;
+pub const TR_KEY_scrape_paused_torrents_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_scrape + 1;
 //|     TR_KEY_scrape_state_camel_APICOMPAT,
-pub const TR_KEY_scrape_state_camel_APICOMPAT: i32 = TR_KEY_scrape_paused_torrents_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_scrape_state_camel_APICOMPAT: tr_quark = TR_KEY_scrape_paused_torrents_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_scrape_paused_torrents_enabled,
-pub const TR_KEY_scrape_paused_torrents_enabled: i32 = TR_KEY_scrape_state_camel_APICOMPAT + 1;
+pub const TR_KEY_scrape_paused_torrents_enabled: tr_quark = TR_KEY_scrape_state_camel_APICOMPAT + 1;
 //|     TR_KEY_scrape_state,
-pub const TR_KEY_scrape_state: i32 = TR_KEY_scrape_paused_torrents_enabled + 1;
+pub const TR_KEY_scrape_state: tr_quark = TR_KEY_scrape_paused_torrents_enabled + 1;
 //|     TR_KEY_script_torrent_added_enabled_kebab_APICOMPAT,
-pub const TR_KEY_script_torrent_added_enabled_kebab_APICOMPAT: i32 = TR_KEY_scrape_state + 1;
+pub const TR_KEY_script_torrent_added_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_scrape_state + 1;
 //|     TR_KEY_script_torrent_added_filename_kebab_APICOMPAT,
-pub const TR_KEY_script_torrent_added_filename_kebab_APICOMPAT: i32 = TR_KEY_script_torrent_added_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_script_torrent_added_filename_kebab_APICOMPAT: tr_quark = TR_KEY_script_torrent_added_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_script_torrent_done_enabled_kebab_APICOMPAT,
-pub const TR_KEY_script_torrent_done_enabled_kebab_APICOMPAT: i32 = TR_KEY_script_torrent_added_filename_kebab_APICOMPAT + 1;
+pub const TR_KEY_script_torrent_done_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_script_torrent_added_filename_kebab_APICOMPAT + 1;
 //|     TR_KEY_script_torrent_done_filename_kebab_APICOMPAT,
-pub const TR_KEY_script_torrent_done_filename_kebab_APICOMPAT: i32 = TR_KEY_script_torrent_done_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_script_torrent_done_filename_kebab_APICOMPAT: tr_quark = TR_KEY_script_torrent_done_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_script_torrent_done_seeding_enabled_kebab_APICOMPAT,
-pub const TR_KEY_script_torrent_done_seeding_enabled_kebab_APICOMPAT: i32 = TR_KEY_script_torrent_done_filename_kebab_APICOMPAT + 1;
+pub const TR_KEY_script_torrent_done_seeding_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_script_torrent_done_filename_kebab_APICOMPAT + 1;
 //|     TR_KEY_script_torrent_done_seeding_filename_kebab_APICOMPAT,
-pub const TR_KEY_script_torrent_done_seeding_filename_kebab_APICOMPAT: i32 = TR_KEY_script_torrent_done_seeding_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_script_torrent_done_seeding_filename_kebab_APICOMPAT: tr_quark = TR_KEY_script_torrent_done_seeding_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_script_torrent_added_enabled,
-pub const TR_KEY_script_torrent_added_enabled: i32 = TR_KEY_script_torrent_done_seeding_filename_kebab_APICOMPAT + 1;
+pub const TR_KEY_script_torrent_added_enabled: tr_quark = TR_KEY_script_torrent_done_seeding_filename_kebab_APICOMPAT + 1;
 //|     TR_KEY_script_torrent_added_filename,
-pub const TR_KEY_script_torrent_added_filename: i32 = TR_KEY_script_torrent_added_enabled + 1;
+pub const TR_KEY_script_torrent_added_filename: tr_quark = TR_KEY_script_torrent_added_enabled + 1;
 //|     TR_KEY_script_torrent_done_enabled,
-pub const TR_KEY_script_torrent_done_enabled: i32 = TR_KEY_script_torrent_added_filename + 1;
+pub const TR_KEY_script_torrent_done_enabled: tr_quark = TR_KEY_script_torrent_added_filename + 1;
 //|     TR_KEY_script_torrent_done_filename,
-pub const TR_KEY_script_torrent_done_filename: i32 = TR_KEY_script_torrent_done_enabled + 1;
+pub const TR_KEY_script_torrent_done_filename: tr_quark = TR_KEY_script_torrent_done_enabled + 1;
 //|     TR_KEY_script_torrent_done_seeding_enabled,
-pub const TR_KEY_script_torrent_done_seeding_enabled: i32 = TR_KEY_script_torrent_done_filename + 1;
+pub const TR_KEY_script_torrent_done_seeding_enabled: tr_quark = TR_KEY_script_torrent_done_filename + 1;
 //|     TR_KEY_script_torrent_done_seeding_filename,
-pub const TR_KEY_script_torrent_done_seeding_filename: i32 = TR_KEY_script_torrent_done_seeding_enabled + 1;
+pub const TR_KEY_script_torrent_done_seeding_filename: tr_quark = TR_KEY_script_torrent_done_seeding_enabled + 1;
 //|     TR_KEY_seconds_active_kebab_APICOMPAT,
-pub const TR_KEY_seconds_active_kebab_APICOMPAT: i32 = TR_KEY_script_torrent_done_seeding_filename + 1;
+pub const TR_KEY_seconds_active_kebab_APICOMPAT: tr_quark = TR_KEY_script_torrent_done_seeding_filename + 1;
 //|     TR_KEY_seconds_active_camel_APICOMPAT,
-pub const TR_KEY_seconds_active_camel_APICOMPAT: i32 = TR_KEY_seconds_active_kebab_APICOMPAT + 1;
+pub const TR_KEY_seconds_active_camel_APICOMPAT: tr_quark = TR_KEY_seconds_active_kebab_APICOMPAT + 1;
 //|     TR_KEY_seconds_downloading_camel_APICOMPAT,
-pub const TR_KEY_seconds_downloading_camel_APICOMPAT: i32 = TR_KEY_seconds_active_camel_APICOMPAT + 1;
+pub const TR_KEY_seconds_downloading_camel_APICOMPAT: tr_quark = TR_KEY_seconds_active_camel_APICOMPAT + 1;
 //|     TR_KEY_seconds_seeding_camel_APICOMPAT,
-pub const TR_KEY_seconds_seeding_camel_APICOMPAT: i32 = TR_KEY_seconds_downloading_camel_APICOMPAT + 1;
+pub const TR_KEY_seconds_seeding_camel_APICOMPAT: tr_quark = TR_KEY_seconds_downloading_camel_APICOMPAT + 1;
 //|     TR_KEY_seconds_active,
-pub const TR_KEY_seconds_active: i32 = TR_KEY_seconds_seeding_camel_APICOMPAT + 1;
+pub const TR_KEY_seconds_active: tr_quark = TR_KEY_seconds_seeding_camel_APICOMPAT + 1;
 //|     TR_KEY_seconds_downloading,
-pub const TR_KEY_seconds_downloading: i32 = TR_KEY_seconds_active + 1;
+pub const TR_KEY_seconds_downloading: tr_quark = TR_KEY_seconds_active + 1;
 //|     TR_KEY_seconds_seeding,
-pub const TR_KEY_seconds_seeding: i32 = TR_KEY_seconds_downloading + 1;
+pub const TR_KEY_seconds_seeding: tr_quark = TR_KEY_seconds_downloading + 1;
 //|     TR_KEY_seed_queue_enabled_kebab_APICOMPAT,
-pub const TR_KEY_seed_queue_enabled_kebab_APICOMPAT: i32 = TR_KEY_seconds_seeding + 1;
+pub const TR_KEY_seed_queue_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_seconds_seeding + 1;
 //|     TR_KEY_seed_queue_size_kebab_APICOMPAT,
-pub const TR_KEY_seed_queue_size_kebab_APICOMPAT: i32 = TR_KEY_seed_queue_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_seed_queue_size_kebab_APICOMPAT: tr_quark = TR_KEY_seed_queue_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_seed_idle_limit_camel_APICOMPAT,
-pub const TR_KEY_seed_idle_limit_camel_APICOMPAT: i32 = TR_KEY_seed_queue_size_kebab_APICOMPAT + 1;
+pub const TR_KEY_seed_idle_limit_camel_APICOMPAT: tr_quark = TR_KEY_seed_queue_size_kebab_APICOMPAT + 1;
 //|     TR_KEY_seed_idle_mode_camel_APICOMPAT,
-pub const TR_KEY_seed_idle_mode_camel_APICOMPAT: i32 = TR_KEY_seed_idle_limit_camel_APICOMPAT + 1;
+pub const TR_KEY_seed_idle_mode_camel_APICOMPAT: tr_quark = TR_KEY_seed_idle_limit_camel_APICOMPAT + 1;
 //|     TR_KEY_seed_ratio_limit_camel_APICOMPAT,
-pub const TR_KEY_seed_ratio_limit_camel_APICOMPAT: i32 = TR_KEY_seed_idle_mode_camel_APICOMPAT + 1;
+pub const TR_KEY_seed_ratio_limit_camel_APICOMPAT: tr_quark = TR_KEY_seed_idle_mode_camel_APICOMPAT + 1;
 //|     TR_KEY_seed_ratio_limited_camel_APICOMPAT,
-pub const TR_KEY_seed_ratio_limited_camel_APICOMPAT: i32 = TR_KEY_seed_ratio_limit_camel_APICOMPAT + 1;
+pub const TR_KEY_seed_ratio_limited_camel_APICOMPAT: tr_quark = TR_KEY_seed_ratio_limit_camel_APICOMPAT + 1;
 //|     TR_KEY_seed_ratio_mode_camel_APICOMPAT,
-pub const TR_KEY_seed_ratio_mode_camel_APICOMPAT: i32 = TR_KEY_seed_ratio_limited_camel_APICOMPAT + 1;
+pub const TR_KEY_seed_ratio_mode_camel_APICOMPAT: tr_quark = TR_KEY_seed_ratio_limited_camel_APICOMPAT + 1;
 //|     TR_KEY_seed_idle_limit,
-pub const TR_KEY_seed_idle_limit: i32 = TR_KEY_seed_ratio_mode_camel_APICOMPAT + 1;
+pub const TR_KEY_seed_idle_limit: tr_quark = TR_KEY_seed_ratio_mode_camel_APICOMPAT + 1;
 //|     TR_KEY_seed_idle_mode,
-pub const TR_KEY_seed_idle_mode: i32 = TR_KEY_seed_idle_limit + 1;
+pub const TR_KEY_seed_idle_mode: tr_quark = TR_KEY_seed_idle_limit + 1;
 //|     TR_KEY_seed_queue_enabled,
-pub const TR_KEY_seed_queue_enabled: i32 = TR_KEY_seed_idle_mode + 1;
+pub const TR_KEY_seed_queue_enabled: tr_quark = TR_KEY_seed_idle_mode + 1;
 //|     TR_KEY_seed_queue_size,
-pub const TR_KEY_seed_queue_size: i32 = TR_KEY_seed_queue_enabled + 1;
+pub const TR_KEY_seed_queue_size: tr_quark = TR_KEY_seed_queue_enabled + 1;
 //|     TR_KEY_seed_ratio_limit,
-pub const TR_KEY_seed_ratio_limit: i32 = TR_KEY_seed_queue_size + 1;
+pub const TR_KEY_seed_ratio_limit: tr_quark = TR_KEY_seed_queue_size + 1;
 //|     TR_KEY_seed_ratio_limited,
-pub const TR_KEY_seed_ratio_limited: i32 = TR_KEY_seed_ratio_limit + 1;
+pub const TR_KEY_seed_ratio_limited: tr_quark = TR_KEY_seed_ratio_limit + 1;
 //|     TR_KEY_seed_ratio_mode,
-pub const TR_KEY_seed_ratio_mode: i32 = TR_KEY_seed_ratio_limited + 1;
+pub const TR_KEY_seed_ratio_mode: tr_quark = TR_KEY_seed_ratio_limited + 1;
 //|     TR_KEY_seeder_count_camel_APICOMPAT,
-pub const TR_KEY_seeder_count_camel_APICOMPAT: i32 = TR_KEY_seed_ratio_mode + 1;
+pub const TR_KEY_seeder_count_camel_APICOMPAT: tr_quark = TR_KEY_seed_ratio_mode + 1;
 //|     TR_KEY_seeder_count,
-pub const TR_KEY_seeder_count: i32 = TR_KEY_seeder_count_camel_APICOMPAT + 1;
+pub const TR_KEY_seeder_count: tr_quark = TR_KEY_seeder_count_camel_APICOMPAT + 1;
 //|     TR_KEY_seeding_time_seconds_kebab_APICOMPAT,
-pub const TR_KEY_seeding_time_seconds_kebab_APICOMPAT: i32 = TR_KEY_seeder_count + 1;
+pub const TR_KEY_seeding_time_seconds_kebab_APICOMPAT: tr_quark = TR_KEY_seeder_count + 1;
 //|     TR_KEY_seeding_time_seconds,
-pub const TR_KEY_seeding_time_seconds: i32 = TR_KEY_seeding_time_seconds_kebab_APICOMPAT + 1;
+pub const TR_KEY_seeding_time_seconds: tr_quark = TR_KEY_seeding_time_seconds_kebab_APICOMPAT + 1;
 //|     TR_KEY_sequential_download,
-pub const TR_KEY_sequential_download: i32 = TR_KEY_seeding_time_seconds + 1;
+pub const TR_KEY_sequential_download: tr_quark = TR_KEY_seeding_time_seconds + 1;
 //|     TR_KEY_sequential_download_from_piece,
-pub const TR_KEY_sequential_download_from_piece: i32 = TR_KEY_sequential_download + 1;
+pub const TR_KEY_sequential_download_from_piece: tr_quark = TR_KEY_sequential_download + 1;
 //|     TR_KEY_session_close_kebab_APICOMPAT,
-pub const TR_KEY_session_close_kebab_APICOMPAT: i32 = TR_KEY_sequential_download_from_piece + 1;
+pub const TR_KEY_session_close_kebab_APICOMPAT: tr_quark = TR_KEY_sequential_download_from_piece + 1;
 //|     TR_KEY_session_count_kebab_APICOMPAT,
-pub const TR_KEY_session_count_kebab_APICOMPAT: i32 = TR_KEY_session_close_kebab_APICOMPAT + 1;
+pub const TR_KEY_session_count_kebab_APICOMPAT: tr_quark = TR_KEY_session_close_kebab_APICOMPAT + 1;
 //|     TR_KEY_session_get_kebab_APICOMPAT,
-pub const TR_KEY_session_get_kebab_APICOMPAT: i32 = TR_KEY_session_count_kebab_APICOMPAT + 1;
+pub const TR_KEY_session_get_kebab_APICOMPAT: tr_quark = TR_KEY_session_count_kebab_APICOMPAT + 1;
 //|     TR_KEY_session_id_kebab_APICOMPAT,
-pub const TR_KEY_session_id_kebab_APICOMPAT: i32 = TR_KEY_session_get_kebab_APICOMPAT + 1;
+pub const TR_KEY_session_id_kebab_APICOMPAT: tr_quark = TR_KEY_session_get_kebab_APICOMPAT + 1;
 //|     TR_KEY_session_set_kebab_APICOMPAT,
-pub const TR_KEY_session_set_kebab_APICOMPAT: i32 = TR_KEY_session_id_kebab_APICOMPAT + 1;
+pub const TR_KEY_session_set_kebab_APICOMPAT: tr_quark = TR_KEY_session_id_kebab_APICOMPAT + 1;
 //|     TR_KEY_session_stats_kebab_APICOMPAT,
-pub const TR_KEY_session_stats_kebab_APICOMPAT: i32 = TR_KEY_session_set_kebab_APICOMPAT + 1;
+pub const TR_KEY_session_stats_kebab_APICOMPAT: tr_quark = TR_KEY_session_set_kebab_APICOMPAT + 1;
 //|     TR_KEY_session_count_camel_APICOMPAT,
-pub const TR_KEY_session_count_camel_APICOMPAT: i32 = TR_KEY_session_stats_kebab_APICOMPAT + 1;
+pub const TR_KEY_session_count_camel_APICOMPAT: tr_quark = TR_KEY_session_stats_kebab_APICOMPAT + 1;
 //|     TR_KEY_session_close,
-pub const TR_KEY_session_close: i32 = TR_KEY_session_count_camel_APICOMPAT + 1;
+pub const TR_KEY_session_close: tr_quark = TR_KEY_session_count_camel_APICOMPAT + 1;
 //|     TR_KEY_session_count,
-pub const TR_KEY_session_count: i32 = TR_KEY_session_close + 1;
+pub const TR_KEY_session_count: tr_quark = TR_KEY_session_close + 1;
 //|     TR_KEY_session_get,
-pub const TR_KEY_session_get: i32 = TR_KEY_session_count + 1;
+pub const TR_KEY_session_get: tr_quark = TR_KEY_session_count + 1;
 //|     TR_KEY_session_id,
-pub const TR_KEY_session_id: i32 = TR_KEY_session_get + 1;
+pub const TR_KEY_session_id: tr_quark = TR_KEY_session_get + 1;
 //|     TR_KEY_session_set,
-pub const TR_KEY_session_set: i32 = TR_KEY_session_id + 1;
+pub const TR_KEY_session_set: tr_quark = TR_KEY_session_id + 1;
 //|     TR_KEY_session_stats,
-pub const TR_KEY_session_stats: i32 = TR_KEY_session_set + 1;
+pub const TR_KEY_session_stats: tr_quark = TR_KEY_session_set + 1;
 //|     TR_KEY_show_backup_trackers_kebab_APICOMPAT,
-pub const TR_KEY_show_backup_trackers_kebab_APICOMPAT: i32 = TR_KEY_session_stats + 1;
+pub const TR_KEY_show_backup_trackers_kebab_APICOMPAT: tr_quark = TR_KEY_session_stats + 1;
 //|     TR_KEY_show_extra_peer_details_kebab_APICOMPAT,
-pub const TR_KEY_show_extra_peer_details_kebab_APICOMPAT: i32 = TR_KEY_show_backup_trackers_kebab_APICOMPAT + 1;
+pub const TR_KEY_show_extra_peer_details_kebab_APICOMPAT: tr_quark = TR_KEY_show_backup_trackers_kebab_APICOMPAT + 1;
 //|     TR_KEY_show_filterbar_kebab_APICOMPAT,
-pub const TR_KEY_show_filterbar_kebab_APICOMPAT: i32 = TR_KEY_show_extra_peer_details_kebab_APICOMPAT + 1;
+pub const TR_KEY_show_filterbar_kebab_APICOMPAT: tr_quark = TR_KEY_show_extra_peer_details_kebab_APICOMPAT + 1;
 //|     TR_KEY_show_notification_area_icon_kebab_APICOMPAT,
-pub const TR_KEY_show_notification_area_icon_kebab_APICOMPAT: i32 = TR_KEY_show_filterbar_kebab_APICOMPAT + 1;
+pub const TR_KEY_show_notification_area_icon_kebab_APICOMPAT: tr_quark = TR_KEY_show_filterbar_kebab_APICOMPAT + 1;
 //|     TR_KEY_show_options_window_kebab_APICOMPAT,
-pub const TR_KEY_show_options_window_kebab_APICOMPAT: i32 = TR_KEY_show_notification_area_icon_kebab_APICOMPAT + 1;
+pub const TR_KEY_show_options_window_kebab_APICOMPAT: tr_quark = TR_KEY_show_notification_area_icon_kebab_APICOMPAT + 1;
 //|     TR_KEY_show_statusbar_kebab_APICOMPAT,
-pub const TR_KEY_show_statusbar_kebab_APICOMPAT: i32 = TR_KEY_show_options_window_kebab_APICOMPAT + 1;
+pub const TR_KEY_show_statusbar_kebab_APICOMPAT: tr_quark = TR_KEY_show_options_window_kebab_APICOMPAT + 1;
 //|     TR_KEY_show_toolbar_kebab_APICOMPAT,
-pub const TR_KEY_show_toolbar_kebab_APICOMPAT: i32 = TR_KEY_show_statusbar_kebab_APICOMPAT + 1;
+pub const TR_KEY_show_toolbar_kebab_APICOMPAT: tr_quark = TR_KEY_show_statusbar_kebab_APICOMPAT + 1;
 //|     TR_KEY_show_tracker_scrapes_kebab_APICOMPAT,
-pub const TR_KEY_show_tracker_scrapes_kebab_APICOMPAT: i32 = TR_KEY_show_toolbar_kebab_APICOMPAT + 1;
+pub const TR_KEY_show_tracker_scrapes_kebab_APICOMPAT: tr_quark = TR_KEY_show_toolbar_kebab_APICOMPAT + 1;
 //|     TR_KEY_show_backup_trackers,
-pub const TR_KEY_show_backup_trackers: i32 = TR_KEY_show_tracker_scrapes_kebab_APICOMPAT + 1;
+pub const TR_KEY_show_backup_trackers: tr_quark = TR_KEY_show_tracker_scrapes_kebab_APICOMPAT + 1;
 //|     TR_KEY_show_extra_peer_details,
-pub const TR_KEY_show_extra_peer_details: i32 = TR_KEY_show_backup_trackers + 1;
+pub const TR_KEY_show_extra_peer_details: tr_quark = TR_KEY_show_backup_trackers + 1;
 //|     TR_KEY_show_filterbar,
-pub const TR_KEY_show_filterbar: i32 = TR_KEY_show_extra_peer_details + 1;
+pub const TR_KEY_show_filterbar: tr_quark = TR_KEY_show_extra_peer_details + 1;
 //|     TR_KEY_show_notification_area_icon,
-pub const TR_KEY_show_notification_area_icon: i32 = TR_KEY_show_filterbar + 1;
+pub const TR_KEY_show_notification_area_icon: tr_quark = TR_KEY_show_filterbar + 1;
 //|     TR_KEY_show_options_window,
-pub const TR_KEY_show_options_window: i32 = TR_KEY_show_notification_area_icon + 1;
+pub const TR_KEY_show_options_window: tr_quark = TR_KEY_show_notification_area_icon + 1;
 //|     TR_KEY_show_statusbar,
-pub const TR_KEY_show_statusbar: i32 = TR_KEY_show_options_window + 1;
+pub const TR_KEY_show_statusbar: tr_quark = TR_KEY_show_options_window + 1;
 //|     TR_KEY_show_toolbar,
-pub const TR_KEY_show_toolbar: i32 = TR_KEY_show_statusbar + 1;
+pub const TR_KEY_show_toolbar: tr_quark = TR_KEY_show_statusbar + 1;
 //|     TR_KEY_show_tracker_scrapes,
-pub const TR_KEY_show_tracker_scrapes: i32 = TR_KEY_show_toolbar + 1;
+pub const TR_KEY_show_tracker_scrapes: tr_quark = TR_KEY_show_toolbar + 1;
 //|     TR_KEY_sitename,
-pub const TR_KEY_sitename: i32 = TR_KEY_show_tracker_scrapes + 1;
+pub const TR_KEY_sitename: tr_quark = TR_KEY_show_tracker_scrapes + 1;
 //|     TR_KEY_size_bytes_kebab_APICOMPAT,
-pub const TR_KEY_size_bytes_kebab_APICOMPAT: i32 = TR_KEY_sitename + 1;
+pub const TR_KEY_size_bytes_kebab_APICOMPAT: tr_quark = TR_KEY_sitename + 1;
 //|     TR_KEY_size_units_kebab_APICOMPAT,
-pub const TR_KEY_size_units_kebab_APICOMPAT: i32 = TR_KEY_size_bytes_kebab_APICOMPAT + 1;
+pub const TR_KEY_size_units_kebab_APICOMPAT: tr_quark = TR_KEY_size_bytes_kebab_APICOMPAT + 1;
 //|     TR_KEY_size_when_done_camel_APICOMPAT,
-pub const TR_KEY_size_when_done_camel_APICOMPAT: i32 = TR_KEY_size_units_kebab_APICOMPAT + 1;
+pub const TR_KEY_size_when_done_camel_APICOMPAT: tr_quark = TR_KEY_size_units_kebab_APICOMPAT + 1;
 //|     TR_KEY_size_bytes,
-pub const TR_KEY_size_bytes: i32 = TR_KEY_size_when_done_camel_APICOMPAT + 1;
+pub const TR_KEY_size_bytes: tr_quark = TR_KEY_size_when_done_camel_APICOMPAT + 1;
 //|     TR_KEY_size_units,
-pub const TR_KEY_size_units: i32 = TR_KEY_size_bytes + 1;
+pub const TR_KEY_size_units: tr_quark = TR_KEY_size_bytes + 1;
 //|     TR_KEY_size_when_done,
-pub const TR_KEY_size_when_done: i32 = TR_KEY_size_units + 1;
+pub const TR_KEY_size_when_done: tr_quark = TR_KEY_size_units + 1;
 //|     TR_KEY_sleep_per_seconds_during_verify_kebab_APICOMPAT,
-pub const TR_KEY_sleep_per_seconds_during_verify_kebab_APICOMPAT: i32 = TR_KEY_size_when_done + 1;
+pub const TR_KEY_sleep_per_seconds_during_verify_kebab_APICOMPAT: tr_quark = TR_KEY_size_when_done + 1;
 //|     TR_KEY_sleep_per_seconds_during_verify,
-pub const TR_KEY_sleep_per_seconds_during_verify: i32 = TR_KEY_sleep_per_seconds_during_verify_kebab_APICOMPAT + 1;
+pub const TR_KEY_sleep_per_seconds_during_verify: tr_quark = TR_KEY_sleep_per_seconds_during_verify_kebab_APICOMPAT + 1;
 //|     TR_KEY_socket_address,
-pub const TR_KEY_socket_address: i32 = TR_KEY_sleep_per_seconds_during_verify + 1;
+pub const TR_KEY_socket_address: tr_quark = TR_KEY_sleep_per_seconds_during_verify + 1;
 //|     TR_KEY_sort_mode_kebab_APICOMPAT,
-pub const TR_KEY_sort_mode_kebab_APICOMPAT: i32 = TR_KEY_socket_address + 1;
+pub const TR_KEY_sort_mode_kebab_APICOMPAT: tr_quark = TR_KEY_socket_address + 1;
 //|     TR_KEY_sort_reversed_kebab_APICOMPAT,
-pub const TR_KEY_sort_reversed_kebab_APICOMPAT: i32 = TR_KEY_sort_mode_kebab_APICOMPAT + 1;
+pub const TR_KEY_sort_reversed_kebab_APICOMPAT: tr_quark = TR_KEY_sort_mode_kebab_APICOMPAT + 1;
 //|     TR_KEY_sort_mode,
-pub const TR_KEY_sort_mode: i32 = TR_KEY_sort_reversed_kebab_APICOMPAT + 1;
+pub const TR_KEY_sort_mode: tr_quark = TR_KEY_sort_reversed_kebab_APICOMPAT + 1;
 //|     TR_KEY_sort_reversed,
-pub const TR_KEY_sort_reversed: i32 = TR_KEY_sort_mode + 1;
+pub const TR_KEY_sort_reversed: tr_quark = TR_KEY_sort_mode + 1;
 //|     TR_KEY_source,
-pub const TR_KEY_source: i32 = TR_KEY_sort_reversed + 1;
+pub const TR_KEY_source: tr_quark = TR_KEY_sort_reversed + 1;
 //|     TR_KEY_speed,
-pub const TR_KEY_speed: i32 = TR_KEY_source + 1;
+pub const TR_KEY_speed: tr_quark = TR_KEY_source + 1;
 //|     TR_KEY_speed_Bps_kebab_APICOMPAT,
-pub const TR_KEY_speed_Bps_kebab_APICOMPAT: i32 = TR_KEY_speed + 1;
+pub const TR_KEY_speed_Bps_kebab_APICOMPAT: tr_quark = TR_KEY_speed + 1;
 //|     TR_KEY_speed_bytes_kebab_APICOMPAT,
-pub const TR_KEY_speed_bytes_kebab_APICOMPAT: i32 = TR_KEY_speed_Bps_kebab_APICOMPAT + 1;
+pub const TR_KEY_speed_bytes_kebab_APICOMPAT: tr_quark = TR_KEY_speed_Bps_kebab_APICOMPAT + 1;
 //|     TR_KEY_speed_limit_down_kebab_APICOMPAT,
-pub const TR_KEY_speed_limit_down_kebab_APICOMPAT: i32 = TR_KEY_speed_bytes_kebab_APICOMPAT + 1;
+pub const TR_KEY_speed_limit_down_kebab_APICOMPAT: tr_quark = TR_KEY_speed_bytes_kebab_APICOMPAT + 1;
 //|     TR_KEY_speed_limit_down_enabled_kebab_APICOMPAT,
-pub const TR_KEY_speed_limit_down_enabled_kebab_APICOMPAT: i32 = TR_KEY_speed_limit_down_kebab_APICOMPAT + 1;
+pub const TR_KEY_speed_limit_down_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_speed_limit_down_kebab_APICOMPAT + 1;
 //|     TR_KEY_speed_limit_up_kebab_APICOMPAT,
-pub const TR_KEY_speed_limit_up_kebab_APICOMPAT: i32 = TR_KEY_speed_limit_down_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_speed_limit_up_kebab_APICOMPAT: tr_quark = TR_KEY_speed_limit_down_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_speed_limit_up_enabled_kebab_APICOMPAT,
-pub const TR_KEY_speed_limit_up_enabled_kebab_APICOMPAT: i32 = TR_KEY_speed_limit_up_kebab_APICOMPAT + 1;
+pub const TR_KEY_speed_limit_up_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_speed_limit_up_kebab_APICOMPAT + 1;
 //|     TR_KEY_speed_units_kebab_APICOMPAT,
-pub const TR_KEY_speed_units_kebab_APICOMPAT: i32 = TR_KEY_speed_limit_up_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_speed_units_kebab_APICOMPAT: tr_quark = TR_KEY_speed_limit_up_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_speed_Bps,
-pub const TR_KEY_speed_Bps: i32 = TR_KEY_speed_units_kebab_APICOMPAT + 1;
+pub const TR_KEY_speed_Bps: tr_quark = TR_KEY_speed_units_kebab_APICOMPAT + 1;
 //|     TR_KEY_speed_bytes,
-pub const TR_KEY_speed_bytes: i32 = TR_KEY_speed_Bps + 1;
+pub const TR_KEY_speed_bytes: tr_quark = TR_KEY_speed_Bps + 1;
 //|     TR_KEY_speed_limit_down,
-pub const TR_KEY_speed_limit_down: i32 = TR_KEY_speed_bytes + 1;
+pub const TR_KEY_speed_limit_down: tr_quark = TR_KEY_speed_bytes + 1;
 //|     TR_KEY_speed_limit_down_enabled,
-pub const TR_KEY_speed_limit_down_enabled: i32 = TR_KEY_speed_limit_down + 1;
+pub const TR_KEY_speed_limit_down_enabled: tr_quark = TR_KEY_speed_limit_down + 1;
 //|     TR_KEY_speed_limit_up,
-pub const TR_KEY_speed_limit_up: i32 = TR_KEY_speed_limit_down_enabled + 1;
+pub const TR_KEY_speed_limit_up: tr_quark = TR_KEY_speed_limit_down_enabled + 1;
 //|     TR_KEY_speed_limit_up_enabled,
-pub const TR_KEY_speed_limit_up_enabled: i32 = TR_KEY_speed_limit_up + 1;
+pub const TR_KEY_speed_limit_up_enabled: tr_quark = TR_KEY_speed_limit_up + 1;
 //|     TR_KEY_speed_units,
-pub const TR_KEY_speed_units: i32 = TR_KEY_speed_limit_up_enabled + 1;
+pub const TR_KEY_speed_units: tr_quark = TR_KEY_speed_limit_up_enabled + 1;
 //|     TR_KEY_start_added_torrents_kebab_APICOMPAT,
-pub const TR_KEY_start_added_torrents_kebab_APICOMPAT: i32 = TR_KEY_speed_units + 1;
+pub const TR_KEY_start_added_torrents_kebab_APICOMPAT: tr_quark = TR_KEY_speed_units + 1;
 //|     TR_KEY_start_minimized_kebab_APICOMPAT,
-pub const TR_KEY_start_minimized_kebab_APICOMPAT: i32 = TR_KEY_start_added_torrents_kebab_APICOMPAT + 1;
+pub const TR_KEY_start_minimized_kebab_APICOMPAT: tr_quark = TR_KEY_start_added_torrents_kebab_APICOMPAT + 1;
 //|     TR_KEY_start_date_camel_APICOMPAT,
-pub const TR_KEY_start_date_camel_APICOMPAT: i32 = TR_KEY_start_minimized_kebab_APICOMPAT + 1;
+pub const TR_KEY_start_date_camel_APICOMPAT: tr_quark = TR_KEY_start_minimized_kebab_APICOMPAT + 1;
 //|     TR_KEY_start_added_torrents,
-pub const TR_KEY_start_added_torrents: i32 = TR_KEY_start_date_camel_APICOMPAT + 1;
+pub const TR_KEY_start_added_torrents: tr_quark = TR_KEY_start_date_camel_APICOMPAT + 1;
 //|     TR_KEY_start_date,
-pub const TR_KEY_start_date: i32 = TR_KEY_start_added_torrents + 1;
+pub const TR_KEY_start_date: tr_quark = TR_KEY_start_added_torrents + 1;
 //|     TR_KEY_start_minimized,
-pub const TR_KEY_start_minimized: i32 = TR_KEY_start_date + 1;
+pub const TR_KEY_start_minimized: tr_quark = TR_KEY_start_date + 1;
 //|     TR_KEY_start_paused,
-pub const TR_KEY_start_paused: i32 = TR_KEY_start_minimized + 1;
+pub const TR_KEY_start_paused: tr_quark = TR_KEY_start_minimized + 1;
 //|     TR_KEY_status,
-pub const TR_KEY_status: i32 = TR_KEY_start_paused + 1;
+pub const TR_KEY_status: tr_quark = TR_KEY_start_paused + 1;
 //|     TR_KEY_statusbar_stats_kebab_APICOMPAT,
-pub const TR_KEY_statusbar_stats_kebab_APICOMPAT: i32 = TR_KEY_status + 1;
+pub const TR_KEY_statusbar_stats_kebab_APICOMPAT: tr_quark = TR_KEY_status + 1;
 //|     TR_KEY_statusbar_stats,
-pub const TR_KEY_statusbar_stats: i32 = TR_KEY_statusbar_stats_kebab_APICOMPAT + 1;
+pub const TR_KEY_statusbar_stats: tr_quark = TR_KEY_statusbar_stats_kebab_APICOMPAT + 1;
 //|     TR_KEY_tag,
-pub const TR_KEY_tag: i32 = TR_KEY_statusbar_stats + 1;
+pub const TR_KEY_tag: tr_quark = TR_KEY_statusbar_stats + 1;
 //|     TR_KEY_tcp_enabled_kebab_APICOMPAT,
-pub const TR_KEY_tcp_enabled_kebab_APICOMPAT: i32 = TR_KEY_tag + 1;
+pub const TR_KEY_tcp_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_tag + 1;
 //|     TR_KEY_tcp_enabled,
-pub const TR_KEY_tcp_enabled: i32 = TR_KEY_tcp_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_tcp_enabled: tr_quark = TR_KEY_tcp_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_tier,
-pub const TR_KEY_tier: i32 = TR_KEY_tcp_enabled + 1;
+pub const TR_KEY_tier: tr_quark = TR_KEY_tcp_enabled + 1;
 //|     TR_KEY_time_checked_kebab_APICOMPAT,
-pub const TR_KEY_time_checked_kebab_APICOMPAT: i32 = TR_KEY_tier + 1;
+pub const TR_KEY_time_checked_kebab_APICOMPAT: tr_quark = TR_KEY_tier + 1;
 //|     TR_KEY_time_checked,
-pub const TR_KEY_time_checked: i32 = TR_KEY_time_checked_kebab_APICOMPAT + 1;
+pub const TR_KEY_time_checked: tr_quark = TR_KEY_time_checked_kebab_APICOMPAT + 1;
 //|     TR_KEY_torrent_add_kebab_APICOMPAT,
-pub const TR_KEY_torrent_add_kebab_APICOMPAT: i32 = TR_KEY_time_checked + 1;
+pub const TR_KEY_torrent_add_kebab_APICOMPAT: tr_quark = TR_KEY_time_checked + 1;
 //|     TR_KEY_torrent_added_kebab_APICOMPAT,
-pub const TR_KEY_torrent_added_kebab_APICOMPAT: i32 = TR_KEY_torrent_add_kebab_APICOMPAT + 1;
+pub const TR_KEY_torrent_added_kebab_APICOMPAT: tr_quark = TR_KEY_torrent_add_kebab_APICOMPAT + 1;
 //|     TR_KEY_torrent_added_notification_enabled_kebab_APICOMPAT,
-pub const TR_KEY_torrent_added_notification_enabled_kebab_APICOMPAT: i32 = TR_KEY_torrent_added_kebab_APICOMPAT + 1;
+pub const TR_KEY_torrent_added_notification_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_torrent_added_kebab_APICOMPAT + 1;
 //|     TR_KEY_torrent_added_verify_mode_kebab_APICOMPAT,
-pub const TR_KEY_torrent_added_verify_mode_kebab_APICOMPAT: i32 = TR_KEY_torrent_added_notification_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_torrent_added_verify_mode_kebab_APICOMPAT: tr_quark = TR_KEY_torrent_added_notification_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_torrent_complete_notification_enabled_kebab_APICOMPAT,
-pub const TR_KEY_torrent_complete_notification_enabled_kebab_APICOMPAT: i32 = TR_KEY_torrent_added_verify_mode_kebab_APICOMPAT + 1;
+pub const TR_KEY_torrent_complete_notification_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_torrent_added_verify_mode_kebab_APICOMPAT + 1;
 //|     TR_KEY_torrent_complete_sound_command_kebab_APICOMPAT,
-pub const TR_KEY_torrent_complete_sound_command_kebab_APICOMPAT: i32 = TR_KEY_torrent_complete_notification_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_torrent_complete_sound_command_kebab_APICOMPAT: tr_quark = TR_KEY_torrent_complete_notification_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_torrent_complete_sound_enabled_kebab_APICOMPAT,
-pub const TR_KEY_torrent_complete_sound_enabled_kebab_APICOMPAT: i32 = TR_KEY_torrent_complete_sound_command_kebab_APICOMPAT + 1;
+pub const TR_KEY_torrent_complete_sound_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_torrent_complete_sound_command_kebab_APICOMPAT + 1;
 //|     TR_KEY_torrent_duplicate_kebab_APICOMPAT,
-pub const TR_KEY_torrent_duplicate_kebab_APICOMPAT: i32 = TR_KEY_torrent_complete_sound_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_torrent_duplicate_kebab_APICOMPAT: tr_quark = TR_KEY_torrent_complete_sound_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_torrent_get_kebab,
-pub const TR_KEY_torrent_get_kebab: i32 = TR_KEY_torrent_duplicate_kebab_APICOMPAT + 1;
+pub const TR_KEY_torrent_get_kebab: tr_quark = TR_KEY_torrent_duplicate_kebab_APICOMPAT + 1;
 //|     TR_KEY_torrent_reannounce_kebab_APICOMPAT,
-pub const TR_KEY_torrent_reannounce_kebab_APICOMPAT: i32 = TR_KEY_torrent_get_kebab + 1;
+pub const TR_KEY_torrent_reannounce_kebab_APICOMPAT: tr_quark = TR_KEY_torrent_get_kebab + 1;
 //|     TR_KEY_torrent_remove_kebab_APICOMPAT,
-pub const TR_KEY_torrent_remove_kebab_APICOMPAT: i32 = TR_KEY_torrent_reannounce_kebab_APICOMPAT + 1;
+pub const TR_KEY_torrent_remove_kebab_APICOMPAT: tr_quark = TR_KEY_torrent_reannounce_kebab_APICOMPAT + 1;
 //|     TR_KEY_torrent_rename_path_kebab_APICOMPAT,
-pub const TR_KEY_torrent_rename_path_kebab_APICOMPAT: i32 = TR_KEY_torrent_remove_kebab_APICOMPAT + 1;
+pub const TR_KEY_torrent_rename_path_kebab_APICOMPAT: tr_quark = TR_KEY_torrent_remove_kebab_APICOMPAT + 1;
 //|     TR_KEY_torrent_set_kebab_APICOMPAT,
-pub const TR_KEY_torrent_set_kebab_APICOMPAT: i32 = TR_KEY_torrent_rename_path_kebab_APICOMPAT + 1;
+pub const TR_KEY_torrent_set_kebab_APICOMPAT: tr_quark = TR_KEY_torrent_rename_path_kebab_APICOMPAT + 1;
 //|     TR_KEY_torrent_set_location_kebab_APICOMPAT,
-pub const TR_KEY_torrent_set_location_kebab_APICOMPAT: i32 = TR_KEY_torrent_set_kebab_APICOMPAT + 1;
+pub const TR_KEY_torrent_set_location_kebab_APICOMPAT: tr_quark = TR_KEY_torrent_set_kebab_APICOMPAT + 1;
 //|     TR_KEY_torrent_start_kebab_APICOMPAT,
-pub const TR_KEY_torrent_start_kebab_APICOMPAT: i32 = TR_KEY_torrent_set_location_kebab_APICOMPAT + 1;
+pub const TR_KEY_torrent_start_kebab_APICOMPAT: tr_quark = TR_KEY_torrent_set_location_kebab_APICOMPAT + 1;
 //|     TR_KEY_torrent_start_now_kebab_APICOMPAT,
-pub const TR_KEY_torrent_start_now_kebab_APICOMPAT: i32 = TR_KEY_torrent_start_kebab_APICOMPAT + 1;
+pub const TR_KEY_torrent_start_now_kebab_APICOMPAT: tr_quark = TR_KEY_torrent_start_kebab_APICOMPAT + 1;
 //|     TR_KEY_torrent_stop_kebab_APICOMPAT,
-pub const TR_KEY_torrent_stop_kebab_APICOMPAT: i32 = TR_KEY_torrent_start_now_kebab_APICOMPAT + 1;
+pub const TR_KEY_torrent_stop_kebab_APICOMPAT: tr_quark = TR_KEY_torrent_start_now_kebab_APICOMPAT + 1;
 //|     TR_KEY_torrent_verify_kebab_APICOMPAT,
-pub const TR_KEY_torrent_verify_kebab_APICOMPAT: i32 = TR_KEY_torrent_stop_kebab_APICOMPAT + 1;
+pub const TR_KEY_torrent_verify_kebab_APICOMPAT: tr_quark = TR_KEY_torrent_stop_kebab_APICOMPAT + 1;
 //|     TR_KEY_torrent_count_camel_APICOMPAT,
-pub const TR_KEY_torrent_count_camel_APICOMPAT: i32 = TR_KEY_torrent_verify_kebab_APICOMPAT + 1;
+pub const TR_KEY_torrent_count_camel_APICOMPAT: tr_quark = TR_KEY_torrent_verify_kebab_APICOMPAT + 1;
 //|     TR_KEY_torrent_file_camel_APICOMPAT,
-pub const TR_KEY_torrent_file_camel_APICOMPAT: i32 = TR_KEY_torrent_count_camel_APICOMPAT + 1;
+pub const TR_KEY_torrent_file_camel_APICOMPAT: tr_quark = TR_KEY_torrent_count_camel_APICOMPAT + 1;
 //|     TR_KEY_torrent_add,
-pub const TR_KEY_torrent_add: i32 = TR_KEY_torrent_file_camel_APICOMPAT + 1;
+pub const TR_KEY_torrent_add: tr_quark = TR_KEY_torrent_file_camel_APICOMPAT + 1;
 //|     TR_KEY_torrent_added,
-pub const TR_KEY_torrent_added: i32 = TR_KEY_torrent_add + 1;
+pub const TR_KEY_torrent_added: tr_quark = TR_KEY_torrent_add + 1;
 //|     TR_KEY_torrent_added_notification_enabled,
-pub const TR_KEY_torrent_added_notification_enabled: i32 = TR_KEY_torrent_added + 1;
+pub const TR_KEY_torrent_added_notification_enabled: tr_quark = TR_KEY_torrent_added + 1;
 //|     TR_KEY_torrent_added_verify_mode,
-pub const TR_KEY_torrent_added_verify_mode: i32 = TR_KEY_torrent_added_notification_enabled + 1;
+pub const TR_KEY_torrent_added_verify_mode: tr_quark = TR_KEY_torrent_added_notification_enabled + 1;
 //|     TR_KEY_torrent_complete_notification_enabled,
-pub const TR_KEY_torrent_complete_notification_enabled: i32 = TR_KEY_torrent_added_verify_mode + 1;
+pub const TR_KEY_torrent_complete_notification_enabled: tr_quark = TR_KEY_torrent_added_verify_mode + 1;
 //|     TR_KEY_torrent_complete_sound_command,
-pub const TR_KEY_torrent_complete_sound_command: i32 = TR_KEY_torrent_complete_notification_enabled + 1;
+pub const TR_KEY_torrent_complete_sound_command: tr_quark = TR_KEY_torrent_complete_notification_enabled + 1;
 //|     TR_KEY_torrent_complete_sound_enabled,
-pub const TR_KEY_torrent_complete_sound_enabled: i32 = TR_KEY_torrent_complete_sound_command + 1;
+pub const TR_KEY_torrent_complete_sound_enabled: tr_quark = TR_KEY_torrent_complete_sound_command + 1;
 //|     TR_KEY_torrent_complete_verify_enabled,
-pub const TR_KEY_torrent_complete_verify_enabled: i32 = TR_KEY_torrent_complete_sound_enabled + 1;
+pub const TR_KEY_torrent_complete_verify_enabled: tr_quark = TR_KEY_torrent_complete_sound_enabled + 1;
 //|     TR_KEY_torrent_count,
-pub const TR_KEY_torrent_count: i32 = TR_KEY_torrent_complete_verify_enabled + 1;
+pub const TR_KEY_torrent_count: tr_quark = TR_KEY_torrent_complete_verify_enabled + 1;
 //|     TR_KEY_torrent_duplicate,
-pub const TR_KEY_torrent_duplicate: i32 = TR_KEY_torrent_count + 1;
+pub const TR_KEY_torrent_duplicate: tr_quark = TR_KEY_torrent_count + 1;
 //|     TR_KEY_torrent_file,
-pub const TR_KEY_torrent_file: i32 = TR_KEY_torrent_duplicate + 1;
+pub const TR_KEY_torrent_file: tr_quark = TR_KEY_torrent_duplicate + 1;
 //|     TR_KEY_torrent_get,
-pub const TR_KEY_torrent_get: i32 = TR_KEY_torrent_file + 1;
+pub const TR_KEY_torrent_get: tr_quark = TR_KEY_torrent_file + 1;
 //|     TR_KEY_torrent_reannounce,
-pub const TR_KEY_torrent_reannounce: i32 = TR_KEY_torrent_get + 1;
+pub const TR_KEY_torrent_reannounce: tr_quark = TR_KEY_torrent_get + 1;
 //|     TR_KEY_torrent_remove,
-pub const TR_KEY_torrent_remove: i32 = TR_KEY_torrent_reannounce + 1;
+pub const TR_KEY_torrent_remove: tr_quark = TR_KEY_torrent_reannounce + 1;
 //|     TR_KEY_torrent_rename_path,
-pub const TR_KEY_torrent_rename_path: i32 = TR_KEY_torrent_remove + 1;
+pub const TR_KEY_torrent_rename_path: tr_quark = TR_KEY_torrent_remove + 1;
 //|     TR_KEY_torrent_set,
-pub const TR_KEY_torrent_set: i32 = TR_KEY_torrent_rename_path + 1;
+pub const TR_KEY_torrent_set: tr_quark = TR_KEY_torrent_rename_path + 1;
 //|     TR_KEY_torrent_set_location,
-pub const TR_KEY_torrent_set_location: i32 = TR_KEY_torrent_set + 1;
+pub const TR_KEY_torrent_set_location: tr_quark = TR_KEY_torrent_set + 1;
 //|     TR_KEY_torrent_start,
-pub const TR_KEY_torrent_start: i32 = TR_KEY_torrent_set_location + 1;
+pub const TR_KEY_torrent_start: tr_quark = TR_KEY_torrent_set_location + 1;
 //|     TR_KEY_torrent_start_now,
-pub const TR_KEY_torrent_start_now: i32 = TR_KEY_torrent_start + 1;
+pub const TR_KEY_torrent_start_now: tr_quark = TR_KEY_torrent_start + 1;
 //|     TR_KEY_torrent_stop,
-pub const TR_KEY_torrent_stop: i32 = TR_KEY_torrent_start_now + 1;
+pub const TR_KEY_torrent_stop: tr_quark = TR_KEY_torrent_start_now + 1;
 //|     TR_KEY_torrent_verify,
-pub const TR_KEY_torrent_verify: i32 = TR_KEY_torrent_stop + 1;
+pub const TR_KEY_torrent_verify: tr_quark = TR_KEY_torrent_stop + 1;
 //|     TR_KEY_torrents,
-pub const TR_KEY_torrents: i32 = TR_KEY_torrent_verify + 1;
+pub const TR_KEY_torrents: tr_quark = TR_KEY_torrent_verify + 1;
 //|     TR_KEY_total_size_camel_APICOMPAT,
-pub const TR_KEY_total_size_camel_APICOMPAT: i32 = TR_KEY_torrents + 1;
+pub const TR_KEY_total_size_camel_APICOMPAT: tr_quark = TR_KEY_torrents + 1;
 //|     TR_KEY_total_size,
-pub const TR_KEY_total_size: i32 = TR_KEY_total_size_camel_APICOMPAT + 1;
+pub const TR_KEY_total_size: tr_quark = TR_KEY_total_size_camel_APICOMPAT + 1;
 //|     TR_KEY_tracker_add_camel_APICOMPAT,
-pub const TR_KEY_tracker_add_camel_APICOMPAT: i32 = TR_KEY_total_size + 1;
+pub const TR_KEY_tracker_add_camel_APICOMPAT: tr_quark = TR_KEY_total_size + 1;
 //|     TR_KEY_tracker_list_camel_APICOMPAT,
-pub const TR_KEY_tracker_list_camel_APICOMPAT: i32 = TR_KEY_tracker_add_camel_APICOMPAT + 1;
+pub const TR_KEY_tracker_list_camel_APICOMPAT: tr_quark = TR_KEY_tracker_add_camel_APICOMPAT + 1;
 //|     TR_KEY_tracker_remove_camel_APICOMPAT,
-pub const TR_KEY_tracker_remove_camel_APICOMPAT: i32 = TR_KEY_tracker_list_camel_APICOMPAT + 1;
+pub const TR_KEY_tracker_remove_camel_APICOMPAT: tr_quark = TR_KEY_tracker_list_camel_APICOMPAT + 1;
 //|     TR_KEY_tracker_replace_camel_APICOMPAT,
-pub const TR_KEY_tracker_replace_camel_APICOMPAT: i32 = TR_KEY_tracker_remove_camel_APICOMPAT + 1;
+pub const TR_KEY_tracker_replace_camel_APICOMPAT: tr_quark = TR_KEY_tracker_remove_camel_APICOMPAT + 1;
 //|     TR_KEY_tracker_stats_camel_APICOMPAT,
-pub const TR_KEY_tracker_stats_camel_APICOMPAT: i32 = TR_KEY_tracker_replace_camel_APICOMPAT + 1;
+pub const TR_KEY_tracker_stats_camel_APICOMPAT: tr_quark = TR_KEY_tracker_replace_camel_APICOMPAT + 1;
 //|     TR_KEY_tracker_add,
-pub const TR_KEY_tracker_add: i32 = TR_KEY_tracker_stats_camel_APICOMPAT + 1;
+pub const TR_KEY_tracker_add: tr_quark = TR_KEY_tracker_stats_camel_APICOMPAT + 1;
 //|     TR_KEY_tracker_list,
-pub const TR_KEY_tracker_list: i32 = TR_KEY_tracker_add + 1;
+pub const TR_KEY_tracker_list: tr_quark = TR_KEY_tracker_add + 1;
 //|     TR_KEY_tracker_remove,
-pub const TR_KEY_tracker_remove: i32 = TR_KEY_tracker_list + 1;
+pub const TR_KEY_tracker_remove: tr_quark = TR_KEY_tracker_list + 1;
 //|     TR_KEY_tracker_replace,
-pub const TR_KEY_tracker_replace: i32 = TR_KEY_tracker_remove + 1;
+pub const TR_KEY_tracker_replace: tr_quark = TR_KEY_tracker_remove + 1;
 //|     TR_KEY_tracker_stats,
-pub const TR_KEY_tracker_stats: i32 = TR_KEY_tracker_replace + 1;
+pub const TR_KEY_tracker_stats: tr_quark = TR_KEY_tracker_replace + 1;
 //|     TR_KEY_trackers,
-pub const TR_KEY_trackers: i32 = TR_KEY_tracker_stats + 1;
+pub const TR_KEY_trackers: tr_quark = TR_KEY_tracker_stats + 1;
 //|     TR_KEY_trash_can_enabled_kebab_APICOMPAT,
-pub const TR_KEY_trash_can_enabled_kebab_APICOMPAT: i32 = TR_KEY_trackers + 1;
+pub const TR_KEY_trash_can_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_trackers + 1;
 //|     TR_KEY_trash_original_torrent_files_kebab_APICOMPAT,
-pub const TR_KEY_trash_original_torrent_files_kebab_APICOMPAT: i32 = TR_KEY_trash_can_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_trash_original_torrent_files_kebab_APICOMPAT: tr_quark = TR_KEY_trash_can_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_trash_can_enabled,
-pub const TR_KEY_trash_can_enabled: i32 = TR_KEY_trash_original_torrent_files_kebab_APICOMPAT + 1;
+pub const TR_KEY_trash_can_enabled: tr_quark = TR_KEY_trash_original_torrent_files_kebab_APICOMPAT + 1;
 //|     TR_KEY_trash_original_torrent_files,
-pub const TR_KEY_trash_original_torrent_files: i32 = TR_KEY_trash_can_enabled + 1;
+pub const TR_KEY_trash_original_torrent_files: tr_quark = TR_KEY_trash_can_enabled + 1;
 //|     TR_KEY_umask,
-pub const TR_KEY_umask: i32 = TR_KEY_trash_original_torrent_files + 1;
+pub const TR_KEY_umask: tr_quark = TR_KEY_trash_original_torrent_files + 1;
 //|     TR_KEY_units,
-pub const TR_KEY_units: i32 = TR_KEY_umask + 1;
+pub const TR_KEY_units: tr_quark = TR_KEY_umask + 1;
 //|     TR_KEY_upload_slots_per_torrent_kebab_APICOMPAT,
-pub const TR_KEY_upload_slots_per_torrent_kebab_APICOMPAT: i32 = TR_KEY_units + 1;
+pub const TR_KEY_upload_slots_per_torrent_kebab_APICOMPAT: tr_quark = TR_KEY_units + 1;
 //|     TR_KEY_upload_limit_camel_APICOMPAT,
-pub const TR_KEY_upload_limit_camel_APICOMPAT: i32 = TR_KEY_upload_slots_per_torrent_kebab_APICOMPAT + 1;
+pub const TR_KEY_upload_limit_camel_APICOMPAT: tr_quark = TR_KEY_upload_slots_per_torrent_kebab_APICOMPAT + 1;
 //|     TR_KEY_upload_limited_camel_APICOMPAT,
-pub const TR_KEY_upload_limited_camel_APICOMPAT: i32 = TR_KEY_upload_limit_camel_APICOMPAT + 1;
+pub const TR_KEY_upload_limited_camel_APICOMPAT: tr_quark = TR_KEY_upload_limit_camel_APICOMPAT + 1;
 //|     TR_KEY_upload_ratio_camel_APICOMPAT,
-pub const TR_KEY_upload_ratio_camel_APICOMPAT: i32 = TR_KEY_upload_limited_camel_APICOMPAT + 1;
+pub const TR_KEY_upload_ratio_camel_APICOMPAT: tr_quark = TR_KEY_upload_limited_camel_APICOMPAT + 1;
 //|     TR_KEY_upload_speed_camel_APICOMPAT,
-pub const TR_KEY_upload_speed_camel_APICOMPAT: i32 = TR_KEY_upload_ratio_camel_APICOMPAT + 1;
+pub const TR_KEY_upload_speed_camel_APICOMPAT: tr_quark = TR_KEY_upload_ratio_camel_APICOMPAT + 1;
 //|     TR_KEY_upload_limit,
-pub const TR_KEY_upload_limit: i32 = TR_KEY_upload_speed_camel_APICOMPAT + 1;
+pub const TR_KEY_upload_limit: tr_quark = TR_KEY_upload_speed_camel_APICOMPAT + 1;
 //|     TR_KEY_upload_limited,
-pub const TR_KEY_upload_limited: i32 = TR_KEY_upload_limit + 1;
+pub const TR_KEY_upload_limited: tr_quark = TR_KEY_upload_limit + 1;
 //|     TR_KEY_upload_only,
-pub const TR_KEY_upload_only: i32 = TR_KEY_upload_limited + 1;
+pub const TR_KEY_upload_only: tr_quark = TR_KEY_upload_limited + 1;
 //|     TR_KEY_upload_ratio,
-pub const TR_KEY_upload_ratio: i32 = TR_KEY_upload_only + 1;
+pub const TR_KEY_upload_ratio: tr_quark = TR_KEY_upload_only + 1;
 //|     TR_KEY_upload_slots_per_torrent,
-pub const TR_KEY_upload_slots_per_torrent: i32 = TR_KEY_upload_ratio + 1;
+pub const TR_KEY_upload_slots_per_torrent: tr_quark = TR_KEY_upload_ratio + 1;
 //|     TR_KEY_upload_speed,
-pub const TR_KEY_upload_speed: i32 = TR_KEY_upload_slots_per_torrent + 1;
+pub const TR_KEY_upload_speed: tr_quark = TR_KEY_upload_slots_per_torrent + 1;
 //|     TR_KEY_uploaded,
-pub const TR_KEY_uploaded: i32 = TR_KEY_upload_speed + 1;
+pub const TR_KEY_uploaded: tr_quark = TR_KEY_upload_speed + 1;
 //|     TR_KEY_uploaded_bytes_kebab_APICOMPAT,
-pub const TR_KEY_uploaded_bytes_kebab_APICOMPAT: i32 = TR_KEY_uploaded + 1;
+pub const TR_KEY_uploaded_bytes_kebab_APICOMPAT: tr_quark = TR_KEY_uploaded + 1;
 //|     TR_KEY_uploaded_bytes_camel_APICOMPAT,
-pub const TR_KEY_uploaded_bytes_camel_APICOMPAT: i32 = TR_KEY_uploaded_bytes_kebab_APICOMPAT + 1;
+pub const TR_KEY_uploaded_bytes_camel_APICOMPAT: tr_quark = TR_KEY_uploaded_bytes_kebab_APICOMPAT + 1;
 //|     TR_KEY_uploaded_ever_camel_APICOMPAT,
-pub const TR_KEY_uploaded_ever_camel_APICOMPAT: i32 = TR_KEY_uploaded_bytes_camel_APICOMPAT + 1;
+pub const TR_KEY_uploaded_ever_camel_APICOMPAT: tr_quark = TR_KEY_uploaded_bytes_camel_APICOMPAT + 1;
 //|     TR_KEY_uploaded_bytes,
-pub const TR_KEY_uploaded_bytes: i32 = TR_KEY_uploaded_ever_camel_APICOMPAT + 1;
+pub const TR_KEY_uploaded_bytes: tr_quark = TR_KEY_uploaded_ever_camel_APICOMPAT + 1;
 //|     TR_KEY_uploaded_ever,
-pub const TR_KEY_uploaded_ever: i32 = TR_KEY_uploaded_bytes + 1;
+pub const TR_KEY_uploaded_ever: tr_quark = TR_KEY_uploaded_bytes + 1;
 //|     TR_KEY_url_list,
-pub const TR_KEY_url_list: i32 = TR_KEY_uploaded_ever + 1;
+pub const TR_KEY_url_list: tr_quark = TR_KEY_uploaded_ever + 1;
 //|     TR_KEY_use_global_speed_limit_kebab_APICOMPAT,
-pub const TR_KEY_use_global_speed_limit_kebab_APICOMPAT: i32 = TR_KEY_url_list + 1;
+pub const TR_KEY_use_global_speed_limit_kebab_APICOMPAT: tr_quark = TR_KEY_url_list + 1;
 //|     TR_KEY_use_speed_limit_kebab_APICOMPAT,
-pub const TR_KEY_use_speed_limit_kebab_APICOMPAT: i32 = TR_KEY_use_global_speed_limit_kebab_APICOMPAT + 1;
+pub const TR_KEY_use_speed_limit_kebab_APICOMPAT: tr_quark = TR_KEY_use_global_speed_limit_kebab_APICOMPAT + 1;
 //|     TR_KEY_use_global_speed_limit,
-pub const TR_KEY_use_global_speed_limit: i32 = TR_KEY_use_speed_limit_kebab_APICOMPAT + 1;
+pub const TR_KEY_use_global_speed_limit: tr_quark = TR_KEY_use_speed_limit_kebab_APICOMPAT + 1;
 //|     TR_KEY_use_speed_limit,
-pub const TR_KEY_use_speed_limit: i32 = TR_KEY_use_global_speed_limit + 1;
+pub const TR_KEY_use_speed_limit: tr_quark = TR_KEY_use_global_speed_limit + 1;
 //|     TR_KEY_ut_holepunch,
-pub const TR_KEY_ut_holepunch: i32 = TR_KEY_use_speed_limit + 1;
+pub const TR_KEY_ut_holepunch: tr_quark = TR_KEY_use_speed_limit + 1;
 //|     TR_KEY_ut_metadata,
-pub const TR_KEY_ut_metadata: i32 = TR_KEY_ut_holepunch + 1;
+pub const TR_KEY_ut_metadata: tr_quark = TR_KEY_ut_holepunch + 1;
 //|     TR_KEY_ut_pex,
-pub const TR_KEY_ut_pex: i32 = TR_KEY_ut_metadata + 1;
+pub const TR_KEY_ut_pex: tr_quark = TR_KEY_ut_metadata + 1;
 //|     TR_KEY_utp_enabled_kebab_APICOMPAT,
-pub const TR_KEY_utp_enabled_kebab_APICOMPAT: i32 = TR_KEY_ut_pex + 1;
+pub const TR_KEY_utp_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_ut_pex + 1;
 //|     TR_KEY_utp_enabled,
-pub const TR_KEY_utp_enabled: i32 = TR_KEY_utp_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_utp_enabled: tr_quark = TR_KEY_utp_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_v,
-pub const TR_KEY_v: i32 = TR_KEY_utp_enabled + 1;
+pub const TR_KEY_v: tr_quark = TR_KEY_utp_enabled + 1;
 //|     TR_KEY_version,
-pub const TR_KEY_version: i32 = TR_KEY_v + 1;
+pub const TR_KEY_version: tr_quark = TR_KEY_v + 1;
 //|     TR_KEY_wanted,
-pub const TR_KEY_wanted: i32 = TR_KEY_version + 1;
+pub const TR_KEY_wanted: tr_quark = TR_KEY_version + 1;
 //|     TR_KEY_watch_dir_kebab_APICOMPAT,
-pub const TR_KEY_watch_dir_kebab_APICOMPAT: i32 = TR_KEY_wanted + 1;
+pub const TR_KEY_watch_dir_kebab_APICOMPAT: tr_quark = TR_KEY_wanted + 1;
 //|     TR_KEY_watch_dir_enabled_kebab_APICOMPAT,
-pub const TR_KEY_watch_dir_enabled_kebab_APICOMPAT: i32 = TR_KEY_watch_dir_kebab_APICOMPAT + 1;
+pub const TR_KEY_watch_dir_enabled_kebab_APICOMPAT: tr_quark = TR_KEY_watch_dir_kebab_APICOMPAT + 1;
 //|     TR_KEY_watch_dir_force_generic_kebab_APICOMPAT,
-pub const TR_KEY_watch_dir_force_generic_kebab_APICOMPAT: i32 = TR_KEY_watch_dir_enabled_kebab_APICOMPAT + 1;
+pub const TR_KEY_watch_dir_force_generic_kebab_APICOMPAT: tr_quark = TR_KEY_watch_dir_enabled_kebab_APICOMPAT + 1;
 //|     TR_KEY_watch_dir,
-pub const TR_KEY_watch_dir: i32 = TR_KEY_watch_dir_force_generic_kebab_APICOMPAT + 1;
+pub const TR_KEY_watch_dir: tr_quark = TR_KEY_watch_dir_force_generic_kebab_APICOMPAT + 1;
 //|     TR_KEY_watch_dir_enabled,
-pub const TR_KEY_watch_dir_enabled: i32 = TR_KEY_watch_dir + 1;
+pub const TR_KEY_watch_dir_enabled: tr_quark = TR_KEY_watch_dir + 1;
 //|     TR_KEY_watch_dir_force_generic,
-pub const TR_KEY_watch_dir_force_generic: i32 = TR_KEY_watch_dir_enabled + 1;
+pub const TR_KEY_watch_dir_force_generic: tr_quark = TR_KEY_watch_dir_enabled + 1;
 //|     TR_KEY_webseeds,
-pub const TR_KEY_webseeds: i32 = TR_KEY_watch_dir_force_generic + 1;
+pub const TR_KEY_webseeds: tr_quark = TR_KEY_watch_dir_force_generic + 1;
 //|     TR_KEY_webseeds_sending_to_us_camel_APICOMPAT,
-pub const TR_KEY_webseeds_sending_to_us_camel_APICOMPAT: i32 = TR_KEY_webseeds + 1;
+pub const TR_KEY_webseeds_sending_to_us_camel_APICOMPAT: tr_quark = TR_KEY_webseeds + 1;
 //|     TR_KEY_webseeds_sending_to_us,
-pub const TR_KEY_webseeds_sending_to_us: i32 = TR_KEY_webseeds_sending_to_us_camel_APICOMPAT + 1;
+pub const TR_KEY_webseeds_sending_to_us: tr_quark = TR_KEY_webseeds_sending_to_us_camel_APICOMPAT + 1;
 //|     TR_KEY_yourip,
-pub const TR_KEY_yourip: i32 = TR_KEY_webseeds_sending_to_us + 1;
+pub const TR_KEY_yourip: tr_quark = TR_KEY_webseeds_sending_to_us + 1;
 //|     TR_N_KEYS
-pub const TR_N_KEYS: i32 = TR_KEY_yourip + 1;
+pub const TR_N_KEYS: tr_quark = TR_KEY_yourip + 1;
 //| };
 // [no-equivalent: anonymous enum; enumerators are module-level consts]
 //|

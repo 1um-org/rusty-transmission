@@ -1,3 +1,4 @@
+use crate::*;
 //@ upstream: libtransmission/tr-popcount.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -51,7 +52,8 @@
 //|     /* Needed regularly to avoid sign extension / get unsigned shift behavior.
 //|      */
 //|     using unsigned_T = typename std::make_unsigned_t<T>;
-pub type tr_popcnt__unsigned_T<T: shim::CInt> = <T as shim::CInt>::Unsigned;
+// [deviation: tr_popcount.002]
+pub type tr_popcnt__unsigned_T<T> = <T as shim::CInt>::Unsigned;
 //|
 //|     /* Sanity tests. */
 //|     static_assert(sizeof(unsigned_T) == sizeof(T), "Unsigned type somehow smaller than signed type");
@@ -70,7 +72,8 @@ impl<T: shim::CInt> tr_popcnt<T> {
         let unsigned_v: tr_popcnt__unsigned_T<T> = v.cast();
 //|         return static_cast<unsigned>(std::popcount(unsigned_v));
         // [gap: stl std::popcount; generic count_ones needs a CInt method in the shim]
-        return unsigned_v.count_ones();
+        // [deviation: tr_popcount.001]
+        return shim::CInt::count_ones(unsigned_v);
 //|     }
     }
 }
