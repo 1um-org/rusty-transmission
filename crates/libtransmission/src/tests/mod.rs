@@ -37,3 +37,8 @@ pub mod test_fixtures;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod variant_test;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod shim_demo;

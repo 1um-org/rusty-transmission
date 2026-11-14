@@ -80,6 +80,7 @@ const TYPES: &[&str] = &[
     "evthread_lock_callbacks",
     "evthread_condition_callbacks",
     "ev_uint16_t",
+    "evutil_socket_t",
 ];
 const VARS: &[&str] = &[
     "EV_READ",

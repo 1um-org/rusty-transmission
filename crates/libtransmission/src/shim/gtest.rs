@@ -705,8 +705,9 @@ pub fn run_test_p<F: Fixture + WithParam<T> + 'static, T>(
 
 #[macro_export]
 macro_rules! TEST {
-    ($suite:ident, $name:ident, $body:block) => {
+    ($(#[$meta:meta])* $suite:ident, $name:ident, $body:block) => {
         $crate::shim::gtest::__paste::paste! {
+            $(#[$meta])*
             #[test]
             fn [<$suite _ $name>]() {
                 $crate::shim::gtest::run_test(stringify!($suite), stringify!($name), || $body)
@@ -717,8 +718,9 @@ macro_rules! TEST {
 
 #[macro_export]
 macro_rules! TEST_F {
-    ($fixture:ident, $name:ident, |$this:ident| $body:block) => {
+    ($(#[$meta:meta])* $fixture:ident, $name:ident, |$this:ident| $body:block) => {
         $crate::shim::gtest::__paste::paste! {
+            $(#[$meta])*
             #[test]
             fn [<$fixture _ $name>]() {
                 $crate::shim::gtest::run_test_f::<$fixture>(stringify!($fixture), stringify!($name), |$this: &mut $fixture| $body)
@@ -727,9 +729,11 @@ macro_rules! TEST_F {
     };
 }
 
+/// Leading outer attributes are accepted (D-038) but not emitted: the body fn is not a test
+/// itself, and the INSTANTIATE_TEST_SUITE_P-generated `#[test]` fns carry no attributes.
 #[macro_export]
 macro_rules! TEST_P {
-    ($suite:ident, $name:ident, |$this:ident| $body:block) => {
+    ($(#[$meta:meta])* $suite:ident, $name:ident, |$this:ident| $body:block) => {
         $crate::shim::gtest::__paste::paste! {
             fn [<$suite __ $name _body>]($this: &mut $suite) $body
         }

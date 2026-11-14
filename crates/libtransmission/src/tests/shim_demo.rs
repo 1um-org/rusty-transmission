@@ -8,6 +8,12 @@ TEST!(ShimDemo, plain, {
     EXPECT_STREQ!(c"x".as_ptr(), c"x".as_ptr());
 });
 
+// D-038: attributes are emitted on the generated #[test] fn. The body panics, so this test
+// passes only because it is reported as ignored (plain `cargo test` shows "ignored").
+TEST!(#[ignore] ShimDemo, DISABLED_ignored_is_generated, {
+    panic!("an #[ignore]d shim test ran");
+});
+
 static SUITE_SETUPS: AtomicUsize = AtomicUsize::new(0);
 
 pub struct DemoFixture {
