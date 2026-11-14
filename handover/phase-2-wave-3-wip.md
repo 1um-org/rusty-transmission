@@ -74,7 +74,7 @@ Modules: D-059 (21 modules, 9,159 lines). Tests: D-060 (7 tests + helper, 49 pas
    R18 + RC1 done f90529c: R18 dht_test reject 2/5/3 (36 asserts, 12 TEST_F both sides); RC1: 387 and 433 same basis (sum of all test result lines), no lost tests, +46 W3 tests; VC3a 'different basis' remark wrong.
 2. Review-fix done (COORD2 resumed after a premature harness hand-back): RF3b-1 ccbdc90 (tr_dht, dht_test: 16 applied/5 not/5 already), RF3b-2 8586180 (blocklist, session_thread, open_files), RF3b-3 82d66c5 (watchdir*: 19/2/3); each CI PASSED, pass-compare 274/274; shared DEV/UB lines + logs committed by COORD 3f3687b (D-066). Stale first BFB worker superseded by BFB2 c5ef5c8 (checked on disk).
 3. Verification done: VC3b-1 9a21e1a (tr_dht, dht_test, blocklist, session_thread reject: 1 major blocklist .bin layout, 9 minor, 1 cosmetic; open_files sign-off); VC3b-2 (Part 1 by af195b8, written by VC3b-2b) c2adb8f: watchdir* sign-off with 1 low + cosmetics; 3b evidence: CI PASSED, cargo test 451/0/9 (lib 402), pass-compare 274/274 0 missing 7 extra (timer 4, ip-cache 1, watchdir 2), unsafe 1428/SAFETY 1416 (count-unsafe exit 0, same per-file counting basis as 3a 1413/1407). D-067 (.bin layout), D-068 (rulebook questions) 296c1f6.
-   RF3b-4 (haiku): all residuals → RF3b-4-applied.md. RUNNING. Then VR3b (haiku): verify RF3b-4 + rerun evidence (ci-logs/*-p2w3-3b-final*).
+   RF3b-4 f648471: residuals fixed (CI PASSED, 451/0/9, 274/274). VR3b bf80d75: all 3b files sign-off except blocklist.rs (save reads uninitialised padding as u8). RF3b-5 (haiku) fixing it → section in RF3b-4-applied.md. RUNNING. Then VR3b-2 (haiku) re-verify blocklist.rs; then LEDGER LB rows.
 4. COORD: LEDGER LB rows, wip, commit → 3b closed.
 
 ## Status (previous COORD)
