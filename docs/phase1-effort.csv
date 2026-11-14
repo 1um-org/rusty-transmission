@@ -7,3 +7,17 @@ TA1 tr_macros+tr_assert+tr_popcount+error_types+error,translator,haiku,low,334,1
 TA3 tr_strbuf,translator,sonnet,medium,338,143141,17,4.9,line-check OK; scratch compile,18 DEV + 1 UB
 TA2 bitfield,translator,haiku,low,666,205363,13,5.4,line-check OK; rustfmt parses,
 RE1 rulebook v0.2,editor,sonnet,low,0,63873,9,0.8,14 decisions applied,
+TB4 crypto_utils_openssl+fallback,translator,sonnet,medium,255,132345,21,2.6,line-check OK; sys crate missing SSL_CTX/X509 symbols,
+TB5 tr_arc4+mime_types,translator,haiku,low,1351,142576,19,2.7,line-check OK; mime table script-generated,1 UB
+SYS1 tr-openssl-sys extend,ffi,haiku,low,0,53953,14,0.7,7 symbols + libssl; tested in scratch copy,
+TB6 values,translator,sonnet,medium,270,137250,25,4.2,line-check OK; scratch compile; 6 gaps,
+TTB3 crypto_test+benc_test,test-translator,haiku,low,411,158238,25,4.6,line-check OK; 3 gaps,
+TB3 crypto_utils,translator,sonnet,medium,541,200197,21,6.1,line-check OK; 12 gaps; 1 UB,
+TB2 log,translator,sonnet,medium,459,186989,24,6.3,line-check OK; 4 gaps; 8 DEV; 2 UB,
+S1 shim core + crates + gen_mods,ffi,sonnet,medium,0,208925,51,17.0,CI PASSED; 62 shim tests,
+TTB2 variant_test,test-translator,sonnet,medium,836,207457,24,8.6,line-check OK; 8 gaps (variant.rs not yet present); 4 DEV test,
+TTB1 test_fixtures,test-translator,sonnet,medium,559,232527,30,9.6,line-check OK; 3 gaps; 10 DEV,
+S2 shim libraries (rapidjson/fast_float/utf8/wide),ffi,sonnet,medium,0,217825,52,12.3,CI PASSED; differential vs vendored C++ (300k doubles etc.),
+TB1 utils,translator,sonnet,medium,1231,242053,26,9.6,line-check OK; 20 gaps; 16 DEV; 2 UB,
+TB9 serializer,translator,sonnet,medium,1030,238568,32,9.9,line-check OK; 16 gaps; 11 DEV,
+BF1 build-fix layer1 (8 modules 4179 lines),build-fix,sonnet,medium,4179,PENDING,,20,CI PASSED; 76 tests; 9 rule-mandated + 2 compile DEV,
