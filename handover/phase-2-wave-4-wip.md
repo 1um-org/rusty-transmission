@@ -66,6 +66,10 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | RF4d-2 | fix VR4d R1-R3, C1/C3/C5 (D-089) | sonnet/low | done 71c970f: 6/6, CI PASSED, 470/0/9, 293/293; DEV peer_msgs.460-461, webseed.011 | RF4d-2-applied.md |
 | VR4d-2 | re-verify RF4d-2 + final 4d evidence | haiku/low | done 2a7991c: peer_msgs/webseed/stubs peer_mgr sign-off; DEVIATIONS reject (dup CORRECTION 301/421, stale 739/744); CI PASSED 470/0/9, 293/293, unsafe 1830/1825 | VR4d-2.md |
 | RF4d-3 | DEVIATIONS.md cleanup (VR4d-2) | haiku/low | done a244a84; VR4d-3 26edaa9 sign-off | RF4d-3-applied.md |
+| T4e-1 | parts peer_mgr_wishlist.h.01 + cc.01 (cc:1-325) | haiku/low | in flight | |
+| TT4e-1 | test part 01 (1-454: fixture, MockMediator, first tests) | haiku/low | in flight | |
+| T4e-2 | part peer_mgr_wishlist.cc.02 (cc:326-651) | haiku/low | after T4e-1 | |
+| TT4e-2..6 | test parts 02-06 | haiku/low | after module parts + TT4e-1 | |
 
 ## Status for the successor COORD
 COORD2: 4a, 4b, 4c, 4d closed; read D-073..D-090 first. Counts at 4d end: CI PASSED, cargo test 470/0/9, pass-compare 293/293/0/0 (+7 extra), unsafe 1830/SAFETY 1825/MISSING 0, stubs 5 files/311 items. Evidence logs: ci-logs/*-p2w4-4d-final2*.
@@ -73,9 +77,11 @@ COORD2: 4a, 4b, 4c, 4d closed; read D-073..D-090 first. Counts at 4d end: CI PAS
 ## Sub-wave status
 - **4a CLOSED** (D-077): LEDGER 14 rows set. Residuals: tr_rand_obj POD reliance; session_alt_speeds outer &mut frames (Miri list).
 - **4b CLOSED** (D-082): LEDGER 4 rows set. Carried: R-P1 (Miri), R-W2/R-W3 low, RS-3 log.rs (Miri/follow-up), peer_mgr stub &mut tr_torrent re-check at 4f.
-- **Next: 4c** (handshake 1,235 lines + torrent-magnet 467; handshake-test is W5; stub torrent_magnet superseded). Suggested tasks (≤ ~450-650 lines each): handshake split by file (D-053 form) — part handshake.h.01 (352, haiku) + part handshake.cc.01 (883, sonnet/low: libevent/peer-io callbacks, MSE crypto state machine); T torrent_magnet (467, haiku). Then reassemble → BF4c (removes stubs/torrent_magnet.rs) → R4c → RF4c (sonnet for aliasing) → VR4c → LEDGER.
+- **Next / current: 4e** (D-091). Done earlier: 4c (D-083..D-086), 4d (D-087..D-090).
 - D-074 amendments: announcer-test → W5; net-test → 4f; parts per w4-plan §4.
-- **4c CLOSED** (D-086): LEDGER 4 rows set (tests_pass n/a; handshake-test is W5). Carried: VR4c/VR4c-2 residuals none blocking; rulebook 1.5 candidates in D-084. - **4d CLOSED** (D-090): LEDGER 2 rows set. 4e..4g: not started. COORD brief for successors: handover/coord-brief-wave-4.md.
+- **4c CLOSED** (D-086): LEDGER 4 rows set (tests_pass n/a; handshake-test is W5). Carried: VR4c/VR4c-2 residuals none blocking; rulebook 1.5 candidates in D-084.
+- **4d CLOSED** (D-090): LEDGER 2 rows set.
+- **4e IN PROGRESS** (D-091). 4f, 4g: not started. COORD brief for successors: handover/coord-brief-wave-4.md.
 
 ## Lessons
 - Translator bundles of ~550-650 upstream lines cost haiku ~340k tokens (over 300k): keep W4 translator tasks ≤ ~450 lines.
