@@ -62,3 +62,24 @@ Verdict: **reject** (verify.rs). The RF3c-4 pinning fix is correct, but two data
 1. `crates/libtransmission/src/verify.rs:654` — §7 / R4.13 / no unsynchronised shared access — `destructor` polls `(*this).verify_thread_id_.is_some()` without `verify_mutex_`, while the thread writes it under the lock at `verify.rs:517`. This is a non-atomic data race (UB in Rust), not just an upstream pattern. Fix: take the lock inside each poll iteration, or make the flag an atomic. — **major**
 2. `crates/libtransmission/src/verify.rs:532` — §7 / R4.13 — the thread takes `&mut` to `current_node_`'s mediator field with no lock, while `remove()` reads `current_node_` under `verify_mutex_` at `verify.rs:591`. This is an aliasing violation and a race on the field. The raw pointer is only taken after the lock scope closes. Fix: derive the mediator pointer inside the locked block (around `verify.rs:500-520`) and reuse it, so no unlocked `&mut` to the field is formed. — **major**
 3. `crates/libtransmission/src/verify.rs:81, 636` — §3 / no owner — `new()` and `destructor()` have no callers in the crate, so the pinning is untested in use and the Box is never reclaimed. Acceptable for now, but record in the gap/DEV entry that the owner is pending (Phase 3 caller). — **minor**
+
+## VR3c-3
+
+Scope: `crates/libtransmission/src/verify.rs` at 816f776 (RF3c-5; HEAD 46cca64 also checked), against the VR3c-2 residuals as ruled by D-071. Read-only except this section. Cargo not run.
+
+Checks:
+- (a) destructor poll (`verify.rs:656-658`): kept as upstream `~tr_verify_worker` (`upstream/libtransmission/verify.cc:202`, the while loop). `[upstream-bug: UB-verify-001]` anchor present directly above the unsafe; `UPSTREAM_BUGS.md` entry present once; `UB-verify-001` line fixed to :202 in 46cca64. SAFETY states the race accurately. Closed as ruled by D-071 (a).
+- (b) thread mediator (`verify.rs:532-535`): the mediator is reached through `(*node).mediator_` and `(*this).current_node_` is read after the lock scope closes. Open, see residual 1.
+- Raw place expressions: the mediator line uses a field borrow only. The node line does not (residual 1).
+- SAFETY directly above each unsafe in the changed region: present (`verify.rs:531`, `534`, `536`). Closed.
+- No `//|` original line changed: the `//|         verify_torrent(*current_node_->mediator_, ...)` line is unchanged; `git show 816f776 -- verify.rs | grep '^-//'` is empty. Closed.
+- DEV/UB ids unique: `DEV verify.006` appears once (`DEVIATIONS.md:557`); `UB-verify-001` heading appears once (`UPSTREAM_BUGS.md:608`). Closed.
+- CI: `ci-logs/ci-run-p2w3-RF3c-5.log` ends `CI PASSED`; `ci-logs/pass-compare-p2w3-RF3c-5.txt` reports `TOTAL 274 274 0 0 7`. Closed.
+
+Verdict: **reject** (verify.rs). Destructor poll (a) is accepted as ruled. The current_node_ fix (b) still forms a whole-node `&mut` after the lock is released, which D-071 (b) forbids, and the SAFETY and DEV verify.006 text say it does not.
+
+## Residuals (`file:line — rule — what — severity`)
+
+1. `crates/libtransmission/src/verify.rs:532` — §7 / D-071 (b) / raw place expressions — `(*this).current_node_.as_mut().unwrap() as *mut _` forms a whole-node `&mut tr_verify_worker__Node` after the lock is released and before the cast, while `remove()` reads the node under the lock. The SAFETY at `verify.rs:531` and DEV verify.006 say no whole-node `&mut` is formed. Fix: take a raw slot pointer (`&raw mut (*this).current_node_`) and derive the node with `&raw mut **(*slot).as_mut().unwrap()` or equivalent, so no `&mut Node` exists; then correct the SAFETY and DEV text. — **major**
+2. `DEVIATIONS.md:557` (verify.006) — §7 / DEV accuracy — upstream cite `verify.cc:132` is the start of `verify_thread_func`; the mediator use it describes is `verify.cc:155`. Fix: change the cite to `verify.cc:155`. — **minor**
+3. `crates/libtransmission/src/verify.rs:658` — §7 / R4.13 — the unsynchronised read of `verify_thread_id_` is kept as upstream and logged as UB-verify-001 per D-071 (a). The SAFETY comment states the race but gives no soundness argument, which is accurate and accepted by ruling. — **minor (accepted)**
