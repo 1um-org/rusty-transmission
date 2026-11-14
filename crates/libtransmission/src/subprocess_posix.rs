@@ -124,6 +124,7 @@ return false;
 //|     if (!std::empty(work_dir) && chdir(tr_pathbuf{ work_dir }) == -1)
 //|     {
 if !work_dir.is_empty()
+    // SAFETY: the path is NUL-terminated by tr_pathbuf and alive for the call; chdir has no other preconditions.
     && (unsafe { libc::chdir(tr_pathbuf::new__2((&work_dir,)).operator_auto() as *const c_char) }) == -1
 {
 //|         return false;
@@ -134,7 +135,8 @@ return false;
 //|     if (execvp(cmd[0], const_cast<char* const*>(cmd)) == -1)
 //|     {
 // SAFETY: cmd is an argv array of C strings terminated by a null pointer, as the caller guarantees.
-if (unsafe { libc::execvp(*cmd.add(0), cmd as *const *mut c_char) }) == -1 {
+// [deviation: subprocess_posix.001]
+if (unsafe { libc::execvp(*cmd.add(0), cmd as *const *const c_char) }) == -1 {
 //|         return false;
 return false;
 //|     }

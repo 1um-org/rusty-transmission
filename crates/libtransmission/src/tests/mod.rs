@@ -26,6 +26,11 @@ pub mod block_info_test;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod buffer_test;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod clients_test;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -66,6 +71,11 @@ pub mod history_test;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod ip_cache_test;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod json_test;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -91,7 +101,17 @@ pub mod remove_test;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod serializer_tests;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod strbuf_test;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod subprocess_test;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
@@ -122,6 +142,11 @@ pub mod values_test;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod variant_test;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod web_test;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]

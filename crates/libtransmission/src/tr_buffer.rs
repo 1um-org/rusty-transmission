@@ -248,7 +248,8 @@ pub trait BufferReader<value_type: Copy + PartialEq + Default> {
         // SAFETY: begin() + size() stays inside the readable region, as upstream
         unsafe { self.begin().add(self.size()) }
     }
-    fn starts_with<T: AsRef<[u8]>>(&self, needle: &T) -> bool {
+    // [deviation: tr_buffer.002]
+    fn starts_with<T: AsRef<[u8]> + ?Sized>(&self, needle: &T) -> bool {
         // [gap: std::size/std::data of a generic contiguous container; bound AsRef<[u8]>]
         let needle_bytes: &[u8] = needle.as_ref();
         let n_bytes = needle_bytes.len();
@@ -816,6 +817,13 @@ impl<const N: usize, value_type: Copy + PartialEq + Default> BufferWriter<value_
     }
     fn commit_space(&mut self, n_bytes: usize) {
         StackBuffer::commit_space(self, n_bytes)
+    }
+}
+// [deviation: tr_buffer.003]
+impl<const N: usize> AsRef<[u8]> for StackBuffer<N, u8> {
+    fn as_ref(&self) -> &[u8] {
+        // SAFETY: data()..data()+size() is the readable region of this buffer, as upstream's data() and size() describe
+        unsafe { std::slice::from_raw_parts(self.data(), self.size()) }
     }
 }
 //|

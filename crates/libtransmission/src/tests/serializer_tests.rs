@@ -301,8 +301,7 @@ TEST_F!(SerializerTest, usesCustomTypes, |this| {
 //| {
 TEST_F!(SerializerTest, usesLists, |this| {
 //|     auto const expected = std::list<std::string>{ "apple", "ball", "cat" };
-// [gap: std::list; serializer.rs maps push-back ranges to VecDeque and has no Converters__Dispatch for LinkedList]
-    let expected = std::collections::VecDeque::from(vec![b"apple".to_vec(), b"ball".to_vec(), b"cat".to_vec()]);
+    let expected = std::collections::LinkedList::from([b"apple".to_vec(), b"ball".to_vec(), b"cat".to_vec()]);
 //|     auto const var = Converters::serialize(expected);
     let var = Converters::serialize(&expected);
 //|
@@ -320,7 +319,7 @@ TEST_F!(SerializerTest, usesLists, |this| {
     EXPECT_EQ!(l.unwrap()[2].value_if__2::<&[u8]>().unwrap_or(&b""[..]), sv!("cat"));
 //|
 //|     auto actual = decltype(expected){};
-    let mut actual = std::collections::VecDeque::<Vec<u8>>::new();
+    let mut actual = std::collections::LinkedList::<Vec<u8>>::new();
 //|     EXPECT_TRUE(Converters::deserialize(var, &actual));
     EXPECT_TRUE!(Converters::deserialize(&var, &mut actual));
 //|     EXPECT_EQ(actual, expected);

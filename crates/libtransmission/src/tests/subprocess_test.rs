@@ -68,7 +68,19 @@ fn getTestProgramPath(filename: &[u8]) -> Vec<u8> {
     let argv0: Vec<u8> = std::os::unix::ffi::OsStringExt::into_vec(std::env::args_os().next().unwrap_or_default());
     let exe_path: Vec<u8> = tr_sys_path_resolve(&argv0, None);
 //|     auto const exe_dir = tr_sys_path_dirname(exe_path);
-    let exe_dir: &[u8] = tr_sys_path_dirname(&exe_path);
+    // [deviation: subprocess_test.001]
+    let exe_dir: &[u8] = {
+        let mut dir: &[u8] = tr_sys_path_dirname(&exe_path);
+        // cargo keeps the test binary under target/<profile>/deps/ or target/<profile>/build/<pkg>/<hash>/out/,
+        // and the subprocess-test binary target in target/<profile>/: walk up to the profile directory
+        for _ in 0..8 {
+            if dir.ends_with(b"/debug") || dir.ends_with(b"/release") {
+                break;
+            }
+            dir = tr_sys_path_dirname(dir);
+        }
+        dir
+    };
 //|     return fmt::format("{:s}/{:s}", exe_dir, filename);
     return bformat!("{}/{}", B(exe_dir), B(filename));
 //| }

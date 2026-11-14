@@ -96,6 +96,8 @@ def ordered(ledger, files):
     skip = {x.strip() for x in os.environ.get("GEN_MODS_EXCLUDE", "").split(",") if x.strip()}
     # GEN_MODS_ONLY="a,b" keeps only the named modules (same temporary purpose).
     only = {x.strip() for x in os.environ.get("GEN_MODS_ONLY", "").split(",") if x.strip()}
+    # tests/subprocess_test_program is the subprocess-test binary target (src/bin), not a test module
+    skip = skip | {"subprocess_test_program"}
     files = [m for m in files if m not in skip and "tests/" + m not in skip]
     if only:
         files = [m for m in files if m in only]

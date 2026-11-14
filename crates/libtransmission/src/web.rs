@@ -638,7 +638,10 @@ let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
     curl_ca_bundle: Vec::new(),
     cookie_file: Vec::new(),
     user_agent: Vec::new(),
+    // [deviation: web.023]
     curl_thread: None,
+    // [deviation: web.023]
+    curl_thread_id: std::sync::OnceLock::new(),
     deadline_: std::sync::atomic::AtomicI64::new(0),
     // SAFETY: curl_share_init has no preconditions; the handle is owned by the guard.
     curlsh_: curl_helpers::shared_unique_ptr::new(unsafe { curl_share_init() }),
@@ -704,7 +707,8 @@ if unsafe { (*this_ptr).curl_ssl_verify } {
 //|             auto const* bundle = std::empty(curl_ca_bundle) ? "none" : curl_ca_bundle.c_str();
 // [deviation: web.007]
 // SAFETY: this_ptr is the box leaked above and nothing else touches it until the constructor returns.
-let bundle: &[u8] = unsafe { if (*this_ptr).curl_ca_bundle.is_empty() { &b"none"[..] } else { &(*this_ptr).curl_ca_bundle[..] } };
+// [deviation: web.022]
+let bundle: &[u8] = unsafe { if (*this_ptr).curl_ca_bundle.is_empty() { &b"none"[..] } else { (&(*this_ptr).curl_ca_bundle).as_slice() } };
 //|             tr_logAddInfo(
 //|                 fmt::format(
 //|                     fmt::runtime(_("Will verify tracker certs using envvar CURL_CA_BUNDLE: {bundle}")),
@@ -748,6 +752,9 @@ let this_send = AssertSend(this_ptr);
 // SAFETY: this_ptr is the box leaked above; the thread is joined in Drop before the Impl is freed, as in upstream.
 unsafe { (*this_ptr).curl_thread = Some(Box::new(std::thread::spawn(move || {
     let this_ptr = this_send.into_inner();
+    // [deviation: web.023]
+    // SAFETY: the Impl outlives its curl thread, which ~Impl joins; the id cell is written once, by this thread.
+    let _ = unsafe { &(*this_ptr).curl_thread_id }.set(std::thread::current().id());
     // SAFETY: the Impl outlives its curl thread, which ~Impl joins.
     unsafe { (*this_ptr).curlThreadFunc(); }
 }))); }
@@ -1149,6 +1156,8 @@ impl tr_web__Impl {
     pub fn get_curl_version() -> u32 {
 //|         static auto const ver = curl_version_info(CURLVERSION_NOW)->version_num;
 // SAFETY: curl_version_info returns a pointer to static data valid for the program's lifetime; libcurl contract.
+// [deviation: web.021]
+const CURLVERSION_NOW: CURLversion = CURLVERSION_ELEVENTH;
 static ver: Global<u32> = Global::new(|| unsafe { (*curl_version_info(CURLVERSION_NOW)).version_num });
 //|         return ver;
 // SAFETY: the Global is initialised once and only read afterwards.
@@ -1295,7 +1304,7 @@ let bytes_used: usize = size.wrapping_mul(nmemb);
 //|         auto* task = static_cast<Task*>(vtask);
 let task = vtask as *mut tr_web__Impl__Task;
 //|         TR_ASSERT(std::this_thread::get_id() == task->impl.curl_thread->get_id());
-TR_ASSERT!(std::thread::current().id() == (*(*task).r#impl).curl_thread.as_ref().unwrap().thread().id());
+TR_ASSERT!(std::thread::current().id() == (*(*task).r#impl).curl_thread_id.get().copied().unwrap());
 //|
 //|         if (auto const range = task->range())
 //|         {
@@ -1373,7 +1382,7 @@ pub unsafe extern "C" fn onSocketCreated(vtask: *mut std::ffi::c_void, fd: curl_
 //|         auto const* const task = static_cast<Task const*>(vtask);
 let task = vtask as *const tr_web__Impl__Task;
 //|         TR_ASSERT(std::this_thread::get_id() == task->impl.curl_thread->get_id());
-TR_ASSERT!(std::thread::current().id() == (*(*task).r#impl).curl_thread.as_ref().unwrap().thread().id());
+TR_ASSERT!(std::thread::current().id() == (*(*task).r#impl).curl_thread_id.get().copied().unwrap());
 //|
 //|         // Ignore the sockopt() return values -- these are suggestions
 //|         // rather than hard requirements & it's OK for them to fail
@@ -1408,7 +1417,7 @@ return 0;
 impl tr_web__Impl {
     pub fn initEasy(&mut self, task: &mut tr_web__Impl__Task) {
 //|         TR_ASSERT(std::this_thread::get_id() == curl_thread->get_id());
-TR_ASSERT!(std::thread::current().id() == self.curl_thread.as_ref().unwrap().thread().id());
+TR_ASSERT!(std::thread::current().id() == self.curl_thread_id.get().copied().unwrap());
 //|         auto* const e = task.easy();
 let e = task.easy();
 //|
@@ -1633,7 +1642,7 @@ let _ = unsafe { curl_easy_setopt(e, CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_1_1
 impl tr_web__Impl {
     pub fn resumePausedTasks(&mut self) {
 //|         TR_ASSERT(std::this_thread::get_id() == curl_thread->get_id());
-TR_ASSERT!(std::thread::current().id() == self.curl_thread.as_ref().unwrap().thread().id());
+TR_ASSERT!(std::thread::current().id() == self.curl_thread_id.get().copied().unwrap());
 //|
 //|         auto& paused = paused_easy_handles;
 let paused = &mut self.paused_easy_handles;
@@ -2012,6 +2021,8 @@ pub struct tr_web__Impl {
     pub curlsh_: curl_helpers::shared_unique_ptr,
     pub deadline_: std::sync::atomic::AtomicI64,
     pub curl_thread: Option<Box<std::thread::JoinHandle<()>>>,
+    // [deviation: web.023]
+    pub curl_thread_id: std::sync::OnceLock<std::thread::ThreadId>,
     pub user_agent: Vec<u8>,
     pub cookie_file: Vec<u8>,
     pub curl_ca_bundle: Vec<u8>,

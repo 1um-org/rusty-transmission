@@ -131,6 +131,11 @@ pub mod interned_string;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod ip_cache;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod lock_file;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -191,6 +196,16 @@ pub mod serializer;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod subprocess_posix;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod subprocess;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod timer_ev;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -217,6 +232,11 @@ pub mod tr_arc4;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod tr_assert;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod tr_buffer;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
@@ -282,6 +302,11 @@ pub mod version;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod web_utils;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod web;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]

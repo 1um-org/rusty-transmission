@@ -376,8 +376,8 @@ let (bind_ss, bind_sslen) = tr_socket_address::to_sockaddr(bind_addr, tr_port::n
 //|     if (auto const sock = socket(dst_ss.ss_family, SOCK_DGRAM, 0); is_valid_socket(sock))
 //|     {
 // SAFETY: socket() takes plain integer arguments and has no memory preconditions; the result is checked by is_valid_socket
-{
 let sock = unsafe { libc::socket(dst_ss.ss_family as i32, libc::SOCK_DGRAM, 0) };
+// [deviation: ip_cache.012]
 if is_valid_socket(sock) {
 //|         if (bind(sock, reinterpret_cast<sockaddr const*>(&bind_ss), bind_sslen) == 0)
 //|         {
@@ -420,14 +420,13 @@ return Some(*addrport.as_ref().unwrap().address());
 //|         tr_net_close_socket(sock);
 tr_net_close_socket(sock);
 //|     }
-}
 //|     else
 //|     {
 } else {
 //|         err_out = sockerrno;
 *err_out = sockerrno!();
 //|     }
-} }
+}
 //|
 //|     set_sockerrno(save);
 set_sockerrno!(save);
@@ -474,12 +473,20 @@ return None;
 //|     : mediator_{ mediator_in }
 //|     , upkeep_timers_{ mediator_in.timer_maker().create(), mediator_in.timer_maker().create() }
 //| {
+impl EnableSharedFromThis for tr_ip_cache {
+    fn weak_this_mut(&mut self) -> &mut WeakPtr<Self> {
+        &mut self.weak_this
+    }
+}
+
 impl tr_ip_cache {
-fn new(mediator_in: &mut dyn tr_ip_cache__Mediator) -> Box<Self> {
-// SAFETY: this_ptr comes from Box::into_raw below and stays valid until Box::from_raw at the end of new(); the timer callbacks only run after new() returns
-let this_ptr: *mut tr_ip_cache = Box::into_raw(Box::new(tr_ip_cache {
+fn new(mediator_in: &mut dyn tr_ip_cache__Mediator) -> SharedPtr<Self> {
+// [deviation: ip_cache.013]
+// SAFETY: sp owns the heap object (make_shared_esft); this_ptr is its stable address and stays valid while sp is alive; the timer callbacks only run after create() returns the SharedPtr
+let sp = make_shared_esft(tr_ip_cache {
     weak_this: WeakPtr::new(),
-    mediator_: &mut *mediator_in as *mut (dyn tr_ip_cache__Mediator + 'static),
+    // SAFETY: the caller keeps the mediator valid for the Impl's lifetime (upstream contract); only the borrow lifetime is erased.
+    mediator_: unsafe { std::mem::transmute::<*mut (dyn tr_ip_cache__Mediator), *mut (dyn tr_ip_cache__Mediator + 'static)>(mediator_in as *mut dyn tr_ip_cache__Mediator) },
     is_updating_: Default::default(),
     global_addr_mutex_: Default::default(),
     global_addr_: Default::default(),
@@ -489,7 +496,8 @@ let this_ptr: *mut tr_ip_cache = Box::into_raw(Box::new(tr_ip_cache {
     upkeep_timers_: [mediator_in.timer_maker().create(), mediator_in.timer_maker().create()],
     has_ip_protocol_: [true, true],
     ix_service_: Default::default(),
-}));
+});
+let this_ptr: *mut tr_ip_cache = sp.get();
 //|     static_assert(TR_AF_INET == 0);
 const _: () = assert!(TR_AF_INET.0 == 0);
 //|     static_assert(TR_AF_INET6 == 1);
@@ -519,8 +527,7 @@ unsafe { (*this_ptr).start_timer(r#type, milliseconds::from(UpkeepInterval)) };
 //|     }
 i = i.wrapping_add(1); } }
 //| }
-// SAFETY: this_ptr was created by Box::into_raw above and is turned back into the owning Box exactly once
-unsafe { Box::from_raw(this_ptr) }
+sp
 } }
 //|
 //| std::shared_ptr<tr_ip_cache> tr_ip_cache::create(Mediator& mediator)
@@ -528,8 +535,7 @@ unsafe { Box::from_raw(this_ptr) }
 impl tr_ip_cache {
 pub fn create(mediator: &mut dyn tr_ip_cache__Mediator) -> SharedPtr<tr_ip_cache> {
 //|     return std::shared_ptr<tr_ip_cache>{ new tr_ip_cache{ mediator } };
-// [gap: `new T` handed to shared_ptr; make_shared_esft takes the object by value, so the timer callback's captured this (D-046) would dangle after the move]
-return make_shared_esft(*tr_ip_cache::new(mediator));
+return tr_ip_cache::new(mediator);
 //| }
 } }
 //|
@@ -924,7 +930,9 @@ tr_logAddInfo!(bformat!("Cached {} source address {}", B(tr_ip_protocol_to_sv(ad
 impl tr_ip_cache {
 fn unset_addr(&mut self, r#type: tr_address_type) {
 //|     auto const lock = std::scoped_lock{ source_addr_mutex_[type] };
-let lock = self.source_addr_mutex_[r#type.0 as usize].lock();
+// [deviation: ip_cache.011]
+// SAFETY: the mutex lives inside self and is not moved while locked; the guard is released before this function returns
+let lock = unsafe { &*(&self.source_addr_mutex_[r#type.0 as usize] as *const SharedMutex) }.lock();
 //|     source_addr_[type].reset();
 self.source_addr_[r#type.0 as usize] = None;
 //|     tr_logAddTrace(fmt::format("Unset {} source address cache", tr_ip_protocol_to_sv(type)));

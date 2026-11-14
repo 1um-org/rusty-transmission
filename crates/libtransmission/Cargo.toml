@@ -25,5 +25,9 @@ tr-miniupnpc-sys = { path = "../tr-miniupnpc-sys" }
 tr-openssl-sys = { path = "../tr-openssl-sys" }
 tr-wildmat-sys = { path = "../tr-wildmat-sys" }
 
+[[bin]]
+name = "subprocess-test"
+path = "src/bin/subprocess-test.rs"
+
 [lints.cargo]
 unused_dependencies = "allow"

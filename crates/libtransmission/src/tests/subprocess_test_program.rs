@@ -1,4 +1,5 @@
-use crate::*;
+// [deviation: subprocess_test_program.001]
+use libtransmission::*;
 use std::ffi::OsStr;
 //@ upstream: tests/libtransmission/subprocess-test-program.cc
 //| // This file Copyright (C) 2017-2022 Mnemosyne LLC.
@@ -7,13 +8,16 @@ use std::ffi::OsStr;
 //| // License text can be found in the licenses/ folder.
 //|
 //| #include <libtransmission/file.h> // tr_sys_dir_get_current()
-use crate::file::*;
+// [deviation: subprocess_test_program.001]
+use libtransmission::file::*;
 //| #include <libtransmission/utils.h> // tr_env_get_string()
-use crate::utils::*;
+// [deviation: subprocess_test_program.001]
+use libtransmission::utils::*;
 //|
 //| #include <fmt/format.h>
 // [no-equivalent: replaced library fmt]
-use crate::shim::*;
+// [deviation: subprocess_test_program.001]
+use libtransmission::shim::*;
 //| #include <fmt/ostream.h>
 // [no-equivalent: replaced library fmt]
 //|

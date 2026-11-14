@@ -29,6 +29,11 @@ impl tr_session {
     }
 }
 
+// web.h:184 `void tr_sessionFetch(struct tr_session*, tr_web::FetchOptions&&)`, defined session.cc:369 (W5)
+pub fn tr_sessionFetch(session: *mut tr_session, options: crate::web::tr_web__FetchOptions) {
+    unimplemented!("forward stub: tr_sessionFetch")
+}
+
 pub fn tr_sessionInit(
     config_dir: &[u8],
     message_queueing_enabled: bool,

@@ -77,6 +77,9 @@ impl<C: 'static> is_push_back_range_v for Vec<C> {
 impl<C> is_push_back_range_v for std::collections::VecDeque<C> {
     fn value() -> bool { true }
 }
+impl<C> is_push_back_range_v for std::collections::LinkedList<C> {
+    fn value() -> bool { true }
+}
 //|
 //| // Type trait: is C a container with insert (like std::set)?
 //| template<typename C, typename = void>
@@ -163,6 +166,18 @@ impl<T: Default + Converters__Dispatch> PushBackRange for std::collections::VecD
 }
 impl<T> Reservable for std::collections::VecDeque<T> {
     fn reserve(&mut self, n: usize) { std::collections::VecDeque::reserve(self, n); }
+}
+impl<T: Default + Converters__Dispatch> Range for std::collections::LinkedList<T> {
+    type value_type = T;
+    fn size(&self) -> usize { self.len() }
+    fn elems(&self) -> Box<dyn Iterator<Item = &T> + '_> { Box::new(self.iter()) }
+}
+impl<T: Default + Converters__Dispatch> PushBackRange for std::collections::LinkedList<T> {
+    fn push_back(&mut self, value: T) { std::collections::LinkedList::push_back(self, value); }
+}
+// std::list has no reserve (C++ reserve_if_possible is a no-op for it); LinkedList has none either
+impl<T> Reservable for std::collections::LinkedList<T> {
+    fn reserve(&mut self, _n: usize) {}
 }
 impl<T: Default + Converters__Dispatch + Ord> Range for std::collections::BTreeSet<T> {
     type value_type = T;
@@ -421,6 +436,10 @@ impl<T: Converters__Dispatch + Default> Converters__Dispatch for Vec<T> {
     }
 }
 impl<T: Converters__Dispatch + Default> Converters__Dispatch for std::collections::VecDeque<T> {
+    fn serialize_chain(src: &Self) -> tr_variant { return detail::from_push_back_range(src); }
+    fn deserialize_chain(src: &tr_variant, ptgt: &mut Self) -> bool { return detail::to_push_back_range(src, ptgt); }
+}
+impl<T: Converters__Dispatch + Default> Converters__Dispatch for std::collections::LinkedList<T> {
     fn serialize_chain(src: &Self) -> tr_variant { return detail::from_push_back_range(src); }
     fn deserialize_chain(src: &tr_variant, ptgt: &mut Self) -> bool { return detail::to_push_back_range(src, ptgt); }
 }

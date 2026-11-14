@@ -86,12 +86,12 @@ TEST_F!(BufferTest, startsWithInMultiSegment, |this| {
 //|     auto buf = std::make_unique<Buffer>();
     let mut buf: Option<Box<Buffer>> = Some(Box::new(Buffer::new()));
 //|     buf->add(Buffer{ Hello });
-    buf.as_mut().unwrap().add__2(&Buffer::new__2(&Hello)); // [gap: ContiguousContainer argument is a StackBuffer temporary; shim has no container-to-slice bridge yet]
+    buf.as_mut().unwrap().add__2(&Buffer::new__2(&Hello));
 //|     EXPECT_TRUE(buf->starts_with(Hello));
     EXPECT_TRUE!(buf.as_ref().unwrap().starts_with(Hello));
 //|
 //|     buf->add(Buffer{ World });
-    buf.as_mut().unwrap().add__2(&Buffer::new__2(&World)); // [gap: ContiguousContainer argument is a StackBuffer temporary; shim has no container-to-slice bridge yet]
+    buf.as_mut().unwrap().add__2(&Buffer::new__2(&World));
 //|     EXPECT_TRUE(buf->starts_with(Hello));
     EXPECT_TRUE!(buf.as_ref().unwrap().starts_with(Hello));
 //|     EXPECT_TRUE(buf->starts_with("Hello, Worl"sv));
@@ -104,7 +104,7 @@ TEST_F!(BufferTest, startsWithInMultiSegment, |this| {
     EXPECT_FALSE!(buf.as_ref().unwrap().starts_with(sv!("Hello!")));
 //|
 //|     buf->add(Buffer{ Bang });
-    buf.as_mut().unwrap().add__2(&Buffer::new__2(&Bang)); // [gap: ContiguousContainer argument is a StackBuffer temporary; shim has no container-to-slice bridge yet]
+    buf.as_mut().unwrap().add__2(&Buffer::new__2(&Bang));
 //|     EXPECT_FALSE(buf->starts_with("Hello!"));
     EXPECT_FALSE!(buf.as_ref().unwrap().starts_with(b"Hello!"));
 //|     EXPECT_TRUE(buf->starts_with(Hello));

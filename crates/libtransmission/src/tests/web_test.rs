@@ -9,6 +9,7 @@ use crate::*;
 // [no-equivalent: #include of C++ standard library]
 //| #include <chrono>
 // [no-equivalent: #include of C++ standard library]
+use crate::shim::*;
 //| #include <cstdlib> // std::abort()
 // [no-equivalent: #include of C++ standard library]
 //| #include <future>
@@ -60,7 +61,8 @@ impl WebTest {
 //|     static void runWithinBudget(Func&& func)
 //|     {
 impl WebTest {
-    pub fn runWithinBudget<Func: FnOnce(&std::sync::atomic::AtomicI32) + Send>(func: Func) {
+    // [deviation: web_test.001]
+    pub fn runWithinBudget<Func: FnOnce(&std::sync::atomic::AtomicI32) + Send + 'static>(func: Func) {
 //|         auto n_done = std::atomic<int>{};
         let n_done = std::sync::atomic::AtomicI32::new(0);
 //|         auto promise = std::promise<void>{};
@@ -77,6 +79,7 @@ impl WebTest {
         let thread = std::thread::spawn(move || {
             let captured = captured;
             let (n_done_ptr, mut promise, func) = captured.0;
+            // SAFETY: n_done lives in the caller's frame, which joins this thread before returning
             func(unsafe { &*n_done_ptr });
             promise.set_value(());
         });
@@ -130,7 +133,8 @@ TEST_F!(WebTest, destroyWhileIdleDoesNotHang, |this| {
 //|             {
                 { let mut i: i32 = 0; while i < WebTest::Reps {
 //|                 auto const web = tr_web::create(mediator);
-                    let web = tr_web::create(&mut mediator);
+                    // [deviation: web_test.002]
+                    let mut web = tr_web::create(&mut mediator);
 //|                 EXPECT_TRUE(web->is_idle());
                     EXPECT_TRUE!(web.as_ref().unwrap().is_idle()); // [gap: EXPECT on a helper thread; shim failure list is thread-local]
 //|                 ++n_done;
@@ -156,9 +160,10 @@ TEST_F!(WebTest, startShutdownThenDestroyDoesNotHang, |this| {
 //|             {
                 { let mut i: i32 = 0; while i < WebTest::Reps {
 //|                 auto const web = tr_web::create(mediator);
-                    let web = tr_web::create(&mut mediator);
+                    // [deviation: web_test.002]
+                    let mut web = tr_web::create(&mut mediator);
 //|                 web->startShutdown(0ms);
-                    web.as_ref().unwrap().startShutdown(milliseconds(0));
+                    web.as_mut().unwrap().startShutdown(milliseconds(0));
 //|                 ++n_done;
                     n_done.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
 //|             }
@@ -180,12 +185,13 @@ TEST_F!(WebTest, destroyWithTaskInFlightDoesNotHang, |this| {
             WebTest::runWithinBudget(|n_done: &std::sync::atomic::AtomicI32| {
                 let mut mediator = tr_web__Mediator__Default; // [gap: default-constructed tr_web::Mediator (all methods defaulted); concrete type below]
 //|             auto const web = tr_web::create(mediator);
-                let web = tr_web::create(&mut mediator);
+                // [deviation: web_test.002]
+                    let mut web = tr_web::create(&mut mediator);
 //|
 //|             // TEST-NET-1 (RFC 5737) has no route, so this fetch is still
 //|             // in flight when the tr_web is destroyed.
 //|             web->fetch({ "http://192.0.2.1/"sv, [](tr_web::FetchResponse const&) {}, nullptr, 60s });
-                web.as_ref().unwrap().fetch(tr_web__FetchOptions::new(
+                web.as_mut().unwrap().fetch(tr_web__FetchOptions::new(
                     sv!("http://192.0.2.1/"),
                     Box::new(|_: &tr_web__FetchResponse| {}),
                     std::ptr::null_mut(),
