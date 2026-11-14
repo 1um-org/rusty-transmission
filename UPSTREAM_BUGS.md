@@ -641,3 +641,13 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 - why-bug: `std::localtime` returns null when the time cannot be represented (for example a huge time_t); dereferencing it is undefined behaviour.
 - translated-as: panics (null check with assert)
 - status: open
+
+## UB-torrent_magnet-001
+- upstream: libtransmission/torrent-magnet.cc:182 (set_metadata_piece_helpers::build_metainfo_except_info_dict, webseed block; webseed_vec filled at :182-187)
+- rust: crates/libtransmission/src/torrent_magnet.rs (anchor: `// [upstream-bug: UB-torrent_magnet-001]`, above `let mut webseed_vec`)
+- kind: logic
+- what: the webseed vector is filled from the metainfo but never added to the dict, so the synthetic torrent file built from magnet metadata has no webseeds.
+- why-bug: webseed_vec goes out of scope unused; the webseed URLs of the metainfo are dropped from the saved torrent file.
+- severity: minor
+- translated-as: faithful behaviour
+- status: open (needs confirmation)
