@@ -418,3 +418,21 @@ CORRECTION UB-variant_benc-001 | translated-as: panics (write_real asserts that 
 - why-bug: the condition is always true there, so the camel-case branch is dead code; the comment says Tr4 torrent-get uses `totalSize`, which suggests the intended test was `!state.is_free_space_response`.
 - translated-as: faithful behaviour
 - status: open
+
+## UB-torrent_files-001
+- upstream: libtransmission/torrent-files.cc:228
+- rust: crates/libtransmission/src/torrent_files.rs   (anchor: `// [upstream-bug: UB-torrent_files-001]`)
+- kind: logic
+- what: tr_torrent_files::move() logs "Moving file #{:d} to '{:s}'" with arguments `i, old_path, path`. The format has two placeholders, so the log line says "to" but prints the source path; the destination `path` is passed and never printed.
+- why-bug: the message names the wrong file for the operation it describes, and the destination argument is silently ignored.
+- translated-as: faithful behaviour (same message with the source path; the unused argument is not passed, since the Rust format macros reject unused arguments)
+- status: open
+
+## UB-torrent_files-002
+- upstream: libtransmission/torrent-files.cc:501
+- rust: crates/libtransmission/src/torrent_files.rs   (anchor: `// [upstream-bug: UB-torrent_files-002]`)
+- kind: logic
+- what: tr_torrent_files::sanitize_subpath() removes the last byte of append_me after its loop whenever append_me is non-empty, even if the loop appended nothing. tr_strv_sep() returns false at once for an empty path (utils.h:170-177), so the loop does not run.
+- why-bug: the trailing-slash removal is meant only for the '/' that the loop appended; with an empty path and a non-empty append_me it truncates caller data (e.g. "abc" becomes "ab").
+- translated-as: faithful behaviour
+- status: open
