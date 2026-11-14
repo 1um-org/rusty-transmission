@@ -19,7 +19,7 @@ use std::ffi::{c_char, c_void};
 pub struct tr_torrent {
     pub session: *mut tr_session,
     // [deviation: torrent.005]
-    pub metadata_download_: Option<Box<crate::torrent_magnet::tr_metadata_download>>,
+    pub(crate) metadata_download_: Option<Box<crate::torrent_magnet::tr_metadata_download>>,
 }
 
 pub fn tr_torrentNew(

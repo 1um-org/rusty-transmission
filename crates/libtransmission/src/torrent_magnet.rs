@@ -168,7 +168,6 @@ pub struct tr_metadata_download {
 // [no-equivalent: #include of C/C++ standard library]
 //| #include <cstdlib>
 // [no-equivalent: #include of C/C++ standard library]
-use libc;
 //| #include <ctime>
 // [no-equivalent: #include of C/C++ standard library]
 //| #include <fstream>
@@ -531,7 +530,6 @@ impl tr_torrent {
 //|     // test the info_dict checksum
 //|     if (tr_sha1::digest(m->get_metadata()) != info_hash())
 //|     {
-    // [deviation: torrent_magnet.105]
     if tr_sha1::digest((m.as_ref().unwrap().get_metadata().as_slice(),)) != *self.info_hash() {
 //|         return false;
         return false;
@@ -543,7 +541,7 @@ impl tr_torrent {
     let mut serde = tr_variant_serde::benc();
     serde.inplace();
 //|     auto info_dict_v = serde.parse(m->get_metadata());
-    let info_dict_v = serde.parse(m.as_ref().unwrap().get_metadata());
+    let mut info_dict_v = serde.parse(m.as_ref().unwrap().get_metadata());
 //|     if (!info_dict_v)
 //|     {
     if info_dict_v.is_none() {
@@ -551,7 +549,7 @@ impl tr_torrent {
 //|         {
         if error.is_some() {
 //|             *error = std::move(serde.error_);
-            *error.as_deref_mut().unwrap() = std::mem::replace(&mut serde.error_, tr_error::new());
+            *error.as_deref_mut().unwrap() = std::mem::take(&mut serde.error_);
 //|             serde.error_ = {};
             serde.error_ = tr_error::new();
 //|         }
@@ -623,7 +621,7 @@ impl tr_torrent {
 //|     {
     { let mut error = tr_error::new(); if !self.use_new_metainfo(Some(&mut error)) {
 //|         auto msg = std::string_view{ error && !std::empty(error.message()) ? error.message() : "unknown error" };
-        let msg: &[u8] = if error.operator_bool() && !error.message().is_empty() { error.message() } else { b"unknown error" };
+        let mut msg: &[u8] = if error.operator_bool() && !error.message().is_empty() { error.message() } else { b"unknown error" };
 //|         tr_logAddWarnTor(
 //|             this,
 //|             fmt::format("Couldn't parse magnet metainfo: '{error}'. Redownloading metadata", fmt::arg("error", msg)));
@@ -683,8 +681,10 @@ impl tr_metadata_download {
     let offset = piece * (MetadataPieceSize as i64);
 //|     std::copy_n(reinterpret_cast<char const*>(data), len, std::begin(metadata_) + offset);
     // SAFETY: data points to len readable bytes, as the caller passes len == get_piece_length(piece)
-    let src = unsafe { std::slice::from_raw_parts(data as *const u8, len) };
-    self.metadata_[offset as usize..offset as usize + len].copy_from_slice(src);
+    let src = unsafe { shim::slice_from_raw_parts(data as *const u8, len) };
+    let dst = &mut self.metadata_[offset as usize..offset as usize + len];
+    // SAFETY: dst is a bounds-checked sub-range of len elements, and copy_n writes exactly len elements from src
+    unsafe { shim::copy_n(src, len, dst.as_mut_ptr()) };
 //|
 //|     needed.erase(iter);
     self.pieces_needed_.remove(iter.unwrap());
@@ -723,11 +723,13 @@ impl tr_torrent {
 //|             {
         let s = shim::AssertSend(self.session);
         let id = self.id();
-        tr_session::queue_session_thread(self.session, move || {
+        // [deviation: torrent_magnet.107]
+        // SAFETY: self.session is the live session this torrent is registered with, as upstream requires for session->queue_session_thread
+        unsafe { tr_session::queue_session_thread(self.session, move || {
 //|                 if (auto* tor = s->torrents().get(id); tor != nullptr)
 //|                 {
             // SAFETY: the session thread runs this closure while the session that s points to is alive
-            let tor = unsafe { (*s.0).torrents().get(id) };
+            let mut tor = unsafe { (*s.0).torrents().get(id) };
             if !tor.is_null() {
 //|                     tor->on_have_all_metainfo();
                 // SAFETY: tor is the live torrent registered under id, checked non-null above
@@ -735,7 +737,7 @@ impl tr_torrent {
 //|                 }
             }
 //|             });
-        });
+        }) };
 //|     }
     } }
 //| }
@@ -841,16 +843,15 @@ impl tr_torrent {
 //|
 //| std::string tr_torrentGetMagnetLink(tr_torrent const* tor)
 //| {
-pub fn tr_torrentGetMagnetLink(tor: *const tr_torrent) -> Vec<u8> {
+pub fn tr_torrentGetMagnetLink(tor: &tr_torrent) -> Vec<u8> {
 //|     return tor->magnet();
-    // SAFETY: tor is a live torrent, as upstream requires
-    return unsafe { (*tor).magnet() };
+    return tor.magnet();
 //| }
 }
 //|
 //| size_t tr_torrentGetMagnetLinkToBuf(tr_torrent const* tor, char* buf, size_t buflen)
 //| {
-pub fn tr_torrentGetMagnetLinkToBuf(tor: *const tr_torrent, buf: *mut c_char, buflen: usize) -> usize {
+pub fn tr_torrentGetMagnetLinkToBuf(tor: &tr_torrent,buf: *mut c_char, buflen: usize) -> usize {
 //|     return tr_strv_to_buf(tr_torrentGetMagnetLink(tor), buf, buflen);
     return tr_strv_to_buf(&tr_torrentGetMagnetLink(tor), buf.cast::<u8>(), buflen);
 //| }

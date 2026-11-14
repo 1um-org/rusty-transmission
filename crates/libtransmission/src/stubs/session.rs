@@ -683,7 +683,8 @@ impl tr_session {
 
 // [deviation: session.005]
 impl tr_session {
-    pub fn queue_session_thread<F: FnOnce() + 'static>(session: *mut tr_session, func: F) {
+    // SAFETY: `this` is a raw pointer to the live session (not a reference), as upstream queue_session_thread requires (D-081)
+    pub unsafe fn queue_session_thread<F: FnOnce() + 'static>(this: *mut tr_session, func: F) {
         unimplemented!("forward stub: tr_session::queue_session_thread")
     }
 }
