@@ -334,10 +334,13 @@ impl tr_address {
 //|     static OutputIt to_compact_ipv4(OutputIt out, in_addr const& addr4)
 //|     {
 impl tr_address {
-    pub fn to_compact_ipv4<OutputIt>(out: OutputIt, addr4: &libc::in_addr) -> OutputIt {
+// SAFETY: out must be valid for writes as OutputIt::put requires; the caller guarantees it, as upstream's caller does.
+    pub unsafe fn to_compact_ipv4<OutputIt: shim::OutputIt<u8>>(out: OutputIt, addr4: &libc::in_addr) -> OutputIt {
 //|         return std::copy_n(reinterpret_cast<std::byte const*>(&addr4.s_addr), sizeof(addr4.s_addr), out);
-        // [gap: std::copy_n into generic OutputIt]
-        unimplemented!("gap: std::copy_n into generic OutputIt")
+        // SAFETY: s_addr is a live field of addr4, so its bytes are readable.
+        let src = unsafe { shim::slice_from_raw_parts(std::ptr::addr_of!(addr4.s_addr) as *const u8, std::mem::size_of_val(&addr4.s_addr)) };
+        // SAFETY: forwarded from this function's contract.
+        return unsafe { shim::copy_n(src, std::mem::size_of_val(&addr4.s_addr), out) };
 //|     }
 } }
 //|
@@ -345,10 +348,11 @@ impl tr_address {
 //|     static OutputIt to_compact_ipv6(OutputIt out, in6_addr const& addr6)
 //|     {
 impl tr_address {
-    pub fn to_compact_ipv6<OutputIt>(out: OutputIt, addr6: &libc::in6_addr) -> OutputIt {
+// SAFETY: out must be valid for writes as OutputIt::put requires; the caller guarantees it, as upstream's caller does.
+    pub unsafe fn to_compact_ipv6<OutputIt: shim::OutputIt<u8>>(out: OutputIt, addr6: &libc::in6_addr) -> OutputIt {
 //|         return std::copy_n(reinterpret_cast<std::byte const*>(&addr6.s6_addr), sizeof(addr6.s6_addr), out);
-        // [gap: std::copy_n into generic OutputIt]
-        unimplemented!("gap: std::copy_n into generic OutputIt")
+        // SAFETY: forwarded from this function's contract.
+        return unsafe { shim::copy_n(&addr6.s6_addr, std::mem::size_of_val(&addr6.s6_addr), out) };
 //|     }
 } }
 //|
@@ -356,7 +360,8 @@ impl tr_address {
 //|     OutputIt to_compact(OutputIt out) const // NOLINT(modernize-use-nodiscard)
 //|     {
 impl tr_address {
-    pub fn to_compact<OutputIt>(&self, out: OutputIt) -> OutputIt {
+// SAFETY: out must be valid for writes as OutputIt::put requires; the caller guarantees it, as upstream's caller does.
+    pub unsafe fn to_compact<OutputIt: shim::OutputIt<u8>>(&self, out: OutputIt) -> OutputIt {
 //|         switch (type)
 //|         {
         match self.r#type {
@@ -364,13 +369,13 @@ impl tr_address {
 //|             return to_compact_ipv4(out, addr.addr4);
             TR_AF_INET => {
                 // SAFETY: type is TR_AF_INET, so addr4 is the active union member
-                return tr_address::to_compact_ipv4(out, unsafe { &self.addr.addr4 });
+                return unsafe { tr_address::to_compact_ipv4(out, &self.addr.addr4) };
             }
 //|         case TR_AF_INET6:
 //|             return to_compact_ipv6(out, addr.addr6);
             TR_AF_INET6 => {
                 // SAFETY: type is TR_AF_INET6, so addr6 is the active union member
-                return tr_address::to_compact_ipv6(out, unsafe { &self.addr.addr6 });
+                return unsafe { tr_address::to_compact_ipv6(out, &self.addr.addr6) };
             }
 //|         default:
 //|             TR_ASSERT_MSG(false, "invalid address type");
@@ -965,15 +970,19 @@ impl tr_socket_address {
 //|     static OutputIt to_compact(OutputIt out, tr_address const& addr, tr_port const port)
 //|     {
 impl tr_socket_address {
-    pub fn to_compact<OutputIt>(mut out: OutputIt, addr: &tr_address, port: tr_port) -> OutputIt {
+// SAFETY: out must be valid for writes as OutputIt::put requires; the caller guarantees it, as upstream's caller does.
+    pub unsafe fn to_compact<OutputIt: shim::OutputIt<u8>>(mut out: OutputIt, addr: &tr_address, port: tr_port) -> OutputIt {
 //|         out = addr.to_compact(out);
-        out = addr.to_compact(out);
+        // SAFETY: forwarded from this function's contract.
+        out = unsafe { addr.to_compact(out) };
 //|
 //|         auto const nport = port.network();
         let nport = port.network();
 //|         return std::copy_n(reinterpret_cast<std::byte const*>(&nport), sizeof(nport), out);
-        // [gap: std::copy_n into generic OutputIt]
-        unimplemented!("gap: std::copy_n into generic OutputIt")
+        // SAFETY: nport is a live local, so its bytes are readable.
+        let src = unsafe { shim::slice_from_raw_parts(std::ptr::addr_of!(nport) as *const u8, std::mem::size_of_val(&nport)) };
+        // SAFETY: forwarded from this function's contract.
+        return unsafe { shim::copy_n(src, std::mem::size_of_val(&nport), out) };
 //|     }
 } }
 //|
@@ -981,9 +990,11 @@ impl tr_socket_address {
 //|     OutputIt to_compact(OutputIt out) const // NOLINT(modernize-use-nodiscard)
 //|     {
 impl tr_socket_address {
-    pub fn to_compact__2<OutputIt>(&self, out: OutputIt) -> OutputIt {
+// SAFETY: out must be valid for writes as OutputIt::put requires; the caller guarantees it, as upstream's caller does.
+    pub unsafe fn to_compact__2<OutputIt: shim::OutputIt<u8>>(&self, out: OutputIt) -> OutputIt {
 //|         return to_compact(out, address_, port_);
-        return tr_socket_address::to_compact(out, &self.address_, self.port_);
+        // SAFETY: forwarded from this function's contract.
+        return unsafe { tr_socket_address::to_compact(out, &self.address_, self.port_) };
 //|     }
 } }
 //|
@@ -993,13 +1004,15 @@ impl tr_socket_address {
 //|     static OutputIt to_compact(OutputIt out, sockaddr const* saddr)
 //|     {
 impl tr_socket_address {
-    pub fn to_compact__3<OutputIt>(out: OutputIt, saddr: *const libc::sockaddr) -> OutputIt {
+// SAFETY: out must be valid for writes as OutputIt::put requires; the caller guarantees it, as upstream's caller does.
+    pub unsafe fn to_compact__3<OutputIt: shim::OutputIt<u8>>(out: OutputIt, saddr: Option<&libc::sockaddr>) -> OutputIt {
 //|         if (auto socket_address = from_sockaddr(saddr); socket_address)
 //|         {
         { let socket_address = tr_socket_address::from_sockaddr(saddr);
             if socket_address.is_some() {
 //|             return socket_address->to_compact(out);
-                return socket_address.as_ref().unwrap().to_compact__2(out);
+                // SAFETY: forwarded from this function's contract.
+                return unsafe { socket_address.as_ref().unwrap().to_compact__2(out) };
 //|         }
             } }
 //|
@@ -1012,9 +1025,11 @@ impl tr_socket_address {
 //|     static OutputIt to_compact(OutputIt out, sockaddr_storage const* ss)
 //|     {
 impl tr_socket_address {
-    pub fn to_compact__4<OutputIt>(out: OutputIt, ss: *const libc::sockaddr_storage) -> OutputIt {
+// SAFETY: out must be valid for writes as OutputIt::put requires; the caller guarantees it, as upstream's caller does.
+    pub unsafe fn to_compact__4<OutputIt: shim::OutputIt<u8>>(out: OutputIt, ss: Option<&libc::sockaddr_storage>) -> OutputIt {
 //|         return to_compact(out, reinterpret_cast<sockaddr const*>(ss));
-        return tr_socket_address::to_compact__3(out, ss as *const libc::sockaddr);
+        // SAFETY: ss, when present, is a sockaddr_storage, whose prefix is a sockaddr; the out contract is forwarded.
+        return unsafe { tr_socket_address::to_compact__3(out, ss.map(|ss| &*(ss as *const libc::sockaddr_storage as *const libc::sockaddr))) };
 //|     }
 } }
 //|
@@ -1104,7 +1119,6 @@ impl Default for tr_socket_address {
 //|
 //| template<>
 //| struct std::hash<tr_socket_address>
-// [gap: explicit specialisation of std::hash; the struct name below is a placeholder]
 //| {
 //| public:
 // [no-equivalent: access specifier]
@@ -1149,8 +1163,12 @@ impl std__hash__tr_socket_address {
 //|         case TR_AF_INET6:
 //|             return IPv6Hasher({ reinterpret_cast<char const*>(addr.addr.addr6.s6_addr), sizeof(addr.addr.addr6.s6_addr) });
             TR_AF_INET6 => {
-                // [gap: stl std::hash<std::string_view> (libstdc++ _Hash_bytes) over the addr6 bytes]
-                unimplemented!("gap: std::hash<std::string_view>")
+                // [gap: stl std::hash<std::string_view> (libstdc++ _Hash_bytes) over the addr6 bytes; hashed with DefaultHasher]
+                // SAFETY: type is TR_AF_INET6, so addr6 is the active union member.
+                let bytes: [u8; 16] = unsafe { addr.addr.addr6.s6_addr };
+                let mut hasher = std::collections::hash_map::DefaultHasher::new();
+                std::hash::Hasher::write(&mut hasher, &bytes);
+                return std::hash::Hasher::finish(&hasher) as usize;
             }
 //|         default:
 //|             TR_ASSERT_MSG(false, "Invalid type");
@@ -1172,6 +1190,11 @@ impl std__hash__tr_socket_address {
 // [gap: stl std::hash<uint16_t> functor static member; identity in libstdc++, see operator_call]
 //| };
 pub struct std__hash__tr_socket_address;
+impl std::hash::Hash for tr_socket_address {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        state.write_usize(std__hash__tr_socket_address.operator_call(self));
+    }
+}
 //|
 //| // --- Sockets
 //|
@@ -2074,7 +2097,8 @@ return None;
 //|     // make the socket unblocking,
 //|     // and confirm we don't have too many peers
 //|     auto const addrport = tr_socket_address::from_sockaddr(reinterpret_cast<struct sockaddr*>(&sock));
-let addrport = tr_socket_address::from_sockaddr(&sock as *const libc::sockaddr_storage as *const libc::sockaddr);
+// SAFETY: sock is a sockaddr_storage, and a sockaddr is a prefix of it, as upstream's reinterpret_cast assumes.
+let addrport = tr_socket_address::from_sockaddr(Some(unsafe { &*(&sock as *const libc::sockaddr_storage as *const libc::sockaddr) }));
 //|     if (!addrport || evutil_make_socket_nonblocking(sockfd) == -1 || tr_peer_socket::limit_reached(session))
 //|     {
 // SAFETY: sockfd is the descriptor accept() just returned, and it is open.
@@ -2412,10 +2436,10 @@ break 'cont;
 //|         if (auto if_addr = tr_socket_address::from_sockaddr(ifa->ifa_addr); if_addr && if_addr->address() == *this)
 //|         {
 // SAFETY: ifa is a live node of the getifaddrs list, and its address is a sockaddr.
-{ let if_addr = unsafe { tr_socket_address::from_sockaddr((*ifa).ifa_addr as *const libc::sockaddr) }; if if_addr.is_some() && if_addr.as_ref().unwrap().address().operator_eq(self) {
+{ let if_addr = unsafe { tr_socket_address::from_sockaddr((*ifa).ifa_addr.as_ref()) }; if if_addr.is_some() && if_addr.as_ref().unwrap().address().operator_eq(self) {
+//|             auto const ret = if_nametoindex(ifa->ifa_name);
 // SAFETY: ifa is a live node of the getifaddrs list, and ifa_name is NUL-terminated.
 let ret = unsafe { libc::if_nametoindex((*ifa).ifa_name) };
-//|             auto const ret = if_nametoindex(ifa->ifa_name);
 //|             tr_logAddDebug(fmt::format("Found interface index for {}: {}", display_name(), ret));
 // [deviation: net.015]
 tr_logAddDebug!(bformat!("Found interface index for {}: {}", B(&self.display_name__2()), ret));
@@ -2537,7 +2561,7 @@ pub fn is_valid_for_peers(&self, from: tr_peer_from) -> bool {
 //|
 //|     return is_valid() && !std::empty(port_) && !address_.is_ipv6_link_local() && !address_.is_ipv6_ipv4_mapped() &&
 //|         !is_martian_addr(address_, from);
-return self.is_valid() && self.port_.empty() && !self.address_.is_ipv6_link_local() && !self.address_.is_ipv6_ipv4_mapped() && !is_valid_for_peers_helpers::is_martian_addr(&self.address_, from);
+return self.is_valid() && !self.port_.empty() && !self.address_.is_ipv6_link_local() && !self.address_.is_ipv6_ipv4_mapped() && !is_valid_for_peers_helpers::is_martian_addr(&self.address_, from);
 //| }
 } }
 //|
@@ -2561,21 +2585,23 @@ return None;
 }
 //|
 //|     return from_sockaddr(reinterpret_cast<struct sockaddr const*>(&ss));
-return tr_socket_address::from_sockaddr(&ss as *const libc::sockaddr_storage as *const libc::sockaddr);
+// SAFETY: ss is a sockaddr_storage, and a sockaddr is a prefix of it, as upstream's reinterpret_cast assumes.
+return tr_socket_address::from_sockaddr(Some(unsafe { &*(&ss as *const libc::sockaddr_storage as *const libc::sockaddr) }));
 //| }
 } }
 //|
 //| std::optional<tr_socket_address> tr_socket_address::from_sockaddr(struct sockaddr const* from)
 //| {
 impl tr_socket_address {
-pub fn from_sockaddr(from: *const libc::sockaddr) -> Option<tr_socket_address> {
+pub fn from_sockaddr(from: Option<&libc::sockaddr>) -> Option<tr_socket_address> {
 //|     if (from == nullptr)
 //|     {
-if from.is_null() {
+if from.is_none() {
 //|         return {};
 return None;
 //|     }
 }
+let from: *const libc::sockaddr = from.unwrap() as *const libc::sockaddr;
 //|
 //|     if (from->sa_family == AF_INET)
 //|     {

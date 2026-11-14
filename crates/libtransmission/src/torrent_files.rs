@@ -122,6 +122,7 @@ impl tr_torrent_files {
 //|         {
         for file in self.files_.iter_mut() {
 //|             file.path_.insert(0, buf.sv());
+            // [gap: stl std::string::insert(pos, sv); spliced in place]
             file.path_.splice(0..0, buf.sv().iter().copied()).for_each(drop);
 //|             file.path_.shrink_to_fit();
             file.path_.shrink_to_fit();
@@ -176,10 +177,8 @@ impl tr_torrent_files {
 //|             std::end(files_),
 //|             std::back_inserter(ret),
 //|             [](auto const& in) { return std::make_pair(in.path_, in.size_); });
-        // [gap: stl std::transform into std::back_inserter]
-        for r#in in self.files_.iter() {
-            ret.push((r#in.path_.clone(), r#in.size_));
-        }
+        // SAFETY: back_inserter appends to ret, a Vec, which cannot fail.
+        unsafe { shim::transform(&self.files_, shim::back_inserter(&mut ret), |r#in| (r#in.path_.clone(), r#in.size_)) };
 //|
 //|         std::sort(std::begin(ret), std::end(ret), [](auto const& lhs, auto const& rhs) { return lhs.first < rhs.first; });
         ret.sort_unstable_by(|lhs, rhs| {
@@ -665,7 +664,7 @@ impl tr_torrent_files {
 //| std::string_view tr_torrent_files::primary_mime_type() const
 //| {
 impl tr_torrent_files {
-    pub fn primary_mime_type(&self) -> &'static [u8] {
+    pub fn primary_mime_type(&self) -> &[u8] {
 //|     // count up how many bytes there are for each mime-type in the torrent
 //|     auto size_per_mime_type = small::unordered_map<std::string_view, size_t, 256U>{};
         // [deviation: torrent_files.002]
@@ -1048,7 +1047,7 @@ fn is_win32_reserved_file(r#in: &[u8]) -> bool {
 //|         std::begin(ReservedPrefixes),
 //|         std::end(ReservedPrefixes),
 //|         [in_upper_sv](auto const& prefix) { return tr_strv_starts_with(in_upper_sv, prefix); });
-    return ReservedPrefixes.iter().any(|prefix| tr_strv_starts_with__2(in_upper_sv, *prefix));
+    return ReservedPrefixes.iter().any(move |prefix| tr_strv_starts_with__2(in_upper_sv, *prefix));
 //| }
 }
 //|
@@ -1168,16 +1167,14 @@ fn append_sanitized_component(r#in: &[u8], out: &mut tr_pathbuf, os_specific: bo
 //|     // replace reserved characters with an underscore
 //|     auto const add_char = [os_specific](auto ch)
 //|     {
-    let add_char = |ch: u8| -> u8 {
+    let add_char = move |ch: u8| -> u8 {
 //|         return is_reserved_char(ch, os_specific) ? '_' : ch;
         return if is_reserved_char(ch, os_specific) { b'_' } else { ch };
 //|     };
     };
 //|     std::transform(std::begin(in), std::end(in), std::back_inserter(out), add_char);
-    // [gap: stl std::transform into std::back_inserter]
-    for c in r#in.iter() {
-        out.push_back(&add_char(*c));
-    }
+    // SAFETY: back_inserter appends to out, a tr_strbuf, which cannot fail.
+    unsafe { shim::transform(r#in, shim::back_inserter(&mut *out), |c| add_char(*c)) };
 //| }
 }
 //|

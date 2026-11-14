@@ -468,3 +468,5 @@ CORRECTION UB-variant_benc-001 | translated-as: panics (write_real asserts that 
 - translated-as: faithful behaviour (got_hash is left unchanged, so the function still returns false for a v2-only link)
 
 - status: open
+
+CORRECTION UB-web_utils-001 | translated-as is faithful behaviour only when the offset lies inside host; when lowercasing lengthens the host the offset can exceed host.len() and the slice panics (translated-as: panics for that subcase). status stays open.

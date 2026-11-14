@@ -42,6 +42,7 @@ use crate::tr_macros::*;
 // [no-equivalent: #include of C++ standard library]
 //| #include <cctype> /* isprint() */
 use libc;
+use std::ffi::c_char;
 //| #include <cstdint> // uint8_t
 // [no-equivalent: #include of C++ standard library]
 //| #include <optional>
@@ -77,7 +78,7 @@ use crate::utils::*;
 //| template<typename T>
 //| constexpr std::pair<char*, size_t> buf_append(char* buf, size_t buflen, T const& value)
 //| {
-fn buf_append<T: std::fmt::Display>(buf: *mut u8, buflen: usize, value: &T) -> (*mut u8, usize) {
+fn buf_append<T: std::fmt::Display>(buf: *mut c_char, buflen: usize, value: &T) -> (*mut c_char, usize) {
 //|     if (buflen == 0)
 //|     {
 if buflen == 0 {
@@ -92,7 +93,7 @@ return (buf, buflen);
 let FormatToNResult { out, size: len } = unsafe { format_to_n(buf, buflen, format_args!("{}", value)) };
 //|     auto* const end = buf + std::min(buflen - 1, static_cast<size_t>(out - buf));
 // SAFETY: out lies within the buflen bytes at buf, so the offset is non-negative, as upstream
-let end: *mut u8 = unsafe { buf.add(std::cmp::min(buflen.wrapping_sub(1), out.offset_from(buf) as usize)) };
+let end: *mut c_char = unsafe { buf.add(std::cmp::min(buflen.wrapping_sub(1), out.offset_from(buf) as usize)) };
 //|     *end = '\0';
 // SAFETY: end is at most buflen - 1 bytes past buf, inside the caller's buffer, as upstream
 unsafe { *end = 0 };
@@ -237,7 +238,7 @@ _ => {
 //|
 //| void two_major_two_minor_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn two_major_two_minor_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn two_major_two_minor_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     std::tie(buf, buflen) = buf_append(buf, buflen, name, ' ', strint(&id[3], 2), '.');
 (buf, buflen) = buf_append__2!(buf, buflen, B(name), ' ', strint(&id[3] as *const u8, 2, 10), '.');
 //|     *fmt::format_to_n(buf, buflen - 1, "{:02d}", strint(&id[5], 2)).out = '\0';
@@ -279,7 +280,7 @@ return None;
 //|
 //| bool decodeShad0wClient(char* buf, size_t buflen, std::string_view in)
 //| {
-fn decodeShad0wClient(mut buf: *mut u8, mut buflen: usize, r#in: &[u8]) -> bool {
+fn decodeShad0wClient(mut buf: *mut c_char, mut buflen: usize, r#in: &[u8]) -> bool {
 //|     auto const* const buf_in = buf;
 let buf_in: *const u8 = buf;
 //|
@@ -411,7 +412,7 @@ return true;
 //|
 //| bool decodeBitCometClient(char* buf, size_t buflen, std::string_view peer_id)
 //| {
-fn decodeBitCometClient(mut buf: *mut u8, mut buflen: usize, peer_id: &[u8]) -> bool {
+fn decodeBitCometClient(mut buf: *mut c_char, mut buflen: usize, peer_id: &[u8]) -> bool {
 //|     // BitComet produces peer ids that consists of four ASCII characters exbc,
 //|     // followed by two bytes x and y, followed by random characters. The version
 //|     // number is x in decimal before the decimal point and y as two decimal
@@ -473,11 +474,11 @@ return true;
 }
 //|
 //| using format_func = void (*)(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id);
-type format_func = Option<fn(*mut u8, usize, &[u8], [u8; 20])>;
+type format_func = Option<fn(*mut c_char, usize, &[u8], [u8; 20])>;
 //|
 //| constexpr void three_digit_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn three_digit_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn three_digit_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     buf_append(buf, buflen, name, ' ', base62str(id[3]), '.', base62str(id[4]), '.', base62str(id[5]));
 buf_append__2!(buf, buflen, B(name), ' ', B(base62str(id[3])), '.', B(base62str(id[4])), '.', B(base62str(id[5])));
 //| }
@@ -485,7 +486,7 @@ buf_append__2!(buf, buflen, B(name), ' ', B(base62str(id[3])), '.', B(base62str(
 //|
 //| constexpr void four_digit_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn four_digit_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn four_digit_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     buf_append(buf, buflen, name, ' ', base62str(id[3]), '.', base62str(id[4]), '.', base62str(id[5]), '.', base62str(id[6]));
 buf_append__2!(buf, buflen, B(name), ' ', B(base62str(id[3])), '.', B(base62str(id[4])), '.', B(base62str(id[5])), '.', B(base62str(id[6])));
 //| }
@@ -493,7 +494,7 @@ buf_append__2!(buf, buflen, B(name), ' ', B(base62str(id[3])), '.', B(base62str(
 //|
 //| void no_version_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t /*id*/)
 //| {
-fn no_version_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], _: [u8; 20]) {
+fn no_version_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], _: [u8; 20]) {
 //|     buf_append(buf, buflen, name);
 buf_append(buf, buflen, &B(name));
 //| }
@@ -503,26 +504,26 @@ buf_append(buf, buflen, &B(name));
 //|
 //| constexpr void amazon_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn amazon_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn amazon_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     buf_append(buf, buflen, name, ' ', id[3], '.', id[5], '.', id[7]);
-buf_append__2!(buf, buflen, B(name), ' ', id[3] as char, '.', id[5] as char, '.', id[7] as char);
+buf_append__2!(buf, buflen, B(name), ' ', B(&id[3..4]), '.', B(&id[5..6]), '.', B(&id[7..8]));
 //| }
 }
 //|
 //| constexpr void aria2_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn aria2_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn aria2_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     if (id[4] == '-' && id[6] == '-' && id[8] == '-')
 //|     {
 if id[4] == b'-' && id[6] == b'-' && id[8] == b'-' {
 //|         buf_append(buf, buflen, name, ' ', id[3], '.', id[5], '.', id[7]);
-buf_append__2!(buf, buflen, B(name), ' ', id[3] as char, '.', id[5] as char, '.', id[7] as char);
+buf_append__2!(buf, buflen, B(name), ' ', B(&id[3..4]), '.', B(&id[5..6]), '.', B(&id[7..8]));
 //|     }
 //|     else if (id[4] == '-' && id[7] == '-' && id[9] == '-')
 //|     {
 } else if id[4] == b'-' && id[7] == b'-' && id[9] == b'-' {
 //|         buf_append(buf, buflen, name, ' ', id[3], '.', id[5], id[6], '.', id[8]);
-buf_append__2!(buf, buflen, B(name), ' ', id[3] as char, '.', id[5] as char, id[6] as char, '.', id[8] as char);
+buf_append__2!(buf, buflen, B(name), ' ', B(&id[3..4]), '.', B(&id[5..6]), B(&id[6..7]), '.', B(&id[8..9]));
 //|     }
 //|     else
 //|     {
@@ -536,31 +537,31 @@ buf_append(buf, buflen, &B(name));
 //|
 //| constexpr void bitbuddy_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn bitbuddy_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn bitbuddy_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     buf_append(buf, buflen, name, ' ', id[3], '.', id[4], id[5], id[6]);
-buf_append__2!(buf, buflen, B(name), ' ', id[3] as char, '.', id[4] as char, id[5] as char, id[6] as char);
+buf_append__2!(buf, buflen, B(name), ' ', B(&id[3..4]), '.', B(&id[4..5]), B(&id[5..6]), B(&id[6..7]));
 //| }
 }
 //|
 //| constexpr void bitlord_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn bitlord_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn bitlord_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     buf_append(buf, buflen, name, ' ', id[3], '.', id[4], '.', id[5], '-', std::string_view(&id[6], 3));
-buf_append__2!(buf, buflen, B(name), ' ', id[3] as char, '.', id[4] as char, '.', id[5] as char, '-', B(&id[6..9]));
+buf_append__2!(buf, buflen, B(name), ' ', B(&id[3..4]), '.', B(&id[4..5]), '.', B(&id[5..6]), '-', B(&id[6..9]));
 //| }
 }
 //|
 //| constexpr void bitrocket_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn bitrocket_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn bitrocket_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     buf_append(buf, buflen, name, ' ', id[3], '.', id[4], ' ', '(', id[5], id[6], ')');
-buf_append__2!(buf, buflen, B(name), ' ', id[3] as char, '.', id[4] as char, ' ', '(', id[5] as char, id[6] as char, ')');
+buf_append__2!(buf, buflen, B(name), ' ', B(&id[3..4]), '.', B(&id[4..5]), ' ', '(', B(&id[5..6]), B(&id[6..7]), ')');
 //| }
 }
 //|
 //| void bittorrent_dna_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn bittorrent_dna_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn bittorrent_dna_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     std::tie(buf, buflen) = buf_append(buf, buflen, name, ' ');
 (buf, buflen) = buf_append__2!(buf, buflen, B(name), ' ');
 //|     *fmt::format_to_n(buf, buflen - 1, "{:d}.{:d}.{:d}", strint(&id[3], 2), strint(&id[5], 2), strint(&id[7], 2)).out = '\0';
@@ -574,7 +575,7 @@ unsafe { *r.out = 0 };
 //|
 //| void bits_on_wheels_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn bits_on_wheels_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn bits_on_wheels_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     // Bits on Wheels uses the pattern -BOWxxx-yyyyyyyyyyyy, where y is random
 //|     // (uppercase letters) and x depends on the version.
 //|     // Version 1.0.6 has xxx = A0C.
@@ -595,7 +596,7 @@ buf_append__2!(buf, buflen, B(name), B(sv!(" 1.0.6")));
 //|     {
 } else {
 //|         buf_append(buf, buflen, name, ' ', id[4], '.', id[5], '.', id[6]);
-buf_append__2!(buf, buflen, B(name), ' ', id[4] as char, '.', id[5] as char, '.', id[6] as char);
+buf_append__2!(buf, buflen, B(name), ' ', B(&id[4..5]), '.', B(&id[5..6]), '.', B(&id[6..7]));
 //|     }
 }
 //| }
@@ -603,7 +604,7 @@ buf_append__2!(buf, buflen, B(name), ' ', id[4] as char, '.', id[5] as char, '.'
 //|
 //| constexpr void blizzard_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn blizzard_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn blizzard_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     buf_append(buf, buflen, name, ' ', int(id[3] + 1), int(id[4]));
 buf_append__2!(buf, buflen, B(name), ' ', (id[3] as i32) + 1, id[4] as i32);
 //| }
@@ -611,7 +612,7 @@ buf_append__2!(buf, buflen, B(name), ' ', (id[3] as i32) + 1, id[4] as i32);
 //|
 //| constexpr void btpd_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn btpd_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn btpd_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     buf_append(buf, buflen, name, ' ', std::string_view(&id[5], 3));
 buf_append__2!(buf, buflen, B(name), ' ', B(&id[5..8]));
 //| }
@@ -619,23 +620,23 @@ buf_append__2!(buf, buflen, B(name), ' ', B(&id[5..8]));
 //|
 //| constexpr void burst_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn burst_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn burst_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     buf_append(buf, buflen, name, ' ', id[5], '.', id[7], '.', id[9]);
-buf_append__2!(buf, buflen, B(name), ' ', id[5] as char, '.', id[7] as char, '.', id[9] as char);
+buf_append__2!(buf, buflen, B(name), ' ', B(&id[5..6]), '.', B(&id[7..8]), '.', B(&id[9..10]));
 //| }
 }
 //|
 //| constexpr void ctorrent_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn ctorrent_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn ctorrent_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     buf_append(buf, buflen, name, ' ', base62str(id[3]), '.', base62str(id[4]), '.', id[5], id[6]);
-buf_append__2!(buf, buflen, B(name), ' ', B(base62str(id[3])), '.', B(base62str(id[4])), '.', id[5] as char, id[6] as char);
+buf_append__2!(buf, buflen, B(name), ' ', B(base62str(id[3])), '.', B(base62str(id[4])), '.', B(&id[5..6]), B(&id[6..7]));
 //| }
 }
 //|
 //| constexpr void folx_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn folx_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn folx_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     buf_append(buf, buflen, name, ' ', base62str(id[3]), '.', 'x');
 buf_append__2!(buf, buflen, B(name), ' ', B(base62str(id[3])), '.', 'x');
 //| }
@@ -643,7 +644,7 @@ buf_append__2!(buf, buflen, B(name), ' ', B(base62str(id[3])), '.', 'x');
 //|
 //| constexpr void ktorrent_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn ktorrent_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn ktorrent_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     if (id[5] == 'D')
 //|     {
 if id[5] == b'D' {
@@ -668,7 +669,7 @@ three_digit_formatter(buf, buflen, name, id);
 //|
 //| constexpr void mainline_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn mainline_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn mainline_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     // Queen Bee uses Bram`s new style:
 //|     // Q1-0-0-- or Q1-10-0- followed by random bytes.
 //|
@@ -676,13 +677,13 @@ fn mainline_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8;
 //|     {
 if id[4] == b'-' && id[6] == b'-' {
 //|         buf_append(buf, buflen, name, ' ', id[1], '.', id[3], '.', id[5]);
-buf_append__2!(buf, buflen, B(name), ' ', id[1] as char, '.', id[3] as char, '.', id[5] as char);
+buf_append__2!(buf, buflen, B(name), ' ', B(&id[1..2]), '.', B(&id[3..4]), '.', B(&id[5..6]));
 //|     }
 //|     else if (id[5] == '-') // Mx-yy-z-
 //|     {
 } else if id[5] == b'-' {
 //|         buf_append(buf, buflen, name, ' ', id[1], '.', id[3], id[4], '.', id[6]);
-buf_append__2!(buf, buflen, B(name), ' ', id[1] as char, '.', id[3] as char, id[4] as char, '.', id[6] as char);
+buf_append__2!(buf, buflen, B(name), ' ', B(&id[1..2]), '.', B(&id[3..4]), B(&id[4..5]), '.', B(&id[6..7]));
 //|     }
 //|     else
 //|     {
@@ -696,7 +697,7 @@ buf_append(buf, buflen, &B(name));
 //|
 //| constexpr void mediaget_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn mediaget_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn mediaget_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     buf_append(buf, buflen, name, ' ', base62str(id[3]), '.', base62str(id[4]));
 buf_append__2!(buf, buflen, B(name), ' ', B(base62str(id[3])), '.', B(base62str(id[4])));
 //| }
@@ -704,7 +705,7 @@ buf_append__2!(buf, buflen, B(name), ' ', B(base62str(id[3])), '.', B(base62str(
 //|
 //| constexpr void mldonkey_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn mldonkey_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn mldonkey_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     // MLdonkey use the following peer_id scheme: the first characters are
 //|     // -ML followed by a dotted version then a - followed by randomness.
 //|     // e.g. -ML2.7.2-kgjjfkd
@@ -715,7 +716,7 @@ buf_append__2!(buf, buflen, B(name), ' ', B(&id[3..8]));
 //|
 //| constexpr void opera_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn opera_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn opera_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     // Opera 8 previews and Opera 9.x releases use the following peer_id
 //|     // scheme: The first two characters are OP and the next four digits equal
 //|     // the build number. All following characters are random lowercase
@@ -727,23 +728,23 @@ buf_append__2!(buf, buflen, B(name), ' ', B(&id[2..6]));
 //|
 //| constexpr void picotorrent_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn picotorrent_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn picotorrent_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     buf_append(buf, buflen, name, ' ', base62str(id[3]), '.', id[4], id[5], '.', base62str(id[6]));
-buf_append__2!(buf, buflen, B(name), ' ', B(base62str(id[3])), '.', id[4] as char, id[5] as char, '.', B(base62str(id[6])));
+buf_append__2!(buf, buflen, B(name), ' ', B(base62str(id[3])), '.', B(&id[4..5]), B(&id[5..6]), '.', B(base62str(id[6])));
 //| }
 }
 //|
 //| constexpr void plus_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn plus_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn plus_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     buf_append(buf, buflen, name, ' ', id[4], '.', id[5], id[6]);
-buf_append__2!(buf, buflen, B(name), ' ', id[4] as char, '.', id[5] as char, id[6] as char);
+buf_append__2!(buf, buflen, B(name), ' ', B(&id[4..5]), '.', B(&id[5..6]), B(&id[6..7]));
 //| }
 }
 //|
 //| constexpr void qvod_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn qvod_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn qvod_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     buf_append(buf, buflen, name, ' ', base62str(id[4]), '.', base62str(id[5]), '.', base62str(id[6]), '.', base62str(id[7]));
 buf_append__2!(buf, buflen, B(name), ' ', B(base62str(id[4])), '.', B(base62str(id[5])), '.', B(base62str(id[6])), '.', B(base62str(id[7])));
 //| }
@@ -751,7 +752,7 @@ buf_append__2!(buf, buflen, B(name), ' ', B(base62str(id[4])), '.', B(base62str(
 //|
 //| void transmission_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn transmission_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn transmission_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     std::tie(buf, buflen) = buf_append(buf, buflen, name, ' ');
 (buf, buflen) = buf_append__2!(buf, buflen, B(name), ' ');
 //|
@@ -761,7 +762,7 @@ if &id[3..6] == b"000" {
 //|         *fmt::format_to_n(buf, buflen - 1, "0.{:c}", id[6]).out = '\0';
 // [deviation: clients.005]
 // SAFETY: buf holds buflen bytes, and at most buflen - 1 of them are written, as upstream
-let r = unsafe { format_to_n(buf, buflen.wrapping_sub(1), format_args!("0.{}", id[6] as char)) };
+let r = unsafe { format_to_n(buf, buflen.wrapping_sub(1), format_args!("0.{}", B(&id[6..7]))) };
 // SAFETY: r.out is one past the last byte written, inside buf, as upstream
 unsafe { *r.out = 0 };
 //|     }
@@ -797,7 +798,7 @@ buf_append__2!(buf, buflen, B(base62str(id[3])), '.', B(base62str(id[4])), '.', 
 //|
 //| void utorrent_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn utorrent_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn utorrent_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     if (id[7] == '-')
 //|     {
 if id[7] == b'-' {
@@ -836,15 +837,15 @@ buf_append__2!(buf, buflen, B(name), ' ', strint(&id[3] as *const u8, 1, 16), '.
 //|
 //| constexpr void xbt_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn xbt_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn xbt_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     buf_append(buf, buflen, name, ' ', id[3], '.', id[4], '.', id[5], utSuffix(id[6]));
-buf_append__2!(buf, buflen, B(name), ' ', id[3] as char, '.', id[4] as char, '.', id[5] as char, B(utSuffix(id[6])));
+buf_append__2!(buf, buflen, B(name), ' ', B(&id[3..4]), '.', B(&id[4..5]), '.', B(&id[5..6]), B(utSuffix(id[6])));
 //| }
 }
 //|
 //| constexpr void xfplay_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn xfplay_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn xfplay_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     if (id[6] == '0')
 //|     {
 if id[6] == b'0' {
@@ -855,7 +856,7 @@ three_digit_formatter(buf, buflen, name, id);
 //|     {
 } else {
 //|         buf_append(buf, buflen, name, ' ', id[3], '.', id[4], '.', id[5], id[6]);
-buf_append__2!(buf, buflen, B(name), ' ', id[3] as char, '.', id[4] as char, '.', id[5] as char, id[6] as char);
+buf_append__2!(buf, buflen, B(name), ' ', B(&id[3..4]), '.', B(&id[4..5]), '.', B(&id[5..6]), B(&id[6..7]));
 //|     }
 }
 //| }
@@ -863,7 +864,7 @@ buf_append__2!(buf, buflen, B(name), ' ', id[3] as char, '.', id[4] as char, '.'
 //|
 //| void xtorrent_formatter(char* buf, size_t buflen, std::string_view name, tr_peer_id_t id)
 //| {
-fn xtorrent_formatter(mut buf: *mut u8, mut buflen: usize, name: &[u8], id: [u8; 20]) {
+fn xtorrent_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     std::tie(buf, buflen) = buf_append(buf, buflen, name, ' ', base62str(id[3]), '.', base62str(id[4]), " ("sv);
 (buf, buflen) = buf_append__2!(buf, buflen, B(name), ' ', B(base62str(id[3])), '.', B(base62str(id[4])), B(sv!(" (")));
 //|     *fmt::format_to_n(buf, buflen - 1, "{:d}", strint(&id[5], 2)).out = '\0';
@@ -1164,7 +1165,7 @@ const Clients: [Client; 131] = [
 //|
 //| void tr_clientForId(char* buf, size_t buflen, tr_peer_id_t peer_id)
 //| {
-pub fn tr_clientForId(buf: *mut u8, buflen: usize, peer_id: [u8; 20]) {
+pub fn tr_clientForId(buf: *mut c_char, buflen: usize, peer_id: [u8; 20]) {
 // [upstream-bug: UB-clients-004]
 assert!(buflen > 0);
 //|     *buf = '\0';
@@ -1215,7 +1216,7 @@ return client.begins_with < &key[..std::cmp::min(key.len(), client.begins_with.l
 //|         }
 } }
 //|     };
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Compare;
 impl Compare {
     pub fn new() -> Self {

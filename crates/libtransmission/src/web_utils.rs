@@ -124,7 +124,8 @@ impl Default for tr_url_parsed_t {
 //| template<typename BackInsertIter>
 //| constexpr void tr_urlPercentEncode(BackInsertIter out, std::string_view input, bool escape_reserved = true)
 //| {
-// [gap: back-insert iterator template; instantiated only over std::string, so out is a Vec<u8>]
+// [gap: back-insert iterator template narrowed to Vec<u8>; upstream also instantiates it over tr_strbuf, see web_utils.005]
+// [deviation: web_utils.005]
 pub fn tr_urlPercentEncode(out: &mut Vec<u8>, input: &[u8], escape_reserved: bool) {
 //|     auto constexpr IsUnreserved = [](unsigned char ch)
 //|     {
@@ -624,11 +625,11 @@ fn getSiteName(mut host: &[u8]) -> &[u8] {
     } }
 //|
 //|     TR_ASSERT(psl_builtin() != nullptr);
-// SAFETY: psl_builtin returns the static built-in public suffix data, which is always valid.
+// SAFETY: psl_builtin takes no arguments and has no precondition; the null result is what the next check tests.
     TR_ASSERT!(!unsafe { psl_builtin() }.is_null());
 //|     if (psl_builtin() == nullptr)
 //|     {
-// SAFETY: psl_builtin returns the static built-in public suffix data, which is always valid.
+// SAFETY: psl_builtin takes no arguments and has no precondition; this call tests its null result.
     if unsafe { psl_builtin() }.is_null() {
 //|         tr_logAddWarn("psl_builtin is null");
         tr_logAddWarn!(b"psl_builtin is null".to_vec());
