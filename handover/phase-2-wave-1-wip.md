@@ -17,7 +17,7 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 |---|---|---|---|---|
 | S1 | libevent/libc symbol audit for W1 | haiku/low | done b09c585 (D-038 shim; libc gaps → D-039) | crates/tr-libevent-sys |
 | GS1 | `[gap:` sweep report | haiku/low | done c46cc99 (84 tags: 57 tag-only, 17 change, 10 B) | docs/phase2/gap-sweep.md |
-| T01 | version, history, lru_cache, observable | haiku/low | spawned | |
+| T01 | version, history, lru_cache, observable | haiku/low | done aa1c8b7..ffd00a3 | |
 | T02 | block_info, interned_string | haiku/low | done 0d02e9d, 9c7ffa0 | |
 | T03 | timer, utils_ev, timer_ev | sonnet/low | done (3 commits; Q3 rule worked on paper) | |
 | T04 | file | haiku/low | done 60cebb3 | |
@@ -26,16 +26,17 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 | T08 | lock_file, config_dir_lock | haiku/low | done f5d0da7, 9df3ecc | |
 | T09 | platform | haiku/low | done be9541e (BUILD_MAC_CLIENT tagged gap: it is undefined on Linux → inactive branch) | |
 | T10 | tr_getopt | haiku/low | done a514aeb (setme_optarg → R4.13 per D-043 in LA) | |
-| T11 | file_piece_map | haiku/low | spawned | |
+| T11 | file_piece_map | haiku/low | done 6a4932b | |
 | T12/T13 | transmission.h parts 01/02 | haiku/low | done 0889290, eb3cc6b; reassembled src/transmission.rs line-check OK (214 re-exports) | parts/ |
 | TT01 | block_info_test, values_test, history_test, peer_msgs_test | haiku/low | done (8ef3b18..024c4ac) | |
 | TT02 | file_piece_map_test | haiku/low | done 2fd1512 (lambdas: apply D-040 in LB) | |
 | TT03 | getopt_test, strbuf_test | haiku/low | done a88ac98, 81b27dc, 7265aae (uses i8 for c_char: build-fix must use std::ffi::c_char, arm64) | |
 | TT04 | timer_test | haiku/low | done f7b493d (apply D-040 in build-fix LB) | |
-| OV1 | fix tools/overloads (definition matching by types; template overloads), regenerate OVERLOADS.tsv | haiku/low | spawned | |
+| OV1 | fix tools/overloads (definition matching by types; template overloads), regenerate OVERLOADS.tsv | haiku/low | done 97dd560 (file: tr_sys_dir_get_files plain name; tr_sys_path_remove__2 template) | |
 | TT05 | utils_test, copy_test, config_dir_lock_test | haiku/low | spawned | |
 
 ## Status (latest)
+- All translators done (T01–T13). TT05 running. Build-fix L0 (BF0, haiku trial) spawned.
 - Wave start: D-035..D-037 recorded; briefs docs/phase2/w1-briefs.md; effort log docs/phase2-effort.csv.
 
 ## Rulebook issues collected (for 1.1)
@@ -51,5 +52,7 @@ Build layers: L0 = version, history, lru_cache, observable, interned_string + hi
 - T04: OVERLOADS.tsv counted tr_sys_dir_get_files definition as new member (tool bug → OV1; §2.2 wins: plain name); `for(;;)` mapping (R4.10) missing; HasCStr method unspecified in §11.
 - T05: config-macros.md lists USE_COPY_FILE_RANGE undefined, but file-posix.cc defines it itself (followed the file).
 - T09: BUILD_MAC_CLIENT missing from docs/config-macros.md (undefined in reference build); std::search/std::advance missing from R4.15; `char* buf` byte buffer → *mut u8 vs *mut c_char unclear.
+- T11 (and T02): R4.8 `Foo{}` aggregate vs implicit `new()` → 1.1 clarification: when the class has `new()`, `Foo{}` is `Foo::new()`. R4.15 missing: equal_range, distance, max_element, vector::assign(n,x), set::reserve; generic nested struct Default glue.
+- T01: std::function called from a const member (observable emit; dev observable.006 &mut self); std::min_element; destructor placement wording (R4.7 vs R4.3); CMake template lines (#cmakedefine).
 - TT02: std::iota / std::fill on vectors missing from R4.15; [&] lambdas → D-040.
 - GS1: 9 distinct class-B gaps (docs/phase2/gap-sweep.md).
