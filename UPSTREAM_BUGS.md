@@ -511,6 +511,15 @@ CORRECTION UB-magnet_metainfo-002 | the consumer is torrents.cc:50, which return
 - translated-as: panics
 - status: open
 
+## UB-blocklist-002
+- upstream: libtransmission/blocklist.cc:388 (ensureLoaded) and libtransmission/blocklist.cc:477 (saveNew)
+- rust: crates/libtransmission/src/blocklist.rs   (anchor: `// [upstream-bug: UB-blocklist-002]`)
+- kind: ub-integer
+- what: the source name is taken as the bin file name minus the four bytes of the ".bin" suffix, computed as `std::size(bin_file) - std::size(BinFileSuffix)` with no length check.
+- why-bug: the subtraction is unsigned, so a bin file name shorter than four bytes wraps to a huge length passed to std::string, which is undefined behaviour.
+- translated-as: panics
+- status: open
+
 ## UB-tr_dht-001
 - upstream: libtransmission/tr-dht.cc:373
 - rust: crates/libtransmission/src/tr_dht.rs   (anchor: `// [upstream-bug: UB-tr_dht-001]`)
@@ -518,6 +527,15 @@ CORRECTION UB-magnet_metainfo-002 | the consumer is torrents.cc:50, which return
 - what: TR_ASSERT_MSG reads msg[msglen] when msglen is non-zero; the buffer passed by the caller has msglen bytes, so the read is one byte past the end.
 - why-bug: an out-of-bounds read is undefined behaviour in C++; the assertion expression itself performs it.
 - translated-as: faithful behaviour
+- status: open
+
+## UB-tr_dht-002
+- upstream: libtransmission/tr-dht.cc:551
+- rust: crates/libtransmission/src/tr_dht.rs   (anchor: `// [upstream-bug: UB-tr_dht-002]`)
+- kind: logic
+- what: the bootstrap-file loop tests `line_stream.bad()` (badbit only) after `line_stream >> addrstr >> hport`. A failed port read sets failbit, which this check does not test.
+- why-bug: the check is almost certainly meant to be `fail()`. As written, a line with a malformed or missing port is added with port 0 and no warning, where the intent was to reject it.
+- translated-as: faithful behaviour (the port-parse failure is ignored as upstream does, and the port stays 0)
 - status: open
 
 ## UB-port_forwarding_upnp-001
