@@ -106,17 +106,32 @@ def mod_block(name):
     return f"#[allow(clippy::deprecated_cfg_attr)]\n#[cfg_attr(rustfmt, rustfmt::skip)]\n#[macro_use]\npub mod {name};\n"
 
 
+def stub_block(name):
+    return f'#[path = "stubs/{name}.rs"]\npub mod {name};\n'
+
+
 def gen_lib(mods):
     out = [HEADER, "\n", ATTRS, "\n", "#[macro_use]\npub mod shim;\n\n", GTEST_REEXPORT, "\n"]
     out += [mod_block(m) + "\n" for m in mods]
+    # D-030: a module that is not in the build but has a forward stub gets its stub.
+    stubs_dir = SRC / "stubs"
+    if stubs_dir.is_dir():
+        out += [stub_block(m) + "\n" for m in present(stubs_dir, {"mod"}) if m not in mods and m not in STUBBED_TESTS]
     out.append("#[cfg(test)]\n#[macro_use]\nmod tests;\n")
     return "".join(out)
+
+
+STUBBED_TESTS = ["test_fixtures"]
 
 
 def gen_tests(mods):
     out = [HEADER, "\n", "// The gtest shim names are also re-exported at the crate root (see lib.rs), so `use crate::*;` suffices.\n",
            "pub use crate::shim::gtest::*;\n\n"]
     out += [mod_block(m) + "\n" for m in mods]
+    stubs_dir = SRC / "stubs"
+    if stubs_dir.is_dir():
+        # D-030 for test modules: a stub whose name is not built (here named test_fixtures.rs: the module under tests/)
+        out += [f'#[path = "../stubs/{m}.rs"]\npub mod {m};\n\n' for m in STUBBED_TESTS if m not in mods and (stubs_dir / (m + ".rs")).exists()]
     return "".join(out).rstrip("\n") + "\n"
 
 

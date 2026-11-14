@@ -1,3 +1,4 @@
+use crate::*;
 //@ upstream: libtransmission/crypto-utils-openssl.cc
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -123,7 +124,7 @@ fn log_openssl_error(file: *const c_char, line: i32) {
         line as i64,
         TR_LOG_ERROR,
         fmt_runtime(
-            _!(b"{crypto_library} error: {error} ({error_code})"),
+            __!(b"{crypto_library} error: {error} ({error_code})"),
             &[
                 ("crypto_library", &"OpenSSL" as &dyn Display),
                 ("error", &B(error_sv) as &dyn Display),

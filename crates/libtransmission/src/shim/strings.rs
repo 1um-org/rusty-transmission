@@ -314,12 +314,18 @@ mod bformat_tests {
         v.extend("\u{10FF41}\u{e9}".as_bytes());
         v.extend([0xf4, 0x8f]);
         assert_eq!(bformat!("{}", B(&v)), v);
-        assert_eq!(bformat!("<{}>", B("\u{10FF41}".as_bytes())), "<\u{10FF41}>".as_bytes());
+        assert_eq!(
+            bformat!("<{}>", B("\u{10FF41}".as_bytes())),
+            "<\u{10FF41}>".as_bytes()
+        );
     }
 
     #[test]
     fn spec_and_mixed() {
-        assert_eq!(bformat!("[{:>5}]", B("h\u{e9}".as_bytes())), "[   h\u{e9}]".as_bytes());
+        assert_eq!(
+            bformat!("[{:>5}]", B("h\u{e9}".as_bytes())),
+            "[   h\u{e9}]".as_bytes()
+        );
         assert_eq!(bformat!("[{:*^6}]", B(b"ab")), b"[**ab**]");
         assert_eq!(bformat!("[{:.2}]", B(b"abcd")), b"[ab]");
         assert_eq!(

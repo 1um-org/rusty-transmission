@@ -1,3 +1,4 @@
+use crate::*;
 //@ upstream: libtransmission/utils.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -567,6 +568,8 @@ use crate::serializer::*;
 use crate::tr_assert::*;
 //| #include "libtransmission/tr-strbuf.h"
 use crate::tr_strbuf::*;
+// [deviation: utils.017]
+use crate::tr_strbuf::tr_strbuf;
 //| #include "libtransmission/utils.h"
 // [no-equivalent: header of this module is in the same file]
 //| #include "libtransmission/values.h"
@@ -721,7 +724,7 @@ return false;
 //|
 //|     /* Load the torrent file into our buffer */
 //|     auto const fd = tr_sys_file_open(szfilename, TR_SYS_FILE_READ | TR_SYS_FILE_SEQUENTIAL, 0, error);
-let fd = tr_sys_file_open(szfilename.operator_auto() as *const c_char, ((TR_SYS_FILE_READ as i32) | (TR_SYS_FILE_SEQUENTIAL as i32)), 0, error.as_deref_mut());
+let fd = tr_sys_file_open(szfilename.operator_auto() as *const c_char, ((TR_SYS_FILE_READ.0 as i32) | (TR_SYS_FILE_SEQUENTIAL.0 as i32)), 0, error.as_deref_mut());
 //|     if (fd == TR_BAD_SYS_FILE)
 //|     {
 if fd == TR_BAD_SYS_FILE {
@@ -802,8 +805,10 @@ return false;
 // SAFETY: umask/fchmod are plain libc calls on a valid descriptor.
 let val = unsafe { libc::umask(0) };
 //|         ::umask(val);
+// SAFETY: plain libc call restoring the mask read above.
 unsafe { libc::umask(val); }
 //|         fchmod(fd, 0666 & ~val);
+// SAFETY: fchmod on the descriptor opened above.
 unsafe { libc::fchmod(fd, 0o666 & !val); }
 //|     }
 }
@@ -843,7 +848,7 @@ return false;
 //|
 //|     tr_logAddTrace(fmt::format("Saved '{}'", filename));
 // [deviation: utils.007]
-tr_logAddTrace!(format!("Saved '{}'", B(filename)).into_bytes());
+tr_logAddTrace!(bformat!("Saved '{}'", B(filename)));
 //|     return true;
 return true;
 //| }
@@ -1413,7 +1418,7 @@ let mut newdir = tr_pathbuf::new__2((&newpath,));
 newdir.popdir();
 //|     if (!tr_sys_dir_create(newdir, TR_SYS_DIR_CREATE_PARENTS, 0777, error))
 //|     {
-if !tr_sys_dir_create__2(&newdir, TR_SYS_DIR_CREATE_PARENTS as i32, 0o777, error.as_deref_mut()) {
+if !tr_sys_dir_create__2(&newdir, TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o777, error.as_deref_mut()) {
 //|         error->prefix_message("Unable to create directory for new file: ");
 error.as_mut().unwrap().prefix_message(b"Unable to create directory for new file: ");
 //|         return false;
@@ -1517,8 +1522,10 @@ let mut u = tr_htonll__u { lx: [0; 2] };
 // SAFETY: both union members are plain integers covering the same 8 bytes.
 unsafe { u.lx[0] = libc::htonl((hostlonglong >> 32) as u32); }
 //|     u.lx[1] = htonl(hostlonglong & 0xFFFFFFFFULL);
+// SAFETY: same union as above; plain integers.
 unsafe { u.lx[1] = libc::htonl((hostlonglong & 0xFFFFFFFF) as u32); }
 //|     return u.llx;
+// SAFETY: both union members are plain integers covering the same 8 bytes.
 return unsafe { u.llx };
 //|
 //| #endif
@@ -1557,6 +1564,7 @@ let mut u = tr_ntohll__u { lx: [0; 2] };
 // SAFETY: both union members are plain integers covering the same 8 bytes.
 unsafe { u.llx = netlonglong; }
 //|     return ((uint64_t)ntohl(u.lx[0]) << 32) | (uint64_t)ntohl(u.lx[1]);
+// SAFETY: reads plain-integer union members just written as llx; ntohl is a pure libc function.
 return (((unsafe { libc::ntohl(u.lx[0]) } as u64) << 32) | (unsafe { libc::ntohl(u.lx[1]) } as u64));
 //|
 //| #endif
@@ -1962,12 +1970,11 @@ let end_ch: *const u8 = unsafe { begin_ch.add(str.len()) };
 let mut val: T = T::default();
 //|     auto const result = fast_float::from_chars(begin_ch, end_ch, val);
 // [deviation: utils.016]
-// [gap: shim::from_chars_f64 result shape assumed: fields ptr (*const u8), ec (0 = ok), value (f64)]
-let result = from_chars_f64(begin_ch, end_ch);
+let result = from_chars_f64(str);
 val = T::from_f64(result.value);
 //|     if (result.ec != std::errc{})
 //|     {
-if result.ec != 0 {
+if result.ec != crate::shim::fast_float::Errc::Ok {
 //|         return std::nullopt;
 return None;
 //|     }
@@ -1978,8 +1985,8 @@ if let Some(remainder) = remainder {
 //|         *remainder = str;
 *remainder = str;
 //|         remainder->remove_prefix(result.ptr - std::data(str));
-// SAFETY: result.ptr points into str, as from_chars guarantees.
-*remainder = &(*remainder)[unsafe { result.ptr.offset_from(str.as_ptr()) } as usize..];
+// result.ptr is the offset of the end of the parsed prefix within str.
+*remainder = &(*remainder)[result.ptr..];
 //|     }
 }
 //|     return val;

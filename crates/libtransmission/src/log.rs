@@ -1,3 +1,4 @@
+use crate::*;
 //@ upstream: libtransmission/log.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -487,14 +488,14 @@ fn logAddImpl(file: &'static [u8], line: i64, level: tr_log_level, msg: Vec<u8>,
         if name.is_empty() {
 //|             fmt::print(stderr, "[{:s}] {:s}\n", timestr, msg);
             // [deviation: log.003]
-            eprint!("[{}] {}\n", B(timestr), B(&msg));
+            beprint!("[{}] {}\n", B(timestr), B(&msg));
 //|         }
 //|         else
 //|         {
         } else {
 //|             fmt::print("[{:s}] {:s}: {:s}\n", timestr, name, msg);
             // [deviation: log.004]
-            print!("[{}] {}: {}\n", B(timestr), B(name), B(&msg));
+            bprint!("[{}] {}: {}\n", B(timestr), B(name), B(&msg));
 //|         }
         }
 //|     }
@@ -692,7 +693,7 @@ pub fn tr_logAddMessage(file: *const c_char, line: i64, level: tr_log_level, msg
     if name.is_empty() {
 //|         name_fallback = fmt::format("{:s}:{:d}", filename, line);
         // [deviation: log.006]
-        name_fallback = format!("{}:{}", B(filename), line).into_bytes();
+        name_fallback = bformat!("{}:{}", B(filename), line);
 //|         name = name_fallback;
         name = &name_fallback[..];
 //|     }

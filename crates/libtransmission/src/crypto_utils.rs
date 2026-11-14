@@ -1,3 +1,4 @@
+use crate::*;
 //@ upstream: libtransmission/crypto-utils.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -32,6 +33,11 @@ use crate::shim::*;
 use std::os::raw::{c_char, c_void};
 //| #include "libtransmission/tr-strbuf.h"
 use crate::tr_strbuf::*;
+// [deviation: crypto_utils.004]
+use crate::tr_strbuf::tr_strbuf;
+// [deviation: crypto_utils.005]
+use crate::crypto_utils_openssl::*;
+use crate::crypto_utils_fallback::*;
 //|
 //| #if defined(WITH_CCRYPTO)
 // [no-equivalent-block: inactive configuration (WITH_CCRYPTO)]
@@ -498,7 +504,6 @@ pub fn tr_rand_int<T: tr_rand_int__Impl>(upper_bound: T) -> T {
 // [no-equivalent: static_assert]
 //|     using dist_type = std::uniform_int_distribution<T>;
 // [no-equivalent: std::uniform_int_distribution is implemented inline in the per-type impls of tr_rand_int__Impl below]
-// [upstream-bug: UB-crypto_utils-001]
 // [gap: stl uniform_int_distribution]
 //|
 //|     thread_local auto rng = tr_urbg<T>{};
@@ -514,8 +519,6 @@ pub trait tr_rand_int__Impl: Copy {
     fn tr_rand_int_impl(upper_bound: Self) -> Self;
 }
 // The instantiations used upstream are unsigned int and size_t; the narrower ones are for completeness.
-// `$W` is the double-width type for the Lemire multiplication used by libstdc++'s downscaling branch of
-// uniform_int_distribution<T> for a URBG whose range is the whole of T.
 macro_rules! tr_rand_int__impl {
     ($T:ty, $W:ty) => {
         impl tr_rand_int__Impl for $T {
@@ -523,24 +526,11 @@ macro_rules! tr_rand_int__impl {
                 thread_local! {
                     static rng: std::cell::RefCell<tr_urbg<$T, 1024>> = std::cell::RefCell::new(tr_urbg::<$T, 1024>::default());
                 }
-                // param_type(0, upper_bound - 1)
-                let urange: $T = upper_bound.wrapping_sub(1);
+                // [deviation: crypto_utils.002]
+                // std::uniform_int_distribution<T>::operator()(rng, param_type(0, upper_bound - 1)) is replaced by shim::random::uniform_int_below
                 return rng.with(|r| {
                     let mut r = r.borrow_mut();
-                    if urange == <$T>::MAX {
-                        return r.operator_call();
-                    }
-                    let uerange: $W = (urange as $W) + 1;
-                    let mut product: $W = (r.operator_call() as $W) * uerange;
-                    let mut low: $T = product as $T;
-                    if (low as $W) < uerange {
-                        let threshold: $T = (uerange as $T).wrapping_neg() % (uerange as $T);
-                        while low < threshold {
-                            product = (r.operator_call() as $W) * uerange;
-                            low = product as $T;
-                        }
-                    }
-                    return (product >> <$T>::BITS) as $T;
+                    uniform_int_below::<$T, $W>(upper_bound.wrapping_sub(1), || r.operator_call())
                 });
             }
         }
@@ -580,62 +570,9 @@ use libc;
 // [no-equivalent: #include of C++ standard library]
 //| #include <random>
 // [no-equivalent: #include of C++ standard library]
-// [gap: stl mt19937 / random_device / uniform_int_distribution<unsigned long long>; minimal stand-ins (libstdc++ algorithms) for tr_rand_buffer_std below]
-pub struct std_random_device;
-impl std_random_device {
-    pub fn new() -> Self { std_random_device }
-    pub fn operator_call(&mut self) -> u32 {
-        use std::io::Read;
-        let mut bytes = [0u8; 4];
-        std::fs::File::open("/dev/urandom").unwrap().read_exact(&mut bytes).unwrap();
-        return u32::from_ne_bytes(bytes);
-    }
-}
-pub struct std_mt19937 {
-    mt: [u32; 624],
-    index: usize,
-}
-impl std_mt19937 {
-    pub fn new(value: u32) -> Self {
-        let mut mt = [0u32; 624];
-        mt[0] = value;
-        let mut i: usize = 1;
-        while i < 624 {
-            mt[i] = 1812433253u32.wrapping_mul(mt[i - 1] ^ (mt[i - 1] >> 30)).wrapping_add(i as u32);
-            i = i.wrapping_add(1);
-        }
-        return std_mt19937 { mt, index: 624 };
-    }
-    pub fn operator_call(&mut self) -> u32 {
-        if self.index >= 624 {
-            let mut k: usize = 0;
-            while k < 624 {
-                let y: u32 = (self.mt[k] & 0x80000000) | (self.mt[(k + 1) % 624] & 0x7fffffff);
-                let mut v: u32 = self.mt[(k + 397) % 624] ^ (y >> 1);
-                if (y & 1) != 0 {
-                    v ^= 0x9908b0df;
-                }
-                self.mt[k] = v;
-                k = k.wrapping_add(1);
-            }
-            self.index = 0;
-        }
-        let mut z: u32 = self.mt[self.index];
-        self.index = self.index.wrapping_add(1);
-        z ^= z >> 11;
-        z ^= (z << 7) & 0x9d2c5680;
-        z ^= (z << 15) & 0xefc60000;
-        z ^= z >> 18;
-        return z;
-    }
-}
-// uniform_int_distribution<unsigned long long>{}(mt19937&): the URBG range (2^32) is smaller than the distribution
-// range (2^64), so libstdc++ combines two draws: high word first.
-pub fn std_uniform_int_distribution_ull(urng: &mut std_mt19937) -> u64 {
-    let hi: u64 = urng.operator_call() as u64;
-    let lo: u64 = urng.operator_call() as u64;
-    return (hi << 32).wrapping_add(lo);
-}
+// [deviation: crypto_utils.003]
+// std::mt19937, std::random_device and std::uniform_int_distribution are replaced by shim::random (libstdc++ algorithms).
+use crate::shim::random::*;
 //| #include <string>
 // [no-equivalent: #include of C++ standard library]
 //| #include <string_view>
@@ -707,7 +644,7 @@ mod ssha1_impl {
 //|     // DigestPrefix, stringified digest of plaintext + salt, and the salt.
 //|     return fmt::format("{:s}{:s}{:s}", SaltedPrefix, tr_sha1_to_string(digest), salt);
         // [deviation: crypto_utils.001]
-        return format!("{}{}{}", B(SaltedPrefix), tr_sha1_to_string(&digest), B(salt)).into_bytes();
+        return bformat!("{}{}{}", B(SaltedPrefix), tr_sha1_to_string(&digest), B(salt));
 //| }
     }
 //|

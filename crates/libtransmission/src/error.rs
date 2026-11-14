@@ -1,3 +1,4 @@
+use crate::*;
 //@ upstream: libtransmission/error.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -11,6 +12,9 @@
 // [no-equivalent: #include of C++ standard library]
 //| #include <string_view>
 // [no-equivalent: #include of C++ standard library]
+// [deviation: error.001]
+use crate::shim::*;
+use std::ffi::c_char;
 //|
 //| #include "libtransmission/tr-macros.h"
 use crate::tr_macros::*;

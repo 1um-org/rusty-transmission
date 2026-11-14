@@ -8,6 +8,7 @@ pub mod fmt;
 pub mod global;
 pub mod gtest;
 pub mod ptr;
+pub mod random;
 pub mod rapidjson;
 pub mod small;
 pub mod strings;
@@ -38,7 +39,8 @@ pub use ptr::{
     make_shared, make_shared_esft, AssertSend, EnableSharedFromThis, SharedPtr, WeakPtr,
 };
 pub use strings::{
-    c_str, cstr_to_sv, sv_ends_with, sv_find, sv_starts_with, CStrTemp, HasCStr, SvNeedle, B, bdecode, bescape,
+    bdecode, bescape, c_str, cstr_to_sv, sv_ends_with, sv_find, sv_starts_with, CStrTemp, HasCStr,
+    SvNeedle, B,
 };
 pub use sys::{errno, set_errno};
 pub use time::{

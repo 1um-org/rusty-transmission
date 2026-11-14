@@ -1,3 +1,4 @@
+use crate::*;
 //@ upstream: tests/libtransmission/bitfield-test.cc
 //| // This file Copyright (C) 2010-2022 Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -522,24 +523,28 @@ TEST!(Bitfield, percent, {
 //|     field.set_has_all();
     field.set_has_all();
 //|     EXPECT_NEAR(1.0F, field.percent(), 0.01);
-    EXPECT_NEAR!(1.0f32, field.percent(), 0.01f64);
+    // [deviation: bitfield_test.001]
+    EXPECT_NEAR!(1.0f32 as f64, field.percent() as f64, 0.01f64);
 //|
 //|     field.set_has_none();
     field.set_has_none();
 //|     EXPECT_NEAR(0.0F, field.percent(), 0.01);
-    EXPECT_NEAR!(0.0f32, field.percent(), 0.01f64);
+    // [deviation: bitfield_test.001]
+    EXPECT_NEAR!(0.0f32 as f64, field.percent() as f64, 0.01f64);
 //|
 //|     field.set_span(0, std::size(field) / 2U);
     field.set_span(0, field.size() / 2, true);
 //|     EXPECT_NEAR(0.5F, field.percent(), 0.01);
-    EXPECT_NEAR!(0.5f32, field.percent(), 0.01f64);
+    // [deviation: bitfield_test.001]
+    EXPECT_NEAR!(0.5f32 as f64, field.percent() as f64, 0.01f64);
 //|
 //|     field.set_has_none();
     field.set_has_none();
 //|     field.set_span(0, std::size(field) / 4U);
     field.set_span(0, field.size() / 4, true);
 //|     EXPECT_NEAR(0.25F, field.percent(), 0.01);
-    EXPECT_NEAR!(0.25f32, field.percent(), 0.01f64);
+    // [deviation: bitfield_test.001]
+    EXPECT_NEAR!(0.25f32 as f64, field.percent() as f64, 0.01f64);
 //| }
 });
 //|
@@ -621,9 +626,11 @@ TEST!(Bitfield, bitwiseOr, {
 //|     }
         i = i.wrapping_add(1); } }
 //|     EXPECT_NEAR(0.5F, a.percent(), 0.01);
-    EXPECT_NEAR!(0.5f32, a.percent(), 0.01f64);
+    // [deviation: bitfield_test.001]
+    EXPECT_NEAR!(0.5f32 as f64, a.percent() as f64, 0.01f64);
 //|     EXPECT_NEAR(0.5F, b.percent(), 0.01);
-    EXPECT_NEAR!(0.5f32, b.percent(), 0.01f64);
+    // [deviation: bitfield_test.001]
+    EXPECT_NEAR!(0.5f32 as f64, b.percent() as f64, 0.01f64);
 //|     a |= b;
     a.operator_bitor_assign(&b);
 //|     EXPECT_TRUE(a.has_all());
@@ -722,7 +729,8 @@ TEST!(Bitfield, bitwiseAnd, {
 //|     a &= b;
     a.operator_bitand_assign(&b);
 //|     EXPECT_NEAR(0.05F, a.percent(), 0.01);
-    EXPECT_NEAR!(0.05f32, a.percent(), 0.01f64);
+    // [deviation: bitfield_test.001]
+    EXPECT_NEAR!(0.05f32 as f64, a.percent() as f64, 0.01f64);
 //|
 //|     a.set_has_none();
     a.set_has_none();
@@ -735,7 +743,8 @@ TEST!(Bitfield, bitwiseAnd, {
 //|     b &= a;
     b.operator_bitand_assign(&a);
 //|     EXPECT_NEAR(0.1F, a.percent(), 0.01);
-    EXPECT_NEAR!(0.1f32, a.percent(), 0.01f64);
+    // [deviation: bitfield_test.001]
+    EXPECT_NEAR!(0.1f32 as f64, a.percent() as f64, 0.01f64);
 //| }
 });
 //|
