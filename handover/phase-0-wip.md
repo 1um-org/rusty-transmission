@@ -14,14 +14,14 @@ Read PLAN.md, OPERATING_RULES.md, DECISIONS.md first. Branch `port`.
 | ID | Task | Model | Status | Output |
 |---|---|---|---|---|
 | A | C++ reference image + test run + pass list | sonnet | started | `docker/reference/`, `reference/` |
-| B | Survey re-run, include graph, waves, LEDGER.csv | sonnet | started | `docs/survey-4.1.4.md`, `DEPGRAPH.md`, `LEDGER.csv`, `tools/depgraph/` |
+| B | Survey re-run, include graph, waves, LEDGER.csv | sonnet | DONE 0b77476 (229 ledger rows; D-016/D-017) | `docs/survey-4.1.4.md`, `DEPGRAPH.md`, `LEDGER.csv`, `tools/depgraph/` |
 | C | RULEBOOK.md | sonnet | started | `RULEBOOK.md` |
 | D | Line checker + sample | haiku | DONE 35f35fc (25 tests; COORD re-verified samples) | `tools/line-check/` |
 | E1 | Dev image + libb64/wildmat/crcany sys crates | sonnet | DONE 0108273 | `docker/dev/`, `crates/tr-*-sys` |
-| E2 | libevent/openssl/curl sys | sonnet | started | |
-| E3 | libutp/dht/natpmp/miniupnpc sys | sonnet | started | |
-| E4 | libdeflate/libpsl sys | sonnet | started | |
-| F | CI script + workflow | haiku | pending D,E | `scripts/ci.sh`, `.github/workflows/` |
+| E2 | libevent/openssl/curl sys | sonnet | DONE 12700a4 | |
+| E3 | libutp/dht/natpmp/miniupnpc sys | sonnet | DONE cea3a4e | |
+| E4 | libdeflate/libpsl sys | sonnet | DONE f4310d7 | |
+| F | CI script + workflow | haiku | started | `scripts/ci.sh`, `.github/workflows/` |
 
 ## Next
-Wait for A–E1; spawn E2–E4; then F; verify exit criteria; write `handover/phase-0.md`.
+Wait for A, C, F; verify exit criteria; write `handover/phase-0.md`.
