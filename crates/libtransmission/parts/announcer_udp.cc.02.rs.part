@@ -1,0 +1,593 @@
+//| struct tau_tracker
+//| {
+//|     using Mediator = tr_announcer_udp::Mediator;
+type tau_tracker__Mediator = dyn tr_announcer_udp__Mediator;
+//|
+//|     tau_tracker(
+//|         Mediator& mediator,
+//|         std::string_view const authority_in,
+//|         std::string_view const host_in,
+//|         std::string_view const host_lookup_in,
+//|         tr_port const port_in)
+//|         : authority{ authority_in }
+//|         , host{ host_in }
+//|         , host_lookup{ host_lookup_in }
+//|         , port{ port_in }
+//|         , mediator_{ mediator }
+//|     {
+impl tau_tracker {
+    pub fn new(mediator: &mut tau_tracker__Mediator, authority_in: &[u8], host_in: &[u8], host_lookup_in: &[u8], port_in: tr_port) -> Self {
+        let mut this = Self {
+            authority: authority_in as *const [u8],
+            host: host_in as *const [u8],
+            host_lookup: host_lookup_in as *const [u8],
+            port: port_in,
+            connecting_at: [0; NUM_TR_AF_INET_TYPES.0 as usize],
+            connection_expiration_time: [0; NUM_TR_AF_INET_TYPES.0 as usize],
+            connection_id: [0; NUM_TR_AF_INET_TYPES.0 as usize],
+            connection_transaction_id: [0; NUM_TR_AF_INET_TYPES.0 as usize],
+            announces: std::collections::LinkedList::new(),
+            scrapes: std::collections::LinkedList::new(),
+            mediator_: mediator as *mut tau_tracker__Mediator,
+            addr_pending_dns_: std::array::from_fn(|_| None),
+            addr_: [None; NUM_TR_AF_INET_TYPES.0 as usize],
+            addr_expires_at_: [0; NUM_TR_AF_INET_TYPES.0 as usize],
+        };
+//|     }
+        this
+    } }
+//|
+//|     void sendto(tr_address_type ip_protocol, std::byte const* buf, size_t buflen)
+//|     {
+impl tau_tracker {
+    pub fn sendto(&mut self, ip_protocol: tr_address_type, buf: *const u8, buflen: usize) {
+//|         TR_ASSERT(tr_address::is_valid(ip_protocol));
+        TR_ASSERT!(tr_address::is_valid(ip_protocol));
+//|         if (!tr_address::is_valid(ip_protocol))
+//|         {
+        if !tr_address::is_valid(ip_protocol) {
+//|             return;
+            return;
+//|         }
+        }
+//|
+//|         auto const& addr = addr_[ip_protocol];
+        let addr = &self.addr_[ip_protocol.0 as usize];
+//|         TR_ASSERT(addr);
+        TR_ASSERT!(addr.is_some());
+//|         if (!addr)
+//|         {
+        if addr.is_none() {
+//|             return;
+            return;
+//|         }
+        }
+//|
+//|         auto const& [ss, sslen] = *addr;
+        let (ss, sslen) = addr.as_ref().unwrap();
+//|         mediator_.sendto(buf, buflen, reinterpret_cast<sockaddr const*>(&ss), sslen);
+        // SAFETY: mediator_ outlives the tracker, as upstream: the mediator is the announcer that owns the tracker
+        unsafe { (*self.mediator_).sendto(buf as *const c_void, buflen, ss as *const libc::sockaddr_storage as *const libc::sockaddr, *sslen) };
+    } }
+//|     }
+//|
+//|     void on_connection_response(tr_address_type ip_protocol, tau_action_t action, InBuf& buf)
+//|     {
+impl tau_tracker {
+    pub fn on_connection_response(&mut self, ip_protocol: tr_address_type, action: tau_action_t, buf: &mut InBuf) {
+//|         TR_ASSERT(tr_address::is_valid(ip_protocol));
+        TR_ASSERT!(tr_address::is_valid(ip_protocol));
+//|         if (!tr_address::is_valid(ip_protocol))
+//|         {
+        if !tr_address::is_valid(ip_protocol) {
+//|             return;
+            return;
+//|         }
+        }
+//|
+//|         connecting_at[ip_protocol] = 0;
+        self.connecting_at[ip_protocol.0 as usize] = 0;
+//|         connection_transaction_id[ip_protocol] = 0;
+        self.connection_transaction_id[ip_protocol.0 as usize] = 0;
+//|
+//|         if (action == TAU_ACTION_CONNECT)
+//|         {
+        if action == TAU_ACTION_CONNECT {
+//|             auto& conn_id = connection_id[ip_protocol];
+        // [no-equivalent: local reference alias; its uses are self.connection_id[ip_protocol.0 as usize]]
+//|             conn_id = buf.to_uint64();
+            self.connection_id[ip_protocol.0 as usize] = buf.to_uint64();
+//|             connection_expiration_time[ip_protocol] = tr_time() + TauConnectionTtlSecs;
+            self.connection_expiration_time[ip_protocol.0 as usize] = tr_time() + TauConnectionTtlSecs;
+//|             logdbg(
+//|                 log_name(),
+//|                 fmt::format("Got a new {} connection ID from tracker: {}", tr_ip_protocol_to_sv(ip_protocol), conn_id));
+            logdbg!(self.log_name(), bformat!("Got a new {} connection ID from tracker: {}", shim::B(tr_ip_protocol_to_sv(ip_protocol)), self.connection_id[ip_protocol.0 as usize]));
+//|         }
+//|         else if (action == TAU_ACTION_ERROR)
+//|         {
+        } else if action == TAU_ACTION_ERROR {
+//|             std::string errmsg = !std::empty(buf) ? buf.to_string() :
+//|                                                     fmt::format(
+//|                                                         fmt::runtime(_("{ip_protocol} connection failed")),
+//|                                                         fmt::arg("ip_protocol", tr_ip_protocol_to_sv(ip_protocol)));
+            let errmsg: Vec<u8> = if !buf.empty() {
+                buf.to_string()
+            } else {
+                shim::fmt_runtime(__!(b"{ip_protocol} connection failed"), &[("ip_protocol", &shim::B(tr_ip_protocol_to_sv(ip_protocol)) as &dyn std::fmt::Display)])
+            };
+//|             fail_all(true, false, errmsg);
+            self.fail_all(true, false, &errmsg);
+//|             logdbg(log_name(), std::move(errmsg));
+            logdbg!(self.log_name(), errmsg);
+//|         }
+        }
+//|
+//|         upkeep();
+        self.upkeep(true);
+//|     }
+    } }
+//|
+//|     void upkeep(bool timeout_reqs = true)
+//|     {
+impl tau_tracker {
+    pub fn upkeep(&mut self, timeout_reqs: bool) {
+//|         time_t const now = tr_time();
+        let now: i64 = tr_time();
+//|
+//|         for (ipp_t ipp = 0; ipp < NUM_TR_AF_INET_TYPES; ++ipp)
+//|         {
+        { let mut ipp: ipp_t = 0; while (ipp as i32) < (NUM_TR_AF_INET_TYPES.0 as i32) {
+//|             // do we have a DNS request that's ready?
+//|             if (auto& dns = addr_pending_dns_[ipp]; dns && dns->wait_for(0ms) == std::future_status::ready)
+//|             {
+            if self.addr_pending_dns_[ipp as usize].as_ref().is_some_and(|dns| dns.wait_for(shim::milliseconds(0))) {
+//|                 // TODO(C++23): use std::optional::transform() instead
+//|                 if (auto const& addr = dns->get(); addr.has_value())
+//|                 {
+                { let addr = self.addr_pending_dns_[ipp as usize].take().unwrap().get(); if addr.is_some() {
+//|                     addr_[ipp] = addr->to_sockaddr();
+                    self.addr_[ipp as usize] = Some(addr.as_ref().unwrap().to_sockaddr__2());
+//|                 }
+                } }
+//|                 dns.reset();
+                self.addr_pending_dns_[ipp as usize] = None;
+//|                 addr_expires_at_[ipp] = now + DnsRetryIntervalSecs;
+                self.addr_expires_at_[ipp as usize] = now + tau_tracker::DnsRetryIntervalSecs;
+//|             }
+            }
+//|         }
+            ipp = ipp.wrapping_add(1);
+        } }
+//|
+//|         // are there any tracker requests pending?
+//|         if (is_idle())
+//|         {
+        if self.is_idle() {
+//|             return;
+            return;
+//|         }
+        }
+//|
+//|         for (ipp_t ipp = 0; ipp < NUM_TR_AF_INET_TYPES; ++ipp)
+//|         {
+        { let mut ipp: ipp_t = 0; while (ipp as i32) < (NUM_TR_AF_INET_TYPES.0 as i32) {
+//|             auto const ipp_enum = static_cast<tr_address_type>(ipp);
+            let ipp_enum = tr_address_type(ipp);
+//|
+//|             // update the addr if our lookup is past its shelf date
+//|             if (auto& dns = addr_pending_dns_[ipp]; !dns && addr_expires_at_[ipp] <= now)
+//|             {
+            if self.addr_pending_dns_[ipp as usize].is_none() && self.addr_expires_at_[ipp as usize] <= now {
+//|                 addr_[ipp].reset();
+                self.addr_[ipp as usize] = None;
+//|                 dns = std::async(
+//|                     std::launch::async,
+//|                     [this, ipp_enum] { return mediator_.dns_lookup(ipp_enum, host_lookup, port.host(), log_name()); });
+                let this__p = shim::AssertSend(self as *mut Self);
+                self.addr_pending_dns_[ipp as usize] = Some(shim::async_launch(move || {
+                    let this__p = this__p;
+                    let p: *mut tau_tracker = this__p.0;
+                    // SAFETY: the tracker outlives the lookup, as upstream: its future is owned by the tracker and joined when dropped
+                    unsafe { (*(*p).mediator_).dns_lookup(ipp_enum, &*(*p).host_lookup, (*p).port.host(), (*p).log_name()) }
+                }));
+//|             }
+            }
+//|
+//|             auto& conn_at = connecting_at[ipp];
+            // [no-equivalent: local reference alias; its uses are self.connecting_at[ipp as usize]]
+//|             logtrace(
+//|                 log_name(),
+//|                 fmt::format(
+//|                     "{} connected {} ({} {}) -- connecting_at {}",
+//|                     tr_ip_protocol_to_sv(ipp_enum),
+//|                     is_connected(ipp_enum, now),
+//|                     connection_expiration_time[ipp],
+//|                     now,
+//|                     conn_at));
+            logtrace!(self.log_name(), bformat!("{} connected {} ({} {}) -- connecting_at {}", shim::B(tr_ip_protocol_to_sv(ipp_enum)), self.is_connected(ipp_enum, now), self.connection_expiration_time[ipp as usize], now, self.connecting_at[ipp as usize]));
+//|
+//|             // also need a valid connection ID...
+//|             if (auto const& addr = addr_[ipp]; addr && !is_connected(ipp_enum, now) && conn_at == 0)
+//|             {
+            if self.addr_[ipp as usize].is_some() && !self.is_connected(ipp_enum, now) && self.connecting_at[ipp as usize] == 0 {
+//|                 TR_ASSERT(addr->first.ss_family == tr_ip_protocol_to_af(ipp_enum));
+                TR_ASSERT!(self.addr_[ipp as usize].as_ref().unwrap().0.ss_family as i32 == tr_ip_protocol_to_af(ipp_enum));
+//|                 auto& conn_transc_id = connection_transaction_id[ipp];
+                // [no-equivalent: local reference alias; its uses are self.connection_transaction_id[ipp as usize]]
+//|
+//|                 conn_at = now;
+                self.connecting_at[ipp as usize] = now;
+//|                 conn_transc_id = tau_transaction_new();
+                self.connection_transaction_id[ipp as usize] = tau_transaction_new();
+//|                 logtrace(
+//|                     log_name(),
+//|                     fmt::format("Trying to connect {}. Transaction ID is {}", tr_ip_protocol_to_sv(ipp_enum), conn_transc_id));
+                logtrace!(self.log_name(), bformat!("Trying to connect {}. Transaction ID is {}", shim::B(tr_ip_protocol_to_sv(ipp_enum)), self.connection_transaction_id[ipp as usize]));
+//|
+//|                 auto buf = PayloadBuffer{};
+                let mut buf = PayloadBuffer::new();
+//|                 buf.add_uint64(0x41727101980LL);
+                buf.add_uint64(0x41727101980);
+//|                 buf.add_uint32(TAU_ACTION_CONNECT);
+                buf.add_uint32(TAU_ACTION_CONNECT.0 as u32);
+//|                 buf.add_uint32(conn_transc_id);
+                buf.add_uint32(self.connection_transaction_id[ipp as usize]);
+//|
+//|                 sendto(ipp_enum, std::data(buf), std::size(buf));
+                self.sendto(ipp_enum, buf.data(), buf.size());
+//|             }
+            }
+//|         }
+            ipp = ipp.wrapping_add(1);
+        } }
+//|
+//|         if (timeout_reqs)
+//|         {
+        if timeout_reqs {
+//|             timeout_requests(now);
+            self.timeout_requests(now);
+//|         }
+        }
+//|
+//|         maybe_send_requests(now);
+        self.maybe_send_requests(now);
+//|     }
+    } }
+//|
+//|     [[nodiscard]] constexpr bool is_idle() const noexcept
+//|     {
+impl tau_tracker {
+    pub fn is_idle(&self) -> bool {
+//|         return std::empty(announces) && std::empty(scrapes);
+        return self.announces.is_empty() && self.scrapes.is_empty();
+//|     }
+    } }
+//|
+//| private:
+// [no-equivalent: access specifier]
+//|     using Sockaddr = std::pair<sockaddr_storage, socklen_t>;
+type tau_tracker__Sockaddr = (libc::sockaddr_storage, libc::socklen_t);
+//|     using MaybeSockaddr = std::optional<Sockaddr>;
+type tau_tracker__MaybeSockaddr = Option<tau_tracker__Sockaddr>;
+//|
+//|     [[nodiscard]] constexpr bool is_connected(tr_address_type ip_protocol, time_t now) const noexcept
+//|     {
+impl tau_tracker {
+    fn is_connected(&self, ip_protocol: tr_address_type, now: i64) -> bool {
+//|         return connection_id[ip_protocol] != tau_connection_t{} && now < connection_expiration_time[ip_protocol];
+        return self.connection_id[ip_protocol.0 as usize] != 0 && now < self.connection_expiration_time[ip_protocol.0 as usize];
+//|     }
+    } }
+//|
+//|     [[nodiscard]] TR_CONSTEXPR20 bool has_addr() const noexcept
+//|     {
+impl tau_tracker {
+    fn has_addr(&self) -> bool {
+//|         return std::any_of(std::begin(addr_), std::end(addr_), [](auto const& o) { return !!o; });
+        return self.addr_.iter().any(|o| o.is_some());
+//|     }
+    } }
+//|
+//|     void fail_all(bool did_connect, bool did_timeout, std::string_view errmsg)
+//|     {
+impl tau_tracker {
+    fn fail_all(&mut self, did_connect: bool, did_timeout: bool, errmsg: &[u8]) {
+//|         for (auto& req : scrapes)
+//|         {
+        for req in self.scrapes.iter_mut() {
+//|             req.fail(did_connect, did_timeout, errmsg);
+            req.fail(did_connect, did_timeout, errmsg);
+//|         }
+        }
+//|
+//|         for (auto& req : announces)
+//|         {
+        for req in self.announces.iter_mut() {
+//|             req.fail(did_connect, did_timeout, errmsg);
+            req.fail(did_connect, did_timeout, errmsg);
+//|         }
+        }
+//|
+//|         scrapes.clear();
+        self.scrapes.clear();
+//|         announces.clear();
+        self.announces.clear();
+//|     }
+    } }
+//|
+//|     // ---
+//|
+//|     void timeout_requests(time_t now)
+//|     {
+impl tau_tracker {
+    fn timeout_requests(&mut self, now: i64) {
+//|         for (ipp_t ipp = 0; ipp < NUM_TR_AF_INET_TYPES; ++ipp)
+//|         {
+        { let mut ipp: ipp_t = 0; while (ipp as i32) < (NUM_TR_AF_INET_TYPES.0 as i32) {
+//|             if (auto const conn_at = connecting_at[ipp]; conn_at != 0 && conn_at + ConnectionRequestTtl < now)
+//|             {
+            { let conn_at = self.connecting_at[ipp as usize]; if conn_at != 0 && conn_at + tau_tracker::ConnectionRequestTtl < now {
+//|                 auto empty_buf = PayloadBuffer{};
+                let mut empty_buf = PayloadBuffer::new();
+//|                 on_connection_response(static_cast<tr_address_type>(ipp), TAU_ACTION_ERROR, empty_buf);
+                self.on_connection_response(tr_address_type(ipp), TAU_ACTION_ERROR, &mut empty_buf);
+//|             }
+            } }
+//|         }
+            ipp = ipp.wrapping_add(1);
+        } }
+//|
+//|         timeout_requests(announces, now, "announce"sv);
+        // [deviation: announcer_udp.051]
+        { let mut requests = std::mem::take(&mut self.announces); self.timeout_requests__2(&mut requests, now, b"announce"); requests.append(&mut self.announces); self.announces = requests; }
+//|         timeout_requests(scrapes, now, "scrape"sv);
+        // [deviation: announcer_udp.051]
+        { let mut requests = std::mem::take(&mut self.scrapes); self.timeout_requests__2(&mut requests, now, b"scrape"); requests.append(&mut self.scrapes); self.scrapes = requests; }
+//|     }
+    } }
+//|
+//|     template<typename T>
+//|     void timeout_requests(std::list<T>& requests, time_t now, std::string_view name)
+//|     {
+impl tau_tracker {
+    // [deviation: announcer_udp.050]
+    fn timeout_requests__2<T: tau_tracker__Request>(&mut self, requests: &mut std::collections::LinkedList<T>, now: i64, name: &[u8]) {
+//|         for (auto it = std::begin(requests); it != std::end(requests);)
+//|         {
+        for _ in 0..requests.len() {
+            let mut req = requests.pop_front().unwrap();
+//|             if (auto& req = *it; req.expires_at() <= now)
+//|             {
+            if req.expires_at() <= now {
+//|                 logtrace(log_name(), fmt::format("timeout {} req {}", name, fmt::ptr(&req)));
+                logtrace!(self.log_name(), bformat!("timeout {} req {:p}", shim::B(name), &req));
+//|                 req.fail(false, true, "");
+                req.fail(false, true, b"");
+//|                 it = requests.erase(it);
+                drop(req);
+//|             }
+//|             else
+//|             {
+            } else {
+//|                 ++it;
+                requests.push_back(req);
+//|             }
+            }
+//|         }
+        }
+//|     }
+    } }
+//|
+//|     // ---
+//|
+//|     void maybe_send_requests(time_t now)
+impl tau_tracker {
+    fn maybe_send_requests(&mut self, now: i64) {
+//|     {
+//|         if (!has_addr())
+//|         {
+        if !self.has_addr() {
+//|             return;
+            return;
+//|         }
+        }
+//|
+//|         maybe_send_requests(announces, now);
+        // [deviation: announcer_udp.051]
+        { let mut requests = std::mem::take(&mut self.announces); self.maybe_send_requests__2(&mut requests, now); requests.append(&mut self.announces); self.announces = requests; }
+//|         maybe_send_requests(scrapes, now);
+        // [deviation: announcer_udp.051]
+        { let mut requests = std::mem::take(&mut self.scrapes); self.maybe_send_requests__2(&mut requests, now); requests.append(&mut self.scrapes); self.scrapes = requests; }
+//|     }
+    } }
+//|
+//|     template<typename T>
+//|     void maybe_send_requests(std::list<T>& reqs, time_t now)
+//|     {
+impl tau_tracker {
+    // [deviation: announcer_udp.050]
+    fn maybe_send_requests__2<T: tau_tracker__Request>(&mut self, reqs: &mut std::collections::LinkedList<T>, now: i64) {
+//|         for (auto it = std::begin(reqs); it != std::end(reqs);)
+//|         {
+        for _ in 0..reqs.len() {
+//|             auto& req = *it;
+            let mut req = reqs.pop_front().unwrap();
+//|
+//|             if (req.sent_at != 0 || // it's already been sent; we're awaiting a response
+//|                 !maybe_send_request(req.ip_protocol, std::data(req.payload), std::size(req.payload), now))
+//|             {
+            if req.request_sent_at() != 0 || !self.maybe_send_request(req.request_ip_protocol(), req.request_payload().data(), req.request_payload().size(), now) {
+//|                 ++it;
+                reqs.push_back(req);
+//|                 continue;
+                continue;
+//|             }
+            }
+//|             logdbg(log_name(), fmt::format("sent req {}", fmt::ptr(&req)));
+            logdbg!(self.log_name(), bformat!("sent req {:p}", &req));
+//|             req.sent_at = now;
+            req.set_request_sent_at(now);
+//|
+//|             if (req.has_callback())
+//|             {
+            if req.has_callback() {
+//|                 ++it;
+                reqs.push_back(req);
+//|                 continue;
+                continue;
+//|             }
+            }
+//|
+//|             // no response needed, so we can remove it now
+//|             it = reqs.erase(it);
+            drop(req);
+//|         }
+        }
+//|     }
+    } }
+//|
+//|     bool maybe_send_request(tr_address_type ip_protocol, std::byte const* payload, size_t payload_len, time_t now)
+//|     {
+impl tau_tracker {
+    fn maybe_send_request(&mut self, ip_protocol: tr_address_type, payload: *const u8, payload_len: usize, now: i64) -> bool {
+//|         for (uint8_t ipp = 0; ipp < NUM_TR_AF_INET_TYPES; ++ipp)
+//|         {
+        { let mut ipp: u8 = 0; while (ipp as i32) < (NUM_TR_AF_INET_TYPES.0 as i32) {
+//|             auto const ipp_enum = static_cast<tr_address_type>(ipp);
+            let ipp_enum = tr_address_type(ipp);
+//|             if (addr_[ipp] && (ip_protocol == TR_AF_UNSPEC || ipp == ip_protocol) && is_connected(ipp_enum, now))
+//|             {
+            if self.addr_[ipp as usize].is_some() && (ip_protocol == TR_AF_UNSPEC || (ipp as i32) == (ip_protocol.0 as i32)) && self.is_connected(ipp_enum, now) {
+//|                 auto const conn_id = connection_id[ipp];
+                let conn_id = self.connection_id[ipp as usize];
+//|                 logdbg(log_name(), fmt::format("sending request w/connection id {}", conn_id));
+                logdbg!(self.log_name(), bformat!("sending request w/connection id {}", conn_id));
+//|
+//|                 auto buf = PayloadBuffer{};
+                let mut buf = PayloadBuffer::new();
+//|                 buf.add_uint64(conn_id);
+                buf.add_uint64(conn_id);
+//|                 buf.add(payload, payload_len);
+                buf.add(payload as *const c_void, payload_len);
+//|
+//|                 sendto(ipp_enum, std::data(buf), std::size(buf));
+                self.sendto(ipp_enum, buf.data(), buf.size());
+//|                 return true;
+                return true;
+//|             }
+            }
+//|         }
+            ipp = ipp.wrapping_add(1);
+        } }
+//|         return false;
+        return false;
+//|     }
+    } }
+//|
+//| public:
+// [no-equivalent: access specifier]
+//|     [[nodiscard]] constexpr std::string_view log_name() const noexcept
+//|     {
+impl tau_tracker {
+    pub fn log_name(&self) -> &[u8] {
+//|         return authority;
+        // SAFETY: authority points into a buffer that outlives the tracker, as upstream
+        return unsafe { &*self.authority };
+//|     }
+    } }
+//|
+//|     std::string_view const authority;
+// [no-equivalent: field; see struct tau_tracker below]
+//|     std::string_view const host;
+// [no-equivalent: field; see struct tau_tracker below]
+//|     std::string_view const host_lookup;
+// [no-equivalent: field; see struct tau_tracker below]
+//|     tr_port const port;
+// [no-equivalent: field; see struct tau_tracker below]
+//|
+//|     std::array<time_t, NUM_TR_AF_INET_TYPES> connecting_at = {};
+// [no-equivalent: field; see struct tau_tracker below]
+//|     std::array<time_t, NUM_TR_AF_INET_TYPES> connection_expiration_time = {};
+// [no-equivalent: field; see struct tau_tracker below]
+//|     std::array<tau_connection_t, NUM_TR_AF_INET_TYPES> connection_id = {};
+// [no-equivalent: field; see struct tau_tracker below]
+//|     std::array<tau_transaction_t, NUM_TR_AF_INET_TYPES> connection_transaction_id = {};
+// [no-equivalent: field; see struct tau_tracker below]
+//|
+//|     std::list<tau_announce_request> announces;
+// [no-equivalent: field; see struct tau_tracker below]
+//|     std::list<tau_scrape_request> scrapes;
+// [no-equivalent: field; see struct tau_tracker below]
+//|
+//| private:
+// [no-equivalent: access specifier]
+//|     Mediator& mediator_;
+// [no-equivalent: field; see struct tau_tracker below]
+//|
+//|     std::array<std::optional<std::future<std::optional<tr_socket_address>>>, NUM_TR_AF_INET_TYPES> addr_pending_dns_;
+// [no-equivalent: field; see struct tau_tracker below]
+//|
+//|     std::array<MaybeSockaddr, NUM_TR_AF_INET_TYPES> addr_ = {};
+// [no-equivalent: field; see struct tau_tracker below]
+//|     std::array<time_t, NUM_TR_AF_INET_TYPES> addr_expires_at_ = {};
+// [no-equivalent: field; see struct tau_tracker below]
+//|
+//|     static constexpr auto DnsRetryIntervalSecs = time_t{ 3600 };
+impl tau_tracker {
+    const DnsRetryIntervalSecs: i64 = 3600;
+}
+//|     static constexpr auto ConnectionRequestTtl = time_t{ 30 };
+impl tau_tracker {
+    const ConnectionRequestTtl: i64 = 30;
+}
+//| };
+#[repr(C)]
+struct tau_tracker {
+    pub authority: *const [u8],
+    pub host: *const [u8],
+    pub host_lookup: *const [u8],
+    pub port: tr_port,
+    pub connecting_at: [i64; NUM_TR_AF_INET_TYPES.0 as usize],
+    pub connection_expiration_time: [i64; NUM_TR_AF_INET_TYPES.0 as usize],
+    pub connection_id: [tau_connection_t; NUM_TR_AF_INET_TYPES.0 as usize],
+    pub connection_transaction_id: [tau_transaction_t; NUM_TR_AF_INET_TYPES.0 as usize],
+    pub announces: std::collections::LinkedList<tau_announce_request>,
+    pub scrapes: std::collections::LinkedList<tau_scrape_request>,
+    mediator_: *mut (dyn tr_announcer_udp__Mediator + 'static),
+    addr_pending_dns_: [Option<shim::AsyncFuture<Option<tr_socket_address>>>; NUM_TR_AF_INET_TYPES.0 as usize],
+    addr_: [tau_tracker__MaybeSockaddr; NUM_TR_AF_INET_TYPES.0 as usize],
+    addr_expires_at_: [i64; NUM_TR_AF_INET_TYPES.0 as usize],
+}
+
+// glue: the request types that tau_tracker's list walks accept (R4.6 generic constraint)
+trait tau_tracker__Request {
+    fn expires_at(&self) -> i64;
+    fn fail(&mut self, did_connect: bool, did_timeout: bool, errmsg: &[u8]);
+    fn has_callback(&self) -> bool;
+    fn request_ip_protocol(&self) -> tr_address_type;
+    fn request_sent_at(&self) -> i64;
+    fn set_request_sent_at(&mut self, now: i64);
+    fn request_payload(&self) -> &PayloadBuffer;
+}
+impl tau_tracker__Request for tau_announce_request {
+    fn expires_at(&self) -> i64 { tau_announce_request::expires_at(self) }
+    fn fail(&mut self, did_connect: bool, did_timeout: bool, errmsg: &[u8]) { tau_announce_request::fail(self, did_connect, did_timeout, errmsg) }
+    fn has_callback(&self) -> bool { tau_announce_request::has_callback(self) }
+    fn request_ip_protocol(&self) -> tr_address_type { self.ip_protocol }
+    fn request_sent_at(&self) -> i64 { self.sent_at }
+    fn set_request_sent_at(&mut self, now: i64) { self.sent_at = now; }
+    fn request_payload(&self) -> &PayloadBuffer { &self.payload }
+}
+impl tau_tracker__Request for tau_scrape_request {
+    fn expires_at(&self) -> i64 { tau_scrape_request::expires_at(self) }
+    fn fail(&mut self, did_connect: bool, did_timeout: bool, errmsg: &[u8]) { tau_scrape_request::fail(self, did_connect, did_timeout, errmsg) }
+    fn has_callback(&self) -> bool { tau_scrape_request::has_callback(self) }
+    fn request_ip_protocol(&self) -> tr_address_type { tau_scrape_request::ip_protocol }
+    fn request_sent_at(&self) -> i64 { self.sent_at }
+    fn set_request_sent_at(&mut self, now: i64) { self.sent_at = now; }
+    fn request_payload(&self) -> &PayloadBuffer { &self.payload }
+}
+//|
+//| // --- SESSION
+//|
