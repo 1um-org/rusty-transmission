@@ -48,5 +48,14 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 - **5b CLOSED** (D-109): LEDGER 2 rows set. Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2713/2702/0, stubs 3 files/363. 5c carries: D-108(b), D-108(c).
 - **Next: 5c** (torrent: parts torrent.h.01-04 then torrent.cc.01-07 per docs/phase2/w5-splits.md, DEV ids there; run the 4 header parts first (D-090), then the cc parts in two batches; TT5c: torrent-queue-test (181) + torrents-test lines 1-310 (one TT task, different agent; split note in LEDGER, D-105 A6); BF5c deletes stubs/torrent.rs (moves session items it needs into stubs/session.rs), applies the W4 carries (R4g-3 C4 torrent_announcer before tr_announcerAddBytes, D-097(i) tr_torrentPeersFree box slice, torrent `unique_lock` D-081 raw receiver) and D-108(b)/(c), checks the A6 caveat (no session-less torrent case reaches `session->`); expect 3-4 reviewers (4.2k lines) and RF on sonnet/low.)
 
+## Status for the successor COORD
+COORD1 (2026-11-15) handover after 5b: 5a and 5b closed (D-107, D-109); nothing in flight; tree clean. Read D-104..D-109 first, then this file's plan. Resume at **5c**. Briefs to adapt: docs/phase2/w5-notes/T5b-common.md (translator), docs/phase2/w5-reviews/R5b-common.md (reviewer); BF/RF/VR briefs follow the BF5b/RF5b-1/VR5b pattern (see their reports for scope). DEV locator check used by the COORD: `python3 -I <scratchpad>/tools/devcheck.py . <id prefixes…>` (scratchpad = /private/tmp/claude-501/-Users-amartins-Desktop-1um-rusty-transmission/96768dc3-05a5-40b3-a7a5-4a509df7d704/scratchpad; checks that each active DEV row's listed line / range start carries its `[deviation: id]` tag). Build lock: `<scratchpad>/cargo.lock` (D-104).
+
+## Lessons (W5)
+- haiku translator tasks of 380-470 upstream lines cost 290-340k tokens (T5b-1 at 470 lines: 337k); keep parts ≤ ~420 where a legal cut exists.
+- Parallel translation of independent-helper parts (resume) worked: the build-fix reconciled the few cross-part signatures cheaply.
+- Reviewers reliably find missing DEV rows for fmt→`bformat!` sites and stale DEV locators after build-fix; ask BF/RF workers to run a locator check before handing back.
+- Aliasing in torrent-member helpers (resume) needed sonnet/low (D-108(a)); plan RF on sonnet for torrent and session.
+
 ## Lessons carried from W4
 - haiku ~250-330k tokens per 350-450-line part; never bundle more. Run header/class-body parts first (D-090). Plan RF on sonnet/low for callback-heavy files (D-075(e)). Briefs: explicit `model`, foreground only, `timeout` on every test command, pathspec commits with the project trailer (D-096), report file required else full report in the reply, DEV id ranges per task, no sub-agent spawning by workers.
