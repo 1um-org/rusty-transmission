@@ -1483,3 +1483,68 @@ DEV remote.212 | crates/utils/src/remote.rs | 2865 | fmt | utils/remote.cc:(prin
 DEV remote.213 | crates/utils/src/remote.rs | 2897 | fmt | utils/remote.cc:(print_torrent_list) | fmt::print of the torrent-list header becomes bprint! (libraries.md 5.1).
 DEV remote.214 | crates/utils/src/remote.rs | 3030 | fmt | utils/remote.cc:(print_torrent_list) | fmt::print of the torrent row becomes bprint! over shim::B (libraries.md 5.1); {:c} error mark via shim::B(&[byte]).
 DEV remote.215 | crates/utils/src/remote.rs | 3059 | fmt | utils/remote.cc:(print_torrent_list) | fmt::print of the Sum line becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.250 | crates/utils/parts/remote.cc.06.rs.part | 79 | compile | utils/remote.cc:1698 | time(nullptr) becomes shim::time_now() (the time source tr_web's own Mediator uses).
+DEV remote.251 | crates/utils/parts/remote.cc.06.rs.part | 82 | replaced-library | utils/remote.cc:1699 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.252 | crates/utils/parts/remote.cc.06.rs.part | 85 | replaced-library | utils/remote.cc:1700 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.253 | crates/utils/parts/remote.cc.06.rs.part | 92 | replaced-library | utils/remote.cc:1704 | fmt::print becomes bprint! (libraries.md 5.1).
+DEV remote.254 | crates/utils/parts/remote.cc.06.rs.part | 99 | replaced-library | utils/remote.cc:1707 | fmt::print becomes bprint! (libraries.md 5.1).
+DEV remote.255 | crates/utils/parts/remote.cc.06.rs.part | 112 | replaced-library | utils/remote.cc:1715 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.256 | crates/utils/parts/remote.cc.06.rs.part | 120 | replaced-library | utils/remote.cc:1719 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.257 | crates/utils/parts/remote.cc.06.rs.part | 128 | replaced-library | utils/remote.cc:1723 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.258 | crates/utils/parts/remote.cc.06.rs.part | 138 | compile | utils/remote.cc:1729 | switch on TR_TRACKER_* constants becomes literal arms over the i64 value (show.100 form).
+DEV remote.259 | crates/utils/parts/remote.cc.06.rs.part | 142 | replaced-library | utils/remote.cc:1730 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.260 | crates/utils/parts/remote.cc.06.rs.part | 151 | replaced-library | utils/remote.cc:1734 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.261 | crates/utils/parts/remote.cc.06.rs.part | 160 | replaced-library | utils/remote.cc:1738 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.262 | crates/utils/parts/remote.cc.06.rs.part | 169 | replaced-library | utils/remote.cc:1742 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.263 | crates/utils/parts/remote.cc.06.rs.part | 192 | replaced-library | utils/remote.cc:1755 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.264 | crates/utils/parts/remote.cc.06.rs.part | 200 | replaced-library | utils/remote.cc:1759 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.265 | crates/utils/parts/remote.cc.06.rs.part | 208 | replaced-library | utils/remote.cc:1763 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.266 | crates/utils/parts/remote.cc.06.rs.part | 218 | compile | utils/remote.cc:1769 | switch on TR_TRACKER_* constants becomes literal arms over the i64 value (show.100 form).
+DEV remote.267 | crates/utils/parts/remote.cc.06.rs.part | 222 | replaced-library | utils/remote.cc:1770 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.268 | crates/utils/parts/remote.cc.06.rs.part | 231 | replaced-library | utils/remote.cc:1774 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.269 | crates/utils/parts/remote.cc.06.rs.part | 240 | replaced-library | utils/remote.cc:1778 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.270 | crates/utils/parts/remote.cc.06.rs.part | 293 | replaced-library | utils/remote.cc:1809 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.271 | crates/utils/parts/remote.cc.06.rs.part | 308 | replaced-library | utils/remote.cc:1817 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.272 | crates/utils/parts/remote.cc.06.rs.part | 315 | replaced-library | utils/remote.cc:1821 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.273 | crates/utils/parts/remote.cc.06.rs.part | 324 | replaced-library | utils/remote.cc:1826 | fmt::print becomes bprint! (libraries.md 5.1).
+DEV remote.274 | crates/utils/parts/remote.cc.06.rs.part | 333 | replaced-library | utils/remote.cc:1831 | fmt::print becomes bprint! (libraries.md 5.1).
+DEV remote.275 | crates/utils/parts/remote.cc.06.rs.part | 339 | replaced-library | utils/remote.cc:1834 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.276 | crates/utils/parts/remote.cc.06.rs.part | 343 | replaced-library | utils/remote.cc:1836 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.277 | crates/utils/parts/remote.cc.06.rs.part | 350 | replaced-library | utils/remote.cc:1840 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.278 | crates/utils/parts/remote.cc.06.rs.part | 359 | replaced-library | utils/remote.cc:1845 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.279 | crates/utils/parts/remote.cc.06.rs.part | 368 | replaced-library | utils/remote.cc:1850 | fmt::print becomes bprint! (libraries.md 5.1).
+DEV remote.280 | crates/utils/parts/remote.cc.06.rs.part | 377 | replaced-library | utils/remote.cc:1855 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.281 | crates/utils/parts/remote.cc.06.rs.part | 386 | replaced-library | utils/remote.cc:1860 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.282 | crates/utils/parts/remote.cc.06.rs.part | 395 | replaced-library | utils/remote.cc:1865 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.283 | crates/utils/parts/remote.cc.06.rs.part | 404 | replaced-library | utils/remote.cc:1870 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.284 | crates/utils/parts/remote.cc.06.rs.part | 413 | replaced-library | utils/remote.cc:1875 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.285 | crates/utils/parts/remote.cc.06.rs.part | 422 | replaced-library | utils/remote.cc:1880 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.286 | crates/utils/parts/remote.cc.06.rs.part | 431 | replaced-library | utils/remote.cc:1885 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.287 | crates/utils/parts/remote.cc.06.rs.part | 440 | replaced-library | utils/remote.cc:1890 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.288 | crates/utils/parts/remote.cc.06.rs.part | 484 | replaced-library | utils/remote.cc:1914 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.289 | crates/utils/parts/remote.cc.06.rs.part | 487 | replaced-library | utils/remote.cc:1915 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.290 | crates/utils/parts/remote.cc.06.rs.part | 490 | replaced-library | utils/remote.cc:1916 | fmt::print becomes bprint! (libraries.md 5.1).
+DEV remote.291 | crates/utils/parts/remote.cc.06.rs.part | 494 | replaced-library | utils/remote.cc:1918 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.292 | crates/utils/parts/remote.cc.06.rs.part | 498 | replaced-library | utils/remote.cc:1920 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.293 | crates/utils/parts/remote.cc.06.rs.part | 531 | replaced-library | utils/remote.cc:1939 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.294 | crates/utils/parts/remote.cc.06.rs.part | 572 | replaced-library | utils/remote.cc:1962 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.295 | crates/utils/parts/remote.cc.06.rs.part | 591 | replaced-library | utils/remote.cc:1972 | fmt::print becomes bprint! (libraries.md 5.1).
+DEV remote.296 | crates/utils/parts/remote.cc.06.rs.part | 605 | compile | utils/remote.cc:1979 | TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile).
+DEV remote.297 | crates/utils/parts/remote.cc.06.rs.part | 609 | replaced-library | utils/remote.cc:1981 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.298 | crates/utils/parts/remote.cc.06.rs.part | 615 | compile | utils/remote.cc:1984 | TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile).
+DEV remote.299 | crates/utils/parts/remote.cc.06.rs.part | 619 | replaced-library | utils/remote.cc:1986 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.1600 | crates/utils/parts/remote.cc.06.rs.part | 625 | compile | utils/remote.cc:1989 | TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile).
+DEV remote.1601 | crates/utils/parts/remote.cc.06.rs.part | 629 | replaced-library | utils/remote.cc:1991 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.1602 | crates/utils/parts/remote.cc.06.rs.part | 635 | compile | utils/remote.cc:1994 | TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile).
+DEV remote.1603 | crates/utils/parts/remote.cc.06.rs.part | 639 | replaced-library | utils/remote.cc:1996 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.1604 | crates/utils/parts/remote.cc.06.rs.part | 645 | compile | utils/remote.cc:1999 | TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile).
+DEV remote.1605 | crates/utils/parts/remote.cc.06.rs.part | 649 | replaced-library | utils/remote.cc:2001 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.1606 | crates/utils/parts/remote.cc.06.rs.part | 655 | compile | utils/remote.cc:2004 | TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile).
+DEV remote.1607 | crates/utils/parts/remote.cc.06.rs.part | 659 | replaced-library | utils/remote.cc:2006 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.1608 | crates/utils/parts/remote.cc.06.rs.part | 665 | compile | utils/remote.cc:2009 | TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile).
+DEV remote.1609 | crates/utils/parts/remote.cc.06.rs.part | 669 | replaced-library | utils/remote.cc:2011 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.1610 | crates/utils/parts/remote.cc.06.rs.part | 675 | replaced-library | utils/remote.cc:2014 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.1611 | crates/utils/parts/remote.cc.06.rs.part | 683 | replaced-library | utils/remote.cc:2018 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.1612 | crates/utils/parts/remote.cc.06.rs.part | 687 | replaced-library | utils/remote.cc:2020 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.1613 | crates/utils/parts/remote.cc.06.rs.part | 694 | replaced-library | utils/remote.cc:2024 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.1614 | crates/utils/parts/remote.cc.06.rs.part | 703 | replaced-library | utils/remote.cc:2029 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).

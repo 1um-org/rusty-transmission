@@ -1,0 +1,710 @@
+//| void print_trackers_impl(tr_variant::Vector const& tracker_stats)
+//| {
+fn print_trackers_impl(tracker_stats: &tr_variant__Vector) {
+//|     for (auto const& t_var : tracker_stats)
+//|     {
+    for t_var in tracker_stats.iter() {
+//|         auto* const t = t_var.get_if<tr_variant::Map>();
+        let t = t_var.get_if__2::<tr_variant__Map>();
+//|         if (t == nullptr)
+//|         {
+        let Some(t) = t else {
+//|             continue;
+            continue;
+//|         }
+        };
+//|
+//|         auto const announce_state = t->value_if<int64_t>(TR_KEY_announce_state);
+        let announce_state = t.value_if::<i64>(TR_KEY_announce_state);
+//|         auto const download_count = t->value_if<int64_t>(TR_KEY_download_count);
+        let download_count = t.value_if::<i64>(TR_KEY_download_count);
+//|         auto const has_announced = t->value_if<bool>(TR_KEY_has_announced);
+        let has_announced = t.value_if::<bool>(TR_KEY_has_announced);
+//|         auto const has_scraped = t->value_if<bool>(TR_KEY_has_scraped);
+        let has_scraped = t.value_if::<bool>(TR_KEY_has_scraped);
+//|         auto const host = t->value_if<std::string_view>(TR_KEY_host);
+        let host = t.value_if::<&[u8]>(TR_KEY_host);
+//|         auto const is_backup = t->value_if<bool>(TR_KEY_is_backup);
+        let is_backup = t.value_if::<bool>(TR_KEY_is_backup);
+//|         auto const last_announce_peer_count = t->value_if<int64_t>(TR_KEY_last_announce_peer_count);
+        let last_announce_peer_count = t.value_if::<i64>(TR_KEY_last_announce_peer_count);
+//|         auto const last_announce_result = t->value_if<std::string_view>(TR_KEY_last_announce_result);
+        let last_announce_result = t.value_if::<&[u8]>(TR_KEY_last_announce_result);
+//|         auto const last_announce_start_time = t->value_if<int64_t>(TR_KEY_last_announce_start_time);
+        let last_announce_start_time = t.value_if::<i64>(TR_KEY_last_announce_start_time);
+//|         auto const last_announce_time = t->value_if<int64_t>(TR_KEY_last_announce_time);
+        let last_announce_time = t.value_if::<i64>(TR_KEY_last_announce_time);
+//|         auto const last_scrape_result = t->value_if<std::string_view>(TR_KEY_last_scrape_result);
+        let last_scrape_result = t.value_if::<&[u8]>(TR_KEY_last_scrape_result);
+//|         auto const last_scrape_start_time = t->value_if<int64_t>(TR_KEY_last_scrape_start_time);
+        let last_scrape_start_time = t.value_if::<i64>(TR_KEY_last_scrape_start_time);
+//|         auto const last_scrape_succeeded = t->value_if<bool>(TR_KEY_last_scrape_succeeded);
+        let last_scrape_succeeded = t.value_if::<bool>(TR_KEY_last_scrape_succeeded);
+//|         auto const last_scrape_time = t->value_if<int64_t>(TR_KEY_last_scrape_time);
+        let last_scrape_time = t.value_if::<i64>(TR_KEY_last_scrape_time);
+//|         auto const last_scrape_timed_out = t->value_if<bool>(TR_KEY_last_scrape_timed_out);
+        let last_scrape_timed_out = t.value_if::<bool>(TR_KEY_last_scrape_timed_out);
+//|         auto const leecher_count = t->value_if<int64_t>(TR_KEY_leecher_count);
+        let leecher_count = t.value_if::<i64>(TR_KEY_leecher_count);
+//|         auto const next_announce_time = t->value_if<int64_t>(TR_KEY_next_announce_time);
+        let next_announce_time = t.value_if::<i64>(TR_KEY_next_announce_time);
+//|         auto const next_scrape_time = t->value_if<int64_t>(TR_KEY_next_scrape_time);
+        let next_scrape_time = t.value_if::<i64>(TR_KEY_next_scrape_time);
+//|         auto const scrape_state = t->value_if<int64_t>(TR_KEY_scrape_state);
+        let scrape_state = t.value_if::<i64>(TR_KEY_scrape_state);
+//|         auto const seeder_count = t->value_if<int64_t>(TR_KEY_seeder_count);
+        let seeder_count = t.value_if::<i64>(TR_KEY_seeder_count);
+//|         auto const tier = t->value_if<int64_t>(TR_KEY_tier);
+        let tier = t.value_if::<i64>(TR_KEY_tier);
+//|         auto const tracker_id = t->value_if<int64_t>(TR_KEY_id);
+        let tracker_id = t.value_if::<i64>(TR_KEY_id);
+//|         auto const last_announce_succeeded = t->value_if<bool>(TR_KEY_last_announce_succeeded);
+        let last_announce_succeeded = t.value_if::<bool>(TR_KEY_last_announce_succeeded);
+//|         auto const last_announce_timed_out = t->value_if<bool>(TR_KEY_last_announce_timed_out);
+        let last_announce_timed_out = t.value_if::<bool>(TR_KEY_last_announce_timed_out);
+//|
+//|         if (!download_count || !has_announced || !has_scraped || !host || !tracker_id || !is_backup || !announce_state ||
+//|             !scrape_state || !last_announce_peer_count || !last_announce_result || !last_announce_start_time ||
+//|             !last_announce_succeeded || !last_announce_time || !last_announce_timed_out || !last_scrape_result ||
+//|             !last_scrape_start_time || !last_scrape_succeeded || !last_scrape_time || !last_scrape_timed_out ||
+//|             !leecher_count || !next_announce_time || !next_scrape_time || !seeder_count || !tier)
+//|         {
+        let (Some(download_count), Some(has_announced), Some(has_scraped), Some(host), Some(tracker_id), Some(is_backup), Some(announce_state), Some(scrape_state), Some(last_announce_peer_count), Some(last_announce_result), Some(last_announce_start_time), Some(last_announce_succeeded), Some(last_announce_time), Some(last_announce_timed_out), Some(last_scrape_result), Some(last_scrape_start_time), Some(last_scrape_succeeded), Some(last_scrape_time), Some(last_scrape_timed_out), Some(leecher_count), Some(next_announce_time), Some(next_scrape_time), Some(seeder_count), Some(tier)) = (download_count, has_announced, has_scraped, host, tracker_id, is_backup, announce_state, scrape_state, last_announce_peer_count, last_announce_result, last_announce_start_time, last_announce_succeeded, last_announce_time, last_announce_timed_out, last_scrape_result, last_scrape_start_time, last_scrape_succeeded, last_scrape_time, last_scrape_timed_out, leecher_count, next_announce_time, next_scrape_time, seeder_count, tier) else {
+//|             continue;
+            continue;
+//|         }
+        };
+//|
+//|         time_t const now = time(nullptr);
+// [deviation: remote.250] time(nullptr) becomes shim::time_now() (the time source tr_web's own Mediator uses)
+        let now: i64 = shim::time_now();
+//|
+// [deviation: remote.251] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|         fmt::print("\n");
+        bprint!("\n");
+// [deviation: remote.252] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Tracker {:d}: {:s}\n", *tracker_id, *host);
+        bprint!("  Tracker {}: {}\n", tracker_id, shim::B(host));
+//|
+//|         if (*is_backup)
+//|         {
+        if is_backup {
+// [deviation: remote.253] fmt::print becomes bprint! (libraries.md 5.1)
+//|             fmt::print("  Backup on tier {:d}\n", *tier);
+            bprint!("  Backup on tier {}\n", tier);
+//|             continue;
+            continue;
+//|         }
+        }
+// [deviation: remote.254] fmt::print becomes bprint! (libraries.md 5.1)
+//|         fmt::print("  Active in tier {:d}\n", *tier);
+        bprint!("  Active in tier {}\n", tier);
+//|
+//|         if (*has_announced && *announce_state != TR_TRACKER_INACTIVE)
+//|         {
+        if has_announced && announce_state != TR_TRACKER_INACTIVE.0 as i64 {
+//|             auto const timestr = tr_strltime(now - *last_announce_time);
+            let timestr = tr_strltime(now - last_announce_time);
+//|
+//|             if (*last_announce_succeeded)
+//|             {
+            if last_announce_succeeded {
+// [deviation: remote.255] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|                 fmt::print("  Got a list of {:d} peers {:s} ago\n", *last_announce_peer_count, timestr);
+                bprint!("  Got a list of {} peers {} ago\n", last_announce_peer_count, shim::B(&timestr));
+//|             }
+            }
+//|             else if (*last_announce_timed_out)
+//|             {
+            else if last_announce_timed_out {
+// [deviation: remote.256] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("  Peer list request timed out; will retry\n");
+                bprint!("  Peer list request timed out; will retry\n");
+//|             }
+            }
+//|             else
+//|             {
+            else {
+// [deviation: remote.257] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|                 fmt::print("  Got an error '{:s}' {:s} ago\n", *last_announce_result, timestr);
+                bprint!("  Got an error '{}' {} ago\n", shim::B(last_announce_result), shim::B(&timestr));
+//|             }
+            }
+//|         }
+        }
+//|
+//|         switch (*announce_state)
+//|         {
+// [deviation: remote.258] switch on TR_TRACKER_* constants becomes literal arms over the i64 value (show.100 form)
+        match announce_state {
+//|         case TR_TRACKER_INACTIVE:
+            0 /* TR_TRACKER_INACTIVE */ => {
+// [deviation: remote.259] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|             fmt::print("  No updates scheduled\n");
+                bprint!("  No updates scheduled\n");
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case TR_TRACKER_WAITING:
+            1 /* TR_TRACKER_WAITING */ => {
+// [deviation: remote.260] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Asking for more peers in {:s}\n", tr_strltime(*next_announce_time - now));
+                bprint!("  Asking for more peers in {}\n", shim::B(&tr_strltime(next_announce_time - now)));
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case TR_TRACKER_QUEUED:
+            2 /* TR_TRACKER_QUEUED */ => {
+// [deviation: remote.261] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|             fmt::print("  Queued to ask for more peers\n");
+                bprint!("  Queued to ask for more peers\n");
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case TR_TRACKER_ACTIVE:
+            3 /* TR_TRACKER_ACTIVE */ => {
+// [deviation: remote.262] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Asking for more peers now... {:s}\n", tr_strltime(now - *last_announce_start_time));
+                bprint!("  Asking for more peers now... {}\n", shim::B(&tr_strltime(now - last_announce_start_time)));
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         default:
+//|             break;
+            _ => {}
+// [no-equivalent: trailing break; the match arm ends the case]
+//|         }
+        }
+//|
+//|         if (*has_scraped)
+//|         {
+        if has_scraped {
+//|             auto const timestr = tr_strltime(now - *last_scrape_time);
+            let timestr = tr_strltime(now - last_scrape_time);
+//|
+//|             if (*last_scrape_succeeded)
+//|             {
+            if last_scrape_succeeded {
+// [deviation: remote.263] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|                 fmt::print("  Tracker had {:d} seeders and {:d} leechers {:s} ago\n", *seeder_count, *leecher_count, timestr);
+                bprint!("  Tracker had {} seeders and {} leechers {} ago\n", seeder_count, leecher_count, shim::B(&timestr));
+//|             }
+            }
+//|             else if (*last_scrape_timed_out)
+//|             {
+            else if last_scrape_timed_out {
+// [deviation: remote.264] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("  Tracker scrape timed out; will retry\n");
+                bprint!("  Tracker scrape timed out; will retry\n");
+//|             }
+            }
+//|             else
+//|             {
+            else {
+// [deviation: remote.265] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|                 fmt::print("  Got a scrape error '{:s}' {:s} ago\n", *last_scrape_result, timestr);
+                bprint!("  Got a scrape error '{}' {} ago\n", shim::B(last_scrape_result), shim::B(&timestr));
+//|             }
+            }
+//|         }
+        }
+//|
+//|         switch (*scrape_state)
+//|         {
+// [deviation: remote.266] switch on TR_TRACKER_* constants becomes literal arms over the i64 value (show.100 form)
+        match scrape_state {
+//|         case TR_TRACKER_WAITING:
+            1 /* TR_TRACKER_WAITING */ => {
+// [deviation: remote.267] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Asking for peer counts in {:s}\n", tr_strltime(*next_scrape_time - now));
+                bprint!("  Asking for peer counts in {}\n", shim::B(&tr_strltime(next_scrape_time - now)));
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case TR_TRACKER_QUEUED:
+            2 /* TR_TRACKER_QUEUED */ => {
+// [deviation: remote.268] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|             fmt::print("  Queued to ask for peer counts\n");
+                bprint!("  Queued to ask for peer counts\n");
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case TR_TRACKER_ACTIVE:
+            3 /* TR_TRACKER_ACTIVE */ => {
+// [deviation: remote.269] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Asking for peer counts now... {:s}\n", tr_strltime(now - *last_scrape_start_time));
+                bprint!("  Asking for peer counts now... {}\n", shim::B(&tr_strltime(now - last_scrape_start_time)));
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         default: // TR_TRACKER_INACTIVE
+//|             break;
+            _ => {}
+// [no-equivalent: trailing break; the match arm ends the case]
+//|         }
+        }
+//|     }
+    }
+//| }
+}
+//|
+//| void print_trackers(tr_variant::Map const& result)
+//| {
+fn print_trackers(result: &tr_variant__Map) {
+//|     auto const* const torrents = result.find_if<tr_variant::Vector>(TR_KEY_torrents);
+    let torrents = result.find_if__2::<tr_variant__Vector>(TR_KEY_torrents);
+//|     if (torrents == nullptr)
+//|     {
+    let Some(torrents) = torrents else {
+//|         return;
+        return;
+//|     }
+    };
+//|
+//|     for (auto it = std::cbegin(*torrents), end = std::cend(*torrents); it != end; ++it)
+//|     {
+    for (idx, it) in torrents.iter().enumerate() {
+//|         auto const* const t = it->get_if<tr_variant::Map>();
+        let t = it.get_if__2::<tr_variant__Map>();
+//|         if (t == nullptr)
+//|         {
+        let Some(t) = t else {
+//|             continue;
+            continue;
+//|         }
+        };
+//|
+//|         if (auto const* const tracker_stats = t->find_if<tr_variant::Vector>(TR_KEY_tracker_stats))
+//|         {
+        if let Some(tracker_stats) = t.find_if__2::<tr_variant__Vector>(TR_KEY_tracker_stats) {
+//|             print_trackers_impl(*tracker_stats);
+            print_trackers_impl(tracker_stats);
+//|
+//|             if (it < std::prev(end))
+//|             {
+            if idx + 1 < torrents.len() {
+// [deviation: remote.270] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("\n");
+                bprint!("\n");
+//|             }
+            }
+//|         }
+        }
+//|     }
+    }
+//| }
+}
+//|
+//| void print_session(tr_variant::Map const& result)
+//| {
+fn print_session(result: &tr_variant__Map) {
+// [deviation: remote.271] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|     fmt::print("VERSION\n");
+    bprint!("VERSION\n");
+//|
+//|     if (auto sv = result.value_if<std::string_view>(TR_KEY_version))
+//|     {
+    if let Some(sv) = result.value_if::<&[u8]>(TR_KEY_version) {
+// [deviation: remote.272] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Daemon version: {:s}\n", *sv);
+        bprint!("  Daemon version: {}\n", shim::B(sv));
+//|     }
+    }
+//|
+//|     if (auto i = result.value_if<int64_t>(TR_KEY_rpc_version))
+//|     {
+    if let Some(i) = result.value_if::<i64>(TR_KEY_rpc_version) {
+// [deviation: remote.273] fmt::print becomes bprint! (libraries.md 5.1)
+//|         fmt::print("  RPC version: {:d}\n", *i);
+        bprint!("  RPC version: {}\n", i);
+//|     }
+    }
+//|
+//|     if (auto i = result.value_if<int64_t>(TR_KEY_rpc_version_minimum))
+//|     {
+    if let Some(i) = result.value_if::<i64>(TR_KEY_rpc_version_minimum) {
+// [deviation: remote.274] fmt::print becomes bprint! (libraries.md 5.1)
+//|         fmt::print("  RPC minimum version: {:d}\n", *i);
+        bprint!("  RPC minimum version: {}\n", i);
+//|     }
+    }
+//|
+// [deviation: remote.275] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|     fmt::print("\n");
+    bprint!("\n");
+//|
+// [deviation: remote.276] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|     fmt::print("CONFIG\n");
+    bprint!("CONFIG\n");
+//|
+//|     if (auto sv = result.value_if<std::string_view>(TR_KEY_config_dir))
+//|     {
+    if let Some(sv) = result.value_if::<&[u8]>(TR_KEY_config_dir) {
+// [deviation: remote.277] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Configuration directory: {:s}\n", *sv);
+        bprint!("  Configuration directory: {}\n", shim::B(sv));
+//|     }
+    }
+//|
+//|     if (auto sv = result.value_if<std::string_view>(TR_KEY_download_dir))
+//|     {
+    if let Some(sv) = result.value_if::<&[u8]>(TR_KEY_download_dir) {
+// [deviation: remote.278] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Download directory: {:s}\n", *sv);
+        bprint!("  Download directory: {}\n", shim::B(sv));
+//|     }
+    }
+//|
+//|     if (auto i = result.value_if<int64_t>(TR_KEY_peer_port))
+//|     {
+    if let Some(i) = result.value_if::<i64>(TR_KEY_peer_port) {
+// [deviation: remote.279] fmt::print becomes bprint! (libraries.md 5.1)
+//|         fmt::print("  Listen port: {:d}\n", *i);
+        bprint!("  Listen port: {}\n", i);
+//|     }
+    }
+//|
+//|     if (auto b = result.value_if<bool>(TR_KEY_port_forwarding_enabled))
+//|     {
+    if let Some(b) = result.value_if::<bool>(TR_KEY_port_forwarding_enabled) {
+// [deviation: remote.280] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Port forwarding enabled: {:s}\n", *b ? "Yes" : "No");
+        bprint!("  Port forwarding enabled: {}\n", shim::B(if b { &b"Yes"[..] } else { &b"No"[..] }));
+//|     }
+    }
+//|
+//|     if (auto b = result.value_if<bool>(TR_KEY_utp_enabled))
+//|     {
+    if let Some(b) = result.value_if::<bool>(TR_KEY_utp_enabled) {
+// [deviation: remote.281] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  µTP enabled: {:s}\n", *b ? "Yes" : "No");
+        bprint!("  µTP enabled: {}\n", shim::B(if b { &b"Yes"[..] } else { &b"No"[..] }));
+//|     }
+    }
+//|
+//|     if (auto b = result.value_if<bool>(TR_KEY_dht_enabled))
+//|     {
+    if let Some(b) = result.value_if::<bool>(TR_KEY_dht_enabled) {
+// [deviation: remote.282] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Distributed hash table enabled: {:s}\n", *b ? "Yes" : "No");
+        bprint!("  Distributed hash table enabled: {}\n", shim::B(if b { &b"Yes"[..] } else { &b"No"[..] }));
+//|     }
+    }
+//|
+//|     if (auto b = result.value_if<bool>(TR_KEY_lpd_enabled))
+//|     {
+    if let Some(b) = result.value_if::<bool>(TR_KEY_lpd_enabled) {
+// [deviation: remote.283] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Local peer discovery enabled: {:s}\n", *b ? "Yes" : "No");
+        bprint!("  Local peer discovery enabled: {}\n", shim::B(if b { &b"Yes"[..] } else { &b"No"[..] }));
+//|     }
+    }
+//|
+//|     if (auto b = result.value_if<bool>(TR_KEY_pex_enabled))
+//|     {
+    if let Some(b) = result.value_if::<bool>(TR_KEY_pex_enabled) {
+// [deviation: remote.284] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Peer exchange allowed: {:s}\n", *b ? "Yes" : "No");
+        bprint!("  Peer exchange allowed: {}\n", shim::B(if b { &b"Yes"[..] } else { &b"No"[..] }));
+//|     }
+    }
+//|
+//|     if (auto sv = result.value_if<std::string_view>(TR_KEY_encryption))
+//|     {
+    if let Some(sv) = result.value_if::<&[u8]>(TR_KEY_encryption) {
+// [deviation: remote.285] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Encryption: {:s}\n", *sv);
+        bprint!("  Encryption: {}\n", shim::B(sv));
+//|     }
+    }
+//|
+//|     if (auto i = result.value_if<int64_t>(TR_KEY_cache_size_mib))
+//|     {
+    if let Some(i) = result.value_if::<i64>(TR_KEY_cache_size_mib) {
+// [deviation: remote.286] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Maximum memory cache size: {:s}\n", Memory{ *i, Memory::Units::MBytes }.to_string());
+        bprint!("  Maximum memory cache size: {}\n", shim::B(&Memory::new__3(i, MemoryUnits::MBytes).to_string__2()));
+//|     }
+    }
+//|
+//|     if (auto b = result.value_if<bool>(TR_KEY_sequential_download))
+//|     {
+    if let Some(b) = result.value_if::<bool>(TR_KEY_sequential_download) {
+// [deviation: remote.287] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Sequential download: {:s}\n", *b ? "Yes" : "No");
+        bprint!("  Sequential download: {}\n", shim::B(if b { &b"Yes"[..] } else { &b"No"[..] }));
+//|     }
+    }
+//|
+//|     auto const alt_enabled = result.value_if<bool>(TR_KEY_alt_speed_enabled);
+    let alt_enabled = result.value_if::<bool>(TR_KEY_alt_speed_enabled);
+//|     auto const alt_time_enabled = result.value_if<bool>(TR_KEY_alt_speed_time_enabled);
+    let alt_time_enabled = result.value_if::<bool>(TR_KEY_alt_speed_time_enabled);
+//|     auto const up_enabled = result.value_if<bool>(TR_KEY_speed_limit_up_enabled);
+    let up_enabled = result.value_if::<bool>(TR_KEY_speed_limit_up_enabled);
+//|     auto const down_enabled = result.value_if<bool>(TR_KEY_speed_limit_down_enabled);
+    let down_enabled = result.value_if::<bool>(TR_KEY_speed_limit_down_enabled);
+//|     auto const speed_ratio_limited = result.value_if<bool>(TR_KEY_seed_ratio_limited);
+    let speed_ratio_limited = result.value_if::<bool>(TR_KEY_seed_ratio_limited);
+//|     auto const idle_seeding_limited = result.value_if<bool>(TR_KEY_idle_seeding_limit_enabled);
+    let idle_seeding_limited = result.value_if::<bool>(TR_KEY_idle_seeding_limit_enabled);
+//|     auto const alt_down = result.value_if<int64_t>(TR_KEY_alt_speed_down);
+    let alt_down = result.value_if::<i64>(TR_KEY_alt_speed_down);
+//|     auto const alt_up = result.value_if<int64_t>(TR_KEY_alt_speed_up);
+    let alt_up = result.value_if::<i64>(TR_KEY_alt_speed_up);
+//|     auto const alt_begin = result.value_if<int64_t>(TR_KEY_alt_speed_time_begin);
+    let alt_begin = result.value_if::<i64>(TR_KEY_alt_speed_time_begin);
+//|     auto const alt_end = result.value_if<int64_t>(TR_KEY_alt_speed_time_end);
+    let alt_end = result.value_if::<i64>(TR_KEY_alt_speed_time_end);
+//|     auto const alt_day = result.value_if<int64_t>(TR_KEY_alt_speed_time_day);
+    let alt_day = result.value_if::<i64>(TR_KEY_alt_speed_time_day);
+//|     auto const up_limit = result.value_if<int64_t>(TR_KEY_speed_limit_up);
+    let up_limit = result.value_if::<i64>(TR_KEY_speed_limit_up);
+//|     auto const down_limit = result.value_if<int64_t>(TR_KEY_speed_limit_down);
+    let down_limit = result.value_if::<i64>(TR_KEY_speed_limit_down);
+//|     auto const peer_limit = result.value_if<int64_t>(TR_KEY_peer_limit_global);
+    let peer_limit = result.value_if::<i64>(TR_KEY_peer_limit_global);
+//|     auto const idle_seeding_limit = result.value_if<int64_t>(TR_KEY_idle_seeding_limit);
+    let idle_seeding_limit = result.value_if::<i64>(TR_KEY_idle_seeding_limit);
+//|     auto const seed_ratio_limit = result.value_if<double>(TR_KEY_seed_ratio_limit);
+    let seed_ratio_limit = result.value_if::<f64>(TR_KEY_seed_ratio_limit);
+//|
+//|     if (alt_down && alt_enabled && alt_begin && alt_time_enabled && alt_end && alt_day && alt_up && peer_limit && down_limit &&
+//|         down_enabled && up_limit && up_enabled && seed_ratio_limit && speed_ratio_limited && idle_seeding_limited &&
+//|         idle_seeding_limit)
+//|     {
+    if let (Some(alt_down), Some(alt_enabled), Some(alt_begin), Some(alt_time_enabled), Some(alt_end), Some(alt_day), Some(alt_up), Some(peer_limit), Some(down_limit), Some(down_enabled), Some(up_limit), Some(up_enabled), Some(seed_ratio_limit), Some(speed_ratio_limited), Some(idle_seeding_limited), Some(idle_seeding_limit)) = (alt_down, alt_enabled, alt_begin, alt_time_enabled, alt_end, alt_day, alt_up, peer_limit, down_limit, down_enabled, up_limit, up_enabled, seed_ratio_limit, speed_ratio_limited, idle_seeding_limited, idle_seeding_limit) {
+// [deviation: remote.288] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|         fmt::print("\n");
+        bprint!("\n");
+// [deviation: remote.289] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|         fmt::print("LIMITS\n");
+        bprint!("LIMITS\n");
+// [deviation: remote.290] fmt::print becomes bprint! (libraries.md 5.1)
+//|         fmt::print("  Peer limit: {:d}\n", *peer_limit);
+        bprint!("  Peer limit: {}\n", peer_limit);
+//|
+// [deviation: remote.291] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Default seed ratio limit: {:s}\n", *speed_ratio_limited ? strlratio2(*seed_ratio_limit) : "Unlimited");
+        bprint!("  Default seed ratio limit: {}\n", shim::B(&if speed_ratio_limited { strlratio2(seed_ratio_limit) } else { b"Unlimited".to_vec() }));
+//|
+// [deviation: remote.292] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print(
+//|             "  Default idle seeding time limit: {:s}\n",
+//|             *idle_seeding_limited ? std::to_string(*idle_seeding_limit) + " minutes" : "Unlimited");
+        bprint!(
+            "  Default idle seeding time limit: {}\n",
+            shim::B(&if idle_seeding_limited { [idle_seeding_limit.to_string().into_bytes(), b" minutes".to_vec()].concat() } else { b"Unlimited".to_vec() }));
+//|
+//|         std::string effective_up_limit;
+        let effective_up_limit: Vec<u8>;
+//|
+//|         if (*alt_enabled)
+//|         {
+        if alt_enabled {
+//|             effective_up_limit = Speed{ *alt_up, Speed::Units::KByps }.to_string();
+            effective_up_limit = Speed::new__3(alt_up, SpeedUnits::KByps).to_string__2();
+//|         }
+        }
+//|         else if (*up_enabled)
+//|         {
+        else if up_enabled {
+//|             effective_up_limit = Speed{ *up_limit, Speed::Units::KByps }.to_string();
+            effective_up_limit = Speed::new__3(up_limit, SpeedUnits::KByps).to_string__2();
+//|         }
+        }
+//|         else
+//|         {
+        else {
+//|             effective_up_limit = "Unlimited"s;
+            effective_up_limit = b"Unlimited".to_vec();
+//|         }
+        }
+//|
+// [deviation: remote.293] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print(
+//|             "  Upload speed limit: {:s} ({:s} limit: {:s}; {:s} turtle limit: {:s})\n",
+//|             effective_up_limit,
+//|             *up_enabled ? "Enabled" : "Disabled",
+//|             Speed{ *up_limit, Speed::Units::KByps }.to_string(),
+//|             *alt_enabled ? "Enabled" : "Disabled",
+//|             Speed{ *alt_up, Speed::Units::KByps }.to_string());
+        bprint!(
+            "  Upload speed limit: {} ({} limit: {}; {} turtle limit: {})\n",
+            shim::B(&effective_up_limit),
+            shim::B(if up_enabled { &b"Enabled"[..] } else { &b"Disabled"[..] }),
+            shim::B(&Speed::new__3(up_limit, SpeedUnits::KByps).to_string__2()),
+            shim::B(if alt_enabled { &b"Enabled"[..] } else { &b"Disabled"[..] }),
+            shim::B(&Speed::new__3(alt_up, SpeedUnits::KByps).to_string__2()));
+//|
+//|         std::string effective_down_limit;
+        let effective_down_limit: Vec<u8>;
+//|
+//|         if (*alt_enabled)
+//|         {
+        if alt_enabled {
+//|             effective_down_limit = Speed{ *alt_down, Speed::Units::KByps }.to_string();
+            effective_down_limit = Speed::new__3(alt_down, SpeedUnits::KByps).to_string__2();
+//|         }
+        }
+//|         else if (*down_enabled)
+//|         {
+        else if down_enabled {
+//|             effective_down_limit = Speed{ *down_limit, Speed::Units::KByps }.to_string();
+            effective_down_limit = Speed::new__3(down_limit, SpeedUnits::KByps).to_string__2();
+//|         }
+        }
+//|         else
+//|         {
+        else {
+//|             effective_down_limit = "Unlimited"s;
+            effective_down_limit = b"Unlimited".to_vec();
+//|         }
+        }
+//|
+// [deviation: remote.294] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print(
+//|             "  Download speed limit: {:s} ({:s} limit: {:s}; {:s} turtle limit: {:s})\n",
+//|             effective_down_limit,
+//|             *down_enabled ? "Enabled" : "Disabled",
+//|             Speed{ *down_limit, Speed::Units::KByps }.to_string(),
+//|             *alt_enabled ? "Enabled" : "Disabled",
+//|             Speed{ *alt_down, Speed::Units::KByps }.to_string());
+        bprint!(
+            "  Download speed limit: {} ({} limit: {}; {} turtle limit: {})\n",
+            shim::B(&effective_down_limit),
+            shim::B(if down_enabled { &b"Enabled"[..] } else { &b"Disabled"[..] }),
+            shim::B(&Speed::new__3(down_limit, SpeedUnits::KByps).to_string__2()),
+            shim::B(if alt_enabled { &b"Enabled"[..] } else { &b"Disabled"[..] }),
+            shim::B(&Speed::new__3(alt_down, SpeedUnits::KByps).to_string__2()));
+//|
+//|         if (*alt_time_enabled)
+//|         {
+        if alt_time_enabled {
+// [deviation: remote.295] fmt::print becomes bprint! (libraries.md 5.1)
+//|             fmt::print(
+//|                 "  Turtle schedule: {:02d}:{:02d} - {:02d}:{:02d}  ",
+//|                 *alt_begin / 60,
+//|                 *alt_begin % 60,
+//|                 *alt_end / 60,
+//|                 *alt_end % 60);
+            bprint!(
+                "  Turtle schedule: {:02}:{:02} - {:02}:{:02}  ",
+                alt_begin / 60,
+                alt_begin % 60,
+                alt_end / 60,
+                alt_end % 60);
+//|
+// [deviation: remote.296] TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile)
+//|             if ((*alt_day & TR_SCHED_SUN) != 0)
+//|             {
+            if (alt_day & TR_SCHED_SUN.0 as i64) != 0 {
+// [deviation: remote.297] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("Sun ");
+                bprint!("Sun ");
+//|             }
+            }
+//|
+// [deviation: remote.298] TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile)
+//|             if ((*alt_day & TR_SCHED_MON) != 0)
+//|             {
+            if (alt_day & TR_SCHED_MON.0 as i64) != 0 {
+// [deviation: remote.299] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("Mon ");
+                bprint!("Mon ");
+//|             }
+            }
+//|
+// [deviation: remote.1600] TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile)
+//|             if ((*alt_day & TR_SCHED_TUES) != 0)
+//|             {
+            if (alt_day & TR_SCHED_TUES.0 as i64) != 0 {
+// [deviation: remote.1601] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("Tue ");
+                bprint!("Tue ");
+//|             }
+            }
+//|
+// [deviation: remote.1602] TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile)
+//|             if ((*alt_day & TR_SCHED_WED) != 0)
+//|             {
+            if (alt_day & TR_SCHED_WED.0 as i64) != 0 {
+// [deviation: remote.1603] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("Wed ");
+                bprint!("Wed ");
+//|             }
+            }
+//|
+// [deviation: remote.1604] TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile)
+//|             if ((*alt_day & TR_SCHED_THURS) != 0)
+//|             {
+            if (alt_day & TR_SCHED_THURS.0 as i64) != 0 {
+// [deviation: remote.1605] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("Thu ");
+                bprint!("Thu ");
+//|             }
+            }
+//|
+// [deviation: remote.1606] TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile)
+//|             if ((*alt_day & TR_SCHED_FRI) != 0)
+//|             {
+            if (alt_day & TR_SCHED_FRI.0 as i64) != 0 {
+// [deviation: remote.1607] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("Fri ");
+                bprint!("Fri ");
+//|             }
+            }
+//|
+// [deviation: remote.1608] TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile)
+//|             if ((*alt_day & TR_SCHED_SAT) != 0)
+//|             {
+            if (alt_day & TR_SCHED_SAT.0 as i64) != 0 {
+// [deviation: remote.1609] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("Sat ");
+                bprint!("Sat ");
+//|             }
+            }
+//|
+// [deviation: remote.1610] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|             fmt::print("\n");
+            bprint!("\n");
+//|         }
+        }
+//|     }
+    }
+//|
+// [deviation: remote.1611] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|     fmt::print("\n");
+    bprint!("\n");
+//|
+// [deviation: remote.1612] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|     fmt::print("MISC\n");
+    bprint!("MISC\n");
+//|
+//|     if (auto b = result.value_if<bool>(TR_KEY_start_added_torrents))
+//|     {
+    if let Some(b) = result.value_if::<bool>(TR_KEY_start_added_torrents) {
+// [deviation: remote.1613] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Autostart added torrents: {:s}\n", *b ? "Yes" : "No");
+        bprint!("  Autostart added torrents: {}\n", shim::B(if b { &b"Yes"[..] } else { &b"No"[..] }));
+//|     }
+    }
+//|
+//|     if (auto b = result.value_if<bool>(TR_KEY_trash_original_torrent_files))
+//|     {
+    if let Some(b) = result.value_if::<bool>(TR_KEY_trash_original_torrent_files) {
+// [deviation: remote.1614] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Delete automatically added torrents: {:s}\n", *b ? "Yes" : "No");
+        bprint!("  Delete automatically added torrents: {}\n", shim::B(if b { &b"Yes"[..] } else { &b"No"[..] }));
+//|     }
+    }
+//| }
+}
+//|
