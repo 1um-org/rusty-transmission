@@ -1042,7 +1042,7 @@ impl SessionTest {
         if !self.session_.is_null() {
 //|             tr_sessionClose(session_, DeadlineSecs);
             // SAFETY: session_ is the live session created in SetUp().
-            tr_sessionClose(Some(unsafe { &mut *self.session_ }), DeadlineSecs);
+            tr_sessionClose(self.session_, DeadlineSecs);
 //|             session_ = nullptr;
             self.session_ = std::ptr::null_mut();
 //|         }

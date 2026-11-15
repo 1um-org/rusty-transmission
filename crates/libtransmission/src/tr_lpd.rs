@@ -67,10 +67,11 @@ use crate::net::*;
 #[derive(Clone, Copy, Debug)]
 pub struct tr_lpd__Mediator__TorrentInfo {
     // [gap: stored string_view]
-    info_hash_str: *const [u8],
-    activity: tr_torrent_activity,
-    allows_lpd: bool,
-    announce_after: i64,
+    // [deviation: tr_lpd.018]
+    pub info_hash_str: *const [u8],
+    pub activity: tr_torrent_activity,
+    pub allows_lpd: bool,
+    pub announce_after: i64,
 }
 //|
 //|         virtual ~Mediator() = default;

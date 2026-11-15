@@ -2330,7 +2330,7 @@ tier.manualAnnounceAllowedAt = now + tier.announceMinIntervalSec;
 if response.external_ip.is_some() {
 //|         session->set_global_address(*response.external_ip);
 // SAFETY: this is the live announcer and its session is live, as upstream requires; set_global_address can re-enter the announcer, so no reference to it or to the tier is live across it
-unsafe { (*(*this).session).set_global_address(&response.external_ip.unwrap()) };
+unsafe { tr_session::set_global_address((*this).session, &response.external_ip.unwrap()) };
 // SAFETY: tier_raw is still the live tier; the earlier reference is not used again
 tier = unsafe { &mut *tier_raw };
 //|     }

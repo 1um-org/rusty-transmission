@@ -575,7 +575,8 @@ let do_make_request = |protocol_name: &[u8], opt: tr_web__FetchOptions| {
         tr_logAddTrace!(bformat!("Sending {} announce to libcurl: '{}'", B(protocol_name), B(&opt.url)), &request.log_name);
 //|         session->fetch(std::move(opt));
         // SAFETY: session outlives this call, as upstream requires
-        unsafe { (*session).fetch(opt) };
+        // [deviation: announcer_http.501]
+        unsafe { (*(session as *mut tr_session)).fetch(opt) };
 //|     };
 };
 //|
@@ -1152,7 +1153,8 @@ pub fn tr_tracker_http_scrape(session: *const tr_session, request: &tr_scrape_re
     options.rcvbuf = Some(4096);
 //|     session->fetch(std::move(options));
     // SAFETY: session outlives this call, as upstream requires
-    unsafe { (*session).fetch(options) };
+    // [deviation: announcer_http.501]
+    unsafe { (*(session as *mut tr_session)).fetch(options) };
 //| }
 }
 //|

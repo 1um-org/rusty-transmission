@@ -316,6 +316,11 @@ pub mod session_thread;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod session;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod stats;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -518,11 +523,11 @@ pub mod macro_probe_a;
 #[macro_use]
 pub mod macro_probe_b;
 
+#[path = "stubs/rpc_server.rs"]
+pub mod rpc_server;
+
 #[path = "stubs/rpcimpl.rs"]
 pub mod rpcimpl;
-
-#[path = "stubs/session.rs"]
-pub mod session;
 
 #[cfg(test)]
 #[macro_use]

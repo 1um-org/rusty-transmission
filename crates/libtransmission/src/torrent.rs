@@ -4153,7 +4153,7 @@ self.set_dirty(true);
 let this_ptr = shim::AssertSend(self as *mut tr_torrent);
 // SAFETY: session is live; the closure reaches the torrent only through this_ptr, as upstream
 unsafe {
-    (*self.session).run_in_session_thread(move || {
+    tr_session::run_in_session_thread(self.session, move || {
         let shim::AssertSend(this) = this_ptr;
         // SAFETY: this is alive until the session thread runs this closure, as upstream
         unsafe { tr_torrent::start_in_session_thread(this) };
@@ -4403,7 +4403,7 @@ unsafe { (*tor).set_dirty(true) };
 let tor_ptr = shim::AssertSend(tor);
 // SAFETY: session is live; the closure reaches the torrent only through tor_ptr, as upstream
 unsafe {
-    (*(*tor).session).run_in_session_thread(move || {
+    tr_session::run_in_session_thread((*tor).session, move || {
         let shim::AssertSend(tor) = tor_ptr;
         // SAFETY: tor is alive until the session thread runs this closure, as upstream
         unsafe { tr_torrent::stop_now(tor) };
@@ -4429,7 +4429,7 @@ unsafe { (*tor).is_deleting_ = true };
 let args = shim::AssertSend((tor, delete_flag, delete_func, delete_user_data));
 // SAFETY: session is live; the closure reaches the torrent only through args, as upstream
 unsafe {
-    (*(*tor).session).run_in_session_thread(move || {
+    tr_session::run_in_session_thread((*tor).session, move || {
         let shim::AssertSend((tor, delete_flag, delete_func, delete_user_data)) = args;
         tr_torrentRemoveInSessionThread(tor, delete_flag, delete_func, delete_user_data);
     }, ());
@@ -5127,7 +5127,7 @@ impl tr_torrent {
             unsafe { (*this).set_location_in_session_thread(&loc, move_from_old_path, setme_state) };
         };
         // SAFETY: the session outlives the task it runs, as upstream
-        unsafe { (*self.session).run_in_session_thread(task, ()) };
+        unsafe { tr_session::run_in_session_thread(self.session, task, ()) };
 //| }
     } }
 //|
@@ -5283,7 +5283,7 @@ tr_return_if_fail!(tr_isTorrent(tor));
 //|
 //|     tor->session->run_in_session_thread(torrentManualUpdateImpl, tor);
 // SAFETY: tor is live (checked above); the session outlives its torrents.
-unsafe { (*(*tor).session).run_in_session_thread(torrentManualUpdateImpl, (tor,)) };
+unsafe { tr_session::run_in_session_thread((*tor).session, torrentManualUpdateImpl, (tor,)) };
 //| }
 }
 //|
@@ -5818,7 +5818,7 @@ let session = unsafe { (*tor).session };
 let tor_id = unsafe { (*tor).id() };
 // The lambda's by-value captures are `move` captures of the same raw pointers; the body runs under `unsafe` on the session thread.
 // SAFETY: the torrent's session is live, as upstream
-unsafe { (*session).run_in_session_thread(move || unsafe {
+unsafe { tr_session::run_in_session_thread(session, move || unsafe {
 //|             TR_ASSERT(session->am_in_session_thread());
 TR_ASSERT!((*session).am_in_session_thread());
 //|             auto const lock = session->unique_lock();
@@ -6095,7 +6095,7 @@ impl tr_torrent__VerifyMediator {
 //|             {
             // SAFETY: session is live; the session thread outlives the torrents it runs (upstream contract).
             unsafe {
-                (*session).run_in_session_thread(move || {
+                tr_session::run_in_session_thread(session, move || {
                     let shim::AssertSend((tor_id, session)) = captured;
 //|                 auto* const tor = session->torrents().get(tor_id);
                     // SAFETY: session is live on the session thread (upstream contract).
@@ -7579,7 +7579,7 @@ let mut cb = callback;
 let ud = shim::AssertSend(callback_user_data);
 // SAFETY: session is live; the closure reaches the torrent only through this_ptr, as upstream
 unsafe {
-    (*self.session).run_in_session_thread(move || {
+    tr_session::run_in_session_thread(self.session, move || {
         let shim::AssertSend(this) = this_ptr;
         let shim::AssertSend(ud) = ud;
         // SAFETY: this is alive until the session thread runs this closure, as upstream

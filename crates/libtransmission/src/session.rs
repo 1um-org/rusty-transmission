@@ -1,5 +1,11 @@
 use crate::*;
 use std::ffi::{c_char, c_void};
+use crate::shim::{milliseconds, nanoseconds, seconds, HasCStr, RecursiveMutex, SharedPtr};
+use crate::shim::CStrTemp;
+use crate::values::*;
+use crate::transmission::*;
+use crate::tr_dht::tr_dht;
+use crate::tr_lpd::tr_lpd;
 //@ upstream: libtransmission/session.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -190,7 +196,7 @@ pub type tr_session__BoundSocket__IncomingCallback = fn(tr_socket_t, *mut c_void
 //|         static void onCanRead(evutil_socket_t fd, short /*what*/, void* vself)
 //|         {
 impl tr_session__BoundSocket {
-    pub fn onCanRead(fd: tr_socket_t, _what: i16, vself: *mut c_void) {
+    pub extern "C" fn onCanRead(fd: tr_socket_t, _what: i16, vself: *mut c_void) {
 //|             auto* const self = static_cast<BoundSocket*>(vself);
         let self_ = vself as *mut tr_session__BoundSocket;
 //|             self->cb_(fd, self->cb_data_);
@@ -794,7 +800,7 @@ impl tr_session__IPCacheMediator {
 //|             default:
             _ => {
 //|                 TR_ASSERT_MSG(false, "Invalid type");
-                TR_ASSERT_MSG!(false, "Invalid type");
+                TR_ASSERT_MSG!(false, b"Invalid type");
 //|                 return {};
                 return &[];
             }
@@ -943,8 +949,8 @@ impl tr_session__Settings {
             cache_size_mbytes: 4,
             download_queue_size: 5,
             idle_seeding_limit_minutes: 30,
-            peer_limit_global: TrDefaultPeerLimitGlobal,
-            peer_limit_per_torrent: TrDefaultPeerLimitTorrent,
+            peer_limit_global: TrDefaultPeerLimitGlobal as usize,
+            peer_limit_per_torrent: TrDefaultPeerLimitTorrent as usize,
             queue_stalled_minutes: 30,
             reqq: 2000,
             seed_queue_size: 10,
@@ -971,8 +977,8 @@ impl tr_session__Settings {
             preallocation_mode: tr_open_files__Preallocation::Sparse,
             peer_port_random_high: tr_port::from_host(65535),
             peer_port_random_low: tr_port::from_host(49152),
-            peer_port: tr_port::from_host(TrDefaultPeerPort),
-            peer_socket_diffserv: 0x04,
+            peer_port: tr_port::from_host(TrDefaultPeerPort as u16),
+            peer_socket_diffserv: tr_diffserv_t::new__2(0x04),
             torrent_added_verify_mode: TR_VERIFY_ADDED_FAST,
         };
         this
@@ -1019,8 +1025,8 @@ impl tr_session__Settings {
             cache_size_mbytes: 4,
             download_queue_size: 5,
             idle_seeding_limit_minutes: 30,
-            peer_limit_global: TrDefaultPeerLimitGlobal,
-            peer_limit_per_torrent: TrDefaultPeerLimitTorrent,
+            peer_limit_global: TrDefaultPeerLimitGlobal as usize,
+            peer_limit_per_torrent: TrDefaultPeerLimitTorrent as usize,
             queue_stalled_minutes: 30,
             reqq: 2000,
             seed_queue_size: 10,
@@ -1047,8 +1053,8 @@ impl tr_session__Settings {
             preallocation_mode: tr_open_files__Preallocation::Sparse,
             peer_port_random_high: tr_port::from_host(65535),
             peer_port_random_low: tr_port::from_host(49152),
-            peer_port: tr_port::from_host(TrDefaultPeerPort),
-            peer_socket_diffserv: 0x04,
+            peer_port: tr_port::from_host(TrDefaultPeerPort as u16),
+            peer_socket_diffserv: tr_diffserv_t::new__2(0x04),
             torrent_added_verify_mode: TR_VERIFY_ADDED_FAST,
         };
 //|             load(src);
@@ -1968,7 +1974,7 @@ impl tr_session {
     pub unsafe fn queue_session_thread<F: FnOnce() + 'static>(this: *mut tr_session, func: F) {
 //|         session_thread_->queue(std::forward<Func>(func), std::forward<Args>(args)...);
         // SAFETY: `this` is live (function note)
-        unsafe { (*this).session_thread_.as_deref_mut().unwrap().queue__2(func, ()) }
+        unsafe { (*this).session_thread_.as_deref_mut().unwrap().queue(Box::new(move || func())) }
 //|     }
     }
 }
@@ -1982,7 +1988,7 @@ impl tr_session {
     pub unsafe fn run_in_session_thread<Func: 'static, Args: crate::session_thread::tr_session_thread__Args<Func> + 'static>(this: *mut tr_session, func: Func, args: Args) {
 //|         session_thread_->run(std::forward<Func>(func), std::forward<Args>(args)...);
         // SAFETY: `this` is live (function note)
-        unsafe { (*this).session_thread_.as_deref_mut().unwrap().run__2(func, args) }
+        unsafe { (*this).session_thread_.as_deref_mut().unwrap().run(Box::new(move || Args::apply(func, args))) }
 //|     }
     }
 }
@@ -2245,6 +2251,8 @@ impl tr_session {
     pub fn setScript(&mut self, i: TrScript, path: &[u8]) {
 //|         scriptFilename(i) = path;
         *self.scriptFilename(i) = path.to_vec();
+        // [deviation: session.401]
+        self.script_c_[i.0 as usize] = shim::c_str(path);
 //|     }
     }
 }
@@ -2311,6 +2319,8 @@ impl tr_session {
     pub fn setBlocklistUrl(&mut self, url: &[u8]) {
 //|         settings_.blocklist_url = url;
         self.settings_.blocklist_url = url.to_vec();
+        // [deviation: session.400]
+        self.blocklist_url_c_ = shim::c_str(url);
 //|     }
     }
 }
@@ -2344,7 +2354,7 @@ impl tr_session {
     pub fn setSocketDiffServ(&self, sock: tr_socket_t, r#type: tr_address_type) {
 //|         tr_netSetDiffServ(sock, settings_.peer_socket_diffserv, type);
         // SAFETY: `sock` is a socket the caller owns, as upstream requires for tr_netSetDiffServ
-        unsafe { tr_netSetDiffServ(sock, self.settings_.peer_socket_diffserv, r#type) }
+        unsafe { tr_netSetDiffServ(sock, self.settings_.peer_socket_diffserv.operator_int(), r#type) }
 //|     }
     }
 }
@@ -2587,7 +2597,7 @@ let user_data = self.completeness_func_user_data_;
 //|     [[nodiscard]] constexpr auto& stats() noexcept
 //|     {
 impl tr_session {
-pub fn stats(&mut self) -> &mut tr_session_stats {
+pub fn stats(&mut self) -> &mut tr_stats {
 //|         return session_stats_;
 return &mut self.session_stats_;
 //|     }
@@ -2596,7 +2606,7 @@ return &mut self.session_stats_;
 //|     [[nodiscard]] constexpr auto const& stats() const noexcept
 //|     {
 impl tr_session {
-pub fn stats__2(&self) -> &tr_session_stats {
+pub fn stats__2(&self) -> &tr_stats {
 //|         return session_stats_;
 return &self.session_stats_;
 //|     }
@@ -2978,7 +2988,7 @@ pub fn speed_limit(&self, dir: tr_direction) -> Speed {
 //|         auto const kbyps = dir == TR_DOWN ? settings_.speed_limit_down : settings_.speed_limit_up;
 let kbyps = if dir == TR_DOWN { self.settings_.speed_limit_down } else { self.settings_.speed_limit_up };
 //|         return Speed{ kbyps, Speed::Units::KByps };
-return Speed::new__2(kbyps as f64, SpeedUnits::KByps);
+return Speed::new__2(kbyps as u64, SpeedUnits::KByps);
 //|     }
 } }
 //|
@@ -3147,7 +3157,7 @@ impl tr_session {
 //|         return settings_.script_torrent_done_seeding_filename;
 //|     }
 impl tr_session {
-    fn scriptFilename(&mut self, i: TrScript) -> &mut String {
+    fn scriptFilename(&mut self, i: TrScript) -> &mut Vec<u8> {
         if i == TR_SCRIPT_ON_TORRENT_ADDED {
             return &mut self.settings_.script_torrent_added_filename;
         }
@@ -3617,14 +3627,18 @@ impl Drop for tr_session__peer_mgr_unique_ptr {
 }
 // [gap: drop order] C++ destroys members in reverse declaration order; Rust drops in declaration order. Upstream's members hold `tr_session&` and are destroyed with the session; ask the orchestrator.
 pub struct tr_session {
-    pub config_dir_: String,
+    pub config_dir_: Vec<u8>,
     pub config_dir_lock_: tr_config_dir_lock,
-    pub resume_dir_: String,
-    pub torrent_dir_: String,
-    pub blocklist_dir_: String,
+    pub resume_dir_: Vec<u8>,
+    pub torrent_dir_: Vec<u8>,
+    pub blocklist_dir_: Vec<u8>,
     pub session_thread_: Option<Box<dyn tr_session_thread>>,
     pub timer_maker_: Option<Box<dyn TimerMaker>>,
     pub settings_: tr_session__Settings,
+    // [deviation: session.400] NUL-terminated copy of settings_.blocklist_url for tr_blocklistGetURL (D-106(b)).
+    pub blocklist_url_c_: CStrTemp,
+    // [deviation: session.401] NUL-terminated copies of the three script filenames for tr_sessionGetScript (D-106(b)).
+    pub script_c_: [CStrTemp; 3],
     pub queue_start_callback_: tr_session__queue_start_callback_t,
     pub queue_start_user_data_: *mut c_void,
     pub idle_limit_hit_callback_: tr_session_idle_limit_hit_func,
@@ -3650,8 +3664,8 @@ pub struct tr_session {
     pub blocklists_: Blocklists,
     pub torrent_queue_mediator_: tr_session__QueueMediator,
     pub torrent_queue_: tr_torrent_queue,
-    pub bound_ipv4_: Option<tr_session__BoundSocket>,
-    pub bound_ipv6_: Option<tr_session__BoundSocket>,
+    pub bound_ipv4_: Option<Box<tr_session__BoundSocket>>,
+    pub bound_ipv6_: Option<Box<tr_session__BoundSocket>>,
     pub udp_core_: Option<Box<tr_session__tr_udp_core>>,
     pub top_bandwidth_: tr_bandwidth,
     pub bandwidth_groups_: Vec<(tr_interned_string, Option<Box<tr_bandwidth>>)>,
@@ -3860,7 +3874,7 @@ pub fn bandwidthGroupRead(session: *mut tr_session, config_dir: &[u8]) {
 //|
 //|         auto& group = session->getBandwidthGroup(tr_interned_string{ key });
         // SAFETY: session is the live session passed by the caller; nothing else borrows it during this call (as upstream)
-        let group = unsafe { (*session).getBandwidthGroup(tr_interned_string::new__2(*key)) };
+        let group = unsafe { (*session).getBandwidthGroup(tr_interned_string::new__2(*key).sv()) };
 //|         auto limits = tr_bandwidth_limits{};
         let mut limits = tr_bandwidth_limits::new();
 //|
@@ -3993,7 +4007,7 @@ impl tr_session {
 //|     auto const range = upper - lower;
         let range: i32 = (upper as i32) - (lower as i32);
 //|     return tr_port::from_host(lower + tr_rand_int(range + 1U));
-        tr_port::from_host((lower as u32).wrapping_add(tr_rand_int((range as u32).wrapping_add(1))).cast::<u16>())
+        tr_port::from_host((lower as u32).wrapping_add(tr_rand_int((range as u32).wrapping_add(1))) as u16)
 //| }
     }
 }
@@ -4333,7 +4347,7 @@ impl tr_session__WebMediator {
     pub fn run(&self, func: tr_web__FetchDoneFunc, response: tr_web__FetchResponse) {
 //|     session_->run_in_session_thread(std::move(func), std::move(response));
         // SAFETY: session_ is live; run_in_session_thread takes the raw pointer (D-111(a))
-        unsafe { tr_session::run_in_session_thread(self.session_, func, (response,)) };
+        unsafe { tr_session::run_in_session_thread(self.session_, move |response: tr_web__FetchResponse| { let mut func = func; func(&response) }, (response,)) };
 //| }
     }
 }
@@ -4404,7 +4418,7 @@ impl tr_session {
                 tr_logAddTrace!(bformat!("new incoming connection {} ({})", sock, shim::B(&socket_address.display_name__2())));
 //|         session->addIncoming({ session, socket_address, sock });
                 // SAFETY: session is the live session that accepted this connection, as upstream.
-                unsafe { (*session).addIncoming(tr_peer_socket::new__2(session, socket_address, sock)) };
+                unsafe { (*session).addIncoming(tr_peer_socket::new__2(&*session, &socket_address, sock)) };
 //|     }
             }
         }
@@ -4437,7 +4451,7 @@ impl tr_session__BoundSocket {
             (*this_ptr).ev_ = crate::utils_ev::evhelpers::event_unique_ptr::new(tr_libevent_sys::event_new(
                 evbase,
                 (*this_ptr).socket_,
-                tr_libevent_sys::EV_READ | tr_libevent_sys::EV_PERSIST,
+                (tr_libevent_sys::EV_READ | tr_libevent_sys::EV_PERSIST) as i16,
                 Some(tr_session__BoundSocket::onCanRead),
                 this_ptr as *mut c_void,
             ));
@@ -4798,7 +4812,10 @@ pub fn tr_sessionInit(config_dir: &[u8], message_queueing_enabled: bool, client_
         }, ());
     }
 //|     data.done_cv.wait(lock); // wait for the session to be ready
-    data.done_cv.wait(lock);
+    // [deviation: session.502] condition_variable_any::wait(lock) is shim Condvar::wait_any on the session mutex the guard `lock` holds.
+    // SAFETY: session is live; its mutex is the one `lock` holds.
+    unsafe { data.done_cv.wait_any(&(*session).session_mutex_) };
+    drop(lock);
 //|
 //|     return session;
     return session;
@@ -4823,14 +4840,15 @@ impl tr_session {
 //|     // set the timer to kick again right after (10ms after) the next second
 //|     auto const target_time = std::chrono::time_point_cast<std::chrono::seconds>(now) + 1s + 10ms;
         // [gap: chrono time_point_cast]
-        let target_time = shim::time_point_cast::<seconds>(now) + seconds(1) + milliseconds(10);
+        // [deviation: session.500]
+        let target_time = shim::time_point::<shim::system_clock>::new(shim::duration_cast::<shim::seconds>(now.time_since_epoch())) + seconds(1) + milliseconds(10);
 //|     auto target_interval = target_time - now;
         let mut target_interval = target_time - now;
 //|     if (target_interval < 100ms)
 //|     {
         if target_interval < milliseconds(100) {
 //|         target_interval += 1s;
-            target_interval += seconds(1);
+            target_interval += nanoseconds::from(seconds(1));
 //|     }
         }
 //|     now_timer_->set_interval(std::chrono::duration_cast<std::chrono::milliseconds>(target_interval));
@@ -4848,7 +4866,7 @@ mod queue_helpers {
     use super::*;
 //| std::vector<tr_torrent*> get_next_queued_torrents(tr_torrents& torrents, tr_direction dir, size_t num_wanted)
 //| {
-    pub fn get_next_queued_torrents(torrents: &mut tr_torrents, dir: tr_direction, num_wanted: usize) -> Vec<*mut tr_torrent> {
+    pub fn get_next_queued_torrents(torrents: &mut tr_torrents, dir: tr_direction, mut num_wanted: usize) -> Vec<*mut tr_torrent> {
 //|     TR_ASSERT(tr_isDirection(dir));
         TR_ASSERT!(tr_isDirection(dir));
 //|
@@ -5154,7 +5172,7 @@ impl tr_session {
         {
             if force || new_settings.umask != old_settings.umask {
                 // SAFETY: umask has no memory-safety preconditions
-                unsafe { libc::umask(new_settings.umask) };
+                unsafe { libc::umask(new_settings.umask as libc::mode_t) };
             }
         }
 //|
@@ -5171,14 +5189,16 @@ impl tr_session {
 //|         ip_cache_->update_addr(TR_AF_INET);
 //|     }
         if force || new_settings.bind_address_ipv4 != old_settings.bind_address_ipv4 {
-            self.ip_cache_.update_addr(TR_AF_INET);
+            // SAFETY: ip_cache_ is the session's live shared IP cache, as upstream.
+            unsafe { (*self.ip_cache_.get()).update_addr(TR_AF_INET) };
         }
 //|     if (auto const& val = new_settings.bind_address_ipv6; force || val != old_settings.bind_address_ipv6)
 //|     {
 //|         ip_cache_->update_addr(TR_AF_INET6);
 //|     }
         if force || new_settings.bind_address_ipv6 != old_settings.bind_address_ipv6 {
-            self.ip_cache_.update_addr(TR_AF_INET6);
+            // SAFETY: ip_cache_ is the session's live shared IP cache, as upstream.
+            unsafe { (*self.ip_cache_.get()).update_addr(TR_AF_INET6) };
         }
 //|
 //|     if (auto const& val = new_settings.default_trackers_str; force || val != old_settings.default_trackers_str)
@@ -5228,6 +5248,7 @@ impl tr_session {
 //|         }
             if force || port_changed || new_settings.bind_address_ipv4 != old_settings.bind_address_ipv4 {
                 let addr = self.bind_address(TR_AF_INET);
+                let addr = &addr;
                 let ev_base = self.event_base();
                 let port = self.local_peer_port_;
                 self.bound_ipv4_ = Some(tr_session__BoundSocket::new(
@@ -5248,6 +5269,7 @@ impl tr_session {
 //|         }
             if force || port_changed || new_settings.bind_address_ipv6 != old_settings.bind_address_ipv6 {
                 let addr = self.bind_address(TR_AF_INET6);
+                let addr = &addr;
                 let ev_base = self.event_base();
                 let port = self.local_peer_port_;
                 self.bound_ipv6_ = Some(tr_session__BoundSocket::new(
@@ -5313,7 +5335,7 @@ impl tr_session {
         if force || new_settings.lpd_enabled != old_settings.lpd_enabled {
             if new_settings.lpd_enabled {
                 let ev_base = self.event_base();
-                self.lpd_ = tr_lpd::create(&mut self.lpd_mediator_, ev_base);
+                self.lpd_ = <dyn tr_lpd>::create(&mut self.lpd_mediator_, ev_base);
             } else {
                 self.lpd_ = None;
             }
@@ -5333,7 +5355,7 @@ impl tr_session {
             let port = self.advertisedPeerPort();
             let udp_core = self.udp_core_.as_deref().unwrap();
             let (sock4, sock6) = (udp_core.socket4(), udp_core.socket6());
-            self.dht_ = tr_dht::create(&mut self.dht_mediator_, port, sock4, sock6);
+            self.dht_ = <dyn tr_dht>::create(&mut self.dht_mediator_, port, sock4, sock6);
         }
 //|
 //|     if (auto const& val = new_settings.sleep_per_seconds_during_verify;
@@ -6107,7 +6129,7 @@ pub fn tr_sessionSetAltSpeedFunc(session: *mut tr_session, func: tr_altSpeedFunc
 //|
 pub fn tr_sessionSetPeerLimit(session: *mut tr_session, max_global_peers: u16) {
     TR_ASSERT!(!session.is_null());
-    unsafe { (*session).settings_.peer_limit_global = max_global_peers };
+    unsafe { (*session).settings_.peer_limit_global = max_global_peers as usize };
 }
 //| uint16_t tr_sessionGetPeerLimit(tr_session const* session)
 //| {
@@ -6118,7 +6140,7 @@ pub fn tr_sessionSetPeerLimit(session: *mut tr_session, max_global_peers: u16) {
 //|
 pub fn tr_sessionGetPeerLimit(session: *const tr_session) -> u16 {
     TR_ASSERT!(!session.is_null());
-    unsafe { (*session).peerLimit() }
+    unsafe { (*session).peerLimit() as u16 }
 }
 //| void tr_sessionSetPeerLimitPerTorrent(tr_session* session, uint16_t max_peers)
 //| {
@@ -6129,7 +6151,7 @@ pub fn tr_sessionGetPeerLimit(session: *const tr_session) -> u16 {
 //|
 pub fn tr_sessionSetPeerLimitPerTorrent(session: *mut tr_session, max_peers: u16) {
     TR_ASSERT!(!session.is_null());
-    unsafe { (*session).settings_.peer_limit_per_torrent = max_peers };
+    unsafe { (*session).settings_.peer_limit_per_torrent = max_peers as usize };
 }
 //| uint16_t tr_sessionGetPeerLimitPerTorrent(tr_session const* session)
 //| {
@@ -6266,7 +6288,7 @@ pub unsafe fn closeImplPart1(this: *mut tr_session, closed_promise: *mut shim::P
     // close the low-hanging fruit that can be closed immediately w/o consequences
     (*this).utp_timer = None;
     // [deviation: session.350] verifier_ is a non-Option Box in the header (session.h:495); reset() is a fresh default worker
-    (*this).verifier_ = Box::new(tr_verify_worker::default());
+    (*this).verifier_ = Box::from_raw(tr_verify_worker::new());
     (*this).save_timer_ = None;
     (*this).queue_timer_ = None;
     (*this).now_timer_ = None;
@@ -6346,6 +6368,7 @@ pub unsafe fn closeImplPart1(this: *mut tr_session, closed_promise: *mut shim::P
 //|     closed_promise->set_value();
 //| }
 //|
+impl tr_session {
 pub unsafe fn closeImplPart2(this: *mut tr_session, closed_promise: *mut shim::Promise<()>, deadline: std::time::Instant) {
     // try to keep web_ and the UDP announcer alive long enough to send out
     // all the &event=stopped tracker announces.
@@ -6374,6 +6397,7 @@ pub unsafe fn closeImplPart2(this: *mut tr_session, closed_promise: *mut shim::P
 
     // tada we are done!
     (*closed_promise).set_value(());
+}
 }
 //| void tr_sessionClose(tr_session* session, size_t timeout_secs)
 //| {
@@ -6993,7 +7017,7 @@ pub fn tr_sessionReloadBlocklists(session: *mut tr_session) {
 //|     session->blocklists_.load(session->blocklist_dir_, session->blocklist_enabled());
     // SAFETY: session is live (upstream contract); the enabled flag is read before the mutable borrow of blocklists_
     let enabled = unsafe { (*session).blocklist_enabled() };
-    unsafe { (*session).blocklists_.load((*session).blocklist_dir_.as_bytes(), enabled) };
+    unsafe { (*session).blocklists_.load(&(*session).blocklist_dir_, enabled) };
 //| }
 }
 //|
@@ -7702,11 +7726,12 @@ pub fn tr_sessionClearStats(session: *mut tr_session) {
 //|
 // [deviation: session.455] QueueInterval (1s) and SaveInterval (360s) are written inline as milliseconds(1000) / milliseconds(360000) at their two uses.
 // [deviation: session.450] the directory paths are stored in String fields (header); config_dir bytes go through from_utf8_lossy.
-fn makeResumeDir(config_dir: &[u8]) -> String {
+fn makeResumeDir(config_dir: &[u8]) -> Vec<u8> {
     // [deviation: session.456] `fmt::format` becomes `format!` (no translation, no bformat! needed).
     let sub = if cfg!(any(target_os = "macos", target_os = "ios", windows)) { "Resume" } else { "resume" };
     let dir = format!("{}/{}", String::from_utf8_lossy(config_dir), sub);
-    let _ = tr_sys_dir_create__2(dir.as_bytes(), TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o777, None);
+    let dir = dir.into_bytes();
+    let _ = tr_sys_dir_create__2(&dir, TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o777, None);
     dir
 }
 //| auto makeTorrentDir(std::string_view config_dir)
@@ -7720,11 +7745,12 @@ fn makeResumeDir(config_dir: &[u8]) -> String {
 //|     return dir;
 //| }
 //|
-fn makeTorrentDir(config_dir: &[u8]) -> String {
+fn makeTorrentDir(config_dir: &[u8]) -> Vec<u8> {
     // [deviation: session.456] see makeResumeDir.
     let sub = if cfg!(any(target_os = "macos", target_os = "ios", windows)) { "Torrents" } else { "torrents" };
     let dir = format!("{}/{}", String::from_utf8_lossy(config_dir), sub);
-    let _ = tr_sys_dir_create__2(dir.as_bytes(), TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o777, None);
+    let dir = dir.into_bytes();
+    let _ = tr_sys_dir_create__2(&dir, TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o777, None);
     dir
 }
 //| auto makeBlocklistDir(std::string_view config_dir)
@@ -7734,10 +7760,11 @@ fn makeTorrentDir(config_dir: &[u8]) -> String {
 //|     return dir;
 //| }
 //|
-fn makeBlocklistDir(config_dir: &[u8]) -> String {
+fn makeBlocklistDir(config_dir: &[u8]) -> Vec<u8> {
     // [deviation: session.456] see makeResumeDir.
     let dir = format!("{}/blocklists", String::from_utf8_lossy(config_dir));
-    let _ = tr_sys_dir_create__2(dir.as_bytes(), TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o777, None);
+    let dir = dir.into_bytes();
+    let _ = tr_sys_dir_create__2(&dir, TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o777, None);
     dir
 }
 //| auto makeConfigDirLock(std::string_view const config_dir)
@@ -7752,7 +7779,7 @@ fn makeBlocklistDir(config_dir: &[u8]) -> String {
 fn makeConfigDirLock(config_dir: &[u8]) -> tr_config_dir_lock {
     // A dir has to exist before it can be locked,
     // so create it here rather than wait for the first write.
-    let _ = tr_sys_dir_create__2(config_dir, TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o777, None);
+    let _ = tr_sys_dir_create__2(&config_dir.to_vec(), TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o777, None);
     tr_config_dir_lock::new(config_dir)
 }
 //| tr_session::tr_session(std::string_view config_dir, tr_variant const& settings_dict)
@@ -7801,13 +7828,15 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
     let alt_speeds = tr_session_alt_speeds::new(&mut alt_speed_mediator);
 
     let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
-        config_dir_: String::from_utf8_lossy(config_dir).into_owned(),
+        config_dir_: config_dir.to_vec(),
         config_dir_lock_: config_dir_lock,
         resume_dir_: resume_dir,
         torrent_dir_: torrent_dir,
         blocklist_dir_: blocklist_dir,
         session_thread_: session_thread,
         timer_maker_: Some(Box::new(timer_maker)),
+        blocklist_url_c_: shim::c_str(&settings.blocklist_url),
+        script_c_: [shim::c_str(&settings.script_torrent_added_filename), shim::c_str(&settings.script_torrent_done_filename), shim::c_str(&settings.script_torrent_done_seeding_filename)],
         settings_: settings,
         queue_start_callback_: None,
         queue_start_user_data_: std::ptr::null_mut(),
@@ -7875,7 +7904,7 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
         (*this).alt_speed_mediator_ = tr_session__AltSpeedMediator::new(this);
         (*this).alt_speeds_ = tr_session_alt_speeds::new(&mut (*this).alt_speed_mediator_);
         (*this).port_forwarding_mediator_ = tr_session__PortForwardingMediator::new(this);
-        (*this).port_forwarding_ = tr_port_forwarding::create(&mut (*this).port_forwarding_mediator_);
+        (*this).port_forwarding_ = <dyn tr_port_forwarding>::create(&mut (*this).port_forwarding_mediator_);
         (*this).ip_cache_mediator_ = tr_session__IPCacheMediator::new(this);
         (*this).ip_cache_ = tr_ip_cache::create(&mut (*this).ip_cache_mediator_);
         (*this).web_mediator_ = tr_session__WebMediator::new(this);
@@ -7884,9 +7913,9 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
         (*this).lpd_mediator_ = tr_session__LpdMediator::new(this);
         (*this).announcer_udp_mediator_ = tr_session__AnnouncerUdpMediator::new(this);
         (*this).dht_mediator_ = tr_session__DhtMediator::new(this);
-        (*this).announcer_udp_ = tr_announcer_udp::create(&mut (*this).announcer_udp_mediator_);
+        (*this).announcer_udp_ = <dyn tr_announcer_udp>::create(&mut (*this).announcer_udp_mediator_);
         let announcer_udp = (*this).announcer_udp_.as_deref_mut().unwrap();
-        (*this).announcer_ = tr_announcer::create(this, announcer_udp);
+        (*this).announcer_ = <dyn tr_announcer>::create(this, announcer_udp);
         (*this).peer_mgr_ = tr_session__peer_mgr_unique_ptr { ptr_: tr_peerMgrNew(this) };
         (*this).rpc_server_ = Some(Box::new(tr_rpc_server::new(this, tr_rpc_server__Settings::new__2(settings_dict))));
         (*this).now_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe { (*this).on_now_timer() }));
@@ -7923,7 +7952,7 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
         if (*this_ptr).configDirLockStatus() == tr_config_dir_lock__Status::Unavailable {
             tr_logAddWarn!(shim::fmt_runtime(
                 __!(b"Couldn't claim '{path}'. If another session is using it, the two will overwrite each other's settings, resume files and stats."),
-                &[("path", &shim::B((*this_ptr).config_dir_.as_bytes()) as &dyn std::fmt::Display)]
+                &[("path", &shim::B(&(*this_ptr).config_dir_) as &dyn std::fmt::Display)]
             ));
         }
     }

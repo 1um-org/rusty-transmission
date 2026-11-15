@@ -176,7 +176,7 @@ unsafe fn utp_on_accept(session: *mut tr_session, utp_sock: *mut UTPSocket) {
         if addrport.is_some() {
 //|         session->addIncoming({ *addrport, utp_sock });
             // [deviation: tr_utp.009]
-            (*session).addIncoming((addrport.unwrap(), utp_sock));
+            (*session).addIncoming(tr_peer_socket::new__3(&addrport.unwrap(), utp_sock));
 //|     }
         }
 //|     else
