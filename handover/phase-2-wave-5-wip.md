@@ -121,8 +121,10 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | VR5h | verify RF5h-1/2 vs D-127 + 5h evidence (ci-logs/*-p2w5-5h-final.log) | haiku/low | done b584da6: sign-off, 0 open; 637/0/9, 460/461, unsafe 3645/3638/0, stubs 0/0 (136k) | VR5h.md |
 | COORD | LEDGER 6 rows, D-128 (5h closed) | — | done 4498967 | |
 | COORD5 | 5i plan D-129, briefs TT5i-common.md, BF5i-brief.md, R5i-common.md | — | done ae8d0db | |
-| TT5i-1, -4, -5 | rpc_test .01 (1-331), session_test .01 (1-287), .02 (288-484) | haiku/low | running | TT5i-1/4/5.md |
-| TT5i-2, -3 | rpc_test .02 (332-622), .03 (623-941) | haiku/low | after TT5i-1 | TT5i-2/3.md |
+| TT5i-1, -4, -5 | rpc_test .01 (1-331), session_test .01 (1-287), .02 (288-484) | haiku/low | done: 4dee602 (7 TEST_F, 61 asserts; 254k), 65dc548 (3 TEST_F; 215k), 714daeb (9 TEST_F, DEV session_test.050 part-relative locator → BF; 252k) | TT5i-1/4/5.md |
+| TT5i-2, -3 | rpc_test .02 (332-622), .03 (623-941) | haiku/low | done: 59b8b35 (6 TEST_F, 76; 139k), 98a22b1 (7 TEST_F incl. 2 DISABLED; 175k) | TT5i-2/3.md |
+| COORD | reassemble src/tests/session_test.rs (484 `//|`, 909 rs; d2bffb8) and rpc_test.rs (941 `//|`, 1748 rs), line-check OK, `//|` counts checked, parts deleted | — | done | |
+| BF5i | build-fix per docs/phase2/w5-build/BF5i-brief.md | sonnet/low | running | BF5i.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
