@@ -1091,6 +1091,7 @@ fn rpc_parse_list_str(str: &[u8]) -> tr_variant {
     // [deviation: remote.650] shim::copy_n needs an OutputIt<i32>, and no shim iterator assigns an int into a tr_variant element (tr_variant::operator=(int)); this local output iterator does that assignment.
     struct VariantOut(*mut tr_variant);
     impl shim::OutputIt<i32> for VariantOut {
+        // SAFETY: this implements the unsafe trait method shim::OutputIt::put; its contract (self.0 valid for one write and advancing it stays within the same allocation) is the one the caller below guarantees.
         unsafe fn put(&mut self, value: i32) {
             // SAFETY: the caller of copy_n guarantees self.0 points at an initialised tr_variant inside the destination vector's allocation.
             *self.0 = tr_variant::new__2(value);
@@ -3978,16 +3979,16 @@ fn filter_ids(result: &tr_variant__Map, config: &mut RemoteConfig) {
 // [deviation: remote.317] std::string operator[] at size() yields NUL; the filter byte is read with get() and a 0 default
     if config.filter.get(pos) == Some(&b'~') {
 //|         ++pos;
-        pos += 1;
+        pos = pos.wrapping_add(1);
 //|         negate = true;
         negate = true;
 //|     }
     }
 //|     if (std::size(config.filter) > pos + 1 && config.filter[pos + 1] == ':')
 //|     {
-    if config.filter.len() > pos + 1 && config.filter[pos + 1] == b':' {
+    if config.filter.len() > pos.wrapping_add(1) && config.filter[pos.wrapping_add(1)] == b':' {
 //|         arg = &config.filter[pos + 2];
-        arg = &config.filter[pos + 2..];
+        arg = &config.filter[pos.wrapping_add(2)..];
 //|     }
     }
 //|
@@ -4032,30 +4033,31 @@ fn filter_ids(result: &tr_variant__Map, config: &mut RemoteConfig) {
 //|             }
                 }
 //|             break;
+                // [no-equivalent: trailing break; the match arm ends the case]
             }
 //|         case 'd': // Downloading (Status is Downloading or Up&Down)
             b'd' => { // Downloading (Status is Downloading or Up&Down)
 //|             if (status.find("Down") != std::string::npos)
 //|             {
-// [deviation: remote.313] std::string::find replaced by a byte-window search (windows(4)); same result
-                if status.windows(4).any(|w| w == b"Down") {
+                if shim::sv_find(&status, b"Down") != usize::MAX {
 //|                 include = !include;
                     include = !include;
 //|             }
                 }
 //|             break;
+                // [no-equivalent: trailing break; the match arm ends the case]
             }
 //|         case 'u': // Uploading (Status is Uploading, Up&Down or Seeding
             b'u' => { // Uploading (Status is Uploading, Up&Down or Seeding
 //|             if (status.find("Up") != std::string::npos || status == "Seeding")
 //|             {
-// [deviation: remote.314] std::string::find replaced by a byte-window search (windows(2)); same result
-                if status.windows(2).any(|w| w == b"Up") || status == b"Seeding" {
+                if shim::sv_find(&status, b"Up") != usize::MAX || status == b"Seeding" {
 //|                 include = !include;
                     include = !include;
 //|             }
                 }
 //|             break;
+                // [no-equivalent: trailing break; the match arm ends the case]
             }
 //|         case 'l': // label
             b'l' => { // label
@@ -4079,6 +4081,7 @@ fn filter_ids(result: &tr_variant__Map, config: &mut RemoteConfig) {
 //|             }
                 }
 //|             break;
+                // [no-equivalent: trailing break; the match arm ends the case]
             }
 //|         case 'n': // Torrent name substring
             b'n' => { // Torrent name substring
@@ -4091,13 +4094,13 @@ fn filter_ids(result: &tr_variant__Map, config: &mut RemoteConfig) {
             };
 //|             else if (name->find(arg) != std::string::npos)
 //|             {
-// [deviation: remote.315] std::string::find replaced by a byte-window search (windows(arg.len())); an empty arg matches as find("") does
-            if arg.is_empty() || name.windows(arg.len()).any(|w| w == arg) {
+            if shim::sv_find(name, arg) != usize::MAX {
 //|                 include = !include;
                 include = !include;
 //|             }
             }
 //|             break;
+                // [no-equivalent: trailing break; the match arm ends the case]
             }
 //|         case 'r': // Minimal ratio
             b'r' => { // Minimal ratio
@@ -4110,19 +4113,27 @@ fn filter_ids(result: &tr_variant__Map, config: &mut RemoteConfig) {
             };
 //|             else if (*ratio >= std::stof(std::string{ arg }))
 //|             {
-// [deviation: remote.316] std::stof replaced by str::parse::<f32>(); a non-numeric suffix or empty text panics instead of being ignored or throwing
-            if ratio >= f64::from(String::from_utf8_lossy(arg).parse::<f32>().unwrap()) {
+            let arg_c = shim::strings::c_str(arg);
+            let mut stof_end: *mut c_char = std::ptr::null_mut();
+            shim::set_errno(0);
+            // SAFETY: arg_c is a live NUL-terminated copy of arg and stof_end is a valid out pointer to a local; strtof reads no further than the NUL.
+            let stof_value: f32 = unsafe { libc::strtof(arg_c.as_ptr(), &mut stof_end) };
+            // std::stof throws invalid_argument when no characters were converted and out_of_range on ERANGE; a throwing library call panics (operators-macros-enums, "C++ exceptions").
+            assert!(stof_end as *const c_char != arg_c.as_ptr(), "stof: invalid_argument");
+            assert!(shim::errno() != libc::ERANGE, "stof: out_of_range");
+            if ratio >= f64::from(stof_value) {
 //|                 include = !include;
                 include = !include;
 //|             }
             }
 //|             break;
+                // [no-equivalent: trailing break; the match arm ends the case]
             }
 //|         case 'w': // Not all torrent wanted
             b'w' => { // Not all torrent wanted
 //|             if (auto total_size = t->value_if<int64_t>(TR_KEY_total_size).value_or(-1); total_size < 0)
 //|             {
-            let total_size = t.value_if::<i64>(TR_KEY_total_size).unwrap_or(-1);
+            let mut total_size = t.value_if::<i64>(TR_KEY_total_size).unwrap_or(-1);
             if total_size < 0 {
 //|                 continue;
                 continue;
@@ -4130,7 +4141,7 @@ fn filter_ids(result: &tr_variant__Map, config: &mut RemoteConfig) {
             }
 //|             else if (auto size_when_done = t->value_if<int64_t>(TR_KEY_size_when_done).value_or(-1); size_when_done < 0)
 //|             {
-            let size_when_done = t.value_if::<i64>(TR_KEY_size_when_done).unwrap_or(-1);
+            let mut size_when_done = t.value_if::<i64>(TR_KEY_size_when_done).unwrap_or(-1);
             if size_when_done < 0 {
 //|                 continue;
                 continue;
@@ -4144,10 +4155,12 @@ fn filter_ids(result: &tr_variant__Map, config: &mut RemoteConfig) {
 //|             }
             }
 //|             break;
+                // [no-equivalent: trailing break; the match arm ends the case]
             }
 //|         default:
-//|             break;
             _ => {}
+//|             break;
+            // [no-equivalent: trailing break; the match arm ends the case]
 //|         }
         }
 //|
@@ -4162,14 +4175,14 @@ fn filter_ids(result: &tr_variant__Map, config: &mut RemoteConfig) {
     }
 //|
 //|     auto& res = config.torrent_ids;
-    let res = &mut config.torrent_ids;
+    let mut res = &mut config.torrent_ids;
 //|     res.clear();
     res.clear();
 //|     for (auto const& i : ids)
 //|     {
     for i in ids.iter() {
 //|         res += std::to_string(i) + ",";
-        res.extend_from_slice(format!("{},", i).as_bytes());
+        res.extend_from_slice(&[i.to_string().into_bytes(), b",".to_vec()].concat());
 //|     }
     }
 //|     if (res.empty())
@@ -4221,7 +4234,7 @@ fn process_response(rpcurl: &[u8], response: &[u8], config: &mut RemoteConfig) -
     }
 //|
 //|     auto parsed = tr_variant_serde::json().inplace().parse(response);
-    let parsed = tr_variant_serde::json().inplace().parse(response);
+    let mut parsed = tr_variant_serde::json().inplace().parse(response);
 //|     if (!parsed)
 //|     {
     let Some(mut parsed) = parsed else {
@@ -4236,7 +4249,7 @@ fn process_response(rpcurl: &[u8], response: &[u8], config: &mut RemoteConfig) -
     api_compat::convert_incoming_data(&mut parsed);
 //|
 //|     auto const* const top = parsed->get_if<tr_variant::Map>();
-    let top = parsed.get_if__2::<tr_variant__Map>();
+    let top = parsed.get_if::<tr_variant__Map>();
 //|     if (!top)
 //|     {
     let Some(top) = top else {
@@ -4283,18 +4296,18 @@ fn process_response(rpcurl: &[u8], response: &[u8], config: &mut RemoteConfig) -
 //|
 // [deviation: remote.325] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|         fmt::print("Error: {:s}\n", errmsg.value_or("unknown error"sv));
-        bprint!("Error: {}\n", shim::B(errmsg.unwrap_or(&b"unknown error"[..])));
+        bprint!("Error: {}\n", shim::B(errmsg.unwrap_or(sv!("unknown error"))));
 //|         return EXIT_FAILURE;
         return libc::EXIT_FAILURE;
 //|     }
     }
 //|
 //|     auto empty_result = tr_variant::Map{};
-    let empty_result = tr_variant__Map::default();
+    let mut empty_result = tr_variant__Map::default();
 //|     auto* result = top->find_if<tr_variant::Map>(TR_KEY_result);
-    let result = top.find_if__2::<tr_variant__Map>(TR_KEY_result);
+    let mut result = top.find_if__2::<tr_variant__Map>(TR_KEY_result);
 //|     result = result ? result : &empty_result;
-    let result = result.unwrap_or(&empty_result);
+    result = if result.is_some() { result } else { Some(&empty_result) };
 //|
 // [deviation: remote.326] the switch on the i64 id is written as literal arms (value of the ID_* constant as an integer literal, named in a comment) with the fall-through flag form
 //|     switch (top->value_if<int64_t>(TR_KEY_id).value_or(ID_NOOP))
@@ -4319,7 +4332,7 @@ fn process_response(rpcurl: &[u8], response: &[u8], config: &mut RemoteConfig) -
 //|     case ID_SESSION:
         if __c <= 0 {
 //|         print_session(*result);
-            print_session(result);
+            print_session(result.unwrap());
 //|         break;
             break 'sw;
         }
@@ -4327,7 +4340,7 @@ fn process_response(rpcurl: &[u8], response: &[u8], config: &mut RemoteConfig) -
 //|     case ID_STATS:
         if __c <= 1 {
 //|         print_session_stats(*result);
-            print_session_stats(result);
+            print_session_stats(result.unwrap());
 //|         break;
             break 'sw;
         }
@@ -4335,7 +4348,7 @@ fn process_response(rpcurl: &[u8], response: &[u8], config: &mut RemoteConfig) -
 //|     case ID_DETAILS:
         if __c <= 2 {
 //|         print_details(*result);
-            print_details(result);
+            print_details(result.unwrap());
 //|         break;
             break 'sw;
         }
@@ -4343,7 +4356,7 @@ fn process_response(rpcurl: &[u8], response: &[u8], config: &mut RemoteConfig) -
 //|     case ID_FILES:
         if __c <= 3 {
 //|         print_file_list(*result);
-            print_file_list(result);
+            print_file_list(result.unwrap());
 //|         break;
             break 'sw;
         }
@@ -4351,7 +4364,7 @@ fn process_response(rpcurl: &[u8], response: &[u8], config: &mut RemoteConfig) -
 //|     case ID_PEERS:
         if __c <= 4 {
 //|         print_peers(*result);
-            print_peers(result);
+            print_peers(result.unwrap());
 //|         break;
             break 'sw;
         }
@@ -4359,7 +4372,7 @@ fn process_response(rpcurl: &[u8], response: &[u8], config: &mut RemoteConfig) -
 //|     case ID_LIST:
         if __c <= 5 {
 //|         print_torrent_list(*result);
-            print_torrent_list(result);
+            print_torrent_list(result.unwrap());
 //|         break;
             break 'sw;
         }
@@ -4367,7 +4380,7 @@ fn process_response(rpcurl: &[u8], response: &[u8], config: &mut RemoteConfig) -
 //|     case ID_TRACKERS:
         if __c <= 6 {
 //|         print_trackers(*result);
-            print_trackers(result);
+            print_trackers(result.unwrap());
 //|         break;
             break 'sw;
         }
@@ -4375,7 +4388,7 @@ fn process_response(rpcurl: &[u8], response: &[u8], config: &mut RemoteConfig) -
 //|     case ID_PORTTEST:
         if __c <= 7 {
 //|         print_port_test(*result);
-            print_port_test(result);
+            print_port_test(result.unwrap());
 //|         break;
             break 'sw;
         }
@@ -4383,7 +4396,7 @@ fn process_response(rpcurl: &[u8], response: &[u8], config: &mut RemoteConfig) -
 //|     case ID_PIECES:
         if __c <= 8 {
 //|         print_pieces(*result);
-            print_pieces(result);
+            print_pieces(result.unwrap());
 //|         break;
             break 'sw;
         }
@@ -4391,7 +4404,7 @@ fn process_response(rpcurl: &[u8], response: &[u8], config: &mut RemoteConfig) -
 //|     case ID_GROUPS:
         if __c <= 9 {
 //|         print_groups(*result);
-            print_groups(result);
+            print_groups(result.unwrap());
 //|         break;
             break 'sw;
         }
@@ -4399,7 +4412,7 @@ fn process_response(rpcurl: &[u8], response: &[u8], config: &mut RemoteConfig) -
 //|     case ID_FILTER:
         if __c <= 10 {
 //|         filter_ids(*result, config);
-            filter_ids(result, config);
+            filter_ids(result.unwrap(), config);
 //|         break;
             break 'sw;
         }
@@ -4407,7 +4420,7 @@ fn process_response(rpcurl: &[u8], response: &[u8], config: &mut RemoteConfig) -
 //|     case ID_BLOCKLIST:
         if __c <= 11 {
 //|         print_blocklist_size(*result);
-            print_blocklist_size(result);
+            print_blocklist_size(result.unwrap());
 //|         break;
             break 'sw;
         }
@@ -4416,7 +4429,7 @@ fn process_response(rpcurl: &[u8], response: &[u8], config: &mut RemoteConfig) -
         if __c <= 12 {
 //|         if (auto* b = result->find_if<tr_variant::Map>(TR_KEY_torrent_added))
 //|         {
-        if let Some(b) = result.find_if__2::<tr_variant__Map>(TR_KEY_torrent_added) {
+        if let Some(b) = result.unwrap().find_if__2::<tr_variant__Map>(TR_KEY_torrent_added) {
 //|             if (auto const id = b->value_if<int64_t>(TR_KEY_id))
 //|             {
             if let Some(id) = b.value_if::<i64>(TR_KEY_id) {
@@ -4426,8 +4439,9 @@ fn process_response(rpcurl: &[u8], response: &[u8], config: &mut RemoteConfig) -
             }
 //|         }
         }
+        }
 //|         [[fallthrough]];
-        } // [[fallthrough]]
+        // [no-equivalent: fallthrough attribute; the flag form falls through by construction]
 //|
 //|     default:
         if __c <= 13 {
@@ -4451,9 +4465,9 @@ mod flush_utils {
     use super::*;
     use libtransmission::{quark::*, rpcimpl::*, variant::*};
     use libtransmission::shim;
-    use tr_curl_sys::*;
 //| CURL* tr_curl_easy_init(std::string* writebuf, RemoteConfig& config)
 //| {
+    // [deviation: remote.651] `RemoteConfig& config` is a raw `*mut RemoteConfig`: curl's header callback writes through the pointer registered here during curl_easy_perform, so no `&mut` may be held (D-070); `std::string* writebuf` is the plain pointer form.
     pub fn tr_curl_easy_init(writebuf: *mut Vec<u8>, config: *mut RemoteConfig) -> *mut CURL {
         // SAFETY: config is the live RemoteConfig the caller registers as header user data; it is only read here, before any transfer runs.
         let cfg = unsafe { &*config };
@@ -4462,49 +4476,49 @@ mod flush_utils {
         let curl = unsafe { curl_easy_init() };
 //|     (void)curl_easy_setopt(curl, CURLOPT_USERAGENT, fmt::format("{:s}/{:s}", MyName, LONG_VERSION_STRING).c_str());
         // [deviation: remote.350]
-        // SAFETY: curl is the live handle from curl_easy_init; the option value has the type libcurl documents for this option and any pointer is NUL-terminated and outlives the transfer.
+        // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_USERAGENT takes a NUL-terminated string, which is the shim::c_str copy that lives for this statement (libcurl copies it).
         let _ = unsafe { curl_easy_setopt(curl, CURLOPT_USERAGENT, shim::c_str(&bformat!("{}/{}", shim::B(MyName), shim::B(LONG_VERSION_STRING))).as_ptr()) };
 //|     (void)curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_func);
         // SAFETY: libcurl calls this callback with ptr valid for size * nmemb bytes and the user-data pointer registered through curl_easy_setopt, which stays live for the whole transfer.
-        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_func as unsafe extern "C" fn(*mut std::ffi::c_void, usize, usize, *mut std::ffi::c_void) -> usize) };
+        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_func as unsafe extern "C" fn(*mut c_void, usize, usize, *mut c_void) -> usize) };
 //|     (void)curl_easy_setopt(curl, CURLOPT_WRITEDATA, writebuf);
-        // SAFETY: curl is the live handle from curl_easy_init; the option value has the type libcurl documents for this option and any pointer is NUL-terminated and outlives the transfer.
-        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_WRITEDATA, writebuf as *mut std::ffi::c_void) };
+        // SAFETY: curl is the live handle from curl_easy_init; writebuf is the caller's live std::string buffer, which write_func casts back and appends to during the transfer; the caller touches it only after curl_easy_perform returns (D-070).
+        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_WRITEDATA, writebuf as *mut c_void) };
 //|     (void)curl_easy_setopt(curl, CURLOPT_HEADERDATA, &config);
-        // SAFETY: curl is the live handle from curl_easy_init; the option value has the type libcurl documents for this option and any pointer is NUL-terminated and outlives the transfer.
-        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_HEADERDATA, config as *mut std::ffi::c_void) };
+        // SAFETY: curl is the live handle from curl_easy_init; config is the caller's live RemoteConfig, which parse_response_header casts back and writes during the transfer; no reference to it is used while the transfer runs (D-070).
+        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_HEADERDATA, config as *mut c_void) };
 //|     (void)curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, parse_response_header);
         // SAFETY: libcurl calls this callback with ptr valid for size * nmemb bytes and the user-data pointer registered through curl_easy_setopt, which stays live for the whole transfer.
-        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, parse_response_header as unsafe extern "C" fn(*mut std::ffi::c_void, usize, usize, *mut std::ffi::c_void) -> usize) };
+        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, parse_response_header as unsafe extern "C" fn(*mut c_void, usize, usize, *mut c_void) -> usize) };
 //|     (void)curl_easy_setopt(curl, CURLOPT_POST, 1);
         // [upstream-bug: UB-remote-350]
-        // SAFETY: curl is the live handle from curl_easy_init; the option value has the type libcurl documents for this option and any pointer is NUL-terminated and outlives the transfer.
+        // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_POST takes a long and the value is passed as an i64.
         let _ = unsafe { curl_easy_setopt(curl, CURLOPT_POST, 1i64) };
 //|     (void)curl_easy_setopt(curl, CURLOPT_NETRC, CURL_NETRC_OPTIONAL);
         // [upstream-bug: UB-remote-350]
-        // SAFETY: curl is the live handle from curl_easy_init; the option value has the type libcurl documents for this option and any pointer is NUL-terminated and outlives the transfer.
+        // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_NETRC takes a long and the value is passed as an i64.
         let _ = unsafe { curl_easy_setopt(curl, CURLOPT_NETRC, CURL_NETRC_OPTIONAL as i64) };
 //|     (void)curl_easy_setopt(curl, CURLOPT_HTTPAUTH, CURLAUTH_ANY);
         // [upstream-bug: UB-remote-350]
         // [deviation: remote.361]
-        // SAFETY: curl is the live handle from curl_easy_init; the option value has the type libcurl documents for this option and any pointer is NUL-terminated and outlives the transfer.
+        // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_HTTPAUTH takes a long and the value is passed as an i64.
         let _ = unsafe { curl_easy_setopt(curl, CURLOPT_HTTPAUTH, !0i64) };
 //|     (void)curl_easy_setopt(curl, CURLOPT_VERBOSE, config.debug);
         // [upstream-bug: UB-remote-350]
-        // SAFETY: curl is the live handle from curl_easy_init; the option value has the type libcurl documents for this option and any pointer is NUL-terminated and outlives the transfer.
+        // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_VERBOSE takes a long and the value is passed as an i64.
         let _ = unsafe { curl_easy_setopt(curl, CURLOPT_VERBOSE, cfg.debug as i64) };
 //|     (void)curl_easy_setopt(
 //|         curl,
 //|         CURLOPT_ENCODING,
 //|         ""); /* "" tells curl to fill in the blanks with what it was compiled to support */
-        // SAFETY: curl is the live handle from curl_easy_init; the option value has the type libcurl documents for this option and any pointer is NUL-terminated and outlives the transfer.
+        // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_ACCEPT_ENCODING takes a NUL-terminated string, here a C literal (libcurl copies it).
         let _ = unsafe { curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, c"".as_ptr()) };
 //|
 //|     if (auto const& str = config.unix_socket_path; !std::empty(str))
 //|     {
         { let str = &cfg.unix_socket_path; if !str.is_empty() {
 //|         (void)curl_easy_setopt(curl, CURLOPT_UNIX_SOCKET_PATH, str.c_str());
-            // SAFETY: curl is the live handle from curl_easy_init; the option value has the type libcurl documents for this option and any pointer is NUL-terminated and outlives the transfer.
+            // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_UNIX_SOCKET_PATH takes a NUL-terminated string, which is the shim::c_str copy that lives for this statement (libcurl copies it).
             let _ = unsafe { curl_easy_setopt(curl, CURLOPT_UNIX_SOCKET_PATH, shim::c_str(str).as_ptr()) };
 //|     }
         } }
@@ -4513,7 +4527,7 @@ mod flush_utils {
 //|     {
         { let str = &cfg.netrc; if !str.is_empty() {
 //|         (void)curl_easy_setopt(curl, CURLOPT_NETRC_FILE, str.c_str());
-            // SAFETY: curl is the live handle from curl_easy_init; the option value has the type libcurl documents for this option and any pointer is NUL-terminated and outlives the transfer.
+            // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_NETRC_FILE takes a NUL-terminated string, which is the shim::c_str copy that lives for this statement (libcurl copies it).
             let _ = unsafe { curl_easy_setopt(curl, CURLOPT_NETRC_FILE, shim::c_str(str).as_ptr()) };
 //|     }
         } }
@@ -4522,7 +4536,7 @@ mod flush_utils {
 //|     {
         { let str = &cfg.auth; if !str.is_empty() {
 //|         (void)curl_easy_setopt(curl, CURLOPT_USERPWD, str.c_str());
-            // SAFETY: curl is the live handle from curl_easy_init; the option value has the type libcurl documents for this option and any pointer is NUL-terminated and outlives the transfer.
+            // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_USERPWD takes a NUL-terminated string, which is the shim::c_str copy that lives for this statement (libcurl copies it).
             let _ = unsafe { curl_easy_setopt(curl, CURLOPT_USERPWD, shim::c_str(str).as_ptr()) };
 //|     }
         } }
@@ -4533,13 +4547,13 @@ mod flush_utils {
 //|         // do not verify subject/hostname
 //|         (void)curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0);
             // [upstream-bug: UB-remote-350]
-            // SAFETY: curl is the live handle from curl_easy_init; the option value has the type libcurl documents for this option and any pointer is NUL-terminated and outlives the transfer.
+            // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_SSL_VERIFYHOST takes a long and the value is passed as an i64.
             let _ = unsafe { curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0i64) };
 //|
 //|         // since most certs will be self-signed, do not verify against CA
 //|         (void)curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0);
             // [upstream-bug: UB-remote-350]
-            // SAFETY: curl is the live handle from curl_easy_init; the option value has the type libcurl documents for this option and any pointer is NUL-terminated and outlives the transfer.
+            // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_SSL_VERIFYPEER takes a long and the value is passed as an i64.
             let _ = unsafe { curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0i64) };
 //|     }
         }
@@ -4555,11 +4569,11 @@ mod flush_utils {
             let custom_headers = unsafe { curl_slist_append(std::ptr::null_mut(), shim::c_str(&h).as_ptr()) };
 //|
 //|         (void)curl_easy_setopt(curl, CURLOPT_HTTPHEADER, custom_headers);
-            // SAFETY: curl is the live handle from curl_easy_init; the option value has the type libcurl documents for this option and any pointer is NUL-terminated and outlives the transfer.
+            // SAFETY: curl is the live handle from curl_easy_init; custom_headers is the live curl_slist built above, which libcurl does not copy: it is freed by tr_curl_easy_cleanup after curl_easy_cleanup.
             let _ = unsafe { curl_easy_setopt(curl, CURLOPT_HTTPHEADER, custom_headers) };
 //|         (void)curl_easy_setopt(curl, CURLOPT_PRIVATE, custom_headers);
-            // SAFETY: curl is the live handle from curl_easy_init; the option value has the type libcurl documents for this option and any pointer is NUL-terminated and outlives the transfer.
-            let _ = unsafe { curl_easy_setopt(curl, CURLOPT_PRIVATE, custom_headers as *mut std::ffi::c_void) };
+            // SAFETY: curl is the live handle from curl_easy_init; custom_headers is stored only as an opaque pointer that tr_curl_easy_cleanup reads back through CURLINFO_PRIVATE; libcurl never dereferences it.
+            let _ = unsafe { curl_easy_setopt(curl, CURLOPT_PRIVATE, custom_headers as *mut c_void) };
 //|     }
         } }
 //|
@@ -4612,10 +4626,9 @@ mod flush_utils {
 //|
 //| int flush(char const* rpcurl, tr_variant* const var, RemoteConfig& config)
 //| {
-pub fn flush(rpcurl: *const c_char, var: &mut tr_variant, config: &mut RemoteConfig) -> c_int {
+fn flush(rpcurl: *const c_char, var: &mut tr_variant, config: &mut RemoteConfig) -> c_int {
 //|     using namespace flush_utils;
     use flush_utils::*;
-    use tr_curl_sys::*;
     // [deviation: remote.357] `config` is kept as a raw pointer for the rest of flush: curl's header callback writes through it during curl_easy_perform while this frame is still live (D-070).
     let cfg: *mut RemoteConfig = config;
     // SAFETY: rpcurl is the NUL-terminated URL argument, live for the whole call.
@@ -4628,7 +4641,7 @@ pub fn flush(rpcurl: *const c_char, var: &mut tr_variant, config: &mut RemoteCon
     let payload = libtransmission::variant::tr_variant_serde::json().compact().to_string(var);
 //|     auto const scheme = config.use_ssl ? "https"sv : "http"sv;
     // SAFETY: cfg is the RemoteConfig pointer the caller derived from its live &mut and no other reference to it is used while this one is live (D-070..D-072).
-    let scheme: &[u8] = if unsafe { (*cfg).use_ssl } { b"https" } else { b"http" };
+    let scheme: &[u8] = if unsafe { (*cfg).use_ssl } { sv!("https") } else { sv!("http") };
 //|     auto const rpcurl_http = fmt::format("{:s}://{:s}", scheme, rpcurl);
     // [deviation: remote.352]
     let rpcurl_http = bformat!("{}://{}", shim::B(scheme), shim::B(rpcurl_sv));
@@ -4638,15 +4651,15 @@ pub fn flush(rpcurl: *const c_char, var: &mut tr_variant, config: &mut RemoteCon
 //|     auto* curl = tr_curl_easy_init(&buf, config);
     let mut curl = flush_utils::tr_curl_easy_init(&mut buf, cfg);
 //|     (void)curl_easy_setopt(curl, CURLOPT_URL, rpcurl_http.c_str());
-    // SAFETY: curl is the live handle from curl_easy_init; the option value has the type libcurl documents for this option and any pointer is NUL-terminated and outlives the transfer.
+    // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_URL takes a NUL-terminated string, which is the shim::c_str copy that lives for this statement (libcurl copies it).
     let _ = unsafe { curl_easy_setopt(curl, CURLOPT_URL, shim::c_str(&rpcurl_http).as_ptr()) };
 //|     (void)curl_easy_setopt(curl, CURLOPT_POSTFIELDS, payload.c_str());
     // [deviation: remote.362] CURLOPT_POSTFIELDS does not copy the data, so the NUL-terminated copy is bound to a local that lives until curl_easy_perform returns.
     let payload_c = shim::c_str(&payload);
-    // SAFETY: curl is the live handle from curl_easy_init; the option value has the type libcurl documents for this option and any pointer is NUL-terminated and outlives the transfer.
+    // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_POSTFIELDS takes a NUL-terminated buffer that libcurl does not copy: payload_c stays live until curl_easy_perform returns.
     let _ = unsafe { curl_easy_setopt(curl, CURLOPT_POSTFIELDS, payload_c.as_ptr()) };
 //|     (void)curl_easy_setopt(curl, CURLOPT_TIMEOUT, get_timeout_secs(payload));
-    // SAFETY: curl is the live handle from curl_easy_init; the option value has the type libcurl documents for this option and any pointer is NUL-terminated and outlives the transfer.
+    // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_TIMEOUT takes a long and the value is passed as an i64.
     let _ = unsafe { curl_easy_setopt(curl, CURLOPT_TIMEOUT, flush_utils::get_timeout_secs(&payload)) };
 //|
 //|     if (config.debug)
@@ -4668,7 +4681,8 @@ pub fn flush(rpcurl: *const c_char, var: &mut tr_variant, config: &mut RemoteCon
 //|         fmt::print(stderr, "Unable to send request to '{}': {}\n", rpcurl_http, curl_easy_strerror(res));
         // [deviation: remote.354]
         // SAFETY: curl_easy_strerror returns a static NUL-terminated string.
-        beprint!("Unable to send request to '{}': {}\n", shim::B(&rpcurl_http), shim::B(unsafe { shim::strings::cstr_to_sv(curl_easy_strerror(res)) }));
+        let strerror = unsafe { shim::strings::cstr_to_sv(curl_easy_strerror(res)) };
+        beprint!("Unable to send request to '{}': {}\n", shim::B(&rpcurl_http), shim::B(strerror));
 //|         status |= EXIT_FAILURE;
         status |= libc::EXIT_FAILURE;
 //|     }
@@ -4759,7 +4773,7 @@ pub fn flush(rpcurl: *const c_char, var: &mut tr_variant, config: &mut RemoteCon
 //|
 //| tr_variant::Map& ensure_sset(tr_variant& sset)
 //| {
-pub fn ensure_sset(sset: &mut tr_variant) -> &mut tr_variant__Map {
+fn ensure_sset(sset: &mut tr_variant) -> &mut tr_variant__Map {
 //|     auto* map = sset.get_if<tr_variant::Map>();
 //|     if (map == nullptr)
 //|     {
@@ -4783,6 +4797,7 @@ pub fn ensure_sset(sset: &mut tr_variant) -> &mut tr_variant__Map {
 //|     {
 //|         params = map->insert_or_assign(TR_KEY_params, tr_variant::Map{}).first.get_if<tr_variant::Map>();
 //|     }
+        // [deviation: remote.358] the upstream `params` pointer (find_if, then insert_or_assign(...).first.get_if) is not kept either, for the same reason: the existence test is a separate statement and the lookup is repeated for the return value.
         let map = sset.get_if::<tr_variant__Map>().unwrap();
         if map.find_if::<tr_variant__Map>(TR_KEY_params).is_none() {
             map.insert_or_assign(TR_KEY_params, tr_variant__Map::new());
@@ -4794,7 +4809,7 @@ pub fn ensure_sset(sset: &mut tr_variant) -> &mut tr_variant__Map {
 //|
 //| tr_variant::Map& ensure_tset(tr_variant& tset)
 //| {
-pub fn ensure_tset(tset: &mut tr_variant) -> &mut tr_variant__Map {
+fn ensure_tset(tset: &mut tr_variant) -> &mut tr_variant__Map {
 //|     auto* map = tset.get_if<tr_variant::Map>();
 //|     if (map == nullptr)
 //|     {
@@ -4818,6 +4833,7 @@ pub fn ensure_tset(tset: &mut tr_variant) -> &mut tr_variant__Map {
 //|     {
 //|         params = map->insert_or_assign(TR_KEY_params, tr_variant::Map{ 1 }).first.get_if<tr_variant::Map>();
 //|     }
+        // [deviation: remote.359] the upstream `params` pointer (find_if, then insert_or_assign(...).first.get_if) is not kept either, for the same reason: the existence test is a separate statement and the lookup is repeated for the return value.
         let map = tset.get_if::<tr_variant__Map>().unwrap();
         if map.find_if::<tr_variant__Map>(TR_KEY_params).is_none() {
             map.insert_or_assign(TR_KEY_params, tr_variant__Map::new__2(1));
@@ -4829,7 +4845,7 @@ pub fn ensure_tset(tset: &mut tr_variant) -> &mut tr_variant__Map {
 //|
 //| tr_variant::Map& ensure_tadd(tr_variant& tadd)
 //| {
-pub fn ensure_tadd(tadd: &mut tr_variant) -> &mut tr_variant__Map {
+fn ensure_tadd(tadd: &mut tr_variant) -> &mut tr_variant__Map {
 //|     auto* map = tadd.get_if<tr_variant::Map>();
 //|     if (map == nullptr)
 //|     {
@@ -4853,6 +4869,7 @@ pub fn ensure_tadd(tadd: &mut tr_variant) -> &mut tr_variant__Map {
 //|     {
 //|         args = map->insert_or_assign(TR_KEY_params, tr_variant::Map{}).first.get_if<tr_variant::Map>();
 //|     }
+        // [deviation: remote.360] the upstream `args` pointer (find_if, then insert_or_assign(...).first.get_if) is not kept either, for the same reason: the existence test is a separate statement and the lookup is repeated for the return value.
         let map = tadd.get_if::<tr_variant__Map>().unwrap();
         if map.find_if::<tr_variant__Map>(TR_KEY_params).is_none() {
             map.insert_or_assign(TR_KEY_params, tr_variant__Map::new());
@@ -5319,7 +5336,7 @@ fn process_args(rpcurl: *const c_char, argc: i32, argv: *const *const c_char, co
 //|         {
         else if step_mode == MODE_SESSION_SET {
 //|             auto& args = ensure_sset(sset);
-            let args = ensure_sset(&mut sset);
+            let mut args = ensure_sset(&mut sset);
 //|
 //|             switch (c)
 //|             {
@@ -5454,7 +5471,7 @@ fn process_args(rpcurl: *const c_char, argc: i32, argv: *const *const c_char, co
             101 /* 'e' */ => {
 //|                 if (auto val = tr_num_parse<int64_t>(optarg_sv))
 //|                 {
-                { let val = tr_num_parse::<i64>(optarg_sv, None, 10); if val.is_some() {
+                { let mut val = tr_num_parse::<i64>(optarg_sv, None, 10); if val.is_some() {
 //|                     args.insert_or_assign(TR_KEY_cache_size_mib, *val);
                     args.insert_or_assign(TR_KEY_cache_size_mib, val.unwrap());
 //|                 }
@@ -6427,7 +6444,7 @@ fn process_args(rpcurl: *const c_char, argc: i32, argv: *const *const c_char, co
 //|                 {
                 {
 //|                     auto& args = tadd.has_value() ? ensure_tadd(tadd) : ensure_sset(sset);
-                    let args = if tadd.has_value() { ensure_tadd(&mut tadd) } else { ensure_sset(&mut sset) };
+                    let mut args = if tadd.has_value() { ensure_tadd(&mut tadd) } else { ensure_sset(&mut sset) };
 //|                     args.insert_or_assign(TR_KEY_download_dir, optarg_sv);
                     args.insert_or_assign(TR_KEY_download_dir, optarg_sv);
 //|                 }
@@ -6743,9 +6760,9 @@ fn parse_port_string(sv: &[u8], port: &mut u16) -> bool {
 //|     auto remainder = std::string_view{};
     let mut remainder: &[u8] = b"";
 //|     auto parsed = tr_num_parse<uint16_t>(sv, &remainder);
-    let parsed = tr_num_parse::<u16>(sv, Some(&mut remainder), 10);
+    let mut parsed = tr_num_parse::<u16>(sv, Some(&mut remainder), 10);
 //|     auto ok = parsed && std::empty(remainder);
-    let ok = parsed.is_some() && remainder.is_empty();
+    let mut ok = parsed.is_some() && remainder.is_empty();
 //|     if (ok)
 //|     {
     if ok {
@@ -6768,11 +6785,11 @@ fn parse_port_string(sv: &[u8], port: &mut u16) -> bool {
 //|     std::string& rpcurl,
 //|     RemoteConfig& config)
 //| {
-fn get_host_and_port_and_rpc_url(argc: &mut i32, argv: &mut [*mut c_char], host: &mut Vec<u8>, port: &mut u16, rpcurl: &mut Vec<u8>, config: &mut RemoteConfig) {
+fn get_host_and_port_and_rpc_url(argc: &mut i32, argv: *mut *mut c_char, host: &mut Vec<u8>, port: &mut u16, rpcurl: &mut Vec<u8>, config: &mut RemoteConfig) {
 //|     if (*argv[1] == '-')
 //|     {
     // SAFETY: argv[1] is a NUL-terminated argument; tr_main has checked argc >= 2.
-    if unsafe { *argv[1] } == b'-' as c_char {
+    if unsafe { **argv.add(1) } == b'-' as c_char {
 //|         return;
         return;
 //|     }
@@ -6780,7 +6797,7 @@ fn get_host_and_port_and_rpc_url(argc: &mut i32, argv: &mut [*mut c_char], host:
 //|
 //|     auto const sv = std::string_view{ argv[1] };
     // SAFETY: argv[1] is a NUL-terminated argument string that outlives this call.
-    let sv = unsafe { shim::cstr_to_sv(argv[1] as *const c_char) };
+    let sv = unsafe { shim::cstr_to_sv(*argv.add(1) as *const c_char) };
 //|     if (tr_strv_starts_with(sv, "http://")) /* user passed in http rpc url */
 //|     {
     if tr_strv_starts_with__2(sv, b"http://") {
@@ -6804,9 +6821,9 @@ fn get_host_and_port_and_rpc_url(argc: &mut i32, argv: &mut [*mut c_char], host:
 //|     }
     } else {
 //|     else if (auto const first_colon = sv.find(':'); first_colon == std::string_view::npos)
-        let first_colon = sv.iter().position(|&c| c == b':');
+        let first_colon = shim::sv_find(sv, &b':');
 //|     {
-        if first_colon.is_none() {
+        if first_colon == usize::MAX {
 //|         // it was a non-ipv6 host with no port
 //|         host = sv;
             // it was a non-ipv6 host with no port
@@ -6814,15 +6831,15 @@ fn get_host_and_port_and_rpc_url(argc: &mut i32, argv: &mut [*mut c_char], host:
 //|     }
         } else {
 //|     else if (auto const last_colon = sv.rfind(':'); first_colon == last_colon)
-            let last_colon = sv.iter().rposition(|&c| c == b':');
+            let last_colon = sv.iter().rposition(|&c| c == b':').unwrap_or(usize::MAX);
 //|     {
             if first_colon == last_colon {
 //|         // if only one colon, it's probably "$host:$port"
 //|         if (parse_port_string(sv.substr(last_colon + 1), port))
 //|         {
-                if parse_port_string(&sv[last_colon.unwrap() + 1..], port) {
+                if parse_port_string(&sv[last_colon.wrapping_add(1)..], port) {
 //|             host = sv.substr(0, last_colon);
-                    *host = sv[..last_colon.unwrap()].to_vec();
+                    *host = sv[..last_colon].to_vec();
 //|         }
                 }
 //|     }
@@ -6830,7 +6847,7 @@ fn get_host_and_port_and_rpc_url(argc: &mut i32, argv: &mut [*mut c_char], host:
 //|     else
 //|     {
 //|         auto const is_unbracketed_ipv6 = !tr_strv_starts_with(sv, '[') && last_colon != std::string_view::npos;
-                let is_unbracketed_ipv6 = !tr_strv_starts_with(sv, b'[') && last_colon.is_some();
+                let is_unbracketed_ipv6 = !tr_strv_starts_with(sv, b'[') && last_colon != usize::MAX;
 //|         host = is_unbracketed_ipv6 ? fmt::format("[{:s}]", sv) : sv;
                 // [deviation: remote.502] fmt::format becomes bformat! (libraries.md 5.1); {:s} is B(...)
                 *host = if is_unbracketed_ipv6 {
@@ -6850,13 +6867,15 @@ fn get_host_and_port_and_rpc_url(argc: &mut i32, argv: &mut [*mut c_char], host:
 //|     {
     { let mut i: i32 = 1; while i < *argc {
 //|         argv[i] = argv[i + 1];
-        argv[i as usize] = argv[(i + 1) as usize];
+        // SAFETY: argv has argc + 1 entries (argc was decremented once above), so i and i + 1 are in range.
+        unsafe { *argv.add(i as usize) = *argv.add((i + 1) as usize); }
         i += 1;
 //|     }
     } }
 //| }
 }
 //| } // namespace
+// [no-equivalent: anonymous namespace; items are private]
 //|
 //| int tr_main(int argc, char* argv[])
 //| {
@@ -6865,7 +6884,7 @@ fn tr_main(mut argc: i32, argv: *mut *mut c_char) -> i32 {
     tr_lib_init();
 //|
 //|     tr_locale_set_global("");
-    tr_locale_set_global(b"\0".as_ptr() as *const c_char);
+    tr_locale_set_global(c"".as_ptr());
 //|
 //|     auto config = RemoteConfig{};
     let mut config = RemoteConfig::default();
@@ -6885,9 +6904,6 @@ fn tr_main(mut argc: i32, argv: *mut *mut c_char) -> i32 {
         return libc::EXIT_FAILURE;
 //|     }
     }
-    // [deviation: remote.504] argv is taken as a pointer plus length (argc + 1 entries, trailing NULL, the C main contract) instead of char* argv[]
-    // SAFETY: argv has argc + 1 entries with a trailing NULL, as the C main contract guarantees; the slice is used only within this call.
-    let argv = unsafe { std::slice::from_raw_parts_mut(argv, argc as usize + 1) };
 //|
 //|     get_host_and_port_and_rpc_url(argc, argv, host, port, rpcurl, config);
     get_host_and_port_and_rpc_url(&mut argc, argv, &mut host, &mut port, &mut rpcurl, &mut config);
@@ -6908,11 +6924,10 @@ fn tr_main(mut argc: i32, argv: *mut *mut c_char) -> i32 {
         rpcurl = bformat!("{}:{}{}", shim::B(&host), port, shim::B(DefaultUrl));
 //|     }
     }
-    // [deviation: remote.505] rpcurl.c_str() becomes a NUL-terminated CString for the process_args call
-    let rpcurl_c = std::ffi::CString::new(rpcurl).unwrap();
+    let rpcurl_c = shim::strings::c_str(&rpcurl);
 //|
 //|     return process_args(rpcurl.c_str(), argc, (char const* const*)argv, config);
-    return process_args(rpcurl_c.as_ptr(), argc, argv.as_ptr() as *const *const c_char, &mut config);
+    return process_args(rpcurl_c.as_ptr(), argc, argv as *const *const c_char, &mut config);
 //| }
 }
 
