@@ -35,3 +35,7 @@ Each hoist is the `unsafe { ... }` block alone, moved to `let <name> = unsafe { 
 | `scripts/dev.sh timeout 3000 bash /w/scripts/ci-inner.sh` | `CI PASSED`, rc 0, about 3 min; log `ci-logs/ci-run-p2w5-RF5j-2.log` |
 
 Lock: D-064 lock (scratchpad `cargo.lock`) taken for each cargo/CI run and released after each.
+
+## RF5j-3
+
+Fix for VR5j-2 finding HS-SAFE-1 (D-134 (a)): the six `// SAFETY:` notes on the `has_value` read in handshake_test.rs (516, 574, 630, 729, 825, 978) said the test had already failed on a timed-out wait, which is not true. Each note now states the true condition: the read is valid when the wait returned true (callback finished); on a timed-out wait a late callback write may race with the read, the upstream hazard UB-handshake_test-250; the ASSERT below fails the test unless a value is present. Only the six comment lines changed (6 removed, 6 added, no code, no `//|` line). line-check handshake_test.rs OK (523 lines).

@@ -513,7 +513,7 @@ waitFor__2(&mut || unsafe { (*res_p).is_some() }, MaxWaitMsec);
 //|
 //|     // check the results
 //|     ASSERT_TRUE(res.has_value());
-// SAFETY: res_p points at the local res; the callback has written it once the wait returned true, and on a timed-out wait the test has already failed (the wait result is not checked here, as upstream) and this read is the unsynchronised hand-off noted above.
+// SAFETY: res_p points at the local res, which is alive for this read; if the wait returned true the callback has finished writing res, so the read is valid. On a timed-out wait (the wait result is not checked here, as upstream) a late callback write may race with this read, the upstream hazard recorded as UB-handshake_test-250; the ASSERT below fails the test unless a value is present.
 let has_value = unsafe { (*res_p).is_some() };
 ASSERT_TRUE!(has_value);
 // SAFETY: res_p points at the local res, which holds a value (asserted above) and is no longer written by the handshake callback.
@@ -571,7 +571,7 @@ waitFor__2(&mut || unsafe { (*res_p).is_some() }, MaxWaitMsec);
 //|
 //|     // check the results
 //|     ASSERT_TRUE(res.has_value());
-// SAFETY: res_p points at the local res; the callback has written it once the wait returned true, and on a timed-out wait the test has already failed (the wait result is not checked here, as upstream) and this read is the unsynchronised hand-off noted above.
+// SAFETY: res_p points at the local res, which is alive for this read; if the wait returned true the callback has finished writing res, so the read is valid. On a timed-out wait (the wait result is not checked here, as upstream) a late callback write may race with this read, the upstream hazard recorded as UB-handshake_test-250; the ASSERT below fails the test unless a value is present.
 let has_value = unsafe { (*res_p).is_some() };
 ASSERT_TRUE!(has_value);
 // SAFETY: res_p points at the local res, which holds a value (asserted above) and is no longer written by the handshake callback.
@@ -627,7 +627,7 @@ waitFor__2(&mut || unsafe { (*res_p).is_some() }, MaxWaitMsec);
 //|
 //|     // check the results
 //|     ASSERT_TRUE(res.has_value());
-// SAFETY: res_p points at the local res; the callback has written it once the wait returned true, and on a timed-out wait the test has already failed (the wait result is not checked here, as upstream) and this read is the unsynchronised hand-off noted above.
+// SAFETY: res_p points at the local res, which is alive for this read; if the wait returned true the callback has finished writing res, so the read is valid. On a timed-out wait (the wait result is not checked here, as upstream) a late callback write may race with this read, the upstream hazard recorded as UB-handshake_test-250; the ASSERT below fails the test unless a value is present.
 let has_value = unsafe { (*res_p).is_some() };
 ASSERT_TRUE!(has_value);
 // SAFETY: res_p points at the local res, which holds a value (asserted above) and is no longer written by the handshake callback.
@@ -726,7 +726,7 @@ waitFor__2(&mut || unsafe { (*res_p).is_some() }, MaxWaitMsec);
 //|
 //|     // check the results
 //|     ASSERT_TRUE(res.has_value());
-// SAFETY: res_p points at the local res; the callback has written it once the wait returned true, and on a timed-out wait the test has already failed (the wait result is not checked here, as upstream) and this read is the unsynchronised hand-off noted above.
+// SAFETY: res_p points at the local res, which is alive for this read; if the wait returned true the callback has finished writing res, so the read is valid. On a timed-out wait (the wait result is not checked here, as upstream) a late callback write may race with this read, the upstream hazard recorded as UB-handshake_test-250; the ASSERT below fails the test unless a value is present.
 let has_value = unsafe { (*res_p).is_some() };
 ASSERT_TRUE!(has_value);
 // SAFETY: res_p points at the local res, which holds a value (asserted above) and is no longer written by the handshake callback.
@@ -822,7 +822,7 @@ waitFor__2(&mut || unsafe { (*res_p).is_some() }, MaxWaitMsec);
 //|
 //|     // check the results
 //|     ASSERT_TRUE(res.has_value());
-// SAFETY: res_p points at the local res; the callback has written it once the wait returned true, and on a timed-out wait the test has already failed (the wait result is not checked here, as upstream) and this read is the unsynchronised hand-off noted above.
+// SAFETY: res_p points at the local res, which is alive for this read; if the wait returned true the callback has finished writing res, so the read is valid. On a timed-out wait (the wait result is not checked here, as upstream) a late callback write may race with this read, the upstream hazard recorded as UB-handshake_test-250; the ASSERT below fails the test unless a value is present.
 let has_value = unsafe { (*res_p).is_some() };
 ASSERT_TRUE!(has_value);
 // SAFETY: res_p points at the local res, which holds a value (asserted above) and is no longer written by the handshake callback.
@@ -975,7 +975,7 @@ waitFor__2(&mut || unsafe { (*res_p).is_some() }, MaxWaitMsec);
 //|
 //|     // check the results
 //|     ASSERT_TRUE(res.has_value());
-// SAFETY: res_p points at the local res; the callback has written it once the wait returned true, and on a timed-out wait the test has already failed (the wait result is not checked here, as upstream) and this read is the unsynchronised hand-off noted above.
+// SAFETY: res_p points at the local res, which is alive for this read; if the wait returned true the callback has finished writing res, so the read is valid. On a timed-out wait (the wait result is not checked here, as upstream) a late callback write may race with this read, the upstream hazard recorded as UB-handshake_test-250; the ASSERT below fails the test unless a value is present.
 let has_value = unsafe { (*res_p).is_some() };
 ASSERT_TRUE!(has_value);
 // SAFETY: res_p points at the local res, which holds a value (asserted above) and is no longer written by the handshake callback.
