@@ -39,7 +39,8 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | R5b-1 | review resume.rs header + cc:1-600 + BF hunks there | haiku/low | done 6b85153: reject 0/1/1, C1-C5 (223k) | R5b-1.md |
 | R5b-2 | review resume.rs cc:601-1126 + BF hunks there and in other files | haiku/low | done 04953f3: reject 0/4/1, C1-C3 (213k) | R5b-2.md |
 | COORD | rulings D-108 | — | done | |
-| RF5b-1 | fix R5b-1/R5b-2 per D-108 (aliasing) | sonnet/low | in flight | RF5b-1-applied.md |
+| RF5b-1 | fix R5b-1/R5b-2 per D-108 (aliasing) | sonnet/low | done 1c4e7c3: 7/0, (b)/(c) 5c carries; CI PASSED, 564/0/9, 387/387 (83k) | RF5b-1-applied.md |
+| VR5b | verify RF5b-1 + 5b evidence | haiku/low | in flight | VR5b.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
