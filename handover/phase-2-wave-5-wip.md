@@ -119,7 +119,10 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | COORD | rulings D-127 | — | done b53d95d | |
 | RF5h-1 | D-127 (a)-(c) + full CI | haiku/low | done 511f031: DEV file_test.001-010, web_test.003; c_str x2, `_this` x3; CI PASSED 637/0/9 (104k); web_test.003 tag trailing → RF5h-2 30bbb83 (own line, web_test.002 locators; 50k); COORD: no DEV id lost | RF5h-1-applied.md |
 | VR5h | verify RF5h-1/2 vs D-127 + 5h evidence (ci-logs/*-p2w5-5h-final.log) | haiku/low | done b584da6: sign-off, 0 open; 637/0/9, 460/461, unsafe 3645/3638/0, stubs 0/0 (136k) | VR5h.md |
-| COORD | LEDGER 6 rows, D-128 (5h closed) | — | done | |
+| COORD | LEDGER 6 rows, D-128 (5h closed) | — | done 4498967 | |
+| COORD5 | 5i plan D-129, briefs TT5i-common.md, BF5i-brief.md, R5i-common.md | — | done ae8d0db | |
+| TT5i-1, -4, -5 | rpc_test .01 (1-331), session_test .01 (1-287), .02 (288-484) | haiku/low | running | TT5i-1/4/5.md |
+| TT5i-2, -3 | rpc_test .02 (332-622), .03 (623-941) | haiku/low | after TT5i-1 | TT5i-2/3.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
