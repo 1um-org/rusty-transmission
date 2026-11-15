@@ -8127,7 +8127,7 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
         let announcer_udp: *mut dyn tr_announcer_udp = &mut **(*announcer_udp_field).as_mut().unwrap();
         (*this).announcer_ = <dyn tr_announcer>::create(this, &mut *announcer_udp);
         (*this).peer_mgr_ = tr_session__peer_mgr_unique_ptr { ptr_: tr_peerMgrNew(this) };
-        (*this).rpc_server_ = Some(Box::new(tr_rpc_server::new(this, tr_rpc_server__Settings::new__2(settings_dict))));
+        (*this).rpc_server_ = Some(tr_rpc_server::new(this, tr_rpc_server__Settings::new__2(settings_dict)));
         // SAFETY: `this` is the live session (the caller's raw pointer); no other reference to it is live across this access (as upstream)
         (*this).now_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe { tr_session::on_now_timer(this) }));
         // SAFETY: `this` is the live session (the caller's raw pointer); no other reference to it is live across this access (as upstream)
