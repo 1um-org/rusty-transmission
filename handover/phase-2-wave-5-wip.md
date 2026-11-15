@@ -35,7 +35,11 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | T5b-2 | part resume.cc.02 (415-745) | haiku/low | done fe60505: line-check OK, 1 gap, UB-resume-150 | |
 | T5b-3 | part resume.cc.03 (746-1126) | haiku/low | done 2d3dc6a+8a0ea98: 0 gaps, DEV resume.200-203 (311k) | |
 | COORD | reassemble src/resume.rs (line-check OK, 2 sections 1182 lines; 1997 rs lines), parts deleted | — | done | |
-| BF5b | build-fix resume.rs, stub growth session/torrent; target 564/0/9, 387/387 | haiku/low | in flight | docs/phase2/w5-build/BF5b.md |
+| BF5b | build-fix resume.rs, stub growth session/torrent; target 564/0/9, 387/387 | haiku/low | done 792e2f0: CI PASSED, 564/0/9, 387/387/0/0, stubs 3/363 | docs/phase2/w5-build/BF5b.md |
+| R5b-1 | review resume.rs header + cc:1-600 + BF hunks there | haiku/low | done 6b85153: reject 0/1/1, C1-C5 (223k) | R5b-1.md |
+| R5b-2 | review resume.rs cc:601-1126 + BF hunks there and in other files | haiku/low | done 04953f3: reject 0/4/1, C1-C3 (213k) | R5b-2.md |
+| COORD | rulings D-108 | — | done | |
+| RF5b-1 | fix R5b-1/R5b-2 per D-108 (aliasing) | sonnet/low | in flight | RF5b-1-applied.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
