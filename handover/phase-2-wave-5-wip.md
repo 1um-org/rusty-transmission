@@ -102,7 +102,9 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | T5g-1..4 | rpc-server.h.01 (DEV 010-049), cc.01 (100-149), cc.02 (150-199), cc.03 (200-249) | haiku/low | done: 6b2f802 (DEV 010-011; 121k), bf4044d (DEV 100-104; 209k), 769ffe3 (DEV 150-158), 3f7e377 (DEV 200-209; hazard: `tr_rpc_server::new` runs load() before boxing → stale queued `this`, R4.8) | T5g-1..4.md |
 | COORD | reassemble src/rpc_server.rs (2 sections 1257 lines; 2444 rs lines; stray `//@` in cc.03 dropped), `//|` counts checked, parts deleted | — | done 1490615 | |
 | (rs map) | rpc_server.rs at 1490615: h 1→3, cc 1→641, cc 402→1360, cc 723→1894, end 2444 | | | |
-| BF5g | build-fix per docs/phase2/w5-build/BF5g-brief.md (+ R4.8 constructor hazard) | sonnet/low | running | BF5g.md |
+| BF5g | build-fix per docs/phase2/w5-build/BF5g-brief.md (+ R4.8 constructor hazard) | sonnet/low | done 9771ca8: CI PASSED 618/0/9, pass-compare 441/442 (D-110), MISSING 0, **stubs 0 files/0 items** (stubs/ dir gone, no `#[path = "stubs` in lib.rs), R4.8 Box ctor, DEV rpc_server.250/251, rpc_server.001 withdrawn; COORD devcheck rpc_server/session/rpcimpl 119/1 (session_id.005 withdrawn); no DEV id lost (113k) | BF5g.md |
+| (rs map) | rpc_server.rs at 9771ca8: h 1→3, cc 1→668, cc 402→1395, cc 723→1974, end 2557 | | | |
+| R5g-1/2 | review rpc_server.rs 1-1394 / 1395-2557 + BF5g hunks in other files | haiku/low | running | R5g-1/2.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
