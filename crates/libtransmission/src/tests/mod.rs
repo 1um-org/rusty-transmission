@@ -11,6 +11,11 @@ pub mod announce_list_test;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod announcer_test;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod benc_test;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -92,6 +97,11 @@ pub mod json_test;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod magnet_metainfo_test;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod makemeta_test;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]

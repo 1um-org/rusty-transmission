@@ -16,6 +16,12 @@ use crate::variant::*;
 use crate::*;
 use std::ffi::{c_char, c_void};
 
+// [deviation: torrent.006]
+// tr_torrent::labels_t and tr_torrent::VerifyDoneCallback (torrent.h, 5c): the aliases torrent_ctor.rs names.
+pub type tr_torrent__labels_t = Vec<tr_interned_string>;
+// [deviation: torrent.006]
+pub type tr_torrent__VerifyDoneCallback = Option<Box<dyn FnMut(*mut tr_torrent)>>;
+
 pub struct tr_torrent {
     pub session: *mut tr_session,
     // [deviation: torrent.005]
@@ -713,5 +719,26 @@ impl tr_torrent {
 
     pub fn has_total(&self) -> u64 {
         unimplemented!("forward stub: tr_torrent::has_total")
+    }
+}
+
+// [deviation: torrent.007]
+impl tr_torrent {
+    pub fn set_file_priorities(
+        &mut self,
+        _files: *const tr_file_index_t,
+        _n_files: tr_file_index_t,
+        _priority: tr_priority_t,
+    ) {
+        unimplemented!("forward stub: tr_torrent::set_file_priorities")
+    }
+
+    pub fn init_files_wanted(
+        &mut self,
+        _files: *const tr_file_index_t,
+        _n_files: usize,
+        _wanted: bool,
+    ) {
+        unimplemented!("forward stub: tr_torrent::init_files_wanted")
     }
 }

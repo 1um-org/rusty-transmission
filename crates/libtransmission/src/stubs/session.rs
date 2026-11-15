@@ -31,28 +31,26 @@ pub struct tr_session {
     // [deviation: session.002]
     pub utp_timer: Option<Box<dyn crate::timer::Timer>>,
     // [deviation: session.002]
-    pub udp_core_: Option<Box<tr_udp_core>>,
+    pub udp_core_: Option<Box<tr_session__tr_udp_core>>,
+    // [deviation: session.007]
+    pub dht_: Option<Box<dyn crate::tr_dht::tr_dht>>,
+    // [deviation: session.007]
+    pub announcer_udp_: Option<Box<dyn crate::announcer::tr_announcer_udp>>,
     // [deviation: session.004]
     pub session_mutex_: crate::shim::RecursiveMutex,
 }
 
 // [deviation: session.002]
-// tr_session::tr_udp_core (session.h, wave 4): the type only, for tr_utp.cc (LD). Members are added with the translation.
-pub struct tr_udp_core {
-    _opaque: [u8; 0],
-}
-
-// [deviation: session.002]
-impl tr_udp_core {
-    pub fn sendto(
-        &self,
-        buf: *const u8,
-        buflen: usize,
-        to: *const libc::sockaddr,
-        tolen: libc::socklen_t,
-    ) {
-        unimplemented!("forward stub: tr_udp_core::sendto")
-    }
+// [deviation: session.006]
+// tr_session::tr_udp_core (session.h:388): the declaration only, until session.h is translated (5d). Its members
+// (new, Drop, sendto) are the translation in tr_udp.rs (5a). The fields are session.h:388's, in declaration order.
+pub struct tr_session__tr_udp_core {
+    pub udp_port_: tr_port,
+    pub session_: *mut tr_session,
+    pub udp4_socket_: tr_socket_t,
+    pub udp6_socket_: tr_socket_t,
+    pub udp4_event_: crate::utils_ev::evhelpers::event_unique_ptr,
+    pub udp6_event_: crate::utils_ev::evhelpers::event_unique_ptr,
 }
 
 impl tr_session {
@@ -764,5 +762,48 @@ impl tr_session {
 
     pub fn set_global_address(&mut self, _addr: &crate::net::tr_address) -> bool {
         unimplemented!("forward stub: tr_session::set_global_address")
+    }
+
+    // [deviation: session.007]
+    pub fn downloadDir(&self) -> &Vec<u8> {
+        unimplemented!("forward stub: tr_session::downloadDir")
+    }
+
+    // [deviation: session.007]
+    pub fn shouldPauseAddedTorrents(&self) -> bool {
+        unimplemented!("forward stub: tr_session::shouldPauseAddedTorrents")
+    }
+
+    // [deviation: session.007]
+    pub fn peerLimitPerTorrent(&self) -> usize {
+        unimplemented!("forward stub: tr_session::peerLimitPerTorrent")
+    }
+
+    // [deviation: session.007]
+    pub fn shouldDeleteSource(&self) -> bool {
+        unimplemented!("forward stub: tr_session::shouldDeleteSource")
+    }
+
+    // [deviation: session.007]
+    pub fn useAnnounceIP(&self) -> bool {
+        unimplemented!("forward stub: tr_session::useAnnounceIP")
+    }
+
+    // [deviation: session.007]
+    pub fn announceIP(&self) -> &Vec<u8> {
+        unimplemented!("forward stub: tr_session::announceIP")
+    }
+
+    // [deviation: session.007]
+    pub fn has_ip_protocol(&self, _ip_protocol: crate::net::tr_address_type) -> bool {
+        unimplemented!("forward stub: tr_session::has_ip_protocol")
+    }
+
+    // [deviation: session.007]
+    pub fn source_address(
+        &self,
+        _ip_protocol: crate::net::tr_address_type,
+    ) -> Option<crate::net::tr_address> {
+        unimplemented!("forward stub: tr_session::source_address")
     }
 }

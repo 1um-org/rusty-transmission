@@ -586,7 +586,7 @@ impl tr_ctor {
 //| bool tr_ctor::set_metainfo_from_file(std::string_view filename, tr_error* error)
 //| {
 impl tr_ctor {
-    pub fn set_metainfo_from_file(&mut self, filename: &[u8], error: Option<&mut tr_error>) -> bool {
+    pub fn set_metainfo_from_file(&mut self, filename: &[u8], mut error: Option<&mut tr_error>) -> bool {
 //|     if (std::empty(filename))
 //|     {
 if filename.is_empty() {

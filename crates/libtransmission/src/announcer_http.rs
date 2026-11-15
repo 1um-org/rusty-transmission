@@ -48,9 +48,11 @@ use std::ffi::c_void;
 use crate::transmission::*;
 //|
 //| #include "libtransmission/announcer-common.h"
+use crate::announcer::*;
 use crate::announcer_common::*;
 //| #include "libtransmission/benc.h"
 use crate::benc::*;
+use crate::benc::benc;
 //| #include "libtransmission/crypto-utils.h"
 use crate::crypto_utils::*;
 //| #include "libtransmission/error.h"
@@ -477,8 +479,8 @@ out = unsafe {
         out = unsafe { shim::copy(&bformat!("&ipv4="), out) };
 //|         tr_urlPercentEncode(out, display_name);
         // [deviation: announcer_http.113]
-        // SAFETY: the encoder appends to a fresh tr_urlbuf, which cannot fail
         let mut encoded = tr_urlbuf::new();
+        // SAFETY: the encoder appends to a fresh tr_urlbuf, which cannot fail
         unsafe { tr_urlPercentEncode(shim::back_inserter(&mut encoded), display_name, true) };
         // SAFETY: out appends to url, which cannot fail
         out = unsafe { shim::copy(encoded.sv(), out) };
@@ -500,8 +502,8 @@ out = unsafe {
         out = unsafe { shim::copy(&bformat!("&ipv6="), out) };
 //|         tr_urlPercentEncode(out, display_name);
         // [deviation: announcer_http.114]
-        // SAFETY: the encoder appends to a fresh tr_urlbuf, which cannot fail
         let mut encoded = tr_urlbuf::new();
+        // SAFETY: the encoder appends to a fresh tr_urlbuf, which cannot fail
         unsafe { tr_urlPercentEncode(shim::back_inserter(&mut encoded), display_name, true) };
         // SAFETY: out appends to url, which cannot fail
         out = unsafe { shim::copy(encoded.sv(), out) };
@@ -1231,7 +1233,8 @@ impl ScrapeHandler {
 //|             {
     else {
         // SAFETY: response_ is the response this parse fills; it outlives the handler
-        let rows = unsafe { &(*self.response_).rows[..] };
+        // [deviation: announcer_http.500]
+        let rows = unsafe { &(*self.response_).rows };
         let it: usize = rows.iter().position(|row| &row.info_hash[..] == value).unwrap_or(rows.len());
         if it == rows.len() {
 //|                 row_.reset();

@@ -703,7 +703,7 @@ impl SessionTest {
 //|         ctor->set_verify_done_callback(
 //|             [this](tr_torrent* const tor)
 //|             {
-        ctor.set_verify_done_callback(Box::new(move |tor: *mut tr_torrent| {
+        ctor.set_verify_done_callback(Some(Box::new(move |tor: *mut tr_torrent| {
 //|                 auto lambda_verified_lock = std::lock_guard{ verified_mutex_ };
             // SAFETY: this_ptr is the live fixture, which outlives the torrent; verified_ is guarded by verified_mutex_, as upstream.
             let lambda_verified_lock = unsafe { (*this_ptr).verified_mutex_.lock() };
@@ -714,7 +714,7 @@ impl SessionTest {
             // SAFETY: as above, the fixture is live.
             unsafe { (*this_ptr).verified_cv_.notify_one(); }
 //|             });
-        }));
+        })));
 //|
 //|         auto* const tor = tr_torrentNew(ctor, nullptr);
         let tor: *mut tr_torrent = tr_torrentNew(Some(ctor), None);
@@ -795,7 +795,7 @@ impl SessionTest {
         let mut error = tr_error::new();
 //|         EXPECT_TRUE(tr_ctorSetMetainfo(ctor, std::data(benc), std::size(benc), &error));
         // SAFETY: `ctor` was just returned by tr_ctorNew() and is not freed until tr_ctorFree() below.
-        EXPECT_TRUE!(tr_ctorSetMetainfo(unsafe { &mut *ctor }, benc.as_ptr() as *const c_char, benc.len(), Some(&mut error)));
+        EXPECT_TRUE!(tr_ctorSetMetainfo(unsafe { &mut *ctor }, benc.as_ptr() as *const u8, benc.len(), Some(&mut error)));
 //|         EXPECT_FALSE(error) << error;
         EXPECT_FALSE!(error.operator_bool(); error);
 //|         tr_ctorSetPaused(ctor, TR_FORCE, true);

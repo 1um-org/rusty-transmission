@@ -202,7 +202,7 @@ unsafe fn utp_on_accept(session: *mut tr_session, utp_sock: *mut UTPSocket) {
 //| {
 fn utp_send_to(ss: &tr_session, buf: *const u8, buflen: usize, to: *const libc::sockaddr, tolen: libc::socklen_t) {
 //|     ss->udp_core_->sendto(buf, buflen, to, tolen);
-    ss.udp_core_.as_ref().unwrap().sendto(buf, buflen, to, tolen);
+    ss.udp_core_.as_ref().unwrap().sendto(buf as *const std::ffi::c_void, buflen, to, tolen);
 //| }
 }
 //|

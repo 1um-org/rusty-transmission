@@ -46,6 +46,9 @@ use crate::tr_assert::*;
 use crate::tr_utp::*;
 //| #include "libtransmission/utils.h"
 use crate::utils::*;
+use crate::crypto_utils::*;
+use crate::shim::sys::evutil_socket_t;
+use crate::utils_ev::*;
 //|
 //| namespace
 // [no-equivalent: anonymous namespace; items are private]

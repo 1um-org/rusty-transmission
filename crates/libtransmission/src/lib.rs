@@ -51,6 +51,11 @@ pub mod announcer_common;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod announcer_http;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod announcer_udp;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -331,6 +336,11 @@ pub mod timer;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod torrent_ctor;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod torrent_files;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -397,6 +407,11 @@ pub mod tr_popcount;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod tr_strbuf;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod tr_udp;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
@@ -493,9 +508,6 @@ pub mod macro_probe_a;
 #[macro_use]
 pub mod macro_probe_b;
 
-#[path = "stubs/announcer_http.rs"]
-pub mod announcer_http;
-
 #[path = "stubs/rpcimpl.rs"]
 pub mod rpcimpl;
 
@@ -504,9 +516,6 @@ pub mod session;
 
 #[path = "stubs/torrent.rs"]
 pub mod torrent;
-
-#[path = "stubs/torrent_ctor.rs"]
-pub mod torrent_ctor;
 
 #[cfg(test)]
 #[macro_use]
