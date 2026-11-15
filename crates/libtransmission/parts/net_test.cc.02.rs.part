@@ -1,0 +1,756 @@
+//| TEST_F(NetTest, isIPv4LinkLocal)
+//| {
+TEST_F!(NetTest, isIPv4LinkLocal, |this| {
+//|     static auto constexpr Tests = std::array<std::pair<std::string_view, bool>, 18>{ {
+//|         { "0.0.0.0"sv, false },
+//|         { "1.0.0.0"sv, false },
+//|         { "10.0.0.0"sv, false },
+//|         { "10.255.0.0"sv, false },
+//|         { "10.255.0.255"sv, false },
+//|         { "100.64.0.0"sv, false },
+//|         { "100.128.0.0"sv, false },
+//|         { "126.0.0.0"sv, false },
+//|         { "127.0.0.0"sv, false },
+//|         { "169.253.255.255"sv, false },
+//|         { "169.254.0.0"sv, true },
+//|         { "169.254.235.12"sv, true },
+//|         { "169.254.255.255"sv, true },
+//|         { "169.255.0.0"sv, false },
+//|         { "223.0.0.0"sv, false },
+//|         { "224.0.0.0"sv, false },
+//|         { "0:0:0:0:0:0:0:1"sv, false },
+//|         { "2001:0:0eab:dead::a0:abcd:4e"sv, false },
+//|     } };
+    const Tests: [(&[u8], bool); 18] = [
+        (sv!("0.0.0.0"), false),
+        (sv!("1.0.0.0"), false),
+        (sv!("10.0.0.0"), false),
+        (sv!("10.255.0.0"), false),
+        (sv!("10.255.0.255"), false),
+        (sv!("100.64.0.0"), false),
+        (sv!("100.128.0.0"), false),
+        (sv!("126.0.0.0"), false),
+        (sv!("127.0.0.0"), false),
+        (sv!("169.253.255.255"), false),
+        (sv!("169.254.0.0"), true),
+        (sv!("169.254.235.12"), true),
+        (sv!("169.254.255.255"), true),
+        (sv!("169.255.0.0"), false),
+        (sv!("223.0.0.0"), false),
+        (sv!("224.0.0.0"), false),
+        (sv!("0:0:0:0:0:0:0:1"), false),
+        (sv!("2001:0:0eab:dead::a0:abcd:4e"), false),
+    ];
+//|
+//|     for (auto const& [presentation, expected] : Tests)
+//|     {
+    for &(presentation, expected) in Tests.iter() {
+//|         auto const address = tr_address::from_string(presentation);
+        let address = tr_address::from_string(presentation);
+//|         ASSERT_TRUE(address.has_value());
+        ASSERT_TRUE!(address.is_some());
+//|         EXPECT_EQ(expected, address->is_ipv4_link_local()) << presentation;
+        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_link_local(); presentation);
+//|     }
+    }
+//| }
+});
+//|
+//| TEST_F(NetTest, isIPv4And172Private)
+//| {
+TEST_F!(NetTest, isIPv4And172Private, |this| {
+//|     static auto constexpr Tests = std::array<std::pair<std::string_view, bool>, 20>{ {
+//|         { "0.0.0.0"sv, false },         { "10.0.0.0"sv, false },
+//|         { "10.255.0.0"sv, false },      { "10.255.0.255"sv, false },
+//|         { "100.64.0.0"sv, false },      { "100.128.0.0"sv, false },
+//|         { "126.0.0.0"sv, false },       { "127.0.0.0"sv, false },
+//|         { "169.253.255.255"sv, false }, { "169.254.0.0"sv, false },
+//|         { "169.254.255.255"sv, false }, { "172.15.255.255"sv, false },
+//|         { "172.16.0.0"sv, true },       { "172.17.78.245"sv, true },
+//|         { "172.31.255.255"sv, true },   { "172.32.0.0"sv, false },
+//|         { "223.0.0.0"sv, false },       { "224.0.0.0"sv, false },
+//|         { "0:0:0:0:0:0:0:1"sv, false }, { "2001:0:0eab:dead::a0:abcd:4e"sv, false },
+//|     } };
+    const Tests: [(&[u8], bool); 20] = [
+        (sv!("0.0.0.0"), false),
+        (sv!("10.0.0.0"), false),
+        (sv!("10.255.0.0"), false),
+        (sv!("10.255.0.255"), false),
+        (sv!("100.64.0.0"), false),
+        (sv!("100.128.0.0"), false),
+        (sv!("126.0.0.0"), false),
+        (sv!("127.0.0.0"), false),
+        (sv!("169.253.255.255"), false),
+        (sv!("169.254.0.0"), false),
+        (sv!("169.254.255.255"), false),
+        (sv!("172.15.255.255"), false),
+        (sv!("172.16.0.0"), true),
+        (sv!("172.17.78.245"), true),
+        (sv!("172.31.255.255"), true),
+        (sv!("172.32.0.0"), false),
+        (sv!("223.0.0.0"), false),
+        (sv!("224.0.0.0"), false),
+        (sv!("0:0:0:0:0:0:0:1"), false),
+        (sv!("2001:0:0eab:dead::a0:abcd:4e"), false),
+    ];
+//|
+//|     for (auto const& [presentation, expected] : Tests)
+//|     {
+    for &(presentation, expected) in Tests.iter() {
+//|         auto const address = tr_address::from_string(presentation);
+        let address = tr_address::from_string(presentation);
+//|         ASSERT_TRUE(address.has_value());
+        ASSERT_TRUE!(address.is_some());
+//|         EXPECT_EQ(expected, address->is_ipv4_172_private()) << presentation;
+        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_172_private(); presentation);
+//|     }
+    }
+//| }
+});
+//|
+//| TEST_F(NetTest, isIPv4IetfProtocolAssignment)
+//| {
+TEST_F!(NetTest, isIPv4IetfProtocolAssignment, |this| {
+//|     static auto constexpr Tests = std::array<std::pair<std::string_view, bool>, 20>{ {
+//|         { "0.0.0.0"sv, false },         { "10.0.0.0"sv, false },
+//|         { "10.255.0.255"sv, false },    { "100.64.0.0"sv, false },
+//|         { "127.0.0.0"sv, false },       { "169.253.255.255"sv, false },
+//|         { "169.254.0.0"sv, false },     { "169.254.255.255"sv, false },
+//|         { "172.16.0.0"sv, false },      { "172.17.78.245"sv, false },
+//|         { "172.31.255.255"sv, false },  { "191.255.255.255"sv, false },
+//|         { "192.0.0.0"sv, true },        { "192.0.0.14"sv, true },
+//|         { "192.0.0.255"sv, true },      { "192.0.1.0"sv, false },
+//|         { "223.0.0.0"sv, false },       { "224.0.0.0"sv, false },
+//|         { "0:0:0:0:0:0:0:1"sv, false }, { "2001:0:0eab:dead::a0:abcd:4e"sv, false },
+//|     } };
+    const Tests: [(&[u8], bool); 20] = [
+        (sv!("0.0.0.0"), false),
+        (sv!("10.0.0.0"), false),
+        (sv!("10.255.0.255"), false),
+        (sv!("100.64.0.0"), false),
+        (sv!("127.0.0.0"), false),
+        (sv!("169.253.255.255"), false),
+        (sv!("169.254.0.0"), false),
+        (sv!("169.254.255.255"), false),
+        (sv!("172.16.0.0"), false),
+        (sv!("172.17.78.245"), false),
+        (sv!("172.31.255.255"), false),
+        (sv!("191.255.255.255"), false),
+        (sv!("192.0.0.0"), true),
+        (sv!("192.0.0.14"), true),
+        (sv!("192.0.0.255"), true),
+        (sv!("192.0.1.0"), false),
+        (sv!("223.0.0.0"), false),
+        (sv!("224.0.0.0"), false),
+        (sv!("0:0:0:0:0:0:0:1"), false),
+        (sv!("2001:0:0eab:dead::a0:abcd:4e"), false),
+    ];
+//|
+//|     for (auto const& [presentation, expected] : Tests)
+//|     {
+    for &(presentation, expected) in Tests.iter() {
+//|         auto const address = tr_address::from_string(presentation);
+        let address = tr_address::from_string(presentation);
+//|         ASSERT_TRUE(address.has_value());
+        ASSERT_TRUE!(address.is_some());
+//|         EXPECT_EQ(expected, address->is_ipv4_ietf_protocol_assignment()) << presentation;
+        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_ietf_protocol_assignment(); presentation);
+//|     }
+    }
+//| }
+});
+//|
+//| TEST_F(NetTest, isIPv4TestNet1)
+//| {
+TEST_F!(NetTest, isIPv4TestNet1, |this| {
+//|     static auto constexpr Tests = std::array<std::pair<std::string_view, bool>, 20>{ {
+//|         { "0.0.0.0"sv, false },         { "10.0.0.0"sv, false },
+//|         { "10.255.0.255"sv, false },    { "100.64.0.0"sv, false },
+//|         { "127.0.0.0"sv, false },       { "169.253.255.255"sv, false },
+//|         { "169.254.0.0"sv, false },     { "169.254.255.255"sv, false },
+//|         { "172.16.0.0"sv, false },      { "172.17.78.245"sv, false },
+//|         { "172.31.255.255"sv, false },  { "192.0.1.255"sv, false },
+//|         { "192.0.2.0"sv, true },        { "192.0.2.14"sv, true },
+//|         { "192.0.2.225"sv, true },      { "192.0.3.0"sv, false },
+//|         { "223.0.0.0"sv, false },       { "224.0.0.0"sv, false },
+//|         { "0:0:0:0:0:0:0:1"sv, false }, { "2001:0:0eab:dead::a0:abcd:4e"sv, false },
+//|     } };
+    const Tests: [(&[u8], bool); 20] = [
+        (sv!("0.0.0.0"), false),
+        (sv!("10.0.0.0"), false),
+        (sv!("10.255.0.255"), false),
+        (sv!("100.64.0.0"), false),
+        (sv!("127.0.0.0"), false),
+        (sv!("169.253.255.255"), false),
+        (sv!("169.254.0.0"), false),
+        (sv!("169.254.255.255"), false),
+        (sv!("172.16.0.0"), false),
+        (sv!("172.17.78.245"), false),
+        (sv!("172.31.255.255"), false),
+        (sv!("192.0.1.255"), false),
+        (sv!("192.0.2.0"), true),
+        (sv!("192.0.2.14"), true),
+        (sv!("192.0.2.225"), true),
+        (sv!("192.0.3.0"), false),
+        (sv!("223.0.0.0"), false),
+        (sv!("224.0.0.0"), false),
+        (sv!("0:0:0:0:0:0:0:1"), false),
+        (sv!("2001:0:0eab:dead::a0:abcd:4e"), false),
+    ];
+//|
+//|     for (auto const& [presentation, expected] : Tests)
+//|     {
+    for &(presentation, expected) in Tests.iter() {
+//|         auto const address = tr_address::from_string(presentation);
+        let address = tr_address::from_string(presentation);
+//|         ASSERT_TRUE(address.has_value());
+        ASSERT_TRUE!(address.is_some());
+//|         EXPECT_EQ(expected, address->is_ipv4_test_net_1()) << presentation;
+        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_test_net_1(); presentation);
+//|     }
+    }
+//| }
+});
+//|
+//| TEST_F(NetTest, isIPv4And6to4Relay)
+//| {
+TEST_F!(NetTest, isIPv4And6to4Relay, |this| {
+//|     static auto constexpr Tests = std::array<std::pair<std::string_view, bool>, 20>{ {
+//|         { "0.0.0.0"sv, false },         { "10.0.0.0"sv, false },
+//|         { "10.255.0.255"sv, false },    { "100.64.0.0"sv, false },
+//|         { "127.0.0.0"sv, false },       { "169.253.255.255"sv, false },
+//|         { "169.254.0.0"sv, false },     { "169.254.255.255"sv, false },
+//|         { "172.16.0.0"sv, false },      { "172.17.78.245"sv, false },
+//|         { "172.31.255.255"sv, false },  { "192.88.98.255"sv, false },
+//|         { "192.88.99.0"sv, true },      { "192.88.99.14"sv, true },
+//|         { "192.88.99.225"sv, true },    { "192.88.100.0"sv, false },
+//|         { "223.0.0.0"sv, false },       { "224.0.0.0"sv, false },
+//|         { "0:0:0:0:0:0:0:1"sv, false }, { "2001:0:0eab:dead::a0:abcd:4e"sv, false },
+//|     } };
+    const Tests: [(&[u8], bool); 20] = [
+        (sv!("0.0.0.0"), false),
+        (sv!("10.0.0.0"), false),
+        (sv!("10.255.0.255"), false),
+        (sv!("100.64.0.0"), false),
+        (sv!("127.0.0.0"), false),
+        (sv!("169.253.255.255"), false),
+        (sv!("169.254.0.0"), false),
+        (sv!("169.254.255.255"), false),
+        (sv!("172.16.0.0"), false),
+        (sv!("172.17.78.245"), false),
+        (sv!("172.31.255.255"), false),
+        (sv!("192.88.98.255"), false),
+        (sv!("192.88.99.0"), true),
+        (sv!("192.88.99.14"), true),
+        (sv!("192.88.99.225"), true),
+        (sv!("192.88.100.0"), false),
+        (sv!("223.0.0.0"), false),
+        (sv!("224.0.0.0"), false),
+        (sv!("0:0:0:0:0:0:0:1"), false),
+        (sv!("2001:0:0eab:dead::a0:abcd:4e"), false),
+    ];
+//|
+//|     for (auto const& [presentation, expected] : Tests)
+//|     {
+    for &(presentation, expected) in Tests.iter() {
+//|         auto const address = tr_address::from_string(presentation);
+        let address = tr_address::from_string(presentation);
+//|         ASSERT_TRUE(address.has_value());
+        ASSERT_TRUE!(address.is_some());
+//|         EXPECT_EQ(expected, address->is_ipv4_6to4_relay()) << presentation;
+        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_6to4_relay(); presentation);
+//|     }
+    }
+//| }
+});
+//|
+//| TEST_F(NetTest, isIPv4And192Private)
+//| {
+TEST_F!(NetTest, isIPv4And192Private, |this| {
+//|     static auto constexpr Tests = std::array<std::pair<std::string_view, bool>, 20>{ {
+//|         { "0.0.0.0"sv, false },         { "10.0.0.0"sv, false },
+//|         { "10.255.0.255"sv, false },    { "100.64.0.0"sv, false },
+//|         { "127.0.0.0"sv, false },       { "169.253.255.255"sv, false },
+//|         { "169.254.0.0"sv, false },     { "169.254.255.255"sv, false },
+//|         { "172.16.0.0"sv, false },      { "172.17.78.245"sv, false },
+//|         { "172.31.255.255"sv, false },  { "192.167.255.255"sv, false },
+//|         { "192.168.0.0"sv, true },      { "192.168.99.14"sv, true },
+//|         { "192.168.255.225"sv, true },  { "192.169.0.0"sv, false },
+//|         { "223.0.0.0"sv, false },       { "224.0.0.0"sv, false },
+//|         { "0:0:0:0:0:0:0:1"sv, false }, { "2001:0:0eab:dead::a0:abcd:4e"sv, false },
+//|     } };
+    const Tests: [(&[u8], bool); 20] = [
+        (sv!("0.0.0.0"), false),
+        (sv!("10.0.0.0"), false),
+        (sv!("10.255.0.255"), false),
+        (sv!("100.64.0.0"), false),
+        (sv!("127.0.0.0"), false),
+        (sv!("169.253.255.255"), false),
+        (sv!("169.254.0.0"), false),
+        (sv!("169.254.255.255"), false),
+        (sv!("172.16.0.0"), false),
+        (sv!("172.17.78.245"), false),
+        (sv!("172.31.255.255"), false),
+        (sv!("192.167.255.255"), false),
+        (sv!("192.168.0.0"), true),
+        (sv!("192.168.99.14"), true),
+        (sv!("192.168.255.225"), true),
+        (sv!("192.169.0.0"), false),
+        (sv!("223.0.0.0"), false),
+        (sv!("224.0.0.0"), false),
+        (sv!("0:0:0:0:0:0:0:1"), false),
+        (sv!("2001:0:0eab:dead::a0:abcd:4e"), false),
+    ];
+//|
+//|     for (auto const& [presentation, expected] : Tests)
+//|     {
+    for &(presentation, expected) in Tests.iter() {
+//|         auto const address = tr_address::from_string(presentation);
+        let address = tr_address::from_string(presentation);
+//|         ASSERT_TRUE(address.has_value());
+        ASSERT_TRUE!(address.is_some());
+//|         EXPECT_EQ(expected, address->is_ipv4_192_168_private()) << presentation;
+        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_192_168_private(); presentation);
+//|     }
+    }
+//| }
+});
+//|
+//| TEST_F(NetTest, isIPv4Benchmark)
+//| {
+TEST_F!(NetTest, isIPv4Benchmark, |this| {
+//|     static auto constexpr Tests = std::array<std::pair<std::string_view, bool>, 20>{ {
+//|         { "0.0.0.0"sv, false },         { "10.0.0.0"sv, false },
+//|         { "10.255.0.255"sv, false },    { "100.64.0.0"sv, false },
+//|         { "127.0.0.0"sv, false },       { "169.253.255.255"sv, false },
+//|         { "169.254.0.0"sv, false },     { "169.254.255.255"sv, false },
+//|         { "172.16.0.0"sv, false },      { "172.17.78.245"sv, false },
+//|         { "172.31.255.255"sv, false },  { "198.17.255.255"sv, false },
+//|         { "198.18.0.0"sv, true },       { "198.19.99.14"sv, true },
+//|         { "198.19.255.225"sv, true },   { "198.20.0.0"sv, false },
+//|         { "223.0.0.0"sv, false },       { "224.0.0.0"sv, false },
+//|         { "0:0:0:0:0:0:0:1"sv, false }, { "2001:0:0eab:dead::a0:abcd:4e"sv, false },
+//|     } };
+    const Tests: [(&[u8], bool); 20] = [
+        (sv!("0.0.0.0"), false),
+        (sv!("10.0.0.0"), false),
+        (sv!("10.255.0.255"), false),
+        (sv!("100.64.0.0"), false),
+        (sv!("127.0.0.0"), false),
+        (sv!("169.253.255.255"), false),
+        (sv!("169.254.0.0"), false),
+        (sv!("169.254.255.255"), false),
+        (sv!("172.16.0.0"), false),
+        (sv!("172.17.78.245"), false),
+        (sv!("172.31.255.255"), false),
+        (sv!("198.17.255.255"), false),
+        (sv!("198.18.0.0"), true),
+        (sv!("198.19.99.14"), true),
+        (sv!("198.19.255.225"), true),
+        (sv!("198.20.0.0"), false),
+        (sv!("223.0.0.0"), false),
+        (sv!("224.0.0.0"), false),
+        (sv!("0:0:0:0:0:0:0:1"), false),
+        (sv!("2001:0:0eab:dead::a0:abcd:4e"), false),
+    ];
+//|
+//|     for (auto const& [presentation, expected] : Tests)
+//|     {
+    for &(presentation, expected) in Tests.iter() {
+//|         auto const address = tr_address::from_string(presentation);
+        let address = tr_address::from_string(presentation);
+//|         ASSERT_TRUE(address.has_value());
+        ASSERT_TRUE!(address.is_some());
+//|         EXPECT_EQ(expected, address->is_ipv4_benchmark()) << presentation;
+        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_benchmark(); presentation);
+//|     }
+    }
+//| }
+});
+//|
+//| TEST_F(NetTest, isIPv4TestNet2)
+//| {
+TEST_F!(NetTest, isIPv4TestNet2, |this| {
+//|     static auto constexpr Tests = std::array<std::pair<std::string_view, bool>, 20>{ {
+//|         { "0.0.0.0"sv, false },         { "10.0.0.0"sv, false },
+//|         { "10.255.0.255"sv, false },    { "100.64.0.0"sv, false },
+//|         { "127.0.0.0"sv, false },       { "169.253.255.255"sv, false },
+//|         { "169.254.0.0"sv, false },     { "169.254.255.255"sv, false },
+//|         { "172.16.0.0"sv, false },      { "172.17.78.245"sv, false },
+//|         { "172.31.255.255"sv, false },  { "198.51.99.255"sv, false },
+//|         { "198.51.100.0"sv, true },     { "198.51.100.45"sv, true },
+//|         { "198.51.100.255"sv, true },   { "198.51.101.0"sv, false },
+//|         { "223.0.0.0"sv, false },       { "224.0.0.0"sv, false },
+//|         { "0:0:0:0:0:0:0:1"sv, false }, { "2001:0:0eab:dead::a0:abcd:4e"sv, false },
+//|     } };
+    const Tests: [(&[u8], bool); 20] = [
+        (sv!("0.0.0.0"), false),
+        (sv!("10.0.0.0"), false),
+        (sv!("10.255.0.255"), false),
+        (sv!("100.64.0.0"), false),
+        (sv!("127.0.0.0"), false),
+        (sv!("169.253.255.255"), false),
+        (sv!("169.254.0.0"), false),
+        (sv!("169.254.255.255"), false),
+        (sv!("172.16.0.0"), false),
+        (sv!("172.17.78.245"), false),
+        (sv!("172.31.255.255"), false),
+        (sv!("198.51.99.255"), false),
+        (sv!("198.51.100.0"), true),
+        (sv!("198.51.100.45"), true),
+        (sv!("198.51.100.255"), true),
+        (sv!("198.51.101.0"), false),
+        (sv!("223.0.0.0"), false),
+        (sv!("224.0.0.0"), false),
+        (sv!("0:0:0:0:0:0:0:1"), false),
+        (sv!("2001:0:0eab:dead::a0:abcd:4e"), false),
+    ];
+//|
+//|     for (auto const& [presentation, expected] : Tests)
+//|     {
+    for &(presentation, expected) in Tests.iter() {
+//|         auto const address = tr_address::from_string(presentation);
+        let address = tr_address::from_string(presentation);
+//|         ASSERT_TRUE(address.has_value());
+        ASSERT_TRUE!(address.is_some());
+//|         EXPECT_EQ(expected, address->is_ipv4_test_net_2()) << presentation;
+        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_test_net_2(); presentation);
+//|     }
+    }
+//| }
+});
+//|
+//| TEST_F(NetTest, isIPv4TestNet3)
+//| {
+TEST_F!(NetTest, isIPv4TestNet3, |this| {
+//|     static auto constexpr Tests = std::array<std::pair<std::string_view, bool>, 20>{ {
+//|         { "0.0.0.0"sv, false },         { "10.0.0.0"sv, false },
+//|         { "10.255.0.255"sv, false },    { "100.64.0.0"sv, false },
+//|         { "127.0.0.0"sv, false },       { "169.253.255.255"sv, false },
+//|         { "169.254.0.0"sv, false },     { "169.254.255.255"sv, false },
+//|         { "172.16.0.0"sv, false },      { "172.17.78.245"sv, false },
+//|         { "172.31.255.255"sv, false },  { "203.0.112.255"sv, false },
+//|         { "203.0.113.0"sv, true },      { "203.0.113.45"sv, true },
+//|         { "203.0.113.255"sv, true },    { "203.0.114.0"sv, false },
+//|         { "223.0.0.0"sv, false },       { "224.0.0.0"sv, false },
+//|         { "0:0:0:0:0:0:0:1"sv, false }, { "2001:0:0eab:dead::a0:abcd:4e"sv, false },
+//|     } };
+    const Tests: [(&[u8], bool); 20] = [
+        (sv!("0.0.0.0"), false),
+        (sv!("10.0.0.0"), false),
+        (sv!("10.255.0.255"), false),
+        (sv!("100.64.0.0"), false),
+        (sv!("127.0.0.0"), false),
+        (sv!("169.253.255.255"), false),
+        (sv!("169.254.0.0"), false),
+        (sv!("169.254.255.255"), false),
+        (sv!("172.16.0.0"), false),
+        (sv!("172.17.78.245"), false),
+        (sv!("172.31.255.255"), false),
+        (sv!("203.0.112.255"), false),
+        (sv!("203.0.113.0"), true),
+        (sv!("203.0.113.45"), true),
+        (sv!("203.0.113.255"), true),
+        (sv!("203.0.114.0"), false),
+        (sv!("223.0.0.0"), false),
+        (sv!("224.0.0.0"), false),
+        (sv!("0:0:0:0:0:0:0:1"), false),
+        (sv!("2001:0:0eab:dead::a0:abcd:4e"), false),
+    ];
+//|
+//|     for (auto const& [presentation, expected] : Tests)
+//|     {
+    for &(presentation, expected) in Tests.iter() {
+//|         auto const address = tr_address::from_string(presentation);
+        let address = tr_address::from_string(presentation);
+//|         ASSERT_TRUE(address.has_value());
+        ASSERT_TRUE!(address.is_some());
+//|         EXPECT_EQ(expected, address->is_ipv4_test_net_3()) << presentation;
+        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_test_net_3(); presentation);
+//|     }
+    }
+//| }
+});
+//|
+//| TEST_F(NetTest, isIPv4Multicast)
+//| {
+TEST_F!(NetTest, isIPv4Multicast, |this| {
+//|     static auto constexpr Tests = std::array<std::pair<std::string_view, bool>, 20>{ {
+//|         { "0.0.0.0"sv, false },         { "10.0.0.0"sv, false },
+//|         { "10.255.0.255"sv, false },    { "100.64.0.0"sv, false },
+//|         { "127.0.0.0"sv, false },       { "169.253.255.255"sv, false },
+//|         { "169.254.0.0"sv, false },     { "169.254.255.255"sv, false },
+//|         { "172.16.0.0"sv, false },      { "172.17.78.245"sv, false },
+//|         { "172.31.255.255"sv, false },  { "203.0.113.255"sv, false },
+//|         { "203.0.114.0"sv, false },     { "223.255.255.255"sv, false },
+//|         { "224.0.0.0"sv, true },        { "230.124.45.18"sv, true },
+//|         { "239.255.255.255"sv, true },  { "240.0.0.0"sv, false },
+//|         { "0:0:0:0:0:0:0:1"sv, false }, { "2001:0:0eab:dead::a0:abcd:4e"sv, false },
+//|     } };
+    const Tests: [(&[u8], bool); 20] = [
+        (sv!("0.0.0.0"), false),
+        (sv!("10.0.0.0"), false),
+        (sv!("10.255.0.255"), false),
+        (sv!("100.64.0.0"), false),
+        (sv!("127.0.0.0"), false),
+        (sv!("169.253.255.255"), false),
+        (sv!("169.254.0.0"), false),
+        (sv!("169.254.255.255"), false),
+        (sv!("172.16.0.0"), false),
+        (sv!("172.17.78.245"), false),
+        (sv!("172.31.255.255"), false),
+        (sv!("203.0.113.255"), false),
+        (sv!("203.0.114.0"), false),
+        (sv!("223.255.255.255"), false),
+        (sv!("224.0.0.0"), true),
+        (sv!("230.124.45.18"), true),
+        (sv!("239.255.255.255"), true),
+        (sv!("240.0.0.0"), false),
+        (sv!("0:0:0:0:0:0:0:1"), false),
+        (sv!("2001:0:0eab:dead::a0:abcd:4e"), false),
+    ];
+//|
+//|     for (auto const& [presentation, expected] : Tests)
+//|     {
+    for &(presentation, expected) in Tests.iter() {
+//|         auto const address = tr_address::from_string(presentation);
+        let address = tr_address::from_string(presentation);
+//|         ASSERT_TRUE(address.has_value());
+        ASSERT_TRUE!(address.is_some());
+//|         EXPECT_EQ(expected, address->is_ipv4_multicast()) << presentation;
+        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_multicast(); presentation);
+//|     }
+    }
+//| }
+});
+//|
+//| TEST_F(NetTest, isIPv4McastTestNet)
+//| {
+TEST_F!(NetTest, isIPv4McastTestNet, |this| {
+//|     static auto constexpr Tests = std::array<std::pair<std::string_view, bool>, 20>{ {
+//|         { "0.0.0.0"sv, false },         { "10.0.0.0"sv, false },
+//|         { "10.255.0.255"sv, false },    { "100.64.0.0"sv, false },
+//|         { "127.0.0.0"sv, false },       { "169.253.255.255"sv, false },
+//|         { "169.254.0.0"sv, false },     { "169.254.255.255"sv, false },
+//|         { "172.16.0.0"sv, false },      { "172.17.78.245"sv, false },
+//|         { "172.31.255.255"sv, false },  { "203.0.113.255"sv, false },
+//|         { "203.0.114.0"sv, false },     { "233.251.255.255"sv, false },
+//|         { "233.252.0.0"sv, true },      { "233.252.0.18"sv, true },
+//|         { "233.252.0.255"sv, true },    { "233.252.1.0"sv, false },
+//|         { "0:0:0:0:0:0:0:1"sv, false }, { "2001:0:0eab:dead::a0:abcd:4e"sv, false },
+//|     } };
+    const Tests: [(&[u8], bool); 20] = [
+        (sv!("0.0.0.0"), false),
+        (sv!("10.0.0.0"), false),
+        (sv!("10.255.0.255"), false),
+        (sv!("100.64.0.0"), false),
+        (sv!("127.0.0.0"), false),
+        (sv!("169.253.255.255"), false),
+        (sv!("169.254.0.0"), false),
+        (sv!("169.254.255.255"), false),
+        (sv!("172.16.0.0"), false),
+        (sv!("172.17.78.245"), false),
+        (sv!("172.31.255.255"), false),
+        (sv!("203.0.113.255"), false),
+        (sv!("203.0.114.0"), false),
+        (sv!("233.251.255.255"), false),
+        (sv!("233.252.0.0"), true),
+        (sv!("233.252.0.18"), true),
+        (sv!("233.252.0.255"), true),
+        (sv!("233.252.1.0"), false),
+        (sv!("0:0:0:0:0:0:0:1"), false),
+        (sv!("2001:0:0eab:dead::a0:abcd:4e"), false),
+    ];
+//|
+//|     for (auto const& [presentation, expected] : Tests)
+//|     {
+    for &(presentation, expected) in Tests.iter() {
+//|         auto const address = tr_address::from_string(presentation);
+        let address = tr_address::from_string(presentation);
+//|         ASSERT_TRUE(address.has_value());
+        ASSERT_TRUE!(address.is_some());
+//|         EXPECT_EQ(expected, address->is_ipv4_mcast_test_net()) << presentation;
+        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_mcast_test_net(); presentation);
+//|     }
+    }
+//| }
+});
+//|
+//| TEST_F(NetTest, isIPv4ReservedClassE)
+//| {
+TEST_F!(NetTest, isIPv4ReservedClassE, |this| {
+//|     static auto constexpr Tests = std::array<std::pair<std::string_view, bool>, 20>{ {
+//|         { "0.0.0.0"sv, false },         { "10.0.0.0"sv, false },
+//|         { "10.255.0.255"sv, false },    { "100.64.0.0"sv, false },
+//|         { "127.0.0.0"sv, false },       { "169.253.255.255"sv, false },
+//|         { "169.254.0.0"sv, false },     { "169.254.255.255"sv, false },
+//|         { "172.16.0.0"sv, false },      { "172.17.78.245"sv, false },
+//|         { "172.31.255.255"sv, false },  { "203.0.113.255"sv, false },
+//|         { "203.0.114.0"sv, false },     { "239.255.255.255"sv, false },
+//|         { "240.0.0.0"sv, true },        { "247.252.0.18"sv, true },
+//|         { "255.255.255.254"sv, true },  { "255.255.255.255"sv, false },
+//|         { "0:0:0:0:0:0:0:1"sv, false }, { "2001:0:0eab:dead::a0:abcd:4e"sv, false },
+//|     } };
+    const Tests: [(&[u8], bool); 20] = [
+        (sv!("0.0.0.0"), false),
+        (sv!("10.0.0.0"), false),
+        (sv!("10.255.0.255"), false),
+        (sv!("100.64.0.0"), false),
+        (sv!("127.0.0.0"), false),
+        (sv!("169.253.255.255"), false),
+        (sv!("169.254.0.0"), false),
+        (sv!("169.254.255.255"), false),
+        (sv!("172.16.0.0"), false),
+        (sv!("172.17.78.245"), false),
+        (sv!("172.31.255.255"), false),
+        (sv!("203.0.113.255"), false),
+        (sv!("203.0.114.0"), false),
+        (sv!("239.255.255.255"), false),
+        (sv!("240.0.0.0"), true),
+        (sv!("247.252.0.18"), true),
+        (sv!("255.255.255.254"), true),
+        (sv!("255.255.255.255"), false),
+        (sv!("0:0:0:0:0:0:0:1"), false),
+        (sv!("2001:0:0eab:dead::a0:abcd:4e"), false),
+    ];
+//|
+//|     for (auto const& [presentation, expected] : Tests)
+//|     {
+    for &(presentation, expected) in Tests.iter() {
+//|         auto const address = tr_address::from_string(presentation);
+        let address = tr_address::from_string(presentation);
+//|         ASSERT_TRUE(address.has_value());
+        ASSERT_TRUE!(address.is_some());
+//|         EXPECT_EQ(expected, address->is_ipv4_reserved_class_e()) << presentation;
+        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_reserved_class_e(); presentation);
+//|     }
+    }
+//| }
+});
+//|
+//| TEST_F(NetTest, isIPv4LimitedBroadcast)
+//| {
+TEST_F!(NetTest, isIPv4LimitedBroadcast, |this| {
+//|     static auto constexpr Tests = std::array<std::pair<std::string_view, bool>, 20>{ {
+//|         { "0.0.0.0"sv, false },         { "10.0.0.0"sv, false },
+//|         { "10.255.0.255"sv, false },    { "100.64.0.0"sv, false },
+//|         { "127.0.0.0"sv, false },       { "169.253.255.255"sv, false },
+//|         { "169.254.0.0"sv, false },     { "169.254.255.255"sv, false },
+//|         { "172.16.0.0"sv, false },      { "172.17.78.245"sv, false },
+//|         { "172.31.255.255"sv, false },  { "203.0.113.255"sv, false },
+//|         { "203.0.114.0"sv, false },     { "239.255.255.255"sv, false },
+//|         { "240.0.0.0"sv, false },       { "247.252.0.18"sv, false },
+//|         { "255.255.255.254"sv, false }, { "255.255.255.255"sv, true },
+//|         { "0:0:0:0:0:0:0:1"sv, false }, { "2001:0:0eab:dead::a0:abcd:4e"sv, false },
+//|     } };
+    const Tests: [(&[u8], bool); 20] = [
+        (sv!("0.0.0.0"), false),
+        (sv!("10.0.0.0"), false),
+        (sv!("10.255.0.255"), false),
+        (sv!("100.64.0.0"), false),
+        (sv!("127.0.0.0"), false),
+        (sv!("169.253.255.255"), false),
+        (sv!("169.254.0.0"), false),
+        (sv!("169.254.255.255"), false),
+        (sv!("172.16.0.0"), false),
+        (sv!("172.17.78.245"), false),
+        (sv!("172.31.255.255"), false),
+        (sv!("203.0.113.255"), false),
+        (sv!("203.0.114.0"), false),
+        (sv!("239.255.255.255"), false),
+        (sv!("240.0.0.0"), false),
+        (sv!("247.252.0.18"), false),
+        (sv!("255.255.255.254"), false),
+        (sv!("255.255.255.255"), true),
+        (sv!("0:0:0:0:0:0:0:1"), false),
+        (sv!("2001:0:0eab:dead::a0:abcd:4e"), false),
+    ];
+//|
+//|     for (auto const& [presentation, expected] : Tests)
+//|     {
+    for &(presentation, expected) in Tests.iter() {
+//|         auto const address = tr_address::from_string(presentation);
+        let address = tr_address::from_string(presentation);
+//|         ASSERT_TRUE(address.has_value());
+        ASSERT_TRUE!(address.is_some());
+//|         EXPECT_EQ(expected, address->is_ipv4_limited_broadcast()) << presentation;
+        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_limited_broadcast(); presentation);
+//|     }
+    }
+//| }
+});
+//|
+//| TEST_F(NetTest, isIPv6Unspecified)
+//| {
+TEST_F!(NetTest, isIPv6Unspecified, |this| {
+//|     static auto constexpr Tests = std::array<std::pair<std::string_view, bool>, 26>{ {
+//|         { "0.0.0.0"sv, false },
+//|         { "169.254.0.0"sv, false },
+//|         { "::"sv, true },
+//|         { "0:0:0:0:0:0:0:0"sv, true },
+//|         { "::1"sv, false },
+//|         { "0:0:0:0:0:0:0:1"sv, false },
+//|         { "0:0:0:0:0:0:0:2"sv, false },
+//|         { "::fffe:ffff:ffff"sv, false },
+//|         { "::ffff:0:0"sv, false },
+//|         { "::ffff:255.255.255.255"sv, false },
+//|         { "::1:0:0:0"sv, false },
+//|         { "2000:ffff:ffff:ffff:ffff:ffff:ffff:ffff"sv, false },
+//|         { "2001::"sv, false },
+//|         { "2001:0:0eab:dead::a0:abcd:4e"sv, false },
+//|         { "2001:0:ffff:ffff:ffff:ffff:ffff:ffff"sv, false },
+//|         { "2001:1::"sv, false },
+//|         { "2001:ffff:ffff:ffff:ffff:ffff:ffff:ffff"sv, false },
+//|         { "2002::"sv, false },
+//|         { "2002:ffff:ffff:ffff:ffff:ffff:ffff:ffff"sv, false },
+//|         { "2003::"sv, false },
+//|         { "fe80::"sv, false },
+//|         { "fe80::1234:5678:9876:5432"sv, false },
+//|         { "fe80::ffff:ffff:ffff:ffff"sv, false },
+//|         { "feff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"sv, false },
+//|         { "ff00::"sv, false },
+//|         { "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"sv, false },
+//|     } };
+    const Tests: [(&[u8], bool); 26] = [
+        (sv!("0.0.0.0"), false),
+        (sv!("169.254.0.0"), false),
+        (sv!("::"), true),
+        (sv!("0:0:0:0:0:0:0:0"), true),
+        (sv!("::1"), false),
+        (sv!("0:0:0:0:0:0:0:1"), false),
+        (sv!("0:0:0:0:0:0:0:2"), false),
+        (sv!("::fffe:ffff:ffff"), false),
+        (sv!("::ffff:0:0"), false),
+        (sv!("::ffff:255.255.255.255"), false),
+        (sv!("::1:0:0:0"), false),
+        (sv!("2000:ffff:ffff:ffff:ffff:ffff:ffff:ffff"), false),
+        (sv!("2001::"), false),
+        (sv!("2001:0:0eab:dead::a0:abcd:4e"), false),
+        (sv!("2001:0:ffff:ffff:ffff:ffff:ffff:ffff"), false),
+        (sv!("2001:1::"), false),
+        (sv!("2001:ffff:ffff:ffff:ffff:ffff:ffff:ffff"), false),
+        (sv!("2002::"), false),
+        (sv!("2002:ffff:ffff:ffff:ffff:ffff:ffff:ffff"), false),
+        (sv!("2003::"), false),
+        (sv!("fe80::"), false),
+        (sv!("fe80::1234:5678:9876:5432"), false),
+        (sv!("fe80::ffff:ffff:ffff:ffff"), false),
+        (sv!("feff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"), false),
+        (sv!("ff00::"), false),
+        (sv!("ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"), false),
+    ];
+//|
+//|     for (auto const& [presentation, expected] : Tests)
+//|     {
+    for &(presentation, expected) in Tests.iter() {
+//|         auto const address = tr_address::from_string(presentation);
+        let address = tr_address::from_string(presentation);
+//|         ASSERT_TRUE(address.has_value());
+        ASSERT_TRUE!(address.is_some());
+//|         EXPECT_EQ(expected, address->is_ipv6_unspecified()) << presentation;
+        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv6_unspecified(); presentation);
+//|     }
+    }
+//| }
+});
+//|
