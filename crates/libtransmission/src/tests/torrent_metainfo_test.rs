@@ -400,7 +400,7 @@ TEST_F!(TorrentMetainfoTest, piecesKeyTest, |_this| {
 //|         auto tm = tr_torrent_metainfo{};
         let mut tm = tr_torrent_metainfo::new();
 //|         static auto constexpr Path = LIBTRANSMISSION_TEST_ASSETS_DIR "/perfect-pieces.torrent"sv;
-        // [deviation: test] static constexpr concatenation with the runtime &str asset dir (9.6): built at run time
+        // [deviation: torrent_metainfo_test.001] static constexpr concatenation with the runtime &str asset dir (9.6): built at run time
         let Path = format!("{}/perfect-pieces.torrent", LIBTRANSMISSION_TEST_ASSETS_DIR).into_bytes();
 //|         EXPECT_TRUE(tm.parse_torrent_file(Path));
         EXPECT_TRUE!(tm.parse_torrent_file(&Path, None, None));
@@ -457,7 +457,7 @@ TEST_F!(TorrentMetainfoTest, utf8Test, |_this| {
 // [no-equivalent: preprocessor directive]
 //| #endif
 //|     auto const src_filename = tr_pathbuf{ LIBTRANSMISSION_TEST_ASSETS_DIR "/bad-utf8-path.torrent"sv };
-    // [deviation: test] one-part tr_pathbuf with a concatenated asset dir (9.6): a plain byte string
+    // [deviation: torrent_metainfo_test.001] one-part tr_pathbuf with a concatenated asset dir (9.6): a plain byte string
     let src_filename = format!("{}/bad-utf8-path.torrent", LIBTRANSMISSION_TEST_ASSETS_DIR).into_bytes();
 //|     auto tm = tr_torrent_metainfo{};
     let mut tm = tr_torrent_metainfo::new();

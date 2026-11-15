@@ -62,7 +62,7 @@ pub type RpcTest = SessionTest;
 //| {
 fn makeRequest(session: *mut tr_session, jsonreq: &[u8]) -> Vec<u8> {
 //|     auto serde = tr_variant_serde::json().inplace();
-// [deviation: test] the json() temporary must be bound to a local so that inplace() can borrow it mutably
+// [deviation: rpc_test.001] the json() temporary must be bound to a local so that inplace() can borrow it mutably
 let mut serde_tmp = tr_variant_serde::json();
 let serde = serde_tmp.inplace();
 //|
@@ -824,7 +824,7 @@ let error_code = error.unwrap().value_if::<i64>(TR_KEY_code);
 //|     ASSERT_TRUE(error_code);
 ASSERT_TRUE!(error_code.is_some());
 //|     EXPECT_EQ(*error_code, JsonRpc::Error::METHOD_NOT_FOUND);
-EXPECT_EQ!(error_code.unwrap(), Error::METHOD_NOT_FOUND.0 as i64); // [deviation: test] C++ compares the enum Code with int64_t
+EXPECT_EQ!(error_code.unwrap(), Error::METHOD_NOT_FOUND.0 as i64); // [deviation: rpc_test.002] C++ compares the enum Code with int64_t
 //|     auto const error_message = error->value_if<std::string_view>(TR_KEY_message);
 let error_message = error.unwrap().value_if::<&[u8]>(TR_KEY_message);
 //|     ASSERT_TRUE(error_message);
@@ -1361,7 +1361,7 @@ let mut missing_keys = Vec::<tr_quark>::new();
 //|         std::begin(actual_keys),
 //|         std::end(actual_keys),
 //|         std::inserter(missing_keys, std::begin(missing_keys)));
-// [deviation: test] std::set_difference into std::inserter is BTreeSet::difference appended to the vector
+// [deviation: rpc_test.003] std::set_difference into std::inserter is BTreeSet::difference appended to the vector
 missing_keys.extend(expected_keys.difference(&actual_keys).copied());
 //|     EXPECT_EQ(decltype(missing_keys){}, missing_keys);
 EXPECT_EQ!(Vec::<tr_quark>::new(), missing_keys);
@@ -1374,7 +1374,7 @@ let mut unexpected_keys = Vec::<tr_quark>::new();
 //|         std::begin(expected_keys),
 //|         std::end(expected_keys),
 //|         std::inserter(unexpected_keys, std::begin(unexpected_keys)));
-// [deviation: test] std::set_difference into std::inserter is BTreeSet::difference appended to the vector
+// [deviation: rpc_test.003] std::set_difference into std::inserter is BTreeSet::difference appended to the vector
 unexpected_keys.extend(actual_keys.difference(&expected_keys).copied());
 //|     EXPECT_EQ(decltype(unexpected_keys){}, unexpected_keys);
 EXPECT_EQ!(Vec::<tr_quark>::new(), unexpected_keys);
@@ -1653,7 +1653,7 @@ pub const RPC_NON_EXISTENT_PATH: &[u8] = b"/this/path/does/not/exist";
 //|         "path": ")json" RPC_NON_EXISTENT_PATH R"json("
 //|     }
 //| })json";
-// [deviation: test] upstream concatenates the RPC_NON_EXISTENT_PATH macro into the JSON text; here it is a const item, which cannot call concat(), so the Linux value is folded into each literal
+// [deviation: rpc_test.004] upstream concatenates the RPC_NON_EXISTENT_PATH macro into the JSON text; here it is a const item, which cannot call concat(), so the Linux value is folded into each literal
 const WellFormedRequest: &[u8] = sv!(r#"{
     "id": 41414,
     "jsonrpc": "2.0",
@@ -1672,7 +1672,7 @@ const WellFormedRequest: &[u8] = sv!(r#"{
 //|         "total_size": -1
 //|     }
 //| })json";
-// [deviation: test] RPC_NON_EXISTENT_PATH (Linux value) folded into this literal, as above
+// [deviation: rpc_test.004] RPC_NON_EXISTENT_PATH (Linux value) folded into this literal, as above
 const WellFormedResponse: &[u8] = sv!(r#"{
     "id": 41414,
     "jsonrpc": "2.0",
@@ -1704,7 +1704,7 @@ EXPECT_EQ!(Expected, actual);
 //|     "method": "free-space",
 //|     "tag": 41414
 //| })json";
-// [deviation: test] RPC_NON_EXISTENT_PATH (Linux value) folded into this literal, as above
+// [deviation: rpc_test.004] RPC_NON_EXISTENT_PATH (Linux value) folded into this literal, as above
 const WellFormedLegacyRequest: &[u8] = sv!(r#"{
     "arguments": {
         "path": "/this/path/does/not/exist"
@@ -1722,7 +1722,7 @@ const WellFormedLegacyRequest: &[u8] = sv!(r#"{
 //|     "result": "success",
 //|     "tag": 41414
 //| })json";
-// [deviation: test] RPC_NON_EXISTENT_PATH (Linux value) folded into this literal, as above
+// [deviation: rpc_test.004] RPC_NON_EXISTENT_PATH (Linux value) folded into this literal, as above
 const WellFormedLegacyResponse: &[u8] = sv!(r#"{
     "arguments": {
         "path": "/this/path/does/not/exist",

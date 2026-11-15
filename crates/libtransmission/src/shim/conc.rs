@@ -799,6 +799,7 @@ mod tests {
 }
 
 impl Condvar {
+    // [deviation: shim.conc.001]
     /// `std::condition_variable_any::wait` on a recursive mutex: releases it, waits for a notify, takes it back.
     pub fn wait_any(&self, lock: &RecursiveMutex) {
         let seen = *unpoison(self.generation.lock());

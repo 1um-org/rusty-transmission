@@ -211,7 +211,7 @@ impl tr_announcer_udp__Mediator for AnnouncerUdpTest__MockMediator {
         match ip_protocol {
             TR_AF_INET => {
                 if is_localhost {
-                    // [deviation: test] C++ dereferences a possibly empty optional after EXPECT_TRUE; Rust unwraps only after the EXPECT has failed
+                    // [deviation: announcer_udp_test.001] C++ dereferences a possibly empty optional after EXPECT_TRUE; Rust unwraps only after the EXPECT has failed
                     let addr = tr_address::from_string(sv!("127.0.0.1"));
                     EXPECT_TRUE!(addr.is_some());
                     EXPECT_TRUE!(addr.as_ref().is_some_and(|a| a.is_ipv4_loopback()));
@@ -368,7 +368,7 @@ impl AnnouncerUdpTest {
 //|         return buf.to_uint32();
 //|     }
 impl AnnouncerUdpTest {
-    // [deviation: test] std::vector<char> is Vec<u8> (char buffers are bytes)
+    // [deviation: announcer_udp_test.002] std::vector<char> is Vec<u8> (char buffers are bytes)
     pub fn parseConnectionRequest(data: &Vec<u8>) -> tau_transaction_t {
         let mut buf = MessageBuffer::new__2(data);
         EXPECT_EQ!(Self::ProtocolId, buf.to_uint64());
@@ -488,7 +488,7 @@ impl AnnouncerUdpTest {
 impl AnnouncerUdpTest {
     pub fn waitForAnnouncerToSendMessage(mediator: &mut AnnouncerUdpTest__MockMediator, from: *mut libc::sockaddr, fromlen: *mut libc::socklen_t) -> Vec<u8> {
         EXPECT_TRUE!(waitFor__3(mediator.eventBase(), &mut || !mediator.sent_.is_empty(), milliseconds(5000)));
-        // [deviation: test] C++ front() on an empty deque is UB; Rust panics instead
+        // [deviation: announcer_udp_test.003] C++ front() on an empty deque is UB; Rust panics instead
         let sent = mediator.sent_.front_mut().unwrap();
         let buf = std::mem::take(&mut sent.buf_);
         if !from.is_null() {
@@ -823,7 +823,7 @@ TEST_F!(AnnouncerUdpTest, canScrape, |this| {
 //|     auto [request, expected_response] = buildSimpleScrapeRequestAndResponse();
     let (request, expected_response) = AnnouncerUdpTest::buildSimpleScrapeRequestAndResponse();
 //|     auto response = std::optional<tr_scrape_response>{};
-    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_scrape_response>)); // [deviation: test] callback capture is Rc<RefCell<>> ('static boxed FnMut)
+    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_scrape_response>)); // [deviation: announcer_udp_test.004] callback capture is Rc<RefCell<>> ('static boxed FnMut)
 //|     announcer->scrape(request, [&response](tr_scrape_response const& resp) { response = resp; });
     announcer.scrape(&request, Some(Box::new({ let response = std::rc::Rc::clone(&response); move |resp: &tr_scrape_response| { *response.borrow_mut() = Some(resp.clone()); } })));
 //|
@@ -916,7 +916,7 @@ TEST_F!(AnnouncerUdpTest, canDestructCleanlyEvenWhenBusy, |this| {
 //|     auto [request, expected_response] = buildSimpleScrapeRequestAndResponse();
     let (request, expected_response) = AnnouncerUdpTest::buildSimpleScrapeRequestAndResponse();
 //|     auto response = std::optional<tr_scrape_response>{};
-    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_scrape_response>)); // [deviation: test] callback capture is Rc<RefCell<>> ('static boxed FnMut)
+    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_scrape_response>)); // [deviation: announcer_udp_test.004] callback capture is Rc<RefCell<>> ('static boxed FnMut)
 //|     announcer->scrape(request, [&response](tr_scrape_response const& resp) { response = resp; });
     announcer.scrape(&request, Some(Box::new({ let response = std::rc::Rc::clone(&response); move |resp: &tr_scrape_response| { *response.borrow_mut() = Some(resp.clone()); } })));
 //|
@@ -963,7 +963,7 @@ TEST_F!(AnnouncerUdpTest, canMultiScrape, |this| {
 //|     auto request = buildScrapeRequestFromResponse(expected_response);
     let request = AnnouncerUdpTest::buildScrapeRequestFromResponse(&expected_response);
 //|     auto response = std::optional<tr_scrape_response>{};
-    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_scrape_response>)); // [deviation: test] callback capture is Rc<RefCell<>> ('static boxed FnMut)
+    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_scrape_response>)); // [deviation: announcer_udp_test.004] callback capture is Rc<RefCell<>> ('static boxed FnMut)
 //|     announcer->scrape(request, [&response](tr_scrape_response const& resp) { response = resp; });
     announcer.scrape(&request, Some(Box::new({ let response = std::rc::Rc::clone(&response); move |resp: &tr_scrape_response| { *response.borrow_mut() = Some(resp.clone()); } })));
 //|
@@ -1071,7 +1071,7 @@ TEST_F!(AnnouncerUdpTest, canHandleScrapeError, |this| {
 //|
 //|     // tell announcer to scrape
 //|     auto response = std::optional<tr_scrape_response>{};
-    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_scrape_response>)); // [deviation: test] callback capture is Rc<RefCell<>> ('static boxed FnMut)
+    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_scrape_response>)); // [deviation: announcer_udp_test.004] callback capture is Rc<RefCell<>> ('static boxed FnMut)
 //|     announcer->scrape(request, [&response](tr_scrape_response const& resp) { response = resp; });
     announcer.scrape(&request, Some(Box::new({ let response = std::rc::Rc::clone(&response); move |resp: &tr_scrape_response| { *response.borrow_mut() = Some(resp.clone()); } })));
 //|
@@ -1153,7 +1153,7 @@ TEST_F!(AnnouncerUdpTest, canHandleConnectError, |this| {
 //|
 //|     // tell the announcer to scrape
 //|     auto response = std::optional<tr_scrape_response>{};
-    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_scrape_response>)); // [deviation: test] callback capture is Rc<RefCell<>> ('static boxed FnMut)
+    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_scrape_response>)); // [deviation: announcer_udp_test.004] callback capture is Rc<RefCell<>> ('static boxed FnMut)
 //|     announcer->scrape(
 //|         buildScrapeRequestFromResponse(expected_response),
 //|         [&response](tr_scrape_response const& resp) { response = resp; });
@@ -1208,7 +1208,7 @@ TEST_F!(AnnouncerUdpTest, handleMessageReturnsFalseOnInvalidMessage, |this| {
 //|
 //|     // tell the announcer to scrape
 //|     auto response = std::optional<tr_scrape_response>{};
-    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_scrape_response>)); // [deviation: test] callback capture is Rc<RefCell<>> ('static boxed FnMut)
+    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_scrape_response>)); // [deviation: announcer_udp_test.004] callback capture is Rc<RefCell<>> ('static boxed FnMut)
 //|     announcer->scrape(request, [&response](tr_scrape_response const& resp) { response = resp; });
     announcer.scrape(&request, Some(Box::new({ let response = std::rc::Rc::clone(&response); move |resp: &tr_scrape_response| { *response.borrow_mut() = Some(resp.clone()); } })));
 //|
@@ -1356,7 +1356,7 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv4, |this| {
     let announcer = announcer_opt.as_deref_mut().unwrap();
 //|
 //|     auto response = std::optional<tr_announce_response>{};
-    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_announce_response>)); // [deviation: test] callback capture is Rc<RefCell<>> ('static boxed FnMut)
+    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_announce_response>)); // [deviation: announcer_udp_test.004] callback capture is Rc<RefCell<>> ('static boxed FnMut)
 //|     announcer->announce(request, [&response](tr_announce_response const& resp) { response = resp; });
     announcer.announce(&request, Some(Box::new({ let response = std::rc::Rc::clone(&response); move |resp: &tr_announce_response| { *response.borrow_mut() = Some(resp.clone()); } })));
 //|
@@ -1511,7 +1511,7 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv6, |this| {
     let announcer = announcer_opt.as_deref_mut().unwrap();
 //|
 //|     auto response = std::optional<tr_announce_response>{};
-    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_announce_response>)); // [deviation: test] callback capture is Rc<RefCell<>> ('static boxed FnMut)
+    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_announce_response>)); // [deviation: announcer_udp_test.004] callback capture is Rc<RefCell<>> ('static boxed FnMut)
 //|     announcer->announce(request, [&response](tr_announce_response const& resp) { response = resp; });
     announcer.announce(&request, Some(Box::new({ let response = std::rc::Rc::clone(&response); move |resp: &tr_announce_response| { *response.borrow_mut() = Some(resp.clone()); } })));
 //|
@@ -1700,7 +1700,7 @@ TEST_F!(AnnouncerUdpTest, canAnnounceDualStack, |this| {
     let upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mut mediator, &mut announcer);
 //|
 //|     auto response = std::optional<tr_announce_response>{};
-    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_announce_response>)); // [deviation: test] callback capture is Rc<RefCell<>> ('static boxed FnMut)
+    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_announce_response>)); // [deviation: announcer_udp_test.004] callback capture is Rc<RefCell<>> ('static boxed FnMut)
 //|     announcer->announce(request, [&response](tr_announce_response const& resp) { response = resp; });
     let response_cb = response.clone();
     announcer.as_mut().unwrap().announce(&request, Some(Box::new(move |resp: &tr_announce_response| {
@@ -1903,7 +1903,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv4Successful, |this| {
     let upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mut mediator, &mut announcer);
 //|
 //|     auto response = std::optional<tr_announce_response>{};
-    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_announce_response>)); // [deviation: test] callback capture is Rc<RefCell<>> ('static boxed FnMut)
+    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_announce_response>)); // [deviation: announcer_udp_test.004] callback capture is Rc<RefCell<>> ('static boxed FnMut)
 //|     announcer->announce(request, [&response](tr_announce_response const& resp) { response = resp; });
     let response_cb = response.clone();
     announcer.as_mut().unwrap().announce(&request, Some(Box::new(move |resp: &tr_announce_response| {
@@ -2108,7 +2108,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv6Successful, |this| {
     let upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mut mediator, &mut announcer);
 //|
 //|     auto response = std::optional<tr_announce_response>{};
-    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_announce_response>)); // [deviation: test] callback capture is Rc<RefCell<>> ('static boxed FnMut)
+    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_announce_response>)); // [deviation: announcer_udp_test.004] callback capture is Rc<RefCell<>> ('static boxed FnMut)
 //|     announcer->announce(request, [&response](tr_announce_response const& resp) { response = resp; });
     let response_cb = response.clone();
     announcer.as_mut().unwrap().announce(&request, Some(Box::new(move |resp: &tr_announce_response| {
@@ -2292,7 +2292,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackNoneSuccessful, |this| {
     let upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mut mediator, &mut announcer);
 //|
 //|     auto response = std::optional<tr_announce_response>{};
-    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_announce_response>)); // [deviation: test] callback capture is Rc<RefCell<>> ('static boxed FnMut)
+    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_announce_response>)); // [deviation: announcer_udp_test.004] callback capture is Rc<RefCell<>> ('static boxed FnMut)
 //|     announcer->announce(request, [&response](tr_announce_response const& resp) { response = resp; });
     let response_cb = response.clone();
     announcer.as_mut().unwrap().announce(&request, Some(Box::new(move |resp: &tr_announce_response| {

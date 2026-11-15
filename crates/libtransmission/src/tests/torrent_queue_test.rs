@@ -109,7 +109,7 @@ pub struct TorrentQueueTest {
     pub mediator_: TorrentQueueTest__MockMediator,
 }
 impl TorrentQueueTest {
-    // [deviation: test] C++ initialises mediator_ with *this in the member initialiser; the Rust fixture is moved after __new(), so the pointer is set by each test body before the queue is built.
+    // [deviation: torrent_queue_test.001] C++ initialises mediator_ with *this in the member initialiser; the Rust fixture is moved after __new(), so the pointer is set by each test body before the queue is built.
     fn mediator_init(&mut self) {
         self.mediator_.test_ = self as *const TorrentQueueTest;
     }
@@ -199,7 +199,7 @@ TEST_F!(TorrentQueueTest, setQueuePos, |this| {
 //|         {},
 //|         // Queue order: 3, 1, 4, 2
 //|     } };
-    // [deviation: test] C++ static const Vec table is a local let in Rust (a Vec cannot be a static initialiser); same values, same order.
+    // [deviation: torrent_queue_test.002] C++ static const Vec table is a local let in Rust (a Vec cannot be a static initialiser); same values, same order.
     let ExpectedChangedIds: [Vec<tr_torrent_id_t>; 4] = [vec![1, 2], vec![1, 2, 3, 4], vec![1, 3], vec![]];
 //|
 //|     auto queue = tr_torrent_queue{ mediator_ };
@@ -317,7 +317,7 @@ TEST_F!(TorrentQueueTest, toFromFile, |this| {
     let mut queue_json = this.base.sandboxDir();
     queue_json.extend_from_slice(b"/queue.json");
     let mut contents: Vec<u8> = Vec::new();
-    // [deviation: test] std::ifstream read in full replaced by tr_file_read (same bytes; test-only).
+    // [deviation: torrent_queue_test.003] std::ifstream read in full replaced by tr_file_read (same bytes; test-only).
     // the EXPECT_EQ below fails if the read did not produce the expected contents
     let _ = tr_file_read(&queue_json, &mut contents, None);
 //|     auto const contents = std::string{ std::istreambuf_iterator{ f }, std::istreambuf_iterator<decltype(f)::char_type>{} };

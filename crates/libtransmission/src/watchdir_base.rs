@@ -326,6 +326,7 @@ impl BaseWatchdir {
 //|     std::chrono::seconds timeout_duration_ = std::chrono::seconds{ 15 };
 // [no-equivalent: field; see struct BaseWatchdir below]
 //| };
+// [deviation: watchdir_base.003]
 #[repr(C)]
 pub struct BaseWatchdir {
     pub(crate) dirname_: Vec<u8>,

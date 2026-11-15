@@ -201,7 +201,7 @@ TEST_F!(SettingsTest, canSaveEncryptionMode, |this| {
 //|     auto settings = tr_session::Settings{};
     let mut settings = tr_session__Settings::new();
 //|     EXPECT_NE(SourceValue, settings.seed_queue_enabled);
-    EXPECT_NE!(SourceValue.0 as i64, settings.seed_queue_enabled as i64); // [deviation: test] C++ compares the enum with a bool (int promotion)
+    EXPECT_NE!(SourceValue.0 as i64, settings.seed_queue_enabled as i64); // [deviation: settings_test.001] C++ compares the enum with a bool (int promotion)
 //|     settings.encryption_mode = SourceValue;
     settings.encryption_mode = SourceValue;
 //|
@@ -234,7 +234,7 @@ TEST_F!(SettingsTest, canLoadLogLevel, |this| {
 //|     auto map = tr_variant::Map{ 1U };
     let mut map = tr_variant__Map::new__2(1usize);
 //|     map.try_emplace(Key, ExpectedValue);
-    map.try_emplace(Key, ExpectedValue.0 as i64); // [deviation: test] C++ converts the unscoped enum to int64_t implicitly
+    map.try_emplace(Key, ExpectedValue.0 as i64); // [deviation: settings_test.001] C++ converts the unscoped enum to int64_t implicitly
 //|     settings->load(tr_variant{ std::move(map) });
     settings.load(&tr_variant::new__2(map));
 //|     EXPECT_EQ(ExpectedValue, settings->log_level);
@@ -277,7 +277,7 @@ TEST_F!(SettingsTest, canSaveLogLevel, |this| {
 //|     ASSERT_TRUE(val);
     ASSERT_TRUE!(val.is_some());
 //|     EXPECT_EQ(ExpectedValue, *val);
-    EXPECT_EQ!(ExpectedValue.0 as i64, val.unwrap()); // [deviation: test] C++ compares the unscoped enum with int64_t
+    EXPECT_EQ!(ExpectedValue.0 as i64, val.unwrap()); // [deviation: settings_test.001] C++ compares the unscoped enum with int64_t
 //| }
 });
 //|
@@ -331,7 +331,7 @@ TEST_F!(SettingsTest, canSaveMode, |this| {
 //|     auto constexpr ExpectedValue = tr_mode_t{ 0777 };
     const ExpectedValue: tr_mode_t = 0o777;
 //|     ASSERT_NE(ExpectedValue, default_value);
-    ASSERT_NE!(ExpectedValue as i64, default_value.0 as i64); // [deviation: test] C++ compares tr_mode_t with the unscoped tr_log_level (int promotion)
+    ASSERT_NE!(ExpectedValue as i64, default_value.0 as i64); // [deviation: settings_test.001] C++ compares tr_mode_t with the unscoped tr_log_level (int promotion)
 //|
 //|     settings.umask = ExpectedValue;
     settings.umask = ExpectedValue;
@@ -723,7 +723,7 @@ TEST_F!(SettingsTest, canLoadVerify, |this| {
 //|     map = tr_variant::Map{ 1U };
     map = tr_variant__Map::new__2(1usize);
 //|     map.try_emplace(Key, ChangedValue);
-    map.try_emplace(Key, ChangedValue.0 as i64); // [deviation: test] no tr_variant__Val for tr_verify_added_mode; stores its int value as C++ does
+    map.try_emplace(Key, ChangedValue.0 as i64); // [deviation: settings_test.002] no tr_variant__Val for tr_verify_added_mode; stores its int value as C++ does
 //|     settings->load(tr_variant{ std::move(map) });
     settings.load(&tr_variant::new__2(map));
 //|     EXPECT_EQ(ChangedValue, settings->torrent_added_verify_mode);
@@ -876,7 +876,7 @@ TEST_F!(SettingsTest, canSavePreferredTransport, |this| {
 //|         auto const& expected = ExpectedValue[i];
         let expected = ExpectedValue[i];
 //|         auto const& actual = (*l)[i];
-        let actual = &mut l[i]; // [deviation: test] upstream binds auto const&; &mut because value_if needs a mutable variant access (E0596 otherwise)
+        let actual = &mut l[i]; // [deviation: settings_test.003] upstream binds auto const&; &mut because value_if needs a mutable variant access (E0596 otherwise)
 //|         ASSERT_TRUE(actual.index() == tr_variant::StringIndex || actual.index() == tr_variant::StringViewIndex);
         ASSERT_TRUE!(actual.index() == tr_variant::StringIndex.0 as usize || actual.index() == tr_variant::StringViewIndex.0 as usize);
 //|         EXPECT_EQ(expected, actual.value_if<std::string_view>());
