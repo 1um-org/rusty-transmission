@@ -1,0 +1,588 @@
+//| // ---
+//|
+//| void tr_sessionSetQueueSize(tr_session* session, tr_direction dir, size_t max_simultaneous_torrents)
+//| {
+//|     TR_ASSERT(session != nullptr);
+//|     TR_ASSERT(tr_isDirection(dir));
+//|
+//|     if (dir == TR_DOWN)
+//|     {
+//|         session->settings_.download_queue_size = max_simultaneous_torrents;
+//|     }
+//|     else
+//|     {
+//|         session->settings_.seed_queue_size = max_simultaneous_torrents;
+//|     }
+//| }
+//|
+pub fn tr_sessionSetQueueSize(session: *mut tr_session, dir: tr_direction, max_simultaneous_torrents: usize) {
+    TR_ASSERT!(!session.is_null());
+    TR_ASSERT!(tr_isDirection(dir));
+    let session = unsafe { &mut *session };
+    if dir == TR_DOWN {
+        session.settings_.download_queue_size = max_simultaneous_torrents;
+    } else {
+        session.settings_.seed_queue_size = max_simultaneous_torrents;
+    }
+}
+//| size_t tr_sessionGetQueueSize(tr_session const* session, tr_direction dir)
+//| {
+//|     TR_ASSERT(session != nullptr);
+//|     TR_ASSERT(tr_isDirection(dir));
+//|
+//|     return session->queueSize(dir);
+//| }
+//|
+pub fn tr_sessionGetQueueSize(session: *const tr_session, dir: tr_direction) -> usize {
+    TR_ASSERT!(!session.is_null());
+    TR_ASSERT!(tr_isDirection(dir));
+    unsafe { (*session).queueSize(dir) }
+}
+//| void tr_sessionSetQueueEnabled(tr_session* session, tr_direction dir, bool do_limit_simultaneous_torrents)
+//| {
+//|     TR_ASSERT(session != nullptr);
+//|     TR_ASSERT(tr_isDirection(dir));
+//|
+//|     if (dir == TR_DOWN)
+//|     {
+//|         session->settings_.download_queue_enabled = do_limit_simultaneous_torrents;
+//|     }
+//|     else
+//|     {
+//|         session->settings_.seed_queue_enabled = do_limit_simultaneous_torrents;
+//|     }
+//| }
+//|
+pub fn tr_sessionSetQueueEnabled(session: *mut tr_session, dir: tr_direction, do_limit_simultaneous_torrents: bool) {
+    TR_ASSERT!(!session.is_null());
+    TR_ASSERT!(tr_isDirection(dir));
+    let session = unsafe { &mut *session };
+    if dir == TR_DOWN {
+        session.settings_.download_queue_enabled = do_limit_simultaneous_torrents;
+    } else {
+        session.settings_.seed_queue_enabled = do_limit_simultaneous_torrents;
+    }
+}
+//| bool tr_sessionGetQueueEnabled(tr_session const* session, tr_direction dir)
+//| {
+//|     TR_ASSERT(session != nullptr);
+//|     TR_ASSERT(tr_isDirection(dir));
+//|
+//|     return session->queueEnabled(dir);
+//| }
+//|
+pub fn tr_sessionGetQueueEnabled(session: *const tr_session, dir: tr_direction) -> bool {
+    TR_ASSERT!(!session.is_null());
+    TR_ASSERT!(tr_isDirection(dir));
+    unsafe { (*session).queueEnabled(dir) }
+}
+//| void tr_sessionSetQueueStalledMinutes(tr_session* session, int minutes)
+//| {
+//|     TR_ASSERT(session != nullptr);
+//|     TR_ASSERT(minutes > 0);
+//|
+//|     session->settings_.queue_stalled_minutes = minutes;
+//| }
+//|
+pub fn tr_sessionSetQueueStalledMinutes(session: *mut tr_session, minutes: i32) {
+    TR_ASSERT!(!session.is_null());
+    TR_ASSERT!(minutes > 0);
+    let session = unsafe { &mut *session };
+    session.settings_.queue_stalled_minutes = minutes as usize;
+}
+//| void tr_sessionSetQueueStalledEnabled(tr_session* session, bool is_enabled)
+//| {
+//|     TR_ASSERT(session != nullptr);
+//|
+//|     session->settings_.queue_stalled_enabled = is_enabled;
+//| }
+//|
+pub fn tr_sessionSetQueueStalledEnabled(session: *mut tr_session, is_enabled: bool) {
+    TR_ASSERT!(!session.is_null());
+    let session = unsafe { &mut *session };
+    session.settings_.queue_stalled_enabled = is_enabled;
+}
+//| bool tr_sessionGetQueueStalledEnabled(tr_session const* session)
+//| {
+//|     TR_ASSERT(session != nullptr);
+//|
+//|     return session->queueStalledEnabled();
+//| }
+//|
+pub fn tr_sessionGetQueueStalledEnabled(session: *const tr_session) -> bool {
+    TR_ASSERT!(!session.is_null());
+    unsafe { (*session).queueStalledEnabled() }
+}
+//| size_t tr_sessionGetQueueStalledMinutes(tr_session const* session)
+//| {
+//|     TR_ASSERT(session != nullptr);
+//|
+//|     return session->queueStalledMinutes();
+//| }
+//|
+pub fn tr_sessionGetQueueStalledMinutes(session: *const tr_session) -> usize {
+    TR_ASSERT!(!session.is_null());
+    unsafe { (*session).queueStalledMinutes() }
+}
+//| // ---
+//|
+//| void tr_sessionSetAntiBruteForceThreshold(tr_session* session, int max_bad_requests)
+//| {
+//|     TR_ASSERT(session != nullptr);
+//|     TR_ASSERT(max_bad_requests > 0);
+//|
+//|     session->rpc_server_->set_anti_brute_force_limit(max_bad_requests);
+//| }
+//|
+pub fn tr_sessionSetAntiBruteForceThreshold(session: *mut tr_session, max_bad_requests: i32) {
+    TR_ASSERT!(!session.is_null());
+    TR_ASSERT!(max_bad_requests > 0);
+    // [deviation: session.454] rpc_server_ is an Option in Rust; upstream dereferences it unconditionally.
+    let session = unsafe { &mut *session };
+    session.rpc_server_.as_deref_mut().unwrap().set_anti_brute_force_limit(max_bad_requests);
+}
+//| int tr_sessionGetAntiBruteForceThreshold(tr_session const* session)
+//| {
+//|     TR_ASSERT(session != nullptr);
+//|
+//|     return session->rpc_server_->get_anti_brute_force_limit();
+//| }
+//|
+pub fn tr_sessionGetAntiBruteForceThreshold(session: *const tr_session) -> i32 {
+    TR_ASSERT!(!session.is_null());
+    // [deviation: session.454] see tr_sessionSetAntiBruteForceThreshold.
+    unsafe { (*session).rpc_server_.as_deref().unwrap().get_anti_brute_force_limit() as i32 }
+}
+//| void tr_sessionSetAntiBruteForceEnabled(tr_session* session, bool is_enabled)
+//| {
+//|     TR_ASSERT(session != nullptr);
+//|
+//|     session->rpc_server_->set_anti_brute_force_enabled(is_enabled);
+//| }
+//|
+pub fn tr_sessionSetAntiBruteForceEnabled(session: *mut tr_session, is_enabled: bool) {
+    TR_ASSERT!(!session.is_null());
+    // [deviation: session.454] see tr_sessionSetAntiBruteForceThreshold.
+    let session = unsafe { &mut *session };
+    session.rpc_server_.as_deref_mut().unwrap().set_anti_brute_force_enabled(is_enabled);
+}
+//| bool tr_sessionGetAntiBruteForceEnabled(tr_session const* session)
+//| {
+//|     TR_ASSERT(session != nullptr);
+//|
+//|     return session->rpc_server_->is_anti_brute_force_enabled();
+//| }
+//|
+pub fn tr_sessionGetAntiBruteForceEnabled(session: *const tr_session) -> bool {
+    TR_ASSERT!(!session.is_null());
+    // [deviation: session.454] see tr_sessionSetAntiBruteForceThreshold.
+    unsafe { (*session).rpc_server_.as_deref().unwrap().is_anti_brute_force_enabled() }
+}
+//| // ---
+//|
+//| void tr_session::verify_remove(tr_torrent const* const tor)
+//| {
+//|     if (verifier_)
+//|     {
+//|         verifier_->remove(tor->info_hash());
+//|     }
+//| }
+//|
+impl tr_session {
+pub fn verify_remove(&mut self, tor: *const tr_torrent) {
+    // [deviation: session.452] verifier_ is a non-Option Box (session.350 form), so the `if (verifier_)` test is always true and is dropped.
+    unsafe { tr_verify_worker::remove(&mut *self.verifier_ as *mut tr_verify_worker, (*tor).info_hash()) };
+}
+//| void tr_session::verify_add(tr_torrent* const tor)
+//| {
+//|     if (verifier_)
+//|     {
+//|         verifier_->add(std::make_unique<tr_torrent::VerifyMediator>(tor), tor->get_priority());
+//|     }
+//| }
+//|
+pub fn verify_add(&mut self, tor: *mut tr_torrent) {
+    // [deviation: session.452] see verify_remove.
+    let priority = unsafe { (*tor).get_priority() };
+    unsafe {
+        tr_verify_worker::add(
+            &mut *self.verifier_ as *mut tr_verify_worker,
+            Some(Box::new(tr_torrent__VerifyMediator::new(tor))),
+            priority,
+        )
+    };
+}
+//| // ---
+//| void tr_session::flush_torrent_files(tr_torrent_id_t const tor_id) const noexcept
+//| {
+//|     this->cache->flush_torrent(tor_id);
+//| }
+//|
+// [deviation: session.453] `const noexcept` becomes `&mut self`: upstream's unique_ptr<Cache> lets a const member call the non-const Cache; Rust's Option<Box<Cache>> does not.
+pub fn flush_torrent_files(&mut self, tor_id: tr_torrent_id_t) {
+    let _ = self.cache.as_deref_mut().unwrap().flush_torrent(tor_id);
+}
+//| void tr_session::close_torrent_files(tr_torrent_id_t const tor_id) noexcept
+//| {
+//|     this->cache->flush_torrent(tor_id);
+//|     openFiles().close_torrent(tor_id);
+//| }
+//|
+pub fn close_torrent_files(&mut self, tor_id: tr_torrent_id_t) {
+    let _ = self.cache.as_deref_mut().unwrap().flush_torrent(tor_id);
+    self.openFiles().close_torrent(tor_id);
+}
+//| void tr_session::close_torrent_file(tr_torrent const& tor, tr_file_index_t file_num) noexcept
+//| {
+//|     this->cache->flush_file(tor, file_num);
+//|     openFiles().close_file(tor.id(), file_num);
+//| }
+//|
+pub fn close_torrent_file(&mut self, tor: &tr_torrent, file_num: tr_file_index_t) {
+    let _ = self.cache.as_deref_mut().unwrap().flush_file(tor, file_num);
+    self.openFiles().close_file(tor.id(), file_num);
+}
+}
+//| // ---
+//|
+//| void tr_sessionSetQueueStartCallback(tr_session* session, void (*callback)(tr_session*, tr_torrent*, void*), void* user_data)
+//| {
+//|     session->setQueueStartCallback(callback, user_data);
+//| }
+//|
+pub fn tr_sessionSetQueueStartCallback(session: *mut tr_session, callback: tr_session__queue_start_callback_t, user_data: *mut c_void) {
+    unsafe { (*session).setQueueStartCallback(callback, user_data) };
+}
+//| void tr_sessionSetRatioLimitHitCallback(tr_session* session, tr_session_ratio_limit_hit_func callback, void* user_data)
+//| {
+//|     session->setRatioLimitHitCallback(callback, user_data);
+//| }
+//|
+pub fn tr_sessionSetRatioLimitHitCallback(session: *mut tr_session, callback: tr_session_ratio_limit_hit_func, user_data: *mut c_void) {
+    unsafe { (*session).setRatioLimitHitCallback(callback, user_data) };
+}
+//| void tr_sessionSetIdleLimitHitCallback(tr_session* session, tr_session_idle_limit_hit_func callback, void* user_data)
+//| {
+//|     session->setIdleLimitHitCallback(callback, user_data);
+//| }
+//|
+pub fn tr_sessionSetIdleLimitHitCallback(session: *mut tr_session, callback: tr_session_idle_limit_hit_func, user_data: *mut c_void) {
+    unsafe { (*session).setIdleLimitHitCallback(callback, user_data) };
+}
+//| void tr_sessionSetMetadataCallback(tr_session* session, tr_session_metadata_func callback, void* user_data)
+//| {
+//|     session->setMetadataCallback(callback, user_data);
+//| }
+//|
+pub fn tr_sessionSetMetadataCallback(session: *mut tr_session, callback: tr_session_metadata_func, user_data: *mut c_void) {
+    unsafe { (*session).setMetadataCallback(callback, user_data) };
+}
+//| void tr_sessionSetCompletenessCallback(tr_session* session, tr_torrent_completeness_func callback, void* user_data)
+//| {
+//|     session->setTorrentCompletenessCallback(callback, user_data);
+//| }
+//|
+pub fn tr_sessionSetCompletenessCallback(session: *mut tr_session, callback: tr_torrent_completeness_func, user_data: *mut c_void) {
+    unsafe { (*session).setTorrentCompletenessCallback(callback, user_data) };
+}
+//| tr_session_stats tr_sessionGetStats(tr_session const* session)
+//| {
+//|     return session->stats().current();
+//| }
+//|
+pub fn tr_sessionGetStats(session: *const tr_session) -> tr_session_stats {
+    // stats__2 is the const accessor; `current()` is tr_stats' method (header type note in T5d-10.md).
+    unsafe { (*session).stats__2().current() }
+}
+//| tr_session_stats tr_sessionGetCumulativeStats(tr_session const* session)
+//| {
+//|     return session->stats().cumulative();
+//| }
+//|
+pub fn tr_sessionGetCumulativeStats(session: *const tr_session) -> tr_session_stats {
+    unsafe { (*session).stats__2().cumulative() }
+}
+//| void tr_sessionClearStats(tr_session* session)
+//| {
+//|     session->stats().clear();
+//| }
+//|
+pub fn tr_sessionClearStats(session: *mut tr_session) {
+    unsafe { (*session).stats().clear() };
+}
+//| // ---
+//|
+//| namespace
+//| {
+//| auto constexpr QueueInterval = 1s;
+//| auto constexpr SaveInterval = 360s;
+//|
+//| auto makeResumeDir(std::string_view config_dir)
+//| {
+//| #if defined(__APPLE__) || defined(_WIN32)
+//|     auto dir = fmt::format("{:s}/Resume"sv, config_dir);
+//| #else
+//|     auto dir = fmt::format("{:s}/resume"sv, config_dir);
+//| #endif
+//|     tr_sys_dir_create(dir.c_str(), TR_SYS_DIR_CREATE_PARENTS, 0777);
+//|     return dir;
+//| }
+//|
+// [deviation: session.455] QueueInterval (1s) and SaveInterval (360s) are written inline as milliseconds(1000) / milliseconds(360000) at their two uses.
+// [deviation: session.450] the directory paths are stored in String fields (header); config_dir bytes go through from_utf8_lossy.
+fn makeResumeDir(config_dir: &[u8]) -> String {
+    // [deviation: session.456] `fmt::format` becomes `format!` (no translation, no bformat! needed).
+    let sub = if cfg!(any(target_os = "macos", target_os = "ios", windows)) { "Resume" } else { "resume" };
+    let dir = format!("{}/{}", String::from_utf8_lossy(config_dir), sub);
+    let _ = tr_sys_dir_create__2(dir.as_bytes(), TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o777, None);
+    dir
+}
+//| auto makeTorrentDir(std::string_view config_dir)
+//| {
+//| #if defined(__APPLE__) || defined(_WIN32)
+//|     auto dir = fmt::format("{:s}/Torrents"sv, config_dir);
+//| #else
+//|     auto dir = fmt::format("{:s}/torrents"sv, config_dir);
+//| #endif
+//|     tr_sys_dir_create(dir.c_str(), TR_SYS_DIR_CREATE_PARENTS, 0777);
+//|     return dir;
+//| }
+//|
+fn makeTorrentDir(config_dir: &[u8]) -> String {
+    // [deviation: session.456] see makeResumeDir.
+    let sub = if cfg!(any(target_os = "macos", target_os = "ios", windows)) { "Torrents" } else { "torrents" };
+    let dir = format!("{}/{}", String::from_utf8_lossy(config_dir), sub);
+    let _ = tr_sys_dir_create__2(dir.as_bytes(), TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o777, None);
+    dir
+}
+//| auto makeBlocklistDir(std::string_view config_dir)
+//| {
+//|     auto dir = fmt::format("{:s}/blocklists"sv, config_dir);
+//|     tr_sys_dir_create(dir.c_str(), TR_SYS_DIR_CREATE_PARENTS, 0777);
+//|     return dir;
+//| }
+//|
+fn makeBlocklistDir(config_dir: &[u8]) -> String {
+    // [deviation: session.456] see makeResumeDir.
+    let dir = format!("{}/blocklists", String::from_utf8_lossy(config_dir));
+    let _ = tr_sys_dir_create__2(dir.as_bytes(), TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o777, None);
+    dir
+}
+//| auto makeConfigDirLock(std::string_view const config_dir)
+//| {
+//|     // A dir has to exist before it can be locked,
+//|     // so create it here rather than wait for the first write.
+//|     tr_sys_dir_create(std::string{ config_dir }, TR_SYS_DIR_CREATE_PARENTS, 0777);
+//|     return tr_config_dir_lock{ config_dir };
+//| }
+//| } // namespace
+//|
+fn makeConfigDirLock(config_dir: &[u8]) -> tr_config_dir_lock {
+    // A dir has to exist before it can be locked,
+    // so create it here rather than wait for the first write.
+    let _ = tr_sys_dir_create__2(config_dir, TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o777, None);
+    tr_config_dir_lock::new(config_dir)
+}
+//| tr_session::tr_session(std::string_view config_dir, tr_variant const& settings_dict)
+//|     : config_dir_{ config_dir }
+//|     , config_dir_lock_{ makeConfigDirLock(config_dir) }
+//|     , resume_dir_{ makeResumeDir(config_dir) }
+//|     , torrent_dir_{ makeTorrentDir(config_dir) }
+//|     , blocklist_dir_{ makeBlocklistDir(config_dir) }
+//|     , session_thread_{ tr_session_thread::create() }
+//|     , timer_maker_{ std::make_unique<libtransmission::EvTimerMaker>(event_base()) }
+//|     , settings_{ settings_dict }
+//|     , session_id_{ tr_time }
+//|     , peer_mgr_{ tr_peerMgrNew(this), &tr_peerMgrFree }
+//|     , rpc_server_{ std::make_unique<tr_rpc_server>(this, tr_rpc_server::Settings{ settings_dict }) }
+//|     , now_timer_{ timer_maker_->create([this]() { on_now_timer(); }) }
+//|     , queue_timer_{ timer_maker_->create([this]() { on_queue_timer(); }) }
+//|     , save_timer_{ timer_maker_->create([this]() { on_save_timer(); }) }
+//| {
+// Constructor. The C++ member initialisers (including the header default member initialisers that
+// refer to `this`) are split as follows (R4.8, D-046, classes-ctors.md): values that do not need the
+// session address are computed first, in member order; the struct literal then holds placeholders
+// for the `this`-dependent members; once the Box exists, every such member is set through `this_ptr`
+// in the upstream order, and the constructor ends with `Box::from_raw`.
+// [deviation: session.457] header default member initialisers (port forwarding, ip cache, web, cache,
+// announcers, verifier) are run here instead of in the class; no upstream statement is dropped.
+impl tr_session {
+pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
+    // member initialisers that do not refer to `this`, in member order
+    let config_dir_lock = makeConfigDirLock(config_dir);
+    let resume_dir = makeResumeDir(config_dir);
+    let torrent_dir = makeTorrentDir(config_dir);
+    let blocklist_dir = makeBlocklistDir(config_dir);
+    let mut session_thread = <dyn tr_session_thread>::create();
+    let timer_maker = EvTimerMaker::new(session_thread.as_deref_mut().unwrap().event_base());
+    let settings = tr_session__Settings::new__2(settings_dict);
+    // [deviation: session.458] `tr_time` (time(nullptr)) is passed as the current-time function.
+    let session_id = tr_session_id::new(Some(tr_time as fn() -> i64));
+    let may_write_config_dir = config_dir_lock.status() != tr_config_dir_lock__Status::Contended;
+    let session_stats = tr_stats::new(config_dir, tr_time(), may_write_config_dir);
+    // The mediator-holding members are built with a placeholder session address and
+    // re-created in place once the Box exists (see below): [deviation: session.457] stale
+    // mediator address in the placeholder, overwritten before any use.
+    let queue_mediator = tr_session__QueueMediator::new(std::ptr::null_mut());
+    let torrent_queue = tr_torrent_queue::new(&queue_mediator);
+    let mut alt_speed_mediator = tr_session__AltSpeedMediator::new(std::ptr::null_mut());
+    let alt_speeds = tr_session_alt_speeds::new(&mut alt_speed_mediator);
+
+    let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
+        config_dir_: String::from_utf8_lossy(config_dir).into_owned(),
+        config_dir_lock_: config_dir_lock,
+        resume_dir_: resume_dir,
+        torrent_dir_: torrent_dir,
+        blocklist_dir_: blocklist_dir,
+        session_thread_: session_thread,
+        timer_maker_: Some(Box::new(timer_maker)),
+        settings_: settings,
+        queue_start_callback_: None,
+        queue_start_user_data_: std::ptr::null_mut(),
+        idle_limit_hit_callback_: None,
+        idle_limit_hit_user_data_: std::ptr::null_mut(),
+        ratio_limit_hit_cb_: None,
+        ratio_limit_hit_user_data_: std::ptr::null_mut(),
+        got_metadata_cb_: None,
+        got_metadata_user_data_: std::ptr::null_mut(),
+        completeness_func_: None,
+        completeness_func_user_data_: std::ptr::null_mut(),
+        rpc_func_: None,
+        rpc_func_user_data_: std::ptr::null_mut(),
+        alt_speed_active_changed_func_: None,
+        alt_speed_active_changed_func_user_data_: std::ptr::null_mut(),
+        local_peer_port_: tr_port::default(),
+        advertised_peer_port_: tr_port::default(),
+        is_closing_: false,
+        session_mutex_: RecursiveMutex::new(),
+        session_stats_: session_stats,
+        default_trackers_: Default::default(),
+        session_id_: session_id,
+        open_files_: Default::default(),
+        blocklists_: Default::default(),
+        torrent_queue_mediator_: queue_mediator,
+        torrent_queue_: torrent_queue,
+        bound_ipv4_: None,
+        bound_ipv6_: None,
+        udp_core_: None,
+        top_bandwidth_: *tr_bandwidth::new__2(true),
+        bandwidth_groups_: Vec::new(),
+        port_forwarding_mediator_: tr_session__PortForwardingMediator::new(std::ptr::null_mut()),
+        port_forwarding_: None,
+        alt_speed_mediator_: alt_speed_mediator,
+        alt_speeds_: alt_speeds,
+        utp_context: std::ptr::null_mut(),
+        torrents_: Default::default(),
+        ip_cache_mediator_: tr_session__IPCacheMediator::new(std::ptr::null_mut()),
+        ip_cache_: Default::default(),
+        web_mediator_: tr_session__WebMediator::new(std::ptr::null_mut()),
+        web_: None,
+        cache: None,
+        peer_mgr_: tr_session__peer_mgr_unique_ptr { ptr_: std::ptr::null_mut() },
+        lpd_mediator_: tr_session__LpdMediator::new(std::ptr::null_mut()),
+        lpd_: None,
+        announcer_udp_mediator_: tr_session__AnnouncerUdpMediator::new(std::ptr::null_mut()),
+        dht_mediator_: tr_session__DhtMediator::new(std::ptr::null_mut()),
+        announcer_udp_: None,
+        announcer_: None,
+        dht_: None,
+        rpc_server_: None,
+        now_timer_: None,
+        queue_timer_: None,
+        save_timer_: None,
+        // SAFETY: tr_verify_worker::new returns a Box::into_raw pointer, so from_raw takes ownership back.
+        verifier_: unsafe { Box::from_raw(tr_verify_worker::new()) },
+        utp_timer: None,
+    }));
+
+    // SAFETY: this_ptr is the live Box just created; no other reference to the session exists yet.
+    unsafe {
+        let this = this_ptr;
+        (*this).torrent_queue_mediator_ = tr_session__QueueMediator::new(this);
+        (*this).torrent_queue_ = tr_torrent_queue::new(&(*this).torrent_queue_mediator_);
+        (*this).alt_speed_mediator_ = tr_session__AltSpeedMediator::new(this);
+        (*this).alt_speeds_ = tr_session_alt_speeds::new(&mut (*this).alt_speed_mediator_);
+        (*this).port_forwarding_mediator_ = tr_session__PortForwardingMediator::new(this);
+        (*this).port_forwarding_ = tr_port_forwarding::create(&mut (*this).port_forwarding_mediator_);
+        (*this).ip_cache_mediator_ = tr_session__IPCacheMediator::new(this);
+        (*this).ip_cache_ = tr_ip_cache::create(&mut (*this).ip_cache_mediator_);
+        (*this).web_mediator_ = tr_session__WebMediator::new(this);
+        (*this).web_ = tr_web::create(&mut (*this).web_mediator_);
+        (*this).cache = Some(Box::new(Cache::new(&mut (*this).torrents_, crate::values::Memory::new__2(2, crate::values::MemoryUnits::MBytes))));
+        (*this).lpd_mediator_ = tr_session__LpdMediator::new(this);
+        (*this).announcer_udp_mediator_ = tr_session__AnnouncerUdpMediator::new(this);
+        (*this).dht_mediator_ = tr_session__DhtMediator::new(this);
+        (*this).announcer_udp_ = tr_announcer_udp::create(&mut (*this).announcer_udp_mediator_);
+        let announcer_udp = (*this).announcer_udp_.as_deref_mut().unwrap();
+        (*this).announcer_ = tr_announcer::create(this, announcer_udp);
+        (*this).peer_mgr_ = tr_session__peer_mgr_unique_ptr { ptr_: tr_peerMgrNew(this) };
+        (*this).rpc_server_ = Some(Box::new(tr_rpc_server::new(this, tr_rpc_server__Settings::new__2(settings_dict))));
+        (*this).now_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe { (*this).on_now_timer() }));
+        (*this).queue_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe { (*this).on_queue_timer() }));
+        (*this).save_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe { (*this).on_save_timer() }));
+    }
+
+    // SAFETY: as above; the timers exist and are only started here.
+    unsafe {
+        let this = this_ptr;
+//|     now_timer_->start_repeating(1s);
+        (*this).now_timer_.as_deref_mut().unwrap().start_repeating(crate::shim::milliseconds(1000));
+//|     queue_timer_->start_repeating(QueueInterval);
+        (*this).queue_timer_.as_deref_mut().unwrap().start_repeating(crate::shim::milliseconds(1000));
+//|     save_timer_->start_repeating(SaveInterval);
+        (*this).save_timer_.as_deref_mut().unwrap().start_repeating(crate::shim::milliseconds(360_000));
+    }
+//|
+//|     // Warn here rather than in each client, and only when locking failed outright.
+//|     // Nobody can then tell whether another session is using the dir.
+//|     // A dir another session holds is a different matter. The caller decides what to do
+//|     // about that (see tr_sessionConfigDirIsContended()).
+//|     if (configDirLockStatus() == tr_config_dir_lock::Status::Unavailable)
+//|     {
+//|         tr_logAddWarn(
+//|             fmt::format(
+//|                 fmt::runtime(
+//|                     _("Couldn't claim '{path}'. If another session is using it, the two will "
+//|                       "overwrite each other's settings, resume files and stats.")),
+//|                 fmt::arg("path", config_dir_)));
+//|     }
+    // [deviation: session.451] the warning's fmt::format/fmt::runtime/_() becomes shim::fmt_runtime (blocklist.rs form); gettext dropped.
+    unsafe {
+        if (*this_ptr).configDirLockStatus() == tr_config_dir_lock__Status::Unavailable {
+            tr_logAddWarn!(shim::fmt_runtime(
+                __!(b"Couldn't claim '{path}'. If another session is using it, the two will overwrite each other's settings, resume files and stats."),
+                &[("path", &shim::B((*this_ptr).config_dir_.as_bytes()) as &dyn std::fmt::Display)]
+            ));
+        }
+    }
+//| }
+    // SAFETY: the Box was leaked by Box::into_raw above and is reclaimed exactly once here.
+    unsafe { Box::from_raw(this_ptr) }
+}
+}
+//|
+//| void tr_session::addIncoming(tr_peer_socket&& socket)
+//| {
+//|     tr_peerMgrAddIncoming(peer_mgr_.get(), std::move(socket));
+//| }
+//|
+impl tr_session {
+pub fn addIncoming(&mut self, socket: tr_peer_socket) {
+    tr_peerMgrAddIncoming(self.peer_mgr_.ptr_, socket);
+}
+//| void tr_session::addTorrent(tr_torrent* tor)
+//| {
+//|     tor->init_id(torrents().add(tor));
+//|     torrent_queue_.add(tor->id());
+//|
+//|     tr_peerMgrAddTorrent(peer_mgr_.get(), tor);
+//| }
+pub fn addTorrent(&mut self, tor: *mut tr_torrent) {
+    let id = self.torrents().add(tor);
+    unsafe { (*tor).init_id(id) };
+    let tor_id = unsafe { (*tor).id() };
+    self.torrent_queue_.add(tor_id);
+
+    tr_peerMgrAddTorrent(self.peer_mgr_.ptr_, tor);
+}
+}
