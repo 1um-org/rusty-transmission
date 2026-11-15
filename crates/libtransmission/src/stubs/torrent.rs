@@ -30,8 +30,12 @@ pub struct tr_torrent {
     pub started_: crate::observable::SimpleObservable<(*mut tr_torrent,)>,
     pub stopped_: crate::observable::SimpleObservable<(*mut tr_torrent,)>,
     pub swarm_is_all_upload_only_: crate::observable::SimpleObservable<(*mut tr_torrent,)>,
-    pub files_wanted_changed_:
-        crate::observable::SimpleObservable<(*mut tr_torrent, *const tr_file_index_t, tr_file_index_t, bool)>,
+    pub files_wanted_changed_: crate::observable::SimpleObservable<(
+        *mut tr_torrent,
+        *const tr_file_index_t,
+        tr_file_index_t,
+        bool,
+    )>,
     pub priority_changed_: crate::observable::SimpleObservable<(
         *mut tr_torrent,
         *const tr_file_index_t,

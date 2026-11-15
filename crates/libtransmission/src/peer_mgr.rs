@@ -1410,6 +1410,7 @@ use crate::bitfield::*;
 use crate::history::*;
 
 // D-022/D-089 build-fix (BF4f): a null `*mut dyn tr_peerMsgs__virtual` (C++ `tr_peerMsgs*` nullptr); only the data address is null, which is what `is_null` tests.
+// [deviation: peer_mgr.500]
 fn null_peer_msgs() -> *mut dyn tr_peerMsgs__virtual {
     std::ptr::null_mut::<tr_peerMsgsImpl>() as *mut dyn tr_peerMsgs__virtual
 }
@@ -2199,6 +2200,7 @@ peers: Vec::new(),
 wishlist_mediator: tr_swarm__WishlistMediator { tor_: null_mut(), swarm_: null_mut() },
 wishlist: None,
 connectable_pool: BTreeMap::new(),
+// [deviation: peer_mgr.500]
 optimistic: null_peer_msgs(),
 get_client_advertised_port: Box::new(|| tr_port::default()),
 tags_: std::array::from_fn(|_| ObserverTag::new()),
@@ -2718,8 +2720,10 @@ let n: usize = unsafe { (*self.tor).webseed_count() };
 self.webseeds.clear();
 self.webseeds.reserve(n);
 for i in 0..n {
+    // SAFETY: self.tor is the torrent that owns this swarm and outlives it, as upstream.
     let url: &[u8] = unsafe { (*self.tor).webseed(i) };
     let this_ptr: *mut c_void = self as *mut Self as *mut c_void;
+    // SAFETY: self.tor is live and not otherwise borrowed while the webseed is created, as upstream.
     let webseed = tr_webseed::create(unsafe { &mut *self.tor }, url, Some(tr_swarm::peer_callback_webseed), this_ptr);
     self.webseeds.push(webseed);
 }
@@ -2788,7 +2792,8 @@ for peer_info in self.connectable_pool.values() {
 impl tr_swarm {
 pub fn maybe_send_cancel_request(peer: Option<&mut dyn tr_peer__virtual>, block: tr_block_index_t, muted: *const dyn tr_peer__virtual) {
 if let Some(peer) = peer {
-    if peer as *const dyn tr_peer__virtual != muted {
+    // [deviation: peer_mgr.501]
+    if !std::ptr::addr_eq(peer as *const dyn tr_peer__virtual, muted) {
         peer.maybe_cancel_block_request(block);
     }
 }
@@ -3978,14 +3983,18 @@ pub fn create_bit_torrent_peer(tor: &mut tr_torrent, io: shim::SharedPtr<tr_peer
         (*swarm).peers.push(msgs.clone());
 //|
 //|     ++swarm->stats.peer_count;
+        // [deviation: peer_mgr.502]
         (*(*swarm).stats.as_ptr()).peer_count = ((*(*swarm).stats.as_ptr()).peer_count as i32 + 1) as u16;
 //|     ++swarm->stats.peer_from_count[msgs->peer_info->from_first()];
         let from_idx: usize = (*(*msgs.get_unsized()).base_peer_msgs().peer_info.get()).from_first().0 as usize;
+        // [deviation: peer_mgr.502]
         (*(*swarm).stats.as_ptr()).peer_from_count[from_idx] = ((*(*swarm).stats.as_ptr()).peer_from_count[from_idx] as i32 + 1) as u16;
 //|
 //|     TR_ASSERT(swarm->stats.peer_count == swarm->peerCount());
+        // [deviation: peer_mgr.502]
         TR_ASSERT!(((*(*swarm).stats.as_ptr()).peer_count as usize) == (*swarm).peerCount());
 //|     TR_ASSERT(swarm->stats.peer_from_count[msgs->peer_info->from_first()] <= swarm->stats.peer_count);
+        // [deviation: peer_mgr.502]
         TR_ASSERT!((*(*swarm).stats.as_ptr()).peer_from_count[(*(*msgs.get_unsized()).base_peer_msgs().peer_info.get()).from_first().0 as usize] <= (*(*swarm).stats.as_ptr()).peer_count);
     }
 //| }
@@ -4865,6 +4874,7 @@ let n = (*(*tor).swarm).webseeds.len();
 TR_ASSERT!(i < n);
 //|
 //|     return i >= n ? tr_webseed_view{} : tor->swarm->webseeds[i]->get_view();
+// [deviation: peer_mgr.503]
 return if i >= n { tr_webseed_view::default() } else { (&(*(*tor).swarm).webseeds)[i].as_ref().unwrap().get_view() };
 //| }
 }
@@ -4960,7 +4970,8 @@ pch.push(b'T');
 //|
 //|     if (peer->swarm->optimistic == peer)
 //|     {
-if (*(*peer).base_peer_msgs_mut().base.swarm).optimistic == peer as *mut dyn tr_peerMsgs__virtual {
+// [deviation: peer_mgr.501]
+if std::ptr::addr_eq((*(*peer).base_peer_msgs_mut().base.swarm).optimistic, peer as *mut dyn tr_peerMsgs__virtual) {
 //|         *pch++ = 'O';
 pch.push(b'O');
 //|     }
@@ -5326,10 +5337,13 @@ pub fn rechokeUploads(s: &mut tr_swarm, now: u64) {
 //|     auto choked = std::vector<ChokeData>{};
 //|     choked.reserve(peer_count);
 //|     auto const* const session = s->manager->session;
+    // SAFETY: the manager owns every swarm and outlives this pulse, as upstream.
     let session: *mut tr_session = unsafe { (*s.manager).session };
 //|     bool const choke_all = !s->tor->client_can_upload();
 //|     bool const is_maxed_out = s->tor->bandwidth().is_maxed_out(TR_UP, now);
+    // SAFETY: s.tor is the live torrent of this swarm, as upstream.
     let choke_all = unsafe { !(*s.tor).client_can_upload() };
+    // SAFETY: s.tor is the live torrent of this swarm, as upstream.
     let is_maxed_out = unsafe { (*s.tor).bandwidth().is_maxed_out(TR_UP, now) };
 //|
 //|     /* an optimistic unchoke peer's "optimistic"
@@ -5347,6 +5361,7 @@ pub fn rechokeUploads(s: &mut tr_swarm, now: u64) {
 //|         s->optimistic = nullptr;
 //|     }
     else {
+        // [deviation: peer_mgr.500]
         s.optimistic = null_peer_msgs();
     }
 //|
@@ -5358,9 +5373,11 @@ pub fn rechokeUploads(s: &mut tr_swarm, now: u64) {
     for peer in s.peers.iter() {
 //|         if (peer->peer_info->is_upload_only())
 //|         {
+        // SAFETY: the peer is live in the swarm for this pulse, as upstream.
         if unsafe { (*(*peer.get_unsized()).base_peer_msgs_mut().peer_info.get()).is_upload_only() } {
 //|             /* choke seeds and partial seeds */
 //|             peer->set_choke(true);
+            // SAFETY: the peer is live in the swarm for this pulse, as upstream.
             unsafe { (*peer.get_unsized()).set_choke(true) };
 //|         }
 //|         else if (choke_all)
@@ -5369,23 +5386,28 @@ pub fn rechokeUploads(s: &mut tr_swarm, now: u64) {
 //|         {
 //|             /* choke everyone if we're not uploading */
 //|             peer->set_choke(true);
+            // SAFETY: the peer is live in the swarm for this pulse, as upstream.
             unsafe { (*peer.get_unsized()).set_choke(true) };
 //|         }
 //|         else if (peer.get() != s->optimistic)
 //|         {
         }
-        else if peer.get_unsized() != s.optimistic {
+        // [deviation: peer_mgr.501]
+        else if !std::ptr::addr_eq(peer.get_unsized(), s.optimistic) {
 //|             choked.emplace_back(
             choked.push(ChokeData::new(
 //|                 peer.get(),
                 peer.get_unsized(),
 //|                 get_rate(s->tor, peer.get(), now),
+                // SAFETY: the torrent and the peer are live for this rechoke pass, as upstream.
                 unsafe { get_rate(&*s.tor, &*(peer.get_unsized() as *const dyn tr_peer__virtual), now) },
 //|                 salter(),
                 salter.operator_call(),
 //|                 peer->peer_is_interested(),
+                // SAFETY: the peer is live in the swarm for this pulse, as upstream.
                 unsafe { (*peer.get_unsized()).base_peer_msgs().peer_is_interested() },
 //|                 peer->peer_is_choked(),
+                // SAFETY: the peer is live in the swarm for this pulse, as upstream.
                 unsafe { (*peer.get_unsized()).base_peer_msgs().peer_is_choked() },
 //|                 true);
 //|         }
@@ -5433,6 +5455,7 @@ pub fn rechokeUploads(s: &mut tr_swarm, now: u64) {
 //|         {
 //|             break;
 //|         }
+        // SAFETY: the session outlives the manager and the swarm, as upstream.
         if unchoked_interested >= unsafe { (*session).uploadSlotsPerTorrent() } as usize {
             break;
         }
@@ -5482,9 +5505,11 @@ pub fn rechokeUploads(s: &mut tr_swarm, now: u64) {
             // SAFETY: the entries point into choked, which is not resized after they were taken, as upstream requires
             let c: *mut ChokeData = rand_pool[tr_rand_int(n)];
 //|             c->is_choked_ = false;
+            // SAFETY: c is a live connection held by the swarm's pool, as upstream.
             unsafe { (*c).is_choked_ = false };
 //|             s->optimistic = c->msgs_;
 //|             s->optimistic_unchoke_time_scaler = OptimisticUnchokeMultiplier;
+            // SAFETY: c is a live connection held by the swarm's pool, as upstream.
             s.optimistic = unsafe { (*c).msgs_ };
             s.optimistic_unchoke_time_scaler = OptimisticUnchokeMultiplier;
 //|         }
@@ -5525,21 +5550,26 @@ impl tr_peerMgr {
 //|     for (auto* const tor : torrents_)
 //|     {
 //|         if (tor->is_running())
+            // SAFETY: tor is a live torrent of the session's list, as upstream.
             if unsafe { (*tor).is_running() } {
 //|         {
 //|             // possibly stop torrents that have seeded enough
 //|             tor->stop_if_seed_limit_reached();
                 // possibly stop torrents that have seeded enough
+                // SAFETY: tor is a live torrent of the session's list, as upstream.
                 unsafe { (*tor).stop_if_seed_limit_reached() };
             }
 //|         }
 //|
 //|         if (tor->is_running())
 //|         {
+            // SAFETY: tor is a live torrent of the session's list, as upstream.
             if unsafe { (*tor).is_running() } {
 //|             if (auto* const swarm = tor->swarm; swarm->stats.peer_count > 0)
 //|             {
+                // SAFETY: tor is a live torrent of the session's list, as upstream.
                 let swarm: *mut tr_swarm = unsafe { (*tor).swarm };
+                // SAFETY: swarm is live for this pulse, and its stats cell is only borrowed here, as upstream.
                 if unsafe { (*swarm).stats.borrow().peer_count } > 0 {
 //|                 rechokeUploads(swarm, now);
                     // SAFETY: swarm is the live swarm of tor, as upstream requires
@@ -5592,6 +5622,7 @@ mod disconnect_helpers {
 //|     auto const& info = peer->peer_info;
         // SAFETY: tor and the peer info are live, as upstream requires
         let tor: &tr_torrent = unsafe { &*s.tor };
+        // SAFETY: the peer info is owned by the peer, which is live during this call, as upstream.
         let info: &tr_peer_info = unsafe { &*peer.base_peer_msgs().peer_info.get() };
 //|
 //|     /* disconnect if we're both seeds or partial seeds and enough time has passed for PEX */
@@ -5775,6 +5806,7 @@ mod disconnect_helpers {
 //|     // do we have too many peers?
         // do we have too many peers?
 //|     auto const n = swarm->peerCount();
+        // SAFETY: swarm is live for this pulse, as upstream.
         let n = unsafe { (*swarm).peerCount() };
 //|     if (n <= max)
 //|     {
@@ -5794,6 +5826,7 @@ mod disconnect_helpers {
 //|         std::end(peers),
 //|         ComparePeerByLeastActive);
         // [deviation: peer_mgr.350]
+        // SAFETY: swarm is live for this pulse, as upstream.
         let mut sorted: bad_peers_t = unsafe { (*swarm).peers.clone() };
         sorted.sort_unstable_by(|a, b| {
             if ComparePeerByLeastActive(a, b) {
@@ -5889,14 +5922,18 @@ impl tr_peerMgr {
         let mut bad_peers_buf: disconnect_helpers::bad_peers_t = Vec::new();
 //|     for (auto* const tor : torrents_)
 //|     {
+        // SAFETY: torrents_ is the manager's live torrent list, as upstream.
         for tor in unsafe { (*self.torrents_).iter().copied() } {
 //|         auto* const swarm = tor->swarm;
+            // SAFETY: tor is a live torrent of the list, as upstream.
             let swarm: *mut tr_swarm = unsafe { (*tor).swarm };
 //|
 //|         if (!swarm->is_running)
 //|         {
+            // SAFETY: swarm is live for this pulse, as upstream.
             if !unsafe { (*swarm).is_running } {
 //|             swarm->remove_all_peers();
+                // SAFETY: swarm is live for this pulse, as upstream.
                 unsafe { (*swarm).remove_all_peers() };
 //|         }
 //|         else
@@ -5912,11 +5949,14 @@ impl tr_peerMgr {
 //|     // if we're over the per-torrent peer limits, cull some peers
 //|     for (auto* const tor : torrents_)
 //|     {
+        // SAFETY: torrents_ is the manager's live torrent list, as upstream.
         for tor in unsafe { (*self.torrents_).iter().copied() } {
 //|         if (tor->is_running())
 //|         {
+            // SAFETY: tor is a live torrent of the list, as upstream.
             if unsafe { (*tor).is_running() } {
 //|             enforceSwarmPeerLimit(tor->swarm, tor->peer_limit());
+                // SAFETY: tor is a live torrent of the list, as upstream.
                 disconnect_helpers::enforceSwarmPeerLimit(unsafe { (*tor).swarm }, unsafe { (*tor).peer_limit() } as usize);
 //|         }
 //|     }
@@ -5925,6 +5965,7 @@ impl tr_peerMgr {
 //|
 //|     // if we're over the per-session peer limits, cull some peers
 //|     enforceSessionPeerLimit(session->peerLimit(), torrents_);
+        // SAFETY: the session outlives the manager, as upstream.
         disconnect_helpers::enforceSessionPeerLimit(unsafe { (*self.session).peerLimit() } as usize, unsafe { &*self.torrents_ });
 //|
 //|     // try to make new peer connections
@@ -5985,6 +6026,7 @@ return CompareAtomsByUsefulness__Type::compare(a, b);
 impl ComparePeerInfo {
     pub fn operator_call(&self, a: &shim::SharedPtr<tr_peer_info>, b: &shim::SharedPtr<tr_peer_info>) -> bool {
 //|         return compare(*a, *b) < 0;
+// SAFETY: both peers are live for the comparison, as upstream.
 return self.compare(unsafe { &*a.get_unsized() }, unsafe { &*b.get_unsized() }) < 0;
 //|     }
 } }
@@ -6012,10 +6054,13 @@ impl tr_peerMgr {
 let lock = self.unique_lock();
 //|     for (auto const* tor : torrents_)
 //|     {
+// SAFETY: torrents_ is the manager's live torrent list, as upstream.
 for tor in unsafe { (*self.torrents_).iter().copied() } {
 //|         auto& pool = tor->swarm->connectable_pool;
+// SAFETY: tor is a live torrent of the list and its swarm is live, as upstream.
 let pool = unsafe { &mut (*(*tor).swarm).connectable_pool };
 //|         auto const max = get_max_peer_info_count(*tor);
+// SAFETY: tor is a live torrent of the list, as upstream.
 let max = peer_info_pulse_helpers::get_max_peer_info_count(unsafe { &*tor });
 //|         auto const pool_size = std::size(pool);
 let pool_size = pool.len();
@@ -6046,6 +6091,7 @@ pool.clear();
 //|             std::end(infos),
 //|             [](auto const& info) { return info->is_in_use(); });
 // [deviation: peer_mgr.400]
+// SAFETY: the peer info is a live shared entry of the pool, as upstream.
 let (in_use, rest): (Vec<shim::SharedPtr<tr_peer_info>>, Vec<shim::SharedPtr<tr_peer_info>>) = infos.into_iter().partition(|info| unsafe { (*info.get()).is_in_use() });
 let test_begin = in_use.len();
 let mut infos = in_use;
@@ -6079,6 +6125,7 @@ infos.truncate(std::cmp::max(test_begin, iter_max));
 //|         {
 for info in infos {
 //|             pool.try_emplace(info->listen_socket_address(), std::move(info));
+// SAFETY: the peer info is a live shared entry of the pool, as upstream.
 let key: tr_socket_address = unsafe { (*info.get()).listen_socket_address().clone() };
 pool.entry(key).or_insert(info);
 //|         }
@@ -6087,6 +6134,7 @@ pool.entry(key).or_insert(info);
 //|         tr_logAddTraceSwarm(
 //|             tor->swarm,
 //|             fmt::format("max peer info count is {}... pruned from {} to {}", max, pool_size, std::size(pool)));
+// SAFETY: tor is live for this pulse, as upstream.
 tr_logAddTraceSwarm!(unsafe { (*tor).swarm }, bformat!("max peer info count is {}... pruned from {} to {}", max, pool_size, pool.len()));
 //|     }
 }
@@ -6109,12 +6157,14 @@ pub fn pumpAllPeers(mgr: &tr_peerMgr) {
 let mut peers: Vec<*mut dyn tr_peerMsgs__virtual> = Vec::new();
 //|     for (auto* const tor : mgr->torrents_)
 //|     {
+// SAFETY: torrents_ is the manager's live torrent list, as upstream.
 for tor in unsafe { (*mgr.torrents_).iter().copied() } {
 //|         std::transform(
 //|             std::begin(tor->swarm->peers),
 //|             std::end(tor->swarm->peers),
 //|             std::back_inserter(peers),
 //|             [](auto const& p) { return p.get(); });
+// SAFETY: tor is a live torrent of the list, as upstream.
 peers.extend(unsafe { (*(*tor).swarm).peers.iter().map(|p| p.get_unsized()) });
 //|     }
 }
@@ -6130,6 +6180,7 @@ URBG.with(|urbg| shim::shuffle(&mut peers, &mut *urbg.borrow_mut()));
 //|     {
 for peer in peers {
 //|         peer->pulse();
+// SAFETY: the peer is live in the swarm for this pulse, as upstream.
 unsafe { (*peer).pulse() };
 //|     }
 }
@@ -6157,13 +6208,16 @@ bandwidth_helpers::pumpAllPeers(self);
 //|     static auto constexpr Msec = std::chrono::duration_cast<std::chrono::milliseconds>(BandwidthTimerPeriod).count();
 const Msec: i64 = tr_peerMgr::BandwidthTimerPeriod.0;
 //|     session->top_bandwidth_.allocate(Msec);
+// SAFETY: the session outlives the manager, as upstream.
 unsafe { (*self.session).top_bandwidth_.allocate(Msec as u64) };
 //|
 //|     // torrent upkeep
 //|     for (auto* const tor : torrents_)
 //|     {
+// SAFETY: torrents_ is the manager's live torrent list, as upstream.
 for tor in unsafe { (*self.torrents_).iter().copied() } {
 //|         tor->do_idle_work();
+// SAFETY: tor is a live torrent of the list, as upstream.
 unsafe { (*tor).do_idle_work() };
 //|     }
 }
@@ -6410,10 +6464,12 @@ let mut salter = tr_salt_shaker::<u8, 1024>::default();
 //|     {
 for tor in torrents.iter().copied() {
 //|         auto* const swarm = tor->swarm;
+// SAFETY: tor is a live torrent of the list, as upstream.
 let swarm: *mut tr_swarm = unsafe { (*tor).swarm };
 //|
 //|         if (!swarm->is_running)
 //|         {
+// SAFETY: swarm is live for this pulse, as upstream.
 if !unsafe { (*swarm).is_running } {
 //|             continue;
 continue;
@@ -6423,9 +6479,11 @@ continue;
 //|         /* if everyone in the swarm is upload only and pex is disabled,
 //|          * then don't initiate connections */
 //|         bool const seeding = tor->is_done();
+// SAFETY: tor is a live torrent of the list, as upstream.
 let seeding: bool = unsafe { (*tor).is_done() };
 //|         if (seeding && swarm->is_all_upload_only() && !tor->allows_pex())
 //|         {
+// SAFETY: swarm and tor are live for this pulse, as upstream.
 if seeding && unsafe { (*swarm).is_all_upload_only() && !(*tor).allows_pex() } {
 //|             continue;
 continue;
@@ -6435,6 +6493,7 @@ continue;
 //|         /* if we've already got enough peers in this torrent... */
 //|         if (tor->peer_limit() <= swarm->peerCount())
 //|         {
+// SAFETY: tor and swarm are live for this pulse, as upstream.
 if (unsafe { (*tor).peer_limit() } as usize) <= unsafe { (*swarm).peerCount() } {
 //|             continue;
 continue;
@@ -6444,6 +6503,7 @@ continue;
 //|         /* if we've already got enough speed in this torrent... */
 //|         if (seeding && tor->bandwidth().is_maxed_out(TR_UP, now_msec))
 //|         {
+// SAFETY: tor is a live torrent of the list, as upstream.
 if seeding && unsafe { (*tor).bandwidth().is_maxed_out(TR_UP, now_msec) } {
 //|             continue;
 continue;
@@ -6452,11 +6512,14 @@ continue;
 //|
 //|         for (auto const& [socket_address, peer_info] : swarm->connectable_pool)
 //|         {
+// SAFETY: swarm is live for this pulse, as upstream.
 for (_socket_address, peer_info) in unsafe { (*swarm).connectable_pool.iter() } {
 //|             if (is_peer_candidate(tor, *peer_info, now))
 //|             {
+// SAFETY: tor and the peer info are live for this call, as upstream.
 if is_peer_candidate(unsafe { &*tor }, unsafe { &*peer_info.get() }, now) {
 //|                 candidates.emplace_back(getPeerCandidateScore(tor, *peer_info, salter()), tor, peer_info.get());
+// SAFETY: tor and the peer info are live for this call, as upstream.
 candidates.push(peer_candidate::new(getPeerCandidateScore(unsafe { &*tor }, unsafe { &*peer_info.get() }, salter.operator_call()), tor, peer_info.get()));
 //|             }
 }
@@ -6483,6 +6546,7 @@ candidates.truncate(n_keep);
 //|     {
 for c in candidates.iter().rev() {
 //|         setme.emplace_back(it->tor->id(), it->peer_info->listen_socket_address());
+// SAFETY: the candidate's torrent and peer info are live, as upstream.
 setme.push((unsafe { (*c.tor).id() }, unsafe { (*c.peer_info).listen_socket_address().clone() }));
 //|     }
 }
@@ -6498,6 +6562,7 @@ pub fn initiate_connection(mgr: *mut tr_peerMgr, s: *mut tr_swarm, peer_info: &m
 //|     auto const now = tr_time();
 let now = tr_time();
 //|     auto* const session = mgr->session;
+// SAFETY: the manager and its session are live, as upstream.
 let session: *mut tr_session = unsafe { (*mgr).session };
 //|     auto const peer_supports_utp = peer_info.supports_utp().value_or(true);
 let peer_supports_utp: bool = peer_info.supports_utp().unwrap_or(true);
@@ -6505,6 +6570,7 @@ let peer_supports_utp: bool = peer_info.supports_utp().unwrap_or(true);
 //|     // Allow downloading torrents to "steal" connection slots
 //|     if (tr_peer_socket::limit_reached(session) && s->tor->is_done())
 //|     {
+// SAFETY: the session and the torrent are live for this check, as upstream.
 if unsafe { tr_peer_socket::limit_reached(&*session) && (*(*s).tor).is_done() } {
 //|         return;
 return;
@@ -6518,6 +6584,7 @@ return;
 //|         s->tor->info_hash(),
 //|         s->tor->is_seed(),
 //|         peer_supports_utp);
+// SAFETY: the session outlives the peer io, which keeps the bandwidth pointer, as upstream.
 let peer_io = unsafe { tr_peerIo::new_outgoing(session, &mut (*session).top_bandwidth_ as *mut tr_bandwidth, peer_info.listen_socket_address(), (*(*s).tor).info_hash(), (*(*s).tor).is_seed(), peer_supports_utp) };
 //|
 //|     if (!peer_io)
@@ -6538,6 +6605,7 @@ peer_info.on_fruitless_connection();
 //|             peer_io,
 //|             session->encryptionMode(),
 //|             [mgr](tr_handshake::Result const& result) { return on_handshake_done(mgr, result); });
+// SAFETY: the manager owns the handshake mediator and outlives the handshake, as upstream.
 start_handshake!(peer_info, unsafe { &mut (*mgr).handshake_mediator_ as *mut dyn tr_handshake__Mediator }, peer_io, unsafe { (*session).encryptionMode() }, Box::new(move |result: &tr_handshake__Result| -> bool { handshake_helpers::on_handshake_done(unsafe { &mut *mgr }, result) }));
 //|     }
 }
@@ -6568,6 +6636,7 @@ let lock = self.unique_lock();
 //|     {
 if self.outbound_candidates_.is_empty() {
 //|         get_peer_candidates(session->peerLimit(), torrents_, candidates);
+// SAFETY: the session and the torrent list are live for this call, as upstream.
 connect_helpers::get_peer_candidates(unsafe { (*self.session).peerLimit() } as usize, unsafe { &*self.torrents_ }, &mut self.outbound_candidates_);
 //|     }
 }
@@ -6585,11 +6654,14 @@ for (tor_id, sock_addr) in picks {
 //|
 //|         if (auto* const tor = torrents_.get(tor_id); tor != nullptr)
 //|         {
+// SAFETY: torrents_ is the manager's live torrent list, as upstream.
 { let tor: *mut tr_torrent = unsafe { (*self.torrents_).get(tor_id) }; if !tor.is_null() {
 //|             if (auto const& peer_info = tor->swarm->get_existing_peer_info(sock_addr))
 //|             {
+// SAFETY: the torrent and its swarm are live for this lookup, as upstream.
 { let peer_info = unsafe { (*(*tor).swarm).get_existing_peer_info(&sock_addr) }; if !peer_info.is_null() {
 //|                 initiate_connection(this, tor->swarm, *peer_info);
+// SAFETY: the peer info is live while the connection is initiated, as upstream.
 unsafe { connect_helpers::initiate_connection(self as *mut tr_peerMgr, (*tor).swarm, &mut *peer_info.get()) };
 //|             }
 } }
@@ -6610,11 +6682,14 @@ impl HandshakeMediator {
     pub fn set_utp_failed(&mut self, info_hash: &tr_sha1_digest_t, socket_address: &tr_socket_address) {
 //|     if (auto* const tor = torrents_.get(info_hash); tor != nullptr)
 //|     {
+// SAFETY: torrents_ is the manager's live torrent list, as upstream.
 { let tor: *mut tr_torrent = unsafe { (*self.torrents_).get__2(info_hash) }; if !tor.is_null() {
 //|         if (auto const& peer_info = tor->swarm->get_existing_peer_info(socket_address))
 //|         {
+// SAFETY: the torrent and its swarm are live for this lookup, as upstream.
 { let peer_info = unsafe { (*(*tor).swarm).get_existing_peer_info(socket_address) }; if !peer_info.is_null() {
 //|             peer_info->set_utp_supported(false);
+// SAFETY: the peer info is live while uTP support is cleared, as upstream.
 unsafe { (*peer_info.get()).set_utp_supported(false) };
 //|         }
 } }
