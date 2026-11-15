@@ -631,6 +631,7 @@ tr_logAddInfo!(shim::fmt_runtime(__!(b"Local Address is '{address}'"), &[("addre
 //|             handle->state = UpnpState::Idle;
 handle.state = UpnpState::Idle;
 //|             handle->lanaddr = std::data(lanaddr);
+// [deviation: port_forwarding_upnp.005]
 // SAFETY: lanaddr was NUL-terminated by UPNP_GetValidIGD; the bytes are copied out before lanaddr is dropped.
 handle.lanaddr = unsafe { shim::cstr_to_sv(lanaddr.as_ptr() as *const c_char) }.to_vec();
 //|         }

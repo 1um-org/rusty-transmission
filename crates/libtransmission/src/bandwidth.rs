@@ -846,7 +846,6 @@ impl tr_bandwidth {
 //|
 //|     // Shuffle the peers so they all have equal chance to be first in line.
 //|     static thread_local auto urbg = tr_urbg<size_t>{};
-        // [deviation: bandwidth.003]
         thread_local! {
             static URBG: std::cell::RefCell<tr_urbg<usize>> = std::cell::RefCell::new(tr_urbg::<usize>::default());
         }

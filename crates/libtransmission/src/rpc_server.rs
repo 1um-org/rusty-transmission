@@ -650,7 +650,6 @@ pub struct tr_rpc_server {
     pub settings_: tr_rpc_server__Settings,
     pub compressor: LibdeflateCompressor,
 }
-// [deviation: rpc_server.011]
 // std::unique_ptr<libdeflate_compressor, void (*)(libdeflate_compressor*)> is a struct holding the raw pointer, with a Drop guard (R4.7); the deleter is libdeflate_free_compressor.
 pub struct LibdeflateCompressor(*mut libdeflate_compressor);
 impl LibdeflateCompressor {

@@ -732,7 +732,6 @@ fn doScrape(metainfo: &tr_torrent_metainfo) {
 //|         }
         }
 //|         auto& top = *otop;
-        // [deviation: show.187] `*otop` on an empty optional is undefined behaviour upstream; here unwrap() panics instead
         let mut top = otop.unwrap();
 //|
 //|         bool matched = false;

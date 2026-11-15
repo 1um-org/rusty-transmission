@@ -220,7 +220,6 @@ use crate::log::*;
 // [no-equivalent: header of this module is in the same file]
 //| #include "libtransmission/utils.h"
 use crate::utils::*;
-// [deviation: port_forwarding_natpmp.006]
 use crate::shim::{cstr_to_sv, B};
 //|
 //| namespace

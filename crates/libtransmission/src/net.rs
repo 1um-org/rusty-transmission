@@ -2133,7 +2133,6 @@ unsafe { evutil_closesocket(sockfd); }
 //| namespace is_valid_for_peers_helpers
 //| {
 mod is_valid_for_peers_helpers {
-// [deviation: net.021]
 use super::*;
 //|
 //| /* isMartianAddr was written by Juliusz Chroboczek,

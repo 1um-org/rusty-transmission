@@ -122,7 +122,6 @@ use crate::port_forwarding_upnp::*;
 use crate::tr_assert::*;
 //| #include "libtransmission/utils.h" // for _()
 use crate::utils::*;
-// [deviation: port_forwarding.003]
 use crate::shim::{cstr_to_sv, milliseconds, minutes, seconds, B};
 use std::ffi::c_char;
 //|

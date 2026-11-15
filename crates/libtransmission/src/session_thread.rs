@@ -181,7 +181,6 @@ use crate::utils_ev::*;
 //| namespace tr_evthread_init_helpers
 //| {
 mod tr_evthread_init_helpers {
-    // [deviation: session_thread.010]
     use super::*;
 //| void* lock_alloc(unsigned /*locktype*/)
 //| {
@@ -342,7 +341,6 @@ pub fn init_evthreads_once() {
 //|         EVTHREAD_LOCK_API_VERSION, EVTHREAD_LOCKTYPE_RECURSIVE, lock_alloc, lock_free, lock_lock, lock_unlock
 //|     };
     let LockCbs = evthread_lock_callbacks {
-        // [deviation: session_thread.002]
         lock_api_version: EVTHREAD_LOCK_API_VERSION as c_int,
         supported_locktypes: EVTHREAD_LOCKTYPE_RECURSIVE as u32,
         alloc: Some(lock_alloc),

@@ -2779,7 +2779,6 @@ fn onBlocklistFetched(web_response: &tr_web__FetchResponse) {
 //|             libdeflate_alloc_decompressor(),
 //|             libdeflate_free_decompressor
 //|         };
-        // [deviation: rpcimpl.254] std::unique_ptr<libdeflate_decompressor, deleter> (custom function-pointer deleter) is a struct with impl Drop (rule form, classes-ctors.md).
         struct LibdeflateDecompressor(*mut libdeflate_decompressor);
         impl LibdeflateDecompressor {
             fn new() -> Self {

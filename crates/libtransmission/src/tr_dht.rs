@@ -690,7 +690,6 @@ impl tr_dht_impl {
 //|
 //|         if (setme_node_count != nullptr)
 //|         {
-        // [deviation: tr_dht.012]
         if let Some(setme_node_count) = setme_node_count {
 //|             *setme_node_count = good + dubious;
             *setme_node_count = good + dubious;
@@ -1296,7 +1295,26 @@ impl tr_dht_impl {
                 addrstr = w.to_vec();
             }
             if let Some(w) = words.next() {
-                hport = std::str::from_utf8(w).ok().and_then(|s| s.parse::<u16>().ok()).unwrap_or(0);
+                // libstdc++ unsigned extraction: optional sign, then the digit prefix; no digits reads 0
+                let (neg, digits) = match w.first() {
+                    Some(b'-') => (true, &w[1..]),
+                    Some(b'+') => (false, &w[1..]),
+                    _ => (false, w),
+                };
+                let n_digits = digits.iter().take_while(|c| c.is_ascii_digit()).count();
+                if n_digits != 0 {
+                    let mut v: u32 = 0;
+                    let mut overflow = false;
+                    for c in &digits[..n_digits] {
+                        v = v * 10 + (*c - b'0') as u32;
+                        if v > u16::MAX as u32 {
+                            overflow = true;
+                            break;
+                        }
+                    }
+                    // overflow clamps to the maximum; a minus sign negates modulo 2^16
+                    hport = if overflow { u16::MAX } else if neg { (v as u16).wrapping_neg() } else { v as u16 };
+                }
             }
 //|             line_stream >> addrstr >> hport;
 //|

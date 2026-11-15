@@ -178,6 +178,7 @@ impl<Args: Clone> SimpleObservable<Args> {
         // [deviation: observable.005]
         for (tag, observer) in self.observers_.iter_mut() {
 //|             observer(args...);
+            // [deviation: observable.005]
             observer(args.clone());
 //|         }
         }

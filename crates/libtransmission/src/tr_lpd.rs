@@ -186,9 +186,7 @@ use crate::tr_assert::*;
 // [no-equivalent: header of this module is in the same file]
 //| #include "libtransmission/utils.h" // for tr_net_init()
 use crate::utils::*;
-// [deviation: tr_lpd.010]
 use crate::shim::sys::evutil_socket_t;
-// [deviation: tr_lpd.010]
 use std::ffi::{c_short, c_void};
 //| #include "libtransmission/utils-ev.h" // for tr_net_init()
 use crate::utils_ev::*;

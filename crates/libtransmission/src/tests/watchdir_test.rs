@@ -175,7 +175,6 @@ impl WatchDirTest {
 impl WatchDirTest {
     pub fn createFile(dirname: &[u8], basename: &[u8], contents: &[u8]) {
 //|         createFileWithContents(tr_pathbuf{ dirname, '/', basename }, contents);
-        // [deviation: watchdir_test.003]
         let path = tr_pathbuf::new__2((&dirname, &b'/', &basename));
         SandboxedTest::createFileWithContents__2(path.as_ref(), contents);
 //|     }

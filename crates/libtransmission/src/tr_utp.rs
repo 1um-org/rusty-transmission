@@ -21,7 +21,6 @@ use crate::*;
 // [no-equivalent: preprocessor directive]
 //| #include <sys/socket.h>
 use libc;
-// [deviation: tr_utp.001]
 use std::ffi::c_void;
 //| #else
 // [no-equivalent-block: out-of-scope platform]

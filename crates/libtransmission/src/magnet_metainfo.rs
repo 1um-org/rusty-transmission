@@ -224,7 +224,6 @@ const Base32HashStrLen: usize = 32;
 //| namespace bitzi
 //| {
 mod bitzi {
-// [deviation: magnet_metainfo.003]
 use std::ffi::c_void;
 //|
 //| auto constexpr Base32Lookup = std::array<int, 80>{

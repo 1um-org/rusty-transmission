@@ -16,7 +16,6 @@ use crate::*;
 //| #include <libtransmission/benc.h>
 use crate::benc::*;
 use crate::benc::benc;
-// [deviation: benc_test.003]
 use crate::shim::*;
 //| #include <libtransmission/error.h>
 use crate::error::*;

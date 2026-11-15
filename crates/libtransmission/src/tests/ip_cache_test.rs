@@ -301,7 +301,6 @@ TEST_F!(IPCacheTest, bindAddr, |this| {
                     // [deviation: ip_cache_test.002]
                     let addr = ip_cache_mut(this.ip_cache_.as_ref().unwrap()).bind_addr(tr_address_type(i as u8));
 //|             EXPECT_EQ(addr.display_name(), AddrTests[i][j].second);
-                    // [deviation: ip_cache_test.005]
                     EXPECT_EQ!(addr.display_name__2(), AddrTests[i][mediator.j_].1);
 //|         }
                     mediator.j_ += 1;
@@ -357,7 +356,6 @@ TEST_F!(IPCacheTest, setGlobalAddr, |this| {
         let val = ip_cache_mut(this.ip_cache_.as_ref().unwrap()).global_addr(addr.r#type);
         if val.is_some() && AddrTests[i] {
 //|             EXPECT_EQ(val->display_name(), AddrStr[i]);
-            // [deviation: ip_cache_test.005]
             EXPECT_EQ!(val.as_ref().unwrap().display_name__2(), AddrStr[i]);
 //|         }
         }
@@ -590,7 +588,6 @@ TEST_F!(IPCacheTest, onResponseIPQuery, |this| {
 //|                 {
                 if global_addr.is_some() {
 //|                     EXPECT_EQ(global_addr->display_name(), AddrStr[k]);
-                    // [deviation: ip_cache_test.005]
                     EXPECT_EQ!(global_addr.as_ref().unwrap().display_name__2(), AddrStr[mediator.k_ as usize]);
 //|                 }
                 }

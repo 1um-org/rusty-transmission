@@ -204,7 +204,6 @@ use crate::bitfield::*;
 use crate::crypto_utils::*;
 //| #include "libtransmission/tr-macros.h"
 use crate::tr_macros::*;
-// [deviation: peer_mgr_wishlist.101]
 use crate::torrent::*;
 use crate::peer_common::*;
 //| #include "libtransmission/peer-mgr-wishlist.h"

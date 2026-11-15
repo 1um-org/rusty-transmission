@@ -1,5 +1,4 @@
 use crate::*;
-// [deviation: dht_test.005]
 use crate::peer_mgr::tr_pex;
 //@ upstream: tests/libtransmission/dht-test.cc
 //| // This file Copyright (C) 2022 Mnemosyne LLC.
@@ -776,9 +775,9 @@ impl TimerMaker for DhtTest__MockTimerMaker {
 //|         explicit MockMediator(struct event_base* event_base)
 //|             : mock_timer_maker_{ event_base }
 //|         {
-// [deviation: dht_test.009]
 impl DhtTest__MockMediator {
     pub fn new(event_base: *mut event_base) -> Self {
+        // [deviation: dht_test.009]
         let mut this = Self { base: tr_dht__Mediator::new(), config_dir_: Vec::new(), may_write_config_dir_: true, torrents_allowing_dht_: Vec::new(), info_hashes_: std::collections::BTreeMap::new(), mock_dht_: DhtTest__MockDht::new(), mock_timer_maker_: DhtTest__MockTimerMaker::new(event_base) };
 //|         }
         this
@@ -1460,11 +1459,12 @@ let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *unsafe { DhtTe
 //|     auto const baseline = mock_dht.n_periodic_calls_;
 let baseline = mediator.mock_dht_.n_periodic_calls_;
 //|     static auto constexpr Periods = 10;
-// [deviation: dht_test.004]
 const Periods: i32 = 10;
 //|     waitFor(event_base_, std::chrono::duration_cast<std::chrono::milliseconds>(MockTimerInterval * Periods));
+// [deviation: dht_test.004]
 waitFor(this.event_base_, duration_cast::<milliseconds>(MockTimerInterval * (Periods as i64)));
 //|     EXPECT_NEAR(mock_dht.n_periodic_calls_, baseline + Periods, Periods / 2.0);
+// [deviation: dht_test.004]
 EXPECT_NEAR!(mediator.mock_dht_.n_periodic_calls_ as f64, (baseline + Periods as usize) as f64, Periods as f64 / 2.0);
 //| }
 });

@@ -6236,7 +6236,6 @@ let mut peers: Vec<*mut dyn tr_peerMsgs__virtual> = Vec::new();
         }
 //|
 //|     thread_local auto urbg = tr_urbg<size_t>{};
-// [deviation: peer_mgr.605]
 thread_local! {
     static URBG: std::cell::RefCell<tr_urbg<usize>> = std::cell::RefCell::new(tr_urbg::<usize>::default());
 }

@@ -537,7 +537,6 @@ type MessageWriter = dyn BufferWriter<u8>;
 //| namespace BtPeerMsgs
 //| {
 mod BtPeerMsgs {
-    // [deviation: peer_msgs.407]
     use crate::sv;
 //| // https://www.bittorrent.org/beps/bep_0003.html#peer-messages
 //| auto constexpr Choke = uint8_t{ 0 };

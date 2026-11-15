@@ -663,7 +663,6 @@ pub fn parseCidrLine(line: &[u8]) -> Option<address_range_t> {
     let pflen = pflen.unwrap();
 //|
 //|     auto const mask = ~(~uint32_t{ 0 } >> *pflen);
-    // [deviation: blocklist.020]
     assert!(pflen < 32, "CIDR prefix length of 32 or more shifts past the width of u32");
     // [upstream-bug: UB-blocklist-001]
     let mask: u32 = !(!0u32 >> pflen);
@@ -1104,7 +1103,6 @@ impl Blocklists__Blocklist {
 impl Blocklists__Blocklist {
     pub fn contains(&self, addr: &tr_address) -> bool {
 //|     TR_ASSERT(addr.is_valid());
-        // [deviation: blocklist.011]
         TR_ASSERT!(addr.is_valid__2());
 //|
 //|     if (!is_enabled_)

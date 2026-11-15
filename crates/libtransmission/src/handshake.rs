@@ -69,7 +69,6 @@ use crate::net::*;
 //| class BufferWriter;
 // [no-equivalent: forward declaration]
 use crate::tr_buffer::*;
-// [deviation: handshake.200]
 use crate::shim::milliseconds;
 //| }
 // [no-equivalent: namespace flattened]

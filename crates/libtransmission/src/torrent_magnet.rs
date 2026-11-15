@@ -213,7 +213,6 @@ use crate::tr_assert::*;
 use crate::utils::*;
 //| #include "libtransmission/variant.h"
 use crate::variant::*;
-// [deviation: torrent_magnet.100]
 use crate::session::*;
 //|
 //| #define tr_logAddDebugMagnet(magnet, msg) tr_logAddDebug(msg, (magnet)->log_name())
@@ -433,7 +432,6 @@ impl tr_torrent {
 //| namespace set_metadata_piece_helpers
 //| {
 mod set_metadata_piece_helpers {
-    // [deviation: torrent_magnet.101]
     use super::*;
 //| tr_variant build_metainfo_except_info_dict(tr_torrent_metainfo const& tm)
 //| {

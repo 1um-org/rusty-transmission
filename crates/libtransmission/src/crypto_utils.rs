@@ -35,7 +35,6 @@ use std::os::raw::{c_char, c_void};
 use crate::tr_strbuf::*;
 // [deviation: crypto_utils.004]
 use crate::tr_strbuf::tr_strbuf;
-// [deviation: crypto_utils.005]
 use crate::crypto_utils_openssl::*;
 use crate::crypto_utils_fallback::*;
 //|

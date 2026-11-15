@@ -30,7 +30,6 @@ use crate::peer_mgr_wishlist::*;
 //| #include "test-fixtures.h"
 use super::test_fixtures::*;
 use crate::shim::gtest::*;
-// [deviation: peer_mgr_wishlist_test.702]
 use crate::observable::*;
 use crate::torrent::*;
 use crate::peer_common::*;
