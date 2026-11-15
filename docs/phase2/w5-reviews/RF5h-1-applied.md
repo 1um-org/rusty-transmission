@@ -35,3 +35,12 @@ D-127(a) and libraries.md §5 put the tag on its own line above the Rust. The fi
 ## DEV rows appended
 
 file_test.001-.010 (replaced-library, locators are the tag lines 557, 701, 1010, 1078, 1097, 1161, 1536, 1573, 2028, 2073) and web_test.003 (replaced-library, line 92, tests/libtransmission/web-test.cc:54).
+
+## RF5h-2
+
+Applied the web_test.003 placement per D-127(a) and libraries.md §5: the tag is now on its own line (web_test.rs:92) directly above `beprint!(` (now line 93). The trailing form from RF5h-1 is gone.
+
+- Locator-only DEVIATIONS.md edits: `web_test.002` 136, 163, 188 → 137, 164, 189 (tag lines shifted by one). `web_test.003` stays 92, which is now its tag line (the file_test convention). No row id, text or category changed; no row deleted; no `//|` line touched.
+- `line-check --upstream upstream web_test.rs`: `OK web_test.rs (1 sections, 111 lines)`.
+- `devcheck.py . web_test file_test`: `checked 13 bad 0`.
+- `cargo fmt --all --check`: exit 0. `scripts/dev.sh timeout 1500 cargo test -p libtransmission web_test` (under the D-064 lock): 3 passed / 0 failed.
