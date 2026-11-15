@@ -1,0 +1,17 @@
+FMT rc=0
+help: consider removing the dependency on `libtransmission`
+warning: `utils` (manifest) generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.54s
+help: consider removing the dependency on `libtransmission`
+warning: `utils` (manifest) generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.38s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+files=136
+lc rc=0
+0
+136
+   173 unsafe    171 SAFETY  crates/libtransmission/src/web.rs
+    27 unsafe     27 SAFETY  crates/libtransmission/src/web_utils.rs
+    92 unsafe     91 SAFETY  crates/libtransmission/src/webseed.rs
+TOTAL unsafe=3356 SAFETY=3349
+unsafe rc=0
