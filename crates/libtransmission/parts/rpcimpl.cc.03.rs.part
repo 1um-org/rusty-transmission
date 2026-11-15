@@ -1,0 +1,729 @@
+impl tr_variant__Val for tr_stat_errtype {
+    // [deviation: rpcimpl.201] glue: no Val impl for the enum elsewhere; `self.0 as i64` as the other enum impls.
+    fn assign_to(self, this: &mut tr_variant) {
+        this.operator_assign(self.0 as i64);
+    }
+}
+impl tr_variant__Val for tr_torrent_activity {
+    // [deviation: rpcimpl.201] glue: see tr_stat_errtype.
+    fn assign_to(self, this: &mut tr_variant) {
+        this.operator_assign(self.0 as i64);
+    }
+}
+//| [[nodiscard]] tr_variant make_torrent_field(tr_torrent const& tor, tr_stat const& st, tr_quark key)
+//| {
+//|     using namespace make_torrent_field_helpers;
+//|
+//|     TR_ASSERT(isSupportedTorrentGetField(key));
+//|
+//|     switch (key)
+//|     {
+//|     case TR_KEY_activity_date:
+//|         return st.activityDate;
+//|     case TR_KEY_added_date:
+//|         return st.addedDate;
+//|     case TR_KEY_availability:
+//|         return make_piece_availability_vec(tor);
+//|     case TR_KEY_bandwidth_priority:
+//|         return tor.get_priority();
+//|     case TR_KEY_bytes_completed:
+//|         return make_bytes_completed_vec(tor);
+//|     case TR_KEY_comment:
+//|         return tor.comment();
+//|     case TR_KEY_corrupt_ever:
+//|         return st.corruptEver;
+//|     case TR_KEY_creator:
+//|         return tor.creator();
+//|     case TR_KEY_date_created:
+//|         return tor.date_created();
+//|     case TR_KEY_desired_available:
+//|         return st.desiredAvailable;
+//|     case TR_KEY_done_date:
+//|         return st.doneDate;
+//|     case TR_KEY_download_dir:
+//|         return tr_variant::unmanaged_string(tor.download_dir().sv());
+//|     case TR_KEY_download_limit:
+//|         return tr_torrentGetSpeedLimit_KBps(&tor, TR_DOWN);
+//|     case TR_KEY_download_limited:
+//|         return tor.uses_speed_limit(TR_DOWN);
+//|     case TR_KEY_downloaded_ever:
+//|         return st.downloadedEver;
+//|     case TR_KEY_edit_date:
+//|         return st.editDate;
+//|     case TR_KEY_error:
+//|         return st.error;
+//|     case TR_KEY_error_string:
+//|         return st.errorString;
+//|     case TR_KEY_eta:
+//|         return st.eta;
+//|     case TR_KEY_eta_idle:
+//|         return st.etaIdle;
+//|     case TR_KEY_file_count:
+//|         return tor.file_count();
+//|     case TR_KEY_file_stats:
+//|         return make_file_stats_vec(tor);
+//|     case TR_KEY_files:
+//|         return make_file_vec(tor);
+//|     case TR_KEY_group:
+//|         return tr_variant::unmanaged_string(tor.bandwidth_group().sv());
+//|     case TR_KEY_hash_string:
+//|         return tr_variant::unmanaged_string(tor.info_hash_string().sv());
+//|     case TR_KEY_have_unchecked:
+//|         return st.haveUnchecked;
+//|     case TR_KEY_have_valid:
+//|         return st.haveValid;
+//|     case TR_KEY_honors_session_limits:
+//|         return tor.uses_session_limits();
+//|     case TR_KEY_id:
+//|         return st.id;
+//|     case TR_KEY_is_finished:
+//|         return st.finished;
+//|     case TR_KEY_is_private:
+//|         return tor.is_private();
+//|     case TR_KEY_is_stalled:
+//|         return st.isStalled;
+//|     case TR_KEY_labels:
+//|         return make_labels_vec(tor);
+//|     case TR_KEY_left_until_done:
+//|         return st.leftUntilDone;
+//|     case TR_KEY_magnet_link:
+//|         return tor.magnet();
+//|     case TR_KEY_manual_announce_time:
+//|         return tr_announcerNextManualAnnounce(&tor);
+//|     case TR_KEY_max_connected_peers:
+//|         return tor.peer_limit();
+//|     case TR_KEY_metadata_percent_complete:
+//|         return st.metadataPercentComplete;
+//|     case TR_KEY_name:
+//|         return tor.name();
+//|     case TR_KEY_peer_limit:
+//|         return tor.peer_limit();
+//|     case TR_KEY_peers:
+//|         return make_peer_vec(tor);
+//|     case TR_KEY_peers_connected:
+//|         return st.peersConnected;
+//|     case TR_KEY_peers_from:
+//|         return make_peer_counts_map(st);
+//|     case TR_KEY_peers_getting_from_us:
+//|         return st.peersGettingFromUs;
+//|     case TR_KEY_peers_sending_to_us:
+//|         return st.peersSendingToUs;
+//|     case TR_KEY_percent_complete:
+//|         return st.percentComplete;
+//|     case TR_KEY_percent_done:
+//|         return st.percentDone;
+//|     case TR_KEY_piece_count:
+//|         return tor.piece_count();
+//|     case TR_KEY_piece_size:
+//|         return tor.piece_size();
+//|     case TR_KEY_pieces:
+//|         return make_piece_bitfield(tor);
+//|     case TR_KEY_primary_mime_type:
+//|         return tr_variant::unmanaged_string(tor.primary_mime_type());
+//|     case TR_KEY_priorities:
+//|         return make_file_priorities_vec(tor);
+//|     case TR_KEY_queue_position:
+//|         return st.queuePosition;
+//|     case TR_KEY_rate_download:
+//|         return Speed{ st.pieceDownloadSpeed_KBps, Speed::Units::KByps }.base_quantity();
+//|     case TR_KEY_rate_upload:
+//|         return Speed{ st.pieceUploadSpeed_KBps, Speed::Units::KByps }.base_quantity();
+//|     case TR_KEY_recheck_progress:
+//|         return st.recheckProgress;
+//|     case TR_KEY_seconds_downloading:
+//|         return st.secondsDownloading;
+//|     case TR_KEY_seconds_seeding:
+//|         return st.secondsSeeding;
+//|     case TR_KEY_seed_idle_limit:
+//|         return tor.idle_limit_minutes();
+//|     case TR_KEY_seed_idle_mode:
+//|         return tor.idle_limit_mode();
+//|     case TR_KEY_seed_ratio_limit:
+//|         return tor.seed_ratio();
+//|     case TR_KEY_seed_ratio_mode:
+//|         return tor.seed_ratio_mode();
+//|     case TR_KEY_sequential_download:
+//|         return tor.is_sequential_download();
+//|     case TR_KEY_sequential_download_from_piece:
+//|         return tor.sequential_download_from_piece();
+//|     case TR_KEY_size_when_done:
+//|         return st.sizeWhenDone;
+//|     case TR_KEY_source:
+//|         return tor.source();
+//|     case TR_KEY_start_date:
+//|         return st.startDate;
+//|     case TR_KEY_status:
+//|         return st.activity;
+//|     case TR_KEY_torrent_file:
+//|         return tor.torrent_file();
+//|     case TR_KEY_total_size:
+//|         return tor.total_size();
+//|     case TR_KEY_tracker_list:
+//|         return tor.announce_list().to_string();
+//|     case TR_KEY_tracker_stats:
+//|         return make_tracker_stats_vec(tor);
+//|     case TR_KEY_trackers:
+//|         return make_tracker_vec(tor);
+//|     case TR_KEY_upload_limit:
+//|         return tr_torrentGetSpeedLimit_KBps(&tor, TR_UP);
+//|     case TR_KEY_upload_limited:
+//|         return tor.uses_speed_limit(TR_UP);
+//|     case TR_KEY_upload_ratio:
+//|         return st.ratio;
+//|     case TR_KEY_uploaded_ever:
+//|         return st.uploadedEver;
+//|     case TR_KEY_wanted:
+//|         return make_file_wanted_vec(tor);
+//|     case TR_KEY_webseeds:
+//|         return make_webseed_vec(tor);
+//|     case TR_KEY_webseeds_sending_to_us:
+//|         return st.webseedsSendingToUs;
+//|     default:
+//|         return tr_variant{};
+//|     }
+//| }
+//|
+pub fn make_torrent_field(tor: &tr_torrent, st: &tr_stat, key: tr_quark) -> tr_variant {
+    use make_torrent_field_helpers::*;
+
+    TR_ASSERT!(isSupportedTorrentGetField(key));
+
+    match key {
+        TR_KEY_activity_date => tr_variant::new__2(st.activityDate),
+        TR_KEY_added_date => tr_variant::new__2(st.addedDate),
+        TR_KEY_availability => make_piece_availability_vec(tor),
+        TR_KEY_bandwidth_priority => tr_variant::new__2(tor.get_priority()),
+        TR_KEY_bytes_completed => make_bytes_completed_vec(tor),
+        TR_KEY_comment => tr_variant::unmanaged_string(tor.comment()),
+        TR_KEY_corrupt_ever => tr_variant::new__2(st.corruptEver),
+        TR_KEY_creator => tr_variant::unmanaged_string(tor.creator()),
+        TR_KEY_date_created => tr_variant::new__2(tor.date_created()),
+        TR_KEY_desired_available => tr_variant::new__2(st.desiredAvailable),
+        TR_KEY_done_date => tr_variant::new__2(st.doneDate),
+        TR_KEY_download_dir => tr_variant::unmanaged_string(tor.download_dir().sv()),
+        TR_KEY_download_limit => tr_variant::new__2(tr_torrentGetSpeedLimit_KBps(tor, TR_DOWN)),
+        TR_KEY_download_limited => tr_variant::new__2(tor.uses_speed_limit(TR_DOWN)),
+        TR_KEY_downloaded_ever => tr_variant::new__2(st.downloadedEver),
+        TR_KEY_edit_date => tr_variant::new__2(st.editDate),
+        TR_KEY_error => tr_variant::new__2(st.error),
+        TR_KEY_error_string => tr_variant::new__2(st.errorString),
+        TR_KEY_eta => tr_variant::new__2(st.eta),
+        TR_KEY_eta_idle => tr_variant::new__2(st.etaIdle),
+        TR_KEY_file_count => tr_variant::new__2(tor.file_count()),
+        TR_KEY_file_stats => make_file_stats_vec(tor),
+        TR_KEY_files => make_file_vec(tor),
+        TR_KEY_group => tr_variant::unmanaged_string(tor.bandwidth_group().sv()),
+        TR_KEY_hash_string => tr_variant::unmanaged_string(tor.info_hash_string().sv()),
+        TR_KEY_have_unchecked => tr_variant::new__2(st.haveUnchecked),
+        TR_KEY_have_valid => tr_variant::new__2(st.haveValid),
+        TR_KEY_honors_session_limits => tr_variant::new__2(tor.uses_session_limits()),
+        TR_KEY_id => tr_variant::new__2(st.id),
+        TR_KEY_is_finished => tr_variant::new__2(st.finished),
+        TR_KEY_is_private => tr_variant::new__2(tor.is_private()),
+        TR_KEY_is_stalled => tr_variant::new__2(st.isStalled),
+        TR_KEY_labels => make_labels_vec(tor),
+        TR_KEY_left_until_done => tr_variant::new__2(st.leftUntilDone),
+        TR_KEY_magnet_link => tr_variant::new__2(tor.magnet()),
+        TR_KEY_manual_announce_time => tr_variant::new__2(tr_announcerNextManualAnnounce(tor)),
+        TR_KEY_max_connected_peers => tr_variant::new__2(tor.peer_limit()),
+        TR_KEY_metadata_percent_complete => tr_variant::new__2(st.metadataPercentComplete as f64), // [deviation: rpcimpl.200]
+        TR_KEY_name => tr_variant::unmanaged_string(tor.name()),
+        TR_KEY_peer_limit => tr_variant::new__2(tor.peer_limit()),
+        TR_KEY_peers => make_peer_vec(tor),
+        TR_KEY_peers_connected => tr_variant::new__2(st.peersConnected),
+        TR_KEY_peers_from => make_peer_counts_map(st),
+        TR_KEY_peers_getting_from_us => tr_variant::new__2(st.peersGettingFromUs),
+        TR_KEY_peers_sending_to_us => tr_variant::new__2(st.peersSendingToUs),
+        TR_KEY_percent_complete => tr_variant::new__2(st.percentComplete as f64), // [deviation: rpcimpl.200]
+        TR_KEY_percent_done => tr_variant::new__2(st.percentDone as f64), // [deviation: rpcimpl.200]
+        TR_KEY_piece_count => tr_variant::new__2(tor.piece_count()),
+        TR_KEY_piece_size => tr_variant::new__2(tor.piece_size()),
+        TR_KEY_pieces => make_piece_bitfield(tor),
+        TR_KEY_primary_mime_type => tr_variant::unmanaged_string(tor.primary_mime_type()),
+        TR_KEY_priorities => make_file_priorities_vec(tor),
+        TR_KEY_queue_position => tr_variant::new__2(st.queuePosition),
+        TR_KEY_rate_download => tr_variant::new__2(Speed::new__3(st.pieceDownloadSpeed_KBps as f64, SpeedUnits::KByps).base_quantity()), // [deviation: rpcimpl.200]
+        TR_KEY_rate_upload => tr_variant::new__2(Speed::new__3(st.pieceUploadSpeed_KBps as f64, SpeedUnits::KByps).base_quantity()), // [deviation: rpcimpl.200]
+        TR_KEY_recheck_progress => tr_variant::new__2(st.recheckProgress as f64), // [deviation: rpcimpl.200]
+        TR_KEY_seconds_downloading => tr_variant::new__2(st.secondsDownloading),
+        TR_KEY_seconds_seeding => tr_variant::new__2(st.secondsSeeding),
+        TR_KEY_seed_idle_limit => tr_variant::new__2(tor.idle_limit_minutes()),
+        TR_KEY_seed_idle_mode => tr_variant::new__2(tor.idle_limit_mode()),
+        TR_KEY_seed_ratio_limit => tr_variant::new__2(tor.seed_ratio() as f64), // [deviation: rpcimpl.200]
+        TR_KEY_seed_ratio_mode => tr_variant::new__2(tor.seed_ratio_mode()),
+        TR_KEY_sequential_download => tr_variant::new__2(tor.is_sequential_download()),
+        TR_KEY_sequential_download_from_piece => tr_variant::new__2(tor.sequential_download_from_piece()),
+        TR_KEY_size_when_done => tr_variant::new__2(st.sizeWhenDone),
+        TR_KEY_source => tr_variant::unmanaged_string(tor.source()),
+        TR_KEY_start_date => tr_variant::new__2(st.startDate),
+        TR_KEY_status => tr_variant::new__2(st.activity),
+        TR_KEY_torrent_file => tr_variant::new__2(tor.torrent_file()),
+        TR_KEY_total_size => tr_variant::new__2(tor.total_size()),
+        TR_KEY_tracker_list => tr_variant::new__2(tor.announce_list().to_string()),
+        TR_KEY_tracker_stats => make_tracker_stats_vec(tor),
+        TR_KEY_trackers => make_tracker_vec(tor),
+        TR_KEY_upload_limit => tr_variant::new__2(tr_torrentGetSpeedLimit_KBps(tor, TR_UP)),
+        TR_KEY_upload_limited => tr_variant::new__2(tor.uses_speed_limit(TR_UP)),
+        TR_KEY_upload_ratio => tr_variant::new__2(st.ratio as f64), // [deviation: rpcimpl.200]
+        TR_KEY_uploaded_ever => tr_variant::new__2(st.uploadedEver),
+        TR_KEY_wanted => make_file_wanted_vec(tor),
+        TR_KEY_webseeds => make_webseed_vec(tor),
+        TR_KEY_webseeds_sending_to_us => tr_variant::new__2(st.webseedsSendingToUs),
+        _ => tr_variant::new(),
+    }
+}
+//| [[nodiscard]] auto make_torrent_info_map(tr_torrent* const tor, tr_quark const* const fields, size_t const field_count)
+//| {
+//|     auto const* const st = tr_torrentStat(tor);
+//|     auto info_map = tr_variant::Map{ field_count };
+//|     for (size_t i = 0; i < field_count; ++i)
+//|     {
+//|         info_map.try_emplace(fields[i], make_torrent_field(*tor, *st, fields[i]));
+//|     }
+//|     return tr_variant{ std::move(info_map) };
+//| }
+//|
+fn make_torrent_info_map(tor: *mut tr_torrent, fields: &[tr_quark]) -> tr_variant {
+    // SAFETY: `tor` is a live torrent owned by the session; the stat record and torrent are read only.
+    let st: &tr_stat = unsafe { &*tr_torrentStat(tor) };
+    let tor_ref: &tr_torrent = unsafe { &*tor };
+    let mut info_map = tr_variant__Map::new__2(fields.len());
+    for &field in fields {
+        info_map.try_emplace(field, make_torrent_field(tor_ref, st, field));
+    }
+    tr_variant::new__2(info_map)
+}
+//| [[nodiscard]] auto make_torrent_info_vec(tr_torrent* const tor, tr_quark const* const fields, size_t const field_count)
+//| {
+//|     auto const* const st = tr_torrentStat(tor);
+//|     auto info_vec = tr_variant::Vector{};
+//|     info_vec.reserve(field_count);
+//|     for (size_t i = 0; i < field_count; ++i)
+//|     {
+//|         info_vec.emplace_back(make_torrent_field(*tor, *st, fields[i]));
+//|     }
+//|     return tr_variant{ std::move(info_vec) };
+//| }
+//|
+fn make_torrent_info_vec(tor: *mut tr_torrent, fields: &[tr_quark]) -> tr_variant {
+    // SAFETY: see make_torrent_info_map.
+    let st: &tr_stat = unsafe { &*tr_torrentStat(tor) };
+    let tor_ref: &tr_torrent = unsafe { &*tor };
+    let mut info_vec: tr_variant__Vector = Vec::with_capacity(fields.len());
+    for &field in fields {
+        info_vec.push(make_torrent_field(tor_ref, st, field));
+    }
+    tr_variant::new__2(info_vec)
+}
+//| [[nodiscard]] auto make_torrent_info(
+//|     tr_torrent* const tor,
+//|     TrFormat const format,
+//|     tr_quark const* const fields,
+//|     size_t const field_count)
+//| {
+//|     return format == TrFormat::Table ? make_torrent_info_vec(tor, fields, field_count) :
+//|                                        make_torrent_info_map(tor, fields, field_count);
+//| }
+//|
+fn make_torrent_info(tor: *mut tr_torrent, format: TrFormat, fields: &[tr_quark]) -> tr_variant {
+    if format == TrFormat::Table {
+        make_torrent_info_vec(tor, fields)
+    } else {
+        make_torrent_info_map(tor, fields)
+    }
+}
+//| [[nodiscard]] std::pair<JsonRpc::Error::Code, std::string> torrentGet(
+//|     tr_session* session,
+//|     tr_variant::Map const& args_in,
+//|     tr_variant::Map& args_out)
+//| {
+//|     using namespace JsonRpc;
+//|
+//|     auto const torrents = getTorrents(session, args_in);
+//|     auto torrents_vec = tr_variant::Vector{};
+fn torrentGet(session: *mut tr_session, args_in: &tr_variant__Map, args_out: &mut tr_variant__Map) -> (Error::Code, Vec<u8>) { // [no-equivalent: namespace flattened]
+    let torrents = getTorrents(session, args_in);
+    let mut torrents_vec: tr_variant__Vector = Vec::new();
+//|
+//|     auto const format = args_in.value_if<std::string_view>(TR_KEY_format).value_or("object"sv) == "table"sv ? TrFormat::Table :
+//|                                                                                                               TrFormat::Object;
+    let format = if args_in.value_if::<&[u8]>(TR_KEY_format).unwrap_or(&b"object"[..]) == &b"table"[..] {
+        TrFormat::Table
+    } else {
+        TrFormat::Object
+    };
+//|
+//|     if (auto val = args_in.value_if<std::string_view>(TR_KEY_ids); val == tr_quark_get_string_view(TR_KEY_recently_active))
+//|     {
+//|         auto const cutoff = tr_time() - RecentlyActiveSeconds;
+//|         auto const ids = session->torrents().removedSince(cutoff);
+//|
+//|         auto removed_vec = tr_variant::Vector{};
+//|         removed_vec.reserve(std::size(ids));
+//|         for (auto const& id : ids)
+//|         {
+//|             removed_vec.emplace_back(id);
+//|         }
+//|         args_out.try_emplace(TR_KEY_removed, std::move(removed_vec));
+//|     }
+    if args_in.value_if::<&[u8]>(TR_KEY_ids) == Some(tr_quark_get_string_view(TR_KEY_recently_active)) {
+        let cutoff = tr_time() - RecentlyActiveSeconds;
+        // SAFETY: `session` is the live session passed by the RPC dispatcher; removedSince() only reads.
+        let ids = unsafe { (*session).torrents() }.removedSince(cutoff);
+        let mut removed_vec: tr_variant__Vector = Vec::with_capacity(ids.len());
+        for &id in &ids {
+            removed_vec.push(tr_variant::new__2(id));
+        }
+        args_out.try_emplace(TR_KEY_removed, removed_vec);
+    }
+//|
+//|     auto keys = std::vector<tr_quark>{};
+//|     if (auto const* const fields_vec = args_in.find_if<tr_variant::Vector>(TR_KEY_fields); fields_vec != nullptr)
+//|     {
+//|         auto const n_fields = std::size(*fields_vec);
+//|         keys.reserve(n_fields);
+//|         for (auto const& field : *fields_vec)
+//|         {
+//|             if (auto const field_sv = field.value_if<std::string_view>())
+//|             {
+//|                 if (auto const key = tr_quark_lookup(*field_sv); key && isSupportedTorrentGetField(*key))
+//|                 {
+//|                     keys.emplace_back(*key);
+//|                 }
+//|             }
+//|         }
+//|     }
+//|
+    let mut keys: Vec<tr_quark> = Vec::new();
+    if let Some(fields_vec) = args_in.find_if__2::<tr_variant__Vector>(TR_KEY_fields) {
+        let n_fields = fields_vec.len();
+        keys.reserve(n_fields);
+        for field in fields_vec.iter() {
+            if let Some(field_sv) = field.value_if__2::<&[u8]>() {
+                if let Some(key) = tr_quark_lookup(field_sv) {
+                    if isSupportedTorrentGetField(key) {
+                        keys.push(key);
+                    }
+                }
+            }
+        }
+    }
+//|     if (std::empty(keys))
+//|     {
+//|         return { Error::INVALID_PARAMS, "no fields specified"s };
+//|     }
+    if keys.is_empty() {
+        return (Error::INVALID_PARAMS, b"no fields specified".to_vec());
+    }
+//|
+//|     if (format == TrFormat::Table)
+//|     {
+//|         /* first entry is an array of property names */
+//|         auto names = tr_variant::Vector{};
+//|         names.reserve(std::size(keys));
+//|         std::transform(
+//|             std::begin(keys),
+//|             std::end(keys),
+//|             std::back_inserter(names),
+//|             [](tr_quark key) { return tr_quark_get_string_view(key); });
+//|         torrents_vec.emplace_back(std::move(names));
+//|     }
+    if format == TrFormat::Table {
+        // first entry is an array of property names
+        let mut names: tr_variant__Vector = Vec::with_capacity(keys.len());
+        names.extend(keys.iter().map(|&key| tr_variant::unmanaged_string(tr_quark_get_string_view(key))));
+        torrents_vec.push(tr_variant::new__2(names));
+    }
+//|
+//|     for (auto* const tor : torrents)
+//|     {
+//|         torrents_vec.emplace_back(make_torrent_info(tor, format, std::data(keys), std::size(keys)));
+//|     }
+    for &tor in torrents.iter() {
+        torrents_vec.push(make_torrent_info(tor, format, &keys));
+    }
+//|
+//|     args_out.try_emplace(TR_KEY_torrents, std::move(torrents_vec));
+//|     return { Error::SUCCESS, {} }; // no error message
+//| }
+//|
+    args_out.try_emplace(TR_KEY_torrents, torrents_vec);
+    (Error::SUCCESS, Vec::new()) // no error message
+}
+//| // ---
+//|
+//| [[nodiscard]] std::tuple<tr_torrent::labels_t, JsonRpc::Error::Code, std::string> make_labels(
+//|     tr_variant::Vector const& labels_vec)
+//| {
+//|     using namespace JsonRpc;
+//|
+//|     auto const n_labels = std::size(labels_vec);
+//|
+//|     auto labels = tr_torrent::labels_t{};
+//|     labels.reserve(n_labels);
+//|     for (auto const& label_var : labels_vec)
+//|     {
+//|         if (auto const value = label_var.value_if<std::string_view>())
+//|         {
+//|             auto const label = tr_strv_strip(*value);
+//|
+//|             if (std::empty(label))
+//|             {
+//|                 return { {}, Error::INVALID_PARAMS, "labels cannot be empty"s };
+//|             }
+//|
+//|             if (tr_strv_contains(label, ','))
+//|             {
+//|                 return { {}, Error::INVALID_PARAMS, "labels cannot contain comma (,) character"s };
+//|             }
+//|
+//|             labels.emplace_back(tr_quark_new(label));
+//|         }
+//|     }
+//|
+//|     return { std::move(labels), Error::SUCCESS, {} };
+//| }
+//|
+fn make_labels(labels_vec: &tr_variant__Vector) -> (tr_torrent__labels_t, Error::Code, Vec<u8>) { // [no-equivalent: namespace flattened]
+    let n_labels = labels_vec.len();
+    let mut labels: tr_torrent__labels_t = Vec::new();
+    labels.reserve(n_labels);
+    for label_var in labels_vec.iter() {
+        if let Some(value) = label_var.value_if__2::<&[u8]>() {
+            let label = tr_strv_strip(value);
+            if label.is_empty() {
+                return (Vec::new(), Error::INVALID_PARAMS, b"labels cannot be empty".to_vec());
+            }
+            if tr_strv_contains(label, b',') {
+                return (Vec::new(), Error::INVALID_PARAMS, b"labels cannot contain comma (,) character".to_vec());
+            }
+            labels.push(tr_interned_string::new__2(tr_quark_new(label)));
+        }
+    }
+    (labels, Error::SUCCESS, Vec::new())
+}
+//| [[nodiscard]] std::pair<JsonRpc::Error::Code, std::string> set_labels(tr_torrent* tor, tr_variant::Vector const& list)
+//| {
+//|     auto [labels, err, errmsg] = make_labels(list);
+//|     if (err == JsonRpc::Error::SUCCESS)
+//|     {
+//|         tor->set_labels(labels);
+//|     }
+//|     return { err, std::move(errmsg) };
+//| }
+//|
+fn set_labels(tor: &mut tr_torrent, list: &tr_variant__Vector) -> (Error::Code, Vec<u8>) {
+    let (labels, err, errmsg) = make_labels(list);
+    if err == Error::SUCCESS {
+        tor.set_labels(&labels);
+    }
+    (err, errmsg)
+}
+//| [[nodiscard]] std::tuple<std::vector<tr_file_index_t>, JsonRpc::Error::Code, std::string> get_file_indices(
+//|     tr_torrent const* tor,
+//|     tr_variant::Vector const& files_vec)
+//| {
+//|     using namespace JsonRpc;
+//|
+//|     auto const n_files = tor->file_count();
+//|
+//|     auto files = std::vector<tr_file_index_t>{};
+//|     files.reserve(n_files);
+//|
+//|     if (std::empty(files_vec)) // if empty set, apply to all
+//|     {
+//|         files.resize(n_files);
+//|         std::iota(std::begin(files), std::end(files), 0);
+//|     }
+//|     else
+//|     {
+//|         for (auto const& file_var : files_vec)
+//|         {
+//|             if (auto const val = file_var.value_if<int64_t>())
+//|             {
+//|                 if (auto const idx = static_cast<tr_file_index_t>(*val); idx < n_files)
+//|                 {
+//|                     files.push_back(idx);
+//|                 }
+//|                 else
+//|                 {
+//|                     return { {}, Error::FILE_IDX_OOR, std::string{} };
+//|                 }
+//|             }
+//|         }
+//|     }
+//|
+//|     return { std::move(files), Error::SUCCESS, {} };
+//| }
+//|
+fn get_file_indices(tor: &tr_torrent, files_vec: &tr_variant__Vector) -> (Vec<tr_file_index_t>, Error::Code, Vec<u8>) { // [no-equivalent: namespace flattened]
+    let n_files = tor.file_count();
+    let mut files: Vec<tr_file_index_t> = Vec::with_capacity(n_files);
+    if files_vec.is_empty() {
+        // if empty set, apply to all
+        files.resize(n_files, 0);
+        for (i, file) in files.iter_mut().enumerate() {
+            *file = i;
+        }
+    } else {
+        for file_var in files_vec.iter() {
+            if let Some(val) = file_var.value_if__2::<i64>() {
+                let idx = val as tr_file_index_t;
+                if idx < n_files {
+                    files.push(idx);
+                } else {
+                    return (Vec::new(), Error::FILE_IDX_OOR, Vec::new());
+                }
+            }
+        }
+    }
+    (files, Error::SUCCESS, Vec::new())
+}
+//| [[nodiscard]] std::pair<JsonRpc::Error::Code, std::string> set_file_priorities(
+//|     tr_torrent* tor,
+//|     tr_priority_t priority,
+//|     tr_variant::Vector const& files_vec)
+//| {
+//|     auto const [indices, err, errmsg] = get_file_indices(tor, files_vec);
+//|     if (err == JsonRpc::Error::SUCCESS)
+//|     {
+//|         tor->set_file_priorities(std::data(indices), std::size(indices), priority);
+//|     }
+//|     return { err, std::move(errmsg) };
+//| }
+//|
+fn set_file_priorities(tor: &mut tr_torrent, priority: tr_priority_t, files_vec: &tr_variant__Vector) -> (Error::Code, Vec<u8>) {
+    let (indices, err, errmsg) = get_file_indices(tor, files_vec);
+    if err == Error::SUCCESS {
+        tor.set_file_priorities(indices.as_ptr(), indices.len() as tr_file_index_t, priority);
+    }
+    (err, errmsg)
+}
+//| [[nodiscard]] std::pair<JsonRpc::Error::Code, std::string> set_sequential_download_from_piece(
+//|     tr_torrent& tor,
+//|     tr_piece_index_t piece)
+//| {
+//|     using namespace JsonRpc;
+//|
+//|     if (piece >= tor.piece_count())
+//|     {
+//|         return { Error::PIECE_IDX_OOR, "piece to sequentially download from is outside pieces range"s };
+//|     }
+//|
+//|     tor.set_sequential_download_from_piece(piece);
+//|     return { Error::SUCCESS, {} }; // no error
+//| }
+//|
+fn set_sequential_download_from_piece(tor: &mut tr_torrent, piece: tr_piece_index_t) -> (Error::Code, Vec<u8>) { // [no-equivalent: namespace flattened]
+    if piece >= tor.piece_count() {
+        return (Error::PIECE_IDX_OOR, b"piece to sequentially download from is outside pieces range".to_vec());
+    }
+    tor.set_sequential_download_from_piece(piece);
+    (Error::SUCCESS, Vec::new()) // no error
+}
+//| [[nodiscard]] std::pair<JsonRpc::Error::Code, std::string> set_file_dls(
+//|     tr_torrent* tor,
+//|     bool wanted,
+//|     tr_variant::Vector const& files_vec)
+//| {
+//|     auto const [indices, err, errmsg] = get_file_indices(tor, files_vec);
+//|     if (err == JsonRpc::Error::SUCCESS)
+//|     {
+//|         tor->set_files_wanted(std::data(indices), std::size(indices), wanted);
+//|     }
+//|     return { err, std::move(errmsg) };
+//| }
+//|
+fn set_file_dls(tor: &mut tr_torrent, wanted: bool, files_vec: &tr_variant__Vector) -> (Error::Code, Vec<u8>) {
+    let (indices, err, errmsg) = get_file_indices(tor, files_vec);
+    if err == Error::SUCCESS {
+        tor.set_files_wanted(indices.as_ptr(), indices.len(), wanted);
+    }
+    (err, errmsg)
+}
+//| [[nodiscard]] std::pair<JsonRpc::Error::Code, std::string> add_tracker_urls(tr_torrent* tor, tr_variant::Vector const& urls_vec)
+//| {
+//|     using namespace JsonRpc;
+//|
+//|     auto ann = tor->announce_list();
+//|     auto const baseline = ann;
+//|
+//|     for (auto const& url_var : urls_vec)
+//|     {
+//|         if (auto const val = url_var.value_if<std::string_view>())
+//|         {
+//|             ann.add(*val);
+//|         }
+//|     }
+//|
+//|     if (ann == baseline) // unchanged
+//|     {
+//|         return { Error::SET_ANNOUNCE_LIST, {} };
+//|     }
+//|
+//|     tor->set_announce_list(std::move(ann));
+//|     return { Error::SUCCESS, {} };
+//| }
+//|
+fn add_tracker_urls(tor: &mut tr_torrent, urls_vec: &tr_variant__Vector) -> (Error::Code, Vec<u8>) { // [no-equivalent: namespace flattened]
+    let mut ann = tor.announce_list().clone();
+    let baseline = ann.clone();
+    for url_var in urls_vec.iter() {
+        if let Some(val) = url_var.value_if__2::<&[u8]>() {
+            ann.add(val);
+        }
+    }
+    if ann.operator_eq(&baseline) {
+        // unchanged
+        return (Error::SET_ANNOUNCE_LIST, Vec::new());
+    }
+    tor.set_announce_list__2(ann);
+    (Error::SUCCESS, Vec::new())
+}
+//| [[nodiscard]] std::pair<JsonRpc::Error::Code, std::string> replace_trackers(tr_torrent* tor, tr_variant::Vector const& urls_vec)
+//| {
+//|     using namespace JsonRpc;
+//|
+//|     auto ann = tor->announce_list();
+//|     auto const baseline = ann;
+//|
+//|     for (size_t i = 0, vec_size = std::size(urls_vec); i + 1 < vec_size; i += 2U)
+//|     {
+//|         auto const id = urls_vec[i].value_if<int64_t>();
+//|         auto const url = urls_vec[i + 1U].value_if<std::string_view>();
+//|
+//|         if (id && url)
+//|         {
+//|             ann.replace(static_cast<tr_tracker_id_t>(*id), *url);
+//|         }
+//|     }
+//|
+//|     if (ann == baseline) // unchanged
+//|     {
+//|         return { Error::SET_ANNOUNCE_LIST, {} };
+//|     }
+//|
+//|     tor->set_announce_list(std::move(ann));
+//|     return { Error::SUCCESS, {} };
+//| }
+//|
+fn replace_trackers(tor: &mut tr_torrent, urls_vec: &tr_variant__Vector) -> (Error::Code, Vec<u8>) { // [no-equivalent: namespace flattened]
+    let mut ann = tor.announce_list().clone();
+    let baseline = ann.clone();
+    let vec_size = urls_vec.len();
+    let mut i: usize = 0;
+    while i + 1 < vec_size {
+        let id = urls_vec[i].value_if__2::<i64>();
+        let url = urls_vec[i + 1].value_if__2::<&[u8]>();
+        if let (Some(id), Some(url)) = (id, url) {
+            ann.replace(id as tr_tracker_id_t, url);
+        }
+        i += 2;
+    }
+    if ann.operator_eq(&baseline) {
+        // unchanged
+        return (Error::SET_ANNOUNCE_LIST, Vec::new());
+    }
+    tor.set_announce_list__2(ann);
+    (Error::SUCCESS, Vec::new())
+}
