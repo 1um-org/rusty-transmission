@@ -1,0 +1,122 @@
+STOCK reference build (rusty-transmission/reference:4.1.4) vs Rust release
+mode       inputs   agree   differ  rust_crash  cpp_crash  classes
+benc         2531    2531        0           0          0        0
+json         2590    2578       12           8          8        3
+metainfo     2579    2579        0           0          0        0
+magnet       2492    2492        0           0          0        0
+
+reference with variant-json.cc rebuilt -ffp-contract=off vs Rust release
+mode       inputs   agree   differ  rust_crash  cpp_crash  classes
+benc         2531    2531        0           0          0        0
+json         2590    2582        8           8          8        1
+metainfo     2579    2579        0           0          0        0
+magnet       2492    2492        0           0          0        0
+
+
+rust debug profile (asserts on) differs from rust release: benc=0/2531, json=15/2590, metainfo=27/2579, magnet=0/2492
+
+##############################################################################
+# STOCK reference build (rusty-transmission/reference:4.1.4) vs Rust release
+##############################################################################
+==============================================================================
+MODE benc: inputs=2531 agree=2531 differ=0 rust_crash_or_panic=0 cpp_crash_or_panic=0 classes=0
+==============================================================================
+MODE json: inputs=2590 agree=2578 differ=12 rust_crash_or_panic=8 cpp_crash_or_panic=8 classes=3
+------------------------------------------------------------------------------
+CLASS json-1: count=8 cpp=CRASH rust=PANIC fields=PANICMSG,STATUS 
+  example json/01481_mj_edge9.bin (4 bytes) input=b'1e59'
+    PANICMSG cpp : <absent>
+    PANICMSG rust: panicked at crates/libtransmission/src/variant_benc.rs:713:9: | write_real: formatted double exceeds the 64-byte buffer
+    STATUS cpp : CRASH signal=6
+    STATUS rust: PANIC
+  example json/00204_edge168.bin (16 bytes) input=b'[1.5,2.25,1e100]'
+    PANICMSG cpp : <absent>
+    PANICMSG rust: panicked at crates/libtransmission/src/variant_benc.rs:713:9: | write_real: formatted double exceeds the 64-byte buffer
+    STATUS cpp : CRASH signal=7
+    STATUS rust: PANIC
+  example json/00565_mj_edge38.bin (17 bytes) input=b'11e300.2147483648'
+    PANICMSG cpp : <absent>
+    PANICMSG rust: panicked at crates/libtransmission/src/variant_benc.rs:713:9: | write_real: formatted double exceeds the 64-byte buffer
+    STATUS cpp : CRASH signal=7
+    STATUS rust: PANIC
+------------------------------------------------------------------------------
+CLASS json-2: count=2 cpp=OK rust=OK fields=BENC,DUMP,JSON,JSONC 
+  example json/00075_edge34.bin (30 bytes) input=b'123456789012345678901234567890'
+    BENC cpp : 37:123456789012345677877719597056.000000
+    BENC rust: 37:123456789012345660285533552640.000000
+    DUMP cpp : d45f8ee90ff6c373e
+    DUMP rust: d45f8ee90ff6c373d
+    JSON cpp : 1.2345678901234568e29
+    JSON rust: 1.2345678901234566e29
+    JSONC cpp : 1.2345678901234568e29
+    JSONC rust: 1.2345678901234566e29
+  example json/02167_mj_edge34.bin (30 bytes) input=b'123456789012345678901235567890'
+    BENC cpp : 37:123456789012345677877719597056.000000
+    BENC rust: 37:123456789012345660285533552640.000000
+    DUMP cpp : d45f8ee90ff6c373e
+    DUMP rust: d45f8ee90ff6c373d
+    JSON cpp : 1.2345678901234568e29
+    JSON rust: 1.2345678901234566e29
+    JSONC cpp : 1.2345678901234568e29
+    JSONC rust: 1.2345678901234566e29
+------------------------------------------------------------------------------
+CLASS json-3: count=2 cpp=OK rust=OK fields=DUMP,JSON,JSONC 
+  example json/00092_edge51.bin (19 bytes) input=b'123456789.123456789'
+    DUMP cpp : d419d6f34547e6b75
+    DUMP rust: d419d6f34547e6b76
+    JSON cpp : 123456789.12345679
+    JSON rust: 123456789.1234568
+    JSONC cpp : 123456789.12345679
+    JSONC rust: 123456789.1234568
+  example json/00473_mj_edge51.bin (34 bytes) input=b'123456789.12345678956789.123456789'
+    DUMP cpp : d419d6f34547e6b75
+    DUMP rust: d419d6f34547e6b76
+    JSON cpp : 123456789.12345679
+    JSON rust: 123456789.1234568
+    JSONC cpp : 123456789.12345679
+    JSONC rust: 123456789.1234568
+==============================================================================
+MODE metainfo: inputs=2579 agree=2579 differ=0 rust_crash_or_panic=0 cpp_crash_or_panic=0 classes=0
+==============================================================================
+MODE magnet: inputs=2492 agree=2492 differ=0 rust_crash_or_panic=0 cpp_crash_or_panic=0 classes=0
+##############################################################################
+# reference with variant-json.cc rebuilt -ffp-contract=off vs Rust release
+##############################################################################
+==============================================================================
+MODE benc: inputs=2531 agree=2531 differ=0 rust_crash_or_panic=0 cpp_crash_or_panic=0 classes=0
+==============================================================================
+MODE json: inputs=2590 agree=2582 differ=8 rust_crash_or_panic=8 cpp_crash_or_panic=8 classes=1
+------------------------------------------------------------------------------
+CLASS json-1: count=8 cpp=CRASH rust=PANIC fields=PANICMSG,STATUS 
+  example json/01481_mj_edge9.bin (4 bytes) input=b'1e59'
+    PANICMSG cpp : <absent>
+    PANICMSG rust: panicked at crates/libtransmission/src/variant_benc.rs:713:9: | write_real: formatted double exceeds the 64-byte buffer
+    STATUS cpp : CRASH signal=6
+    STATUS rust: PANIC
+  example json/00204_edge168.bin (16 bytes) input=b'[1.5,2.25,1e100]'
+    PANICMSG cpp : <absent>
+    PANICMSG rust: panicked at crates/libtransmission/src/variant_benc.rs:713:9: | write_real: formatted double exceeds the 64-byte buffer
+    STATUS cpp : CRASH signal=7
+    STATUS rust: PANIC
+  example json/00565_mj_edge38.bin (17 bytes) input=b'11e300.2147483648'
+    PANICMSG cpp : <absent>
+    PANICMSG rust: panicked at crates/libtransmission/src/variant_benc.rs:713:9: | write_real: formatted double exceeds the 64-byte buffer
+    STATUS cpp : CRASH signal=7
+    STATUS rust: PANIC
+==============================================================================
+MODE metainfo: inputs=2579 agree=2579 differ=0 rust_crash_or_panic=0 cpp_crash_or_panic=0 classes=0
+==============================================================================
+MODE magnet: inputs=2492 agree=2492 differ=0 rust_crash_or_panic=0 cpp_crash_or_panic=0 classes=0
+==============================================================================
+RUST DEBUG PROFILE vs RUST RELEASE (assertions / overflow checks only; not a C++ comparison)
+MODE benc: inputs=2531 debug_differs_from_release=0
+MODE json: inputs=2590 debug_differs_from_release=15
+  stderr x8: assertion failed: !unsafe { (&*self.cur_key_).is_empty() } (crates/libtransmission/src/variant_json.rs:399)
+  stderr x7: assertion failed: unsafe { (*top).get_if::<tr_variant__Map>().unwrap().size() } == len as usize (crates/libtransmission/src/variant_json.rs:351)
+  debug status=CRASH count=15 
+    example json/00179_edge140.bin (13 bytes) input=b'{"a":1,"a":2}'
+MODE metainfo: inputs=2579 debug_differs_from_release=27
+  stderr x27: assertion failed: piece_size_in == 0 || piece_size_in >= tr_block_info::BlockSize (crates/libtransmission/src/block_info.rs:354)
+  debug status=CRASH count=27 
+    example metainfo/00078_e_pl_1.bin (80 bytes) input=b'd4:infod6:lengthi20e4:name1:x12:piece lengthi1e6:pieces20:ppppppppppppppppppppee'
+MODE magnet: inputs=2492 debug_differs_from_release=0
