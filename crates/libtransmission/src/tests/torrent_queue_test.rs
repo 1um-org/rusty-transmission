@@ -50,6 +50,7 @@ use crate::shim::gtest::*;
 impl tr_torrent_queue__Mediator for TorrentQueueTest__MockMediator {
     fn config_dir(&self) -> Vec<u8> {
 //|             return test_.sandboxDir();
+            // SAFETY: test_ points at the fixture, which outlives the mediator
             return unsafe { (*self.test_).base.sandboxDir() };
 //|         }
     }
@@ -59,9 +60,11 @@ impl tr_torrent_queue__Mediator for TorrentQueueTest__MockMediator {
     fn store_filename(&self, id: tr_torrent_id_t) -> Vec<u8> {
 //|             if (auto it = test_.torrents_.find(id); it != std::end(test_.torrents_))
 //|             {
+            // SAFETY: test_ points at the fixture, which outlives the mediator
             let t = unsafe { &*self.test_ };
             if let Some(&tor) = t.torrents_.get(&id) {
 //|                 return it->second.store_filename();
+                // SAFETY: tor points at a torrent owned by the test, alive for the whole test
                 return unsafe { (*tor).store_filename() };
 //|             }
             }

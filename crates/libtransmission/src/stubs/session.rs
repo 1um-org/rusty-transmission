@@ -931,6 +931,7 @@ pub fn tr_peerIdInit() -> crate::tr_macros::tr_peer_id_t {
     let end = peer_id.len();
     // SAFETY: the pointer and length describe the tail of peer_id
     crate::crypto_utils::tr_rand_buffer(
+        // SAFETY: the pointer and length describe the tail of peer_id
         unsafe { peer_id.as_mut_ptr().add(it) } as *mut c_void,
         end - it,
     );

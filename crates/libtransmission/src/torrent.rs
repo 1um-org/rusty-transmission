@@ -1178,6 +1178,7 @@ impl tr_torrent {
 impl tr_torrent {
     pub fn torrent_file(&self) -> Vec<u8> {
 //|         return metainfo_.torrent_file(session->torrentDir());
+        // SAFETY: the torrent's session is live, as upstream
         self.metainfo_.torrent_file(unsafe { (*self.session).torrentDir() })
 //|     }
     }
@@ -1188,6 +1189,7 @@ impl tr_torrent {
 impl tr_torrent {
     pub fn magnet_file(&self) -> Vec<u8> {
 //|         return metainfo_.magnet_file(session->torrentDir());
+        // SAFETY: the torrent's session is live, as upstream
         self.metainfo_.magnet_file(unsafe { (*self.session).torrentDir() })
 //|     }
     }
@@ -1208,6 +1210,7 @@ impl tr_torrent {
 impl tr_torrent {
     pub fn resume_file(&self) -> Vec<u8> {
 //|         return metainfo_.resume_file(session->resumeDir());
+        // SAFETY: the torrent's session is live, as upstream
         self.metainfo_.resume_file(unsafe { (*self.session).resumeDir() })
 //|     }
     }
@@ -1344,6 +1347,7 @@ impl tr_torrent {
 impl tr_torrent {
     pub fn allows_pex(&self) -> bool {
 //|         return this->is_public() && this->session->allows_pex();
+        // SAFETY: the torrent's session is live, as upstream
         self.is_public() && unsafe { (*self.session).allows_pex() }
 //|     }
     }
@@ -1354,6 +1358,7 @@ impl tr_torrent {
 impl tr_torrent {
     pub fn allows_dht(&self) -> bool {
 //|         return this->is_public() && this->session->allowsDHT();
+        // SAFETY: the torrent's session is live, as upstream
         self.is_public() && unsafe { (*self.session).allowsDHT() }
 //|     }
     }
@@ -1364,6 +1369,7 @@ impl tr_torrent {
 impl tr_torrent {
     pub fn allows_lpd(&self) -> bool {
 //|         return this->is_public() && this->session->allowsLPD();
+        // SAFETY: the torrent's session is live, as upstream
         self.is_public() && unsafe { (*self.session).allowsLPD() }
 //|     }
     }
@@ -1464,6 +1470,7 @@ impl tr_torrent {
 //|
 //|         if (is_queued(TR_UP) && session->queueEnabled(TR_UP))
 //|         {
+        // SAFETY: the torrent's session is live, as upstream
         if self.is_queued(TR_UP) && unsafe { (*self.session).queueEnabled(TR_UP) } {
 //|             return TR_STATUS_SEED_WAIT;
             return TR_STATUS_SEED_WAIT;
@@ -1472,6 +1479,7 @@ impl tr_torrent {
 //|
 //|         if (is_queued(TR_DOWN) && session->queueEnabled(TR_DOWN))
 //|         {
+        // SAFETY: the torrent's session is live, as upstream
         if self.is_queued(TR_DOWN) && unsafe { (*self.session).queueEnabled(TR_DOWN) } {
 //|             return TR_STATUS_DOWNLOAD_WAIT;
             return TR_STATUS_DOWNLOAD_WAIT;
@@ -1513,6 +1521,7 @@ impl tr_torrent {
 //|             {
             if is_sequential {
 //|                 session->flush_torrent_files(id());
+                // SAFETY: the torrent's session is live, as upstream
                 unsafe { (*self.session).flush_torrent_files(self.id()) };
 //|             }
             }
@@ -1520,6 +1529,7 @@ impl tr_torrent {
             self.sequential_download_ = is_sequential;
 //|             sequential_download_changed_.emit(this, is_sequential);
             let this: *mut tr_torrent = self;
+            // SAFETY: this is a live torrent, as upstream
             unsafe { (*this).sequential_download_changed_.emit((this, is_sequential)) };
 //|             set_dirty();
             self.set_dirty(true);
@@ -1552,6 +1562,7 @@ impl tr_torrent {
             self.sequential_download_from_piece_ = piece;
 //|             sequential_download_from_piece_changed_.emit(this, piece);
             let this: *mut tr_torrent = self;
+            // SAFETY: this is a live torrent, as upstream
             unsafe { (*this).sequential_download_from_piece_changed_.emit((this, piece)) };
 //|             return true;
             return true;
@@ -2425,6 +2436,7 @@ impl tr_torrent {
 impl tr_torrent {
     pub fn set_files_wanted__2(&mut self, files: *const tr_file_index_t, n_files: usize, wanted: bool, is_bootstrapping: bool) {
 //|         auto const lock = unique_lock();
+// SAFETY: self is a live torrent; the raw receiver keeps the pointer provenance (D-081)
 let lock = unsafe { tr_torrent::unique_lock(self as *const tr_torrent) };
 //|
 //|         files_wanted_.set(files, n_files, wanted);
@@ -3982,6 +3994,7 @@ unsafe { (*session).announcer_.as_deref_mut().unwrap().removeTorrent(tor) };
 unsafe { (*session).torrents().remove(tor, tr_time()) };
 //|
 //|     if (!session->isClosing())
+// SAFETY: the torrent's session is live, as upstream
 if !unsafe { (*session).isClosing() } {
 //|     {
 //|         session->torrent_queue().remove(tor->id());
@@ -4194,6 +4207,7 @@ self.mark_changed();
 //|
 //|     if (!session->isClosing())
 //|     {
+// SAFETY: the torrent's session is live, as upstream
 if !unsafe { (*self.session).isClosing() } {
 //|         tr_logAddInfoTor(this, _("Pausing torrent"));
 tr_logAddInfoTor!(self, __!(b"Pausing torrent").to_vec());
@@ -4239,6 +4253,7 @@ let lock = unsafe { tr_torrent::unique_lock(tor) };
 //|
 //|     if (delete_flag && tor->has_metainfo())
 //|     {
+// SAFETY: tor is a live torrent, as upstream
 if delete_flag && unsafe { (*tor).has_metainfo() } {
 //|         // ensure the files are all closed and idle before moving
 //|         tor->session->close_torrent_files(tor->id());
@@ -4365,6 +4380,7 @@ TR_ASSERT!(in_session_thread);
 //|
 //|     if (!tor->session->isClosing())
 //|     {
+// SAFETY: the torrent's session is live, as upstream
 if !unsafe { (*(*tor).session).isClosing() } {
 //|         tr_logAddInfoTor(tor, _("Removing torrent"));
 // SAFETY: tor is a live torrent, as upstream
@@ -4382,6 +4398,7 @@ unsafe { (*tor).stop_now() };
 //|
 //|     if (tor->is_deleting_)
 //|     {
+// SAFETY: tor is a live torrent, as upstream
 if unsafe { (*tor).is_deleting_ } {
     // SAFETY: tor is a live torrent, as upstream
     let tor_ref = unsafe { &*tor };
@@ -4977,6 +4994,7 @@ pub fn buildSearchPathArray(tor: *const tr_torrent, paths: *mut &'static [u8]) -
 //|     if (auto const& path = tor->download_dir(); !std::empty(path))
 //|     {
         { // SAFETY: tor is the live torrent the caller passes, as upstream
+        // SAFETY: tor is a live torrent, as upstream
         let path = unsafe { (*tor).download_dir() }; if !path.empty() {
 //|         *walk++ = path.sv();
         // SAFETY: an interned string's bytes live in the process-wide quark table, so they outlive this call
@@ -4987,6 +5005,7 @@ pub fn buildSearchPathArray(tor: *const tr_torrent, paths: *mut &'static [u8]) -
 //|     if (auto const& path = tor->incomplete_dir(); !std::empty(path))
 //|     {
         { // SAFETY: tor is the live torrent the caller passes, as upstream
+        // SAFETY: tor is a live torrent, as upstream
         let path = unsafe { (*tor).incomplete_dir() }; if !path.empty() {
 //|         *walk++ = path.sv();
         // SAFETY: an interned string's bytes live in the process-wide quark table, so they outlive this call
@@ -5667,6 +5686,7 @@ tr_return_if_fail!(tr_isTorrent(tor));
 // SAFETY: tor is checked above; upstream requires a live torrent.
 unsafe { (*tor).start_when_stable_ = true };
 //|     tor->start(false /*bypass_queue*/, {});
+// SAFETY: tor is a live torrent, as upstream
 unsafe { (*tor).start(false, None) };
 //| }
 }
@@ -5681,6 +5701,7 @@ tr_return_if_fail!(tr_isTorrent(tor));
 // SAFETY: tor is checked above; upstream requires a live torrent.
 unsafe { (*tor).start_when_stable_ = true };
 //|     tor->start(true /*bypass_queue*/, {});
+// SAFETY: tor is a live torrent, as upstream
 unsafe { (*tor).start(true, None) };
 //| }
 }
@@ -5701,6 +5722,7 @@ let session = unsafe { (*tor).session };
 // SAFETY: as above.
 let tor_id = unsafe { (*tor).id() };
 // The lambda's by-value captures are `move` captures of the same raw pointers; the body runs under `unsafe` on the session thread.
+// SAFETY: the torrent's session is live, as upstream
 unsafe { (*session).run_in_session_thread(move || unsafe {
 //|             TR_ASSERT(session->am_in_session_thread());
 TR_ASSERT!((*session).am_in_session_thread());
@@ -5939,6 +5961,7 @@ impl tr_torrent__VerifyMediator {
             // [deviation: torrent.400] `fmt::format` becomes `bformat!` (byte-exact `Vec<u8>` for the log call).
             // SAFETY: tor_ is live for the mediator's lifetime (upstream contract).
             tr_logAddDebugTor!(
+                // SAFETY: tor_ points at the live torrent that owns this helper
                 unsafe { &*self.tor_ },
                 bformat!(
                     "Verification is done. It took {} seconds to verify {} bytes ({} bytes per second)",
@@ -7460,8 +7483,10 @@ pub fn tr_torrentRenamePath(
 tr_return_if_fail!(tr_isTorrent(tor));
 //|
 //|     oldpath = oldpath != nullptr ? oldpath : "";
+// SAFETY: the caller passes a NUL-terminated string (upstream contract)
 let oldpath: &[u8] = if oldpath.is_null() { b"" } else { unsafe { std::ffi::CStr::from_ptr(oldpath) }.to_bytes() };
 //|     newname = newname != nullptr ? newname : "";
+// SAFETY: the caller passes a NUL-terminated string (upstream contract)
 let newname: &[u8] = if newname.is_null() { b"" } else { unsafe { std::ffi::CStr::from_ptr(newname) }.to_bytes() };
 //|
 //|     tor->rename_path(oldpath, newname, std::move(callback), callback_user_data);
