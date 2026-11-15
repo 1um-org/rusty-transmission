@@ -171,6 +171,12 @@ pub mod torrent_queue_test;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+#[path = "../../parts/torrents_test.cc.01.rs.part"]
+pub mod torrents_test;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod tr_peer_info_test;
 
 #[allow(clippy::deprecated_cfg_attr)]

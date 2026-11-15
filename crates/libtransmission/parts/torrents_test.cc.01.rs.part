@@ -27,6 +27,7 @@ use crate::transmission::*;
 use crate::torrent::*;
 //| #include <libtransmission/torrents.h>
 use crate::torrents::*;
+use crate::log::*;
 //| #include <libtransmission/torrent-metainfo.h>
 use crate::torrent_metainfo::*;
 //| #include <libtransmission/tr-strbuf.h>

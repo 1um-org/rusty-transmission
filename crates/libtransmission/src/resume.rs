@@ -879,8 +879,7 @@ list.reserve(n);
 //|     {
 { let mut i: tr_file_index_t = 0; while i < n {
 //|         list.emplace_back(tr_variant::unmanaged_string(tor->file_subpath(i)));
-    // [deviation: resume.500]
-list.push(tr_variant::unmanaged_string(tor.file_subpath(i).sv()));
+list.push(tr_variant::unmanaged_string(tor.file_subpath(i)));
 //|     }
 i = i.wrapping_add(1); } }
 //|     map.insert_or_assign(TR_KEY_files, std::move(list));
@@ -931,9 +930,8 @@ subpaths.reserve(n_files);
 //|         // A file with no entry, or whose entry isn't a usable pathname,
 //|         // keeps the pathname its metainfo gave it.
 //|         auto subpath = std::string_view{ tor->file_subpath(i) };
-    // [deviation: resume.500]
     // SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
-let mut subpath: *const [u8] = unsafe { (*tor).file_subpath(i) }.sv() as *const [u8];
+let mut subpath: *const [u8] = unsafe { (*tor).file_subpath(i) }.as_slice();
 //|
 //|         if (file_has_list_entry(tor, alignment, i))
 //|         {
@@ -997,9 +995,8 @@ if dupe != sorted.len() {
 {
         // SAFETY: subpaths[i] points at a list entry or a metainfo subpath that outlives this call.
         let subpath: &[u8] = unsafe { &*subpaths[i] };
-        // [deviation: resume.500]
         // SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
-        if subpath != unsafe { (*tor).file_subpath(i) }.sv() {
+        if subpath != unsafe { (*tor).file_subpath(i) } {
 //|             tor->set_file_subpath(i, subpath);
             // SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
             unsafe { (*tor).set_file_subpath(i, subpath) };

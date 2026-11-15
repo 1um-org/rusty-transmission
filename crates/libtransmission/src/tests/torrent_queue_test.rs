@@ -1,4 +1,8 @@
 use crate::*;
+use crate::transmission::*;
+use crate::torrent_metainfo::*;
+use crate::tr_strbuf::*;
+use crate::utils::*;
 //@ upstream: tests/libtransmission/torrent-queue-test.cc
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -48,11 +52,10 @@ impl tr_torrent_queue__Mediator for TorrentQueueTest__MockMediator {
 //|             return test_.sandboxDir();
             return unsafe { (*self.test_).base.sandboxDir() };
 //|         }
-    } }
+    }
 //|
 //|         [[nodiscard]] std::string store_filename(tr_torrent_id_t id) const override
 //|         {
-impl tr_torrent_queue__Mediator for TorrentQueueTest__MockMediator {
     fn store_filename(&self, id: tr_torrent_id_t) -> Vec<u8> {
 //|             if (auto it = test_.torrents_.find(id); it != std::end(test_.torrents_))
 //|             {

@@ -680,7 +680,8 @@ impl tr_session {
 // [deviation: session.005]
 // Forward members of tr_session used by torrent-magnet (session.h / session.cc, wave 5); compile-time only.
 impl tr_session {
-    pub fn torrents(&self) -> &crate::torrents::tr_torrents {
+    // [deviation: session.009]
+    pub fn torrents(&mut self) -> &mut crate::torrents::tr_torrents {
         unimplemented!("forward stub: tr_session::torrents")
     }
 }
@@ -814,4 +815,125 @@ impl tr_session {
     pub fn resumeDir(&self) -> &Vec<u8> {
         unimplemented!("forward stub: tr_session::resumeDir")
     }
+}
+
+// [deviation: session.009]
+// D-022 forward-stub members of tr_session used by torrent.rs (wave 5, 5c); the W5 session translation (5d) replaces them.
+impl tr_session {
+    pub fn addTorrent(&mut self, _tor: *mut tr_torrent) {
+        unimplemented!("forward stub: tr_session::addTorrent")
+    }
+    pub fn allowsLPD(&self) -> bool {
+        unimplemented!("forward stub: tr_session::allowsLPD")
+    }
+    pub fn allows_pex(&self) -> bool {
+        unimplemented!("forward stub: tr_session::allows_pex")
+    }
+    pub fn close_torrent_file(&mut self, _tor: &tr_torrent, _file_num: tr_file_index_t) {
+        unimplemented!("forward stub: tr_session::close_torrent_file")
+    }
+    pub fn close_torrent_files(&mut self, _tor_id: tr_torrent_id_t) {
+        unimplemented!("forward stub: tr_session::close_torrent_files")
+    }
+    pub fn count_queue_free_slots(&self, _dir: tr_direction) -> usize {
+        unimplemented!("forward stub: tr_session::count_queue_free_slots")
+    }
+    pub fn desiredRatio(&self) -> f64 {
+        unimplemented!("forward stub: tr_session::desiredRatio")
+    }
+    pub fn flush_torrent_files(&self, _tor_id: tr_torrent_id_t) {
+        unimplemented!("forward stub: tr_session::flush_torrent_files")
+    }
+    pub fn getBandwidthGroup(&mut self, _name: &[u8]) -> &mut crate::bandwidth::tr_bandwidth {
+        unimplemented!("forward stub: tr_session::getBandwidthGroup")
+    }
+    pub fn idleLimitMinutes(&self) -> usize {
+        unimplemented!("forward stub: tr_session::idleLimitMinutes")
+    }
+    pub fn incompleteDir(&self) -> &Vec<u8> {
+        unimplemented!("forward stub: tr_session::incompleteDir")
+    }
+    pub fn isClosing(&self) -> bool {
+        unimplemented!("forward stub: tr_session::isClosing")
+    }
+    pub fn isIdleLimited(&self) -> bool {
+        unimplemented!("forward stub: tr_session::isIdleLimited")
+    }
+    pub fn isRatioLimited(&self) -> bool {
+        unimplemented!("forward stub: tr_session::isRatioLimited")
+    }
+    pub fn mayWriteConfigDir(&self) -> bool {
+        unimplemented!("forward stub: tr_session::mayWriteConfigDir")
+    }
+    pub fn onIdleLimitHit(&mut self, _tor: *mut tr_torrent) {
+        unimplemented!("forward stub: tr_session::onIdleLimitHit")
+    }
+    pub fn onMetadataCompleted(&mut self, _tor: *mut tr_torrent) {
+        unimplemented!("forward stub: tr_session::onMetadataCompleted")
+    }
+    pub fn onRatioLimitHit(&mut self, _tor: *mut tr_torrent) {
+        unimplemented!("forward stub: tr_session::onRatioLimitHit")
+    }
+    pub fn onTorrentCompletenessChanged(&mut self, _tor: *mut tr_torrent, _completeness: tr_completeness, _was_running: bool) {
+        unimplemented!("forward stub: tr_session::onTorrentCompletenessChanged")
+    }
+    pub fn queueEnabled(&self, _dir: tr_direction) -> bool {
+        unimplemented!("forward stub: tr_session::queueEnabled")
+    }
+    pub fn queueStalledEnabled(&self) -> bool {
+        unimplemented!("forward stub: tr_session::queueStalledEnabled")
+    }
+    pub fn queueStalledMinutes(&self) -> i32 {
+        unimplemented!("forward stub: tr_session::queueStalledMinutes")
+    }
+    pub fn script(&self, _i: TrScript) -> &Vec<u8> {
+        unimplemented!("forward stub: tr_session::script")
+    }
+    pub fn sequential_download(&self) -> bool {
+        unimplemented!("forward stub: tr_session::sequential_download")
+    }
+    pub fn shouldFullyVerifyAddedTorrents(&self) -> bool {
+        unimplemented!("forward stub: tr_session::shouldFullyVerifyAddedTorrents")
+    }
+    pub fn shouldFullyVerifyCompleteTorrents(&self) -> bool {
+        unimplemented!("forward stub: tr_session::shouldFullyVerifyCompleteTorrents")
+    }
+    pub fn speed_limit(&self, _dir: tr_direction) -> crate::values::Speed {
+        unimplemented!("forward stub: tr_session::speed_limit")
+    }
+    pub fn torrentDir(&self) -> &Vec<u8> {
+        unimplemented!("forward stub: tr_session::torrentDir")
+    }
+    pub fn torrent_queue(&mut self) -> &mut crate::torrent_queue::tr_torrent_queue {
+        unimplemented!("forward stub: tr_session::torrent_queue")
+    }
+    pub fn verify_add(&mut self, _tor: *mut tr_torrent) {
+        unimplemented!("forward stub: tr_session::verify_add")
+    }
+    pub fn verify_remove(&mut self, _tor: *const tr_torrent) {
+        unimplemented!("forward stub: tr_session::verify_remove")
+    }
+}
+
+// [deviation: session.009]
+// session.h:73 / session.cc:185: `tr_peerIdInit`, used by the `tr_torrent` constructor (peer_id_); real body, so session-less torrents can be built; 5d replaces it.
+pub fn tr_peerIdInit() -> crate::tr_macros::tr_peer_id_t {
+    let mut peer_id: crate::tr_macros::tr_peer_id_t = [0; 20];
+    let prefix = crate::version::PEERID_PREFIX;
+    peer_id[..prefix.len()].copy_from_slice(prefix);
+    let pool = b"0123456789abcdefghijklmnopqrstuvwxyz";
+    let mut it = prefix.len();
+    let end = peer_id.len();
+    // SAFETY: the pointer and length describe the tail of peer_id
+    crate::crypto_utils::tr_rand_buffer(unsafe { peer_id.as_mut_ptr().add(it) } as *mut c_void, end - it);
+    let mut total = 0usize;
+    while it + 1 < end {
+        let val = peer_id[it] as usize % pool.len();
+        total += val;
+        peer_id[it] = pool[val];
+        it += 1;
+    }
+    let val = if total % pool.len() != 0 { pool.len() - (total % pool.len()) } else { 0 };
+    peer_id[it] = pool[val];
+    peer_id
 }

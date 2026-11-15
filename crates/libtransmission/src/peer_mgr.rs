@@ -2926,7 +2926,7 @@ for peer in self.peers.iter() {
 if piece_came_from_peers {
 //|             tr_announcerAddBytes(tor, TR_ANN_DOWN, tor->piece_size(piece));
     // SAFETY: tor is live for the swarm's lifetime, as in upstream
-    unsafe { tr_announcerAddBytes(self.tor, TR_ANN_DOWN as i32, (*self.tor).piece_size(piece)); }
+    unsafe { tr_announcerAddBytes(self.tor, TR_ANN_DOWN as i32, (*self.tor).piece_size__2(piece)); }
 //|         }
 }
 //|     }
@@ -2966,7 +2966,7 @@ let maybe_add_strike = move |peer: *mut dyn tr_peer__virtual| {
 //|
 //|         auto const byte_count = tor->piece_size(piece);
 // SAFETY: tor is live for the swarm's lifetime, as in upstream
-let byte_count: u32 = unsafe { (*(*this).tor).piece_size(piece) };
+let byte_count: u32 = unsafe { (*(*this).tor).piece_size__2(piece) };
 //|
 //|         for (auto const& peer : peers)
 //|         {
@@ -4850,7 +4850,9 @@ available.operator_bitor_assign((*peer.get_unsized()).has());
 //|     {
 if available.has_all() {
 //|         return tor->left_until_done();
-return (*tor).left_until_done();
+// [deviation: peer_mgr.656]
+// SAFETY: tor is a live torrent; left_until_done only reads the completion state (DEV torrent.010)
+return (*(tor as *mut tr_torrent)).left_until_done();
 //|     }
 }
 //|
@@ -6434,7 +6436,7 @@ score = addValToKey(score, 2, i);
 //|
 //|     // prefer recently-started torrents
 //|     i = tor->started_recently(tr_time()) ? 0 : 1;
-i = if tor.started_recently(tr_time()) { 0 } else { 1 };
+i = if tor.started_recently(tr_time(), 120) { 0 } else { 1 };
 //|     score = addValToKey(score, 1U, i);
 score = addValToKey(score, 1, i);
 //|

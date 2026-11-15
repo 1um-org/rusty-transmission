@@ -241,7 +241,7 @@ let base = tor.current_dir();
 let suffix: &[u8] = if unsafe { (*session).isIncompleteFileNamingEnabled() } { tr_torrent_files::PartialFileSuffix } else { sv!("") };
 //|         auto const filename = tr_pathbuf{ base, '/', tor.file_subpath(file_index), suffix };
 // [deviation: inout.003]
-let filename = tr_pathbuf::new__2((&base.sv(), &b'/', &tor.file_subpath(file_index).sv(), &suffix));
+let filename = tr_pathbuf::new__2((&base.sv(), &b'/', &tor.file_subpath(file_index).as_slice(), &suffix));
 //|         if (auto const fd = open_files.get(tor_id, file_index, writable, filename, prealloc, file_size); fd)
 //|         {
 // [deviation: inout.003]
@@ -272,7 +272,7 @@ err = errno();
 //|             fmt::arg("error_code", err)));
 // [deviation: inout.001]
 // SAFETY: tr_strerror returns a NUL-terminated string that stays valid for this call.
-error.set(err, shim::fmt_runtime(__!(b"Couldn't get '{path}': {error} ({error_code})"), &[("path", &B(tor.file_subpath(file_index).sv()) as &dyn std::fmt::Display), ("error", &B(unsafe { cstr_to_sv(tr_strerror(err)) }) as &dyn std::fmt::Display), ("error_code", &err as &dyn std::fmt::Display)]));
+error.set(err, shim::fmt_runtime(__!(b"Couldn't get '{path}': {error} ({error_code})"), &[("path", &B(tor.file_subpath(file_index)) as &dyn std::fmt::Display), ("error", &B(unsafe { cstr_to_sv(tr_strerror(err)) }) as &dyn std::fmt::Display), ("error_code", &err as &dyn std::fmt::Display)]));
 //|     return {};
 return None;
 //| }
@@ -349,7 +349,7 @@ if error.operator_bool() {
 //|                 fmt::arg("error", error.message()),
 //|                 fmt::arg("error_code", error.code())));
 // [deviation: inout.002]
-tr_logAddErrorTor!(tor, shim::fmt_runtime(fmtstr, &[("path", &B(tor.file_subpath(file_index).sv()) as &dyn std::fmt::Display), ("error", &B(error.message()) as &dyn std::fmt::Display), ("error_code", &error.code() as &dyn std::fmt::Display)]));
+tr_logAddErrorTor!(tor, shim::fmt_runtime(fmtstr, &[("path", &B(tor.file_subpath(file_index)) as &dyn std::fmt::Display), ("error", &B(error.message()) as &dyn std::fmt::Display), ("error_code", &error.code() as &dyn std::fmt::Display)]));
 //|     }
 }
 //| }

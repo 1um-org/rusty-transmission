@@ -1218,9 +1218,8 @@ impl tr_webseed_task {
 //|     auto url = tr_urlbuf{};
         let mut url = tr_urlbuf::new();
 //|     makeUrl(webseed_, tor.file_subpath(file_index), std::back_inserter(url));
-        // [deviation: webseed.005]
         // SAFETY: `this` and tor are alive (see the function note); webseed_ is alive while its tasks are, as upstream
-        makeUrl(unsafe { &*(*this).webseed_ }, unsafe { (*tor).file_subpath(file_index) }.sv(), shim::back_inserter(&mut url));
+        makeUrl(unsafe { &*(*this).webseed_ }, unsafe { (*tor).file_subpath(file_index) }, shim::back_inserter(&mut url));
 //|     auto options = tr_web::FetchOptions{ url.sv(), on_partial_data_fetched, this };
         let mut options = tr_web__FetchOptions::new(
             url.sv(),
