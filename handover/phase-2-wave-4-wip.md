@@ -83,9 +83,13 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | TT4e-5 | test part 05 (1789-2245) | haiku/low | done ddef0ee: 11 gaps, DEV _test.500-506 |
 | COORD | reassemble src/tests/peer_mgr_wishlist_test.rs (line-check OK), test parts deleted | — | done | |
 | TT4e-6 | test part 06 (2246-2625) | haiku/low | done 5e222fd: 8 gaps (committed DEVIATIONS.md whole incl. TT4e-3 line) | |
+| T4f-1 | part peer_mgr.h.01 (h:1-373) | haiku/low | in flight (COORD3) | |
+| T4f-2 | part peer_mgr.h.02 (h:374-723) | haiku/low | in flight | |
+| T4f-3 | part peer_mgr.cc.02 (cc:367-706) | haiku/low | in flight | |
+| T4f-4..9, TT4f-1..3 | per D-095 | haiku/low | queued | brief docs/phase2/w4-notes/T4f-common.md |
 
 ## Status for the successor COORD
-COORD2 handover: 4a-4e closed; read D-073..D-094 first. Counts at 4e end: CI PASSED, cargo test 511/0/9, pass-compare 334/334/0/0 (+7 extra), unsafe 1923/SAFETY 1919/MISSING 0, stubs 5 files/311 items. Evidence logs: ci-logs/*-p2w4-4e-final*. Nothing in flight except the hung container (see blocker); tree clean. Resume at **4f**.
+COORD2 handover: 4a-4e closed; read D-073..D-094 first. Counts at 4e end: CI PASSED, cargo test 511/0/9, pass-compare 334/334/0/0 (+7 extra), unsafe 1923/SAFETY 1919/MISSING 0, stubs 5 files/311 items. Evidence logs: ci-logs/*-p2w4-4e-final*. Nothing in flight except the hung container (see blocker); tree clean. Resume at **4f**. COORD3 (2026-11-14): 4f plan D-095, batch 1 T4f-1/2/3 started.
 
 ## Sub-wave status
 - **4a CLOSED** (D-077): LEDGER 14 rows set. Residuals: tr_rand_obj POD reliance; session_alt_speeds outer &mut frames (Miri list).
