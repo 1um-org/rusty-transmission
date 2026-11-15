@@ -683,7 +683,6 @@ impl tau_announce_request {
 // [no-equivalent: field; see struct tau_announce_request below]
 //| };
 #[repr(C)]
-#[derive(Clone)]
 struct tau_announce_request {
     pub payload: PayloadBuffer,
     pub ip_protocol: tr_address_type,
@@ -840,7 +839,8 @@ impl tau_tracker {
 //|             // do we have a DNS request that's ready?
 //|             if (auto& dns = addr_pending_dns_[ipp]; dns && dns->wait_for(0ms) == std::future_status::ready)
 //|             {
-            if self.addr_pending_dns_[ipp as usize].as_ref().is_some_and(|dns| dns.wait_for(shim::milliseconds(0))) {
+            // [deviation: announcer_udp.500]
+            if self.addr_pending_dns_[ipp as usize].as_ref().is_some_and(|dns| dns.is_ready()) {
 //|                 // TODO(C++23): use std::optional::transform() instead
 //|                 if (auto const& addr = dns->get(); addr.has_value())
 //|                 {
@@ -1298,10 +1298,10 @@ impl tau_tracker__Request for tau_scrape_request {
 //|         : mediator_{ mediator }
 //|     {
 impl tr_announcer_udp_impl {
-    pub fn new(mediator: &mut tau_tracker__Mediator) -> Self {
+    pub fn new(mediator: *mut tau_tracker__Mediator) -> Self {
         Self {
             trackers_: std::collections::LinkedList::new(),
-            mediator_: mediator as *mut tau_tracker__Mediator,
+            mediator_: mediator,
         }
 //|     }
     }
@@ -1555,8 +1555,11 @@ impl tr_announcer_udp_impl {
         // SAFETY: the parsed fields point into the interned announce URL, which outlives the tracker
         self.trackers_.push_back(tau_tracker::new(
             mediator,
+            // SAFETY: authority points into the parsed announce URL, which the tracker keeps alive, as upstream requires
             unsafe { &*parsed.authority },
+            // SAFETY: host points into the parsed announce URL, which the tracker keeps alive, as upstream requires
             unsafe { &*parsed.host },
+            // SAFETY: host_wo_brackets points into the parsed announce URL, which the tracker keeps alive, as upstream requires
             unsafe { &*parsed.host_wo_brackets },
             tr_port::from_host(parsed.port),
         ));
@@ -1629,6 +1632,9 @@ struct tr_announcer_udp_impl {
 impl dyn tr_announcer_udp {
     pub fn create(mediator: &mut dyn tr_announcer_udp__Mediator) -> Option<Box<dyn tr_announcer_udp>> {
 //|     return std::make_unique<tr_announcer_udp_impl>(mediator);
+        // [deviation: announcer_udp.501]
+        // SAFETY: the impl keeps only a raw pointer to the mediator, which the caller keeps alive for the announcer's life as upstream's Mediator&; only the object lifetime bound is erased
+        let mediator: *mut (dyn tr_announcer_udp__Mediator + 'static) = unsafe { std::mem::transmute(mediator as *mut dyn tr_announcer_udp__Mediator) };
         return Some(Box::new(tr_announcer_udp_impl::new(mediator)) as Box<dyn tr_announcer_udp>);
 //| }
     }

@@ -48,6 +48,9 @@ pub struct tr_torrent {
         crate::observable::SimpleObservable<(*mut tr_torrent, tr_piece_index_t)>,
     pub bytes_downloaded_: CumulativeCount,
     pub bytes_uploaded_: CumulativeCount,
+    // D-022 forward-stub members for announcer (wave 4, 4g); the W5 torrent translation replaces them.
+    // [deviation: announcer.500]
+    pub torrent_announcer: *mut crate::announcer::tr_torrent_announcer,
 }
 
 // D-022 forward stub: torrent.h `CumulativeCount` (a u64 counter with `+=`).
@@ -690,5 +693,25 @@ impl tr_torrent {
 
     pub fn total_size(&self) -> u64 {
         unimplemented!("forward stub: tr_torrent::total_size")
+    }
+}
+
+// D-022 forward-stub members for announcer (wave 4, 4g); the W5 torrent translation replaces them.
+// [deviation: announcer.500]
+impl tr_torrent {
+    pub fn announce_list(&self) -> &crate::announce_list::tr_announce_list {
+        unimplemented!("forward stub: tr_torrent::announce_list")
+    }
+
+    pub fn announce_key(&self) -> u32 {
+        unimplemented!("forward stub: tr_torrent::announce_key")
+    }
+
+    pub fn is_partial_seed(&self) -> bool {
+        unimplemented!("forward stub: tr_torrent::is_partial_seed")
+    }
+
+    pub fn has_total(&self) -> u64 {
+        unimplemented!("forward stub: tr_torrent::has_total")
     }
 }

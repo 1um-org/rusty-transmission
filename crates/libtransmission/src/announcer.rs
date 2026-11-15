@@ -1,4 +1,8 @@
 use crate::*;
+use crate::net::*;
+use crate::announcer_udp::*;
+use std::ffi::c_void;
+use std::ptr::null_mut;
 //@ upstream: libtransmission/announcer.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -401,25 +405,25 @@ use crate::web_utils::*;
 //| #define tr_logAddErrorTier(tier, msg) tr_logAddError(msg, (tier)->buildLogName())
 macro_rules! tr_logAddErrorTier {
     ($tier:expr, $msg:expr) => {
-        tr_logAddError!($msg, $tier.buildLogName())
+        tr_logAddError!($msg, &$tier.buildLogName())
     };
 }
 //| #define tr_logAddWarnTier(tier, msg) tr_logAddWarn(msg, (tier)->buildLogName())
 macro_rules! tr_logAddWarnTier {
     ($tier:expr, $msg:expr) => {
-        tr_logAddWarn!($msg, $tier.buildLogName())
+        tr_logAddWarn!($msg, &$tier.buildLogName())
     };
 }
 //| #define tr_logAddDebugTier(tier, msg) tr_logAddDebug(msg, (tier)->buildLogName())
 macro_rules! tr_logAddDebugTier {
     ($tier:expr, $msg:expr) => {
-        tr_logAddDebug!($msg, $tier.buildLogName())
+        tr_logAddDebug!($msg, &$tier.buildLogName())
     };
 }
 //| #define tr_logAddTraceTier(tier, msg) tr_logAddTrace(msg, (tier)->buildLogName())
 macro_rules! tr_logAddTraceTier {
     ($tier:expr, $msg:expr) => {
-        tr_logAddTrace!($msg, $tier.buildLogName())
+        tr_logAddTrace!($msg, &$tier.buildLogName())
     };
 }
 //|
@@ -1629,7 +1633,7 @@ return false;
 impl tr_torrent_announcer {
 fn getAnnounceList(tor: &tr_torrent) -> tr_announce_list {
 //|         auto announce_list = tor->announce_list();
-let mut announce_list: tr_announce_list = tor.announce_list();
+let mut announce_list: tr_announce_list = tor.announce_list().clone();
 //|
 //|         // if it's a public torrent, add the default trackers
 //|         if (tor->is_public())
@@ -1637,7 +1641,7 @@ let mut announce_list: tr_announce_list = tor.announce_list();
 if tor.is_public() {
 //|             announce_list.add(tor->session->defaultTrackers());
 // SAFETY: tor.session is live while the torrent is, as upstream requires
-announce_list.add(unsafe { (*tor.session).defaultTrackers() });
+announce_list.add__3(unsafe { (*tor.session).defaultTrackers() });
 //|         }
 }
 //|
@@ -2026,7 +2030,7 @@ return Keys.iter().any(|key| tr_strv_contains(&lower, *key));
 //|
 //| void on_announce_error(tr_tier* tier, char const* err, tr_announce_event e, time_t interval = {})
 //| {
-pub fn on_announce_error(tier: &mut tr_tier, err: &[u8], e: tr_announce_event, interval: i64) {
+pub fn on_announce_error(tier: &mut tr_tier, err: &[u8], e: tr_announce_event, mut interval: i64) {
 //|     using namespace announce_helpers;
 // [no-equivalent: using-directive]
 //|
@@ -2298,7 +2302,7 @@ tier.manualAnnounceAllowedAt = now + tier.announceMinIntervalSec;
 if response.external_ip.is_some() {
 //|         session->set_global_address(*response.external_ip);
 // SAFETY: session is live, as upstream requires
-unsafe { (*self.session).set_global_address(response.external_ip.unwrap()) };
+unsafe { (*self.session).set_global_address(&response.external_ip.unwrap()) };
 //|     }
 }
 //|
@@ -2328,7 +2332,7 @@ else if !response.errmsg.is_empty() {
 // SAFETY: tier.tor is live, as upstream requires
 if (unsafe { (*tier.tor).announce_list().size() }) < 2 {
 //|             publishError(tier, response.errmsg);
-publish_helpers::publishError(tier, &response.errmsg);
+publish_helpers::publishError(Some(&mut *tier), &response.errmsg);
 //|         }
 }
 //|
@@ -2349,7 +2353,7 @@ let is_stopped = event == TR_ANNOUNCE_EVENT_STOPPED;
 let mut scrape_fields: u8 = 0;
 //|
 //|         publishErrorClear(tier);
-publish_helpers::publishErrorClear(tier);
+publish_helpers::publishErrorClear(Some(&mut *tier));
 //|
 //|         auto* const tracker = tier->currentTracker();
 let tracker: *mut tr_tracker = tier.currentTracker();
@@ -2409,7 +2413,7 @@ tier.last_announce_str = warning.clone();
 // [deviation: announcer.156]
 tr_logAddTraceTier!(tier, bformat!("tracker gave '{}'", shim::B(warning)));
 //|             publishWarning(tier, warning);
-publish_helpers::publishWarning(tier, warning);
+publish_helpers::publishWarning(Some(&mut *tier), warning);
 //|         }
 }
 //|         else
@@ -2675,7 +2679,7 @@ let authority: &[u8] = unsafe { &*(*current_tracker).announce_parsed.authority }
 // SAFETY: current_tracker is non-null on this branch, as checked above
 let retry_interval: i64 = unsafe { (*current_tracker).getRetryInterval() };
 // [deviation: announcer.200]
-// [upstream-bug: UB-announcer-001]
+// [upstream-bug: UB-announcer-200]
 tr_logAddDebugTier!(tier, bformat!("Tracker '{}' scrape error: {} (Can retry in {} seconds)", B(authority), B(errmsg.expect("null errmsg reached the scrape error log")), retry_interval));
 //|     }
 } }
@@ -2933,6 +2937,7 @@ let mut request_count: usize = 0;
 for tier in tiers.iter().copied() {
 'cont_1: {
 //|         auto const* const current_tracker = tier->currentTracker();
+// SAFETY: tier is live and currentTracker returns one of its trackers, as upstream requires
 let current_tracker: *const tr_tracker = unsafe { (*tier).currentTracker() };
 //|         TR_ASSERT(current_tracker != nullptr);
 TR_ASSERT!(!current_tracker.is_null());
@@ -3078,6 +3083,7 @@ mod upkeep_helpers {
 pub fn compareAnnounceTiers(a: *const tr_tier, b: *const tr_tier) -> i32 {
 // SAFETY: a and b are live tiers, as upstream requires
 let a_ref: &tr_tier = unsafe { &*a };
+// SAFETY: b is a live tier, as upstream requires
 let b_ref: &tr_tier = unsafe { &*b };
 //|     /* prefer higher-priority events */
 //|     if (auto const val = tr_compare_3way(a->announce_event_priority, b->announce_event_priority); val != 0)
@@ -3339,6 +3345,7 @@ pub fn trackerView(tor: &tr_torrent, tier_index: usize, tier: &tr_tier, tracker:
 let announce = &tracker.announce_parsed;
 // SAFETY: host and sitename point into the tracker's interned announce URL, which lives as long as the tracker, as upstream requires
 let host: &[u8] = unsafe { &*announce.host };
+// SAFETY: sitename points into the tracker's interned announce URL, which lives as long as the tracker, as upstream requires
 let sitename: &[u8] = unsafe { &*announce.sitename };
 //|     auto const now = tr_time();
 let now = tr_time();
@@ -3352,9 +3359,11 @@ let mut view = tr_tracker_view::new();
 //|          announce.host,
 //|          announce.port)
 //|          .out = '\0';
+// SAFETY: view.host_and_port has room for the NUL, and host is live, as upstream requires
 // [deviation: announcer.250]
 unsafe { *format_to_n(view.host_and_port.as_mut_ptr(), view.host_and_port.len().wrapping_sub(1), format_args!("{}:{}", B(host), announce.port)).out = 0; }
 //|     *fmt::format_to_n(std::data(view.sitename), std::size(view.sitename) - 1U, "{:s}", announce.sitename).out = '\0';
+// SAFETY: view.sitename has room for the NUL, and sitename is live, as upstream requires
 // [deviation: announcer.251]
 unsafe { *format_to_n(view.sitename.as_mut_ptr(), view.sitename.len().wrapping_sub(1), format_args!("{}", B(sitename))).out = 0; }
 //|     view.announce = tracker.announce_url.c_str();
@@ -3409,6 +3418,7 @@ view.lastScrapeTimedOut = tier.lastScrapeTimedOut;
 //|             auto& buf = view.lastScrapeResult;
 let buf = &mut view.lastScrapeResult;
 //|             *fmt::format_to_n(buf, sizeof(buf) - 1, "{:s}", tier.last_scrape_str).out = '\0';
+// SAFETY: buf has room for the NUL, and tier is live, as upstream requires
 // [deviation: announcer.252]
 unsafe { *format_to_n(buf.as_mut_ptr(), buf.len().wrapping_sub(1), format_args!("{}", B(tier.last_scrape_str.as_slice()))).out = 0; }
 //|         }
@@ -3464,6 +3474,7 @@ view.lastAnnouncePeerCount = tier.lastAnnouncePeerCount as i32;
 //|             auto& buf = view.lastAnnounceResult;
 let buf = &mut view.lastAnnounceResult;
 //|             *fmt::format_to_n(buf, sizeof(buf) - 1, "{:s}", tier.last_announce_str).out = '\0';
+// SAFETY: buf has room for the NUL, and tier is live, as upstream requires
 // [deviation: announcer.253]
 unsafe { *format_to_n(buf.as_mut_ptr(), buf.len().wrapping_sub(1), format_args!("{}", B(tier.last_announce_str.as_slice()))).out = 0; }
 //|         }
@@ -3623,9 +3634,11 @@ let mut old_tier: *const tr_tier = std::ptr::null();
 let mut old_tracker: *const tr_tracker = std::ptr::null();
 //|                 if (older->findTracker(new_tracker.announce_url, &old_tier, &old_tracker))
 //|                 {
+// SAFETY: older is the live announcer of this torrent, as upstream requires
 if unsafe { (*older).findTracker(new_tier.trackers[ti].announce_url, &mut old_tier, &mut old_tracker) } {
 // SAFETY: findTracker set these to live objects of older, which lives until the end of this function
 let old_tier_ref: &tr_tier = unsafe { &*old_tier };
+// SAFETY: findTracker set old_tracker to a live tracker of older, as upstream requires
 let old_tracker_ref: &tr_tracker = unsafe { &*old_tracker };
 //|                     new_tracker.set_seeder_count(old_tracker->seeder_count());
 new_tier.trackers[ti].set_seeder_count(old_tracker_ref.seeder_count());

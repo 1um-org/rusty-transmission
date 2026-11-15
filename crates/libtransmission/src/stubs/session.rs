@@ -21,6 +21,9 @@ pub struct tr_session {
     // D-022 forward-stub member for peer-mgr.cc (wave 4, 4f)
     // [deviation: peer_mgr.654]
     pub top_bandwidth_: crate::bandwidth::tr_bandwidth,
+    // D-022 forward-stub members for announcer (wave 4, 4g); the W5 session translation replaces them.
+    // [deviation: announcer.501]
+    pub announcer_: Option<Box<dyn crate::announcer::tr_announcer>>,
     // [deviation: session.001]
     pub cache: Option<Box<crate::cache::Cache>>,
     // [deviation: session.002]
@@ -745,5 +748,21 @@ impl tr_session {
     }
     pub fn add_downloaded(&self, _n: u32) {
         unimplemented!("forward stub: tr_session::add_downloaded")
+    }
+}
+
+// D-022 forward-stub members for announcer (wave 4, 4g); the W5 session translation replaces them.
+// [deviation: announcer.501]
+impl tr_session {
+    pub fn defaultTrackers(&self) -> &crate::announce_list::tr_announce_list {
+        unimplemented!("forward stub: tr_session::defaultTrackers")
+    }
+
+    pub fn shouldScrapePausedTorrents(&self) -> bool {
+        unimplemented!("forward stub: tr_session::shouldScrapePausedTorrents")
+    }
+
+    pub fn set_global_address(&mut self, _addr: &crate::net::tr_address) -> bool {
+        unimplemented!("forward stub: tr_session::set_global_address")
     }
 }

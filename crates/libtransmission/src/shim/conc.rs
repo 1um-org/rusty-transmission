@@ -539,6 +539,11 @@ where
 }
 
 impl<T> AsyncFuture<T> {
+    /// True when the task has ended (`std::future::wait_for(0ms) == ready`).
+    pub fn is_ready(&self) -> bool {
+        self.handle.as_ref().is_some_and(|h| h.is_finished())
+    }
+
     /// Blocks until the task ends and returns its value; panics if the task panicked.
     pub fn get(mut self) -> T {
         self.handle

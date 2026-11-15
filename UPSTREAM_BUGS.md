@@ -679,9 +679,9 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 - translated-as: panics (`unwrap()` on `last()`/`first()`)
 - status: open
 
-## UB-announcer-001
+## UB-announcer-200
 - upstream: libtransmission/announcer.cc:1262
-- rust: crates/libtransmission/parts/announcer.cc.04.rs.part (anchor: `// [upstream-bug: UB-announcer-001]`, above `tr_logAddDebugTier!` in `on_scrape_error`)
+- rust: crates/libtransmission/parts/announcer.cc.04.rs.part (anchor: `// [upstream-bug: UB-announcer-200]`, above `tr_logAddDebugTier!` in `on_scrape_error`)
 - kind: logic
 - what: `on_scrape_error` formats `errmsg` in its debug log before the `errmsg != nullptr` check at line 1272 applies to the same pointer, so a null `errmsg` reaches the formatter.
 - why-bug: the null check shows the parameter may be null, but the log uses it first; no caller passes null today (both callers pass a literal or a non-empty `errmsg`), so the defect is latent.

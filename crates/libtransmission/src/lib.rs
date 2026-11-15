@@ -46,6 +46,21 @@ pub mod announce_list;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod announcer_common;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod announcer_udp;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod announcer;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod api_compat;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -478,8 +493,8 @@ pub mod macro_probe_a;
 #[macro_use]
 pub mod macro_probe_b;
 
-#[path = "stubs/announcer.rs"]
-pub mod announcer;
+#[path = "stubs/announcer_http.rs"]
+pub mod announcer_http;
 
 #[path = "stubs/rpcimpl.rs"]
 pub mod rpcimpl;
