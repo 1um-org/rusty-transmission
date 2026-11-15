@@ -795,3 +795,12 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 - why-bug: std::sort with a non-strict predicate has undefined behaviour for ties (it can read out of bounds in the introsort partition).
 - translated-as: rulebook `std::sort(b, e, cmp)` mapping (sort_unstable_by with the Less/Greater/Equal comparator built from the predicate), DEV show.183; for ties Rust may order differently or panic where upstream is UB
 - status: open
+
+## UB-remote-350
+- upstream: utils/remote.cc:2375, 2376, 2377, 2378, 2402, 2405 (curl_easy_setopt in tr_curl_easy_init: CURLOPT_POST `1`, CURLOPT_NETRC `CURL_NETRC_OPTIONAL`, CURLOPT_HTTPAUTH `CURLAUTH_ANY`, CURLOPT_VERBOSE `config.debug` (bool), CURLOPT_SSL_VERIFYHOST `0`, CURLOPT_SSL_VERIFYPEER `0`)
+- rust: crates/utils/src/remote.rs | anchors `// [upstream-bug: UB-remote-350]` above each affected curl_easy_setopt in tr_curl_easy_init
+- kind: ub-library
+- what: the variadic curl_easy_setopt is given int, bool or enum arguments where libcurl reads a `long` for these options.
+- why-bug: passing an int where the callee's va_arg reads long is undefined behaviour in C; on common ABIs the upper 32 bits are whatever the register holds (usually zero-extended, so it works in practice).
+- translated-as: each argument is passed as an i64 (`1i64`, `CURL_NETRC_OPTIONAL as i64`, `!0i64`, `cfg.debug as i64`, `0i64`), the width libcurl reads; the values are unchanged (DEV remote.361 for the unbound CURLAUTH_ANY).
+- status: open
