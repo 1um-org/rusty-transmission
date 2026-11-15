@@ -126,7 +126,9 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | COORD | reassemble src/tests/session_test.rs (484 `//|`, 909 rs; d2bffb8) and rpc_test.rs (941 `//|`, 1748 rs), line-check OK, `//|` counts checked, parts deleted | — | done | |
 | BF5i | build-fix per docs/phase2/w5-build/BF5i-brief.md | sonnet/low | done 56b63c0: CI PASSED, 667/0/11 (D-129 target 665 was an arithmetic slip: 30 run), pass-compare 490/491 (D-110), MISSING 0, stubs 0; test-side import fixes only; session_test.050 locator; tools/pass-compare nested-module fix; COORD devcheck 211/2 (torrents.001, session_id.005 withdrawn), no DEV id lost (84k) | BF5i.md |
 | (rs map) | rpc_test.rs at 56b63c0: up 470→879, end 1748; session_test.rs end 914 | | | |
-| R5i-1..3 | rpc_test.rs 1-878 / 879-1748 / session_test.rs whole + BF5i hunks (mod.rs, pass_compare.py, DEVIATIONS.md) | haiku/low | running | R5i-1..3.md |
+| R5i-1..3 | rpc_test.rs 1-878 / 879-1748 / session_test.rs whole + BF5i hunks (mod.rs, pass_compare.py, DEVIATIONS.md) | haiku/low | done: 6829b06 reject 0/8/0 (get_if__2 on non-const); 3c71fd5 reject 0/1/2 (macro concat in const); 4617ce4 reject 0/3/2 (use placement, hoisted unsafe) | R5i-1..3.md |
+| COORD | rulings D-130 | — | done 9276468 | |
+| RF5i-1 | D-130 (a)-(d) + C1 gap tag + full CI | haiku/low | running | RF5i-1-applied.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
