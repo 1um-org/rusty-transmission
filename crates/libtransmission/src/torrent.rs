@@ -6650,11 +6650,11 @@ impl tr_torrent {
 //| bool tr_torrent::set_announce_list(std::string_view announce_list_str)
 //| {
 impl tr_torrent {
-    pub fn set_announce_list(&mut self, announce_list_str: &[u8]) -> bool {
+    pub fn set_announce_list__2(&mut self, announce_list_str: &[u8]) -> bool {
 //|     auto ann = tr_announce_list{};
         let mut ann = tr_announce_list::new();
 //|     return ann.parse(announce_list_str) && set_announce_list(std::move(ann));
-        return ann.parse(announce_list_str) && self.set_announce_list__2(ann);
+        return ann.parse(announce_list_str) && self.set_announce_list(ann);
 //| }
     }
 }
@@ -6662,7 +6662,7 @@ impl tr_torrent {
 //| bool tr_torrent::set_announce_list(tr_announce_list announce_list)
 //| {
 impl tr_torrent {
-    pub fn set_announce_list__2(&mut self, announce_list: tr_announce_list) -> bool {
+    pub fn set_announce_list(&mut self, announce_list: tr_announce_list) -> bool {
 //|     auto const lock = unique_lock();
         // SAFETY: self is the live torrent; the guard is held for the function (D-081).
         let lock = unsafe { tr_torrent::unique_lock(self as *const tr_torrent) };
@@ -6851,7 +6851,7 @@ pub fn tr_torrentSetTrackerList(tor: *mut tr_torrent, text: *const c_char) -> bo
 //|
 //|     return text != nullptr && tor->set_announce_list(text);
     // SAFETY: tor is a live torrent (tr_isTorrent above); text, if non-null, is a NUL-terminated string
-    return !text.is_null() && unsafe { (*tor).set_announce_list(std::ffi::CStr::from_ptr(text).to_bytes()) };
+    return !text.is_null() && unsafe { (*tor).set_announce_list__2(std::ffi::CStr::from_ptr(text).to_bytes()) };
 //| }
 }
 //|
