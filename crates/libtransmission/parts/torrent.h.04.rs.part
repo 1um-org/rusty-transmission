@@ -1,0 +1,446 @@
+//|     void set_files_wanted(tr_file_index_t const* files, size_t n_files, bool wanted, bool is_bootstrapping)
+//|     {
+impl tr_torrent {
+    pub fn set_files_wanted__2(&mut self, files: *const tr_file_index_t, n_files: usize, wanted: bool, is_bootstrapping: bool) {
+//|         auto const lock = unique_lock();
+let lock = unsafe { tr_torrent::unique_lock(self as *const tr_torrent) };
+//|
+//|         files_wanted_.set(files, n_files, wanted);
+self.files_wanted_.set__2(files, n_files, wanted);
+//|         completion_.invalidate_size_when_done();
+self.completion_.invalidate_size_when_done();
+//|         files_wanted_changed_.emit(this, files, n_files, wanted);
+self.files_wanted_changed_.emit((self as *mut tr_torrent, files, n_files, wanted));
+//|
+//|         if (!is_bootstrapping)
+//|         {
+if !is_bootstrapping {
+//|             set_dirty();
+self.set_dirty(true);
+//|             recheck_completeness();
+self.recheck_completeness();
+//|         }
+}
+//|     }
+} }
+//|
+//|     void set_verify_state(VerifyState state);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] constexpr std::optional<float> verify_progress() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn verify_progress(&self) -> Option<f32> {
+//|         if (verify_state_ == VerifyState::Active)
+//|         {
+if matches!(self.verify_state_, tr_torrent__VerifyState::Active) {
+//|             return verify_progress_;
+return Some(self.verify_progress_);
+//|         }
+}
+//|
+//|         return {};
+return None;
+//|     }
+} }
+//|
+//|     // must be called after the torrent's announce list changes.
+//|     void on_announce_list_changed();
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] TR_CONSTEXPR20 tr_byte_span_t byte_span_for_file(tr_file_index_t file) const
+//|     {
+impl tr_torrent {
+    pub fn byte_span_for_file(&self, file: tr_file_index_t) -> tr_byte_span_t {
+//|         return fpm_.byte_span_for_file(file);
+return self.fpm_.byte_span_for_file(file);
+//|     }
+} }
+//|
+//|     bool use_metainfo_from_file(tr_torrent_metainfo const* metainfo, char const* filename, tr_error* error);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     // ---
+//|
+//|     void set_has_piece(tr_piece_index_t piece, bool has)
+//|     {
+impl tr_torrent {
+    pub fn set_has_piece(&mut self, piece: tr_piece_index_t, has: bool) {
+//|         completion_.set_has_piece(piece, has);
+self.completion_.set_has_piece(piece, has);
+//|     }
+} }
+//|
+//|     constexpr void bump_date_changed(time_t when)
+//|     {
+impl tr_torrent {
+    pub fn bump_date_changed(&mut self, when: i64) {
+//|         date_changed_ = std::max(date_changed_, when);
+self.date_changed_ = std::cmp::max(self.date_changed_, when);
+//|     }
+} }
+//|
+//|     void mark_changed();
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     constexpr void bump_date_edited(time_t when)
+//|     {
+impl tr_torrent {
+    pub fn bump_date_edited(&mut self, when: i64) {
+//|         date_edited_ = std::max(date_edited_, when);
+self.date_edited_ = std::cmp::max(self.date_edited_, when);
+//|     }
+} }
+//|
+//|     void mark_edited();
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     constexpr void set_dirty(bool dirty = true) noexcept
+//|     {
+impl tr_torrent {
+    pub fn set_dirty(&mut self, dirty: bool) {
+//|         is_dirty_ = dirty;
+self.is_dirty_ = dirty;
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto is_dirty() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn is_dirty(&self) -> bool {
+//|         return is_dirty_;
+return self.is_dirty_;
+//|     }
+} }
+//|
+//|     void init(tr_ctor const& ctor);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     void on_metainfo_updated();
+// [no-equivalent: declaration; definition in source section]
+//|     void on_metainfo_completed();
+// [no-equivalent: declaration; definition in source section]
+//|     void on_have_all_metainfo();
+// [no-equivalent: declaration; definition in source section]
+//|     void on_piece_completed(tr_piece_index_t piece);
+// [no-equivalent: declaration; definition in source section]
+//|     void on_piece_failed(tr_piece_index_t piece);
+// [no-equivalent: declaration; definition in source section]
+//|     void on_file_completed(tr_file_index_t file);
+// [no-equivalent: declaration; definition in source section]
+//|     void on_tracker_response(tr_tracker_event const* event);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     void create_empty_files() const;
+// [no-equivalent: declaration; definition in source section]
+//|     void recheck_completeness();
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] bool use_new_metainfo(tr_error* error);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     void update_file_path(tr_file_index_t file, std::optional<bool> has_file) const;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     void set_location_in_session_thread(std::string_view path, bool move_from_old_path, int volatile* setme_state);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     void rename_path_in_session_thread(
+//|         std::string_view oldpath,
+//|         std::string_view newname,
+//|         tr_torrent_rename_done_func const& callback,
+//|         void* callback_user_data);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     void start_in_session_thread();
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     void stop_now();
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] bool is_new_torrent_a_seed();
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     tr_stat stats_ = {};
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     Error error_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     VerifyDoneCallback verify_done_callback_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     // true iff the piece was verified more recently than any of the piece's
+//|     // files' mtimes (file_mtimes_). If checked_pieces_.test(piece) is false,
+//|     // it means that piece needs to be checked before its data is used.
+//|     tr_bitfield checked_pieces_ = tr_bitfield{ 0 };
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     labels_t labels_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     tr_torrent_metainfo metainfo_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     /* Used when the torrent has been created with a magnet link
+//|      * and we're in the process of downloading the metainfo from
+//|      * other peers */
+//|     std::unique_ptr<tr_metadata_download> metadata_download_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     tr_bandwidth bandwidth_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     tr_completion completion_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     tr_file_piece_map fpm_ = tr_file_piece_map{ metainfo_ };
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     // when Transmission thinks the torrent's files were last changed
+//|     std::vector<time_t> file_mtimes_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     tr_interned_string bandwidth_group_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     // Where the files are when the torrent is complete.
+//|     tr_interned_string download_dir_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     // Where the files are when the torrent is incomplete.
+//|     // a value of TR_KEY_NONE indicates the 'incomplete_dir' feature is unused
+//|     tr_interned_string incomplete_dir_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     // Where the files are now.
+//|     // Will equal either download_dir or incomplete_dir
+//|     tr_interned_string current_dir_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     tr_sha1_digest_t obfuscated_hash_ = {};
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     mutable SimpleSmoothedSpeed eta_speed_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     tr_files_wanted files_wanted_{ &fpm_ };
+// [no-equivalent: field; see struct tr_torrent below]
+//|     tr_file_priorities file_priorities_{ &fpm_ };
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     /* If the initiator of the connection receives a handshake in which the
+//|      * peer_id does not match the expected peerid, then the initiator is
+//|      * expected to drop the connection. Note that the initiator presumably
+//|      * received the peer information from the tracker, which includes the
+//|      * peer_id that was registered by the peer. The peer_id from the tracker
+//|      * and in the handshake are expected to match.
+//|      */
+//|     tr_peer_id_t peer_id_ = tr_peerIdInit();
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     time_t date_active_ = 0;
+// [no-equivalent: field; see struct tr_torrent below]
+//|     time_t date_added_ = 0;
+// [no-equivalent: field; see struct tr_torrent below]
+//|     time_t date_changed_ = 0;
+// [no-equivalent: field; see struct tr_torrent below]
+//|     time_t date_done_ = 0;
+// [no-equivalent: field; see struct tr_torrent below]
+//|     time_t date_edited_ = 0;
+// [no-equivalent: field; see struct tr_torrent below]
+//|     time_t date_started_ = 0;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     time_t seconds_downloading_before_current_start_ = 0;
+// [no-equivalent: field; see struct tr_torrent below]
+//|     time_t seconds_seeding_before_current_start_ = 0;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     float verify_progress_ = -1.0F;
+// [no-equivalent: field; see struct tr_torrent below]
+//|     float seed_ratio_ = 0.0F;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     tr_announce_key_t announce_key_ = tr_rand_obj<tr_announce_key_t>();
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     tr_torrent_id_t unique_id_ = 0;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     tr_ratiolimit seed_ratio_mode_ = TR_RATIOLIMIT_GLOBAL;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     tr_idlelimit idle_limit_mode_ = TR_IDLELIMIT_GLOBAL;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     VerifyState verify_state_ = VerifyState::None;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     tr_completeness completeness_ = TR_LEECH;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     uint16_t idle_limit_minutes_ = 0;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     uint16_t max_connected_peers_ = TrDefaultPeerLimitTorrent;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     bool is_deleting_ = false;
+// [no-equivalent: field; see struct tr_torrent below]
+//|     bool is_dirty_ = false;
+// [no-equivalent: field; see struct tr_torrent below]
+//|     bool is_queued_ = false;
+// [no-equivalent: field; see struct tr_torrent below]
+//|     bool is_running_ = false;
+// [no-equivalent: field; see struct tr_torrent below]
+//|     bool is_stopping_ = false;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     bool finished_seeding_by_idle_ = false;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     bool needs_completeness_check_ = true;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     bool sequential_download_ = false;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     tr_piece_index_t sequential_download_from_piece_ = 0;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     // start the torrent after all the startup scaffolding is done,
+//|     // e.g. fetching metadata from peers and/or verifying the torrent
+//|     bool start_when_stable_ = false;
+// [no-equivalent: field; see struct tr_torrent below]
+//| };
+#[repr(C)]
+pub struct tr_torrent {
+    pub done_: SimpleObservable<(*mut tr_torrent, bool)>,
+    pub got_bad_piece_: SimpleObservable<(*mut tr_torrent, tr_piece_index_t)>,
+    pub piece_completed_: SimpleObservable<(*mut tr_torrent, tr_piece_index_t)>,
+    pub doomed_: SimpleObservable<(*mut tr_torrent,)>,
+    pub got_metainfo_: SimpleObservable<(*mut tr_torrent,)>,
+    pub started_: SimpleObservable<(*mut tr_torrent,)>,
+    pub stopped_: SimpleObservable<(*mut tr_torrent,)>,
+    pub swarm_is_all_upload_only_: SimpleObservable<(*mut tr_torrent,)>,
+    pub files_wanted_changed_: SimpleObservable<(*mut tr_torrent, *const tr_file_index_t, tr_file_index_t, bool)>,
+    pub priority_changed_: SimpleObservable<(*mut tr_torrent, *const tr_file_index_t, tr_file_index_t, tr_priority_t)>,
+    pub sequential_download_changed_: SimpleObservable<(*mut tr_torrent, bool)>,
+    pub sequential_download_from_piece_changed_: SimpleObservable<(*mut tr_torrent, tr_piece_index_t)>,
+    pub bytes_corrupt_: tr_torrent__CumulativeCount,
+    pub bytes_downloaded_: tr_torrent__CumulativeCount,
+    pub bytes_uploaded_: tr_torrent__CumulativeCount,
+    pub session: *mut tr_session,
+    pub torrent_announcer: *mut tr_torrent_announcer,
+    pub swarm: *mut tr_swarm,
+    pub lpdAnnounceAt: i64,
+    pub stats_: tr_stat,
+    pub error_: tr_torrent__Error,
+    pub verify_done_callback_: tr_torrent__VerifyDoneCallback,
+    pub checked_pieces_: tr_bitfield,
+    pub labels_: tr_torrent__labels_t,
+    pub metainfo_: tr_torrent_metainfo,
+    pub metadata_download_: Option<Box<tr_metadata_download>>,
+    pub bandwidth_: tr_bandwidth,
+    pub completion_: tr_completion,
+    pub fpm_: tr_file_piece_map,
+    pub file_mtimes_: Vec<i64>,
+    pub bandwidth_group_: tr_interned_string,
+    pub download_dir_: tr_interned_string,
+    pub incomplete_dir_: tr_interned_string,
+    pub current_dir_: tr_interned_string,
+    pub obfuscated_hash_: tr_sha1_digest_t,
+    pub eta_speed_: std::cell::RefCell<tr_torrent__SimpleSmoothedSpeed>, // [deviation: torrent.150]
+    pub files_wanted_: tr_files_wanted,
+    pub file_priorities_: tr_file_priorities,
+    pub peer_id_: tr_peer_id_t,
+    pub date_active_: i64,
+    pub date_added_: i64,
+    pub date_changed_: i64,
+    pub date_done_: i64,
+    pub date_edited_: i64,
+    pub date_started_: i64,
+    pub seconds_downloading_before_current_start_: i64,
+    pub seconds_seeding_before_current_start_: i64,
+    pub verify_progress_: f32,
+    pub seed_ratio_: f32,
+    pub announce_key_: tr_announce_key_t,
+    pub unique_id_: tr_torrent_id_t,
+    pub seed_ratio_mode_: tr_ratiolimit,
+    pub idle_limit_mode_: tr_idlelimit,
+    pub verify_state_: tr_torrent__VerifyState,
+    pub completeness_: tr_completeness,
+    pub idle_limit_minutes_: u16,
+    pub max_connected_peers_: u16,
+    pub is_deleting_: bool,
+    pub is_dirty_: bool,
+    pub is_queued_: bool,
+    pub is_running_: bool,
+    pub is_stopping_: bool,
+    pub finished_seeding_by_idle_: bool,
+    pub needs_completeness_check_: bool,
+    pub sequential_download_: bool,
+    pub sequential_download_from_piece_: tr_piece_index_t,
+    pub start_when_stable_: bool,
+}
+//|
+//| // ---
+//|
+//| constexpr bool tr_isTorrent(tr_torrent const* tor)
+pub fn tr_isTorrent(tor: *const tr_torrent) -> bool {
+//| {
+//|     return tor != nullptr && tor->session != nullptr;
+// SAFETY: `tor` is checked for null first; a non-null torrent pointer is live for the call (upstream's contract).
+return !tor.is_null() && unsafe { !(*tor).session.is_null() };
+//| }
+}
+//|
+//| #define tr_logAddCriticalTor(tor, msg) tr_logAddCritical(msg, (tor)->name())
+// [deviation: torrent.151] `tor` is the torrent place (`$tor`), so `->` becomes `.`.
+#[macro_export]
+macro_rules! tr_logAddCriticalTor {
+    ($tor:expr, $msg:expr) => {
+        tr_logAddCritical!($msg, ($tor).name())
+    };
+}
+//| #define tr_logAddErrorTor(tor, msg) tr_logAddError(msg, (tor)->name())
+// [deviation: torrent.151] `tor` is the torrent place (`$tor`), so `->` becomes `.`.
+#[macro_export]
+macro_rules! tr_logAddErrorTor {
+    ($tor:expr, $msg:expr) => {
+        tr_logAddError!($msg, ($tor).name())
+    };
+}
+//| #define tr_logAddWarnTor(tor, msg) tr_logAddWarn(msg, (tor)->name())
+// [deviation: torrent.151] `tor` is the torrent place (`$tor`), so `->` becomes `.`.
+#[macro_export]
+macro_rules! tr_logAddWarnTor {
+    ($tor:expr, $msg:expr) => {
+        tr_logAddWarn!($msg, ($tor).name())
+    };
+}
+//| #define tr_logAddInfoTor(tor, msg) tr_logAddInfo(msg, (tor)->name())
+// [deviation: torrent.151] `tor` is the torrent place (`$tor`), so `->` becomes `.`.
+#[macro_export]
+macro_rules! tr_logAddInfoTor {
+    ($tor:expr, $msg:expr) => {
+        tr_logAddInfo!($msg, ($tor).name())
+    };
+}
+//| #define tr_logAddDebugTor(tor, msg) tr_logAddDebug(msg, (tor)->name())
+// [deviation: torrent.151] `tor` is the torrent place (`$tor`), so `->` becomes `.`.
+#[macro_export]
+macro_rules! tr_logAddDebugTor {
+    ($tor:expr, $msg:expr) => {
+        tr_logAddDebug!($msg, ($tor).name())
+    };
+}
+//| #define tr_logAddTraceTor(tor, msg) tr_logAddTrace(msg, (tor)->name())
+// [deviation: torrent.151] `tor` is the torrent place (`$tor`), so `->` becomes `.`.
+#[macro_export]
+macro_rules! tr_logAddTraceTor {
+    ($tor:expr, $msg:expr) => {
+        tr_logAddTrace!($msg, ($tor).name())
+    };
+}
