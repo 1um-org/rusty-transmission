@@ -60,7 +60,7 @@ fn set_system_error(error: &mut tr_error, code: i32, message: &[u8]) {
 //| static void handle_signals(evutil_socket_t fd, short /*what*/, void* arg)
 //| {
 // SAFETY: libevent passes fd and arg as given to event_new() in setup_signals, and arg is the live tr_daemon that outlives the event.
-unsafe extern "C" fn handle_signals(fd: evutil_socket_t, _what: c_short, arg: *mut c_void) {
+unsafe extern "C" fn handle_signals(fd: shim::sys::evutil_socket_t, _what: c_short, arg: *mut c_void) {
 //|     struct signalfd_siginfo fdsi;
     // SAFETY: signalfd_siginfo is a plain C struct for which the all-zero bit pattern is a valid value.
     let mut fdsi: libc::signalfd_siginfo = unsafe { std::mem::zeroed() };

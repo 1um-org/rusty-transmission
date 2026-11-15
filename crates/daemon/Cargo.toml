@@ -11,3 +11,12 @@ name = "daemon"
 
 [dependencies]
 libtransmission = { path = "../libtransmission" }
+libc = "0.2"
+tr-libevent-sys = { path = "../tr-libevent-sys" }
+
+[[bin]]
+name = "transmission-daemon"
+path = "src/bin/transmission-daemon.rs"
+
+[lints.cargo]
+unused_dependencies = "allow"

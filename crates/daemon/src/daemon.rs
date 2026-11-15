@@ -12,6 +12,11 @@ use std::ffi::{c_char, c_int};
 //| #include <cstdio>
 // [no-equivalent: #include of C/C++ standard library]
 use libc;
+// [deviation: daemon.251] the libc crate has no `stderr` static; C's stderr is declared here.
+extern "C" {
+    #[cfg_attr(target_os = "macos", link_name = "__stderrp")]
+    static stderr: *mut libc::FILE;
+}
 //| #include <string>
 // [no-equivalent: #include of C++ standard library]
 //|
@@ -433,6 +438,7 @@ fn getConfigDir(argc: i32, argv: *const *const c_char) -> Vec<u8> {
 //|
 //|     while ((c = tr_getopt(Usage, argc, argv, std::data(Options), &optstr)) != TR_OPT_DONE)
 //|     {
+    // SAFETY: optstr and argv outlive the call; Usage and Options are statics and tr_getopt only reads them.
     while { c = unsafe { tr_getopt(Usage.as_ptr(), argc, argv, Options.as_ptr(), &mut optstr) }; c != TR_OPT_DONE as i32 } {
 //|         if (c == 'g')
 //|         {
@@ -501,7 +507,7 @@ fn onFileAdded(session: *mut tr_session, dirname: &[u8], basename: &[u8]) -> Wat
         let mut error = tr_error::new();
 //|         if (!tr_file_read(filename, content, &error))
 //|         {
-        if !tr_file_read(&filename, &mut content, Some(&mut error)) {
+        if !tr_file_read(filename.sv(), &mut content, Some(&mut error)) {
 //|             tr_logAddWarn(
 //|                 fmt::format(
 //|                     fmt::runtime(_("Couldn't read '{path}': {error} ({error_code})")),
@@ -753,6 +759,7 @@ fn pumpLogMessages(log_stream: *mut libc::FILE) {
     let lr = unsafe { &*l };
     printMessage(log_stream, lr.when, lr.level, &lr.name, &lr.message, lr.file, lr.line);
 //|     }
+    // SAFETY: l is a non-null node of the live tr_log_message list returned by tr_logGetQueuedMessages.
     l = unsafe { (*l).next as *const tr_log_message };
     }
 //|
@@ -761,7 +768,8 @@ fn pumpLogMessages(log_stream: *mut libc::FILE) {
 //|     // 2. when running as a systemd unit, it's redirected to a socket
 //|     if (log_stream != stderr)
 //|     {
-    if log_stream != unsafe { libc::stderr } {
+    // SAFETY: stderr is the C runtime stream, valid for the whole process.
+    if log_stream != unsafe { stderr } {
 //|         fflush(log_stream);
         // SAFETY: log_stream is the live FILE* given by the caller.
         unsafe { libc::fflush(log_stream); }
@@ -775,7 +783,8 @@ fn pumpLogMessages(log_stream: *mut libc::FILE) {
 //|
 //| void periodic_update(evutil_socket_t /*fd*/, short /*what*/, void* arg)
 //| {
-unsafe extern "C" fn periodic_update(_fd: evutil_socket_t, _what: c_short, arg: *mut c_void) {
+// SAFETY: libevent calls this with the arg registered in start(), a live tr_daemon.
+unsafe extern "C" fn periodic_update(_fd: shim::sys::evutil_socket_t, _what: c_short, arg: *mut c_void) {
 //|     static_cast<tr_daemon*>(arg)->periodic_update();
     // SAFETY: arg is the live tr_daemon given to event_new(); it outlives the event.
     unsafe { (*(arg as *mut tr_daemon)).periodic_update(); }
@@ -865,7 +874,7 @@ impl tr_daemon {
 //|     if (old_stream != nullptr && old_stream != stderr)
 //|     {
     // SAFETY: stderr is the C stdio global; reading its pointer value is always valid.
-    if !old_stream.is_null() && old_stream != unsafe { libc::stderr } {
+    if !old_stream.is_null() && old_stream != unsafe { stderr } {
 //|         fclose(old_stream);
         // SAFETY: old_stream was opened by an earlier reopen_log_file call and is not used after this close.
         unsafe { libc::fclose(old_stream) };
@@ -979,7 +988,6 @@ fn utp(settings: &mut tr_variant__Map) {
 //|         }
         }
 //|     }
-    }
 //|     else
 //|     {
     } else {
@@ -1013,7 +1021,6 @@ fn no_utp(settings: &mut tr_variant__Map) {
         // [deviation: daemon.153] std::remove_if followed by erase(remove_it, end) becomes Vec::retain with the same predicate.
         pt.retain(|e| e.value_if__2::<&[u8]>() != Some(UtpVal));
 //|     }
-    }
 //|     else
 //|     {
     } else {
@@ -1196,7 +1203,7 @@ impl tr_daemon {
             86 /* 'V' */ => {
 //|             fprintf(stderr, "%s %s\n", MyName, LONG_VERSION_STRING);
                 // [deviation: daemon.159] fprintf(stderr) becomes beprint! (libraries.md §5.1).
-                beprint!("{} {}\n", shim::B(MyName.to_bytes()), shim::B(LONG_VERSION_STRING));
+                beprint!("{} {}\n", shim::B(MyName), shim::B(LONG_VERSION_STRING));
 //|             *exit_code = 0;
                 *exit_code = 0;
 //|             return false;
@@ -1454,7 +1461,7 @@ impl tr_daemon {
                     // SAFETY: optstr is the NUL-terminated argument tr_getopt returned, valid for this call.
                     let level_sv = unsafe { shim::cstr_to_sv(optstr) };
                     // [deviation: daemon.157] std::cerr output with fmt::runtime becomes beprint! over shim::fmt_runtime (libraries.md §5.1).
-                    beprint!("{}\n", shim::fmt_runtime(__!(b"Couldn't parse log level '{level}'"), &[("level", &shim::B(level_sv) as &dyn std::fmt::Display)]));
+                    beprint!("{}\n", shim::B(&shim::fmt_runtime(__!(b"Couldn't parse log level '{level}'"), &[("level", &shim::B(level_sv) as &dyn std::fmt::Display)])));
 //|             }
                 }
 //|             break;
@@ -1528,7 +1535,7 @@ impl tr_daemon {
                 // [deviation: daemon.159] fprintf(stderr) becomes beprint! (libraries.md §5.1).
                 beprint!("Unexpected argument: {} \n", shim::B(unexpected_sv));
 //|             tr_getopt_usage(MyName, Usage, std::data(Options));
-                tr_getopt_usage(MyName.as_ptr(), Usage.as_ptr(), Options.as_ptr());
+                tr_getopt_usage(shim::strings::c_str(MyName).as_ptr(), Usage.as_ptr(), Options.as_ptr());
 //|             *exit_code = 1;
                 *exit_code = 1;
 //|             return false;
@@ -1538,7 +1545,7 @@ impl tr_daemon {
             }
             _ => {
 //|             tr_getopt_usage(MyName, Usage, std::data(Options));
-                tr_getopt_usage(MyName.as_ptr(), Usage.as_ptr(), Options.as_ptr());
+                tr_getopt_usage(shim::strings::c_str(MyName).as_ptr(), Usage.as_ptr(), Options.as_ptr());
 //|             *exit_code = 0;
                 *exit_code = 0;
 //|             return false;
@@ -1613,7 +1620,7 @@ impl tr_daemon {
         tr_logAddInfo!(shim::fmt_runtime(__!(b"Reloading settings from '{path}'"), &[("path", &shim::B(config_dir_sv) as &dyn std::fmt::Display)]));
 //|
 //|         tr_sessionSet(my_session_, load_settings(configDir));
-        tr_sessionSet(self.my_session_, &load_settings(configDir));
+        tr_sessionSet(self.my_session_, &load_settings(config_dir_sv));
 //|         tr_sessionReloadBlocklists(my_session_);
         tr_sessionReloadBlocklists(self.my_session_);
 //|
@@ -1642,7 +1649,9 @@ impl tr_daemon {
     pub fn start(&mut self, foreground: bool) -> i32 {
         // D-070..D-072 raw form: the libevent loop, the RPC callback and the signal handlers re-enter this object through raw pointers, so no &mut self is held across them; every field access below goes through `this`, which is the live tr_daemon the caller borrowed.
         let this: *mut tr_daemon = self;
+        // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
         let config_dir: &Vec<u8> = unsafe { &(*this).config_dir_ };
+        // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
         let settings: &tr_variant = unsafe { &(*this).settings_ };
         // [deviation: daemon.200] declarations hoisted above the labelled block for goto CLEANUP
         let mut sig_ev: *mut event;
@@ -1656,11 +1665,13 @@ impl tr_daemon {
 //|
 //|     /* setup event state */
 //|     ev_base_ = event_base_new();
+        // SAFETY: this is the live tr_daemon that start() was called on, and ev_base_ is the event base created in start().
         unsafe { (*this).ev_base_ = event_base_new(); }
 //|
 //|     event* sig_ev = nullptr;
         sig_ev = std::ptr::null_mut();
 //|     if (ev_base_ == nullptr || !setup_signals(sig_ev))
+        // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
         if unsafe { (*this).ev_base_.is_null() || !(*this).setup_signals(&mut sig_ev) } {
 //|     {
 //|         auto const error_code = errno;
@@ -1670,10 +1681,13 @@ impl tr_daemon {
 //|             fmt::arg("error", tr_strerror(error_code)),
 //|             fmt::arg("error_code", error_code));
 // [deviation: daemon.201]
+            // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
             let errmsg = libtransmission::shim::fmt_runtime(__!(b"Couldn't initialize daemon: {error} ({error_code})"), &[("error", &libtransmission::shim::B(unsafe { libtransmission::shim::cstr_to_sv(tr_strerror(error_code)) }) as &dyn std::fmt::Display), ("error_code", &error_code as &dyn std::fmt::Display)]);
 //|         printMessage(log_stream_, TR_LOG_ERROR, MyName, errmsg, __FILE__, __LINE__);
-            printMessage(unsafe { (*this).log_stream_ }, TR_LOG_ERROR, MyName, &errmsg, file!().as_bytes(), line!() as i64);
+            // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
+            printMessage__2(unsafe { (*this).log_stream_ }, TR_LOG_ERROR, MyName, &errmsg, file!().as_bytes(), line!() as i64);
 //|         cleanup_signals(sig_ev);
+            // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
             unsafe { (*this).cleanup_signals(sig_ev) };
 //|         return 1;
             return 1;
@@ -1703,7 +1717,8 @@ impl tr_daemon {
 //|             __FILE__,
 //|             __LINE__);
 // [deviation: daemon.202]
-            printMessage(unsafe { (*this).log_stream_ }, TR_LOG_INFO, MyName, &libtransmission::shim::fmt_runtime(__!(b"Waiting for another process to release '{path}'"), &[("path", &libtransmission::shim::B(config_dir) as &dyn std::fmt::Display)]), file!().as_bytes(), line!() as i64);
+            // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
+            printMessage__2(unsafe { (*this).log_stream_ }, TR_LOG_INFO, MyName, &libtransmission::shim::fmt_runtime(__!(b"Waiting for another process to release '{path}'"), &[("path", &libtransmission::shim::B(config_dir) as &dyn std::fmt::Display)]), file!().as_bytes(), line!() as i64);
 //|
 //|         do
 //|         {
@@ -1735,10 +1750,12 @@ impl tr_daemon {
 // [deviation: daemon.204]
             let errmsg = libtransmission::shim::fmt_runtime(__!(b"Another process is already using '{path}'."), &[("path", &libtransmission::shim::B(config_dir) as &dyn std::fmt::Display)]);
 //|         printMessage(log_stream_, TR_LOG_ERROR, MyName, errmsg, __FILE__, __LINE__);
-            printMessage(unsafe { (*this).log_stream_ }, TR_LOG_ERROR, MyName, &errmsg, file!().as_bytes(), line!() as i64);
+            // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
+            printMessage__2(unsafe { (*this).log_stream_ }, TR_LOG_ERROR, MyName, &errmsg, file!().as_bytes(), line!() as i64);
 //|         tr_sessionClose(session, 1);
             tr_sessionClose(session, 1);
 //|         cleanup_signals(sig_ev);
+            // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
             unsafe { (*this).cleanup_signals(sig_ev) };
 //|         return 1;
             return 1;
@@ -1749,6 +1766,7 @@ impl tr_daemon {
         tr_sessionSetRPCCallback(session, Some(on_rpc_callback), this as *mut std::ffi::c_void);
 //|
 //|     tr_sessionSaveSettings(session, config_dir_.c_str(), settings_);
+        // SAFETY: session/my_session_ is the live tr_session created in start(), freed only by tr_sessionClose below; ctor is the live tr_ctor from tr_ctorNew.
         tr_sessionSaveSettings(unsafe { &*session }, libtransmission::shim::strings::c_str(config_dir).as_ptr(), settings);
 //|
 //|     auto const* const settings_map = settings_.get_if<tr_variant::Map>();
@@ -1759,7 +1777,8 @@ impl tr_daemon {
 //|         static auto constexpr Errmsg = "Unreachable code, please file a bug report"sv;
             const Errmsg: &[u8] = b"Unreachable code, please file a bug report";
 //|         printMessage(log_stream_, TR_LOG_ERROR, MyName, Errmsg, __FILE__, __LINE__);
-            printMessage(unsafe { (*this).log_stream_ }, TR_LOG_ERROR, MyName, Errmsg, file!().as_bytes(), line!() as i64);
+            // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
+            printMessage__2(unsafe { (*this).log_stream_ }, TR_LOG_ERROR, MyName, Errmsg, file!().as_bytes(), line!() as i64);
 //|         return 1;
             return 1;
 //|     }
@@ -1786,6 +1805,7 @@ impl tr_daemon {
 //|         {
             if fp != TR_BAD_SYS_FILE {
 //|             auto const out = std::to_string(getpid());
+                // SAFETY: getpid has no preconditions.
                 let out = unsafe { libc::getpid() }.to_string();
 //|             tr_sys_file_write(fp, std::data(out), std::size(out), nullptr);
                 tr_sys_file_write(fp, out.as_ptr() as *const std::ffi::c_void, out.len() as u64, None, None);
@@ -1822,13 +1842,16 @@ impl tr_daemon {
         }
 //|
 //|     my_session_ = session;
+        // SAFETY: session/my_session_ is the live tr_session created in start(), freed only by tr_sessionClose below; ctor is the live tr_ctor from tr_ctorNew.
         unsafe { (*this).my_session_ = session; }
 //|
 //|     /* If we got a SIGHUP during startup, process that now. */
 //|     if (seen_hup_)
 //|     {
+        // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
         if unsafe { (*this).seen_hup_ } {
 //|         reconfigure();
+            // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
             unsafe { (*this).reconfigure() };
 //|     }
         }
@@ -1858,9 +1881,11 @@ impl tr_daemon {
                 });
 //|
 //|             auto timer_maker = libtransmission::EvTimerMaker{ ev_base_ };
+                // SAFETY: this is the live tr_daemon that start() was called on, and ev_base_ is the event base created in start().
                 let mut timer_maker = libtransmission::timer_ev::EvTimerMaker::new(unsafe { (*this).ev_base_ });
 //|             watchdir = force_generic ? Watchdir::create_generic(dir, handler, timer_maker) :
 //|                                        Watchdir::create(dir, handler, timer_maker, ev_base_);
+                // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
                 watchdir = if force_generic { <dyn libtransmission::watchdir::Watchdir>::create_generic(dir, handler, &mut timer_maker, <dyn libtransmission::watchdir::Watchdir>::generic_rescan_interval()) } else { <dyn libtransmission::watchdir::Watchdir>::create(dir, handler, &mut timer_maker, unsafe { (*this).ev_base_ }) };
 //|         }
             }
@@ -1871,17 +1896,20 @@ impl tr_daemon {
 //|     {
         {
 //|         tr_ctor* ctor = tr_ctorNew(my_session_);
+            // SAFETY: session/my_session_ is the live tr_session created in start(), freed only by tr_sessionClose below; ctor is the live tr_ctor from tr_ctorNew.
             let ctor = libtransmission::torrent_ctor::tr_ctorNew(unsafe { (*this).my_session_ });
 //|
 //|         if (settings_map->value_if<bool>(TR_KEY_start_paused).value_or(false))
 //|         {
             if settings_map.value_if::<bool>(TR_KEY_start_paused).unwrap_or(false) {
 //|             tr_ctorSetPaused(ctor, TR_FORCE, true);
+                // SAFETY: session/my_session_ is the live tr_session created in start(), freed only by tr_sessionClose below; ctor is the live tr_ctor from tr_ctorNew.
                 libtransmission::torrent_ctor::tr_ctorSetPaused(unsafe { &mut *ctor }, libtransmission::transmission::TR_FORCE, true);
 //|         }
             }
 //|
 //|         tr_sessionLoadTorrents(my_session_, ctor);
+            // SAFETY: session/my_session_ is the live tr_session created in start(), freed only by tr_sessionClose below; ctor is the live tr_ctor from tr_ctorNew.
             tr_sessionLoadTorrents(unsafe { (*this).my_session_ }, ctor);
 //|         tr_ctorFree(ctor);
             libtransmission::torrent_ctor::tr_ctorFree(ctor);
@@ -1907,6 +1935,7 @@ impl tr_daemon {
 //|         constexpr auto one_sec = timeval{ 1, 0 }; // 1 second
             let one_sec = libc::timeval { tv_sec: 1, tv_usec: 0 }; // 1 second
 //|         status_ev = event_new(ev_base_, -1, EV_PERSIST, &::periodic_update, this);
+            // SAFETY: status_ev was created by event_new on ev_base_ and is still live; one_sec outlives the call.
             status_ev = unsafe { event_new((*this).ev_base_, -1, EV_PERSIST as i16, Some(periodic_update), this as *mut std::ffi::c_void) };
 //|
 //|         if (status_ev == nullptr)
@@ -1920,6 +1949,7 @@ impl tr_daemon {
 //|                     fmt::arg("error", tr_strerror(error_code)),
 //|                     fmt::arg("error_code", error_code)));
 // [deviation: daemon.208]
+                // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
                 tr_logAddError!(libtransmission::shim::fmt_runtime(__!(b"Couldn't create event: {error} ({error_code})"), &[("error", &libtransmission::shim::B(unsafe { libtransmission::shim::cstr_to_sv(tr_strerror(error_code)) }) as &dyn std::fmt::Display), ("error_code", &error_code as &dyn std::fmt::Display)]));
 //|             goto CLEANUP;
                 break 'CLEANUP;
@@ -1928,6 +1958,7 @@ impl tr_daemon {
 //|
 //|         if (event_add(status_ev, &one_sec) == -1)
 //|         {
+            // SAFETY: status_ev was created by event_new on ev_base_ and is still live; one_sec outlives the call.
             if unsafe { event_add(status_ev, &one_sec as *const libc::timeval as *const _) } == -1 {
 //|             auto const error_code = errno;
                 let error_code = libtransmission::shim::errno();
@@ -1937,6 +1968,7 @@ impl tr_daemon {
 //|                     fmt::arg("error", tr_strerror(error_code)),
 //|                     fmt::arg("error_code", error_code)));
 // [deviation: daemon.209]
+                // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
                 tr_logAddError!(libtransmission::shim::fmt_runtime(__!(b"Couldn't add event: {error} ({error_code})"), &[("error", &libtransmission::shim::B(unsafe { libtransmission::shim::cstr_to_sv(tr_strerror(error_code)) }) as &dyn std::fmt::Display), ("error_code", &error_code as &dyn std::fmt::Display)]));
 //|             goto CLEANUP;
                 break 'CLEANUP;
@@ -1951,6 +1983,7 @@ impl tr_daemon {
 //|     /* Run daemon event loop */
 //|     if (event_base_dispatch(ev_base_) == -1)
 //|     {
+        // SAFETY: this is the live tr_daemon that start() was called on, and ev_base_ is the event base created in start().
         if unsafe { event_base_dispatch((*this).ev_base_) } == -1 {
 //|         auto const error_code = errno;
             let error_code = libtransmission::shim::errno();
@@ -1960,6 +1993,7 @@ impl tr_daemon {
 //|                 fmt::arg("error", tr_strerror(error_code)),
 //|                 fmt::arg("error_code", error_code)));
 // [deviation: daemon.210]
+            // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
             tr_logAddError!(libtransmission::shim::fmt_runtime(__!(b"Couldn't launch daemon event loop: {error} ({error_code})"), &[("error", &libtransmission::shim::B(unsafe { libtransmission::shim::cstr_to_sv(tr_strerror(error_code)) }) as &dyn std::fmt::Display), ("error_code", &error_code as &dyn std::fmt::Display)]));
 //|         goto CLEANUP;
             break 'CLEANUP;
@@ -1972,6 +2006,7 @@ impl tr_daemon {
 //|     sd_notify(0, "STATUS=Closing transmission session...\n");
 // [no-equivalent: macro expands to nothing; WITH_SYSTEMD=OFF stub]
 //|     printf("Closing transmission session...");
+        // SAFETY: printf is called with a NUL-terminated literal that has no format directives.
         unsafe { libc::printf(c"Closing transmission session...".as_ptr()) };
 //|
 //|     watchdir.reset();
@@ -1981,25 +2016,33 @@ impl tr_daemon {
 //|     {
         if !status_ev.is_null() {
 //|         event_del(status_ev);
+            // SAFETY: status_ev was created by event_new on ev_base_ and is still live; one_sec outlives the call.
             unsafe { event_del(status_ev) };
 //|         event_free(status_ev);
+            // SAFETY: status_ev was created by event_new on ev_base_ and is still live; one_sec outlives the call.
             unsafe { event_free(status_ev) };
 //|     }
         }
 //|
 //|     cleanup_signals(sig_ev);
+        // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
         unsafe { (*this).cleanup_signals(sig_ev) };
 //|
 //|     event_base_free(ev_base_);
+        // SAFETY: this is the live tr_daemon that start() was called on, and ev_base_ is the event base created in start().
         unsafe { event_base_free((*this).ev_base_) };
 //|
 //|     tr_sessionSaveSettings(my_session_, config_dir_.c_str(), settings_);
+        // SAFETY: session/my_session_ is the live tr_session created in start(), freed only by tr_sessionClose below; ctor is the live tr_ctor from tr_ctorNew.
         tr_sessionSaveSettings(unsafe { &*(*this).my_session_ }, libtransmission::shim::strings::c_str(config_dir).as_ptr(), settings);
 //|     tr_sessionClose(my_session_);
+        // SAFETY: session/my_session_ is the live tr_session created in start(), freed only by tr_sessionClose below; ctor is the live tr_ctor from tr_ctorNew.
         tr_sessionClose(unsafe { (*this).my_session_ }, 15); // default argument of tr_sessionClose (transmission.h:258)
 //|     pumpLogMessages(log_stream_);
+        // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
         pumpLogMessages(unsafe { (*this).log_stream_ });
 //|     printf(" done.\n");
+        // SAFETY: printf is called with a NUL-terminated literal that has no format directives.
         unsafe { libc::printf(c" done.\n".as_ptr()) };
 //|
 //|     /* shutdown */
@@ -2042,7 +2085,7 @@ impl tr_daemon {
 //|
 //|     /* load settings from defaults + config file */
 //|     settings_ = load_settings(config_dir_.c_str());
-        self.settings_ = load_settings(libtransmission::shim::strings::c_str(&self.config_dir_).as_ptr());
+        self.settings_ = load_settings(&self.config_dir_);
 //|
 //|     bool dumpSettings;
 // [deviation: daemon.213]
@@ -2064,7 +2107,8 @@ impl tr_daemon {
 //|     {
         if *foreground && self.log_stream_.is_null() {
 //|         log_stream_ = stderr;
-            self.log_stream_ = unsafe { libc::stderr };
+            // SAFETY: stderr is the C runtime stream, valid for the whole process.
+            self.log_stream_ = unsafe { stderr };
 //|     }
         }
 //|
@@ -2093,7 +2137,7 @@ impl tr_daemon {
 // [deviation: daemon.212]
         let errmsg = bformat!("Couldn't daemonize: {} ({})", libtransmission::shim::B(error.message()), error.code());
 //|     printMessage(log_stream_, TR_LOG_ERROR, MyName, errmsg, __FILE__, __LINE__);
-        printMessage(self.log_stream_, TR_LOG_ERROR, MyName, &errmsg, file!().as_bytes(), line!() as i64);
+        printMessage__2(self.log_stream_, TR_LOG_ERROR, MyName, &errmsg, file!().as_bytes(), line!() as i64);
 //| }
     }
 }

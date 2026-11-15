@@ -86,7 +86,9 @@ dependencies = [
 name = "daemon"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "libtransmission",
+ "tr-libevent-sys",
 ]
 
 [[package]]
