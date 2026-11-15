@@ -114,10 +114,13 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | T4g-1 | announcer_common.rs whole + part announcer.h.01 | haiku/low | done 907ef6a: 1 gap; BF: TR_ANN_* u8, AddBytes i32 (peer_mgr callers), dns_lookup body in udp cc.03 (236k) | |
 | T4g-7 | part announcer_udp.cc.01 (udp:1-361) | haiku/low | done eea5f83: 0 gaps, DEV udp.001; BF: StackBuffer Clone, response Default/Clone, compare_failed (269k) | |
 | T4g-2 | part announcer.cc.01 (cc:1-363) | haiku/low | done 15e8f69: 1 gap, DEV 050-053 (313k) | |
-| T4g-3 | part announcer.cc.02 (cc:364-775) | haiku/low | in flight | |
-| T4g-8 | part announcer_udp.cc.02 (udp:362-673) | haiku/low | in flight | |
-| T4g-4 | part announcer.cc.03 (cc:776-1170) | haiku/low | in flight | |
-| T4g-5, 6, 9 | per D-100 | haiku/low | queued | brief docs/phase2/w4-notes/T4g-common.md |
+| T4g-3 | part announcer.cc.02 (cc:364-775) | haiku/low | done 37255cc: 0 gaps, DEV 100-103 (277k) | |
+| T4g-8 | part announcer_udp.cc.02 (udp:362-673) | haiku/low | done 4b5948a: 0 gaps, DEV udp.050-051; BF: AsyncFuture::wait_for (271k) | |
+| T4g-4 | part announcer.cc.03 (cc:776-1170) | haiku/low | done 7486cf3: 0 gaps, DEV 150-158 (240k) | |
+| T4g-9 | part announcer_udp.cc.03 (udp:674-912) | haiku/low | done 6a22cfc: 0 gaps, DEV udp.100 (187k) | |
+| COORD | reassemble src/announcer_udp.rs (line-check OK), parts deleted | — | done 3565a12 | |
+| T4g-5 | part announcer.cc.04 (cc:1171-1484) | haiku/low | done cee3c8a: 0 gaps, DEV 200-203, UB-announcer-001 (id outside range: BF/R renumber) (277k) | |
+| T4g-6 | part announcer.cc.05 (cc:1485-1834) | haiku/low | in flight | brief docs/phase2/w4-notes/T4g-common.md |
 
 ## Status for the successor COORD
 COORD2 handover: 4a-4e closed; read D-073..D-094 first. Counts at 4e end: CI PASSED, cargo test 511/0/9, pass-compare 334/334/0/0 (+7 extra), unsafe 1923/SAFETY 1919/MISSING 0, stubs 5 files/311 items. Evidence logs: ci-logs/*-p2w4-4e-final*. Nothing in flight except the hung container (see blocker); tree clean. Resume at **4f**. COORD3 (2026-11-14): 4f plan D-095, batch 1 T4f-1/2/3 started.
