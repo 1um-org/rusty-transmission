@@ -1,0 +1,291 @@
+//| // A client that applied a legacy-length list by position saved the result back
+//| // at full length, so the last pathname went to two files. Its length says
+//| // nothing; the duplicate is what gives it away. None of the list is applied,
+//| // not even the entries ahead of the duplicate: whatever produced one wrong
+//| // pathname leaves no reason to trust the others.
+//| TEST_F(ResumeTest, savedFilenamesFullLengthListWithDuplicate)
+//| {
+TEST_F!(ResumeTest, savedFilenamesFullLengthListWithDuplicate, |this| {
+//|     auto const file_sizes = std::vector<uint64_t>{ 1U, 0U, 1U, 1U };
+    let file_sizes: Vec<u64> = vec![1, 0, 1, 1];
+//|     auto const saved = std::vector<std::string>{ "root/renamed", "root/f2", "root/f3", "root/f3" };
+    let saved: Vec<Vec<u8>> = vec![b"root/renamed".to_vec(), b"root/f2".to_vec(), b"root/f3".to_vec(), b"root/f3".to_vec()];
+//|
+//|     expectSubpaths(torrentInit(file_sizes, savedFilenames(saved)), canonicalSubpaths(std::size(file_sizes)));
+    // SAFETY: torrentInit() returns the torrent it just added, which the session keeps alive until the test ends.
+    ResumeTest::expectSubpaths(unsafe { &*this.torrentInit(&file_sizes, savedFilenames(&saved)) }, &canonicalSubpaths(file_sizes.len()));
+//| }
+});
+//|
+//| // A file with no entry of its own still holds the pathname its metainfo gave
+//| // it, so an entry that names that pathname collides with it.
+//| TEST_F(ResumeTest, savedFilenamesEntryCollidingWithUnlistedFile)
+//| {
+TEST_F!(ResumeTest, savedFilenamesEntryCollidingWithUnlistedFile, |this| {
+//|     auto const file_sizes = std::vector<uint64_t>{ 1U, 0U, 1U, 1U };
+    let file_sizes: Vec<u64> = vec![1, 0, 1, 1];
+//|     auto const saved = std::vector<std::string>{ "root/f1", "root/f2", "root/f3" };
+    let saved: Vec<Vec<u8>> = vec![b"root/f1".to_vec(), b"root/f2".to_vec(), b"root/f3".to_vec()];
+//|
+//|     expectSubpaths(torrentInit(file_sizes, savedFilenames(saved)), canonicalSubpaths(std::size(file_sizes)));
+    // SAFETY: torrentInit() returns the torrent it just added, which the session keeps alive until the test ends.
+    ResumeTest::expectSubpaths(unsafe { &*this.torrentInit(&file_sizes, savedFilenames(&saved)) }, &canonicalSubpaths(file_sizes.len()));
+//| }
+});
+//|
+//| // An entry that isn't a usable pathname leaves that one file alone. It still
+//| // holds a position, so the entries after it keep their alignment.
+//| TEST_F(ResumeTest, savedFilenamesUnusableEntry)
+//| {
+TEST_F!(ResumeTest, savedFilenamesUnusableEntry, |this| {
+//|     auto const file_sizes = std::vector<uint64_t>{ 1U, 0U, 1U, 1U };
+    let file_sizes: Vec<u64> = vec![1, 0, 1, 1];
+//|
+//|     auto list = tr_variant::Vector{};
+    let mut list: tr_variant__Vector = Vec::new();
+//|     list.emplace_back("root/renamed"); // -> f0
+    list.push(tr_variant::new__2(b"root/renamed".to_vec()));
+//|     list.emplace_back(int64_t{ 0 }); // not a pathname; f2 keeps its own
+    list.push(tr_variant::new__2(0i64));
+//|     list.emplace_back("root/also-renamed"); // -> f3
+    list.push(tr_variant::new__2(b"root/also-renamed".to_vec()));
+//|     auto map = tr_variant::Map{ 1U };
+    let mut map = tr_variant__Map::new__2(1);
+//|     map.try_emplace(TR_KEY_files, std::move(list));
+    map.try_emplace(TR_KEY_files, list);
+//|
+//|     auto expected = canonicalSubpaths(std::size(file_sizes));
+    let mut expected: Vec<Vec<u8>> = canonicalSubpaths(file_sizes.len());
+//|     expected[0] = "root/renamed";
+    expected[0] = b"root/renamed".to_vec();
+//|     expected[3] = "root/also-renamed";
+    expected[3] = b"root/also-renamed".to_vec();
+//|
+//|     expectSubpaths(torrentInit(file_sizes, std::move(map)), expected);
+    // SAFETY: torrentInit() returns the torrent it just added, which the session keeps alive until the test ends.
+    ResumeTest::expectSubpaths(unsafe { &*this.torrentInit(&file_sizes, map) }, &expected);
+//| }
+});
+//|
+//| // Full-length dnd and priority lists are the ordinary case: apply them
+//| // verbatim. The zero-length file here must not send them down the realigning
+//| // path, so it gets back the settings saved for it.
+//| TEST_F(ResumeTest, savedDndAndPrioritiesFullLengthLists)
+//| {
+TEST_F!(ResumeTest, savedDndAndPrioritiesFullLengthLists, |this| {
+//|     auto const file_sizes = std::vector<uint64_t>{ 1U, 0U, 1U, 1U };
+    let file_sizes: Vec<u64> = vec![1, 0, 1, 1];
+//|
+//|     auto map = savedFilenames(canonicalSubpaths(std::size(file_sizes)));
+    let mut map = savedFilenames(&canonicalSubpaths(file_sizes.len()));
+//|     map.try_emplace(TR_KEY_dnd, dndList({ false, true, false, true }));
+    map.try_emplace(TR_KEY_dnd, dndList(&vec![false, true, false, true]));
+//|     map.try_emplace(TR_KEY_priority, priorityList({ TR_PRI_NORMAL, TR_PRI_HIGH, TR_PRI_LOW, TR_PRI_NORMAL }));
+    map.try_emplace(TR_KEY_priority, priorityList(&vec![TR_PRI_NORMAL, TR_PRI_HIGH, TR_PRI_LOW, TR_PRI_NORMAL]));
+//|
+//|     expectWantedAndPriorities(
+//|         torrentInit(file_sizes, std::move(map)),
+//|         { true, false, true, false },
+//|         { TR_PRI_NORMAL, TR_PRI_HIGH, TR_PRI_LOW, TR_PRI_NORMAL });
+    // SAFETY: torrentInit() returns the torrent it just added, which the session keeps alive until the test ends.
+    ResumeTest::expectWantedAndPriorities(
+        unsafe { &*this.torrentInit(&file_sizes, map) },
+        &vec![true, false, true, false],
+        &vec![TR_PRI_NORMAL, TR_PRI_HIGH, TR_PRI_LOW, TR_PRI_NORMAL]);
+//| }
+});
+//|
+//| // The dnd and priority lists in a 4.0.x resume file are short by the same
+//| // zero-length files as its filename list, and realign the same way. A file
+//| // with no entry keeps what a fresh torrent gives it: wanted, normal priority.
+//| TEST_F(ResumeTest, savedDndAndPrioritiesListsWrittenWithoutZeroLengthFiles)
+//| {
+TEST_F!(ResumeTest, savedDndAndPrioritiesListsWrittenWithoutZeroLengthFiles, |this| {
+//|     for (auto const& [name, file_sizes] : layouts())
+//|     {
+    for Layout { name, file_sizes } in layouts().iter() {
+//|         SCOPED_TRACE(name);
+        let _trace = SCOPED_TRACE!(shim::B(name));
+//|
+//|         // "don't download the last file, and give it high priority", as 4.0.x
+//|         // would have saved it: one entry per nonempty file. Those settings
+//|         // belong to the last nonempty file, which is the one a positional
+//|         // application of a short list would leave on an earlier file.
+//|         auto dnd = std::vector<bool>{};
+        let mut dnd: Vec<bool> = Vec::new();
+//|         auto priorities = std::vector<tr_priority_t>{};
+        let mut priorities: Vec<tr_priority_t> = Vec::new();
+//|         for (auto const file_size : file_sizes)
+//|         {
+        for file_size in file_sizes.iter().copied() {
+//|             if (file_size != 0U)
+//|             {
+            if file_size != 0 {
+//|                 dnd.push_back(false);
+                dnd.push(false);
+//|                 priorities.push_back(TR_PRI_NORMAL);
+                priorities.push(TR_PRI_NORMAL);
+//|             }
+            }
+//|         }
+        }
+//|         dnd.back() = true;
+        *dnd.last_mut().unwrap() = true;
+//|         priorities.back() = TR_PRI_HIGH;
+        *priorities.last_mut().unwrap() = TR_PRI_HIGH;
+//|
+//|         auto expected_wanted = std::vector<bool>(std::size(file_sizes), true);
+        let mut expected_wanted: Vec<bool> = vec![true; file_sizes.len()];
+//|         auto expected_priorities = std::vector<tr_priority_t>(std::size(file_sizes), TR_PRI_NORMAL);
+        let mut expected_priorities: Vec<tr_priority_t> = vec![TR_PRI_NORMAL; file_sizes.len()];
+//|         for (size_t i = std::size(file_sizes); i > 0U; --i)
+//|         {
+        { let mut i: usize = file_sizes.len(); while i > 0 {
+//|             if (file_sizes[i - 1U] != 0U)
+//|             {
+            if file_sizes[i.wrapping_sub(1)] != 0 {
+//|                 expected_wanted[i - 1U] = false;
+                expected_wanted[i.wrapping_sub(1)] = false;
+//|                 expected_priorities[i - 1U] = TR_PRI_HIGH;
+                expected_priorities[i.wrapping_sub(1)] = TR_PRI_HIGH;
+//|                 break;
+                break;
+//|             }
+            }
+//|         }
+            i = i.wrapping_sub(1); } }
+//|
+//|         auto map = savedFilenames(legacySubpaths(file_sizes));
+        let mut map = savedFilenames(&legacySubpaths(file_sizes));
+//|         map.try_emplace(TR_KEY_dnd, dndList(dnd));
+        map.try_emplace(TR_KEY_dnd, dndList(&dnd));
+//|         map.try_emplace(TR_KEY_priority, priorityList(priorities));
+        map.try_emplace(TR_KEY_priority, priorityList(&priorities));
+//|
+//|         expectWantedAndPriorities(torrentInit(file_sizes, std::move(map)), expected_wanted, expected_priorities);
+        // SAFETY: torrentInit() returns the torrent it just added, which the session keeps alive until the test ends.
+        ResumeTest::expectWantedAndPriorities(unsafe { &*this.torrentInit(file_sizes, map) }, &expected_wanted, &expected_priorities);
+//|     }
+    }
+//| }
+});
+//|
+//| // Without zero-length files to account for, short dnd and priority lists have
+//| // no reading that pairs them up with the files, so none of them is applied.
+//| TEST_F(ResumeTest, savedDndAndPrioritiesShortListsWithoutZeroLengthFiles)
+//| {
+TEST_F!(ResumeTest, savedDndAndPrioritiesShortListsWithoutZeroLengthFiles, |this| {
+//|     auto const file_sizes = std::vector<uint64_t>{ 1U, 1U, 1U, 1U };
+    let file_sizes: Vec<u64> = vec![1, 1, 1, 1];
+//|
+//|     auto map = savedFilenames(canonicalSubpaths(std::size(file_sizes)));
+    let mut map = savedFilenames(&canonicalSubpaths(file_sizes.len()));
+//|     map.try_emplace(TR_KEY_dnd, dndList({ false, true, false }));
+    map.try_emplace(TR_KEY_dnd, dndList(&vec![false, true, false]));
+//|     map.try_emplace(TR_KEY_priority, priorityList({ TR_PRI_HIGH, TR_PRI_HIGH, TR_PRI_HIGH }));
+    map.try_emplace(TR_KEY_priority, priorityList(&vec![TR_PRI_HIGH, TR_PRI_HIGH, TR_PRI_HIGH]));
+//|
+//|     expectWantedAndPriorities(
+//|         torrentInit(file_sizes, std::move(map)),
+//|         { true, true, true, true },
+//|         { TR_PRI_NORMAL, TR_PRI_NORMAL, TR_PRI_NORMAL, TR_PRI_NORMAL });
+    // SAFETY: torrentInit() returns the torrent it just added, which the session keeps alive until the test ends.
+    ResumeTest::expectWantedAndPriorities(
+        unsafe { &*this.torrentInit(&file_sizes, map) },
+        &vec![true, true, true, true],
+        &vec![TR_PRI_NORMAL, TR_PRI_NORMAL, TR_PRI_NORMAL, TR_PRI_NORMAL]);
+//| }
+});
+//|
+//| // Nor are they applied when they're short by more than the zero-length files.
+//| TEST_F(ResumeTest, savedDndAndPrioritiesListsOfUnusableLength)
+//| {
+TEST_F!(ResumeTest, savedDndAndPrioritiesListsOfUnusableLength, |this| {
+//|     auto const file_sizes = std::vector<uint64_t>{ 1U, 0U, 1U, 1U };
+    let file_sizes: Vec<u64> = vec![1, 0, 1, 1];
+//|
+//|     auto map = savedFilenames(canonicalSubpaths(std::size(file_sizes)));
+    let mut map = savedFilenames(&canonicalSubpaths(file_sizes.len()));
+//|     map.try_emplace(TR_KEY_dnd, dndList({ false, true }));
+    map.try_emplace(TR_KEY_dnd, dndList(&vec![false, true]));
+//|     map.try_emplace(TR_KEY_priority, priorityList({ TR_PRI_HIGH, TR_PRI_HIGH }));
+    map.try_emplace(TR_KEY_priority, priorityList(&vec![TR_PRI_HIGH, TR_PRI_HIGH]));
+//|
+//|     expectWantedAndPriorities(
+//|         torrentInit(file_sizes, std::move(map)),
+//|         { true, true, true, true },
+//|         { TR_PRI_NORMAL, TR_PRI_NORMAL, TR_PRI_NORMAL, TR_PRI_NORMAL });
+    // SAFETY: torrentInit() returns the torrent it just added, which the session keeps alive until the test ends.
+    ResumeTest::expectWantedAndPriorities(
+        unsafe { &*this.torrentInit(&file_sizes, map) },
+        &vec![true, true, true, true],
+        &vec![TR_PRI_NORMAL, TR_PRI_NORMAL, TR_PRI_NORMAL, TR_PRI_NORMAL]);
+//| }
+});
+//|
+//| // The mtimes list in a resume file written without zero-length files realigns
+//| // like the others. A file checked against another file's mtime looks changed,
+//| // so applying such a list by position throws away the checked state of every
+//| // piece after the torrent's first zero-length file and rehashes it.
+//| TEST_F(ResumeTest, savedMtimesListWrittenWithoutZeroLengthFiles)
+//| {
+TEST_F!(ResumeTest, savedMtimesListWrittenWithoutZeroLengthFiles, |this| {
+//|     // One piece per nonempty file, so that each file's mtime decides one
+//|     // piece. The zero-length file has no piece of its own; it shares the one
+//|     // that begins where it does, which is f2's.
+//|     auto const file_sizes = std::vector<uint64_t>{ PieceSize, 0U, PieceSize, PieceSize, PieceSize };
+    let file_sizes: Vec<u64> = vec![PieceSize as u64, 0, PieceSize as u64, PieceSize as u64, PieceSize as u64];
+//|     auto const mtimes = createFiles(file_sizes);
+    let mtimes: Vec<i64> = this.createFiles(&file_sizes);
+//|
+//|     // Save f4's real mtime and nobody else's: a file whose saved mtime is 0
+//|     // counts as untested, so f4's piece is the only one that can stay checked,
+//|     // and only if f4's entry lands back on f4.
+//|     auto mtime_list = tr_variant::Vector{};
+    let mut mtime_list: tr_variant__Vector = Vec::new();
+//|     mtime_list.emplace_back(int64_t{ 0 }); // f0
+    mtime_list.push(tr_variant::new__2(0i64));
+//|     mtime_list.emplace_back(int64_t{ 0 }); // f2
+    mtime_list.push(tr_variant::new__2(0i64));
+//|     mtime_list.emplace_back(int64_t{ 0 }); // f3
+    mtime_list.push(tr_variant::new__2(0i64));
+//|     mtime_list.emplace_back(int64_t{ mtimes.back() }); // f4
+    mtime_list.push(tr_variant::new__2(*mtimes.last().unwrap()));
+//|
+//|     auto progress = tr_variant::Map{ 3U };
+    let mut progress = tr_variant__Map::new__2(3);
+//|     progress.try_emplace(TR_KEY_mtimes, std::move(mtime_list));
+    progress.try_emplace(TR_KEY_mtimes, mtime_list);
+//|     progress.try_emplace(TR_KEY_pieces, tr_variant::unmanaged_string("all"sv));
+    progress.try_emplace(TR_KEY_pieces, tr_variant::unmanaged_string(sv!("all")));
+//|     progress.try_emplace(TR_KEY_blocks, tr_variant::unmanaged_string("all"sv));
+    progress.try_emplace(TR_KEY_blocks, tr_variant::unmanaged_string(sv!("all")));
+//|
+//|     auto map = savedFilenames(legacySubpaths(file_sizes));
+    let mut map = savedFilenames(&legacySubpaths(&file_sizes));
+//|     map.try_emplace(TR_KEY_progress, std::move(progress));
+    map.try_emplace(TR_KEY_progress, progress);
+//|
+//|     auto const* const tor = torrentInit(file_sizes, std::move(map));
+    let tor: *mut tr_torrent = this.torrentInit(&file_sizes, map);
+//|
+//|     EXPECT_FALSE(tor->is_piece_checked(0)); // f0
+    // SAFETY: tor is the torrent torrentInit() just added, which the session keeps alive until the test ends.
+    let checked = unsafe { &*tor }.is_piece_checked(0);
+    EXPECT_FALSE!(checked);
+//|     EXPECT_FALSE(tor->is_piece_checked(1)); // f1 and f2
+    // SAFETY: tor is the torrent torrentInit() just added, which the session keeps alive until the test ends.
+    let checked = unsafe { &*tor }.is_piece_checked(1);
+    EXPECT_FALSE!(checked);
+//|     EXPECT_FALSE(tor->is_piece_checked(2)); // f3
+    // SAFETY: tor is the torrent torrentInit() just added, which the session keeps alive until the test ends.
+    let checked = unsafe { &*tor }.is_piece_checked(2);
+    EXPECT_FALSE!(checked);
+//|     EXPECT_TRUE(tor->is_piece_checked(3)); // f4
+    // SAFETY: tor is the torrent torrentInit() just added, which the session keeps alive until the test ends.
+    let checked = unsafe { &*tor }.is_piece_checked(3);
+    EXPECT_TRUE!(checked);
+//| }
+});
+//|
+//| } // namespace libtransmission::test
