@@ -1,6 +1,6 @@
 # Phase 4 U2: Miri on the carried list and AddressSanitizer on the daemon
 
-Tool input for the coordinator. Nothing in translated code was changed. Run on 2026-11-15, aarch64 Docker, branch `port`.
+Tool input for the coordinator. Sections 1 to 6 changed nothing in translated code; section 7 (U2b) records the fixes made afterwards. Run on 2026-11-15, aarch64 Docker, branch `port`.
 
 ## 1. Toolchain and how to run
 
@@ -74,3 +74,50 @@ No class-A (real Rust bug that changes behaviour in normal builds) was found by 
 2. Decide F-06 and the TEST-class items (F-07) as accepted-and-documented or fix them in the test code.
 3. Make the session testable under Miri if more coverage is wanted: it needs `tr_sys_file_lock` and the libevent loop to be replaceable, which is outside U2.
 4. `peer_mgr_wishlist_test` needs a long-running Miri job (not possible in 10 min foreground calls); `MIRI_ONLY=<test> MIRI_TIMEOUT=3000` outside a tool call.
+
+## 7. U2b fixes
+
+Run on 2026-11-15, same toolchain and scripts as sections 1 to 6. Two fix-and-rerun rounds were done; results below are from the last rerun. Raw results: `target/linux-nightly/miri-results[-tb].tsv` (previous U2 pass kept as `miri-results[-tb]-u2.tsv`), log `ci-logs/miri-p4.log`.
+
+### 7.1 Per finding
+
+| Finding | Change (file:line) | DEV | Miri SB / TB after |
+| --- | --- | --- | --- |
+| F-01 | `variant.rs`: `Map::find__2` (194) searches `vec_` through `&self`; `Map::find_if__2` (383) uses `find__2` and `get_if__2`; `tr_variant::get_if__2` (about 719) and `get_if__4` (about 758) call new trait methods `std_get_if__2(&val_)` on `tr_variant__Alt` and `tr_variant__AltAt` (one per alternative); `value_if__2` calls `Val::value_if(self)` directly because the `tr_variant__ValueIf` trait and its four specialisations now take `&tr_variant` (they only read) and use `get_if__4`, `value_if__2` and `std_get_if__2`. No `&self` to `*mut Self` cast is left. | variant.005 | SB: the `variant.rs:195/736/853` UB is gone in every test (`VariantTest_mapContains`, `rpc_test`, `resume_test`, `handshake_test`, ... now run to their next stop: clean or the fcntl wall). TB: unchanged (was clean) |
+| F-02 | `torrent_metainfo.rs:700` and `:1433`: the `first()` fix asked for was not enough, because `info_dict_begin_` is `context.raw()` of the opening `d` token, a one-byte slice, so `as_ptr()` of it still has one-byte provenance (checked: 18 tests still failed). `info_dict_begin_` is now `ptr::slice_from_raw_parts(context.token_begin_, token_end_ - token_begin_)` and `end` is `context.token_end_`, both stream-derived raw pointers; `benc.rs:139` makes the two `Handler__Context` fields `pub(crate)`. | torrent_metainfo.012, benc.002 | SB: `makemeta_test` (11) and `torrent_metainfo_test` (13) no longer reach `slice.rs:24`: clean or fcntl wall. TB: clean/fcntl |
+| F-03 | `net.rs:2601` `from_sockaddr` and `net.rs:1008` `to_compact__3` take `*const sockaddr` (upstream's `sockaddr const*`) instead of `Option<&sockaddr>`; null is `None`. Callers changed to pass the original pointer: `net.rs` (4 sites), `ip_cache.rs`, `announcer_udp.rs` (2), `tr_dht.rs`, `tr_lpd.rs`, `tr_udp.rs` (2), `tr_utp.rs`, tests `net_test.rs`, `announcer_udp_test.rs`, `dht_test.rs` (mechanics only). | net.024 | SB: `tr_peer_info_test` clean (was `net.rs:2637`). TB: clean |
+| F-04 | `file_posix.rs:1857`: `addr_of!((*entry).d_name) as *const c_char`. | file_posix.102 | SB and TB: `torrent_files_test` 7 clean (was 33 tests stopping at `file_posix.rs:1858`); `watchdir_test` no longer reaches it |
+| F-05 | `log.rs:299` `tr_log_state::unique_lock(this: *const tr_log_state) -> RecursiveRawGuard` (the D-080 form already used by `tr_session::unique_lock`), called with the new `Global::get_ptr()` (`shim/global.rs:29`, raw `*mut T`, no `&mut` retag) at the three call sites (`log.rs` 367, 558, 720). Found while rerunning: the self-pointer `queue_tail_` (`&mut s.queue_`) was invalidated the same way by the next `get()`; both assignments (`log.rs` 443-449, 570) now take `addr_of_mut!((*p).queue_)` from `get_ptr()`. | log.009, global.001 | SB and TB: `TorrentsTest_invalidArgsAreLogged` no longer reaches UB (stops at the fcntl wall) |
+| F-06 | none | none | SB: unchanged, 12 of 13 `announcer_udp_test` tests stop at `announcer_udp.rs:1703:33`. TB: clean to `event_base_loop`. Classified ARTEFACT (native-lib), see 7.3 |
+| F-07 | Test code, aliasing mechanics only. `completion_test.rs`: `makeCompletion(this: *const TestTorrent, ..)`, call sites pass `&raw const torrent`, and the four tests that mutate `dnd_pieces` take `torrent__p = &raw mut torrent` once and mutate through it. `file_piece_map_test.rs`: `compare_to_expected` takes the captured locals and `this` as parameters (25 call sites; the file already did this for `mark_file_endpoints_as_high_priority`). `ip_cache_test.rs`: the counters the mock mediators expose (`j_`; `address_type`, `http_code`, `k_`) are `Rc<Cell<..>>` shared with the test body, because writing `mediator.j_` through the local while the cache holds a pointer to the mediator invalidates that pointer. `variant_test.rs` (`serdeEnd`): `*serde.end()` is read through a pointer from the whole NUL-terminated literal (offset of `end()` in the trimmed view), same byte, same assertion. Same assertions and inputs everywhere. | completion_test.002, file_piece_map_test.001, ip_cache_test.008, variant_test.009 | SB: `completion_test`, `file_piece_map_test`, `variant_test::serdeEnd`, `ip_cache_test::bindAddr` clean; `CompletionTest_sizeWhenDone`/`wantNone` now run past the old stop and time out (slow). TB: clean. `ip_cache_test::onResponseIPQuery` still fails, see N-01 |
+| F-08 | none (Miri native-lib limit) | none | SB and TB: unchanged, 3 `web_test` tests at `web.rs:1210` |
+| F-09 | `net_test.rs:105` `static Compact4` (upstream's `static constexpr`), and the same for `Compact6` (`:222`), which failed the same way once Compact4 passed. Matches upstream, no DEV row. | none | SB: `net_test` all clean (was `NetTest_compact4` failing) |
+
+### 7.2 New UB found by the reruns (previously masked)
+
+| ID | Where | What | Class | Action |
+| --- | --- | --- | --- | --- |
+| N-02 | `clients.rs:243` (7 further `strint(&id[N], ..)` sites) | `&id[3] as *const u8` is a one-byte pointer, `strint` then builds a 2-byte view from it (`slice.rs:24`), `Client_clientForId` SB. Same kind as F-02 | REAL (provenance) | fixed: `id[N..].as_ptr()` (8 sites), DEV clients.014. SB clean after |
+| N-03 | `api_compat.rs:1963` (`convert`), 3 tests (`canConvertRpc`, `canConvertBencDataFiles`, `canConvertJsonDataFiles`) | `top` is taken from `var.get_if::<Map>()`, then `convert_keys(var, ..)` takes `&mut var` (function-entry retag), which invalidates `top`; `&mut *top` afterwards is UB (the existing api_compat.003 comment says top stays valid) | REAL (aliasing, protector) | fixed: `top` looked up again after `convert_keys`, same map, DEV api_compat.005. SB clean after (`canConvertRpc` now only times out) |
+| N-01 | `ip_cache.rs:826` (SB), `:718` (TB), `IPCacheTest_onResponseIPQuery` | `update_global_addr(&mut self)` calls `mediator_.fetch`, whose mock calls the done callback synchronously, which calls `on_response_ip_query(&mut self)` through `weak.lock()`: a second `&mut` to the object while the first (function-entry protected) is live. Upstream is a plain `this`. In production the callback runs later from the session thread, so only the mock re-enters | REAL in form (re-entrant protected `&mut self`; the M-01/M-02/RS class), no effect in a normal build | not fixed: it needs `update_global_addr` (and callers) to take a raw `this`, a design decision outside "smallest change" (R4.13 / D-081 form). Recorded for the coordinator |
+
+### 7.3 F-06 and F-08
+
+- **F-06** was investigated and not changed. The error is `retag from <wildcard>`: the pointer `self.mediator_` has wildcard provenance. Miri gives wildcard provenance to pointers read from memory that was shared with native code, and the first FFI call of every `announcer_udp_test` test is `event_new` in `timer_ev.rs:134` (each output carries the "sharing memory with a native function" warning just before the UB). With wildcard provenance Miri needs an exposed tag with write permission on the mediator, and none exists because Rust never exposed one. Tree Borrows passes this line. This is the most likely explanation, not a proof: it cannot be told apart from a real stale-pointer problem without running the test without native-lib, which is impossible (the test needs libevent). It is not the D-103 fixture pattern as far as read: the F-07-style fix (all later uses through the same pointer) does not apply because the failing pointer is read from the announcer's own field, not from a test local. Every test would continue to `event_base_loop`, which Miri cannot run anyway (M-01). Class: ARTEFACT (native-lib), unresolved.
+- **F-08** is the documented native-lib limit (deref of the pointer returned by libcurl); unchanged.
+
+### 7.4 Counts after the fixes (28 listed modules, 268 tests)
+
+| Mode | clean | UB | timeout | unsupported (fcntl / FFI callback) | ffi | ignored |
+| --- | --- | --- | --- | --- | --- | --- |
+| Stacked Borrows, before (U2) | 40 | 167 | 37 | 12 | 5 | 7 |
+| Stacked Borrows, after | 95 | 16 | 38 | 101 | 11 | 7 |
+| Tree Borrows, before (227 tests) | 62 | 31 | 6 | 110 | 11 | 7 |
+| Tree Borrows, after (227 tests) | 88 | 4 | 4 | 113 | 11 | 7 |
+
+SB UB after: 12 F-06 (`announcer_udp.rs:1703`), 3 F-08 (`web.rs:1210`), 1 N-01 (`ip_cache.rs:826`). TB UB after: 3 F-08, 1 N-01 (`ip_cache.rs:718`). SB timeouts: 35 `peer_mgr_wishlist_test` (not rerun, unchanged since U2: 6 clean, 35 timeout; the F-01 fix does not apply to it, but its masked UB is still unknown), `Client_clientForIdFuzz`, `ApiCompatTest_canConvertRpc`, `CompletionTest_sizeWhenDone`. The rise in unsupported is the point of the exercise: tests that used to stop at F-01 now reach the `fcntl` wall (session). The extra FFI-free modules (200 tests: variant_test, net_test, file_piece_map_test, serializer_tests, tr_peer_info_test, utils, strbuf, bitfield, ...) are clean (169), ffi (26) or fuzz timeouts (5) under SB; no UB.
+
+### 7.5 Checks
+
+`cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` (libtransmission 686 passed, 14 ignored, 0 failed; other crates unchanged) pass; `line-check` over all translated files passes; `scripts/count-unsafe.sh`: no MISSING SAFETY note (unsafe 4250, SAFETY 4235, before 4263 / 4247); `devcheck.py`: 0 findings (1429 DEV rows).
+
