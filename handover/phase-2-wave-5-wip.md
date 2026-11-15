@@ -81,7 +81,8 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | BF5e | build-fix per docs/phase2/w5-build/BF5e-brief.md | haiku/low → sonnet/low | haiku stopped at 51k (45 compile errors, uncommitted mod.rs); sonnet done 729705c: CI PASSED, 615/0/9, pass-compare 438/439 (D-110 miss), MISSING 0, stubs 2; all fixes test-side D-093(a), no DEV; devcheck COORD-checked 0 new (71k) | BF5e.md |
 | R5e-1/2 | review settings_test.rs whole / announcer_udp_test.rs whole + BF5e hunks | haiku/low | done: R5e-1 cb0f0e0 reject 0/1/1; R5e-2 eb237c6 (rs 1-1250) reject 0/2/1; R5e-3 85f5a91 (rs 1251-2435) reject 0/4/1 | R5e-1..3.md |
 | COORD | rulings D-118 | — | done | |
-| RF5e-1 | D-118 fixes + CI | haiku/low | running | RF5e-1-applied.md |
+| RF5e-1 | D-118 fixes + CI | haiku/low | done 4f45f1b: CI PASSED 615/0/9; 1 fix, 4 tags, 68 duplicate comment lines removed; diffserv/std::byte rule-cited; settings_test.rs:879 `&` not applied (E0596) (99k) | RF5e-1-applied.md |
+| VR5e | verify RF5e-1 diff + 5e evidence (ci-logs/*-p2w5-5e-final.log) | haiku/low | running | VR5e.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
