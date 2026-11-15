@@ -1467,3 +1467,19 @@ DEV remote.413 | crates/utils/src/remote.rs | 1063 | replaced-library | utils/re
 DEV remote.414 | crates/utils/src/remote.rs | 1089 | replaced-library | utils/remote.cc:3141 | fmt::print becomes bprint!/beprint! (libraries.md 5.1); `{:s}` of a string is shim::B(..), `{:d}` is `{}`, output bytes identical.
 DEV remote.415 | crates/utils/src/remote.rs | 1131 | replaced-library | utils/remote.cc:3162 | fmt::print becomes bprint!/beprint! (libraries.md 5.1); `{:s}` of a string is shim::B(..), `{:d}` is `{}`, output bytes identical.
 DEV remote.416 | crates/utils/src/remote.rs | 1820 | replaced-library | utils/remote.cc:3520 | fmt::print becomes bprint!/beprint! (libraries.md 5.1); `{:s}` of a string is shim::B(..), `{:d}` is `{}`, output bytes identical.
+DEV remote.200 | crates/utils/src/remote.rs | 2518 | fmt | utils/remote.cc:(print_file_list) | fmt::print("{:s} ({:d} files):\n") becomes bprint! over shim::B (libraries.md 5.1); {:d} becomes {}.
+DEV remote.201 | crates/utils/src/remote.rs | 2521 | fmt | utils/remote.cc:(print_file_list) | fmt::print of the file-table header becomes bprint! (libraries.md 5.1).
+DEV remote.202 | crates/utils/src/remote.rs | 2592 | fmt | utils/remote.cc:(print_file_list) | fmt::print of the per-file row becomes bprint! over shim::B (libraries.md 5.1); the Pristr lambda is a nested fn returning bytes, and its switch arms are const patterns (TR_PRI_LOW/TR_PRI_HIGH as i64).
+DEV remote.203 | crates/utils/src/remote.rs | 2616 | fmt | utils/remote.cc:(print_peers_impl) | fmt::print of the peer-table header becomes bprint! (libraries.md 5.1).
+DEV remote.204 | crates/utils/src/remote.rs | 2665 | fmt | utils/remote.cc:(print_peers_impl) | fmt::print of the peer row becomes bprint! over shim::B (libraries.md 5.1); Speed{..}.count(..) becomes Speed::new__3(..).count(..).
+DEV remote.205 | crates/utils/src/remote.rs | 2726 | fmt | utils/remote.cc:(print_peers) | fmt::print("\n") becomes bprint! (libraries.md 5.1).
+DEV remote.206 | crates/utils/src/remote.rs | 2746 | fmt | utils/remote.cc:(print_pieces_impl) | fmt::print("  ") becomes bprint! (libraries.md 5.1).
+DEV remote.207 | crates/utils/src/remote.rs | 2761 | fmt | utils/remote.cc:(print_pieces_impl) | fmt::print("{:c}") of one piece bit becomes bprint! over shim::B(&[byte]) (libraries.md 5.1, char rule).
+DEV remote.208 | crates/utils/src/remote.rs | 2769 | fmt | utils/remote.cc:(print_pieces_impl) | fmt::print(" ") becomes bprint! (libraries.md 5.1).
+DEV remote.209 | crates/utils/src/remote.rs | 2776 | fmt | utils/remote.cc:(print_pieces_impl) | fmt::print("\n  ") becomes bprint! (libraries.md 5.1).
+DEV remote.210 | crates/utils/src/remote.rs | 2784 | fmt | utils/remote.cc:(print_pieces_impl) | fmt::print("\n") becomes bprint! (libraries.md 5.1).
+DEV remote.211 | crates/utils/src/remote.rs | 2844 | fmt | utils/remote.cc:(print_pieces) | fmt::print("\n") becomes bprint! (libraries.md 5.1).
+DEV remote.212 | crates/utils/src/remote.rs | 2865 | fmt | utils/remote.cc:(print_port_test) | fmt::print("Port is open: {:s}\n") becomes bprint! (libraries.md 5.1); {:s} of the Yes/No literal becomes {}.
+DEV remote.213 | crates/utils/src/remote.rs | 2897 | fmt | utils/remote.cc:(print_torrent_list) | fmt::print of the torrent-list header becomes bprint! (libraries.md 5.1).
+DEV remote.214 | crates/utils/src/remote.rs | 3030 | fmt | utils/remote.cc:(print_torrent_list) | fmt::print of the torrent row becomes bprint! over shim::B (libraries.md 5.1); {:c} error mark via shim::B(&[byte]).
+DEV remote.215 | crates/utils/src/remote.rs | 3059 | fmt | utils/remote.cc:(print_torrent_list) | fmt::print of the Sum line becomes bprint! over shim::B (libraries.md 5.1).
