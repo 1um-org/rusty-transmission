@@ -1,0 +1,389 @@
+use crate::*;
+use std::ffi::{c_char, c_int};
+//@ upstream: utils/show.cc
+//| // This file Copyright © Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #include <algorithm>
+// [no-equivalent: #include of C++ standard library]
+//| #include <array>
+// [no-equivalent: #include of C++ standard library]
+//| #include <condition_variable>
+// [no-equivalent: #include of C++ standard library]
+//| #include <cstdint> // int64_t
+// [no-equivalent: #include of C/C++ standard library]
+use libc;
+//| #include <cstdio>
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <cstdlib>
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <ctime>
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <chrono>
+// [no-equivalent: #include of C++ standard library]
+//| #include <iterator> // std::back_inserter
+// [no-equivalent: #include of C++ standard library]
+//| #include <mutex>
+// [no-equivalent: #include of C++ standard library]
+//| #include <optional>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string_view>
+// [no-equivalent: #include of C++ standard library]
+//| #include <vector>
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #include <fmt/chrono.h>
+// [no-equivalent: replaced library fmt]
+//| #include <fmt/format.h>
+// [no-equivalent: replaced library fmt]
+use libtransmission::shim::*;
+use libtransmission::shim;
+//|
+//| #include <libtransmission/transmission.h>
+use libtransmission::transmission::*;
+//|
+//| #include <libtransmission/error.h>
+use libtransmission::error::*;
+//| #include <libtransmission/log.h>
+use libtransmission::log::*;
+//| #include <libtransmission/quark.h>
+use libtransmission::quark::*;
+//| #include <libtransmission/torrent-metainfo.h>
+use libtransmission::torrent_metainfo::*;
+//| #include <libtransmission/tr-getopt.h>
+use libtransmission::tr_getopt::*;
+//| #include <libtransmission/tr-strbuf.h>
+use libtransmission::tr_strbuf::*;
+//| #include <libtransmission/utils.h>
+use libtransmission::utils::*;
+//| #include <libtransmission/values.h>
+use libtransmission::values::*;
+//| #include <libtransmission/variant.h>
+use libtransmission::variant::*;
+//| #include <libtransmission/version.h>
+use libtransmission::version::*;
+//| #include <libtransmission/web.h>
+use libtransmission::web::*;
+//| #include <libtransmission/web-utils.h>
+use libtransmission::web_utils::*;
+//|
+//| using namespace std::literals;
+// [no-equivalent: using-directive]
+//| using namespace libtransmission::Values;
+// [no-equivalent: using-directive]
+//|
+//| namespace
+//| {
+// [no-equivalent: anonymous namespace; items are private]
+//| auto constexpr TimeoutSecs = std::chrono::seconds{ 30 };
+const TimeoutSecs: shim::seconds = shim::seconds(30);
+//|
+//| char constexpr MyName[] = "transmission-show";
+const MyName: &[u8] = b"transmission-show";
+//| char constexpr Usage[] = "Usage: transmission-show [options] <torrent-file>";
+const Usage: &std::ffi::CStr = c"Usage: transmission-show [options] <torrent-file>";
+//|
+//| using Arg = tr_option::Arg;
+type Arg = tr_option__Arg;
+//| auto constexpr Options = std::array<tr_option, 14>{ {
+//|     { 'd', "header", "Show only header section", "d", Arg::None, nullptr },
+//|     { 'i', "info", "Show only info section", "i", Arg::None, nullptr },
+//|     { 't', "trackers", "Show only trackers section", "t", Arg::None, nullptr },
+//|     { 'f', "files", "Show only file list", "f", Arg::None, nullptr },
+//|     { 'D', "no-header", "Do not show header section", "D", Arg::None, nullptr },
+//|     { 'I', "no-info", "Do not show info section", "I", Arg::None, nullptr },
+//|     { 'T', "no-trackers", "Do not show trackers section", "T", Arg::None, nullptr },
+//|     { 'F', "no-files", "Do not show files section", "F", Arg::None, nullptr },
+//|     { 'b', "bytes", "Show file sizes in bytes", "b", Arg::None, nullptr },
+//|     { 'm', "magnet", "Give a magnet link for the specified torrent", "m", Arg::None, nullptr },
+//|     { 's', "scrape", "Ask the torrent's trackers how many peers are in the torrent's swarm", "s", Arg::None, nullptr },
+//|     { 'u', "unsorted", "Do not sort files by name", "u", Arg::None, nullptr },
+//|     { 'V', "version", "Show version number and exit", "V", Arg::None, nullptr },
+//|     { 0, nullptr, nullptr, nullptr, Arg::None, nullptr },
+//| } };
+const Options: [tr_option; 14] = [
+    tr_option { val: b'd' as i32, longName: c"header".as_ptr(), description: c"Show only header section".as_ptr(), shortName: c"d".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+    tr_option { val: b'i' as i32, longName: c"info".as_ptr(), description: c"Show only info section".as_ptr(), shortName: c"i".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+    tr_option { val: b't' as i32, longName: c"trackers".as_ptr(), description: c"Show only trackers section".as_ptr(), shortName: c"t".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+    tr_option { val: b'f' as i32, longName: c"files".as_ptr(), description: c"Show only file list".as_ptr(), shortName: c"f".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+    tr_option { val: b'D' as i32, longName: c"no-header".as_ptr(), description: c"Do not show header section".as_ptr(), shortName: c"D".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+    tr_option { val: b'I' as i32, longName: c"no-info".as_ptr(), description: c"Do not show info section".as_ptr(), shortName: c"I".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+    tr_option { val: b'T' as i32, longName: c"no-trackers".as_ptr(), description: c"Do not show trackers section".as_ptr(), shortName: c"T".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+    tr_option { val: b'F' as i32, longName: c"no-files".as_ptr(), description: c"Do not show files section".as_ptr(), shortName: c"F".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+    tr_option { val: b'b' as i32, longName: c"bytes".as_ptr(), description: c"Show file sizes in bytes".as_ptr(), shortName: c"b".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+    tr_option { val: b'm' as i32, longName: c"magnet".as_ptr(), description: c"Give a magnet link for the specified torrent".as_ptr(), shortName: c"m".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+    tr_option { val: b's' as i32, longName: c"scrape".as_ptr(), description: c"Ask the torrent's trackers how many peers are in the torrent's swarm".as_ptr(), shortName: c"s".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+    tr_option { val: b'u' as i32, longName: c"unsorted".as_ptr(), description: c"Do not sort files by name".as_ptr(), shortName: c"u".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+    tr_option { val: b'V' as i32, longName: c"version".as_ptr(), description: c"Show version number and exit".as_ptr(), shortName: c"V".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+    tr_option { val: 0, longName: std::ptr::null(), description: std::ptr::null(), shortName: std::ptr::null(), arg: Arg::None, argName: std::ptr::null() },
+];
+//| static_assert(Options[std::size(Options) - 2].val != 0);
+const _: () = assert!(Options[Options.len() - 2].val != 0);
+//| } // namespace
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| namespace
+//| {
+// [no-equivalent: anonymous namespace; items are private]
+//| struct app_opts
+//| {
+//|     std::string_view filename;
+// [no-equivalent: field; see struct app_opts below]
+//|     bool scrape = false;
+// [no-equivalent: field; see struct app_opts below]
+//|     bool show_magnet = false;
+// [no-equivalent: field; see struct app_opts below]
+//|     bool show_version = false;
+// [no-equivalent: field; see struct app_opts below]
+//|     bool unsorted = false;
+// [no-equivalent: field; see struct app_opts below]
+//|     bool print_header = true;
+// [no-equivalent: field; see struct app_opts below]
+//|     bool print_info = true;
+// [no-equivalent: field; see struct app_opts below]
+//|     bool print_trackers = true;
+// [no-equivalent: field; see struct app_opts below]
+//|     bool print_files = true;
+// [no-equivalent: field; see struct app_opts below]
+//|     bool show_bytesize = false;
+// [no-equivalent: field; see struct app_opts below]
+//| };
+#[derive(Clone, Copy)]
+struct app_opts {
+    filename: *const [u8],
+    scrape: bool,
+    show_magnet: bool,
+    show_version: bool,
+    unsorted: bool,
+    print_header: bool,
+    print_info: bool,
+    print_trackers: bool,
+    print_files: bool,
+    show_bytesize: bool,
+}
+impl Default for app_opts {
+    fn default() -> Self {
+        Self {
+            filename: &[] as &[u8] as *const [u8],
+            scrape: false,
+            show_magnet: false,
+            show_version: false,
+            unsorted: false,
+            print_header: true,
+            print_info: true,
+            print_trackers: true,
+            print_files: true,
+            show_bytesize: false,
+        }
+    }
+}
+//|
+//| int parseCommandLine(app_opts& opts, int argc, char const* const* argv)
+//| {
+fn parseCommandLine(opts: &mut app_opts, argc: i32, argv: *const *const c_char) -> i32 {
+//|     int c;
+    let mut c: i32;
+//|     char const* optarg;
+    let mut optarg: *const c_char = std::ptr::null();
+//|
+//|     while ((c = tr_getopt(Usage, argc, argv, std::data(Options), &optarg)) != TR_OPT_DONE)
+//|     {
+    while { c = tr_getopt(Usage.as_ptr(), argc, argv, Options.as_ptr(), &mut optarg); c != TR_OPT_DONE as i32 } {
+//|         switch (c)
+//|         {
+        // [deviation: show.100] char case labels become their integer code points (i32 match); TR_OPT_UNK is a guard arm since it is an i8 constant.
+        match c {
+//|         case 'b':
+            98 /* 'b' */ => {
+//|             opts.show_bytesize = true;
+                opts.show_bytesize = true;
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'f':
+            102 /* 'f' */ => {
+//|             opts.print_header = false;
+                opts.print_header = false;
+//|             opts.print_info = false;
+                opts.print_info = false;
+//|             opts.print_trackers = false;
+                opts.print_trackers = false;
+//|             opts.print_files = true;
+                opts.print_files = true;
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'd':
+            100 /* 'd' */ => {
+//|             opts.print_header = true;
+                opts.print_header = true;
+//|             opts.print_info = false;
+                opts.print_info = false;
+//|             opts.print_trackers = false;
+                opts.print_trackers = false;
+//|             opts.print_files = false;
+                opts.print_files = false;
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'i':
+            105 /* 'i' */ => {
+//|             opts.print_header = false;
+                opts.print_header = false;
+//|             opts.print_info = true;
+                opts.print_info = true;
+//|             opts.print_trackers = false;
+                opts.print_trackers = false;
+//|             opts.print_files = false;
+                opts.print_files = false;
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 't':
+            116 /* 't' */ => {
+//|             opts.print_header = false;
+                opts.print_header = false;
+//|             opts.print_info = false;
+                opts.print_info = false;
+//|             opts.print_trackers = true;
+                opts.print_trackers = true;
+//|             opts.print_files = false;
+                opts.print_files = false;
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'D':
+            68 /* 'D' */ => {
+//|             opts.print_header = false;
+                opts.print_header = false;
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'I':
+            73 /* 'I' */ => {
+//|             opts.print_info = false;
+                opts.print_info = false;
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'T':
+            84 /* 'T' */ => {
+//|             opts.print_trackers = false;
+                opts.print_trackers = false;
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'F':
+            70 /* 'F' */ => {
+//|             opts.print_files = false;
+                opts.print_files = false;
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'm':
+            109 /* 'm' */ => {
+//|             opts.show_magnet = true;
+                opts.show_magnet = true;
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 's':
+            115 /* 's' */ => {
+//|             opts.scrape = true;
+                opts.scrape = true;
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'u':
+            117 /* 'u' */ => {
+//|             opts.unsorted = true;
+                opts.unsorted = true;
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'V':
+            86 /* 'V' */ => {
+//|             opts.show_version = true;
+                opts.show_version = true;
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case TR_OPT_UNK:
+            _ if c == TR_OPT_UNK as i32 => {
+//|             opts.filename = optarg;
+                // SAFETY: optarg is the NUL-terminated argument tr_getopt set, which points into argv and lives for the caller's call.
+                opts.filename = unsafe { cstr_to_sv(optarg) } as *const [u8];
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         default:
+            _ => {
+//|             return 1;
+                return 1;
+            }
+//|         }
+        }
+//|     }
+    }
+//|
+//|     return 0;
+    return 0;
+//| }
+}
+//|
+//| [[nodiscard]] auto toString(time_t now)
+//| {
+#[must_use]
+fn toString(now: i64) -> Vec<u8> {
+//|     return now == 0 ? "Unknown" : fmt::format("{:%a %b %d %T %Y}", *std::localtime(&now));
+    // [deviation: show.101] fmt chrono spec `{:%a %b %d %T %Y}` on `*std::localtime(&now)` becomes shim::fmt_strftime (libc strftime, C locale); the output bytes are the same.
+    return if now == 0 { b"Unknown".to_vec() } else { shim::fmt_strftime("%a %b %d %T %Y", now) };
+//| }
+}
+//|
+//| bool compareSecondField(std::string_view l, std::string_view r)
+//| {
+fn compareSecondField(l: &[u8], r: &[u8]) -> bool {
+//|     auto const lpos = l.find(' ');
+    let lpos = shim::sv_find(l, &b' ');
+//|     if (lpos == std::string_view::npos)
+//|     {
+    if lpos == usize::MAX {
+//|         return false;
+        return false;
+//|     }
+    }
+//|
+//|     auto const rpos = r.find(' ');
+    let rpos = shim::sv_find(r, &b' ');
+//|     if (rpos == std::string_view::npos)
+//|     {
+    if rpos == usize::MAX {
+//|         return true;
+        return true;
+//|     }
+    }
+//|
+//|     return l.substr(lpos) <= r.substr(rpos);
+    return l[lpos..] <= r[rpos..];
+//| }
+}
+//|
