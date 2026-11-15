@@ -129,7 +129,7 @@ fn parseCommandLine(opts: &mut app_options, argc: i32, argv: *const *const c_cha
 //|         case 'a':
 //|             opts.add = optarg;
 //|             break;
-            c if c == b'a' as i32 => {
+            97 /* 'a' */ => {
                 opts.add = optarg;
 // [no-equivalent: switch break; the match arm ends here]
             }
@@ -137,7 +137,7 @@ fn parseCommandLine(opts: &mut app_options, argc: i32, argv: *const *const c_cha
 //|         case 'd':
 //|             opts.deleteme = optarg;
 //|             break;
-            c if c == b'd' as i32 => {
+            100 /* 'd' */ => {
                 opts.deleteme = optarg;
 // [no-equivalent: switch break; the match arm ends here]
             }
@@ -153,7 +153,7 @@ fn parseCommandLine(opts: &mut app_options, argc: i32, argv: *const *const c_cha
 //|
 //|             opts.replace[1] = optarg;
 //|             break;
-            _ if c == b'r' as i32 => {
+            114 /* 'r' */ => {
                 opts.replace[0] = optarg;
                 // SAFETY: as above; Usage and Options are constants and argv is only read.
                 c = unsafe { tr_getopt(Usage.as_ptr(), argc, argv, Options.as_ptr(), &mut optarg) };
@@ -169,7 +169,7 @@ fn parseCommandLine(opts: &mut app_options, argc: i32, argv: *const *const c_cha
 //|         case 's':
 //|             opts.source = optarg;
 //|             break;
-            c if c == b's' as i32 => {
+            115 /* 's' */ => {
                 opts.source = optarg;
 // [no-equivalent: switch break; the match arm ends here]
             }
@@ -177,7 +177,7 @@ fn parseCommandLine(opts: &mut app_options, argc: i32, argv: *const *const c_cha
 //|         case 'V':
 //|             opts.show_version = true;
 //|             break;
-            c if c == b'V' as i32 => {
+            86 /* 'V' */ => {
                 opts.show_version = true;
 // [no-equivalent: switch break; the match arm ends here]
             }
@@ -185,7 +185,8 @@ fn parseCommandLine(opts: &mut app_options, argc: i32, argv: *const *const c_cha
 //|         case TR_OPT_UNK:
 //|             opts.files.push_back(optarg);
 //|             break;
-            c if c == TR_OPT_UNK as i32 => {
+            // guard arm: TR_OPT_UNK is an i8 const, so it cannot be a pattern against the i32 c (show.100).
+            _ if c == TR_OPT_UNK as i32 => {
                 // SAFETY: optarg is the argv string tr_getopt returned for this call; argv outlives the call.
                 opts.files.push(unsafe { shim::cstr_to_sv(optarg) });
 // [no-equivalent: switch break; the match arm ends here]
@@ -323,7 +324,8 @@ fn removeURL(metainfo: &mut tr_variant, url: &[u8]) -> bool {
 //|     {
     if changed && !tr_variantDictFindStrView(Some(&mut *metainfo), TR_KEY_announce, Some(&mut sv)) {
 //|         tr_variant* const tier = tr_variantListChild(announce_list, 0);
-        // SAFETY: announce_list is a live child of metainfo (set above when changed is true).
+        // [upstream-bug: UB-edit-300]
+        // SAFETY: announce_list is a live child of metainfo unless the `-d` removal above erased it: when removeURL removed the last tier (tr_variantDictRemove of announce-list) and the `announce` key as well, this access reads an erased entry (upstream edit.cc:159 has the same use-after-erase, UB-edit-300).
         let tier: *mut tr_variant = unsafe { tr_variantListChild(Some(&mut *announce_list), 0) };
 //|         if (tier != nullptr)
 //|         {
@@ -450,7 +452,7 @@ fn replaceURL(metainfo: &mut tr_variant, oldval: &[u8], newval: &[u8]) -> bool {
                     // SAFETY: node is a live child of tier, which is a live child of announce_list; only this node is written.
                     unsafe { (*node).clear() };
 //|                     *node = newstr;
-                    // SAFETY: as above; node was cleared on the line before.
+                    // SAFETY: as above; node was cleared two lines above (after the comment line).
                     unsafe { <&[u8] as tr_variant__Val>::assign_to(&newstr[..], &mut *node) };
 //|                     changed = true;
                     changed = true;
@@ -760,6 +762,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
 //|         {
         if !options.add.is_null() {
 //|             changed = addURL(&top, options.add);
+            // [upstream-bug: UB-edit-301] `changed =` overwrites the `changed |=` result of removeURL/replaceURL above; faithful.
             // SAFETY: add points into argv, which lives for the whole call.
             changed = addURL(&mut top, unsafe { shim::cstr_to_sv(options.add) });
 //|         }
@@ -778,6 +781,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
 //|         {
         if !options.source.is_null() {
 //|             changed = setSource(&top, options.source);
+            // [upstream-bug: UB-edit-301] `changed =` overwrites the earlier result (as for addURL above); faithful.
             // SAFETY: source points into argv, which lives for the whole call.
             changed = setSource(&mut top, unsafe { shim::cstr_to_sv(options.source) });
 //|         }

@@ -768,3 +768,30 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 - why-bug: the success path never reaches the match code (the scrape always reports "no match" or the error line), and the failure path dereferences an empty std::optional, which is undefined behaviour.
 - translated-as: faithful behaviour for the test (`if otop.is_some()` prints the error and continues); the empty-optional dereference becomes `otop.unwrap()` (panic), DEV show.187
 - status: open
+
+## UB-edit-300
+- upstream: utils/edit.cc:159 (use of `announce_list` after `removeURL` erased it at :151)
+- rust: crates/utils/src/edit.rs | anchor `// [upstream-bug: UB-edit-300]`, above the SAFETY note and `tr_variantListChild(Some(&mut *announce_list), 0)` in removeURL
+- kind: ub-memory
+- what: when `-d` removes the last tier, `tr_variantDictRemove(metainfo, TR_KEY_announce_list)` erases the announce-list child; if the `announce` key was also removed, the "use the next tracker as announce" block calls `tr_variantListChild(announce_list, 0)` on the erased variant.
+- why-bug: `announce_list` points at an erased map entry, so the read is a use-after-erase.
+- translated-as: faithful behaviour (same access form); the SAFETY note states the true condition
+- status: open
+
+## UB-edit-301
+- upstream: utils/edit.cc:389 (`changed = addURL(...)`) and :399 (`changed = setSource(...)`)
+- rust: crates/utils/src/edit.rs | anchors `// [upstream-bug: UB-edit-301]` above both assignments in tr_main
+- kind: logic
+- what: `changed = addURL(...)` and `changed = setSource(...)` assign instead of `|=`, so the result of an earlier `changed |= removeURL(...)` or `replaceURL(...)` is overwritten; a `-d` or `-r` change is lost (not saved) when `-a` or `-s` is also given and makes no change.
+- why-bug: the file is not written although a modification was applied, and the "Changed N files" count is wrong.
+- translated-as: faithful behaviour (same assignments)
+- status: open
+
+## UB-show-300
+- upstream: utils/show.cc:175 (compareSecondField) and :300 (std::sort with it)
+- rust: crates/utils/src/show.rs | anchor `// [upstream-bug: UB-show-300]`, above the `std::sort` line in the `show_bytesize` branch
+- kind: ub-library
+- what: `compareSecondField` is a `<=` predicate passed to `std::sort`: for two names with the same second field both `cmp(l, r)` and `cmp(r, l)` are true, which violates the strict weak ordering the standard requires.
+- why-bug: std::sort with a non-strict predicate has undefined behaviour for ties (it can read out of bounds in the introsort partition).
+- translated-as: rulebook `std::sort(b, e, cmp)` mapping (sort_unstable_by with the Less/Greater/Equal comparator built from the predicate), DEV show.183; for ties Rust may order differently or panic where upstream is UB
+- status: open

@@ -584,7 +584,8 @@ fn showInfo(opts: &app_opts, metainfo: &tr_torrent_metainfo) {
 //|             if (opts.show_bytesize)
 //|             {
             if opts.show_bytesize {
-// [deviation: show.183] std::sort with compareSecondField: Rust sort_unstable_by with a Less/Greater/Equal comparator built from the bool less-than; equal keys may end in a different order than introsort's
+// [deviation: show.183] std::sort with compareSecondField: Rust sort_unstable_by with a Less/Greater/Equal comparator built from the bool predicate; see UB-show-300 (ties make the comparator non-total)
+// [upstream-bug: UB-show-300]
 //|                 std::sort(std::begin(filenames), std::end(filenames), compareSecondField);
                 filenames.sort_unstable_by(|l, r| if compareSecondField(l, r) { std::cmp::Ordering::Less } else if compareSecondField(r, l) { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal });
 //|             }

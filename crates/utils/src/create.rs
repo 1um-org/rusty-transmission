@@ -287,7 +287,8 @@ fn parseCommandLine(options: &mut app_options, argc: i32, argv: *const *const c_
             }
 //|
 //|         case TR_OPT_UNK:
-            c if c == TR_OPT_UNK as i32 => {
+            // guard arm: TR_OPT_UNK is an i8 const, so it cannot be a pattern against the i32 c (show.100).
+            _ if c == TR_OPT_UNK as i32 => {
 //|             options.infile = optarg;
                 // SAFETY: optarg is NUL-terminated and points into argv, which lives for the whole program.
                 options.infile = unsafe { shim::cstr_to_sv(optarg) } as *const [u8];
@@ -569,9 +570,12 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
     let mut last: Option<tr_piece_index_t> = None;
 //|     while (future.wait_for(std::chrono::milliseconds(500)) != std::future_status::ready)
 //|     {
-    // [deviation: create.026] std::future::wait_for(500ms) becomes a 500 ms sleep and an is_ready poll of the shim AsyncFuture (the same progress cadence; no wait_for on AsyncFuture).
+    // [deviation: create.026] std::future::wait_for(500ms) becomes a poll of the shim AsyncFuture::is_ready in 5 ms steps for up to 500 ms, returning as soon as the future is ready (AsyncFuture has no wait_for).
     loop {
-        std::thread::sleep(std::time::Duration::from_millis(500));
+        let start = std::time::Instant::now();
+        while !future.is_ready() && start.elapsed() < std::time::Duration::from_millis(500) {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         if future.is_ready() {
             break;
         }
@@ -644,7 +648,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
     return libc::EXIT_SUCCESS;
 //| }
 }
-// Entry point: tr_main is called from `fn main` with the process arguments (daemon.rs pattern, utils.rs:118-127).
+// Entry point: tr_main (C++ `int tr_main(argc, argv)`, utils.rs:118-127 pattern) is called from `fn main` with the process arguments.
 pub fn main() {
     let args: Vec<std::ffi::CString> = std::env::args_os().map(|arg| std::ffi::CString::new(std::os::unix::ffi::OsStringExt::into_vec(arg)).unwrap()).collect();
     let mut argv: Vec<*const c_char> = args.iter().map(|arg| arg.as_ptr()).collect();

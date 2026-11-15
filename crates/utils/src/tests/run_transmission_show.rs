@@ -8,10 +8,10 @@
 // WORKING_DIRECTORY of the registration; it is passed to the child process, never a process-wide chdir.
 fn run_transmission_show(transmission_show: &str, torrent_file: &str, reference_file: &str, working_dir: &str) {
 //| if(CMAKE_VERSION VERSION_LESS 3.14)
-// [no-equivalent: CMake version gate; see DEV run_transmission_show.001]
+// [deviation: run_transmission_show.001]
 //|     # --ignore-eol was introduced in CMake 3.14
 //|     message(STATUS "skipping transmission-show test; cmake version too old")
-// [no-equivalent: skipped branch of the CMake version gate; see DEV run_transmission_show.001]
+// [deviation: run_transmission_show.001]
 //| else()
 // [no-equivalent: CMake version gate; the else branch is the Rust body]
 //|     get_filename_component(torrent_basename "${torrent_file}" NAME)
@@ -48,18 +48,18 @@ fn run_transmission_show(transmission_show: &str, torrent_file: &str, reference_
 //|         COMMAND ${transmission_show} ${torrent_file}
 //|         OUTPUT_FILE ${output_file}
 //|         ERROR_FILE ${output_file})
-    {
-        let out = std::fs::File::create(&output_file).expect("cannot create output file");
-        let err = out.try_clone().expect("cannot duplicate output file");
-        std::process::Command::new(transmission_show)
-            .arg(torrent_file)
-            .current_dir(working_dir)
-            .env("LC_ALL", env_lc_all)
-            .env("TZ", env_tz)
-            .stdout(out)
-            .stderr(err)
-            .status()
-            .expect("execute_process failed");
+    // execute_process has no RESULT_VARIABLE here and never aborts: a failure to create the file or spawn the child is ignored and the compare step below still runs (and fails).
+    if let Ok(out) = std::fs::File::create(&output_file) {
+        if let Ok(err) = out.try_clone() {
+            let _ = std::process::Command::new(transmission_show)
+                .arg(torrent_file)
+                .current_dir(working_dir)
+                .env("LC_ALL", env_lc_all)
+                .env("TZ", env_tz)
+                .stdout(out)
+                .stderr(err)
+                .status();
+        }
     }
 //|
 //|     execute_process(
