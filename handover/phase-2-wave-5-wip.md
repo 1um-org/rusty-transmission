@@ -160,7 +160,9 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | COORD | reassemble crates/daemon/src/daemon.rs (`//|` 62/416/425/303 checked; line-check OK 2 sections 1206), parts deleted | — | done | |
 | BF5l | build-fix per docs/phase2/w5-build/BF5l-brief.md | sonnet/low | done a62a328: CI PASSED 735/0/14, pass-compare 558/558, MISSING 0, stubs 0, smoke `--version`/`-d` exit 0 (ci-logs/smoke-p2w5-BF5l.log), bin crates/daemon/src/bin/transmission-daemon.rs, DEV daemon.250-251; COORD: no DEV id lost, devcheck 39/0, line-check OK (176k) | BF5l.md |
 | (rs map) | daemon.rs at a62a328: h 1→4, cc 1→148, cc 417→837, cc 842→1646, end 2186 | | | |
-| R5l-1..3 | daemon.rs 1-836 + wiring / 837-1645 / 1646-2186 + daemon_posix.rs | haiku/low | running | R5l-1..3.md |
+| R5l-1..3 | daemon.rs 1-836 + wiring / 837-1645 / 1646-2186 + daemon_posix.rs | haiku/low | done: a431d3e reject 0/1/3; 9704bd8 reject 1/0/0 (map_ptr aliasing); 0cf34ac reject 1/2/4 (start/spawn aliasing) | R5l-1..3.md |
+| COORD | rulings D-141 | — | done | |
+| RF5l-1 | D-141 all items + full CI + smoke | sonnet/low | running | RF5l-1-applied.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
