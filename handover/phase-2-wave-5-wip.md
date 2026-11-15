@@ -115,7 +115,9 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | COORD | reassemble src/tests/file_test.rs (1394 `//|` lines, 2313 rs lines, line-check OK), `//|` counts per part checked, parts deleted | — | done | |
 | BF5h | build-fix per docs/phase2/w5-build/BF5h-brief.md | sonnet/low | done bd71d39: CI PASSED, 637/0/9, pass-compare 460/461 (D-110), MISSING 0, stubs 0/0; code fix tr_session field drop order (TearDown hang, D-093(a)); DEV session.302/400/401 locators only, no id lost; COORD devcheck 84/1 (session_id.005) (112k) | BF5h.md |
 | (rs map) | file_test.rs at bd71d39: up 1→1, up 643→1108, end 2313 | | | |
-| R5h-1/2 | review file_test.rs 1-1107 / 1108-2313 + BF5h hunks (session.rs drop order, mod.rs, DEVIATIONS.md) | haiku/low | running | R5h-1/2.md |
+| R5h-1/2 | review file_test.rs 1-1107 / 1108-2313 + BF5h hunks (session.rs drop order, mod.rs, DEVIATIONS.md) | haiku/low | done: R5h-1 reject 0/5/0 (untagged beprint! sites; stored by COORD 5e0d3e1); R5h-2 3d91cb8 reject 0/1/1, BF5h drop order accepted | R5h-1/2.md |
+| COORD | rulings D-127 | — | done b53d95d | |
+| RF5h-1 | D-127 (a)-(c) + full CI | haiku/low | running | RF5h-1-applied.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
