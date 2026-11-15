@@ -127,8 +127,8 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | R4g-2 | review cc:776-1834 | haiku/low | done (stored 6ad595c): reject 0/5/2 | R4g-2.md |
 | R4g-3 | review announcer_udp + BF other files | haiku/low | done (stored 23a5e51): udp reject 1/5/4; BF hunks sign-off | R4g-3.md |
 | COORD | rulings D-102 | — | done 8a78ff4 | |
-| RF4g-1 | D-102 (a)-(d) aliasing, list walks, Option callbacks, R4.5 | sonnet/low | in flight | RF4g-1-applied.md |
-| RF4g-2 | D-102 (e)-(j) + remaining findings + project-wide locator sweep (after RF4g-1) | haiku/low | queued | |
+| RF4g-1 | D-102 (a)-(d) aliasing, list walks, Option callbacks, R4.5 | sonnet/low | done 6aeb131: (a)-(d) applied; request-level `&mut self` methods not applied (Miri candidate, COORD accepts); DEV announcer.600-601, udp.600, udp.051 withdrawn; CI PASSED, 544/0/9, 367/367 (210k) | RF4g-1-applied.md |
+| RF4g-2 | D-102 (e)-(j) + remaining findings + project-wide locator sweep (after RF4g-1) | haiku/low | in flight | |
 | VR4g | verify + 4g evidence | haiku/low | queued | |
 
 ## Status for the successor COORD
