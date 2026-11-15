@@ -1,0 +1,727 @@
+//| namespace
+//| {
+// [no-equivalent: anonymous namespace; items are private]
+//| namespace get_peers_helpers
+//| {
+mod get_peers_helpers {
+    use super::*;
+//|
+//| [[nodiscard]] bool is_peer_interesting(tr_torrent const* tor, tr_peer_info const& info)
+//| {
+pub fn is_peer_interesting(tor: &tr_torrent, info: &tr_peer_info) -> bool {
+//|     TR_ASSERT(!std::empty(info.listen_port()));
+TR_ASSERT!(!info.listen_port().empty());
+//|     if (std::empty(info.listen_port()))
+//|     {
+if info.listen_port().empty() {
+//|         return false;
+return false;
+//|     }
+}
+//|
+//|     if (tor->is_done() && info.is_upload_only())
+//|     {
+if tor.is_done() && info.is_upload_only() {
+//|         return false;
+return false;
+//|     }
+}
+//|
+//|     if (info.is_blocklisted(tor->session->blocklist()))
+//|     {
+// SAFETY: tor.session is the live session that owns the torrent, as upstream requires
+if info.is_blocklisted(unsafe { (*tor.session).blocklist() }) {
+//|         return false;
+return false;
+//|     }
+}
+//|
+//|     if (info.is_banned())
+//|     {
+if info.is_banned() {
+//|         return false;
+return false;
+//|     }
+}
+//|
+//|     return true;
+return true;
+//| }
+}
+//|
+//| } // namespace get_peers_helpers
+}
+//| } // namespace
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| std::vector<tr_pex> tr_peerMgrGetPeers(tr_torrent const* tor, uint8_t address_type, uint8_t list_mode, size_t max_peer_count)
+//| {
+pub fn tr_peerMgrGetPeers(tor: *const tr_torrent, address_type: u8, list_mode: u8, max_peer_count: usize) -> Vec<tr_pex> {
+// SAFETY: tor is a live torrent, and the swarm and peers it reaches are owned by it, as upstream requires
+unsafe {
+//|     using namespace get_peers_helpers;
+// [no-equivalent: using-directive]
+//|
+//|     TR_ASSERT(tr_isTorrent(tor));
+TR_ASSERT!(tr_isTorrent(tor));
+//|     auto const lock = tor->unique_lock();
+let lock = (*tor).unique_lock();
+//|
+//|     TR_ASSERT(address_type == TR_AF_INET || address_type == TR_AF_INET6);
+TR_ASSERT!(address_type == TR_AF_INET.0 || address_type == TR_AF_INET6.0);
+//|     TR_ASSERT(list_mode == TR_PEERS_CONNECTED || list_mode == TR_PEERS_INTERESTING);
+TR_ASSERT!(list_mode == TR_PEERS_CONNECTED || list_mode == TR_PEERS_INTERESTING);
+//|
+//|     tr_swarm const* s = tor->swarm;
+let s: *const tr_swarm = (*tor).swarm;
+//|
+//|     // build a list of peer info objects
+//|
+//|     auto infos = std::vector<tr_peer_info const*>{};
+let mut infos: Vec<*const tr_peer_info> = Vec::new();
+//|     if (list_mode == TR_PEERS_CONNECTED) /* connected peers only */
+//|     {
+if list_mode == TR_PEERS_CONNECTED {
+//|         auto const& peers = s->peers;
+let peers = &(*s).peers;
+//|         infos.reserve(std::size(peers));
+infos.reserve(peers.len());
+//|         for (auto const& peer : peers)
+//|         {
+for peer in peers.iter() {
+//|             if (peer->socket_address().address().type == address_type)
+//|             {
+if (*peer.get()).socket_address().address().r#type.0 == address_type {
+//|                 infos.emplace_back(peer->peer_info.get());
+infos.push((*peer.get()).peer_info.get() as *const tr_peer_info);
+//|             }
+}
+//|         }
+}
+//|     }
+//|     else /* TR_PEERS_INTERESTING */
+//|     {
+} else {
+//|         auto const& pool = s->connectable_pool;
+let pool = &(*s).connectable_pool;
+//|         infos.reserve(std::size(pool));
+infos.reserve(pool.len());
+//|         for (auto const& [socket_address, peer_info] : pool)
+//|         {
+for (socket_address, peer_info) in pool.iter() {
+//|             TR_ASSERT(socket_address == peer_info->listen_socket_address());
+TR_ASSERT!(socket_address.operator_eq((*peer_info.get()).listen_socket_address()));
+//|             if (socket_address.address().type == address_type && is_peer_interesting(tor, *peer_info))
+//|             {
+if socket_address.address().r#type.0 == address_type && get_peers_helpers::is_peer_interesting(&*tor, &*peer_info.get()) {
+//|                 infos.emplace_back(peer_info.get());
+infos.push(peer_info.get() as *const tr_peer_info);
+//|             }
+}
+//|         }
+}
+//|     }
+}
+//|
+//|     // add the N most useful peers into our return list
+//|
+//|     auto const n = std::min(std::size(infos), max_peer_count);
+let n = std::cmp::min(infos.len(), max_peer_count);
+//|     auto pex = std::vector<tr_pex>{};
+let mut pex: Vec<tr_pex> = Vec::new();
+//|     pex.reserve(n);
+pex.reserve(n);
+//|
+//|     std::partial_sort(std::begin(infos), std::begin(infos) + n, std::end(infos), CompareAtomsByUsefulness);
+// [deviation: peer_mgr.300]
+infos.sort_by(|a, b| {
+    if CompareAtomsByUsefulness.operator_call(&**a, &**b) {
+        std::cmp::Ordering::Less
+    } else if CompareAtomsByUsefulness.operator_call(&**b, &**a) {
+        std::cmp::Ordering::Greater
+    } else {
+        std::cmp::Ordering::Equal
+    }
+});
+//|     infos.resize(n);
+infos.truncate(n);
+//|
+//|     for (auto const* const info : infos)
+//|     {
+for info in infos.iter().copied() {
+//|         auto const& socket_address = info->listen_socket_address();
+let socket_address = (*info).listen_socket_address();
+//|         [[maybe_unused]] auto const& addr = socket_address.address();
+#[allow(unused_variables)]
+let addr = socket_address.address();
+//|
+//|         TR_ASSERT(addr.is_valid());
+TR_ASSERT!(addr.is_valid__2());
+//|         TR_ASSERT(addr.type == address_type);
+TR_ASSERT!(addr.r#type.0 == address_type);
+//|         pex.emplace_back(socket_address, info->pex_flags());
+pex.push(tr_pex::new__2(socket_address.clone(), (*info).pex_flags()));
+//|     }
+}
+//|
+//|     std::sort(std::begin(pex), std::end(pex));
+pex.sort_by(|a, b| a.partial_cmp(b).unwrap());
+//|     return pex;
+return pex;
+//| }
+}
+}
+//|
+//| void tr_swarm::on_torrent_started()
+//| {
+impl tr_swarm {
+pub fn on_torrent_started(&mut self) {
+//|     auto const lock = unique_lock();
+let lock = self.unique_lock();
+//|     is_running = true;
+self.is_running = true;
+//|     manager->rechokeSoon();
+// SAFETY: manager is the peer manager that owns this swarm, and it outlives the swarm, as upstream requires
+unsafe { (*self.manager).rechokeSoon() };
+//|     wishlist = std::make_unique<Wishlist>(wishlist_mediator);
+self.wishlist = Some(Box::new(Wishlist::new(&mut self.wishlist_mediator)));
+//| }
+}
+}
+//|
+//| void tr_swarm::on_torrent_stopped()
+//| {
+impl tr_swarm {
+pub fn on_torrent_stopped(&mut self) {
+//|     stop();
+self.stop();
+//| }
+}
+}
+//|
+//| void tr_peerMgrAddTorrent(tr_peerMgr* manager, tr_torrent* tor)
+//| {
+pub fn tr_peerMgrAddTorrent(manager: *mut tr_peerMgr, tor: *mut tr_torrent) {
+// SAFETY: tor is a live torrent that is not yet attached to a swarm, as upstream requires
+unsafe {
+//|     TR_ASSERT(tr_isTorrent(tor));
+TR_ASSERT!(tr_isTorrent(tor));
+//|     auto const lock = tor->unique_lock();
+let lock = (*tor).unique_lock();
+//|     TR_ASSERT(tor->swarm == nullptr);
+TR_ASSERT!((*tor).swarm.is_null());
+//|
+//|     tor->swarm = new tr_swarm{ manager, tor };
+(*tor).swarm = Box::into_raw(tr_swarm::new(manager, tor));
+//| }
+}
+}
+//|
+//| int8_t tr_peerMgrPieceAvailability(tr_torrent const* tor, tr_piece_index_t piece)
+//| {
+pub fn tr_peerMgrPieceAvailability(tor: *const tr_torrent, piece: tr_piece_index_t) -> i8 {
+// SAFETY: tor is a live torrent with a swarm, as upstream requires
+unsafe {
+//|     if (!tor->has_metainfo())
+//|     {
+if !(*tor).has_metainfo() {
+//|         return 0;
+return 0;
+//|     }
+}
+//|
+//|     if (tor->is_seed() || tor->has_piece(piece))
+//|     {
+if (*tor).is_seed() || (*tor).has_piece(piece) {
+//|         return -1;
+return -1;
+//|     }
+}
+//|
+//|     auto const& peers = tor->swarm->peers;
+let peers = &(*(*tor).swarm).peers;
+//|     return std::count_if(std::begin(peers), std::end(peers), [piece](auto const& peer) { return peer->has_piece(piece); });
+return peers.iter().filter(|peer| (*peer.get()).has_piece(piece)).count() as i8;
+//| }
+}
+}
+//|
+//| void tr_peerMgrTorrentAvailability(tr_torrent const* tor, int8_t* tab, unsigned int n_tabs)
+//| {
+pub fn tr_peerMgrTorrentAvailability(tor: *const tr_torrent, tab: *mut i8, n_tabs: u32) {
+// SAFETY: tab points to n_tabs writable entries, as upstream requires
+unsafe {
+//|     TR_ASSERT(tr_isTorrent(tor));
+TR_ASSERT!(tr_isTorrent(tor));
+//|     TR_ASSERT(tab != nullptr);
+TR_ASSERT!(!tab.is_null());
+//|     TR_ASSERT(n_tabs > 0);
+TR_ASSERT!(n_tabs > 0);
+//|
+//|     std::fill_n(tab, n_tabs, int8_t{});
+std::slice::from_raw_parts_mut(tab, n_tabs as usize).fill(0);
+//|
+//|     auto const interval = tor->piece_count() / static_cast<float>(n_tabs);
+let interval = (*tor).piece_count() as f32 / n_tabs as f32;
+//|     for (tr_piece_index_t i = 0; i < n_tabs; ++i)
+//|     {
+{ let mut i: tr_piece_index_t = 0; while i < n_tabs {
+//|         auto const piece = static_cast<tr_piece_index_t>(i * interval);
+let piece = (i as f32 * interval) as tr_piece_index_t;
+//|         tab[i] = tr_peerMgrPieceAvailability(tor, piece);
+*tab.add(i as usize) = tr_peerMgrPieceAvailability(tor, piece);
+//|     }
+i = i.wrapping_add(1); } }
+//| }
+}
+}
+//|
+//| tr_swarm_stats tr_swarmGetStats(tr_swarm const* const swarm)
+//| {
+pub fn tr_swarmGetStats(swarm: *const tr_swarm) -> tr_swarm_stats {
+// SAFETY: swarm is a live swarm, as upstream requires
+unsafe {
+//|     TR_ASSERT(swarm != nullptr);
+TR_ASSERT!(!swarm.is_null());
+//|
+//|     auto count_active_peers = [&swarm](tr_direction dir)
+//|     {
+let count_active_peers = |dir: tr_direction| -> u16 {
+//|         return std::count_if(
+//|             std::begin(swarm->peers),
+//|             std::end(swarm->peers),
+//|             [dir](auto const& peer) { return peer->is_active(dir); });
+(*swarm).peers.iter().filter(|peer| (*peer.get()).is_active(dir)).count() as u16
+//|     };
+};
+//|
+//|     auto& stats = swarm->stats;
+let stats = &(*swarm).stats;
+//|     stats.active_peer_count[TR_UP] = count_active_peers(TR_UP);
+stats.borrow_mut().active_peer_count[TR_UP.0 as usize] = count_active_peers(TR_UP);
+//|     stats.active_peer_count[TR_DOWN] = count_active_peers(TR_DOWN);
+stats.borrow_mut().active_peer_count[TR_DOWN.0 as usize] = count_active_peers(TR_DOWN);
+//|     stats.active_webseed_count = swarm->count_active_webseeds(tr_time_msec());
+stats.borrow_mut().active_webseed_count = (*swarm).count_active_webseeds(tr_time_msec());
+//|     return stats;
+return *stats.borrow();
+//| }
+}
+}
+//|
+//| /* count how many bytes we want that connected peers have */
+//| uint64_t tr_peerMgrGetDesiredAvailable(tr_torrent const* tor)
+//| {
+pub fn tr_peerMgrGetDesiredAvailable(tor: *const tr_torrent) -> u64 {
+// SAFETY: tor is a live torrent, as upstream requires
+unsafe {
+//|     TR_ASSERT(tr_isTorrent(tor));
+TR_ASSERT!(tr_isTorrent(tor));
+//|
+//|     // common shortcuts...
+//|
+//|     if (!tor->is_running() || tor->is_stopping() || tor->is_done() || !tor->has_metainfo())
+//|     {
+if !(*tor).is_running() || (*tor).is_stopping() || (*tor).is_done() || !(*tor).has_metainfo() {
+//|         return 0;
+return 0;
+//|     }
+}
+//|
+//|     tr_swarm const* const swarm = tor->swarm;
+let swarm: *const tr_swarm = (*tor).swarm;
+//|     if (swarm == nullptr || std::empty(swarm->peers))
+//|     {
+if swarm.is_null() || (*swarm).peers.is_empty() {
+//|         return 0;
+return 0;
+//|     }
+}
+//|
+//|     auto available = tr_bitfield{ tor->piece_count() };
+let mut available = tr_bitfield::new((*tor).piece_count() as usize);
+//|     for (auto const& peer : swarm->peers)
+//|     {
+for peer in (*swarm).peers.iter() {
+//|         available |= peer->has();
+available.operator_bitor_assign((*peer.get()).has());
+//|     }
+}
+//|
+//|     if (available.has_all())
+//|     {
+if available.has_all() {
+//|         return tor->left_until_done();
+return (*tor).left_until_done();
+//|     }
+}
+//|
+//|     auto desired_available = uint64_t{};
+let mut desired_available: u64 = 0;
+//|
+//|     for (tr_piece_index_t i = 0, n = tor->piece_count(); i < n; ++i)
+//|     {
+{ let mut i: tr_piece_index_t = 0; let n = (*tor).piece_count(); while i < n {
+//|         if (tor->piece_is_wanted(i) && available.test(i))
+//|         {
+if (*tor).piece_is_wanted(i) && available.test(i as usize) {
+//|             desired_available += tor->count_missing_bytes_in_piece(i);
+desired_available += (*tor).count_missing_bytes_in_piece(i) as u64;
+//|         }
+}
+//|     }
+i = i.wrapping_add(1); } }
+//|
+//|     TR_ASSERT(desired_available <= tor->total_size());
+TR_ASSERT!(desired_available <= (*tor).total_size());
+//|     return desired_available;
+return desired_available;
+//| }
+}
+}
+//|
+//| tr_webseed_view tr_peerMgrWebseed(tr_torrent const* tor, size_t i)
+//| {
+pub fn tr_peerMgrWebseed(tor: *const tr_torrent, i: usize) -> tr_webseed_view {
+// SAFETY: tor is a live torrent with a swarm, as upstream requires
+unsafe {
+//|     TR_ASSERT(tr_isTorrent(tor));
+TR_ASSERT!(tr_isTorrent(tor));
+//|     TR_ASSERT(tor->swarm != nullptr);
+TR_ASSERT!(!(*tor).swarm.is_null());
+//|     size_t const n = std::size(tor->swarm->webseeds);
+let n = (*(*tor).swarm).webseeds.len();
+//|     TR_ASSERT(i < n);
+TR_ASSERT!(i < n);
+//|
+//|     return i >= n ? tr_webseed_view{} : tor->swarm->webseeds[i]->get_view();
+return if i >= n { tr_webseed_view::default() } else { (*(*tor).swarm).webseeds[i].as_ref().unwrap().get_view() };
+//| }
+}
+}
+//|
+//| namespace
+//| {
+// [no-equivalent: anonymous namespace; items are private]
+//| namespace peer_stat_helpers
+//| {
+mod peer_stat_helpers {
+    use super::*;
+//|
+//| [[nodiscard]] auto get_peer_stats(tr_peerMsgs const* peer, time_t now, uint64_t now_msec)
+//| {
+pub fn get_peer_stats(peer: *const tr_peerMsgs, now: i64, now_msec: u64) -> tr_peer_stat {
+// SAFETY: peer is a live peer of a swarm, as upstream requires
+unsafe {
+//|     auto stats = tr_peer_stat{};
+let mut stats = tr_peer_stat::new();
+//|
+//|     auto const [addr, port] = peer->socket_address();
+let socket_address = (*peer).socket_address();
+let addr = socket_address.address();
+let port = socket_address.port();
+//|
+//|     addr.display_name(stats.addr, sizeof(stats.addr));
+addr.display_name(stats.addr.as_mut_ptr(), stats.addr.len());
+//|     stats.client = peer->user_agent().c_str();
+stats.client = (*peer).user_agent().c_str();
+//|     stats.peer_id = peer->peer_id();
+stats.peer_id = *(*peer).peer_id();
+//|     stats.port = port.host();
+stats.port = port.host();
+//|     stats.from = peer->peer_info->from_first();
+stats.from = (*(*peer).peer_info.get()).from_first().0;
+//|     stats.progress = peer->percent_done();
+stats.progress = (*peer).percent_done();
+//|     stats.isUTP = peer->is_utp_connection();
+stats.isUTP = (*peer).is_utp_connection();
+//|     stats.isEncrypted = peer->is_encrypted();
+stats.isEncrypted = (*peer).is_encrypted();
+//|     stats.rateToPeer_KBps = peer->get_piece_speed(now_msec, TR_CLIENT_TO_PEER).count(Speed::Units::KByps);
+stats.rateToPeer_KBps = (*peer).get_piece_speed(now_msec, TR_CLIENT_TO_PEER).count(SpeedUnits::KByps);
+//|     stats.rateToClient_KBps = peer->get_piece_speed(now_msec, TR_PEER_TO_CLIENT).count(Speed::Units::KByps);
+stats.rateToClient_KBps = (*peer).get_piece_speed(now_msec, TR_PEER_TO_CLIENT).count(SpeedUnits::KByps);
+//|     stats.peerIsChoked = peer->peer_is_choked();
+stats.peerIsChoked = (*peer).peer_is_choked();
+//|     stats.peerIsInterested = peer->peer_is_interested();
+stats.peerIsInterested = (*peer).peer_is_interested();
+//|     stats.clientIsChoked = peer->client_is_choked();
+stats.clientIsChoked = (*peer).client_is_choked();
+//|     stats.clientIsInterested = peer->client_is_interested();
+stats.clientIsInterested = (*peer).client_is_interested();
+//|     stats.isIncoming = peer->is_incoming_connection();
+stats.isIncoming = (*peer).is_incoming_connection();
+//|     stats.isDownloadingFrom = peer->is_active(TR_PEER_TO_CLIENT);
+stats.isDownloadingFrom = (*peer).is_active(TR_PEER_TO_CLIENT);
+//|     stats.isUploadingTo = peer->is_active(TR_CLIENT_TO_PEER);
+stats.isUploadingTo = (*peer).is_active(TR_CLIENT_TO_PEER);
+//|     stats.isSeed = peer->is_seed();
+stats.isSeed = (*peer).is_seed();
+//|
+//|     stats.blocksToPeer = peer->blocks_sent_to_peer.count(now, CancelHistorySec);
+stats.blocksToPeer = (*peer).base.blocks_sent_to_peer.count(now, CancelHistorySec) as u32;
+//|     stats.blocksToClient = peer->blocks_sent_to_client.count(now, CancelHistorySec);
+stats.blocksToClient = (*peer).base.blocks_sent_to_client.count(now, CancelHistorySec) as u32;
+//|     stats.cancelsToPeer = peer->cancels_sent_to_peer.count(now, CancelHistorySec);
+stats.cancelsToPeer = (*peer).base.cancels_sent_to_peer.count(now, CancelHistorySec) as u32;
+//|     stats.cancelsToClient = peer->cancels_sent_to_client.count(now, CancelHistorySec);
+stats.cancelsToClient = (*peer).base.cancels_sent_to_client.count(now, CancelHistorySec) as u32;
+//|
+//|     stats.bytes_to_peer = peer->bytes_sent_to_peer.count(now, CancelHistorySec);
+stats.bytes_to_peer = (*peer).base.bytes_sent_to_peer.count(now, CancelHistorySec) as usize;
+//|     stats.bytes_to_client = peer->bytes_sent_to_client.count(now, CancelHistorySec);
+stats.bytes_to_client = (*peer).base.bytes_sent_to_client.count(now, CancelHistorySec) as usize;
+//|
+//|     stats.activeReqsToPeer = peer->active_req_count(TR_CLIENT_TO_PEER);
+stats.activeReqsToPeer = (*peer).active_req_count(TR_CLIENT_TO_PEER);
+//|     stats.activeReqsToClient = peer->active_req_count(TR_PEER_TO_CLIENT);
+stats.activeReqsToClient = (*peer).active_req_count(TR_PEER_TO_CLIENT);
+//|
+//|     char* pch = stats.flagStr;
+let mut pch: Vec<u8> = Vec::new();
+//|
+//|     if (stats.isUTP)
+//|     {
+if stats.isUTP {
+//|         *pch++ = 'T';
+pch.push(b'T');
+//|     }
+}
+//|
+//|     if (peer->swarm->optimistic == peer)
+//|     {
+if (*(*peer).base.swarm).optimistic == peer as *mut tr_peerMsgs {
+//|         *pch++ = 'O';
+pch.push(b'O');
+//|     }
+}
+//|
+//|     if (stats.isDownloadingFrom)
+//|     {
+if stats.isDownloadingFrom {
+//|         *pch++ = 'D';
+pch.push(b'D');
+//|     }
+//|     else if (stats.clientIsInterested)
+//|     {
+} else if stats.clientIsInterested {
+//|         *pch++ = 'd';
+pch.push(b'd');
+//|     }
+}
+//|
+//|     if (stats.isUploadingTo)
+//|     {
+if stats.isUploadingTo {
+//|         *pch++ = 'U';
+pch.push(b'U');
+//|     }
+//|     else if (stats.peerIsInterested)
+//|     {
+} else if stats.peerIsInterested {
+//|         *pch++ = 'u';
+pch.push(b'u');
+//|     }
+}
+//|
+//|     if (!stats.clientIsChoked && !stats.clientIsInterested)
+//|     {
+if !stats.clientIsChoked && !stats.clientIsInterested {
+//|         *pch++ = 'K';
+pch.push(b'K');
+//|     }
+}
+//|
+//|     if (!stats.peerIsChoked && !stats.peerIsInterested)
+//|     {
+if !stats.peerIsChoked && !stats.peerIsInterested {
+//|         *pch++ = '?';
+pch.push(b'?');
+//|     }
+}
+//|
+//|     if (stats.isEncrypted)
+//|     {
+if stats.isEncrypted {
+//|         *pch++ = 'E';
+pch.push(b'E');
+//|     }
+}
+//|
+//|     if (stats.from == TR_PEER_FROM_DHT)
+//|     {
+if stats.from == TR_PEER_FROM_DHT.0 {
+//|         *pch++ = 'H';
+pch.push(b'H');
+//|     }
+//|     else if (stats.from == TR_PEER_FROM_PEX)
+//|     {
+} else if stats.from == TR_PEER_FROM_PEX.0 {
+//|         *pch++ = 'X';
+pch.push(b'X');
+//|     }
+}
+//|
+//|     if (stats.isIncoming)
+//|     {
+if stats.isIncoming {
+//|         *pch++ = 'I';
+pch.push(b'I');
+//|     }
+}
+//|
+//|     *pch = '\0';
+stats.flagStr[..pch.len()].copy_from_slice(&pch);
+stats.flagStr[pch.len()] = 0;
+//|
+//|     return stats;
+return stats;
+//| }
+}
+}
+//|
+//| } // namespace peer_stat_helpers
+}
+//| } // namespace
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| tr_peer_stat* tr_peerMgrPeerStats(tr_torrent const* tor, size_t* setme_count)
+//| {
+pub fn tr_peerMgrPeerStats(tor: *const tr_torrent, setme_count: *mut usize) -> *mut tr_peer_stat {
+// SAFETY: tor is a live torrent with a swarm, as upstream requires
+unsafe {
+//|     TR_ASSERT(tr_isTorrent(tor));
+TR_ASSERT!(tr_isTorrent(tor));
+//|     TR_ASSERT(tor->swarm->manager != nullptr);
+TR_ASSERT!(!(*(*tor).swarm).manager.is_null());
+//|
+//|     auto const peers = tor->swarm->peers;
+let peers = (*(*tor).swarm).peers.clone();
+//|     auto const n = std::size(peers);
+let n = peers.len();
+//|     auto* const ret = new tr_peer_stat[n];
+let mut ret: Vec<tr_peer_stat> = Vec::with_capacity(n);
+//|
+//|     auto const lock = tor->unique_lock();
+let lock = (*tor).unique_lock();
+//|     auto const now = tr_time();
+let now = tr_time();
+//|     auto const now_msec = tr_time_msec();
+let now_msec = tr_time_msec();
+//|     std::transform(
+//|         std::begin(peers),
+//|         std::end(peers),
+//|         ret,
+//|         [&now, &now_msec](auto const& peer) { return peer_stat_helpers::get_peer_stats(peer.get(), now, now_msec); });
+ret.extend(peers.iter().map(|peer| peer_stat_helpers::get_peer_stats(peer.get(), now, now_msec)));
+//|
+//|     *setme_count = n;
+*setme_count = n;
+//|     return ret;
+return Box::into_raw(ret.into_boxed_slice()) as *mut tr_peer_stat;
+//| }
+}
+}
+//|
+//| namespace
+//| {
+// [no-equivalent: anonymous namespace; items are private]
+//| namespace update_interest_helpers
+//| {
+mod update_interest_helpers {
+    use super::*;
+//| /* does this peer have any pieces that we want? */
+//| [[nodiscard]] bool isPeerInteresting(
+//|     tr_torrent const* const tor,
+//|     std::vector<bool> const& piece_is_interesting,
+//|     tr_peerMsgs const* const peer)
+//| {
+pub fn isPeerInteresting(tor: *const tr_torrent, piece_is_interesting: &Vec<bool>, peer: *const tr_peerMsgs) -> bool {
+// SAFETY: tor and peer are live objects of the swarm, as upstream requires
+unsafe {
+//|     /* these cases should have already been handled by the calling code... */
+//|     TR_ASSERT(!tor->is_done());
+TR_ASSERT!(!(*tor).is_done());
+//|     TR_ASSERT(tor->client_can_download());
+TR_ASSERT!((*tor).client_can_download());
+//|
+//|     if (peer->is_seed())
+//|     {
+if (*peer).is_seed() {
+//|         return true;
+return true;
+//|     }
+}
+//|
+//|     for (tr_piece_index_t i = 0; i < tor->piece_count(); ++i)
+//|     {
+{ let mut i: tr_piece_index_t = 0; while i < (*tor).piece_count() {
+//|         if (piece_is_interesting[i] && peer->has_piece(i))
+//|         {
+if piece_is_interesting[i as usize] && (*peer).has_piece(i) {
+//|             return true;
+return true;
+//|         }
+}
+//|     }
+i = i.wrapping_add(1); } }
+//|
+//|     return false;
+return false;
+//| }
+}
+}
+//|
+//| // determine which peers to show interest in
+//| void updateInterest(tr_swarm* swarm)
+//| {
+pub fn updateInterest(swarm: *mut tr_swarm) {
+// SAFETY: swarm is the live swarm of a torrent, as upstream requires
+unsafe {
+//|     // sometimes this function isn't necessary
+//|     auto const* const tor = swarm->tor;
+let tor: *const tr_torrent = (*swarm).tor;
+//|     if (tor->is_done() || !tor->client_can_download())
+//|     {
+if (*tor).is_done() || !(*tor).client_can_download() {
+//|         return;
+return;
+//|     }
+}
+//|
+//|     if (auto const& peers = swarm->peers; !std::empty(peers))
+//|     {
+{ let peers = &(*swarm).peers; if !peers.is_empty() {
+//|         auto const n = tor->piece_count();
+let n = (*tor).piece_count();
+//|
+//|         // build a bitfield of interesting pieces...
+//|         auto piece_is_interesting = std::vector<bool>(n);
+let mut piece_is_interesting: Vec<bool> = vec![false; n as usize];
+//|         for (tr_piece_index_t i = 0U; i < n; ++i)
+//|         {
+{ let mut i: tr_piece_index_t = 0; while i < n {
+//|             piece_is_interesting[i] = tor->piece_is_wanted(i) && !tor->has_piece(i);
+piece_is_interesting[i as usize] = (*tor).piece_is_wanted(i) && !(*tor).has_piece(i);
+//|         }
+i = i.wrapping_add(1); } }
+//|
+//|         for (auto const& peer : peers)
+//|         {
+for peer in peers.iter() {
+//|             peer->set_interested(isPeerInteresting(tor, piece_is_interesting, peer.get()));
+(*peer.get()).set_interested(isPeerInteresting(tor, &piece_is_interesting, peer.get()));
+//|         }
+}
+//|     }
+} }
+//| }
+}
+}
+//| } // namespace update_interest_helpers
+}
+//| } // namespace
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| // ---
+//|
