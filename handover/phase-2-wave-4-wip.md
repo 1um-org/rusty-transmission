@@ -123,7 +123,13 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | T4g-6 | part announcer.cc.05 (cc:1485-1834) | haiku/low | done d37b788: 1 gap, DEV 250-253 (271k) | |
 | COORD | reassemble src/announcer.rs (line-check OK after adding missing cc:1170 `//|`), parts deleted, D-101 | — | done ad8c7e9 | |
 | BF4g | build-fix announcer*, stubs (D-100), target 544/0/9, 367/367 | haiku/low | done f188b01: CI PASSED, 544/0/9, 367/367/0/0, MISSING 0; stubs/announcer.rs deleted, stubs/announcer_http.rs created; DEV announcer.500-502, udp.500-501 (216k) | docs/phase2/w4-build/BF4g.md |
-| R4g-1..3 | reviews (brief docs/phase2/w4-reviews/R4g-common.md): 1 announcer_common.rs + announcer.h + cc:1-775; 2 cc:776-1834; 3 announcer_udp.rs + BF hunks in other files | haiku/low | in flight | |
+| R4g-1 | review announcer_common + announcer.h + cc:1-775 | haiku/low | done (stored by COORD): common sign-off; announcer reject 0/9/0 | R4g-1.md |
+| R4g-2 | review cc:776-1834 | haiku/low | done (stored 6ad595c): reject 0/5/2 | R4g-2.md |
+| R4g-3 | review announcer_udp + BF other files | haiku/low | done (stored 23a5e51): udp reject 1/5/4; BF hunks sign-off | R4g-3.md |
+| COORD | rulings D-102 | — | done 8a78ff4 | |
+| RF4g-1 | D-102 (a)-(d) aliasing, list walks, Option callbacks, R4.5 | sonnet/low | in flight | RF4g-1-applied.md |
+| RF4g-2 | D-102 (e)-(j) + remaining findings + project-wide locator sweep (after RF4g-1) | haiku/low | queued | |
+| VR4g | verify + 4g evidence | haiku/low | queued | |
 
 ## Status for the successor COORD
 COORD2 handover: 4a-4e closed; read D-073..D-094 first. Counts at 4e end: CI PASSED, cargo test 511/0/9, pass-compare 334/334/0/0 (+7 extra), unsafe 1923/SAFETY 1919/MISSING 0, stubs 5 files/311 items. Evidence logs: ci-logs/*-p2w4-4e-final*. Nothing in flight except the hung container (see blocker); tree clean. Resume at **4f**. COORD3 (2026-11-14): 4f plan D-095, batch 1 T4f-1/2/3 started.
