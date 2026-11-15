@@ -1,0 +1,559 @@
+//| void tr_announcer_impl::startTorrent(tr_torrent* tor)
+//| {
+impl tr_announcer_impl {
+pub fn startTorrent(&mut self, tor: *mut tr_torrent) {
+//|     torrentAddAnnounce(tor, TR_ANNOUNCE_EVENT_STARTED, tr_time());
+// SAFETY: tor is live, as upstream requires
+torrentAddAnnounce(unsafe { &mut *tor }, TR_ANNOUNCE_EVENT_STARTED, tr_time());
+//| }
+} }
+//|
+//| void tr_announcerManualAnnounce(tr_torrent* tor)
+//| {
+pub fn tr_announcerManualAnnounce(tor: *mut tr_torrent) {
+//|     torrentAddAnnounce(tor, TR_ANNOUNCE_EVENT_NONE, tr_time());
+// SAFETY: tor is live, as upstream requires
+torrentAddAnnounce(unsafe { &mut *tor }, TR_ANNOUNCE_EVENT_NONE, tr_time());
+//| }
+}
+//|
+//| void tr_announcer_impl::stopTorrent(tr_torrent* tor)
+//| {
+impl tr_announcer_impl {
+pub fn stopTorrent(&mut self, tor: *mut tr_torrent) {
+//|     torrentAddAnnounce(tor, TR_ANNOUNCE_EVENT_STOPPED, tr_time());
+// SAFETY: tor is live, as upstream requires
+torrentAddAnnounce(unsafe { &mut *tor }, TR_ANNOUNCE_EVENT_STOPPED, tr_time());
+//| }
+} }
+//|
+//| void tr_announcerTorrentCompleted(tr_torrent* tor)
+//| {
+pub fn tr_announcerTorrentCompleted(tor: *mut tr_torrent) {
+//|     torrentAddAnnounce(tor, TR_ANNOUNCE_EVENT_COMPLETED, tr_time());
+// SAFETY: tor is live, as upstream requires
+torrentAddAnnounce(unsafe { &mut *tor }, TR_ANNOUNCE_EVENT_COMPLETED, tr_time());
+//| }
+}
+//|
+//| void tr_announcerChangeMyPort(tr_torrent* tor)
+//| {
+pub fn tr_announcerChangeMyPort(tor: *mut tr_torrent) {
+//|     torrentAddAnnounce(tor, TR_ANNOUNCE_EVENT_STARTED, tr_time());
+// SAFETY: tor is live, as upstream requires
+torrentAddAnnounce(unsafe { &mut *tor }, TR_ANNOUNCE_EVENT_STARTED, tr_time());
+//| }
+}
+//|
+//| // ---
+//|
+//| void tr_announcerAddBytes(tr_torrent* tor, int type, uint32_t n_bytes)
+//| {
+pub fn tr_announcerAddBytes(tor: *mut tr_torrent, r#type: i32, n_bytes: u32) {
+//|     TR_ASSERT(tr_isTorrent(tor));
+TR_ASSERT!(tr_isTorrent(tor));
+//|     TR_ASSERT(type == TR_ANN_UP || type == TR_ANN_DOWN || type == TR_ANN_CORRUPT);
+TR_ASSERT!(r#type == TR_ANN_UP as i32 || r#type == TR_ANN_DOWN as i32 || r#type == TR_ANN_CORRUPT as i32);
+//|
+//|     for (auto& tier : tor->torrent_announcer->tiers)
+//|     {
+// SAFETY: tor and its torrent_announcer are live, as upstream requires
+for tier in unsafe { (*(*tor).torrent_announcer).tiers.iter_mut() } {
+//|         tier.byteCounts[type] += n_bytes;
+tier.byteCounts[r#type as usize] = tier.byteCounts[r#type as usize].wrapping_add(n_bytes as u64);
+//|     }
+}
+//| }
+}
+//|
+//| // ---
+//|
+//| void tr_announcer_impl::removeTorrent(tr_torrent* tor)
+//| {
+impl tr_announcer_impl {
+pub fn removeTorrent(&mut self, tor: *mut tr_torrent) {
+//|     using namespace announce_helpers;
+// [no-equivalent: using-directive]
+//|
+//|     // FIXME(ckerr)
+//|     auto* const ta = tor->torrent_announcer;
+// SAFETY: tor is live, as upstream requires
+let ta: *mut tr_torrent_announcer = unsafe { (*tor).torrent_announcer };
+//|     if (ta == nullptr)
+//|     {
+if ta.is_null() {
+//|         return;
+return;
+//|     }
+}
+//|
+//|     for (auto const& tier : ta->tiers)
+//|     {
+// SAFETY: ta is non-null here and live, as upstream requires
+for tier in unsafe { (*ta).tiers.iter() } {
+//|         if (tier.isRunning && tier.lastAnnounceSucceeded)
+//|         {
+if tier.isRunning && tier.lastAnnounceSucceeded {
+//|             stops_.emplace(create_announce_request(this, tor, &tier, TR_ANNOUNCE_EVENT_STOPPED));
+// SAFETY: tor is live, as upstream requires
+let req = announce_helpers::create_announce_request(self, unsafe { &mut *tor }, tier, TR_ANNOUNCE_EVENT_STOPPED);
+self.stops_.insert(req);
+//|         }
+}
+//|     }
+}
+//|
+//|     tor->torrent_announcer = nullptr;
+// SAFETY: tor is live, as upstream requires
+unsafe { (*tor).torrent_announcer = std::ptr::null_mut(); }
+//|     delete ta;
+// SAFETY: ta came from Box::into_raw in addTorrent and is not referenced after this
+drop(unsafe { Box::from_raw(ta) });
+//| }
+} }
+//|
+//| // --- SCRAPE
+//|
+//| namespace
+//| {
+// [no-equivalent: anonymous namespace; items are private]
+//| namespace on_scrape_done_helpers
+//| {
+mod on_scrape_done_helpers {
+    use super::*;
+//| [[nodiscard]] TR_CONSTEXPR20 bool multiscrape_too_big(std::string_view errmsg)
+//| {
+pub fn multiscrape_too_big(errmsg: &[u8]) -> bool {
+//|     /* Found a tracker that returns some bespoke string for this case?
+//|        Add your patch here and open a PR */
+//|     auto too_long_errors = std::array<std::string_view, 3>{
+//|         "Bad Request",
+//|         "GET string too long",
+//|         "Request-URI Too Long",
+//|     };
+let mut too_long_errors: [&[u8]; 3] = [sv!("Bad Request"), sv!("GET string too long"), sv!("Request-URI Too Long")];
+//|
+//|     return std::any_of(
+//|         std::begin(too_long_errors),
+//|         std::end(too_long_errors),
+//|         [&errmsg](auto const& substr) { return tr_strv_contains(errmsg, substr); });
+return too_long_errors.iter().any(|substr| tr_strv_contains(errmsg, *substr));
+//| }
+}
+//|
+//| void on_scrape_error(tr_session const* /*session*/, tr_tier* tier, char const* errmsg)
+//| {
+pub fn on_scrape_error(session: *const tr_session, tier: &mut tr_tier, errmsg: Option<&[u8]>) {
+//|     if (auto* const current_tracker = tier->currentTracker(); current_tracker != nullptr)
+//|     {
+{ let current_tracker: *mut tr_tracker = tier.currentTracker(); if !current_tracker.is_null() {
+//|         ++current_tracker->consecutive_failures;
+// SAFETY: current_tracker is non-null on this branch, as checked above
+unsafe { (*current_tracker).consecutive_failures = (*current_tracker).consecutive_failures.wrapping_add(1); }
+//|
+//|         tr_logAddDebugTier(
+//|             tier,
+//|             fmt::format(
+//|                 "Tracker '{}' scrape error: {} (Can retry in {} seconds)",
+//|                 current_tracker->announce_parsed.authority,
+//|                 errmsg,
+//|                 current_tracker->getRetryInterval()));
+// SAFETY: current_tracker is non-null on this branch, as checked above
+let authority: &[u8] = unsafe { &*(*current_tracker).announce_parsed.authority };
+// SAFETY: current_tracker is non-null on this branch, as checked above
+let retry_interval: i64 = unsafe { (*current_tracker).getRetryInterval() };
+// [deviation: announcer.200]
+// [upstream-bug: UB-announcer-001]
+tr_logAddDebugTier!(tier, bformat!("Tracker '{}' scrape error: {} (Can retry in {} seconds)", B(authority), B(errmsg.expect("null errmsg reached the scrape error log")), retry_interval));
+//|     }
+} }
+//|
+//|     // set the error message
+//|     tier->last_scrape_str = errmsg != nullptr ? errmsg : "";
+tier.last_scrape_str = errmsg.unwrap_or(b"").to_vec();
+//|     tier->lastScrapeSucceeded = false;
+tier.lastScrapeSucceeded = false;
+//|
+//|     // switch to the next tracker
+//|     if (auto* const current_tracker = tier->useNextTracker(); current_tracker != nullptr)
+//|     {
+{ let current_tracker: *mut tr_tracker = tier.useNextTracker(); if !current_tracker.is_null() {
+//|         // schedule a rescrape
+//|         tier->scheduleNextScrape(current_tracker->getRetryInterval());
+// SAFETY: current_tracker is non-null on this branch, as checked above
+tier.scheduleNextScrape__2(unsafe { (*current_tracker).getRetryInterval() });
+//|     }
+} }
+//| }
+}
+//|
+//| void checkMultiscrapeMax(tr_announcer_impl* announcer, tr_scrape_response const& response)
+//| {
+pub fn checkMultiscrapeMax(announcer: &mut tr_announcer_impl, response: &tr_scrape_response) {
+//|     if (!multiscrape_too_big(response.errmsg))
+//|     {
+if !multiscrape_too_big(&response.errmsg) {
+//|         return;
+return;
+//|     }
+}
+//|
+//|     auto const& url = response.scrape_url;
+let url = &response.scrape_url;
+//|     auto* const scrape_info = announcer->scrape_info(url);
+let scrape_info: *mut tr_scrape_info = announcer.scrape_info(*url);
+//|     if (scrape_info == nullptr)
+//|     {
+if scrape_info.is_null() {
+//|         return;
+return;
+//|     }
+}
+//|
+//|     // Lower the max only if it hasn't already lowered for a similar
+//|     // error. So if N parallel multiscrapes all have the same `max`
+//|     // and error out, lower the value once for that batch, not N times.
+//|     auto& multiscrape_max = scrape_info->multiscrape_max;
+// SAFETY: scrape_info is non-null, checked above
+let multiscrape_max: &mut usize = unsafe { &mut (*scrape_info).multiscrape_max };
+//|     if (multiscrape_max < response.row_count)
+//|     {
+if *multiscrape_max < response.row_count {
+//|         return;
+return;
+//|     }
+}
+//|
+//|     auto const n = multiscrape_max > TrMultiscrapeStep ? multiscrape_max - TrMultiscrapeStep : 1U;
+let n: usize = if *multiscrape_max > TrMultiscrapeStep as usize { (*multiscrape_max).wrapping_sub(TrMultiscrapeStep as usize) } else { 1 };
+//|     if (multiscrape_max != n)
+//|     {
+if *multiscrape_max != n {
+//|         // don't log the full URL, since that might have a personal announce id
+//|         tr_logAddDebug(fmt::format("Reducing multiscrape max to {:d}", n), tr_urlTrackerLogName(url));
+// [deviation: announcer.201]
+tr_logAddDebug!(bformat!("Reducing multiscrape max to {}", n), &tr_urlTrackerLogName(url.sv()));
+//|
+//|         multiscrape_max = n;
+*multiscrape_max = n;
+//|     }
+}
+//| }
+}
+//| } // namespace on_scrape_done_helpers
+}
+//| } // namespace
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| void tr_announcer_impl::onScrapeDone(tr_scrape_response const& response)
+//| {
+impl tr_announcer_impl {
+pub fn onScrapeDone(&mut self, response: &tr_scrape_response) {
+//|     using namespace on_scrape_done_helpers;
+// [no-equivalent: using-directive]
+//|     using namespace publish_helpers;
+// [no-equivalent: using-directive]
+//|
+//|     auto const now = tr_time();
+let now = tr_time();
+//|
+//|     for (size_t i = 0; i < response.row_count; ++i)
+//|     {
+let mut i: usize = 0;
+while i < response.row_count {
+'cont_1: {
+//|         auto const& row = response.rows[i];
+let row = &response.rows[i];
+//|
+//|         auto* const tor = session->torrents().get(row.info_hash);
+// SAFETY: session is live, as upstream requires
+let tor: *mut tr_torrent = unsafe { (*self.session).torrents().get__2(&row.info_hash) };
+//|         if (tor == nullptr)
+//|         {
+if tor.is_null() {
+//|             continue;
+break 'cont_1;
+//|         }
+}
+//|
+//|         auto* const tier = tor->torrent_announcer->getTierFromScrape(response.scrape_url);
+// SAFETY: tor is live, as upstream requires
+let tier_raw: *mut tr_tier = unsafe { (*(*tor).torrent_announcer).getTierFromScrape(response.scrape_url) };
+//|         if (tier == nullptr)
+//|         {
+if tier_raw.is_null() {
+//|             continue;
+break 'cont_1;
+//|         }
+}
+// SAFETY: tier_raw is non-null, checked above, and lives in its torrent's announcer
+let tier: &mut tr_tier = unsafe { &mut *tier_raw };
+//|
+//|         tr_logAddTraceTier(
+//|             tier,
+//|             fmt::format(
+//|                 "scraped url:{} "
+//|                 " -- "
+//|                 "did_connect:{} "
+//|                 "did_timeout:{} "
+//|                 "seeders:{} "
+//|                 "leechers:{} "
+//|                 "downloads:{} "
+//|                 "downloaders:{} "
+//|                 "min_request_interval:{} "
+//|                 "err:{} ",
+//|                 response.scrape_url.sv(),
+//|                 response.did_connect,
+//|                 response.did_timeout,
+//|                 row.seeders.value_or(-1),
+//|                 row.leechers.value_or(-1),
+//|                 row.downloads.value_or(-1),
+//|                 row.downloaders.value_or(-1),
+//|                 response.min_request_interval,
+//|                 std::empty(response.errmsg) ? "none"sv : response.errmsg));
+// [deviation: announcer.202]
+tr_logAddTraceTier!(tier, bformat!("scraped url:{}  -- did_connect:{} did_timeout:{} seeders:{} leechers:{} downloads:{} downloaders:{} min_request_interval:{} err:{} ",
+    B(response.scrape_url.sv()),
+    response.did_connect,
+    response.did_timeout,
+    row.seeders.unwrap_or(-1),
+    row.leechers.unwrap_or(-1),
+    row.downloads.unwrap_or(-1),
+    row.downloaders.unwrap_or(-1),
+    response.min_request_interval,
+    B(if response.errmsg.is_empty() { sv!("none") } else { response.errmsg.as_slice() })));
+//|
+//|         tier->isScraping = false;
+tier.isScraping = false;
+//|         tier->lastScrapeTime = now;
+tier.lastScrapeTime = now;
+//|         tier->lastScrapeSucceeded = false;
+tier.lastScrapeSucceeded = false;
+//|         tier->lastScrapeTimedOut = response.did_timeout;
+tier.lastScrapeTimedOut = response.did_timeout;
+//|
+//|         if (!response.did_connect)
+//|         {
+if !response.did_connect {
+//|             on_scrape_error(session, tier, _("Could not connect to tracker"));
+on_scrape_done_helpers::on_scrape_error(self.session as *const tr_session, tier, Some(__!(b"Could not connect to tracker")));
+//|         }
+}
+//|         else if (response.did_timeout)
+//|         {
+else if response.did_timeout {
+//|             on_scrape_error(session, tier, _("Tracker did not respond"));
+on_scrape_done_helpers::on_scrape_error(self.session as *const tr_session, tier, Some(__!(b"Tracker did not respond")));
+//|         }
+}
+//|         else if (!std::empty(response.errmsg))
+//|         {
+else if !response.errmsg.is_empty() {
+//|             on_scrape_error(session, tier, response.errmsg.c_str());
+on_scrape_done_helpers::on_scrape_error(self.session as *const tr_session, tier, Some(response.errmsg.as_slice()));
+//|         }
+}
+//|         else
+//|         {
+else {
+//|             tier->lastScrapeSucceeded = true;
+tier.lastScrapeSucceeded = true;
+//|             tier->scrapeIntervalSec = std::max(DefaultScrapeIntervalSec, response.min_request_interval);
+tier.scrapeIntervalSec = std::cmp::max(DefaultScrapeIntervalSec, response.min_request_interval);
+//|             tier->scheduleNextScrape();
+tier.scheduleNextScrape();
+//|             tr_logAddTraceTier(tier, fmt::format("Scrape successful. Rescraping in {} seconds.", tier->scrapeIntervalSec));
+// [deviation: announcer.203]
+tr_logAddTraceTier!(tier, bformat!("Scrape successful. Rescraping in {} seconds.", tier.scrapeIntervalSec));
+//|
+//|             if (tr_tracker* const tracker = tier->currentTracker(); tracker != nullptr)
+//|             {
+{ let tracker: *mut tr_tracker = tier.currentTracker(); if !tracker.is_null() {
+//|                 tracker->set_seeder_count(row.seeders);
+// SAFETY: tracker is non-null on this branch, as checked above
+unsafe { (*tracker).set_seeder_count(row.seeders); }
+//|                 tracker->set_leecher_count(row.leechers);
+// SAFETY: tracker is non-null on this branch, as checked above
+unsafe { (*tracker).set_leecher_count(row.leechers); }
+//|                 tracker->set_download_count(row.downloads);
+// SAFETY: tracker is non-null on this branch, as checked above
+unsafe { (*tracker).set_download_count(row.downloads); }
+//|                 tracker->set_downloader_count(row.downloaders);
+// SAFETY: tracker is non-null on this branch, as checked above
+unsafe { (*tracker).set_downloader_count(row.downloaders); }
+//|
+//|                 tracker->consecutive_failures = 0;
+// SAFETY: tracker is non-null on this branch, as checked above
+unsafe { (*tracker).consecutive_failures = 0; }
+//|             }
+} }
+//|
+//|             publishPeerCounts(tier, row.seeders, row.leechers, row.downloaders);
+publish_helpers::publishPeerCounts(tier, row.seeders, row.leechers, row.downloaders);
+//|         }
+}
+//|     }
+}
+i = i.wrapping_add(1);
+}
+//|
+//|     checkMultiscrapeMax(this, response);
+on_scrape_done_helpers::checkMultiscrapeMax(self, response);
+//| }
+} }
+//|
+//| namespace
+//| {
+// [no-equivalent: anonymous namespace; items are private]
+//| void multiscrape(tr_announcer_impl* announcer, std::vector<tr_tier*> const& tiers)
+//| {
+fn multiscrape(announcer: *mut tr_announcer_impl, tiers: &Vec<*mut tr_tier>) {
+//|     auto const now = tr_time();
+let now = tr_time();
+//|     auto requests = std::array<tr_scrape_request, MaxScrapesPerUpkeep>{};
+let mut requests: [tr_scrape_request; MaxScrapesPerUpkeep as usize] = Default::default();
+//|     auto request_count = size_t{};
+let mut request_count: usize = 0;
+//|
+//|     // batch as many info_hashes into a request as we can
+//|     for (auto* tier : tiers)
+//|     {
+for tier in tiers.iter().copied() {
+'cont_1: {
+//|         auto const* const current_tracker = tier->currentTracker();
+let current_tracker: *const tr_tracker = unsafe { (*tier).currentTracker() };
+//|         TR_ASSERT(current_tracker != nullptr);
+TR_ASSERT!(!current_tracker.is_null());
+//|         if (current_tracker == nullptr)
+//|         {
+if current_tracker.is_null() {
+//|             continue;
+break 'cont_1;
+//|         }
+}
+//|
+//|         auto const* const scrape_info = current_tracker->scrape_info;
+// SAFETY: current_tracker is non-null here, as checked above
+let scrape_info: *mut tr_scrape_info = unsafe { (*current_tracker).scrape_info };
+//|         TR_ASSERT(scrape_info != nullptr);
+TR_ASSERT!(!scrape_info.is_null());
+//|         if (scrape_info == nullptr)
+//|         {
+if scrape_info.is_null() {
+//|             continue;
+break 'cont_1;
+//|         }
+}
+//|
+//|         bool found = false;
+let mut found: bool = false;
+//|
+//|         /* if there's a request with this scrape URL and a free slot, use it */
+//|         for (size_t j = 0; !found && j < request_count; ++j)
+//|         {
+let mut j: usize = 0;
+while !found && j < request_count {
+'cont_2: {
+//|             auto* const req = &requests[j];
+let req = &mut requests[j];
+//|
+//|             if (req->info_hash_count >= scrape_info->multiscrape_max)
+//|             {
+// SAFETY: scrape_info is non-null, checked above
+if req.info_hash_count >= unsafe { (*scrape_info).multiscrape_max } {
+//|                 continue;
+break 'cont_2;
+//|             }
+}
+//|
+//|             if (scrape_info->scrape_url != req->scrape_url)
+//|             {
+// SAFETY: scrape_info is non-null, checked above
+if unsafe { (*scrape_info).scrape_url } != req.scrape_url {
+//|                 continue;
+break 'cont_2;
+//|             }
+}
+//|
+//|             req->info_hash[req->info_hash_count] = tier->tor->info_hash();
+// SAFETY: tier and its tor are live, as upstream requires
+req.info_hash[req.info_hash_count] = unsafe { *(*(*tier).tor).info_hash() };
+//|             ++req->info_hash_count;
+req.info_hash_count = req.info_hash_count.wrapping_add(1);
+//|             tier->isScraping = true;
+// SAFETY: tier is live, as upstream requires
+unsafe { (*tier).isScraping = true; }
+//|             tier->lastScrapeStartTime = now;
+// SAFETY: tier is live, as upstream requires
+unsafe { (*tier).lastScrapeStartTime = now; }
+//|             found = true;
+found = true;
+//|         }
+}
+j = j.wrapping_add(1);
+}
+//|
+//|         /* otherwise, if there's room for another request, build a new one */
+//|         if (!found && request_count < MaxScrapesPerUpkeep)
+//|         {
+if !found && request_count < MaxScrapesPerUpkeep as usize {
+//|             auto* const req = &requests[request_count];
+let req = &mut requests[request_count];
+//|             req->scrape_url = scrape_info->scrape_url;
+// SAFETY: scrape_info is non-null, checked above
+req.scrape_url = unsafe { (*scrape_info).scrape_url };
+//|             req->log_name = tier->buildLogName();
+// SAFETY: tier is live, as upstream requires
+req.log_name = unsafe { (*tier).buildLogName() };
+//|
+//|             req->info_hash[req->info_hash_count] = tier->tor->info_hash();
+// SAFETY: tier and its tor are live, as upstream requires
+req.info_hash[req.info_hash_count] = unsafe { *(*(*tier).tor).info_hash() };
+//|             ++req->info_hash_count;
+req.info_hash_count = req.info_hash_count.wrapping_add(1);
+//|             tier->isScraping = true;
+// SAFETY: tier is live, as upstream requires
+unsafe { (*tier).isScraping = true; }
+//|             tier->lastScrapeStartTime = now;
+// SAFETY: tier is live, as upstream requires
+unsafe { (*tier).lastScrapeStartTime = now; }
+//|
+//|             ++request_count;
+request_count = request_count.wrapping_add(1);
+//|         }
+}
+//|     }
+} }
+//|
+//|     /* send the requests we just built */
+//|     for (size_t i = 0; i < request_count; ++i)
+//|     {
+let mut i: usize = 0;
+while i < request_count {
+//|         announcer->scrape(
+//|             requests[i],
+//|             [session = announcer->session, announcer](tr_scrape_response const& response)
+//|             {
+//|                 if (session->announcer_)
+//|                 {
+//|                     announcer->onScrapeDone(response);
+//|                 }
+//|             });
+{
+// SAFETY: announcer is live, as upstream requires
+let session: *mut tr_session = unsafe { (*announcer).session };
+// SAFETY: announcer is live; the udp and http announcers it dispatches to outlive this call, as upstream requires
+unsafe { (*announcer).scrape(&requests[i], Box::new(move |response: &tr_scrape_response| {
+    // SAFETY: session is live, as upstream requires
+    if unsafe { (*session).announcer_.is_some() } {
+        // SAFETY: announcer is live, as upstream requires
+        unsafe { (*announcer).onScrapeDone(response) };
+    }
+})) };
+}
+//|     }
+i = i.wrapping_add(1);
+}
+//| }
+}
+//|
