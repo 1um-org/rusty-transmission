@@ -64,7 +64,9 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | COORD3 | 5d plan D-114, brief docs/phase2/w5-notes/T5d-common.md | — | done | |
 | T5d-1..4 | parts session.h.01 (1-389, DEV 010-049), .02 (390-824, 050-099), .03 (825-1202, 100-149), .04 (1203-1509, 150-199; emits struct) | haiku/low | done: 7756ede (0 gaps; 157k), 9731b61 (5 gaps, DEV 050-054; run_in_session_thread raw receiver → BF callers), c640747 (DEV 100-101; 174k), 544fd03 (1 gap drop order; emits struct; 114k) | T5d-1..4.md |
 | T5d-5..8 | parts session.cc.01 (1-390, DEV 200-249), .02 (391-783, 250-299), .03 (784-1225, 300-349), .04 (1226-1641, 350-399) | haiku/low | done: fa25c71 (0 gaps, DEV 200-201; 227k), aaee370 (3 gaps, DEV 250-255; BF: bound_ipv4_/v6_ Option<Box>, onCanRead extern C), d1e64ff (DEV 300-304; missing trailing blank `//|` 1225 → COORD at reassembly; 124k), 0822ef8 (DEV 350-357; 162k) | T5d-5..8.md |
-| T5d-9, T5d-10 | parts session.cc.05 (1642-2043, DEV 400-449), .06 (2044-2321, 450-499) | haiku/low | T5d-9 done 2b58247 (DEV 400-408; BF: fields blocklist_url_c_, script_c_ CStrTemp); T5d-10 running | |
+| T5d-9, T5d-10 | parts session.cc.05 (1642-2043, DEV 400-449), .06 (2044-2321, 450-499) | haiku/low | T5d-9 done 2b58247 (DEV 400-408; BF: fields blocklist_url_c_, script_c_ CStrTemp); T5d-10 done 208816b (DEV 450-458; 198k) | |
+| COORD | reassemble src/session.rs (line-check OK, 2 sections 3830 lines; 7960 rs lines; added missing trailing blank `//|` 1225 to part cc.03), parts deleted | — | done 0929819, 0c72801 | |
+| BF5d | build-fix per docs/phase2/w5-build/BF5d-brief.md | sonnet/low | running | BF5d.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
