@@ -17,11 +17,13 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | P0 | W5 reach analysis: tests vs modules/stubs, pass-list counts, include order, stubs per sub-wave | haiku/low | done 7ae6f4e: A1-A11 → D-105 (228k) | docs/phase2/w5-plan.md |
 | P0S | split points (≤ ~450 lines) for the libtransmission W5 modules | haiku/low | done 0ee88a8: 42 parts; rpcimpl.cc.06 594 lines (194k) | docs/phase2/w5-splits.md |
 
-| T5a-1 | torrent_ctor.rs whole (h 265 + cc 212) | haiku/low | in flight | |
-| T5a-2 | tr_udp.rs whole (324) | haiku/low | in flight | |
-| T5a-3 | part announcer_http.cc.01 (1-324) | haiku/low | in flight | |
-| TT5a | announcer_test (309), makemeta_test (294) | haiku/low | in flight | |
-| T5a-4 | part announcer_http.cc.02 (325-680) | haiku/low | after T5a-3 | |
+| T5a-1 | torrent_ctor.rs whole (h 265 + cc 212) | haiku/low | done 56b0e11: line-check OK, 0 gaps, DEV torrent_ctor.100-102; rulebook problems strings-containers.md:22, R4.14 | |
+| T5a-2 | tr_udp.rs whole (324) | haiku/low | done 3a2eb8b: line-check OK, 1 gap, DEV tr_udp.100-114; BF: tr_utp.rs:205 buf *const c_void | |
+| T5a-3 | part announcer_http.cc.01 (1-324) | haiku/low | done c5b2ca9: line-check OK, 1 gap, DEV announcer_http.100-119 (292k) | |
+| TT5a | announcer_test (309), makemeta_test (294) | haiku/low | done 04e9066: 7/7 + 13/13 TEST_F, 0 gaps; BF: TR_NAME (session.h) in session stub | |
+| T5a-4 | part announcer_http.cc.02 (325-680) | haiku/low | done 466b0d7: 2 gaps, DEV announcer_http.150-160 (308k) | |
+| COORD | reassemble src/announcer_http.rs (line-check OK, 680 lines; 1401 rs lines), parts deleted | — | done | |
+| BF5a | build-fix 5a: register modules/tests, delete stubs torrent_ctor/announcer_http, tr_udp_core methods out of stubs/session.rs; target 387/387 | haiku/low | in flight | docs/phase2/w5-build/BF5a.md |
 
 ## Sub-wave status
 - **5a in progress** (D-105). Common brief docs/phase2/w5-notes/T5a-common.md.
