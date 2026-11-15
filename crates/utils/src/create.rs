@@ -230,6 +230,7 @@ fn parseCommandLine(options: &mut app_options, argc: i32, argv: *const *const c_
 //|             options.trackers.add(optarg, options.trackers.nextTier());
                 // SAFETY: optarg is NUL-terminated and points into argv, which lives for the whole program.
                 let tier = options.trackers.nextTier();
+                // SAFETY: optarg points into the NUL-terminated argv string returned by tr_getopt; argv outlives tr_main.
                 options.trackers.add__2(unsafe { shim::cstr_to_sv(optarg) }, tier);
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
@@ -256,6 +257,7 @@ fn parseCommandLine(options: &mut app_options, argc: i32, argv: *const *const c_
                     options.piece_size = unsafe { libc::strtoul(optarg, &mut endptr, 10) }.wrapping_mul(KiB as u64) as u32;
 //|                 if (endptr != nullptr && *endptr == 'M')
 //|                 {
+                    // SAFETY: endptr was set by strtoul to a position inside the NUL-terminated optarg string, so it is non-null here and readable.
                     if !endptr.is_null() && unsafe { *endptr } == b'M' as c_char {
 //|                     options.piece_size *= KiB;
                         options.piece_size = options.piece_size.wrapping_mul(KiB);
@@ -342,7 +344,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
 //|
 //|     if (std::empty(options.infile))
 //|     {
-    if unsafe { (*options.infile).is_empty() } {
+    if options.infile.is_empty() {
 //|         fprintf(stderr, "ERROR: No input file or directory specified.\n");
         // [deviation: create.003] fprintf(stderr) becomes beprint! (libraries.md 5.1).
         beprint!("ERROR: No input file or directory specified.\n");
@@ -376,6 +378,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
             // [deviation: create.005] fmt::format becomes bformat! (libraries.md 5.1).
             let errmsg = bformat!(
                 "Couldn't use '{path}': {error} ({error_code})",
+                // SAFETY: options.infile points at the NUL-terminated argv string set from optarg; argv outlives tr_main.
                 path = shim::B(unsafe { &*options.infile }),
                 error = shim::B(error.message()),
                 error_code = error.code());
@@ -445,6 +448,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
     bprint!("Creating torrent \"{}\"\n", shim::B(&options.outfile));
 //|
 //|     auto builder = tr_metainfo_builder(options.infile);
+    // SAFETY: options.infile points at the NUL-terminated argv string set from optarg; argv outlives tr_main.
     let mut builder = tr_metainfo_builder::new(unsafe { &*options.infile });
 //|     auto const n_files = builder.file_count();
     let n_files = builder.file_count();
@@ -534,7 +538,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
 //|
 //|     if (!std::empty(options.comment))
 //|     {
-    if unsafe { !(*options.comment).is_empty() } {
+    if !options.comment.is_empty() {
 //|         builder.set_comment(options.comment);
         // SAFETY: comment is a view of argv, which lives for the whole program.
         builder.set_comment(unsafe { &*options.comment });
@@ -543,7 +547,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
 //|
 //|     if (!std::empty(options.source))
 //|     {
-    if unsafe { !(*options.source).is_empty() } {
+    if !options.source.is_empty() {
 //|         builder.set_source(options.source);
         // SAFETY: source is a view of argv, which lives for the whole program.
         builder.set_source(unsafe { &*options.source });

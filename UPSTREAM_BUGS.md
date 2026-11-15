@@ -762,7 +762,7 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 
 ## UB-utils-003
 - upstream: utils/show.cc:368
-- rust: crates/utils/parts/show.cc.02.rs.part   (anchor: `// [upstream-bug: UB-utils-003]`, the `if otop.is_some()` line of doScrape)
+- rust: crates/utils/src/show.rs   (anchor: `// [upstream-bug: UB-utils-003]`, the `if otop.is_some()` line of doScrape)
 - kind: ub-optional
 - what: `if (!!otop)` tests whether the benc parse of the scrape response SUCCEEDED (`!!` of a std::optional is true when it holds a value), so a successful parse prints "error parsing scrape response" and continues; the `auto& top = *otop;` after it then dereferences an empty optional when the parse FAILED.
 - why-bug: the success path never reaches the match code (the scrape always reports "no match" or the error line), and the failure path dereferences an empty std::optional, which is undefined behaviour.

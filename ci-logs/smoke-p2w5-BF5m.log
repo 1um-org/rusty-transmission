@@ -1,0 +1,63 @@
++ B=/w/target/linux/debug
++ ls -l /w/target/linux/debug/transmission-create /w/target/linux/debug/transmission-edit /w/target/linux/debug/transmission-show
++ rm -rf /tmp/smoke5m
++ mkdir -p /tmp/smoke5m
+-rwxr-xr-x 2 root root 41036464 Nov 15 15:17 /w/target/linux/debug/transmission-create
+-rwxr-xr-x 2 root root 40699184 Nov 15 15:17 /w/target/linux/debug/transmission-edit
+-rwxr-xr-x 2 root root 41506368 Nov 15 15:17 /w/target/linux/debug/transmission-show
++ head -c 100000 /dev/urandom
++ /w/target/linux/debug/transmission-create -V
+transmission-create 4.1.4 (0)
++ echo 'exit 0'
+exit 0
++ /w/target/linux/debug/transmission-edit -V
+transmission-edit 4.1.4 (0)
++ echo 'exit 0'
+exit 0
++ /w/target/linux/debug/transmission-show -V
+transmission-show 4.1.4 (0)
++ echo 'exit 0'
++ /w/target/linux/debug/transmission-create -t http://tracker1.example/announce -o /tmp/smoke5m/data.torrent /tmp/smoke5m/data.bin
+exit 0
+Creating torrent "/tmp/smoke5m/data.torrent"
+1 file, 100 kB
+7 pieces, 16 KiB each
+ done!
++ echo 'exit 0'
+exit 0
++ /w/target/linux/debug/transmission-edit -a http://tracker2.example/announce /tmp/smoke5m/data.torrent
+/tmp/smoke5m/data.torrent
+	Added 'http://tracker2.example/announce' to 'announce-list' tier #2
+Changed 1 files
+exit 0
++ echo 'exit 0'
++ /w/target/linux/debug/transmission-show /tmp/smoke5m/data.torrent
+Name: data.bin
+File: /tmp/smoke5m/data.torrent
+
+GENERAL
+
+  Name: data.bin
+  Hash v1: 2006fa347336439ca30045cd0f75589a81a1ccb2
+  Created by: Transmission/4.1.4 (0)
+  Created on: Sun Nov 15 15:21:28 2026
+
+  Piece Count: 7
+  Piece Size: 16 KiB
+  Total Size: 100 kB
+  Privacy: Public torrent
+
+TRACKERS
+
+  Tier #1
+  http://tracker1.example/announce
+
+  Tier #2
+  http://tracker2.example/announce
+
+FILES
+
+  data.bin (100 kB)
+
+exit 0
++ echo 'exit 0'

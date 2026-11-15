@@ -11,3 +11,24 @@ name = "utils"
 
 [dependencies]
 libtransmission = { path = "../libtransmission" }
+libc = "0.2"
+tr-libevent-sys = { path = "../tr-libevent-sys" }
+
+[[bin]]
+name = "transmission-create"
+path = "src/bin/transmission-create.rs"
+
+[[bin]]
+name = "transmission-edit"
+path = "src/bin/transmission-edit.rs"
+
+[[bin]]
+name = "transmission-show"
+path = "src/bin/transmission-show.rs"
+
+[[test]]
+name = "run_transmission_show"
+path = "src/tests/run_transmission_show.rs"
+
+[lints.cargo]
+unused_dependencies = "allow"

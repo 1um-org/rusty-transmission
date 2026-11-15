@@ -153,7 +153,7 @@ fn parseCommandLine(opts: &mut app_options, argc: i32, argv: *const *const c_cha
 //|
 //|             opts.replace[1] = optarg;
 //|             break;
-            c if c == b'r' as i32 => {
+            _ if c == b'r' as i32 => {
                 opts.replace[0] = optarg;
                 // SAFETY: as above; Usage and Options are constants and argv is only read.
                 c = unsafe { tr_getopt(Usage.as_ptr(), argc, argv, Options.as_ptr(), &mut optarg) };
@@ -220,6 +220,7 @@ fn removeURL(metainfo: &mut tr_variant, url: &[u8]) -> bool {
 //|     {
     if tr_variantDictFindStrView(Some(&mut *metainfo), TR_KEY_announce, Some(&mut sv)) && url == sv {
 //|         fmt::print("\tRemoved '{:s}' from 'announce'\n", sv);
+        // [deviation: edit.004] fmt::print becomes bprint! (libraries.md 5.1)
         bprint!("\tRemoved '{}' from 'announce'\n", shim::B(sv));
 //|         tr_variantDictRemove(metainfo, TR_KEY_announce);
         tr_variantDictRemove(Some(&mut *metainfo), TR_KEY_announce);
@@ -256,8 +257,10 @@ fn removeURL(metainfo: &mut tr_variant, url: &[u8]) -> bool {
             } {
 //|                 if (tr_variantGetStrView(node, &sv) && url == sv)
 //|                 {
+                // SAFETY: node is a live element of the announce-list tier owned by metainfo; no other reference to it exists in this function.
                 if unsafe { tr_variantGetStrView(Some(&*node), Some(&mut sv)) } && url == sv {
 //|                     fmt::print("\tRemoved '{:s}' from 'announce-list' tier #{:d}\n", sv, tierIndex + 1);
+                    // [deviation: edit.251] fmt::print becomes bprint! (libraries.md 5.1)
                     bprint!("\tRemoved '{}' from 'announce-list' tier #{}\n", shim::B(sv), tierIndex + 1);
 //|                     tr_variantListRemove(tier, nodeIndex);
                     // SAFETY: tier is a live child of announce_list; removing the node at nodeIndex ends this iteration's use of node.
@@ -281,6 +284,7 @@ fn removeURL(metainfo: &mut tr_variant, url: &[u8]) -> bool {
             // SAFETY: tier is a live child of announce_list.
             if unsafe { tr_variantListSize(Some(&*tier)) } == 0 {
 //|                 fmt::print("\tNo URLs left in tier #{:d}... removing tier\n", tierIndex + 1);
+                // [deviation: edit.252] fmt::print becomes bprint! (libraries.md 5.1)
                 bprint!("\tNo URLs left in tier #{}... removing tier\n", tierIndex + 1);
 //|                 tr_variantListRemove(announce_list, tierIndex);
                 // SAFETY: announce_list is live and borrowed mutably only here.
@@ -302,6 +306,7 @@ fn removeURL(metainfo: &mut tr_variant, url: &[u8]) -> bool {
         // SAFETY: announce_list is a live child of metainfo.
         if unsafe { tr_variantListSize(Some(&*announce_list)) } == 0 {
 //|             fmt::print("\tNo tiers left... removing announce-list\n");
+            // [deviation: edit.253] fmt::print becomes bprint! (libraries.md 5.1)
             bprint!("\tNo tiers left... removing announce-list\n");
 //|             tr_variantDictRemove(metainfo, TR_KEY_announce_list);
             tr_variantDictRemove(Some(&mut *metainfo), TR_KEY_announce_list);
@@ -328,10 +333,12 @@ fn removeURL(metainfo: &mut tr_variant, url: &[u8]) -> bool {
             let node: *const tr_variant = unsafe { tr_variantListChild(Some(&mut *tier), 0) };
 //|             if ((node != nullptr) && tr_variantGetStrView(node, &sv))
 //|             {
+            // SAFETY: node was checked non-null above and points at a live variant owned by metainfo.
             if !node.is_null() && unsafe { tr_variantGetStrView(Some(&*node), Some(&mut sv)) } {
 //|                 tr_variantDictAddStr(metainfo, TR_KEY_announce, sv);
                 tr_variantDictAddStr(Some(&mut *metainfo), TR_KEY_announce, sv);
 //|                 fmt::print("\tAdded '{:s}' to announce\n", sv);
+                // [deviation: edit.254] fmt::print becomes bprint! (libraries.md 5.1)
                 bprint!("\tAdded '{}' to announce\n", shim::B(sv));
 //|             }
             }
@@ -394,6 +401,7 @@ fn replaceURL(metainfo: &mut tr_variant, oldval: &[u8], newval: &[u8]) -> bool {
 //|         auto const newstr = replaceSubstr(sv, oldval, newval);
         let newstr = replaceSubstr(sv, oldval, newval);
 //|         fmt::print("\tReplaced in 'announce': '{:s}' --> '{:s}'\n", sv, newstr);
+        // [deviation: edit.255] fmt::print becomes bprint! (libraries.md 5.1)
         bprint!("\tReplaced in 'announce': '{}' --> '{}'\n", shim::B(sv), shim::B(&newstr));
 //|         tr_variantDictAddStr(metainfo, TR_KEY_announce, newstr);
         tr_variantDictAddStr(Some(&mut *metainfo), TR_KEY_announce, &newstr);
@@ -431,10 +439,12 @@ fn replaceURL(metainfo: &mut tr_variant, oldval: &[u8], newval: &[u8]) -> bool {
             } {
 //|                 if (tr_variantGetStrView(node, &sv) && tr_strv_contains(sv, oldval))
 //|                 {
+                // SAFETY: node is a live element of the announce-list tier owned by metainfo; no other reference to it exists in this function.
                 if unsafe { tr_variantGetStrView(Some(&*node), Some(&mut sv)) } && tr_strv_contains(sv, oldval) {
 //|                     auto const newstr = replaceSubstr(sv, oldval, newval);
                     let newstr = replaceSubstr(sv, oldval, newval);
 //|                     fmt::print("\tReplaced in 'announce-list' tier #{:d}: '{:s}' --> '{:s}'\n", tierCount + 1, sv, newstr);
+                    // [deviation: edit.256] fmt::print becomes bprint! (libraries.md 5.1)
                     bprint!("\tReplaced in 'announce-list' tier #{}: '{}' --> '{}'\n", tierCount + 1, shim::B(sv), shim::B(&newstr));
 //|                     node->clear();
                     // SAFETY: node is a live child of tier, which is a live child of announce_list; only this node is written.
@@ -495,6 +505,7 @@ fn announce_list_has_url(announce_list: *mut tr_variant, url: &[u8]) -> bool {
 //|             {
             {
                 let mut sv: &[u8] = b"";
+                // SAFETY: node is a live element of the announce-list tier owned by metainfo; no other reference to it exists in this function.
                 if unsafe { tr_variantGetStrView(Some(&*node), Some(&mut sv)) } && sv == url {
 //|                 return true;
                     return true;
@@ -537,6 +548,7 @@ fn addURL(metainfo: &mut tr_variant, url: &[u8]) -> bool {
 //|         /* this new tracker is the only one, so add it to "announce"... */
         /* this new tracker is the only one, so add it to "announce"... */
 //|         fmt::print("\tAdded '{:s}' in 'announce'\n", url);
+        // [deviation: edit.257] fmt::print becomes bprint! (libraries.md 5.1)
         bprint!("\tAdded '{}' in 'announce'\n", shim::B(url));
 //|         tr_variantDictAddStr(metainfo, TR_KEY_announce, url);
         tr_variantDictAddStr(Some(&mut *metainfo), TR_KEY_announce, url);
@@ -561,8 +573,10 @@ fn addURL(metainfo: &mut tr_variant, url: &[u8]) -> bool {
                 /* we're moving from an 'announce' to an 'announce-list',
                  * so copy the old announce URL to the list */
 //|                 tr_variant* tier = tr_variantListAddList(announce_list, 1);
+                // SAFETY: announce_list points at the live announce-list variant inside metainfo; no other reference to it exists here.
                 let tier: *mut tr_variant = tr_variantListAddList(Some(unsafe { &mut *announce_list }), 1);
 //|                 tr_variantListAddStr(tier, announce);
+                // SAFETY: tier was just returned by tr_variantListAddList and points at a live variant owned by announce_list.
                 tr_variantListAddStr(Some(unsafe { &mut *tier }), announce);
 //|                 changed = true;
                 changed = true;
@@ -577,10 +591,14 @@ fn addURL(metainfo: &mut tr_variant, url: &[u8]) -> bool {
 //|         {
         if !announce_list_has_url(announce_list, url) {
 //|             tr_variant* tier = tr_variantListAddList(announce_list, 1);
+            // SAFETY: announce_list points at the live announce-list variant inside metainfo; no other reference to it exists here.
             let tier: *mut tr_variant = tr_variantListAddList(Some(unsafe { &mut *announce_list }), 1);
 //|             tr_variantListAddStr(tier, url);
+            // SAFETY: tier was just returned by tr_variantListAddList and points at a live variant owned by announce_list.
             tr_variantListAddStr(Some(unsafe { &mut *tier }), url);
 //|             fmt::print("\tAdded '{:s}' to 'announce-list' tier #{:d}\n", url, tr_variantListSize(announce_list));
+            // [deviation: edit.258] fmt::print becomes bprint! (libraries.md 5.1)
+            // SAFETY: announce_list points at the live announce-list variant inside metainfo; it is only read here.
             bprint!("\tAdded '{}' to 'announce-list' tier #{}\n", shim::B(url), tr_variantListSize(Some(unsafe { &*announce_list })));
 //|             changed = true;
             changed = true;
@@ -608,6 +626,7 @@ fn setSource(metainfo: &mut tr_variant, source_value: &[u8]) -> bool {
 //|     {
     if !had_source {
 //|         fmt::print("\tAdded '{:s}' as source\n", source_value);
+        // [deviation: edit.259] fmt::print becomes bprint! (libraries.md 5.1)
         bprint!("\tAdded '{}' as source\n", shim::B(source_value));
 //|         tr_variantDictAddStr(metainfo, TR_KEY_source, source_value);
         tr_variantDictAddStr(Some(&mut *metainfo), TR_KEY_source, source_value);
@@ -661,6 +680,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
 //|     {
     if options.show_version {
 //|         fmt::print(stderr, "{:s} {:s}\n", MyName, LONG_VERSION_STRING);
+        // [deviation: edit.260] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
         beprint!("{} {}\n", shim::B(MyName), shim::B(LONG_VERSION_STRING));
 //|         return EXIT_SUCCESS;
         return libc::EXIT_SUCCESS;
@@ -671,10 +691,12 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
 //|     {
     if options.files.is_empty() {
 //|         fmt::print(stderr, "ERROR: No torrent files specified.\n");
+        // [deviation: edit.261] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
         beprint!("ERROR: No torrent files specified.\n");
 //|         tr_getopt_usage(MyName, Usage, std::data(Options));
         tr_getopt_usage(shim::strings::c_str(MyName).as_ptr(), Usage.as_ptr(), Options.as_ptr());
 //|         fmt::print(stderr, "\n");
+        // [deviation: edit.262] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
         beprint!("\n");
 //|         return EXIT_FAILURE;
         return libc::EXIT_FAILURE;
@@ -685,10 +707,12 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
 //|     {
     if options.add.is_null() && options.deleteme.is_null() && options.replace[0].is_null() && options.source.is_null() {
 //|         fmt::print(stderr, "ERROR: Must specify -a, -d, -r or -s\n");
+        // [deviation: edit.263] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
         beprint!("ERROR: Must specify -a, -d, -r or -s\n");
 //|         tr_getopt_usage(MyName, Usage, std::data(Options));
         tr_getopt_usage(shim::strings::c_str(MyName).as_ptr(), Usage.as_ptr(), Options.as_ptr());
 //|         fmt::print(stderr, "\n");
+        // [deviation: edit.264] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
         beprint!("\n");
 //|         return EXIT_FAILURE;
         return libc::EXIT_FAILURE;
@@ -704,6 +728,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
         let mut changed = false;
 //|
 //|         fmt::print("{:s}\n", filename);
+        // [deviation: edit.265] fmt::print becomes bprint! (libraries.md 5.1)
         bprint!("{}\n", shim::B(filename));
 //|
 //|         auto otop = serde.parse_file(filename);
@@ -712,6 +737,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
 //|         {
         if otop.is_none() {
 //|             fmt::print("\tError reading file: {:s}\n", serde.error_.message());
+            // [deviation: edit.266] fmt::print becomes bprint! (libraries.md 5.1)
             bprint!("\tError reading file: {}\n", shim::B(serde.error_.message()));
 //|             continue;
             continue;
@@ -770,6 +796,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
     }
 //|
 //|     fmt::print("Changed {:d} files\n", changedCount);
+    // [deviation: edit.267] fmt::print becomes bprint! (libraries.md 5.1)
     bprint!("Changed {} files\n", changedCount);
 //|
 //|     return EXIT_SUCCESS;

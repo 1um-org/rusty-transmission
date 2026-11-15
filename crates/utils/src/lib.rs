@@ -25,4 +25,12 @@
 #![allow(unsafe_op_in_unsafe_fn)]
 #![recursion_limit = "1024"]
 
-// Translated modules arrive in wave 5 (LEDGER.csv); this skeleton has none yet.
+#[macro_use]
+extern crate libtransmission;
+
+#[cfg_attr(rustfmt, rustfmt::skip)]
+pub mod create;
+#[cfg_attr(rustfmt, rustfmt::skip)]
+pub mod edit;
+#[cfg_attr(rustfmt, rustfmt::skip)]
+pub mod show;

@@ -3,6 +3,9 @@
 #   python3 -I tools/pass-compare/pass_compare.py --cargo-log LOG tests/libtransmission/bitfield-test.cc [more.cc ...]
 #       [--pass-list reference/pass-list.txt] [--upstream upstream] [--verbose]
 #   python3 -I tools/pass-compare/pass_compare.py --self-test
+#   --ctest (D-143, BF5m): also check the `ctest-script:<name>` keys of the pass list: each needs a passing Rust
+#       test fn named <name> with every `-` and `.` replaced by `_` (any module path) in the cargo log; reported as
+#       its own `ctest-script` line and total. Without --ctest those keys are ignored (earlier invocations unchanged).
 # LOG is the output of `cargo test -p libtransmission ... -- --test-threads=1` (lines
 # `test tests::<mod>::<Fn> ... ok|FAILED|ignored`). For each upstream test file, the gtest cases
 # it defines (TEST/TEST_F/TEST_P/INSTANTIATE_TEST_SUITE_P, `using X = ...` aliases) are looked up in
@@ -55,6 +58,34 @@ def load_log(path):
         parts = m.group(1).split("::")
         res.append(("::".join(parts[:-1]), parts[-1], m.group(2)))
     return res
+
+
+def load_ctest_keys(path):
+    keys = []
+    for line in open(path):
+        line = line.strip()
+        if line.startswith("ctest-script:"): keys.append(line.split(":", 1)[1])
+    return keys
+
+
+def ctest_fn(name):
+    return name.replace("-", "_").replace(".", "_")
+
+
+def run_ctest(passlist, logpath, verbose):
+    keys = load_ctest_keys(passlist)
+    log = load_log(logpath)
+    p = fl = ms = 0
+    detail = []
+    for k in keys:
+        st = [r[2] for r in log if r[1] == ctest_fn(k)]
+        if not st: ms += 1; detail.append("missing  " + k)
+        elif "ok" in st and "FAILED" not in st: p += 1
+        else: fl += 1; detail.append("FAILED   " + k)
+    print("%-48s %8d %6d %6d %7d" % ("ctest-script (TOTAL)", len(keys), p, fl, ms))
+    if verbose or fl or ms:
+        for d in detail: print("    " + d)
+    return 0 if p == len(keys) else 1
 
 
 def compare(testfile, upstream, plain, param, log, verbose=False):
@@ -143,6 +174,13 @@ INSTANTIATE_TEST_SUITE_P(Crypto, RandTest, ::testing::Values(1, 2, 3));
     assert (e, p, f, m, x) == (6, 3, 1, 2, 1), (e, p, f, m, x)
     rc = run(["tests/x-test.cc"], os.path.join(d, "pl.txt"), os.path.join(d, "up"), os.path.join(d, "log.txt"), False)
     assert rc == 1
+    rc = run_ctest(os.path.join(d, "pl.txt"), os.path.join(d, "log.txt"), False)
+    assert rc == 1  # ctest-script:zzz is missing from the log
+    open(os.path.join(d, "log2.txt"), "a").write("test zzz ... ok\n")
+    assert run_ctest(os.path.join(d, "pl.txt"), os.path.join(d, "log2.txt"), False) == 0
+    assert ctest_fn("transmission-show-bitcomet-path.utf8") == "transmission_show_bitcomet_path_utf8"
+    open(os.path.join(d, "log3.txt"), "w").write("test zzz ... FAILED\n")
+    assert run_ctest(os.path.join(d, "pl.txt"), os.path.join(d, "log3.txt"), False) == 1
     print("self-test OK")
     return 0
 
@@ -151,13 +189,17 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cargo-log"); ap.add_argument("--pass-list")
     ap.add_argument("--upstream"); ap.add_argument("--verbose", action="store_true")
+    ap.add_argument("--ctest", action="store_true")
     ap.add_argument("--self-test", action="store_true"); ap.add_argument("files", nargs="*")
     a = ap.parse_args()
     if a.self_test: return self_test()
     root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-    if not a.cargo_log or not a.files: ap.error("need --cargo-log and at least one test file")
-    return run(a.files, a.pass_list or os.path.join(root, "reference/pass-list.txt"),
-               a.upstream or os.path.join(root, "upstream"), a.cargo_log, a.verbose)
+    if not a.cargo_log or not (a.files or a.ctest): ap.error("need --cargo-log and at least one test file (or --ctest)")
+    pl = a.pass_list or os.path.join(root, "reference/pass-list.txt")
+    rc = 0
+    if a.files: rc = run(a.files, pl, a.upstream or os.path.join(root, "upstream"), a.cargo_log, a.verbose)
+    if a.ctest: rc |= run_ctest(pl, a.cargo_log, a.verbose)
+    return rc
 
 
 if __name__ == "__main__":

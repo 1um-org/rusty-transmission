@@ -15,6 +15,11 @@ use std::ffi::{c_char, c_int};
 //| #include <cstdint> // int64_t
 // [no-equivalent: #include of C/C++ standard library]
 use libc;
+// [deviation: show.251] the libc crate has no `stdout` static; C's stdout is declared here (as create.001 does), used by `fflush(stdout)` and `fputc`.
+extern "C" {
+    #[cfg_attr(target_os = "macos", link_name = "__stdoutp")]
+    static stdout: *mut libc::FILE;
+}
 //| #include <cstdio>
 // [no-equivalent: #include of C/C++ standard library]
 //| #include <cstdlib>
@@ -401,13 +406,13 @@ fn showInfo(opts: &app_opts, metainfo: &tr_torrent_metainfo) {
         bprint!("GENERAL\n\n");
 // [deviation: show.151] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|         fmt::print("  Name: {:s}\n", metainfo.name());
-        bprint!("  Name: {}\n", shim::B(metainfo.name()));
+        bprint!("  Name: {}\n", shim::B(metainfo.base.name()));
 //|         if (metainfo.has_v1_metadata())
 //|         {
         if metainfo.has_v1_metadata() {
 // [deviation: show.152] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|             fmt::print("  Hash v1: {:s}\n", metainfo.info_hash_string());
-            bprint!("  Hash v1: {}\n", shim::B(metainfo.info_hash_string().sv()));
+            bprint!("  Hash v1: {}\n", shim::B(metainfo.base.info_hash_string().sv()));
 //|         }
         }
 //|         if (metainfo.has_v2_metadata())
@@ -415,7 +420,7 @@ fn showInfo(opts: &app_opts, metainfo: &tr_torrent_metainfo) {
         if metainfo.has_v2_metadata() {
 // [deviation: show.153] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|             fmt::print("  Hash v2: {:s}\n", metainfo.info_hash2_string());
-            bprint!("  Hash v2: {}\n", shim::B(metainfo.info_hash2_string().sv()));
+            bprint!("  Hash v2: {}\n", shim::B(metainfo.base.info_hash2_string().sv()));
 //|         }
         }
 // [deviation: show.154] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
@@ -448,7 +453,7 @@ fn showInfo(opts: &app_opts, metainfo: &tr_torrent_metainfo) {
         bprint!("  Piece Count: {}\n", metainfo.piece_count());
 // [deviation: show.159] fmt::print becomes bprint! over shim::B; the Memory value prints through to_string__2 (libraries.md 5.1)
 //|         fmt::print("  Piece Size: {:s}\n", Memory{ metainfo.piece_size(), Memory::Units::Bytes }.to_string());
-        bprint!("  Piece Size: {}\n", shim::B(&Memory::new__2(metainfo.piece_size(), MemoryUnits::Bytes).to_string__2()));
+        bprint!("  Piece Size: {}\n", shim::B(&Memory::new__2(metainfo.piece_size() as u64, MemoryUnits::Bytes).to_string__2()));
 // [deviation: show.160] fmt::print becomes bprint! over shim::B; the Storage value prints through to_string__2 (libraries.md 5.1)
 //|         fmt::print("  Total Size: {:s}\n", Storage{ metainfo.total_size(), Storage::Units::Bytes }.to_string());
         bprint!("  Total Size: {}\n", shim::B(&Storage::new__2(metainfo.total_size(), StorageUnits::Bytes).to_string__2()));
@@ -474,7 +479,7 @@ fn showInfo(opts: &app_opts, metainfo: &tr_torrent_metainfo) {
         let mut print_tier: usize = 1;
 //|         for (auto const& tracker : metainfo.announce_list())
 //|         {
-        for tracker in metainfo.announce_list__2().iter() {
+        for tracker in metainfo.base.announce_list__2().iter() {
 //|             if (!current_tier || current_tier != tracker.tier)
 //|             {
             if current_tier.is_none() || current_tier != Some(tracker.tier) {
@@ -501,7 +506,7 @@ fn showInfo(opts: &app_opts, metainfo: &tr_torrent_metainfo) {
 //|         if (auto const n_webseeds = metainfo.webseed_count(); n_webseeds > 0)
 //|         {
         // the init-statement `if` is block form (control-types.md item 11)
-        { let n_webseeds = metainfo.webseed_count(); if n_webseeds > 0 {
+        { let n_webseeds = metainfo.base.webseed_count(); if n_webseeds > 0 {
 //|             fmt::print("\nWEBSEEDS\n\n");
 // [deviation: show.165] fmt::print becomes bprint! (libraries.md 5.1)
             bprint!("\nWEBSEEDS\n\n");
@@ -511,7 +516,7 @@ fn showInfo(opts: &app_opts, metainfo: &tr_torrent_metainfo) {
             let mut i: usize = 0; while i < n_webseeds {
 // [deviation: show.166] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|                 fmt::print("  {:s}\n", metainfo.webseed(i));
-                bprint!("  {}\n", shim::B(metainfo.webseed(i)));
+                bprint!("  {}\n", shim::B(metainfo.base.webseed(i)));
 //|             }
                 i += 1; }
 //|         }
@@ -634,7 +639,7 @@ fn doScrape(metainfo: &tr_torrent_metainfo) {
 //|
 //|     for (auto const& tracker : metainfo.announce_list())
 //|     {
-    for tracker in metainfo.announce_list__2().iter() {
+    for tracker in metainfo.base.announce_list__2().iter() {
 //|         if (std::empty(tracker.scrape))
 //|         {
         if tracker.scrape.sv().is_empty() {
@@ -653,12 +658,14 @@ fn doScrape(metainfo: &tr_torrent_metainfo) {
         scrape_url.append(&delimiter);
         scrape_url.append__2(b"info_hash=");
 //|         tr_urlPercentEncode(std::back_inserter(scrape_url), metainfo.info_hash());
-        unsafe { tr_urlPercentEncode__2(shim::back_inserter(&mut scrape_url), metainfo.info_hash()) };
+        // SAFETY: scrape_url is a live local String; the back inserter only appends to it for the duration of the call.
+        unsafe { tr_urlPercentEncode__2(shim::back_inserter(&mut scrape_url), metainfo.base.info_hash()) };
 // [deviation: show.169] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|         fmt::print("{:s} ... ", scrape_url);
         bprint!("{} ... ", shim::B(scrape_url.sv()));
 //|         fflush(stdout);
-        unsafe { libc::fflush(libc::stdout) };
+        // SAFETY: stdout is the C standard output stream, valid for the life of the process.
+        unsafe { libc::fflush(stdout) };
 //|
 //|         // execute the http scrape
         // execute the http scrape
@@ -679,8 +686,10 @@ fn doScrape(metainfo: &tr_torrent_metainfo) {
 //|               {
         let done_func: tr_web__FetchDoneFunc = Box::new(move |resp: &tr_web__FetchResponse| {
 //|                   response = resp;
+            // SAFETY: response_ptr points at the response string of tr_main, which blocks on the condition variable until this callback has stored the response.
             unsafe { *response_ptr = resp.clone(); }
 //|                   response_cv.notify_one();
+            // SAFETY: cv_ptr points at the condition variable of tr_main, which outlives the callback because tr_main waits on it.
             unsafe { (*cv_ptr).notify_one(); }
 //|               },
         });
@@ -699,6 +708,7 @@ fn doScrape(metainfo: &tr_torrent_metainfo) {
         { let code = response.status; if code != 200 {
 // [deviation: show.170] fmt::print becomes bprint! over shim::B; tr_webGetResponseStr returns a C string (libraries.md 5.1)
 //|             fmt::print("error: unexpected response {:d} '{:s}'\n", code, tr_webGetResponseStr(code));
+            // SAFETY: tr_webGetResponseStr returns a pointer to a NUL-terminated static string.
             bprint!("error: unexpected response {} '{}'\n", code, shim::B(unsafe { std::ffi::CStr::from_ptr(tr_webGetResponseStr(code)) }.to_bytes()));
 //|             continue;
             continue;
@@ -738,10 +748,11 @@ fn doScrape(metainfo: &tr_torrent_metainfo) {
 //|
 //|             auto hashsv = std::string_view{ reinterpret_cast<char const*>(std::data(metainfo.info_hash())),
 //|                                             std::size(metainfo.info_hash()) };
-            let hashsv: &[u8] = &metainfo.info_hash()[..];
+            let hashsv: &[u8] = &metainfo.base.info_hash()[..];
 //|
 //|             while (tr_variantDictChild(files, child_pos, &key, &val))
 //|             {
+            // SAFETY: files points at a live variant inside the parsed response owned by top; it is only read here.
             while tr_variantDictChild(unsafe { files.as_mut() }, child_pos, &mut key, &mut val) {
 //|                 if (hashsv == tr_quark_get_string_view(key))
 //|                 {
@@ -749,8 +760,10 @@ fn doScrape(metainfo: &tr_torrent_metainfo) {
 //|                     auto i = int64_t{};
                     let mut i: i64 = 0;
 //|                     auto const seeders = tr_variantDictFindInt(val, TR_KEY_complete, &i) ? int(i) : -1;
+                    // SAFETY: val was set by tr_variantDictChild to a live variant inside the parsed response owned by top.
                     let seeders: i32 = if tr_variantDictFindInt(unsafe { val.as_mut() }, TR_KEY_complete, Some(&mut i)) { i as i32 } else { -1 };
 //|                     auto const leechers = tr_variantDictFindInt(val, TR_KEY_incomplete, &i) ? int(i) : -1;
+                    // SAFETY: val was set by tr_variantDictChild to a live variant inside the parsed response owned by top.
                     let leechers: i32 = if tr_variantDictFindInt(unsafe { val.as_mut() }, TR_KEY_incomplete, Some(&mut i)) { i as i32 } else { -1 };
 // [deviation: show.172] fmt::print becomes bprint! (libraries.md 5.1)
 //|                     fmt::print("{:d} seeders, {:d} leechers\n", seeders, leechers);
@@ -798,7 +811,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
     tr_logSetLevel(TR_LOG_ERROR);
 //|
 //|     auto opts = app_opts{};
-    let mut opts = app_opts::new();
+    let mut opts = app_opts::default();
 //|     if (parseCommandLine(opts, argc, (char const* const*)argv) != 0)
 //|     {
     if parseCommandLine(&mut opts, argc, argv) != 0 {
@@ -843,13 +856,15 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     auto const parsed = metainfo.parse_torrent_file(opts.filename, nullptr, &error);
-    let parsed = metainfo.parse_torrent_file(&opts.filename, None, Some(&mut error));
+    // SAFETY: opts.filename points at the NUL-terminated argv string set from optarg in parseCommandLine; argv outlives tr_main.
+    let parsed = metainfo.parse_torrent_file(unsafe { &*opts.filename }, None, Some(&mut error));
 //|     if (error)
 //|     {
     if error.code() != 0 {
 // [deviation: show.177] fmt::print(stderr) becomes beprint! over shim::B (libraries.md 5.1)
 //|         fmt::print(stderr, "Error parsing torrent file '{:s}': {:s} ({:d})\n", opts.filename, error.message(), error.code());
-        beprint!("Error parsing torrent file '{}': {} ({})\n", shim::B(&opts.filename), shim::B(error.message()), error.code());
+        // SAFETY: opts.filename points at the NUL-terminated argv string set from optarg in parseCommandLine; argv outlives tr_main.
+        beprint!("Error parsing torrent file '{}': {} ({})\n", shim::B(unsafe { &*opts.filename }), shim::B(error.message()), error.code());
 //|     }
     }
 //|     if (!parsed)
@@ -865,7 +880,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
     if opts.show_magnet {
 // [deviation: show.178] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|         fmt::print("{:s}", metainfo.magnet());
-        bprint!("{}", shim::B(&metainfo.magnet()));
+        bprint!("{}", shim::B(&metainfo.base.magnet()));
 //|     }
     }
 //|     else
@@ -876,15 +891,17 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
         if opts.print_header {
 // [deviation: show.179] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|             fmt::print("Name: {:s}\n", metainfo.name());
-            bprint!("Name: {}\n", shim::B(metainfo.name()));
+            bprint!("Name: {}\n", shim::B(metainfo.base.name()));
 // [deviation: show.180] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|             fmt::print("File: {:s}\n", opts.filename);
-            bprint!("File: {}\n", shim::B(&opts.filename));
+            // SAFETY: opts.filename points at the NUL-terminated argv string set from optarg in parseCommandLine; argv outlives tr_main.
+            bprint!("File: {}\n", shim::B(unsafe { &*opts.filename }));
 // [deviation: show.181] fmt::print becomes bprint! (libraries.md 5.1)
 //|             fmt::print("\n");
             bprint!("\n");
 //|             fflush(stdout);
-            unsafe { libc::fflush(libc::stdout) };
+            // SAFETY: stdout is the C standard output stream, valid for the life of the process.
+            unsafe { libc::fflush(stdout) };
 //|         }
         }
 //|
@@ -909,7 +926,8 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
     // cleanup
 //|     putc('\n', stdout);
     // [deviation: show.184] putc macro becomes libc::fputc on stdout (same stream)
-    unsafe { libc::fputc(b'\n' as i32, libc::stdout) };
+    // SAFETY: stdout is the C standard output stream, valid for the life of the process.
+    unsafe { libc::fputc(b'\n' as i32, stdout) };
 //|     return EXIT_SUCCESS;
     return libc::EXIT_SUCCESS;
 //| }

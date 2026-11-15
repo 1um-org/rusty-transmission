@@ -1,4 +1,4 @@
-use crate::*;
+#![cfg_attr(rustfmt, rustfmt::skip)]
 //@ upstream: tests/utils/run_transmission_show.cmake
 //| # compare the output of transmission-show to a reference file.
 //| # returns 0 if the files match, nonzero otherwise.
