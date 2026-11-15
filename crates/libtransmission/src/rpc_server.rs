@@ -50,13 +50,13 @@ use crate::utils_ev::*;
 // [no-equivalent: forward declaration]
 //|
 //| namespace libtransmission
-// [no-equivalent: namespace flattened]
+// [no-equivalent: anonymous namespace; items are private]
 //| {
-// [no-equivalent: namespace flattened]
+// [no-equivalent: anonymous namespace; items are private]
 //| class Timer;
 // [no-equivalent: forward declaration]
 //| }
-// [no-equivalent: namespace flattened]
+// [no-equivalent: anonymous namespace; items are private]
 //|
 //| class tr_rpc_server
 //| {
@@ -631,37 +631,38 @@ impl tr_rpc_server {
 //|     int start_retry_counter = 0;
 // [no-equivalent: field; see struct tr_rpc_server below]
 //| };
+// [gap: drop order] the fields are declared in reverse of the C++ order (R4.7): upstream's destructor body (stop_server(this)) reads httpd, start_retry_timer, bind_address_ and session through `this`, so C++'s reverse-declaration destruction order is kept
 #[repr(C)]
 pub struct tr_rpc_server {
-    pub compressor: LibdeflateCompressor,
-    pub settings_: tr_rpc_server__Settings,
-    pub host_whitelist_: Vec<Vec<u8>>,
-    pub whitelist_: Vec<Vec<u8>>,
-    pub web_client_dir_: Vec<u8>,
-    pub bind_address_: Option<Box<tr_rpc_address>>,
-    pub start_retry_timer: Option<Box<dyn Timer>>,
-    pub httpd: evhttp_unique_ptr,
-    pub session: *mut tr_session,
-    pub login_attempts_: usize,
-    pub start_retry_counter: i32,
     // [deviation: rpc_server.251]
-    pub whitelist_c_: Vec<u8>,
-    pub username_c_: Vec<u8>,
     pub salted_password_c_: Vec<u8>,
+    pub username_c_: Vec<u8>,
+    pub whitelist_c_: Vec<u8>,
+    pub start_retry_counter: i32,
+    pub login_attempts_: usize,
+    pub session: *mut tr_session,
+    pub httpd: evhttp_unique_ptr,
+    pub start_retry_timer: Option<Box<dyn Timer>>,
+    pub bind_address_: Option<Box<tr_rpc_address>>,
+    pub web_client_dir_: Vec<u8>,
+    pub whitelist_: Vec<Vec<u8>>,
+    pub host_whitelist_: Vec<Vec<u8>>,
+    pub settings_: tr_rpc_server__Settings,
+    pub compressor: LibdeflateCompressor,
 }
 // [deviation: rpc_server.011]
 // std::unique_ptr<libdeflate_compressor, void (*)(libdeflate_compressor*)> is a struct holding the raw pointer, with a Drop guard (R4.7); the deleter is libdeflate_free_compressor.
-pub struct LibdeflateCompressor(*mut tr_libdeflate_sys::libdeflate_compressor);
+pub struct LibdeflateCompressor(*mut libdeflate_compressor);
 impl LibdeflateCompressor {
     // [deviation: rpc_server.251]
-    pub fn get(&self) -> *mut tr_libdeflate_sys::libdeflate_compressor {
+    pub fn get(&self) -> *mut libdeflate_compressor {
         self.0
     }
 }
 impl Drop for LibdeflateCompressor {
     fn drop(&mut self) {
         // SAFETY: self.0 is the compressor allocated by libdeflate_alloc_compressor and owned by this guard; freed exactly once here.
-        unsafe { tr_libdeflate_sys::libdeflate_free_compressor(self.0) };
+        unsafe { libdeflate_free_compressor(self.0) };
     }
 }
 //@ upstream: libtransmission/rpc-server.cc
@@ -672,6 +673,11 @@ impl Drop for LibdeflateCompressor {
 //|
 //| #include <algorithm>
 // [no-equivalent: #include of C++ standard library]
+use std::ffi::{c_char, c_void, CStr};
+use std::fmt::Display;
+use crate::shim;
+use crate::shim::time::*;
+use crate::utils_ev::evhelpers::evhttp_unique_ptr;
 //| #include <array>
 // [no-equivalent: #include of C++ standard library]
 //| #include <chrono>
@@ -699,22 +705,22 @@ impl Drop for LibdeflateCompressor {
 //| #else
 // [no-equivalent: preprocessor directive]
 //| #include <sys/socket.h>
-// [no-equivalent: #include of C/C++ standard library]
+use libc;
 //| #include <sys/stat.h>
-// [no-equivalent: #include of C/C++ standard library]
+// [no-equivalent: already imported]
 //| #include <sys/un.h>
-// [no-equivalent: #include of C/C++ standard library]
+// [no-equivalent: already imported]
 //| #include <unistd.h>
-// [no-equivalent: #include of C/C++ standard library]
+// [no-equivalent: already imported]
 //| #endif
 // [no-equivalent: preprocessor directive]
 //|
 //| #include <event2/buffer.h>
 use tr_libevent_sys::*;
 //| #include <event2/http.h>
-// [no-equivalent: replaced library libevent]
+// [no-equivalent: already imported]
 //| #include <event2/listener.h>
-// [no-equivalent: replaced library libevent]
+// [no-equivalent: already imported]
 //|
 //| #include <fmt/chrono.h>
 // [no-equivalent: replaced library fmt]
@@ -722,7 +728,7 @@ use tr_libevent_sys::*;
 // [no-equivalent: replaced library fmt]
 //|
 //| #include <libdeflate.h>
-// [no-equivalent: #include of third-party library (fmt, small, libdeflate)]
+use tr_libdeflate_sys::*;
 //|
 //| #include "libtransmission/transmission.h"
 use crate::transmission::*;
@@ -774,11 +780,11 @@ pub const MY_REALM: &[u8] = b"Transmission";
 // [no-equivalent: using-directive]
 //|
 //| namespace
-// [no-equivalent: namespace flattened]
+// [no-equivalent: anonymous namespace; items are private]
 //| {
-// [no-equivalent: namespace flattened]
+// [no-equivalent: anonymous namespace; items are private]
 //| auto constexpr TrUnixSocketPrefix = "unix:"sv;
-const TrUnixSocketPrefix: &[u8] = b"unix:";
+const TrUnixSocketPrefix: &[u8] = sv!("unix:");
 //|
 //| /* The maximum size of a unix socket path is defined per-platform based on sockaddr_un.sun_path.
 //|  * On Windows the fallback is the length of an ipv6 address. Subtracting one at the end is for
@@ -791,7 +797,7 @@ const TrUnixSocketPrefix: &[u8] = b"unix:";
 //| auto inline constexpr TrUnixAddrStrLen = size_t{ sizeof(std::declval<struct sockaddr_un>().sun_path) +
 //|                                                  std::size(TrUnixSocketPrefix) };
 // [deviation: rpc_server.104] sizeof of a member of a not-yet-built sockaddr_un is size_of minus offset_of (const context; sun_path is the last field).
-const TrUnixAddrStrLen: usize = std::mem::size_of::<libc::sockaddr_un>() - std::mem::offset_of!(libc::sockaddr_un, sun_path) + TrUnixSocketPrefix.len();
+const TrUnixAddrStrLen: usize = std::mem::size_of::<libc::sockaddr_un>().wrapping_sub(std::mem::offset_of!(libc::sockaddr_un, sun_path)).wrapping_add(TrUnixSocketPrefix.len());
 //| #endif
 // [no-equivalent: preprocessor directive]
 //|
@@ -840,7 +846,7 @@ if src.len() >= TrUnixAddrStrLen {
 //|                     fmt::arg("count", TrUnixAddrStrLen - 1),
 //|                     fmt::arg("prefix", TrUnixSocketPrefix)));
 // [deviation: rpc_server.101] fmt::format(fmt::runtime(_(..)), named args) becomes shim::fmt_runtime with the `__!` NLS identity; the named args are passed as a slice of (name, &dyn Display).
-tr_logAddError!(shim::fmt_runtime(__!(b"Unix socket path must be fewer than {count} characters (including '{prefix}' prefix)"), &[("count", &(TrUnixAddrStrLen - 1) as &dyn std::fmt::Display), ("prefix", &shim::B(TrUnixSocketPrefix) as &dyn std::fmt::Display)]));
+tr_logAddError!(shim::fmt_runtime(__!(b"Unix socket path must be fewer than {count} characters (including '{prefix}' prefix)"), &[("count", &(TrUnixAddrStrLen.wrapping_sub(1)) as &dyn std::fmt::Display), ("prefix", &shim::B(TrUnixSocketPrefix) as &dyn std::fmt::Display)]));
 //|             return false;
 return false;
 //|         }
@@ -873,7 +879,7 @@ impl Default for tr_unix_addr {
     }
 }
 //| } // namespace
-// [no-equivalent: namespace flattened]
+// [no-equivalent: anonymous namespace; items are private]
 //|
 //| class tr_rpc_address
 //| {
@@ -980,9 +986,9 @@ pub struct tr_rpc_address {
 }
 //|
 //| namespace
-// [no-equivalent: namespace flattened]
+// [no-equivalent: anonymous namespace; items are private]
 //| {
-// [no-equivalent: namespace flattened]
+// [no-equivalent: anonymous namespace; items are private]
 //| int constexpr DeflateLevel = 6; // medium / default
 const DeflateLevel: i32 = 6;
 //|
@@ -1050,13 +1056,13 @@ fn mimetype_guess(path: &[u8]) -> *const c_char {
 //|         { ".svg"sv, "image/svg+xml" },
 //|     } };
 const Types: [(&[u8], *const c_char); 7] = [
-    (b".css", c"text/css".as_ptr()),
-    (b".gif", c"image/gif".as_ptr()),
-    (b".html", c"text/html".as_ptr()),
-    (b".ico", c"image/vnd.microsoft.icon".as_ptr()),
-    (b".js", c"application/javascript".as_ptr()),
-    (b".png", c"image/png".as_ptr()),
-    (b".svg", c"image/svg+xml".as_ptr()),
+    (sv!(".css"), c"text/css".as_ptr()),
+    (sv!(".gif"), c"image/gif".as_ptr()),
+    (sv!(".html"), c"text/html".as_ptr()),
+    (sv!(".ico"), c"image/vnd.microsoft.icon".as_ptr()),
+    (sv!(".js"), c"application/javascript".as_ptr()),
+    (sv!(".png"), c"image/png".as_ptr()),
+    (sv!(".svg"), c"image/svg+xml".as_ptr()),
 ];
 //|
 //|     for (auto const& [suffix, mime_type] : Types)
@@ -1107,7 +1113,7 @@ unsafe { evbuffer_add(out, content.as_ptr() as *const c_void, content.len()) };
 //|     {
 //|         auto const max_compressed_len = libdeflate_deflate_compress_bound(server->compressor.get(), std::size(content));
 // SAFETY: the compressor was allocated by the server and is live for the call.
-let max_compressed_len = unsafe { tr_libdeflate_sys::libdeflate_deflate_compress_bound(server.compressor.get(), content.len()) };
+let max_compressed_len = unsafe { libdeflate_deflate_compress_bound(server.compressor.get(), content.len()) };
 //|
 //|         auto iov = evbuffer_iovec{};
 // SAFETY: evbuffer_iovec is plain C data; all-zero is a valid value, and it is filled by evbuffer_reserve_space.
@@ -1123,7 +1129,7 @@ unsafe { evbuffer_reserve_space(out, content.len().max(max_compressed_len) as is
 //|             iov.iov_base,
 //|             iov.iov_len);
 // SAFETY: the compressor is live; iov describes the space reserved above, which holds iov_len bytes.
-let compressed_len = unsafe { tr_libdeflate_sys::libdeflate_gzip_compress(server.compressor.get(), content.as_ptr() as *const c_void, content.len(), iov.iov_base, iov.iov_len) };
+let compressed_len = unsafe { libdeflate_gzip_compress(server.compressor.get(), content.as_ptr() as *const c_void, content.len(), iov.iov_base, iov.iov_len) };
 //|         if (0 < compressed_len && compressed_len < std::size(content))
 //|         {
 if 0 < compressed_len && compressed_len < content.len() {
@@ -1250,21 +1256,21 @@ return;
 //|
 //|     // remove the "/transmission/web/" prefix
 //|     static auto constexpr Web = "web/"sv;
-const Web: &[u8] = b"web/";
+const Web: &[u8] = sv!("web/");
 //|     auto subpath = std::string_view{ evhttp_request_get_uri(req) }.substr(std::size(server->url()) + std::size(Web));
 // SAFETY: evhttp_request_get_uri returns the NUL-terminated request URI, alive for the call.
-let mut subpath: &[u8] = &(unsafe { shim::cstr_to_sv(evhttp_request_get_uri(req)) })[server.url().len() + Web.len()..];
+let mut subpath: &[u8] = &(unsafe { shim::cstr_to_sv(evhttp_request_get_uri(req)) })[server.url().len().wrapping_add(Web.len())..];
 //|
 //|     // remove any trailing query / fragment
 //|     subpath = subpath.substr(0, subpath.find_first_of("?#"sv));
-subpath = &subpath[..shim::sv_find_first_of(subpath, b"?#").min(subpath.len())];
+subpath = &subpath[..shim::sv_find_first_of(subpath, sv!("?#")).min(subpath.len())];
 //|
 //|     // if the query is empty, use the default
 //|     if (std::empty(subpath))
 //|     {
 if subpath.is_empty() {
 //|         static auto constexpr DefaultPage = "index.html"sv;
-const DefaultPage: &[u8] = b"index.html";
+const DefaultPage: &[u8] = sv!("index.html");
 //|         subpath = DefaultPage;
 subpath = DefaultPage;
 //|     }
@@ -1296,8 +1302,9 @@ unsafe { evhttp_connection_get_peer(con, &mut remote_host as *mut *const c_char 
 //|                     fmt::runtime(_("Rejected request from {host} (possible directory traversal attack)")),
 //|                     fmt::arg("host", remote_host)));
 // [deviation: rpc_server.103] fmt::format(fmt::runtime(_(..)), named arg) becomes shim::fmt_runtime with the `__!` NLS identity; the C host string is shown through shim::B.
-// SAFETY: remote_host was set by evhttp_connection_get_peer and is NUL-terminated.
-tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (possible directory traversal attack)"), &[("host", &shim::B(unsafe { shim::cstr_to_sv(remote_host) }) as &dyn std::fmt::Display)]));
+// SAFETY: remote_host was set by evhttp_connection_get_peer above and is a NUL-terminated string owned by the connection, alive for this call.
+let remote_host_sv: &[u8] = unsafe { shim::cstr_to_sv(remote_host) };
+tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (possible directory traversal attack)"), &[("host", &shim::B(remote_host_sv) as &dyn std::fmt::Display)]));
 //|         }
 } }
 //|         send_simple_response(req, HTTP_NOTFOUND);
@@ -1380,12 +1387,6 @@ send_simple_response(req, HTTP_BADMETHOD, std::ptr::null());
 //| }
 }
 //|
-use std::ffi::{c_char, c_void, CStr};
-use std::fmt::Display;
-use tr_libevent_sys::*;
-use crate::shim;
-use crate::shim::time::*;
-use crate::utils_ev::evhelpers::evhttp_unique_ptr;
 // [deviation: rpc_server.250] the libevent HTTP_* status macros are not in the generated tr-libevent-sys bindings (they are #defines outside its VARS list), so the values used here are module constants
 const HTTP_OK: i32 = 200;
 const HTTP_NOCONTENT: i32 = 204;
@@ -1407,7 +1408,7 @@ if !server.is_whitelist_enabled() {
 //|     // so that it can match with IPv4 whitelist entries
 //|     auto native = std::string{};
 let mut native: Vec<u8> = Vec::new();
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: address is the NUL-terminated string the caller passes (peer address or literal), alive for this call; the slice is only read
 let address_bytes: &[u8] = unsafe { CStr::from_ptr(address) }.to_bytes(); // [deviation: rpc_server.150]
 //|     if (auto ipv4_mapped = tr_address::from_string(address); ipv4_mapped)
 //|     {
@@ -1440,14 +1441,14 @@ return src.iter().any(|s| {
 //| {
 pub fn isIPAddressWithOptionalPort(host: *const c_char) -> bool {
 //|     auto address = sockaddr_storage{};
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: sockaddr_storage is a plain C struct of integers and byte arrays; the all-zero bit pattern is a valid value
 let mut address: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
 //|     int address_len = sizeof(address);
 let mut address_len: libc::c_int = std::mem::size_of::<libc::sockaddr_storage>() as libc::c_int;
 //|
 //|     /* TODO: move to net.{c,h} */
 //|     return evutil_parse_sockaddr_port(host, reinterpret_cast<sockaddr*>(&address), &address_len) != -1;
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: host is the non-null NUL-terminated string passed in by the caller; address and address_len are live locals and address_len holds sizeof(address), so the parser writes within it
 return unsafe { evutil_parse_sockaddr_port(host, &mut address as *mut libc::sockaddr_storage as *mut tr_libevent_sys::sockaddr, &mut address_len) } != -1;
 //| }
 }
@@ -1474,7 +1475,7 @@ if !server.settings_.is_host_whitelist_enabled {
 }
 //|
 //|     auto const* const host = evhttp_request_get_host(req);
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: req is the live evhttp_request of the running callback; evhttp_request_get_host returns null or a string owned by req
 let host: *const c_char = unsafe { evhttp_request_get_host(req) } as *const c_char;
 //|
 //|     /* No host header, invalid request. */
@@ -1498,7 +1499,7 @@ if isIPAddressWithOptionalPort(host) {
 //|     /* Host header might include the port. */
 //|     auto const hostname = std::string_view{ host, strcspn(host, ":") };
 let hostname: &[u8] = {
-    // SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+    // SAFETY: host was null-checked above and is the NUL-terminated Host header value owned by req, alive for this call; the slice is only read
     let b = unsafe { CStr::from_ptr(host) }.to_bytes(); // [deviation: rpc_server.150]
     &b[..b.iter().position(|&c| c == b':').unwrap_or(b.len())]
 };
@@ -1532,13 +1533,13 @@ return src.iter().any(|s| {
 //| {
 pub fn test_session_id(server: &tr_rpc_server, req: *mut evhttp_request) -> bool {
 //|     auto const* const input_headers = evhttp_request_get_input_headers(req);
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: req is the live evhttp_request of the running callback; its input headers are owned by req
 let input_headers = unsafe { evhttp_request_get_input_headers(req) } as *const evkeyvalq;
 //|     char const* const session_id = evhttp_find_header(input_headers, TR_RPC_SESSION_ID_HEADER);
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: input_headers was just obtained from the live req; the header name is a NUL-terminated literal
 let session_id = unsafe { evhttp_find_header(input_headers, c"X-Transmission-Session-Id".as_ptr()) };
 //|     return session_id != nullptr && server->session->sessionId() == session_id;
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: session_id was null-checked in this expression and is a NUL-terminated header value owned by req; server.session is the live session that owns this server and only sessionId() is read
 return !session_id.is_null() && unsafe { CStr::from_ptr(session_id).to_bytes() == (*server.session).sessionId() };
 //| }
 }
@@ -1560,7 +1561,7 @@ if !server.is_password_enabled() {
 //|     auto constexpr Prefix = "Basic "sv;
 const Prefix: &[u8] = b"Basic ";
 //|     auto auth = std::string_view{ auth_header != nullptr ? auth_header : "" };
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: auth_header is null-checked in this expression; otherwise it is the NUL-terminated header value owned by the live request, read only
 let mut auth: &[u8] = if auth_header.is_null() { &[] } else { unsafe { CStr::from_ptr(auth_header) }.to_bytes() }; // [deviation: rpc_server.150]
 //|     if (!tr_strv_starts_with(auth, Prefix))
 //|     {
@@ -1587,7 +1588,7 @@ return server.username().as_slice() == username && tr_ssha1_matches(&server.sett
 //|
 //| void handle_request(struct evhttp_request* req, void* arg)
 //| {
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: libevent calls this as the evhttp generic callback: req is the live evhttp_request and arg is the tr_rpc_server registered in start_server, both valid for the whole callback
 pub unsafe extern "C" fn handle_request(req: *mut evhttp_request, arg: *mut c_void) {
 //|     auto constexpr HttpErrorUnauthorized = 401;
 //|     auto constexpr HttpErrorForbidden = 403;
@@ -1603,7 +1604,7 @@ if req.is_null() {
 }
 //|
 //|     auto* const con = evhttp_request_get_connection(req);
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: req is the live evhttp_request of the callback; the connection is owned by req
 let con = unsafe { evhttp_request_get_connection(req) };
 //|     if (con == nullptr)
 //|     {
@@ -1615,7 +1616,7 @@ if con.is_null() {
 //|
 //|     auto* server = static_cast<tr_rpc_server*>(arg);
 let server_mut: *mut tr_rpc_server = arg as *mut tr_rpc_server; // [deviation: rpc_server.158]
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: server_mut is arg, the live tr_rpc_server registered with evhttp_set_gencb; this shared reference is not used across the writes through server_mut below and is rebound after them (D-070, rpc_server.158)
 let server: &tr_rpc_server = unsafe { &*server_mut };
 //|
 //| #if LIBEVENT_VERSION_NUMBER >= 0x02020001
@@ -1630,14 +1631,14 @@ let mut remote_host: *const c_char = std::ptr::null();
 //|     auto remote_port = ev_uint16_t{};
 let mut remote_port: u16 = 0;
 //|     evhttp_connection_get_peer(con, &remote_host, &remote_port);
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: con is the live connection of req; remote_host and remote_port are live locals that the call fills in; the `*mut *mut c_char` cast only changes the declared constness of the libevent out-parameter (R4.13 pointer cast)
 unsafe { evhttp_connection_get_peer(con, &mut remote_host as *mut *const c_char as *mut *mut c_char, &mut remote_port) };
 //|
 //|     auto* const output_headers = evhttp_request_get_output_headers(req);
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: req is the live evhttp_request of the callback; its output headers are owned by req
 let output_headers = unsafe { evhttp_request_get_output_headers(req) };
 //|     evhttp_add_header(output_headers, "Server", MY_REALM);
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: output_headers was just obtained from the live req; key and value are NUL-terminated literals that libevent copies
 unsafe { evhttp_add_header(output_headers, c"Server".as_ptr(), c"Transmission".as_ptr()) };
 //|     add_clickjacking_prevention_headers(output_headers);
 add_clickjacking_prevention_headers(output_headers);
@@ -1649,7 +1650,7 @@ if server.is_anti_brute_force_enabled() && server.login_attempts_ >= server.sett
 //|             fmt::format(
 //|                 fmt::runtime(_("Rejected request from {host} (brute force protection active)")),
 //|                 fmt::arg("host", remote_host)));
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: remote_host was filled in by evhttp_connection_get_peer above and is a NUL-terminated string owned by the connection, alive for the callback; it is only read
 tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (brute force protection active)"), &[("host", &shim::B(unsafe { CStr::from_ptr(remote_host) }.to_bytes()) as &dyn Display)])); // [deviation: rpc_server.151]
 //|         send_simple_response(req, HttpErrorForbidden);
 send_simple_response(req, HttpErrorForbidden, std::ptr::null());
@@ -1663,7 +1664,7 @@ return;
 if !is_address_allowed(server, remote_host) {
 //|         tr_logAddWarn(
 //|             fmt::format(fmt::runtime(_("Rejected request from {host} (IP not whitelisted)")), fmt::arg("host", remote_host)));
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: remote_host was filled in by evhttp_connection_get_peer above and is a NUL-terminated string owned by the connection, alive for the callback; it is only read
 tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (IP not whitelisted)"), &[("host", &shim::B(unsafe { CStr::from_ptr(remote_host) }.to_bytes()) as &dyn Display)])); // [deviation: rpc_server.151]
 //|         send_simple_response(req, HttpErrorForbidden);
 send_simple_response(req, HttpErrorForbidden, std::ptr::null());
@@ -1673,15 +1674,15 @@ return;
 }
 //|
 //|     auto const* const input_headers = evhttp_request_get_input_headers(req);
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: req is the live evhttp_request of the callback; its input headers are owned by req
 let input_headers = unsafe { evhttp_request_get_input_headers(req) } as *const evkeyvalq;
 //|     if (auto const cmd = evhttp_request_get_command(req); cmd == EVHTTP_REQ_OPTIONS)
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: req is the live evhttp_request of the callback; the call only reads its command
 let cmd = unsafe { evhttp_request_get_command(req) };
 //|     {
 if cmd == evhttp_cmd_type_EVHTTP_REQ_OPTIONS {
 //|         send_simple_response(req, HTTP_OK);
-send_simple_response(req, 200 /* HTTP_OK */, std::ptr::null());
+send_simple_response(req, HTTP_OK, std::ptr::null());
 //|         return;
 return;
 //|     }
@@ -1689,22 +1690,22 @@ return;
 //|
 //|     if (!is_authorized(server, evhttp_find_header(input_headers, "Authorization")))
 //|     {
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: input_headers belongs to the live req; the result is null or a NUL-terminated header value owned by req, used only during is_authorized
 if !is_authorized(server, unsafe { evhttp_find_header(input_headers, c"Authorization".as_ptr()) }) {
 //|         tr_logAddWarn(
 //|             fmt::format(
 //|                 fmt::runtime(_("Rejected request from {host} (failed authentication)")),
 //|                 fmt::arg("host", remote_host)));
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: remote_host was filled in by evhttp_connection_get_peer above and is a NUL-terminated string owned by the connection, alive for the callback; it is only read
 tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (failed authentication)"), &[("host", &shim::B(unsafe { CStr::from_ptr(remote_host) }.to_bytes()) as &dyn Display)])); // [deviation: rpc_server.151]
 //|         evhttp_add_header(output_headers, "WWW-Authenticate", "Basic realm=\"" MY_REALM "\"");
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: output_headers belongs to the live req; key and value are NUL-terminated literals that libevent copies
 unsafe { evhttp_add_header(output_headers, c"WWW-Authenticate".as_ptr(), c"Basic realm=\"Transmission\"".as_ptr()) };
 //|         if (server->is_anti_brute_force_enabled())
 //|         {
 if server.is_anti_brute_force_enabled() {
 //|             ++server->login_attempts_;
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: server_mut is the live server of the callback; no reference into it is live at this write (the shared `server` is not used again before it is rebound below)
 unsafe { (*server_mut).login_attempts_ += 1 };
 //|         }
 }
@@ -1717,16 +1718,16 @@ return;
 }
 //|
 //|     server->login_attempts_ = 0;
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: server_mut is the live server of the callback; no reference into it is live at this write (the shared `server` is not used again before it is rebound below)
 unsafe { (*server_mut).login_attempts_ = 0 };
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: server_mut is still the live server; the writes above are finished, so a fresh shared reference does not overlap any `&mut`
 let server: &tr_rpc_server = unsafe { &*server_mut };
 //|
 //|     auto const* const uri = evhttp_request_get_uri(req);
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: req is the live evhttp_request of the callback; the URI string is owned by req
 let uri = unsafe { evhttp_request_get_uri(req) };
 //|     auto const uri_sv = std::string_view{ uri };
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: uri was returned by evhttp_request_get_uri for the live req: NUL-terminated and owned by req, alive for the callback; the slice is only read
 let uri_sv: &[u8] = unsafe { CStr::from_ptr(uri) }.to_bytes(); // [deviation: rpc_server.150]
 //|     auto const location = tr_strv_starts_with(uri_sv, server->url()) ? uri_sv.substr(std::size(server->url())) : ""sv;
 let location: &[u8] = if tr_strv_starts_with__2(uri_sv, server.url().as_slice()) { &uri_sv[server.url().len()..] } else { &[] };
@@ -1740,10 +1741,10 @@ new_location.extend_from_slice(b"web/"); // [deviation: rpc_server.152]
 //|         evhttp_add_header(output_headers, "Location", new_location.c_str());
 let mut new_location_nul = new_location.clone();
 new_location_nul.push(0); // [deviation: rpc_server.153]
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: output_headers belongs to the live req; new_location_nul is a NUL-terminated Vec that outlives the call and libevent copies the value
 unsafe { evhttp_add_header(output_headers, c"Location".as_ptr(), new_location_nul.as_ptr() as *const c_char) };
 //|         send_simple_response(req, HTTP_MOVEPERM, nullptr);
-send_simple_response(req, 301 /* HTTP_MOVEPERM */, std::ptr::null());
+send_simple_response(req, HTTP_MOVEPERM, std::ptr::null());
 //|     }
 //|     else if (tr_strv_starts_with(location, "web/"sv))
 //|     {
@@ -1768,7 +1769,7 @@ handle_web_client(req, server);
 const Body: &std::ffi::CStr = c"<p>Transmission received your request, but the hostname was unrecognized.</p><p>To fix this, choose one of the following options:<ul><li>Enable password authentication, then any hostname is allowed.</li><li>Add the hostname you want to use to the whitelist in settings.</li></ul></p><p>If you're editing settings.json, see the 'rpc_host_whitelist' and 'rpc_host_whitelist_enabled' entries.</p><p>This requirement has been added to help prevent <a href=\"https://en.wikipedia.org/wiki/DNS_rebinding\">DNS Rebinding</a> attacks.</p>"; // [deviation: rpc_server.152]
 //|         tr_logAddWarn(
 //|             fmt::format(fmt::runtime(_("Rejected request from {host} (Host not whitelisted)")), fmt::arg("host", remote_host)));
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: remote_host was filled in by evhttp_connection_get_peer above and is a NUL-terminated string owned by the connection, alive for the callback; it is only read
 tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (Host not whitelisted)"), &[("host", &shim::B(unsafe { CStr::from_ptr(remote_host) }.to_bytes()) as &dyn Display)])); // [deviation: rpc_server.151]
 //|         send_simple_response(req, 421, Body);
 send_simple_response(req, 421, Body.as_ptr());
@@ -1779,7 +1780,7 @@ send_simple_response(req, 421, Body.as_ptr());
 //|     {
 } else if !test_session_id(server, req) {
 //|         auto const session_id = std::string{ server->session->sessionId() };
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: server.session is the live session that owns this server; sessionId() is read and copied into a Vec before any other session call
 let session_id: Vec<u8> = unsafe { (*server.session).sessionId() }.to_vec();
 let mut session_id_nul = session_id.clone();
 session_id_nul.push(0); // [deviation: rpc_server.153]
@@ -1799,12 +1800,12 @@ session_id_nul.push(0); // [deviation: rpc_server.153]
 //|             session_id);
 let body: Vec<u8> = shim::fmt_runtime(__!(b"<p>Your request had an invalid session_id header.</p><p>To fix this, follow these steps:<ol><li> When reading a response, get its X-Transmission-Session-Id header and remember it<li> Add the updated header to your outgoing requests<li> When you get this 409 error message, resend your request with the updated header</ol></p><p>This requirement has been added to help prevent <a href=\"https://en.wikipedia.org/wiki/Cross-site_request_forgery\">CSRF</a> attacks.</p><p><code>{header}: {session_id}</code></p>"), &[("header", &shim::B(b"X-Transmission-Session-Id") as &dyn Display), ("session_id", &shim::B(&session_id[..]) as &dyn Display)]); // [deviation: rpc_server.151]
 //|         evhttp_add_header(output_headers, TR_RPC_SESSION_ID_HEADER, session_id.c_str());
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: output_headers belongs to the live req; session_id_nul is a NUL-terminated Vec that outlives the call and libevent copies the value
 unsafe { evhttp_add_header(output_headers, c"X-Transmission-Session-Id".as_ptr(), session_id_nul.as_ptr() as *const c_char) };
 //|         evhttp_add_header(output_headers, TR_RPC_RPC_VERSION_HEADER, std::data(TrRpcVersionSemver));
 let mut version_nul: Vec<u8> = TrRpcVersionSemver.as_bytes().to_vec();
 version_nul.push(0); // [deviation: rpc_server.153]
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: output_headers belongs to the live req; version_nul is a NUL-terminated Vec that outlives the call and libevent copies the value
 unsafe { evhttp_add_header(output_headers, c"X-Transmission-Rpc-Version".as_ptr(), version_nul.as_ptr() as *const c_char) };
 //|         send_simple_response(req, 409, body.c_str());
 let mut body_nul = body.clone();
@@ -1817,7 +1818,7 @@ send_simple_response(req, 409, body_nul.as_ptr() as *const c_char);
 //|     {
 } else if tr_strv_starts_with__2(location, b"rpc") {
 //|         handle_rpc(req, server);
-handle_rpc(req, server as *const tr_rpc_server as *mut tr_rpc_server);
+handle_rpc(req, server_mut);
 //|     }
 //|     else
 //|     {
@@ -1827,10 +1828,10 @@ handle_rpc(req, server as *const tr_rpc_server as *mut tr_rpc_server);
 //|                 fmt::runtime(_("Unknown URI from {host}: '{uri}'")),
 //|                 fmt::arg("host", remote_host),
 //|                 fmt::arg("uri", uri_sv)));
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: remote_host was filled in by evhttp_connection_get_peer above and is a NUL-terminated string owned by the connection, alive for the callback; it is only read
 tr_logAddWarn!(shim::fmt_runtime(__!(b"Unknown URI from {host}: '{uri}'"), &[("host", &shim::B(unsafe { CStr::from_ptr(remote_host) }.to_bytes()) as &dyn Display), ("uri", &shim::B(uri_sv) as &dyn Display)])); // [deviation: rpc_server.151]
 //|         send_simple_response(req, HTTP_NOTFOUND, uri);
-send_simple_response(req, 404 /* HTTP_NOTFOUND */, uri);
+send_simple_response(req, HTTP_NOTFOUND, uri);
 //|     }
 }
 //| }
@@ -1851,38 +1852,31 @@ const ServerStartRetryMaxDelay: milliseconds = milliseconds(60000); // [deviatio
 //| {
 pub fn bindUnixSocket(base: *mut event_base, httpd: *mut evhttp, path: *const c_char, socket_mode: tr_mode_t) -> bool {
 //| #ifdef _WIN32
-// [no-equivalent: #ifdef _WIN32 becomes #[cfg(windows)]] [deviation: rpc_server.154]
-#[cfg(windows)]
-{
+// [no-equivalent-block: out-of-scope platform]
 //|     tr_logAddError(
 //|         fmt::format(
 //|             _("Unix sockets are unsupported on Windows. Please change '{key}' in your settings."),
 //|             fmt::arg("key", tr_quark_get_string_view(TR_KEY_rpc_bind_address))));
-tr_logAddError!(shim::fmt_runtime(__!(b"Unix sockets are unsupported on Windows. Please change '{key}' in your settings."), &[("key", &shim::B(tr_quark_get_string_view(TR_KEY_rpc_bind_address)) as &dyn Display)])); // [deviation: rpc_server.151]
 //|     return false;
-return false;
-}
 //| #else
-// [no-equivalent: #else becomes #[cfg(not(windows))]] [deviation: rpc_server.154]
-#[cfg(not(windows))]
-{
+// [no-equivalent: preprocessor directive]
 //|     auto addr = sockaddr_un{};
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: sockaddr_un is a plain C struct of integers and byte arrays; the all-zero bit pattern is a valid value
 let mut addr: libc::sockaddr_un = unsafe { std::mem::zeroed() };
 //|     addr.sun_family = AF_UNIX;
 addr.sun_family = libc::AF_UNIX as libc::sa_family_t;
 //|     *fmt::format_to_n(addr.sun_path, sizeof(addr.sun_path) - 1, "{:s}", path + std::size(TrUnixSocketPrefix)).out = '\0';
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: path is the NUL-terminated socket path passed in by the caller, alive for this call; the slice is only read
 let path_bytes: &[u8] = unsafe { CStr::from_ptr(path) }.to_bytes(); // [deviation: rpc_server.150]
 let suffix = &path_bytes[TrUnixSocketPrefix.len()..];
-let n = std::cmp::min(suffix.len(), addr.sun_path.len() - 1);
+let n = std::cmp::min(suffix.len(), addr.sun_path.len().wrapping_sub(1));
 for (dst, src) in addr.sun_path.iter_mut().zip(suffix[..n].iter()) {
     *dst = *src as c_char;
 }
 addr.sun_path[n] = 0; // [deviation: rpc_server.156]
 //|
 //|     unlink(addr.sun_path);
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: addr.sun_path was NUL-terminated by the copy above (index n is below its length), so unlink reads a valid C string
 unsafe { libc::unlink(addr.sun_path.as_ptr()) };
 //|
 //|     struct evconnlistener* lev = evconnlistener_new_bind(
@@ -1893,7 +1887,7 @@ unsafe { libc::unlink(addr.sun_path.as_ptr()) };
 //|         -1,
 //|         reinterpret_cast<sockaddr const*>(&addr),
 //|         sizeof(addr));
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: base and httpd are the live libevent objects passed by the caller; addr is a live sockaddr_un and the length passed is its size; the callback and its argument are null
 let lev: *mut evconnlistener = unsafe { evconnlistener_new_bind(base, None, std::ptr::null_mut(), LEV_OPT_CLOSE_ON_FREE as _, -1, &addr as *const libc::sockaddr_un as *const tr_libevent_sys::sockaddr, std::mem::size_of::<libc::sockaddr_un>() as _) };
 //|
 //|     if (lev == nullptr)
@@ -1906,7 +1900,7 @@ return false;
 //|
 //|     if (chmod(addr.sun_path, socket_mode) != 0)
 //|     {
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: addr.sun_path is NUL-terminated (see above), so chmod reads a valid C string
 if unsafe { libc::chmod(addr.sun_path.as_ptr(), socket_mode as libc::mode_t) } != 0 {
 //|         tr_logAddWarn(
 //|             fmt::format(
@@ -1918,11 +1912,10 @@ tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't set RPC socket mode to {mode}, d
 }
 //|
 //|     return evhttp_bind_listener(httpd, lev) != nullptr;
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: httpd is the live evhttp passed by the caller; lev was null-checked above and is the listener just created by evconnlistener_new_bind
 return !unsafe { evhttp_bind_listener(httpd, lev) }.is_null();
 //| #endif
-// [no-equivalent: #endif]
-}
+// [no-equivalent: preprocessor directive]
 //| }
 }
 //|
@@ -1934,23 +1927,23 @@ return !unsafe { evhttp_bind_listener(httpd, lev) }.is_null();
 pub fn rpc_server_start_retry(server: *mut tr_rpc_server) -> milliseconds {
 //|     if (!server->start_retry_timer)
 //|     {
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: server is the live tr_rpc_server pointer passed by the caller; only the start_retry_timer field is read and no reference to it is kept
 if unsafe { (*server).start_retry_timer.is_none() } {
 //|         server->start_retry_timer = server->session->timerMaker().create([server]() { start_server(server); });
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: server and its session are live (the session owns the server); the closure captures only the raw server pointer, and the timer it is stored in is a field of the server, so it is dropped no later than the server
 unsafe { (*server).start_retry_timer = (*(*server).session).timerMaker().create__2(Box::new(move || unsafe { start_server(server) })) };
 //|     }
 }
 //|
 //|     ++server->start_retry_counter;
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: server is live; plain integer field update with no reference into the server held
 unsafe { (*server).start_retry_counter += 1 };
 //|     auto const interval = std::min(ServerStartRetryDelayIncrement * server->start_retry_counter, ServerStartRetryMaxDelay);
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: server is live; plain integer field read
 let increment_ms: i64 = ServerStartRetryDelayIncrement.count() * i64::from(unsafe { (*server).start_retry_counter });
 let interval: milliseconds = milliseconds(std::cmp::min(increment_ms, ServerStartRetryMaxDelay.count())); // [deviation: rpc_server.157]
 //|     server->start_retry_timer->start_single_shot(std::chrono::duration_cast<std::chrono::milliseconds>(interval));
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: server is live; the timer was created above when it was absent, so the Option is Some; start_single_shot only schedules the timer
 unsafe { (*server).start_retry_timer.as_mut().unwrap().start_single_shot(duration_cast::<milliseconds>(interval)) };
 //|     return interval;
 return interval;
@@ -1961,10 +1954,10 @@ return interval;
 //| {
 pub fn rpc_server_start_retry_cancel(server: *mut tr_rpc_server) {
 //|     server->start_retry_timer.reset();
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: server is live; dropping the boxed timer cancels it, and no reference into the old timer is held
 unsafe { (*server).start_retry_timer = None };
 //|     server->start_retry_counter = 0;
-// SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+// SAFETY: server is live; plain integer field write
 unsafe { (*server).start_retry_counter = 0 };
 //| }
 }
@@ -2023,7 +2016,7 @@ fn tr_evhttp_bind_socket(httpd: *mut tr_libevent_sys::evhttp, address: *const c_
 //|     freeaddrinfo(result);
 //| #endif
 //|     return evhttp_bind_socket(httpd, address, port);
-    // SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+    // SAFETY: httpd is the live evhttp passed by the caller; address is the NUL-terminated string passed by the caller
     return unsafe { tr_libevent_sys::evhttp_bind_socket(httpd, address, port) };
 //| }
 }
@@ -2035,59 +2028,59 @@ fn start_server(server: *mut tr_rpc_server) {
 //|     {
 //|         return;
 //|     }
-    // SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+    // SAFETY: server is the live tr_rpc_server pointer the caller (start_server) was queued with; only the httpd handle is read
     if unsafe { !(*server).httpd.get().is_null() } {
         return;
     }
 //|
 //|     auto* const base = server->session->event_base();
-    // SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+    // SAFETY: server and its session are live; event_base() returns the session's own event_base, which outlives the server
     let base = unsafe { (*(*server).session).event_base() };
 //|     auto* const httpd = evhttp_new(base);
-    // SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+    // SAFETY: base is the session's live event_base; evhttp_new returns an owned evhttp (upstream does not check it for null either)
     let httpd = unsafe { tr_libevent_sys::evhttp_new(base) };
 //|
 //|     evhttp_set_allowed_methods(httpd, EVHTTP_REQ_GET | EVHTTP_REQ_POST | EVHTTP_REQ_OPTIONS);
-    // SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+    // SAFETY: httpd is the evhttp returned by evhttp_new just above; the flags are plain enum values
     unsafe { tr_libevent_sys::evhttp_set_allowed_methods(httpd, (tr_libevent_sys::evhttp_cmd_type_EVHTTP_REQ_GET | tr_libevent_sys::evhttp_cmd_type_EVHTTP_REQ_POST | tr_libevent_sys::evhttp_cmd_type_EVHTTP_REQ_OPTIONS) as u16) };
 //|
 //|     auto const address = server->get_bind_address();
-    // SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+    // SAFETY: server is live; get_bind_address only reads fields and returns an owned Vec
     let address = unsafe { (*server).get_bind_address() };
 //|     auto const port = server->port();
-    // SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+    // SAFETY: server is live; port() only reads a field
     let port = unsafe { (*server).port() };
 //|
 //|     bool const success = server->bind_address_->is_unix_addr() ?
 //|         bindUnixSocket(base, httpd, address.c_str(), server->settings().socket_mode) :
 //|         (tr_evhttp_bind_socket(httpd, address.c_str(), port.host()) != -1);
     let address_c = address.c_str();
-    // SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+    // SAFETY: server is live; bind_address_ is Some since the constructor
     let success = if unsafe { (*server).bind_address_.as_ref().unwrap().is_unix_addr() } {
-        // SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+        // SAFETY: base and httpd are live as above; address_c is a NUL-terminated Vec that outlives the call; server is live and only socket_mode is read
         unsafe { bindUnixSocket(base, httpd, address_c.as_ptr(), (*server).settings().socket_mode) }
     } else {
-        // SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+        // SAFETY: httpd is live as above; address_c is a NUL-terminated Vec that outlives the call
         unsafe { tr_evhttp_bind_socket(httpd, address_c.as_ptr(), port.host()) != -1 }
     };
 //|
 //|     auto const addr_port_str = server->bind_address_->to_string(port);
-    // SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+    // SAFETY: server is live; bind_address_ is Some since the constructor
     let addr_port_str = unsafe { (*server).bind_address_.as_ref().unwrap().to_string(port) };
 //|
 //|     if (!success)
 //|     {
     if !success {
 //|         evhttp_free(httpd);
-        // SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+        // SAFETY: httpd was created above and no owner holds it yet (the bind failed), so it is freed exactly once here
         unsafe { tr_libevent_sys::evhttp_free(httpd) };
 //|
 //|         if (server->start_retry_counter < ServerStartRetryCount)
 //|         {
-        // SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+        // SAFETY: server is live; plain integer field read
         if unsafe { (*server).start_retry_counter } < ServerStartRetryCount {
 //|             auto const retry_delay = rpc_server_start_retry(server);
-            // SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+            // SAFETY: server is live; rpc_server_start_retry takes the raw pointer and no reference into the server is held here
             let retry_delay = unsafe { rpc_server_start_retry(server) };
 //|             auto const seconds = std::chrono::duration_cast<std::chrono::seconds>(retry_delay).count();
             // [deviation: rpc_server.209] duration_cast<seconds>(retry_delay).count() becomes Duration::as_secs()
@@ -2120,17 +2113,17 @@ fn start_server(server: *mut tr_rpc_server) {
 //|     else
 //|     {
 //|         evhttp_set_gencb(httpd, handle_request, server);
-        // SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+        // SAFETY: httpd is the live evhttp created above; handle_request has the evhttp generic-callback signature and server is the live server, which outlives httpd (stop_server resets httpd before the server goes away)
         unsafe { tr_libevent_sys::evhttp_set_gencb(httpd, Some(handle_request), server as *mut c_void) };
 //|         server->httpd.reset(httpd);
-        // SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+        // SAFETY: httpd is the evhttp created above and is handed over to server.httpd, which frees it exactly once through evhttp_unique_ptr; no other owner exists
         unsafe { (*server).httpd.reset(httpd) };
 //|
 //|         tr_logAddInfo(
 //|             fmt::format(
 //|                 fmt::runtime(_("Listening for RPC and Web requests on '{address}'")),
 //|                 fmt::arg("address", addr_port_str)));
-        tr_logAddInfo!(shim::fmt_runtime(__!(b"Listening for RPC and Web requests on '{address}'"), &[("address", &shim::B(&addr_port_str) as &dyn std::fmt::Display)]));
+        tr_logAddInfo!(shim::fmt_runtime(__!(b"Listening for RPC and Web requests on '{address}'"), &[("address", &shim::B(&addr_port_str) as &dyn std::fmt::Display)])); // [deviation: rpc_server.151]
 //|     }
     }
 //|
@@ -2143,7 +2136,7 @@ fn start_server(server: *mut tr_rpc_server) {
 //| {
 fn stop_server(server: *mut tr_rpc_server) {
 //|     auto const lock = server->session->unique_lock();
-    // SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+    // SAFETY: server and its session are live; the returned lock guard holds the session mutex for this function's scope
     let lock = unsafe { tr_session::unique_lock((*server).session) };
 //|
 //|     rpc_server_start_retry_cancel(server);
@@ -2154,22 +2147,22 @@ fn stop_server(server: *mut tr_rpc_server) {
 //|     {
 //|         return;
 //|     }
-    // SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+    // SAFETY: server is live; only the httpd handle is read
     if unsafe { (*server).httpd.get().is_null() } {
         return;
     }
 //|
 //|     auto const address = server->get_bind_address();
-    // SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+    // SAFETY: server is live; get_bind_address only reads fields and returns an owned Vec
     let address = unsafe { (*server).get_bind_address() };
 //|
 //|     httpd.reset();
-    // SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+    // SAFETY: server is live; reset frees the old evhttp exactly once through evhttp_unique_ptr, and the address was copied out before so nothing borrows from the freed object
     unsafe { (*server).httpd.reset(std::ptr::null_mut()) };
 //|
 //|     if (server->bind_address_->is_unix_addr())
 //|     {
-    // SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+    // SAFETY: server is live; bind_address_ is Some since the constructor
     if unsafe { (*server).bind_address_.as_ref().unwrap().is_unix_addr() } {
 //|         unlink(address.c_str() + std::size(TrUnixSocketPrefix));
         let address_c = address.c_str();
@@ -2182,9 +2175,9 @@ fn stop_server(server: *mut tr_rpc_server) {
 //|         fmt::format(
 //|             fmt::runtime(_("Stopped listening for RPC and Web requests on '{address}'")),
 //|             fmt::arg("address", server->bind_address_->to_string(server->port()))));
-    // SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+    // SAFETY: server is live; bind_address_ is Some since the constructor
     let addr_port_str = unsafe { (*server).bind_address_.as_ref().unwrap().to_string((*server).port()) };
-    tr_logAddInfo!(shim::fmt_runtime(__!(b"Stopped listening for RPC and Web requests on '{address}'"), &[("address", &shim::B(&addr_port_str) as &dyn std::fmt::Display)]));
+    tr_logAddInfo!(shim::fmt_runtime(__!(b"Stopped listening for RPC and Web requests on '{address}'"), &[("address", &shim::B(&addr_port_str) as &dyn std::fmt::Display)])); // [deviation: rpc_server.151]
 //| }
 }
 //|
@@ -2193,7 +2186,7 @@ fn stop_server(server: *mut tr_rpc_server) {
 fn restart_server(server: *mut tr_rpc_server) {
 //|     if (server->is_enabled())
 //|     {
-    // SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+    // SAFETY: server is live; is_enabled() only reads a settings field
     if unsafe { (*server).is_enabled() } {
 //|         stop_server(server);
         stop_server(server);
@@ -2224,7 +2217,7 @@ fn parse_whitelist(whitelist: &[u8]) -> Vec<Vec<u8>> {
 //|             list.emplace_back(item);
             list.push(item.to_vec());
 //|             tr_logAddInfo(fmt::format(fmt::runtime(_("Added '{entry}' to host whitelist")), fmt::arg("entry", item)));
-            tr_logAddInfo!(shim::fmt_runtime(__!(b"Added '{entry}' to host whitelist"), &[("entry", &shim::B(item) as &dyn std::fmt::Display)]));
+            tr_logAddInfo!(shim::fmt_runtime(__!(b"Added '{entry}' to host whitelist"), &[("entry", &shim::B(item) as &dyn std::fmt::Display)])); // [deviation: rpc_server.151]
 //|         }
         }
 //|     }
@@ -2263,7 +2256,7 @@ impl tr_rpc_server {
             tr_session::run_in_session_thread(
                 self.session,
                 move || {
-                    // SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+                    // SAFETY: `this` is the raw server pointer taken from `&mut self` before the call; the closure runs on the session thread (D-111(a)) while the session still owns the server, and no reference into the server is live here
                     if !unsafe { (*this).settings_.is_enabled } {
                         stop_server(this);
                     } else {
@@ -2415,26 +2408,26 @@ impl tr_rpc_server {
     // `this` escapes in the constructor (load() queues start_server with it): R4.8 / D-046 Box form
     pub fn new(session_in: *mut tr_session, settings: tr_rpc_server__Settings) -> Box<Self> {
         let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
-            // SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
-            compressor: LibdeflateCompressor(unsafe { tr_libdeflate_sys::libdeflate_alloc_compressor(DeflateLevel) }),
-            settings_: Default::default(),
-            host_whitelist_: Vec::new(),
-            whitelist_: Vec::new(),
-            web_client_dir_: tr_getWebClientDir(session_in),
-            bind_address_: Some(Box::new(tr_rpc_address::new())),
-            start_retry_timer: None,
-            httpd: evhttp_unique_ptr::default(),
-            session: session_in,
-            login_attempts_: 0,
-            start_retry_counter: 0,
-            whitelist_c_: vec![0],
-            username_c_: vec![0],
             salted_password_c_: vec![0],
+            username_c_: vec![0],
+            whitelist_c_: vec![0],
+            start_retry_counter: 0,
+            login_attempts_: 0,
+            session: session_in,
+            httpd: evhttp_unique_ptr::default(),
+            start_retry_timer: None,
+            bind_address_: Some(Box::new(tr_rpc_address::new())),
+            web_client_dir_: tr_getWebClientDir(session_in),
+            whitelist_: Vec::new(),
+            host_whitelist_: Vec::new(),
+            settings_: Default::default(),
+            // SAFETY: libdeflate_alloc_compressor has no preconditions (DeflateLevel is a valid level); the result is owned by LibdeflateCompressor and freed once in its Drop
+            compressor: LibdeflateCompressor(unsafe { libdeflate_alloc_compressor(DeflateLevel) }),
         }));
 //|     load(std::move(settings));
         // SAFETY: this_ptr is the live, uniquely owned heap allocation just created; load() may queue it as a raw pointer, and the box is rebuilt from the same pointer below
         unsafe { (*this_ptr).load(settings) };
-        // SAFETY: the pointers used here are the live server, request, session and libevent objects of the calling callback (as upstream); no Rust reference to them is live across the call.
+        // SAFETY: this_ptr came from Box::into_raw above and is not used afterwards; the Box is rebuilt exactly once from it and returned (D-046)
         unsafe { Box::from_raw(this_ptr) }
 //| }
     }
@@ -2481,7 +2474,7 @@ impl tr_rpc_server {
 //|                     "The '{key}' setting is '{value}' but must be an IPv4 or IPv6 address or a Unix socket path. Using default value '0.0.0.0'")),
 //|                 fmt::arg("key", tr_quark_get_string_view(TR_KEY_rpc_bind_address)),
 //|                 fmt::arg("value", settings_.bind_address_str)));
-            tr_logAddWarn!(shim::fmt_runtime(__!(b"The '{key}' setting is '{value}' but must be an IPv4 or IPv6 address or a Unix socket path. Using default value '0.0.0.0'"), &[("key", &shim::B(tr_quark_get_string_view(TR_KEY_rpc_bind_address)) as &dyn std::fmt::Display), ("value", &shim::B(&self.settings_.bind_address_str) as &dyn std::fmt::Display)]));
+            tr_logAddWarn!(shim::fmt_runtime(__!(b"The '{key}' setting is '{value}' but must be an IPv4 or IPv6 address or a Unix socket path. Using default value '0.0.0.0'"), &[("key", &shim::B(tr_quark_get_string_view(TR_KEY_rpc_bind_address)) as &dyn std::fmt::Display), ("value", &shim::B(&self.settings_.bind_address_str) as &dyn std::fmt::Display)])); // [deviation: rpc_server.151]
 //|     }
         }
 //|
@@ -2501,7 +2494,7 @@ impl tr_rpc_server {
             let mut rpc_uri = self.bind_address_.as_ref().unwrap().to_string(self.port());
             rpc_uri.extend_from_slice(&self.settings_.url);
 //|         tr_logAddInfo(fmt::format(fmt::runtime(_("Serving RPC and Web requests on {address}")), fmt::arg("address", rpc_uri)));
-            tr_logAddInfo!(shim::fmt_runtime(__!(b"Serving RPC and Web requests on {address}"), &[("address", &shim::B(&rpc_uri) as &dyn std::fmt::Display)]));
+            tr_logAddInfo!(shim::fmt_runtime(__!(b"Serving RPC and Web requests on {address}"), &[("address", &shim::B(&rpc_uri) as &dyn std::fmt::Display)])); // [deviation: rpc_server.151]
 //|         session->run_in_session_thread(start_server, this);
             // SAFETY: session is live; the raw pointer form is passed (D-111(a))
             unsafe { tr_session::run_in_session_thread(self.session, start_server, (self as *mut tr_rpc_server,)) };
@@ -2539,7 +2532,7 @@ impl tr_rpc_server {
         if !self.web_client_dir_.is_empty() {
 //|         tr_logAddInfo(
 //|             fmt::format(fmt::runtime(_("Serving RPC and Web requests from '{path}'")), fmt::arg("path", web_client_dir_)));
-            tr_logAddInfo!(shim::fmt_runtime(__!(b"Serving RPC and Web requests from '{path}'"), &[("path", &shim::B(&self.web_client_dir_) as &dyn std::fmt::Display)]));
+            tr_logAddInfo!(shim::fmt_runtime(__!(b"Serving RPC and Web requests from '{path}'"), &[("path", &shim::B(&self.web_client_dir_) as &dyn std::fmt::Display)])); // [deviation: rpc_server.151]
 //|     }
         }
 //| }

@@ -156,8 +156,8 @@ use crate::web_utils::*;
 //| #include <small/map.hpp>
 //|
 //| #include <libdeflate.h>
+use tr_libdeflate_sys::*;
 //|
-// [no-equivalent: #include of third-party library (fmt, small, libdeflate)]
 //| #include "libtransmission/transmission.h"
 //|
 //| #include "libtransmission/announcer.h"
@@ -2780,17 +2780,17 @@ fn onBlocklistFetched(web_response: &tr_web__FetchResponse) {
 //|             libdeflate_free_decompressor
 //|         };
         // [deviation: rpcimpl.254] std::unique_ptr<libdeflate_decompressor, deleter> (custom function-pointer deleter) is a struct with impl Drop (rule form, classes-ctors.md).
-        struct LibdeflateDecompressor(*mut tr_libdeflate_sys::libdeflate_decompressor);
+        struct LibdeflateDecompressor(*mut libdeflate_decompressor);
         impl LibdeflateDecompressor {
             fn new() -> Self {
                 // SAFETY: libdeflate_alloc_decompressor has no preconditions; the result is owned by this guard
-                Self(unsafe { tr_libdeflate_sys::libdeflate_alloc_decompressor() })
+                Self(unsafe { libdeflate_alloc_decompressor() })
             }
         }
         impl Drop for LibdeflateDecompressor {
             fn drop(&mut self) {
                 // SAFETY: self.0 was returned by libdeflate_alloc_decompressor and is freed exactly once
-                unsafe { tr_libdeflate_sys::libdeflate_free_decompressor(self.0) };
+                unsafe { libdeflate_free_decompressor(self.0) };
             }
         }
         let decompressor = LibdeflateDecompressor::new();
@@ -2805,7 +2805,7 @@ fn onBlocklistFetched(web_response: &tr_web__FetchResponse) {
 //|             &actual_size);
         // SAFETY: decompressor is live for the call; body and content are valid for their lengths
         let decompress_result = unsafe {
-            tr_libdeflate_sys::libdeflate_gzip_decompress(
+            libdeflate_gzip_decompress(
                 decompressor.0,
                 body.as_ptr() as *const c_void,
                 body.len(),
@@ -2818,7 +2818,7 @@ fn onBlocklistFetched(web_response: &tr_web__FetchResponse) {
 //|         {
         match decompress_result {
 //|         case LIBDEFLATE_INSUFFICIENT_SPACE:
-            tr_libdeflate_sys::libdeflate_result::LIBDEFLATE_INSUFFICIENT_SPACE => {
+            libdeflate_result::LIBDEFLATE_INSUFFICIENT_SPACE => {
 //|             // need a bigger buffer
 //|             content.resize(content.size() * 2);
                 // need a bigger buffer
@@ -2828,7 +2828,7 @@ fn onBlocklistFetched(web_response: &tr_web__FetchResponse) {
             }
 //|
 //|         case LIBDEFLATE_BAD_DATA:
-            tr_libdeflate_sys::libdeflate_result::LIBDEFLATE_BAD_DATA => {
+            libdeflate_result::LIBDEFLATE_BAD_DATA => {
 //|             // couldn't decompress it; maybe we downloaded an uncompressed file
 //|             content.assign(std::begin(body), std::end(body));
                 // couldn't decompress it; maybe we downloaded an uncompressed file
@@ -2839,7 +2839,7 @@ fn onBlocklistFetched(web_response: &tr_web__FetchResponse) {
             }
 //|
 //|         case LIBDEFLATE_SUCCESS:
-            tr_libdeflate_sys::libdeflate_result::LIBDEFLATE_SUCCESS => {
+            libdeflate_result::LIBDEFLATE_SUCCESS => {
 //|             // shrink buffer to actual size
 //|             content.resize(actual_size);
                 // shrink buffer to actual size
