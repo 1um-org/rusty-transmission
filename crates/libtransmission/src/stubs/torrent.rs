@@ -54,8 +54,9 @@ pub struct tr_torrent {
 pub struct CumulativeCount(pub u64);
 
 impl CumulativeCount {
+    // [deviation: peer_mgr.652]
     pub fn operator_add_assign(&mut self, n: u64) {
-        self.0 += n;
+        self.0 = self.0.wrapping_add(n);
     }
 }
 

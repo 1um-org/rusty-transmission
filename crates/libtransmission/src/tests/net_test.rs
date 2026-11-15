@@ -25,7 +25,6 @@ use std::ffi::c_void;
 //| #else
 // [no-equivalent: preprocessor directive]
 //| #include <netinet/in.h>
-// [no-equivalent: #include of C/C++ standard library]
 use libc;
 //| #include <sys/socket.h>
 // [no-equivalent: already imported]
