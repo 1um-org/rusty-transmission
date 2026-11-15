@@ -1,0 +1,713 @@
+//| // ---
+//|
+//| void add_torrent_impl(struct tr_rpc_idle_data* data, tr_ctor& ctor)
+//| {
+fn add_torrent_impl(data: *mut tr_rpc_idle_data, ctor: &mut tr_ctor) {
+//|     using namespace JsonRpc;
+// [no-equivalent: using-directive]
+//|
+//|     tr_torrent* duplicate_of = nullptr;
+    let mut duplicate_of: *mut tr_torrent = std::ptr::null_mut();
+//|     tr_torrent* tor = tr_torrentNew(&ctor, &duplicate_of);
+    let tor = tr_torrentNew(Some(&mut *ctor), Some(&mut duplicate_of));
+//|
+//|     if (tor == nullptr && duplicate_of == nullptr)
+    if tor.is_null() && duplicate_of.is_null() {
+//|     {
+//|         tr_rpc_idle_done(data, Error::CORRUPT_TORRENT, {});
+        unsafe { tr_rpc_idle_done(data, Error::CORRUPT_TORRENT, &[]) };
+//|         return;
+        return;
+//|     }
+    }
+//|
+//|     static auto constexpr Fields = std::array<tr_quark, 3U>{
+    const Fields: [tr_quark; 3] = [
+//|         TR_KEY_id,
+        TR_KEY_id,
+//|         TR_KEY_name,
+        TR_KEY_name,
+//|         TR_KEY_hash_string,
+        TR_KEY_hash_string,
+//|     };
+    ];
+//|     if (duplicate_of != nullptr)
+    if !duplicate_of.is_null() {
+//|     {
+//|         data->args_out.try_emplace(
+        unsafe {
+//|             TR_KEY_torrent_duplicate,
+            (*data).args_out.try_emplace(
+                TR_KEY_torrent_duplicate,
+//|             make_torrent_info(duplicate_of, TrFormat::Object, std::data(Fields), std::size(Fields)));
+                make_torrent_info(duplicate_of, TrFormat::Object, Fields.as_ptr(), Fields.len()),
+            );
+        };
+//|         tr_rpc_idle_done(data, Error::SUCCESS, {});
+        unsafe { tr_rpc_idle_done(data, Error::SUCCESS, &[]) };
+//|         return;
+        return;
+//|     }
+    }
+//|
+//|     data->session->rpcNotify(TR_RPC_TORRENT_ADDED, tor);
+    unsafe { tr_session::rpcNotify((*data).session, TR_RPC_TORRENT_ADDED, tor) };
+//|     data->args_out.try_emplace(
+    unsafe {
+//|         TR_KEY_torrent_added,
+        (*data).args_out.try_emplace(
+            TR_KEY_torrent_added,
+//|         make_torrent_info(tor, TrFormat::Object, std::data(Fields), std::size(Fields)));
+            make_torrent_info(tor, TrFormat::Object, Fields.as_ptr(), Fields.len()),
+        );
+    };
+//|     tr_rpc_idle_done(data, Error::SUCCESS, {});
+    unsafe { tr_rpc_idle_done(data, Error::SUCCESS, &[]) };
+//| }
+}
+//|
+//| struct add_torrent_idle_data
+//| {
+//|     add_torrent_idle_data(tr_rpc_idle_data* data_in, tr_ctor&& ctor_in)
+//|         : data{ data_in }
+//|         , ctor{ std::move(ctor_in) }
+//|     {
+//|     }
+//|
+//|     tr_rpc_idle_data* data;
+// [no-equivalent: field; see struct add_torrent_idle_data below]
+//|     tr_ctor ctor;
+// [no-equivalent: field; see struct add_torrent_idle_data below]
+//| };
+pub struct add_torrent_idle_data {
+    pub data: *mut tr_rpc_idle_data,
+    pub ctor: tr_ctor,
+}
+impl add_torrent_idle_data {
+    pub fn new(data_in: *mut tr_rpc_idle_data, ctor_in: tr_ctor) -> Self {
+        Self { data: data_in, ctor: ctor_in }
+    }
+}
+//|
+//| void onMetadataFetched(tr_web::FetchResponse const& web_response)
+//| {
+fn onMetadataFetched(web_response: &tr_web__FetchResponse) {
+//|     auto const& [status, body, primary_ip, did_connect, did_timeout, user_data] = web_response;
+    let status = web_response.status;
+    let body = &web_response.body;
+    let user_data = web_response.user_data;
+//|     auto* data = static_cast<struct add_torrent_idle_data*>(user_data);
+    let mut data = user_data as *mut add_torrent_idle_data;
+//|
+//|     tr_logAddTrace(
+//|         fmt::format(
+//|             "torrentAdd: HTTP response code was {} ({}); response length was {} bytes",
+//|             status,
+//|             tr_webGetResponseStr(status),
+//|             std::size(body)));
+    // [deviation: rpcimpl.300]
+    // SAFETY: tr_webGetResponseStr returns a static NUL-terminated string
+    let response_str = unsafe { cstr_to_sv(tr_webGetResponseStr(status)) };
+    // [deviation: rpcimpl.300]
+    tr_logAddTrace!(bformat!(
+        "torrentAdd: HTTP response code was {} ({}); response length was {} bytes",
+        status,
+        B(response_str),
+        body.len()
+    ));
+//|
+//|     if (status == 200 || status == 221) /* http or ftp success.. */
+    if status == 200 || status == 221 {
+//|     {
+//|         data->ctor.set_metainfo(body);
+        unsafe { (*data).ctor.set_metainfo(body, None) };
+//|         add_torrent_impl(data->data, data->ctor);
+        unsafe { add_torrent_impl((*data).data, &mut (*data).ctor) };
+//|     }
+    }
+//|     else
+    else {
+//|     {
+//|         tr_rpc_idle_done(
+        unsafe {
+//|             data->data,
+            tr_rpc_idle_done(
+                (*data).data,
+//|             JsonRpc::Error::HTTP_ERROR,
+                Error::HTTP_ERROR,
+//|             fmt::format(
+//|                 fmt::runtime(_("Couldn't fetch torrent: {error} ({error_code})")),
+//|                 fmt::arg("error", tr_webGetResponseStr(status)),
+//|                 fmt::arg("error_code", status)));
+                &shim::fmt_runtime(
+                    __!(b"Couldn't fetch torrent: {error} ({error_code})"),
+                    &[
+                        ("error", &B(cstr_to_sv(tr_webGetResponseStr(status))) as &dyn std::fmt::Display),
+                        ("error_code", &status as &dyn std::fmt::Display),
+                    ],
+                ),
+            );
+        };
+//|     }
+    }
+//|
+//|     delete data;
+    unsafe { drop(Box::from_raw(data)) };
+//| }
+}
+//|
+//| bool isCurlURL(std::string_view url)
+//| {
+fn isCurlURL(url: &[u8]) -> bool {
+//|     auto constexpr Schemes = std::array<std::string_view, 4>{ "http"sv, "https"sv, "ftp"sv, "sftp"sv };
+    const Schemes: [&[u8]; 4] = [b"http", b"https", b"ftp", b"sftp"];
+//|     auto const parsed = tr_urlParse(url);
+    let parsed = tr_urlParse(url);
+//|     return parsed && std::find(std::begin(Schemes), std::end(Schemes), parsed->scheme) != std::end(Schemes);
+    return parsed.is_some_and(|p| Schemes.contains(&unsafe { &*p.scheme }));
+//| }
+}
+//|
+//| [[nodiscard]] auto file_list_from_list(tr_variant::Vector const& idx_vec)
+//| {
+fn file_list_from_list(idx_vec: &tr_variant__Vector) -> Vec<tr_file_index_t> {
+//|     auto const n_files = std::size(idx_vec);
+    let n_files = idx_vec.len();
+//|     auto files = std::vector<tr_file_index_t>{};
+    let mut files: Vec<tr_file_index_t> = Vec::new();
+//|     files.reserve(n_files);
+    files.reserve(n_files);
+//|     for (auto const& idx_var : idx_vec)
+    for idx_var in idx_vec.iter() {
+//|     {
+//|         if (auto const val = idx_var.value_if<int64_t>())
+        if let Some(val) = idx_var.value_if__2::<i64>() {
+//|         {
+//|             files.emplace_back(static_cast<tr_file_index_t>(*val));
+            files.push(val as tr_file_index_t);
+//|         }
+        }
+//|     }
+    }
+//|     return files;
+    files
+//| }
+}
+//|
+//| void torrentAdd(tr_session* session, tr_variant::Map const& args_in, tr_rpc_idle_data* idle_data)
+//| {
+fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *mut tr_rpc_idle_data) {
+//|     using namespace JsonRpc;
+// [no-equivalent: using-directive]
+//|
+//|     TR_ASSERT(idle_data != nullptr);
+    TR_ASSERT!(!idle_data.is_null());
+//|
+//|     auto const filename = args_in.value_if<std::string_view>(TR_KEY_filename).value_or(""sv);
+    let filename = args_in.value_if__2::<&[u8]>(TR_KEY_filename).unwrap_or(&[]);
+//|     auto const metainfo_base64 = args_in.value_if<std::string_view>(TR_KEY_metainfo).value_or(""sv);
+    let metainfo_base64 = args_in.value_if__2::<&[u8]>(TR_KEY_metainfo).unwrap_or(&[]);
+//|     if (std::empty(filename) && std::empty(metainfo_base64))
+    if filename.is_empty() && metainfo_base64.is_empty() {
+//|     {
+//|         tr_rpc_idle_done(idle_data, Error::INVALID_PARAMS, "no filename or metainfo specified"sv);
+        unsafe { tr_rpc_idle_done(idle_data, Error::INVALID_PARAMS, b"no filename or metainfo specified") };
+//|         return;
+        return;
+//|     }
+    }
+//|
+//|     auto const download_dir = args_in.value_if<std::string_view>(TR_KEY_download_dir);
+    let download_dir = args_in.value_if__2::<&[u8]>(TR_KEY_download_dir);
+//|     if (download_dir && tr_sys_path_is_relative(*download_dir))
+    if download_dir.is_some_and(|d| tr_sys_path_is_relative(d)) {
+//|     {
+//|         tr_rpc_idle_done(idle_data, Error::PATH_NOT_ABSOLUTE, "download directory path is not absolute"sv);
+        unsafe { tr_rpc_idle_done(idle_data, Error::PATH_NOT_ABSOLUTE, b"download directory path is not absolute") };
+//|         return;
+        return;
+//|     }
+    }
+//|
+//|     auto ctor = tr_ctor{ session };
+    let mut ctor = tr_ctor::new(session);
+//|
+//|     // set the optional parameters
+//|
+//|     auto const cookies = args_in.value_if<std::string_view>(TR_KEY_cookies).value_or(""sv);
+    let cookies = args_in.value_if__2::<&[u8]>(TR_KEY_cookies).unwrap_or(&[]);
+//|
+//|     if (download_dir && !std::empty(*download_dir))
+    if let Some(dir) = download_dir.filter(|d| !d.is_empty()) {
+//|     {
+//|         ctor.set_download_dir(TR_FORCE, *download_dir);
+        ctor.set_download_dir(TR_FORCE, dir);
+//|     }
+    }
+//|
+//|     if (auto const val = args_in.value_if<bool>(TR_KEY_paused))
+    if let Some(val) = args_in.value_if__2::<bool>(TR_KEY_paused) {
+//|     {
+//|         ctor.set_paused(TR_FORCE, *val);
+        ctor.set_paused(TR_FORCE, val);
+//|     }
+    }
+//|
+//|     if (auto const val = args_in.value_if<int64_t>(TR_KEY_peer_limit); val)
+    if let Some(val) = args_in.value_if__2::<i64>(TR_KEY_peer_limit) {
+//|     {
+//|         ctor.set_peer_limit(TR_FORCE, static_cast<uint16_t>(*val));
+        ctor.set_peer_limit(TR_FORCE, val as u16);
+//|     }
+    }
+//|
+//|     if (auto const val = args_in.value_if<int64_t>(TR_KEY_bandwidth_priority); val)
+    if let Some(val) = args_in.value_if__2::<i64>(TR_KEY_bandwidth_priority) {
+//|     {
+//|         ctor.set_bandwidth_priority(static_cast<tr_priority_t>(*val));
+        ctor.set_bandwidth_priority(tr_priority_t(val as i8));
+//|     }
+    }
+//|
+//|     if (auto const val = args_in.find_if<tr_variant::Vector>(TR_KEY_files_unwanted); val != nullptr)
+    if let Some(val) = args_in.find_if__2::<tr_variant__Vector>(TR_KEY_files_unwanted) {
+//|     {
+//|         auto const files = file_list_from_list(*val);
+        let files = file_list_from_list(val);
+//|         ctor.set_files_wanted(std::data(files), std::size(files), false);
+        ctor.set_files_wanted(files.as_ptr(), files.len() as tr_file_index_t, false);
+//|     }
+    }
+//|
+//|     if (auto const val = args_in.find_if<tr_variant::Vector>(TR_KEY_files_wanted); val != nullptr)
+    if let Some(val) = args_in.find_if__2::<tr_variant__Vector>(TR_KEY_files_wanted) {
+//|     {
+//|         auto const files = file_list_from_list(*val);
+        let files = file_list_from_list(val);
+//|         ctor.set_files_wanted(std::data(files), std::size(files), true);
+        ctor.set_files_wanted(files.as_ptr(), files.len() as tr_file_index_t, true);
+//|     }
+    }
+//|
+//|     if (auto const val = args_in.find_if<tr_variant::Vector>(TR_KEY_priority_low); val != nullptr)
+    if let Some(val) = args_in.find_if__2::<tr_variant__Vector>(TR_KEY_priority_low) {
+//|     {
+//|         auto const files = file_list_from_list(*val);
+        let files = file_list_from_list(val);
+//|         ctor.set_file_priorities(std::data(files), std::size(files), TR_PRI_LOW);
+        ctor.set_file_priorities(files.as_ptr(), files.len() as tr_file_index_t, TR_PRI_LOW);
+//|     }
+    }
+//|
+//|     if (auto const* val = args_in.find_if<tr_variant::Vector>(TR_KEY_priority_normal); val != nullptr)
+    if let Some(val) = args_in.find_if__2::<tr_variant__Vector>(TR_KEY_priority_normal) {
+//|     {
+//|         auto const files = file_list_from_list(*val);
+        let files = file_list_from_list(val);
+//|         ctor.set_file_priorities(std::data(files), std::size(files), TR_PRI_NORMAL);
+        ctor.set_file_priorities(files.as_ptr(), files.len() as tr_file_index_t, TR_PRI_NORMAL);
+//|     }
+    }
+//|
+//|     if (auto const* val = args_in.find_if<tr_variant::Vector>(TR_KEY_priority_high); val != nullptr)
+    if let Some(val) = args_in.find_if__2::<tr_variant__Vector>(TR_KEY_priority_high) {
+//|     {
+//|         auto const files = file_list_from_list(*val);
+        let files = file_list_from_list(val);
+//|         ctor.set_file_priorities(std::data(files), std::size(files), TR_PRI_HIGH);
+        ctor.set_file_priorities(files.as_ptr(), files.len() as tr_file_index_t, TR_PRI_HIGH);
+//|     }
+    }
+//|
+//|     if (auto const* val = args_in.find_if<tr_variant::Vector>(TR_KEY_labels); val != nullptr)
+    if let Some(val) = args_in.find_if__2::<tr_variant__Vector>(TR_KEY_labels) {
+//|     {
+//|         auto [labels, err, errmsg] = make_labels(*val);
+        let (labels, err, errmsg) = make_labels(val);
+//|
+//|         if (err != Error::SUCCESS)
+        if err != Error::SUCCESS {
+//|         {
+//|             tr_rpc_idle_done(idle_data, err, errmsg);
+            unsafe { tr_rpc_idle_done(idle_data, err, &errmsg) };
+//|             return;
+            return;
+//|         }
+        }
+//|
+//|         ctor.set_labels(std::move(labels));
+        ctor.set_labels(labels);
+//|     }
+    }
+//|
+//|     if (auto const val = args_in.value_if<bool>(TR_KEY_sequential_download); val)
+    if let Some(val) = args_in.value_if__2::<bool>(TR_KEY_sequential_download) {
+//|     {
+//|         ctor.set_sequential_download(TR_FORCE, *val);
+        ctor.set_sequential_download(TR_FORCE, val);
+//|     }
+    }
+//|
+//|     if (auto const val = args_in.value_if<int64_t>(TR_KEY_sequential_download_from_piece); val)
+    if let Some(val) = args_in.value_if__2::<i64>(TR_KEY_sequential_download_from_piece) {
+//|     {
+//|         ctor.set_sequential_download_from_piece(TR_FORCE, *val);
+        ctor.set_sequential_download_from_piece(TR_FORCE, val as tr_piece_index_t);
+//|     }
+    }
+//|
+//|     tr_logAddTrace(fmt::format("torrentAdd: filename is '{}'", filename));
+    // [deviation: rpcimpl.301]
+    tr_logAddTrace!(bformat!("torrentAdd: filename is '{}'", B(filename)));
+    // [deviation: rpcimpl.301]
+//|
+//|     if (isCurlURL(filename))
+    if isCurlURL(filename) {
+//|     {
+//|         auto* const d = new add_torrent_idle_data{ idle_data, std::move(ctor) };
+        let d = Box::into_raw(Box::new(add_torrent_idle_data::new(idle_data, ctor)));
+//|         auto options = tr_web::FetchOptions{
+//|             filename,
+//|             [](tr_web::FetchResponse const& r) { onMetadataFetched(r); },
+//|             d,
+//|         };
+        let mut options = tr_web__FetchOptions::new(
+            filename,
+            Box::new(|r: &tr_web__FetchResponse| onMetadataFetched(r)),
+            d as *mut c_void,
+            tr_web__FetchOptions::DefaultTimeoutSecs,
+        );
+//|         options.cookies = cookies;
+        options.cookies = Some(cookies.to_vec());
+//|         session->fetch(std::move(options));
+        unsafe { tr_session::fetch(session, options) };
+//|         return;
+        return;
+//|     }
+    }
+//|
+//|     auto ok = false;
+    let mut ok = false;
+//|
+//|     if (std::empty(filename))
+    if filename.is_empty() {
+//|     {
+//|         ok = ctor.set_metainfo(tr_base64_decode(metainfo_base64));
+        ok = ctor.set_metainfo(&tr_base64_decode(metainfo_base64), None);
+//|     }
+    }
+//|     else if (tr_sys_path_exists(tr_pathbuf{ filename }))
+    else if tr_sys_path_exists__2(&tr_pathbuf::new__2((&filename,)), None) {
+//|     {
+//|         ok = ctor.set_metainfo_from_file(filename);
+        ok = ctor.set_metainfo_from_file(filename, None);
+//|     }
+    }
+//|     else
+    else {
+//|     {
+//|         ok = ctor.set_metainfo_from_magnet_link(filename);
+        ok = ctor.set_metainfo_from_magnet_link(filename, None);
+//|     }
+    }
+//|
+//|     if (!ok)
+    if !ok {
+//|     {
+//|         tr_rpc_idle_done(idle_data, Error::UNRECOGNIZED_INFO, {});
+        unsafe { tr_rpc_idle_done(idle_data, Error::UNRECOGNIZED_INFO, &[]) };
+//|         return;
+        return;
+//|     }
+    }
+//|
+//|     add_torrent_impl(idle_data, ctor);
+    add_torrent_impl(idle_data, &mut ctor);
+//| }
+}
+//|
+//| // ---
+//|
+//| void add_strings_from_var(std::set<std::string_view>& strings, tr_variant const& var)
+//| {
+fn add_strings_from_var<'a>(strings: &mut BTreeSet<&'a [u8]>, var: &'a tr_variant) {
+//|     if (auto const val = var.value_if<std::string_view>())
+    if let Some(val) = var.value_if__2::<&[u8]>() {
+//|     {
+//|         strings.insert(*val);
+        strings.insert(val);
+//|         return;
+        return;
+//|     }
+    }
+//|
+//|     if (auto const* val = var.get_if<tr_variant::Vector>(); val != nullptr)
+    if let Some(val) = var.get_if__2::<tr_variant__Vector>() {
+//|     {
+//|         for (auto const& vecvar : *val)
+        for vecvar in val.iter() {
+//|         {
+//|             add_strings_from_var(strings, vecvar);
+            add_strings_from_var(strings, vecvar);
+//|         }
+        }
+//|     }
+    }
+//| }
+}
+//|
+//| [[nodiscard]] std::pair<JsonRpc::Error::Code, std::string> groupGet(
+//|     tr_session* session,
+//|     tr_variant::Map const& args_in,
+//|     tr_variant::Map& args_out)
+//| {
+fn groupGet(session: *mut tr_session, args_in: &tr_variant__Map, args_out: &mut tr_variant__Map) -> (Error::Code, Vec<u8>) {
+//|     auto names = std::set<std::string_view>{};
+    let mut names: BTreeSet<&[u8]> = BTreeSet::new();
+//|     if (auto const iter = args_in.find(TR_KEY_name); iter != std::end(args_in))
+    let iter = args_in.find__2(TR_KEY_name);
+    if iter != args_in.size() {
+//|     {
+//|         add_strings_from_var(names, iter->second);
+        add_strings_from_var(&mut names, &args_in.entry_at(iter).1);
+//|     }
+    }
+//|
+//|     auto groups_vec = tr_variant::Vector{};
+    let mut groups_vec: tr_variant__Vector = Vec::new();
+//|     for (auto const& [name, group] : session->bandwidthGroups())
+    for (name, group) in unsafe { (*session).bandwidthGroups() }.iter() {
+//|     {
+//|         if (names.empty() || names.count(name.sv()) > 0U)
+        if names.is_empty() || names.contains(&name.sv()) {
+//|         {
+//|             auto const limits = group->get_limits();
+            let group = group.as_deref().unwrap();
+            let limits = group.get_limits();
+//|             auto group_map = tr_variant::Map{ 6U };
+            let mut group_map = tr_variant__Map::new__2(6);
+//|             group_map.try_emplace(TR_KEY_honors_session_limits, group->are_parent_limits_honored(TR_UP));
+            group_map.try_emplace(TR_KEY_honors_session_limits, group.are_parent_limits_honored(TR_UP));
+//|             group_map.try_emplace(TR_KEY_name, name.sv());
+            group_map.try_emplace(TR_KEY_name, name.sv());
+//|             group_map.try_emplace(TR_KEY_speed_limit_down, static_cast<int64_t>(limits.down_limit.count(Speed::Units::KByps)));
+            group_map.try_emplace(TR_KEY_speed_limit_down, limits.down_limit.count(SpeedUnits::KByps) as i64);
+//|             group_map.try_emplace(TR_KEY_speed_limit_down_enabled, limits.down_limited);
+            group_map.try_emplace(TR_KEY_speed_limit_down_enabled, limits.down_limited);
+//|             group_map.try_emplace(TR_KEY_speed_limit_up, static_cast<int64_t>(limits.up_limit.count(Speed::Units::KByps)));
+            group_map.try_emplace(TR_KEY_speed_limit_up, limits.up_limit.count(SpeedUnits::KByps) as i64);
+//|             group_map.try_emplace(TR_KEY_speed_limit_up_enabled, limits.up_limited);
+            group_map.try_emplace(TR_KEY_speed_limit_up_enabled, limits.up_limited);
+//|             groups_vec.emplace_back(std::move(group_map));
+            groups_vec.push(tr_variant::new__2(group_map));
+//|         }
+        }
+//|     }
+    }
+//|     args_out.try_emplace(TR_KEY_group, std::move(groups_vec));
+    args_out.try_emplace(TR_KEY_group, groups_vec);
+//|
+//|     return { JsonRpc::Error::SUCCESS, {} };
+    return (Error::SUCCESS, Vec::new());
+//| }
+}
+//|
+//| [[nodiscard]] std::pair<JsonRpc::Error::Code, std::string> groupSet(
+//|     tr_session* session,
+//|     tr_variant::Map const& args_in,
+//|     tr_variant::Map& /*args_out*/)
+//| {
+fn groupSet(session: *mut tr_session, args_in: &tr_variant__Map, _args_out: &mut tr_variant__Map) -> (Error::Code, Vec<u8>) {
+//|     using namespace JsonRpc;
+// [no-equivalent: using-directive]
+//|
+//|     auto const name = tr_strv_strip(args_in.value_if<std::string_view>(TR_KEY_name).value_or(""sv));
+    let name = tr_strv_strip(args_in.value_if__2::<&[u8]>(TR_KEY_name).unwrap_or(&[]));
+//|     if (std::empty(name))
+    if name.is_empty() {
+//|     {
+//|         return { Error::INVALID_PARAMS, "No group name given"s };
+        return (Error::INVALID_PARAMS, b"No group name given".to_vec());
+//|     }
+    }
+//|
+//|     auto& group = session->getBandwidthGroup(name);
+    let group = unsafe { (*session).getBandwidthGroup(name) };
+//|     auto limits = group.get_limits();
+    let mut limits = group.get_limits();
+//|
+//|     if (auto const val = args_in.value_if<bool>(TR_KEY_speed_limit_down_enabled); val)
+    if let Some(val) = args_in.value_if__2::<bool>(TR_KEY_speed_limit_down_enabled) {
+//|     {
+//|         limits.down_limited = *val;
+        limits.down_limited = val;
+//|     }
+    }
+//|
+//|     if (auto const val = args_in.value_if<bool>(TR_KEY_speed_limit_up_enabled); val)
+    if let Some(val) = args_in.value_if__2::<bool>(TR_KEY_speed_limit_up_enabled) {
+//|     {
+//|         limits.up_limited = *val;
+        limits.up_limited = val;
+//|     }
+    }
+//|
+//|     if (auto const val = args_in.value_if<int64_t>(TR_KEY_speed_limit_down); val)
+    if let Some(val) = args_in.value_if__2::<i64>(TR_KEY_speed_limit_down) {
+//|     {
+//|         limits.down_limit = Speed{ *val, Speed::Units::KByps };
+        limits.down_limit = Speed::new__3(val, SpeedUnits::KByps);
+//|     }
+    }
+//|
+//|     if (auto const val = args_in.value_if<int64_t>(TR_KEY_speed_limit_up); val)
+    if let Some(val) = args_in.value_if__2::<i64>(TR_KEY_speed_limit_up) {
+//|     {
+//|         limits.up_limit = Speed{ *val, Speed::Units::KByps };
+        limits.up_limit = Speed::new__3(val, SpeedUnits::KByps);
+//|     }
+    }
+//|
+//|     group.set_limits(limits);
+    group.set_limits(&limits);
+//|
+//|     if (auto const val = args_in.value_if<bool>(TR_KEY_honors_session_limits); val)
+    if let Some(val) = args_in.value_if__2::<bool>(TR_KEY_honors_session_limits) {
+//|     {
+//|         group.honor_parent_limits(TR_UP, *val);
+        group.honor_parent_limits(TR_UP, val);
+//|         group.honor_parent_limits(TR_DOWN, *val);
+        group.honor_parent_limits(TR_DOWN, val);
+//|     }
+    }
+//|
+//|     return { Error::SUCCESS, {} };
+    return (Error::SUCCESS, Vec::new());
+//| }
+}
+//|
+//| // ---
+//|
+//| [[nodiscard]] std::pair<JsonRpc::Error::Code, std::string> sessionStats(
+//|     tr_session* session,
+//|     tr_variant::Map const& /*args_in*/,
+//|     tr_variant::Map& args_out)
+//| {
+fn sessionStats(session: *mut tr_session, _args_in: &tr_variant__Map, args_out: &mut tr_variant__Map) -> (Error::Code, Vec<u8>) {
+//|     auto const make_stats_map = [](auto const& stats)
+//|     {
+    let make_stats_map = |stats: &tr_session_stats| {
+//|         auto stats_map = tr_variant::Map{ 5U };
+        let mut stats_map = tr_variant__Map::new__2(5);
+//|         stats_map.try_emplace(TR_KEY_downloaded_bytes, stats.downloadedBytes);
+        stats_map.try_emplace(TR_KEY_downloaded_bytes, stats.downloadedBytes);
+//|         stats_map.try_emplace(TR_KEY_files_added, stats.filesAdded);
+        stats_map.try_emplace(TR_KEY_files_added, stats.filesAdded);
+//|         stats_map.try_emplace(TR_KEY_seconds_active, stats.secondsActive);
+        stats_map.try_emplace(TR_KEY_seconds_active, stats.secondsActive);
+//|         stats_map.try_emplace(TR_KEY_session_count, stats.sessionCount);
+        stats_map.try_emplace(TR_KEY_session_count, stats.sessionCount);
+//|         stats_map.try_emplace(TR_KEY_uploaded_bytes, stats.uploadedBytes);
+        stats_map.try_emplace(TR_KEY_uploaded_bytes, stats.uploadedBytes);
+//|         return stats_map;
+        stats_map
+//|     };
+    };
+//|
+//|     auto const& torrents = session->torrents();
+    let torrents = unsafe { (*session).torrents() };
+//|     auto const total = std::size(torrents);
+    let total = torrents.size();
+//|     auto const n_running = std::count_if(
+//|         std::begin(torrents),
+//|         std::end(torrents),
+//|         [](auto const* tor) { return tor->is_running(); });
+    let n_running = torrents.iter().filter(|tor| unsafe { (*(**tor)).is_running() }).count();
+//|
+//|     args_out.reserve(std::size(args_out) + 7U);
+    args_out.reserve(args_out.size() + 7);
+//|     args_out.try_emplace(TR_KEY_active_torrent_count, n_running);
+    args_out.try_emplace(TR_KEY_active_torrent_count, n_running);
+//|     args_out.try_emplace(TR_KEY_cumulative_stats, make_stats_map(session->stats().cumulative()));
+    args_out.try_emplace(TR_KEY_cumulative_stats, make_stats_map(&unsafe { (*session).stats() }.cumulative()));
+//|     args_out.try_emplace(TR_KEY_current_stats, make_stats_map(session->stats().current()));
+    args_out.try_emplace(TR_KEY_current_stats, make_stats_map(&unsafe { (*session).stats() }.current()));
+//|     args_out.try_emplace(TR_KEY_download_speed, session->piece_speed(TR_DOWN).base_quantity());
+    args_out.try_emplace(TR_KEY_download_speed, unsafe { (*session).piece_speed(TR_DOWN) }.base_quantity());
+//|     args_out.try_emplace(TR_KEY_paused_torrent_count, total - n_running);
+    args_out.try_emplace(TR_KEY_paused_torrent_count, total - n_running);
+//|     args_out.try_emplace(TR_KEY_torrent_count, total);
+    args_out.try_emplace(TR_KEY_torrent_count, total);
+//|     args_out.try_emplace(TR_KEY_upload_speed, session->piece_speed(TR_UP).base_quantity());
+    args_out.try_emplace(TR_KEY_upload_speed, unsafe { (*session).piece_speed(TR_UP) }.base_quantity());
+//|
+//|     return { JsonRpc::Error::SUCCESS, {} };
+    return (Error::SUCCESS, Vec::new());
+//| }
+}
+//|
+//| [[nodiscard]] auto values_get_units()
+//| {
+fn values_get_units() -> tr_variant {
+//|     using namespace libtransmission::Values;
+// [no-equivalent: using-directive]
+//|
+//|     auto const make_units_vec = [](auto const& units)
+//|     {
+    fn make_units_vec<U>(units: &Config__Units<U>) -> tr_variant__Vector {
+//|         auto units_vec = tr_variant::Vector{};
+        let mut units_vec: tr_variant__Vector = Vec::new();
+//|         for (size_t i = 0;; ++i)
+        let mut i: usize = 0;
+//|         {
+        loop {
+//|             auto const display_name = units.display_name(i);
+            let display_name = units.display_name(i);
+//|             if (std::empty(display_name))
+            if display_name.is_empty() {
+//|             {
+//|                 break;
+                break;
+//|             }
+            }
+//|             units_vec.emplace_back(tr_variant::unmanaged_string(display_name));
+            units_vec.push(tr_variant::unmanaged_string(display_name));
+//|         }
+            i += 1;
+        }
+//|         return units_vec;
+        units_vec
+//|     };
+    }
+//|
+//|     auto units_map = tr_variant::Map{ 6U };
+    let mut units_map = tr_variant__Map::new__2(6);
+//|     units_map.try_emplace(TR_KEY_memory_bytes, Memory::units().base());
+    units_map.try_emplace(TR_KEY_memory_bytes, Memory::units().base());
+//|     units_map.try_emplace(TR_KEY_memory_units, make_units_vec(Memory::units()));
+    units_map.try_emplace(TR_KEY_memory_units, make_units_vec(Memory::units()));
+//|     units_map.try_emplace(TR_KEY_size_bytes, Storage::units().base());
+    units_map.try_emplace(TR_KEY_size_bytes, Storage::units().base());
+//|     units_map.try_emplace(TR_KEY_size_units, make_units_vec(Storage::units()));
+    units_map.try_emplace(TR_KEY_size_units, make_units_vec(Storage::units()));
+//|     units_map.try_emplace(TR_KEY_speed_bytes, Speed::units().base());
+    units_map.try_emplace(TR_KEY_speed_bytes, Speed::units().base());
+//|     units_map.try_emplace(TR_KEY_speed_units, make_units_vec(Speed::units()));
+    units_map.try_emplace(TR_KEY_speed_units, make_units_vec(Speed::units()));
+//|     return tr_variant{ std::move(units_map) };
+    tr_variant::new__2(units_map)
+//| }
+}
+//|
+//| using ErrorInfo = std::pair<JsonRpc::Error::Code, std::string>;
+pub type ErrorInfo = (Error::Code, Vec<u8>);
+//| auto const error_none = ErrorInfo{ JsonRpc::Error::SUCCESS, {} };
+const error_none: ErrorInfo = (Error::SUCCESS, Vec::new());
+//|
+//| using SessionGetter = std::function<tr_variant(tr_session const& src)>;
+pub type SessionGetter = Box<dyn FnMut(&tr_session) -> tr_variant>;
+//| using SessionSetter = std::function<void(tr_session& tgt, tr_variant const&, ErrorInfo& err)>;
+pub type SessionSetter = Box<dyn FnMut(&mut tr_session, &tr_variant, &mut ErrorInfo)>;
+//| using SessionAccessors = std::pair<SessionGetter, SessionSetter>;
+pub type SessionAccessors = (SessionGetter, SessionSetter);
+//|
