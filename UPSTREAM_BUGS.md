@@ -687,3 +687,12 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 - why-bug: the null check shows the parameter may be null, but the log uses it first; no caller passes null today (both callers pass a literal or a non-empty `errmsg`), so the defect is latent.
 - translated-as: panics (`expect` on `errmsg` in the log arguments)
 - status: open
+
+## UB-resume-150
+- upstream: libtransmission/resume.cc:663
+- rust: crates/libtransmission/src/resume.rs (anchor: `// [upstream-bug: UB-resume-150]`, above `let base = ...` in `load_progress`, per-piece timestamp branch of `time_checked`)
+- kind: ub-memory
+- what: `(*ll)[0]` reads element 0 of the per-file `time_checked` list without checking that the list is non-empty; an empty list in a saved .resume file is read out of bounds.
+- why-bug: `std::vector::operator[]` on an empty vector is undefined behaviour; the check that guards the other reads in the same loop (`i < n_ll`) does not cover index 0.
+- translated-as: panics (the index `[0]` on the list panics when the list is empty)
+- status: open

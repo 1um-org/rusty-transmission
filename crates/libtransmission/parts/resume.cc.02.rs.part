@@ -1,0 +1,515 @@
+//| // ---
+//|
+//| void save_name(tr_variant::Map& map, tr_torrent const* tor)
+//| {
+fn save_name(map: &mut tr_variant__Map, tor: &tr_torrent) {
+//|     map.insert_or_assign(TR_KEY_name, tr_variant::unmanaged_string(tor->name()));
+    map.insert_or_assign(TR_KEY_name, tr_variant::unmanaged_string(tor.name()));
+//| }
+}
+//|
+//| tr_resume::fields_t load_name(tr_variant::Map const& map, tr_torrent* tor)
+//| {
+fn load_name(map: &tr_variant__Map, tor: &mut tr_torrent) -> fields_t {
+//|     auto const o_name = map.value_if<std::string_view>(TR_KEY_name);
+    let o_name = map.value_if::<&[u8]>(TR_KEY_name);
+//|     if (!o_name)
+//|     {
+    if o_name.is_none() {
+//|         return {};
+        return 0;
+//|     }
+    }
+//|
+//|     auto const& name = tr_strv_strip(*o_name);
+    let name = tr_strv_strip(o_name.unwrap());
+//|     if (std::empty(name))
+//|     {
+    if name.is_empty() {
+//|         return {};
+        return 0;
+//|     }
+    }
+//|
+//|     tor->set_name(name);
+    tor.set_name(name);
+//|
+//|     return tr_resume::Name;
+    return Name;
+//| }
+}
+//|
+//| // ---
+//|
+//| void save_filenames(tr_variant::Map& map, tr_torrent const* tor)
+//| {
+fn save_filenames(map: &mut tr_variant__Map, tor: &tr_torrent) {
+//|     auto const n = tor->file_count();
+    let n = tor.file_count();
+//|     auto list = tr_variant::Vector{};
+    let mut list = tr_variant__Vector::new();
+//|     list.reserve(n);
+    list.reserve(n);
+//|     for (tr_file_index_t i = 0; i < n; ++i)
+//|     {
+    { let mut i: tr_file_index_t = 0; while i < n {
+//|         list.emplace_back(tr_variant::unmanaged_string(tor->file_subpath(i)));
+        list.push(tr_variant::unmanaged_string(tor.file_subpath(i)));
+//|     }
+        i = i.wrapping_add(1); } }
+//|     map.insert_or_assign(TR_KEY_files, std::move(list));
+    map.insert_or_assign(TR_KEY_files, list);
+//| }
+}
+//|
+//| tr_resume::fields_t load_filenames(tr_variant::Map const& map, tr_torrent* tor)
+//| {
+fn load_filenames(map: &tr_variant__Map, tor: &mut tr_torrent) -> fields_t {
+//|     auto const* const list = map.find_if<tr_variant::Vector>(TR_KEY_files);
+    let list = map.find_if__2::<tr_variant__Vector>(TR_KEY_files);
+//|     if (list == nullptr)
+//|     {
+    if list.is_none() {
+//|         return {};
+        return 0;
+//|     }
+    }
+//|
+//|     auto const n_files = tor->file_count();
+    let n_files = tor.file_count();
+//|     auto const n_list = std::size(*list);
+    let n_list = list.unwrap().len();
+//|     auto const alignment = file_list_alignment(tor, n_list);
+    let alignment = file_list_alignment(tor, n_list);
+//|
+//|     if (alignment == FileListAlignment::Unusable)
+//|     {
+    if alignment == FileListAlignment::Unusable {
+//|         return {};
+        return 0;
+//|     }
+    }
+//|
+//|     // The pathname each file would end up with. The mapping is built in full
+//|     // before any of it is applied, since a duplicate can turn up at any
+//|     // position and the entries before it would already be on their files.
+//|     auto subpaths = std::vector<std::string_view>{};
+    let mut subpaths: Vec<*const [u8]> = Vec::new();
+//|     subpaths.reserve(n_files);
+    subpaths.reserve(n_files);
+//|     for (tr_file_index_t i = 0, pos = 0; i < n_files; ++i)
+//|     {
+    { let mut i: tr_file_index_t = 0; let mut pos: tr_file_index_t = 0; while i < n_files {
+//|         // A file with no entry, or whose entry isn't a usable pathname,
+//|         // keeps the pathname its metainfo gave it.
+//|         auto subpath = std::string_view{ tor->file_subpath(i) };
+        let mut subpath: *const [u8] = tor.file_subpath(i).as_slice() as *const [u8];
+//|
+//|         if (file_has_list_entry(tor, alignment, i))
+//|         {
+        if file_has_list_entry(tor, alignment, i) {
+//|             if (auto const sv = (*list)[pos++].value_if<std::string_view>(); sv && !std::empty(*sv))
+//|             {
+            { let sv = { let __pos = pos; pos = pos.wrapping_add(1); list.unwrap()[__pos].value_if__2::<&[u8]>() }; if sv.is_some() && !sv.unwrap().is_empty() {
+//|                 subpath = *sv;
+                subpath = sv.unwrap() as *const [u8];
+//|             }
+            } }
+//|         }
+        }
+//|
+//|         subpaths.push_back(subpath);
+        subpaths.push(subpath);
+//|     }
+        i = i.wrapping_add(1); } }
+//|
+//|     // Two files sharing a pathname share one file on disk, but the open-file
+//|     // cache keys on file index, so each gets its own descriptor and they
+//|     // write over each other. A torrent's own file list can't name a file
+//|     // twice, so a duplicate is the saved list's, and the rest of that list is
+//|     // no more trustworthy than the part that collided.
+//|     auto sorted = subpaths;
+    let mut sorted = subpaths.clone();
+//|     std::sort(std::begin(sorted), std::end(sorted));
+    // SAFETY: every entry of sorted points at a list entry or a metainfo subpath that outlives this call.
+    sorted.sort_unstable_by(|a, b| unsafe { (&**a).cmp(&**b) });
+//|     if (auto const dupe = std::adjacent_find(std::begin(sorted), std::end(sorted)); dupe != std::end(sorted))
+//|     {
+    {
+        // [gap: stl adjacent_find]
+        // SAFETY: every entry of sorted points at a list entry or a metainfo subpath that outlives this call.
+        let dupe: usize = sorted.windows(2).position(|w| unsafe { (&*w[0]) == (&*w[1]) }).unwrap_or(sorted.len());
+        if dupe != sorted.len() {
+//|         tr_logAddWarnTor(
+//|             tor,
+//|             fmt::format(
+//|                 "Not using the filenames saved for this torrent: they give '{:s}' to more than one file. "
+//|                 "Using the filenames from the torrent instead; the saved ones are in '{:s}' until it is written over.",
+//|                 *dupe,
+//|                 tor->resume_file()));
+            // SAFETY: sorted[dupe] points at a list entry or a metainfo subpath that outlives this call.
+            let dupe_sv: &[u8] = unsafe { &*sorted[dupe] };
+            tr_logAddWarnTor!(tor, bformat!("Not using the filenames saved for this torrent: they give '{}' to more than one file. Using the filenames from the torrent instead; the saved ones are in '{}' until it is written over.", B(dupe_sv), B(&tor.resume_file())));
+//|         return {};
+            return 0;
+//|     }
+        }
+    }
+//|
+//|     for (tr_file_index_t i = 0; i < n_files; ++i)
+//|     {
+    { let mut i: tr_file_index_t = 0; while i < n_files {
+//|         if (auto const subpath = subpaths[i]; subpath != tor->file_subpath(i))
+//|         {
+        {
+            // SAFETY: subpaths[i] points at a list entry or a metainfo subpath that outlives this call.
+            let subpath: &[u8] = unsafe { &*subpaths[i] };
+            if subpath != tor.file_subpath(i).as_slice() {
+//|             tor->set_file_subpath(i, subpath);
+                tor.set_file_subpath(i, subpath);
+//|         }
+            } }
+//|     }
+        i = i.wrapping_add(1); } }
+//|
+//|     return tr_resume::Filenames;
+    return Filenames;
+//| }
+}
+//|
+//| // ---
+//|
+//| tr_variant bitfield_to_raw(tr_bitfield const& b)
+//| {
+fn bitfield_to_raw(b: &tr_bitfield) -> tr_variant {
+//|     if (b.has_none() || std::empty(b))
+//|     {
+    if b.has_none() || b.empty() {
+//|         return tr_variant::unmanaged_string("none"sv);
+        return tr_variant::unmanaged_string(sv!("none"));
+//|     }
+    }
+//|
+//|     if (b.has_all())
+//|     {
+    if b.has_all() {
+//|         return tr_variant::unmanaged_string("all"sv);
+        return tr_variant::unmanaged_string(sv!("all"));
+//|     }
+    }
+//|
+//|     return tr_variant::make_raw(b.raw());
+    return tr_variant::make_raw__2(&b.raw());
+//| }
+}
+//|
+//| void raw_to_bitfield(tr_bitfield& bitfield, std::string_view const raw)
+//| {
+fn raw_to_bitfield(bitfield: &mut tr_bitfield, raw: &[u8]) {
+//|     if (std::empty(raw) || raw == "none"sv)
+//|     {
+    if raw.is_empty() || raw == sv!("none") {
+//|         bitfield.set_has_none();
+        bitfield.set_has_none();
+//|     }
+    }
+//|     else if (raw == "all"sv)
+//|     {
+    else if raw == sv!("all") {
+//|         bitfield.set_has_all();
+        bitfield.set_has_all();
+//|     }
+    }
+//|     else
+//|     {
+    else {
+//|         bitfield.set_raw(reinterpret_cast<uint8_t const*>(std::data(raw)), std::size(raw));
+        bitfield.set_raw(raw.as_ptr(), raw.len());
+//|     }
+    }
+//| }
+}
+//|
+//| void save_progress(tr_variant::Map& map, tr_torrent::ResumeHelper const& helper)
+//| {
+fn save_progress(map: &mut tr_variant__Map, helper: &tr_torrent__ResumeHelper) {
+//|     auto prog = tr_variant::Map{ 3 };
+    let mut prog = tr_variant__Map::new__2(3);
+//|
+//|     // add the mtimes
+//|     auto const& mtimes = helper.file_mtimes();
+    let mtimes = helper.file_mtimes();
+//|     auto const n = std::size(mtimes);
+    let n = mtimes.len();
+//|     auto l = tr_variant::Vector{};
+    let mut l = tr_variant__Vector::new();
+//|     l.reserve(n);
+    l.reserve(n);
+//|     for (auto const& mtime : mtimes)
+//|     {
+    for mtime in mtimes.iter() {
+//|         l.emplace_back(mtime);
+        l.push(tr_variant::new__2(*mtime));
+//|     }
+    }
+//|     prog.try_emplace(TR_KEY_mtimes, std::move(l));
+    prog.try_emplace(TR_KEY_mtimes, l);
+//|
+//|     // add the 'checked pieces' bitfield
+//|     prog.try_emplace(TR_KEY_pieces, bitfield_to_raw(helper.checked_pieces()));
+    prog.try_emplace(TR_KEY_pieces, bitfield_to_raw(helper.checked_pieces()));
+//|
+//|     // add the blocks bitfield
+//|     prog.try_emplace(TR_KEY_blocks, bitfield_to_raw(helper.blocks()));
+    prog.try_emplace(TR_KEY_blocks, bitfield_to_raw(helper.blocks()));
+//|
+//|     map.insert_or_assign(TR_KEY_progress, std::move(prog));
+    map.insert_or_assign(TR_KEY_progress, prog);
+//| }
+}
+//|
+//| /*
+//|  * Transmission has iterated through a few strategies here, so the
+//|  * code has some added complexity to support older approaches.
+//|  *
+//|  * Current approach: 'progress' is a dict with two entries:
+//|  * - 'pieces' a bitfield for whether each piece has been checked.
+//|  * - 'mtimes', an array of per-file timestamps
+//|  * On startup, 'pieces' is loaded. Then we check to see if the disk
+//|  * mtimes differ from the 'mtimes' list. Changed files have their
+//|  * pieces cleared from the bitset.
+//|  *
+//|  * Second approach (2.20 - 3.00): the 'progress' dict had a
+//|  * 'time_checked' entry which was a list with file_count items.
+//|  * Each item was either a list of per-piece timestamps, or a
+//|  * single timestamp if either all or none of the pieces had been
+//|  * tested more recently than the file's mtime.
+//|  *
+//|  * First approach (pre-2.20) had an "mtimes" list identical to
+//|  * the current approach, but not the 'pieces' bitfield.
+//|  */
+//| tr_resume::fields_t load_progress(tr_variant::Map const& map, tr_torrent* tor, tr_torrent::ResumeHelper& helper)
+//| {
+fn load_progress(map: &tr_variant__Map, tor: &mut tr_torrent, helper: &mut tr_torrent__ResumeHelper) -> fields_t {
+//|     auto const* const prog = map.find_if<tr_variant::Map>(TR_KEY_progress);
+    let prog = map.find_if__2::<tr_variant__Map>(TR_KEY_progress);
+//|     if (prog == nullptr)
+//|     {
+    if prog.is_none() {
+//|         return {};
+        return 0;
+//|     }
+    }
+//|
+//|     /// CHECKED PIECES
+//|
+//|     auto checked = tr_bitfield{ tor->piece_count() };
+    let mut checked = tr_bitfield::new(tor.piece_count() as usize);
+//|     auto mtimes = std::vector<time_t>{};
+    let mut mtimes: Vec<i64> = Vec::new();
+//|     auto const n_files = tor->file_count();
+    let n_files = tor.file_count();
+//|     mtimes.reserve(n_files);
+    mtimes.reserve(n_files);
+//|
+//|     // try to load mtimes
+//|     if (auto const* l = prog->find_if<tr_variant::Vector>(TR_KEY_mtimes); l != nullptr)
+//|     {
+    { let l = prog.unwrap().find_if__2::<tr_variant__Vector>(TR_KEY_mtimes); if l.is_some() {
+//|         for (auto const& var : *l)
+//|         {
+        for var in l.unwrap().iter() {
+//|             auto const t = var.value_if<int64_t>();
+            let t = var.value_if__2::<i64>();
+//|             if (!t)
+//|             {
+            if t.is_none() {
+//|                 break;
+                break;
+//|             }
+            }
+//|
+//|             mtimes.push_back(*t);
+            mtimes.push(t.unwrap());
+//|         }
+        }
+//|     }
+    } }
+//|
+//|     // try to load the piece-checked bitfield
+//|     if (auto const sv = prog->value_if<std::string_view>(TR_KEY_pieces); sv)
+//|     {
+    { let sv = prog.unwrap().value_if::<&[u8]>(TR_KEY_pieces); if sv.is_some() {
+//|         raw_to_bitfield(checked, *sv);
+        raw_to_bitfield(&mut checked, sv.unwrap());
+//|     }
+    } }
+//|
+//|     // maybe it's a .resume file from [2.20 - 3.00] with the per-piece mtimes
+//|     if (auto const* l = prog->find_if<tr_variant::Vector>(TR_KEY_time_checked); l != nullptr)
+//|     {
+    { let l = prog.unwrap().find_if__2::<tr_variant__Vector>(TR_KEY_time_checked); if l.is_some() {
+//|         for (tr_file_index_t fi = 0, n_l = std::min(n_files, std::size(*l)); fi < n_l; ++fi)
+//|         {
+        { let mut fi: tr_file_index_t = 0; let n_l = std::cmp::min(n_files, l.unwrap().len()); while fi < n_l {
+//|             auto const& b = (*l)[fi];
+            let b = &l.unwrap()[fi];
+//|             auto time_checked = time_t{};
+            let mut time_checked: i64 = 0;
+//|
+//|             if (auto const t = b.value_if<int64_t>(); t)
+//|             {
+            { let t = b.value_if__2::<i64>(); if t.is_some() {
+//|                 time_checked = static_cast<time_t>(*t);
+                time_checked = t.unwrap();
+//|             }
+            } else {
+//|             else if (auto const* ll = b.get_if<tr_variant::Vector>(); ll != nullptr)
+//|             {
+                let ll = b.get_if__2::<tr_variant__Vector>(); if ll.is_some() {
+//|                 // The first element (idx 0) stores a base value for all piece timestamps,
+//|                 // which would be the value of the smallest piece timestamp minus 1.
+//|                 //
+//|                 // The rest of the elements are the timestamp of each piece, stored as
+//|                 // an offset to the base value.
+//|                 // i.e. idx 1 <-> piece 0, idx 2 <-> piece 1, ...
+//|                 //      timestamp of piece n = idx 0 + idx n+1
+//|                 //
+//|                 // Pieces that haven't been checked will have a timestamp offset of 0.
+//|                 // They can be differentiated from the oldest checked piece(s) since the
+//|                 // offset for any checked pieces will be at least 1.
+//|
+//|                 auto const base = (*ll)[0].value_if<int64_t>().value_or(0);
+                // [upstream-bug: UB-resume-150]
+                let base = ll.unwrap()[0].value_if__2::<i64>().unwrap_or(0);
+//|
+//|                 auto const [piece_begin, piece_end] = tor->piece_span_for_file(fi);
+                let tr_file_piece_map__piece_span_t { begin: piece_begin, end: piece_end } = tor.piece_span_for_file(fi);
+//|                 auto const n_ll = std::size(*ll);
+                let n_ll = ll.unwrap().len();
+//|                 auto const n_pieces = piece_end - piece_begin;
+                let n_pieces = piece_end.wrapping_sub(piece_begin);
+//|                 time_checked = std::numeric_limits<time_t>::max();
+                time_checked = i64::MAX;
+//|                 for (tr_piece_index_t i = 1; time_checked > time_t{} && i <= n_pieces && i < n_ll; ++i)
+//|                 {
+                { let mut i: tr_piece_index_t = 1; while time_checked > 0 && i <= n_pieces && (i as usize) < n_ll {
+//|                     auto const offset = (*ll)[i].value_if<int64_t>().value_or(0);
+                    let offset = ll.unwrap()[i as usize].value_if__2::<i64>().unwrap_or(0);
+//|                     time_checked = std::min(time_checked, offset != 0 ? static_cast<time_t>(base + offset) : time_t{});
+                    time_checked = std::cmp::min(time_checked, if offset != 0 { base + offset } else { 0 });
+//|                 }
+                    i = i.wrapping_add(1); } }
+//|             }
+                } } }
+//|
+//|             mtimes.push_back(time_checked);
+            mtimes.push(time_checked);
+//|         }
+            fi = fi.wrapping_add(1); } }
+//|     }
+    } }
+//|
+//|     // A file whose mtime we take from the entry saved for some other file
+//|     // has its pieces dropped from the checked set, so a legacy-length list
+//|     // costs a rehash of everything after its first zero-length file unless
+//|     // its entries are moved back to their own files first.
+//|     if (auto const alignment = file_list_alignment(tor, std::size(mtimes)); alignment == FileListAlignment::SkipEmptyFiles)
+//|     {
+    { let alignment = file_list_alignment(tor, mtimes.len()); if alignment == FileListAlignment::SkipEmptyFiles {
+//|         // Zero-length files get 0, marking their pieces untested: their
+//|         // entries are the ones the saved list left out.
+//|         auto aligned = std::vector<time_t>(n_files, time_t{});
+        let mut aligned: Vec<i64> = vec![0; n_files];
+//|         for (tr_file_index_t i = 0, pos = 0; i < n_files; ++i)
+//|         {
+        { let mut i: tr_file_index_t = 0; let mut pos: tr_file_index_t = 0; while i < n_files {
+//|             if (file_has_list_entry(tor, alignment, i))
+//|             {
+            if file_has_list_entry(tor, alignment, i) {
+//|                 aligned[i] = mtimes[pos++];
+                aligned[i] = mtimes[pos]; pos = pos.wrapping_add(1);
+//|             }
+            }
+//|         }
+            i = i.wrapping_add(1); } }
+//|         mtimes = std::move(aligned);
+        mtimes = aligned;
+//|     }
+    } }
+//|
+//|     if (std::size(mtimes) != n_files)
+//|     {
+    if mtimes.len() != n_files {
+//|         tr_logAddDebugTor(tor, fmt::format("Couldn't load mtimes: expected {} got {}", std::size(mtimes), n_files));
+        tr_logAddDebugTor!(tor, bformat!("Couldn't load mtimes: expected {} got {}", mtimes.len(), n_files));
+//|         // if resizing grows the vector, we'll get 0 mtimes for the
+//|         // new items which is exactly what we want since the pieces
+//|         // in an unknown state should be treated as untested
+//|         mtimes.resize(n_files);
+        mtimes.resize(n_files, Default::default());
+//|     }
+    }
+//|
+//|     helper.load_checked_pieces(checked, std::data(mtimes));
+    helper.load_checked_pieces(&checked, mtimes.as_ptr());
+//|
+//|     /// COMPLETION
+//|
+//|     auto blocks = tr_bitfield{ tor->block_count() };
+    let mut blocks = tr_bitfield::new(tor.block_count() as usize);
+//|     char const* err = nullptr;
+    let mut err: *const std::ffi::c_char = std::ptr::null();
+//|     if (auto const b = prog->find(TR_KEY_blocks); b != std::end(*prog))
+//|     {
+    { let b = prog.unwrap().find__2(TR_KEY_blocks); if b != prog.unwrap().end__2() {
+//|         if (auto const sv = b->second.value_if<std::string_view>(); sv)
+//|         {
+        { let sv = prog.unwrap().entry_at(b).1.value_if__2::<&[u8]>(); if sv.is_some() {
+//|             raw_to_bitfield(blocks, *sv);
+            raw_to_bitfield(&mut blocks, sv.unwrap());
+//|         }
+        } else {
+//|         else
+//|         {
+//|             err = "Invalid value for 'blocks'";
+            err = c"Invalid value for 'blocks'".as_ptr();
+//|         }
+        } }
+//|     }
+    } else { let raw = prog.unwrap().value_if__2::<&[u8]>(TR_KEY_bitfield); if raw.is_some() {
+//|     else if (auto const raw = prog->value_if<std::string_view>(TR_KEY_bitfield); raw)
+//|     {
+//|         blocks.set_raw(reinterpret_cast<uint8_t const*>(std::data(*raw)), std::size(*raw));
+        blocks.set_raw(raw.unwrap().as_ptr(), raw.unwrap().len());
+//|     }
+    } else {
+//|     else
+//|     {
+//|         err = "Couldn't find 'blocks' or 'bitfield'";
+        err = c"Couldn't find 'blocks' or 'bitfield'".as_ptr();
+//|     }
+    } } }
+//|
+//|     if (err != nullptr)
+//|     {
+    if !err.is_null() {
+//|         tr_logAddDebugTor(tor, fmt::format("Torrent needs to be verified - {}", err));
+        // SAFETY: err holds the address of a NUL-terminated literal set above.
+        let err_sv: &[u8] = unsafe { shim::cstr_to_sv(err) };
+        tr_logAddDebugTor!(tor, bformat!("Torrent needs to be verified - {}", B(err_sv)));
+//|     }
+    }
+//|     else
+//|     {
+    else {
+//|         helper.load_blocks(blocks);
+        helper.load_blocks(blocks);
+//|     }
+    }
+//|
+//|     return tr_resume::Progress;
+    return Progress;
+//| }
+}
+//|
