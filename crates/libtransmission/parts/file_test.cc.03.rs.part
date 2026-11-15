@@ -1,0 +1,579 @@
+//| TEST_F(FileTest, pathResolve)
+//| {
+TEST_F!(FileTest, pathResolve, |this| {
+//|     auto const test_dir = createTestDir(currentTestName());
+    let test_dir = this.createTestDir(&SandboxedTest::currentTestName());
+//|
+//|     auto error = tr_error{};
+    let mut error = tr_error::new();
+//|     auto const path1 = tr_pathbuf{ test_dir, "/a"sv };
+    let path1 = tr_pathbuf::new__2((&test_dir, sv!("/a")));
+//|     auto const path2 = tr_pathbuf{ test_dir, "/b"sv };
+    let path2 = tr_pathbuf::new__2((&test_dir, sv!("/b")));
+//|
+//|     createFileWithContents(path1, "test");
+    SandboxedTest::createFileWithContents__3(path1.sv(), c"test".as_ptr() as *const c_void);
+//|
+//|     if (createSymlink(path2, path1, false))
+//|     {
+    if FileTest::createSymlink(path2.operator_auto() as *const c_char, path1.operator_auto() as *const c_char, false) {
+//|         auto resolved = tr_sys_path_resolve(path2, &error);
+        let mut resolved = tr_sys_path_resolve(path2.sv(), Some(&mut error));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|         EXPECT_TRUE(pathContainsNoSymlinks(resolved.c_str()));
+        EXPECT_TRUE!(FileTest::pathContainsNoSymlinks(tr_pathbuf::new__2((&resolved,)).operator_auto() as *const c_char));
+//|
+//|         tr_sys_path_remove(path2);
+        tr_sys_path_remove__2(&path2, None);
+//|         tr_sys_path_remove(path1);
+        tr_sys_path_remove__2(&path1, None);
+//|
+//|         tr_sys_dir_create(path1, 0, 0755);
+        tr_sys_dir_create__2(&path1, 0, 0o755, None);
+//|         EXPECT_TRUE(createSymlink(path2, path1, true)); /* Win32: directory and file symlinks differ :( */
+        EXPECT_TRUE!(FileTest::createSymlink(path2.operator_auto() as *const c_char, path1.operator_auto() as *const c_char, true));
+//|         resolved = tr_sys_path_resolve(path2, &error);
+        resolved = tr_sys_path_resolve(path2.sv(), Some(&mut error));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|         EXPECT_TRUE(pathContainsNoSymlinks(resolved.c_str()));
+        EXPECT_TRUE!(FileTest::pathContainsNoSymlinks(tr_pathbuf::new__2((&resolved,)).operator_auto() as *const c_char));
+//|     }
+    }
+//|     else
+//|     {
+    else {
+//|         fmt::print(stderr, "WARNING: [{:s}] unable to run symlink tests\n", __FUNCTION__);
+        // [gap: __FUNCTION__ is the gtest method name TestBody; written as that literal]
+        beprint!("WARNING: [{}] unable to run symlink tests\n", "TestBody");
+//|     }
+    }
+//|
+//|     tr_sys_path_remove(path2);
+    tr_sys_path_remove__2(&path2, None);
+//|     tr_sys_path_remove(path1);
+    tr_sys_path_remove__2(&path1, None);
+//|
+//| #ifdef _WIN32
+// [no-equivalent-block: out-of-scope platform]
+//|     auto resolved = tr_sys_path_resolve(R"(\\127.0.0.1\NonExistent)"sv, &error);
+//|     EXPECT_EQ(""sv, resolved);
+//|     EXPECT_TRUE(error);
+//|     error = {};
+//|
+//|     resolved = tr_sys_path_resolve(R"(\\127.0.0.1\ADMIN$\NonExistent)"sv, &error);
+//|     EXPECT_EQ(""sv, resolved);
+//|     EXPECT_TRUE(error);
+//|     error = {};
+//|
+//|     for (auto const& input : { R"(\\127.0.0.1\ADMIN$\System32)"sv,
+//|                                R"(\\127.0.0.1\ADMIN$\\System32)"sv,
+//|                                R"(\\127.0.0.1\\ADMIN$\System32)"sv,
+//|                                R"(\\127.0.0.1\\ADMIN$\\System32)"sv,
+//|                                R"(\\127.0.0.1\ADMIN$/System32)"sv })
+//|     {
+//|         resolved = tr_sys_path_resolve(input, &error);
+//|         EXPECT_EQ(R"(\\127.0.0.1\ADMIN$\System32)"sv, resolved);
+//|         EXPECT_FALSE(error) << error;
+//|     }
+//| #endif
+// [no-equivalent: preprocessor directive]
+//| }
+});
+//|
+//| TEST_F(FileTest, pathBasename)
+//| {
+TEST_F!(FileTest, pathBasename, |this| {
+//|     auto const common_xname_tests = std::vector<XnameTestData>{
+//|         XnameTestData{ "/", "/" },
+//|         { "", "." },
+//| #ifdef _WIN32
+// [no-equivalent-block: out-of-scope platform]
+//|         { "\\", "/" },
+//|         /* Invalid paths */
+//|         { R"(\\\)", "" },
+//|         { "123:", "" },
+//|         /* Reserved characters */
+//|         { "<", "" },
+//|         { ">", "" },
+//|         { ":", "" },
+//|         { "\"", "" },
+//|         { "|", "" },
+//|         { "?", "" },
+//|         { "*", "" },
+//|         { "a\\<", "" },
+//|         { "a\\>", "" },
+//|         { "a\\:", "" },
+//|         { "a\\\"", "" },
+//|         { "a\\|", "" },
+//|         { "a\\?", "" },
+//|         { "a\\*", "" },
+//|         { R"(c:\a\b<c\d)", "" },
+//|         { R"(c:\a\b>c\d)", "" },
+//|         { R"(c:\a\b:c\d)", "" },
+//|         { R"(c:\a\b"c\d)", "" },
+//|         { R"(c:\a\b|c\d)", "" },
+//|         { R"(c:\a\b?c\d)", "" },
+//|         { R"(c:\a\b*c\d)", "" },
+//| #else
+// [no-equivalent: preprocessor directive]
+//|         { "////", "/" },
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|     };
+    let common_xname_tests: Vec<FileTest__XnameTestData> = vec![
+        FileTest__XnameTestData { input: sv!("/"), output: sv!("/") },
+        FileTest__XnameTestData { input: sv!(""), output: sv!(".") },
+        FileTest__XnameTestData { input: sv!("////"), output: sv!("/") },
+    ];
+//|
+//|     testPathXname(common_xname_tests.data(), common_xname_tests.size(), tr_sys_path_basename);
+    FileTest::testPathXname(common_xname_tests.as_ptr(), common_xname_tests.len(), tr_sys_path_basename);
+//|     // testPathXname(common_xname_tests.data(), common_xname_tests.size(), tr_sys_path_dirname);
+//|
+//|     auto const basename_tests = std::vector<XnameTestData>{
+//|         XnameTestData{ "a", "a" },
+//|         { "aa", "aa" },
+//|         { "/aa", "aa" },
+//|         { "/a/b/c", "c" },
+//|         { "/a/b/c/", "c" },
+//| #ifdef _WIN32
+// [no-equivalent-block: out-of-scope platform]
+//|         { R"(c:\a\b\c)", "c" },
+//|         { "c:", "/" },
+//|         { "c:/", "/" },
+//|         { "c:\\", "/" },
+//|         { "c:a/b", "b" },
+//|         { "c:a", "a" },
+//|         { R"(\\a\b\c)", "c" },
+//|         { "//a/b", "b" },
+//|         { "//1.2.3.4/b", "b" },
+//|         { "\\\\a", "a" },
+//|         { "\\\\1.2.3.4", "1.2.3.4" },
+//|         { "\\", "/" },
+//|         { "\\a", "a" },
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|     };
+    let basename_tests: Vec<FileTest__XnameTestData> = vec![
+        FileTest__XnameTestData { input: sv!("a"), output: sv!("a") },
+        FileTest__XnameTestData { input: sv!("aa"), output: sv!("aa") },
+        FileTest__XnameTestData { input: sv!("/aa"), output: sv!("aa") },
+        FileTest__XnameTestData { input: sv!("/a/b/c"), output: sv!("c") },
+        FileTest__XnameTestData { input: sv!("/a/b/c/"), output: sv!("c") },
+    ];
+//|
+//|     testPathXname(basename_tests.data(), basename_tests.size(), tr_sys_path_basename);
+    FileTest::testPathXname(basename_tests.as_ptr(), basename_tests.len(), tr_sys_path_basename);
+//| }
+});
+//|
+//| TEST_F(FileTest, pathDirname)
+//| {
+TEST_F!(FileTest, pathDirname, |this| {
+//| #ifdef _WIN32
+// [no-equivalent-block: out-of-scope platform]
+//|     static auto constexpr DirnameTests = std::array<std::pair<std::string_view, std::string_view>, 48>{ {
+//|         { R"(C:\a/b\c)"sv, R"(C:\a/b)"sv },
+//|         { R"(C:\a/b\c\)"sv, R"(C:\a/b)"sv },
+//|         { R"(C:\a/b)"sv, R"(C:\a)"sv },
+//|         { "C:/a"sv, "C:/"sv },
+//|         { "C:"sv, "C:"sv },
+//|         { "C:/"sv, "C:/"sv },
+//|         { "c:a/b"sv, "c:a"sv },
+//|         { "c:a"sv, "c:"sv },
+//|         { R"(\\a)"sv, R"(\)"sv },
+//|         { R"(\\1.2.3.4)"sv, R"(\)"sv },
+//|         { R"(\\)"sv, R"(\)"sv },
+//|         { R"(a/b\c)"sv, "a/b"sv },
+//|         // taken from Node.js unit tests
+//|         // https://github.com/nodejs/node/blob/e46c680bf2b211bbd52cf959ca17ee98c7f657f5/test/parallel/test-path-dirname.js
+//|         { R"(c:\)"sv, R"(c:\)"sv },
+//|         { R"(c:\foo)"sv, R"(c:\)"sv },
+//|         { R"(c:\foo\)"sv, R"(c:\)"sv },
+//|         { R"(c:\foo\bar)"sv, R"(c:\foo)"sv },
+//|         { R"(c:\foo\bar\)"sv, R"(c:\foo)"sv },
+//|         { R"(c:\foo\bar\baz)"sv, R"(c:\foo\bar)"sv },
+//|         { R"(c:\foo bar\baz)"sv, R"(c:\foo bar)"sv },
+//|         { R"(\)"sv, R"(\)"sv },
+//|         { R"(\foo)"sv, R"(\)"sv },
+//|         { R"(\foo\)"sv, R"(\)"sv },
+//|         { R"(\foo\bar)"sv, R"(\foo)"sv },
+//|         { R"(\foo\bar\)"sv, R"(\foo)"sv },
+//|         { R"(\foo\bar\baz)"sv, R"(\foo\bar)"sv },
+//|         { R"(\foo bar\baz)"sv, R"(\foo bar)"sv },
+//|         { "c:"sv, "c:"sv },
+//|         { "c:foo"sv, "c:"sv },
+//|         { R"(c:foo\)"sv, "c:"sv },
+//|         { R"(c:foo\bar)"sv, "c:foo"sv },
+//|         { R"(c:foo\bar\)"sv, "c:foo"sv },
+//|         { R"(c:foo\bar\baz)"sv, R"(c:foo\bar)"sv },
+//|         { R"(c:foo bar\baz)"sv, "c:foo bar"sv },
+//|         { "file:stream"sv, "."sv },
+//|         { R"(dir\file:stream)"sv, "dir"sv },
+//|         { R"(\\unc\share)"sv, R"(\\unc\share)"sv },
+//|         { R"(\\unc\share\foo)"sv, R"(\\unc\share\)"sv },
+//|         { R"(\\unc\share\foo\)"sv, R"(\\unc\share\)"sv },
+//|         { R"(\\unc\share\foo\bar)"sv, R"(\\unc\share\foo)"sv },
+//|         { R"(\\unc\share\foo\bar\)"sv, R"(\\unc\share\foo)"sv },
+//|         { R"(\\unc\share\foo\bar\baz)"sv, R"(\\unc\share\foo\bar)"sv },
+//|         { "/a/b/"sv, "/a"sv },
+//|         { "/a/b"sv, "/a"sv },
+//|         { "/a"sv, "/"sv },
+//|         { ""sv, "."sv },
+//|         { "/"sv, "/"sv },
+//|         { "////"sv, "/"sv },
+//|         { "foo"sv, "."sv },
+//|     } };
+//| #else
+// [no-equivalent: preprocessor directive]
+//|     static auto constexpr DirnameTests = std::array<std::pair<std::string_view, std::string_view>, 15>{ {
+//|         // taken from Node.js unit tests
+//|         // https://github.com/nodejs/node/blob/e46c680bf2b211bbd52cf959ca17ee98c7f657f5/test/parallel/test-path-dirname.js
+//|         { "/a/b/"sv, "/a"sv },
+//|         { "/a/b"sv, "/a"sv },
+//|         { "/a"sv, "/"sv },
+//|         { ""sv, "."sv },
+//|         { "/"sv, "/"sv },
+//|         { "////"sv, "/"sv },
+//|         { "//a"sv, "//"sv },
+//|         { "foo"sv, "."sv },
+//|         // taken from dirname(3) manpage
+//|         { "usr"sv, "."sv },
+//|         { "/usr/lib", "/usr"sv },
+//|         { "/usr/"sv, "/"sv },
+//|         { "/usr/"sv, "/"sv },
+//|         { "/"sv, "/"sv },
+//|         { "."sv, "."sv },
+//|         { ".."sv, "."sv },
+//|     } };
+    const DirnameTests: [(&[u8], &[u8]); 15] = [
+        (sv!("/a/b/"), sv!("/a")),
+        (sv!("/a/b"), sv!("/a")),
+        (sv!("/a"), sv!("/")),
+        (sv!(""), sv!(".")),
+        (sv!("/"), sv!("/")),
+        (sv!("////"), sv!("/")),
+        (sv!("//a"), sv!("//")),
+        (sv!("foo"), sv!(".")),
+        (sv!("usr"), sv!(".")),
+        (sv!("/usr/lib"), sv!("/usr")),
+        (sv!("/usr/"), sv!("/")),
+        (sv!("/usr/"), sv!("/")),
+        (sv!("/"), sv!("/")),
+        (sv!("."), sv!(".")),
+        (sv!(".."), sv!(".")),
+    ];
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//|     for (auto const& [input, expected] : DirnameTests)
+//|     {
+    for &(input, expected) in DirnameTests.iter() {
+//|         EXPECT_EQ(expected, tr_sys_path_dirname(input))
+//|             << "input[" << input << "] expected [" << expected << "] actual [" << tr_sys_path_dirname(input) << "]\n";
+        EXPECT_EQ!(expected, tr_sys_path_dirname(input); "input[", shim::B(input), "] expected [", shim::B(expected), "] actual [", shim::B(tr_sys_path_dirname(input)), "]\n");
+//|
+//|         auto path = tr_pathbuf{ input };
+        let mut path = tr_pathbuf::new__2((input,));
+//|         path.popdir();
+        path.popdir();
+//|         EXPECT_EQ(expected, path) << "input[" << input << "] expected [" << expected << "] actual [" << path << "]\n";
+        EXPECT_EQ!(expected, path.sv(); "input[", shim::B(input), "] expected [", shim::B(expected), "] actual [", shim::B(path.sv()), "]\n");
+//|     }
+    }
+//|
+//|     /* TODO: is_same(dirname(x) + '/' + basename(x), x) */
+//| }
+});
+//|
+//| TEST_F(FileTest, pathRename)
+//| {
+TEST_F!(FileTest, pathRename, |this| {
+//|     auto const test_dir = createTestDir(currentTestName());
+    let test_dir = this.createTestDir(&SandboxedTest::currentTestName());
+//|
+//|     auto const path1 = tr_pathbuf{ test_dir, "/a"sv };
+    let path1 = tr_pathbuf::new__2((&test_dir, sv!("/a")));
+//|     auto const path2 = tr_pathbuf{ test_dir, "/b"sv };
+    let path2 = tr_pathbuf::new__2((&test_dir, sv!("/b")));
+//|     auto path3 = tr_pathbuf{ path2, "/c"sv };
+    let mut path3 = tr_pathbuf::new__2((&path2, sv!("/c")));
+//|
+//|     createFileWithContents(path1, "test");
+    SandboxedTest::createFileWithContents__3(path1.sv(), c"test".as_ptr() as *const c_void);
+//|
+//|     /* Preconditions */
+//|     EXPECT_TRUE(tr_sys_path_exists(path1));
+    EXPECT_TRUE!(tr_sys_path_exists__2(&path1, None));
+//|     EXPECT_FALSE(tr_sys_path_exists(path2));
+    EXPECT_FALSE!(tr_sys_path_exists__2(&path2, None));
+//|
+//|     /* Forward rename works */
+//|     auto error = tr_error{};
+    let mut error = tr_error::new();
+//|     EXPECT_TRUE(tr_sys_path_rename(path1, path2, &error));
+    EXPECT_TRUE!(tr_sys_path_rename__2(&path1, &path2, Some(&mut error)));
+//|     EXPECT_FALSE(tr_sys_path_exists(path1));
+    EXPECT_FALSE!(tr_sys_path_exists__2(&path1, None));
+//|     EXPECT_TRUE(tr_sys_path_exists(path2));
+    EXPECT_TRUE!(tr_sys_path_exists__2(&path2, None));
+//|     EXPECT_FALSE(error) << error;
+    EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|     /* Backward rename works */
+//|     EXPECT_TRUE(tr_sys_path_rename(path2, path1, &error));
+    EXPECT_TRUE!(tr_sys_path_rename__2(&path2, &path1, Some(&mut error)));
+//|     EXPECT_TRUE(tr_sys_path_exists(path1));
+    EXPECT_TRUE!(tr_sys_path_exists__2(&path1, None));
+//|     EXPECT_FALSE(tr_sys_path_exists(path2));
+    EXPECT_FALSE!(tr_sys_path_exists__2(&path2, None));
+//|     EXPECT_FALSE(error) << error;
+    EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|     /* Another backward rename [of non-existent file] does not work */
+//|     EXPECT_FALSE(tr_sys_path_rename(path2, path1, &error));
+    EXPECT_FALSE!(tr_sys_path_rename__2(&path2, &path1, Some(&mut error)));
+//|     EXPECT_TRUE(error);
+    EXPECT_TRUE!(error.operator_bool());
+//|     error = {};
+    error = tr_error::new();
+//|
+//|     /* Rename to file which couldn't be created does not work */
+//|     EXPECT_FALSE(tr_sys_path_rename(path1, path3, &error));
+    EXPECT_FALSE!(tr_sys_path_rename__2(&path1, &path3, Some(&mut error)));
+//|     EXPECT_TRUE(error);
+    EXPECT_TRUE!(error.operator_bool());
+//|     error = {};
+    error = tr_error::new();
+//|
+//|     /* Rename of non-existent file does not work */
+//|     EXPECT_FALSE(tr_sys_path_rename(path3, path2, &error));
+    EXPECT_FALSE!(tr_sys_path_rename__2(&path3, &path2, Some(&mut error)));
+//|     EXPECT_TRUE(error);
+    EXPECT_TRUE!(error.operator_bool());
+//|     error = {};
+    error = tr_error::new();
+//|
+//|     createFileWithContents(path2, "test");
+    SandboxedTest::createFileWithContents__3(path2.sv(), c"test".as_ptr() as *const c_void);
+//|
+//|     /* Renaming file does overwrite existing file */
+//|     EXPECT_TRUE(tr_sys_path_rename(path2, path1, &error));
+    EXPECT_TRUE!(tr_sys_path_rename__2(&path2, &path1, Some(&mut error)));
+//|     EXPECT_FALSE(error) << error;
+    EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|     tr_sys_dir_create(path2, 0, 0777);
+    tr_sys_dir_create__2(&path2, 0, 0o777, None);
+//|
+//|     /* Renaming file does not overwrite existing directory, and vice versa */
+//|     EXPECT_FALSE(tr_sys_path_rename(path1, path2, &error));
+    EXPECT_FALSE!(tr_sys_path_rename__2(&path1, &path2, Some(&mut error)));
+//|     EXPECT_TRUE(error);
+    EXPECT_TRUE!(error.operator_bool());
+//|     error = {};
+    error = tr_error::new();
+//|     EXPECT_FALSE(tr_sys_path_rename(path2, path1, &error));
+    EXPECT_FALSE!(tr_sys_path_rename__2(&path2, &path1, Some(&mut error)));
+//|     EXPECT_TRUE(error);
+    EXPECT_TRUE!(error.operator_bool());
+//|     error = {};
+    error = tr_error::new();
+//|
+//|     tr_sys_path_remove(path2);
+    tr_sys_path_remove__2(&path2, None);
+//|
+//|     path3.assign(test_dir, "/c"sv);
+    path3.assign((&test_dir, sv!("/c")));
+//|
+//|     if (createSymlink(path2, path1, false))
+//|     {
+    if FileTest::createSymlink(path2.operator_auto() as *const c_char, path1.operator_auto() as *const c_char, false) {
+//|         /* Preconditions */
+//|         EXPECT_TRUE(tr_sys_path_exists(path2));
+        EXPECT_TRUE!(tr_sys_path_exists__2(&path2, None));
+//|         EXPECT_FALSE(tr_sys_path_exists(path3));
+        EXPECT_FALSE!(tr_sys_path_exists__2(&path3, None));
+//|         EXPECT_TRUE(tr_sys_path_is_same(path1, path2));
+        EXPECT_TRUE!(tr_sys_path_is_same__2(&path1, &path2, None));
+//|
+//|         /* Rename of symlink works, files stay the same */
+//|         EXPECT_TRUE(tr_sys_path_rename(path2, path3, &error));
+        EXPECT_TRUE!(tr_sys_path_rename__2(&path2, &path3, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|         EXPECT_FALSE(tr_sys_path_exists(path2));
+        EXPECT_FALSE!(tr_sys_path_exists__2(&path2, None));
+//|         EXPECT_TRUE(tr_sys_path_exists(path3));
+        EXPECT_TRUE!(tr_sys_path_exists__2(&path3, None));
+//|         EXPECT_TRUE(tr_sys_path_is_same(path1, path3));
+        EXPECT_TRUE!(tr_sys_path_is_same__2(&path1, &path3, None));
+//|
+//|         tr_sys_path_remove(path3);
+        tr_sys_path_remove__2(&path3, None);
+//|     }
+    }
+//|     else
+//|     {
+    else {
+//|         fmt::print(stderr, "WARNING: [{:s}] unable to run symlink tests\n", __FUNCTION__);
+        // [gap: __FUNCTION__ is the gtest method name TestBody; written as that literal]
+        beprint!("WARNING: [{}] unable to run symlink tests\n", "TestBody");
+//|     }
+    }
+//|
+//|     if (createHardlink(path2, path1))
+//|     {
+    if FileTest::createHardlink(path2.operator_auto() as *const c_char, path1.operator_auto() as *const c_char) {
+//|         /* Preconditions */
+//|         EXPECT_TRUE(tr_sys_path_exists(path2));
+        EXPECT_TRUE!(tr_sys_path_exists__2(&path2, None));
+//|         EXPECT_FALSE(tr_sys_path_exists(path3));
+        EXPECT_FALSE!(tr_sys_path_exists__2(&path3, None));
+//|         EXPECT_TRUE(tr_sys_path_is_same(path1, path2));
+        EXPECT_TRUE!(tr_sys_path_is_same__2(&path1, &path2, None));
+//|
+//|         /* Rename of hardlink works, files stay the same */
+//|         EXPECT_TRUE(tr_sys_path_rename(path2, path3, &error));
+        EXPECT_TRUE!(tr_sys_path_rename__2(&path2, &path3, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|         EXPECT_FALSE(tr_sys_path_exists(path2));
+        EXPECT_FALSE!(tr_sys_path_exists__2(&path2, None));
+//|         EXPECT_TRUE(tr_sys_path_exists(path3));
+        EXPECT_TRUE!(tr_sys_path_exists__2(&path3, None));
+//|         EXPECT_TRUE(tr_sys_path_is_same(path1, path3));
+        EXPECT_TRUE!(tr_sys_path_is_same__2(&path1, &path3, None));
+//|
+//|         tr_sys_path_remove(path3);
+        tr_sys_path_remove__2(&path3, None);
+//|     }
+    }
+//|     else
+//|     {
+    else {
+//|         fmt::print(stderr, "WARNING: [{:s}] unable to run hardlink tests\n", __FUNCTION__);
+        // [gap: __FUNCTION__ is the gtest method name TestBody; written as that literal]
+        beprint!("WARNING: [{}] unable to run hardlink tests\n", "TestBody");
+//|     }
+    }
+//|
+//|     tr_sys_path_remove(path1);
+    tr_sys_path_remove__2(&path1, None);
+//| }
+});
+//|
+//| TEST_F(FileTest, pathRemove)
+//| {
+TEST_F!(FileTest, pathRemove, |this| {
+//|     auto const test_dir = createTestDir(currentTestName());
+    let test_dir = this.createTestDir(&SandboxedTest::currentTestName());
+//|
+//|     auto const path1 = tr_pathbuf{ test_dir, "/a"sv };
+    let path1 = tr_pathbuf::new__2((&test_dir, sv!("/a")));
+//|     auto const path2 = tr_pathbuf{ test_dir, "/b"sv };
+    let path2 = tr_pathbuf::new__2((&test_dir, sv!("/b")));
+//|     auto const path3 = tr_pathbuf{ path2, "/c"sv };
+    let path3 = tr_pathbuf::new__2((&path2, sv!("/c")));
+//|
+//|     /* Can't remove non-existent file/directory */
+//|     EXPECT_FALSE(tr_sys_path_exists(path1));
+    EXPECT_FALSE!(tr_sys_path_exists__2(&path1, None));
+//|     auto error = tr_error{};
+    let mut error = tr_error::new();
+//|     EXPECT_FALSE(tr_sys_path_remove(path1, &error));
+    EXPECT_FALSE!(tr_sys_path_remove__2(&path1, Some(&mut error)));
+//|     EXPECT_TRUE(error);
+    EXPECT_TRUE!(error.operator_bool());
+//|     EXPECT_FALSE(tr_sys_path_exists(path1));
+    EXPECT_FALSE!(tr_sys_path_exists__2(&path1, None));
+//|     error = {};
+    error = tr_error::new();
+//|
+//|     /* Removing file works */
+//|     createFileWithContents(path1, "test");
+    SandboxedTest::createFileWithContents__3(path1.sv(), c"test".as_ptr() as *const c_void);
+//|     EXPECT_TRUE(tr_sys_path_exists(path1));
+    EXPECT_TRUE!(tr_sys_path_exists__2(&path1, None));
+//|     EXPECT_TRUE(tr_sys_path_remove(path1, &error));
+    EXPECT_TRUE!(tr_sys_path_remove__2(&path1, Some(&mut error)));
+//|     EXPECT_FALSE(error) << error;
+    EXPECT_FALSE!(error.operator_bool(); error);
+//|     EXPECT_FALSE(tr_sys_path_exists(path1));
+    EXPECT_FALSE!(tr_sys_path_exists__2(&path1, None));
+//|
+//|     /* Removing empty directory works */
+//|     tr_sys_dir_create(path1, 0, 0777);
+    tr_sys_dir_create__2(&path1, 0, 0o777, None);
+//|     EXPECT_TRUE(tr_sys_path_exists(path1));
+    EXPECT_TRUE!(tr_sys_path_exists__2(&path1, None));
+//|     EXPECT_TRUE(tr_sys_path_remove(path1, &error));
+    EXPECT_TRUE!(tr_sys_path_remove__2(&path1, Some(&mut error)));
+//|     EXPECT_FALSE(error) << error;
+    EXPECT_FALSE!(error.operator_bool(); error);
+//|     EXPECT_FALSE(tr_sys_path_exists(path1));
+    EXPECT_FALSE!(tr_sys_path_exists__2(&path1, None));
+//|
+//|     /* Removing non-empty directory fails */
+//|     tr_sys_dir_create(path2, 0, 0777);
+    tr_sys_dir_create__2(&path2, 0, 0o777, None);
+//|     createFileWithContents(path3, "test");
+    SandboxedTest::createFileWithContents__3(path3.sv(), c"test".as_ptr() as *const c_void);
+//|     EXPECT_TRUE(tr_sys_path_exists(path2));
+    EXPECT_TRUE!(tr_sys_path_exists__2(&path2, None));
+//|     EXPECT_TRUE(tr_sys_path_exists(path3));
+    EXPECT_TRUE!(tr_sys_path_exists__2(&path3, None));
+//|     EXPECT_FALSE(tr_sys_path_remove(path2, &error));
+    EXPECT_FALSE!(tr_sys_path_remove__2(&path2, Some(&mut error)));
+//|     EXPECT_TRUE(error);
+    EXPECT_TRUE!(error.operator_bool());
+//|     EXPECT_TRUE(tr_sys_path_exists(path2));
+    EXPECT_TRUE!(tr_sys_path_exists__2(&path2, None));
+//|     EXPECT_TRUE(tr_sys_path_exists(path3));
+    EXPECT_TRUE!(tr_sys_path_exists__2(&path3, None));
+//|     error = {};
+    error = tr_error::new();
+//|
+//|     tr_sys_path_remove(path3);
+    tr_sys_path_remove__2(&path3, None);
+//|     tr_sys_path_remove(path2);
+    tr_sys_path_remove__2(&path2, None);
+//| }
+});
+//|
+//| TEST_F(FileTest, pathNativeSeparators)
+//| {
+TEST_F!(FileTest, pathNativeSeparators, |this| {
+//|     EXPECT_EQ(nullptr, tr_sys_path_native_separators(nullptr));
+    EXPECT_EQ!(std::ptr::null_mut(), tr_sys_path_native_separators(std::ptr::null_mut()));
+//|
+//|     static auto constexpr Tests = std::array<std::pair<std::string_view, std::string_view>, 5>{ {
+//|         { "", "" },
+//|         { "a", TR_IF_WIN32("a", "a") },
+//|         { "/", TR_IF_WIN32("\\", "/") },
+//|         { "/a/b/c", TR_IF_WIN32("\\a\\b\\c", "/a/b/c") },
+//|         { "C:\\a/b\\c", TR_IF_WIN32("C:\\a\\b\\c", "C:\\a/b\\c") },
+//|     } };
+    const Tests: [(&[u8], &[u8]); 5] = [
+        (sv!(""), sv!("")),
+        (sv!("a"), TR_IF_WIN32!(sv!("a"), sv!("a"))),
+        (sv!("/"), TR_IF_WIN32!(sv!("\\"), sv!("/"))),
+        (sv!("/a/b/c"), TR_IF_WIN32!(sv!("\\a\\b\\c"), sv!("/a/b/c"))),
+        (sv!("C:\\a/b\\c"), TR_IF_WIN32!(sv!("C:\\a\\b\\c"), sv!("C:\\a/b\\c"))),
+    ];
+//|
+//|     for (auto const& [input, expected] : Tests)
+//|     {
+    for &(input, expected) in Tests.iter() {
+//|         auto buf = tr_pathbuf{ input };
+        let mut buf = tr_pathbuf::new__2((input,));
+//|         EXPECT_EQ(expected, tr_sys_path_native_separators(std::data(buf)));
+        // SAFETY: buf is a NUL-terminated path buffer, and tr_sys_path_native_separators returns its argument.
+        EXPECT_EQ!(expected, unsafe { shim::cstr_to_sv(tr_sys_path_native_separators(buf.data() as *mut c_char) as *const c_char) });
+//|     }
+    }
+//| }
+});
+//|
