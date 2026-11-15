@@ -111,10 +111,13 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | RF4f-3 | fix D-098 (1)-(4) | haiku/low | done 98bef06: CI PASSED, 544/0/9, 367/367 (130k) | RF4f-3-applied.md |
 | VR4f-2 | re-verify RF4f-3 + final evidence | haiku/low | done 662d760: torrent/session/announcer stubs sign-off; peer_mgr locator-only reject; CI PASSED 544/0/9, 367/367/0/0, unsafe 2213/2203/0, stubs 323 (126k) | VR4f-2.md |
 | RF4f-4 | DEV locators 200/502/503/603 | haiku/low | done 24ee852 (COORD checked) | |
-| T4g-1 | announcer_common.rs whole + part announcer.h.01 | haiku/low | in flight | |
-| T4g-2 | part announcer.cc.01 (cc:1-363) | haiku/low | in flight | |
-| T4g-7 | part announcer_udp.cc.01 (udp:1-361) | haiku/low | in flight | |
-| T4g-3..6, 8, 9 | per D-100 | haiku/low | queued | brief docs/phase2/w4-notes/T4g-common.md |
+| T4g-1 | announcer_common.rs whole + part announcer.h.01 | haiku/low | done 907ef6a: 1 gap; BF: TR_ANN_* u8, AddBytes i32 (peer_mgr callers), dns_lookup body in udp cc.03 (236k) | |
+| T4g-7 | part announcer_udp.cc.01 (udp:1-361) | haiku/low | done eea5f83: 0 gaps, DEV udp.001; BF: StackBuffer Clone, response Default/Clone, compare_failed (269k) | |
+| T4g-2 | part announcer.cc.01 (cc:1-363) | haiku/low | done 15e8f69: 1 gap, DEV 050-053 (313k) | |
+| T4g-3 | part announcer.cc.02 (cc:364-775) | haiku/low | in flight | |
+| T4g-8 | part announcer_udp.cc.02 (udp:362-673) | haiku/low | in flight | |
+| T4g-4 | part announcer.cc.03 (cc:776-1170) | haiku/low | in flight | |
+| T4g-5, 6, 9 | per D-100 | haiku/low | queued | brief docs/phase2/w4-notes/T4g-common.md |
 
 ## Status for the successor COORD
 COORD2 handover: 4a-4e closed; read D-073..D-094 first. Counts at 4e end: CI PASSED, cargo test 511/0/9, pass-compare 334/334/0/0 (+7 extra), unsafe 1923/SAFETY 1919/MISSING 0, stubs 5 files/311 items. Evidence logs: ci-logs/*-p2w4-4e-final*. Nothing in flight except the hung container (see blocker); tree clean. Resume at **4f**. COORD3 (2026-11-14): 4f plan D-095, batch 1 T4f-1/2/3 started.
