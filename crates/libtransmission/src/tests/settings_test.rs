@@ -876,7 +876,7 @@ TEST_F!(SettingsTest, canSavePreferredTransport, |this| {
 //|         auto const& expected = ExpectedValue[i];
         let expected = ExpectedValue[i];
 //|         auto const& actual = (*l)[i];
-        let actual = &mut l[i];
+        let actual = &mut l[i]; // [deviation: test] upstream binds auto const&; &mut because value_if needs a mutable variant access (E0596 otherwise)
 //|         ASSERT_TRUE(actual.index() == tr_variant::StringIndex || actual.index() == tr_variant::StringViewIndex);
         ASSERT_TRUE!(actual.index() == tr_variant::StringIndex.0 as usize || actual.index() == tr_variant::StringViewIndex.0 as usize);
 //|         EXPECT_EQ(expected, actual.value_if<std::string_view>());
