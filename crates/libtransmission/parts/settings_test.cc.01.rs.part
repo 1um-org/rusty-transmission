@@ -1,0 +1,562 @@
+use crate::*;
+//@ upstream: tests/libtransmission/settings-test.cc
+//| // This file Copyright (C) 2022 Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #include <cstddef> // size_t
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <cstdint> // int64_t
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <memory>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string_view>
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #include <small/vector.hpp>
+// [no-equivalent: #include of third-party header]
+//|
+//| #include <libtransmission/transmission.h>
+use crate::transmission::*;
+//|
+//| #include <libtransmission/log.h>
+use crate::log::*;
+//| #include <libtransmission/net.h>
+use crate::net::*;
+//| #include <libtransmission/open-files.h>
+use crate::open_files::*;
+//| #include <libtransmission/peer-io.h>
+use crate::peer_io::*;
+//| #include <libtransmission/quark.h>
+use crate::quark::*;
+//| #include <libtransmission/session.h>
+use crate::session::*;
+//| #include <libtransmission/variant.h>
+use crate::variant::*;
+//|
+//| #include "test-fixtures.h"
+use super::test_fixtures::*;
+use crate::shim::gtest::*;
+//|
+//| using SettingsTest = ::libtransmission::test::TransmissionTest;
+pub type SettingsTest = TransmissionTest;
+//| using namespace std::literals;
+// [no-equivalent: using-directive]
+//|
+//| TEST_F(SettingsTest, canInstantiate)
+//| {
+TEST_F!(SettingsTest, canInstantiate, |this| {
+//|     auto settings = tr_session::Settings{};
+    let mut settings = tr_session__Settings::new();
+//|
+//|     auto map = settings.save();
+    let mut map = settings.save();
+//|     EXPECT_FALSE(std::empty(map));
+    EXPECT_FALSE!(map.empty());
+//| }
+});
+//|
+//| TEST_F(SettingsTest, canLoadBools)
+//| {
+TEST_F!(SettingsTest, canLoadBools, |this| {
+//|     static auto constexpr Key = TR_KEY_seed_queue_enabled;
+    const Key: tr_quark = TR_KEY_seed_queue_enabled;
+//|
+//|     auto settings = tr_session::Settings{};
+    let mut settings = tr_session__Settings::new();
+//|     auto const expected_value = !settings.seed_queue_enabled;
+    let expected_value = !settings.seed_queue_enabled;
+//|
+//|     auto map = tr_variant::Map{ 1U };
+    let mut map = tr_variant__Map::new__2(1usize);
+//|     map.try_emplace(Key, expected_value);
+    map.try_emplace(Key, expected_value);
+//|     settings.load(tr_variant{ std::move(map) });
+    settings.load(&tr_variant::new__2(map));
+//|
+//|     EXPECT_EQ(expected_value, settings.seed_queue_enabled);
+    EXPECT_EQ!(expected_value, settings.seed_queue_enabled);
+//| }
+});
+//|
+//| TEST_F(SettingsTest, canSaveBools)
+//| {
+TEST_F!(SettingsTest, canSaveBools, |this| {
+//|     static auto constexpr Key = TR_KEY_seed_queue_enabled;
+    const Key: tr_quark = TR_KEY_seed_queue_enabled;
+//|
+//|     auto settings = tr_session::Settings{};
+    let mut settings = tr_session__Settings::new();
+//|     auto const expected_value = !settings.seed_queue_enabled;
+    let expected_value = !settings.seed_queue_enabled;
+//|     settings.seed_queue_enabled = expected_value;
+    settings.seed_queue_enabled = expected_value;
+//|
+//|     auto const map = settings.save();
+    let map = settings.save();
+//|     auto const val = map.value_if<bool>(Key);
+    let val = map.value_if::<bool>(Key);
+//|     ASSERT_TRUE(val);
+    ASSERT_TRUE!(val.is_some());
+//|     EXPECT_EQ(expected_value, *val);
+    EXPECT_EQ!(expected_value, val.unwrap());
+//| }
+});
+//|
+//| TEST_F(SettingsTest, canLoadDoubles)
+//| {
+TEST_F!(SettingsTest, canLoadDoubles, |this| {
+//|     static auto constexpr Key = TR_KEY_ratio_limit;
+    const Key: tr_quark = TR_KEY_ratio_limit;
+//|
+//|     auto settings = tr_session::Settings{};
+    let mut settings = tr_session__Settings::new();
+//|     auto const expected_value = settings.ratio_limit + 1.0;
+    let expected_value = settings.ratio_limit + 1.0;
+//|
+//|     auto map = tr_variant::Map{ 1U };
+    let mut map = tr_variant__Map::new__2(1usize);
+//|     map.try_emplace(Key, expected_value);
+    map.try_emplace(Key, expected_value);
+//|     settings.load(tr_variant{ std::move(map) });
+    settings.load(&tr_variant::new__2(map));
+//|     EXPECT_NEAR(expected_value, settings.ratio_limit, 0.001);
+    EXPECT_NEAR!(expected_value, settings.ratio_limit, 0.001);
+//| }
+});
+//|
+//| TEST_F(SettingsTest, canSaveDoubles)
+//| {
+TEST_F!(SettingsTest, canSaveDoubles, |this| {
+//|     static auto constexpr Key = TR_KEY_seed_queue_enabled;
+    const Key: tr_quark = TR_KEY_seed_queue_enabled;
+//|
+//|     auto settings = tr_session::Settings{};
+    let mut settings = tr_session__Settings::new();
+//|     auto const default_value = settings.seed_queue_enabled;
+    let default_value = settings.seed_queue_enabled;
+//|     auto const expected_value = !default_value;
+    let expected_value = !default_value;
+//|     settings.seed_queue_enabled = expected_value;
+    settings.seed_queue_enabled = expected_value;
+//|
+//|     auto const map = settings.save();
+    let map = settings.save();
+//|     auto const val = map.value_if<bool>(Key);
+    let val = map.value_if::<bool>(Key);
+//|     ASSERT_TRUE(val);
+    ASSERT_TRUE!(val.is_some());
+//|     EXPECT_EQ(expected_value, *val);
+    EXPECT_EQ!(expected_value, val.unwrap());
+//| }
+});
+//|
+//| TEST_F(SettingsTest, canLoadEncryptionMode)
+//| {
+TEST_F!(SettingsTest, canLoadEncryptionMode, |this| {
+//|     static auto constexpr Key = TR_KEY_encryption;
+    const Key: tr_quark = TR_KEY_encryption;
+//|     static auto constexpr ExpectedValue = TR_ENCRYPTION_REQUIRED;
+    const ExpectedValue: tr_encryption_mode = TR_ENCRYPTION_REQUIRED;
+//|
+//|     auto settings = std::make_unique<tr_session::Settings>();
+    let mut settings = Box::new(tr_session__Settings::new());
+//|     ASSERT_NE(ExpectedValue, settings->encryption_mode);
+    ASSERT_NE!(ExpectedValue, settings.encryption_mode);
+//|
+//|     auto map = tr_variant::Map{ 1U };
+    let mut map = tr_variant__Map::new__2(1usize);
+//|     map.try_emplace(Key, ExpectedValue);
+    map.try_emplace(Key, ExpectedValue);
+//|     settings->load(tr_variant{ std::move(map) });
+    settings.load(&tr_variant::new__2(map));
+//|     EXPECT_EQ(ExpectedValue, settings->encryption_mode);
+    EXPECT_EQ!(ExpectedValue, settings.encryption_mode);
+//|
+//|     settings = std::make_unique<tr_session::Settings>();
+    settings = Box::new(tr_session__Settings::new());
+//|     map = tr_variant::Map{ 1U };
+    map = tr_variant__Map::new__2(1usize);
+//|     map.try_emplace(Key, "required"sv);
+    map.try_emplace(Key, "required".as_bytes());
+//|     settings->load(tr_variant{ std::move(map) });
+    settings.load(&tr_variant::new__2(map));
+//|     EXPECT_EQ(ExpectedValue, settings->encryption_mode);
+    EXPECT_EQ!(ExpectedValue, settings.encryption_mode);
+//| }
+});
+//|
+//| TEST_F(SettingsTest, canSaveEncryptionMode)
+//| {
+TEST_F!(SettingsTest, canSaveEncryptionMode, |this| {
+//|     static auto constexpr Key = TR_KEY_encryption;
+    const Key: tr_quark = TR_KEY_encryption;
+//|     static auto constexpr SourceValue = TR_ENCRYPTION_REQUIRED;
+    const SourceValue: tr_encryption_mode = TR_ENCRYPTION_REQUIRED;
+//|     static auto constexpr ExpectedValue = "required"sv;
+    const ExpectedValue: &[u8] = b"required";
+//|
+//|     auto settings = tr_session::Settings{};
+    let mut settings = tr_session__Settings::new();
+//|     EXPECT_NE(SourceValue, settings.seed_queue_enabled);
+    EXPECT_NE!(SourceValue.0 as i64, settings.seed_queue_enabled as i64); // [deviation: test] C++ compares the enum with a bool (int promotion)
+//|     settings.encryption_mode = SourceValue;
+    settings.encryption_mode = SourceValue;
+//|
+//|     auto const map = settings.save();
+    let map = settings.save();
+//|     auto const val = map.value_if<std::string_view>(Key);
+    let val = map.value_if::<&[u8]>(Key);
+//|     ASSERT_TRUE(val);
+    ASSERT_TRUE!(val.is_some());
+//|     EXPECT_EQ(ExpectedValue, *val);
+    EXPECT_EQ!(ExpectedValue, val.unwrap());
+//| }
+});
+//|
+//| TEST_F(SettingsTest, canLoadLogLevel)
+//| {
+TEST_F!(SettingsTest, canLoadLogLevel, |this| {
+//|     static auto constexpr Key = TR_KEY_message_level;
+    const Key: tr_quark = TR_KEY_message_level;
+//|
+//|     auto settings = std::make_unique<tr_session::Settings>();
+    let mut settings = Box::new(tr_session__Settings::new());
+//|     auto const default_value = settings->log_level;
+    let default_value = settings.log_level;
+//|     auto constexpr ExpectedValue = TR_LOG_DEBUG;
+    const ExpectedValue: tr_log_level = TR_LOG_DEBUG;
+//|     ASSERT_NE(ExpectedValue, default_value);
+    ASSERT_NE!(ExpectedValue, default_value);
+//|
+//|     auto map = tr_variant::Map{ 1U };
+    let mut map = tr_variant__Map::new__2(1usize);
+//|     map.try_emplace(Key, ExpectedValue);
+    map.try_emplace(Key, ExpectedValue.0 as i64); // [deviation: test] C++ converts the unscoped enum to int64_t implicitly
+//|     settings->load(tr_variant{ std::move(map) });
+    settings.load(&tr_variant::new__2(map));
+//|     EXPECT_EQ(ExpectedValue, settings->log_level);
+    EXPECT_EQ!(ExpectedValue, settings.log_level);
+//|
+//|     settings = std::make_unique<tr_session::Settings>();
+    settings = Box::new(tr_session__Settings::new());
+//|     map = tr_variant::Map{ 1U };
+    map = tr_variant__Map::new__2(1usize);
+//|     map.try_emplace(Key, "debug"sv);
+    map.try_emplace(Key, "debug".as_bytes());
+//|     settings->load(tr_variant{ std::move(map) });
+    settings.load(&tr_variant::new__2(map));
+//|     EXPECT_EQ(ExpectedValue, settings->log_level);
+    EXPECT_EQ!(ExpectedValue, settings.log_level);
+//| }
+});
+//|
+//| TEST_F(SettingsTest, canSaveLogLevel)
+//| {
+TEST_F!(SettingsTest, canSaveLogLevel, |this| {
+//|     static auto constexpr Key = TR_KEY_message_level;
+    const Key: tr_quark = TR_KEY_message_level;
+//|
+//|     auto settings = tr_session::Settings{};
+    let mut settings = tr_session__Settings::new();
+//|     auto const default_value = settings.log_level;
+    let default_value = settings.log_level;
+//|     auto constexpr ExpectedValue = TR_LOG_DEBUG;
+    const ExpectedValue: tr_log_level = TR_LOG_DEBUG;
+//|     ASSERT_NE(ExpectedValue, default_value);
+    ASSERT_NE!(ExpectedValue, default_value);
+//|
+//|     settings.log_level = ExpectedValue;
+    settings.log_level = ExpectedValue;
+//|     auto const map = settings.save();
+    let map = settings.save();
+//|     auto const val = map.value_if<int64_t>(Key);
+    let val = map.value_if::<i64>(Key);
+//|     ASSERT_TRUE(val);
+    ASSERT_TRUE!(val.is_some());
+//|     EXPECT_EQ(ExpectedValue, *val);
+    EXPECT_EQ!(ExpectedValue.0 as i64, val.unwrap()); // [deviation: test] C++ compares the unscoped enum with int64_t
+//| }
+});
+//|
+//| TEST_F(SettingsTest, canLoadMode)
+//| {
+TEST_F!(SettingsTest, canLoadMode, |this| {
+//|     static auto constexpr Key = TR_KEY_umask;
+    const Key: tr_quark = TR_KEY_umask;
+//|
+//|     auto settings = std::make_unique<tr_session::Settings>();
+    let mut settings = Box::new(tr_session__Settings::new());
+//|     auto const default_value = settings->umask;
+    let default_value = settings.umask;
+//|     auto constexpr ExpectedValue = tr_mode_t{ 0777 };
+    const ExpectedValue: tr_mode_t = 0o777;
+//|     ASSERT_NE(ExpectedValue, default_value);
+    ASSERT_NE!(ExpectedValue, default_value);
+//|
+//|     auto map = tr_variant::Map{ 1U };
+    let mut map = tr_variant__Map::new__2(1usize);
+//|     map.try_emplace(Key, ExpectedValue);
+    map.try_emplace(Key, ExpectedValue);
+//|     settings->load(tr_variant{ std::move(map) });
+    settings.load(&tr_variant::new__2(map));
+//|     EXPECT_EQ(ExpectedValue, settings->umask);
+    EXPECT_EQ!(ExpectedValue, settings.umask);
+//|
+//|     settings = std::make_unique<tr_session::Settings>();
+    settings = Box::new(tr_session__Settings::new());
+//|     map = tr_variant::Map{ 1U };
+    map = tr_variant__Map::new__2(1usize);
+//|     map.try_emplace(Key, "0777"sv);
+    map.try_emplace(Key, "0777".as_bytes());
+//|     settings->load(tr_variant{ std::move(map) });
+    settings.load(&tr_variant::new__2(map));
+//|     EXPECT_EQ(ExpectedValue, settings->umask);
+    EXPECT_EQ!(ExpectedValue, settings.umask);
+//| }
+});
+//|
+//| TEST_F(SettingsTest, canSaveMode)
+//| {
+TEST_F!(SettingsTest, canSaveMode, |this| {
+//|     static auto constexpr Key = TR_KEY_umask;
+    const Key: tr_quark = TR_KEY_umask;
+//|
+//|     auto settings = tr_session::Settings{};
+    let mut settings = tr_session__Settings::new();
+//|     auto const default_value = settings.log_level;
+    let default_value = settings.log_level;
+//|     auto constexpr ExpectedValue = tr_mode_t{ 0777 };
+    const ExpectedValue: tr_mode_t = 0o777;
+//|     ASSERT_NE(ExpectedValue, default_value);
+    ASSERT_NE!(ExpectedValue as i64, default_value.0 as i64); // [deviation: test] C++ compares tr_mode_t with the unscoped tr_log_level (int promotion)
+//|
+//|     settings.umask = ExpectedValue;
+    settings.umask = ExpectedValue;
+//|     auto const map = settings.save();
+    let map = settings.save();
+//|     auto const val = map.value_if<std::string_view>(Key);
+    let val = map.value_if::<&[u8]>(Key);
+//|     ASSERT_TRUE(val);
+    ASSERT_TRUE!(val.is_some());
+//|     EXPECT_EQ("0777"sv, *val);
+    EXPECT_EQ!("0777".as_bytes(), val.unwrap());
+//| }
+});
+//|
+//| TEST_F(SettingsTest, canLoadPort)
+//| {
+TEST_F!(SettingsTest, canLoadPort, |this| {
+//|     static auto constexpr Key = TR_KEY_peer_port;
+    const Key: tr_quark = TR_KEY_peer_port;
+//|
+//|     auto settings = tr_session::Settings{};
+    let mut settings = tr_session__Settings::new();
+//|     auto const default_value = settings.peer_port;
+    let default_value = settings.peer_port;
+//|     auto constexpr ExpectedValue = tr_port::from_host(8080);
+    let ExpectedValue = tr_port::from_host(8080);
+//|     ASSERT_NE(ExpectedValue, default_value);
+    ASSERT_NE!(ExpectedValue, default_value);
+//|
+//|     auto map = tr_variant::Map{ 1U };
+    let mut map = tr_variant__Map::new__2(1usize);
+//|     map.try_emplace(Key, ExpectedValue.host());
+    map.try_emplace(Key, ExpectedValue.host());
+//|     settings.load(tr_variant{ std::move(map) });
+    settings.load(&tr_variant::new__2(map));
+//|     EXPECT_EQ(ExpectedValue, settings.peer_port);
+    EXPECT_EQ!(ExpectedValue, settings.peer_port);
+//| }
+});
+//|
+//| TEST_F(SettingsTest, canSavePort)
+//| {
+TEST_F!(SettingsTest, canSavePort, |this| {
+//|     static auto constexpr Key = TR_KEY_peer_port;
+    const Key: tr_quark = TR_KEY_peer_port;
+//|
+//|     auto settings = tr_session::Settings{};
+    let mut settings = tr_session__Settings::new();
+//|     auto const default_value = settings.peer_port;
+    let default_value = settings.peer_port;
+//|     auto constexpr ExpectedValue = tr_port::from_host(8080);
+    let ExpectedValue = tr_port::from_host(8080);
+//|     ASSERT_NE(ExpectedValue, default_value);
+    ASSERT_NE!(ExpectedValue, default_value);
+//|
+//|     settings.peer_port = ExpectedValue;
+    settings.peer_port = ExpectedValue;
+//|     auto const map = settings.save();
+    let map = settings.save();
+//|     auto const val = map.value_if<int64_t>(Key);
+    let val = map.value_if::<i64>(Key);
+//|     ASSERT_TRUE(val);
+    ASSERT_TRUE!(val.is_some());
+//|     EXPECT_EQ(ExpectedValue.host(), *val);
+    EXPECT_EQ!(ExpectedValue.host() as i64, val.unwrap());
+//| }
+});
+//|
+//| TEST_F(SettingsTest, canLoadPreallocation)
+//| {
+TEST_F!(SettingsTest, canLoadPreallocation, |this| {
+//|     static auto constexpr Key = TR_KEY_preallocation;
+    const Key: tr_quark = TR_KEY_preallocation;
+//|
+//|     auto settings = std::make_unique<tr_session::Settings>();
+    let mut settings = Box::new(tr_session__Settings::new());
+//|     auto const default_value = settings->preallocation_mode;
+    let default_value = settings.preallocation_mode;
+//|     auto constexpr ExpectedValue = tr_open_files::Preallocation::Full;
+    let ExpectedValue = tr_open_files__Preallocation::Full;
+//|     ASSERT_NE(ExpectedValue, default_value);
+    ASSERT_NE!(ExpectedValue, default_value);
+//|
+//|     auto map = tr_variant::Map{ 1U };
+    let mut map = tr_variant__Map::new__2(1usize);
+//|     map.try_emplace(Key, static_cast<int64_t>(ExpectedValue));
+    map.try_emplace(Key, ExpectedValue.0 as i64);
+//|     settings->load(tr_variant{ std::move(map) });
+    settings.load(&tr_variant::new__2(map));
+//|     EXPECT_EQ(ExpectedValue, settings->preallocation_mode);
+    EXPECT_EQ!(ExpectedValue, settings.preallocation_mode);
+//|
+//|     settings = std::make_unique<tr_session::Settings>();
+    settings = Box::new(tr_session__Settings::new());
+//|     map = tr_variant::Map{ 1U };
+    map = tr_variant__Map::new__2(1usize);
+//|     map.try_emplace(Key, "full"sv);
+    map.try_emplace(Key, "full".as_bytes());
+//|     settings->load(tr_variant{ std::move(map) });
+    settings.load(&tr_variant::new__2(map));
+//|     EXPECT_EQ(ExpectedValue, settings->preallocation_mode);
+    EXPECT_EQ!(ExpectedValue, settings.preallocation_mode);
+//| }
+});
+//|
+//| TEST_F(SettingsTest, canSavePreallocation)
+//| {
+TEST_F!(SettingsTest, canSavePreallocation, |this| {
+//|     static auto constexpr Key = TR_KEY_preallocation;
+    const Key: tr_quark = TR_KEY_preallocation;
+//|
+//|     auto settings = tr_session::Settings{};
+    let mut settings = tr_session__Settings::new();
+//|     auto const default_value = settings.preallocation_mode;
+    let default_value = settings.preallocation_mode;
+//|     auto constexpr ExpectedValue = tr_open_files::Preallocation::Full;
+    let ExpectedValue = tr_open_files__Preallocation::Full;
+//|     ASSERT_NE(ExpectedValue, default_value);
+    ASSERT_NE!(ExpectedValue, default_value);
+//|
+//|     settings.preallocation_mode = ExpectedValue;
+    settings.preallocation_mode = ExpectedValue;
+//|     auto const map = settings.save();
+    let map = settings.save();
+//|     auto const val = map.value_if<int64_t>(Key);
+    let val = map.value_if::<i64>(Key);
+//|     ASSERT_TRUE(val);
+    ASSERT_TRUE!(val.is_some());
+//|     EXPECT_EQ(static_cast<int64_t>(ExpectedValue), *val);
+    EXPECT_EQ!(ExpectedValue.0 as i64, val.unwrap());
+//| }
+});
+//|
+//| TEST_F(SettingsTest, canLoadSizeT)
+//| {
+TEST_F!(SettingsTest, canLoadSizeT, |this| {
+//|     static auto constexpr Key = TR_KEY_queue_stalled_minutes;
+    const Key: tr_quark = TR_KEY_queue_stalled_minutes;
+//|
+//|     auto settings = tr_session::Settings{};
+    let mut settings = tr_session__Settings::new();
+//|     auto const expected_value = settings.queue_stalled_minutes + 5U;
+    let expected_value = settings.queue_stalled_minutes + 5usize;
+//|
+//|     auto map = tr_variant::Map{ 1U };
+    let mut map = tr_variant__Map::new__2(1usize);
+//|     map.try_emplace(Key, expected_value);
+    map.try_emplace(Key, expected_value);
+//|     settings.load(tr_variant{ std::move(map) });
+    settings.load(&tr_variant::new__2(map));
+//|     EXPECT_EQ(expected_value, settings.queue_stalled_minutes);
+    EXPECT_EQ!(expected_value, settings.queue_stalled_minutes);
+//| }
+});
+//|
+//| TEST_F(SettingsTest, canSaveSizeT)
+//| {
+TEST_F!(SettingsTest, canSaveSizeT, |this| {
+//|     static auto constexpr Key = TR_KEY_queue_stalled_minutes;
+    const Key: tr_quark = TR_KEY_queue_stalled_minutes;
+//|
+//|     auto settings = tr_session::Settings{};
+    let mut settings = tr_session__Settings::new();
+//|     auto const expected_value = settings.queue_stalled_minutes + 5U;
+    let expected_value = settings.queue_stalled_minutes + 5usize;
+//|
+//|     settings.queue_stalled_minutes = expected_value;
+    settings.queue_stalled_minutes = expected_value;
+//|     auto const map = settings.save();
+    let map = settings.save();
+//|     auto const val = map.value_if<int64_t>(Key);
+    let val = map.value_if::<i64>(Key);
+//|     ASSERT_TRUE(val);
+    ASSERT_TRUE!(val.is_some());
+//|     EXPECT_EQ(expected_value, static_cast<size_t>(*val));
+    EXPECT_EQ!(expected_value, val.unwrap() as usize);
+//| }
+});
+//|
+//| TEST_F(SettingsTest, canLoadString)
+//| {
+TEST_F!(SettingsTest, canLoadString, |this| {
+//|     static auto constexpr Key = TR_KEY_bind_address_ipv4;
+    const Key: tr_quark = TR_KEY_bind_address_ipv4;
+//|     static auto constexpr ChangedValue = std::string_view{ "127.0.0.1" };
+    const ChangedValue: &[u8] = b"127.0.0.1";
+//|
+//|     auto settings = tr_session::Settings{};
+    let mut settings = tr_session__Settings::new();
+//|     EXPECT_NE(ChangedValue, tr_session::Settings{}.bind_address_ipv4);
+    EXPECT_NE!(ChangedValue, tr_session__Settings::new().bind_address_ipv4);
+//|
+//|     auto map = tr_variant::Map{ 1U };
+    let mut map = tr_variant__Map::new__2(1usize);
+//|     map.try_emplace(Key, ChangedValue);
+    map.try_emplace(Key, ChangedValue);
+//|     settings.load(tr_variant{ std::move(map) });
+    settings.load(&tr_variant::new__2(map));
+//|     EXPECT_EQ(ChangedValue, settings.bind_address_ipv4);
+    EXPECT_EQ!(ChangedValue, settings.bind_address_ipv4);
+//| }
+});
+//|
+//| TEST_F(SettingsTest, canSaveString)
+//| {
+TEST_F!(SettingsTest, canSaveString, |this| {
+//|     static auto constexpr Key = TR_KEY_bind_address_ipv4;
+    const Key: tr_quark = TR_KEY_bind_address_ipv4;
+//|     static auto constexpr ChangedValue = std::string_view{ "127.0.0.1" };
+    const ChangedValue: &[u8] = b"127.0.0.1";
+//|
+//|     auto settings = tr_session::Settings{};
+    let mut settings = tr_session__Settings::new();
+//|     EXPECT_NE(ChangedValue, tr_session::Settings{}.bind_address_ipv4);
+    EXPECT_NE!(ChangedValue, tr_session__Settings::new().bind_address_ipv4);
+//|
+//|     settings.bind_address_ipv4 = ChangedValue;
+    settings.bind_address_ipv4 = ChangedValue.to_vec();
+//|     auto const map = settings.save();
+    let map = settings.save();
+//|     auto const val = map.value_if<std::string_view>(Key);
+    let val = map.value_if::<&[u8]>(Key);
+//|     ASSERT_TRUE(val);
+    ASSERT_TRUE!(val.is_some());
+//|     EXPECT_EQ(ChangedValue, *val);
+    EXPECT_EQ!(ChangedValue, val.unwrap());
+//| }
+});
+//|
