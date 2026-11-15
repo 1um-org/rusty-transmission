@@ -178,8 +178,8 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | COORD | LEDGER 4 rows, D-146 (5m closed) | — | done | |
 | COORD7 | 5n plan D-147, brief docs/phase2/w5-notes/T5n-common.md | — | done | |
 | T5n-1 | remote.cc .01 (1-391) | haiku/low | done da98da8: DEV remote.001-022, 0 UB (97k) | T5n-1.md |
-| T5n-2, -3, -4, -9 | .02 392-751 / .03 752-985 + .10 3551-3650 / .04 986-1351 / .09 2575-3550 (sonnet) | haiku/low; sonnet/low | running | T5n-*.md |
-| T5n-5..8 | .05 1352-1652 / .06 1653-2032 / .07 2033-2364 / .08 2365-2574 | haiku/low | next | |
+| T5n-2, -3, -4, -9 | .02 392-751 / .03 752-985 + .10 3551-3650 / .04 986-1351 / .09 2575-3550 (sonnet) | haiku/low; sonnet/low | dd2cbd0 (DEV 050-059; 120k), 7adcc9d (DEV 100-105, 500-505; 153k), 95796e6 (first T5n-4 blocked on id range → D-148; re-spawn: DEV 150-199, 1300-1319; 122k); T5n-9 running | T5n-*.md |
+| T5n-5..8 | .05 1352-1652 / .06 1653-2032 / .07 2033-2364 / .08 2365-2574 | haiku/low | .05, .06, .07 running; .08 next | |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
