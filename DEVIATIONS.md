@@ -1368,3 +1368,73 @@ DEV remote.056 | crates/utils/src/remote.rs | 1236 | fmt | utils/remote.cc:(add_
 DEV remote.057 | crates/utils/src/remote.rs | 1249 | structure | utils/remote.cc:(add_labels) | get-or-insert of the labels vector split into insert-if-absent plus lookup, because the first lookup borrow cannot outlive the insert in Rust; same vector result.
 DEV remote.058 | crates/utils/src/remote.rs | 1283 | structure | utils/remote.cc:(set_preferred_transports) | get-or-insert split into insert-if-absent plus lookup, as remote.057.
 DEV remote.059 | crates/utils/src/remote.rs | 1312 | fmt | utils/remote.cc:(make_files_list) | fmt::print(stderr, "No files specified!") becomes beprint! (libraries.md 5.1).
+DEV remote.150 | crates/utils/src/remote.rs | 32 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.151 | crates/utils/src/remote.rs | 39 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! (libraries.md 5.1).
+DEV remote.152 | crates/utils/src/remote.rs | 48 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.153 | crates/utils/src/remote.rs | 57 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.154 | crates/utils/src/remote.rs | 66 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.155 | crates/utils/src/remote.rs | 75 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! (libraries.md 5.1).
+DEV remote.156 | crates/utils/src/remote.rs | 85 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.157 | crates/utils/src/remote.rs | 93 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! (libraries.md 5.1).
+DEV remote.158 | crates/utils/src/remote.rs | 103 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.159 | crates/utils/src/remote.rs | 109 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! (libraries.md 5.1).
+DEV remote.160 | crates/utils/src/remote.rs | 113 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.161 | crates/utils/src/remote.rs | 116 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.162 | crates/utils/src/remote.rs | 123 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.163 | crates/utils/src/remote.rs | 132 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.164 | crates/utils/src/remote.rs | 138 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! (libraries.md 5.1).
+DEV remote.165 | crates/utils/src/remote.rs | 149 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.166 | crates/utils/src/remote.rs | 158 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.167 | crates/utils/src/remote.rs | 167 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B; the Speed value prints through to_string__2 (libraries.md 5.1).
+DEV remote.168 | crates/utils/src/remote.rs | 176 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B; the Speed value prints through to_string__2 (libraries.md 5.1).
+DEV remote.169 | crates/utils/src/remote.rs | 185 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.170 | crates/utils/src/remote.rs | 199 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! (libraries.md 5.1).
+DEV remote.171 | crates/utils/src/remote.rs | 208 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.172 | crates/utils/src/remote.rs | 217 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.173 | crates/utils/src/remote.rs | 232 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.174 | crates/utils/src/remote.rs | 240 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.175 | crates/utils/src/remote.rs | 251 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.176 | crates/utils/src/remote.rs | 258 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.1317 | crates/utils/src/remote.rs | 275 | compile | utils/remote.cc:986-1351 (print_details) | the switch on the i64 value is written as literal arms (value of the TR_* constant as an integer literal, named in a comment) rather than matching the typed newtype constants.
+DEV remote.177 | crates/utils/src/remote.rs | 280 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.178 | crates/utils/src/remote.rs | 289 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.179 | crates/utils/src/remote.rs | 298 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.180 | crates/utils/src/remote.rs | 322 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! (libraries.md 5.1).
+DEV remote.181 | crates/utils/src/remote.rs | 338 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! (libraries.md 5.1).
+DEV remote.182 | crates/utils/src/remote.rs | 348 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! (libraries.md 5.1).
+DEV remote.183 | crates/utils/src/remote.rs | 352 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.184 | crates/utils/src/remote.rs | 360 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.185 | crates/utils/src/remote.rs | 370 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.186 | crates/utils/src/remote.rs | 380 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.187 | crates/utils/src/remote.rs | 390 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.188 | crates/utils/src/remote.rs | 400 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.189 | crates/utils/src/remote.rs | 410 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.190 | crates/utils/src/remote.rs | 416 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! (libraries.md 5.1).
+DEV remote.191 | crates/utils/src/remote.rs | 420 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.192 | crates/utils/src/remote.rs | 428 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.193 | crates/utils/src/remote.rs | 437 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.194 | crates/utils/src/remote.rs | 447 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.195 | crates/utils/src/remote.rs | 457 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.196 | crates/utils/src/remote.rs | 467 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.197 | crates/utils/src/remote.rs | 476 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! (libraries.md 5.1).
+DEV remote.198 | crates/utils/src/remote.rs | 485 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B; the Memory value prints through to_string__2 (libraries.md 5.1).
+DEV remote.199 | crates/utils/src/remote.rs | 491 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! (libraries.md 5.1).
+DEV remote.1300 | crates/utils/src/remote.rs | 495 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.1301 | crates/utils/src/remote.rs | 505 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.1302 | crates/utils/src/remote.rs | 512 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B; the Speed value prints through to_string__2 (libraries.md 5.1).
+DEV remote.1303 | crates/utils/src/remote.rs | 520 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.1304 | crates/utils/src/remote.rs | 536 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.1305 | crates/utils/src/remote.rs | 543 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B; the Speed value prints through to_string__2 (libraries.md 5.1).
+DEV remote.1306 | crates/utils/src/remote.rs | 551 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.1318 | crates/utils/src/remote.rs | 565 | compile | utils/remote.cc:986-1351 (print_details) | the switch on the i64 value is written as literal arms (value of the TR_* constant as an integer literal, named in a comment) rather than matching the typed newtype constants.
+DEV remote.1307 | crates/utils/src/remote.rs | 570 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.1308 | crates/utils/src/remote.rs | 582 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.1309 | crates/utils/src/remote.rs | 593 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.1319 | crates/utils/src/remote.rs | 613 | compile | utils/remote.cc:986-1351 (print_details) | the switch on the i64 value is written as literal arms (value of the TR_* constant as an integer literal, named in a comment) rather than matching the typed newtype constants.
+DEV remote.1310 | crates/utils/src/remote.rs | 618 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.1311 | crates/utils/src/remote.rs | 630 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! (libraries.md 5.1).
+DEV remote.1312 | crates/utils/src/remote.rs | 641 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.1313 | crates/utils/src/remote.rs | 660 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.1314 | crates/utils/src/remote.rs | 669 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! (libraries.md 5.1).
+DEV remote.1315 | crates/utils/src/remote.rs | 678 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.1316 | crates/utils/src/remote.rs | 684 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! (libraries.md 5.1).
