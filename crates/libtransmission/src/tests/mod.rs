@@ -16,6 +16,11 @@ pub mod announcer_test;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod announcer_udp_test;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod benc_test;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -137,6 +142,11 @@ pub mod serializer_tests;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod session_alt_speeds_test;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod settings_test;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]

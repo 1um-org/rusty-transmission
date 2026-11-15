@@ -1,4 +1,6 @@
 use crate::*;
+use std::ffi::c_void;
+use crate::interned_string::tr_interned_string;
 //@ upstream: tests/libtransmission/announcer-udp-test.cc
 //| // This file Copyright (C) 2022 Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -132,6 +134,7 @@ impl tr_announcer_udp__Mediator for AnnouncerUdpTest__MockMediator {
 //|             sent_.emplace_back(static_cast<char const*>(buf), buflen, sa, salen);
 //|         }
     fn sendto(&mut self, buf: *const c_void, buflen: usize, sa: *const libc::sockaddr, salen: libc::socklen_t) {
+        // SAFETY: sa is null or points at a valid sockaddr, per the Mediator contract
         let target = tr_socket_address::from_sockaddr(unsafe { sa.as_ref() });
         ASSERT_TRUE!(target.is_some());
         // SAFETY: buf points at buflen readable bytes, per the Mediator contract
@@ -1770,6 +1773,7 @@ TEST_F!(AnnouncerUdpTest, canAnnounceDualStack, |this| {
     })));
 //|
 //|     auto from = sockaddr_storage{};
+    // SAFETY: all-zero bytes are the value of sockaddr_storage{}
     let mut from: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
 //|     auto* const from_ptr = reinterpret_cast<struct sockaddr*>(&from);
     let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
@@ -1786,6 +1790,7 @@ TEST_F!(AnnouncerUdpTest, canAnnounceDualStack, |this| {
 //|         auto const connect_transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
         let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mut mediator, from_ptr, &mut fromlen));
 //|         auto const ipp = tr_af_to_ip_protocol(from_ptr->sa_family);
+        // SAFETY: from_ptr points at a live sockaddr_storage owned by the test, set by the mediator
         let ipp = tr_af_to_ip_protocol(unsafe { (*from_ptr).sa_family } as i32).0 as usize;
 //|         connection_ids[ipp] = sendConnectionResponse(*announcer, connect_transaction_id, from_ptr, fromlen);
         connection_ids[ipp] = AnnouncerUdpTest::sendConnectionResponse(announcer.as_deref_mut().unwrap(), connect_transaction_id, from_ptr, fromlen);
@@ -1805,6 +1810,7 @@ TEST_F!(AnnouncerUdpTest, canAnnounceDualStack, |this| {
 //|         auto const data = waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen);
         let data = AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mut mediator, from_ptr, &mut fromlen);
 //|         auto const ipp = tr_af_to_ip_protocol(from_ptr->sa_family);
+        // SAFETY: from_ptr points at a live sockaddr_storage owned by the test, set by the mediator
         let ipp = tr_af_to_ip_protocol(unsafe { (*from_ptr).sa_family } as i32).0 as usize;
 //|         auto const udp_ann_req = parseAnnounceRequest(data, connection_ids[ipp]);
         let udp_ann_req = AnnouncerUdpTest::parseAnnounceRequest(&data, connection_ids[ipp]);
@@ -1836,6 +1842,7 @@ TEST_F!(AnnouncerUdpTest, canAnnounceDualStack, |this| {
             if ipp == TR_AF_INET.0 as usize {
 //|                 // NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access)
 //|                 buf.add(&addr.addr.addr4.s_addr, sizeof(addr.addr.addr4.s_addr));
+                // SAFETY: reading the address bytes of the in_addr union member that the test just filled as IPv4
                 let bytes = unsafe { addr.addr.addr4.s_addr }.to_ne_bytes();
                 buf.add(bytes.as_ptr() as *const c_void, bytes.len());
 //|             }
@@ -1844,6 +1851,7 @@ TEST_F!(AnnouncerUdpTest, canAnnounceDualStack, |this| {
             } else {
 //|                 // NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access)
 //|                 buf.add(&addr.addr.addr6.s6_addr, sizeof(addr.addr.addr6.s6_addr));
+                // SAFETY: reading the address bytes of the in6_addr union member that the test just filled as IPv6
                 let bytes = unsafe { addr.addr.addr6.s6_addr };
                 buf.add(bytes.as_ptr() as *const c_void, bytes.len());
 //|             }
@@ -1969,6 +1977,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv4Successful, |this| {
     })));
 //|
 //|     auto from = sockaddr_storage{};
+    // SAFETY: all-zero bytes are the value of sockaddr_storage{}
     let mut from: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
 //|     auto* const from_ptr = reinterpret_cast<struct sockaddr*>(&from);
     let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
@@ -1985,6 +1994,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv4Successful, |this| {
 //|         auto const connect_transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
         let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mut mediator, from_ptr, &mut fromlen));
 //|         auto const ipp = tr_af_to_ip_protocol(from_ptr->sa_family);
+        // SAFETY: from_ptr points at a live sockaddr_storage owned by the test, set by the mediator
         let ipp = tr_af_to_ip_protocol(unsafe { (*from_ptr).sa_family } as i32).0 as usize;
 //|         connection_ids[ipp] = sendConnectionResponse(*announcer, connect_transaction_id, from_ptr, fromlen);
         connection_ids[ipp] = AnnouncerUdpTest::sendConnectionResponse(announcer.as_deref_mut().unwrap(), connect_transaction_id, from_ptr, fromlen);
@@ -2004,6 +2014,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv4Successful, |this| {
 //|         auto const data = waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen);
         let data = AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mut mediator, from_ptr, &mut fromlen);
 //|         auto const ipp = tr_af_to_ip_protocol(from_ptr->sa_family);
+        // SAFETY: from_ptr points at a live sockaddr_storage owned by the test, set by the mediator
         let ipp = tr_af_to_ip_protocol(unsafe { (*from_ptr).sa_family } as i32).0 as usize;
 //|         auto const udp_ann_req = parseAnnounceRequest(data, connection_ids[ipp]);
         let udp_ann_req = AnnouncerUdpTest::parseAnnounceRequest(&data, connection_ids[ipp]);
@@ -2033,6 +2044,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv4Successful, |this| {
                 let port = socket_addr.port_;
 //|                 // NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access)
 //|                 buf.add(&addr.addr.addr4.s_addr, sizeof(addr.addr.addr4.s_addr));
+                // SAFETY: reading the address bytes of the in_addr union member that the test just filled as IPv4
                 let bytes = unsafe { addr.addr.addr4.s_addr }.to_ne_bytes();
                 buf.add(bytes.as_ptr() as *const c_void, bytes.len());
 //|                 buf.add_uint16(port.host());
@@ -2171,6 +2183,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv6Successful, |this| {
     })));
 //|
 //|     auto from = sockaddr_storage{};
+    // SAFETY: all-zero bytes are the value of sockaddr_storage{}
     let mut from: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
 //|     auto* const from_ptr = reinterpret_cast<struct sockaddr*>(&from);
     let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
@@ -2187,6 +2200,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv6Successful, |this| {
 //|         auto const connect_transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
         let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mut mediator, from_ptr, &mut fromlen));
 //|         auto const ipp = tr_af_to_ip_protocol(from_ptr->sa_family);
+        // SAFETY: from_ptr points at a live sockaddr_storage owned by the test, set by the mediator
         let ipp = tr_af_to_ip_protocol(unsafe { (*from_ptr).sa_family } as i32).0 as usize;
 //|         connection_ids[ipp] = sendConnectionResponse(*announcer, connect_transaction_id, from_ptr, fromlen);
         connection_ids[ipp] = AnnouncerUdpTest::sendConnectionResponse(announcer.as_deref_mut().unwrap(), connect_transaction_id, from_ptr, fromlen);
@@ -2206,6 +2220,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv6Successful, |this| {
 //|         auto const data = waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen);
         let data = AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mut mediator, from_ptr, &mut fromlen);
 //|         auto const ipp = tr_af_to_ip_protocol(from_ptr->sa_family);
+        // SAFETY: from_ptr points at a live sockaddr_storage owned by the test, set by the mediator
         let ipp = tr_af_to_ip_protocol(unsafe { (*from_ptr).sa_family } as i32).0 as usize;
 //|         auto const udp_ann_req = parseAnnounceRequest(data, connection_ids[ipp]);
         let udp_ann_req = AnnouncerUdpTest::parseAnnounceRequest(&data, connection_ids[ipp]);
@@ -2235,6 +2250,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv6Successful, |this| {
                 let port = socket_addr.port_;
 //|                 // NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access)
 //|                 buf.add(&addr.addr.addr6.s6_addr, sizeof(addr.addr.addr6.s6_addr));
+                // SAFETY: reading the address bytes of the in6_addr union member that the test just filled as IPv6
                 let bytes = unsafe { addr.addr.addr6.s6_addr };
                 buf.add(bytes.as_ptr() as *const c_void, bytes.len());
 //|                 buf.add_uint16(port.host());
@@ -2352,6 +2368,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackNoneSuccessful, |this| {
     })));
 //|
 //|     auto from = sockaddr_storage{};
+    // SAFETY: all-zero bytes are the value of sockaddr_storage{}
     let mut from: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
 //|     auto* const from_ptr = reinterpret_cast<struct sockaddr*>(&from);
     let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
@@ -2368,6 +2385,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackNoneSuccessful, |this| {
 //|         auto const connect_transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
         let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mut mediator, from_ptr, &mut fromlen));
 //|         auto const ipp = tr_af_to_ip_protocol(from_ptr->sa_family);
+        // SAFETY: from_ptr points at a live sockaddr_storage owned by the test, set by the mediator
         let ipp = tr_af_to_ip_protocol(unsafe { (*from_ptr).sa_family } as i32).0 as usize;
 //|         connection_ids[ipp] = sendConnectionResponse(*announcer, connect_transaction_id, from_ptr, fromlen);
         connection_ids[ipp] = AnnouncerUdpTest::sendConnectionResponse(announcer.as_deref_mut().unwrap(), connect_transaction_id, from_ptr, fromlen);
@@ -2387,6 +2405,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackNoneSuccessful, |this| {
 //|         auto const data = waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen);
         let data = AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mut mediator, from_ptr, &mut fromlen);
 //|         auto const ipp = tr_af_to_ip_protocol(from_ptr->sa_family);
+        // SAFETY: from_ptr points at a live sockaddr_storage owned by the test, set by the mediator
         let ipp = tr_af_to_ip_protocol(unsafe { (*from_ptr).sa_family } as i32).0 as usize;
 //|         auto const udp_ann_req = parseAnnounceRequest(data, connection_ids[ipp]);
         let udp_ann_req = AnnouncerUdpTest::parseAnnounceRequest(&data, connection_ids[ipp]);

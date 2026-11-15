@@ -1,4 +1,5 @@
 use crate::*;
+use crate::shim::{nullptr_t, milliseconds};
 //@ upstream: tests/libtransmission/settings-test.cc
 //| // This file Copyright (C) 2022 Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -641,7 +642,7 @@ TEST_F!(SettingsTest, canLoadDiffServ, |this| {
 //|     auto const default_value = settings->peer_socket_diffserv;
     let default_value = settings.peer_socket_diffserv;
 //|     ASSERT_NE(ChangedValue, default_value);
-    ASSERT_NE!(ChangedValue, default_value);
+    ASSERT_NE!(ChangedValue.operator_int(), default_value.operator_int());
 //|
 //|     auto map = tr_variant::Map{ 1U };
     let mut map = tr_variant__Map::new__2(1usize);
@@ -650,7 +651,7 @@ TEST_F!(SettingsTest, canLoadDiffServ, |this| {
 //|     settings->load(tr_variant{ std::move(map) });
     settings.load(&tr_variant::new__2(map));
 //|     EXPECT_EQ(ChangedValue, settings->peer_socket_diffserv);
-    EXPECT_EQ!(ChangedValue, settings.peer_socket_diffserv);
+    EXPECT_EQ!(ChangedValue.operator_int(), settings.peer_socket_diffserv.operator_int());
 //|
 //|     settings = std::make_unique<tr_session::Settings>();
     settings = Box::new(tr_session__Settings::new());
@@ -661,7 +662,7 @@ TEST_F!(SettingsTest, canLoadDiffServ, |this| {
 //|     settings->load(tr_variant{ std::move(map) });
     settings.load(&tr_variant::new__2(map));
 //|     EXPECT_EQ(ChangedValue, settings->peer_socket_diffserv);
-    EXPECT_EQ!(ChangedValue, settings.peer_socket_diffserv);
+    EXPECT_EQ!(ChangedValue.operator_int(), settings.peer_socket_diffserv.operator_int());
 //| }
 });
 //|
@@ -677,7 +678,7 @@ TEST_F!(SettingsTest, canSaveDiffServ, |this| {
 //|     auto settings = tr_session::Settings{};
     let mut settings = tr_session__Settings::new();
 //|     ASSERT_NE(ChangedValue, settings.peer_socket_diffserv);
-    ASSERT_NE!(ChangedValue, settings.peer_socket_diffserv);
+    ASSERT_NE!(ChangedValue.operator_int(), settings.peer_socket_diffserv.operator_int());
 //|
 //|     settings.peer_socket_diffserv = tr_diffserv_t(0x20);
     settings.peer_socket_diffserv = tr_diffserv_t::new__2(0x20);
@@ -877,7 +878,7 @@ TEST_F!(SettingsTest, canSavePreferredTransport, |this| {
 //|         auto const& actual = (*l)[i];
         let actual = &mut l[i];
 //|         ASSERT_TRUE(actual.index() == tr_variant::StringIndex || actual.index() == tr_variant::StringViewIndex);
-        ASSERT_TRUE!(actual.index() == tr_variant::StringIndex || actual.index() == tr_variant::StringViewIndex);
+        ASSERT_TRUE!(actual.index() == tr_variant::StringIndex.0 as usize || actual.index() == tr_variant::StringViewIndex.0 as usize);
 //|         EXPECT_EQ(expected, actual.value_if<std::string_view>());
         EXPECT_EQ!(Some(expected), actual.value_if::<&[u8]>());
 //|     }
