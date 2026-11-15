@@ -1438,3 +1438,15 @@ DEV remote.1313 | crates/utils/src/remote.rs | 660 | replaced-library | utils/re
 DEV remote.1314 | crates/utils/src/remote.rs | 669 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! (libraries.md 5.1).
 DEV remote.1315 | crates/utils/src/remote.rs | 678 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
 DEV remote.1316 | crates/utils/src/remote.rs | 684 | replaced-library | utils/remote.cc:986-1351 (print_details) | fmt::print becomes bprint! (libraries.md 5.1).
+DEV remote.100 | crates/utils/parts/remote.cc.03.rs.part | 250 | compile | utils/remote.cc:(parse_response_header) | function-local `static` caches (session_id_header, rpc_version_header) become `let` (same value; no observable change).
+DEV remote.101 | crates/utils/parts/remote.cc.03.rs.part | 233 | fmt | utils/remote.cc:(warn_if_unsupported_rpc_version) | fmt::print(stderr, ...) becomes beprint! over shim::B (libraries.md 5.1); same bytes.
+DEV remote.102 | crates/utils/parts/remote.cc.03.rs.part | 338 | fmt | utils/remote.cc:(get_status_string Will Verify) | fmt::format("Will Verify ({:.0f}%)") becomes bformat! (libraries.md 5.1); `{:.0f}` becomes `{:.0}` (same output for the floored value).
+DEV remote.103 | crates/utils/parts/remote.cc.03.rs.part | 352 | fmt | utils/remote.cc:(get_status_string Verifying) | fmt::format("Verifying ({:.0f}%)") becomes bformat! (libraries.md 5.1); `{:.0f}` becomes `{:.0}`.
+DEV remote.104 | crates/utils/parts/remote.cc.03.rs.part | 430 | fmt | utils/remote.cc:(format_date) | fmt chrono spec `{:%a %b %d %T %Y}` on *std::localtime becomes shim::fmt_strftime (same as show.101); output truncated to N as format_to_n does.
+DEV remote.105 | crates/utils/parts/remote.cc.03.rs.part | 310 | compile | utils/remote.cc:(get_status_string switch) | switch on the int64 status converts to tr_torrent_activity; values outside u8 take the default arm (u8::MAX is no status).
+DEV remote.500 | crates/utils/parts/remote.cc.10.rs.part | 49 | fmt | utils/remote.cc:(get_host_and_port_and_rpc_url http) | fmt::format("{:s}/rpc/") becomes bformat! (libraries.md 5.1).
+DEV remote.501 | crates/utils/parts/remote.cc.10.rs.part | 58 | fmt | utils/remote.cc:(get_host_and_port_and_rpc_url https) | fmt::format("{:s}/rpc/") becomes bformat! (libraries.md 5.1).
+DEV remote.502 | crates/utils/parts/remote.cc.10.rs.part | 96 | fmt | utils/remote.cc:(get_host_and_port_and_rpc_url ipv6 host) | fmt::format("[{:s}]") becomes bformat! (libraries.md 5.1).
+DEV remote.503 | crates/utils/parts/remote.cc.10.rs.part | 168 | fmt | utils/remote.cc:(tr_main rpcurl) | fmt::format("{:s}:{:d}{:s}") becomes bformat! (libraries.md 5.1); {:d} is {}.
+DEV remote.504 | crates/utils/parts/remote.cc.10.rs.part | 149 | compile | utils/remote.cc:(tr_main argv) | argv is a pointer plus length (argc + 1 entries, trailing NULL, the C main contract) instead of char* argv[].
+DEV remote.505 | crates/utils/parts/remote.cc.10.rs.part | 172 | compile | utils/remote.cc:(tr_main rpcurl.c_str) | rpcurl.c_str() becomes a NUL-terminated CString for the process_args call.
