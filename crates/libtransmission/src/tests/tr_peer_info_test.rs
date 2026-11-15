@@ -236,7 +236,8 @@ TEST_F!(PeerInfoTest, updateCanonicalPriority, |this| {
 //|         }
         }
 //|
-        let client_sockaddr__p: *mut Option<tr_socket_address> = &mut client_sockaddr;
+        // [deviation: tr_peer_info_test.302]
+        let client_sockaddr__p: *const Option<tr_socket_address> = &client_sockaddr;
 //|         auto const info = tr_peer_info{
 //|             *peer_sockaddr,
 //|             0,

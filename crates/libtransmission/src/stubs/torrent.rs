@@ -66,7 +66,9 @@ pub fn tr_isTorrent(tor: *const tr_torrent) -> bool {
 
 // D-022 forward-stub members of tr_torrent used by peer-mgr.cc (wave 4, 4f).
 impl tr_torrent {
-    pub fn unique_lock(&self) -> crate::shim::RecursiveGuard<'static> {
+    // [deviation: peer_mgr.601]
+    // SAFETY: `this` is a raw pointer to the live torrent (not a reference); the guard must not outlive the torrent, as upstream (D-081, D-097(c))
+    pub unsafe fn unique_lock(_this: *const tr_torrent) -> crate::shim::RecursiveRawGuard {
         unimplemented!("forward stub: tr_torrent::unique_lock")
     }
     pub fn webseed_count(&self) -> usize {
