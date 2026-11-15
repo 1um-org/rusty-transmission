@@ -1548,3 +1548,31 @@ DEV remote.1611 | crates/utils/parts/remote.cc.06.rs.part | 683 | replaced-libra
 DEV remote.1612 | crates/utils/parts/remote.cc.06.rs.part | 687 | replaced-library | utils/remote.cc:2020 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
 DEV remote.1613 | crates/utils/parts/remote.cc.06.rs.part | 694 | replaced-library | utils/remote.cc:2024 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
 DEV remote.1614 | crates/utils/parts/remote.cc.06.rs.part | 703 | replaced-library | utils/remote.cc:2029 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.300 | crates/utils/src/remote.rs | 17 | replaced-library | utils/remote.cc:2043 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.301 | crates/utils/src/remote.rs | 20 | replaced-library | utils/remote.cc:2044 | fmt::print becomes bprint! over shim::B (libraries.md 5.1); output byte-identical.
+DEV remote.302 | crates/utils/src/remote.rs | 23 | replaced-library | utils/remote.cc:2045 | fmt::print becomes bprint! over shim::B (libraries.md 5.1); output byte-identical.
+DEV remote.303 | crates/utils/src/remote.rs | 26 | replaced-library | utils/remote.cc:2046 | fmt::print becomes bprint! over shim::B (libraries.md 5.1); output byte-identical.
+DEV remote.304 | crates/utils/src/remote.rs | 29 | replaced-library | utils/remote.cc:2047 | fmt::print becomes bprint! over shim::B (libraries.md 5.1); output byte-identical.
+DEV remote.305 | crates/utils/src/remote.rs | 52 | replaced-library | utils/remote.cc:2060 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.306 | crates/utils/src/remote.rs | 55 | replaced-library | utils/remote.cc:2061 | fmt::print becomes bprint! (libraries.md 5.1).
+DEV remote.307 | crates/utils/src/remote.rs | 58 | replaced-library | utils/remote.cc:2062 | fmt::print becomes bprint! over shim::B (libraries.md 5.1); output byte-identical.
+DEV remote.308 | crates/utils/src/remote.rs | 61 | replaced-library | utils/remote.cc:2063 | fmt::print becomes bprint! over shim::B (libraries.md 5.1); output byte-identical.
+DEV remote.309 | crates/utils/src/remote.rs | 64 | replaced-library | utils/remote.cc:2064 | fmt::print becomes bprint! over shim::B (libraries.md 5.1); output byte-identical.
+DEV remote.310 | crates/utils/src/remote.rs | 67 | replaced-library | utils/remote.cc:2065 | fmt::print becomes bprint! over shim::B (libraries.md 5.1); output byte-identical.
+DEV remote.311 | crates/utils/src/remote.rs | 118 | replaced-library | utils/remote.cc:2094 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.312 | crates/utils/src/remote.rs | 121 | replaced-library | utils/remote.cc:2095 | fmt::print becomes bprint! over shim::B; the Speed values print through to_string__2 (libraries.md 5.1).
+DEV remote.313 | crates/utils/src/remote.rs | 226 | replaced-library | utils/remote.cc:2153 | std::string::find("Down") becomes a byte-window search (windows(4)); same result.
+DEV remote.314 | crates/utils/src/remote.rs | 238 | replaced-library | utils/remote.cc:2159 | std::string::find("Up") becomes a byte-window search (windows(2)); same result.
+DEV remote.315 | crates/utils/src/remote.rs | 280 | replaced-library | utils/remote.cc:2182 | name->find(arg) becomes a byte-window search (windows(arg.len())); an empty arg matches as find("") does.
+DEV remote.316 | crates/utils/src/remote.rs | 299 | replaced-library | utils/remote.cc:2192 | std::stof becomes str::parse::<f32>(); a non-numeric suffix or empty text panics instead of being ignored or throwing.
+DEV remote.317 | crates/utils/src/remote.rs | 164 | replaced-library | utils/remote.cc:2118 | filter[pos] at size() yields NUL in std::string; the byte is read with get() and a 0 default (both filter-byte reads).
+DEV remote.318 | crates/utils/src/remote.rs | 377 | replaced-library | utils/remote.cc:2237 | fmt::print becomes bprint! (libraries.md 5.1).
+DEV remote.319 | crates/utils/src/remote.rs | 385 | compile | utils/remote.cc:2241 | char const* rpcurl becomes &[u8] (the caller holds the URL as a byte string; it prints without the NUL).
+DEV remote.320 | crates/utils/src/remote.rs | 392 | replaced-library | utils/remote.cc:2245 | fmt::print becomes bprint! over shim::B (libraries.md 5.1); output byte-identical.
+DEV remote.321 | crates/utils/src/remote.rs | 403 | replaced-library | utils/remote.cc:2251 | fmt::print(stderr, ...) becomes beprint! over shim::B (libraries.md 5.1).
+DEV remote.322 | crates/utils/src/remote.rs | 414 | replaced-library | utils/remote.cc:2257 | fmt::print(stderr, ...) becomes beprint! over shim::B (libraries.md 5.1).
+DEV remote.323 | crates/utils/src/remote.rs | 429 | replaced-library | utils/remote.cc:2265 | fmt::print(stderr, ...) becomes beprint! (libraries.md 5.1).
+DEV remote.324 | crates/utils/src/remote.rs | 440 | replaced-library | utils/remote.cc:2271 | fmt::print(stderr, ...) becomes beprint! over shim::B (libraries.md 5.1).
+DEV remote.325 | crates/utils/src/remote.rs | 470 | replaced-library | utils/remote.cc:2289 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
+DEV remote.326 | crates/utils/src/remote.rs | 485 | compile | utils/remote.cc:2297 | the switch on the i64 id is written as literal arms (value of the ID_* constant as an integer literal, named in a comment) with the fall-through flag form for ID_TORRENT_ADD.
+DEV remote.327 | crates/utils/src/remote.rs | 620 | replaced-library | utils/remote.cc:2358 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
