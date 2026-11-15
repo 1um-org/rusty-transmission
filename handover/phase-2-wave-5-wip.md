@@ -62,7 +62,8 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | VR5c-3 | verify RF5c-4 diff + restore | haiku/low | done 87728d9: sign-off | VR5c-3.md |
 | COORD | LEDGER 8 rows, D-113 (5c closed) | — | done | | RF5c-2-applied.md |
 | COORD3 | 5d plan D-114, brief docs/phase2/w5-notes/T5d-common.md | — | done | |
-| T5d-1..4 | parts session.h.01 (1-389, DEV 010-049), .02 (390-824, 050-099), .03 (825-1202, 100-149), .04 (1203-1509, 150-199; emits struct) | haiku/low | running | T5d-1..4.md |
+| T5d-1..4 | parts session.h.01 (1-389, DEV 010-049), .02 (390-824, 050-099), .03 (825-1202, 100-149), .04 (1203-1509, 150-199; emits struct) | haiku/low | done: 7756ede (0 gaps; 157k), 9731b61 (5 gaps, DEV 050-054; run_in_session_thread raw receiver → BF callers), c640747 (DEV 100-101; 174k), 544fd03 (1 gap drop order; emits struct; 114k) | T5d-1..4.md |
+| T5d-5..8 | parts session.cc.01 (1-390, DEV 200-249), .02 (391-783, 250-299), .03 (784-1225, 300-349), .04 (1226-1641, 350-399) | haiku/low | running | T5d-5..8.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
