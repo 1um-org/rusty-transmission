@@ -1,0 +1,6851 @@
+use crate::*;
+use std::ffi::{c_char, c_int};
+//@ upstream: utils/remote.cc
+//| // This file Copyright © Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #include <algorithm>
+// [no-equivalent: #include of C++ standard library]
+//| #include <array>
+// [no-equivalent: #include of C++ standard library]
+//| #include <cctype> // isspace
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <cmath> // floor
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <chrono>
+// [no-equivalent: #include of C++ standard library]
+//| #include <cstdint> // int64_t
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <cstdio>
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <cstdlib>
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <cstring> /* strcmp */
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <ctime>
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <limits>
+// [no-equivalent: #include of C++ standard library]
+//| #include <optional>
+// [no-equivalent: #include of C++ standard library]
+//| #include <set>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string_view>
+// [no-equivalent: #include of C++ standard library]
+//| #include <utility>
+// [no-equivalent: #include of C++ standard library]
+//| #include <vector>
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #include <curl/curl.h>
+// [no-equivalent: #include of a C library; libcurl calls go through tr-curl-sys (libraries.md)]
+//|
+//| #include <fmt/chrono.h>
+// [no-equivalent: #include of a C++ library; formatting is done by bformat!/bprint!/beprint! (libraries.md)]
+//| #include <fmt/format.h>
+// [no-equivalent: #include of a C++ library; formatting is done by bformat!/bprint!/beprint! (libraries.md)]
+//|
+//| #include <libtransmission/transmission.h>
+use libtransmission::transmission::*;
+//|
+//| #include <libtransmission/api-compat.h>
+use libtransmission::api_compat::*;
+//| #include <libtransmission/crypto-utils.h>
+// [no-equivalent: include not needed by lines 1-391]
+//| #include <libtransmission/file.h>
+// [no-equivalent: include not needed by lines 1-391]
+//| #include <libtransmission/quark.h>
+// [no-equivalent: include not needed by lines 1-391]
+//| #include <libtransmission/rpcimpl.h>
+// [no-equivalent: include not needed by lines 1-391]
+//| #include <libtransmission/tr-assert.h>
+// [no-equivalent: include not needed by lines 1-391]
+//| #include <libtransmission/tr-getopt.h>
+use libtransmission::tr_getopt::*;
+//| #include <libtransmission/utils.h>
+use libtransmission::utils::*;
+//| #include <libtransmission/values.h>
+use libtransmission::values::*;
+//| #include <libtransmission/variant.h>
+// [no-equivalent: include not needed by lines 1-391]
+//| #include <libtransmission/version.h>
+use libtransmission::version::*;
+//|
+//| using namespace std::literals;
+// [no-equivalent: std::string literal suffix; byte-string literals are used instead]
+//|
+//| namespace api_compat = libtransmission::api_compat;
+// [no-equivalent: namespace alias; api_compat items are imported above]
+//| using namespace libtransmission::Values;
+// [no-equivalent: using-directive; Values items are imported above]
+//|
+//| #define SPEED_K_STR "kB/s"
+// [no-equivalent: #define SPEED_K_STR; expanded inline in the Options descriptions (remote.003)]
+//| #define MEM_M_STR "MiB"
+// [no-equivalent: #define MEM_M_STR; expanded inline in the Options descriptions (remote.003)]
+//|
+//| namespace
+// [no-equivalent: anonymous namespace; its items are module-private]
+//| {
+// [no-equivalent: anonymous namespace; its items are module-private]
+//| auto constexpr DefaultPort = uint16_t{ TrDefaultRpcPort };
+const DefaultPort: u16 = TrDefaultRpcPort as u16;
+//| char constexpr DefaultHost[] = "localhost";
+const DefaultHost: &[u8] = b"localhost";
+//| char constexpr DefaultUrl[] = TR_DEFAULT_RPC_URL_STR "rpc/";
+// [deviation: remote.001] TR_DEFAULT_RPC_URL_STR is a byte-slice const and cannot be concatenated at compile time; its value "/transmission/" is inlined.
+const DefaultUrl: &[u8] = b"/transmission/rpc/";
+//|
+//| char constexpr MyName[] = "transmission-remote";
+const MyName: &[u8] = b"transmission-remote";
+//| char constexpr Usage[] = "transmission-remote " LONG_VERSION_STRING
+//|                          "\n"
+//|                          "A fast and easy BitTorrent client\n"
+//|                          "https://transmissionbt.com/\n"
+//|                          "\n"
+//|                          "Usage: transmission-remote [host] [options]\n"
+//|                          "       transmission-remote [port] [options]\n"
+//|                          "       transmission-remote [host:port] [options]\n"
+//|                          "       transmission-remote [http(s?)://host:port/transmission/] [options]\n"
+//|                          "\n"
+//|                          "See the man page for detailed explanations and many examples.";
+// [deviation: remote.002] LONG_VERSION_STRING is a runtime byte slice, so the usage text is built by concatenation in a function.
+fn Usage() -> Vec<u8> {
+    [
+        b"transmission-remote ".as_slice(),
+        LONG_VERSION_STRING,
+        b"\nA fast and easy BitTorrent client\nhttps://transmissionbt.com/\n\nUsage: transmission-remote [host] [options]\n       transmission-remote [port] [options]\n       transmission-remote [host:port] [options]\n       transmission-remote [http(s?)://host:port/transmission/] [options]\n\nSee the man page for detailed explanations and many examples.".as_slice(),
+    ]
+    .concat()
+}
+//|
+//| struct RemoteConfig
+//| {
+pub struct RemoteConfig {
+//|     std::string auth;
+    pub auth: Vec<u8>,
+//|     std::string filter;
+    pub filter: Vec<u8>,
+//|     std::string netrc;
+    pub netrc: Vec<u8>,
+//|     std::string session_id;
+    pub session_id: Vec<u8>,
+//|     std::string torrent_ids;
+    pub torrent_ids: Vec<u8>,
+//|     std::string unix_socket_path;
+    pub unix_socket_path: Vec<u8>,
+//|
+//|     bool debug = false;
+    pub debug: bool,
+//|     bool json = false;
+    pub json: bool,
+//|     bool use_ssl = false;
+    pub use_ssl: bool,
+//|
+//|     api_compat::Style network_style = api_compat::Style::Tr4;
+    pub network_style: Style,
+//| };
+}
+// [deviation: remote.004] C++ default member initializers become this Default impl with the same values.
+impl Default for RemoteConfig {
+    fn default() -> Self {
+        Self {
+            auth: Vec::new(),
+            filter: Vec::new(),
+            netrc: Vec::new(),
+            session_id: Vec::new(),
+            torrent_ids: Vec::new(),
+            unix_socket_path: Vec::new(),
+            debug: false,
+            json: false,
+            use_ssl: false,
+            network_style: Style::Tr4,
+        }
+    }
+}
+//|
+//| // --- Display Utilities
+//|
+//| [[nodiscard]] std::string eta_to_string(int64_t eta)
+//| {
+#[must_use]
+fn eta_to_string(eta: i64) -> Vec<u8> {
+//|     if (eta < 0)
+//|     {
+    if eta < 0 {
+//|         return "Unknown"s;
+        return b"Unknown".to_vec();
+//|     }
+    }
+//|
+//|     if (eta < 60)
+//|     {
+    if eta < 60 {
+//|         return fmt::format("{:d} sec", eta);
+        // [deviation: remote.008] fmt::format becomes bformat! (libraries.md 5.1)
+        return bformat!("{} sec", eta);
+//|     }
+    }
+//|
+//|     if (eta < (60 * 60))
+//|     {
+    if eta < (60 * 60) {
+//|         return fmt::format("{:d} min", eta / 60);
+        // [deviation: remote.009] fmt::format becomes bformat! (libraries.md 5.1)
+        return bformat!("{} min", eta / 60);
+//|     }
+    }
+//|
+//|     if (eta < (60 * 60 * 24))
+//|     {
+    if eta < (60 * 60 * 24) {
+//|         return fmt::format("{:d} hrs", eta / (60 * 60));
+        // [deviation: remote.010] fmt::format becomes bformat! (libraries.md 5.1)
+        return bformat!("{} hrs", eta / (60 * 60));
+//|     }
+    }
+//|
+//|     if (eta < (60 * 60 * 24 * 30))
+//|     {
+    if eta < (60 * 60 * 24 * 30) {
+//|         return fmt::format("{:d} days", eta / (60 * 60 * 24));
+        // [deviation: remote.011] fmt::format becomes bformat! (libraries.md 5.1)
+        return bformat!("{} days", eta / (60 * 60 * 24));
+//|     }
+    }
+//|
+//|     if (eta < (60 * 60 * 24 * 30 * 12))
+//|     {
+    if eta < (60 * 60 * 24 * 30 * 12) {
+//|         return fmt::format("{:d} months", eta / (60 * 60 * 24 * 30));
+        // [deviation: remote.012] fmt::format becomes bformat! (libraries.md 5.1)
+        return bformat!("{} months", eta / (60 * 60 * 24 * 30));
+//|     }
+    }
+//|
+//|     if (eta < (60 * 60 * 24 * 365 * 1000LL)) // up to 999 years
+//|     {
+    if eta < (60 * 60 * 24 * 365 * 1000) {
+//|         return fmt::format("{:d} years", eta / (60 * 60 * 24 * 365));
+        // [deviation: remote.013] fmt::format becomes bformat! (libraries.md 5.1)
+        return bformat!("{} years", eta / (60 * 60 * 24 * 365));
+//|     }
+    }
+//|
+//|     return "∞"s;
+    return "∞".as_bytes().to_vec();
+//| }
+}
+//|
+//| [[nodiscard]] auto tr_strltime(time_t seconds)
+//| {
+// [deviation: remote.006] time_t is spelled i64 (the target time_t width; libc is not a utils dependency).
+fn tr_strltime(mut seconds: i64) -> Vec<u8> {
+//|     if (seconds < 0)
+//|     {
+    if seconds < 0 {
+//|         seconds = 0;
+        seconds = 0;
+//|     }
+    }
+//|
+//|     auto const total_seconds = seconds;
+    let total_seconds = seconds;
+//|     auto const days = seconds / 86400;
+    let days = seconds / 86400;
+//|     auto const hours = (seconds % 86400) / 3600;
+    let hours = (seconds % 86400) / 3600;
+//|     auto const minutes = (seconds % 3600) / 60;
+    let minutes = (seconds % 3600) / 60;
+//|     seconds = (seconds % 3600) % 60;
+    seconds = (seconds % 3600) % 60;
+//|
+//|     auto tmpstr = std::string{};
+    let mut tmpstr: Vec<u8>;
+//|
+//|     auto const hstr = fmt::format("{:d} {:s}", hours, tr_ngettext("hour", "hours", hours));
+    // [deviation: remote.014] fmt::format becomes bformat! (libraries.md 5.1)
+    let hstr = bformat!("{} {}", hours, shim::B(tr_ngettext!(&b"hour"[..], &b"hours"[..], hours)));
+//|     auto const mstr = fmt::format("{:d} {:s}", minutes, tr_ngettext("minute", "minutes", minutes));
+    // [deviation: remote.015] fmt::format becomes bformat! (libraries.md 5.1)
+    let mstr = bformat!("{} {}", minutes, shim::B(tr_ngettext!(&b"minute"[..], &b"minutes"[..], minutes)));
+//|     auto const sstr = fmt::format("{:d} {:s}", seconds, tr_ngettext("seconds", "seconds", seconds));
+    // [deviation: remote.016] fmt::format becomes bformat! (libraries.md 5.1)
+    let sstr = bformat!("{} {}", seconds, shim::B(tr_ngettext!(&b"seconds"[..], &b"seconds"[..], seconds)));
+//|
+//|     if (days > 0)
+//|     {
+    if days > 0 {
+//|         auto const dstr = fmt::format("{:d} {:s}", days, tr_ngettext("day", "days", days));
+        // [deviation: remote.017] fmt::format becomes bformat! (libraries.md 5.1)
+        let dstr = bformat!("{} {}", days, shim::B(tr_ngettext!(&b"day"[..], &b"days"[..], days)));
+//|         tmpstr = days >= 4 || hours == 0 ? dstr : fmt::format("{:s}, {:s}", dstr, hstr);
+        // [deviation: remote.018] fmt::format becomes bformat! (libraries.md 5.1)
+        tmpstr = if days >= 4 || hours == 0 { dstr } else { bformat!("{}, {}", shim::B(&dstr), shim::B(&hstr)) };
+//|     }
+    }
+//|     else if (hours > 0)
+//|     {
+    else if hours > 0 {
+//|         tmpstr = hours >= 4 || minutes == 0 ? hstr : fmt::format("{:s}, {:s}", hstr, mstr);
+        // [deviation: remote.019] fmt::format becomes bformat! (libraries.md 5.1)
+        tmpstr = if hours >= 4 || minutes == 0 { hstr } else { bformat!("{}, {}", shim::B(&hstr), shim::B(&mstr)) };
+//|     }
+    }
+//|     else if (minutes > 0)
+//|     {
+    else if minutes > 0 {
+//|         tmpstr = minutes >= 4 || seconds == 0 ? mstr : fmt::format("{:s}, {:s}", mstr, sstr);
+        // [deviation: remote.020] fmt::format becomes bformat! (libraries.md 5.1)
+        tmpstr = if minutes >= 4 || seconds == 0 { mstr } else { bformat!("{}, {}", shim::B(&mstr), shim::B(&sstr)) };
+//|     }
+    }
+//|     else
+//|     {
+    else {
+//|         tmpstr = sstr;
+        tmpstr = sstr;
+//|     }
+    }
+//|
+//|     auto const totstr = fmt::format("{:d} {:s}", total_seconds, tr_ngettext("seconds", "seconds", total_seconds));
+    // [deviation: remote.021] fmt::format becomes bformat! (libraries.md 5.1)
+    let totstr = bformat!(
+        "{} {}",
+        total_seconds,
+        shim::B(tr_ngettext!(&b"seconds"[..], &b"seconds"[..], total_seconds))
+    );
+//|     return fmt::format("{:s} ({:s})", tmpstr, totstr);
+    // [deviation: remote.022] fmt::format becomes bformat! (libraries.md 5.1)
+    return bformat!("{} ({})", shim::B(&tmpstr), shim::B(&totstr));
+//| }
+}
+//|
+//| [[nodiscard]] auto strlpercent(double x)
+//| {
+fn strlpercent(x: f64) -> Vec<u8> {
+//|     return tr_strpercent(x);
+    return tr_strpercent(x);
+//| }
+}
+//|
+//| [[nodiscard]] auto strlratio2(double ratio)
+//| {
+fn strlratio2(ratio: f64) -> Vec<u8> {
+//|     return tr_strratio(ratio, "None", "Inf");
+    return tr_strratio(ratio, b"None", b"Inf");
+//| }
+}
+//|
+//| [[nodiscard]] auto strlratio(int64_t numerator, int64_t denominator)
+//| {
+fn strlratio(numerator: i64, denominator: i64) -> Vec<u8> {
+//|     return strlratio2(tr_getRatio(numerator, denominator));
+    return strlratio2(tr_getRatio(numerator as u64, denominator as u64));
+//| }
+}
+//|
+//| [[nodiscard]] auto strlsize(int64_t bytes)
+//| {
+fn strlsize(bytes: i64) -> Vec<u8> {
+//|     if (bytes < 0)
+//|     {
+    if bytes < 0 {
+//|         return "Unknown"s;
+        return b"Unknown".to_vec();
+//|     }
+    }
+//|
+//|     if (bytes == 0)
+//|     {
+    if bytes == 0 {
+//|         return "None"s;
+        return b"None".to_vec();
+//|     }
+    }
+//|
+//|     return Storage{ bytes, Storage::Units::Bytes }.to_string();
+    return Storage::new__2(bytes as u64, StorageUnits::Bytes).to_string__2();
+//| }
+}
+//|
+//| enum
+//| {
+// [no-equivalent: anonymous enum; its enumerators are the constants below (remote.007)]
+//|     ID_NOOP,
+const ID_NOOP: c_int = 0;
+//|     ID_SESSION,
+const ID_SESSION: c_int = 1;
+//|     ID_STATS,
+const ID_STATS: c_int = 2;
+//|     ID_DETAILS,
+const ID_DETAILS: c_int = 3;
+//|     ID_FILES,
+const ID_FILES: c_int = 4;
+//|     ID_FILTER,
+const ID_FILTER: c_int = 5;
+//|     ID_GROUPS,
+const ID_GROUPS: c_int = 6;
+//|     ID_LIST,
+const ID_LIST: c_int = 7;
+//|     ID_PEERS,
+const ID_PEERS: c_int = 8;
+//|     ID_PIECES,
+const ID_PIECES: c_int = 9;
+//|     ID_PORTTEST,
+const ID_PORTTEST: c_int = 10;
+//|     ID_TORRENT_ADD,
+const ID_TORRENT_ADD: c_int = 11;
+//|     ID_TRACKERS,
+const ID_TRACKERS: c_int = 12;
+//|     ID_BLOCKLIST,
+const ID_BLOCKLIST: c_int = 13;
+//| };
+//|
+//| // --- Command-Line Arguments
+//|
+//| using Arg = tr_option::Arg;
+type Arg = tr_option__Arg;
+//| auto constexpr Options = std::array<tr_option, 106>{ {
+const Options: [tr_option; 106] = [
+//|     { 'a', "add", "Add torrent files by filename or URL", "a", Arg::None, nullptr },
+    tr_option { val: b'a' as i32, longName: c"add".as_ptr(), description: c"Add torrent files by filename or URL".as_ptr(), shortName: c"a".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 970, "alt-speed", "Use the alternate Limits", "as", Arg::None, nullptr },
+    tr_option { val: 970, longName: c"alt-speed".as_ptr(), description: c"Use the alternate Limits".as_ptr(), shortName: c"as".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 971, "no-alt-speed", "Don't use the alternate Limits", "AS", Arg::None, nullptr },
+    tr_option { val: 971, longName: c"no-alt-speed".as_ptr(), description: c"Don't use the alternate Limits".as_ptr(), shortName: c"AS".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 972, "alt-speed-downlimit", "max alternate download speed (in " SPEED_K_STR ")", "asd", Arg::Required, "<speed>" },
+    tr_option { val: 972, longName: c"alt-speed-downlimit".as_ptr(), description: c"max alternate download speed (in kB/s)".as_ptr(), shortName: c"asd".as_ptr(), arg: Arg::Required, argName: c"<speed>".as_ptr() },
+//|     { 973, "alt-speed-uplimit", "max alternate upload speed (in " SPEED_K_STR ")", "asu", Arg::Required, "<speed>" },
+    tr_option { val: 973, longName: c"alt-speed-uplimit".as_ptr(), description: c"max alternate upload speed (in kB/s)".as_ptr(), shortName: c"asu".as_ptr(), arg: Arg::Required, argName: c"<speed>".as_ptr() },
+//|     { 974, "alt-speed-scheduler", "Use the scheduled on/off times", "asc", Arg::None, nullptr },
+    tr_option { val: 974, longName: c"alt-speed-scheduler".as_ptr(), description: c"Use the scheduled on/off times".as_ptr(), shortName: c"asc".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 975, "no-alt-speed-scheduler", "Don't use the scheduled on/off times", "ASC", Arg::None, nullptr },
+    tr_option { val: 975, longName: c"no-alt-speed-scheduler".as_ptr(), description: c"Don't use the scheduled on/off times".as_ptr(), shortName: c"ASC".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 976, "alt-speed-time-begin", "Time to start using the alt speed limits (in hhmm)", nullptr, Arg::Required, "<time>" },
+    tr_option { val: 976, longName: c"alt-speed-time-begin".as_ptr(), description: c"Time to start using the alt speed limits (in hhmm)".as_ptr(), shortName: std::ptr::null(), arg: Arg::Required, argName: c"<time>".as_ptr() },
+//|     { 977, "alt-speed-time-end", "Time to stop using the alt speed limits (in hhmm)", nullptr, Arg::Required, "<time>" },
+    tr_option { val: 977, longName: c"alt-speed-time-end".as_ptr(), description: c"Time to stop using the alt speed limits (in hhmm)".as_ptr(), shortName: std::ptr::null(), arg: Arg::Required, argName: c"<time>".as_ptr() },
+//|     { 978, "alt-speed-days", "Numbers for any/all days of the week - eg. \"1-7\"", nullptr, Arg::Required, "<days>" },
+    tr_option { val: 978, longName: c"alt-speed-days".as_ptr(), description: c"Numbers for any/all days of the week - eg. \"1-7\"".as_ptr(), shortName: std::ptr::null(), arg: Arg::Required, argName: c"<days>".as_ptr() },
+//|     { 963, "blocklist-update", "Blocklist update", nullptr, Arg::None, nullptr },
+    tr_option { val: 963, longName: c"blocklist-update".as_ptr(), description: c"Blocklist update".as_ptr(), shortName: std::ptr::null(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 'c', "incomplete-dir", "Where to store new torrents until they're complete", "c", Arg::Required, "<dir>" },
+    tr_option { val: b'c' as i32, longName: c"incomplete-dir".as_ptr(), description: c"Where to store new torrents until they're complete".as_ptr(), shortName: c"c".as_ptr(), arg: Arg::Required, argName: c"<dir>".as_ptr() },
+//|     { 'C', "no-incomplete-dir", "Don't store incomplete torrents in a different location", "C", Arg::None, nullptr },
+    tr_option { val: b'C' as i32, longName: c"no-incomplete-dir".as_ptr(), description: c"Don't store incomplete torrents in a different location".as_ptr(), shortName: c"C".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 'b', "debug", "Print debugging information", "b", Arg::None, nullptr },
+    tr_option { val: b'b' as i32, longName: c"debug".as_ptr(), description: c"Print debugging information".as_ptr(), shortName: c"b".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 730, "bandwidth-group", "Set the current torrents' bandwidth group", "bwg", Arg::Required, "<group>" },
+    tr_option { val: 730, longName: c"bandwidth-group".as_ptr(), description: c"Set the current torrents' bandwidth group".as_ptr(), shortName: c"bwg".as_ptr(), arg: Arg::Required, argName: c"<group>".as_ptr() },
+//|     { 731, "no-bandwidth-group", "Reset the current torrents' bandwidth group", "nwg", Arg::None, nullptr },
+    tr_option { val: 731, longName: c"no-bandwidth-group".as_ptr(), description: c"Reset the current torrents' bandwidth group".as_ptr(), shortName: c"nwg".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 732, "list-groups", "Show bandwidth groups with their parameters", "lg", Arg::None, nullptr },
+    tr_option { val: 732, longName: c"list-groups".as_ptr(), description: c"Show bandwidth groups with their parameters".as_ptr(), shortName: c"lg".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 'd',
+//|       "downlimit",
+//|       "Set the max download speed in " SPEED_K_STR " for the current torrent(s) or globally",
+//|       "d",
+//|       Arg::Required,
+//|       "<speed>" },
+    tr_option { val: b'd' as i32, longName: c"downlimit".as_ptr(), description: c"Set the max download speed in kB/s for the current torrent(s) or globally".as_ptr(), shortName: c"d".as_ptr(), arg: Arg::Required, argName: c"<speed>".as_ptr() },
+//|     { 'D', "no-downlimit", "Disable max download speed for the current torrent(s) or globally", "D", Arg::None, nullptr },
+    tr_option { val: b'D' as i32, longName: c"no-downlimit".as_ptr(), description: c"Disable max download speed for the current torrent(s) or globally".as_ptr(), shortName: c"D".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 'e', "cache", "Set the maximum size of the session's memory cache (in " MEM_M_STR ")", "e", Arg::Required, "<size>" },
+    tr_option { val: b'e' as i32, longName: c"cache".as_ptr(), description: c"Set the maximum size of the session's memory cache (in MiB)".as_ptr(), shortName: c"e".as_ptr(), arg: Arg::Required, argName: c"<size>".as_ptr() },
+//|     { 910, "encryption-required", "Encrypt all peer connections", "er", Arg::None, nullptr },
+    tr_option { val: 910, longName: c"encryption-required".as_ptr(), description: c"Encrypt all peer connections".as_ptr(), shortName: c"er".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 911, "encryption-preferred", "Prefer encrypted peer connections", "ep", Arg::None, nullptr },
+    tr_option { val: 911, longName: c"encryption-preferred".as_ptr(), description: c"Prefer encrypted peer connections".as_ptr(), shortName: c"ep".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 912, "encryption-tolerated", "Prefer unencrypted peer connections", "et", Arg::None, nullptr },
+    tr_option { val: 912, longName: c"encryption-tolerated".as_ptr(), description: c"Prefer unencrypted peer connections".as_ptr(), shortName: c"et".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 850, "exit", "Tell the transmission session to shut down", nullptr, Arg::None, nullptr },
+    tr_option { val: 850, longName: c"exit".as_ptr(), description: c"Tell the transmission session to shut down".as_ptr(), shortName: std::ptr::null(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 940, "files", "List the current torrent(s)' files", "f", Arg::None, nullptr },
+    tr_option { val: 940, longName: c"files".as_ptr(), description: c"List the current torrent(s)' files".as_ptr(), shortName: c"f".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 'F', "filter", "Filter the current torrent(s)", "F", Arg::Required, "criterion" },
+    tr_option { val: b'F' as i32, longName: c"filter".as_ptr(), description: c"Filter the current torrent(s)".as_ptr(), shortName: c"F".as_ptr(), arg: Arg::Required, argName: c"criterion".as_ptr() },
+//|     { 'g', "get", "Mark files for download", "g", Arg::Required, "<files>" },
+    tr_option { val: b'g' as i32, longName: c"get".as_ptr(), description: c"Mark files for download".as_ptr(), shortName: c"g".as_ptr(), arg: Arg::Required, argName: c"<files>".as_ptr() },
+//|     { 'G', "no-get", "Mark files for not downloading", "G", Arg::Required, "<files>" },
+    tr_option { val: b'G' as i32, longName: c"no-get".as_ptr(), description: c"Mark files for not downloading".as_ptr(), shortName: c"G".as_ptr(), arg: Arg::Required, argName: c"<files>".as_ptr() },
+//|     { 'i', "info", "Show the current torrent(s)' details", "i", Arg::None, nullptr },
+    tr_option { val: b'i' as i32, longName: c"info".as_ptr(), description: c"Show the current torrent(s)' details".as_ptr(), shortName: c"i".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 944, "print-ids", "Print the current torrent(s)' ids", "ids", Arg::None, nullptr },
+    tr_option { val: 944, longName: c"print-ids".as_ptr(), description: c"Print the current torrent(s)' ids".as_ptr(), shortName: c"ids".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 940, "info-files", "List the current torrent(s)' files", "if", Arg::None, nullptr },
+    tr_option { val: 940, longName: c"info-files".as_ptr(), description: c"List the current torrent(s)' files".as_ptr(), shortName: c"if".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 941, "info-peers", "List the current torrent(s)' peers", "ip", Arg::None, nullptr },
+    tr_option { val: 941, longName: c"info-peers".as_ptr(), description: c"List the current torrent(s)' peers".as_ptr(), shortName: c"ip".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 942, "info-pieces", "List the current torrent(s)' pieces", "ic", Arg::None, nullptr },
+    tr_option { val: 942, longName: c"info-pieces".as_ptr(), description: c"List the current torrent(s)' pieces".as_ptr(), shortName: c"ic".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 943, "info-trackers", "List the current torrent(s)' trackers", "it", Arg::None, nullptr },
+    tr_option { val: 943, longName: c"info-trackers".as_ptr(), description: c"List the current torrent(s)' trackers".as_ptr(), shortName: c"it".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 'j', "json", "Return RPC response as a JSON string if the request was not a notification", "j", Arg::None, nullptr },
+    tr_option { val: b'j' as i32, longName: c"json".as_ptr(), description: c"Return RPC response as a JSON string if the request was not a notification".as_ptr(), shortName: c"j".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 920, "session-info", "Show the session's details", "si", Arg::None, nullptr },
+    tr_option { val: 920, longName: c"session-info".as_ptr(), description: c"Show the session's details".as_ptr(), shortName: c"si".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 921, "session-stats", "Show the session's statistics", "st", Arg::None, nullptr },
+    tr_option { val: 921, longName: c"session-stats".as_ptr(), description: c"Show the session's statistics".as_ptr(), shortName: c"st".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 'l', "list", "List all torrents", "l", Arg::None, nullptr },
+    tr_option { val: b'l' as i32, longName: c"list".as_ptr(), description: c"List all torrents".as_ptr(), shortName: c"l".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 'L', "labels", "Set the current torrents' labels", "L", Arg::Required, "<label[,label...]>" },
+    tr_option { val: b'L' as i32, longName: c"labels".as_ptr(), description: c"Set the current torrents' labels".as_ptr(), shortName: c"L".as_ptr(), arg: Arg::Required, argName: c"<label[,label...]>".as_ptr() },
+//|     { 960, "move", "Move current torrent's data to a new folder", nullptr, Arg::Required, "<path>" },
+    tr_option { val: 960, longName: c"move".as_ptr(), description: c"Move current torrent's data to a new folder".as_ptr(), shortName: std::ptr::null(), arg: Arg::Required, argName: c"<path>".as_ptr() },
+//|     { 968, "unix-socket", "Use a Unix domain socket", nullptr, Arg::Required, "<path>" },
+    tr_option { val: 968, longName: c"unix-socket".as_ptr(), description: c"Use a Unix domain socket".as_ptr(), shortName: std::ptr::null(), arg: Arg::Required, argName: c"<path>".as_ptr() },
+//|     { 961, "find", "Tell Transmission where to find a torrent's data", nullptr, Arg::Required, "<path>" },
+    tr_option { val: 961, longName: c"find".as_ptr(), description: c"Tell Transmission where to find a torrent's data".as_ptr(), shortName: std::ptr::null(), arg: Arg::Required, argName: c"<path>".as_ptr() },
+//|     { 964, "rename", "Rename torrents root folder or a file", nullptr, Arg::Required, "<name>" },
+    tr_option { val: 964, longName: c"rename".as_ptr(), description: c"Rename torrents root folder or a file".as_ptr(), shortName: std::ptr::null(), arg: Arg::Required, argName: c"<name>".as_ptr() },
+//|     { 965, "path", "Provide path for rename functions", nullptr, Arg::Required, "<path>" },
+    tr_option { val: 965, longName: c"path".as_ptr(), description: c"Provide path for rename functions".as_ptr(), shortName: std::ptr::null(), arg: Arg::Required, argName: c"<path>".as_ptr() },
+//|     { 'm', "portmap", "Enable portmapping via NAT-PMP or UPnP", "m", Arg::None, nullptr },
+    tr_option { val: b'm' as i32, longName: c"portmap".as_ptr(), description: c"Enable portmapping via NAT-PMP or UPnP".as_ptr(), shortName: c"m".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 'M', "no-portmap", "Disable portmapping", "M", Arg::None, nullptr },
+    tr_option { val: b'M' as i32, longName: c"no-portmap".as_ptr(), description: c"Disable portmapping".as_ptr(), shortName: c"M".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 'n', "auth", "Set username and password", "n", Arg::Required, "<user:pw>" },
+    tr_option { val: b'n' as i32, longName: c"auth".as_ptr(), description: c"Set username and password".as_ptr(), shortName: c"n".as_ptr(), arg: Arg::Required, argName: c"<user:pw>".as_ptr() },
+//|     { 810, "authenv", "Set authentication info from the TR_AUTH environment variable (user:pw)", "ne", Arg::None, nullptr },
+    tr_option { val: 810, longName: c"authenv".as_ptr(), description: c"Set authentication info from the TR_AUTH environment variable (user:pw)".as_ptr(), shortName: c"ne".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 'N', "netrc", "Set authentication info from a .netrc file", "N", Arg::Required, "<file>" },
+    tr_option { val: b'N' as i32, longName: c"netrc".as_ptr(), description: c"Set authentication info from a .netrc file".as_ptr(), shortName: c"N".as_ptr(), arg: Arg::Required, argName: c"<file>".as_ptr() },
+//|     { 820, "ssl", "Use SSL when talking to daemon", nullptr, Arg::None, nullptr },
+    tr_option { val: 820, longName: c"ssl".as_ptr(), description: c"Use SSL when talking to daemon".as_ptr(), shortName: std::ptr::null(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 'o', "dht", "Enable distributed hash tables (DHT)", "o", Arg::None, nullptr },
+    tr_option { val: b'o' as i32, longName: c"dht".as_ptr(), description: c"Enable distributed hash tables (DHT)".as_ptr(), shortName: c"o".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 'O', "no-dht", "Disable distributed hash tables (DHT)", "O", Arg::None, nullptr },
+    tr_option { val: b'O' as i32, longName: c"no-dht".as_ptr(), description: c"Disable distributed hash tables (DHT)".as_ptr(), shortName: c"O".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 'p', "port", "Port for incoming peers (Default: " TR_DEFAULT_PEER_PORT_STR ")", "p", Arg::Required, "<port>" },
+    tr_option { val: b'p' as i32, longName: c"port".as_ptr(), description: c"Port for incoming peers (Default: 51413)".as_ptr(), shortName: c"p".as_ptr(), arg: Arg::Required, argName: c"<port>".as_ptr() },
+//|     { 962, "port-test", "Port testing", "pt", Arg::None, nullptr },
+    tr_option { val: 962, longName: c"port-test".as_ptr(), description: c"Port testing".as_ptr(), shortName: c"pt".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 'P', "random-port", "Random port for incoming peers", "P", Arg::None, nullptr },
+    tr_option { val: b'P' as i32, longName: c"random-port".as_ptr(), description: c"Random port for incoming peers".as_ptr(), shortName: c"P".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 900, "priority-high", "Try to download these file(s) first", "ph", Arg::Required, "<files>" },
+    tr_option { val: 900, longName: c"priority-high".as_ptr(), description: c"Try to download these file(s) first".as_ptr(), shortName: c"ph".as_ptr(), arg: Arg::Required, argName: c"<files>".as_ptr() },
+//|     { 901, "priority-normal", "Try to download these file(s) normally", "pn", Arg::Required, "<files>" },
+    tr_option { val: 901, longName: c"priority-normal".as_ptr(), description: c"Try to download these file(s) normally".as_ptr(), shortName: c"pn".as_ptr(), arg: Arg::Required, argName: c"<files>".as_ptr() },
+//|     { 902, "priority-low", "Try to download these file(s) last", "pl", Arg::Required, "<files>" },
+    tr_option { val: 902, longName: c"priority-low".as_ptr(), description: c"Try to download these file(s) last".as_ptr(), shortName: c"pl".as_ptr(), arg: Arg::Required, argName: c"<files>".as_ptr() },
+//|     { 700, "bandwidth-high", "Give this torrent first chance at available bandwidth", "Bh", Arg::None, nullptr },
+    tr_option { val: 700, longName: c"bandwidth-high".as_ptr(), description: c"Give this torrent first chance at available bandwidth".as_ptr(), shortName: c"Bh".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 701, "bandwidth-normal", "Give this torrent bandwidth left over by high priority torrents", "Bn", Arg::None, nullptr },
+    tr_option { val: 701, longName: c"bandwidth-normal".as_ptr(), description: c"Give this torrent bandwidth left over by high priority torrents".as_ptr(), shortName: c"Bn".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 702,
+//|       "bandwidth-low",
+//|       "Give this torrent bandwidth left over by high and normal priority torrents",
+//|       "Bl",
+//|       Arg::None,
+//|       nullptr },
+    tr_option { val: 702, longName: c"bandwidth-low".as_ptr(), description: c"Give this torrent bandwidth left over by high and normal priority torrents".as_ptr(), shortName: c"Bl".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 600, "reannounce", "Reannounce the current torrent(s)", nullptr, Arg::None, nullptr },
+    tr_option { val: 600, longName: c"reannounce".as_ptr(), description: c"Reannounce the current torrent(s)".as_ptr(), shortName: std::ptr::null(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 'r', "remove", "Remove the current torrent(s)", "r", Arg::None, nullptr },
+    tr_option { val: b'r' as i32, longName: c"remove".as_ptr(), description: c"Remove the current torrent(s)".as_ptr(), shortName: c"r".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 930, "peers", "Set the maximum number of peers for the current torrent(s) or globally", "pr", Arg::Required, "<max>" },
+    tr_option { val: 930, longName: c"peers".as_ptr(), description: c"Set the maximum number of peers for the current torrent(s) or globally".as_ptr(), shortName: c"pr".as_ptr(), arg: Arg::Required, argName: c"<max>".as_ptr() },
+//|     { 840, "remove-and-delete", "Remove the current torrent(s) and delete local data", "rad", Arg::None, nullptr },
+    tr_option { val: 840, longName: c"remove-and-delete".as_ptr(), description: c"Remove the current torrent(s) and delete local data".as_ptr(), shortName: c"rad".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 800, "torrent-done-script", "A script to run when a torrent finishes downloading", nullptr, Arg::Required, "<file>" },
+    tr_option { val: 800, longName: c"torrent-done-script".as_ptr(), description: c"A script to run when a torrent finishes downloading".as_ptr(), shortName: std::ptr::null(), arg: Arg::Required, argName: c"<file>".as_ptr() },
+//|     { 801, "no-torrent-done-script", "Don't run the done-downloading script", nullptr, Arg::None, nullptr },
+    tr_option { val: 801, longName: c"no-torrent-done-script".as_ptr(), description: c"Don't run the done-downloading script".as_ptr(), shortName: std::ptr::null(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 802, "torrent-done-seeding-script", "A script to run when a torrent finishes seeding", nullptr, Arg::Required, "<file>" },
+    tr_option { val: 802, longName: c"torrent-done-seeding-script".as_ptr(), description: c"A script to run when a torrent finishes seeding".as_ptr(), shortName: std::ptr::null(), arg: Arg::Required, argName: c"<file>".as_ptr() },
+//|     { 803, "no-torrent-done-seeding-script", "Don't run the done-seeding script", nullptr, Arg::None, nullptr },
+    tr_option { val: 803, longName: c"no-torrent-done-seeding-script".as_ptr(), description: c"Don't run the done-seeding script".as_ptr(), shortName: std::ptr::null(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 950, "seedratio", "Let the current torrent(s) seed until a specific ratio", "sr", Arg::Required, "ratio" },
+    tr_option { val: 950, longName: c"seedratio".as_ptr(), description: c"Let the current torrent(s) seed until a specific ratio".as_ptr(), shortName: c"sr".as_ptr(), arg: Arg::Required, argName: c"ratio".as_ptr() },
+//|     { 951, "seedratio-default", "Let the current torrent(s) use the global seedratio settings", "srd", Arg::None, nullptr },
+    tr_option { val: 951, longName: c"seedratio-default".as_ptr(), description: c"Let the current torrent(s) use the global seedratio settings".as_ptr(), shortName: c"srd".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 952, "no-seedratio", "Let the current torrent(s) seed regardless of ratio", "SR", Arg::None, nullptr },
+    tr_option { val: 952, longName: c"no-seedratio".as_ptr(), description: c"Let the current torrent(s) seed regardless of ratio".as_ptr(), shortName: c"SR".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 953,
+//|       "global-seedratio",
+//|       "All torrents, unless overridden by a per-torrent setting, should seed until a specific ratio",
+//|       "gsr",
+//|       Arg::Required,
+//|       "ratio" },
+    tr_option { val: 953, longName: c"global-seedratio".as_ptr(), description: c"All torrents, unless overridden by a per-torrent setting, should seed until a specific ratio".as_ptr(), shortName: c"gsr".as_ptr(), arg: Arg::Required, argName: c"ratio".as_ptr() },
+//|     { 954,
+//|       "no-global-seedratio",
+//|       "All torrents, unless overridden by a per-torrent setting, should seed regardless of ratio",
+//|       "GSR",
+//|       Arg::None,
+//|       nullptr },
+    tr_option { val: 954, longName: c"no-global-seedratio".as_ptr(), description: c"All torrents, unless overridden by a per-torrent setting, should seed regardless of ratio".as_ptr(), shortName: c"GSR".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 955,
+//|       "idle-seeding-limit",
+//|       "Let the current torrent(s) seed until a specific amount idle time",
+//|       "isl",
+//|       Arg::Required,
+//|       "<minutes>" },
+    tr_option { val: 955, longName: c"idle-seeding-limit".as_ptr(), description: c"Let the current torrent(s) seed until a specific amount idle time".as_ptr(), shortName: c"isl".as_ptr(), arg: Arg::Required, argName: c"<minutes>".as_ptr() },
+//|     { 956,
+//|       "default-idle-seeding-limit",
+//|       "Let the current torrent(s) use the default idle seeding settings",
+//|       "isld",
+//|       Arg::None,
+//|       nullptr },
+    tr_option { val: 956, longName: c"default-idle-seeding-limit".as_ptr(), description: c"Let the current torrent(s) use the default idle seeding settings".as_ptr(), shortName: c"isld".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 957, "no-idle-seeding-limit", "Let the current torrent(s) seed regardless of idle time", "ISL", Arg::None, nullptr },
+    tr_option { val: 957, longName: c"no-idle-seeding-limit".as_ptr(), description: c"Let the current torrent(s) seed regardless of idle time".as_ptr(), shortName: c"ISL".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 958,
+//|       "global-idle-seeding-limit",
+//|       "All torrents, unless overridden by a per-torrent setting, should seed until a specific amount of idle time",
+//|       "gisl",
+//|       Arg::Required,
+//|       "<minutes>" },
+    tr_option { val: 958, longName: c"global-idle-seeding-limit".as_ptr(), description: c"All torrents, unless overridden by a per-torrent setting, should seed until a specific amount of idle time".as_ptr(), shortName: c"gisl".as_ptr(), arg: Arg::Required, argName: c"<minutes>".as_ptr() },
+//|     { 959,
+//|       "no-global-idle-seeding-limit",
+//|       "All torrents, unless overridden by a per-torrent setting, should seed regardless of idle time",
+//|       "GISL",
+//|       Arg::None,
+//|       nullptr },
+    tr_option { val: 959, longName: c"no-global-idle-seeding-limit".as_ptr(), description: c"All torrents, unless overridden by a per-torrent setting, should seed regardless of idle time".as_ptr(), shortName: c"GISL".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 710, "tracker-add", "Add a tracker to a torrent", "td", Arg::Required, "<tracker>" },
+    tr_option { val: 710, longName: c"tracker-add".as_ptr(), description: c"Add a tracker to a torrent".as_ptr(), shortName: c"td".as_ptr(), arg: Arg::Required, argName: c"<tracker>".as_ptr() },
+//|     { 712, "tracker-remove", "Remove a tracker from a torrent", "tr", Arg::Required, "<trackerId>" },
+    tr_option { val: 712, longName: c"tracker-remove".as_ptr(), description: c"Remove a tracker from a torrent".as_ptr(), shortName: c"tr".as_ptr(), arg: Arg::Required, argName: c"<trackerId>".as_ptr() },
+//|     { 's', "start", "Start the current torrent(s)", "s", Arg::None, nullptr },
+    tr_option { val: b's' as i32, longName: c"start".as_ptr(), description: c"Start the current torrent(s)".as_ptr(), shortName: c"s".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 'S', "stop", "Stop the current torrent(s)", "S", Arg::None, nullptr },
+    tr_option { val: b'S' as i32, longName: c"stop".as_ptr(), description: c"Stop the current torrent(s)".as_ptr(), shortName: c"S".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 't', "torrent", "Set the current torrent(s)", "t", Arg::Required, "<torrent>" },
+    tr_option { val: b't' as i32, longName: c"torrent".as_ptr(), description: c"Set the current torrent(s)".as_ptr(), shortName: c"t".as_ptr(), arg: Arg::Required, argName: c"<torrent>".as_ptr() },
+//|     { 990, "start-paused", "Start added torrents paused", nullptr, Arg::None, nullptr },
+    tr_option { val: 990, longName: c"start-paused".as_ptr(), description: c"Start added torrents paused".as_ptr(), shortName: std::ptr::null(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 991, "no-start-paused", "Start added torrents unpaused", nullptr, Arg::None, nullptr },
+    tr_option { val: 991, longName: c"no-start-paused".as_ptr(), description: c"Start added torrents unpaused".as_ptr(), shortName: std::ptr::null(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 992, "trash-torrent", "Delete torrents after adding", nullptr, Arg::None, nullptr },
+    tr_option { val: 992, longName: c"trash-torrent".as_ptr(), description: c"Delete torrents after adding".as_ptr(), shortName: std::ptr::null(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 993, "no-trash-torrent", "Do not delete torrents after adding", nullptr, Arg::None, nullptr },
+    tr_option { val: 993, longName: c"no-trash-torrent".as_ptr(), description: c"Do not delete torrents after adding".as_ptr(), shortName: std::ptr::null(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 994,
+//|       "sequential-download",
+//|       "Download the torrent sequentially, starting from <piece> or 0",
+//|       "seq",
+//|       Arg::Optional,
+//|       "<piece>" },
+    tr_option { val: 994, longName: c"sequential-download".as_ptr(), description: c"Download the torrent sequentially, starting from <piece> or 0".as_ptr(), shortName: c"seq".as_ptr(), arg: Arg::Optional, argName: c"<piece>".as_ptr() },
+//|     { 995, "no-sequential-download", "Download the torrent normally", "SEQ", Arg::None, nullptr },
+    tr_option { val: 995, longName: c"no-sequential-download".as_ptr(), description: c"Download the torrent normally".as_ptr(), shortName: c"SEQ".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 984, "honor-session", "Make the current torrent(s) honor the session limits", "hl", Arg::None, nullptr },
+    tr_option { val: 984, longName: c"honor-session".as_ptr(), description: c"Make the current torrent(s) honor the session limits".as_ptr(), shortName: c"hl".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 985, "no-honor-session", "Make the current torrent(s) not honor the session limits", "HL", Arg::None, nullptr },
+    tr_option { val: 985, longName: c"no-honor-session".as_ptr(), description: c"Make the current torrent(s) not honor the session limits".as_ptr(), shortName: c"HL".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 'u',
+//|       "uplimit",
+//|       "Set the max upload speed in " SPEED_K_STR " for the current torrent(s) or globally",
+//|       "u",
+//|       Arg::Required,
+//|       "<speed>" },
+    tr_option { val: b'u' as i32, longName: c"uplimit".as_ptr(), description: c"Set the max upload speed in kB/s for the current torrent(s) or globally".as_ptr(), shortName: c"u".as_ptr(), arg: Arg::Required, argName: c"<speed>".as_ptr() },
+//|     { 'U', "no-uplimit", "Disable max upload speed for the current torrent(s) or globally", "U", Arg::None, nullptr },
+    tr_option { val: b'U' as i32, longName: c"no-uplimit".as_ptr(), description: c"Disable max upload speed for the current torrent(s) or globally".as_ptr(), shortName: c"U".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 830,
+//|       "preferred-transports",
+//|       "Comma-separated list specifying preference of transport protocols",
+//|       nullptr,
+//|       Arg::Required,
+//|       "<protocol(s)>" },
+    tr_option { val: 830, longName: c"preferred-transports".as_ptr(), description: c"Comma-separated list specifying preference of transport protocols".as_ptr(), shortName: std::ptr::null(), arg: Arg::Required, argName: c"<protocol(s)>".as_ptr() },
+//|     { 831, "utp", "*DEPRECATED* Enable µTP for peer connections", nullptr, Arg::None, nullptr },
+    tr_option { val: 831, longName: c"utp".as_ptr(), description: c"*DEPRECATED* Enable µTP for peer connections".as_ptr(), shortName: std::ptr::null(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 832, "no-utp", "*DEPRECATED* Disable µTP for peer connections", nullptr, Arg::None, nullptr },
+    tr_option { val: 832, longName: c"no-utp".as_ptr(), description: c"*DEPRECATED* Disable µTP for peer connections".as_ptr(), shortName: std::ptr::null(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 'v', "verify", "Verify the current torrent(s)", "v", Arg::None, nullptr },
+    tr_option { val: b'v' as i32, longName: c"verify".as_ptr(), description: c"Verify the current torrent(s)".as_ptr(), shortName: c"v".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 'V', "version", "Show version number and exit", "V", Arg::None, nullptr },
+    tr_option { val: b'V' as i32, longName: c"version".as_ptr(), description: c"Show version number and exit".as_ptr(), shortName: c"V".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 'w',
+//|       "download-dir",
+//|       "When used in conjunction with --add, set the new torrent's download folder. "
+//|       "Otherwise, set the default download folder",
+//|       "w",
+//|       Arg::Required,
+//|       "<path>" },
+    tr_option { val: b'w' as i32, longName: c"download-dir".as_ptr(), description: c"When used in conjunction with --add, set the new torrent's download folder. Otherwise, set the default download folder".as_ptr(), shortName: c"w".as_ptr(), arg: Arg::Required, argName: c"<path>".as_ptr() },
+//|     { 'x', "pex", "Enable peer exchange (PEX)", "x", Arg::None, nullptr },
+    tr_option { val: b'x' as i32, longName: c"pex".as_ptr(), description: c"Enable peer exchange (PEX)".as_ptr(), shortName: c"x".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 'X', "no-pex", "Disable peer exchange (PEX)", "X", Arg::None, nullptr },
+    tr_option { val: b'X' as i32, longName: c"no-pex".as_ptr(), description: c"Disable peer exchange (PEX)".as_ptr(), shortName: c"X".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 'y', "lpd", "Enable local peer discovery (LPD)", "y", Arg::None, nullptr },
+    tr_option { val: b'y' as i32, longName: c"lpd".as_ptr(), description: c"Enable local peer discovery (LPD)".as_ptr(), shortName: c"y".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 'Y', "no-lpd", "Disable local peer discovery (LPD)", "Y", Arg::None, nullptr },
+    tr_option { val: b'Y' as i32, longName: c"no-lpd".as_ptr(), description: c"Disable local peer discovery (LPD)".as_ptr(), shortName: c"Y".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 941, "peer-info", "List the current torrent(s)' peers", "pi", Arg::None, nullptr },
+    tr_option { val: 941, longName: c"peer-info".as_ptr(), description: c"List the current torrent(s)' peers".as_ptr(), shortName: c"pi".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+//|     { 0, nullptr, nullptr, nullptr, Arg::None, nullptr },
+    tr_option { val: 0, longName: std::ptr::null(), description: std::ptr::null(), shortName: std::ptr::null(), arg: Arg::None, argName: std::ptr::null() },
+//| } };
+];
+//| static_assert(Options[std::size(Options) - 2].val != 0);
+const _: () = assert!(Options[Options.len() - 2].val != 0);
+//| } // namespace
+//|
+//| namespace
+// [no-equivalent: anonymous namespace; its items are module-private]
+//| {
+// [no-equivalent: anonymous namespace; its items are module-private]
+//| void show_usage()
+//| {
+fn show_usage() {
+//|     tr_getopt_usage(MyName, Usage, std::data(Options));
+    tr_getopt_usage(shim::strings::c_str(MyName).as_ptr(), shim::strings::c_str(&Usage()).as_ptr(), Options.as_ptr());
+//| }
+}
+//|
+//| [[nodiscard]] auto numarg(std::string_view arg)
+//| {
+#[must_use]
+fn numarg(arg: &[u8]) -> i64 {
+//|     auto remainder = std::string_view{};
+    let mut remainder: &[u8] = b"";
+//|     auto const num = tr_num_parse<int64_t>(arg, &remainder);
+    let num = tr_num_parse::<i64>(arg, Some(&mut remainder), 10);
+//|     if (!num || !std::empty(remainder))
+//|     {
+    if num.is_none() || !remainder.is_empty() {
+//|         fmt::print(stderr, "Not a number: '{:s}'\n", arg);
+        // [deviation: remote.050] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
+        beprint!("Not a number: '{}'\n", shim::B(arg));
+//|         show_usage();
+        show_usage();
+//|         exit(EXIT_FAILURE);
+        // [deviation: remote.051] exit(EXIT_FAILURE) becomes std::process::exit(libc::EXIT_FAILURE), as in show.rs
+        std::process::exit(libc::EXIT_FAILURE);
+//|     }
+    }
+//|
+//|     return *num;
+    return num.unwrap();
+//| }
+}
+//|
+//| enum
+//| {
+// [no-equivalent: anonymous enum; its enumerators are the constants below (remote.007 kind)]
+//|     MODE_META_COMMAND = 0,
+const MODE_META_COMMAND: c_int = 0;
+//|     MODE_TORRENT_ACTION = 1 << 0,
+const MODE_TORRENT_ACTION: c_int = 1 << 0;
+//|     MODE_TORRENT_ADD = 1 << 1,
+const MODE_TORRENT_ADD: c_int = 1 << 1;
+//|     MODE_TORRENT_GET = 1 << 2,
+const MODE_TORRENT_GET: c_int = 1 << 2;
+//|     MODE_TORRENT_REMOVE = 1 << 3,
+const MODE_TORRENT_REMOVE: c_int = 1 << 3;
+//|     MODE_TORRENT_SET = 1 << 4,
+const MODE_TORRENT_SET: c_int = 1 << 4;
+//|     MODE_TORRENT_START_STOP = 1 << 5,
+const MODE_TORRENT_START_STOP: c_int = 1 << 5;
+//|     MODE_SESSION_SET = 1 << 6
+const MODE_SESSION_SET: c_int = 1 << 6;
+//| };
+//|
+//| [[nodiscard]] int get_opt_mode(int val)
+//| {
+#[must_use]
+fn get_opt_mode(val: c_int) -> c_int {
+//|     switch (val)
+//|     {
+    match val {
+//|     case TR_OPT_ERR:
+        // [deviation: remote.052] TR_OPT_ERR and TR_OPT_UNK are i8 constants; the c_int switch uses their literal values as patterns (never guard arms)
+        -1 /* TR_OPT_ERR */
+//|     case TR_OPT_UNK:
+        | -2 /* TR_OPT_UNK */
+//|     case 'a': /* add torrent */
+        | 97 /* 'a' */
+//|     case 'b': /* debug */
+        | 98 /* 'b' */
+//|     case 'n': /* auth */
+        | 110 /* 'n' */
+//|     case 968: /* Unix domain socket */
+        | 968
+//|     case 'j': /* JSON */
+        | 106 /* 'j' */
+//|     case 810: /* authenv */
+        | 810
+//|     case 'N': /* netrc */
+        | 78 /* 'N' */
+//|     case 820: /* UseSSL */
+        | 820
+//|     case 't': /* set current torrent */
+        | 116 /* 't' */
+//|     case 'V': /* show version number */
+        | 86 /* 'V' */
+//|     case 944: /* print selected torrents' ids */
+        | 944
+//|         return MODE_META_COMMAND;
+        => return MODE_META_COMMAND,
+//|
+//|     case 'c': /* incomplete-dir */
+        99 /* 'c' */
+//|     case 'C': /* no-incomplete-dir */
+        | 67 /* 'C' */
+//|     case 'e': /* cache */
+        | 101 /* 'e' */
+//|     case 'm': /* portmap */
+        | 109 /* 'm' */
+//|     case 'M': /* no-portmap */
+        | 77 /* 'M' */
+//|     case 'o': /* dht */
+        | 111 /* 'o' */
+//|     case 'O': /* no-dht */
+        | 79 /* 'O' */
+//|     case 'p': /* incoming peer port */
+        | 112 /* 'p' */
+//|     case 'P': /* random incoming peer port */
+        | 80 /* 'P' */
+//|     case 'x': /* pex */
+        | 120 /* 'x' */
+//|     case 'X': /* no-pex */
+        | 88 /* 'X' */
+//|     case 'y': /* lpd */
+        | 121 /* 'y' */
+//|     case 'Y': /* no-lpd */
+        | 89 /* 'Y' */
+//|     case 800: /* torrent-done-script */
+        | 800
+//|     case 801: /* no-torrent-done-script */
+        | 801
+//|     case 802: /* torrent-done-seeding-script */
+        | 802
+//|     case 803: /* no-torrent-done-seeding-script */
+        | 803
+//|     case 830: /* preferred-transports */
+        | 830
+//|     case 831: /* utp */
+        | 831
+//|     case 832: /* no-utp */
+        | 832
+//|     case 970: /* alt-speed */
+        | 970
+//|     case 971: /* no-alt-speed */
+        | 971
+//|     case 972: /* alt-speed-downlimit */
+        | 972
+//|     case 973: /* alt-speed-uplimit */
+        | 973
+//|     case 974: /* alt-speed-scheduler */
+        | 974
+//|     case 975: /* no-alt-speed-scheduler */
+        | 975
+//|     case 976: /* alt-speed-time-begin */
+        | 976
+//|     case 977: /* alt-speed-time-end */
+        | 977
+//|     case 978: /* alt-speed-days */
+        | 978
+//|     case 910: /* encryption-required */
+        | 910
+//|     case 911: /* encryption-preferred */
+        | 911
+//|     case 912: /* encryption-tolerated */
+        | 912
+//|     case 953: /* global-seedratio */
+        | 953
+//|     case 954: /* no-global-seedratio */
+        | 954
+//|     case 958: /* global-idle-seeding-limit */
+        | 958
+//|     case 959: /* no-global-idle-seeding-limit */
+        | 959
+//|     case 990: /* start-paused */
+        | 990
+//|     case 991: /* no-start-paused */
+        | 991
+//|     case 992: /* trash-torrent */
+        | 992
+//|     case 993: /* no-trash-torrent */
+        | 993
+//|         return MODE_SESSION_SET;
+        => return MODE_SESSION_SET,
+//|
+//|     case 712: /* tracker-remove */
+        712
+//|     case 950: /* seedratio */
+        | 950
+//|     case 951: /* seedratio-default */
+        | 951
+//|     case 952: /* no-seedratio */
+        | 952
+//|     case 955: /* idle-seeding-limit */
+        | 955
+//|     case 956: /* default-idle-seeding-limit */
+        | 956
+//|     case 957: /* no-idle-seeding-limit*/
+        | 957
+//|     case 984: /* honor-session */
+        | 984
+//|     case 985: /* no-honor-session */
+        | 985
+//|         return MODE_TORRENT_SET;
+        => return MODE_TORRENT_SET,
+//|
+//|     case 'g': /* get */
+        | 103 /* 'g' */
+//|     case 'G': /* no-get */
+        | 71 /* 'G' */
+//|     case 'L': /* labels */
+        | 76 /* 'L' */
+//|     case 700: /* torrent priority-high */
+        | 700
+//|     case 701: /* torrent priority-normal */
+        | 701
+//|     case 702: /* torrent priority-low */
+        | 702
+//|     case 710: /* tracker-add */
+        | 710
+//|     case 900: /* file priority-high */
+        | 900
+//|     case 901: /* file priority-normal */
+        | 901
+//|     case 902: /* file priority-low */
+        | 902
+//|     case 730: /* set bandwidth group */
+        | 730
+//|     case 731: /* reset bandwidth group */
+        | 731
+//|         return MODE_TORRENT_SET | MODE_TORRENT_ADD;
+        => return MODE_TORRENT_SET | MODE_TORRENT_ADD,
+//|
+//|     case 'i': /* info */
+        105 /* 'i' */
+//|     case 'l': /* list all torrents */
+        | 108 /* 'l' */
+//|     case 940: /* info-files */
+        | 940
+//|     case 941: /* info-peer */
+        | 941
+//|     case 942: /* info-pieces */
+        | 942
+//|     case 943: /* info-tracker */
+        | 943
+//|     case 'F': /* filter torrents */
+        | 70 /* 'F' */
+//|         return MODE_TORRENT_GET;
+        => return MODE_TORRENT_GET,
+//|
+//|     case 'd': /* download speed limit */
+        100 /* 'd' */
+//|     case 'D': /* no download speed limit */
+        | 68 /* 'D' */
+//|     case 'u': /* upload speed limit */
+        | 117 /* 'u' */
+//|     case 'U': /* no upload speed limit */
+        | 85 /* 'U' */
+//|     case 930: /* peers */
+        | 930
+//|         return MODE_SESSION_SET | MODE_TORRENT_SET;
+        => return MODE_SESSION_SET | MODE_TORRENT_SET,
+//|
+//|     case 994: /* sequential-download */
+        994
+//|     case 995: /* no-sequential-download */
+        | 995
+//|         return MODE_SESSION_SET | MODE_TORRENT_SET | MODE_TORRENT_ADD;
+        => return MODE_SESSION_SET | MODE_TORRENT_SET | MODE_TORRENT_ADD,
+//|
+//|     case 'r': /* remove */
+        114 /* 'r' */
+//|     case 840: /* remove and delete */
+        | 840
+//|         return MODE_TORRENT_REMOVE;
+        => return MODE_TORRENT_REMOVE,
+//|
+//|     case 's': /* start */
+        115 /* 's' */
+//|     case 'S': /* stop */
+        | 83 /* 'S' */
+//|         return MODE_TORRENT_START_STOP;
+        => return MODE_TORRENT_START_STOP,
+//|
+//|     case 'v': /* verify */
+        118 /* 'v' */
+//|     case 600: /* reannounce */
+        | 600
+//|         return MODE_TORRENT_ACTION;
+        => return MODE_TORRENT_ACTION,
+//|
+//|     case 'w': /* download-dir */
+        119 /* 'w' */
+//|     case 850: /* session-close */
+        | 850
+//|     case 732: /* List groups */
+        | 732
+//|     case 920: /* session-info */
+        | 920
+//|     case 921: /* session-stats */
+        | 921
+//|     case 960: /* move */
+        | 960
+//|     case 961: /* find */
+        | 961
+//|     case 962: /* port-test */
+        | 962
+//|     case 963: /* blocklist-update */
+        | 963
+//|     case 964: /* rename */
+        | 964
+//|     case 965: /* path */
+        | 965
+//|         return -1;
+        => return -1,
+//|
+//|     default:
+        _ => {
+//|         fmt::print(stderr, "unrecognized argument {:d}\n", val);
+            // [deviation: remote.053] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
+            beprint!("unrecognized argument {}\n", val);
+//|         TR_ASSERT_MSG(false, "unrecognized argument");
+            TR_ASSERT_MSG!(false, b"unrecognized argument");
+//|         return -2;
+            return -2;
+        }
+//|     }
+    }
+//| }
+}
+//|
+//| [[nodiscard]] std::string get_encoded_metainfo(char const* filename)
+//| {
+#[must_use]
+fn get_encoded_metainfo(filename: &[u8]) -> Vec<u8> {
+//|     if (auto contents = std::vector<char>{}; tr_sys_path_exists(filename) && tr_file_read(filename, contents))
+//|     {
+    {
+        let mut contents: Vec<u8> = Vec::new();
+        if tr_sys_path_exists__2(filename, None) && tr_file_read(filename, &mut contents, None) {
+//|         return tr_base64_encode({ std::data(contents), std::size(contents) });
+            return tr_base64_encode(&contents);
+//|     }
+        }
+    }
+//|
+//|     return {};
+    return Vec::new();
+//| }
+}
+//|
+//| /**
+//|  * - values that are all-digits are numbers
+//|  * - values that are all-digits or commas are number lists
+//|  * - anything else is a string
+//|  */
+//| [[nodiscard]] tr_variant rpc_parse_list_str(std::string_view str)
+//| {
+#[must_use]
+fn rpc_parse_list_str(str: &[u8]) -> tr_variant {
+//|     auto const values = tr_num_parse_range(str);
+    let values = tr_num_parse_range(str);
+//|     auto const n_values = std::size(values);
+    let n_values = values.len();
+//|
+//|     if (n_values == 0)
+//|     {
+    if n_values == 0 {
+//|         return { str };
+        return tr_variant::new__2(str);
+//|     }
+    }
+//|
+//|     if (n_values == 1)
+//|     {
+    if n_values == 1 {
+//|         return { values[0] };
+        return tr_variant::new__2(values[0]);
+//|     }
+    }
+//|
+//|     auto num_vec = tr_variant::Vector{};
+    let mut num_vec: tr_variant__Vector = Vec::new();
+//|     num_vec.resize(n_values);
+    num_vec.resize_with(n_values, tr_variant::new);
+//|     std::copy_n(std::cbegin(values), n_values, std::begin(num_vec));
+    for (dst, &src) in num_vec.iter_mut().zip(values.iter()) {
+        *dst = tr_variant::new__2(src);
+    }
+//|     return { std::move(num_vec) };
+    return tr_variant::new__2(num_vec);
+//| }
+}
+//|
+//| void add_id_arg(tr_variant::Map& params, std::string_view id_str, std::string_view fallback = "")
+//| {
+fn add_id_arg(params: &mut tr_variant__Map, mut id_str: &[u8], fallback: &[u8]) {
+//|     if (std::empty(id_str))
+//|     {
+    if id_str.is_empty() {
+//|         id_str = fallback;
+        id_str = fallback;
+//|     }
+    }
+//|
+//|     if (std::empty(id_str))
+//|     {
+    if id_str.is_empty() {
+//|         fmt::print(stderr, "No torrent specified!  Please use the -t option first.\n");
+        // [deviation: remote.054] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
+        beprint!("No torrent specified!  Please use the -t option first.\n");
+//|         id_str = "-1"sv; // no torrent will have this ID, so will act as a no-op
+        id_str = b"-1"; // no torrent will have this ID, so will act as a no-op
+//|     }
+    }
+//|
+//|     static auto constexpr IdActive = "active"sv;
+    const IdActive: &[u8] = b"active";
+//|     static auto constexpr IdAll = "all"sv;
+    const IdAll: &[u8] = b"all";
+//|
+//|     if (IdActive == id_str)
+//|     {
+    if IdActive == id_str {
+//|         params.insert_or_assign(TR_KEY_ids, tr_variant::unmanaged_string(TR_KEY_recently_active));
+        params.insert_or_assign(TR_KEY_ids, tr_variant::unmanaged_string__2(TR_KEY_recently_active));
+//|     }
+    }
+//|     else if (IdAll != id_str)
+//|     {
+    else if IdAll != id_str {
+//|         bool const is_list = id_str.find_first_of(",-") != std::string_view::npos;
+        let is_list = id_str.iter().any(|&c| c == b',' || c == b'-');
+//|         bool is_num = true;
+        let mut is_num = true;
+//|
+//|         for (auto const& ch : id_str)
+//|         {
+        for &ch in id_str {
+//|             is_num = is_num && isdigit(ch);
+            is_num = is_num && ch.is_ascii_digit();
+//|         }
+        }
+//|
+//|         if (is_num || is_list)
+//|         {
+        if is_num || is_list {
+//|             params.insert_or_assign(TR_KEY_ids, rpc_parse_list_str(id_str));
+            params.insert_or_assign(TR_KEY_ids, rpc_parse_list_str(id_str));
+//|         }
+        }
+//|         else
+//|         {
+        else {
+//|             params.insert_or_assign(TR_KEY_ids, id_str); /* it's a torrent sha hash */
+            params.insert_or_assign(TR_KEY_ids, id_str); /* it's a torrent sha hash */
+//|         }
+        }
+//|     }
+    }
+//| }
+}
+//|
+//| void add_id_arg(tr_variant::Map& args, RemoteConfig const& config, std::string_view fallback = "")
+//| {
+fn add_id_arg__2(args: &mut tr_variant__Map, config: &RemoteConfig, fallback: &[u8]) {
+//|     return add_id_arg(args, config.torrent_ids, fallback);
+    return add_id_arg(args, &config.torrent_ids, fallback);
+//| }
+}
+//|
+//| void add_time(tr_variant::Map& args, tr_quark const key, std::string_view arg)
+//| {
+fn add_time(args: &mut tr_variant__Map, key: tr_quark, arg: &[u8]) {
+//|     if (std::size(arg) == 4)
+//|     {
+    if arg.len() == 4 {
+//|         auto const hour = tr_num_parse<int>(arg.substr(0, 2)).value_or(-1);
+        let hour = tr_num_parse::<i32>(&arg[0..2], None, 10).unwrap_or(-1);
+//|         auto const min = tr_num_parse<int>(arg.substr(2, 2)).value_or(-1);
+        let min = tr_num_parse::<i32>(&arg[2..4], None, 10).unwrap_or(-1);
+//|
+//|         if (0 <= hour && hour < 24 && 0 <= min && min < 60)
+//|         {
+        if 0 <= hour && hour < 24 && 0 <= min && min < 60 {
+//|             args.insert_or_assign(key, min + hour * 60);
+            args.insert_or_assign(key, min + hour * 60);
+//|             return;
+            return;
+//|         }
+        }
+//|     }
+    }
+//|
+//|     fmt::print(stderr, "Please specify the time of day in 'hhmm' format.\n");
+    // [deviation: remote.055] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
+    beprint!("Please specify the time of day in 'hhmm' format.\n");
+//| }
+}
+//|
+//| void add_days(tr_variant::Map& args, tr_quark const key, std::string_view arg)
+//| {
+fn add_days(args: &mut tr_variant__Map, key: tr_quark, arg: &[u8]) {
+//|     int days = 0;
+    let mut days: i32 = 0;
+//|
+//|     if (!std::empty(arg))
+//|     {
+    if !arg.is_empty() {
+//|         for (int& day : tr_num_parse_range(arg))
+//|         {
+        for day in tr_num_parse_range(arg).iter_mut() {
+//|             if (day < 0 || day > 7)
+//|             {
+            if *day < 0 || *day > 7 {
+//|                 continue;
+                continue;
+//|             }
+            }
+//|
+//|             if (day == 7)
+//|             {
+            if *day == 7 {
+//|                 day = 0;
+                *day = 0;
+//|             }
+            }
+//|
+//|             days |= 1 << day;
+            days |= 1 << *day;
+//|         }
+        }
+//|     }
+    }
+//|
+//|     if (days != 0)
+//|     {
+    if days != 0 {
+//|         args.insert_or_assign(key, days);
+        args.insert_or_assign(key, days);
+//|     }
+    }
+//|     else
+//|     {
+    else {
+//|         fmt::print(stderr, "Please specify the days of the week in '1-3,4,7' format.\n");
+        // [deviation: remote.056] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
+        beprint!("Please specify the days of the week in '1-3,4,7' format.\n");
+//|     }
+    }
+//| }
+}
+//|
+//| void add_labels(tr_variant::Map& args, std::string_view comma_delimited_labels)
+//| {
+fn add_labels(args: &mut tr_variant__Map, mut comma_delimited_labels: &[u8]) {
+//|     auto* labels = args.find_if<tr_variant::Vector>(TR_KEY_labels);
+//|     if (labels == nullptr)
+//|     {
+    // [deviation: remote.057] the get-or-insert of the labels vector is split into an insert-if-absent and a lookup (borrow checker: the first lookup's borrow cannot outlive the insert)
+    if args.find_if::<tr_variant__Vector>(TR_KEY_labels).is_none() {
+//|         labels = args.insert_or_assign(TR_KEY_labels, tr_variant::make_vector(10)).first.get_if<tr_variant::Vector>();
+        args.insert_or_assign(TR_KEY_labels, tr_variant::make_vector(10));
+//|     }
+    }
+    let labels = args.find_if::<tr_variant__Vector>(TR_KEY_labels).unwrap();
+//|
+//|     auto label = std::string_view{};
+    let mut label: &[u8] = b"";
+//|     while (tr_strv_sep(&comma_delimited_labels, &label, ','))
+//|     {
+    while tr_strv_sep__4(&mut comma_delimited_labels, &mut label, b',') {
+//|         labels->emplace_back(label);
+        labels.push(tr_variant::new__2(label));
+//|     }
+    }
+//| }
+}
+//|
+//| void set_group(tr_variant::Map& args, std::string_view group)
+//| {
+fn set_group(args: &mut tr_variant__Map, group: &[u8]) {
+//|     args.insert_or_assign(TR_KEY_group, tr_variant::unmanaged_string(group));
+    args.insert_or_assign(TR_KEY_group, tr_variant::unmanaged_string(group));
+//| }
+}
+//|
+//| void set_preferred_transports(tr_variant::Map& args, std::string_view comma_delimited_protocols)
+//| {
+fn set_preferred_transports(args: &mut tr_variant__Map, mut comma_delimited_protocols: &[u8]) {
+//|     auto* preferred_protocols = args.find_if<tr_variant::Vector>(TR_KEY_preferred_transports);
+//|     if (preferred_protocols == nullptr)
+//|     {
+    // [deviation: remote.058] the get-or-insert of the preferred_transports vector is split into an insert-if-absent and a lookup (borrow checker, as remote.057)
+    if args.find_if::<tr_variant__Vector>(TR_KEY_preferred_transports).is_none() {
+//|         preferred_protocols = args.insert_or_assign(TR_KEY_preferred_transports, tr_variant::make_vector(10))
+//|                                   .first.get_if<tr_variant::Vector>();
+        args.insert_or_assign(TR_KEY_preferred_transports, tr_variant::make_vector(10));
+//|     }
+    }
+    let preferred_protocols = args.find_if::<tr_variant__Vector>(TR_KEY_preferred_transports).unwrap();
+//|
+//|     auto protocol = std::string_view{};
+    let mut protocol: &[u8] = b"";
+//|     while (tr_strv_sep(&comma_delimited_protocols, &protocol, ','))
+//|     {
+    while tr_strv_sep__4(&mut comma_delimited_protocols, &mut protocol, b',') {
+//|         preferred_protocols->emplace_back(protocol);
+        preferred_protocols.push(tr_variant::new__2(protocol));
+//|     }
+    }
+//| }
+}
+//|
+//| [[nodiscard]] auto make_files_list(std::string_view str_in)
+//| {
+#[must_use]
+fn make_files_list(mut str_in: &[u8]) -> tr_variant__Vector {
+//|     if (std::empty(str_in))
+//|     {
+    if str_in.is_empty() {
+//|         fmt::print(stderr, "No files specified!\n");
+        // [deviation: remote.059] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
+        beprint!("No files specified!\n");
+//|         str_in = "-1"sv; // no file will have this index, so should be a no-op
+        str_in = b"-1"; // no file will have this index, so should be a no-op
+//|     }
+    }
+//|
+//|     auto files = tr_variant::Vector{};
+    let mut files: tr_variant__Vector = Vec::new();
+//|
+//|     if (str_in != "all"sv)
+//|     {
+    if str_in != b"all" {
+//|         files.reserve(100U);
+        files.reserve(100);
+//|         for (auto const& idx : tr_num_parse_range(str_in))
+//|         {
+        for idx in tr_num_parse_range(str_in) {
+//|             files.emplace_back(idx);
+            files.push(tr_variant::new__2(idx));
+//|         }
+        }
+//|     }
+    }
+//|
+//|     return files;
+    return files;
+//| }
+}
+//|
+//| auto constexpr FilesKeys = std::array<tr_quark, 4>{
+const FilesKeys: [tr_quark; 4] = [
+//|     TR_KEY_files,
+    TR_KEY_files,
+//|     TR_KEY_name,
+    TR_KEY_name,
+//|     TR_KEY_priorities,
+    TR_KEY_priorities,
+//|     TR_KEY_wanted,
+    TR_KEY_wanted,
+//| };
+];
+//| static_assert(FilesKeys[std::size(FilesKeys) - 1] != tr_quark{});
+const _: () = assert!(FilesKeys[FilesKeys.len() - 1] != TR_KEY_NONE);
+//|
+//| auto constexpr DetailsKeys = std::array<tr_quark, 57>{
+const DetailsKeys: [tr_quark; 57] = [
+//|     TR_KEY_activity_date,
+    TR_KEY_activity_date,
+//|     TR_KEY_added_date,
+    TR_KEY_added_date,
+//|     TR_KEY_bandwidth_priority,
+    TR_KEY_bandwidth_priority,
+//|     TR_KEY_comment,
+    TR_KEY_comment,
+//|     TR_KEY_corrupt_ever,
+    TR_KEY_corrupt_ever,
+//|     TR_KEY_creator,
+    TR_KEY_creator,
+//|     TR_KEY_date_created,
+    TR_KEY_date_created,
+//|     TR_KEY_desired_available,
+    TR_KEY_desired_available,
+//|     TR_KEY_done_date,
+    TR_KEY_done_date,
+//|     TR_KEY_download_dir,
+    TR_KEY_download_dir,
+//|     TR_KEY_downloaded_ever,
+    TR_KEY_downloaded_ever,
+//|     TR_KEY_download_limit,
+    TR_KEY_download_limit,
+//|     TR_KEY_download_limited,
+    TR_KEY_download_limited,
+//|     TR_KEY_error,
+    TR_KEY_error,
+//|     TR_KEY_error_string,
+    TR_KEY_error_string,
+//|     TR_KEY_eta,
+    TR_KEY_eta,
+//|     TR_KEY_group,
+    TR_KEY_group,
+//|     TR_KEY_hash_string,
+    TR_KEY_hash_string,
+//|     TR_KEY_have_unchecked,
+    TR_KEY_have_unchecked,
+//|     TR_KEY_have_valid,
+    TR_KEY_have_valid,
+//|     TR_KEY_honors_session_limits,
+    TR_KEY_honors_session_limits,
+//|     TR_KEY_id,
+    TR_KEY_id,
+//|     TR_KEY_is_finished,
+    TR_KEY_is_finished,
+//|     TR_KEY_is_private,
+    TR_KEY_is_private,
+//|     TR_KEY_labels,
+    TR_KEY_labels,
+//|     TR_KEY_left_until_done,
+    TR_KEY_left_until_done,
+//|     TR_KEY_magnet_link,
+    TR_KEY_magnet_link,
+//|     TR_KEY_name,
+    TR_KEY_name,
+//|     TR_KEY_peers_connected,
+    TR_KEY_peers_connected,
+//|     TR_KEY_peers_getting_from_us,
+    TR_KEY_peers_getting_from_us,
+//|     TR_KEY_peers_sending_to_us,
+    TR_KEY_peers_sending_to_us,
+//|     TR_KEY_peer_limit,
+    TR_KEY_peer_limit,
+//|     TR_KEY_percent_done,
+    TR_KEY_percent_done,
+//|     TR_KEY_piece_count,
+    TR_KEY_piece_count,
+//|     TR_KEY_piece_size,
+    TR_KEY_piece_size,
+//|     TR_KEY_rate_download,
+    TR_KEY_rate_download,
+//|     TR_KEY_rate_upload,
+    TR_KEY_rate_upload,
+//|     TR_KEY_recheck_progress,
+    TR_KEY_recheck_progress,
+//|     TR_KEY_seconds_downloading,
+    TR_KEY_seconds_downloading,
+//|     TR_KEY_seconds_seeding,
+    TR_KEY_seconds_seeding,
+//|     TR_KEY_seed_idle_mode,
+    TR_KEY_seed_idle_mode,
+//|     TR_KEY_seed_idle_limit,
+    TR_KEY_seed_idle_limit,
+//|     TR_KEY_seed_ratio_mode,
+    TR_KEY_seed_ratio_mode,
+//|     TR_KEY_seed_ratio_limit,
+    TR_KEY_seed_ratio_limit,
+//|     TR_KEY_sequential_download,
+    TR_KEY_sequential_download,
+//|     TR_KEY_sequential_download_from_piece,
+    TR_KEY_sequential_download_from_piece,
+//|     TR_KEY_size_when_done,
+    TR_KEY_size_when_done,
+//|     TR_KEY_source,
+    TR_KEY_source,
+//|     TR_KEY_start_date,
+    TR_KEY_start_date,
+//|     TR_KEY_status,
+    TR_KEY_status,
+//|     TR_KEY_total_size,
+    TR_KEY_total_size,
+//|     TR_KEY_uploaded_ever,
+    TR_KEY_uploaded_ever,
+//|     TR_KEY_upload_limit,
+    TR_KEY_upload_limit,
+//|     TR_KEY_upload_limited,
+    TR_KEY_upload_limited,
+//|     TR_KEY_upload_ratio,
+    TR_KEY_upload_ratio,
+//|     TR_KEY_webseeds,
+    TR_KEY_webseeds,
+//|     TR_KEY_webseeds_sending_to_us,
+    TR_KEY_webseeds_sending_to_us,
+//| };
+];
+//| static_assert(DetailsKeys[std::size(DetailsKeys) - 1] != tr_quark{});
+const _: () = assert!(DetailsKeys[DetailsKeys.len() - 1] != TR_KEY_NONE);
+//|
+//| auto constexpr ListKeys = std::array<tr_quark, 15U>{
+const ListKeys: [tr_quark; 15] = [
+//|     TR_KEY_added_date,
+    TR_KEY_added_date,
+//|     TR_KEY_error,
+    TR_KEY_error,
+//|     TR_KEY_error_string,
+    TR_KEY_error_string,
+//|     TR_KEY_eta,
+    TR_KEY_eta,
+//|     TR_KEY_id,
+    TR_KEY_id,
+//|     TR_KEY_is_finished,
+    TR_KEY_is_finished,
+//|     TR_KEY_left_until_done,
+    TR_KEY_left_until_done,
+//|     TR_KEY_name,
+    TR_KEY_name,
+//|     TR_KEY_peers_getting_from_us,
+    TR_KEY_peers_getting_from_us,
+//|     TR_KEY_peers_sending_to_us,
+    TR_KEY_peers_sending_to_us,
+//|     TR_KEY_rate_download,
+    TR_KEY_rate_download,
+//|     TR_KEY_rate_upload,
+    TR_KEY_rate_upload,
+//|     TR_KEY_size_when_done,
+    TR_KEY_size_when_done,
+//|     TR_KEY_status,
+    TR_KEY_status,
+//|     TR_KEY_upload_ratio,
+    TR_KEY_upload_ratio,
+//| };
+];
+//| static_assert(ListKeys[std::size(ListKeys) - 1] != tr_quark{});
+const _: () = assert!(ListKeys[ListKeys.len() - 1] != TR_KEY_NONE);
+//|
+//| [[nodiscard]] size_t write_func(void* ptr, size_t size, size_t nmemb, void* vbuf)
+//| {
+unsafe extern "C" fn write_func(ptr: *mut std::ffi::c_void, size: usize, nmemb: usize, vbuf: *mut std::ffi::c_void) -> usize {
+//|     auto const n_bytes = size * nmemb;
+    let n_bytes = size * nmemb;
+//|     static_cast<std::string*>(vbuf)->append(static_cast<char const*>(ptr), n_bytes);
+    // SAFETY: vbuf is the Vec<u8> registered as this callback's user data; it is live for the whole transfer.
+    let buf = unsafe { &mut *(vbuf as *mut Vec<u8>) };
+    // SAFETY: libcurl passes ptr to n_bytes readable bytes for the duration of this callback.
+    buf.extend_from_slice(unsafe { std::slice::from_raw_parts(ptr as *const u8, n_bytes) });
+//|     return n_bytes;
+    return n_bytes;
+//| }
+}
+//|
+//| namespace header_utils
+//| {
+mod header_utils {
+    use super::*;
+//| // `${name}: {$value}` --> std::pair<name, value>
+//| [[nodiscard]] std::optional<std::pair<std::string_view, std::string_view>> parse_header(std::string_view const line)
+//| {
+    pub fn parse_header(line: &[u8]) -> Option<(&[u8], &[u8])> {
+//|     static auto constexpr Delimiter = ": "sv;
+        const Delimiter: &[u8] = b": ";
+//|     if (auto const pos = line.find(Delimiter); pos != std::string_view::npos)
+        let pos = line.windows(Delimiter.len()).position(|w| w == Delimiter);
+//|     {
+        if let Some(pos) = pos {
+//|         auto const name = tr_strv_strip(line.substr(0, pos));
+            let name = tr_strv_strip(&line[..pos]);
+//|         auto const value = tr_strv_strip(line.substr(pos + std::size(Delimiter)));
+            let value = tr_strv_strip(&line[pos + Delimiter.len()..]);
+//|         return std::make_pair(name, value);
+            return Some((name, value));
+//|     }
+        }
+//|     return {};
+        return None;
+//| }
+    }
+//|
+//| void warn_if_unsupported_rpc_version(std::string_view const semver)
+//| {
+    pub fn warn_if_unsupported_rpc_version(semver: &[u8]) {
+//|     static auto constexpr ExpectedMajor = TrRpcVersionSemverMajor;
+        const ExpectedMajor: i32 = TrRpcVersionSemverMajor;
+//|     auto const major_str = semver.substr(0, semver.find('.'));
+        let dot = semver.iter().position(|&c| c == b'.').unwrap_or(semver.len());
+        let major_str = &semver[..dot];
+//|     if (auto const major = tr_num_parse<int>(major_str); major && *major > ExpectedMajor)
+        let major = tr_num_parse::<i32>(major_str, None, 10);
+//|     {
+        if major.is_some_and(|m| m > ExpectedMajor) {
+//|         fmt::print(
+//|             stderr,
+//|             "Warning: Server RPC version is {:s}, which may be incompatible with our version {:s}.\n",
+//|             semver,
+//|             TrRpcVersionSemver);
+            // [deviation: remote.101] fmt::print(stderr, ...) becomes beprint! over shim::B (libraries.md 5.1); {:s} is B(...)
+            beprint!("Warning: Server RPC version is {}, which may be incompatible with our version {}.\n", shim::B(semver), shim::B(TrRpcVersionSemver.as_bytes()));
+//|     }
+        }
+//| }
+    }
+//| } // namespace header_utils
+}
+//|
+//| // look for a session id in the header
+//| // in case the server gives back a 409
+//| [[nodiscard]] size_t parse_response_header(void* ptr, size_t size, size_t nmemb, void* vconfig)
+//| {
+unsafe extern "C" fn parse_response_header(ptr: *mut std::ffi::c_void, size: usize, nmemb: usize, vconfig: *mut std::ffi::c_void) -> usize {
+//|     using namespace header_utils;
+    use header_utils::*;
+//|     static auto const session_id_header = tr_strlower(TR_RPC_SESSION_ID_HEADER);
+    // [deviation: remote.100] C++ function-local `static` caches become `let` (same value on every call; no observable change)
+    let session_id_header = tr_strlower(TR_RPC_SESSION_ID_HEADER);
+//|     static auto const rpc_version_header = tr_strlower(TR_RPC_RPC_VERSION_HEADER);
+    let rpc_version_header = tr_strlower(TR_RPC_RPC_VERSION_HEADER);
+//|
+//|     auto& config = *static_cast<RemoteConfig*>(vconfig);
+    // SAFETY: vconfig is the RemoteConfig registered as this callback's user data; it outlives the transfer.
+    let config = unsafe { &mut *(vconfig as *mut RemoteConfig) };
+//|
+//|     auto const line = std::string_view{ static_cast<char const*>(ptr), size * nmemb };
+    // SAFETY: libcurl passes ptr to size * nmemb readable bytes for the duration of this callback.
+    let line = unsafe { std::slice::from_raw_parts(ptr as *const u8, size * nmemb) };
+//|
+//|     if (auto const parsed = parse_header(line))
+//|     {
+    if let Some(parsed) = parse_header(line) {
+//|         auto const [key, val] = *parsed;
+        let (key, val) = parsed;
+//|         auto const key_lower = tr_strlower(key);
+        let key_lower = tr_strlower(key);
+//|
+//|         if (key_lower == session_id_header)
+//|         {
+        if key_lower == session_id_header {
+//|             config.session_id = val;
+            config.session_id = val.to_vec();
+//|         }
+//|         else if (key_lower == rpc_version_header)
+//|         {
+        } else if key_lower == rpc_version_header {
+//|             config.network_style = api_compat::Style::Tr5;
+            config.network_style = libtransmission::api_compat::Style::Tr5;
+//|             warn_if_unsupported_rpc_version(val);
+            warn_if_unsupported_rpc_version(val);
+//|         }
+        }
+//|     }
+    }
+//|
+//|     return std::size(line);
+    return line.len();
+//| }
+}
+//|
+//| [[nodiscard]] std::string get_status_string(tr_variant::Map const& t)
+//| {
+fn get_status_string(t: &tr_variant::Map) -> Vec<u8> {
+//|     auto const status = t.value_if<int64_t>(TR_KEY_status);
+    let status = t.value_if::<i64>(TR_KEY_status);
+//|     if (!status)
+//|     {
+    if status.is_none() {
+//|         return ""s;
+        return Vec::new();
+//|     }
+    }
+    let status = status.unwrap();
+//|
+//|     switch (*status)
+//|     {
+    // [deviation: remote.105] switch on the int64 status: it is converted to tr_torrent_activity; values outside u8 take the default arm (u8::MAX is no status)
+    match tr_torrent_activity(u8::try_from(status).unwrap_or(u8::MAX)) {
+//|     case TR_STATUS_DOWNLOAD_WAIT:
+//|     case TR_STATUS_SEED_WAIT:
+        TR_STATUS_DOWNLOAD_WAIT | TR_STATUS_SEED_WAIT => {
+//|         return "Queued"s;
+            return b"Queued".to_vec();
+        }
+//|
+//|     case TR_STATUS_STOPPED:
+        TR_STATUS_STOPPED => {
+//|         if (t.value_if<bool>(TR_KEY_is_finished).value_or(false))
+//|         {
+            if t.value_if::<bool>(TR_KEY_is_finished).unwrap_or(false) {
+//|             return "Finished"s;
+                return b"Finished".to_vec();
+//|         }
+            }
+//|         return "Stopped"s;
+            return b"Stopped".to_vec();
+        }
+//|
+//|     case TR_STATUS_CHECK_WAIT:
+        TR_STATUS_CHECK_WAIT => {
+//|         if (auto const percent = t.value_if<double>(TR_KEY_recheck_progress))
+//|         {
+            if let Some(percent) = t.value_if::<f64>(TR_KEY_recheck_progress) {
+//|             return fmt::format("Will Verify ({:.0f}%)", floor(*percent * 100.0));
+                // [deviation: remote.102] fmt::format becomes bformat! (libraries.md 5.1); `{:.0f}` becomes `{:.0}` (same output for the floored value)
+                return bformat!("Will Verify ({:.0}%)", (percent * 100.0).floor());
+//|         }
+            }
+//|         return "Will Verify"s;
+            return b"Will Verify".to_vec();
+        }
+//|
+//|     case TR_STATUS_CHECK:
+        TR_STATUS_CHECK => {
+//|         if (auto const percent = t.value_if<double>(TR_KEY_recheck_progress))
+//|         {
+            if let Some(percent) = t.value_if::<f64>(TR_KEY_recheck_progress) {
+//|             return fmt::format("Verifying ({:.0f}%)", floor(*percent * 100.0));
+                // [deviation: remote.103] fmt::format becomes bformat! (libraries.md 5.1); `{:.0f}` becomes `{:.0}` (same output for the floored value)
+                return bformat!("Verifying ({:.0}%)", (percent * 100.0).floor());
+//|         }
+            }
+//|         return "Verifying"s;
+            return b"Verifying".to_vec();
+        }
+//|
+//|     case TR_STATUS_DOWNLOAD:
+//|     case TR_STATUS_SEED:
+        TR_STATUS_DOWNLOAD | TR_STATUS_SEED => {
+//|         if (auto const from_us = t.value_if<int64_t>(TR_KEY_peers_getting_from_us).value_or(0),
+//|             to_us = t.value_if<int64_t>(TR_KEY_peers_sending_to_us).value_or(0);
+//|             from_us != 0 && to_us != 0)
+            let from_us = t.value_if::<i64>(TR_KEY_peers_getting_from_us).unwrap_or(0);
+            let to_us = t.value_if::<i64>(TR_KEY_peers_sending_to_us).unwrap_or(0);
+//|         {
+            if from_us != 0 && to_us != 0 {
+//|             return "Up & Down"s;
+                return b"Up & Down".to_vec();
+//|         }
+//|         else if (to_us != 0)
+//|         {
+            } else if to_us != 0 {
+//|             return "Downloading"s;
+                return b"Downloading".to_vec();
+//|         }
+//|         else if (from_us == 0)
+//|         {
+            } else if from_us == 0 {
+//|             return "Idle"s;
+                return b"Idle".to_vec();
+//|         }
+            }
+//|         if (auto left_until_done = t.value_if<int64_t>(TR_KEY_left_until_done).value_or(0); left_until_done > 0)
+        let left_until_done = t.value_if::<i64>(TR_KEY_left_until_done).unwrap_or(0);
+//|         {
+        if left_until_done > 0 {
+//|             return "Uploading"s;
+            return b"Uploading".to_vec();
+//|         }
+        }
+//|         return "Seeding"s;
+        return b"Seeding".to_vec();
+        }
+//|
+//|     default:
+        _ => {
+//|         return "Unknown"s;
+            return b"Unknown".to_vec();
+        }
+//|     }
+    }
+//| }
+}
+//|
+//| auto constexpr BandwidthPriorityNames = std::array<std::string_view, 4>{
+const BandwidthPriorityNames: [&[u8]; 4] = [
+//|     "Low"sv,
+    b"Low",
+//|     "Normal"sv,
+    b"Normal",
+//|     "High"sv,
+    b"High",
+//|     "Invalid"sv,
+    b"Invalid",
+//| };
+];
+//| static_assert(!BandwidthPriorityNames[std::size(BandwidthPriorityNames) - 1].empty());
+const _: () = assert!(!BandwidthPriorityNames[BandwidthPriorityNames.len() - 1].is_empty());
+//|
+//| template<size_t N>
+//| std::string_view format_date(std::array<char, N>& buf, time_t now)
+//| {
+fn format_date<'a, const N: usize>(buf: &'a mut [u8; N], now: i64) -> &'a [u8] {
+//|     auto begin = std::data(buf);
+    let begin = 0usize;
+//|     auto end = fmt::format_to_n(begin, N, "{:%a %b %d %T %Y}", *std::localtime(&now)).out;
+    // [deviation: remote.104] fmt chrono spec `{:%a %b %d %T %Y}` on *std::localtime(&now) becomes shim::fmt_strftime (C strftime, C locale); same bytes, truncated to N as format_to_n does
+    let s = shim::fmt_strftime("%a %b %d %T %Y", now);
+    let end = begin + s.len().min(N);
+    buf[begin..end].copy_from_slice(&s[..end - begin]);
+//|     return { begin, static_cast<size_t>(end - begin) };
+    return &buf[begin..end];
+//| }
+}
+//|
+//| void print_details(tr_variant::Map const& result)
+//| {
+fn print_details(result: &tr_variant__Map) {
+//|     auto* const torrents = result.find_if<tr_variant::Vector>(TR_KEY_torrents);
+    let torrents = result.find_if__2::<tr_variant__Vector>(TR_KEY_torrents);
+//|     if (torrents == nullptr)
+//|     {
+    let Some(torrents) = torrents else {
+//|         return;
+        return;
+//|     }
+    };
+//|
+//|     for (auto const& t_var : *torrents)
+//|     {
+    for t_var in torrents.iter() {
+//|         auto* t = t_var.get_if<tr_variant::Map>();
+        let t = t_var.get_if__2::<tr_variant__Map>();
+//|         if (t == nullptr)
+//|         {
+        let Some(t) = t else {
+//|             continue;
+            continue;
+//|         }
+        };
+//|
+//|         std::array<char, 512> buf = {};
+        let mut buf: [u8; 512] = [0; 512];
+//|
+// [deviation: remote.150] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|         fmt::print("NAME\n");
+        bprint!("NAME\n");
+//|
+//|         if (auto const i = t->value_if<int64_t>(TR_KEY_id))
+//|         {
+        if let Some(i) = t.value_if::<i64>(TR_KEY_id) {
+// [deviation: remote.151] fmt::print becomes bprint! (libraries.md 5.1)
+//|             fmt::print("  Id: {:d}\n", *i);
+            bprint!("  Id: {}\n", i);
+//|         }
+        }
+//|
+//|         if (auto const sv = t->value_if<std::string_view>(TR_KEY_name))
+//|         {
+        if let Some(sv) = t.value_if::<&[u8]>(TR_KEY_name) {
+// [deviation: remote.152] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Name: {:s}\n", *sv);
+            bprint!("  Name: {}\n", shim::B(sv));
+//|         }
+        }
+//|
+//|         if (auto const sv = t->value_if<std::string_view>(TR_KEY_hash_string))
+//|         {
+        if let Some(sv) = t.value_if::<&[u8]>(TR_KEY_hash_string) {
+// [deviation: remote.153] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Hash: {:s}\n", *sv);
+            bprint!("  Hash: {}\n", shim::B(sv));
+//|         }
+        }
+//|
+//|         if (auto const sv = t->value_if<std::string_view>(TR_KEY_magnet_link))
+//|         {
+        if let Some(sv) = t.value_if::<&[u8]>(TR_KEY_magnet_link) {
+// [deviation: remote.154] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Magnet: {:s}\n", *sv);
+            bprint!("  Magnet: {}\n", shim::B(sv));
+//|         }
+        }
+//|
+//|         if (auto* l = t->find_if<tr_variant::Vector>(TR_KEY_labels); l != nullptr)
+//|         {
+        if let Some(l) = t.find_if__2::<tr_variant__Vector>(TR_KEY_labels) {
+// [deviation: remote.155] fmt::print becomes bprint! (libraries.md 5.1)
+//|             fmt::print("  Labels: ");
+            bprint!("  Labels: ");
+//|
+//|             for (auto it = std::begin(*l), begin = std::begin(*l), end = std::end(*l); it != end; ++it)
+//|             {
+            for (idx, it) in l.iter().enumerate() {
+//|                 if (auto sv = it->value_if<std::string_view>(); sv)
+//|                 {
+                if let Some(sv) = it.value_if__2::<&[u8]>() {
+// [deviation: remote.156] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|                     fmt::print("{:s}{:s}", it != begin ? ", " : "", *sv);
+                    bprint!("{}{}", shim::B(if idx != 0 { &b", "[..] } else { &b""[..] }), shim::B(sv));
+//|                 }
+                }
+//|             }
+            }
+//|
+// [deviation: remote.157] fmt::print becomes bprint! (libraries.md 5.1)
+//|             fmt::print("\n");
+            bprint!("\n");
+//|         }
+        }
+//|
+//|         if (auto sv = t->value_if<std::string_view>(TR_KEY_group).value_or(""sv); !std::empty(sv))
+//|         {
+        let sv = t.value_if::<&[u8]>(TR_KEY_group).unwrap_or(&b""[..]);
+        if !sv.is_empty() {
+// [deviation: remote.158] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Bandwidth group: {:s}\n", sv);
+            bprint!("  Bandwidth group: {}\n", shim::B(sv));
+//|         }
+        }
+//|
+// [deviation: remote.159] fmt::print becomes bprint! (libraries.md 5.1)
+//|         fmt::print("\n");
+        bprint!("\n");
+//|
+// [deviation: remote.160] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|         fmt::print("TRANSFER\n");
+        bprint!("TRANSFER\n");
+// [deviation: remote.161] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  State: {:s}\n", get_status_string(*t));
+        bprint!("  State: {}\n", shim::B(&get_status_string(t)));
+//|
+//|         if (auto const sv = t->value_if<std::string_view>(TR_KEY_download_dir))
+//|         {
+        if let Some(sv) = t.value_if::<&[u8]>(TR_KEY_download_dir) {
+// [deviation: remote.162] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Location: {:s}\n", *sv);
+            bprint!("  Location: {}\n", shim::B(sv));
+//|         }
+        }
+//|
+//|         if (auto const b = t->value_if<bool>(TR_KEY_sequential_download))
+//|         {
+        if let Some(b) = t.value_if::<bool>(TR_KEY_sequential_download) {
+// [deviation: remote.163] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Sequential Download: {:s}\n", *b ? "Yes" : "No");
+            bprint!("  Sequential Download: {}\n", shim::B(if b { &b"Yes"[..] } else { &b"No"[..] }));
+//|             if (auto i = t->value_if<int64_t>(TR_KEY_sequential_download_from_piece); i)
+//|             {
+            if let Some(i) = t.value_if::<i64>(TR_KEY_sequential_download_from_piece) {
+// [deviation: remote.164] fmt::print becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("  Sequential Download from piece: {:d}\n", *i);
+                bprint!("  Sequential Download from piece: {}\n", i);
+//|             }
+            }
+//|         }
+        }
+//|
+//|         if (auto const d = t->value_if<double>(TR_KEY_percent_done))
+//|         {
+        if let Some(d) = t.value_if::<f64>(TR_KEY_percent_done) {
+// [deviation: remote.165] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Percent Done: {:s}%\n", strlpercent(100.0 * *d));
+            bprint!("  Percent Done: {}%\n", shim::B(&strlpercent(100.0 * d)));
+//|         }
+        }
+//|
+//|         if (auto const i = t->value_if<int64_t>(TR_KEY_eta); i)
+//|         {
+        if let Some(i) = t.value_if::<i64>(TR_KEY_eta) {
+// [deviation: remote.166] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  ETA: {:s}\n", tr_strltime(*i));
+            bprint!("  ETA: {}\n", shim::B(&tr_strltime(i)));
+//|         }
+        }
+//|
+//|         if (auto const i = t->value_if<int64_t>(TR_KEY_rate_download))
+//|         {
+        if let Some(i) = t.value_if::<i64>(TR_KEY_rate_download) {
+// [deviation: remote.167] fmt::print becomes bprint! over shim::B; the Speed value prints through to_string__2 (libraries.md 5.1)
+//|             fmt::print("  Download Speed: {:s}\n", Speed{ *i, Speed::Units::Byps }.to_string());
+            bprint!("  Download Speed: {}\n", shim::B(&Speed::new__3(i, SpeedUnits::Byps).to_string__2()));
+//|         }
+        }
+//|
+//|         if (auto const i = t->value_if<int64_t>(TR_KEY_rate_upload))
+//|         {
+        if let Some(i) = t.value_if::<i64>(TR_KEY_rate_upload) {
+// [deviation: remote.168] fmt::print becomes bprint! over shim::B; the Speed value prints through to_string__2 (libraries.md 5.1)
+//|             fmt::print("  Upload Speed: {:s}\n", Speed{ *i, Speed::Units::Byps }.to_string());
+            bprint!("  Upload Speed: {}\n", shim::B(&Speed::new__3(i, SpeedUnits::Byps).to_string__2()));
+//|         }
+        }
+//|
+//|         if (auto const i = t->value_if<int64_t>(TR_KEY_have_unchecked), j = t->value_if<int64_t>(TR_KEY_have_valid); i && j)
+//|         {
+        if let (Some(i), Some(j)) = (t.value_if::<i64>(TR_KEY_have_unchecked), t.value_if::<i64>(TR_KEY_have_valid)) {
+// [deviation: remote.169] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Have: {:s} ({:s} verified)\n", strlsize(*i + *j), strlsize(*j));
+            bprint!("  Have: {} ({} verified)\n", shim::B(&strlsize(i.wrapping_add(j))), shim::B(&strlsize(j)));
+//|         }
+        }
+//|
+//|         if (auto const oi = t->value_if<int64_t>(TR_KEY_size_when_done))
+//|         {
+        if let Some(oi) = t.value_if::<i64>(TR_KEY_size_when_done) {
+//|             auto const i = *oi;
+            let i = oi;
+//|             if (i < 1)
+//|             {
+            if i < 1 {
+// [deviation: remote.170] fmt::print becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("  Availability: None\n");
+                bprint!("  Availability: None\n");
+//|             }
+            }
+//|             else if (auto j = t->value_if<int64_t>(TR_KEY_desired_available), k = t->value_if<int64_t>(TR_KEY_left_until_done);
+//|                      j && k)
+//|             {
+            else if let (Some(j), Some(k)) = (t.value_if::<i64>(TR_KEY_desired_available), t.value_if::<i64>(TR_KEY_left_until_done)) {
+// [deviation: remote.171] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|                 fmt::print("  Availability: {:s}%\n", strlpercent(100.0 * (*j + i - *k) / i));
+                bprint!("  Availability: {}%\n", shim::B(&strlpercent(100.0 * ((j.wrapping_add(i).wrapping_sub(k)) as f64) / (i as f64))));
+//|             }
+            }
+//|
+//|             if (auto j = t->value_if<int64_t>(TR_KEY_total_size))
+//|             {
+            if let Some(j) = t.value_if::<i64>(TR_KEY_total_size) {
+// [deviation: remote.172] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|                 fmt::print("  Total size: {:s} ({:s} wanted)\n", strlsize(*j), strlsize(i));
+                bprint!("  Total size: {} ({} wanted)\n", shim::B(&strlsize(j)), shim::B(&strlsize(i)));
+//|             }
+            }
+//|         }
+        }
+//|
+//|         if (auto const i = t->value_if<int64_t>(TR_KEY_downloaded_ever))
+//|         {
+        if let Some(i) = t.value_if::<i64>(TR_KEY_downloaded_ever) {
+//|             if (auto corrupt = t->value_if<int64_t>(TR_KEY_corrupt_ever).value_or(0); corrupt != 0)
+//|             {
+            let corrupt = t.value_if::<i64>(TR_KEY_corrupt_ever).unwrap_or(0);
+            if corrupt != 0 {
+// [deviation: remote.173] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|                 fmt::print("  Downloaded: {:s} (+{:s} discarded after failed checksum)\n", strlsize(*i), strlsize(corrupt));
+                bprint!("  Downloaded: {} (+{} discarded after failed checksum)\n", shim::B(&strlsize(i)), shim::B(&strlsize(corrupt)));
+//|             }
+            }
+//|             else
+//|             {
+            else {
+// [deviation: remote.174] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|                 fmt::print("  Downloaded: {:s}\n", strlsize(*i));
+                bprint!("  Downloaded: {}\n", shim::B(&strlsize(i)));
+//|             }
+            }
+//|         }
+        }
+//|
+//|         if (auto const i = t->value_if<int64_t>(TR_KEY_uploaded_ever))
+//|         {
+        if let Some(i) = t.value_if::<i64>(TR_KEY_uploaded_ever) {
+// [deviation: remote.175] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Uploaded: {:s}\n", strlsize(*i));
+            bprint!("  Uploaded: {}\n", shim::B(&strlsize(i)));
+//|
+//|             if (auto const j = t->value_if<int64_t>(TR_KEY_size_when_done))
+//|             {
+            if let Some(j) = t.value_if::<i64>(TR_KEY_size_when_done) {
+// [deviation: remote.176] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|                 fmt::print("  Ratio: {:s}\n", strlratio(*i, *j));
+                bprint!("  Ratio: {}\n", shim::B(&strlratio(i, j)));
+//|             }
+            }
+//|         }
+        }
+//|
+//|         if (auto const i = t->value_if<int64_t>(TR_KEY_error).value_or(0); i != 0)
+//|         {
+        let i = t.value_if::<i64>(TR_KEY_error).unwrap_or(0);
+        if i != 0 {
+//|             if (auto const sv = t->value_if<std::string_view>(TR_KEY_error_string).value_or(""sv); !std::empty(sv))
+//|             {
+            let sv = t.value_if::<&[u8]>(TR_KEY_error_string).unwrap_or(&b""[..]);
+            if !sv.is_empty() {
+//|                 switch (i)
+//|                 {
+// [deviation: remote.1317] switch on TR_STAT_* constants becomes literal arms over the i64 value (show.100 form)
+                match i {
+//|                 case TR_STAT_TRACKER_WARNING:
+                    1 /* TR_STAT_TRACKER_WARNING */ => {
+// [deviation: remote.177] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|                     fmt::print("  Tracker gave a warning: {:s}\n", sv);
+                        bprint!("  Tracker gave a warning: {}\n", shim::B(sv));
+//|                     break;
+// [no-equivalent: trailing break; the match arm ends the case]
+                    }
+//|
+//|                 case TR_STAT_TRACKER_ERROR:
+                    2 /* TR_STAT_TRACKER_ERROR */ => {
+// [deviation: remote.178] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|                     fmt::print("  Tracker gave an error: {:s}\n", sv);
+                        bprint!("  Tracker gave an error: {}\n", shim::B(sv));
+//|                     break;
+// [no-equivalent: trailing break; the match arm ends the case]
+                    }
+//|
+//|                 case TR_STAT_LOCAL_ERROR:
+                    3 /* TR_STAT_LOCAL_ERROR */ => {
+// [deviation: remote.179] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|                     fmt::print("  Error: {:s}\n", sv);
+                        bprint!("  Error: {}\n", shim::B(sv));
+//|                     break;
+// [no-equivalent: trailing break; the match arm ends the case]
+                    }
+//|
+//|                 default:
+//|                     break; /* no error */
+                    _ => {} /* no error */
+// [no-equivalent: trailing break; the match arm ends the case]
+//|                 }
+                }
+//|             }
+            }
+//|         }
+        }
+//|
+//|         if (auto i = t->value_if<int64_t>(TR_KEY_peers_connected),
+//|             j = t->value_if<int64_t>(TR_KEY_peers_getting_from_us),
+//|             k = t->value_if<int64_t>(TR_KEY_peers_sending_to_us);
+//|             i && j && k)
+//|         {
+        if let (Some(i), Some(j), Some(k)) = (t.value_if::<i64>(TR_KEY_peers_connected), t.value_if::<i64>(TR_KEY_peers_getting_from_us), t.value_if::<i64>(TR_KEY_peers_sending_to_us)) {
+// [deviation: remote.180] fmt::print becomes bprint! (libraries.md 5.1)
+//|             fmt::print("  Peers: connected to {:d}, uploading to {:d}, downloading from {:d}\n", *i, *j, *k);
+            bprint!("  Peers: connected to {}, uploading to {}, downloading from {}\n", i, j, k);
+//|         }
+        }
+//|
+//|         if (auto const* const l = t->find_if<tr_variant::Vector>(TR_KEY_webseeds); l != nullptr)
+//|         {
+        if let Some(l) = t.find_if__2::<tr_variant__Vector>(TR_KEY_webseeds) {
+//|             if (auto const n = std::size(*l); n > 0)
+//|             {
+            let n = l.len();
+            if n > 0 {
+//|                 if (auto const i = t->value_if<int64_t>(TR_KEY_webseeds_sending_to_us))
+//|                 {
+                if let Some(i) = t.value_if::<i64>(TR_KEY_webseeds_sending_to_us) {
+// [deviation: remote.181] fmt::print becomes bprint! (libraries.md 5.1)
+//|                     fmt::print("  Web Seeds: downloading from {:d} of {:d} web seeds\n", *i, n);
+                    bprint!("  Web Seeds: downloading from {} of {} web seeds\n", i, n);
+//|                 }
+                }
+//|             }
+            }
+//|         }
+        }
+//|
+// [deviation: remote.182] fmt::print becomes bprint! (libraries.md 5.1)
+//|         fmt::print("\n");
+        bprint!("\n");
+//|
+// [deviation: remote.183] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|         fmt::print("HISTORY\n");
+        bprint!("HISTORY\n");
+//|
+//|         if (auto const i = t->value_if<int64_t>(TR_KEY_added_date).value_or(0); i != 0)
+//|         {
+        let i = t.value_if::<i64>(TR_KEY_added_date).unwrap_or(0);
+        if i != 0 {
+// [deviation: remote.184] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Date added:       {:s}\n", format_date(buf, i));
+            bprint!("  Date added:       {}\n", shim::B(format_date(&mut buf, i)));
+//|         }
+        }
+//|
+//|         if (auto const i = t->value_if<int64_t>(TR_KEY_done_date).value_or(0); i != 0)
+//|         {
+        let i = t.value_if::<i64>(TR_KEY_done_date).unwrap_or(0);
+        if i != 0 {
+// [deviation: remote.185] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Date finished:    {:s}\n", format_date(buf, i));
+            bprint!("  Date finished:    {}\n", shim::B(format_date(&mut buf, i)));
+//|         }
+        }
+//|
+//|         if (auto const i = t->value_if<int64_t>(TR_KEY_start_date).value_or(0); i != 0)
+//|         {
+        let i = t.value_if::<i64>(TR_KEY_start_date).unwrap_or(0);
+        if i != 0 {
+// [deviation: remote.186] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Date started:     {:s}\n", format_date(buf, i));
+            bprint!("  Date started:     {}\n", shim::B(format_date(&mut buf, i)));
+//|         }
+        }
+//|
+//|         if (auto const i = t->value_if<int64_t>(TR_KEY_activity_date).value_or(0); i != 0)
+//|         {
+        let i = t.value_if::<i64>(TR_KEY_activity_date).unwrap_or(0);
+        if i != 0 {
+// [deviation: remote.187] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Latest activity:  {:s}\n", format_date(buf, i));
+            bprint!("  Latest activity:  {}\n", shim::B(format_date(&mut buf, i)));
+//|         }
+        }
+//|
+//|         if (auto const i = t->value_if<int64_t>(TR_KEY_seconds_downloading).value_or(0); i > 0)
+//|         {
+        let i = t.value_if::<i64>(TR_KEY_seconds_downloading).unwrap_or(0);
+        if i > 0 {
+// [deviation: remote.188] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Downloading Time: {:s}\n", tr_strltime(i));
+            bprint!("  Downloading Time: {}\n", shim::B(&tr_strltime(i)));
+//|         }
+        }
+//|
+//|         if (auto const i = t->value_if<int64_t>(TR_KEY_seconds_seeding).value_or(0); i > 0)
+//|         {
+        let i = t.value_if::<i64>(TR_KEY_seconds_seeding).unwrap_or(0);
+        if i > 0 {
+// [deviation: remote.189] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Seeding Time:     {:s}\n", tr_strltime(i));
+            bprint!("  Seeding Time:     {}\n", shim::B(&tr_strltime(i)));
+//|         }
+        }
+//|
+// [deviation: remote.190] fmt::print becomes bprint! (libraries.md 5.1)
+//|         fmt::print("\n");
+        bprint!("\n");
+//|
+// [deviation: remote.191] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|         fmt::print("ORIGINS\n");
+        bprint!("ORIGINS\n");
+//|
+//|         if (auto const i = t->value_if<int64_t>(TR_KEY_date_created).value_or(0); i != 0)
+//|         {
+        let i = t.value_if::<i64>(TR_KEY_date_created).unwrap_or(0);
+        if i != 0 {
+// [deviation: remote.192] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Date created: {:s}\n", format_date(buf, i));
+            bprint!("  Date created: {}\n", shim::B(format_date(&mut buf, i)));
+//|         }
+        }
+//|
+//|         if (auto const b = t->value_if<bool>(TR_KEY_is_private))
+//|         {
+        if let Some(b) = t.value_if::<bool>(TR_KEY_is_private) {
+// [deviation: remote.193] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Public torrent: {:s}\n", *b ? "No" : "Yes");
+            bprint!("  Public torrent: {}\n", shim::B(if b { &b"No"[..] } else { &b"Yes"[..] }));
+//|         }
+        }
+//|
+//|         if (auto const sv = t->value_if<std::string_view>(TR_KEY_comment).value_or(""sv); !std::empty(sv))
+//|         {
+        let sv = t.value_if::<&[u8]>(TR_KEY_comment).unwrap_or(&b""[..]);
+        if !sv.is_empty() {
+// [deviation: remote.194] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Comment: {:s}\n", sv);
+            bprint!("  Comment: {}\n", shim::B(sv));
+//|         }
+        }
+//|
+//|         if (auto const sv = t->value_if<std::string_view>(TR_KEY_creator).value_or(""sv); !std::empty(sv))
+//|         {
+        let sv = t.value_if::<&[u8]>(TR_KEY_creator).unwrap_or(&b""[..]);
+        if !sv.is_empty() {
+// [deviation: remote.195] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Creator: {:s}\n", sv);
+            bprint!("  Creator: {}\n", shim::B(sv));
+//|         }
+        }
+//|
+//|         if (auto const sv = t->value_if<std::string_view>(TR_KEY_source).value_or(""sv); !std::empty(sv))
+//|         {
+        let sv = t.value_if::<&[u8]>(TR_KEY_source).unwrap_or(&b""[..]);
+        if !sv.is_empty() {
+// [deviation: remote.196] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Source: {:s}\n", sv);
+            bprint!("  Source: {}\n", shim::B(sv));
+//|         }
+        }
+//|
+//|         if (auto const i = t->value_if<int64_t>(TR_KEY_piece_count))
+//|         {
+        if let Some(i) = t.value_if::<i64>(TR_KEY_piece_count) {
+// [deviation: remote.197] fmt::print becomes bprint! (libraries.md 5.1)
+//|             fmt::print("  Piece Count: {:d}\n", *i);
+            bprint!("  Piece Count: {}\n", i);
+//|         }
+        }
+//|
+//|         if (auto const i = t->value_if<int64_t>(TR_KEY_piece_size))
+//|         {
+        if let Some(i) = t.value_if::<i64>(TR_KEY_piece_size) {
+// [deviation: remote.198] fmt::print becomes bprint! over shim::B; the Memory value prints through to_string__2 (libraries.md 5.1)
+//|             fmt::print("  Piece Size: {:s}\n", Memory{ *i, Memory::Units::Bytes }.to_string());
+            bprint!("  Piece Size: {}\n", shim::B(&Memory::new__3(i, MemoryUnits::Bytes).to_string__2()));
+//|         }
+        }
+//|
+// [deviation: remote.199] fmt::print becomes bprint! (libraries.md 5.1)
+//|         fmt::print("\n");
+        bprint!("\n");
+//|
+// [deviation: remote.1300] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|         fmt::print("LIMITS & BANDWIDTH\n");
+        bprint!("LIMITS & BANDWIDTH\n");
+//|
+//|         if (auto const b = t->value_if<bool>(TR_KEY_download_limited))
+//|         {
+        if let Some(b) = t.value_if::<bool>(TR_KEY_download_limited) {
+//|             if (auto const i = t->value_if<int64_t>(TR_KEY_download_limit))
+//|             {
+            if let Some(i) = t.value_if::<i64>(TR_KEY_download_limit) {
+// [deviation: remote.1301] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("  Download Limit: ");
+                bprint!("  Download Limit: ");
+//|
+//|                 if (*b)
+//|                 {
+                if b {
+// [deviation: remote.1302] fmt::print becomes bprint! over shim::B; the Speed value prints through to_string__2 (libraries.md 5.1)
+//|                     fmt::print("{:s}\n", Speed{ *i, Speed::Units::KByps }.to_string());
+                    bprint!("{}\n", shim::B(&Speed::new__3(i, SpeedUnits::KByps).to_string__2()));
+//|                 }
+                }
+//|                 else
+//|                 {
+                else {
+// [deviation: remote.1303] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                     fmt::print("Unlimited\n");
+                    bprint!("Unlimited\n");
+//|                 }
+                }
+//|             }
+            }
+//|         }
+        }
+//|
+//|         if (auto b = t->value_if<bool>(TR_KEY_upload_limited))
+//|         {
+        if let Some(b) = t.value_if::<bool>(TR_KEY_upload_limited) {
+//|             if (auto i = t->value_if<int64_t>(TR_KEY_upload_limit))
+//|             {
+            if let Some(i) = t.value_if::<i64>(TR_KEY_upload_limit) {
+// [deviation: remote.1304] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("  Upload Limit: ");
+                bprint!("  Upload Limit: ");
+//|
+//|                 if (*b)
+//|                 {
+                if b {
+// [deviation: remote.1305] fmt::print becomes bprint! over shim::B; the Speed value prints through to_string__2 (libraries.md 5.1)
+//|                     fmt::print("{:s}\n", Speed{ *i, Speed::Units::KByps }.to_string());
+                    bprint!("{}\n", shim::B(&Speed::new__3(i, SpeedUnits::KByps).to_string__2()));
+//|                 }
+                }
+//|                 else
+//|                 {
+                else {
+// [deviation: remote.1306] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                     fmt::print("Unlimited\n");
+                    bprint!("Unlimited\n");
+//|                 }
+                }
+//|             }
+            }
+//|         }
+        }
+//|
+//|         if (auto const i = t->value_if<int64_t>(TR_KEY_seed_ratio_mode))
+//|         {
+        if let Some(i) = t.value_if::<i64>(TR_KEY_seed_ratio_mode) {
+//|             switch (*i)
+//|             {
+// [deviation: remote.1318] switch on TR_RATIOLIMIT_* constants becomes literal arms over the i64 value (show.100 form)
+            match i {
+//|             case TR_RATIOLIMIT_GLOBAL:
+                0 /* TR_RATIOLIMIT_GLOBAL */ => {
+// [deviation: remote.1307] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("  Ratio Limit: Default\n");
+                    bprint!("  Ratio Limit: Default\n");
+//|                 break;
+// [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case TR_RATIOLIMIT_SINGLE:
+                1 /* TR_RATIOLIMIT_SINGLE */ => {
+//|                 if (auto const d = t->value_if<double>(TR_KEY_seed_ratio_limit))
+//|                 {
+                    if let Some(d) = t.value_if::<f64>(TR_KEY_seed_ratio_limit) {
+// [deviation: remote.1308] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|                     fmt::print("  Ratio Limit: {:s}\n", strlratio2(*d));
+                        bprint!("  Ratio Limit: {}\n", shim::B(&strlratio2(d)));
+//|                 }
+                    }
+//|                 break;
+// [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case TR_RATIOLIMIT_UNLIMITED:
+                2 /* TR_RATIOLIMIT_UNLIMITED */ => {
+// [deviation: remote.1309] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("  Ratio Limit: Unlimited\n");
+                    bprint!("  Ratio Limit: Unlimited\n");
+//|                 break;
+// [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             default:
+//|                 break;
+                _ => {}
+// [no-equivalent: trailing break; the match arm ends the case]
+//|             }
+            }
+//|         }
+        }
+//|
+//|         if (auto const i = t->value_if<int64_t>(TR_KEY_seed_idle_mode))
+//|         {
+        if let Some(i) = t.value_if::<i64>(TR_KEY_seed_idle_mode) {
+//|             switch (*i)
+//|             {
+// [deviation: remote.1319] switch on TR_IDLELIMIT_* constants becomes literal arms over the i64 value (show.100 form)
+            match i {
+//|             case TR_IDLELIMIT_GLOBAL:
+                0 /* TR_IDLELIMIT_GLOBAL */ => {
+// [deviation: remote.1310] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("  Idle Limit: Default\n");
+                    bprint!("  Idle Limit: Default\n");
+//|                 break;
+// [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case TR_IDLELIMIT_SINGLE:
+                1 /* TR_IDLELIMIT_SINGLE */ => {
+//|                 if (auto const j = t->value_if<int64_t>(TR_KEY_seed_idle_limit))
+//|                 {
+                    if let Some(j) = t.value_if::<i64>(TR_KEY_seed_idle_limit) {
+// [deviation: remote.1311] fmt::print becomes bprint! (libraries.md 5.1)
+//|                     fmt::print("  Idle Limit: {} minutes\n", *j);
+                        bprint!("  Idle Limit: {} minutes\n", j);
+//|                 }
+                    }
+//|                 break;
+// [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case TR_IDLELIMIT_UNLIMITED:
+                2 /* TR_IDLELIMIT_UNLIMITED */ => {
+// [deviation: remote.1312] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("  Idle Limit: Unlimited\n");
+                    bprint!("  Idle Limit: Unlimited\n");
+//|                 break;
+// [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             default:
+//|                 break;
+                _ => {}
+// [no-equivalent: trailing break; the match arm ends the case]
+//|             }
+            }
+//|         }
+        }
+//|
+//|         if (auto const b = t->value_if<bool>(TR_KEY_honors_session_limits))
+//|         {
+        if let Some(b) = t.value_if::<bool>(TR_KEY_honors_session_limits) {
+// [deviation: remote.1313] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Honors Session Limits: {:s}\n", *b ? "Yes" : "No");
+            bprint!("  Honors Session Limits: {}\n", shim::B(if b { &b"Yes"[..] } else { &b"No"[..] }));
+//|         }
+        }
+//|
+//|         if (auto const i = t->value_if<int64_t>(TR_KEY_peer_limit))
+//|         {
+        if let Some(i) = t.value_if::<i64>(TR_KEY_peer_limit) {
+// [deviation: remote.1314] fmt::print becomes bprint! (libraries.md 5.1)
+//|             fmt::print("  Peer limit: {:d}\n", *i);
+            bprint!("  Peer limit: {}\n", i);
+//|         }
+        }
+//|
+//|         if (auto const i = t->value_if<int64_t>(TR_KEY_bandwidth_priority))
+//|         {
+        if let Some(i) = t.value_if::<i64>(TR_KEY_bandwidth_priority) {
+// [deviation: remote.1315] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Bandwidth Priority: {:s}\n", BandwidthPriorityNames[(*i + 1) & 0b11]);
+            bprint!("  Bandwidth Priority: {}\n", shim::B(BandwidthPriorityNames[(i.wrapping_add(1) & 0b11) as usize]));
+//|         }
+        }
+//|
+// [deviation: remote.1316] fmt::print becomes bprint! (libraries.md 5.1)
+//|         fmt::print("\n");
+        bprint!("\n");
+//|     }
+    }
+//| }
+}
+//|
+//| void print_file_list(tr_variant::Map const& result)
+//| {
+fn print_file_list(result: &tr_variant__Map) {
+//|     auto* const torrents = result.find_if<tr_variant::Vector>(TR_KEY_torrents);
+    let torrents = result.find_if__2::<tr_variant__Vector>(TR_KEY_torrents);
+//|     if (torrents == nullptr)
+//|     {
+    if torrents.is_none() {
+//|         return;
+        return;
+//|     }
+    }
+    let torrents = torrents.unwrap();
+//|
+//|     for (auto const& t_var : *torrents)
+//|     {
+    for t_var in torrents.iter() {
+//|         auto* const t = t_var.get_if<tr_variant::Map>();
+        let t = t_var.get_if__2::<tr_variant__Map>();
+//|         if (t == nullptr)
+//|         {
+        if t.is_none() {
+//|             continue;
+            continue;
+//|         }
+        }
+        let t = t.unwrap();
+//|
+//|         auto* const files = t->find_if<tr_variant::Vector>(TR_KEY_files);
+        let files = t.find_if__2::<tr_variant__Vector>(TR_KEY_files);
+//|         auto* const priorities = t->find_if<tr_variant::Vector>(TR_KEY_priorities);
+        let priorities = t.find_if__2::<tr_variant__Vector>(TR_KEY_priorities);
+//|         auto* const wanteds = t->find_if<tr_variant::Vector>(TR_KEY_wanted);
+        let wanteds = t.find_if__2::<tr_variant__Vector>(TR_KEY_wanted);
+//|         auto name = t->value_if<std::string_view>(TR_KEY_name);
+        let name = t.value_if::<&[u8]>(TR_KEY_name);
+//|
+//|         if (!name || files == nullptr || priorities == nullptr || wanteds == nullptr)
+//|         {
+        if name.is_none() || files.is_none() || priorities.is_none() || wanteds.is_none() {
+//|             continue;
+            continue;
+//|         }
+        }
+        let (name, files, priorities, wanteds) = (name.unwrap(), files.unwrap(), priorities.unwrap(), wanteds.unwrap());
+//|
+//|         auto const n = std::size(*files);
+        let n = files.len();
+//|         fmt::print("{:s} ({:d} files):\n", *name, n);
+        // [deviation: remote.200] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+        bprint!("{} ({} files):\n", shim::B(name), n);
+//|         fmt::print("{:>3s}  {:>5s} {:>8s} {:>3s} {:>9s}  {:s}\n", "#", "Done", "Priority", "Get", "Size", "Name");
+        // [deviation: remote.201] fmt::print becomes bprint! (libraries.md 5.1)
+        bprint!("{:>3}  {:>5} {:>8} {:>3} {:>9}  {}\n", "#", "Done", "Priority", "Get", "Size", "Name");
+//|
+//|         for (size_t i = 0; i < n; ++i)
+//|         {
+        {
+            let mut i: usize = 0;
+            while i < n {
+                'cont: {
+//|             auto* const file = (*files)[i].get_if<tr_variant::Map>();
+                let file = files[i].get_if__2::<tr_variant__Map>();
+//|             if (file == nullptr)
+//|             {
+                if file.is_none() {
+//|                 continue;
+                    break 'cont;
+//|             }
+                }
+                let file = file.unwrap();
+//|
+//|             auto const have = file->value_if<int64_t>(TR_KEY_bytes_completed);
+                let have = file.value_if::<i64>(TR_KEY_bytes_completed);
+//|             auto const length = file->value_if<int64_t>(TR_KEY_length);
+                let length = file.value_if::<i64>(TR_KEY_length);
+//|             auto const priority = priorities->at(i).value_if<int64_t>();
+                let priority = priorities[i].value_if__2::<i64>();
+//|             auto const wanted = wanteds->at(i).value_if<bool>();
+                let wanted = wanteds[i].value_if__2::<bool>();
+//|             auto const filename = file->value_if<std::string_view>(TR_KEY_name);
+                let filename = file.value_if::<&[u8]>(TR_KEY_name);
+//|
+//|             if (!length || !filename || !have || !priority || !wanted)
+//|             {
+                if length.is_none() || filename.is_none() || have.is_none() || priority.is_none() || wanted.is_none() {
+//|                 continue;
+                    break 'cont;
+//|             }
+                }
+                let (length, filename, have, priority, wanted) =
+                    (length.unwrap(), filename.unwrap(), have.unwrap(), priority.unwrap(), wanted.unwrap());
+//|
+//|             static auto constexpr Pristr = [](int64_t p)
+//|             {
+                fn Pristr(p: i64) -> &'static [u8] {
+//|                 switch (p)
+//|                 {
+                    const PriLow: i64 = TR_PRI_LOW.0 as i64;
+                    const PriHigh: i64 = TR_PRI_HIGH.0 as i64;
+                    match p {
+//|                 case TR_PRI_LOW:
+//|                     return "Low"sv;
+                        PriLow => return b"Low",
+//|                 case TR_PRI_HIGH:
+//|                     return "High"sv;
+                        PriHigh => return b"High",
+//|                 default:
+//|                     return "Normal"sv;
+                        _ => return b"Normal",
+//|                 }
+                    }
+//|             };
+                }
+//|
+//|             fmt::print(
+//|                 "{:3d}: {:>4s}% {:<8s} {:<3s} {:9s}  {:s}\n",
+//|                 i,
+//|                 strlpercent(100.0 * *have / *length),
+//|                 Pristr(*priority),
+//|                 *wanted ? "Yes" : "No",
+//|                 strlsize(*length),
+//|                 *filename);
+                // [deviation: remote.202] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+                bprint!(
+                    "{:3}: {:>4}% {:<8} {:<3} {:<9}  {}\n",
+                    i,
+                    shim::B(&strlpercent(100.0 * (have as f64) / (length as f64))),
+                    shim::B(Pristr(priority)),
+                    if wanted { "Yes" } else { "No" },
+                    shim::B(&strlsize(length)),
+                    shim::B(filename)
+                );
+//|         }
+                }
+                i += 1;
+            }
+        }
+//|     }
+    }
+//| }
+}
+//|
+//| void print_peers_impl(tr_variant::Vector const& peers)
+//| {
+fn print_peers_impl(peers: &tr_variant__Vector) {
+//|     fmt::print("{:<40s}  {:<12s}  {:<5s} {:>8s}  {:>8s}  {:s}\n", "Address", "Flags", "Done", "Down", "Up", "Client");
+    // [deviation: remote.203] fmt::print becomes bprint! (libraries.md 5.1)
+    bprint!("{:<40}  {:<12}  {:<5} {:>8}  {:>8}  {}\n", "Address", "Flags", "Done", "Down", "Up", "Client");
+//|
+//|     for (auto const& peer_var : peers)
+//|     {
+    for peer_var in peers.iter() {
+//|         auto* const peer = peer_var.get_if<tr_variant::Map>();
+        let peer = peer_var.get_if__2::<tr_variant__Map>();
+//|         if (peer == nullptr)
+//|         {
+        if peer.is_none() {
+//|             continue;
+            continue;
+//|         }
+        }
+        let peer = peer.unwrap();
+//|
+//|         auto const address = peer->value_if<std::string_view>(TR_KEY_address);
+        let address = peer.value_if::<&[u8]>(TR_KEY_address);
+//|         auto const client = peer->value_if<std::string_view>(TR_KEY_client_name);
+        let client = peer.value_if::<&[u8]>(TR_KEY_client_name);
+//|         auto const flagstr = peer->value_if<std::string_view>(TR_KEY_flag_str);
+        let flagstr = peer.value_if::<&[u8]>(TR_KEY_flag_str);
+//|         auto const progress = peer->value_if<double>(TR_KEY_progress);
+        let progress = peer.value_if::<f64>(TR_KEY_progress);
+//|         auto const rate_to_client = peer->value_if<int64_t>(TR_KEY_rate_to_client);
+        let rate_to_client = peer.value_if::<i64>(TR_KEY_rate_to_client);
+//|         auto const rate_to_peer = peer->value_if<int64_t>(TR_KEY_rate_to_peer);
+        let rate_to_peer = peer.value_if::<i64>(TR_KEY_rate_to_peer);
+//|
+//|         if (address && client && progress && flagstr && rate_to_client && rate_to_peer)
+//|         {
+        if address.is_some() && client.is_some() && progress.is_some() && flagstr.is_some() && rate_to_client.is_some() && rate_to_peer.is_some() {
+            let (address, client, progress, flagstr, rate_to_client, rate_to_peer) = (
+                address.unwrap(),
+                client.unwrap(),
+                progress.unwrap(),
+                flagstr.unwrap(),
+                rate_to_client.unwrap(),
+                rate_to_peer.unwrap(),
+            );
+//|             fmt::print(
+//|                 "{:<40s}  {:<12s}  {:<5s} {:8.1f}  {:8.1f}  {:s}\n",
+//|                 *address,
+//|                 *flagstr,
+//|                 strlpercent(*progress * 100.0),
+//|                 Speed{ *rate_to_client, Speed::Units::Byps }.count(Speed::Units::KByps),
+//|                 Speed{ *rate_to_peer, Speed::Units::Byps }.count(Speed::Units::KByps),
+//|                 *client);
+            // [deviation: remote.204] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+            bprint!(
+                "{:<40}  {:<12}  {:<5} {:8.1}  {:8.1}  {}\n",
+                shim::B(address),
+                shim::B(flagstr),
+                shim::B(&strlpercent(progress * 100.0)),
+                Speed::new__3(rate_to_client, SpeedUnits::Byps).count(SpeedUnits::KByps),
+                Speed::new__3(rate_to_peer, SpeedUnits::Byps).count(SpeedUnits::KByps),
+                shim::B(client)
+            );
+//|         }
+        }
+//|     }
+    }
+//| }
+}
+//|
+//| void print_peers(tr_variant::Map const& result)
+//| {
+fn print_peers(result: &tr_variant__Map) {
+//|     auto* const torrents = result.find_if<tr_variant::Vector>(TR_KEY_torrents);
+    let torrents = result.find_if__2::<tr_variant__Vector>(TR_KEY_torrents);
+//|     if (torrents == nullptr)
+//|     {
+    if torrents.is_none() {
+//|         return;
+        return;
+//|     }
+    }
+    let torrents = torrents.unwrap();
+//|
+//|     for (auto it = std::begin(*torrents), end = std::end(*torrents); it != end; ++it)
+//|     {
+    {
+        let end = torrents.len();
+        let mut it: usize = 0;
+        while it != end {
+            'cont: {
+//|         auto* const t = it->get_if<tr_variant::Map>();
+                let t = torrents[it].get_if__2::<tr_variant__Map>();
+//|         if (t == nullptr)
+//|         {
+                if t.is_none() {
+//|             continue;
+                    break 'cont;
+//|         }
+                }
+                let t = t.unwrap();
+//|
+//|         if (auto* peers = t->find_if<tr_variant::Vector>(TR_KEY_peers); peers != nullptr)
+//|         {
+                { let peers = t.find_if__2::<tr_variant__Vector>(TR_KEY_peers);
+                if peers.is_some() {
+                    let peers = peers.unwrap();
+//|             print_peers_impl(*peers);
+                    print_peers_impl(peers);
+//|
+//|             if (it < std::prev(end))
+//|             {
+                    if it + 1 < end {
+//|                 fmt::print("\n");
+                        // [deviation: remote.205] fmt::print becomes bprint! (libraries.md 5.1)
+                        bprint!("\n");
+//|             }
+                    }
+//|         }
+                } }
+//|     }
+            }
+            it += 1;
+        }
+    }
+//| }
+}
+//|
+//| void print_pieces_impl(std::string_view const raw, size_t const piece_count)
+//| {
+fn print_pieces_impl(raw: &[u8], piece_count: usize) {
+//|     auto const str = tr_base64_decode(raw);
+    let str = tr_base64_decode(raw);
+//|     fmt::print("  ");
+    // [deviation: remote.206] fmt::print becomes bprint! (libraries.md 5.1)
+    bprint!("  ");
+//|
+//|     size_t piece = 0;
+    let mut piece: usize = 0;
+//|     static size_t constexpr col_width = 0b111111; // 64 - 1
+    const ColWidth: usize = 0b111111; // 64 - 1
+//|     for (auto const ch : str)
+//|     {
+    for &ch in str.iter() {
+//|         for (int bit = 0; piece < piece_count && bit < 8; ++bit, ++piece)
+//|         {
+        { let mut bit: i32 = 0;
+            while piece < piece_count && bit < 8 {
+//|             fmt::print("{:c}", (ch & (1 << (7 - bit))) != 0 ? '1' : '0');
+                // [deviation: remote.207] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+                bprint!("{}", shim::B(&[if (ch & (1u8 << (7 - bit))) != 0 { b'1' } else { b'0' }]));
+//|         }
+            bit += 1;
+            piece += 1;
+            } }
+//|
+//|         fmt::print(" ");
+        // [deviation: remote.208] fmt::print becomes bprint! (libraries.md 5.1)
+        bprint!(" ");
+//|
+//|         if ((piece & col_width) == 0) // piece % 64 == 0
+//|         {
+        if (piece & ColWidth) == 0 {
+//|             fmt::print("\n  ");
+            // [deviation: remote.209] fmt::print becomes bprint! (libraries.md 5.1)
+            bprint!("\n  ");
+//|         }
+        }
+//|     }
+    }
+//|
+//|     fmt::print("\n");
+    // [deviation: remote.210] fmt::print becomes bprint! (libraries.md 5.1)
+    bprint!("\n");
+//| }
+}
+//|
+//| void print_pieces(tr_variant::Map const& result)
+//| {
+fn print_pieces(result: &tr_variant__Map) {
+//|     auto const* const torrents = result.find_if<tr_variant::Vector>(TR_KEY_torrents);
+    let torrents = result.find_if__2::<tr_variant__Vector>(TR_KEY_torrents);
+//|     if (torrents == nullptr)
+//|     {
+    if torrents.is_none() {
+//|         return;
+        return;
+//|     }
+    }
+    let torrents = torrents.unwrap();
+//|
+//|     for (auto it = std::cbegin(*torrents), end = std::cend(*torrents); it != end; ++it)
+//|     {
+    {
+        let end = torrents.len();
+        let mut it: usize = 0;
+        while it != end {
+            'cont: {
+//|         auto const* const t = it->get_if<tr_variant::Map>();
+                let t = torrents[it].get_if__2::<tr_variant__Map>();
+//|         if (t == nullptr)
+//|         {
+                if t.is_none() {
+//|             continue;
+                    break 'cont;
+//|         }
+                }
+                let t = t.unwrap();
+//|
+//|         auto const piece_count = t->value_if<int64_t>(TR_KEY_piece_count);
+                let piece_count = t.value_if::<i64>(TR_KEY_piece_count);
+//|         auto const pieces = t->value_if<std::string_view>(TR_KEY_pieces);
+                let pieces = t.value_if::<&[u8]>(TR_KEY_pieces);
+//|
+//|         if (!piece_count || !pieces)
+//|         {
+                if piece_count.is_none() || pieces.is_none() {
+//|             continue;
+                    break 'cont;
+//|         }
+                }
+                let (piece_count, pieces) = (piece_count.unwrap(), pieces.unwrap());
+//|
+//|         TR_ASSERT(*piece_count >= 0);
+                TR_ASSERT!(piece_count >= 0);
+//|         print_pieces_impl(*pieces, static_cast<size_t>(*piece_count));
+                print_pieces_impl(pieces, piece_count as usize);
+//|
+//|         if (it < std::prev(end))
+//|         {
+                if it + 1 < end {
+//|             fmt::print("\n");
+                    // [deviation: remote.211] fmt::print becomes bprint! (libraries.md 5.1)
+                    bprint!("\n");
+//|         }
+                }
+//|     }
+            }
+            it += 1;
+        }
+    }
+//| }
+}
+//|
+//| void print_port_test(tr_variant::Map const& result)
+//| {
+fn print_port_test(result: &tr_variant__Map) {
+//|     if (auto is_open = result.value_if<bool>(TR_KEY_port_is_open); is_open)
+//|     {
+    { let is_open = result.value_if::<bool>(TR_KEY_port_is_open);
+    if is_open.is_some() {
+        let is_open = is_open.unwrap();
+//|         fmt::print("Port is open: {:s}\n", *is_open ? "Yes" : "No");
+        // [deviation: remote.212] fmt::print becomes bprint! (libraries.md 5.1)
+        bprint!("Port is open: {}\n", if is_open { "Yes" } else { "No" });
+//|     }
+    } }
+//| }
+}
+//|
+//| void print_torrent_list(tr_variant::Map const& result)
+//| {
+fn print_torrent_list(result: &tr_variant__Map) {
+//|     auto const* const torrents = result.find_if<tr_variant::Vector>(TR_KEY_torrents);
+    let torrents = result.find_if__2::<tr_variant__Vector>(TR_KEY_torrents);
+//|     if (torrents == nullptr)
+//|     {
+    if torrents.is_none() {
+//|         return;
+        return;
+//|     }
+    }
+    let torrents = torrents.unwrap();
+//|
+//|     fmt::print(
+//|         "{:>6s}   {:>5s}  {:>9s}  {:<9s}  {:>8s}  {:>8s}  {:<5s}  {:<11s}  {:<s}\n",
+//|         "ID",
+//|         "Done",
+//|         "Have",
+//|         "ETA",
+//|         "Up",
+//|         "Down",
+//|         "Ratio",
+//|         "Status",
+//|         "Name");
+    // [deviation: remote.213] fmt::print becomes bprint! (libraries.md 5.1)
+    bprint!(
+        "{:>6}   {:>5}  {:>9}  {:<9}  {:>8}  {:>8}  {:<5}  {:<11}  {}\n",
+        "ID",
+        "Done",
+        "Have",
+        "ETA",
+        "Up",
+        "Down",
+        "Ratio",
+        "Status",
+        "Name"
+    );
+//|
+//|     auto tptrs = std::vector<tr_variant::Map const*>{};
+    let mut tptrs: Vec<&tr_variant__Map> = Vec::new();
+//|     tptrs.reserve(std::size(*torrents));
+    tptrs.reserve(torrents.len());
+//|     for (auto const& t_var : *torrents)
+//|     {
+    for t_var in torrents.iter() {
+//|         if (auto* t = t_var.get_if<tr_variant::Map>(); t != nullptr && t->value_if<int64_t>(TR_KEY_id))
+//|         {
+        { let t = t_var.get_if__2::<tr_variant__Map>();
+        if t.is_some() && t.unwrap().value_if::<i64>(TR_KEY_id).is_some() {
+//|             tptrs.push_back(t);
+            tptrs.push(t.unwrap());
+//|         }
+        } }
+//|     }
+    }
+//|
+//|     std::sort(
+//|         tptrs.begin(),
+//|         tptrs.end(),
+//|         [](tr_variant::Map const* f, tr_variant::Map const* s)
+//|         {
+    tptrs.sort_unstable_by(|f, s| {
+//|             static auto constexpr Min = std::numeric_limits<int64_t>::min();
+        const Min: i64 = i64::MIN;
+//|             auto const f_time = f->value_if<int64_t>(TR_KEY_added_date).value_or(Min);
+        let f_time = f.value_if::<i64>(TR_KEY_added_date).unwrap_or(Min);
+//|             auto const s_time = s->value_if<int64_t>(TR_KEY_added_date).value_or(Min);
+        let s_time = s.value_if::<i64>(TR_KEY_added_date).unwrap_or(Min);
+//|             return f_time < s_time;
+        return f_time.cmp(&s_time);
+//|         });
+    });
+//|
+//|     int64_t total_size = 0;
+    let mut total_size: i64 = 0;
+//|     int64_t total_up = 0;
+    let mut total_up: i64 = 0;
+//|     int64_t total_down = 0;
+    let mut total_down: i64 = 0;
+//|     for (auto const& t : tptrs)
+//|     {
+    for t in tptrs.iter() {
+//|         auto o_tor_id = t->value_if<int64_t>(TR_KEY_id);
+        let o_tor_id = t.value_if::<i64>(TR_KEY_id);
+//|         auto o_eta = t->value_if<int64_t>(TR_KEY_eta);
+        let o_eta = t.value_if::<i64>(TR_KEY_eta);
+//|         auto o_status = t->value_if<int64_t>(TR_KEY_status);
+        let o_status = t.value_if::<i64>(TR_KEY_status);
+//|         auto o_up = t->value_if<int64_t>(TR_KEY_rate_upload);
+        let o_up = t.value_if::<i64>(TR_KEY_rate_upload);
+//|         auto o_down = t->value_if<int64_t>(TR_KEY_rate_download);
+        let o_down = t.value_if::<i64>(TR_KEY_rate_download);
+//|         auto o_size_when_done = t->value_if<int64_t>(TR_KEY_size_when_done);
+        let o_size_when_done = t.value_if::<i64>(TR_KEY_size_when_done);
+//|         auto o_left_until_done = t->value_if<int64_t>(TR_KEY_left_until_done);
+        let o_left_until_done = t.value_if::<i64>(TR_KEY_left_until_done);
+//|         auto o_ratio = t->value_if<double>(TR_KEY_upload_ratio);
+        let o_ratio = t.value_if::<f64>(TR_KEY_upload_ratio);
+//|         auto o_name = t->value_if<std::string_view>(TR_KEY_name);
+        let o_name = t.value_if::<&[u8]>(TR_KEY_name);
+//|
+//|         if (!o_eta || !o_tor_id || !o_left_until_done || !o_name || !o_down || !o_up || !o_size_when_done || !o_status ||
+//|             !o_ratio)
+//|         {
+        if o_eta.is_none()
+            || o_tor_id.is_none()
+            || o_left_until_done.is_none()
+            || o_name.is_none()
+            || o_down.is_none()
+            || o_up.is_none()
+            || o_size_when_done.is_none()
+            || o_status.is_none()
+            || o_ratio.is_none()
+        {
+//|             continue;
+            continue;
+//|         }
+        }
+//|
+//|         auto const eta = *o_eta;
+        let eta = o_eta.unwrap();
+//|         auto const up = *o_up;
+        let up = o_up.unwrap();
+//|         auto const down = *o_down;
+        let down = o_down.unwrap();
+//|         auto const size_when_done = *o_size_when_done;
+        let size_when_done = o_size_when_done.unwrap();
+//|         auto const left_until_done = *o_left_until_done;
+        let left_until_done = o_left_until_done.unwrap();
+//|
+//|         auto const eta_str = left_until_done != 0 || eta != -1 ? eta_to_string(eta) : "Done";
+        let eta_str: Vec<u8> = if left_until_done != 0 || eta != -1 { eta_to_string(eta) } else { b"Done".to_vec() };
+//|         auto const error_mark = t->value_if<int64_t>(TR_KEY_error).value_or(0) != 0 ? '*' : ' ';
+        let error_mark: u8 = if t.value_if::<i64>(TR_KEY_error).unwrap_or(0) != 0 { b'*' } else { b' ' };
+//|         auto const done_str = size_when_done != 0 ?
+//|             strlpercent(100.0 * (size_when_done - left_until_done) / size_when_done) + '%' :
+//|             std::string{ "n/a" };
+        let done_str: Vec<u8> = if size_when_done != 0 {
+            let mut s = strlpercent(100.0 * ((size_when_done - left_until_done) as f64) / (size_when_done as f64));
+            s.push(b'%');
+            s
+        } else {
+            b"n/a".to_vec()
+        };
+//|
+//|         fmt::print(
+//|             "{:>6d}{:c}  {:>5s}  {:>9s}  {:<9s}  {:8.1f}  {:8.1f}  {:>5s}  {:<11s}  {:<s}\n",
+//|             *o_tor_id,
+//|             error_mark,
+//|             done_str,
+//|             strlsize(size_when_done - left_until_done),
+//|             eta_str,
+//|             Speed{ up, Speed::Units::Byps }.count(Speed::Units::KByps),
+//|             Speed{ down, Speed::Units::Byps }.count(Speed::Units::KByps),
+//|             strlratio2(*o_ratio),
+//|             get_status_string(*t),
+//|             *o_name);
+        // [deviation: remote.214] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+        bprint!(
+            "{:>6}{}  {:>5}  {:>9}  {:<9}  {:8.1}  {:8.1}  {:>5}  {:<11}  {}\n",
+            o_tor_id.unwrap(),
+            shim::B(&[error_mark]),
+            shim::B(&done_str),
+            shim::B(&strlsize(size_when_done - left_until_done)),
+            shim::B(&eta_str),
+            Speed::new__3(up, SpeedUnits::Byps).count(SpeedUnits::KByps),
+            Speed::new__3(down, SpeedUnits::Byps).count(SpeedUnits::KByps),
+            shim::B(&strlratio2(o_ratio.unwrap())),
+            shim::B(&get_status_string(*t)),
+            shim::B(o_name.unwrap())
+        );
+//|
+//|         total_up += up;
+        total_up += up;
+//|         total_down += down;
+        total_down += down;
+//|         total_size += size_when_done - left_until_done;
+        total_size += size_when_done - left_until_done;
+//|     }
+    }
+//|
+//|     fmt::print(
+//|         "Sum:            {:>9s}             {:8.1f}  {:8.1f}\n",
+//|         strlsize(total_size).c_str(),
+//|         Speed{ total_up, Speed::Units::Byps }.count(Speed::Units::KByps),
+//|         Speed{ total_down, Speed::Units::Byps }.count(Speed::Units::KByps));
+    // [deviation: remote.215] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+    bprint!(
+        "Sum:            {:>9}             {:8.1}  {:8.1}\n",
+        shim::B(&strlsize(total_size)),
+        Speed::new__3(total_up, SpeedUnits::Byps).count(SpeedUnits::KByps),
+        Speed::new__3(total_down, SpeedUnits::Byps).count(SpeedUnits::KByps)
+    );
+//| }
+}
+//|
+//| void print_trackers_impl(tr_variant::Vector const& tracker_stats)
+//| {
+fn print_trackers_impl(tracker_stats: &tr_variant__Vector) {
+//|     for (auto const& t_var : tracker_stats)
+//|     {
+    for t_var in tracker_stats.iter() {
+//|         auto* const t = t_var.get_if<tr_variant::Map>();
+        let t = t_var.get_if__2::<tr_variant__Map>();
+//|         if (t == nullptr)
+//|         {
+        let Some(t) = t else {
+//|             continue;
+            continue;
+//|         }
+        };
+//|
+//|         auto const announce_state = t->value_if<int64_t>(TR_KEY_announce_state);
+        let announce_state = t.value_if::<i64>(TR_KEY_announce_state);
+//|         auto const download_count = t->value_if<int64_t>(TR_KEY_download_count);
+        let download_count = t.value_if::<i64>(TR_KEY_download_count);
+//|         auto const has_announced = t->value_if<bool>(TR_KEY_has_announced);
+        let has_announced = t.value_if::<bool>(TR_KEY_has_announced);
+//|         auto const has_scraped = t->value_if<bool>(TR_KEY_has_scraped);
+        let has_scraped = t.value_if::<bool>(TR_KEY_has_scraped);
+//|         auto const host = t->value_if<std::string_view>(TR_KEY_host);
+        let host = t.value_if::<&[u8]>(TR_KEY_host);
+//|         auto const is_backup = t->value_if<bool>(TR_KEY_is_backup);
+        let is_backup = t.value_if::<bool>(TR_KEY_is_backup);
+//|         auto const last_announce_peer_count = t->value_if<int64_t>(TR_KEY_last_announce_peer_count);
+        let last_announce_peer_count = t.value_if::<i64>(TR_KEY_last_announce_peer_count);
+//|         auto const last_announce_result = t->value_if<std::string_view>(TR_KEY_last_announce_result);
+        let last_announce_result = t.value_if::<&[u8]>(TR_KEY_last_announce_result);
+//|         auto const last_announce_start_time = t->value_if<int64_t>(TR_KEY_last_announce_start_time);
+        let last_announce_start_time = t.value_if::<i64>(TR_KEY_last_announce_start_time);
+//|         auto const last_announce_time = t->value_if<int64_t>(TR_KEY_last_announce_time);
+        let last_announce_time = t.value_if::<i64>(TR_KEY_last_announce_time);
+//|         auto const last_scrape_result = t->value_if<std::string_view>(TR_KEY_last_scrape_result);
+        let last_scrape_result = t.value_if::<&[u8]>(TR_KEY_last_scrape_result);
+//|         auto const last_scrape_start_time = t->value_if<int64_t>(TR_KEY_last_scrape_start_time);
+        let last_scrape_start_time = t.value_if::<i64>(TR_KEY_last_scrape_start_time);
+//|         auto const last_scrape_succeeded = t->value_if<bool>(TR_KEY_last_scrape_succeeded);
+        let last_scrape_succeeded = t.value_if::<bool>(TR_KEY_last_scrape_succeeded);
+//|         auto const last_scrape_time = t->value_if<int64_t>(TR_KEY_last_scrape_time);
+        let last_scrape_time = t.value_if::<i64>(TR_KEY_last_scrape_time);
+//|         auto const last_scrape_timed_out = t->value_if<bool>(TR_KEY_last_scrape_timed_out);
+        let last_scrape_timed_out = t.value_if::<bool>(TR_KEY_last_scrape_timed_out);
+//|         auto const leecher_count = t->value_if<int64_t>(TR_KEY_leecher_count);
+        let leecher_count = t.value_if::<i64>(TR_KEY_leecher_count);
+//|         auto const next_announce_time = t->value_if<int64_t>(TR_KEY_next_announce_time);
+        let next_announce_time = t.value_if::<i64>(TR_KEY_next_announce_time);
+//|         auto const next_scrape_time = t->value_if<int64_t>(TR_KEY_next_scrape_time);
+        let next_scrape_time = t.value_if::<i64>(TR_KEY_next_scrape_time);
+//|         auto const scrape_state = t->value_if<int64_t>(TR_KEY_scrape_state);
+        let scrape_state = t.value_if::<i64>(TR_KEY_scrape_state);
+//|         auto const seeder_count = t->value_if<int64_t>(TR_KEY_seeder_count);
+        let seeder_count = t.value_if::<i64>(TR_KEY_seeder_count);
+//|         auto const tier = t->value_if<int64_t>(TR_KEY_tier);
+        let tier = t.value_if::<i64>(TR_KEY_tier);
+//|         auto const tracker_id = t->value_if<int64_t>(TR_KEY_id);
+        let tracker_id = t.value_if::<i64>(TR_KEY_id);
+//|         auto const last_announce_succeeded = t->value_if<bool>(TR_KEY_last_announce_succeeded);
+        let last_announce_succeeded = t.value_if::<bool>(TR_KEY_last_announce_succeeded);
+//|         auto const last_announce_timed_out = t->value_if<bool>(TR_KEY_last_announce_timed_out);
+        let last_announce_timed_out = t.value_if::<bool>(TR_KEY_last_announce_timed_out);
+//|
+//|         if (!download_count || !has_announced || !has_scraped || !host || !tracker_id || !is_backup || !announce_state ||
+//|             !scrape_state || !last_announce_peer_count || !last_announce_result || !last_announce_start_time ||
+//|             !last_announce_succeeded || !last_announce_time || !last_announce_timed_out || !last_scrape_result ||
+//|             !last_scrape_start_time || !last_scrape_succeeded || !last_scrape_time || !last_scrape_timed_out ||
+//|             !leecher_count || !next_announce_time || !next_scrape_time || !seeder_count || !tier)
+//|         {
+        let (Some(download_count), Some(has_announced), Some(has_scraped), Some(host), Some(tracker_id), Some(is_backup), Some(announce_state), Some(scrape_state), Some(last_announce_peer_count), Some(last_announce_result), Some(last_announce_start_time), Some(last_announce_succeeded), Some(last_announce_time), Some(last_announce_timed_out), Some(last_scrape_result), Some(last_scrape_start_time), Some(last_scrape_succeeded), Some(last_scrape_time), Some(last_scrape_timed_out), Some(leecher_count), Some(next_announce_time), Some(next_scrape_time), Some(seeder_count), Some(tier)) = (download_count, has_announced, has_scraped, host, tracker_id, is_backup, announce_state, scrape_state, last_announce_peer_count, last_announce_result, last_announce_start_time, last_announce_succeeded, last_announce_time, last_announce_timed_out, last_scrape_result, last_scrape_start_time, last_scrape_succeeded, last_scrape_time, last_scrape_timed_out, leecher_count, next_announce_time, next_scrape_time, seeder_count, tier) else {
+//|             continue;
+            continue;
+//|         }
+        };
+//|
+//|         time_t const now = time(nullptr);
+// [deviation: remote.250] time(nullptr) becomes shim::time_now() (the time source tr_web's own Mediator uses)
+        let now: i64 = shim::time_now();
+//|
+// [deviation: remote.251] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|         fmt::print("\n");
+        bprint!("\n");
+// [deviation: remote.252] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Tracker {:d}: {:s}\n", *tracker_id, *host);
+        bprint!("  Tracker {}: {}\n", tracker_id, shim::B(host));
+//|
+//|         if (*is_backup)
+//|         {
+        if is_backup {
+// [deviation: remote.253] fmt::print becomes bprint! (libraries.md 5.1)
+//|             fmt::print("  Backup on tier {:d}\n", *tier);
+            bprint!("  Backup on tier {}\n", tier);
+//|             continue;
+            continue;
+//|         }
+        }
+// [deviation: remote.254] fmt::print becomes bprint! (libraries.md 5.1)
+//|         fmt::print("  Active in tier {:d}\n", *tier);
+        bprint!("  Active in tier {}\n", tier);
+//|
+//|         if (*has_announced && *announce_state != TR_TRACKER_INACTIVE)
+//|         {
+        if has_announced && announce_state != TR_TRACKER_INACTIVE.0 as i64 {
+//|             auto const timestr = tr_strltime(now - *last_announce_time);
+            let timestr = tr_strltime(now - last_announce_time);
+//|
+//|             if (*last_announce_succeeded)
+//|             {
+            if last_announce_succeeded {
+// [deviation: remote.255] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|                 fmt::print("  Got a list of {:d} peers {:s} ago\n", *last_announce_peer_count, timestr);
+                bprint!("  Got a list of {} peers {} ago\n", last_announce_peer_count, shim::B(&timestr));
+//|             }
+            }
+//|             else if (*last_announce_timed_out)
+//|             {
+            else if last_announce_timed_out {
+// [deviation: remote.256] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("  Peer list request timed out; will retry\n");
+                bprint!("  Peer list request timed out; will retry\n");
+//|             }
+            }
+//|             else
+//|             {
+            else {
+// [deviation: remote.257] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|                 fmt::print("  Got an error '{:s}' {:s} ago\n", *last_announce_result, timestr);
+                bprint!("  Got an error '{}' {} ago\n", shim::B(last_announce_result), shim::B(&timestr));
+//|             }
+            }
+//|         }
+        }
+//|
+//|         switch (*announce_state)
+//|         {
+// [deviation: remote.258] switch on TR_TRACKER_* constants becomes literal arms over the i64 value (show.100 form)
+        match announce_state {
+//|         case TR_TRACKER_INACTIVE:
+            0 /* TR_TRACKER_INACTIVE */ => {
+// [deviation: remote.259] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|             fmt::print("  No updates scheduled\n");
+                bprint!("  No updates scheduled\n");
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case TR_TRACKER_WAITING:
+            1 /* TR_TRACKER_WAITING */ => {
+// [deviation: remote.260] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Asking for more peers in {:s}\n", tr_strltime(*next_announce_time - now));
+                bprint!("  Asking for more peers in {}\n", shim::B(&tr_strltime(next_announce_time - now)));
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case TR_TRACKER_QUEUED:
+            2 /* TR_TRACKER_QUEUED */ => {
+// [deviation: remote.261] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|             fmt::print("  Queued to ask for more peers\n");
+                bprint!("  Queued to ask for more peers\n");
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case TR_TRACKER_ACTIVE:
+            3 /* TR_TRACKER_ACTIVE */ => {
+// [deviation: remote.262] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Asking for more peers now... {:s}\n", tr_strltime(now - *last_announce_start_time));
+                bprint!("  Asking for more peers now... {}\n", shim::B(&tr_strltime(now - last_announce_start_time)));
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         default:
+//|             break;
+            _ => {}
+// [no-equivalent: trailing break; the match arm ends the case]
+//|         }
+        }
+//|
+//|         if (*has_scraped)
+//|         {
+        if has_scraped {
+//|             auto const timestr = tr_strltime(now - *last_scrape_time);
+            let timestr = tr_strltime(now - last_scrape_time);
+//|
+//|             if (*last_scrape_succeeded)
+//|             {
+            if last_scrape_succeeded {
+// [deviation: remote.263] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|                 fmt::print("  Tracker had {:d} seeders and {:d} leechers {:s} ago\n", *seeder_count, *leecher_count, timestr);
+                bprint!("  Tracker had {} seeders and {} leechers {} ago\n", seeder_count, leecher_count, shim::B(&timestr));
+//|             }
+            }
+//|             else if (*last_scrape_timed_out)
+//|             {
+            else if last_scrape_timed_out {
+// [deviation: remote.264] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("  Tracker scrape timed out; will retry\n");
+                bprint!("  Tracker scrape timed out; will retry\n");
+//|             }
+            }
+//|             else
+//|             {
+            else {
+// [deviation: remote.265] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|                 fmt::print("  Got a scrape error '{:s}' {:s} ago\n", *last_scrape_result, timestr);
+                bprint!("  Got a scrape error '{}' {} ago\n", shim::B(last_scrape_result), shim::B(&timestr));
+//|             }
+            }
+//|         }
+        }
+//|
+//|         switch (*scrape_state)
+//|         {
+// [deviation: remote.266] switch on TR_TRACKER_* constants becomes literal arms over the i64 value (show.100 form)
+        match scrape_state {
+//|         case TR_TRACKER_WAITING:
+            1 /* TR_TRACKER_WAITING */ => {
+// [deviation: remote.267] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Asking for peer counts in {:s}\n", tr_strltime(*next_scrape_time - now));
+                bprint!("  Asking for peer counts in {}\n", shim::B(&tr_strltime(next_scrape_time - now)));
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case TR_TRACKER_QUEUED:
+            2 /* TR_TRACKER_QUEUED */ => {
+// [deviation: remote.268] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|             fmt::print("  Queued to ask for peer counts\n");
+                bprint!("  Queued to ask for peer counts\n");
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case TR_TRACKER_ACTIVE:
+            3 /* TR_TRACKER_ACTIVE */ => {
+// [deviation: remote.269] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Asking for peer counts now... {:s}\n", tr_strltime(now - *last_scrape_start_time));
+                bprint!("  Asking for peer counts now... {}\n", shim::B(&tr_strltime(now - last_scrape_start_time)));
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         default: // TR_TRACKER_INACTIVE
+//|             break;
+            _ => {}
+// [no-equivalent: trailing break; the match arm ends the case]
+//|         }
+        }
+//|     }
+    }
+//| }
+}
+//|
+//| void print_trackers(tr_variant::Map const& result)
+//| {
+fn print_trackers(result: &tr_variant__Map) {
+//|     auto const* const torrents = result.find_if<tr_variant::Vector>(TR_KEY_torrents);
+    let torrents = result.find_if__2::<tr_variant__Vector>(TR_KEY_torrents);
+//|     if (torrents == nullptr)
+//|     {
+    let Some(torrents) = torrents else {
+//|         return;
+        return;
+//|     }
+    };
+//|
+//|     for (auto it = std::cbegin(*torrents), end = std::cend(*torrents); it != end; ++it)
+//|     {
+    for (idx, it) in torrents.iter().enumerate() {
+//|         auto const* const t = it->get_if<tr_variant::Map>();
+        let t = it.get_if__2::<tr_variant__Map>();
+//|         if (t == nullptr)
+//|         {
+        let Some(t) = t else {
+//|             continue;
+            continue;
+//|         }
+        };
+//|
+//|         if (auto const* const tracker_stats = t->find_if<tr_variant::Vector>(TR_KEY_tracker_stats))
+//|         {
+        if let Some(tracker_stats) = t.find_if__2::<tr_variant__Vector>(TR_KEY_tracker_stats) {
+//|             print_trackers_impl(*tracker_stats);
+            print_trackers_impl(tracker_stats);
+//|
+//|             if (it < std::prev(end))
+//|             {
+            if idx + 1 < torrents.len() {
+// [deviation: remote.270] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("\n");
+                bprint!("\n");
+//|             }
+            }
+//|         }
+        }
+//|     }
+    }
+//| }
+}
+//|
+//| void print_session(tr_variant::Map const& result)
+//| {
+fn print_session(result: &tr_variant__Map) {
+// [deviation: remote.271] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|     fmt::print("VERSION\n");
+    bprint!("VERSION\n");
+//|
+//|     if (auto sv = result.value_if<std::string_view>(TR_KEY_version))
+//|     {
+    if let Some(sv) = result.value_if::<&[u8]>(TR_KEY_version) {
+// [deviation: remote.272] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Daemon version: {:s}\n", *sv);
+        bprint!("  Daemon version: {}\n", shim::B(sv));
+//|     }
+    }
+//|
+//|     if (auto i = result.value_if<int64_t>(TR_KEY_rpc_version))
+//|     {
+    if let Some(i) = result.value_if::<i64>(TR_KEY_rpc_version) {
+// [deviation: remote.273] fmt::print becomes bprint! (libraries.md 5.1)
+//|         fmt::print("  RPC version: {:d}\n", *i);
+        bprint!("  RPC version: {}\n", i);
+//|     }
+    }
+//|
+//|     if (auto i = result.value_if<int64_t>(TR_KEY_rpc_version_minimum))
+//|     {
+    if let Some(i) = result.value_if::<i64>(TR_KEY_rpc_version_minimum) {
+// [deviation: remote.274] fmt::print becomes bprint! (libraries.md 5.1)
+//|         fmt::print("  RPC minimum version: {:d}\n", *i);
+        bprint!("  RPC minimum version: {}\n", i);
+//|     }
+    }
+//|
+// [deviation: remote.275] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|     fmt::print("\n");
+    bprint!("\n");
+//|
+// [deviation: remote.276] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|     fmt::print("CONFIG\n");
+    bprint!("CONFIG\n");
+//|
+//|     if (auto sv = result.value_if<std::string_view>(TR_KEY_config_dir))
+//|     {
+    if let Some(sv) = result.value_if::<&[u8]>(TR_KEY_config_dir) {
+// [deviation: remote.277] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Configuration directory: {:s}\n", *sv);
+        bprint!("  Configuration directory: {}\n", shim::B(sv));
+//|     }
+    }
+//|
+//|     if (auto sv = result.value_if<std::string_view>(TR_KEY_download_dir))
+//|     {
+    if let Some(sv) = result.value_if::<&[u8]>(TR_KEY_download_dir) {
+// [deviation: remote.278] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Download directory: {:s}\n", *sv);
+        bprint!("  Download directory: {}\n", shim::B(sv));
+//|     }
+    }
+//|
+//|     if (auto i = result.value_if<int64_t>(TR_KEY_peer_port))
+//|     {
+    if let Some(i) = result.value_if::<i64>(TR_KEY_peer_port) {
+// [deviation: remote.279] fmt::print becomes bprint! (libraries.md 5.1)
+//|         fmt::print("  Listen port: {:d}\n", *i);
+        bprint!("  Listen port: {}\n", i);
+//|     }
+    }
+//|
+//|     if (auto b = result.value_if<bool>(TR_KEY_port_forwarding_enabled))
+//|     {
+    if let Some(b) = result.value_if::<bool>(TR_KEY_port_forwarding_enabled) {
+// [deviation: remote.280] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Port forwarding enabled: {:s}\n", *b ? "Yes" : "No");
+        bprint!("  Port forwarding enabled: {}\n", shim::B(if b { &b"Yes"[..] } else { &b"No"[..] }));
+//|     }
+    }
+//|
+//|     if (auto b = result.value_if<bool>(TR_KEY_utp_enabled))
+//|     {
+    if let Some(b) = result.value_if::<bool>(TR_KEY_utp_enabled) {
+// [deviation: remote.281] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  µTP enabled: {:s}\n", *b ? "Yes" : "No");
+        bprint!("  µTP enabled: {}\n", shim::B(if b { &b"Yes"[..] } else { &b"No"[..] }));
+//|     }
+    }
+//|
+//|     if (auto b = result.value_if<bool>(TR_KEY_dht_enabled))
+//|     {
+    if let Some(b) = result.value_if::<bool>(TR_KEY_dht_enabled) {
+// [deviation: remote.282] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Distributed hash table enabled: {:s}\n", *b ? "Yes" : "No");
+        bprint!("  Distributed hash table enabled: {}\n", shim::B(if b { &b"Yes"[..] } else { &b"No"[..] }));
+//|     }
+    }
+//|
+//|     if (auto b = result.value_if<bool>(TR_KEY_lpd_enabled))
+//|     {
+    if let Some(b) = result.value_if::<bool>(TR_KEY_lpd_enabled) {
+// [deviation: remote.283] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Local peer discovery enabled: {:s}\n", *b ? "Yes" : "No");
+        bprint!("  Local peer discovery enabled: {}\n", shim::B(if b { &b"Yes"[..] } else { &b"No"[..] }));
+//|     }
+    }
+//|
+//|     if (auto b = result.value_if<bool>(TR_KEY_pex_enabled))
+//|     {
+    if let Some(b) = result.value_if::<bool>(TR_KEY_pex_enabled) {
+// [deviation: remote.284] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Peer exchange allowed: {:s}\n", *b ? "Yes" : "No");
+        bprint!("  Peer exchange allowed: {}\n", shim::B(if b { &b"Yes"[..] } else { &b"No"[..] }));
+//|     }
+    }
+//|
+//|     if (auto sv = result.value_if<std::string_view>(TR_KEY_encryption))
+//|     {
+    if let Some(sv) = result.value_if::<&[u8]>(TR_KEY_encryption) {
+// [deviation: remote.285] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Encryption: {:s}\n", *sv);
+        bprint!("  Encryption: {}\n", shim::B(sv));
+//|     }
+    }
+//|
+//|     if (auto i = result.value_if<int64_t>(TR_KEY_cache_size_mib))
+//|     {
+    if let Some(i) = result.value_if::<i64>(TR_KEY_cache_size_mib) {
+// [deviation: remote.286] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Maximum memory cache size: {:s}\n", Memory{ *i, Memory::Units::MBytes }.to_string());
+        bprint!("  Maximum memory cache size: {}\n", shim::B(&Memory::new__3(i, MemoryUnits::MBytes).to_string__2()));
+//|     }
+    }
+//|
+//|     if (auto b = result.value_if<bool>(TR_KEY_sequential_download))
+//|     {
+    if let Some(b) = result.value_if::<bool>(TR_KEY_sequential_download) {
+// [deviation: remote.287] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Sequential download: {:s}\n", *b ? "Yes" : "No");
+        bprint!("  Sequential download: {}\n", shim::B(if b { &b"Yes"[..] } else { &b"No"[..] }));
+//|     }
+    }
+//|
+//|     auto const alt_enabled = result.value_if<bool>(TR_KEY_alt_speed_enabled);
+    let alt_enabled = result.value_if::<bool>(TR_KEY_alt_speed_enabled);
+//|     auto const alt_time_enabled = result.value_if<bool>(TR_KEY_alt_speed_time_enabled);
+    let alt_time_enabled = result.value_if::<bool>(TR_KEY_alt_speed_time_enabled);
+//|     auto const up_enabled = result.value_if<bool>(TR_KEY_speed_limit_up_enabled);
+    let up_enabled = result.value_if::<bool>(TR_KEY_speed_limit_up_enabled);
+//|     auto const down_enabled = result.value_if<bool>(TR_KEY_speed_limit_down_enabled);
+    let down_enabled = result.value_if::<bool>(TR_KEY_speed_limit_down_enabled);
+//|     auto const speed_ratio_limited = result.value_if<bool>(TR_KEY_seed_ratio_limited);
+    let speed_ratio_limited = result.value_if::<bool>(TR_KEY_seed_ratio_limited);
+//|     auto const idle_seeding_limited = result.value_if<bool>(TR_KEY_idle_seeding_limit_enabled);
+    let idle_seeding_limited = result.value_if::<bool>(TR_KEY_idle_seeding_limit_enabled);
+//|     auto const alt_down = result.value_if<int64_t>(TR_KEY_alt_speed_down);
+    let alt_down = result.value_if::<i64>(TR_KEY_alt_speed_down);
+//|     auto const alt_up = result.value_if<int64_t>(TR_KEY_alt_speed_up);
+    let alt_up = result.value_if::<i64>(TR_KEY_alt_speed_up);
+//|     auto const alt_begin = result.value_if<int64_t>(TR_KEY_alt_speed_time_begin);
+    let alt_begin = result.value_if::<i64>(TR_KEY_alt_speed_time_begin);
+//|     auto const alt_end = result.value_if<int64_t>(TR_KEY_alt_speed_time_end);
+    let alt_end = result.value_if::<i64>(TR_KEY_alt_speed_time_end);
+//|     auto const alt_day = result.value_if<int64_t>(TR_KEY_alt_speed_time_day);
+    let alt_day = result.value_if::<i64>(TR_KEY_alt_speed_time_day);
+//|     auto const up_limit = result.value_if<int64_t>(TR_KEY_speed_limit_up);
+    let up_limit = result.value_if::<i64>(TR_KEY_speed_limit_up);
+//|     auto const down_limit = result.value_if<int64_t>(TR_KEY_speed_limit_down);
+    let down_limit = result.value_if::<i64>(TR_KEY_speed_limit_down);
+//|     auto const peer_limit = result.value_if<int64_t>(TR_KEY_peer_limit_global);
+    let peer_limit = result.value_if::<i64>(TR_KEY_peer_limit_global);
+//|     auto const idle_seeding_limit = result.value_if<int64_t>(TR_KEY_idle_seeding_limit);
+    let idle_seeding_limit = result.value_if::<i64>(TR_KEY_idle_seeding_limit);
+//|     auto const seed_ratio_limit = result.value_if<double>(TR_KEY_seed_ratio_limit);
+    let seed_ratio_limit = result.value_if::<f64>(TR_KEY_seed_ratio_limit);
+//|
+//|     if (alt_down && alt_enabled && alt_begin && alt_time_enabled && alt_end && alt_day && alt_up && peer_limit && down_limit &&
+//|         down_enabled && up_limit && up_enabled && seed_ratio_limit && speed_ratio_limited && idle_seeding_limited &&
+//|         idle_seeding_limit)
+//|     {
+    if let (Some(alt_down), Some(alt_enabled), Some(alt_begin), Some(alt_time_enabled), Some(alt_end), Some(alt_day), Some(alt_up), Some(peer_limit), Some(down_limit), Some(down_enabled), Some(up_limit), Some(up_enabled), Some(seed_ratio_limit), Some(speed_ratio_limited), Some(idle_seeding_limited), Some(idle_seeding_limit)) = (alt_down, alt_enabled, alt_begin, alt_time_enabled, alt_end, alt_day, alt_up, peer_limit, down_limit, down_enabled, up_limit, up_enabled, seed_ratio_limit, speed_ratio_limited, idle_seeding_limited, idle_seeding_limit) {
+// [deviation: remote.288] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|         fmt::print("\n");
+        bprint!("\n");
+// [deviation: remote.289] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|         fmt::print("LIMITS\n");
+        bprint!("LIMITS\n");
+// [deviation: remote.290] fmt::print becomes bprint! (libraries.md 5.1)
+//|         fmt::print("  Peer limit: {:d}\n", *peer_limit);
+        bprint!("  Peer limit: {}\n", peer_limit);
+//|
+// [deviation: remote.291] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Default seed ratio limit: {:s}\n", *speed_ratio_limited ? strlratio2(*seed_ratio_limit) : "Unlimited");
+        bprint!("  Default seed ratio limit: {}\n", shim::B(&if speed_ratio_limited { strlratio2(seed_ratio_limit) } else { b"Unlimited".to_vec() }));
+//|
+// [deviation: remote.292] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print(
+//|             "  Default idle seeding time limit: {:s}\n",
+//|             *idle_seeding_limited ? std::to_string(*idle_seeding_limit) + " minutes" : "Unlimited");
+        bprint!(
+            "  Default idle seeding time limit: {}\n",
+            shim::B(&if idle_seeding_limited { [idle_seeding_limit.to_string().into_bytes(), b" minutes".to_vec()].concat() } else { b"Unlimited".to_vec() }));
+//|
+//|         std::string effective_up_limit;
+        let effective_up_limit: Vec<u8>;
+//|
+//|         if (*alt_enabled)
+//|         {
+        if alt_enabled {
+//|             effective_up_limit = Speed{ *alt_up, Speed::Units::KByps }.to_string();
+            effective_up_limit = Speed::new__3(alt_up, SpeedUnits::KByps).to_string__2();
+//|         }
+        }
+//|         else if (*up_enabled)
+//|         {
+        else if up_enabled {
+//|             effective_up_limit = Speed{ *up_limit, Speed::Units::KByps }.to_string();
+            effective_up_limit = Speed::new__3(up_limit, SpeedUnits::KByps).to_string__2();
+//|         }
+        }
+//|         else
+//|         {
+        else {
+//|             effective_up_limit = "Unlimited"s;
+            effective_up_limit = b"Unlimited".to_vec();
+//|         }
+        }
+//|
+// [deviation: remote.293] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print(
+//|             "  Upload speed limit: {:s} ({:s} limit: {:s}; {:s} turtle limit: {:s})\n",
+//|             effective_up_limit,
+//|             *up_enabled ? "Enabled" : "Disabled",
+//|             Speed{ *up_limit, Speed::Units::KByps }.to_string(),
+//|             *alt_enabled ? "Enabled" : "Disabled",
+//|             Speed{ *alt_up, Speed::Units::KByps }.to_string());
+        bprint!(
+            "  Upload speed limit: {} ({} limit: {}; {} turtle limit: {})\n",
+            shim::B(&effective_up_limit),
+            shim::B(if up_enabled { &b"Enabled"[..] } else { &b"Disabled"[..] }),
+            shim::B(&Speed::new__3(up_limit, SpeedUnits::KByps).to_string__2()),
+            shim::B(if alt_enabled { &b"Enabled"[..] } else { &b"Disabled"[..] }),
+            shim::B(&Speed::new__3(alt_up, SpeedUnits::KByps).to_string__2()));
+//|
+//|         std::string effective_down_limit;
+        let effective_down_limit: Vec<u8>;
+//|
+//|         if (*alt_enabled)
+//|         {
+        if alt_enabled {
+//|             effective_down_limit = Speed{ *alt_down, Speed::Units::KByps }.to_string();
+            effective_down_limit = Speed::new__3(alt_down, SpeedUnits::KByps).to_string__2();
+//|         }
+        }
+//|         else if (*down_enabled)
+//|         {
+        else if down_enabled {
+//|             effective_down_limit = Speed{ *down_limit, Speed::Units::KByps }.to_string();
+            effective_down_limit = Speed::new__3(down_limit, SpeedUnits::KByps).to_string__2();
+//|         }
+        }
+//|         else
+//|         {
+        else {
+//|             effective_down_limit = "Unlimited"s;
+            effective_down_limit = b"Unlimited".to_vec();
+//|         }
+        }
+//|
+// [deviation: remote.294] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print(
+//|             "  Download speed limit: {:s} ({:s} limit: {:s}; {:s} turtle limit: {:s})\n",
+//|             effective_down_limit,
+//|             *down_enabled ? "Enabled" : "Disabled",
+//|             Speed{ *down_limit, Speed::Units::KByps }.to_string(),
+//|             *alt_enabled ? "Enabled" : "Disabled",
+//|             Speed{ *alt_down, Speed::Units::KByps }.to_string());
+        bprint!(
+            "  Download speed limit: {} ({} limit: {}; {} turtle limit: {})\n",
+            shim::B(&effective_down_limit),
+            shim::B(if down_enabled { &b"Enabled"[..] } else { &b"Disabled"[..] }),
+            shim::B(&Speed::new__3(down_limit, SpeedUnits::KByps).to_string__2()),
+            shim::B(if alt_enabled { &b"Enabled"[..] } else { &b"Disabled"[..] }),
+            shim::B(&Speed::new__3(alt_down, SpeedUnits::KByps).to_string__2()));
+//|
+//|         if (*alt_time_enabled)
+//|         {
+        if alt_time_enabled {
+// [deviation: remote.295] fmt::print becomes bprint! (libraries.md 5.1)
+//|             fmt::print(
+//|                 "  Turtle schedule: {:02d}:{:02d} - {:02d}:{:02d}  ",
+//|                 *alt_begin / 60,
+//|                 *alt_begin % 60,
+//|                 *alt_end / 60,
+//|                 *alt_end % 60);
+            bprint!(
+                "  Turtle schedule: {:02}:{:02} - {:02}:{:02}  ",
+                alt_begin / 60,
+                alt_begin % 60,
+                alt_end / 60,
+                alt_end % 60);
+//|
+// [deviation: remote.296] TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile)
+//|             if ((*alt_day & TR_SCHED_SUN) != 0)
+//|             {
+            if (alt_day & TR_SCHED_SUN.0 as i64) != 0 {
+// [deviation: remote.297] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("Sun ");
+                bprint!("Sun ");
+//|             }
+            }
+//|
+// [deviation: remote.298] TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile)
+//|             if ((*alt_day & TR_SCHED_MON) != 0)
+//|             {
+            if (alt_day & TR_SCHED_MON.0 as i64) != 0 {
+// [deviation: remote.299] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("Mon ");
+                bprint!("Mon ");
+//|             }
+            }
+//|
+// [deviation: remote.1600] TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile)
+//|             if ((*alt_day & TR_SCHED_TUES) != 0)
+//|             {
+            if (alt_day & TR_SCHED_TUES.0 as i64) != 0 {
+// [deviation: remote.1601] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("Tue ");
+                bprint!("Tue ");
+//|             }
+            }
+//|
+// [deviation: remote.1602] TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile)
+//|             if ((*alt_day & TR_SCHED_WED) != 0)
+//|             {
+            if (alt_day & TR_SCHED_WED.0 as i64) != 0 {
+// [deviation: remote.1603] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("Wed ");
+                bprint!("Wed ");
+//|             }
+            }
+//|
+// [deviation: remote.1604] TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile)
+//|             if ((*alt_day & TR_SCHED_THURS) != 0)
+//|             {
+            if (alt_day & TR_SCHED_THURS.0 as i64) != 0 {
+// [deviation: remote.1605] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("Thu ");
+                bprint!("Thu ");
+//|             }
+            }
+//|
+// [deviation: remote.1606] TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile)
+//|             if ((*alt_day & TR_SCHED_FRI) != 0)
+//|             {
+            if (alt_day & TR_SCHED_FRI.0 as i64) != 0 {
+// [deviation: remote.1607] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("Fri ");
+                bprint!("Fri ");
+//|             }
+            }
+//|
+// [deviation: remote.1608] TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile)
+//|             if ((*alt_day & TR_SCHED_SAT) != 0)
+//|             {
+            if (alt_day & TR_SCHED_SAT.0 as i64) != 0 {
+// [deviation: remote.1609] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("Sat ");
+                bprint!("Sat ");
+//|             }
+            }
+//|
+// [deviation: remote.1610] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|             fmt::print("\n");
+            bprint!("\n");
+//|         }
+        }
+//|     }
+    }
+//|
+// [deviation: remote.1611] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|     fmt::print("\n");
+    bprint!("\n");
+//|
+// [deviation: remote.1612] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|     fmt::print("MISC\n");
+    bprint!("MISC\n");
+//|
+//|     if (auto b = result.value_if<bool>(TR_KEY_start_added_torrents))
+//|     {
+    if let Some(b) = result.value_if::<bool>(TR_KEY_start_added_torrents) {
+// [deviation: remote.1613] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Autostart added torrents: {:s}\n", *b ? "Yes" : "No");
+        bprint!("  Autostart added torrents: {}\n", shim::B(if b { &b"Yes"[..] } else { &b"No"[..] }));
+//|     }
+    }
+//|
+//|     if (auto b = result.value_if<bool>(TR_KEY_trash_original_torrent_files))
+//|     {
+    if let Some(b) = result.value_if::<bool>(TR_KEY_trash_original_torrent_files) {
+// [deviation: remote.1614] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Delete automatically added torrents: {:s}\n", *b ? "Yes" : "No");
+        bprint!("  Delete automatically added torrents: {}\n", shim::B(if b { &b"Yes"[..] } else { &b"No"[..] }));
+//|     }
+    }
+//| }
+}
+//|
+//| void print_session_stats(tr_variant::Map const& result)
+//| {
+fn print_session_stats(result: &tr_variant__Map) {
+//|     if (auto const* const stats = result.find_if<tr_variant::Map>(TR_KEY_current_stats))
+//|     {
+    if let Some(stats) = result.find_if__2::<tr_variant__Map>(TR_KEY_current_stats) {
+//|         auto const up = stats->value_if<int64_t>(TR_KEY_uploaded_bytes);
+        let up = stats.value_if::<i64>(TR_KEY_uploaded_bytes);
+//|         auto const down = stats->value_if<int64_t>(TR_KEY_downloaded_bytes);
+        let down = stats.value_if::<i64>(TR_KEY_downloaded_bytes);
+//|         auto const secs = stats->value_if<int64_t>(TR_KEY_seconds_active);
+        let secs = stats.value_if::<i64>(TR_KEY_seconds_active);
+//|
+//|         if (up && down && secs)
+//|         {
+        if let (Some(up), Some(down), Some(secs)) = (up, down, secs) {
+// [deviation: remote.300] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|             fmt::print("\nCURRENT SESSION\n");
+            bprint!("\nCURRENT SESSION\n");
+// [deviation: remote.301] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Uploaded:   {:s}\n", strlsize(*up));
+            bprint!("  Uploaded:   {}\n", shim::B(&strlsize(up)));
+// [deviation: remote.302] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Downloaded: {:s}\n", strlsize(*down));
+            bprint!("  Downloaded: {}\n", shim::B(&strlsize(down)));
+// [deviation: remote.303] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Ratio:      {:s}\n", strlratio(*up, *down));
+            bprint!("  Ratio:      {}\n", shim::B(&strlratio(up, down)));
+// [deviation: remote.304] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Duration:   {:s}\n", tr_strltime(*secs));
+            bprint!("  Duration:   {}\n", shim::B(&tr_strltime(secs)));
+//|         }
+        }
+//|     }
+    }
+//|
+//|     if (auto const* const stats = result.find_if<tr_variant::Map>(TR_KEY_cumulative_stats))
+//|     {
+    if let Some(stats) = result.find_if__2::<tr_variant__Map>(TR_KEY_cumulative_stats) {
+//|         auto const up = stats->value_if<int64_t>(TR_KEY_uploaded_bytes);
+        let up = stats.value_if::<i64>(TR_KEY_uploaded_bytes);
+//|         auto const down = stats->value_if<int64_t>(TR_KEY_downloaded_bytes);
+        let down = stats.value_if::<i64>(TR_KEY_downloaded_bytes);
+//|         auto const secs = stats->value_if<int64_t>(TR_KEY_seconds_active);
+        let secs = stats.value_if::<i64>(TR_KEY_seconds_active);
+//|         auto const sessions = stats->value_if<int64_t>(TR_KEY_session_count);
+        let sessions = stats.value_if::<i64>(TR_KEY_session_count);
+//|
+//|         if (up && down && secs && sessions)
+//|         {
+        if let (Some(up), Some(down), Some(secs), Some(sessions)) = (up, down, secs, sessions) {
+// [deviation: remote.305] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|             fmt::print("\nTOTAL\n");
+            bprint!("\nTOTAL\n");
+// [deviation: remote.306] fmt::print becomes bprint! (libraries.md 5.1)
+//|             fmt::print("  Started {:d} times\n", *sessions);
+            bprint!("  Started {} times\n", sessions);
+// [deviation: remote.307] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Uploaded:   {:s}\n", strlsize(*up));
+            bprint!("  Uploaded:   {}\n", shim::B(&strlsize(up)));
+// [deviation: remote.308] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Downloaded: {:s}\n", strlsize(*down));
+            bprint!("  Downloaded: {}\n", shim::B(&strlsize(down)));
+// [deviation: remote.309] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Ratio:      {:s}\n", strlratio(*up, *down));
+            bprint!("  Ratio:      {}\n", shim::B(&strlratio(up, down)));
+// [deviation: remote.310] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Duration:   {:s}\n", tr_strltime(*secs));
+            bprint!("  Duration:   {}\n", shim::B(&tr_strltime(secs)));
+//|         }
+        }
+//|     }
+    }
+//| }
+}
+//|
+//| void print_groups(tr_variant::Map const& result)
+//| {
+fn print_groups(result: &tr_variant__Map) {
+//|     auto const* const groups = result.find_if<tr_variant::Vector>(TR_KEY_group);
+    let groups = result.find_if__2::<tr_variant__Vector>(TR_KEY_group);
+//|     if (groups == nullptr)
+//|     {
+    let Some(groups) = groups else {
+//|         return;
+        return;
+//|     }
+    };
+//|
+//|     for (auto const& group_var : *groups)
+//|     {
+    for group_var in groups.iter() {
+//|         auto const* const group = group_var.get_if<tr_variant::Map>();
+        let group = group_var.get_if__2::<tr_variant__Map>();
+//|         if (group == nullptr)
+//|         {
+        let Some(group) = group else {
+//|             continue;
+            continue;
+//|         }
+        };
+//|
+//|         auto const name = group->value_if<std::string_view>(TR_KEY_name);
+        let name = group.value_if::<&[u8]>(TR_KEY_name);
+//|         auto const up_enabled = group->value_if<bool>(TR_KEY_speed_limit_up_enabled);
+        let up_enabled = group.value_if::<bool>(TR_KEY_speed_limit_up_enabled);
+//|         auto const down_enabled = group->value_if<bool>(TR_KEY_speed_limit_down_enabled);
+        let down_enabled = group.value_if::<bool>(TR_KEY_speed_limit_down_enabled);
+//|         auto const up_limit = group->value_if<int64_t>(TR_KEY_speed_limit_up);
+        let up_limit = group.value_if::<i64>(TR_KEY_speed_limit_up);
+//|         auto const down_limit = group->value_if<int64_t>(TR_KEY_speed_limit_down);
+        let down_limit = group.value_if::<i64>(TR_KEY_speed_limit_down);
+//|         auto const honors = group->value_if<bool>(TR_KEY_honors_session_limits);
+        let honors = group.value_if::<bool>(TR_KEY_honors_session_limits);
+//|         if (name && down_limit && down_enabled && up_limit && up_enabled && honors)
+//|         {
+        if let (Some(name), Some(down_limit), Some(down_enabled), Some(up_limit), Some(up_enabled), Some(honors)) = (name, down_limit, down_enabled, up_limit, up_enabled, honors) {
+// [deviation: remote.311] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("{:s}: ", *name);
+            bprint!("{}: ", shim::B(name));
+// [deviation: remote.312] fmt::print becomes bprint! over shim::B; the Speed values print through to_string__2 (libraries.md 5.1)
+//|             fmt::print(
+//|                 "Upload speed limit: {:s}, Download speed limit: {:s}, {:s} session bandwidth limits\n",
+//|                 *up_enabled ? Speed{ *up_limit, Speed::Units::KByps }.to_string() : "unlimited"s,
+//|                 *down_enabled ? Speed{ *down_limit, Speed::Units::KByps }.to_string() : "unlimited"s,
+//|                 *honors ? "honors" : "does not honor");
+            bprint!(
+                "Upload speed limit: {}, Download speed limit: {}, {} session bandwidth limits\n",
+                shim::B(&if up_enabled { Speed::new__3(up_limit, SpeedUnits::KByps).to_string__2() } else { b"unlimited".to_vec() }),
+                shim::B(&if down_enabled { Speed::new__3(down_limit, SpeedUnits::KByps).to_string__2() } else { b"unlimited".to_vec() }),
+                shim::B(if honors { &b"honors"[..] } else { &b"does not honor"[..] }));
+//|         }
+        }
+//|     }
+    }
+//| }
+}
+//|
+//| void filter_ids(tr_variant::Map const& result, RemoteConfig& config)
+//| {
+fn filter_ids(result: &tr_variant__Map, config: &mut RemoteConfig) {
+//|     auto const* const torrents = result.find_if<tr_variant::Vector>(TR_KEY_torrents);
+    let torrents = result.find_if__2::<tr_variant__Vector>(TR_KEY_torrents);
+//|     if (torrents == nullptr)
+//|     {
+    let Some(torrents) = torrents else {
+//|         return;
+        return;
+//|     }
+    };
+//|
+//|     std::set<int64_t> ids;
+    let mut ids: BTreeSet<i64> = BTreeSet::new();
+//|
+//|     size_t pos = 0;
+    let mut pos: usize = 0;
+//|     bool negate = false;
+    let mut negate = false;
+//|     std::string_view arg;
+    let mut arg: &[u8] = b"";
+//|
+//|     if (config.filter[pos] == '~')
+//|     {
+// [deviation: remote.317] std::string operator[] at size() yields NUL; the filter byte is read with get() and a 0 default
+    if config.filter.get(pos) == Some(&b'~') {
+//|         ++pos;
+        pos += 1;
+//|         negate = true;
+        negate = true;
+//|     }
+    }
+//|     if (std::size(config.filter) > pos + 1 && config.filter[pos + 1] == ':')
+//|     {
+    if config.filter.len() > pos + 1 && config.filter[pos + 1] == b':' {
+//|         arg = &config.filter[pos + 2];
+        arg = &config.filter[pos + 2..];
+//|     }
+    }
+//|
+//|     for (auto const& t_var : *torrents)
+//|     {
+    for t_var in torrents.iter() {
+//|         auto const* const t = t_var.get_if<tr_variant::Map>();
+        let t = t_var.get_if__2::<tr_variant__Map>();
+//|         if (t == nullptr)
+//|         {
+        let Some(t) = t else {
+//|             continue;
+            continue;
+//|         }
+        };
+//|
+//|         auto const tor_id = t->value_if<int64_t>(TR_KEY_id).value_or(-1);
+        let tor_id = t.value_if::<i64>(TR_KEY_id).unwrap_or(-1);
+//|         if (tor_id < 0)
+//|         {
+        if tor_id < 0 {
+//|             continue;
+            continue;
+//|         }
+        }
+//|
+//|         bool include = negate;
+        let mut include = negate;
+//|         auto const status = get_status_string(*t);
+        let status = get_status_string(t);
+//|         switch (config.filter[pos])
+//|         {
+// [deviation: remote.317] std::string operator[] at size() yields NUL; the filter byte is read with get() and a 0 default
+        match config.filter.get(pos).copied().unwrap_or(0) {
+//|         case 'i': // Status = Idle
+            b'i' => { // Status = Idle
+//|             if (status == "Idle")
+//|             {
+                if status == b"Idle" {
+//|                 include = !include;
+                    include = !include;
+//|             }
+                }
+//|             break;
+            }
+//|         case 'd': // Downloading (Status is Downloading or Up&Down)
+            b'd' => { // Downloading (Status is Downloading or Up&Down)
+//|             if (status.find("Down") != std::string::npos)
+//|             {
+// [deviation: remote.313] std::string::find replaced by a byte-window search (windows(4)); same result
+                if status.windows(4).any(|w| w == b"Down") {
+//|                 include = !include;
+                    include = !include;
+//|             }
+                }
+//|             break;
+            }
+//|         case 'u': // Uploading (Status is Uploading, Up&Down or Seeding
+            b'u' => { // Uploading (Status is Uploading, Up&Down or Seeding
+//|             if (status.find("Up") != std::string::npos || status == "Seeding")
+//|             {
+// [deviation: remote.314] std::string::find replaced by a byte-window search (windows(2)); same result
+                if status.windows(2).any(|w| w == b"Up") || status == b"Seeding" {
+//|                 include = !include;
+                    include = !include;
+//|             }
+                }
+//|             break;
+            }
+//|         case 'l': // label
+            b'l' => { // label
+//|             if (auto* l = t->find_if<tr_variant::Vector>(TR_KEY_labels); l != nullptr)
+//|             {
+                if let Some(l) = t.find_if__2::<tr_variant__Vector>(TR_KEY_labels) {
+//|                 for (auto const& label_var : *l)
+//|                 {
+                    for label_var in l.iter() {
+//|                     if (auto sv = label_var.value_if<std::string_view>(); sv && arg == *sv)
+//|                     {
+                        if let Some(sv) = label_var.value_if__2::<&[u8]>().filter(|sv| *sv == arg) {
+//|                         include = !include;
+                            include = !include;
+//|                         break;
+                            break;
+//|                     }
+                        }
+//|                 }
+                    }
+//|             }
+                }
+//|             break;
+            }
+//|         case 'n': // Torrent name substring
+            b'n' => { // Torrent name substring
+//|             if (auto name = t->value_if<std::string_view>(TR_KEY_name); !name)
+//|             {
+            let Some(name) = t.value_if::<&[u8]>(TR_KEY_name) else {
+//|                 continue;
+                continue;
+//|             }
+            };
+//|             else if (name->find(arg) != std::string::npos)
+//|             {
+// [deviation: remote.315] std::string::find replaced by a byte-window search (windows(arg.len())); an empty arg matches as find("") does
+            if arg.is_empty() || name.windows(arg.len()).any(|w| w == arg) {
+//|                 include = !include;
+                include = !include;
+//|             }
+            }
+//|             break;
+            }
+//|         case 'r': // Minimal ratio
+            b'r' => { // Minimal ratio
+//|             if (auto ratio = t->value_if<double>(TR_KEY_upload_ratio); !ratio)
+//|             {
+            let Some(ratio) = t.value_if::<f64>(TR_KEY_upload_ratio) else {
+//|                 continue;
+                continue;
+//|             }
+            };
+//|             else if (*ratio >= std::stof(std::string{ arg }))
+//|             {
+// [deviation: remote.316] std::stof replaced by str::parse::<f32>(); a non-numeric suffix or empty text panics instead of being ignored or throwing
+            if ratio >= f64::from(String::from_utf8_lossy(arg).parse::<f32>().unwrap()) {
+//|                 include = !include;
+                include = !include;
+//|             }
+            }
+//|             break;
+            }
+//|         case 'w': // Not all torrent wanted
+            b'w' => { // Not all torrent wanted
+//|             if (auto total_size = t->value_if<int64_t>(TR_KEY_total_size).value_or(-1); total_size < 0)
+//|             {
+            let total_size = t.value_if::<i64>(TR_KEY_total_size).unwrap_or(-1);
+            if total_size < 0 {
+//|                 continue;
+                continue;
+//|             }
+            }
+//|             else if (auto size_when_done = t->value_if<int64_t>(TR_KEY_size_when_done).value_or(-1); size_when_done < 0)
+//|             {
+            let size_when_done = t.value_if::<i64>(TR_KEY_size_when_done).unwrap_or(-1);
+            if size_when_done < 0 {
+//|                 continue;
+                continue;
+//|             }
+            }
+//|             else if (total_size > size_when_done)
+//|             {
+            if total_size > size_when_done {
+//|                 include = !include;
+                include = !include;
+//|             }
+            }
+//|             break;
+            }
+//|         default:
+//|             break;
+            _ => {}
+//|         }
+        }
+//|
+//|         if (include)
+//|         {
+        if include {
+//|             ids.insert(tor_id);
+            ids.insert(tor_id);
+//|         }
+        }
+//|     }
+    }
+//|
+//|     auto& res = config.torrent_ids;
+    let res = &mut config.torrent_ids;
+//|     res.clear();
+    res.clear();
+//|     for (auto const& i : ids)
+//|     {
+    for i in ids.iter() {
+//|         res += std::to_string(i) + ",";
+        res.extend_from_slice(format!("{},", i).as_bytes());
+//|     }
+    }
+//|     if (res.empty())
+//|     {
+    if res.is_empty() {
+//|         res = ","; // no selected torrents
+        *res = b",".to_vec(); // no selected torrents
+//|     }
+    }
+//| }
+}
+//|
+//| void print_blocklist_size(tr_variant::Map const& result)
+//| {
+fn print_blocklist_size(result: &tr_variant__Map) {
+//|     if (auto const i = result.value_if<int64_t>(TR_KEY_blocklist_size))
+//|     {
+    if let Some(i) = result.value_if::<i64>(TR_KEY_blocklist_size) {
+// [deviation: remote.318] fmt::print becomes bprint! (libraries.md 5.1)
+//|         fmt::print("Blocklist size: {:d}\n", *i);
+        bprint!("Blocklist size: {}\n", i);
+//|     }
+    }
+//| }
+}
+//|
+// [deviation: remote.319] char const* rpcurl becomes &[u8] (the caller holds the URL as a byte string; it prints without the NUL)
+//| int process_response(char const* rpcurl, std::string_view const response, RemoteConfig& config)
+//| {
+fn process_response(rpcurl: &[u8], response: &[u8], config: &mut RemoteConfig) -> c_int {
+//|     if (config.json)
+//|     {
+    if config.json {
+// [deviation: remote.320] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("{:s}\n", response);
+        bprint!("{}\n", shim::B(response));
+//|         return EXIT_SUCCESS;
+        return libc::EXIT_SUCCESS;
+//|     }
+    }
+//|
+//|     if (config.debug)
+//|     {
+    if config.debug {
+// [deviation: remote.321] fmt::print(stderr, ...) becomes beprint! over shim::B (libraries.md 5.1)
+//|         fmt::print(stderr, "got response (len {:d}):\n--------\n{:s}\n--------\n", std::size(response), response);
+        beprint!("got response (len {}):\n--------\n{}\n--------\n", response.len(), shim::B(response));
+//|     }
+    }
+//|
+//|     auto parsed = tr_variant_serde::json().inplace().parse(response);
+    let parsed = tr_variant_serde::json().inplace().parse(response);
+//|     if (!parsed)
+//|     {
+    let Some(mut parsed) = parsed else {
+// [deviation: remote.322] fmt::print(stderr, ...) becomes beprint! over shim::B (libraries.md 5.1)
+//|         fmt::print(stderr, "Unable to parse response '{}'\n", response);
+        beprint!("Unable to parse response '{}'\n", shim::B(response));
+//|         return EXIT_FAILURE;
+        return libc::EXIT_FAILURE;
+//|     }
+    };
+//|     api_compat::convert_incoming_data(*parsed);
+    api_compat::convert_incoming_data(&mut parsed);
+//|
+//|     auto const* const top = parsed->get_if<tr_variant::Map>();
+    let top = parsed.get_if__2::<tr_variant__Map>();
+//|     if (!top)
+//|     {
+    let Some(top) = top else {
+// [deviation: remote.323] fmt::print(stderr, ...) becomes beprint! (libraries.md 5.1)
+//|         fmt::print(stderr, "Response was not a JSON object\n");
+        beprint!("Response was not a JSON object\n");
+//|         return EXIT_FAILURE;
+        return libc::EXIT_FAILURE;
+//|     }
+    };
+//|
+//|     if (auto const jsonrpc = top->value_if<std::string_view>(TR_KEY_jsonrpc); jsonrpc != JsonRpc::Version)
+//|     {
+    if top.value_if::<&[u8]>(TR_KEY_jsonrpc) != Some(JsonRpc::Version) {
+// [deviation: remote.324] fmt::print(stderr, ...) becomes beprint! over shim::B (libraries.md 5.1)
+//|         fmt::print(stderr, "Response was not JSON-RPC {:s}\n", JsonRpc::Version);
+        beprint!("Response was not JSON-RPC {}\n", shim::B(JsonRpc::Version));
+//|         return EXIT_FAILURE;
+        return libc::EXIT_FAILURE;
+//|     }
+    }
+//|
+//|     if (auto const* const errmap = top->find_if<tr_variant::Map>(TR_KEY_error))
+//|     {
+    if let Some(errmap) = top.find_if__2::<tr_variant__Map>(TR_KEY_error) {
+//|         auto errmsg = std::optional<std::string_view>{};
+        let mut errmsg: Option<&[u8]> = None;
+//|
+//|         if (auto const* const data = errmap->find_if<tr_variant::Map>(TR_KEY_data))
+//|         {
+        if let Some(data) = errmap.find_if__2::<tr_variant__Map>(TR_KEY_data) {
+//|             errmsg = data->value_if<std::string_view>(TR_KEY_error_string);
+            errmsg = data.value_if::<&[u8]>(TR_KEY_error_string);
+//|         }
+        }
+//|
+//|         if (!errmsg)
+//|         {
+        if errmsg.is_none() {
+//|             errmsg = errmap->value_if<std::string_view>(TR_KEY_message);
+            errmsg = errmap.value_if::<&[u8]>(TR_KEY_message);
+//|         }
+        }
+//|
+// [deviation: remote.325] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("Error: {:s}\n", errmsg.value_or("unknown error"sv));
+        bprint!("Error: {}\n", shim::B(errmsg.unwrap_or(&b"unknown error"[..])));
+//|         return EXIT_FAILURE;
+        return libc::EXIT_FAILURE;
+//|     }
+    }
+//|
+//|     auto empty_result = tr_variant::Map{};
+    let empty_result = tr_variant__Map::default();
+//|     auto* result = top->find_if<tr_variant::Map>(TR_KEY_result);
+    let result = top.find_if__2::<tr_variant__Map>(TR_KEY_result);
+//|     result = result ? result : &empty_result;
+    let result = result.unwrap_or(&empty_result);
+//|
+// [deviation: remote.326] the switch on the i64 id is written as literal arms (value of the ID_* constant as an integer literal, named in a comment) with the fall-through flag form
+//|     switch (top->value_if<int64_t>(TR_KEY_id).value_or(ID_NOOP))
+//|     {
+    let __c: i32 = match top.value_if::<i64>(TR_KEY_id).unwrap_or(ID_NOOP as i64) {
+        1 => 0, // ID_SESSION
+        2 => 1, // ID_STATS
+        3 => 2, // ID_DETAILS
+        4 => 3, // ID_FILES
+        8 => 4, // ID_PEERS
+        7 => 5, // ID_LIST
+        12 => 6, // ID_TRACKERS
+        10 => 7, // ID_PORTTEST
+        9 => 8, // ID_PIECES
+        6 => 9, // ID_GROUPS
+        5 => 10, // ID_FILTER
+        13 => 11, // ID_BLOCKLIST
+        11 => 12, // ID_TORRENT_ADD
+        _ => 13, // default
+    };
+    'sw: {
+//|     case ID_SESSION:
+        if __c <= 0 {
+//|         print_session(*result);
+            print_session(result);
+//|         break;
+            break 'sw;
+        }
+//|
+//|     case ID_STATS:
+        if __c <= 1 {
+//|         print_session_stats(*result);
+            print_session_stats(result);
+//|         break;
+            break 'sw;
+        }
+//|
+//|     case ID_DETAILS:
+        if __c <= 2 {
+//|         print_details(*result);
+            print_details(result);
+//|         break;
+            break 'sw;
+        }
+//|
+//|     case ID_FILES:
+        if __c <= 3 {
+//|         print_file_list(*result);
+            print_file_list(result);
+//|         break;
+            break 'sw;
+        }
+//|
+//|     case ID_PEERS:
+        if __c <= 4 {
+//|         print_peers(*result);
+            print_peers(result);
+//|         break;
+            break 'sw;
+        }
+//|
+//|     case ID_LIST:
+        if __c <= 5 {
+//|         print_torrent_list(*result);
+            print_torrent_list(result);
+//|         break;
+            break 'sw;
+        }
+//|
+//|     case ID_TRACKERS:
+        if __c <= 6 {
+//|         print_trackers(*result);
+            print_trackers(result);
+//|         break;
+            break 'sw;
+        }
+//|
+//|     case ID_PORTTEST:
+        if __c <= 7 {
+//|         print_port_test(*result);
+            print_port_test(result);
+//|         break;
+            break 'sw;
+        }
+//|
+//|     case ID_PIECES:
+        if __c <= 8 {
+//|         print_pieces(*result);
+            print_pieces(result);
+//|         break;
+            break 'sw;
+        }
+//|
+//|     case ID_GROUPS:
+        if __c <= 9 {
+//|         print_groups(*result);
+            print_groups(result);
+//|         break;
+            break 'sw;
+        }
+//|
+//|     case ID_FILTER:
+        if __c <= 10 {
+//|         filter_ids(*result, config);
+            filter_ids(result, config);
+//|         break;
+            break 'sw;
+        }
+//|
+//|     case ID_BLOCKLIST:
+        if __c <= 11 {
+//|         print_blocklist_size(*result);
+            print_blocklist_size(result);
+//|         break;
+            break 'sw;
+        }
+//|
+//|     case ID_TORRENT_ADD:
+        if __c <= 12 {
+//|         if (auto* b = result->find_if<tr_variant::Map>(TR_KEY_torrent_added))
+//|         {
+        if let Some(b) = result.find_if__2::<tr_variant__Map>(TR_KEY_torrent_added) {
+//|             if (auto const id = b->value_if<int64_t>(TR_KEY_id))
+//|             {
+            if let Some(id) = b.value_if::<i64>(TR_KEY_id) {
+//|                 config.torrent_ids = std::to_string(*id);
+                config.torrent_ids = id.to_string().into_bytes();
+//|             }
+            }
+//|         }
+        }
+//|         [[fallthrough]];
+        } // [[fallthrough]]
+//|
+//|     default:
+        if __c <= 13 {
+// [deviation: remote.327] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("{:s} returned a successful response\n", rpcurl);
+            bprint!("{} returned a successful response\n", shim::B(rpcurl));
+//|         break;
+            break 'sw;
+        }
+//|     }
+    }
+//|
+//|     return EXIT_SUCCESS;
+    return libc::EXIT_SUCCESS;
+//| }
+}
+//|
+//| namespace flush_utils
+//| {
+mod flush_utils {
+    use super::*;
+    use libtransmission::{quark::*, rpcimpl::*, variant::*};
+    use libtransmission::shim;
+    use tr_curl_sys::*;
+//| CURL* tr_curl_easy_init(std::string* writebuf, RemoteConfig& config)
+//| {
+    pub fn tr_curl_easy_init(writebuf: *mut Vec<u8>, config: *mut RemoteConfig) -> *mut CURL {
+        // SAFETY: config is the live RemoteConfig the caller registers as header user data; it is only read here, before any transfer runs.
+        let cfg = unsafe { &*config };
+//|     CURL* curl = curl_easy_init();
+        // SAFETY: curl_easy_init has no preconditions.
+        let curl = unsafe { curl_easy_init() };
+//|     (void)curl_easy_setopt(curl, CURLOPT_USERAGENT, fmt::format("{:s}/{:s}", MyName, LONG_VERSION_STRING).c_str());
+        // [deviation: remote.350]
+        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_USERAGENT, shim::c_str(&bformat!("{}/{}", shim::B(MyName), shim::B(LONG_VERSION_STRING))).as_ptr()) };
+//|     (void)curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_func);
+        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_func as unsafe extern "C" fn(*mut std::ffi::c_void, usize, usize, *mut std::ffi::c_void) -> usize) };
+//|     (void)curl_easy_setopt(curl, CURLOPT_WRITEDATA, writebuf);
+        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_WRITEDATA, writebuf as *mut std::ffi::c_void) };
+//|     (void)curl_easy_setopt(curl, CURLOPT_HEADERDATA, &config);
+        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_HEADERDATA, config as *mut std::ffi::c_void) };
+//|     (void)curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, parse_response_header);
+        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, parse_response_header as unsafe extern "C" fn(*mut std::ffi::c_void, usize, usize, *mut std::ffi::c_void) -> usize) };
+//|     (void)curl_easy_setopt(curl, CURLOPT_POST, 1);
+        // [upstream-bug: UB-remote-350]
+        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_POST, 1i64) };
+//|     (void)curl_easy_setopt(curl, CURLOPT_NETRC, CURL_NETRC_OPTIONAL);
+        // [upstream-bug: UB-remote-350]
+        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_NETRC, CURL_NETRC_OPTIONAL as i64) };
+//|     (void)curl_easy_setopt(curl, CURLOPT_HTTPAUTH, CURLAUTH_ANY);
+        // [upstream-bug: UB-remote-350]
+        // [deviation: remote.361]
+        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_HTTPAUTH, !0i64) };
+//|     (void)curl_easy_setopt(curl, CURLOPT_VERBOSE, config.debug);
+        // [upstream-bug: UB-remote-350]
+        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_VERBOSE, cfg.debug as i64) };
+//|     (void)curl_easy_setopt(
+//|         curl,
+//|         CURLOPT_ENCODING,
+//|         ""); /* "" tells curl to fill in the blanks with what it was compiled to support */
+        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_ENCODING, c"".as_ptr()) };
+//|
+//|     if (auto const& str = config.unix_socket_path; !std::empty(str))
+//|     {
+        { let str = &cfg.unix_socket_path; if !str.is_empty() {
+//|         (void)curl_easy_setopt(curl, CURLOPT_UNIX_SOCKET_PATH, str.c_str());
+            let _ = unsafe { curl_easy_setopt(curl, CURLOPT_UNIX_SOCKET_PATH, shim::c_str(str).as_ptr()) };
+//|     }
+        } }
+//|
+//|     if (auto const& str = config.netrc; !std::empty(str))
+//|     {
+        { let str = &cfg.netrc; if !str.is_empty() {
+//|         (void)curl_easy_setopt(curl, CURLOPT_NETRC_FILE, str.c_str());
+            let _ = unsafe { curl_easy_setopt(curl, CURLOPT_NETRC_FILE, shim::c_str(str).as_ptr()) };
+//|     }
+        } }
+//|
+//|     if (auto const& str = config.auth; !std::empty(str))
+//|     {
+        { let str = &cfg.auth; if !str.is_empty() {
+//|         (void)curl_easy_setopt(curl, CURLOPT_USERPWD, str.c_str());
+            let _ = unsafe { curl_easy_setopt(curl, CURLOPT_USERPWD, shim::c_str(str).as_ptr()) };
+//|     }
+        } }
+//|
+//|     if (config.use_ssl)
+//|     {
+        if cfg.use_ssl {
+//|         // do not verify subject/hostname
+//|         (void)curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0);
+            // [upstream-bug: UB-remote-350]
+            let _ = unsafe { curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0i64) };
+//|
+//|         // since most certs will be self-signed, do not verify against CA
+//|         (void)curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0);
+            // [upstream-bug: UB-remote-350]
+            let _ = unsafe { curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0i64) };
+//|     }
+        }
+//|
+//|     if (auto const& str = config.session_id; !std::empty(str))
+//|     {
+        { let str = &cfg.session_id; if !str.is_empty() {
+//|         auto const h = fmt::format("{:s}: {:s}", TR_RPC_SESSION_ID_HEADER, str);
+            // [deviation: remote.351]
+            let h = bformat!("{}: {}", shim::B(TR_RPC_SESSION_ID_HEADER), shim::B(str));
+//|         auto* const custom_headers = curl_slist_append(nullptr, h.c_str());
+            let custom_headers = unsafe { curl_slist_append(std::ptr::null_mut(), shim::c_str(&h).as_ptr()) };
+//|
+//|         (void)curl_easy_setopt(curl, CURLOPT_HTTPHEADER, custom_headers);
+            let _ = unsafe { curl_easy_setopt(curl, CURLOPT_HTTPHEADER, custom_headers) };
+//|         (void)curl_easy_setopt(curl, CURLOPT_PRIVATE, custom_headers);
+            let _ = unsafe { curl_easy_setopt(curl, CURLOPT_PRIVATE, custom_headers as *mut std::ffi::c_void) };
+//|     }
+        } }
+//|
+//|     return curl;
+        return curl;
+//| }
+    }
+//|
+//| void tr_curl_easy_cleanup(CURL* curl)
+//| {
+    pub fn tr_curl_easy_cleanup(curl: *mut CURL) {
+//|     struct curl_slist* custom_headers = nullptr;
+        let mut custom_headers: *mut curl_slist = std::ptr::null_mut();
+//|     curl_easy_getinfo(curl, CURLINFO_PRIVATE, &custom_headers);
+        // SAFETY: curl is a live easy handle; CURLINFO_PRIVATE writes a pointer into the out parameter.
+        unsafe { curl_easy_getinfo(curl, CURLINFO_PRIVATE, &mut custom_headers as *mut *mut curl_slist) };
+//|
+//|     curl_easy_cleanup(curl);
+        // SAFETY: curl is the live easy handle owned by the caller, not used after this call.
+        unsafe { curl_easy_cleanup(curl) };
+//|
+//|     if (custom_headers != nullptr)
+//|     {
+        if !custom_headers.is_null() {
+//|         curl_slist_free_all(custom_headers);
+            // SAFETY: custom_headers is the slist returned by curl_slist_append in tr_curl_easy_init.
+            unsafe { curl_slist_free_all(custom_headers) };
+//|     }
+        }
+//| }
+    }
+//|
+//| [[nodiscard]] long get_timeout_secs(std::string_view req)
+//| {
+    pub fn get_timeout_secs(req: &[u8]) -> i64 {
+//|     if (tr_strv_contains(req, R"("method":"blocklist-update")") || tr_strv_contains(req, R"("method":"blocklist_update")"))
+//|     {
+        if tr_strv_contains(req, *b"\"method\":\"blocklist-update\"") || tr_strv_contains(req, *b"\"method\":\"blocklist_update\"") {
+//|         return 300L;
+            return 300;
+//|     }
+        }
+//|
+//|     return 60L; /* default value */
+        return 60;
+//| }
+    }
+//| } // namespace flush_utils
+}
+//|
+//| int flush(char const* rpcurl, tr_variant* const var, RemoteConfig& config)
+//| {
+pub fn flush(rpcurl: *const c_char, var: &mut tr_variant, config: &mut RemoteConfig) -> c_int {
+//|     using namespace flush_utils;
+    use flush_utils::*;
+    use tr_curl_sys::*;
+    // [deviation: remote.357] `config` is kept as a raw pointer for the rest of flush: curl's header callback writes through it during curl_easy_perform while this frame is still live (D-070).
+    let cfg: *mut RemoteConfig = config;
+    // SAFETY: rpcurl is the NUL-terminated URL argument, live for the whole call.
+    let rpcurl_sv = unsafe { shim::strings::cstr_to_sv(rpcurl) };
+//|
+//|     api_compat::convert(*var, config.network_style);
+    libtransmission::api_compat::convert(var, unsafe { (*cfg).network_style });
+//|     auto const payload = tr_variant_serde::json().compact().to_string(*var);
+    let payload = libtransmission::variant::tr_variant_serde::json().compact().to_string(var);
+//|     auto const scheme = config.use_ssl ? "https"sv : "http"sv;
+    let scheme: &[u8] = if unsafe { (*cfg).use_ssl } { b"https" } else { b"http" };
+//|     auto const rpcurl_http = fmt::format("{:s}://{:s}", scheme, rpcurl);
+    // [deviation: remote.352]
+    let rpcurl_http = bformat!("{}://{}", shim::B(scheme), shim::B(rpcurl_sv));
+//|
+//|     auto buf = std::string{};
+    let mut buf: Vec<u8> = Vec::new();
+//|     auto* curl = tr_curl_easy_init(&buf, config);
+    let mut curl = flush_utils::tr_curl_easy_init(&mut buf, cfg);
+//|     (void)curl_easy_setopt(curl, CURLOPT_URL, rpcurl_http.c_str());
+    let _ = unsafe { curl_easy_setopt(curl, CURLOPT_URL, shim::c_str(&rpcurl_http).as_ptr()) };
+//|     (void)curl_easy_setopt(curl, CURLOPT_POSTFIELDS, payload.c_str());
+    // [deviation: remote.362] CURLOPT_POSTFIELDS does not copy the data, so the NUL-terminated copy is bound to a local that lives until curl_easy_perform returns.
+    let payload_c = shim::c_str(&payload);
+    let _ = unsafe { curl_easy_setopt(curl, CURLOPT_POSTFIELDS, payload_c.as_ptr()) };
+//|     (void)curl_easy_setopt(curl, CURLOPT_TIMEOUT, get_timeout_secs(payload));
+    let _ = unsafe { curl_easy_setopt(curl, CURLOPT_TIMEOUT, flush_utils::get_timeout_secs(&payload)) };
+//|
+//|     if (config.debug)
+//|     {
+    if unsafe { (*cfg).debug } {
+//|         fmt::print(stderr, "posting:\n--------\n{:s}\n--------\n", payload);
+        // [deviation: remote.353]
+        beprint!("posting:\n--------\n{}\n--------\n", shim::B(&payload));
+//|     }
+    }
+//|
+//|     auto status = EXIT_SUCCESS;
+    let mut status: c_int = libc::EXIT_SUCCESS;
+//|     if (auto const res = curl_easy_perform(curl); res != CURLE_OK)
+//|     {
+    { let res = unsafe { curl_easy_perform(curl) }; if res != CURLE_OK {
+//|         fmt::print(stderr, "Unable to send request to '{}': {}\n", rpcurl_http, curl_easy_strerror(res));
+        // [deviation: remote.354]
+        beprint!("Unable to send request to '{}': {}\n", shim::B(&rpcurl_http), shim::B(unsafe { shim::strings::cstr_to_sv(curl_easy_strerror(res)) }));
+//|         status |= EXIT_FAILURE;
+        status |= libc::EXIT_FAILURE;
+//|     }
+    }
+//|     else
+//|     {
+    else {
+//|         long response;
+        let mut response: i64 = 0;
+//|         curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &response);
+        // SAFETY: curl is the live easy handle; CURLINFO_RESPONSE_CODE writes a long into response.
+        unsafe { curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &mut response as *mut i64) };
+//|
+//|         switch (response)
+//|         {
+        match response {
+//|         case 200:
+            200 => {
+//|             status |= process_response(rpcurl, buf, config);
+                status |= process_response(rpcurl_sv, &buf, unsafe { &mut *cfg });
+//|             break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 204:
+            204 => {
+//|             if (!config.json)
+//|             {
+                if !(unsafe { (*cfg).json }) {
+//|                 fmt::print("{:s} acknowledged notification\n", rpcurl);
+                    // [deviation: remote.355]
+                    bprint!("{} acknowledged notification\n", shim::B(rpcurl_sv));
+//|             }
+                }
+//|             break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 409:
+            409 => {
+//|             // Session id failed. Our curl header func has already
+//|             // pulled the new session id from this response's headers.
+//|             // Build a new CURL* and try again
+//|             tr_curl_easy_cleanup(curl);
+                flush_utils::tr_curl_easy_cleanup(curl);
+//|             curl = nullptr;
+                curl = std::ptr::null_mut();
+//|             status |= flush(rpcurl, var, config);
+                status |= flush(rpcurl, var, unsafe { &mut *cfg });
+//|             break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         default:
+            _ => {
+//|             fmt::print(stderr, "Unexpected response: {:s}\n", buf);
+                // [deviation: remote.356]
+                beprint!("Unexpected response: {}\n", shim::B(&buf));
+//|             status |= EXIT_FAILURE;
+                status |= libc::EXIT_FAILURE;
+//|             break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|         }
+        }
+//|     }
+    } }
+//|
+//|     /* cleanup */
+//|     if (curl != nullptr)
+//|     {
+    if !curl.is_null() {
+//|         tr_curl_easy_cleanup(curl);
+        flush_utils::tr_curl_easy_cleanup(curl);
+//|     }
+    }
+//|
+//|     var->clear();
+    var.clear();
+//|
+//|     return status;
+    return status;
+//| }
+}
+//|
+//| tr_variant::Map& ensure_sset(tr_variant& sset)
+//| {
+pub fn ensure_sset(sset: &mut tr_variant) -> &mut tr_variant__Map {
+//|     auto* map = sset.get_if<tr_variant::Map>();
+//|     if (map == nullptr)
+//|     {
+//|         sset = tr_variant::Map{ 4U };
+//|         map = sset.get_if<tr_variant::Map>();
+//|         map->try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(JsonRpc::Version));
+//|         map->try_emplace(TR_KEY_method, tr_variant::unmanaged_string(TR_KEY_session_set));
+//|         map->try_emplace(TR_KEY_id, ID_NOOP);
+//|     }
+        // [deviation: remote.358] the upstream `map` pointer is not kept across the reassignment: NLL (problem case 3) would extend that borrow to the returned reference, so the existence test is a separate statement and the map is looked up again.
+        if sset.get_if::<tr_variant__Map>().is_none() {
+            *sset = tr_variant::new__2(tr_variant__Map::new__2(4));
+            let map = sset.get_if::<tr_variant__Map>().unwrap();
+            map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(Version));
+            map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string__2(TR_KEY_session_set));
+            map.try_emplace(TR_KEY_id, ID_NOOP);
+        }
+//|
+//|     auto* params = map->find_if<tr_variant::Map>(TR_KEY_params);
+//|     if (params == nullptr)
+//|     {
+//|         params = map->insert_or_assign(TR_KEY_params, tr_variant::Map{}).first.get_if<tr_variant::Map>();
+//|     }
+        let map = sset.get_if::<tr_variant__Map>().unwrap();
+        if map.find_if::<tr_variant__Map>(TR_KEY_params).is_none() {
+            map.insert_or_assign(TR_KEY_params, tr_variant__Map::new());
+        }
+//|     return *params;
+        map.find_if::<tr_variant__Map>(TR_KEY_params).unwrap()
+//| }
+}
+//|
+//| tr_variant::Map& ensure_tset(tr_variant& tset)
+//| {
+pub fn ensure_tset(tset: &mut tr_variant) -> &mut tr_variant__Map {
+//|     auto* map = tset.get_if<tr_variant::Map>();
+//|     if (map == nullptr)
+//|     {
+//|         tset = tr_variant::Map{ 4U };
+//|         map = tset.get_if<tr_variant::Map>();
+//|         map->try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(JsonRpc::Version));
+//|         map->try_emplace(TR_KEY_method, tr_variant::unmanaged_string(TR_KEY_torrent_set));
+//|         map->try_emplace(TR_KEY_id, ID_NOOP);
+//|     }
+        // [deviation: remote.359] same NLL restructure as remote.358 (ensure_sset).
+        if tset.get_if::<tr_variant__Map>().is_none() {
+            *tset = tr_variant::new__2(tr_variant__Map::new__2(4));
+            let map = tset.get_if::<tr_variant__Map>().unwrap();
+            map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(Version));
+            map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string__2(TR_KEY_torrent_set));
+            map.try_emplace(TR_KEY_id, ID_NOOP);
+        }
+//|
+//|     auto* params = map->find_if<tr_variant::Map>(TR_KEY_params);
+//|     if (params == nullptr)
+//|     {
+//|         params = map->insert_or_assign(TR_KEY_params, tr_variant::Map{ 1 }).first.get_if<tr_variant::Map>();
+//|     }
+        let map = tset.get_if::<tr_variant__Map>().unwrap();
+        if map.find_if::<tr_variant__Map>(TR_KEY_params).is_none() {
+            map.insert_or_assign(TR_KEY_params, tr_variant__Map::new__2(1));
+        }
+//|     return *params;
+        map.find_if::<tr_variant__Map>(TR_KEY_params).unwrap()
+//| }
+}
+//|
+//| tr_variant::Map& ensure_tadd(tr_variant& tadd)
+//| {
+pub fn ensure_tadd(tadd: &mut tr_variant) -> &mut tr_variant__Map {
+//|     auto* map = tadd.get_if<tr_variant::Map>();
+//|     if (map == nullptr)
+//|     {
+//|         tadd = tr_variant::Map{ 4U };
+//|         map = tadd.get_if<tr_variant::Map>();
+//|         map->try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(JsonRpc::Version));
+//|         map->try_emplace(TR_KEY_method, tr_variant::unmanaged_string(TR_KEY_torrent_add));
+//|         map->try_emplace(TR_KEY_id, ID_TORRENT_ADD);
+//|     }
+        // [deviation: remote.360] same NLL restructure as remote.358 (ensure_sset).
+        if tadd.get_if::<tr_variant__Map>().is_none() {
+            *tadd = tr_variant::new__2(tr_variant__Map::new__2(4));
+            let map = tadd.get_if::<tr_variant__Map>().unwrap();
+            map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(Version));
+            map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string__2(TR_KEY_torrent_add));
+            map.try_emplace(TR_KEY_id, ID_TORRENT_ADD);
+        }
+//|
+//|     auto* args = map->find_if<tr_variant::Map>(TR_KEY_params);
+//|     if (args == nullptr)
+//|     {
+//|         args = map->insert_or_assign(TR_KEY_params, tr_variant::Map{}).first.get_if<tr_variant::Map>();
+//|     }
+        let map = tadd.get_if::<tr_variant__Map>().unwrap();
+        if map.find_if::<tr_variant__Map>(TR_KEY_params).is_none() {
+            map.insert_or_assign(TR_KEY_params, tr_variant__Map::new());
+        }
+//|     return *args;
+        map.find_if::<tr_variant__Map>(TR_KEY_params).unwrap()
+//| }
+}
+//|
+//| int process_args(char const* rpcurl, int argc, char const* const* argv, RemoteConfig& config)
+//| {
+fn process_args(rpcurl: *const c_char, argc: i32, argv: *const *const c_char, config: &mut RemoteConfig) -> i32 {
+//|     auto status = int{ EXIT_SUCCESS };
+    let mut status: i32 = libc::EXIT_SUCCESS;
+//|     char const* optarg;
+    let mut optarg: *const c_char = std::ptr::null();
+//|     auto sset = tr_variant{};
+    let mut sset = tr_variant::new();
+//|     auto tset = tr_variant{};
+    let mut tset = tr_variant::new();
+//|     auto tadd = tr_variant{};
+    let mut tadd = tr_variant::new();
+//|     auto rename_from = std::string{};
+    let mut rename_from: Vec<u8> = Vec::new();
+//|
+//|     for (;;)
+//|     {
+    loop {
+//|         int const c = tr_getopt(Usage, argc, argv, std::data(Options), &optarg);
+        // [deviation: remote.401]
+        let c: i32 = tr_getopt(shim::strings::c_str(&Usage()).as_ptr(), argc, argv, Options.as_ptr(), &mut optarg);
+//|         if (c == TR_OPT_DONE)
+//|         {
+        if c == TR_OPT_DONE as i32 {
+//|             break;
+            break;
+//|         }
+        }
+//|
+//|         auto const optarg_sv = std::string_view{ optarg != nullptr ? optarg : "" };
+        // SAFETY: optarg is the non-null NUL-terminated argv string tr_getopt just returned; argv outlives the loop.
+        let optarg_sv: &[u8] = if !optarg.is_null() { unsafe { shim::strings::cstr_to_sv(optarg) } } else { b"" };
+//|         if (auto const step_mode = get_opt_mode(c); step_mode == MODE_META_COMMAND) /* meta commands */
+//|         {
+        { let step_mode = get_opt_mode(c); if step_mode == MODE_META_COMMAND {
+//|             switch (c)
+//|             {
+            // [deviation: remote.400]
+            match c {
+//|             case 'a': /* add torrent */
+            97 /* 'a' */ => {
+//|                 if (sset.has_value())
+//|                 {
+                if sset.has_value() {
+//|                     status |= flush(rpcurl, &sset, config);
+                    status |= flush(rpcurl, &mut sset, config);
+//|                 }
+                }
+//|
+//|                 if (tadd.has_value())
+//|                 {
+                if tadd.has_value() {
+//|                     status |= flush(rpcurl, &tadd, config);
+                    status |= flush(rpcurl, &mut tadd, config);
+//|                 }
+                }
+//|
+//|                 if (auto* tset_map = tset.get_if<tr_variant::Map>(); tset_map != nullptr)
+//|                 {
+                { let mut tset_map = tset.get_if::<tr_variant__Map>(); if tset_map.is_some() {
+//|                     auto* const params = tset_map->find_if<tr_variant::Map>(TR_KEY_params);
+                    let mut params = tset_map.as_mut().unwrap().find_if::<tr_variant__Map>(TR_KEY_params);
+//|                     TR_ASSERT(params != nullptr);
+                    TR_ASSERT!(params.is_some());
+//|                     if (params != nullptr)
+//|                     {
+                    if params.is_some() {
+//|                         add_id_arg(*params, config);
+                        add_id_arg__2(params.as_mut().unwrap(), config, b"");
+//|                         status |= flush(rpcurl, &tset, config);
+                        status |= flush(rpcurl, &mut tset, config);
+//|                     }
+                    }
+//|                 }
+                }
+                }
+//|
+//|                 ensure_tadd(tadd);
+                ensure_tadd(&mut tadd);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 'b': /* debug */
+            98 /* 'b' */ => {
+//|                 config.debug = true;
+                config.debug = true;
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 'j': /* return output as JSON */
+            106 /* 'j' */ => {
+//|                 config.json = true;
+                config.json = true;
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 968: /* Unix domain socket */
+            968 => {
+//|                 config.unix_socket_path = optarg_sv;
+                config.unix_socket_path = optarg_sv.to_vec();
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 'n': /* auth */
+            110 /* 'n' */ => {
+//|                 config.auth = optarg_sv;
+                config.auth = optarg_sv.to_vec();
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 810: /* authenv */
+            810 => {
+//|                 if (auto const authstr = tr_env_get_string("TR_AUTH"); !std::empty(authstr))
+//|                 {
+                { let authstr = tr_env_get_string(b"TR_AUTH", b""); if !authstr.is_empty() {
+//|                     config.auth = authstr;
+                    config.auth = authstr;
+//|                 }
+                }
+//|                 else
+//|                 {
+                else {
+//|                     fmt::print(stderr, "The TR_AUTH environment variable is not set\n");
+                    // [deviation: remote.404]
+                    beprint!("The TR_AUTH environment variable is not set\n");
+//|                     exit(0);
+                    std::process::exit(0);
+//|                 }
+                }
+                }
+//|
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 'N':
+            78 /* 'N' */ => {
+//|                 config.netrc = optarg_sv;
+                config.netrc = optarg_sv.to_vec();
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 820:
+            820 => {
+//|                 config.use_ssl = true;
+                config.use_ssl = true;
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 't': /* set current torrent */
+            116 /* 't' */ => {
+//|                 if (tadd.has_value())
+//|                 {
+                if tadd.has_value() {
+//|                     status |= flush(rpcurl, &tadd, config);
+                    status |= flush(rpcurl, &mut tadd, config);
+//|                 }
+                }
+//|
+//|                 if (auto* tset_map = tset.get_if<tr_variant::Map>(); tset_map != nullptr)
+//|                 {
+                { let mut tset_map = tset.get_if::<tr_variant__Map>(); if tset_map.is_some() {
+//|                     auto* const params = tset_map->find_if<tr_variant::Map>(TR_KEY_params);
+                    let mut params = tset_map.as_mut().unwrap().find_if::<tr_variant__Map>(TR_KEY_params);
+//|                     TR_ASSERT(params != nullptr);
+                    TR_ASSERT!(params.is_some());
+//|                     if (params != nullptr)
+//|                     {
+                    if params.is_some() {
+//|                         add_id_arg(*params, config);
+                        add_id_arg__2(params.as_mut().unwrap(), config, b"");
+//|                         status |= flush(rpcurl, &tset, config);
+                        status |= flush(rpcurl, &mut tset, config);
+//|                     }
+                    }
+//|                 }
+                }
+                }
+//|
+//|                 config.torrent_ids = optarg_sv;
+                config.torrent_ids = optarg_sv.to_vec();
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 'V': /* show version number */
+            86 /* 'V' */ => {
+//|                 fmt::print(stderr, "{:s} {:s}\n", MyName, LONG_VERSION_STRING);
+                // [deviation: remote.405]
+                beprint!("{} {}\n", shim::B(MyName), shim::B(LONG_VERSION_STRING));
+//|                 exit(0);
+                std::process::exit(0);
+                }
+//|
+//|             case 944:
+            944 => {
+//|                 fmt::print("{:s}\n", std::empty(config.torrent_ids) ? "all" : config.torrent_ids.c_str());
+                // [deviation: remote.406]
+                bprint!("{}\n", shim::B(if config.torrent_ids.is_empty() { b"all".as_slice() } else { config.torrent_ids.as_slice() }));
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case TR_OPT_ERR:
+            -1 /* TR_OPT_ERR */ => {
+//|                 fmt::print(stderr, "invalid option\n");
+                // [deviation: remote.407]
+                beprint!("invalid option\n");
+//|                 show_usage();
+                show_usage();
+//|                 status |= EXIT_FAILURE;
+                status |= libc::EXIT_FAILURE;
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case TR_OPT_UNK:
+            -2 /* TR_OPT_UNK */ => {
+//|                 if (auto* tadd_map = tadd.get_if<tr_variant::Map>(); tadd_map != nullptr)
+//|                 {
+                { let mut tadd_map = tadd.get_if::<tr_variant__Map>(); if tadd_map.is_some() {
+//|                     auto* const params = tadd_map->find_if<tr_variant::Map>(TR_KEY_params);
+                    let mut params = tadd_map.as_mut().unwrap().find_if::<tr_variant__Map>(TR_KEY_params);
+//|                     TR_ASSERT(params != nullptr);
+                    TR_ASSERT!(params.is_some());
+//|                     if (params != nullptr)
+//|                     {
+                    if params.is_some() {
+//|                         if (auto const metainfo = get_encoded_metainfo(optarg); !std::empty(metainfo))
+//|                         {
+                        { let metainfo = get_encoded_metainfo(optarg); if !metainfo.is_empty() {
+//|                             params->try_emplace(TR_KEY_metainfo, metainfo);
+                            params.as_mut().unwrap().try_emplace(TR_KEY_metainfo, metainfo);
+//|                         }
+                        }
+//|                         else
+//|                         {
+                        else {
+//|                             params->try_emplace(TR_KEY_filename, optarg_sv);
+                            params.as_mut().unwrap().try_emplace(TR_KEY_filename, optarg_sv);
+//|                         }
+                        }
+                        }
+//|                     }
+                    }
+//|                 }
+                }
+//|                 else
+//|                 {
+                else {
+//|                     fmt::print(stderr, "Unknown option: {:s}\n", optarg_sv);
+                    // [deviation: remote.408]
+                    beprint!("Unknown option: {}\n", shim::B(optarg_sv));
+//|                     status |= EXIT_FAILURE;
+                    status |= libc::EXIT_FAILURE;
+//|                 }
+                }
+                }
+//|
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             default:
+            _ => {
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|             }
+            }
+//|         }
+        }
+//|         else if (step_mode == MODE_TORRENT_GET)
+//|         {
+        else if step_mode == MODE_TORRENT_GET {
+//|             if (auto* tset_map = tset.get_if<tr_variant::Map>(); tset_map != nullptr)
+//|             {
+            { let mut tset_map = tset.get_if::<tr_variant__Map>(); if tset_map.is_some() {
+//|                 auto* const params = tset_map->find_if<tr_variant::Map>(TR_KEY_params);
+                let mut params = tset_map.as_mut().unwrap().find_if::<tr_variant__Map>(TR_KEY_params);
+//|                 TR_ASSERT(params != nullptr);
+                TR_ASSERT!(params.is_some());
+//|                 if (params != nullptr)
+//|                 {
+                if params.is_some() {
+//|                     add_id_arg(*params, config);
+                    add_id_arg__2(params.as_mut().unwrap(), config, b"");
+//|                     status |= flush(rpcurl, &tset, config);
+                    status |= flush(rpcurl, &mut tset, config);
+//|                 }
+                }
+//|             }
+            }
+            }
+//|
+//|             auto map = tr_variant::Map{ 3U };
+            let mut map = tr_variant__Map::new__2(3);
+//|             map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(JsonRpc::Version));
+            map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(Version));
+//|             map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string(TR_KEY_torrent_get));
+            map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string__2(TR_KEY_torrent_get));
+//|
+//|             auto params = tr_variant::Map{ 1U };
+            let mut params = tr_variant__Map::new__2(1);
+//|             auto fields = tr_variant::Vector{};
+            let mut fields: tr_variant__Vector = Vec::new();
+//|
+//|             switch (c)
+//|             {
+            match c {
+//|             case 'F':
+            70 /* 'F' */ => {
+//|                 config.filter = optarg_sv;
+                config.filter = optarg_sv.to_vec();
+//|                 map.insert_or_assign(TR_KEY_id, ID_FILTER);
+                map.insert_or_assign(TR_KEY_id, ID_FILTER);
+//|
+//|                 for (auto const& key : DetailsKeys)
+//|                 {
+                for key in DetailsKeys.iter() {
+//|                     fields.emplace_back(tr_variant::unmanaged_string(key));
+                    fields.push(tr_variant::unmanaged_string__2(key));
+//|                 }
+                }
+//|
+//|                 add_id_arg(params, config, "all");
+                add_id_arg__2(&mut params, config, b"all");
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|             case 'i':
+            105 /* 'i' */ => {
+//|                 map.insert_or_assign(TR_KEY_id, ID_DETAILS);
+                map.insert_or_assign(TR_KEY_id, ID_DETAILS);
+//|
+//|                 for (auto const& key : DetailsKeys)
+//|                 {
+                for key in DetailsKeys.iter() {
+//|                     fields.emplace_back(tr_variant::unmanaged_string(key));
+                    fields.push(tr_variant::unmanaged_string__2(key));
+//|                 }
+                }
+//|
+//|                 add_id_arg(params, config);
+                add_id_arg__2(&mut params, config, b"");
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 'l':
+            108 /* 'l' */ => {
+//|                 map.insert_or_assign(TR_KEY_id, ID_LIST);
+                map.insert_or_assign(TR_KEY_id, ID_LIST);
+//|
+//|                 for (auto const& key : ListKeys)
+//|                 {
+                for key in ListKeys.iter() {
+//|                     fields.emplace_back(tr_variant::unmanaged_string(key));
+                    fields.push(tr_variant::unmanaged_string__2(key));
+//|                 }
+                }
+//|
+//|                 add_id_arg(params, config, "all");
+                add_id_arg__2(&mut params, config, b"all");
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 940:
+            940 => {
+//|                 map.insert_or_assign(TR_KEY_id, ID_FILES);
+                map.insert_or_assign(TR_KEY_id, ID_FILES);
+//|
+//|                 for (auto const& key : FilesKeys)
+//|                 {
+                for key in FilesKeys.iter() {
+//|                     fields.emplace_back(tr_variant::unmanaged_string(key));
+                    fields.push(tr_variant::unmanaged_string__2(key));
+//|                 }
+                }
+//|
+//|                 add_id_arg(params, config);
+                add_id_arg__2(&mut params, config, b"");
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 941:
+            941 => {
+//|                 map.insert_or_assign(TR_KEY_id, ID_PEERS);
+                map.insert_or_assign(TR_KEY_id, ID_PEERS);
+//|                 fields.emplace_back(tr_variant::unmanaged_string(TR_KEY_peers));
+                fields.push(tr_variant::unmanaged_string__2(TR_KEY_peers));
+//|                 add_id_arg(params, config);
+                add_id_arg__2(&mut params, config, b"");
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 942:
+            942 => {
+//|                 map.insert_or_assign(TR_KEY_id, ID_PIECES);
+                map.insert_or_assign(TR_KEY_id, ID_PIECES);
+//|                 fields.emplace_back(tr_variant::unmanaged_string(TR_KEY_pieces));
+                fields.push(tr_variant::unmanaged_string__2(TR_KEY_pieces));
+//|                 fields.emplace_back(tr_variant::unmanaged_string(TR_KEY_piece_count));
+                fields.push(tr_variant::unmanaged_string__2(TR_KEY_piece_count));
+//|                 add_id_arg(params, config);
+                add_id_arg__2(&mut params, config, b"");
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 943:
+            943 => {
+//|                 map.insert_or_assign(TR_KEY_id, ID_TRACKERS);
+                map.insert_or_assign(TR_KEY_id, ID_TRACKERS);
+//|                 fields.emplace_back(tr_variant::unmanaged_string(TR_KEY_tracker_stats));
+                fields.push(tr_variant::unmanaged_string__2(TR_KEY_tracker_stats));
+//|                 add_id_arg(params, config);
+                add_id_arg__2(&mut params, config, b"");
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             default:
+            _ => {
+//|                 TR_ASSERT_MSG(false, "unhandled value");
+                TR_ASSERT_MSG!(false, b"unhandled value");
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|             }
+            }
+//|
+//|             params.insert_or_assign(TR_KEY_fields, std::move(fields));
+            params.insert_or_assign(TR_KEY_fields, fields);
+//|             map.insert_or_assign(TR_KEY_params, std::move(params));
+            map.insert_or_assign(TR_KEY_params, params);
+//|             auto top = tr_variant{ std::move(map) };
+            let mut top = tr_variant::new__2(map);
+//|             status |= flush(rpcurl, &top, config);
+            status |= flush(rpcurl, &mut top, config);
+//|         }
+        }
+//|         else if (step_mode == MODE_SESSION_SET)
+//|         {
+        else if step_mode == MODE_SESSION_SET {
+//|             auto& args = ensure_sset(sset);
+            let args = ensure_sset(&mut sset);
+//|
+//|             switch (c)
+//|             {
+            match c {
+//|             case 800:
+            800 => {
+//|                 args.insert_or_assign(TR_KEY_script_torrent_done_filename, optarg_sv);
+                args.insert_or_assign(TR_KEY_script_torrent_done_filename, optarg_sv);
+//|                 args.insert_or_assign(TR_KEY_script_torrent_done_enabled, true);
+                args.insert_or_assign(TR_KEY_script_torrent_done_enabled, true);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 801:
+            801 => {
+//|                 args.insert_or_assign(TR_KEY_script_torrent_done_enabled, false);
+                args.insert_or_assign(TR_KEY_script_torrent_done_enabled, false);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 802:
+            802 => {
+//|                 args.insert_or_assign(TR_KEY_script_torrent_done_seeding_filename, optarg_sv);
+                args.insert_or_assign(TR_KEY_script_torrent_done_seeding_filename, optarg_sv);
+//|                 args.insert_or_assign(TR_KEY_script_torrent_done_seeding_enabled, true);
+                args.insert_or_assign(TR_KEY_script_torrent_done_seeding_enabled, true);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 803:
+            803 => {
+//|                 args.insert_or_assign(TR_KEY_script_torrent_done_seeding_enabled, false);
+                args.insert_or_assign(TR_KEY_script_torrent_done_seeding_enabled, false);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 970:
+            970 => {
+//|                 args.insert_or_assign(TR_KEY_alt_speed_enabled, true);
+                args.insert_or_assign(TR_KEY_alt_speed_enabled, true);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 971:
+            971 => {
+//|                 args.insert_or_assign(TR_KEY_alt_speed_enabled, false);
+                args.insert_or_assign(TR_KEY_alt_speed_enabled, false);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 972:
+            972 => {
+//|                 args.insert_or_assign(TR_KEY_alt_speed_down, numarg(optarg_sv));
+                args.insert_or_assign(TR_KEY_alt_speed_down, numarg(optarg_sv));
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 973:
+            973 => {
+//|                 args.insert_or_assign(TR_KEY_alt_speed_up, numarg(optarg_sv));
+                args.insert_or_assign(TR_KEY_alt_speed_up, numarg(optarg_sv));
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 974:
+            974 => {
+//|                 args.insert_or_assign(TR_KEY_alt_speed_time_enabled, true);
+                args.insert_or_assign(TR_KEY_alt_speed_time_enabled, true);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 975:
+            975 => {
+//|                 args.insert_or_assign(TR_KEY_alt_speed_time_enabled, false);
+                args.insert_or_assign(TR_KEY_alt_speed_time_enabled, false);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 976:
+            976 => {
+//|                 add_time(args, TR_KEY_alt_speed_time_begin, optarg_sv);
+                add_time(args, TR_KEY_alt_speed_time_begin, optarg_sv);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 977:
+            977 => {
+//|                 add_time(args, TR_KEY_alt_speed_time_end, optarg_sv);
+                add_time(args, TR_KEY_alt_speed_time_end, optarg_sv);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 978:
+            978 => {
+//|                 add_days(args, TR_KEY_alt_speed_time_day, optarg_sv);
+                add_days(args, TR_KEY_alt_speed_time_day, optarg_sv);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 'c':
+            99 /* 'c' */ => {
+//|                 args.insert_or_assign(TR_KEY_incomplete_dir, optarg_sv);
+                args.insert_or_assign(TR_KEY_incomplete_dir, optarg_sv);
+//|                 args.insert_or_assign(TR_KEY_incomplete_dir_enabled, true);
+                args.insert_or_assign(TR_KEY_incomplete_dir_enabled, true);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 'C':
+            67 /* 'C' */ => {
+//|                 args.insert_or_assign(TR_KEY_incomplete_dir_enabled, false);
+                args.insert_or_assign(TR_KEY_incomplete_dir_enabled, false);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 'e':
+            101 /* 'e' */ => {
+//|                 if (auto val = tr_num_parse<int64_t>(optarg_sv))
+//|                 {
+                { let val = tr_num_parse::<i64>(optarg_sv, None, 10); if val.is_some() {
+//|                     args.insert_or_assign(TR_KEY_cache_size_mib, *val);
+                    args.insert_or_assign(TR_KEY_cache_size_mib, val.unwrap());
+//|                 }
+                }
+//|                 else
+//|                 {
+                else {
+//|                     fmt::print(stderr, "Argument to '-e'/'--cache' should be an integer");
+                    // [deviation: remote.409]
+                    beprint!("Argument to '-e'/'--cache' should be an integer");
+//|                     status |= EXIT_FAILURE;
+                    status |= libc::EXIT_FAILURE;
+//|                 }
+                }
+                }
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 910:
+            910 => {
+//|                 args.insert_or_assign(TR_KEY_encryption, tr_variant::unmanaged_string("required"sv));
+                args.insert_or_assign(TR_KEY_encryption, tr_variant::unmanaged_string(sv!("required")));
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 911:
+            911 => {
+//|                 args.insert_or_assign(TR_KEY_encryption, tr_variant::unmanaged_string("preferred"sv));
+                args.insert_or_assign(TR_KEY_encryption, tr_variant::unmanaged_string(sv!("preferred")));
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 912:
+            912 => {
+//|                 args.insert_or_assign(TR_KEY_encryption, tr_variant::unmanaged_string("tolerated"sv));
+                args.insert_or_assign(TR_KEY_encryption, tr_variant::unmanaged_string(sv!("tolerated")));
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 'm':
+            109 /* 'm' */ => {
+//|                 args.insert_or_assign(TR_KEY_port_forwarding_enabled, true);
+                args.insert_or_assign(TR_KEY_port_forwarding_enabled, true);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 'M':
+            77 /* 'M' */ => {
+//|                 args.insert_or_assign(TR_KEY_port_forwarding_enabled, false);
+                args.insert_or_assign(TR_KEY_port_forwarding_enabled, false);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 'o':
+            111 /* 'o' */ => {
+//|                 args.insert_or_assign(TR_KEY_dht_enabled, true);
+                args.insert_or_assign(TR_KEY_dht_enabled, true);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 'O':
+            79 /* 'O' */ => {
+//|                 args.insert_or_assign(TR_KEY_dht_enabled, false);
+                args.insert_or_assign(TR_KEY_dht_enabled, false);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 830:
+            830 => {
+//|                 set_preferred_transports(args, optarg_sv);
+                set_preferred_transports(args, optarg_sv);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 831:
+            831 => {
+//|                 args.insert_or_assign(TR_KEY_utp_enabled, true);
+                args.insert_or_assign(TR_KEY_utp_enabled, true);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 832:
+            832 => {
+//|                 args.insert_or_assign(TR_KEY_utp_enabled, false);
+                args.insert_or_assign(TR_KEY_utp_enabled, false);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 'p':
+            112 /* 'p' */ => {
+//|                 args.insert_or_assign(TR_KEY_peer_port, numarg(optarg_sv));
+                args.insert_or_assign(TR_KEY_peer_port, numarg(optarg_sv));
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 'P':
+            80 /* 'P' */ => {
+//|                 args.insert_or_assign(TR_KEY_peer_port_random_on_start, true);
+                args.insert_or_assign(TR_KEY_peer_port_random_on_start, true);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 'x':
+            120 /* 'x' */ => {
+//|                 args.insert_or_assign(TR_KEY_pex_enabled, true);
+                args.insert_or_assign(TR_KEY_pex_enabled, true);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 'X':
+            88 /* 'X' */ => {
+//|                 args.insert_or_assign(TR_KEY_pex_enabled, false);
+                args.insert_or_assign(TR_KEY_pex_enabled, false);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 'y':
+            121 /* 'y' */ => {
+//|                 args.insert_or_assign(TR_KEY_lpd_enabled, true);
+                args.insert_or_assign(TR_KEY_lpd_enabled, true);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 'Y':
+            89 /* 'Y' */ => {
+//|                 args.insert_or_assign(TR_KEY_lpd_enabled, false);
+                args.insert_or_assign(TR_KEY_lpd_enabled, false);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 953:
+            953 => {
+//|                 if (auto const val = tr_num_parse<double>(optarg_sv))
+//|                 {
+                { let val = tr_num_parse__2::<f64>(optarg_sv, None); if val.is_some() {
+//|                     args.insert_or_assign(TR_KEY_seed_ratio_limit, *val);
+                    args.insert_or_assign(TR_KEY_seed_ratio_limit, val.unwrap());
+//|                     args.insert_or_assign(TR_KEY_seed_ratio_limited, true);
+                    args.insert_or_assign(TR_KEY_seed_ratio_limited, true);
+//|                 }
+                }
+//|                 else
+//|                 {
+                else {
+//|                     fmt::print(stderr, "Argument to '-gsr'/'--global-seedratio' should be a number");
+                    // [deviation: remote.410]
+                    beprint!("Argument to '-gsr'/'--global-seedratio' should be a number");
+//|                     status |= EXIT_FAILURE;
+                    status |= libc::EXIT_FAILURE;
+//|                 }
+                }
+                }
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 954:
+            954 => {
+//|                 args.insert_or_assign(TR_KEY_seed_ratio_limited, false);
+                args.insert_or_assign(TR_KEY_seed_ratio_limited, false);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 958:
+            958 => {
+//|                 if (auto const val = tr_num_parse<int64_t>(optarg_sv))
+//|                 {
+                { let val = tr_num_parse::<i64>(optarg_sv, None, 10); if val.is_some() {
+//|                     args.insert_or_assign(TR_KEY_idle_seeding_limit, *val);
+                    args.insert_or_assign(TR_KEY_idle_seeding_limit, val.unwrap());
+//|                     args.insert_or_assign(TR_KEY_idle_seeding_limit_enabled, true);
+                    args.insert_or_assign(TR_KEY_idle_seeding_limit_enabled, true);
+//|                 }
+                }
+//|                 else
+//|                 {
+                else {
+//|                     fmt::print(stderr, "Argument to '-gisl'/'--global-idle-seeding-limit' should be an integer");
+                    // [deviation: remote.411]
+                    beprint!("Argument to '-gisl'/'--global-idle-seeding-limit' should be an integer");
+//|                     status |= EXIT_FAILURE;
+                    status |= libc::EXIT_FAILURE;
+//|                 }
+                }
+                }
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 959:
+            959 => {
+//|                 args.insert_or_assign(TR_KEY_idle_seeding_limit_enabled, false);
+                args.insert_or_assign(TR_KEY_idle_seeding_limit_enabled, false);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 990:
+            990 => {
+//|                 args.insert_or_assign(TR_KEY_start_added_torrents, false);
+                args.insert_or_assign(TR_KEY_start_added_torrents, false);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 991:
+            991 => {
+//|                 args.insert_or_assign(TR_KEY_start_added_torrents, true);
+                args.insert_or_assign(TR_KEY_start_added_torrents, true);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 992:
+            992 => {
+//|                 args.insert_or_assign(TR_KEY_trash_original_torrent_files, true);
+                args.insert_or_assign(TR_KEY_trash_original_torrent_files, true);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 993:
+            993 => {
+//|                 args.insert_or_assign(TR_KEY_trash_original_torrent_files, false);
+                args.insert_or_assign(TR_KEY_trash_original_torrent_files, false);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             default:
+            _ => {
+//|                 TR_ASSERT_MSG(false, "unhandled value");
+                TR_ASSERT_MSG!(false, b"unhandled value");
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|             }
+            }
+//|         }
+        }
+//|         else if (step_mode == (MODE_SESSION_SET | MODE_TORRENT_SET))
+//|         {
+        else if step_mode == (MODE_SESSION_SET | MODE_TORRENT_SET) {
+//|             tr_variant::Map* targs = nullptr;
+            let mut targs: *mut tr_variant__Map = std::ptr::null_mut();
+//|             tr_variant::Map* sargs = nullptr;
+            let mut sargs: *mut tr_variant__Map = std::ptr::null_mut();
+//|
+//|             if (!std::empty(config.torrent_ids))
+//|             {
+            if !config.torrent_ids.is_empty() {
+//|                 targs = &ensure_tset(tset);
+                targs = ensure_tset(&mut tset) as *mut tr_variant__Map;
+//|             }
+            }
+//|             else
+//|             {
+            else {
+//|                 sargs = &ensure_sset(sset);
+                sargs = ensure_sset(&mut sset) as *mut tr_variant__Map;
+//|             }
+            }
+//|
+//|             switch (c)
+//|             {
+            match c {
+//|             case 'd':
+            100 /* 'd' */ => {
+//|                 if (targs != nullptr)
+//|                 {
+                if !targs.is_null() {
+//|                     targs->insert_or_assign(TR_KEY_download_limit, numarg(optarg_sv));
+                    // SAFETY: targs is non-null here and points at the map ensure_tset returned, which lives in tset for the whole iteration.
+                    unsafe { (*targs).insert_or_assign(TR_KEY_download_limit, numarg(optarg_sv)); }
+//|                     targs->insert_or_assign(TR_KEY_download_limited, true);
+                    // SAFETY: targs is non-null here and points at the map ensure_tset returned, which lives in tset for the whole iteration.
+                    unsafe { (*targs).insert_or_assign(TR_KEY_download_limited, true); }
+//|                 }
+                }
+//|                 else
+//|                 {
+                else {
+//|                     sargs->insert_or_assign(TR_KEY_speed_limit_down, numarg(optarg_sv));
+                    // SAFETY: sargs is non-null here and points at the map ensure_sset returned, which lives in sset for the whole iteration.
+                    unsafe { (*sargs).insert_or_assign(TR_KEY_speed_limit_down, numarg(optarg_sv)); }
+//|                     sargs->insert_or_assign(TR_KEY_speed_limit_down_enabled, true);
+                    // SAFETY: sargs is non-null here and points at the map ensure_sset returned, which lives in sset for the whole iteration.
+                    unsafe { (*sargs).insert_or_assign(TR_KEY_speed_limit_down_enabled, true); }
+//|                 }
+                }
+//|
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 'D':
+            68 /* 'D' */ => {
+//|                 if (targs != nullptr)
+//|                 {
+                if !targs.is_null() {
+//|                     targs->insert_or_assign(TR_KEY_download_limited, false);
+                    // SAFETY: targs is non-null here and points at the map ensure_tset returned, which lives in tset for the whole iteration.
+                    unsafe { (*targs).insert_or_assign(TR_KEY_download_limited, false); }
+//|                 }
+                }
+//|                 else
+//|                 {
+                else {
+//|                     sargs->insert_or_assign(TR_KEY_speed_limit_down_enabled, false);
+                    // SAFETY: sargs is non-null here and points at the map ensure_sset returned, which lives in sset for the whole iteration.
+                    unsafe { (*sargs).insert_or_assign(TR_KEY_speed_limit_down_enabled, false); }
+//|                 }
+                }
+//|
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 'u':
+            117 /* 'u' */ => {
+//|                 if (targs != nullptr)
+//|                 {
+                if !targs.is_null() {
+//|                     targs->insert_or_assign(TR_KEY_upload_limit, numarg(optarg_sv));
+                    // SAFETY: targs is non-null here and points at the map ensure_tset returned, which lives in tset for the whole iteration.
+                    unsafe { (*targs).insert_or_assign(TR_KEY_upload_limit, numarg(optarg_sv)); }
+//|                     targs->insert_or_assign(TR_KEY_upload_limited, true);
+                    // SAFETY: targs is non-null here and points at the map ensure_tset returned, which lives in tset for the whole iteration.
+                    unsafe { (*targs).insert_or_assign(TR_KEY_upload_limited, true); }
+//|                 }
+                }
+//|                 else
+//|                 {
+                else {
+//|                     sargs->insert_or_assign(TR_KEY_speed_limit_up, numarg(optarg_sv));
+                    // SAFETY: sargs is non-null here and points at the map ensure_sset returned, which lives in sset for the whole iteration.
+                    unsafe { (*sargs).insert_or_assign(TR_KEY_speed_limit_up, numarg(optarg_sv)); }
+//|                     sargs->insert_or_assign(TR_KEY_speed_limit_up_enabled, true);
+                    // SAFETY: sargs is non-null here and points at the map ensure_sset returned, which lives in sset for the whole iteration.
+                    unsafe { (*sargs).insert_or_assign(TR_KEY_speed_limit_up_enabled, true); }
+//|                 }
+                }
+//|
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 'U':
+            85 /* 'U' */ => {
+//|                 if (targs != nullptr)
+//|                 {
+                if !targs.is_null() {
+//|                     targs->insert_or_assign(TR_KEY_upload_limited, false);
+                    // SAFETY: targs is non-null here and points at the map ensure_tset returned, which lives in tset for the whole iteration.
+                    unsafe { (*targs).insert_or_assign(TR_KEY_upload_limited, false); }
+//|                 }
+                }
+//|                 else
+//|                 {
+                else {
+//|                     sargs->insert_or_assign(TR_KEY_speed_limit_up_enabled, false);
+                    // SAFETY: sargs is non-null here and points at the map ensure_sset returned, which lives in sset for the whole iteration.
+                    unsafe { (*sargs).insert_or_assign(TR_KEY_speed_limit_up_enabled, false); }
+//|                 }
+                }
+//|
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 930:
+            930 => {
+//|                 if (auto const val = tr_num_parse<int64_t>(optarg_sv))
+//|                 {
+                { let val = tr_num_parse::<i64>(optarg_sv, None, 10); if val.is_some() {
+//|                     if (targs != nullptr)
+//|                     {
+                    if !targs.is_null() {
+//|                         targs->insert_or_assign(TR_KEY_peer_limit, *val);
+                        // SAFETY: targs is non-null here and points at the map ensure_tset returned, which lives in tset for the whole iteration.
+                        unsafe { (*targs).insert_or_assign(TR_KEY_peer_limit, val.unwrap()); }
+//|                     }
+                    }
+//|                     else
+//|                     {
+                    else {
+//|                         sargs->insert_or_assign(TR_KEY_peer_limit_global, *val);
+                        // SAFETY: sargs is non-null here and points at the map ensure_sset returned, which lives in sset for the whole iteration.
+                        unsafe { (*sargs).insert_or_assign(TR_KEY_peer_limit_global, val.unwrap()); }
+//|                     }
+                    }
+//|                 }
+                }
+//|                 else
+//|                 {
+                else {
+//|                     fmt::print(stderr, "Argument to '-pr'/'--peers' should be an integer");
+                    // [deviation: remote.412]
+                    beprint!("Argument to '-pr'/'--peers' should be an integer");
+//|                     status |= EXIT_FAILURE;
+                    status |= libc::EXIT_FAILURE;
+//|                 }
+                }
+                }
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             default:
+            _ => {
+//|                 TR_ASSERT_MSG(false, "unhandled value");
+                TR_ASSERT_MSG!(false, b"unhandled value");
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|             }
+            }
+//|         }
+        }
+//|         else if (step_mode == MODE_TORRENT_SET)
+//|         {
+        else if step_mode == MODE_TORRENT_SET {
+//|             tr_variant::Map& args = ensure_tset(tset);
+            let args = ensure_tset(&mut tset);
+//|
+//|             switch (c)
+//|             {
+            match c {
+//|             case 712:
+            712 => {
+//|                 if (auto const val = tr_num_parse<int64_t>(optarg_sv))
+//|                 {
+                { let val = tr_num_parse::<i64>(optarg_sv, None, 10); if val.is_some() {
+//|                     auto* list = args.find_if<tr_variant::Vector>(TR_KEY_tracker_remove);
+                    let mut list = args.find_if::<tr_variant__Vector>(TR_KEY_tracker_remove);
+//|                     if (list == nullptr)
+//|                     {
+                    if list.is_none() {
+//|                         list = args.insert_or_assign(TR_KEY_tracker_remove, tr_variant::make_vector(1))
+//|                                    .first.get_if<tr_variant::Vector>();
+                                   list = args.insert_or_assign(TR_KEY_tracker_remove, tr_variant::make_vector(1)).0.get_if::<tr_variant__Vector>();
+//|                     }
+                    }
+//|                     list->emplace_back(*val);
+                    list.as_mut().unwrap().push(tr_variant::new__2(val.unwrap()));
+//|                 }
+                }
+//|                 else
+//|                 {
+                else {
+//|                     fmt::print(stderr, "Argument to '-tr'/'--tracker-remove' should be an integer");
+                    // [deviation: remote.413]
+                    beprint!("Argument to '-tr'/'--tracker-remove' should be an integer");
+//|                     status |= EXIT_FAILURE;
+                    status |= libc::EXIT_FAILURE;
+//|                 }
+                }
+                }
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 950:
+            950 => {
+//|                 if (auto const val = tr_num_parse<double>(optarg_sv))
+//|                 {
+                { let val = tr_num_parse__2::<f64>(optarg_sv, None); if val.is_some() {
+//|                     args.insert_or_assign(TR_KEY_seed_ratio_limit, *val);
+                    args.insert_or_assign(TR_KEY_seed_ratio_limit, val.unwrap());
+//|                     args.insert_or_assign(TR_KEY_seed_ratio_mode, TR_RATIOLIMIT_SINGLE);
+                    args.insert_or_assign(TR_KEY_seed_ratio_mode, TR_RATIOLIMIT_SINGLE);
+//|                 }
+                }
+//|                 else
+//|                 {
+                else {
+//|                     fmt::print(stderr, "Argument to '-sr'/'--seedratio' should be a number");
+                    // [deviation: remote.414]
+                    beprint!("Argument to '-sr'/'--seedratio' should be a number");
+//|                     status |= EXIT_FAILURE;
+                    status |= libc::EXIT_FAILURE;
+//|                 }
+                }
+                }
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 951:
+            951 => {
+//|                 args.insert_or_assign(TR_KEY_seed_ratio_mode, TR_RATIOLIMIT_GLOBAL);
+                args.insert_or_assign(TR_KEY_seed_ratio_mode, TR_RATIOLIMIT_GLOBAL);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 952:
+            952 => {
+//|                 args.insert_or_assign(TR_KEY_seed_ratio_mode, TR_RATIOLIMIT_UNLIMITED);
+                args.insert_or_assign(TR_KEY_seed_ratio_mode, TR_RATIOLIMIT_UNLIMITED);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 955:
+            955 => {
+//|                 if (auto const val = tr_num_parse<int64_t>(optarg_sv))
+//|                 {
+                { let val = tr_num_parse::<i64>(optarg_sv, None, 10); if val.is_some() {
+//|                     args.insert_or_assign(TR_KEY_seed_idle_limit, *val);
+                    args.insert_or_assign(TR_KEY_seed_idle_limit, val.unwrap());
+//|                     args.insert_or_assign(TR_KEY_seed_idle_mode, TR_IDLELIMIT_SINGLE);
+                    args.insert_or_assign(TR_KEY_seed_idle_mode, TR_IDLELIMIT_SINGLE);
+//|                 }
+                }
+//|                 else
+//|                 {
+                else {
+//|                     fmt::print(stderr, "Argument to '-isl'/'--idle-seeding-limit' should be an integer");
+                    // [deviation: remote.415]
+                    beprint!("Argument to '-isl'/'--idle-seeding-limit' should be an integer");
+//|                     status |= EXIT_FAILURE;
+                    status |= libc::EXIT_FAILURE;
+//|                 }
+                }
+                }
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 956:
+            956 => {
+//|                 args.insert_or_assign(TR_KEY_seed_idle_mode, TR_IDLELIMIT_GLOBAL);
+                args.insert_or_assign(TR_KEY_seed_idle_mode, TR_IDLELIMIT_GLOBAL);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 957:
+            957 => {
+//|                 args.insert_or_assign(TR_KEY_seed_idle_mode, TR_IDLELIMIT_UNLIMITED);
+                args.insert_or_assign(TR_KEY_seed_idle_mode, TR_IDLELIMIT_UNLIMITED);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 984:
+            984 => {
+//|                 args.insert_or_assign(TR_KEY_honors_session_limits, true);
+                args.insert_or_assign(TR_KEY_honors_session_limits, true);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 985:
+            985 => {
+//|                 args.insert_or_assign(TR_KEY_honors_session_limits, false);
+                args.insert_or_assign(TR_KEY_honors_session_limits, false);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             default:
+            _ => {
+//|                 TR_ASSERT_MSG(false, "unhandled value");
+                TR_ASSERT_MSG!(false, b"unhandled value");
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|             }
+            }
+//|         }
+        }
+//|         else if (step_mode == (MODE_TORRENT_SET | MODE_TORRENT_ADD))
+//|         {
+        else if step_mode == (MODE_TORRENT_SET | MODE_TORRENT_ADD) {
+//|             tr_variant::Map& args = tadd.has_value() ? ensure_tadd(tadd) : ensure_tset(tset);
+            let args = if tadd.has_value() { ensure_tadd(&mut tadd) } else { ensure_tset(&mut tset) };
+//|
+//|             switch (c)
+//|             {
+            match c {
+//|             case 'g':
+            103 /* 'g' */ => {
+//|                 args.insert_or_assign(TR_KEY_files_wanted, make_files_list(optarg_sv));
+                args.insert_or_assign(TR_KEY_files_wanted, make_files_list(optarg_sv));
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 'G':
+            71 /* 'G' */ => {
+//|                 args.insert_or_assign(TR_KEY_files_unwanted, make_files_list(optarg_sv));
+                args.insert_or_assign(TR_KEY_files_unwanted, make_files_list(optarg_sv));
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 'L':
+            76 /* 'L' */ => {
+//|                 add_labels(args, optarg_sv);
+                add_labels(args, optarg_sv);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 730:
+            730 => {
+//|                 set_group(args, optarg_sv);
+                set_group(args, optarg_sv);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 731:
+            731 => {
+//|                 set_group(args, ""sv);
+                set_group(args, sv!(""));
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 900:
+            900 => {
+//|                 args.insert_or_assign(TR_KEY_priority_high, make_files_list(optarg_sv));
+                args.insert_or_assign(TR_KEY_priority_high, make_files_list(optarg_sv));
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 901:
+            901 => {
+//|                 args.insert_or_assign(TR_KEY_priority_normal, make_files_list(optarg_sv));
+                args.insert_or_assign(TR_KEY_priority_normal, make_files_list(optarg_sv));
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 902:
+            902 => {
+//|                 args.insert_or_assign(TR_KEY_priority_low, make_files_list(optarg_sv));
+                args.insert_or_assign(TR_KEY_priority_low, make_files_list(optarg_sv));
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 700:
+            700 => {
+//|                 args.insert_or_assign(TR_KEY_bandwidth_priority, 1);
+                args.insert_or_assign(TR_KEY_bandwidth_priority, 1);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 701:
+            701 => {
+//|                 args.insert_or_assign(TR_KEY_bandwidth_priority, 0);
+                args.insert_or_assign(TR_KEY_bandwidth_priority, 0);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 702:
+            702 => {
+//|                 args.insert_or_assign(TR_KEY_bandwidth_priority, -1);
+                args.insert_or_assign(TR_KEY_bandwidth_priority, -1);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 710:
+            710 => {
+//|                 {
+                {
+//|                     auto* list = args.find_if<tr_variant::Vector>(TR_KEY_tracker_add);
+                    let mut list = args.find_if::<tr_variant__Vector>(TR_KEY_tracker_add);
+//|                     if (list == nullptr)
+//|                     {
+                    if list.is_none() {
+//|                         list = args.insert_or_assign(TR_KEY_tracker_add, tr_variant::make_vector(1))
+//|                                    .first.get_if<tr_variant::Vector>();
+                                   list = args.insert_or_assign(TR_KEY_tracker_add, tr_variant::make_vector(1)).0.get_if::<tr_variant__Vector>();
+//|                     }
+                    }
+//|                     list->emplace_back(optarg_sv);
+                    list.as_mut().unwrap().push(tr_variant::new__2(optarg_sv));
+//|                 }
+                }
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             default:
+            _ => {
+//|                 TR_ASSERT_MSG(false, "unhandled value");
+                TR_ASSERT_MSG!(false, b"unhandled value");
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|             }
+            }
+//|         }
+        }
+//|         else if (step_mode == (MODE_SESSION_SET | MODE_TORRENT_SET | MODE_TORRENT_ADD))
+//|         {
+        else if step_mode == (MODE_SESSION_SET | MODE_TORRENT_SET | MODE_TORRENT_ADD) {
+//|             tr_variant::Map& args = [&]() -> tr_variant::Map&
+//|             {
+            // [deviation: remote.403]
+            let tadd__p: *mut tr_variant = &mut tadd;
+            let tset__p: *mut tr_variant = &mut tset;
+            let sset__p: *mut tr_variant = &mut sset;
+            let config__p: *const RemoteConfig = &*config;
+            let args: &mut tr_variant__Map = (move || -> &mut tr_variant__Map {
+                // SAFETY: tadd, tset, sset and config outlive this immediately-called closure, as with upstream's [&] capture, and no other reference to them is live during the call.
+                let (tadd, tset, sset, config) = unsafe { (&mut *tadd__p, &mut *tset__p, &mut *sset__p, &*config__p) };
+//|                 if (tadd.has_value())
+//|                 {
+                if tadd.has_value() {
+//|                     return ensure_tadd(tadd);
+                    return ensure_tadd(tadd);
+//|                 }
+                }
+//|                 if (!std::empty(config.torrent_ids))
+//|                 {
+                if !config.torrent_ids.is_empty() {
+//|                     return ensure_tset(tset);
+                    return ensure_tset(tset);
+//|                 }
+                }
+//|                 return ensure_sset(sset);
+                return ensure_sset(sset);
+//|             }();
+            })();
+//|
+//|             switch (c)
+//|             {
+            match c {
+//|             case 994:
+            994 => {
+//|                 args.insert_or_assign(TR_KEY_sequential_download, true);
+                args.insert_or_assign(TR_KEY_sequential_download, true);
+//|                 if (optarg != nullptr)
+//|                 {
+                if !optarg.is_null() {
+//|                     args.insert_or_assign(TR_KEY_sequential_download_from_piece, numarg(optarg_sv));
+                    args.insert_or_assign(TR_KEY_sequential_download_from_piece, numarg(optarg_sv));
+//|                 }
+                }
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 995:
+            995 => {
+//|                 args.insert_or_assign(TR_KEY_sequential_download, false);
+                args.insert_or_assign(TR_KEY_sequential_download, false);
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             default:
+            _ => {
+//|                 TR_ASSERT_MSG(false, "unhandled value");
+                TR_ASSERT_MSG!(false, b"unhandled value");
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|             }
+            }
+//|         }
+        }
+//|         else if (step_mode == MODE_TORRENT_REMOVE)
+//|         {
+        else if step_mode == MODE_TORRENT_REMOVE {
+//|             auto params = tr_variant::Map{ 2U };
+            let mut params = tr_variant__Map::new__2(2);
+//|             params.try_emplace(TR_KEY_delete_local_data, c == 840);
+            params.try_emplace(TR_KEY_delete_local_data, c == 840);
+//|             add_id_arg(params, config);
+            add_id_arg__2(&mut params, config, b"");
+//|
+//|             auto map = tr_variant::Map{ 3U };
+            let mut map = tr_variant__Map::new__2(3);
+//|             map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(JsonRpc::Version));
+            map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(Version));
+//|             map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string(TR_KEY_torrent_remove));
+            map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string__2(TR_KEY_torrent_remove));
+//|             map.try_emplace(TR_KEY_params, std::move(params));
+            map.try_emplace(TR_KEY_params, params);
+//|
+//|             auto top = tr_variant{ std::move(map) };
+            let mut top = tr_variant::new__2(map);
+//|             status |= flush(rpcurl, &top, config);
+            status |= flush(rpcurl, &mut top, config);
+//|         }
+        }
+//|         else if (step_mode == MODE_TORRENT_START_STOP)
+//|         {
+        else if step_mode == MODE_TORRENT_START_STOP {
+//|             auto const is_stop = c == 'S';
+            let is_stop = c == 83 /* 'S' */;
+//|             if (auto* tadd_map = tadd.get_if<tr_variant::Map>(); tadd_map != nullptr)
+//|             {
+            { let mut tadd_map = tadd.get_if::<tr_variant__Map>(); if tadd_map.is_some() {
+//|                 auto* const params = tadd_map->find_if<tr_variant::Map>(TR_KEY_params);
+                let mut params = tadd_map.as_mut().unwrap().find_if::<tr_variant__Map>(TR_KEY_params);
+//|                 TR_ASSERT(params != nullptr);
+                TR_ASSERT!(params.is_some());
+//|                 if (params != nullptr)
+//|                 {
+                if params.is_some() {
+//|                     params->insert_or_assign(TR_KEY_paused, is_stop);
+                    params.as_mut().unwrap().insert_or_assign(TR_KEY_paused, is_stop);
+//|                 }
+                }
+//|             }
+            }
+//|             else
+//|             {
+            else {
+//|                 auto params = tr_variant::Map{ 1U };
+                let mut params = tr_variant__Map::new__2(1);
+//|                 add_id_arg(params, config);
+                add_id_arg__2(&mut params, config, b"");
+//|
+//|                 auto const key = is_stop ? TR_KEY_torrent_stop : TR_KEY_torrent_start;
+                let key = if is_stop { TR_KEY_torrent_stop } else { TR_KEY_torrent_start };
+//|                 auto map = tr_variant::Map{ 3U };
+                let mut map = tr_variant__Map::new__2(3);
+//|                 map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(JsonRpc::Version));
+                map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(Version));
+//|                 map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string(key));
+                map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string__2(key));
+//|                 map.try_emplace(TR_KEY_params, std::move(params));
+                map.try_emplace(TR_KEY_params, params);
+//|
+//|                 auto top = tr_variant{ std::move(map) };
+                let mut top = tr_variant::new__2(map);
+//|                 status |= flush(rpcurl, &top, config);
+                status |= flush(rpcurl, &mut top, config);
+//|             }
+            }
+            }
+//|         }
+        }
+//|         else if (step_mode == MODE_TORRENT_ACTION)
+//|         {
+        else if step_mode == MODE_TORRENT_ACTION {
+//|             static auto constexpr Method = [](int option)
+//|             {
+            // [deviation: remote.402]
+            let Method = |option: i32| -> tr_quark {
+//|                 switch (option)
+//|                 {
+                match option {
+//|                 case 'v':
+                118 /* 'v' */ => {
+//|                     return TR_KEY_torrent_verify;
+                    return TR_KEY_torrent_verify;
+//|                 case 600:
+                }
+                600 => {
+//|                     return TR_KEY_torrent_reannounce;
+                    return TR_KEY_torrent_reannounce;
+//|                 default:
+                }
+                _ => {
+//|                     TR_ASSERT_MSG(false, "unhandled value");
+                    TR_ASSERT_MSG!(false, b"unhandled value");
+//|                     return TR_KEY_NONE;
+                    return TR_KEY_NONE;
+//|                 }
+                }
+                }
+//|             };
+            };
+//|
+//|             if (auto* tset_map = tset.get_if<tr_variant::Map>(); tset_map != nullptr)
+//|             {
+            { let mut tset_map = tset.get_if::<tr_variant__Map>(); if tset_map.is_some() {
+//|                 auto* const params = tset_map->find_if<tr_variant::Map>(TR_KEY_params);
+                let mut params = tset_map.as_mut().unwrap().find_if::<tr_variant__Map>(TR_KEY_params);
+//|                 TR_ASSERT(params != nullptr);
+                TR_ASSERT!(params.is_some());
+//|                 if (params != nullptr)
+//|                 {
+                if params.is_some() {
+//|                     add_id_arg(*params, config);
+                    add_id_arg__2(params.as_mut().unwrap(), config, b"");
+//|                     status |= flush(rpcurl, &tset, config);
+                    status |= flush(rpcurl, &mut tset, config);
+//|                 }
+                }
+//|             }
+            }
+            }
+//|
+//|             auto params = tr_variant::Map{ 1U };
+            let mut params = tr_variant__Map::new__2(1);
+//|             add_id_arg(params, config);
+            add_id_arg__2(&mut params, config, b"");
+//|
+//|             auto const key = Method(c);
+            let key = Method(c);
+//|             auto map = tr_variant::Map{ 3U };
+            let mut map = tr_variant__Map::new__2(3);
+//|             map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(JsonRpc::Version));
+            map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(Version));
+//|             map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string(key));
+            map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string__2(key));
+//|             map.try_emplace(TR_KEY_params, std::move(params));
+            map.try_emplace(TR_KEY_params, params);
+//|
+//|             auto top = tr_variant{ std::move(map) };
+            let mut top = tr_variant::new__2(map);
+//|             status |= flush(rpcurl, &top, config);
+            status |= flush(rpcurl, &mut top, config);
+//|         }
+        }
+//|         else
+//|         {
+        else {
+//|             switch (c)
+//|             {
+            match c {
+//|             case 920: // session-info
+            920 => {
+//|                 {
+                {
+//|                     auto map = tr_variant::Map{ 3U };
+                    let mut map = tr_variant__Map::new__2(3);
+//|                     map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(JsonRpc::Version));
+                    map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(Version));
+//|                     map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string(TR_KEY_session_get));
+                    map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string__2(TR_KEY_session_get));
+//|                     map.try_emplace(TR_KEY_id, ID_SESSION);
+                    map.try_emplace(TR_KEY_id, ID_SESSION);
+//|
+//|                     auto top = tr_variant{ std::move(map) };
+                    let mut top = tr_variant::new__2(map);
+//|                     status |= flush(rpcurl, &top, config);
+                    status |= flush(rpcurl, &mut top, config);
+//|                 }
+                }
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 'w':
+            119 /* 'w' */ => {
+//|                 {
+                {
+//|                     auto& args = tadd.has_value() ? ensure_tadd(tadd) : ensure_sset(sset);
+                    let args = if tadd.has_value() { ensure_tadd(&mut tadd) } else { ensure_sset(&mut sset) };
+//|                     args.insert_or_assign(TR_KEY_download_dir, optarg_sv);
+                    args.insert_or_assign(TR_KEY_download_dir, optarg_sv);
+//|                 }
+                }
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 850:
+            850 => {
+//|                 {
+                {
+//|                     auto map = tr_variant::Map{ 2U };
+                    let mut map = tr_variant__Map::new__2(2);
+//|                     map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(JsonRpc::Version));
+                    map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(Version));
+//|                     map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string(TR_KEY_session_close));
+                    map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string__2(TR_KEY_session_close));
+//|                     auto top = tr_variant{ std::move(map) };
+                    let mut top = tr_variant::new__2(map);
+//|                     status |= flush(rpcurl, &top, config);
+                    status |= flush(rpcurl, &mut top, config);
+//|                 }
+                }
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 963:
+            963 => {
+//|                 {
+                {
+//|                     auto map = tr_variant::Map{ 3U };
+                    let mut map = tr_variant__Map::new__2(3);
+//|                     map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(JsonRpc::Version));
+                    map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(Version));
+//|                     map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string(TR_KEY_blocklist_update));
+                    map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string__2(TR_KEY_blocklist_update));
+//|                     map.try_emplace(TR_KEY_id, ID_BLOCKLIST);
+                    map.try_emplace(TR_KEY_id, ID_BLOCKLIST);
+//|                     auto top = tr_variant{ std::move(map) };
+                    let mut top = tr_variant::new__2(map);
+//|                     status |= flush(rpcurl, &top, config);
+                    status |= flush(rpcurl, &mut top, config);
+//|                 }
+                }
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 921:
+            921 => {
+//|                 {
+                {
+//|                     auto map = tr_variant::Map{ 3U };
+                    let mut map = tr_variant__Map::new__2(3);
+//|                     map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(JsonRpc::Version));
+                    map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(Version));
+//|                     map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string(TR_KEY_session_stats));
+                    map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string__2(TR_KEY_session_stats));
+//|                     map.try_emplace(TR_KEY_id, ID_STATS);
+                    map.try_emplace(TR_KEY_id, ID_STATS);
+//|                     auto top = tr_variant{ std::move(map) };
+                    let mut top = tr_variant::new__2(map);
+//|                     status |= flush(rpcurl, &top, config);
+                    status |= flush(rpcurl, &mut top, config);
+//|                 }
+                }
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 962:
+            962 => {
+//|                 {
+                {
+//|                     auto map = tr_variant::Map{ 3U };
+                    let mut map = tr_variant__Map::new__2(3);
+//|                     map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(JsonRpc::Version));
+                    map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(Version));
+//|                     map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string(TR_KEY_port_test));
+                    map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string__2(TR_KEY_port_test));
+//|                     map.try_emplace(TR_KEY_id, ID_PORTTEST);
+                    map.try_emplace(TR_KEY_id, ID_PORTTEST);
+//|                     auto top = tr_variant{ std::move(map) };
+                    let mut top = tr_variant::new__2(map);
+//|                     status |= flush(rpcurl, &top, config);
+                    status |= flush(rpcurl, &mut top, config);
+//|                 }
+                }
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 960:
+            960 => {
+//|                 {
+                {
+//|                     auto params = tr_variant::Map{ 3U };
+                    let mut params = tr_variant__Map::new__2(3);
+//|                     params.try_emplace(TR_KEY_location, optarg_sv);
+                    params.try_emplace(TR_KEY_location, optarg_sv);
+//|                     params.try_emplace(TR_KEY_move, true);
+                    params.try_emplace(TR_KEY_move, true);
+//|                     add_id_arg(params, config);
+                    add_id_arg__2(&mut params, config, b"");
+//|
+//|                     auto map = tr_variant::Map{ 4U };
+                    let mut map = tr_variant__Map::new__2(4);
+//|                     map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(JsonRpc::Version));
+                    map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(Version));
+//|                     map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string(TR_KEY_torrent_set_location));
+                    map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string__2(TR_KEY_torrent_set_location));
+//|                     map.try_emplace(TR_KEY_params, std::move(params));
+                    map.try_emplace(TR_KEY_params, params);
+//|                     map.try_emplace(TR_KEY_id, ID_NOOP);
+                    map.try_emplace(TR_KEY_id, ID_NOOP);
+//|
+//|                     auto top = tr_variant{ std::move(map) };
+                    let mut top = tr_variant::new__2(map);
+//|                     status |= flush(rpcurl, &top, config);
+                    status |= flush(rpcurl, &mut top, config);
+//|                 }
+                }
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 961: /* set location */
+            961 => {
+//|                 // TODO (5.0.0):
+//|                 // 1. Remove tadd.has_value() branch
+//|                 // 2. Group with --move under MODE_TORRENT_SET_LOCATION
+//|                 if (auto* tadd_map = tadd.get_if<tr_variant::Map>(); tadd_map != nullptr)
+//|                 {
+                { let mut tadd_map = tadd.get_if::<tr_variant__Map>(); if tadd_map.is_some() {
+//|                     auto* const params = tadd_map->find_if<tr_variant::Map>(TR_KEY_params);
+                    let mut params = tadd_map.as_mut().unwrap().find_if::<tr_variant__Map>(TR_KEY_params);
+//|                     TR_ASSERT(params != nullptr);
+                    TR_ASSERT!(params.is_some());
+//|                     if (params != nullptr)
+//|                     {
+                    if params.is_some() {
+//|                         params->try_emplace(TR_KEY_download_dir, optarg_sv);
+                        params.as_mut().unwrap().try_emplace(TR_KEY_download_dir, optarg_sv);
+//|                     }
+                    }
+//|                 }
+                }
+//|                 else
+//|                 {
+                else {
+//|                     auto params = tr_variant::Map{ 3U };
+                    let mut params = tr_variant__Map::new__2(3);
+//|                     params.try_emplace(TR_KEY_location, optarg_sv);
+                    params.try_emplace(TR_KEY_location, optarg_sv);
+//|                     params.try_emplace(TR_KEY_move, false);
+                    params.try_emplace(TR_KEY_move, false);
+//|                     add_id_arg(params, config);
+                    add_id_arg__2(&mut params, config, b"");
+//|
+//|                     auto map = tr_variant::Map{ 4U };
+                    let mut map = tr_variant__Map::new__2(4);
+//|                     map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(JsonRpc::Version));
+                    map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(Version));
+//|                     map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string(TR_KEY_torrent_set_location));
+                    map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string__2(TR_KEY_torrent_set_location));
+//|                     map.try_emplace(TR_KEY_params, std::move(params));
+                    map.try_emplace(TR_KEY_params, params);
+//|                     map.try_emplace(TR_KEY_id, ID_NOOP);
+                    map.try_emplace(TR_KEY_id, ID_NOOP);
+//|
+//|                     auto top = tr_variant{ std::move(map) };
+                    let mut top = tr_variant::new__2(map);
+//|                     status |= flush(rpcurl, &top, config);
+                    status |= flush(rpcurl, &mut top, config);
+//|                 }
+                }
+                }
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 964:
+            964 => {
+//|                 {
+                {
+//|                     auto args = tr_variant::Map{ 3U };
+                    let mut args = tr_variant__Map::new__2(3);
+//|                     args.try_emplace(TR_KEY_path, rename_from);
+                    args.try_emplace(TR_KEY_path, rename_from.clone());
+//|                     args.try_emplace(TR_KEY_name, optarg_sv);
+                    args.try_emplace(TR_KEY_name, optarg_sv);
+//|                     add_id_arg(args, config);
+                    add_id_arg__2(&mut args, config, b"");
+//|
+//|                     auto map = tr_variant::Map{ 4U };
+                    let mut map = tr_variant__Map::new__2(4);
+//|                     map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(JsonRpc::Version));
+                    map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(Version));
+//|                     map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string(TR_KEY_torrent_rename_path));
+                    map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string__2(TR_KEY_torrent_rename_path));
+//|                     map.try_emplace(TR_KEY_params, std::move(args));
+                    map.try_emplace(TR_KEY_params, args);
+//|                     map.try_emplace(TR_KEY_id, ID_NOOP);
+                    map.try_emplace(TR_KEY_id, ID_NOOP);
+//|
+//|                     auto top = tr_variant{ std::move(map) };
+                    let mut top = tr_variant::new__2(map);
+//|                     status |= flush(rpcurl, &top, config);
+                    status |= flush(rpcurl, &mut top, config);
+//|                     rename_from.clear();
+                    rename_from.clear();
+//|                 }
+                }
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 965:
+            965 => {
+//|                 rename_from = optarg_sv;
+                rename_from = optarg_sv.to_vec();
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             case 732:
+            732 => {
+//|                 {
+                {
+//|                     auto map = tr_variant::Map{ 3U };
+                    let mut map = tr_variant__Map::new__2(3);
+//|                     map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(JsonRpc::Version));
+                    map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(Version));
+//|                     map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string(TR_KEY_group_get));
+                    map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string__2(TR_KEY_group_get));
+//|                     map.try_emplace(TR_KEY_id, ID_GROUPS);
+                    map.try_emplace(TR_KEY_id, ID_GROUPS);
+//|
+//|                     auto top = tr_variant{ std::move(map) };
+                    let mut top = tr_variant::new__2(map);
+//|                     status |= flush(rpcurl, &top, config);
+                    status |= flush(rpcurl, &mut top, config);
+//|                 }
+                }
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|
+//|             default:
+            _ => {
+//|                 fmt::print(stderr, "got opt [{:d}]\n", c);
+                // [deviation: remote.416]
+                beprint!("got opt [{}]\n", c);
+//|                 show_usage();
+                show_usage();
+//|                 break;
+                // [no-equivalent: trailing break; the match arm ends the case]
+                }
+//|             }
+            }
+//|         }
+        }
+        }
+//|     }
+    }
+//|
+//|     if (tadd.has_value())
+//|     {
+    if tadd.has_value() {
+//|         status |= flush(rpcurl, &tadd, config);
+        status |= flush(rpcurl, &mut tadd, config);
+//|     }
+    }
+//|
+//|     if (auto* tset_map = tset.get_if<tr_variant::Map>(); tset_map != nullptr)
+//|     {
+    { let mut tset_map = tset.get_if::<tr_variant__Map>(); if tset_map.is_some() {
+//|         auto* const params = tset_map->find_if<tr_variant::Map>(TR_KEY_params);
+        let mut params = tset_map.as_mut().unwrap().find_if::<tr_variant__Map>(TR_KEY_params);
+//|         TR_ASSERT(params != nullptr);
+        TR_ASSERT!(params.is_some());
+//|         if (params != nullptr)
+//|         {
+        if params.is_some() {
+//|             add_id_arg(*params, config);
+            add_id_arg__2(params.as_mut().unwrap(), config, b"");
+//|             status |= flush(rpcurl, &tset, config);
+            status |= flush(rpcurl, &mut tset, config);
+//|         }
+        }
+//|     }
+    }
+    }
+//|
+//|     if (sset.has_value())
+//|     {
+    if sset.has_value() {
+//|         status |= flush(rpcurl, &sset, config);
+        status |= flush(rpcurl, &mut sset, config);
+//|     }
+    }
+//|
+//|     return status;
+    return status;
+//| }
+}
+//|
+//| bool parse_port_string(std::string_view sv, uint16_t& port)
+//| {
+fn parse_port_string(sv: &[u8], port: &mut u16) -> bool {
+//|     auto remainder = std::string_view{};
+    let mut remainder: &[u8] = b"";
+//|     auto parsed = tr_num_parse<uint16_t>(sv, &remainder);
+    let parsed = tr_num_parse::<u16>(sv, Some(&mut remainder), 10);
+//|     auto ok = parsed && std::empty(remainder);
+    let ok = parsed.is_some() && remainder.is_empty();
+//|     if (ok)
+//|     {
+    if ok {
+//|         port = *parsed;
+        *port = parsed.unwrap();
+//|     }
+    }
+//|
+//|     return ok;
+    return ok;
+//| }
+}
+//|
+//| /* [host:port] or [host] or [port] or [http(s?)://host:port/transmission/] */
+//| void get_host_and_port_and_rpc_url(
+//|     int& argc,
+//|     char** argv,
+//|     std::string& host,
+//|     uint16_t& port,
+//|     std::string& rpcurl,
+//|     RemoteConfig& config)
+//| {
+fn get_host_and_port_and_rpc_url(argc: &mut i32, argv: &mut [*mut c_char], host: &mut Vec<u8>, port: &mut u16, rpcurl: &mut Vec<u8>, config: &mut RemoteConfig) {
+//|     if (*argv[1] == '-')
+//|     {
+    // SAFETY: argv[1] is a NUL-terminated argument; tr_main has checked argc >= 2.
+    if unsafe { *argv[1] } == b'-' as c_char {
+//|         return;
+        return;
+//|     }
+    }
+//|
+//|     auto const sv = std::string_view{ argv[1] };
+    // SAFETY: argv[1] is a NUL-terminated argument string that outlives this call.
+    let sv = unsafe { shim::cstr_to_sv(argv[1] as *const c_char) };
+//|     if (tr_strv_starts_with(sv, "http://")) /* user passed in http rpc url */
+//|     {
+    if tr_strv_starts_with__2(sv, b"http://") {
+//|         rpcurl = fmt::format("{:s}/rpc/", sv.substr(7));
+        // [deviation: remote.500] fmt::format becomes bformat! (libraries.md 5.1); {:s} is B(...)
+        *rpcurl = bformat!("{}/rpc/", shim::B(&sv[7..]));
+//|     }
+//|     else if (tr_strv_starts_with(sv, "https://")) /* user passed in https rpc url */
+//|     {
+    } else if tr_strv_starts_with__2(sv, b"https://") {
+//|         config.use_ssl = true;
+        config.use_ssl = true;
+//|         rpcurl = fmt::format("{:s}/rpc/", sv.substr(8));
+        // [deviation: remote.501] fmt::format becomes bformat! (libraries.md 5.1); {:s} is B(...)
+        *rpcurl = bformat!("{}/rpc/", shim::B(&sv[8..]));
+//|     }
+//|     else if (parse_port_string(sv, port))
+//|     {
+    } else if parse_port_string(sv, port) {
+//|         // it was just a port
+//|     }
+    } else {
+//|     else if (auto const first_colon = sv.find(':'); first_colon == std::string_view::npos)
+        let first_colon = sv.iter().position(|&c| c == b':');
+//|     {
+        if first_colon.is_none() {
+//|         // it was a non-ipv6 host with no port
+//|         host = sv;
+            // it was a non-ipv6 host with no port
+            *host = sv.to_vec();
+//|     }
+        } else {
+//|     else if (auto const last_colon = sv.rfind(':'); first_colon == last_colon)
+            let last_colon = sv.iter().rposition(|&c| c == b':');
+//|     {
+            if first_colon == last_colon {
+//|         // if only one colon, it's probably "$host:$port"
+//|         if (parse_port_string(sv.substr(last_colon + 1), port))
+//|         {
+                if parse_port_string(&sv[last_colon.unwrap() + 1..], port) {
+//|             host = sv.substr(0, last_colon);
+                    *host = sv[..last_colon.unwrap()].to_vec();
+//|         }
+                }
+//|     }
+            } else {
+//|     else
+//|     {
+//|         auto const is_unbracketed_ipv6 = !tr_strv_starts_with(sv, '[') && last_colon != std::string_view::npos;
+                let is_unbracketed_ipv6 = !tr_strv_starts_with(sv, b'[') && last_colon.is_some();
+//|         host = is_unbracketed_ipv6 ? fmt::format("[{:s}]", sv) : sv;
+                // [deviation: remote.502] fmt::format becomes bformat! (libraries.md 5.1); {:s} is B(...)
+                *host = if is_unbracketed_ipv6 {
+                    bformat!("[{}]", shim::B(sv))
+                } else {
+                    sv.to_vec()
+                };
+//|     }
+            }
+        }
+    }
+//|
+//|     argc -= 1;
+    *argc -= 1;
+//|
+//|     for (int i = 1; i < argc; ++i)
+//|     {
+    { let mut i: i32 = 1; while i < *argc {
+//|         argv[i] = argv[i + 1];
+        argv[i as usize] = argv[(i + 1) as usize];
+        i += 1;
+//|     }
+    } }
+//| }
+}
+//| } // namespace
+//|
+//| int tr_main(int argc, char* argv[])
+//| {
+fn tr_main(mut argc: i32, argv: *mut *mut c_char) -> i32 {
+//|     tr_lib_init();
+    tr_lib_init();
+//|
+//|     tr_locale_set_global("");
+    tr_locale_set_global(b"\0".as_ptr() as *const c_char);
+//|
+//|     auto config = RemoteConfig{};
+    let mut config = RemoteConfig::default();
+//|     auto port = DefaultPort;
+    let mut port = DefaultPort;
+//|     auto host = std::string{};
+    let mut host: Vec<u8> = Vec::new();
+//|     auto rpcurl = std::string{};
+    let mut rpcurl: Vec<u8> = Vec::new();
+//|
+//|     if (argc < 2)
+//|     {
+    if argc < 2 {
+//|         show_usage();
+        show_usage();
+//|         return EXIT_FAILURE;
+        return libc::EXIT_FAILURE;
+//|     }
+    }
+    // [deviation: remote.504] argv is taken as a pointer plus length (argc + 1 entries, trailing NULL, the C main contract) instead of char* argv[]
+    // SAFETY: argv has argc + 1 entries with a trailing NULL, as the C main contract guarantees; the slice is used only within this call.
+    let argv = unsafe { std::slice::from_raw_parts_mut(argv, argc as usize + 1) };
+//|
+//|     get_host_and_port_and_rpc_url(argc, argv, host, port, rpcurl, config);
+    get_host_and_port_and_rpc_url(&mut argc, argv, &mut host, &mut port, &mut rpcurl, &mut config);
+//|
+//|     if (std::empty(host))
+//|     {
+    if host.is_empty() {
+//|         host = DefaultHost;
+        host = DefaultHost.to_vec();
+//|     }
+    }
+//|
+//|     if (std::empty(rpcurl))
+//|     {
+    if rpcurl.is_empty() {
+//|         rpcurl = fmt::format("{:s}:{:d}{:s}", host, port, DefaultUrl);
+        // [deviation: remote.503] fmt::format becomes bformat! (libraries.md 5.1); {:s} is B(...), {:d} is {}
+        rpcurl = bformat!("{}:{}{}", shim::B(&host), port, shim::B(DefaultUrl));
+//|     }
+    }
+    // [deviation: remote.505] rpcurl.c_str() becomes a NUL-terminated CString for the process_args call
+    let rpcurl_c = std::ffi::CString::new(rpcurl).unwrap();
+//|
+//|     return process_args(rpcurl.c_str(), argc, (char const* const*)argv, config);
+    return process_args(rpcurl_c.as_ptr(), argc, argv.as_ptr() as *const *const c_char, &mut config);
+//| }
+}
