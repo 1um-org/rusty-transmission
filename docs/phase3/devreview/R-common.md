@@ -14,7 +14,7 @@ For EVERY row of your slice decide OK or one or more findings of these types:
 
 Be strict and concrete; do not report style. Do not skip rows: the row count you report must equal the slice's row count.
 
-Output: write `docs/phase3/devreview/R-NN.md`:
+Output: write `docs/phase3/devreview/R-NN.md` (the COORD explicitly asks for this file: it is the input of the U6 fix worker, not a summary report):
 ```
 # R-NN (slice-NN)
 rows reviewed: <n> (slice header says <n>)
