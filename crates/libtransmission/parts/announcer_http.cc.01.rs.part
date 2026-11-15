@@ -1,0 +1,647 @@
+use crate::*;
+//@ upstream: libtransmission/announcer-http.cc
+//| // This file Copyright © Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #include <algorithm> // std::copy_n()
+// [no-equivalent: #include of C++ standard library]
+//| #include <cctype>
+use libc;
+//| #include <cstddef> // std::byte, size_t
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <cstdint> // int64_t, uint8_t, uint...
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <ctime>
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <iomanip>
+// [no-equivalent: #include of C++ standard library]
+//| #include <iostream>
+// [no-equivalent: #include of C++ standard library]
+//| #include <iterator>
+// [no-equivalent: #include of C++ standard library]
+//| #include <optional>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string_view>
+// [no-equivalent: #include of C++ standard library]
+//| #include <utility>
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #include <curl/curl.h>
+use tr_curl_sys::*;
+//|
+//| #include <event2/http.h> /* for HTTP_OK */
+use tr_libevent_sys::*;
+//|
+//| #include <fmt/format.h>
+// [no-equivalent: replaced library fmt]
+use crate::shim::*;
+use std::ffi::c_void;
+//|
+//| #define LIBTRANSMISSION_ANNOUNCER_MODULE
+// [no-equivalent: preprocessor directive]
+//|
+//| #include "libtransmission/transmission.h"
+use crate::transmission::*;
+//|
+//| #include "libtransmission/announcer-common.h"
+use crate::announcer_common::*;
+//| #include "libtransmission/benc.h"
+use crate::benc::*;
+//| #include "libtransmission/crypto-utils.h"
+use crate::crypto_utils::*;
+//| #include "libtransmission/error.h"
+use crate::error::*;
+//| #include "libtransmission/log.h"
+use crate::log::*;
+//| #include "libtransmission/net.h"
+use crate::net::*;
+//| #include "libtransmission/peer-mgr.h" /* pex */
+use crate::peer_mgr::*;
+//| #include "libtransmission/session.h"
+use crate::session::*;
+//| #include "libtransmission/tr-assert.h"
+use crate::tr_assert::*;
+//| #include "libtransmission/tr-macros.h"
+use crate::tr_macros::*;
+//| #include "libtransmission/tr-strbuf.h" // tr_strbuf, tr_urlbuf
+use crate::tr_strbuf::*;
+//| #include "libtransmission/utils.h"
+use crate::utils::*;
+//| #include "libtransmission/web-utils.h"
+use crate::web_utils::*;
+//| #include "libtransmission/web.h"
+use crate::web::*;
+//|
+//| using namespace std::literals;
+// [no-equivalent: using-directive]
+//|
+//| namespace
+//| {
+// [no-equivalent: anonymous namespace; items are private]
+//| void verboseLog(std::string_view description, tr_direction direction, std::string_view message)
+//| {
+fn verboseLog(description: &[u8], direction: tr_direction, message: &[u8]) {
+//|     if (static bool const verbose = tr_env_key_exists("TR_CURL_VERBOSE"); !verbose)
+//|     {
+{
+    static verbose: Global<bool> = Global::new(|| tr_env_key_exists(c"TR_CURL_VERBOSE".as_ptr()));
+    // SAFETY: the Global is initialised once and only read afterwards.
+    if !unsafe { *verbose.get() } {
+//|         return;
+        return;
+//|     }
+} }
+//|
+//|     auto const direction_sv = direction == TR_DOWN ? "<< "sv : ">> "sv;
+let direction_sv: &[u8] = if direction == TR_DOWN { b"<< " } else { b">> " };
+//|     auto& out = std::cerr;
+// [no-equivalent: reference to std::cerr; output is written by beprint!]
+//|     out << description << '\n' << "[raw]"sv << direction_sv;
+// [deviation: announcer_http.100]
+beprint!("{}\n[raw]{}", B(description), B(direction_sv));
+//|     for (unsigned char const ch : message)
+//|     {
+for ch in message.iter().copied() {
+//|         if (isprint(ch) != 0)
+//|         {
+// SAFETY: isprint accepts any unsigned char value, as upstream
+if unsafe { libc::isprint(ch as i32) } != 0 {
+//|             out << ch;
+// [deviation: announcer_http.100]
+beprint!("{}", B(&[ch]));
+//|         }
+//|         else
+//|         {
+} else {
+//|             out << R"(\x)" << std::hex << std::setw(2) << std::setfill('0') << unsigned(ch) << std::dec << std::setw(1)
+//|                 << std::setfill(' ');
+// [deviation: announcer_http.101]
+beprint!("\\x{:02x}", ch as u32);
+//|         }
+    }
+//|     }
+    }
+//|     out << '\n' << "[b64]"sv << direction_sv << tr_base64_encode(message) << '\n';
+// [deviation: announcer_http.102]
+beprint!("\n[b64]{}{}\n", B(direction_sv), B(&tr_base64_encode(message)));
+//| }
+}
+//|
+//| auto constexpr MaxBencDepth = 8;
+const MaxBencDepth: i32 = 8;
+//| } // namespace
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| // --- Announce
+//|
+//| namespace
+//| {
+// [no-equivalent: anonymous namespace; items are private]
+//| namespace announce_helpers
+//| {
+mod announce_helpers {
+    use super::*;
+//| [[nodiscard]] constexpr std::string_view get_event_string(tr_announce_request const& req)
+//| {
+pub fn get_event_string(req: &tr_announce_request) -> &'static [u8] {
+//|     return req.partial_seed && (req.event != TR_ANNOUNCE_EVENT_STOPPED) ? "paused"sv : tr_announce_event_get_string(req.event);
+return if req.partial_seed && (req.event != TR_ANNOUNCE_EVENT_STOPPED) { b"paused" } else { tr_announce_event_get_string(req.event) };
+//| }
+}
+//|
+//| struct http_announce_data
+//| {
+//|     http_announce_data(tr_sha1_digest_t info_hash_in, tr_announce_response_func on_response_in, std::string_view log_name_in)
+//|         : info_hash{ info_hash_in }
+//|         , on_response{ std::move(on_response_in) }
+//|         , log_name{ log_name_in }
+//|     {
+impl http_announce_data {
+    pub fn new(info_hash_in: tr_sha1_digest_t, on_response_in: tr_announce_response_func, log_name_in: &[u8]) -> Self {
+        let mut this = Self {
+            info_hash: info_hash_in,
+            failed_response: None,
+            on_response: on_response_in,
+            requests_sent_count: 0,
+            requests_answered_count: 0,
+            succeeded: false,
+            log_name: log_name_in.to_vec(),
+        };
+//|     }
+        this
+    }
+}
+//|
+//|     tr_sha1_digest_t info_hash = {};
+// [no-equivalent: field; see struct http_announce_data below]
+//|     std::optional<tr_announce_response> failed_response;
+// [no-equivalent: field; see struct http_announce_data below]
+//|
+//|     tr_announce_response_func on_response;
+// [no-equivalent: field; see struct http_announce_data below]
+//|
+//|     uint8_t requests_sent_count = {};
+// [no-equivalent: field; see struct http_announce_data below]
+//|     uint8_t requests_answered_count = {};
+// [no-equivalent: field; see struct http_announce_data below]
+//|     bool succeeded = false;
+// [no-equivalent: field; see struct http_announce_data below]
+//|
+//|     std::string log_name;
+// [no-equivalent: field; see struct http_announce_data below]
+//| };
+#[repr(C)]
+pub struct http_announce_data {
+    pub info_hash: tr_sha1_digest_t,
+    pub failed_response: Option<tr_announce_response>,
+    pub on_response: tr_announce_response_func,
+    pub requests_sent_count: u8,
+    pub requests_answered_count: u8,
+    pub succeeded: bool,
+    pub log_name: Vec<u8>,
+}
+//|
+//| bool handleAnnounceResponse(tr_web::FetchResponse const& web_response, tr_announce_response& response)
+//| {
+pub fn handleAnnounceResponse(web_response: &tr_web__FetchResponse, response: &mut tr_announce_response) -> bool {
+//|     auto const& [status, body, primary_ip, did_connect, did_timeout, vdata] = web_response;
+let status = web_response.status;
+let body = &web_response.body;
+let primary_ip = &web_response.primary_ip;
+let did_connect = web_response.did_connect;
+let did_timeout = web_response.did_timeout;
+let vdata = web_response.user_data;
+//|     auto const& log_name = static_cast<http_announce_data const*>(vdata)->log_name;
+// SAFETY: vdata is the request state handed to fetch(); it lives until onAnnounceDone frees it, after this call
+let log_name = unsafe { &(*(vdata as *const http_announce_data)).log_name };
+//|
+//|     response.did_connect = did_connect;
+response.did_connect = did_connect;
+//|     response.did_timeout = did_timeout;
+response.did_timeout = did_timeout;
+//|     tr_logAddTrace("Got announce response", log_name);
+tr_logAddTrace!(b"Got announce response".to_vec(), log_name);
+//|
+//|     if (status != HTTP_OK)
+//|     {
+    // [deviation: announcer_http.119]
+    if status != 200 /* HTTP_OK */ {
+//|         auto const* const response_str = tr_webGetResponseStr(status);
+        let response_str = tr_webGetResponseStr(status);
+//|         response.errmsg = fmt::format("Tracker HTTP response {:d} ({:s})", status, response_str);
+        // [deviation: announcer_http.103]
+        // SAFETY: tr_webGetResponseStr returns a static NUL-terminated string
+        let response_str_sv = unsafe { cstr_to_sv(response_str) };
+        // [deviation: announcer_http.103]
+        response.errmsg = bformat!("Tracker HTTP response {} ({})", status, B(response_str_sv));
+//|
+//|         return false;
+        return false;
+//|     }
+    }
+//|
+//|     tr_announcerParseHttpAnnounceResponse(response, body, log_name);
+tr_announcerParseHttpAnnounceResponse(response, body, log_name);
+//|
+//|     if (!std::empty(response.errmsg))
+//|     {
+    if !response.errmsg.is_empty() {
+//|         return false;
+        return false;
+//|     }
+    }
+//|
+//|     if (!std::empty(response.pex6))
+//|     {
+    if !response.pex6.is_empty() {
+//|         tr_logAddTrace(fmt::format("got a peers6 length of {}", std::size(response.pex6)), log_name);
+        // [deviation: announcer_http.104]
+        tr_logAddTrace!(bformat!("got a peers6 length of {}", response.pex6.len()), log_name);
+//|     }
+    }
+//|
+//|     if (!std::empty(response.pex))
+//|     {
+    if !response.pex.is_empty() {
+//|         tr_logAddTrace(fmt::format("got a peers length of {}", std::size(response.pex)), log_name);
+        // [deviation: announcer_http.105]
+        tr_logAddTrace!(bformat!("got a peers length of {}", response.pex.len()), log_name);
+//|     }
+    }
+//|
+//|     return true;
+    return true;
+//| }
+}
+//|
+//| void onAnnounceDone(tr_web::FetchResponse const& web_response)
+//| {
+pub fn onAnnounceDone(web_response: &tr_web__FetchResponse) {
+//|     auto const& [status, body, primary_ip, did_connect, did_timeout, vdata] = web_response;
+let status = web_response.status;
+let body = &web_response.body;
+let primary_ip = &web_response.primary_ip;
+let did_connect = web_response.did_connect;
+let did_timeout = web_response.did_timeout;
+let vdata = web_response.user_data;
+//|     auto* const data = static_cast<http_announce_data*>(vdata);
+let data = vdata as *mut http_announce_data;
+//|
+//|     auto const got_all_responses = ++data->requests_answered_count == data->requests_sent_count;
+// SAFETY: data is the live request state passed to fetch(); it is freed only at the end of this function
+let got_all_responses = unsafe {
+    (*data).requests_answered_count = (*data).requests_answered_count.wrapping_add(1);
+    (*data).requests_answered_count == (*data).requests_sent_count
+};
+//|
+//|     TR_ASSERT(data->on_response);
+// SAFETY: data is live (see above)
+let has_on_response = unsafe { (*data).on_response.is_some() };
+TR_ASSERT!(has_on_response);
+//|     if (data->on_response)
+//|     {
+    if has_on_response {
+//|         tr_announce_response response;
+        let mut response = tr_announce_response::new();
+//|         response.info_hash = data->info_hash;
+        // SAFETY: data is live (see above)
+        response.info_hash = unsafe { (*data).info_hash };
+//|
+//|         if (handleAnnounceResponse(web_response, response))
+//|         {
+        if handleAnnounceResponse(web_response, &mut response) {
+//|             data->on_response(response);
+            // SAFETY: data is live; the callback does not free it
+            unsafe { ((*data).on_response.as_mut().unwrap())(&response) };
+//|             data->succeeded = true;
+            // SAFETY: data is live (see above)
+            unsafe { (*data).succeeded = true };
+//|         }
+        }
+//|         else if (!data->succeeded)
+//|         {
+        // SAFETY: data is live (see above)
+        else if !unsafe { (*data).succeeded } {
+//|             if (!data->failed_response || tr_announce_response::compare_failed(*data->failed_response, response) < 0)
+//|             {
+            // SAFETY: data is live (see above)
+            if unsafe { (*data).failed_response.is_none() || tr_announce_response::compare_failed((*data).failed_response.as_ref().unwrap(), &response) < 0 } {
+//|                 data->failed_response = std::move(response);
+                // SAFETY: data is live (see above)
+                unsafe { (*data).failed_response = Some(response) };
+//|             }
+            }
+//|
+//|             if (got_all_responses)
+//|             {
+            if got_all_responses {
+//|                 data->on_response(*data->failed_response);
+                // SAFETY: data is live; failed_response was set above or by an earlier response
+                unsafe { ((*data).on_response.as_mut().unwrap())((*data).failed_response.as_ref().unwrap()) };
+//|             }
+            }
+//|         }
+        }
+//|     }
+    }
+//|
+//|     // Free data if no more responses are expected
+//|     if (got_all_responses)
+//|     {
+    if got_all_responses {
+//|         delete data;
+        // SAFETY: data came from Box::into_raw in tr_tracker_http_announce; no more responses are expected, so this is the last use
+        unsafe { drop(Box::from_raw(data)) };
+//|     }
+    }
+//| }
+}
+//|
+//| void announce_url_new(tr_urlbuf& url, tr_session const* session, tr_announce_request const& req)
+//| {
+pub fn announce_url_new(url: &mut tr_urlbuf, session: &tr_session, req: &tr_announce_request) {
+//|     url.clear();
+url.clear();
+//|     auto out = std::back_inserter(url);
+let mut out = shim::back_inserter(url);
+//|
+//|     auto escaped_info_hash = tr_urlbuf{};
+let mut escaped_info_hash = tr_urlbuf::new();
+//|     tr_urlPercentEncode(std::back_inserter(escaped_info_hash), req.info_hash);
+// SAFETY: the inserter appends to escaped_info_hash, a tr_urlbuf, which cannot fail
+unsafe { tr_urlPercentEncode__2(shim::back_inserter(&mut escaped_info_hash), &req.info_hash) };
+//|
+//|     fmt::format_to(
+//|         out,
+//|         "{url}"
+//|         "{sep}info_hash={info_hash}"
+//|         "&peer_id={peer_id}"
+//|         "&port={port}"
+//|         "&uploaded={uploaded}"
+//|         "&downloaded={downloaded}"
+//|         "&left={left}"
+//|         "&numwant={numwant}"
+//|         "&key={key:08X}"
+//|         "&compact=1"
+//|         "&supportcrypto=1",
+//|         fmt::arg("url", req.announce_url),
+//|         fmt::arg("sep", tr_strv_contains(req.announce_url.sv(), '?') ? '&' : '?'),
+//|         fmt::arg("info_hash", std::data(escaped_info_hash)),
+//|         fmt::arg("peer_id", std::string_view{ std::data(req.peer_id), std::size(req.peer_id) }),
+//|         fmt::arg("port", req.port.host()),
+//|         fmt::arg("uploaded", req.up),
+//|         fmt::arg("downloaded", req.down),
+//|         fmt::arg("left", req.leftUntilComplete),
+//|         fmt::arg("numwant", req.numwant),
+//|         fmt::arg("key", req.key));
+let sep: u8 = if tr_strv_contains(req.announce_url.sv(), b'?') { b'&' } else { b'?' };
+// [deviation: announcer_http.106]
+// SAFETY: out appends to url, which cannot fail
+out = unsafe {
+    shim::copy(
+        &bformat!(
+            "{}{}info_hash={}&peer_id={}&port={}&uploaded={}&downloaded={}&left={}&numwant={}&key={:08X}&compact=1&supportcrypto=1",
+            B(req.announce_url.sv()),
+            B(&[sep]),
+            B(escaped_info_hash.sv()),
+            B(&req.peer_id),
+            req.port.host(),
+            req.up,
+            req.down,
+            req.leftUntilComplete,
+            req.numwant,
+            req.key
+        ),
+        out,
+    )
+};
+//|
+//|     if (session->encryptionMode() == TR_ENCRYPTION_REQUIRED)
+//|     {
+    if session.encryptionMode() == TR_ENCRYPTION_REQUIRED {
+//|         fmt::format_to(out, "&requirecrypto=1");
+        // [deviation: announcer_http.107]
+        // SAFETY: out appends to url, which cannot fail
+        out = unsafe { shim::copy(&bformat!("&requirecrypto=1"), out) };
+//|     }
+    }
+//|
+//|     if (req.corrupt != 0)
+//|     {
+    if req.corrupt != 0 {
+//|         fmt::format_to(out, "&corrupt={}", req.corrupt);
+        // [deviation: announcer_http.108]
+        // SAFETY: out appends to url, which cannot fail
+        out = unsafe { shim::copy(&bformat!("&corrupt={}", req.corrupt), out) };
+//|     }
+    }
+//|
+//|     if (auto const str = get_event_string(req); !std::empty(str))
+//|     {
+{
+    let str = get_event_string(req);
+    if !str.is_empty() {
+//|         fmt::format_to(out, "&event={}", str);
+        // [deviation: announcer_http.109]
+        // SAFETY: out appends to url, which cannot fail
+        out = unsafe { shim::copy(&bformat!("&event={}", B(str)), out) };
+//|     }
+} }
+//|
+//|     if (!std::empty(req.tracker_id))
+//|     {
+    if !req.tracker_id.is_empty() {
+//|         fmt::format_to(out, "&trackerid={}", req.tracker_id);
+        // [deviation: announcer_http.110]
+        // SAFETY: out appends to url, which cannot fail
+        out = unsafe { shim::copy(&bformat!("&trackerid={}", B(&req.tracker_id)), out) };
+//|     }
+    }
+//|
+//|     if (auto ipv4_addr = session->global_address(TR_AF_INET); ipv4_addr)
+//|     {
+{
+    let mut ipv4_addr = session.global_address(TR_AF_INET);
+    if ipv4_addr.is_some() {
+//|         auto buf = std::array<char, INET_ADDRSTRLEN>{};
+        let mut buf = [0u8; shim::sys::INET_ADDRSTRLEN as usize];
+//|         auto const display_name = ipv4_addr->display_name(std::data(buf), std::size(buf));
+        let display_name = ipv4_addr.as_ref().unwrap().display_name(buf.as_mut_ptr(), buf.len());
+//|         fmt::format_to(out, "&ipv4=");
+        // [deviation: announcer_http.111]
+        // SAFETY: out appends to url, which cannot fail
+        out = unsafe { shim::copy(&bformat!("&ipv4="), out) };
+//|         tr_urlPercentEncode(out, display_name);
+        // [deviation: announcer_http.113]
+        // SAFETY: the encoder appends to a fresh tr_urlbuf, which cannot fail
+        let mut encoded = tr_urlbuf::new();
+        unsafe { tr_urlPercentEncode(shim::back_inserter(&mut encoded), display_name, true) };
+        // SAFETY: out appends to url, which cannot fail
+        out = unsafe { shim::copy(encoded.sv(), out) };
+//|     }
+} }
+//|
+//|     if (auto ipv6_addr = session->global_address(TR_AF_INET6); ipv6_addr)
+//|     {
+{
+    let mut ipv6_addr = session.global_address(TR_AF_INET6);
+    if ipv6_addr.is_some() {
+//|         auto buf = std::array<char, INET6_ADDRSTRLEN>{};
+        let mut buf = [0u8; shim::sys::INET6_ADDRSTRLEN as usize];
+//|         auto const display_name = ipv6_addr->display_name(std::data(buf), std::size(buf));
+        let display_name = ipv6_addr.as_ref().unwrap().display_name(buf.as_mut_ptr(), buf.len());
+//|         fmt::format_to(out, "&ipv6=");
+        // [deviation: announcer_http.112]
+        // SAFETY: out appends to url, which cannot fail
+        out = unsafe { shim::copy(&bformat!("&ipv6="), out) };
+//|         tr_urlPercentEncode(out, display_name);
+        // [deviation: announcer_http.114]
+        // SAFETY: the encoder appends to a fresh tr_urlbuf, which cannot fail
+        let mut encoded = tr_urlbuf::new();
+        unsafe { tr_urlPercentEncode(shim::back_inserter(&mut encoded), display_name, true) };
+        // SAFETY: out appends to url, which cannot fail
+        out = unsafe { shim::copy(encoded.sv(), out) };
+//|     }
+} }
+//| }
+}
+//|
+//| [[nodiscard]] std::string format_ip_arg(std::string_view ip)
+//| {
+pub fn format_ip_arg(ip: &[u8]) -> Vec<u8> {
+//|     return fmt::format("&ip={:s}", ip);
+// [deviation: announcer_http.115]
+return bformat!("&ip={}", B(ip));
+//| }
+}
+//|
+//| } // namespace announce_helpers
+}
+//| } // namespace
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| void tr_tracker_http_announce(
+//|     tr_session const* session,
+//|     tr_announce_request const& request,
+//|     tr_announce_response_func on_response)
+//| {
+pub fn tr_tracker_http_announce(session: *const tr_session, request: &tr_announce_request, on_response: tr_announce_response_func) {
+//|     using namespace announce_helpers;
+// [no-equivalent: using-directive]
+//|
+//|     auto* const d = new http_announce_data{ request.info_hash, std::move(on_response), request.log_name };
+let d = Box::into_raw(Box::new(announce_helpers::http_announce_data::new(request.info_hash, on_response, &request.log_name)));
+//|
+//|     /* There are two alternative techniques for announcing both IPv4 and
+//|        IPv6 addresses. Previous version of BEP-7 suggests adding "ipv4="
+//|        and "ipv6=" parameters to the announce URL, while OpenTracker and
+//|        newer version of BEP-7 requires that peers announce once per each
+//|        public address they want to use.
+//|
+//|        We should ensure that we send the announce both via IPv6 and IPv4,
+//|        and to be safe we also add the "ipv4=" and "ipv6=" parameters, if
+//|        we already have them.
+//|      */
+//|     auto url = tr_urlbuf{};
+let mut url = tr_urlbuf::new();
+//|     announce_url_new(url, session, request);
+// SAFETY: session is the live session that called us, as upstream requires; it outlives this call
+announce_helpers::announce_url_new(&mut url, unsafe { &*session }, request);
+//|     auto options = tr_web::FetchOptions{ url.sv(), onAnnounceDone, d };
+let mut options = tr_web__FetchOptions::new(
+    url.sv(),
+    Box::new(announce_helpers::onAnnounceDone),
+    d as *mut c_void,
+    tr_web__FetchOptions::DefaultTimeoutSecs,
+);
+//|     options.timeout_secs = TrAnnounceTimeoutSec;
+options.timeout_secs = TrAnnounceTimeoutSec;
+//|     options.sndbuf = 4096;
+options.sndbuf = Some(4096);
+//|     options.rcvbuf = 4096;
+options.rcvbuf = Some(4096);
+//|
+//|     auto do_make_request = [&](std::string_view const& protocol_name, tr_web::FetchOptions&& opt)
+//|     {
+let do_make_request = |protocol_name: &[u8], opt: tr_web__FetchOptions| {
+//|         tr_logAddTrace(fmt::format("Sending {} announce to libcurl: '{}'", protocol_name, opt.url), request.log_name);
+        // [deviation: announcer_http.116]
+        tr_logAddTrace!(bformat!("Sending {} announce to libcurl: '{}'", B(protocol_name), B(&opt.url)), &request.log_name);
+//|         session->fetch(std::move(opt));
+        // SAFETY: session outlives this call, as upstream requires
+        unsafe { (*session).fetch(opt) };
+//|     };
+};
+//|
+//|     /*
+//|      * Before Curl 7.77.0, if we explicitly choose the IP version we want
+//|      * to use, it is still possible that the wrong one is used. The workaround
+//|      * is expensive (disabling DNS cache), so instead we have to make do with
+//|      * a request that we don't know whether it will go through IPv6 or IPv4.
+//|      */
+//|     static auto const use_curl_workaround = curl_version_info(CURLVERSION_NOW)->version_num < 0x074D00 /* 7.77.0 */;
+// [deviation: announcer_http.117]
+static use_curl_workaround: Global<bool> = Global::new(|| tr_web__Impl::get_curl_version() < 0x074D00);
+//|     if (use_curl_workaround || session->useAnnounceIP())
+//|     {
+    // SAFETY: the Global is initialised once and only read afterwards; session outlives this call
+    if unsafe { *use_curl_workaround.get() || (*session).useAnnounceIP() } {
+//|         if (session->useAnnounceIP())
+//|         {
+        // SAFETY: session outlives this call, as upstream requires
+        if unsafe { (*session).useAnnounceIP() } {
+//|             options.url += format_ip_arg(session->announceIP());
+            // SAFETY: session outlives this call, as upstream requires
+            let announce_ip = unsafe { (*session).announceIP() };
+            options.url.extend_from_slice(&announce_helpers::format_ip_arg(announce_ip));
+//|         }
+        }
+//|
+//|         d->requests_sent_count = 1;
+        // SAFETY: d is the live request state allocated above
+        unsafe { (*d).requests_sent_count = 1 };
+//|         do_make_request(""sv, std::move(options));
+        do_make_request(b"", options);
+//|     }
+//|     else
+//|     {
+    } else {
+//|         d->requests_sent_count = 2;
+        // SAFETY: d is the live request state allocated above
+        unsafe { (*d).requests_sent_count = 2 };
+//|
+//|         // First try to send the announce via IPv4
+//|         auto ipv4_options = options;
+        // [gap: std::function copy]
+        // [deviation: announcer_http.118]
+        let mut ipv4_options = tr_web__FetchOptions {
+            url: options.url.clone(),
+            done_func: Some(Box::new(announce_helpers::onAnnounceDone)),
+            done_func_user_data: options.done_func_user_data,
+            cookies: options.cookies.clone(),
+            range: options.range,
+            speed_limit_tag: options.speed_limit_tag,
+            sndbuf: options.sndbuf,
+            rcvbuf: options.rcvbuf,
+            timeout_secs: options.timeout_secs,
+            on_data_received: None,
+            ip_proto: options.ip_proto,
+        };
+//|         ipv4_options.ip_proto = tr_web::FetchOptions::IPProtocol::V4;
+        ipv4_options.ip_proto = tr_web__FetchOptions__IPProtocol::V4;
+//|         do_make_request("IPv4"sv, std::move(ipv4_options));
+        do_make_request(b"IPv4", ipv4_options);
+//|
+//|         // Then try to send via IPv6
+//|         options.ip_proto = tr_web::FetchOptions::IPProtocol::V6;
+        options.ip_proto = tr_web__FetchOptions__IPProtocol::V6;
+//|         do_make_request("IPv6"sv, std::move(options));
+        do_make_request(b"IPv6", options);
+//|     }
+    }
+//| }
+}
