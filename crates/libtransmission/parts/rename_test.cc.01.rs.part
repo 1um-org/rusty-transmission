@@ -1,0 +1,418 @@
+use crate::*;
+//@ upstream: tests/libtransmission/rename-test.cc
+//| // This file Copyright (C) 2013-2022 Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #include <array>
+// [no-equivalent: #include of C++ standard library]
+//| #include <cerrno>
+// [no-equivalent: #include of C/C++ standard library]
+use libc;
+use std::ffi::{c_char, c_void};
+//| #include <cstddef> // size_t
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <cstdint> // uint32_t, uint64_t
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <string>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string_view>
+// [no-equivalent: #include of C++ standard library]
+use crate::shim::strings::*;
+//| #include <vector>
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #include <libtransmission/transmission.h>
+use crate::transmission::*;
+//|
+//| #include <libtransmission/crypto-utils.h>
+use crate::crypto_utils::*;
+//| #include <libtransmission/error.h>
+use crate::error::*;
+//| #include <libtransmission/file.h>
+use crate::file::*;
+//| #include <libtransmission/resume.h>
+use crate::resume::*;
+//| #include <libtransmission/torrent.h> // tr_isTorrent()
+use crate::torrent::*;
+use crate::torrent_ctor::*;
+//| #include <libtransmission/tr-strbuf.h>
+use crate::tr_strbuf::*;
+//| #include <libtransmission/utils.h>
+use crate::utils::*;
+//|
+//| #include "gtest/gtest.h"
+// [no-equivalent: replaced library googletest]
+//| #include "test-fixtures.h"
+use super::test_fixtures::*;
+use crate::shim::gtest::*;
+//|
+//| struct tr_ctor;
+// [no-equivalent: forward declaration]
+//|
+//| using namespace std::literals;
+// [no-equivalent: using-directive]
+//|
+//| namespace libtransmission::test
+// [no-equivalent: namespace flattened]
+//| {
+// [no-equivalent: namespace flattened]
+//|
+//| class RenameTest : public SessionTest
+//| {
+//|     static auto constexpr MaxWaitMsec = 3000;
+impl RenameTest {
+    pub const MaxWaitMsec: i32 = 3000;
+}
+//|
+//| protected:
+// [no-equivalent: access specifier]
+//|     void torrentRemoveAndWait(tr_torrent* tor, size_t expected_torrent_count)
+//|     {
+impl RenameTest {
+    pub(crate) fn torrentRemoveAndWait(&mut self, tor: *mut tr_torrent, expected_torrent_count: usize) {
+//|         tr_torrentRemove(tor, false, nullptr, nullptr);
+        tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+//|         auto const test = [this, expected_torrent_count]()
+//|         {
+        let mut test = || -> bool {
+//|             return std::size(session_->torrents()) == expected_torrent_count;
+        // SAFETY: self.base.session_ is the session the fixture opened in SetUp; it stays open until TearDown.
+            return unsafe { (*self.base.session_).torrents() }.size() == expected_torrent_count;
+//|         };
+        };
+//|         EXPECT_TRUE(waitFor(test, MaxWaitMsec));
+        EXPECT_TRUE!(waitFor__2(&mut test, Self::MaxWaitMsec));
+//|     }
+    }
+}
+//|
+//|     static void createSingleFileTorrentContents(std::string_view top)
+//|     {
+impl RenameTest {
+    pub(crate) fn createSingleFileTorrentContents(top: &[u8]) {
+//|         auto const path = tr_pathbuf{ top, "/hello-world.txt" };
+        let path = tr_pathbuf::new__2((top, sv!("/hello-world.txt")));
+//|         createFileWithContents(path, "hello, world!\n");
+        SandboxedTest::createFileWithContents__3(path.sv(), c"hello, world!\n".as_ptr() as *const c_void);
+//|     }
+    }
+}
+//|
+//|     static void createMultifileTorrentContents(std::string_view top)
+//|     {
+impl RenameTest {
+    pub(crate) fn createMultifileTorrentContents(top: &[u8]) {
+//|         auto path = tr_pathbuf{ top, "/Felidae/Felinae/Acinonyx/Cheetah/Chester"sv };
+        let mut path = tr_pathbuf::new__2((top, sv!("/Felidae/Felinae/Acinonyx/Cheetah/Chester")));
+//|         createFileWithContents(path, "It ain't easy bein' cheesy.\n");
+        SandboxedTest::createFileWithContents__3(path.sv(), c"It ain't easy bein' cheesy.\n".as_ptr() as *const c_void);
+//|
+//|         path.assign(top, "/Felidae/Pantherinae/Panthera/Tiger/Tony"sv);
+        path.assign((top, sv!("/Felidae/Pantherinae/Panthera/Tiger/Tony")));
+//|         createFileWithContents(path, "They’re Grrrrreat!\n");
+        SandboxedTest::createFileWithContents__3(path.sv(), c"They’re Grrrrreat!\n".as_ptr() as *const c_void);
+//|
+//|         path.assign(top, "/Felidae/Felinae/Felis/catus/Kyphi"sv);
+        path.assign((top, sv!("/Felidae/Felinae/Felis/catus/Kyphi")));
+//|         createFileWithContents(path, "Inquisitive\n");
+        SandboxedTest::createFileWithContents__3(path.sv(), c"Inquisitive\n".as_ptr() as *const c_void);
+//|
+//|         path.assign(top, "/Felidae/Felinae/Felis/catus/Saffron"sv);
+        path.assign((top, sv!("/Felidae/Felinae/Felis/catus/Saffron")));
+//|         createFileWithContents(path, "Tough\n");
+        SandboxedTest::createFileWithContents__3(path.sv(), c"Tough\n".as_ptr() as *const c_void);
+//|
+//|         sync();
+        SandboxedTest::sync();
+//|     }
+    }
+}
+//|
+//|     tr_torrent* createTorrentFromBase64Metainfo(tr_ctor* ctor, char const* benc_base64)
+//|     {
+impl RenameTest {
+    pub(crate) fn createTorrentFromBase64Metainfo(&mut self, ctor: *mut tr_ctor, benc_base64: &[u8]) -> *mut tr_torrent {
+//|         // create the torrent ctor
+//|         auto const benc = tr_base64_decode(benc_base64);
+        let benc = tr_base64_decode(benc_base64);
+//|         EXPECT_LT(0U, std::size(benc));
+        EXPECT_LT!(0, benc.len());
+//|         auto error = tr_error{};
+        let mut error = tr_error::new();
+//|         EXPECT_TRUE(tr_ctorSetMetainfo(ctor, std::data(benc), std::size(benc), &error));
+        // SAFETY: ctor is the live ctor the caller passes in; it is freed only after this helper returns.
+        EXPECT_TRUE!(tr_ctorSetMetainfo(unsafe { &mut *ctor }, benc.as_ptr() as *const c_char, benc.len(), Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|         tr_ctorSetPaused(ctor, TR_FORCE, true);
+        // SAFETY: same ctor as above; it is still live.
+        tr_ctorSetPaused(unsafe { &mut *ctor }, TR_FORCE, true);
+//|
+//|         // create the torrent
+//|         auto* const tor = createTorrentAndWaitForVerifyDone(ctor);
+        // SAFETY: same ctor as above; it is still live.
+        let tor: *mut tr_torrent = self.base.createTorrentAndWaitForVerifyDone(unsafe { &mut *ctor });
+//|         EXPECT_NE(nullptr, tor);
+        EXPECT_NE!(std::ptr::null_mut(), tor);
+//|         return tor;
+        return tor;
+//|     }
+    }
+}
+//|
+//|     static bool testFileExistsAndConsistsOfThisString(tr_torrent const* tor, tr_file_index_t file_index, std::string_view str)
+//|     {
+impl RenameTest {
+    pub(crate) fn testFileExistsAndConsistsOfThisString(tor: *const tr_torrent, file_index: tr_file_index_t, str: &[u8]) -> bool {
+//|         if (auto const found = tor->find_file(file_index); found)
+//|         {
+        // SAFETY: tor is the live torrent the caller passes in.
+        if let Some(found) = unsafe { (*tor).find_file(file_index) } {
+//|             EXPECT_TRUE(tr_sys_path_exists(found->filename()));
+            EXPECT_TRUE!(tr_sys_path_exists__2(found.filename(), None));
+//|             auto contents = std::vector<char>{};
+            let mut contents: Vec<u8> = Vec::new();
+//|             return tr_file_read(found->filename(), contents) &&
+//|                 std::string_view{ std::data(contents), std::size(contents) } == str;
+            return tr_file_read(found.filename().sv(), &mut contents, None) && &contents[..] == str;
+//|         }
+        }
+//|
+//|         return false;
+        return false;
+//|     }
+    }
+}
+//|
+//|     static void expectHaveNone(tr_torrent* tor, uint64_t total_size)
+//|     {
+impl RenameTest {
+    pub(crate) fn expectHaveNone(tor: *mut tr_torrent, total_size: u64) {
+//|         auto const* tst = tr_torrentStat(tor);
+        // SAFETY: tr_torrentStat returns the stat block of tor, which stays valid while the caller keeps tor alive.
+        let tst = unsafe { &*tr_torrentStat(tor) };
+//|         EXPECT_EQ(TR_STATUS_STOPPED, tst->activity);
+        EXPECT_EQ!(TR_STATUS_STOPPED, tst.activity);
+//|         EXPECT_EQ(TR_STAT_OK, tst->error);
+        EXPECT_EQ!(TR_STAT_OK, tst.error);
+//|         EXPECT_EQ(total_size, tst->sizeWhenDone);
+        EXPECT_EQ!(total_size, tst.sizeWhenDone);
+//|         EXPECT_EQ(total_size, tst->leftUntilDone);
+        EXPECT_EQ!(total_size, tst.leftUntilDone);
+//|         EXPECT_EQ(total_size, tor->total_size());
+        // SAFETY: tor is the live torrent the caller passes in.
+        EXPECT_EQ!(total_size, unsafe { (*tor).total_size() });
+//|         EXPECT_EQ(0, tst->haveValid);
+        EXPECT_EQ!(0, tst.haveValid);
+//|     }
+    }
+}
+//|
+//|     static int torrentRenameAndWait(tr_torrent* tor, char const* oldpath, char const* newname)
+//|     {
+impl RenameTest {
+    pub(crate) fn torrentRenameAndWait(tor: *mut tr_torrent, oldpath: *const c_char, newname: *const c_char) -> i32 {
+//|         auto const on_rename_done =
+//|             [](tr_torrent* /*tor*/, char const* /*oldpath*/, char const* /*newname*/, int error, void* user_data) noexcept
+//|         {
+        let on_rename_done = |_tor: *mut tr_torrent, _oldpath: *const c_char, _newname: *const c_char, error: i32, user_data: *mut c_void| {
+//|             *static_cast<int*>(user_data) = error;
+            // SAFETY: user_data is the &mut error passed to tr_torrentRenamePath below, and error outlives the callback.
+            unsafe { *(user_data as *mut i32) = error; }
+//|         };
+        };
+//|
+//|         int error = -1;
+        let mut error: i32 = -1;
+//|         tr_torrentRenamePath(tor, oldpath, newname, on_rename_done, &error);
+        tr_torrentRenamePath(tor, oldpath, newname, Some(Box::new(on_rename_done)), &mut error as *mut i32 as *mut c_void);
+//|         auto test = [&error]()
+//|         {
+        let mut test = || -> bool {
+//|             return error != -1;
+        return error != -1;
+//|         };
+        };
+//|         EXPECT_TRUE(waitFor(test, MaxWaitMsec));
+        EXPECT_TRUE!(waitFor__2(&mut test, Self::MaxWaitMsec));
+//|         return error;
+        return error;
+//|     }
+    }
+}
+//| };
+#[repr(C)]
+pub struct RenameTest {
+    pub base: SessionTest,
+}
+impl Fixture for RenameTest {
+    fn __new() -> Self {
+        RenameTest { base: SessionTest::__new() }
+    }
+    fn SetUpTestSuite() { SessionTest::SetUpTestSuite() }
+    fn SetUp(&mut self) { self.base.SetUp() }
+    fn TearDown(&mut self) { self.base.TearDown() }
+}
+//|
+//| TEST_F(RenameTest, singleFilenameTorrent)
+//| {
+TEST_F!(RenameTest, singleFilenameTorrent, |this| {
+//|     static auto constexpr TotalSize = size_t{ 14 };
+    const TotalSize: usize = 14;
+//|
+//|     // this is a single-file torrent whose file is hello-world.txt, holding the string "hello, world!"
+//|     auto* ctor = tr_ctorNew(session_);
+    let ctor = tr_ctorNew(this.base.session_);
+//|     auto* tor = createTorrentFromBase64Metainfo(
+//|         ctor,
+//|         "ZDEwOmNyZWF0ZWQgYnkyNTpUcmFuc21pc3Npb24vMi42MSAoMTM0MDcpMTM6Y3JlYXRpb24gZGF0"
+//|         "ZWkxMzU4NTQ5MDk4ZTg6ZW5jb2Rpbmc1OlVURi04NDppbmZvZDY6bGVuZ3RoaTE0ZTQ6bmFtZTE1"
+//|         "OmhlbGxvLXdvcmxkLnR4dDEyOnBpZWNlIGxlbmd0aGkzMjc2OGU2OnBpZWNlczIwOukboJcrkFUY"
+//|         "f6LvqLXBVvSHqCk6Nzpwcml2YXRlaTBlZWU=");
+    let tor = this.createTorrentFromBase64Metainfo(ctor, &[sv!("ZDEwOmNyZWF0ZWQgYnkyNTpUcmFuc21pc3Npb24vMi42MSAoMTM0MDcpMTM6Y3JlYXRpb24gZGF0"), sv!("ZWkxMzU4NTQ5MDk4ZTg6ZW5jb2Rpbmc1OlVURi04NDppbmZvZDY6bGVuZ3RoaTE0ZTQ6bmFtZTE1"), sv!("OmhlbGxvLXdvcmxkLnR4dDEyOnBpZWNlIGxlbmd0aGkzMjc2OGU2OnBpZWNlczIwOukboJcrkFUY"), sv!("f6LvqLXBVvSHqCk6Nzpwcml2YXRlaTBlZWU=")].concat());
+//|     EXPECT_TRUE(tr_isTorrent(tor));
+    EXPECT_TRUE!(tr_isTorrent(tor));
+//|
+//|     // sanity check the info
+//|     EXPECT_EQ(tr_file_index_t{ 1 }, tor->file_count());
+    // SAFETY: tor is the live torrent returned by createTorrentFromBase64Metainfo above.
+    EXPECT_EQ!(1, unsafe { (*tor).file_count() });
+//|     EXPECT_STREQ("hello-world.txt", tr_torrentFile(tor, 0).name);
+    EXPECT_STREQ!(c"hello-world.txt".as_ptr(), tr_torrentFile(tor, 0).name);
+//|
+//|     // sanity check the (empty) stats
+//|     blockingTorrentVerify(tor);
+    this.base.blockingTorrentVerify(tor);
+//|     expectHaveNone(tor, TotalSize);
+    RenameTest::expectHaveNone(tor, TotalSize as u64);
+//|
+//|     createSingleFileTorrentContents(tor->current_dir().sv());
+    // SAFETY: tor is live; current_dir() returns the interned directory string by value.
+    RenameTest::createSingleFileTorrentContents(unsafe { (*tor).current_dir() }.sv());
+//|
+//|     // sanity check the stats again, now that we've added the file
+//|     blockingTorrentVerify(tor);
+    this.base.blockingTorrentVerify(tor);
+//|     auto const* st = tr_torrentStat(tor);
+    // SAFETY: tr_torrentStat returns the stat block of tor, which stays valid while tor is alive.
+    let st = unsafe { &*tr_torrentStat(tor) };
+//|     EXPECT_EQ(TR_STATUS_STOPPED, st->activity);
+    EXPECT_EQ!(TR_STATUS_STOPPED, st.activity);
+//|     EXPECT_EQ(TR_STAT_OK, st->error);
+    EXPECT_EQ!(TR_STAT_OK, st.error);
+//|     EXPECT_EQ(0, st->leftUntilDone);
+    EXPECT_EQ!(0, st.leftUntilDone);
+//|     EXPECT_EQ(0, st->haveUnchecked);
+    EXPECT_EQ!(0, st.haveUnchecked);
+//|     EXPECT_EQ(0, st->desiredAvailable);
+    EXPECT_EQ!(0, st.desiredAvailable);
+//|     EXPECT_EQ(TotalSize, st->sizeWhenDone);
+    EXPECT_EQ!(TotalSize as u64, st.sizeWhenDone);
+//|     EXPECT_EQ(TotalSize, st->haveValid);
+    EXPECT_EQ!(TotalSize as u64, st.haveValid);
+//|
+//|     /**
+//|     ***  okay! we've finally put together all the scaffolding to test
+//|     ***  renaming a single-file torrent
+//|     **/
+//|
+//|     // confirm that bad inputs get caught
+//|
+//|     EXPECT_EQ(EINVAL, torrentRenameAndWait(tor, "hello-world.txt", nullptr));
+    EXPECT_EQ!(libc::EINVAL, RenameTest::torrentRenameAndWait(tor, c"hello-world.txt".as_ptr(), std::ptr::null()));
+//|     EXPECT_EQ(EINVAL, torrentRenameAndWait(tor, "hello-world.txt", ""));
+    EXPECT_EQ!(libc::EINVAL, RenameTest::torrentRenameAndWait(tor, c"hello-world.txt".as_ptr(), c"".as_ptr()));
+//|     EXPECT_EQ(EINVAL, torrentRenameAndWait(tor, "hello-world.txt", "."));
+    EXPECT_EQ!(libc::EINVAL, RenameTest::torrentRenameAndWait(tor, c"hello-world.txt".as_ptr(), c".".as_ptr()));
+//|     EXPECT_EQ(EINVAL, torrentRenameAndWait(tor, "hello-world.txt", ".."));
+    EXPECT_EQ!(libc::EINVAL, RenameTest::torrentRenameAndWait(tor, c"hello-world.txt".as_ptr(), c"..".as_ptr()));
+//|     EXPECT_EQ(0, torrentRenameAndWait(tor, "hello-world.txt", "hello-world.txt"));
+    EXPECT_EQ!(0, RenameTest::torrentRenameAndWait(tor, c"hello-world.txt".as_ptr(), c"hello-world.txt".as_ptr()));
+//|     EXPECT_EQ(EINVAL, torrentRenameAndWait(tor, "hello-world.txt", "hello/world.txt"));
+    EXPECT_EQ!(libc::EINVAL, RenameTest::torrentRenameAndWait(tor, c"hello-world.txt".as_ptr(), c"hello/world.txt".as_ptr()));
+//|     EXPECT_STREQ("hello-world.txt", tr_torrentFile(tor, 0).name);
+    EXPECT_STREQ!(c"hello-world.txt".as_ptr(), tr_torrentFile(tor, 0).name);
+//|
+//|     /***
+//|     ****  Now try a rename that should succeed
+//|     ***/
+//|
+//|     auto tmpstr = tr_pathbuf{ tor->current_dir(), "/hello-world.txt" };
+    // SAFETY: tor is live; current_dir() returns the interned directory string by value.
+    let mut tmpstr = tr_pathbuf::new__2((unsafe { (*tor).current_dir() }.sv(), sv!("/hello-world.txt")));
+//|     EXPECT_TRUE(tr_sys_path_exists(tmpstr));
+    EXPECT_TRUE!(tr_sys_path_exists__2(&tmpstr, None));
+//|     EXPECT_STREQ("hello-world.txt", tr_torrentName(tor));
+    EXPECT_STREQ!(c"hello-world.txt".as_ptr(), tr_torrentName(tor));
+//|     EXPECT_EQ(0, torrentRenameAndWait(tor, tr_torrentName(tor), "foobar"));
+    EXPECT_EQ!(0, RenameTest::torrentRenameAndWait(tor, tr_torrentName(tor), c"foobar".as_ptr()));
+//|     EXPECT_FALSE(tr_sys_path_exists(tmpstr)); // confirm the old filename can't be found
+    EXPECT_FALSE!(tr_sys_path_exists__2(&tmpstr, None));
+//|     EXPECT_STREQ("foobar", tr_torrentName(tor)); // confirm the torrent's name is now 'foobar'
+    EXPECT_STREQ!(c"foobar".as_ptr(), tr_torrentName(tor));
+//|     EXPECT_STREQ("foobar", tr_torrentFile(tor, 0).name); // confirm the file's name is now 'foobar'
+    EXPECT_STREQ!(c"foobar".as_ptr(), tr_torrentFile(tor, 0).name);
+//|     auto const torrent_filename = tr_torrentFilename(tor);
+    let torrent_filename = tr_torrentFilename(tor);
+//|     EXPECT_EQ(std::string::npos, torrent_filename.find("foobar")); // confirm torrent file hasn't changed
+    EXPECT_EQ!(SV_NPOS, sv_find(&torrent_filename, sv!("foobar")));
+//|     tmpstr.assign(tor->current_dir(), "/foobar");
+    // SAFETY: tor is live; current_dir() returns the interned directory string by value.
+    tmpstr.assign((unsafe { (*tor).current_dir() }.sv(), sv!("/foobar")));
+//|     EXPECT_TRUE(tr_sys_path_exists(tmpstr)); // confirm the file's name is now 'foobar' on the disk
+    EXPECT_TRUE!(tr_sys_path_exists__2(&tmpstr, None));
+//|     EXPECT_TRUE(testFileExistsAndConsistsOfThisString(tor, 0, "hello, world!\n")); // confirm the contents are right
+    EXPECT_TRUE!(RenameTest::testFileExistsAndConsistsOfThisString(tor, 0, sv!("hello, world!\n")));
+//|
+//|     // (while it's renamed: confirm that the .resume file remembers the changes)
+//|     auto resume_helper = tr_torrent::ResumeHelper{ *tor };
+    // SAFETY: tor is live; the helper only keeps the pointer and is used while the test holds tor.
+    let mut resume_helper = tr_torrent__ResumeHelper::new(unsafe { &mut *tor });
+//|     tr_resume::save(tor, resume_helper);
+    resume::save(tor, &resume_helper);
+//|     sync();
+    SandboxedTest::sync();
+//|     auto const loaded = tr_resume::load(tor, resume_helper, tr_resume::All, *ctor);
+    // SAFETY: ctor is live; it is freed only in the cleanup at the end of the test.
+    let loaded = resume::load(tor, &mut resume_helper, resume::All, unsafe { &*ctor });
+//|     EXPECT_STREQ("foobar", tr_torrentName(tor));
+    EXPECT_STREQ!(c"foobar".as_ptr(), tr_torrentName(tor));
+//|     EXPECT_NE(decltype(loaded){ 0 }, (loaded & tr_resume::Name));
+    EXPECT_NE!(0, loaded & resume::Name);
+//|
+//|     /***
+//|     ****  ...and rename it back again
+//|     ***/
+//|
+//|     tmpstr.assign(tor->current_dir(), "/foobar");
+    // SAFETY: tor is live; current_dir() returns the interned directory string by value.
+    tmpstr.assign((unsafe { (*tor).current_dir() }.sv(), sv!("/foobar")));
+//|     EXPECT_TRUE(tr_sys_path_exists(tmpstr));
+    EXPECT_TRUE!(tr_sys_path_exists__2(&tmpstr, None));
+//|     EXPECT_EQ(0, torrentRenameAndWait(tor, "foobar", "hello-world.txt"));
+    EXPECT_EQ!(0, RenameTest::torrentRenameAndWait(tor, c"foobar".as_ptr(), c"hello-world.txt".as_ptr()));
+//|     EXPECT_FALSE(tr_sys_path_exists(tmpstr));
+    EXPECT_FALSE!(tr_sys_path_exists__2(&tmpstr, None));
+//|     EXPECT_STREQ("hello-world.txt", tr_torrentName(tor));
+    EXPECT_STREQ!(c"hello-world.txt".as_ptr(), tr_torrentName(tor));
+//|     EXPECT_STREQ("hello-world.txt", tr_torrentFile(tor, 0).name);
+    EXPECT_STREQ!(c"hello-world.txt".as_ptr(), tr_torrentFile(tor, 0).name);
+//|     EXPECT_TRUE(testFileExistsAndConsistsOfThisString(tor, 0, "hello, world!\n"));
+    EXPECT_TRUE!(RenameTest::testFileExistsAndConsistsOfThisString(tor, 0, sv!("hello, world!\n")));
+//|
+//|     // cleanup
+//|     tr_ctorFree(ctor);
+    tr_ctorFree(ctor);
+//|     torrentRemoveAndWait(tor, 0);
+    this.torrentRemoveAndWait(tor, 0);
+//| }
+});
+//|
+//| /***
+//| ****
+//| ****
+//| ****
+//| ***/
+//|
