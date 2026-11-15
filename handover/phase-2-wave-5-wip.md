@@ -173,7 +173,9 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | R5m-1..3 | create.rs + run_transmission_show.rs + BF5m wiring/pass_compare / edit.rs / show.rs (whole files, every line) | haiku/low | done: ac908a8 sign-off w/ fixes 1/4/0; 2fe02a5 reject 1/2/3 (UB use-after-erase, getopt guard arms); f7783f8 reject 1/0/2 (non-strict sort predicate) | R5m-1..3.md |
 | COORD | rulings D-144 | — | done | |
 | RF5m-1 | D-144 all items + full CI + smoke | sonnet/low | done 9ac9c2e: all applied, UB-edit-300/301, UB-show-300; COORD-b no dangle (no UB-edit-302); tr-libevent-sys removed; CI PASSED 741/0/14, smoke OK; COORD: no DEV id lost, devcheck 98/0, line-check 4 OK (85k) | RF5m-1-applied.md |
-| VR5m | verify RF5m-1 vs D-144 + 5m evidence (ci-logs/*-p2w5-5m-final.log) | haiku/low | running | VR5m.md |
+| VR5m | verify RF5m-1 vs D-144 + 5m evidence (ci-logs/*-p2w5-5m-final.log) | haiku/low | done d943afb: (b)-(e) sign-off; reject null reference edit.rs:329 (repro); evidence 741/0/14, 558/558 + ctest 6/6, unsafe 4191/4175/0, stubs 0/0 (114k) | VR5m.md |
+| COORD | D-145; RF5m-2 1edf999 (haiku; nullable form, UB texts; CI PASSED); VR5m-2 70cc7f8 sign-off | — | done | |
+| COORD | LEDGER 4 rows, D-146 (5m closed) | — | done | |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
@@ -188,6 +190,8 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 - **5j CLOSED** (D-135): CI PASSED, 689/0/11, pass-compare 512/513/0/1 (D-110 miss), unsafe 3849/3842/0, stubs 0/0.
 - **5k CLOSED** (D-139): CI PASSED, 735/0/14, pass-compare 558/558/0/0 (D-110 resolved), unsafe MISSING 0, stubs 0/0.
 - **5l CLOSED** (D-142): CI PASSED, 735/0/14, pass-compare 558/558/0/0, unsafe 4130/4113/MISSING 0, stubs 0/0, daemon smoke OK.
+- **5m CLOSED** (D-146): CI PASSED, 741/0/14, pass-compare 558/558/0/0 + ctest 6/6 (564), unsafe 4191/4175/MISSING 0, stubs 0/0, create/edit/show smoke OK.
+- **Next: 5n** remote (D-147 plan; brief docs/phase2/w5-notes/T5n-common.md).
 - **Next: 5m** utils create (303), edit (412), show (479) → crates/utils/src/<x>.rs (D-012; binaries transmission-create|edit|show declared in crates/utils) + tests/utils/run_transmission_show.cmake (60) → crates/utils/src/tests/run_transmission_show.rs (6 ctest keys `ctest-script:transmission-show-*` in reference/pass-list.txt; pass-compare must then cover them, 558 + 6). Then **5n** remote (3650; split ≤ ~420 at function boundaries, about 9 parts; header-like parts first).
 - **Next (was): 5k** the 8 small SessionTest files (see docs/phase2/w5-plan.md: blocklist, lpd, makemeta?, move, open-files, platform, torrent-magnet, torrent-metainfo, torrents etc.; take the exact list from LEDGER rows with tests_pass `no` under tests/libtransmission/) + torrents-test part .02 (311-319; part .01 is crates/libtransmission/parts/torrents_test.cc.01.rs.part, reassemble into torrents_test.rs and resolve D-110 `TorrentsPieceSpanTest.exposesFilePieceSpan`). Then 5l daemon, 5m create/edit/show + run_transmission_show, 5n remote (split remote 3650 per docs/phase2/w5-splits.md or a new split).
 - Old 5g note: rpc-server (h 1 + cc 3 parts per docs/phase2/w5-splits.md; deletes stubs/rpc_server.rs and the `#[path]` stub entries in lib.rs → 0 stubs; test_fixtures SessionTest path goes live, D-105). Adapt docs/phase2/w5-notes/T5f-common.md (add §1.2 rules 1-3 explicitly: no block-form functions, D-122 lesson), docs/phase2/w5-build/BF5f-brief.md, docs/phase2/w5-reviews/R5f-common.md. No test file in 5g (file-test is 5h).
