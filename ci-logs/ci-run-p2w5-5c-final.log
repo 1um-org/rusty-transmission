@@ -1,0 +1,67 @@
+==> [a] fmt
+rc=0
+==> [b] build
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+   Compiling utils v0.1.0 (/w/crates/utils)
+warning: unused dependency `libtransmission`
+  --> crates/daemon/Cargo.toml:13:1
+   |
+13 | libtransmission = { path = "../libtransmission" }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `libtransmission`
+warning: `daemon` (manifest) generated 1 warning
+warning: unused dependency `libtransmission`
+  --> crates/utils/Cargo.toml:13:1
+   |
+13 | libtransmission = { path = "../libtransmission" }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `libtransmission`
+warning: `utils` (manifest) generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.22s
+rc=0
+==> [c] clippy
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+    Checking daemon v0.1.0 (/w/crates/daemon)
+    Checking utils v0.1.0 (/w/crates/utils)
+warning: unused dependency `libtransmission`
+  --> crates/daemon/Cargo.toml:13:1
+   |
+13 | libtransmission = { path = "../libtransmission" }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `libtransmission`
+warning: `daemon` (manifest) generated 1 warning
+warning: unused dependency `libtransmission`
+  --> crates/utils/Cargo.toml:13:1
+   |
+13 | libtransmission = { path = "../libtransmission" }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `libtransmission`
+warning: `utils` (manifest) generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.34s
+rc=0
+==> [e] line-check
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+135 translated
+OK crates/libtransmission/src/watchdir_inotify.rs (1 sections, 212 lines)
+OK crates/libtransmission/src/web.rs (2 sections, 1082 lines)
+OK crates/libtransmission/src/web_utils.rs (2 sections, 590 lines)
+OK crates/libtransmission/src/webseed.rs (2 sections, 550 lines)
+OK crates/libtransmission/src/torrent.rs (2 sections, 4171 lines)
+rc=0
+==> [f] count-unsafe
+     4 unsafe      5 SAFETY  crates/libtransmission/src/stubs/session.rs
+   318 unsafe    318 SAFETY  crates/libtransmission/src/torrent.rs
+TOTAL unsafe=3034 SAFETY=3025
+CI-STEPS-DONE
+CI PASSED-equivalent steps:
