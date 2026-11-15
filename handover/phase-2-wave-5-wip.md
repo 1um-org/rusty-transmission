@@ -72,7 +72,12 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 ## Status for the successor COORD
 COORD1 (2026-11-15) handover after 5b: 5a and 5b closed (D-107, D-109); nothing in flight; tree clean. Read D-104..D-109 first, then this file's plan. Resume at **5c**. Briefs to adapt: docs/phase2/w5-notes/T5b-common.md (translator), docs/phase2/w5-reviews/R5b-common.md (reviewer); BF/RF/VR briefs follow the BF5b/RF5b-1/VR5b pattern (see their reports for scope). DEV locator check used by the COORD: `python3 -I <scratchpad>/tools/devcheck.py . <id prefixes…>` (scratchpad = /private/tmp/claude-501/-Users-amartins-Desktop-1um-rusty-transmission/96768dc3-05a5-40b3-a7a5-4a509df7d704/scratchpad; checks that each active DEV row's listed line / range start carries its `[deviation: id]` tag). Build lock: `<scratchpad>/cargo.lock` (D-104).
 
+## Status for the successor COORD (after 5c)
+COORD2 (2026-11-15) handover after 5c: 5a, 5b, 5c closed (D-107, D-109, D-113); nothing in flight; tree clean. Read D-110..D-113, then resume at **5d** (see Sub-wave status). Briefs to adapt: docs/phase2/w5-notes/T5c-common.md, docs/phase2/w5-build/BF5c-brief.md, docs/phase2/w5-reviews/R5c-common.md; RF/VR prompts follow RF5c-1/RF5c-2/VR5c-2 (reports name their scope). devcheck does not parse WITHDRAWN rows: session_id.005/webseed.003 (and old one-pipe WITHDRAWN rows) show as mismatches/NOFILE — expected, never delete ledger rows. Map rs lines for reviewers with a short script over `//|` lines (done in 5c).
+
 ## Lessons (W5)
+- 5c: parallel header parts (4) then cc parts in a rolling window of ~4 worked (11 parts, one haiku gave up early → sonnet). Reassembly found a missing trailing blank `//|` line in one part: check `//|` counts per part against the split ranges before `cat`.
+- 5c: haiku reviewers given only upstream ranges reviewed BF hunks or sampled; with explicit rs line ranges + "every line, no sampling" they did full reads. haiku BF and VR on a 7.8k-line module stopped early; sonnet/low finished. Workers may delete ledger rows to quiet devcheck: forbid it in briefs.
 - haiku translator tasks of 380-470 upstream lines cost 290-340k tokens (T5b-1 at 470 lines: 337k); keep parts ≤ ~420 where a legal cut exists.
 - Parallel translation of independent-helper parts (resume) worked: the build-fix reconciled the few cross-part signatures cheaply.
 - Reviewers reliably find missing DEV rows for fmt→`bformat!` sites and stale DEV locators after build-fix; ask BF/RF workers to run a locator check before handing back.
