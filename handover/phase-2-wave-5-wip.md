@@ -170,7 +170,9 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | T5m-1..4 | create.cc + run_transmission_show (cmake + CMakeLists) / edit.cc / show.cc .01 1-191 / .02 192-479 | haiku/low | done: d49e972 (DEV create.001-027, run_transmission_show.001-006; 184k), 8661d1e (DEV edit.001-004, edit.004 umbrella fmt row → BF5m 4b; 100k), 94bf680 (DEV show.100-101), f9b42ee (DEV show.150-189, UB-utils-003 → locator in BF5m); 0 gaps | T5m-1..4.md |
 | COORD | reassemble crates/utils/src/show.rs (`//|` 191/288, line-check OK), parts deleted; all 4 files line-check OK | — | done ab6b085 | |
 | BF5m | build-fix per docs/phase2/w5-build/BF5m-brief.md | sonnet/low | done 15f09ee: CI PASSED, 741/0/14, pass-compare 558/558 + ctest 6/6 (`--ctest`), MISSING 0, stubs 0, smoke OK, DEV create/edit/show.250, show.251, edit.251-267 (per-site fmt); no libtransmission change; COORD: no DEV id lost, devcheck 98/0, line-check 4 OK; agent left self-matching pgrep wait loops (COORD killed) (183k) | BF5m.md |
-| R5m-1..3 | create.rs + run_transmission_show.rs + BF5m wiring/pass_compare / edit.rs / show.rs (whole files, every line) | haiku/low | running | R5m-1..3.md |
+| R5m-1..3 | create.rs + run_transmission_show.rs + BF5m wiring/pass_compare / edit.rs / show.rs (whole files, every line) | haiku/low | done: ac908a8 sign-off w/ fixes 1/4/0; 2fe02a5 reject 1/2/3 (UB use-after-erase, getopt guard arms); f7783f8 reject 1/0/2 (non-strict sort predicate) | R5m-1..3.md |
+| COORD | rulings D-144 | — | done | |
+| RF5m-1 | D-144 all items + full CI + smoke | sonnet/low | running | RF5m-1-applied.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
