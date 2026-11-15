@@ -99,7 +99,10 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | VR5f | verify RF5f-1/2 vs D-121 + 5f evidence (ci-logs/*-p2w5-5f-final.log) | sonnet/low | done e08b9e3: sign-off, 0 open; 618/0/9, 441/442, unsafe 3507/3501/0, stubs 1/24 (68k) | VR5f.md |
 | COORD | LEDGER 5 rows, D-122 (5f closed) | — | done | |
 | COORD4 | 5g plan D-123, brief docs/phase2/w5-notes/T5g-common.md | — | done | |
-| T5g-1/2 | rpc-server.h.01 (DEV 010-049), cc.01 (100-149) | haiku/low | running | T5g-1/2.md |
+| T5g-1..4 | rpc-server.h.01 (DEV 010-049), cc.01 (100-149), cc.02 (150-199), cc.03 (200-249) | haiku/low | done: 6b2f802 (DEV 010-011; 121k), bf4044d (DEV 100-104; 209k), 769ffe3 (DEV 150-158), 3f7e377 (DEV 200-209; hazard: `tr_rpc_server::new` runs load() before boxing → stale queued `this`, R4.8) | T5g-1..4.md |
+| COORD | reassemble src/rpc_server.rs (2 sections 1257 lines; 2444 rs lines; stray `//@` in cc.03 dropped), `//|` counts checked, parts deleted | — | done 1490615 | |
+| (rs map) | rpc_server.rs at 1490615: h 1→3, cc 1→641, cc 402→1360, cc 723→1894, end 2444 | | | |
+| BF5g | build-fix per docs/phase2/w5-build/BF5g-brief.md (+ R4.8 constructor hazard) | sonnet/low | running | BF5g.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
@@ -108,7 +111,7 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 - **5d CLOSED** (D-116): CI PASSED, 571/0/9, pass-compare 394/395/0/1 (D-110 miss), unsafe 3356/3349/0, stubs 2 files/25 (rpcimpl, rpc_server). Carried: Miri list additions (RF5d-2-applied.md); torrents_test part .02 (5k); D-112 C2 verify-callback residual (5f/5g).
 - **5e CLOSED** (D-119): CI PASSED, 615/0/9, pass-compare 438/439/0/1 (D-110 miss), unsafe MISSING 0, stubs 2 files/25.
 - **5f CLOSED** (D-122): CI PASSED, 618/0/9, pass-compare 441/442/0/1 (D-110 miss), unsafe 3507/3501/0, stubs 1 file/24 (rpc_server). Carried: Miri list additions (RF5f-2-applied.md); torrents_test part .02 (5k).
-- **5g IN PROGRESS** (D-123): batch 1 T5g-1/2 running; then T5g-3/4, reassembly, BF5g (sonnet, 0 stubs), reviews, RF, VR, LEDGER, close.
+- **5g IN PROGRESS** (D-123): translation + reassembly done; BF5g (sonnet, 0 stubs), reviews, RF, VR, LEDGER, close.
 - Old 5g note: rpc-server (h 1 + cc 3 parts per docs/phase2/w5-splits.md; deletes stubs/rpc_server.rs and the `#[path]` stub entries in lib.rs → 0 stubs; test_fixtures SessionTest path goes live, D-105). Adapt docs/phase2/w5-notes/T5f-common.md (add §1.2 rules 1-3 explicitly: no block-form functions, D-122 lesson), docs/phase2/w5-build/BF5f-brief.md, docs/phase2/w5-reviews/R5f-common.md. No test file in 5g (file-test is 5h).
 - Old 5f note: rpcimpl (h 1 + cc 7 parts per docs/phase2/w5-splits.md; rpcimpl.cc.06 is one 594-line function: one task, sonnet/low unless a legal cut exists, D-105) + api-compat-test (deletes stubs/rpcimpl.rs; D-112 C2 verify-callback check). Adapt docs/phase2/w5-notes/T5d-common.md, docs/phase2/w5-build/BF5d-brief.md, docs/phase2/w5-reviews/R5d-common.md / R5e-common.md.
 - Old 5d note: session (h 4 + cc 6 parts per docs/phase2/w5-splits.md; deletes stubs/session.rs, creates stubs/rpc_server.rs; D-081 receivers for `set_global_address`/`unique_lock`, DEV session.004 superseded; keep `torrents()` &mut and `stats(&mut self)` forms (D-111(j)); DEV ids: session.001-009 are stub rows → header part .01 starts at 010 as D-110 did for torrent). Adapt docs/phase2/w5-notes/T5c-common.md, docs/phase2/w5-build/BF5c-brief.md, docs/phase2/w5-reviews/R5c-common.md. Give reviewers explicit rs line ranges and "every line, no sampling"; plan BF and VR on sonnet/low for session (5c: haiku failed both).
