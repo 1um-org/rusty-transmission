@@ -180,7 +180,9 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | T5n-1 | remote.cc .01 (1-391) | haiku/low | done da98da8: DEV remote.001-022, 0 UB (97k) | T5n-1.md |
 | T5n-2..10 | parts .02-.10 | haiku/low; .09 sonnet/low | done: dd2cbd0 (.02 DEV 050-059), 7adcc9d (.03 100-105, .10 500-505), 95796e6 (.04 150-199, 1300-1319; first T5n-4 blocked on ids → D-148), accecda (.09 sonnet, 400-416; 185k), 649319e (.05 200-215), c252bfd (.06 250-299, 1600-1614), 13f1703 (.07 300-327), 5409921 (.08 350-362, UB-remote-350); 0 gaps | T5n-*.md |
 | COORD | reassemble crates/utils/src/remote.rs (`//|` counts per part OK, line-check OK 3650; 6851 rs lines), parts deleted | — | done | |
-| BF5n | build-fix per docs/phase2/w5-build/BF5n-brief.md | sonnet/low | running | BF5n.md |
+| BF5n | build-fix per docs/phase2/w5-build/BF5n-brief.md | sonnet/low | done 1d41c1c: CI PASSED, 741/0/14, pass-compare 558/558 + ctest 6/6, MISSING 0 (4254/4236), stubs 0/0, smoke daemon + remote OK, DEV remote.600 new, 23 rows fmt→replaced-library, 252 locators; COORD8: no DEV id lost, devcheck remote 253/0 | BF5n.md |
+| (rs map) | remote.rs at 1d41c1c: up 1→4, 392→702, 752→1349, 986→1789, 1352→2478, 1653→3078, 2033→3788, 2365→4421, 2575→4838, 2817→5290, 3551→6713, 3650→6889, end 6899 (pub fn main) | | | |
+| R5n-1..5 | review remote.rs rs 1-1348 + BF5n wiring / 1349-2477 / 2478-3787 / 3788-5289 / 5290-6899 (every line) | haiku/low | running (COORD8) | R5n-1..5.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
