@@ -23,7 +23,10 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | TT5a | announcer_test (309), makemeta_test (294) | haiku/low | done 04e9066: 7/7 + 13/13 TEST_F, 0 gaps; BF: TR_NAME (session.h) in session stub | |
 | T5a-4 | part announcer_http.cc.02 (325-680) | haiku/low | done 466b0d7: 2 gaps, DEV announcer_http.150-160 (308k) | |
 | COORD | reassemble src/announcer_http.rs (line-check OK, 680 lines; 1401 rs lines), parts deleted | — | done | |
-| BF5a | build-fix 5a: register modules/tests, delete stubs torrent_ctor/announcer_http, tr_udp_core methods out of stubs/session.rs; target 387/387 | haiku/low | in flight | docs/phase2/w5-build/BF5a.md |
+| BF5a | build-fix 5a: register modules/tests, delete stubs torrent_ctor/announcer_http, tr_udp_core methods out of stubs/session.rs; target 387/387 | haiku/low | done 3c3e70e: CI PASSED, 564/0/9, 387/387/0/0, stubs 3 files/317 (207k) | docs/phase2/w5-build/BF5a.md |
+| R5a-1 | review announcer_http + BF hunks | haiku/low | in flight | R5a-1.md |
+| R5a-2 | review torrent_ctor, tr_udp + BF other files | haiku/low | in flight | R5a-2.md |
+| R5a-3 | review announcer_test, makemeta_test + BF test hunks | haiku/low | in flight | R5a-3.md |
 
 ## Sub-wave status
 - **5a in progress** (D-105). Common brief docs/phase2/w5-notes/T5a-common.md.
