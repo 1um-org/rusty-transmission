@@ -1,0 +1,1083 @@
+//| [[nodiscard]] auto& session_accessors()
+fn session_accessors() -> &'static mut std::collections::BTreeMap<tr_quark, SessionAccessors> {
+//| {
+//|     static auto map = small::max_size_map<tr_quark, SessionAccessors, 64U>{};
+static map: shim::Global<std::collections::BTreeMap<tr_quark, SessionAccessors>> = shim::Global::new(|| std::collections::BTreeMap::new());
+// SAFETY: same discipline as upstream (function-local static filled once; the rpc code runs in the session thread).
+let map = unsafe { map.get() };
+//|
+//|     if (!std::empty(map))
+if !map.is_empty() {
+//|     {
+//|         return map;
+return map;
+//|     }
+}
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_alt_speed_down,
+TR_KEY_alt_speed_down).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAltSpeed_KBps(&src, TR_DOWN); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionGetAltSpeed_KBps(src as *const tr_session, TR_DOWN)) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<int64_t>())
+if let Some(val) = src.value_if__2::<i64>() {
+//|             {
+//|                 tr_sessionSetAltSpeed_KBps(&tgt, TR_DOWN, *val);
+tr_sessionSetAltSpeed_KBps(tgt as *mut tr_session, TR_DOWN, val as usize);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_alt_speed_enabled,
+TR_KEY_alt_speed_enabled).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return tr_sessionUsesAltSpeed(&src); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionUsesAltSpeed(src as *const tr_session)) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<bool>())
+if let Some(val) = src.value_if__2::<bool>() {
+//|             {
+//|                 tr_sessionUseAltSpeed(&tgt, *val);
+tr_sessionUseAltSpeed(tgt as *mut tr_session, val);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_alt_speed_time_begin,
+TR_KEY_alt_speed_time_begin).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAltSpeedBegin(&src); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionGetAltSpeedBegin(src as *const tr_session)) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<int64_t>())
+if let Some(val) = src.value_if__2::<i64>() {
+//|             {
+//|                 tr_sessionSetAltSpeedBegin(&tgt, static_cast<size_t>(*val));
+tr_sessionSetAltSpeedBegin(tgt as *mut tr_session, val as usize);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_alt_speed_time_day,
+TR_KEY_alt_speed_time_day).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAltSpeedDay(&src); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionGetAltSpeedDay(src as *const tr_session)) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<int64_t>())
+if let Some(val) = src.value_if__2::<i64>() {
+//|             {
+//|                 tr_sessionSetAltSpeedDay(&tgt, static_cast<tr_sched_day>(*val));
+tr_sessionSetAltSpeedDay(tgt as *mut tr_session, tr_sched_day(val as u8));
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_alt_speed_time_enabled,
+TR_KEY_alt_speed_time_enabled).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return tr_sessionUsesAltSpeedTime(&src); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionUsesAltSpeedTime(src as *const tr_session)) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<bool>())
+if let Some(val) = src.value_if__2::<bool>() {
+//|             {
+//|                 tr_sessionUseAltSpeedTime(&tgt, *val);
+tr_sessionUseAltSpeedTime(tgt as *mut tr_session, val);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_alt_speed_time_end,
+TR_KEY_alt_speed_time_end).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAltSpeedEnd(&src); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionGetAltSpeedEnd(src as *const tr_session)) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<int64_t>())
+if let Some(val) = src.value_if__2::<i64>() {
+//|             {
+//|                 tr_sessionSetAltSpeedEnd(&tgt, static_cast<size_t>(*val));
+tr_sessionSetAltSpeedEnd(tgt as *mut tr_session, val as usize);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_alt_speed_up,
+TR_KEY_alt_speed_up).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAltSpeed_KBps(&src, TR_UP); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionGetAltSpeed_KBps(src as *const tr_session, TR_UP)) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<int64_t>())
+if let Some(val) = src.value_if__2::<i64>() {
+//|             {
+//|                 tr_sessionSetAltSpeed_KBps(&tgt, TR_UP, *val);
+tr_sessionSetAltSpeed_KBps(tgt as *mut tr_session, TR_UP, val as usize);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_anti_brute_force_enabled,
+TR_KEY_anti_brute_force_enabled).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAntiBruteForceEnabled(&src); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionGetAntiBruteForceEnabled(src as *const tr_session)) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<bool>())
+if let Some(val) = src.value_if__2::<bool>() {
+//|             {
+//|                 tr_sessionSetAntiBruteForceEnabled(&tgt, *val);
+tr_sessionSetAntiBruteForceEnabled(tgt as *mut tr_session, val);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_anti_brute_force_threshold,
+TR_KEY_anti_brute_force_threshold).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAntiBruteForceThreshold(&src); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionGetAntiBruteForceThreshold(src as *const tr_session)) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<int64_t>())
+if let Some(val) = src.value_if__2::<i64>() {
+//|             {
+//|                 tr_sessionSetAntiBruteForceThreshold(&tgt, static_cast<int>(*val));
+tr_sessionSetAntiBruteForceThreshold(tgt as *mut tr_session, val as i32);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_blocklist_enabled,
+TR_KEY_blocklist_enabled).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.blocklist_enabled(); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.blocklist_enabled()) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<bool>())
+if let Some(val) = src.value_if__2::<bool>() {
+//|             {
+//|                 tgt.set_blocklist_enabled(*val);
+tgt.set_blocklist_enabled(val);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_blocklist_size,
+TR_KEY_blocklist_size).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return tr_blocklistGetRuleCount(&src); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_blocklistGetRuleCount(src as *const tr_session)) }),
+//|         nullptr);
+None));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_blocklist_url,
+TR_KEY_blocklist_url).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.blocklistUrl(); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.blocklistUrl().clone()) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<std::string_view>())
+if let Some(val) = src.value_if__2::<&[u8]>() {
+//|             {
+//|                 tgt.setBlocklistUrl(*val);
+tgt.setBlocklistUrl(val);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_cache_size_mib,
+TR_KEY_cache_size_mib).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return tr_sessionGetCacheLimit_MB(&src); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionGetCacheLimit_MB(src as *const tr_session)) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<int64_t>())
+if let Some(val) = src.value_if__2::<i64>() {
+//|             {
+//|                 tr_sessionSetCacheLimit_MB(&tgt, *val);
+tr_sessionSetCacheLimit_MB(tgt as *mut tr_session, val as usize);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(TR_KEY_config_dir, [](tr_session const& src) -> tr_variant { return src.configDir(); }, nullptr);
+// [deviation: rpcimpl.350]
+map.entry(TR_KEY_config_dir).or_insert((Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.configDir().clone()) }), None));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_default_trackers,
+TR_KEY_default_trackers).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.defaultTrackersStr(); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.defaultTrackersStr().clone()) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<std::string_view>())
+if let Some(val) = src.value_if__2::<&[u8]>() {
+//|             {
+//|                 tgt.setDefaultTrackers(*val);
+tgt.setDefaultTrackers(val);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_dht_enabled,
+TR_KEY_dht_enabled).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.allowsDHT(); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.allowsDHT()) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<bool>())
+if let Some(val) = src.value_if__2::<bool>() {
+//|             {
+//|                 tr_sessionSetDHTEnabled(&tgt, *val);
+tr_sessionSetDHTEnabled(tgt as *mut tr_session, val);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_download_dir,
+TR_KEY_download_dir).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.downloadDir(); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.downloadDir().clone()) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& err)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const download_dir = src.value_if<std::string_view>())
+if let Some(download_dir) = src.value_if__2::<&[u8]>() {
+//|             {
+//|                 if (tr_sys_path_is_relative(*download_dir))
+if tr_sys_path_is_relative(download_dir) {
+//|                 {
+//|                     err = { JsonRpc::Error::PATH_NOT_ABSOLUTE, "download directory path is not absolute"s };
+*err = (Error::PATH_NOT_ABSOLUTE, b"download directory path is not absolute".to_vec());
+//|                 }
+//|                 else if (!std::empty(*download_dir))
+} else if !download_dir.is_empty() {
+//|                 {
+//|                     tgt.setDownloadDir(*download_dir);
+tgt.setDownloadDir(download_dir);
+//|                 }
+}
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_download_dir_free_space,
+TR_KEY_download_dir_free_space).or_insert((
+//|         [](tr_session const& src) -> tr_variant
+//|         { return tr_sys_path_get_capacity(src.downloadDir()).value_or(tr_sys_path_capacity{}).free; },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sys_path_get_capacity(src.downloadDir(), None).unwrap_or(tr_sys_path_capacity::new()).free) }),
+//|         nullptr);
+None));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_download_queue_enabled,
+TR_KEY_download_queue_enabled).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.queueEnabled(TR_DOWN); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.queueEnabled(TR_DOWN)) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<bool>())
+if let Some(val) = src.value_if__2::<bool>() {
+//|             {
+//|                 tr_sessionSetQueueEnabled(&tgt, TR_DOWN, *val);
+tr_sessionSetQueueEnabled(tgt as *mut tr_session, TR_DOWN, val);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_download_queue_size,
+TR_KEY_download_queue_size).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.queueSize(TR_DOWN); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.queueSize(TR_DOWN)) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<int64_t>())
+if let Some(val) = src.value_if__2::<i64>() {
+//|             {
+//|                 tr_sessionSetQueueSize(&tgt, TR_DOWN, *val);
+tr_sessionSetQueueSize(tgt as *mut tr_session, TR_DOWN, val as usize);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_encryption,
+TR_KEY_encryption).or_insert((
+//|         [](tr_session const& src) { return src.serialize_encryption_mode(); },
+Box::new(|src: &tr_session| -> tr_variant { src.serialize_encryption_mode() }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& err)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
+//|         {
+//|             if (!tgt.deserialize_encryption_mode(src))
+if !tgt.deserialize_encryption_mode(src) {
+//|             {
+//|                 err = { JsonRpc::Error::INVALID_PARAMS, R"(must be one of "preferred", "required" or "allowed")"s };
+*err = (Error::INVALID_PARAMS, b"must be one of \"preferred\", \"required\" or \"allowed\"".to_vec());
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_idle_seeding_limit,
+TR_KEY_idle_seeding_limit).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.idleLimitMinutes(); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.idleLimitMinutes()) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<int64_t>())
+if let Some(val) = src.value_if__2::<i64>() {
+//|             {
+//|                 tr_sessionSetIdleLimit(&tgt, *val);
+tr_sessionSetIdleLimit(tgt as *mut tr_session, val as u16);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_idle_seeding_limit_enabled,
+TR_KEY_idle_seeding_limit_enabled).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.isIdleLimited(); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.isIdleLimited()) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<bool>())
+if let Some(val) = src.value_if__2::<bool>() {
+//|             {
+//|                 tr_sessionSetIdleLimited(&tgt, *val);
+tr_sessionSetIdleLimited(tgt as *mut tr_session, val);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_incomplete_dir,
+TR_KEY_incomplete_dir).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.incompleteDir(); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.incompleteDir().clone()) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& err)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const dir = src.value_if<std::string_view>())
+if let Some(dir) = src.value_if__2::<&[u8]>() {
+//|             {
+//|                 if (tr_sys_path_is_relative(*dir))
+if tr_sys_path_is_relative(dir) {
+//|                 {
+//|                     err = { JsonRpc::Error::PATH_NOT_ABSOLUTE, "incomplete torrents directory path is not absolute"s };
+*err = (Error::PATH_NOT_ABSOLUTE, b"incomplete torrents directory path is not absolute".to_vec());
+//|                 }
+//|                 else if (!std::empty(*dir))
+} else if !dir.is_empty() {
+//|                 {
+//|                     tgt.setIncompleteDir(*dir);
+tgt.setIncompleteDir(dir);
+//|                 }
+}
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_incomplete_dir_enabled,
+TR_KEY_incomplete_dir_enabled).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.useIncompleteDir(); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.useIncompleteDir()) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<bool>())
+if let Some(val) = src.value_if__2::<bool>() {
+//|             {
+//|                 tgt.useIncompleteDir(*val);
+tgt.useIncompleteDir__2(val);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_lpd_enabled,
+TR_KEY_lpd_enabled).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.allowsLPD(); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.allowsLPD()) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<bool>())
+if let Some(val) = src.value_if__2::<bool>() {
+//|             {
+//|                 tr_sessionSetLPDEnabled(&tgt, *val);
+tr_sessionSetLPDEnabled(tgt as *mut tr_session, val);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_peer_limit_global,
+TR_KEY_peer_limit_global).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.peerLimit(); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.peerLimit()) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<int64_t>())
+if let Some(val) = src.value_if__2::<i64>() {
+//|             {
+//|                 tr_sessionSetPeerLimit(&tgt, *val);
+tr_sessionSetPeerLimit(tgt as *mut tr_session, val as u16);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_peer_limit_per_torrent,
+TR_KEY_peer_limit_per_torrent).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.peerLimitPerTorrent(); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.peerLimitPerTorrent()) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<int64_t>())
+if let Some(val) = src.value_if__2::<i64>() {
+//|             {
+//|                 tr_sessionSetPeerLimitPerTorrent(&tgt, *val);
+tr_sessionSetPeerLimitPerTorrent(tgt as *mut tr_session, val as u16);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_peer_port,
+TR_KEY_peer_port).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.advertisedPeerPort().host(); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.advertisedPeerPort().host()) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<int64_t>())
+if let Some(val) = src.value_if__2::<i64>() {
+//|             {
+//|                 tr_sessionSetPeerPort(&tgt, *val);
+tr_sessionSetPeerPort(tgt as *mut tr_session, val as u16);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_peer_port_random_on_start,
+TR_KEY_peer_port_random_on_start).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.isPortRandom(); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.isPortRandom()) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<bool>())
+if let Some(val) = src.value_if__2::<bool>() {
+//|             {
+//|                 tr_sessionSetPeerPortRandomOnStart(&tgt, *val);
+tr_sessionSetPeerPortRandomOnStart(tgt as *mut tr_session, val);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_pex_enabled,
+TR_KEY_pex_enabled).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.allows_pex(); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.allows_pex()) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<bool>())
+if let Some(val) = src.value_if__2::<bool>() {
+//|             {
+//|                 tr_sessionSetPexEnabled(&tgt, *val);
+tr_sessionSetPexEnabled(tgt as *mut tr_session, val);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_port_forwarding_enabled,
+TR_KEY_port_forwarding_enabled).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return tr_sessionIsPortForwardingEnabled(&src); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionIsPortForwardingEnabled(src as *const tr_session)) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<bool>())
+if let Some(val) = src.value_if__2::<bool>() {
+//|             {
+//|                 tr_sessionSetPortForwardingEnabled(&tgt, *val);
+tr_sessionSetPortForwardingEnabled(tgt as *mut tr_session, val);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_preferred_transports,
+TR_KEY_preferred_transports).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.save_preferred_transports(); },
+Box::new(|src: &tr_session| -> tr_variant { src.save_preferred_transports() }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& err)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
+//|         {
+//|             if (!tgt.load_preferred_transports(src))
+if !tgt.load_preferred_transports(src) {
+//|             {
+//|                 err = { JsonRpc::Error::INVALID_PARAMS, R"(the list must be unique with the values "utp" or "tcp")" };
+*err = (Error::INVALID_PARAMS, b"the list must be unique with the values \"utp\" or \"tcp\"".to_vec());
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_queue_stalled_enabled,
+TR_KEY_queue_stalled_enabled).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.queueStalledEnabled(); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.queueStalledEnabled()) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<bool>())
+if let Some(val) = src.value_if__2::<bool>() {
+//|             {
+//|                 tr_sessionSetQueueStalledEnabled(&tgt, *val);
+tr_sessionSetQueueStalledEnabled(tgt as *mut tr_session, val);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_queue_stalled_minutes,
+TR_KEY_queue_stalled_minutes).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.queueStalledMinutes(); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.queueStalledMinutes()) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<int64_t>())
+if let Some(val) = src.value_if__2::<i64>() {
+//|             {
+//|                 tr_sessionSetQueueStalledMinutes(&tgt, static_cast<int>(*val));
+tr_sessionSetQueueStalledMinutes(tgt as *mut tr_session, val as i32);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_rename_partial_files,
+TR_KEY_rename_partial_files).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.isIncompleteFileNamingEnabled(); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.isIncompleteFileNamingEnabled()) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<bool>())
+if let Some(val) = src.value_if__2::<bool>() {
+//|             {
+//|                 tr_sessionSetIncompleteFileNamingEnabled(&tgt, *val);
+tr_sessionSetIncompleteFileNamingEnabled(tgt as *mut tr_session, val);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_reqq,
+TR_KEY_reqq).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.reqq(); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.reqq()) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<int64_t>())
+if let Some(val) = src.value_if__2::<i64>() {
+//|             {
+//|                 tgt.set_reqq(*val);
+tgt.set_reqq(val as usize);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(TR_KEY_rpc_version, [](tr_session const& /*src*/) -> tr_variant { return RpcVersion; }, nullptr);
+// [deviation: rpcimpl.350]
+map.entry(TR_KEY_rpc_version).or_insert((Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(RpcVersion) }), None));
+//|
+//|     map.try_emplace(TR_KEY_rpc_version_minimum, [](tr_session const& /*src*/) -> tr_variant { return RpcVersionMin; }, nullptr);
+// [deviation: rpcimpl.350]
+map.entry(TR_KEY_rpc_version_minimum).or_insert((Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(RpcVersionMin) }), None));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_rpc_version_semver,
+TR_KEY_rpc_version_semver).or_insert((
+//|         [](tr_session const& /*src*/) -> tr_variant { return tr_variant::unmanaged_string(TrRpcVersionSemver); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::unmanaged_string(TrRpcVersionSemver.as_bytes()) }),
+//|         nullptr);
+None));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_seed_ratio_limit,
+TR_KEY_seed_ratio_limit).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.desiredRatio(); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.desiredRatio()) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<double>())
+if let Some(val) = src.value_if__2::<f64>() {
+//|             {
+//|                 tr_sessionSetRatioLimit(&tgt, *val);
+tr_sessionSetRatioLimit(tgt as *mut tr_session, val);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_seed_ratio_limited,
+TR_KEY_seed_ratio_limited).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.isRatioLimited(); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.isRatioLimited()) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<bool>())
+if let Some(val) = src.value_if__2::<bool>() {
+//|             {
+//|                 tr_sessionSetRatioLimited(&tgt, *val);
+tr_sessionSetRatioLimited(tgt as *mut tr_session, val);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_seed_queue_enabled,
+TR_KEY_seed_queue_enabled).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.queueEnabled(TR_UP); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.queueEnabled(TR_UP)) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<bool>())
+if let Some(val) = src.value_if__2::<bool>() {
+//|             {
+//|                 tr_sessionSetQueueEnabled(&tgt, TR_UP, *val);
+tr_sessionSetQueueEnabled(tgt as *mut tr_session, TR_UP, val);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_seed_queue_size,
+TR_KEY_seed_queue_size).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.queueSize(TR_UP); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.queueSize(TR_UP)) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<int64_t>())
+if let Some(val) = src.value_if__2::<i64>() {
+//|             {
+//|                 tr_sessionSetQueueSize(&tgt, TR_UP, *val);
+tr_sessionSetQueueSize(tgt as *mut tr_session, TR_UP, val as usize);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_sequential_download,
+TR_KEY_sequential_download).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.sequential_download(); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.sequential_download()) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<bool>())
+if let Some(val) = src.value_if__2::<bool>() {
+//|             {
+//|                 tgt.set_sequential_download(*val);
+tgt.set_sequential_download(val);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(TR_KEY_session_id, [](tr_session const& src) -> tr_variant { return src.sessionId(); }, nullptr);
+// [deviation: rpcimpl.350]
+map.entry(TR_KEY_session_id).or_insert((Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.sessionId()) }), None));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_speed_limit_down,
+TR_KEY_speed_limit_down).or_insert((
+//|         [](tr_session const& src) -> tr_variant
+//|         { return static_cast<int64_t>(src.speed_limit(TR_DOWN).count(Speed::Units::KByps)); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.speed_limit(TR_DOWN).count(SpeedUnits::KByps) as i64) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<int64_t>())
+if let Some(val) = src.value_if__2::<i64>() {
+//|             {
+//|                 tgt.set_speed_limit(TR_DOWN, Speed{ *val, Speed::Units::KByps });
+tgt.set_speed_limit(TR_DOWN, Speed::new__3(val, SpeedUnits::KByps));
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_speed_limit_down_enabled,
+TR_KEY_speed_limit_down_enabled).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.is_speed_limited(TR_DOWN); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.is_speed_limited(TR_DOWN)) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<bool>())
+if let Some(val) = src.value_if__2::<bool>() {
+//|             {
+//|                 tr_sessionLimitSpeed(&tgt, TR_DOWN, *val);
+tr_sessionLimitSpeed(tgt as *mut tr_session, TR_DOWN, val);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_speed_limit_up,
+TR_KEY_speed_limit_up).or_insert((
+//|         [](tr_session const& src) -> tr_variant
+//|         { return static_cast<int64_t>(src.speed_limit(TR_UP).count(Speed::Units::KByps)); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.speed_limit(TR_UP).count(SpeedUnits::KByps) as i64) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<int64_t>())
+if let Some(val) = src.value_if__2::<i64>() {
+//|             {
+//|                 tgt.set_speed_limit(TR_UP, Speed{ *val, Speed::Units::KByps });
+tgt.set_speed_limit(TR_UP, Speed::new__3(val, SpeedUnits::KByps));
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_speed_limit_up_enabled,
+TR_KEY_speed_limit_up_enabled).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.is_speed_limited(TR_UP); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.is_speed_limited(TR_UP)) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<bool>())
+if let Some(val) = src.value_if__2::<bool>() {
+//|             {
+//|                 tr_sessionLimitSpeed(&tgt, TR_UP, *val);
+tr_sessionLimitSpeed(tgt as *mut tr_session, TR_UP, val);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_start_added_torrents,
+TR_KEY_start_added_torrents).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return !src.shouldPauseAddedTorrents(); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(!src.shouldPauseAddedTorrents()) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<bool>())
+if let Some(val) = src.value_if__2::<bool>() {
+//|             {
+//|                 tr_sessionSetPaused(&tgt, !*val);
+tr_sessionSetPaused(tgt as *mut tr_session, !val);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(TR_KEY_tcp_enabled, [](tr_session const& src) -> tr_variant { return src.allowsTCP(); }, nullptr);
+// [deviation: rpcimpl.350]
+map.entry(TR_KEY_tcp_enabled).or_insert((Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.allowsTCP()) }), None));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_trash_original_torrent_files,
+TR_KEY_trash_original_torrent_files).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.shouldDeleteSource(); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.shouldDeleteSource()) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<bool>())
+if let Some(val) = src.value_if__2::<bool>() {
+//|             {
+//|                 tr_sessionSetDeleteSource(&tgt, *val);
+tr_sessionSetDeleteSource(tgt as *mut tr_session, val);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(TR_KEY_units, [](tr_session const& /*src*/) -> tr_variant { return values_get_units(); }, nullptr);
+// [deviation: rpcimpl.350]
+map.entry(TR_KEY_units).or_insert((Box::new(|src: &tr_session| -> tr_variant { values_get_units() }), None));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_utp_enabled,
+TR_KEY_utp_enabled).or_insert((
+//|         [](tr_session const& src) -> tr_variant { return src.allowsUTP(); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.allowsUTP()) }),
+//|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|         {
+//|             if (auto const val = src.value_if<bool>())
+if let Some(val) = src.value_if__2::<bool>() {
+//|             {
+//|                 tr_sessionSetUTPEnabled(&tgt, *val);
+tr_sessionSetUTPEnabled(tgt as *mut tr_session, val);
+//|             }
+}
+//|         });
+}))));
+//|
+//|     map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|         TR_KEY_version,
+TR_KEY_version).or_insert((
+//|         [](tr_session const& /*src*/) -> tr_variant { return tr_variant::unmanaged_string(LONG_VERSION_STRING); },
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::unmanaged_string(LONG_VERSION_STRING) }),
+//|         nullptr);
+None));
+//|
+//|     for (auto const& row : tr_session::Scripts)
+for row in tr_session::Scripts.iter() {
+//|     {
+//|         auto const script = row.script;
+let script = row.script;
+//|
+//|         map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|             row.enabled_key,
+row.enabled_key).or_insert((
+//|             [script](tr_session const& src) -> tr_variant { return src.useScript(script); },
+Box::new(move |src: &tr_session| -> tr_variant { tr_variant::new__2(src.useScript__2(script)) }),
+//|             [script](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(move |tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|             {
+//|                 if (auto const val = src.value_if<bool>())
+if let Some(val) = src.value_if__2::<bool>() {
+//|                 {
+//|                     tgt.useScript(script, *val);
+tgt.useScript(script, val);
+//|                 }
+}
+//|             });
+}))));
+//|
+//|         map.try_emplace(
+// [deviation: rpcimpl.350]
+map.entry(
+//|             row.filename_key,
+row.filename_key).or_insert((
+//|             [script](tr_session const& src) -> tr_variant { return src.script(script); },
+Box::new(move |src: &tr_session| -> tr_variant { tr_variant::new__2(src.script(script).clone()) }),
+//|             [script](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
+Some(Box::new(move |tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
+//|             {
+//|                 if (auto const val = src.value_if<std::string_view>())
+if let Some(val) = src.value_if__2::<&[u8]>() {
+//|                 {
+//|                     tgt.setScript(script, *val);
+tgt.setScript(script, val);
+//|                 }
+}
+//|             });
+}))));
+//|     }
+}
+//|
+//|     return map;
+return map;
+//| }
+}
+impl tr_variant__Val for tr_sched_day {
+    fn assign_to(self, this: &mut tr_variant) {
+        this.operator_assign(self.0 as i64);
+    }
+}
+//|
