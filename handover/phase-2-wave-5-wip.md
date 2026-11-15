@@ -132,8 +132,10 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | VR5i | verify RF5i-1 vs D-130 + 5i evidence (ci-logs/*-p2w5-5i-final.log) | haiku/low | done 26c3048: sign-off; 667/0/11, 490/491, unsafe 3725/3718/0, stubs 0/0; 5 open items ruled in D-131 (160k) | VR5i.md |
 | COORD | LEDGER 8 rows, D-131 (5i closed) | — | done 774a8c5 | |
 | COORD5 | 5j plan D-132, briefs TT5j-common.md, BF5j-brief.md, R5j-common.md | — | done eea87a4 | |
-| TT5j-1, -3, -5 | resume .01 (1-297), rename .01 (1-228), handshake .01 (1-318) | haiku/low | running | TT5j-1/3/5.md |
-| TT5j-2, -4, -6 | resume .02 (298-472), rename .02 (229-497), handshake .02 (319-523) | haiku/low | after batch 1 | TT5j-2/4/6.md |
+| TT5j-1, -3, -5 | resume .01 (1-297), rename .01 (1-228), handshake .01 (1-318) | haiku/low | done: 5e340ba (5 TEST_F, DEV resume_test.001-005; 256k), a5d72a2 (1 TEST_F; 246k), 38f00ad (3 TEST_F; 301k) | TT5j-1/3/5.md |
+| TT5j-2, -4, -6 | resume .02 (298-472), rename .02 (229-497), handshake .02 (319-523) | haiku/low | done: 0020ebf (8 TEST_F; 134k), 6001e55 (2 TEST_F; 208k), 59ed469+e0e05e7 (3 TEST_F, 1 gap) | TT5j-2/4/6.md |
+| COORD | reassemble resume_test.rs (d304fb7), rename_test.rs (b2abad9), handshake_test.rs; line-check OK; `//|` counts checked; parts deleted | — | done | |
+| BF5j | build-fix per docs/phase2/w5-build/BF5j-brief.md | sonnet/low | running | BF5j.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
