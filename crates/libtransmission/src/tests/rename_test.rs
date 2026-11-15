@@ -133,10 +133,11 @@ impl RenameTest {
 //|     tr_torrent* createTorrentFromBase64Metainfo(tr_ctor* ctor, char const* benc_base64)
 //|     {
 impl RenameTest {
-    pub(crate) fn createTorrentFromBase64Metainfo(&mut self, ctor: *mut tr_ctor, benc_base64: &[u8]) -> *mut tr_torrent {
+    pub(crate) fn createTorrentFromBase64Metainfo(&mut self, ctor: *mut tr_ctor, benc_base64: *const c_char) -> *mut tr_torrent {
 //|         // create the torrent ctor
 //|         auto const benc = tr_base64_decode(benc_base64);
-        let benc = tr_base64_decode(benc_base64);
+        // SAFETY: benc_base64 is a NUL-terminated literal that the caller passes in and that outlives this call.
+        let benc = tr_base64_decode(unsafe { cstr_to_sv(benc_base64) });
 //|         EXPECT_LT(0U, std::size(benc));
         EXPECT_LT!(0, benc.len());
 //|         auto error = tr_error{};
@@ -169,16 +170,16 @@ impl RenameTest {
 //|         if (auto const found = tor->find_file(file_index); found)
 //|         {
         // SAFETY: tor is the live torrent the caller passes in.
-        if let Some(found) = unsafe { (*tor).find_file(file_index) } {
+        { let found = unsafe { (*tor).find_file(file_index) }; if found.is_some() {
 //|             EXPECT_TRUE(tr_sys_path_exists(found->filename()));
-            EXPECT_TRUE!(tr_sys_path_exists__2(found.filename(), None));
+            EXPECT_TRUE!(tr_sys_path_exists__2(found.as_ref().unwrap().filename(), None));
 //|             auto contents = std::vector<char>{};
             let mut contents: Vec<u8> = Vec::new();
 //|             return tr_file_read(found->filename(), contents) &&
 //|                 std::string_view{ std::data(contents), std::size(contents) } == str;
-            return tr_file_read(found.filename().sv(), &mut contents, None) && &contents[..] == str;
+            return tr_file_read(found.as_ref().unwrap().filename().sv(), &mut contents, None) && &contents[..] == str;
 //|         }
-        }
+        } }
 //|
 //|         return false;
         return false;
@@ -219,7 +220,7 @@ impl RenameTest {
 //|         {
         let on_rename_done = |_tor: *mut tr_torrent, _oldpath: *const c_char, _newname: *const c_char, error: i32, user_data: *mut c_void| {
 //|             *static_cast<int*>(user_data) = error;
-            // SAFETY: user_data is the &mut error passed to tr_torrentRenamePath below, and error outlives the callback.
+            // SAFETY: user_data is error_p, the pointer to the local error handed to tr_torrentRenamePath below, and the test waits for this callback before error goes out of scope.
             unsafe { *(user_data as *mut i32) = error; }
 //|         };
         };
@@ -227,18 +228,21 @@ impl RenameTest {
 //|         int error = -1;
         let mut error: i32 = -1;
 //|         tr_torrentRenamePath(tor, oldpath, newname, on_rename_done, &error);
-        tr_torrentRenamePath(tor, oldpath, newname, Some(Box::new(on_rename_done)), &mut error as *mut i32 as *mut c_void);
+        let error_p: *mut i32 = &mut error;
+        tr_torrentRenamePath(tor, oldpath, newname, Some(Box::new(on_rename_done)), error_p as *mut c_void);
 //|         auto test = [&error]()
 //|         {
         let mut test = || -> bool {
 //|             return error != -1;
-        return error != -1;
+        // SAFETY: error_p points at the local error, which outlives the wait; the session thread writes it through the same pointer in on_rename_done, and no plain access to error is made until the wait is over.
+        return unsafe { *error_p } != -1;
 //|         };
         };
 //|         EXPECT_TRUE(waitFor(test, MaxWaitMsec));
         EXPECT_TRUE!(waitFor__2(&mut test, Self::MaxWaitMsec));
 //|         return error;
-        return error;
+        // SAFETY: error_p still points at the local error, and the callback has finished writing it (the wait returned).
+        return unsafe { *error_p };
 //|     }
     }
 }
@@ -264,14 +268,14 @@ TEST_F!(RenameTest, singleFilenameTorrent, |this| {
 //|
 //|     // this is a single-file torrent whose file is hello-world.txt, holding the string "hello, world!"
 //|     auto* ctor = tr_ctorNew(session_);
-    let ctor = tr_ctorNew(this.base.session_);
+    let mut ctor = tr_ctorNew(this.base.session_);
 //|     auto* tor = createTorrentFromBase64Metainfo(
 //|         ctor,
 //|         "ZDEwOmNyZWF0ZWQgYnkyNTpUcmFuc21pc3Npb24vMi42MSAoMTM0MDcpMTM6Y3JlYXRpb24gZGF0"
 //|         "ZWkxMzU4NTQ5MDk4ZTg6ZW5jb2Rpbmc1OlVURi04NDppbmZvZDY6bGVuZ3RoaTE0ZTQ6bmFtZTE1"
 //|         "OmhlbGxvLXdvcmxkLnR4dDEyOnBpZWNlIGxlbmd0aGkzMjc2OGU2OnBpZWNlczIwOukboJcrkFUY"
 //|         "f6LvqLXBVvSHqCk6Nzpwcml2YXRlaTBlZWU=");
-    let tor = this.createTorrentFromBase64Metainfo(ctor, &[sv!("ZDEwOmNyZWF0ZWQgYnkyNTpUcmFuc21pc3Npb24vMi42MSAoMTM0MDcpMTM6Y3JlYXRpb24gZGF0"), sv!("ZWkxMzU4NTQ5MDk4ZTg6ZW5jb2Rpbmc1OlVURi04NDppbmZvZDY6bGVuZ3RoaTE0ZTQ6bmFtZTE1"), sv!("OmhlbGxvLXdvcmxkLnR4dDEyOnBpZWNlIGxlbmd0aGkzMjc2OGU2OnBpZWNlczIwOukboJcrkFUY"), sv!("f6LvqLXBVvSHqCk6Nzpwcml2YXRlaTBlZWU=")].concat());
+    let mut tor = this.createTorrentFromBase64Metainfo(ctor, c"ZDEwOmNyZWF0ZWQgYnkyNTpUcmFuc21pc3Npb24vMi42MSAoMTM0MDcpMTM6Y3JlYXRpb24gZGF0ZWkxMzU4NTQ5MDk4ZTg6ZW5jb2Rpbmc1OlVURi04NDppbmZvZDY6bGVuZ3RoaTE0ZTQ6bmFtZTE1OmhlbGxvLXdvcmxkLnR4dDEyOnBpZWNlIGxlbmd0aGkzMjc2OGU2OnBpZWNlczIwOukboJcrkFUYf6LvqLXBVvSHqCk6Nzpwcml2YXRlaTBlZWU=".as_ptr());
 //|     EXPECT_TRUE(tr_isTorrent(tor));
     EXPECT_TRUE!(tr_isTorrent(tor));
 //|
@@ -458,7 +462,7 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
 //|         "bDExOlBhbnRoZXJpbmFlODpQYW50aGVyYTU6VGlnZXI0OlRvbnllZWU0Om5hbWU3OkZlbGlkYWUx"
 //|         "MjpwaWVjZSBsZW5ndGhpMzI3NjhlNjpwaWVjZXMyMDp27buFkmy8ICfNX4nsJmt0Ckm2Ljc6cHJp"
 //|         "dmF0ZWkwZWVl");
-    let mut tor = this.createTorrentFromBase64Metainfo(ctor, &[sv!("ZDEwOmNyZWF0ZWQgYnkyNTpUcmFuc21pc3Npb24vMi42MSAoMTM0MDcpMTM6Y3JlYXRpb24gZGF0"), sv!("ZWkxMzU4NTU1NDIwZTg6ZW5jb2Rpbmc1OlVURi04NDppbmZvZDU6ZmlsZXNsZDY6bGVuZ3RoaTI4"), sv!("ZTQ6cGF0aGw3OkZlbGluYWU4OkFjaW5vbnl4NzpDaGVldGFoNzpDaGVzdGVyZWVkNjpsZW5ndGhp"), sv!("MTJlNDpwYXRobDc6RmVsaW5hZTU6RmVsaXM1OmNhdHVzNTpLeXBoaWVlZDY6bGVuZ3RoaTZlNDpw"), sv!("YXRobDc6RmVsaW5hZTU6RmVsaXM1OmNhdHVzNzpTYWZmcm9uZWVkNjpsZW5ndGhpMjFlNDpwYXRo"), sv!("bDExOlBhbnRoZXJpbmFlODpQYW50aGVyYTU6VGlnZXI0OlRvbnllZWU0Om5hbWU3OkZlbGlkYWUx"), sv!("MjpwaWVjZSBsZW5ndGhpMzI3NjhlNjpwaWVjZXMyMDp27buFkmy8ICfNX4nsJmt0Ckm2Ljc6cHJp"), sv!("dmF0ZWkwZWVl")].concat());
+    let mut tor = this.createTorrentFromBase64Metainfo(ctor, c"ZDEwOmNyZWF0ZWQgYnkyNTpUcmFuc21pc3Npb24vMi42MSAoMTM0MDcpMTM6Y3JlYXRpb24gZGF0ZWkxMzU4NTU1NDIwZTg6ZW5jb2Rpbmc1OlVURi04NDppbmZvZDU6ZmlsZXNsZDY6bGVuZ3RoaTI4ZTQ6cGF0aGw3OkZlbGluYWU4OkFjaW5vbnl4NzpDaGVldGFoNzpDaGVzdGVyZWVkNjpsZW5ndGhpMTJlNDpwYXRobDc6RmVsaW5hZTU6RmVsaXM1OmNhdHVzNTpLeXBoaWVlZDY6bGVuZ3RoaTZlNDpwYXRobDc6RmVsaW5hZTU6RmVsaXM1OmNhdHVzNzpTYWZmcm9uZWVkNjpsZW5ndGhpMjFlNDpwYXRobDExOlBhbnRoZXJpbmFlODpQYW50aGVyYTU6VGlnZXI0OlRvbnllZWU0Om5hbWU3OkZlbGlkYWUxMjpwaWVjZSBsZW5ndGhpMzI3NjhlNjpwaWVjZXMyMDp27buFkmy8ICfNX4nsJmt0Ckm2Ljc6cHJpdmF0ZWkwZWVl".as_ptr());
 //|     EXPECT_TRUE(tr_isTorrent(tor));
     EXPECT_TRUE!(tr_isTorrent(tor));
 //|
@@ -480,7 +484,7 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
         // SAFETY: the name is a NUL-terminated string that the live torrent owns.
         EXPECT_EQ!(ExpectedFiles[i], unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, i).name) }.to_bytes());
 //|     }
-        i += 1;
+        i = i.wrapping_add(1);
     }
 //|
 //|     // sanity check the (empty) stats
@@ -593,7 +597,7 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
 //|         EXPECT_TRUE(testFileExistsAndConsistsOfThisString(tor, i, ExpectedContents[i]));
         EXPECT_TRUE!(RenameTest::testFileExistsAndConsistsOfThisString(tor, i, ExpectedContents[i]));
 //|     }
-        i += 1;
+        i = i.wrapping_add(1);
     }
 //|
 //|     /***
@@ -631,7 +635,7 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
 //|         EXPECT_EQ(""sv, str);
         EXPECT_EQ!(sv!(""), str);
 //|     }
-        i += 1;
+        i = i.wrapping_add(1);
     }
 //|
 //|     testFileExistsAndConsistsOfThisString(tor, 3, ExpectedContents[3]);
@@ -663,7 +667,7 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
         // SAFETY: the name is a NUL-terminated string that the live torrent owns.
         EXPECT_EQ!(ExpectedFiles[i], unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, i).name) }.to_bytes());
 //|     }
-        i += 1;
+        i = i.wrapping_add(1);
     }
 //|
 //|     EXPECT_EQ(0, torrentRenameAndWait(tor, "Felidae", "gabba"));
@@ -688,7 +692,7 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
 //|         testFileExistsAndConsistsOfThisString(tor, i, ExpectedContents[i]);
         RenameTest::testFileExistsAndConsistsOfThisString(tor, i, ExpectedContents[i]);
 //|     }
-        i += 1;
+        i = i.wrapping_add(1);
     }
 //|
 //|     // rename the root, then a branch, and then a leaf...
@@ -716,7 +720,7 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
 //|         testFileExistsAndConsistsOfThisString(tor, i, ExpectedContents[i]);
         RenameTest::testFileExistsAndConsistsOfThisString(tor, i, ExpectedContents[i]);
 //|     }
-        i += 1;
+        i = i.wrapping_add(1);
     }
 //|
 //|     tr_ctorFree(ctor);
@@ -740,7 +744,7 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
 //|         "bDExOlBhbnRoZXJpbmFlODpQYW50aGVyYTU6VGlnZXI0OlRvbnllZWU0Om5hbWU3OkZlbGlkYWUx"
 //|         "MjpwaWVjZSBsZW5ndGhpMzI3NjhlNjpwaWVjZXMyMDp27buFkmy8ICfNX4nsJmt0Ckm2Ljc6cHJp"
 //|         "dmF0ZWkwZWVl");
-    tor = this.createTorrentFromBase64Metainfo(ctor, &[sv!("ZDEwOmNyZWF0ZWQgYnkyNTpUcmFuc21pc3Npb24vMi42MSAoMTM0MDcpMTM6Y3JlYXRpb24gZGF0"), sv!("ZWkxMzU4NTU1NDIwZTg6ZW5jb2Rpbmc1OlVURi04NDppbmZvZDU6ZmlsZXNsZDY6bGVuZ3RoaTI4"), sv!("ZTQ6cGF0aGw3OkZlbGluYWU4OkFjaW5vbnl4NzpDaGVldGFoNzpDaGVzdGVyZWVkNjpsZW5ndGhp"), sv!("MTJlNDpwYXRobDc6RmVsaW5hZTU6RmVsaXM1OmNhdHVzNTpLeXBoaWVlZDY6bGVuZ3RoaTZlNDpw"), sv!("YXRobDc6RmVsaW5hZTU6RmVsaXM1OmNhdHVzNzpTYWZmcm9uZWVkNjpsZW5ndGhpMjFlNDpwYXRo"), sv!("bDExOlBhbnRoZXJpbmFlODpQYW50aGVyYTU6VGlnZXI0OlRvbnllZWU0Om5hbWU3OkZlbGlkYWUx"), sv!("MjpwaWVjZSBsZW5ndGhpMzI3NjhlNjpwaWVjZXMyMDp27buFkmy8ICfNX4nsJmt0Ckm2Ljc6cHJp"), sv!("dmF0ZWkwZWVl")].concat());
+    tor = this.createTorrentFromBase64Metainfo(ctor, c"ZDEwOmNyZWF0ZWQgYnkyNTpUcmFuc21pc3Npb24vMi42MSAoMTM0MDcpMTM6Y3JlYXRpb24gZGF0ZWkxMzU4NTU1NDIwZTg6ZW5jb2Rpbmc1OlVURi04NDppbmZvZDU6ZmlsZXNsZDY6bGVuZ3RoaTI4ZTQ6cGF0aGw3OkZlbGluYWU4OkFjaW5vbnl4NzpDaGVldGFoNzpDaGVzdGVyZWVkNjpsZW5ndGhpMTJlNDpwYXRobDc6RmVsaW5hZTU6RmVsaXM1OmNhdHVzNTpLeXBoaWVlZDY6bGVuZ3RoaTZlNDpwYXRobDc6RmVsaW5hZTU6RmVsaXM1OmNhdHVzNzpTYWZmcm9uZWVkNjpsZW5ndGhpMjFlNDpwYXRobDExOlBhbnRoZXJpbmFlODpQYW50aGVyYTU6VGlnZXI0OlRvbnllZWU0Om5hbWU3OkZlbGlkYWUxMjpwaWVjZSBsZW5ndGhpMzI3NjhlNjpwaWVjZXMyMDp27buFkmy8ICfNX4nsJmt0Ckm2Ljc6cHJpdmF0ZWkwZWVl".as_ptr());
 //|     EXPECT_TRUE(tr_isTorrent(tor));
     EXPECT_TRUE!(tr_isTorrent(tor));
 //|
@@ -787,7 +791,7 @@ TEST_F!(RenameTest, partialFile, |this| {
 //|     auto constexpr Length = std::array<uint32_t, 3>{ 1048576, 4096, 512 };
     const Length: [u32; 3] = [1048576, 4096, 512];
 //|     auto constexpr TotalSize = uint64_t{ Length[0] } + Length[1] + Length[2];
-    const TotalSize: u64 = Length[0] as u64 + Length[1] as u64 + Length[2] as u64;
+    const TotalSize: u64 = (Length[0] as u64).wrapping_add(Length[1] as u64).wrapping_add(Length[2] as u64);
 //|
 //|     /***
 //|     ****  create our test torrent with an incomplete .part file
@@ -797,7 +801,7 @@ TEST_F!(RenameTest, partialFile, |this| {
     tr_sessionSetIncompleteFileNamingEnabled(this.base.session_, true);
 //|
 //|     auto* tor = zeroTorrentInit(ZeroTorrentState::Partial);
-    let tor = this.base.zeroTorrentInit(SessionTest__ZeroTorrentState::Partial);
+    let mut tor = this.base.zeroTorrentInit(SessionTest__ZeroTorrentState::Partial);
 //|     EXPECT_EQ(TotalSize, tor->total_size());
     // SAFETY: tor is the live torrent from the setup above; it is removed only at the end of this test.
     EXPECT_EQ!(TotalSize, unsafe { (*tor).total_size() });
@@ -819,7 +823,7 @@ TEST_F!(RenameTest, partialFile, |this| {
 //|     EXPECT_NE(0, tr_torrentFile(tor, 0).have);
     EXPECT_NE!(0, tr_torrentFile(tor, 0).have);
 //|     EXPECT_EQ(Length[0], tr_torrentFile(tor, 0).have + PieceSize);
-    EXPECT_EQ!(Length[0] as u64, tr_torrentFile(tor, 0).have + PieceSize as u64);
+    EXPECT_EQ!(Length[0] as u64, tr_torrentFile(tor, 0).have.wrapping_add(PieceSize as u64));
 //|     EXPECT_EQ(Length[1], tr_torrentFile(tor, 1).have);
     EXPECT_EQ!(Length[1] as u64, tr_torrentFile(tor, 1).have);
 //|     EXPECT_EQ(Length[2], tr_torrentFile(tor, 2).have);
@@ -857,7 +861,7 @@ TEST_F!(RenameTest, partialFile, |this| {
         // SAFETY: tor is the live torrent from the setup above; it is removed only at the end of this test.
         EXPECT_EQ!(strings[i], unsafe { (*tor).file_subpath(i) });
 //|     }
-        i += 1;
+        i = i.wrapping_add(1);
     }
 //|
 //|     strings[0] = "foo/bar.part";
@@ -875,7 +879,7 @@ TEST_F!(RenameTest, partialFile, |this| {
 //|         EXPECT_EQ(expected, actual);
         EXPECT_EQ!(expected.sv(), actual);
 //|     }
-        i += 1;
+        i = i.wrapping_add(1);
     }
 //|
 //|     torrentRemoveAndWait(tor, 0);

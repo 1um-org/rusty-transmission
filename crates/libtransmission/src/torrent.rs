@@ -1017,7 +1017,7 @@ impl tr_torrent {
     pub fn set_file_subpath(&mut self, i: tr_file_index_t, subpath: &[u8]) {
 //|         metainfo_.set_file_subpath(i, subpath);
         self.metainfo_.set_file_subpath(i, subpath);
-        // [deviation: torrent.352] the NUL-terminated copy handed out by tr_torrentFile follows the subpath (D-106(b)); a translation-error fix (D-093(a)): the row already lists this refresh.
+        // [deviation: torrent.352] the NUL-terminated copy handed out by tr_torrentFile follows the subpath (D-106(b)); the refresh restores upstream behaviour (D-093(a)), its locator is in the torrent.352 row.
         if let Some(slot) = self.file_subpath_c_.get_mut(i as usize) {
             *slot = c_str(self.metainfo_.file_subpath(i));
         }
@@ -4901,7 +4901,7 @@ impl tr_torrent {
         self.metainfo_ = tm;
         // [deviation: torrent.550]
         self.name_c_ = c_str(self.metainfo_.base.name());
-        // [deviation: torrent.352] comment/creator/source/file subpath copies follow the new metainfo (D-106(b)); a translation-error fix (D-093(a)): the row already lists this refresh.
+        // [deviation: torrent.352] comment/creator/source/file subpath copies follow the new metainfo (D-106(b)); the refresh restores upstream behaviour (D-093(a)), its locator is in the torrent.352 row.
         self.comment_c_ = c_str(self.metainfo_.comment());
         self.creator_c_ = c_str(self.metainfo_.creator());
         self.source_c_ = c_str(self.metainfo_.source());

@@ -217,7 +217,8 @@ let str = tr_base64_decode(b64);
 //|             TR_ASSERT(std::size(str) == std::size(private_key_));
 TR_ASSERT!(str.len() == self.private_key_.len());
 //|             std::copy_n(reinterpret_cast<std::byte const*>(std::data(str)), std::size(str), std::begin(private_key_));
-self.private_key_[..str.len()].copy_from_slice(&str);
+// SAFETY: str.len() equals private_key_.len() (the TR_ASSERT above), so every write lands inside private_key_.
+unsafe { shim::copy_n(&str, str.len(), self.private_key_.as_mut_ptr()) };
 //|         }
 }
 }
@@ -249,12 +250,12 @@ impl tr_handshake__Mediator for HandshakeTest__MediatorMock {
 //|     void sendToClient(evutil_socket_t sock, Span const& data)
 //|     {
 impl HandshakeTest {
-pub fn sendToClient<Span: AsRef<[u8]> + ?Sized>(&self, sock: evutil_socket_t, data: &Span) {
+pub fn sendToClient<Span: AsRef<[u8]> + ?Sized>(&mut self, sock: evutil_socket_t, data: &Span) {
 //|         auto const* walk = std::data(data);
 let bytes: &[u8] = data.as_ref();
 let mut walk: *const u8 = bytes.as_ptr();
 //|         static_assert(sizeof(*walk) == 1);
-// [no-equivalent: static_assert]
+const _: () = assert!(std::mem::size_of::<u8>() == 1);
 //|         size_t len = std::size(data);
 let mut len: usize = bytes.len();
 //|
@@ -280,7 +281,7 @@ walk = unsafe { walk.add(n as usize) };
 //|     void sendB64ToClient(evutil_socket_t sock, std::string_view b64)
 //|     {
 impl HandshakeTest {
-pub fn sendB64ToClient(&self, sock: evutil_socket_t, b64: &[u8]) {
+pub fn sendB64ToClient(&mut self, sock: evutil_socket_t, b64: &[u8]) {
 //|         sendToClient(sock, tr_base64_decode(b64));
 self.sendToClient(sock, &tr_base64_decode(b64));
 //|     }
@@ -314,12 +315,15 @@ pub const PlaintextProtocolName: &[u8] = sv!("\x13BitTorrent protocol");
 //|     auto createIncomingIo(tr_session* session)
 //|     {
 impl HandshakeTest {
-pub fn createIncomingIo(&self, session: *mut tr_session) -> (shim::SharedPtr<tr_peerIo>, evutil_socket_t) {
+pub fn createIncomingIo(&mut self, session: *mut tr_session) -> (shim::SharedPtr<tr_peerIo>, evutil_socket_t) {
 //|         auto sockpair = std::array<evutil_socket_t, 2>{ -1, -1 };
 let mut sockpair: [evutil_socket_t; 2] = [-1, -1];
 //|         EXPECT_EQ(0, evutil_socketpair(LOCAL_SOCKETPAIR_AF, SOCK_STREAM, 0, std::data(sockpair))) << tr_strerror(errno);
 // SAFETY: sockpair is a live two-element array, which evutil_socketpair fills in.
-EXPECT_EQ!(0, unsafe { evutil_socketpair(LOCAL_SOCKETPAIR_AF, libc::SOCK_STREAM, 0, sockpair.as_mut_ptr()) }; shim::B(unsafe { shim::cstr_to_sv(tr_strerror(shim::errno())) }));
+let socketpair_result = unsafe { evutil_socketpair(LOCAL_SOCKETPAIR_AF, libc::SOCK_STREAM, 0, sockpair.as_mut_ptr()) };
+// SAFETY: tr_strerror returns the NUL-terminated message of strerror (or a static literal), which is read at once.
+let strerror_msg = unsafe { shim::cstr_to_sv(tr_strerror(shim::errno())) };
+EXPECT_EQ!(0, socketpair_result; shim::B(strerror_msg));
 //|         EXPECT_EQ(0, evutil_make_socket_nonblocking(sockpair[0]));
 // SAFETY: sockpair[0] was just created by evutil_socketpair.
 EXPECT_EQ!(0, unsafe { evutil_make_socket_nonblocking(sockpair[0]) });
@@ -343,12 +347,15 @@ return (io, sockpair[1]);
 //|     auto createOutgoingIo(tr_session* session, tr_sha1_digest_t const& info_hash)
 //|     {
 impl HandshakeTest {
-pub fn createOutgoingIo(&self, session: *mut tr_session, info_hash: &tr_sha1_digest_t) -> (shim::SharedPtr<tr_peerIo>, evutil_socket_t) {
+pub fn createOutgoingIo(&mut self, session: *mut tr_session, info_hash: &tr_sha1_digest_t) -> (shim::SharedPtr<tr_peerIo>, evutil_socket_t) {
 //|         auto sockpair = std::array<evutil_socket_t, 2>{ -1, -1 };
 let mut sockpair: [evutil_socket_t; 2] = [-1, -1];
 //|         EXPECT_EQ(0, evutil_socketpair(LOCAL_SOCKETPAIR_AF, SOCK_STREAM, 0, std::data(sockpair))) << tr_strerror(errno);
 // SAFETY: sockpair is a live two-element array, which evutil_socketpair fills in.
-EXPECT_EQ!(0, unsafe { evutil_socketpair(LOCAL_SOCKETPAIR_AF, libc::SOCK_STREAM, 0, sockpair.as_mut_ptr()) }; shim::B(unsafe { shim::cstr_to_sv(tr_strerror(shim::errno())) }));
+let socketpair_result = unsafe { evutil_socketpair(LOCAL_SOCKETPAIR_AF, libc::SOCK_STREAM, 0, sockpair.as_mut_ptr()) };
+// SAFETY: tr_strerror returns the NUL-terminated message of strerror (or a static literal), which is read at once.
+let strerror_msg = unsafe { shim::cstr_to_sv(tr_strerror(shim::errno())) };
+EXPECT_EQ!(0, socketpair_result; shim::B(strerror_msg));
 //|         EXPECT_EQ(0, evutil_make_socket_nonblocking(sockpair[0]));
 // SAFETY: sockpair[0] was just created by evutil_socketpair.
 EXPECT_EQ!(0, unsafe { evutil_make_socket_nonblocking(sockpair[0]) });
@@ -430,7 +437,7 @@ pub fn startHandshake(result: &mut Option<tr_handshake__Result>, mediator: *mut 
 //|                              } };
 let result__p: *mut Option<tr_handshake__Result> = result;
 return tr_handshake::new(mediator, peer_io.clone(), encryption_mode, Box::new(move |resin: &tr_handshake__Result| -> bool {
-    // SAFETY: result__p is the caller's res. The handshake runs this callback only from inside the waitFor loop of the test, when no other borrow of res is live.
+    // SAFETY: result__p is derived from the caller's res_p, and res outlives the handshake; the callback runs on the session thread while the test polls res only through res_p (unsynchronised, as upstream's std::optional).
     unsafe { *result__p = Some(resin.clone()); }
     true
 }));
@@ -441,9 +448,9 @@ return tr_handshake::new(mediator, peer_io.clone(), encryption_mode, Box::new(mo
 #[repr(C)]
 pub struct HandshakeTest {
     pub base: SessionTest,
-    DefaultPeerSockAddr: tr_socket_address,
-    TorrentWeAreSeeding: tr_handshake__Mediator__TorrentInfo,
-    UbuntuTorrent: tr_handshake__Mediator__TorrentInfo,
+    pub DefaultPeerSockAddr: tr_socket_address,
+    pub TorrentWeAreSeeding: tr_handshake__Mediator__TorrentInfo,
+    pub UbuntuTorrent: tr_handshake__Mediator__TorrentInfo,
 }
 impl Fixture for HandshakeTest {
     fn __new() -> Self {
@@ -467,7 +474,7 @@ let peer_id = HandshakeTest::makeRandomPeerId();
 //|     auto mediator = MediatorMock{ session_ };
 let mut mediator = HandshakeTest__MediatorMock::new(this.base.session_);
 //|     mediator.torrents.emplace(TorrentWeAreSeeding.info_hash, TorrentWeAreSeeding);
-mediator.torrents.insert(this.TorrentWeAreSeeding.info_hash, this.TorrentWeAreSeeding);
+if !mediator.torrents.contains_key(&this.TorrentWeAreSeeding.info_hash) { mediator.torrents.insert(this.TorrentWeAreSeeding.info_hash, this.TorrentWeAreSeeding); }
 //|
 //|     // The simplest handshake there is. "The handshake starts with character
 //|     // nineteen (decimal) followed by the string 'BitTorrent protocol'.
@@ -485,21 +492,27 @@ this.sendToClient(sock, HandshakeTest::PlaintextProtocolName);
 //|     sendToClient(sock, ReservedBytesNoExtensions);
 this.sendToClient(sock, &HandshakeTest::ReservedBytesNoExtensions);
 //|     sendToClient(sock, TorrentWeAreSeeding.info_hash);
-this.sendToClient(sock, &this.TorrentWeAreSeeding.info_hash);
+this.sendToClient(sock, &{ this.TorrentWeAreSeeding.info_hash });
 //|     sendToClient(sock, peer_id);
 this.sendToClient(sock, &peer_id);
 //|
 //|     auto res = std::optional<tr_handshake::Result>{};
 let mut res: Option<tr_handshake__Result> = None;
+let res_p: *mut Option<tr_handshake__Result> = &mut res;
 //|     auto const handshake = startHandshake(res, &mediator, io);
-let handshake = HandshakeTest::startHandshake(&mut res, &mut mediator as *mut HandshakeTest__MediatorMock as *mut dyn tr_handshake__Mediator, &io, TR_CLEAR_PREFERRED);
+// SAFETY: res_p points at the local res, which is declared before the handshake and so outlives it; no other reference to res exists while the handshake keeps the pointer.
+let handshake = HandshakeTest::startHandshake(unsafe { &mut *res_p }, &mut mediator as *mut HandshakeTest__MediatorMock as *mut dyn tr_handshake__Mediator, &io, TR_CLEAR_PREFERRED);
 //|     waitFor([&res] { return res.has_value(); }, MaxWaitMsec);
-waitFor__2(&mut || res.is_some(), MaxWaitMsec);
+// SAFETY: res_p points at the local res, which outlives the wait; the test reads res only through res_p, while the handshake callback writes it from the session thread (an unsynchronised hand-off, as upstream's std::optional).
+waitFor__2(&mut || unsafe { (*res_p).is_some() }, MaxWaitMsec);
 //|
 //|     // check the results
 //|     ASSERT_TRUE(res.has_value());
-ASSERT_TRUE!(res.is_some());
-let res = res.unwrap();
+// SAFETY: res_p points at the local res, and the handshake callback has finished writing it (the wait above saw a value).
+let has_value = unsafe { (*res_p).is_some() };
+ASSERT_TRUE!(has_value);
+// SAFETY: res_p points at the local res, which holds a value (asserted above) and is no longer written by the handshake callback.
+let res = unsafe { (*res_p).take() }.unwrap();
 //|     EXPECT_TRUE(res->is_connected);
 EXPECT_TRUE!(res.is_connected);
 //|     EXPECT_TRUE(res->read_anything_from_peer);
@@ -527,7 +540,7 @@ TEST_F!(HandshakeTest, incomingPlaintextUnknownInfoHash, |this| {
 //|     auto mediator = MediatorMock{ session_ };
 let mut mediator = HandshakeTest__MediatorMock::new(this.base.session_);
 //|     mediator.torrents.emplace(TorrentWeAreSeeding.info_hash, TorrentWeAreSeeding);
-mediator.torrents.insert(this.TorrentWeAreSeeding.info_hash, this.TorrentWeAreSeeding);
+if !mediator.torrents.contains_key(&this.TorrentWeAreSeeding.info_hash) { mediator.torrents.insert(this.TorrentWeAreSeeding.info_hash, this.TorrentWeAreSeeding); }
 //|
 //|     auto [io, sock] = createIncomingIo(session_);
 let (io, sock) = this.createIncomingIo(this.base.session_);
@@ -542,15 +555,21 @@ this.sendToClient(sock, &HandshakeTest::makeRandomPeerId());
 //|
 //|     auto res = std::optional<tr_handshake::Result>{};
 let mut res: Option<tr_handshake__Result> = None;
+let res_p: *mut Option<tr_handshake__Result> = &mut res;
 //|     auto const handshake = startHandshake(res, &mediator, io);
-let handshake = HandshakeTest::startHandshake(&mut res, &mut mediator as *mut HandshakeTest__MediatorMock as *mut dyn tr_handshake__Mediator, &io, TR_CLEAR_PREFERRED);
+// SAFETY: res_p points at the local res, which is declared before the handshake and so outlives it; no other reference to res exists while the handshake keeps the pointer.
+let handshake = HandshakeTest::startHandshake(unsafe { &mut *res_p }, &mut mediator as *mut HandshakeTest__MediatorMock as *mut dyn tr_handshake__Mediator, &io, TR_CLEAR_PREFERRED);
 //|     waitFor([&res] { return res.has_value(); }, MaxWaitMsec);
-waitFor__2(&mut || res.is_some(), MaxWaitMsec);
+// SAFETY: res_p points at the local res, which outlives the wait; the test reads res only through res_p, while the handshake callback writes it from the session thread (an unsynchronised hand-off, as upstream's std::optional).
+waitFor__2(&mut || unsafe { (*res_p).is_some() }, MaxWaitMsec);
 //|
 //|     // check the results
 //|     ASSERT_TRUE(res.has_value());
-ASSERT_TRUE!(res.is_some());
-let res = res.unwrap();
+// SAFETY: res_p points at the local res, and the handshake callback has finished writing it (the wait above saw a value).
+let has_value = unsafe { (*res_p).is_some() };
+ASSERT_TRUE!(has_value);
+// SAFETY: res_p points at the local res, which holds a value (asserted above) and is no longer written by the handshake callback.
+let res = unsafe { (*res_p).take() }.unwrap();
 //|     EXPECT_FALSE(res->is_connected);
 EXPECT_FALSE!(res.is_connected);
 //|     EXPECT_TRUE(res->read_anything_from_peer);
@@ -576,30 +595,36 @@ let peer_id = HandshakeTest::makeRandomPeerId();
 //|     auto mediator = MediatorMock{ session_ };
 let mut mediator = HandshakeTest__MediatorMock::new(this.base.session_);
 //|     mediator.torrents.emplace(UbuntuTorrent.info_hash, TorrentWeAreSeeding);
-mediator.torrents.insert(this.UbuntuTorrent.info_hash, this.TorrentWeAreSeeding);
+if !mediator.torrents.contains_key(&this.UbuntuTorrent.info_hash) { mediator.torrents.insert(this.UbuntuTorrent.info_hash, this.TorrentWeAreSeeding); }
 //|
 //|     auto [io, sock] = createOutgoingIo(session_, UbuntuTorrent.info_hash);
-let (io, sock) = this.createOutgoingIo(this.base.session_, &this.UbuntuTorrent.info_hash);
+let (io, sock) = this.createOutgoingIo(this.base.session_, &{ this.UbuntuTorrent.info_hash });
 //|     sendToClient(sock, PlaintextProtocolName);
 this.sendToClient(sock, HandshakeTest::PlaintextProtocolName);
 //|     sendToClient(sock, ReservedBytesNoExtensions);
 this.sendToClient(sock, &HandshakeTest::ReservedBytesNoExtensions);
 //|     sendToClient(sock, UbuntuTorrent.info_hash);
-this.sendToClient(sock, &this.UbuntuTorrent.info_hash);
+this.sendToClient(sock, &{ this.UbuntuTorrent.info_hash });
 //|     sendToClient(sock, peer_id);
 this.sendToClient(sock, &peer_id);
 //|
 //|     auto res = std::optional<tr_handshake::Result>{};
 let mut res: Option<tr_handshake__Result> = None;
+let res_p: *mut Option<tr_handshake__Result> = &mut res;
 //|     auto const handshake = startHandshake(res, &mediator, io);
-let handshake = HandshakeTest::startHandshake(&mut res, &mut mediator as *mut HandshakeTest__MediatorMock as *mut dyn tr_handshake__Mediator, &io, TR_CLEAR_PREFERRED);
+// SAFETY: res_p points at the local res, which is declared before the handshake and so outlives it; no other reference to res exists while the handshake keeps the pointer.
+let handshake = HandshakeTest::startHandshake(unsafe { &mut *res_p }, &mut mediator as *mut HandshakeTest__MediatorMock as *mut dyn tr_handshake__Mediator, &io, TR_CLEAR_PREFERRED);
 //|     waitFor([&res] { return res.has_value(); }, MaxWaitMsec);
-waitFor__2(&mut || res.is_some(), MaxWaitMsec);
+// SAFETY: res_p points at the local res, which outlives the wait; the test reads res only through res_p, while the handshake callback writes it from the session thread (an unsynchronised hand-off, as upstream's std::optional).
+waitFor__2(&mut || unsafe { (*res_p).is_some() }, MaxWaitMsec);
 //|
 //|     // check the results
 //|     ASSERT_TRUE(res.has_value());
-ASSERT_TRUE!(res.is_some());
-let res = res.unwrap();
+// SAFETY: res_p points at the local res, and the handshake callback has finished writing it (the wait above saw a value).
+let has_value = unsafe { (*res_p).is_some() };
+ASSERT_TRUE!(has_value);
+// SAFETY: res_p points at the local res, which holds a value (asserted above) and is no longer written by the handshake callback.
+let res = unsafe { (*res_p).take() }.unwrap();
 //|     EXPECT_TRUE(res->is_connected);
 EXPECT_TRUE!(res.is_connected);
 //|     EXPECT_TRUE(res->read_anything_from_peer);
@@ -631,7 +656,7 @@ let ExpectedPeerId = HandshakeTest::makePeerId(sv!("-TR300Z-w4bd4mkebkbi"));
 //|     auto mediator = MediatorMock{ session_ };
 let mut mediator = HandshakeTest__MediatorMock::new(this.base.session_);
 //|     mediator.torrents.emplace(UbuntuTorrent.info_hash, UbuntuTorrent);
-mediator.torrents.insert(this.UbuntuTorrent.info_hash, this.UbuntuTorrent);
+if !mediator.torrents.contains_key(&this.UbuntuTorrent.info_hash) { mediator.torrents.insert(this.UbuntuTorrent.info_hash, this.UbuntuTorrent); }
 //|     mediator.setPrivateKeyFromBase64("0EYKCwBWQ4Dg9kX3c5xxjVtBDKw="sv);
 mediator.setPrivateKeyFromBase64(sv!("0EYKCwBWQ4Dg9kX3c5xxjVtBDKw="));
 //|
@@ -640,8 +665,10 @@ let (io, sock) = this.createIncomingIo(this.base.session_);
 //|
 //|     auto res = std::optional<tr_handshake::Result>{};
 let mut res: Option<tr_handshake__Result> = None;
+let res_p: *mut Option<tr_handshake__Result> = &mut res;
 //|     auto const handshake = startHandshake(res, &mediator, io);
-let handshake = HandshakeTest::startHandshake(&mut res, &mut mediator as *mut HandshakeTest__MediatorMock as *mut dyn tr_handshake__Mediator, &io, TR_CLEAR_PREFERRED);
+// SAFETY: res_p points at the local res, which is declared before the handshake and so outlives it; no other reference to res exists while the handshake keeps the pointer.
+let handshake = HandshakeTest::startHandshake(unsafe { &mut *res_p }, &mut mediator as *mut HandshakeTest__MediatorMock as *mut dyn tr_handshake__Mediator, &io, TR_CLEAR_PREFERRED);
 //|
 //|     // Peer->Client data from a successful encrypted handshake recorded
 //|     // in the wild for replay here. This test will play as the peer.
@@ -670,9 +697,9 @@ ASSERT_TRUE!(waitFor__2(&mut move || {
     // SAFETY: buf holds 16 writable bytes and buf.len() is the length passed, as upstream
     let ret = unsafe { libc::recv(sock, buf.as_mut_ptr() as *mut c_void, buf.len(), 0) };
     if ret > 0 {
-        n_read += ret as usize;
+        n_read = n_read.wrapping_add(ret as usize);
     }
-    n_read >= DH::KeySize
+    n_read >= tr_handshake__DH::KeySize
 }, MaxWaitMsec));
 //|
 //|     // 3. Peer sends the rest of the handshake.
@@ -685,12 +712,16 @@ this.sendB64ToClient(sock, sv!("ICAgICAgICAgIKdr4jIBZ4xFfO4xNiRV7Gl2azTSuTFuu06N
 //|
 //|     // 4. Wait for handshake to complete.
 //|     waitFor([&res] { return res.has_value(); }, MaxWaitMsec);
-waitFor__2(&mut || res.is_some(), MaxWaitMsec);
+// SAFETY: res_p points at the local res, which outlives the wait; the test reads res only through res_p, while the handshake callback writes it from the session thread (an unsynchronised hand-off, as upstream's std::optional).
+waitFor__2(&mut || unsafe { (*res_p).is_some() }, MaxWaitMsec);
 //|
 //|     // check the results
 //|     ASSERT_TRUE(res.has_value());
-ASSERT_TRUE!(res.is_some());
-let res = res.unwrap();
+// SAFETY: res_p points at the local res, and the handshake callback has finished writing it (the wait above saw a value).
+let has_value = unsafe { (*res_p).is_some() };
+ASSERT_TRUE!(has_value);
+// SAFETY: res_p points at the local res, which holds a value (asserted above) and is no longer written by the handshake callback.
+let res = unsafe { (*res_p).take() }.unwrap();
 //|     EXPECT_TRUE(res->is_connected);
 EXPECT_TRUE!(res.is_connected);
 //|     EXPECT_TRUE(res->read_anything_from_peer);
@@ -728,8 +759,10 @@ let (io, sock) = this.createIncomingIo(this.base.session_);
 //|
 //|     auto res = std::optional<tr_handshake::Result>{};
 let mut res: Option<tr_handshake__Result> = None;
+let res_p: *mut Option<tr_handshake__Result> = &mut res;
 //|     auto const handshake = startHandshake(res, &mediator, io);
-let handshake = HandshakeTest::startHandshake(&mut res, &mut mediator as *mut HandshakeTest__MediatorMock as *mut dyn tr_handshake__Mediator, &io, TR_CLEAR_PREFERRED);
+// SAFETY: res_p points at the local res, which is declared before the handshake and so outlives it; no other reference to res exists while the handshake keeps the pointer.
+let handshake = HandshakeTest::startHandshake(unsafe { &mut *res_p }, &mut mediator as *mut HandshakeTest__MediatorMock as *mut dyn tr_handshake__Mediator, &io, TR_CLEAR_PREFERRED);
 //|
 //|     // Peer->Client data from a successful encrypted handshake recorded
 //|     // in the wild for replay here. This test will play as the peer.
@@ -758,9 +791,9 @@ ASSERT_TRUE!(waitFor__2(&mut move || {
     // SAFETY: buf holds 16 writable bytes and buf.len() is the length passed, as upstream
     let ret = unsafe { libc::recv(sock, buf.as_mut_ptr() as *mut c_void, buf.len(), 0) };
     if ret >= 0 {
-        n_read += ret as usize;
+        n_read = n_read.wrapping_add(ret as usize);
     }
-    n_read >= DH::KeySize
+    n_read >= tr_handshake__DH::KeySize
 }, MaxWaitMsec));
 //|
 //|     // 3. Peer sends the rest of the handshake.
@@ -773,12 +806,16 @@ this.sendB64ToClient(sock, sv!("ICAgICAgICAgIKdr4jIBZ4xFfO4xNiRV7Gl2azTSuTFuu06N
 //|
 //|     // 4. Wait for handshake to complete.
 //|     waitFor([&res] { return res.has_value(); }, MaxWaitMsec);
-waitFor__2(&mut || res.is_some(), MaxWaitMsec);
+// SAFETY: res_p points at the local res, which outlives the wait; the test reads res only through res_p, while the handshake callback writes it from the session thread (an unsynchronised hand-off, as upstream's std::optional).
+waitFor__2(&mut || unsafe { (*res_p).is_some() }, MaxWaitMsec);
 //|
 //|     // check the results
 //|     ASSERT_TRUE(res.has_value());
-ASSERT_TRUE!(res.is_some());
-let res = res.unwrap();
+// SAFETY: res_p points at the local res, and the handshake callback has finished writing it (the wait above saw a value).
+let has_value = unsafe { (*res_p).is_some() };
+ASSERT_TRUE!(has_value);
+// SAFETY: res_p points at the local res, which holds a value (asserted above) and is no longer written by the handshake callback.
+let res = unsafe { (*res_p).take() }.unwrap();
 //|     EXPECT_FALSE(res->is_connected);
 EXPECT_FALSE!(res.is_connected);
 //|     EXPECT_TRUE(res->read_anything_from_peer);
@@ -801,17 +838,19 @@ let ExpectedPeerId = HandshakeTest::makePeerId(sv!("-qB4250-scysDI_JuVN3"));
 //|     auto mediator = MediatorMock{ session_ };
 let mut mediator = HandshakeTest__MediatorMock::new(this.base.session_);
 //|     mediator.torrents.emplace(UbuntuTorrent.info_hash, UbuntuTorrent);
-mediator.torrents.insert(this.UbuntuTorrent.info_hash, this.UbuntuTorrent);
+if !mediator.torrents.contains_key(&this.UbuntuTorrent.info_hash) { mediator.torrents.insert(this.UbuntuTorrent.info_hash, this.UbuntuTorrent); }
 //|     mediator.setPrivateKeyFromBase64("0EYKCwBWQ4Dg9kX3c5xxjVtBDKw="sv);
 mediator.setPrivateKeyFromBase64(sv!("0EYKCwBWQ4Dg9kX3c5xxjVtBDKw="));
 //|
 //|     auto [io, sock] = createOutgoingIo(session_, UbuntuTorrent.info_hash);
-let (io, sock) = this.createOutgoingIo(this.base.session_, &this.UbuntuTorrent.info_hash);
+let (io, sock) = this.createOutgoingIo(this.base.session_, &{ this.UbuntuTorrent.info_hash });
 //|
 //|     auto res = std::optional<tr_handshake::Result>{};
 let mut res: Option<tr_handshake__Result> = None;
+let res_p: *mut Option<tr_handshake__Result> = &mut res;
 //|     auto const handshake = startHandshake(res, &mediator, io, TR_ENCRYPTION_PREFERRED);
-let handshake = HandshakeTest::startHandshake(&mut res, &mut mediator as *mut HandshakeTest__MediatorMock as *mut dyn tr_handshake__Mediator, &io, TR_ENCRYPTION_PREFERRED);
+// SAFETY: res_p points at the local res, which is declared before the handshake and so outlives it; no other reference to res exists while the handshake keeps the pointer.
+let handshake = HandshakeTest::startHandshake(unsafe { &mut *res_p }, &mut mediator as *mut HandshakeTest__MediatorMock as *mut dyn tr_handshake__Mediator, &io, TR_ENCRYPTION_PREFERRED);
 //|
 //|     // Peer->Client data from a successful encrypted handshake recorded
 //|     // in the wild for replay here. This test will play as the peer.
@@ -832,9 +871,9 @@ ASSERT_TRUE!(waitFor__2(&mut move || {
     // SAFETY: buf holds 16 writable bytes and buf.len() is the length passed, as upstream
     let ret = unsafe { libc::recv(sock, buf.as_mut_ptr() as *mut c_void, buf.len(), 0) };
     if ret >= 0 {
-        n_read += ret as usize;
+        n_read = n_read.wrapping_add(ret as usize);
     }
-    n_read >= DH::KeySize
+    n_read >= tr_handshake__DH::KeySize
 }, MaxWaitMsec));
 //|
 //|     // 2. Peer replies with Yb.
@@ -891,7 +930,7 @@ ASSERT_TRUE!(waitFor__2(&mut || {
             return false;
         }
         buf.commit_space(ret as usize);
-        n_read += ret as usize;
+        n_read = n_read.wrapping_add(ret as usize);
         // SAFETY: begin() .. begin() + size() is the readable region of buf, as upstream
         let hay = unsafe { std::slice::from_raw_parts(crate::tr_buffer::BufferReader::<u8>::begin(&buf), buf.size()) };
         if hay.windows(needle.len()).any(|w| w == needle.as_slice()) {
@@ -919,12 +958,16 @@ this.sendB64ToClient(sock, sv!("paZ3steQoTE58dNkLfvPJdGfTli1FCa1FcvjqCGkzEigwxVT
 //|
 //|     // 5. Wait for handshake to complete.
 //|     waitFor([&res] { return res.has_value(); }, MaxWaitMsec);
-waitFor__2(&mut || res.is_some(), MaxWaitMsec);
+// SAFETY: res_p points at the local res, which outlives the wait; the test reads res only through res_p, while the handshake callback writes it from the session thread (an unsynchronised hand-off, as upstream's std::optional).
+waitFor__2(&mut || unsafe { (*res_p).is_some() }, MaxWaitMsec);
 //|
 //|     // check the results
 //|     ASSERT_TRUE(res.has_value());
-ASSERT_TRUE!(res.is_some());
-let res = res.unwrap();
+// SAFETY: res_p points at the local res, and the handshake callback has finished writing it (the wait above saw a value).
+let has_value = unsafe { (*res_p).is_some() };
+ASSERT_TRUE!(has_value);
+// SAFETY: res_p points at the local res, which holds a value (asserted above) and is no longer written by the handshake callback.
+let res = unsafe { (*res_p).take() }.unwrap();
 //|     EXPECT_TRUE(res->is_connected);
 EXPECT_TRUE!(res.is_connected);
 //|     EXPECT_TRUE(res->read_anything_from_peer);

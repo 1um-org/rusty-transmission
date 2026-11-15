@@ -301,10 +301,8 @@ impl ResumeTest {
 //|         auto serde = tr_variant_serde::benc();
         let mut serde = tr_variant_serde::benc();
 //|         auto const filename = metainfo->resume_file(session_->resumeDir());
-        // SAFETY: session_ is set by SessionTest::SetUp and stays valid for the whole test body.
-        let resume_dir = unsafe { &*self.base.session_ }.resumeDir();
-        // SAFETY: metainfo points into ctor, which is live until tr_ctorFree() below.
-        let filename = unsafe { (*metainfo).resume_file(resume_dir) };
+        // SAFETY: metainfo points into ctor, which is live until tr_ctorFree() below, and session_ is set by SessionTest::SetUp and stays valid for the whole test body.
+        let filename = unsafe { (*metainfo).resume_file((*self.base.session_).resumeDir()) };
 //|         EXPECT_TRUE(serde.to_file(tr_variant{ std::move(resume) }, filename)) << serde.error_;
         EXPECT_TRUE!(serde.to_file(&tr_variant::new__2(resume), &filename); serde.error_);
 //|
@@ -795,7 +793,7 @@ TEST_F!(ResumeTest, savedMtimesListWrittenWithoutZeroLengthFiles, |this| {
     map.try_emplace(TR_KEY_progress, progress);
 //|
 //|     auto const* const tor = torrentInit(file_sizes, std::move(map));
-    let tor: *mut tr_torrent = this.torrentInit(&file_sizes, map);
+    let tor: *const tr_torrent = this.torrentInit(&file_sizes, map);
 //|
 //|     EXPECT_FALSE(tor->is_piece_checked(0)); // f0
     // SAFETY: tor is the torrent torrentInit() just added, which the session keeps alive until the test ends.
@@ -817,3 +815,4 @@ TEST_F!(ResumeTest, savedMtimesListWrittenWithoutZeroLengthFiles, |this| {
 });
 //|
 //| } // namespace libtransmission::test
+// [no-equivalent: namespace flattened]
