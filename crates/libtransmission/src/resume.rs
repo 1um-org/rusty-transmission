@@ -841,7 +841,7 @@ let o_name = map.value_if::<&[u8]>(TR_KEY_name);
 //|     {
 if o_name.is_none() {
 //|         return {};
-    return 0;
+return 0;
 //|     }
 }
 //|
@@ -851,7 +851,7 @@ let name = tr_strv_strip(o_name.unwrap());
 //|     {
 if name.is_empty() {
 //|         return {};
-    return 0;
+return 0;
 //|     }
 }
 //|
@@ -880,9 +880,9 @@ list.reserve(n);
 { let mut i: tr_file_index_t = 0; while i < n {
 //|         list.emplace_back(tr_variant::unmanaged_string(tor->file_subpath(i)));
     // [deviation: resume.500]
-    list.push(tr_variant::unmanaged_string(tor.file_subpath(i).sv()));
+list.push(tr_variant::unmanaged_string(tor.file_subpath(i).sv()));
 //|     }
-    i = i.wrapping_add(1); } }
+i = i.wrapping_add(1); } }
 //|     map.insert_or_assign(TR_KEY_files, std::move(list));
 map.insert_or_assign(TR_KEY_files, list);
 //| }
@@ -897,7 +897,7 @@ let list = map.find_if__2::<tr_variant__Vector>(TR_KEY_files);
 //|     {
 if list.is_none() {
 //|         return {};
-    return 0;
+return 0;
 //|     }
 }
 //|
@@ -914,7 +914,7 @@ let alignment = file_list_alignment(unsafe { &*tor }, n_list);
 //|     {
 if alignment == FileListAlignment::Unusable {
 //|         return {};
-    return 0;
+return 0;
 //|     }
 }
 //|
@@ -933,12 +933,12 @@ subpaths.reserve(n_files);
 //|         auto subpath = std::string_view{ tor->file_subpath(i) };
     // [deviation: resume.500]
     // SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
-    let mut subpath: *const [u8] = unsafe { (*tor).file_subpath(i) }.sv() as *const [u8];
+let mut subpath: *const [u8] = unsafe { (*tor).file_subpath(i) }.sv() as *const [u8];
 //|
 //|         if (file_has_list_entry(tor, alignment, i))
 //|         {
     // SAFETY: tor is the live torrent the caller passed; the shared reborrow ends with this read-only call.
-    if file_has_list_entry(unsafe { &*tor }, alignment, i) {
+if file_has_list_entry(unsafe { &*tor }, alignment, i) {
 //|             if (auto const sv = (*list)[pos++].value_if<std::string_view>(); sv && !std::empty(*sv))
 //|             {
         { let sv = { let __pos = pos; pos = pos.wrapping_add(1); list.unwrap()[__pos].value_if__2::<&[u8]>() }; if sv.is_some() && !sv.unwrap().is_empty() {
@@ -947,12 +947,12 @@ subpaths.reserve(n_files);
 //|             }
         } }
 //|         }
-    }
+}
 //|
 //|         subpaths.push_back(subpath);
-    subpaths.push(subpath);
+subpaths.push(subpath);
 //|     }
-    i = i.wrapping_add(1); } }
+i = i.wrapping_add(1); } }
 //|
 //|     // Two files sharing a pathname share one file on disk, but the open-file
 //|     // cache keys on file index, so each gets its own descriptor and they
@@ -969,8 +969,8 @@ sorted.sort_unstable_by(|a, b| unsafe { (&**a).cmp(&**b) });
 {
     // [gap: stl adjacent_find]
     // SAFETY: every entry of sorted points at a list entry or a metainfo subpath that outlives this call.
-    let dupe: usize = sorted.windows(2).position(|w| unsafe { (&*w[0]) == (&*w[1]) }).unwrap_or(sorted.len());
-    if dupe != sorted.len() {
+let dupe: usize = sorted.windows(2).position(|w| unsafe { (&*w[0]) == (&*w[1]) }).unwrap_or(sorted.len());
+if dupe != sorted.len() {
 //|         tr_logAddWarnTor(
 //|             tor,
 //|             fmt::format(
@@ -986,7 +986,7 @@ sorted.sort_unstable_by(|a, b| unsafe { (&**a).cmp(&**b) });
 //|         return {};
         return 0;
 //|     }
-    }
+}
 }
 //|
 //|     for (tr_file_index_t i = 0; i < n_files; ++i)
@@ -994,7 +994,7 @@ sorted.sort_unstable_by(|a, b| unsafe { (&**a).cmp(&**b) });
 { let mut i: tr_file_index_t = 0; while i < n_files {
 //|         if (auto const subpath = subpaths[i]; subpath != tor->file_subpath(i))
 //|         {
-    {
+{
         // SAFETY: subpaths[i] points at a list entry or a metainfo subpath that outlives this call.
         let subpath: &[u8] = unsafe { &*subpaths[i] };
         // [deviation: resume.500]
@@ -1006,7 +1006,7 @@ sorted.sort_unstable_by(|a, b| unsafe { (&**a).cmp(&**b) });
 //|         }
         } }
 //|     }
-    i = i.wrapping_add(1); } }
+i = i.wrapping_add(1); } }
 //|
 //|     return tr_resume::Filenames;
 return Filenames;
@@ -1022,7 +1022,7 @@ fn bitfield_to_raw(b: &tr_bitfield) -> tr_variant {
 //|     {
 if b.has_none() || b.empty() {
 //|         return tr_variant::unmanaged_string("none"sv);
-    return tr_variant::unmanaged_string(sv!("none"));
+return tr_variant::unmanaged_string(sv!("none"));
 //|     }
 }
 //|
@@ -1030,7 +1030,7 @@ if b.has_none() || b.empty() {
 //|     {
 if b.has_all() {
 //|         return tr_variant::unmanaged_string("all"sv);
-    return tr_variant::unmanaged_string(sv!("all"));
+return tr_variant::unmanaged_string(sv!("all"));
 //|     }
 }
 //|
@@ -1046,21 +1046,21 @@ fn raw_to_bitfield(bitfield: &mut tr_bitfield, raw: &[u8]) {
 //|     {
 if raw.is_empty() || raw == sv!("none") {
 //|         bitfield.set_has_none();
-    bitfield.set_has_none();
+bitfield.set_has_none();
 //|     }
 }
 //|     else if (raw == "all"sv)
 //|     {
 else if raw == sv!("all") {
 //|         bitfield.set_has_all();
-    bitfield.set_has_all();
+bitfield.set_has_all();
 //|     }
 }
 //|     else
 //|     {
 else {
 //|         bitfield.set_raw(reinterpret_cast<uint8_t const*>(std::data(raw)), std::size(raw));
-    bitfield.set_raw(raw.as_ptr(), raw.len());
+bitfield.set_raw(raw.as_ptr(), raw.len());
 //|     }
 }
 //| }
@@ -1085,7 +1085,7 @@ l.reserve(n);
 //|     {
 for mtime in mtimes.iter() {
 //|         l.emplace_back(mtime);
-    l.push(tr_variant::new__2(*mtime));
+l.push(tr_variant::new__2(*mtime));
 //|     }
 }
 //|     prog.try_emplace(TR_KEY_mtimes, std::move(l));
