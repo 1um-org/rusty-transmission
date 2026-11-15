@@ -554,6 +554,7 @@ TEST_F!(FileTest, getInfo, |this| {
     else {
 //|         fmt::print(stderr, "WARNING: [{:s}] unable to run symlink tests\n", __FUNCTION__);
         // [gap: __FUNCTION__ is the gtest method name TestBody; written as that literal]
+        // [deviation: file_test.001]
         beprint!("WARNING: [{}] unable to run symlink tests\n", "TestBody");
 //|     }
     }
@@ -697,6 +698,7 @@ TEST_F!(FileTest, pathExists, |this| {
     else {
 //|         fmt::print(stderr, "WARNING: [{:s}] unable to run symlink tests\n", __FUNCTION__);
         // [gap: __FUNCTION__ is the gtest method name TestBody; written as that literal]
+        // [deviation: file_test.002]
         beprint!("WARNING: [{}] unable to run symlink tests\n", "TestBody");
 //|     }
     }
@@ -1005,6 +1007,7 @@ TEST_F!(FileTest, pathIsSame, |this| {
     else {
 //|         fmt::print(stderr, "WARNING: [{:s}] unable to run symlink tests\n", __FUNCTION__);
         // [gap: __FUNCTION__ is the gtest method name TestBody; written as that literal]
+        // [deviation: file_test.003]
         beprint!("WARNING: [{}] unable to run symlink tests\n", "TestBody");
 //|     }
     }
@@ -1072,6 +1075,7 @@ TEST_F!(FileTest, pathIsSame, |this| {
     else {
 //|         fmt::print(stderr, "WARNING: [{:s}] unable to run symlink tests\n", __FUNCTION__);
         // [gap: __FUNCTION__ is the gtest method name TestBody; written as that literal]
+        // [deviation: file_test.004]
         beprint!("WARNING: [{}] unable to run symlink tests\n", "TestBody");
 //|     }
     }
@@ -1090,6 +1094,7 @@ TEST_F!(FileTest, pathIsSame, |this| {
     else {
 //|         fmt::print(stderr, "WARNING: [{:s}] unable to run combined symlink and hardlink tests\n", __FUNCTION__);
         // [gap: __FUNCTION__ is the gtest method name TestBody; written as that literal]
+        // [deviation: file_test.005]
         beprint!("WARNING: [{}] unable to run combined symlink and hardlink tests\n", "TestBody");
 //|     }
     }
@@ -1129,7 +1134,7 @@ TEST_F!(FileTest, pathResolve, |this| {
 //|         EXPECT_FALSE(error) << error;
         EXPECT_FALSE!(error.operator_bool(); error);
 //|         EXPECT_TRUE(pathContainsNoSymlinks(resolved.c_str()));
-        EXPECT_TRUE!(FileTest::pathContainsNoSymlinks(tr_pathbuf::new__2((&resolved,)).operator_auto() as *const c_char));
+        EXPECT_TRUE!(FileTest::pathContainsNoSymlinks(shim::c_str(&resolved).as_ptr()));
 //|
 //|         tr_sys_path_remove(path2);
         tr_sys_path_remove__2(&path2, None);
@@ -1145,7 +1150,7 @@ TEST_F!(FileTest, pathResolve, |this| {
 //|         EXPECT_FALSE(error) << error;
         EXPECT_FALSE!(error.operator_bool(); error);
 //|         EXPECT_TRUE(pathContainsNoSymlinks(resolved.c_str()));
-        EXPECT_TRUE!(FileTest::pathContainsNoSymlinks(tr_pathbuf::new__2((&resolved,)).operator_auto() as *const c_char));
+        EXPECT_TRUE!(FileTest::pathContainsNoSymlinks(shim::c_str(&resolved).as_ptr()));
 //|     }
     }
 //|     else
@@ -1153,6 +1158,7 @@ TEST_F!(FileTest, pathResolve, |this| {
     else {
 //|         fmt::print(stderr, "WARNING: [{:s}] unable to run symlink tests\n", __FUNCTION__);
         // [gap: __FUNCTION__ is the gtest method name TestBody; written as that literal]
+        // [deviation: file_test.006]
         beprint!("WARNING: [{}] unable to run symlink tests\n", "TestBody");
 //|     }
     }
@@ -1191,7 +1197,7 @@ TEST_F!(FileTest, pathResolve, |this| {
 //|
 //| TEST_F(FileTest, pathBasename)
 //| {
-TEST_F!(FileTest, pathBasename, |this| {
+TEST_F!(FileTest, pathBasename, |_this| {
 //|     auto const common_xname_tests = std::vector<XnameTestData>{
 //|         XnameTestData{ "/", "/" },
 //|         { "", "." },
@@ -1278,7 +1284,7 @@ TEST_F!(FileTest, pathBasename, |this| {
 //|
 //| TEST_F(FileTest, pathDirname)
 //| {
-TEST_F!(FileTest, pathDirname, |this| {
+TEST_F!(FileTest, pathDirname, |_this| {
 //| #ifdef _WIN32
 // [no-equivalent-block: out-of-scope platform]
 //|     static auto constexpr DirnameTests = std::array<std::pair<std::string_view, std::string_view>, 48>{ {
@@ -1527,6 +1533,7 @@ TEST_F!(FileTest, pathRename, |this| {
     else {
 //|         fmt::print(stderr, "WARNING: [{:s}] unable to run symlink tests\n", __FUNCTION__);
         // [gap: __FUNCTION__ is the gtest method name TestBody; written as that literal]
+        // [deviation: file_test.007]
         beprint!("WARNING: [{}] unable to run symlink tests\n", "TestBody");
 //|     }
     }
@@ -1563,6 +1570,7 @@ TEST_F!(FileTest, pathRename, |this| {
     else {
 //|         fmt::print(stderr, "WARNING: [{:s}] unable to run hardlink tests\n", __FUNCTION__);
         // [gap: __FUNCTION__ is the gtest method name TestBody; written as that literal]
+        // [deviation: file_test.008]
         beprint!("WARNING: [{}] unable to run hardlink tests\n", "TestBody");
 //|     }
     }
@@ -1652,7 +1660,7 @@ TEST_F!(FileTest, pathRemove, |this| {
 //|
 //| TEST_F(FileTest, pathNativeSeparators)
 //| {
-TEST_F!(FileTest, pathNativeSeparators, |this| {
+TEST_F!(FileTest, pathNativeSeparators, |_this| {
 //|     EXPECT_EQ(nullptr, tr_sys_path_native_separators(nullptr));
     EXPECT_EQ!(std::ptr::null_mut(), tr_sys_path_native_separators(std::ptr::null_mut()));
 //|
@@ -2017,6 +2025,7 @@ TEST_F!(FileTest, filePreallocate, |this| {
 //|             error.message(),
 //|             error.code());
         // [gap: __FUNCTION__ is the gtest method name TestBody; written as that literal]
+        // [deviation: file_test.009]
         beprint!("WARNING: [{}] unable to preallocate file (full): {} ({})\n", "TestBody", shim::B(error.message()), error.code());
 //|         error = {};
         error = tr_error::new();
@@ -2061,6 +2070,7 @@ TEST_F!(FileTest, filePreallocate, |this| {
 //|             error.message(),
 //|             error.code());
         // [gap: __FUNCTION__ is the gtest method name TestBody; written as that literal]
+        // [deviation: file_test.010]
         beprint!("WARNING: [{}] unable to preallocate file (sparse): {} ({})\n", "TestBody", shim::B(error.message()), error.code());
 //|         error = {};
         error = tr_error::new();

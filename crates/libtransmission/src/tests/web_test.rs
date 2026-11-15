@@ -89,7 +89,7 @@ impl WebTest {
         if !future.wait_for(WebTest::StuckBudget) {
 //|             std::cerr << "tr_web did not finish within " << StuckBudget.count() << " seconds (" << n_done.load()
 //|                       << " reps done)\n";
-            beprint!(
+            beprint!( // [deviation: web_test.003]
                 "tr_web did not finish within {} seconds ({} reps done)\n",
                 WebTest::StuckBudget.count(),
                 n_done.load(std::sync::atomic::Ordering::SeqCst)
