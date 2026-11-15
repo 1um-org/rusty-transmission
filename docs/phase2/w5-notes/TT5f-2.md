@@ -3,7 +3,7 @@
 Outputs: crates/libtransmission/parts/api_compat_test.cc.02.rs.part (455 `//|` lines, constants 448-902) and crates/libtransmission/parts/api_compat_test.cc.03.rs.part (462 `//|` lines, 903-1364: remaining constants, namespace close, three TEST_F). Full assembly (.01 + .02 + .03) passes `line-check --upstream upstream`: OK, 1 section, 1364 lines.
 
 ## Counts (upstream 448-1364 vs Rust .02+.03)
-- constexpr string constants: 38 upstream (.02: 30 raw-JSON constants; .03: 2 adjacent-literal constants and the rest), 38 Rust.
+- constexpr string constants: 38 upstream (.02: 36 raw-JSON constants; .03: 2 adjacent-literal constants), 38 Rust.
 - TEST_F: 3 upstream (canConvertRpc, canConvertJsonDataFiles, canConvertBencDataFiles), 3 Rust.
 - EXPECT_EQ: 3 upstream, 3 Rust. ASSERT_TRUE: 3 upstream, 3 Rust. EXPECT_TRUE / EXPECT_FALSE: 0 in range.
 - Table rows: 74 (canConvertRpc) + 20 (canConvertJsonDataFiles) + 4 (canConvertBencDataFiles) = 98 entries, all translated (the script asserts the declared array sizes 74/20/4).
