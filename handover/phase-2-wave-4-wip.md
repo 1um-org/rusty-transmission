@@ -75,7 +75,8 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | R4e-1 | review peer_mgr_wishlist.rs + BF hunks | haiku/low | done be82b50: reject 0/2/2 | R4e-1.md |
 | R4e-2 | review test 1-1327 | haiku/low | done d25f284: reject 0/3/2 + COORD; counts 20/20 TEST_F | R4e-2.md |
 | R4e-3 | review test 1328-2625 + BF test hunks | haiku/low | done 10f8192: reject 1/2/1 |
-| RF4e-1 | fix R4e-1..3 per D-093 (both files) | sonnet/low | in flight | RF4e-1-applied.md | R4e-3.md | docs/phase2/w4-build/BF4e.md | |
+| RF4e-1 | fix R4e-1..3 per D-093 (both files) | sonnet/low | done 3f9c859: 17/0/3 (C1, C2, F-5 not applied: COORD accepts, see D-094), CI PASSED, 511/0/9, 334/334 (128k) |
+| VR4e | verify RF4e-1 + 4e evidence | haiku/low | in flight | VR4e.md | RF4e-1-applied.md | R4e-3.md | docs/phase2/w4-build/BF4e.md | |
 | TT4e-2 | test part 02 (455-879) | haiku/low | done 6678996: 7 TEST_F, 10 gaps, DEV _test.200-205; flag set_span u32/usize |
 | TT4e-3 | test part 03 (880-1327) | haiku/low | done d6cca17: 7 TEST_F, 11 gaps, DEV _test.300 (left uncommitted in DEVIATIONS.md; COORD commits per D-066) |
 | TT4e-4 | test part 04 (1328-1788) | haiku/low | done a8a8ff8: 8 TEST_F, 9 gaps, DEV _test.400-406 |
