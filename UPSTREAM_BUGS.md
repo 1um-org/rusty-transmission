@@ -696,3 +696,21 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 - why-bug: `std::vector::operator[]` on an empty vector is undefined behaviour; the check that guards the other reads in the same loop (`i < n_ll`) does not cover index 0.
 - translated-as: panics (the index `[0]` on the list panics when the list is empty)
 - status: open
+
+## UB-session-550
+- upstream: libtransmission/session.cc:201
+- rust: crates/libtransmission/src/session.rs | 4017 (anchor: `// [upstream-bug: UB-session-550]`, above `let val: usize` in tr_peerIdInit)
+- kind: ub-memory
+- what: `int const val = *it % std::size(Pool);` reads the random peer-id byte through a `char` (signed on x86 and Apple arm64); a byte >= 0x80 gives a negative index into `Pool`.
+- why-bug: a negative index into `Pool` is out of bounds, so the read is undefined behaviour on signed-char targets.
+- translated-as: faithful behaviour for the unsigned byte (`u8`, `as usize`); the negative-index case does not occur in the port.
+- status: open
+
+## UB-session-551
+- upstream: libtransmission/session.cc:600
+- rust: crates/libtransmission/src/session.rs | 4781 (anchor: `// [upstream-bug: UB-session-551]`, above `let val = settings_map.unwrap().value_if::<bool>(TR_KEY_message_level)` in tr_sessionInit)
+- kind: logic (suspected)
+- what: `value_if<bool>(TR_KEY_message_level)` reads the integer message level with the bool accessor, so the stored level probably never applies.
+- why-bug: a bool read of an integer key yields no value for a level stored as an integer, so the configured log level is ignored at start-up.
+- translated-as: faithful behaviour (same accessor, same result)
+- status: open (needs confirmation)

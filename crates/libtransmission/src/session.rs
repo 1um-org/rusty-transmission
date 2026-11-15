@@ -994,69 +994,7 @@ impl Default for tr_session__Settings {
 //|         {
 impl tr_session__Settings {
     pub fn new__2(src: &tr_variant) -> Self {
-        let mut this = Self {
-            announce_ip_enabled: false,
-            blocklist_enabled: false,
-            dht_enabled: true,
-            download_queue_enabled: true,
-            idle_seeding_limit_enabled: false,
-            incomplete_dir_enabled: false,
-            is_incomplete_file_naming_enabled: true,
-            lpd_enabled: true,
-            peer_port_random_on_start: false,
-            pex_enabled: true,
-            port_forwarding_enabled: true,
-            queue_stalled_enabled: true,
-            ratio_limit_enabled: false,
-            script_torrent_added_enabled: false,
-            script_torrent_done_enabled: false,
-            script_torrent_done_seeding_enabled: false,
-            seed_queue_enabled: false,
-            sequential_download: false,
-            should_delete_source_torrents: false,
-            should_scrape_paused_torrents: true,
-            should_start_added_torrents: true,
-            speed_limit_down_enabled: false,
-            speed_limit_up_enabled: false,
-            tcp_enabled: true,
-            torrent_complete_verify_enabled: false,
-            utp_enabled: true,
-            ratio_limit: 2.0,
-            cache_size_mbytes: 4,
-            download_queue_size: 5,
-            idle_seeding_limit_minutes: 30,
-            peer_limit_global: TrDefaultPeerLimitGlobal as usize,
-            peer_limit_per_torrent: TrDefaultPeerLimitTorrent as usize,
-            queue_stalled_minutes: 30,
-            reqq: 2000,
-            seed_queue_size: 10,
-            speed_limit_down: 100,
-            speed_limit_up: 100,
-            upload_slots_per_torrent: 8,
-            preferred_transports: vec![TR_PREFER_UTP, TR_PREFER_TCP],
-            sleep_per_seconds_during_verify: milliseconds(100),
-            proxy_url: None,
-            announce_ip: Vec::new(),
-            bind_address_ipv4: Vec::new(),
-            bind_address_ipv6: Vec::new(),
-            blocklist_url: b"http://www.example.com/blocklist".to_vec(),
-            default_trackers_str: Vec::new(),
-            download_dir: tr_getDefaultDownloadDir(),
-            incomplete_dir: tr_getDefaultDownloadDir(),
-            peer_congestion_algorithm: Vec::new(),
-            script_torrent_added_filename: Vec::new(),
-            script_torrent_done_filename: Vec::new(),
-            script_torrent_done_seeding_filename: Vec::new(),
-            encryption_mode: TR_ENCRYPTION_PREFERRED,
-            log_level: TR_LOG_INFO,
-            umask: 0o22,
-            preallocation_mode: tr_open_files__Preallocation::Sparse,
-            peer_port_random_high: tr_port::from_host(65535),
-            peer_port_random_low: tr_port::from_host(49152),
-            peer_port: tr_port::from_host(TrDefaultPeerPort as u16),
-            peer_socket_diffserv: tr_diffserv_t::new__2(0x04),
-            torrent_added_verify_mode: TR_VERIFY_ADDED_FAST,
-        };
+        let mut this = Self::new();
 //|             load(src);
             this.load(src);
 //|         }
@@ -1074,7 +1012,6 @@ impl tr_session__Settings {
 impl tr_session__Settings {
     pub fn load(&mut self, src: &tr_variant) {
 //|             libtransmission::serializer::load(*this, Fields, src);
-        // [gap: libtransmission::serializer::load; Settings Fields table (see Fields below)]
         load(self, &tr_session__Settings::Fields, src);
 //|
 //|             if (auto const* map = src.get_if<tr_variant::Map>())
@@ -1307,7 +1244,6 @@ pub type tr_session__Settings__Field<MemberPtr> = Field<MemberPtr>;
 //|             Field<&Settings::upload_slots_per_torrent>{ TR_KEY_upload_slots_per_torrent },
 //|             Field<&Settings::utp_enabled>{ TR_KEY_utp_enabled },
 //|         };
-// [gap: serializer Field__MemberPtr marker types for the 61 Settings members (stats.rs form)]
 struct tr_session__Settings__announce_ip;
 impl Field__MemberPtr for tr_session__Settings__announce_ip {
     type Owner = tr_session__Settings;
@@ -1735,7 +1671,6 @@ impl Field__MemberPtr for tr_session__Settings__utp_enabled {
     fn member(owner: &tr_session__Settings) -> &bool { &owner.utp_enabled }
     fn member_mut(owner: &mut tr_session__Settings) -> &mut bool { &mut owner.utp_enabled }
 }
-// [gap: FieldsTuple is implemented for tuples of up to 16 fields (serializer.rs); the 61-field Settings tuple needs a wider glue impl]
 // [deviation: session.054]
 impl tr_session__Settings {
     const Fields: (
@@ -2149,6 +2084,8 @@ impl tr_session {
     pub fn setDownloadDir(&mut self, dir: &[u8]) {
 //|         settings_.download_dir = dir;
         self.settings_.download_dir = dir.to_vec();
+        // [deviation: session.302] the NUL-terminated copy returned by tr_sessionGetDownloadDir is refreshed here (D-111(b)).
+        self.download_dir_c_ = shim::c_str(&self.settings_.download_dir);
 //|     }
     }
 }
@@ -2197,6 +2134,8 @@ impl tr_session {
     pub fn setIncompleteDir(&mut self, dir: &[u8]) {
 //|         settings_.incomplete_dir = dir;
         self.settings_.incomplete_dir = dir.to_vec();
+        // [deviation: session.302] the NUL-terminated copy returned by tr_sessionGetIncompleteDir is refreshed here (D-111(b)).
+        self.incomplete_dir_c_ = shim::c_str(&self.settings_.incomplete_dir);
 //|     }
     }
 }
@@ -2235,12 +2174,17 @@ impl tr_session {
 //|
 //|     [[nodiscard]] constexpr bool useScript(TrScript i) const
 //|     {
-// [gap: const_cast this]
 impl tr_session {
     pub fn useScript__2(&self, i: TrScript) -> bool {
 //|         return const_cast<tr_session*>(this)->scriptEnabledFlag(i);
-        // SAFETY: upstream const_cast; the flag is only read, through the same object (as upstream)
-        unsafe { *(*(self as *const Self as *mut Self)).scriptEnabledFlag(i) }
+        // [deviation: session.552] the flag is read through `&self` (no `*mut` or `&mut` from a shared borrow); the selection is scriptEnabledFlag's.
+        if i == TR_SCRIPT_ON_TORRENT_ADDED {
+            self.settings_.script_torrent_added_enabled
+        } else if i == TR_SCRIPT_ON_TORRENT_DONE {
+            self.settings_.script_torrent_done_enabled
+        } else {
+            self.settings_.script_torrent_done_seeding_enabled
+        }
 //|     }
     }
 }
@@ -2259,12 +2203,17 @@ impl tr_session {
 //|
 //|     [[nodiscard]] constexpr auto const& script(TrScript i) const
 //|     {
-// [gap: const_cast this]
 impl tr_session {
     pub fn script(&self, i: TrScript) -> &Vec<u8> {
 //|         return const_cast<tr_session*>(this)->scriptFilename(i);
-        // SAFETY: upstream const_cast; the filename is only read, through the same object (as upstream)
-        unsafe { &*(*(self as *const Self as *mut Self)).scriptFilename(i) }
+        // [deviation: session.552] the filename is read through `&self` (see useScript__2); the selection is scriptFilename's.
+        if i == TR_SCRIPT_ON_TORRENT_ADDED {
+            &self.settings_.script_torrent_added_filename
+        } else if i == TR_SCRIPT_ON_TORRENT_DONE {
+            &self.settings_.script_torrent_done_filename
+        } else {
+            &self.settings_.script_torrent_done_seeding_filename
+        }
 //|     }
     }
 }
@@ -2448,29 +2397,32 @@ impl tr_session {
 //|     [[nodiscard]] constexpr std::string const& announceIP() const noexcept
 //|     {
 impl tr_session {
-pub fn announceIP(&self) -> &Vec<u8> {
+    pub fn announceIP(&self) -> &Vec<u8> {
 //|         return settings().announce_ip;
-return &self.settings().announce_ip;
+        return &self.settings().announce_ip;
 //|     }
-} }
+    }
+}
 //|
 //|     [[nodiscard]] constexpr bool useAnnounceIP() const noexcept
 //|     {
 impl tr_session {
-pub fn useAnnounceIP(&self) -> bool {
+    pub fn useAnnounceIP(&self) -> bool {
 //|         return settings().announce_ip_enabled;
-return self.settings().announce_ip_enabled;
+        return self.settings().announce_ip_enabled;
 //|     }
-} }
+    }
+}
 //|
 //|     constexpr void useAnnounceIP(bool enabled) noexcept
 //|     {
 impl tr_session {
-pub fn useAnnounceIP__2(&mut self, enabled: bool) {
+    pub fn useAnnounceIP__2(&mut self, enabled: bool) {
 //|         settings_.announce_ip_enabled = enabled;
-self.settings_.announce_ip_enabled = enabled;
+        self.settings_.announce_ip_enabled = enabled;
 //|     }
-} }
+    }
+}
 //|
 //|     // callbacks
 //|
@@ -2480,137 +2432,148 @@ pub type tr_session__queue_start_callback_t = Option<fn(*mut tr_session, *mut tr
 //|     constexpr void setQueueStartCallback(queue_start_callback_t cb, void* user_data)
 //|     {
 impl tr_session {
-pub fn setQueueStartCallback(&mut self, cb: tr_session__queue_start_callback_t, user_data: *mut c_void) {
+    pub fn setQueueStartCallback(&mut self, cb: tr_session__queue_start_callback_t, user_data: *mut c_void) {
 //|         queue_start_callback_ = cb;
-self.queue_start_callback_ = cb;
+        self.queue_start_callback_ = cb;
 //|         queue_start_user_data_ = user_data;
-self.queue_start_user_data_ = user_data;
+        self.queue_start_user_data_ = user_data;
 //|     }
-} }
+    }
+}
 //|
 //|     constexpr void setIdleLimitHitCallback(tr_session_idle_limit_hit_func cb, void* user_data)
 //|     {
 impl tr_session {
-pub fn setIdleLimitHitCallback(&mut self, cb: tr_session_idle_limit_hit_func, user_data: *mut c_void) {
+    pub fn setIdleLimitHitCallback(&mut self, cb: tr_session_idle_limit_hit_func, user_data: *mut c_void) {
 //|         idle_limit_hit_callback_ = cb;
-self.idle_limit_hit_callback_ = cb;
+        self.idle_limit_hit_callback_ = cb;
 //|         idle_limit_hit_user_data_ = user_data;
-self.idle_limit_hit_user_data_ = user_data;
+        self.idle_limit_hit_user_data_ = user_data;
 //|     }
-} }
+    }
+}
 //|
 //|     void onIdleLimitHit(tr_torrent* tor)
 //|     {
 impl tr_session {
-pub fn onIdleLimitHit(&mut self, tor: *mut tr_torrent) {
+    pub fn onIdleLimitHit(&mut self, tor: *mut tr_torrent) {
 //|         if (idle_limit_hit_callback_ != nullptr)
 //|         {
-if self.idle_limit_hit_callback_.is_some() {
+        if self.idle_limit_hit_callback_.is_some() {
 //|             idle_limit_hit_callback_(this, tor, idle_limit_hit_user_data_);
-let user_data = self.idle_limit_hit_user_data_;
-(self.idle_limit_hit_callback_.unwrap())(self as *mut tr_session, tor, user_data);
+        let user_data = self.idle_limit_hit_user_data_;
+        (self.idle_limit_hit_callback_.unwrap())(self as *mut tr_session, tor, user_data);
 //|         }
-}
+        }
 //|     }
-} }
+    }
+}
 //|
 //|     constexpr void setRatioLimitHitCallback(tr_session_ratio_limit_hit_func cb, void* user_data)
 //|     {
 impl tr_session {
-pub fn setRatioLimitHitCallback(&mut self, cb: tr_session_ratio_limit_hit_func, user_data: *mut c_void) {
+    pub fn setRatioLimitHitCallback(&mut self, cb: tr_session_ratio_limit_hit_func, user_data: *mut c_void) {
 //|         ratio_limit_hit_cb_ = cb;
-self.ratio_limit_hit_cb_ = cb;
+        self.ratio_limit_hit_cb_ = cb;
 //|         ratio_limit_hit_user_data_ = user_data;
-self.ratio_limit_hit_user_data_ = user_data;
+        self.ratio_limit_hit_user_data_ = user_data;
 //|     }
-} }
+    }
+}
 //|
 //|     void onRatioLimitHit(tr_torrent* tor)
 //|     {
 impl tr_session {
-pub fn onRatioLimitHit(&mut self, tor: *mut tr_torrent) {
+    pub fn onRatioLimitHit(&mut self, tor: *mut tr_torrent) {
 //|         if (ratio_limit_hit_cb_ != nullptr)
 //|         {
-if self.ratio_limit_hit_cb_.is_some() {
+        if self.ratio_limit_hit_cb_.is_some() {
 //|             ratio_limit_hit_cb_(this, tor, ratio_limit_hit_user_data_);
-let user_data = self.ratio_limit_hit_user_data_;
-(self.ratio_limit_hit_cb_.unwrap())(self as *mut tr_session, tor, user_data);
+        let user_data = self.ratio_limit_hit_user_data_;
+        (self.ratio_limit_hit_cb_.unwrap())(self as *mut tr_session, tor, user_data);
 //|         }
-}
+        }
 //|     }
-} }
+    }
+}
 //|
 //|     constexpr void setMetadataCallback(tr_session_metadata_func cb, void* user_data)
 //|     {
 impl tr_session {
-pub fn setMetadataCallback(&mut self, cb: tr_session_metadata_func, user_data: *mut c_void) {
+    pub fn setMetadataCallback(&mut self, cb: tr_session_metadata_func, user_data: *mut c_void) {
 //|         got_metadata_cb_ = cb;
-self.got_metadata_cb_ = cb;
+        self.got_metadata_cb_ = cb;
 //|         got_metadata_user_data_ = user_data;
-self.got_metadata_user_data_ = user_data;
+        self.got_metadata_user_data_ = user_data;
 //|     }
-} }
+    }
+}
 //|
 //|     void onMetadataCompleted(tr_torrent* tor)
 //|     {
 impl tr_session {
-pub fn onMetadataCompleted(&mut self, tor: *mut tr_torrent) {
+    pub fn onMetadataCompleted(&mut self, tor: *mut tr_torrent) {
 //|         if (got_metadata_cb_ != nullptr)
 //|         {
-if self.got_metadata_cb_.is_some() {
+        if self.got_metadata_cb_.is_some() {
 //|             got_metadata_cb_(this, tor, got_metadata_user_data_);
-let user_data = self.got_metadata_user_data_;
-(self.got_metadata_cb_.unwrap())(self as *mut tr_session, tor, user_data);
+        let user_data = self.got_metadata_user_data_;
+        (self.got_metadata_cb_.unwrap())(self as *mut tr_session, tor, user_data);
 //|         }
-}
+        }
 //|     }
-} }
+    }
+}
 //|
 //|     constexpr void setTorrentCompletenessCallback(tr_torrent_completeness_func cb, void* user_data)
 //|     {
 impl tr_session {
-pub fn setTorrentCompletenessCallback(&mut self, cb: tr_torrent_completeness_func, user_data: *mut c_void) {
+    pub fn setTorrentCompletenessCallback(&mut self, cb: tr_torrent_completeness_func, user_data: *mut c_void) {
 //|         completeness_func_ = cb;
-self.completeness_func_ = cb;
+        self.completeness_func_ = cb;
 //|         completeness_func_user_data_ = user_data;
-self.completeness_func_user_data_ = user_data;
+        self.completeness_func_user_data_ = user_data;
 //|     }
-} }
+    }
+}
 //|
 //|     void onTorrentCompletenessChanged(tr_torrent* tor, tr_completeness completeness, bool was_running)
 //|     {
 impl tr_session {
-pub fn onTorrentCompletenessChanged(&mut self, tor: *mut tr_torrent, completeness: tr_completeness, was_running: bool) {
+    pub fn onTorrentCompletenessChanged(&mut self, tor: *mut tr_torrent, completeness: tr_completeness, was_running: bool) {
 //|         if (completeness_func_ != nullptr)
 //|         {
-if self.completeness_func_.is_some() {
+        if self.completeness_func_.is_some() {
 //|             completeness_func_(tor, completeness, was_running, completeness_func_user_data_);
-let user_data = self.completeness_func_user_data_;
-(self.completeness_func_.unwrap())(tor, completeness, was_running, user_data);
+        let user_data = self.completeness_func_user_data_;
+        (self.completeness_func_.unwrap())(tor, completeness, was_running, user_data);
 //|         }
-}
+        }
 //|     }
-} }
+    }
+}
 //|
 //|     /// stats
 //|
 //|     [[nodiscard]] constexpr auto& stats() noexcept
 //|     {
 impl tr_session {
-pub fn stats(&mut self) -> &mut tr_stats {
+    pub fn stats(&mut self) -> &mut tr_stats {
 //|         return session_stats_;
-return &mut self.session_stats_;
+        return &mut self.session_stats_;
 //|     }
-} }
+    }
+}
 //|
 //|     [[nodiscard]] constexpr auto const& stats() const noexcept
 //|     {
 impl tr_session {
-pub fn stats__2(&self) -> &tr_stats {
+    pub fn stats__2(&self) -> &tr_stats {
 //|         return session_stats_;
-return &self.session_stats_;
+        return &self.session_stats_;
 //|     }
-} }
+    }
+}
 //|
 //|     constexpr void add_uploaded(uint32_t n_bytes) noexcept
 //|     {
@@ -3629,7 +3592,6 @@ impl Drop for tr_session__peer_mgr_unique_ptr {
         }
     }
 }
-// [gap: drop order] C++ destroys members in reverse declaration order; Rust drops in declaration order. Upstream's members hold `tr_session&` and are destroyed with the session; ask the orchestrator.
 pub struct tr_session {
     pub config_dir_: Vec<u8>,
     pub config_dir_lock_: tr_config_dir_lock,
@@ -3643,6 +3605,10 @@ pub struct tr_session {
     pub blocklist_url_c_: CStrTemp,
     // [deviation: session.401] NUL-terminated copies of the three script filenames for tr_sessionGetScript (D-106(b)).
     pub script_c_: [CStrTemp; 3],
+    // [deviation: session.302] NUL-terminated copies of config_dir_, download_dir and incomplete_dir for the C API getters (D-111(b)).
+    pub config_dir_c_: CStrTemp,
+    pub download_dir_c_: CStrTemp,
+    pub incomplete_dir_c_: CStrTemp,
     pub queue_start_callback_: tr_session__queue_start_callback_t,
     pub queue_start_user_data_: *mut c_void,
     pub idle_limit_hit_callback_: tr_session_idle_limit_hit_func,
@@ -3696,7 +3662,7 @@ pub struct tr_session {
     pub now_timer_: Option<Box<dyn Timer>>,
     pub queue_timer_: Option<Box<dyn Timer>>,
     pub save_timer_: Option<Box<dyn Timer>>,
-    pub verifier_: Box<tr_verify_worker>,
+    pub verifier_: Option<Box<tr_verify_worker>>,
     pub utp_timer: Option<Box<dyn Timer>>,
 }
 //@ upstream: libtransmission/session.cc
@@ -4048,6 +4014,7 @@ pub fn tr_peerIdInit() -> tr_peer_id_t {
     while it + 1 < end {
 //|     {
 //|         int const val = *it % std::size(Pool);
+        // [upstream-bug: UB-session-550]
         let val: usize = (peer_id[it] as usize) % pool.len();
 //|         total += val;
         total += val as i32;
@@ -4811,6 +4778,7 @@ pub fn tr_sessionInit(config_dir: &[u8], message_queueing_enabled: bool, client_
 //|         if (auto const val = settings_map->value_if<bool>(TR_KEY_message_level))
 //|         {
             {
+                // [upstream-bug: UB-session-551]
                 let val = settings_map.unwrap().value_if::<bool>(TR_KEY_message_level);
                 if val.is_some() {
 //|             tr_logSetLevel(static_cast<tr_log_level>(*val));
@@ -4917,6 +4885,7 @@ mod queue_helpers {
 //|             std::begin(candidates) + num_wanted,
 //|             std::end(candidates),
 //|             tr_torrent::CompareQueuePosition);
+            // [deviation: session.550] std::partial_sort becomes a full sort_unstable_by: the selected prefix is the same; the tie order is unspecified in both.
             // [gap: stl partial_sort]
             candidates.sort_unstable_by(|a, b| {
                 if tr_torrent::CompareQueuePosition.operator_call(*a, *b) {
@@ -4928,7 +4897,6 @@ mod queue_helpers {
                 }
             });
 //|         candidates.resize(num_wanted);
-            // [gap: stl resize]
             candidates.truncate(num_wanted);
 //|     }
         }
@@ -5168,6 +5136,18 @@ impl tr_session {
 //| }
     }
 //|
+    // [deviation: session.302] refreshes the NUL-terminated copies of the directories, the blocklist URL and the script
+    // filenames from settings_ (D-111(b)); called wherever settings_ is replaced (setSettings__2).
+    fn refresh_c_str_copies(&mut self) {
+        self.download_dir_c_ = shim::c_str(&self.settings_.download_dir);
+        self.incomplete_dir_c_ = shim::c_str(&self.settings_.incomplete_dir);
+        self.blocklist_url_c_ = shim::c_str(&self.settings_.blocklist_url);
+        self.script_c_ = [
+            shim::c_str(&self.settings_.script_torrent_added_filename),
+            shim::c_str(&self.settings_.script_torrent_done_filename),
+            shim::c_str(&self.settings_.script_torrent_done_seeding_filename),
+        ];
+    }
 //| void tr_session::setSettings(tr_session::Settings&& settings_in, bool force)
 //| {
     pub fn setSettings__2(&mut self, mut settings_in: tr_session__Settings, force: bool) {
@@ -5177,6 +5157,8 @@ impl tr_session {
 //|
 //|     std::swap(settings_, settings_in);
         std::mem::swap(&mut self.settings_, &mut settings_in);
+        // [deviation: session.302] the copies (session.400, session.401) follow the new settings.
+        self.refresh_c_str_copies();
 //|     auto const& new_settings = settings_;
 //|     auto const& old_settings = settings_in;
         // [deviation: session.300] `new_settings` and `old_settings` are owned copies, so the
@@ -5396,7 +5378,7 @@ impl tr_session {
 //|         verifier_->set_sleep_per_seconds_during_verify(val);
 //|     }
         if force || new_settings.sleep_per_seconds_during_verify != old_settings.sleep_per_seconds_during_verify {
-            self.verifier_.set_sleep_per_seconds_during_verify(new_settings.sleep_per_seconds_during_verify);
+            self.verifier_.as_deref_mut().unwrap().set_sleep_per_seconds_during_verify(new_settings.sleep_per_seconds_during_verify);
         }
 //|
 //|     // We need to update bandwidth if speed settings changed.
@@ -5524,8 +5506,7 @@ impl tr_session__Settings {
 //| void tr_sessionSetDownloadDir(tr_session* session, char const* dir)
 //| {
 // [deviation: session.304] `dir != nullptr ? dir : ""` as a helper: null maps to the empty byte string.
-// SAFETY (caller): a non-null `dir` is a live NUL-terminated string for the returned lifetime.
-// SAFETY: the caller upholds the pointer and liveness contract named in the function note (as upstream)
+// SAFETY: a non-null `dir` is a live NUL-terminated string for the returned lifetime (the caller's contract, as upstream)
 unsafe fn session_c_bytes_or_empty<'a>(dir: *const c_char) -> &'a [u8] {
     if dir.is_null() {
         b""
@@ -5552,9 +5533,9 @@ pub fn tr_sessionGetDownloadDir(session: *const tr_session) -> *const c_char {
     TR_ASSERT!(!session.is_null());
 //|
 //|     return session->downloadDir().c_str();
-    // [deviation: session.302] the NUL-terminated copy is a CStrTemp; the pointer is valid only while it lives (D-111(b) gap, see notes)
+    // [deviation: session.302] returns the stored NUL-terminated copy (D-111(b)), valid until the directory changes.
     // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).downloadDir().c_str().as_ptr() }
+    unsafe { (*session).download_dir_c_.as_ptr() }
 //| }
 }
 //|
@@ -5565,9 +5546,9 @@ pub fn tr_sessionGetConfigDir(session: *const tr_session) -> *const c_char {
     TR_ASSERT!(!session.is_null());
 //|
 //|     return session->configDir().c_str();
-    // [deviation: session.302]
+    // [deviation: session.302] returns the stored NUL-terminated copy (D-111(b)), valid until the directory changes.
     // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).configDir().c_str().as_ptr() }
+    unsafe { (*session).config_dir_c_.as_ptr() }
 //| }
 }
 //|
@@ -5630,9 +5611,9 @@ pub fn tr_sessionGetIncompleteDir(session: *const tr_session) -> *const c_char {
     TR_ASSERT!(!session.is_null());
 //|
 //|     return session->incompleteDir().c_str();
-    // [deviation: session.302]
+    // [deviation: session.302] returns the stored NUL-terminated copy (D-111(b)), valid until the directory changes.
     // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).incompleteDir().c_str().as_ptr() }
+    unsafe { (*session).incomplete_dir_c_.as_ptr() }
 //| }
 }
 //|
@@ -5763,6 +5744,7 @@ impl tr_session {
 //|     {
 //|         tr_torrentChangeMyPort(tor);
 //|     }
+        // [deviation: session.551] the range-for runs over a snapshot of the torrent pointers (as session.404), so the loop body does not borrow the container.
         let torrents: Vec<*mut tr_torrent> = self.torrents().iter().copied().collect();
         for tor in torrents {
             tr_torrentChangeMyPort(tor);
@@ -6369,8 +6351,7 @@ pub unsafe fn closeImplPart1(this: *mut tr_session, closed_promise: *mut shim::P
 
     // close the low-hanging fruit that can be closed immediately w/o consequences
     (*this).utp_timer = None;
-    // [deviation: session.350] verifier_ is a non-Option Box in the header (session.h:495); reset() is a fresh default worker
-    (*this).verifier_ = Box::from_raw(tr_verify_worker::new());
+    (*this).verifier_ = None;
     (*this).save_timer_ = None;
     (*this).queue_timer_ = None;
     (*this).now_timer_ = None;
@@ -7699,9 +7680,10 @@ pub fn tr_sessionGetAntiBruteForceEnabled(session: *const tr_session) -> bool {
 //|
 impl tr_session {
 pub fn verify_remove(&mut self, tor: *const tr_torrent) {
-    // [deviation: session.452] verifier_ is a non-Option Box (session.350 form), so the `if (verifier_)` test is always true and is dropped.
-    // SAFETY: tor is a live torrent of this session (as upstream)
-    unsafe { tr_verify_worker::remove(&mut *self.verifier_ as *mut tr_verify_worker, (*tor).info_hash()) };
+    if let Some(verifier) = self.verifier_.as_deref_mut() {
+        // SAFETY: tor is a live torrent of this session (as upstream)
+        unsafe { tr_verify_worker::remove(verifier as *mut tr_verify_worker, (*tor).info_hash()) };
+    }
 }
 //| void tr_session::verify_add(tr_torrent* const tor)
 //| {
@@ -7712,17 +7694,18 @@ pub fn verify_remove(&mut self, tor: *const tr_torrent) {
 //| }
 //|
 pub fn verify_add(&mut self, tor: *mut tr_torrent) {
-    // [deviation: session.452] see verify_remove.
-    // SAFETY: tor is a live torrent of this session (as upstream)
-    let priority = unsafe { (*tor).get_priority() };
-    // SAFETY: the pointer is live for the duration of this access (as upstream)
-    unsafe {
-        tr_verify_worker::add(
-            &mut *self.verifier_ as *mut tr_verify_worker,
-            Some(Box::new(tr_torrent__VerifyMediator::new(tor))),
-            priority,
-        )
-    };
+    if let Some(verifier) = self.verifier_.as_deref_mut() {
+        // SAFETY: tor is a live torrent of this session (as upstream)
+        let priority = unsafe { (*tor).get_priority() };
+        // SAFETY: the pointer is live for the duration of this access (as upstream)
+        unsafe {
+            tr_verify_worker::add(
+                verifier as *mut tr_verify_worker,
+                Some(Box::new(tr_torrent__VerifyMediator::new(tor))),
+                priority,
+            )
+        };
+    }
 }
 //| // ---
 //| void tr_session::flush_torrent_files(tr_torrent_id_t const tor_id) const noexcept
@@ -7849,12 +7832,10 @@ pub fn tr_sessionClearStats(session: *mut tr_session) {
 //| }
 //|
 // [deviation: session.455] QueueInterval (1s) and SaveInterval (360s) are written inline as milliseconds(1000) / milliseconds(360000) at their two uses.
-// [deviation: session.450] the directory paths are stored in String fields (header); config_dir bytes go through from_utf8_lossy.
 fn makeResumeDir(config_dir: &[u8]) -> Vec<u8> {
-    // [deviation: session.456] `fmt::format` becomes `format!` (no translation, no bformat! needed).
-    let sub = if cfg!(any(target_os = "macos", target_os = "ios", windows)) { "Resume" } else { "resume" };
-    let dir = format!("{}/{}", String::from_utf8_lossy(config_dir), sub);
-    let dir = dir.into_bytes();
+    // [deviation: session.456] the sub-directory name's case is picked by cfg! (upstream __APPLE__ / _WIN32); the path is joined as bytes.
+    let sub: &[u8] = if cfg!(any(target_os = "macos", target_os = "ios", windows)) { b"Resume" } else { b"resume" };
+    let dir = [config_dir, b"/".as_slice(), sub].concat();
     let _ = tr_sys_dir_create__2(&dir, TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o777, None);
     dir
 }
@@ -7871,9 +7852,8 @@ fn makeResumeDir(config_dir: &[u8]) -> Vec<u8> {
 //|
 fn makeTorrentDir(config_dir: &[u8]) -> Vec<u8> {
     // [deviation: session.456] see makeResumeDir.
-    let sub = if cfg!(any(target_os = "macos", target_os = "ios", windows)) { "Torrents" } else { "torrents" };
-    let dir = format!("{}/{}", String::from_utf8_lossy(config_dir), sub);
-    let dir = dir.into_bytes();
+    let sub: &[u8] = if cfg!(any(target_os = "macos", target_os = "ios", windows)) { b"Torrents" } else { b"torrents" };
+    let dir = [config_dir, b"/".as_slice(), sub].concat();
     let _ = tr_sys_dir_create__2(&dir, TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o777, None);
     dir
 }
@@ -7886,8 +7866,7 @@ fn makeTorrentDir(config_dir: &[u8]) -> Vec<u8> {
 //|
 fn makeBlocklistDir(config_dir: &[u8]) -> Vec<u8> {
     // [deviation: session.456] see makeResumeDir.
-    let dir = format!("{}/blocklists", String::from_utf8_lossy(config_dir));
-    let dir = dir.into_bytes();
+    let dir = [config_dir, b"/blocklists".as_slice()].concat();
     let _ = tr_sys_dir_create__2(&dir, TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o777, None);
     dir
 }
@@ -7959,6 +7938,10 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
         blocklist_dir_: blocklist_dir,
         session_thread_: session_thread,
         timer_maker_: Some(Box::new(timer_maker)),
+        // [deviation: session.302] NUL-terminated copies for the C API getters (D-111(b)).
+        config_dir_c_: shim::c_str(config_dir),
+        download_dir_c_: shim::c_str(&settings.download_dir),
+        incomplete_dir_c_: shim::c_str(&settings.incomplete_dir),
         blocklist_url_c_: shim::c_str(&settings.blocklist_url),
         script_c_: [shim::c_str(&settings.script_torrent_added_filename), shim::c_str(&settings.script_torrent_done_filename), shim::c_str(&settings.script_torrent_done_seeding_filename)],
         settings_: settings,
@@ -8016,7 +7999,7 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
         queue_timer_: None,
         save_timer_: None,
         // SAFETY: tr_verify_worker::new returns a Box::into_raw pointer, so from_raw takes ownership back.
-        verifier_: unsafe { Box::from_raw(tr_verify_worker::new()) },
+        verifier_: Some(unsafe { Box::from_raw(tr_verify_worker::new()) }),
         utp_timer: None,
     }));
 
