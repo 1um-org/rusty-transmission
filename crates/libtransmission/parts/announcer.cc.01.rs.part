@@ -1,0 +1,744 @@
+use crate::*;
+//@ upstream: libtransmission/announcer.cc
+//| // This file Copyright © Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #include <algorithm>
+// [no-equivalent: #include of C++ standard library]
+//| #include <array>
+// [no-equivalent: #include of C++ standard library]
+//| #include <chrono> // operator""ms
+// [no-equivalent: #include of C++ standard library]
+//| #include <cstddef> // size_t
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <cstdint>
+// [no-equivalent: #include of C++ standard library]
+//| #include <ctime>
+// [no-equivalent: #include of C++ standard library]
+//| #include <deque>
+// [no-equivalent: #include of C++ standard library]
+//| #include <iterator>
+// [no-equivalent: #include of C++ standard library]
+//| #include <map>
+// [no-equivalent: #include of C++ standard library]
+//| #include <memory>
+// [no-equivalent: #include of C++ standard library]
+//| #include <numeric>
+// [no-equivalent: #include of C++ standard library]
+//| #include <optional>
+// [no-equivalent: #include of C++ standard library]
+//| #include <set>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string_view>
+// [no-equivalent: #include of C++ standard library]
+//| #include <utility>
+// [no-equivalent: #include of C++ standard library]
+//| #include <vector>
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #include <fmt/format.h>
+// [no-equivalent: replaced library fmt]
+use crate::shim::*;
+//|
+//| #define LIBTRANSMISSION_ANNOUNCER_MODULE
+// [no-equivalent: preprocessor directive]
+//|
+//| #include "libtransmission/transmission.h"
+use crate::transmission::*;
+//|
+//| #include "libtransmission/announce-list.h"
+use crate::announce_list::*;
+//| #include "libtransmission/announcer-common.h"
+use crate::announcer_common::*;
+//| #include "libtransmission/announcer.h"
+// [no-equivalent: header of this module is in the same file]
+//| #include "libtransmission/crypto-utils.h" /* tr_rand_int() */
+use crate::crypto_utils::*;
+//| #include "libtransmission/interned-string.h" // tr_interned_string
+use crate::interned_string::*;
+//| #include "libtransmission/log.h"
+use crate::log::*;
+//| #include "libtransmission/session.h"
+use crate::session::*;
+//| #include "libtransmission/timer.h"
+use crate::timer::*;
+//| #include "libtransmission/torrent.h"
+use crate::torrent::*;
+//| #include "libtransmission/tr-assert.h"
+use crate::tr_assert::*;
+//| #include "libtransmission/tr-macros.h" // tr_sha1_digest_t, TR_C...
+use crate::tr_macros::*;
+//| #include "libtransmission/utils.h"
+use crate::utils::*;
+//| #include "libtransmission/web-utils.h"
+use crate::web_utils::*;
+//|
+//| using namespace std::literals;
+// [no-equivalent: using-directive]
+//|
+//| #define tr_logAddErrorTier(tier, msg) tr_logAddError(msg, (tier)->buildLogName())
+macro_rules! tr_logAddErrorTier {
+    ($tier:expr, $msg:expr) => {
+        tr_logAddError!($msg, $tier.buildLogName())
+    };
+}
+//| #define tr_logAddWarnTier(tier, msg) tr_logAddWarn(msg, (tier)->buildLogName())
+macro_rules! tr_logAddWarnTier {
+    ($tier:expr, $msg:expr) => {
+        tr_logAddWarn!($msg, $tier.buildLogName())
+    };
+}
+//| #define tr_logAddDebugTier(tier, msg) tr_logAddDebug(msg, (tier)->buildLogName())
+macro_rules! tr_logAddDebugTier {
+    ($tier:expr, $msg:expr) => {
+        tr_logAddDebug!($msg, $tier.buildLogName())
+    };
+}
+//| #define tr_logAddTraceTier(tier, msg) tr_logAddTrace(msg, (tier)->buildLogName())
+macro_rules! tr_logAddTraceTier {
+    ($tier:expr, $msg:expr) => {
+        tr_logAddTrace!($msg, $tier.buildLogName())
+    };
+}
+//|
+//| namespace
+//| {
+// [no-equivalent: anonymous namespace; items are private]
+//| /* unless the tracker says otherwise, rescrape this frequently */
+//| auto constexpr DefaultScrapeIntervalSec = time_t{ 60 * 30 };
+const DefaultScrapeIntervalSec: i64 = 60 * 30;
+//|
+//| /* the value of the 'numwant' argument passed in tracker requests. */
+//| auto constexpr Numwant = 80;
+const Numwant: i32 = 80;
+//|
+//| /* how often to announce & scrape */
+//| auto constexpr MaxAnnouncesPerUpkeep = 20;
+const MaxAnnouncesPerUpkeep: i32 = 20;
+//| auto constexpr MaxScrapesPerUpkeep = 20;
+const MaxScrapesPerUpkeep: i32 = 20;
+//|
+//| /* how many infohashes to remove when we get a scrape-too-long error */
+//| auto constexpr TrMultiscrapeStep = 5U;
+const TrMultiscrapeStep: u32 = 5;
+//|
+//| struct StopsCompare
+//| {
+//|     [[nodiscard]] static constexpr auto compare(tr_announce_request const& one, tr_announce_request const& two) noexcept // <=>
+//|     {
+impl StopsCompare {
+    pub fn compare(one: &tr_announce_request, two: &tr_announce_request) -> i32 {
+//|         // primary key: volume of data transferred
+//|         auto const ax = one.up + one.down;
+        let ax: u64 = one.up.wrapping_add(one.down);
+//|         auto const bx = two.up + two.down;
+        let bx: u64 = two.up.wrapping_add(two.down);
+//|         if (auto const val = tr_compare_3way(ax, bx); val != 0)
+//|         {
+        { let val = tr_compare_3way(&ax, &bx); if val != 0 {
+//|             return val;
+            return val;
+//|         }
+        } }
+//|
+//|         // secondary key: the torrent's info_hash
+//|         for (size_t i = 0; i < sizeof(tr_sha1_digest_t); ++i)
+//|         {
+        { let mut i: usize = 0; while i < std::mem::size_of::<tr_sha1_digest_t>() {
+//|             if (auto const val = tr_compare_3way(one.info_hash[i], two.info_hash[i]); val != 0)
+//|             {
+            { let val = tr_compare_3way(&one.info_hash[i], &two.info_hash[i]); if val != 0 {
+//|                 return val;
+                return val;
+//|             }
+            } }
+//|         }
+            i = i.wrapping_add(1);
+        } }
+//|
+//|         // tertiary key: the tracker's announce url
+//|         return tr_compare_3way(one.announce_url, two.announce_url);
+        return tr_compare_3way(&one.announce_url, &two.announce_url);
+//|     }
+    } }
+//|
+//|     // Suppress STL-instantiation noise from MSVC xutility noexcept(bool(...)).
+//|     // NOLINTBEGIN(readability-redundant-casting)
+//|     [[nodiscard]] constexpr auto operator()(tr_announce_request const& one, tr_announce_request const& two) const noexcept
+//|     {
+impl StopsCompare {
+    pub fn operator_call(&self, one: &tr_announce_request, two: &tr_announce_request) -> bool {
+//|         return compare(one, two) < 0;
+        return Self::compare(one, two) < 0;
+//|     }
+    } }
+//|     // NOLINTEND(readability-redundant-casting)
+//| };
+struct StopsCompare;
+
+impl PartialEq for tr_announce_request {
+    fn eq(&self, that: &Self) -> bool {
+        StopsCompare::compare(self, that) == 0
+    }
+}
+impl Eq for tr_announce_request {}
+impl PartialOrd for tr_announce_request {
+    fn partial_cmp(&self, that: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(that))
+    }
+}
+impl Ord for tr_announce_request {
+    fn cmp(&self, that: &Self) -> std::cmp::Ordering {
+        StopsCompare::compare(self, that).cmp(&0)
+    }
+}
+
+impl PartialEq for tr_interned_string {
+    fn eq(&self, that: &Self) -> bool {
+        self.operator_eq(that)
+    }
+}
+impl Eq for tr_interned_string {}
+impl PartialOrd for tr_interned_string {
+    fn partial_cmp(&self, that: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(that))
+    }
+}
+impl Ord for tr_interned_string {
+    fn cmp(&self, that: &Self) -> std::cmp::Ordering {
+        self.compare(that).cmp(&0)
+    }
+}
+//|
+//| } // namespace
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| // ---
+//|
+//| struct tr_scrape_info
+//| {
+//|     size_t multiscrape_max;
+// [no-equivalent: field; see struct tr_scrape_info below]
+//|
+//|     tr_interned_string scrape_url;
+// [no-equivalent: field; see struct tr_scrape_info below]
+//|
+//|     constexpr tr_scrape_info(tr_interned_string scrape_url_in, size_t const multiscrape_max_in)
+//|         : multiscrape_max{ multiscrape_max_in }
+impl tr_scrape_info {
+    pub fn new(scrape_url_in: tr_interned_string, multiscrape_max_in: usize) -> Self {
+        let mut this = Self {
+            multiscrape_max: multiscrape_max_in,
+//|         , scrape_url{ scrape_url_in }
+            scrape_url: scrape_url_in,
+        };
+//|     {
+//|     }
+        this
+    } }
+//| };
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct tr_scrape_info {
+    pub multiscrape_max: usize,
+    pub scrape_url: tr_interned_string,
+}
+//|
+//| /**
+//|  * "global" (per-tr_session) fields
+//|  */
+//| class tr_announcer_impl final : public tr_announcer
+//| {
+//| public:
+// [no-equivalent: access specifier]
+//|     explicit tr_announcer_impl(tr_session* session_in, tr_announcer_udp& announcer_udp)
+//|         : session{ session_in }
+impl tr_announcer_impl {
+    pub fn new(session_in: *mut tr_session, announcer_udp: &mut dyn tr_announcer_udp) -> Box<Self> {
+        let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
+            session: session_in,
+//|         , announcer_udp_{ announcer_udp }
+            // SAFETY: the udp announcer is owned by the session that owns this announcer, so it outlives the announcer, as in upstream
+            announcer_udp_: unsafe { std::mem::transmute::<*mut (dyn tr_announcer_udp + '_), *mut (dyn tr_announcer_udp + 'static)>(announcer_udp as *mut (dyn tr_announcer_udp + '_)) },
+            scrape_info_: std::collections::BTreeMap::new(),
+//|         , upkeep_timer_{ session_in->timerMaker().create() }
+            // SAFETY: session_in is a live session while the announcer is created, as in upstream
+            upkeep_timer_: unsafe { (*session_in).timerMaker().create() },
+            stops_: std::collections::BTreeSet::new(),
+            is_shutting_down_: false,
+        }));
+//|     {
+//|         upkeep_timer_->set_callback([this]() { this->upkeep(); });
+        // SAFETY: this_ptr stays valid until the Box::from_raw at the end of the constructor, and the timer is owned by the announcer, so it cannot fire after the announcer is gone
+        unsafe {
+            (*this_ptr).upkeep_timer_.as_mut().unwrap().set_callback(Box::new(move || {
+                // SAFETY: the timer is owned by the announcer, so this_ptr is valid whenever the timer fires
+                unsafe { (*this_ptr).upkeep() }
+            }));
+        }
+//|         upkeep_timer_->start_repeating(UpkeepInterval);
+        // SAFETY: this_ptr is valid as above
+        unsafe {
+            (*this_ptr).upkeep_timer_.as_mut().unwrap().start_repeating(Self::UpkeepInterval);
+        }
+//|     }
+        // SAFETY: this_ptr comes from Box::into_raw above and is reclaimed exactly once, here
+        unsafe { Box::from_raw(this_ptr) }
+    } }
+//|
+//|     ~tr_announcer_impl() override
+//|     {
+impl Drop for tr_announcer_impl {
+    fn drop(&mut self) {
+//|         flushCloseMessages();
+        self.flushCloseMessages();
+//|     }
+    } }
+//|
+//|     tr_announcer_impl(tr_announcer_impl&&) = delete;
+// [no-equivalent: deleted special member]
+//|     tr_announcer_impl(tr_announcer_impl const&) = delete;
+// [no-equivalent: deleted special member]
+//|     tr_announcer_impl& operator=(tr_announcer_impl&&) = delete;
+// [no-equivalent: deleted special member]
+//|     tr_announcer_impl& operator=(tr_announcer_impl const&) = delete;
+// [no-equivalent: deleted special member]
+//|
+//|     tr_torrent_announcer* addTorrent(tr_torrent* tor, tr_tracker_callback callback) override;
+// [no-equivalent: declaration; definition in source section]
+//|     void startTorrent(tr_torrent* tor) override;
+// [no-equivalent: declaration; definition in source section]
+//|     void stopTorrent(tr_torrent* tor) override;
+// [no-equivalent: declaration; definition in source section]
+//|     void resetTorrent(tr_torrent* tor) override;
+// [no-equivalent: declaration; definition in source section]
+//|     void removeTorrent(tr_torrent* tor) override;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     void startShutdown() override
+//|     {
+impl tr_announcer_impl {
+    pub fn startShutdown(&mut self) {
+//|         is_shutting_down_ = true;
+        self.is_shutting_down_ = true;
+//|         flushCloseMessages();
+        self.flushCloseMessages();
+//|     }
+    } }
+//|
+//|     void upkeep() override;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     void onAnnounceDone(
+//|         size_t tier_id,
+//|         tr_announce_event event,
+//|         bool is_running_on_success,
+//|         tr_announce_response const& response);
+// [no-equivalent: declaration; definition in source section]
+//|     void onScrapeDone(tr_scrape_response const& response);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] tr_scrape_info* scrape_info(tr_interned_string url)
+//|     {
+impl tr_announcer_impl {
+    pub fn scrape_info(&mut self, url: tr_interned_string) -> *mut tr_scrape_info {
+//|         if (std::empty(url))
+//|         {
+        if url.empty() {
+//|             return nullptr;
+            return std::ptr::null_mut();
+//|         }
+        }
+//|
+//|         auto const [it, is_new] = scrape_info_.try_emplace(url, url, TrMultiscrapeMax);
+        // [deviation: announcer.052]
+        let (it, is_new) = match self.scrape_info_.entry(url) {
+            std::collections::btree_map::Entry::Vacant(e) => (e.insert(Box::new(tr_scrape_info::new(url, TrMultiscrapeMax as usize))), true),
+            std::collections::btree_map::Entry::Occupied(e) => (e.into_mut(), false),
+        };
+//|         return &it->second;
+        return &mut **it as *mut tr_scrape_info;
+//|     }
+    } }
+//|
+//|     void scrape(tr_scrape_request const& request, tr_scrape_response_func on_response)
+//|     {
+impl tr_announcer_impl {
+    pub fn scrape(&mut self, request: &tr_scrape_request, on_response: tr_scrape_response_func) {
+//|         TR_ASSERT(!is_shutting_down_);
+        TR_ASSERT!(!self.is_shutting_down_);
+//|
+//|         if (auto const scrape_sv = request.scrape_url.sv();
+//|             tr_strv_starts_with(scrape_sv, "http://"sv) || tr_strv_starts_with(scrape_sv, "https://"sv))
+//|         {
+        {
+            let scrape_sv = request.scrape_url.sv();
+            if tr_strv_starts_with__2(scrape_sv, sv!("http://")) || tr_strv_starts_with__2(scrape_sv, sv!("https://")) {
+//|             tr_tracker_http_scrape(session, request, std::move(on_response));
+                tr_tracker_http_scrape(self.session as *const tr_session, request, on_response);
+//|         }
+//|         else if (tr_strv_starts_with(scrape_sv, "udp://"sv))
+//|         {
+            } else if tr_strv_starts_with__2(scrape_sv, sv!("udp://")) {
+//|             announcer_udp_.scrape(request, std::move(on_response));
+                // SAFETY: the udp announcer outlives this announcer, as in upstream
+                unsafe { (*self.announcer_udp_).scrape(request, on_response) }
+//|         }
+//|         else
+//|         {
+            } else {
+//|             tr_logAddError(fmt::format(fmt::runtime(_("Unsupported URL: '{url}'")), fmt::arg("url", scrape_sv)));
+                // [deviation: announcer.050]
+                tr_logAddError!(shim::fmt_runtime(__!(b"Unsupported URL: '{url}'"), &[("url", &B(scrape_sv) as &dyn std::fmt::Display)]));
+//|         }
+            } }
+//|     }
+    } }
+//|
+//|     void announce(tr_announce_request const& request, tr_announce_response_func on_response)
+//|     {
+impl tr_announcer_impl {
+    pub fn announce(&mut self, request: &tr_announce_request, on_response: tr_announce_response_func) {
+//|         TR_ASSERT(!is_shutting_down_ || request.event == TR_ANNOUNCE_EVENT_STOPPED);
+        TR_ASSERT!(!self.is_shutting_down_ || request.event == TR_ANNOUNCE_EVENT_STOPPED);
+//|
+//|         if (auto const announce_sv = request.announce_url.sv();
+//|             tr_strv_starts_with(announce_sv, "http://"sv) || tr_strv_starts_with(announce_sv, "https://"sv))
+//|         {
+        {
+            let announce_sv = request.announce_url.sv();
+            if tr_strv_starts_with__2(announce_sv, sv!("http://")) || tr_strv_starts_with__2(announce_sv, sv!("https://")) {
+//|             tr_tracker_http_announce(session, request, std::move(on_response));
+                tr_tracker_http_announce(self.session as *const tr_session, request, on_response);
+//|         }
+//|         else if (tr_strv_starts_with(announce_sv, "udp://"sv))
+//|         {
+            } else if tr_strv_starts_with__2(announce_sv, sv!("udp://")) {
+//|             announcer_udp_.announce(request, std::move(on_response));
+                // SAFETY: the udp announcer outlives this announcer, as in upstream
+                unsafe { (*self.announcer_udp_).announce(request, on_response) }
+//|         }
+//|         else
+//|         {
+            } else {
+//|             tr_logAddWarn(fmt::format(fmt::runtime(_("Unsupported URL: '{url}'")), fmt::arg("url", announce_sv)));
+                // [deviation: announcer.051]
+                tr_logAddWarn!(shim::fmt_runtime(__!(b"Unsupported URL: '{url}'"), &[("url", &B(announce_sv) as &dyn std::fmt::Display)]));
+//|         }
+            } }
+//|     }
+    } }
+//|
+//|     tr_session* const session;
+// [no-equivalent: field; see struct tr_announcer_impl below]
+//|
+//| private:
+// [no-equivalent: access specifier]
+//|     void flushCloseMessages()
+//|     {
+impl tr_announcer_impl {
+    fn flushCloseMessages(&mut self) {
+//|         for (auto& stop : stops_)
+//|         {
+        // [deviation: announcer.053]
+        for stop in std::mem::take(&mut self.stops_) {
+//|             announce(stop, [](tr_announce_response const& /*response*/) {});
+            self.announce(&stop, Box::new(|_response: &tr_announce_response| {}));
+//|         }
+        }
+//|
+//|         stops_.clear();
+        self.stops_.clear();
+//|     }
+    } }
+//|
+//|     static auto constexpr UpkeepInterval = 500ms;
+impl tr_announcer_impl {
+    pub const UpkeepInterval: milliseconds = milliseconds(500);
+}
+//|
+//|     tr_announcer_udp& announcer_udp_;
+// [no-equivalent: field; see struct tr_announcer_impl below]
+//|
+//|     std::map<tr_interned_string, tr_scrape_info> scrape_info_;
+// [no-equivalent: field; see struct tr_announcer_impl below]
+//|
+//|     std::unique_ptr<libtransmission::Timer> const upkeep_timer_;
+// [no-equivalent: field; see struct tr_announcer_impl below]
+//|
+//|     std::set<tr_announce_request, StopsCompare> stops_;
+// [no-equivalent: field; see struct tr_announcer_impl below]
+//|
+//|     bool is_shutting_down_ = false;
+// [no-equivalent: field; see struct tr_announcer_impl below]
+//| };
+// [gap: drop order]
+#[repr(C)]
+pub struct tr_announcer_impl {
+    is_shutting_down_: bool,
+    stops_: std::collections::BTreeSet<tr_announce_request>,
+    upkeep_timer_: Option<Box<dyn Timer>>,
+    scrape_info_: std::collections::BTreeMap<tr_interned_string, Box<tr_scrape_info>>,
+    announcer_udp_: *mut (dyn tr_announcer_udp + 'static),
+    pub session: *mut tr_session,
+}
+impl tr_announcer for tr_announcer_impl {
+    fn addTorrent(&mut self, tor: *mut tr_torrent, callback: tr_tracker_callback) -> *mut tr_torrent_announcer {
+        tr_announcer_impl::addTorrent(self, tor, callback)
+    }
+    fn startTorrent(&mut self, tor: *mut tr_torrent) {
+        tr_announcer_impl::startTorrent(self, tor)
+    }
+    fn stopTorrent(&mut self, tor: *mut tr_torrent) {
+        tr_announcer_impl::stopTorrent(self, tor)
+    }
+    fn resetTorrent(&mut self, tor: *mut tr_torrent) {
+        tr_announcer_impl::resetTorrent(self, tor)
+    }
+    fn removeTorrent(&mut self, tor: *mut tr_torrent) {
+        tr_announcer_impl::removeTorrent(self, tor)
+    }
+    fn startShutdown(&mut self) {
+        tr_announcer_impl::startShutdown(self)
+    }
+    fn upkeep(&mut self) {
+        tr_announcer_impl::upkeep(self)
+    }
+}
+//|
+//| std::unique_ptr<tr_announcer> tr_announcer::create(tr_session* session, tr_announcer_udp& announcer_udp)
+//| {
+impl dyn tr_announcer {
+    pub fn create(session: *mut tr_session, announcer_udp: &mut dyn tr_announcer_udp) -> Option<Box<dyn tr_announcer>> {
+//|     TR_ASSERT(session != nullptr);
+        TR_ASSERT!(!session.is_null());
+//|     return std::make_unique<tr_announcer_impl>(session, announcer_udp);
+        return Some(tr_announcer_impl::new(session, announcer_udp));
+//| }
+    } }
+//|
+//| // ---
+//|
+//| /* a row in tr_tier's list of trackers */
+//| struct tr_tracker
+//| {
+//|     explicit tr_tracker(tr_announcer_impl* announcer, tr_announce_list::tracker_info const& info)
+//|         : announce_url{ info.announce }
+impl tr_tracker {
+    pub fn new(announcer: &mut tr_announcer_impl, info: &tr_announce_list__tracker_info) -> Self {
+        let mut this = Self {
+            announce_url: info.announce,
+//|         , announce_parsed{ info.announce_parsed }
+            announce_parsed: info.announce_parsed,
+//|         , scrape_info{ std::empty(info.scrape) ? nullptr : announcer->scrape_info(info.scrape) }
+            scrape_info: if info.scrape.empty() { std::ptr::null_mut() } else { announcer.scrape_info(info.scrape) },
+            tracker_id: Vec::new(),
+            consecutive_failures: 0,
+//|         , id{ info.id }
+            id: info.id,
+            seeder_count_: None,
+            leecher_count_: None,
+            download_count_: None,
+            downloader_count_: None,
+        };
+//|     {
+//|     }
+        this
+    } }
+//|
+//|     [[nodiscard]] time_t getRetryInterval() const
+//|     {
+impl tr_tracker {
+    pub fn getRetryInterval(&self) -> i64 {
+//|         switch (consecutive_failures)
+//|         {
+        match self.consecutive_failures {
+//|         case 0U:
+//|             return 0U;
+            0 => { return 0; }
+//|
+//|         case 1U:
+//|             return 20U;
+            1 => { return 20; }
+//|
+//|         case 2U:
+//|             return tr_rand_int(60U) + (60U * 5U);
+            2 => { return tr_rand_int(60u32).wrapping_add(60u32.wrapping_mul(5)) as i64; }
+//|
+//|         case 3U:
+//|             return tr_rand_int(60U) + (60U * 15U);
+            3 => { return tr_rand_int(60u32).wrapping_add(60u32.wrapping_mul(15)) as i64; }
+//|
+//|         case 4U:
+//|             return tr_rand_int(60U) + (60U * 30U);
+            4 => { return tr_rand_int(60u32).wrapping_add(60u32.wrapping_mul(30)) as i64; }
+//|
+//|         case 5U:
+//|             return tr_rand_int(60U) + (60U * 60U);
+            5 => { return tr_rand_int(60u32).wrapping_add(60u32.wrapping_mul(60)) as i64; }
+//|
+//|         default:
+//|             return tr_rand_int(60U) + (60U * 120U);
+            _ => { return tr_rand_int(60u32).wrapping_add(60u32.wrapping_mul(120)) as i64; }
+//|         }
+        }
+//|     }
+    } }
+//|
+//|     [[nodiscard]] constexpr auto seeder_count() const noexcept
+//|     {
+impl tr_tracker {
+    pub fn seeder_count(&self) -> Option<i64> {
+//|         return seeder_count_;
+        return self.seeder_count_;
+//|     }
+    } }
+//|
+//|     constexpr bool set_seeder_count(std::optional<int64_t> seeder_count_in) noexcept
+//|     {
+impl tr_tracker {
+    pub fn set_seeder_count(&mut self, seeder_count_in: Option<i64>) -> bool {
+//|         if (seeder_count_in >= 0)
+//|         {
+        if seeder_count_in >= Some(0) {
+//|             seeder_count_ = seeder_count_in;
+            self.seeder_count_ = seeder_count_in;
+//|             return true;
+            return true;
+//|         }
+        }
+//|         return false;
+        return false;
+//|     }
+    } }
+//|
+//|     [[nodiscard]] constexpr auto leecher_count() const noexcept
+//|     {
+impl tr_tracker {
+    pub fn leecher_count(&self) -> Option<i64> {
+//|         return leecher_count_;
+        return self.leecher_count_;
+//|     }
+    } }
+//|
+//|     constexpr bool set_leecher_count(std::optional<int64_t> leecher_count_in) noexcept
+//|     {
+impl tr_tracker {
+    pub fn set_leecher_count(&mut self, leecher_count_in: Option<i64>) -> bool {
+//|         if (leecher_count_in >= 0)
+//|         {
+        if leecher_count_in >= Some(0) {
+//|             leecher_count_ = leecher_count_in;
+            self.leecher_count_ = leecher_count_in;
+//|             return true;
+            return true;
+//|         }
+        }
+//|         return false;
+        return false;
+//|     }
+    } }
+//|
+//|     [[nodiscard]] constexpr auto download_count() const noexcept
+//|     {
+impl tr_tracker {
+    pub fn download_count(&self) -> Option<i64> {
+//|         return download_count_;
+        return self.download_count_;
+//|     }
+    } }
+//|
+//|     constexpr bool set_download_count(std::optional<int64_t> download_count_in) noexcept
+//|     {
+impl tr_tracker {
+    pub fn set_download_count(&mut self, download_count_in: Option<i64>) -> bool {
+//|         if (download_count_in >= 0)
+//|         {
+        if download_count_in >= Some(0) {
+//|             download_count_ = download_count_in;
+            self.download_count_ = download_count_in;
+//|             return true;
+            return true;
+//|         }
+        }
+//|         return false;
+        return false;
+//|     }
+    } }
+//|
+//|     [[nodiscard]] constexpr auto downloader_count() const noexcept
+//|     {
+impl tr_tracker {
+    pub fn downloader_count(&self) -> Option<i64> {
+//|         return downloader_count_;
+        return self.downloader_count_;
+//|     }
+    } }
+//|
+//|     constexpr bool set_downloader_count(std::optional<int64_t> downloader_count_in) noexcept
+//|     {
+impl tr_tracker {
+    pub fn set_downloader_count(&mut self, downloader_count_in: Option<i64>) -> bool {
+//|         if (downloader_count_in >= 0)
+//|         {
+        if downloader_count_in >= Some(0) {
+//|             downloader_count_ = downloader_count_in;
+            self.downloader_count_ = downloader_count_in;
+//|             return true;
+            return true;
+//|         }
+        }
+//|         return false;
+        return false;
+//|     }
+    } }
+//|
+//|     tr_interned_string const announce_url;
+// [no-equivalent: field; see struct tr_tracker below]
+//|     tr_url_parsed_t const announce_parsed;
+// [no-equivalent: field; see struct tr_tracker below]
+//|     tr_scrape_info* const scrape_info;
+// [no-equivalent: field; see struct tr_tracker below]
+//|
+//|     std::string tracker_id;
+// [no-equivalent: field; see struct tr_tracker below]
+//|
+//|     size_t consecutive_failures = 0;
+// [no-equivalent: field; see struct tr_tracker below]
+//|
+//|     tr_tracker_id_t const id;
+// [no-equivalent: field; see struct tr_tracker below]
+//|
+//| private:
+// [no-equivalent: access specifier]
+//|     std::optional<int64_t> seeder_count_;
+// [no-equivalent: field; see struct tr_tracker below]
+//|     std::optional<int64_t> leecher_count_;
+// [no-equivalent: field; see struct tr_tracker below]
+//|     std::optional<int64_t> download_count_;
+// [no-equivalent: field; see struct tr_tracker below]
+//|     std::optional<int64_t> downloader_count_;
+// [no-equivalent: field; see struct tr_tracker below]
+//| };
+#[derive(Clone, Debug)]
+#[repr(C)]
+pub struct tr_tracker {
+    pub announce_url: tr_interned_string,
+    pub announce_parsed: tr_url_parsed_t,
+    pub scrape_info: *mut tr_scrape_info,
+    pub tracker_id: Vec<u8>,
+    pub consecutive_failures: usize,
+    pub id: tr_tracker_id_t,
+    seeder_count_: Option<i64>,
+    leecher_count_: Option<i64>,
+    download_count_: Option<i64>,
+    downloader_count_: Option<i64>,
+}
+//|
+//| // ---
+//|
+//| /** @brief A group of trackers in a single tier, as per the multitracker spec */
