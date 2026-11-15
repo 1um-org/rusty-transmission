@@ -21,6 +21,7 @@ pub struct tr_torrent {
     // [deviation: torrent.005]
     pub(crate) metadata_download_: Option<Box<crate::torrent_magnet::tr_metadata_download>>,
     // D-022 forward-stub members for peer-mgr.cc (wave 4, 4f); the W5 torrent translation replaces them.
+    // [deviation: peer_mgr.653]
     pub swarm: *mut crate::peer_mgr::tr_swarm,
     pub done_: crate::observable::SimpleObservable<(*mut tr_torrent, bool)>,
     pub got_bad_piece_: crate::observable::SimpleObservable<(*mut tr_torrent, tr_piece_index_t)>,
@@ -50,13 +51,13 @@ pub struct tr_torrent {
 }
 
 // D-022 forward stub: torrent.h `CumulativeCount` (a u64 counter with `+=`).
+// [deviation: peer_mgr.653]
 #[derive(Default)]
 pub struct CumulativeCount(pub u64);
 
 impl CumulativeCount {
-    // [deviation: peer_mgr.652]
-    pub fn operator_add_assign(&mut self, n: u64) {
-        self.0 = self.0.wrapping_add(n);
+    pub fn operator_add_assign(&mut self, _n: u64) {
+        unimplemented!("forward stub: CumulativeCount::operator_add_assign")
     }
 }
 
@@ -72,6 +73,7 @@ impl tr_torrent {
     pub unsafe fn unique_lock(_this: *const tr_torrent) -> crate::shim::RecursiveRawGuard {
         unimplemented!("forward stub: tr_torrent::unique_lock")
     }
+    // [deviation: peer_mgr.653]
     pub fn webseed_count(&self) -> usize {
         unimplemented!("forward stub: tr_torrent::webseed_count")
     }

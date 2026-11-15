@@ -3938,6 +3938,7 @@ pub fn tr_peerMgrFree(manager: *mut tr_peerMgr) {
 //|
 //| std::vector<tr_block_span_t> tr_peerMgrGetNextRequests(tr_torrent* torrent, tr_peer const* peer, size_t numwant)
 //| {
+// [deviation: peer_mgr.002]
 pub fn tr_peerMgrGetNextRequests(torrent: *mut tr_torrent, peer: *const dyn tr_peer__virtual, numwant: usize) -> Vec<tr_block_span_t> {
 //|     TR_ASSERT(!torrent->is_done());
     // SAFETY: torrent is a live torrent, as upstream requires
@@ -5788,12 +5789,11 @@ mod disconnect_helpers {
 //|
 //| constexpr auto ComparePeerByLeastActive = [](std::shared_ptr<tr_peerMsgs> const& a, std::shared_ptr<tr_peerMsgs> const& b)
 //| {
-// [gap: lambda as fn item]
-    fn ComparePeerByLeastActive(a: &shim::SharedPtr<dyn tr_peerMsgs__virtual>, b: &shim::SharedPtr<dyn tr_peerMsgs__virtual>) -> bool {
+const ComparePeerByLeastActive: fn(&shim::SharedPtr<dyn tr_peerMsgs__virtual>, &shim::SharedPtr<dyn tr_peerMsgs__virtual>) -> bool = |a, b| {
 //|     return ComparePeerByMostActive(b, a);
         return ComparePeerByMostActive.operator_call(b, a);
 //| };
-    }
+};
 //|
 //| using bad_peers_t = small::vector<std::shared_ptr<tr_peerMsgs>, 512U>;
 // [deviation: peer_mgr.650]

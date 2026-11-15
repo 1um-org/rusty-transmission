@@ -19,6 +19,7 @@ pub const TR_NAME: &[u8] = b"Transmission";
 
 pub struct tr_session {
     // D-022 forward-stub member for peer-mgr.cc (wave 4, 4f)
+    // [deviation: peer_mgr.654]
     pub top_bandwidth_: crate::bandwidth::tr_bandwidth,
     // [deviation: session.001]
     pub cache: Option<Box<crate::cache::Cache>>,
@@ -732,6 +733,7 @@ impl tr_session {
 
 // D-022 forward-stub members of tr_session used by peer-mgr.cc (wave 4, 4f); the W5 session translation replaces them.
 impl tr_session {
+    // [deviation: peer_mgr.654]
     pub fn uploadSlotsPerTorrent(&self) -> usize {
         unimplemented!("forward stub: tr_session::uploadSlotsPerTorrent")
     }
