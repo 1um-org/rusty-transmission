@@ -1337,3 +1337,24 @@ DEV edit.250 | crates/utils/src/bin/transmission-edit.rs | 1 | compile | upstrea
 DEV create.250 | crates/utils/src/bin/transmission-create.rs | 1 | compile | upstream/libtransmission/utils.h:83 | `#define tr_main main` names a function `main`; the translated `tr_main` is private to the create module, so the `transmission-create` binary target (D-012) is a thin shim whose `fn main` only calls the lib's `utils::create::main`, which builds argv and calls `tr_main`.
 DEV show.250 | crates/utils/src/bin/transmission-show.rs | 1 | compile | upstream/libtransmission/utils.h:83 | `#define tr_main main` names a function `main`; the translated `tr_main` is private to the show module, so the `transmission-show` binary target (D-012) is a thin shim whose `fn main` only calls the lib's `utils::show::main`, which builds argv and calls `tr_main`.
 DEV show.251 | crates/utils/src/show.rs | 18 | compile | utils/show.cc:10 (<cstdio> include); uses at utils/show.cc:341, 463, 477 | the libc crate has no `stdout` static; C's stdout is declared as an extern static (as create.001 does) for `fflush(stdout)` and `fputc(..., stdout)`.
+DEV remote.001 | crates/utils/src/remote.rs | 100 | replaced-library | utils/remote.cc:(DefaultUrl) | TR_DEFAULT_RPC_URL_STR is a byte-slice const, so the concatenation with "rpc/" cannot be done at compile time; the value "/transmission/rpc/" is written out.
+DEV remote.002 | crates/utils/src/remote.rs | 116 | compile | utils/remote.cc:(Usage) | Usage concatenates LONG_VERSION_STRING (a runtime byte slice) with literal text, so it is a function returning Vec<u8> (`Usage()`) instead of a constant.
+DEV remote.003 | crates/utils/src/remote.rs | 87 | compile | utils/remote.cc:(SPEED_K_STR, MEM_M_STR) | the #define macros are expanded inline in the Options descriptions (the values are identical).
+DEV remote.004 | crates/utils/src/remote.rs | 153 | compile | utils/remote.cc:(RemoteConfig) | C++ default member initializers become an impl Default for RemoteConfig with the same values; api_compat::Style default is Style::Tr4.
+DEV remote.006 | crates/utils/src/remote.rs | 246 | compile | utils/remote.cc:(tr_strltime) | time_t is spelled i64 (the target time_t width); libc is not a utils dependency.
+DEV remote.007 | crates/utils/src/remote.rs | 378 | compile | utils/remote.cc:(anonymous enum ID_*) | the unnamed enum becomes c_int constants of the same values.
+DEV remote.008 | crates/utils/src/remote.rs | 189 | fmt | utils/remote.cc:(eta_to_string) | fmt::format("{:d} sec") becomes bformat! (libraries.md 5.1); the {:d} spec becomes {}.
+DEV remote.009 | crates/utils/src/remote.rs | 198 | fmt | utils/remote.cc:(eta_to_string) | fmt::format("{:d} min") becomes bformat! (libraries.md 5.1).
+DEV remote.010 | crates/utils/src/remote.rs | 207 | fmt | utils/remote.cc:(eta_to_string) | fmt::format("{:d} hrs") becomes bformat! (libraries.md 5.1).
+DEV remote.011 | crates/utils/src/remote.rs | 216 | fmt | utils/remote.cc:(eta_to_string) | fmt::format("{:d} days") becomes bformat! (libraries.md 5.1).
+DEV remote.012 | crates/utils/src/remote.rs | 225 | fmt | utils/remote.cc:(eta_to_string) | fmt::format("{:d} months") becomes bformat! (libraries.md 5.1).
+DEV remote.013 | crates/utils/src/remote.rs | 234 | fmt | utils/remote.cc:(eta_to_string) | fmt::format("{:d} years") becomes bformat! (libraries.md 5.1).
+DEV remote.014 | crates/utils/src/remote.rs | 271 | fmt | utils/remote.cc:(tr_strltime hstr) | fmt::format("{:d} {:s}") becomes bformat! with shim::B on the tr_ngettext string (libraries.md 5.1).
+DEV remote.015 | crates/utils/src/remote.rs | 274 | fmt | utils/remote.cc:(tr_strltime mstr) | fmt::format("{:d} {:s}") becomes bformat! (libraries.md 5.1).
+DEV remote.016 | crates/utils/src/remote.rs | 277 | fmt | utils/remote.cc:(tr_strltime sstr) | fmt::format("{:d} {:s}") becomes bformat! (libraries.md 5.1).
+DEV remote.017 | crates/utils/src/remote.rs | 284 | fmt | utils/remote.cc:(tr_strltime dstr) | fmt::format("{:d} {:s}") becomes bformat! (libraries.md 5.1).
+DEV remote.018 | crates/utils/src/remote.rs | 287 | fmt | utils/remote.cc:(tr_strltime days branch) | fmt::format("{:s}, {:s}") becomes bformat! (libraries.md 5.1).
+DEV remote.019 | crates/utils/src/remote.rs | 295 | fmt | utils/remote.cc:(tr_strltime hours branch) | fmt::format("{:s}, {:s}") becomes bformat! (libraries.md 5.1).
+DEV remote.020 | crates/utils/src/remote.rs | 303 | fmt | utils/remote.cc:(tr_strltime minutes branch) | fmt::format("{:s}, {:s}") becomes bformat! (libraries.md 5.1).
+DEV remote.021 | crates/utils/src/remote.rs | 316 | fmt | utils/remote.cc:(tr_strltime totstr) | fmt::format("{:d} {:s}") becomes bformat! (libraries.md 5.1).
+DEV remote.022 | crates/utils/src/remote.rs | 323 | fmt | utils/remote.cc:(tr_strltime return) | fmt::format("{:s} ({:s})") becomes bformat! (libraries.md 5.1).
