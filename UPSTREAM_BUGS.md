@@ -714,3 +714,21 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 - why-bug: a bool read of an integer key yields no value for a level stored as an integer, so the configured log level is ignored at start-up.
 - translated-as: faithful behaviour (same accessor, same result)
 - status: open (needs confirmation)
+
+## UB-rename_test-200
+- upstream: tests/libtransmission/rename-test.cc:122
+- rust: crates/libtransmission/src/tests/rename_test.rs | 225, 247 (anchor: `// [upstream-bug: UB-rename_test-200]`, above the SAFETY note and the write in torrentRenameAndWait; repeated above the read at 247)
+- kind: ub-memory
+- what: the callback of torrentRenameAndWait writes the local `error` through user_data; the wait is not aborted on timeout (`EXPECT_TRUE(waitFor(...))`), so the function can return while the rename is still pending and the callback then writes through a dangling pointer.
+- why-bug: after the function returns, `error` no longer exists, so the late write is use-after-scope; it is reached only on the failure path (the test has already failed).
+- translated-as: faithful behaviour (same capture and wait; the failing path is unchanged)
+- status: open
+
+## UB-handshake_test-250
+- upstream: tests/libtransmission/handshake-test.cc:217
+- rust: crates/libtransmission/src/tests/handshake_test.rs | 444 (anchor: `// [upstream-bug: UB-handshake_test-250]`, above the SAFETY note of the callback in startHandshake)
+- kind: ub-memory
+- what: the callback of startHandshake writes the caller's local `res` through result__p when the handshake finishes; the tests read the result after a wait whose outcome is not checked, so a failed test returns while the handshake and its io callbacks can still be pending.
+- why-bug: a callback that fires after the test function returned writes a dead local (use-after-scope); it is reached only when the test has already failed.
+- translated-as: faithful behaviour (same capture; the failing path is unchanged)
+- status: open

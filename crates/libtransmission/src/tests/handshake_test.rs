@@ -326,10 +326,12 @@ let strerror_msg = unsafe { shim::cstr_to_sv(tr_strerror(shim::errno())) };
 EXPECT_EQ!(0, socketpair_result; shim::B(strerror_msg));
 //|         EXPECT_EQ(0, evutil_make_socket_nonblocking(sockpair[0]));
 // SAFETY: sockpair[0] was just created by evutil_socketpair.
-EXPECT_EQ!(0, unsafe { evutil_make_socket_nonblocking(sockpair[0]) });
+let sock0_nonblocking = unsafe { evutil_make_socket_nonblocking(sockpair[0]) };
+EXPECT_EQ!(0, sock0_nonblocking);
 //|         EXPECT_EQ(0, evutil_make_socket_nonblocking(sockpair[1]));
 // SAFETY: sockpair[1] was just created by evutil_socketpair.
-EXPECT_EQ!(0, unsafe { evutil_make_socket_nonblocking(sockpair[1]) });
+let sock1_nonblocking = unsafe { evutil_make_socket_nonblocking(sockpair[1]) };
+EXPECT_EQ!(0, sock1_nonblocking);
 //|         return std::pair{ tr_peerIo::new_incoming(
 //|                               session,
 //|                               &session->top_bandwidth_,
@@ -358,10 +360,12 @@ let strerror_msg = unsafe { shim::cstr_to_sv(tr_strerror(shim::errno())) };
 EXPECT_EQ!(0, socketpair_result; shim::B(strerror_msg));
 //|         EXPECT_EQ(0, evutil_make_socket_nonblocking(sockpair[0]));
 // SAFETY: sockpair[0] was just created by evutil_socketpair.
-EXPECT_EQ!(0, unsafe { evutil_make_socket_nonblocking(sockpair[0]) });
+let sock0_nonblocking = unsafe { evutil_make_socket_nonblocking(sockpair[0]) };
+EXPECT_EQ!(0, sock0_nonblocking);
 //|         EXPECT_EQ(0, evutil_make_socket_nonblocking(sockpair[1]));
 // SAFETY: sockpair[1] was just created by evutil_socketpair.
-EXPECT_EQ!(0, unsafe { evutil_make_socket_nonblocking(sockpair[1]) });
+let sock1_nonblocking = unsafe { evutil_make_socket_nonblocking(sockpair[1]) };
+EXPECT_EQ!(0, sock1_nonblocking);
 //|         auto peer_io = tr_peerIo::create(
 //|             session,
 //|             { session, DefaultPeerSockAddr, static_cast<tr_socket_t>(sockpair[0]) },
@@ -437,7 +441,8 @@ pub fn startHandshake(result: &mut Option<tr_handshake__Result>, mediator: *mut 
 //|                              } };
 let result__p: *mut Option<tr_handshake__Result> = result;
 return tr_handshake::new(mediator, peer_io.clone(), encryption_mode, Box::new(move |resin: &tr_handshake__Result| -> bool {
-    // SAFETY: result__p is derived from the caller's res_p, and res outlives the handshake; the callback runs on the session thread while the test polls res only through res_p (unsynchronised, as upstream's std::optional).
+    // [upstream-bug: UB-handshake_test-250]
+    // SAFETY: result__p is derived from the caller's res_p and is valid while the test function runs; the callback runs on the session thread while the test polls res only through res_p (unsynchronised, as upstream's std::optional), and a callback that fires after a failed ASSERT has returned is the upstream hazard of UB-handshake_test-250.
     unsafe { *result__p = Some(resin.clone()); }
     true
 }));
@@ -508,7 +513,7 @@ waitFor__2(&mut || unsafe { (*res_p).is_some() }, MaxWaitMsec);
 //|
 //|     // check the results
 //|     ASSERT_TRUE(res.has_value());
-// SAFETY: res_p points at the local res, and the handshake callback has finished writing it (the wait above saw a value).
+// SAFETY: res_p points at the local res; the callback has written it once the wait returned true, and on a timed-out wait the test has already failed (the wait result is not checked here, as upstream) and this read is the unsynchronised hand-off noted above.
 let has_value = unsafe { (*res_p).is_some() };
 ASSERT_TRUE!(has_value);
 // SAFETY: res_p points at the local res, which holds a value (asserted above) and is no longer written by the handshake callback.
@@ -525,7 +530,8 @@ EXPECT_TRUE!(res.peer_id.is_some());
 EXPECT_EQ!(Some(peer_id), res.peer_id);
 //|     EXPECT_EQ(TorrentWeAreSeeding.info_hash, io->torrent_hash());
 // SAFETY: io is the peer io the handshake returned and the test still holds, so the pointer is live.
-EXPECT_EQ!(this.TorrentWeAreSeeding.info_hash, unsafe { *(*io.get()).torrent_hash() });
+let info_hash_io = unsafe { *(*io.get()).torrent_hash() };
+EXPECT_EQ!(this.TorrentWeAreSeeding.info_hash, info_hash_io);
 //|
 //|     tr_net_close_socket(sock);
 tr_net_close_socket(sock);
@@ -565,7 +571,7 @@ waitFor__2(&mut || unsafe { (*res_p).is_some() }, MaxWaitMsec);
 //|
 //|     // check the results
 //|     ASSERT_TRUE(res.has_value());
-// SAFETY: res_p points at the local res, and the handshake callback has finished writing it (the wait above saw a value).
+// SAFETY: res_p points at the local res; the callback has written it once the wait returned true, and on a timed-out wait the test has already failed (the wait result is not checked here, as upstream) and this read is the unsynchronised hand-off noted above.
 let has_value = unsafe { (*res_p).is_some() };
 ASSERT_TRUE!(has_value);
 // SAFETY: res_p points at the local res, which holds a value (asserted above) and is no longer written by the handshake callback.
@@ -580,7 +586,8 @@ EXPECT_EQ!(io, res.io);
 EXPECT_FALSE!(res.peer_id.is_some());
 //|     EXPECT_EQ(tr_sha1_digest_t{}, io->torrent_hash());
 // SAFETY: io is the peer io the handshake returned and the test still holds, so the pointer is live.
-EXPECT_EQ!(tr_sha1_digest_t::default(), unsafe { *(*io.get()).torrent_hash() });
+let info_hash_io = unsafe { *(*io.get()).torrent_hash() };
+EXPECT_EQ!(tr_sha1_digest_t::default(), info_hash_io);
 //|
 //|     tr_net_close_socket(sock);
 tr_net_close_socket(sock);
@@ -620,7 +627,7 @@ waitFor__2(&mut || unsafe { (*res_p).is_some() }, MaxWaitMsec);
 //|
 //|     // check the results
 //|     ASSERT_TRUE(res.has_value());
-// SAFETY: res_p points at the local res, and the handshake callback has finished writing it (the wait above saw a value).
+// SAFETY: res_p points at the local res; the callback has written it once the wait returned true, and on a timed-out wait the test has already failed (the wait result is not checked here, as upstream) and this read is the unsynchronised hand-off noted above.
 let has_value = unsafe { (*res_p).is_some() };
 ASSERT_TRUE!(has_value);
 // SAFETY: res_p points at the local res, which holds a value (asserted above) and is no longer written by the handshake callback.
@@ -637,10 +644,12 @@ EXPECT_TRUE!(res.peer_id.is_some());
 EXPECT_EQ!(Some(peer_id), res.peer_id);
 //|     EXPECT_EQ(UbuntuTorrent.info_hash, io->torrent_hash());
 // SAFETY: io is the peer io the handshake returned and the test still holds, so the pointer is live.
-EXPECT_EQ!(this.UbuntuTorrent.info_hash, unsafe { *(*io.get()).torrent_hash() });
+let info_hash_io = unsafe { *(*io.get()).torrent_hash() };
+EXPECT_EQ!(this.UbuntuTorrent.info_hash, info_hash_io);
 //|     EXPECT_EQ(tr_sha1_to_string(UbuntuTorrent.info_hash), tr_sha1_to_string(io->torrent_hash()));
 // SAFETY: io is the peer io the handshake returned and the test still holds, so the pointer is live.
-EXPECT_EQ!(tr_sha1_to_string(&this.UbuntuTorrent.info_hash), tr_sha1_to_string(unsafe { (*io.get()).torrent_hash() }));
+let io_hash_ref = unsafe { (*io.get()).torrent_hash() };
+EXPECT_EQ!(tr_sha1_to_string(&this.UbuntuTorrent.info_hash), tr_sha1_to_string(io_hash_ref));
 //|
 //|     tr_net_close_socket(sock);
 tr_net_close_socket(sock);
@@ -717,7 +726,7 @@ waitFor__2(&mut || unsafe { (*res_p).is_some() }, MaxWaitMsec);
 //|
 //|     // check the results
 //|     ASSERT_TRUE(res.has_value());
-// SAFETY: res_p points at the local res, and the handshake callback has finished writing it (the wait above saw a value).
+// SAFETY: res_p points at the local res; the callback has written it once the wait returned true, and on a timed-out wait the test has already failed (the wait result is not checked here, as upstream) and this read is the unsynchronised hand-off noted above.
 let has_value = unsafe { (*res_p).is_some() };
 ASSERT_TRUE!(has_value);
 // SAFETY: res_p points at the local res, which holds a value (asserted above) and is no longer written by the handshake callback.
@@ -734,10 +743,12 @@ EXPECT_TRUE!(res.peer_id.is_some());
 EXPECT_EQ!(Some(ExpectedPeerId), res.peer_id);
 //|     EXPECT_EQ(UbuntuTorrent.info_hash, io->torrent_hash());
 // SAFETY: io is the peer io the handshake returned and the test still holds, so the pointer is live.
-EXPECT_EQ!(this.UbuntuTorrent.info_hash, unsafe { *(*io.get()).torrent_hash() });
+let info_hash_io = unsafe { *(*io.get()).torrent_hash() };
+EXPECT_EQ!(this.UbuntuTorrent.info_hash, info_hash_io);
 //|     EXPECT_EQ(tr_sha1_to_string(UbuntuTorrent.info_hash), tr_sha1_to_string(io->torrent_hash()));
 // SAFETY: io is the peer io the handshake returned and the test still holds, so the pointer is live.
-EXPECT_EQ!(tr_sha1_to_string(&this.UbuntuTorrent.info_hash), tr_sha1_to_string(unsafe { (*io.get()).torrent_hash() }));
+let io_hash_ref = unsafe { (*io.get()).torrent_hash() };
+EXPECT_EQ!(tr_sha1_to_string(&this.UbuntuTorrent.info_hash), tr_sha1_to_string(io_hash_ref));
 //|
 //|     tr_net_close_socket(sock);
 tr_net_close_socket(sock);
@@ -811,7 +822,7 @@ waitFor__2(&mut || unsafe { (*res_p).is_some() }, MaxWaitMsec);
 //|
 //|     // check the results
 //|     ASSERT_TRUE(res.has_value());
-// SAFETY: res_p points at the local res, and the handshake callback has finished writing it (the wait above saw a value).
+// SAFETY: res_p points at the local res; the callback has written it once the wait returned true, and on a timed-out wait the test has already failed (the wait result is not checked here, as upstream) and this read is the unsynchronised hand-off noted above.
 let has_value = unsafe { (*res_p).is_some() };
 ASSERT_TRUE!(has_value);
 // SAFETY: res_p points at the local res, which holds a value (asserted above) and is no longer written by the handshake callback.
@@ -822,7 +833,8 @@ EXPECT_FALSE!(res.is_connected);
 EXPECT_TRUE!(res.read_anything_from_peer);
 //|     EXPECT_EQ(tr_sha1_digest_t{}, io->torrent_hash());
 // SAFETY: io is the peer io the handshake returned and the test still holds, so the pointer is live.
-EXPECT_EQ!(tr_sha1_digest_t::default(), unsafe { *(*io.get()).torrent_hash() });
+let info_hash_io = unsafe { *(*io.get()).torrent_hash() };
+EXPECT_EQ!(tr_sha1_digest_t::default(), info_hash_io);
 //|
 //|     tr_net_close_socket(sock);
 tr_net_close_socket(sock);
@@ -963,7 +975,7 @@ waitFor__2(&mut || unsafe { (*res_p).is_some() }, MaxWaitMsec);
 //|
 //|     // check the results
 //|     ASSERT_TRUE(res.has_value());
-// SAFETY: res_p points at the local res, and the handshake callback has finished writing it (the wait above saw a value).
+// SAFETY: res_p points at the local res; the callback has written it once the wait returned true, and on a timed-out wait the test has already failed (the wait result is not checked here, as upstream) and this read is the unsynchronised hand-off noted above.
 let has_value = unsafe { (*res_p).is_some() };
 ASSERT_TRUE!(has_value);
 // SAFETY: res_p points at the local res, which holds a value (asserted above) and is no longer written by the handshake callback.
@@ -980,10 +992,12 @@ EXPECT_TRUE!(res.peer_id.is_some());
 EXPECT_EQ!(Some(ExpectedPeerId), res.peer_id);
 //|     EXPECT_EQ(UbuntuTorrent.info_hash, io->torrent_hash());
 // SAFETY: io is the peer io the handshake returned and the test still holds, so the pointer is live.
-EXPECT_EQ!(this.UbuntuTorrent.info_hash, unsafe { *(*io.get()).torrent_hash() });
+let info_hash_io = unsafe { *(*io.get()).torrent_hash() };
+EXPECT_EQ!(this.UbuntuTorrent.info_hash, info_hash_io);
 //|     EXPECT_EQ(tr_sha1_to_string(UbuntuTorrent.info_hash), tr_sha1_to_string(io->torrent_hash()));
 // SAFETY: io is the peer io the handshake returned and the test still holds, so the pointer is live.
-EXPECT_EQ!(tr_sha1_to_string(&this.UbuntuTorrent.info_hash), tr_sha1_to_string(unsafe { (*io.get()).torrent_hash() }));
+let io_hash_ref = unsafe { (*io.get()).torrent_hash() };
+EXPECT_EQ!(tr_sha1_to_string(&this.UbuntuTorrent.info_hash), tr_sha1_to_string(io_hash_ref));
 //|
 //|     tr_net_close_socket(sock);
 tr_net_close_socket(sock);

@@ -144,7 +144,8 @@ impl RenameTest {
         let mut error = tr_error::new();
 //|         EXPECT_TRUE(tr_ctorSetMetainfo(ctor, std::data(benc), std::size(benc), &error));
         // SAFETY: ctor is the live ctor the caller passes in; it is freed only after this helper returns.
-        EXPECT_TRUE!(tr_ctorSetMetainfo(unsafe { &mut *ctor }, benc.as_ptr() as *const c_char, benc.len(), Some(&mut error)));
+        let ctor_mut = unsafe { &mut *ctor };
+        EXPECT_TRUE!(tr_ctorSetMetainfo(ctor_mut, benc.as_ptr() as *const c_char, benc.len(), Some(&mut error)));
 //|         EXPECT_FALSE(error) << error;
         EXPECT_FALSE!(error.operator_bool(); error);
 //|         tr_ctorSetPaused(ctor, TR_FORCE, true);
@@ -204,7 +205,8 @@ impl RenameTest {
         EXPECT_EQ!(total_size, tst.leftUntilDone);
 //|         EXPECT_EQ(total_size, tor->total_size());
         // SAFETY: tor is the live torrent the caller passes in.
-        EXPECT_EQ!(total_size, unsafe { (*tor).total_size() });
+        let total_size_now = unsafe { (*tor).total_size() };
+        EXPECT_EQ!(total_size, total_size_now);
 //|         EXPECT_EQ(0, tst->haveValid);
         EXPECT_EQ!(0, tst.haveValid);
 //|     }
@@ -220,7 +222,8 @@ impl RenameTest {
 //|         {
         let on_rename_done = |_tor: *mut tr_torrent, _oldpath: *const c_char, _newname: *const c_char, error: i32, user_data: *mut c_void| {
 //|             *static_cast<int*>(user_data) = error;
-            // SAFETY: user_data is error_p, the pointer to the local error handed to tr_torrentRenamePath below, and the test waits for this callback before error goes out of scope.
+            // [upstream-bug: UB-rename_test-200]
+            // SAFETY: user_data is error_p, the pointer to the local error handed to tr_torrentRenamePath below; the write is valid while the test waits (valid once the wait returned true), and on a timed-out wait the test has already failed and a late write is the upstream hazard of UB-rename_test-200.
             unsafe { *(user_data as *mut i32) = error; }
 //|         };
         };
@@ -241,7 +244,8 @@ impl RenameTest {
 //|         EXPECT_TRUE(waitFor(test, MaxWaitMsec));
         EXPECT_TRUE!(waitFor__2(&mut test, Self::MaxWaitMsec));
 //|         return error;
-        // SAFETY: error_p still points at the local error, and the callback has finished writing it (the wait returned).
+        // [upstream-bug: UB-rename_test-200]
+        // SAFETY: error_p points at the local error, and the callback has finished writing it once the wait returned true; on a timed-out wait the test has already failed and this read races the late write of the upstream hazard UB-rename_test-200.
         return unsafe { *error_p };
 //|     }
     }
@@ -282,7 +286,8 @@ TEST_F!(RenameTest, singleFilenameTorrent, |this| {
 //|     // sanity check the info
 //|     EXPECT_EQ(tr_file_index_t{ 1 }, tor->file_count());
     // SAFETY: tor is the live torrent returned by createTorrentFromBase64Metainfo above.
-    EXPECT_EQ!(1, unsafe { (*tor).file_count() });
+    let file_count_now = unsafe { (*tor).file_count() };
+    EXPECT_EQ!(1, file_count_now);
 //|     EXPECT_STREQ("hello-world.txt", tr_torrentFile(tor, 0).name);
     EXPECT_STREQ!(c"hello-world.txt".as_ptr(), tr_torrentFile(tor, 0).name);
 //|
@@ -471,10 +476,12 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
     EXPECT_STREQ!(c"Felidae".as_ptr(), tr_torrentName(tor));
 //|     EXPECT_EQ(TotalSize, tor->total_size());
     // SAFETY: tor is the live torrent from the setup above; it is removed only at the end of this test.
-    EXPECT_EQ!(TotalSize as u64, unsafe { (*tor).total_size() });
+    let total_size_now = unsafe { (*tor).total_size() };
+    EXPECT_EQ!(TotalSize as u64, total_size_now);
 //|     EXPECT_EQ(tr_file_index_t{ 4 }, tor->file_count());
     // SAFETY: tor is the live torrent from the setup above; it is removed only at the end of this test.
-    EXPECT_EQ!(4, unsafe { (*tor).file_count() });
+    let file_count_now = unsafe { (*tor).file_count() };
+    EXPECT_EQ!(4, file_count_now);
 //|
 //|     for (tr_file_index_t i = 0; i < 4; ++i)
 //|     {
@@ -482,7 +489,8 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
     while i < 4 {
 //|         EXPECT_EQ(ExpectedFiles[i], tr_torrentFile(tor, i).name);
         // SAFETY: the name is a NUL-terminated string that the live torrent owns.
-        EXPECT_EQ!(ExpectedFiles[i], unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, i).name) }.to_bytes());
+        let name_i = unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, i).name) };
+        EXPECT_EQ!(ExpectedFiles[i], name_i.to_bytes());
 //|     }
         i = i.wrapping_add(1);
     }
@@ -544,14 +552,16 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
     EXPECT_EQ!(0, RenameTest::torrentRenameAndWait(tor, c"Felidae/Felinae/Felis/catus".as_ptr(), c"placeholder".as_ptr()));
 //|     EXPECT_EQ(ExpectedFiles[0], tr_torrentFile(tor, 0).name);
     // SAFETY: the name is a NUL-terminated string that the live torrent owns.
-    EXPECT_EQ!(ExpectedFiles[0], unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, 0).name) }.to_bytes());
+    let name0 = unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, 0).name) };
+    EXPECT_EQ!(ExpectedFiles[0], name0.to_bytes());
 //|     EXPECT_STREQ("Felidae/Felinae/Felis/placeholder/Kyphi", tr_torrentFile(tor, 1).name);
     EXPECT_STREQ!(c"Felidae/Felinae/Felis/placeholder/Kyphi".as_ptr(), tr_torrentFile(tor, 1).name);
 //|     EXPECT_STREQ("Felidae/Felinae/Felis/placeholder/Saffron", tr_torrentFile(tor, 2).name);
     EXPECT_STREQ!(c"Felidae/Felinae/Felis/placeholder/Saffron".as_ptr(), tr_torrentFile(tor, 2).name);
 //|     EXPECT_EQ(ExpectedFiles[3], tr_torrentFile(tor, 3).name);
     // SAFETY: the name is a NUL-terminated string that the live torrent owns.
-    EXPECT_EQ!(ExpectedFiles[3], unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, 3).name) }.to_bytes());
+    let name3 = unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, 3).name) };
+    EXPECT_EQ!(ExpectedFiles[3], name3.to_bytes());
 //|     EXPECT_TRUE(testFileExistsAndConsistsOfThisString(tor, 1, ExpectedContents[1]));
     EXPECT_TRUE!(RenameTest::testFileExistsAndConsistsOfThisString(tor, 1, ExpectedContents[1]));
 //|     EXPECT_TRUE(testFileExistsAndConsistsOfThisString(tor, 2, ExpectedContents[2]));
@@ -574,14 +584,16 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
     EXPECT_NE!(0, loaded & resume::Filenames);
 //|     EXPECT_EQ(ExpectedFiles[0], tr_torrentFile(tor, 0).name);
     // SAFETY: the name is a NUL-terminated string that the live torrent owns.
-    EXPECT_EQ!(ExpectedFiles[0], unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, 0).name) }.to_bytes());
+    let name0 = unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, 0).name) };
+    EXPECT_EQ!(ExpectedFiles[0], name0.to_bytes());
 //|     EXPECT_STREQ("Felidae/Felinae/Felis/placeholder/Kyphi", tr_torrentFile(tor, 1).name);
     EXPECT_STREQ!(c"Felidae/Felinae/Felis/placeholder/Kyphi".as_ptr(), tr_torrentFile(tor, 1).name);
 //|     EXPECT_STREQ("Felidae/Felinae/Felis/placeholder/Saffron", tr_torrentFile(tor, 2).name);
     EXPECT_STREQ!(c"Felidae/Felinae/Felis/placeholder/Saffron".as_ptr(), tr_torrentFile(tor, 2).name);
 //|     EXPECT_EQ(ExpectedFiles[3], tr_torrentFile(tor, 3).name);
     // SAFETY: the name is a NUL-terminated string that the live torrent owns.
-    EXPECT_EQ!(ExpectedFiles[3], unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, 3).name) }.to_bytes());
+    let name3 = unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, 3).name) };
+    EXPECT_EQ!(ExpectedFiles[3], name3.to_bytes());
 //|
 //|     // ...and back again
 //|     EXPECT_EQ(0, torrentRenameAndWait(tor, "Felidae/Felinae/Felis/placeholder", "catus"));
@@ -593,7 +605,8 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
     while i < 4 {
 //|         EXPECT_EQ(ExpectedFiles[i], tr_torrentFile(tor, i).name);
         // SAFETY: the name is a NUL-terminated string that the live torrent owns.
-        EXPECT_EQ!(ExpectedFiles[i], unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, i).name) }.to_bytes());
+        let name_i = unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, i).name) };
+        EXPECT_EQ!(ExpectedFiles[i], name_i.to_bytes());
 //|         EXPECT_TRUE(testFileExistsAndConsistsOfThisString(tor, i, ExpectedContents[i]));
         EXPECT_TRUE!(RenameTest::testFileExistsAndConsistsOfThisString(tor, i, ExpectedContents[i]));
 //|     }
@@ -646,14 +659,16 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
     EXPECT_EQ!(0, RenameTest::torrentRenameAndWait(tor, c"Felidae/Felinae/Felis/catus".as_ptr(), c"foo".as_ptr()));
 //|     EXPECT_EQ(ExpectedFiles[0], tr_torrentFile(tor, 0).name);
     // SAFETY: the name is a NUL-terminated string that the live torrent owns.
-    EXPECT_EQ!(ExpectedFiles[0], unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, 0).name) }.to_bytes());
+    let name0 = unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, 0).name) };
+    EXPECT_EQ!(ExpectedFiles[0], name0.to_bytes());
 //|     EXPECT_STREQ("Felidae/Felinae/Felis/foo/Kyphi", tr_torrentFile(tor, 1).name);
     EXPECT_STREQ!(c"Felidae/Felinae/Felis/foo/Kyphi".as_ptr(), tr_torrentFile(tor, 1).name);
 //|     EXPECT_STREQ("Felidae/Felinae/Felis/foo/Saffron", tr_torrentFile(tor, 2).name);
     EXPECT_STREQ!(c"Felidae/Felinae/Felis/foo/Saffron".as_ptr(), tr_torrentFile(tor, 2).name);
 //|     EXPECT_EQ(ExpectedFiles[3], tr_torrentFile(tor, 3).name);
     // SAFETY: the name is a NUL-terminated string that the live torrent owns.
-    EXPECT_EQ!(ExpectedFiles[3], unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, 3).name) }.to_bytes());
+    let name3 = unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, 3).name) };
+    EXPECT_EQ!(ExpectedFiles[3], name3.to_bytes());
 //|
 //|     // ...and back again
 //|     EXPECT_EQ(0, torrentRenameAndWait(tor, "Felidae/Felinae/Felis/foo", "catus"));
@@ -665,7 +680,8 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
     while i < 4 {
 //|         EXPECT_EQ(ExpectedFiles[i], tr_torrentFile(tor, i).name);
         // SAFETY: the name is a NUL-terminated string that the live torrent owns.
-        EXPECT_EQ!(ExpectedFiles[i], unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, i).name) }.to_bytes());
+        let name_i = unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, i).name) };
+        EXPECT_EQ!(ExpectedFiles[i], name_i.to_bytes());
 //|     }
         i = i.wrapping_add(1);
     }
@@ -804,22 +820,28 @@ TEST_F!(RenameTest, partialFile, |this| {
     let mut tor = this.base.zeroTorrentInit(SessionTest__ZeroTorrentState::Partial);
 //|     EXPECT_EQ(TotalSize, tor->total_size());
     // SAFETY: tor is the live torrent from the setup above; it is removed only at the end of this test.
-    EXPECT_EQ!(TotalSize, unsafe { (*tor).total_size() });
+    let total_size_now = unsafe { (*tor).total_size() };
+    EXPECT_EQ!(TotalSize, total_size_now);
 //|     EXPECT_EQ(PieceSize, tor->piece_size());
     // SAFETY: tor is the live torrent from the setup above; it is removed only at the end of this test.
-    EXPECT_EQ!(PieceSize, unsafe { (*tor).piece_size() });
+    let piece_size_now = unsafe { (*tor).piece_size() };
+    EXPECT_EQ!(PieceSize, piece_size_now);
 //|     EXPECT_EQ(PieceCount, tor->piece_count());
     // SAFETY: tor is the live torrent from the setup above; it is removed only at the end of this test.
-    EXPECT_EQ!(PieceCount, unsafe { (*tor).piece_count() });
+    let piece_count_now = unsafe { (*tor).piece_count() };
+    EXPECT_EQ!(PieceCount, piece_count_now);
 //|     EXPECT_EQ("files-filled-with-zeroes/1048576"sv, tor->file_subpath(0));
     // SAFETY: tor is the live torrent from the setup above; it is removed only at the end of this test.
-    EXPECT_EQ!(sv!("files-filled-with-zeroes/1048576"), unsafe { (*tor).file_subpath(0) });
+    let subpath0 = unsafe { (*tor).file_subpath(0) };
+    EXPECT_EQ!(sv!("files-filled-with-zeroes/1048576"), subpath0);
 //|     EXPECT_EQ("files-filled-with-zeroes/4096"sv, tor->file_subpath(1));
     // SAFETY: tor is the live torrent from the setup above; it is removed only at the end of this test.
-    EXPECT_EQ!(sv!("files-filled-with-zeroes/4096"), unsafe { (*tor).file_subpath(1) });
+    let subpath1 = unsafe { (*tor).file_subpath(1) };
+    EXPECT_EQ!(sv!("files-filled-with-zeroes/4096"), subpath1);
 //|     EXPECT_EQ("files-filled-with-zeroes/512"sv, tor->file_subpath(2));
     // SAFETY: tor is the live torrent from the setup above; it is removed only at the end of this test.
-    EXPECT_EQ!(sv!("files-filled-with-zeroes/512"), unsafe { (*tor).file_subpath(2) });
+    let subpath2 = unsafe { (*tor).file_subpath(2) };
+    EXPECT_EQ!(sv!("files-filled-with-zeroes/512"), subpath2);
 //|     EXPECT_NE(0, tr_torrentFile(tor, 0).have);
     EXPECT_NE!(0, tr_torrentFile(tor, 0).have);
 //|     EXPECT_EQ(Length[0], tr_torrentFile(tor, 0).have + PieceSize);
@@ -859,7 +881,8 @@ TEST_F!(RenameTest, partialFile, |this| {
     while i < 3 {
 //|         EXPECT_EQ(strings[i], tor->file_subpath(i));
         // SAFETY: tor is the live torrent from the setup above; it is removed only at the end of this test.
-        EXPECT_EQ!(strings[i], unsafe { (*tor).file_subpath(i) });
+        let subpath_i = unsafe { (*tor).file_subpath(i) };
+        EXPECT_EQ!(strings[i], subpath_i);
 //|     }
         i = i.wrapping_add(1);
     }
