@@ -166,6 +166,11 @@ pub mod torrent_files_test;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod torrent_queue_test;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod tr_peer_info_test;
 
 #[allow(clippy::deprecated_cfg_attr)]

@@ -1734,7 +1734,6 @@ impl tr_torrent {
             } }
         }
 //|         }
-        }
 //|
 //|         return {};
         return None;
@@ -3520,7 +3519,8 @@ pub fn tr_torrentGetIdleLimit(tor: *const tr_torrent) -> u16 {
 //| namespace script_helpers
 // [no-equivalent: namespace flattened]
 //| {
-// [no-equivalent: namespace flattened]
+mod script_helpers {
+    use super::*;
 //| [[nodiscard]] std::string build_labels_string(tr_torrent::labels_t const& labels)
 //| {
 fn build_labels_string(labels: &tr_torrent__labels_t) -> Vec<u8> {
@@ -3974,6 +3974,7 @@ if !unsafe { (*session).isClosing() } {
 // SAFETY: session is live and tor is a live torrent, as upstream
 unsafe { (*session).torrent_queue().remove((*tor).id()) };
 //|     }
+}
 //|
 //|     delete tor;
 // SAFETY: tor was allocated by Box and is freed exactly once, here, as upstream
@@ -4843,7 +4844,7 @@ pub fn tr_torrentNew(ctor: Option<&mut tr_ctor>, setme_duplicate_of: Option<&mut
 //|         return nullptr;
         return std::ptr::null_mut();
 //|     }
-        } }
+        }
 //|
 //|     auto* const tor = new tr_torrent{ std::move(metainfo) };
         let mut tor = tr_torrent::new(metainfo);

@@ -366,6 +366,11 @@ pub mod torrent_queue;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod torrent;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod torrents;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -518,9 +523,6 @@ pub mod rpcimpl;
 
 #[path = "stubs/session.rs"]
 pub mod session;
-
-#[path = "stubs/torrent.rs"]
-pub mod torrent;
 
 #[cfg(test)]
 #[macro_use]
