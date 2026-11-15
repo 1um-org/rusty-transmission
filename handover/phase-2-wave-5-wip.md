@@ -151,7 +151,9 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | R5k-1..4 | blocklist+platform+torrent_magnet / lpd+open_files / move+torrent / torrent_metainfo + torrents_test 547-562 + BF5k other hunks | haiku/low | done: bc389ae reject 0/1/4; 2a9f438 sign-off 0/0/1; 195247e sign-off 0/0/4; ad7af93 sign-off 0/0/1 + COORD (all whole files) | R5k-1..4.md |
 | COORD | rulings D-137 | — | done | |
 | RF5k-1 | D-137 (a)-(c) + full CI | haiku/low | done 122964c: CI PASSED 735/0/14; blocklist `c"…"` CStr literal, tags/locators, use placement; COORD: no DEV id lost (73k) | RF5k-1-applied.md |
-| VR5k | verify RF5k-1 vs D-137 + 5k evidence (ci-logs/*-p2w5-5k-final.log) | haiku/low | running | VR5k.md |
+| VR5k | verify RF5k-1 vs D-137 + 5k evidence (ci-logs/*-p2w5-5k-final.log) | haiku/low | done 03e91ce: reject 1 (multi-line c"" literal, Item 9), rest sign-off; 735/0/14, line-check 156, MISSING 0, stubs 0/0; its pass-compare 543 omitted serializer-tests (D-138) (94k) | VR5k.md |
+| COORD | D-138; RF5k-2 8ebb12e (haiku; single-line literals, CI PASSED; COORD checked bytes equal) | — | done | |
+| COORD | LEDGER 10 rows, D-139 (5k closed) | — | done | |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
@@ -164,7 +166,8 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 - **5h CLOSED** (D-128): CI PASSED, 637/0/9, pass-compare 460/461/0/1 (D-110 miss), unsafe 3645/3638/0, stubs 0/0. BF5h fixed tr_session drop order (TearDown hang).
 - **5i CLOSED** (D-131): CI PASSED, 667/0/11, pass-compare 490/491/0/1 (D-110 miss), unsafe 3725/3718/0, stubs 0/0. RULEBOOK 1.5 candidates listed in D-131.
 - **5j CLOSED** (D-135): CI PASSED, 689/0/11, pass-compare 512/513/0/1 (D-110 miss), unsafe 3849/3842/0, stubs 0/0.
-- **5k IN PROGRESS** (D-136): TT5k, BF5k, R5k, RF5k-1 done; VR5k running. 5l prep: brief docs/phase2/w5-notes/T5l-common.md (D-139 to write: daemon.h + daemon-posix whole first (T5l-1), then daemon.cc .01 1-416, .02 417-841, .03 842-1144 in parallel; WITH_SYSTEMD=OFF per docker/reference/Dockerfile:20).
+- **5k CLOSED** (D-139): CI PASSED, 735/0/14, pass-compare 558/558/0/0 (D-110 resolved), unsafe MISSING 0, stubs 0/0.
+- **5l (daemon)**: 5l prep: brief docs/phase2/w5-notes/T5l-common.md (D-140: daemon.h + daemon-posix whole first (T5l-1), then daemon.cc .01 1-416, .02 417-841, .03 842-1144 in parallel; WITH_SYSTEMD=OFF per docker/reference/Dockerfile:20).
 - **Next (was): 5k** the 8 small SessionTest files (see docs/phase2/w5-plan.md: blocklist, lpd, makemeta?, move, open-files, platform, torrent-magnet, torrent-metainfo, torrents etc.; take the exact list from LEDGER rows with tests_pass `no` under tests/libtransmission/) + torrents-test part .02 (311-319; part .01 is crates/libtransmission/parts/torrents_test.cc.01.rs.part, reassemble into torrents_test.rs and resolve D-110 `TorrentsPieceSpanTest.exposesFilePieceSpan`). Then 5l daemon, 5m create/edit/show + run_transmission_show, 5n remote (split remote 3650 per docs/phase2/w5-splits.md or a new split).
 - Old 5g note: rpc-server (h 1 + cc 3 parts per docs/phase2/w5-splits.md; deletes stubs/rpc_server.rs and the `#[path]` stub entries in lib.rs → 0 stubs; test_fixtures SessionTest path goes live, D-105). Adapt docs/phase2/w5-notes/T5f-common.md (add §1.2 rules 1-3 explicitly: no block-form functions, D-122 lesson), docs/phase2/w5-build/BF5f-brief.md, docs/phase2/w5-reviews/R5f-common.md. No test file in 5g (file-test is 5h).
 - Old 5f note: rpcimpl (h 1 + cc 7 parts per docs/phase2/w5-splits.md; rpcimpl.cc.06 is one 594-line function: one task, sonnet/low unless a legal cut exists, D-105) + api-compat-test (deletes stubs/rpcimpl.rs; D-112 C2 verify-callback check). Adapt docs/phase2/w5-notes/T5d-common.md, docs/phase2/w5-build/BF5d-brief.md, docs/phase2/w5-reviews/R5d-common.md / R5e-common.md.
