@@ -70,7 +70,8 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | (rs map) | session.rs at c8ac8dd: h 1→10, h 391→914, h 761→2329, h 1203→3119, cc 1→3703, cc 391→4431, cc 784→5151, cc 1226→5952, cc 1642→6755, cc 2044→7498, end 8120 | | | |
 | R5d-1..6 | review rs 1-1400 / 1401-2600 / 2601-3702 + rpc_server stub + BF hunks other files / 3703-5150 / 5151-6754 / 6755-8120 | haiku/low | done: R5d-1 4140d6f reject 0/2/4; R5d-2 0be9f55 reject 0/2/2; R5d-3 adf4c2d reject 0/3/2; R5d-4 0dcef19 reject 3/4/1; R5d-5 c05dbec reject 1/4/1; R5d-6 3cb2336 reject 1/4/1 (all full ranges); BF5d devcheck claim false (42 mismatches) | R5d-1..6.md |
 | COORD | rulings D-115 | — | done a769f51 | |
-| RF5d-1 | D-115 (b)-(h) | haiku/low | running | RF5d-1-applied.md |
+| RF5d-1 | D-115 (b)-(h) | haiku/low | done dafb554: (b)-(h) applied, DEV 550-552, UB-session-550/551; 571/0/9 (191k) | RF5d-1-applied.md |
+| RF5d-2 | D-115 (a) aliasing + (i) locators + full CI | sonnet/low | running | RF5d-2-applied.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
