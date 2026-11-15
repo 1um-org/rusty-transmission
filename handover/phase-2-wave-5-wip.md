@@ -47,7 +47,7 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | T5c-5..7 + TT5c | torrent.cc.01-03 (DEV 200-349); TT5c torrent_queue_test.rs + parts/torrents_test.cc.01 (1-310) | haiku/low | done: 952d51d (DEV 200-202; name_c_ field), 9a34d66 (DEV 250-252; 228k), 4c4b732 (DEV 300-301; 283k; stub run_in_session_thread arity, file_count type); TT5c 246ff9e (3+4 TEST_F, 3 test DEVs) | |
 | T5c-8..11 | torrent.cc.04-07 (DEV 350-549) | haiku/low (cc.06 sonnet/low after haiku stopped without output) | done: 9280e46 (8 c_str gaps, DEV 350-357, D-097(i) at 353), 4c6338c (DEV 400-405,407), 880d75b (sonnet; DEV 450-451), 4023011 (1 gap, DEV 500-503) | |
 | COORD | reassemble src/torrent.rs (line-check OK, 2 sections 4171 lines; 7776 rs lines; added missing trailing blank line 2454 to part cc.06), parts deleted | — | done 00ab6b0 | |
-| BF5c | build-fix per docs/phase2/w5-build/BF5c-brief.md (register, delete stubs/torrent.rs, carries, A6 check, CI) | haiku/low | running | BF5c.md |
+| BF5c | build-fix per docs/phase2/w5-build/BF5c-brief.md (register, delete stubs/torrent.rs, carries, A6 check, CI) | haiku/low → sonnet/low | haiku stopped at 50k on parse errors (parts h.03, cc.02, cc.03 per rustfmt), no commit; sonnet re-dispatch running | BF5c.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
