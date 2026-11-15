@@ -78,7 +78,8 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | TT5e-1..3 | parts settings_test.cc.01 (1-325), .02 (326-611), announcer_udp_test.cc.01 (1-399) | haiku/low | done: db83c23 (19 TEST_F, 44 asserts, 3 test devs), b9a745e (12 TEST_F, 45), bff8943 (fixture + 1 TEST_F, 50; 169k) | TT5e-1..3.md |
 | TT5e-4/5 | announcer_udp_test.cc.02 (400-842), .03 (843-1253) | haiku/low | done: 6510b5b (8 TEST_F, 16; Rc<RefCell> capture dev), 51dd8c2 (4 TEST_F, 10) | TT5e-4/5.md |
 | COORD | reassemble tests/settings_test.rs (611) and tests/announcer_udp_test.rs (1253), line-check OK, `//|` counts per part checked, parts deleted | — | done 52fd152 + this | |
-| BF5e | build-fix per docs/phase2/w5-build/BF5e-brief.md | haiku/low | running | BF5e.md |
+| BF5e | build-fix per docs/phase2/w5-build/BF5e-brief.md | haiku/low → sonnet/low | haiku stopped at 51k (45 compile errors, uncommitted mod.rs); sonnet done 729705c: CI PASSED, 615/0/9, pass-compare 438/439 (D-110 miss), MISSING 0, stubs 2; all fixes test-side D-093(a), no DEV; devcheck COORD-checked 0 new (71k) | BF5e.md |
+| R5e-1/2 | review settings_test.rs whole / announcer_udp_test.rs whole + BF5e hunks | haiku/low | running | R5e-1/2.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
