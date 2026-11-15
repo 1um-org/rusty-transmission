@@ -809,6 +809,7 @@ impl tau_tracker {
 //|                 fmt::format("Got a new {} connection ID from tracker: {}", tr_ip_protocol_to_sv(ip_protocol), conn_id));
             // SAFETY: this is the live tracker; the authority it names outlives it
             let log_name = unsafe { (*this).log_name() };
+            // [deviation: announcer_udp.200]
             logdbg!(log_name, bformat!("Got a new {} connection ID from tracker: {}", shim::B(tr_ip_protocol_to_sv(ip_protocol)), conn_id_value));
 //|         }
 //|         else if (action == TAU_ACTION_ERROR)
@@ -821,6 +822,7 @@ impl tau_tracker {
             let errmsg: Vec<u8> = if !buf.empty() {
                 buf.to_string()
             } else {
+                // [deviation: announcer_udp.201]
                 shim::fmt_runtime(__!(b"{ip_protocol} connection failed"), &[("ip_protocol", &shim::B(tr_ip_protocol_to_sv(ip_protocol)) as &dyn std::fmt::Display)])
             };
 //|             fail_all(true, false, errmsg);
@@ -931,6 +933,7 @@ impl tau_tracker {
 //|                     conn_at));
             // SAFETY: this is the live tracker; the shared references end with each read
             let (log_name, is_connected, expiration_time, connecting_at) = unsafe { ((*this).log_name(), (*this).is_connected(ipp_enum, now), (*this).connection_expiration_time[ipp as usize], (*this).connecting_at[ipp as usize]) };
+            // [deviation: announcer_udp.202]
             logtrace!(log_name, bformat!("{} connected {} ({} {}) -- connecting_at {}", shim::B(tr_ip_protocol_to_sv(ipp_enum)), is_connected, expiration_time, now, connecting_at));
 //|
 //|             // also need a valid connection ID...
@@ -957,6 +960,7 @@ impl tau_tracker {
 //|                     fmt::format("Trying to connect {}. Transaction ID is {}", tr_ip_protocol_to_sv(ipp_enum), conn_transc_id));
                 // SAFETY: this is the live tracker; the authority it names outlives it
                 let log_name = unsafe { (*this).log_name() };
+                // [deviation: announcer_udp.203]
                 logtrace!(log_name, bformat!("Trying to connect {}. Transaction ID is {}", shim::B(tr_ip_protocol_to_sv(ipp_enum)), conn_transc_id));
 //|
 //|                 auto buf = PayloadBuffer{};
@@ -1128,6 +1132,7 @@ impl tau_tracker {
 //|                 logtrace(log_name(), fmt::format("timeout {} req {}", name, fmt::ptr(&req)));
                 // SAFETY: this is the live tracker; the authority it names outlives it
                 let log_name = unsafe { (*this).log_name() };
+                // [deviation: announcer_udp.204]
                 logtrace!(log_name, bformat!("timeout {} req {:p}", shim::B(name), req));
 //|                 req.fail(false, true, "");
                 // SAFETY: req points at a live element of the list; the callback it runs can re-enter the tracker
@@ -1210,6 +1215,7 @@ impl tau_tracker {
 //|             logdbg(log_name(), fmt::format("sent req {}", fmt::ptr(&req)));
             // SAFETY: this is the live tracker; the authority it names outlives it
             let log_name = unsafe { (*this).log_name() };
+            // [deviation: announcer_udp.205]
             logdbg!(log_name, bformat!("sent req {:p}", req));
 //|             req.sent_at = now;
             // SAFETY: req points at a live element of the list
@@ -1250,6 +1256,7 @@ impl tau_tracker {
 //|                 auto const conn_id = connection_id[ipp];
                 let conn_id = self.connection_id[ipp as usize];
 //|                 logdbg(log_name(), fmt::format("sending request w/connection id {}", conn_id));
+                // [deviation: announcer_udp.206]
                 logdbg!(self.log_name(), bformat!("sending request w/connection id {}", conn_id));
 //|
 //|                 auto buf = PayloadBuffer{};
@@ -1416,9 +1423,9 @@ impl tr_announcer_udp_impl {
 //|         auto const data = std::make_shared<tau_announce_data>(std::move(on_response));
         let data = shim::make_shared(tau_announce_data::new(on_response));
 //|         for (ipp_t ipp = 0; ipp < NUM_TR_AF_INET_TYPES; ++ipp)
+//|         {
         let mut ipp: ipp_t = 0;
         while ipp < NUM_TR_AF_INET_TYPES.0 {
-//|         {
 //|             tracker->announces.emplace_back(static_cast<tr_address_type>(ipp), mediator_.announce_ip(), request, data);
             // SAFETY: the mediator outlives the announcer (upstream holds it by reference)
             let announce_ip = unsafe { (*(*this).mediator_).announce_ip() };
@@ -1542,6 +1549,7 @@ impl tr_announcer_udp_impl {
 //|                 logtrace(tracker.log_name(), fmt::format("{} is my connection request!", transaction_id));
                 // SAFETY: tracker points at a live node of trackers_; the authority it names outlives it
                 let log_name = unsafe { (*tracker).log_name() };
+                // [deviation: announcer_udp.207]
                 logtrace!(log_name, bformat!("{} is my connection request!", transaction_id));
 //|                 tracker.on_connection_response(ip_protocol, action_id, buf);
                 // SAFETY: tracker points at a live node of trackers_; on_connection_response takes the raw receiver because its callbacks can re-enter the announcer
@@ -1567,6 +1575,7 @@ impl tr_announcer_udp_impl {
 //|                     logtrace(tracker.log_name(), fmt::format("{} is an announce request!", transaction_id));
                     // SAFETY: tracker points at a live node of trackers_; the authority it names outlives it
                     let log_name = unsafe { (*tracker).log_name() };
+                    // [deviation: announcer_udp.208]
                     logtrace!(log_name, bformat!("{} is an announce request!", transaction_id));
 //|                     it->on_response(ip_protocol, action_id, buf);
                     // SAFETY: pos is a valid index, found above; only the element pointer is kept, no reference into the list is live across the callback
@@ -1604,6 +1613,7 @@ impl tr_announcer_udp_impl {
 //|                     logtrace(tracker.log_name(), fmt::format("{} is a scrape request!", transaction_id));
                     // SAFETY: tracker points at a live node of trackers_; the authority it names outlives it
                     let log_name = unsafe { (*tracker).log_name() };
+                    // [deviation: announcer_udp.209]
                     logtrace!(log_name, bformat!("{} is a scrape request!", transaction_id));
 //|                     it->on_response(action_id, buf);
                     // SAFETY: pos is a valid index, found above; only the element pointer is kept, no reference into the list is live across the callback
@@ -1691,7 +1701,6 @@ impl tr_announcer_udp_impl {
 //|             tr_port::from_host(parsed->port));
         // SAFETY: the mediator outlives the announcer (upstream holds it by reference)
         let mediator = unsafe { &mut *self.mediator_ };
-        // SAFETY: the parsed fields point into the interned announce URL, which outlives the tracker
         self.trackers_.push_back(tau_tracker::new(
             mediator,
             // SAFETY: authority points into the parsed announce URL, which the tracker keeps alive, as upstream requires
@@ -1825,6 +1834,7 @@ pub fn tr_announcer_udp__Mediator__dns_lookup(ip_protocol: tr_address_type, name
     let mut szservice = [0u8; 16];
 //|     *fmt::format_to(std::data(szservice), "{:d}", service) = '\0';
     // the digits go into the zeroed array, so the terminating NUL is already in place
+    // [deviation: announcer_udp.210]
     let service_digits = bformat!("{}", service);
     szservice[..service_digits.len()].copy_from_slice(&service_digits);
 //|     if (int const rc = getaddrinfo(szname.c_str(), std::data(szservice), &hints, &info); rc != 0)
@@ -1841,10 +1851,12 @@ pub fn tr_announcer_udp__Mediator__dns_lookup(ip_protocol: tr_address_type, name
 //|                 fmt::arg("ip_protocol", tr_ip_protocol_to_sv(ip_protocol)),
 //|                 fmt::arg("error", gai_strerror(rc)),
 //|                 fmt::arg("error_code", static_cast<int>(rc))));
+        // SAFETY: gai_strerror returns a NUL-terminated static string
+        let gai_error = unsafe { shim::cstr_to_sv(libc::gai_strerror(rc)) };
         logwarn!(
             log_name,
-            // SAFETY: gai_strerror returns a NUL-terminated static string
-            shim::fmt_runtime(__!(b"Couldn't look up '{address}:{port}' in {ip_protocol}: {error} ({error_code})"), &[("address", &shim::B(name) as &dyn std::fmt::Display), ("port", &service as &dyn std::fmt::Display), ("ip_protocol", &shim::B(tr_ip_protocol_to_sv(ip_protocol)) as &dyn std::fmt::Display), ("error", &shim::B(unsafe { shim::cstr_to_sv(libc::gai_strerror(rc)) }) as &dyn std::fmt::Display), ("error_code", &rc as &dyn std::fmt::Display)])
+            // [deviation: announcer_udp.211]
+            shim::fmt_runtime(__!(b"Couldn't look up '{address}:{port}' in {ip_protocol}: {error} ({error_code})"), &[("address", &shim::B(name) as &dyn std::fmt::Display), ("port", &service as &dyn std::fmt::Display), ("ip_protocol", &shim::B(tr_ip_protocol_to_sv(ip_protocol)) as &dyn std::fmt::Display), ("error", &shim::B(gai_error) as &dyn std::fmt::Display), ("error_code", &rc as &dyn std::fmt::Display)])
         );
 //|         return {};
         return None;
@@ -1875,6 +1887,7 @@ pub fn tr_announcer_udp__Mediator__dns_lookup(ip_protocol: tr_address_type, name
 //|                 fmt::arg("address", name),
 //|                 fmt::arg("port", service),
 //|                 fmt::arg("ip_protocol", tr_ip_protocol_to_sv(ip_protocol))));
+        // [deviation: announcer_udp.212]
         logdbg!(log_name, bformat!("Couldn't look up '{}:{}' in {}: got invalid address", shim::B(name), service, shim::B(tr_ip_protocol_to_sv(ip_protocol))));
 //|         return {};
         return None;
@@ -1882,6 +1895,7 @@ pub fn tr_announcer_udp__Mediator__dns_lookup(ip_protocol: tr_address_type, name
     }
 //|
 //|     logdbg(log_name, fmt::format("{} DNS lookup succeeded", tr_ip_protocol_to_sv(ip_protocol)));
+    // [deviation: announcer_udp.213]
     logdbg!(log_name, bformat!("{} DNS lookup succeeded", shim::B(tr_ip_protocol_to_sv(ip_protocol))));
 //|     return socket_address;
     return socket_address;

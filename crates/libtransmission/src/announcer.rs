@@ -1,8 +1,4 @@
 use crate::*;
-use crate::net::*;
-use crate::announcer_udp::*;
-use std::ffi::c_void;
-use std::ptr::null_mut;
 //@ upstream: libtransmission/announcer.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -53,6 +49,10 @@ use crate::transmission::*;
 use crate::interned_string::*;
 //| #include "libtransmission/peer-mgr.h"
 use crate::peer_mgr::*;
+use crate::net::*;
+use crate::announcer_udp::*;
+use std::ffi::c_void;
+use std::ptr::null_mut;
 //|
 //| struct tr_address;
 // [no-equivalent: forward declaration]
@@ -519,22 +519,6 @@ impl Ord for tr_announce_request {
     }
 }
 
-impl PartialEq for tr_interned_string {
-    fn eq(&self, that: &Self) -> bool {
-        self.operator_eq(that)
-    }
-}
-impl Eq for tr_interned_string {}
-impl PartialOrd for tr_interned_string {
-    fn partial_cmp(&self, that: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(that))
-    }
-}
-impl Ord for tr_interned_string {
-    fn cmp(&self, that: &Self) -> std::cmp::Ordering {
-        self.compare(that).cmp(&0)
-    }
-}
 //|
 //| } // namespace
 // [no-equivalent: anonymous namespace; items are private]
@@ -551,14 +535,14 @@ impl Ord for tr_interned_string {
 //|
 //|     constexpr tr_scrape_info(tr_interned_string scrape_url_in, size_t const multiscrape_max_in)
 //|         : multiscrape_max{ multiscrape_max_in }
+//|         , scrape_url{ scrape_url_in }
+//|     {
 impl tr_scrape_info {
     pub fn new(scrape_url_in: tr_interned_string, multiscrape_max_in: usize) -> Self {
         let mut this = Self {
             multiscrape_max: multiscrape_max_in,
-//|         , scrape_url{ scrape_url_in }
             scrape_url: scrape_url_in,
         };
-//|     {
 //|     }
         this
     } }
@@ -579,21 +563,21 @@ pub struct tr_scrape_info {
 // [no-equivalent: access specifier]
 //|     explicit tr_announcer_impl(tr_session* session_in, tr_announcer_udp& announcer_udp)
 //|         : session{ session_in }
+//|         , announcer_udp_{ announcer_udp }
+//|         , upkeep_timer_{ session_in->timerMaker().create() }
+//|     {
 impl tr_announcer_impl {
     pub fn new(session_in: *mut tr_session, announcer_udp: &mut dyn tr_announcer_udp) -> Box<Self> {
         let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
             session: session_in,
-//|         , announcer_udp_{ announcer_udp }
             // SAFETY: the udp announcer is owned by the session that owns this announcer, so it outlives the announcer, as in upstream
             announcer_udp_: unsafe { std::mem::transmute::<*mut (dyn tr_announcer_udp + '_), *mut (dyn tr_announcer_udp + 'static)>(announcer_udp as *mut (dyn tr_announcer_udp + '_)) },
             scrape_info_: std::collections::BTreeMap::new(),
-//|         , upkeep_timer_{ session_in->timerMaker().create() }
             // SAFETY: session_in is a live session while the announcer is created, as in upstream
             upkeep_timer_: unsafe { (*session_in).timerMaker().create() },
             stops_: std::collections::BTreeSet::new(),
             is_shutting_down_: false,
         }));
-//|     {
 //|         upkeep_timer_->set_callback([this]() { this->upkeep(); });
         // SAFETY: this_ptr stays valid until the Box::from_raw at the end of the constructor, and the timer is owned by the announcer, so it cannot fire after the announcer is gone
         unsafe {
@@ -803,7 +787,7 @@ impl tr_announcer_impl {
 //|
 //|     static auto constexpr UpkeepInterval = 500ms;
 impl tr_announcer_impl {
-    pub const UpkeepInterval: milliseconds = milliseconds(500);
+    const UpkeepInterval: milliseconds = milliseconds(500);
 }
 //|
 //|     tr_announcer_udp& announcer_udp_;
@@ -875,24 +859,24 @@ impl dyn tr_announcer {
 //| {
 //|     explicit tr_tracker(tr_announcer_impl* announcer, tr_announce_list::tracker_info const& info)
 //|         : announce_url{ info.announce }
+//|         , announce_parsed{ info.announce_parsed }
+//|         , scrape_info{ std::empty(info.scrape) ? nullptr : announcer->scrape_info(info.scrape) }
+//|         , id{ info.id }
+//|     {
 impl tr_tracker {
     pub fn new(announcer: &mut tr_announcer_impl, info: &tr_announce_list__tracker_info) -> Self {
         let mut this = Self {
             announce_url: info.announce,
-//|         , announce_parsed{ info.announce_parsed }
             announce_parsed: info.announce_parsed,
-//|         , scrape_info{ std::empty(info.scrape) ? nullptr : announcer->scrape_info(info.scrape) }
             scrape_info: if info.scrape.empty() { std::ptr::null_mut() } else { announcer.scrape_info(info.scrape) },
             tracker_id: Vec::new(),
             consecutive_failures: 0,
-//|         , id{ info.id }
             id: info.id,
             seeder_count_: None,
             leecher_count_: None,
             download_count_: None,
             downloader_count_: None,
         };
-//|     {
 //|     }
         this
     } }
@@ -1980,6 +1964,8 @@ tier_update_announce_priority(tier);
 pub fn tier_announce_event_push(tier: &mut tr_tier, e: tr_announce_event, announce_at: i64) {
 //|     TR_ASSERT(tier != nullptr);
 // tier is a reference here, so the null check always holds
+// [deviation: announcer.650]
+// [gap: TR_ASSERT on a reference-typed parameter]
 TR_ASSERT!(true);
 //|
 //|     tr_logAddTrace_tier_announce_queue(tier);
@@ -2792,28 +2778,34 @@ return;
 //|     // error. So if N parallel multiscrapes all have the same `max`
 //|     // and error out, lower the value once for that batch, not N times.
 //|     auto& multiscrape_max = scrape_info->multiscrape_max;
-// SAFETY: scrape_info is non-null, checked above
-let multiscrape_max: &mut usize = unsafe { &mut (*scrape_info).multiscrape_max };
+// [no-equivalent: local reference alias; each use is the place expression (*scrape_info).multiscrape_max]
 //|     if (multiscrape_max < response.row_count)
 //|     {
-if *multiscrape_max < response.row_count {
+// SAFETY: scrape_info is non-null, checked above
+if unsafe { (*scrape_info).multiscrape_max } < response.row_count {
 //|         return;
 return;
 //|     }
 }
 //|
 //|     auto const n = multiscrape_max > TrMultiscrapeStep ? multiscrape_max - TrMultiscrapeStep : 1U;
-let n: usize = if *multiscrape_max > TrMultiscrapeStep as usize { (*multiscrape_max).wrapping_sub(TrMultiscrapeStep as usize) } else { 1 };
+// SAFETY: scrape_info is non-null, checked above
+let n: usize = if unsafe { (*scrape_info).multiscrape_max } > TrMultiscrapeStep as usize {
+    // SAFETY: scrape_info is non-null, checked above
+    unsafe { (*scrape_info).multiscrape_max }.wrapping_sub(TrMultiscrapeStep as usize)
+} else { 1 };
 //|     if (multiscrape_max != n)
 //|     {
-if *multiscrape_max != n {
+// SAFETY: scrape_info is non-null, checked above
+if unsafe { (*scrape_info).multiscrape_max } != n {
 //|         // don't log the full URL, since that might have a personal announce id
 //|         tr_logAddDebug(fmt::format("Reducing multiscrape max to {:d}", n), tr_urlTrackerLogName(url));
 // [deviation: announcer.201]
 tr_logAddDebug!(bformat!("Reducing multiscrape max to {}", n), &tr_urlTrackerLogName(url.sv()));
 //|
 //|         multiscrape_max = n;
-*multiscrape_max = n;
+// SAFETY: scrape_info is non-null, checked above
+unsafe { (*scrape_info).multiscrape_max = n; }
 //|     }
 }
 //| }
@@ -3436,12 +3428,12 @@ let mut view = tr_tracker_view::new();
 //|          announce.host,
 //|          announce.port)
 //|          .out = '\0';
-// SAFETY: view.host_and_port has room for the NUL, and host is live, as upstream requires
 // [deviation: announcer.250]
+// SAFETY: view.host_and_port has room for the NUL, and host is live, as upstream requires
 unsafe { *format_to_n(view.host_and_port.as_mut_ptr(), view.host_and_port.len().wrapping_sub(1), format_args!("{}:{}", B(host), announce.port)).out = 0; }
 //|     *fmt::format_to_n(std::data(view.sitename), std::size(view.sitename) - 1U, "{:s}", announce.sitename).out = '\0';
-// SAFETY: view.sitename has room for the NUL, and sitename is live, as upstream requires
 // [deviation: announcer.251]
+// SAFETY: view.sitename has room for the NUL, and sitename is live, as upstream requires
 unsafe { *format_to_n(view.sitename.as_mut_ptr(), view.sitename.len().wrapping_sub(1), format_args!("{}", B(sitename))).out = 0; }
 //|     view.announce = tracker.announce_url.c_str();
 view.announce = tracker.announce_url.c_str();
@@ -3495,8 +3487,8 @@ view.lastScrapeTimedOut = tier.lastScrapeTimedOut;
 //|             auto& buf = view.lastScrapeResult;
 let buf = &mut view.lastScrapeResult;
 //|             *fmt::format_to_n(buf, sizeof(buf) - 1, "{:s}", tier.last_scrape_str).out = '\0';
-// SAFETY: buf has room for the NUL, and tier is live, as upstream requires
 // [deviation: announcer.252]
+// SAFETY: buf has room for the NUL, and tier is live, as upstream requires
 unsafe { *format_to_n(buf.as_mut_ptr(), buf.len().wrapping_sub(1), format_args!("{}", B(tier.last_scrape_str.as_slice()))).out = 0; }
 //|         }
 }
@@ -3551,8 +3543,8 @@ view.lastAnnouncePeerCount = tier.lastAnnouncePeerCount as i32;
 //|             auto& buf = view.lastAnnounceResult;
 let buf = &mut view.lastAnnounceResult;
 //|             *fmt::format_to_n(buf, sizeof(buf) - 1, "{:s}", tier.last_announce_str).out = '\0';
-// SAFETY: buf has room for the NUL, and tier is live, as upstream requires
 // [deviation: announcer.253]
+// SAFETY: buf has room for the NUL, and tier is live, as upstream requires
 unsafe { *format_to_n(buf.as_mut_ptr(), buf.len().wrapping_sub(1), format_args!("{}", B(tier.last_announce_str.as_slice()))).out = 0; }
 //|         }
 }
@@ -3704,6 +3696,7 @@ for new_tier in unsafe { (*newer).tiers.iter_mut() } {
 //|             for (auto& new_tracker : new_tier.trackers)
 //|             {
 // the reference new_tracker is the place new_tier.trackers[ti] at each use; the range is evaluated once, as the range-for does
+// [deviation: announcer.651]
 for ti in 0..new_tier.trackers.len() {
 //|                 tr_tier const* old_tier = nullptr;
 let mut old_tier: *const tr_tier = std::ptr::null();

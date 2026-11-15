@@ -567,7 +567,7 @@ CORRECTION UB-magnet_metainfo-002 | the consumer is torrents.cc:50, which return
 
 ## UB-web-001
 - upstream: libtransmission/web.cc:583, 670
-- rust: crates/libtransmission/parts/web.cc.01.rs.part   (anchor: `// [upstream-bug: UB-web-001]`)
+- rust: crates/libtransmission/src/web.rs | 1530   (anchor: `// [upstream-bug: UB-web-001]`)
 - kind: abi
 - what: curl_easy_setopt (variadic, reads long) is given an int (CURL_IPRESOLVE_* from ipProtocol(), CURL_HTTP_VERSION_1_1).
 - why-bug: variadic argument type mismatch is undefined behaviour.
@@ -576,7 +576,7 @@ CORRECTION UB-magnet_metainfo-002 | the consumer is torrents.cc:50, which return
 
 ## UB-web-002
 - upstream: libtransmission/web.cc:259-262, 736
-- rust: crates/libtransmission/parts/web.cc.01.rs.part   (anchor: none)
+- rust: crates/libtransmission/src/web.rs | 886   (anchor: none)
 - kind: race
 - what: is_idle() and the running_tasks_ test at curlThreadFunc read the task lists without tasks_mutex_ while other threads modify them.
 - why-bug: unsynchronised concurrent access is a data race.
@@ -654,7 +654,7 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 
 ## UB-handshake-101
 - upstream: libtransmission/handshake.cc:80
-- rust: crates/libtransmission/parts/handshake.cc.01.rs.part (anchor: `// [upstream-bug: UB-handshake-101]`, above `self.pad_b_len_ = ...` in read_yb)
+- rust: crates/libtransmission/src/handshake.rs | 839 (anchor: `// [upstream-bug: UB-handshake-101]`, above `self.pad_b_len_ = ...` in read_yb)
 - kind: logic
 - what: `pad_b_len_` (`uint16_t`) is assigned the read-buffer size (`size_t`), so a buffer of more than 65535 bytes is truncated before the `PadbMaxlen` early-exit check.
 - why-bug: the truncated count can pass the check, and the handshake then discards only the wrapped count instead of rejecting the peer.
@@ -663,7 +663,7 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 
 ## UB-handshake-102
 - upstream: libtransmission/handshake.cc:386
-- rust: crates/libtransmission/parts/handshake.cc.01.rs.part (anchor: `// [upstream-bug: UB-handshake-102]`, above `self.pad_a_len_ = ...` in read_ya)
+- rust: crates/libtransmission/src/handshake.rs | 1380 (anchor: `// [upstream-bug: UB-handshake-102]`, above `self.pad_a_len_ = ...` in read_ya)
 - kind: logic
 - what: `pad_a_len_` (`uint16_t`) is assigned the read-buffer size (`size_t`), so a buffer of more than 65535 bytes is truncated before the `PadaMaxlen` early-exit check.
 - why-bug: same as UB-handshake-101: the wrapped count can pass the check and the rest of the buffer is treated as PadA.
@@ -672,7 +672,7 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 
 ## UB-peer_mgr_wishlist-001
 - upstream: libtransmission/peer-mgr-wishlist.cc:199 (and :202)
-- rust: crates/libtransmission/parts/peer_mgr_wishlist.cc.01.rs.part (anchor: `// [upstream-bug: UB-peer_mgr_wishlist-001]`, above `it_b_end = ...` in `requested_block_span`)
+- rust: crates/libtransmission/src/peer_mgr_wishlist.rs | 517 (anchor: `// [upstream-bug: UB-peer_mgr_wishlist-001]`, above `it_b_end = ...` in `requested_block_span`)
 - kind: ub-memory
 - what: `*std::prev(it_b_end)` and `*it_b_begin` dereference the last and first elements of `unrequested`, which is empty when every block of the candidate was already requested.
 - why-bug: dereferencing an end iterator of an empty set is undefined behaviour; the loop in `requested_block_span` can reach an empty candidate on its second and later iterations.
@@ -681,7 +681,7 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 
 ## UB-announcer-200
 - upstream: libtransmission/announcer.cc:1262
-- rust: crates/libtransmission/parts/announcer.cc.04.rs.part (anchor: `// [upstream-bug: UB-announcer-200]`, above `tr_logAddDebugTier!` in `on_scrape_error`)
+- rust: crates/libtransmission/src/announcer.rs | 2730 (anchor: `// [upstream-bug: UB-announcer-200]`, above `tr_logAddDebugTier!` in `on_scrape_error`)
 - kind: logic
 - what: `on_scrape_error` formats `errmsg` in its debug log before the `errmsg != nullptr` check at line 1272 applies to the same pointer, so a null `errmsg` reaches the formatter.
 - why-bug: the null check shows the parameter may be null, but the log uses it first; no caller passes null today (both callers pass a literal or a non-empty `errmsg`), so the defect is latent.

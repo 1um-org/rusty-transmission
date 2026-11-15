@@ -345,6 +345,22 @@ pub struct tr_interned_string {
     quark_: tr_quark,
     sv_: &'static [u8],
 }
+impl PartialEq for tr_interned_string {
+    fn eq(&self, that: &Self) -> bool {
+        self.operator_eq(that)
+    }
+}
+impl Eq for tr_interned_string {}
+impl PartialOrd for tr_interned_string {
+    fn partial_cmp(&self, that: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(that))
+    }
+}
+impl Ord for tr_interned_string {
+    fn cmp(&self, that: &Self) -> std::cmp::Ordering {
+        self.compare(that).cmp(&0)
+    }
+}
 //|
 //| template<>
 //| struct fmt::formatter<tr_interned_string> : formatter<std::string_view>
