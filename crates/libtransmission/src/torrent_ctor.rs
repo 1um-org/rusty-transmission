@@ -87,6 +87,8 @@ impl tr_ctor {
     pub fn set_metainfo(&mut self, contents: &[u8], error: Option<&mut tr_error>) -> bool {
 //|         torrent_filename_.clear();
         self.torrent_filename_.clear();
+        // [deviation: torrent_ctor.100]
+        self.torrent_filename_c_ = c_str(&self.torrent_filename_);
 //|         contents_.assign(std::begin(contents), std::end(contents));
         self.contents_ = contents.to_vec();
 //|         return metainfo_.parse_benc(contents, error);
@@ -101,6 +103,8 @@ impl tr_ctor {
     pub fn set_metainfo_from_magnet_link(&mut self, magnet_link: &[u8], error: Option<&mut tr_error>) -> bool {
 //|         torrent_filename_.clear();
         self.torrent_filename_.clear();
+        // [deviation: torrent_ctor.100]
+        self.torrent_filename_c_ = c_str(&self.torrent_filename_);
 //|         metainfo_ = {};
         self.metainfo_ = tr_torrent_metainfo::new();
 //|         return metainfo_.parseMagnet(magnet_link, error);
@@ -243,6 +247,8 @@ impl tr_ctor {
     pub fn set_download_dir(&mut self, mode: tr_ctorMode, dir: &[u8]) {
 //|         optional_args_[mode].download_dir_.assign(dir);
         self.optional_args_[mode.0 as usize].download_dir_ = dir.to_vec();
+        // [deviation: torrent_ctor.101]
+        self.optional_args_[mode.0 as usize].download_dir_c_ = c_str(dir);
 //|     }
     }
 }
@@ -448,6 +454,8 @@ struct tr_ctor__OptionalArgs {
     sequential_download_from_piece_: Option<tr_piece_index_t>,
     peer_limit_: Option<u16>,
     download_dir_: Vec<u8>,
+    // [deviation: torrent_ctor.101]
+    download_dir_c_: CStrTemp,
 }
 impl tr_ctor__OptionalArgs {
     pub fn new() -> Self {
@@ -457,6 +465,8 @@ impl tr_ctor__OptionalArgs {
             sequential_download_from_piece_: None,
             peer_limit_: None,
             download_dir_: Vec::new(),
+            // [deviation: torrent_ctor.101]
+            download_dir_c_: c_str(b""),
         }
     }
 }
@@ -520,6 +530,8 @@ pub struct tr_ctor {
     contents_: Vec<u8>,
     incomplete_dir_: Vec<u8>,
     torrent_filename_: Vec<u8>,
+    // [deviation: torrent_ctor.100]
+    torrent_filename_c_: CStrTemp,
     session_: *mut tr_session,
     priority_: tr_priority_t,
     should_delete_source_file_: bool,
@@ -562,6 +574,8 @@ impl tr_ctor {
             contents_: Vec::new(),
             incomplete_dir_: Vec::new(),
             torrent_filename_: Vec::new(),
+            // [deviation: torrent_ctor.100]
+            torrent_filename_c_: c_str(b""),
             session_: session,
             priority_: TR_PRI_NORMAL,
             should_delete_source_file_: false,
@@ -613,6 +627,8 @@ return false;
 //|
 //|     torrent_filename_ = filename;
 self.torrent_filename_ = filename.to_vec();
+// [deviation: torrent_ctor.100]
+self.torrent_filename_c_ = c_str(&self.torrent_filename_);
 //|     auto const contents_sv = std::string_view{ std::data(contents_), std::size(contents_) };
 let contents_sv: &[u8] = &self.contents_[..];
 //|     return metainfo_.parse_benc(contents_sv, error);
@@ -709,10 +725,10 @@ pub fn tr_ctorSetMetainfoFromFile(ctor: &mut tr_ctor, filename: *const c_char, e
 //|
 //| bool tr_ctorSetMetainfo(tr_ctor* const ctor, char const* const metainfo, size_t len, tr_error* const error)
 //| {
-pub fn tr_ctorSetMetainfo(ctor: &mut tr_ctor, metainfo: *const u8, len: usize, error: Option<&mut tr_error>) -> bool {
+pub fn tr_ctorSetMetainfo(ctor: &mut tr_ctor, metainfo: *const c_char, len: usize, error: Option<&mut tr_error>) -> bool {
 //|     auto const metainfo_sv = len == 0 || metainfo == nullptr ? ""sv : std::string_view{ metainfo, len };
         // SAFETY: metainfo points at len bytes, as the caller passes them.
-    let metainfo_sv: &[u8] = if len == 0 || metainfo.is_null() { sv!("") } else { unsafe { slice_from_raw_parts(metainfo, len) } };
+    let metainfo_sv: &[u8] = if len == 0 || metainfo.is_null() { sv!("") } else { unsafe { slice_from_raw_parts(metainfo as *const u8, len) } };
 //|     return ctor->set_metainfo(metainfo_sv, error);
     return ctor.set_metainfo(metainfo_sv, error);
 //| }
@@ -734,7 +750,7 @@ pub fn tr_ctorSetMetainfoFromMagnetLink(ctor: &mut tr_ctor, magnet: *const c_cha
 pub fn tr_ctorGetSourceFile(ctor: &tr_ctor) -> *const c_char {
 //|     return ctor->torrent_filename().c_str();
     // [deviation: torrent_ctor.100]
-    return Box::leak(Box::new(c_str(ctor.torrent_filename()))).as_ptr();
+    return ctor.torrent_filename_c_.as_ptr();
 //| }
 }
 //|
@@ -883,7 +899,7 @@ pub fn tr_ctorGetDownloadDir(ctor: &tr_ctor, mode: tr_ctorMode, setme: Option<&m
 if let Some(setme) = setme {
 //|             *setme = val.c_str();
             // [deviation: torrent_ctor.101]
-            *setme = Box::leak(Box::new(c_str(val))).as_ptr();
+            *setme = ctor.optional_args_[mode.0 as usize].download_dir_c_.as_ptr();
 //|         }
 }
 //|

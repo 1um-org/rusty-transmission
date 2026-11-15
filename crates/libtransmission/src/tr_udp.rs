@@ -40,6 +40,8 @@ use crate::log::*;
 use crate::net::*;
 //| #include "libtransmission/session.h"
 use crate::session::*;
+use crate::shim::sys::*;
+use crate::utils_ev::*;
 //| #include "libtransmission/tr-assert.h"
 use crate::tr_assert::*;
 //| #include "libtransmission/tr-utp.h"
@@ -47,8 +49,6 @@ use crate::tr_utp::*;
 //| #include "libtransmission/utils.h"
 use crate::utils::*;
 use crate::crypto_utils::*;
-use crate::shim::sys::evutil_socket_t;
-use crate::utils_ev::*;
 //|
 //| namespace
 // [no-equivalent: anonymous namespace; items are private]
@@ -164,7 +164,7 @@ unsafe extern "C" fn event_callback(s: evutil_socket_t, r#type: c_short, vsessio
 //|     TR_ASSERT(vsession != nullptr);
     TR_ASSERT!(!vsession.is_null());
 //|     TR_ASSERT(type == EV_READ);
-    TR_ASSERT!(r#type == EV_READ as c_short);
+    TR_ASSERT!((r#type as i32 as u32) == EV_READ);
 //|
 //|     auto buf = std::array<unsigned char, 8192>{};
     let mut buf: [u8; 8192] = [0; 8192];
@@ -194,7 +194,7 @@ unsafe extern "C" fn event_callback(s: evutil_socket_t, r#type: c_short, vsessio
     loop {
 //|         auto const n_read = recvfrom(s, reinterpret_cast<char*>(std::data(buf)), std::size(buf) - 1, 0, from_sa, &fromlen);
         // SAFETY: s is the socket libevent reported readable; buf, from and fromlen are live locals and buf.len() - 1 bytes fit in buf.
-        let n_read = unsafe { libc::recvfrom(s, buf.as_mut_ptr() as *mut c_void, buf.len() - 1, 0, from_sa, &mut fromlen) };
+        let n_read = unsafe { libc::recvfrom(s, buf.as_mut_ptr() as *mut c_void, buf.len().wrapping_sub(1), 0, from_sa, &mut fromlen) };
 //|         if (n_read <= 0)
 //|         {
         if n_read <= 0 {
@@ -230,7 +230,7 @@ unsafe extern "C" fn event_callback(s: evutil_socket_t, r#type: c_short, vsessio
 //|                 buf[n_read] = '\0'; // libdht requires zero-terminated messages
                 buf[n_read as usize] = 0;
 //|                 session->dht_->handle_message(std::data(buf), n_read, from_sa, fromlen);
-                // SAFETY: dht_ is set (checked above), and buf holds n_read bytes followed by its NUL terminator.
+                // SAFETY: the outer &mut dyn to dht_ is live across handle_message, which may re-enter this session through a callback (Phase 4 Miri list, D-106(a)); dht_ is set (checked above) and buf holds n_read bytes followed by its NUL terminator.
                 unsafe { (*session).dht_.as_mut().unwrap().handle_message(buf.as_ptr(), n_read as usize, from_sa, fromlen) };
 //|             }
             }
@@ -240,7 +240,7 @@ unsafe extern "C" fn event_callback(s: evutil_socket_t, r#type: c_short, vsessio
         } else if n_read >= 8 && (buf[0] as i32) == 0 && (buf[1] as i32) == 0 && (buf[2] as i32) == 0 && (buf[3] as i32) <= 3 {
 //|             if (!session->announcer_udp_->handle_message(std::data(buf), n_read, from_sa, fromlen))
 //|             {
-            // SAFETY: announcer_udp_ is set for the life of the session, and buf holds n_read bytes.
+            // SAFETY: the outer &mut dyn to announcer_udp_ is live across handle_message, which may re-enter this session through a callback (Phase 4 Miri list, D-106(a)); announcer_udp_ is set for the life of the session, and buf holds n_read bytes.
             if !unsafe { (*session).announcer_udp_.as_mut().unwrap().handle_message(buf.as_ptr(), n_read as usize, from_sa, fromlen) } {
 //|                 tr_logAddTrace(fmt::format("{} Couldn't parse UDP tracker packet.", from_str()));
                 // [deviation: tr_udp.106]
@@ -563,12 +563,9 @@ pub fn sendto(&self, buf: *const c_void, buflen: usize, to: *const libc::sockadd
         } else if addrport.is_some()
             && !addrport.as_ref().unwrap().address().is_ipv4_loopback()
             && !addrport.as_ref().unwrap().address().is_ipv6_loopback()
-            // SAFETY: session_ is the live session that owns this object.
+            // SAFETY: session_ is the live session that owns this object, and to is a valid sockaddr for this call.
             && unsafe {
-                (*self.session_).source_address(tr_af_to_ip_protocol(
-                    // SAFETY: to is a valid sockaddr for this call; its family field is always readable.
-                    unsafe { (*to).sa_family } as i32,
-                ))
+                (*self.session_).source_address(tr_af_to_ip_protocol((*to).sa_family as i32))
             }
             .is_none()
         {

@@ -77,7 +77,7 @@ const NoPeers: &[u8] = sv!("d8:completei3e10:downloadedi2e10:incompletei0e8:inte
 //|     assert(addr.has_value());
     debug_assert!(addr.is_some());
 //|     EXPECT_EQ(*addr, response.external_ip);
-    EXPECT_EQ!(addr, response.external_ip);
+    EXPECT_EQ!(Some(addr.unwrap()), response.external_ip);
 //|     EXPECT_EQ(0U, std::size(response.pex));
     EXPECT_EQ!(0, response.pex.len());
 //|     EXPECT_EQ(0U, std::size(response.pex6));

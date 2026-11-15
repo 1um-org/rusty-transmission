@@ -478,8 +478,8 @@ out = unsafe {
         // SAFETY: out appends to url, which cannot fail
         out = unsafe { shim::copy(&bformat!("&ipv4="), out) };
 //|         tr_urlPercentEncode(out, display_name);
-        // [deviation: announcer_http.113]
         let mut encoded = tr_urlbuf::new();
+        // [deviation: announcer_http.113]
         // SAFETY: the encoder appends to a fresh tr_urlbuf, which cannot fail
         unsafe { tr_urlPercentEncode(shim::back_inserter(&mut encoded), display_name, true) };
         // SAFETY: out appends to url, which cannot fail
@@ -501,8 +501,8 @@ out = unsafe {
         // SAFETY: out appends to url, which cannot fail
         out = unsafe { shim::copy(&bformat!("&ipv6="), out) };
 //|         tr_urlPercentEncode(out, display_name);
-        // [deviation: announcer_http.114]
         let mut encoded = tr_urlbuf::new();
+        // [deviation: announcer_http.114]
         // SAFETY: the encoder appends to a fresh tr_urlbuf, which cannot fail
         unsafe { tr_urlPercentEncode(shim::back_inserter(&mut encoded), display_name, true) };
         // SAFETY: out appends to url, which cannot fail
@@ -1232,8 +1232,8 @@ impl ScrapeHandler {
 //|                      it == std::end(response_.rows))
 //|             {
     else {
-        // SAFETY: response_ is the response this parse fills; it outlives the handler
         // [deviation: announcer_http.500]
+        // SAFETY: response_ is the response this parse fills; it outlives the handler
         let rows = unsafe { &(*self.response_).rows };
         let it: usize = rows.iter().position(|row| &row.info_hash[..] == value).unwrap_or(rows.len());
         if it == rows.len() {
