@@ -90,7 +90,9 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | TT5f-1/2 | api_compat_test .01 / .02+.03 | haiku/low | done: 3250414 (12 consts, `sv!(r#""#)` form; 81k), 19359b8+e1ad17c+b0a1f1e (38 consts, 3 TEST_F; 108k) | TT5f-1/2.md |
 | COORD | reassemble tests/api_compat_test.rs (1364, 0c1bef0) and src/rpcimpl.rs (2 sections 3041 lines; 5321 rs lines; `//@ rpcimpl.cc` marker added before cc.01), `//|` counts per part checked, parts deleted | — | done 6f4e7b2 | |
 | (rs map) | rpcimpl.rs at 6f4e7b2: h 1→3, cc 1→112, cc 451→859, cc 777→1411, cc 1227→2147, cc 1645→2962, cc 2056→3675, cc 2650→4758, end 5321 | | | |
-| BF5f | build-fix per docs/phase2/w5-build/BF5f-brief.md | sonnet/low | running | BF5f.md |
+| BF5f | build-fix per docs/phase2/w5-build/BF5f-brief.md | sonnet/low | done cb5471c: CI PASSED, workspace 618/0/9 (libtransmission binary 569 + 49 other crates), pass-compare 441/442 (D-110 miss), MISSING 0, stubs 1 (rpc_server), DEV rpcimpl.450-451; COORD devcheck rpcimpl/api_compat/session/torrent 173 checked, 2 bad = torrents.001 NOFILE, session_id.005 (withdrawn, expected); DEV locator updates of 5f rows only (123k) | BF5f.md |
+| (rs map) | rpcimpl.rs at cb5471c: h 1→3, cc 1→133, cc 451→876, cc 777→1428, cc 1227→2166, cc 1645→2991, cc 2056→3729, cc 2650→4812, end 5387 | | | |
+| R5f-1..5 | review rpcimpl.rs 1-1427 / 1428-2647 / 2648-3728 / 3729-5387 / api_compat_test.rs whole + BF5f hunks in lib.rs, tests/mod.rs, DEVIATIONS.md | haiku/low | running | R5f-1..5.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
