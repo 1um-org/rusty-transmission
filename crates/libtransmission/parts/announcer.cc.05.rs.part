@@ -1,0 +1,622 @@
+//| namespace upkeep_helpers
+//| {
+mod upkeep_helpers {
+    use super::*;
+//| int compareAnnounceTiers(tr_tier const* a, tr_tier const* b)
+//| {
+pub fn compareAnnounceTiers(a: *const tr_tier, b: *const tr_tier) -> i32 {
+// SAFETY: a and b are live tiers, as upstream requires
+let a_ref: &tr_tier = unsafe { &*a };
+let b_ref: &tr_tier = unsafe { &*b };
+//|     /* prefer higher-priority events */
+//|     if (auto const val = tr_compare_3way(a->announce_event_priority, b->announce_event_priority); val != 0)
+//|     {
+{ let val = tr_compare_3way(&a_ref.announce_event_priority, &b_ref.announce_event_priority); if val != 0 {
+//|         return -val;
+return -val;
+//|     }
+} }
+//|
+//|     /* prefer swarms where we might upload */
+//|     if (auto const val = tr_compare_3way(a->countDownloaders(), b->countDownloaders()); val != 0)
+//|     {
+{ let val = tr_compare_3way(&a_ref.countDownloaders(), &b_ref.countDownloaders()); if val != 0 {
+//|         return -val;
+return -val;
+//|     }
+} }
+//|
+//|     /* prefer swarms where we might download */
+//|     if (auto const val = tr_compare_3way(a->tor->is_done(), b->tor->is_done()); val != 0)
+//|     {
+{
+// SAFETY: tor of a live tier is live, as upstream requires
+let a_done: bool = unsafe { (*a_ref.tor).is_done() };
+// SAFETY: tor of a live tier is live, as upstream requires
+let b_done: bool = unsafe { (*b_ref.tor).is_done() };
+let val = tr_compare_3way(&a_done, &b_done); if val != 0 {
+//|         return val;
+return val;
+//|     }
+} }
+//|
+//|     /* prefer larger stats, to help ensure stats get recorded when stopping on shutdown */
+//|     if (auto const val = tr_compare_3way(
+//|             a->byteCounts[TR_ANN_UP] + a->byteCounts[TR_ANN_DOWN],
+//|             b->byteCounts[TR_ANN_UP] + b->byteCounts[TR_ANN_DOWN]);
+//|         val != 0)
+//|     {
+{
+let a_bytes: u64 = a_ref.byteCounts[TR_ANN_UP as usize].wrapping_add(a_ref.byteCounts[TR_ANN_DOWN as usize]);
+let b_bytes: u64 = b_ref.byteCounts[TR_ANN_UP as usize].wrapping_add(b_ref.byteCounts[TR_ANN_DOWN as usize]);
+let val = tr_compare_3way(&a_bytes, &b_bytes); if val != 0 {
+//|         return -val;
+return -val;
+//|     }
+} }
+//|
+//|     // announcements that have been waiting longer go first
+//|     if (auto const val = tr_compare_3way(a->announceAt, b->announceAt); val != 0)
+//|     {
+{ let val = tr_compare_3way(&a_ref.announceAt, &b_ref.announceAt); if val != 0 {
+//|         return val;
+return val;
+//|     }
+} }
+//|
+//|     // the tiers are effectively equal priority, but add an arbitrary
+//|     // differentiation because ptrArray sorted mode hates equal items.
+//|     return tr_compare_3way(a, b);
+return tr_compare_3way(&a, &b);
+//| }
+}
+//|
+//| void tierAnnounce(tr_announcer_impl* announcer, tr_tier* tier)
+//| {
+pub fn tierAnnounce(announcer: *mut tr_announcer_impl, tier: &mut tr_tier) {
+//|     using namespace announce_helpers;
+// [no-equivalent: using-directive]
+//|
+//|     TR_ASSERT(!tier->isAnnouncing);
+TR_ASSERT!(!tier.isAnnouncing);
+//|     TR_ASSERT(!std::empty(tier->announce_events));
+TR_ASSERT!(!tier.announce_events.is_empty());
+//|     TR_ASSERT(tier->currentTracker() != nullptr);
+TR_ASSERT!(!tier.currentTracker().is_null());
+//|
+//|     auto const now = tr_time();
+let now = tr_time();
+//|
+//|     tr_torrent* tor = tier->tor;
+let tor: *mut tr_torrent = tier.tor;
+//|     auto const event = tier_announce_event_pull(tier);
+let event = announce_helpers::tier_announce_event_pull(tier);
+//|     auto const req = create_announce_request(announcer, tor, tier, event);
+// SAFETY: announcer and tor are live, as upstream requires
+let req = announce_helpers::create_announce_request(unsafe { &*announcer }, unsafe { &mut *tor }, tier, event);
+//|
+//|     tier->isAnnouncing = true;
+tier.isAnnouncing = true;
+//|     tier->lastAnnounceStartTime = now;
+tier.lastAnnounceStartTime = now;
+//|
+//|     auto tier_id = tier->id;
+let tier_id: usize = tier.id;
+//|     auto is_running_on_success = tor->is_running();
+// SAFETY: tor is live, as upstream requires
+let is_running_on_success: bool = unsafe { (*tor).is_running() };
+//|
+//|     announcer->announce(
+//|         req,
+//|         [session = announcer->session, announcer, tier_id, event, is_running_on_success](tr_announce_response const& response)
+//|         {
+//|             if (session->announcer_)
+//|             {
+//|                 announcer->onAnnounceDone(tier_id, event, is_running_on_success, response);
+//|             }
+//|         });
+// SAFETY: announcer is live for this call, as upstream requires; the session is read when the lambda is made, as its init-capture does
+let session: *mut tr_session = unsafe { (*announcer).session };
+// SAFETY: announcer is live while the request is pending, as upstream requires
+unsafe {
+    (*announcer).announce(&req, Box::new(move |response: &tr_announce_response| {
+        // SAFETY: session and announcer are live, as upstream requires
+        if unsafe { (*session).announcer_.is_some() } {
+            // SAFETY: announcer is live, as upstream requires
+            unsafe { (*announcer).onAnnounceDone(tier_id, event, is_running_on_success, response) };
+        }
+    }));
+}
+//| }
+}
+//|
+//| void scrapeAndAnnounceMore(tr_announcer_impl* announcer)
+//| {
+pub fn scrapeAndAnnounceMore(announcer: *mut tr_announcer_impl) {
+//|     auto const now = tr_time();
+let now = tr_time();
+//|
+//|     /* build a list of tiers that need to be announced */
+//|     auto announce_me = std::vector<tr_tier*>{};
+let mut announce_me: Vec<*mut tr_tier> = Vec::new();
+//|     auto scrape_me = std::vector<tr_tier*>{};
+let mut scrape_me: Vec<*mut tr_tier> = Vec::new();
+//|     for (auto* const tor : announcer->session->torrents())
+//|     {
+// SAFETY: announcer and its session are live, as upstream requires
+for &tor in unsafe { (*(*announcer).session).torrents().iter() } {
+//|         for (auto& tier : tor->torrent_announcer->tiers)
+//|         {
+// SAFETY: tor and its torrent_announcer are live, as upstream requires
+for tier in unsafe { (*(*tor).torrent_announcer).tiers.iter_mut() } {
+//|             if (tier.needsToAnnounce(now))
+//|             {
+if tier.needsToAnnounce(now) {
+//|                 announce_me.push_back(&tier);
+announce_me.push(&mut **tier as *mut tr_tier);
+//|             }
+}
+//|
+//|             if (tier.needsToScrape(now))
+//|             {
+if tier.needsToScrape(now) {
+//|                 scrape_me.push_back(&tier);
+scrape_me.push(&mut **tier as *mut tr_tier);
+//|             }
+}
+//|         }
+}
+//|     }
+}
+//|
+//|     /* First, scrape what we can. We handle scrapes first because
+//|      * we can work through that queue much faster than announces
+//|      * (thanks to multiscrape) _and_ the scrape responses will tell
+//|      * us which swarms are interesting and should be announced next. */
+//|     multiscrape(announcer, scrape_me);
+multiscrape(announcer, &scrape_me);
+//|
+//|     /* Second, announce what we can. If there aren't enough slots
+//|      * available, use compareAnnounceTiers to prioritize. */
+//|     if (announce_me.size() > MaxAnnouncesPerUpkeep)
+//|     {
+if announce_me.len() > MaxAnnouncesPerUpkeep as usize {
+//|         // Suppress STL-instantiation noise from MSVC xutility noexcept(bool(...)).
+//|         // NOLINTBEGIN(readability-redundant-casting)
+//|         std::partial_sort(
+//|             std::begin(announce_me),
+//|             std::begin(announce_me) + MaxAnnouncesPerUpkeep,
+//|             std::end(announce_me),
+//|             [](auto const* a, auto const* b) { return compareAnnounceTiers(a, b) < 0; });
+// [gap: stl partial_sort]
+announce_me.sort_unstable_by(|a, b| {
+    if compareAnnounceTiers(*a, *b) < 0 {
+        std::cmp::Ordering::Less
+    } else if compareAnnounceTiers(*b, *a) < 0 {
+        std::cmp::Ordering::Greater
+    } else {
+        std::cmp::Ordering::Equal
+    }
+});
+//|         // NOLINTEND(readability-redundant-casting)
+//|         announce_me.resize(MaxAnnouncesPerUpkeep);
+announce_me.truncate(MaxAnnouncesPerUpkeep as usize);
+//|     }
+}
+//|
+//|     for (auto*& tier : announce_me)
+//|     {
+for tier in announce_me.iter() {
+//|         tr_logAddTraceTier(tier, "Announcing to tracker");
+// SAFETY: each entry is a live tier of a torrent in the session, as upstream requires
+let tier: &mut tr_tier = unsafe { &mut *(*tier) };
+tr_logAddTraceTier!(tier, b"Announcing to tracker".to_vec());
+//|         tierAnnounce(announcer, tier);
+tierAnnounce(announcer, tier);
+//|     }
+}
+//| }
+}
+//| } // namespace upkeep_helpers
+}
+//| } // namespace
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| void tr_announcer_impl::upkeep()
+//| {
+impl tr_announcer_impl {
+pub fn upkeep(&mut self) {
+//|     using namespace upkeep_helpers;
+// [no-equivalent: using-directive]
+//|
+//|     auto const lock = session->unique_lock();
+// SAFETY: session is live while the announcer is, as upstream requires
+let lock = unsafe { tr_session::unique_lock(self.session) };
+//|
+//|     // maybe send out some "stopped" messages for closed torrents
+//|     flushCloseMessages();
+self.flushCloseMessages();
+//|
+//|     // maybe kick off some scrapes / announces whose time has come
+//|     if (!is_shutting_down_)
+//|     {
+if !self.is_shutting_down_ {
+//|         scrapeAndAnnounceMore(this);
+upkeep_helpers::scrapeAndAnnounceMore(self as *mut tr_announcer_impl);
+//|     }
+}
+//|
+//|     announcer_udp_.upkeep();
+// SAFETY: the udp announcer outlives this announcer, as in upstream
+unsafe { (*self.announcer_udp_).upkeep() }
+//| }
+} }
+//|
+//| // ---
+//|
+//| namespace
+//| {
+// [no-equivalent: anonymous namespace; items are private]
+//| namespace tracker_view_helpers
+//| {
+mod tracker_view_helpers {
+    use super::*;
+//| [[nodiscard]] auto trackerView(tr_torrent const& tor, size_t tier_index, tr_tier const& tier, tr_tracker const& tracker)
+//| {
+pub fn trackerView(tor: &tr_torrent, tier_index: usize, tier: &tr_tier, tracker: &tr_tracker) -> tr_tracker_view {
+//|     auto const& announce = tracker.announce_parsed;
+let announce = &tracker.announce_parsed;
+// SAFETY: host and sitename point into the tracker's interned announce URL, which lives as long as the tracker, as upstream requires
+let host: &[u8] = unsafe { &*announce.host };
+let sitename: &[u8] = unsafe { &*announce.sitename };
+//|     auto const now = tr_time();
+let now = tr_time();
+//|     auto view = tr_tracker_view{};
+let mut view = tr_tracker_view::new();
+//|
+//|     *fmt::format_to_n(
+//|          std::data(view.host_and_port),
+//|          std::size(view.host_and_port) - 1U,
+//|          "{:s}:{:d}",
+//|          announce.host,
+//|          announce.port)
+//|          .out = '\0';
+// [deviation: announcer.250]
+unsafe { *format_to_n(view.host_and_port.as_mut_ptr(), view.host_and_port.len().wrapping_sub(1), format_args!("{}:{}", B(host), announce.port)).out = 0; }
+//|     *fmt::format_to_n(std::data(view.sitename), std::size(view.sitename) - 1U, "{:s}", announce.sitename).out = '\0';
+// [deviation: announcer.251]
+unsafe { *format_to_n(view.sitename.as_mut_ptr(), view.sitename.len().wrapping_sub(1), format_args!("{}", B(sitename))).out = 0; }
+//|     view.announce = tracker.announce_url.c_str();
+view.announce = tracker.announce_url.c_str();
+//|     view.scrape = tracker.scrape_info == nullptr ? "" : tracker.scrape_info->scrape_url.c_str();
+// SAFETY: scrape_info, when non-null, points to a live tr_scrape_info owned by the tracker's torrent, as upstream requires
+view.scrape = if tracker.scrape_info.is_null() { c"".as_ptr() } else { unsafe { (*tracker.scrape_info).scrape_url.c_str() } };
+//|     view.id = tracker.id;
+view.id = tracker.id;
+//|     view.tier = tier_index;
+view.tier = tier_index;
+//|     view.isBackup = &tracker != tier.currentTracker();
+view.isBackup = (tracker as *const tr_tracker) != tier.currentTracker__2();
+//|     view.lastScrapeStartTime = tier.lastScrapeStartTime;
+view.lastScrapeStartTime = tier.lastScrapeStartTime;
+//|     view.seederCount = tracker.seeder_count().value_or(-1);
+view.seederCount = tracker.seeder_count().unwrap_or(-1) as i32;
+//|     view.leecherCount = tracker.leecher_count().value_or(-1);
+view.leecherCount = tracker.leecher_count().unwrap_or(-1) as i32;
+//|     view.downloadCount = tracker.download_count().value_or(-1);
+view.downloadCount = tracker.download_count().unwrap_or(-1) as i32;
+//|     view.downloader_count = tracker.downloader_count().value_or(-1);
+view.downloader_count = tracker.downloader_count().unwrap_or(-1) as i32;
+//|
+//|     if (view.isBackup)
+//|     {
+if view.isBackup {
+//|         view.scrapeState = TR_TRACKER_INACTIVE;
+view.scrapeState = TR_TRACKER_INACTIVE;
+//|         view.announceState = TR_TRACKER_INACTIVE;
+view.announceState = TR_TRACKER_INACTIVE;
+//|         view.nextScrapeTime = 0;
+view.nextScrapeTime = 0;
+//|         view.nextAnnounceTime = 0;
+view.nextAnnounceTime = 0;
+//|     }
+}
+//|     else
+//|     {
+else {
+//|         view.hasScraped = tier.lastScrapeTime != 0;
+view.hasScraped = tier.lastScrapeTime != 0;
+//|         if (view.hasScraped)
+//|         {
+if view.hasScraped {
+//|             view.lastScrapeTime = tier.lastScrapeTime;
+view.lastScrapeTime = tier.lastScrapeTime;
+//|             view.lastScrapeSucceeded = tier.lastScrapeSucceeded;
+view.lastScrapeSucceeded = tier.lastScrapeSucceeded;
+//|             view.lastScrapeTimedOut = tier.lastScrapeTimedOut;
+view.lastScrapeTimedOut = tier.lastScrapeTimedOut;
+//|             auto& buf = view.lastScrapeResult;
+let buf = &mut view.lastScrapeResult;
+//|             *fmt::format_to_n(buf, sizeof(buf) - 1, "{:s}", tier.last_scrape_str).out = '\0';
+// [deviation: announcer.252]
+unsafe { *format_to_n(buf.as_mut_ptr(), buf.len().wrapping_sub(1), format_args!("{}", B(tier.last_scrape_str.as_slice()))).out = 0; }
+//|         }
+}
+//|
+//|         if (tier.isScraping)
+//|         {
+if tier.isScraping {
+//|             view.scrapeState = TR_TRACKER_ACTIVE;
+view.scrapeState = TR_TRACKER_ACTIVE;
+//|         }
+}
+//|         else if (tier.scrapeAt == 0)
+//|         {
+else if tier.scrapeAt == 0 {
+//|             view.scrapeState = TR_TRACKER_INACTIVE;
+view.scrapeState = TR_TRACKER_INACTIVE;
+//|         }
+}
+//|         else if (tier.scrapeAt > now)
+//|         {
+else if tier.scrapeAt > now {
+//|             view.scrapeState = TR_TRACKER_WAITING;
+view.scrapeState = TR_TRACKER_WAITING;
+//|             view.nextScrapeTime = tier.scrapeAt;
+view.nextScrapeTime = tier.scrapeAt;
+//|         }
+}
+//|         else
+//|         {
+else {
+//|             view.scrapeState = TR_TRACKER_QUEUED;
+view.scrapeState = TR_TRACKER_QUEUED;
+//|         }
+}
+//|
+//|         view.lastAnnounceStartTime = tier.lastAnnounceStartTime;
+view.lastAnnounceStartTime = tier.lastAnnounceStartTime;
+//|
+//|         view.hasAnnounced = tier.lastAnnounceTime != 0;
+view.hasAnnounced = tier.lastAnnounceTime != 0;
+//|         if (view.hasAnnounced)
+//|         {
+if view.hasAnnounced {
+//|             view.lastAnnounceTime = tier.lastAnnounceTime;
+view.lastAnnounceTime = tier.lastAnnounceTime;
+//|             view.lastAnnounceSucceeded = tier.lastAnnounceSucceeded;
+view.lastAnnounceSucceeded = tier.lastAnnounceSucceeded;
+//|             view.lastAnnounceTimedOut = tier.lastAnnounceTimedOut;
+view.lastAnnounceTimedOut = tier.lastAnnounceTimedOut;
+//|             view.lastAnnouncePeerCount = tier.lastAnnouncePeerCount;
+view.lastAnnouncePeerCount = tier.lastAnnouncePeerCount as i32;
+//|             auto& buf = view.lastAnnounceResult;
+let buf = &mut view.lastAnnounceResult;
+//|             *fmt::format_to_n(buf, sizeof(buf) - 1, "{:s}", tier.last_announce_str).out = '\0';
+// [deviation: announcer.253]
+unsafe { *format_to_n(buf.as_mut_ptr(), buf.len().wrapping_sub(1), format_args!("{}", B(tier.last_announce_str.as_slice()))).out = 0; }
+//|         }
+}
+//|
+//|         if (tier.isAnnouncing)
+//|         {
+if tier.isAnnouncing {
+//|             view.announceState = TR_TRACKER_ACTIVE;
+view.announceState = TR_TRACKER_ACTIVE;
+//|         }
+}
+//|         else if (!tor.is_running() || tier.announceAt == 0)
+//|         {
+else if !tor.is_running() || tier.announceAt == 0 {
+//|             view.announceState = TR_TRACKER_INACTIVE;
+view.announceState = TR_TRACKER_INACTIVE;
+//|         }
+}
+//|         else if (tier.announceAt > now)
+//|         {
+else if tier.announceAt > now {
+//|             view.announceState = TR_TRACKER_WAITING;
+view.announceState = TR_TRACKER_WAITING;
+//|             view.nextAnnounceTime = tier.announceAt;
+view.nextAnnounceTime = tier.announceAt;
+//|         }
+}
+//|         else
+//|         {
+else {
+//|             view.announceState = TR_TRACKER_QUEUED;
+view.announceState = TR_TRACKER_QUEUED;
+//|         }
+}
+//|     }
+}
+//|
+//|     return view;
+return view;
+//| }
+}
+//| } // namespace tracker_view_helpers
+}
+//| } // namespace
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| size_t tr_announcerTrackerCount(tr_torrent const* tor)
+//| {
+pub fn tr_announcerTrackerCount(tor: *const tr_torrent) -> usize {
+//|     TR_ASSERT(tr_isTorrent(tor));
+TR_ASSERT!(tr_isTorrent(tor));
+//|     TR_ASSERT(tor->torrent_announcer != nullptr);
+// SAFETY: tor is a live torrent, as the assert above and upstream require
+let tor_ref: &tr_torrent = unsafe { &*tor };
+TR_ASSERT!(!tor_ref.torrent_announcer.is_null());
+//|
+//|     auto const& tiers = tor->torrent_announcer->tiers;
+// SAFETY: torrent_announcer is live while the torrent is, as upstream requires
+let tiers: &Vec<Box<tr_tier>> = unsafe { &(*tor_ref.torrent_announcer).tiers };
+//|     return std::accumulate(
+//|         std::begin(tiers),
+//|         std::end(tiers),
+//|         size_t{},
+//|         [](size_t acc, auto const& cur) { return acc + std::size(cur.trackers); });
+return tiers.iter().fold(0usize, |acc, cur| acc.wrapping_add(cur.trackers.len()));
+//| }
+}
+//|
+//| tr_tracker_view tr_announcerTracker(tr_torrent const* tor, size_t nth)
+//| {
+pub fn tr_announcerTracker(tor: *const tr_torrent, nth: usize) -> tr_tracker_view {
+//|     using namespace tracker_view_helpers;
+// [no-equivalent: using-directive]
+//|
+//|     TR_ASSERT(tr_isTorrent(tor));
+TR_ASSERT!(tr_isTorrent(tor));
+//|     TR_ASSERT(tor->torrent_announcer != nullptr);
+// SAFETY: tor is a live torrent, as the assert above and upstream require
+let tor_ref: &tr_torrent = unsafe { &*tor };
+TR_ASSERT!(!tor_ref.torrent_announcer.is_null());
+//|
+//|     auto tier_index = size_t{ 0 };
+let mut tier_index: usize = 0;
+//|     auto tracker_index = size_t{ 0 };
+let mut tracker_index: usize = 0;
+//|     for (auto const& tier : tor->torrent_announcer->tiers)
+//|     {
+// SAFETY: torrent_announcer is live while the torrent is, as upstream requires
+for tier in unsafe { (*tor_ref.torrent_announcer).tiers.iter() } {
+//|         for (auto const& tracker : tier.trackers)
+//|         {
+for tracker in tier.trackers.iter() {
+//|             if (tracker_index == nth)
+//|             {
+if tracker_index == nth {
+//|                 return trackerView(*tor, tier_index, tier, tracker);
+// SAFETY: tor is live, as upstream requires
+return tracker_view_helpers::trackerView(unsafe { &*tor }, tier_index, tier, tracker);
+//|             }
+}
+//|
+//|             ++tracker_index;
+tracker_index = tracker_index.wrapping_add(1);
+//|         }
+}
+//|
+//|         ++tier_index;
+tier_index = tier_index.wrapping_add(1);
+//|     }
+}
+//|
+//|     TR_ASSERT(false);
+TR_ASSERT!(false);
+//|     return {};
+return tr_tracker_view::new();
+//| }
+}
+//|
+//| // ---
+//|
+//| // called after the torrent's announceList was rebuilt --
+//| // so announcer needs to update the tr_tier / tr_trackers to match
+//| void tr_announcer_impl::resetTorrent(tr_torrent* tor)
+//| {
+impl tr_announcer_impl {
+pub fn resetTorrent(&mut self, tor: *mut tr_torrent) {
+//|     using namespace announce_helpers;
+// [no-equivalent: using-directive]
+//|
+//|     // make a new tr_announcer_tier
+//|     auto* const older = tor->torrent_announcer;
+// SAFETY: tor is live, as upstream requires
+let older: *mut tr_torrent_announcer = unsafe { (*tor).torrent_announcer };
+//|     tor->torrent_announcer = new tr_torrent_announcer{ this, tor };
+// SAFETY: tor is live; the new announcer is owned by the torrent until the next reset
+unsafe { (*tor).torrent_announcer = Box::into_raw(Box::new(tr_torrent_announcer::new(self as *mut tr_announcer_impl, tor))) };
+//|     auto* const newer = tor->torrent_announcer;
+// SAFETY: tor is live, as upstream requires
+let newer: *mut tr_torrent_announcer = unsafe { (*tor).torrent_announcer };
+//|
+//|     // copy the tracker counts into the new replacementa
+//|     if (older != nullptr)
+//|     {
+if !older.is_null() {
+//|         for (auto& new_tier : newer->tiers)
+//|         {
+// SAFETY: newer is live, as just created
+for new_tier in unsafe { (*newer).tiers.iter_mut() } {
+//|             for (auto& new_tracker : new_tier.trackers)
+//|             {
+// the reference new_tracker is the place new_tier.trackers[ti] at each use; the range is evaluated once, as the range-for does
+for ti in 0..new_tier.trackers.len() {
+//|                 tr_tier const* old_tier = nullptr;
+let mut old_tier: *const tr_tier = std::ptr::null();
+//|                 tr_tracker const* old_tracker = nullptr;
+let mut old_tracker: *const tr_tracker = std::ptr::null();
+//|                 if (older->findTracker(new_tracker.announce_url, &old_tier, &old_tracker))
+//|                 {
+if unsafe { (*older).findTracker(new_tier.trackers[ti].announce_url, &mut old_tier, &mut old_tracker) } {
+// SAFETY: findTracker set these to live objects of older, which lives until the end of this function
+let old_tier_ref: &tr_tier = unsafe { &*old_tier };
+let old_tracker_ref: &tr_tracker = unsafe { &*old_tracker };
+//|                     new_tracker.set_seeder_count(old_tracker->seeder_count());
+new_tier.trackers[ti].set_seeder_count(old_tracker_ref.seeder_count());
+//|                     new_tracker.set_leecher_count(old_tracker->leecher_count());
+new_tier.trackers[ti].set_leecher_count(old_tracker_ref.leecher_count());
+//|                     new_tracker.set_download_count(old_tracker->download_count());
+new_tier.trackers[ti].set_download_count(old_tracker_ref.download_count());
+//|                     new_tracker.set_downloader_count(old_tracker->downloader_count());
+new_tier.trackers[ti].set_downloader_count(old_tracker_ref.downloader_count());
+//|
+//|                     new_tier.announce_events = old_tier->announce_events;
+new_tier.announce_events = old_tier_ref.announce_events.clone();
+//|                     new_tier.announce_event_priority = old_tier->announce_event_priority;
+new_tier.announce_event_priority = old_tier_ref.announce_event_priority;
+//|
+//|                     auto const* const old_current = old_tier->currentTracker();
+let old_current: *const tr_tracker = old_tier_ref.currentTracker__2();
+//|                     new_tier.current_tracker_index_ = old_current == nullptr ? std::nullopt :
+//|                                                                                new_tier.indexOf(old_current->announce_url);
+// SAFETY: old_current is non-null in this branch and points to a live tracker of older, as upstream requires
+new_tier.current_tracker_index_ = if old_current.is_null() { None } else { new_tier.indexOf(unsafe { (*old_current).announce_url }) };
+//|                 }
+}
+//|             }
+}
+//|         }
+}
+//|     }
+}
+//|
+//|     // kickstart any tiers that didn't get started:
+//|     // 1. ensure every tier has a current tracker
+//|     // 2. if we weren't already talking to the current tracker, then say hello
+//|     auto const is_running = tor->is_running();
+// SAFETY: tor is live, as upstream requires
+let is_running: bool = unsafe { (*tor).is_running() };
+//|     auto const now = tr_time();
+let now = tr_time();
+//|     for (auto& tier : newer->tiers)
+//|     {
+// SAFETY: newer is live, as above
+for tier in unsafe { (*newer).tiers.iter_mut() } {
+//|         if (!tier.current_tracker_index_)
+//|         {
+if tier.current_tracker_index_.is_none() {
+//|             tier.useNextTracker();
+tier.useNextTracker();
+//|
+//|             if (is_running)
+//|             {
+if is_running {
+//|                 tier_announce_event_push(&tier, TR_ANNOUNCE_EVENT_STARTED, now);
+announce_helpers::tier_announce_event_push(tier, TR_ANNOUNCE_EVENT_STARTED, now);
+//|             }
+}
+//|         }
+}
+//|     }
+}
+//|
+//|     delete older;
+// SAFETY: older came from Box::into_raw and is no longer referenced here; deleting null is a no-op, as upstream
+if !older.is_null() { drop(unsafe { Box::from_raw(older) }); }
+//| }
+} }
