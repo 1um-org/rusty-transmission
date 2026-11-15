@@ -23,6 +23,8 @@ use crate::transmission::*;
 //|
 //| #include "libtransmission/torrent.h"
 use crate::torrent::*;
+use crate::file_piece_map::*;
+use crate::interned_string::*;
 //|
 //| namespace tr_resume
 //| {
@@ -855,7 +857,8 @@ fn save_filenames(map: &mut tr_variant__Map, tor: &tr_torrent) {
 //|     {
     { let mut i: tr_file_index_t = 0; while i < n {
 //|         list.emplace_back(tr_variant::unmanaged_string(tor->file_subpath(i)));
-        list.push(tr_variant::unmanaged_string(tor.file_subpath(i)));
+        // [deviation: resume.500]
+        list.push(tr_variant::unmanaged_string(tor.file_subpath(i).sv()));
 //|     }
         i = i.wrapping_add(1); } }
 //|     map.insert_or_assign(TR_KEY_files, std::move(list));
@@ -904,7 +907,8 @@ fn load_filenames(map: &tr_variant__Map, tor: &mut tr_torrent) -> fields_t {
 //|         // A file with no entry, or whose entry isn't a usable pathname,
 //|         // keeps the pathname its metainfo gave it.
 //|         auto subpath = std::string_view{ tor->file_subpath(i) };
-        let mut subpath: *const [u8] = tor.file_subpath(i).as_slice() as *const [u8];
+        // [deviation: resume.500]
+        let mut subpath: *const [u8] = tor.file_subpath(i).sv() as *const [u8];
 //|
 //|         if (file_has_list_entry(tor, alignment, i))
 //|         {
@@ -965,7 +969,8 @@ fn load_filenames(map: &tr_variant__Map, tor: &mut tr_torrent) -> fields_t {
         {
             // SAFETY: subpaths[i] points at a list entry or a metainfo subpath that outlives this call.
             let subpath: &[u8] = unsafe { &*subpaths[i] };
-            if subpath != tor.file_subpath(i).as_slice() {
+            // [deviation: resume.500]
+            if subpath != tor.file_subpath(i).sv() {
 //|             tor->set_file_subpath(i, subpath);
                 tor.set_file_subpath(i, subpath);
 //|         }
@@ -1278,7 +1283,7 @@ fn load_progress(map: &tr_variant__Map, tor: &mut tr_torrent, helper: &mut tr_to
 //|         }
         } }
 //|     }
-    } else { let raw = prog.unwrap().value_if__2::<&[u8]>(TR_KEY_bitfield); if raw.is_some() {
+    } else { let raw = prog.unwrap().value_if::<&[u8]>(TR_KEY_bitfield); if raw.is_some() {
 //|     else if (auto const raw = prog->value_if<std::string_view>(TR_KEY_bitfield); raw)
 //|     {
 //|         blocks.set_raw(reinterpret_cast<uint8_t const*>(std::data(*raw)), std::size(*raw));

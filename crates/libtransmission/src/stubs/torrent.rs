@@ -5,6 +5,7 @@ use crate::torrent_ctor::*;
 use crate::torrent_magnet::*;
 use crate::torrent_metainfo::*;
 // [deviation: torrent.001]
+use crate::bitfield::*;
 use crate::block_info::*;
 use crate::file_piece_map::*;
 use crate::interned_string::*;
@@ -54,6 +55,8 @@ pub struct tr_torrent {
         crate::observable::SimpleObservable<(*mut tr_torrent, tr_piece_index_t)>,
     pub bytes_downloaded_: CumulativeCount,
     pub bytes_uploaded_: CumulativeCount,
+    // [deviation: torrent.008]
+    pub bytes_corrupt_: CumulativeCount,
     // D-022 forward-stub members for announcer (wave 4, 4g); the W5 torrent translation replaces them.
     // [deviation: announcer.500]
     pub torrent_announcer: *mut crate::announcer::tr_torrent_announcer,
@@ -67,6 +70,16 @@ pub struct CumulativeCount(pub u64);
 impl CumulativeCount {
     pub fn operator_add_assign(&mut self, _n: u64) {
         unimplemented!("forward stub: CumulativeCount::operator_add_assign")
+    }
+
+    // [deviation: torrent.008]
+    pub fn ever(&self) -> u64 {
+        unimplemented!("forward stub: CumulativeCount::ever")
+    }
+
+    // [deviation: torrent.008]
+    pub fn set_prev(&mut self, _prev: u64) {
+        unimplemented!("forward stub: CumulativeCount::set_prev")
     }
 }
 
@@ -740,5 +753,152 @@ impl tr_torrent {
         _wanted: bool,
     ) {
         unimplemented!("forward stub: tr_torrent::init_files_wanted")
+    }
+}
+
+// [deviation: torrent.008]
+// D-022 forward-stub members of tr_torrent used by resume.cc (wave 5, 5b); the W5 torrent translation (5c) replaces them.
+impl tr_torrent {
+    pub fn labels(&self) -> &tr_torrent__labels_t {
+        unimplemented!("forward stub: tr_torrent::labels")
+    }
+    pub fn set_labels(&mut self, _new_labels: &tr_torrent__labels_t) {
+        unimplemented!("forward stub: tr_torrent::set_labels")
+    }
+    pub fn bandwidth_group(&self) -> &tr_interned_string {
+        unimplemented!("forward stub: tr_torrent::bandwidth_group")
+    }
+    pub fn set_bandwidth_group(&mut self, _group_name: &[u8]) {
+        unimplemented!("forward stub: tr_torrent::set_bandwidth_group")
+    }
+    pub fn set_name(&mut self, _name: &[u8]) {
+        unimplemented!("forward stub: tr_torrent::set_name")
+    }
+    pub fn set_file_subpath(&mut self, _file: tr_file_index_t, _subpath: &[u8]) {
+        unimplemented!("forward stub: tr_torrent::set_file_subpath")
+    }
+    pub fn set_file_priority(&mut self, _file: tr_file_index_t, _priority: tr_priority_t) {
+        unimplemented!("forward stub: tr_torrent::set_file_priority")
+    }
+    pub fn info_hash_string(&self) -> &Vec<u8> {
+        unimplemented!("forward stub: tr_torrent::info_hash_string")
+    }
+    pub fn resume_file(&self) -> Vec<u8> {
+        unimplemented!("forward stub: tr_torrent::resume_file")
+    }
+    pub fn piece_span_for_file(&self, _file: tr_file_index_t) -> tr_file_piece_map__piece_span_t {
+        unimplemented!("forward stub: tr_torrent::piece_span_for_file")
+    }
+    pub fn download_dir(&self) -> tr_interned_string {
+        unimplemented!("forward stub: tr_torrent::download_dir")
+    }
+    pub fn incomplete_dir(&self) -> tr_interned_string {
+        unimplemented!("forward stub: tr_torrent::incomplete_dir")
+    }
+    pub fn set_speed_limit(&mut self, _dir: tr_direction, _limit: crate::values::Speed) {
+        unimplemented!("forward stub: tr_torrent::set_speed_limit")
+    }
+    pub fn use_speed_limit(&mut self, _dir: tr_direction, _do_use: bool) {
+        unimplemented!("forward stub: tr_torrent::use_speed_limit")
+    }
+    pub fn set_peer_limit(&mut self, _val: u16) {
+        unimplemented!("forward stub: tr_torrent::set_peer_limit")
+    }
+    pub fn set_sequential_download(&mut self, _is_sequential: bool) {
+        unimplemented!("forward stub: tr_torrent::set_sequential_download")
+    }
+    pub fn set_sequential_download_from_piece(&mut self, _piece: tr_piece_index_t) -> bool {
+        unimplemented!("forward stub: tr_torrent::set_sequential_download_from_piece")
+    }
+    pub fn seed_ratio(&self) -> f32 {
+        unimplemented!("forward stub: tr_torrent::seed_ratio")
+    }
+    pub fn set_seed_ratio(&mut self, _desired_ratio: f64) {
+        unimplemented!("forward stub: tr_torrent::set_seed_ratio")
+    }
+    pub fn seed_ratio_mode(&self) -> tr_ratiolimit {
+        unimplemented!("forward stub: tr_torrent::seed_ratio_mode")
+    }
+    pub fn set_seed_ratio_mode(&mut self, _mode: tr_ratiolimit) {
+        unimplemented!("forward stub: tr_torrent::set_seed_ratio_mode")
+    }
+    pub fn idle_limit_minutes(&self) -> u16 {
+        unimplemented!("forward stub: tr_torrent::idle_limit_minutes")
+    }
+    pub fn set_idle_limit_minutes(&mut self, _idle_minutes: u16) {
+        unimplemented!("forward stub: tr_torrent::set_idle_limit_minutes")
+    }
+    pub fn idle_limit_mode(&self) -> tr_idlelimit {
+        unimplemented!("forward stub: tr_torrent::idle_limit_mode")
+    }
+    pub fn set_idle_limit_mode(&mut self, _mode: tr_idlelimit) {
+        unimplemented!("forward stub: tr_torrent::set_idle_limit_mode")
+    }
+}
+
+// [deviation: torrent.009]
+// D-022 stub of torrent.h `tr_torrent::ResumeHelper` (the resume.cc helper; 5c replaces it).
+pub struct tr_torrent__ResumeHelper {
+    _opaque: [u8; 0],
+}
+
+impl tr_torrent__ResumeHelper {
+    pub fn load_checked_pieces(&mut self, _checked: &tr_bitfield, _mtimes: *const i64) {
+        unimplemented!("forward stub: tr_torrent::ResumeHelper::load_checked_pieces")
+    }
+    pub fn load_blocks(&mut self, _blocks: tr_bitfield) {
+        unimplemented!("forward stub: tr_torrent::ResumeHelper::load_blocks")
+    }
+    pub fn load_date_added(&mut self, _when: i64) {
+        unimplemented!("forward stub: tr_torrent::ResumeHelper::load_date_added")
+    }
+    pub fn load_date_done(&mut self, _when: i64) {
+        unimplemented!("forward stub: tr_torrent::ResumeHelper::load_date_done")
+    }
+    pub fn load_download_dir(&mut self, _dir: &[u8]) {
+        unimplemented!("forward stub: tr_torrent::ResumeHelper::load_download_dir")
+    }
+    pub fn load_incomplete_dir(&mut self, _dir: &[u8]) {
+        unimplemented!("forward stub: tr_torrent::ResumeHelper::load_incomplete_dir")
+    }
+    pub fn load_seconds_downloading_before_current_start(&mut self, _when: i64) {
+        unimplemented!(
+            "forward stub: tr_torrent::ResumeHelper::load_seconds_downloading_before_current_start"
+        )
+    }
+    pub fn load_seconds_seeding_before_current_start(&mut self, _when: i64) {
+        unimplemented!(
+            "forward stub: tr_torrent::ResumeHelper::load_seconds_seeding_before_current_start"
+        )
+    }
+    pub fn load_start_when_stable(&mut self, _val: bool) {
+        unimplemented!("forward stub: tr_torrent::ResumeHelper::load_start_when_stable")
+    }
+    pub fn blocks(&self) -> &tr_bitfield {
+        unimplemented!("forward stub: tr_torrent::ResumeHelper::blocks")
+    }
+    pub fn checked_pieces(&self) -> &tr_bitfield {
+        unimplemented!("forward stub: tr_torrent::ResumeHelper::checked_pieces")
+    }
+    pub fn file_mtimes(&self) -> &Vec<i64> {
+        unimplemented!("forward stub: tr_torrent::ResumeHelper::file_mtimes")
+    }
+    pub fn date_active(&self) -> i64 {
+        unimplemented!("forward stub: tr_torrent::ResumeHelper::date_active")
+    }
+    pub fn date_added(&self) -> i64 {
+        unimplemented!("forward stub: tr_torrent::ResumeHelper::date_added")
+    }
+    pub fn date_done(&self) -> i64 {
+        unimplemented!("forward stub: tr_torrent::ResumeHelper::date_done")
+    }
+    pub fn seconds_downloading(&self, _now: i64) -> i64 {
+        unimplemented!("forward stub: tr_torrent::ResumeHelper::seconds_downloading")
+    }
+    pub fn seconds_seeding(&self, _now: i64) -> i64 {
+        unimplemented!("forward stub: tr_torrent::ResumeHelper::seconds_seeding")
+    }
+    pub fn start_when_stable(&self) -> bool {
+        unimplemented!("forward stub: tr_torrent::ResumeHelper::start_when_stable")
     }
 }

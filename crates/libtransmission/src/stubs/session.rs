@@ -807,3 +807,11 @@ impl tr_session {
         unimplemented!("forward stub: tr_session::source_address")
     }
 }
+
+// [deviation: session.008]
+// D-022 forward-stub member of tr_session used by resume.cc (session.h:658, `resumeDir()`); 5d replaces it.
+impl tr_session {
+    pub fn resumeDir(&self) -> &Vec<u8> {
+        unimplemented!("forward stub: tr_session::resumeDir")
+    }
+}
