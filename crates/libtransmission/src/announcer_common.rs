@@ -1,0 +1,510 @@
+use crate::*;
+//@ upstream: libtransmission/announcer-common.h
+//| // This file Copyright © Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #pragma once
+// [no-equivalent: include guard]
+//|
+//| #ifndef LIBTRANSMISSION_ANNOUNCER_MODULE
+// [no-equivalent: include restriction]
+//| #error only the libtransmission announcer module should #include this header.
+// [no-equivalent: include restriction]
+//| #endif
+// [no-equivalent: include restriction]
+//|
+//| #include <array>
+// [no-equivalent: #include of C++ standard library]
+//| #include <chrono>
+// [no-equivalent: #include of C++ standard library]
+//| #include <cstdint> // uint64_t
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <ctime>
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <optional>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string_view>
+// [no-equivalent: #include of C++ standard library]
+//| #include <vector>
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #include "libtransmission/transmission.h"
+use crate::transmission::*;
+//|
+//| #include "libtransmission/announcer.h"
+use crate::announcer::*;
+//| #include "libtransmission/interned-string.h"
+use crate::interned_string::*;
+//| #include "libtransmission/net.h"
+use crate::net::*;
+//| #include "libtransmission/peer-mgr.h" // tr_pex
+use crate::peer_mgr::*;
+//| #include "libtransmission/tr-macros.h" // tr_peer_id_t
+use crate::tr_macros::*;
+//| #include "libtransmission/utils.h"
+use crate::utils::*;
+//|
+//| struct tr_url_parsed_t;
+// [no-equivalent: forward declaration]
+//|
+//| void tr_tracker_http_scrape(tr_session const* session, tr_scrape_request const& req, tr_scrape_response_func on_response);
+pub use crate::announcer_http::tr_tracker_http_scrape;
+//|
+//| void tr_tracker_http_announce(tr_session const* session, tr_announce_request const& req, tr_announce_response_func on_response);
+pub use crate::announcer_http::tr_tracker_http_announce;
+//|
+//| void tr_announcerParseHttpAnnounceResponse(tr_announce_response& response, std::string_view benc, std::string_view log_name);
+pub use crate::announcer_http::tr_announcerParseHttpAnnounceResponse;
+//|
+//| void tr_announcerParseHttpScrapeResponse(tr_scrape_response& response, std::string_view benc, std::string_view log_name);
+pub use crate::announcer_http::tr_announcerParseHttpScrapeResponse;
+//|
+//| [[nodiscard]] constexpr std::string_view tr_announce_event_get_string(tr_announce_event e)
+//| {
+pub fn tr_announce_event_get_string(e: tr_announce_event) -> &'static [u8] {
+//|     switch (e)
+//|     {
+match e {
+//|     case TR_ANNOUNCE_EVENT_COMPLETED:
+TR_ANNOUNCE_EVENT_COMPLETED => {
+//|         return "completed";
+return b"completed";
+}
+//|
+//|     case TR_ANNOUNCE_EVENT_STARTED:
+TR_ANNOUNCE_EVENT_STARTED => {
+//|         return "started";
+return b"started";
+}
+//|
+//|     case TR_ANNOUNCE_EVENT_STOPPED:
+TR_ANNOUNCE_EVENT_STOPPED => {
+//|         return "stopped";
+return b"stopped";
+}
+//|
+//|     default:
+_ => {
+//|         return "";
+return b"";
+}
+//|     }
+}
+//| }
+}
+//|
+//| struct tr_announce_request
+//| {
+//|     tr_announce_event event = {};
+// [no-equivalent: field; see struct tr_announce_request below]
+//|     bool partial_seed = false;
+// [no-equivalent: field; see struct tr_announce_request below]
+//|
+//|     /* the port we listen for incoming peers on */
+//|     tr_port port;
+// [no-equivalent: field; see struct tr_announce_request below]
+//|
+//|     // see discussion of tr_announce_key_t that type's declaration
+//|     tr_announce_key_t key;
+// [no-equivalent: field; see struct tr_announce_request below]
+//|
+//|     /* the number of peers we'd like to get back in the response */
+//|     int64_t numwant = 0;
+// [no-equivalent: field; see struct tr_announce_request below]
+//|
+//|     /* the number of bytes we uploaded since the last 'started' event */
+//|     uint64_t up = 0;
+// [no-equivalent: field; see struct tr_announce_request below]
+//|
+//|     /* the number of good bytes we downloaded since the last 'started' event */
+//|     uint64_t down = 0;
+// [no-equivalent: field; see struct tr_announce_request below]
+//|
+//|     /* the number of bad bytes we downloaded since the last 'started' event */
+//|     uint64_t corrupt = 0;
+// [no-equivalent: field; see struct tr_announce_request below]
+//|
+//|     /* the total size of the torrent minus the number of bytes completed */
+//|     uint64_t leftUntilComplete = 0;
+// [no-equivalent: field; see struct tr_announce_request below]
+//|
+//|     /* the tracker's announce URL */
+//|     tr_interned_string announce_url;
+// [no-equivalent: field; see struct tr_announce_request below]
+//|
+//|     /* key generated by and returned from an http tracker.
+//|      * see tr_announce_response.tracker_id_str */
+//|     std::string tracker_id;
+// [no-equivalent: field; see struct tr_announce_request below]
+//|
+//|     /* the torrent's peer id.
+//|      * this changes when a torrent is stopped -> restarted. */
+//|     tr_peer_id_t peer_id;
+// [no-equivalent: field; see struct tr_announce_request below]
+//|
+//|     /* the torrent's info_hash */
+//|     tr_sha1_digest_t info_hash;
+// [no-equivalent: field; see struct tr_announce_request below]
+//|
+//|     /* the name to use when deep logging is enabled */
+//|     std::string log_name;
+// [no-equivalent: field; see struct tr_announce_request below]
+//| };
+#[repr(C)]
+#[derive(Clone, Debug)]
+pub struct tr_announce_request {
+    pub event: tr_announce_event,
+    pub partial_seed: bool,
+    pub port: tr_port,
+    pub key: tr_announce_key_t,
+    pub numwant: i64,
+    pub up: u64,
+    pub down: u64,
+    pub corrupt: u64,
+    pub leftUntilComplete: u64,
+    pub announce_url: tr_interned_string,
+    pub tracker_id: Vec<u8>,
+    pub peer_id: tr_peer_id_t,
+    pub info_hash: tr_sha1_digest_t,
+    pub log_name: Vec<u8>,
+}
+impl tr_announce_request {
+    pub fn new() -> Self {
+        Self {
+            event: Default::default(),
+            partial_seed: false,
+            port: Default::default(),
+            key: 0,
+            numwant: 0,
+            up: 0,
+            down: 0,
+            corrupt: 0,
+            leftUntilComplete: 0,
+            announce_url: Default::default(),
+            tracker_id: Vec::new(),
+            peer_id: [0; 20],
+            info_hash: [0; 20],
+            log_name: Vec::new(),
+        }
+    }
+}
+impl Default for tr_announce_request {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+//|
+//| struct tr_announce_response
+//| {
+//|     /* the torrent's info hash */
+//|     tr_sha1_digest_t info_hash = {};
+// [no-equivalent: field; see struct tr_announce_response below]
+//|
+//|     /* whether or not we managed to connect to the tracker */
+//|     bool did_connect = false;
+// [no-equivalent: field; see struct tr_announce_response below]
+//|
+//|     /* whether or not the scrape timed out */
+//|     bool did_timeout = false;
+// [no-equivalent: field; see struct tr_announce_response below]
+//|
+//|     /* preferred interval between announces.
+//|      * transmission treats this as the interval for periodic announces */
+//|     time_t interval = 0;
+// [no-equivalent: field; see struct tr_announce_response below]
+//|
+//|     /* minimum interval between announces. (optional)
+//|      * transmission treats this as the min interval for manual announces */
+//|     time_t min_interval = 0;
+// [no-equivalent: field; see struct tr_announce_response below]
+//|
+//|     /* how many peers are seeding this torrent */
+//|     std::optional<int64_t> seeders;
+// [no-equivalent: field; see struct tr_announce_response below]
+//|
+//|     /* how many peers are downloading this torrent */
+//|     std::optional<int64_t> leechers;
+// [no-equivalent: field; see struct tr_announce_response below]
+//|
+//|     /* how many times this torrent has been downloaded */
+//|     std::optional<int64_t> downloads;
+// [no-equivalent: field; see struct tr_announce_response below]
+//|
+//|     /* IPv4 peers that we acquired from the tracker */
+//|     std::vector<tr_pex> pex;
+// [no-equivalent: field; see struct tr_announce_response below]
+//|
+//|     /* IPv6 peers that we acquired from the tracker */
+//|     std::vector<tr_pex> pex6;
+// [no-equivalent: field; see struct tr_announce_response below]
+//|
+//|     /* human-readable error string on failure, or nullptr */
+//|     std::string errmsg;
+// [no-equivalent: field; see struct tr_announce_response below]
+//|
+//|     /* human-readable warning string or nullptr */
+//|     std::string warning;
+// [no-equivalent: field; see struct tr_announce_response below]
+//|
+//|     /* key generated by and returned from an http tracker.
+//|      * if this is provided, subsequent http announces must include this. */
+//|     std::string tracker_id;
+// [no-equivalent: field; see struct tr_announce_response below]
+//|
+//|     /* tracker extension that returns the client's public IP address.
+//|      * https://www.bittorrent.org/beps/bep_0024.html */
+//|     std::optional<tr_address> external_ip;
+// [no-equivalent: field; see struct tr_announce_response below]
+//|
+//|     static constexpr int compare_failed(tr_announce_response const& lhs, tr_announce_response const& rhs) noexcept
+//|     {
+impl tr_announce_response {
+    pub fn compare_failed(lhs: &tr_announce_response, rhs: &tr_announce_response) -> i32 {
+//|         if (auto val = tr_compare_3way(lhs.did_connect, rhs.did_connect); val != 0)
+//|         {
+{
+    let mut val = tr_compare_3way(&lhs.did_connect, &rhs.did_connect);
+    if val != 0 {
+//|             return val;
+return val;
+//|         }
+}
+}
+//|
+//|         if (auto val = tr_compare_3way(lhs.did_timeout, rhs.did_timeout); val != 0)
+//|         {
+{
+    let mut val = tr_compare_3way(&lhs.did_timeout, &rhs.did_timeout);
+    if val != 0 {
+//|             return -val;
+return -val;
+//|         }
+}
+}
+//|
+//|         // Non-empty error message most likely means we reached the tracker
+//|         return -tr_compare_3way(std::empty(lhs.errmsg), std::empty(rhs.errmsg));
+return -tr_compare_3way(&lhs.errmsg.is_empty(), &rhs.errmsg.is_empty());
+//|     }
+}
+}
+//| };
+#[repr(C)]
+#[derive(Clone)]
+pub struct tr_announce_response {
+    pub info_hash: tr_sha1_digest_t,
+    pub did_connect: bool,
+    pub did_timeout: bool,
+    pub interval: i64,
+    pub min_interval: i64,
+    pub seeders: Option<i64>,
+    pub leechers: Option<i64>,
+    pub downloads: Option<i64>,
+    pub pex: Vec<tr_pex>,
+    pub pex6: Vec<tr_pex>,
+    pub errmsg: Vec<u8>,
+    pub warning: Vec<u8>,
+    pub tracker_id: Vec<u8>,
+    pub external_ip: Option<tr_address>,
+}
+impl tr_announce_response {
+    pub fn new() -> Self {
+        Self {
+            info_hash: [0; 20],
+            did_connect: false,
+            did_timeout: false,
+            interval: 0,
+            min_interval: 0,
+            seeders: None,
+            leechers: None,
+            downloads: None,
+            pex: Vec::new(),
+            pex6: Vec::new(),
+            errmsg: Vec::new(),
+            warning: Vec::new(),
+            tracker_id: Vec::new(),
+            external_ip: None,
+        }
+    }
+}
+impl Default for tr_announce_response {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+//|
+//| // --- SCRAPE
+//|
+//| /* pick a number small enough for common tracker software:
+//|  *  - ocelot has no upper bound
+//|  *  - opentracker has an upper bound of 64
+//|  *  - udp protocol has an upper bound of 74
+//|  *  - xbtt has no upper bound
+//|  *
+//|  * This is only an upper bound: if the tracker complains about
+//|  * length, announcer will incrementally lower the batch size.
+//|  */
+//| auto inline constexpr TrMultiscrapeMax = 60U;
+pub const TrMultiscrapeMax: u32 = 60;
+//|
+//| auto inline constexpr TrAnnounceTimeoutSec = std::chrono::seconds{ 45 };
+pub const TrAnnounceTimeoutSec: shim::seconds = shim::seconds(45);
+//| auto inline constexpr TrScrapeTimeoutSec = std::chrono::seconds{ 30 };
+pub const TrScrapeTimeoutSec: shim::seconds = shim::seconds(30);
+//|
+//| struct tr_scrape_request
+//| {
+//|     /* the scrape URL */
+//|     tr_interned_string scrape_url;
+// [no-equivalent: field; see struct tr_scrape_request below]
+//|
+//|     /* the name to use when deep logging is enabled */
+//|     std::string log_name;
+// [no-equivalent: field; see struct tr_scrape_request below]
+//|
+//|     /* info hashes of the torrents to scrape */
+//|     std::array<tr_sha1_digest_t, TrMultiscrapeMax> info_hash;
+// [no-equivalent: field; see struct tr_scrape_request below]
+//|
+//|     /* how many hashes to use in the info_hash field */
+//|     size_t info_hash_count = 0U;
+// [no-equivalent: field; see struct tr_scrape_request below]
+//| };
+#[repr(C)]
+#[derive(Clone, Debug)]
+pub struct tr_scrape_request {
+    pub scrape_url: tr_interned_string,
+    pub log_name: Vec<u8>,
+    pub info_hash: [tr_sha1_digest_t; TrMultiscrapeMax as usize],
+    pub info_hash_count: usize,
+}
+impl tr_scrape_request {
+    pub fn new() -> Self {
+        Self {
+            scrape_url: Default::default(),
+            log_name: Vec::new(),
+            info_hash: [[0; 20]; TrMultiscrapeMax as usize],
+            info_hash_count: 0,
+        }
+    }
+}
+impl Default for tr_scrape_request {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+//|
+//| struct tr_scrape_response_row
+//| {
+//|     /* the torrent's info_hash */
+//|     tr_sha1_digest_t info_hash;
+// [no-equivalent: field; see struct tr_scrape_response_row below]
+//|
+//|     /* how many peers are seeding this torrent */
+//|     std::optional<int64_t> seeders;
+// [no-equivalent: field; see struct tr_scrape_response_row below]
+//|
+//|     /* how many peers are downloading this torrent */
+//|     std::optional<int64_t> leechers;
+// [no-equivalent: field; see struct tr_scrape_response_row below]
+//|
+//|     /* how many times this torrent has been downloaded */
+//|     std::optional<int64_t> downloads;
+// [no-equivalent: field; see struct tr_scrape_response_row below]
+//|
+//|     /* the number of active downloaders in the swarm.
+//|      * this is a BEP 21 extension that some trackers won't support.
+//|      * http://www.bittorrent.org/beps/bep_0021.html#tracker-scrapes  */
+//|     std::optional<int64_t> downloaders;
+// [no-equivalent: field; see struct tr_scrape_response_row below]
+//| };
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct tr_scrape_response_row {
+    pub info_hash: tr_sha1_digest_t,
+    pub seeders: Option<i64>,
+    pub leechers: Option<i64>,
+    pub downloads: Option<i64>,
+    pub downloaders: Option<i64>,
+}
+impl tr_scrape_response_row {
+    pub fn new() -> Self {
+        Self {
+            info_hash: [0; 20],
+            seeders: None,
+            leechers: None,
+            downloads: None,
+            downloaders: None,
+        }
+    }
+}
+impl Default for tr_scrape_response_row {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+//|
+//| struct tr_scrape_response
+//| {
+//|     /* whether or not we managed to connect to the tracker */
+//|     bool did_connect = false;
+// [no-equivalent: field; see struct tr_scrape_response below]
+//|
+//|     /* whether or not the scrape timed out */
+//|     bool did_timeout = false;
+// [no-equivalent: field; see struct tr_scrape_response below]
+//|
+//|     /* how many info hashes are in the 'rows' field */
+//|     size_t row_count;
+// [no-equivalent: field; see struct tr_scrape_response below]
+//|
+//|     /* the individual torrents' scrape results */
+//|     std::array<tr_scrape_response_row, TrMultiscrapeMax> rows;
+// [no-equivalent: field; see struct tr_scrape_response below]
+//|
+//|     /* the raw scrape url */
+//|     tr_interned_string scrape_url;
+// [no-equivalent: field; see struct tr_scrape_response below]
+//|
+//|     /* human-readable error string on failure, or nullptr */
+//|     std::string errmsg;
+// [no-equivalent: field; see struct tr_scrape_response below]
+//|
+//|     /* minimum interval (in seconds) allowed between scrapes.
+//|      * this is an unofficial extension that some trackers won't support. */
+//|     time_t min_request_interval;
+// [no-equivalent: field; see struct tr_scrape_response below]
+//| };
+#[repr(C)]
+#[derive(Clone, Debug)]
+pub struct tr_scrape_response {
+    pub did_connect: bool,
+    pub did_timeout: bool,
+    pub row_count: usize,
+    pub rows: [tr_scrape_response_row; TrMultiscrapeMax as usize],
+    pub scrape_url: tr_interned_string,
+    pub errmsg: Vec<u8>,
+    pub min_request_interval: i64,
+}
+impl tr_scrape_response {
+    pub fn new() -> Self {
+        Self {
+            did_connect: false,
+            did_timeout: false,
+            row_count: 0,
+            rows: [tr_scrape_response_row::new(); TrMultiscrapeMax as usize],
+            scrape_url: Default::default(),
+            errmsg: Vec::new(),
+            min_request_interval: 0,
+        }
+    }
+}
+impl Default for tr_scrape_response {
+    fn default() -> Self {
+        Self::new()
+    }
+}
