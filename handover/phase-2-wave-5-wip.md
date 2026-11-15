@@ -48,8 +48,10 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | T5c-8..11 | torrent.cc.04-07 (DEV 350-549) | haiku/low (cc.06 sonnet/low after haiku stopped without output) | done: 9280e46 (8 c_str gaps, DEV 350-357, D-097(i) at 353), 4c6338c (DEV 400-405,407), 880d75b (sonnet; DEV 450-451), 4023011 (1 gap, DEV 500-503) | |
 | COORD | reassemble src/torrent.rs (line-check OK, 2 sections 4171 lines; 7776 rs lines; added missing trailing blank line 2454 to part cc.06), parts deleted | — | done 00ab6b0 | |
 | BF5c | build-fix per docs/phase2/w5-build/BF5c-brief.md (register, delete stubs/torrent.rs, carries, A6 check, CI) | haiku/low → sonnet/low | haiku stopped at 50k on parse errors (parts h.03, cc.02, cc.03 per rustfmt), no commit; sonnet done fea7580: CI PASSED, 571/0/9 (+7), pass-compare 394/395 (1 missing = D-110 TorrentsPieceSpanTest), unsafe MISSING 0, stubs 2 files, devcheck 0; A6: no case reaches session (227k) | BF5c.md |
-| R5c-1..3 | review torrent.h 1-796 / torrent.h 797-1453 + tests / torrent.cc 1-815 (+ BF hunks in range) | haiku/low | running | R5c-1..3.md |
-| R5c-4..6 | review torrent.cc 816-1650 / 1651-2200 / 2201-2718 + BF hunks in other files | haiku/low | pending | |
+| R5c-1..3 | review torrent.h 1-796 / torrent.h 797-1453 + tests / torrent.cc 1-815 (+ BF hunks in range) | haiku/low | R5c-1 4ed55aa reject 1/2/1 but BF hunks only (57k); R5c-2 cc3e5d8 reject 2/2/1 cross-cutting only (64k); R5c-3 running | R5c-1..3.md |
+| R5c-1b, R5c-2b | full line-by-line completion of R5c-1 (rs 1-1586) and R5c-2 (rs 1587-2876, header 797-1453) | haiku/low | running | R5c-1b/2b.md |
+| (rs map) | torrent.rs: h 1→3, h 797→1587, cc 1→2886, cc 816→4423, cc 1651→5884, cc 2201→6896, cc 2718→7822 (at c930116) | | | |
+| R5c-4..7 | review torrent.cc 816-1650 / 1651-2200 / 2201-2718 + BF hunks in other files / tests (torrent_queue_test, torrents_test part) | haiku/low | pending | |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
