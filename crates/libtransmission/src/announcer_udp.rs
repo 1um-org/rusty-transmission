@@ -168,7 +168,7 @@ impl tau_scrape_request {
             transaction_id: tau_transaction_new(),
             response: tr_scrape_response::new(),
             created_at_: tr_time(),
-            on_response_: Some(on_response),
+            on_response_: on_response,
         };
 //|         response.scrape_url = in.scrape_url;
         this.response.scrape_url = r#in.scrape_url;
@@ -330,7 +330,7 @@ struct tau_scrape_request {
     pub transaction_id: tau_transaction_t,
     pub response: tr_scrape_response,
     created_at_: i64,
-    on_response_: Option<tr_scrape_response_func>,
+    on_response_: tr_scrape_response_func,
 }
 //|
 //| // --- ANNOUNCE
@@ -347,7 +347,7 @@ impl tau_announce_data {
         let mut this = Self {
             succeeded_: false,
             failed_responses_: None,
-            on_response_: Some(on_response),
+            on_response_: on_response,
             requests_sent_count_: 0,
             requests_answered_count_: 0,
         };
@@ -435,7 +435,7 @@ impl tau_announce_data {
 struct tau_announce_data {
     succeeded_: bool,
     failed_responses_: Option<tr_announce_response>,
-    on_response_: Option<tr_announce_response_func>,
+    on_response_: tr_announce_response_func,
     requests_sent_count_: u8,
     requests_answered_count_: u8,
 }
@@ -772,7 +772,9 @@ impl tau_tracker {
 //|     void on_connection_response(tr_address_type ip_protocol, tau_action_t action, InBuf& buf)
 //|     {
 impl tau_tracker {
-    pub fn on_connection_response(&mut self, ip_protocol: tr_address_type, action: tau_action_t, buf: &mut InBuf) {
+    // [deviation: announcer_udp.600]
+    // SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
+    pub unsafe fn on_connection_response(this: *mut Self, ip_protocol: tr_address_type, action: tau_action_t, buf: &mut InBuf) {
 //|         TR_ASSERT(tr_address::is_valid(ip_protocol));
         TR_ASSERT!(tr_address::is_valid(ip_protocol));
 //|         if (!tr_address::is_valid(ip_protocol))
@@ -784,9 +786,11 @@ impl tau_tracker {
         }
 //|
 //|         connecting_at[ip_protocol] = 0;
-        self.connecting_at[ip_protocol.0 as usize] = 0;
+        // SAFETY: this is the live tracker; no reference into it is live
+        unsafe { (*this).connecting_at[ip_protocol.0 as usize] = 0; }
 //|         connection_transaction_id[ip_protocol] = 0;
-        self.connection_transaction_id[ip_protocol.0 as usize] = 0;
+        // SAFETY: this is the live tracker; no reference into it is live
+        unsafe { (*this).connection_transaction_id[ip_protocol.0 as usize] = 0; }
 //|
 //|         if (action == TAU_ACTION_CONNECT)
 //|         {
@@ -794,13 +798,18 @@ impl tau_tracker {
 //|             auto& conn_id = connection_id[ip_protocol];
         // [no-equivalent: local reference alias; its uses are self.connection_id[ip_protocol.0 as usize]]
 //|             conn_id = buf.to_uint64();
-            self.connection_id[ip_protocol.0 as usize] = buf.to_uint64();
+            let conn_id_value = buf.to_uint64();
+            // SAFETY: this is the live tracker; no reference into it is live
+            unsafe { (*this).connection_id[ip_protocol.0 as usize] = conn_id_value; }
 //|             connection_expiration_time[ip_protocol] = tr_time() + TauConnectionTtlSecs;
-            self.connection_expiration_time[ip_protocol.0 as usize] = tr_time() + TauConnectionTtlSecs;
+            // SAFETY: this is the live tracker; no reference into it is live
+            unsafe { (*this).connection_expiration_time[ip_protocol.0 as usize] = tr_time() + TauConnectionTtlSecs; }
 //|             logdbg(
 //|                 log_name(),
 //|                 fmt::format("Got a new {} connection ID from tracker: {}", tr_ip_protocol_to_sv(ip_protocol), conn_id));
-            logdbg!(self.log_name(), bformat!("Got a new {} connection ID from tracker: {}", shim::B(tr_ip_protocol_to_sv(ip_protocol)), self.connection_id[ip_protocol.0 as usize]));
+            // SAFETY: this is the live tracker; the authority it names outlives it
+            let log_name = unsafe { (*this).log_name() };
+            logdbg!(log_name, bformat!("Got a new {} connection ID from tracker: {}", shim::B(tr_ip_protocol_to_sv(ip_protocol)), conn_id_value));
 //|         }
 //|         else if (action == TAU_ACTION_ERROR)
 //|         {
@@ -815,21 +824,27 @@ impl tau_tracker {
                 shim::fmt_runtime(__!(b"{ip_protocol} connection failed"), &[("ip_protocol", &shim::B(tr_ip_protocol_to_sv(ip_protocol)) as &dyn std::fmt::Display)])
             };
 //|             fail_all(true, false, errmsg);
-            self.fail_all(true, false, &errmsg);
+            // SAFETY: this is the live tracker; fail_all takes the raw receiver because the callbacks it runs can re-enter the tracker
+            unsafe { Self::fail_all(this, true, false, &errmsg); }
 //|             logdbg(log_name(), std::move(errmsg));
-            logdbg!(self.log_name(), errmsg);
+            // SAFETY: this is the live tracker; the authority it names outlives it
+            let log_name = unsafe { (*this).log_name() };
+            logdbg!(log_name, errmsg);
 //|         }
         }
 //|
 //|         upkeep();
-        self.upkeep(true);
+        // SAFETY: this is the live tracker; upkeep takes the raw receiver
+        unsafe { Self::upkeep(this, true); }
 //|     }
     } }
 //|
 //|     void upkeep(bool timeout_reqs = true)
 //|     {
 impl tau_tracker {
-    pub fn upkeep(&mut self, timeout_reqs: bool) {
+    // [deviation: announcer_udp.600]
+    // SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
+    pub unsafe fn upkeep(this: *mut Self, timeout_reqs: bool) {
 //|         time_t const now = tr_time();
         let now: i64 = tr_time();
 //|
@@ -840,19 +855,24 @@ impl tau_tracker {
 //|             if (auto& dns = addr_pending_dns_[ipp]; dns && dns->wait_for(0ms) == std::future_status::ready)
 //|             {
             // [deviation: announcer_udp.500]
-            if self.addr_pending_dns_[ipp as usize].as_ref().is_some_and(|dns| dns.is_ready()) {
+            // SAFETY: this is the live tracker; the lookup thread touches other fields only, and no reference into the tracker is live
+            if unsafe { (*this).addr_pending_dns_[ipp as usize].as_ref().is_some_and(|dns| dns.is_ready()) } {
 //|                 // TODO(C++23): use std::optional::transform() instead
 //|                 if (auto const& addr = dns->get(); addr.has_value())
 //|                 {
-                { let addr = self.addr_pending_dns_[ipp as usize].take().unwrap().get(); if addr.is_some() {
+                // SAFETY: this is the live tracker; the lookup has finished, so get() does not block
+                { let addr = unsafe { (*this).addr_pending_dns_[ipp as usize].take().unwrap().get() }; if addr.is_some() {
 //|                     addr_[ipp] = addr->to_sockaddr();
-                    self.addr_[ipp as usize] = Some(addr.as_ref().unwrap().to_sockaddr__2());
+                    // SAFETY: this is the live tracker; no reference into it is live
+                    unsafe { (*this).addr_[ipp as usize] = Some(addr.as_ref().unwrap().to_sockaddr__2()); }
 //|                 }
                 } }
 //|                 dns.reset();
-                self.addr_pending_dns_[ipp as usize] = None;
+                // SAFETY: this is the live tracker; no reference into it is live
+                unsafe { (*this).addr_pending_dns_[ipp as usize] = None; }
 //|                 addr_expires_at_[ipp] = now + DnsRetryIntervalSecs;
-                self.addr_expires_at_[ipp as usize] = now + tau_tracker::DnsRetryIntervalSecs;
+                // SAFETY: this is the live tracker; no reference into it is live
+                unsafe { (*this).addr_expires_at_[ipp as usize] = now + tau_tracker::DnsRetryIntervalSecs; }
 //|             }
             }
 //|         }
@@ -862,7 +882,8 @@ impl tau_tracker {
 //|         // are there any tracker requests pending?
 //|         if (is_idle())
 //|         {
-        if self.is_idle() {
+        // SAFETY: this is the live tracker; the shared reference ends with the call
+        if unsafe { (*this).is_idle() } {
 //|             return;
             return;
 //|         }
@@ -877,19 +898,23 @@ impl tau_tracker {
 //|             // update the addr if our lookup is past its shelf date
 //|             if (auto& dns = addr_pending_dns_[ipp]; !dns && addr_expires_at_[ipp] <= now)
 //|             {
-            if self.addr_pending_dns_[ipp as usize].is_none() && self.addr_expires_at_[ipp as usize] <= now {
+            // SAFETY: this is the live tracker; no reference into it is live
+            if unsafe { (*this).addr_pending_dns_[ipp as usize].is_none() && (*this).addr_expires_at_[ipp as usize] <= now } {
 //|                 addr_[ipp].reset();
-                self.addr_[ipp as usize] = None;
+                // SAFETY: this is the live tracker; no reference into it is live; this write precedes the spawn, as upstream
+                unsafe { (*this).addr_[ipp as usize] = None; }
 //|                 dns = std::async(
 //|                     std::launch::async,
 //|                     [this, ipp_enum] { return mediator_.dns_lookup(ipp_enum, host_lookup, port.host(), log_name()); });
-                let this__p = shim::AssertSend(self as *mut Self);
-                self.addr_pending_dns_[ipp as usize] = Some(shim::async_launch(move || {
+                let this__p = shim::AssertSend(this);
+                let dns_future = Some(shim::async_launch(move || {
                     let this__p = this__p;
                     let p: *mut tau_tracker = this__p.0;
-                    // SAFETY: the tracker outlives the lookup, as upstream: its future is owned by the tracker and joined when dropped
-                    unsafe { (*(*p).mediator_).dns_lookup(ipp_enum, &*(*p).host_lookup, (*p).port.host(), (*p).log_name()) }
+                    // SAFETY: the tracker outlives the lookup, as upstream: its future is owned by the tracker and joined when dropped; the body reads only the fields mediator_, host_lookup, port and authority, which nothing writes while it runs, and takes no reference to the whole tracker (R4.19)
+                    unsafe { (*(*p).mediator_).dns_lookup(ipp_enum, &*(*p).host_lookup, (*p).port.host(), &*(*p).authority) }
                 }));
+                // SAFETY: this is the live tracker; this write touches addr_pending_dns_ only, which the lookup thread never reads, and no reference into the tracker is live
+                unsafe { (*this).addr_pending_dns_[ipp as usize] = dns_future; }
 //|             }
             }
 //|
@@ -904,25 +929,35 @@ impl tau_tracker {
 //|                     connection_expiration_time[ipp],
 //|                     now,
 //|                     conn_at));
-            logtrace!(self.log_name(), bformat!("{} connected {} ({} {}) -- connecting_at {}", shim::B(tr_ip_protocol_to_sv(ipp_enum)), self.is_connected(ipp_enum, now), self.connection_expiration_time[ipp as usize], now, self.connecting_at[ipp as usize]));
+            // SAFETY: this is the live tracker; the shared references end with each read
+            let (log_name, is_connected, expiration_time, connecting_at) = unsafe { ((*this).log_name(), (*this).is_connected(ipp_enum, now), (*this).connection_expiration_time[ipp as usize], (*this).connecting_at[ipp as usize]) };
+            logtrace!(log_name, bformat!("{} connected {} ({} {}) -- connecting_at {}", shim::B(tr_ip_protocol_to_sv(ipp_enum)), is_connected, expiration_time, now, connecting_at));
 //|
 //|             // also need a valid connection ID...
 //|             if (auto const& addr = addr_[ipp]; addr && !is_connected(ipp_enum, now) && conn_at == 0)
 //|             {
-            if self.addr_[ipp as usize].is_some() && !self.is_connected(ipp_enum, now) && self.connecting_at[ipp as usize] == 0 {
+            // SAFETY: this is the live tracker; no reference into it is live
+            if unsafe { (*this).addr_[ipp as usize].is_some() && !(*this).is_connected(ipp_enum, now) && (*this).connecting_at[ipp as usize] == 0 } {
 //|                 TR_ASSERT(addr->first.ss_family == tr_ip_protocol_to_af(ipp_enum));
-                TR_ASSERT!(self.addr_[ipp as usize].as_ref().unwrap().0.ss_family as i32 == tr_ip_protocol_to_af(ipp_enum));
+                // SAFETY: this is the live tracker and addr_[ipp] is set, as checked above
+                let addr_family = unsafe { (*this).addr_[ipp as usize].as_ref().unwrap().0.ss_family as i32 };
+                TR_ASSERT!(addr_family == tr_ip_protocol_to_af(ipp_enum));
 //|                 auto& conn_transc_id = connection_transaction_id[ipp];
                 // [no-equivalent: local reference alias; its uses are self.connection_transaction_id[ipp as usize]]
 //|
 //|                 conn_at = now;
-                self.connecting_at[ipp as usize] = now;
+                // SAFETY: this is the live tracker; no reference into it is live
+                unsafe { (*this).connecting_at[ipp as usize] = now; }
 //|                 conn_transc_id = tau_transaction_new();
-                self.connection_transaction_id[ipp as usize] = tau_transaction_new();
+                let conn_transc_id = tau_transaction_new();
+                // SAFETY: this is the live tracker; no reference into it is live
+                unsafe { (*this).connection_transaction_id[ipp as usize] = conn_transc_id; }
 //|                 logtrace(
 //|                     log_name(),
 //|                     fmt::format("Trying to connect {}. Transaction ID is {}", tr_ip_protocol_to_sv(ipp_enum), conn_transc_id));
-                logtrace!(self.log_name(), bformat!("Trying to connect {}. Transaction ID is {}", shim::B(tr_ip_protocol_to_sv(ipp_enum)), self.connection_transaction_id[ipp as usize]));
+                // SAFETY: this is the live tracker; the authority it names outlives it
+                let log_name = unsafe { (*this).log_name() };
+                logtrace!(log_name, bformat!("Trying to connect {}. Transaction ID is {}", shim::B(tr_ip_protocol_to_sv(ipp_enum)), conn_transc_id));
 //|
 //|                 auto buf = PayloadBuffer{};
                 let mut buf = PayloadBuffer::new();
@@ -931,10 +966,11 @@ impl tau_tracker {
 //|                 buf.add_uint32(TAU_ACTION_CONNECT);
                 buf.add_uint32(TAU_ACTION_CONNECT.0 as u32);
 //|                 buf.add_uint32(conn_transc_id);
-                buf.add_uint32(self.connection_transaction_id[ipp as usize]);
+                buf.add_uint32(conn_transc_id);
 //|
 //|                 sendto(ipp_enum, std::data(buf), std::size(buf));
-                self.sendto(ipp_enum, buf.data(), buf.size());
+                // SAFETY: this is the live tracker; the temporary reference ends with the call
+                unsafe { (*this).sendto(ipp_enum, buf.data(), buf.size()); }
 //|             }
             }
 //|         }
@@ -945,12 +981,14 @@ impl tau_tracker {
 //|         {
         if timeout_reqs {
 //|             timeout_requests(now);
-            self.timeout_requests(now);
+            // SAFETY: this is the live tracker; timeout_requests takes the raw receiver because the callbacks it runs can re-enter the tracker
+            unsafe { Self::timeout_requests(this, now); }
 //|         }
         }
 //|
 //|         maybe_send_requests(now);
-        self.maybe_send_requests(now);
+        // SAFETY: this is the live tracker; maybe_send_requests takes the raw receiver
+        unsafe { Self::maybe_send_requests(this, now); }
 //|     }
     } }
 //|
@@ -991,27 +1029,45 @@ impl tau_tracker {
 //|     void fail_all(bool did_connect, bool did_timeout, std::string_view errmsg)
 //|     {
 impl tau_tracker {
-    fn fail_all(&mut self, did_connect: bool, did_timeout: bool, errmsg: &[u8]) {
+    // [deviation: announcer_udp.600]
+    // SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
+    unsafe fn fail_all(this: *mut Self, did_connect: bool, did_timeout: bool, errmsg: &[u8]) {
 //|         for (auto& req : scrapes)
 //|         {
-        for req in self.scrapes.iter_mut() {
+        // [deviation: announcer_udp.050]
+        let mut it_scrapes: usize = 0;
+        // SAFETY: this is the live tracker; the length is re-read at every step because a callback can append to the list, as std::list's end() is
+        while it_scrapes < unsafe { (*this).scrapes.len() } {
+            // SAFETY: it_scrapes < len, checked above; only the element pointer is kept, no reference into the list is live across the callback
+            let req: *mut tau_scrape_request = unsafe { (*this).scrapes.iter_mut().nth(it_scrapes).unwrap() };
 //|             req.fail(did_connect, did_timeout, errmsg);
-            req.fail(did_connect, did_timeout, errmsg);
+            // SAFETY: req points at a live element of the list; the callback it runs can re-enter the tracker
+            unsafe { (*req).fail(did_connect, did_timeout, errmsg); }
+            it_scrapes = it_scrapes.wrapping_add(1);
 //|         }
         }
 //|
 //|         for (auto& req : announces)
 //|         {
-        for req in self.announces.iter_mut() {
+        // [deviation: announcer_udp.050]
+        let mut it_announces: usize = 0;
+        // SAFETY: this is the live tracker; the length is re-read at every step because a callback can append to the list, as std::list's end() is
+        while it_announces < unsafe { (*this).announces.len() } {
+            // SAFETY: it_announces < len, checked above; only the element pointer is kept, no reference into the list is live across the callback
+            let req: *mut tau_announce_request = unsafe { (*this).announces.iter_mut().nth(it_announces).unwrap() };
 //|             req.fail(did_connect, did_timeout, errmsg);
-            req.fail(did_connect, did_timeout, errmsg);
+            // SAFETY: req points at a live element of the list; the callback it runs can re-enter the tracker
+            unsafe { (*req).fail(did_connect, did_timeout, errmsg); }
+            it_announces = it_announces.wrapping_add(1);
 //|         }
         }
 //|
 //|         scrapes.clear();
-        self.scrapes.clear();
+        // SAFETY: this is the live tracker; no reference into it is live
+        unsafe { (*this).scrapes.clear(); }
 //|         announces.clear();
-        self.announces.clear();
+        // SAFETY: this is the live tracker; no reference into it is live
+        unsafe { (*this).announces.clear(); }
 //|     }
     } }
 //|
@@ -1020,17 +1076,21 @@ impl tau_tracker {
 //|     void timeout_requests(time_t now)
 //|     {
 impl tau_tracker {
-    fn timeout_requests(&mut self, now: i64) {
+    // [deviation: announcer_udp.600]
+    // SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
+    unsafe fn timeout_requests(this: *mut Self, now: i64) {
 //|         for (ipp_t ipp = 0; ipp < NUM_TR_AF_INET_TYPES; ++ipp)
 //|         {
         { let mut ipp: ipp_t = 0; while (ipp as i32) < (NUM_TR_AF_INET_TYPES.0 as i32) {
 //|             if (auto const conn_at = connecting_at[ipp]; conn_at != 0 && conn_at + ConnectionRequestTtl < now)
 //|             {
-            { let conn_at = self.connecting_at[ipp as usize]; if conn_at != 0 && conn_at + tau_tracker::ConnectionRequestTtl < now {
+            // SAFETY: this is the live tracker; no reference into it is live
+            { let conn_at = unsafe { (*this).connecting_at[ipp as usize] }; if conn_at != 0 && conn_at + tau_tracker::ConnectionRequestTtl < now {
 //|                 auto empty_buf = PayloadBuffer{};
                 let mut empty_buf = PayloadBuffer::new();
 //|                 on_connection_response(static_cast<tr_address_type>(ipp), TAU_ACTION_ERROR, empty_buf);
-                self.on_connection_response(tr_address_type(ipp), TAU_ACTION_ERROR, &mut empty_buf);
+                // SAFETY: this is the live tracker; on_connection_response takes the raw receiver
+                unsafe { Self::on_connection_response(this, tr_address_type(ipp), TAU_ACTION_ERROR, &mut empty_buf); }
 //|             }
             } }
 //|         }
@@ -1038,11 +1098,11 @@ impl tau_tracker {
         } }
 //|
 //|         timeout_requests(announces, now, "announce"sv);
-        // [deviation: announcer_udp.051]
-        { let mut requests = std::mem::take(&mut self.announces); self.timeout_requests__2(&mut requests, now, b"announce"); requests.append(&mut self.announces); self.announces = requests; }
+        // SAFETY: this is the live tracker; the list is walked through a raw pointer to it, so callbacks see and may extend the live list
+        unsafe { Self::timeout_requests__2(this, std::ptr::addr_of_mut!((*this).announces), now, b"announce"); }
 //|         timeout_requests(scrapes, now, "scrape"sv);
-        // [deviation: announcer_udp.051]
-        { let mut requests = std::mem::take(&mut self.scrapes); self.timeout_requests__2(&mut requests, now, b"scrape"); requests.append(&mut self.scrapes); self.scrapes = requests; }
+        // SAFETY: this is the live tracker; the list is walked through a raw pointer to it, so callbacks see and may extend the live list
+        unsafe { Self::timeout_requests__2(this, std::ptr::addr_of_mut!((*this).scrapes), now, b"scrape"); }
 //|     }
     } }
 //|
@@ -1051,26 +1111,41 @@ impl tau_tracker {
 //|     {
 impl tau_tracker {
     // [deviation: announcer_udp.050]
-    fn timeout_requests__2<T: tau_tracker__Request>(&mut self, requests: &mut std::collections::LinkedList<T>, now: i64, name: &[u8]) {
+    // [deviation: announcer_udp.600]
+    // SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
+    unsafe fn timeout_requests__2<T: tau_tracker__Request>(this: *mut Self, requests: *mut std::collections::LinkedList<T>, now: i64, name: &[u8]) {
 //|         for (auto it = std::begin(requests); it != std::end(requests);)
 //|         {
-        for _ in 0..requests.len() {
-            let mut req = requests.pop_front().unwrap();
+        let mut it: usize = 0;
+        // SAFETY: requests points at a list of the live tracker; the length is re-read at every step because a callback can append to the list, as std::list's end() is
+        while it < unsafe { (*requests).len() } {
 //|             if (auto& req = *it; req.expires_at() <= now)
 //|             {
-            if req.expires_at() <= now {
+            // SAFETY: it < len, checked above; only the element pointer is kept, no reference into the list is live across the callback
+            let req: *mut T = unsafe { (*requests).iter_mut().nth(it).unwrap() };
+            // SAFETY: req points at a live element of the list
+            if unsafe { (*req).expires_at() } <= now {
 //|                 logtrace(log_name(), fmt::format("timeout {} req {}", name, fmt::ptr(&req)));
-                logtrace!(self.log_name(), bformat!("timeout {} req {:p}", shim::B(name), &req));
+                // SAFETY: this is the live tracker; the authority it names outlives it
+                let log_name = unsafe { (*this).log_name() };
+                logtrace!(log_name, bformat!("timeout {} req {:p}", shim::B(name), req));
 //|                 req.fail(false, true, "");
-                req.fail(false, true, b"");
+                // SAFETY: req points at a live element of the list; the callback it runs can re-enter the tracker
+                unsafe { (*req).fail(false, true, b""); }
 //|                 it = requests.erase(it);
-                drop(req);
+                // the cursor follows req, as std::list's iterator would, if the callback moved it; if the callback removed it nothing is erased
+                // SAFETY: requests points at the live list; req is only compared by address
+                if let Some(pos) = unsafe { (*requests).iter().position(|r| std::ptr::eq(r as *const T, req as *const T)) } {
+                    it = pos;
+                    // SAFETY: requests points at the live list; the elements before it stay in place and the one at it is dropped, so the surviving order is unchanged
+                    unsafe { let mut tail = (*requests).split_off(it); tail.pop_front(); (*requests).append(&mut tail); }
+                }
 //|             }
 //|             else
 //|             {
             } else {
 //|                 ++it;
-                requests.push_back(req);
+                it = it.wrapping_add(1);
 //|             }
             }
 //|         }
@@ -1082,22 +1157,25 @@ impl tau_tracker {
 //|
 //|     void maybe_send_requests(time_t now)
 impl tau_tracker {
-    fn maybe_send_requests(&mut self, now: i64) {
+    // [deviation: announcer_udp.600]
+    // SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
+    unsafe fn maybe_send_requests(this: *mut Self, now: i64) {
 //|     {
 //|         if (!has_addr())
 //|         {
-        if !self.has_addr() {
+        // SAFETY: this is the live tracker; the shared reference ends with the call
+        if unsafe { !(*this).has_addr() } {
 //|             return;
             return;
 //|         }
         }
 //|
 //|         maybe_send_requests(announces, now);
-        // [deviation: announcer_udp.051]
-        { let mut requests = std::mem::take(&mut self.announces); self.maybe_send_requests__2(&mut requests, now); requests.append(&mut self.announces); self.announces = requests; }
+        // SAFETY: this is the live tracker; the list is walked through a raw pointer to it
+        unsafe { Self::maybe_send_requests__2(this, std::ptr::addr_of_mut!((*this).announces), now); }
 //|         maybe_send_requests(scrapes, now);
-        // [deviation: announcer_udp.051]
-        { let mut requests = std::mem::take(&mut self.scrapes); self.maybe_send_requests__2(&mut requests, now); requests.append(&mut self.scrapes); self.scrapes = requests; }
+        // SAFETY: this is the live tracker; the list is walked through a raw pointer to it
+        unsafe { Self::maybe_send_requests__2(this, std::ptr::addr_of_mut!((*this).scrapes), now); }
 //|     }
     } }
 //|
@@ -1106,33 +1184,43 @@ impl tau_tracker {
 //|     {
 impl tau_tracker {
     // [deviation: announcer_udp.050]
-    fn maybe_send_requests__2<T: tau_tracker__Request>(&mut self, reqs: &mut std::collections::LinkedList<T>, now: i64) {
+    // [deviation: announcer_udp.600]
+    // SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
+    unsafe fn maybe_send_requests__2<T: tau_tracker__Request>(this: *mut Self, reqs: *mut std::collections::LinkedList<T>, now: i64) {
 //|         for (auto it = std::begin(reqs); it != std::end(reqs);)
 //|         {
-        for _ in 0..reqs.len() {
+        let mut it: usize = 0;
+        // SAFETY: reqs points at a list of the live tracker; the length is re-read at every step, as std::list's end() is
+        while it < unsafe { (*reqs).len() } {
 //|             auto& req = *it;
-            let mut req = reqs.pop_front().unwrap();
+            // SAFETY: it < len, checked above; only the element pointer is kept, no reference into the list is live across the calls below
+            let req: *mut T = unsafe { (*reqs).iter_mut().nth(it).unwrap() };
 //|
 //|             if (req.sent_at != 0 || // it's already been sent; we're awaiting a response
 //|                 !maybe_send_request(req.ip_protocol, std::data(req.payload), std::size(req.payload), now))
 //|             {
-            if req.request_sent_at() != 0 || !self.maybe_send_request(req.request_ip_protocol(), req.request_payload().data(), req.request_payload().size(), now) {
+            // SAFETY: req points at a live element of the list; this is the live tracker; the temporary references end with each call
+            if unsafe { (*req).request_sent_at() != 0 || !(*this).maybe_send_request((*req).request_ip_protocol(), (*req).request_payload().data(), (*req).request_payload().size(), now) } {
 //|                 ++it;
-                reqs.push_back(req);
+                it = it.wrapping_add(1);
 //|                 continue;
                 continue;
 //|             }
             }
 //|             logdbg(log_name(), fmt::format("sent req {}", fmt::ptr(&req)));
-            logdbg!(self.log_name(), bformat!("sent req {:p}", &req));
+            // SAFETY: this is the live tracker; the authority it names outlives it
+            let log_name = unsafe { (*this).log_name() };
+            logdbg!(log_name, bformat!("sent req {:p}", req));
 //|             req.sent_at = now;
-            req.set_request_sent_at(now);
+            // SAFETY: req points at a live element of the list
+            unsafe { (*req).set_request_sent_at(now); }
 //|
 //|             if (req.has_callback())
 //|             {
-            if req.has_callback() {
+            // SAFETY: req points at a live element of the list
+            if unsafe { (*req).has_callback() } {
 //|                 ++it;
-                reqs.push_back(req);
+                it = it.wrapping_add(1);
 //|                 continue;
                 continue;
 //|             }
@@ -1140,7 +1228,8 @@ impl tau_tracker {
 //|
 //|             // no response needed, so we can remove it now
 //|             it = reqs.erase(it);
-            drop(req);
+            // SAFETY: reqs points at the live list; the elements before it stay in place and the one at it is dropped, so the surviving order is unchanged
+            unsafe { let mut tail = (*reqs).split_off(it); tail.pop_front(); (*reqs).append(&mut tail); }
 //|         }
         }
 //|     }
@@ -1309,10 +1398,13 @@ impl tr_announcer_udp_impl {
 //|
 //|     void announce(tr_announce_request const& request, tr_announce_response_func on_response) override
 //|     {
-impl tr_announcer_udp for tr_announcer_udp_impl {
-    fn announce(&mut self, request: &tr_announce_request, on_response: tr_announce_response_func) {
+impl tr_announcer_udp_impl {
+    // [deviation: announcer_udp.600]
+    // SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
+    pub unsafe fn announce(this: *mut Self, request: &tr_announce_request, on_response: tr_announce_response_func) {
 //|         auto* const tracker = get_tracker_from_url(request.announce_url);
-        let tracker = self.get_tracker_from_url(request.announce_url);
+        // SAFETY: this is the live announcer; the temporary reference ends with the call
+        let tracker = unsafe { (*this).get_tracker_from_url(request.announce_url) };
 //|         if (tracker == nullptr)
         if tracker.is_null() {
 //|         {
@@ -1320,8 +1412,6 @@ impl tr_announcer_udp for tr_announcer_udp_impl {
             return;
 //|         }
         }
-        // SAFETY: tracker is non-null and points at a node of trackers_, which the list does not move; nothing here removes it
-        let tracker = unsafe { &mut *tracker };
 //|
 //|         auto const data = std::make_shared<tau_announce_data>(std::move(on_response));
         let data = shim::make_shared(tau_announce_data::new(on_response));
@@ -1331,20 +1421,27 @@ impl tr_announcer_udp for tr_announcer_udp_impl {
 //|         {
 //|             tracker->announces.emplace_back(static_cast<tr_address_type>(ipp), mediator_.announce_ip(), request, data);
             // SAFETY: the mediator outlives the announcer (upstream holds it by reference)
-            tracker.announces.push_back(tau_announce_request::new(tr_address_type(ipp), unsafe { (*self.mediator_).announce_ip() }, request, data.clone()));
+            let announce_ip = unsafe { (*(*this).mediator_).announce_ip() };
+            // SAFETY: tracker is non-null and points at a node of trackers_, which the list does not move; nothing here removes it
+            unsafe { (*tracker).announces.push_back(tau_announce_request::new(tr_address_type(ipp), announce_ip, request, data.clone())); }
 //|         }
             ipp = ipp.wrapping_add(1);
         }
 //|         tracker->upkeep(false);
-        tracker.upkeep(false);
+        // SAFETY: tracker is non-null and points at a node of trackers_; upkeep takes the raw receiver because its callbacks can re-enter the tracker
+        unsafe { tau_tracker::upkeep(tracker, false); }
 //|     }
-    }
+    } }
 //|
 //|     void scrape(tr_scrape_request const& request, tr_scrape_response_func on_response) override
 //|     {
-    fn scrape(&mut self, request: &tr_scrape_request, on_response: tr_scrape_response_func) {
+impl tr_announcer_udp_impl {
+    // [deviation: announcer_udp.600]
+    // SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
+    pub unsafe fn scrape(this: *mut Self, request: &tr_scrape_request, on_response: tr_scrape_response_func) {
 //|         auto* const tracker = get_tracker_from_url(request.scrape_url);
-        let tracker = self.get_tracker_from_url(request.scrape_url);
+        // SAFETY: this is the live announcer; the temporary reference ends with the call
+        let tracker = unsafe { (*this).get_tracker_from_url(request.scrape_url) };
 //|         if (tracker == nullptr)
         if tracker.is_null() {
 //|         {
@@ -1352,34 +1449,47 @@ impl tr_announcer_udp for tr_announcer_udp_impl {
             return;
 //|         }
         }
-        // SAFETY: tracker is non-null and points at a node of trackers_, which the list does not move; nothing here removes it
-        let tracker = unsafe { &mut *tracker };
 //|
 //|         tracker->scrapes.emplace_back(request, std::move(on_response));
-        tracker.scrapes.push_back(tau_scrape_request::new(request, on_response));
+        // SAFETY: tracker is non-null and points at a node of trackers_, which the list does not move; nothing here removes it
+        unsafe { (*tracker).scrapes.push_back(tau_scrape_request::new(request, on_response)); }
 //|         tracker->upkeep(false);
-        tracker.upkeep(false);
+        // SAFETY: tracker is non-null and points at a node of trackers_; upkeep takes the raw receiver because its callbacks can re-enter the tracker
+        unsafe { tau_tracker::upkeep(tracker, false); }
 //|     }
-    }
+    } }
 //|
 //|     void upkeep() override
 //|     {
-    fn upkeep(&mut self) {
+impl tr_announcer_udp_impl {
+    // [deviation: announcer_udp.600]
+    // SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
+    pub unsafe fn upkeep(this: *mut Self) {
 //|         for (auto& tracker : trackers_)
-        for tracker in self.trackers_.iter_mut() {
 //|         {
+        // [deviation: announcer_udp.050]
+        let mut it: usize = 0;
+        // SAFETY: this is the live announcer; the length is re-read at every step, as std::list's end() is
+        while it < unsafe { (*this).trackers_.len() } {
+            // SAFETY: it < len, checked above; only the element pointer is kept, no reference into the list is live across the call
+            let tracker: *mut tau_tracker = unsafe { (*this).trackers_.iter_mut().nth(it).unwrap() };
 //|             tracker.upkeep();
-            tracker.upkeep(true);
+            // SAFETY: tracker points at a live node of trackers_; upkeep takes the raw receiver because its callbacks can re-enter the announcer
+            unsafe { tau_tracker::upkeep(tracker, true); }
+            it = it.wrapping_add(1);
 //|         }
         }
 //|     }
-    }
+    } }
 //|
 //|     // @brief process an incoming udp message if it's a tracker response.
 //|     // @return true if msg was a tracker response; false otherwise
 //|     bool handle_message(uint8_t const* msg, size_t msglen, struct sockaddr const* from, socklen_t /*fromlen*/) override
 //|     {
-    fn handle_message(&mut self, msg: *const u8, msglen: usize, from: *const libc::sockaddr, _fromlen: libc::socklen_t) -> bool {
+impl tr_announcer_udp_impl {
+    // [deviation: announcer_udp.600]
+    // SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
+    pub unsafe fn handle_message(this: *mut Self, msg: *const u8, msglen: usize, from: *const libc::sockaddr, _fromlen: libc::socklen_t) -> bool {
 //|         if (msglen < sizeof(uint32_t) * 2)
         if msglen < std::mem::size_of::<u32>().wrapping_mul(2) {
 //|         {
@@ -1414,18 +1524,28 @@ impl tr_announcer_udp for tr_announcer_udp_impl {
 //|         auto const ip_protocol = socket_address ? socket_address->address().type : NUM_TR_AF_INET_TYPES;
         let ip_protocol: tr_address_type = socket_address.as_ref().map_or(NUM_TR_AF_INET_TYPES, |sa| sa.address().r#type);
 //|         for (auto& tracker : trackers_)
-        for tracker in self.trackers_.iter_mut() {
+        // [deviation: announcer_udp.050]
+        let mut it_trackers: usize = 0;
+        // SAFETY: this is the live announcer; the length is re-read at every step, as std::list's end() is
+        while it_trackers < unsafe { (*this).trackers_.len() } {
+            // SAFETY: it_trackers < len, checked above; only the element pointer is kept, no reference into the list is live across the callbacks below
+            let tracker: *mut tau_tracker = unsafe { (*this).trackers_.iter_mut().nth(it_trackers).unwrap() };
 //|         {
 //|             // is it a connection response?
 //|             if (tr_address::is_valid(ip_protocol) && tracker.connecting_at[ip_protocol] != 0 &&
-            if tr_address::is_valid(ip_protocol) && tracker.connecting_at[ip_protocol.0 as usize] != 0 &&
+            // SAFETY: tracker points at a live node of trackers_; the shared reads end with each expression
+            if tr_address::is_valid(ip_protocol) && unsafe { (*tracker).connecting_at[ip_protocol.0 as usize] } != 0 &&
 //|                 transaction_id == tracker.connection_transaction_id[ip_protocol])
-                transaction_id == tracker.connection_transaction_id[ip_protocol.0 as usize] {
+                // SAFETY: tracker points at a live node of trackers_
+                transaction_id == unsafe { (*tracker).connection_transaction_id[ip_protocol.0 as usize] } {
 //|             {
 //|                 logtrace(tracker.log_name(), fmt::format("{} is my connection request!", transaction_id));
-                logtrace!(tracker.log_name(), bformat!("{} is my connection request!", transaction_id));
+                // SAFETY: tracker points at a live node of trackers_; the authority it names outlives it
+                let log_name = unsafe { (*tracker).log_name() };
+                logtrace!(log_name, bformat!("{} is my connection request!", transaction_id));
 //|                 tracker.on_connection_response(ip_protocol, action_id, buf);
-                tracker.on_connection_response(ip_protocol, action_id, &mut buf);
+                // SAFETY: tracker points at a live node of trackers_; on_connection_response takes the raw receiver because its callbacks can re-enter the announcer
+                unsafe { tau_tracker::on_connection_response(tracker, ip_protocol, action_id, &mut buf); }
 //|                 return true;
                 return true;
 //|             }
@@ -1433,25 +1553,34 @@ impl tr_announcer_udp for tr_announcer_udp_impl {
 //|
 //|             // is it a response to one of this tracker's announces?
 //|             if (auto& reqs = tracker.announces; !std::empty(reqs))
-            if !tracker.announces.is_empty() {
+            // SAFETY: tracker points at a live node of trackers_
+            if unsafe { !(*tracker).announces.is_empty() } {
 //|             {
 //|                 if (auto it = std::find_if(
 //|                         std::begin(reqs),
 //|                         std::end(reqs),
 //|                         [&transaction_id](auto const& req) { return req.transaction_id == transaction_id; });
 //|                     it != std::end(reqs))
-                if let Some(pos) = tracker.announces.iter().position(|req| req.transaction_id == transaction_id) {
+                // SAFETY: tracker points at a live node of trackers_; the temporary reference ends with the call
+                if let Some(pos) = unsafe { (*tracker).announces.iter().position(|req| req.transaction_id == transaction_id) } {
 //|                 {
 //|                     logtrace(tracker.log_name(), fmt::format("{} is an announce request!", transaction_id));
-                    logtrace!(tracker.log_name(), bformat!("{} is an announce request!", transaction_id));
+                    // SAFETY: tracker points at a live node of trackers_; the authority it names outlives it
+                    let log_name = unsafe { (*tracker).log_name() };
+                    logtrace!(log_name, bformat!("{} is an announce request!", transaction_id));
 //|                     it->on_response(ip_protocol, action_id, buf);
-                    tracker.announces.iter_mut().nth(pos).unwrap().on_response(ip_protocol, action_id, &mut buf);
+                    // SAFETY: pos is a valid index, found above; only the element pointer is kept, no reference into the list is live across the callback
+                    let req: *mut tau_announce_request = unsafe { (*tracker).announces.iter_mut().nth(pos).unwrap() };
+                    // SAFETY: req points at a live element of the list; the callback it runs can re-enter the tracker
+                    unsafe { (*req).on_response(ip_protocol, action_id, &mut buf); }
 //|                     reqs.erase(it);
                     // [deviation: announcer_udp.100]
-                    // erase element pos: keep the front part, drop the first element of the rest, append the rest back
-                    let mut tail = tracker.announces.split_off(pos);
-                    tail.pop_front();
-                    tracker.announces.append(&mut tail);
+                    // erase the element at req's current position (a callback can have moved or removed it; std::list's iterator would follow it): keep the front part, drop the first element of the rest, append the rest back
+                    // SAFETY: tracker points at a live node of trackers_; req is only compared by address
+                    if let Some(pos) = unsafe { (*tracker).announces.iter().position(|r| std::ptr::eq(r, req)) } {
+                        // SAFETY: tracker points at a live node of trackers_; no reference into the list is live
+                        unsafe { let mut tail = (*tracker).announces.split_off(pos); tail.pop_front(); (*tracker).announces.append(&mut tail); }
+                    }
 //|                     return true;
                     return true;
 //|                 }
@@ -1461,31 +1590,41 @@ impl tr_announcer_udp for tr_announcer_udp_impl {
 //|
 //|             // is it a response to one of this tracker's scrapes?
 //|             if (auto& reqs = tracker.scrapes; !std::empty(reqs))
-            if !tracker.scrapes.is_empty() {
+            // SAFETY: tracker points at a live node of trackers_
+            if unsafe { !(*tracker).scrapes.is_empty() } {
 //|             {
 //|                 if (auto it = std::find_if(
 //|                         std::begin(reqs),
 //|                         std::end(reqs),
 //|                         [&transaction_id](auto const& req) { return req.transaction_id == transaction_id; });
 //|                     it != std::end(reqs))
-                if let Some(pos) = tracker.scrapes.iter().position(|req| req.transaction_id == transaction_id) {
+                // SAFETY: tracker points at a live node of trackers_; the temporary reference ends with the call
+                if let Some(pos) = unsafe { (*tracker).scrapes.iter().position(|req| req.transaction_id == transaction_id) } {
 //|                 {
 //|                     logtrace(tracker.log_name(), fmt::format("{} is a scrape request!", transaction_id));
-                    logtrace!(tracker.log_name(), bformat!("{} is a scrape request!", transaction_id));
+                    // SAFETY: tracker points at a live node of trackers_; the authority it names outlives it
+                    let log_name = unsafe { (*tracker).log_name() };
+                    logtrace!(log_name, bformat!("{} is a scrape request!", transaction_id));
 //|                     it->on_response(action_id, buf);
-                    tracker.scrapes.iter_mut().nth(pos).unwrap().on_response(action_id, &mut buf);
+                    // SAFETY: pos is a valid index, found above; only the element pointer is kept, no reference into the list is live across the callback
+                    let req: *mut tau_scrape_request = unsafe { (*tracker).scrapes.iter_mut().nth(pos).unwrap() };
+                    // SAFETY: req points at a live element of the list; the callback it runs can re-enter the tracker
+                    unsafe { (*req).on_response(action_id, &mut buf); }
 //|                     reqs.erase(it);
                     // [deviation: announcer_udp.100]
-                    // erase element pos: keep the front part, drop the first element of the rest, append the rest back
-                    let mut tail = tracker.scrapes.split_off(pos);
-                    tail.pop_front();
-                    tracker.scrapes.append(&mut tail);
+                    // erase the element at req's current position (a callback can have moved or removed it; std::list's iterator would follow it): keep the front part, drop the first element of the rest, append the rest back
+                    // SAFETY: tracker points at a live node of trackers_; req is only compared by address
+                    if let Some(pos) = unsafe { (*tracker).scrapes.iter().position(|r| std::ptr::eq(r, req)) } {
+                        // SAFETY: tracker points at a live node of trackers_; no reference into the list is live
+                        unsafe { let mut tail = (*tracker).scrapes.split_off(pos); tail.pop_front(); (*tracker).scrapes.append(&mut tail); }
+                    }
 //|                     return true;
                     return true;
 //|                 }
                 }
 //|             }
             }
+            it_trackers = it_trackers.wrapping_add(1);
 //|         }
         }
 //|
@@ -1493,16 +1632,16 @@ impl tr_announcer_udp for tr_announcer_udp_impl {
 //|         return false;
         return false;
 //|     }
-    }
+    } }
 //|
 //|     [[nodiscard]] bool is_idle() const noexcept override
 //|     {
-    fn is_idle(&self) -> bool {
+impl tr_announcer_udp_impl {
+    pub fn is_idle(&self) -> bool {
 //|         return std::all_of(std::begin(trackers_), std::end(trackers_), [](auto const& tracker) { return tracker.is_idle(); });
         return self.trackers_.iter().all(|tracker| tracker.is_idle());
 //|     }
-    }
-}
+    } }
 //|
 //| private:
 // [no-equivalent: access specifier]
@@ -1622,6 +1761,27 @@ impl tr_announcer_udp_impl {
 struct tr_announcer_udp_impl {
     trackers_: std::collections::LinkedList<tau_tracker>,
     mediator_: *mut (dyn tr_announcer_udp__Mediator + 'static),
+}
+impl tr_announcer_udp for tr_announcer_udp_impl {
+    fn announce(&mut self, request: &tr_announce_request, on_response: tr_announce_response_func) {
+        // SAFETY: self is the live announcer; the inherent method takes the raw receiver
+        unsafe { tr_announcer_udp_impl::announce(self as *mut tr_announcer_udp_impl, request, on_response) }
+    }
+    fn scrape(&mut self, request: &tr_scrape_request, on_response: tr_scrape_response_func) {
+        // SAFETY: self is the live announcer; the inherent method takes the raw receiver
+        unsafe { tr_announcer_udp_impl::scrape(self as *mut tr_announcer_udp_impl, request, on_response) }
+    }
+    fn upkeep(&mut self) {
+        // SAFETY: self is the live announcer; the inherent method takes the raw receiver
+        unsafe { tr_announcer_udp_impl::upkeep(self as *mut tr_announcer_udp_impl) }
+    }
+    fn handle_message(&mut self, msg: *const u8, msglen: usize, from: *const libc::sockaddr, fromlen: libc::socklen_t) -> bool {
+        // SAFETY: self is the live announcer; the inherent method takes the raw receiver
+        unsafe { tr_announcer_udp_impl::handle_message(self as *mut tr_announcer_udp_impl, msg, msglen, from, fromlen) }
+    }
+    fn is_idle(&self) -> bool {
+        tr_announcer_udp_impl::is_idle(self)
+    }
 }
 //|
 //| } // namespace
