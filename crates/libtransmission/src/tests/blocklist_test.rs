@@ -44,12 +44,7 @@ use crate::shim::gtest::*;
 //|         "Fox Speed Channel:216.79.131.192-216.79.131.223\n"
 //|         "IPv6 example:2001:db8::-2001:db8:ffff:ffff:ffff:ffff:ffff:ffff\n";
 impl BlocklistTest {
-    const Contents1: &std::ffi::CStr = c"10.5.6.7/8\n\
-Austin Law Firm:216.16.1.144-216.16.1.151\n\
-Sargent Controls and Aerospace:216.19.18.0-216.19.18.255\n\
-Corel Corporation:216.21.157.192-216.21.157.223\n\
-Fox Speed Channel:216.79.131.192-216.79.131.223\n\
-IPv6 example:2001:db8::-2001:db8:ffff:ffff:ffff:ffff:ffff:ffff\n";
+    const Contents1: &std::ffi::CStr = c"10.5.6.7/8\nAustin Law Firm:216.16.1.144-216.16.1.151\nSargent Controls and Aerospace:216.19.18.0-216.19.18.255\nCorel Corporation:216.21.157.192-216.21.157.223\nFox Speed Channel:216.79.131.192-216.79.131.223\nIPv6 example:2001:db8::-2001:db8:ffff:ffff:ffff:ffff:ffff:ffff\n";
 //|
 //|     static char constexpr const* const Contents2 =
 //|         "10.5.6.7/8\n"
@@ -59,13 +54,7 @@ IPv6 example:2001:db8::-2001:db8:ffff:ffff:ffff:ffff:ffff:ffff\n";
 //|         "Fox Speed Channel:216.79.131.192-216.79.131.223\n"
 //|         "IPv6 example:2001:db8::-2001:db8:ffff:ffff:ffff:ffff:ffff:ffff\n"
 //|         "Evilcorp:216.88.88.0-216.88.88.255\n";
-    const Contents2: &std::ffi::CStr = c"10.5.6.7/8\n\
-Austin Law Firm:216.16.1.144-216.16.1.151\n\
-Sargent Controls and Aerospace:216.19.18.0-216.19.18.255\n\
-Corel Corporation:216.21.157.192-216.21.157.223\n\
-Fox Speed Channel:216.79.131.192-216.79.131.223\n\
-IPv6 example:2001:db8::-2001:db8:ffff:ffff:ffff:ffff:ffff:ffff\n\
-Evilcorp:216.88.88.0-216.88.88.255\n";
+    const Contents2: &std::ffi::CStr = c"10.5.6.7/8\nAustin Law Firm:216.16.1.144-216.16.1.151\nSargent Controls and Aerospace:216.19.18.0-216.19.18.255\nCorel Corporation:216.21.157.192-216.21.157.223\nFox Speed Channel:216.79.131.192-216.79.131.223\nIPv6 example:2001:db8::-2001:db8:ffff:ffff:ffff:ffff:ffff:ffff\nEvilcorp:216.88.88.0-216.88.88.255\n";
 //|
 //|     bool addressIsBlocked(char const* address_str)
 //|     {
