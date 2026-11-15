@@ -113,7 +113,9 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | TT5h-1 | file_test.cc.01 (1-338, fixture + getInfo, readFile) | haiku/low | done bc6af91: 2 TEST_F, 52 EXPECT, 1 gap (__FUNCTION__) (239k) | TT5h-1.md |
 | TT5h-2..4 | .02 (339-642), .03 (643-1027), .04 (1028-1394) | haiku/low | done: 074fd0f (3 TEST_F, 4 gaps; 128k), d9c76fd (6 TEST_F; 172k), bb08741 (8 TEST_F, 2 gaps; 174k) | TT5h-2..4.md |
 | COORD | reassemble src/tests/file_test.rs (1394 `//|` lines, 2313 rs lines, line-check OK), `//|` counts per part checked, parts deleted | — | done | |
-| BF5h | build-fix per docs/phase2/w5-build/BF5h-brief.md | sonnet/low | running | BF5h.md |
+| BF5h | build-fix per docs/phase2/w5-build/BF5h-brief.md | sonnet/low | done bd71d39: CI PASSED, 637/0/9, pass-compare 460/461 (D-110), MISSING 0, stubs 0/0; code fix tr_session field drop order (TearDown hang, D-093(a)); DEV session.302/400/401 locators only, no id lost; COORD devcheck 84/1 (session_id.005) (112k) | BF5h.md |
+| (rs map) | file_test.rs at bd71d39: up 1→1, up 643→1108, end 2313 | | | |
+| R5h-1/2 | review file_test.rs 1-1107 / 1108-2313 + BF5h hunks (session.rs drop order, mod.rs, DEVIATIONS.md) | haiku/low | running | R5h-1/2.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
