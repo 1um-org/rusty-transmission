@@ -138,7 +138,11 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | BF5j | build-fix per docs/phase2/w5-build/BF5j-brief.md | sonnet/low | done f781263: CI PASSED, 689/0/11, pass-compare 512/513 (D-110), MISSING 0, stubs 0; code fixes torrent.rs (dropped `else` in on_metainfo_completed, stale file_subpath_c_ refresh; D-093(a)); torrent DEV locators shifted; no DEV id lost; COORD devcheck bad = torrents.001, session_id.005, handshake.150 (withdrawn) + handshake.201 (pre-existing parser quirk, tag present at 399) (159k) | BF5j.md |
 | R5j-1..3 | resume_test.rs (819) + torrent.rs BF hunks / rename_test.rs (887) + mod.rs, DEVIATIONS.md hunks / handshake_test.rs (951) | haiku/low | done: 0de279f reject 0/2/1 + COORD (cache-refresh tags); 3570c74 reject 0/5/2 (wrapping, aliasing); b27fa29 reject 1/7/1 (latent aliasing of `res`) | R5j-1..3.md |
 | COORD | rulings D-133 (+ K1 clarification) | — | done 07341e3 | |
-| RF5j-1 | D-133 all items + full CI | sonnet/low | running | RF5j-1-applied.md |
+| RF5j-1 | D-133 all items + full CI | sonnet/low | done fe84f9c: all applied; CI PASSED 689/0/11 (153k) | RF5j-1-applied.md |
+| VR5j | verify RF5j-1 + 5j evidence (ci-logs/*-p2w5-5j-final.log) | haiku/low | done d6d858c: reject RN-1 (rename_test SAFETY untrue on timeout path) + K1 (39 macro-arg unsafe not hoisted); evidence 689/0/11, 512/513, unsafe 3849/3842/0, stubs 0/0 (189k) | VR5j.md |
+| COORD | rulings D-134 | — | done 8d96f16 | |
+| RF5j-2 | D-134 (a) UB row + SAFETY, (b) hoist + full CI | haiku/low | running | RF5j-2-applied.md |
+| VR5j-2 | verify RF5j-2 diff | haiku/low | next | VR5j-2.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
