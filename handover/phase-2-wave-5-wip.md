@@ -130,7 +130,10 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | COORD | rulings D-130 | — | done 9276468 | |
 | RF5i-1 | D-130 (a)-(d) + C1 gap tag + full CI | haiku/low | done 5e27166: 17/19 applied (2 n/a); CI PASSED 667/0/11 (158k) | RF5i-1-applied.md |
 | VR5i | verify RF5i-1 vs D-130 + 5i evidence (ci-logs/*-p2w5-5i-final.log) | haiku/low | done 26c3048: sign-off; 667/0/11, 490/491, unsafe 3725/3718/0, stubs 0/0; 5 open items ruled in D-131 (160k) | VR5i.md |
-| COORD | LEDGER 8 rows, D-131 (5i closed) | — | done | |
+| COORD | LEDGER 8 rows, D-131 (5i closed) | — | done 774a8c5 | |
+| COORD5 | 5j plan D-132, briefs TT5j-common.md, BF5j-brief.md, R5j-common.md | — | done eea87a4 | |
+| TT5j-1, -3, -5 | resume .01 (1-297), rename .01 (1-228), handshake .01 (1-318) | haiku/low | running | TT5j-1/3/5.md |
+| TT5j-2, -4, -6 | resume .02 (298-472), rename .02 (229-497), handshake .02 (319-523) | haiku/low | after batch 1 | TT5j-2/4/6.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
