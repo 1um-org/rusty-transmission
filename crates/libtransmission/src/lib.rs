@@ -296,6 +296,11 @@ pub mod resume;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod rpcimpl;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod serializer;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -525,9 +530,6 @@ pub mod macro_probe_b;
 
 #[path = "stubs/rpc_server.rs"]
 pub mod rpc_server;
-
-#[path = "stubs/rpcimpl.rs"]
-pub mod rpcimpl;
 
 #[cfg(test)]
 #[macro_use]

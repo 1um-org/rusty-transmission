@@ -46,6 +46,8 @@ pub const Version: &[u8] = b"2.0";
 //| namespace Error
 //| {
 pub mod Error {
+// [no-equivalent: the C++ namespace JsonRpc::Error is split across two Rust modules (Error, Error__2); the functions of the second are re-exported here so `Error::to_string` resolves as upstream]
+pub use super::Error__2::*;
 //| enum Code : int16_t
 //| {
 //|     PARSE_ERROR = -32700,
@@ -109,6 +111,25 @@ use crate::torrents::*;
 use crate::transmission::*;
 use crate::utils::*;
 use crate::variant::*;
+use std::ffi::{c_char, c_void};
+use std::collections::{BTreeMap, BTreeSet};
+use crate::shim::{cstr_to_sv, seconds};
+use crate::values::*;
+use crate::announcer::*;
+use crate::crypto_utils::*;
+use crate::error::*;
+use crate::file::*;
+use crate::file_capacity::*;
+use crate::file_posix::*;
+use crate::interned_string::*;
+use crate::net::*;
+use crate::peer_mgr::*;
+use crate::bandwidth::*;
+use crate::torrent_ctor::*;
+use crate::tr_strbuf::*;
+use crate::version::*;
+use crate::web::*;
+use crate::web_utils::*;
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
 //| // or any future license endorsed by Mnemosyne LLC.
@@ -294,11 +315,7 @@ pub fn build(code: Error::Code, data: tr_variant__Map) -> tr_variant__Map {
 //| } // namespace Error
 }
 // [no-equivalent: Error::Code is an integer; the enum-to-variant assignment is the variant Val glue (as api_compat.rs)]
-impl tr_variant__Val for Error::Code {
-    fn assign_to(self, this: &mut tr_variant) {
-        this.operator_assign(self.0 as i64);
-    }
-}
+// (the `tr_variant__Val for Error::Code` glue lives in api_compat.rs; not repeated here)
 //|
 //| namespace
 //| {
@@ -593,11 +610,11 @@ fn getTorrents(session: *mut tr_session, args: &tr_variant__Map) -> Vec<*mut tr_
 fn notifyBatchQueueChange(session: *mut tr_session, torrents: &Vec<*mut tr_torrent>) {
     for tor in torrents.iter().copied() {
         // SAFETY: session is the live session; rpcNotify takes the raw receiver (D-115 a1)
-        unsafe { rpcNotify(session, TR_RPC_TORRENT_CHANGED, tor) };
+        unsafe { tr_session::rpcNotify(session, TR_RPC_TORRENT_CHANGED, tor) };
     }
 
     // SAFETY: as above
-    unsafe { rpcNotify(session, TR_RPC_SESSION_QUEUE_POSITIONS_CHANGED, std::ptr::null_mut()) };
+    unsafe { tr_session::rpcNotify(session, TR_RPC_SESSION_QUEUE_POSITIONS_CHANGED, std::ptr::null_mut()) };
 }
 //|
 //| [[nodiscard]] std::pair<JsonRpc::Error::Code, std::string> queueMoveTop(
@@ -698,7 +715,7 @@ fn torrentStart(session: *mut tr_session, args_in: &tr_variant__Map, args_out: &
         if !unsafe { (*tor).is_running() } {
             tr_torrentStart(tor);
             // SAFETY: as above; the notification receives the pointer only
-            unsafe { rpcNotify(session, TR_RPC_TORRENT_STARTED, tor) };
+            unsafe { tr_session::rpcNotify(session, TR_RPC_TORRENT_STARTED, tor) };
         }
     }
 
@@ -735,7 +752,7 @@ fn torrentStartNow(session: *mut tr_session, args_in: &tr_variant__Map, args_out
         if !unsafe { (*tor).is_running() } {
             tr_torrentStartNow(tor);
             // SAFETY: as above; the notification receives the pointer only
-            unsafe { rpcNotify(session, TR_RPC_TORRENT_STARTED, tor) };
+            unsafe { tr_session::rpcNotify(session, TR_RPC_TORRENT_STARTED, tor) };
         }
     }
 
@@ -765,7 +782,7 @@ fn torrentStop(session: *mut tr_session, args_in: &tr_variant__Map, args_out: &m
             // SAFETY: as above; the temporary &mut ends with the statement
             unsafe { (*tor).stop_soon() };
             // SAFETY: as above; the notification receives the pointer only
-            unsafe { rpcNotify(session, TR_RPC_TORRENT_STOPPED, tor) };
+            unsafe { tr_session::rpcNotify(session, TR_RPC_TORRENT_STOPPED, tor) };
         }
     }
 
@@ -796,7 +813,7 @@ fn torrentRemove(session: *mut tr_session, args_in: &tr_variant__Map, args_out: 
 
     for tor in getTorrents(session, args_in) {
         // SAFETY: session is the live session; rpcNotify takes the raw receiver (D-115 a1)
-        let status = unsafe { rpcNotify(session, r#type, tor) };
+        let status = unsafe { tr_session::rpcNotify(session, r#type, tor) };
         if (status.0 & TR_RPC_NOREMOVE.0) == 0 {
             tr_torrentRemove(tor, delete_flag, None, std::ptr::null_mut());
         }
@@ -826,7 +843,7 @@ fn torrentReannounce(session: *mut tr_session, args_in: &tr_variant__Map, args_o
         if tr_torrentCanManualUpdate(tor) {
             tr_torrentManualUpdate(tor);
             // SAFETY: session is the live session; rpcNotify takes the raw receiver (D-115 a1)
-            unsafe { rpcNotify(session, TR_RPC_TORRENT_CHANGED, tor) };
+            unsafe { tr_session::rpcNotify(session, TR_RPC_TORRENT_CHANGED, tor) };
         }
     }
 
@@ -850,7 +867,7 @@ fn torrentVerify(session: *mut tr_session, args_in: &tr_variant__Map, args_out: 
     for tor in getTorrents(session, args_in) {
         tr_torrentVerify(tor);
         // SAFETY: session is the live session; rpcNotify takes the raw receiver (D-115 a1)
-        unsafe { rpcNotify(session, TR_RPC_TORRENT_CHANGED, tor) };
+        unsafe { tr_session::rpcNotify(session, TR_RPC_TORRENT_CHANGED, tor) };
     }
 
     (Error::SUCCESS, Vec::new())
@@ -968,7 +985,7 @@ let mut vec: tr_variant__Vector = Vec::new();
 //|     vec.reserve(n_files);
 vec.reserve(n_files);
 //|     tr_logAddDebug("Running bytes completed");
-tr_logAddDebug!("Running bytes completed");
+tr_logAddDebug!(b"Running bytes completed".to_vec());
 //|     for (tr_file_index_t idx = 0U; idx != n_files; ++idx)
 //|     {
 { let mut idx: tr_file_index_t = 0; while idx != n_files {
@@ -1155,7 +1172,7 @@ stats_map.try_emplace(TR_KEY_tier, tracker.tier);
 //|         vec.emplace_back(std::move(stats_map));
 vec.push(tr_variant::new__2(stats_map));
 //|     }
-}
+idx += 1; } }
 //|     return tr_variant{ std::move(vec) };
 return tr_variant::new__2(vec);
 //| }
@@ -1684,6 +1701,7 @@ pub fn make_torrent_field(tor: &tr_torrent, st: &tr_stat, key: tr_quark) -> tr_v
 fn make_torrent_info_map(tor: *mut tr_torrent, fields: &[tr_quark]) -> tr_variant {
     // SAFETY: `tor` is a live torrent owned by the session; the stat record and torrent are read only.
     let st: &tr_stat = unsafe { &*tr_torrentStat(tor) };
+    // SAFETY: tor is the live torrent of this call (as upstream's `tor.`)
     let tor_ref: &tr_torrent = unsafe { &*tor };
     let mut info_map = tr_variant__Map::new__2(fields.len());
     for &field in fields {
@@ -1706,6 +1724,7 @@ fn make_torrent_info_map(tor: *mut tr_torrent, fields: &[tr_quark]) -> tr_varian
 fn make_torrent_info_vec(tor: *mut tr_torrent, fields: &[tr_quark]) -> tr_variant {
     // SAFETY: see make_torrent_info_map.
     let st: &tr_stat = unsafe { &*tr_torrentStat(tor) };
+    // SAFETY: tor is the live torrent of this call (as upstream's `tor.`)
     let tor_ref: &tr_torrent = unsafe { &*tor };
     let mut info_vec: tr_variant__Vector = Vec::with_capacity(fields.len());
     for &field in fields {
@@ -2366,15 +2385,18 @@ fn torrentSet(
         }
 
         if let (Some(val), true) = (args_in.find_if__2::<tr_variant__Vector>(TR_KEY_labels), err == Error::SUCCESS) {
-            (err, errmsg) = set_labels(tor, val);
+            // SAFETY: tor is the live torrent from getTorrents; the reference lives for this call only (as upstream's `tor`)
+            (err, errmsg) = set_labels(unsafe { &mut *tor }, val);
         }
 
         if let (Some(val), true) = (args_in.find_if__2::<tr_variant__Vector>(TR_KEY_files_unwanted), err == Error::SUCCESS) {
-            (err, errmsg) = set_file_dls(tor, false, val);
+            // SAFETY: tor is the live torrent from getTorrents; the reference lives for this call only (as upstream's `tor`)
+            (err, errmsg) = set_file_dls(unsafe { &mut *tor }, false, val);
         }
 
         if let (Some(val), true) = (args_in.find_if__2::<tr_variant__Vector>(TR_KEY_files_wanted), err == Error::SUCCESS) {
-            (err, errmsg) = set_file_dls(tor, true, val);
+            // SAFETY: tor is the live torrent from getTorrents; the reference lives for this call only (as upstream's `tor`)
+            (err, errmsg) = set_file_dls(unsafe { &mut *tor }, true, val);
         }
 
         if let Some(val) = args_in.value_if::<i64>(TR_KEY_peer_limit) {
@@ -2382,15 +2404,18 @@ fn torrentSet(
         }
 
         if let (Some(val), true) = (args_in.find_if__2::<tr_variant__Vector>(TR_KEY_priority_high), err == Error::SUCCESS) {
-            (err, errmsg) = set_file_priorities(tor, TR_PRI_HIGH, val);
+            // SAFETY: tor is the live torrent from getTorrents; the reference lives for this call only (as upstream's `tor`)
+            (err, errmsg) = set_file_priorities(unsafe { &mut *tor }, TR_PRI_HIGH, val);
         }
 
         if let (Some(val), true) = (args_in.find_if__2::<tr_variant__Vector>(TR_KEY_priority_low), err == Error::SUCCESS) {
-            (err, errmsg) = set_file_priorities(tor, TR_PRI_LOW, val);
+            // SAFETY: tor is the live torrent from getTorrents; the reference lives for this call only (as upstream's `tor`)
+            (err, errmsg) = set_file_priorities(unsafe { &mut *tor }, TR_PRI_LOW, val);
         }
 
         if let (Some(val), true) = (args_in.find_if__2::<tr_variant__Vector>(TR_KEY_priority_normal), err == Error::SUCCESS) {
-            (err, errmsg) = set_file_priorities(tor, TR_PRI_NORMAL, val);
+            // SAFETY: tor is the live torrent from getTorrents; the reference lives for this call only (as upstream's `tor`)
+            (err, errmsg) = set_file_priorities(unsafe { &mut *tor }, TR_PRI_NORMAL, val);
         }
 
         if let Some(val) = args_in.value_if::<i64>(TR_KEY_download_limit) {
@@ -2450,7 +2475,8 @@ fn torrentSet(
         }
 
         if let Some(val) = args_in.find_if__2::<tr_variant__Vector>(TR_KEY_tracker_add) {
-            (err, errmsg) = add_tracker_urls(tor, val);
+            // SAFETY: tor is the live torrent from getTorrents; the reference lives for this call only (as upstream's `tor`)
+            (err, errmsg) = add_tracker_urls(unsafe { &mut *tor }, val);
         }
 
         if let Some(val) = args_in.find_if__2::<tr_variant__Vector>(TR_KEY_tracker_remove) {
@@ -2458,7 +2484,8 @@ fn torrentSet(
         }
 
         if let Some(val) = args_in.find_if__2::<tr_variant__Vector>(TR_KEY_tracker_replace) {
-            (err, errmsg) = replace_trackers(tor, val);
+            // SAFETY: tor is the live torrent from getTorrents; the reference lives for this call only (as upstream's `tor`)
+            (err, errmsg) = replace_trackers(unsafe { &mut *tor }, val);
         }
 
         if let Some(val) = args_in.value_if::<&[u8]>(TR_KEY_tracker_list) {
@@ -2601,7 +2628,7 @@ fn torrentRenamePathDone(
 
 // [no-equivalent: using-directive]
 fn torrentRenamePath(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *mut tr_rpc_idle_data) {
-    let torrents = getTorrents(session, args_in);
+    let mut torrents = getTorrents(session, args_in);
     if torrents.len() != 1 {
         tr_rpc_idle_done(idle_data, Error::INVALID_PARAMS, sv!("torrent_rename_path requires 1 torrent"));
         return;
@@ -2703,7 +2730,7 @@ fn onPortTested(web_response: &tr_web__FetchResponse) {
     // SAFETY: data is the idle record of this request, live until tr_rpc_idle_done (as upstream)
     let has_ip_protocol = unsafe { (*data).args_out.value_if::<&[u8]>(TR_KEY_ip_protocol).is_some() };
     if !has_ip_protocol {
-        if let Some(addr) = addr.filter(|a| a.is_valid()) {
+        if let Some(addr) = addr.filter(|a| a.is_valid__2()) {
             let proto = if addr.is_ipv4() { sv!("ipv4") } else { sv!("ipv6") };
             // SAFETY: as above
             unsafe { (*data).args_out.try_emplace(TR_KEY_ip_protocol, proto) };
@@ -2715,7 +2742,8 @@ fn onPortTested(web_response: &tr_web__FetchResponse) {
         // SAFETY: tr_webGetResponseStr returns a static NUL-terminated message
         let msg = bformat!(
             "Couldn't test port: {} ({})",
-            B(unsafe { cstr_to_sv(tr_webGetResponseStr(status)) }),
+            // SAFETY: the C string returned is static (as upstream's string_view over it)
+            shim::B(unsafe { cstr_to_sv(tr_webGetResponseStr(status)) }),
             status
         );
         tr_rpc_idle_done(data, Error::HTTP_ERROR, &msg);
@@ -2874,7 +2902,8 @@ fn onBlocklistFetched(web_response: &tr_web__FetchResponse) {
         // SAFETY: tr_webGetResponseStr returns a static NUL-terminated message
         let msg = bformat!(
             "Couldn't fetch blocklist: {} ({})",
-            B(unsafe { cstr_to_sv(tr_webGetResponseStr(status)) }),
+            // SAFETY: the C string returned is static (as upstream's string_view over it)
+            shim::B(unsafe { cstr_to_sv(tr_webGetResponseStr(status)) }),
             status
         );
         tr_rpc_idle_done(data, Error::HTTP_ERROR, &msg);
@@ -2928,8 +2957,8 @@ fn onBlocklistFetched(web_response: &tr_web__FetchResponse) {
         // [deviation: rpcimpl.252] fmt::format(fmt::runtime(_("…")), named args) becomes bformat! with positional args; `_()` is the identity and the literal is passed directly
         let msg = bformat!(
             "Couldn't save '{}': {} ({})",
-            B(filename.sv()),
-            B(error.message()),
+            shim::B(filename.sv()),
+            shim::B(error.message()),
             error.code()
         );
         tr_rpc_idle_done(data, Error::SYSTEM_ERROR, &msg);
@@ -2976,6 +3005,7 @@ fn add_torrent_impl(data: *mut tr_rpc_idle_data, ctor: &mut tr_ctor) {
     if tor.is_null() && duplicate_of.is_null() {
 //|     {
 //|         tr_rpc_idle_done(data, Error::CORRUPT_TORRENT, {});
+        // SAFETY: the idle record is live until tr_rpc_idle_done consumes it (as upstream)
         unsafe { tr_rpc_idle_done(data, Error::CORRUPT_TORRENT, &[]) };
 //|         return;
         return;
@@ -2996,15 +3026,17 @@ fn add_torrent_impl(data: *mut tr_rpc_idle_data, ctor: &mut tr_ctor) {
     if !duplicate_of.is_null() {
 //|     {
 //|         data->args_out.try_emplace(
+        // SAFETY: pointer is live for the duration of this RPC call (as upstream)
         unsafe {
 //|             TR_KEY_torrent_duplicate,
             (*data).args_out.try_emplace(
                 TR_KEY_torrent_duplicate,
 //|             make_torrent_info(duplicate_of, TrFormat::Object, std::data(Fields), std::size(Fields)));
-                make_torrent_info(duplicate_of, TrFormat::Object, Fields.as_ptr(), Fields.len()),
+                make_torrent_info(duplicate_of, TrFormat::Object, &Fields),
             );
         };
 //|         tr_rpc_idle_done(data, Error::SUCCESS, {});
+        // SAFETY: the idle record is live until tr_rpc_idle_done consumes it (as upstream)
         unsafe { tr_rpc_idle_done(data, Error::SUCCESS, &[]) };
 //|         return;
         return;
@@ -3012,17 +3044,20 @@ fn add_torrent_impl(data: *mut tr_rpc_idle_data, ctor: &mut tr_ctor) {
     }
 //|
 //|     data->session->rpcNotify(TR_RPC_TORRENT_ADDED, tor);
+    // SAFETY: session is the live session of this RPC call (as upstream's `session->`)
     unsafe { tr_session::rpcNotify((*data).session, TR_RPC_TORRENT_ADDED, tor) };
 //|     data->args_out.try_emplace(
+    // SAFETY: pointer is live for the duration of this RPC call (as upstream)
     unsafe {
 //|         TR_KEY_torrent_added,
         (*data).args_out.try_emplace(
             TR_KEY_torrent_added,
 //|         make_torrent_info(tor, TrFormat::Object, std::data(Fields), std::size(Fields)));
-            make_torrent_info(tor, TrFormat::Object, Fields.as_ptr(), Fields.len()),
+            make_torrent_info(tor, TrFormat::Object, &Fields),
         );
     };
 //|     tr_rpc_idle_done(data, Error::SUCCESS, {});
+    // SAFETY: the idle record is live until tr_rpc_idle_done consumes it (as upstream)
     unsafe { tr_rpc_idle_done(data, Error::SUCCESS, &[]) };
 //| }
 }
@@ -3073,7 +3108,7 @@ fn onMetadataFetched(web_response: &tr_web__FetchResponse) {
     tr_logAddTrace!(bformat!(
         "torrentAdd: HTTP response code was {} ({}); response length was {} bytes",
         status,
-        B(response_str),
+        shim::B(response_str),
         body.len()
     ));
 //|
@@ -3081,8 +3116,10 @@ fn onMetadataFetched(web_response: &tr_web__FetchResponse) {
     if status == 200 || status == 221 {
 //|     {
 //|         data->ctor.set_metainfo(body);
+        // SAFETY: data is the live idle record of this request (as upstream's `data->`)
         unsafe { (*data).ctor.set_metainfo(body, None) };
 //|         add_torrent_impl(data->data, data->ctor);
+        // SAFETY: data is the live idle record of this request (as upstream's `data->`)
         unsafe { add_torrent_impl((*data).data, &mut (*data).ctor) };
 //|     }
     }
@@ -3090,6 +3127,7 @@ fn onMetadataFetched(web_response: &tr_web__FetchResponse) {
     else {
 //|     {
 //|         tr_rpc_idle_done(
+        // SAFETY: pointer is live for the duration of this RPC call (as upstream)
         unsafe {
 //|             data->data,
             tr_rpc_idle_done(
@@ -3103,7 +3141,7 @@ fn onMetadataFetched(web_response: &tr_web__FetchResponse) {
                 &shim::fmt_runtime(
                     __!(b"Couldn't fetch torrent: {error} ({error_code})"),
                     &[
-                        ("error", &B(cstr_to_sv(tr_webGetResponseStr(status))) as &dyn std::fmt::Display),
+                        ("error", &shim::B(cstr_to_sv(tr_webGetResponseStr(status))) as &dyn std::fmt::Display),
                         ("error_code", &status as &dyn std::fmt::Display),
                     ],
                 ),
@@ -3113,6 +3151,7 @@ fn onMetadataFetched(web_response: &tr_web__FetchResponse) {
     }
 //|
 //|     delete data;
+    // SAFETY: data is the idle record allocated with Box::into_raw for this request and is freed exactly once here (upstream delete)
     unsafe { drop(Box::from_raw(data)) };
 //| }
 }
@@ -3125,6 +3164,7 @@ fn isCurlURL(url: &[u8]) -> bool {
 //|     auto const parsed = tr_urlParse(url);
     let parsed = tr_urlParse(url);
 //|     return parsed && std::find(std::begin(Schemes), std::end(Schemes), parsed->scheme) != std::end(Schemes);
+    // SAFETY: pointer is live for the duration of this RPC call (as upstream)
     return parsed.is_some_and(|p| Schemes.contains(&unsafe { &*p.scheme }));
 //| }
 }
@@ -3165,13 +3205,14 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *m
     TR_ASSERT!(!idle_data.is_null());
 //|
 //|     auto const filename = args_in.value_if<std::string_view>(TR_KEY_filename).value_or(""sv);
-    let filename = args_in.value_if__2::<&[u8]>(TR_KEY_filename).unwrap_or(&[]);
+    let filename = args_in.value_if::<&[u8]>(TR_KEY_filename).unwrap_or(&[]);
 //|     auto const metainfo_base64 = args_in.value_if<std::string_view>(TR_KEY_metainfo).value_or(""sv);
-    let metainfo_base64 = args_in.value_if__2::<&[u8]>(TR_KEY_metainfo).unwrap_or(&[]);
+    let metainfo_base64 = args_in.value_if::<&[u8]>(TR_KEY_metainfo).unwrap_or(&[]);
 //|     if (std::empty(filename) && std::empty(metainfo_base64))
     if filename.is_empty() && metainfo_base64.is_empty() {
 //|     {
 //|         tr_rpc_idle_done(idle_data, Error::INVALID_PARAMS, "no filename or metainfo specified"sv);
+        // SAFETY: the idle record is live until tr_rpc_idle_done consumes it (as upstream)
         unsafe { tr_rpc_idle_done(idle_data, Error::INVALID_PARAMS, b"no filename or metainfo specified") };
 //|         return;
         return;
@@ -3179,11 +3220,12 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *m
     }
 //|
 //|     auto const download_dir = args_in.value_if<std::string_view>(TR_KEY_download_dir);
-    let download_dir = args_in.value_if__2::<&[u8]>(TR_KEY_download_dir);
+    let download_dir = args_in.value_if::<&[u8]>(TR_KEY_download_dir);
 //|     if (download_dir && tr_sys_path_is_relative(*download_dir))
     if download_dir.is_some_and(|d| tr_sys_path_is_relative(d)) {
 //|     {
 //|         tr_rpc_idle_done(idle_data, Error::PATH_NOT_ABSOLUTE, "download directory path is not absolute"sv);
+        // SAFETY: the idle record is live until tr_rpc_idle_done consumes it (as upstream)
         unsafe { tr_rpc_idle_done(idle_data, Error::PATH_NOT_ABSOLUTE, b"download directory path is not absolute") };
 //|         return;
         return;
@@ -3196,7 +3238,7 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *m
 //|     // set the optional parameters
 //|
 //|     auto const cookies = args_in.value_if<std::string_view>(TR_KEY_cookies).value_or(""sv);
-    let cookies = args_in.value_if__2::<&[u8]>(TR_KEY_cookies).unwrap_or(&[]);
+    let cookies = args_in.value_if::<&[u8]>(TR_KEY_cookies).unwrap_or(&[]);
 //|
 //|     if (download_dir && !std::empty(*download_dir))
     if let Some(dir) = download_dir.filter(|d| !d.is_empty()) {
@@ -3207,7 +3249,7 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *m
     }
 //|
 //|     if (auto const val = args_in.value_if<bool>(TR_KEY_paused))
-    if let Some(val) = args_in.value_if__2::<bool>(TR_KEY_paused) {
+    if let Some(val) = args_in.value_if::<bool>(TR_KEY_paused) {
 //|     {
 //|         ctor.set_paused(TR_FORCE, *val);
         ctor.set_paused(TR_FORCE, val);
@@ -3215,7 +3257,7 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *m
     }
 //|
 //|     if (auto const val = args_in.value_if<int64_t>(TR_KEY_peer_limit); val)
-    if let Some(val) = args_in.value_if__2::<i64>(TR_KEY_peer_limit) {
+    if let Some(val) = args_in.value_if::<i64>(TR_KEY_peer_limit) {
 //|     {
 //|         ctor.set_peer_limit(TR_FORCE, static_cast<uint16_t>(*val));
         ctor.set_peer_limit(TR_FORCE, val as u16);
@@ -3223,7 +3265,7 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *m
     }
 //|
 //|     if (auto const val = args_in.value_if<int64_t>(TR_KEY_bandwidth_priority); val)
-    if let Some(val) = args_in.value_if__2::<i64>(TR_KEY_bandwidth_priority) {
+    if let Some(val) = args_in.value_if::<i64>(TR_KEY_bandwidth_priority) {
 //|     {
 //|         ctor.set_bandwidth_priority(static_cast<tr_priority_t>(*val));
         ctor.set_bandwidth_priority(tr_priority_t(val as i8));
@@ -3290,6 +3332,7 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *m
         if err != Error::SUCCESS {
 //|         {
 //|             tr_rpc_idle_done(idle_data, err, errmsg);
+            // SAFETY: the idle record is live until tr_rpc_idle_done consumes it (as upstream)
             unsafe { tr_rpc_idle_done(idle_data, err, &errmsg) };
 //|             return;
             return;
@@ -3302,7 +3345,7 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *m
     }
 //|
 //|     if (auto const val = args_in.value_if<bool>(TR_KEY_sequential_download); val)
-    if let Some(val) = args_in.value_if__2::<bool>(TR_KEY_sequential_download) {
+    if let Some(val) = args_in.value_if::<bool>(TR_KEY_sequential_download) {
 //|     {
 //|         ctor.set_sequential_download(TR_FORCE, *val);
         ctor.set_sequential_download(TR_FORCE, val);
@@ -3310,7 +3353,7 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *m
     }
 //|
 //|     if (auto const val = args_in.value_if<int64_t>(TR_KEY_sequential_download_from_piece); val)
-    if let Some(val) = args_in.value_if__2::<i64>(TR_KEY_sequential_download_from_piece) {
+    if let Some(val) = args_in.value_if::<i64>(TR_KEY_sequential_download_from_piece) {
 //|     {
 //|         ctor.set_sequential_download_from_piece(TR_FORCE, *val);
         ctor.set_sequential_download_from_piece(TR_FORCE, val as tr_piece_index_t);
@@ -3319,7 +3362,7 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *m
 //|
 //|     tr_logAddTrace(fmt::format("torrentAdd: filename is '{}'", filename));
     // [deviation: rpcimpl.301]
-    tr_logAddTrace!(bformat!("torrentAdd: filename is '{}'", B(filename)));
+    tr_logAddTrace!(bformat!("torrentAdd: filename is '{}'", shim::B(filename)));
     // [deviation: rpcimpl.301]
 //|
 //|     if (isCurlURL(filename))
@@ -3341,6 +3384,7 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *m
 //|         options.cookies = cookies;
         options.cookies = Some(cookies.to_vec());
 //|         session->fetch(std::move(options));
+        // SAFETY: session is the live session of this RPC call (as upstream's `session->`)
         unsafe { tr_session::fetch(session, options) };
 //|         return;
         return;
@@ -3376,6 +3420,7 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *m
     if !ok {
 //|     {
 //|         tr_rpc_idle_done(idle_data, Error::UNRECOGNIZED_INFO, {});
+        // SAFETY: the idle record is live until tr_rpc_idle_done consumes it (as upstream)
         unsafe { tr_rpc_idle_done(idle_data, Error::UNRECOGNIZED_INFO, &[]) };
 //|         return;
         return;
@@ -3437,6 +3482,7 @@ fn groupGet(session: *mut tr_session, args_in: &tr_variant__Map, args_out: &mut 
 //|     auto groups_vec = tr_variant::Vector{};
     let mut groups_vec: tr_variant__Vector = Vec::new();
 //|     for (auto const& [name, group] : session->bandwidthGroups())
+    // SAFETY: session is the live session of this RPC call (as upstream's `session->`)
     for (name, group) in unsafe { (*session).bandwidthGroups() }.iter() {
 //|     {
 //|         if (names.empty() || names.count(name.sv()) > 0U)
@@ -3483,7 +3529,7 @@ fn groupSet(session: *mut tr_session, args_in: &tr_variant__Map, _args_out: &mut
 // [no-equivalent: using-directive]
 //|
 //|     auto const name = tr_strv_strip(args_in.value_if<std::string_view>(TR_KEY_name).value_or(""sv));
-    let name = tr_strv_strip(args_in.value_if__2::<&[u8]>(TR_KEY_name).unwrap_or(&[]));
+    let name = tr_strv_strip(args_in.value_if::<&[u8]>(TR_KEY_name).unwrap_or(&[]));
 //|     if (std::empty(name))
     if name.is_empty() {
 //|     {
@@ -3493,12 +3539,13 @@ fn groupSet(session: *mut tr_session, args_in: &tr_variant__Map, _args_out: &mut
     }
 //|
 //|     auto& group = session->getBandwidthGroup(name);
+    // SAFETY: session is the live session of this RPC call (as upstream's `session->`)
     let group = unsafe { (*session).getBandwidthGroup(name) };
 //|     auto limits = group.get_limits();
     let mut limits = group.get_limits();
 //|
 //|     if (auto const val = args_in.value_if<bool>(TR_KEY_speed_limit_down_enabled); val)
-    if let Some(val) = args_in.value_if__2::<bool>(TR_KEY_speed_limit_down_enabled) {
+    if let Some(val) = args_in.value_if::<bool>(TR_KEY_speed_limit_down_enabled) {
 //|     {
 //|         limits.down_limited = *val;
         limits.down_limited = val;
@@ -3506,7 +3553,7 @@ fn groupSet(session: *mut tr_session, args_in: &tr_variant__Map, _args_out: &mut
     }
 //|
 //|     if (auto const val = args_in.value_if<bool>(TR_KEY_speed_limit_up_enabled); val)
-    if let Some(val) = args_in.value_if__2::<bool>(TR_KEY_speed_limit_up_enabled) {
+    if let Some(val) = args_in.value_if::<bool>(TR_KEY_speed_limit_up_enabled) {
 //|     {
 //|         limits.up_limited = *val;
         limits.up_limited = val;
@@ -3514,7 +3561,7 @@ fn groupSet(session: *mut tr_session, args_in: &tr_variant__Map, _args_out: &mut
     }
 //|
 //|     if (auto const val = args_in.value_if<int64_t>(TR_KEY_speed_limit_down); val)
-    if let Some(val) = args_in.value_if__2::<i64>(TR_KEY_speed_limit_down) {
+    if let Some(val) = args_in.value_if::<i64>(TR_KEY_speed_limit_down) {
 //|     {
 //|         limits.down_limit = Speed{ *val, Speed::Units::KByps };
         limits.down_limit = Speed::new__3(val, SpeedUnits::KByps);
@@ -3522,7 +3569,7 @@ fn groupSet(session: *mut tr_session, args_in: &tr_variant__Map, _args_out: &mut
     }
 //|
 //|     if (auto const val = args_in.value_if<int64_t>(TR_KEY_speed_limit_up); val)
-    if let Some(val) = args_in.value_if__2::<i64>(TR_KEY_speed_limit_up) {
+    if let Some(val) = args_in.value_if::<i64>(TR_KEY_speed_limit_up) {
 //|     {
 //|         limits.up_limit = Speed{ *val, Speed::Units::KByps };
         limits.up_limit = Speed::new__3(val, SpeedUnits::KByps);
@@ -3533,7 +3580,7 @@ fn groupSet(session: *mut tr_session, args_in: &tr_variant__Map, _args_out: &mut
     group.set_limits(&limits);
 //|
 //|     if (auto const val = args_in.value_if<bool>(TR_KEY_honors_session_limits); val)
-    if let Some(val) = args_in.value_if__2::<bool>(TR_KEY_honors_session_limits) {
+    if let Some(val) = args_in.value_if::<bool>(TR_KEY_honors_session_limits) {
 //|     {
 //|         group.honor_parent_limits(TR_UP, *val);
         group.honor_parent_limits(TR_UP, val);
@@ -3576,6 +3623,7 @@ fn sessionStats(session: *mut tr_session, _args_in: &tr_variant__Map, args_out: 
     };
 //|
 //|     auto const& torrents = session->torrents();
+    // SAFETY: session is the live session of this RPC call (as upstream's `session->`)
     let torrents = unsafe { (*session).torrents() };
 //|     auto const total = std::size(torrents);
     let total = torrents.size();
@@ -3583,6 +3631,7 @@ fn sessionStats(session: *mut tr_session, _args_in: &tr_variant__Map, args_out: 
 //|         std::begin(torrents),
 //|         std::end(torrents),
 //|         [](auto const* tor) { return tor->is_running(); });
+    // SAFETY: pointer is live for the duration of this RPC call (as upstream)
     let n_running = torrents.iter().filter(|tor| unsafe { (*(**tor)).is_running() }).count();
 //|
 //|     args_out.reserve(std::size(args_out) + 7U);
@@ -3590,16 +3639,20 @@ fn sessionStats(session: *mut tr_session, _args_in: &tr_variant__Map, args_out: 
 //|     args_out.try_emplace(TR_KEY_active_torrent_count, n_running);
     args_out.try_emplace(TR_KEY_active_torrent_count, n_running);
 //|     args_out.try_emplace(TR_KEY_cumulative_stats, make_stats_map(session->stats().cumulative()));
+    // SAFETY: session is the live session of this RPC call (as upstream's `session->`)
     args_out.try_emplace(TR_KEY_cumulative_stats, make_stats_map(&unsafe { (*session).stats() }.cumulative()));
 //|     args_out.try_emplace(TR_KEY_current_stats, make_stats_map(session->stats().current()));
+    // SAFETY: session is the live session of this RPC call (as upstream's `session->`)
     args_out.try_emplace(TR_KEY_current_stats, make_stats_map(&unsafe { (*session).stats() }.current()));
 //|     args_out.try_emplace(TR_KEY_download_speed, session->piece_speed(TR_DOWN).base_quantity());
+    // SAFETY: session is the live session of this RPC call (as upstream's `session->`)
     args_out.try_emplace(TR_KEY_download_speed, unsafe { (*session).piece_speed(TR_DOWN) }.base_quantity());
 //|     args_out.try_emplace(TR_KEY_paused_torrent_count, total - n_running);
     args_out.try_emplace(TR_KEY_paused_torrent_count, total - n_running);
 //|     args_out.try_emplace(TR_KEY_torrent_count, total);
     args_out.try_emplace(TR_KEY_torrent_count, total);
 //|     args_out.try_emplace(TR_KEY_upload_speed, session->piece_speed(TR_UP).base_quantity());
+    // SAFETY: session is the live session of this RPC call (as upstream's `session->`)
     args_out.try_emplace(TR_KEY_upload_speed, unsafe { (*session).piece_speed(TR_UP) }.base_quantity());
 //|
 //|     return { JsonRpc::Error::SUCCESS, {} };
@@ -3615,7 +3668,7 @@ fn values_get_units() -> tr_variant {
 //|
 //|     auto const make_units_vec = [](auto const& units)
 //|     {
-    fn make_units_vec<U>(units: &Config__Units<U>) -> tr_variant__Vector {
+    fn make_units_vec<U: Values__UnitsEnum>(units: &Config__Units<U>) -> tr_variant__Vector {
 //|         auto units_vec = tr_variant::Vector{};
         let mut units_vec: tr_variant__Vector = Vec::new();
 //|         for (size_t i = 0;; ++i)
@@ -3668,7 +3721,8 @@ const error_none: ErrorInfo = (Error::SUCCESS, Vec::new());
 //| using SessionGetter = std::function<tr_variant(tr_session const& src)>;
 pub type SessionGetter = Box<dyn FnMut(&tr_session) -> tr_variant>;
 //| using SessionSetter = std::function<void(tr_session& tgt, tr_variant const&, ErrorInfo& err)>;
-pub type SessionSetter = Box<dyn FnMut(&mut tr_session, &tr_variant, &mut ErrorInfo)>;
+// [deviation: rpcimpl.450]
+pub type SessionSetter = Option<Box<dyn FnMut(&mut tr_session, &tr_variant, &mut ErrorInfo)>>;
 //| using SessionAccessors = std::pair<SessionGetter, SessionSetter>;
 pub type SessionAccessors = (SessionGetter, SessionSetter);
 //|
@@ -3676,9 +3730,9 @@ pub type SessionAccessors = (SessionGetter, SessionSetter);
 fn session_accessors() -> &'static mut std::collections::BTreeMap<tr_quark, SessionAccessors> {
 //| {
 //|     static auto map = small::max_size_map<tr_quark, SessionAccessors, 64U>{};
-static map: shim::Global<std::collections::BTreeMap<tr_quark, SessionAccessors>> = shim::Global::new(|| std::collections::BTreeMap::new());
+static MAP_STORAGE: shim::Global<std::collections::BTreeMap<tr_quark, SessionAccessors>> = shim::Global::new(|| std::collections::BTreeMap::new());
 // SAFETY: same discipline as upstream (function-local static filled once; the rpc code runs in the session thread).
-let map = unsafe { map.get() };
+let map = unsafe { MAP_STORAGE.get() };
 //|
 //|     if (!std::empty(map))
 if !map.is_empty() {
@@ -4822,8 +4876,8 @@ for (key, val) in params.iter() {
 if let Some(iter) = accessors.get_mut(key) {
 //|             if (auto const& [getter, setter] = iter->second; setter)
 //|             {
-let (getter, setter) = iter; // [gap: upstream tests the setter for emptiness; SessionSetter (rpcimpl.cc.05) is not nullable]
-            {
+let (getter, setter) = iter;
+            if let Some(setter) = setter.as_mut() {
 //|                 setter(*session, val, err);
 // SAFETY: session is the caller's live session, as upstream
                 (setter)(unsafe { &mut *session }, val, &mut err);
@@ -4844,7 +4898,7 @@ break;
 //|
 //|     session->rpcNotify(TR_RPC_SESSION_CHANGED, nullptr);
 // SAFETY: session is the caller's live session, as upstream
-unsafe { rpcNotify(session, TR_RPC_SESSION_CHANGED, std::ptr::null_mut()) };
+unsafe { tr_session::rpcNotify(session, TR_RPC_SESSION_CHANGED, std::ptr::null_mut()) };
 //|     return err;
 return err;
 //| }
@@ -4867,7 +4921,8 @@ for key in get_session_fields(params.find_if__2::<tr_variant__Vector>(TR_KEY_fie
 if let Some(iter) = accessors.get_mut(&key) {
 //|             if (auto const& [getter, setter] = iter->second; getter)
 //|             {
-let (getter, setter) = iter; // [gap: upstream tests the getter for emptiness; SessionGetter (rpcimpl.cc.05) is not nullable]
+// [deviation: rpcimpl.451]
+let (getter, setter) = iter;
             {
 //|                 result.try_emplace(key, getter(*session));
 // SAFETY: session is the caller's live session, as upstream
@@ -4933,6 +4988,7 @@ args_out.try_emplace(TR_KEY_total_size, capacity.as_ref().map_or(-1, |c| c.total
 //|     {
 if error.operator_bool() {
 //|         return { Error::SYSTEM_ERROR, tr_strerror(error.code()) };
+// SAFETY: the C string returned is static (as upstream's string_view over it)
 return (Error::SYSTEM_ERROR, unsafe { shim::cstr_to_sv(tr_strerror(error.code())) }.to_vec());
 //|     }
 }
@@ -4951,7 +5007,7 @@ return (Error::SUCCESS, Vec::new());
 fn sessionClose(session: *mut tr_session, args_in: &tr_variant__Map, args_out: &mut tr_variant__Map) -> (Error::Code, Vec<u8>) {
 //|     session->rpcNotify(TR_RPC_SESSION_CLOSE, nullptr);
 // SAFETY: session is the caller's live session, as upstream
-unsafe { rpcNotify(session, TR_RPC_SESSION_CLOSE, std::ptr::null_mut()) };
+unsafe { tr_session::rpcNotify(session, TR_RPC_SESSION_CLOSE, std::ptr::null_mut()) };
 //|     return { JsonRpc::Error::SUCCESS, {} };
 return (Error::SUCCESS, Vec::new());
 //| }
@@ -4961,65 +5017,67 @@ return (Error::SUCCESS, Vec::new());
 //|
 //| using SyncHandler = std::pair<JsonRpc::Error::Code, std::string> (*)(tr_session*, tr_variant::Map const&, tr_variant::Map&);
 type SyncHandler = Option<fn(*mut tr_session, &tr_variant__Map, &mut tr_variant__Map) -> (Error::Code, Vec<u8>)>;
+fn sync_handler_some(f: fn(*mut tr_session, &tr_variant__Map, &mut tr_variant__Map) -> (Error::Code, Vec<u8>)) -> SyncHandler { Some(f) }
 //|
 //| auto const sync_handlers = small::max_size_map<tr_quark, std::pair<SyncHandler, bool /*has_side_effects*/>, 20U>{ {
-static sync_handlers: shim::Global<BTreeMap<tr_quark, (SyncHandler, bool)>> = shim::Global::new(|| BTreeMap::from([
+static sync_handlers: shim::Global<BTreeMap<tr_quark, (SyncHandler, bool)>> = shim::Global::new(|| BTreeMap::<tr_quark, (SyncHandler, bool)>::from([
 //|     { TR_KEY_free_space, { freeSpace, false } },
-(TR_KEY_free_space, (Some(freeSpace), false)),
+(TR_KEY_free_space, (sync_handler_some(freeSpace), false)),
 //|     { TR_KEY_group_get, { groupGet, false } },
-(TR_KEY_group_get, (Some(groupGet), false)),
+(TR_KEY_group_get, (sync_handler_some(groupGet), false)),
 //|     { TR_KEY_group_set, { groupSet, true } },
-(TR_KEY_group_set, (Some(groupSet), true)),
+(TR_KEY_group_set, (sync_handler_some(groupSet), true)),
 //|     { TR_KEY_queue_move_bottom, { queueMoveBottom, true } },
-(TR_KEY_queue_move_bottom, (Some(queueMoveBottom), true)),
+(TR_KEY_queue_move_bottom, (sync_handler_some(queueMoveBottom), true)),
 //|     { TR_KEY_queue_move_down, { queueMoveDown, true } },
-(TR_KEY_queue_move_down, (Some(queueMoveDown), true)),
+(TR_KEY_queue_move_down, (sync_handler_some(queueMoveDown), true)),
 //|     { TR_KEY_queue_move_top, { queueMoveTop, true } },
-(TR_KEY_queue_move_top, (Some(queueMoveTop), true)),
+(TR_KEY_queue_move_top, (sync_handler_some(queueMoveTop), true)),
 //|     { TR_KEY_queue_move_up, { queueMoveUp, true } },
-(TR_KEY_queue_move_up, (Some(queueMoveUp), true)),
+(TR_KEY_queue_move_up, (sync_handler_some(queueMoveUp), true)),
 //|     { TR_KEY_session_close, { sessionClose, true } },
-(TR_KEY_session_close, (Some(sessionClose), true)),
+(TR_KEY_session_close, (sync_handler_some(sessionClose), true)),
 //|     { TR_KEY_session_get, { sessionGet, false } },
-(TR_KEY_session_get, (Some(sessionGet), false)),
+(TR_KEY_session_get, (sync_handler_some(sessionGet), false)),
 //|     { TR_KEY_session_set, { sessionSet, true } },
-(TR_KEY_session_set, (Some(sessionSet), true)),
+(TR_KEY_session_set, (sync_handler_some(sessionSet), true)),
 //|     { TR_KEY_session_stats, { sessionStats, false } },
-(TR_KEY_session_stats, (Some(sessionStats), false)),
+(TR_KEY_session_stats, (sync_handler_some(sessionStats), false)),
 //|     { TR_KEY_torrent_get, { torrentGet, false } },
-(TR_KEY_torrent_get, (Some(torrentGet), false)),
+(TR_KEY_torrent_get, (sync_handler_some(torrentGet), false)),
 //|     { TR_KEY_torrent_reannounce, { torrentReannounce, true } },
-(TR_KEY_torrent_reannounce, (Some(torrentReannounce), true)),
+(TR_KEY_torrent_reannounce, (sync_handler_some(torrentReannounce), true)),
 //|     { TR_KEY_torrent_remove, { torrentRemove, true } },
-(TR_KEY_torrent_remove, (Some(torrentRemove), true)),
+(TR_KEY_torrent_remove, (sync_handler_some(torrentRemove), true)),
 //|     { TR_KEY_torrent_set, { torrentSet, true } },
-(TR_KEY_torrent_set, (Some(torrentSet), true)),
+(TR_KEY_torrent_set, (sync_handler_some(torrentSet), true)),
 //|     { TR_KEY_torrent_set_location, { torrentSetLocation, true } },
-(TR_KEY_torrent_set_location, (Some(torrentSetLocation), true)),
+(TR_KEY_torrent_set_location, (sync_handler_some(torrentSetLocation), true)),
 //|     { TR_KEY_torrent_start, { torrentStart, true } },
-(TR_KEY_torrent_start, (Some(torrentStart), true)),
+(TR_KEY_torrent_start, (sync_handler_some(torrentStart), true)),
 //|     { TR_KEY_torrent_start_now, { torrentStartNow, true } },
-(TR_KEY_torrent_start_now, (Some(torrentStartNow), true)),
+(TR_KEY_torrent_start_now, (sync_handler_some(torrentStartNow), true)),
 //|     { TR_KEY_torrent_stop, { torrentStop, true } },
-(TR_KEY_torrent_stop, (Some(torrentStop), true)),
+(TR_KEY_torrent_stop, (sync_handler_some(torrentStop), true)),
 //|     { TR_KEY_torrent_verify, { torrentVerify, true } },
-(TR_KEY_torrent_verify, (Some(torrentVerify), true)),
+(TR_KEY_torrent_verify, (sync_handler_some(torrentVerify), true)),
 //| } };
 ]));
 //|
 //| using AsyncHandler = void (*)(tr_session*, tr_variant::Map const&, tr_rpc_idle_data*);
 type AsyncHandler = Option<fn(*mut tr_session, &tr_variant__Map, *mut tr_rpc_idle_data)>;
+fn async_handler_some(f: fn(*mut tr_session, &tr_variant__Map, *mut tr_rpc_idle_data)) -> AsyncHandler { Some(f) }
 //|
 //| auto const async_handlers = small::max_size_map<tr_quark, std::pair<AsyncHandler, bool /*has_side_effects*/>, 4U>{ {
-static async_handlers: shim::Global<BTreeMap<tr_quark, (AsyncHandler, bool)>> = shim::Global::new(|| BTreeMap::from([
+static async_handlers: shim::Global<BTreeMap<tr_quark, (AsyncHandler, bool)>> = shim::Global::new(|| BTreeMap::<tr_quark, (AsyncHandler, bool)>::from([
 //|     { TR_KEY_blocklist_update, { blocklistUpdate, true } },
-(TR_KEY_blocklist_update, (Some(blocklistUpdate), true)),
+(TR_KEY_blocklist_update, (async_handler_some(blocklistUpdate), true)),
 //|     { TR_KEY_port_test, { portTest, false } },
-(TR_KEY_port_test, (Some(portTest), false)),
+(TR_KEY_port_test, (async_handler_some(portTest), false)),
 //|     { TR_KEY_torrent_add, { torrentAdd, true } },
-(TR_KEY_torrent_add, (Some(torrentAdd), true)),
+(TR_KEY_torrent_add, (async_handler_some(torrentAdd), true)),
 //|     { TR_KEY_torrent_rename_path, { torrentRenamePath, true } },
-(TR_KEY_torrent_rename_path, (Some(torrentRenamePath), true)),
+(TR_KEY_torrent_rename_path, (async_handler_some(torrentRenamePath), true)),
 //| } };
 ]));
 //|
@@ -5162,10 +5220,12 @@ unsafe { (*data).id.merge(id); }
 }
 //|
 //|     auto const is_notification = is_jsonrpc && !data->id.has_value();
+// SAFETY: data is the live idle record of this request (as upstream's `data->`)
 let is_notification = is_jsonrpc && !unsafe { (*data).id.has_value() };
 //|
 //|     if (auto const handler = async_handlers.find(method_key); handler != std::end(async_handlers))
 //|     {
+// SAFETY: the handler tables are filled once at first use and read-only afterwards (function-local statics upstream)
 if let Some(handler) = unsafe { async_handlers.get() }.get(&method_key) {
 //|         auto const& [func, has_side_effects] = handler->second;
 let (func, has_side_effects) = handler;
@@ -5188,6 +5248,7 @@ return;
 //|
 //|     if (auto const handler = sync_handlers.find(method_key); handler != std::end(sync_handlers))
 //|     {
+// SAFETY: the handler tables are filled once at first use and read-only afterwards (function-local statics upstream)
 if let Some(handler) = unsafe { sync_handlers.get() }.get(&method_key) {
 //|         auto const& [func, has_side_effects] = handler->second;
 let (func, has_side_effects) = handler;
@@ -5202,6 +5263,7 @@ return;
 }
 //|
 //|         auto const [err, errmsg] = func(session, *params, data->args_out);
+// SAFETY: data is the live idle record of this request (as upstream's `data->`)
 let (err, errmsg) = (func.unwrap())(session, params.unwrap(), unsafe { &mut (*data).args_out });
 //|         tr_rpc_idle_done(data, err, errmsg);
 tr_rpc_idle_done(data, err, &errmsg);
@@ -5242,22 +5304,25 @@ let mut i: usize = 0; while i < n_requests {
 tr_rpc_request_exec_impl(session, &mut requests[i], Some(Box::new(move |s: *mut tr_session, response: tr_variant| {
 //|                 (*responses)[i] = std::move(response);
 // SAFETY: responses_c shares the vector with the other requests' closures; no reference into it is live here
-                unsafe { (*responses_c.get())[i] = response; }
+                unsafe { let responses_v = &mut *responses_c.get(); responses_v[i] = response; }
 //|
 //|                 if (++(*n_responses) >= n_requests)
 //|                 {
+// SAFETY: the cell is shared only among closures of this request, all run on the session thread; no reference into it is live across the access
 unsafe { *n_responses_c.get() += 1; } if unsafe { *n_responses_c.get() } >= n_requests {
 //|                     // Remove notifications from reply
 //|                     auto const it_end = std::remove_if(
 //|                         std::begin(*responses),
 //|                         std::end(*responses),
 //|                         [](auto const& r) { return !r.has_value(); });
+// SAFETY: the cell is shared only among closures of this request, all run on the session thread; no reference into it is live across the access
 let responses_v = unsafe { &mut *responses_c.get() }; responses_v.retain(|r| r.has_value());
 //|                     responses->erase(it_end, std::end(*responses));
 // [no-equivalent: erase folded into retain above]
 //|
 //|                     (*cb)(s, !std::empty(*responses) ? std::move(*responses) : tr_variant{});
 let v = if !responses_v.is_empty() { tr_variant::new__2(std::mem::take(responses_v)) } else { tr_variant::default() };
+                    // SAFETY: the cell is shared only among closures of this request, all run on the session thread; no reference into it is live across the access
                     (unsafe { &mut *cb_c.get() }.as_mut().unwrap())(s, v);
 //|                 }
 }
@@ -5278,6 +5343,7 @@ i += 1; }
 pub fn tr_rpc_request_exec(session: *mut tr_session, request: &mut tr_variant, mut callback: Option<tr_rpc_response_func>) {
 //|     auto const lock = session->unique_lock();
 // [deviation: rpcimpl.400] SAFETY: session is the caller's live session; the guard takes the raw receiver (D-081)
+    // SAFETY: session is the live session of this RPC call (D-081 raw-receiver guard)
     let lock = unsafe { tr_session::unique_lock(session) };
 //|
 //|     if (auto* const vec = request.get_if<tr_variant::Vector>(); vec != nullptr)

@@ -21,6 +21,11 @@ pub mod announcer_udp_test;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod api_compat_test;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod benc_test;
 
 #[allow(clippy::deprecated_cfg_attr)]

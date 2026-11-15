@@ -2225,11 +2225,11 @@ TEST_F!(ApiCompatTest, canConvertRpc, |this| {
 //|         auto parsed = serde.parse(src);
         let mut parsed = serde.parse(src);
 //|         ASSERT_TRUE(parsed.has_value()) << name << ": " << serde.error_;
-        ASSERT_TRUE!(parsed.is_some(); B(name), ": ", serde.error_);
+        ASSERT_TRUE!(parsed.is_some(); shim::B(name), ": ", serde.error_);
 //|         libtransmission::api_compat::convert(*parsed, tgt_style);
         crate::api_compat::convert(parsed.as_mut().unwrap(), tgt_style);
 //|         EXPECT_EQ(expected, serde.to_string(*parsed)) << name;
-        EXPECT_EQ!(expected, serde.to_string(parsed.as_ref().unwrap()); B(name));
+        EXPECT_EQ!(expected, serde.to_string(parsed.as_ref().unwrap()); shim::B(name));
 //|     }
     }
 //| }
@@ -2304,7 +2304,7 @@ TEST_F!(ApiCompatTest, canConvertJsonDataFiles, |this| {
 //|         libtransmission::api_compat::convert(*parsed, tgt_style);
         crate::api_compat::convert(parsed.as_mut().unwrap(), tgt_style);
 //|         EXPECT_EQ(expected, serde.to_string(*parsed)) << name;
-        EXPECT_EQ!(expected, serde.to_string(parsed.as_ref().unwrap()); B(name));
+        EXPECT_EQ!(expected, serde.to_string(parsed.as_ref().unwrap()); shim::B(name));
 //|     }
     }
 //| }
@@ -2342,11 +2342,11 @@ TEST_F!(ApiCompatTest, canConvertBencDataFiles, |this| {
 //|         auto parsed = serde.parse(src);
         let mut parsed = serde.parse(src);
 //|         ASSERT_TRUE(parsed.has_value()) << name;
-        ASSERT_TRUE!(parsed.is_some(); B(name));
+        ASSERT_TRUE!(parsed.is_some(); shim::B(name));
 //|         libtransmission::api_compat::convert(*parsed, tgt_style);
         crate::api_compat::convert(parsed.as_mut().unwrap(), tgt_style);
 //|         EXPECT_EQ(expected, serde.to_string(*parsed)) << name;
-        EXPECT_EQ!(expected, serde.to_string(parsed.as_ref().unwrap()); B(name));
+        EXPECT_EQ!(expected, serde.to_string(parsed.as_ref().unwrap()); shim::B(name));
 //|     }
     }
 //| }
