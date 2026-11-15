@@ -1,0 +1,625 @@
+use crate::*;
+//@ upstream: tests/libtransmission/rpc-test.cc
+//| // This file Copyright (C) 2013-2022 Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #include <algorithm>
+// [no-equivalent: #include of C++ standard library]
+//| #include <array>
+// [no-equivalent: #include of C++ standard library]
+//| #include <cstddef> // size_t
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <cstdint> // int64_t
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <future>
+// [no-equivalent: #include of C++ standard library]
+//| #include <iterator> // std::inserter
+// [no-equivalent: #include of C++ standard library]
+//| #include <set>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string_view>
+// [no-equivalent: #include of C++ standard library]
+//| #include <vector>
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #include <libtransmission/transmission.h>
+use crate::transmission::*;
+//| #include <libtransmission/rpcimpl.h>
+use crate::rpcimpl::*;
+//| #include <libtransmission/variant.h>
+use crate::variant::*;
+//|
+//| #include "gtest/gtest.h"
+// [no-equivalent: replaced library googletest]
+use crate::shim::gtest::*;
+//| #include "libtransmission/quark.h"
+use crate::quark::*;
+//| #include "test-fixtures.h"
+use super::test_fixtures::*;
+//|
+//| struct tr_session;
+// [no-equivalent: forward declaration]
+use crate::session::tr_session;
+//|
+//| using namespace std::literals;
+// [no-equivalent: using-directive]
+//|
+//| namespace libtransmission::test
+// [no-equivalent: namespace flattened]
+//| {
+// [no-equivalent: namespace flattened]
+//|
+//| using RpcTest = SessionTest;
+pub type RpcTest = SessionTest;
+//|
+//| namespace
+// [no-equivalent: anonymous namespace; items are private]
+//| {
+// [no-equivalent: anonymous namespace; items are private]
+//| [[nodiscard]] std::string makeRequest(tr_session* session, std::string_view const jsonreq)
+//| {
+fn makeRequest(session: *mut tr_session, jsonreq: &[u8]) -> Vec<u8> {
+//|     auto serde = tr_variant_serde::json().inplace();
+// [deviation: test] the json() temporary must be bound to a local so that inplace() can borrow it mutably
+let mut serde_tmp = tr_variant_serde::json();
+let serde = serde_tmp.inplace();
+//|
+//|     auto request = serde.parse(jsonreq);
+let mut request = serde.parse(jsonreq);
+//|     if (!request)
+//|     {
+if request.is_none() {
+//|         return {};
+return Vec::new();
+//|     }
+}
+//|
+//|     auto response = tr_variant{};
+let mut response = tr_variant::new();
+//|     tr_rpc_request_exec(
+//|         session,
+//|         *request,
+//|         [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
+let response__p: *mut tr_variant = &mut response;
+tr_rpc_request_exec(session, request.as_mut().unwrap(), Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
+    // SAFETY: response outlives every call of the closure, as in upstream
+    unsafe { *response__p = resp; }
+})));
+//|
+//|     return serde.to_string(response);
+return serde.to_string(&response);
+//| }
+}
+//| } // namespace
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| TEST_F(RpcTest, EmptyRequest)
+//| {
+TEST_F!(RpcTest, EmptyRequest, |this| {
+//|     static auto constexpr Request = ""sv;
+const Request: &[u8] = sv!("");
+//|
+//|     auto response = tr_variant{};
+let mut response = tr_variant::new();
+//|     tr_rpc_request_exec(
+//|         session_,
+//|         Request,
+//|         [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
+let response__p: *mut tr_variant = &mut response;
+tr_rpc_request_exec__2(this.session_, Request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
+    // SAFETY: response outlives every call of the closure, as in upstream
+    unsafe { *response__p = resp; }
+})));
+//|
+//|     auto const* const response_map = response.get_if<tr_variant::Map>();
+let response_map = response.get_if__2::<tr_variant__Map>();
+//|     ASSERT_NE(response_map, nullptr);
+ASSERT_TRUE!(response_map.is_some());
+//|     auto const* const result = response_map->find_if<tr_variant::Map>(TR_KEY_result);
+let result = response_map.unwrap().find_if__2::<tr_variant__Map>(TR_KEY_result);
+//|     EXPECT_EQ(result, nullptr);
+EXPECT_TRUE!(result.is_none());
+//|     auto const* const error = response_map->find_if<tr_variant::Map>(TR_KEY_error);
+let error = response_map.unwrap().find_if__2::<tr_variant__Map>(TR_KEY_error);
+//|     ASSERT_NE(error, nullptr);
+ASSERT_TRUE!(error.is_some());
+//|     auto const error_code = error->value_if<int64_t>(TR_KEY_code);
+let error_code = error.unwrap().value_if::<i64>(TR_KEY_code);
+//|     ASSERT_TRUE(error_code);
+ASSERT_TRUE!(error_code.is_some());
+//|     EXPECT_EQ(*error_code, -32700); // don't use constants here in case they are wrong
+EXPECT_EQ!(error_code.unwrap(), -32700);
+//|     auto const error_message = error->value_if<std::string_view>(TR_KEY_message);
+let error_message = error.unwrap().value_if::<&[u8]>(TR_KEY_message);
+//|     ASSERT_TRUE(error_message);
+ASSERT_TRUE!(error_message.is_some());
+//|     EXPECT_EQ(*error_message, "Parse error"sv);
+EXPECT_EQ!(error_message.unwrap(), sv!("Parse error"));
+//|     auto const id = response_map->value_if<std::nullptr_t>(TR_KEY_id);
+let id = response_map.unwrap().value_if::<shim::nullptr_t>(TR_KEY_id);
+//|     EXPECT_TRUE(id);
+EXPECT_TRUE!(id.is_some());
+//| }
+});
+//|
+//| TEST_F(RpcTest, NotArrayOrObject)
+//| {
+TEST_F!(RpcTest, NotArrayOrObject, |this| {
+//|     auto requests = std::vector<tr_variant>{};
+let mut requests = tr_variant__Vector::new();
+//|     requests.emplace_back(12345);
+requests.push(tr_variant::new__2(12345));
+//|     requests.emplace_back(0.5);
+requests.push(tr_variant::new__2(0.5));
+//|     requests.emplace_back("12345"sv);
+requests.push(tr_variant::new__2(sv!("12345")));
+//|     requests.emplace_back(nullptr);
+requests.push(tr_variant::new__2(shim::nullptr_t));
+//|     requests.emplace_back(true);
+requests.push(tr_variant::new__2(true));
+//|
+//|     for (auto& req : requests)
+//|     {
+for req in requests.iter_mut() {
+//|         auto response = tr_variant{};
+let mut response = tr_variant::new();
+//|         tr_rpc_request_exec(
+//|             session_,
+//|             req,
+//|             [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
+let response__p: *mut tr_variant = &mut response;
+tr_rpc_request_exec(this.session_, req, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
+    // SAFETY: response outlives every call of the closure, as in upstream
+    unsafe { *response__p = resp; }
+})));
+//|
+//|         auto const* const response_map = response.get_if<tr_variant::Map>();
+let response_map = response.get_if__2::<tr_variant__Map>();
+//|         ASSERT_NE(response_map, nullptr);
+ASSERT_TRUE!(response_map.is_some());
+//|         auto const result = response_map->find(TR_KEY_result);
+let result = response_map.unwrap().find__2(TR_KEY_result);
+//|         EXPECT_EQ(result, std::end(*response_map));
+EXPECT_EQ!(result, response_map.unwrap().end__2());
+//|         auto const* const error = response_map->find_if<tr_variant::Map>(TR_KEY_error);
+let error = response_map.unwrap().find_if__2::<tr_variant__Map>(TR_KEY_error);
+//|         ASSERT_NE(error, nullptr);
+ASSERT_TRUE!(error.is_some());
+//|         auto const error_code = error->value_if<int64_t>(TR_KEY_code);
+let error_code = error.unwrap().value_if::<i64>(TR_KEY_code);
+//|         ASSERT_TRUE(error_code);
+ASSERT_TRUE!(error_code.is_some());
+//|         EXPECT_EQ(*error_code, -32600); // don't use constants here in case they are wrong
+EXPECT_EQ!(error_code.unwrap(), -32600);
+//|         auto const error_message = error->value_if<std::string_view>(TR_KEY_message);
+let error_message = error.unwrap().value_if::<&[u8]>(TR_KEY_message);
+//|         ASSERT_TRUE(error_message);
+ASSERT_TRUE!(error_message.is_some());
+//|         EXPECT_EQ(*error_message, "Invalid Request"sv);
+EXPECT_EQ!(error_message.unwrap(), sv!("Invalid Request"));
+//|         auto const error_data = error->find_if<tr_variant::Map>(TR_KEY_data);
+let error_data = error.unwrap().find_if__2::<tr_variant__Map>(TR_KEY_data);
+//|         ASSERT_NE(error_data, nullptr);
+ASSERT_TRUE!(error_data.is_some());
+//|         auto const error_string = error_data->value_if<std::string_view>(TR_KEY_error_string);
+let error_string = error_data.unwrap().value_if::<&[u8]>(TR_KEY_error_string);
+//|         ASSERT_TRUE(error_string);
+ASSERT_TRUE!(error_string.is_some());
+//|         EXPECT_EQ(*error_string, "request must be an Array or Object"sv);
+EXPECT_EQ!(error_string.unwrap(), sv!("request must be an Array or Object"));
+//|         auto const id = response_map->value_if<std::nullptr_t>(TR_KEY_id);
+let id = response_map.unwrap().value_if::<shim::nullptr_t>(TR_KEY_id);
+//|         EXPECT_TRUE(id);
+EXPECT_TRUE!(id.is_some());
+//|     }
+}
+//| }
+});
+//|
+//| TEST_F(RpcTest, JsonRpcWrongVersion)
+//| {
+TEST_F!(RpcTest, JsonRpcWrongVersion, |this| {
+//|     auto request_map = tr_variant::Map{ 3U };
+let mut request_map = tr_variant__Map::new__2(3);
+//|     request_map.try_emplace(TR_KEY_jsonrpc, "1.0");
+request_map.try_emplace(TR_KEY_jsonrpc, c"1.0".as_ptr());
+//|     request_map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string(TR_KEY_session_stats));
+request_map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string__2(TR_KEY_session_stats));
+//|     request_map.try_emplace(TR_KEY_id, 12345);
+request_map.try_emplace(TR_KEY_id, 12345);
+//|     auto request = tr_variant{ std::move(request_map) };
+let mut request = tr_variant::new__2(request_map);
+//|
+//|     auto response = tr_variant{};
+let mut response = tr_variant::new();
+//|     tr_rpc_request_exec(
+//|         session_,
+//|         request,
+//|         [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
+let response__p: *mut tr_variant = &mut response;
+tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
+    // SAFETY: response outlives every call of the closure, as in upstream
+    unsafe { *response__p = resp; }
+})));
+//|
+//|     auto const* const response_map = response.get_if<tr_variant::Map>();
+let response_map = response.get_if__2::<tr_variant__Map>();
+//|     ASSERT_NE(response_map, nullptr);
+ASSERT_TRUE!(response_map.is_some());
+//|     auto const result = response_map->find(TR_KEY_result);
+let result = response_map.unwrap().find__2(TR_KEY_result);
+//|     EXPECT_EQ(result, std::end(*response_map));
+EXPECT_EQ!(result, response_map.unwrap().end__2());
+//|     auto const* const error = response_map->find_if<tr_variant::Map>(TR_KEY_error);
+let error = response_map.unwrap().find_if__2::<tr_variant__Map>(TR_KEY_error);
+//|     ASSERT_NE(error, nullptr);
+ASSERT_TRUE!(error.is_some());
+//|     auto const error_code = error->value_if<int64_t>(TR_KEY_code);
+let error_code = error.unwrap().value_if::<i64>(TR_KEY_code);
+//|     ASSERT_TRUE(error_code);
+ASSERT_TRUE!(error_code.is_some());
+//|     EXPECT_EQ(*error_code, -32600); // don't use constants here in case they are wrong
+EXPECT_EQ!(error_code.unwrap(), -32600);
+//|     auto const error_message = error->value_if<std::string_view>(TR_KEY_message);
+let error_message = error.unwrap().value_if::<&[u8]>(TR_KEY_message);
+//|     ASSERT_TRUE(error_message);
+ASSERT_TRUE!(error_message.is_some());
+//|     EXPECT_EQ(*error_message, "Invalid Request"sv);
+EXPECT_EQ!(error_message.unwrap(), sv!("Invalid Request"));
+//|     auto const error_data = error->find_if<tr_variant::Map>(TR_KEY_data);
+let error_data = error.unwrap().find_if__2::<tr_variant__Map>(TR_KEY_data);
+//|     ASSERT_NE(error_data, nullptr);
+ASSERT_TRUE!(error_data.is_some());
+//|     auto const error_string = error_data->value_if<std::string_view>(TR_KEY_error_string);
+let error_string = error_data.unwrap().value_if::<&[u8]>(TR_KEY_error_string);
+//|     ASSERT_TRUE(error_string);
+ASSERT_TRUE!(error_string.is_some());
+//|     EXPECT_EQ(*error_string, "JSON-RPC version is not 2.0"sv);
+EXPECT_EQ!(error_string.unwrap(), sv!("JSON-RPC version is not 2.0"));
+//|     auto const id = response_map->value_if<std::nullptr_t>(TR_KEY_id);
+let id = response_map.unwrap().value_if::<shim::nullptr_t>(TR_KEY_id);
+//|     EXPECT_TRUE(id);
+EXPECT_TRUE!(id.is_some());
+//| }
+});
+//|
+//| TEST_F(RpcTest, idSync)
+//| {
+TEST_F!(RpcTest, idSync, |this| {
+//|     auto ids = std::vector<tr_variant>{};
+let mut ids = tr_variant__Vector::new();
+//|     ids.emplace_back(12345);
+ids.push(tr_variant::new__2(12345));
+//|     ids.emplace_back(0.5);
+ids.push(tr_variant::new__2(0.5));
+//|     ids.emplace_back("12345"sv);
+ids.push(tr_variant::new__2(sv!("12345")));
+//|     ids.emplace_back(nullptr);
+ids.push(tr_variant::new__2(shim::nullptr_t));
+//|
+//|     for (auto const& request_id : ids)
+//|     {
+for request_id in ids.iter() {
+//|         auto request_map = tr_variant::Map{ 3U };
+let mut request_map = tr_variant__Map::new__2(3);
+//|         request_map.try_emplace(TR_KEY_jsonrpc, JsonRpc::Version);
+request_map.try_emplace(TR_KEY_jsonrpc, Version);
+//|         request_map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string(TR_KEY_session_stats));
+request_map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string__2(TR_KEY_session_stats));
+//|         request_map[TR_KEY_id].merge(request_id); // copy
+request_map.operator_index(&TR_KEY_id).merge(request_id);
+//|         auto request = tr_variant{ std::move(request_map) };
+let mut request = tr_variant::new__2(request_map);
+//|
+//|         auto response = tr_variant{};
+let mut response = tr_variant::new();
+//|         tr_rpc_request_exec(
+//|             session_,
+//|             request,
+//|             [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
+let response__p: *mut tr_variant = &mut response;
+tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
+    // SAFETY: response outlives every call of the closure, as in upstream
+    unsafe { *response__p = resp; }
+})));
+//|
+//|         auto const* const response_map = response.get_if<tr_variant::Map>();
+let response_map = response.get_if__2::<tr_variant__Map>();
+//|         ASSERT_NE(response_map, nullptr);
+ASSERT_TRUE!(response_map.is_some());
+//|         auto const* const result = response_map->find_if<tr_variant::Map>(TR_KEY_result);
+let result = response_map.unwrap().find_if__2::<tr_variant__Map>(TR_KEY_result);
+//|         EXPECT_NE(result, nullptr);
+EXPECT_TRUE!(result.is_some());
+//|         auto const error = response_map->find(TR_KEY_error);
+let error = response_map.unwrap().find__2(TR_KEY_error);
+//|         EXPECT_EQ(error, std::end(*response_map));
+EXPECT_EQ!(error, response_map.unwrap().end__2());
+//|         switch (request_id.index())
+//|         {
+match tr_variant__Type(request_id.index() as u8) {
+//|         case tr_variant::IntIndex:
+tr_variant::IntIndex => {
+//|             EXPECT_EQ(request_id.value_if<int64_t>(), response_map->value_if<int64_t>(TR_KEY_id));
+EXPECT_EQ!(request_id.value_if__2::<i64>(), response_map.unwrap().value_if::<i64>(TR_KEY_id));
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+}
+//|         case tr_variant::DoubleIndex:
+tr_variant::DoubleIndex => {
+//|             EXPECT_EQ(request_id.value_if<double>(), response_map->value_if<double>(TR_KEY_id));
+EXPECT_EQ!(request_id.value_if__2::<f64>(), response_map.unwrap().value_if::<f64>(TR_KEY_id));
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+}
+//|         case tr_variant::StringIndex:
+//|         case tr_variant::StringViewIndex:
+tr_variant::StringIndex | tr_variant::StringViewIndex => {
+//|             EXPECT_EQ(request_id.value_if<std::string_view>(), response_map->value_if<std::string_view>(TR_KEY_id));
+EXPECT_EQ!(request_id.value_if__2::<&[u8]>(), response_map.unwrap().value_if::<&[u8]>(TR_KEY_id));
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+}
+//|         case tr_variant::NullIndex:
+tr_variant::NullIndex => {
+//|             EXPECT_EQ(request_id.value_if<std::nullptr_t>(), response_map->value_if<std::nullptr_t>(TR_KEY_id));
+EXPECT_EQ!(request_id.value_if__2::<shim::nullptr_t>(), response_map.unwrap().value_if::<shim::nullptr_t>(TR_KEY_id));
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+}
+//|         default:
+_ => {
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+}
+//|         }
+}
+//|     }
+}
+//| }
+});
+//|
+//| TEST_F(RpcTest, idWrongType)
+//| {
+TEST_F!(RpcTest, idWrongType, |this| {
+//|     auto ids = std::vector<tr_variant>{};
+let mut ids = tr_variant__Vector::new();
+//|     ids.emplace_back(tr_variant::Map{});
+ids.push(tr_variant::new__2(tr_variant__Map::new()));
+//|     ids.emplace_back(tr_variant::Vector{});
+ids.push(tr_variant::new__2(tr_variant__Vector::new()));
+//|     ids.emplace_back(true);
+ids.push(tr_variant::new__2(true));
+//|
+//|     for (auto const& request_id : ids)
+//|     {
+for request_id in ids.iter() {
+//|         auto request_map = tr_variant::Map{ 3U };
+let mut request_map = tr_variant__Map::new__2(3);
+//|         request_map.try_emplace(TR_KEY_jsonrpc, JsonRpc::Version);
+request_map.try_emplace(TR_KEY_jsonrpc, Version);
+//|         request_map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string(TR_KEY_session_stats));
+request_map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string__2(TR_KEY_session_stats));
+//|         request_map[TR_KEY_id].merge(request_id); // copy
+request_map.operator_index(&TR_KEY_id).merge(request_id);
+//|         auto request = tr_variant{ std::move(request_map) };
+let mut request = tr_variant::new__2(request_map);
+//|
+//|         auto response = tr_variant{};
+let mut response = tr_variant::new();
+//|         tr_rpc_request_exec(
+//|             session_,
+//|             request,
+//|             [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
+let response__p: *mut tr_variant = &mut response;
+tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
+    // SAFETY: response outlives every call of the closure, as in upstream
+    unsafe { *response__p = resp; }
+})));
+//|
+//|         auto const* const response_map = response.get_if<tr_variant::Map>();
+let response_map = response.get_if__2::<tr_variant__Map>();
+//|         ASSERT_NE(response_map, nullptr);
+ASSERT_TRUE!(response_map.is_some());
+//|         auto const result = response_map->find(TR_KEY_result);
+let result = response_map.unwrap().find__2(TR_KEY_result);
+//|         EXPECT_EQ(result, std::end(*response_map));
+EXPECT_EQ!(result, response_map.unwrap().end__2());
+//|         auto const error = response_map->find_if<tr_variant::Map>(TR_KEY_error);
+let error = response_map.unwrap().find_if__2::<tr_variant__Map>(TR_KEY_error);
+//|         ASSERT_NE(error, nullptr);
+ASSERT_TRUE!(error.is_some());
+//|         auto const error_code = error->value_if<int64_t>(TR_KEY_code);
+let error_code = error.unwrap().value_if::<i64>(TR_KEY_code);
+//|         ASSERT_TRUE(error_code);
+ASSERT_TRUE!(error_code.is_some());
+//|         EXPECT_EQ(*error_code, -32600); // don't use constants here in case they are wrong
+EXPECT_EQ!(error_code.unwrap(), -32600);
+//|         auto const error_message = error->value_if<std::string_view>(TR_KEY_message);
+let error_message = error.unwrap().value_if::<&[u8]>(TR_KEY_message);
+//|         ASSERT_TRUE(error_message);
+ASSERT_TRUE!(error_message.is_some());
+//|         EXPECT_EQ(*error_message, "Invalid Request"sv);
+EXPECT_EQ!(error_message.unwrap(), sv!("Invalid Request"));
+//|         auto const error_data = error->find_if<tr_variant::Map>(TR_KEY_data);
+let error_data = error.unwrap().find_if__2::<tr_variant__Map>(TR_KEY_data);
+//|         ASSERT_NE(error_data, nullptr);
+ASSERT_TRUE!(error_data.is_some());
+//|         auto const error_string = error_data->value_if<std::string_view>(TR_KEY_error_string);
+let error_string = error_data.unwrap().value_if::<&[u8]>(TR_KEY_error_string);
+//|         ASSERT_TRUE(error_string);
+ASSERT_TRUE!(error_string.is_some());
+//|         EXPECT_EQ(*error_string, "id type must be String, Number, or Null"sv);
+EXPECT_EQ!(error_string.unwrap(), sv!("id type must be String, Number, or Null"));
+//|         auto const id = response_map->value_if<std::nullptr_t>(TR_KEY_id);
+let id = response_map.unwrap().value_if::<shim::nullptr_t>(TR_KEY_id);
+//|         EXPECT_TRUE(id);
+EXPECT_TRUE!(id.is_some());
+//|     }
+}
+//| }
+});
+//|
+//| TEST_F(RpcTest, tagSyncLegacy)
+//| {
+TEST_F!(RpcTest, tagSyncLegacy, |this| {
+//|     auto request_map = tr_variant::Map{ 2U };
+let mut request_map = tr_variant__Map::new__2(2);
+//|     request_map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string(TR_KEY_session_stats));
+request_map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string__2(TR_KEY_session_stats));
+//|     request_map.try_emplace(TR_KEY_tag, 12345);
+request_map.try_emplace(TR_KEY_tag, 12345);
+//|     auto request = tr_variant{ std::move(request_map) };
+let mut request = tr_variant::new__2(request_map);
+//|
+//|     auto response = tr_variant{};
+let mut response = tr_variant::new();
+//|     tr_rpc_request_exec(
+//|         session_,
+//|         request,
+//|         [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
+let response__p: *mut tr_variant = &mut response;
+tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
+    // SAFETY: response outlives every call of the closure, as in upstream
+    unsafe { *response__p = resp; }
+})));
+//|
+//|     auto const* const response_map = response.get_if<tr_variant::Map>();
+let response_map = response.get_if__2::<tr_variant__Map>();
+//|     ASSERT_NE(response_map, nullptr);
+ASSERT_TRUE!(response_map.is_some());
+//|     auto const result = response_map->value_if<std::string_view>(TR_KEY_result);
+let result = response_map.unwrap().value_if::<&[u8]>(TR_KEY_result);
+//|     ASSERT_TRUE(result);
+ASSERT_TRUE!(result.is_some());
+//|     EXPECT_EQ(*result, "success"sv);
+EXPECT_EQ!(result.unwrap(), sv!("success"));
+//|     auto const tag = response_map->value_if<int64_t>(TR_KEY_tag);
+let tag = response_map.unwrap().value_if::<i64>(TR_KEY_tag);
+//|     ASSERT_TRUE(tag);
+ASSERT_TRUE!(tag.is_some());
+//|     EXPECT_EQ(*tag, 12345);
+EXPECT_EQ!(tag.unwrap(), 12345);
+//| }
+});
+//|
+//| TEST_F(RpcTest, idAsync)
+//| {
+TEST_F!(RpcTest, idAsync, |this| {
+//|     auto ids = std::vector<tr_variant>{};
+let mut ids = tr_variant__Vector::new();
+//|     ids.emplace_back(12345);
+ids.push(tr_variant::new__2(12345));
+//|     ids.emplace_back(0.5);
+ids.push(tr_variant::new__2(0.5));
+//|     ids.emplace_back("12345"sv);
+ids.push(tr_variant::new__2(sv!("12345")));
+//|     ids.emplace_back(nullptr);
+ids.push(tr_variant::new__2(shim::nullptr_t));
+//|
+//|     for (auto const& request_id : ids)
+//|     {
+for request_id in ids.iter() {
+//|         auto* tor = zeroTorrentInit(ZeroTorrentState::Complete);
+let mut tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+//|         EXPECT_NE(nullptr, tor);
+EXPECT_NE!(std::ptr::null_mut(), tor);
+//|
+//|         auto request_map = tr_variant::Map{ 3U };
+let mut request_map = tr_variant__Map::new__2(3);
+//|         request_map.try_emplace(TR_KEY_jsonrpc, JsonRpc::Version);
+request_map.try_emplace(TR_KEY_jsonrpc, Version);
+//|         request_map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string(TR_KEY_torrent_rename_path));
+request_map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string__2(TR_KEY_torrent_rename_path));
+//|         request_map[TR_KEY_id].merge(request_id); // copy
+request_map.operator_index(&TR_KEY_id).merge(request_id);
+//|
+//|         auto params_map = tr_variant::Map{ 2U };
+let mut params_map = tr_variant__Map::new__2(2);
+//|         params_map.try_emplace(TR_KEY_path, "files-filled-with-zeroes/512");
+params_map.try_emplace(TR_KEY_path, c"files-filled-with-zeroes/512".as_ptr());
+//|         params_map.try_emplace(TR_KEY_name, "512_test");
+params_map.try_emplace(TR_KEY_name, c"512_test".as_ptr());
+//|         request_map.try_emplace(TR_KEY_params, std::move(params_map));
+request_map.try_emplace(TR_KEY_params, params_map);
+//|
+//|         auto request = tr_variant{ std::move(request_map) };
+let mut request = tr_variant::new__2(request_map);
+//|         auto promise = std::promise<tr_variant>{};
+let mut promise = shim::Promise::<tr_variant>::new();
+//|         auto future = promise.get_future();
+let mut future = promise.get_future();
+//|         tr_rpc_request_exec(
+//|             session_,
+//|             request,
+//|             [&promise](tr_session* /*session*/, tr_variant&& resp) { promise.set_value(std::move(resp)); });
+let promise__p: *mut shim::Promise<tr_variant> = &mut promise;
+tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
+    // SAFETY: promise outlives the callback: future.get() below does not return before set_value has run
+    unsafe { (*promise__p).set_value(resp); }
+})));
+//|         auto const response = future.get();
+let response = future.get();
+//|
+//|         auto const* const response_map = response.get_if<tr_variant::Map>();
+let response_map = response.get_if__2::<tr_variant__Map>();
+//|         ASSERT_NE(response_map, nullptr);
+ASSERT_TRUE!(response_map.is_some());
+//|         auto const result = response_map->find_if<tr_variant::Map>(TR_KEY_result);
+let result = response_map.unwrap().find_if__2::<tr_variant__Map>(TR_KEY_result);
+//|         EXPECT_NE(result, nullptr);
+EXPECT_TRUE!(result.is_some());
+//|         auto const error = response_map->find(TR_KEY_error);
+let error = response_map.unwrap().find__2(TR_KEY_error);
+//|         EXPECT_EQ(error, std::end(*response_map));
+EXPECT_EQ!(error, response_map.unwrap().end__2());
+//|         switch (request_id.index())
+//|         {
+match tr_variant__Type(request_id.index() as u8) {
+//|         case tr_variant::IntIndex:
+tr_variant::IntIndex => {
+//|             EXPECT_EQ(request_id.value_if<int64_t>(), response_map->value_if<int64_t>(TR_KEY_id));
+EXPECT_EQ!(request_id.value_if__2::<i64>(), response_map.unwrap().value_if::<i64>(TR_KEY_id));
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+}
+//|         case tr_variant::DoubleIndex:
+tr_variant::DoubleIndex => {
+//|             EXPECT_EQ(request_id.value_if<double>(), response_map->value_if<double>(TR_KEY_id));
+EXPECT_EQ!(request_id.value_if__2::<f64>(), response_map.unwrap().value_if::<f64>(TR_KEY_id));
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+}
+//|         case tr_variant::StringIndex:
+//|         case tr_variant::StringViewIndex:
+tr_variant::StringIndex | tr_variant::StringViewIndex => {
+//|             EXPECT_EQ(request_id.value_if<std::string_view>(), response_map->value_if<std::string_view>(TR_KEY_id));
+EXPECT_EQ!(request_id.value_if__2::<&[u8]>(), response_map.unwrap().value_if::<&[u8]>(TR_KEY_id));
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+}
+//|         case tr_variant::NullIndex:
+tr_variant::NullIndex => {
+//|             EXPECT_EQ(request_id.value_if<std::nullptr_t>(), response_map->value_if<std::nullptr_t>(TR_KEY_id));
+EXPECT_EQ!(request_id.value_if__2::<shim::nullptr_t>(), response_map.unwrap().value_if::<shim::nullptr_t>(TR_KEY_id));
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+}
+//|         default:
+_ => {
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+}
+//|         }
+}
+//|
+//|         // cleanup
+//|         tr_torrentRemove(tor, false, nullptr, nullptr);
+tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+//|     }
+}
+//| }
+});
+//|
