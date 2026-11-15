@@ -2960,7 +2960,7 @@ impl tr_peerMsgsImpl {
 //|     {
         if holepunch_supported {
 //|         peer_info->set_utp_supported();
-            (*peer_info).set_utp_supported();
+            (*peer_info).set_utp_supported(true);
 //|     }
         }
 //|     // Even though we don't support it, no reason not to
@@ -3083,7 +3083,7 @@ impl tr_peerMsgsImpl {
             && addr_len == tr_address::CompactAddrBytes[TR_AF_INET.0 as usize] as usize
         {
 //|         auto pex = tr_pex{ peer_info->listen_socket_address(), peer_info->pex_flags() };
-            let mut pex = tr_pex { socket_address: (*peer_info).listen_socket_address(), flags: (*peer_info).pex_flags() };
+            let mut pex = tr_pex { socket_address: (*peer_info).listen_socket_address().clone(), flags: (*peer_info).pex_flags() };
 //|         pex.socket_address.address_ = tr_address::from_compact_ipv4(addr_compact).first;
             pex.socket_address.address_ = tr_address::from_compact_ipv4(addr_compact).0;
 //|         tr_peerMgrAddPex(&tor_, TR_PEER_FROM_LTEP, &pex, 1);
@@ -3099,7 +3099,7 @@ impl tr_peerMsgsImpl {
             && addr_len == tr_address::CompactAddrBytes[TR_AF_INET6.0 as usize] as usize
         {
 //|         auto pex = tr_pex{ peer_info->listen_socket_address(), peer_info->pex_flags() };
-            let mut pex = tr_pex { socket_address: (*peer_info).listen_socket_address(), flags: (*peer_info).pex_flags() };
+            let mut pex = tr_pex { socket_address: (*peer_info).listen_socket_address().clone(), flags: (*peer_info).pex_flags() };
 //|         pex.socket_address.address_ = tr_address::from_compact_ipv6(addr_compact).first;
             pex.socket_address.address_ = tr_address::from_compact_ipv6(addr_compact).0;
 //|         tr_peerMgrAddPex(&tor_, TR_PEER_FROM_LTEP, &pex, 1);
@@ -4184,7 +4184,7 @@ impl tr_peerMsgsImpl {
         {
         // [deviation: peer_msgs.461]
         // SAFETY: tor_ outlives this peer and `this` is live; both go to peer-mgr as raw pointers, so no `&mut` to the torrent or the peer object is live across the call (D-089 R1, D-075(e)).
-        let requests = unsafe { tr_peerMgrGetNextRequests((*this).tor_, std::ptr::addr_of!((*this).base.base), n_wanted) };
+        let requests = unsafe { tr_peerMgrGetNextRequests((*this).tor_, this as *const dyn crate::peer_common::tr_peer__virtual, n_wanted) };
         if !requests.is_empty() {
 //|     {
 //|         request_blocks(std::data(requests), std::size(requests));

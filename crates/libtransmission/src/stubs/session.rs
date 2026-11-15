@@ -18,6 +18,8 @@ use std::ffi::{c_char, c_void};
 pub const TR_NAME: &[u8] = b"Transmission";
 
 pub struct tr_session {
+    // D-022 forward-stub member for peer-mgr.cc (wave 4, 4f)
+    pub top_bandwidth_: crate::bandwidth::tr_bandwidth,
     // [deviation: session.001]
     pub cache: Option<Box<crate::cache::Cache>>,
     // [deviation: session.002]
@@ -725,5 +727,21 @@ impl tr_session {
 
     pub fn maybe_add_dht_node(&mut self, _addr: &tr_address, _port: tr_port) {
         unimplemented!("forward stub: tr_session::maybe_add_dht_node")
+    }
+}
+
+// D-022 forward-stub members of tr_session used by peer-mgr.cc (wave 4, 4f); the W5 session translation replaces them.
+impl tr_session {
+    pub fn uploadSlotsPerTorrent(&self) -> usize {
+        unimplemented!("forward stub: tr_session::uploadSlotsPerTorrent")
+    }
+    pub fn blocklist(&mut self) -> &mut crate::blocklist::Blocklists {
+        unimplemented!("forward stub: tr_session::blocklist")
+    }
+    pub fn add_uploaded(&self, _n: u32) {
+        unimplemented!("forward stub: tr_session::add_uploaded")
+    }
+    pub fn add_downloaded(&self, _n: u32) {
+        unimplemented!("forward stub: tr_session::add_downloaded")
     }
 }

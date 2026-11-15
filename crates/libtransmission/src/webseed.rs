@@ -61,7 +61,7 @@ impl tr_webseed {
 pub struct tr_webseed {
     pub base: tr_peer,
 }
-pub trait tr_webseed__virtual {
+pub trait tr_webseed__virtual: crate::peer_common::tr_peer__virtual {
     fn base(&self) -> &tr_webseed;
     fn base_mut(&mut self) -> &mut tr_webseed;
     fn get_view(&self) -> tr_webseed_view;
@@ -762,7 +762,7 @@ impl tr_webseed_impl {
 //|         auto spans = tr_peerMgrGetNextRequests(&tor, this, max_blocks);
         // [deviation: webseed.011]
         // SAFETY: `this` points to a live object (see the function note); tor is the torrent this webseed belongs to, as upstream; both go to peer-mgr as raw pointers (D-089 R1)
-        let mut spans = unsafe { tr_peerMgrGetNextRequests((*this).tor, std::ptr::addr_of!((*this).base.base), max_blocks) };
+        let mut spans = unsafe { tr_peerMgrGetNextRequests((*this).tor, this as *const dyn crate::peer_common::tr_peer__virtual, max_blocks) };
 //|         if (std::size(spans) > max_spans)
 //|         {
         if spans.len() > max_spans {
@@ -827,7 +827,7 @@ impl tr_webseed_impl {
         if unsafe { (*this).callback_.is_some() } {
 //|             (*callback_)(this, peer_event, callback_data_);
             // SAFETY: `this` points to a live object (see the function note); the peer pointer is a raw place, no reference is created
-            unsafe { ((*this).callback_.unwrap())(std::ptr::addr_of_mut!((*this).base.base), peer_event, (*this).callback_data_) };
+            unsafe { ((*this).callback_.unwrap())(this as *mut (dyn crate::peer_common::tr_peer__virtual + 'static), peer_event, (*this).callback_data_) };
 //|         }
         }
 //|     }

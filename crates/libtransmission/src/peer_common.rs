@@ -430,7 +430,7 @@ impl Default for tr_peer_event {
 }
 //|
 //| using tr_peer_callback_generic = void (*)(tr_peer* peer, tr_peer_event const& event, void* client_data);
-pub type tr_peer_callback_generic = Option<fn(*mut tr_peer, &tr_peer_event, *mut c_void)>;
+pub type tr_peer_callback_generic = Option<fn(*mut (dyn tr_peer__virtual + 'static), &tr_peer_event, *mut c_void)>;
 //|
 //| /**
 //|  * State information about a connected peer.

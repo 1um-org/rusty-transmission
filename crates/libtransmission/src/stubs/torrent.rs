@@ -20,6 +20,114 @@ pub struct tr_torrent {
     pub session: *mut tr_session,
     // [deviation: torrent.005]
     pub(crate) metadata_download_: Option<Box<crate::torrent_magnet::tr_metadata_download>>,
+    // D-022 forward-stub members for peer-mgr.cc (wave 4, 4f); the W5 torrent translation replaces them.
+    pub swarm: *mut crate::peer_mgr::tr_swarm,
+    pub done_: crate::observable::SimpleObservable<(*mut tr_torrent, bool)>,
+    pub got_bad_piece_: crate::observable::SimpleObservable<(*mut tr_torrent, tr_piece_index_t)>,
+    pub piece_completed_: crate::observable::SimpleObservable<(*mut tr_torrent, tr_piece_index_t)>,
+    pub doomed_: crate::observable::SimpleObservable<(*mut tr_torrent,)>,
+    pub got_metainfo_: crate::observable::SimpleObservable<(*mut tr_torrent,)>,
+    pub started_: crate::observable::SimpleObservable<(*mut tr_torrent,)>,
+    pub stopped_: crate::observable::SimpleObservable<(*mut tr_torrent,)>,
+    pub swarm_is_all_upload_only_: crate::observable::SimpleObservable<(*mut tr_torrent,)>,
+    pub files_wanted_changed_:
+        crate::observable::SimpleObservable<(*mut tr_torrent, *const tr_file_index_t, tr_file_index_t, bool)>,
+    pub priority_changed_: crate::observable::SimpleObservable<(
+        *mut tr_torrent,
+        *const tr_file_index_t,
+        tr_file_index_t,
+        tr_priority_t,
+    )>,
+    pub sequential_download_changed_: crate::observable::SimpleObservable<(*mut tr_torrent, bool)>,
+    pub sequential_download_from_piece_changed_:
+        crate::observable::SimpleObservable<(*mut tr_torrent, tr_piece_index_t)>,
+    pub bytes_downloaded_: CumulativeCount,
+    pub bytes_uploaded_: CumulativeCount,
+}
+
+// D-022 forward stub: torrent.h `CumulativeCount` (a u64 counter with `+=`).
+#[derive(Default)]
+pub struct CumulativeCount(pub u64);
+
+impl CumulativeCount {
+    pub fn operator_add_assign(&mut self, n: u64) {
+        self.0 += n;
+    }
+}
+
+// D-022 forward stub: torrent.cc `tr_isTorrent` (declared in torrent.h).
+pub fn tr_isTorrent(tor: *const tr_torrent) -> bool {
+    unimplemented!("forward stub: tr_isTorrent")
+}
+
+// D-022 forward-stub members of tr_torrent used by peer-mgr.cc (wave 4, 4f).
+impl tr_torrent {
+    pub fn unique_lock(&self) -> crate::shim::RecursiveGuard<'static> {
+        unimplemented!("forward stub: tr_torrent::unique_lock")
+    }
+    pub fn webseed_count(&self) -> usize {
+        unimplemented!("forward stub: tr_torrent::webseed_count")
+    }
+    pub fn webseed(&self, _i: usize) -> &[u8] {
+        unimplemented!("forward stub: tr_torrent::webseed")
+    }
+    pub fn stop_if_seed_limit_reached(&mut self) {
+        unimplemented!("forward stub: tr_torrent::stop_if_seed_limit_reached")
+    }
+    pub fn started_recently(&self, _now: i64) -> bool {
+        unimplemented!("forward stub: tr_torrent::started_recently")
+    }
+    pub fn set_date_active(&mut self, _t: i64) {
+        unimplemented!("forward stub: tr_torrent::set_date_active")
+    }
+    pub fn sequential_download_from_piece(&self) -> tr_piece_index_t {
+        unimplemented!("forward stub: tr_torrent::sequential_download_from_piece")
+    }
+    pub fn piece_size(&self, _piece: tr_piece_index_t) -> u32 {
+        unimplemented!("forward stub: tr_torrent::piece_size")
+    }
+    pub fn piece_priority(&self, _piece: tr_piece_index_t) -> tr_priority_t {
+        unimplemented!("forward stub: tr_torrent::piece_priority")
+    }
+    pub fn peer_limit(&self) -> u16 {
+        unimplemented!("forward stub: tr_torrent::peer_limit")
+    }
+    pub fn peer_id(&self) -> &tr_peer_id_t {
+        unimplemented!("forward stub: tr_torrent::peer_id")
+    }
+    pub fn on_block_received(&mut self, _block: tr_block_index_t) {
+        unimplemented!("forward stub: tr_torrent::on_block_received")
+    }
+    pub fn left_until_done(&self) -> u64 {
+        unimplemented!("forward stub: tr_torrent::left_until_done")
+    }
+    pub fn is_stopping(&self) -> bool {
+        unimplemented!("forward stub: tr_torrent::is_stopping")
+    }
+    pub fn is_sequential_download(&self) -> bool {
+        unimplemented!("forward stub: tr_torrent::is_sequential_download")
+    }
+    pub fn is_seed(&self) -> bool {
+        unimplemented!("forward stub: tr_torrent::is_seed")
+    }
+    pub fn has_blocks(&self, _span: tr_block_span_t) -> bool {
+        unimplemented!("forward stub: tr_torrent::has_blocks")
+    }
+    pub fn get_priority(&self) -> tr_priority_t {
+        unimplemented!("forward stub: tr_torrent::get_priority")
+    }
+    pub fn do_idle_work(&mut self) {
+        unimplemented!("forward stub: tr_torrent::do_idle_work")
+    }
+    pub fn count_missing_bytes_in_piece(&self, _piece: tr_piece_index_t) -> u32 {
+        unimplemented!("forward stub: tr_torrent::count_missing_bytes_in_piece")
+    }
+    pub fn client_can_upload(&self) -> bool {
+        unimplemented!("forward stub: tr_torrent::client_can_upload")
+    }
+    pub fn block_count(&self) -> u32 {
+        unimplemented!("forward stub: tr_torrent::block_count")
+    }
 }
 
 pub fn tr_torrentNew(

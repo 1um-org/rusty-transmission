@@ -226,6 +226,11 @@ pub mod peer_mgr_wishlist;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod peer_mgr;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod peer_mse;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -473,8 +478,8 @@ pub mod macro_probe_a;
 #[macro_use]
 pub mod macro_probe_b;
 
-#[path = "stubs/peer_mgr.rs"]
-pub mod peer_mgr;
+#[path = "stubs/announcer.rs"]
+pub mod announcer;
 
 #[path = "stubs/rpcimpl.rs"]
 pub mod rpcimpl;
