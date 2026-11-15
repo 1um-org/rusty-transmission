@@ -1,0 +1,482 @@
+//| void tr_torrent::rename_path_in_session_thread(
+//|     std::string_view const oldpath,
+//|     std::string_view const newname,
+//|     tr_torrent_rename_done_func const& callback,
+//|     void* const callback_user_data)
+//| {
+impl tr_torrent {
+// [deviation: torrent.500] `callback` is `&mut` (upstream `const&`): the Rust alias `tr_torrent_rename_done_func` is `Option<Box<dyn FnMut>>`, which can only be called through `&mut`.
+pub fn rename_path_in_session_thread(
+    &mut self,
+    oldpath: &[u8],
+    newname: &[u8],
+    callback: &mut tr_torrent_rename_done_func,
+    callback_user_data: *mut c_void,
+) {
+//|     using namespace rename_helpers;
+    use rename_helpers::*;
+//|
+let this = self as *mut tr_torrent;
+//|     auto error = 0;
+let mut error: i32 = 0;
+//|
+//|     if (!renameArgsAreValid(this, oldpath, newname))
+//|     {
+if !renameArgsAreValid(this as *const tr_torrent, oldpath, newname) {
+//|         error = EINVAL;
+error = libc::EINVAL;
+//|     }
+} else {
+//|     else if (auto const file_indices = renameFindAffectedFiles(this, oldpath); std::empty(file_indices))
+//|     {
+let file_indices = renameFindAffectedFiles(this as *const tr_torrent, oldpath);
+if file_indices.is_empty() {
+//|         error = EINVAL;
+error = libc::EINVAL;
+//|     }
+} else {
+//|     else
+//|     {
+//|         error = renamePath(this, oldpath, newname);
+error = renamePath(this as *const tr_torrent, oldpath, newname);
+//|
+//|         if (error == 0)
+//|         {
+if error == 0 {
+//|             /* update tr_info.files */
+//|             for (auto const& file_index : file_indices)
+//|             {
+for &file_index in &file_indices {
+//|                 renameTorrentFileString(this, oldpath, newname, file_index);
+renameTorrentFileString(this, oldpath, newname, file_index);
+//|             }
+}
+//|
+//|             /* update tr_info.name if user changed the toplevel */
+//|             if (std::size(file_indices) == file_count() && !tr_strv_contains(oldpath, '/'))
+//|             {
+if file_indices.len() == self.file_count() && !tr_strv_contains(oldpath, b'/') {
+//|                 set_name(newname);
+self.set_name(newname);
+//|             }
+}
+//|
+//|             mark_edited();
+self.mark_edited();
+//|             set_dirty();
+self.set_dirty(true);
+//|         }
+}
+//|     }
+}
+}
+//|
+//|     mark_changed();
+self.mark_changed();
+//|
+//|     if (callback != nullptr)
+//|     {
+if let Some(cb) = callback.as_mut() {
+//|         auto const szold = tr_pathbuf{ oldpath };
+let szold = tr_pathbuf::new__2((oldpath,));
+//|         auto const sznew = tr_pathbuf{ newname };
+let sznew = tr_pathbuf::new__2((newname,));
+//|         callback(this, szold.c_str(), sznew.c_str(), error, callback_user_data);
+// [gap: c_str() of an owned tr_pathbuf; D-106(b) NUL-terminated copy not kept] [deviation: torrent.501]
+cb(this, szold.c_str(), sznew.c_str(), error, callback_user_data);
+//|     }
+}
+//| }
+}
+}
+//|
+//| void tr_torrent::rename_path(
+//|     std::string_view oldpath,
+//|     std::string_view newname,
+//|     tr_torrent_rename_done_func&& callback,
+//|     void* callback_user_data)
+//| {
+impl tr_torrent {
+pub fn rename_path(
+    &mut self,
+    oldpath: &[u8],
+    newname: &[u8],
+    callback: tr_torrent_rename_done_func,
+    callback_user_data: *mut c_void,
+) {
+//|     this->session->run_in_session_thread(
+//|         [this, oldpath = std::string(oldpath), newname = std::string(newname), cb = std::move(callback), callback_user_data]()
+//|         { rename_path_in_session_thread(oldpath, newname, std::move(cb), callback_user_data); });
+let this_ptr = shim::AssertSend(self as *mut tr_torrent);
+let oldpath = oldpath.to_vec();
+let newname = newname.to_vec();
+let mut cb = callback;
+let ud = shim::AssertSend(callback_user_data);
+// SAFETY: session is live; the closure reaches the torrent only through this_ptr, as upstream
+unsafe {
+    (*self.session).run_in_session_thread(move || {
+        let shim::AssertSend(this) = this_ptr;
+        let shim::AssertSend(ud) = ud;
+        // SAFETY: this is alive until the session thread runs this closure, as upstream
+        unsafe { (*this).rename_path_in_session_thread(&oldpath, &newname, &mut cb, ud) };
+    });
+}
+//| }
+}
+}
+//|
+//| void tr_torrentRenamePath(
+//|     tr_torrent* tor,
+//|     char const* oldpath,
+//|     char const* newname,
+//|     tr_torrent_rename_done_func callback,
+//|     void* callback_user_data)
+//| {
+pub fn tr_torrentRenamePath(
+    tor: *mut tr_torrent,
+    oldpath: *const c_char,
+    newname: *const c_char,
+    callback: tr_torrent_rename_done_func,
+    callback_user_data: *mut c_void,
+) {
+//|     tr_return_if_fail(tr_isTorrent(tor));
+tr_return_if_fail!(tr_isTorrent(tor));
+//|
+//|     oldpath = oldpath != nullptr ? oldpath : "";
+let oldpath: &[u8] = if oldpath.is_null() { b"" } else { unsafe { std::ffi::CStr::from_ptr(oldpath) }.to_bytes() };
+//|     newname = newname != nullptr ? newname : "";
+let newname: &[u8] = if newname.is_null() { b"" } else { unsafe { std::ffi::CStr::from_ptr(newname) }.to_bytes() };
+//|
+//|     tor->rename_path(oldpath, newname, std::move(callback), callback_user_data);
+// SAFETY: tor passed tr_isTorrent above (non-null, live).
+unsafe { (*tor).rename_path(oldpath, newname, callback, callback_user_data) };
+//| }
+}
+//|
+//| // ---
+//|
+//| void tr_torrentSetFilePriorities(
+//|     tr_torrent* tor,
+//|     tr_file_index_t const* files,
+//|     tr_file_index_t file_count,
+//|     tr_priority_t priority)
+//| {
+pub fn tr_torrentSetFilePriorities(
+    tor: *mut tr_torrent,
+    files: *const tr_file_index_t,
+    file_count: tr_file_index_t,
+    priority: tr_priority_t,
+) {
+//|     tr_return_if_fail(tr_isTorrent(tor));
+tr_return_if_fail!(tr_isTorrent(tor));
+//|
+//|     tor->set_file_priorities(files, file_count, priority);
+// SAFETY: tor passed tr_isTorrent above (non-null, live).
+unsafe { (*tor).set_file_priorities(files, file_count, priority) };
+//| }
+}
+//|
+//| bool tr_torrentHasMetadata(tr_torrent const* tor)
+//| {
+pub fn tr_torrentHasMetadata(tor: *const tr_torrent) -> bool {
+//|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+// [deviation: torrent.502] the `{}` value of the bool return is written as `false`.
+tr_return_val_if_fail!(tr_isTorrent(tor), false);
+//|
+//|     return tor->has_metainfo();
+// SAFETY: tor passed tr_isTorrent above (non-null, live).
+return unsafe { (*tor).has_metainfo() };
+//| }
+}
+//|
+//| void tr_torrent::mark_edited()
+//| {
+impl tr_torrent {
+pub fn mark_edited(&mut self) {
+//|     auto const now = tr_time();
+let now = tr_time();
+//|     bump_date_edited(now);
+self.bump_date_edited(now);
+//|     bump_date_changed(now);
+self.bump_date_changed(now);
+//| }
+}
+}
+//|
+//| void tr_torrent::mark_changed()
+//| {
+impl tr_torrent {
+pub fn mark_changed(&mut self) {
+//|     this->bump_date_changed(tr_time());
+self.bump_date_changed(tr_time());
+//| }
+}
+}
+//|
+//| [[nodiscard]] bool tr_torrent::ensure_piece_is_checked(tr_piece_index_t piece)
+//| {
+impl tr_torrent {
+pub fn ensure_piece_is_checked(&mut self, piece: tr_piece_index_t) -> bool {
+//|     TR_ASSERT(piece < this->piece_count());
+TR_ASSERT!(piece < self.piece_count());
+//|
+//|     if (is_piece_checked(piece))
+//|     {
+if self.is_piece_checked(piece) {
+//|         return true;
+return true;
+//|     }
+}
+//|
+//|     bool const checked = check_piece(piece);
+let checked = self.check_piece(piece);
+//|     mark_changed();
+self.mark_changed();
+//|     set_dirty();
+self.set_dirty(true);
+//|
+//|     checked_pieces_.set(piece, checked);
+self.checked_pieces_.set(piece as usize, checked);
+//|     return checked;
+return checked;
+//| }
+}
+}
+//|
+//| // --- RESUME HELPER
+//|
+//| tr_bitfield const& tr_torrent::ResumeHelper::checked_pieces() const noexcept
+//| {
+impl tr_torrent__ResumeHelper {
+pub fn checked_pieces(&self) -> &tr_bitfield {
+//|     return tor_.checked_pieces_;
+// SAFETY: tor_ is the live torrent this helper was made from (upstream: tor_ outlives the helper).
+return unsafe { &(*self.tor_).checked_pieces_ };
+//| }
+}
+//|
+//| void tr_torrent::ResumeHelper::load_checked_pieces(tr_bitfield const& checked, time_t const* mtimes /*file_count()*/)
+//| {
+// [deviation: torrent.503] the `const&` bitfield argument is cloned into the torrent field (Rust has no implicit copy of a borrowed value).
+pub fn load_checked_pieces(&mut self, checked: &tr_bitfield, mtimes: *const i64) {
+//|     TR_ASSERT(std::size(checked) == tor_.piece_count());
+// SAFETY: tor_ is the live torrent this helper was made from.
+let tor = unsafe { &mut *self.tor_ };
+TR_ASSERT!(checked.size() == tor.piece_count() as usize);
+//|     tor_.checked_pieces_ = checked;
+tor.checked_pieces_ = checked.clone();
+//|
+//|     auto const n_files = tor_.file_count();
+let n_files = tor.file_count();
+//|     tor_.file_mtimes_.resize(n_files);
+tor.file_mtimes_.resize(n_files, 0);
+//|
+//|     for (size_t file = 0; file < n_files; ++file)
+//|     {
+for file in 0..n_files {
+//|         auto const found = tor_.find_file(file);
+let found = tor.find_file(file as tr_file_index_t);
+//|         auto const mtime = found ? found->last_modified_at : 0;
+let mtime = found.map(|found| found.base.last_modified_at).unwrap_or(0);
+//|
+//|         tor_.file_mtimes_[file] = mtime;
+tor.file_mtimes_[file] = mtime;
+//|
+//|         // if a file has changed, mark its pieces as unchecked
+//|         if (mtime == 0 || mtime != mtimes[file])
+//|         {
+// SAFETY: mtimes is file_count() long, as upstream requires.
+if mtime == 0 || mtime != unsafe { *mtimes.add(file) } {
+//|             auto const [piece_begin, piece_end] = tor_.piece_span_for_file(file);
+let span = tor.piece_span_for_file(file as tr_file_index_t);
+//|             tor_.checked_pieces_.unset_span(piece_begin, piece_end);
+tor.checked_pieces_.unset_span(span.begin as usize, span.end as usize);
+//|         }
+}
+//|     }
+}
+//| }
+}
+//|
+//| // ---
+//|
+//| tr_bitfield const& tr_torrent::ResumeHelper::blocks() const noexcept
+//| {
+pub fn blocks(&self) -> &tr_bitfield {
+//|     return tor_.completion_.blocks();
+// SAFETY: tor_ is the live torrent this helper was made from.
+return unsafe { (*self.tor_).completion_.blocks() };
+//| }
+}
+//|
+//| void tr_torrent::ResumeHelper::load_blocks(tr_bitfield blocks)
+//| {
+pub fn load_blocks(&mut self, blocks: tr_bitfield) {
+//|     tor_.completion_.set_blocks(std::move(blocks));
+// SAFETY: tor_ is the live torrent this helper was made from.
+unsafe { (*self.tor_).completion_.set_blocks(blocks) };
+//| }
+}
+//|
+//| // ---
+//|
+//| time_t tr_torrent::ResumeHelper::date_active() const noexcept
+//| {
+pub fn date_active(&self) -> i64 {
+//|     return tor_.date_active_;
+// SAFETY: tor_ is the live torrent this helper was made from.
+return unsafe { (*self.tor_).date_active_ };
+//| }
+}
+//|
+//| // ---
+//|
+//| time_t tr_torrent::ResumeHelper::date_added() const noexcept
+//| {
+pub fn date_added(&self) -> i64 {
+//|     return tor_.date_added_;
+// SAFETY: tor_ is the live torrent this helper was made from.
+return unsafe { (*self.tor_).date_added_ };
+//| }
+}
+//|
+//| void tr_torrent::ResumeHelper::load_date_added(time_t when) noexcept
+//| {
+pub fn load_date_added(&mut self, when: i64) {
+//|     tor_.date_added_ = when;
+// SAFETY: tor_ is the live torrent this helper was made from.
+unsafe { (*self.tor_).date_added_ = when };
+//| }
+}
+//|
+//| // ---
+//|
+//| time_t tr_torrent::ResumeHelper::date_done() const noexcept
+//| {
+pub fn date_done(&self) -> i64 {
+//|     return tor_.date_done_;
+// SAFETY: tor_ is the live torrent this helper was made from.
+return unsafe { (*self.tor_).date_done_ };
+//| }
+}
+//|
+//| void tr_torrent::ResumeHelper::load_date_done(time_t when) noexcept
+//| {
+pub fn load_date_done(&mut self, when: i64) {
+//|     tor_.date_done_ = when;
+// SAFETY: tor_ is the live torrent this helper was made from.
+unsafe { (*self.tor_).date_done_ = when };
+//| }
+}
+//|
+//| // ---
+//|
+//| time_t tr_torrent::ResumeHelper::seconds_downloading(time_t now) const noexcept
+//| {
+pub fn seconds_downloading(&self, now: i64) -> i64 {
+//|     return tor_.seconds_downloading(now);
+// SAFETY: tor_ is the live torrent this helper was made from.
+return unsafe { (*self.tor_).seconds_downloading(now) };
+//| }
+}
+//|
+//| void tr_torrent::ResumeHelper::load_seconds_downloading_before_current_start(time_t when) noexcept
+//| {
+pub fn load_seconds_downloading_before_current_start(&mut self, when: i64) {
+//|     tor_.seconds_downloading_before_current_start_ = when;
+// SAFETY: tor_ is the live torrent this helper was made from.
+unsafe { (*self.tor_).seconds_downloading_before_current_start_ = when };
+//| }
+}
+//|
+//| // ---
+//|
+//| time_t tr_torrent::ResumeHelper::seconds_seeding(time_t now) const noexcept
+//| {
+pub fn seconds_seeding(&self, now: i64) -> i64 {
+//|     return tor_.seconds_seeding(now);
+// SAFETY: tor_ is the live torrent this helper was made from.
+return unsafe { (*self.tor_).seconds_seeding(now) };
+//| }
+}
+//|
+//| void tr_torrent::ResumeHelper::load_seconds_seeding_before_current_start(time_t when) noexcept
+//| {
+pub fn load_seconds_seeding_before_current_start(&mut self, when: i64) {
+//|     tor_.seconds_seeding_before_current_start_ = when;
+// SAFETY: tor_ is the live torrent this helper was made from.
+unsafe { (*self.tor_).seconds_seeding_before_current_start_ = when };
+//| }
+}
+//|
+//| // ---
+//|
+//| void tr_torrent::ResumeHelper::load_download_dir(std::string_view const dir) noexcept
+//| {
+pub fn load_download_dir(&mut self, dir: &[u8]) {
+//|     bool const is_current_dir = tor_.current_dir_ == tor_.download_dir_;
+// SAFETY: tor_ is the live torrent this helper was made from.
+let tor = unsafe { &mut *self.tor_ };
+let is_current_dir = tor.current_dir_ == tor.download_dir_;
+//|     tor_.download_dir_ = dir;
+tor.download_dir_.operator_assign__2(dir);
+//|     if (is_current_dir)
+//|     {
+if is_current_dir {
+//|         tor_.current_dir_ = tor_.download_dir_;
+tor.current_dir_ = tor.download_dir_;
+//|     }
+}
+//| }
+}
+//|
+//| void tr_torrent::ResumeHelper::load_incomplete_dir(std::string_view const dir) noexcept
+//| {
+pub fn load_incomplete_dir(&mut self, dir: &[u8]) {
+//|     bool const is_current_dir = tor_.current_dir_ == tor_.incomplete_dir_;
+// SAFETY: tor_ is the live torrent this helper was made from.
+let tor = unsafe { &mut *self.tor_ };
+let is_current_dir = tor.current_dir_ == tor.incomplete_dir_;
+//|     tor_.incomplete_dir_ = dir;
+tor.incomplete_dir_.operator_assign__2(dir);
+//|     if (is_current_dir)
+//|     {
+if is_current_dir {
+//|         tor_.current_dir_ = tor_.incomplete_dir_;
+tor.current_dir_ = tor.incomplete_dir_;
+//|     }
+}
+//| }
+}
+//|
+//| // ---
+//|
+//| void tr_torrent::ResumeHelper::load_start_when_stable(bool const val) noexcept
+//| {
+pub fn load_start_when_stable(&mut self, val: bool) {
+//|     tor_.start_when_stable_ = val;
+// SAFETY: tor_ is the live torrent this helper was made from.
+unsafe { (*self.tor_).start_when_stable_ = val };
+//| }
+}
+//|
+//| bool tr_torrent::ResumeHelper::start_when_stable() const noexcept
+//| {
+pub fn start_when_stable(&self) -> bool {
+//|     return tor_.start_when_stable_;
+// SAFETY: tor_ is the live torrent this helper was made from.
+return unsafe { (*self.tor_).start_when_stable_ };
+//| }
+}
+//|
+//| // ---
+//|
+//| std::vector<time_t> const& tr_torrent::ResumeHelper::file_mtimes() const noexcept
+//| {
+pub fn file_mtimes(&self) -> &Vec<i64> {
+//|     return tor_.file_mtimes_;
+// SAFETY: tor_ is the live torrent this helper was made from.
+return unsafe { &(*self.tor_).file_mtimes_ };
+//| }
+}
+}
