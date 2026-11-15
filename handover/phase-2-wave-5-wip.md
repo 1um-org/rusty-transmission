@@ -31,10 +31,13 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | VR5a | verify RF5a-1 + 5a evidence | haiku/low | done 68129bd: all code files sign-off; DEVIATIONS reject (17 stale stub locators); CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3/317 (155k) | VR5a.md |
 | RF5a-2 | DEV locators (VR5a) | haiku/low | done aa5363f: 10 rows, 0 mismatches (COORD re-checked) (65k) | RF5a-2-applied.md |
 | R5a-3 | review announcer_test, makemeta_test + BF test hunks | haiku/low | done 2f306c4: reject 0/2/0 + COORD (char const* vs *const u8 fixture cast) | R5a-3.md |
+| T5b-1 | parts resume.h.01 (56) + resume.cc.01 (1-414) | haiku/low | in flight | |
+| T5b-2 | part resume.cc.02 (415-745) | haiku/low | in flight | |
+| T5b-3 | part resume.cc.03 (746-1126) | haiku/low | in flight | |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
-- **Next: 5b** (resume: resume.h.01+cc.01 1-414 one task (470 lines), cc.02 415-745, cc.03 746-1126; no test; compile-time stub growth in session/torrent).
+- **5b in progress** (common brief docs/phase2/w5-notes/T5b-common.md; parts run in parallel: helpers keep upstream names) (resume: resume.h.01+cc.01 1-414 one task (470 lines), cc.02 415-745, cc.03 746-1126; no test; compile-time stub growth in session/torrent).
 
 ## Lessons carried from W4
 - haiku ~250-330k tokens per 350-450-line part; never bundle more. Run header/class-body parts first (D-090). Plan RF on sonnet/low for callback-heavy files (D-075(e)). Briefs: explicit `model`, foreground only, `timeout` on every test command, pathspec commits with the project trailer (D-096), report file required else full report in the reply, DEV id ranges per task, no sub-agent spawning by workers.

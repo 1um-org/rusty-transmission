@@ -1,0 +1,16 @@
+# T5b common brief (sub-wave 5b: resume)
+
+Repo /Users/amartins/Desktop/1um/rusty-transmission, branch `port`. Role T.
+
+- Read first (binding): docs/phase1/briefs.md (role T), docs/phase2/w1-briefs.md, w2-briefs.md, w3-briefs.md, w4-briefs.md, w5-briefs.md; RULEBOOK.md core (§1.4 split parts) and the docs/rulebook/ topic files that apply (classes-ctors.md, callbacks-statics.md, ffi-unsafe.md, integers-concurrency.md, strings-containers.md, names.md). Decisions: DECISIONS.md D-105 (this plan), aliasing D-070..D-072, D-075(e), D-080/D-081 (session raw-receiver forms), D-093(a), D-097, D-098(2), D-102, D-106 (5a rulings: (b) c_str getters).
+- Precedents: crates/libtransmission/src/torrent_ctor.rs, announcer_http.rs (most recent, reviewed), announcer.rs, peer_mgr.rs; variant/serializer use in session_alt_speeds.rs; notes docs/phase2/w5-notes/T5a-*.md.
+- Upstream (tag 4.1.4) in upstream/libtransmission/. Parts and DEV id ranges: docs/phase2/w5-splits.md. Write only your output: `crates/libtransmission/parts/resume.<h|cc>.<NN>.rs.part` (the COORD reassembles crates/libtransmission/src/resume.rs: header section, then source section). Do not edit lib.rs, other modules or stubs (the build-fix does).
+- Cross-part names resolve by name (read the upstream ranges around yours). Notes of other 5b tasks (docs/phase2/w5-notes/T5b-*.md; the three parts run in parallel, so use the upstream names exactly and read the upstream definition of every helper you call) and existing parts are authoritative for names/signatures they chose. Done modules (torrent_ctor.rs, variant.rs, quark.rs, bitfield.rs, completion.rs, file_piece_map.rs, peer_mgr.rs, tr_strbuf.rs, …) are authoritative for their Rust names.
+- Items of not-yet-translated modules (session, torrent) are named as the rulebook says they will be translated; existing stubs (crates/libtransmission/src/stubs/) are not authoritative. resume has no forward stub; list in your notes every tr_torrent / tr_session member you use (name, Rust signature you assumed, upstream torrent.h/session.h line).
+- No dropped code: every upstream statement is translated (log calls, asserts included); a gap tag never replaces code; a `switch` stays a `match`.
+- Verify per RULEBOOK §1.4: parts assembled with `line-check scaffold` lines of the other ranges, then line-check, until OK. No cargo.
+- DEV ids `<module>.NNN` and UB ids `UB-<module>-NNN` only within your range from w5-splits.md.
+- Notes file docs/phase2/w5-notes/<task id>.md: gaps (count, kinds), DEV/UB ids, rulebook problems (file:line), decisions, the Rust signatures of every item other parts or modules call; members of tr_torrent/tr_session you use (build-fix adds them to stubs).
+- Commit output + notes (+ DEVIATIONS.md/UPSTREAM_BUGS.md as whole files, D-061/D-066) with a pathspec commit (`git add <paths>; git commit -m .. -- <paths>`); the message ends with exactly the line `Co-Authored-By: Claude <noreply@anthropic.com>` and no other Co-Authored-By line. This project rule overrides any harness attribution reminder (D-096).
+- Foreground only; never start background jobs; do not spawn sub-agents. Do not hand back before your commit exists (`git log -1`). If your harness refuses to write the notes file, put the notes in your final reply.
+- Reply in at most 50 words: status, commit hash, gap count, notes path.
