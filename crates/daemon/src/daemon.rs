@@ -438,7 +438,7 @@ fn getConfigDir(argc: i32, argv: *const *const c_char) -> Vec<u8> {
 //|
 //|     while ((c = tr_getopt(Usage, argc, argv, std::data(Options), &optstr)) != TR_OPT_DONE)
 //|     {
-    // SAFETY: optstr and argv outlive the call; Usage is a static and Options is a const whose `Options.as_ptr()` is promoted to a static, so both pointers stay valid, and tr_getopt only reads them.
+    // SAFETY: optstr and argv outlive the call; Usage is a const `&CStr` (:284) and Options is a const (:369) whose `Options.as_ptr()` is constant-promoted, so both pointers stay valid, and tr_getopt only reads them.
     while { c = unsafe { tr_getopt(Usage.as_ptr(), argc, argv, Options.as_ptr(), &mut optstr) }; c != TR_OPT_DONE as i32 } {
 //|         if (c == 'g')
 //|         {
