@@ -75,7 +75,10 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | VR5d | verify RF5d-1/2 vs D-115 + 5d evidence (ci-logs/*-p2w5-5d-final.log) | sonnet/low | done 0b24d91: sign-off all files for D-115; W1 cosmetic (constructor SAFETY) → RF5d-3 ce049fa (haiku, comment-only, COORD checked); evidence 571/0/9, 394/395, unsafe 3356/3349/0, stubs 2/25 (98k) | VR5d.md |
 | COORD | LEDGER session h/cc + fixtures note, D-116 (5d closed) | — | done | |
 | COORD3 | 5e plan D-117, brief docs/phase2/w5-notes/TT5e-common.md | — | done | |
-| TT5e-1..3 | parts settings_test.cc.01 (1-325), .02 (326-611), announcer_udp_test.cc.01 (1-399) | haiku/low | running | TT5e-1..3.md |
+| TT5e-1..3 | parts settings_test.cc.01 (1-325), .02 (326-611), announcer_udp_test.cc.01 (1-399) | haiku/low | done: db83c23 (19 TEST_F, 44 asserts, 3 test devs), b9a745e (12 TEST_F, 45), bff8943 (fixture + 1 TEST_F, 50; 169k) | TT5e-1..3.md |
+| TT5e-4/5 | announcer_udp_test.cc.02 (400-842), .03 (843-1253) | haiku/low | done: 6510b5b (8 TEST_F, 16; Rc<RefCell> capture dev), 51dd8c2 (4 TEST_F, 10) | TT5e-4/5.md |
+| COORD | reassemble tests/settings_test.rs (611) and tests/announcer_udp_test.rs (1253), line-check OK, `//|` counts per part checked, parts deleted | — | done 52fd152 + this | |
+| BF5e | build-fix per docs/phase2/w5-build/BF5e-brief.md | haiku/low | running | BF5e.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
