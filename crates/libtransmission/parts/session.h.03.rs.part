@@ -1,0 +1,669 @@
+//|     // announce ip
+//|
+//|     [[nodiscard]] constexpr std::string const& announceIP() const noexcept
+//|     {
+impl tr_session {
+pub fn announceIP(&self) -> &Vec<u8> {
+//|         return settings().announce_ip;
+return &self.settings().announce_ip;
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr bool useAnnounceIP() const noexcept
+//|     {
+impl tr_session {
+pub fn useAnnounceIP(&self) -> bool {
+//|         return settings().announce_ip_enabled;
+return self.settings().announce_ip_enabled;
+//|     }
+} }
+//|
+//|     constexpr void useAnnounceIP(bool enabled) noexcept
+//|     {
+impl tr_session {
+pub fn useAnnounceIP__2(&mut self, enabled: bool) {
+//|         settings_.announce_ip_enabled = enabled;
+self.settings_.announce_ip_enabled = enabled;
+//|     }
+} }
+//|
+//|     // callbacks
+//|
+//|     using queue_start_callback_t = void (*)(tr_session*, tr_torrent*, void* user_data);
+pub type tr_session__queue_start_callback_t = Option<fn(*mut tr_session, *mut tr_torrent, *mut c_void)>;
+//|
+//|     constexpr void setQueueStartCallback(queue_start_callback_t cb, void* user_data)
+//|     {
+impl tr_session {
+pub fn setQueueStartCallback(&mut self, cb: tr_session__queue_start_callback_t, user_data: *mut c_void) {
+//|         queue_start_callback_ = cb;
+self.queue_start_callback_ = cb;
+//|         queue_start_user_data_ = user_data;
+self.queue_start_user_data_ = user_data;
+//|     }
+} }
+//|
+//|     constexpr void setIdleLimitHitCallback(tr_session_idle_limit_hit_func cb, void* user_data)
+//|     {
+impl tr_session {
+pub fn setIdleLimitHitCallback(&mut self, cb: tr_session_idle_limit_hit_func, user_data: *mut c_void) {
+//|         idle_limit_hit_callback_ = cb;
+self.idle_limit_hit_callback_ = cb;
+//|         idle_limit_hit_user_data_ = user_data;
+self.idle_limit_hit_user_data_ = user_data;
+//|     }
+} }
+//|
+//|     void onIdleLimitHit(tr_torrent* tor)
+//|     {
+impl tr_session {
+pub fn onIdleLimitHit(&mut self, tor: *mut tr_torrent) {
+//|         if (idle_limit_hit_callback_ != nullptr)
+//|         {
+if self.idle_limit_hit_callback_.is_some() {
+//|             idle_limit_hit_callback_(this, tor, idle_limit_hit_user_data_);
+let user_data = self.idle_limit_hit_user_data_;
+(self.idle_limit_hit_callback_.unwrap())(self as *mut tr_session, tor, user_data);
+//|         }
+}
+//|     }
+} }
+//|
+//|     constexpr void setRatioLimitHitCallback(tr_session_ratio_limit_hit_func cb, void* user_data)
+//|     {
+impl tr_session {
+pub fn setRatioLimitHitCallback(&mut self, cb: tr_session_ratio_limit_hit_func, user_data: *mut c_void) {
+//|         ratio_limit_hit_cb_ = cb;
+self.ratio_limit_hit_cb_ = cb;
+//|         ratio_limit_hit_user_data_ = user_data;
+self.ratio_limit_hit_user_data_ = user_data;
+//|     }
+} }
+//|
+//|     void onRatioLimitHit(tr_torrent* tor)
+//|     {
+impl tr_session {
+pub fn onRatioLimitHit(&mut self, tor: *mut tr_torrent) {
+//|         if (ratio_limit_hit_cb_ != nullptr)
+//|         {
+if self.ratio_limit_hit_cb_.is_some() {
+//|             ratio_limit_hit_cb_(this, tor, ratio_limit_hit_user_data_);
+let user_data = self.ratio_limit_hit_user_data_;
+(self.ratio_limit_hit_cb_.unwrap())(self as *mut tr_session, tor, user_data);
+//|         }
+}
+//|     }
+} }
+//|
+//|     constexpr void setMetadataCallback(tr_session_metadata_func cb, void* user_data)
+//|     {
+impl tr_session {
+pub fn setMetadataCallback(&mut self, cb: tr_session_metadata_func, user_data: *mut c_void) {
+//|         got_metadata_cb_ = cb;
+self.got_metadata_cb_ = cb;
+//|         got_metadata_user_data_ = user_data;
+self.got_metadata_user_data_ = user_data;
+//|     }
+} }
+//|
+//|     void onMetadataCompleted(tr_torrent* tor)
+//|     {
+impl tr_session {
+pub fn onMetadataCompleted(&mut self, tor: *mut tr_torrent) {
+//|         if (got_metadata_cb_ != nullptr)
+//|         {
+if self.got_metadata_cb_.is_some() {
+//|             got_metadata_cb_(this, tor, got_metadata_user_data_);
+let user_data = self.got_metadata_user_data_;
+(self.got_metadata_cb_.unwrap())(self as *mut tr_session, tor, user_data);
+//|         }
+}
+//|     }
+} }
+//|
+//|     constexpr void setTorrentCompletenessCallback(tr_torrent_completeness_func cb, void* user_data)
+//|     {
+impl tr_session {
+pub fn setTorrentCompletenessCallback(&mut self, cb: tr_torrent_completeness_func, user_data: *mut c_void) {
+//|         completeness_func_ = cb;
+self.completeness_func_ = cb;
+//|         completeness_func_user_data_ = user_data;
+self.completeness_func_user_data_ = user_data;
+//|     }
+} }
+//|
+//|     void onTorrentCompletenessChanged(tr_torrent* tor, tr_completeness completeness, bool was_running)
+//|     {
+impl tr_session {
+pub fn onTorrentCompletenessChanged(&mut self, tor: *mut tr_torrent, completeness: tr_completeness, was_running: bool) {
+//|         if (completeness_func_ != nullptr)
+//|         {
+if self.completeness_func_.is_some() {
+//|             completeness_func_(tor, completeness, was_running, completeness_func_user_data_);
+let user_data = self.completeness_func_user_data_;
+(self.completeness_func_.unwrap())(tor, completeness, was_running, user_data);
+//|         }
+}
+//|     }
+} }
+//|
+//|     /// stats
+//|
+//|     [[nodiscard]] constexpr auto& stats() noexcept
+//|     {
+impl tr_session {
+pub fn stats(&mut self) -> &mut tr_session_stats {
+//|         return session_stats_;
+return &mut self.session_stats_;
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto const& stats() const noexcept
+//|     {
+impl tr_session {
+pub fn stats__2(&self) -> &tr_session_stats {
+//|         return session_stats_;
+return &self.session_stats_;
+//|     }
+} }
+//|
+//|     constexpr void add_uploaded(uint32_t n_bytes) noexcept
+//|     {
+impl tr_session {
+pub fn add_uploaded(&mut self, n_bytes: u32) {
+//|         stats().add_uploaded(n_bytes);
+self.stats().add_uploaded(n_bytes);
+//|     }
+} }
+//|
+//|     constexpr void add_downloaded(uint32_t n_bytes) noexcept
+//|     {
+impl tr_session {
+pub fn add_downloaded(&mut self, n_bytes: u32) {
+//|         stats().add_downloaded(n_bytes);
+self.stats().add_downloaded(n_bytes);
+//|     }
+} }
+//|
+//|     constexpr void add_file_created() noexcept
+//|     {
+impl tr_session {
+pub fn add_file_created(&mut self) {
+//|         stats().add_file_created();
+self.stats().add_file_created();
+//|     }
+} }
+//|
+//|     // The incoming peer port that's been opened on the local machine
+//|     // that Transmission is running on.
+//|     [[nodiscard]] constexpr tr_port localPeerPort() const noexcept
+//|     {
+impl tr_session {
+pub fn localPeerPort(&self) -> tr_port {
+//|         return local_peer_port_;
+return self.local_peer_port_;
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr tr_port udpPort() const noexcept
+//|     {
+impl tr_session {
+pub fn udpPort(&self) -> tr_port {
+//|         // Always use the same port number that's used for incoming TCP connections.
+//|         // This simplifies port forwarding and reduces the chance of confusion,
+//|         // since incoming UDP and TCP connections will use the same port number
+//|         return localPeerPort();
+return self.localPeerPort();
+//|     }
+} }
+//|
+//|     // The incoming peer port that's been opened on the public-facing
+//|     // device. This is usually the same as localPeerPort() but can differ,
+//|     // e.g. if the public device is a router that chose to use a different
+//|     // port than the one requested by Transmission.
+//|     [[nodiscard]] constexpr tr_port advertisedPeerPort() const noexcept
+//|     {
+impl tr_session {
+pub fn advertisedPeerPort(&self) -> tr_port {
+//|         return advertised_peer_port_;
+return self.advertised_peer_port_;
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto queueEnabled(tr_direction dir) const noexcept
+//|     {
+impl tr_session {
+pub fn queueEnabled(&self, dir: tr_direction) -> bool {
+//|         return dir == TR_DOWN ? settings_.download_queue_enabled : settings_.seed_queue_enabled;
+return if dir == TR_DOWN { self.settings_.download_queue_enabled } else { self.settings_.seed_queue_enabled };
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto queueSize(tr_direction dir) const noexcept
+//|     {
+impl tr_session {
+pub fn queueSize(&self, dir: tr_direction) -> usize {
+//|         return dir == TR_DOWN ? settings_.download_queue_size : settings_.seed_queue_size;
+return if dir == TR_DOWN { self.settings_.download_queue_size } else { self.settings_.seed_queue_size };
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto queueStalledEnabled() const noexcept
+//|     {
+impl tr_session {
+pub fn queueStalledEnabled(&self) -> bool {
+//|         return settings().queue_stalled_enabled;
+return self.settings().queue_stalled_enabled;
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto queueStalledMinutes() const noexcept
+//|     {
+impl tr_session {
+pub fn queueStalledMinutes(&self) -> usize {
+//|         return settings().queue_stalled_minutes;
+return self.settings().queue_stalled_minutes;
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto uploadSlotsPerTorrent() const noexcept
+//|     {
+impl tr_session {
+pub fn uploadSlotsPerTorrent(&self) -> usize {
+//|         return settings().upload_slots_per_torrent;
+return self.settings().upload_slots_per_torrent;
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto isClosing() const noexcept
+//|     {
+impl tr_session {
+pub fn isClosing(&self) -> bool {
+//|         return is_closing_;
+return self.is_closing_;
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto encryptionMode() const noexcept
+//|     {
+impl tr_session {
+pub fn encryptionMode(&self) -> tr_encryption_mode {
+//|         return settings().encryption_mode;
+return self.settings().encryption_mode;
+//|     }
+} }
+//|
+//|     [[nodiscard]] auto serialize_encryption_mode() const noexcept
+//|     {
+impl tr_session {
+pub fn serialize_encryption_mode(&self) -> tr_variant {
+//|         auto var = libtransmission::serializer::to_variant(settings().encryption_mode);
+let var = crate::serializer::to_variant(&self.settings().encryption_mode);
+//|         TR_ASSERT(var.has_value());
+TR_ASSERT!(var.has_value());
+//|         return var;
+return var;
+//|     }
+} }
+//|
+//|     bool deserialize_encryption_mode(tr_variant const& var) noexcept
+//|     {
+impl tr_session {
+pub fn deserialize_encryption_mode(&mut self, var: &tr_variant) -> bool {
+//|         return libtransmission::serializer::Converters::deserialize(var, &settings_.encryption_mode);
+return crate::serializer::Converters::deserialize(var, &mut self.settings_.encryption_mode);
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto preallocationMode() const noexcept
+//|     {
+impl tr_session {
+pub fn preallocationMode(&self) -> tr_open_files__Preallocation {
+//|         return settings().preallocation_mode;
+return self.settings().preallocation_mode;
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto shouldScrapePausedTorrents() const noexcept
+//|     {
+impl tr_session {
+pub fn shouldScrapePausedTorrents(&self) -> bool {
+//|         return settings().should_scrape_paused_torrents;
+return self.settings().should_scrape_paused_torrents;
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto shouldPauseAddedTorrents() const noexcept
+//|     {
+impl tr_session {
+pub fn shouldPauseAddedTorrents(&self) -> bool {
+//|         return !settings_.should_start_added_torrents;
+return !self.settings_.should_start_added_torrents;
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto shouldFullyVerifyAddedTorrents() const noexcept
+//|     {
+impl tr_session {
+pub fn shouldFullyVerifyAddedTorrents(&self) -> bool {
+//|         return settings().torrent_added_verify_mode == TR_VERIFY_ADDED_FULL;
+return self.settings().torrent_added_verify_mode == TR_VERIFY_ADDED_FULL;
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto shouldFullyVerifyCompleteTorrents() const noexcept
+//|     {
+impl tr_session {
+pub fn shouldFullyVerifyCompleteTorrents(&self) -> bool {
+//|         return settings().torrent_complete_verify_enabled;
+return self.settings().torrent_complete_verify_enabled;
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto shouldDeleteSource() const noexcept
+//|     {
+impl tr_session {
+pub fn shouldDeleteSource(&self) -> bool {
+//|         return settings().should_delete_source_torrents;
+return self.settings().should_delete_source_torrents;
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto allowsDHT() const noexcept
+//|     {
+impl tr_session {
+pub fn allowsDHT(&self) -> bool {
+//|         return settings().dht_enabled;
+return self.settings().dht_enabled;
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr bool allowsLPD() const noexcept
+//|     {
+impl tr_session {
+pub fn allowsLPD(&self) -> bool {
+//|         return settings().lpd_enabled;
+return self.settings().lpd_enabled;
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto allows_pex() const noexcept
+//|     {
+impl tr_session {
+pub fn allows_pex(&self) -> bool {
+//|         return settings().pex_enabled;
+return self.settings().pex_enabled;
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto allowsTCP() const noexcept
+//|     {
+impl tr_session {
+pub fn allowsTCP(&self) -> bool {
+//|         return settings().tcp_enabled;
+return self.settings().tcp_enabled;
+//|     }
+} }
+//|
+//|     [[nodiscard]] bool allowsUTP() const noexcept;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] constexpr auto const& preferred_transports() const noexcept
+//|     {
+impl tr_session {
+pub fn preferred_transports(&self) -> &Vec<tr_preferred_transport> {
+//|         return settings().preferred_transports;
+return &self.settings().preferred_transports;
+//|     }
+} }
+//|
+//|     [[nodiscard]] auto save_preferred_transports() const
+//|     {
+impl tr_session {
+pub fn save_preferred_transports(&self) -> tr_variant {
+//|         auto var = libtransmission::serializer::Converters::serialize(settings_.preferred_transports);
+let var = crate::serializer::Converters::serialize(&self.settings_.preferred_transports);
+//|         TR_ASSERT(var.has_value());
+TR_ASSERT!(var.has_value());
+//|         return var;
+return var;
+//|     }
+} }
+//|
+//|     bool load_preferred_transports(tr_variant const& var) noexcept
+//|     {
+impl tr_session {
+pub fn load_preferred_transports(&mut self, var: &tr_variant) -> bool {
+//|         if (!libtransmission::serializer::Converters::deserialize(var, &settings_.preferred_transports))
+//|         {
+if !crate::serializer::Converters::deserialize(var, &mut self.settings_.preferred_transports) {
+//|             return false;
+return false;
+//|         }
+}
+//|         settings_.fixup_from_preferred_transports();
+self.settings_.fixup_from_preferred_transports();
+//|         return true;
+return true;
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto isIdleLimited() const noexcept
+//|     {
+impl tr_session {
+pub fn isIdleLimited(&self) -> bool {
+//|         return settings().idle_seeding_limit_enabled;
+return self.settings().idle_seeding_limit_enabled;
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto idleLimitMinutes() const noexcept
+//|     {
+impl tr_session {
+pub fn idleLimitMinutes(&self) -> usize {
+//|         return settings().idle_seeding_limit_minutes;
+return self.settings().idle_seeding_limit_minutes;
+//|     }
+} }
+//|
+//|     /*module_visible*/
+//|
+//|     auto rpcNotify(tr_rpc_callback_type type, tr_torrent* tor = nullptr)
+//|     {
+impl tr_session {
+pub fn rpcNotify(&mut self, r#type: tr_rpc_callback_type, tor: *mut tr_torrent) -> tr_rpc_callback_status {
+//|         if (rpc_func_ != nullptr)
+//|         {
+if self.rpc_func_.is_some() {
+//|             return (*rpc_func_)(this, type, tor, rpc_func_user_data_);
+let user_data = self.rpc_func_user_data_;
+return (self.rpc_func_.unwrap())(self as *mut tr_session, r#type, tor, user_data);
+//|         }
+}
+//|
+//|         return TR_RPC_OK;
+return TR_RPC_OK;
+//|     }
+} }
+//|
+//|     [[nodiscard]] size_t count_queue_free_slots(tr_direction dir) const noexcept;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] bool has_ip_protocol(tr_address_type type) const noexcept
+//|     {
+impl tr_session {
+pub fn has_ip_protocol(&self, r#type: tr_address_type) -> bool {
+//|         TR_ASSERT(tr_address::is_valid(type));
+TR_ASSERT!(tr_address::is_valid(r#type));
+//|         return ip_cache_->has_ip_protocol(type);
+return unsafe { (*self.ip_cache_.get()).has_ip_protocol(r#type) };
+//|     }
+} }
+//|
+//|     [[nodiscard]] tr_address bind_address(tr_address_type type) const noexcept;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] std::optional<tr_address> global_address(tr_address_type type) const noexcept
+//|     {
+impl tr_session {
+pub fn global_address(&self, r#type: tr_address_type) -> Option<tr_address> {
+//|         TR_ASSERT(tr_address::is_valid(type));
+TR_ASSERT!(tr_address::is_valid(r#type));
+//|         return ip_cache_->global_addr(type);
+return unsafe { (*self.ip_cache_.get()).global_addr(r#type) };
+//|     }
+} }
+//|
+//|     bool set_global_address(tr_address const& addr) noexcept
+//|     {
+impl tr_session {
+// [deviation: session.101]
+pub unsafe fn set_global_address(this: *mut tr_session, addr: &tr_address) -> bool {
+// SAFETY: `this` is the live session (raw receiver, D-081); ip_cache_ is owned by it, as upstream.
+//|         return ip_cache_->set_global_addr(addr);
+return unsafe { (*(*this).ip_cache_.get()).set_global_addr(addr) };
+//|     }
+} }
+//|
+//|     [[nodiscard]] std::optional<tr_address> source_address(tr_address_type type) const noexcept
+//|     {
+impl tr_session {
+pub fn source_address(&self, r#type: tr_address_type) -> Option<tr_address> {
+//|         TR_ASSERT(tr_address::is_valid(type));
+TR_ASSERT!(tr_address::is_valid(r#type));
+//|         return ip_cache_->source_addr(type);
+return unsafe { (*self.ip_cache_.get()).source_addr(r#type) };
+//|     }
+} }
+//|
+//|     [[nodiscard]] auto speed_limit(tr_direction const dir) const noexcept
+//|     {
+impl tr_session {
+pub fn speed_limit(&self, dir: tr_direction) -> Speed {
+//|         auto const kbyps = dir == TR_DOWN ? settings_.speed_limit_down : settings_.speed_limit_up;
+let kbyps = if dir == TR_DOWN { self.settings_.speed_limit_down } else { self.settings_.speed_limit_up };
+//|         return Speed{ kbyps, Speed::Units::KByps };
+return Speed::new__2(kbyps as f64, SpeedUnits::KByps);
+//|     }
+} }
+//|
+//|     void set_speed_limit(tr_direction dir, Speed limit) noexcept
+//|     {
+impl tr_session {
+pub fn set_speed_limit(&mut self, dir: tr_direction, limit: Speed) {
+//|         auto& tgt = dir == TR_DOWN ? settings_.speed_limit_down : settings_.speed_limit_up;
+let tgt = if dir == TR_DOWN { &mut self.settings_.speed_limit_down } else { &mut self.settings_.speed_limit_up };
+//|         tgt = limit.count(Speed::Units::KByps);
+*tgt = limit.count(SpeedUnits::KByps) as usize;
+//|         update_bandwidth(dir);
+self.update_bandwidth(dir);
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto is_speed_limited(tr_direction dir) const noexcept
+//|     {
+impl tr_session {
+pub fn is_speed_limited(&self, dir: tr_direction) -> bool {
+//|         return dir == TR_DOWN ? settings_.speed_limit_down_enabled : settings_.speed_limit_up_enabled;
+return if dir == TR_DOWN { self.settings_.speed_limit_down_enabled } else { self.settings_.speed_limit_up_enabled };
+//|     }
+} }
+//|
+//|     [[nodiscard]] auto piece_speed(tr_direction dir) const noexcept
+//|     {
+impl tr_session {
+pub fn piece_speed(&self, dir: tr_direction) -> tr_bandwidth__Speed {
+//|         return top_bandwidth_.get_piece_speed(0, dir);
+return self.top_bandwidth_.get_piece_speed(0, dir);
+//|     }
+} }
+//|
+//|     [[nodiscard]] std::optional<Speed> active_speed_limit(tr_direction dir) const noexcept;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] constexpr auto isIncompleteFileNamingEnabled() const noexcept
+//|     {
+impl tr_session {
+pub fn isIncompleteFileNamingEnabled(&self) -> bool {
+//|         return settings().is_incomplete_file_naming_enabled;
+return self.settings().is_incomplete_file_naming_enabled;
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto isPortRandom() const noexcept
+//|     {
+impl tr_session {
+pub fn isPortRandom(&self) -> bool {
+//|         return settings().peer_port_random_on_start;
+return self.settings().peer_port_random_on_start;
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto isRatioLimited() const noexcept
+//|     {
+impl tr_session {
+pub fn isRatioLimited(&self) -> bool {
+//|         return settings().ratio_limit_enabled;
+return self.settings().ratio_limit_enabled;
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto desiredRatio() const noexcept
+//|     {
+impl tr_session {
+pub fn desiredRatio(&self) -> f64 {
+//|         return settings().ratio_limit;
+return self.settings().ratio_limit;
+//|     }
+} }
+//|
+//|     void verify_add(tr_torrent* tor);
+// [no-equivalent: declaration; definition in source section]
+//|     void verify_remove(tr_torrent const* tor);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     void fetch(tr_web::FetchOptions&& options) const
+//|     {
+impl tr_session {
+// [deviation: session.100]
+pub fn fetch(&mut self, options: tr_web__FetchOptions) {
+//|         if (web_)
+//|         {
+if self.web_.is_some() {
+//|             web_->fetch(std::move(options));
+self.web_.as_mut().unwrap().fetch(options);
+//|         }
+}
+//|     }
+} }
+//|
+//|     [[nodiscard]] constexpr auto const& bandwidthGroups() const noexcept
+//|     {
+impl tr_session {
+pub fn bandwidthGroups(&self) -> &Vec<(tr_interned_string, Option<Box<tr_bandwidth>>)> {
+//|         return bandwidth_groups_;
+return &self.bandwidth_groups_;
+//|     }
+} }
+//|
+//|     void addIncoming(tr_peer_socket&& socket);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     void addTorrent(tr_torrent* tor);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     // NOLINTNEXTLINE(readability-make-member-function-const)
+//|     void maybe_add_dht_node(tr_address const& addr, tr_port port)
+//|     {
+impl tr_session {
+pub fn maybe_add_dht_node(&mut self, addr: &tr_address, port: tr_port) {
+//|         if (dht_)
+//|         {
+if self.dht_.is_some() {
+//|             dht_->maybe_add_node(addr, port);
+self.dht_.as_mut().unwrap().maybe_add_node(addr, port);
+//|         }
+}
+//|     }
+} }
+//|
