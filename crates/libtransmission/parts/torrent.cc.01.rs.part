@@ -1,0 +1,726 @@
+use crate::*;
+//@ upstream: libtransmission/torrent.cc
+//| // This file Copyright © Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #include <algorithm>
+// [no-equivalent: #include of C++ standard library]
+//| #include <array>
+// [no-equivalent: #include of C++ standard library]
+//| #include <cerrno> // EINVAL
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <chrono>
+// [no-equivalent: #include of C++ standard library]
+//| #include <cstddef> // size_t
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <ctime>
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <map>
+// [no-equivalent: #include of C++ standard library]
+//| #include <sstream>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string_view>
+// [no-equivalent: #include of C++ standard library]
+//| #include <utility>
+// [no-equivalent: #include of C++ standard library]
+//| #include <vector>
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #include <fmt/chrono.h>
+// [no-equivalent: replaced library fmt]
+use crate::shim::*;
+//| #include <fmt/format.h>
+// [no-equivalent: replaced library fmt]
+//|
+//| #include "libtransmission/transmission.h"
+use crate::transmission::*;
+//| #include "libtransmission/tr-macros.h"
+use crate::tr_macros::*;
+//|
+//| #include "libtransmission/announcer.h"
+use crate::announcer::*;
+//| #include "libtransmission/bandwidth.h"
+use crate::bandwidth::*;
+//| #include "libtransmission/completion.h"
+use crate::completion::*;
+//| #include "libtransmission/crypto-utils.h" // for tr_sha1()
+use crate::crypto_utils::*;
+//| #include "libtransmission/error.h"
+use crate::error::*;
+//| #include "libtransmission/file.h"
+use crate::file::*;
+//| #include "libtransmission/inout.h" // tr_ioTestPiece()
+use crate::inout::*;
+//| #include "libtransmission/log.h"
+use crate::log::*;
+//| #include "libtransmission/magnet-metainfo.h"
+use crate::magnet_metainfo::*;
+//| #include "libtransmission/peer-common.h"
+use crate::peer_common::*;
+//| #include "libtransmission/peer-mgr.h"
+use crate::peer_mgr::*;
+//| #include "libtransmission/resume.h"
+use crate::resume::*;
+//| #include "libtransmission/session.h"
+use crate::session::*;
+//| #include "libtransmission/subprocess.h"
+use crate::subprocess::*;
+//| #include "libtransmission/torrent-ctor.h"
+use crate::torrent_ctor::*;
+//| #include "libtransmission/torrent-magnet.h"
+use crate::torrent_magnet::*;
+//| #include "libtransmission/torrent-metainfo.h"
+use crate::torrent_metainfo::*;
+//| #include "libtransmission/torrent.h"
+// [no-equivalent: header of this module is in the same file]
+//| #include "libtransmission/tr-assert.h"
+use crate::tr_assert::*;
+//| #include "libtransmission/tr-strbuf.h"
+use crate::tr_strbuf::*;
+//| #include "libtransmission/utils.h"
+use crate::utils::*;
+//| #include "libtransmission/version.h"
+use crate::version::*;
+//| #include "libtransmission/web-utils.h"
+use crate::web_utils::*;
+//|
+//| struct tr_ctor;
+// [no-equivalent: forward declaration]
+//|
+//| using namespace std::literals;
+// [no-equivalent: using-directive]
+//| using namespace libtransmission::Values;
+// [no-equivalent: using-directive]
+use crate::values::*;
+//|
+//| #define tr_return_if_fail(expr) \
+//|     do \
+//|     { \
+//|         if (expr) \
+//|         { \
+//|         } \
+//|         else \
+//|         { \
+//|             tr_logAddWarn(#expr); \
+//|             return; \
+//|         } \
+//|     } while (0)
+macro_rules! tr_return_if_fail {
+    ($expr:expr) => {
+        if $expr {
+        } else {
+            tr_logAddWarn!(stringify!($expr).as_bytes().to_vec());
+            return;
+        }
+    };
+}
+//| #define tr_return_val_if_fail(expr, val) \
+//|     do \
+//|     { \
+//|         if (expr) \
+//|         { \
+//|         } \
+//|         else \
+//|         { \
+//|             tr_logAddWarn(#expr); \
+//|             return val; \
+//|         } \
+//|     } while (0)
+macro_rules! tr_return_val_if_fail {
+    ($expr:expr, $val:expr) => {
+        if $expr {
+        } else {
+            tr_logAddWarn!(stringify!($expr).as_bytes().to_vec());
+            return $val;
+        }
+    };
+}
+//|
+//| // ---
+//|
+//| void tr_torrent::Error::set_tracker_warning(tr_interned_string announce_url, std::string_view errmsg)
+//| {
+impl tr_torrent__Error {
+    pub fn set_tracker_warning(&mut self, announce_url: tr_interned_string, errmsg: &[u8]) {
+//|     announce_url_ = announce_url;
+        self.announce_url_ = announce_url;
+//|     errmsg_.assign(errmsg);
+        self.errmsg_ = errmsg.to_vec();
+//|     error_type_ = TR_STAT_TRACKER_WARNING;
+        self.error_type_ = TR_STAT_TRACKER_WARNING;
+//| }
+    }
+}
+//|
+//| void tr_torrent::Error::set_tracker_error(tr_interned_string announce_url, std::string_view errmsg)
+//| {
+impl tr_torrent__Error {
+    pub fn set_tracker_error(&mut self, announce_url: tr_interned_string, errmsg: &[u8]) {
+//|     announce_url_ = announce_url;
+        self.announce_url_ = announce_url;
+//|     errmsg_.assign(errmsg);
+        self.errmsg_ = errmsg.to_vec();
+//|     error_type_ = TR_STAT_TRACKER_ERROR;
+        self.error_type_ = TR_STAT_TRACKER_ERROR;
+//| }
+    }
+}
+//|
+//| void tr_torrent::Error::set_local_error(std::string_view errmsg)
+//| {
+impl tr_torrent__Error {
+    pub fn set_local_error(&mut self, errmsg: &[u8]) {
+//|     announce_url_.clear();
+        self.announce_url_.clear();
+//|     errmsg_.assign(errmsg);
+        self.errmsg_ = errmsg.to_vec();
+//|     error_type_ = TR_STAT_LOCAL_ERROR;
+        self.error_type_ = TR_STAT_LOCAL_ERROR;
+//| }
+    }
+}
+//|
+//| void tr_torrent::Error::clear() noexcept
+//| {
+impl tr_torrent__Error {
+    pub fn clear(&mut self) {
+//|     announce_url_.clear();
+        self.announce_url_.clear();
+//|     errmsg_.clear();
+        self.errmsg_.clear();
+//|     error_type_ = TR_STAT_OK;
+        self.error_type_ = TR_STAT_OK;
+//| }
+    }
+}
+//|
+//| void tr_torrent::Error::clear_if_tracker() noexcept
+//| {
+impl tr_torrent__Error {
+    pub fn clear_if_tracker(&mut self) {
+//|     if (error_type_ == TR_STAT_TRACKER_WARNING || error_type_ == TR_STAT_TRACKER_ERROR)
+//|     {
+        if self.error_type_ == TR_STAT_TRACKER_WARNING || self.error_type_ == TR_STAT_TRACKER_ERROR {
+//|         clear();
+            self.clear();
+//|     }
+        }
+//| }
+    }
+}
+//|
+//| // ---
+//|
+//| char const* tr_torrentName(tr_torrent const* tor)
+//| {
+pub fn tr_torrentName(tor: *const tr_torrent) -> *const std::ffi::c_char {
+//|     return tor != nullptr ? tor->name().c_str() : "";
+    if tor.is_null() {
+        return b"\0".as_ptr() as *const std::ffi::c_char;
+    }
+    // SAFETY: tor is non-null (checked above) and live for the call (upstream contract).
+    return unsafe { (*tor).name_c_.as_ptr() };
+// [deviation: torrent.201] upstream returns `name().c_str()`; the Rust torrent keeps one NUL-terminated copy of its name in `name_c_` (D-106(b)), which the struct must carry (not yet in torrent.h.04).
+//| }
+}
+//|
+//| tr_torrent_id_t tr_torrentId(tr_torrent const* tor)
+//| {
+pub fn tr_torrentId(tor: *const tr_torrent) -> tr_torrent_id_t {
+//|     return tor != nullptr ? tor->id() : -1;
+    if tor.is_null() {
+        return -1;
+    }
+    // SAFETY: tor is non-null (checked above) and live for the call (upstream contract).
+    return unsafe { (*tor).id() };
+//| }
+}
+//|
+//| tr_torrent* tr_torrentFindFromId(tr_session* session, tr_torrent_id_t id)
+//| {
+pub fn tr_torrentFindFromId(session: *mut tr_session, id: tr_torrent_id_t) -> *mut tr_torrent {
+//|     return session->torrents().get(id);
+    // SAFETY: session is a live tr_session (upstream contract; not null-checked here).
+    return unsafe { (*session).torrents().get(id) };
+//| }
+}
+//|
+//| tr_torrent* tr_torrentFindFromMetainfo(tr_session* session, tr_torrent_metainfo const* metainfo)
+//| {
+pub fn tr_torrentFindFromMetainfo(session: *mut tr_session, metainfo: *const tr_torrent_metainfo) -> *mut tr_torrent {
+//|     if (session == nullptr || metainfo == nullptr)
+//|     {
+    if session.is_null() || metainfo.is_null() {
+//|         return nullptr;
+        return std::ptr::null_mut();
+//|     }
+    }
+//|
+//|     return session->torrents().get(metainfo->info_hash());
+    // SAFETY: session and metainfo are non-null (checked above) and live for the call (upstream contract).
+    return unsafe { (*session).torrents().get__2((*metainfo).info_hash()) };
+//| }
+}
+//|
+//| tr_torrent* tr_torrentFindFromMagnetLink(tr_session* session, char const* magnet_link)
+//| {
+pub fn tr_torrentFindFromMagnetLink(session: *mut tr_session, magnet_link: *const std::ffi::c_char) -> *mut tr_torrent {
+//|     return magnet_link == nullptr ? nullptr : session->torrents().get(magnet_link);
+    if magnet_link.is_null() {
+        return std::ptr::null_mut();
+    }
+    // SAFETY: session is a live tr_session and magnet_link is NUL-terminated (upstream contract).
+    return unsafe { (*session).torrents().get__4(crate::shim::cstr_to_sv(magnet_link)) };
+//| }
+}
+//|
+//| bool tr_torrentSetMetainfoFromFile(tr_torrent* tor, tr_torrent_metainfo const* metainfo, char const* filename)
+//| {
+pub fn tr_torrentSetMetainfoFromFile(tor: *mut tr_torrent, metainfo: *const tr_torrent_metainfo, filename: *const std::ffi::c_char) -> bool {
+//|     if (tr_torrentHasMetadata(tor))
+//|     {
+    if tr_torrentHasMetadata(tor) {
+//|         return false;
+        return false;
+//|     }
+    }
+//|
+//|     auto error = tr_error{};
+    let mut error = tr_error::new();
+//|     tor->use_metainfo_from_file(metainfo, filename, &error);
+    // SAFETY: tor is a live torrent, and metainfo and filename are valid for the call (upstream contract).
+    unsafe { (*tor).use_metainfo_from_file(&*metainfo, filename, Some(&mut error)); }
+//|     if (error)
+//|     {
+    if error.operator_bool() {
+//|         tor->error().set_local_error(
+//|             fmt::format(
+//|                 fmt::runtime(_("Couldn't use metainfo from '{path}' for '{magnet}': {error} ({error_code})")),
+//|                 fmt::arg("path", filename),
+//|                 fmt::arg("magnet", tor->magnet()),
+//|                 fmt::arg("error", error.message()),
+//|                 fmt::arg("error_code", error.code())));
+        // [deviation: torrent.200] `fmt::format(fmt::runtime(...), fmt::arg(...))` becomes `shim::fmt_runtime` with the same named fields (runtime format string, R4.25).
+        // SAFETY: tor is a live torrent and filename is NUL-terminated (upstream contract).
+        unsafe {
+            let msg = crate::shim::fmt_runtime(__!(b"Couldn't use metainfo from '{path}' for '{magnet}': {error} ({error_code})"), &[("path", &crate::shim::B(crate::shim::cstr_to_sv(filename)) as &dyn std::fmt::Display), ("magnet", &crate::shim::B(&(*tor).magnet()[..]) as &dyn std::fmt::Display), ("error", &crate::shim::B(error.message()) as &dyn std::fmt::Display), ("error_code", &error.code() as &dyn std::fmt::Display)]);
+            (*tor).error().set_local_error(&msg);
+        }
+//|         return false;
+        return false;
+//|     }
+    }
+//|
+//|     return true;
+    return true;
+//| }
+}
+//|
+//| // ---
+//|
+//| namespace
+// [no-equivalent: namespace flattened]
+//| {
+// [no-equivalent: namespace flattened]
+//| bool did_files_disappear(tr_torrent* tor, std::optional<bool> has_any_local_data = {})
+//| {
+fn did_files_disappear(tor: *mut tr_torrent, has_any_local_data: Option<bool>) -> bool {
+//|     auto const has = has_any_local_data ? *has_any_local_data : tor->has_any_local_data();
+    // SAFETY: tor is a live torrent (upstream contract).
+    let has = if has_any_local_data.is_some() { has_any_local_data.unwrap() } else { unsafe { (*tor).has_any_local_data() } };
+//|     return tor->has_total() > 0 && !has;
+    // SAFETY: tor is a live torrent (upstream contract).
+    return unsafe { (*tor).has_total() } > 0 && !has;
+//| }
+}
+//|
+//| bool set_local_error_if_files_disappeared(tr_torrent* tor, std::optional<bool> has_any_local_data = {})
+//| {
+fn set_local_error_if_files_disappeared(tor: *mut tr_torrent, has_any_local_data: Option<bool>) -> bool {
+//|     auto const files_disappeared = did_files_disappear(tor, has_any_local_data);
+    let files_disappeared = did_files_disappear(tor, has_any_local_data);
+//|
+//|     if (files_disappeared)
+//|     {
+    if files_disappeared {
+//|         tr_logAddTraceTor(tor, "[LAZY] uh oh, the files disappeared");
+        // SAFETY: tor is a live torrent (upstream contract).
+        tr_logAddTraceTor!(unsafe { &*tor }, b"[LAZY] uh oh, the files disappeared".to_vec());
+//|         tor->error().set_local_error(
+//|             _("No data found! Ensure your drives are connected or use \"Set Location\". "
+//|               "To re-download, use \"Verify Local Data\" and start the torrent afterwards."));
+        // SAFETY: tor is a live torrent (upstream contract).
+        unsafe { (*tor).error().set_local_error(__!(b"No data found! Ensure your drives are connected or use \"Set Location\". To re-download, use \"Verify Local Data\" and start the torrent afterwards.")); }
+//|     }
+    }
+//|
+//|     return files_disappeared;
+    return files_disappeared;
+//| }
+}
+//|
+//| /* returns true if the seed ratio applies --
+//|  * it applies if the torrent's a seed AND it has a seed ratio set */
+//| bool tr_torrentGetSeedRatioBytes(tr_torrent const* tor, uint64_t* setme_left, uint64_t* setme_goal)
+//| {
+fn tr_torrentGetSeedRatioBytes(tor: *const tr_torrent, setme_left: *mut u64, setme_goal: *mut u64) -> bool {
+//|     bool seed_ratio_applies = false;
+    let mut seed_ratio_applies = false;
+//|
+//|     TR_ASSERT(tr_isTorrent(tor));
+    TR_ASSERT!(tr_isTorrent(tor));
+//|
+//|     if (auto const seed_ratio = tor->effective_seed_ratio(); seed_ratio)
+//|     {
+    // SAFETY: tor is a live torrent (upstream contract; checked by TR_ASSERT above).
+    if let Some(seed_ratio) = unsafe { (*tor).effective_seed_ratio() } {
+//|         auto const uploaded = tor->bytes_uploaded_.ever();
+        // SAFETY: tor is a live torrent (upstream contract).
+        let uploaded = unsafe { (*tor).bytes_uploaded_.ever() };
+//|         auto const baseline = tor->size_when_done();
+        // [deviation: torrent.202] `size_when_done()` takes `&mut self` (DEV torrent.010), so the const pointer is cast for the call.
+        // SAFETY: tor is a live torrent (upstream contract); the completion state is only read.
+        let baseline = unsafe { (*tor.cast_mut()).size_when_done() };
+//|         auto const goal = baseline * *seed_ratio;
+        let goal: f64 = (baseline as f64) * seed_ratio;
+//|
+//|         if (setme_left != nullptr)
+//|         {
+        if !setme_left.is_null() {
+//|             *setme_left = goal > uploaded ? goal - uploaded : 0;
+            // SAFETY: setme_left is non-null (checked above) and points to a writable u64 (upstream contract).
+            unsafe { *setme_left = if goal > uploaded as f64 { (goal - uploaded as f64) as u64 } else { 0 }; }
+//|         }
+        }
+//|
+//|         if (setme_goal != nullptr)
+//|         {
+        if !setme_goal.is_null() {
+//|             *setme_goal = goal;
+            // SAFETY: setme_goal is non-null (checked above) and points to a writable u64 (upstream contract).
+            unsafe { *setme_goal = goal as u64; }
+//|         }
+        }
+//|
+//|         seed_ratio_applies = tor->is_done();
+        // SAFETY: tor is a live torrent (upstream contract).
+        seed_ratio_applies = unsafe { (*tor).is_done() };
+//|     }
+    }
+//|
+//|     return seed_ratio_applies;
+    return seed_ratio_applies;
+//| }
+}
+//|
+//| bool tr_torrentIsSeedRatioDone(tr_torrent const* tor)
+//| {
+fn tr_torrentIsSeedRatioDone(tor: *const tr_torrent) -> bool {
+//|     auto bytes_left = uint64_t{};
+    let mut bytes_left: u64 = 0;
+//|     return tr_torrentGetSeedRatioBytes(tor, &bytes_left, nullptr) && bytes_left == 0;
+    return tr_torrentGetSeedRatioBytes(tor, &mut bytes_left, std::ptr::null_mut()) && bytes_left == 0;
+//| }
+}
+//| } // namespace
+// [no-equivalent: namespace flattened]
+//|
+//| // --- PER-TORRENT UL / DL SPEEDS
+//|
+//| void tr_torrentSetSpeedLimit_KBps(tr_torrent* const tor, tr_direction const dir, size_t const limit_kbyps)
+//| {
+pub fn tr_torrentSetSpeedLimit_KBps(tor: *mut tr_torrent, dir: tr_direction, limit_kbyps: usize) {
+//|     tr_return_if_fail(tr_isTorrent(tor));
+    tr_return_if_fail!(tr_isTorrent(tor));
+    // SAFETY: tor was checked non-null above and is live for the call (upstream contract).
+    let tor = unsafe { &mut *tor };
+//|
+//|     tor->set_speed_limit(dir, Speed{ limit_kbyps, Speed::Units::KByps });
+    tor.set_speed_limit(dir, Speed::new__2(limit_kbyps as u64, SpeedUnits::KByps));
+//| }
+}
+//|
+//| size_t tr_torrentGetSpeedLimit_KBps(tr_torrent const* const tor, tr_direction const dir)
+//| {
+pub fn tr_torrentGetSpeedLimit_KBps(tor: *const tr_torrent, dir: tr_direction) -> usize {
+//|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+    tr_return_val_if_fail!(tr_isTorrent(tor), 0);
+//|     tr_return_val_if_fail(tr_isDirection(dir), {});
+    tr_return_val_if_fail!(tr_isDirection(dir), 0);
+    // SAFETY: tor was checked non-null above and is live for the call (upstream contract).
+    let tor = unsafe { &*tor };
+//|
+//|     return tor->speed_limit(dir).count(Speed::Units::KByps);
+    return tor.speed_limit(dir).count(SpeedUnits::KByps) as usize;
+//| }
+}
+//|
+//| void tr_torrentUseSpeedLimit(tr_torrent* const tor, tr_direction const dir, bool const enabled)
+//| {
+pub fn tr_torrentUseSpeedLimit(tor: *mut tr_torrent, dir: tr_direction, enabled: bool) {
+//|     tr_return_if_fail(tr_isTorrent(tor));
+    tr_return_if_fail!(tr_isTorrent(tor));
+//|     tr_return_if_fail(tr_isDirection(dir));
+    tr_return_if_fail!(tr_isDirection(dir));
+    // SAFETY: tor was checked non-null above and is live for the call (upstream contract).
+    let tor = unsafe { &mut *tor };
+//|
+//|     tor->use_speed_limit(dir, enabled);
+    tor.use_speed_limit(dir, enabled);
+//| }
+}
+//|
+//| bool tr_torrentUsesSpeedLimit(tr_torrent const* const tor, tr_direction const dir)
+//| {
+pub fn tr_torrentUsesSpeedLimit(tor: *const tr_torrent, dir: tr_direction) -> bool {
+//|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+    tr_return_val_if_fail!(tr_isTorrent(tor), false);
+    // SAFETY: tor was checked non-null above and is live for the call (upstream contract).
+    let tor = unsafe { &*tor };
+//|
+//|     return tor->uses_speed_limit(dir);
+    return tor.uses_speed_limit(dir);
+//| }
+}
+//|
+//| void tr_torrentUseSessionLimits(tr_torrent* const tor, bool const enabled)
+//| {
+pub fn tr_torrentUseSessionLimits(tor: *mut tr_torrent, enabled: bool) {
+//|     tr_return_if_fail(tr_isTorrent(tor));
+    tr_return_if_fail!(tr_isTorrent(tor));
+    // SAFETY: tor was checked non-null above and is live for the call (upstream contract).
+    let tor = unsafe { &mut *tor };
+//|
+//|     auto const changed_up = tor->bandwidth().honor_parent_limits(TR_UP, enabled);
+    let changed_up = tor.bandwidth().honor_parent_limits(TR_UP, enabled);
+//|     auto const changed_down = tor->bandwidth().honor_parent_limits(TR_DOWN, enabled);
+    let changed_down = tor.bandwidth().honor_parent_limits(TR_DOWN, enabled);
+//|     if (changed_up || changed_down)
+//|     {
+    if changed_up || changed_down {
+//|         tor->set_dirty();
+        tor.set_dirty(true);
+//|     }
+    }
+//| }
+}
+//|
+//| bool tr_torrentUsesSessionLimits(tr_torrent const* tor)
+//| {
+pub fn tr_torrentUsesSessionLimits(tor: *const tr_torrent) -> bool {
+//|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+    tr_return_val_if_fail!(tr_isTorrent(tor), false);
+    // SAFETY: tor was checked non-null above and is live for the call (upstream contract).
+    let tor = unsafe { &*tor };
+//|
+//|     return tor->uses_session_limits();
+    return tor.uses_session_limits();
+//| }
+}
+//|
+//| // --- Download Ratio
+//|
+//| void tr_torrentSetRatioMode(tr_torrent* const tor, tr_ratiolimit mode)
+//| {
+pub fn tr_torrentSetRatioMode(tor: *mut tr_torrent, mode: tr_ratiolimit) {
+//|     tr_return_if_fail(tr_isTorrent(tor));
+    tr_return_if_fail!(tr_isTorrent(tor));
+    // SAFETY: tor was checked non-null above and is live for the call (upstream contract).
+    let tor = unsafe { &mut *tor };
+//|
+//|     tor->set_seed_ratio_mode(mode);
+    tor.set_seed_ratio_mode(mode);
+//| }
+}
+//|
+//| tr_ratiolimit tr_torrentGetRatioMode(tr_torrent const* const tor)
+//| {
+pub fn tr_torrentGetRatioMode(tor: *const tr_torrent) -> tr_ratiolimit {
+//|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+    tr_return_val_if_fail!(tr_isTorrent(tor), tr_ratiolimit(0));
+    // SAFETY: tor was checked non-null above and is live for the call (upstream contract).
+    let tor = unsafe { &*tor };
+//|
+//|     return tor->seed_ratio_mode();
+    return tor.seed_ratio_mode();
+//| }
+}
+//|
+//| void tr_torrentSetRatioLimit(tr_torrent* const tor, double desired_ratio)
+//| {
+pub fn tr_torrentSetRatioLimit(tor: *mut tr_torrent, desired_ratio: f64) {
+//|     tr_return_if_fail(tr_isTorrent(tor));
+    tr_return_if_fail!(tr_isTorrent(tor));
+    // SAFETY: tor was checked non-null above and is live for the call (upstream contract).
+    let tor = unsafe { &mut *tor };
+//|
+//|     tor->set_seed_ratio(desired_ratio);
+    tor.set_seed_ratio(desired_ratio);
+//| }
+}
+//|
+//| double tr_torrentGetRatioLimit(tr_torrent const* const tor)
+//| {
+pub fn tr_torrentGetRatioLimit(tor: *const tr_torrent) -> f64 {
+//|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+    tr_return_val_if_fail!(tr_isTorrent(tor), 0.0);
+    // SAFETY: tor was checked non-null above and is live for the call (upstream contract).
+    let tor = unsafe { &*tor };
+//|
+//|     return tor->seed_ratio();
+    return tor.seed_ratio() as f64;
+//| }
+}
+//|
+//| bool tr_torrentGetSeedRatio(tr_torrent const* const tor, double* ratio)
+//| {
+pub fn tr_torrentGetSeedRatio(tor: *const tr_torrent, ratio: *mut f64) -> bool {
+//|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+    tr_return_val_if_fail!(tr_isTorrent(tor), false);
+    // SAFETY: tor was checked non-null above and is live for the call (upstream contract).
+    let tor = unsafe { &*tor };
+//|
+//|     auto const val = tor->effective_seed_ratio();
+    let val = tor.effective_seed_ratio();
+//|
+//|     if (ratio != nullptr && val)
+//|     {
+    if !ratio.is_null() && val.is_some() {
+//|         *ratio = *val;
+        // SAFETY: ratio is non-null (checked above) and points to a writable f64 (upstream contract).
+        unsafe { *ratio = val.unwrap(); }
+//|     }
+    }
+//|
+//|     return val.has_value();
+    return val.is_some();
+//| }
+}
+//|
+//| // ---
+//|
+//| void tr_torrentSetIdleMode(tr_torrent* const tor, tr_idlelimit mode)
+//| {
+pub fn tr_torrentSetIdleMode(tor: *mut tr_torrent, mode: tr_idlelimit) {
+//|     tr_return_if_fail(tr_isTorrent(tor));
+    tr_return_if_fail!(tr_isTorrent(tor));
+    // SAFETY: tor was checked non-null above and is live for the call (upstream contract).
+    let tor = unsafe { &mut *tor };
+//|
+//|     tor->set_idle_limit_mode(mode);
+    tor.set_idle_limit_mode(mode);
+//| }
+}
+//|
+//| tr_idlelimit tr_torrentGetIdleMode(tr_torrent const* const tor)
+//| {
+pub fn tr_torrentGetIdleMode(tor: *const tr_torrent) -> tr_idlelimit {
+//|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+    tr_return_val_if_fail!(tr_isTorrent(tor), tr_idlelimit(0));
+    // SAFETY: tor was checked non-null above and is live for the call (upstream contract).
+    let tor = unsafe { &*tor };
+//|
+//|     return tor->idle_limit_mode();
+    return tor.idle_limit_mode();
+//| }
+}
+//|
+//| void tr_torrentSetIdleLimit(tr_torrent* const tor, uint16_t idle_minutes)
+//| {
+pub fn tr_torrentSetIdleLimit(tor: *mut tr_torrent, idle_minutes: u16) {
+//|     tr_return_if_fail(tr_isTorrent(tor));
+    tr_return_if_fail!(tr_isTorrent(tor));
+    // SAFETY: tor was checked non-null above and is live for the call (upstream contract).
+    let tor = unsafe { &mut *tor };
+//|
+//|     tor->set_idle_limit_minutes(idle_minutes);
+    tor.set_idle_limit_minutes(idle_minutes);
+//| }
+}
+//|
+//| uint16_t tr_torrentGetIdleLimit(tr_torrent const* const tor)
+//| {
+pub fn tr_torrentGetIdleLimit(tor: *const tr_torrent) -> u16 {
+//|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+    tr_return_val_if_fail!(tr_isTorrent(tor), 0);
+    // SAFETY: tor was checked non-null above and is live for the call (upstream contract).
+    let tor = unsafe { &*tor };
+//|
+//|     return tor->idle_limit_minutes();
+    return tor.idle_limit_minutes();
+//| }
+}
+//|
+//| namespace
+// [no-equivalent: namespace flattened]
+//| {
+// [no-equivalent: namespace flattened]
+//| namespace script_helpers
+// [no-equivalent: namespace flattened]
+//| {
+// [no-equivalent: namespace flattened]
+//| [[nodiscard]] std::string build_labels_string(tr_torrent::labels_t const& labels)
+//| {
+fn build_labels_string(labels: &tr_torrent__labels_t) -> Vec<u8> {
+//|     auto buf = std::stringstream{};
+    let mut buf: Vec<u8> = Vec::new();
+//|
+//|     for (auto it = std::begin(labels), end = std::end(labels); it != end;)
+//|     {
+    let end = labels.len();
+    let mut it: usize = 0;
+    while it != end {
+//|         buf << it->sv();
+        buf.extend_from_slice(labels[it].sv());
+        it += 1;
+//|
+//|         if (++it != end)
+//|         {
+        if it != end {
+//|             buf << ',';
+            buf.push(b',');
+//|         }
+        }
+//|     }
+    }
+//|
+//|     return buf.str();
+    return buf;
+//| }
+}
+//|
+//| [[nodiscard]] std::string buildTrackersString(tr_torrent const* tor)
+//| {
+fn buildTrackersString(tor: *const tr_torrent) -> Vec<u8> {
+//|     auto buf = std::stringstream{};
+    let mut buf: Vec<u8> = Vec::new();
+//|
+//|     for (size_t i = 0, n = tr_torrentTrackerCount(tor); i < n; ++i)
+//|     {
+    let n: usize = tr_torrentTrackerCount(tor);
+    let mut i: usize = 0;
+    while i < n {
+//|         buf << tr_torrentTracker(tor, i).host_and_port;
+        // SAFETY: the tracker view's host_and_port is a NUL-terminated string (upstream contract).
+        buf.extend_from_slice(unsafe { crate::shim::cstr_to_sv(tr_torrentTracker(tor, i).host_and_port.as_ptr().cast()) });
+//|
+//|         if (i < n)
+//|         {
+        if i < n {
+//|             buf << ',';
+            buf.push(b',');
+//|         }
+        }
+//|     }
+        i += 1;
+    }
+//|
+//|     return buf.str();
+    return buf;
+//| }
+}
+//|
