@@ -1526,8 +1526,8 @@ impl tr_announcer_udp_impl {
         let transaction_id: tau_transaction_t = buf.to_uint32();
 //|
 //|         auto const socket_address = tr_socket_address::from_sockaddr(from);
-        // SAFETY: from is the source address of the datagram being handled, valid for this call
-        let socket_address = tr_socket_address::from_sockaddr(unsafe { from.as_ref() });
+        // [deviation: net.024]
+        let socket_address = tr_socket_address::from_sockaddr(from);
 //|         auto const ip_protocol = socket_address ? socket_address->address().type : NUM_TR_AF_INET_TYPES;
         let ip_protocol: tr_address_type = socket_address.as_ref().map_or(NUM_TR_AF_INET_TYPES, |sa| sa.address().r#type);
 //|         for (auto& tracker : trackers_)
@@ -1875,8 +1875,9 @@ pub fn tr_announcer_udp__Mediator__dns_lookup(ip_protocol: tr_address_type, name
 //|
 //|     // N.B. getaddrinfo() will return IPv4-mapped addresses by default on macOS
 //|     auto socket_address = tr_socket_address::from_sockaddr(info->ai_addr);
+    // [deviation: net.024]
     // SAFETY: getaddrinfo succeeded, so info is a live addrinfo until _info_uniq drops
-    let socket_address = tr_socket_address::from_sockaddr(unsafe { (*info).ai_addr.as_ref() });
+    let socket_address = tr_socket_address::from_sockaddr(unsafe { (*info).ai_addr });
 //|     if (!socket_address || socket_address->address().is_ipv6_ipv4_mapped())
     if socket_address.as_ref().map_or(true, |sa| sa.address().is_ipv6_ipv4_mapped()) {
 //|     {

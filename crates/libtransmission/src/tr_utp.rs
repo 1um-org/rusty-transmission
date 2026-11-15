@@ -171,7 +171,8 @@ unsafe fn utp_on_accept(session: *mut tr_session, utp_sock: *mut UTPSocket) {
 //|     if (auto addrport = tr_socket_address::from_sockaddr(reinterpret_cast<struct sockaddr*>(&from_storage)); addrport)
 //|     {
     {
-        let addrport = tr_socket_address::from_sockaddr(Some(&*from));
+        // [deviation: net.024]
+        let addrport = tr_socket_address::from_sockaddr(from);
         if addrport.is_some() {
 //|         session->addIncoming({ *addrport, utp_sock });
             // [deviation: tr_utp.009]

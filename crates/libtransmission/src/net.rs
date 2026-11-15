@@ -1005,7 +1005,7 @@ impl tr_socket_address {
 //|     {
 impl tr_socket_address {
 // SAFETY: out must be valid for writes as OutputIt::put requires; the caller guarantees it, as upstream's caller does.
-    pub unsafe fn to_compact__3<OutputIt: shim::OutputIt<u8>>(out: OutputIt, saddr: Option<&libc::sockaddr>) -> OutputIt {
+    pub unsafe fn to_compact__3<OutputIt: shim::OutputIt<u8>>(out: OutputIt, saddr: *const libc::sockaddr) -> OutputIt {
 //|         if (auto socket_address = from_sockaddr(saddr); socket_address)
 //|         {
         { let socket_address = tr_socket_address::from_sockaddr(saddr);
@@ -1028,8 +1028,9 @@ impl tr_socket_address {
 // SAFETY: out must be valid for writes as OutputIt::put requires; the caller guarantees it, as upstream's caller does.
     pub unsafe fn to_compact__4<OutputIt: shim::OutputIt<u8>>(out: OutputIt, ss: Option<&libc::sockaddr_storage>) -> OutputIt {
 //|         return to_compact(out, reinterpret_cast<sockaddr const*>(ss));
+        // [deviation: net.024]
         // SAFETY: ss, when present, is a sockaddr_storage, whose prefix is a sockaddr; the out contract is forwarded.
-        return unsafe { tr_socket_address::to_compact__3(out, ss.map(|ss| &*(ss as *const libc::sockaddr_storage as *const libc::sockaddr))) };
+        return unsafe { tr_socket_address::to_compact__3(out, ss.map_or(std::ptr::null(), |ss| ss as *const libc::sockaddr_storage as *const libc::sockaddr)) };
 //|     }
 } }
 //|
@@ -2098,8 +2099,8 @@ return None;
 //|     // make the socket unblocking,
 //|     // and confirm we don't have too many peers
 //|     auto const addrport = tr_socket_address::from_sockaddr(reinterpret_cast<struct sockaddr*>(&sock));
-// SAFETY: sock is a sockaddr_storage, and a sockaddr is a prefix of it, as upstream's reinterpret_cast assumes.
-let addrport = tr_socket_address::from_sockaddr(Some(unsafe { &*(&sock as *const libc::sockaddr_storage as *const libc::sockaddr) }));
+// [deviation: net.024]
+let addrport = tr_socket_address::from_sockaddr(&sock as *const libc::sockaddr_storage as *const libc::sockaddr);
 //|     if (!addrport || evutil_make_socket_nonblocking(sockfd) == -1 || tr_peer_socket::limit_reached(session))
 //|     {
 // SAFETY: sockfd is the descriptor accept() just returned, and it is open.
@@ -2435,8 +2436,9 @@ break 'cont;
 //|
 //|         if (auto if_addr = tr_socket_address::from_sockaddr(ifa->ifa_addr); if_addr && if_addr->address() == *this)
 //|         {
+// [deviation: net.024]
 // SAFETY: ifa is a live node of the getifaddrs list, and its address is a sockaddr.
-{ let if_addr = unsafe { tr_socket_address::from_sockaddr((*ifa).ifa_addr.as_ref()) }; if if_addr.is_some() && if_addr.as_ref().unwrap().address().operator_eq(self) {
+{ let if_addr = tr_socket_address::from_sockaddr(unsafe { (*ifa).ifa_addr }); if if_addr.is_some() && if_addr.as_ref().unwrap().address().operator_eq(self) {
 //|             auto const ret = if_nametoindex(ifa->ifa_name);
 // SAFETY: ifa is a live node of the getifaddrs list, and ifa_name is NUL-terminated.
 let ret = unsafe { libc::if_nametoindex((*ifa).ifa_name) };
@@ -2585,23 +2587,23 @@ return None;
 }
 //|
 //|     return from_sockaddr(reinterpret_cast<struct sockaddr const*>(&ss));
-// SAFETY: ss is a sockaddr_storage, and a sockaddr is a prefix of it, as upstream's reinterpret_cast assumes.
-return tr_socket_address::from_sockaddr(Some(unsafe { &*(&ss as *const libc::sockaddr_storage as *const libc::sockaddr) }));
+// [deviation: net.024]
+return tr_socket_address::from_sockaddr(&ss as *const libc::sockaddr_storage as *const libc::sockaddr);
 //| }
 } }
 //|
 //| std::optional<tr_socket_address> tr_socket_address::from_sockaddr(struct sockaddr const* from)
 //| {
 impl tr_socket_address {
-pub fn from_sockaddr(from: Option<&libc::sockaddr>) -> Option<tr_socket_address> {
+pub fn from_sockaddr(from: *const libc::sockaddr) -> Option<tr_socket_address> {
 //|     if (from == nullptr)
 //|     {
-if from.is_none() {
+// [deviation: net.024]
+if from.is_null() {
 //|         return {};
 return None;
 //|     }
 }
-let from: *const libc::sockaddr = from.unwrap() as *const libc::sockaddr;
 //|
 //|     if (from->sa_family == AF_INET)
 //|     {

@@ -24,6 +24,14 @@ impl<T> Global<T> {
         }
     }
 
+    /// Raw pointer to the value, for a guard that must stay valid while `get()` is called again
+    /// (a `&mut` made by `get()` would invalidate a pointer derived from an earlier one).
+    // [deviation: global.001]
+    pub fn get_ptr(&self) -> *mut T {
+        let c = self.cell.get_or_init(|| UnsafeCell::new((self.init)()));
+        c.get()
+    }
+
     /// # Safety
     /// The caller upholds the exclusion upstream relies on (mutex / single thread) for as
     /// long as the returned reference lives.

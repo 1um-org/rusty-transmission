@@ -1958,6 +1958,8 @@ let mut state = makeState(unsafe { &*top });
 state.style = tgt_style;
 //|         convert_keys(var, state);
 convert_keys(var, &mut state);
+// [deviation: api_compat.005]
+let top: *mut tr_variant__Map = var.get_if::<tr_variant__Map>().unwrap();
 //|         convert_settings_encryption(*top, state);
 // SAFETY: top still points into var's map, which convert_keys() edited in place without replacing the map.
 convert_settings_encryption(unsafe { &mut *top }, &state);

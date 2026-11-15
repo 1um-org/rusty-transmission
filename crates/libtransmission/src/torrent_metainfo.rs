@@ -697,7 +697,9 @@ impl MetainfoHandler {
 //|         {
         else if self.base.pathIs((MetainfoHandler::InfoKey,)) {
 //|             info_dict_begin_ = context.raw();
-            self.info_dict_begin_ = context.raw() as *const [u8];
+            // [deviation: torrent_metainfo.012]
+            // SAFETY: token_begin_ and token_end_ point into the same benc stream, as in upstream; the raw slice pointer keeps the stream pointer's provenance, which a `&[u8]` from raw() would cut to the token.
+            self.info_dict_begin_ = unsafe { std::ptr::slice_from_raw_parts(context.token_begin_ as *const u8, context.token_end_.offset_from(context.token_begin_) as usize) };
 //|             tm_.info_dict_offset_ = context.tokenSpan().first;
 // SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
             unsafe { (*self.tm_).info_dict_offset_ = context.tokenSpan().0 as u64; }
@@ -1430,11 +1432,11 @@ impl MetainfoHandler {
 //|         TR_ASSERT(context.raw().back() == 'e');
         TR_ASSERT!(*context.raw().last().unwrap() == b'e');
 //|         char const* const begin = &info_dict_begin_.front();
-// SAFETY: info_dict_begin_ points into the benc input, which outlives the handler, as in upstream.
-        let begin: *const u8 = unsafe { (*self.info_dict_begin_).first().unwrap() as *const u8 };
+// [deviation: torrent_metainfo.012]
+        let begin: *const u8 = self.info_dict_begin_ as *const u8;
 //|         char const* const end = &context.raw().back() + 1;
-        // SAFETY: the last byte of the raw token is inside the benc input, so one past it is a valid end pointer.
-        let end: *const u8 = unsafe { (context.raw().last().unwrap() as *const u8).add(1) };
+        // [deviation: torrent_metainfo.012]
+        let end: *const u8 = context.token_end_ as *const u8;
 //|         auto const info_dict_benc = std::string_view{ begin, size_t(end - begin) };
         // SAFETY: [begin, end) is the info dict inside the benc input, which outlives this call, as in upstream.
         let info_dict_benc: &[u8] = unsafe { slice_from_raw_parts(begin, end.offset_from(begin) as usize) };

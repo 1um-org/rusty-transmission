@@ -69,8 +69,8 @@ TEST_F!(NetTest, conversionsIPv4, |this| {
     EXPECT_EQ!(Port.network(), uv);
 //|
 //|     auto addrport = tr_socket_address::from_sockaddr(reinterpret_cast<sockaddr const*>(&ss));
-    // SAFETY: sockaddr_storage begins with the sockaddr header; ss outlives the call.
-    let addrport = tr_socket_address::from_sockaddr(Some(unsafe { &*(&ss as *const libc::sockaddr_storage as *const libc::sockaddr) }));
+    // [deviation: net.024]
+    let addrport = tr_socket_address::from_sockaddr(&ss as *const libc::sockaddr_storage as *const libc::sockaddr);
 //|     ASSERT_TRUE(addrport.has_value());
     ASSERT_TRUE!(addrport.is_some());
 //|     EXPECT_EQ(addr, addrport->address());
@@ -102,7 +102,7 @@ TEST_F!(NetTest, compact4, |this| {
 //|     static auto constexpr Compact4 = std::array<std::byte, Compact4Bytes>{ std::byte{ 0x0A }, std::byte{ 0x0A },
 //|                                                                            std::byte{ 0x0A }, std::byte{ 0x05 },
 //|                                                                            std::byte{ 0x00 }, std::byte{ 0x80 } };
-    const Compact4: [u8; Compact4Bytes] = [0x0A, 0x0A, 0x0A, 0x05, 0x00, 0x80];
+    static Compact4: [u8; Compact4Bytes] = [0x0A, 0x0A, 0x0A, 0x05, 0x00, 0x80];
 //|
 //|     /// compact <--> tr_address, port
 //|
@@ -219,7 +219,7 @@ TEST_F!(NetTest, compact6, |this| {
 //|         std::byte{ 0x35 }, std::byte{ 0x46 }, std::byte{ 0x78 }, std::byte{ 0x54 }, std::byte{ 0x12 }, std::byte{ 0x37 },
 //|         std::byte{ 0x32 }, std::byte{ 0x47 }, std::byte{ 0x32 }, std::byte{ 0x17 }, std::byte{ 0x1A }, std::byte{ 0xE1 }
 //|     };
-    const Compact6: [u8; Compact6Bytes] = [
+    static Compact6: [u8; Compact6Bytes] = [
         0x10, 0x02, 0x10, 0x35, 0x45, 0x27,
         0x35, 0x46, 0x78, 0x54, 0x12, 0x37,
         0x32, 0x47, 0x32, 0x17, 0x1A, 0xE1,

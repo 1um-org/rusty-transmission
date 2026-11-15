@@ -184,8 +184,8 @@ unsafe extern "C" fn event_callback(s: evutil_socket_t, r#type: c_short, vsessio
 //|     {
     let from_str = || {
 //|         return tr_socket_address::from_sockaddr(from_sa).value_or(tr_socket_address{}).display_name();
-        // SAFETY: from_sa points at the sockaddr_storage local to this callback, which recvfrom has filled or left zeroed.
-        return tr_socket_address::from_sockaddr(unsafe { from_sa.as_ref() }).unwrap_or(tr_socket_address::new()).display_name__2();
+        // [deviation: net.024]
+        return tr_socket_address::from_sockaddr(from_sa).unwrap_or(tr_socket_address::new()).display_name__2();
 //|     };
     };
 //|
@@ -534,8 +534,8 @@ fn drop(&mut self) {
 impl tr_session__tr_udp_core {
 pub fn sendto(&self, buf: *const c_void, buflen: usize, to: *const libc::sockaddr, tolen: libc::socklen_t) {
 //|     auto const addrport = tr_socket_address::from_sockaddr(to);
-    // SAFETY: to is the destination the caller passes; from_sockaddr accepts a null pointer.
-    let addrport = tr_socket_address::from_sockaddr(unsafe { to.as_ref() });
+    // [deviation: net.024]
+    let addrport = tr_socket_address::from_sockaddr(to);
 //|     if (to->sa_family != AF_INET && to->sa_family != AF_INET6)
 //|     {
     // SAFETY: to is a valid sockaddr for this call; its family field is always readable.

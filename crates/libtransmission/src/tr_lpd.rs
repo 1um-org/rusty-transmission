@@ -1082,8 +1082,8 @@ impl tr_lpd_impl {
         }
 //|
 //|         auto peer_sockaddr = tr_socket_address::from_sockaddr(reinterpret_cast<sockaddr*>(&foreign_addr));
-        // SAFETY: foreign_addr holds the sender address written by recvfrom above and is live here.
-        let peer_sockaddr = tr_socket_address::from_sockaddr(Some(unsafe { &*(&foreign_addr as *const libc::sockaddr_storage as *const libc::sockaddr) }));
+        // [deviation: net.024]
+        let peer_sockaddr = tr_socket_address::from_sockaddr(&foreign_addr as *const libc::sockaddr_storage as *const libc::sockaddr);
 //|         if (!peer_sockaddr)
 //|         {
         if peer_sockaddr.is_none() {

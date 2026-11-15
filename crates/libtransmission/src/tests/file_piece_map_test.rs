@@ -267,19 +267,8 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
     let mut expected_piece_priorities = vec![TR_PRI_NORMAL; this.block_info_.piece_count() as usize];
 //|     auto const compare_to_expected = [&, this]()
 //|     {
-    let file_priorities__p = &file_priorities as *const tr_file_priorities;
-    let expected_file_priorities__p = &expected_file_priorities as *const Vec<tr_priority_t>;
-    let expected_piece_priorities__p = &expected_piece_priorities as *const Vec<tr_priority_t>;
-    let this__p = &*this as *const FilePieceMapTest;
-    let compare_to_expected = move || {
-        // SAFETY: the captured locals and `this` outlive every call of the closure, as in upstream
-        let file_priorities = unsafe { &*file_priorities__p };
-        // SAFETY: the captured locals and `this` outlive every call of the closure, as in upstream
-        let expected_file_priorities = unsafe { &*expected_file_priorities__p };
-        // SAFETY: the captured locals and `this` outlive every call of the closure, as in upstream
-        let expected_piece_priorities = unsafe { &*expected_piece_priorities__p };
-        // SAFETY: the captured locals and `this` outlive every call of the closure, as in upstream
-        let this = unsafe { &*this__p };
+    // [deviation: file_piece_map_test.001]
+    let compare_to_expected = move |file_priorities: &tr_file_priorities, expected_file_priorities: &Vec<tr_priority_t>, expected_piece_priorities: &Vec<tr_priority_t>, this: &FilePieceMapTest| {
 //|         for (tr_file_index_t i = 0U; i < n_files; ++i)
 //|         {
         { let mut i: tr_file_index_t = 0; while i < n_files {
@@ -331,7 +320,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|     mark_file_endpoints_as_high_priority();
     mark_file_endpoints_as_high_priority(&mut expected_piece_priorities);
 //|     compare_to_expected();
-    compare_to_expected();
+    compare_to_expected(&file_priorities, &expected_file_priorities, &expected_piece_priorities, this);
 //|
 //|     // set the first file as high priority.
 //|     // since this begins and ends on a piece boundary,
@@ -352,7 +341,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|     mark_file_endpoints_as_high_priority();
     mark_file_endpoints_as_high_priority(&mut expected_piece_priorities);
 //|     compare_to_expected();
-    compare_to_expected();
+    compare_to_expected(&file_priorities, &expected_file_priorities, &expected_piece_priorities, this);
 //|
 //|     // This file shares a piece with another file.
 //|     // If _either_ is set to high, the piece's priority should be high.
@@ -371,7 +360,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|     mark_file_endpoints_as_high_priority();
     mark_file_endpoints_as_high_priority(&mut expected_piece_priorities);
 //|     compare_to_expected();
-    compare_to_expected();
+    compare_to_expected(&file_priorities, &expected_file_priorities, &expected_piece_priorities, this);
 //|     // ...and that shared piece should still be the same when both are high...
 //|     EXPECT_TRUE(file_priorities.set(6U, pri));
     EXPECT_TRUE!(file_priorities.set(6, pri));
@@ -384,7 +373,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|     mark_file_endpoints_as_high_priority();
     mark_file_endpoints_as_high_priority(&mut expected_piece_priorities);
 //|     compare_to_expected();
-    compare_to_expected();
+    compare_to_expected(&file_priorities, &expected_file_priorities, &expected_piece_priorities, this);
 //|     // ...and that shared piece should still be the same when only 6 is high...
 //|     pri = TR_PRI_NORMAL;
     pri = TR_PRI_NORMAL;
@@ -395,7 +384,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|     mark_file_endpoints_as_high_priority();
     mark_file_endpoints_as_high_priority(&mut expected_piece_priorities);
 //|     compare_to_expected();
-    compare_to_expected();
+    compare_to_expected(&file_priorities, &expected_file_priorities, &expected_piece_priorities, this);
 //|
 //|     // setup for the next test: set all files to low priority
 //|     pri = TR_PRI_LOW;
@@ -414,7 +403,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|     mark_file_endpoints_as_high_priority();
     mark_file_endpoints_as_high_priority(&mut expected_piece_priorities);
 //|     compare_to_expected();
-    compare_to_expected();
+    compare_to_expected(&file_priorities, &expected_file_priorities, &expected_piece_priorities, this);
 //|
 //|     // Raise the priority of a small 1-piece file.
 //|     // Since it's the highest priority in the piece, piecePriority() should return its value.
@@ -430,7 +419,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|     mark_file_endpoints_as_high_priority();
     mark_file_endpoints_as_high_priority(&mut expected_piece_priorities);
 //|     compare_to_expected();
-    compare_to_expected();
+    compare_to_expected(&file_priorities, &expected_file_priorities, &expected_piece_priorities, this);
 //|     // Raise the priority of another small 1-piece file in the same piece.
 //|     // Since _it_ now has the highest priority in the piece, piecePriority should return _its_ value.
 //|     // file #9: byte [6.5P+19, 6.5P+27) piece [6, 7)
@@ -445,7 +434,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|     mark_file_endpoints_as_high_priority();
     mark_file_endpoints_as_high_priority(&mut expected_piece_priorities);
 //|     compare_to_expected();
-    compare_to_expected();
+    compare_to_expected(&file_priorities, &expected_file_priorities, &expected_piece_priorities, this);
 //|
 //|     // Prep for the next test: set all files to normal priority
 //|     pri = TR_PRI_NORMAL;
@@ -464,7 +453,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|     mark_file_endpoints_as_high_priority();
     mark_file_endpoints_as_high_priority(&mut expected_piece_priorities);
 //|     compare_to_expected();
-    compare_to_expected();
+    compare_to_expected(&file_priorities, &expected_file_priorities, &expected_piece_priorities, this);
 //|
 //|     // *Sigh* OK what happens to piece priorities if you set the priority
 //|     // of a zero-byte file. Arguably nothing should happen since you can't
@@ -485,7 +474,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|     mark_file_endpoints_as_high_priority();
     mark_file_endpoints_as_high_priority(&mut expected_piece_priorities);
 //|     compare_to_expected();
-    compare_to_expected();
+    compare_to_expected(&file_priorities, &expected_file_priorities, &expected_piece_priorities, this);
 //|     // Check that zero-sized files at the end of a torrent change the last piece's priority.
 //|     // file #16 byte [10P, 10P) piece [9, 10)
 //|     EXPECT_TRUE(file_priorities.set(16U, pri));
@@ -497,7 +486,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|     mark_file_endpoints_as_high_priority();
     mark_file_endpoints_as_high_priority(&mut expected_piece_priorities);
 //|     compare_to_expected();
-    compare_to_expected();
+    compare_to_expected(&file_priorities, &expected_file_priorities, &expected_piece_priorities, this);
 //|
 //|     // test the batch API
 //|     auto file_indices = std::vector<tr_file_index_t>(n_files);
@@ -515,7 +504,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|     mark_file_endpoints_as_high_priority();
     mark_file_endpoints_as_high_priority(&mut expected_piece_priorities);
 //|     compare_to_expected();
-    compare_to_expected();
+    compare_to_expected(&file_priorities, &expected_file_priorities, &expected_piece_priorities, this);
 //|     pri = TR_PRI_LOW;
     pri = TR_PRI_LOW;
 //|     EXPECT_TRUE(file_priorities.set(std::data(file_indices), std::size(file_indices), pri));
@@ -527,7 +516,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|     mark_file_endpoints_as_high_priority();
     mark_file_endpoints_as_high_priority(&mut expected_piece_priorities);
 //|     compare_to_expected();
-    compare_to_expected();
+    compare_to_expected(&file_priorities, &expected_file_priorities, &expected_piece_priorities, this);
 //| }
 });
 //|
@@ -603,19 +592,8 @@ TEST_F!(FilePieceMapTest, wanted, |this| {
     let mut expected_pieces_wanted = tr_bitfield::new(this.block_info_.piece_count() as usize);
 //|     auto const compare_to_expected = [&, this]()
 //|     {
-    let files_wanted__p = &files_wanted as *const tr_files_wanted;
-    let expected_files_wanted__p = &expected_files_wanted as *const tr_bitfield;
-    let expected_pieces_wanted__p = &expected_pieces_wanted as *const tr_bitfield;
-    let this__p = &*this as *const FilePieceMapTest;
-    let compare_to_expected = move || {
-        // SAFETY: the captured locals and `this` outlive every call of the closure, as in upstream
-        let files_wanted = unsafe { &*files_wanted__p };
-        // SAFETY: the captured locals and `this` outlive every call of the closure, as in upstream
-        let expected_files_wanted = unsafe { &*expected_files_wanted__p };
-        // SAFETY: the captured locals and `this` outlive every call of the closure, as in upstream
-        let expected_pieces_wanted = unsafe { &*expected_pieces_wanted__p };
-        // SAFETY: the captured locals and `this` outlive every call of the closure, as in upstream
-        let this = unsafe { &*this__p };
+    // [deviation: file_piece_map_test.001]
+    let compare_to_expected = move |files_wanted: &tr_files_wanted, expected_files_wanted: &tr_bitfield, expected_pieces_wanted: &tr_bitfield, this: &FilePieceMapTest| {
 //|         for (tr_file_index_t i = 0U; i < n_files; ++i)
 //|         {
         { let mut i: tr_file_index_t = 0; while i < n_files {
@@ -647,7 +625,7 @@ TEST_F!(FilePieceMapTest, wanted, |this| {
 //|     expected_pieces_wanted.set_has_all();
     expected_pieces_wanted.set_has_all();
 //|     compare_to_expected();
-    compare_to_expected();
+    compare_to_expected(&files_wanted, &expected_files_wanted, &expected_pieces_wanted, this);
 //|
 //|     // set the first file as not wanted.
 //|     // since this begins and ends on a piece boundary,
@@ -661,7 +639,7 @@ TEST_F!(FilePieceMapTest, wanted, |this| {
 //|     expected_pieces_wanted.set_span(0U, 5U, wanted);
     expected_pieces_wanted.set_span(0, 5, wanted);
 //|     compare_to_expected();
-    compare_to_expected();
+    compare_to_expected(&files_wanted, &expected_files_wanted, &expected_pieces_wanted, this);
 //|
 //|     // now test when a piece has >1 file.
 //|     // if *any* file in that piece is wanted, then we want the piece too.
@@ -678,7 +656,7 @@ TEST_F!(FilePieceMapTest, wanted, |this| {
 //|     expected_files_wanted.unset(5U);
     expected_files_wanted.unset(5);
 //|     compare_to_expected();
-    compare_to_expected();
+    compare_to_expected(&files_wanted, &expected_files_wanted, &expected_pieces_wanted, this);
 //|     // marking all the files in the piece as unwanted
 //|     // should cause the piece to become unwanted
 //|     files_wanted.set(1U, false);
@@ -698,7 +676,7 @@ TEST_F!(FilePieceMapTest, wanted, |this| {
 //|     expected_pieces_wanted.unset(5U);
     expected_pieces_wanted.unset(5);
 //|     compare_to_expected();
-    compare_to_expected();
+    compare_to_expected(&files_wanted, &expected_files_wanted, &expected_pieces_wanted, this);
 //|     // but as soon as any of them is turned back to wanted,
 //|     // the piece should pop back.
 //|     files_wanted.set(6U, true);
@@ -708,7 +686,7 @@ TEST_F!(FilePieceMapTest, wanted, |this| {
 //|     expected_pieces_wanted.set(5U);
     expected_pieces_wanted.set(5, true);
 //|     compare_to_expected();
-    compare_to_expected();
+    compare_to_expected(&files_wanted, &expected_files_wanted, &expected_pieces_wanted, this);
 //|     files_wanted.set(5U, true);
     files_wanted.set(5, true);
 //|     files_wanted.set(6U, false);
@@ -718,7 +696,7 @@ TEST_F!(FilePieceMapTest, wanted, |this| {
 //|     expected_files_wanted.unset(6U);
     expected_files_wanted.unset(6);
 //|     compare_to_expected();
-    compare_to_expected();
+    compare_to_expected(&files_wanted, &expected_files_wanted, &expected_pieces_wanted, this);
 //|     files_wanted.set(4U, true);
     files_wanted.set(4, true);
 //|     files_wanted.set(5U, false);
@@ -728,7 +706,7 @@ TEST_F!(FilePieceMapTest, wanted, |this| {
 //|     expected_files_wanted.unset(5U);
     expected_files_wanted.unset(5);
 //|     compare_to_expected();
-    compare_to_expected();
+    compare_to_expected(&files_wanted, &expected_files_wanted, &expected_pieces_wanted, this);
 //|
 //|     // Prep for the next test: set all files to unwanted
 //|     for (tr_file_index_t i = 0U; i < n_files; ++i)
@@ -743,7 +721,7 @@ TEST_F!(FilePieceMapTest, wanted, |this| {
 //|     expected_pieces_wanted.set_has_none();
     expected_pieces_wanted.set_has_none();
 //|     compare_to_expected();
-    compare_to_expected();
+    compare_to_expected(&files_wanted, &expected_files_wanted, &expected_pieces_wanted, this);
 //|
 //|     // *Sigh* OK what happens to files_wanted if you say the only
 //|     // file you want is a zero-byte file? Arguably nothing should happen
@@ -759,7 +737,7 @@ TEST_F!(FilePieceMapTest, wanted, |this| {
 //|     expected_pieces_wanted.set(5U);
     expected_pieces_wanted.set(5, true);
 //|     compare_to_expected();
-    compare_to_expected();
+    compare_to_expected(&files_wanted, &expected_files_wanted, &expected_pieces_wanted, this);
 //|     // Check that zero-sized files at the end of a torrent change the last piece's state.
 //|     // file #16 byte [10P, 10P) piece [9, 10)
 //|     files_wanted.set(16U, true);
@@ -769,7 +747,7 @@ TEST_F!(FilePieceMapTest, wanted, |this| {
 //|     expected_pieces_wanted.set(9U);
     expected_pieces_wanted.set(9, true);
 //|     compare_to_expected();
-    compare_to_expected();
+    compare_to_expected(&files_wanted, &expected_files_wanted, &expected_pieces_wanted, this);
 //|
 //|     // test the batch API
 //|     auto file_indices = std::vector<tr_file_index_t>(n_files);
@@ -783,7 +761,7 @@ TEST_F!(FilePieceMapTest, wanted, |this| {
 //|     expected_pieces_wanted.set_has_all();
     expected_pieces_wanted.set_has_all();
 //|     compare_to_expected();
-    compare_to_expected();
+    compare_to_expected(&files_wanted, &expected_files_wanted, &expected_pieces_wanted, this);
 //|     files_wanted.set(std::data(file_indices), std::size(file_indices), false);
     files_wanted.set__2(file_indices.as_ptr(), file_indices.len(), false);
 //|     expected_files_wanted.set_has_none();
@@ -791,6 +769,6 @@ TEST_F!(FilePieceMapTest, wanted, |this| {
 //|     expected_pieces_wanted.set_has_none();
     expected_pieces_wanted.set_has_none();
 //|     compare_to_expected();
-    compare_to_expected();
+    compare_to_expected(&files_wanted, &expected_files_wanted, &expected_pieces_wanted, this);
 //| }
 });

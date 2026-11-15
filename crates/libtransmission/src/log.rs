@@ -296,9 +296,12 @@ use crate::utils::*;
 //|     [[nodiscard]] auto unique_lock()
 //|     {
 impl tr_log_state {
-    fn unique_lock(&mut self) -> RecursiveGuard<'_> {
+    // [deviation: log.009]
+    // SAFETY: `this` is a raw pointer to the live log state (a static); the guard must not outlive it, as upstream (D-080)
+    unsafe fn unique_lock(this: *const tr_log_state) -> RecursiveRawGuard {
 //|         return std::unique_lock(message_mutex_);
-        return self.message_mutex_.lock();
+        // SAFETY: `this` is live (function note); `addr_of!` keeps the caller's pointer provenance and the guard holds no borrow of the state (D-080)
+        return unsafe { RecursiveRawGuard::new(std::ptr::addr_of!((*this).message_mutex_)) };
 //|     }
     }
 }
@@ -361,8 +364,9 @@ fn logAddImpl(file: &'static [u8], line: i64, level: tr_log_level, msg: Vec<u8>,
     }
 //|
 //|     auto const lock = log_state.unique_lock();
-    // SAFETY: log_state is only touched under message_mutex_ (this guard), as in upstream.
-    let lock = unsafe { log_state.get() }.unique_lock();
+    // [deviation: log.009]
+    // SAFETY: log_state is a live static and is only touched under message_mutex_ (this guard), as in upstream.
+    let lock = unsafe { tr_log_state::unique_lock(log_state.get_ptr()) };
 //|
 //| #if defined(__ANDROID__)
 // [no-equivalent-block: out-of-scope platform]
@@ -436,11 +440,12 @@ fn logAddImpl(file: &'static [u8], line: i64, level: tr_log_level, msg: Vec<u8>,
 //|
 //|         *log_state.queue_tail_ = newmsg;
         // [deviation: log.002]
-        // SAFETY: log_state is guarded by the lock held above; queue_tail_ is null only until the first message.
+        // [deviation: log.009]
+        // SAFETY: log_state is guarded by the lock held above; queue_tail_ is null only until the first message; the self-pointer is taken from the raw pointer to the static, so a later `log_state.get()` does not invalidate it.
         unsafe {
-            let s = log_state.get();
-            if s.queue_tail_.is_null() {
-                s.queue_tail_ = &mut s.queue_ as *mut *mut tr_log_message;
+            let p = log_state.get_ptr();
+            if (*p).queue_tail_.is_null() {
+                (*p).queue_tail_ = std::ptr::addr_of_mut!((*p).queue_);
             }
         }
         // SAFETY: queue_tail_ points at queue_ or at the next field of the last queued message, which is live.
@@ -551,8 +556,9 @@ pub fn tr_logSetQueueEnabled(is_enabled: bool) {
 //| {
 pub fn tr_logGetQueue() -> *mut tr_log_message {
 //|     auto const lock = log_state.unique_lock();
-    // SAFETY: log_state is only touched under message_mutex_ (this guard), as in upstream.
-    let lock = unsafe { log_state.get() }.unique_lock();
+    // [deviation: log.009]
+    // SAFETY: log_state is a live static and is only touched under message_mutex_ (this guard), as in upstream.
+    let lock = unsafe { tr_log_state::unique_lock(log_state.get_ptr()) };
 //|
 //|     auto* const ret = log_state.queue_;
     // SAFETY: log_state is guarded by the lock held above.
@@ -561,8 +567,9 @@ pub fn tr_logGetQueue() -> *mut tr_log_message {
     // SAFETY: log_state is guarded by the lock held above.
     unsafe { log_state.get().queue_ = std::ptr::null_mut(); }
 //|     log_state.queue_tail_ = &log_state.queue_;
-    // SAFETY: log_state is guarded by the lock held above.
-    unsafe { let s = log_state.get(); s.queue_tail_ = &mut s.queue_ as *mut *mut tr_log_message; }
+    // [deviation: log.009]
+    // SAFETY: log_state is guarded by the lock held above; the self-pointer is taken from the raw pointer to the static, so a later `log_state.get()` does not invalidate it.
+    unsafe { let p = log_state.get_ptr(); (*p).queue_tail_ = std::ptr::addr_of_mut!((*p).queue_); }
 //|     log_state.queue_length_ = 0;
     // SAFETY: log_state is guarded by the lock held above.
     unsafe { log_state.get().queue_length_ = 0; }
@@ -712,8 +719,9 @@ pub fn tr_logAddMessage(file: *const c_char, line: i64, level: tr_log_level, msg
     }
 //|
 //|     auto const lock = log_state.unique_lock();
-    // SAFETY: log_state is only touched under message_mutex_ (this guard), as in upstream.
-    let lock = unsafe { log_state.get() }.unique_lock();
+    // [deviation: log.009]
+    // SAFETY: log_state is a live static and is only touched under message_mutex_ (this guard), as in upstream.
+    let lock = unsafe { tr_log_state::unique_lock(log_state.get_ptr()) };
 //|
 //|     // don't log the same warning ad infinitum.
 //|     // at some point, it stops being useful.

@@ -191,8 +191,9 @@ impl tr_variant__Map {
 impl tr_variant__Map {
     pub fn find__2(&self, key: tr_quark) -> usize {
 //|             return Vector::const_iterator{ const_cast<Map*>(this)->find(key) };
-        // SAFETY: find() only reads the vector and `self` is a live Map; the const_cast mirrors upstream.
-        return unsafe { (*(self as *const Self as *mut Self)).find(key) };
+        // [deviation: variant.005]
+        // upstream const_cast<Map*>(this)->find(key) is UB-prone under Stacked Borrows; same search through &self
+        return self.vec_.iter().position(move |item: &(tr_quark, tr_variant)| item.0 == key).unwrap_or(self.vec_.len());
 //|         }
     }
 }
@@ -379,8 +380,10 @@ impl tr_variant__Map {
 impl tr_variant__Map {
     pub fn find_if__2<Type: tr_variant__Alt>(&self, key: tr_quark) -> Option<&Type> {
 //|             return const_cast<Map*>(this)->find_if<Type>(key);
-        // SAFETY: find_if() only reads the vector and `self` is a live Map; the const_cast mirrors upstream.
-        return unsafe { (*(self as *const Self as *mut Self)).find_if::<Type>(key) }.map(|r| &*r);
+        // [deviation: variant.005]
+        // same lookup as find_if() through &self (no const_cast to &mut)
+        let iter = self.find__2(key);
+        return if iter != self.end__2() { self.vec_[iter].1.get_if__2::<Type>() } else { None };
 //|         }
     }
 }
@@ -675,9 +678,14 @@ impl tr_variant {
 // [glue: R4.11] `std::get_if<Val>(&val_)` for each alternative type.
 pub trait tr_variant__Alt: Sized {
     fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut Self>;
+    // [deviation: variant.005]
+    fn std_get_if__2(val: &tr_variant__val_) -> Option<&Self>;
 }
 impl tr_variant__Alt for () {
     fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut ()> {
+        return match val { V::Alt0(x) => Some(x), _ => None };
+    }
+    fn std_get_if__2(val: &tr_variant__val_) -> Option<&()> {
         return match val { V::Alt0(x) => Some(x), _ => None };
     }
 }
@@ -685,9 +693,15 @@ impl tr_variant__Alt for shim::nullptr_t {
     fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut shim::nullptr_t> {
         return match val { V::Alt1(x) => Some(x), _ => None };
     }
+    fn std_get_if__2(val: &tr_variant__val_) -> Option<&shim::nullptr_t> {
+        return match val { V::Alt1(x) => Some(x), _ => None };
+    }
 }
 impl tr_variant__Alt for bool {
     fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut bool> {
+        return match val { V::Alt2(x) => Some(x), _ => None };
+    }
+    fn std_get_if__2(val: &tr_variant__val_) -> Option<&bool> {
         return match val { V::Alt2(x) => Some(x), _ => None };
     }
 }
@@ -695,9 +709,15 @@ impl tr_variant__Alt for i64 {
     fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut i64> {
         return match val { V::Alt3(x) => Some(x), _ => None };
     }
+    fn std_get_if__2(val: &tr_variant__val_) -> Option<&i64> {
+        return match val { V::Alt3(x) => Some(x), _ => None };
+    }
 }
 impl tr_variant__Alt for f64 {
     fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut f64> {
+        return match val { V::Alt4(x) => Some(x), _ => None };
+    }
+    fn std_get_if__2(val: &tr_variant__val_) -> Option<&f64> {
         return match val { V::Alt4(x) => Some(x), _ => None };
     }
 }
@@ -705,9 +725,15 @@ impl tr_variant__Alt for Vec<u8> {
     fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut Vec<u8>> {
         return match val { V::Alt5(x) => Some(x), _ => None };
     }
+    fn std_get_if__2(val: &tr_variant__val_) -> Option<&Vec<u8>> {
+        return match val { V::Alt5(x) => Some(x), _ => None };
+    }
 }
 impl tr_variant__Alt for *const [u8] {
     fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut *const [u8]> {
+        return match val { V::Alt6(x) => Some(x), _ => None };
+    }
+    fn std_get_if__2(val: &tr_variant__val_) -> Option<&*const [u8]> {
         return match val { V::Alt6(x) => Some(x), _ => None };
     }
 }
@@ -715,9 +741,15 @@ impl tr_variant__Alt for tr_variant__Vector {
     fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut tr_variant__Vector> {
         return match val { V::Alt7(x) => Some(x), _ => None };
     }
+    fn std_get_if__2(val: &tr_variant__val_) -> Option<&tr_variant__Vector> {
+        return match val { V::Alt7(x) => Some(x), _ => None };
+    }
 }
 impl tr_variant__Alt for tr_variant__Map {
     fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut tr_variant__Map> {
+        return match val { V::Alt8(x) => Some(x), _ => None };
+    }
+    fn std_get_if__2(val: &tr_variant__val_) -> Option<&tr_variant__Map> {
         return match val { V::Alt8(x) => Some(x), _ => None };
     }
 }
@@ -732,8 +764,9 @@ impl tr_variant {
 //|             "not supported -- use value_if<std::string_view>() instead.");
 // [no-equivalent: static_assert]
 //|         return const_cast<tr_variant*>(this)->get_if<Val>();
-        // SAFETY: get_if() only reads the variant and `self` is live; the const_cast mirrors upstream.
-        return unsafe { (*(self as *const Self as *mut Self)).get_if::<Val>() }.map(|r| &*r);
+        // [deviation: variant.005]
+        // same lookup as get_if() through &self (no const_cast to &mut)
+        return Val::std_get_if__2(&self.val_);
 //|     }
     }
 }
@@ -761,8 +794,9 @@ impl tr_variant {
         tr_variant__val_: tr_variant__AltAt<Index>,
     {
 //|         return const_cast<tr_variant*>(this)->get_if<Index>();
-        // SAFETY: get_if() only reads the variant and `self` is live; the const_cast mirrors upstream.
-        return unsafe { (*(self as *const Self as *mut Self)).get_if__3::<Index>() }.map(|r| &*r);
+        // [deviation: variant.005]
+        // same lookup as get_if<Index>() through &self (no const_cast to &mut)
+        return <tr_variant__val_ as tr_variant__AltAt<Index>>::std_get_if__2(&self.val_);
 //|     }
     }
 }
@@ -770,42 +804,71 @@ impl tr_variant {
 pub trait tr_variant__AltAt<const Index: usize> {
     type T;
     fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut Self::T>;
+    // [deviation: variant.005]
+    fn std_get_if__2(val: &tr_variant__val_) -> Option<&Self::T>;
 }
 impl tr_variant__AltAt<0> for tr_variant__val_ {
     type T = ();
     fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut ()> { return match val { V::Alt0(x) => Some(x), _ => None }; }
+    fn std_get_if__2(val: &tr_variant__val_) -> Option<&()> {
+        return match val { V::Alt0(x) => Some(x), _ => None };
+    }
 }
 impl tr_variant__AltAt<1> for tr_variant__val_ {
     type T = shim::nullptr_t;
     fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut shim::nullptr_t> { return match val { V::Alt1(x) => Some(x), _ => None }; }
+    fn std_get_if__2(val: &tr_variant__val_) -> Option<&shim::nullptr_t> {
+        return match val { V::Alt1(x) => Some(x), _ => None };
+    }
 }
 impl tr_variant__AltAt<2> for tr_variant__val_ {
     type T = bool;
     fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut bool> { return match val { V::Alt2(x) => Some(x), _ => None }; }
+    fn std_get_if__2(val: &tr_variant__val_) -> Option<&bool> {
+        return match val { V::Alt2(x) => Some(x), _ => None };
+    }
 }
 impl tr_variant__AltAt<3> for tr_variant__val_ {
     type T = i64;
     fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut i64> { return match val { V::Alt3(x) => Some(x), _ => None }; }
+    fn std_get_if__2(val: &tr_variant__val_) -> Option<&i64> {
+        return match val { V::Alt3(x) => Some(x), _ => None };
+    }
 }
 impl tr_variant__AltAt<4> for tr_variant__val_ {
     type T = f64;
     fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut f64> { return match val { V::Alt4(x) => Some(x), _ => None }; }
+    fn std_get_if__2(val: &tr_variant__val_) -> Option<&f64> {
+        return match val { V::Alt4(x) => Some(x), _ => None };
+    }
 }
 impl tr_variant__AltAt<5> for tr_variant__val_ {
     type T = Vec<u8>;
     fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut Vec<u8>> { return match val { V::Alt5(x) => Some(x), _ => None }; }
+    fn std_get_if__2(val: &tr_variant__val_) -> Option<&Vec<u8>> {
+        return match val { V::Alt5(x) => Some(x), _ => None };
+    }
 }
 impl tr_variant__AltAt<6> for tr_variant__val_ {
     type T = *const [u8];
     fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut *const [u8]> { return match val { V::Alt6(x) => Some(x), _ => None }; }
+    fn std_get_if__2(val: &tr_variant__val_) -> Option<&*const [u8]> {
+        return match val { V::Alt6(x) => Some(x), _ => None };
+    }
 }
 impl tr_variant__AltAt<7> for tr_variant__val_ {
     type T = tr_variant__Vector;
     fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut tr_variant__Vector> { return match val { V::Alt7(x) => Some(x), _ => None }; }
+    fn std_get_if__2(val: &tr_variant__val_) -> Option<&tr_variant__Vector> {
+        return match val { V::Alt7(x) => Some(x), _ => None };
+    }
 }
 impl tr_variant__AltAt<8> for tr_variant__val_ {
     type T = tr_variant__Map;
     fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut tr_variant__Map> { return match val { V::Alt8(x) => Some(x), _ => None }; }
+    fn std_get_if__2(val: &tr_variant__val_) -> Option<&tr_variant__Map> {
+        return match val { V::Alt8(x) => Some(x), _ => None };
+    }
 }
 //|
 //|     template<typename Val>
@@ -815,16 +878,18 @@ impl tr_variant__AltAt<8> for tr_variant__val_ {
 // tr_variant__ValueIfGeneric (std::nullptr_t); the specialisations for int64_t, bool, double and std::string_view are the
 // `impl`s in the source section.
 pub trait tr_variant__ValueIf: Sized {
-    fn value_if(this: &mut tr_variant) -> Option<Self>;
+    // [deviation: variant.005]
+    fn value_if(this: &tr_variant) -> Option<Self>;
 }
 pub trait tr_variant__ValueIfGeneric {}
 impl tr_variant__ValueIfGeneric for shim::nullptr_t {}
 impl<Val: tr_variant__ValueIfGeneric + tr_variant__Alt + Clone> tr_variant__ValueIf for Val {
-    fn value_if(this: &mut tr_variant) -> Option<Val> {
+    fn value_if(this: &tr_variant) -> Option<Val> {
 //|         if (auto const* const val = get_if<Val>())
 //|         {
         {
-            let val = this.get_if::<Val>();
+            // [deviation: variant.005]
+            let val = this.get_if__2::<Val>();
             if let Some(val) = val {
 //|             return *val;
                 return Some(val.clone());
@@ -839,7 +904,8 @@ impl<Val: tr_variant__ValueIfGeneric + tr_variant__Alt + Clone> tr_variant__Valu
 }
 impl tr_variant {
     pub fn value_if<Val: tr_variant__ValueIf>(&mut self) -> Option<Val> {
-        return Val::value_if(self);
+        // [deviation: variant.005]
+        return Val::value_if(&*self);
     }
 }
 //|
@@ -849,8 +915,9 @@ impl tr_variant {
 impl tr_variant {
     pub fn value_if__2<Val: tr_variant__ValueIf>(&self) -> Option<Val> {
 //|         return const_cast<tr_variant*>(this)->value_if<Val>();
-        // SAFETY: value_if() does not modify the variant and `self` is live; the const_cast mirrors upstream.
-        return unsafe { (*(self as *const Self as *mut Self)).value_if::<Val>() };
+        // [deviation: variant.005]
+        // the ValueIf specialisations only read, so they take &tr_variant and the const form calls them directly
+        return Val::value_if(self);
 //|     }
     }
 }
@@ -1495,20 +1562,21 @@ fn vec_add<T: tr_variant__Val>(mut var: Option<&mut tr_variant>, val: T) -> *mut
 //| [[nodiscard]] std::optional<int64_t> tr_variant::value_if() noexcept
 //| {
 impl tr_variant__ValueIf for i64 {
-    fn value_if(this: &mut tr_variant) -> Option<i64> {
+    // [deviation: variant.005]
+    fn value_if(this: &tr_variant) -> Option<i64> {
 //|     switch (index())
 //|     {
         match tr_variant__Type(this.index() as u8) {
 //|     case IntIndex:
             tr_variant::IntIndex => {
 //|         return *get_if<IntIndex>();
-                return Some(*this.get_if__3::<{ tr_variant::IntIndex.0 as usize }>().unwrap());
+                return Some(*this.get_if__4::<{ tr_variant::IntIndex.0 as usize }>().unwrap());
             }
 //|
 //|     case BoolIndex:
             tr_variant::BoolIndex => {
 //|         return *get_if<BoolIndex>() ? 1 : 0;
-                return Some(if *this.get_if__3::<{ tr_variant::BoolIndex.0 as usize }>().unwrap() { 1 } else { 0 });
+                return Some(if *this.get_if__4::<{ tr_variant::BoolIndex.0 as usize }>().unwrap() { 1 } else { 0 });
             }
 //|
 //|     default:
@@ -1526,14 +1594,15 @@ impl tr_variant__ValueIf for i64 {
 //| [[nodiscard]] std::optional<bool> tr_variant::value_if() noexcept
 //| {
 impl tr_variant__ValueIf for bool {
-    fn value_if(this: &mut tr_variant) -> Option<bool> {
+    // [deviation: variant.005]
+    fn value_if(this: &tr_variant) -> Option<bool> {
 //|     switch (index())
 //|     {
         match tr_variant__Type(this.index() as u8) {
 //|     case BoolIndex:
             tr_variant::BoolIndex => {
 //|         return *get_if<BoolIndex>();
-                return Some(*this.get_if__3::<{ tr_variant::BoolIndex.0 as usize }>().unwrap());
+                return Some(*this.get_if__4::<{ tr_variant::BoolIndex.0 as usize }>().unwrap());
             }
 //|
 //|     case IntIndex:
@@ -1541,7 +1610,7 @@ impl tr_variant__ValueIf for bool {
 //|         if (auto const val = *get_if<IntIndex>(); val == 0 || val == 1)
 //|         {
                 {
-                        let val = *this.get_if__3::<{ tr_variant::IntIndex.0 as usize }>().unwrap();
+                        let val = *this.get_if__4::<{ tr_variant::IntIndex.0 as usize }>().unwrap();
                     if val == 0 || val == 1 {
 //|             return val != 0;
                         return Some(val != 0);
@@ -1557,7 +1626,7 @@ impl tr_variant__ValueIf for bool {
 //|         if (auto const val = value_if<std::string_view>(); val == "true"sv)
 //|         {
                 {
-                    let val = this.value_if::<&[u8]>();
+                    let val = this.value_if__2::<&[u8]>();
                     if val == Some(sv!("true")) {
 //|             return true;
                         return Some(true);
@@ -1591,20 +1660,21 @@ impl tr_variant__ValueIf for bool {
 //| [[nodiscard]] std::optional<double> tr_variant::value_if() noexcept
 //| {
 impl tr_variant__ValueIf for f64 {
-    fn value_if(this: &mut tr_variant) -> Option<f64> {
+    // [deviation: variant.005]
+    fn value_if(this: &tr_variant) -> Option<f64> {
 //|     switch (index())
 //|     {
         match tr_variant__Type(this.index() as u8) {
 //|     case DoubleIndex:
             tr_variant::DoubleIndex => {
 //|         return *get_if<DoubleIndex>();
-                return Some(*this.get_if__3::<{ tr_variant::DoubleIndex.0 as usize }>().unwrap());
+                return Some(*this.get_if__4::<{ tr_variant::DoubleIndex.0 as usize }>().unwrap());
             }
 //|
 //|     case IntIndex:
             tr_variant::IntIndex => {
 //|         return static_cast<double>(*get_if<IntIndex>());
-                return Some(*this.get_if__3::<{ tr_variant::IntIndex.0 as usize }>().unwrap() as f64);
+                return Some(*this.get_if__4::<{ tr_variant::IntIndex.0 as usize }>().unwrap() as f64);
             }
 //|
 //|     case StringIndex:
@@ -1613,7 +1683,7 @@ impl tr_variant__ValueIf for f64 {
 //|         if (auto const sv = value_if<std::string_view>())
 //|         {
                 {
-                    let sv = this.value_if::<&[u8]>();
+                    let sv = this.value_if__2::<&[u8]>();
                     if sv.is_some() {
 //|             return tr_num_parse<double>(*sv);
                         return tr_num_parse__2::<f64>(sv.unwrap(), None);
@@ -1640,14 +1710,15 @@ impl tr_variant__ValueIf for f64 {
 //| [[nodiscard]] std::optional<std::string_view> tr_variant::value_if() noexcept
 //| {
 impl<'a> tr_variant__ValueIf for &'a [u8] {
-    fn value_if(this: &mut tr_variant) -> Option<&'a [u8]> {
+    // [deviation: variant.005]
+    fn value_if(this: &tr_variant) -> Option<&'a [u8]> {
 //|     switch (index())
 //|     {
         match tr_variant__Type(this.index() as u8) {
 //|     case StringIndex:
             tr_variant::StringIndex => {
 //|         return *std::get_if<std::string>(&val_);
-                let s = <Vec<u8> as tr_variant__Alt>::std_get_if(&mut this.val_).unwrap();
+                let s = <Vec<u8> as tr_variant__Alt>::std_get_if__2(&this.val_).unwrap();
                 // SAFETY: the returned view is only as long-lived as the variant's string, as upstream's string_view is.
                 return Some(unsafe { &*(&s[..] as *const [u8]) });
             }
@@ -1655,7 +1726,7 @@ impl<'a> tr_variant__ValueIf for &'a [u8] {
 //|     case StringViewIndex:
             tr_variant::StringViewIndex => {
 //|         return *std::get_if<std::string_view>(&val_);
-                let v = <*const [u8] as tr_variant__Alt>::std_get_if(&mut this.val_).unwrap();
+                let v = <*const [u8] as tr_variant__Alt>::std_get_if__2(&this.val_).unwrap();
                 // SAFETY: the stored view is valid for as long as upstream requires of unmanaged strings.
                 return Some(unsafe { &**v });
             }

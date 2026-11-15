@@ -405,8 +405,8 @@ let mut src_sslen: libc::socklen_t = std::mem::size_of::<libc::sockaddr_storage>
 if unsafe { libc::getsockname(sock, &mut src_ss as *mut libc::sockaddr_storage as *mut libc::sockaddr, &mut src_sslen) } == 0 {
 //|                     if (auto const addrport = tr_socket_address::from_sockaddr(reinterpret_cast<sockaddr*>(&src_ss)); addrport)
 //|                     {
-// SAFETY: src_ss holds the sockaddr filled in by getsockname, viewed as a sockaddr as upstream does
-{ let addrport = tr_socket_address::from_sockaddr(Some(unsafe { &*(&src_ss as *const libc::sockaddr_storage as *const libc::sockaddr) })); if addrport.is_some() {
+// [deviation: net.024]
+{ let addrport = tr_socket_address::from_sockaddr(&src_ss as *const libc::sockaddr_storage as *const libc::sockaddr); if addrport.is_some() {
 //|                         tr_net_close_socket(sock);
 tr_net_close_socket(sock);
 //|                         set_sockerrno(save);

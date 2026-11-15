@@ -392,7 +392,7 @@ impl DhtTest__MockDht {
 //|             auto addrport = tr_socket_address::from_sockaddr(sa);
 // [deviation: dht_test.002]
 // SAFETY: sa is the sockaddr the DHT library passes for this call.
-let addrport = unsafe { tr_socket_address::from_sockaddr((sa as *const libc::sockaddr).as_ref()) };
+let addrport = tr_socket_address::from_sockaddr(sa as *const libc::sockaddr);
 //|             assert(addrport);
 debug_assert!(addrport.is_some());
 //|             pinged_.push_back(Pinged{ *addrport, tr_time() });

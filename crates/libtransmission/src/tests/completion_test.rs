@@ -49,9 +49,10 @@ pub type CompletionTest = TransmissionTest;
 //|     [[nodiscard]] tr_completion makeCompletion(tr_block_info const& block_info) const
 //|     {
 impl TestTorrent {
-    pub fn makeCompletion(&self, block_info: &tr_block_info) -> tr_completion {
+    // [deviation: completion_test.002]
+    pub fn makeCompletion(this: *const TestTorrent, block_info: &tr_block_info) -> tr_completion {
 //|         return { [this](tr_piece_index_t const piece) { return dnd_pieces.count(piece) == 0; }, &block_info };
-        let this__p: *const TestTorrent = self;
+        let this__p: *const TestTorrent = this;
         // SAFETY: the torrent outlives the completion that holds this closure, as upstream's captured this
         return tr_completion::new(Box::new(move |piece: tr_piece_index_t| unsafe { !(*this__p).dnd_pieces.contains(&piece) }), block_info as *const tr_block_info);
 //|     }
@@ -78,7 +79,7 @@ TEST_F!(CompletionTest, MagnetLink, |this| {
 //|     auto block_info = tr_block_info{};
     let mut block_info = tr_block_info::new();
 //|     auto completion = torrent.makeCompletion(block_info);
-    let mut completion = torrent.makeCompletion(&block_info);
+    let mut completion = TestTorrent::makeCompletion(&raw const torrent, &block_info);
 //|
 //|     EXPECT_FALSE(completion.has_all());
     EXPECT_FALSE!(completion.has_all());
@@ -120,7 +121,7 @@ TEST_F!(CompletionTest, setBlocks, |this| {
 //|     auto const block_info = tr_block_info{ TotalSize, PieceSize };
     let block_info = tr_block_info::new__2(TotalSize, PieceSize as u32);
 //|     auto completion = torrent.makeCompletion(block_info);
-    let mut completion = torrent.makeCompletion(&block_info);
+    let mut completion = TestTorrent::makeCompletion(&raw const torrent, &block_info);
 //|     EXPECT_FALSE(completion.blocks().has_all());
     EXPECT_FALSE!(completion.blocks().has_all());
 //|     EXPECT_FALSE(completion.has_all());
@@ -157,7 +158,7 @@ TEST_F!(CompletionTest, hasBlock, |this| {
 //|     auto const block_info = tr_block_info{ TotalSize, PieceSize };
     let block_info = tr_block_info::new__2(TotalSize, PieceSize as u32);
 //|     auto completion = torrent.makeCompletion(block_info);
-    let mut completion = torrent.makeCompletion(&block_info);
+    let mut completion = TestTorrent::makeCompletion(&raw const torrent, &block_info);
 //|
 //|     EXPECT_FALSE(completion.has_block(0));
     EXPECT_FALSE!(completion.has_block(0));
@@ -193,7 +194,7 @@ TEST_F!(CompletionTest, hasBlocks, |this| {
     let block_info = tr_block_info::new__2(TotalSize, PieceSize as u32);
 //|
 //|     auto completion = torrent.makeCompletion(block_info);
-    let mut completion = torrent.makeCompletion(&block_info);
+    let mut completion = TestTorrent::makeCompletion(&raw const torrent, &block_info);
 //|     EXPECT_FALSE(completion.has_blocks({ 0, 1 }));
     EXPECT_FALSE!(completion.has_blocks(tr_block_span_t { begin: 0, end: 1 }));
 //|     EXPECT_FALSE(completion.has_blocks({ 0, 2 }));
@@ -221,7 +222,7 @@ TEST_F!(CompletionTest, hasNone, |this| {
     let block_info = tr_block_info::new__2(TotalSize, PieceSize as u32);
 //|
 //|     auto completion = torrent.makeCompletion(block_info);
-    let mut completion = torrent.makeCompletion(&block_info);
+    let mut completion = TestTorrent::makeCompletion(&raw const torrent, &block_info);
 //|     EXPECT_TRUE(completion.has_none());
     EXPECT_TRUE!(completion.has_none());
 //|
@@ -246,7 +247,7 @@ TEST_F!(CompletionTest, hasPiece, |this| {
 //|
 //|     // check that the initial state does not have it
 //|     auto completion = torrent.makeCompletion(block_info);
-    let mut completion = torrent.makeCompletion(&block_info);
+    let mut completion = TestTorrent::makeCompletion(&raw const torrent, &block_info);
 //|     EXPECT_FALSE(completion.has_piece(0));
     EXPECT_FALSE!(completion.has_piece(0));
 //|     EXPECT_FALSE(completion.has_piece(1));
@@ -304,6 +305,8 @@ TEST_F!(CompletionTest, hasPiece, |this| {
 TEST_F!(CompletionTest, percentCompleteAndDone, |this| {
 //|     auto torrent = TestTorrent{};
     let mut torrent = TestTorrent { dnd_pieces: BTreeSet::new() };
+    // [deviation: completion_test.002]
+    let torrent__p: *mut TestTorrent = &raw mut torrent;
 //|     auto constexpr TotalSize = uint64_t{ BlockSize * 4096 };
     const TotalSize: u64 = BlockSize.wrapping_mul(4096);
 //|     auto constexpr PieceSize = uint64_t{ BlockSize * 64 };
@@ -313,7 +316,7 @@ TEST_F!(CompletionTest, percentCompleteAndDone, |this| {
 //|
 //|     // check that in blank-slate initial state, isDone() is false
 //|     auto completion = torrent.makeCompletion(block_info);
-    let mut completion = torrent.makeCompletion(&block_info);
+    let mut completion = TestTorrent::makeCompletion(torrent__p, &block_info);
 //|     EXPECT_DOUBLE_EQ(0.0, completion.percent_complete());
     EXPECT_DOUBLE_EQ!(0.0, completion.percent_complete());
 //|     EXPECT_DOUBLE_EQ(0.0, completion.percent_done());
@@ -343,7 +346,9 @@ TEST_F!(CompletionTest, percentCompleteAndDone, |this| {
         let mut i: usize = 0;
         while i < 16 {
 //|         torrent.dnd_pieces.insert(i);
-            torrent.dnd_pieces.insert(i as u32);
+            // [deviation: completion_test.002]
+            // SAFETY: torrent__p points at the live local `torrent`, which is only reached through it from here on, as C++'s captured `this`
+            unsafe { (*torrent__p).dnd_pieces.insert(i as u32); }
 //|     }
             i = i.wrapping_add(1);
         } }
@@ -362,7 +367,9 @@ TEST_F!(CompletionTest, percentCompleteAndDone, |this| {
         let mut i: usize = 32;
         while i < 48 {
 //|         torrent.dnd_pieces.insert(i);
-            torrent.dnd_pieces.insert(i as u32);
+            // [deviation: completion_test.002]
+            // SAFETY: torrent__p points at the live local `torrent`, which is only reached through it from here on, as C++'s captured `this`
+            unsafe { (*torrent__p).dnd_pieces.insert(i as u32); }
 //|     }
             i = i.wrapping_add(1);
         } }
@@ -389,7 +396,7 @@ TEST_F!(CompletionTest, hasTotalAndValid, |this| {
 //|
 //|     // check that the initial blank-slate state has nothing
 //|     auto completion = torrent.makeCompletion(block_info);
-    let mut completion = torrent.makeCompletion(&block_info);
+    let mut completion = TestTorrent::makeCompletion(&raw const torrent, &block_info);
 //|     EXPECT_EQ(0, completion.has_total());
     EXPECT_EQ!(0, completion.has_total());
 //|     EXPECT_EQ(completion.has_valid(), completion.has_total());
@@ -442,6 +449,8 @@ TEST_F!(CompletionTest, hasTotalAndValid, |this| {
 TEST_F!(CompletionTest, leftUntilDone, |this| {
 //|     auto torrent = TestTorrent{};
     let mut torrent = TestTorrent { dnd_pieces: BTreeSet::new() };
+    // [deviation: completion_test.002]
+    let torrent__p: *mut TestTorrent = &raw mut torrent;
 //|     auto constexpr TotalSize = uint64_t{ BlockSize * 4096 } + 1;
     const TotalSize: u64 = BlockSize.wrapping_mul(4096).wrapping_add(1);
 //|     auto constexpr PieceSize = uint64_t{ BlockSize * 64 };
@@ -451,7 +460,7 @@ TEST_F!(CompletionTest, leftUntilDone, |this| {
 //|
 //|     // check that the initial blank-slate state has nothing
 //|     auto completion = torrent.makeCompletion(block_info);
-    let mut completion = torrent.makeCompletion(&block_info);
+    let mut completion = TestTorrent::makeCompletion(torrent__p, &block_info);
 //|     EXPECT_EQ(block_info.total_size(), completion.left_until_done());
     EXPECT_EQ!(block_info.total_size(), completion.left_until_done());
 //|
@@ -477,25 +486,33 @@ TEST_F!(CompletionTest, leftUntilDone, |this| {
 //|
 //|     // check that dnd-flagging a piece we already have affects nothing
 //|     torrent.dnd_pieces.insert(0);
-    torrent.dnd_pieces.insert(0);
+    // [deviation: completion_test.002]
+    // SAFETY: torrent__p points at the live local `torrent`, which is only reached through it from here on, as C++'s captured `this`
+    unsafe { (*torrent__p).dnd_pieces.insert(0); }
 //|     completion.invalidate_size_when_done();
     completion.invalidate_size_when_done();
 //|     EXPECT_EQ(block_info.total_size() - block_info.piece_size(), completion.left_until_done());
     EXPECT_EQ!(block_info.total_size().wrapping_sub(block_info.piece_size() as u64), completion.left_until_done());
 //|     torrent.dnd_pieces.clear();
-    torrent.dnd_pieces.clear();
+    // [deviation: completion_test.002]
+    // SAFETY: torrent__p points at the live local `torrent`, which is only reached through it from here on, as C++'s captured `this`
+    unsafe { (*torrent__p).dnd_pieces.clear(); }
 //|     completion.invalidate_size_when_done();
     completion.invalidate_size_when_done();
 //|
 //|     // check that dnd-flagging a piece we DON'T already have adjusts by block_info.pieceSize()
 //|     torrent.dnd_pieces.insert(1);
-    torrent.dnd_pieces.insert(1);
+    // [deviation: completion_test.002]
+    // SAFETY: torrent__p points at the live local `torrent`, which is only reached through it from here on, as C++'s captured `this`
+    unsafe { (*torrent__p).dnd_pieces.insert(1); }
 //|     completion.invalidate_size_when_done();
     completion.invalidate_size_when_done();
 //|     EXPECT_EQ(block_info.total_size() - (block_info.piece_size() * uint64_t{ 2U }), completion.left_until_done());
     EXPECT_EQ!(block_info.total_size().wrapping_sub((block_info.piece_size() as u64).wrapping_mul(2)), completion.left_until_done());
 //|     torrent.dnd_pieces.clear();
-    torrent.dnd_pieces.clear();
+    // [deviation: completion_test.002]
+    // SAFETY: torrent__p points at the live local `torrent`, which is only reached through it from here on, as C++'s captured `this`
+    unsafe { (*torrent__p).dnd_pieces.clear(); }
 //|     completion.invalidate_size_when_done();
     completion.invalidate_size_when_done();
 //|
@@ -518,6 +535,8 @@ TEST_F!(CompletionTest, leftUntilDone, |this| {
 TEST_F!(CompletionTest, sizeWhenDone, |this| {
 //|     auto torrent = TestTorrent{};
     let mut torrent = TestTorrent { dnd_pieces: BTreeSet::new() };
+    // [deviation: completion_test.002]
+    let torrent__p: *mut TestTorrent = &raw mut torrent;
 //|     auto constexpr TotalSize = uint64_t{ BlockSize * 64 * 50000 }; // 50GB
     const TotalSize: u64 = BlockSize.wrapping_mul(64).wrapping_mul(50000);
 //|     auto constexpr PieceSize = uint64_t{ BlockSize * 64 };
@@ -527,7 +546,7 @@ TEST_F!(CompletionTest, sizeWhenDone, |this| {
 //|
 //|     // check that adding or removing blocks or pieces does not affect size_when_done
 //|     auto completion = torrent.makeCompletion(block_info);
-    let mut completion = torrent.makeCompletion(&block_info);
+    let mut completion = TestTorrent::makeCompletion(torrent__p, &block_info);
 //|     EXPECT_EQ(block_info.total_size(), completion.size_when_done());
     EXPECT_EQ!(block_info.total_size(), completion.size_when_done());
 //|     completion.add_block(0);
@@ -552,7 +571,9 @@ TEST_F!(CompletionTest, sizeWhenDone, |this| {
 //|         completion.add_piece(i);
             completion.add_piece(i as u32);
 //|         torrent.dnd_pieces.insert(i);
-            torrent.dnd_pieces.insert(i as u32);
+            // [deviation: completion_test.002]
+            // SAFETY: torrent__p points at the live local `torrent`, which is only reached through it from here on, as C++'s captured `this`
+            unsafe { (*torrent__p).dnd_pieces.insert(i as u32); }
 //|     }
             i = i.wrapping_add(1);
         } }
@@ -568,7 +589,9 @@ TEST_F!(CompletionTest, sizeWhenDone, |this| {
         let mut i: usize = 32;
         while i < 48 {
 //|         torrent.dnd_pieces.insert(i);
-            torrent.dnd_pieces.insert(i as u32);
+            // [deviation: completion_test.002]
+            // SAFETY: torrent__p points at the live local `torrent`, which is only reached through it from here on, as C++'s captured `this`
+            unsafe { (*torrent__p).dnd_pieces.insert(i as u32); }
 //|     }
             i = i.wrapping_add(1);
         } }
@@ -593,7 +616,7 @@ TEST_F!(CompletionTest, createPieceBitfield, |this| {
 //|
 //|     // make a completion object that has a random assortment of pieces
 //|     auto completion = torrent.makeCompletion(block_info);
-    let mut completion = torrent.makeCompletion(&block_info);
+    let mut completion = TestTorrent::makeCompletion(&raw const torrent, &block_info);
 //|     auto buf = tr_rand_obj<std::array<char, 65>>();
     let mut buf = tr_rand_obj::<[u8; 65]>();
 //|     ASSERT_EQ(std::size(buf), block_info.piece_count());
@@ -653,7 +676,7 @@ TEST_F!(CompletionTest, countMissingBytesInPiece, |this| {
 //|     auto const block_info = tr_block_info{ TotalSize, PieceSize };
     let block_info = tr_block_info::new__2(TotalSize, PieceSize as u32);
 //|     auto completion = torrent.makeCompletion(block_info);
-    let mut completion = torrent.makeCompletion(&block_info);
+    let mut completion = TestTorrent::makeCompletion(&raw const torrent, &block_info);
 //|
 //|     EXPECT_EQ(block_info.piece_size(0), completion.count_missing_bytes_in_piece(0));
     EXPECT_EQ!(block_info.piece_size__2(0) as usize, completion.count_missing_bytes_in_piece(0));
@@ -695,7 +718,7 @@ TEST_F!(CompletionTest, amountDone, |this| {
 //|     auto const block_info = tr_block_info{ TotalSize, PieceSize };
     let block_info = tr_block_info::new__2(TotalSize, PieceSize as u32);
 //|     auto completion = torrent.makeCompletion(block_info);
-    let mut completion = torrent.makeCompletion(&block_info);
+    let mut completion = TestTorrent::makeCompletion(&raw const torrent, &block_info);
 //|
 //|     // make bins s.t. each bin is a single piece
 //|     auto bins = std::array<float, TotalSize / PieceSize>{};
@@ -773,7 +796,7 @@ TEST_F!(CompletionTest, countHasBytesInSpan, |this| {
 //|     auto const block_info = tr_block_info{ TotalSize, PieceSize };
     let block_info = tr_block_info::new__2(TotalSize, PieceSize as u32);
 //|     auto completion = torrent.makeCompletion(block_info);
-    let mut completion = torrent.makeCompletion(&block_info);
+    let mut completion = TestTorrent::makeCompletion(&raw const torrent, &block_info);
 //|
 //|     // torrent is complete
 //|     auto blocks = tr_bitfield{ block_info.block_count() };
@@ -841,6 +864,8 @@ TEST_F!(CompletionTest, countHasBytesInSpan, |this| {
 TEST_F!(CompletionTest, wantNone, |this| {
 //|     auto torrent = TestTorrent{};
     let mut torrent = TestTorrent { dnd_pieces: BTreeSet::new() };
+    // [deviation: completion_test.002]
+    let torrent__p: *mut TestTorrent = &raw mut torrent;
 //|     auto constexpr TotalSize = uint64_t{ BlockSize * 4096 };
     const TotalSize: u64 = BlockSize.wrapping_mul(4096);
 //|     auto constexpr PieceSize = uint64_t{ BlockSize * 64 };
@@ -848,7 +873,7 @@ TEST_F!(CompletionTest, wantNone, |this| {
 //|     auto const block_info = tr_block_info{ TotalSize, PieceSize };
     let block_info = tr_block_info::new__2(TotalSize, PieceSize as u32);
 //|     auto completion = torrent.makeCompletion(block_info);
-    let mut completion = torrent.makeCompletion(&block_info);
+    let mut completion = TestTorrent::makeCompletion(torrent__p, &block_info);
 //|
 //|     // we have some data
 //|     completion.add_block(0);
@@ -862,7 +887,9 @@ TEST_F!(CompletionTest, wantNone, |this| {
         let n = block_info.block_count();
         while i < n {
 //|         torrent.dnd_pieces.insert(i);
-            torrent.dnd_pieces.insert(i);
+            // [deviation: completion_test.002]
+            // SAFETY: torrent__p points at the live local `torrent`, which is only reached through it from here on, as C++'s captured `this`
+            unsafe { (*torrent__p).dnd_pieces.insert(i); }
 //|     }
             i = i.wrapping_add(1);
         } }

@@ -1854,8 +1854,9 @@ pub fn tr_sys_dir_read_name(handle: tr_sys_dir_t, mut error: Option<&mut tr_erro
         let entry: *const libc::dirent = unsafe { libc::readdir(handle as *mut libc::DIR) };
         if !entry.is_null() {
 //|         return entry->d_name;
-            // SAFETY: entry is non-null and points to a live dirent; d_name is NUL-terminated.
-            return unsafe { (*entry).d_name.as_ptr() } as *const c_char;
+            // [deviation: file_posix.102]
+            // SAFETY: entry is non-null and points to a live dirent; d_name is NUL-terminated; addr_of! forms no reference to the array.
+            return unsafe { std::ptr::addr_of!((*entry).d_name) } as *const c_char;
 //|     }
         }
     }

@@ -136,8 +136,10 @@ impl Handler__Context {
 #[derive(Clone, Copy, Debug)]
 pub struct Handler__Context {
     pub error: *mut tr_error,
-    token_begin_: *const c_char,
-    token_end_: *const c_char,
+    // [deviation: benc.002]
+    pub(crate) token_begin_: *const c_char,
+    // [deviation: benc.002]
+    pub(crate) token_end_: *const c_char,
     stream_begin_: *const c_char,
 }
 //|

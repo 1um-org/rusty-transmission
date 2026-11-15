@@ -240,11 +240,13 @@ _ => {
 //| {
 fn two_major_two_minor_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: [u8; 20]) {
 //|     std::tie(buf, buflen) = buf_append(buf, buflen, name, ' ', strint(&id[3], 2), '.');
-(buf, buflen) = buf_append__2!(buf, buflen, B(name), ' ', strint(&id[3] as *const u8, 2, 10), '.');
+// [deviation: clients.014]
+(buf, buflen) = buf_append__2!(buf, buflen, B(name), ' ', strint(id[3..].as_ptr(), 2, 10), '.');
 //|     *fmt::format_to_n(buf, buflen - 1, "{:02d}", strint(&id[5], 2)).out = '\0';
 // [deviation: clients.002]
+// [deviation: clients.014]
 // SAFETY: buf holds buflen bytes, and at most buflen - 1 of them are written, as upstream
-let r = unsafe { format_to_n(buf, buflen.wrapping_sub(1), format_args!("{:02}", strint(&id[5] as *const u8, 2, 10))) };
+let r = unsafe { format_to_n(buf, buflen.wrapping_sub(1), format_args!("{:02}", strint(id[5..].as_ptr(), 2, 10))) };
 // SAFETY: r.out is one past the last byte written, inside buf, as upstream
 unsafe { *r.out = 0 };
 //| }
@@ -566,8 +568,9 @@ fn bittorrent_dna_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8]
 (buf, buflen) = buf_append__2!(buf, buflen, B(name), ' ');
 //|     *fmt::format_to_n(buf, buflen - 1, "{:d}.{:d}.{:d}", strint(&id[3], 2), strint(&id[5], 2), strint(&id[7], 2)).out = '\0';
 // [deviation: clients.004]
+// [deviation: clients.014]
 // SAFETY: buf holds buflen bytes, and at most buflen - 1 of them are written, as upstream
-let r = unsafe { format_to_n(buf, buflen.wrapping_sub(1), format_args!("{}.{}.{}", strint(&id[3] as *const u8, 2, 10), strint(&id[5] as *const u8, 2, 10), strint(&id[7] as *const u8, 2, 10))) };
+let r = unsafe { format_to_n(buf, buflen.wrapping_sub(1), format_args!("{}.{}.{}", strint(id[3..].as_ptr(), 2, 10), strint(id[5..].as_ptr(), 2, 10), strint(id[7..].as_ptr(), 2, 10))) };
 // SAFETY: r.out is one past the last byte written, inside buf, as upstream
 unsafe { *r.out = 0 };
 //| }
@@ -772,8 +775,9 @@ unsafe { *r.out = 0 };
 } else if &id[3..5] == b"00" {
 //|         *fmt::format_to_n(buf, buflen - 1, "0.{:02d}", strint(&id[5], 2)).out = '\0';
 // [deviation: clients.006]
+// [deviation: clients.014]
 // SAFETY: buf holds buflen bytes, and at most buflen - 1 of them are written, as upstream
-let r = unsafe { format_to_n(buf, buflen.wrapping_sub(1), format_args!("0.{:02}", strint(&id[5] as *const u8, 2, 10))) };
+let r = unsafe { format_to_n(buf, buflen.wrapping_sub(1), format_args!("0.{:02}", strint(id[5..].as_ptr(), 2, 10))) };
 // SAFETY: r.out is one past the last byte written, inside buf, as upstream
 unsafe { *r.out = 0 };
 //|     }
@@ -783,8 +787,9 @@ unsafe { *r.out = 0 };
 } else if id[3] <= b'3' {
 //|         *fmt::format_to_n(buf, buflen - 1, "{:s}.{:02d}{:s}", base62str(id[3]), strint(&id[4], 2), utSuffix(id[6])).out = '\0';
 // [deviation: clients.007]
+// [deviation: clients.014]
 // SAFETY: buf holds buflen bytes, and at most buflen - 1 of them are written, as upstream
-let r = unsafe { format_to_n(buf, buflen.wrapping_sub(1), format_args!("{}.{:02}{}", B(base62str(id[3])), strint(&id[4] as *const u8, 2, 10), B(utSuffix(id[6])))) };
+let r = unsafe { format_to_n(buf, buflen.wrapping_sub(1), format_args!("{}.{:02}{}", B(base62str(id[3])), strint(id[4..].as_ptr(), 2, 10), B(utSuffix(id[6])))) };
 // SAFETY: r.out is one past the last byte written, inside buf, as upstream
 unsafe { *r.out = 0 };
 //|     }
@@ -815,7 +820,8 @@ if id[7] == b'-' {
 //|             '.',
 //|             strint(&id[5], 1, 16),
 //|             utSuffix(id[6]));
-buf_append__2!(buf, buflen, B(name), ' ', strint(&id[3] as *const u8, 1, 16), '.', strint(&id[4] as *const u8, 1, 16), '.', strint(&id[5] as *const u8, 1, 16), B(utSuffix(id[6])));
+// [deviation: clients.014]
+buf_append__2!(buf, buflen, B(name), ' ', strint(id[3..].as_ptr(), 1, 16), '.', strint(id[4..].as_ptr(), 1, 16), '.', strint(id[5..].as_ptr(), 1, 16), B(utSuffix(id[6])));
 //|     }
 //|     else // uTorrent replaces the trailing dash with an extra digit for longer version numbers
 //|     {
@@ -831,7 +837,8 @@ buf_append__2!(buf, buflen, B(name), ' ', strint(&id[3] as *const u8, 1, 16), '.
 //|             '.',
 //|             strint(&id[5], 2, 10),
 //|             utSuffix(id[7]));
-buf_append__2!(buf, buflen, B(name), ' ', strint(&id[3] as *const u8, 1, 16), '.', strint(&id[4] as *const u8, 1, 16), '.', strint(&id[5] as *const u8, 2, 10), B(utSuffix(id[7])));
+// [deviation: clients.014]
+buf_append__2!(buf, buflen, B(name), ' ', strint(id[3..].as_ptr(), 1, 16), '.', strint(id[4..].as_ptr(), 1, 16), '.', strint(id[5..].as_ptr(), 2, 10), B(utSuffix(id[7])));
 //|     }
 }
 //| }
@@ -871,8 +878,9 @@ fn xtorrent_formatter(mut buf: *mut c_char, mut buflen: usize, name: &[u8], id: 
 (buf, buflen) = buf_append__2!(buf, buflen, B(name), ' ', B(base62str(id[3])), '.', B(base62str(id[4])), B(sv!(" (")));
 //|     *fmt::format_to_n(buf, buflen - 1, "{:d}", strint(&id[5], 2)).out = '\0';
 // [deviation: clients.008]
+// [deviation: clients.014]
 // SAFETY: buf holds buflen bytes, and at most buflen - 1 of them are written, as upstream
-let r = unsafe { format_to_n(buf, buflen.wrapping_sub(1), format_args!("{}", strint(&id[5] as *const u8, 2, 10))) };
+let r = unsafe { format_to_n(buf, buflen.wrapping_sub(1), format_args!("{}", strint(id[5..].as_ptr(), 2, 10))) };
 // SAFETY: r.out is one past the last byte written, inside buf, as upstream
 unsafe { *r.out = 0 };
 //| }

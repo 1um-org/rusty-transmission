@@ -1509,6 +1509,7 @@ const TestsBenc: [(&[u8], u8, u32); 2] = [
 //|     for (auto [in, c, pos] : TestsJson)
 //|     {
 for (r#in, c, pos) in TestsJson.iter().copied() {
+let full_in = r#in;
 // [deviation: variant_test.003]
 let r#in = &r#in[..r#in.len() - 1];
 //|         auto json_serde = tr_variant_serde::json().inplace();
@@ -1518,8 +1519,9 @@ let mut json_var = json_serde.parse(r#in).unwrap_or(tr_variant::new());
 //|         EXPECT_TRUE(json_var.holds_alternative<tr_variant::Map>()) << json_serde.error_;
 EXPECT_TRUE!(json_var.holds_alternative::<tr_variant__Map>(); json_serde.error_);
 //|         EXPECT_EQ(*json_serde.end(), c);
-// SAFETY: end() points into (or one past) the NUL-terminated input literal.
-let uv = unsafe { *json_serde.end() };
+// [deviation: variant_test.009]
+// SAFETY: end() points into (or one past) the trimmed view, so the byte at that offset of the NUL-terminated literal is readable.
+let uv = unsafe { *full_in.as_ptr().add(json_serde.end().offset_from(r#in.as_ptr() as *const c_char) as usize) };
 EXPECT_EQ!(uv as u8, c);
 //|         EXPECT_EQ(json_serde.end() - std::data(in), pos);
 // SAFETY: end() and the input pointer belong to the same allocation.
@@ -1531,6 +1533,7 @@ EXPECT_EQ!(uv, pos as isize);
 //|     for (auto [in, c, pos] : TestsBenc)
 //|     {
 for (r#in, c, pos) in TestsBenc.iter().copied() {
+let full_in = r#in;
 // [deviation: variant_test.004]
 let r#in = &r#in[..r#in.len() - 1];
 //|         auto benc_serde = tr_variant_serde::benc().inplace();
@@ -1540,8 +1543,9 @@ let mut benc_var = benc_serde.parse(r#in).unwrap_or(tr_variant::new());
 //|         EXPECT_TRUE(benc_var.holds_alternative<tr_variant::Map>()) << benc_serde.error_;
 EXPECT_TRUE!(benc_var.holds_alternative::<tr_variant__Map>(); benc_serde.error_);
 //|         EXPECT_EQ(*benc_serde.end(), c);
-// SAFETY: end() points into (or one past) the NUL-terminated input literal.
-let uv = unsafe { *benc_serde.end() };
+// [deviation: variant_test.009]
+// SAFETY: end() points into (or one past) the trimmed view, so the byte at that offset of the NUL-terminated literal is readable.
+let uv = unsafe { *full_in.as_ptr().add(benc_serde.end().offset_from(r#in.as_ptr() as *const c_char) as usize) };
 EXPECT_EQ!(uv as u8, c);
 //|         EXPECT_EQ(benc_serde.end() - std::data(in), pos);
 // SAFETY: end() and the input pointer belong to the same allocation.
