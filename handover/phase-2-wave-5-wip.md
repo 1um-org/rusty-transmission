@@ -111,7 +111,9 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | COORD | LEDGER 3 rows, D-125 (5g closed) | — | done | |
 | COORD5 | 5h plan D-126, brief docs/phase2/w5-notes/TT5h-common.md | — | done a05a4c9 | |
 | TT5h-1 | file_test.cc.01 (1-338, fixture + getInfo, readFile) | haiku/low | done bc6af91: 2 TEST_F, 52 EXPECT, 1 gap (__FUNCTION__) (239k) | TT5h-1.md |
-| TT5h-2..4 | .02 (339-642), .03 (643-1027), .04 (1028-1394) | haiku/low | running (parallel) | TT5h-2..4.md |
+| TT5h-2..4 | .02 (339-642), .03 (643-1027), .04 (1028-1394) | haiku/low | done: 074fd0f (3 TEST_F, 4 gaps; 128k), d9c76fd (6 TEST_F; 172k), bb08741 (8 TEST_F, 2 gaps; 174k) | TT5h-2..4.md |
+| COORD | reassemble src/tests/file_test.rs (1394 `//|` lines, 2313 rs lines, line-check OK), `//|` counts per part checked, parts deleted | — | done | |
+| BF5h | build-fix per docs/phase2/w5-build/BF5h-brief.md | sonnet/low | running | BF5h.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
