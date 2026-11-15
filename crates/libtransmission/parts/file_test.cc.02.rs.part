@@ -1,0 +1,492 @@
+//| TEST_F(FileTest, pathExists)
+//| {
+TEST_F!(FileTest, pathExists, |this| {
+//|     auto const test_dir = createTestDir(currentTestName());
+    let test_dir = this.createTestDir(&SandboxedTest::currentTestName());
+//|
+//|     auto const path1 = tr_pathbuf{ test_dir, "/a"sv };
+    let path1 = tr_pathbuf::new__2((&test_dir, sv!("/a")));
+//|     auto const path2 = tr_pathbuf{ test_dir, "/b"sv };
+    let path2 = tr_pathbuf::new__2((&test_dir, sv!("/b")));
+//|
+//|     // Non-existent file does not exist
+//|     auto error = tr_error{};
+    let mut error = tr_error::new();
+//|     EXPECT_FALSE(tr_sys_path_exists(path1, &error));
+    EXPECT_FALSE!(tr_sys_path_exists__2(&path1, Some(&mut error)));
+//|     EXPECT_FALSE(error) << error;
+    EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|     // Create file and see that it exists
+//|     createFileWithContents(path1, "test");
+    SandboxedTest::createFileWithContents__3(path1.sv(), c"test".as_ptr() as *const c_void);
+//|     EXPECT_TRUE(tr_sys_path_exists(path1, &error));
+    EXPECT_TRUE!(tr_sys_path_exists__2(&path1, Some(&mut error)));
+//|     EXPECT_FALSE(error) << error;
+    EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|     tr_sys_path_remove(path1);
+    tr_sys_path_remove__2(&path1, None);
+//|
+//|     // Create directory and see that it exists
+//|     tr_sys_dir_create(path1, 0, 0777);
+    tr_sys_dir_create__2(&path1, 0, 0o777, None);
+//|     EXPECT_TRUE(tr_sys_path_exists(path1, &error));
+    EXPECT_TRUE!(tr_sys_path_exists__2(&path1, Some(&mut error)));
+//|     EXPECT_FALSE(error) << error;
+    EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|     tr_sys_path_remove(path1);
+    tr_sys_path_remove__2(&path1, None);
+//|
+//|     if (createSymlink(path1, path2, false))
+//|     {
+    if FileTest::createSymlink(path1.operator_auto() as *const c_char, path2.operator_auto() as *const c_char, false) {
+//|         // Non-existent file does not exist (via symlink)
+//|         EXPECT_FALSE(tr_sys_path_exists(path1, &error));
+        EXPECT_FALSE!(tr_sys_path_exists__2(&path1, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|         // Create file and see that it exists (via symlink)
+//|         createFileWithContents(path2, "test");
+        SandboxedTest::createFileWithContents__3(path2.sv(), c"test".as_ptr() as *const c_void);
+//|         EXPECT_TRUE(tr_sys_path_exists(path1, &error));
+        EXPECT_TRUE!(tr_sys_path_exists__2(&path1, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|         tr_sys_path_remove(path2);
+        tr_sys_path_remove__2(&path2, None);
+//|         tr_sys_path_remove(path1);
+        tr_sys_path_remove__2(&path1, None);
+//|
+//|         /* Create directory and see that it exists (via symlink) */
+//|         tr_sys_dir_create(path2, 0, 0777);
+        tr_sys_dir_create__2(&path2, 0, 0o777, None);
+//|         EXPECT_TRUE(createSymlink(path1, path2, true)); /* Win32: directory and file symlinks differ :( */
+        EXPECT_TRUE!(FileTest::createSymlink(path1.operator_auto() as *const c_char, path2.operator_auto() as *const c_char, true));
+//|         EXPECT_TRUE(tr_sys_path_exists(path1, &error));
+        EXPECT_TRUE!(tr_sys_path_exists__2(&path1, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|         tr_sys_path_remove(path2);
+        tr_sys_path_remove__2(&path2, None);
+//|         tr_sys_path_remove(path1);
+        tr_sys_path_remove__2(&path1, None);
+//|     }
+    }
+//|     else
+//|     {
+    else {
+//|         fmt::print(stderr, "WARNING: [{:s}] unable to run symlink tests\n", __FUNCTION__);
+        // [gap: __FUNCTION__ is the gtest method name TestBody; written as that literal]
+        beprint!("WARNING: [{}] unable to run symlink tests\n", "TestBody");
+//|     }
+    }
+//| }
+});
+//|
+//| TEST_F(FileTest, pathIsRelative)
+//| {
+TEST_F!(FileTest, pathIsRelative, |_this| {
+//|     EXPECT_TRUE(tr_sys_path_is_relative(""));
+    EXPECT_TRUE!(tr_sys_path_is_relative(sv!("")));
+//|     EXPECT_TRUE(tr_sys_path_is_relative("."));
+    EXPECT_TRUE!(tr_sys_path_is_relative(sv!(".")));
+//|     EXPECT_TRUE(tr_sys_path_is_relative(".."));
+    EXPECT_TRUE!(tr_sys_path_is_relative(sv!("..")));
+//|     EXPECT_TRUE(tr_sys_path_is_relative("x"));
+    EXPECT_TRUE!(tr_sys_path_is_relative(sv!("x")));
+//|     EXPECT_TRUE(tr_sys_path_is_relative("\\"));
+    EXPECT_TRUE!(tr_sys_path_is_relative(sv!("\\")));
+//|     EXPECT_TRUE(tr_sys_path_is_relative(":"));
+    EXPECT_TRUE!(tr_sys_path_is_relative(sv!(":")));
+//|
+//| #ifdef _WIN32
+// [no-equivalent-block: out-of-scope platform]
+//|     EXPECT_TRUE(tr_sys_path_is_relative("/"));
+//|     EXPECT_TRUE(tr_sys_path_is_relative("\\x"));
+//|     EXPECT_TRUE(tr_sys_path_is_relative("/x"));
+//|     EXPECT_TRUE(tr_sys_path_is_relative("\\x\\y"));
+//|     EXPECT_TRUE(tr_sys_path_is_relative("/x/y"));
+//|     EXPECT_TRUE(tr_sys_path_is_relative("C:x"));
+//|     EXPECT_TRUE(tr_sys_path_is_relative("C:x\\y"));
+//|     EXPECT_TRUE(tr_sys_path_is_relative("C:x/y"));
+//|
+//|     EXPECT_FALSE(tr_sys_path_is_relative("\\\\"));
+//|     EXPECT_FALSE(tr_sys_path_is_relative("//"));
+//|     EXPECT_FALSE(tr_sys_path_is_relative("\\\\x"));
+//|     EXPECT_FALSE(tr_sys_path_is_relative("//x"));
+//|     EXPECT_FALSE(tr_sys_path_is_relative("\\\\x\\y"));
+//|     EXPECT_FALSE(tr_sys_path_is_relative("//x/y"));
+//|     EXPECT_FALSE(tr_sys_path_is_relative("\\\\.\\x"));
+//|     EXPECT_FALSE(tr_sys_path_is_relative("//./x"));
+//|
+//|     EXPECT_FALSE(tr_sys_path_is_relative("a:"));
+//|     EXPECT_FALSE(tr_sys_path_is_relative("a:\\"));
+//|     EXPECT_FALSE(tr_sys_path_is_relative("a:/"));
+//|     EXPECT_FALSE(tr_sys_path_is_relative("Z:"));
+//|     EXPECT_FALSE(tr_sys_path_is_relative("Z:\\"));
+//|     EXPECT_FALSE(tr_sys_path_is_relative("Z:/"));
+//| #else /* _WIN32 */
+// [no-equivalent: preprocessor directive]
+//|     EXPECT_FALSE(tr_sys_path_is_relative("/"));
+    EXPECT_FALSE!(tr_sys_path_is_relative(sv!("/")));
+//|     EXPECT_FALSE(tr_sys_path_is_relative("/x"));
+    EXPECT_FALSE!(tr_sys_path_is_relative(sv!("/x")));
+//|     EXPECT_FALSE(tr_sys_path_is_relative("/x/y"));
+    EXPECT_FALSE!(tr_sys_path_is_relative(sv!("/x/y")));
+//|     EXPECT_FALSE(tr_sys_path_is_relative("//x"));
+    EXPECT_FALSE!(tr_sys_path_is_relative(sv!("//x")));
+//| #endif /* _WIN32 */
+// [no-equivalent: preprocessor directive]
+//| }
+});
+//|
+//| TEST_F(FileTest, pathIsSame)
+//| {
+TEST_F!(FileTest, pathIsSame, |this| {
+//|     // NOLINTBEGIN(readability-suspicious-call-argument)
+//|
+//|     auto const test_dir = createTestDir(currentTestName());
+    let test_dir = this.createTestDir(&SandboxedTest::currentTestName());
+//|
+//|     auto const path1 = tr_pathbuf{ test_dir, "/a"sv };
+    let path1 = tr_pathbuf::new__2((&test_dir, sv!("/a")));
+//|     auto const path2 = tr_pathbuf{ test_dir, "/b"sv };
+    let path2 = tr_pathbuf::new__2((&test_dir, sv!("/b")));
+//|     auto path3 = tr_pathbuf{ path2, "/c"sv };
+    let mut path3 = tr_pathbuf::new__2((&path2, sv!("/c")));
+//|
+//|     /* Two non-existent files are not the same */
+//|     auto error = tr_error{};
+    let mut error = tr_error::new();
+//|     EXPECT_FALSE(tr_sys_path_is_same(path1, path1, &error));
+    EXPECT_FALSE!(tr_sys_path_is_same__2(&path1, &path1, Some(&mut error)));
+//|     EXPECT_FALSE(error) << error;
+    EXPECT_FALSE!(error.operator_bool(); error);
+//|     EXPECT_FALSE(tr_sys_path_is_same(path1, path2, &error));
+    EXPECT_FALSE!(tr_sys_path_is_same__2(&path1, &path2, Some(&mut error)));
+//|     EXPECT_FALSE(error) << error;
+    EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|     /* Two same files are the same */
+//|     createFileWithContents(path1, "test");
+    SandboxedTest::createFileWithContents__3(path1.sv(), c"test".as_ptr() as *const c_void);
+//|     EXPECT_TRUE(tr_sys_path_is_same(path1, path1, &error));
+    EXPECT_TRUE!(tr_sys_path_is_same__2(&path1, &path1, Some(&mut error)));
+//|     EXPECT_FALSE(error) << error;
+    EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|     /* Existent and non-existent files are not the same */
+//|     EXPECT_FALSE(tr_sys_path_is_same(path1, path2, &error));
+    EXPECT_FALSE!(tr_sys_path_is_same__2(&path1, &path2, Some(&mut error)));
+//|     EXPECT_FALSE(error) << error;
+    EXPECT_FALSE!(error.operator_bool(); error);
+//|     EXPECT_FALSE(tr_sys_path_is_same(path2, path1, &error));
+    EXPECT_FALSE!(tr_sys_path_is_same__2(&path2, &path1, Some(&mut error)));
+//|     EXPECT_FALSE(error) << error;
+    EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|     /* Two separate files (even with same content) are not the same */
+//|     createFileWithContents(path2, "test");
+    SandboxedTest::createFileWithContents__3(path2.sv(), c"test".as_ptr() as *const c_void);
+//|     EXPECT_FALSE(tr_sys_path_is_same(path1, path2, &error));
+    EXPECT_FALSE!(tr_sys_path_is_same__2(&path1, &path2, Some(&mut error)));
+//|     EXPECT_FALSE(error) << error;
+    EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|     tr_sys_path_remove(path1);
+    tr_sys_path_remove__2(&path1, None);
+//|
+//|     /* Two same directories are the same */
+//|     tr_sys_dir_create(path1, 0, 0777);
+    tr_sys_dir_create__2(&path1, 0, 0o777, None);
+//|     EXPECT_TRUE(tr_sys_path_is_same(path1, path1, &error));
+    EXPECT_TRUE!(tr_sys_path_is_same__2(&path1, &path1, Some(&mut error)));
+//|     EXPECT_FALSE(error) << error;
+    EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|     /* File and directory are not the same */
+//|     EXPECT_FALSE(tr_sys_path_is_same(path1, path2, &error));
+    EXPECT_FALSE!(tr_sys_path_is_same__2(&path1, &path2, Some(&mut error)));
+//|     EXPECT_FALSE(error) << error;
+    EXPECT_FALSE!(error.operator_bool(); error);
+//|     EXPECT_FALSE(tr_sys_path_is_same(path2, path1, &error));
+    EXPECT_FALSE!(tr_sys_path_is_same__2(&path2, &path1, Some(&mut error)));
+//|     EXPECT_FALSE(error) << error;
+    EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|     tr_sys_path_remove(path2);
+    tr_sys_path_remove__2(&path2, None);
+//|
+//|     /* Two separate directories are not the same */
+//|     tr_sys_dir_create(path2, 0, 0777);
+    tr_sys_dir_create__2(&path2, 0, 0o777, None);
+//|     EXPECT_FALSE(tr_sys_path_is_same(path1, path2, &error));
+    EXPECT_FALSE!(tr_sys_path_is_same__2(&path1, &path2, Some(&mut error)));
+//|     EXPECT_FALSE(error) << error;
+    EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|     tr_sys_path_remove(path1);
+    tr_sys_path_remove__2(&path1, None);
+//|     tr_sys_path_remove(path2);
+    tr_sys_path_remove__2(&path2, None);
+//|
+//|     if (createSymlink(path1, ".", true))
+//|     {
+    if FileTest::createSymlink(path1.operator_auto() as *const c_char, c".".as_ptr() as *const c_char, true) {
+//|         /* Directory and symlink pointing to it are the same */
+//|         EXPECT_TRUE(tr_sys_path_is_same(path1, test_dir.data(), &error));
+        EXPECT_TRUE!(tr_sys_path_is_same(path1.operator_auto() as *const c_char, test_dir.c_str() as *const c_char, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|         EXPECT_TRUE(tr_sys_path_is_same(test_dir.data(), path1, &error));
+        EXPECT_TRUE!(tr_sys_path_is_same(test_dir.c_str() as *const c_char, path1.operator_auto() as *const c_char, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|         /* Non-existent file and symlink are not the same */
+//|         EXPECT_FALSE(tr_sys_path_is_same(path1, path2, &error));
+        EXPECT_FALSE!(tr_sys_path_is_same__2(&path1, &path2, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|         EXPECT_FALSE(tr_sys_path_is_same(path2, path1, &error));
+        EXPECT_FALSE!(tr_sys_path_is_same__2(&path2, &path1, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|         /* Symlinks pointing to different directories are not the same */
+//|         createSymlink(path2, "..", true);
+        FileTest::createSymlink(path2.operator_auto() as *const c_char, c"..".as_ptr() as *const c_char, true);
+//|         EXPECT_FALSE(tr_sys_path_is_same(path1, path2, &error));
+        EXPECT_FALSE!(tr_sys_path_is_same__2(&path1, &path2, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|         EXPECT_FALSE(tr_sys_path_is_same(path2, path1, &error));
+        EXPECT_FALSE!(tr_sys_path_is_same__2(&path2, &path1, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|         tr_sys_path_remove(path2);
+        tr_sys_path_remove__2(&path2, None);
+//|
+//|         /* Symlinks pointing to same directory are the same */
+//|         createSymlink(path2, ".", true);
+        FileTest::createSymlink(path2.operator_auto() as *const c_char, c".".as_ptr() as *const c_char, true);
+//|         EXPECT_TRUE(tr_sys_path_is_same(path1, path2, &error));
+        EXPECT_TRUE!(tr_sys_path_is_same__2(&path1, &path2, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|         tr_sys_path_remove(path2);
+        tr_sys_path_remove__2(&path2, None);
+//|
+//|         /* Directory and symlink pointing to another directory are not the same */
+//|         tr_sys_dir_create(path2, 0, 0777);
+        tr_sys_dir_create__2(&path2, 0, 0o777, None);
+//|         EXPECT_FALSE(tr_sys_path_is_same(path1, path2, &error));
+        EXPECT_FALSE!(tr_sys_path_is_same__2(&path1, &path2, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|         EXPECT_FALSE(tr_sys_path_is_same(path2, path1, &error));
+        EXPECT_FALSE!(tr_sys_path_is_same__2(&path2, &path1, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|         /* Symlinks pointing to same directory are the same */
+//|         createSymlink(path3, "..", true);
+        FileTest::createSymlink(path3.operator_auto() as *const c_char, c"..".as_ptr() as *const c_char, true);
+//|         EXPECT_TRUE(tr_sys_path_is_same(path1, path3, &error));
+        EXPECT_TRUE!(tr_sys_path_is_same__2(&path1, &path3, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|         tr_sys_path_remove(path1);
+        tr_sys_path_remove__2(&path1, None);
+//|
+//|         /* File and symlink pointing to directory are not the same */
+//|         createFileWithContents(path1, "test");
+        SandboxedTest::createFileWithContents__3(path1.sv(), c"test".as_ptr() as *const c_void);
+//|         EXPECT_FALSE(tr_sys_path_is_same(path1, path3, &error));
+        EXPECT_FALSE!(tr_sys_path_is_same__2(&path1, &path3, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|         EXPECT_FALSE(tr_sys_path_is_same(path3, path1, &error));
+        EXPECT_FALSE!(tr_sys_path_is_same__2(&path3, &path1, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|         tr_sys_path_remove(path3);
+        tr_sys_path_remove__2(&path3, None);
+//|
+//|         /* File and symlink pointing to same file are the same */
+//|         createSymlink(path3, path1, false);
+        FileTest::createSymlink(path3.operator_auto() as *const c_char, path1.operator_auto() as *const c_char, false);
+//|         EXPECT_TRUE(tr_sys_path_is_same(path1, path3, &error));
+        EXPECT_TRUE!(tr_sys_path_is_same__2(&path1, &path3, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|         EXPECT_TRUE(tr_sys_path_is_same(path3, path1, &error));
+        EXPECT_TRUE!(tr_sys_path_is_same__2(&path3, &path1, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|         /* Symlinks pointing to non-existent files are not the same */
+//|         tr_sys_path_remove(path1);
+        tr_sys_path_remove__2(&path1, None);
+//|         createSymlink(path1, "missing", false);
+        FileTest::createSymlink(path1.operator_auto() as *const c_char, c"missing".as_ptr() as *const c_char, false);
+//|         tr_sys_path_remove(path3);
+        tr_sys_path_remove__2(&path3, None);
+//|         createSymlink(path3, "missing", false);
+        FileTest::createSymlink(path3.operator_auto() as *const c_char, c"missing".as_ptr() as *const c_char, false);
+//|         EXPECT_FALSE(tr_sys_path_is_same(path1, path3, &error));
+        EXPECT_FALSE!(tr_sys_path_is_same__2(&path1, &path3, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|         EXPECT_FALSE(tr_sys_path_is_same(path3, path1, &error));
+        EXPECT_FALSE!(tr_sys_path_is_same__2(&path3, &path1, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|         tr_sys_path_remove(path3);
+        tr_sys_path_remove__2(&path3, None);
+//|
+//|         /* Symlinks pointing to same non-existent file are not the same */
+//|         createSymlink(path3.c_str(), ".." NATIVE_PATH_SEP "missing", false);
+        FileTest::createSymlink(path3.c_str() as *const c_char, [sv!(".."), NATIVE_PATH_SEP, sv!("missing"), sv!("\0")].concat().as_ptr() as *const c_char, false);
+//|         EXPECT_FALSE(tr_sys_path_is_same(path1, path3, &error));
+        EXPECT_FALSE!(tr_sys_path_is_same__2(&path1, &path3, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|         EXPECT_FALSE(tr_sys_path_is_same(path3, path1, &error));
+        EXPECT_FALSE!(tr_sys_path_is_same__2(&path3, &path1, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|         /* Non-existent file and symlink pointing to non-existent file are not the same */
+//|         tr_sys_path_remove(path3);
+        tr_sys_path_remove__2(&path3, None);
+//|         EXPECT_FALSE(tr_sys_path_is_same(path1, path3, &error));
+        EXPECT_FALSE!(tr_sys_path_is_same__2(&path1, &path3, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|         EXPECT_FALSE(tr_sys_path_is_same(path3, path1, &error));
+        EXPECT_FALSE!(tr_sys_path_is_same__2(&path3, &path1, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|         tr_sys_path_remove(path2);
+        tr_sys_path_remove__2(&path2, None);
+//|         tr_sys_path_remove(path1);
+        tr_sys_path_remove__2(&path1, None);
+//|     }
+    }
+//|     else
+//|     {
+    else {
+//|         fmt::print(stderr, "WARNING: [{:s}] unable to run symlink tests\n", __FUNCTION__);
+        // [gap: __FUNCTION__ is the gtest method name TestBody; written as that literal]
+        beprint!("WARNING: [{}] unable to run symlink tests\n", "TestBody");
+//|     }
+    }
+//|
+//|     path3.assign(test_dir, "/c"sv);
+    path3.assign((&test_dir, sv!("/c")));
+//|
+//|     createFileWithContents(path1, "test");
+    SandboxedTest::createFileWithContents__3(path1.sv(), c"test".as_ptr() as *const c_void);
+//|
+//|     if (createHardlink(path2, path1))
+//|     {
+    if FileTest::createHardlink(path2.operator_auto() as *const c_char, path1.operator_auto() as *const c_char) {
+//|         /* File and hardlink to it are the same */
+//|         EXPECT_TRUE(tr_sys_path_is_same(path1, path2, &error));
+        EXPECT_TRUE!(tr_sys_path_is_same__2(&path1, &path2, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|         /* Two hardlinks to the same file are the same */
+//|         createHardlink(path3, path2);
+        FileTest::createHardlink(path3.operator_auto() as *const c_char, path2.operator_auto() as *const c_char);
+//|         EXPECT_TRUE(tr_sys_path_is_same(path2, path3, &error));
+        EXPECT_TRUE!(tr_sys_path_is_same__2(&path2, &path3, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|         EXPECT_TRUE(tr_sys_path_is_same(path1, path3, &error));
+        EXPECT_TRUE!(tr_sys_path_is_same__2(&path1, &path3, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|         tr_sys_path_remove(path2);
+        tr_sys_path_remove__2(&path2, None);
+//|
+//|         EXPECT_TRUE(tr_sys_path_is_same(path1, path3, &error));
+        EXPECT_TRUE!(tr_sys_path_is_same__2(&path1, &path3, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|         tr_sys_path_remove(path3);
+        tr_sys_path_remove__2(&path3, None);
+//|
+//|         /* File and hardlink to another file are not the same */
+//|         createFileWithContents(path3, "test");
+        SandboxedTest::createFileWithContents__3(path3.sv(), c"test".as_ptr() as *const c_void);
+//|         createHardlink(path2, path3);
+        FileTest::createHardlink(path2.operator_auto() as *const c_char, path3.operator_auto() as *const c_char);
+//|         EXPECT_FALSE(tr_sys_path_is_same(path1, path2, &error));
+        EXPECT_FALSE!(tr_sys_path_is_same__2(&path1, &path2, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|         EXPECT_FALSE(tr_sys_path_is_same(path2, path1, &error));
+        EXPECT_FALSE!(tr_sys_path_is_same__2(&path2, &path1, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|
+//|         tr_sys_path_remove(path3);
+        tr_sys_path_remove__2(&path3, None);
+//|         tr_sys_path_remove(path2);
+        tr_sys_path_remove__2(&path2, None);
+//|     }
+    }
+//|     else
+//|     {
+    else {
+//|         fmt::print(stderr, "WARNING: [{:s}] unable to run symlink tests\n", __FUNCTION__);
+        // [gap: __FUNCTION__ is the gtest method name TestBody; written as that literal]
+        beprint!("WARNING: [{}] unable to run symlink tests\n", "TestBody");
+//|     }
+    }
+//|
+//|     if (createSymlink(path2, path1, false) && createHardlink(path3, path1))
+//|     {
+    if FileTest::createSymlink(path2.operator_auto() as *const c_char, path1.operator_auto() as *const c_char, false) && FileTest::createHardlink(path3.operator_auto() as *const c_char, path1.operator_auto() as *const c_char) {
+//|         EXPECT_TRUE(tr_sys_path_is_same(path2, path3, &error));
+        EXPECT_TRUE!(tr_sys_path_is_same__2(&path2, &path3, Some(&mut error)));
+//|         EXPECT_FALSE(error) << error;
+        EXPECT_FALSE!(error.operator_bool(); error);
+//|     }
+    }
+//|     else
+//|     {
+    else {
+//|         fmt::print(stderr, "WARNING: [{:s}] unable to run combined symlink and hardlink tests\n", __FUNCTION__);
+        // [gap: __FUNCTION__ is the gtest method name TestBody; written as that literal]
+        beprint!("WARNING: [{}] unable to run combined symlink and hardlink tests\n", "TestBody");
+//|     }
+    }
+//|
+//|     tr_sys_path_remove(path3);
+    tr_sys_path_remove__2(&path3, None);
+//|     tr_sys_path_remove(path2);
+    tr_sys_path_remove__2(&path2, None);
+//|     tr_sys_path_remove(path1);
+    tr_sys_path_remove__2(&path1, None);
+//|
+//|     // NOLINTEND(readability-suspicious-call-argument)
+//| }
+});
+//|
