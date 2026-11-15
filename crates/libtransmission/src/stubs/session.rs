@@ -874,7 +874,12 @@ impl tr_session {
     pub fn onRatioLimitHit(&mut self, _tor: *mut tr_torrent) {
         unimplemented!("forward stub: tr_session::onRatioLimitHit")
     }
-    pub fn onTorrentCompletenessChanged(&mut self, _tor: *mut tr_torrent, _completeness: tr_completeness, _was_running: bool) {
+    pub fn onTorrentCompletenessChanged(
+        &mut self,
+        _tor: *mut tr_torrent,
+        _completeness: tr_completeness,
+        _was_running: bool,
+    ) {
         unimplemented!("forward stub: tr_session::onTorrentCompletenessChanged")
     }
     pub fn queueEnabled(&self, _dir: tr_direction) -> bool {
@@ -925,7 +930,10 @@ pub fn tr_peerIdInit() -> crate::tr_macros::tr_peer_id_t {
     let mut it = prefix.len();
     let end = peer_id.len();
     // SAFETY: the pointer and length describe the tail of peer_id
-    crate::crypto_utils::tr_rand_buffer(unsafe { peer_id.as_mut_ptr().add(it) } as *mut c_void, end - it);
+    crate::crypto_utils::tr_rand_buffer(
+        unsafe { peer_id.as_mut_ptr().add(it) } as *mut c_void,
+        end - it,
+    );
     let mut total = 0usize;
     while it + 1 < end {
         let val = peer_id[it] as usize % pool.len();
@@ -933,7 +941,11 @@ pub fn tr_peerIdInit() -> crate::tr_macros::tr_peer_id_t {
         peer_id[it] = pool[val];
         it += 1;
     }
-    let val = if total % pool.len() != 0 { pool.len() - (total % pool.len()) } else { 0 };
+    let val = if total % pool.len() != 0 {
+        pool.len() - (total % pool.len())
+    } else {
+        0
+    };
     peer_id[it] = pool[val];
     peer_id
 }

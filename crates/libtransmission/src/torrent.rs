@@ -349,6 +349,8 @@ impl tr_verify_worker__Mediator for tr_torrent__VerifyMediator {
 impl tr_torrent {
     pub fn new(tm: tr_torrent_metainfo) -> Box<Self> {
         // [deviation: torrent.011]
+        // placeholder file-piece map for the files_wanted_ placeholder (whose constructor reads file_count()); both are replaced below
+        let placeholder_fpm = tr_file_piece_map::new(&tr_torrent_metainfo::new());
         let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
             done_: SimpleObservable::new(),
             got_bad_piece_: SimpleObservable::new(),
@@ -391,8 +393,8 @@ impl tr_torrent {
             current_dir_: tr_interned_string::new(),
             obfuscated_hash_: [0; 20],
             eta_speed_: Default::default(), // [gap: value-init of mutable SimpleSmoothedSpeed: Cell/RefCell form]
-            files_wanted_: tr_files_wanted::new(std::ptr::null()),
-            file_priorities_: tr_file_priorities::new(std::ptr::null()),
+            files_wanted_: tr_files_wanted::new(&placeholder_fpm as *const tr_file_piece_map),
+            file_priorities_: tr_file_priorities::new(&placeholder_fpm as *const tr_file_piece_map),
             date_active_: 0,
             date_added_: 0,
             date_changed_: 0,
@@ -2430,6 +2432,7 @@ self.files_wanted_.set__2(files, n_files, wanted);
 //|         completion_.invalidate_size_when_done();
 self.completion_.invalidate_size_when_done();
 //|         files_wanted_changed_.emit(this, files, n_files, wanted);
+// [deviation: torrent.552]
 { let this_ptr = self as *mut tr_torrent; self.files_wanted_changed_.emit((this_ptr, files, n_files, wanted)); }
 //|
 //|         if (!is_bootstrapping)
@@ -4802,6 +4805,7 @@ impl tr_torrent {
         self.on_metainfo_updated();
 //|
 //|     got_metainfo_.emit(this);
+// [deviation: torrent.552]
         { let this_ptr = self as *mut Self; self.got_metainfo_.emit((this_ptr,)); }
 //|     session->onMetadataCompleted(this);
         // SAFETY: session is the live session that owns this torrent, as upstream
@@ -6247,6 +6251,7 @@ impl tr_torrent {
                 }
 //|
 //|             done_.emit(this, recent_change);
+// [deviation: torrent.552]
                 { let this_ptr = self as *mut tr_torrent; self.done_.emit((this_ptr, recent_change)); }
 //|         }
             }
@@ -6479,6 +6484,7 @@ impl tr_torrent {
 //|     {
         if self.file_priorities_.set__2(files, file_count, priority) {
 //|         priority_changed_.emit(this, files, file_count, priority);
+// [deviation: torrent.552]
             { let this_ptr = self as *mut tr_torrent; self.priority_changed_.emit((this_ptr, files, file_count, priority)); }
 //|         set_dirty();
             self.set_dirty(true);
@@ -6652,6 +6658,7 @@ tr_tracker_event__Type::Counts => {
 if self.is_private() && (event.leechers == Some(0) || event.downloaders == Some(0)) {
 //|         {
 //|             swarm_is_all_upload_only_.emit(this);
+// [deviation: torrent.552]
 { let this_ptr = self as *mut tr_torrent; self.swarm_is_all_upload_only_.emit((this_ptr,)); }
 //|         }
 }
@@ -6827,6 +6834,7 @@ impl tr_torrent {
 pub fn on_piece_completed(&mut self, piece: tr_piece_index_t) {
 //| {
 //|     piece_completed_.emit(this, piece);
+// [deviation: torrent.552]
 { let this_ptr = self as *mut tr_torrent; self.piece_completed_.emit((this_ptr, piece)); }
 //|
 //|     // bookkeeping
@@ -6883,6 +6891,7 @@ self.bytes_downloaded_.reduce(n as u64);
 //|     set_has_piece(piece, false);
 self.set_has_piece(piece, false);
 //|     got_bad_piece_.emit(this, piece);
+// [deviation: torrent.552]
 { let this_ptr = self as *mut tr_torrent; self.got_bad_piece_.emit((this_ptr, piece)); }
 //| }
 }
