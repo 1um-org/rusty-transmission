@@ -2,10 +2,11 @@
 # Phase 3 U2: web UI + RPC + transmission-remote smoke of the Rust daemon, in Docker.
 # Usage: scripts/smoke-webui.sh   (re-executes itself inside the dev container)
 # Env: PROFILE=debug|release (default debug)
+#      BIN_DIR=dir holding prebuilt transmission-daemon/-remote (skips the build; used by scripts/asan.sh)
 set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 if [ -z "${IN_CONTAINER:-}" ]; then
-  exec "$root/scripts/dev.sh" env IN_CONTAINER=1 PROFILE="${PROFILE:-debug}" bash /w/scripts/smoke-webui.sh
+  exec "$root/scripts/dev.sh" env IN_CONTAINER=1 PROFILE="${PROFILE:-debug}" BIN_DIR="${BIN_DIR:-}" bash /w/scripts/smoke-webui.sh
 fi
 cd /w
 PROFILE="${PROFILE:-debug}"
@@ -15,9 +16,11 @@ ok()  { echo "PASS: $*"; }
 bad() { echo "FAIL: $*"; fails=$((fails+1)); }
 check() { local d="$1"; shift; if "$@"; then ok "$d"; else bad "$d"; fi; }
 
-timeout 3000 cargo build "${flag[@]}" -p daemon -p utils 2>&1 | tail -3 \
-  || true
-B=/w/target/linux/$PROFILE
+if [ -z "${BIN_DIR:-}" ]; then
+  timeout 3000 cargo build "${flag[@]}" -p daemon -p utils 2>&1 | tail -3 \
+    || true
+fi
+B=${BIN_DIR:-/w/target/linux/$PROFILE}
 D=$B/transmission-daemon; R=$B/transmission-remote
 [ -x "$D" ] && [ -x "$R" ] || { echo "FAIL: binaries missing in $B"; exit 1; }
 

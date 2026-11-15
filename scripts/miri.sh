@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Phase 4 U2: Miri over the carried list (docs/phase4/miri-list.md), in Docker.
+# Usage: scripts/miri.sh [module ...]   (default: every module the list names)
+# Env:   MIRI_ONLY / MIRI_SKIP=regex on test names; MIRI_JOBS=parallel Miri processes (default 6); MIRI_TIMEOUT=seconds per test (default 300); MIRI_TREE=1 adds -Zmiri-tree-borrows.
+# Runs each test in its own Miri process (an unsupported foreign call aborts the whole process),
+# classifies the outcome, writes target/linux-nightly/miri-results.tsv and appends to ci-logs/miri-p4.log.
+# Re-executes itself inside the dev container with a separate target dir (stable cache untouched).
+set -uo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [ -z "${IN_CONTAINER:-}" ]; then
+  exec "$root/scripts/dev.sh" env IN_CONTAINER=1 CARGO_TARGET_DIR=/w/target/linux-nightly \
+    MIRI_TIMEOUT="${MIRI_TIMEOUT:-300}" MIRI_TREE="${MIRI_TREE:-}" MIRI_ONLY="${MIRI_ONLY:-.}" MIRI_SKIP="${MIRI_SKIP:-}" MIRI_JOBS="${MIRI_JOBS:-6}" bash /w/scripts/miri.sh "$@"
+fi
+cd /w
+T="${MIRI_TIMEOUT:-300}"
+# Test modules named by docs/phase4/miri-list.md (column "Test(s)"), in tests::<module>:: form.
+DEFAULT_MODULES="announcer_udp_test dht_test announcer_test completion_test lpd_test handshake_test
+buffer_test clients_test session_alt_speeds_test torrent_metainfo_test makemeta_test api_compat_test
+peer_mgr_wishlist_test peer_msgs_test torrents_test rpc_test torrent_test torrent_queue_test
+torrent_files_test move_test open_files_test web_test ip_cache_test watchdir_test session_test
+settings_test rename_test resume_test"
+MODULES="${*:-$DEFAULT_MODULES}"
+# Native library for -Zmiri-native-lib (Miri takes ONE library and only resolves symbols defined in it):
+# the sys crates' static archives (plain C: libb64, libdeflate, crcany, wildmat, libpsl, ...) plus
+# forwarding shims (scripts/miri-native/shims.c) for libcurl/OpenSSL calls with plain arguments.
+# Calls that make native code call back into Rust (libevent, libcurl callbacks, libutp, libdht) stay
+# unsupported: Miri cannot run those, and the test is then classified not runnable (FFI).
+cargo +"$NIGHTLY" miri test -p libtransmission --lib -- --list >/dev/null 2>&1   # ensures the sys crates are built
+nat=/w/target/linux-nightly/native; mkdir -p "$nat"
+b=/w/target/linux-nightly/miri/aarch64-unknown-linux-gnu/debug/build
+libs="$(ls $b/tr-*/*/out/lib*.a) $(ls $b/tr-libevent-sys/*/out/lib/libevent_*.a)"
+gcc -shared -fPIC -O1 -o "$nat/libtrnative.so" -x c /w/scripts/miri-native/shims.c -x none \
+  -Wl,--whole-archive $libs -Wl,--no-whole-archive -lstdc++ -lpthread -ldl || { echo "native lib build failed"; exit 2; }
+# -Zmiri-disable-isolation: tests use the real filesystem, clock, environment and (libc) getpid.
+export MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-native-lib=$nat/libtrnative.so ${MIRI_TREE:+-Zmiri-tree-borrows}"
+out=/w/target/linux-nightly/miri-out; mkdir -p "$out"
+res=/w/target/linux-nightly/miri-results${MIRI_TREE:+-tb}.tsv; : >>"$res"   # appended across runs (a foreground run is capped at 10 min); rm it for a fresh pass
+log=/w/ci-logs/miri-p4.log
+{ echo "=== miri.sh $(date -u +%FT%TZ) MIRIFLAGS='$MIRIFLAGS' timeout=${T}s"; cargo +"$NIGHTLY" miri --version; } | tee -a "$log"
+
+cargo +"$NIGHTLY" miri test -p libtransmission --lib -- --list 2>/dev/null | sed -n 's/: test$//p' >"$out/all.txt"
+wc -l <"$out/all.txt"
+run_one() {
+  t="$1"; f="$out/${t//::/__}.txt"
+  timeout "$T" cargo +"$NIGHTLY" miri test -p libtransmission --lib -- --exact "$t" >"$f" 2>&1
+  rc=$?
+  if [ $rc -eq 124 ]; then cls="timeout"
+  elif grep -q "test result: ok. 1 passed" "$f"; then cls="clean"
+  elif grep -q "^test .*error: Undefined Behavior\|^error: Undefined Behavior" "$f"; then
+    cls="UB: $(grep -m1 -o 'Undefined Behavior: .*' "$f" | sed 's/Undefined Behavior: //') @ $(awk '/error: Undefined Behavior/{p=1} p&&/-->/{print $2; exit}' "$f")"
+  elif grep -q "0 passed; 0 failed; 1 ignored" "$f"; then cls="ignored"
+  elif grep -q "can't call foreign function" "$f"; then
+    cls="ffi: $(grep -m1 -o "foreign function \`[^\`]*\`" "$f" | sed 's/foreign function //')"
+  elif grep -q "unsupported operation" "$f"; then
+    cls="unsupported: $(grep -m1 'unsupported operation' "$f" | sed 's/.*unsupported operation: //')"
+  elif grep -q "test result: FAILED" "$f"; then cls="test-failed"
+  else cls="other (rc=$rc)"; fi
+  printf '%s\t%s\n' "$t" "$cls" >>"$res"
+  printf '%s\t%s\n' "$t" "$cls" >>"$log"
+  case "$cls" in UB*|other*|test-failed) { echo "--- full output: $t"; head -80 "$f"; } >>"$log";; esac
+}
+export -f run_one; export out res log T NIGHTLY MIRIFLAGS
+for m in $MODULES; do grep -E "^tests::${m}::" "$out/all.txt" | grep -E "${MIRI_ONLY:-.}" | grep -vE "${MIRI_SKIP:-^\$}"; done \
+  | xargs -P "${MIRI_JOBS:-6}" -I{} bash -c 'run_one {}'
+echo "=== summary"; cut -f2 "$res" | sed 's/:.*//;s/ (rc.*//' | sort | uniq -c | tee -a "$log"
