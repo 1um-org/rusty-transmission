@@ -5,7 +5,7 @@ Role TT (D-136, brief docs/phase2/w5-notes/TT5k-common.md). Whole file, one part
 ## Counts
 - TEST_F: upstream 13, Rust 13 (magnetLink, bucket, parseBencFuzzRegressions, parseBencFuzz, AndroidTorrent, ctorSaveContents, magnetInfoHash, HoffmanStyleWebseeds, GetRightStyleWebseedList, GetRightStyleWebseedString, piecesKeyTest, pathKeyTest, utf8Test).
 - EXPECT_*: upstream 42, Rust 42. ASSERT_*: 0 and 0. No assertion weakened or dropped.
-- unsafe: 7 blocks, each with a SAFETY line. Five are plain statements (inline unsafe, D-130 (d)3); two are hoisted out of macro arguments per Item 36 (`info_dict_offset`, `info_dict_size`, and the two `save` calls are hoisted; the four in `let set`/`let saved`/`let metainfo` are plain statements). Counted as 7 unsafe lines total with SAFETY above each.
+- unsafe: 7 blocks, each with a SAFETY line. Five are plain statements (inline unsafe, D-130 (d)3: `let set`, `let metainfo`, two `let saved`, and `(*ctor).save` in the first ctor test). Two are hoisted out of macro arguments per Item 36 (`let info_dict_offset`, `let info_dict_size`), each with its own SAFETY line.
 - No DEVIATIONS.md rows: the file has no `fmt` replacement sites (`format!` is std, used with `&str` asset dir).
 
 ## Platform branch (utf8Test)
