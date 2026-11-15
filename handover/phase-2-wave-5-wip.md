@@ -51,7 +51,10 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | R5c-1..3 | review torrent.h 1-796 / torrent.h 797-1453 + tests / torrent.cc 1-815 (+ BF hunks in range) | haiku/low | R5c-1 4ed55aa reject 1/2/1 but BF hunks only (57k); R5c-2 cc3e5d8 reject 2/2/1 cross-cutting only (64k); R5c-3 09efb9e reject 1/4/1 (f32 seed_ratio_, D-075(e) in stop_if_seed_limit_reached/start_in_session_thread/stop_now, TR_IF_WIN32 untagged) | R5c-1..3.md |
 | R5c-1b, R5c-2b | full line-by-line completion of R5c-1 (rs 1-1586) and R5c-2 (rs 1587-2876, header 797-1453) | haiku/low | R5c-1b d48e175 sign-off 0/0/1 (full); R5c-2b 7419c51 reject 0/2/1 (full) | R5c-1b/2b.md |
 | (rs map) | torrent.rs: h 1→3, h 797→1587, cc 1→2886, cc 816→4423, cc 1651→5884, cc 2201→6896, cc 2718→7822 (at c930116) | | | |
-| R5c-4..7 | review torrent.cc 816-1650 / 1651-2200 / 2201-2718 + BF hunks in other files / tests (torrent_queue_test, torrents_test part) | haiku/low | R5c-6 1ae010d reject 0/1/1 but sampled → R5c-6b (line-by-line rs 6896-7825) running; R5c-4, R5c-5, R5c-7 running | |
+| R5c-4..7 | review torrent.cc 816-1650 / 1651-2200 / 2201-2718 + BF hunks in other files / tests (torrent_queue_test, torrents_test part) | haiku/low | R5c-6 1ae010d reject 0/1/1 but sampled → R5c-6b (line-by-line rs 6896-7825) running; R5c-6b 211bd52 reject 0/2/0 (full); R5c-4 a3a8b7b reject 3/2/1 (full); R5c-5 9f87f25 reject 0/2/4 (full); R5c-7 78c9e19 sign-off 0/0/1 (stored by COORD) | |
+| COORD | rulings D-111 | — | done | |
+| RF5c-1 | D-111 (b)-(i): c_str buffers, null check, volatile, tags/DEV rows, SAFETY in test part, placeholder, cosmetics | haiku/low | running | RF5c-1-applied.md |
+| RF5c-2 | D-111 (a) aliasing | sonnet/low | pending (after RF5c-1) | RF5c-2-applied.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
