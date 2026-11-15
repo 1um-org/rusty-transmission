@@ -93,9 +93,11 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | TT4f-3 | net_test.cc.03 (687-977) + tr_peer_info_test.rs | haiku/low | done 67c4918: 8+2 TEST_F, 0 gaps, DEV tr_peer_info_test.300-301 (174k) | |
 | COORD | reassemble src/tests/net_test.rs (line-check OK, 31 TEST_F), parts deleted | — | done 96fcd33 | |
 | T4f-7 | part peer_mgr.cc.05 (cc:1599-2014) | haiku/low | done e5704c5: 0 gaps, DEV 300; wrong trailer (247k) | |
-| T4f-6 | part peer_mgr.cc.01 (cc:1-366) | haiku/low | in flight | |
-| T4f-8 | part peer_mgr.cc.06 (cc:2015-2436) | haiku/low | in flight | |
-| T4f-9 | part peer_mgr.cc.07 (cc:2437-2856) | haiku/low | in flight | brief docs/phase2/w4-notes/T4f-common.md |
+| T4f-6 | part peer_mgr.cc.01 (cc:1-366) | haiku/low | done f930e92: 2 gaps; BF: cc.03:533 CompareAtomsByUsefulness operator_call (256k) | |
+| T4f-8 | part peer_mgr.cc.06 (cc:2015-2436) | haiku/low | done 067232c: 0 gaps, DEV 350-351 (partial_sort→sort); BF: stub members, updateInterest sig, peers type (212k) | |
+| T4f-9 | part peer_mgr.cc.07 (cc:2437-2856) | haiku/low | done 0b10092: 0 gaps, DEV 400-404; wrong trailer (237k) | |
+| COORD | reassemble src/peer_mgr.rs (line-check OK, 2 sections, 6608 rs lines), parts deleted | — | done c9350bf, D-096 | |
+| BF4f | build-fix peer_mgr + net_test + tr_peer_info_test, stubs (D-095), target 367/367 | haiku/low | in flight | docs/phase2/w4-build/BF4f.md |
 
 ## Status for the successor COORD
 COORD2 handover: 4a-4e closed; read D-073..D-094 first. Counts at 4e end: CI PASSED, cargo test 511/0/9, pass-compare 334/334/0/0 (+7 extra), unsafe 1923/SAFETY 1919/MISSING 0, stubs 5 files/311 items. Evidence logs: ci-logs/*-p2w4-4e-final*. Nothing in flight except the hung container (see blocker); tree clean. Resume at **4f**. COORD3 (2026-11-14): 4f plan D-095, batch 1 T4f-1/2/3 started.
