@@ -184,8 +184,8 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | (rs map) | remote.rs at 1d41c1c: up 1→4, 392→702, 752→1349, 986→1789, 1352→2478, 1653→3078, 2033→3788, 2365→4421, 2575→4838, 2817→5290, 3551→6713, 3650→6889, end 6899 (pub fn main) | | | |
 | R5n-1..5 | review remote.rs rs 1-1348 + BF5n wiring / 1349-2477 / 2478-3787 / 3788-5289 / 5290-6899 (every line) | haiku/low | done: 7421c05 reject 0/13/9 (stored by COORD8; harness refused file); b0be3d6 reject 0/10/6; 34c382d reject 0/10/3; d4db060 reject 1/8/6 (stof → parse panics); 7bcebbc reject 0/4/4 | R5n-1..5.md |
 | COORD8 | rulings D-149 | — | done 94f6837 | |
-| RF5n-1 | D-149 items in rs 1-3787 + (d) DEV categories/withdrawals/upstream locators; build + clippy + devcheck | sonnet/low | running | RF5n-1-applied.md |
-| RF5n-2 | D-149 items in rs 3788-end + (a) stof + (f) aliasing + full CI + smoke | sonnet/low | next | RF5n-2-applied.md |
+| RF5n-1 | D-149 items in rs 1-3787 + (d) DEV categories/withdrawals/upstream locators; build + clippy + devcheck | sonnet/low | done 4ada049: (b)-(d) applied, DEV remote.650, UB-remote-100, 006/007/100 withdrawn; fmt/build/clippy clean, line-check OK, devcheck 251/0; COORD8: no DEV id lost (300k) | RF5n-1-applied.md |
+| RF5n-2 | D-149 items in rs 3788-end + (a) stof + (f) aliasing + full CI + smoke | sonnet/low | running | RF5n-2-applied.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
