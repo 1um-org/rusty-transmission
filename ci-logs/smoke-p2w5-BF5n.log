@@ -1,0 +1,169 @@
++ B=/w/target/linux/debug
++ rm -rf /tmp/cfg
++ mkdir -p /tmp/cfg /tmp/dl
++ T=/w/upstream/tests/utils/assets/Inner_Sanctum_movie_archive.torrent
++ DP=9
++ /w/target/linux/debug/transmission-daemon -f -g /tmp/cfg -w /tmp/dl -T --no-auth
+++ seq 1 60
++ for i in $(seq 1 60)
++ sleep 0.5
++ for i in $(seq 1 60)
++ break
++ R=/w/target/linux/debug/transmission-remote
++ for args in "-l" "-si" "-st" "-a $T --start-paused" "-l" "-t 1 -i" "-t 1 -r" "-l"
++ echo '--- transmission-remote -l'
++ timeout 30 /w/target/linux/debug/transmission-remote -l
+--- transmission-remote -l
+    ID    Done       Have  ETA              Up      Down  Ratio  Status       Name
+Sum:                 None                  0.0       0.0
++ echo exit=0
++ for args in "-l" "-si" "-st" "-a $T --start-paused" "-l" "-t 1 -i" "-t 1 -r" "-l"
++ echo '--- transmission-remote -si'
++ timeout 30 /w/target/linux/debug/transmission-remote -si
+exit=0
+--- transmission-remote -si
+VERSION
+  Daemon version: 4.1.4 (0)
+  RPC version: 19
+  RPC minimum version: 14
+
+CONFIG
+  Configuration directory: /tmp/cfg
+  Download directory: /tmp/dl
+  Listen port: 51413
+  Port forwarding enabled: Yes
+  µTP enabled: Yes
+  Distributed hash table enabled: Yes
+  Local peer discovery enabled: Yes
+  Peer exchange allowed: Yes
+  Encryption: preferred
+  Maximum memory cache size: 4 MiB
+  Sequential download: No
+
+LIMITS
+  Peer limit: 200
+  Default seed ratio limit: Unlimited
+  Default idle seeding time limit: Unlimited
+  Upload speed limit: Unlimited (Disabled limit: 100 kB/s; Disabled turtle limit: 50 kB/s)
+  Download speed limit: Unlimited (Disabled limit: 100 kB/s; Disabled turtle limit: 50 kB/s)
+
+MISC
+  Autostart added torrents: Yes
+  Delete automatically added torrents: No
+exit=0
+--- transmission-remote -st
++ echo exit=0
++ for args in "-l" "-si" "-st" "-a $T --start-paused" "-l" "-t 1 -i" "-t 1 -r" "-l"
++ echo '--- transmission-remote -st'
++ timeout 30 /w/target/linux/debug/transmission-remote -st
+
+CURRENT SESSION
+  Uploaded:   None
+  Downloaded: None
+  Ratio:      None
+  Duration:   0 seconds (0 seconds)
+
+TOTAL
+  Started 1 times
+  Uploaded:   None
+  Downloaded: None
+  Ratio:      None
+  Duration:   0 seconds (0 seconds)
++ echo exit=0
+exit=0
+--- transmission-remote -a /w/upstream/tests/utils/assets/Inner_Sanctum_movie_archive.torrent --start-paused
++ for args in "-l" "-si" "-st" "-a $T --start-paused" "-l" "-t 1 -i" "-t 1 -r" "-l"
++ echo '--- transmission-remote -a /w/upstream/tests/utils/assets/Inner_Sanctum_movie_archive.torrent --start-paused'
++ timeout 30 /w/target/linux/debug/transmission-remote -a /w/upstream/tests/utils/assets/Inner_Sanctum_movie_archive.torrent --start-paused
+localhost:9091/transmission/rpc/ returned a successful response
+localhost:9091/transmission/rpc/ returned a successful response
++ echo exit=0
++ for args in "-l" "-si" "-st" "-a $T --start-paused" "-l" "-t 1 -i" "-t 1 -r" "-l"
++ echo '--- transmission-remote -l'
++ timeout 30 /w/target/linux/debug/transmission-remote -l
+exit=0
+--- transmission-remote -l
+    ID    Done       Have  ETA              Up      Down  Ratio  Status       Name
+     1   0.00%       None  Unknown         0.0       0.0   0.00  Idle         Inner_Sanctum_movie
+Sum:                 None                  0.0       0.0
++ echo exit=0
++ for args in "-l" "-si" "-st" "-a $T --start-paused" "-l" "-t 1 -i" "-t 1 -r" "-l"
++ echo '--- transmission-remote -t 1 -i'
++ timeout 30 /w/target/linux/debug/transmission-remote -t 1 -i
+exit=0
+--- transmission-remote -t 1 -i
+NAME
+  Id: 1
+  Name: Inner_Sanctum_movie
+  Hash: f735d5be075bdb8832e29c96e80e53fdace6178b
+  Magnet: magnet:?xt=urn:btih:f735d5be075bdb8832e29c96e80e53fdace6178b&dn=Inner_Sanctum_movie&tr=http%3A%2F%2Fbt1.archive.org%3A6969%2Fannounce&tr=http%3A%2F%2Fbt2.archive.org%3A6969%2Fannounce&ws=https%3A%2F%2Farchive.org%2Fdownload%2F&ws=http%3A%2F%2Fia601406.us.archive.org%2F32%2Fitems%2F
+  Labels: 
+
+TRANSFER
+  State: Idle
+  Location: /tmp/dl
+  Sequential Download: No
+  Sequential Download from piece: 0
+  Percent Done: 0.00%
+  ETA: 0 seconds (0 seconds)
+  Download Speed: 0 B/s
+  Upload Speed: 0 B/s
+  Have: None (None verified)
+  Availability: 0.00%
+  Total size: 2.29 GB (2.29 GB wanted)
+  Downloaded: None
+  Uploaded: None
+  Ratio: 0.00
+  Peers: connected to 0, uploading to 0, downloading from 0
+  Web Seeds: downloading from 0 of 2 web seeds
+
+HISTORY
+  Date added:       Sun Nov 15 16:21:43 2026
+  Date started:     Sun Nov 15 16:21:43 2026
+
+ORIGINS
+  Date created: Sat Oct 27 00:56:24 2018
+  Public torrent: Yes
+  Comment: This content hosted at the Internet Archive at https://archive.org/details/Inner_Sanctum_movie
+Files may have changed, which prevents torrents from downloading correctly or completely; please check for an updated torrent at https://archive.org/download/Inner_Sanctum_movie/Inner_Sanctum_movie_archive.torrent
+Note: retrieval usually requires a client that supports webseeding (GetRight style).
+Note: many Internet Archive torrents contain a 'pad file' directory. This directory and the files within it may be erased once retrieval completes.
+Note: the file Inner_Sanctum_movie_meta.xml contains metadata about this torrent's contents.
+  Creator: ia_make_torrent
+  Piece Count: 1090
+  Piece Size: 2 MiB
+
+LIMITS & BANDWIDTH
+  Download Limit: Unlimited
+  Upload Limit: Unlimited
+  Ratio Limit: Default
+  Idle Limit: Default
+  Honors Session Limits: Yes
+  Peer limit: 50
+  Bandwidth Priority: Normal
+
++ echo exit=0
++ for args in "-l" "-si" "-st" "-a $T --start-paused" "-l" "-t 1 -i" "-t 1 -r" "-l"
++ echo '--- transmission-remote -t 1 -r'
++ timeout 30 /w/target/linux/debug/transmission-remote -t 1 -r
+exit=0
+--- transmission-remote -t 1 -r
+localhost:9091/transmission/rpc/ acknowledged notification
+exit=0
+--- transmission-remote -l
++ echo exit=0
++ for args in "-l" "-si" "-st" "-a $T --start-paused" "-l" "-t 1 -i" "-t 1 -r" "-l"
++ echo '--- transmission-remote -l'
++ timeout 30 /w/target/linux/debug/transmission-remote -l
+    ID    Done       Have  ETA              Up      Down  Ratio  Status       Name
+Sum:                 None                  0.0       0.0
++ echo exit=0
+exit=0
++ kill 9
++ wait 9
++ tail -5 /tmp/daemon.log
+[2026-11-15T16:21:43.930+0000] inf Inner_Sanctum_movie Pausing torrent (torrent.rs:4286)
+[2026-11-15T16:21:43.947+0000] inf session.rs:6584 Transmission version 4.1.4 (0) shutting down (session.rs:6584)
+[2026-11-15T16:21:43.947+0000] inf rpc_server.rs:2180 Stopped listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2180)
+[2026-11-15T16:21:44.205+0000] inf ip_cache.rs:650 Cached IPv4 global address 201.92.135.216 (ip_cache.rs:650)
+Closing transmission session... done.

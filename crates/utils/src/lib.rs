@@ -34,3 +34,5 @@ pub mod create;
 pub mod edit;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 pub mod show;
+#[cfg_attr(rustfmt, rustfmt::skip)]
+pub mod remote;
