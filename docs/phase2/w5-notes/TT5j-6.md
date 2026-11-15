@@ -20,7 +20,7 @@ Range: upstream `tests/libtransmission/handshake-test.cc` lines 319-523 (part .0
 | TEST_F | 3 | 3 (`HandshakeTest_incomingEncrypted`, `HandshakeTest_incomingEncryptedUnknownInfoHash`, `HandshakeTest_outgoingEncrypted`) |
 | EXPECT_TRUE / EXPECT_FALSE | 7 / 1 | 7 / 1 |
 | EXPECT_EQ | 9 | 9 |
-| ASSERT_TRUE | 7 | 7 (the 3 waitFor asserts, the 3 `res.has_value()` asserts, the handshake assert of outgoing; each `res.is_some()` assert followed by `let res = res.unwrap();`) |
+| ASSERT_TRUE | 7 | 7 (4 waitFor asserts at upstream lines 342, 398, 444, 467; 3 `res.has_value()` asserts at 364, 420, 511, each followed by `let res = res.unwrap();`) |
 | EXPECT/ASSERT total | 24 | 24 |
 | `waitFor` calls | 7 | 7 (`waitFor__2`) |
 | `sendB64ToClient` calls | 6 | 6 |
@@ -50,7 +50,7 @@ Gaps (`[gap:`): one, `WantedLen` in `outgoingEncrypted` uses `std::tuple_size_v<
 - `tr_base64_decode(&[u8]) -> Vec<u8>` (crypto_utils.rs:789); `tr_sha1_to_string(&tr_sha1_digest_t) -> tr_sha1_string` (crypto_utils.rs:887).
 - `StackBuffer::new()` (tr_buffer.rs, `impl<const N, value_type> StackBuffer`), `reserve_space(&mut self, usize) -> (*mut value_type, usize)` (tr_buffer.rs:732), `commit_space(&mut self, usize)` (tr_buffer.rs:780), `size(&self) -> usize` (tr_buffer.rs:692), `BufferReader::<u8>::begin(&self) -> *const u8` (tr_buffer.rs:244, trait, impl at tr_buffer.rs:810).
 - `waitFor__2(test: &mut dyn FnMut() -> bool, msec: i32) -> bool` (test_fixtures.rs:175).
-- `TR_CLEAR_PREFERRED` (transmission.rs:142), `TR_ENCRYPTION_PREFERRED` (transmission.rs:143 region, `tr_encryption_mode`).
+- `TR_CLEAR_PREFERRED` (transmission.rs:142), `TR_ENCRYPTION_PREFERRED` (transmission.rs, `tr_encryption_mode` const beside TR_CLEAR_PREFERRED).
 - `libc::recv` (libc crate, `use libc;` in part .01), `c_void` (`use std::ffi::{c_char, c_void};` in part .01), `tr_net_close_socket(sock)` (net.rs:2121).
 - `sv!` (shim/strings.rs:9) for every `"…"sv` literal; the multi-line base64 literals are one literal each, joined from the upstream pieces by script (R4.15 item 9).
 
