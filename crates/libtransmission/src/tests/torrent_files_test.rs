@@ -255,7 +255,8 @@ TEST_F!(TorrentFilesTest, hasAnyLocalData, |this| {
     EXPECT_TRUE!(files.has_any_local_data(search_path.as_ptr(), 1));
 //|     EXPECT_FALSE(files.has_any_local_data(std::data(search_path) + 1, 1U));
     // SAFETY: search_path holds two entries, so +1 is the second element, as upstream.
-    EXPECT_FALSE!(files.has_any_local_data(unsafe { search_path.as_ptr().add(1) }, 1));
+    let uv = unsafe { search_path.as_ptr().add(1) };
+    EXPECT_FALSE!(files.has_any_local_data(uv, 1));
 //|     EXPECT_FALSE(files.has_any_local_data(std::data(search_path), 0U));
     EXPECT_FALSE!(files.has_any_local_data(search_path.as_ptr(), 0));
 //| }

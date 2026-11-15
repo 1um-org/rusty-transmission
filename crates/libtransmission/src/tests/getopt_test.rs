@@ -85,10 +85,12 @@ impl GetoptTest {
 //|             EXPECT_EQ(expected_c[n], c);
             // [upstream-bug: UB-getopt_test-001]
             // SAFETY: as upstream, the read is in bounds while the EXPECT_LT above holds; it is past expected_n only after that expectation has already failed (UB-getopt_test-001).
-            EXPECT_EQ!(unsafe { *expected_c.add(n as usize) }, c);
+            let uv = unsafe { *expected_c.add(n as usize) };
+            EXPECT_EQ!(uv, c);
 //|             EXPECT_STREQ(expected_args[n], argstr);
             // SAFETY: as upstream, the read is in bounds while the EXPECT_LT above holds; it is past expected_n only after that expectation has already failed (UB-getopt_test-001).
-            EXPECT_STREQ!(unsafe { *expected_args.add(n as usize) }, argstr);
+            let uv = unsafe { *expected_args.add(n as usize) };
+            EXPECT_STREQ!(uv, argstr);
 //|             ++n;
             n += 1;
 //|         }

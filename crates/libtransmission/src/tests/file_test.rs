@@ -1686,7 +1686,8 @@ TEST_F!(FileTest, pathNativeSeparators, |_this| {
         let mut buf = tr_pathbuf::new__2((input,));
 //|         EXPECT_EQ(expected, tr_sys_path_native_separators(std::data(buf)));
         // SAFETY: buf is a NUL-terminated path buffer, and tr_sys_path_native_separators returns its argument.
-        EXPECT_EQ!(expected, unsafe { shim::cstr_to_sv(tr_sys_path_native_separators(buf.data() as *mut c_char) as *const c_char) });
+        let uv = unsafe { shim::cstr_to_sv(tr_sys_path_native_separators(buf.data() as *mut c_char) as *const c_char) };
+        EXPECT_EQ!(expected, uv);
 //|     }
     }
 //| }

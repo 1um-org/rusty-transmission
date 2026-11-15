@@ -182,7 +182,8 @@ TEST!(Crypto, sha1, {
 //|             std::size(hash1)));
     // [gap: libc memcmp on digest bytes]
     // SAFETY: both pointers are valid for the 20 bytes compared, the digest and the 20-byte literal
-    EXPECT_EQ!(0, unsafe { libc::memcmp(hash1.as_ptr() as *const std::ffi::c_void, b"\xa9\x4a\x8f\xe5\xcc\xb1\x9b\xa6\x1c\x4c\x08\x73\xd3\x91\xe9\x87\x98\x2f\xbb\xd3".as_ptr() as *const std::ffi::c_void, hash1.len()) });
+    let uv = unsafe { libc::memcmp(hash1.as_ptr() as *const std::ffi::c_void, b"\xa9\x4a\x8f\xe5\xcc\xb1\x9b\xa6\x1c\x4c\x08\x73\xd3\x91\xe9\x87\x98\x2f\xbb\xd3".as_ptr() as *const std::ffi::c_void, hash1.len()) };
+    EXPECT_EQ!(0, uv);
 //|
 //|     auto hash2 = tr_sha1::digest("test"sv);
     let mut hash2 = tr_sha1::digest((sv!("test"),));
@@ -203,7 +204,8 @@ TEST!(Crypto, sha1, {
 //|             std::size(hash1)));
     // [gap: libc memcmp on digest bytes]
     // SAFETY: both pointers are valid for the 20 bytes compared, the digest and the 20-byte literal
-    EXPECT_EQ!(0, unsafe { libc::memcmp(hash1.as_ptr() as *const std::ffi::c_void, b"\x1f\x74\x64\x8e\x50\xa6\xa6\x70\x8e\xc5\x4a\xb3\x27\xa1\x63\xd5\x53\x6b\x7c\xed".as_ptr() as *const std::ffi::c_void, hash1.len()) });
+    let uv = unsafe { libc::memcmp(hash1.as_ptr() as *const std::ffi::c_void, b"\x1f\x74\x64\x8e\x50\xa6\xa6\x70\x8e\xc5\x4a\xb3\x27\xa1\x63\xd5\x53\x6b\x7c\xed".as_ptr() as *const std::ffi::c_void, hash1.len()) };
+    EXPECT_EQ!(0, uv);
 //|
 //|     auto const hash3 = tr_sha1::digest("test"sv);
     let hash3 = tr_sha1::digest((sv!("test"),));

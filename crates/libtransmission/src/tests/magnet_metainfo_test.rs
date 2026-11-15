@@ -174,7 +174,8 @@ tr_rand_buffer(buf.as_mut_ptr() as *mut c_void, len);
 let mut mm = tr_magnet_metainfo::new();
 //|         EXPECT_FALSE(mm.parseMagnet({ std::data(buf), len }));
 // SAFETY: len <= 1024 and buf holds 1024 bytes, so the slice stays inside buf
-EXPECT_FALSE!(mm.parseMagnet(unsafe { shim::slice_from_raw_parts(buf.as_ptr(), len) }, None));
+let uv = unsafe { shim::slice_from_raw_parts(buf.as_ptr(), len) };
+EXPECT_FALSE!(mm.parseMagnet(uv, None));
 //|     }
 i = i.wrapping_add(1);
 }

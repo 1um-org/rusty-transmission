@@ -70,10 +70,12 @@ TEST_F!(AnnounceListTest, canAdd, |this| {
     EXPECT_EQ!(Tier, tracker.tier);
 //|     EXPECT_EQ("example.org", tracker.announce_parsed.host);
     // SAFETY: the parsed host points into the announce URL owned by the tracker, which is alive for this assertion.
-    EXPECT_EQ!(sv!("example.org"), unsafe { &*tracker.announce_parsed.host });
+    let uv = unsafe { &*tracker.announce_parsed.host };
+    EXPECT_EQ!(sv!("example.org"), uv);
 //|     EXPECT_EQ("example.org"sv, tracker.announce_parsed.authority);
     // SAFETY: the parsed authority points into the announce URL owned by the tracker, which is alive for this assertion.
-    EXPECT_EQ!(sv!("example.org"), unsafe { &*tracker.announce_parsed.authority });
+    let uv = unsafe { &*tracker.announce_parsed.authority };
+    EXPECT_EQ!(sv!("example.org"), uv);
 //|     EXPECT_EQ(443, tracker.announce_parsed.port);
     EXPECT_EQ!(443, tracker.announce_parsed.port);
 //| }
@@ -120,13 +122,16 @@ TEST_F!(AnnounceListTest, groupsSiblingsIntoSameTier, |this| {
     EXPECT_EQ!(Announce3, announce_list.at(2).announce.sv());
 //|     EXPECT_EQ("example.org"sv, announce_list.at(0).announce_parsed.host);
     // SAFETY: the parsed host points into the announce URL owned by the tracker, which is alive for this assertion.
-    EXPECT_EQ!(sv!("example.org"), unsafe { &*announce_list.at(0).announce_parsed.host });
+    let uv = unsafe { &*announce_list.at(0).announce_parsed.host };
+    EXPECT_EQ!(sv!("example.org"), uv);
 //|     EXPECT_EQ("example.org"sv, announce_list.at(1).announce_parsed.host);
     // SAFETY: the parsed host points into the announce URL owned by the tracker, which is alive for this assertion.
-    EXPECT_EQ!(sv!("example.org"), unsafe { &*announce_list.at(1).announce_parsed.host });
+    let uv = unsafe { &*announce_list.at(1).announce_parsed.host };
+    EXPECT_EQ!(sv!("example.org"), uv);
 //|     EXPECT_EQ("example.org"sv, announce_list.at(2).announce_parsed.host);
     // SAFETY: the parsed host points into the announce URL owned by the tracker, which is alive for this assertion.
-    EXPECT_EQ!(sv!("example.org"), unsafe { &*announce_list.at(2).announce_parsed.host });
+    let uv = unsafe { &*announce_list.at(2).announce_parsed.host };
+    EXPECT_EQ!(sv!("example.org"), uv);
 //|     EXPECT_EQ(443, announce_list.at(0).announce_parsed.port);
     EXPECT_EQ!(443, announce_list.at(0).announce_parsed.port);
 //|     EXPECT_EQ(80, announce_list.at(1).announce_parsed.port);
@@ -135,13 +140,16 @@ TEST_F!(AnnounceListTest, groupsSiblingsIntoSameTier, |this| {
     EXPECT_EQ!(999, announce_list.at(2).announce_parsed.port);
 //|     EXPECT_EQ("example.org"sv, announce_list.at(0).announce_parsed.authority);
     // SAFETY: the parsed authority points into the announce URL owned by the tracker, which is alive for this assertion.
-    EXPECT_EQ!(sv!("example.org"), unsafe { &*announce_list.at(0).announce_parsed.authority });
+    let uv = unsafe { &*announce_list.at(0).announce_parsed.authority };
+    EXPECT_EQ!(sv!("example.org"), uv);
 //|     EXPECT_EQ("example.org"sv, announce_list.at(1).announce_parsed.authority);
     // SAFETY: the parsed authority points into the announce URL owned by the tracker, which is alive for this assertion.
-    EXPECT_EQ!(sv!("example.org"), unsafe { &*announce_list.at(1).announce_parsed.authority });
+    let uv = unsafe { &*announce_list.at(1).announce_parsed.authority };
+    EXPECT_EQ!(sv!("example.org"), uv);
 //|     EXPECT_EQ("example.org:999"sv, announce_list.at(2).announce_parsed.authority);
     // SAFETY: the parsed authority points into the announce URL owned by the tracker, which is alive for this assertion.
-    EXPECT_EQ!(sv!("example.org:999"), unsafe { &*announce_list.at(2).announce_parsed.authority });
+    let uv = unsafe { &*announce_list.at(2).announce_parsed.authority };
+    EXPECT_EQ!(sv!("example.org:999"), uv);
 //| }
 });
 //|
@@ -266,13 +274,16 @@ TEST_F!(AnnounceListTest, canSet, |this| {
     EXPECT_EQ!(Tiers[2], announce_list.at(2).tier);
 //|     EXPECT_EQ(Urls[0], announce_list.at(0).announce.sv());
     // SAFETY: Urls entries are NUL-terminated string literals
-    EXPECT_EQ!(unsafe { cstr_to_sv(Urls[0]) }, announce_list.at(0).announce.sv());
+    let uv = unsafe { cstr_to_sv(Urls[0]) };
+    EXPECT_EQ!(uv, announce_list.at(0).announce.sv());
 //|     EXPECT_EQ(Urls[1], announce_list.at(1).announce.sv());
     // SAFETY: Urls entries are NUL-terminated string literals
-    EXPECT_EQ!(unsafe { cstr_to_sv(Urls[1]) }, announce_list.at(1).announce.sv());
+    let uv = unsafe { cstr_to_sv(Urls[1]) };
+    EXPECT_EQ!(uv, announce_list.at(1).announce.sv());
 //|     EXPECT_EQ(Urls[2], announce_list.at(2).announce.sv());
     // SAFETY: Urls entries are NUL-terminated string literals
-    EXPECT_EQ!(unsafe { cstr_to_sv(Urls[2]) }, announce_list.at(2).announce.sv());
+    let uv = unsafe { cstr_to_sv(Urls[2]) };
+    EXPECT_EQ!(uv, announce_list.at(2).announce.sv());
 //| }
 });
 //|
@@ -314,22 +325,28 @@ TEST_F!(AnnounceListTest, canSetUnsortedWithBackupsInTiers, |this| {
     EXPECT_EQ!(2, announce_list.at(5).tier);
 //|     EXPECT_EQ(Urls[0], announce_list.at(0).announce.sv());
     // SAFETY: Urls entries are NUL-terminated string literals
-    EXPECT_EQ!(unsafe { cstr_to_sv(Urls[0]) }, announce_list.at(0).announce.sv());
+    let uv = unsafe { cstr_to_sv(Urls[0]) };
+    EXPECT_EQ!(uv, announce_list.at(0).announce.sv());
 //|     EXPECT_EQ(Urls[3], announce_list.at(1).announce.sv());
     // SAFETY: Urls entries are NUL-terminated string literals
-    EXPECT_EQ!(unsafe { cstr_to_sv(Urls[3]) }, announce_list.at(1).announce.sv());
+    let uv = unsafe { cstr_to_sv(Urls[3]) };
+    EXPECT_EQ!(uv, announce_list.at(1).announce.sv());
 //|     EXPECT_EQ(Urls[1], announce_list.at(2).announce.sv());
     // SAFETY: Urls entries are NUL-terminated string literals
-    EXPECT_EQ!(unsafe { cstr_to_sv(Urls[1]) }, announce_list.at(2).announce.sv());
+    let uv = unsafe { cstr_to_sv(Urls[1]) };
+    EXPECT_EQ!(uv, announce_list.at(2).announce.sv());
 //|     EXPECT_EQ(Urls[4], announce_list.at(3).announce.sv());
     // SAFETY: Urls entries are NUL-terminated string literals
-    EXPECT_EQ!(unsafe { cstr_to_sv(Urls[4]) }, announce_list.at(3).announce.sv());
+    let uv = unsafe { cstr_to_sv(Urls[4]) };
+    EXPECT_EQ!(uv, announce_list.at(3).announce.sv());
 //|     EXPECT_EQ(Urls[2], announce_list.at(4).announce.sv());
     // SAFETY: Urls entries are NUL-terminated string literals
-    EXPECT_EQ!(unsafe { cstr_to_sv(Urls[2]) }, announce_list.at(4).announce.sv());
+    let uv = unsafe { cstr_to_sv(Urls[2]) };
+    EXPECT_EQ!(uv, announce_list.at(4).announce.sv());
 //|     EXPECT_EQ(Urls[5], announce_list.at(5).announce.sv());
     // SAFETY: Urls entries are NUL-terminated string literals
-    EXPECT_EQ!(unsafe { cstr_to_sv(Urls[5]) }, announce_list.at(5).announce.sv());
+    let uv = unsafe { cstr_to_sv(Urls[5]) };
+    EXPECT_EQ!(uv, announce_list.at(5).announce.sv());
 //|
 //|     // confirm that each has a unique id
 //|     auto ids = std::set<tr_tracker_id_t>{};
@@ -374,10 +391,12 @@ TEST_F!(AnnounceListTest, canSetExceptDuplicate, |this| {
     EXPECT_EQ!(Tiers[1], announce_list.at(0).tier);
 //|     EXPECT_EQ(Urls[0], announce_list.at(1).announce.sv());
     // SAFETY: Urls entries are NUL-terminated string literals
-    EXPECT_EQ!(unsafe { cstr_to_sv(Urls[0]) }, announce_list.at(1).announce.sv());
+    let uv = unsafe { cstr_to_sv(Urls[0]) };
+    EXPECT_EQ!(uv, announce_list.at(1).announce.sv());
 //|     EXPECT_EQ(Urls[1], announce_list.at(0).announce.sv());
     // SAFETY: Urls entries are NUL-terminated string literals
-    EXPECT_EQ!(unsafe { cstr_to_sv(Urls[1]) }, announce_list.at(0).announce.sv());
+    let uv = unsafe { cstr_to_sv(Urls[1]) };
+    EXPECT_EQ!(uv, announce_list.at(0).announce.sv());
 //| }
 });
 //|
@@ -409,10 +428,12 @@ TEST_F!(AnnounceListTest, canSetExceptInvalid, |this| {
     EXPECT_EQ!(Tiers[2], announce_list.at(1).tier);
 //|     EXPECT_EQ(Urls[0], announce_list.at(0).announce.sv());
     // SAFETY: Urls entries are NUL-terminated string literals
-    EXPECT_EQ!(unsafe { cstr_to_sv(Urls[0]) }, announce_list.at(0).announce.sv());
+    let uv = unsafe { cstr_to_sv(Urls[0]) };
+    EXPECT_EQ!(uv, announce_list.at(0).announce.sv());
 //|     EXPECT_EQ(Urls[2], announce_list.at(1).announce.sv());
     // SAFETY: Urls entries are NUL-terminated string literals
-    EXPECT_EQ!(unsafe { cstr_to_sv(Urls[2]) }, announce_list.at(1).announce.sv());
+    let uv = unsafe { cstr_to_sv(Urls[2]) };
+    EXPECT_EQ!(uv, announce_list.at(1).announce.sv());
 //| }
 });
 //|
@@ -694,13 +715,16 @@ TEST_F!(AnnounceListTest, save, |this| {
     let mut announce_list = tr_announce_list::new();
 //|     EXPECT_TRUE(announce_list.add(Urls[0], Tiers[0]));
     // SAFETY: Urls entries are NUL-terminated string literals
-    EXPECT_TRUE!(announce_list.add__2(unsafe { cstr_to_sv(Urls[0]) }, Tiers[0]));
+    let uv = unsafe { cstr_to_sv(Urls[0]) };
+    EXPECT_TRUE!(announce_list.add__2(uv, Tiers[0]));
 //|     EXPECT_TRUE(announce_list.add(Urls[1], Tiers[1]));
     // SAFETY: Urls entries are NUL-terminated string literals
-    EXPECT_TRUE!(announce_list.add__2(unsafe { cstr_to_sv(Urls[1]) }, Tiers[1]));
+    let uv = unsafe { cstr_to_sv(Urls[1]) };
+    EXPECT_TRUE!(announce_list.add__2(uv, Tiers[1]));
 //|     EXPECT_TRUE(announce_list.add(Urls[2], Tiers[2]));
     // SAFETY: Urls entries are NUL-terminated string literals
-    EXPECT_TRUE!(announce_list.add__2(unsafe { cstr_to_sv(Urls[2]) }, Tiers[2]));
+    let uv = unsafe { cstr_to_sv(Urls[2]) };
+    EXPECT_TRUE!(announce_list.add__2(uv, Tiers[2]));
 //|
 //|     // try saving to a nonexistent torrent file
 //|     EXPECT_FALSE(announce_list.save("/this/path/does/not/exist", &error));
@@ -723,7 +747,8 @@ TEST_F!(AnnounceListTest, save, |this| {
     let mut original_tm = tr_torrent_metainfo::new();
 //|     EXPECT_TRUE(original_tm.parse_benc({ std::data(original_content), std::size(original_content) }));
     // SAFETY: ptr and len describe original_content, which is alive and not resized here
-    EXPECT_TRUE!(original_tm.parse_benc(unsafe { slice_from_raw_parts(original_content.as_ptr(), original_content.len()) }, None));
+    let uv = unsafe { slice_from_raw_parts(original_content.as_ptr(), original_content.len()) };
+    EXPECT_TRUE!(original_tm.parse_benc(uv, None));
 //|
 //|     // load the scratch that we saved to
 //|     auto modified_tm = tr_torrent_metainfo{};

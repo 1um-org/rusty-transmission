@@ -74,7 +74,8 @@ TEST_F!(StrbufTest, cStr, |this| {
     EXPECT_STREQ!(Value, buf.c_str());
 //|     EXPECT_EQ(strlen(Value), std::size(buf));
     // SAFETY: Value is a NUL-terminated string literal.
-    EXPECT_EQ!(unsafe { libc::strlen(Value) }, buf.size());
+    let uv = unsafe { libc::strlen(Value) };
+    EXPECT_EQ!(uv, buf.size());
 //|
 //|     buf = tr_pathbuf{ "H", Value + 1 };
     // [deviation: strbuf_test.002]
@@ -84,7 +85,8 @@ TEST_F!(StrbufTest, cStr, |this| {
     EXPECT_STREQ!(Value, buf.c_str());
 //|     EXPECT_EQ(strlen(Value), std::size(buf));
     // SAFETY: Value is a NUL-terminated string literal.
-    EXPECT_EQ!(unsafe { libc::strlen(Value) }, buf.size());
+    let uv = unsafe { libc::strlen(Value) };
+    EXPECT_EQ!(uv, buf.size());
 //| }
 });
 //|
@@ -262,7 +264,8 @@ TEST_F!(StrbufTest, move, |this| {
 //|     EXPECT_EQ(Value, path.c_str());
     // [deviation: strbuf_test.003]
     // SAFETY: path.c_str() is NUL-terminated and path outlives this use.
-    EXPECT_EQ!(Value, unsafe { crate::shim::cstr_to_sv(path.c_str()) });
+    let uv = unsafe { crate::shim::cstr_to_sv(path.c_str()) };
+    EXPECT_EQ!(Value, uv);
 //| }
 });
 //|

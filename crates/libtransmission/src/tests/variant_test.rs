@@ -285,7 +285,8 @@ ASSERT_TRUE!(value.is_some());
 EXPECT_EQ!(ExpectVal, value.unwrap());
 //|     EXPECT_EQ(std::data(Benc) + std::size(Benc), std::data(benc));
 // SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
-EXPECT_EQ!(unsafe { Benc.as_ptr().add(Benc.len()) }, benc.as_ptr());
+let uv = unsafe { Benc.as_ptr().add(Benc.len()) };
+EXPECT_EQ!(uv, benc.as_ptr());
 //| }
 });
 //|
@@ -352,7 +353,8 @@ ASSERT_TRUE!(value.is_some());
 EXPECT_EQ!(Expected, value.unwrap());
 //|     EXPECT_EQ(std::data(Benc) + std::size(Benc), std::data(benc));
 // SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
-EXPECT_EQ!(unsafe { Benc.as_ptr().add(Benc.len()) }, benc.as_ptr());
+let uv = unsafe { Benc.as_ptr().add(Benc.len()) };
+EXPECT_EQ!(uv, benc.as_ptr());
 //| }
 });
 //|
@@ -389,7 +391,8 @@ ASSERT_TRUE!(value.is_some());
 EXPECT_EQ!(Expected, value.unwrap());
 //|     EXPECT_EQ(std::data(Benc) + std::size(Benc), std::data(benc));
 // SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
-EXPECT_EQ!(unsafe { Benc.as_ptr().add(Benc.len()) }, benc.as_ptr());
+let uv = unsafe { Benc.as_ptr().add(Benc.len()) };
+EXPECT_EQ!(uv, benc.as_ptr());
 //| }
 });
 //|
@@ -438,7 +441,8 @@ ASSERT_TRUE!(value.is_some());
 EXPECT_EQ!(sv!("boat"), value.unwrap());
 //|     EXPECT_EQ(std::data(benc) + std::size(benc), std::data(inout));
 // SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
-EXPECT_EQ!(unsafe { benc.as_ptr().add(benc.len()) }, inout.as_ptr());
+let uv = unsafe { benc.as_ptr().add(benc.len()) };
+EXPECT_EQ!(uv, inout.as_ptr());
 //|
 //|     // string goes past end of buffer
 //|     inout = benc = "4:boa"sv;
@@ -463,7 +467,8 @@ ASSERT_TRUE!(value.is_some());
 EXPECT_EQ!(sv!(""), value.unwrap());
 //|     EXPECT_EQ(std::data(benc) + std::size(benc), std::data(inout));
 // SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
-EXPECT_EQ!(unsafe { benc.as_ptr().add(benc.len()) }, inout.as_ptr());
+let uv = unsafe { benc.as_ptr().add(benc.len()) };
+EXPECT_EQ!(uv, inout.as_ptr());
 //|
 //|     // short string
 //|     inout = benc = "3:boat";
@@ -477,7 +482,8 @@ ASSERT_TRUE!(value.is_some());
 EXPECT_EQ!(sv!("boa"), value.unwrap());
 //|     EXPECT_EQ(std::data(benc) + benc.find('t'), std::data(inout));
 // SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
-EXPECT_EQ!(unsafe { benc.as_ptr().add(sv_find(benc, &b't')) }, inout.as_ptr());
+let uv = unsafe { benc.as_ptr().add(sv_find(benc, &b't')) };
+EXPECT_EQ!(uv, inout.as_ptr());
 //| }
 });
 //|
@@ -501,7 +507,8 @@ ASSERT_TRUE!(i.is_some());
 EXPECT_EQ!(64, i.unwrap());
 //|     EXPECT_EQ(std::data(benc) + std::size(benc), serde.end());
 // SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
-EXPECT_EQ!((unsafe { benc.as_ptr().add(benc.len()) }) as *const c_char, serde.end());
+let uv = unsafe { benc.as_ptr().add(benc.len()) };
+EXPECT_EQ!(uv as *const c_char, serde.end());
 //|     var.clear();
 var.clear();
 //|
@@ -515,7 +522,8 @@ let mut l = var.get_if::<tr_variant__Vector>();
 ASSERT_TRUE!(l.is_some());
 //|     EXPECT_EQ(std::data(benc) + std::size(benc), serde.end());
 // SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
-EXPECT_EQ!((unsafe { benc.as_ptr().add(benc.len()) }) as *const c_char, serde.end());
+let uv = unsafe { benc.as_ptr().add(benc.len()) };
+EXPECT_EQ!(uv as *const c_char, serde.end());
 //|     ASSERT_EQ(3, std::size(*l));
 ASSERT_EQ!(3, l.as_ref().unwrap().len());
 //|     i = (*l)[0].value_if<int64_t>();
@@ -549,7 +557,8 @@ var = serde.parse(benc).unwrap_or(tr_variant::new());
 EXPECT_FALSE!(var.has_value());
 //|     EXPECT_EQ(std::data(benc) + std::size(benc), serde.end());
 // SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
-EXPECT_EQ!((unsafe { benc.as_ptr().add(benc.len()) }) as *const c_char, serde.end());
+let uv = unsafe { benc.as_ptr().add(benc.len()) };
+EXPECT_EQ!(uv as *const c_char, serde.end());
 //|     var.clear();
 var.clear();
 //|
@@ -561,7 +570,8 @@ var = serde.parse(benc).unwrap_or(tr_variant::new());
 EXPECT_TRUE!(var.holds_alternative::<tr_variant__Vector>());
 //|     EXPECT_EQ(std::data(benc) + std::size(benc), serde.end());
 // SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
-EXPECT_EQ!((unsafe { benc.as_ptr().add(benc.len()) }) as *const c_char, serde.end());
+let uv = unsafe { benc.as_ptr().add(benc.len()) };
+EXPECT_EQ!(uv as *const c_char, serde.end());
 //|     EXPECT_EQ(benc, serde.to_string(var));
 EXPECT_EQ!(benc, serde.to_string(&var));
 //|     var.clear();
@@ -575,7 +585,8 @@ var = serde.parse(benc).unwrap_or(tr_variant::new());
 EXPECT_FALSE!(var.has_value());
 //|     EXPECT_EQ(std::data(benc) + 1U, serde.end());
 // SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
-EXPECT_EQ!((unsafe { benc.as_ptr().add(1) }) as *const c_char, serde.end());
+let uv = unsafe { benc.as_ptr().add(1) };
+EXPECT_EQ!(uv as *const c_char, serde.end());
 //| }
 });
 //|
@@ -622,7 +633,8 @@ EXPECT_EQ!(*is_good, var.is_some());
 if var.is_some() {
 //|             EXPECT_EQ(benc.data() + benc.size(), serde.end());
 // SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
-EXPECT_EQ!((unsafe { benc.as_ptr().add(benc.len()) }) as *const c_char, serde.end());
+let uv = unsafe { benc.as_ptr().add(benc.len()) };
+EXPECT_EQ!(uv as *const c_char, serde.end());
 //|             EXPECT_EQ(benc, serde.to_string(*var));
 EXPECT_EQ!(*benc, serde.to_string(var.as_ref().unwrap()));
 //|         }
@@ -648,7 +660,8 @@ let mut var = serde.inplace().parse(In);
 EXPECT_TRUE!(var.is_some());
 //|     EXPECT_EQ(std::data(In) + std::size(In), serde.end());
 // SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
-EXPECT_EQ!((unsafe { In.as_ptr().add(In.len()) }) as *const c_char, serde.end());
+let uv = unsafe { In.as_ptr().add(In.len()) };
+EXPECT_EQ!(uv as *const c_char, serde.end());
 //|     EXPECT_EQ(ExpectedOut, serde.to_string(*var));
 EXPECT_EQ!(ExpectedOut, serde.to_string(var.as_ref().unwrap()));
 //| }
@@ -670,7 +683,8 @@ let mut var = serde.inplace().parse(In);
 EXPECT_TRUE!(var.is_some());
 //|     EXPECT_EQ(std::data(In) + std::size(ExpectedOut), serde.end());
 // SAFETY: one-past-the-end (or in-bounds) offset of a live slice.
-EXPECT_EQ!((unsafe { In.as_ptr().add(ExpectedOut.len()) }) as *const c_char, serde.end());
+let uv = unsafe { In.as_ptr().add(ExpectedOut.len()) };
+EXPECT_EQ!(uv as *const c_char, serde.end());
 //|     EXPECT_EQ(ExpectedOut, serde.to_string(*var));
 EXPECT_EQ!(ExpectedOut, serde.to_string(var.as_ref().unwrap()));
 //| }
@@ -1505,10 +1519,12 @@ let mut json_var = json_serde.parse(r#in).unwrap_or(tr_variant::new());
 EXPECT_TRUE!(json_var.holds_alternative::<tr_variant__Map>(); json_serde.error_);
 //|         EXPECT_EQ(*json_serde.end(), c);
 // SAFETY: end() points into (or one past) the NUL-terminated input literal.
-EXPECT_EQ!((unsafe { *json_serde.end() }) as u8, c);
+let uv = unsafe { *json_serde.end() };
+EXPECT_EQ!(uv as u8, c);
 //|         EXPECT_EQ(json_serde.end() - std::data(in), pos);
 // SAFETY: end() and the input pointer belong to the same allocation.
-EXPECT_EQ!(unsafe { json_serde.end().offset_from(r#in.as_ptr() as *const c_char) }, pos as isize);
+let uv = unsafe { json_serde.end().offset_from(r#in.as_ptr() as *const c_char) };
+EXPECT_EQ!(uv, pos as isize);
 //|     }
 }
 //|
@@ -1525,10 +1541,12 @@ let mut benc_var = benc_serde.parse(r#in).unwrap_or(tr_variant::new());
 EXPECT_TRUE!(benc_var.holds_alternative::<tr_variant__Map>(); benc_serde.error_);
 //|         EXPECT_EQ(*benc_serde.end(), c);
 // SAFETY: end() points into (or one past) the NUL-terminated input literal.
-EXPECT_EQ!((unsafe { *benc_serde.end() }) as u8, c);
+let uv = unsafe { *benc_serde.end() };
+EXPECT_EQ!(uv as u8, c);
 //|         EXPECT_EQ(benc_serde.end() - std::data(in), pos);
 // SAFETY: end() and the input pointer belong to the same allocation.
-EXPECT_EQ!(unsafe { benc_serde.end().offset_from(r#in.as_ptr() as *const c_char) }, pos as isize);
+let uv = unsafe { benc_serde.end().offset_from(r#in.as_ptr() as *const c_char) };
+EXPECT_EQ!(uv, pos as isize);
 //|     }
 }
 //| }

@@ -795,7 +795,8 @@ impl SessionTest {
         let mut error = tr_error::new();
 //|         EXPECT_TRUE(tr_ctorSetMetainfo(ctor, std::data(benc), std::size(benc), &error));
         // SAFETY: `ctor` was just returned by tr_ctorNew() and is not freed until tr_ctorFree() below.
-        EXPECT_TRUE!(tr_ctorSetMetainfo(unsafe { &mut *ctor }, benc.as_ptr() as *const c_char, benc.len(), Some(&mut error)));
+        let uv = unsafe { &mut *ctor };
+        EXPECT_TRUE!(tr_ctorSetMetainfo(uv, benc.as_ptr() as *const c_char, benc.len(), Some(&mut error)));
 //|         EXPECT_FALSE(error) << error;
         EXPECT_FALSE!(error.operator_bool(); error);
 //|         tr_ctorSetPaused(ctor, TR_FORCE, true);
@@ -920,7 +921,8 @@ impl SessionTest {
         let path = tr_pathbuf::new__2((LIBTRANSMISSION_TEST_ASSETS_DIR.as_bytes(), &b'/', filename));
 //|         EXPECT_TRUE(ctor->set_metainfo_from_file(path));
         // SAFETY: `ctor` was just returned by tr_ctorNew() and is not freed until tr_ctorFree() below.
-        EXPECT_TRUE!(unsafe { (*ctor).set_metainfo_from_file(path.operator_string_view(), None) });
+        let uv = unsafe { (*ctor).set_metainfo_from_file(path.operator_string_view(), None) };
+        EXPECT_TRUE!(uv);
 //|
 //|         auto* const tor = createTorrentAndWaitForVerifyDone(ctor);
         // SAFETY: `ctor` is live until tr_ctorFree() below.
@@ -941,10 +943,12 @@ impl SessionTest {
         let this_ptr = self as *mut Self;
 //|         EXPECT_NE(nullptr, tor->session);
         // SAFETY: `tor` is a live torrent supplied by the caller.
-        EXPECT_NE!(std::ptr::null_mut::<tr_session>(), unsafe { (*tor).session });
+        let uv = unsafe { (*tor).session };
+        EXPECT_NE!(std::ptr::null_mut::<tr_session>(), uv);
 //|         EXPECT_FALSE(tor->session->am_in_session_thread());
         // SAFETY: `tor` is a live torrent whose session is live.
-        EXPECT_FALSE!(unsafe { (*(*tor).session).am_in_session_thread() });
+        let uv = unsafe { (*(*tor).session).am_in_session_thread() };
+        EXPECT_FALSE!(uv);
 //|
 //|         auto verified_lock = std::unique_lock(verified_mutex_);
         let mut verified_lock = self.verified_mutex_.lock();

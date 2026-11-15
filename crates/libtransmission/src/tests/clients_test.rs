@@ -158,7 +158,8 @@ let mut buf = [0u8; 128];
 tr_clientForId(buf.as_mut_ptr() as *mut c_char, buf.len(), peer_id);
 //|         EXPECT_EQ(test.expected_client, std::string_view{ buf.data() });
 // SAFETY: tr_clientForId writes a NUL-terminated string into buf, as upstream
-EXPECT_EQ!(test.expected_client, unsafe { shim::cstr_to_sv(buf.as_ptr() as *const c_char) });
+let uv = unsafe { shim::cstr_to_sv(buf.as_ptr() as *const c_char) };
+EXPECT_EQ!(test.expected_client, uv);
 //|     }
 }
 //| }

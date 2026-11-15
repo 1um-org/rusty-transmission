@@ -379,10 +379,12 @@ TEST_F!(TorrentsTest, simpleTests, |this| {
     EXPECT_EQ!(tor, torrents.get(id));
 //|     EXPECT_EQ(tor, torrents.get(tor->info_hash()));
     // SAFETY: the torrent pointers come from this test's fixtures and stay live until the test ends (as upstream).
-    EXPECT_EQ!(tor, torrents.get__2(unsafe { (*tor).info_hash() }));
+    let uv = unsafe { (*tor).info_hash() };
+    EXPECT_EQ!(tor, torrents.get__2(uv));
 //|     EXPECT_EQ(tor, torrents.get(tor->magnet()));
     // SAFETY: the torrent pointers come from this test's fixtures and stay live until the test ends (as upstream).
-    EXPECT_EQ!(tor, torrents.get__4(&unsafe { (*tor).magnet() }));
+    let uv = unsafe { (*tor).magnet() };
+    EXPECT_EQ!(tor, torrents.get__4(&uv));
 //|
 //|     tm = tr_torrent_metainfo{};
     tm = tr_torrent_metainfo::new();
@@ -438,7 +440,8 @@ TEST_F!(TorrentsTest, rangedLoop, |this| {
         unsafe { (*tor).init_id(id) };
 //|         EXPECT_EQ(tor, torrents.get(tor->id()));
         // SAFETY: the torrent pointers come from this test's fixtures and stay live until the test ends (as upstream).
-        EXPECT_EQ!(tor, torrents.get(unsafe { (*tor).id() }));
+        let uv = unsafe { (*tor).id() };
+        EXPECT_EQ!(tor, torrents.get(uv));
 //|         torrents_set.insert(tor);
         torrents_set.insert(tor as *const tr_torrent);
 //|     }
@@ -513,12 +516,14 @@ TEST_F!(TorrentsTest, removedSince, |this| {
         let tor = torrents_v[i];
 //|         EXPECT_EQ(tor, torrents.get(tor->id()));
         // SAFETY: the torrent pointers come from this test's fixtures and stay live until the test ends (as upstream).
-        EXPECT_EQ!(tor, torrents.get(unsafe { (*tor).id() }));
+        let uv = unsafe { (*tor).id() };
+        EXPECT_EQ!(tor, torrents.get(uv));
 //|         torrents.remove(torrents_v[i], TimeRemoved[i]);
         torrents.remove(torrents_v[i], TimeRemoved[i]);
 //|         EXPECT_EQ(nullptr, torrents.get(tor->id()));
         // SAFETY: the torrent pointers come from this test's fixtures and stay live until the test ends (as upstream).
-        EXPECT_EQ!(std::ptr::null_mut(), torrents.get(unsafe { (*tor).id() }));
+        let uv = unsafe { (*tor).id() };
+        EXPECT_EQ!(std::ptr::null_mut(), torrents.get(uv));
 //|     }
     }
 //|

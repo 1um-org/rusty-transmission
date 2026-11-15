@@ -392,7 +392,10 @@ TEST_F!(UtilsTest, truncd, |this| {
     let nanstr = bformat!("{:.2}", tr_truncd(nan, 2));
 //|     EXPECT_TRUE(strstr(nanstr.c_str(), "nan") != nullptr || strstr(nanstr.c_str(), "NaN") != nullptr);
     // SAFETY: shim::c_str returns a NUL-terminated copy that lives for the whole statement; the literals are NUL-terminated.
-    EXPECT_TRUE!(unsafe { !libc::strstr(c_str(&nanstr).as_ptr(), c"nan".as_ptr()).is_null() } || unsafe { !libc::strstr(c_str(&nanstr).as_ptr(), c"NaN".as_ptr()).is_null() });
+    let uv1 = unsafe { !libc::strstr(c_str(&nanstr).as_ptr(), c"nan".as_ptr()).is_null() };
+    // SAFETY: shim::c_str returns a NUL-terminated copy that lives for the whole statement; the literals are NUL-terminated.
+    let uv2 = unsafe { !libc::strstr(c_str(&nanstr).as_ptr(), c"NaN".as_ptr()).is_null() };
+    EXPECT_TRUE!(uv1 || uv2);
 //| #endif
 // [no-equivalent: preprocessor directive]
 //| }
@@ -556,7 +559,8 @@ TEST_F!(UtilsTest, ratioToString, |this| {
 //|     // Inf contains only null character
 //|     ASSERT_EQ(tr_strratio(TR_RATIO_INF, "None", &nullchar), "");
     // SAFETY: nullchar is a NUL-terminated C string that outlives the call; the view is empty.
-    ASSERT_EQ!(tr_strratio(TR_RATIO_INF as f64, sv!("None"), unsafe { crate::shim::cstr_to_sv(&nullchar) }), b"".to_vec());
+    let uv = unsafe { crate::shim::cstr_to_sv(&nullchar) };
+    ASSERT_EQ!(tr_strratio(TR_RATIO_INF as f64, sv!("None"), uv), b"".to_vec());
 //|
 //|     for (auto const& [input, expected] : Tests)
 //|     {

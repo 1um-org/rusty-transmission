@@ -65,7 +65,8 @@ TEST_F!(NetTest, conversionsIPv4, |this| {
     EXPECT_EQ!(libc::AF_INET, ss.ss_family as i32);
 //|     EXPECT_EQ(Port.network(), reinterpret_cast<sockaddr_in const*>(&ss)->sin_port);
     // SAFETY: ss holds an IPv4 sockaddr_in; sockaddr_storage is large enough and suitably aligned.
-    EXPECT_EQ!(Port.network(), unsafe { (*(&ss as *const libc::sockaddr_storage as *const libc::sockaddr_in)).sin_port });
+    let uv = unsafe { (*(&ss as *const libc::sockaddr_storage as *const libc::sockaddr_in)).sin_port };
+    EXPECT_EQ!(Port.network(), uv);
 //|
 //|     auto addrport = tr_socket_address::from_sockaddr(reinterpret_cast<sockaddr const*>(&ss));
     // SAFETY: sockaddr_storage begins with the sockaddr header; ss outlives the call.
@@ -129,7 +130,8 @@ TEST_F!(NetTest, compact4, |this| {
     out = unsafe { socket_address.to_compact__2(out) };
 //|     EXPECT_EQ(std::size(Compact4), static_cast<size_t>(out - std::data(buf)));
     // SAFETY: out and buf (or compact6) point into the same array, one past the last write.
-    EXPECT_EQ!(Compact4.len(), (unsafe { out.offset_from(buf.as_ptr()) }) as usize);
+    let uv = unsafe { out.offset_from(buf.as_ptr()) };
+    EXPECT_EQ!(Compact4.len(), uv as usize);
 //|     EXPECT_TRUE(std::equal(std::begin(Compact4), std::end(Compact4), std::data(buf)));
     EXPECT_TRUE!(Compact4[..] == buf[..Compact4.len()]);
 //|
@@ -143,7 +145,8 @@ TEST_F!(NetTest, compact4, |this| {
     out = unsafe { addr.to_compact(out) };
 //|     EXPECT_EQ(std::size(Compact4) - tr_port::CompactPortBytes, static_cast<size_t>(out - std::data(buf)));
     // SAFETY: out and buf (or compact6) point into the same array, one past the last write.
-    EXPECT_EQ!(Compact4.len() - (tr_port::CompactPortBytes as usize), (unsafe { out.offset_from(buf.as_ptr()) }) as usize);
+    let uv = unsafe { out.offset_from(buf.as_ptr()) };
+    EXPECT_EQ!(Compact4.len() - (tr_port::CompactPortBytes as usize), uv as usize);
 //|     EXPECT_TRUE(
 //|         std::equal(std::data(Compact4), std::data(Compact4) + std::size(Compact4) - tr_port::CompactPortBytes, std::data(buf)));
     EXPECT_TRUE!(Compact4[..(Compact4.len() - tr_port::CompactPortBytes as usize)] == buf[..(Compact4.len() - tr_port::CompactPortBytes as usize)]);
@@ -167,7 +170,8 @@ TEST_F!(NetTest, compact4, |this| {
     out = unsafe { tr_socket_address::to_compact__4(out, Some(&ss)) };
 //|     EXPECT_EQ(std::size(Compact4), static_cast<size_t>(out - std::data(buf)));
     // SAFETY: out and buf (or compact6) point into the same array, one past the last write.
-    EXPECT_EQ!(Compact4.len(), (unsafe { out.offset_from(buf.as_ptr()) }) as usize);
+    let uv = unsafe { out.offset_from(buf.as_ptr()) };
+    EXPECT_EQ!(Compact4.len(), uv as usize);
 //|     EXPECT_TRUE(std::equal(std::begin(Compact4), std::end(Compact4), std::data(buf)));
     EXPECT_TRUE!(Compact4[..] == buf[..Compact4.len()]);
 //|
@@ -194,7 +198,8 @@ TEST_F!(NetTest, compact4, |this| {
     out = unsafe { tr_pex::to_compact__2(out, pex.as_ptr(), pex.len()) };
 //|     EXPECT_EQ(std::size(Compact4), static_cast<size_t>(out - std::data(buf)));
     // SAFETY: out and buf (or compact6) point into the same array, one past the last write.
-    EXPECT_EQ!(Compact4.len(), (unsafe { out.offset_from(buf.as_ptr()) }) as usize);
+    let uv = unsafe { out.offset_from(buf.as_ptr()) };
+    EXPECT_EQ!(Compact4.len(), uv as usize);
 //|     EXPECT_TRUE(std::equal(std::begin(Compact4), std::end(Compact4), std::data(buf)));
     EXPECT_TRUE!(Compact4[..] == buf[..Compact4.len()]);
 //| }
@@ -246,7 +251,8 @@ TEST_F!(NetTest, compact6, |this| {
     out = unsafe { socket_address.to_compact__2(out) };
 //|     EXPECT_EQ(std::size(Compact6), static_cast<size_t>(out - std::data(compact6)));
     // SAFETY: out and buf (or compact6) point into the same array, one past the last write.
-    EXPECT_EQ!(Compact6.len(), (unsafe { out.offset_from(compact6.as_ptr()) }) as usize);
+    let uv = unsafe { out.offset_from(compact6.as_ptr()) };
+    EXPECT_EQ!(Compact6.len(), uv as usize);
 //|     EXPECT_EQ(Compact6, compact6);
     EXPECT_EQ!(Compact6, compact6);
 //|
@@ -260,7 +266,8 @@ TEST_F!(NetTest, compact6, |this| {
     out = unsafe { addr.to_compact(out) };
 //|     EXPECT_EQ(std::size(Compact6) - tr_port::CompactPortBytes, static_cast<size_t>(out - std::data(compact6)));
     // SAFETY: out and buf (or compact6) point into the same array, one past the last write.
-    EXPECT_EQ!(Compact6.len() - (tr_port::CompactPortBytes as usize), (unsafe { out.offset_from(compact6.as_ptr()) }) as usize);
+    let uv = unsafe { out.offset_from(compact6.as_ptr()) };
+    EXPECT_EQ!(Compact6.len() - (tr_port::CompactPortBytes as usize), uv as usize);
 //|     EXPECT_TRUE(
 //|         std::equal(
 //|             std::data(Compact6),

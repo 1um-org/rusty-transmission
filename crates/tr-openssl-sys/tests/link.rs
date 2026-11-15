@@ -22,7 +22,8 @@ fn sha1_of_abc() {
 #[test]
 fn rand_bytes_succeeds() {
     let mut buf = [0u8; 32];
-    assert_eq!(unsafe { RAND_bytes(buf.as_mut_ptr(), buf.len() as i32) }, 1);
+    let uv = unsafe { RAND_bytes(buf.as_mut_ptr(), buf.len() as i32) };
+    assert_eq!(uv, 1);
     assert_ne!(buf, [0u8; 32]);
 }
 
