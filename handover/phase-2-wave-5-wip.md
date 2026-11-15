@@ -186,7 +186,9 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | COORD8 | rulings D-149 | — | done 94f6837 | |
 | RF5n-1 | D-149 items in rs 1-3787 + (d) DEV categories/withdrawals/upstream locators; build + clippy + devcheck | sonnet/low | done 4ada049: (b)-(d) applied, DEV remote.650, UB-remote-100, 006/007/100 withdrawn; fmt/build/clippy clean, line-check OK, devcheck 251/0; COORD8: no DEV id lost (300k) | RF5n-1-applied.md |
 | RF5n-2 | D-149 items in rs 3788-end + (a) stof + (f) aliasing + full CI + smoke | sonnet/low | done b57ecc5: all applied; stof → libc::strtof; (f) no `&mut` live across curl_easy_perform; DEV remote.651, 313-316/504/505 withdrawn (append form); CI PASSED 741/0/14, MISSING 0, smoke OK incl. stof prefix; COORD8: no DEV id lost, devcheck 246/0 (205k) | RF5n-2-applied.md |
-| VR5n | verify RF5n-1/2 vs D-149 + 5n evidence (ci-logs/*-p2w5-5n-final.log) | haiku/low | running | VR5n.md |
+| VR5n | verify RF5n-1/2 vs D-149 + 5n evidence (ci-logs/*-p2w5-5n-final.log) | haiku/low | done 0392d32: (a)(b)(e)(f) sign-off; (c) literal `//|` check vs moved break lines → accepted D-150; (d) 2 cosmetic rows; 741/0/14, 558/558 + 6/6, unsafe 4263/4246/0, stubs 0/0 (253k) | VR5n.md |
+| RF5n-3 | VR5n (d) rows remote.250 locator, remote.003 text | haiku/low | done 282acbf (COORD checked: 2 rows) | |
+| COORD8 | LEDGER remote + 12 stale tests_pass rows + torrent-queue quoting, D-150 (5n and Wave 5 closed) | — | done 9b50ec7 | |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
@@ -202,7 +204,8 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 - **5k CLOSED** (D-139): CI PASSED, 735/0/14, pass-compare 558/558/0/0 (D-110 resolved), unsafe MISSING 0, stubs 0/0.
 - **5l CLOSED** (D-142): CI PASSED, 735/0/14, pass-compare 558/558/0/0, unsafe 4130/4113/MISSING 0, stubs 0/0, daemon smoke OK.
 - **5m CLOSED** (D-146): CI PASSED, 741/0/14, pass-compare 558/558/0/0 + ctest 6/6 (564), unsafe 4191/4175/MISSING 0, stubs 0/0, create/edit/show smoke OK.
-- **Next: 5n** remote (D-147 plan; brief docs/phase2/w5-notes/T5n-common.md).
+- **5n CLOSED** (D-150): CI PASSED, 741/0/14, pass-compare 558/558/0/0 + ctest 6/6, unsafe 4263/4246/MISSING 0, stubs 0/0, daemon + transmission-remote smoke OK.
+- **WAVE 5 CLOSED** (D-150): handover/phase-2-wave-5.md. Do not start Phase 3 from this file.
 - **Next: 5m** utils create (303), edit (412), show (479) → crates/utils/src/<x>.rs (D-012; binaries transmission-create|edit|show declared in crates/utils) + tests/utils/run_transmission_show.cmake (60) → crates/utils/src/tests/run_transmission_show.rs (6 ctest keys `ctest-script:transmission-show-*` in reference/pass-list.txt; pass-compare must then cover them, 558 + 6). Then **5n** remote (3650; split ≤ ~420 at function boundaries, about 9 parts; header-like parts first).
 - **Next (was): 5k** the 8 small SessionTest files (see docs/phase2/w5-plan.md: blocklist, lpd, makemeta?, move, open-files, platform, torrent-magnet, torrent-metainfo, torrents etc.; take the exact list from LEDGER rows with tests_pass `no` under tests/libtransmission/) + torrents-test part .02 (311-319; part .01 is crates/libtransmission/parts/torrents_test.cc.01.rs.part, reassemble into torrents_test.rs and resolve D-110 `TorrentsPieceSpanTest.exposesFilePieceSpan`). Then 5l daemon, 5m create/edit/show + run_transmission_show, 5n remote (split remote 3650 per docs/phase2/w5-splits.md or a new split).
 - Old 5g note: rpc-server (h 1 + cc 3 parts per docs/phase2/w5-splits.md; deletes stubs/rpc_server.rs and the `#[path]` stub entries in lib.rs → 0 stubs; test_fixtures SessionTest path goes live, D-105). Adapt docs/phase2/w5-notes/T5f-common.md (add §1.2 rules 1-3 explicitly: no block-form functions, D-122 lesson), docs/phase2/w5-build/BF5f-brief.md, docs/phase2/w5-reviews/R5f-common.md. No test file in 5g (file-test is 5h).
