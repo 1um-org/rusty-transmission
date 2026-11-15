@@ -24,7 +24,7 @@ Role TT (D-136, brief docs/phase2/w5-notes/TT5k-common.md). Whole file, one part
 - `tr_rand_int<T>` (crypto_utils.rs:497, `1024u32`), `tr_rand_buffer(*mut c_void, usize)` (crypto_utils.rs:1033), `tr_base64_decode` (crypto_utils.rs:789).
 - `tr_logSetLevel` (log.rs:532), `TR_LOG_OFF` (log.rs:56).
 - `Sandbox::createSandbox` (test_fixtures.rs:291), `shim::gtest::TempDir` (shim/gtest.rs:79), `c_str(&[u8])` (shim/strings.rs:128, via `use crate::shim::strings::*`), `tr_strbuf::new__2` (tr_strbuf.rs:128), `sv!` (shim/strings.rs:9).
-- Fixture: `this.base.session_` (SessionTest). Tests that do not use the fixture take `|_this|` (D-127 (c)).
+- Fixture: `this.session_` (SessionTest; `session_` is a direct member, `base` is SandboxedTest). Tests that do not use the fixture take `|_this|` (D-127 (c)).
 
 ## Things for the build-fix to reconcile (not compiled here, no cargo per brief)
 - `tr_pathbuf::new__2((sv!(..), &b'/', name))` and `(&sandbox, sv!(..))` rely on the tr_strbuf__Arg impls for `&[u8]`, `&Vec<u8>`, `&u8`.
