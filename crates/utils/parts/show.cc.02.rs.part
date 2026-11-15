@@ -1,0 +1,536 @@
+//| void showInfo(app_opts const& opts, tr_torrent_metainfo const& metainfo)
+//| {
+fn showInfo(opts: &app_opts, metainfo: &tr_torrent_metainfo) {
+//|     /**
+//|     ***  General Info
+//|     **/
+//|     if (opts.print_info)
+//|     {
+    if opts.print_info {
+// [deviation: show.150] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+//|         fmt::print("GENERAL\n\n");
+        bprint!("GENERAL\n\n");
+// [deviation: show.151] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Name: {:s}\n", metainfo.name());
+        bprint!("  Name: {}\n", shim::B(metainfo.name()));
+//|         if (metainfo.has_v1_metadata())
+//|         {
+        if metainfo.has_v1_metadata() {
+// [deviation: show.152] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Hash v1: {:s}\n", metainfo.info_hash_string());
+            bprint!("  Hash v1: {}\n", shim::B(metainfo.info_hash_string().sv()));
+//|         }
+        }
+//|         if (metainfo.has_v2_metadata())
+//|         {
+        if metainfo.has_v2_metadata() {
+// [deviation: show.153] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Hash v2: {:s}\n", metainfo.info_hash2_string());
+            bprint!("  Hash v2: {}\n", shim::B(metainfo.info_hash2_string().sv()));
+//|         }
+        }
+// [deviation: show.154] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Created by: {:s}\n", std::empty(metainfo.creator()) ? "Unknown" : metainfo.creator());
+        bprint!("  Created by: {}\n", shim::B(if metainfo.creator().is_empty() { &b"Unknown"[..] } else { &metainfo.creator()[..] }));
+// [deviation: show.155] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Created on: {:s}\n\n", toString(metainfo.date_created()));
+        bprint!("  Created on: {}\n\n", shim::B(&toString(*metainfo.date_created())));
+//|
+//|         if (!std::empty(metainfo.comment()))
+//|         {
+        if !metainfo.comment().is_empty() {
+// [deviation: show.156] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Comment: {:s}\n", metainfo.comment());
+            bprint!("  Comment: {}\n", shim::B(metainfo.comment()));
+//|         }
+        }
+//|
+//|         if (!std::empty(metainfo.source()))
+//|         {
+        if !metainfo.source().is_empty() {
+// [deviation: show.157] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  Source: {:s}\n", metainfo.source());
+            bprint!("  Source: {}\n", shim::B(metainfo.source()));
+//|         }
+        }
+//|
+// [deviation: show.158] fmt::print becomes bprint! (libraries.md 5.1)
+//|         fmt::print("  Piece Count: {:d}\n", metainfo.piece_count());
+        bprint!("  Piece Count: {}\n", metainfo.piece_count());
+// [deviation: show.159] fmt::print becomes bprint! over shim::B; the Memory value prints through to_string__2 (libraries.md 5.1)
+//|         fmt::print("  Piece Size: {:s}\n", Memory{ metainfo.piece_size(), Memory::Units::Bytes }.to_string());
+        bprint!("  Piece Size: {}\n", shim::B(&Memory::new__2(metainfo.piece_size(), MemoryUnits::Bytes).to_string__2()));
+// [deviation: show.160] fmt::print becomes bprint! over shim::B; the Storage value prints through to_string__2 (libraries.md 5.1)
+//|         fmt::print("  Total Size: {:s}\n", Storage{ metainfo.total_size(), Storage::Units::Bytes }.to_string());
+        bprint!("  Total Size: {}\n", shim::B(&Storage::new__2(metainfo.total_size(), StorageUnits::Bytes).to_string__2()));
+// [deviation: show.161] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("  Privacy: {:s}\n", metainfo.is_private() ? "Private torrent" : "Public torrent");
+        bprint!("  Privacy: {}\n", shim::B(if metainfo.is_private() { &b"Private torrent"[..] } else { &b"Public torrent"[..] }));
+//|     }
+    }
+//|
+//|     /**
+//|     ***  Trackers
+//|     **/
+//|
+//|     if (opts.print_trackers)
+//|     {
+    if opts.print_trackers {
+// [deviation: show.162] fmt::print becomes bprint! (libraries.md 5.1)
+//|         fmt::print("\nTRACKERS\n");
+        bprint!("\nTRACKERS\n");
+//|         auto current_tier = std::optional<tr_tracker_tier_t>{};
+        let mut current_tier: Option<tr_tracker_tier_t> = None;
+//|         auto print_tier = size_t{ 1 };
+        let mut print_tier: usize = 1;
+//|         for (auto const& tracker : metainfo.announce_list())
+//|         {
+        for tracker in metainfo.announce_list__2().iter() {
+//|             if (!current_tier || current_tier != tracker.tier)
+//|             {
+            if current_tier.is_none() || current_tier != Some(tracker.tier) {
+//|                 current_tier = tracker.tier;
+                current_tier = Some(tracker.tier);
+// [deviation: show.163] fmt::print becomes bprint! (libraries.md 5.1)
+//|                 fmt::print("\n  Tier #{:d}\n", print_tier);
+                bprint!("\n  Tier #{}\n", print_tier);
+//|                 ++print_tier;
+                print_tier += 1;
+//|             }
+            }
+//|
+// [deviation: show.164] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("  {:s}\n", tracker.announce.sv());
+            bprint!("  {}\n", shim::B(tracker.announce.sv()));
+//|         }
+        }
+//|
+//|         /**
+//|         ***
+//|         **/
+//|
+//|         if (auto const n_webseeds = metainfo.webseed_count(); n_webseeds > 0)
+//|         {
+        // the init-statement `if` is block form (control-types.md item 11)
+        { let n_webseeds = metainfo.webseed_count(); if n_webseeds > 0 {
+//|             fmt::print("\nWEBSEEDS\n\n");
+// [deviation: show.165] fmt::print becomes bprint! (libraries.md 5.1)
+            bprint!("\nWEBSEEDS\n\n");
+//|
+//|             for (size_t i = 0; i < n_webseeds; ++i)
+//|             {
+            let mut i: usize = 0; while i < n_webseeds {
+// [deviation: show.166] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|                 fmt::print("  {:s}\n", metainfo.webseed(i));
+                bprint!("  {}\n", shim::B(metainfo.webseed(i)));
+//|             }
+                i += 1; }
+//|         }
+        } }
+//|     }
+    }
+//|
+//|     /**
+//|     ***  Files
+//|     **/
+//|
+//|     if (opts.print_files)
+//|     {
+    if opts.print_files {
+//|         if (!opts.show_bytesize)
+//|         {
+        if !opts.show_bytesize {
+// [deviation: show.167] fmt::print becomes bprint! (libraries.md 5.1)
+//|             fmt::print("\nFILES\n\n");
+            bprint!("\nFILES\n\n");
+//|         }
+        }
+//|
+//|         auto filenames = std::vector<std::string>{};
+        let mut filenames: Vec<Vec<u8>> = Vec::new();
+//|         for (tr_file_index_t i = 0, n = metainfo.file_count(); i < n; ++i)
+//|         {
+        { let n = metainfo.file_count(); let mut i: tr_file_index_t = 0; while i < n {
+//|             std::string filename;
+            let mut filename: Vec<u8>;
+//|             if (opts.show_bytesize)
+//|             {
+            if opts.show_bytesize {
+//|                 filename = std::to_string(metainfo.file_size(i));
+                filename = metainfo.file_size(i).to_string().into_bytes();
+//|                 filename += " ";
+                filename.extend_from_slice(b" ");
+//|                 filename += metainfo.file_subpath(i);
+                filename.extend_from_slice(metainfo.file_subpath(i));
+//|             }
+            }
+//|             else
+//|             {
+            else {
+//|                 filename = "  ";
+                filename = b"  ".to_vec();
+//|                 filename += metainfo.file_subpath(i);
+                filename.extend_from_slice(metainfo.file_subpath(i));
+//|                 filename += " (";
+                filename.extend_from_slice(b" (");
+//|                 filename += Storage{ metainfo.file_size(i), Storage::Units::Bytes }.to_string();
+                filename.extend_from_slice(&Storage::new__2(metainfo.file_size(i), StorageUnits::Bytes).to_string__2());
+//|                 filename += ')';
+                filename.push(b')');
+//|             }
+            }
+//|             filenames.emplace_back(filename);
+            filenames.push(filename);
+//|         }
+            i += 1; } }
+//|
+//|         if (!opts.unsorted)
+//|         {
+        if !opts.unsorted {
+//|             if (opts.show_bytesize)
+//|             {
+            if opts.show_bytesize {
+// [deviation: show.183] std::sort with compareSecondField: Rust sort_unstable_by with a Less/Greater/Equal comparator built from the bool less-than; equal keys may end in a different order than introsort's
+//|                 std::sort(std::begin(filenames), std::end(filenames), compareSecondField);
+                filenames.sort_unstable_by(|l, r| if compareSecondField(l, r) { std::cmp::Ordering::Less } else if compareSecondField(r, l) { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal });
+//|             }
+            }
+//|             else
+//|             {
+            else {
+//|                 std::sort(std::begin(filenames), std::end(filenames));
+                filenames.sort_unstable();
+//|             }
+            }
+//|         }
+        }
+//|
+//|         for (auto const& filename : filenames)
+//|         {
+        for filename in filenames.iter() {
+// [deviation: show.168] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("{:s}\n", filename);
+            bprint!("{}\n", shim::B(filename));
+//|         }
+        }
+//|     }
+    }
+//| }
+}
+//|
+//| void doScrape(tr_torrent_metainfo const& metainfo)
+//| {
+fn doScrape(metainfo: &tr_torrent_metainfo) {
+//|     class Mediator final : public tr_web::Mediator
+//|     {
+    // impl at the class head; the struct is emitted at class end (R4.2)
+    impl tr_web__Mediator for Mediator {
+//|         [[nodiscard]] time_t now() const override
+//|         {
+        fn now(&self) -> i64 {
+// [deviation: show.189] time(nullptr) becomes shim::time_now() (the time source tr_web's own Mediator uses)
+//|             return time(nullptr);
+            return shim::time_now();
+//|         }
+        }
+//|     };
+    }
+    struct Mediator;
+//|
+//|     auto mediator = Mediator{};
+    let mut mediator = Mediator;
+//|     auto web = tr_web::create(mediator);
+    // [deviation: show.186] upstream dereferences the unique_ptr without a check; unwrap() panics on a null tr_web instead
+    let mut web = tr_web::create(&mut mediator).unwrap();
+//|
+//|     for (auto const& tracker : metainfo.announce_list())
+//|     {
+    for tracker in metainfo.announce_list__2().iter() {
+//|         if (std::empty(tracker.scrape))
+//|         {
+        if tracker.scrape.sv().is_empty() {
+//|             continue;
+            continue;
+//|         }
+        }
+//|
+//|         // build the full scrape URL
+        // build the full scrape URL
+//|         auto scrape_url = tr_urlbuf{ tracker.scrape.sv() };
+        let mut scrape_url = tr_urlbuf::new__2((tracker.scrape.sv(),));
+//|         auto delimiter = tr_strv_contains(scrape_url, '?') ? '&' : '?';
+        let delimiter: u8 = if tr_strv_contains(scrape_url.sv(), b'?') { b'&' } else { b'?' };
+//|         scrape_url.append(delimiter, "info_hash=");
+        scrape_url.append(&delimiter);
+        scrape_url.append__2(b"info_hash=");
+//|         tr_urlPercentEncode(std::back_inserter(scrape_url), metainfo.info_hash());
+        unsafe { tr_urlPercentEncode__2(shim::back_inserter(&mut scrape_url), metainfo.info_hash()) };
+// [deviation: show.169] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("{:s} ... ", scrape_url);
+        bprint!("{} ... ", shim::B(scrape_url.sv()));
+//|         fflush(stdout);
+        unsafe { libc::fflush(libc::stdout) };
+//|
+//|         // execute the http scrape
+        // execute the http scrape
+//|         auto response = tr_web::FetchResponse{};
+        let mut response = tr_web__FetchResponse::new();
+//|         auto response_mutex = std::mutex{};
+        let response_mutex = std::sync::Mutex::new(());
+//|         auto response_cv = std::condition_variable{};
+        let response_cv = std::sync::Condvar::new();
+//|         auto lock = std::unique_lock(response_mutex);
+        let mut lock = response_mutex.lock().unwrap();
+        // SAFETY: response and response_cv live until the wait below returns; the fetch callback runs on the web thread and only writes through these pointers while this thread waits (D-070..D-072 raw-pointer form)
+        let response_ptr: *mut tr_web__FetchResponse = &mut response;
+        let cv_ptr: *const std::sync::Condvar = &response_cv;
+//|         web->fetch(
+//|             { scrape_url,
+//|               [&response, &response_cv](tr_web::FetchResponse const& resp)
+//|               {
+        let done_func: tr_web__FetchDoneFunc = Box::new(move |resp: &tr_web__FetchResponse| {
+//|                   response = resp;
+            unsafe { *response_ptr = resp.clone(); }
+//|                   response_cv.notify_one();
+            unsafe { (*cv_ptr).notify_one(); }
+//|               },
+        });
+//|               nullptr,
+//|               TimeoutSecs });
+// [deviation: show.185] the fetch options are built with tr_web__FetchOptions::new and the callback is a boxed closure over raw pointers (D-070..D-072); the C++ aggregate passes nullptr user data
+        let options = tr_web__FetchOptions::new(scrape_url.sv(), done_func, std::ptr::null_mut(), TimeoutSecs);
+        web.fetch(options);
+//|         response_cv.wait(lock);
+        lock = response_cv.wait(lock).unwrap();
+//|
+//|         // check the response code
+        // check the response code
+//|         if (auto const code = response.status; code != 200 /*HTTP OK*/)
+//|         {
+        { let code = response.status; if code != 200 {
+// [deviation: show.170] fmt::print becomes bprint! over shim::B; tr_webGetResponseStr returns a C string (libraries.md 5.1)
+//|             fmt::print("error: unexpected response {:d} '{:s}'\n", code, tr_webGetResponseStr(code));
+            bprint!("error: unexpected response {} '{}'\n", code, shim::B(unsafe { std::ffi::CStr::from_ptr(tr_webGetResponseStr(code)) }.to_bytes()));
+//|             continue;
+            continue;
+//|         }
+        } }
+//|
+//|         // print it out
+        // print it out
+//|         auto otop = tr_variant_serde::benc().inplace().parse(response.body);
+        let otop = tr_variant_serde::benc().inplace().parse__2(&response.body);
+//|         if (!!otop)
+//|         {
+        // [upstream-bug: UB-utils-003]
+        if otop.is_some() {
+// [deviation: show.171] fmt::print becomes bprint! (libraries.md 5.1)
+//|             fmt::print("error parsing scrape response\n");
+            bprint!("error parsing scrape response\n");
+//|             continue;
+            continue;
+//|         }
+        }
+//|         auto& top = *otop;
+        // [deviation: show.187] `*otop` on an empty optional is undefined behaviour upstream; here unwrap() panics instead
+        let mut top = otop.unwrap();
+//|
+//|         bool matched = false;
+        let mut matched = false;
+//|         if (tr_variant* files = nullptr; tr_variantDictFindDict(&top, TR_KEY_files, &files))
+//|         {
+        { let mut files: *mut tr_variant = std::ptr::null_mut(); if tr_variantDictFindDict(Some(&mut top), TR_KEY_files, &mut files) {
+//|             size_t child_pos = 0;
+            let mut child_pos: usize = 0;
+//|             tr_quark key;
+            let mut key: tr_quark = 0;
+//|             tr_variant* val;
+            let mut val: *mut tr_variant = std::ptr::null_mut();
+//|
+//|             auto hashsv = std::string_view{ reinterpret_cast<char const*>(std::data(metainfo.info_hash())),
+//|                                             std::size(metainfo.info_hash()) };
+            let hashsv: &[u8] = &metainfo.info_hash()[..];
+//|
+//|             while (tr_variantDictChild(files, child_pos, &key, &val))
+//|             {
+            while tr_variantDictChild(unsafe { files.as_mut() }, child_pos, &mut key, &mut val) {
+//|                 if (hashsv == tr_quark_get_string_view(key))
+//|                 {
+                if hashsv == tr_quark_get_string_view(key) {
+//|                     auto i = int64_t{};
+                    let mut i: i64 = 0;
+//|                     auto const seeders = tr_variantDictFindInt(val, TR_KEY_complete, &i) ? int(i) : -1;
+                    let seeders: i32 = if tr_variantDictFindInt(unsafe { val.as_mut() }, TR_KEY_complete, Some(&mut i)) { i as i32 } else { -1 };
+//|                     auto const leechers = tr_variantDictFindInt(val, TR_KEY_incomplete, &i) ? int(i) : -1;
+                    let leechers: i32 = if tr_variantDictFindInt(unsafe { val.as_mut() }, TR_KEY_incomplete, Some(&mut i)) { i as i32 } else { -1 };
+// [deviation: show.172] fmt::print becomes bprint! (libraries.md 5.1)
+//|                     fmt::print("{:d} seeders, {:d} leechers\n", seeders, leechers);
+                    bprint!("{} seeders, {} leechers\n", seeders, leechers);
+//|                     matched = true;
+                    matched = true;
+//|                 }
+                }
+//|
+//|                 ++child_pos;
+                child_pos += 1;
+//|             }
+            }
+//|         }
+        } }
+//|
+//|         if (!matched)
+//|         {
+        if !matched {
+// [deviation: show.173] fmt::print becomes bprint! (libraries.md 5.1)
+//|             fmt::print("no match\n");
+            bprint!("no match\n");
+//|         }
+        }
+//|     }
+    }
+//| }
+}
+//|
+//| } // namespace
+// [no-equivalent: namespace flattened]
+//|
+//| int tr_main(int argc, char* argv[])
+//| {
+fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
+//|     tr_lib_init();
+    tr_lib_init();
+//|
+//|     tr_locale_set_global("");
+    tr_locale_set_global(b"\0".as_ptr() as *const c_char);
+//|
+//|     tr_logSetQueueEnabled(false);
+    tr_logSetQueueEnabled(false);
+//|     tr_logSetLevel(TR_LOG_ERROR);
+    tr_logSetLevel(TR_LOG_ERROR);
+//|
+//|     auto opts = app_opts{};
+    let mut opts = app_opts::new();
+//|     if (parseCommandLine(opts, argc, (char const* const*)argv) != 0)
+//|     {
+    if parseCommandLine(&mut opts, argc, argv) != 0 {
+//|         return EXIT_FAILURE;
+        return libc::EXIT_FAILURE;
+//|     }
+    }
+//|
+//|     if (opts.show_version)
+//|     {
+    if opts.show_version {
+// [deviation: show.174] fprintf(stderr) becomes beprint! over shim::B (libraries.md 5.1)
+//|         fmt::print(stderr, "{:s} {:s}\n", MyName, LONG_VERSION_STRING);
+        beprint!("{} {}\n", shim::B(MyName), shim::B(LONG_VERSION_STRING));
+//|         return EXIT_SUCCESS;
+        return libc::EXIT_SUCCESS;
+//|     }
+    }
+//|
+//|     /* make sure the user specified a filename */
+    // make sure the user specified a filename
+//|     if (std::empty(opts.filename))
+//|     {
+    if opts.filename.is_empty() {
+// [deviation: show.175] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
+//|         fmt::print(stderr, "ERROR: No torrent file specified.\n");
+        beprint!("ERROR: No torrent file specified.\n");
+//|         tr_getopt_usage(MyName, Usage, std::data(Options));
+        tr_getopt_usage(shim::strings::c_str(MyName).as_ptr(), Usage.as_ptr(), Options.as_ptr());
+// [deviation: show.176] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
+//|         fmt::print(stderr, "\n");
+        beprint!("\n");
+//|         return EXIT_FAILURE;
+        return libc::EXIT_FAILURE;
+//|     }
+    }
+//|
+//|     /* try to parse the torrent file */
+    // try to parse the torrent file
+//|     auto metainfo = tr_torrent_metainfo{};
+    let mut metainfo = tr_torrent_metainfo::new();
+//|     auto error = tr_error{};
+    let mut error = tr_error::new();
+//|     auto const parsed = metainfo.parse_torrent_file(opts.filename, nullptr, &error);
+    let parsed = metainfo.parse_torrent_file(&opts.filename, None, Some(&mut error));
+//|     if (error)
+//|     {
+    if error.code() != 0 {
+// [deviation: show.177] fmt::print(stderr) becomes beprint! over shim::B (libraries.md 5.1)
+//|         fmt::print(stderr, "Error parsing torrent file '{:s}': {:s} ({:d})\n", opts.filename, error.message(), error.code());
+        beprint!("Error parsing torrent file '{}': {} ({})\n", shim::B(&opts.filename), shim::B(error.message()), error.code());
+//|     }
+    }
+//|     if (!parsed)
+//|     {
+    if !parsed {
+//|         return EXIT_FAILURE;
+        return libc::EXIT_FAILURE;
+//|     }
+    }
+//|
+//|     if (opts.show_magnet)
+//|     {
+    if opts.show_magnet {
+// [deviation: show.178] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|         fmt::print("{:s}", metainfo.magnet());
+        bprint!("{}", shim::B(&metainfo.magnet()));
+//|     }
+    }
+//|     else
+//|     {
+    else {
+//|         if (opts.print_header)
+//|         {
+        if opts.print_header {
+// [deviation: show.179] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("Name: {:s}\n", metainfo.name());
+            bprint!("Name: {}\n", shim::B(metainfo.name()));
+// [deviation: show.180] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
+//|             fmt::print("File: {:s}\n", opts.filename);
+            bprint!("File: {}\n", shim::B(&opts.filename));
+// [deviation: show.181] fmt::print becomes bprint! (libraries.md 5.1)
+//|             fmt::print("\n");
+            bprint!("\n");
+//|             fflush(stdout);
+            unsafe { libc::fflush(libc::stdout) };
+//|         }
+        }
+//|
+//|         if (opts.scrape)
+//|         {
+        if opts.scrape {
+//|             doScrape(metainfo);
+            doScrape(&metainfo);
+//|         }
+        }
+//|         else
+//|         {
+        else {
+//|             showInfo(opts, metainfo);
+            showInfo(&opts, &metainfo);
+//|         }
+        }
+//|     }
+    }
+//|
+//|     /* cleanup */
+    // cleanup
+//|     putc('\n', stdout);
+    // [deviation: show.184] putc macro becomes libc::fputc on stdout (same stream)
+    unsafe { libc::fputc(b'\n' as i32, libc::stdout) };
+//|     return EXIT_SUCCESS;
+    return libc::EXIT_SUCCESS;
+//| }
+}
+
+// Entry point: tr_main is called from `fn main` with the process arguments (utils.rs:118-127 pattern, as daemon.rs).
+pub fn main() {
+    let args: Vec<std::ffi::CString> = std::env::args_os().map(|arg| std::ffi::CString::new(std::os::unix::ffi::OsStringExt::into_vec(arg)).unwrap()).collect();
+    let mut argv: Vec<*const c_char> = args.iter().map(|arg| arg.as_ptr()).collect();
+    argv.push(std::ptr::null());
+    let code = tr_main(args.len() as i32, argv.as_ptr());
+    std::process::exit(code);
+}
