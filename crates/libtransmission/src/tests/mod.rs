@@ -96,6 +96,11 @@ pub mod getopt_test;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod handshake_test;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod history_test;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -142,6 +147,16 @@ pub mod quark_test;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod remove_test;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod rename_test;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod resume_test;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]

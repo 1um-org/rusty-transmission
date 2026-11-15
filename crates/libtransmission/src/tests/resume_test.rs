@@ -615,8 +615,8 @@ TEST_F!(ResumeTest, savedDndAndPrioritiesFullLengthLists, |this| {
 //|         torrentInit(file_sizes, std::move(map)),
 //|         { true, false, true, false },
 //|         { TR_PRI_NORMAL, TR_PRI_HIGH, TR_PRI_LOW, TR_PRI_NORMAL });
-    // SAFETY: torrentInit() returns the torrent it just added, which the session keeps alive until the test ends.
     ResumeTest::expectWantedAndPriorities(
+        // SAFETY: torrentInit() returns the torrent it just added, which the session keeps alive until the test ends.
         unsafe { &*this.torrentInit(&file_sizes, map) },
         &vec![true, false, true, false],
         &vec![TR_PRI_NORMAL, TR_PRI_HIGH, TR_PRI_LOW, TR_PRI_NORMAL]);
@@ -717,8 +717,8 @@ TEST_F!(ResumeTest, savedDndAndPrioritiesShortListsWithoutZeroLengthFiles, |this
 //|         torrentInit(file_sizes, std::move(map)),
 //|         { true, true, true, true },
 //|         { TR_PRI_NORMAL, TR_PRI_NORMAL, TR_PRI_NORMAL, TR_PRI_NORMAL });
-    // SAFETY: torrentInit() returns the torrent it just added, which the session keeps alive until the test ends.
     ResumeTest::expectWantedAndPriorities(
+        // SAFETY: torrentInit() returns the torrent it just added, which the session keeps alive until the test ends.
         unsafe { &*this.torrentInit(&file_sizes, map) },
         &vec![true, true, true, true],
         &vec![TR_PRI_NORMAL, TR_PRI_NORMAL, TR_PRI_NORMAL, TR_PRI_NORMAL]);
@@ -743,8 +743,8 @@ TEST_F!(ResumeTest, savedDndAndPrioritiesListsOfUnusableLength, |this| {
 //|         torrentInit(file_sizes, std::move(map)),
 //|         { true, true, true, true },
 //|         { TR_PRI_NORMAL, TR_PRI_NORMAL, TR_PRI_NORMAL, TR_PRI_NORMAL });
-    // SAFETY: torrentInit() returns the torrent it just added, which the session keeps alive until the test ends.
     ResumeTest::expectWantedAndPriorities(
+        // SAFETY: torrentInit() returns the torrent it just added, which the session keeps alive until the test ends.
         unsafe { &*this.torrentInit(&file_sizes, map) },
         &vec![true, true, true, true],
         &vec![TR_PRI_NORMAL, TR_PRI_NORMAL, TR_PRI_NORMAL, TR_PRI_NORMAL]);

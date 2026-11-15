@@ -1,0 +1,25 @@
+# BF5j build-fix report (resume-test, rename-test, handshake-test)
+
+Method: registered the three tests with `python3 -I tools/gen-mods/gen_mods.py` (added `handshake_test`, `rename_test`, `resume_test`); gen-mods dropped the hand-added torrents_test `#[path]` line again (D-111(j)), restored by hand. `cargo check --tests` gave 6 errors (all handshake_test.rs, one cause); then the 22 new tests were run. All cargo runs in the container (`scripts/dev.sh`, D-064 lock, `timeout`, foreground, lock released each time). Temporary debug prints used to diagnose were removed (files restored from copies before the fix).
+
+## Changes
+- tests/mod.rs: `pub mod handshake_test;`, `pub mod rename_test;`, `pub mod resume_test;` (gen-mods blocks); torrents_test `#[path]` line kept.
+- tests/handshake_test.rs (test translation errors, D-093(a), no DEV): `evutil_socket_t` was unresolved (the `tr_libevent_sys::*` glob does not export it; `crate::shim::sys::evutil_socket_t`, D-039): `use crate::shim::sys::evutil_socket_t;` right after the `//| #include <event2/util.h>` serving line (D-130(d)). Two `unsafe` blocks without a `// SAFETY:` line directly above (count-unsafe MISSING 2, lines 336, 366): SAFETY notes added above them.
+- tests/resume_test.rs (test translation error, D-093(a), no DEV): three `unsafe { &*this.torrentInit(..) }` call arguments (620, 722, 748) had their SAFETY line above the statement, not directly above the `unsafe` line: moved down (count-unsafe MISSING 3 -> 0).
+- tests/rename_test.rs: no change (the debug edits were reverted; file identical to the input).
+- torrent.rs (code translation errors, D-093(a), no new DEV; found by RenameTest, see Failures):
+  1. `tr_torrent::on_metainfo_completed`: the `} else {` between the `tr_torrentVerify` branch and `completion_.set_has_all()` had been dropped, so a new torrent was marked complete even when it was being verified (upstream torrent.cc:876-897). `} else {` inserted after the `//|     {` line.
+  2. `tr_torrent::set_file_subpath` and `set_metainfo` did not refresh the NUL-terminated copies D-106(b)/D-111(b) require (`file_subpath_c_`, `comment_c_`, `creator_c_`, `source_c_`), although DEV torrent.352's text says they are refreshed there; `tr_torrentFile(..).name` kept the old name after a rename. Refresh added at both sites (tagged `// [deviation: torrent.352]`; the row is unchanged in text, locators updated in place). Not callbacks/aliasing state: no `unsafe`, no raw pointers.
+- DEVIATIONS.md: line locators updated in place (ids and text untouched, nothing deleted) with the scratch `regen.py`: 42 rows `torrent.*` (+4/+9 shift from the torrent.rs insertions, torrent.352 now lists the two new tag lines 1020 and 4904) and `resume_test.001-005` (locator was tag+1, devcheck expects the tag line); `handshake.001-003, 101-114, 151-155, 200, 201` re-pointed from the line below the tag to the tag line (pre-existing devcheck mismatches). No DEV row added or withdrawn; ranges resume/torrent/handshake/session 600-649 and `<file>_test` 150-199 unused.
+
+## Failures (run 1: 20 passed, 2 failed)
+1. RenameTest.singleFilenameTorrent (3 failures) and multifileTorrent (14): first `expectHaveNone` saw `st->error == TR_STAT_LOCAL_ERROR` ("Paused torrent as no data was found"). Classification: code translation error (torrent.rs `on_metainfo_completed`, dropped `else`; backtrace of `completion_.set_has_all()` showed it called from `tr_torrentNew`, so the later `tr_torrentVerify` saw has_total 14 and no files). Fixed (change 1). 14 -> 12 and 3 -> 1 failures.
+2. Remaining: `tr_torrentFile(tor, i).name` returned the pre-rename name (EXPECT_STREQ at rename_test.rs 356, 526, 545, 547, 575, 577, 647, 649, 687 x4, 715). Classification: code translation error (stale `file_subpath_c_`, D-106(b) copy never refreshed). Fixed (change 2). All 22 then passed.
+No replaced-library difference, no environment failure (no GTEST_SKIP or `DISABLED_` test in these three files).
+
+## Evidence
+- ci-logs/ci-run-p2w5-BF5j.log: `CI PASSED` (fmt, build --all-targets, clippy -D warnings, tests, line-check, count-unsafe). First CI run failed only at count-unsafe (5 SAFETY placements above), fixed and rerun.
+- cargo test --workspace: 689 passed / 0 failed / 11 ignored (667 + ResumeTest 13 + RenameTest 3 + HandshakeTest 6); libtransmission lib 640 passed / 11 ignored (ci-logs/cargo-test-p2w5-BF5j.log, test-threads=1).
+- ci-logs/pass-compare-p2w5-BF5j.log: 513 expected, 512 passed, 0 failed, 1 missing (TorrentsPieceSpanTest.exposesFilePieceSpan, D-110), 9 extra; resume-test.cc 13/13, rename-test.cc 3/3, handshake-test.cc 6/6.
+- count-unsafe: MISSING 0 (3822 unsafe, 3813 SAFETY lines); count-stubs: 0 files, 0 items.
+- devcheck (resume_test rename_test handshake_test resume torrent handshake session test_fixtures): checked 200, 3 reported, all pre-existing and untouched: session_id.005 (withdrawn), torrents.001 (stub file, torrents module), handshake.150 (WITHDRAWN row whose format the checker does not parse; path is a deleted part file). All rows touched in this task match.

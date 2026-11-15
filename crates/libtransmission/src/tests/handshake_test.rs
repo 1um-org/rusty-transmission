@@ -43,6 +43,7 @@ use std::collections::BTreeMap;
 //|
 //| #include <event2/util.h>
 use tr_libevent_sys::*;
+use crate::shim::sys::evutil_socket_t;
 //|
 //| #include <libtransmission/transmission.h>
 use crate::transmission::*;
@@ -332,6 +333,7 @@ EXPECT_EQ!(0, unsafe { evutil_make_socket_nonblocking(sockpair[1]) });
 //|                           sockpair[1] };
 // SAFETY: session is the live session the test created, and its top_bandwidth_ outlives the peer io.
 let peer_socket = unsafe { tr_peer_socket::new__2(&*session, &self.DefaultPeerSockAddr, sockpair[0]) };
+// SAFETY: session is the live session the test created; the pointer to its top_bandwidth_ is only stored by the peer io, which the session outlives.
 let io = tr_peerIo::new_incoming(session, unsafe { &mut (*session).top_bandwidth_ as *mut tr_bandwidth }, peer_socket);
 return (io, sockpair[1]);
 //|     }
@@ -362,6 +364,7 @@ EXPECT_EQ!(0, unsafe { evutil_make_socket_nonblocking(sockpair[1]) });
 //|             false /*seed*/);
 // SAFETY: session is the live session the test created, and its top_bandwidth_ outlives the peer io.
 let peer_socket = unsafe { tr_peer_socket::new__2(&*session, &self.DefaultPeerSockAddr, sockpair[0] as tr_socket_t) };
+// SAFETY: session is the live session the test created; the pointer to its top_bandwidth_ is only stored by the peer io, which the session outlives.
 let peer_io = tr_peerIo::create(session, peer_socket, unsafe { &mut (*session).top_bandwidth_ as *mut tr_bandwidth }, Some(info_hash), false, false);
 //|         return std::pair{ std::move(peer_io), sockpair[1] };
 return (peer_io, sockpair[1]);
