@@ -104,7 +104,9 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | (rs map) | rpc_server.rs at 1490615: h 1→3, cc 1→641, cc 402→1360, cc 723→1894, end 2444 | | | |
 | BF5g | build-fix per docs/phase2/w5-build/BF5g-brief.md (+ R4.8 constructor hazard) | sonnet/low | done 9771ca8: CI PASSED 618/0/9, pass-compare 441/442 (D-110), MISSING 0, **stubs 0 files/0 items** (stubs/ dir gone, no `#[path = "stubs` in lib.rs), R4.8 Box ctor, DEV rpc_server.250/251, rpc_server.001 withdrawn; COORD devcheck rpc_server/session/rpcimpl 119/1 (session_id.005 withdrawn); no DEV id lost (113k) | BF5g.md |
 | (rs map) | rpc_server.rs at 9771ca8: h 1→3, cc 1→668, cc 402→1395, cc 723→1974, end 2557 | | | |
-| R5g-1/2 | review rpc_server.rs 1-1394 / 1395-2557 + BF5g hunks in other files | haiku/low | running | R5g-1/2.md |
+| R5g-1/2 | review rpc_server.rs 1-1394 / 1395-2557 + BF5g hunks in other files | haiku/low | done: R5g-1 b7742c9 reject 0/6/2 (full); R5g-2 64a28d0 reject 0/4/3 (full; R4.8 PASS) | R5g-1/2.md |
+| COORD | rulings D-124 | — | done | |
+| RF5g-1 | D-124 all items + full CI | sonnet/low | running | RF5g-1-applied.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
