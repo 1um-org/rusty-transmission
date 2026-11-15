@@ -31,9 +31,11 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | VR5a | verify RF5a-1 + 5a evidence | haiku/low | done 68129bd: all code files sign-off; DEVIATIONS reject (17 stale stub locators); CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3/317 (155k) | VR5a.md |
 | RF5a-2 | DEV locators (VR5a) | haiku/low | done aa5363f: 10 rows, 0 mismatches (COORD re-checked) (65k) | RF5a-2-applied.md |
 | R5a-3 | review announcer_test, makemeta_test + BF test hunks | haiku/low | done 2f306c4: reject 0/2/0 + COORD (char const* vs *const u8 fixture cast) | R5a-3.md |
-| T5b-1 | parts resume.h.01 (56) + resume.cc.01 (1-414) | haiku/low | in flight | |
-| T5b-2 | part resume.cc.02 (415-745) | haiku/low | in flight | |
-| T5b-3 | part resume.cc.03 (746-1126) | haiku/low | in flight | |
+| T5b-1 | parts resume.h.01 (56) + resume.cc.01 (1-414) | haiku/low | done 8a49418: 0 gaps, DEV resume.100-101 (337k: over 300k at 470 lines) | |
+| T5b-2 | part resume.cc.02 (415-745) | haiku/low | done fe60505: line-check OK, 1 gap, UB-resume-150 | |
+| T5b-3 | part resume.cc.03 (746-1126) | haiku/low | done 2d3dc6a+8a0ea98: 0 gaps, DEV resume.200-203 (311k) | |
+| COORD | reassemble src/resume.rs (line-check OK, 2 sections 1182 lines; 1997 rs lines), parts deleted | — | done | |
+| BF5b | build-fix resume.rs, stub growth session/torrent; target 564/0/9, 387/387 | haiku/low | in flight | docs/phase2/w5-build/BF5b.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
