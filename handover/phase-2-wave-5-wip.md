@@ -43,8 +43,8 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | VR5b | verify RF5b-1 + 5b evidence | haiku/low | done 15dd5cd: stubs sign-off; resume.rs + DEVIATIONS cosmetic reject; CI PASSED, 564/0/9, 387/387/0/0, unsafe 2713/2702/0, stubs 3/363 (164k) | VR5b.md |
 | RF5b-2 | VR5b cosmetics (22 lines indent, 6 locators) | haiku/low | done d2e7b51: CI PASSED, line-check OK; COORD re-checked 77 DEV rows (64k) | RF5b-2-applied.md |
 | COORD2 | 5c plan D-110, brief docs/phase2/w5-notes/T5c-common.md | — | done | |
-| T5c-1..4 | parts torrent.h.01 (1-367, DEV 010-049), .02 (368-796, 050-099), .03 (797-1235, 100-149), .04 (1236-1453, 150-199; emits struct) | haiku/low | running (parallel) | T5c-1..4.md |
-| T5c-5..7 + TT5c | torrent.cc.01-03 (DEV 200-349); TT5c torrent_queue_test.rs + parts/torrents_test.cc.01 (1-310) | haiku/low | pending (after header parts) | |
+| T5c-1..4 | parts torrent.h.01 (1-367, DEV 010-049), .02 (368-796, 050-099), .03 (797-1235, 100-149), .04 (1236-1453, 150-199; emits struct) | haiku/low | done: 13c3e52 (3 gaps value-init, DEV 010-012; 216k), 7f9a102 (0 gaps; BF: torrent_filename, labels dup of torrent_ctor, set_files_wanted type), b505c86 (0 gaps; 190k), 85db45d (DEV 150-151, 67 fields; BF: stub CumulativeCount name); COORD: 4 header parts assembled line-check OK (1453 lines) | T5c-1..4.md |
+| T5c-5..7 + TT5c | torrent.cc.01-03 (DEV 200-349); TT5c torrent_queue_test.rs + parts/torrents_test.cc.01 (1-310) | haiku/low | running | |
 | T5c-8..11 | torrent.cc.04-07 (DEV 350-549) | haiku/low | pending | |
 
 ## Sub-wave status
