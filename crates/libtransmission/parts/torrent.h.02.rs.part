@@ -1,0 +1,803 @@
+//|     [[nodiscard]] constexpr auto has_total() const
+//|     {
+impl tr_torrent {
+    pub fn has_total(&self) -> u64 {
+//|         return completion_.has_total();
+        self.completion_.has_total()
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] auto create_piece_bitfield() const
+//|     {
+impl tr_torrent {
+    pub fn create_piece_bitfield(&self) -> Vec<u8> {
+//|         return completion_.create_piece_bitfield();
+        self.completion_.create_piece_bitfield()
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr bool is_done() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn is_done(&self) -> bool {
+//|         return completeness_ != TR_LEECH;
+        self.completeness_ != TR_LEECH
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr bool is_seed() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn is_seed(&self) -> bool {
+//|         return completeness_ == TR_SEED;
+        self.completeness_ == TR_SEED
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr bool is_partial_seed() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn is_partial_seed(&self) -> bool {
+//|         return completeness_ == TR_PARTIAL_SEED;
+        self.completeness_ == TR_PARTIAL_SEED
+//|     }
+    }
+}
+//|
+//|     void amount_done_bins(float* tab, int n_tabs) const
+//|     {
+impl tr_torrent {
+    pub fn amount_done_bins(&self, tab: *mut f32, n_tabs: i32) {
+//|         completion_.amount_done(tab, n_tabs);
+        self.completion_.amount_done(tab, n_tabs as usize);
+//|     }
+    }
+}
+//|
+//|     /// FILE <-> PIECE
+//|
+//|     [[nodiscard]] auto piece_span_for_file(tr_file_index_t file) const
+//|     {
+impl tr_torrent {
+    pub fn piece_span_for_file(&self, file: tr_file_index_t) -> tr_file_piece_map__piece_span_t {
+//|         return fpm_.piece_span_for_file(file);
+        self.fpm_.piece_span_for_file(file)
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] auto file_offset(tr_block_info::Location loc) const
+//|     {
+impl tr_torrent {
+    pub fn file_offset(&self, loc: tr_block_info__Location) -> tr_file_piece_map__file_offset_t {
+//|         return fpm_.file_offset(loc.byte);
+        self.fpm_.file_offset(loc.byte)
+//|     }
+    }
+}
+//|
+//|     /// WANTED
+//|
+//|     [[nodiscard]] bool piece_is_wanted(tr_piece_index_t piece) const
+//|     {
+impl tr_torrent {
+    pub fn piece_is_wanted(&self, piece: tr_piece_index_t) -> bool {
+//|         return files_wanted_.piece_wanted(piece);
+        self.files_wanted_.piece_wanted(piece)
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] TR_CONSTEXPR20 bool file_is_wanted(tr_file_index_t file) const
+//|     {
+impl tr_torrent {
+    pub fn file_is_wanted(&self, file: tr_file_index_t) -> bool {
+//|         return files_wanted_.file_wanted(file);
+        self.files_wanted_.file_wanted(file)
+//|     }
+    }
+}
+//|
+//|     void init_files_wanted(tr_file_index_t const* files, size_t n_files, bool wanted)
+//|     {
+impl tr_torrent {
+    pub fn init_files_wanted(&mut self, files: *const tr_file_index_t, n_files: usize, wanted: bool) {
+//|         set_files_wanted(files, n_files, wanted, /*is_bootstrapping*/ true);
+        self.set_files_wanted__2(files, n_files, wanted, true);
+//|     }
+    }
+}
+//|
+//|     void set_files_wanted(tr_file_index_t const* files, size_t n_files, bool wanted)
+//|     {
+impl tr_torrent {
+    pub fn set_files_wanted(&mut self, files: *const tr_file_index_t, n_files: usize, wanted: bool) {
+//|         set_files_wanted(files, n_files, wanted, /*is_bootstrapping*/ false);
+        self.set_files_wanted__2(files, n_files, wanted, false);
+//|     }
+    }
+}
+//|
+//|     /// PRIORITIES
+//|
+//|     [[nodiscard]] tr_priority_t piece_priority(tr_piece_index_t piece) const
+//|     {
+impl tr_torrent {
+    pub fn piece_priority(&self, piece: tr_piece_index_t) -> tr_priority_t {
+//|         return file_priorities_.piece_priority(piece);
+        self.file_priorities_.piece_priority(piece)
+//|     }
+    }
+}
+//|
+//|     void set_file_priorities(tr_file_index_t const* files, tr_file_index_t file_count, tr_priority_t priority);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     void set_file_priority(tr_file_index_t file, tr_priority_t priority)
+//|     {
+impl tr_torrent {
+    pub fn set_file_priority(&mut self, file: tr_file_index_t, priority: tr_priority_t) {
+//|         set_file_priorities(&file, 1U, priority);
+        self.set_file_priorities(&file as *const tr_file_index_t, 1, priority);
+//|     }
+    }
+}
+//|
+//|     /// LOCATION
+//|
+//|     [[nodiscard]] constexpr tr_interned_string current_dir() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn current_dir(&self) -> tr_interned_string {
+//|         return current_dir_;
+        self.current_dir_
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr tr_interned_string download_dir() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn download_dir(&self) -> tr_interned_string {
+//|         return download_dir_;
+        self.download_dir_
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr tr_interned_string incomplete_dir() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn incomplete_dir(&self) -> tr_interned_string {
+//|         return incomplete_dir_;
+        self.incomplete_dir_
+//|     }
+    }
+}
+//|
+//|     /// METAINFO
+//|
+//|     [[nodiscard]] constexpr auto const& metainfo() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn metainfo(&self) -> &tr_torrent_metainfo {
+//|         return metainfo_;
+        &self.metainfo_
+//|     }
+    }
+}
+//|
+//|     /// METAINFO - FILES
+//|
+//|     [[nodiscard]] TR_CONSTEXPR20 auto const& files() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn files(&self) -> &tr_torrent_files {
+//|         return metainfo_.files();
+        self.metainfo_.files()
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] TR_CONSTEXPR20 auto file_count() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn file_count(&self) -> usize {
+//|         return metainfo_.file_count();
+        self.metainfo_.file_count()
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] TR_CONSTEXPR20 auto const& file_subpath(tr_file_index_t i) const
+//|     {
+impl tr_torrent {
+    pub fn file_subpath(&self, i: tr_file_index_t) -> &Vec<u8> {
+//|         return metainfo_.file_subpath(i);
+        self.metainfo_.file_subpath(i)
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] TR_CONSTEXPR20 auto file_size(tr_file_index_t i) const
+//|     {
+impl tr_torrent {
+    pub fn file_size(&self, i: tr_file_index_t) -> u64 {
+//|         return metainfo_.file_size(i);
+        self.metainfo_.file_size(i)
+//|     }
+    }
+}
+//|
+//|     void set_file_subpath(tr_file_index_t i, std::string_view subpath)
+//|     {
+impl tr_torrent {
+    pub fn set_file_subpath(&mut self, i: tr_file_index_t, subpath: &[u8]) {
+//|         metainfo_.set_file_subpath(i, subpath);
+        self.metainfo_.set_file_subpath(i, subpath);
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] std::optional<tr_torrent_files::FoundFile> find_file(tr_file_index_t file_index) const;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] bool has_any_local_data() const;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     /// METAINFO - TRACKERS
+//|
+//|     [[nodiscard]] constexpr auto const& announce_list() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn announce_list(&self) -> &tr_announce_list {
+//|         return metainfo_.announce_list();
+        self.metainfo_.announce_list__2()
+//|     }
+    }
+}
+//|
+//|     bool set_announce_list(tr_announce_list announce_list);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     bool set_announce_list(std::string_view announce_list_str);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     /// METAINFO - WEBSEEDS
+//|
+//|     [[nodiscard]] TR_CONSTEXPR20 auto webseed_count() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn webseed_count(&self) -> usize {
+//|         return metainfo_.webseed_count();
+        self.metainfo_.webseed_count()
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] TR_CONSTEXPR20 auto const& webseed(size_t i) const
+//|     {
+impl tr_torrent {
+    pub fn webseed(&self, i: usize) -> &Vec<u8> {
+//|         return metainfo_.webseed(i);
+        self.metainfo_.webseed(i)
+//|     }
+    }
+}
+//|
+//|     /// METAINFO - OTHER
+//|
+//|     [[nodiscard]] auto piece_hash(tr_piece_index_t i) const
+//|     {
+impl tr_torrent {
+    pub fn piece_hash(&self, i: tr_piece_index_t) -> &tr_sha1_digest_t {
+//|         return metainfo_.piece_hash(i);
+        self.metainfo_.piece_hash(i)
+//|     }
+    }
+}
+//|
+//|     void set_name(std::string_view name)
+//|     {
+impl tr_torrent {
+    pub fn set_name(&mut self, name: &[u8]) {
+//|         metainfo_.set_name(name);
+        self.metainfo_.set_name(name);
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto const& name() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn name(&self) -> &Vec<u8> {
+//|         return metainfo_.name();
+        self.metainfo_.name()
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto const& info_hash() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn info_hash(&self) -> &tr_sha1_digest_t {
+//|         return metainfo_.info_hash();
+        self.metainfo_.info_hash()
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto is_private() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn is_private(&self) -> bool {
+//|         return metainfo_.is_private();
+        self.metainfo_.is_private()
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto is_public() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn is_public(&self) -> bool {
+//|         return !this->is_private();
+        !self.is_private()
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto const& info_hash_string() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn info_hash_string(&self) -> &tr_sha1_string {
+//|         return metainfo_.info_hash_string();
+        self.metainfo_.info_hash_string()
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto date_created() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn date_created(&self) -> i64 {
+//|         return metainfo_.date_created();
+        *self.metainfo_.date_created()
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] auto torrent_filename() const
+//|     {
+impl tr_torrent {
+    pub fn torrent_filename(&self) -> Vec<u8> {
+//|         return metainfo_.torrent_file();
+        self.metainfo_.torrent_file(&[])
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] auto magnet_filename() const
+//|     {
+impl tr_torrent {
+    pub fn magnet_filename(&self) -> Vec<u8> {
+//|         return metainfo_.magnet_file();
+        self.metainfo_.magnet_file(&[])
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] auto store_filename() const
+//|     {
+impl tr_torrent {
+    pub fn store_filename(&self) -> Vec<u8> {
+//|         return has_metainfo() ? torrent_filename() : magnet_filename();
+        if self.has_metainfo() { self.torrent_filename() } else { self.magnet_filename() }
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] auto torrent_file() const
+//|     {
+impl tr_torrent {
+    pub fn torrent_file(&self) -> Vec<u8> {
+//|         return metainfo_.torrent_file(session->torrentDir());
+        self.metainfo_.torrent_file(unsafe { (*self.session).torrentDir() })
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] auto magnet_file() const
+//|     {
+impl tr_torrent {
+    pub fn magnet_file(&self) -> Vec<u8> {
+//|         return metainfo_.magnet_file(session->torrentDir());
+        self.metainfo_.magnet_file(unsafe { (*self.session).torrentDir() })
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] auto store_file() const
+//|     {
+impl tr_torrent {
+    pub fn store_file(&self) -> Vec<u8> {
+//|         return has_metainfo() ? torrent_file() : magnet_file();
+        if self.has_metainfo() { self.torrent_file() } else { self.magnet_file() }
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] auto resume_file() const
+//|     {
+impl tr_torrent {
+    pub fn resume_file(&self) -> Vec<u8> {
+//|         return metainfo_.resume_file(session->resumeDir());
+        self.metainfo_.resume_file(unsafe { (*self.session).resumeDir() })
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] auto magnet() const
+//|     {
+impl tr_torrent {
+    pub fn magnet(&self) -> Vec<u8> {
+//|         return metainfo_.magnet();
+        self.metainfo_.magnet()
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto const& comment() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn comment(&self) -> &Vec<u8> {
+//|         return metainfo_.comment();
+        self.metainfo_.comment()
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto const& creator() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn creator(&self) -> &Vec<u8> {
+//|         return metainfo_.creator();
+        self.metainfo_.creator()
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto const& source() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn source(&self) -> &Vec<u8> {
+//|         return metainfo_.source();
+        self.metainfo_.source()
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto info_dict_size() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn info_dict_size(&self) -> u64 {
+//|         return metainfo_.info_dict_size();
+        self.metainfo_.info_dict_size()
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto info_dict_offset() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn info_dict_offset(&self) -> u64 {
+//|         return metainfo_.info_dict_offset();
+        self.metainfo_.info_dict_offset()
+//|     }
+    }
+}
+//|
+//|     /// METAINFO - PIECE CHECKSUMS
+//|
+//|     [[nodiscard]] bool ensure_piece_is_checked(tr_piece_index_t piece);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     /// METAINFO - MAGNET
+//|
+//|     void maybe_start_metadata_transfer(int64_t size) noexcept;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] std::optional<tr_metadata_piece> get_metadata_piece(int64_t piece) const;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     void set_metadata_piece(int64_t piece, void const* data, size_t len);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] std::optional<int64_t> get_next_metadata_request(time_t now) noexcept;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] double get_metadata_percent() const noexcept;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     ///
+//|
+//|     [[nodiscard]] tr_stat stats() const;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] constexpr auto queue_direction() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn queue_direction(&self) -> tr_direction {
+//|         return is_done() ? TR_UP : TR_DOWN;
+        if self.is_done() { TR_UP } else { TR_DOWN }
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto is_queued(tr_direction const dir) const noexcept
+//|     {
+impl tr_torrent {
+    pub fn is_queued(&self, dir: tr_direction) -> bool {
+//|         return is_queued_ && dir == queue_direction();
+        self.is_queued_ && dir == self.queue_direction()
+//|     }
+    }
+}
+//|
+//|     void set_is_queued(bool queued = true) noexcept
+//|     {
+impl tr_torrent {
+    pub fn set_is_queued(&mut self, queued: bool) {
+//|         if (is_queued_ != queued)
+//|         {
+        if self.is_queued_ != queued {
+//|             is_queued_ = queued;
+            self.is_queued_ = queued;
+//|             mark_changed();
+            self.mark_changed();
+//|             set_dirty();
+            self.set_dirty();
+//|         }
+        }
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto allows_pex() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn allows_pex(&self) -> bool {
+//|         return this->is_public() && this->session->allows_pex();
+        self.is_public() && unsafe { (*self.session).allows_pex() }
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto allows_dht() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn allows_dht(&self) -> bool {
+//|         return this->is_public() && this->session->allowsDHT();
+        self.is_public() && unsafe { (*self.session).allowsDHT() }
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto allows_lpd() const noexcept // local peer discovery
+//|     {
+impl tr_torrent {
+    pub fn allows_lpd(&self) -> bool {
+//|         return this->is_public() && this->session->allowsLPD();
+        self.is_public() && unsafe { (*self.session).allowsLPD() }
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr bool client_can_download() const
+//|     {
+impl tr_torrent {
+    pub fn client_can_download(&self) -> bool {
+//|         return this->is_piece_transfer_allowed(TR_PEER_TO_CLIENT);
+        self.is_piece_transfer_allowed(TR_PEER_TO_CLIENT)
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr bool client_can_upload() const
+//|     {
+impl tr_torrent {
+    pub fn client_can_upload(&self) -> bool {
+//|         return this->is_piece_transfer_allowed(TR_CLIENT_TO_PEER);
+        self.is_piece_transfer_allowed(TR_CLIENT_TO_PEER)
+//|     }
+    }
+}
+//|
+//|     void set_download_dir(std::string_view path, bool is_new_torrent = false);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     void refresh_current_dir();
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] constexpr auto id() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn id(&self) -> tr_torrent_id_t {
+//|         return unique_id_;
+        self.unique_id_
+//|     }
+    }
+}
+//|
+//|     void init_id(tr_torrent_id_t id)
+//|     {
+impl tr_torrent {
+    pub fn init_id(&mut self, id: tr_torrent_id_t) {
+//|         TR_ASSERT(unique_id_ == tr_torrent_id_t{});
+        TR_ASSERT!(self.unique_id_ == tr_torrent_id_t::default());
+//|         TR_ASSERT(id != tr_torrent_id_t{});
+        TR_ASSERT!(id != tr_torrent_id_t::default());
+//|         unique_id_ = id;
+        self.unique_id_ = id;
+//|     }
+    }
+}
+//|
+//|     constexpr void set_date_active(time_t when) noexcept
+//|     {
+impl tr_torrent {
+    pub fn set_date_active(&mut self, when: i64) {
+//|         this->date_active_ = when;
+        self.date_active_ = when;
+//|
+//|         bump_date_changed(when);
+        self.bump_date_changed(when);
+//|         set_dirty();
+        self.set_dirty();
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto activity() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn activity(&self) -> tr_torrent_activity {
+//|         if (verify_state_ == VerifyState::Active)
+//|         {
+        if self.verify_state_ == tr_torrent__VerifyState::Active {
+//|             return TR_STATUS_CHECK;
+            return TR_STATUS_CHECK;
+//|         }
+        }
+//|
+//|         if (verify_state_ == VerifyState::Queued)
+//|         {
+        if self.verify_state_ == tr_torrent__VerifyState::Queued {
+//|             return TR_STATUS_CHECK_WAIT;
+            return TR_STATUS_CHECK_WAIT;
+//|         }
+        }
+//|
+//|         if (is_running())
+//|         {
+        if self.is_running() {
+//|             return is_done() ? TR_STATUS_SEED : TR_STATUS_DOWNLOAD;
+            return if self.is_done() { TR_STATUS_SEED } else { TR_STATUS_DOWNLOAD };
+//|         }
+        }
+//|
+//|         if (is_queued(TR_UP) && session->queueEnabled(TR_UP))
+//|         {
+        if self.is_queued(TR_UP) && unsafe { (*self.session).queueEnabled(TR_UP) } {
+//|             return TR_STATUS_SEED_WAIT;
+            return TR_STATUS_SEED_WAIT;
+//|         }
+        }
+//|
+//|         if (is_queued(TR_DOWN) && session->queueEnabled(TR_DOWN))
+//|         {
+        if self.is_queued(TR_DOWN) && unsafe { (*self.session).queueEnabled(TR_DOWN) } {
+//|             return TR_STATUS_DOWNLOAD_WAIT;
+            return TR_STATUS_DOWNLOAD_WAIT;
+//|         }
+        }
+//|
+//|         return TR_STATUS_STOPPED;
+        TR_STATUS_STOPPED
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto const& labels() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn labels(&self) -> &tr_torrent__labels_t {
+//|         return labels_;
+        &self.labels_
+//|     }
+    }
+}
+//|
+//|     void set_labels(labels_t const& new_labels);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     /** Return the mime-type (e.g. "audio/x-flac") that matches more of the
+//|         torrent's content than any other mime-type. */
+//|     [[nodiscard]] std::string_view primary_mime_type() const;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     void set_sequential_download(bool is_sequential) noexcept
+//|     {
+impl tr_torrent {
+    pub fn set_sequential_download(&mut self, is_sequential: bool) {
+//|         if (is_sequential != sequential_download_)
+//|         {
+        if is_sequential != self.sequential_download_ {
+//|             if (is_sequential)
+//|             {
+            if is_sequential {
+//|                 session->flush_torrent_files(id());
+                unsafe { (*self.session).flush_torrent_files(self.id()) };
+//|             }
+            }
+//|             sequential_download_ = is_sequential;
+            self.sequential_download_ = is_sequential;
+//|             sequential_download_changed_.emit(this, is_sequential);
+            let this: *mut tr_torrent = self;
+            unsafe { (*this).sequential_download_changed_.emit((this, is_sequential)) };
+//|             set_dirty();
+            self.set_dirty();
+//|         }
+        }
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto is_sequential_download() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn is_sequential_download(&self) -> bool {
+//|         return sequential_download_;
+        self.sequential_download_
+//|     }
+    }
+}
+//|
+//|     bool set_sequential_download_from_piece(tr_piece_index_t piece) noexcept
+//|     {
+impl tr_torrent {
+    pub fn set_sequential_download_from_piece(&mut self, piece: tr_piece_index_t) -> bool {
+//|         auto const is_valid = piece < piece_count();
+        let is_valid = piece < self.piece_count();
+//|         if (is_valid && piece != sequential_download_from_piece_)
+//|         {
+        if is_valid && piece != self.sequential_download_from_piece_ {
+//|             sequential_download_from_piece_ = piece;
+            self.sequential_download_from_piece_ = piece;
+//|             sequential_download_from_piece_changed_.emit(this, piece);
+            let this: *mut tr_torrent = self;
+            unsafe { (*this).sequential_download_from_piece_changed_.emit((this, piece)) };
+//|             return true;
+            return true;
+//|         }
+        }
+//|         return false;
+        false
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto sequential_download_from_piece() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn sequential_download_from_piece(&self) -> tr_piece_index_t {
+//|         return sequential_download_from_piece_;
+        self.sequential_download_from_piece_
+//|     }
+    }
+}
+//|
