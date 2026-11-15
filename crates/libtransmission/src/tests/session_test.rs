@@ -1,9 +1,4 @@
 use crate::*;
-use crate::shim;
-use crate::shim::strings::{B, c_str, cstr_to_sv};
-use crate::error::tr_error;
-use crate::tr_strbuf::tr_pathbuf;
-use crate::config_dir_lock::tr_config_dir_lock__Status;
 //@ upstream: tests/libtransmission/session-test.cc
 //| // This file Copyright (C) 2013-2022 Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -39,14 +34,17 @@ use crate::transmission::*;
 use crate::crypto_utils::*;
 //| #include <libtransmission/file.h>
 use crate::file::*;
+use crate::error::tr_error;
 //| #include <libtransmission/quark.h>
 use crate::quark::*;
 //| #include <libtransmission/session-id.h>
 use crate::session_id::*;
 //| #include <libtransmission/session.h>
 use crate::session::*;
+use crate::config_dir_lock::tr_config_dir_lock__Status;
 //| #include <libtransmission/utils.h>
 use crate::utils::*;
+use crate::tr_strbuf::tr_pathbuf;
 //| #include <libtransmission/variant.h>
 use crate::variant::*;
 //| #include <libtransmission/version.h>
@@ -57,6 +55,7 @@ use crate::version::*;
 //| #include "test-fixtures.h"
 use super::test_fixtures::*;
 use crate::shim::gtest::*;
+use crate::shim::strings::{B, c_str, cstr_to_sv};
 //|
 //| using namespace std::literals;
 // [no-equivalent: using-directive]
@@ -430,6 +429,7 @@ TEST_F!(SessionTest, peerId, |_this| {
 //|
 //| namespace current_time_mock
 //| {
+// [gap: anonymous namespace nested in a named namespace; its items are pub(crate) so the parent module can call get/set (RULEBOOK covers only the reverse case)]
 pub mod current_time_mock {
 //| namespace
 // [no-equivalent: anonymous namespace; items are private]
@@ -574,25 +574,25 @@ TEST_F!(SessionTest, sessionId, |_this| {
 //| {
 TEST_F!(SessionTest, getDefaultSettingsIncludesSubmodules, |_this| {
 //|     auto settings = tr_sessionGetDefaultSettings();
-let mut settings = tr_sessionGetDefaultSettings();
+    let mut settings = tr_sessionGetDefaultSettings();
 //|     auto* settings_map = settings.get_if<tr_variant::Map>();
-let settings_map = settings.get_if::<tr_variant__Map>();
+    let settings_map = settings.get_if::<tr_variant__Map>();
 //|     ASSERT_NE(settings_map, nullptr);
-ASSERT_TRUE!(settings_map.is_some());
+    ASSERT_TRUE!(settings_map.is_some());
 //|
 //|     // Choose a setting from each of [tr_session, tr_session_alt_speeds, tr_rpc_server] to test all of them.
 //|     // These are all `false` by default
 //|     for (auto const& key : { TR_KEY_peer_port_random_on_start, TR_KEY_alt_speed_time_enabled, TR_KEY_rpc_enabled })
 //|     {
-for key in [TR_KEY_peer_port_random_on_start, TR_KEY_alt_speed_time_enabled, TR_KEY_rpc_enabled].iter().copied() {
+    for key in [TR_KEY_peer_port_random_on_start, TR_KEY_alt_speed_time_enabled, TR_KEY_rpc_enabled].iter().copied() {
 //|         auto flag = settings_map->value_if<bool>(key);
-let flag = settings_map.as_ref().unwrap().value_if::<bool>(key);
+    let flag = settings_map.as_ref().unwrap().value_if::<bool>(key);
 //|         ASSERT_TRUE(flag);
-ASSERT_TRUE!(flag.is_some());
+    ASSERT_TRUE!(flag.is_some());
 //|         EXPECT_FALSE(*flag);
-EXPECT_FALSE!(flag.unwrap());
+    EXPECT_FALSE!(flag.unwrap());
 //|     }
-}
+    }
 //| }
 });
 //|
@@ -601,44 +601,44 @@ EXPECT_FALSE!(flag.unwrap());
 TEST_F!(SessionTest, honorsSettings, |this| {
 //|     // Baseline: confirm that these settings are disabled by default
 //|     EXPECT_FALSE(session_->isPortRandom());
-// SAFETY: session_ is the live session created in SetUp().
-let port_random = unsafe { (*this.session_).isPortRandom() };
-EXPECT_FALSE!(port_random);
+    // SAFETY: session_ is the live session created in SetUp().
+    let port_random = unsafe { (*this.session_).isPortRandom() };
+    EXPECT_FALSE!(port_random);
 //|     EXPECT_FALSE(tr_sessionUsesAltSpeedTime(session_));
-EXPECT_FALSE!(tr_sessionUsesAltSpeedTime(this.session_));
+    EXPECT_FALSE!(tr_sessionUsesAltSpeedTime(this.session_));
 //|     EXPECT_FALSE(tr_sessionIsRPCEnabled(session_));
-EXPECT_FALSE!(tr_sessionIsRPCEnabled(this.session_));
+    EXPECT_FALSE!(tr_sessionIsRPCEnabled(this.session_));
 //|
 //|     // Choose a setting from each of [tr_session, tr_session_alt_speeds, tr_rpc_server] to test all of them.
 //|     // These are all `false` by default
 //|     auto settings = tr_sessionGetDefaultSettings();
-let mut settings = tr_sessionGetDefaultSettings();
+    let mut settings = tr_sessionGetDefaultSettings();
 //|     auto* settings_map = settings.get_if<tr_variant::Map>();
-let mut settings_map = settings.get_if::<tr_variant__Map>();
+    let mut settings_map = settings.get_if::<tr_variant__Map>();
 //|     ASSERT_NE(settings_map, nullptr);
-ASSERT_TRUE!(settings_map.is_some());
+    ASSERT_TRUE!(settings_map.is_some());
 //|     for (auto const& key : { TR_KEY_peer_port_random_on_start, TR_KEY_alt_speed_time_enabled, TR_KEY_rpc_enabled })
 //|     {
-for key in [TR_KEY_peer_port_random_on_start, TR_KEY_alt_speed_time_enabled, TR_KEY_rpc_enabled].iter().copied() {
+    for key in [TR_KEY_peer_port_random_on_start, TR_KEY_alt_speed_time_enabled, TR_KEY_rpc_enabled].iter().copied() {
 //|         settings_map->insert_or_assign(key, true);
-settings_map.as_mut().unwrap().insert_or_assign(key, true);
+    settings_map.as_mut().unwrap().insert_or_assign(key, true);
 //|     }
-}
+    }
 //|     auto* session = tr_sessionInit(sandboxDir(), false, settings);
-let session = tr_sessionInit(&this.base.sandboxDir(), false, &settings);
+    let session = tr_sessionInit(&this.base.sandboxDir(), false, &settings);
 //|
 //|     // confirm that these settings were enabled
 //|     EXPECT_TRUE(session->isPortRandom());
-// SAFETY: session is the live session returned by tr_sessionInit() above.
-let port_random = unsafe { (*session).isPortRandom() };
-EXPECT_TRUE!(port_random);
+    // SAFETY: session is the live session returned by tr_sessionInit() above.
+    let port_random = unsafe { (*session).isPortRandom() };
+    EXPECT_TRUE!(port_random);
 //|     EXPECT_TRUE(tr_sessionUsesAltSpeedTime(session));
-EXPECT_TRUE!(tr_sessionUsesAltSpeedTime(session));
+    EXPECT_TRUE!(tr_sessionUsesAltSpeedTime(session));
 //|     EXPECT_TRUE(tr_sessionIsRPCEnabled(session));
-EXPECT_TRUE!(tr_sessionIsRPCEnabled(session));
+    EXPECT_TRUE!(tr_sessionIsRPCEnabled(session));
 //|
 //|     tr_sessionClose(session);
-tr_sessionClose(session, 15);
+    tr_sessionClose(session, 15);
 //| }
 });
 //|
@@ -647,40 +647,40 @@ tr_sessionClose(session, 15);
 TEST_F!(SessionTest, savesSettings, |this| {
 //|     // Baseline: confirm that these settings are disabled by default
 //|     EXPECT_FALSE(session_->isPortRandom());
-// SAFETY: session_ is the live session created in SetUp().
-let port_random = unsafe { (*this.session_).isPortRandom() };
-EXPECT_FALSE!(port_random);
+    // SAFETY: session_ is the live session created in SetUp().
+    let port_random = unsafe { (*this.session_).isPortRandom() };
+    EXPECT_FALSE!(port_random);
 //|     EXPECT_FALSE(tr_sessionUsesAltSpeedTime(session_));
-EXPECT_FALSE!(tr_sessionUsesAltSpeedTime(this.session_));
+    EXPECT_FALSE!(tr_sessionUsesAltSpeedTime(this.session_));
 //|     EXPECT_FALSE(tr_sessionIsRPCEnabled(session_));
-EXPECT_FALSE!(tr_sessionIsRPCEnabled(this.session_));
+    EXPECT_FALSE!(tr_sessionIsRPCEnabled(this.session_));
 //|
 //|     tr_sessionSetPeerPortRandomOnStart(session_, true);
-tr_sessionSetPeerPortRandomOnStart(this.session_, true);
+    tr_sessionSetPeerPortRandomOnStart(this.session_, true);
 //|     tr_sessionUseAltSpeedTime(session_, true);
-tr_sessionUseAltSpeedTime(this.session_, true);
+    tr_sessionUseAltSpeedTime(this.session_, true);
 //|     tr_sessionSetRPCEnabled(session_, true);
-tr_sessionSetRPCEnabled(this.session_, true);
+    tr_sessionSetRPCEnabled(this.session_, true);
 //|
 //|     // Choose a setting from each of [tr_session, tr_session_alt_speeds, tr_rpc_server] to test all of them.
 //|     auto settings = tr_sessionGetSettings(session_);
-// SAFETY: session_ is the live session created in SetUp().
-let mut settings = tr_sessionGetSettings(unsafe { &*this.session_ });
+    // SAFETY: session_ is the live session created in SetUp().
+    let mut settings = tr_sessionGetSettings(unsafe { &*this.session_ });
 //|     auto* settings_map = settings.get_if<tr_variant::Map>();
-let settings_map = settings.get_if::<tr_variant__Map>();
+    let settings_map = settings.get_if::<tr_variant__Map>();
 //|     ASSERT_NE(settings_map, nullptr);
-ASSERT_TRUE!(settings_map.is_some());
+    ASSERT_TRUE!(settings_map.is_some());
 //|     for (auto const& key : { TR_KEY_peer_port_random_on_start, TR_KEY_alt_speed_time_enabled, TR_KEY_rpc_enabled })
 //|     {
-for key in [TR_KEY_peer_port_random_on_start, TR_KEY_alt_speed_time_enabled, TR_KEY_rpc_enabled].iter().copied() {
+    for key in [TR_KEY_peer_port_random_on_start, TR_KEY_alt_speed_time_enabled, TR_KEY_rpc_enabled].iter().copied() {
 //|         auto flag = settings_map->value_if<bool>(key);
-let flag = settings_map.as_ref().unwrap().value_if::<bool>(key);
+    let flag = settings_map.as_ref().unwrap().value_if::<bool>(key);
 //|         ASSERT_TRUE(flag);
-ASSERT_TRUE!(flag.is_some());
+    ASSERT_TRUE!(flag.is_some());
 //|         EXPECT_TRUE(*flag);
-EXPECT_TRUE!(flag.unwrap());
+    EXPECT_TRUE!(flag.unwrap());
 //|     }
-}
+    }
 //| }
 });
 //|
@@ -688,9 +688,9 @@ EXPECT_TRUE!(flag.unwrap());
 //| {
 TEST_F!(SessionTest, loadTorrentsThenMagnets, |this| {
 //|     static auto constexpr TorrentFile = LIBTRANSMISSION_TEST_ASSETS_DIR "/archlinux-2025.05.01-x86_64.iso.torrent";
-let TorrentFile = format!("{}/archlinux-2025.05.01-x86_64.iso.torrent", LIBTRANSMISSION_TEST_ASSETS_DIR);
+    let TorrentFile = format!("{}/archlinux-2025.05.01-x86_64.iso.torrent", LIBTRANSMISSION_TEST_ASSETS_DIR);
 //|     static auto constexpr MagnetFile = LIBTRANSMISSION_TEST_ASSETS_DIR "/archlinux-2025.05.01-x86_64.iso.magnet";
-let MagnetFile = format!("{}/archlinux-2025.05.01-x86_64.iso.magnet", LIBTRANSMISSION_TEST_ASSETS_DIR);
+    let MagnetFile = format!("{}/archlinux-2025.05.01-x86_64.iso.magnet", LIBTRANSMISSION_TEST_ASSETS_DIR);
 //|
 //|     if (auto error = tr_error{};
 //|         !tr_sys_path_copy(
@@ -702,37 +702,37 @@ let MagnetFile = format!("{}/archlinux-2025.05.01-x86_64.iso.magnet", LIBTRANSMI
 //|             tr_pathbuf{ session_->torrentDir(), "/2e34989b1c60df821b2d046c884d8f4d1858b97a.magnet"sv },
 //|             &error))
 //|     {
-{ let mut error = tr_error::new();
+    { let mut error = tr_error::new();
     // SAFETY: session_ is the live session created in SetUp(); torrentDir() returns a reference into it.
-    let torrent_dir = unsafe { (*this.session_).torrentDir() };
-    if !tr_sys_path_copy(c_str(TorrentFile.as_bytes()).as_ptr(), tr_pathbuf::new__2((torrent_dir, &sv!("/2e34989b1c60df821b2d046c884d8f4d1858b97a.torrent"))).c_str() as *const std::ffi::c_char, Some(&mut error))
-        || !tr_sys_path_copy(c_str(MagnetFile.as_bytes()).as_ptr(), tr_pathbuf::new__2((torrent_dir, &sv!("/2e34989b1c60df821b2d046c884d8f4d1858b97a.magnet"))).c_str() as *const std::ffi::c_char, Some(&mut error)) {
+    if !tr_sys_path_copy(c_str(TorrentFile.as_bytes()).as_ptr(), tr_pathbuf::new__2((unsafe { (*this.session_).torrentDir() }, &sv!("/2e34989b1c60df821b2d046c884d8f4d1858b97a.torrent"))).c_str() as *const std::ffi::c_char, Some(&mut error))
+        // SAFETY: same session_ as above; torrentDir() returns a reference into it.
+        || !tr_sys_path_copy(c_str(MagnetFile.as_bytes()).as_ptr(), tr_pathbuf::new__2((unsafe { (*this.session_).torrentDir() }, &sv!("/2e34989b1c60df821b2d046c884d8f4d1858b97a.magnet"))).c_str() as *const std::ffi::c_char, Some(&mut error)) {
 //|         GTEST_SKIP() << fmt::format("Failed to setup torrents dir: {} ({})", error.message(), error.code());
-// [deviation: session_test.050]
-GTEST_SKIP!(; B(&bformat!("Failed to setup torrents dir: {} ({})", B(error.message()), error.code())));
+    // [deviation: session_test.050]
+    GTEST_SKIP!(; B(&bformat!("Failed to setup torrents dir: {} ({})", B(error.message()), error.code())));
 //|     }
-} }
+    } }
 //|
 //|     auto* const ctor = tr_ctorNew(session_);
-let ctor = tr_ctorNew(this.session_);
+    let ctor = tr_ctorNew(this.session_);
 //|     ctor->set_paused(TR_FORCE, false);
-// SAFETY: ctor was just returned by tr_ctorNew() above and is freed below.
-unsafe { (*ctor).set_paused(TR_FORCE, false) };
+    // SAFETY: ctor was just returned by tr_ctorNew() above and is freed below.
+    unsafe { (*ctor).set_paused(TR_FORCE, false) };
 //|     EXPECT_EQ(tr_sessionLoadTorrents(session_, ctor), 1U);
-EXPECT_EQ!(tr_sessionLoadTorrents(this.session_, ctor), 1);
+    EXPECT_EQ!(tr_sessionLoadTorrents(this.session_, ctor), 1);
 //|     tr_ctorFree(ctor);
-tr_ctorFree(ctor);
+    tr_ctorFree(ctor);
 //|
 //|     auto* const tor = session_->torrents().get(1U);
-// SAFETY: session_ is the live session created in SetUp().
-let tor = unsafe { (*this.session_).torrents() }.get(1);
+    // SAFETY: session_ is the live session created in SetUp().
+    let tor = unsafe { (*this.session_).torrents() }.get(1);
 //|     ASSERT_NE(tor, nullptr);
-ASSERT_NE!(tor, std::ptr::null_mut());
+    ASSERT_NE!(tor, std::ptr::null_mut());
 //|
 //|     EXPECT_TRUE(tor->has_metainfo());
-// SAFETY: tor is non-null (checked by the ASSERT_NE above) and the session owns it.
-let has_metainfo = unsafe { (*tor).has_metainfo() };
-EXPECT_TRUE!(has_metainfo);
+    // SAFETY: tor is non-null (checked by the ASSERT_NE above) and the session owns it.
+    let has_metainfo = unsafe { (*tor).has_metainfo() };
+    EXPECT_TRUE!(has_metainfo);
 //| }
 });
 //|
@@ -799,7 +799,7 @@ match out.entry(key) { std::collections::btree_map::Entry::Vacant(e) => { e.inse
 //| {
 TEST_F!(SessionTest, doesNotOwnAConfigDirAnotherSessionHolds, |this| {
 //|     EXPECT_TRUE(configDirIsContended(sandboxDir(), quietSettings()));
-EXPECT_TRUE!(configDirIsContended(&this.base.sandboxDir(), &this.quietSettings()));
+    EXPECT_TRUE!(configDirIsContended(&this.base.sandboxDir(), &this.quietSettings()));
 //| }
 });
 //|
@@ -810,59 +810,59 @@ EXPECT_TRUE!(configDirIsContended(&this.base.sandboxDir(), &this.quietSettings()
 //| {
 TEST_F!(SessionTest, doesNotWriteToAConfigDirAnotherSessionHolds, |this| {
 //|     auto before = std::map<std::string, std::string>{};
-let mut before = std::collections::BTreeMap::<Vec<u8>, Vec<u8>>::new();
+    let mut before = std::collections::BTreeMap::<Vec<u8>, Vec<u8>>::new();
 //|     snapshotDir(sandboxDir(), before);
-snapshotDir(&this.base.sandboxDir(), &mut before);
+    snapshotDir(&this.base.sandboxDir(), &mut before);
 //|
 //|     auto const settings = quietSettings();
-let settings = this.quietSettings();
+    let settings = this.quietSettings();
 //|     auto* const session = tr_sessionInit(sandboxDir(), false, settings);
-let session = tr_sessionInit(&this.base.sandboxDir(), false, &settings);
+    let session = tr_sessionInit(&this.base.sandboxDir(), false, &settings);
 //|     ASSERT_TRUE(tr_sessionConfigDirIsContended(session));
-ASSERT_TRUE!(tr_sessionConfigDirIsContended(session));
+    ASSERT_TRUE!(tr_sessionConfigDirIsContended(session));
 //|     tr_sessionSaveSettings(session, sandboxDir().c_str(), settings);
-// SAFETY: session is the live session created above and is closed below.
-tr_sessionSaveSettings(unsafe { &*session }, c_str(&this.base.sandboxDir()).as_ptr(), &settings);
+    // SAFETY: session is the live session created above and is closed below.
+    tr_sessionSaveSettings(unsafe { &*session }, c_str(&this.base.sandboxDir()).as_ptr(), &settings);
 //|     tr_sessionClose(session, 1);
-tr_sessionClose(session, 1);
+    tr_sessionClose(session, 1);
 //|
 //|     auto after = std::map<std::string, std::string>{};
-let mut after = std::collections::BTreeMap::<Vec<u8>, Vec<u8>>::new();
+    let mut after = std::collections::BTreeMap::<Vec<u8>, Vec<u8>>::new();
 //|     snapshotDir(sandboxDir(), after);
-snapshotDir(&this.base.sandboxDir(), &mut after);
+    snapshotDir(&this.base.sandboxDir(), &mut after);
 //|
 //|     for (auto const& [path, contents] : after)
 //|     {
-for (path, contents) in after.iter() {
+    for (path, contents) in after.iter() {
 //|         if (auto const it = before.find(path); it == std::end(before))
 //|         {
-{ let it = before.get_key_value(path); if it.is_none() {
+    { let it = before.get_key_value(path); if it.is_none() {
 //|             ADD_FAILURE() << "created " << path;
-ADD_FAILURE!(; "created ", B(path));
+    ADD_FAILURE!(; "created ", B(path));
 //|         }
-}
+    }
 //|         else if (it->second != contents)
 //|         {
-else if it.unwrap().1 != contents {
+    else if it.unwrap().1 != contents {
 //|             ADD_FAILURE() << "modified " << path;
-ADD_FAILURE!(; "modified ", B(path));
+    ADD_FAILURE!(; "modified ", B(path));
 //|         }
-} }
+    } }
 //|     }
-}
+    }
 //|
 //|     for (auto const& [path, contents] : before)
 //|     {
-for (path, contents) in before.iter() {
+    for (path, contents) in before.iter() {
 //|         if (after.count(path) == 0U)
 //|         {
-if after.contains_key(path) as usize == 0 {
+    if after.contains_key(path) as usize == 0 {
 //|             ADD_FAILURE() << "removed " << path;
-ADD_FAILURE!(; "removed ", B(path));
+    ADD_FAILURE!(; "removed ", B(path));
 //|         }
-}
+    }
 //|     }
-}
+    }
 //| }
 });
 //|
@@ -870,10 +870,10 @@ ADD_FAILURE!(; "removed ", B(path));
 //| {
 TEST_F!(SessionTest, releasesTheConfigDirWhenItCloses, |this| {
 //|     closeSession();
-this.closeSession();
+    this.closeSession();
 //|
 //|     EXPECT_FALSE(configDirIsContended(sandboxDir(), quietSettings()));
-EXPECT_FALSE!(configDirIsContended(&this.base.sandboxDir(), &this.quietSettings()));
+    EXPECT_FALSE!(configDirIsContended(&this.base.sandboxDir(), &this.quietSettings()));
 //| }
 });
 //|
@@ -881,7 +881,7 @@ EXPECT_FALSE!(configDirIsContended(&this.base.sandboxDir(), &this.quietSettings(
 //| {
 TEST_F!(SessionTest, claimsAConfigDirItHadToCreate, |this| {
 //|     EXPECT_FALSE(configDirIsContended(sandboxDir() + "/brand-new", quietSettings()));
-EXPECT_FALSE!(configDirIsContended(&[this.base.sandboxDir(), b"/brand-new".to_vec()].concat(), &this.quietSettings()));
+    EXPECT_FALSE!(configDirIsContended(&[this.base.sandboxDir(), b"/brand-new".to_vec()].concat(), &this.quietSettings()));
 //| }
 });
 //|
@@ -891,22 +891,22 @@ TEST_F!(SessionTest, startsOnAConfigDirItCannotLock, |this| {
 //|     // A lock that is a directory can never be opened as a file.
 //|     // Every real "could not be locked at all" behaves the same way.
 //|     auto const dir = sandboxDir() + "/unlockable";
-let dir: Vec<u8> = [this.base.sandboxDir(), b"/unlockable".to_vec()].concat();
+    let dir: Vec<u8> = [this.base.sandboxDir(), b"/unlockable".to_vec()].concat();
 //|     ASSERT_TRUE(tr_sys_dir_create(dir, TR_SYS_DIR_CREATE_PARENTS, 0700));
-ASSERT_TRUE!(tr_sys_dir_create__2(&dir, TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o700, None));
+    ASSERT_TRUE!(tr_sys_dir_create__2(&dir, TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o700, None));
 //|     ASSERT_TRUE(tr_sys_dir_create(dir + "/lock", TR_SYS_DIR_CREATE_PARENTS, 0700));
-ASSERT_TRUE!(tr_sys_dir_create__2(&[dir.clone(), b"/lock".to_vec()].concat(), TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o700, None));
+    ASSERT_TRUE!(tr_sys_dir_create__2(&[dir.clone(), b"/lock".to_vec()].concat(), TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o700, None));
 //|
 //|     auto* const session = tr_sessionInit(dir, false, quietSettings());
-let session = tr_sessionInit(&dir, false, &this.quietSettings());
+    let session = tr_sessionInit(&dir, false, &this.quietSettings());
 //|     EXPECT_EQ(tr_config_dir_lock::Status::Unavailable, session->configDirLockStatus());
-// SAFETY: session is the live session created above and is closed below.
-let status = unsafe { (*session).configDirLockStatus() };
-EXPECT_EQ!(tr_config_dir_lock__Status::Unavailable, status);
+    // SAFETY: session is the live session created above and is closed below.
+    let status = unsafe { (*session).configDirLockStatus() };
+    EXPECT_EQ!(tr_config_dir_lock__Status::Unavailable, status);
 //|     EXPECT_FALSE(tr_sessionConfigDirIsContended(session));
-EXPECT_FALSE!(tr_sessionConfigDirIsContended(session));
+    EXPECT_FALSE!(tr_sessionConfigDirIsContended(session));
 //|     tr_sessionClose(session, 1);
-tr_sessionClose(session, 1);
+    tr_sessionClose(session, 1);
 //| }
 });
 //|
