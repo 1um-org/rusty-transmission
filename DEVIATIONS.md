@@ -1358,3 +1358,13 @@ DEV remote.019 | crates/utils/src/remote.rs | 295 | fmt | utils/remote.cc:(tr_st
 DEV remote.020 | crates/utils/src/remote.rs | 303 | fmt | utils/remote.cc:(tr_strltime minutes branch) | fmt::format("{:s}, {:s}") becomes bformat! (libraries.md 5.1).
 DEV remote.021 | crates/utils/src/remote.rs | 316 | fmt | utils/remote.cc:(tr_strltime totstr) | fmt::format("{:d} {:s}") becomes bformat! (libraries.md 5.1).
 DEV remote.022 | crates/utils/src/remote.rs | 323 | fmt | utils/remote.cc:(tr_strltime return) | fmt::format("{:s} ({:s})") becomes bformat! (libraries.md 5.1).
+DEV remote.050 | crates/utils/src/remote.rs | 719 | fmt | utils/remote.cc:(numarg) | fmt::print(stderr, "Not a number") becomes beprint! over shim::B (libraries.md 5.1); output byte-identical.
+DEV remote.051 | crates/utils/src/remote.rs | 724 | exit | utils/remote.cc:(numarg) | exit(EXIT_FAILURE) becomes std::process::exit(libc::EXIT_FAILURE), as show.rs and create.rs do.
+DEV remote.052 | crates/utils/src/remote.rs | 763 | switch | utils/remote.cc:(get_opt_mode) | TR_OPT_ERR and TR_OPT_UNK are i8 constants; the c_int match uses their literal values -1 and -2 as patterns (no guard arm).
+DEV remote.053 | crates/utils/src/remote.rs | 1009 | fmt | utils/remote.cc:(get_opt_mode default) | fmt::print(stderr, "unrecognized argument {:d}") becomes beprint! (libraries.md 5.1).
+DEV remote.054 | crates/utils/src/remote.rs | 1099 | fmt | utils/remote.cc:(add_id_arg) | fmt::print(stderr, "No torrent specified!") becomes beprint! (libraries.md 5.1).
+DEV remote.055 | crates/utils/src/remote.rs | 1185 | fmt | utils/remote.cc:(add_time) | fmt::print(stderr, "Please specify the time of day") becomes beprint! (libraries.md 5.1).
+DEV remote.056 | crates/utils/src/remote.rs | 1236 | fmt | utils/remote.cc:(add_days) | fmt::print(stderr, "Please specify the days of the week") becomes beprint! (libraries.md 5.1).
+DEV remote.057 | crates/utils/src/remote.rs | 1249 | structure | utils/remote.cc:(add_labels) | get-or-insert of the labels vector split into insert-if-absent plus lookup, because the first lookup borrow cannot outlive the insert in Rust; same vector result.
+DEV remote.058 | crates/utils/src/remote.rs | 1283 | structure | utils/remote.cc:(set_preferred_transports) | get-or-insert split into insert-if-absent plus lookup, as remote.057.
+DEV remote.059 | crates/utils/src/remote.rs | 1312 | fmt | utils/remote.cc:(make_files_list) | fmt::print(stderr, "No files specified!") becomes beprint! (libraries.md 5.1).

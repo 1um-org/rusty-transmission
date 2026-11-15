@@ -1,0 +1,647 @@
+//| namespace
+// [no-equivalent: anonymous namespace; its items are module-private]
+//| {
+// [no-equivalent: anonymous namespace; its items are module-private]
+//| void show_usage()
+//| {
+fn show_usage() {
+//|     tr_getopt_usage(MyName, Usage, std::data(Options));
+    tr_getopt_usage(shim::strings::c_str(MyName).as_ptr(), shim::strings::c_str(&Usage()).as_ptr(), Options.as_ptr());
+//| }
+}
+//|
+//| [[nodiscard]] auto numarg(std::string_view arg)
+//| {
+#[must_use]
+fn numarg(arg: &[u8]) -> i64 {
+//|     auto remainder = std::string_view{};
+    let mut remainder: &[u8] = b"";
+//|     auto const num = tr_num_parse<int64_t>(arg, &remainder);
+    let num = tr_num_parse::<i64>(arg, Some(&mut remainder), 10);
+//|     if (!num || !std::empty(remainder))
+//|     {
+    if num.is_none() || !remainder.is_empty() {
+//|         fmt::print(stderr, "Not a number: '{:s}'\n", arg);
+        // [deviation: remote.050] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
+        beprint!("Not a number: '{}'\n", shim::B(arg));
+//|         show_usage();
+        show_usage();
+//|         exit(EXIT_FAILURE);
+        // [deviation: remote.051] exit(EXIT_FAILURE) becomes std::process::exit(libc::EXIT_FAILURE), as in show.rs
+        std::process::exit(libc::EXIT_FAILURE);
+//|     }
+    }
+//|
+//|     return *num;
+    return num.unwrap();
+//| }
+}
+//|
+//| enum
+//| {
+// [no-equivalent: anonymous enum; its enumerators are the constants below (remote.007 kind)]
+//|     MODE_META_COMMAND = 0,
+const MODE_META_COMMAND: c_int = 0;
+//|     MODE_TORRENT_ACTION = 1 << 0,
+const MODE_TORRENT_ACTION: c_int = 1 << 0;
+//|     MODE_TORRENT_ADD = 1 << 1,
+const MODE_TORRENT_ADD: c_int = 1 << 1;
+//|     MODE_TORRENT_GET = 1 << 2,
+const MODE_TORRENT_GET: c_int = 1 << 2;
+//|     MODE_TORRENT_REMOVE = 1 << 3,
+const MODE_TORRENT_REMOVE: c_int = 1 << 3;
+//|     MODE_TORRENT_SET = 1 << 4,
+const MODE_TORRENT_SET: c_int = 1 << 4;
+//|     MODE_TORRENT_START_STOP = 1 << 5,
+const MODE_TORRENT_START_STOP: c_int = 1 << 5;
+//|     MODE_SESSION_SET = 1 << 6
+const MODE_SESSION_SET: c_int = 1 << 6;
+//| };
+//|
+//| [[nodiscard]] int get_opt_mode(int val)
+//| {
+#[must_use]
+fn get_opt_mode(val: c_int) -> c_int {
+//|     switch (val)
+//|     {
+    match val {
+//|     case TR_OPT_ERR:
+        // [deviation: remote.052] TR_OPT_ERR and TR_OPT_UNK are i8 constants; the c_int switch uses their literal values as patterns (never guard arms)
+        -1 /* TR_OPT_ERR */
+//|     case TR_OPT_UNK:
+        | -2 /* TR_OPT_UNK */
+//|     case 'a': /* add torrent */
+        | 97 /* 'a' */
+//|     case 'b': /* debug */
+        | 98 /* 'b' */
+//|     case 'n': /* auth */
+        | 110 /* 'n' */
+//|     case 968: /* Unix domain socket */
+        | 968
+//|     case 'j': /* JSON */
+        | 106 /* 'j' */
+//|     case 810: /* authenv */
+        | 810
+//|     case 'N': /* netrc */
+        | 78 /* 'N' */
+//|     case 820: /* UseSSL */
+        | 820
+//|     case 't': /* set current torrent */
+        | 116 /* 't' */
+//|     case 'V': /* show version number */
+        | 86 /* 'V' */
+//|     case 944: /* print selected torrents' ids */
+        | 944
+//|         return MODE_META_COMMAND;
+        => return MODE_META_COMMAND,
+//|
+//|     case 'c': /* incomplete-dir */
+        99 /* 'c' */
+//|     case 'C': /* no-incomplete-dir */
+        | 67 /* 'C' */
+//|     case 'e': /* cache */
+        | 101 /* 'e' */
+//|     case 'm': /* portmap */
+        | 109 /* 'm' */
+//|     case 'M': /* no-portmap */
+        | 77 /* 'M' */
+//|     case 'o': /* dht */
+        | 111 /* 'o' */
+//|     case 'O': /* no-dht */
+        | 79 /* 'O' */
+//|     case 'p': /* incoming peer port */
+        | 112 /* 'p' */
+//|     case 'P': /* random incoming peer port */
+        | 80 /* 'P' */
+//|     case 'x': /* pex */
+        | 120 /* 'x' */
+//|     case 'X': /* no-pex */
+        | 88 /* 'X' */
+//|     case 'y': /* lpd */
+        | 121 /* 'y' */
+//|     case 'Y': /* no-lpd */
+        | 89 /* 'Y' */
+//|     case 800: /* torrent-done-script */
+        | 800
+//|     case 801: /* no-torrent-done-script */
+        | 801
+//|     case 802: /* torrent-done-seeding-script */
+        | 802
+//|     case 803: /* no-torrent-done-seeding-script */
+        | 803
+//|     case 830: /* preferred-transports */
+        | 830
+//|     case 831: /* utp */
+        | 831
+//|     case 832: /* no-utp */
+        | 832
+//|     case 970: /* alt-speed */
+        | 970
+//|     case 971: /* no-alt-speed */
+        | 971
+//|     case 972: /* alt-speed-downlimit */
+        | 972
+//|     case 973: /* alt-speed-uplimit */
+        | 973
+//|     case 974: /* alt-speed-scheduler */
+        | 974
+//|     case 975: /* no-alt-speed-scheduler */
+        | 975
+//|     case 976: /* alt-speed-time-begin */
+        | 976
+//|     case 977: /* alt-speed-time-end */
+        | 977
+//|     case 978: /* alt-speed-days */
+        | 978
+//|     case 910: /* encryption-required */
+        | 910
+//|     case 911: /* encryption-preferred */
+        | 911
+//|     case 912: /* encryption-tolerated */
+        | 912
+//|     case 953: /* global-seedratio */
+        | 953
+//|     case 954: /* no-global-seedratio */
+        | 954
+//|     case 958: /* global-idle-seeding-limit */
+        | 958
+//|     case 959: /* no-global-idle-seeding-limit */
+        | 959
+//|     case 990: /* start-paused */
+        | 990
+//|     case 991: /* no-start-paused */
+        | 991
+//|     case 992: /* trash-torrent */
+        | 992
+//|     case 993: /* no-trash-torrent */
+        | 993
+//|         return MODE_SESSION_SET;
+        => return MODE_SESSION_SET,
+//|
+//|     case 712: /* tracker-remove */
+        712
+//|     case 950: /* seedratio */
+        | 950
+//|     case 951: /* seedratio-default */
+        | 951
+//|     case 952: /* no-seedratio */
+        | 952
+//|     case 955: /* idle-seeding-limit */
+        | 955
+//|     case 956: /* default-idle-seeding-limit */
+        | 956
+//|     case 957: /* no-idle-seeding-limit*/
+        | 957
+//|     case 984: /* honor-session */
+        | 984
+//|     case 985: /* no-honor-session */
+        | 985
+//|         return MODE_TORRENT_SET;
+        => return MODE_TORRENT_SET,
+//|
+//|     case 'g': /* get */
+        | 103 /* 'g' */
+//|     case 'G': /* no-get */
+        | 71 /* 'G' */
+//|     case 'L': /* labels */
+        | 76 /* 'L' */
+//|     case 700: /* torrent priority-high */
+        | 700
+//|     case 701: /* torrent priority-normal */
+        | 701
+//|     case 702: /* torrent priority-low */
+        | 702
+//|     case 710: /* tracker-add */
+        | 710
+//|     case 900: /* file priority-high */
+        | 900
+//|     case 901: /* file priority-normal */
+        | 901
+//|     case 902: /* file priority-low */
+        | 902
+//|     case 730: /* set bandwidth group */
+        | 730
+//|     case 731: /* reset bandwidth group */
+        | 731
+//|         return MODE_TORRENT_SET | MODE_TORRENT_ADD;
+        => return MODE_TORRENT_SET | MODE_TORRENT_ADD,
+//|
+//|     case 'i': /* info */
+        105 /* 'i' */
+//|     case 'l': /* list all torrents */
+        | 108 /* 'l' */
+//|     case 940: /* info-files */
+        | 940
+//|     case 941: /* info-peer */
+        | 941
+//|     case 942: /* info-pieces */
+        | 942
+//|     case 943: /* info-tracker */
+        | 943
+//|     case 'F': /* filter torrents */
+        | 70 /* 'F' */
+//|         return MODE_TORRENT_GET;
+        => return MODE_TORRENT_GET,
+//|
+//|     case 'd': /* download speed limit */
+        100 /* 'd' */
+//|     case 'D': /* no download speed limit */
+        | 68 /* 'D' */
+//|     case 'u': /* upload speed limit */
+        | 117 /* 'u' */
+//|     case 'U': /* no upload speed limit */
+        | 85 /* 'U' */
+//|     case 930: /* peers */
+        | 930
+//|         return MODE_SESSION_SET | MODE_TORRENT_SET;
+        => return MODE_SESSION_SET | MODE_TORRENT_SET,
+//|
+//|     case 994: /* sequential-download */
+        994
+//|     case 995: /* no-sequential-download */
+        | 995
+//|         return MODE_SESSION_SET | MODE_TORRENT_SET | MODE_TORRENT_ADD;
+        => return MODE_SESSION_SET | MODE_TORRENT_SET | MODE_TORRENT_ADD,
+//|
+//|     case 'r': /* remove */
+        114 /* 'r' */
+//|     case 840: /* remove and delete */
+        | 840
+//|         return MODE_TORRENT_REMOVE;
+        => return MODE_TORRENT_REMOVE,
+//|
+//|     case 's': /* start */
+        115 /* 's' */
+//|     case 'S': /* stop */
+        | 83 /* 'S' */
+//|         return MODE_TORRENT_START_STOP;
+        => return MODE_TORRENT_START_STOP,
+//|
+//|     case 'v': /* verify */
+        118 /* 'v' */
+//|     case 600: /* reannounce */
+        | 600
+//|         return MODE_TORRENT_ACTION;
+        => return MODE_TORRENT_ACTION,
+//|
+//|     case 'w': /* download-dir */
+        119 /* 'w' */
+//|     case 850: /* session-close */
+        | 850
+//|     case 732: /* List groups */
+        | 732
+//|     case 920: /* session-info */
+        | 920
+//|     case 921: /* session-stats */
+        | 921
+//|     case 960: /* move */
+        | 960
+//|     case 961: /* find */
+        | 961
+//|     case 962: /* port-test */
+        | 962
+//|     case 963: /* blocklist-update */
+        | 963
+//|     case 964: /* rename */
+        | 964
+//|     case 965: /* path */
+        | 965
+//|         return -1;
+        => return -1,
+//|
+//|     default:
+        _ => {
+//|         fmt::print(stderr, "unrecognized argument {:d}\n", val);
+            // [deviation: remote.053] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
+            beprint!("unrecognized argument {}\n", val);
+//|         TR_ASSERT_MSG(false, "unrecognized argument");
+            TR_ASSERT_MSG!(false, b"unrecognized argument");
+//|         return -2;
+            return -2;
+        }
+//|     }
+    }
+//| }
+}
+//|
+//| [[nodiscard]] std::string get_encoded_metainfo(char const* filename)
+//| {
+#[must_use]
+fn get_encoded_metainfo(filename: &[u8]) -> Vec<u8> {
+//|     if (auto contents = std::vector<char>{}; tr_sys_path_exists(filename) && tr_file_read(filename, contents))
+//|     {
+    {
+        let mut contents: Vec<u8> = Vec::new();
+        if tr_sys_path_exists__2(filename, None) && tr_file_read(filename, &mut contents, None) {
+//|         return tr_base64_encode({ std::data(contents), std::size(contents) });
+            return tr_base64_encode(&contents);
+//|     }
+        }
+    }
+//|
+//|     return {};
+    return Vec::new();
+//| }
+}
+//|
+//| /**
+//|  * - values that are all-digits are numbers
+//|  * - values that are all-digits or commas are number lists
+//|  * - anything else is a string
+//|  */
+//| [[nodiscard]] tr_variant rpc_parse_list_str(std::string_view str)
+//| {
+#[must_use]
+fn rpc_parse_list_str(str: &[u8]) -> tr_variant {
+//|     auto const values = tr_num_parse_range(str);
+    let values = tr_num_parse_range(str);
+//|     auto const n_values = std::size(values);
+    let n_values = values.len();
+//|
+//|     if (n_values == 0)
+//|     {
+    if n_values == 0 {
+//|         return { str };
+        return tr_variant::new__2(str);
+//|     }
+    }
+//|
+//|     if (n_values == 1)
+//|     {
+    if n_values == 1 {
+//|         return { values[0] };
+        return tr_variant::new__2(values[0]);
+//|     }
+    }
+//|
+//|     auto num_vec = tr_variant::Vector{};
+    let mut num_vec: tr_variant__Vector = Vec::new();
+//|     num_vec.resize(n_values);
+    num_vec.resize_with(n_values, tr_variant::new);
+//|     std::copy_n(std::cbegin(values), n_values, std::begin(num_vec));
+    for (dst, &src) in num_vec.iter_mut().zip(values.iter()) {
+        *dst = tr_variant::new__2(src);
+    }
+//|     return { std::move(num_vec) };
+    return tr_variant::new__2(num_vec);
+//| }
+}
+//|
+//| void add_id_arg(tr_variant::Map& params, std::string_view id_str, std::string_view fallback = "")
+//| {
+fn add_id_arg(params: &mut tr_variant__Map, mut id_str: &[u8], fallback: &[u8]) {
+//|     if (std::empty(id_str))
+//|     {
+    if id_str.is_empty() {
+//|         id_str = fallback;
+        id_str = fallback;
+//|     }
+    }
+//|
+//|     if (std::empty(id_str))
+//|     {
+    if id_str.is_empty() {
+//|         fmt::print(stderr, "No torrent specified!  Please use the -t option first.\n");
+        // [deviation: remote.054] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
+        beprint!("No torrent specified!  Please use the -t option first.\n");
+//|         id_str = "-1"sv; // no torrent will have this ID, so will act as a no-op
+        id_str = b"-1"; // no torrent will have this ID, so will act as a no-op
+//|     }
+    }
+//|
+//|     static auto constexpr IdActive = "active"sv;
+    const IdActive: &[u8] = b"active";
+//|     static auto constexpr IdAll = "all"sv;
+    const IdAll: &[u8] = b"all";
+//|
+//|     if (IdActive == id_str)
+//|     {
+    if IdActive == id_str {
+//|         params.insert_or_assign(TR_KEY_ids, tr_variant::unmanaged_string(TR_KEY_recently_active));
+        params.insert_or_assign(TR_KEY_ids, tr_variant::unmanaged_string__2(TR_KEY_recently_active));
+//|     }
+    }
+//|     else if (IdAll != id_str)
+//|     {
+    else if IdAll != id_str {
+//|         bool const is_list = id_str.find_first_of(",-") != std::string_view::npos;
+        let is_list = id_str.iter().any(|&c| c == b',' || c == b'-');
+//|         bool is_num = true;
+        let mut is_num = true;
+//|
+//|         for (auto const& ch : id_str)
+//|         {
+        for &ch in id_str {
+//|             is_num = is_num && isdigit(ch);
+            is_num = is_num && ch.is_ascii_digit();
+//|         }
+        }
+//|
+//|         if (is_num || is_list)
+//|         {
+        if is_num || is_list {
+//|             params.insert_or_assign(TR_KEY_ids, rpc_parse_list_str(id_str));
+            params.insert_or_assign(TR_KEY_ids, rpc_parse_list_str(id_str));
+//|         }
+        }
+//|         else
+//|         {
+        else {
+//|             params.insert_or_assign(TR_KEY_ids, id_str); /* it's a torrent sha hash */
+            params.insert_or_assign(TR_KEY_ids, id_str); /* it's a torrent sha hash */
+//|         }
+        }
+//|     }
+    }
+//| }
+}
+//|
+//| void add_id_arg(tr_variant::Map& args, RemoteConfig const& config, std::string_view fallback = "")
+//| {
+fn add_id_arg__2(args: &mut tr_variant__Map, config: &RemoteConfig, fallback: &[u8]) {
+//|     return add_id_arg(args, config.torrent_ids, fallback);
+    return add_id_arg(args, &config.torrent_ids, fallback);
+//| }
+}
+//|
+//| void add_time(tr_variant::Map& args, tr_quark const key, std::string_view arg)
+//| {
+fn add_time(args: &mut tr_variant__Map, key: tr_quark, arg: &[u8]) {
+//|     if (std::size(arg) == 4)
+//|     {
+    if arg.len() == 4 {
+//|         auto const hour = tr_num_parse<int>(arg.substr(0, 2)).value_or(-1);
+        let hour = tr_num_parse::<i32>(&arg[0..2], None, 10).unwrap_or(-1);
+//|         auto const min = tr_num_parse<int>(arg.substr(2, 2)).value_or(-1);
+        let min = tr_num_parse::<i32>(&arg[2..4], None, 10).unwrap_or(-1);
+//|
+//|         if (0 <= hour && hour < 24 && 0 <= min && min < 60)
+//|         {
+        if 0 <= hour && hour < 24 && 0 <= min && min < 60 {
+//|             args.insert_or_assign(key, min + hour * 60);
+            args.insert_or_assign(key, min + hour * 60);
+//|             return;
+            return;
+//|         }
+        }
+//|     }
+    }
+//|
+//|     fmt::print(stderr, "Please specify the time of day in 'hhmm' format.\n");
+    // [deviation: remote.055] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
+    beprint!("Please specify the time of day in 'hhmm' format.\n");
+//| }
+}
+//|
+//| void add_days(tr_variant::Map& args, tr_quark const key, std::string_view arg)
+//| {
+fn add_days(args: &mut tr_variant__Map, key: tr_quark, arg: &[u8]) {
+//|     int days = 0;
+    let mut days: i32 = 0;
+//|
+//|     if (!std::empty(arg))
+//|     {
+    if !arg.is_empty() {
+//|         for (int& day : tr_num_parse_range(arg))
+//|         {
+        for day in tr_num_parse_range(arg).iter_mut() {
+//|             if (day < 0 || day > 7)
+//|             {
+            if *day < 0 || *day > 7 {
+//|                 continue;
+                continue;
+//|             }
+            }
+//|
+//|             if (day == 7)
+//|             {
+            if *day == 7 {
+//|                 day = 0;
+                *day = 0;
+//|             }
+            }
+//|
+//|             days |= 1 << day;
+            days |= 1 << *day;
+//|         }
+        }
+//|     }
+    }
+//|
+//|     if (days != 0)
+//|     {
+    if days != 0 {
+//|         args.insert_or_assign(key, days);
+        args.insert_or_assign(key, days);
+//|     }
+    }
+//|     else
+//|     {
+    else {
+//|         fmt::print(stderr, "Please specify the days of the week in '1-3,4,7' format.\n");
+        // [deviation: remote.056] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
+        beprint!("Please specify the days of the week in '1-3,4,7' format.\n");
+//|     }
+    }
+//| }
+}
+//|
+//| void add_labels(tr_variant::Map& args, std::string_view comma_delimited_labels)
+//| {
+fn add_labels(args: &mut tr_variant__Map, mut comma_delimited_labels: &[u8]) {
+//|     auto* labels = args.find_if<tr_variant::Vector>(TR_KEY_labels);
+//|     if (labels == nullptr)
+//|     {
+    // [deviation: remote.057] the get-or-insert of the labels vector is split into an insert-if-absent and a lookup (borrow checker: the first lookup's borrow cannot outlive the insert)
+    if args.find_if::<tr_variant__Vector>(TR_KEY_labels).is_none() {
+//|         labels = args.insert_or_assign(TR_KEY_labels, tr_variant::make_vector(10)).first.get_if<tr_variant::Vector>();
+        args.insert_or_assign(TR_KEY_labels, tr_variant::make_vector(10));
+//|     }
+    }
+    let labels = args.find_if::<tr_variant__Vector>(TR_KEY_labels).unwrap();
+//|
+//|     auto label = std::string_view{};
+    let mut label: &[u8] = b"";
+//|     while (tr_strv_sep(&comma_delimited_labels, &label, ','))
+//|     {
+    while tr_strv_sep__4(&mut comma_delimited_labels, &mut label, b',') {
+//|         labels->emplace_back(label);
+        labels.push(tr_variant::new__2(label));
+//|     }
+    }
+//| }
+}
+//|
+//| void set_group(tr_variant::Map& args, std::string_view group)
+//| {
+fn set_group(args: &mut tr_variant__Map, group: &[u8]) {
+//|     args.insert_or_assign(TR_KEY_group, tr_variant::unmanaged_string(group));
+    args.insert_or_assign(TR_KEY_group, tr_variant::unmanaged_string(group));
+//| }
+}
+//|
+//| void set_preferred_transports(tr_variant::Map& args, std::string_view comma_delimited_protocols)
+//| {
+fn set_preferred_transports(args: &mut tr_variant__Map, mut comma_delimited_protocols: &[u8]) {
+//|     auto* preferred_protocols = args.find_if<tr_variant::Vector>(TR_KEY_preferred_transports);
+//|     if (preferred_protocols == nullptr)
+//|     {
+    // [deviation: remote.058] the get-or-insert of the preferred_transports vector is split into an insert-if-absent and a lookup (borrow checker, as remote.057)
+    if args.find_if::<tr_variant__Vector>(TR_KEY_preferred_transports).is_none() {
+//|         preferred_protocols = args.insert_or_assign(TR_KEY_preferred_transports, tr_variant::make_vector(10))
+//|                                   .first.get_if<tr_variant::Vector>();
+        args.insert_or_assign(TR_KEY_preferred_transports, tr_variant::make_vector(10));
+//|     }
+    }
+    let preferred_protocols = args.find_if::<tr_variant__Vector>(TR_KEY_preferred_transports).unwrap();
+//|
+//|     auto protocol = std::string_view{};
+    let mut protocol: &[u8] = b"";
+//|     while (tr_strv_sep(&comma_delimited_protocols, &protocol, ','))
+//|     {
+    while tr_strv_sep__4(&mut comma_delimited_protocols, &mut protocol, b',') {
+//|         preferred_protocols->emplace_back(protocol);
+        preferred_protocols.push(tr_variant::new__2(protocol));
+//|     }
+    }
+//| }
+}
+//|
+//| [[nodiscard]] auto make_files_list(std::string_view str_in)
+//| {
+#[must_use]
+fn make_files_list(mut str_in: &[u8]) -> tr_variant__Vector {
+//|     if (std::empty(str_in))
+//|     {
+    if str_in.is_empty() {
+//|         fmt::print(stderr, "No files specified!\n");
+        // [deviation: remote.059] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
+        beprint!("No files specified!\n");
+//|         str_in = "-1"sv; // no file will have this index, so should be a no-op
+        str_in = b"-1"; // no file will have this index, so should be a no-op
+//|     }
+    }
+//|
+//|     auto files = tr_variant::Vector{};
+    let mut files: tr_variant__Vector = Vec::new();
+//|
+//|     if (str_in != "all"sv)
+//|     {
+    if str_in != b"all" {
+//|         files.reserve(100U);
+        files.reserve(100);
+//|         for (auto const& idx : tr_num_parse_range(str_in))
+//|         {
+        for idx in tr_num_parse_range(str_in) {
+//|             files.emplace_back(idx);
+            files.push(tr_variant::new__2(idx));
+//|         }
+        }
+//|     }
+    }
+//|
+//|     return files;
+    return files;
+//| }
+}
+//|
