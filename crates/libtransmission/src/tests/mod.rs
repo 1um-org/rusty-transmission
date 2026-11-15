@@ -86,6 +86,11 @@ pub mod file_piece_map_test;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod file_test;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod getopt_test;
 
 #[allow(clippy::deprecated_cfg_attr)]
