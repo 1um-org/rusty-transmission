@@ -1,0 +1,668 @@
+use crate::*;
+//@ upstream: libtransmission/peer-mgr.h
+//| // This file Copyright © Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #pragma once
+// [no-equivalent: include guard]
+//|
+//| #ifndef __TRANSMISSION__
+// [no-equivalent: include restriction]
+//| #error only libtransmission should #include this header.
+// [no-equivalent: include restriction]
+//| #endif
+// [no-equivalent: include restriction]
+//|
+//| #include <cstddef> // size_t
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <cstdint> // uint8_t, uint64_t
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <ctime>
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <limits>
+// [no-equivalent: #include of C++ standard library]
+//| #include <optional>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string>
+// [no-equivalent: #include of C++ standard library]
+//| #include <vector>
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #include "libtransmission/transmission.h" // tr_block_span_t (ptr only)
+use crate::transmission::*;
+//|
+//| #include "libtransmission/blocklist.h"
+use crate::blocklist::*;
+//| #include "libtransmission/handshake.h"
+use crate::handshake::*;
+//| #include "libtransmission/net.h" /* tr_address */
+use crate::net::*;
+//| #include "libtransmission/tr-assert.h"
+use crate::tr_assert::*;
+//| #include "libtransmission/utils.h" /* tr_compare_3way */
+use crate::utils::*;
+//| #include "libtransmission/variant.h"
+use crate::variant::*;
+//|
+//| /**
+//|  * @addtogroup peers Peers
+//|  * @{
+//|  */
+//|
+//| class tr_peer_socket;
+// [no-equivalent: forward declaration]
+//| struct tr_peer;
+// [no-equivalent: forward declaration]
+//| struct tr_peerMgr;
+// [no-equivalent: forward declaration]
+//| struct tr_peer_stat;
+// [no-equivalent: forward declaration]
+//| struct tr_session;
+// [no-equivalent: forward declaration]
+//| struct tr_torrent;
+// [no-equivalent: forward declaration]
+//|
+//| /* added_f's bitwise-or'ed flags */
+//| enum : uint8_t
+//| {
+//|     /* true if the peer supports encryption */
+//|     ADDED_F_ENCRYPTION_FLAG = 1,
+pub const ADDED_F_ENCRYPTION_FLAG: u8 = 1;
+//|     /* true if the peer is a seed or partial seed */
+//|     ADDED_F_UPLOAD_ONLY_FLAG = 2,
+pub const ADDED_F_UPLOAD_ONLY_FLAG: u8 = 2;
+//|     /* true if the peer supports µTP */
+//|     ADDED_F_UTP_FLAGS = 4,
+pub const ADDED_F_UTP_FLAGS: u8 = 4;
+//|     /* true if the peer has holepunch support */
+//|     ADDED_F_HOLEPUNCH = 8,
+pub const ADDED_F_HOLEPUNCH: u8 = 8;
+//|     /* true if the peer telling us about this peer
+//|      * initiated the connection (implying that it is connectible) */
+//|     ADDED_F_CONNECTABLE = 16
+pub const ADDED_F_CONNECTABLE: u8 = 16;
+//| };
+//|
+//| /**
+//|  * Peer information that should be retained even when not connected,
+//|  * e.g. to help us decide which peers to connect to.
+//|  */
+//| class tr_peer_info
+//| {
+//| public:
+// [no-equivalent: access specifier]
+//|     tr_peer_info(
+//|         tr_socket_address socket_address,
+//|         uint8_t pex_flags,
+//|         tr_peer_from from,
+//|         tr_address client_external_address,
+//|         std::function<tr_port()> get_client_advertised_port)
+//|         : listen_socket_address_{ socket_address }
+//|         , client_external_address_{ std::move(client_external_address) }
+//|         , from_first_{ from }
+//|         , from_best_{ from }
+//|         , get_client_advertised_port_{ std::move(get_client_advertised_port) }
+//|     {
+impl tr_peer_info {
+    pub fn new(socket_address: tr_socket_address, pex_flags: u8, from: tr_peer_from, client_external_address: tr_address, get_client_advertised_port: Box<dyn FnMut() -> tr_port>) -> Self {
+        let mut this = Self {
+            listen_socket_address_: socket_address.clone(),
+            client_external_address_: client_external_address,
+            connection_attempted_at_: 0,
+            connection_changed_at_: 0,
+            piece_data_at_: 0,
+            blocklisted_: std::cell::Cell::new(None),
+            is_connectable_: None,
+            is_utp_supported_: None,
+            is_encryption_preferred_: None,
+            is_holepunch_supported_: None,
+            from_first_: from,
+            from_best_: from,
+            num_consecutive_fruitless_: 0,
+            pex_flags_: 0,
+            canonical_priority_: 0,
+            is_banned_: false,
+            is_connected_: false,
+            is_seed_: false,
+            is_upload_only_: false,
+            outgoing_handshake_: None,
+            get_client_advertised_port_: get_client_advertised_port,
+        };
+//|         TR_ASSERT(!std::empty(socket_address.port()));
+        TR_ASSERT!(!socket_address.port().empty());
+//|         ++n_known_connectable;
+        // SAFETY: n_known_connectable is the process-wide connectable-peer count, as upstream.
+        unsafe { let p = tr_peer_info__n_known_connectable.get(); *p = (*p).wrapping_add(1); }
+//|         set_pex_flags(pex_flags);
+        this.set_pex_flags(pex_flags);
+//|         update_canonical_priority();
+        this.update_canonical_priority();
+//|     }
+        this
+    } }
+//|
+//|     tr_peer_info(tr_address address, uint8_t pex_flags, tr_peer_from from, std::function<tr_port()> get_client_advertised_port)
+//|         : listen_socket_address_{ address, tr_port{} }
+//|         , from_first_{ from }
+//|         , from_best_{ from }
+//|         , get_client_advertised_port_{ std::move(get_client_advertised_port) }
+//|     {
+impl tr_peer_info {
+    pub fn new__2(address: tr_address, pex_flags: u8, from: tr_peer_from, get_client_advertised_port: Box<dyn FnMut() -> tr_port>) -> Self {
+        let mut this = Self {
+            listen_socket_address_: tr_socket_address::new__2(&address, tr_port::new()),
+            client_external_address_: tr_address::new(),
+            connection_attempted_at_: 0,
+            connection_changed_at_: 0,
+            piece_data_at_: 0,
+            blocklisted_: std::cell::Cell::new(None),
+            is_connectable_: None,
+            is_utp_supported_: None,
+            is_encryption_preferred_: None,
+            is_holepunch_supported_: None,
+            from_first_: from,
+            from_best_: from,
+            num_consecutive_fruitless_: 0,
+            pex_flags_: 0,
+            canonical_priority_: 0,
+            is_banned_: false,
+            is_connected_: false,
+            is_seed_: false,
+            is_upload_only_: false,
+            outgoing_handshake_: None,
+            get_client_advertised_port_: get_client_advertised_port,
+        };
+//|         set_pex_flags(pex_flags);
+        this.set_pex_flags(pex_flags);
+//|     }
+        this
+    } }
+//|
+//|     tr_peer_info(tr_peer_info&&) = delete;
+// [no-equivalent: deleted special member]
+//|     tr_peer_info(tr_peer_info const&) = delete;
+// [no-equivalent: deleted special member]
+//|     tr_peer_info& operator=(tr_peer_info&&) = delete;
+// [no-equivalent: deleted special member]
+//|     tr_peer_info& operator=(tr_peer_info const&) = delete;
+// [no-equivalent: deleted special member]
+//|
+//|     ~tr_peer_info()
+//|     {
+// [gap: drop order]
+impl Drop for tr_peer_info {
+    fn drop(&mut self) {
+//|         if (!std::empty(listen_socket_address_.port()))
+//|         {
+        if !self.listen_socket_address_.port().empty() {
+//|             [[maybe_unused]] auto const n_prev = n_known_connectable--;
+            // SAFETY: n_known_connectable is the process-wide connectable-peer count, as upstream.
+            let n_prev = unsafe { let p = tr_peer_info__n_known_connectable.get(); let old = *p; *p = old.wrapping_sub(1); old };
+//|             TR_ASSERT(n_prev > 0U);
+            TR_ASSERT!(n_prev > 0);
+//|         }
+        }
+//|     }
+    } }
+//|
+//|     [[nodiscard]] static auto known_connectable_count() noexcept
+//|     {
+impl tr_peer_info {
+    pub fn known_connectable_count() -> usize {
+//|         return n_known_connectable;
+        // SAFETY: n_known_connectable is the process-wide connectable-peer count, as upstream.
+        return unsafe { *tr_peer_info__n_known_connectable.get() };
+//|     }
+    } }
+//|
+//|     // ---
+//|
+//|     [[nodiscard]] constexpr auto const& listen_socket_address() const noexcept
+//|     {
+impl tr_peer_info {
+    pub fn listen_socket_address(&self) -> &tr_socket_address {
+//|         return listen_socket_address_;
+        return &self.listen_socket_address_;
+//|     }
+    } }
+//|
+//|     [[nodiscard]] constexpr auto const& listen_address() const noexcept
+//|     {
+impl tr_peer_info {
+    pub fn listen_address(&self) -> &tr_address {
+//|         return listen_socket_address_.address();
+        return self.listen_socket_address_.address();
+//|     }
+    } }
+//|
+//|     [[nodiscard]] constexpr auto listen_port() const noexcept
+//|     {
+impl tr_peer_info {
+    pub fn listen_port(&self) -> tr_port {
+//|         return listen_socket_address_.port();
+        return self.listen_socket_address_.port();
+//|     }
+    } }
+//|
+//|     void set_listen_port(tr_port port_in) noexcept
+//|     {
+impl tr_peer_info {
+    pub fn set_listen_port(&mut self, port_in: tr_port) {
+//|         if (auto& port = listen_socket_address_.port_; !std::empty(port_in) && port_in != port)
+//|         {
+        if !port_in.empty() && port_in != self.listen_socket_address_.port_ {
+//|             if (std::empty(port))
+//|             {
+            if self.listen_socket_address_.port_.empty() {
+//|                 // increment known connectable peers if we did not know the listening port of this peer before
+//|                 ++n_known_connectable;
+                // SAFETY: n_known_connectable is the process-wide connectable-peer count, as upstream.
+                unsafe { let p = tr_peer_info__n_known_connectable.get(); *p = (*p).wrapping_add(1); }
+//|             }
+            }
+//|             port = port_in;
+            self.listen_socket_address_.port_ = port_in;
+//|             update_canonical_priority();
+            self.update_canonical_priority();
+//|         }
+        }
+//|     }
+    } }
+//|
+//|     [[nodiscard]] auto display_name() const
+//|     {
+impl tr_peer_info {
+    pub fn display_name(&self) -> Vec<u8> {
+//|         return listen_socket_address_.display_name();
+        return self.listen_socket_address_.display_name__2();
+//|     }
+    } }
+//|
+//|     // ---
+//|
+//|     [[nodiscard]] constexpr auto from_first() const noexcept
+//|     {
+impl tr_peer_info {
+    pub fn from_first(&self) -> tr_peer_from {
+//|         return from_first_;
+        return self.from_first_;
+//|     }
+    } }
+//|
+//|     [[nodiscard]] constexpr auto from_best() const noexcept
+//|     {
+impl tr_peer_info {
+    pub fn from_best(&self) -> tr_peer_from {
+//|         return from_best_;
+        return self.from_best_;
+//|     }
+    } }
+//|
+//|     constexpr void found_at(tr_peer_from from) noexcept
+//|     {
+impl tr_peer_info {
+    pub fn found_at(&mut self, from: tr_peer_from) {
+//|         from_best_ = std::min(from_best_, from);
+        self.from_best_ = std::cmp::min(self.from_best_, from);
+//|     }
+    } }
+//|
+//|     // ---
+//|
+//|     constexpr void set_seed(bool seed = true) noexcept
+//|     {
+impl tr_peer_info {
+    pub fn set_seed(&mut self, seed: bool) {
+//|         is_seed_ = seed;
+        self.is_seed_ = seed;
+//|     }
+    } }
+//|
+//|     [[nodiscard]] constexpr auto is_seed() const noexcept
+//|     {
+impl tr_peer_info {
+    pub fn is_seed(&self) -> bool {
+//|         return is_seed_;
+        return self.is_seed_;
+//|     }
+    } }
+//|
+//|     constexpr void set_upload_only(bool value = true) noexcept
+//|     {
+impl tr_peer_info {
+    pub fn set_upload_only(&mut self, value: bool) {
+//|         is_upload_only_ = value;
+        self.is_upload_only_ = value;
+//|     }
+    } }
+//|
+//|     [[nodiscard]] constexpr auto is_upload_only() const noexcept
+//|     {
+impl tr_peer_info {
+    pub fn is_upload_only(&self) -> bool {
+//|         return is_upload_only_ || is_seed();
+        return self.is_upload_only_ || self.is_seed();
+//|     }
+    } }
+//|
+//|     // ---
+//|
+//|     void set_connectable(bool value = true) noexcept
+//|     {
+impl tr_peer_info {
+    pub fn set_connectable(&mut self, value: bool) {
+//|         is_connectable_ = value;
+        self.is_connectable_ = Some(value);
+//|     }
+    } }
+//|
+//|     [[nodiscard]] constexpr auto const& is_connectable() const noexcept
+//|     {
+impl tr_peer_info {
+    pub fn is_connectable(&self) -> &Option<bool> {
+//|         return is_connectable_;
+        return &self.is_connectable_;
+//|     }
+    } }
+//|
+//|     // ---
+//|
+//|     void set_utp_supported(bool value = true) noexcept
+//|     {
+impl tr_peer_info {
+    pub fn set_utp_supported(&mut self, value: bool) {
+//|         is_utp_supported_ = value;
+        self.is_utp_supported_ = Some(value);
+//|     }
+    } }
+//|
+//|     [[nodiscard]] constexpr auto supports_utp() const noexcept
+//|     {
+impl tr_peer_info {
+    pub fn supports_utp(&self) -> Option<bool> {
+//|         return is_utp_supported_;
+        return self.is_utp_supported_;
+//|     }
+    } }
+//|
+//|     // ---
+//|
+//|     void set_encryption_preferred(bool value = true) noexcept
+//|     {
+impl tr_peer_info {
+    pub fn set_encryption_preferred(&mut self, value: bool) {
+//|         is_encryption_preferred_ = value;
+        self.is_encryption_preferred_ = Some(value);
+//|     }
+    } }
+//|
+//|     [[nodiscard]] constexpr auto const& prefers_encryption() const noexcept
+//|     {
+impl tr_peer_info {
+    pub fn prefers_encryption(&self) -> &Option<bool> {
+//|         return is_encryption_preferred_;
+        return &self.is_encryption_preferred_;
+//|     }
+    } }
+//|
+//|     // ---
+//|
+//|     void set_holepunch_supported(bool value = true) noexcept
+//|     {
+impl tr_peer_info {
+    pub fn set_holepunch_supported(&mut self, value: bool) {
+//|         is_holepunch_supported_ = value;
+        self.is_holepunch_supported_ = Some(value);
+//|     }
+    } }
+//|
+//|     [[nodiscard]] constexpr auto const& supports_holepunch() const noexcept
+//|     {
+impl tr_peer_info {
+    pub fn supports_holepunch(&self) -> &Option<bool> {
+//|         return is_holepunch_supported_;
+        return &self.is_holepunch_supported_;
+//|     }
+    } }
+//|
+//|     // ---
+//|
+//|     [[nodiscard]] constexpr auto compare_by_fruitless_count(tr_peer_info const& that) const noexcept
+//|     {
+impl tr_peer_info {
+    pub fn compare_by_fruitless_count(&self, that: &tr_peer_info) -> i32 {
+//|         return tr_compare_3way(num_consecutive_fruitless_, that.num_consecutive_fruitless_);
+        return tr_compare_3way(&self.num_consecutive_fruitless_, &that.num_consecutive_fruitless_);
+//|     }
+    } }
+//|
+//|     [[nodiscard]] constexpr auto compare_by_piece_data_time(tr_peer_info const& that) const noexcept
+//|     {
+impl tr_peer_info {
+    pub fn compare_by_piece_data_time(&self, that: &tr_peer_info) -> i32 {
+//|         return tr_compare_3way(piece_data_at_, that.piece_data_at_);
+        return tr_compare_3way(&self.piece_data_at_, &that.piece_data_at_);
+//|     }
+    } }
+//|
+//|     // ---
+//|
+//|     constexpr auto set_connected(time_t now, bool is_connected = true, bool is_disconnecting = false) noexcept
+//|     {
+impl tr_peer_info {
+    pub fn set_connected(&mut self, now: i64, is_connected: bool, is_disconnecting: bool) {
+//|         if (is_connected_ == is_connected)
+//|         {
+        if self.is_connected_ == is_connected {
+//|             return;
+            return;
+//|         }
+        }
+//|
+//|         connection_changed_at_ = now;
+        self.connection_changed_at_ = now;
+//|
+//|         is_connected_ = is_connected;
+        self.is_connected_ = is_connected;
+//|
+//|         if (is_connected_)
+//|         {
+        if self.is_connected_ {
+//|             piece_data_at_ = {};
+            self.piece_data_at_ = 0;
+//|         }
+//|         else if (has_transferred_piece_data())
+//|         {
+        } else if self.has_transferred_piece_data() {
+//|             num_consecutive_fruitless_ = {};
+            self.num_consecutive_fruitless_ = 0;
+//|         }
+//|         else if (is_disconnecting)
+//|         {
+        } else if is_disconnecting {
+//|             on_fruitless_connection();
+            self.on_fruitless_connection();
+//|         }
+        }
+//|     }
+    } }
+//|
+//|     [[nodiscard]] constexpr auto is_connected() const noexcept
+//|     {
+impl tr_peer_info {
+    pub fn is_connected(&self) -> bool {
+//|         return is_connected_;
+        return self.is_connected_;
+//|     }
+    } }
+//|
+//|     [[nodiscard]] auto has_handshake() const noexcept
+//|     {
+impl tr_peer_info {
+    pub fn has_handshake(&self) -> bool {
+//|         return static_cast<bool>(outgoing_handshake_);
+        return self.outgoing_handshake_.is_some();
+//|     }
+    } }
+//|
+//|     template<typename... Args>
+//|     void start_handshake(Args&&... args)
+//|     {
+macro_rules! start_handshake {
+    ($this:expr $(, $args:expr)* $(,)?) => {{
+//|         TR_ASSERT(!outgoing_handshake_);
+        TR_ASSERT!($this.outgoing_handshake_.is_none());
+//|         if (!outgoing_handshake_)
+//|         {
+        if $this.outgoing_handshake_.is_none() {
+//|             outgoing_handshake_ = std::make_unique<tr_handshake>(std::forward<Args>(args)...);
+            $this.outgoing_handshake_ = Some(tr_handshake::new($($args),*));
+//|         }
+        }
+//|     }
+    }};
+}
+//|
+//|     void destroy_handshake() noexcept
+//|     {
+impl tr_peer_info {
+    pub fn destroy_handshake(&mut self) {
+//|         outgoing_handshake_.reset();
+        self.outgoing_handshake_ = None;
+//|     }
+    } }
+//|
+//|     [[nodiscard]] auto is_in_use() const noexcept
+//|     {
+impl tr_peer_info {
+    pub fn is_in_use(&self) -> bool {
+//|         return is_connected() || has_handshake();
+        return self.is_connected() || self.has_handshake();
+//|     }
+    } }
+//|
+//|     // ---
+//|
+//|     [[nodiscard]] bool is_blocklisted(libtransmission::Blocklists const& blocklist) const
+//|     {
+impl tr_peer_info {
+    pub fn is_blocklisted(&self, blocklist: &Blocklists) -> bool {
+//|         if (!blocklisted_.has_value())
+//|         {
+        if self.blocklisted_.get().is_none() {
+//|             blocklisted_ = blocklist.contains(listen_address());
+            self.blocklisted_.set(Some(blocklist.contains(self.listen_address())));
+//|         }
+        }
+//|
+//|         return *blocklisted_;
+        return self.blocklisted_.get().unwrap();
+//|     }
+    } }
+//|
+//|     void set_blocklisted_dirty()
+//|     {
+impl tr_peer_info {
+    pub fn set_blocklisted_dirty(&mut self) {
+//|         blocklisted_.reset();
+        self.blocklisted_.set(None);
+//|     }
+    } }
+//|
+//|     // ---
+//|
+//|     constexpr void ban() noexcept
+//|     {
+impl tr_peer_info {
+    pub fn ban(&mut self) {
+//|         is_banned_ = true;
+        self.is_banned_ = true;
+//|     }
+    } }
+//|
+//|     [[nodiscard]] constexpr auto is_banned() const noexcept
+//|     {
+impl tr_peer_info {
+    pub fn is_banned(&self) -> bool {
+//|         return is_banned_;
+        return self.is_banned_;
+//|     }
+    } }
+//|
+//|     // ---
+//|
+//|     [[nodiscard]] constexpr auto connection_attempt_time() const noexcept
+//|     {
+impl tr_peer_info {
+    pub fn connection_attempt_time(&self) -> i64 {
+//|         return connection_attempted_at_;
+        return self.connection_attempted_at_;
+//|     }
+    } }
+//|
+//|     constexpr void set_connection_attempt_time(time_t value) noexcept
+//|     {
+impl tr_peer_info {
+    pub fn set_connection_attempt_time(&mut self, value: i64) {
+//|         connection_attempted_at_ = value;
+        self.connection_attempted_at_ = value;
+//|     }
+    } }
+//|
+//|     constexpr void set_latest_piece_data_time(time_t value) noexcept
+//|     {
+impl tr_peer_info {
+    pub fn set_latest_piece_data_time(&mut self, value: i64) {
+//|         piece_data_at_ = value;
+        self.piece_data_at_ = value;
+//|     }
+    } }
+//|
+//|     [[nodiscard]] constexpr bool has_transferred_piece_data() const noexcept
+//|     {
+impl tr_peer_info {
+    pub fn has_transferred_piece_data(&self) -> bool {
+//|         return piece_data_at_ != time_t{};
+        return self.piece_data_at_ != 0;
+//|     }
+    } }
+//|
+//|     [[nodiscard]] constexpr auto reconnect_interval_has_passed(time_t const now) const noexcept
+//|     {
+impl tr_peer_info {
+    pub fn reconnect_interval_has_passed(&self, now: i64) -> bool {
+//|         auto const interval = now - std::max(connection_attempted_at_, connection_changed_at_);
+        let interval = now - std::cmp::max(self.connection_attempted_at_, self.connection_changed_at_);
+//|         return interval >= get_reconnect_interval_secs(now);
+        return interval >= self.get_reconnect_interval_secs(now);
+//|     }
+    } }
+//|
+//|     [[nodiscard]] constexpr std::optional<time_t> idle_secs(time_t now) const noexcept
+//|     {
+impl tr_peer_info {
+    pub fn idle_secs(&self, now: i64) -> Option<i64> {
+//|         if (!is_connected_)
+//|         {
+        if !self.is_connected_ {
+//|             return {};
+            return None;
+//|         }
+        }
+//|
+//|         return now - std::max(piece_data_at_, connection_changed_at_);
+        return Some(now - std::cmp::max(self.piece_data_at_, self.connection_changed_at_));
+//|     }
+    } }
+//|
+//|     [[nodiscard]] auto is_inactive(time_t const now) const noexcept
+//|     {
+impl tr_peer_info {
+    pub fn is_inactive(&self, now: i64) -> bool {
+//|         return !is_in_use() && now > 0 && connection_changed_at_ > 0 && now - connection_changed_at_ >= InactiveThresSecs;
+        return !self.is_in_use() && now > 0 && self.connection_changed_at_ > 0 && now - self.connection_changed_at_ >= Self::InactiveThresSecs;
+//|     }
+    } }
+//|
