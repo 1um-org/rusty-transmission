@@ -166,6 +166,8 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | VR5l | verify RF5l-1 vs D-141 + 5l evidence (ci-logs/*-p2w5-5l-final.log) | haiku/low | done bc06e0d: code sign-off D-141; reject 2 text items (DEV daemon.156 text, SAFETY :441); 735/0/14, 558/558, unsafe 4130/4113/0, stubs 0/0 (135k) | VR5l.md |
 | RF5l-2 | VR5l text items | haiku/low | done 7379c56 (COORD checked: 2 lines, line-check OK) | |
 | COORD | LEDGER 3 rows, D-142 (5l closed) | — | done | |
+| COORD7 | 5m plan D-143, brief docs/phase2/w5-notes/T5m-common.md | — | done | |
+| T5m-1..4 | create.cc + run_transmission_show (cmake + CMakeLists) / edit.cc / show.cc .01 1-191 / .02 192-479 | haiku/low | running | T5m-1..4.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
