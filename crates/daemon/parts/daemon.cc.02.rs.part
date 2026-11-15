@@ -1,0 +1,811 @@
+//| bool tr_daemon::reopen_log_file(char const* filename)
+//| {
+impl tr_daemon {
+    fn reopen_log_file(&mut self, filename: *const c_char) -> bool {
+//|     auto* const old_stream = log_stream_;
+    let old_stream: *mut libc::FILE = self.log_stream_;
+//|
+//|     auto* new_stream = std::fopen(filename, "a");
+    // SAFETY: filename is the NUL-terminated path the caller passed, valid for this call; "a" is a literal.
+    let new_stream: *mut libc::FILE = unsafe { libc::fopen(filename, c"a".as_ptr()) };
+//|     if (new_stream == nullptr)
+//|     {
+    if new_stream.is_null() {
+//|         auto const err = errno;
+        let err = shim::errno();
+//|         auto const errmsg = fmt::format(
+//|             "Couldn't open '{path}': {error} ({error_code})",
+//|             fmt::arg("path", filename),
+//|             fmt::arg("error", tr_strerror(err)),
+//|             fmt::arg("error_code", err));
+        // [deviation: daemon.150] fmt::format with named arguments becomes shim::fmt_runtime with the same named fields (libraries.md §5.1); message bytes identical.
+        // SAFETY: filename is a NUL-terminated path valid for this call.
+        let path_sv = unsafe { shim::cstr_to_sv(filename) };
+        // SAFETY: tr_strerror returns a NUL-terminated message that stays valid for this call.
+        let error_sv = unsafe { shim::cstr_to_sv(tr_strerror(err)) };
+        let errmsg = shim::fmt_runtime(__!(b"Couldn't open '{path}': {error} ({error_code})"), &[("path", &shim::B(path_sv) as &dyn std::fmt::Display), ("error", &shim::B(error_sv) as &dyn std::fmt::Display), ("error_code", &err as &dyn std::fmt::Display)]);
+//|         fmt::print(stderr, "{:s}\n", errmsg);
+        // [deviation: daemon.150] fmt::print(stderr) becomes beprint! (libraries.md §5.1).
+        beprint!("{}\n", shim::B(&errmsg));
+//|         return false;
+        return false;
+//|     }
+    }
+//|
+//|     log_stream_ = new_stream;
+    self.log_stream_ = new_stream;
+//|
+//|     if (old_stream != nullptr && old_stream != stderr)
+//|     {
+    // SAFETY: stderr is the C stdio global; reading its pointer value is always valid.
+    if !old_stream.is_null() && old_stream != unsafe { libc::stderr } {
+//|         fclose(old_stream);
+        // SAFETY: old_stream was opened by an earlier reopen_log_file call and is not used after this close.
+        unsafe { libc::fclose(old_stream) };
+//|     }
+    }
+//|
+//|     return true;
+        return true;
+//| }
+    }
+}
+//|
+//| void tr_daemon::report_status()
+//| {
+impl tr_daemon {
+    fn report_status(&mut self) {
+//|     double const up = tr_sessionGetRawSpeed_KBps(my_session_, TR_UP);
+    let up: f64 = tr_sessionGetRawSpeed_KBps(self.my_session_, TR_UP);
+//|     double const dn = tr_sessionGetRawSpeed_KBps(my_session_, TR_DOWN);
+    let dn: f64 = tr_sessionGetRawSpeed_KBps(self.my_session_, TR_DOWN);
+//|
+//|     if (up > 0 || dn > 0)
+//|     {
+    if up > 0.0 || dn > 0.0 {
+//|         sd_notifyf(0, "STATUS=Uploading %.2f KBps, Downloading %.2f KBps.\n", up, dn);
+// [no-equivalent: sd_notifyf expands to nothing without WITH_SYSTEMD (daemon.cc:64)]
+//|     }
+//|     else
+//|     {
+    } else {
+//|         sd_notify(0, "STATUS=Idle.\n");
+// [no-equivalent: sd_notify expands to nothing without WITH_SYSTEMD (daemon.cc:63)]
+//|     }
+    }
+//| }
+    }
+}
+//|
+//| void tr_daemon::periodic_update()
+//| {
+impl tr_daemon {
+    pub fn periodic_update(&mut self) {
+//|     pumpLogMessages(log_stream_);
+    pumpLogMessages(self.log_stream_);
+//|     report_status();
+    self.report_status();
+//| }
+    }
+}
+//|
+//| namespace
+// [no-equivalent: namespace flattened]
+//| {
+// [no-equivalent: namespace flattened]
+//| void set_preferred_transports(tr_variant::Map& settings, std::string_view comma_delimited_protocols)
+//| {
+fn set_preferred_transports(settings: &mut tr_variant__Map, mut comma_delimited_protocols: &[u8]) {
+//|     auto preferred_protocols = tr_variant::Vector{};
+    let mut preferred_protocols = tr_variant__Vector::new();
+//|     preferred_protocols.reserve(2U);
+    preferred_protocols.reserve(2);
+//|
+//|     auto protocol = std::string_view{};
+    let mut protocol: &[u8] = b"";
+//|     while (tr_strv_sep(&comma_delimited_protocols, &protocol, ','))
+//|     {
+    while tr_strv_sep__4(&mut comma_delimited_protocols, &mut protocol, b',') {
+//|         preferred_protocols.emplace_back(protocol);
+        preferred_protocols.push(tr_variant::new__2(protocol));
+//|     }
+    }
+//|
+//|     settings.insert_or_assign(TR_KEY_preferred_transports, std::move(preferred_protocols));
+    settings.insert_or_assign(TR_KEY_preferred_transports, preferred_protocols);
+//| }
+}
+//|
+//| // TODO(tearfur): remove everything in this helper namespace and the corresponding args in 5.0.0
+//| namespace utp_arg_helpers
+// [no-equivalent: namespace flattened]
+//| {
+// [no-equivalent: namespace flattened]
+//| auto constexpr UtpVal = "utp"sv;
+const UtpVal: &[u8] = b"utp";
+//|
+//| void utp(tr_variant::Map& settings)
+//| {
+fn utp(settings: &mut tr_variant__Map) {
+//|     if (auto const pt = settings.value_if<std::string_view>(TR_KEY_preferred_transports); pt && pt != UtpVal)
+//|     {
+    let pt = settings.value_if::<&[u8]>(TR_KEY_preferred_transports);
+    if pt.is_some() && pt != Some(UtpVal) {
+//|         settings.erase(TR_KEY_preferred_transports);
+        settings.erase(TR_KEY_preferred_transports);
+//|     }
+    }
+//|
+//|     if (auto* const pt = settings.find_if<tr_variant::Vector>(TR_KEY_preferred_transports))
+//|     {
+    if let Some(pt) = settings.find_if::<tr_variant__Vector>(TR_KEY_preferred_transports) {
+//|         if (std::none_of(
+//|                 std::begin(*pt),
+//|                 std::end(*pt),
+//|                 [](tr_variant const& e) { return e.value_if<std::string_view>() == UtpVal; }))
+//|         {
+        // [deviation: daemon.152] std::none_of becomes !iter().any(...) with the same predicate.
+        if !pt.iter().any(|e| e.value_if__2::<&[u8]>() == Some(UtpVal)) {
+//|             pt->emplace(std::begin(*pt), tr_variant::unmanaged_string(UtpVal));
+            // [deviation: daemon.154] emplace at begin becomes insert(0, ...).
+            pt.insert(0, tr_variant::unmanaged_string(UtpVal));
+//|         }
+        }
+//|     }
+    }
+//|     else
+//|     {
+    } else {
+//|         settings.insert_or_assign(TR_KEY_utp_enabled, true);
+        settings.insert_or_assign(TR_KEY_utp_enabled, true);
+//|     }
+    }
+//| }
+}
+//|
+//| void no_utp(tr_variant::Map& settings)
+//| {
+fn no_utp(settings: &mut tr_variant__Map) {
+//|     if (auto const pt = settings.value_if<std::string_view>(TR_KEY_preferred_transports); pt == UtpVal)
+//|     {
+    let pt = settings.value_if::<&[u8]>(TR_KEY_preferred_transports);
+    if pt == Some(UtpVal) {
+//|         settings.erase(TR_KEY_preferred_transports);
+        settings.erase(TR_KEY_preferred_transports);
+//|     }
+    }
+//|
+//|     if (auto* const pt = settings.find_if<tr_variant::Vector>(TR_KEY_preferred_transports))
+//|     {
+    if let Some(pt) = settings.find_if::<tr_variant__Vector>(TR_KEY_preferred_transports) {
+//|         auto const remove_it = std::remove_if(
+//|             std::begin(*pt),
+//|             std::end(*pt),
+//|             [](tr_variant const& e) { return e.value_if<std::string_view>() == UtpVal; });
+//|         pt->erase(remove_it, std::end(*pt));
+        // [deviation: daemon.153] std::remove_if followed by erase(remove_it, end) becomes Vec::retain with the same predicate.
+        pt.retain(|e| e.value_if__2::<&[u8]>() != Some(UtpVal));
+//|     }
+    }
+//|     else
+//|     {
+    } else {
+//|         settings.insert_or_assign(TR_KEY_utp_enabled, false);
+        settings.insert_or_assign(TR_KEY_utp_enabled, false);
+//|     }
+    }
+//| }
+}
+//| } // namespace utp_arg_helpers
+// [no-equivalent: namespace flattened]
+//| } // namespace
+// [no-equivalent: namespace flattened]
+//|
+//| bool tr_daemon::parse_args(int argc, char const* const* argv, bool* dump_settings, bool* foreground, int* exit_code)
+//| {
+impl tr_daemon {
+    fn parse_args(&mut self, argc: i32, argv: *const *const c_char, dump_settings: &mut bool, foreground: &mut bool, exit_code: &mut i32) -> bool {
+//|     int c;
+    let mut c: i32;
+//|     char const* optstr;
+    let mut optstr: *const c_char = std::ptr::null();
+//|
+//|     *dump_settings = false;
+    *dump_settings = false;
+//|     *foreground = false;
+    *foreground = false;
+//|
+//|     auto* const map = settings_.get_if<tr_variant::Map>();
+    let map_ptr: *mut tr_variant__Map = match self.settings_.get_if::<tr_variant__Map>() { Some(m) => m as *mut tr_variant__Map, None => return false };
+//|     if (map == nullptr)
+//|     {
+// [no-equivalent: null check folded into the match on the previous line]
+//|         return false;
+// [no-equivalent: null check folded into the match on the previous line]
+//|     }
+// [no-equivalent: null check folded into the match on the previous line]
+//|
+//|     tr_optind = 1;
+    // SAFETY: option parsing runs on this thread only and holds no other reference to tr_optind.
+    unsafe { *tr_optind.get() = 1; }
+//|
+//|     while ((c = tr_getopt(Usage, argc, argv, std::data(Options), &optstr)) != TR_OPT_DONE)
+//|     {
+    loop {
+        c = tr_getopt(Usage.as_ptr(), argc, argv, Options.as_ptr(), &mut optstr);
+        if c == TR_OPT_DONE as i32 {
+            break;
+        }
+        // [deviation: daemon.156] the while condition that assigns c becomes loop with an explicit break.
+        // SAFETY: map_ptr points into self.settings_, which reopen_log_file does not touch, so no other live reference to the map exists.
+        let map = unsafe { &mut *map_ptr };
+//|         switch (c)
+//|         {
+        // [deviation: daemon.155] char case labels become their integer code points (i32 match); TR_OPT_UNK is a guard arm since it is an i8 constant.
+        match c {
+//|         case 'a':
+            97 /* 'a' */ => {
+//|             map->insert_or_assign(TR_KEY_rpc_whitelist, optstr);
+                map.insert_or_assign(TR_KEY_rpc_whitelist, optstr);
+//|             map->insert_or_assign(TR_KEY_rpc_whitelist_enabled, true);
+                map.insert_or_assign(TR_KEY_rpc_whitelist_enabled, true);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'b':
+            98 /* 'b' */ => {
+//|             map->insert_or_assign(TR_KEY_blocklist_enabled, true);
+                map.insert_or_assign(TR_KEY_blocklist_enabled, true);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'B':
+            66 /* 'B' */ => {
+//|             map->insert_or_assign(TR_KEY_blocklist_enabled, false);
+                map.insert_or_assign(TR_KEY_blocklist_enabled, false);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'c':
+            99 /* 'c' */ => {
+//|             map->insert_or_assign(TR_KEY_watch_dir, optstr);
+                map.insert_or_assign(TR_KEY_watch_dir, optstr);
+//|             map->insert_or_assign(TR_KEY_watch_dir_enabled, true);
+                map.insert_or_assign(TR_KEY_watch_dir_enabled, true);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'C':
+            67 /* 'C' */ => {
+//|             map->insert_or_assign(TR_KEY_watch_dir_enabled, false);
+                map.insert_or_assign(TR_KEY_watch_dir_enabled, false);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 941:
+            941 => {
+//|             map->insert_or_assign(TR_KEY_incomplete_dir, optstr);
+                map.insert_or_assign(TR_KEY_incomplete_dir, optstr);
+//|             map->insert_or_assign(TR_KEY_incomplete_dir_enabled, true);
+                map.insert_or_assign(TR_KEY_incomplete_dir_enabled, true);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 942:
+            942 => {
+//|             map->insert_or_assign(TR_KEY_incomplete_dir_enabled, false);
+                map.insert_or_assign(TR_KEY_incomplete_dir_enabled, false);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 943:
+            943 => {
+//|             map->insert_or_assign(TR_KEY_default_trackers, optstr);
+                map.insert_or_assign(TR_KEY_default_trackers, optstr);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 994:
+            994 => {
+//|             map->insert_or_assign(TR_KEY_sequential_download, true);
+                map.insert_or_assign(TR_KEY_sequential_download, true);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 995:
+            995 => {
+//|             map->insert_or_assign(TR_KEY_sequential_download, false);
+                map.insert_or_assign(TR_KEY_sequential_download, false);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'd':
+            100 /* 'd' */ => {
+//|             *dump_settings = true;
+                *dump_settings = true;
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'e':
+            101 /* 'e' */ => {
+//|             if (reopen_log_file(optstr))
+//|             {
+                if self.reopen_log_file(optstr) {
+//|                 log_file_name_ = optstr;
+                    self.log_file_name_ = optstr;
+//|             }
+                }
+//|
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'f':
+            102 /* 'f' */ => {
+//|             *foreground = true;
+                *foreground = true;
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'g': /* handled above */
+            103 /* 'g' */ => {
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'V': /* version */
+            86 /* 'V' */ => {
+//|             fprintf(stderr, "%s %s\n", MyName, LONG_VERSION_STRING);
+                // [deviation: daemon.159] fprintf(stderr) becomes beprint! (libraries.md §5.1).
+                beprint!("{} {}\n", shim::B(MyName.to_bytes()), shim::B(LONG_VERSION_STRING));
+//|             *exit_code = 0;
+                *exit_code = 0;
+//|             return false;
+                return false;
+            }
+//|
+//|         case 'o':
+            111 /* 'o' */ => {
+//|             map->insert_or_assign(TR_KEY_dht_enabled, true);
+                map.insert_or_assign(TR_KEY_dht_enabled, true);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'O':
+            79 /* 'O' */ => {
+//|             map->insert_or_assign(TR_KEY_dht_enabled, false);
+                map.insert_or_assign(TR_KEY_dht_enabled, false);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'p':
+            112 /* 'p' */ => {
+//|             if (auto const rpc_port = tr_num_parse<uint16_t>(optstr); rpc_port)
+//|             {
+                // SAFETY: optstr is the NUL-terminated argument tr_getopt returned, valid for this call.
+                if let Some(rpc_port) = tr_num_parse::<u16>(unsafe { shim::cstr_to_sv(optstr) }, None, 10) {
+//|                 map->insert_or_assign(TR_KEY_rpc_port, *rpc_port);
+                    map.insert_or_assign(TR_KEY_rpc_port, rpc_port);
+//|             }
+                }
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 't':
+            116 /* 't' */ => {
+//|             map->insert_or_assign(TR_KEY_rpc_authentication_required, true);
+                map.insert_or_assign(TR_KEY_rpc_authentication_required, true);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'T':
+            84 /* 'T' */ => {
+//|             map->insert_or_assign(TR_KEY_rpc_authentication_required, false);
+                map.insert_or_assign(TR_KEY_rpc_authentication_required, false);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'u':
+            117 /* 'u' */ => {
+//|             map->insert_or_assign(TR_KEY_rpc_username, optstr);
+                map.insert_or_assign(TR_KEY_rpc_username, optstr);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'v':
+            118 /* 'v' */ => {
+//|             map->insert_or_assign(TR_KEY_rpc_password, optstr);
+                map.insert_or_assign(TR_KEY_rpc_password, optstr);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'w':
+            119 /* 'w' */ => {
+//|             map->insert_or_assign(TR_KEY_download_dir, optstr);
+                map.insert_or_assign(TR_KEY_download_dir, optstr);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'P':
+            80 /* 'P' */ => {
+//|             if (auto const peer_port = tr_num_parse<uint16_t>(optstr); peer_port)
+//|             {
+                // SAFETY: optstr is the NUL-terminated argument tr_getopt returned, valid for this call.
+                if let Some(peer_port) = tr_num_parse::<u16>(unsafe { shim::cstr_to_sv(optstr) }, None, 10) {
+//|                 map->insert_or_assign(TR_KEY_peer_port, *peer_port);
+                    map.insert_or_assign(TR_KEY_peer_port, peer_port);
+//|             }
+                }
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'm':
+            109 /* 'm' */ => {
+//|             map->insert_or_assign(TR_KEY_port_forwarding_enabled, true);
+                map.insert_or_assign(TR_KEY_port_forwarding_enabled, true);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'M':
+            77 /* 'M' */ => {
+//|             map->insert_or_assign(TR_KEY_port_forwarding_enabled, false);
+                map.insert_or_assign(TR_KEY_port_forwarding_enabled, false);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'L':
+            76 /* 'L' */ => {
+//|             if (auto const peer_limit_global = tr_num_parse<int64_t>(optstr); peer_limit_global && *peer_limit_global >= 0)
+//|             {
+                // SAFETY: optstr is the NUL-terminated argument tr_getopt returned, valid for this call.
+                if let Some(peer_limit_global) = tr_num_parse::<i64>(unsafe { shim::cstr_to_sv(optstr) }, None, 10).filter(|v| *v >= 0) {
+//|                 map->insert_or_assign(TR_KEY_peer_limit_global, *peer_limit_global);
+                    map.insert_or_assign(TR_KEY_peer_limit_global, peer_limit_global);
+//|             }
+                }
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'l':
+            108 /* 'l' */ => {
+//|             if (auto const peer_limit_tor = tr_num_parse<int64_t>(optstr); peer_limit_tor && *peer_limit_tor >= 0)
+//|             {
+                // SAFETY: optstr is the NUL-terminated argument tr_getopt returned, valid for this call.
+                if let Some(peer_limit_tor) = tr_num_parse::<i64>(unsafe { shim::cstr_to_sv(optstr) }, None, 10).filter(|v| *v >= 0) {
+//|                 map->insert_or_assign(TR_KEY_peer_limit_per_torrent, *peer_limit_tor);
+                    map.insert_or_assign(TR_KEY_peer_limit_per_torrent, peer_limit_tor);
+//|             }
+                }
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 800:
+            800 => {
+//|             map->insert_or_assign(TR_KEY_start_paused, true);
+                map.insert_or_assign(TR_KEY_start_paused, true);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 910:
+            910 => {
+//|             map->insert_or_assign(TR_KEY_encryption, TR_ENCRYPTION_REQUIRED);
+                map.insert_or_assign(TR_KEY_encryption, TR_ENCRYPTION_REQUIRED);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 911:
+            911 => {
+//|             map->insert_or_assign(TR_KEY_encryption, TR_ENCRYPTION_PREFERRED);
+                map.insert_or_assign(TR_KEY_encryption, TR_ENCRYPTION_PREFERRED);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 912:
+            912 => {
+//|             map->insert_or_assign(TR_KEY_encryption, TR_CLEAR_PREFERRED);
+                map.insert_or_assign(TR_KEY_encryption, TR_CLEAR_PREFERRED);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'i':
+            105 /* 'i' */ => {
+//|             map->insert_or_assign(TR_KEY_bind_address_ipv4, optstr);
+                map.insert_or_assign(TR_KEY_bind_address_ipv4, optstr);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'I':
+            73 /* 'I' */ => {
+//|             map->insert_or_assign(TR_KEY_bind_address_ipv6, optstr);
+                map.insert_or_assign(TR_KEY_bind_address_ipv6, optstr);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'r':
+            114 /* 'r' */ => {
+//|             map->insert_or_assign(TR_KEY_rpc_bind_address, optstr);
+                map.insert_or_assign(TR_KEY_rpc_bind_address, optstr);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 953:
+            953 => {
+//|             if (auto const ratio_limit = tr_num_parse<double>(optstr); ratio_limit)
+//|             {
+                // SAFETY: optstr is the NUL-terminated argument tr_getopt returned, valid for this call.
+                if let Some(ratio_limit) = tr_num_parse__2::<f64>(unsafe { shim::cstr_to_sv(optstr) }, None) {
+//|                 map->insert_or_assign(TR_KEY_ratio_limit, *ratio_limit);
+                    map.insert_or_assign(TR_KEY_ratio_limit, ratio_limit);
+//|             }
+                }
+//|             map->insert_or_assign(TR_KEY_ratio_limit_enabled, true);
+                map.insert_or_assign(TR_KEY_ratio_limit_enabled, true);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 954:
+            954 => {
+//|             map->insert_or_assign(TR_KEY_ratio_limit_enabled, false);
+                map.insert_or_assign(TR_KEY_ratio_limit_enabled, false);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'x':
+            120 /* 'x' */ => {
+//|             map->insert_or_assign(TR_KEY_pidfile, optstr);
+                map.insert_or_assign(TR_KEY_pidfile, optstr);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'y':
+            121 /* 'y' */ => {
+//|             map->insert_or_assign(TR_KEY_lpd_enabled, true);
+                map.insert_or_assign(TR_KEY_lpd_enabled, true);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 'Y':
+            89 /* 'Y' */ => {
+//|             map->insert_or_assign(TR_KEY_lpd_enabled, false);
+                map.insert_or_assign(TR_KEY_lpd_enabled, false);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 810:
+            810 => {
+//|             if (auto const level = tr_logGetLevelFromKey(optstr); level)
+//|             {
+                // SAFETY: optstr is the NUL-terminated argument tr_getopt returned, valid for this call.
+                if let Some(level) = tr_logGetLevelFromKey(unsafe { shim::cstr_to_sv(optstr) }) {
+//|                 map->insert_or_assign(TR_KEY_message_level, *level);
+                    // [deviation: daemon.158] tr_log_level has no tr_variant__Val impl; its integer value is stored as i64.
+                    map.insert_or_assign(TR_KEY_message_level, level.0 as i64);
+//|             }
+                }
+//|             else
+//|             {
+                else {
+//|                 std::cerr << fmt::format(fmt::runtime(_("Couldn't parse log level '{level}'")), fmt::arg("level", optstr))
+//|                           << std::endl;
+                    // SAFETY: optstr is the NUL-terminated argument tr_getopt returned, valid for this call.
+                    let level_sv = unsafe { shim::cstr_to_sv(optstr) };
+                    // [deviation: daemon.157] std::cerr output with fmt::runtime becomes beprint! over shim::fmt_runtime (libraries.md §5.1).
+                    beprint!("{}\n", shim::fmt_runtime(__!(b"Couldn't parse log level '{level}'"), &[("level", &shim::B(level_sv) as &dyn std::fmt::Display)]));
+//|             }
+                }
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 811:
+            811 => {
+//|             std::cerr << "WARN: --log-error is deprecated. Use --log-level=error" << std::endl;
+                // [deviation: daemon.159] std::cerr output becomes beprint! (libraries.md §5.1).
+                beprint!("WARN: --log-error is deprecated. Use --log-level=error\n");
+//|             map->insert_or_assign(TR_KEY_message_level, TR_LOG_ERROR);
+                map.insert_or_assign(TR_KEY_message_level, TR_LOG_ERROR.0 as i64);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 812:
+            812 => {
+//|             std::cerr << "WARN: --log-info is deprecated. Use --log-level=info" << std::endl;
+                // [deviation: daemon.159] std::cerr output becomes beprint! (libraries.md §5.1).
+                beprint!("WARN: --log-info is deprecated. Use --log-level=info\n");
+//|             map->insert_or_assign(TR_KEY_message_level, TR_LOG_INFO);
+                map.insert_or_assign(TR_KEY_message_level, TR_LOG_INFO.0 as i64);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 813:
+            813 => {
+//|             std::cerr << "WARN: --log-debug is deprecated. Use --log-level=debug" << std::endl;
+                // [deviation: daemon.159] std::cerr output becomes beprint! (libraries.md §5.1).
+                beprint!("WARN: --log-debug is deprecated. Use --log-level=debug\n");
+//|             map->insert_or_assign(TR_KEY_message_level, TR_LOG_DEBUG);
+                map.insert_or_assign(TR_KEY_message_level, TR_LOG_DEBUG.0 as i64);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 830:
+            830 => {
+//|             set_preferred_transports(*map, optstr);
+                // SAFETY: optstr is the NUL-terminated argument tr_getopt returned, valid for this call.
+                let protocols_sv = unsafe { shim::cstr_to_sv(optstr) };
+                set_preferred_transports(map, protocols_sv);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 831:
+            831 => {
+//|             utp_arg_helpers::utp(*map);
+                utp(map);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case 832:
+            832 => {
+//|             utp_arg_helpers::no_utp(*map);
+                no_utp(map);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+            }
+//|
+//|         case TR_OPT_UNK:
+            c if c == TR_OPT_UNK as i32 => {
+//|             fprintf(stderr, "Unexpected argument: %s \n", optstr);
+                // SAFETY: optstr is the NUL-terminated argument tr_getopt returned, valid for this call.
+                let unexpected_sv = unsafe { shim::cstr_to_sv(optstr) };
+                // [deviation: daemon.159] fprintf(stderr) becomes beprint! (libraries.md §5.1).
+                beprint!("Unexpected argument: {} \n", shim::B(unexpected_sv));
+//|             tr_getopt_usage(MyName, Usage, std::data(Options));
+                tr_getopt_usage(MyName.as_ptr(), Usage.as_ptr(), Options.as_ptr());
+//|             *exit_code = 1;
+                *exit_code = 1;
+//|             return false;
+                return false;
+//|
+//|         default:
+            }
+            _ => {
+//|             tr_getopt_usage(MyName, Usage, std::data(Options));
+                tr_getopt_usage(MyName.as_ptr(), Usage.as_ptr(), Options.as_ptr());
+//|             *exit_code = 0;
+                *exit_code = 0;
+//|             return false;
+                return false;
+//|         }
+            }
+        }
+//|     }
+    }
+//|
+//|     return true;
+        return true;
+//| }
+    }
+}
+//|
+//| void tr_daemon::reconfigure()
+//| {
+impl tr_daemon {
+    pub fn reconfigure(&mut self) {
+//|     if (my_session_ == nullptr)
+//|     {
+    if self.my_session_.is_null() {
+//|         tr_logAddInfo(_("Deferring reload until session is fully started."));
+        tr_logAddInfo!(__!(b"Deferring reload until session is fully started.").to_vec());
+//|         seen_hup_ = true;
+        self.seen_hup_ = true;
+//|     }
+//|     else
+//|     {
+    } else {
+//| #ifdef WITH_SYSTEMD
+// [no-equivalent-block: inactive configuration (WITH_SYSTEMD)]
+//|         auto ts = timespec{};
+//|         if (clock_gettime(CLOCK_MONOTONIC, &ts) < 0)
+//|         {
+//|             auto error = tr_error{};
+//|             error.set_from_errno(errno);
+//|             tr_logAddError(
+//|                 fmt::format(
+//|                     fmt::runtime(_("Failed to reload: Failed to get current monotonic time: {errmsg} ({errno})")),
+//|                     fmt::arg("errmsg", error.message()),
+//|                     fmt::arg("errno", error.code())));
+//|             return;
+//|         }
+//|
+//|         sd_notifyf(
+//|             0,
+//|             "STATUS=Reloading...\nRELOADING=1\nMONOTONIC_USEC=%" PRIu64 "\n",
+//|             static_cast<uint64_t>(ts.tv_sec) * 1000000U + static_cast<uint64_t>(ts.tv_nsec) / 1000U);
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//|         char const* configDir;
+        let configDir: *const c_char;
+//|
+//|         /* reopen the logfile to allow for log rotation */
+//|         if (log_file_name_ != nullptr)
+//|         {
+        if !self.log_file_name_.is_null() {
+//|             reopen_log_file(log_file_name_);
+            self.reopen_log_file(self.log_file_name_);
+//|         }
+        }
+//|
+//|         configDir = tr_sessionGetConfigDir(my_session_);
+        configDir = tr_sessionGetConfigDir(self.my_session_);
+//|         tr_logAddInfo(fmt::format(fmt::runtime(_("Reloading settings from '{path}'")), fmt::arg("path", configDir)));
+        // SAFETY: configDir is the NUL-terminated config directory owned by the session, valid for this call.
+        let config_dir_sv = unsafe { shim::cstr_to_sv(configDir) };
+        // [deviation: daemon.160] fmt::format(fmt::runtime(...)) with a named argument becomes shim::fmt_runtime (libraries.md §5.1).
+        tr_logAddInfo!(shim::fmt_runtime(__!(b"Reloading settings from '{path}'"), &[("path", &shim::B(config_dir_sv) as &dyn std::fmt::Display)]));
+//|
+//|         tr_sessionSet(my_session_, load_settings(configDir));
+        tr_sessionSet(self.my_session_, &load_settings(configDir));
+//|         tr_sessionReloadBlocklists(my_session_);
+        tr_sessionReloadBlocklists(self.my_session_);
+//|
+//|         sd_notify(0, "STATUS=Reload complete.\nREADY=1\n");
+// [no-equivalent: sd_notify expands to nothing without WITH_SYSTEMD (daemon.cc:63)]
+//|     }
+    }
+//| }
+    }
+}
+//|
+//| void tr_daemon::stop()
+//| {
+impl tr_daemon {
+    pub fn stop(&mut self) {
+//|     event_base_loopexit(ev_base_, nullptr);
+        // SAFETY: ev_base_ is the live event base the daemon created in start(); a null timeout is allowed.
+        unsafe { event_base_loopexit(self.ev_base_, std::ptr::null()); }
+//| }
+    }
+}
+//|
