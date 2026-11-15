@@ -1,0 +1,848 @@
+//|     [[nodiscard]] constexpr bool is_running() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn is_running(&self) -> bool {
+//|         return is_running_;
+        return self.is_running_;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto is_stopping() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn is_stopping(&self) -> bool {
+//|         return is_stopping_;
+        return self.is_stopping_;
+//|     }
+    }
+}
+//|
+//|     constexpr void stop_soon() noexcept
+//|     {
+impl tr_torrent {
+    pub fn stop_soon(&mut self) {
+//|         is_stopping_ = true;
+        self.is_stopping_ = true;
+//|     }
+    }
+}
+//|
+//|     void start(bool bypass_queue, std::optional<bool> has_any_local_data);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] constexpr auto has_changed_since(time_t when) const noexcept
+//|     {
+impl tr_torrent {
+    pub fn has_changed_since(&self, when: i64) -> bool {
+//|         return date_changed_ > when;
+        return self.date_changed_ > when;
+//|     }
+    }
+}
+//|
+//|     void set_bandwidth_group(std::string_view group_name) noexcept;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] constexpr auto get_priority() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn get_priority(&self) -> tr_priority_t {
+//|         return bandwidth().get_priority();
+        return self.bandwidth__2().get_priority();
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto const& bandwidth_group() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn bandwidth_group(&self) -> &tr_interned_string {
+//|         return bandwidth_group_;
+        return &self.bandwidth_group_;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto peer_limit() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn peer_limit(&self) -> u16 {
+//|         return max_connected_peers_;
+        return self.max_connected_peers_;
+//|     }
+    }
+}
+//|
+//|     constexpr void set_peer_limit(uint16_t val) noexcept
+//|     {
+impl tr_torrent {
+    pub fn set_peer_limit(&mut self, val: u16) {
+//|         if (max_connected_peers_ != val)
+//|         {
+        if self.max_connected_peers_ != val {
+//|             max_connected_peers_ = val;
+            self.max_connected_peers_ = val;
+//|             set_dirty();
+            self.set_dirty();
+//|         }
+        }
+//|     }
+    }
+}
+//|
+//|     // --- idleness
+//|
+//|     void set_idle_limit_mode(tr_idlelimit mode) noexcept
+//|     {
+impl tr_torrent {
+    pub fn set_idle_limit_mode(&mut self, mode: tr_idlelimit) {
+//|         auto const is_valid = mode == TR_IDLELIMIT_GLOBAL || mode == TR_IDLELIMIT_SINGLE || mode == TR_IDLELIMIT_UNLIMITED;
+        let is_valid = mode == TR_IDLELIMIT_GLOBAL || mode == TR_IDLELIMIT_SINGLE || mode == TR_IDLELIMIT_UNLIMITED;
+//|         TR_ASSERT(is_valid);
+        TR_ASSERT!(is_valid);
+//|         if (idle_limit_mode_ != mode && is_valid)
+//|         {
+        if self.idle_limit_mode_ != mode && is_valid {
+//|             idle_limit_mode_ = mode;
+            self.idle_limit_mode_ = mode;
+//|             set_dirty();
+            self.set_dirty();
+//|         }
+        }
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto idle_limit_mode() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn idle_limit_mode(&self) -> tr_idlelimit {
+//|         return idle_limit_mode_;
+        return self.idle_limit_mode_;
+//|     }
+    }
+}
+//|
+//|     constexpr void set_idle_limit_minutes(uint16_t idle_minutes) noexcept
+//|     {
+impl tr_torrent {
+    pub fn set_idle_limit_minutes(&mut self, idle_minutes: u16) {
+//|         if ((idle_limit_minutes_ != idle_minutes) && (idle_minutes > 0))
+//|         {
+        if (self.idle_limit_minutes_ != idle_minutes) && (idle_minutes > 0) {
+//|             idle_limit_minutes_ = idle_minutes;
+            self.idle_limit_minutes_ = idle_minutes;
+//|             set_dirty();
+            self.set_dirty();
+//|         }
+        }
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto idle_limit_minutes() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn idle_limit_minutes(&self) -> u16 {
+//|         return idle_limit_minutes_;
+        return self.idle_limit_minutes_;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr std::optional<size_t> idle_seconds(time_t now) const noexcept
+//|     {
+impl tr_torrent {
+    pub fn idle_seconds(&self, now: i64) -> Option<usize> {
+//|         auto const activity = this->activity();
+        let activity = self.activity();
+//|
+//|         if (activity == TR_STATUS_DOWNLOAD || activity == TR_STATUS_SEED)
+//|         {
+        if activity == TR_STATUS_DOWNLOAD || activity == TR_STATUS_SEED {
+//|             if (auto const latest = std::max(date_started_, date_active_); latest != 0)
+//|             {
+            { let latest = std::cmp::max(self.date_started_, self.date_active_); if latest != 0 {
+//|                 return static_cast<size_t>(std::max(now - latest, time_t{ 0 }));
+                return std::cmp::max(now - latest, 0) as usize;
+//|             }
+            } }
+        }
+//|         }
+        }
+//|
+//|         return {};
+        return None;
+//|     }
+    }
+}
+//|
+//|     // --- seed ratio
+//|
+//|     constexpr void set_seed_ratio_mode(tr_ratiolimit mode) noexcept
+//|     {
+impl tr_torrent {
+    pub fn set_seed_ratio_mode(&mut self, mode: tr_ratiolimit) {
+//|         auto const is_valid = mode == TR_RATIOLIMIT_GLOBAL || mode == TR_RATIOLIMIT_SINGLE || mode == TR_RATIOLIMIT_UNLIMITED;
+        let is_valid = mode == TR_RATIOLIMIT_GLOBAL || mode == TR_RATIOLIMIT_SINGLE || mode == TR_RATIOLIMIT_UNLIMITED;
+//|         TR_ASSERT(is_valid);
+        TR_ASSERT!(is_valid);
+//|         if (seed_ratio_mode_ != mode && is_valid)
+//|         {
+        if self.seed_ratio_mode_ != mode && is_valid {
+//|             seed_ratio_mode_ = mode;
+            self.seed_ratio_mode_ = mode;
+//|             set_dirty();
+            self.set_dirty();
+//|         }
+        }
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto seed_ratio_mode() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn seed_ratio_mode(&self) -> tr_ratiolimit {
+//|         return seed_ratio_mode_;
+        return self.seed_ratio_mode_;
+//|     }
+    }
+}
+//|
+//|     constexpr void set_seed_ratio(double desired_ratio)
+//|     {
+impl tr_torrent {
+    pub fn set_seed_ratio(&mut self, desired_ratio: f64) {
+//|         if (static_cast<int>(seed_ratio_ * 100.0) != static_cast<int>(desired_ratio * 100.0))
+//|         {
+        if (self.seed_ratio_ as f64 * 100.0) as i32 != (desired_ratio * 100.0) as i32 {
+//|             seed_ratio_ = desired_ratio;
+            self.seed_ratio_ = desired_ratio as f32;
+//|             set_dirty();
+            self.set_dirty();
+//|         }
+        }
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] auto seed_ratio() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn seed_ratio(&self) -> f32 {
+//|         return seed_ratio_;
+        return self.seed_ratio_;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr std::optional<double> effective_seed_ratio() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn effective_seed_ratio(&self) -> Option<f64> {
+//|         auto const mode = seed_ratio_mode();
+        let mode = self.seed_ratio_mode();
+//|
+//|         if (mode == TR_RATIOLIMIT_SINGLE)
+//|         {
+        if mode == TR_RATIOLIMIT_SINGLE {
+//|             return seed_ratio_;
+            return Some(self.seed_ratio_ as f64);
+//|         }
+        }
+//|
+//|         if (mode == TR_RATIOLIMIT_GLOBAL && session->isRatioLimited())
+//|         {
+        // SAFETY: self.session is the live session that owns this torrent, as upstream.
+        if mode == TR_RATIOLIMIT_GLOBAL && unsafe { (*self.session).isRatioLimited() } {
+//|             return session->desiredRatio();
+            // SAFETY: self.session is the live session that owns this torrent, as upstream.
+            return Some(unsafe { (*self.session).desiredRatio() });
+//|         }
+        }
+//|
+//|         return {};
+        return None;
+//|     }
+    }
+}
+//|
+//|     // ---
+//|
+//|     void do_idle_work()
+//|     {
+impl tr_torrent {
+    pub fn do_idle_work(&mut self) {
+//|         if (needs_completeness_check_)
+//|         {
+        if self.needs_completeness_check_ {
+//|             needs_completeness_check_ = false;
+            self.needs_completeness_check_ = false;
+//|             recheck_completeness();
+            self.recheck_completeness();
+//|         }
+        }
+//|
+//|         if (is_stopping_)
+//|         {
+        if self.is_stopping_ {
+//|             tr_torrentStop(this);
+            tr_torrentStop(self as *mut Self);
+//|         }
+        }
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto announce_key() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn announce_key(&self) -> tr_announce_key_t {
+//|         return announce_key_;
+        return self.announce_key_;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr tr_peer_id_t const& peer_id() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn peer_id(&self) -> &tr_peer_id_t {
+//|         return peer_id_;
+        return &self.peer_id_;
+//|     }
+    }
+}
+//|
+//|     void on_block_received(tr_block_index_t block);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] constexpr auto& error() noexcept
+//|     {
+impl tr_torrent {
+    pub fn error(&mut self) -> &mut tr_torrent__Error {
+//|         return error_;
+        return &mut self.error_;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto const& error() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn error__2(&self) -> &tr_torrent__Error {
+//|         return error_;
+        return &self.error_;
+//|     }
+    }
+}
+//|
+//|     void stop_if_seed_limit_reached();
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] TR_CONSTEXPR20 auto obfuscated_hash_equals(tr_sha1_digest_t const& test) const noexcept
+//|     {
+impl tr_torrent {
+    pub fn obfuscated_hash_equals(&self, test: &tr_sha1_digest_t) -> bool {
+//|         return obfuscated_hash_ == test;
+        return self.obfuscated_hash_ == *test;
+//|     }
+    }
+}
+//|
+//|     // --- queue position
+//|
+//|     [[nodiscard]] auto queue_position() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn queue_position(&self) -> usize {
+//|         return session->torrent_queue().get_pos(id());
+        // SAFETY: self.session is the live session that owns this torrent, as upstream.
+        return unsafe { (*self.session).torrent_queue().get_pos(self.id()) };
+//|     }
+    }
+}
+//|
+//|     void set_queue_position(size_t const new_pos) // NOLINT(readability-make-member-function-const)
+//|     {
+impl tr_torrent {
+    pub fn set_queue_position(&mut self, new_pos: usize) {
+//|         for (auto const& changed_id : session->torrent_queue().set_pos(id(), new_pos))
+//|         {
+        // SAFETY: self.session is the live session that owns this torrent, as upstream.
+        for changed_id in unsafe { (*self.session).torrent_queue().set_pos(self.id(), new_pos) }.iter().copied() {
+//|             if (auto* const tor = session->torrents().get(changed_id))
+//|             {
+            // SAFETY: self.session is the live session that owns this torrent, as upstream.
+            { let tor = unsafe { (*self.session).torrents().get(changed_id) }; if !tor.is_null() {
+//|                 tor->mark_changed();
+                // SAFETY: tor is a live torrent of the session, as upstream.
+                unsafe { (*tor).mark_changed() };
+//|             }
+            } }
+//|         }
+        }
+//|     }
+    }
+}
+//|
+//|     static constexpr struct
+//|     {
+//|         bool operator()(tr_torrent const* a, tr_torrent const* b) const noexcept
+//|         {
+impl tr_torrent__CompareQueuePosition {
+    pub fn operator_call(&self, a: *const tr_torrent, b: *const tr_torrent) -> bool {
+//|             return a->queue_position() < b->queue_position();
+        // SAFETY: a and b point at live torrents, as upstream.
+        return unsafe { (*a).queue_position() < (*b).queue_position() };
+//|         }
+    }
+}
+//|     } CompareQueuePosition{};
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct tr_torrent__CompareQueuePosition;
+impl tr_torrent {
+    pub const CompareQueuePosition: tr_torrent__CompareQueuePosition = tr_torrent__CompareQueuePosition;
+}
+//|
+//|     // ---
+//|
+//|     libtransmission::SimpleObservable<tr_torrent*, bool /*because_downloaded_last_piece*/> done_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|     libtransmission::SimpleObservable<tr_torrent*, tr_piece_index_t> got_bad_piece_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|     libtransmission::SimpleObservable<tr_torrent*, tr_piece_index_t> piece_completed_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|     libtransmission::SimpleObservable<tr_torrent*> doomed_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|     libtransmission::SimpleObservable<tr_torrent*> got_metainfo_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|     libtransmission::SimpleObservable<tr_torrent*> started_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|     libtransmission::SimpleObservable<tr_torrent*> stopped_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|     libtransmission::SimpleObservable<tr_torrent*> swarm_is_all_upload_only_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|     libtransmission::SimpleObservable<tr_torrent*, tr_file_index_t const*, tr_file_index_t, bool> files_wanted_changed_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|     libtransmission::SimpleObservable<tr_torrent*, tr_file_index_t const*, tr_file_index_t, tr_priority_t> priority_changed_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|     libtransmission::SimpleObservable<tr_torrent*, bool> sequential_download_changed_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|     libtransmission::SimpleObservable<tr_torrent*, tr_piece_index_t> sequential_download_from_piece_changed_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     CumulativeCount bytes_corrupt_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|     CumulativeCount bytes_downloaded_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|     CumulativeCount bytes_uploaded_;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     tr_session* session = nullptr;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     tr_torrent_announcer* torrent_announcer = nullptr;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     tr_swarm* swarm = nullptr;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//|     time_t lpdAnnounceAt = 0;
+// [no-equivalent: field; see struct tr_torrent below]
+//|
+//| private:
+// [no-equivalent: access specifier]
+//|     friend bool tr_torrentSetMetainfoFromFile(tr_torrent* tor, tr_torrent_metainfo const* metainfo, char const* filename);
+// [no-equivalent: friend]
+//|     friend tr_file_view tr_torrentFile(tr_torrent const* tor, tr_file_index_t file);
+// [no-equivalent: friend]
+//|     friend tr_stat const* tr_torrentStat(tr_torrent* tor);
+// [no-equivalent: friend]
+//|     friend tr_torrent* tr_torrentNew(tr_ctor* ctor, tr_torrent** setme_duplicate_of);
+// [no-equivalent: friend]
+//|     friend uint64_t tr_torrentGetBytesLeftToAllocate(tr_torrent const* tor);
+// [no-equivalent: friend]
+//|     friend void tr_torrentFreeInSessionThread(tr_torrent* tor);
+// [no-equivalent: friend]
+//|     friend void tr_torrentRemoveInSessionThread(
+// [no-equivalent: friend]
+//|         tr_torrent* tor,
+// [no-equivalent: friend]
+//|         bool delete_flag,
+// [no-equivalent: friend]
+//|         tr_fileFunc delete_func,
+// [no-equivalent: friend]
+//|         void* delete_user_data);
+// [no-equivalent: friend]
+//|     friend void tr_torrentRemove(tr_torrent* tor, bool delete_flag, tr_fileFunc delete_func, void* delete_user_data);
+// [no-equivalent: friend]
+//|     friend void tr_torrentSetDownloadDir(tr_torrent* tor, char const* path);
+// [no-equivalent: friend]
+//|     friend void tr_torrentSetPriority(tr_torrent* tor, tr_priority_t priority);
+// [no-equivalent: friend]
+//|     friend void tr_torrentStart(tr_torrent* tor);
+// [no-equivalent: friend]
+//|     friend void tr_torrentStartNow(tr_torrent* tor);
+// [no-equivalent: friend]
+//|     friend void tr_torrentStop(tr_torrent* tor);
+// [no-equivalent: friend]
+//|     friend void tr_torrentUseSessionLimits(tr_torrent* tor, bool enabled);
+// [no-equivalent: friend]
+//|     friend void tr_torrentVerify(tr_torrent* tor);
+// [no-equivalent: friend]
+//|
+//|     enum class VerifyState : uint8_t
+// [no-equivalent: enumerator or enum header; see tr_torrent__VerifyState below]
+//|     {
+// [no-equivalent: enumerator or enum header; see tr_torrent__VerifyState below]
+//|         None,
+// [no-equivalent: enumerator or enum header; see tr_torrent__VerifyState below]
+//|         Queued,
+// [no-equivalent: enumerator or enum header; see tr_torrent__VerifyState below]
+//|         Active
+// [no-equivalent: enumerator or enum header; see tr_torrent__VerifyState below]
+//|     };
+// [no-equivalent: enumerator or enum header; see tr_torrent__VerifyState below]
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct tr_torrent__VerifyState(pub u8);
+impl tr_torrent__VerifyState {
+    pub const None: tr_torrent__VerifyState = tr_torrent__VerifyState(0);
+    pub const Queued: tr_torrent__VerifyState = tr_torrent__VerifyState(tr_torrent__VerifyState::None.0 + 1);
+    pub const Active: tr_torrent__VerifyState = tr_torrent__VerifyState(tr_torrent__VerifyState::Queued.0 + 1);
+}
+//|
+//|     // Tracks a torrent's error state, either local (e.g. file IO errors)
+//|     // or tracker errors (e.g. warnings returned by a tracker).
+//|     class Error
+//|     {
+// [no-equivalent: nested class; see struct tr_torrent__Error below]
+//|     public:
+// [no-equivalent: access specifier]
+//|         [[nodiscard]] constexpr auto empty() const noexcept
+//|         {
+impl tr_torrent__Error {
+    pub fn empty(&self) -> bool {
+//|             return error_type_ == TR_STAT_OK;
+        return self.error_type_ == TR_STAT_OK;
+//|         }
+    }
+}
+//|
+//|         [[nodiscard]] constexpr auto error_type() const noexcept
+//|         {
+impl tr_torrent__Error {
+    pub fn error_type(&self) -> tr_stat_errtype {
+//|             return error_type_;
+        return self.error_type_;
+//|         }
+    }
+}
+//|
+//|         [[nodiscard]] constexpr auto const& announce_url() const noexcept
+//|         {
+impl tr_torrent__Error {
+    pub fn announce_url(&self) -> &tr_interned_string {
+//|             return announce_url_;
+        return &self.announce_url_;
+//|         }
+    }
+}
+//|
+//|         [[nodiscard]] constexpr auto const& errmsg() const noexcept
+//|         {
+impl tr_torrent__Error {
+    pub fn errmsg(&self) -> &Vec<u8> {
+//|             return errmsg_;
+        return &self.errmsg_;
+//|         }
+    }
+}
+//|
+//|         void set_tracker_warning(tr_interned_string announce_url, std::string_view errmsg);
+// [no-equivalent: declaration; definition in source section]
+//|         void set_tracker_error(tr_interned_string announce_url, std::string_view errmsg);
+// [no-equivalent: declaration; definition in source section]
+//|         void set_local_error(std::string_view errmsg);
+// [no-equivalent: declaration; definition in source section]
+//|
+//|         void clear() noexcept;
+// [no-equivalent: declaration; definition in source section]
+//|         void clear_if_tracker() noexcept;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     private:
+// [no-equivalent: access specifier]
+//|         tr_interned_string announce_url_; // the source for tracker errors/warnings
+// [no-equivalent: field; see struct tr_torrent__Error below]
+//|         std::string errmsg_;
+// [no-equivalent: field; see struct tr_torrent__Error below]
+//|         tr_stat_errtype error_type_ = TR_STAT_OK;
+// [no-equivalent: field; see struct tr_torrent__Error below]
+//|     };
+#[repr(C)]
+#[derive(Clone, Debug)]
+pub struct tr_torrent__Error {
+    announce_url_: tr_interned_string,
+    errmsg_: Vec<u8>,
+    error_type_: tr_stat_errtype,
+}
+impl tr_torrent__Error {
+    pub fn new() -> Self {
+        Self { announce_url_: Default::default(), errmsg_: Vec::new(), error_type_: TR_STAT_OK }
+    }
+}
+impl Default for tr_torrent__Error {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+//|
+//|     // Helper class to smooth out speed estimates.
+//|     // Used to prevent temporary speed changes from skewing the ETA too much.
+//|     class SimpleSmoothedSpeed
+//|     {
+// [no-equivalent: nested class; see struct tr_torrent__SimpleSmoothedSpeed below]
+//|     public:
+// [no-equivalent: access specifier]
+//|         constexpr auto update(uint64_t time_msec, Speed speed)
+//|         {
+impl tr_torrent__SimpleSmoothedSpeed {
+    pub fn update(&mut self, time_msec: u64, speed: Speed) -> Speed {
+//|             // If the old speed is too old, just replace it
+//|             if (timestamp_msec_ + MaxAgeMSec <= time_msec)
+//|             {
+        if self.timestamp_msec_.wrapping_add(Self::MaxAgeMSec as u64) <= time_msec {
+//|                 timestamp_msec_ = time_msec;
+            self.timestamp_msec_ = time_msec;
+//|                 speed_ = speed;
+            self.speed_ = speed;
+//|             }
+        } else if self.timestamp_msec_.wrapping_add(Self::MinUpdateMSec as u64) <= time_msec {
+//|
+//|             // To prevent the smoothing from being overwhelmed by frequent calls
+//|             // to update(), do nothing if not enough time elapsed since last update.
+//|             else if (timestamp_msec_ + MinUpdateMSec <= time_msec)
+//|             {
+//|                 timestamp_msec_ = time_msec;
+            self.timestamp_msec_ = time_msec;
+//|                 speed_ = (speed_ * 4U + speed) / 5U;
+            self.speed_ = self.speed_.operator_mul(4).operator_add(&speed).operator_div(5);
+//|             }
+        }
+//|
+//|             return speed_;
+        return self.speed_;
+//|         }
+    }
+}
+//|
+//|     private:
+// [no-equivalent: access specifier]
+//|         static auto constexpr MaxAgeMSec = 4000U;
+impl tr_torrent__SimpleSmoothedSpeed {
+    pub const MaxAgeMSec: u32 = 4000;
+}
+//|         static auto constexpr MinUpdateMSec = 800U;
+impl tr_torrent__SimpleSmoothedSpeed {
+    pub const MinUpdateMSec: u32 = 800;
+}
+//|
+//|         uint64_t timestamp_msec_ = {};
+// [no-equivalent: field; see struct tr_torrent__SimpleSmoothedSpeed below]
+//|         Speed speed_;
+// [no-equivalent: field; see struct tr_torrent__SimpleSmoothedSpeed below]
+//|     };
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct tr_torrent__SimpleSmoothedSpeed {
+    timestamp_msec_: u64,
+    speed_: Speed,
+}
+impl tr_torrent__SimpleSmoothedSpeed {
+    pub fn new() -> Self {
+        Self { timestamp_msec_: 0, speed_: Speed::new() }
+    }
+}
+impl Default for tr_torrent__SimpleSmoothedSpeed {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto seconds_downloading(time_t now) const noexcept
+//|     {
+impl tr_torrent {
+    pub fn seconds_downloading(&self, now: i64) -> i64 {
+//|         auto n_secs = seconds_downloading_before_current_start_;
+        let mut n_secs = self.seconds_downloading_before_current_start_;
+//|
+//|         if (is_running())
+//|         {
+        if self.is_running() {
+//|             if (date_done_ > date_started_)
+//|             {
+            if self.date_done_ > self.date_started_ {
+//|                 n_secs += date_done_ - date_started_;
+                n_secs += self.date_done_ - self.date_started_;
+//|             }
+            } else if self.date_done_ == 0 {
+//|             else if (date_done_ == time_t{})
+//|             {
+//|                 n_secs += now - date_started_;
+                n_secs += now - self.date_started_;
+//|             }
+            }
+//|         }
+        }
+//|
+//|         return n_secs;
+        return n_secs;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto seconds_seeding(time_t now) const noexcept
+//|     {
+impl tr_torrent {
+    pub fn seconds_seeding(&self, now: i64) -> i64 {
+//|         auto n_secs = seconds_seeding_before_current_start_;
+        let mut n_secs = self.seconds_seeding_before_current_start_;
+//|
+//|         if (is_running())
+//|         {
+        if self.is_running() {
+//|             if (date_done_ > date_started_)
+//|             {
+            if self.date_done_ > self.date_started_ {
+//|                 n_secs += now - date_done_;
+                n_secs += now - self.date_done_;
+//|             }
+            } else if self.date_done_ != 0 {
+//|             else if (date_done_ != time_t{})
+//|             {
+//|                 n_secs += now - date_started_;
+                n_secs += now - self.date_started_;
+//|             }
+            }
+//|         }
+        }
+//|
+//|         return n_secs;
+        return n_secs;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] bool check_piece(tr_piece_index_t piece) const;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     [[nodiscard]] constexpr std::optional<uint16_t> effective_idle_limit_minutes() const noexcept
+//|     {
+impl tr_torrent {
+    pub fn effective_idle_limit_minutes(&self) -> Option<u16> {
+//|         auto const mode = idle_limit_mode();
+        let mode = self.idle_limit_mode();
+//|
+//|         if (mode == TR_IDLELIMIT_SINGLE)
+//|         {
+        if mode == TR_IDLELIMIT_SINGLE {
+//|             return idle_limit_minutes();
+            return Some(self.idle_limit_minutes());
+//|         }
+        }
+//|
+//|         if (mode == TR_IDLELIMIT_GLOBAL && session->isIdleLimited())
+//|         {
+        // SAFETY: self.session is the live session that owns this torrent, as upstream.
+        if mode == TR_IDLELIMIT_GLOBAL && unsafe { (*self.session).isIdleLimited() } {
+//|             return session->idleLimitMinutes();
+            // SAFETY: self.session is the live session that owns this torrent, as upstream.
+            return Some(unsafe { (*self.session).idleLimitMinutes() });
+//|         }
+        }
+//|
+//|         return {};
+        return None;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr std::optional<size_t> idle_seconds_left(time_t now) const noexcept
+//|     {
+impl tr_torrent {
+    pub fn idle_seconds_left(&self, now: i64) -> Option<usize> {
+//|         auto const idle_limit_minutes = effective_idle_limit_minutes();
+        let idle_limit_minutes = self.effective_idle_limit_minutes();
+//|         if (!idle_limit_minutes)
+//|         {
+        if idle_limit_minutes.is_none() {
+//|             return {};
+            return None;
+//|         }
+        }
+//|
+//|         auto const idle_seconds = this->idle_seconds(now);
+        let idle_seconds = self.idle_seconds(now);
+//|         if (!idle_seconds)
+//|         {
+        if idle_seconds.is_none() {
+//|             return {};
+            return None;
+//|         }
+        }
+//|
+//|         auto const idle_limit_seconds = size_t{ *idle_limit_minutes } * 60U;
+        let idle_limit_seconds = (idle_limit_minutes.unwrap() as usize).wrapping_mul(60);
+//|         return idle_limit_seconds > *idle_seconds ? idle_limit_seconds - *idle_seconds : 0U;
+        return Some(if idle_limit_seconds > idle_seconds.unwrap() { idle_limit_seconds.wrapping_sub(idle_seconds.unwrap()) } else { 0 });
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr bool is_piece_transfer_allowed(tr_direction direction) const noexcept
+//|     {
+impl tr_torrent {
+    pub fn is_piece_transfer_allowed(&self, direction: tr_direction) -> bool {
+//|         if (uses_speed_limit(direction) && speed_limit(direction).is_zero())
+//|         {
+        if self.uses_speed_limit(direction) && self.speed_limit(direction).is_zero() {
+//|             return false;
+            return false;
+//|         }
+        }
+//|
+//|         if (uses_session_limits())
+//|         {
+        if self.uses_session_limits() {
+//|             if (auto const limit = session->active_speed_limit(direction); limit && limit->is_zero())
+//|             {
+            // SAFETY: self.session is the live session that owns this torrent, as upstream.
+            { let limit = unsafe { (*self.session).active_speed_limit(direction) }; if limit.is_some() && limit.as_ref().unwrap().is_zero() {
+//|                 return false;
+                return false;
+//|             }
+            } }
+//|         }
+        }
+//|
+//|         return true;
+        return true;
+//|     }
+    }
+}
+//|
+//|     constexpr void set_needs_completeness_check() noexcept
+//|     {
+impl tr_torrent {
+    pub fn set_needs_completeness_check(&mut self) {
+//|         needs_completeness_check_ = true;
+        self.needs_completeness_check_ = true;
+//|     }
+    }
+}
+//|
