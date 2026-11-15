@@ -105,8 +105,11 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | R4f-4 | review cc:2015-2856 + BF other files | haiku/low | done (no file: harness; COORD stored 8a73b3a): reject 0/13/4, 5 COORD | R4f-4.md |
 | COORD | rulings D-097 | — | done 8a73b3a | |
 | RF4f-1 | fix D-097 (a)-(e),(g) + R4f-2/R4f-3 findings (aliasing) | sonnet/low | done 1d8a9ac: R4f-2 13/13, R4f-3 11/14 (11 rule-form, 13→RF4f-2, 14 cosmetic: COORD accepts), CI PASSED, 544/0/9, 367/367 (233k) | RF4f-1-applied.md |
-| RF4f-2 | fix R4f-1/R4f-4 rule/cosmetic findings + locator sweep | haiku/low | in flight | |
-| VR4f | verify + 4f evidence | haiku/low | queued | |
+| RF4f-2 | fix R4f-1/R4f-4 rule/cosmetic findings + locator sweep | haiku/low | done 289e1f9: R4f-1 4/2, R4f-4 13+C3 exception, CI PASSED, 544/0/9, 367/367 (230k; left a background child COORD could not stop, tree clean) | |
+| VR4f | verify + 4f evidence | haiku/low | done d0e6465: tests/session/announcer sign-off; peer_mgr reject (2 rule), stubs/torrent reject (DEV 652 vs D-022); CI PASSED, 544/0/9, 367/367/0/0, MISSING 0, stubs 322 (246k) | VR4f.md |
+| COORD | rulings D-098 | — | done bfbd697 | |
+| RF4f-3 | fix D-098 (1)-(4) | haiku/low | in flight | RF4f-3-applied.md |
+| VR4f-2 | re-verify RF4f-3 + final evidence | haiku/low | queued | |
 
 ## Status for the successor COORD
 COORD2 handover: 4a-4e closed; read D-073..D-094 first. Counts at 4e end: CI PASSED, cargo test 511/0/9, pass-compare 334/334/0/0 (+7 extra), unsafe 1923/SAFETY 1919/MISSING 0, stubs 5 files/311 items. Evidence logs: ci-logs/*-p2w4-4e-final*. Nothing in flight except the hung container (see blocker); tree clean. Resume at **4f**. COORD3 (2026-11-14): 4f plan D-095, batch 1 T4f-1/2/3 started.
