@@ -23,6 +23,8 @@ fn init_with_explicit_gateway_and_close() {
     let gw = u32::from_ne_bytes([127, 0, 0, 1]);
     let rc = unsafe { initnatpmp(&mut n, 1, gw) };
     assert_eq!(rc, 0);
+    // SAFETY: `n` was initialised by `initnatpmp` above and is a live, exclusively borrowed
+    // natpmp_t; closenatpmp only closes the socket it set up and does not retain the pointer.
     let uv = unsafe { closenatpmp(&mut n) };
     assert_eq!(uv, 0);
 }

@@ -22,6 +22,8 @@ fn sha1_of_abc() {
 #[test]
 fn rand_bytes_succeeds() {
     let mut buf = [0u8; 32];
+    // SAFETY: `buf` is a live 32-byte array and the pointer and length passed match it exactly;
+    // RAND_bytes writes at most that many bytes into it.
     let uv = unsafe { RAND_bytes(buf.as_mut_ptr(), buf.len() as i32) };
     assert_eq!(uv, 1);
     assert_ne!(buf, [0u8; 32]);
