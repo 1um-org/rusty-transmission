@@ -1,0 +1,112 @@
+id	old_locator	new_locator	evidence
+log.008	libtransmission/log.cc:360	libtransmission/log.cc:242	void tr_logAddMessage(char const* file, long line, tr_log_level level, std::stri
+crypto_utils.002	libtransmission/crypto-utils.h:340	libtransmission/crypto-utils.h:259	template<class T>
+crypto_utils.005	libtransmission/crypto-utils.h:300	libtransmission/crypto-utils.h:135	bool tr_rand_buffer_crypto(void* buffer, size_t length);
+crypto_test.005	tests/libtransmission/crypto-test.cc:340	tests/libtransmission/crypto-test.cc:239	using CryptoRandBufferTest = ::testing::TestWithParam<size_t>;
+tr_strbuf.020	libtransmission/tr-strbuf.h:520	libtransmission/tr-strbuf.h:235	auto& operator+=(Arg const& arg)
+json_test.001	tests/libtransmission/CMakeLists.txt:89	tests/libtransmission/CMakeLists.txt:89	gtest_discover_tests(libtransmission-test
+web.001	libtransmission/web.cc	libtransmission/web.cc:53	namespace curl_helpers
+web.002	libtransmission/web.cc	libtransmission/web.cc:70	using shared_unique_ptr = std::unique_ptr<CURLSH, ShareDeleter>;
+web.003	libtransmission/web.cc	libtransmission/web.cc:86	using multi_unique_ptr = std::unique_ptr<CURLM, MultiDeleter>;
+web.004	libtransmission/web.cc	libtransmission/web.cc:99	using easy_unique_ptr = std::unique_ptr<CURL, EasyDeleter>;
+web.005	libtransmission/web.cc	libtransmission/web.cc:172	fmt::format(
+web.006	libtransmission/web.cc	libtransmission/web.cc:182	fmt::format(
+web.007	libtransmission/web.cc	libtransmission/web.cc:197	if (curl_ssl_verify)
+web.008	libtransmission/web.cc	libtransmission/web.cc:201	fmt::format(
+web.009	libtransmission/web.cc	libtransmission/web.cc:453	Mediator& mediator;
+web.010	libtransmission/web.cc	libtransmission/web.cc:230	curl_thread->join();
+web.011	libtransmission/web.cc	libtransmission/web.cc:248	auto const lock = std::unique_lock{ tasks_mutex_ };
+web.012	libtransmission/web.cc	libtransmission/web.cc:255	queued_tasks_.emplace_back(*this, std::move(options));
+web.013	libtransmission/web.cc	libtransmission/web.cc:371	tr_logAddTrace(fmt::format("wrote {} bytes to task {}'s buffer", n_bytes, fmt::p
+web.014	libtransmission/web.cc	libtransmission/web.cc:518	tr_logAddWarn(
+web.015	libtransmission/web.cc	libtransmission/web.cc:549	static int onSocketCreated(void* vtask, curl_socket_t fd, curlsocktype /*purpose
+web.016	libtransmission/web.cc	libtransmission/web.cc:664	auto const str = fmt::format("{:d}-{:d}", first, last);
+web.017	libtransmission/web.cc	libtransmission/web.cc:704	void remove_task(Task const& task)
+web.018	libtransmission/web.cc	libtransmission/web.cc:738	auto& task = running_tasks_.front();
+web.019	libtransmission/web.cc	libtransmission/web.cc:744	if (auto lock = std::unique_lock{ tasks_mutex_ }; lock.owns_lock())
+web.020	libtransmission/web.cc	libtransmission/web.cc:769	for (auto& task : queued_tasks_)
+ip_cache_test.001	tests/libtransmission/ip-cache-test.cc:39	tests/libtransmission/ip-cache-test.cc:39	void stop() override
+web_test.001	libtransmission/web-test.cc:41	tests/libtransmission/web-test.cc:41	static void runWithinBudget(Func&& func)
+web_test.002	libtransmission/web-test.cc:73	tests/libtransmission/web-test.cc:73	auto const web = tr_web::create(mediator);
+subprocess_test.001	libtransmission/subprocess-test.cc:34	tests/libtransmission/subprocess-test.cc:34	std::string getTestProgramPath(std::string_view const filename)
+subprocess_test_program.001	libtransmission/subprocess-test-program.cc:1	tests/libtransmission/subprocess-test-program.cc:6	#include <libtransmission/file.h> // tr_sys_dir_get_current()
+ip_cache_test.002	tests/libtransmission/ip-cache-test.cc:125	tests/libtransmission/ip-cache-test.cc:92	std::shared_ptr<tr_ip_cache> ip_cache_;
+ip_cache_test.003	tests/libtransmission/ip-cache-test.cc:117	tests/libtransmission/ip-cache-test.cc:117	[[nodiscard]] std::string_view settings_bind_addr(tr_address_type type) override
+ip_cache_test.004	libtransmission/net.h:152	tests/libtransmission/ip-cache-test.cc:113	static_assert(NUM_TR_AF_INET_TYPES == 2);
+ip_cache_test.005	tests/libtransmission/ip-cache-test.cc:134	tests/libtransmission/ip-cache-test.cc:134	EXPECT_EQ(addr.display_name(), AddrTests[i][j].second);
+ip_cache_test.006	tests/libtransmission/ip-cache-test.cc:233	tests/libtransmission/ip-cache-test.cc:233	auto response = tr_web::FetchResponse{
+ip_cache_test.007	tests/libtransmission/ip-cache-test.cc:128	tests/libtransmission/ip-cache-test.cc:131	for (std::size_t& j = mediator.j_; j < std::size(AddrTests[i]); ++j)
+web.024	libtransmission/web.cc:674, 727	libtransmission/web.cc:674	void resumePausedTasks()
+subprocess_test.002	tests/libtransmission/subprocess-test.cc:74	tests/libtransmission/subprocess-test.cc:74	return std::ifstream{ path, std::ios_base::in }.is_open();
+web.026	libtransmission/web.cc:674, 704-744, 782-826	libtransmission/web.cc:233	void startShutdown(std::chrono::milliseconds deadline)
+watchdir_test.001	tests/libtransmission/watchdir-test.cc:48	tests/libtransmission/watchdir-test.cc:59	std::shared_ptr<struct event_base> ev_base_;
+watchdir_test.002	tests/libtransmission/watchdir-test.cc:71	tests/libtransmission/watchdir-test.cc:85	if (auto* const base_watchdir = dynamic_cast<impl::BaseWatchdir*>(watchdir.get()
+watchdir_test.003	tests/libtransmission/watchdir-test.cc:96	tests/libtransmission/watchdir-test.cc:95	createFileWithContents(tr_pathbuf{ dirname, '/', basename }, contents);
+watchdir_test.004	tests/libtransmission/watchdir-test.cc:116	tests/libtransmission/watchdir-test.cc:108	auto const seconds = std::chrono::duration_cast<std::chrono::seconds>(wait_inter
+watchdir_test.005	tests/libtransmission/watchdir-test.cc:21	tests/libtransmission/watchdir-test.cc:56	, public ::testing::WithParamInterface<WatchMode>
+tr_dht.006	libtransmission/tr-dht.cc:1	libtransmission/tr-dht.h:103	[[nodiscard]] virtual API& api()
+tr_dht.007	libtransmission/tr-dht.h:1	libtransmission/tr-dht.h:46	virtual int get_nodes(struct sockaddr_in* sin, int* num, struct sockaddr_in6* si
+tr_dht.008	libtransmission/peer-mgr.h:1	libtransmission/peer-mgr.h:595	struct tr_pex
+tr_dht.009	libtransmission/tr-dht.cc:1	libtransmission/tr-dht.cc:417	static auto constexpr CompactAddrLen = tr_address::CompactAddrBytes[TR_AF_INET];
+tr_dht.010	libtransmission/tr-dht.cc:1	libtransmission/tr-dht.cc:135	, state_filename_{ tr_pathbuf{ mediator_.config_dir(), "/dht.dat" } }
+tr_dht.011	libtransmission/tr-dht.cc:1	libtransmission/tr-dht.cc:431	tr_variantDictAddRaw(&benc, TR_KEY_id, std::data(id_), std::size(id_));
+tr_dht.012	libtransmission/tr-dht.cc:224	libtransmission/tr-dht.cc:224	[[nodiscard]] SwarmStatus swarm_status(int family, int* const setme_node_count =
+tr_dht.013	libtransmission/tr-dht.cc:1	libtransmission/tr-dht.cc:605	Mediator& mediator_;
+tr_dht.014	libtransmission/tr-dht.cc:1	libtransmission/tr-dht.cc:184	sin.sin_addr = addr.addr.addr4;
+tr_dht.015	libtransmission/tr-dht.cc:1	libtransmission/tr-dht.cc:339	auto& times = announce_times_[id];
+tr_dht.016	libtransmission/tr-dht.cc:1	libtransmission/tr-dht.cc:198	void handle_message(unsigned char const* msg, size_t msglen, struct sockaddr* fr
+blocklist.010	libtransmission/blocklist.cc:1	libtransmission/blocklist.cc:300	TR_ASSERT_MSG(keep + 1 <= std::size(ranges), "Can shrink `ranges` or leave intac
+blocklist.011	libtransmission/blocklist.cc:1	libtransmission/blocklist.cc:421	TR_ASSERT(addr.is_valid());
+blocklist.012	libtransmission/blocklist.cc:1	libtransmission/blocklist.cc:394	tr_logAddInfo(_("Rewriting old blocklist file format to new format"));
+blocklist.022	libtransmission/blocklist.cc:54	libtransmission/blocklist.cc:54	using address_range_t = std::pair<tr_address, tr_address>;
+session_thread.001	libtransmission/session-thread.h:1	libtransmission/session-thread.h:34	template<typename Func, typename... Args>
+session_thread.002	libtransmission/session-thread.cc:1	libtransmission/session-thread.cc:121	evthread_lock_callbacks constexpr LockCbs{
+session_thread.003	libtransmission/session-thread.cc:1	libtransmission/session-thread.cc:89	int cond_wait(void* vcond, void* vlock, struct timeval const* tv)
+session_thread.004	libtransmission/session-thread.cc:1	libtransmission/session-thread.cc:164	thread_ = std::thread(&tr_session_thread_impl::session_thread_func, this, event_
+session_thread.005	libtransmission/session-thread.cc:1	libtransmission/session-thread.cc:176	~tr_session_thread_impl() override
+session_thread.007	libtransmission/session-thread.h:40	libtransmission/session-thread.h:34	template<typename Func, typename... Args>
+session_thread.008	libtransmission/session-thread.cc:1	libtransmission/session-thread.cc:294	std::thread::id thread_id_;
+session_thread.009	libtransmission/session-thread.cc:1	libtransmission/session-thread.cc:293	std::thread thread_;
+session_thread.010	libtransmission/session-thread.cc:138	libtransmission/session-thread.cc:35	namespace tr_evthread_init_helpers
+session_thread.011	libtransmission/session-thread.h:30	libtransmission/session-thread.h:30	virtual void queue(std::function<void(void)>&& func) = 0;
+shim.conc.001	libtransmission/session-thread.cc:1	libtransmission/session-thread.cc:89	int cond_wait(void* vcond, void* vlock, struct timeval const* tv)
+watchdir_base.002	libtransmission/watchdir-base.h:1	libtransmission/watchdir-base.h:15	#include <map>
+watchdir_base.003	libtransmission/watchdir-base.h:1	libtransmission/watchdir-base.h:29	class BaseWatchdir : public Watchdir
+watchdir_generic.002	libtransmission/watchdir-generic.cc:1	libtransmission/watchdir-generic.cc:21	class GenericWatchdir final : public impl::BaseWatchdir
+dht_test.001	tests/libtransmission/tr-dht-test.cc:1	tests/libtransmission/dht-test.cc:149	int get_nodes(struct sockaddr_in* /*sin*/, int* /*max*/, struct sockaddr_in6* /*
+dht_test.002	tests/libtransmission/tr-dht-test.cc:1	tests/libtransmission/dht-test.cc:194	auto addrport = tr_socket_address::from_sockaddr(sa);
+dht_test.003	tests/libtransmission/tr-dht-test.cc:1	tests/libtransmission/dht-test.cc:203	std::copy_n(reinterpret_cast<std::byte const*>(id), std::size(info_hash), std::d
+dht_test.004	tests/libtransmission/tr-dht-test.cc:1	tests/libtransmission/dht-test.cc:697	static auto constexpr Periods = 10;
+dht_test.005	tests/libtransmission/tr-dht-test.cc:1	tests/libtransmission/dht-test.cc:376	void add_pex(tr_sha1_digest_t const& /*info_hash*/, tr_pex const* /*pex*/, size_
+dht_test.006	tests/libtransmission/tr-dht-test.cc:1	tests/libtransmission/dht-test.cc:392	tr_session_thread::tr_evthread_init();
+dht_test.007	tests/libtransmission/tr-dht-test.cc:1	tests/libtransmission/dht-test.cc:422	auto dht = tr_dht::create(mediator, ArbitraryPeerPort, Sock4, Sock6);
+dht_test.008	tests/libtransmission/dht-test.cc:611	tests/libtransmission/dht-test.cc:611	if (auto ofs = std::ofstream{ tr_pathbuf{ sandboxDir(), "/dht.bootstrap" } }; of
+dht_test.009	tests/libtransmission/dht-test.cc:336	tests/libtransmission/dht-test.cc:336	explicit MockMediator(struct event_base* event_base)
+completion_test.001	tests/libtransmission/completion-test.cc:340	tests/libtransmission/completion-test.cc:340	auto buf = tr_rand_obj<std::array<char, 65>>();
+torrent_magnet.104	libtransmission/torrent-metainfo.h (tr_torrent_metainfo : tr_magnet_metainfo)	libtransmission/torrent-magnet.cc:175	if (auto const& announce_list = tm.announce_list(); !std::empty(announce_list))
+peer_msgs.400	libtransmission/peer-msgs.cc	libtransmission/peer-msgs.cc:13	#include <deque>
+peer_msgs.401	libtransmission/peer-msgs.cc	libtransmission/peer-msgs.cc:1048	std::set_difference(
+peer_msgs.402	libtransmission/peer-mgr.h:61,663,696,698,704	libtransmission/peer-mgr.h:61	class tr_peer_info
+peer_msgs.403	libtransmission/torrent.h:220-246,551,633,671-686	libtransmission/torrent.h:220	constexpr void set_speed_limit(tr_direction dir, Speed limit)
+peer_msgs.405	libtransmission/session.h:790,942,954,989,1036,1112,1152,1195	libtransmission/session.h:790	[[nodiscard]] constexpr auto reqq() const noexcept
+peer_msgs.406	libtransmission/peer-msgs.cc	libtransmission/peer-msgs.cc:653	size_t protocol_send_message(uint8_t type, Args const&... args) const;
+peer_msgs.407	libtransmission/peer-msgs.cc	libtransmission/peer-msgs.cc:71	namespace BtPeerMsgs
+peer_msgs.409	libtransmission/peer-msgs.cc	libtransmission/peer-msgs.cc:491	protocol_send_request({ loc.piece, loc.piece_offset, req_len });
+peer_msgs.410	libtransmission/peer-msgs.cc	libtransmission/peer-msgs.cc:592	return session->reqq();
+peer_msgs.411	libtransmission/peer-msgs.cc	libtransmission/peer-msgs.cc:962	else if (ltep_msgid == UT_PEX_ID)
+peer_msgs.412	libtransmission/peer-msgs.cc	libtransmission/peer-msgs.cc:1003	auto pex = tr_pex::from_compact_ipv4(added, added_len, added_f, added_f_len);
+peer_msgs.414	libtransmission/peer-msgs.cc	libtransmission/peer-msgs.cc:1512	publish(tr_peer_event::GotBitfield(&have_));
+peer_msgs.415	libtransmission/peer-msgs.cc	libtransmission/peer-msgs.cc:2183	if (peer_id != tr_peer_id_t{})
+peer_msgs.416	libtransmission/peer-msgs.cc	libtransmission/peer-msgs.cc:1094	tr_pex::to_compact(std::back_inserter(tmpbuf), std::data(added), std::size(added
+peer_msgs.417	libtransmission/peer-msgs.cc	libtransmission/peer-msgs.cc:261	#define myLogMacro(msgs, level, text) \
+peer_msgs.418	libtransmission/peer-msgs.cc	libtransmission/peer-msgs.cc:261	#define myLogMacro(msgs, level, text) \
+peer_msgs.419	libtransmission/peer-msgs.cc	libtransmission/peer-msgs.cc:724	std::shared_ptr<tr_peerIo> const io_;
+peer_msgs.420	libtransmission/peer-msgs.cc	libtransmission/peer-msgs.cc:295	class tr_peerMsgsImpl final
+peer_msgs.421	libtransmission/peer-msgs.cc	libtransmission/peer-msgs.cc:697	void publish(tr_peer_event const& peer_event)
+peer_mgr_wishlist_test.700	tests/libtransmission/peer-mgr-wishlist-test.cc:~	tests/libtransmission/peer-mgr-wishlist-test.cc:289	requested.set_span(begin, end);
+peer_mgr_wishlist_test.701	tests/libtransmission/peer-mgr-wishlist-test.cc:~	tests/libtransmission/peer-mgr-wishlist-test.cc:2418	mediator.client_wants_piece_.erase(Deselected);
+peer_mgr_wishlist_test.704	tests/libtransmission/peer-mgr-wishlist-test.cc:~680	tests/libtransmission/peer-mgr-wishlist-test.cc:278	static auto constexpr IsPieceOne = [](tr_piece_index_t p)
+peer_mgr_wishlist_test.720	tests/libtransmission/peer-mgr-wishlist-test.cc:~	tests/libtransmission/peer-mgr-wishlist-test.cc:80	return std::size(block_span_);
+announcer_udp.050	libtransmission/announcer-udp.cc:553, 558, 563, 593, 898	libtransmission/announcer-udp.cc:529	void fail_all(bool did_connect, bool did_timeout, std::string_view errmsg)
+announcer_udp.100	libtransmission/announcer-udp.cc:764, 780	libtransmission/announcer-udp.cc:764	reqs.erase(it);
+announcer.500	libtransmission/torrent.h:1033, 503, 957, 388, 368	libtransmission/torrent.h:1033	tr_torrent_announcer* torrent_announcer = nullptr;
