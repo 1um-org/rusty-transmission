@@ -185,7 +185,8 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | R5n-1..5 | review remote.rs rs 1-1348 + BF5n wiring / 1349-2477 / 2478-3787 / 3788-5289 / 5290-6899 (every line) | haiku/low | done: 7421c05 reject 0/13/9 (stored by COORD8; harness refused file); b0be3d6 reject 0/10/6; 34c382d reject 0/10/3; d4db060 reject 1/8/6 (stof → parse panics); 7bcebbc reject 0/4/4 | R5n-1..5.md |
 | COORD8 | rulings D-149 | — | done 94f6837 | |
 | RF5n-1 | D-149 items in rs 1-3787 + (d) DEV categories/withdrawals/upstream locators; build + clippy + devcheck | sonnet/low | done 4ada049: (b)-(d) applied, DEV remote.650, UB-remote-100, 006/007/100 withdrawn; fmt/build/clippy clean, line-check OK, devcheck 251/0; COORD8: no DEV id lost (300k) | RF5n-1-applied.md |
-| RF5n-2 | D-149 items in rs 3788-end + (a) stof + (f) aliasing + full CI + smoke | sonnet/low | running | RF5n-2-applied.md |
+| RF5n-2 | D-149 items in rs 3788-end + (a) stof + (f) aliasing + full CI + smoke | sonnet/low | done b57ecc5: all applied; stof → libc::strtof; (f) no `&mut` live across curl_easy_perform; DEV remote.651, 313-316/504/505 withdrawn (append form); CI PASSED 741/0/14, MISSING 0, smoke OK incl. stof prefix; COORD8: no DEV id lost, devcheck 246/0 (205k) | RF5n-2-applied.md |
+| VR5n | verify RF5n-1/2 vs D-149 + 5n evidence (ci-logs/*-p2w5-5n-final.log) | haiku/low | running | VR5n.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
