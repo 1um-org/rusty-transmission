@@ -94,7 +94,9 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | (rs map) | rpcimpl.rs at cb5471c: h 1→3, cc 1→133, cc 451→876, cc 777→1428, cc 1227→2166, cc 1645→2991, cc 2056→3729, cc 2650→4812, end 5387 | | | |
 | R5f-1..5 | review rpcimpl.rs 1-1427 / 1428-2647 / 2648-3728 / 3729-5387 / api_compat_test.rs whole + BF5f hunks in lib.rs, tests/mod.rs, DEVIATIONS.md | haiku/low | done: R5f-1 aff4b8b reject 0/1/1; R5f-2 d8bc7f0 reject 0/10/3 (block layout §1.2); R5f-3 554dd33 reject 0/5/4; R5f-4 e276460 partial → R5f-4b 0bf5770 reject 0/1/0; R5f-5 a831a54 partial → R5f-5b 22a7f17 sign-off | R5f-*.md |
 | COORD | rulings D-121 | — | done c726d7f | |
-| RF5f-1 | D-121 (c), (d), (e) | haiku/low | running | RF5f-1-applied.md |
+| RF5f-1 | D-121 (c), (d), (e) | haiku/low | done ce60970: all applied except R5f-2 9 (`let mut` needed, E0596); 618/0/9; COORD devcheck rpcimpl/torrent 101/1 (torrents.001 NOFILE) (181k) | RF5f-1-applied.md |
+| RF5f-2 | D-121 (a) layout, (b) aliasing, (f) locators + full CI | sonnet/low | done 73f0760: CI PASSED 618/0/9, MISSING 0, DEV rpcimpl.501, 253/254 rewritten; COORD devcheck rpcimpl/torrent/api_compat 106/1 (torrents.001), line-check OK (289k) | RF5f-2-applied.md |
+| VR5f | verify RF5f-1/2 vs D-121 + 5f evidence (ci-logs/*-p2w5-5f-final.log) | sonnet/low | running | VR5f.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
