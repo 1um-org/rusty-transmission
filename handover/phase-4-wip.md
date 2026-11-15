@@ -10,7 +10,7 @@ Bugs found in a unit are fixed inside that unit (fix sub-unit + regression test 
 
 | Unit | Content | Exit | Status |
 |---|---|---|---|
-| U0 | Survey (no code): reference image contents (binaries, build tree, libtransmission static libs/headers usable to build C++ drivers), Rust binaries and how to build them in the dev image, `scripts/smoke-webui.sh` reuse, nightly/Miri/ASan availability in the dev image (offline?), Docker network options; consolidate the carried Miri list into `docs/phase4/miri-list.md` (items, file, test to run) | infra for all | open |
+| U0 | Survey (no code): reference image contents (binaries, build tree, libtransmission static libs/headers usable to build C++ drivers), Rust binaries and how to build them in the dev image, `scripts/smoke-webui.sh` reuse, nightly/Miri/ASan availability in the dev image (offline?), Docker network options; consolidate the carried Miri list into `docs/phase4/miri-list.md` (items, file, test to run) | infra for all | **closed** D-162 (3878cc0) |
 | U1 | Parser differential, Rust vs C++: benc, JSON (parse + serialize, byte-for-byte where upstream tests demand), torrent metainfo, magnet. C++ driver built against the reference build tree; Rust driver in the workspace; corpus = upstream test assets + deterministic seeded mutations (bounded); canonical output diff. Script under `scripts/`, results `docs/phase4/U1-parsers.md` | X4 | open |
 | U2 | Miri on the carried list (`docs/phase4/miri-list.md`) and ASan (nightly `-Zsanitizer=address`) on the daemon running the smoke script + unit tests where feasible | X5 | open |
 | U3 | RPC differential: both daemons in Docker on a local network, same request sequence (seeded from `tests/libtransmission/rpc-test` cases and `transmission-remote` command lines, every method incl. error cases), JSON diff after normalising volatile fields; every difference fixed or justified `docs/phase4/U3-rpc.md` | X2 | open |
@@ -25,3 +25,4 @@ Bugs found in a unit are fixed inside that unit (fix sub-unit + regression test 
 ## Log
 
 (append per unit: worker ids, commits, decisions, evidence paths)
+- U0 (haiku, 3878cc0): `docs/phase4/U0-survey.md`, `docs/phase4/miri-list.md`. Reference image keeps build tree `/opt/transmission-build` + source `/opt/transmission-src`; verified C++ driver compile/link recipe in the survey §1; reference daemon answers RPC; python3 in both images; compose v5.1.2 on host; bridge networks work. Dev image: stable 1.100.0 only, no nightly/miri/rust-src, network reachable. Host has no `timeout` (use it inside containers, or `perl -e 'alarm N; exec @ARGV'` on the host). Both images aarch64. Closed D-162.
