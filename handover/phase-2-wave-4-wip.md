@@ -99,8 +99,14 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | COORD | reassemble src/peer_mgr.rs (line-check OK, 2 sections, 6608 rs lines), parts deleted | — | done c9350bf, D-096 | |
 | BF4f | build-fix peer_mgr + net_test + tr_peer_info_test, stubs (D-095), target 367/367 | haiku/low | partial 64f38c4: cargo check clean; handover at 289k | docs/phase2/w4-build/BF4f-handover.md |
 | BF4f-2 | continue BF4f: tests, CI, evidence, DEV rows, report | haiku/low | done 50dd9d6: CI PASSED, 544/0/9, 367/367/0/0, unsafe 2183/2171/0, stubs 5/322; stubs/peer_mgr.rs deleted, stubs/announcer.rs created (200k) | docs/phase2/w4-build/BF4f.md |
-| R4f-1..3 | reviews (brief docs/phase2/w4-reviews/R4f-common.md): 1 header + net_test; 2 cc:1-1147 + tr_peer_info_test; 3 cc:1148-2014 | haiku/low | in flight | |
-| R4f-4 | review cc:2015-2856 + BF hunks in other files | haiku/low | queued | |
+| R4f-1 | review header + net_test | haiku/low | done 3baa845: reject 0/2/4 (net_test clean) | R4f-1.md |
+| R4f-2 | review cc:1-1147 + tr_peer_info_test | haiku/low | done a3b7379: reject 0/10/3, test sign-off (312k) | R4f-2.md |
+| R4f-3 | review cc:1148-2014 | haiku/low | done 5816498: reject 2/7/5 (MaxConnectionsPerPulse 9000 vs 9) | R4f-3.md |
+| R4f-4 | review cc:2015-2856 + BF other files | haiku/low | done (no file: harness; COORD stored 8a73b3a): reject 0/13/4, 5 COORD | R4f-4.md |
+| COORD | rulings D-097 | — | done 8a73b3a | |
+| RF4f-1 | fix D-097 (a)-(e),(g) + R4f-2/R4f-3 findings (aliasing) | sonnet/low | in flight | RF4f-1-applied.md |
+| RF4f-2 | fix R4f-1/R4f-4 rule/cosmetic findings (after RF4f-1) | haiku/low | queued | |
+| VR4f | verify + 4f evidence | haiku/low | queued | |
 
 ## Status for the successor COORD
 COORD2 handover: 4a-4e closed; read D-073..D-094 first. Counts at 4e end: CI PASSED, cargo test 511/0/9, pass-compare 334/334/0/0 (+7 extra), unsafe 1923/SAFETY 1919/MISSING 0, stubs 5 files/311 items. Evidence logs: ci-logs/*-p2w4-4e-final*. Nothing in flight except the hung container (see blocker); tree clean. Resume at **4f**. COORD3 (2026-11-14): 4f plan D-095, batch 1 T4f-1/2/3 started.
