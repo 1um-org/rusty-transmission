@@ -318,6 +318,7 @@ TEST_F!(TorrentQueueTest, toFromFile, |this| {
     queue_json.extend_from_slice(b"/queue.json");
     let mut contents: Vec<u8> = Vec::new();
     // [deviation: test] std::ifstream read in full replaced by tr_file_read (same bytes; test-only).
+    // the EXPECT_EQ below fails if the read did not produce the expected contents
     let _ = tr_file_read(&queue_json, &mut contents, None);
 //|     auto const contents = std::string{ std::istreambuf_iterator{ f }, std::istreambuf_iterator<decltype(f)::char_type>{} };
 //|     EXPECT_EQ(contents, ExpectedContents);

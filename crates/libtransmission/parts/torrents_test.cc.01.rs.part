@@ -365,6 +365,7 @@ TEST_F!(TorrentsTest, simpleTests, |this| {
 //|     EXPECT_GT(id, 0);
     EXPECT_GT!(id, 0);
 //|     tor->init_id(id);
+    // SAFETY: the torrent pointers come from this test's fixtures and stay live until the test ends (as upstream).
     unsafe { (*tor).init_id(id) };
 //|
 //|     EXPECT_TRUE(std::empty(torrents.removedSince(0)));
@@ -377,8 +378,10 @@ TEST_F!(TorrentsTest, simpleTests, |this| {
 //|     EXPECT_EQ(tor, torrents.get(id));
     EXPECT_EQ!(tor, torrents.get(id));
 //|     EXPECT_EQ(tor, torrents.get(tor->info_hash()));
+    // SAFETY: the torrent pointers come from this test's fixtures and stay live until the test ends (as upstream).
     EXPECT_EQ!(tor, torrents.get__2(unsafe { (*tor).info_hash() }));
 //|     EXPECT_EQ(tor, torrents.get(tor->magnet()));
+    // SAFETY: the torrent pointers come from this test's fixtures and stay live until the test ends (as upstream).
     EXPECT_EQ!(tor, torrents.get__4(&unsafe { (*tor).magnet() }));
 //|
 //|     tm = tr_torrent_metainfo{};
@@ -431,8 +434,10 @@ TEST_F!(TorrentsTest, rangedLoop, |this| {
         let tor: *mut tr_torrent = owned.last_mut().unwrap().as_mut();
 //|         tor->init_id(torrents.add(tor));
         let id = torrents.add(tor);
+        // SAFETY: the torrent pointers come from this test's fixtures and stay live until the test ends (as upstream).
         unsafe { (*tor).init_id(id) };
 //|         EXPECT_EQ(tor, torrents.get(tor->id()));
+        // SAFETY: the torrent pointers come from this test's fixtures and stay live until the test ends (as upstream).
         EXPECT_EQ!(tor, torrents.get(unsafe { (*tor).id() }));
 //|         torrents_set.insert(tor);
         torrents_set.insert(tor as *const tr_torrent);
@@ -491,6 +496,7 @@ TEST_F!(TorrentsTest, removedSince, |this| {
         let tor: *mut tr_torrent = owned.last_mut().unwrap().as_mut();
 //|         tor->init_id(torrents.add(tor));
         let id = torrents.add(tor);
+        // SAFETY: the torrent pointers come from this test's fixtures and stay live until the test ends (as upstream).
         unsafe { (*tor).init_id(id) };
 //|         torrents_v.push_back(tor);
         torrents_v.push(tor);
@@ -506,10 +512,12 @@ TEST_F!(TorrentsTest, removedSince, |this| {
 //|         auto* const tor = torrents_v[i];
         let tor = torrents_v[i];
 //|         EXPECT_EQ(tor, torrents.get(tor->id()));
+        // SAFETY: the torrent pointers come from this test's fixtures and stay live until the test ends (as upstream).
         EXPECT_EQ!(tor, torrents.get(unsafe { (*tor).id() }));
 //|         torrents.remove(torrents_v[i], TimeRemoved[i]);
         torrents.remove(torrents_v[i], TimeRemoved[i]);
 //|         EXPECT_EQ(nullptr, torrents.get(tor->id()));
+        // SAFETY: the torrent pointers come from this test's fixtures and stay live until the test ends (as upstream).
         EXPECT_EQ!(std::ptr::null_mut(), torrents.get(unsafe { (*tor).id() }));
 //|     }
     }
@@ -517,16 +525,19 @@ TEST_F!(TorrentsTest, removedSince, |this| {
 //|     auto remove = std::vector<tr_torrent_id_t>{};
     let mut remove: Vec<tr_torrent_id_t> = Vec::new();
 //|     remove = { torrents_v[3]->id() };
+    // SAFETY: the torrent pointers come from this test's fixtures and stay live until the test ends (as upstream).
     remove = vec![unsafe { (*torrents_v[3]).id() }];
 //|     EXPECT_EQ(remove, torrents.removedSince(300));
     EXPECT_EQ!(remove, torrents.removedSince(300));
 //|     EXPECT_EQ(remove, torrents.removedSince(201));
     EXPECT_EQ!(remove, torrents.removedSince(201));
 //|     remove = { torrents_v[1]->id(), torrents_v[2]->id(), torrents_v[3]->id() };
+    // SAFETY: the torrent pointers come from this test's fixtures and stay live until the test ends (as upstream).
     remove = vec![unsafe { (*torrents_v[1]).id() }, unsafe { (*torrents_v[2]).id() }, unsafe { (*torrents_v[3]).id() }];
 //|     EXPECT_EQ(remove, torrents.removedSince(200));
     EXPECT_EQ!(remove, torrents.removedSince(200));
 //|     remove = { torrents_v[0]->id(), torrents_v[1]->id(), torrents_v[2]->id(), torrents_v[3]->id() };
+    // SAFETY: the torrent pointers come from this test's fixtures and stay live until the test ends (as upstream).
     remove = vec![unsafe { (*torrents_v[0]).id() }, unsafe { (*torrents_v[1]).id() }, unsafe { (*torrents_v[2]).id() }, unsafe { (*torrents_v[3]).id() }];
 //|     EXPECT_EQ(remove, torrents.removedSince(50));
     EXPECT_EQ!(remove, torrents.removedSince(50));

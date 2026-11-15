@@ -350,7 +350,8 @@ impl tr_torrent {
     pub fn new(tm: tr_torrent_metainfo) -> Box<Self> {
         // [deviation: torrent.011]
         // placeholder file-piece map for the files_wanted_ placeholder (whose constructor reads file_count()); both are replaced below
-        let placeholder_fpm = tr_file_piece_map::new(&tr_torrent_metainfo::new());
+        let placeholder_fpm = Box::new(tr_file_piece_map::new(&tr_torrent_metainfo::new()));
+        let placeholder_ptr: *const tr_file_piece_map = &*placeholder_fpm;
         let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
             done_: SimpleObservable::new(),
             got_bad_piece_: SimpleObservable::new(),
@@ -378,6 +379,11 @@ impl tr_torrent {
             labels_: Vec::new(),
             // [deviation: torrent.550]
             name_c_: c_str(tm.base.name()),
+            error_c_: c_str(&[]),
+            comment_c_: c_str(tm.comment()),
+            creator_c_: c_str(tm.creator()),
+            source_c_: c_str(tm.source()),
+            file_subpath_c_: (0..tm.file_count()).map(|i| c_str(tm.file_subpath(i as tr_file_index_t))).collect(),
             peer_id_: tr_peerIdInit(),
             announce_key_: tr_rand_obj::<tr_announce_key_t>(),
             metainfo_: tm,
@@ -393,8 +399,8 @@ impl tr_torrent {
             current_dir_: tr_interned_string::new(),
             obfuscated_hash_: [0; 20],
             eta_speed_: Default::default(), // [gap: value-init of mutable SimpleSmoothedSpeed: Cell/RefCell form]
-            files_wanted_: tr_files_wanted::new(&placeholder_fpm as *const tr_file_piece_map),
-            file_priorities_: tr_file_priorities::new(&placeholder_fpm as *const tr_file_piece_map),
+            files_wanted_: tr_files_wanted::new(placeholder_ptr),
+            file_priorities_: tr_file_priorities::new(placeholder_ptr),
             date_active_: 0,
             date_added_: 0,
             date_changed_: 0,
@@ -422,6 +428,7 @@ impl tr_torrent {
             sequential_download_: false,
             sequential_download_from_piece_: 0,
             start_when_stable_: false,
+            placeholder_fpm_: placeholder_fpm,
         }));
 //|     }
         // SAFETY: this_ptr is valid until the Box::from_raw below; the placeholders are valid values that these assignments drop, and metainfo_ and fpm_ are fields of the same box
@@ -456,6 +463,7 @@ impl tr_torrent {
 //|     [[nodiscard]] auto unique_lock() const
 //|     {
 impl tr_torrent {
+    // [deviation: torrent.553] D-081: the receiver is the raw `*const tr_torrent` (upstream `const` member), so the caller holds no `&tr_torrent` across the session lock.
     // SAFETY: this is a raw pointer to the live torrent (not a reference); the guard must not outlive the torrent, as upstream
     pub unsafe fn unique_lock(this: *const tr_torrent) -> shim::RecursiveRawGuard {
 //|         return session->unique_lock();
@@ -1528,6 +1536,7 @@ impl tr_torrent {
 //|             sequential_download_ = is_sequential;
             self.sequential_download_ = is_sequential;
 //|             sequential_download_changed_.emit(this, is_sequential);
+            // [deviation: torrent.552] `this` is taken as a raw pointer for the observer argument (see torrent.552 row).
             let this: *mut tr_torrent = self;
             // SAFETY: this is a live torrent, as upstream
             unsafe { (*this).sequential_download_changed_.emit((this, is_sequential)) };
@@ -1561,6 +1570,7 @@ impl tr_torrent {
 //|             sequential_download_from_piece_ = piece;
             self.sequential_download_from_piece_ = piece;
 //|             sequential_download_from_piece_changed_.emit(this, piece);
+            // [deviation: torrent.552] `this` is taken as a raw pointer for the observer argument (see torrent.552 row).
             let this: *mut tr_torrent = self;
             // SAFETY: this is a live torrent, as upstream
             unsafe { (*this).sequential_download_from_piece_changed_.emit((this, piece)) };
@@ -2792,6 +2802,14 @@ pub struct tr_torrent {
     pub peer_id_: tr_peer_id_t,
     // [deviation: torrent.550]
     pub name_c_: CStrTemp,
+    // [deviation: torrent.352] NUL-terminated copies of owned strings that C reads (D-106(b)), refreshed where the string changes.
+    pub error_c_: CStrTemp,
+    pub comment_c_: CStrTemp,
+    pub creator_c_: CStrTemp,
+    pub source_c_: CStrTemp,
+    pub file_subpath_c_: Vec<CStrTemp>,
+    // [deviation: torrent.011] heap placeholder owned by the torrent; the initial target of files_wanted_ and file_priorities_.
+    pub placeholder_fpm_: Box<tr_file_piece_map>,
     pub date_active_: i64,
     pub date_added_: i64,
     pub date_changed_: i64,
@@ -3107,7 +3125,7 @@ pub fn tr_torrentName(tor: *const tr_torrent) -> *const std::ffi::c_char {
     }
     // SAFETY: tor is non-null (checked above) and live for the call (upstream contract).
     return unsafe { (*tor).name_c_.as_ptr() };
-// [deviation: torrent.201] upstream returns `name().c_str()`; the Rust torrent keeps one NUL-terminated copy of its name in `name_c_` (D-106(b)), which the struct must carry (not yet in torrent.h.04).
+// [deviation: torrent.201] upstream returns `name().c_str()`; the Rust torrent keeps one NUL-terminated copy of its name in `name_c_` (D-106(b)), a field of struct tr_torrent (torrent.550).
 //| }
 }
 //|
@@ -3331,8 +3349,10 @@ pub fn tr_torrentSetSpeedLimit_KBps(tor: *mut tr_torrent, dir: tr_direction, lim
 //| {
 pub fn tr_torrentGetSpeedLimit_KBps(tor: *const tr_torrent, dir: tr_direction) -> usize {
 //|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+    // [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
     tr_return_val_if_fail!(tr_isTorrent(tor), 0);
 //|     tr_return_val_if_fail(tr_isDirection(dir), {});
+    // [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
     tr_return_val_if_fail!(tr_isDirection(dir), 0);
     // SAFETY: tor was checked non-null above and is live for the call (upstream contract).
     let tor = unsafe { &*tor };
@@ -3361,6 +3381,7 @@ pub fn tr_torrentUseSpeedLimit(tor: *mut tr_torrent, dir: tr_direction, enabled:
 //| {
 pub fn tr_torrentUsesSpeedLimit(tor: *const tr_torrent, dir: tr_direction) -> bool {
 //|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+    // [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
     tr_return_val_if_fail!(tr_isTorrent(tor), false);
     // SAFETY: tor was checked non-null above and is live for the call (upstream contract).
     let tor = unsafe { &*tor };
@@ -3396,6 +3417,7 @@ pub fn tr_torrentUseSessionLimits(tor: *mut tr_torrent, enabled: bool) {
 //| {
 pub fn tr_torrentUsesSessionLimits(tor: *const tr_torrent) -> bool {
 //|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+    // [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
     tr_return_val_if_fail!(tr_isTorrent(tor), false);
     // SAFETY: tor was checked non-null above and is live for the call (upstream contract).
     let tor = unsafe { &*tor };
@@ -3424,6 +3446,7 @@ pub fn tr_torrentSetRatioMode(tor: *mut tr_torrent, mode: tr_ratiolimit) {
 //| {
 pub fn tr_torrentGetRatioMode(tor: *const tr_torrent) -> tr_ratiolimit {
 //|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+    // [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
     tr_return_val_if_fail!(tr_isTorrent(tor), tr_ratiolimit(0));
     // SAFETY: tor was checked non-null above and is live for the call (upstream contract).
     let tor = unsafe { &*tor };
@@ -3450,6 +3473,7 @@ pub fn tr_torrentSetRatioLimit(tor: *mut tr_torrent, desired_ratio: f64) {
 //| {
 pub fn tr_torrentGetRatioLimit(tor: *const tr_torrent) -> f64 {
 //|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+    // [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
     tr_return_val_if_fail!(tr_isTorrent(tor), 0.0);
     // SAFETY: tor was checked non-null above and is live for the call (upstream contract).
     let tor = unsafe { &*tor };
@@ -3463,6 +3487,7 @@ pub fn tr_torrentGetRatioLimit(tor: *const tr_torrent) -> f64 {
 //| {
 pub fn tr_torrentGetSeedRatio(tor: *const tr_torrent, ratio: *mut f64) -> bool {
 //|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+    // [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
     tr_return_val_if_fail!(tr_isTorrent(tor), false);
     // SAFETY: tor was checked non-null above and is live for the call (upstream contract).
     let tor = unsafe { &*tor };
@@ -3503,6 +3528,7 @@ pub fn tr_torrentSetIdleMode(tor: *mut tr_torrent, mode: tr_idlelimit) {
 //| {
 pub fn tr_torrentGetIdleMode(tor: *const tr_torrent) -> tr_idlelimit {
 //|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+    // [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
     tr_return_val_if_fail!(tr_isTorrent(tor), tr_idlelimit(0));
     // SAFETY: tor was checked non-null above and is live for the call (upstream contract).
     let tor = unsafe { &*tor };
@@ -3529,6 +3555,7 @@ pub fn tr_torrentSetIdleLimit(tor: *mut tr_torrent, idle_minutes: u16) {
 //| {
 pub fn tr_torrentGetIdleLimit(tor: *const tr_torrent) -> u16 {
 //|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+    // [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
     tr_return_val_if_fail!(tr_isTorrent(tor), 0);
     // SAFETY: tor was checked non-null above and is live for the call (upstream contract).
     let tor = unsafe { &*tor };
@@ -3684,7 +3711,7 @@ tr_logAddInfoTor!(tor_ref, shim::fmt_runtime(b"Calling script '{path}'", &[("pat
 let mut error = tr_error::new();
 //|     if (!tr_spawn_async(std::data(cmd), env, TR_IF_WIN32("\\", "/"), &error))
 //|     {
-if !tr_spawn_async(cmd.as_ptr(), &env, b"/", Some(&mut error)) {
+if !tr_spawn_async(cmd.as_ptr(), &env, TR_IF_WIN32!(b"\\", b"/"), Some(&mut error)) {
 //|         tr_logAddWarnTor(
 //|             tor,
 //|             fmt::format(
@@ -4492,7 +4519,7 @@ impl tr_torrent {
 //|     completion_ = tr_completion{ this, &block_info() };
         self.completion_ = tr_completion::new__2(self as *mut Self, self.block_info());
 //|     obfuscated_hash_ = tr_sha1::digest("req2"sv, info_hash());
-        // SAFETY: the digest reads only this torrent's info hash, which lives in the struct
+        // the digest reads only this torrent's info hash, which lives in the struct (a safe call)
         self.obfuscated_hash_ = tr_sha1::digest((sv!("req2"), self.info_hash()));
 //|     fpm_ = tr_file_piece_map{ metainfo_ };
         self.fpm_ = tr_file_piece_map::new(&self.metainfo_);
@@ -4772,6 +4799,7 @@ impl tr_torrent {
         }
 //|
 //|     torrent_announcer = session->announcer_->addTorrent(this, &tr_torrent::on_tracker_response);
+        // [deviation: torrent.556] the upstream member pointer `&tr_torrent::on_tracker_response` is a boxed closure over the member call (no callbacks-statics form for it).
         // SAFETY: session is the live session that owns this torrent, as upstream
         self.torrent_announcer = unsafe { (*session).announcer_.as_mut().unwrap().addTorrent(self as *mut Self, Some(Box::new(|tor: &mut tr_torrent, event: &tr_tracker_event| tor.on_tracker_response(event as *const tr_tracker_event)))) };
 //|
@@ -4911,8 +4939,9 @@ impl tr_torrent {
 //|         {
         if !setme_state.is_null() {
 //|             *setme_state = TR_LOC_MOVING;
+        // [deviation: torrent.554] upstream int volatile* store: ptr::write_volatile (D-111(e)).
         // SAFETY: setme_state is non-null (checked above) and the caller keeps it valid until the move ends, as upstream
-        unsafe { *setme_state = TR_LOC_MOVING as i32 };
+        unsafe { std::ptr::write_volatile(setme_state, TR_LOC_MOVING as i32) };
 //|         }
         }
 //|
@@ -4971,8 +5000,9 @@ impl tr_torrent {
 //|     {
         if !setme_state.is_null() {
 //|         *setme_state = ok ? TR_LOC_DONE : TR_LOC_ERROR;
+        // [deviation: torrent.554] upstream int volatile* store: ptr::write_volatile (D-111(e)).
         // SAFETY: setme_state is non-null (checked above) and the caller keeps it valid until the move ends, as upstream
-        unsafe { *setme_state = if ok { TR_LOC_DONE as i32 } else { TR_LOC_ERROR as i32 } };
+        unsafe { std::ptr::write_volatile(setme_state, if ok { TR_LOC_DONE as i32 } else { TR_LOC_ERROR as i32 }) };
 //|     }
         }
 //| }
@@ -4993,7 +5023,7 @@ pub fn buildSearchPathArray(tor: *const tr_torrent, paths: *mut &'static [u8]) -
 //|
 //|     if (auto const& path = tor->download_dir(); !std::empty(path))
 //|     {
-        { // SAFETY: tor is the live torrent the caller passes, as upstream
+        {
         // SAFETY: tor is a live torrent, as upstream
         let path = unsafe { (*tor).download_dir() }; if !path.empty() {
 //|         *walk++ = path.sv();
@@ -5004,7 +5034,7 @@ pub fn buildSearchPathArray(tor: *const tr_torrent, paths: *mut &'static [u8]) -
 //|
 //|     if (auto const& path = tor->incomplete_dir(); !std::empty(path))
 //|     {
-        { // SAFETY: tor is the live torrent the caller passes, as upstream
+        {
         // SAFETY: tor is a live torrent, as upstream
         let path = unsafe { (*tor).incomplete_dir() }; if !path.empty() {
 //|         *walk++ = path.sv();
@@ -5031,8 +5061,9 @@ impl tr_torrent {
 //|     {
         if !setme_state.is_null() {
 //|         *setme_state = TR_LOC_MOVING;
+        // [deviation: torrent.554] upstream int volatile* store: ptr::write_volatile (D-111(e)).
         // SAFETY: setme_state is non-null (checked above) and the caller keeps it valid until the move ends, as upstream
-        unsafe { *setme_state = TR_LOC_MOVING as i32 };
+        unsafe { std::ptr::write_volatile(setme_state, TR_LOC_MOVING as i32) };
 //|     }
         }
 //|
@@ -5121,6 +5152,7 @@ pub fn tr_torrentSetDownloadDir(tor: *mut tr_torrent, path: *const c_char) {
 //| {
 pub fn tr_torrentGetDownloadDir(tor: *const tr_torrent) -> *const c_char {
 //|     tr_return_val_if_fail(tr_isTorrent(tor), "");
+    // [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
     tr_return_val_if_fail!(tr_isTorrent(tor), c"".as_ptr());
 //|
 //|     return tor->download_dir().c_str();
@@ -5133,6 +5165,7 @@ pub fn tr_torrentGetDownloadDir(tor: *const tr_torrent) -> *const c_char {
 //| {
 pub fn tr_torrentGetCurrentDir(tor: *const tr_torrent) -> *const c_char {
 //|     tr_return_val_if_fail(tr_isTorrent(tor), "");
+    // [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
     tr_return_val_if_fail!(tr_isTorrent(tor), c"".as_ptr());
 //|
 //|     return tor->current_dir().c_str();
@@ -5261,8 +5294,9 @@ stats.idleSecs = match idle_seconds { Some(secs) => secs as i64, None => -1 };
 //|     stats.isStalled = IsStalled(this, idle_seconds);
 stats.isStalled = IsStalled(self as *const tr_torrent, idle_seconds);
 //|     stats.errorString = this->error().errmsg().c_str();
-// [gap: c_str() of the owned error message; D-106(b) NUL-terminated copy not yet kept] [deviation: torrent.352]
-stats.errorString = self.error__2().errmsg().as_ptr() as *const c_char;
+// [deviation: torrent.352] NUL-terminated copy error_c_ (D-106(b)), refreshed on every stats call.
+self.error_c_ = c_str(self.error__2().errmsg());
+stats.errorString = self.error_c_.as_ptr();
 //|
 //|     stats.peersConnected = swarm_stats.peer_count;
 stats.peersConnected = swarm_stats.peer_count;
@@ -5468,7 +5502,7 @@ tr_return_val_if_fail!(tr_isTorrent(tor), tr_file_view { name: std::ptr::null(),
 let tor = unsafe { &*tor };
 //|
 //|     auto const& subpath = tor->file_subpath(file);
-let subpath = tor.file_subpath(file);
+// the name is read from file_subpath_c_ (torrent.352)
 //|     auto const priority = tor->file_priorities_.file_priority(file);
 let priority = tor.file_priorities_.file_priority(file);
 //|     auto const wanted = tor->files_wanted_.file_wanted(file);
@@ -5483,16 +5517,16 @@ let (begin, end) = (piece_span.begin, piece_span.end);
 //|     {
 if tor.is_seed() || length == 0 {
 //|         return { subpath.c_str(), length, length, 1.0, begin, end, priority, wanted };
-// [gap: c_str() of the owned file subpath; D-106(b) NUL-terminated copy not yet kept] [deviation: torrent.352]
-return tr_file_view { name: subpath.as_ptr() as *const c_char, have: length, length, progress: 1.0, beginPiece: begin, endPiece: end, priority, wanted };
+// [deviation: torrent.352] NUL-terminated copy file_subpath_c_ (D-106(b)).
+return tr_file_view { name: tor.file_subpath_c_[file as usize].as_ptr(), have: length, length, progress: 1.0, beginPiece: begin, endPiece: end, priority, wanted };
 //|     }
 }
 //|
 //|     auto const have = tor->completion_.count_has_bytes_in_span(tor->byte_span_for_file(file));
 let have = tor.completion_.count_has_bytes_in_span(tor.byte_span_for_file(file));
 //|     return { subpath.c_str(), have, length, have >= length ? 1.0 : have / double(length), begin, end, priority, wanted };
-// [gap: c_str() of the owned file subpath; D-106(b) NUL-terminated copy not yet kept] [deviation: torrent.352]
-return tr_file_view { name: subpath.as_ptr() as *const c_char, have, length, progress: if have >= length { 1.0 } else { have as f64 / length as f64 }, beginPiece: begin, endPiece: end, priority, wanted };
+// [deviation: torrent.352] NUL-terminated copy file_subpath_c_ (D-106(b)).
+return tr_file_view { name: tor.file_subpath_c_[file as usize].as_ptr(), have, length, progress: if have >= length { 1.0 } else { have as f64 / length as f64 }, beginPiece: begin, endPiece: end, priority, wanted };
 //| }
 }
 //|
@@ -5500,6 +5534,7 @@ return tr_file_view { name: subpath.as_ptr() as *const c_char, have, length, pro
 //| {
 pub fn tr_torrentFileCount(tor: *const tr_torrent) -> usize {
 //|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+// [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
 tr_return_val_if_fail!(tr_isTorrent(tor), 0);
 //|
 //|     return tor->file_count();
@@ -5524,6 +5559,7 @@ return tr_peerMgrWebseed(tor, nth);
 //| {
 pub fn tr_torrentWebseedCount(tor: *const tr_torrent) -> usize {
 //|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+// [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
 tr_return_val_if_fail!(tr_isTorrent(tor), 0);
 //|
 //|     return tor->webseed_count();
@@ -5548,6 +5584,7 @@ return tr_announcerTracker(tor, i);
 //| {
 pub fn tr_torrentTrackerCount(tor: *const tr_torrent) -> usize {
 //|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+// [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
 tr_return_val_if_fail!(tr_isTorrent(tor), 0);
 //|
 //|     return tr_announcerTrackerCount(tor);
@@ -5567,20 +5604,20 @@ let tor = unsafe { &*tor };
 //|     auto ret = tr_torrent_view{};
 let mut ret = tr_torrent_view::new();
 //|     ret.name = tor->name().c_str();
-// [gap: c_str() of the owned name; the NUL-terminated copy `name_c_` (D-106(b), torrent.201) is added by the build-fix] [deviation: torrent.352]
+// [deviation: torrent.352] NUL-terminated copy name_c_ (D-106(b), torrent.550).
 ret.name = tor.name_c_.as_ptr() as *const c_char;
 //|     ret.hash_string = tor->info_hash_string().c_str();
-// [gap: c_str() of the owned hash string; D-106(b) NUL-terminated copy not yet kept] [deviation: torrent.352]
+// tr_sha1_string is a tr_strbuf that keeps its NUL (tr_strbuf.rs:627): no copy is needed (torrent.352 CORRECTION).
 ret.hash_string = tor.info_hash_string().c_str() as *const c_char;
 //|     ret.comment = tor->comment().c_str();
-// [gap: c_str() of the owned comment; D-106(b) NUL-terminated copy not yet kept] [deviation: torrent.352]
-ret.comment = tor.comment().as_ptr() as *const c_char;
+// [deviation: torrent.352] NUL-terminated copy comment_c_ (D-106(b)).
+ret.comment = tor.comment_c_.as_ptr();
 //|     ret.creator = tor->creator().c_str();
-// [gap: c_str() of the owned creator; D-106(b) NUL-terminated copy not yet kept] [deviation: torrent.352]
-ret.creator = tor.creator().as_ptr() as *const c_char;
+// [deviation: torrent.352] NUL-terminated copy creator_c_ (D-106(b)).
+ret.creator = tor.creator_c_.as_ptr();
 //|     ret.source = tor->source().c_str();
-// [gap: c_str() of the owned source; D-106(b) NUL-terminated copy not yet kept] [deviation: torrent.352]
-ret.source = tor.source().as_ptr() as *const c_char;
+// [deviation: torrent.352] NUL-terminated copy source_c_ (D-106(b)).
+ret.source = tor.source_c_.as_ptr();
 //|     ret.total_size = tor->total_size();
 ret.total_size = tor.total_size();
 //|     ret.date_created = tor->date_created();
@@ -5603,6 +5640,7 @@ return ret;
 //| {
 pub fn tr_torrentFilename(tor: *const tr_torrent) -> Vec<u8> {
 //|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+// [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
 tr_return_val_if_fail!(tr_isTorrent(tor), Vec::new());
 //|
 //|     return std::string{ tor->torrent_file() };
@@ -5615,6 +5653,7 @@ return unsafe { (*tor).torrent_file() };
 //| {
 pub fn tr_torrentFilenameToBuf(tor: *const tr_torrent, buf: *mut u8, buflen: usize) -> usize {
 //|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+// [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
 tr_return_val_if_fail!(tr_isTorrent(tor), 0);
 //|
 //|     return tr_strv_to_buf(tr_torrentFilename(tor), buf, buflen);
@@ -5628,6 +5667,7 @@ return tr_strv_to_buf(&tr_torrentFilename(tor), buf, buflen);
 //| {
 pub fn tr_torrentPeers(tor: *const tr_torrent, peer_count: *mut usize) -> *mut tr_peer_stat {
 //|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+// [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
 tr_return_val_if_fail!(tr_isTorrent(tor), std::ptr::null_mut());
 //|
 //|     return tr_peerMgrPeerStats(tor, peer_count);
@@ -5640,6 +5680,10 @@ return tr_peerMgrPeerStats(tor, peer_count);
 pub fn tr_torrentPeersFree(peer_stats: *mut tr_peer_stat, peer_count: usize) {
 //|     delete[] peer_stats;
 // [deviation: torrent.353] D-097(i): `tr_peerMgrPeerStats` leaks the slice as a thin pointer; the box slice is rebuilt with `peer_count` (the `setme_count` it reported) and dropped.
+// upstream delete[] nullptr is a no-op (D-111(d), D-093(a))
+if peer_stats.is_null() {
+    return;
+}
 // SAFETY: peer_stats came from tr_peerMgrPeerStats with this same length (Box<[tr_peer_stat]>); the caller passes it once.
 unsafe { drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(peer_stats, peer_count))) };
 //| }
@@ -5959,7 +6003,6 @@ impl tr_torrent__VerifyMediator {
 //|                 total_size,
 //|                 total_size / (1 + duration_secs)));
             // [deviation: torrent.400] `fmt::format` becomes `bformat!` (byte-exact `Vec<u8>` for the log call).
-            // SAFETY: tor_ is live for the mediator's lifetime (upstream contract).
             tr_logAddDebugTor!(
                 // SAFETY: tor_ points at the live torrent that owns this helper
                 unsafe { &*self.tor_ },
@@ -6061,7 +6104,6 @@ impl tr_torrent__VerifyMediator {
 impl tr_torrent {
     pub fn save_resume_file(&mut self) {
 //|     // Resume files belong to the session that holds the config dir.
-        // Resume files belong to the session that holds the config dir.
 //|     if (!is_dirty() || !session->mayWriteConfigDir())
 //|     {
         // SAFETY: session is live for the torrent's lifetime (upstream contract).
@@ -6399,6 +6441,7 @@ impl tr_torrent {
 //| {
 pub fn tr_torrentGetPriority(tor: *const tr_torrent) -> tr_priority_t {
 //|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+    // [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
     tr_return_val_if_fail!(tr_isTorrent(tor), Default::default());
     // SAFETY: tor was checked non-null above and is live for the call (upstream contract).
     let tor = unsafe { &*tor };
@@ -6450,6 +6493,7 @@ pub fn tr_torrentSetPeerLimit(tor: *mut tr_torrent, max_connected_peers: u16) {
 //| {
 pub fn tr_torrentGetPeerLimit(tor: *const tr_torrent) -> u16 {
 //|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+    // [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
     tr_return_val_if_fail!(tr_isTorrent(tor), 0);
     // SAFETY: tor was checked non-null above and is live for the call (upstream contract).
     let tor = unsafe { &*tor };
@@ -6701,7 +6745,7 @@ tr_tracker_event__Type::Warning => {
 // SAFETY: event.text points at the text owned by the announcer for the duration of the call
 let event_text: &[u8] = unsafe { &*event.text };
 // [deviation: torrent.451]
-tr_logAddWarnTor!(&*self, shim::fmt_runtime(b"Tracker warning: '{warning}' ({url})", &[("warning", &shim::B(event_text) as &dyn std::fmt::Display), ("url", &shim::B(&tr_urlTrackerLogName(event.announce_url.sv())) as &dyn std::fmt::Display)]));
+tr_logAddWarnTor!(&*self, shim::fmt_runtime(__!(b"Tracker warning: '{warning}' ({url})"), &[("warning", &shim::B(event_text) as &dyn std::fmt::Display), ("url", &shim::B(&tr_urlTrackerLogName(event.announce_url.sv())) as &dyn std::fmt::Display)]));
 //|         error_.set_tracker_warning(event->announce_url, event->text);
 self.error_.set_tracker_warning(event.announce_url, event_text);
 //|         break;
@@ -6725,6 +6769,7 @@ self.error_.clear_if_tracker();
 // [no-equivalent: trailing break; the match arm ends the case]
 }
 //|     }
+// the C enum is a u8 newtype (not exhaustive in Rust); values outside the listed ones do nothing, as upstream's switch has no default
 _ => {}
 }
 //| }
@@ -6735,6 +6780,7 @@ _ => {}
 pub fn tr_torrentSetTrackerList(tor: *mut tr_torrent, text: *const c_char) -> bool {
 //| {
 //|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+// [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
 tr_return_val_if_fail!(tr_isTorrent(tor), false);
 //|
 //|     return text != nullptr && tor->set_announce_list(text);
@@ -6747,6 +6793,7 @@ return !text.is_null() && unsafe { (*tor).set_announce_list(std::ffi::CStr::from
 pub fn tr_torrentGetTrackerList(tor: *const tr_torrent) -> Vec<u8> {
 //| {
 //|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+// [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
 tr_return_val_if_fail!(tr_isTorrent(tor), Vec::new());
 //|
 //|     return tor->announce_list().to_string();
@@ -6759,6 +6806,7 @@ return unsafe { (*tor).announce_list().to_string() };
 pub fn tr_torrentGetTrackerListToBuf(tor: *const tr_torrent, buf: *mut c_char, buflen: usize) -> usize {
 //| {
 //|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+// [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
 tr_return_val_if_fail!(tr_isTorrent(tor), 0);
 //|
 //|     return tr_strv_to_buf(tr_torrentGetTrackerList(tor), buf, buflen);
@@ -6772,6 +6820,7 @@ return tr_strv_to_buf(&tr_torrentGetTrackerList(tor), buf.cast::<u8>(), buflen);
 pub fn tr_torrentGetBytesLeftToAllocate(tor: *const tr_torrent) -> u64 {
 //| {
 //|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+// [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
 tr_return_val_if_fail!(tr_isTorrent(tor), 0);
 //|
 //|     uint64_t bytes_left = 0;
@@ -6989,6 +7038,7 @@ self.on_piece_failed(piece);
 pub fn tr_torrentFindFile(tor: *const tr_torrent, file_num: tr_file_index_t) -> Vec<u8> {
 //| {
 //|     tr_return_val_if_fail(tr_isTorrent(tor), {});
+// [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
 tr_return_val_if_fail!(tr_isTorrent(tor), Vec::new());
 //|
 //|     auto const found = tor->find_file(file_num);
@@ -7263,6 +7313,7 @@ pub fn renameTorrentFileString(tor: *mut tr_torrent, oldpath: &[u8], newname: &[
 //|     auto name = std::string{};
 let mut name: Vec<u8> = Vec::new();
 //|     auto const subpath = std::string_view{ tor->file_subpath(file_index) };
+// [deviation: torrent.555] the view is copied into an owned Vec: the borrow of *tor from file_subpath cannot live across the set_file_subpath(&mut self) call later in this function (the copy is read before that call).
 // SAFETY: tor is a live torrent for the whole call
 let subpath: Vec<u8> = unsafe { (*tor).file_subpath(file_index).clone() };
 let subpath: &[u8] = &subpath;
@@ -7422,7 +7473,7 @@ let szold = tr_pathbuf::new__2((oldpath,));
 //|         auto const sznew = tr_pathbuf{ newname };
 let sznew = tr_pathbuf::new__2((newname,));
 //|         callback(this, szold.c_str(), sznew.c_str(), error, callback_user_data);
-// [gap: c_str() of an owned tr_pathbuf; D-106(b) NUL-terminated copy not kept] [deviation: torrent.501]
+// szold and sznew are tr_pathbuf (tr_strbuf, which keeps its NUL: tr_strbuf.rs:627), so their c_str is NUL-terminated (torrent.501 withdrawn).
 cb(this, szold.c_str(), sznew.c_str(), error, callback_user_data);
 //|     }
 }
