@@ -129,7 +129,7 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | COORD | rulings D-102 | — | done 8a78ff4 | |
 | RF4g-1 | D-102 (a)-(d) aliasing, list walks, Option callbacks, R4.5 | sonnet/low | done 6aeb131: (a)-(d) applied; request-level `&mut self` methods not applied (Miri candidate, COORD accepts); DEV announcer.600-601, udp.600, udp.051 withdrawn; CI PASSED, 544/0/9, 367/367 (210k) | RF4g-1-applied.md |
 | RF4g-2 | D-102 (e)-(j) + remaining findings + project-wide locator sweep (after RF4g-1) | haiku/low | done 6150fe0: 17/1 (R4g-3 10 rulebook candidate); sweep 521 DEV + 6 UB rows re-anchored, ~50 pre-W4 active rows have no code tag (open issue for the wave handover; the 10 parts/ ones are already WITHDRAWN by separate rows); CI PASSED, 544/0/9, 367/367 (262k) | |
-| VR4g | verify + 4g evidence | haiku/low | in flight | |
+| VR4g | verify + 4g evidence | haiku/low | done 8c5070f: all code files sign-off; DEVIATIONS 2 rows (fixed RF4g-3 521c7be, COORD checked); CI PASSED, 544/0/9, 367/367/0/0, unsafe 2521/2510/0, stubs 333 (302k) | |
 
 ## Status for the successor COORD
 COORD2 handover: 4a-4e closed; read D-073..D-094 first. Counts at 4e end: CI PASSED, cargo test 511/0/9, pass-compare 334/334/0/0 (+7 extra), unsafe 1923/SAFETY 1919/MISSING 0, stubs 5 files/311 items. Evidence logs: ci-logs/*-p2w4-4e-final*. Nothing in flight except the hung container (see blocker); tree clean. Resume at **4f**. COORD3 (2026-11-14): 4f plan D-095, batch 1 T4f-1/2/3 started.
@@ -142,7 +142,7 @@ COORD2 handover: 4a-4e closed; read D-073..D-094 first. Counts at 4e end: CI PAS
 - **4d CLOSED** (D-090): LEDGER 2 rows set. Carried: C4 structural (D-089).
 - **4e CLOSED** (D-094): LEDGER 3 rows set. Carried: stale test DEV locators (cosmetic).
 - **4f CLOSED** (D-099): LEDGER 4 rows set. Carried: D-097(h) Miri list, D-097(i) W5 items, session.004 (D-098(1)).
-- **Now: 4g** (D-100, COORD3), batch 1 started.
+- **4g CLOSED** (D-103): LEDGER 4 rows set. **Wave 4 CLOSED**; wave handover handover/phase-2-wave-4.md.
 - **Previously next: 4f** (peer-mgr 3,6k lines: header + 4 `.cc` parts per w4-plan §4 A4, refine to ≤ ~450-line parts as D-087/D-091; tests `net-test` (977) and `tr-peer-info-test` (161); supersedes stubs/peer_mgr.rs, creates the `announcer` stub; keep the D-089 raw-pointer `tr_peerMgrGetNextRequests` signature or re-point both callers). Then 4g (announcer, announcer-udp, announcer-common; supersedes the announcer stub). Order lessons: run the header and class-body parts first, then the rest (D-090); RF on sonnet/low; builds per D-092 until the hung container is gone. COORD brief for successors: handover/coord-brief-wave-4.md.
 
 ## Open blocker for OWNER

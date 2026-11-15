@@ -4,11 +4,11 @@ daemon/daemon.cc,source,crates/daemon/src/daemon.rs,1144,a6d907d9ea2313143af714d
 daemon/daemon.h,header,crates/daemon/src/daemon.rs,62,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
 libtransmission/announce-list.cc,source,crates/libtransmission/src/announce_list.rs,364,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,yes (announce-list-test),yes,source section after header section in same .rs (D-005)
 libtransmission/announce-list.h,header,crates/libtransmission/src/announce_list.rs,144,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,yes (announce-list-test),yes,
-libtransmission/announcer-common.h,header,crates/libtransmission/src/announcer_common.rs,241,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,
+libtransmission/announcer-common.h,header,crates/libtransmission/src/announcer_common.rs,241,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,P2W4,yes,yes,yes,"n/a (no W4 test; announcer-test and announcer-udp-test are W5, D-074)",yes,
 libtransmission/announcer-http.cc,source,crates/libtransmission/src/announcer_http.rs,680,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
-libtransmission/announcer-udp.cc,source,crates/libtransmission/src/announcer_udp.rs,912,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,
-libtransmission/announcer.cc,source,crates/libtransmission/src/announcer.rs,1834,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,2,,no,no,no,no,no,split at function boundaries (>1500 lines); source section after header section in same .rs (D-005)
-libtransmission/announcer.h,header,crates/libtransmission/src/announcer.rs,166,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,
+libtransmission/announcer-udp.cc,source,crates/libtransmission/src/announcer_udp.rs,912,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,3,P2W4,yes,yes,yes,"n/a (no W4 test; announcer-test and announcer-udp-test are W5, D-074)",yes,
+libtransmission/announcer.cc,source,crates/libtransmission/src/announcer.rs,1834,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,5,P2W4,yes,yes,yes,"n/a (no W4 test; announcer-test and announcer-udp-test are W5, D-074)",yes,split at function boundaries (>1500 lines); source section after header section in same .rs (D-005)
+libtransmission/announcer.h,header,crates/libtransmission/src/announcer.rs,166,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,P2W4,yes,yes,yes,"n/a (no W4 test; announcer-test and announcer-udp-test are W5, D-074)",yes,
 libtransmission/api-compat.cc,source,crates/libtransmission/src/api_compat.rs,1035,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,"no (api-compat-test re-waved to W5, D-052)",yes,source section after header section in same .rs (D-005)
 libtransmission/api-compat.h,header,crates/libtransmission/src/api_compat.rs,24,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,"no (api-compat-test re-waved to W5, D-052)",yes,
 libtransmission/bandwidth.cc,source,crates/libtransmission/src/bandwidth.rs,339,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,n/a,yes,source section after header section in same .rs (D-005)
