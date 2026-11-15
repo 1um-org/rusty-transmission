@@ -66,7 +66,9 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | T5d-5..8 | parts session.cc.01 (1-390, DEV 200-249), .02 (391-783, 250-299), .03 (784-1225, 300-349), .04 (1226-1641, 350-399) | haiku/low | done: fa25c71 (0 gaps, DEV 200-201; 227k), aaee370 (3 gaps, DEV 250-255; BF: bound_ipv4_/v6_ Option<Box>, onCanRead extern C), d1e64ff (DEV 300-304; missing trailing blank `//|` 1225 → COORD at reassembly; 124k), 0822ef8 (DEV 350-357; 162k) | T5d-5..8.md |
 | T5d-9, T5d-10 | parts session.cc.05 (1642-2043, DEV 400-449), .06 (2044-2321, 450-499) | haiku/low | T5d-9 done 2b58247 (DEV 400-408; BF: fields blocklist_url_c_, script_c_ CStrTemp); T5d-10 done 208816b (DEV 450-458; 198k) | |
 | COORD | reassemble src/session.rs (line-check OK, 2 sections 3830 lines; 7960 rs lines; added missing trailing blank `//|` 1225 to part cc.03), parts deleted | — | done 0929819, 0c72801 | |
-| BF5d | build-fix per docs/phase2/w5-build/BF5d-brief.md | sonnet/low | running | BF5d.md |
+| BF5d | build-fix per docs/phase2/w5-build/BF5d-brief.md | sonnet/low | done c8ac8dd: CI PASSED, 571/0/9, pass-compare 394/395 (D-110 miss), MISSING 0, stubs 2 files (rpcimpl, rpc_server), devcheck clean (191k); notes for review 1-6 (c_str getters session.302, CStrTemp refresh, fetch &mut cast, 130 generic SAFETY notes) | BF5d.md |
+| (rs map) | session.rs at c8ac8dd: h 1→10, h 391→914, h 761→2329, h 1203→3119, cc 1→3703, cc 391→4431, cc 784→5151, cc 1226→5952, cc 1642→6755, cc 2044→7498, end 8120 | | | |
+| R5d-1..6 | review rs 1-1400 / 1401-2600 / 2601-3702 + rpc_server stub + BF hunks other files / 3703-5150 / 5151-6754 / 6755-8120 | haiku/low | running | R5d-1..6.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
