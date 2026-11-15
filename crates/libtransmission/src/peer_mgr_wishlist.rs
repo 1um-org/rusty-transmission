@@ -207,7 +207,6 @@ use crate::tr_macros::*;
 // [deviation: peer_mgr_wishlist.101]
 use crate::torrent::*;
 use crate::peer_common::*;
-use std::ptr::{null, null_mut};
 //| #include "libtransmission/peer-mgr-wishlist.h"
 // [no-equivalent: header of this module is in the same file]
 //|
@@ -825,6 +824,7 @@ self.candidates_.sort_unstable_by(|lhs, rhs| lhs.piece.cmp(&rhs.piece));
 let mut prev: Option<usize> = None;
 //|         for (tr_piece_index_t piece = 0U, idx_c = 0U; piece < n_pieces; ++piece)
 //|         {
+// [deviation: peer_mgr_wishlist.110]
 { let mut piece: tr_piece_index_t = 0; let mut idx_c: usize = 0; while piece < n_pieces {
 //|             auto const existing_candidate = idx_c < n_old_c && piece == candidates_[idx_c].piece;
 let existing_candidate = idx_c < n_old_c && piece == self.candidates_[idx_c].piece;
@@ -964,13 +964,11 @@ n_old_c -= 1;
 prev = None;
 //|             }
 //|         }
-// [deviation: peer_mgr_wishlist.103]
 } piece = piece.wrapping_add(1); }
 //|
 //|         std::sort(std::begin(candidates_), std::end(candidates_));
 self.candidates_.sort_unstable_by(|a, b| a.compare(b).cmp(&0));
 //|     }
-// [deviation: peer_mgr_wishlist.100]
 } } }
 //|
 //|     // ---

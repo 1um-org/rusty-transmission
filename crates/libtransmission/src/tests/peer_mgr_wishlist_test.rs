@@ -34,7 +34,7 @@ use crate::shim::gtest::*;
 use crate::observable::*;
 use crate::torrent::*;
 use crate::peer_common::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ptr::{null, null_mut};
 //|
@@ -79,8 +79,8 @@ impl PeerMgrWishlistTest__MockMediator {
             client_has_block_: RefCell::new(BTreeSet::new()),
             client_has_piece_: RefCell::new(BTreeSet::new()),
             client_wants_piece_: RefCell::new(BTreeSet::new()),
-            is_sequential_download_: false,
-            sequential_download_from_piece_: 0,
+            is_sequential_download_: Cell::new(false),
+            sequential_download_from_piece_: Cell::new(0),
             parent_: parent as *mut PeerMgrWishlistTest,
         };
 //|         }
@@ -123,7 +123,7 @@ impl PeerMgrWishlistTest__MockMediator {
 impl PeerMgrWishlistTest__MockMediator {
     pub fn is_sequential_download(&self) -> bool {
 //|             return is_sequential_download_;
-        return self.is_sequential_download_;
+        return self.is_sequential_download_.get();
 //|         }
     }
 }
@@ -133,7 +133,7 @@ impl PeerMgrWishlistTest__MockMediator {
 impl PeerMgrWishlistTest__MockMediator {
     pub fn sequential_download_from_piece(&self) -> tr_piece_index_t {
 //|             return sequential_download_from_piece_;
-        return self.sequential_download_from_piece_;
+        return self.sequential_download_from_piece_.get();
 //|         }
     }
 }
@@ -163,6 +163,7 @@ impl PeerMgrWishlistTest__MockMediator {
 impl PeerMgrWishlistTest__MockMediator {
     pub fn piece_count(&self) -> tr_piece_index_t {
 //|             return std::size(block_span_);
+        // [deviation: peer_mgr_wishlist_test.720]
         return self.block_span_.borrow().len() as tr_piece_index_t;
 //|         }
     }
@@ -188,7 +189,7 @@ impl PeerMgrWishlistTest__MockMediator {
         observer: SimpleObservable__Observer<(*mut tr_torrent, *const tr_file_index_t, tr_file_index_t, bool)>,
     ) -> ObserverTag {
 //|             return parent_.files_wanted_changed_.observe(std::move(observer));
-        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream.
+        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream; it is used only as a place expression to one observable field (no `&mut` to the whole fixture), and only while the Wishlist is being built, when the test holds no live reference into that field (D-075(e)).
         return unsafe { (*self.parent_).files_wanted_changed_.observe(observer) };
 //|         }
     }
@@ -203,7 +204,7 @@ impl PeerMgrWishlistTest__MockMediator {
         observer: SimpleObservable__Observer<(*mut tr_torrent, *const tr_bitfield, *const tr_bitfield)>,
     ) -> ObserverTag {
 //|             return parent_.peer_disconnect_.observe(std::move(observer));
-        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream.
+        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream; it is used only as a place expression to one observable field (no `&mut` to the whole fixture), and only while the Wishlist is being built, when the test holds no live reference into that field (D-075(e)).
         return unsafe { (*self.parent_).peer_disconnect_.observe(observer) };
 //|         }
     }
@@ -215,7 +216,7 @@ impl PeerMgrWishlistTest__MockMediator {
 impl PeerMgrWishlistTest__MockMediator {
     pub fn observe_got_bad_piece(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, tr_piece_index_t)>) -> ObserverTag {
 //|             return parent_.got_bad_piece_.observe(std::move(observer));
-        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream.
+        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream; it is used only as a place expression to one observable field (no `&mut` to the whole fixture), and only while the Wishlist is being built, when the test holds no live reference into that field (D-075(e)).
         return unsafe { (*self.parent_).got_bad_piece_.observe(observer) };
 //|         }
     }
@@ -227,7 +228,7 @@ impl PeerMgrWishlistTest__MockMediator {
 impl PeerMgrWishlistTest__MockMediator {
     pub fn observe_got_bitfield(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *const tr_bitfield)>) -> ObserverTag {
 //|             return parent_.got_bitfield_.observe(std::move(observer));
-        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream.
+        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream; it is used only as a place expression to one observable field (no `&mut` to the whole fixture), and only while the Wishlist is being built, when the test holds no live reference into that field (D-075(e)).
         return unsafe { (*self.parent_).got_bitfield_.observe(observer) };
 //|         }
     }
@@ -239,7 +240,7 @@ impl PeerMgrWishlistTest__MockMediator {
 impl PeerMgrWishlistTest__MockMediator {
     pub fn observe_got_block(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, tr_block_index_t)>) -> ObserverTag {
 //|             return parent_.got_block_.observe(std::move(observer));
-        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream.
+        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream; it is used only as a place expression to one observable field (no `&mut` to the whole fixture), and only while the Wishlist is being built, when the test holds no live reference into that field (D-075(e)).
         return unsafe { (*self.parent_).got_block_.observe(observer) };
 //|         }
     }
@@ -251,7 +252,7 @@ impl PeerMgrWishlistTest__MockMediator {
 impl PeerMgrWishlistTest__MockMediator {
     pub fn observe_got_choke(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *const tr_bitfield)>) -> ObserverTag {
 //|             return parent_.got_choke_.observe(std::move(observer));
-        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream.
+        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream; it is used only as a place expression to one observable field (no `&mut` to the whole fixture), and only while the Wishlist is being built, when the test holds no live reference into that field (D-075(e)).
         return unsafe { (*self.parent_).got_choke_.observe(observer) };
 //|         }
     }
@@ -263,7 +264,7 @@ impl PeerMgrWishlistTest__MockMediator {
 impl PeerMgrWishlistTest__MockMediator {
     pub fn observe_got_have(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, tr_piece_index_t)>) -> ObserverTag {
 //|             return parent_.got_have_.observe(std::move(observer));
-        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream.
+        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream; it is used only as a place expression to one observable field (no `&mut` to the whole fixture), and only while the Wishlist is being built, when the test holds no live reference into that field (D-075(e)).
         return unsafe { (*self.parent_).got_have_.observe(observer) };
 //|         }
     }
@@ -275,7 +276,7 @@ impl PeerMgrWishlistTest__MockMediator {
 impl PeerMgrWishlistTest__MockMediator {
     pub fn observe_got_have_all(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent,)>) -> ObserverTag {
 //|             return parent_.got_have_all_.observe(std::move(observer));
-        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream.
+        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream; it is used only as a place expression to one observable field (no `&mut` to the whole fixture), and only while the Wishlist is being built, when the test holds no live reference into that field (D-075(e)).
         return unsafe { (*self.parent_).got_have_all_.observe(observer) };
 //|         }
     }
@@ -287,7 +288,7 @@ impl PeerMgrWishlistTest__MockMediator {
 impl PeerMgrWishlistTest__MockMediator {
     pub fn observe_got_reject(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *mut tr_peer, tr_block_index_t)>) -> ObserverTag {
 //|             return parent_.got_reject_.observe(std::move(observer));
-        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream.
+        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream; it is used only as a place expression to one observable field (no `&mut` to the whole fixture), and only while the Wishlist is being built, when the test holds no live reference into that field (D-075(e)).
         return unsafe { (*self.parent_).got_reject_.observe(observer) };
 //|         }
     }
@@ -299,7 +300,7 @@ impl PeerMgrWishlistTest__MockMediator {
 impl PeerMgrWishlistTest__MockMediator {
     pub fn observe_piece_completed(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, tr_piece_index_t)>) -> ObserverTag {
 //|             return parent_.piece_completed_.observe(std::move(observer));
-        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream.
+        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream; it is used only as a place expression to one observable field (no `&mut` to the whole fixture), and only while the Wishlist is being built, when the test holds no live reference into that field (D-075(e)).
         return unsafe { (*self.parent_).piece_completed_.observe(observer) };
 //|         }
     }
@@ -315,7 +316,7 @@ impl PeerMgrWishlistTest__MockMediator {
         observer: SimpleObservable__Observer<(*mut tr_torrent, *const tr_file_index_t, tr_file_index_t, tr_priority_t)>,
     ) -> ObserverTag {
 //|             return parent_.priority_changed_.observe(std::move(observer));
-        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream.
+        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream; it is used only as a place expression to one observable field (no `&mut` to the whole fixture), and only while the Wishlist is being built, when the test holds no live reference into that field (D-075(e)).
         return unsafe { (*self.parent_).priority_changed_.observe(observer) };
 //|         }
     }
@@ -327,7 +328,7 @@ impl PeerMgrWishlistTest__MockMediator {
 impl PeerMgrWishlistTest__MockMediator {
     pub fn observe_sent_cancel(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *mut tr_peer, tr_block_index_t)>) -> ObserverTag {
 //|             return parent_.sent_cancel_.observe(std::move(observer));
-        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream.
+        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream; it is used only as a place expression to one observable field (no `&mut` to the whole fixture), and only while the Wishlist is being built, when the test holds no live reference into that field (D-075(e)).
         return unsafe { (*self.parent_).sent_cancel_.observe(observer) };
 //|         }
     }
@@ -339,7 +340,7 @@ impl PeerMgrWishlistTest__MockMediator {
 impl PeerMgrWishlistTest__MockMediator {
     pub fn observe_sent_request(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *mut tr_peer, tr_block_span_t)>) -> ObserverTag {
 //|             return parent_.sent_request_.observe(std::move(observer));
-        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream.
+        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream; it is used only as a place expression to one observable field (no `&mut` to the whole fixture), and only while the Wishlist is being built, when the test holds no live reference into that field (D-075(e)).
         return unsafe { (*self.parent_).sent_request_.observe(observer) };
 //|         }
     }
@@ -351,7 +352,7 @@ impl PeerMgrWishlistTest__MockMediator {
 impl PeerMgrWishlistTest__MockMediator {
     pub fn observe_sequential_download_changed(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, bool)>) -> ObserverTag {
 //|             return parent_.sequential_download_changed_.observe(std::move(observer));
-        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream.
+        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream; it is used only as a place expression to one observable field (no `&mut` to the whole fixture), and only while the Wishlist is being built, when the test holds no live reference into that field (D-075(e)).
         return unsafe { (*self.parent_).sequential_download_changed_.observe(observer) };
 //|         }
     }
@@ -366,7 +367,7 @@ impl PeerMgrWishlistTest__MockMediator {
         observer: SimpleObservable__Observer<(*mut tr_torrent, tr_piece_index_t)>,
     ) -> ObserverTag {
 //|             return parent_.sequential_download_from_piece_changed_.observe(std::move(observer));
-        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream.
+        // SAFETY: parent_ is the fixture that owns this mediator and outlives it, as upstream; it is used only as a place expression to one observable field (no `&mut` to the whole fixture), and only while the Wishlist is being built, when the test holds no live reference into that field (D-075(e)).
         return unsafe { (*self.parent_).sequential_download_from_piece_changed_.observe(observer) };
 //|         }
     }
@@ -383,8 +384,8 @@ pub(crate) struct PeerMgrWishlistTest__MockMediator {
     pub client_has_block_: RefCell<BTreeSet<tr_block_index_t>>,
     pub client_has_piece_: RefCell<BTreeSet<tr_piece_index_t>>,
     pub client_wants_piece_: RefCell<BTreeSet<tr_piece_index_t>>,
-    pub is_sequential_download_: bool,
-    pub sequential_download_from_piece_: tr_piece_index_t,
+    pub is_sequential_download_: Cell<bool>,
+    pub sequential_download_from_piece_: Cell<tr_piece_index_t>,
     pub parent_: *mut PeerMgrWishlistTest,
 }
 impl Wishlist__Mediator for PeerMgrWishlistTest__MockMediator {
@@ -508,6 +509,7 @@ impl Wishlist__Mediator for PeerMgrWishlistTest__MockMediator {
 //|     static auto constexpr PeerHasAllPieces = [](tr_piece_index_t)
 //|     {
 impl PeerMgrWishlistTest {
+    // [deviation: peer_mgr_wishlist_test.703]
     pub(crate) fn PeerHasAllPieces(_: tr_piece_index_t) -> bool {
 //|         return true;
         return true;
@@ -680,6 +682,7 @@ TEST_F!(PeerMgrWishlistTest, onlyRequestBlocksThePeerHas, |this| {
 //|     // request blocks other than these
 //|     static auto constexpr IsPieceOne = [](tr_piece_index_t p)
 //|     {
+    // [deviation: peer_mgr_wishlist_test.704]
     fn IsPieceOne(p: tr_piece_index_t) -> bool {
 //|         return p == 1U;
         return p == 1;
@@ -745,7 +748,12 @@ TEST_F!(PeerMgrWishlistTest, doesNotRequestSameBlockTwice, |this| {
 //|
 //|     // allow the wishlist to build its cache
 //|     auto wishlist = Wishlist{ mediator };
-    let mut wishlist = Wishlist::new(&mut mediator);
+    // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+    let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+    // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+    let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+    // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+    let med = unsafe { &*mediator_ptr };
 //|
 //|     // but we've already requested blocks [0..10) from this peer,
 //|     // so we don't want to send repeated requests
@@ -813,7 +821,7 @@ TEST_F!(PeerMgrWishlistTest, sequentialDownload, |this| {
 //|
 //|         // we enabled sequential download
 //|         mediator.is_sequential_download_ = true;
-        mediator.is_sequential_download_ = true;
+        mediator.is_sequential_download_.set(true);
 //|
 //|         return Wishlist{ mediator }.next(n_wanted, PeerHasAllPieces);
         return Wishlist::new(&mut mediator).next(n_wanted, &mut PeerMgrWishlistTest::PeerHasAllPieces);
@@ -931,9 +939,9 @@ TEST_F!(PeerMgrWishlistTest, sequentialDownloadFromPiece, |this| {
 //|
 //|         // we enabled sequential download, from piece 2
 //|         mediator.is_sequential_download_ = true;
-        mediator.is_sequential_download_ = true;
+        mediator.is_sequential_download_.set(true);
 //|         mediator.sequential_download_from_piece_ = 2;
-        mediator.sequential_download_from_piece_ = 2;
+        mediator.sequential_download_from_piece_.set(2);
 //|
 //|         return Wishlist{ mediator }.next(n_wanted, PeerHasAllPieces);
         return Wishlist::new(&mut mediator).next(n_wanted, &mut PeerMgrWishlistTest::PeerHasAllPieces);
@@ -1028,6 +1036,7 @@ TEST_F!(PeerMgrWishlistTest, doesNotRequestTooManyBlocks, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|         n_got += end - begin;
+            // [deviation: peer_mgr_wishlist_test.700]
             n_got = n_got.wrapping_add(end.wrapping_sub(begin) as usize);
 //|     }
         }
@@ -1042,6 +1051,7 @@ TEST_F!(PeerMgrWishlistTest, doesNotRequestTooManyBlocks, |this| {
 TEST_F!(PeerMgrWishlistTest, prefersHighPriorityPieces, |this| {
 //|     auto const get_spans = [this](size_t n_wanted)
 //|     {
+    // [deviation: peer_mgr_wishlist_test.200]
     let mut get_spans = |n_wanted: usize| {
 //|         auto mediator = MockMediator{ *this };
         let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
@@ -1101,6 +1111,7 @@ TEST_F!(PeerMgrWishlistTest, prefersHighPriorityPieces, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -1124,6 +1135,7 @@ TEST_F!(PeerMgrWishlistTest, prefersHighPriorityPieces, |this| {
 TEST_F!(PeerMgrWishlistTest, prefersNearlyCompletePieces, |this| {
 //|     auto const get_spans = [this](size_t n_wanted)
 //|     {
+    // [deviation: peer_mgr_wishlist_test.201]
     let mut get_spans = |n_wanted: usize| {
 //|         auto mediator = MockMediator{ *this };
         let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
@@ -1166,6 +1178,7 @@ TEST_F!(PeerMgrWishlistTest, prefersNearlyCompletePieces, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
                 let tr_block_span_t { begin, end } = mediator.block_span_.borrow()[&piece];
 //|             auto const have_end = end - MissingBlockCount[piece];
+                // [deviation: peer_mgr_wishlist_test.700]
                 let have_end = end.wrapping_sub(MissingBlockCount[piece as usize]);
 //|
 //|             for (tr_piece_index_t i = begin; i < have_end; ++i)
@@ -1205,6 +1218,7 @@ TEST_F!(PeerMgrWishlistTest, prefersNearlyCompletePieces, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -1234,6 +1248,7 @@ TEST_F!(PeerMgrWishlistTest, prefersNearlyCompletePieces, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -1257,6 +1272,7 @@ TEST_F!(PeerMgrWishlistTest, prefersNearlyCompletePieces, |this| {
 TEST_F!(PeerMgrWishlistTest, prefersRarerPieces, |this| {
 //|     auto const get_spans = [this](size_t n_wanted)
 //|     {
+    // [deviation: peer_mgr_wishlist_test.202]
     let mut get_spans = |n_wanted: usize| {
 //|         auto mediator = MockMediator{ *this };
         let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
@@ -1312,6 +1328,7 @@ TEST_F!(PeerMgrWishlistTest, prefersRarerPieces, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -1341,6 +1358,7 @@ TEST_F!(PeerMgrWishlistTest, prefersRarerPieces, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -1364,6 +1382,7 @@ TEST_F!(PeerMgrWishlistTest, prefersRarerPieces, |this| {
 TEST_F!(PeerMgrWishlistTest, peerDisconnectDecrementsReplication, |this| {
 //|     auto const get_spans = [this](size_t n_wanted)
 //|     {
+    // [deviation: peer_mgr_wishlist_test.203]
     let mut get_spans = |n_wanted: usize| {
 //|         auto mediator = MockMediator{ *this };
         let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
@@ -1396,7 +1415,12 @@ TEST_F!(PeerMgrWishlistTest, peerDisconnectDecrementsReplication, |this| {
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         // a peer that has only the first piece disconnected, now the
 //|         // first piece should be the rarest piece according to the cache
@@ -1435,6 +1459,7 @@ TEST_F!(PeerMgrWishlistTest, peerDisconnectDecrementsReplication, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -1464,6 +1489,7 @@ TEST_F!(PeerMgrWishlistTest, peerDisconnectDecrementsReplication, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -1485,6 +1511,7 @@ TEST_F!(PeerMgrWishlistTest, peerDisconnectDecrementsReplication, |this| {
 TEST_F!(PeerMgrWishlistTest, gotBadPieceResetsPiece, |this| {
 //|     auto const get_spans = [this](size_t n_wanted)
 //|     {
+    // [deviation: peer_mgr_wishlist_test.204]
     let mut get_spans = |n_wanted: usize| {
 //|         auto mediator = MockMediator{ *this };
         let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
@@ -1517,7 +1544,12 @@ TEST_F!(PeerMgrWishlistTest, gotBadPieceResetsPiece, |this| {
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         // we already requested 50 blocks each from every piece
 //|         sent_request_.emit(nullptr, nullptr, { 0, 50 });
@@ -1562,12 +1594,14 @@ TEST_F!(PeerMgrWishlistTest, gotBadPieceResetsPiece, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
 //|         EXPECT_EQ(101U, requested.count());
         EXPECT_EQ!(101, requested.count());
 //|         EXPECT_EQ(1U, requested.count(bad_piece * size_t{ 100U }, (bad_piece + 1U) * size_t{ 100U }));
+        // [deviation: peer_mgr_wishlist_test.700]
         EXPECT_EQ!(1, requested.count__2((bad_piece as usize).wrapping_mul(100), (bad_piece.wrapping_add(1) as usize).wrapping_mul(100)));
 //|     }
         run += 1;
@@ -1581,6 +1615,7 @@ TEST_F!(PeerMgrWishlistTest, gotBadPieceResetsPiece, |this| {
 TEST_F!(PeerMgrWishlistTest, gotBitfieldIncrementsReplication, |this| {
 //|     auto const get_spans = [this](size_t n_wanted)
 //|     {
+    // [deviation: peer_mgr_wishlist_test.205]
     let mut get_spans = |n_wanted: usize| {
 //|         auto mediator = MockMediator{ *this };
         let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
@@ -1613,7 +1648,12 @@ TEST_F!(PeerMgrWishlistTest, gotBitfieldIncrementsReplication, |this| {
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         // a peer with first 2 pieces connected and sent a bitfield, now the
 //|         // third piece should be the rarest piece according to the cache
@@ -1651,6 +1691,7 @@ TEST_F!(PeerMgrWishlistTest, gotBitfieldIncrementsReplication, |this| {
 //|         {
         for span in spans.iter() {
 //|             requested.set_span(span.begin, span.end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(span.begin as usize, span.end as usize, true);
 //|         }
         }
@@ -1678,6 +1719,7 @@ TEST_F!(PeerMgrWishlistTest, gotBitfieldIncrementsReplication, |this| {
 //|         {
         for span in spans.iter() {
 //|             requested.set_span(span.begin, span.end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(span.begin as usize, span.end as usize, true);
 //|         }
         }
@@ -1698,6 +1740,7 @@ TEST_F!(PeerMgrWishlistTest, gotBitfieldIncrementsReplication, |this| {
 TEST_F!(PeerMgrWishlistTest, sentRequestsResortsPiece, |this| {
 //|     auto const get_spans = [this](size_t n_wanted)
 //|     {
+    // [deviation: peer_mgr_wishlist_test.710]
     let mut get_spans = |n_wanted: usize| {
 //|         auto mediator = MockMediator{ *this };
         let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
@@ -1730,7 +1773,12 @@ TEST_F!(PeerMgrWishlistTest, sentRequestsResortsPiece, |this| {
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         // we requested block 0 from someone, the wishlist should resort the
 //|         // candidate list cache
@@ -1762,6 +1810,7 @@ TEST_F!(PeerMgrWishlistTest, sentRequestsResortsPiece, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -1791,6 +1840,7 @@ TEST_F!(PeerMgrWishlistTest, sentRequestsResortsPiece, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -1812,6 +1862,7 @@ TEST_F!(PeerMgrWishlistTest, sentRequestsResortsPiece, |this| {
 TEST_F!(PeerMgrWishlistTest, gotBlockResortsPiece, |this| {
 //|     auto const get_spans = [this](size_t n_wanted)
 //|     {
+    // [deviation: peer_mgr_wishlist_test.711]
     let mut get_spans = |n_wanted: usize| {
 //|         auto mediator = MockMediator{ *this };
         let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
@@ -1844,7 +1895,12 @@ TEST_F!(PeerMgrWishlistTest, gotBlockResortsPiece, |this| {
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         // we received block 0 from someone, the wishlist should resort the
 //|         // candidate list cache
@@ -1876,6 +1932,7 @@ TEST_F!(PeerMgrWishlistTest, gotBlockResortsPiece, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -1905,6 +1962,7 @@ TEST_F!(PeerMgrWishlistTest, gotBlockResortsPiece, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -1926,6 +1984,7 @@ TEST_F!(PeerMgrWishlistTest, gotBlockResortsPiece, |this| {
 TEST_F!(PeerMgrWishlistTest, gotHaveIncrementsReplication, |this| {
 //|     auto const get_spans = [this](size_t n_wanted)
 //|     {
+    // [deviation: peer_mgr_wishlist_test.712]
     let mut get_spans = |n_wanted: usize| {
 //|         auto mediator = MockMediator{ *this };
         let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
@@ -1958,7 +2017,12 @@ TEST_F!(PeerMgrWishlistTest, gotHaveIncrementsReplication, |this| {
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         // a peer sent a "Have" message for the first piece, now the
 //|         // first piece should be the least rare piece according to the cache
@@ -1993,6 +2057,7 @@ TEST_F!(PeerMgrWishlistTest, gotHaveIncrementsReplication, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -2022,6 +2087,7 @@ TEST_F!(PeerMgrWishlistTest, gotHaveIncrementsReplication, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -2043,6 +2109,7 @@ TEST_F!(PeerMgrWishlistTest, gotHaveIncrementsReplication, |this| {
 TEST_F!(PeerMgrWishlistTest, gotChokeResetsRequestedBlocks, |this| {
 //|     auto const get_spans = [this](size_t n_wanted)
 //|     {
+    // [deviation: peer_mgr_wishlist_test.713]
     let mut get_spans = |n_wanted: usize| {
 //|         auto mediator = MockMediator{ *this };
         let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
@@ -2075,7 +2142,12 @@ TEST_F!(PeerMgrWishlistTest, gotChokeResetsRequestedBlocks, |this| {
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         // we have active requests to the first 250 blocks
 //|         sent_request_.emit(nullptr, nullptr, { 0, 250 });
@@ -2114,6 +2186,7 @@ TEST_F!(PeerMgrWishlistTest, gotChokeResetsRequestedBlocks, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -2137,6 +2210,7 @@ TEST_F!(PeerMgrWishlistTest, gotChokeResetsRequestedBlocks, |this| {
 TEST_F!(PeerMgrWishlistTest, gotHaveAllDoesNotAffectOrder, |this| {
 //|     auto const get_spans = [this](size_t n_wanted)
 //|     {
+    // [deviation: peer_mgr_wishlist_test.714]
     let mut get_spans = |n_wanted: usize| {
 //|         auto mediator = MockMediator{ *this };
         let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
@@ -2169,7 +2243,12 @@ TEST_F!(PeerMgrWishlistTest, gotHaveAllDoesNotAffectOrder, |this| {
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         // a peer sent a "Have All" message, this should not affect the piece order
 //|         got_have_all_.emit(nullptr);
@@ -2205,6 +2284,7 @@ TEST_F!(PeerMgrWishlistTest, gotHaveAllDoesNotAffectOrder, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -2234,6 +2314,7 @@ TEST_F!(PeerMgrWishlistTest, gotHaveAllDoesNotAffectOrder, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -2255,6 +2336,7 @@ TEST_F!(PeerMgrWishlistTest, gotHaveAllDoesNotAffectOrder, |this| {
 TEST_F!(PeerMgrWishlistTest, gotRejectResetsBlock, |this| {
 //|     auto const get_spans = [this](size_t n_wanted)
 //|     {
+    // [deviation: peer_mgr_wishlist_test.715]
     let mut get_spans = |n_wanted: usize| {
 //|         auto mediator = MockMediator{ *this };
         let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
@@ -2287,7 +2369,12 @@ TEST_F!(PeerMgrWishlistTest, gotRejectResetsBlock, |this| {
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         // we have active requests to the first 250 blocks
 //|         sent_request_.emit(nullptr, nullptr, { 0, 250 });
@@ -2302,6 +2389,7 @@ TEST_F!(PeerMgrWishlistTest, gotRejectResetsBlock, |this| {
 //|             auto const block = tr_rand_int(250U);
             let block: tr_block_index_t = tr_rand_int(250);
 //|             rejected_bitfield.set(block);
+            // [deviation: peer_mgr_wishlist_test.700]
             rejected_bitfield.set(block as usize, true);
 //|             got_reject_.emit(nullptr, nullptr, block);
             this.got_reject_.emit((null_mut(), null_mut(), block));
@@ -2334,6 +2422,7 @@ TEST_F!(PeerMgrWishlistTest, gotRejectResetsBlock, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -2345,6 +2434,7 @@ TEST_F!(PeerMgrWishlistTest, gotRejectResetsBlock, |this| {
 //|         {
         { let mut i: tr_block_index_t = 0; while i < 250 {
 //|             EXPECT_EQ(expected.test(i), requested.test(i));
+            // [deviation: peer_mgr_wishlist_test.700]
             EXPECT_EQ!(expected.test(i as usize), requested.test(i as usize));
 //|         }
             i = i.wrapping_add(1);
@@ -2361,6 +2451,7 @@ TEST_F!(PeerMgrWishlistTest, gotRejectResetsBlock, |this| {
 TEST_F!(PeerMgrWishlistTest, gotRejectResortsPiece, |this| {
 //|     auto const get_spans = [this](size_t n_wanted)
 //|     {
+    // [deviation: peer_mgr_wishlist_test.716]
     let mut get_spans = |n_wanted: usize| {
 //|         auto mediator = MockMediator{ *this };
         let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
@@ -2389,7 +2480,12 @@ TEST_F!(PeerMgrWishlistTest, gotRejectResortsPiece, |this| {
 // [deviation: peer_mgr_wishlist_test.300]
         let reject_block: tr_block_index_t = mediator.block_span_.borrow()[&random_piece].begin;
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         // we have active requests to the first 50 blocks of each piece
 //|         sent_request_.emit(nullptr, nullptr, { 0, 50 });
@@ -2426,12 +2522,14 @@ TEST_F!(PeerMgrWishlistTest, gotRejectResortsPiece, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
 //|         EXPECT_EQ(1U, requested.count());
         EXPECT_EQ!(1, requested.count());
 //|         EXPECT_TRUE(requested.test((expected_piece * 100U) + 50U));
+        // [deviation: peer_mgr_wishlist_test.700]
         EXPECT_TRUE!(requested.test(((expected_piece as usize) * 100) + 50));
 //|     }
         run += 1;
@@ -2477,7 +2575,12 @@ TEST_F!(PeerMgrWishlistTest, sentCancelResetsBlocks, |this| {
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         // we have active requests to the first 250 blocks
 //|         sent_request_.emit(nullptr, nullptr, { 0, 250 });
@@ -2537,6 +2640,7 @@ TEST_F!(PeerMgrWishlistTest, sentCancelResetsBlocks, |this| {
 //|         {
         { let mut i: tr_block_index_t = 0; while i < 250 {
 //|             EXPECT_EQ(expected.test(i), requested.test(i));
+            // [deviation: peer_mgr_wishlist_test.700]
             EXPECT_EQ!(expected.test(i as usize), requested.test(i as usize));
 //|         }
             i = i.wrapping_add(1);
@@ -2585,7 +2689,12 @@ TEST_F!(PeerMgrWishlistTest, doesNotRequestBlockAfterBlockCompleted, |this| {
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         // we sent "Request" messages
 //|         sent_request_.emit(nullptr, nullptr, { 0, 120 });
@@ -2667,24 +2776,29 @@ TEST_F!(PeerMgrWishlistTest, doesNotRequestPieceAfterPieceCompleted, |this| {
 //|     // allow the wishlist to build its cache, it should have all 3 pieces
 //|     // at this point
 //|     auto wishlist = Wishlist{ mediator };
-    let mut wishlist = Wishlist::new(&mut mediator);
+    // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+    let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+    // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+    let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+    // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+    let med = unsafe { &*mediator_ptr };
 //|
 //|     // we just completed piece 0
 //|     sent_request_.emit(nullptr, nullptr, mediator.block_span_[0]);
-    this.sent_request_.emit((null_mut(), null_mut(), mediator.block_span_.borrow()[&0]));
+    this.sent_request_.emit((null_mut(), null_mut(), med.block_span_.borrow()[&0]));
 //|     for (auto [block, end] = mediator.block_span_[0]; block < end; ++block)
 //|     {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
-    { let tr_block_span_t { begin: mut block, end } = mediator.block_span_.borrow()[&0]; while block < end {
+    { let tr_block_span_t { begin: mut block, end } = med.block_span_.borrow()[&0]; while block < end {
 //|         mediator.client_has_block_.insert(block);
-        mediator.client_has_block_.borrow_mut().insert(block);
+        med.client_has_block_.borrow_mut().insert(block);
 //|         got_block_.emit(nullptr, block);
         this.got_block_.emit((null_mut(), block));
 //|     }
         block = block.wrapping_add(1);
     } }
 //|     mediator.client_has_piece_.insert(0);
-    mediator.client_has_piece_.borrow_mut().insert(0);
+    med.client_has_piece_.borrow_mut().insert(0);
 //|     piece_completed_.emit(nullptr, 0);
     this.piece_completed_.emit((null_mut(), 0));
 //|
@@ -2751,12 +2865,17 @@ TEST_F!(PeerMgrWishlistTest, settingPriorityResortsCandidates, |this| {
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         // a file priority changed, the cache should be rebuilt.
 //|         // let's say the file was in piece 1
 //|         mediator.piece_priority_[1] = TR_PRI_HIGH;
-        mediator.piece_priority_.borrow_mut().insert(1, TR_PRI_HIGH);
+        med.piece_priority_.borrow_mut().insert(1, TR_PRI_HIGH);
 //|         priority_changed_.emit(nullptr, nullptr, 0U, TR_PRI_HIGH);
         this.priority_changed_.emit((null_mut(), null(), 0, TR_PRI_HIGH));
 //|
@@ -2841,12 +2960,17 @@ TEST_F!(PeerMgrWishlistTest, settingSequentialDownloadResortsCandidates, |this| 
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         // the sequential download setting was changed,
 //|         // the cache should be rebuilt
 //|         mediator.is_sequential_download_ = true;
-        mediator.is_sequential_download_ = true;
+        med.is_sequential_download_.set(true);
 //|         sequential_download_changed_.emit(nullptr, true);
         this.sequential_download_changed_.emit((null_mut(), true));
 //|
@@ -2963,15 +3087,20 @@ TEST_F!(PeerMgrWishlistTest, sequentialDownloadFromPieceResortsCandidates, |this
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         // we enabled sequential download, from piece 2
 //|         mediator.is_sequential_download_ = true;
-        mediator.is_sequential_download_ = true;
+        med.is_sequential_download_.set(true);
 //|         sequential_download_changed_.emit(nullptr, true);
         this.sequential_download_changed_.emit((null_mut(), true));
 //|         mediator.sequential_download_from_piece_ = 2;
-        mediator.sequential_download_from_piece_ = 2;
+        med.sequential_download_from_piece_.set(2);
 //|         sequential_download_from_piece_changed_.emit(nullptr, 2);
         this.sequential_download_from_piece_changed_.emit((null_mut(), 2));
 //|
@@ -3062,13 +3191,18 @@ TEST_F!(PeerMgrWishlistTest, setFileWantedUpdatesCandidateListAdd, |this| {
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         // now we want the file that consists of piece 2 and piece 3 also
 //|         mediator.client_wants_piece_.insert(2);
-        mediator.client_wants_piece_.borrow_mut().insert(2);
+        med.client_wants_piece_.borrow_mut().insert(2);
 //|         mediator.client_wants_piece_.insert(3);
-        mediator.client_wants_piece_.borrow_mut().insert(3);
+        med.client_wants_piece_.borrow_mut().insert(3);
 //|         files_wanted_changed_.emit(nullptr, nullptr, 0, true);
         this.files_wanted_changed_.emit((null_mut(), null(), 0, true));
 //|
@@ -3162,13 +3296,18 @@ TEST_F!(PeerMgrWishlistTest, setFileWantedUpdatesCandidateListAddHad, |this| {
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         // now we want piece 2 and piece 3
 //|         mediator.client_wants_piece_.insert(2);
-        mediator.client_wants_piece_.borrow_mut().insert(2);
+        med.client_wants_piece_.borrow_mut().insert(2);
 //|         mediator.client_wants_piece_.insert(3);
-        mediator.client_wants_piece_.borrow_mut().insert(3);
+        med.client_wants_piece_.borrow_mut().insert(3);
 //|         files_wanted_changed_.emit(nullptr, nullptr, 0, true);
         this.files_wanted_changed_.emit((null_mut(), null(), 0, true));
 //|
@@ -3222,6 +3361,7 @@ TEST_F!(PeerMgrWishlistTest, setFileWantedUpdatesCandidateListAddHad, |this| {
 TEST_F!(PeerMgrWishlistTest, setFileWantedUpdatesCandidateListRemove, |this| {
 //|     auto const get_spans = [this](size_t n_wanted)
 //|     {
+    // [deviation: peer_mgr_wishlist_test.500]
     let mut get_spans = |n_wanted: usize| {
 //|         auto mediator = MockMediator{ *this };
         let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
@@ -3258,13 +3398,18 @@ TEST_F!(PeerMgrWishlistTest, setFileWantedUpdatesCandidateListRemove, |this| {
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         // we no longer want the file that consists of piece 2 and piece 3
 //|         mediator.client_wants_piece_.erase(2);
-        mediator.client_wants_piece_.borrow_mut().remove(&2);
+        med.client_wants_piece_.borrow_mut().remove(&2);
 //|         mediator.client_wants_piece_.erase(3);
-        mediator.client_wants_piece_.borrow_mut().remove(&3);
+        med.client_wants_piece_.borrow_mut().remove(&3);
 //|         files_wanted_changed_.emit(nullptr, nullptr, 0, true);
         this.files_wanted_changed_.emit((null_mut(), null_mut(), 0, true));
 //|
@@ -3293,6 +3438,7 @@ TEST_F!(PeerMgrWishlistTest, setFileWantedUpdatesCandidateListRemove, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -3318,6 +3464,7 @@ TEST_F!(PeerMgrWishlistTest, setFileWantedUpdatesCandidateListRemove, |this| {
 TEST_F!(PeerMgrWishlistTest, unalignedTorrent, |this| {
 //|     auto const get_spans = [this](size_t n_wanted)
 //|     {
+    // [deviation: peer_mgr_wishlist_test.501]
     let mut get_spans = |n_wanted: usize| {
 //|         auto mediator = MockMediator{ *this };
         let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
@@ -3355,7 +3502,12 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrent, |this| {
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         return wishlist.next(n_wanted, PeerHasAllPieces);
         return wishlist.next(n_wanted, &mut PeerMgrWishlistTest::PeerHasAllPieces);
@@ -3389,6 +3541,7 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrent, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -3406,6 +3559,7 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrent, |this| {
 TEST_F!(PeerMgrWishlistTest, unalignedTorrentPartiallyCompletedPiece, |this| {
 //|     auto const get_spans = [this](size_t n_wanted)
 //|     {
+    // [deviation: peer_mgr_wishlist_test.502]
     let mut get_spans = |n_wanted: usize| {
 //|         auto mediator = MockMediator{ *this };
         let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
@@ -3461,7 +3615,12 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentPartiallyCompletedPiece, |this| {
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         return wishlist.next(n_wanted, PeerHasAllPieces);
         return wishlist.next(n_wanted, &mut PeerMgrWishlistTest::PeerHasAllPieces);
@@ -3494,6 +3653,7 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentPartiallyCompletedPiece, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -3525,6 +3685,7 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentPartiallyCompletedPiece, |this| {
 TEST_F!(PeerMgrWishlistTest, unalignedTorrentPartiallyCompleted, |this| {
 //|     auto const get_spans = [this](size_t n_wanted)
 //|     {
+    // [deviation: peer_mgr_wishlist_test.503]
     let mut get_spans = |n_wanted: usize| {
 //|         auto mediator = MockMediator{ *this };
         let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
@@ -3570,7 +3731,12 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentPartiallyCompleted, |this| {
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         return wishlist.next(n_wanted, PeerHasAllPieces);
         return wishlist.next(n_wanted, &mut PeerMgrWishlistTest::PeerHasAllPieces);
@@ -3599,6 +3765,7 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentPartiallyCompleted, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -3618,6 +3785,7 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentPartiallyCompleted, |this| {
 TEST_F!(PeerMgrWishlistTest, unalignedTorrentGotBadPiece, |this| {
 //|     auto const get_spans = [this](size_t n_wanted)
 //|     {
+    // [deviation: peer_mgr_wishlist_test.504]
     let mut get_spans = |n_wanted: usize| {
 //|         auto mediator = MockMediator{ *this };
         let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
@@ -3655,7 +3823,12 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentGotBadPiece, |this| {
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         // requested all blocks and "download" piece 1,
 //|         // as well as parts of piece 0 and piece 2 that
@@ -3664,9 +3837,9 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentGotBadPiece, |this| {
         this.sent_request_.emit((null_mut(), null_mut(), tr_block_span_t { begin: 0, end: 134 }));
 //|         for (auto block = mediator.block_span_[0].end - 10; block < mediator.block_span_[1].end + 10; ++block)
 //|         {
-        { let mut block: tr_block_index_t = mediator.block_span_.borrow()[&0].end.wrapping_sub(10); while block < mediator.block_span_.borrow()[&1].end.wrapping_add(10) {
+        { let mut block: tr_block_index_t = med.block_span_.borrow()[&0].end.wrapping_sub(10); while block < med.block_span_.borrow()[&1].end.wrapping_add(10) {
 //|             mediator.client_has_block_.insert(block);
-            mediator.client_has_block_.borrow_mut().insert(block);
+            med.client_has_block_.borrow_mut().insert(block);
 //|             got_block_.emit(nullptr, block);
             this.got_block_.emit((null_mut(), block));
 //|         }
@@ -3677,9 +3850,9 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentGotBadPiece, |this| {
 //|         for (auto [block, end] = mediator.block_span_[1]; block < end; ++block)
 //|         {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
-        { let tr_block_span_t { begin: mut block, end } = mediator.block_span_.borrow()[&1]; while block < end {
+        { let tr_block_span_t { begin: mut block, end } = med.block_span_.borrow()[&1]; while block < end {
 //|             mediator.client_has_block_.erase(block);
-            mediator.client_has_block_.borrow_mut().remove(&block);
+            med.client_has_block_.borrow_mut().remove(&block);
 //|         }
             block = block.wrapping_add(1);
         } }
@@ -3713,6 +3886,7 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentGotBadPiece, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -3732,6 +3906,7 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentGotBadPiece, |this| {
 TEST_F!(PeerMgrWishlistTest, unalignedTorrentGotBadPieceSurroundingCompleted, |this| {
 //|     auto const get_spans = [this](size_t n_wanted)
 //|     {
+    // [deviation: peer_mgr_wishlist_test.505]
     let mut get_spans = |n_wanted: usize| {
 //|         auto mediator = MockMediator{ *this };
         let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
@@ -3769,7 +3944,12 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentGotBadPieceSurroundingCompleted, |t
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         // pieces 0, 2 completed normally, piece 3 has pending requests
 //|         sent_request_.emit(nullptr, nullptr, { 0, 134 });
@@ -3778,18 +3958,18 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentGotBadPieceSurroundingCompleted, |t
 //|         {
         { let mut block: tr_block_index_t = 0; while block < 120 {
 //|             mediator.client_has_block_.insert(block);
-            mediator.client_has_block_.borrow_mut().insert(block);
+            med.client_has_block_.borrow_mut().insert(block);
 //|             got_block_.emit(nullptr, block);
             this.got_block_.emit((null_mut(), block));
 //|         }
             block = block.wrapping_add(1);
         } }
 //|         mediator.client_has_piece_.insert(0);
-        mediator.client_has_piece_.borrow_mut().insert(0);
+        med.client_has_piece_.borrow_mut().insert(0);
 //|         piece_completed_.emit(nullptr, 0);
         this.piece_completed_.emit((null_mut(), 0));
 //|         mediator.client_has_piece_.insert(2);
-        mediator.client_has_piece_.borrow_mut().insert(2);
+        med.client_has_piece_.borrow_mut().insert(2);
 //|         piece_completed_.emit(nullptr, 2);
         this.piece_completed_.emit((null_mut(), 2));
 //|
@@ -3797,9 +3977,9 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentGotBadPieceSurroundingCompleted, |t
 //|         for (auto [block, end] = mediator.block_span_[1]; block < end; ++block)
 //|         {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
-        { let tr_block_span_t { begin: mut block, end } = mediator.block_span_.borrow()[&1]; while block < end {
+        { let tr_block_span_t { begin: mut block, end } = med.block_span_.borrow()[&1]; while block < end {
 //|             mediator.client_has_block_.erase(block);
-            mediator.client_has_block_.borrow_mut().remove(&block);
+            med.client_has_block_.borrow_mut().remove(&block);
 //|         }
             block = block.wrapping_add(1);
         } }
@@ -3833,6 +4013,7 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentGotBadPieceSurroundingCompleted, |t
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -3852,6 +4033,7 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentGotBadPieceSurroundingCompleted, |t
 TEST_F!(PeerMgrWishlistTest, unalignedTorrentGot2ConsectutiveBadPieces, |this| {
 //|     auto const get_spans = [this](size_t n_wanted)
 //|     {
+    // [deviation: peer_mgr_wishlist_test.506]
     let mut get_spans = |n_wanted: usize| {
 //|         auto mediator = MockMediator{ *this };
         let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
@@ -3889,7 +4071,12 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentGot2ConsectutiveBadPieces, |this| {
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         // pieces 0, 3 completed normally
 //|         sent_request_.emit(nullptr, nullptr, { 0, 134 });
@@ -3898,18 +4085,18 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentGot2ConsectutiveBadPieces, |this| {
 //|         {
         { let mut block: tr_block_index_t = 0; while block < 134 {
 //|             mediator.client_has_block_.insert(block);
-            mediator.client_has_block_.borrow_mut().insert(block);
+            med.client_has_block_.borrow_mut().insert(block);
 //|             got_block_.emit(nullptr, block);
             this.got_block_.emit((null_mut(), block));
 //|         }
             block = block.wrapping_add(1);
         } }
 //|         mediator.client_has_piece_.insert(0);
-        mediator.client_has_piece_.borrow_mut().insert(0);
+        med.client_has_piece_.borrow_mut().insert(0);
 //|         piece_completed_.emit(nullptr, 0);
         this.piece_completed_.emit((null_mut(), 0));
 //|         mediator.client_has_piece_.insert(3);
-        mediator.client_has_piece_.borrow_mut().insert(3);
+        med.client_has_piece_.borrow_mut().insert(3);
 //|         piece_completed_.emit(nullptr, 3);
         this.piece_completed_.emit((null_mut(), 3));
 //|
@@ -3917,9 +4104,9 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentGot2ConsectutiveBadPieces, |this| {
 //|         for (auto [block, end] = mediator.block_span_[1]; block < end; ++block)
 //|         {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
-        { let tr_block_span_t { begin: mut block, end } = mediator.block_span_.borrow()[&1]; while block < end {
+        { let tr_block_span_t { begin: mut block, end } = med.block_span_.borrow()[&1]; while block < end {
 //|             mediator.client_has_block_.erase(block);
-            mediator.client_has_block_.borrow_mut().remove(&block);
+            med.client_has_block_.borrow_mut().remove(&block);
 //|         }
             block = block.wrapping_add(1);
         } }
@@ -3928,9 +4115,9 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentGot2ConsectutiveBadPieces, |this| {
 //|         for (auto [block, end] = mediator.block_span_[2]; block < end; ++block)
 //|         {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
-        { let tr_block_span_t { begin: mut block, end } = mediator.block_span_.borrow()[&2]; while block < end {
+        { let tr_block_span_t { begin: mut block, end } = med.block_span_.borrow()[&2]; while block < end {
 //|             mediator.client_has_block_.erase(block);
-            mediator.client_has_block_.borrow_mut().remove(&block);
+            med.client_has_block_.borrow_mut().remove(&block);
 //|         }
             block = block.wrapping_add(1);
         } }
@@ -3969,6 +4156,7 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentGot2ConsectutiveBadPieces, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -4025,7 +4213,12 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentPreviouslyCompletedPieceCorrupted, 
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         // pieces 0, 2, 3 completed normally
 //|         sent_request_.emit(nullptr, nullptr, { 0, 134 });
@@ -4034,22 +4227,22 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentPreviouslyCompletedPieceCorrupted, 
 //|         {
         { let mut block: tr_block_index_t = 0; while block < 134 {
 //|             mediator.client_has_block_.insert(block);
-            mediator.client_has_block_.borrow_mut().insert(block);
+            med.client_has_block_.borrow_mut().insert(block);
 //|             got_block_.emit(nullptr, block);
             this.got_block_.emit((null_mut(), block));
 //|         }
             block = block.wrapping_add(1);
         } }
 //|         mediator.client_has_piece_.insert(0);
-        mediator.client_has_piece_.borrow_mut().insert(0);
+        med.client_has_piece_.borrow_mut().insert(0);
 //|         piece_completed_.emit(nullptr, 0);
         this.piece_completed_.emit((null_mut(), 0));
 //|         mediator.client_has_piece_.insert(3);
-        mediator.client_has_piece_.borrow_mut().insert(3);
+        med.client_has_piece_.borrow_mut().insert(3);
 //|         piece_completed_.emit(nullptr, 3);
         this.piece_completed_.emit((null_mut(), 3));
 //|         mediator.client_has_piece_.insert(2);
-        mediator.client_has_piece_.borrow_mut().insert(2);
+        med.client_has_piece_.borrow_mut().insert(2);
 //|         piece_completed_.emit(nullptr, 2);
         this.piece_completed_.emit((null_mut(), 2));
 //|
@@ -4057,9 +4250,9 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentPreviouslyCompletedPieceCorrupted, 
 //|         for (auto [block, end] = mediator.block_span_[1]; block < end; ++block)
 //|         {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
-        { let tr_block_span_t { begin: mut block, end } = mediator.block_span_.borrow()[&1]; while block < end {
+        { let tr_block_span_t { begin: mut block, end } = med.block_span_.borrow()[&1]; while block < end {
 //|             mediator.client_has_block_.erase(block);
-            mediator.client_has_block_.borrow_mut().remove(&block);
+            med.client_has_block_.borrow_mut().remove(&block);
 //|         }
             block = block.wrapping_add(1);
         } }
@@ -4068,7 +4261,7 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentPreviouslyCompletedPieceCorrupted, 
 //|
 //|         // receive the boundary block 66
 //|         mediator.client_has_block_.insert(66);
-        mediator.client_has_block_.borrow_mut().insert(66);
+        med.client_has_block_.borrow_mut().insert(66);
 //|         got_block_.emit(nullptr, 66);
         this.got_block_.emit((null_mut(), 66));
 //|
@@ -4076,14 +4269,14 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentPreviouslyCompletedPieceCorrupted, 
 //|         for (auto [block, end] = mediator.block_span_[2]; block < end; ++block)
 //|         {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
-        { let tr_block_span_t { begin: mut block, end } = mediator.block_span_.borrow()[&2]; while block < end {
+        { let tr_block_span_t { begin: mut block, end } = med.block_span_.borrow()[&2]; while block < end {
 //|             mediator.client_has_block_.erase(block);
-            mediator.client_has_block_.borrow_mut().remove(&block);
+            med.client_has_block_.borrow_mut().remove(&block);
 //|         }
             block = block.wrapping_add(1);
         } }
 //|         mediator.client_has_piece_.erase(2);
-        mediator.client_has_piece_.borrow_mut().remove(&2);
+        med.client_has_piece_.borrow_mut().remove(&2);
 //|         got_bad_piece_.emit(nullptr, 2);
         this.got_bad_piece_.emit((null_mut(), 2));
 //|
@@ -4119,6 +4312,7 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentPreviouslyCompletedPieceCorrupted, 
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -4172,7 +4366,12 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentPartiallyWanted, |this| {
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         return wishlist.next(n_wanted, PeerHasAllPieces);
         return wishlist.next(n_wanted, &mut PeerMgrWishlistTest::PeerHasAllPieces);
@@ -4204,6 +4403,7 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentPartiallyWanted, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -4263,14 +4463,19 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentDeselectedPiece, |this| {
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         // we don't want piece 1 anymore
 //|         tr_file_index_t constexpr Deselected = 1;
         const Deselected: tr_file_index_t = 1;
 //|         mediator.client_wants_piece_.erase(Deselected);
         // [deviation: peer_mgr_wishlist_test.701]
-        mediator.client_wants_piece_.borrow_mut().remove(&(Deselected as tr_piece_index_t));
+        med.client_wants_piece_.borrow_mut().remove(&(Deselected as tr_piece_index_t));
 //|         files_wanted_changed_.emit(nullptr, &Deselected, 1, false);
         this.files_wanted_changed_.emit((null_mut(), &Deselected as *const tr_file_index_t, 1, false));
 //|
@@ -4304,6 +4509,7 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentDeselectedPiece, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -4363,7 +4569,12 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentDeselected2ConsecutivePieces, |this
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         // we don't want pieces 1, 2 anymore
 //|         auto constexpr Deselected = std::array<tr_file_index_t, 2>{ 1, 2 };
@@ -4373,10 +4584,11 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentDeselected2ConsecutivePieces, |this
         for idx in Deselected.iter() {
 //|             mediator.client_wants_piece_.erase(idx);
             // [deviation: peer_mgr_wishlist_test.701]
-            mediator.client_wants_piece_.borrow_mut().remove(&(*idx as tr_piece_index_t));
+            med.client_wants_piece_.borrow_mut().remove(&(*idx as tr_piece_index_t));
 //|         }
         }
 //|         files_wanted_changed_.emit(nullptr, std::data(Deselected), std::size(Deselected), false);
+        // [deviation: peer_mgr_wishlist_test.720]
         this.files_wanted_changed_.emit((null_mut(), Deselected.as_ptr(), Deselected.len() as tr_file_index_t, false));
 //|
 //|         return wishlist.next(n_wanted, PeerHasAllPieces);
@@ -4409,6 +4621,7 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentDeselected2ConsecutivePieces, |this
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -4466,14 +4679,19 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentSelectedPiece, |this| {
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         // we want piece 1 now
 //|         tr_file_index_t constexpr Selected = 1;
         const Selected: tr_file_index_t = 1;
 //|         mediator.client_wants_piece_.insert(Selected);
         // [deviation: peer_mgr_wishlist_test.701]
-        mediator.client_wants_piece_.borrow_mut().insert(Selected as tr_piece_index_t);
+        med.client_wants_piece_.borrow_mut().insert(Selected as tr_piece_index_t);
 //|         files_wanted_changed_.emit(nullptr, &Selected, 1, true);
         this.files_wanted_changed_.emit((null_mut(), &Selected as *const tr_file_index_t, 1, true));
 //|
@@ -4507,6 +4725,7 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentSelectedPiece, |this| {
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
@@ -4558,7 +4777,12 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentSelected2ConsecutivePieces, |this| 
 //|
 //|         // allow the wishlist to build its cache
 //|         auto wishlist = Wishlist{ mediator };
-        let mut wishlist = Wishlist::new(&mut mediator);
+        // The Wishlist keeps a raw pointer to the mediator (D-075(e)); from here on the test reaches the mediator only through this one raw pointer.
+        let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+        // SAFETY: mediator is live and not moved for the rest of this scope; this is the only `&mut` taken, and the Wishlist stores it as a raw pointer as upstream stores a reference.
+        let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+        // SAFETY: shared reference to the same object through the one raw pointer; only Cell/RefCell fields are written through it, never a plain field or a second `&mut`, so the Wishlist's raw pointer stays valid.
+        let med = unsafe { &*mediator_ptr };
 //|
 //|         // we don't want pieces 1, 2 anymore
 //|         auto constexpr Selected = std::array<tr_file_index_t, 2>{ 1, 2 };
@@ -4568,10 +4792,11 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentSelected2ConsecutivePieces, |this| 
         for idx in Selected.iter() {
 //|             mediator.client_wants_piece_.insert(idx);
             // [deviation: peer_mgr_wishlist_test.701]
-            mediator.client_wants_piece_.borrow_mut().insert(*idx as tr_piece_index_t);
+            med.client_wants_piece_.borrow_mut().insert(*idx as tr_piece_index_t);
 //|         }
         }
 //|         files_wanted_changed_.emit(nullptr, std::data(Selected), std::size(Selected), true);
+        // [deviation: peer_mgr_wishlist_test.720]
         this.files_wanted_changed_.emit((null_mut(), Selected.as_ptr(), Selected.len() as tr_file_index_t, true));
 //|
 //|         return wishlist.next(n_wanted, PeerHasAllPieces);
@@ -4604,6 +4829,7 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentSelected2ConsecutivePieces, |this| 
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
             let tr_block_span_t { begin, end } = *span;
 //|             requested.set_span(begin, end);
+            // [deviation: peer_mgr_wishlist_test.700]
             requested.set_span(begin as usize, end as usize, true);
 //|         }
         }
