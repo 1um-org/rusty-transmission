@@ -288,7 +288,7 @@ map.insert_or_assign(TR_KEY_peers2_6, unsafe { tr_pex::to_variant__2(pex.as_ptr(
 //|
 //| size_t add_peers(tr_torrent* tor, tr_variant::Vector const& l)
 //| {
-fn add_peers(tor: &mut tr_torrent, l: &tr_variant__Vector) -> usize {
+fn add_peers(tor: *mut tr_torrent, l: &tr_variant__Vector) -> usize {
 //|     auto const n_pex = std::min(std::size(l), size_t{ MaxRememberedPeers });
 let n_pex = std::cmp::min(l.len(), MaxRememberedPeers as usize);
 //|     auto const pex = tr_pex::from_variant(std::data(l), n_pex);
@@ -300,7 +300,7 @@ return tr_peerMgrAddPex(tor, TR_PEER_FROM_RESUME, pex.as_ptr(), pex.len());
 //|
 //| auto load_peers(tr_variant::Map const& map, tr_torrent* tor)
 //| {
-fn load_peers(map: &tr_variant__Map, tor: &mut tr_torrent) -> fields_t {
+fn load_peers(map: &tr_variant__Map, tor: *mut tr_torrent) -> fields_t {
 //|     auto ret = tr_resume::fields_t{};
 let mut ret: fields_t = 0;
 //|
@@ -312,7 +312,8 @@ if l.is_some() {
 let num_added = add_peers(tor, l.unwrap());
 //|         tr_logAddTraceTor(tor, fmt::format("Loaded {} IPv4 peers from resume file", num_added));
 // [deviation: resume.100]
-tr_logAddTraceTor!(tor, bformat!("Loaded {} IPv4 peers from resume file", num_added));
+// SAFETY: tor is the live torrent the caller passed; no reference to it is held across this statement.
+unsafe { tr_logAddTraceTor!(*tor, bformat!("Loaded {} IPv4 peers from resume file", num_added)); }
 //|         ret = tr_resume::Peers;
 ret = Peers;
 //|     }
@@ -326,7 +327,8 @@ if l.is_some() {
 let num_added = add_peers(tor, l.unwrap());
 //|         tr_logAddTraceTor(tor, fmt::format("Loaded {} IPv6 peers from resume file", num_added));
 // [deviation: resume.101]
-tr_logAddTraceTor!(tor, bformat!("Loaded {} IPv6 peers from resume file", num_added));
+// SAFETY: tor is the live torrent the caller passed; no reference to it is held across this statement.
+unsafe { tr_logAddTraceTor!(*tor, bformat!("Loaded {} IPv6 peers from resume file", num_added)); }
 //|         ret = tr_resume::Peers;
 ret = Peers;
 //|     }
@@ -362,7 +364,7 @@ map.insert_or_assign(TR_KEY_labels, list);
 //|
 //| tr_resume::fields_t load_labels(tr_variant::Map const& map, tr_torrent* tor)
 //| {
-fn load_labels(map: &tr_variant__Map, tor: &mut tr_torrent) -> fields_t {
+fn load_labels(map: &tr_variant__Map, tor: *mut tr_torrent) -> fields_t {
 //|     auto const* const list = map.find_if<tr_variant::Vector>(TR_KEY_labels);
 let list = map.find_if__2::<tr_variant__Vector>(TR_KEY_labels);
 //|     if (list == nullptr)
@@ -391,7 +393,8 @@ labels.push(tr_interned_string::new__3(sv.unwrap()));
 }
 //|
 //|     tor->set_labels(labels);
-tor.set_labels(&labels);
+// SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*tor).set_labels(&labels) };
 //|     return tr_resume::Labels;
 return Labels;
 //| }
@@ -409,12 +412,13 @@ map.insert_or_assign(TR_KEY_group, tr_variant::unmanaged_string(tor.bandwidth_gr
 //|
 //| tr_resume::fields_t load_group(tr_variant::Map const& map, tr_torrent* tor)
 //| {
-fn load_group(map: &tr_variant__Map, tor: &mut tr_torrent) -> fields_t {
+fn load_group(map: &tr_variant__Map, tor: *mut tr_torrent) -> fields_t {
 //|     if (auto const sv = map.value_if<std::string_view>(TR_KEY_group); sv && !std::empty(*sv))
 //|     {
 { let sv = map.value_if::<&[u8]>(TR_KEY_group); if sv.is_some() && !sv.unwrap().is_empty() {
 //|         tor->set_bandwidth_group(*sv);
-tor.set_bandwidth_group(sv.unwrap());
+// SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*tor).set_bandwidth_group(sv.unwrap()) };
 //|         return tr_resume::Group;
 return Group;
 //|     }
@@ -450,25 +454,28 @@ map.insert_or_assign(TR_KEY_dnd, list);
 //|
 //| tr_resume::fields_t load_dnd(tr_variant::Map const& map, tr_torrent* tor)
 //| {
-fn load_dnd(map: &tr_variant__Map, tor: &mut tr_torrent) -> fields_t {
+fn load_dnd(map: &tr_variant__Map, tor: *mut tr_torrent) -> fields_t {
 //|     auto const* const list = map.find_if<tr_variant::Vector>(TR_KEY_dnd);
 let list = map.find_if__2::<tr_variant__Vector>(TR_KEY_dnd);
 //|     if (list == nullptr)
 //|     {
 if list.is_none() {
 //|         tr_logAddDebugTor(tor, "Couldn't load DND flags.");
-tr_logAddDebugTor!(tor, b"Couldn't load DND flags.".to_vec());
+// SAFETY: tor is the live torrent the caller passed; no reference to it is held across this statement.
+unsafe { tr_logAddDebugTor!(*tor, b"Couldn't load DND flags.".to_vec()); }
 //|         return {};
 return 0;
 //|     }
 }
 //|
 //|     auto const n = tor->file_count();
-let n = tor.file_count();
+// SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
+let n = unsafe { (*tor).file_count() };
 //|     auto const n_list = std::size(*list);
 let n_list = list.unwrap().len();
 //|     auto const alignment = file_list_alignment(tor, n_list);
-let alignment = file_list_alignment(tor, n_list);
+// SAFETY: tor is the live torrent the caller passed; the shared reborrow ends with this read-only call.
+let alignment = file_list_alignment(unsafe { &*tor }, n_list);
 //|
 //|     if (alignment == FileListAlignment::Unusable)
 //|     {
@@ -496,7 +503,8 @@ unwanted.reserve(n);
 let mut dnd = false;
 //|         if (file_has_list_entry(tor, alignment, i))
 //|         {
-if file_has_list_entry(tor, alignment, i) {
+// SAFETY: tor is the live torrent the caller passed; the shared reborrow ends with this read-only call.
+if file_has_list_entry(unsafe { &*tor }, alignment, i) {
 //|             dnd = (*list)[pos++].value_if<bool>().value_or(false);
 dnd = { let __pos = pos; pos = pos.wrapping_add(1); list.unwrap()[__pos].value_if__2::<bool>().unwrap_or(false) };
 //|         }
@@ -508,9 +516,11 @@ if dnd { unwanted.push(i); } else { wanted.push(i); }
 i = i.wrapping_add(1); } }
 //|
 //|     tor->init_files_wanted(std::data(unwanted), std::size(unwanted), false);
-tor.init_files_wanted(unwanted.as_ptr(), unwanted.len(), false);
+// SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*tor).init_files_wanted(unwanted.as_ptr(), unwanted.len(), false) };
 //|     tor->init_files_wanted(std::data(wanted), std::size(wanted), true);
-tor.init_files_wanted(wanted.as_ptr(), wanted.len(), true);
+// SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*tor).init_files_wanted(wanted.as_ptr(), wanted.len(), true) };
 //|
 //|     return tr_resume::Dnd;
 return Dnd;
@@ -547,7 +557,7 @@ map.insert_or_assign(TR_KEY_priority, list);
 //|
 //| tr_resume::fields_t load_file_priorities(tr_variant::Map const& map, tr_torrent* tor)
 //| {
-fn load_file_priorities(map: &tr_variant__Map, tor: &mut tr_torrent) -> fields_t {
+fn load_file_priorities(map: &tr_variant__Map, tor: *mut tr_torrent) -> fields_t {
 //|     auto const* const list = map.find_if<tr_variant::Vector>(TR_KEY_priority);
 let list = map.find_if__2::<tr_variant__Vector>(TR_KEY_priority);
 //|     if (list == nullptr)
@@ -559,11 +569,13 @@ return 0;
 }
 //|
 //|     auto const n = tor->file_count();
-let n = tor.file_count();
+// SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
+let n = unsafe { (*tor).file_count() };
 //|     auto const n_list = std::size(*list);
 let n_list = list.unwrap().len();
 //|     auto const alignment = file_list_alignment(tor, n_list);
-let alignment = file_list_alignment(tor, n_list);
+// SAFETY: tor is the live torrent the caller passed; the shared reborrow ends with this read-only call.
+let alignment = file_list_alignment(unsafe { &*tor }, n_list);
 //|
 //|     if (alignment == FileListAlignment::Unusable)
 //|     {
@@ -579,7 +591,8 @@ return 0;
 { let mut i: tr_file_index_t = 0; let mut pos: tr_file_index_t = 0; while i < n { 'cont: {
 //|         if (!file_has_list_entry(tor, alignment, i))
 //|         {
-if !file_has_list_entry(tor, alignment, i) {
+// SAFETY: tor is the live torrent the caller passed; the shared reborrow ends with this read-only call.
+if !file_has_list_entry(unsafe { &*tor }, alignment, i) {
 //|             continue;
 break 'cont;
 //|         }
@@ -589,7 +602,8 @@ break 'cont;
 //|         {
 { let priority = { let __pos = pos; pos = pos.wrapping_add(1); list.unwrap()[__pos].value_if__2::<i64>() }; if priority.is_some() {
 //|             tor->set_file_priority(i, static_cast<tr_priority_t>(*priority));
-tor.set_file_priority(i, tr_priority_t(priority.unwrap() as i8));
+// SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*tor).set_file_priority(i, tr_priority_t(priority.unwrap() as i8)) };
 //|         }
 } }
 //|     }
@@ -668,19 +682,21 @@ map.insert_or_assign(TR_KEY_idle_limit, d);
 //|
 //| void load_single_speed_limit(tr_variant::Map const& map, tr_direction dir, tr_torrent* tor)
 //| {
-fn load_single_speed_limit(map: &tr_variant__Map, dir: tr_direction, tor: &mut tr_torrent) {
+fn load_single_speed_limit(map: &tr_variant__Map, dir: tr_direction, tor: *mut tr_torrent) {
 //|     if (auto const i = map.value_if<int64_t>(TR_KEY_speed_Bps))
 //|     {
 { let i = map.value_if::<i64>(TR_KEY_speed_Bps); if i.is_some() {
 //|         tor->set_speed_limit(dir, Speed{ *i, Speed::Units::Byps });
-tor.set_speed_limit(dir, Speed::new__3(i.unwrap(), SpeedUnits::Byps));
+// SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*tor).set_speed_limit(dir, Speed::new__3(i.unwrap(), SpeedUnits::Byps)) };
 //|     }
 }
 //|     else if (auto const i2 = map.value_if<int64_t>(TR_KEY_speed); i2)
 //|     {
 else { let i2 = map.value_if::<i64>(TR_KEY_speed); if i2.is_some() {
 //|         tor->set_speed_limit(dir, Speed{ *i2, Speed::Units::KByps });
-tor.set_speed_limit(dir, Speed::new__3(i2.unwrap(), SpeedUnits::KByps));
+// SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*tor).set_speed_limit(dir, Speed::new__3(i2.unwrap(), SpeedUnits::KByps)) };
 //|     }
 } } }
 //|
@@ -688,7 +704,8 @@ tor.set_speed_limit(dir, Speed::new__3(i2.unwrap(), SpeedUnits::KByps));
 //|     {
 { let b = map.value_if::<bool>(TR_KEY_use_speed_limit); if b.is_some() {
 //|         tor->use_speed_limit(dir, *b);
-tor.use_speed_limit(dir, b.unwrap());
+// SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*tor).use_speed_limit(dir, b.unwrap()) };
 //|     }
 } }
 //|
@@ -704,7 +721,7 @@ tr_torrentUseSessionLimits(tor, b.unwrap());
 //|
 //| auto load_speed_limits(tr_variant::Map const& map, tr_torrent* tor)
 //| {
-fn load_speed_limits(map: &tr_variant__Map, tor: &mut tr_torrent) -> fields_t {
+fn load_speed_limits(map: &tr_variant__Map, tor: *mut tr_torrent) -> fields_t {
 //|     auto ret = tr_resume::fields_t{};
 let mut ret: fields_t = 0;
 //|
@@ -735,7 +752,7 @@ return ret;
 //|
 //| tr_resume::fields_t load_ratio_limits(tr_variant::Map const& map, tr_torrent* tor)
 //| {
-fn load_ratio_limits(map: &tr_variant__Map, tor: &mut tr_torrent) -> fields_t {
+fn load_ratio_limits(map: &tr_variant__Map, tor: *mut tr_torrent) -> fields_t {
 //|     auto const* const d = map.find_if<tr_variant::Map>(TR_KEY_ratio_limit);
 let d = map.find_if__2::<tr_variant__Map>(TR_KEY_ratio_limit);
 //|     if (d == nullptr)
@@ -750,7 +767,8 @@ return 0;
 //|     {
 { let dratio = d.unwrap().value_if::<f64>(TR_KEY_ratio_limit); if dratio.is_some() {
 //|         tor->set_seed_ratio(*dratio);
-tor.set_seed_ratio(dratio.unwrap());
+// SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*tor).set_seed_ratio(dratio.unwrap()) };
 //|     }
 } }
 //|
@@ -758,7 +776,8 @@ tor.set_seed_ratio(dratio.unwrap());
 //|     {
 { let i = d.unwrap().value_if::<i64>(TR_KEY_ratio_mode); if i.is_some() {
 //|         tor->set_seed_ratio_mode(static_cast<tr_ratiolimit>(*i));
-tor.set_seed_ratio_mode(tr_ratiolimit(i.unwrap() as u8));
+// SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*tor).set_seed_ratio_mode(tr_ratiolimit(i.unwrap() as u8)) };
 //|     }
 } }
 //|
@@ -769,7 +788,7 @@ return Ratiolimit;
 //|
 //| tr_resume::fields_t load_idle_limits(tr_variant::Map const& map, tr_torrent* tor)
 //| {
-fn load_idle_limits(map: &tr_variant__Map, tor: &mut tr_torrent) -> fields_t {
+fn load_idle_limits(map: &tr_variant__Map, tor: *mut tr_torrent) -> fields_t {
 //|     auto const* const d = map.find_if<tr_variant::Map>(TR_KEY_idle_limit);
 let d = map.find_if__2::<tr_variant__Map>(TR_KEY_idle_limit);
 //|     if (d == nullptr)
@@ -784,7 +803,8 @@ return 0;
 //|     {
 { let imin = d.unwrap().value_if::<i64>(TR_KEY_idle_limit); if imin.is_some() {
 //|         tor->set_idle_limit_minutes(*imin);
-tor.set_idle_limit_minutes(imin.unwrap() as u16);
+// SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*tor).set_idle_limit_minutes(imin.unwrap() as u16) };
 //|     }
 } }
 //|
@@ -792,7 +812,8 @@ tor.set_idle_limit_minutes(imin.unwrap() as u16);
 //|     {
 { let i = d.unwrap().value_if::<i64>(TR_KEY_idle_mode); if i.is_some() {
 //|         tor->set_idle_limit_mode(static_cast<tr_idlelimit>(*i));
-tor.set_idle_limit_mode(tr_idlelimit(i.unwrap() as u8));
+// SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*tor).set_idle_limit_mode(tr_idlelimit(i.unwrap() as u8)) };
 //|     }
 } }
 //|
@@ -807,38 +828,39 @@ return Idlelimit;
 //| {
 fn save_name(map: &mut tr_variant__Map, tor: &tr_torrent) {
 //|     map.insert_or_assign(TR_KEY_name, tr_variant::unmanaged_string(tor->name()));
-    map.insert_or_assign(TR_KEY_name, tr_variant::unmanaged_string(tor.name()));
+map.insert_or_assign(TR_KEY_name, tr_variant::unmanaged_string(tor.name()));
 //| }
 }
 //|
 //| tr_resume::fields_t load_name(tr_variant::Map const& map, tr_torrent* tor)
 //| {
-fn load_name(map: &tr_variant__Map, tor: &mut tr_torrent) -> fields_t {
+fn load_name(map: &tr_variant__Map, tor: *mut tr_torrent) -> fields_t {
 //|     auto const o_name = map.value_if<std::string_view>(TR_KEY_name);
-    let o_name = map.value_if::<&[u8]>(TR_KEY_name);
+let o_name = map.value_if::<&[u8]>(TR_KEY_name);
 //|     if (!o_name)
 //|     {
-    if o_name.is_none() {
+if o_name.is_none() {
 //|         return {};
-        return 0;
+    return 0;
 //|     }
-    }
+}
 //|
 //|     auto const& name = tr_strv_strip(*o_name);
-    let name = tr_strv_strip(o_name.unwrap());
+let name = tr_strv_strip(o_name.unwrap());
 //|     if (std::empty(name))
 //|     {
-    if name.is_empty() {
+if name.is_empty() {
 //|         return {};
-        return 0;
+    return 0;
 //|     }
-    }
+}
 //|
 //|     tor->set_name(name);
-    tor.set_name(name);
+// SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*tor).set_name(name) };
 //|
 //|     return tr_resume::Name;
-    return Name;
+return Name;
 //| }
 }
 //|
@@ -848,85 +870,89 @@ fn load_name(map: &tr_variant__Map, tor: &mut tr_torrent) -> fields_t {
 //| {
 fn save_filenames(map: &mut tr_variant__Map, tor: &tr_torrent) {
 //|     auto const n = tor->file_count();
-    let n = tor.file_count();
+let n = tor.file_count();
 //|     auto list = tr_variant::Vector{};
-    let mut list = tr_variant__Vector::new();
+let mut list = tr_variant__Vector::new();
 //|     list.reserve(n);
-    list.reserve(n);
+list.reserve(n);
 //|     for (tr_file_index_t i = 0; i < n; ++i)
 //|     {
-    { let mut i: tr_file_index_t = 0; while i < n {
+{ let mut i: tr_file_index_t = 0; while i < n {
 //|         list.emplace_back(tr_variant::unmanaged_string(tor->file_subpath(i)));
-        // [deviation: resume.500]
-        list.push(tr_variant::unmanaged_string(tor.file_subpath(i).sv()));
+    // [deviation: resume.500]
+    list.push(tr_variant::unmanaged_string(tor.file_subpath(i).sv()));
 //|     }
-        i = i.wrapping_add(1); } }
+    i = i.wrapping_add(1); } }
 //|     map.insert_or_assign(TR_KEY_files, std::move(list));
-    map.insert_or_assign(TR_KEY_files, list);
+map.insert_or_assign(TR_KEY_files, list);
 //| }
 }
 //|
 //| tr_resume::fields_t load_filenames(tr_variant::Map const& map, tr_torrent* tor)
 //| {
-fn load_filenames(map: &tr_variant__Map, tor: &mut tr_torrent) -> fields_t {
+fn load_filenames(map: &tr_variant__Map, tor: *mut tr_torrent) -> fields_t {
 //|     auto const* const list = map.find_if<tr_variant::Vector>(TR_KEY_files);
-    let list = map.find_if__2::<tr_variant__Vector>(TR_KEY_files);
+let list = map.find_if__2::<tr_variant__Vector>(TR_KEY_files);
 //|     if (list == nullptr)
 //|     {
-    if list.is_none() {
+if list.is_none() {
 //|         return {};
-        return 0;
+    return 0;
 //|     }
-    }
+}
 //|
 //|     auto const n_files = tor->file_count();
-    let n_files = tor.file_count();
+// SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
+let n_files = unsafe { (*tor).file_count() };
 //|     auto const n_list = std::size(*list);
-    let n_list = list.unwrap().len();
+let n_list = list.unwrap().len();
 //|     auto const alignment = file_list_alignment(tor, n_list);
-    let alignment = file_list_alignment(tor, n_list);
+// SAFETY: tor is the live torrent the caller passed; the shared reborrow ends with this read-only call.
+let alignment = file_list_alignment(unsafe { &*tor }, n_list);
 //|
 //|     if (alignment == FileListAlignment::Unusable)
 //|     {
-    if alignment == FileListAlignment::Unusable {
+if alignment == FileListAlignment::Unusable {
 //|         return {};
-        return 0;
+    return 0;
 //|     }
-    }
+}
 //|
 //|     // The pathname each file would end up with. The mapping is built in full
 //|     // before any of it is applied, since a duplicate can turn up at any
 //|     // position and the entries before it would already be on their files.
 //|     auto subpaths = std::vector<std::string_view>{};
-    let mut subpaths: Vec<*const [u8]> = Vec::new();
+let mut subpaths: Vec<*const [u8]> = Vec::new();
 //|     subpaths.reserve(n_files);
-    subpaths.reserve(n_files);
+subpaths.reserve(n_files);
 //|     for (tr_file_index_t i = 0, pos = 0; i < n_files; ++i)
 //|     {
-    { let mut i: tr_file_index_t = 0; let mut pos: tr_file_index_t = 0; while i < n_files {
+{ let mut i: tr_file_index_t = 0; let mut pos: tr_file_index_t = 0; while i < n_files {
 //|         // A file with no entry, or whose entry isn't a usable pathname,
 //|         // keeps the pathname its metainfo gave it.
 //|         auto subpath = std::string_view{ tor->file_subpath(i) };
-        // [deviation: resume.500]
-        let mut subpath: *const [u8] = tor.file_subpath(i).sv() as *const [u8];
+    // [deviation: resume.500]
+    // SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
+    let mut subpath: *const [u8] = unsafe { (*tor).file_subpath(i) }.sv() as *const [u8];
 //|
 //|         if (file_has_list_entry(tor, alignment, i))
 //|         {
-        if file_has_list_entry(tor, alignment, i) {
+    // SAFETY: tor is the live torrent the caller passed; the shared reborrow ends with this read-only call.
+    if file_has_list_entry(unsafe { &*tor }, alignment, i) {
 //|             if (auto const sv = (*list)[pos++].value_if<std::string_view>(); sv && !std::empty(*sv))
 //|             {
-            { let sv = { let __pos = pos; pos = pos.wrapping_add(1); list.unwrap()[__pos].value_if__2::<&[u8]>() }; if sv.is_some() && !sv.unwrap().is_empty() {
+        { let sv = { let __pos = pos; pos = pos.wrapping_add(1); list.unwrap()[__pos].value_if__2::<&[u8]>() }; if sv.is_some() && !sv.unwrap().is_empty() {
 //|                 subpath = *sv;
-                subpath = sv.unwrap() as *const [u8];
+            subpath = sv.unwrap() as *const [u8];
 //|             }
-            } }
+        } }
 //|         }
-        }
+    }
 //|
 //|         subpaths.push_back(subpath);
-        subpaths.push(subpath);
+    subpaths.push(subpath);
 //|     }
-        i = i.wrapping_add(1); } }
+    i = i.wrapping_add(1); } }
 //|
 //|     // Two files sharing a pathname share one file on disk, but the open-file
 //|     // cache keys on file index, so each gets its own descriptor and they
@@ -934,17 +960,17 @@ fn load_filenames(map: &tr_variant__Map, tor: &mut tr_torrent) -> fields_t {
 //|     // twice, so a duplicate is the saved list's, and the rest of that list is
 //|     // no more trustworthy than the part that collided.
 //|     auto sorted = subpaths;
-    let mut sorted = subpaths.clone();
+let mut sorted = subpaths.clone();
 //|     std::sort(std::begin(sorted), std::end(sorted));
-    // SAFETY: every entry of sorted points at a list entry or a metainfo subpath that outlives this call.
-    sorted.sort_unstable_by(|a, b| unsafe { (&**a).cmp(&**b) });
+// SAFETY: every entry of sorted points at a list entry or a metainfo subpath that outlives this call.
+sorted.sort_unstable_by(|a, b| unsafe { (&**a).cmp(&**b) });
 //|     if (auto const dupe = std::adjacent_find(std::begin(sorted), std::end(sorted)); dupe != std::end(sorted))
 //|     {
-    {
-        // [gap: stl adjacent_find]
-        // SAFETY: every entry of sorted points at a list entry or a metainfo subpath that outlives this call.
-        let dupe: usize = sorted.windows(2).position(|w| unsafe { (&*w[0]) == (&*w[1]) }).unwrap_or(sorted.len());
-        if dupe != sorted.len() {
+{
+    // [gap: stl adjacent_find]
+    // SAFETY: every entry of sorted points at a list entry or a metainfo subpath that outlives this call.
+    let dupe: usize = sorted.windows(2).position(|w| unsafe { (&*w[0]) == (&*w[1]) }).unwrap_or(sorted.len());
+    if dupe != sorted.len() {
 //|         tr_logAddWarnTor(
 //|             tor,
 //|             fmt::format(
@@ -952,34 +978,38 @@ fn load_filenames(map: &tr_variant__Map, tor: &mut tr_torrent) -> fields_t {
 //|                 "Using the filenames from the torrent instead; the saved ones are in '{:s}' until it is written over.",
 //|                 *dupe,
 //|                 tor->resume_file()));
-            // SAFETY: sorted[dupe] points at a list entry or a metainfo subpath that outlives this call.
-            let dupe_sv: &[u8] = unsafe { &*sorted[dupe] };
-            tr_logAddWarnTor!(tor, bformat!("Not using the filenames saved for this torrent: they give '{}' to more than one file. Using the filenames from the torrent instead; the saved ones are in '{}' until it is written over.", B(dupe_sv), B(&tor.resume_file())));
+        // SAFETY: sorted[dupe] points at a list entry or a metainfo subpath that outlives this call.
+        let dupe_sv: &[u8] = unsafe { &*sorted[dupe] };
+        // [deviation: resume.150]
+        // SAFETY: tor is the live torrent the caller passed; no reference to it is held across this statement.
+        unsafe { tr_logAddWarnTor!(*tor, bformat!("Not using the filenames saved for this torrent: they give '{}' to more than one file. Using the filenames from the torrent instead; the saved ones are in '{}' until it is written over.", B(dupe_sv), B(&(*tor).resume_file()))); }
 //|         return {};
-            return 0;
+        return 0;
 //|     }
-        }
     }
+}
 //|
 //|     for (tr_file_index_t i = 0; i < n_files; ++i)
 //|     {
-    { let mut i: tr_file_index_t = 0; while i < n_files {
+{ let mut i: tr_file_index_t = 0; while i < n_files {
 //|         if (auto const subpath = subpaths[i]; subpath != tor->file_subpath(i))
 //|         {
-        {
-            // SAFETY: subpaths[i] points at a list entry or a metainfo subpath that outlives this call.
-            let subpath: &[u8] = unsafe { &*subpaths[i] };
-            // [deviation: resume.500]
-            if subpath != tor.file_subpath(i).sv() {
+    {
+        // SAFETY: subpaths[i] points at a list entry or a metainfo subpath that outlives this call.
+        let subpath: &[u8] = unsafe { &*subpaths[i] };
+        // [deviation: resume.500]
+        // SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
+        if subpath != unsafe { (*tor).file_subpath(i) }.sv() {
 //|             tor->set_file_subpath(i, subpath);
-                tor.set_file_subpath(i, subpath);
+            // SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
+            unsafe { (*tor).set_file_subpath(i, subpath) };
 //|         }
-            } }
+        } }
 //|     }
-        i = i.wrapping_add(1); } }
+    i = i.wrapping_add(1); } }
 //|
 //|     return tr_resume::Filenames;
-    return Filenames;
+return Filenames;
 //| }
 }
 //|
@@ -990,22 +1020,22 @@ fn load_filenames(map: &tr_variant__Map, tor: &mut tr_torrent) -> fields_t {
 fn bitfield_to_raw(b: &tr_bitfield) -> tr_variant {
 //|     if (b.has_none() || std::empty(b))
 //|     {
-    if b.has_none() || b.empty() {
+if b.has_none() || b.empty() {
 //|         return tr_variant::unmanaged_string("none"sv);
-        return tr_variant::unmanaged_string(sv!("none"));
+    return tr_variant::unmanaged_string(sv!("none"));
 //|     }
-    }
+}
 //|
 //|     if (b.has_all())
 //|     {
-    if b.has_all() {
+if b.has_all() {
 //|         return tr_variant::unmanaged_string("all"sv);
-        return tr_variant::unmanaged_string(sv!("all"));
+    return tr_variant::unmanaged_string(sv!("all"));
 //|     }
-    }
+}
 //|
 //|     return tr_variant::make_raw(b.raw());
-    return tr_variant::make_raw__2(&b.raw());
+return tr_variant::make_raw__2(&b.raw());
 //| }
 }
 //|
@@ -1014,25 +1044,25 @@ fn bitfield_to_raw(b: &tr_bitfield) -> tr_variant {
 fn raw_to_bitfield(bitfield: &mut tr_bitfield, raw: &[u8]) {
 //|     if (std::empty(raw) || raw == "none"sv)
 //|     {
-    if raw.is_empty() || raw == sv!("none") {
+if raw.is_empty() || raw == sv!("none") {
 //|         bitfield.set_has_none();
-        bitfield.set_has_none();
+    bitfield.set_has_none();
 //|     }
-    }
+}
 //|     else if (raw == "all"sv)
 //|     {
-    else if raw == sv!("all") {
+else if raw == sv!("all") {
 //|         bitfield.set_has_all();
-        bitfield.set_has_all();
+    bitfield.set_has_all();
 //|     }
-    }
+}
 //|     else
 //|     {
-    else {
+else {
 //|         bitfield.set_raw(reinterpret_cast<uint8_t const*>(std::data(raw)), std::size(raw));
-        bitfield.set_raw(raw.as_ptr(), raw.len());
+    bitfield.set_raw(raw.as_ptr(), raw.len());
 //|     }
-    }
+}
 //| }
 }
 //|
@@ -1040,37 +1070,37 @@ fn raw_to_bitfield(bitfield: &mut tr_bitfield, raw: &[u8]) {
 //| {
 fn save_progress(map: &mut tr_variant__Map, helper: &tr_torrent__ResumeHelper) {
 //|     auto prog = tr_variant::Map{ 3 };
-    let mut prog = tr_variant__Map::new__2(3);
+let mut prog = tr_variant__Map::new__2(3);
 //|
 //|     // add the mtimes
 //|     auto const& mtimes = helper.file_mtimes();
-    let mtimes = helper.file_mtimes();
+let mtimes = helper.file_mtimes();
 //|     auto const n = std::size(mtimes);
-    let n = mtimes.len();
+let n = mtimes.len();
 //|     auto l = tr_variant::Vector{};
-    let mut l = tr_variant__Vector::new();
+let mut l = tr_variant__Vector::new();
 //|     l.reserve(n);
-    l.reserve(n);
+l.reserve(n);
 //|     for (auto const& mtime : mtimes)
 //|     {
-    for mtime in mtimes.iter() {
+for mtime in mtimes.iter() {
 //|         l.emplace_back(mtime);
-        l.push(tr_variant::new__2(*mtime));
+    l.push(tr_variant::new__2(*mtime));
 //|     }
-    }
+}
 //|     prog.try_emplace(TR_KEY_mtimes, std::move(l));
-    prog.try_emplace(TR_KEY_mtimes, l);
+prog.try_emplace(TR_KEY_mtimes, l);
 //|
 //|     // add the 'checked pieces' bitfield
 //|     prog.try_emplace(TR_KEY_pieces, bitfield_to_raw(helper.checked_pieces()));
-    prog.try_emplace(TR_KEY_pieces, bitfield_to_raw(helper.checked_pieces()));
+prog.try_emplace(TR_KEY_pieces, bitfield_to_raw(helper.checked_pieces()));
 //|
 //|     // add the blocks bitfield
 //|     prog.try_emplace(TR_KEY_blocks, bitfield_to_raw(helper.blocks()));
-    prog.try_emplace(TR_KEY_blocks, bitfield_to_raw(helper.blocks()));
+prog.try_emplace(TR_KEY_blocks, bitfield_to_raw(helper.blocks()));
 //|
 //|     map.insert_or_assign(TR_KEY_progress, std::move(prog));
-    map.insert_or_assign(TR_KEY_progress, prog);
+map.insert_or_assign(TR_KEY_progress, prog);
 //| }
 }
 //|
@@ -1096,7 +1126,7 @@ fn save_progress(map: &mut tr_variant__Map, helper: &tr_torrent__ResumeHelper) {
 //|  */
 //| tr_resume::fields_t load_progress(tr_variant::Map const& map, tr_torrent* tor, tr_torrent::ResumeHelper& helper)
 //| {
-fn load_progress(map: &tr_variant__Map, tor: &mut tr_torrent, helper: &mut tr_torrent__ResumeHelper) -> fields_t {
+fn load_progress(map: &tr_variant__Map, tor: *mut tr_torrent, helper: &mut tr_torrent__ResumeHelper) -> fields_t {
 //|     auto const* const prog = map.find_if<tr_variant::Map>(TR_KEY_progress);
     let prog = map.find_if__2::<tr_variant__Map>(TR_KEY_progress);
 //|     if (prog == nullptr)
@@ -1110,11 +1140,13 @@ fn load_progress(map: &tr_variant__Map, tor: &mut tr_torrent, helper: &mut tr_to
 //|     /// CHECKED PIECES
 //|
 //|     auto checked = tr_bitfield{ tor->piece_count() };
-    let mut checked = tr_bitfield::new(tor.piece_count() as usize);
+    // SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
+    let mut checked = tr_bitfield::new(unsafe { (*tor).piece_count() } as usize);
 //|     auto mtimes = std::vector<time_t>{};
     let mut mtimes: Vec<i64> = Vec::new();
 //|     auto const n_files = tor->file_count();
-    let n_files = tor.file_count();
+    // SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
+    let n_files = unsafe { (*tor).file_count() };
 //|     mtimes.reserve(n_files);
     mtimes.reserve(n_files);
 //|
@@ -1190,7 +1222,8 @@ fn load_progress(map: &tr_variant__Map, tor: &mut tr_torrent, helper: &mut tr_to
                 let base = ll.unwrap()[0].value_if__2::<i64>().unwrap_or(0);
 //|
 //|                 auto const [piece_begin, piece_end] = tor->piece_span_for_file(fi);
-                let tr_file_piece_map__piece_span_t { begin: piece_begin, end: piece_end } = tor.piece_span_for_file(fi);
+                // SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
+                let tr_file_piece_map__piece_span_t { begin: piece_begin, end: piece_end } = unsafe { (*tor).piece_span_for_file(fi) };
 //|                 auto const n_ll = std::size(*ll);
                 let n_ll = ll.unwrap().len();
 //|                 auto const n_pieces = piece_end - piece_begin;
@@ -1222,7 +1255,8 @@ fn load_progress(map: &tr_variant__Map, tor: &mut tr_torrent, helper: &mut tr_to
 //|     // its entries are moved back to their own files first.
 //|     if (auto const alignment = file_list_alignment(tor, std::size(mtimes)); alignment == FileListAlignment::SkipEmptyFiles)
 //|     {
-    { let alignment = file_list_alignment(tor, mtimes.len()); if alignment == FileListAlignment::SkipEmptyFiles {
+    // SAFETY: tor is the live torrent the caller passed; the shared reborrow ends with this read-only call.
+    { let alignment = file_list_alignment(unsafe { &*tor }, mtimes.len()); if alignment == FileListAlignment::SkipEmptyFiles {
 //|         // Zero-length files get 0, marking their pieces untested: their
 //|         // entries are the ones the saved list left out.
 //|         auto aligned = std::vector<time_t>(n_files, time_t{});
@@ -1232,7 +1266,8 @@ fn load_progress(map: &tr_variant__Map, tor: &mut tr_torrent, helper: &mut tr_to
         { let mut i: tr_file_index_t = 0; let mut pos: tr_file_index_t = 0; while i < n_files {
 //|             if (file_has_list_entry(tor, alignment, i))
 //|             {
-            if file_has_list_entry(tor, alignment, i) {
+            // SAFETY: tor is the live torrent the caller passed; the shared reborrow ends with this read-only call.
+            if file_has_list_entry(unsafe { &*tor }, alignment, i) {
 //|                 aligned[i] = mtimes[pos++];
                 aligned[i] = mtimes[pos]; pos = pos.wrapping_add(1);
 //|             }
@@ -1248,7 +1283,9 @@ fn load_progress(map: &tr_variant__Map, tor: &mut tr_torrent, helper: &mut tr_to
 //|     {
     if mtimes.len() != n_files {
 //|         tr_logAddDebugTor(tor, fmt::format("Couldn't load mtimes: expected {} got {}", std::size(mtimes), n_files));
-        tr_logAddDebugTor!(tor, bformat!("Couldn't load mtimes: expected {} got {}", mtimes.len(), n_files));
+        // [deviation: resume.151]
+        // SAFETY: tor is the live torrent the caller passed; no reference to it is held across this statement.
+        unsafe { tr_logAddDebugTor!(*tor, bformat!("Couldn't load mtimes: expected {} got {}", mtimes.len(), n_files)); }
 //|         // if resizing grows the vector, we'll get 0 mtimes for the
 //|         // new items which is exactly what we want since the pieces
 //|         // in an unknown state should be treated as untested
@@ -1263,7 +1300,8 @@ fn load_progress(map: &tr_variant__Map, tor: &mut tr_torrent, helper: &mut tr_to
 //|     /// COMPLETION
 //|
 //|     auto blocks = tr_bitfield{ tor->block_count() };
-    let mut blocks = tr_bitfield::new(tor.block_count() as usize);
+    // SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
+    let mut blocks = tr_bitfield::new(unsafe { (*tor).block_count() } as usize);
 //|     char const* err = nullptr;
     let mut err: *const std::ffi::c_char = std::ptr::null();
 //|     if (auto const b = prog->find(TR_KEY_blocks); b != std::end(*prog))
@@ -1303,7 +1341,9 @@ fn load_progress(map: &tr_variant__Map, tor: &mut tr_torrent, helper: &mut tr_to
 //|         tr_logAddDebugTor(tor, fmt::format("Torrent needs to be verified - {}", err));
         // SAFETY: err holds the address of a NUL-terminated literal set above.
         let err_sv: &[u8] = unsafe { shim::cstr_to_sv(err) };
-        tr_logAddDebugTor!(tor, bformat!("Torrent needs to be verified - {}", B(err_sv)));
+        // [deviation: resume.152]
+        // SAFETY: tor is the live torrent the caller passed; no reference to it is held across this statement.
+        unsafe { tr_logAddDebugTor!(*tor, bformat!("Torrent needs to be verified - {}", B(err_sv))); }
 //|     }
     }
 //|     else
@@ -1329,7 +1369,7 @@ TR_ASSERT!(tr_isTorrent(tor));
 //|
 //|     tr_torrent_metainfo::migrate_file(tor->session->resumeDir(), tor->name(), tor->info_hash_string(), ".resume"sv);
 // SAFETY: tor is the live torrent the caller passed and no reference to it outlives this statement.
-unsafe { tr_torrent_metainfo::migrate_file((*(*tor).session).resumeDir(), (*tor).name(), (*tor).info_hash_string(), sv!(".resume")) };
+unsafe { tr_torrent_metainfo::migrate_file((*(*tor).session).resumeDir(), (*tor).name(), (*tor).info_hash_string().operator_string_view(), sv!(".resume")) };
 //|
 //|     auto const filename = tor->resume_file();
 // SAFETY: tor is the live torrent the caller passed and no reference to it outlives this statement.
@@ -1624,8 +1664,7 @@ fields_loaded |= SequentialDownloadFromPiece;
 //|     {
 if (fields_to_load & Peers) != 0 {
 //|         fields_loaded |= load_peers(map, tor);
-// SAFETY: tor is the live torrent the caller passed; the mutable reference lives only for this call.
-fields_loaded |= load_peers(map, unsafe { &mut *tor });
+fields_loaded |= load_peers(map, tor);
 //|     }
 }
 //|
@@ -1636,8 +1675,7 @@ fields_loaded |= load_peers(map, unsafe { &mut *tor });
 //|     {
 if (fields_to_load & Filenames) != 0 {
 //|         fields_loaded |= load_filenames(map, tor);
-// SAFETY: tor is the live torrent the caller passed; the mutable reference lives only for this call.
-fields_loaded |= load_filenames(map, unsafe { &mut *tor });
+fields_loaded |= load_filenames(map, tor);
 //|     }
 }
 //|
@@ -1648,8 +1686,7 @@ fields_loaded |= load_filenames(map, unsafe { &mut *tor });
 //|     {
 if (fields_to_load & Progress) != 0 {
 //|         fields_loaded |= load_progress(map, tor, helper);
-// SAFETY: tor is the live torrent the caller passed; the mutable reference lives only for this call.
-fields_loaded |= load_progress(map, unsafe { &mut *tor }, helper);
+fields_loaded |= load_progress(map, tor, helper);
 //|     }
 }
 //|
@@ -1658,8 +1695,7 @@ fields_loaded |= load_progress(map, unsafe { &mut *tor }, helper);
 // SAFETY: tor is the live torrent the caller passed and no reference to it outlives this statement.
 if !unsafe { (*tor).is_done() } && (fields_to_load & FilePriorities) != 0 {
 //|         fields_loaded |= load_file_priorities(map, tor);
-// SAFETY: tor is the live torrent the caller passed; the mutable reference lives only for this call.
-fields_loaded |= load_file_priorities(map, unsafe { &mut *tor });
+fields_loaded |= load_file_priorities(map, tor);
 //|     }
 }
 //|
@@ -1667,8 +1703,7 @@ fields_loaded |= load_file_priorities(map, unsafe { &mut *tor });
 //|     {
 if (fields_to_load & Dnd) != 0 {
 //|         fields_loaded |= load_dnd(map, tor);
-// SAFETY: tor is the live torrent the caller passed; the mutable reference lives only for this call.
-fields_loaded |= load_dnd(map, unsafe { &mut *tor });
+fields_loaded |= load_dnd(map, tor);
 //|     }
 }
 //|
@@ -1676,8 +1711,7 @@ fields_loaded |= load_dnd(map, unsafe { &mut *tor });
 //|     {
 if (fields_to_load & Speedlimit) != 0 {
 //|         fields_loaded |= load_speed_limits(map, tor);
-// SAFETY: tor is the live torrent the caller passed; the mutable reference lives only for this call.
-fields_loaded |= load_speed_limits(map, unsafe { &mut *tor });
+fields_loaded |= load_speed_limits(map, tor);
 //|     }
 }
 //|
@@ -1685,8 +1719,7 @@ fields_loaded |= load_speed_limits(map, unsafe { &mut *tor });
 //|     {
 if (fields_to_load & Ratiolimit) != 0 {
 //|         fields_loaded |= load_ratio_limits(map, tor);
-// SAFETY: tor is the live torrent the caller passed; the mutable reference lives only for this call.
-fields_loaded |= load_ratio_limits(map, unsafe { &mut *tor });
+fields_loaded |= load_ratio_limits(map, tor);
 //|     }
 }
 //|
@@ -1694,8 +1727,7 @@ fields_loaded |= load_ratio_limits(map, unsafe { &mut *tor });
 //|     {
 if (fields_to_load & Idlelimit) != 0 {
 //|         fields_loaded |= load_idle_limits(map, tor);
-// SAFETY: tor is the live torrent the caller passed; the mutable reference lives only for this call.
-fields_loaded |= load_idle_limits(map, unsafe { &mut *tor });
+fields_loaded |= load_idle_limits(map, tor);
 //|     }
 }
 //|
@@ -1703,8 +1735,7 @@ fields_loaded |= load_idle_limits(map, unsafe { &mut *tor });
 //|     {
 if (fields_to_load & Name) != 0 {
 //|         fields_loaded |= load_name(map, tor);
-// SAFETY: tor is the live torrent the caller passed; the mutable reference lives only for this call.
-fields_loaded |= load_name(map, unsafe { &mut *tor });
+fields_loaded |= load_name(map, tor);
 //|     }
 }
 //|
@@ -1712,8 +1743,7 @@ fields_loaded |= load_name(map, unsafe { &mut *tor });
 //|     {
 if (fields_to_load & Labels) != 0 {
 //|         fields_loaded |= load_labels(map, tor);
-// SAFETY: tor is the live torrent the caller passed; the mutable reference lives only for this call.
-fields_loaded |= load_labels(map, unsafe { &mut *tor });
+fields_loaded |= load_labels(map, tor);
 //|     }
 }
 //|
@@ -1721,8 +1751,7 @@ fields_loaded |= load_labels(map, unsafe { &mut *tor });
 //|     {
 if (fields_to_load & Group) != 0 {
 //|         fields_loaded |= load_group(map, tor);
-// SAFETY: tor is the live torrent the caller passed; the mutable reference lives only for this call.
-fields_loaded |= load_group(map, unsafe { &mut *tor });
+fields_loaded |= load_group(map, tor);
 //|     }
 }
 //|

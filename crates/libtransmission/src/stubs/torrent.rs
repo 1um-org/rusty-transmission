@@ -1,11 +1,11 @@
 // FORWARD-STUB (D-022): libtransmission/torrent.h, torrent.cc; replaced by the translation in wave 5
+use crate::bitfield::*;
 use crate::error::*;
 use crate::session::*;
 use crate::torrent_ctor::*;
 use crate::torrent_magnet::*;
 use crate::torrent_metainfo::*;
 // [deviation: torrent.001]
-use crate::bitfield::*;
 use crate::block_info::*;
 use crate::file_piece_map::*;
 use crate::interned_string::*;
@@ -780,7 +780,7 @@ impl tr_torrent {
     pub fn set_file_priority(&mut self, _file: tr_file_index_t, _priority: tr_priority_t) {
         unimplemented!("forward stub: tr_torrent::set_file_priority")
     }
-    pub fn info_hash_string(&self) -> &Vec<u8> {
+    pub fn info_hash_string(&self) -> &crate::crypto_utils::tr_sha1_string {
         unimplemented!("forward stub: tr_torrent::info_hash_string")
     }
     pub fn resume_file(&self) -> Vec<u8> {
