@@ -1004,11 +1004,13 @@ impl tr_socket_address {
 //|     static OutputIt to_compact(OutputIt out, sockaddr const* saddr)
 //|     {
 impl tr_socket_address {
+// [deviation: net.024]
 // SAFETY: out must be valid for writes as OutputIt::put requires; the caller guarantees it, as upstream's caller does.
     pub unsafe fn to_compact__3<OutputIt: shim::OutputIt<u8>>(out: OutputIt, saddr: *const libc::sockaddr) -> OutputIt {
 //|         if (auto socket_address = from_sockaddr(saddr); socket_address)
 //|         {
-        { let socket_address = tr_socket_address::from_sockaddr(saddr);
+        // SAFETY: saddr is forwarded from this function's contract.
+        { let socket_address = unsafe { tr_socket_address::from_sockaddr(saddr) };
             if socket_address.is_some() {
 //|             return socket_address->to_compact(out);
                 // SAFETY: forwarded from this function's contract.
@@ -2100,7 +2102,8 @@ return None;
 //|     // and confirm we don't have too many peers
 //|     auto const addrport = tr_socket_address::from_sockaddr(reinterpret_cast<struct sockaddr*>(&sock));
 // [deviation: net.024]
-let addrport = tr_socket_address::from_sockaddr(&sock as *const libc::sockaddr_storage as *const libc::sockaddr);
+// SAFETY: sock is a live local sockaddr_storage, so it is a valid sockaddr for the call.
+let addrport = unsafe { tr_socket_address::from_sockaddr(&sock as *const libc::sockaddr_storage as *const libc::sockaddr) };
 //|     if (!addrport || evutil_make_socket_nonblocking(sockfd) == -1 || tr_peer_socket::limit_reached(session))
 //|     {
 // SAFETY: sockfd is the descriptor accept() just returned, and it is open.
@@ -2438,7 +2441,7 @@ break 'cont;
 //|         {
 // [deviation: net.024]
 // SAFETY: ifa is a live node of the getifaddrs list, and its address is a sockaddr.
-{ let if_addr = tr_socket_address::from_sockaddr(unsafe { (*ifa).ifa_addr }); if if_addr.is_some() && if_addr.as_ref().unwrap().address().operator_eq(self) {
+{ let if_addr = unsafe { tr_socket_address::from_sockaddr((*ifa).ifa_addr) }; if if_addr.is_some() && if_addr.as_ref().unwrap().address().operator_eq(self) {
 //|             auto const ret = if_nametoindex(ifa->ifa_name);
 // SAFETY: ifa is a live node of the getifaddrs list, and ifa_name is NUL-terminated.
 let ret = unsafe { libc::if_nametoindex((*ifa).ifa_name) };
@@ -2588,14 +2591,16 @@ return None;
 //|
 //|     return from_sockaddr(reinterpret_cast<struct sockaddr const*>(&ss));
 // [deviation: net.024]
-return tr_socket_address::from_sockaddr(&ss as *const libc::sockaddr_storage as *const libc::sockaddr);
+// SAFETY: ss is a live local sockaddr_storage, so it is a valid sockaddr for the call.
+return unsafe { tr_socket_address::from_sockaddr(&ss as *const libc::sockaddr_storage as *const libc::sockaddr) };
 //| }
 } }
 //|
 //| std::optional<tr_socket_address> tr_socket_address::from_sockaddr(struct sockaddr const* from)
 //| {
 impl tr_socket_address {
-pub fn from_sockaddr(from: *const libc::sockaddr) -> Option<tr_socket_address> {
+// SAFETY: from is null or points at storage valid for the sockaddr family it names, as upstream's callers guarantee.
+pub unsafe fn from_sockaddr(from: *const libc::sockaddr) -> Option<tr_socket_address> {
 //|     if (from == nullptr)
 //|     {
 // [deviation: net.024]

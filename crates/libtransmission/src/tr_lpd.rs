@@ -1083,7 +1083,8 @@ impl tr_lpd_impl {
 //|
 //|         auto peer_sockaddr = tr_socket_address::from_sockaddr(reinterpret_cast<sockaddr*>(&foreign_addr));
         // [deviation: net.024]
-        let peer_sockaddr = tr_socket_address::from_sockaddr(&foreign_addr as *const libc::sockaddr_storage as *const libc::sockaddr);
+        // SAFETY: foreign_addr is a live local sockaddr_storage, so it is a valid sockaddr for the call.
+        let peer_sockaddr = unsafe { tr_socket_address::from_sockaddr(&foreign_addr as *const libc::sockaddr_storage as *const libc::sockaddr) };
 //|         if (!peer_sockaddr)
 //|         {
         if peer_sockaddr.is_none() {

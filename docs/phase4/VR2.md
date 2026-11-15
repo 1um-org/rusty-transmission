@@ -68,3 +68,18 @@ Results (HEAD `1fcc976`, c742e43 included):
 - Test files: 7 OK (one note).
 - ip_cache.rs N-01: unchanged, as reported.
 - Test totals: 741 passed, 0 failed, 14 ignored (workspace); line-check 163 files, exit 0.
+
+## RF2: fixes for F-VR2-1 and F-VR2-2 (net.rs)
+
+Worker fix on `port`, after VR2 (commit `2b7f31e`). No behaviour change; only the anchor and the safety contract.
+
+- **F-VR2-1 (anchor).** `net.rs` `to_compact__3` now carries `// [deviation: net.024]` above its `// SAFETY:` line and signature. The text matches the DEVIATIONS.md `net.024` row (`from_sockaddr` and `to_compact(sockaddr const*)` take `*const sockaddr`).
+- **F-VR2-2 (safe fn dereferences raw pointer).** `tr_socket_address::from_sockaddr` is now `pub unsafe fn`, with a `// SAFETY:` line above it, following the same file's `to_compact__3` precedent. Rulebook: `docs/rulebook/ffi-unsafe.md` §7 allows raw-pointer dereference only in `unsafe` code, and the SAFETY note format applies to `unsafe fn`. The body's existing inner `unsafe` blocks are unchanged.
+- **Callers.** Every call now sits in `unsafe { }` with a `// SAFETY:` line directly above it, ordered deviation tag, then SAFETY, then code (§7 item 36). Changed: `net.rs` (4 sites: `to_compact__3`, `tr_netAccept`, `from_string`, the getifaddrs loop), `announcer_udp.rs` (2), `ip_cache.rs`, `tr_lpd.rs`, `tr_dht.rs`, `tr_udp.rs` (2), `tr_utp.rs`, tests `announcer_udp_test.rs`, `net_test.rs`, `dht_test.rs`. No `// <original line>` comment was touched.
+- **Checks (Docker, `scripts/dev.sh`, with `perl alarm` timeouts):**
+  - `cargo fmt --all --check`: clean.
+  - `cargo clippy --workspace --all-targets -- -D warnings`: clean.
+  - `cargo test --workspace`: 741 passed, 0 failed, 14 ignored.
+  - `scripts/ci-inner.sh` (line-check on 163 translated files; good.rs passes; altered.rs fails with exit 1; count-unsafe with no MISSING): CI PASSED. Log in the scratchpad.
+  - `scripts/count-unsafe.sh`: TOTAL unsafe=4263, SAFETY=4247, no MISSING.
+  - `tools/devcheck/devcheck.py /w`: 1429 DEV rows, 0 findings.

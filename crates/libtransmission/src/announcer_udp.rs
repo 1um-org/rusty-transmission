@@ -1527,7 +1527,8 @@ impl tr_announcer_udp_impl {
 //|
 //|         auto const socket_address = tr_socket_address::from_sockaddr(from);
         // [deviation: net.024]
-        let socket_address = tr_socket_address::from_sockaddr(from);
+        // SAFETY: from is the sockaddr passed to handle_message, which is valid for this call as upstream requires.
+        let socket_address = unsafe { tr_socket_address::from_sockaddr(from) };
 //|         auto const ip_protocol = socket_address ? socket_address->address().type : NUM_TR_AF_INET_TYPES;
         let ip_protocol: tr_address_type = socket_address.as_ref().map_or(NUM_TR_AF_INET_TYPES, |sa| sa.address().r#type);
 //|         for (auto& tracker : trackers_)
@@ -1877,7 +1878,7 @@ pub fn tr_announcer_udp__Mediator__dns_lookup(ip_protocol: tr_address_type, name
 //|     auto socket_address = tr_socket_address::from_sockaddr(info->ai_addr);
     // [deviation: net.024]
     // SAFETY: getaddrinfo succeeded, so info is a live addrinfo until _info_uniq drops
-    let socket_address = tr_socket_address::from_sockaddr(unsafe { (*info).ai_addr });
+    let socket_address = unsafe { tr_socket_address::from_sockaddr((*info).ai_addr) };
 //|     if (!socket_address || socket_address->address().is_ipv6_ipv4_mapped())
     if socket_address.as_ref().map_or(true, |sa| sa.address().is_ipv6_ipv4_mapped()) {
 //|     {

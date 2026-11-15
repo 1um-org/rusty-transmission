@@ -185,7 +185,8 @@ unsafe extern "C" fn event_callback(s: evutil_socket_t, r#type: c_short, vsessio
     let from_str = || {
 //|         return tr_socket_address::from_sockaddr(from_sa).value_or(tr_socket_address{}).display_name();
         // [deviation: net.024]
-        return tr_socket_address::from_sockaddr(from_sa).unwrap_or(tr_socket_address::new()).display_name__2();
+        // SAFETY: from_sa points at the local from storage, which is live during this call.
+        return unsafe { tr_socket_address::from_sockaddr(from_sa) }.unwrap_or(tr_socket_address::new()).display_name__2();
 //|     };
     };
 //|
@@ -535,7 +536,8 @@ impl tr_session__tr_udp_core {
 pub fn sendto(&self, buf: *const c_void, buflen: usize, to: *const libc::sockaddr, tolen: libc::socklen_t) {
 //|     auto const addrport = tr_socket_address::from_sockaddr(to);
     // [deviation: net.024]
-    let addrport = tr_socket_address::from_sockaddr(to);
+    // SAFETY: to is a valid sockaddr for this call, as the family checks below assume.
+    let addrport = unsafe { tr_socket_address::from_sockaddr(to) };
 //|     if (to->sa_family != AF_INET && to->sa_family != AF_INET6)
 //|     {
     // SAFETY: to is a valid sockaddr for this call; its family field is always readable.

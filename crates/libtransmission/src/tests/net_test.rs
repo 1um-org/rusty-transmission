@@ -70,7 +70,8 @@ TEST_F!(NetTest, conversionsIPv4, |this| {
 //|
 //|     auto addrport = tr_socket_address::from_sockaddr(reinterpret_cast<sockaddr const*>(&ss));
     // [deviation: net.024]
-    let addrport = tr_socket_address::from_sockaddr(&ss as *const libc::sockaddr_storage as *const libc::sockaddr);
+    // SAFETY: ss is a live local sockaddr_storage, so it is a valid sockaddr for the call.
+    let addrport = unsafe { tr_socket_address::from_sockaddr(&ss as *const libc::sockaddr_storage as *const libc::sockaddr) };
 //|     ASSERT_TRUE(addrport.has_value());
     ASSERT_TRUE!(addrport.is_some());
 //|     EXPECT_EQ(addr, addrport->address());

@@ -135,7 +135,8 @@ impl tr_announcer_udp__Mediator for AnnouncerUdpTest__MockMediator {
 //|         }
     fn sendto(&mut self, buf: *const c_void, buflen: usize, sa: *const libc::sockaddr, salen: libc::socklen_t) {
         // [deviation: net.024]
-        let target = tr_socket_address::from_sockaddr(sa);
+        // SAFETY: sa is the sockaddr the announcer passes to sendto, valid for this call.
+        let target = unsafe { tr_socket_address::from_sockaddr(sa) };
         ASSERT_TRUE!(target.is_some());
         // SAFETY: buf points at buflen readable bytes, per the Mediator contract
         let bytes = unsafe { shim::slice_from_raw_parts(buf as *const u8, buflen) };

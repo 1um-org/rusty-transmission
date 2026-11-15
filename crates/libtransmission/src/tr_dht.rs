@@ -1397,9 +1397,9 @@ impl tr_dht_impl {
 //|             if (auto addrport = tr_socket_address::from_sockaddr(infop->ai_addr); addrport)
 //|             {
                 {
-                    // SAFETY: infop walks the list returned by getaddrinfo, which is live until freeaddrinfo
                     // [deviation: net.024]
-                    let addrport = tr_socket_address::from_sockaddr(unsafe { (*infop).ai_addr });
+                    // SAFETY: infop walks the list returned by getaddrinfo, which is live until freeaddrinfo
+                    let addrport = unsafe { tr_socket_address::from_sockaddr((*infop).ai_addr) };
                     if addrport.is_some() {
 //|                 nodes.emplace_back(*addrport);
                         nodes.push_back(addrport.unwrap());

@@ -172,7 +172,8 @@ unsafe fn utp_on_accept(session: *mut tr_session, utp_sock: *mut UTPSocket) {
 //|     {
     {
         // [deviation: net.024]
-        let addrport = tr_socket_address::from_sockaddr(from);
+        // SAFETY: from is the local from_storage, which is live here and holds the peer address utp_getpeername wrote.
+        let addrport = unsafe { tr_socket_address::from_sockaddr(from) };
         if addrport.is_some() {
 //|         session->addIncoming({ *addrport, utp_sock });
             // [deviation: tr_utp.009]
