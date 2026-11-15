@@ -82,8 +82,8 @@ unsafe extern "C" fn handle_signals(fd: shim::sys::evutil_socket_t, _what: c_sho
 //|         case SIGHUP:
             libc::SIGHUP => {
 //|             daemon->reconfigure();
-                // SAFETY: daemon is the live tr_daemon passed to event_new(); the reference is short-lived and only lasts for this call.
-                unsafe { (*daemon).reconfigure(); }
+                // SAFETY: daemon is the live tr_daemon passed to event_new() (the raw pointer setup_signals received); reconfigure takes the raw receiver, so no reference into the struct is live across the call.
+                unsafe { tr_daemon::reconfigure(daemon); }
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
             }
@@ -91,8 +91,8 @@ unsafe extern "C" fn handle_signals(fd: shim::sys::evutil_socket_t, _what: c_sho
 //|         case SIGTERM:
             libc::SIGINT | libc::SIGTERM => {
 //|             daemon->stop();
-                // SAFETY: daemon is the live tr_daemon passed to event_new(); the reference is short-lived and only lasts for this call.
-                unsafe { (*daemon).stop(); }
+                // SAFETY: daemon is the live tr_daemon passed to event_new() (the raw pointer setup_signals received); stop takes the raw receiver, so no reference into the struct is live across the call.
+                unsafe { tr_daemon::stop(daemon); }
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
             }
@@ -112,12 +112,14 @@ unsafe extern "C" fn handle_signals(fd: shim::sys::evutil_socket_t, _what: c_sho
 //| bool tr_daemon::setup_signals(struct event*& sig_ev)
 //| {
 impl tr_daemon {
-    pub(crate) fn setup_signals(&mut self, sig_ev: &mut *mut event) -> bool {
+    // SAFETY: the caller passes the live tr_daemon (raw receiver, D-070..D-072, D-081); the same raw pointer is stored as the signal event's callback argument, so it is never cast from a temporary `&mut`.
+    pub(crate) unsafe fn setup_signals(this: *mut tr_daemon, sig_ev: &mut *mut event) -> bool {
 //|     sigset_t mask = {};
     // SAFETY: sigset_t is a plain C bit set for which the all-zero bit pattern is the empty set.
     let mut mask: libc::sigset_t = unsafe { std::mem::zeroed() };
 //|     struct event_base* base = ev_base_;
-    let base: *mut event_base = self.ev_base_;
+    // SAFETY: this is the live tr_daemon the caller passed; the read is a short place expression.
+    let base: *mut event_base = unsafe { (*this).ev_base_ };
 //|
 //|     sigemptyset(&mask);
     // SAFETY: mask is a live sigset_t owned by this frame.
@@ -141,16 +143,17 @@ impl tr_daemon {
 //|
 //|     sigfd_ = signalfd(-1, &mask, 0);
     // SAFETY: mask is a live sigset_t; -1 asks signalfd() for a new descriptor.
-    self.sigfd_ = unsafe { libc::signalfd(-1, &mask, 0) };
+    unsafe { (*this).sigfd_ = libc::signalfd(-1, &mask, 0) };
 //|     if (sigfd_ < 0)
 //|         return false;
-    if self.sigfd_ < 0 {
+    // SAFETY: this is the live tr_daemon the caller passed; the read is a short place expression.
+    if unsafe { (*this).sigfd_ } < 0 {
         return false;
     }
 //|
 //|     sig_ev = event_new(base, sigfd_, EV_READ | EV_PERSIST, handle_signals, this);
-    // SAFETY: base is the live event base of the session, and the callback argument is this tr_daemon, which outlives the event.
-    *sig_ev = unsafe { event_new(base, self.sigfd_, (EV_READ | EV_PERSIST) as c_short, Some(handle_signals), self as *mut tr_daemon as *mut c_void) };
+    // SAFETY: base is the live event base created in start(), this is the live tr_daemon the caller passed (stored as the callback argument, which outlives the event), and sigfd_ is read as a short place expression.
+    *sig_ev = unsafe { event_new(base, (*this).sigfd_, (EV_READ | EV_PERSIST) as c_short, Some(handle_signals), this as *mut c_void) };
 //|
 //|     return sig_ev != nullptr && event_add(sig_ev, nullptr) >= 0;
     // SAFETY: *sig_ev is the event created above, or null, and the timeout argument may be null.
@@ -202,7 +205,8 @@ impl tr_daemon {
 //| void tr_daemon::cleanup_signals(struct event* sig_ev) const
 //| {
 impl tr_daemon {
-    pub(crate) fn cleanup_signals(&self, sig_ev: *mut event) {
+    // SAFETY: the caller passes the live tr_daemon (raw receiver, D-070..D-072, D-081); cleanup_signals is called from start() while the event loop's callbacks hold raw pointers to the same object.
+    pub(crate) unsafe fn cleanup_signals(this: *mut tr_daemon, sig_ev: *mut event) {
 //|     if (sig_ev != nullptr)
 //|     {
         if !sig_ev.is_null() {
@@ -219,10 +223,11 @@ impl tr_daemon {
 // [no-equivalent: preprocessor directive]
 //|     if (sigfd_ >= 0)
 //|     {
-        if self.sigfd_ >= 0 {
+        // SAFETY: this is the live tr_daemon the caller passed; the read is a short place expression.
+        if unsafe { (*this).sigfd_ } >= 0 {
 //|         close(sigfd_);
             // SAFETY: sigfd_ is the signalfd descriptor opened by setup_signals, closed only here.
-            unsafe { libc::close(self.sigfd_); }
+            unsafe { libc::close((*this).sigfd_); }
 //|     }
         }
 //| #endif /* HAVE_SYS_SIGNALFD_H */
@@ -234,7 +239,8 @@ impl tr_daemon {
 //| bool tr_daemon::spawn(bool foreground, int* exit_code, tr_error& error)
 //| {
 impl tr_daemon {
-    pub fn spawn(&mut self, foreground: bool, exit_code: &mut i32, error: &mut tr_error) -> bool {
+    // SAFETY: the caller passes the live tr_daemon (raw receiver, D-070..D-072, D-081); spawn runs start(), whose event loop re-enters the daemon through raw pointers.
+    pub unsafe fn spawn(this: *mut tr_daemon, foreground: bool, exit_code: &mut i32, error: &mut tr_error) -> bool {
 //|     *exit_code = 1;
         *exit_code = 1;
 //|
@@ -329,7 +335,8 @@ impl tr_daemon {
         }
 //|
 //|     *exit_code = start(foreground);
-        *exit_code = self.start(foreground);
+        // SAFETY: this is the live tr_daemon the caller passed; start takes the raw receiver.
+        *exit_code = unsafe { tr_daemon::start(this, foreground) };
 //|
 //|     return true;
         return true;

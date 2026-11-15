@@ -438,16 +438,16 @@ fn getConfigDir(argc: i32, argv: *const *const c_char) -> Vec<u8> {
 //|
 //|     while ((c = tr_getopt(Usage, argc, argv, std::data(Options), &optstr)) != TR_OPT_DONE)
 //|     {
-    // SAFETY: optstr and argv outlive the call; Usage and Options are statics and tr_getopt only reads them.
+    // SAFETY: optstr and argv outlive the call; Usage is a static and Options is a const whose `Options.as_ptr()` is promoted to a static, so both pointers stay valid, and tr_getopt only reads them.
     while { c = unsafe { tr_getopt(Usage.as_ptr(), argc, argv, Options.as_ptr(), &mut optstr) }; c != TR_OPT_DONE as i32 } {
 //|         if (c == 'g')
 //|         {
-    if c == b'g' as i32 {
+        if c == b'g' as i32 {
 //|             return optstr;
-    // SAFETY: tr_getopt stored in optstr a pointer into argv, which lives for the whole call.
-    return unsafe { shim::cstr_to_sv(optstr) }.to_vec();
+            // SAFETY: tr_getopt stored in optstr a pointer into argv, which lives for the whole call.
+            return unsafe { shim::cstr_to_sv(optstr) }.to_vec();
 //|         }
-    }
+        }
 //|     }
     }
 //|
@@ -759,7 +759,7 @@ fn pumpLogMessages(log_stream: *mut libc::FILE) {
     let lr = unsafe { &*l };
     printMessage(log_stream, lr.when, lr.level, &lr.name, &lr.message, lr.file, lr.line);
 //|     }
-    // SAFETY: l is a non-null node of the live tr_log_message list returned by tr_logGetQueuedMessages.
+    // SAFETY: l is a non-null node of the live tr_log_message list returned by tr_logGetQueue above.
     l = unsafe { (*l).next as *const tr_log_message };
     }
 //|
@@ -768,6 +768,7 @@ fn pumpLogMessages(log_stream: *mut libc::FILE) {
 //|     // 2. when running as a systemd unit, it's redirected to a socket
 //|     if (log_stream != stderr)
 //|     {
+    // [deviation: daemon.251] stderr is the extern static declared at the top of this file.
     // SAFETY: stderr is the C runtime stream, valid for the whole process.
     if log_stream != unsafe { stderr } {
 //|         fflush(log_stream);
@@ -786,8 +787,8 @@ fn pumpLogMessages(log_stream: *mut libc::FILE) {
 // SAFETY: libevent calls this with the arg registered in start(), a live tr_daemon.
 unsafe extern "C" fn periodic_update(_fd: shim::sys::evutil_socket_t, _what: c_short, arg: *mut c_void) {
 //|     static_cast<tr_daemon*>(arg)->periodic_update();
-    // SAFETY: arg is the live tr_daemon given to event_new(); it outlives the event.
-    unsafe { (*(arg as *mut tr_daemon)).periodic_update(); }
+    // SAFETY: arg is the live tr_daemon given to event_new(); it outlives the event, and periodic_update takes the raw receiver so no reference into the struct is live across the call.
+    unsafe { tr_daemon::periodic_update(arg as *mut tr_daemon); }
 //| }
 }
 //|
@@ -798,8 +799,8 @@ fn on_rpc_callback(_session: *mut tr_session, r#type: tr_rpc_callback_type, _tor
 //|     {
     if r#type == TR_RPC_SESSION_CLOSE {
 //|         static_cast<tr_daemon*>(arg)->stop();
-        // SAFETY: arg is the live tr_daemon given as RPC user data; the callback can re-enter, so only a raw pointer is used (D-070..D-072).
-        unsafe { (*(arg as *mut tr_daemon)).stop(); }
+        // SAFETY: arg is the live tr_daemon given as RPC user data; the callback re-enters the daemon from inside the event loop that start() runs, so stop takes the raw receiver and no reference into the struct is live across the call (D-070..D-072, D-081).
+        unsafe { tr_daemon::stop(arg as *mut tr_daemon); }
 //|     }
     }
 //|     return TR_RPC_OK;
@@ -837,9 +838,11 @@ fn load_settings(config_dir: &[u8]) -> tr_variant {
 //| bool tr_daemon::reopen_log_file(char const* filename)
 //| {
 impl tr_daemon {
-    fn reopen_log_file(&mut self, filename: *const c_char) -> bool {
+    // SAFETY: the caller passes the live tr_daemon (raw receiver, D-070..D-072, D-081); reopen_log_file is reached from parse_args and reconfigure, so no reference into the struct is held by this function across any call.
+    unsafe fn reopen_log_file(this: *mut tr_daemon, filename: *const c_char) -> bool {
 //|     auto* const old_stream = log_stream_;
-    let old_stream: *mut libc::FILE = self.log_stream_;
+    // SAFETY: this is the live tr_daemon the caller passed; the read is a short place expression.
+    let old_stream: *mut libc::FILE = unsafe { (*this).log_stream_ };
 //|
 //|     auto* new_stream = std::fopen(filename, "a");
     // SAFETY: filename is the NUL-terminated path the caller passed, valid for this call; "a" is a literal.
@@ -869,10 +872,12 @@ impl tr_daemon {
     }
 //|
 //|     log_stream_ = new_stream;
-    self.log_stream_ = new_stream;
+    // SAFETY: this is the live tr_daemon the caller passed; the write is a short place expression.
+    unsafe { (*this).log_stream_ = new_stream; }
 //|
 //|     if (old_stream != nullptr && old_stream != stderr)
 //|     {
+    // [deviation: daemon.251] stderr is the extern static declared at the top of this file.
     // SAFETY: stderr is the C stdio global; reading its pointer value is always valid.
     if !old_stream.is_null() && old_stream != unsafe { stderr } {
 //|         fclose(old_stream);
@@ -890,11 +895,14 @@ impl tr_daemon {
 //| void tr_daemon::report_status()
 //| {
 impl tr_daemon {
-    fn report_status(&mut self) {
+    // SAFETY: the caller passes the live tr_daemon (raw receiver, D-070..D-072, D-081); reached from the periodic timer callback.
+    unsafe fn report_status(this: *mut tr_daemon) {
 //|     double const up = tr_sessionGetRawSpeed_KBps(my_session_, TR_UP);
-    let up: f64 = tr_sessionGetRawSpeed_KBps(self.my_session_, TR_UP);
+    // SAFETY: this is the live tr_daemon the caller passed; the read is a short place expression.
+    let up: f64 = tr_sessionGetRawSpeed_KBps(unsafe { (*this).my_session_ }, TR_UP);
 //|     double const dn = tr_sessionGetRawSpeed_KBps(my_session_, TR_DOWN);
-    let dn: f64 = tr_sessionGetRawSpeed_KBps(self.my_session_, TR_DOWN);
+    // SAFETY: this is the live tr_daemon the caller passed; the read is a short place expression.
+    let dn: f64 = tr_sessionGetRawSpeed_KBps(unsafe { (*this).my_session_ }, TR_DOWN);
 //|
 //|     if (up > 0 || dn > 0)
 //|     {
@@ -916,11 +924,14 @@ impl tr_daemon {
 //| void tr_daemon::periodic_update()
 //| {
 impl tr_daemon {
-    pub fn periodic_update(&mut self) {
+    // SAFETY: the caller passes the live tr_daemon (raw receiver, D-070..D-072, D-081); called from the libevent timer callback inside start()'s event loop.
+    pub unsafe fn periodic_update(this: *mut tr_daemon) {
 //|     pumpLogMessages(log_stream_);
-    pumpLogMessages(self.log_stream_);
+    // SAFETY: this is the live tr_daemon the caller passed; the read is a short place expression.
+    pumpLogMessages(unsafe { (*this).log_stream_ });
 //|     report_status();
-    self.report_status();
+    // SAFETY: this is the live tr_daemon the caller passed and no reference into it is held here.
+    unsafe { tr_daemon::report_status(this); }
 //| }
     }
 }
@@ -1050,7 +1061,9 @@ impl tr_daemon {
     *foreground = false;
 //|
 //|     auto* const map = settings_.get_if<tr_variant::Map>();
-    let map_ptr: *mut tr_variant__Map = match self.settings_.get_if::<tr_variant__Map>() { Some(m) => m as *mut tr_variant__Map, None => return false };
+    if self.settings_.get_if::<tr_variant__Map>().is_none() {
+        return false;
+    }
 //|     if (map == nullptr)
 //|     {
 // [no-equivalent: null check folded into the match on the previous line]
@@ -1071,8 +1084,8 @@ impl tr_daemon {
             break;
         }
         // [deviation: daemon.156] the while condition that assigns c becomes loop with an explicit break.
-        // SAFETY: map_ptr points into self.settings_, which reopen_log_file does not touch, so no other live reference to the map exists.
-        let map = unsafe { &mut *map_ptr };
+        // The map is re-derived from self.settings_ on every iteration: case 'e' calls reopen_log_file, which takes the raw receiver, so no reference into the struct is kept across it.
+        let map = match self.settings_.get_if::<tr_variant__Map>() { Some(m) => m, None => return false };
 //|         switch (c)
 //|         {
         // [deviation: daemon.155] char case labels become their integer code points (i32 match); TR_OPT_UNK is a guard arm since it is an i8 constant.
@@ -1175,7 +1188,8 @@ impl tr_daemon {
             101 /* 'e' */ => {
 //|             if (reopen_log_file(optstr))
 //|             {
-                if self.reopen_log_file(optstr) {
+                // SAFETY: self is the live tr_daemon (the unique borrow is reborrowed as the raw receiver); map is not used after this call in this arm and is re-derived at the top of the next iteration.
+                if unsafe { tr_daemon::reopen_log_file(self, optstr) } {
 //|                 log_file_name_ = optstr;
                     self.log_file_name_ = optstr;
 //|             }
@@ -1565,14 +1579,17 @@ impl tr_daemon {
 //| void tr_daemon::reconfigure()
 //| {
 impl tr_daemon {
-    pub fn reconfigure(&mut self) {
+    // SAFETY: the caller passes the live tr_daemon (raw receiver, D-070..D-072, D-081); reconfigure is entered from the signal handler and from start() while the event loop runs.
+    pub unsafe fn reconfigure(this: *mut tr_daemon) {
 //|     if (my_session_ == nullptr)
 //|     {
-    if self.my_session_.is_null() {
+    // SAFETY: this is the live tr_daemon the caller passed; the read is a short place expression.
+    if unsafe { (*this).my_session_.is_null() } {
 //|         tr_logAddInfo(_("Deferring reload until session is fully started."));
         tr_logAddInfo!(__!(b"Deferring reload until session is fully started.").to_vec());
 //|         seen_hup_ = true;
-        self.seen_hup_ = true;
+        // SAFETY: this is the live tr_daemon the caller passed; the write is a short place expression.
+        unsafe { (*this).seen_hup_ = true; }
 //|     }
 //|     else
 //|     {
@@ -1605,14 +1622,17 @@ impl tr_daemon {
 //|         /* reopen the logfile to allow for log rotation */
 //|         if (log_file_name_ != nullptr)
 //|         {
-        if !self.log_file_name_.is_null() {
+        // SAFETY: this is the live tr_daemon the caller passed; the read is a short place expression.
+        if unsafe { !(*this).log_file_name_.is_null() } {
 //|             reopen_log_file(log_file_name_);
-            self.reopen_log_file(self.log_file_name_);
+            // SAFETY: this is the live tr_daemon the caller passed; the raw receiver is passed on and no reference into the struct is held.
+            unsafe { tr_daemon::reopen_log_file(this, (*this).log_file_name_); }
 //|         }
         }
 //|
 //|         configDir = tr_sessionGetConfigDir(my_session_);
-        configDir = tr_sessionGetConfigDir(self.my_session_);
+        // SAFETY: this is the live tr_daemon the caller passed; the read is a short place expression.
+        configDir = tr_sessionGetConfigDir(unsafe { (*this).my_session_ });
 //|         tr_logAddInfo(fmt::format(fmt::runtime(_("Reloading settings from '{path}'")), fmt::arg("path", configDir)));
         // SAFETY: configDir is the NUL-terminated config directory owned by the session, valid for this call.
         let config_dir_sv = unsafe { shim::cstr_to_sv(configDir) };
@@ -1620,9 +1640,11 @@ impl tr_daemon {
         tr_logAddInfo!(shim::fmt_runtime(__!(b"Reloading settings from '{path}'"), &[("path", &shim::B(config_dir_sv) as &dyn std::fmt::Display)]));
 //|
 //|         tr_sessionSet(my_session_, load_settings(configDir));
-        tr_sessionSet(self.my_session_, &load_settings(config_dir_sv));
+        // SAFETY: this is the live tr_daemon the caller passed; the read is a short place expression.
+        tr_sessionSet(unsafe { (*this).my_session_ }, &load_settings(config_dir_sv));
 //|         tr_sessionReloadBlocklists(my_session_);
-        tr_sessionReloadBlocklists(self.my_session_);
+        // SAFETY: this is the live tr_daemon the caller passed; the read is a short place expression.
+        tr_sessionReloadBlocklists(unsafe { (*this).my_session_ });
 //|
 //|         sd_notify(0, "STATUS=Reload complete.\nREADY=1\n");
 // [no-equivalent: sd_notify expands to nothing without WITH_SYSTEMD (daemon.cc:63)]
@@ -1635,10 +1657,11 @@ impl tr_daemon {
 //| void tr_daemon::stop()
 //| {
 impl tr_daemon {
-    pub fn stop(&mut self) {
+    // SAFETY: the caller passes the live tr_daemon (raw receiver, D-070..D-072, D-081); stop is entered from the RPC callback and the signal handler inside start()'s event loop.
+    pub unsafe fn stop(this: *mut tr_daemon) {
 //|     event_base_loopexit(ev_base_, nullptr);
-        // SAFETY: ev_base_ is the live event base the daemon created in start(); a null timeout is allowed.
-        unsafe { event_base_loopexit(self.ev_base_, std::ptr::null()); }
+        // SAFETY: this is the live tr_daemon the caller passed, ev_base_ is the live event base the daemon created in start(), and a null timeout is allowed.
+        unsafe { event_base_loopexit((*this).ev_base_, std::ptr::null()); }
 //| }
     }
 }
@@ -1646,13 +1669,9 @@ impl tr_daemon {
 //| int tr_daemon::start([[maybe_unused]] bool foreground)
 //| {
 impl tr_daemon {
-    pub fn start(&mut self, foreground: bool) -> i32 {
-        // D-070..D-072 raw form: the libevent loop, the RPC callback and the signal handlers re-enter this object through raw pointers, so no &mut self is held across them; every field access below goes through `this`, which is the live tr_daemon the caller borrowed.
-        let this: *mut tr_daemon = self;
-        // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
-        let config_dir: &Vec<u8> = unsafe { &(*this).config_dir_ };
-        // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
-        let settings: &tr_variant = unsafe { &(*this).settings_ };
+    // SAFETY: the caller passes the live tr_daemon (raw receiver, D-070..D-072, D-081); it outlives start(), which runs the event loop that re-enters it through the timer, RPC and signal callbacks.
+    pub unsafe fn start(this: *mut tr_daemon, foreground: bool) -> i32 {
+        // D-070..D-072 raw form: the libevent loop, the RPC callback and the signal handlers re-enter this object through raw pointers, so no reference into the struct is held across a call that takes the receiver; every field access below is a short place expression through `this`, and config_dir_ and settings_ are re-derived at each use.
         // [deviation: daemon.200] declarations hoisted above the labelled block for goto CLEANUP
         let mut sig_ev: *mut event;
         let mut pidfile_created: bool;
@@ -1672,7 +1691,7 @@ impl tr_daemon {
         sig_ev = std::ptr::null_mut();
 //|     if (ev_base_ == nullptr || !setup_signals(sig_ev))
         // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
-        if unsafe { (*this).ev_base_.is_null() || !(*this).setup_signals(&mut sig_ev) } {
+        if unsafe { (*this).ev_base_.is_null() || !tr_daemon::setup_signals(this, &mut sig_ev) } {
 //|     {
 //|         auto const error_code = errno;
             let error_code = libtransmission::shim::errno();
@@ -1688,7 +1707,7 @@ impl tr_daemon {
             printMessage__2(unsafe { (*this).log_stream_ }, TR_LOG_ERROR, MyName, &errmsg, file!().as_bytes(), line!() as i64);
 //|         cleanup_signals(sig_ev);
             // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
-            unsafe { (*this).cleanup_signals(sig_ev) };
+            unsafe { tr_daemon::cleanup_signals(this, sig_ev) };
 //|         return 1;
             return 1;
 //|     }
@@ -1706,7 +1725,10 @@ impl tr_daemon {
 //|
 //|     if (auto const deadline = std::chrono::steady_clock::now() + LockPatience; tr_configDirIsContended(config_dir_))
 //|     {
-        let deadline = libtransmission::shim::steady_clock::now() + LockPatience; if libtransmission::config_dir_lock::tr_configDirIsContended(config_dir) {
+        {
+        let deadline = libtransmission::shim::steady_clock::now() + LockPatience;
+        // SAFETY: this is the live tr_daemon the caller passed; config_dir_ is borrowed only for this call.
+        if libtransmission::config_dir_lock::tr_configDirIsContended(unsafe { &(*this).config_dir_ }) {
 //|         // printMessage rather than the log, which is not routed anywhere this early.
 //|         // A start that pauses for fifteen seconds has to say why while it happens.
 //|         printMessage(
@@ -1717,8 +1739,8 @@ impl tr_daemon {
 //|             __FILE__,
 //|             __LINE__);
 // [deviation: daemon.202]
-            // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
-            printMessage__2(unsafe { (*this).log_stream_ }, TR_LOG_INFO, MyName, &libtransmission::shim::fmt_runtime(__!(b"Waiting for another process to release '{path}'"), &[("path", &libtransmission::shim::B(config_dir) as &dyn std::fmt::Display)]), file!().as_bytes(), line!() as i64);
+            // SAFETY: this is the live tr_daemon the caller passed; log_stream_ and config_dir_ are read as short place expressions.
+            printMessage__2(unsafe { (*this).log_stream_ }, TR_LOG_INFO, MyName, &libtransmission::shim::fmt_runtime(__!(b"Waiting for another process to release '{path}'"), &[("path", &libtransmission::shim::B(unsafe { &(*this).config_dir_ }) as &dyn std::fmt::Display)]), file!().as_bytes(), line!() as i64);
 //|
 //|         do
 //|         {
@@ -1726,18 +1748,22 @@ impl tr_daemon {
 //|             std::this_thread::sleep_for(LockRetryInterval);
                 libtransmission::shim::sleep_for(LockRetryInterval);
 //|         } while (tr_configDirIsContended(config_dir_) && std::chrono::steady_clock::now() < deadline);
-                if !(libtransmission::config_dir_lock::tr_configDirIsContended(config_dir) && libtransmission::shim::steady_clock::now() < deadline) {
+                // SAFETY: this is the live tr_daemon the caller passed; config_dir_ is borrowed only for this call.
+                if !(libtransmission::config_dir_lock::tr_configDirIsContended(unsafe { &(*this).config_dir_ }) && libtransmission::shim::steady_clock::now() < deadline) {
                     break;
                 }
             }
 //|     }
         }
+        }
 //|
 //|     auto* session = tr_sessionInit(config_dir_, true, settings_);
-        let session = tr_sessionInit(config_dir, true, settings);
+        // SAFETY: this is the live tr_daemon the caller passed; config_dir_ and settings_ are borrowed only for this call.
+        let session = tr_sessionInit(unsafe { &(*this).config_dir_ }, true, unsafe { &(*this).settings_ });
 //|     tr_logAddInfo(fmt::format(fmt::runtime(_("Loading settings from '{path}'")), fmt::arg("path", config_dir_)));
 // [deviation: daemon.203]
-        tr_logAddInfo!(libtransmission::shim::fmt_runtime(__!(b"Loading settings from '{path}'"), &[("path", &libtransmission::shim::B(config_dir) as &dyn std::fmt::Display)]));
+        // SAFETY: this is the live tr_daemon the caller passed; config_dir_ is borrowed only for this call.
+        tr_logAddInfo!(libtransmission::shim::fmt_runtime(__!(b"Loading settings from '{path}'"), &[("path", &libtransmission::shim::B(unsafe { &(*this).config_dir_ }) as &dyn std::fmt::Display)]));
 //|
 //|     // The session's own lock is the one that decides. Each probe above released the lock
 //|     // it took to ask, so a free answer only ever described that moment.
@@ -1748,7 +1774,8 @@ impl tr_daemon {
 //|             fmt::runtime(_("Another process is already using '{path}'.")),
 //|             fmt::arg("path", config_dir_));
 // [deviation: daemon.204]
-            let errmsg = libtransmission::shim::fmt_runtime(__!(b"Another process is already using '{path}'."), &[("path", &libtransmission::shim::B(config_dir) as &dyn std::fmt::Display)]);
+            // SAFETY: this is the live tr_daemon the caller passed; config_dir_ is borrowed only for this call.
+            let errmsg = libtransmission::shim::fmt_runtime(__!(b"Another process is already using '{path}'."), &[("path", &libtransmission::shim::B(unsafe { &(*this).config_dir_ }) as &dyn std::fmt::Display)]);
 //|         printMessage(log_stream_, TR_LOG_ERROR, MyName, errmsg, __FILE__, __LINE__);
             // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
             printMessage__2(unsafe { (*this).log_stream_ }, TR_LOG_ERROR, MyName, &errmsg, file!().as_bytes(), line!() as i64);
@@ -1756,7 +1783,7 @@ impl tr_daemon {
             tr_sessionClose(session, 1);
 //|         cleanup_signals(sig_ev);
             // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
-            unsafe { (*this).cleanup_signals(sig_ev) };
+            unsafe { tr_daemon::cleanup_signals(this, sig_ev) };
 //|         return 1;
             return 1;
 //|     }
@@ -1767,10 +1794,12 @@ impl tr_daemon {
 //|
 //|     tr_sessionSaveSettings(session, config_dir_.c_str(), settings_);
         // SAFETY: session/my_session_ is the live tr_session created in start(), freed only by tr_sessionClose below; ctor is the live tr_ctor from tr_ctorNew.
-        tr_sessionSaveSettings(unsafe { &*session }, libtransmission::shim::strings::c_str(config_dir).as_ptr(), settings);
+        // SAFETY: session is the live tr_session returned by tr_sessionInit above; this is the live tr_daemon the caller passed, and config_dir_ and settings_ are borrowed only for this call.
+        tr_sessionSaveSettings(unsafe { &*session }, libtransmission::shim::strings::c_str(unsafe { &(*this).config_dir_ }).as_ptr(), unsafe { &(*this).settings_ });
 //|
 //|     auto const* const settings_map = settings_.get_if<tr_variant::Map>();
-        let settings_map = settings.get_if__2::<tr_variant__Map>();
+        // SAFETY: this is the live tr_daemon the caller passed; settings_ is borrowed only for this check, and the map is re-derived at each later use.
+        let settings_map = unsafe { (*this).settings_.get_if__2::<tr_variant__Map>() };
 //|     if (settings_map == nullptr)
         if settings_map.is_none() {
 //|     {
@@ -1783,10 +1812,10 @@ impl tr_daemon {
             return 1;
 //|     }
         }
-        let settings_map = settings_map.unwrap();
 //|
 //|     auto const sz_pid_filename = std::string{ settings_map->value_if<std::string_view>(TR_KEY_pidfile).value_or(""sv) };
-        sz_pid_filename = settings_map.value_if::<&[u8]>(TR_KEY_pidfile).unwrap_or(b"").to_vec();
+        // SAFETY: this is the live tr_daemon the caller passed; settings_ is borrowed only for this statement.
+        sz_pid_filename = unsafe { (*this).settings_.get_if__2::<tr_variant__Map>().unwrap() }.value_if::<&[u8]>(TR_KEY_pidfile).unwrap_or(b"").to_vec();
 //|     auto pidfile_created = false;
         pidfile_created = false;
 //|     if (!std::empty(sz_pid_filename))
@@ -1835,14 +1864,15 @@ impl tr_daemon {
 //|
 //|     if (settings_map->value_if<bool>(TR_KEY_rpc_authentication_required).value_or(false))
 //|     {
-        if settings_map.value_if::<bool>(TR_KEY_rpc_authentication_required).unwrap_or(false) {
+        // SAFETY: this is the live tr_daemon the caller passed; settings_ is borrowed only for this condition.
+        if unsafe { (*this).settings_.get_if__2::<tr_variant__Map>().unwrap() }.value_if::<bool>(TR_KEY_rpc_authentication_required).unwrap_or(false) {
 //|         tr_logAddInfo(_("Requiring authentication"));
             tr_logAddInfo!(__!(b"Requiring authentication").to_vec());
 //|     }
         }
 //|
 //|     my_session_ = session;
-        // SAFETY: session/my_session_ is the live tr_session created in start(), freed only by tr_sessionClose below; ctor is the live tr_ctor from tr_ctorNew.
+        // SAFETY: this is the live tr_daemon the caller passed; the write is a short place expression, and session is the live tr_session returned by tr_sessionInit.
         unsafe { (*this).my_session_ = session; }
 //|
 //|     /* If we got a SIGHUP during startup, process that now. */
@@ -1852,7 +1882,7 @@ impl tr_daemon {
         if unsafe { (*this).seen_hup_ } {
 //|         reconfigure();
             // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
-            unsafe { (*this).reconfigure() };
+            unsafe { tr_daemon::reconfigure(this) };
 //|     }
         }
 //|
@@ -1861,13 +1891,18 @@ impl tr_daemon {
         watchdir = None;
 //|     if (settings_map->value_if<bool>(TR_KEY_watch_dir_enabled).value_or(false))
 //|     {
-        if settings_map.value_if::<bool>(TR_KEY_watch_dir_enabled).unwrap_or(false) {
+        // SAFETY: this is the live tr_daemon the caller passed; settings_ is borrowed only for this condition.
+        if unsafe { (*this).settings_.get_if__2::<tr_variant__Map>().unwrap() }.value_if::<bool>(TR_KEY_watch_dir_enabled).unwrap_or(false) {
 //|         auto const force_generic = settings_map->value_if<bool>(TR_KEY_watch_dir_force_generic).value_or(false);
-            let force_generic = settings_map.value_if::<bool>(TR_KEY_watch_dir_force_generic).unwrap_or(false);
+            // SAFETY: this is the live tr_daemon the caller passed; settings_ is borrowed only for this statement.
+            let force_generic = unsafe { (*this).settings_.get_if__2::<tr_variant__Map>().unwrap() }.value_if::<bool>(TR_KEY_watch_dir_force_generic).unwrap_or(false);
 //|
 //|         if (auto dir = settings_map->value_if<std::string_view>(TR_KEY_watch_dir).value_or(""sv); !std::empty(dir))
 //|         {
-            let dir = settings_map.value_if::<&[u8]>(TR_KEY_watch_dir).unwrap_or(b""); if !dir.is_empty() {
+            {
+            // SAFETY: this is the live tr_daemon the caller passed; dir borrows settings_, which no call in this block mutates.
+            let dir = unsafe { (*this).settings_.get_if__2::<tr_variant__Map>().unwrap() }.value_if::<&[u8]>(TR_KEY_watch_dir).unwrap_or(b"");
+            if !dir.is_empty() {
 //|             tr_logAddInfo(fmt::format(fmt::runtime(_("Watching '{path}' for new torrent files")), fmt::arg("path", dir)));
 // [deviation: daemon.207]
                 tr_logAddInfo!(libtransmission::shim::fmt_runtime(__!(b"Watching '{path}' for new torrent files"), &[("path", &libtransmission::shim::B(dir) as &dyn std::fmt::Display)]));
@@ -1886,8 +1921,9 @@ impl tr_daemon {
 //|             watchdir = force_generic ? Watchdir::create_generic(dir, handler, timer_maker) :
 //|                                        Watchdir::create(dir, handler, timer_maker, ev_base_);
                 // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
-                watchdir = if force_generic { <dyn libtransmission::watchdir::Watchdir>::create_generic(dir, handler, &mut timer_maker, <dyn libtransmission::watchdir::Watchdir>::generic_rescan_interval()) } else { <dyn libtransmission::watchdir::Watchdir>::create(dir, handler, &mut timer_maker, unsafe { (*this).ev_base_ }) };
+                watchdir = if force_generic { <dyn libtransmission::watchdir::Watchdir>::create_generic(dir, handler, &mut timer_maker, <dyn libtransmission::watchdir::Watchdir>::generic_rescan_interval() /* default argument of Watchdir::create_generic (watchdir.h:60) */) } else { <dyn libtransmission::watchdir::Watchdir>::create(dir, handler, &mut timer_maker, unsafe { (*this).ev_base_ }) };
 //|         }
+            }
             }
 //|     }
         }
@@ -1901,7 +1937,8 @@ impl tr_daemon {
 //|
 //|         if (settings_map->value_if<bool>(TR_KEY_start_paused).value_or(false))
 //|         {
-            if settings_map.value_if::<bool>(TR_KEY_start_paused).unwrap_or(false) {
+            // SAFETY: this is the live tr_daemon the caller passed; settings_ is borrowed only for this condition.
+            if unsafe { (*this).settings_.get_if__2::<tr_variant__Map>().unwrap() }.value_if::<bool>(TR_KEY_start_paused).unwrap_or(false) {
 //|             tr_ctorSetPaused(ctor, TR_FORCE, true);
                 // SAFETY: session/my_session_ is the live tr_session created in start(), freed only by tr_sessionClose below; ctor is the live tr_ctor from tr_ctorNew.
                 libtransmission::torrent_ctor::tr_ctorSetPaused(unsafe { &mut *ctor }, libtransmission::transmission::TR_FORCE, true);
@@ -1935,7 +1972,7 @@ impl tr_daemon {
 //|         constexpr auto one_sec = timeval{ 1, 0 }; // 1 second
             let one_sec = libc::timeval { tv_sec: 1, tv_usec: 0 }; // 1 second
 //|         status_ev = event_new(ev_base_, -1, EV_PERSIST, &::periodic_update, this);
-            // SAFETY: status_ev was created by event_new on ev_base_ and is still live; one_sec outlives the call.
+            // SAFETY: this is the live tr_daemon the caller passed and ev_base_ is the live event base created in start(); periodic_update is a valid libevent callback and `this` outlives the event.
             status_ev = unsafe { event_new((*this).ev_base_, -1, EV_PERSIST as i16, Some(periodic_update), this as *mut std::ffi::c_void) };
 //|
 //|         if (status_ev == nullptr)
@@ -2016,27 +2053,27 @@ impl tr_daemon {
 //|     {
         if !status_ev.is_null() {
 //|         event_del(status_ev);
-            // SAFETY: status_ev was created by event_new on ev_base_ and is still live; one_sec outlives the call.
+            // SAFETY: status_ev was created by event_new on the live ev_base_ above and is deleted and freed only here.
             unsafe { event_del(status_ev) };
 //|         event_free(status_ev);
-            // SAFETY: status_ev was created by event_new on ev_base_ and is still live; one_sec outlives the call.
+            // SAFETY: status_ev was created by event_new on the live ev_base_ above and is deleted and freed only here.
             unsafe { event_free(status_ev) };
 //|     }
         }
 //|
 //|     cleanup_signals(sig_ev);
         // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
-        unsafe { (*this).cleanup_signals(sig_ev) };
+        unsafe { tr_daemon::cleanup_signals(this, sig_ev) };
 //|
 //|     event_base_free(ev_base_);
         // SAFETY: this is the live tr_daemon that start() was called on, and ev_base_ is the event base created in start().
         unsafe { event_base_free((*this).ev_base_) };
 //|
 //|     tr_sessionSaveSettings(my_session_, config_dir_.c_str(), settings_);
-        // SAFETY: session/my_session_ is the live tr_session created in start(), freed only by tr_sessionClose below; ctor is the live tr_ctor from tr_ctorNew.
-        tr_sessionSaveSettings(unsafe { &*(*this).my_session_ }, libtransmission::shim::strings::c_str(config_dir).as_ptr(), settings);
+        // SAFETY: my_session_ is still the live tr_session (closed only by tr_sessionClose below), and this is the live tr_daemon the caller passed; config_dir_ and settings_ are borrowed only for this call.
+        tr_sessionSaveSettings(unsafe { &*(*this).my_session_ }, libtransmission::shim::strings::c_str(unsafe { &(*this).config_dir_ }).as_ptr(), unsafe { &(*this).settings_ });
 //|     tr_sessionClose(my_session_);
-        // SAFETY: session/my_session_ is the live tr_session created in start(), freed only by tr_sessionClose below; ctor is the live tr_ctor from tr_ctorNew.
+        // SAFETY: my_session_ is the live tr_session created in start(); this is its last use, and tr_sessionClose frees it.
         tr_sessionClose(unsafe { (*this).my_session_ }, 15); // default argument of tr_sessionClose (transmission.h:258)
 //|     pumpLogMessages(log_stream_);
         // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
@@ -2107,6 +2144,7 @@ impl tr_daemon {
 //|     {
         if *foreground && self.log_stream_.is_null() {
 //|         log_stream_ = stderr;
+            // [deviation: daemon.251] stderr is the extern static declared at the top of this file.
             // SAFETY: stderr is the C runtime stream, valid for the whole process.
             self.log_stream_ = unsafe { stderr };
 //|     }
@@ -2157,9 +2195,12 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
     let mut ret: i32 = 0;
 //|     auto daemon = tr_daemon{};
     let mut daemon = tr_daemon::default();
+    // D-070..D-072, D-081: the raw pointer is derived once here and is the only way `daemon` is reached until it is dropped, because spawn and start run the event loop that re-enters the daemon through raw pointers.
+    let this: *mut tr_daemon = &mut daemon;
 //|     if (!daemon.init(argc, argv, &foreground, &ret))
 //|     {
-    if !daemon.init(argc, argv, &mut foreground, &mut ret) {
+    // SAFETY: this points to the local `daemon`, which is live and not otherwise borrowed; init's unique reborrow is short-lived.
+    if !unsafe { (*this).init(argc, argv, &mut foreground, &mut ret) } {
 //|         return ret;
         return ret;
 //|     }
@@ -2167,10 +2208,15 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
 //|
 //|     if (auto error = tr_error{}; !daemon.spawn(foreground, &ret, error))
 //|     {
-    let mut error = tr_error::new(); if !daemon.spawn(foreground, &mut ret, &mut error) {
+    {
+    let mut error = tr_error::new();
+    // SAFETY: this points to the local `daemon`, which is live and not otherwise borrowed; spawn takes the raw receiver.
+    if !unsafe { tr_daemon::spawn(this, foreground, &mut ret, &mut error) } {
 //|         daemon.handle_error(error);
-        daemon.handle_error(&error);
+        // SAFETY: this points to the live local `daemon`; handle_error's shared reborrow is short-lived.
+        unsafe { (*this).handle_error(&error) };
 //|     }
+    }
     }
 //|     return ret;
     return ret;
