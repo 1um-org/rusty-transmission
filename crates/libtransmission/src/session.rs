@@ -500,8 +500,8 @@ impl tr_session__PortForwardingMediator {
             // SAFETY: session_ is live (as upstream)
             unsafe { (*self.session_).advertised_peer_port_ = public_port };
 //|                 session_.onAdvertisedPeerPortChanged();
-            // SAFETY: session_ is live (as upstream)
-            unsafe { (*self.session_).onAdvertisedPeerPortChanged() };
+            // SAFETY: session_ is live (as upstream); raw receiver, no `&mut tr_session` is formed or held; this mediator path is the re-entry path into the session from the port-forwarding timer (D-115(a1), Miri list)
+            unsafe { tr_session::onAdvertisedPeerPortChanged(self.session_) };
 //|             }
         }
 //|         }
@@ -772,8 +772,8 @@ impl tr_session__IPCacheMediator {
 impl tr_session__IPCacheMediator {
     pub fn fetch(&mut self, options: tr_web__FetchOptions) {
 //|             session_.fetch(std::move(options));
-        // SAFETY: session_ is live (as upstream)
-        unsafe { (*self.session_).fetch(options) };
+        // SAFETY: session_ is live (as upstream); raw receiver, no `&mut tr_session` is formed (D-115(a1)); re-entry path: web_ fetch only
+        unsafe { tr_session::fetch(self.session_, options) };
 //|         }
     }
 }
@@ -2456,13 +2456,19 @@ impl tr_session {
 //|     void onIdleLimitHit(tr_torrent* tor)
 //|     {
 impl tr_session {
-    pub fn onIdleLimitHit(&mut self, tor: *mut tr_torrent) {
+    // [deviation: session.553]
+    // SAFETY: the caller upholds the pointer and liveness contract named in the function note (as upstream)
+    pub unsafe fn onIdleLimitHit(this: *mut tr_session, tor: *mut tr_torrent) {
 //|         if (idle_limit_hit_callback_ != nullptr)
 //|         {
-        if self.idle_limit_hit_callback_.is_some() {
+        // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); no `&mut tr_session` is live across the callback, which may re-enter the session
+        if unsafe { (*this).idle_limit_hit_callback_.is_some() } {
 //|             idle_limit_hit_callback_(this, tor, idle_limit_hit_user_data_);
-        let user_data = self.idle_limit_hit_user_data_;
-        (self.idle_limit_hit_callback_.unwrap())(self as *mut tr_session, tor, user_data);
+        // SAFETY: as above
+        let user_data = unsafe { (*this).idle_limit_hit_user_data_ };
+        // SAFETY: as above; the callback is the re-entry path
+        let cb = unsafe { (*this).idle_limit_hit_callback_.unwrap() };
+        cb(this, tor, user_data);
 //|         }
         }
 //|     }
@@ -2484,13 +2490,19 @@ impl tr_session {
 //|     void onRatioLimitHit(tr_torrent* tor)
 //|     {
 impl tr_session {
-    pub fn onRatioLimitHit(&mut self, tor: *mut tr_torrent) {
+    // [deviation: session.553]
+    // SAFETY: the caller upholds the pointer and liveness contract named in the function note (as upstream)
+    pub unsafe fn onRatioLimitHit(this: *mut tr_session, tor: *mut tr_torrent) {
 //|         if (ratio_limit_hit_cb_ != nullptr)
 //|         {
-        if self.ratio_limit_hit_cb_.is_some() {
+        // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); no `&mut tr_session` is live across the callback, which may re-enter the session
+        if unsafe { (*this).ratio_limit_hit_cb_.is_some() } {
 //|             ratio_limit_hit_cb_(this, tor, ratio_limit_hit_user_data_);
-        let user_data = self.ratio_limit_hit_user_data_;
-        (self.ratio_limit_hit_cb_.unwrap())(self as *mut tr_session, tor, user_data);
+        // SAFETY: as above
+        let user_data = unsafe { (*this).ratio_limit_hit_user_data_ };
+        // SAFETY: as above; the callback is the re-entry path
+        let cb = unsafe { (*this).ratio_limit_hit_cb_.unwrap() };
+        cb(this, tor, user_data);
 //|         }
         }
 //|     }
@@ -2512,13 +2524,19 @@ impl tr_session {
 //|     void onMetadataCompleted(tr_torrent* tor)
 //|     {
 impl tr_session {
-    pub fn onMetadataCompleted(&mut self, tor: *mut tr_torrent) {
+    // [deviation: session.553]
+    // SAFETY: the caller upholds the pointer and liveness contract named in the function note (as upstream)
+    pub unsafe fn onMetadataCompleted(this: *mut tr_session, tor: *mut tr_torrent) {
 //|         if (got_metadata_cb_ != nullptr)
 //|         {
-        if self.got_metadata_cb_.is_some() {
+        // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); no `&mut tr_session` is live across the callback, which may re-enter the session
+        if unsafe { (*this).got_metadata_cb_.is_some() } {
 //|             got_metadata_cb_(this, tor, got_metadata_user_data_);
-        let user_data = self.got_metadata_user_data_;
-        (self.got_metadata_cb_.unwrap())(self as *mut tr_session, tor, user_data);
+        // SAFETY: as above
+        let user_data = unsafe { (*this).got_metadata_user_data_ };
+        // SAFETY: as above; the callback is the re-entry path
+        let cb = unsafe { (*this).got_metadata_cb_.unwrap() };
+        cb(this, tor, user_data);
 //|         }
         }
 //|     }
@@ -2540,13 +2558,19 @@ impl tr_session {
 //|     void onTorrentCompletenessChanged(tr_torrent* tor, tr_completeness completeness, bool was_running)
 //|     {
 impl tr_session {
-    pub fn onTorrentCompletenessChanged(&mut self, tor: *mut tr_torrent, completeness: tr_completeness, was_running: bool) {
+    // [deviation: session.553]
+    // SAFETY: the caller upholds the pointer and liveness contract named in the function note (as upstream)
+    pub unsafe fn onTorrentCompletenessChanged(this: *mut tr_session, tor: *mut tr_torrent, completeness: tr_completeness, was_running: bool) {
 //|         if (completeness_func_ != nullptr)
 //|         {
-        if self.completeness_func_.is_some() {
+        // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); no `&mut tr_session` is live across the callback, which may re-enter the session
+        if unsafe { (*this).completeness_func_.is_some() } {
 //|             completeness_func_(tor, completeness, was_running, completeness_func_user_data_);
-        let user_data = self.completeness_func_user_data_;
-        (self.completeness_func_.unwrap())(tor, completeness, was_running, user_data);
+        // SAFETY: as above
+        let user_data = unsafe { (*this).completeness_func_user_data_ };
+        // SAFETY: as above; the callback is the re-entry path
+        let cb = unsafe { (*this).completeness_func_.unwrap() };
+        cb(tor, completeness, was_running, user_data);
 //|         }
         }
 //|     }
@@ -2879,13 +2903,19 @@ return self.settings().idle_seeding_limit_minutes;
 //|     auto rpcNotify(tr_rpc_callback_type type, tr_torrent* tor = nullptr)
 //|     {
 impl tr_session {
-pub fn rpcNotify(&mut self, r#type: tr_rpc_callback_type, tor: *mut tr_torrent) -> tr_rpc_callback_status {
+// [deviation: session.553]
+// SAFETY: the caller upholds the pointer and liveness contract named in the function note (as upstream)
+pub unsafe fn rpcNotify(this: *mut tr_session, r#type: tr_rpc_callback_type, tor: *mut tr_torrent) -> tr_rpc_callback_status {
 //|         if (rpc_func_ != nullptr)
 //|         {
-if self.rpc_func_.is_some() {
+// SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); no `&mut tr_session` is live across the callback, which may re-enter the session
+if unsafe { (*this).rpc_func_.is_some() } {
 //|             return (*rpc_func_)(this, type, tor, rpc_func_user_data_);
-let user_data = self.rpc_func_user_data_;
-return (self.rpc_func_.unwrap())(self as *mut tr_session, r#type, tor, user_data);
+// SAFETY: as above
+let user_data = unsafe { (*this).rpc_func_user_data_ };
+// SAFETY: as above; the callback is the re-entry path
+let cb = unsafe { (*this).rpc_func_.unwrap() };
+return cb(this, r#type, tor, user_data);
 //|         }
 }
 //|
@@ -3038,12 +3068,15 @@ return self.settings().ratio_limit;
 //|     {
 impl tr_session {
 // [deviation: session.100]
-pub fn fetch(&mut self, options: tr_web__FetchOptions) {
+// SAFETY: the caller upholds the pointer and liveness contract named in the function note (as upstream)
+pub unsafe fn fetch(this: *mut tr_session, options: tr_web__FetchOptions) {
 //|         if (web_)
 //|         {
-if self.web_.is_some() {
+// SAFETY: `this` is the live session (raw receiver, D-081); only the web_ field is touched, by place expression
+if unsafe { (*this).web_.is_some() } {
 //|             web_->fetch(std::move(options));
-self.web_.as_mut().unwrap().fetch(options);
+// SAFETY: as above; web_ is not otherwise borrowed, and the fetch call is the re-entry path (curl callbacks run later on the web thread)
+unsafe { (*this).web_.as_mut().unwrap().fetch(options) };
 //|         }
 }
 //|     }
@@ -4043,7 +4076,7 @@ impl tr_session__DhtMediator {
 //|     auto ids = std::vector<tr_torrent_id_t>{};
         let mut ids: Vec<tr_torrent_id_t> = Vec::new();
 //|     auto const& torrents = session_.torrents();
-        // SAFETY: session_ outlives this mediator (as upstream)
+        // SAFETY: session_ outlives this mediator (as upstream). Re-entry class D-106(a)/D-115(a4): `torrents(&mut self)` forms a temporary `&mut tr_session` through session_ while the mediator's owner field (or the caller's borrow) is still live; the mediator is invoked from a session-owned object (here a trait-object callback). Phase 4 Miri list.
         let torrents = unsafe { (*self.session_).torrents() };
 //|
 //|     ids.reserve(std::size(torrents));
@@ -4074,7 +4107,7 @@ impl tr_session__DhtMediator {
 impl tr_session__DhtMediator {
     pub fn torrent_info_hash(&self, id: tr_torrent_id_t) -> tr_sha1_digest_t {
 //|     if (auto const* const tor = session_.torrents().get(id); tor != nullptr)
-        // SAFETY: the pointer is live for the duration of this access (as upstream)
+        // SAFETY: session_ outlives this mediator (as upstream). Re-entry class D-106(a)/D-115(a4): `torrents(&mut self)` forms a temporary `&mut tr_session` through session_ while the mediator's owner field (or the caller's borrow) is still live; the mediator is invoked from a session-owned object (here a trait-object callback). Phase 4 Miri list.
         let tor = unsafe { (*self.session_).torrents().get(id) };
         if !tor.is_null() {
 //|     {
@@ -4095,7 +4128,7 @@ impl tr_session__DhtMediator {
 impl tr_session__DhtMediator {
     pub fn add_pex(&mut self, info_hash: &tr_sha1_digest_t, pex: *const tr_pex, n_pex: usize) {
 //|     if (auto* const tor = session_.torrents().get(info_hash); tor != nullptr)
-        // SAFETY: the pointer is live for the duration of this access (as upstream)
+        // SAFETY: session_ outlives this mediator (as upstream). Re-entry class D-106(a)/D-115(a4): `torrents(&mut self)` forms a temporary `&mut tr_session` through session_ while the mediator's owner field (or the caller's borrow) is still live; the mediator is invoked from a session-owned object (here a trait-object callback). Phase 4 Miri list.
         let tor = unsafe { (*self.session_).torrents().get__2(info_hash) };
         if !tor.is_null() {
 //|     {
@@ -4114,7 +4147,7 @@ impl tr_session__DhtMediator {
 impl tr_session__QueueMediator {
     pub fn store_filename(&self, id: tr_torrent_id_t) -> Vec<u8> {
 //|     auto const* const tor = session_.torrents().get(id);
-        // SAFETY: the pointer is live for the duration of this access (as upstream)
+        // SAFETY: session_ outlives this mediator (as upstream). Re-entry class D-106(a)/D-115(a4): `torrents(&mut self)` forms a temporary `&mut tr_session` through session_ while the mediator's owner field (or the caller's borrow) is still live; the mediator is invoked from a session-owned object (here a trait-object callback). Phase 4 Miri list.
         let tor = unsafe { (*self.session_).torrents().get(id) };
 //|     return tor != nullptr ? tor->store_filename() : std::string{};
         // SAFETY: tor is a live torrent of this session (as upstream)
@@ -4139,7 +4172,7 @@ impl tr_session__LpdMediator {
         };
 //|
 //|     tr_torrent* const tor = session_.torrents_.get(*digest);
-        // SAFETY: the pointer is live for the duration of this access (as upstream)
+        // SAFETY: session_ outlives this mediator (as upstream). Re-entry class D-106(a)/D-115(a4): `torrents(&mut self)` forms a temporary `&mut tr_session` through session_ while the mediator's owner field (or the caller's borrow) is still live; the mediator is invoked from a session-owned object (here a trait-object callback). Phase 4 Miri list.
         let tor: *mut tr_torrent = unsafe { (*self.session_).torrents_.get__2(&digest) };
 //|     if (!tr_isTorrent(tor) || !tor->allows_lpd())
         // SAFETY: tor is a live torrent of this session (as upstream)
@@ -4174,7 +4207,7 @@ impl tr_session__LpdMediator {
 //|     auto ret = std::vector<tr_lpd::Mediator::TorrentInfo>{};
         let mut ret: Vec<tr_lpd__Mediator__TorrentInfo> = Vec::new();
 //|     ret.reserve(std::size(session_.torrents()));
-        // SAFETY: the pointer is live for the duration of this access (as upstream)
+        // SAFETY: session_ outlives this mediator (as upstream). Re-entry class D-106(a)/D-115(a4): `torrents(&mut self)` forms a temporary `&mut tr_session` through session_ while the mediator's owner field (or the caller's borrow) is still live; the mediator is invoked from a session-owned object (here a trait-object callback). Phase 4 Miri list.
         let torrents = unsafe { (*self.session_).torrents() };
         ret.reserve(torrents.size());
 //|     for (auto const* const tor : session_.torrents())
@@ -4218,7 +4251,7 @@ impl tr_session__LpdMediator {
         if let Some(digest) = tr_sha1_from_string(info_hash_str) {
 //|     {
 //|         if (tr_torrent* const tor = session_.torrents_.get(*digest); tr_isTorrent(tor))
-            // SAFETY: the pointer is live for the duration of this access (as upstream)
+            // SAFETY: session_ outlives this mediator (as upstream). Re-entry class D-106(a)/D-115(a4): `torrents(&mut self)` forms a temporary `&mut tr_session` through session_ while the mediator's owner field (or the caller's borrow) is still live; the mediator is invoked from a session-owned object (here a trait-object callback). Phase 4 Miri list.
             let tor: *mut tr_torrent = unsafe { (*self.session_).torrents_.get__2(&digest) };
             if tr_isTorrent(tor) {
 //|         {
@@ -4317,7 +4350,7 @@ impl tr_session__WebMediator {
         let lock = unsafe { tr_session::unique_lock(self.session_) };
 //|
 //|     auto const* const tor = session_->torrents().get(torrent_id);
-        // SAFETY: the pointer is live for the duration of this access (as upstream)
+        // SAFETY: session_ outlives this mediator (as upstream). Re-entry class D-106(a)/D-115(a4): `torrents(&mut self)` forms a temporary `&mut tr_session` through session_ while the mediator's owner field (or the caller's borrow) is still live; the mediator is invoked from a session-owned object (here a trait-object callback). Phase 4 Miri list.
         let tor = unsafe { (*self.session_).torrents().get(torrent_id) };
 //|     return tor == nullptr ? 0U : tor->bandwidth().clamp(TR_DOWN, byte_count);
         // SAFETY: tor is a live torrent of this session (as upstream)
@@ -4362,8 +4395,8 @@ impl tr_session__WebMediator {
 //| {
 pub fn tr_sessionFetch(session: *mut tr_session, options: tr_web__FetchOptions) {
 //|     session->fetch(std::move(options));
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).fetch(options) };
+    // SAFETY: session is the live session passed by the caller (as upstream); raw receiver (D-115(a1))
+    unsafe { tr_session::fetch(session, options) };
 //| }
 }
 //|
@@ -4825,9 +4858,12 @@ pub fn tr_sessionInit(config_dir: &[u8], message_queueing_enabled: bool, client_
 //| void tr_session::on_now_timer()
 //| {
 impl tr_session {
-    pub fn on_now_timer(&mut self) {
+    // [deviation: session.553]
+    // SAFETY: the caller upholds the pointer and liveness contract named in the function note (as upstream)
+    pub unsafe fn on_now_timer(this: *mut tr_session) {
 //|     TR_ASSERT(now_timer_);
-        TR_ASSERT!(self.now_timer_.is_some());
+        // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); the timer callback holds no `&mut tr_session`
+        TR_ASSERT!(unsafe { (*this).now_timer_.is_some() });
 //|     auto const now = std::chrono::system_clock::now();
         let now = shim::system_clock::now();
 //|
@@ -4835,7 +4871,8 @@ impl tr_session {
 //|     tr_timeUpdate(std::chrono::system_clock::to_time_t(now));
         tr_timeUpdate(shim::system_clock::to_time_t(now));
 //|     alt_speeds_.check_scheduler();
-        self.alt_speeds_.check_scheduler();
+        // SAFETY: as above; field place expression, no `&mut tr_session` is formed; check_scheduler may re-enter the session through the alt-speeds mediator (re-entry path, Miri list)
+        unsafe { (*this).alt_speeds_.check_scheduler() };
 //|
 //|     // set the timer to kick again right after (10ms after) the next second
 //|     auto const target_time = std::chrono::time_point_cast<std::chrono::seconds>(now) + 1s + 10ms;
@@ -4852,7 +4889,8 @@ impl tr_session {
 //|     }
         }
 //|     now_timer_->set_interval(std::chrono::duration_cast<std::chrono::milliseconds>(target_interval));
-        self.now_timer_.as_mut().unwrap().set_interval(shim::duration_cast::<milliseconds>(target_interval));
+        // SAFETY: as above
+        unsafe { (*this).now_timer_.as_mut().unwrap().set_interval(shim::duration_cast::<milliseconds>(target_interval)) };
 //| }
     }
 }
@@ -4988,7 +5026,9 @@ impl tr_session {
 //| void tr_session::on_queue_timer()
 //| {
 impl tr_session {
-    pub fn on_queue_timer(&mut self) {
+    // [deviation: session.553]
+    // SAFETY: the caller upholds the pointer and liveness contract named in the function note (as upstream)
+    pub unsafe fn on_queue_timer(this: *mut tr_session) {
 //|     using namespace queue_helpers;
         // [no-equivalent: using namespace directive; names are qualified below]
 //|
@@ -4997,27 +5037,34 @@ impl tr_session {
         for dir in [TR_UP, TR_DOWN].iter().copied() {
 //|         if (!queueEnabled(dir))
 //|         {
-            if !self.queueEnabled(dir) {
+            // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); no `&mut tr_session` is live across tr_torrentStartNow or the callback (re-entry paths)
+            if !unsafe { (*this).queueEnabled(dir) } {
 //|             continue;
                 continue;
 //|         }
             }
 //|
 //|         auto const n_wanted = count_queue_free_slots(dir);
-            let n_wanted = self.count_queue_free_slots(dir);
+            // SAFETY: as above
+            let n_wanted = unsafe { (*this).count_queue_free_slots(dir) };
 //|
 //|         for (auto* tor : get_next_queued_torrents(torrents(), dir, n_wanted))
 //|         {
-            for tor in queue_helpers::get_next_queued_torrents(self.torrents(), dir, n_wanted).iter().copied() {
+            // SAFETY: as above; the `&mut tr_torrents` is a temporary that ends when the candidate vector is built
+            for tor in queue_helpers::get_next_queued_torrents(unsafe { (*this).torrents() }, dir, n_wanted).iter().copied() {
 //|             tr_torrentStartNow(tor);
                 tr_torrentStartNow(tor);
 //|
 //|             if (queue_start_callback_ != nullptr)
 //|             {
-                if self.queue_start_callback_.is_some() {
+                // SAFETY: as above
+                if unsafe { (*this).queue_start_callback_.is_some() } {
 //|                 queue_start_callback_(this, tor, queue_start_user_data_);
-                    let user_data = self.queue_start_user_data_;
-                    (self.queue_start_callback_.unwrap())(self as *mut tr_session, tor, user_data);
+                    // SAFETY: as above
+                    let user_data = unsafe { (*this).queue_start_user_data_ };
+                    // SAFETY: as above; the callback is the re-entry path
+                    let cb = unsafe { (*this).queue_start_callback_.unwrap() };
+                    cb(this, tor, user_data);
 //|             }
                 }
 //|         }
@@ -5034,10 +5081,13 @@ impl tr_session {
 //| void tr_session::on_save_timer()
 //| {
 impl tr_session {
-    pub fn on_save_timer(&mut self) {
+    // [deviation: session.553]
+    // SAFETY: the caller upholds the pointer and liveness contract named in the function note (as upstream)
+    pub unsafe fn on_save_timer(this: *mut tr_session) {
 //|     if (!mayWriteConfigDir())
 //|     {
-        if !self.mayWriteConfigDir() {
+        // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); no `&mut tr_session` is live across save_resume_file (re-entry path)
+        if !unsafe { (*this).mayWriteConfigDir() } {
 //|         return;
             return;
 //|     }
@@ -5045,7 +5095,10 @@ impl tr_session {
 //|
 //|     for (auto* const tor : torrents())
 //|     {
-        for tor in self.torrents().iter().copied() {
+        // [deviation: session.554] the range-for runs over a snapshot of the torrent pointers (as session.551), so the loop body does not borrow the container while save_resume_file re-enters the session.
+        // SAFETY: as above; the `&mut tr_torrents` is a temporary that ends with the snapshot
+        let torrents: Vec<*mut tr_torrent> = unsafe { (*this).torrents().iter().copied().collect() };
+        for tor in torrents {
 //|         tor->save_resume_file();
             // SAFETY: tor is a live torrent of the session's container, as upstream.
             unsafe { (*tor).save_resume_file() };
@@ -5053,9 +5106,11 @@ impl tr_session {
         }
 //|
 //|     stats().save_if_dirty();
-        self.stats().save_if_dirty();
+        // SAFETY: as above
+        unsafe { (*this).stats().save_if_dirty() };
 //|     torrent_queue().to_file();
-        self.torrent_queue().to_file();
+        // SAFETY: as above
+        unsafe { (*this).torrent_queue().to_file() };
 //| }
     }
 }
@@ -5159,11 +5214,14 @@ impl tr_session {
         std::mem::swap(&mut self.settings_, &mut settings_in);
         // [deviation: session.302] the copies (session.400, session.401) follow the new settings.
         self.refresh_c_str_copies();
+        // SAFETY (D-115(a2)): `this` is derived once from `&mut self`; `self` is not used again below. Public `&mut self` receiver kept (upstream member signature, D-112 W2). Re-entry paths below: ip_cache_ update_addr (fetch through the mediator), setDefaultTrackers/announcer, tr_sessionSetPortForwardingEnabled, tr_udp_core::new, lpd/dht create (all reach the session through their mediators). Phase 4 Miri list.
+        let this: *mut tr_session = self as *mut tr_session;
 //|     auto const& new_settings = settings_;
 //|     auto const& old_settings = settings_in;
         // [deviation: session.300] `new_settings` and `old_settings` are owned copies, so the
         // mediator and session calls below do not hold a borrow of `self.settings_` (rule form).
-        let new_settings = self.settings_.clone();
+        // SAFETY: this is the raw pointer just derived; the clone ends the access
+        let new_settings = unsafe { (*this).settings_.clone() };
         let old_settings = settings_in;
 //|
 //|     // the rest of the func is session_ responding to settings changes
@@ -5195,7 +5253,7 @@ impl tr_session {
 //|         tr_sessionSetCacheLimit_MB(this, val);
 //|     }
         if force || new_settings.cache_size_mbytes != old_settings.cache_size_mbytes {
-            tr_sessionSetCacheLimit_MB(self as *mut tr_session, new_settings.cache_size_mbytes);
+            tr_sessionSetCacheLimit_MB(this, new_settings.cache_size_mbytes);
         }
 //|
 //|     if (auto const& val = new_settings.bind_address_ipv4; force || val != old_settings.bind_address_ipv4)
@@ -5204,7 +5262,7 @@ impl tr_session {
 //|     }
         if force || new_settings.bind_address_ipv4 != old_settings.bind_address_ipv4 {
             // SAFETY: ip_cache_ is the session's live shared IP cache, as upstream.
-            unsafe { (*self.ip_cache_.get()).update_addr(TR_AF_INET) };
+            unsafe { (*(*this).ip_cache_.get()).update_addr(TR_AF_INET) };
         }
 //|     if (auto const& val = new_settings.bind_address_ipv6; force || val != old_settings.bind_address_ipv6)
 //|     {
@@ -5212,7 +5270,7 @@ impl tr_session {
 //|     }
         if force || new_settings.bind_address_ipv6 != old_settings.bind_address_ipv6 {
             // SAFETY: ip_cache_ is the session's live shared IP cache, as upstream.
-            unsafe { (*self.ip_cache_.get()).update_addr(TR_AF_INET6) };
+            unsafe { (*(*this).ip_cache_.get()).update_addr(TR_AF_INET6) };
         }
 //|
 //|     if (auto const& val = new_settings.default_trackers_str; force || val != old_settings.default_trackers_str)
@@ -5220,18 +5278,22 @@ impl tr_session {
 //|         setDefaultTrackers(val);
 //|     }
         if force || new_settings.default_trackers_str != old_settings.default_trackers_str {
-            self.setDefaultTrackers(&new_settings.default_trackers_str);
+            // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+            unsafe { (*this).setDefaultTrackers(&new_settings.default_trackers_str) };
         }
 //|
 //|     bool const utp_changed = new_settings.utp_enabled != old_settings.utp_enabled;
         let utp_changed = new_settings.utp_enabled != old_settings.utp_enabled;
 //|
 //|     set_blocklist_enabled(new_settings.blocklist_enabled);
-        self.set_blocklist_enabled(new_settings.blocklist_enabled);
+        // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+        unsafe { (*this).set_blocklist_enabled(new_settings.blocklist_enabled) };
 //|
 //|     auto local_peer_port = force && settings_.peer_port_random_on_start ? randomPort() : new_settings.peer_port;
-        let local_peer_port = if force && self.settings_.peer_port_random_on_start {
-            self.randomPort()
+        // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+        let local_peer_port = if force && unsafe { (*this).settings_.peer_port_random_on_start } {
+            // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+            unsafe { (*this).randomPort() }
         } else {
             new_settings.peer_port
         };
@@ -5243,9 +5305,12 @@ impl tr_session {
 //|         advertised_peer_port_ = local_peer_port;
 //|         port_changed = true;
 //|     }
-        if force || self.local_peer_port_ != local_peer_port {
-            self.local_peer_port_ = local_peer_port;
-            self.advertised_peer_port_ = local_peer_port;
+        // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+        if force || unsafe { (*this).local_peer_port_ } != local_peer_port {
+            // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+            unsafe { (*this).local_peer_port_ = local_peer_port };
+            // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+            unsafe { (*this).advertised_peer_port_ = local_peer_port };
             port_changed = true;
         }
 //|
@@ -5261,17 +5326,21 @@ impl tr_session {
 //|             addr_changed = true;
 //|         }
             if force || port_changed || new_settings.bind_address_ipv4 != old_settings.bind_address_ipv4 {
-                let addr = self.bind_address(TR_AF_INET);
+                // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+                let addr = unsafe { (*this).bind_address(TR_AF_INET) };
                 let addr = &addr;
-                let ev_base = self.event_base();
-                let port = self.local_peer_port_;
-                self.bound_ipv4_ = Some(tr_session__BoundSocket::new(
+                // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+                let ev_base = unsafe { (*this).event_base() };
+                // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+                let port = unsafe { (*this).local_peer_port_ };
+                // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+                unsafe { (*this).bound_ipv4_ = Some(tr_session__BoundSocket::new(
                     ev_base,
                     addr,
                     port,
                     tr_session::onIncomingPeerConnection,
-                    self as *mut tr_session as *mut c_void,
-                ));
+                    this as *mut c_void,
+                )) };
                 addr_changed = true;
             }
 //|
@@ -5282,17 +5351,21 @@ impl tr_session {
 //|             addr_changed = true;
 //|         }
             if force || port_changed || new_settings.bind_address_ipv6 != old_settings.bind_address_ipv6 {
-                let addr = self.bind_address(TR_AF_INET6);
+                // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+                let addr = unsafe { (*this).bind_address(TR_AF_INET6) };
                 let addr = &addr;
-                let ev_base = self.event_base();
-                let port = self.local_peer_port_;
-                self.bound_ipv6_ = Some(tr_session__BoundSocket::new(
+                // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+                let ev_base = unsafe { (*this).event_base() };
+                // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+                let port = unsafe { (*this).local_peer_port_ };
+                // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+                unsafe { (*this).bound_ipv6_ = Some(tr_session__BoundSocket::new(
                     ev_base,
                     addr,
                     port,
                     tr_session::onIncomingPeerConnection,
-                    self as *mut tr_session as *mut c_void,
-                ));
+                    this as *mut c_void,
+                )) };
                 addr_changed = true;
             }
 //|     }
@@ -5303,8 +5376,10 @@ impl tr_session {
 //|         bound_ipv6_.reset();
 //|         addr_changed = true;
 //|     }
-            self.bound_ipv4_ = None;
-            self.bound_ipv6_ = None;
+            // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+            unsafe { (*this).bound_ipv4_ = None };
+            // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+            unsafe { (*this).bound_ipv6_ = None };
             addr_changed = true;
         }
 //|
@@ -5313,7 +5388,7 @@ impl tr_session {
 //|         tr_sessionSetPortForwardingEnabled(this, val);
 //|     }
         if force || new_settings.port_forwarding_enabled != old_settings.port_forwarding_enabled {
-            tr_sessionSetPortForwardingEnabled(self as *mut tr_session, new_settings.port_forwarding_enabled);
+            tr_sessionSetPortForwardingEnabled(this, new_settings.port_forwarding_enabled);
         }
 //|
 //|     if (port_changed)
@@ -5321,16 +5396,20 @@ impl tr_session {
 //|         port_forwarding_->local_port_changed();
 //|     }
         if port_changed {
-            self.port_forwarding_.as_deref_mut().unwrap().local_port_changed();
+            // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+            unsafe { (*this).port_forwarding_.as_deref_mut().unwrap().local_port_changed() };
         }
 //|
 //|     if (!udp_core_ || force || addr_changed || port_changed || utp_changed)
 //|     {
 //|         udp_core_ = std::make_unique<tr_session::tr_udp_core>(*this, udpPort());
 //|     }
-        if self.udp_core_.is_none() || force || addr_changed || port_changed || utp_changed {
-            let port = self.udpPort();
-            self.udp_core_ = Some(Box::new(tr_session__tr_udp_core::new(self, port)));
+        // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+        if unsafe { (*this).udp_core_.is_none() } || force || addr_changed || port_changed || utp_changed {
+            // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+            let port = unsafe { (*this).udpPort() };
+            // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+            unsafe { (*this).udp_core_ = Some(Box::new(tr_session__tr_udp_core::new(&mut *this, port))) };
         }
 //|
 //|     // Sends out announce messages with advertisedPeerPort(), so this
@@ -5348,10 +5427,13 @@ impl tr_session {
 //|     }
         if force || new_settings.lpd_enabled != old_settings.lpd_enabled {
             if new_settings.lpd_enabled {
-                let ev_base = self.event_base();
-                self.lpd_ = <dyn tr_lpd>::create(&mut self.lpd_mediator_, ev_base);
+                // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+                let ev_base = unsafe { (*this).event_base() };
+                // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+                unsafe { (*this).lpd_ = <dyn tr_lpd>::create(&mut (*this).lpd_mediator_, ev_base) };
             } else {
-                self.lpd_ = None;
+                // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+                unsafe { (*this).lpd_ = None };
             }
         }
 //|
@@ -5360,16 +5442,21 @@ impl tr_session {
 //|         dht_.reset();
 //|     }
         if !new_settings.dht_enabled {
-            self.dht_ = None;
+            // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+            unsafe { (*this).dht_ = None };
 //|     else if (force || !dht_ || port_changed || addr_changed || new_settings.dht_enabled != old_settings.dht_enabled)
 //|     {
 //|         dht_ = tr_dht::create(dht_mediator_, advertisedPeerPort(), udp_core_->socket4(), udp_core_->socket6());
 //|     }
-        } else if force || self.dht_.is_none() || port_changed || addr_changed || new_settings.dht_enabled != old_settings.dht_enabled {
-            let port = self.advertisedPeerPort();
-            let udp_core = self.udp_core_.as_deref().unwrap();
+        // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+        } else if force || unsafe { (*this).dht_.is_none() } || port_changed || addr_changed || new_settings.dht_enabled != old_settings.dht_enabled {
+            // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+            let port = unsafe { (*this).advertisedPeerPort() };
+            // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+            let udp_core = unsafe { (*this).udp_core_.as_deref().unwrap() };
             let (sock4, sock6) = (udp_core.socket4(), udp_core.socket6());
-            self.dht_ = <dyn tr_dht>::create(&mut self.dht_mediator_, port, sock4, sock6);
+            // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+            unsafe { (*this).dht_ = <dyn tr_dht>::create(&mut (*this).dht_mediator_, port, sock4, sock6) };
         }
 //|
 //|     if (auto const& val = new_settings.sleep_per_seconds_during_verify;
@@ -5378,15 +5465,18 @@ impl tr_session {
 //|         verifier_->set_sleep_per_seconds_during_verify(val);
 //|     }
         if force || new_settings.sleep_per_seconds_during_verify != old_settings.sleep_per_seconds_during_verify {
-            self.verifier_.as_deref_mut().unwrap().set_sleep_per_seconds_during_verify(new_settings.sleep_per_seconds_during_verify);
+            // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+            unsafe { (*this).verifier_.as_deref_mut().unwrap().set_sleep_per_seconds_during_verify(new_settings.sleep_per_seconds_during_verify) };
         }
 //|
 //|     // We need to update bandwidth if speed settings changed.
 //|     // It's a harmless call, so just call it instead of checking for settings changes
 //|     update_bandwidth(TR_UP);
 //|     update_bandwidth(TR_DOWN);
-        self.update_bandwidth(TR_UP);
-        self.update_bandwidth(TR_DOWN);
+        // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+        unsafe { (*this).update_bandwidth(TR_UP) };
+        // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
+        unsafe { (*this).update_bandwidth(TR_DOWN) };
 //| }
     }
 }
@@ -5739,13 +5829,16 @@ pub fn tr_sessionGetPortForwarding(session: *const tr_session) -> tr_port_forwar
 //| void tr_session::onAdvertisedPeerPortChanged()
 //| {
 impl tr_session {
-    pub fn onAdvertisedPeerPortChanged(&mut self) {
+    // [deviation: session.553]
+    // SAFETY: the caller upholds the pointer and liveness contract named in the function note (as upstream)
+    pub unsafe fn onAdvertisedPeerPortChanged(this: *mut tr_session) {
 //|     for (auto* const tor : torrents())
 //|     {
 //|         tr_torrentChangeMyPort(tor);
 //|     }
         // [deviation: session.551] the range-for runs over a snapshot of the torrent pointers (as session.404), so the loop body does not borrow the container.
-        let torrents: Vec<*mut tr_torrent> = self.torrents().iter().copied().collect();
+        // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); the `&mut tr_torrents` is a temporary that ends with the snapshot, so no borrow is live across tr_torrentChangeMyPort (re-entry path)
+        let torrents: Vec<*mut tr_torrent> = unsafe { (*this).torrents().iter().copied().collect() };
         for tor in torrents {
             tr_torrentChangeMyPort(tor);
         }
@@ -6991,14 +7084,18 @@ impl tr_session {
 //|         for (auto* const tor : torrents())
 //|         {
             // [deviation: session.404] the loop runs over a snapshot of the torrent list (get_all), so the announcer call does not borrow the torrent container.
-            let tors = self.torrents().get_all();
+            // SAFETY (D-115(a2)): `this` is derived once from `&mut self`; `self` is not used after it. Public `&mut self` receiver kept (upstream member signature, D-112 W2); the re-entry path is announcer_->resetTorrent, which reaches the session through the announcer's own session pointer. Phase 4 Miri list.
+            let this: *mut tr_session = self as *mut tr_session;
+            // SAFETY: `this` was just derived from the live `&mut self`; the temporary `&mut tr_torrents` ends with the snapshot
+            let tors = unsafe { (*this).torrents().get_all() };
             for tor in tors {
 //|             if (tor->is_public())
 //|             {
                 // SAFETY: tor is a live torrent of this session (the list is the session's own)
                 if unsafe { (*tor).is_public() } {
 //|                 announcer_->resetTorrent(tor);
-                    self.announcer_.as_deref_mut().unwrap().resetTorrent(tor);
+                    // SAFETY: as above (raw `this`, no field `&mut` held across the re-entrant call)
+                    unsafe { (*this).announcer_.as_deref_mut().unwrap().resetTorrent(tor) };
 //|             }
                 }
 //|         }
@@ -7694,13 +7791,17 @@ pub fn verify_remove(&mut self, tor: *const tr_torrent) {
 //| }
 //|
 pub fn verify_add(&mut self, tor: *mut tr_torrent) {
-    if let Some(verifier) = self.verifier_.as_deref_mut() {
+    // SAFETY (D-115(a2)): `this` is derived once from `&mut self`; `self` is not used after it. Public `&mut self` receiver kept (upstream member signature, D-112 W2); the re-entry path is tr_verify_worker::add (it may start the worker thread, which reaches the session through the torrent's VerifyMediator). Phase 4 Miri list.
+    let this: *mut tr_session = self as *mut tr_session;
+    // SAFETY: `this` was just derived from the live `&mut self`; only a raw pointer to the boxed worker escapes, so no field `&mut` is held across the add call
+    let verifier = unsafe { (*this).verifier_.as_deref_mut().map(|v| v as *mut tr_verify_worker) };
+    if let Some(verifier) = verifier {
         // SAFETY: tor is a live torrent of this session (as upstream)
         let priority = unsafe { (*tor).get_priority() };
         // SAFETY: the pointer is live for the duration of this access (as upstream)
         unsafe {
             tr_verify_worker::add(
-                verifier as *mut tr_verify_worker,
+                verifier,
                 Some(Box::new(tr_torrent__VerifyMediator::new(tor))),
                 priority,
             )
@@ -8021,16 +8122,18 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
         (*this).announcer_udp_mediator_ = tr_session__AnnouncerUdpMediator::new(this);
         (*this).dht_mediator_ = tr_session__DhtMediator::new(this);
         (*this).announcer_udp_ = <dyn tr_announcer_udp>::create(&mut (*this).announcer_udp_mediator_);
-        let announcer_udp = (*this).announcer_udp_.as_deref_mut().unwrap();
-        (*this).announcer_ = <dyn tr_announcer>::create(this, announcer_udp);
+        // SAFETY: `this` is live (above). The announcer_udp_ object is reached through a raw pointer taken from the field place (addr_of_mut!), so no `&mut` to the field is live across create(); the `&mut dyn` handed to create() points at the boxed object, not at the field, and is the only access to it for the call (D-115(a3)).
+        let announcer_udp_field = std::ptr::addr_of_mut!((*this).announcer_udp_);
+        let announcer_udp: *mut dyn tr_announcer_udp = &mut **(*announcer_udp_field).as_mut().unwrap();
+        (*this).announcer_ = <dyn tr_announcer>::create(this, &mut *announcer_udp);
         (*this).peer_mgr_ = tr_session__peer_mgr_unique_ptr { ptr_: tr_peerMgrNew(this) };
         (*this).rpc_server_ = Some(Box::new(tr_rpc_server::new(this, tr_rpc_server__Settings::new__2(settings_dict))));
         // SAFETY: `this` is the live session (the caller's raw pointer); no other reference to it is live across this access (as upstream)
-        (*this).now_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe { (*this).on_now_timer() }));
+        (*this).now_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe { tr_session::on_now_timer(this) }));
         // SAFETY: `this` is the live session (the caller's raw pointer); no other reference to it is live across this access (as upstream)
-        (*this).queue_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe { (*this).on_queue_timer() }));
+        (*this).queue_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe { tr_session::on_queue_timer(this) }));
         // SAFETY: `this` is the live session (the caller's raw pointer); no other reference to it is live across this access (as upstream)
-        (*this).save_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe { (*this).on_save_timer() }));
+        (*this).save_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe { tr_session::on_save_timer(this) }));
     }
 
     // SAFETY: as above; the timers exist and are only started here.

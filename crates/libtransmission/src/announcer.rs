@@ -696,7 +696,7 @@ impl tr_announcer_impl {
 //|             tr_tracker_http_scrape(session, request, std::move(on_response));
                 // SAFETY: this is the live announcer, as upstream requires
                 let session = unsafe { (*this).session };
-                tr_tracker_http_scrape(session as *const tr_session, request, on_response);
+                tr_tracker_http_scrape(session, request, on_response);
 //|         }
 //|         else if (tr_strv_starts_with(scrape_sv, "udp://"sv))
 //|         {
@@ -736,7 +736,7 @@ impl tr_announcer_impl {
 //|             tr_tracker_http_announce(session, request, std::move(on_response));
                 // SAFETY: this is the live announcer, as upstream requires
                 let session = unsafe { (*this).session };
-                tr_tracker_http_announce(session as *const tr_session, request, on_response);
+                tr_tracker_http_announce(session, request, on_response);
 //|         }
 //|         else if (tr_strv_starts_with(announce_sv, "udp://"sv))
 //|         {

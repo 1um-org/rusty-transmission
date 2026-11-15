@@ -3786,7 +3786,7 @@ tr_logAddInfoTor!(this_ref, __!(b"Seed ratio reached; pausing torrent").to_vec()
 unsafe { (*this).stop_soon() };
 //|         session->onRatioLimitHit(this);
 // SAFETY: session is live, as upstream
-unsafe { (*(*this).session).onRatioLimitHit(this) };
+unsafe { tr_session::onRatioLimitHit((*this).session, this) };
 //|     }
 //|     /* if we're seeding and reach our inactivity limit, stop the torrent */
 //|     else if (auto const secs_left = idle_seconds_left(tr_time()); secs_left && *secs_left <= 0U)
@@ -3808,7 +3808,7 @@ unsafe { (*this).stop_soon() };
 unsafe { (*this).finished_seeding_by_idle_ = true };
 //|         session->onIdleLimitHit(this);
 // SAFETY: session is live, as upstream
-unsafe { (*(*this).session).onIdleLimitHit(this) };
+unsafe { tr_session::onIdleLimitHit((*this).session, this) };
 //|     }
 }
 }
@@ -4905,7 +4905,7 @@ impl tr_torrent {
         { let this_ptr = self as *mut tr_torrent; unsafe { (*this_ptr).got_metainfo_.emit((this_ptr,)) }; }
 //|     session->onMetadataCompleted(this);
         // SAFETY: session is the live session that owns this torrent, as upstream
-        unsafe { (*self.session).onMetadataCompleted(self as *mut Self) };
+        unsafe { tr_session::onMetadataCompleted(self.session, self as *mut Self) };
 //|     set_dirty();
         self.set_dirty(true);
 //|     mark_edited();
@@ -6387,7 +6387,7 @@ impl tr_torrent {
 //|
 //|         session->onTorrentCompletenessChanged(this, completeness_, was_running);
             // SAFETY: session is live for the torrent's lifetime (upstream contract).
-            unsafe { (*self.session).onTorrentCompletenessChanged(self as *mut tr_torrent, self.completeness_, was_running) };
+            unsafe { tr_session::onTorrentCompletenessChanged(self.session, self as *mut tr_torrent, self.completeness_, was_running) };
 //|
 //|         set_dirty();
             self.set_dirty(true);

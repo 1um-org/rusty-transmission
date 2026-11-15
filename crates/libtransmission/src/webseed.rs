@@ -1241,8 +1241,8 @@ impl tr_webseed_task {
 //|     };
         }));
 //|     tor.session->fetch(std::move(options));
-        // SAFETY: tor is alive (see the function note); the session outlives the torrent, as upstream
-        unsafe { (*(*tor).session).fetch(options) };
+        // SAFETY: tor is alive (see the function note); the session outlives the torrent, as upstream; raw receiver, no `&mut tr_session` held (D-115(a1))
+        unsafe { tr_session::fetch((*tor).session, options) };
 //| }
     }
 }

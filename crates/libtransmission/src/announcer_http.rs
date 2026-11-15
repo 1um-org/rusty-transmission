@@ -531,7 +531,7 @@ return bformat!("&ip={}", B(ip));
 //|     tr_announce_request const& request,
 //|     tr_announce_response_func on_response)
 //| {
-pub fn tr_tracker_http_announce(session: *const tr_session, request: &tr_announce_request, on_response: tr_announce_response_func) {
+pub fn tr_tracker_http_announce(session: *mut tr_session, request: &tr_announce_request, on_response: tr_announce_response_func) {
 //|     using namespace announce_helpers;
 // [no-equivalent: using-directive]
 //|
@@ -574,9 +574,8 @@ let do_make_request = |protocol_name: &[u8], opt: tr_web__FetchOptions| {
         // [deviation: announcer_http.116]
         tr_logAddTrace!(bformat!("Sending {} announce to libcurl: '{}'", B(protocol_name), B(&opt.url)), &request.log_name);
 //|         session->fetch(std::move(opt));
-        // SAFETY: session outlives this call, as upstream requires
-        // [deviation: announcer_http.501]
-        unsafe { (*(session as *mut tr_session)).fetch(opt) };
+        // SAFETY: session is the live session passed by the caller (raw pointer, no `&mut tr_session` held across the call, D-081/D-115(a1)); fetch touches only web_
+        unsafe { tr_session::fetch(session, opt) };
 //|     };
 };
 //|
@@ -1107,7 +1106,7 @@ pub fn scrape_url_new(scrape_url: &mut tr_pathbuf, req: &tr_scrape_request) {
 //|
 //| void tr_tracker_http_scrape(tr_session const* session, tr_scrape_request const& request, tr_scrape_response_func on_response)
 //| {
-pub fn tr_tracker_http_scrape(session: *const tr_session, request: &tr_scrape_request, on_response: tr_scrape_response_func) {
+pub fn tr_tracker_http_scrape(session: *mut tr_session, request: &tr_scrape_request, on_response: tr_scrape_response_func) {
 //|     using namespace scrape_helpers;
 // [no-equivalent: using-directive]
 //|
@@ -1152,9 +1151,8 @@ pub fn tr_tracker_http_scrape(session: *const tr_session, request: &tr_scrape_re
 //|     options.rcvbuf = 4096;
     options.rcvbuf = Some(4096);
 //|     session->fetch(std::move(options));
-    // SAFETY: session outlives this call, as upstream requires
-    // [deviation: announcer_http.501]
-    unsafe { (*(session as *mut tr_session)).fetch(options) };
+    // SAFETY: session is the live session passed by the caller (raw pointer, no `&mut tr_session` held across the call, D-081/D-115(a1)); fetch touches only web_
+    unsafe { tr_session::fetch(session, options) };
 //| }
 }
 //|
