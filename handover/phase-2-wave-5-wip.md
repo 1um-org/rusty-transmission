@@ -57,7 +57,9 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | RF5c-2 | D-111 (a) aliasing | sonnet/low | done d4dec27: 12/12 (a) fixed (raw receivers, emit form, verify_done_callback_ take/restore), DEV 552/556 rewritten, 557/558 new; CI PASSED 571/0/9; devcheck 0 new (142k) |
 | VR5c | verify RF5c-1/2 vs D-111 + 5c evidence (ci-logs/*-p2w5-5c-final.log) | haiku/low | adf5417 partial (64k): spot-check sign-off torrent.rs D-111(a), test-part SAFETY 12/12; peer_mgr DEV locators +1 stale; no evidence run | VR5c.md |
 | RF5c-3 | peer_mgr DEV locators | haiku/low | done 1d11139; remaining devcheck: session_id.005, webseed.003 (origin to check) | RF5c-3-applied.md |
-| VR5c-2 | full verification (all D-111 sites, torrent_queue_test, stubs/session.rs) + evidence | sonnet/low (haiku partial) | running | VR5c-2.md | RF5c-2-applied.md |
+| VR5c-2 | full verification (all D-111 sites, torrent_queue_test, stubs/session.rs) + evidence | sonnet/low (haiku partial) | done 97d287d: torrent.rs sign-off D-111, tests/stubs/DEV sign-off; open W1-W5 (2 rule-form, 3 cosmetic), C1-C2 → D-112; evidence: fmt/build/clippy pass, line-check 135 OK, 571/0/9, pass-compare 394/395 (D-110 miss), MISSING 0, stubs 2 files/198 items (108k) | VR5c-2.md |
+| RF5c-4 | D-112 fixes + housekeeping locators + full CI (literal CI PASSED) | haiku/low | running | RF5c-4-applied.md |
+| VR5c-3 | verify RF5c-4 diff | haiku/low | pending | | RF5c-2-applied.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
