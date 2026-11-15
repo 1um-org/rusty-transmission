@@ -5606,8 +5606,9 @@ impl tr_peerMgr {
 //|             // possibly stop torrents that have seeded enough
                 // possibly stop torrents that have seeded enough
 //|             tor->stop_if_seed_limit_reached();
+                // [deviation: torrent.557] raw-receiver form, no `&mut tr_torrent` across the session callbacks.
                 // SAFETY: tor is a live torrent of the session's list, as upstream.
-                unsafe { (*tor).stop_if_seed_limit_reached() };
+                unsafe { tr_torrent::stop_if_seed_limit_reached(tor) };
 //|         }
             }
 //|

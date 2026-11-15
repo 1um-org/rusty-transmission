@@ -1536,9 +1536,9 @@ impl tr_torrent {
 //|             sequential_download_ = is_sequential;
             self.sequential_download_ = is_sequential;
 //|             sequential_download_changed_.emit(this, is_sequential);
-            // [deviation: torrent.552] `this` is taken as a raw pointer for the observer argument (see torrent.552 row).
+            // [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
             let this: *mut tr_torrent = self;
-            // SAFETY: this is a live torrent, as upstream
+            // SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it (Phase 4 Miri list, D-106(a), D-111(a))
             unsafe { (*this).sequential_download_changed_.emit((this, is_sequential)) };
 //|             set_dirty();
             self.set_dirty(true);
@@ -1570,9 +1570,9 @@ impl tr_torrent {
 //|             sequential_download_from_piece_ = piece;
             self.sequential_download_from_piece_ = piece;
 //|             sequential_download_from_piece_changed_.emit(this, piece);
-            // [deviation: torrent.552] `this` is taken as a raw pointer for the observer argument (see torrent.552 row).
+            // [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
             let this: *mut tr_torrent = self;
-            // SAFETY: this is a live torrent, as upstream
+            // SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it (Phase 4 Miri list, D-106(a), D-111(a))
             unsafe { (*this).sequential_download_from_piece_changed_.emit((this, piece)) };
 //|             return true;
             return true;
@@ -1963,15 +1963,17 @@ impl tr_torrent {
 //|     void set_queue_position(size_t const new_pos) // NOLINT(readability-make-member-function-const)
 //|     {
 impl tr_torrent {
-    pub fn set_queue_position(&mut self, new_pos: usize) {
+    // [deviation: torrent.557] D-111(a): the receiver is the raw `this: *mut tr_torrent`; the loop below can reach this very torrent through `session->torrents().get(changed_id)`, so no `&mut tr_torrent` may be live.
+    // SAFETY: the caller passes a live torrent; every access below is a raw place expression or a call-scoped reborrow
+    pub unsafe fn set_queue_position(this: *mut tr_torrent, new_pos: usize) {
 //|         for (auto const& changed_id : session->torrent_queue().set_pos(id(), new_pos))
 //|         {
-        // SAFETY: self.session is the live session that owns this torrent, as upstream.
-        for changed_id in unsafe { (*self.session).torrent_queue().set_pos(self.id(), new_pos) }.iter().copied() {
+// SAFETY: this is the live torrent the caller passed and its session is live, as upstream.
+for changed_id in unsafe { (*(*this).session).torrent_queue().set_pos((*this).id(), new_pos) }.iter().copied() {
 //|             if (auto* const tor = session->torrents().get(changed_id))
 //|             {
-            // SAFETY: self.session is the live session that owns this torrent, as upstream.
-            { let tor = unsafe { (*self.session).torrents().get(changed_id) }; if !tor.is_null() {
+// SAFETY: this is the live torrent the caller passed and its session is live, as upstream.
+{ let tor = unsafe { (*(*this).session).torrents().get(changed_id) }; if !tor.is_null() {
 //|                 tor->mark_changed();
                 // SAFETY: tor is a live torrent of the session, as upstream.
                 unsafe { (*tor).mark_changed() };
@@ -2454,8 +2456,9 @@ self.files_wanted_.set__2(files, n_files, wanted);
 //|         completion_.invalidate_size_when_done();
 self.completion_.invalidate_size_when_done();
 //|         files_wanted_changed_.emit(this, files, n_files, wanted);
-// [deviation: torrent.552]
-{ let this_ptr = self as *mut tr_torrent; self.files_wanted_changed_.emit((this_ptr, files, n_files, wanted)); }
+// [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
+// SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it (Phase 4 Miri list, D-106(a), D-111(a))
+{ let this_ptr = self as *mut tr_torrent; unsafe { (*this_ptr).files_wanted_changed_.emit((this_ptr, files, n_files, wanted)) }; }
 //|
 //|         if (!is_bootstrapping)
 //|         {
@@ -3757,10 +3760,13 @@ script_helpers::torrentCallScript(tor, unsafe { (*session).script(r#type) });
 //| void tr_torrent::stop_if_seed_limit_reached()
 //| {
 impl tr_torrent {
-    pub fn stop_if_seed_limit_reached(&mut self) {
+    // [deviation: torrent.557] D-111(a): the receiver is the raw `this: *mut tr_torrent`, so no `&mut tr_torrent` is live across the session callbacks that can re-enter the torrent.
+    // SAFETY: the caller passes a live torrent; every access below is a raw place expression or a call-scoped reborrow
+    pub unsafe fn stop_if_seed_limit_reached(this: *mut tr_torrent) {
 //|     if (!is_running() || is_stopping_ || !is_done())
 //|     {
-if !self.is_running() || self.is_stopping_ || !self.is_done() {
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+if unsafe { !(*this).is_running() || (*this).is_stopping_ || !(*this).is_done() } {
 //|         return;
 return;
 //|     }
@@ -3769,40 +3775,47 @@ return;
 //|     /* if we're seeding and reach our seed ratio limit, stop the torrent */
 //|     if (tr_torrentIsSeedRatioDone(this))
 //|     {
-if tr_torrentIsSeedRatioDone(self as *const tr_torrent) {
+if tr_torrentIsSeedRatioDone(this as *const tr_torrent) {
 //|         tr_logAddInfoTor(this, _("Seed ratio reached; pausing torrent"));
-tr_logAddInfoTor!(self, __!(b"Seed ratio reached; pausing torrent").to_vec());
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+tr_logAddInfoTor!(unsafe { &*this }, __!(b"Seed ratio reached; pausing torrent").to_vec());
 //|         stop_soon();
-self.stop_soon();
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*this).stop_soon() };
 //|         session->onRatioLimitHit(this);
 // SAFETY: session is live, as upstream
-unsafe { (*self.session).onRatioLimitHit(self as *mut tr_torrent) };
+unsafe { (*(*this).session).onRatioLimitHit(this) };
 //|     }
 //|     /* if we're seeding and reach our inactivity limit, stop the torrent */
 //|     else if (auto const secs_left = idle_seconds_left(tr_time()); secs_left && *secs_left <= 0U)
 //|     {
 } else {
-    let secs_left = self.idle_seconds_left(tr_time());
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+    let secs_left = unsafe { (*this).idle_seconds_left(tr_time()) };
     if secs_left.is_some_and(|s| s <= 0) {
 //|         tr_logAddInfoTor(this, _("Seeding idle limit reached; pausing torrent"));
-tr_logAddInfoTor!(self, __!(b"Seeding idle limit reached; pausing torrent").to_vec());
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+tr_logAddInfoTor!(unsafe { &*this }, __!(b"Seeding idle limit reached; pausing torrent").to_vec());
 //|
 //|         stop_soon();
-self.stop_soon();
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*this).stop_soon() };
 //|         finished_seeding_by_idle_ = true;
-self.finished_seeding_by_idle_ = true;
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*this).finished_seeding_by_idle_ = true };
 //|         session->onIdleLimitHit(this);
 // SAFETY: session is live, as upstream
-unsafe { (*self.session).onIdleLimitHit(self as *mut tr_torrent) };
+unsafe { (*(*this).session).onIdleLimitHit(this) };
 //|     }
 }
 }
 //|
 //|     if (is_stopping_)
 //|     {
-if self.is_stopping_ {
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+if unsafe { (*this).is_stopping_ } {
 //|         callScriptIfEnabled(this, TR_SCRIPT_ON_TORRENT_DONE_SEEDING);
-callScriptIfEnabled(self as *const tr_torrent, TR_SCRIPT_ON_TORRENT_DONE_SEEDING);
+callScriptIfEnabled(this as *const tr_torrent, TR_SCRIPT_ON_TORRENT_DONE_SEEDING);
 //|     }
 }
 //| }
@@ -3828,7 +3841,7 @@ tr_return_if_fail!(tr_isTorrent(tor));
 //|
 //|     tor->set_queue_position(queue_position);
 // SAFETY: tor is a live torrent, as upstream
-unsafe { (*tor).set_queue_position(queue_position) };
+unsafe { tr_torrent::set_queue_position(tor, queue_position) };
 //| }
 }
 //|
@@ -3849,7 +3862,7 @@ torrents.sort_unstable_by(|a, b| {
 for tor in torrents.iter().copied() {
 //|         tor->set_queue_position(tr_torrent_queue::MinQueuePosition);
 // SAFETY: each entry is a live torrent, as upstream
-unsafe { (*tor).set_queue_position(tr_torrent_queue::MinQueuePosition) };
+unsafe { tr_torrent::set_queue_position(tor, tr_torrent_queue::MinQueuePosition) };
 //|     }
 }
 //| }
@@ -3880,7 +3893,7 @@ for tor in torrents.iter().copied() {
     if pos != last_consecutive_pos {
 //|             tor->set_queue_position(pos - 1U);
 // SAFETY: tor is a live torrent, as upstream
-unsafe { (*tor).set_queue_position(pos.wrapping_sub(1)) };
+unsafe { tr_torrent::set_queue_position(tor, pos.wrapping_sub(1)) };
 //|         }
 //|         else
 //|         {
@@ -3924,7 +3937,7 @@ for tor in torrents.iter().copied() {
     if pos != last_consecutive_pos {
 //|             tor->set_queue_position(pos + 1U);
 // SAFETY: tor is a live torrent, as upstream
-unsafe { (*tor).set_queue_position(pos.wrapping_add(1)) };
+unsafe { tr_torrent::set_queue_position(tor, pos.wrapping_add(1)) };
 //|         }
 //|         else
 //|         {
@@ -3956,7 +3969,7 @@ torrents.sort_unstable_by(|a, b| {
 for tor in torrents.iter().copied() {
 //|         tor->set_queue_position(tr_torrent_queue::MaxQueuePosition);
 // SAFETY: tor is a live torrent, as upstream
-unsafe { (*tor).set_queue_position(tr_torrent_queue::MaxQueuePosition) };
+unsafe { tr_torrent::set_queue_position(tor, tr_torrent_queue::MaxQueuePosition) };
 //|     }
 }
 //| }
@@ -4138,7 +4151,7 @@ unsafe {
     (*self.session).run_in_session_thread(move || {
         let shim::AssertSend(this) = this_ptr;
         // SAFETY: this is alive until the session thread runs this closure, as upstream
-        unsafe { (*this).start_in_session_thread() };
+        unsafe { tr_torrent::start_in_session_thread(this) };
     }, ());
 }
 //| }
@@ -4148,59 +4161,74 @@ unsafe {
 //| void tr_torrent::start_in_session_thread()
 //| {
 impl tr_torrent {
-    pub fn start_in_session_thread(&mut self) {
+    // [deviation: torrent.557] D-111(a): the receiver is the raw `this: *mut tr_torrent`, so no `&mut tr_torrent` is live across `create_empty_files`, `recheck_completeness` and `startTorrent`, which can re-enter the torrent.
+    // SAFETY: the caller passes a live torrent; every access below is a raw place expression or a call-scoped reborrow
+    pub unsafe fn start_in_session_thread(this: *mut tr_torrent) {
 //|     using namespace start_stop_helpers;
 // [no-equivalent: using-directive]
 //|
 //|     TR_ASSERT(session->am_in_session_thread());
 // SAFETY: session is live, as upstream
-let in_session_thread = unsafe { (*self.session).am_in_session_thread() };
+let in_session_thread = unsafe { (*(*this).session).am_in_session_thread() };
 TR_ASSERT!(in_session_thread);
 //|     auto const lock = unique_lock();
-// SAFETY: self is a live torrent, as upstream
-let lock = unsafe { tr_torrent::unique_lock(self as *const tr_torrent) };
+// SAFETY: this is the live torrent, as upstream
+let lock = unsafe { tr_torrent::unique_lock(this as *const tr_torrent) };
 //|
 //|     // We are after `torrentStart` and before announcing to trackers/peers,
 //|     // so now is the best time to create wanted empty files.
 //|     create_empty_files();
-self.create_empty_files();
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*this).create_empty_files() };
 //|
 //|     recheck_completeness();
-self.recheck_completeness();
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*this).recheck_completeness() };
 //|     set_is_queued(false);
-self.set_is_queued(false);
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*this).set_is_queued(false) };
 //|
 //|     time_t const now = tr_time();
 let now = tr_time();
 //|
 //|     is_running_ = true;
-self.is_running_ = true;
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*this).is_running_ = true };
 //|     date_started_ = now;
-self.date_started_ = now;
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*this).date_started_ = now };
 //|     mark_changed();
-self.mark_changed();
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*this).mark_changed() };
 //|     error().clear();
-self.error().clear();
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*this).error().clear() };
 //|     finished_seeding_by_idle_ = false;
-self.finished_seeding_by_idle_ = false;
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*this).finished_seeding_by_idle_ = false };
 //|
 //|     bytes_uploaded_.start_new_session();
-self.bytes_uploaded_.start_new_session();
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*this).bytes_uploaded_.start_new_session() };
 //|     bytes_downloaded_.start_new_session();
-self.bytes_downloaded_.start_new_session();
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*this).bytes_downloaded_.start_new_session() };
 //|     bytes_corrupt_.start_new_session();
-self.bytes_corrupt_.start_new_session();
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*this).bytes_corrupt_.start_new_session() };
 //|     set_dirty();
-self.set_dirty(true);
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*this).set_dirty(true) };
 //|
 //|     session->announcer_->startTorrent(this);
 // SAFETY: session is live, as upstream
-unsafe { (*self.session).announcer_.as_deref_mut().unwrap().startTorrent(self as *mut tr_torrent) };
+unsafe { (*(*this).session).announcer_.as_deref_mut().unwrap().startTorrent(this) };
 //|     lpdAnnounceAt = now;
-self.lpdAnnounceAt = now;
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*this).lpdAnnounceAt = now };
 //|     started_.emit(this);
-let this = self as *mut tr_torrent;
-// SAFETY: this is the live torrent running this method, as upstream
+// [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` (no `&mut tr_torrent` is live); observers get `this`.
+// SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it (Phase 4 Miri list, D-106(a), D-111(a))
 unsafe { (*this).started_.emit((this,)) };
 //| }
     }
@@ -4209,64 +4237,75 @@ unsafe { (*this).started_.emit((this,)) };
 //| void tr_torrent::stop_now()
 //| {
 impl tr_torrent {
-    pub fn stop_now(&mut self) {
+    // [deviation: torrent.557] D-111(a): the receiver is the raw `this: *mut tr_torrent`, so no `&mut tr_torrent` is live across `verify_remove`, `stopTorrent`, `close_torrent_files` and `save_resume_file`, which can re-enter the torrent.
+    // SAFETY: the caller passes a live torrent; every access below is a raw place expression or a call-scoped reborrow
+    pub unsafe fn stop_now(this: *mut tr_torrent) {
 //|     TR_ASSERT(session->am_in_session_thread());
 // SAFETY: session is live, as upstream
-let in_session_thread = unsafe { (*self.session).am_in_session_thread() };
+let in_session_thread = unsafe { (*(*this).session).am_in_session_thread() };
 TR_ASSERT!(in_session_thread);
 //|     auto const lock = unique_lock();
-// SAFETY: self is a live torrent, as upstream
-let lock = unsafe { tr_torrent::unique_lock(self as *const tr_torrent) };
+// SAFETY: this is the live torrent, as upstream
+let lock = unsafe { tr_torrent::unique_lock(this as *const tr_torrent) };
 //|
 //|     auto const now = tr_time();
 let now = tr_time();
 //|     seconds_downloading_before_current_start_ = seconds_downloading(now);
-self.seconds_downloading_before_current_start_ = self.seconds_downloading(now);
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*this).seconds_downloading_before_current_start_ = (*this).seconds_downloading(now) };
 //|     seconds_seeding_before_current_start_ = seconds_seeding(now);
-self.seconds_seeding_before_current_start_ = self.seconds_seeding(now);
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*this).seconds_seeding_before_current_start_ = (*this).seconds_seeding(now) };
 //|
 //|     is_running_ = false;
-self.is_running_ = false;
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*this).is_running_ = false };
 //|     is_stopping_ = false;
-self.is_stopping_ = false;
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*this).is_stopping_ = false };
 //|     mark_changed();
-self.mark_changed();
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*this).mark_changed() };
 //|
 //|     if (!session->isClosing())
 //|     {
 // SAFETY: the torrent's session is live, as upstream
-if !unsafe { (*self.session).isClosing() } {
+if !unsafe { (*(*this).session).isClosing() } {
 //|         tr_logAddInfoTor(this, _("Pausing torrent"));
-tr_logAddInfoTor!(self, __!(b"Pausing torrent").to_vec());
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+tr_logAddInfoTor!(unsafe { &*this }, __!(b"Pausing torrent").to_vec());
 //|     }
 }
 //|
 //|     session->verify_remove(this);
 // SAFETY: session is live, as upstream
-unsafe { (*self.session).verify_remove(self as *mut tr_torrent) };
+unsafe { (*(*this).session).verify_remove(this) };
 //|
 //|     stopped_.emit(this);
-let this = self as *mut tr_torrent;
-// SAFETY: this is the live torrent running this method, as upstream
+// [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` (no `&mut tr_torrent` is live); observers get `this`.
+// SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it (Phase 4 Miri list, D-106(a), D-111(a))
 unsafe { (*this).stopped_.emit((this,)) };
 //|     session->announcer_->stopTorrent(this);
 // SAFETY: session is live, as upstream
-unsafe { (*self.session).announcer_.as_deref_mut().unwrap().stopTorrent(self as *mut tr_torrent) };
+unsafe { (*(*this).session).announcer_.as_deref_mut().unwrap().stopTorrent(this) };
 //|
 //|     session->close_torrent_files(id());
 // SAFETY: session is live, as upstream
-unsafe { (*self.session).close_torrent_files(self.id()) };
+unsafe { (*(*this).session).close_torrent_files((*this).id()) };
 //|
 //|     if (!is_deleting_)
 //|     {
-if !self.is_deleting_ {
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+if unsafe { !(*this).is_deleting_ } {
 //|         save_resume_file();
-self.save_resume_file();
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*this).save_resume_file() };
 //|     }
 }
 //|
 //|     set_is_queued(false);
-self.set_is_queued(false);
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*this).set_is_queued(false) };
 //| }
     }
 }
@@ -4361,7 +4400,7 @@ unsafe {
     (*(*tor).session).run_in_session_thread(move || {
         let shim::AssertSend(tor) = tor_ptr;
         // SAFETY: tor is alive until the session thread runs this closure, as upstream
-        unsafe { (*tor).stop_now() };
+        unsafe { tr_torrent::stop_now(tor) };
     }, ());
 }
 //| }
@@ -4421,7 +4460,7 @@ tr_logAddInfoTor!(tor_ref, __!(b"Removing torrent").to_vec());
 unsafe { (*tor).set_dirty(!(*tor).is_deleting_) };
 //|     tor->stop_now();
 // SAFETY: tor is a live torrent, as upstream
-unsafe { (*tor).stop_now() };
+unsafe { tr_torrent::stop_now(tor) };
 //|
 //|     if (tor->is_deleting_)
 //|     {
@@ -4801,7 +4840,12 @@ impl tr_torrent {
 //|     torrent_announcer = session->announcer_->addTorrent(this, &tr_torrent::on_tracker_response);
         // [deviation: torrent.556] the upstream member pointer `&tr_torrent::on_tracker_response` is a boxed closure over the member call (no callbacks-statics form for it).
         // SAFETY: session is the live session that owns this torrent, as upstream
-        self.torrent_announcer = unsafe { (*session).announcer_.as_mut().unwrap().addTorrent(self as *mut Self, Some(Box::new(|tor: &mut tr_torrent, event: &tr_tracker_event| tor.on_tracker_response(event as *const tr_tracker_event)))) };
+        self.torrent_announcer = unsafe { (*session).announcer_.as_mut().unwrap().addTorrent(self as *mut Self, Some(Box::new(|tor: &mut tr_torrent, event: &tr_tracker_event| {
+            // D-111(a): the announcer's `&mut tr_torrent` is turned into a raw pointer once and not used again; the body reaches the torrent only through it.
+            let tor = tor as *mut tr_torrent;
+            // SAFETY: tor is the live torrent the announcer passed; the call-scoped `&mut` of the member call is the only reference and nothing else is held across it
+            unsafe { (*tor).on_tracker_response(event as *const tr_tracker_event) }
+        }))) };
 //|
 //|     if (auto const has_metainfo = this->has_metainfo(); is_new_torrent && has_metainfo)
 //|     {
@@ -4850,8 +4894,9 @@ impl tr_torrent {
         self.on_metainfo_updated();
 //|
 //|     got_metainfo_.emit(this);
-// [deviation: torrent.552]
-        { let this_ptr = self as *mut Self; self.got_metainfo_.emit((this_ptr,)); }
+        // [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
+        // SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it (Phase 4 Miri list, D-106(a), D-111(a))
+        { let this_ptr = self as *mut tr_torrent; unsafe { (*this_ptr).got_metainfo_.emit((this_ptr,)) }; }
 //|     session->onMetadataCompleted(this);
         // SAFETY: session is the live session that owns this torrent, as upstream
         unsafe { (*self.session).onMetadataCompleted(self as *mut Self) };
@@ -5796,7 +5841,7 @@ return;
 //|             {
 if (*tor).is_running() {
 //|                 tor->stop_now();
-(*tor).stop_now();
+tr_torrent::stop_now(tor);
 //|             }
 }
 //|
@@ -5959,25 +6004,30 @@ impl tr_torrent__VerifyMediator {
 //| {
 impl tr_torrent__VerifyMediator {
     pub fn on_piece_checked(&mut self, piece: tr_piece_index_t, has_piece: bool) {
-        // SAFETY: tor_ is live for the mediator's lifetime (upstream contract).
-        let tor = unsafe { &mut *self.tor_ };
+        let tor: *mut tr_torrent = self.tor_;
 //|     if (auto const had_piece = tor_->has_piece(piece); !has_piece || !had_piece)
 //|     {
-        let had_piece = tor.has_piece(piece);
+        // SAFETY: tor is the live torrent (tor_ outlives the mediator, upstream contract); the access is a raw place expression and no `&mut tr_torrent` is held (D-111(a)). This runs on the verify worker thread without the session lock, as upstream; the unsynchronised access is mirrored (Phase 4 Miri list).
+        let had_piece = unsafe { (*tor).has_piece(piece) };
         if !has_piece || !had_piece {
 //|         tor_->set_has_piece(piece, has_piece);
-            tor.set_has_piece(piece, has_piece);
+            // SAFETY: tor is the live torrent (tor_ outlives the mediator, upstream contract); the access is a raw place expression and no `&mut tr_torrent` is held (D-111(a)). This runs on the verify worker thread without the session lock, as upstream; the unsynchronised access is mirrored (Phase 4 Miri list).
+            unsafe { (*tor).set_has_piece(piece, has_piece) };
 //|         tor_->set_dirty();
-            tor.set_dirty(true);
+            // SAFETY: tor is the live torrent (tor_ outlives the mediator, upstream contract); the access is a raw place expression and no `&mut tr_torrent` is held (D-111(a)). This runs on the verify worker thread without the session lock, as upstream; the unsynchronised access is mirrored (Phase 4 Miri list).
+            unsafe { (*tor).set_dirty(true) };
 //|     }
         }
 //|
 //|     tor_->checked_pieces_.set(piece, true);
-        tor.checked_pieces_.set(piece as usize, true);
+        // SAFETY: tor is the live torrent (tor_ outlives the mediator, upstream contract); the access is a raw place expression and no `&mut tr_torrent` is held (D-111(a)). This runs on the verify worker thread without the session lock, as upstream; the unsynchronised access is mirrored (Phase 4 Miri list).
+        unsafe { (*tor).checked_pieces_.set(piece as usize, true) };
 //|     tor_->mark_changed();
-        tor.mark_changed();
+        // SAFETY: tor is the live torrent (tor_ outlives the mediator, upstream contract); the access is a raw place expression and no `&mut tr_torrent` is held (D-111(a)). This runs on the verify worker thread without the session lock, as upstream; the unsynchronised access is mirrored (Phase 4 Miri list).
+        unsafe { (*tor).mark_changed() };
 //|     tor_->verify_progress_ = std::clamp(static_cast<float>(piece + 1U) / tor_->metainfo_.piece_count(), 0.0F, 1.0F);
-        tor.verify_progress_ = (((piece + 1) as f32) / (tor.metainfo_.piece_count() as f32)).clamp(0.0_f32, 1.0_f32);
+        // SAFETY: tor is the live torrent (tor_ outlives the mediator, upstream contract); the access is a raw place expression and no `&mut tr_torrent` is held (D-111(a)). This runs on the verify worker thread without the session lock, as upstream; the unsynchronised access is mirrored (Phase 4 Miri list).
+        unsafe { (*tor).verify_progress_ = (((piece + 1) as f32) / ((*tor).metainfo_.piece_count() as f32)).clamp(0.0_f32, 1.0_f32) };
 //| }
     }
 }
@@ -6070,10 +6120,15 @@ impl tr_torrent__VerifyMediator {
 //|                 {
 //|                     tor->verify_done_callback_(tor);
 //|                 }
+                    // [deviation: torrent.558] D-111(a): the callback is taken out of the field before the call (upstream invokes the `std::function` in place) so that no `&mut` to `verify_done_callback_` is live while the callback holds `tor`; it is put back afterwards unless the callback installed a new one.
                     // SAFETY: tor is live on the session thread (checked above).
                     unsafe {
-                        if let Some(cb) = (*tor).verify_done_callback_.as_mut() {
-                            cb(tor);
+                        let mut cb = (*tor).verify_done_callback_.take();
+                        if let Some(f) = cb.as_mut() {
+                            f(tor);
+                        }
+                        if (*tor).verify_done_callback_.is_none() {
+                            (*tor).verify_done_callback_ = cb;
                         }
                     }
 //|
@@ -6316,8 +6371,9 @@ impl tr_torrent {
                 }
 //|
 //|             done_.emit(this, recent_change);
-// [deviation: torrent.552]
-                { let this_ptr = self as *mut tr_torrent; self.done_.emit((this_ptr, recent_change)); }
+                // [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
+                // SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it (Phase 4 Miri list, D-106(a), D-111(a))
+                { let this_ptr = self as *mut tr_torrent; unsafe { (*this_ptr).done_.emit((this_ptr, recent_change)) }; }
 //|         }
             }
 //|
@@ -6551,8 +6607,9 @@ impl tr_torrent {
 //|     {
         if self.file_priorities_.set__2(files, file_count, priority) {
 //|         priority_changed_.emit(this, files, file_count, priority);
-// [deviation: torrent.552]
-            { let this_ptr = self as *mut tr_torrent; self.priority_changed_.emit((this_ptr, files, file_count, priority)); }
+            // [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
+            // SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it (Phase 4 Miri list, D-106(a), D-111(a))
+            { let this_ptr = self as *mut tr_torrent; unsafe { (*this_ptr).priority_changed_.emit((this_ptr, files, file_count, priority)) }; }
 //|         set_dirty();
             self.set_dirty(true);
 //|         mark_changed();
@@ -6702,90 +6759,91 @@ impl tr_torrent {
 //| void tr_torrent::on_tracker_response(tr_tracker_event const* event)
 //| {
 impl tr_torrent {
-pub fn on_tracker_response(&mut self, event: *const tr_tracker_event) {
-// SAFETY: event is the live event passed by the announcer for the duration of this call
-let event: &tr_tracker_event = unsafe { &*event };
+    pub fn on_tracker_response(&mut self, event: *const tr_tracker_event) {
+        // SAFETY: event is the live event passed by the announcer for the duration of this call
+        let event: &tr_tracker_event = unsafe { &*event };
 //|     switch (event->type)
 //|     {
-match event.r#type {
+        match event.r#type {
 //|     case tr_tracker_event::Type::Peers:
-tr_tracker_event__Type::Peers => {
+            tr_tracker_event__Type::Peers => {
 //|         tr_logAddTraceTor(this, fmt::format("Got {} peers from tracker", std::size(event->pex)));
-// [deviation: torrent.450]
-tr_logAddTraceTor!(&*self, bformat!("Got {} peers from tracker", event.pex.len()));
+                // [deviation: torrent.450]
+                tr_logAddTraceTor!(&*self, bformat!("Got {} peers from tracker", event.pex.len()));
 //|         tr_peerMgrAddPex(this, TR_PEER_FROM_TRACKER, std::data(event->pex), std::size(event->pex));
-tr_peerMgrAddPex(self as *mut tr_torrent, TR_PEER_FROM_TRACKER, event.pex.as_ptr(), event.pex.len());
+                tr_peerMgrAddPex(self as *mut tr_torrent, TR_PEER_FROM_TRACKER, event.pex.as_ptr(), event.pex.len());
 //|         break;
-// [no-equivalent: trailing break; the match arm ends the case]
-}
+                // [no-equivalent: trailing break; the match arm ends the case]
+            }
 //|
 //|     case tr_tracker_event::Type::Counts:
-tr_tracker_event__Type::Counts => {
+            tr_tracker_event__Type::Counts => {
 //|         if (is_private() && (event->leechers == 0 || event->downloaders == 0))
-if self.is_private() && (event.leechers == Some(0) || event.downloaders == Some(0)) {
+                if self.is_private() && (event.leechers == Some(0) || event.downloaders == Some(0)) {
 //|         {
 //|             swarm_is_all_upload_only_.emit(this);
-// [deviation: torrent.552]
-{ let this_ptr = self as *mut tr_torrent; self.swarm_is_all_upload_only_.emit((this_ptr,)); }
+                    // [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
+                    // SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it (Phase 4 Miri list, D-106(a), D-111(a))
+                    { let this_ptr = self as *mut tr_torrent; unsafe { (*this_ptr).swarm_is_all_upload_only_.emit((this_ptr,)) }; }
 //|         }
-}
+                }
 //|
 //|         break;
-// [no-equivalent: trailing break; the match arm ends the case]
-}
+                // [no-equivalent: trailing break; the match arm ends the case]
+            }
 //|
 //|     case tr_tracker_event::Type::Warning:
-tr_tracker_event__Type::Warning => {
+            tr_tracker_event__Type::Warning => {
 //|         tr_logAddWarnTor(
 //|             this,
 //|             fmt::format(
 //|                 fmt::runtime(_("Tracker warning: '{warning}' ({url})")),
 //|                 fmt::arg("warning", event->text),
 //|                 fmt::arg("url", tr_urlTrackerLogName(event->announce_url))));
-// SAFETY: event.text points at the text owned by the announcer for the duration of the call
-let event_text: &[u8] = unsafe { &*event.text };
-// [deviation: torrent.451]
-tr_logAddWarnTor!(&*self, shim::fmt_runtime(__!(b"Tracker warning: '{warning}' ({url})"), &[("warning", &shim::B(event_text) as &dyn std::fmt::Display), ("url", &shim::B(&tr_urlTrackerLogName(event.announce_url.sv())) as &dyn std::fmt::Display)]));
+                // SAFETY: event.text points at the text owned by the announcer for the duration of the call
+                let event_text: &[u8] = unsafe { &*event.text };
+                // [deviation: torrent.451]
+                tr_logAddWarnTor!(&*self, shim::fmt_runtime(__!(b"Tracker warning: '{warning}' ({url})"), &[("warning", &shim::B(event_text) as &dyn std::fmt::Display), ("url", &shim::B(&tr_urlTrackerLogName(event.announce_url.sv())) as &dyn std::fmt::Display)]));
 //|         error_.set_tracker_warning(event->announce_url, event->text);
-self.error_.set_tracker_warning(event.announce_url, event_text);
+                self.error_.set_tracker_warning(event.announce_url, event_text);
 //|         break;
-// [no-equivalent: trailing break; the match arm ends the case]
-}
+                // [no-equivalent: trailing break; the match arm ends the case]
+            }
 //|
 //|     case tr_tracker_event::Type::Error:
-tr_tracker_event__Type::Error => {
+            tr_tracker_event__Type::Error => {
 //|         error_.set_tracker_error(event->announce_url, event->text);
-// SAFETY: event.text points at the text owned by the announcer for the duration of the call
-self.error_.set_tracker_error(event.announce_url, unsafe { &*event.text });
+                // SAFETY: event.text points at the text owned by the announcer for the duration of the call
+                self.error_.set_tracker_error(event.announce_url, unsafe { &*event.text });
 //|         break;
-// [no-equivalent: trailing break; the match arm ends the case]
-}
+                // [no-equivalent: trailing break; the match arm ends the case]
+            }
 //|
 //|     case tr_tracker_event::Type::ErrorClear:
-tr_tracker_event__Type::ErrorClear => {
+            tr_tracker_event__Type::ErrorClear => {
 //|         error_.clear_if_tracker();
-self.error_.clear_if_tracker();
+                self.error_.clear_if_tracker();
 //|         break;
-// [no-equivalent: trailing break; the match arm ends the case]
-}
+                // [no-equivalent: trailing break; the match arm ends the case]
+            }
 //|     }
-// the C enum is a u8 newtype (not exhaustive in Rust); values outside the listed ones do nothing, as upstream's switch has no default
-_ => {}
-}
+            // the C enum is a u8 newtype (not exhaustive in Rust); values outside the listed ones do nothing, as upstream's switch has no default
+            _ => {}
+        }
 //| }
-}
+    }
 }
 //|
 //| bool tr_torrentSetTrackerList(tr_torrent* tor, char const* text)
 pub fn tr_torrentSetTrackerList(tor: *mut tr_torrent, text: *const c_char) -> bool {
 //| {
 //|     tr_return_val_if_fail(tr_isTorrent(tor), {});
-// [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
-tr_return_val_if_fail!(tr_isTorrent(tor), false);
+    // [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
+    tr_return_val_if_fail!(tr_isTorrent(tor), false);
 //|
 //|     return text != nullptr && tor->set_announce_list(text);
-// SAFETY: tor is a live torrent (tr_isTorrent above); text, if non-null, is a NUL-terminated string
-return !text.is_null() && unsafe { (*tor).set_announce_list(std::ffi::CStr::from_ptr(text).to_bytes()) };
+    // SAFETY: tor is a live torrent (tr_isTorrent above); text, if non-null, is a NUL-terminated string
+    return !text.is_null() && unsafe { (*tor).set_announce_list(std::ffi::CStr::from_ptr(text).to_bytes()) };
 //| }
 }
 //|
@@ -6793,12 +6851,12 @@ return !text.is_null() && unsafe { (*tor).set_announce_list(std::ffi::CStr::from
 pub fn tr_torrentGetTrackerList(tor: *const tr_torrent) -> Vec<u8> {
 //| {
 //|     tr_return_val_if_fail(tr_isTorrent(tor), {});
-// [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
-tr_return_val_if_fail!(tr_isTorrent(tor), Vec::new());
+    // [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
+    tr_return_val_if_fail!(tr_isTorrent(tor), Vec::new());
 //|
 //|     return tor->announce_list().to_string();
-// SAFETY: tor is a live torrent (tr_isTorrent above)
-return unsafe { (*tor).announce_list().to_string() };
+    // SAFETY: tor is a live torrent (tr_isTorrent above)
+    return unsafe { (*tor).announce_list().to_string() };
 //| }
 }
 //|
@@ -6806,11 +6864,11 @@ return unsafe { (*tor).announce_list().to_string() };
 pub fn tr_torrentGetTrackerListToBuf(tor: *const tr_torrent, buf: *mut c_char, buflen: usize) -> usize {
 //| {
 //|     tr_return_val_if_fail(tr_isTorrent(tor), {});
-// [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
-tr_return_val_if_fail!(tr_isTorrent(tor), 0);
+    // [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
+    tr_return_val_if_fail!(tr_isTorrent(tor), 0);
 //|
 //|     return tr_strv_to_buf(tr_torrentGetTrackerList(tor), buf, buflen);
-return tr_strv_to_buf(&tr_torrentGetTrackerList(tor), buf.cast::<u8>(), buflen);
+    return tr_strv_to_buf(&tr_torrentGetTrackerList(tor), buf.cast::<u8>(), buflen);
 //| }
 }
 //|
@@ -6820,47 +6878,47 @@ return tr_strv_to_buf(&tr_torrentGetTrackerList(tor), buf.cast::<u8>(), buflen);
 pub fn tr_torrentGetBytesLeftToAllocate(tor: *const tr_torrent) -> u64 {
 //| {
 //|     tr_return_val_if_fail(tr_isTorrent(tor), {});
-// [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
-tr_return_val_if_fail!(tr_isTorrent(tor), 0);
+    // [deviation: torrent.357] `{}` of tr_return_val_if_fail becomes the explicit return value of the Rust type.
+    tr_return_val_if_fail!(tr_isTorrent(tor), 0);
 //|
 //|     uint64_t bytes_left = 0;
-// SAFETY: tor is a live torrent (tr_isTorrent above)
-let tor: &tr_torrent = unsafe { &*tor };
-let mut bytes_left: u64 = 0;
+    // SAFETY: tor is a live torrent (tr_isTorrent above)
+    let tor: &tr_torrent = unsafe { &*tor };
+    let mut bytes_left: u64 = 0;
 //|
 //|     for (tr_file_index_t i = 0, n = tor->file_count(); i < n; ++i)
-for i in 0..(tor.file_count() as tr_file_index_t) {
+    for i in 0..(tor.file_count() as tr_file_index_t) {
 //|     {
 //|         if (auto const wanted = tor->files_wanted_.file_wanted(i); !wanted)
-{
-let wanted = tor.files_wanted_.file_wanted(i);
-if !wanted {
+        {
+            let wanted = tor.files_wanted_.file_wanted(i);
+            if !wanted {
 //|         {
 //|             continue;
-continue;
+                continue;
 //|         }
-}
-}
+            }
+        }
 //|
 //|         auto const length = tor->file_size(i);
-let length = tor.file_size(i);
+        let length = tor.file_size(i);
 //|         bytes_left += length;
-bytes_left += length;
+        bytes_left += length;
 //|
 //|         auto const found = tor->find_file(i);
-let found = tor.find_file(i);
+        let found = tor.find_file(i);
 //|         if (found)
-if let Some(found) = found {
+        if let Some(found) = found {
 //|         {
 //|             bytes_left -= found->size;
-bytes_left = bytes_left.wrapping_sub(found.base.size);
+            bytes_left = bytes_left.wrapping_sub(found.base.size);
 //|         }
-}
+        }
 //|     }
-}
+    }
 //|
 //|     return bytes_left;
-return bytes_left;
+    return bytes_left;
 //| }
 }
 //|
@@ -6906,8 +6964,9 @@ impl tr_torrent {
 pub fn on_piece_completed(&mut self, piece: tr_piece_index_t) {
 //| {
 //|     piece_completed_.emit(this, piece);
-// [deviation: torrent.552]
-{ let this_ptr = self as *mut tr_torrent; self.piece_completed_.emit((this_ptr, piece)); }
+// [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
+// SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it (Phase 4 Miri list, D-106(a), D-111(a))
+{ let this_ptr = self as *mut tr_torrent; unsafe { (*this_ptr).piece_completed_.emit((this_ptr, piece)) }; }
 //|
 //|     // bookkeeping
 //|     set_needs_completeness_check();
@@ -6963,8 +7022,9 @@ self.bytes_downloaded_.reduce(n as u64);
 //|     set_has_piece(piece, false);
 self.set_has_piece(piece, false);
 //|     got_bad_piece_.emit(this, piece);
-// [deviation: torrent.552]
-{ let this_ptr = self as *mut tr_torrent; self.got_bad_piece_.emit((this_ptr, piece)); }
+// [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
+// SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it (Phase 4 Miri list, D-106(a), D-111(a))
+{ let this_ptr = self as *mut tr_torrent; unsafe { (*this_ptr).got_bad_piece_.emit((this_ptr, piece)) }; }
 //| }
 }
 }
@@ -7397,8 +7457,10 @@ unsafe { (*tor).set_file_subpath(file_index, &name) };
 //| {
 impl tr_torrent {
 // [deviation: torrent.500] `callback` is `&mut` (upstream `const&`): the Rust alias `tr_torrent_rename_done_func` is `Option<Box<dyn FnMut>>`, which can only be called through `&mut`.
-pub fn rename_path_in_session_thread(
-    &mut self,
+// [deviation: torrent.557] D-111(a): the receiver is the raw `this: *mut tr_torrent` (derived once by the caller), so the `this` handed to the callback is not invalidated by the member writes before it.
+// SAFETY: the caller passes a live torrent; every access below is a raw place expression or a call-scoped reborrow
+pub unsafe fn rename_path_in_session_thread(
+    this: *mut tr_torrent,
     oldpath: &[u8],
     newname: &[u8],
     callback: &mut tr_torrent_rename_done_func,
@@ -7407,7 +7469,6 @@ pub fn rename_path_in_session_thread(
 //|     using namespace rename_helpers;
     use rename_helpers::*;
 //|
-let this = self as *mut tr_torrent;
 //|     auto error = 0;
 let mut error: i32 = 0;
 //|
@@ -7446,16 +7507,20 @@ renameTorrentFileString(this, oldpath, newname, file_index);
 //|             /* update tr_info.name if user changed the toplevel */
 //|             if (std::size(file_indices) == file_count() && !tr_strv_contains(oldpath, '/'))
 //|             {
-if file_indices.len() == self.file_count() && !tr_strv_contains(oldpath, b'/') {
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+if file_indices.len() == unsafe { (*this).file_count() } && !tr_strv_contains(oldpath, b'/') {
 //|                 set_name(newname);
-self.set_name(newname);
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*this).set_name(newname) };
 //|             }
 }
 //|
 //|             mark_edited();
-self.mark_edited();
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*this).mark_edited() };
 //|             set_dirty();
-self.set_dirty(true);
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*this).set_dirty(true) };
 //|         }
 }
 //|     }
@@ -7463,7 +7528,8 @@ self.set_dirty(true);
 }
 //|
 //|     mark_changed();
-self.mark_changed();
+// SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
+unsafe { (*this).mark_changed() };
 //|
 //|     if (callback != nullptr)
 //|     {
@@ -7509,7 +7575,7 @@ unsafe {
         let shim::AssertSend(this) = this_ptr;
         let shim::AssertSend(ud) = ud;
         // SAFETY: this is alive until the session thread runs this closure, as upstream
-        unsafe { (*this).rename_path_in_session_thread(&oldpath, &newname, &mut cb, ud) };
+        unsafe { tr_torrent::rename_path_in_session_thread(this, &oldpath, &newname, &mut cb, ud) };
     }, ());
 }
 //| }
