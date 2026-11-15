@@ -1,0 +1,754 @@
+//|
+//| void tr_announcerParseHttpAnnounceResponse(tr_announce_response& response, std::string_view benc, std::string_view log_name)
+//| {
+pub fn tr_announcerParseHttpAnnounceResponse(response: &mut tr_announce_response, benc: &[u8], log_name: &[u8]) {
+//|     verboseLog("Announce response:", TR_DOWN, benc);
+    verboseLog(b"Announce response:", TR_DOWN, benc);
+//|
+//|     struct AnnounceHandler final : public transmission::benc::BasicHandler<MaxBencDepth>
+//|     {
+//|         using BasicHandler = transmission::benc::BasicHandler<MaxBencDepth>;
+    type AnnounceHandler__BasicHandler = benc::BasicHandler<{ MaxBencDepth as usize }>;
+//|
+//|         tr_announce_response& response_;
+// [no-equivalent: field; see struct AnnounceHandler below]
+//|         std::string_view const log_name_;
+// [no-equivalent: field; see struct AnnounceHandler below]
+//|         std::optional<size_t> row_;
+// [no-equivalent: field; see struct AnnounceHandler below]
+//|         tr_pex pex_;
+// [no-equivalent: field; see struct AnnounceHandler below]
+//|
+//|         explicit AnnounceHandler(tr_announce_response& response, std::string_view log_name)
+//|             : response_{ response }
+//|             , log_name_{ log_name }
+//|         {
+impl AnnounceHandler {
+    pub fn new(response: &mut tr_announce_response, log_name: &[u8]) -> Self {
+        let mut this = Self {
+            base: AnnounceHandler__BasicHandler::new(),
+            response_: response as *mut tr_announce_response,
+            log_name_: log_name as *const [u8],
+            row_: None,
+            pex_: tr_pex::new(),
+        };
+//|         }
+        this
+    }
+}
+//|
+//|         bool StartDict(Context const& context) override
+//|         {
+impl AnnounceHandler {
+    pub fn StartDict(&mut self, context: &benc::Handler__Context) -> bool {
+//|             BasicHandler::StartDict(context);
+        self.base.StartDict(context);
+//|
+//|             pex_ = {};
+        self.pex_ = tr_pex::new();
+//|
+//|             return true;
+        return true;
+//|         }
+    }
+}
+//|
+//|         bool EndDict(Context const& context) override
+//|         {
+impl AnnounceHandler {
+    pub fn EndDict(&mut self, context: &benc::Handler__Context) -> bool {
+//|             BasicHandler::EndDict(context);
+        self.base.EndDict(context);
+//|
+//|             if (pex_.is_valid())
+//|             {
+        if self.pex_.is_valid() {
+//|                 response_.pex.push_back(pex_);
+            // SAFETY: response_ is the response this parse fills; it outlives the handler
+            unsafe { (*self.response_).pex.push(self.pex_) };
+//|                 pex_ = {};
+            self.pex_ = tr_pex::new();
+//|             }
+        }
+//|
+//|             return true;
+        return true;
+//|         }
+    }
+}
+//|
+//|         bool Int64(int64_t value, Context const& /*context*/) override
+//|         {
+impl AnnounceHandler {
+    pub fn Int64(&mut self, value: i64, _: &benc::Handler__Context) -> bool {
+        // SAFETY: response_ is the response this parse fills; it outlives the handler
+        let response = unsafe { &mut *self.response_ };
+        // SAFETY: log_name_ is the caller's log name, which outlives the handler
+        let log_name = unsafe { &*self.log_name_ };
+//|             if (pathIs("interval"sv))
+//|             {
+        if self.base.pathIs((sv!("interval"),)) {
+//|                 response_.interval = static_cast<time_t>(value);
+            response.interval = value;
+//|             }
+        }
+//|             else if (pathIs("min interval"sv))
+//|             {
+        else if self.base.pathIs((sv!("min interval"),)) {
+//|                 response_.min_interval = static_cast<time_t>(value);
+            response.min_interval = value;
+//|             }
+        }
+//|             else if (pathIs("complete"sv))
+//|             {
+        else if self.base.pathIs((sv!("complete"),)) {
+//|                 response_.seeders = value;
+            response.seeders = Some(value);
+//|             }
+        }
+//|             else if (pathIs("incomplete"sv))
+//|             {
+        else if self.base.pathIs((sv!("incomplete"),)) {
+//|                 response_.leechers = value;
+            response.leechers = Some(value);
+//|             }
+        }
+//|             else if (pathIs("downloaded"sv))
+//|             {
+        else if self.base.pathIs((sv!("downloaded"),)) {
+//|                 response_.downloads = value;
+            response.downloads = Some(value);
+//|             }
+        }
+//|             else if (pathIs("peers"sv, ArrayKey, "port"sv))
+//|             {
+        else if self.base.pathIs((sv!("peers"), AnnounceHandler__BasicHandler::ArrayKey, sv!("port"))) {
+//|                 pex_.socket_address.port_.set_host(static_cast<uint16_t>(value));
+            self.pex_.socket_address.port_.set_host(value as u16);
+//|             }
+        }
+//|             else
+//|             {
+        else {
+//|                 tr_logAddDebug(fmt::format("unexpected path '{}' int '{}'", path(), value), log_name_);
+            // [deviation: announcer_http.150]
+            tr_logAddDebug!(bformat!("unexpected path '{}' int '{}'", B(&self.base.path()), value), log_name);
+//|             }
+        }
+//|
+//|             return true;
+        return true;
+//|         }
+    }
+}
+//|
+//|         bool String(std::string_view value, Context const& /*context*/) override
+//|         {
+impl AnnounceHandler {
+    pub fn String(&mut self, value: &[u8], _: &benc::Handler__Context) -> bool {
+        // SAFETY: response_ is the response this parse fills; it outlives the handler
+        let response = unsafe { &mut *self.response_ };
+        // SAFETY: log_name_ is the caller's log name, which outlives the handler
+        let log_name = unsafe { &*self.log_name_ };
+//|             if (pathIs("failure reason"sv))
+//|             {
+        if self.base.pathIs((sv!("failure reason"),)) {
+//|                 response_.errmsg = value;
+            response.errmsg = value.to_vec();
+//|             }
+        }
+//|             else if (pathIs("warning message"sv))
+//|             {
+        else if self.base.pathIs((sv!("warning message"),)) {
+//|                 response_.warning = value;
+            response.warning = value.to_vec();
+//|             }
+        }
+//|             else if (pathIs("tracker id"sv))
+//|             {
+        else if self.base.pathIs((sv!("tracker id"),)) {
+//|                 response_.tracker_id = value;
+            response.tracker_id = value.to_vec();
+//|             }
+        }
+//|             else if (pathIs("peers"sv))
+//|             {
+        else if self.base.pathIs((sv!("peers"),)) {
+//|                 response_.pex = tr_pex::from_compact_ipv4(std::data(value), std::size(value), nullptr, 0);
+            response.pex = tr_pex::from_compact_ipv4(value.as_ptr() as *const c_void, value.len(), std::ptr::null(), 0);
+//|             }
+        }
+//|             else if (pathIs("peers6"sv))
+//|             {
+        else if self.base.pathIs((sv!("peers6"),)) {
+//|                 response_.pex6 = tr_pex::from_compact_ipv6(std::data(value), std::size(value), nullptr, 0);
+            response.pex6 = tr_pex::from_compact_ipv6(value.as_ptr() as *const c_void, value.len(), std::ptr::null(), 0);
+//|             }
+        }
+//|             else if (pathIs("peers"sv, ArrayKey, "ip"sv))
+//|             {
+        else if self.base.pathIs((sv!("peers"), AnnounceHandler__BasicHandler::ArrayKey, sv!("ip"))) {
+//|                 if (auto const addr = tr_address::from_string(value); addr)
+//|                 {
+{
+    let addr = tr_address::from_string(value);
+    if addr.is_some() {
+//|                     pex_.socket_address.address_ = *addr;
+        self.pex_.socket_address.address_ = addr.unwrap();
+//|                 }
+} }
+//|             }
+        }
+//|             else if (pathIs("peers"sv, ArrayKey, "peer id"sv))
+//|             {
+        else if self.base.pathIs((sv!("peers"), AnnounceHandler__BasicHandler::ArrayKey, sv!("peer id"))) {
+//|                 // unused
+//|             }
+        }
+//|             else if (pathIs("external ip"sv) && std::size(value) == 4)
+//|             {
+        else if self.base.pathIs((sv!("external ip"),)) && value.len() == 4 {
+//|                 auto const [addr, out] = tr_address::from_compact_ipv4(reinterpret_cast<std::byte const*>(std::data(value)));
+            let (addr, out) = tr_address::from_compact_ipv4(value.as_ptr());
+//|                 response_.external_ip = addr;
+            response.external_ip = Some(addr);
+//|             }
+        }
+//|             else
+//|             {
+        else {
+//|                 tr_logAddDebug(fmt::format("unexpected path '{}' int '{}'", path(), value), log_name_);
+            // [deviation: announcer_http.151]
+            tr_logAddDebug!(bformat!("unexpected path '{}' int '{}'", B(&self.base.path()), B(value)), log_name);
+//|             }
+        }
+//|
+//|             return true;
+        return true;
+//|         }
+    }
+}
+//|     };
+#[repr(C)]
+pub struct AnnounceHandler {
+    pub base: AnnounceHandler__BasicHandler,
+    pub response_: *mut tr_announce_response,
+    // [gap: stored string_view]
+    pub log_name_: *const [u8],
+    pub row_: Option<usize>,
+    pub pex_: tr_pex,
+}
+impl benc::Handler for AnnounceHandler {
+    fn Int64(&mut self, a: i64, context: &benc::Handler__Context) -> bool {
+        AnnounceHandler::Int64(self, a, context)
+    }
+    fn String(&mut self, a: &[u8], context: &benc::Handler__Context) -> bool {
+        AnnounceHandler::String(self, a, context)
+    }
+    fn StartDict(&mut self, context: &benc::Handler__Context) -> bool {
+        AnnounceHandler::StartDict(self, context)
+    }
+    fn Key(&mut self, a: &[u8], context: &benc::Handler__Context) -> bool {
+        self.base.Key(a, context)
+    }
+    fn EndDict(&mut self, context: &benc::Handler__Context) -> bool {
+        AnnounceHandler::EndDict(self, context)
+    }
+    fn StartArray(&mut self, context: &benc::Handler__Context) -> bool {
+        self.base.StartArray(context)
+    }
+    fn EndArray(&mut self, context: &benc::Handler__Context) -> bool {
+        self.base.EndArray(context)
+    }
+}
+//|
+//|     auto stack = transmission::benc::ParserStack<MaxBencDepth>{};
+    let mut stack = benc::ParserStack::<{ MaxBencDepth as usize }>::new();
+//|     auto handler = AnnounceHandler{ response, log_name };
+    let mut handler = AnnounceHandler::new(response, log_name);
+//|     auto error = tr_error{};
+    let mut error = tr_error::new();
+//|     transmission::benc::parse(benc, stack, handler, nullptr, &error);
+    benc::parse(benc, &mut stack, &mut handler, None, Some(&mut error));
+//|     if (error)
+//|     {
+    if error.operator_bool() {
+//|         tr_logAddWarn(
+//|             fmt::format(
+//|                 fmt::runtime(_("Couldn't parse announce response: {error} ({error_code})")),
+//|                 fmt::arg("error", error.message()),
+//|                 fmt::arg("error_code", error.code())),
+//|             log_name);
+        // [deviation: announcer_http.152]
+        tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't parse announce response: {error} ({error_code})"), &[("error", &B(error.message()) as &dyn std::fmt::Display), ("error_code", &error.code() as &dyn std::fmt::Display)]), log_name);
+//|     }
+    }
+//| }
+}
+//|
+//| // ---
+//|
+//| namespace
+//| {
+// [no-equivalent: anonymous namespace; items are private]
+//| namespace scrape_helpers
+//| {
+mod scrape_helpers {
+    use super::*;
+//| class scrape_data
+//| {
+//| public:
+// [no-equivalent: access specifier]
+//|     scrape_data(tr_scrape_response_func response_func, std::string_view log_name)
+//|         : response_func_{ std::move(response_func) }
+//|         , log_name_{ log_name }
+//|     {
+impl scrape_data {
+    pub fn new(response_func: tr_scrape_response_func, log_name: &[u8]) -> Self {
+        let mut this = Self {
+            response_: tr_scrape_response::new(),
+            response_func_: response_func,
+            log_name_: log_name.to_vec(),
+        };
+//|     }
+        this
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto& response() noexcept
+//|     {
+impl scrape_data {
+    pub fn response(&mut self) -> &mut tr_scrape_response {
+//|         return response_;
+        return &mut self.response_;
+//|     }
+    }
+}
+//|
+//|     [[nodiscard]] constexpr auto const& log_name() const noexcept
+//|     {
+impl scrape_data {
+    pub fn log_name(&self) -> &Vec<u8> {
+//|         return log_name_;
+        return &self.log_name_;
+//|     }
+    }
+}
+//|
+//|     void invoke_callback() const
+//|     {
+// [deviation: announcer_http.160]
+impl scrape_data {
+    pub fn invoke_callback(&mut self) {
+//|         if (response_func_)
+//|         {
+        if self.response_func_.is_some() {
+//|             response_func_(response_);
+            (self.response_func_.as_mut().unwrap())(&self.response_);
+//|         }
+        }
+//|     }
+    }
+}
+//|
+//| private:
+// [no-equivalent: access specifier]
+//|     tr_scrape_response response_ = {};
+// [no-equivalent: field; see struct scrape_data below]
+//|     tr_scrape_response_func response_func_;
+// [no-equivalent: field; see struct scrape_data below]
+//|     std::string log_name_;
+// [no-equivalent: field; see struct scrape_data below]
+//| };
+#[repr(C)]
+pub struct scrape_data {
+    pub response_: tr_scrape_response,
+    pub response_func_: tr_scrape_response_func,
+    pub log_name_: Vec<u8>,
+}
+//|
+//| void onScrapeDone(tr_web::FetchResponse const& web_response)
+//| {
+pub fn onScrapeDone(web_response: &tr_web__FetchResponse) {
+//|     auto const& [status, body, primary_ip, did_connect, did_timeout, vdata] = web_response;
+let status = web_response.status;
+let body = &web_response.body;
+let primary_ip = &web_response.primary_ip;
+let did_connect = web_response.did_connect;
+let did_timeout = web_response.did_timeout;
+let vdata = web_response.user_data;
+//|     auto* const data = static_cast<scrape_data*>(vdata);
+let data = vdata as *mut scrape_data;
+//|
+//|     auto& response = data->response();
+// SAFETY: data is the live scrape state passed to fetch(); response is its response_ field, and no other reference to *data is used while it lives
+let response = unsafe { &mut (*data).response_ };
+//|     response.did_connect = did_connect;
+response.did_connect = did_connect;
+//|     response.did_timeout = did_timeout;
+response.did_timeout = did_timeout;
+//|
+//|     auto const scrape_url_sv = response.scrape_url.sv();
+let scrape_url_sv = response.scrape_url.sv();
+//|     tr_logAddTrace(fmt::format("Got scrape response for '{}'", scrape_url_sv), data->log_name());
+// SAFETY: data is live (see above); log_name_ is a field disjoint from response_
+let log_name = unsafe { &(*data).log_name_ };
+// [deviation: announcer_http.156]
+tr_logAddTrace!(bformat!("Got scrape response for '{}'", B(scrape_url_sv)), log_name);
+//|
+//|     if (status != HTTP_OK)
+//|     {
+    // [deviation: announcer_http.158]
+    if status != 200 /* HTTP_OK */ {
+//|         auto const* const response_str = tr_webGetResponseStr(status);
+        let response_str = tr_webGetResponseStr(status);
+//|         response.errmsg = fmt::format("Tracker HTTP response {:d} ({:s})", status, response_str);
+        // SAFETY: tr_webGetResponseStr returns a static NUL-terminated string
+        let response_str_sv = unsafe { cstr_to_sv(response_str) };
+        // [deviation: announcer_http.157]
+        response.errmsg = bformat!("Tracker HTTP response {} ({})", status, B(response_str_sv));
+//|     }
+    }
+//|     else if (!std::empty(body))
+//|     {
+    else if !body.is_empty() {
+//|         tr_announcerParseHttpScrapeResponse(response, body, data->log_name());
+        tr_announcerParseHttpScrapeResponse(response, body, log_name);
+//|     }
+    }
+//|
+//|     data->invoke_callback();
+    // SAFETY: data is live, and no reference derived from *data is used after this call
+    unsafe { (*data).invoke_callback() };
+//|     delete data;
+    // SAFETY: data came from Box::into_raw in tr_tracker_http_scrape, and this is its last use
+    unsafe { drop(Box::from_raw(data)) };
+//| }
+}
+//|
+//| void scrape_url_new(tr_pathbuf& scrape_url, tr_scrape_request const& req)
+//| {
+pub fn scrape_url_new(scrape_url: &mut tr_pathbuf, req: &tr_scrape_request) {
+//|     scrape_url = req.scrape_url.sv();
+    scrape_url.operator_assign(req.scrape_url.sv());
+//|     char delimiter = tr_strv_contains(scrape_url, '?') ? '&' : '?';
+    let mut delimiter: u8 = if tr_strv_contains(scrape_url.sv(), b'?') { b'&' } else { b'?' };
+//|
+//|     for (size_t i = 0; i < req.info_hash_count; ++i)
+//|     {
+{ let mut i: usize = 0;
+    while i < req.info_hash_count {
+//|         scrape_url.append(delimiter, "info_hash=");
+        scrape_url.append__4((delimiter, b"info_hash="));
+//|         tr_urlPercentEncode(std::back_inserter(scrape_url), req.info_hash[i]);
+        // SAFETY: the inserter appends to scrape_url, a tr_pathbuf, which cannot fail
+        unsafe { tr_urlPercentEncode__2(shim::back_inserter(&mut *scrape_url), &req.info_hash[i]) };
+//|         delimiter = '&';
+        delimiter = b'&';
+//|     }
+        i = i.wrapping_add(1);
+} }
+//| }
+}
+//| } // namespace scrape_helpers
+}
+//| } // namespace
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| void tr_tracker_http_scrape(tr_session const* session, tr_scrape_request const& request, tr_scrape_response_func on_response)
+//| {
+pub fn tr_tracker_http_scrape(session: *const tr_session, request: &tr_scrape_request, on_response: tr_scrape_response_func) {
+//|     using namespace scrape_helpers;
+// [no-equivalent: using-directive]
+//|
+//|     auto* d = new scrape_data{ std::move(on_response), request.log_name };
+    let d = Box::into_raw(Box::new(scrape_helpers::scrape_data::new(on_response, &request.log_name)));
+//|
+//|     auto& response = d->response();
+    // SAFETY: d is the live scrape state allocated above; response is its response_ field, and no other reference to *d is used while it lives
+    let response = unsafe { &mut (*d).response_ };
+//|     response.scrape_url = request.scrape_url;
+    response.scrape_url = request.scrape_url;
+//|     response.row_count = request.info_hash_count;
+    response.row_count = request.info_hash_count;
+//|     for (size_t i = 0; i < response.row_count; ++i)
+//|     {
+{ let mut i: usize = 0;
+    while i < response.row_count {
+//|         response.rows[i].info_hash = request.info_hash[i];
+        response.rows[i].info_hash = request.info_hash[i];
+//|     }
+        i = i.wrapping_add(1);
+} }
+//|
+//|     auto scrape_url = tr_pathbuf{};
+    let mut scrape_url = tr_pathbuf::new();
+//|     scrape_url_new(scrape_url, request);
+    scrape_helpers::scrape_url_new(&mut scrape_url, request);
+//|     tr_logAddTrace(fmt::format("Sending scrape to libcurl: '{}'", scrape_url), request.log_name);
+    // [deviation: announcer_http.159]
+    tr_logAddTrace!(bformat!("Sending scrape to libcurl: '{}'", B(scrape_url.sv())), &request.log_name);
+//|     auto options = tr_web::FetchOptions{ scrape_url, onScrapeDone, d };
+    let mut options = tr_web__FetchOptions::new(
+        scrape_url.sv(),
+        Box::new(scrape_helpers::onScrapeDone),
+        d as *mut c_void,
+        tr_web__FetchOptions::DefaultTimeoutSecs,
+    );
+//|     options.timeout_secs = TrScrapeTimeoutSec;
+    options.timeout_secs = TrScrapeTimeoutSec;
+//|     options.sndbuf = 4096;
+    options.sndbuf = Some(4096);
+//|     options.rcvbuf = 4096;
+    options.rcvbuf = Some(4096);
+//|     session->fetch(std::move(options));
+    // SAFETY: session outlives this call, as upstream requires
+    unsafe { (*session).fetch(options) };
+//| }
+}
+//|
+//| void tr_announcerParseHttpScrapeResponse(tr_scrape_response& response, std::string_view benc, std::string_view log_name)
+//| {
+pub fn tr_announcerParseHttpScrapeResponse(response: &mut tr_scrape_response, benc: &[u8], log_name: &[u8]) {
+//|     verboseLog("Scrape response:", TR_DOWN, benc);
+    verboseLog(b"Scrape response:", TR_DOWN, benc);
+//|
+//|     struct ScrapeHandler final : public transmission::benc::BasicHandler<MaxBencDepth>
+//|     {
+//|         using BasicHandler = transmission::benc::BasicHandler<MaxBencDepth>;
+    type ScrapeHandler__BasicHandler = benc::BasicHandler<{ MaxBencDepth as usize }>;
+//|
+//|         tr_scrape_response& response_;
+// [no-equivalent: field; see struct ScrapeHandler below]
+//|         std::string_view const log_name_;
+// [no-equivalent: field; see struct ScrapeHandler below]
+//|         std::optional<size_t> row_;
+// [no-equivalent: field; see struct ScrapeHandler below]
+//|
+//|         explicit ScrapeHandler(tr_scrape_response& response, std::string_view const log_name)
+//|             : response_{ response }
+//|             , log_name_{ log_name }
+//|         {
+impl ScrapeHandler {
+    pub fn new(response: &mut tr_scrape_response, log_name: &[u8]) -> Self {
+        let mut this = Self {
+            base: ScrapeHandler__BasicHandler::new(),
+            response_: response as *mut tr_scrape_response,
+            log_name_: log_name as *const [u8],
+            row_: None,
+        };
+//|         }
+        this
+    }
+}
+//|
+//|         bool Key(std::string_view value, Context const& context) override
+//|         {
+impl ScrapeHandler {
+    pub fn Key(&mut self, value: &[u8], context: &benc::Handler__Context) -> bool {
+//|             BasicHandler::Key(value, context);
+        self.base.Key(value, context);
+//|
+//|             if (auto cur_depth = depth(); cur_depth < 2U || !pathStartsWith("files"sv))
+//|             {
+{
+    let cur_depth = self.base.depth();
+    if cur_depth < 2 || !self.base.pathStartsWith((sv!("files"),)) {
+//|                 row_.reset();
+        self.row_ = None;
+//|             }
+    }
+//|             else if (cur_depth > 2U)
+//|             {
+    else if cur_depth > 2 {
+//|                 // do nothing
+//|             }
+    }
+//|             else if (std::size(value) != std::tuple_size_v<tr_sha1_digest_t>)
+//|             {
+    else if value.len() != std::mem::size_of::<tr_sha1_digest_t>() {
+//|                 row_.reset();
+        self.row_ = None;
+//|             }
+    }
+//|             else if (auto const it = std::find_if(
+//|                          std::begin(response_.rows),
+//|                          std::end(response_.rows),
+//|                          [value](auto const& row)
+//|                          {
+//|                              auto const row_hash = std::string_view{ reinterpret_cast<char const*>(std::data(row.info_hash)),
+//|                                                                      std::size(row.info_hash) };
+//|                              return row_hash == value;
+//|                          });
+//|                      it == std::end(response_.rows))
+//|             {
+    else {
+        // SAFETY: response_ is the response this parse fills; it outlives the handler
+        let rows = unsafe { &(*self.response_).rows[..] };
+        let it: usize = rows.iter().position(|row| &row.info_hash[..] == value).unwrap_or(rows.len());
+        if it == rows.len() {
+//|                 row_.reset();
+            self.row_ = None;
+//|             }
+        }
+//|             else
+//|             {
+        else {
+//|                 row_ = it - std::begin(response_.rows);
+            self.row_ = Some(it);
+//|             }
+        } } }
+//|
+//|             return true;
+        return true;
+//|         }
+    }
+}
+//|
+//|         bool Int64(int64_t value, Context const& /*context*/) override
+//|         {
+impl ScrapeHandler {
+    pub fn Int64(&mut self, value: i64, _: &benc::Handler__Context) -> bool {
+        // SAFETY: response_ is the response this parse fills; it outlives the handler
+        let response = unsafe { &mut *self.response_ };
+        // SAFETY: log_name_ is the caller's log name, which outlives the handler
+        let log_name = unsafe { &*self.log_name_ };
+//|             auto const is_value = row_ && depth() == 3U;
+        let is_value = self.row_.is_some() && self.base.depth() == 3;
+//|             if (auto const key = currentKey(); is_value && key == "complete"sv)
+//|             {
+{
+    let key = self.base.currentKey();
+    if is_value && key == Some(sv!("complete")) {
+//|                 response_.rows[*row_].seeders = value;
+        response.rows[self.row_.unwrap()].seeders = Some(value);
+//|             }
+    }
+//|             else if (is_value && key == "downloaded"sv)
+//|             {
+    else if is_value && key == Some(sv!("downloaded")) {
+//|                 response_.rows[*row_].downloads = value;
+        response.rows[self.row_.unwrap()].downloads = Some(value);
+//|             }
+    }
+//|             else if (is_value && key == "incomplete"sv)
+//|             {
+    else if is_value && key == Some(sv!("incomplete")) {
+//|                 response_.rows[*row_].leechers = value;
+        response.rows[self.row_.unwrap()].leechers = Some(value);
+//|             }
+    }
+//|             else if (is_value && key == "downloaders"sv)
+//|             {
+    else if is_value && key == Some(sv!("downloaders")) {
+//|                 response_.rows[*row_].downloaders = value;
+        response.rows[self.row_.unwrap()].downloaders = Some(value);
+//|             }
+    }
+//|             else if (pathIs("flags"sv, "min_request_interval"sv))
+//|             {
+    else if self.base.pathIs((sv!("flags"), sv!("min_request_interval"))) {
+//|                 response_.min_request_interval = static_cast<time_t>(value);
+        response.min_request_interval = value;
+//|             }
+    }
+//|             else
+//|             {
+    else {
+//|                 tr_logAddDebug(fmt::format("unexpected path '{}' int '{}'", path(), value), log_name_);
+        // [deviation: announcer_http.153]
+        tr_logAddDebug!(bformat!("unexpected path '{}' int '{}'", B(&self.base.path()), value), log_name);
+//|             }
+} }
+//|
+//|             return true;
+        return true;
+//|         }
+    }
+}
+//|
+//|         bool String(std::string_view value, Context const& /*context*/) override
+//|         {
+impl ScrapeHandler {
+    pub fn String(&mut self, value: &[u8], _: &benc::Handler__Context) -> bool {
+        // SAFETY: response_ is the response this parse fills; it outlives the handler
+        let response = unsafe { &mut *self.response_ };
+        // SAFETY: log_name_ is the caller's log name, which outlives the handler
+        let log_name = unsafe { &*self.log_name_ };
+//|             if (pathIs("failure reason"sv))
+//|             {
+        if self.base.pathIs((sv!("failure reason"),)) {
+//|                 response_.errmsg = value;
+            response.errmsg = value.to_vec();
+//|             }
+        }
+//|             else
+//|             {
+        else {
+//|                 tr_logAddDebug(fmt::format("unexpected path '{}' str '{}'", path(), value), log_name_);
+            // [deviation: announcer_http.154]
+            tr_logAddDebug!(bformat!("unexpected path '{}' str '{}'", B(&self.base.path()), B(value)), log_name);
+//|             }
+        }
+//|
+//|             return true;
+        return true;
+//|         }
+    }
+}
+//|     };
+#[repr(C)]
+pub struct ScrapeHandler {
+    pub base: ScrapeHandler__BasicHandler,
+    pub response_: *mut tr_scrape_response,
+    // [gap: stored string_view]
+    pub log_name_: *const [u8],
+    pub row_: Option<usize>,
+}
+impl benc::Handler for ScrapeHandler {
+    fn Int64(&mut self, a: i64, context: &benc::Handler__Context) -> bool {
+        ScrapeHandler::Int64(self, a, context)
+    }
+    fn String(&mut self, a: &[u8], context: &benc::Handler__Context) -> bool {
+        ScrapeHandler::String(self, a, context)
+    }
+    fn StartDict(&mut self, context: &benc::Handler__Context) -> bool {
+        self.base.StartDict(context)
+    }
+    fn Key(&mut self, a: &[u8], context: &benc::Handler__Context) -> bool {
+        ScrapeHandler::Key(self, a, context)
+    }
+    fn EndDict(&mut self, context: &benc::Handler__Context) -> bool {
+        self.base.EndDict(context)
+    }
+    fn StartArray(&mut self, context: &benc::Handler__Context) -> bool {
+        self.base.StartArray(context)
+    }
+    fn EndArray(&mut self, context: &benc::Handler__Context) -> bool {
+        self.base.EndArray(context)
+    }
+}
+//|
+//|     auto stack = transmission::benc::ParserStack<MaxBencDepth>{};
+    let mut stack = benc::ParserStack::<{ MaxBencDepth as usize }>::new();
+//|     auto handler = ScrapeHandler{ response, log_name };
+    let mut handler = ScrapeHandler::new(response, log_name);
+//|     auto error = tr_error{};
+    let mut error = tr_error::new();
+//|     transmission::benc::parse(benc, stack, handler, nullptr, &error);
+    benc::parse(benc, &mut stack, &mut handler, None, Some(&mut error));
+//|     if (error)
+//|     {
+    if error.operator_bool() {
+//|         tr_logAddWarn(
+//|             fmt::format(
+//|                 fmt::runtime(_("Couldn't parse scrape response: {error} ({error_code})")),
+//|                 fmt::arg("error", error.message()),
+//|                 fmt::arg("error_code", error.code())),
+//|             log_name);
+        // [deviation: announcer_http.155]
+        tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't parse scrape response: {error} ({error_code})"), &[("error", &B(error.message()) as &dyn std::fmt::Display), ("error_code", &error.code() as &dyn std::fmt::Display)]), log_name);
+//|     }
+    }
+//| }
+}
