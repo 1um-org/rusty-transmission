@@ -53,8 +53,8 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | (rs map) | torrent.rs: h 1→3, h 797→1587, cc 1→2886, cc 816→4423, cc 1651→5884, cc 2201→6896, cc 2718→7822 (at c930116) | | | |
 | R5c-4..7 | review torrent.cc 816-1650 / 1651-2200 / 2201-2718 + BF hunks in other files / tests (torrent_queue_test, torrents_test part) | haiku/low | R5c-6 1ae010d reject 0/1/1 but sampled → R5c-6b (line-by-line rs 6896-7825) running; R5c-6b 211bd52 reject 0/2/0 (full); R5c-4 a3a8b7b reject 3/2/1 (full); R5c-5 9f87f25 reject 0/2/4 (full); R5c-7 78c9e19 sign-off 0/0/1 (stored by COORD) | |
 | COORD | rulings D-111 | — | done | |
-| RF5c-1 | D-111 (b)-(i): c_str buffers, null check, volatile, tags/DEV rows, SAFETY in test part, placeholder, cosmetics | haiku/low | running | RF5c-1-applied.md |
-| RF5c-2 | D-111 (a) aliasing | sonnet/low | pending (after RF5c-1) | RF5c-2-applied.md |
+| RF5c-1 | D-111 (b)-(i): c_str buffers, null check, volatile, tags/DEV rows, SAFETY in test part, placeholder, cosmetics | haiku/low | done 517f3f1: 22 applied, 3 not (R5c-3 1 rejected D-111(c); R5c-5 layout, R5c-4 7 → RF5c-2); CI PASSED 571/0/9; devcheck 0 new (178k) | RF5c-1-applied.md |
+| RF5c-2 | D-111 (a) aliasing | sonnet/low | running (+ the 2 cosmetic leftovers) | RF5c-2-applied.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
