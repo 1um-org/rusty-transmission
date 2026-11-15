@@ -172,7 +172,8 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | BF5m | build-fix per docs/phase2/w5-build/BF5m-brief.md | sonnet/low | done 15f09ee: CI PASSED, 741/0/14, pass-compare 558/558 + ctest 6/6 (`--ctest`), MISSING 0, stubs 0, smoke OK, DEV create/edit/show.250, show.251, edit.251-267 (per-site fmt); no libtransmission change; COORD: no DEV id lost, devcheck 98/0, line-check 4 OK; agent left self-matching pgrep wait loops (COORD killed) (183k) | BF5m.md |
 | R5m-1..3 | create.rs + run_transmission_show.rs + BF5m wiring/pass_compare / edit.rs / show.rs (whole files, every line) | haiku/low | done: ac908a8 sign-off w/ fixes 1/4/0; 2fe02a5 reject 1/2/3 (UB use-after-erase, getopt guard arms); f7783f8 reject 1/0/2 (non-strict sort predicate) | R5m-1..3.md |
 | COORD | rulings D-144 | — | done | |
-| RF5m-1 | D-144 all items + full CI + smoke | sonnet/low | running | RF5m-1-applied.md |
+| RF5m-1 | D-144 all items + full CI + smoke | sonnet/low | done 9ac9c2e: all applied, UB-edit-300/301, UB-show-300; COORD-b no dangle (no UB-edit-302); tr-libevent-sys removed; CI PASSED 741/0/14, smoke OK; COORD: no DEV id lost, devcheck 98/0, line-check 4 OK (85k) | RF5m-1-applied.md |
+| VR5m | verify RF5m-1 vs D-144 + 5m evidence (ci-logs/*-p2w5-5m-final.log) | haiku/low | running | VR5m.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
