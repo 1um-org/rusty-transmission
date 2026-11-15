@@ -69,8 +69,8 @@ libtransmission/peer-io.cc,source,crates/libtransmission/src/peer_io.rs,796,a6d9
 libtransmission/peer-io.h,header,crates/libtransmission/src/peer_io.rs,410,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,P2W4,yes,yes,yes,n/a,yes,
 libtransmission/peer-mgr-wishlist.cc,source,crates/libtransmission/src/peer_mgr_wishlist.rs,651,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,2,P2W4,yes,yes,yes,yes (peer-mgr-wishlist-test),yes,source section after header section in same .rs (D-005)
 libtransmission/peer-mgr-wishlist.h,header,crates/libtransmission/src/peer_mgr_wishlist.rs,89,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,P2W4,yes,yes,yes,yes (peer-mgr-wishlist-test),yes,
-libtransmission/peer-mgr.cc,source,crates/libtransmission/src/peer_mgr.rs,2856,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,2,,no,no,no,no,no,split at function boundaries (>1500 lines); source section after header section in same .rs (D-005)
-libtransmission/peer-mgr.h,header,crates/libtransmission/src/peer_mgr.rs,723,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,
+libtransmission/peer-mgr.cc,source,crates/libtransmission/src/peer_mgr.rs,2856,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,7,P2W4,yes,yes,yes,"yes (net-test, tr-peer-info-test)",yes,split at function boundaries (>1500 lines); source section after header section in same .rs (D-005)
+libtransmission/peer-mgr.h,header,crates/libtransmission/src/peer_mgr.rs,723,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,2,P2W4,yes,yes,yes,"yes (net-test, tr-peer-info-test)",yes,
 libtransmission/peer-mse.cc,source,crates/libtransmission/src/peer_mse.rs,136,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,P1,yes,yes,yes,"n/a (no own test; compiles, used by passing tests)",yes,"source section after header section in same .rs (D-005); P1: done early (pulled forward, D-021)"
 libtransmission/peer-mse.h,header,crates/libtransmission/src/peer_mse.rs,142,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,P1,yes,yes,yes,"n/a (no own test; compiles, used by passing tests)",yes,"P1: done early (pulled forward, D-021)"
 libtransmission/peer-msgs.cc,source,crates/libtransmission/src/peer_msgs.rs,2210,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,6,P2W4,yes,yes,yes,n/a,yes,split at function boundaries (>1500 lines); source section after header section in same .rs (D-005)
@@ -191,7 +191,7 @@ tests/libtransmission/lpd-test.cc,test,crates/libtransmission/src/tests/lpd_test
 tests/libtransmission/magnet-metainfo-test.cc,test,crates/libtransmission/src/tests/magnet_metainfo_test.rs,119,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,yes,yes,D-023: strict wave 5
 tests/libtransmission/makemeta-test.cc,test,crates/libtransmission/src/tests/makemeta_test.rs,294,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
 tests/libtransmission/move-test.cc,test,crates/libtransmission/src/tests/move_test.rs,196,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
-tests/libtransmission/net-test.cc,test,crates/libtransmission/src/tests/net_test.rs,977,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,D-023: strict wave 5
+tests/libtransmission/net-test.cc,test,crates/libtransmission/src/tests/net_test.rs,977,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,3,P2W4,yes,yes,yes,yes,yes,D-023: strict wave 5; D-095: sub-wave 4f
 tests/libtransmission/open-files-test.cc,test,crates/libtransmission/src/tests/open_files_test.rs,207,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
 tests/libtransmission/peer-mgr-wishlist-test.cc,test,crates/libtransmission/src/tests/peer_mgr_wishlist_test.rs,2625,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,6,P2W4,yes,yes,yes,yes,yes,split at function boundaries (>1500 lines); D-023: strict wave 5
 tests/libtransmission/peer-msgs-test.cc,test,crates/libtransmission/src/tests/peer_msgs_test.rs,10,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,yes (pass-compare p2w1),yes,
@@ -216,7 +216,7 @@ tests/libtransmission/torrent-metainfo-test.cc,test,crates/libtransmission/src/t
 tests/libtransmission/torrent-queue-test.cc,test,crates/libtransmission/src/tests/torrent_queue_test.rs,181,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
 tests/libtransmission/torrent-test.cc,test,crates/libtransmission/src/tests/torrent_test.rs,150,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
 tests/libtransmission/torrents-test.cc,test,crates/libtransmission/src/tests/torrents_test.rs,319,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
-tests/libtransmission/tr-peer-info-test.cc,test,crates/libtransmission/src/tests/tr_peer_info_test.rs,161,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,D-023: strict wave 5
+tests/libtransmission/tr-peer-info-test.cc,test,crates/libtransmission/src/tests/tr_peer_info_test.rs,161,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,P2W4,yes,yes,yes,yes,yes,D-023: strict wave 5; D-095: sub-wave 4f
 tests/libtransmission/utils-test.cc,test,crates/libtransmission/src/tests/utils_test.rs,320,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,yes (pass-compare p2w1),yes,D-023: strict wave 5
 tests/libtransmission/values-test.cc,test,crates/libtransmission/src/tests/values_test.rs,59,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,yes (pass-compare p2w1),yes,D-023: strict wave 5
 tests/libtransmission/variant-test.cc,test,crates/libtransmission/src/tests/variant_test.rs,836,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,P1,yes,yes,yes,yes,yes,P1 pilot (D-021)
