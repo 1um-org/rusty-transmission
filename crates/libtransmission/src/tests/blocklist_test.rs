@@ -1,0 +1,226 @@
+//@ upstream: tests/libtransmission/blocklist-test.cc
+//| // This file Copyright (C) 2013-2022 Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #include <cstddef>
+// [no-equivalent: #include of C++ standard library]
+use std::ffi::c_void;
+//| #include <string_view>
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #include <libtransmission/transmission.h>
+use crate::transmission::*;
+//|
+//| #include <libtransmission/net.h>
+use crate::net::*;
+//| #include <libtransmission/session.h> // tr_session.addressIsBlocked()
+use crate::session::*;
+//| #include <libtransmission/tr-strbuf.h>
+use crate::tr_strbuf::*;
+//|
+//| #include "gtest/gtest.h"
+// [no-equivalent: replaced library googletest]
+//| #include "test-fixtures.h"
+use super::test_fixtures::*;
+use crate::shim::gtest::*;
+//|
+//| namespace libtransmission::test
+// [no-equivalent: namespace flattened]
+//| {
+// [no-equivalent: namespace flattened]
+//|
+//| class BlocklistTest : public SessionTest
+//| {
+//| protected:
+// [no-equivalent: access specifier]
+//|     static char constexpr const* const Contents1 =
+//|         "10.5.6.7/8\n"
+//|         "Austin Law Firm:216.16.1.144-216.16.1.151\n"
+//|         "Sargent Controls and Aerospace:216.19.18.0-216.19.18.255\n"
+//|         "Corel Corporation:216.21.157.192-216.21.157.223\n"
+//|         "Fox Speed Channel:216.79.131.192-216.79.131.223\n"
+//|         "IPv6 example:2001:db8::-2001:db8:ffff:ffff:ffff:ffff:ffff:ffff\n";
+impl BlocklistTest {
+    const Contents1: &[u8] = concat!(
+        "10.5.6.7/8\n",
+        "Austin Law Firm:216.16.1.144-216.16.1.151\n",
+        "Sargent Controls and Aerospace:216.19.18.0-216.19.18.255\n",
+        "Corel Corporation:216.21.157.192-216.21.157.223\n",
+        "Fox Speed Channel:216.79.131.192-216.79.131.223\n",
+        "IPv6 example:2001:db8::-2001:db8:ffff:ffff:ffff:ffff:ffff:ffff\n",
+        "\0",
+    ).as_bytes();
+//|
+//|     static char constexpr const* const Contents2 =
+//|         "10.5.6.7/8\n"
+//|         "Austin Law Firm:216.16.1.144-216.16.1.151\n"
+//|         "Sargent Controls and Aerospace:216.19.18.0-216.19.18.255\n"
+//|         "Corel Corporation:216.21.157.192-216.21.157.223\n"
+//|         "Fox Speed Channel:216.79.131.192-216.79.131.223\n"
+//|         "IPv6 example:2001:db8::-2001:db8:ffff:ffff:ffff:ffff:ffff:ffff\n"
+//|         "Evilcorp:216.88.88.0-216.88.88.255\n";
+    const Contents2: &[u8] = concat!(
+        "10.5.6.7/8\n",
+        "Austin Law Firm:216.16.1.144-216.16.1.151\n",
+        "Sargent Controls and Aerospace:216.19.18.0-216.19.18.255\n",
+        "Corel Corporation:216.21.157.192-216.21.157.223\n",
+        "Fox Speed Channel:216.79.131.192-216.79.131.223\n",
+        "IPv6 example:2001:db8::-2001:db8:ffff:ffff:ffff:ffff:ffff:ffff\n",
+        "Evilcorp:216.88.88.0-216.88.88.255\n",
+        "\0",
+    ).as_bytes();
+//|
+//|     bool addressIsBlocked(char const* address_str)
+//|     {
+    fn addressIsBlocked(&mut self, address_str: &[u8]) -> bool {
+//|         auto const addr = tr_address::from_string(address_str);
+        let addr = tr_address::from_string(address_str);
+//|         return !addr || session_->blocklist().contains(*addr);
+        // SAFETY: session_ is the live session created in SetUp(); blocklist() is used through a place and not held past this expression
+        return addr.is_none() || unsafe { (*self.base.session_).blocklist().contains(addr.as_ref().unwrap()) };
+//|     }
+    }
+//| };
+}
+pub struct BlocklistTest {
+    pub base: SessionTest,
+}
+impl Fixture for BlocklistTest {
+    fn __new() -> Self {
+        BlocklistTest { base: SessionTest::__new() }
+    }
+    fn SetUpTestSuite() { SessionTest::SetUpTestSuite() }
+    fn SetUp(&mut self) { self.base.SetUp() }
+    fn TearDown(&mut self) { self.base.TearDown() }
+}
+//|
+//| TEST_F(BlocklistTest, parsing)
+//| {
+TEST_F!(BlocklistTest, parsing, |this| {
+//|     EXPECT_EQ(0U, tr_blocklistGetRuleCount(session_));
+    EXPECT_EQ!(0, tr_blocklistGetRuleCount(this.base.session_));
+//|
+//|     // init the blocklist
+//|     auto const path = tr_pathbuf{ session_->configDir(), "/blocklists/level1"sv };
+    // SAFETY: session_ is the live session created in SetUp(); configDir() returns a reference into it that is used only in this statement
+    let path = tr_pathbuf::new__2((unsafe { (*this.base.session_).configDir() }, sv!("/blocklists/level1")));
+//|     createFileWithContents(path, Contents1);
+    SandboxedTest::createFileWithContents__3(path.sv(), BlocklistTest::Contents1.as_ptr() as *const c_void);
+//|     tr_sessionReloadBlocklists(session_);
+    tr_sessionReloadBlocklists(this.base.session_);
+//|     EXPECT_TRUE(tr_blocklistExists(session_));
+    EXPECT_TRUE!(tr_blocklistExists(this.base.session_));
+//|     EXPECT_EQ(size_t{ 6 }, tr_blocklistGetRuleCount(session_));
+    EXPECT_EQ!(6, tr_blocklistGetRuleCount(this.base.session_));
+//|
+//|     // enable the blocklist
+//|     EXPECT_FALSE(tr_blocklistIsEnabled(session_));
+    EXPECT_FALSE!(tr_blocklistIsEnabled(this.base.session_));
+//|     tr_blocklistSetEnabled(session_, true);
+    tr_blocklistSetEnabled(this.base.session_, true);
+//|     EXPECT_TRUE(tr_blocklistIsEnabled(session_));
+    EXPECT_TRUE!(tr_blocklistIsEnabled(this.base.session_));
+//|
+//|     // test blocked addresses
+//|     EXPECT_FALSE(addressIsBlocked("0.0.0.1"));
+    EXPECT_FALSE!(this.addressIsBlocked(b"0.0.0.1"));
+//|     EXPECT_TRUE(addressIsBlocked("10.1.2.3"));
+    EXPECT_TRUE!(this.addressIsBlocked(b"10.1.2.3"));
+//|     EXPECT_FALSE(addressIsBlocked("216.16.1.143"));
+    EXPECT_FALSE!(this.addressIsBlocked(b"216.16.1.143"));
+//|     EXPECT_TRUE(addressIsBlocked("216.16.1.144"));
+    EXPECT_TRUE!(this.addressIsBlocked(b"216.16.1.144"));
+//|     EXPECT_TRUE(addressIsBlocked("216.16.1.145"));
+    EXPECT_TRUE!(this.addressIsBlocked(b"216.16.1.145"));
+//|     EXPECT_TRUE(addressIsBlocked("216.16.1.146"));
+    EXPECT_TRUE!(this.addressIsBlocked(b"216.16.1.146"));
+//|     EXPECT_TRUE(addressIsBlocked("216.16.1.147"));
+    EXPECT_TRUE!(this.addressIsBlocked(b"216.16.1.147"));
+//|     EXPECT_TRUE(addressIsBlocked("216.16.1.148"));
+    EXPECT_TRUE!(this.addressIsBlocked(b"216.16.1.148"));
+//|     EXPECT_TRUE(addressIsBlocked("216.16.1.149"));
+    EXPECT_TRUE!(this.addressIsBlocked(b"216.16.1.149"));
+//|     EXPECT_TRUE(addressIsBlocked("216.16.1.150"));
+    EXPECT_TRUE!(this.addressIsBlocked(b"216.16.1.150"));
+//|     EXPECT_TRUE(addressIsBlocked("216.16.1.151"));
+    EXPECT_TRUE!(this.addressIsBlocked(b"216.16.1.151"));
+//|     EXPECT_FALSE(addressIsBlocked("216.16.1.152"));
+    EXPECT_FALSE!(this.addressIsBlocked(b"216.16.1.152"));
+//|     EXPECT_FALSE(addressIsBlocked("216.16.1.153"));
+    EXPECT_FALSE!(this.addressIsBlocked(b"216.16.1.153"));
+//|     EXPECT_FALSE(addressIsBlocked("217.0.0.1"));
+    EXPECT_FALSE!(this.addressIsBlocked(b"217.0.0.1"));
+//|     EXPECT_FALSE(addressIsBlocked("255.0.0.1"));
+    EXPECT_FALSE!(this.addressIsBlocked(b"255.0.0.1"));
+//|     // IPv6
+//|     EXPECT_TRUE(addressIsBlocked("2001:db8:dead:beef:dead:beef:dead:beef"));
+    EXPECT_TRUE!(this.addressIsBlocked(b"2001:db8:dead:beef:dead:beef:dead:beef"));
+//|     EXPECT_TRUE(addressIsBlocked("2001:db8:ffff:ffff:ffff:ffff:ffff:fffe"));
+    EXPECT_TRUE!(this.addressIsBlocked(b"2001:db8:ffff:ffff:ffff:ffff:ffff:fffe"));
+//|     EXPECT_FALSE(addressIsBlocked("fe80:1:1:1:1:1:1:1337"));
+    EXPECT_FALSE!(this.addressIsBlocked(b"fe80:1:1:1:1:1:1:1337"));
+//|     EXPECT_FALSE(addressIsBlocked("2a05:d012:8b5:6501:b6d2:c4fb:b11:5181"));
+    EXPECT_FALSE!(this.addressIsBlocked(b"2a05:d012:8b5:6501:b6d2:c4fb:b11:5181"));
+//|     EXPECT_FALSE(addressIsBlocked("1::1"));
+    EXPECT_FALSE!(this.addressIsBlocked(b"1::1"));
+//|     EXPECT_FALSE(addressIsBlocked("ffff::ffff"));
+    EXPECT_FALSE!(this.addressIsBlocked(b"ffff::ffff"));
+//| }
+});
+//|
+//| /***
+//| ****
+//| ***/
+//|
+//| TEST_F(BlocklistTest, updating)
+//| {
+TEST_F!(BlocklistTest, updating, |this| {
+//|     // init the session
+//|     auto const path = tr_pathbuf{ session_->configDir(), "/blocklists/level1"sv };
+    // SAFETY: session_ is the live session created in SetUp(); configDir() returns a reference into it that is used only in this statement
+    let path = tr_pathbuf::new__2((unsafe { (*this.base.session_).configDir() }, sv!("/blocklists/level1")));
+//|
+//|     // no blocklist to start with...
+//|     EXPECT_EQ(0U, tr_blocklistGetRuleCount(session_));
+    EXPECT_EQ!(0, tr_blocklistGetRuleCount(this.base.session_));
+//|
+//|     // test that updated source files will get loaded
+//|     createFileWithContents(path, Contents1);
+    SandboxedTest::createFileWithContents__3(path.sv(), BlocklistTest::Contents1.as_ptr() as *const c_void);
+//|     tr_sessionReloadBlocklists(session_);
+    tr_sessionReloadBlocklists(this.base.session_);
+//|     EXPECT_EQ(6U, tr_blocklistGetRuleCount(session_));
+    EXPECT_EQ!(6, tr_blocklistGetRuleCount(this.base.session_));
+//|
+//|     // test that updated source files will get loaded
+//|     createFileWithContents(path, Contents2);
+    SandboxedTest::createFileWithContents__3(path.sv(), BlocklistTest::Contents2.as_ptr() as *const c_void);
+//|     tr_sessionReloadBlocklists(session_);
+    tr_sessionReloadBlocklists(this.base.session_);
+//|     EXPECT_EQ(7U, tr_blocklistGetRuleCount(session_));
+    EXPECT_EQ!(7, tr_blocklistGetRuleCount(this.base.session_));
+//|
+//|     // test that updated source files will get loaded
+//|     createFileWithContents(path, Contents1);
+    SandboxedTest::createFileWithContents__3(path.sv(), BlocklistTest::Contents1.as_ptr() as *const c_void);
+//|     tr_sessionReloadBlocklists(session_);
+    tr_sessionReloadBlocklists(this.base.session_);
+//|     EXPECT_EQ(6U, tr_blocklistGetRuleCount(session_));
+    EXPECT_EQ!(6, tr_blocklistGetRuleCount(this.base.session_));
+//|
+//|     // ensure that new files, if bad, get skipped
+//|     createFileWithContents(path, "# nothing useful\n");
+    SandboxedTest::createFileWithContents__3(path.sv(), c"# nothing useful\n".as_ptr() as *const c_void);
+//|     tr_sessionReloadBlocklists(session_);
+    tr_sessionReloadBlocklists(this.base.session_);
+//|     EXPECT_EQ(6U, tr_blocklistGetRuleCount(session_));
+    EXPECT_EQ!(6, tr_blocklistGetRuleCount(this.base.session_));
+//|
+//|     // cleanup
+//| }
+});
+//|
+//| } // namespace libtransmission::test
+// [no-equivalent: namespace flattened]
