@@ -1,0 +1,685 @@
+//| namespace
+//| {
+// [no-equivalent: anonymous namespace; items are private]
+//| namespace peer_info_pulse_helpers
+//| {
+mod peer_info_pulse_helpers {
+    use super::*;
+//| auto get_max_peer_info_count(tr_torrent const& tor)
+//| {
+pub fn get_max_peer_info_count(tor: &tr_torrent) -> usize {
+//|     return tor.is_done() ? tor.peer_limit() : tor.peer_limit() * 3U;
+return if tor.is_done() { tor.peer_limit() as usize } else { tor.peer_limit() as usize * 3 };
+//| }
+}
+//|
+//| struct ComparePeerInfo
+//| {
+//|     [[nodiscard]] int compare(tr_peer_info const& a, tr_peer_info const& b) const noexcept
+//|     {
+impl ComparePeerInfo {
+    pub fn compare(&self, a: &tr_peer_info, b: &tr_peer_info) -> i32 {
+//|         auto const is_a_inactive = a.is_inactive(now_);
+let is_a_inactive = a.is_inactive(self.now_);
+//|         auto const is_b_inactive = b.is_inactive(now_);
+let is_b_inactive = b.is_inactive(self.now_);
+//|         if (is_a_inactive != is_b_inactive)
+//|         {
+if is_a_inactive != is_b_inactive {
+//|             return is_a_inactive ? 1 : -1;
+return if is_a_inactive { 1 } else { -1 };
+//|         }
+}
+//|
+//|         return CompareAtomsByUsefulness.compare(a, b);
+return CompareAtomsByUsefulness__Type::compare(a, b);
+//|     }
+} }
+//|
+//|     template<typename T>
+//|     // Suppress STL-instantiation noise from MSVC xutility noexcept(bool(...)).
+//|     // NOLINTBEGIN(readability-redundant-casting)
+//|     [[nodiscard]] std::enable_if_t<std::is_same_v<std::decay_t<decltype(*std::declval<T>())>, tr_peer_info>, bool> operator()(
+//|         T const& a,
+//|         T const& b) const noexcept
+//|     {
+impl ComparePeerInfo {
+    pub fn operator_call(&self, a: &shim::SharedPtr<tr_peer_info>, b: &shim::SharedPtr<tr_peer_info>) -> bool {
+//|         return compare(*a, *b) < 0;
+return self.compare(unsafe { &*a.get() }, unsafe { &*b.get() }) < 0;
+//|     }
+} }
+//|     // NOLINTEND(readability-redundant-casting)
+//|
+//|     time_t const now_ = tr_time();
+// [no-equivalent: field; see struct ComparePeerInfo below]
+//| };
+pub struct ComparePeerInfo {
+    pub now_: i64,
+}
+//| } // namespace peer_info_pulse_helpers
+}
+//| } // namespace
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| void tr_peerMgr::peer_info_pulse()
+//| {
+impl tr_peerMgr {
+    pub fn peer_info_pulse(&mut self) {
+//|     using namespace peer_info_pulse_helpers;
+// [no-equivalent: using-directive]
+//|
+//|     auto const lock = unique_lock();
+let lock = self.unique_lock();
+//|     for (auto const* tor : torrents_)
+//|     {
+for tor in unsafe { (*self.torrents_).iter().copied() } {
+//|         auto& pool = tor->swarm->connectable_pool;
+let pool = unsafe { &mut (*(*tor).swarm).connectable_pool };
+//|         auto const max = get_max_peer_info_count(*tor);
+let max = peer_info_pulse_helpers::get_max_peer_info_count(unsafe { &*tor });
+//|         auto const pool_size = std::size(pool);
+let pool_size = pool.len();
+//|         if (pool_size <= max)
+//|         {
+if pool_size <= max {
+//|             continue;
+continue;
+//|         }
+}
+//|
+//|         auto infos = std::vector<std::shared_ptr<tr_peer_info>>{};
+let mut infos: Vec<shim::SharedPtr<tr_peer_info>> = Vec::new();
+//|         infos.reserve(pool_size);
+infos.reserve(pool_size);
+//|         std::transform(
+//|             std::begin(pool),
+//|             std::end(pool),
+//|             std::back_inserter(infos),
+//|             [](auto const& keyval) { return keyval.second; });
+infos.extend(pool.values().cloned());
+//|         pool.clear();
+pool.clear();
+//|
+//|         // Keep all peer info objects before test_begin unconditionally
+//|         auto const test_begin = std::partition(
+//|             std::begin(infos),
+//|             std::end(infos),
+//|             [](auto const& info) { return info->is_in_use(); });
+// [deviation: peer_mgr.400]
+let (in_use, rest): (Vec<shim::SharedPtr<tr_peer_info>>, Vec<shim::SharedPtr<tr_peer_info>>) = infos.into_iter().partition(|info| unsafe { (*info.get()).is_in_use() });
+let test_begin = in_use.len();
+let mut infos = in_use;
+infos.extend(rest);
+//|
+//|         auto const iter_max = std::begin(infos) + max;
+let iter_max = max;
+//|         if (iter_max > test_begin)
+//|         {
+if iter_max > test_begin {
+//|             std::partial_sort(test_begin, iter_max, std::end(infos), ComparePeerInfo{});
+// [deviation: peer_mgr.401]
+let cmp = peer_info_pulse_helpers::ComparePeerInfo { now_: tr_time() };
+infos[test_begin..].sort_by(|a, b| {
+    if cmp.operator_call(a, b) {
+        std::cmp::Ordering::Less
+    } else if cmp.operator_call(b, a) {
+        std::cmp::Ordering::Greater
+    } else {
+        std::cmp::Ordering::Equal
+    }
+});
+//|         }
+}
+//|         infos.erase(std::max(test_begin, iter_max), std::end(infos));
+infos.truncate(std::cmp::max(test_begin, iter_max));
+//|
+//|         pool.reserve(std::size(infos));
+// [no-equivalent: BTreeMap has no capacity]
+//|         for (auto& info : infos)
+//|         {
+for info in infos {
+//|             pool.try_emplace(info->listen_socket_address(), std::move(info));
+let key: tr_socket_address = unsafe { (*info.get()).listen_socket_address().clone() };
+pool.entry(key).or_insert(info);
+//|         }
+}
+//|
+//|         tr_logAddTraceSwarm(
+//|             tor->swarm,
+//|             fmt::format("max peer info count is {}... pruned from {} to {}", max, pool_size, std::size(pool)));
+tr_logAddTraceSwarm!(unsafe { (*tor).swarm }, bformat!("max peer info count is {}... pruned from {} to {}", max, pool_size, pool.len()));
+//|     }
+}
+//| }
+} }
+//|
+//| // --- Bandwidth Allocation
+//|
+//| namespace
+//| {
+// [no-equivalent: anonymous namespace; items are private]
+//| namespace bandwidth_helpers
+//| {
+mod bandwidth_helpers {
+    use super::*;
+//| void pumpAllPeers(tr_peerMgr* mgr)
+//| {
+pub fn pumpAllPeers(mgr: &tr_peerMgr) {
+//|     auto peers = small::vector<tr_peerMsgs*, TrDefaultPeerLimitGlobal>{};
+let mut peers: Vec<*mut tr_peerMsgs> = Vec::new();
+//|     for (auto* const tor : mgr->torrents_)
+//|     {
+for tor in unsafe { (*mgr.torrents_).iter().copied() } {
+//|         std::transform(
+//|             std::begin(tor->swarm->peers),
+//|             std::end(tor->swarm->peers),
+//|             std::back_inserter(peers),
+//|             [](auto const& p) { return p.get(); });
+peers.extend(unsafe { (*(*tor).swarm).peers.iter().map(|p| p.get()) });
+//|     }
+}
+//|
+//|     thread_local auto urbg = tr_urbg<size_t>{};
+// [deviation: peer_mgr.402]
+thread_local! {
+    static URBG: std::cell::RefCell<tr_urbg<usize>> = std::cell::RefCell::new(tr_urbg::<usize>::default());
+}
+//|     std::shuffle(std::begin(peers), std::end(peers), urbg);
+URBG.with(|urbg| shim::shuffle(&mut peers, &mut *urbg.borrow_mut()));
+//|     for (auto const& peer : peers)
+//|     {
+for peer in peers {
+//|         peer->pulse();
+unsafe { (*peer).pulse() };
+//|     }
+}
+//| }
+}
+//| } // namespace bandwidth_helpers
+}
+//| } // namespace
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| void tr_peerMgr::bandwidth_pulse()
+//| {
+impl tr_peerMgr {
+    pub fn bandwidth_pulse(&mut self) {
+//|     using namespace bandwidth_helpers;
+// [no-equivalent: using-directive]
+//|
+//|     auto const lock = unique_lock();
+let lock = self.unique_lock();
+//|
+//|     pumpAllPeers(this);
+bandwidth_helpers::pumpAllPeers(self);
+//|
+//|     // allocate bandwidth to the peers
+//|     static auto constexpr Msec = std::chrono::duration_cast<std::chrono::milliseconds>(BandwidthTimerPeriod).count();
+const Msec: i64 = tr_peerMgr::BandwidthTimerPeriod.0;
+//|     session->top_bandwidth_.allocate(Msec);
+unsafe { (*self.session).top_bandwidth_.allocate(Msec as u64) };
+//|
+//|     // torrent upkeep
+//|     for (auto* const tor : torrents_)
+//|     {
+for tor in unsafe { (*self.torrents_).iter().copied() } {
+//|         tor->do_idle_work();
+unsafe { (*tor).do_idle_work() };
+//|     }
+}
+//|
+//|     reconnect_pulse();
+self.reconnect_pulse();
+//| }
+} }
+//|
+//| // ---
+//|
+//| namespace
+//| {
+// [no-equivalent: anonymous namespace; items are private]
+//| namespace connect_helpers
+//| {
+mod connect_helpers {
+    use super::*;
+//| /* is this atom someone that we'd want to initiate a connection to? */
+//| [[nodiscard]] bool is_peer_candidate(tr_torrent const* tor, tr_peer_info const& peer_info, time_t const now)
+//| {
+pub fn is_peer_candidate(tor: &tr_torrent, peer_info: &tr_peer_info, now: i64) -> bool {
+//|     // not if we're both upload only and pex is disabled
+//|     if (tor->is_done() && peer_info.is_upload_only() && !tor->allows_pex())
+//|     {
+if tor.is_done() && peer_info.is_upload_only() && !tor.allows_pex() {
+//|         return false;
+return false;
+//|     }
+}
+//|
+//|     // not if we've already got a connection to them...
+//|     if (peer_info.is_in_use())
+//|     {
+if peer_info.is_in_use() {
+//|         return false;
+return false;
+//|     }
+}
+//|
+//|     // not if we just tried them already
+//|     if (!peer_info.reconnect_interval_has_passed(now))
+//|     {
+if !peer_info.reconnect_interval_has_passed(now) {
+//|         return false;
+return false;
+//|     }
+}
+//|
+//|     // not if they're blocklisted
+//|     if (peer_info.is_blocklisted(tor->session->blocklist()))
+//|     {
+// SAFETY: tor.session is the live session that owns the torrent, as upstream requires
+if peer_info.is_blocklisted(unsafe { (*tor.session).blocklist() }) {
+//|         return false;
+return false;
+//|     }
+}
+//|
+//|     // not if they're banned...
+//|     if (peer_info.is_banned())
+//|     {
+if peer_info.is_banned() {
+//|         return false;
+return false;
+//|     }
+}
+//|
+//|     return true;
+return true;
+//| }
+}
+//|
+//| [[nodiscard]] constexpr uint64_t addValToKey(uint64_t value, unsigned int width, uint64_t addme)
+//| {
+pub fn addValToKey(mut value: u64, width: u32, addme: u64) -> u64 {
+//|     value <<= width;
+value <<= width;
+//|     value |= addme;
+value |= addme;
+//|     return value;
+return value;
+//| }
+}
+//|
+//| /* smaller value is better */
+//| [[nodiscard]] uint64_t getPeerCandidateScore(tr_torrent const* tor, tr_peer_info const& peer_info, uint8_t salt)
+//| {
+pub fn getPeerCandidateScore(tor: &tr_torrent, peer_info: &tr_peer_info, salt: u8) -> u64 {
+//|     auto i = uint64_t{};
+let mut i: u64 = 0;
+//|     auto score = uint64_t{};
+let mut score: u64 = 0;
+//|
+//|     /* prefer peers we've exchanged piece data with, or never tried, over other peers. */
+//|     i = peer_info.fruitless_connection_count() != 0U ? 1U : 0U;
+i = if peer_info.fruitless_connection_count() != 0 { 1 } else { 0 };
+//|     score = addValToKey(score, 1U, i);
+score = addValToKey(score, 1, i);
+//|
+//|     /* prefer the one we attempted least recently (to cycle through all peers) */
+//|     i = peer_info.connection_attempt_time();
+i = peer_info.connection_attempt_time() as u64;
+//|     score = addValToKey(score, 32U, i);
+score = addValToKey(score, 32, i);
+//|
+//|     /* prefer peers belonging to a torrent of a higher priority */
+//|     switch (tor->get_priority())
+//|     {
+match tor.get_priority() {
+//|     case TR_PRI_HIGH:
+TR_PRI_HIGH => {
+//|         i = 0;
+i = 0;
+//|         break;
+// [no-equivalent: trailing break; the match arm ends the case]
+}
+//|
+//|     case TR_PRI_NORMAL:
+TR_PRI_NORMAL => {
+//|         i = 1;
+i = 1;
+//|         break;
+// [no-equivalent: trailing break; the match arm ends the case]
+}
+//|
+//|     case TR_PRI_LOW:
+TR_PRI_LOW => {
+//|         i = 2;
+i = 2;
+//|         break;
+// [no-equivalent: trailing break; the match arm ends the case]
+}
+//|
+//|     default:
+_ => {
+//|         TR_ASSERT_MSG(false, "invalid priority");
+TR_ASSERT_MSG!(false, "invalid priority");
+//|         break;
+// [no-equivalent: trailing break; the match arm ends the case]
+}
+//|     }
+}
+//|
+//|     score = addValToKey(score, 2U, i);
+score = addValToKey(score, 2, i);
+//|
+//|     // prefer recently-started torrents
+//|     i = tor->started_recently(tr_time()) ? 0 : 1;
+i = if tor.started_recently(tr_time()) { 0 } else { 1 };
+//|     score = addValToKey(score, 1U, i);
+score = addValToKey(score, 1, i);
+//|
+//|     /* prefer torrents we're downloading with */
+//|     i = tor->is_done() ? 1 : 0;
+i = if tor.is_done() { 1 } else { 0 };
+//|     score = addValToKey(score, 1U, i);
+score = addValToKey(score, 1, i);
+//|
+//|     /* prefer peers that are known to be connectible */
+//|     i = peer_info.is_connectable().value_or(false) ? 0 : 1;
+i = if peer_info.is_connectable().unwrap_or(false) { 0 } else { 1 };
+//|     score = addValToKey(score, 1U, i);
+score = addValToKey(score, 1, i);
+//|
+//|     /* prefer peers that we might be able to upload to */
+//|     i = peer_info.is_upload_only() ? 1 : 0;
+i = if peer_info.is_upload_only() { 1 } else { 0 };
+//|     score = addValToKey(score, 1U, i);
+score = addValToKey(score, 1, i);
+//|
+//|     /* Prefer peers that we got from more trusted sources.
+//|      * lower `fromBest` values indicate more trusted sources */
+//|     score = addValToKey(score, 4U, peer_info.from_best()); // TODO(tearfur): use std::bit_width(TR_PEER_FROM_N_TYPES - 1)
+score = addValToKey(score, 4, peer_info.from_best().0 as u64);
+//|
+//|     /* salt */
+//|     score = addValToKey(score, 8U, salt);
+score = addValToKey(score, 8, salt as u64);
+//|
+//|     return score;
+return score;
+//| }
+}
+//|
+//| void get_peer_candidates(size_t global_peer_limit, tr_torrents& torrents, tr_peerMgr::OutboundCandidates& setme)
+//| {
+pub fn get_peer_candidates(global_peer_limit: usize, torrents: &tr_torrents, setme: &mut tr_peerMgr__OutboundCandidates) {
+//|     struct peer_candidate
+//|     {
+//|         peer_candidate() = default;
+// [no-equivalent: defaulted constructor; a Rust struct literal needs no default]
+//|
+//|         peer_candidate(uint64_t score_in, tr_torrent const* const tor_in, tr_peer_info const* const peer_info_in)
+//|             : score{ score_in }
+//|             , tor{ tor_in }
+//|             , peer_info{ peer_info_in }
+//|         {
+impl peer_candidate {
+    fn new(score_in: u64, tor_in: *const tr_torrent, peer_info_in: *const tr_peer_info) -> Self {
+        Self { score: score_in, tor: tor_in, peer_info: peer_info_in }
+//|         }
+} }
+//|
+//|         uint64_t score;
+// [no-equivalent: field; see struct peer_candidate below]
+//|         tr_torrent const* tor;
+// [no-equivalent: field; see struct peer_candidate below]
+//|         tr_peer_info const* peer_info;
+// [no-equivalent: field; see struct peer_candidate below]
+//|     };
+struct peer_candidate {
+    score: u64,
+    tor: *const tr_torrent,
+    peer_info: *const tr_peer_info,
+}
+//|
+//|     setme.clear();
+setme.clear();
+//|
+//|     auto const now = tr_time();
+let now = tr_time();
+//|     auto const now_msec = tr_time_msec();
+let now_msec = tr_time_msec();
+//|
+//|     // leave 5% of connection slots for incoming connections -- ticket #2609
+//|     if (auto const max_candidates = static_cast<size_t>(global_peer_limit * 0.95); max_candidates <= tr_peerMsgs::size())
+//|     {
+{ let max_candidates = (global_peer_limit as f64 * 0.95) as usize; if max_candidates <= tr_peerMsgs::size() {
+//|         return;
+return;
+//|     }
+} }
+//|
+//|     auto candidates = std::vector<peer_candidate>{};
+let mut candidates: Vec<peer_candidate> = Vec::new();
+//|     candidates.reserve(tr_peer_info::known_connectable_count());
+candidates.reserve(tr_peer_info::known_connectable_count());
+//|
+//|     /* populate the candidate array */
+//|     auto salter = tr_salt_shaker{};
+let mut salter = tr_salt_shaker::<u8, 1024>::default();
+//|     for (auto* const tor : torrents)
+//|     {
+for tor in torrents.iter().copied() {
+//|         auto* const swarm = tor->swarm;
+let swarm: *mut tr_swarm = unsafe { (*tor).swarm };
+//|
+//|         if (!swarm->is_running)
+//|         {
+if !unsafe { (*swarm).is_running } {
+//|             continue;
+continue;
+//|         }
+}
+//|
+//|         /* if everyone in the swarm is upload only and pex is disabled,
+//|          * then don't initiate connections */
+//|         bool const seeding = tor->is_done();
+let seeding: bool = unsafe { (*tor).is_done() };
+//|         if (seeding && swarm->is_all_upload_only() && !tor->allows_pex())
+//|         {
+if seeding && unsafe { (*swarm).is_all_upload_only() && !(*tor).allows_pex() } {
+//|             continue;
+continue;
+//|         }
+}
+//|
+//|         /* if we've already got enough peers in this torrent... */
+//|         if (tor->peer_limit() <= swarm->peerCount())
+//|         {
+if (unsafe { (*tor).peer_limit() } as usize) <= unsafe { (*swarm).peerCount() } {
+//|             continue;
+continue;
+//|         }
+}
+//|
+//|         /* if we've already got enough speed in this torrent... */
+//|         if (seeding && tor->bandwidth().is_maxed_out(TR_UP, now_msec))
+//|         {
+if seeding && unsafe { (*tor).bandwidth().is_maxed_out(TR_UP, now_msec) } {
+//|             continue;
+continue;
+//|         }
+}
+//|
+//|         for (auto const& [socket_address, peer_info] : swarm->connectable_pool)
+//|         {
+for (_socket_address, peer_info) in unsafe { (*swarm).connectable_pool.iter() } {
+//|             if (is_peer_candidate(tor, *peer_info, now))
+//|             {
+if is_peer_candidate(unsafe { &*tor }, unsafe { &*peer_info.get() }, now) {
+//|                 candidates.emplace_back(getPeerCandidateScore(tor, *peer_info, salter()), tor, peer_info.get());
+candidates.push(peer_candidate::new(getPeerCandidateScore(unsafe { &*tor }, unsafe { &*peer_info.get() }, salter.operator_call()), tor, peer_info.get()));
+//|             }
+}
+//|         }
+}
+//|     }
+}
+//|
+//|     // only keep the best `max` candidates
+//|     auto const n_keep = std::min(tr_peerMgr::OutboundCandidates::requested_inline_size, std::size(candidates));
+let n_keep = std::cmp::min(tr_peerMgr::OutboundCandidateListCapacity, candidates.len());
+//|     std::partial_sort(
+//|         std::begin(candidates),
+//|         std::begin(candidates) + n_keep,
+//|         std::end(candidates),
+//|         [](auto const& a, auto const& b) { return a.score < b.score; });
+// [deviation: peer_mgr.403]
+candidates.sort_by(|a, b| a.score.cmp(&b.score));
+//|     candidates.resize(n_keep);
+candidates.truncate(n_keep);
+//|
+//|     // put the best candidates at the end of the list
+//|     for (auto it = std::crbegin(candidates), end = std::crend(candidates); it != end; ++it)
+//|     {
+for c in candidates.iter().rev() {
+//|         setme.emplace_back(it->tor->id(), it->peer_info->listen_socket_address());
+setme.push((unsafe { (*c.tor).id() }, unsafe { (*c.peer_info).listen_socket_address().clone() }));
+//|     }
+}
+//| }
+}
+//|
+//| void initiate_connection(tr_peerMgr* mgr, tr_swarm* s, tr_peer_info& peer_info)
+//| {
+pub fn initiate_connection(mgr: *mut tr_peerMgr, s: *mut tr_swarm, peer_info: &mut tr_peer_info) {
+//|     using namespace handshake_helpers;
+// [no-equivalent: using-directive]
+//|
+//|     auto const now = tr_time();
+let now = tr_time();
+//|     auto* const session = mgr->session;
+let session: *mut tr_session = unsafe { (*mgr).session };
+//|     auto const peer_supports_utp = peer_info.supports_utp().value_or(true);
+let peer_supports_utp: bool = peer_info.supports_utp().unwrap_or(true);
+//|
+//|     // Allow downloading torrents to "steal" connection slots
+//|     if (tr_peer_socket::limit_reached(session) && s->tor->is_done())
+//|     {
+if unsafe { tr_peer_socket::limit_reached(&*session) && (*(*s).tor).is_done() } {
+//|         return;
+return;
+//|     }
+}
+//|
+//|     auto peer_io = tr_peerIo::new_outgoing(
+//|         session,
+//|         &session->top_bandwidth_,
+//|         peer_info.listen_socket_address(),
+//|         s->tor->info_hash(),
+//|         s->tor->is_seed(),
+//|         peer_supports_utp);
+let peer_io = unsafe { tr_peerIo::new_outgoing(session, &mut (*session).top_bandwidth_ as *mut tr_bandwidth, peer_info.listen_socket_address(), (*(*s).tor).info_hash(), (*(*s).tor).is_seed(), peer_supports_utp) };
+//|
+//|     if (!peer_io)
+//|     {
+if peer_io.is_null() {
+//|         tr_logAddTraceSwarm(s, fmt::format("peerIo not created; marking peer {} as unreachable", peer_info.display_name()));
+tr_logAddTraceSwarm!(s, bformat!("peerIo not created; marking peer {} as unreachable", shim::B(&peer_info.display_name())));
+//|         peer_info.set_connectable(false);
+peer_info.set_connectable(false);
+//|         peer_info.on_fruitless_connection();
+peer_info.on_fruitless_connection();
+//|     }
+} else {
+//|     else
+//|     {
+//|         peer_info.start_handshake(
+//|             &mgr->handshake_mediator_,
+//|             peer_io,
+//|             session->encryptionMode(),
+//|             [mgr](tr_handshake::Result const& result) { return on_handshake_done(mgr, result); });
+start_handshake!(peer_info, &mut (*mgr).handshake_mediator_ as *mut dyn tr_handshake__Mediator, peer_io, unsafe { (*session).encryptionMode() }, Box::new(move |result: &tr_handshake__Result| -> bool { handshake_helpers::on_handshake_done(unsafe { &mut *mgr }, result) }));
+//|     }
+}
+//|
+//|     peer_info.set_connection_attempt_time(now);
+peer_info.set_connection_attempt_time(now);
+//| }
+}
+//| } // namespace connect_helpers
+}
+//| } // namespace
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| void tr_peerMgr::make_new_peer_connections()
+//| {
+impl tr_peerMgr {
+    pub fn make_new_peer_connections(&mut self) {
+//|     using namespace connect_helpers;
+// [no-equivalent: using-directive]
+//|
+//|     auto const lock = unique_lock();
+let lock = self.unique_lock();
+//|
+//|     // get the candidates if we need to
+//|     auto& candidates = outbound_candidates_;
+// [no-equivalent: reference alias; the Rust code below names self.outbound_candidates_ directly]
+//|     if (std::empty(candidates))
+//|     {
+if self.outbound_candidates_.is_empty() {
+//|         get_peer_candidates(session->peerLimit(), torrents_, candidates);
+connect_helpers::get_peer_candidates(unsafe { (*self.session).peerLimit() } as usize, unsafe { &*self.torrents_ }, &mut self.outbound_candidates_);
+//|     }
+}
+//|
+//|     // initiate connections to the last N candidates
+//|     auto const n_this_pass = std::min(std::size(candidates), MaxConnectionsPerPulse);
+let n_this_pass = std::cmp::min(self.outbound_candidates_.len(), Self::MaxConnectionsPerPulse);
+//|     for (auto it = std::crbegin(candidates), end = std::crbegin(candidates) + n_this_pass; it != end; ++it)
+// [deviation: peer_mgr.404]
+let picks: Vec<(tr_torrent_id_t, tr_socket_address)> = self.outbound_candidates_.iter().rev().take(n_this_pass).cloned().collect();
+//|     {
+for (tor_id, sock_addr) in picks {
+//|         auto const& [tor_id, sock_addr] = *it;
+// [no-equivalent: structured binding; bound by the loop pattern above]
+//|
+//|         if (auto* const tor = torrents_.get(tor_id); tor != nullptr)
+//|         {
+{ let tor: *mut tr_torrent = unsafe { (*self.torrents_).get(tor_id) }; if !tor.is_null() {
+//|             if (auto const& peer_info = tor->swarm->get_existing_peer_info(sock_addr))
+//|             {
+{ let peer_info = unsafe { (*(*tor).swarm).get_existing_peer_info(&sock_addr) }; if !peer_info.is_null() {
+//|                 initiate_connection(this, tor->swarm, *peer_info);
+unsafe { connect_helpers::initiate_connection(self as *mut tr_peerMgr, (*tor).swarm, &mut *peer_info.get()) };
+//|             }
+} }
+//|         }
+} }
+//|     }
+}
+//|
+//|     // remove the N candidates that we just consumed
+//|     candidates.resize(std::size(candidates) - n_this_pass);
+self.outbound_candidates_.truncate(self.outbound_candidates_.len() - n_this_pass);
+//| }
+} }
+//|
+//| void HandshakeMediator::set_utp_failed(tr_sha1_digest_t const& info_hash, tr_socket_address const& socket_address)
+//| {
+impl HandshakeMediator {
+    pub fn set_utp_failed(&mut self, info_hash: &tr_sha1_digest_t, socket_address: &tr_socket_address) {
+//|     if (auto* const tor = torrents_.get(info_hash); tor != nullptr)
+//|     {
+{ let tor: *mut tr_torrent = unsafe { (*self.torrents_).get__2(info_hash) }; if !tor.is_null() {
+//|         if (auto const& peer_info = tor->swarm->get_existing_peer_info(socket_address))
+//|         {
+{ let peer_info = unsafe { (*(*tor).swarm).get_existing_peer_info(socket_address) }; if !peer_info.is_null() {
+//|             peer_info->set_utp_supported(false);
+unsafe { (*peer_info.get()).set_utp_supported(false) };
+//|         }
+} }
+//|     }
+} }
+//| }
+} }
