@@ -106,7 +106,8 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | (rs map) | rpc_server.rs at 9771ca8: h 1→3, cc 1→668, cc 402→1395, cc 723→1974, end 2557 | | | |
 | R5g-1/2 | review rpc_server.rs 1-1394 / 1395-2557 + BF5g hunks in other files | haiku/low | done: R5g-1 b7742c9 reject 0/6/2 (full); R5g-2 64a28d0 reject 0/4/3 (full; R4.8 PASS) | R5g-1/2.md |
 | COORD | rulings D-124 | — | done | |
-| RF5g-1 | D-124 all items + full CI | sonnet/low | running | RF5g-1-applied.md |
+| RF5g-1 | D-124 all items + full CI | sonnet/low | done 09d0ef3: all applied (R4.7: reverse fields + `[gap: drop order]`, COORD checked classes-ctors.md:322); CI PASSED 618/0/9, MISSING 0, stubs 0; COORD devcheck 119/1 (session_id.005); no DEV id lost (122k) | RF5g-1-applied.md |
+| VR5g | verify RF5g-1 vs D-124 + 5g evidence (ci-logs/*-p2w5-5g-final.log) | sonnet/low | running | VR5g.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
