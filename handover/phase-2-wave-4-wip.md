@@ -128,8 +128,8 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | R4g-3 | review announcer_udp + BF other files | haiku/low | done (stored 23a5e51): udp reject 1/5/4; BF hunks sign-off | R4g-3.md |
 | COORD | rulings D-102 | — | done 8a78ff4 | |
 | RF4g-1 | D-102 (a)-(d) aliasing, list walks, Option callbacks, R4.5 | sonnet/low | done 6aeb131: (a)-(d) applied; request-level `&mut self` methods not applied (Miri candidate, COORD accepts); DEV announcer.600-601, udp.600, udp.051 withdrawn; CI PASSED, 544/0/9, 367/367 (210k) | RF4g-1-applied.md |
-| RF4g-2 | D-102 (e)-(j) + remaining findings + project-wide locator sweep (after RF4g-1) | haiku/low | in flight | |
-| VR4g | verify + 4g evidence | haiku/low | queued | |
+| RF4g-2 | D-102 (e)-(j) + remaining findings + project-wide locator sweep (after RF4g-1) | haiku/low | done 6150fe0: 17/1 (R4g-3 10 rulebook candidate); sweep 521 DEV + 6 UB rows re-anchored, ~50 pre-W4 active rows have no code tag (open issue for the wave handover; the 10 parts/ ones are already WITHDRAWN by separate rows); CI PASSED, 544/0/9, 367/367 (262k) | |
+| VR4g | verify + 4g evidence | haiku/low | in flight | |
 
 ## Status for the successor COORD
 COORD2 handover: 4a-4e closed; read D-073..D-094 first. Counts at 4e end: CI PASSED, cargo test 511/0/9, pass-compare 334/334/0/0 (+7 extra), unsafe 1923/SAFETY 1919/MISSING 0, stubs 5 files/311 items. Evidence logs: ci-logs/*-p2w4-4e-final*. Nothing in flight except the hung container (see blocker); tree clean. Resume at **4f**. COORD3 (2026-11-14): 4f plan D-095, batch 1 T4f-1/2/3 started.
