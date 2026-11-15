@@ -1,0 +1,701 @@
+//@ upstream: libtransmission/session.cc
+//| // This file Copyright © Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #include <algorithm> // std::partial_sort(), std::min(), std::max()
+// [no-equivalent: #include of C++ standard library]
+//| #include <condition_variable>
+// [no-equivalent: #include of C++ standard library]
+//| #include <chrono>
+// [no-equivalent: #include of C++ standard library]
+//| #include <csignal>
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <cstddef> // size_t
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <cstdint>
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <ctime>
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <future>
+// [no-equivalent: #include of C++ standard library]
+//| #include <iterator> // for std::back_inserter
+// [no-equivalent: #include of C++ standard library]
+//| #include <limits> // std::numeric_limits
+// [no-equivalent: #include of C++ standard library]
+//| #include <memory>
+// [no-equivalent: #include of C++ standard library]
+//| #include <optional>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string_view>
+// [no-equivalent: #include of C++ standard library]
+//| #include <utility>
+// [no-equivalent: #include of C++ standard library]
+//| #include <vector>
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #ifndef _WIN32
+// [no-equivalent: preprocessor directive]
+//| #include <sys/stat.h> /* umask() */
+// [no-equivalent: already imported]
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//| #include <event2/event.h>
+use tr_libevent_sys::*;
+//|
+//| #include <fmt/format.h> // fmt::ptr
+// [no-equivalent: replaced library fmt]
+//|
+//| #include "libtransmission/transmission.h"
+// [no-equivalent: already imported]
+//|
+//| #include "libtransmission/api-compat.h"
+use crate::api_compat::*;
+//| #include "libtransmission/bandwidth.h"
+// [no-equivalent: already imported]
+//| #include "libtransmission/blocklist.h"
+// [no-equivalent: already imported]
+//| #include "libtransmission/cache.h"
+// [no-equivalent: already imported]
+//| #include "libtransmission/crypto-utils.h"
+use crate::crypto_utils::*;
+//| #include "libtransmission/file.h"
+use crate::file::*;
+//| #include "libtransmission/ip-cache.h"
+// [no-equivalent: already imported]
+//| #include "libtransmission/interned-string.h"
+// [no-equivalent: already imported]
+//| #include "libtransmission/log.h"
+// [no-equivalent: already imported]
+//| #include "libtransmission/net.h"
+// [no-equivalent: already imported]
+//| #include "libtransmission/peer-mgr.h"
+use crate::peer_mgr::*;
+//| #include "libtransmission/peer-socket.h"
+use crate::peer_socket::*;
+//| #include "libtransmission/port-forwarding.h"
+// [no-equivalent: already imported]
+//| #include "libtransmission/quark.h"
+// [no-equivalent: already imported]
+//| #include "libtransmission/rpc-server.h"
+// [no-equivalent: already imported]
+//| #include "libtransmission/session.h"
+// [no-equivalent: already imported]
+//| #include "libtransmission/session-alt-speeds.h"
+// [no-equivalent: already imported]
+//| #include "libtransmission/timer-ev.h"
+use crate::timer_ev::*;
+//| #include "libtransmission/torrent.h"
+use crate::torrent::*;
+//| #include "libtransmission/torrent-ctor.h"
+use crate::torrent_ctor::*;
+//| #include "libtransmission/tr-assert.h"
+// [no-equivalent: already imported]
+//| #include "libtransmission/tr-dht.h"
+// [no-equivalent: already imported]
+//| #include "libtransmission/tr-lpd.h"
+// [no-equivalent: already imported]
+//| #include "libtransmission/tr-strbuf.h"
+use crate::tr_strbuf::*;
+//| #include "libtransmission/tr-utp.h"
+use crate::tr_utp::*;
+//| #include "libtransmission/utils.h"
+use crate::utils::*;
+//| #include "libtransmission/variant.h"
+use crate::variant::*;
+//| #include "libtransmission/version.h"
+use crate::version::*;
+//| #include "libtransmission/web.h"
+// [no-equivalent: already imported]
+//|
+//| struct tr_ctor;
+// [no-equivalent: forward declaration]
+//|
+//| using namespace std::literals;
+// [no-equivalent: using-directive]
+//| using namespace libtransmission::Values;
+// [no-equivalent: using-directive]
+//|
+//| namespace
+// [no-equivalent: anonymous namespace; items are private]
+//| {
+//| namespace bandwidth_group_helpers
+//| {
+mod bandwidth_group_helpers {
+    use super::*;
+//| auto constexpr BandwidthGroupsFilename = "bandwidth-groups.json"sv;
+pub const BandwidthGroupsFilename: &[u8] = b"bandwidth-groups.json";
+//|
+//| void bandwidthGroupRead(tr_session* session, std::string_view config_dir)
+//| {
+pub fn bandwidthGroupRead(session: *mut tr_session, config_dir: &[u8]) {
+//|     auto const filename = tr_pathbuf{ config_dir, '/', BandwidthGroupsFilename };
+    let filename = tr_pathbuf::new__2((config_dir, &b'/', BandwidthGroupsFilename));
+//|     if (!tr_sys_path_exists(filename))
+    if !tr_sys_path_exists__2(&filename, None) {
+//|     {
+//|         return;
+        return;
+//|     }
+    }
+//|
+//|     auto groups_var = tr_variant_serde::json().parse_file(filename);
+    let Some(mut groups_var) = tr_variant_serde::json().parse_file(filename.sv()) else {
+//|     if (!groups_var)
+//|     {
+//|         return;
+        return;
+//|     }
+    };
+//|     libtransmission::api_compat::convert_incoming_data(*groups_var);
+    api_compat::convert_incoming_data(&mut groups_var);
+//|
+//|     auto const* const groups_map = groups_var->get_if<tr_variant::Map>();
+    let Some(groups_map) = groups_var.get_if__2::<tr_variant__Map>() else {
+//|     if (groups_map == nullptr)
+//|     {
+//|         return;
+        return;
+//|     }
+    };
+//|
+//|     for (auto const& [key, group_var] : *groups_map)
+    for (key, group_var) in groups_map.iter() {
+//|     {
+//|         auto const* const group_map = group_var.get_if<tr_variant::Map>();
+        let Some(group_map) = group_var.get_if__2::<tr_variant__Map>() else {
+//|         if (group_map == nullptr)
+//|         {
+//|             continue;
+            continue;
+//|         }
+        };
+//|
+//|         auto& group = session->getBandwidthGroup(tr_interned_string{ key });
+        // SAFETY: session is the live session passed by the caller; nothing else borrows it during this call (as upstream)
+        let group = unsafe { (*session).getBandwidthGroup(tr_interned_string::new__2(*key)) };
+//|         auto limits = tr_bandwidth_limits{};
+        let mut limits = tr_bandwidth_limits::new();
+//|
+//|         if (auto const val = group_map->value_if<bool>(TR_KEY_upload_limited); val)
+        if let Some(val) = group_map.value_if::<bool>(TR_KEY_upload_limited) {
+//|         {
+//|             limits.up_limited = *val;
+            limits.up_limited = val;
+//|         }
+        }
+//|
+//|         if (auto const val = group_map->value_if<bool>(TR_KEY_download_limited); val)
+        if let Some(val) = group_map.value_if::<bool>(TR_KEY_download_limited) {
+//|         {
+//|             limits.down_limited = *val;
+            limits.down_limited = val;
+//|         }
+        }
+//|
+//|         if (auto const val = group_map->value_if<int64_t>(TR_KEY_upload_limit); val)
+        if let Some(val) = group_map.value_if::<i64>(TR_KEY_upload_limit) {
+//|         {
+//|             limits.up_limit = Speed{ *val, Speed::Units::KByps };
+            limits.up_limit = Speed::new__3(val, SpeedUnits::KByps);
+//|         }
+        }
+//|
+//|         if (auto const val = group_map->value_if<int64_t>(TR_KEY_download_limit); val)
+        if let Some(val) = group_map.value_if::<i64>(TR_KEY_download_limit) {
+//|         {
+//|             limits.down_limit = Speed{ *val, Speed::Units::KByps };
+            limits.down_limit = Speed::new__3(val, SpeedUnits::KByps);
+//|         }
+        }
+//|
+//|         group.set_limits(limits);
+        group.set_limits(&limits);
+//|
+//|         if (auto const val = group_map->value_if<bool>(TR_KEY_honors_session_limits); val)
+        if let Some(val) = group_map.value_if::<bool>(TR_KEY_honors_session_limits) {
+//|         {
+//|             group.honor_parent_limits(TR_UP, *val);
+            group.honor_parent_limits(TR_UP, val);
+//|             group.honor_parent_limits(TR_DOWN, *val);
+            group.honor_parent_limits(TR_DOWN, val);
+//|         }
+        }
+//|     }
+    }
+//| }
+}
+//|
+//| void bandwidthGroupWrite(tr_session const* session, std::string_view config_dir)
+//| {
+pub fn bandwidthGroupWrite(session: *const tr_session, config_dir: &[u8]) {
+//|     auto const& groups = session->bandwidthGroups();
+    // SAFETY: session is the live session passed by the caller; the groups are read without any other borrow (as upstream)
+    let groups = unsafe { (*session).bandwidthGroups() };
+//|     auto groups_map = tr_variant::Map{ std::size(groups) };
+    let mut groups_map = tr_variant__Map::new__2(groups.len());
+//|     for (auto const& [name, group] : groups)
+    for (name, group) in groups.iter() {
+//|     {
+//|         auto const limits = group->get_limits();
+        let group = group.as_deref().unwrap();
+        let limits = group.get_limits();
+//|         auto group_map = tr_variant::Map{ 6U };
+        let mut group_map = tr_variant__Map::new__2(6);
+//|         group_map.try_emplace(TR_KEY_download_limit, limits.down_limit.count(Speed::Units::KByps));
+        group_map.try_emplace(TR_KEY_download_limit, limits.down_limit.count(SpeedUnits::KByps));
+//|         group_map.try_emplace(TR_KEY_download_limited, limits.down_limited);
+        group_map.try_emplace(TR_KEY_download_limited, limits.down_limited);
+//|         group_map.try_emplace(TR_KEY_honors_session_limits, group->are_parent_limits_honored(TR_UP));
+        group_map.try_emplace(TR_KEY_honors_session_limits, group.are_parent_limits_honored(TR_UP));
+//|         group_map.try_emplace(TR_KEY_name, name.sv());
+        group_map.try_emplace(TR_KEY_name, name.sv());
+//|         group_map.try_emplace(TR_KEY_upload_limit, limits.up_limit.count(Speed::Units::KByps));
+        group_map.try_emplace(TR_KEY_upload_limit, limits.up_limit.count(SpeedUnits::KByps));
+//|         group_map.try_emplace(TR_KEY_upload_limited, limits.up_limited);
+        group_map.try_emplace(TR_KEY_upload_limited, limits.up_limited);
+//|         groups_map.try_emplace(name.quark(), std::move(group_map));
+        groups_map.try_emplace(name.quark(), group_map);
+//|     }
+    }
+//|
+//|     auto out = tr_variant{ std::move(groups_map) };
+    let mut out = tr_variant::new__2(groups_map);
+//|     libtransmission::api_compat::convert_outgoing_data(out);
+    api_compat::convert_outgoing_data(&mut out);
+//|     tr_variant_serde::json().to_file(out, tr_pathbuf{ config_dir, '/', BandwidthGroupsFilename });
+    tr_variant_serde::json().to_file(&out, tr_pathbuf::new__2((config_dir, &b'/', BandwidthGroupsFilename)).sv());
+//| }
+}
+//| } // namespace bandwidth_group_helpers
+}
+//| } // namespace
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| void tr_session::update_bandwidth(tr_direction const dir)
+//| {
+impl tr_session {
+    pub fn update_bandwidth(&mut self, dir: tr_direction) {
+//|     if (auto const limit = active_speed_limit(dir); limit)
+        if let Some(limit) = self.active_speed_limit(dir) {
+//|     {
+//|         top_bandwidth_.set_limited(dir, limit->base_quantity() > 0U);
+            self.top_bandwidth_.set_limited(dir, limit.base_quantity() > 0);
+//|         top_bandwidth_.set_desired_speed(dir, *limit);
+            self.top_bandwidth_.set_desired_speed(dir, limit);
+//|     }
+        } else {
+//|     else
+//|     {
+//|         top_bandwidth_.set_limited(dir, false);
+            self.top_bandwidth_.set_limited(dir, false);
+//|     }
+        }
+//| }
+    }
+}
+//|
+//| tr_port tr_session::randomPort() const
+//| {
+impl tr_session {
+    pub fn randomPort(&self) -> tr_port {
+//|     auto const lower = std::min(settings_.peer_port_random_low.host(), settings_.peer_port_random_high.host());
+        let lower: u16 = std::cmp::min(self.settings_.peer_port_random_low.host(), self.settings_.peer_port_random_high.host());
+//|     auto const upper = std::max(settings_.peer_port_random_low.host(), settings_.peer_port_random_high.host());
+        let upper: u16 = std::cmp::max(self.settings_.peer_port_random_low.host(), self.settings_.peer_port_random_high.host());
+//|     auto const range = upper - lower;
+        let range: i32 = (upper as i32) - (lower as i32);
+//|     return tr_port::from_host(lower + tr_rand_int(range + 1U));
+        tr_port::from_host((lower as u32).wrapping_add(tr_rand_int((range as u32).wrapping_add(1))).cast::<u16>())
+//| }
+    }
+}
+//|
+//| /* Generate a peer id : "-TRxyzb-" + 12 random alphanumeric
+//|    characters, where x is the major version number, y is the
+//|    minor version number, z is the maintenance number, and b
+//|    designates beta (Azureus-style) */
+//| tr_peer_id_t tr_peerIdInit()
+//| {
+pub fn tr_peerIdInit() -> tr_peer_id_t {
+//|     auto peer_id = tr_peer_id_t{};
+    let mut peer_id: tr_peer_id_t = Default::default();
+//|     auto* it = std::data(peer_id);
+    let mut it: usize = 0;
+//|
+//|     // starts with -TRXXXX-
+//|     auto constexpr Prefix = std::string_view{ PEERID_PREFIX };
+    let prefix: &[u8] = PEERID_PREFIX;
+//|     auto const* const end = it + std::size(peer_id);
+    let end: usize = peer_id.len();
+//|     it = std::copy_n(std::data(Prefix), std::size(Prefix), it);
+    peer_id[it..it + prefix.len()].copy_from_slice(prefix);
+    it += prefix.len();
+//|
+//|     // remainder is randomly-generated characters
+//|     auto constexpr Pool = std::string_view{ "0123456789abcdefghijklmnopqrstuvwxyz" };
+    let pool: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
+//|     auto total = 0;
+    let mut total: i32 = 0;
+//|     tr_rand_buffer(it, end - it);
+    tr_rand_buffer(peer_id[it..].as_mut_ptr() as *mut c_void, end - it);
+//|     while (it + 1 < end)
+    while it + 1 < end {
+//|     {
+//|         int const val = *it % std::size(Pool);
+        let val: usize = (peer_id[it] as usize) % pool.len();
+//|         total += val;
+        total += val as i32;
+//|         *it++ = Pool[val];
+        peer_id[it] = pool[val];
+        it += 1;
+//|     }
+    }
+//|     int const val = total % std::size(Pool) != 0 ? std::size(Pool) - (total % std::size(Pool)) : 0;
+    let pool_len = pool.len() as i32;
+    let val: usize = if total % pool_len != 0 { (pool_len - total % pool_len) as usize } else { 0 };
+//|     *it = Pool[val];
+    peer_id[it] = pool[val];
+//|
+//|     return peer_id;
+    peer_id
+//| }
+}
+//|
+//| // ---
+//|
+//| std::vector<tr_torrent_id_t> tr_session::DhtMediator::torrents_allowing_dht() const
+//| {
+impl tr_session__DhtMediator {
+    pub fn torrents_allowing_dht(&self) -> Vec<tr_torrent_id_t> {
+//|     auto ids = std::vector<tr_torrent_id_t>{};
+        let mut ids: Vec<tr_torrent_id_t> = Vec::new();
+//|     auto const& torrents = session_.torrents();
+        // SAFETY: session_ outlives this mediator (as upstream)
+        let torrents = unsafe { (*self.session_).torrents() };
+//|
+//|     ids.reserve(std::size(torrents));
+        ids.reserve(torrents.size());
+//|     for (auto const* const tor : torrents)
+        for &tor in torrents.iter() {
+//|     {
+//|         if (tor->is_running() && tor->allows_dht())
+            if unsafe { (*tor).is_running() && (*tor).allows_dht() } {
+//|         {
+//|             ids.push_back(tor->id());
+                ids.push(unsafe { (*tor).id() });
+//|         }
+            }
+//|     }
+        }
+//|
+//|     return ids;
+        ids
+//| }
+    }
+}
+//|
+//| tr_sha1_digest_t tr_session::DhtMediator::torrent_info_hash(tr_torrent_id_t id) const
+//| {
+impl tr_session__DhtMediator {
+    pub fn torrent_info_hash(&self, id: tr_torrent_id_t) -> tr_sha1_digest_t {
+//|     if (auto const* const tor = session_.torrents().get(id); tor != nullptr)
+        let tor = unsafe { (*self.session_).torrents().get(id) };
+        if !tor.is_null() {
+//|     {
+//|         return tor->info_hash();
+            return unsafe { *(*tor).info_hash() };
+//|     }
+        }
+//|
+//|     return {};
+        Default::default()
+//| }
+    }
+}
+//|
+//| void tr_session::DhtMediator::add_pex(tr_sha1_digest_t const& info_hash, tr_pex const* pex, size_t n_pex)
+//| {
+impl tr_session__DhtMediator {
+    pub fn add_pex(&mut self, info_hash: &tr_sha1_digest_t, pex: *const tr_pex, n_pex: usize) {
+//|     if (auto* const tor = session_.torrents().get(info_hash); tor != nullptr)
+        let tor = unsafe { (*self.session_).torrents().get__2(info_hash) };
+        if !tor.is_null() {
+//|     {
+//|         tr_peerMgrAddPex(tor, TR_PEER_FROM_DHT, pex, n_pex);
+            tr_peerMgrAddPex(tor, TR_PEER_FROM_DHT, pex, n_pex);
+//|     }
+        }
+//| }
+    }
+}
+//|
+//| // ---
+//|
+//| std::string tr_session::QueueMediator::store_filename(tr_torrent_id_t id) const
+//| {
+impl tr_session__QueueMediator {
+    pub fn store_filename(&self, id: tr_torrent_id_t) -> Vec<u8> {
+//|     auto const* const tor = session_.torrents().get(id);
+        let tor = unsafe { (*self.session_).torrents().get(id) };
+//|     return tor != nullptr ? tor->store_filename() : std::string{};
+        if !tor.is_null() { unsafe { (*tor).store_filename() } } else { Vec::new() }
+//| }
+    }
+}
+//|
+//| // ---
+//|
+//| bool tr_session::LpdMediator::onPeerFound(std::string_view info_hash_str, tr_address address, tr_port port)
+//| {
+impl tr_session__LpdMediator {
+    pub fn onPeerFound(&mut self, info_hash_str: &[u8], address: tr_address, port: tr_port) -> bool {
+//|     auto const digest = tr_sha1_from_string(info_hash_str);
+        let Some(digest) = tr_sha1_from_string(info_hash_str) else {
+//|     if (!digest)
+//|     {
+//|         return false;
+            return false;
+//|     }
+        };
+//|
+//|     tr_torrent* const tor = session_.torrents_.get(*digest);
+        let tor: *mut tr_torrent = unsafe { (*self.session_).torrents_.get__2(&digest) };
+//|     if (!tr_isTorrent(tor) || !tor->allows_lpd())
+        if !tr_isTorrent(tor) || !unsafe { (*tor).allows_lpd() } {
+//|     {
+//|         return false;
+            return false;
+//|     }
+        }
+//|
+//|     // we found a suitable peer, add it to the torrent
+//|     auto const socket_address = tr_socket_address{ address, port };
+        let socket_address = tr_socket_address::new__2(&address, port);
+//|     auto const pex = tr_pex{ socket_address };
+        let pex = tr_pex::new__2(socket_address, 0);
+//|     tr_peerMgrAddPex(tor, TR_PEER_FROM_LPD, &pex, 1U);
+        tr_peerMgrAddPex(tor, TR_PEER_FROM_LPD, &pex, 1);
+//|     tr_logAddDebugTor(tor, fmt::format("Found a local peer from LPD ({:s})", socket_address.display_name()));
+        // [deviation: session.200]
+        unsafe { tr_logAddDebugTor!(*tor, bformat!("Found a local peer from LPD ({})", shim::B(&socket_address.display_name__2()))) };
+//|     return true;
+        true
+//| }
+    }
+}
+//|
+//| std::vector<tr_lpd::Mediator::TorrentInfo> tr_session::LpdMediator::torrents() const
+//| {
+impl tr_session__LpdMediator {
+    pub fn torrents(&self) -> Vec<tr_lpd__Mediator__TorrentInfo> {
+//|     auto ret = std::vector<tr_lpd::Mediator::TorrentInfo>{};
+        let mut ret: Vec<tr_lpd__Mediator__TorrentInfo> = Vec::new();
+//|     ret.reserve(std::size(session_.torrents()));
+        let torrents = unsafe { (*self.session_).torrents() };
+        ret.reserve(torrents.size());
+//|     for (auto const* const tor : session_.torrents())
+        for &tor in torrents.iter() {
+//|     {
+//|         auto info = tr_lpd::Mediator::TorrentInfo{};
+            let mut info = tr_lpd__Mediator__TorrentInfo {
+                info_hash_str: std::ptr::slice_from_raw_parts(std::ptr::null(), 0),
+                activity: unsafe { (*tor).activity() },
+                allows_lpd: false,
+                announce_after: 0,
+            };
+//|         info.info_hash_str = tor->info_hash_string();
+            info.info_hash_str = unsafe { (*tor).info_hash_string().sv() } as *const [u8];
+//|         info.activity = tor->activity();
+            info.activity = unsafe { (*tor).activity() };
+//|         info.allows_lpd = tor->allows_lpd();
+            info.allows_lpd = unsafe { (*tor).allows_lpd() };
+//|         info.announce_after = tor->lpdAnnounceAt;
+            info.announce_after = unsafe { (*tor).lpdAnnounceAt };
+//|         ret.emplace_back(info);
+            ret.push(info);
+//|     }
+        }
+//|     return ret;
+        ret
+//| }
+    }
+}
+//|
+//| void tr_session::LpdMediator::setNextAnnounceTime(std::string_view info_hash_str, time_t announce_after)
+//| {
+impl tr_session__LpdMediator {
+    pub fn setNextAnnounceTime(&mut self, info_hash_str: &[u8], announce_after: i64) {
+//|     if (auto digest = tr_sha1_from_string(info_hash_str); digest)
+        if let Some(digest) = tr_sha1_from_string(info_hash_str) {
+//|     {
+//|         if (tr_torrent* const tor = session_.torrents_.get(*digest); tr_isTorrent(tor))
+            let tor: *mut tr_torrent = unsafe { (*self.session_).torrents_.get__2(&digest) };
+            if tr_isTorrent(tor) {
+//|         {
+//|             tor->lpdAnnounceAt = announce_after;
+                unsafe { (*tor).lpdAnnounceAt = announce_after };
+//|         }
+            }
+//|     }
+        }
+//| }
+    }
+}
+//|
+//| // ---
+//|
+//| std::optional<std::string> tr_session::WebMediator::cookieFile() const
+//| {
+impl tr_session__WebMediator {
+    pub fn cookieFile(&self) -> Option<Vec<u8>> {
+//|     auto const path = tr_pathbuf{ session_->configDir(), "/cookies.txt"sv };
+        let path = tr_pathbuf::new__2((unsafe { (*self.session_).configDir() }, b"/cookies.txt"));
+//|
+//|     if (!tr_sys_path_exists(path))
+        if !tr_sys_path_exists__2(&path, None) {
+//|     {
+//|         return {};
+            return None;
+//|     }
+        }
+//|
+//|     return std::string{ path };
+        Some(path.sv().to_vec())
+//| }
+    }
+}
+//|
+//| std::optional<std::string_view> tr_session::WebMediator::userAgent() const
+//| {
+impl tr_session__WebMediator {
+    pub fn userAgent(&self) -> Option<&[u8]> {
+//|     return TR_NAME "/" SHORT_VERSION_STRING;
+        // [deviation: session.201]
+        Some(&b"Transmission/4.1.4"[..])
+//| }
+    }
+}
+//|
+//| std::optional<std::string> tr_session::WebMediator::bind_address_V4() const
+//| {
+impl tr_session__WebMediator {
+    pub fn bind_address_V4(&self) -> Option<Vec<u8>> {
+//|     if (auto const addr = session_->bind_address(TR_AF_INET); !addr.is_any())
+        let addr = unsafe { (*self.session_).bind_address(TR_AF_INET) };
+        if !addr.is_any() {
+//|     {
+//|         return addr.display_name();
+            return Some(addr.display_name__2());
+//|     }
+        }
+//|
+//|     return std::nullopt;
+        None
+//| }
+    }
+}
+//|
+//| std::optional<std::string> tr_session::WebMediator::bind_address_V6() const
+//| {
+impl tr_session__WebMediator {
+    pub fn bind_address_V6(&self) -> Option<Vec<u8>> {
+//|     if (auto const addr = session_->bind_address(TR_AF_INET6); !addr.is_any())
+        let addr = unsafe { (*self.session_).bind_address(TR_AF_INET6) };
+        if !addr.is_any() {
+//|     {
+//|         return addr.display_name();
+            return Some(addr.display_name__2());
+//|     }
+        }
+//|
+//|     return std::nullopt;
+        None
+//| }
+    }
+}
+//|
+//| size_t tr_session::WebMediator::clamp(int torrent_id, size_t byte_count) const
+//| {
+impl tr_session__WebMediator {
+    pub fn clamp(&self, torrent_id: i32, byte_count: usize) -> usize {
+//|     auto const lock = session_->unique_lock();
+        let lock = unsafe { tr_session::unique_lock(self.session_) };
+//|
+//|     auto const* const tor = session_->torrents().get(torrent_id);
+        let tor = unsafe { (*self.session_).torrents().get(torrent_id) };
+//|     return tor == nullptr ? 0U : tor->bandwidth().clamp(TR_DOWN, byte_count);
+        if tor.is_null() { 0 } else { unsafe { (*tor).bandwidth().clamp(TR_DOWN, byte_count) } }
+//| }
+    }
+}
+//|
+//| std::optional<std::string> tr_session::WebMediator::proxyUrl() const
+//| {
+impl tr_session__WebMediator {
+    pub fn proxyUrl(&self) -> Option<Vec<u8>> {
+//|     return session_->settings().proxy_url;
+        unsafe { (*self.session_).settings().proxy_url.clone() }
+//| }
+    }
+}
+//|
+//| void tr_session::WebMediator::run(tr_web::FetchDoneFunc&& func, tr_web::FetchResponse&& response) const
+//| {
+impl tr_session__WebMediator {
+    pub fn run(&self, func: tr_web__FetchDoneFunc, response: tr_web__FetchResponse) {
+//|     session_->run_in_session_thread(std::move(func), std::move(response));
+        // SAFETY: session_ is live; run_in_session_thread takes the raw pointer (D-111(a))
+        unsafe { tr_session::run_in_session_thread(self.session_, func, (response,)) };
+//| }
+    }
+}
+//|
+//| time_t tr_session::WebMediator::now() const
+//| {
+impl tr_session__WebMediator {
+    pub fn now(&self) -> i64 {
+//|     return tr_time();
+        tr_time()
+//| }
+    }
+}
+//|
+//| void tr_sessionFetch(tr_session* session, tr_web::FetchOptions&& options)
+//| {
+pub fn tr_sessionFetch(session: *mut tr_session, options: tr_web__FetchOptions) {
+//|     session->fetch(std::move(options));
+    unsafe { (*session).fetch(options) };
+//| }
+}
+//|
+//| // ---
+//|
+//| tr_encryption_mode tr_sessionGetEncryption(tr_session const* session)
+//| {
+pub fn tr_sessionGetEncryption(session: *const tr_session) -> tr_encryption_mode {
+//|     TR_ASSERT(session != nullptr);
+    TR_ASSERT!(!session.is_null());
+//|
+//|     return session->encryptionMode();
+    unsafe { (*session).encryptionMode() }
+//| }
+}
+//|
+//| void tr_sessionSetEncryption(tr_session* session, tr_encryption_mode mode)
+//| {
+pub fn tr_sessionSetEncryption(session: *mut tr_session, mode: tr_encryption_mode) {
+//|     TR_ASSERT(session != nullptr);
+    TR_ASSERT!(!session.is_null());
+//|     TR_ASSERT(mode == TR_ENCRYPTION_PREFERRED || mode == TR_ENCRYPTION_REQUIRED || mode == TR_CLEAR_PREFERRED);
+    TR_ASSERT!(mode == TR_ENCRYPTION_PREFERRED || mode == TR_ENCRYPTION_REQUIRED || mode == TR_CLEAR_PREFERRED);
+//|
+//|     session->settings_.encryption_mode = mode;
+    unsafe { (*session).settings_.encryption_mode = mode };
+//| }
+}
+//|
