@@ -87,8 +87,8 @@ libtransmission/port-forwarding.cc,source,crates/libtransmission/src/port_forwar
 libtransmission/port-forwarding.h,header,crates/libtransmission/src/port_forwarding.rs,46,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,n/a,yes,
 libtransmission/quark.cc,source,crates/libtransmission/src/quark.rs,797,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P1,yes,yes,yes,yes,yes,source section after header section in same .rs (D-005); P1 pilot (D-021)
 libtransmission/quark.h,header,crates/libtransmission/src/quark.rs,769,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P1,yes,yes,yes,yes,yes,P1 pilot (D-021)
-libtransmission/resume.cc,source,crates/libtransmission/src/resume.rs,1126,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
-libtransmission/resume.h,header,crates/libtransmission/src/resume.rs,56,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
+libtransmission/resume.cc,source,crates/libtransmission/src/resume.rs,1126,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,3,P2W5,yes,yes,yes,"no (resume-test is W5 5j, D-105)",yes,source section after header section in same .rs (D-005)
+libtransmission/resume.h,header,crates/libtransmission/src/resume.rs,56,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,P2W5,yes,yes,yes,"no (resume-test is W5 5j, D-105)",yes,
 libtransmission/rpc-server.cc,source,crates/libtransmission/src/rpc_server.rs,1045,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
 libtransmission/rpc-server.h,header,crates/libtransmission/src/rpc_server.rs,212,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
 libtransmission/rpcimpl.cc,source,crates/libtransmission/src/rpcimpl.rs,2986,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,2,,no,no,no,no,no,split at function boundaries (>1500 lines); source section after header section in same .rs (D-005)

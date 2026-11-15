@@ -40,11 +40,13 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | R5b-2 | review resume.rs cc:601-1126 + BF hunks there and in other files | haiku/low | done 04953f3: reject 0/4/1, C1-C3 (213k) | R5b-2.md |
 | COORD | rulings D-108 | — | done | |
 | RF5b-1 | fix R5b-1/R5b-2 per D-108 (aliasing) | sonnet/low | done 1c4e7c3: 7/0, (b)/(c) 5c carries; CI PASSED, 564/0/9, 387/387 (83k) | RF5b-1-applied.md |
-| VR5b | verify RF5b-1 + 5b evidence | haiku/low | in flight | VR5b.md |
+| VR5b | verify RF5b-1 + 5b evidence | haiku/low | done 15dd5cd: stubs sign-off; resume.rs + DEVIATIONS cosmetic reject; CI PASSED, 564/0/9, 387/387/0/0, unsafe 2713/2702/0, stubs 3/363 (164k) | VR5b.md |
+| RF5b-2 | VR5b cosmetics (22 lines indent, 6 locators) | haiku/low | done d2e7b51: CI PASSED, line-check OK; COORD re-checked 77 DEV rows (64k) | RF5b-2-applied.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
-- **5b in progress** (common brief docs/phase2/w5-notes/T5b-common.md; parts run in parallel: helpers keep upstream names) (resume: resume.h.01+cc.01 1-414 one task (470 lines), cc.02 415-745, cc.03 746-1126; no test; compile-time stub growth in session/torrent).
+- **5b CLOSED** (D-109): LEDGER 2 rows set. Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2713/2702/0, stubs 3 files/363. 5c carries: D-108(b), D-108(c).
+- **Next: 5c** (torrent: parts torrent.h.01-04 then torrent.cc.01-07 per docs/phase2/w5-splits.md, DEV ids there; run the 4 header parts first (D-090), then the cc parts in two batches; TT5c: torrent-queue-test (181) + torrents-test lines 1-310 (one TT task, different agent; split note in LEDGER, D-105 A6); BF5c deletes stubs/torrent.rs (moves session items it needs into stubs/session.rs), applies the W4 carries (R4g-3 C4 torrent_announcer before tr_announcerAddBytes, D-097(i) tr_torrentPeersFree box slice, torrent `unique_lock` D-081 raw receiver) and D-108(b)/(c), checks the A6 caveat (no session-less torrent case reaches `session->`); expect 3-4 reviewers (4.2k lines) and RF on sonnet/low.)
 
 ## Lessons carried from W4
 - haiku ~250-330k tokens per 350-450-line part; never bundle more. Run header/class-body parts first (D-090). Plan RF on sonnet/low for callback-heavy files (D-075(e)). Briefs: explicit `model`, foreground only, `timeout` on every test command, pathspec commits with the project trailer (D-096), report file required else full report in the reply, DEV id ranges per task, no sub-agent spawning by workers.
