@@ -67,8 +67,8 @@ libtransmission/open-files.h,header,crates/libtransmission/src/open_files.rs,79,
 libtransmission/peer-common.h,header,crates/libtransmission/src/peer_common.rs,295,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,n/a,yes,
 libtransmission/peer-io.cc,source,crates/libtransmission/src/peer_io.rs,796,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,P2W4,yes,yes,yes,n/a,yes,source section after header section in same .rs (D-005)
 libtransmission/peer-io.h,header,crates/libtransmission/src/peer_io.rs,410,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,P2W4,yes,yes,yes,n/a,yes,
-libtransmission/peer-mgr-wishlist.cc,source,crates/libtransmission/src/peer_mgr_wishlist.rs,651,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,source section after header section in same .rs (D-005)
-libtransmission/peer-mgr-wishlist.h,header,crates/libtransmission/src/peer_mgr_wishlist.rs,89,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,
+libtransmission/peer-mgr-wishlist.cc,source,crates/libtransmission/src/peer_mgr_wishlist.rs,651,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,2,P2W4,yes,yes,yes,yes (peer-mgr-wishlist-test),yes,source section after header section in same .rs (D-005)
+libtransmission/peer-mgr-wishlist.h,header,crates/libtransmission/src/peer_mgr_wishlist.rs,89,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,P2W4,yes,yes,yes,yes (peer-mgr-wishlist-test),yes,
 libtransmission/peer-mgr.cc,source,crates/libtransmission/src/peer_mgr.rs,2856,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,2,,no,no,no,no,no,split at function boundaries (>1500 lines); source section after header section in same .rs (D-005)
 libtransmission/peer-mgr.h,header,crates/libtransmission/src/peer_mgr.rs,723,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,
 libtransmission/peer-mse.cc,source,crates/libtransmission/src/peer_mse.rs,136,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,P1,yes,yes,yes,"n/a (no own test; compiles, used by passing tests)",yes,"source section after header section in same .rs (D-005); P1: done early (pulled forward, D-021)"
@@ -193,7 +193,7 @@ tests/libtransmission/makemeta-test.cc,test,crates/libtransmission/src/tests/mak
 tests/libtransmission/move-test.cc,test,crates/libtransmission/src/tests/move_test.rs,196,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
 tests/libtransmission/net-test.cc,test,crates/libtransmission/src/tests/net_test.rs,977,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,1,,no,no,no,no,no,D-023: strict wave 5
 tests/libtransmission/open-files-test.cc,test,crates/libtransmission/src/tests/open_files_test.rs,207,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
-tests/libtransmission/peer-mgr-wishlist-test.cc,test,crates/libtransmission/src/tests/peer_mgr_wishlist_test.rs,2625,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,2,,no,no,no,no,no,split at function boundaries (>1500 lines); D-023: strict wave 5
+tests/libtransmission/peer-mgr-wishlist-test.cc,test,crates/libtransmission/src/tests/peer_mgr_wishlist_test.rs,2625,a6d907d9ea2313143af714d7830feb6c1b60b84c,4,6,P2W4,yes,yes,yes,yes,yes,split at function boundaries (>1500 lines); D-023: strict wave 5
 tests/libtransmission/peer-msgs-test.cc,test,crates/libtransmission/src/tests/peer_msgs_test.rs,10,a6d907d9ea2313143af714d7830feb6c1b60b84c,1,1,P2W1,yes,yes,yes,yes (pass-compare p2w1),yes,
 tests/libtransmission/platform-test.cc,test,crates/libtransmission/src/tests/platform_test.rs,128,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,,no,no,no,no,no,
 tests/libtransmission/quark-test.cc,test,crates/libtransmission/src/tests/quark_test.rs,34,a6d907d9ea2313143af714d7830feb6c1b60b84c,5,1,P1,yes,yes,yes,yes,yes,P1 pilot (D-021)

@@ -76,7 +76,7 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | R4e-2 | review test 1-1327 | haiku/low | done d25f284: reject 0/3/2 + COORD; counts 20/20 TEST_F | R4e-2.md |
 | R4e-3 | review test 1328-2625 + BF test hunks | haiku/low | done 10f8192: reject 1/2/1 |
 | RF4e-1 | fix R4e-1..3 per D-093 (both files) | sonnet/low | done 3f9c859: 17/0/3 (C1, C2, F-5 not applied: COORD accepts, see D-094), CI PASSED, 511/0/9, 334/334 (128k) |
-| VR4e | verify RF4e-1 + 4e evidence | haiku/low | in flight | VR4e.md | RF4e-1-applied.md | R4e-3.md | docs/phase2/w4-build/BF4e.md | |
+| VR4e | verify RF4e-1 + 4e evidence | haiku/low | done 4b2d206: both sign-off; CI PASSED 511/0/9, 334/334/0/0, unsafe 1923/1919/0, stubs 5/311 | VR4e.md | RF4e-1-applied.md | R4e-3.md | docs/phase2/w4-build/BF4e.md | |
 | TT4e-2 | test part 02 (455-879) | haiku/low | done 6678996: 7 TEST_F, 10 gaps, DEV _test.200-205; flag set_span u32/usize |
 | TT4e-3 | test part 03 (880-1327) | haiku/low | done d6cca17: 7 TEST_F, 11 gaps, DEV _test.300 (left uncommitted in DEVIATIONS.md; COORD commits per D-066) |
 | TT4e-4 | test part 04 (1328-1788) | haiku/low | done a8a8ff8: 8 TEST_F, 9 gaps, DEV _test.400-406 |
@@ -85,7 +85,7 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | TT4e-6 | test part 06 (2246-2625) | haiku/low | done 5e222fd: 8 gaps (committed DEVIATIONS.md whole incl. TT4e-3 line) | |
 
 ## Status for the successor COORD
-COORD2: 4a, 4b, 4c, 4d closed; read D-073..D-090 first. Counts at 4d end: CI PASSED, cargo test 470/0/9, pass-compare 293/293/0/0 (+7 extra), unsafe 1830/SAFETY 1825/MISSING 0, stubs 5 files/311 items. Evidence logs: ci-logs/*-p2w4-4d-final2*.
+COORD2 handover: 4a-4e closed; read D-073..D-094 first. Counts at 4e end: CI PASSED, cargo test 511/0/9, pass-compare 334/334/0/0 (+7 extra), unsafe 1923/SAFETY 1919/MISSING 0, stubs 5 files/311 items. Evidence logs: ci-logs/*-p2w4-4e-final*. Nothing in flight except the hung container (see blocker); tree clean. Resume at **4f**.
 
 ## Sub-wave status
 - **4a CLOSED** (D-077): LEDGER 14 rows set. Residuals: tr_rand_obj POD reliance; session_alt_speeds outer &mut frames (Miri list).
@@ -94,7 +94,8 @@ COORD2: 4a, 4b, 4c, 4d closed; read D-073..D-090 first. Counts at 4d end: CI PAS
 - D-074 amendments: announcer-test → W5; net-test → 4f; parts per w4-plan §4.
 - **4c CLOSED** (D-086): LEDGER 4 rows set (tests_pass n/a; handshake-test is W5). Carried: VR4c/VR4c-2 residuals none blocking; rulebook 1.5 candidates in D-084.
 - **4d CLOSED** (D-090): LEDGER 2 rows set.
-- **4e IN PROGRESS** (D-091). 4f, 4g: not started. COORD brief for successors: handover/coord-brief-wave-4.md.
+- **4e CLOSED** (D-094): LEDGER 3 rows set. Carried: stale test DEV locators (cosmetic).
+- **Next: 4f** (peer-mgr 3,6k lines: header + 4 `.cc` parts per w4-plan §4 A4, refine to ≤ ~450-line parts as D-087/D-091; tests `net-test` (977) and `tr-peer-info-test` (161); supersedes stubs/peer_mgr.rs, creates the `announcer` stub; keep the D-089 raw-pointer `tr_peerMgrGetNextRequests` signature or re-point both callers). Then 4g (announcer, announcer-udp, announcer-common; supersedes the announcer stub). Order lessons: run the header and class-body parts first, then the rest (D-090); RF on sonnet/low; builds per D-092 until the hung container is gone. COORD brief for successors: handover/coord-brief-wave-4.md.
 
 ## Open blocker for OWNER
 - Hung container e4f761f48c61 (`cargo test -p libtr…`, infinite loop in an old build of peer_mgr_wishlist) holds `<scratchpad>/cargo.lock` and `/w/target/linux`; stopping it was permission-denied. Stop it with `docker stop e4f761f48c61` and `rmdir <scratchpad>/cargo.lock`. Until then, workers use target/linux2 + cargo2.lock (D-092).
