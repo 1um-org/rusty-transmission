@@ -104,8 +104,8 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | R4f-3 | review cc:1148-2014 | haiku/low | done 5816498: reject 2/7/5 (MaxConnectionsPerPulse 9000 vs 9) | R4f-3.md |
 | R4f-4 | review cc:2015-2856 + BF other files | haiku/low | done (no file: harness; COORD stored 8a73b3a): reject 0/13/4, 5 COORD | R4f-4.md |
 | COORD | rulings D-097 | — | done 8a73b3a | |
-| RF4f-1 | fix D-097 (a)-(e),(g) + R4f-2/R4f-3 findings (aliasing) | sonnet/low | in flight | RF4f-1-applied.md |
-| RF4f-2 | fix R4f-1/R4f-4 rule/cosmetic findings (after RF4f-1) | haiku/low | queued | |
+| RF4f-1 | fix D-097 (a)-(e),(g) + R4f-2/R4f-3 findings (aliasing) | sonnet/low | done 1d8a9ac: R4f-2 13/13, R4f-3 11/14 (11 rule-form, 13→RF4f-2, 14 cosmetic: COORD accepts), CI PASSED, 544/0/9, 367/367 (233k) | RF4f-1-applied.md |
+| RF4f-2 | fix R4f-1/R4f-4 rule/cosmetic findings + locator sweep | haiku/low | in flight | |
 | VR4f | verify + 4f evidence | haiku/low | queued | |
 
 ## Status for the successor COORD
