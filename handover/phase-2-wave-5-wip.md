@@ -117,7 +117,8 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | (rs map) | file_test.rs at bd71d39: up 1→1, up 643→1108, end 2313 | | | |
 | R5h-1/2 | review file_test.rs 1-1107 / 1108-2313 + BF5h hunks (session.rs drop order, mod.rs, DEVIATIONS.md) | haiku/low | done: R5h-1 reject 0/5/0 (untagged beprint! sites; stored by COORD 5e0d3e1); R5h-2 3d91cb8 reject 0/1/1, BF5h drop order accepted | R5h-1/2.md |
 | COORD | rulings D-127 | — | done b53d95d | |
-| RF5h-1 | D-127 (a)-(c) + full CI | haiku/low | running | RF5h-1-applied.md |
+| RF5h-1 | D-127 (a)-(c) + full CI | haiku/low | done 511f031: DEV file_test.001-010, web_test.003; c_str x2, `_this` x3; CI PASSED 637/0/9 (104k); web_test.003 tag trailing → RF5h-2 30bbb83 (own line, web_test.002 locators; 50k); COORD: no DEV id lost | RF5h-1-applied.md |
+| VR5h | verify RF5h-1/2 vs D-127 + 5h evidence (ci-logs/*-p2w5-5h-final.log) | haiku/low | running | VR5h.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
