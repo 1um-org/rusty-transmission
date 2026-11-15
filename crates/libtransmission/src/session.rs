@@ -4812,7 +4812,7 @@ pub fn tr_sessionInit(config_dir: &[u8], message_queueing_enabled: bool, client_
         }, ());
     }
 //|     data.done_cv.wait(lock); // wait for the session to be ready
-    // [deviation: session.502] condition_variable_any::wait(lock) is shim Condvar::wait_any on the session mutex the guard `lock` holds.
+    // [deviation: session.501] condition_variable_any::wait(lock) is shim Condvar::wait_any on the session mutex the guard `lock` holds.
     // SAFETY: session is live; its mutex is the one `lock` holds.
     unsafe { data.done_cv.wait_any(&(*session).session_mutex_) };
     drop(lock);
