@@ -19,6 +19,9 @@ use crate::error::*;
 use crate::torrent_magnet::*;
 //| #include <libtransmission/torrent-metainfo.h>
 use crate::torrent_metainfo::*;
+use crate::torrent::*;
+use crate::session::*;
+use crate::crypto_utils::*;
 //|
 //| #include "gtest/gtest.h"
 // [no-equivalent: replaced library googletest]

@@ -9,6 +9,7 @@ use crate::*;
 // [no-equivalent: #include of C++ standard library]
 //| #include <chrono>
 // [no-equivalent: #include of C++ standard library]
+use crate::shim::{milliseconds, seconds};
 //| #include <ctime>
 // [no-equivalent: #include of C/C++ standard library]
 //| #include <set>
@@ -34,6 +35,7 @@ use crate::timer::*;
 //| #include <libtransmission/tr-lpd.h>
 use crate::tr_lpd::tr_lpd;
 use crate::tr_lpd::*;
+use crate::tr_macros::*;
 //| #include <libtransmission/utils.h>
 use crate::utils::*;
 //|

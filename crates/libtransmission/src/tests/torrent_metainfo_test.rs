@@ -33,6 +33,7 @@ use crate::log::*;
 use crate::torrent_metainfo::*;
 //| #include <libtransmission/torrent.h>
 use crate::torrent::*;
+use crate::torrent_ctor::*;
 //| #include <libtransmission/tr-strbuf.h>
 use crate::tr_strbuf::*;
 //| #include <libtransmission/utils.h>
@@ -213,7 +214,7 @@ TEST_F!(TorrentMetainfoTest, AndroidTorrent, |this| {
     let filename = tr_pathbuf::new__2((sv!(LIBTRANSMISSION_TEST_ASSETS_DIR), sv!("/Android-x86 8.1 r6 iso.torrent")));
 //|
 //|     auto* ctor = tr_ctorNew(session_);
-    let ctor: *mut tr_ctor = tr_ctorNew(this.base.session_);
+    let ctor: *mut tr_ctor = tr_ctorNew(this.session_);
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     EXPECT_TRUE(tr_ctorSetMetainfoFromFile(ctor, filename.c_str(), &error));
@@ -252,7 +253,7 @@ TEST_F!(TorrentMetainfoTest, ctorSaveContents, |this| {
 //|
 //|     // try saving without passing any metainfo.
 //|     auto* ctor = tr_ctorNew(session_);
-    let ctor: *mut tr_ctor = tr_ctorNew(this.base.session_);
+    let ctor: *mut tr_ctor = tr_ctorNew(this.session_);
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     EXPECT_FALSE(ctor->save(tgt_filename, &error));

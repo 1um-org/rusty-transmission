@@ -30,6 +30,7 @@ use crate::file::*;
 use crate::quark::*;
 //| #include <libtransmission/torrent.h>
 use crate::torrent::*;
+use crate::session::*;
 //| #include <libtransmission/torrent-files.h>
 use crate::torrent_files::*;
 //| #include <libtransmission/tr-strbuf.h>
