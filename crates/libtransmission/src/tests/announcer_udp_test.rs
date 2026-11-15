@@ -211,7 +211,7 @@ impl tr_announcer_udp__Mediator for AnnouncerUdpTest__MockMediator {
         match ip_protocol {
             TR_AF_INET => {
                 if is_localhost {
-                    // [deviation: announcer_udp_test.001] C++ dereferences a possibly empty optional after EXPECT_TRUE; Rust unwraps only after the EXPECT has failed
+                    // [deviation: announcer_udp_test.001] C++ dereferences a possibly empty optional after EXPECT_TRUE; Rust unwraps only after the EXPECT has passed
                     let addr = tr_address::from_string(sv!("127.0.0.1"));
                     EXPECT_TRUE!(addr.is_some());
                     EXPECT_TRUE!(addr.as_ref().is_some_and(|a| a.is_ipv4_loopback()));

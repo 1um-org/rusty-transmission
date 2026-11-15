@@ -1619,11 +1619,11 @@ let server_mut: *mut tr_rpc_server = arg as *mut tr_rpc_server; // [deviation: r
 let server: &tr_rpc_server = unsafe { &*server_mut };
 //|
 //| #if LIBEVENT_VERSION_NUMBER >= 0x02020001
-// [no-equivalent: #if LIBEVENT_VERSION_NUMBER >= 0x02020001 is taken; libevent here is newer] [deviation: rpc_server.154]
+// [no-equivalent: #if LIBEVENT_VERSION_NUMBER >= 0x02020001 is taken; libevent here is newer]
 //|     char const* remote_host = nullptr;
 let mut remote_host: *const c_char = std::ptr::null();
 //| #else
-// [no-equivalent: #else branch (char* remote_host) is inactive and dropped] [deviation: rpc_server.154]
+// [no-equivalent: #else branch (char* remote_host) is inactive and dropped]
 //|     char* remote_host = nullptr;
 //| #endif
 // [no-equivalent: #endif]
@@ -1774,7 +1774,7 @@ tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (Host not wh
 send_simple_response(req, 421, Body.as_ptr());
 //|     }
 //| #ifdef REQUIRE_SESSION_ID
-// [no-equivalent: #ifdef REQUIRE_SESSION_ID (defined at upstream line 60): branch kept] [deviation: rpc_server.154]
+// [no-equivalent: #ifdef REQUIRE_SESSION_ID (defined at upstream line 60): branch kept]
 //|     else if (!test_session_id(server, req))
 //|     {
 } else if !test_session_id(server, req) {

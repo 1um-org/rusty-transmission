@@ -746,7 +746,6 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
 //|         }
         }
 //|         auto& top = *otop;
-        // [deviation: edit.003] `*otop` after the emptiness check above; the Option is unwrapped here.
         let mut top = otop.unwrap();
 //|
 //|         if (options.deleteme != nullptr)

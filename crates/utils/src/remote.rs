@@ -101,7 +101,6 @@ const DefaultPort: u16 = TrDefaultRpcPort as u16;
 //| char constexpr DefaultHost[] = "localhost";
 const DefaultHost: &[u8] = b"localhost";
 //| char constexpr DefaultUrl[] = TR_DEFAULT_RPC_URL_STR "rpc/";
-// [deviation: remote.001] TR_DEFAULT_RPC_URL_STR is a byte-slice const and cannot be concatenated at compile time; its value "/transmission/" is inlined.
 const DefaultUrl: &[u8] = b"/transmission/rpc/";
 //|
 //| char constexpr MyName[] = "transmission-remote";
@@ -164,7 +163,6 @@ struct RemoteConfig {
     use_ssl: bool,
     network_style: Style,
 }
-// [deviation: remote.004] C++ default member initializers become this Default impl with the same values.
 impl Default for RemoteConfig {
     fn default() -> Self {
         Self {
@@ -431,10 +429,8 @@ const Options: [tr_option; 106] = [
 //|     { 971, "no-alt-speed", "Don't use the alternate Limits", "AS", Arg::None, nullptr },
     tr_option { val: 971, longName: c"no-alt-speed".as_ptr(), description: c"Don't use the alternate Limits".as_ptr(), shortName: c"AS".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
 //|     { 972, "alt-speed-downlimit", "max alternate download speed (in " SPEED_K_STR ")", "asd", Arg::Required, "<speed>" },
-// [deviation: remote.003] literal concatenation: the macro value is written out inside the literal
     tr_option { val: 972, longName: c"alt-speed-downlimit".as_ptr(), description: c"max alternate download speed (in kB/s)".as_ptr(), shortName: c"asd".as_ptr(), arg: Arg::Required, argName: c"<speed>".as_ptr() },
 //|     { 973, "alt-speed-uplimit", "max alternate upload speed (in " SPEED_K_STR ")", "asu", Arg::Required, "<speed>" },
-// [deviation: remote.003] literal concatenation: the macro value is written out inside the literal
     tr_option { val: 973, longName: c"alt-speed-uplimit".as_ptr(), description: c"max alternate upload speed (in kB/s)".as_ptr(), shortName: c"asu".as_ptr(), arg: Arg::Required, argName: c"<speed>".as_ptr() },
 //|     { 974, "alt-speed-scheduler", "Use the scheduled on/off times", "asc", Arg::None, nullptr },
     tr_option { val: 974, longName: c"alt-speed-scheduler".as_ptr(), description: c"Use the scheduled on/off times".as_ptr(), shortName: c"asc".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
@@ -466,12 +462,10 @@ const Options: [tr_option; 106] = [
 //|       "d",
 //|       Arg::Required,
 //|       "<speed>" },
-// [deviation: remote.003] literal concatenation: the macro value is written out inside the literal
     tr_option { val: b'd' as i32, longName: c"downlimit".as_ptr(), description: c"Set the max download speed in kB/s for the current torrent(s) or globally".as_ptr(), shortName: c"d".as_ptr(), arg: Arg::Required, argName: c"<speed>".as_ptr() },
 //|     { 'D', "no-downlimit", "Disable max download speed for the current torrent(s) or globally", "D", Arg::None, nullptr },
     tr_option { val: b'D' as i32, longName: c"no-downlimit".as_ptr(), description: c"Disable max download speed for the current torrent(s) or globally".as_ptr(), shortName: c"D".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
 //|     { 'e', "cache", "Set the maximum size of the session's memory cache (in " MEM_M_STR ")", "e", Arg::Required, "<size>" },
-// [deviation: remote.003] literal concatenation: the macro value is written out inside the literal
     tr_option { val: b'e' as i32, longName: c"cache".as_ptr(), description: c"Set the maximum size of the session's memory cache (in MiB)".as_ptr(), shortName: c"e".as_ptr(), arg: Arg::Required, argName: c"<size>".as_ptr() },
 //|     { 910, "encryption-required", "Encrypt all peer connections", "er", Arg::None, nullptr },
     tr_option { val: 910, longName: c"encryption-required".as_ptr(), description: c"Encrypt all peer connections".as_ptr(), shortName: c"er".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
@@ -538,7 +532,6 @@ const Options: [tr_option; 106] = [
 //|     { 'O', "no-dht", "Disable distributed hash tables (DHT)", "O", Arg::None, nullptr },
     tr_option { val: b'O' as i32, longName: c"no-dht".as_ptr(), description: c"Disable distributed hash tables (DHT)".as_ptr(), shortName: c"O".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
 //|     { 'p', "port", "Port for incoming peers (Default: " TR_DEFAULT_PEER_PORT_STR ")", "p", Arg::Required, "<port>" },
-// [deviation: remote.003] literal concatenation: the macro value is written out inside the literal
     tr_option { val: b'p' as i32, longName: c"port".as_ptr(), description: c"Port for incoming peers (Default: 51413)".as_ptr(), shortName: c"p".as_ptr(), arg: Arg::Required, argName: c"<port>".as_ptr() },
 //|     { 962, "port-test", "Port testing", "pt", Arg::None, nullptr },
     tr_option { val: 962, longName: c"port-test".as_ptr(), description: c"Port testing".as_ptr(), shortName: c"pt".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
@@ -664,7 +657,6 @@ const Options: [tr_option; 106] = [
 //|       "u",
 //|       Arg::Required,
 //|       "<speed>" },
-// [deviation: remote.003] literal concatenation: the macro value is written out inside the literal
     tr_option { val: b'u' as i32, longName: c"uplimit".as_ptr(), description: c"Set the max upload speed in kB/s for the current torrent(s) or globally".as_ptr(), shortName: c"u".as_ptr(), arg: Arg::Required, argName: c"<speed>".as_ptr() },
 //|     { 'U', "no-uplimit", "Disable max upload speed for the current torrent(s) or globally", "U", Arg::None, nullptr },
     tr_option { val: b'U' as i32, longName: c"no-uplimit".as_ptr(), description: c"Disable max upload speed for the current torrent(s) or globally".as_ptr(), shortName: c"U".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
@@ -3173,7 +3165,6 @@ fn print_trackers_impl(tracker_stats: &tr_variant__Vector) {
         };
 //|
 //|         time_t const now = time(nullptr);
-// [deviation: remote.250] time(nullptr) becomes shim::time_now() (the time source tr_web's own Mediator uses)
         let now: i64 = shim::time_now();
 //|
 //|         fmt::print("\n");
@@ -4502,7 +4493,7 @@ mod flush_utils {
         // [upstream-bug: UB-remote-350]
         // [deviation: remote.361]
         // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_HTTPAUTH takes a long and the value is passed as an i64.
-        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_HTTPAUTH, !0i64) };
+        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_HTTPAUTH, !(1i64 << 4)) };
 //|     (void)curl_easy_setopt(curl, CURLOPT_VERBOSE, config.debug);
         // [upstream-bug: UB-remote-350]
         // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_VERBOSE takes a long and the value is passed as an i64.

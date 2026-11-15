@@ -523,7 +523,6 @@ static tr_handshake__dh_pool_mutex: shim::Global<shim::Mutex> = shim::Global::ne
 //|     {
 impl tr_handshake {
     fn pop_dh_pool() -> Option<tr_handshake__DH> {
-        // [deviation: handshake.002]
 //|         auto lock = std::unique_lock(dh_pool_mutex);
         // SAFETY: the pool mutex is a static that lives for the whole program
         let mut lock = unsafe { tr_handshake__dh_pool_mutex.get() }.lock();
@@ -539,6 +538,7 @@ impl tr_handshake {
         }
 //|
 //|         auto dh = std::move(dh_pool.back());
+        // [deviation: handshake.002]
         let mut dh = dh_pool.pop().unwrap();
 //|         dh_pool.pop_back();
 // [no-equivalent: removed from the pool by the pop() on the line above]
@@ -551,7 +551,6 @@ impl tr_handshake {
 //|     {
 impl tr_handshake {
     fn push_dh_pool(dh: tr_handshake__DH) {
-        // [deviation: handshake.003]
 //|         auto lock = std::unique_lock(dh_pool_mutex);
         // SAFETY: the pool mutex is a static that lives for the whole program
         let mut lock = unsafe { tr_handshake__dh_pool_mutex.get() }.lock();
@@ -560,8 +559,10 @@ impl tr_handshake {
 //|
 //|         if (std::size(dh_pool) < dh_pool.max_size())
 //|         {
+        // [deviation: handshake.003]
         if dh_pool.len() < Self::DhPoolMaxSize {
 //|             dh_pool.emplace_back(std::move(dh));
+            // [deviation: handshake.003]
             dh_pool.push(dh);
 //|         }
         }

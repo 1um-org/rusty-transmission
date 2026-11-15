@@ -3131,8 +3131,8 @@ pub fn tr_torrentName(tor: *const tr_torrent) -> *const std::ffi::c_char {
         return b"\0".as_ptr() as *const std::ffi::c_char;
     }
     // SAFETY: tor is non-null (checked above) and live for the call (upstream contract).
-    return unsafe { (*tor).name_c_.as_ptr() };
 // [deviation: torrent.201] upstream returns `name().c_str()`; the Rust torrent keeps one NUL-terminated copy of its name in `name_c_` (D-106(b)), a field of struct tr_torrent (torrent.550).
+    return unsafe { (*tor).name_c_.as_ptr() };
 //| }
 }
 //|
@@ -6290,6 +6290,7 @@ impl tr_torrent {
 //|             fd != TR_BAD_SYS_FILE)
 //|         {
             // create the file
+            // [deviation: torrent.405]
             let fd = crate::file_posix::tr_sys_file_open(
                 filename.c_str().cast(),
                 (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_CREATE.0 as i32) | (TR_SYS_FILE_SEQUENTIAL.0 as i32),
@@ -6298,6 +6299,7 @@ impl tr_torrent {
             );
             if fd != TR_BAD_SYS_FILE {
 //|             tr_sys_file_close(fd);
+                // [deviation: torrent.405]
                 let _ = crate::file_posix::tr_sys_file_close(fd, None);
 //|         }
             }

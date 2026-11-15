@@ -1069,7 +1069,6 @@ return tr_variant::new__2(vec);
 }
 //|
 impl tr_variant__Val for tr_tracker_state {
-    // [deviation: rpcimpl.201] glue: no Val impl for the enum elsewhere; `self.0 as i64` as the other enum impls.
     fn assign_to(self, this: &mut tr_variant) {
         this.operator_assign(self.0 as i64);
     }
@@ -1395,13 +1394,11 @@ match key {
 }
 //|
 impl tr_variant__Val for tr_stat_errtype {
-    // [deviation: rpcimpl.201] glue: no Val impl for the enum elsewhere; `self.0 as i64` as the other enum impls.
     fn assign_to(self, this: &mut tr_variant) {
         this.operator_assign(self.0 as i64);
     }
 }
 impl tr_variant__Val for tr_torrent_activity {
-    // [deviation: rpcimpl.201] glue: see tr_stat_errtype.
     fn assign_to(self, this: &mut tr_variant) {
         this.operator_assign(self.0 as i64);
     }
@@ -4750,7 +4747,6 @@ return map_ptr;
 //| }
 }
 impl tr_variant__Val for tr_sched_day {
-    // [deviation: rpcimpl.201] glue: no Val impl for the enum elsewhere; `self.0 as i64` as the other enum impls.
     fn assign_to(self, this: &mut tr_variant) {
         this.operator_assign(self.0 as i64);
     }

@@ -4295,7 +4295,6 @@ impl tr_session__WebMediator {
 impl tr_session__WebMediator {
     pub fn userAgent(&self) -> Option<&[u8]> {
 //|     return TR_NAME "/" SHORT_VERSION_STRING;
-        // [deviation: session.201]
         Some(&b"Transmission/4.1.4"[..])
 //| }
     }
@@ -7919,7 +7918,9 @@ pub fn tr_sessionClearStats(session: *mut tr_session) {
 //| namespace
 //| {
 //| auto constexpr QueueInterval = 1s;
+pub const QueueInterval: crate::shim::milliseconds = crate::shim::milliseconds(1000);
 //| auto constexpr SaveInterval = 360s;
+pub const SaveInterval: crate::shim::milliseconds = crate::shim::milliseconds(360_000);
 //|
 //| auto makeResumeDir(std::string_view config_dir)
 //| {
@@ -7932,7 +7933,6 @@ pub fn tr_sessionClearStats(session: *mut tr_session) {
 //|     return dir;
 //| }
 //|
-// [deviation: session.455] QueueInterval (1s) and SaveInterval (360s) are written inline as milliseconds(1000) / milliseconds(360000) at their two uses.
 fn makeResumeDir(config_dir: &[u8]) -> Vec<u8> {
     // [deviation: session.456] the sub-directory name's case is picked by cfg! (upstream __APPLE__ / _WIN32); the path is joined as bytes.
     let sub: &[u8] = if cfg!(any(target_os = "macos", target_os = "ios", windows)) { b"Resume" } else { b"resume" };
@@ -8142,9 +8142,9 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
 //|     now_timer_->start_repeating(1s);
         (*this).now_timer_.as_deref_mut().unwrap().start_repeating(crate::shim::milliseconds(1000));
 //|     queue_timer_->start_repeating(QueueInterval);
-        (*this).queue_timer_.as_deref_mut().unwrap().start_repeating(crate::shim::milliseconds(1000));
+        (*this).queue_timer_.as_deref_mut().unwrap().start_repeating(QueueInterval);
 //|     save_timer_->start_repeating(SaveInterval);
-        (*this).save_timer_.as_deref_mut().unwrap().start_repeating(crate::shim::milliseconds(360_000));
+        (*this).save_timer_.as_deref_mut().unwrap().start_repeating(SaveInterval);
     }
 //|
 //|     // Warn here rather than in each client, and only when locking failed outright.

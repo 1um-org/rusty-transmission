@@ -945,7 +945,7 @@ macro_rules! myLogMacro {
                 concat!(file!(), "\0").as_ptr() as *const std::os::raw::c_char,
                 line!() as i64,
                 $level,
-                // [deviation: peer_msgs.417] [deviation: peer_msgs.418]
+                // [deviation: peer_msgs.417]
                 bformat!("{} [{}]: {}", shim::B(&($msgs).display_name()), shim::B(($msgs).base.user_agent().sv()), shim::B(AsRef::<[u8]>::as_ref(&$text))),
                 tor_name,
             );
@@ -1036,7 +1036,6 @@ impl tr_peerMsgsImpl {
             callback_: callback,
 //|         , callback_data_{ callback_data }
             callback_data_: callback_data,
-            // [deviation: peer_msgs.404]
             weak_this: shim::WeakPtr::new(),
         }));
 //|     {
@@ -1857,7 +1856,6 @@ pub struct tr_peerMsgsImpl {
     ut_metadata_id_: u8,
     dht_port_: tr_port,
     tor_: *mut tr_torrent,
-    // [deviation: peer_msgs.419]
     io_: shim::SharedPtr<tr_peerIo>,
     peer_requested_: VecDeque<peer_request>,
     pex_: [Vec<tr_pex>; NUM_TR_AF_INET_TYPES.0 as usize],
@@ -1871,7 +1869,6 @@ pub struct tr_peerMsgsImpl {
     have_: tr_bitfield,
     callback_: tr_peer_callback_bt,
     callback_data_: *mut c_void,
-    // [deviation: peer_msgs.404]
     weak_this: shim::WeakPtr<dyn tr_peerMsgs__virtual>,
 }
 impl tr_peerMsgs__virtual for tr_peerMsgsImpl {
@@ -2359,14 +2356,12 @@ impl tr_peerMsgsImpl {
 //|     }
 //|     else if (ltep_msgid == UT_PEX_ID)
 //|     {
-        // [deviation: peer_msgs.411]
         } else if ltep_msgid == UT_PEX_ID.0 {
 //|         parse_ut_pex(payload);
             Self::parse_ut_pex(this, payload);
 //|     }
 //|     else if (ltep_msgid == UT_METADATA_ID)
 //|     {
-        // [deviation: peer_msgs.411]
         } else if ltep_msgid == UT_METADATA_ID.0 {
 //|         parse_ut_metadata(payload);
             Self::parse_ut_metadata(this, payload);
@@ -2432,7 +2427,6 @@ impl tr_peerMsgsImpl {
                 }
 //|
 //|             auto pex = tr_pex::from_compact_ipv4(added, added_len, added_f, added_f_len);
-                // [deviation: peer_msgs.412]
                 let mut pex = tr_pex::from_compact_ipv4(added as *const c_void, added_len, added_f as *const u8, added_f_len);
 //|             pex.resize(std::min(MaxPexPeerCount, std::size(pex)));
                 pex.truncate(MaxPexPeerCount.min(pex.len()));
@@ -2459,7 +2453,6 @@ impl tr_peerMsgsImpl {
                 }
 //|
 //|             auto pex = tr_pex::from_compact_ipv6(added, added_len, added_f, added_f_len);
-                // [deviation: peer_msgs.412]
                 let mut pex = tr_pex::from_compact_ipv6(added as *const c_void, added_len, added_f as *const u8, added_f_len);
 //|             pex.resize(std::min(MaxPexPeerCount, std::size(pex)));
                 pex.truncate(MaxPexPeerCount.min(pex.len()));
@@ -2591,8 +2584,8 @@ impl tr_peerMsgsImpl {
 //|             tmpbuf.reserve(std::size(added) * tr_socket_address::CompactSockAddrBytes[i]);
                 tmpbuf.reserve(added.len() * tr_socket_address::CompactSockAddrBytes[i as usize] as usize);
 //|             tr_pex::to_compact(std::back_inserter(tmpbuf), std::data(added), std::size(added));
-                // SAFETY: added is a live slice of tr_pex; tmpbuf is the output sink.
                 // [deviation: peer_msgs.416]
+                // SAFETY: added is a live slice of tr_pex; tmpbuf is the output sink.
                 unsafe { tr_pex::to_compact__2(shim::back_inserter(&mut tmpbuf), added.as_ptr(), added.len()) };
 //|             TR_ASSERT(std::size(tmpbuf) == std::size(added) * tr_socket_address::CompactSockAddrBytes[i]);
                 TR_ASSERT!(tmpbuf.len() == added.len() * tr_socket_address::CompactSockAddrBytes[i as usize] as usize);
@@ -2633,8 +2626,8 @@ impl tr_peerMsgsImpl {
 //|             tmpbuf.reserve(std::size(dropped) * tr_socket_address::CompactSockAddrBytes[i]);
                 tmpbuf.reserve(dropped.len() * tr_socket_address::CompactSockAddrBytes[i as usize] as usize);
 //|             tr_pex::to_compact(std::back_inserter(tmpbuf), std::data(dropped), std::size(dropped));
-                // SAFETY: dropped is a live slice of tr_pex; tmpbuf is the output sink.
                 // [deviation: peer_msgs.416]
+                // SAFETY: dropped is a live slice of tr_pex; tmpbuf is the output sink.
                 unsafe { tr_pex::to_compact__2(shim::back_inserter(&mut tmpbuf), dropped.as_ptr(), dropped.len()) };
 //|             TR_ASSERT(std::size(tmpbuf) == std::size(dropped) * tr_socket_address::CompactSockAddrBytes[i]);
                 TR_ASSERT!(tmpbuf.len() == dropped.len() * tr_socket_address::CompactSockAddrBytes[i as usize] as usize);
@@ -2800,7 +2793,6 @@ impl tr_peerMsgsImpl {
 //|     // reliable way of identifying the client than relying on the
 //|     // peer id encoding.
 //|     tr_variantDictAddStrView(&val, TR_KEY_v, TR_NAME " " USERAGENT_PREFIX);
-        // [deviation: peer_msgs.452]
         tr_variantDictAddStrView(Some(&mut val), TR_KEY_v, &[TR_NAME, &b" "[..], USERAGENT_PREFIX].concat());
 //|
 //|     // https://www.bittorrent.org/beps/bep_0021.html
@@ -4473,7 +4465,6 @@ impl tr_peerMsgsImpl {
 //|     }
         }
 //|     else if (req.offset + req.length > tor_.piece_size(req.index))
-        // [deviation: peer_msgs.304]
         else if req.offset.wrapping_add(req.length) > tor.piece_size__2(req.index) {
 //|     {
 //|         err = 3;

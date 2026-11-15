@@ -623,7 +623,6 @@ fn doScrape(metainfo: &tr_torrent_metainfo) {
 //|         [[nodiscard]] time_t now() const override
 //|         {
         fn now(&self) -> i64 {
-// [deviation: show.189] time(nullptr) becomes shim::time_now() (the time source tr_web's own Mediator uses)
 //|             return time(nullptr);
             return shim::time_now();
 //|         }

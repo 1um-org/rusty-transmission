@@ -476,7 +476,6 @@ pub fn build_metainfo_except_info_dict(tm: &tr_torrent_metainfo) -> tr_variant {
 //|
 //|     if (auto const& announce_list = tm.announce_list(); !std::empty(announce_list))
 //|     {
-    // [deviation: torrent_magnet.104]
     { let announce_list = tm.base.announce_list__2(); if !announce_list.empty() {
 //|         announce_list.add_to_map(top);
         announce_list.add_to_map(&mut top);
@@ -485,7 +484,6 @@ pub fn build_metainfo_except_info_dict(tm: &tr_torrent_metainfo) -> tr_variant {
 //|
 //|     if (auto const n_webseeds = tm.webseed_count(); n_webseeds > 0U)
 //|     {
-    // [deviation: torrent_magnet.104]
     { let n_webseeds = tm.base.webseed_count(); if n_webseeds > 0 {
 //|         auto webseed_vec = tr_variant::Vector{};
 // [upstream-bug: UB-torrent_magnet-001]
@@ -496,7 +494,6 @@ pub fn build_metainfo_except_info_dict(tm: &tr_torrent_metainfo) -> tr_variant {
 //|         {
         { let mut i: usize = 0; while i < n_webseeds {
 //|             webseed_vec.emplace_back(tm.webseed(i));
-            // [deviation: torrent_magnet.104]
             webseed_vec.push(tr_variant::new__2(tm.base.webseed(i).clone()));
 //|         }
             i += 1; } }

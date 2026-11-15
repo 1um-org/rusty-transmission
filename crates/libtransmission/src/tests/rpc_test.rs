@@ -1653,7 +1653,6 @@ pub const RPC_NON_EXISTENT_PATH: &[u8] = b"/this/path/does/not/exist";
 //|         "path": ")json" RPC_NON_EXISTENT_PATH R"json("
 //|     }
 //| })json";
-// [deviation: rpc_test.004] upstream concatenates the RPC_NON_EXISTENT_PATH macro into the JSON text; here it is a const item, which cannot call concat(), so the Linux value is folded into each literal
 const WellFormedRequest: &[u8] = sv!(r#"{
     "id": 41414,
     "jsonrpc": "2.0",
@@ -1672,7 +1671,6 @@ const WellFormedRequest: &[u8] = sv!(r#"{
 //|         "total_size": -1
 //|     }
 //| })json";
-// [deviation: rpc_test.004] RPC_NON_EXISTENT_PATH (Linux value) folded into this literal, as above
 const WellFormedResponse: &[u8] = sv!(r#"{
     "id": 41414,
     "jsonrpc": "2.0",
@@ -1704,7 +1702,6 @@ EXPECT_EQ!(Expected, actual);
 //|     "method": "free-space",
 //|     "tag": 41414
 //| })json";
-// [deviation: rpc_test.004] RPC_NON_EXISTENT_PATH (Linux value) folded into this literal, as above
 const WellFormedLegacyRequest: &[u8] = sv!(r#"{
     "arguments": {
         "path": "/this/path/does/not/exist"
@@ -1722,7 +1719,6 @@ const WellFormedLegacyRequest: &[u8] = sv!(r#"{
 //|     "result": "success",
 //|     "tag": 41414
 //| })json";
-// [deviation: rpc_test.004] RPC_NON_EXISTENT_PATH (Linux value) folded into this literal, as above
 const WellFormedLegacyResponse: &[u8] = sv!(r#"{
     "arguments": {
         "path": "/this/path/does/not/exist",
