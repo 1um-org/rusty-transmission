@@ -325,8 +325,8 @@ fn removeURL(metainfo: &mut tr_variant, url: &[u8]) -> bool {
     if changed && !tr_variantDictFindStrView(Some(&mut *metainfo), TR_KEY_announce, Some(&mut sv)) {
 //|         tr_variant* const tier = tr_variantListChild(announce_list, 0);
         // [upstream-bug: UB-edit-300]
-        // SAFETY: announce_list is a live child of metainfo unless the `-d` removal above erased it: when removeURL removed the last tier (tr_variantDictRemove of announce-list) and the `announce` key as well, this access reads an erased entry (upstream edit.cc:159 has the same use-after-erase, UB-edit-300).
-        let tier: *mut tr_variant = unsafe { tr_variantListChild(Some(&mut *announce_list), 0) };
+        // SAFETY: announce_list is null when metainfo has no `announce-list` key (the translation initialises it to null; upstream edit.cc:104 leaves it uninitialised), and `as_mut()` maps null to None, which tr_variantListChild turns into a null result. Otherwise announce_list is a live child of metainfo unless the `-d` removal above erased it: when removeURL removed the last tier (tr_variantDictRemove of announce-list) and the `announce` key as well, this access reads an erased entry (upstream edit.cc:159 has the same use-after-erase, UB-edit-300).
+        let tier: *mut tr_variant = unsafe { tr_variantListChild(announce_list.as_mut(), 0) };
 //|         if (tier != nullptr)
 //|         {
         if !tier.is_null() {

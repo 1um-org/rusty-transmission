@@ -771,18 +771,18 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 
 ## UB-edit-300
 - upstream: utils/edit.cc:159 (use of `announce_list` after `removeURL` erased it at :151)
-- rust: crates/utils/src/edit.rs | anchor `// [upstream-bug: UB-edit-300]`, above the SAFETY note and `tr_variantListChild(Some(&mut *announce_list), 0)` in removeURL
+- rust: crates/utils/src/edit.rs | anchor `// [upstream-bug: UB-edit-300]`, above the SAFETY note and `tr_variantListChild(announce_list.as_mut(), 0)` in removeURL
 - kind: ub-memory
-- what: when `-d` removes the last tier, `tr_variantDictRemove(metainfo, TR_KEY_announce_list)` erases the announce-list child; if the `announce` key was also removed, the "use the next tracker as announce" block calls `tr_variantListChild(announce_list, 0)` on the erased variant.
-- why-bug: `announce_list` points at an erased map entry, so the read is a use-after-erase.
-- translated-as: faithful behaviour (same access form); the SAFETY note states the true condition
+- what: when `-d` removes the last tier, `tr_variantDictRemove(metainfo, TR_KEY_announce_list)` erases the announce-list child; if the `announce` key was also removed, the "use the next tracker as announce" block calls `tr_variantListChild(announce_list, 0)` on the erased variant. The same read also happens when the torrent has no `announce-list` key at all: upstream declares `announce_list` uninitialised (edit.cc:104) and reads it at edit.cc:159 after `-d` of the only `announce` URL, so the pointer is indeterminate.
+- why-bug: `announce_list` points at an erased map entry (use-after-erase), or, with no `announce-list` key, at an uninitialised pointer (uninitialised read).
+- translated-as: the access form is kept for the erased-entry path. For the no-key path the translation initialises `announce_list` to null and passes it as `announce_list.as_mut()`, so tr_variantListChild gets `None` and returns null, and the block is skipped; the SAFETY note states both conditions
 - status: open
 
 ## UB-edit-301
 - upstream: utils/edit.cc:389 (`changed = addURL(...)`) and :399 (`changed = setSource(...)`)
 - rust: crates/utils/src/edit.rs | anchors `// [upstream-bug: UB-edit-301]` above both assignments in tr_main
 - kind: logic
-- what: `changed = addURL(...)` and `changed = setSource(...)` assign instead of `|=`, so the result of an earlier `changed |= removeURL(...)` or `replaceURL(...)` is overwritten; a `-d` or `-r` change is lost (not saved) when `-a` or `-s` is also given and makes no change.
+- what: `changed = addURL(...)` and `changed = setSource(...)` assign instead of `|=`, so the result of an earlier `changed |= removeURL(...)` or `replaceURL(...)` is overwritten; a `-d` change is lost (not saved) when `-a` or `-s` is also given and makes no change, and an `-r` change is lost only when `-s` is also given and makes no change (`-a` runs before `replaceURL`, so it does not drop `-r`).
 - why-bug: the file is not written although a modification was applied, and the "Changed N files" count is wrong.
 - translated-as: faithful behaviour (same assignments)
 - status: open
