@@ -2941,6 +2941,7 @@ pub fn has_ip_protocol(&self, r#type: tr_address_type) -> bool {
 //|         TR_ASSERT(tr_address::is_valid(type));
 TR_ASSERT!(tr_address::is_valid(r#type));
 //|         return ip_cache_->has_ip_protocol(type);
+// SAFETY: the pointer is live for the duration of this access (as upstream)
 return unsafe { (*self.ip_cache_.get()).has_ip_protocol(r#type) };
 //|     }
 } }
@@ -2955,6 +2956,7 @@ pub fn global_address(&self, r#type: tr_address_type) -> Option<tr_address> {
 //|         TR_ASSERT(tr_address::is_valid(type));
 TR_ASSERT!(tr_address::is_valid(r#type));
 //|         return ip_cache_->global_addr(type);
+// SAFETY: the pointer is live for the duration of this access (as upstream)
 return unsafe { (*self.ip_cache_.get()).global_addr(r#type) };
 //|     }
 } }
@@ -2963,6 +2965,7 @@ return unsafe { (*self.ip_cache_.get()).global_addr(r#type) };
 //|     {
 impl tr_session {
 // [deviation: session.101]
+// SAFETY: the caller upholds the pointer and liveness contract named in the function note (as upstream)
 pub unsafe fn set_global_address(this: *mut tr_session, addr: &tr_address) -> bool {
 // SAFETY: `this` is the live session (raw receiver, D-081); ip_cache_ is owned by it, as upstream.
 //|         return ip_cache_->set_global_addr(addr);
@@ -2977,6 +2980,7 @@ pub fn source_address(&self, r#type: tr_address_type) -> Option<tr_address> {
 //|         TR_ASSERT(tr_address::is_valid(type));
 TR_ASSERT!(tr_address::is_valid(r#type));
 //|         return ip_cache_->source_addr(type);
+// SAFETY: the pointer is live for the duration of this access (as upstream)
 return unsafe { (*self.ip_cache_.get()).source_addr(r#type) };
 //|     }
 } }
@@ -4081,9 +4085,11 @@ impl tr_session__DhtMediator {
         for &tor in torrents.iter() {
 //|     {
 //|         if (tor->is_running() && tor->allows_dht())
+            // SAFETY: tor is a live torrent of this session (as upstream)
             if unsafe { (*tor).is_running() && (*tor).allows_dht() } {
 //|         {
 //|             ids.push_back(tor->id());
+                // SAFETY: tor is a live torrent of this session (as upstream)
                 ids.push(unsafe { (*tor).id() });
 //|         }
             }
@@ -4101,10 +4107,12 @@ impl tr_session__DhtMediator {
 impl tr_session__DhtMediator {
     pub fn torrent_info_hash(&self, id: tr_torrent_id_t) -> tr_sha1_digest_t {
 //|     if (auto const* const tor = session_.torrents().get(id); tor != nullptr)
+        // SAFETY: the pointer is live for the duration of this access (as upstream)
         let tor = unsafe { (*self.session_).torrents().get(id) };
         if !tor.is_null() {
 //|     {
 //|         return tor->info_hash();
+            // SAFETY: tor is a live torrent of this session (as upstream)
             return unsafe { *(*tor).info_hash() };
 //|     }
         }
@@ -4120,6 +4128,7 @@ impl tr_session__DhtMediator {
 impl tr_session__DhtMediator {
     pub fn add_pex(&mut self, info_hash: &tr_sha1_digest_t, pex: *const tr_pex, n_pex: usize) {
 //|     if (auto* const tor = session_.torrents().get(info_hash); tor != nullptr)
+        // SAFETY: the pointer is live for the duration of this access (as upstream)
         let tor = unsafe { (*self.session_).torrents().get__2(info_hash) };
         if !tor.is_null() {
 //|     {
@@ -4138,8 +4147,10 @@ impl tr_session__DhtMediator {
 impl tr_session__QueueMediator {
     pub fn store_filename(&self, id: tr_torrent_id_t) -> Vec<u8> {
 //|     auto const* const tor = session_.torrents().get(id);
+        // SAFETY: the pointer is live for the duration of this access (as upstream)
         let tor = unsafe { (*self.session_).torrents().get(id) };
 //|     return tor != nullptr ? tor->store_filename() : std::string{};
+        // SAFETY: tor is a live torrent of this session (as upstream)
         if !tor.is_null() { unsafe { (*tor).store_filename() } } else { Vec::new() }
 //| }
     }
@@ -4161,8 +4172,10 @@ impl tr_session__LpdMediator {
         };
 //|
 //|     tr_torrent* const tor = session_.torrents_.get(*digest);
+        // SAFETY: the pointer is live for the duration of this access (as upstream)
         let tor: *mut tr_torrent = unsafe { (*self.session_).torrents_.get__2(&digest) };
 //|     if (!tr_isTorrent(tor) || !tor->allows_lpd())
+        // SAFETY: tor is a live torrent of this session (as upstream)
         if !tr_isTorrent(tor) || !unsafe { (*tor).allows_lpd() } {
 //|     {
 //|         return false;
@@ -4179,6 +4192,7 @@ impl tr_session__LpdMediator {
         tr_peerMgrAddPex(tor, TR_PEER_FROM_LPD, &pex, 1);
 //|     tr_logAddDebugTor(tor, fmt::format("Found a local peer from LPD ({:s})", socket_address.display_name()));
         // [deviation: session.200]
+        // SAFETY: tor is a live torrent of this session (as upstream)
         unsafe { tr_logAddDebugTor!(*tor, bformat!("Found a local peer from LPD ({})", shim::B(&socket_address.display_name__2()))) };
 //|     return true;
         true
@@ -4193,6 +4207,7 @@ impl tr_session__LpdMediator {
 //|     auto ret = std::vector<tr_lpd::Mediator::TorrentInfo>{};
         let mut ret: Vec<tr_lpd__Mediator__TorrentInfo> = Vec::new();
 //|     ret.reserve(std::size(session_.torrents()));
+        // SAFETY: the pointer is live for the duration of this access (as upstream)
         let torrents = unsafe { (*self.session_).torrents() };
         ret.reserve(torrents.size());
 //|     for (auto const* const tor : session_.torrents())
@@ -4201,17 +4216,22 @@ impl tr_session__LpdMediator {
 //|         auto info = tr_lpd::Mediator::TorrentInfo{};
             let mut info = tr_lpd__Mediator__TorrentInfo {
                 info_hash_str: std::ptr::slice_from_raw_parts(std::ptr::null(), 0),
+                // SAFETY: tor is a live torrent of this session (as upstream)
                 activity: unsafe { (*tor).activity() },
                 allows_lpd: false,
                 announce_after: 0,
             };
 //|         info.info_hash_str = tor->info_hash_string();
+            // SAFETY: tor is a live torrent of this session (as upstream)
             info.info_hash_str = unsafe { (*tor).info_hash_string().sv() } as *const [u8];
 //|         info.activity = tor->activity();
+            // SAFETY: tor is a live torrent of this session (as upstream)
             info.activity = unsafe { (*tor).activity() };
 //|         info.allows_lpd = tor->allows_lpd();
+            // SAFETY: tor is a live torrent of this session (as upstream)
             info.allows_lpd = unsafe { (*tor).allows_lpd() };
 //|         info.announce_after = tor->lpdAnnounceAt;
+            // SAFETY: tor is a live torrent of this session (as upstream)
             info.announce_after = unsafe { (*tor).lpdAnnounceAt };
 //|         ret.emplace_back(info);
             ret.push(info);
@@ -4231,10 +4251,12 @@ impl tr_session__LpdMediator {
         if let Some(digest) = tr_sha1_from_string(info_hash_str) {
 //|     {
 //|         if (tr_torrent* const tor = session_.torrents_.get(*digest); tr_isTorrent(tor))
+            // SAFETY: the pointer is live for the duration of this access (as upstream)
             let tor: *mut tr_torrent = unsafe { (*self.session_).torrents_.get__2(&digest) };
             if tr_isTorrent(tor) {
 //|         {
 //|             tor->lpdAnnounceAt = announce_after;
+                // SAFETY: tor is a live torrent of this session (as upstream)
                 unsafe { (*tor).lpdAnnounceAt = announce_after };
 //|         }
             }
@@ -4251,6 +4273,7 @@ impl tr_session__LpdMediator {
 impl tr_session__WebMediator {
     pub fn cookieFile(&self) -> Option<Vec<u8>> {
 //|     auto const path = tr_pathbuf{ session_->configDir(), "/cookies.txt"sv };
+        // SAFETY: the pointer is live for the duration of this access (as upstream)
         let path = tr_pathbuf::new__2((unsafe { (*self.session_).configDir() }, b"/cookies.txt"));
 //|
 //|     if (!tr_sys_path_exists(path))
@@ -4283,6 +4306,7 @@ impl tr_session__WebMediator {
 impl tr_session__WebMediator {
     pub fn bind_address_V4(&self) -> Option<Vec<u8>> {
 //|     if (auto const addr = session_->bind_address(TR_AF_INET); !addr.is_any())
+        // SAFETY: the pointer is live for the duration of this access (as upstream)
         let addr = unsafe { (*self.session_).bind_address(TR_AF_INET) };
         if !addr.is_any() {
 //|     {
@@ -4302,6 +4326,7 @@ impl tr_session__WebMediator {
 impl tr_session__WebMediator {
     pub fn bind_address_V6(&self) -> Option<Vec<u8>> {
 //|     if (auto const addr = session_->bind_address(TR_AF_INET6); !addr.is_any())
+        // SAFETY: the pointer is live for the duration of this access (as upstream)
         let addr = unsafe { (*self.session_).bind_address(TR_AF_INET6) };
         if !addr.is_any() {
 //|     {
@@ -4321,11 +4346,14 @@ impl tr_session__WebMediator {
 impl tr_session__WebMediator {
     pub fn clamp(&self, torrent_id: i32, byte_count: usize) -> usize {
 //|     auto const lock = session_->unique_lock();
+        // SAFETY: the pointer is live for the duration of this access (as upstream)
         let lock = unsafe { tr_session::unique_lock(self.session_) };
 //|
 //|     auto const* const tor = session_->torrents().get(torrent_id);
+        // SAFETY: the pointer is live for the duration of this access (as upstream)
         let tor = unsafe { (*self.session_).torrents().get(torrent_id) };
 //|     return tor == nullptr ? 0U : tor->bandwidth().clamp(TR_DOWN, byte_count);
+        // SAFETY: tor is a live torrent of this session (as upstream)
         if tor.is_null() { 0 } else { unsafe { (*tor).bandwidth().clamp(TR_DOWN, byte_count) } }
 //| }
     }
@@ -4336,6 +4364,7 @@ impl tr_session__WebMediator {
 impl tr_session__WebMediator {
     pub fn proxyUrl(&self) -> Option<Vec<u8>> {
 //|     return session_->settings().proxy_url;
+        // SAFETY: the pointer is live for the duration of this access (as upstream)
         unsafe { (*self.session_).settings().proxy_url.clone() }
 //| }
     }
@@ -4366,6 +4395,7 @@ impl tr_session__WebMediator {
 //| {
 pub fn tr_sessionFetch(session: *mut tr_session, options: tr_web__FetchOptions) {
 //|     session->fetch(std::move(options));
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).fetch(options) };
 //| }
 }
@@ -4379,6 +4409,7 @@ pub fn tr_sessionGetEncryption(session: *const tr_session) -> tr_encryption_mode
     TR_ASSERT!(!session.is_null());
 //|
 //|     return session->encryptionMode();
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).encryptionMode() }
 //| }
 }
@@ -4392,6 +4423,7 @@ pub fn tr_sessionSetEncryption(session: *mut tr_session, mode: tr_encryption_mod
     TR_ASSERT!(mode == TR_ENCRYPTION_PREFERRED || mode == TR_ENCRYPTION_REQUIRED || mode == TR_CLEAR_PREFERRED);
 //|
 //|     session->settings_.encryption_mode = mode;
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).settings_.encryption_mode = mode };
 //| }
 }
@@ -5493,6 +5525,7 @@ impl tr_session__Settings {
 //| {
 // [deviation: session.304] `dir != nullptr ? dir : ""` as a helper: null maps to the empty byte string.
 // SAFETY (caller): a non-null `dir` is a live NUL-terminated string for the returned lifetime.
+// SAFETY: the caller upholds the pointer and liveness contract named in the function note (as upstream)
 unsafe fn session_c_bytes_or_empty<'a>(dir: *const c_char) -> &'a [u8] {
     if dir.is_null() {
         b""
@@ -5520,6 +5553,7 @@ pub fn tr_sessionGetDownloadDir(session: *const tr_session) -> *const c_char {
 //|
 //|     return session->downloadDir().c_str();
     // [deviation: session.302] the NUL-terminated copy is a CStrTemp; the pointer is valid only while it lives (D-111(b) gap, see notes)
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).downloadDir().c_str().as_ptr() }
 //| }
 }
@@ -5532,6 +5566,7 @@ pub fn tr_sessionGetConfigDir(session: *const tr_session) -> *const c_char {
 //|
 //|     return session->configDir().c_str();
     // [deviation: session.302]
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).configDir().c_str().as_ptr() }
 //| }
 }
@@ -5543,6 +5578,7 @@ pub fn tr_sessionConfigDirIsContended(session: *const tr_session) -> bool {
     TR_ASSERT!(!session.is_null());
 //|
 //|     return session->configDirIsContended();
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).configDirIsContended() }
 //| }
 }
@@ -5556,6 +5592,7 @@ pub fn tr_sessionSetIncompleteFileNamingEnabled(session: *mut tr_session, enable
     TR_ASSERT!(!session.is_null());
 //|
 //|     session->settings_.is_incomplete_file_naming_enabled = enabled;
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).settings_.is_incomplete_file_naming_enabled = enabled };
 //| }
 }
@@ -5567,6 +5604,7 @@ pub fn tr_sessionIsIncompleteFileNamingEnabled(session: *const tr_session) -> bo
     TR_ASSERT!(!session.is_null());
 //|
 //|     return session->isIncompleteFileNamingEnabled();
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).isIncompleteFileNamingEnabled() }
 //| }
 }
@@ -5580,6 +5618,7 @@ pub fn tr_sessionSetIncompleteDir(session: *mut tr_session, dir: *const c_char) 
     TR_ASSERT!(!session.is_null());
 //|
 //|     session->setIncompleteDir(dir != nullptr ? dir : "");
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).setIncompleteDir(session_c_bytes_or_empty(dir)) };
 //| }
 }
@@ -5592,6 +5631,7 @@ pub fn tr_sessionGetIncompleteDir(session: *const tr_session) -> *const c_char {
 //|
 //|     return session->incompleteDir().c_str();
     // [deviation: session.302]
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).incompleteDir().c_str().as_ptr() }
 //| }
 }
@@ -5603,6 +5643,7 @@ pub fn tr_sessionSetIncompleteDirEnabled(session: *mut tr_session, enabled: bool
     TR_ASSERT!(!session.is_null());
 //|
 //|     session->useIncompleteDir(enabled);
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).useIncompleteDir__2(enabled) };
 //| }
 }
@@ -5614,6 +5655,7 @@ pub fn tr_sessionIsIncompleteDirEnabled(session: *const tr_session) -> bool {
     TR_ASSERT!(!session.is_null());
 //|
 //|     return session->useIncompleteDir();
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).useIncompleteDir() }
 //| }
 }
@@ -5629,6 +5671,7 @@ pub fn tr_sessionSetPeerPort(session: *mut tr_session, hport: u16) {
 //|     if (auto const port = tr_port::from_host(hport); port != session->localPeerPort())
 //|     {
     let port = tr_port::from_host(hport);
+    // SAFETY: session is the live session passed by the caller (as upstream)
     if port != unsafe { (*session).localPeerPort() } {
 //|         session->run_in_session_thread(
 //|             [session, port]()
@@ -5658,6 +5701,7 @@ pub fn tr_sessionSetPeerPort(session: *mut tr_session, hport: u16) {
 //| {
 pub fn tr_sessionGetPeerPort(session: *const tr_session) -> u16 {
 //|     return session != nullptr ? session->localPeerPort().host() : 0U;
+    // SAFETY: session is the live session passed by the caller (as upstream)
     if !session.is_null() { unsafe { (*session).localPeerPort().host() } } else { 0 }
 //| }
 }
@@ -5666,6 +5710,7 @@ pub fn tr_sessionGetPeerPort(session: *const tr_session) -> u16 {
 //| {
 pub fn tr_sessionSetPeerPortRandom(session: *mut tr_session) -> u16 {
 //|     auto const p = session->randomPort();
+    // SAFETY: session is the live session passed by the caller (as upstream)
     let p = unsafe { (*session).randomPort() };
 //|     tr_sessionSetPeerPort(session, p.host());
     tr_sessionSetPeerPort(session, p.host());
@@ -5681,6 +5726,7 @@ pub fn tr_sessionSetPeerPortRandomOnStart(session: *mut tr_session, random: bool
     TR_ASSERT!(!session.is_null());
 //|
 //|     session->settings_.peer_port_random_on_start = random;
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).settings_.peer_port_random_on_start = random };
 //| }
 }
@@ -5692,6 +5738,7 @@ pub fn tr_sessionGetPeerPortRandomOnStart(session: *const tr_session) -> bool {
     TR_ASSERT!(!session.is_null());
 //|
 //|     return session->isPortRandom();
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).isPortRandom() }
 //| }
 }
@@ -5703,6 +5750,7 @@ pub fn tr_sessionGetPortForwarding(session: *const tr_session) -> tr_port_forwar
     TR_ASSERT!(!session.is_null());
 //|
 //|     return session->port_forwarding_->state();
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).port_forwarding_.as_deref().unwrap().state() }
 //| }
 }
@@ -5732,6 +5780,7 @@ pub fn tr_sessionSetRatioLimited(session: *mut tr_session, is_limited: bool) {
     TR_ASSERT!(!session.is_null());
 //|
 //|     session->settings_.ratio_limit_enabled = is_limited;
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).settings_.ratio_limit_enabled = is_limited };
 //| }
 }
@@ -5743,6 +5792,7 @@ pub fn tr_sessionSetRatioLimit(session: *mut tr_session, desired_ratio: f64) {
     TR_ASSERT!(!session.is_null());
 //|
 //|     session->settings_.ratio_limit = desired_ratio;
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).settings_.ratio_limit = desired_ratio };
 //| }
 }
@@ -5754,6 +5804,7 @@ pub fn tr_sessionIsRatioLimited(session: *const tr_session) -> bool {
     TR_ASSERT!(!session.is_null());
 //|
 //|     return session->isRatioLimited();
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).isRatioLimited() }
 //| }
 }
@@ -5765,6 +5816,7 @@ pub fn tr_sessionGetRatioLimit(session: *const tr_session) -> f64 {
     TR_ASSERT!(!session.is_null());
 //|
 //|     return session->desiredRatio();
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).desiredRatio() }
 //| }
 }
@@ -5778,6 +5830,7 @@ pub fn tr_sessionSetIdleLimited(session: *mut tr_session, is_limited: bool) {
     TR_ASSERT!(!session.is_null());
 //|
 //|     session->settings_.idle_seeding_limit_enabled = is_limited;
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).settings_.idle_seeding_limit_enabled = is_limited };
 //| }
 }
@@ -5789,6 +5842,7 @@ pub fn tr_sessionSetIdleLimit(session: *mut tr_session, idle_minutes: u16) {
     TR_ASSERT!(!session.is_null());
 //|
 //|     session->settings_.idle_seeding_limit_minutes = idle_minutes;
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).settings_.idle_seeding_limit_minutes = idle_minutes as usize };
 //| }
 }
@@ -5800,6 +5854,7 @@ pub fn tr_sessionIsIdleLimited(session: *const tr_session) -> bool {
     TR_ASSERT!(!session.is_null());
 //|
 //|     return session->isIdleLimited();
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).isIdleLimited() }
 //| }
 }
@@ -5811,6 +5866,7 @@ pub fn tr_sessionGetIdleLimit(session: *const tr_session) -> u16 {
     TR_ASSERT!(!session.is_null());
 //|
 //|     return session->idleLimitMinutes();
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).idleLimitMinutes() as u16 }
 //| }
 }
@@ -5906,6 +5962,7 @@ impl tr_session__AltSpeedMediator {
 pub fn tr_sessionSetSpeedLimit_KBps(session: *mut tr_session, dir: tr_direction, limit_kbyps: usize) {
     TR_ASSERT!(!session.is_null());
     TR_ASSERT!(tr_isDirection(dir));
+    // SAFETY: the pointer is live for the duration of this access (as upstream)
     let session = unsafe { &mut *session };
     session.set_speed_limit(dir, Speed::new__2(limit_kbyps as u64, SpeedUnits::KByps));
 }
@@ -5920,6 +5977,7 @@ pub fn tr_sessionSetSpeedLimit_KBps(session: *mut tr_session, dir: tr_direction,
 pub fn tr_sessionGetSpeedLimit_KBps(session: *const tr_session, dir: tr_direction) -> usize {
     TR_ASSERT!(!session.is_null());
     TR_ASSERT!(tr_isDirection(dir));
+    // SAFETY: the pointer is live for the duration of this access (as upstream)
     let session = unsafe { &*session };
     session.speed_limit(dir).count(SpeedUnits::KByps) as usize
 }
@@ -5943,6 +6001,7 @@ pub fn tr_sessionGetSpeedLimit_KBps(session: *const tr_session, dir: tr_directio
 pub fn tr_sessionLimitSpeed(session: *mut tr_session, dir: tr_direction, limited: bool) {
     TR_ASSERT!(!session.is_null());
     TR_ASSERT!(tr_isDirection(dir));
+    // SAFETY: the pointer is live for the duration of this access (as upstream)
     let session = unsafe { &mut *session };
     if dir == TR_DOWN {
         session.settings_.speed_limit_down_enabled = limited;
@@ -5964,6 +6023,7 @@ pub fn tr_sessionLimitSpeed(session: *mut tr_session, dir: tr_direction, limited
 pub fn tr_sessionIsSpeedLimited(session: *const tr_session, dir: tr_direction) -> bool {
     TR_ASSERT!(!session.is_null());
     TR_ASSERT!(tr_isDirection(dir));
+    // SAFETY: the pointer is live for the duration of this access (as upstream)
     let session = unsafe { &*session };
     session.is_speed_limited(dir)
 }
@@ -5979,6 +6039,7 @@ pub fn tr_sessionIsSpeedLimited(session: *const tr_session, dir: tr_direction) -
 pub fn tr_sessionSetAltSpeed_KBps(session: *mut tr_session, dir: tr_direction, limit_kbyps: usize) {
     TR_ASSERT!(!session.is_null());
     TR_ASSERT!(tr_isDirection(dir));
+    // SAFETY: the pointer is live for the duration of this access (as upstream)
     unsafe {
         (*session).alt_speeds_.set_speed_limit(dir, tr_session_alt_speeds__Speed::new__2(limit_kbyps as u64, SpeedUnits::KByps));
         (*session).update_bandwidth(dir);
@@ -5995,6 +6056,7 @@ pub fn tr_sessionSetAltSpeed_KBps(session: *mut tr_session, dir: tr_direction, l
 pub fn tr_sessionGetAltSpeed_KBps(session: *const tr_session, dir: tr_direction) -> usize {
     TR_ASSERT!(!session.is_null());
     TR_ASSERT!(tr_isDirection(dir));
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).alt_speeds_.speed_limit(dir).count(SpeedUnits::KByps) as usize }
 }
 //| void tr_sessionUseAltSpeedTime(tr_session* session, bool enabled)
@@ -6006,6 +6068,7 @@ pub fn tr_sessionGetAltSpeed_KBps(session: *const tr_session, dir: tr_direction)
 //|
 pub fn tr_sessionUseAltSpeedTime(session: *mut tr_session, enabled: bool) {
     TR_ASSERT!(!session.is_null());
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).alt_speeds_.set_scheduler_enabled(enabled) };
 }
 //| bool tr_sessionUsesAltSpeedTime(tr_session const* session)
@@ -6017,6 +6080,7 @@ pub fn tr_sessionUseAltSpeedTime(session: *mut tr_session, enabled: bool) {
 //|
 pub fn tr_sessionUsesAltSpeedTime(session: *const tr_session) -> bool {
     TR_ASSERT!(!session.is_null());
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).alt_speeds_.is_scheduler_enabled() }
 }
 //| void tr_sessionSetAltSpeedBegin(tr_session* session, size_t minutes_since_midnight)
@@ -6028,6 +6092,7 @@ pub fn tr_sessionUsesAltSpeedTime(session: *const tr_session) -> bool {
 //|
 pub fn tr_sessionSetAltSpeedBegin(session: *mut tr_session, minutes_since_midnight: usize) {
     TR_ASSERT!(!session.is_null());
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).alt_speeds_.set_start_minute(minutes_since_midnight) };
 }
 //| size_t tr_sessionGetAltSpeedBegin(tr_session const* session)
@@ -6038,6 +6103,7 @@ pub fn tr_sessionSetAltSpeedBegin(session: *mut tr_session, minutes_since_midnig
 //| }
 pub fn tr_sessionGetAltSpeedBegin(session: *const tr_session) -> usize {
     TR_ASSERT!(!session.is_null());
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).alt_speeds_.start_minute() }
 }
 //| void tr_sessionSetAltSpeedEnd(tr_session* session, size_t minutes_since_midnight)
@@ -6049,6 +6115,7 @@ pub fn tr_sessionGetAltSpeedBegin(session: *const tr_session) -> usize {
 //|
 pub fn tr_sessionSetAltSpeedEnd(session: *mut tr_session, minutes_since_midnight: usize) {
     TR_ASSERT!(!session.is_null());
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).alt_speeds_.set_end_minute(minutes_since_midnight) };
 }
 //| size_t tr_sessionGetAltSpeedEnd(tr_session const* session)
@@ -6060,6 +6127,7 @@ pub fn tr_sessionSetAltSpeedEnd(session: *mut tr_session, minutes_since_midnight
 //|
 pub fn tr_sessionGetAltSpeedEnd(session: *const tr_session) -> usize {
     TR_ASSERT!(!session.is_null());
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).alt_speeds_.end_minute() }
 }
 //| void tr_sessionSetAltSpeedDay(tr_session* session, tr_sched_day days)
@@ -6071,6 +6139,7 @@ pub fn tr_sessionGetAltSpeedEnd(session: *const tr_session) -> usize {
 //|
 pub fn tr_sessionSetAltSpeedDay(session: *mut tr_session, days: tr_sched_day) {
     TR_ASSERT!(!session.is_null());
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).alt_speeds_.set_weekdays(days) };
 }
 //| tr_sched_day tr_sessionGetAltSpeedDay(tr_session const* session)
@@ -6082,6 +6151,7 @@ pub fn tr_sessionSetAltSpeedDay(session: *mut tr_session, days: tr_sched_day) {
 //|
 pub fn tr_sessionGetAltSpeedDay(session: *const tr_session) -> tr_sched_day {
     TR_ASSERT!(!session.is_null());
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).alt_speeds_.weekdays() }
 }
 //| void tr_sessionUseAltSpeed(tr_session* session, bool enabled)
@@ -6090,6 +6160,7 @@ pub fn tr_sessionGetAltSpeedDay(session: *const tr_session) -> tr_sched_day {
 //| }
 //|
 pub fn tr_sessionUseAltSpeed(session: *mut tr_session, enabled: bool) {
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).alt_speeds_.set_active(enabled, tr_session_alt_speeds__ChangeReason::User) };
 }
 //| bool tr_sessionUsesAltSpeed(tr_session const* session)
@@ -6101,6 +6172,7 @@ pub fn tr_sessionUseAltSpeed(session: *mut tr_session, enabled: bool) {
 //|
 pub fn tr_sessionUsesAltSpeed(session: *const tr_session) -> bool {
     TR_ASSERT!(!session.is_null());
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).alt_speeds_.is_active() }
 }
 //| void tr_sessionSetAltSpeedFunc(tr_session* session, tr_altSpeedFunc func, void* user_data)
@@ -6115,6 +6187,7 @@ pub fn tr_sessionUsesAltSpeed(session: *const tr_session) -> bool {
 //|
 pub fn tr_sessionSetAltSpeedFunc(session: *mut tr_session, func: tr_altSpeedFunc, user_data: *mut c_void) {
     TR_ASSERT!(!session.is_null());
+    // SAFETY: the pointer is live for the duration of this access (as upstream)
     unsafe {
         (*session).alt_speed_active_changed_func_ = func;
         (*session).alt_speed_active_changed_func_user_data_ = user_data;
@@ -6129,6 +6202,7 @@ pub fn tr_sessionSetAltSpeedFunc(session: *mut tr_session, func: tr_altSpeedFunc
 //|
 pub fn tr_sessionSetPeerLimit(session: *mut tr_session, max_global_peers: u16) {
     TR_ASSERT!(!session.is_null());
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).settings_.peer_limit_global = max_global_peers as usize };
 }
 //| uint16_t tr_sessionGetPeerLimit(tr_session const* session)
@@ -6140,6 +6214,7 @@ pub fn tr_sessionSetPeerLimit(session: *mut tr_session, max_global_peers: u16) {
 //|
 pub fn tr_sessionGetPeerLimit(session: *const tr_session) -> u16 {
     TR_ASSERT!(!session.is_null());
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).peerLimit() as u16 }
 }
 //| void tr_sessionSetPeerLimitPerTorrent(tr_session* session, uint16_t max_peers)
@@ -6151,6 +6226,7 @@ pub fn tr_sessionGetPeerLimit(session: *const tr_session) -> u16 {
 //|
 pub fn tr_sessionSetPeerLimitPerTorrent(session: *mut tr_session, max_peers: u16) {
     TR_ASSERT!(!session.is_null());
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).settings_.peer_limit_per_torrent = max_peers as usize };
 }
 //| uint16_t tr_sessionGetPeerLimitPerTorrent(tr_session const* session)
@@ -6164,6 +6240,7 @@ pub fn tr_sessionSetPeerLimitPerTorrent(session: *mut tr_session, max_peers: u16
 //|
 pub fn tr_sessionGetPeerLimitPerTorrent(session: *const tr_session) -> u16 {
     TR_ASSERT!(!session.is_null());
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).peerLimitPerTorrent() as u16 }
 }
 //| void tr_sessionSetPaused(tr_session* session, bool is_paused)
@@ -6175,6 +6252,7 @@ pub fn tr_sessionGetPeerLimitPerTorrent(session: *const tr_session) -> u16 {
 //|
 pub fn tr_sessionSetPaused(session: *mut tr_session, is_paused: bool) {
     TR_ASSERT!(!session.is_null());
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).settings_.should_start_added_torrents = !is_paused };
 }
 //| bool tr_sessionGetPaused(tr_session const* session)
@@ -6186,6 +6264,7 @@ pub fn tr_sessionSetPaused(session: *mut tr_session, is_paused: bool) {
 //|
 pub fn tr_sessionGetPaused(session: *const tr_session) -> bool {
     TR_ASSERT!(!session.is_null());
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).shouldPauseAddedTorrents() }
 }
 //| void tr_sessionSetDeleteSource(tr_session* session, bool delete_source)
@@ -6199,6 +6278,7 @@ pub fn tr_sessionGetPaused(session: *const tr_session) -> bool {
 //|
 pub fn tr_sessionSetDeleteSource(session: *mut tr_session, delete_source: bool) {
     TR_ASSERT!(!session.is_null());
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).settings_.should_delete_source_torrents = delete_source };
 }
 //| double tr_sessionGetRawSpeed_KBps(tr_session const* session, tr_direction dir)
@@ -6213,6 +6293,7 @@ pub fn tr_sessionSetDeleteSource(session: *mut tr_session, delete_source: bool) 
 //|
 pub fn tr_sessionGetRawSpeed_KBps(session: *const tr_session, dir: tr_direction) -> f64 {
     if !session.is_null() {
+        // SAFETY: the pointer is live for the duration of this access (as upstream)
         let session = unsafe { &*session };
         return session.top_bandwidth_.get_raw_speed(0, dir).count(SpeedUnits::KByps);
     }
@@ -6282,6 +6363,7 @@ pub fn tr_sessionGetRawSpeed_KBps(session: *const tr_session, dir: tr_direction)
 //|
 impl tr_session {
 // Raw receiver: runs from the session thread and from timers that re-enter the session (D-111(a)).
+// SAFETY: the caller upholds the pointer and liveness contract named in the function note (as upstream)
 pub unsafe fn closeImplPart1(this: *mut tr_session, closed_promise: *mut shim::Promise<()>, deadline: std::time::Instant) {
     (*this).is_closing_ = true;
 
@@ -6334,6 +6416,7 @@ pub unsafe fn closeImplPart1(this: *mut tr_session, closed_promise: *mut shim::P
 
     // recycle the now-unused save_timer_ here to wait for UDP shutdown
     TR_ASSERT!((*this).save_timer_.is_none());
+    // SAFETY: `this` is the live session (the caller's raw pointer); no other reference to it is live across this access (as upstream)
     (*this).save_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe {
         tr_session::closeImplPart2(this, closed_promise, deadline)
     }));
@@ -6369,6 +6452,7 @@ pub unsafe fn closeImplPart1(this: *mut tr_session, closed_promise: *mut shim::P
 //| }
 //|
 impl tr_session {
+// SAFETY: the caller upholds the pointer and liveness contract named in the function note (as upstream)
 pub unsafe fn closeImplPart2(this: *mut tr_session, closed_promise: *mut shim::Promise<()>, deadline: std::time::Instant) {
     // try to keep web_ and the UDP announcer alive long enough to send out
     // all the &event=stopped tracker announces.
@@ -6419,6 +6503,7 @@ pub unsafe fn closeImplPart2(this: *mut tr_session, closed_promise: *mut shim::P
 //|
 pub fn tr_sessionClose(session: *mut tr_session, timeout_secs: usize) {
     TR_ASSERT!(!session.is_null());
+    // SAFETY: session is the live session passed by the caller (as upstream)
     TR_ASSERT!(!unsafe { (*session).am_in_session_thread() });
 
     // [deviation: session.351] fmt::format(fmt::runtime(_(...))) becomes bformat!; the gettext lookup is dropped
@@ -6428,9 +6513,11 @@ pub fn tr_sessionClose(session: *mut tr_session, timeout_secs: usize) {
     let closed_future = closed_promise.get_future();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(timeout_secs as u64);
     let closed_promise_ptr: *mut shim::Promise<()> = &mut closed_promise;
+    // SAFETY: the pointer is live for the duration of this access (as upstream)
     unsafe {
         tr_session::run_in_session_thread(
             session,
+            // SAFETY: the pointer is live for the duration of this access (as upstream)
             move || unsafe { tr_session::closeImplPart1(session, closed_promise_ptr, deadline) },
             (),
         );
@@ -6438,6 +6525,7 @@ pub fn tr_sessionClose(session: *mut tr_session, timeout_secs: usize) {
     closed_future.wait();
 
     // [deviation: session.357] `delete session` (upstream) is Box::from_raw of the boxed session
+    // SAFETY: the pointer is live for the duration of this access (as upstream)
     drop(unsafe { Box::from_raw(session) });
 }
 //| namespace
@@ -6554,6 +6642,7 @@ pub fn get_remaining_files(folder: &[u8], queue_order: &mut Vec<Vec<u8>>) -> Vec
 pub fn session_load_torrents(session: *mut tr_session, ctor: *mut tr_ctor, loaded_promise: *mut shim::Promise<usize>) {
     let mut n_torrents: usize = 0;
     // [deviation: session.354] the folder is copied out of the session (upstream holds a const ref); the loads below can re-enter the session
+    // SAFETY: session is the live session passed by the caller (as upstream)
     let folder: Vec<u8> = unsafe { (*session).torrentDir().clone() };
 
     let mut buf: Vec<u8> = Vec::new();
@@ -6561,7 +6650,9 @@ pub fn session_load_torrents(session: *mut tr_session, ctor: *mut tr_ctor, loade
         if tr_strv_ends_with(name, b".torrent") {
             // [deviation: session.355] tr_pathbuf (tr_strbuf) replaced by a Vec<u8> join
             let path: Vec<u8> = [&folder[..], &b"/"[..], name].concat();
+            // SAFETY: the pointer is live for the duration of this access (as upstream)
             if unsafe { (*ctor).set_metainfo_from_file(&path, None) }
+                // SAFETY: the pointer is live for the duration of this access (as upstream)
                 && !unsafe { tr_torrentNew(Some(&mut *ctor), None) }.is_null()
             {
                 n_torrents += 1;
@@ -6569,7 +6660,9 @@ pub fn session_load_torrents(session: *mut tr_session, ctor: *mut tr_ctor, loade
         } else if tr_strv_ends_with(name, b".magnet") {
             let path: Vec<u8> = [&folder[..], &b"/"[..], name].concat();
             if tr_file_read(&path, &mut buf, None)
+                // SAFETY: the pointer is live for the duration of this access (as upstream)
                 && unsafe { (*ctor).set_metainfo_from_magnet_link(&buf, None) }
+                // SAFETY: the pointer is live for the duration of this access (as upstream)
                 && !unsafe { tr_torrentNew(Some(&mut *ctor), None) }.is_null()
             {
                 n_torrents += 1;
@@ -6577,6 +6670,7 @@ pub fn session_load_torrents(session: *mut tr_session, ctor: *mut tr_ctor, loade
         }
     };
 
+    // SAFETY: session is the live session passed by the caller (as upstream)
     let mut queue_order: Vec<Vec<u8>> = unsafe { (*session).torrent_queue().from_file() };
     for filename in queue_order.iter() {
         load_func(filename.as_slice());
@@ -6594,6 +6688,7 @@ pub fn session_load_torrents(session: *mut tr_session, ctor: *mut tr_ctor, loade
         }
     }
 
+    // SAFETY: the pointer is live for the duration of this access (as upstream)
     unsafe { (*loaded_promise).set_value(n_torrents) };
 }
 } // mod load_torrents_helpers
@@ -6616,6 +6711,7 @@ pub fn tr_sessionLoadTorrents(session: *mut tr_session, ctor: *mut tr_ctor) -> u
     let mut loaded_promise = shim::Promise::<usize>::new();
     let loaded_future = loaded_promise.get_future();
 
+    // SAFETY: the pointer is live for the duration of this access (as upstream)
     unsafe {
         tr_session::run_in_session_thread(
             session,
@@ -6642,12 +6738,14 @@ pub fn tr_sessionLoadTorrents(session: *mut tr_session, ctor: *mut tr_ctor) -> u
 //| }
 //|
 pub fn tr_sessionGetAllTorrents(session: *mut tr_session, buf: *mut *mut tr_torrent, buflen: usize) -> usize {
+    // SAFETY: session is the live session passed by the caller (as upstream)
     let torrents = unsafe { (*session).torrents() }.get_all();
     let n = torrents.len();
 
     if buflen >= n {
         // [deviation: session.356] buf is a `tr_torrent**` array; the stub's `&mut *mut tr_torrent` cannot address n slots
         for (i, tor) in torrents.iter().enumerate() {
+            // SAFETY: the pointer is live for the duration of this access (as upstream)
             unsafe { *buf.add(i) = *tor };
         }
     }
@@ -7017,6 +7115,7 @@ pub fn tr_sessionReloadBlocklists(session: *mut tr_session) {
 //|     session->blocklists_.load(session->blocklist_dir_, session->blocklist_enabled());
     // SAFETY: session is live (upstream contract); the enabled flag is read before the mutable borrow of blocklists_
     let enabled = unsafe { (*session).blocklist_enabled() };
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).blocklists_.load(&(*session).blocklist_dir_, enabled) };
 //| }
 }
@@ -7079,6 +7178,7 @@ pub fn tr_blocklistSetContent(session: *mut tr_session, content_filename: *const
     // [deviation: session.408] a null `content_filename` is mapped to the empty string (session_c_bytes_or_empty, session.304); upstream passes the pointer unchecked.
     // SAFETY: session is live and locked above
     let enabled = unsafe { (*session).blocklist_enabled() };
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).blocklists_.update_primary_blocklist(session_c_bytes_or_empty(content_filename), enabled) }
 //| }
 }
@@ -7205,6 +7305,7 @@ pub fn tr_sessionSetRPCCallback(session: *mut tr_session, func: tr_rpc_func, use
     // SAFETY: session is live (asserted above, as upstream)
     unsafe { (*session).rpc_func_ = func };
 //|     session->rpc_func_user_data_ = user_data;
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).rpc_func_user_data_ = user_data };
 //| }
 }
@@ -7414,6 +7515,7 @@ pub fn tr_sessionGetScript(session: *const tr_session, type_: TrScript) -> *cons
 pub fn tr_sessionSetQueueSize(session: *mut tr_session, dir: tr_direction, max_simultaneous_torrents: usize) {
     TR_ASSERT!(!session.is_null());
     TR_ASSERT!(tr_isDirection(dir));
+    // SAFETY: the pointer is live for the duration of this access (as upstream)
     let session = unsafe { &mut *session };
     if dir == TR_DOWN {
         session.settings_.download_queue_size = max_simultaneous_torrents;
@@ -7432,6 +7534,7 @@ pub fn tr_sessionSetQueueSize(session: *mut tr_session, dir: tr_direction, max_s
 pub fn tr_sessionGetQueueSize(session: *const tr_session, dir: tr_direction) -> usize {
     TR_ASSERT!(!session.is_null());
     TR_ASSERT!(tr_isDirection(dir));
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).queueSize(dir) }
 }
 //| void tr_sessionSetQueueEnabled(tr_session* session, tr_direction dir, bool do_limit_simultaneous_torrents)
@@ -7452,6 +7555,7 @@ pub fn tr_sessionGetQueueSize(session: *const tr_session, dir: tr_direction) -> 
 pub fn tr_sessionSetQueueEnabled(session: *mut tr_session, dir: tr_direction, do_limit_simultaneous_torrents: bool) {
     TR_ASSERT!(!session.is_null());
     TR_ASSERT!(tr_isDirection(dir));
+    // SAFETY: the pointer is live for the duration of this access (as upstream)
     let session = unsafe { &mut *session };
     if dir == TR_DOWN {
         session.settings_.download_queue_enabled = do_limit_simultaneous_torrents;
@@ -7470,6 +7574,7 @@ pub fn tr_sessionSetQueueEnabled(session: *mut tr_session, dir: tr_direction, do
 pub fn tr_sessionGetQueueEnabled(session: *const tr_session, dir: tr_direction) -> bool {
     TR_ASSERT!(!session.is_null());
     TR_ASSERT!(tr_isDirection(dir));
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).queueEnabled(dir) }
 }
 //| void tr_sessionSetQueueStalledMinutes(tr_session* session, int minutes)
@@ -7483,6 +7588,7 @@ pub fn tr_sessionGetQueueEnabled(session: *const tr_session, dir: tr_direction) 
 pub fn tr_sessionSetQueueStalledMinutes(session: *mut tr_session, minutes: i32) {
     TR_ASSERT!(!session.is_null());
     TR_ASSERT!(minutes > 0);
+    // SAFETY: the pointer is live for the duration of this access (as upstream)
     let session = unsafe { &mut *session };
     session.settings_.queue_stalled_minutes = minutes as usize;
 }
@@ -7495,6 +7601,7 @@ pub fn tr_sessionSetQueueStalledMinutes(session: *mut tr_session, minutes: i32) 
 //|
 pub fn tr_sessionSetQueueStalledEnabled(session: *mut tr_session, is_enabled: bool) {
     TR_ASSERT!(!session.is_null());
+    // SAFETY: the pointer is live for the duration of this access (as upstream)
     let session = unsafe { &mut *session };
     session.settings_.queue_stalled_enabled = is_enabled;
 }
@@ -7507,6 +7614,7 @@ pub fn tr_sessionSetQueueStalledEnabled(session: *mut tr_session, is_enabled: bo
 //|
 pub fn tr_sessionGetQueueStalledEnabled(session: *const tr_session) -> bool {
     TR_ASSERT!(!session.is_null());
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).queueStalledEnabled() }
 }
 //| size_t tr_sessionGetQueueStalledMinutes(tr_session const* session)
@@ -7518,6 +7626,7 @@ pub fn tr_sessionGetQueueStalledEnabled(session: *const tr_session) -> bool {
 //|
 pub fn tr_sessionGetQueueStalledMinutes(session: *const tr_session) -> usize {
     TR_ASSERT!(!session.is_null());
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).queueStalledMinutes() }
 }
 //| // ---
@@ -7534,6 +7643,7 @@ pub fn tr_sessionSetAntiBruteForceThreshold(session: *mut tr_session, max_bad_re
     TR_ASSERT!(!session.is_null());
     TR_ASSERT!(max_bad_requests > 0);
     // [deviation: session.454] rpc_server_ is an Option in Rust; upstream dereferences it unconditionally.
+    // SAFETY: the pointer is live for the duration of this access (as upstream)
     let session = unsafe { &mut *session };
     session.rpc_server_.as_deref_mut().unwrap().set_anti_brute_force_limit(max_bad_requests);
 }
@@ -7547,6 +7657,7 @@ pub fn tr_sessionSetAntiBruteForceThreshold(session: *mut tr_session, max_bad_re
 pub fn tr_sessionGetAntiBruteForceThreshold(session: *const tr_session) -> i32 {
     TR_ASSERT!(!session.is_null());
     // [deviation: session.454] see tr_sessionSetAntiBruteForceThreshold.
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).rpc_server_.as_deref().unwrap().get_anti_brute_force_limit() as i32 }
 }
 //| void tr_sessionSetAntiBruteForceEnabled(tr_session* session, bool is_enabled)
@@ -7559,6 +7670,7 @@ pub fn tr_sessionGetAntiBruteForceThreshold(session: *const tr_session) -> i32 {
 pub fn tr_sessionSetAntiBruteForceEnabled(session: *mut tr_session, is_enabled: bool) {
     TR_ASSERT!(!session.is_null());
     // [deviation: session.454] see tr_sessionSetAntiBruteForceThreshold.
+    // SAFETY: the pointer is live for the duration of this access (as upstream)
     let session = unsafe { &mut *session };
     session.rpc_server_.as_deref_mut().unwrap().set_anti_brute_force_enabled(is_enabled);
 }
@@ -7572,6 +7684,7 @@ pub fn tr_sessionSetAntiBruteForceEnabled(session: *mut tr_session, is_enabled: 
 pub fn tr_sessionGetAntiBruteForceEnabled(session: *const tr_session) -> bool {
     TR_ASSERT!(!session.is_null());
     // [deviation: session.454] see tr_sessionSetAntiBruteForceThreshold.
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).rpc_server_.as_deref().unwrap().is_anti_brute_force_enabled() }
 }
 //| // ---
@@ -7587,6 +7700,7 @@ pub fn tr_sessionGetAntiBruteForceEnabled(session: *const tr_session) -> bool {
 impl tr_session {
 pub fn verify_remove(&mut self, tor: *const tr_torrent) {
     // [deviation: session.452] verifier_ is a non-Option Box (session.350 form), so the `if (verifier_)` test is always true and is dropped.
+    // SAFETY: tor is a live torrent of this session (as upstream)
     unsafe { tr_verify_worker::remove(&mut *self.verifier_ as *mut tr_verify_worker, (*tor).info_hash()) };
 }
 //| void tr_session::verify_add(tr_torrent* const tor)
@@ -7599,7 +7713,9 @@ pub fn verify_remove(&mut self, tor: *const tr_torrent) {
 //|
 pub fn verify_add(&mut self, tor: *mut tr_torrent) {
     // [deviation: session.452] see verify_remove.
+    // SAFETY: tor is a live torrent of this session (as upstream)
     let priority = unsafe { (*tor).get_priority() };
+    // SAFETY: the pointer is live for the duration of this access (as upstream)
     unsafe {
         tr_verify_worker::add(
             &mut *self.verifier_ as *mut tr_verify_worker,
@@ -7647,6 +7763,7 @@ pub fn close_torrent_file(&mut self, tor: &tr_torrent, file_num: tr_file_index_t
 //| }
 //|
 pub fn tr_sessionSetQueueStartCallback(session: *mut tr_session, callback: tr_session__queue_start_callback_t, user_data: *mut c_void) {
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).setQueueStartCallback(callback, user_data) };
 }
 //| void tr_sessionSetRatioLimitHitCallback(tr_session* session, tr_session_ratio_limit_hit_func callback, void* user_data)
@@ -7655,6 +7772,7 @@ pub fn tr_sessionSetQueueStartCallback(session: *mut tr_session, callback: tr_se
 //| }
 //|
 pub fn tr_sessionSetRatioLimitHitCallback(session: *mut tr_session, callback: tr_session_ratio_limit_hit_func, user_data: *mut c_void) {
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).setRatioLimitHitCallback(callback, user_data) };
 }
 //| void tr_sessionSetIdleLimitHitCallback(tr_session* session, tr_session_idle_limit_hit_func callback, void* user_data)
@@ -7663,6 +7781,7 @@ pub fn tr_sessionSetRatioLimitHitCallback(session: *mut tr_session, callback: tr
 //| }
 //|
 pub fn tr_sessionSetIdleLimitHitCallback(session: *mut tr_session, callback: tr_session_idle_limit_hit_func, user_data: *mut c_void) {
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).setIdleLimitHitCallback(callback, user_data) };
 }
 //| void tr_sessionSetMetadataCallback(tr_session* session, tr_session_metadata_func callback, void* user_data)
@@ -7671,6 +7790,7 @@ pub fn tr_sessionSetIdleLimitHitCallback(session: *mut tr_session, callback: tr_
 //| }
 //|
 pub fn tr_sessionSetMetadataCallback(session: *mut tr_session, callback: tr_session_metadata_func, user_data: *mut c_void) {
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).setMetadataCallback(callback, user_data) };
 }
 //| void tr_sessionSetCompletenessCallback(tr_session* session, tr_torrent_completeness_func callback, void* user_data)
@@ -7679,6 +7799,7 @@ pub fn tr_sessionSetMetadataCallback(session: *mut tr_session, callback: tr_sess
 //| }
 //|
 pub fn tr_sessionSetCompletenessCallback(session: *mut tr_session, callback: tr_torrent_completeness_func, user_data: *mut c_void) {
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).setTorrentCompletenessCallback(callback, user_data) };
 }
 //| tr_session_stats tr_sessionGetStats(tr_session const* session)
@@ -7688,6 +7809,7 @@ pub fn tr_sessionSetCompletenessCallback(session: *mut tr_session, callback: tr_
 //|
 pub fn tr_sessionGetStats(session: *const tr_session) -> tr_session_stats {
     // stats__2 is the const accessor; `current()` is tr_stats' method (header type note in T5d-10.md).
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).stats__2().current() }
 }
 //| tr_session_stats tr_sessionGetCumulativeStats(tr_session const* session)
@@ -7696,6 +7818,7 @@ pub fn tr_sessionGetStats(session: *const tr_session) -> tr_session_stats {
 //| }
 //|
 pub fn tr_sessionGetCumulativeStats(session: *const tr_session) -> tr_session_stats {
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).stats__2().cumulative() }
 }
 //| void tr_sessionClearStats(tr_session* session)
@@ -7704,6 +7827,7 @@ pub fn tr_sessionGetCumulativeStats(session: *const tr_session) -> tr_session_st
 //| }
 //|
 pub fn tr_sessionClearStats(session: *mut tr_session) {
+    // SAFETY: session is the live session passed by the caller (as upstream)
     unsafe { (*session).stats().clear() };
 }
 //| // ---
@@ -7918,8 +8042,11 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
         (*this).announcer_ = <dyn tr_announcer>::create(this, announcer_udp);
         (*this).peer_mgr_ = tr_session__peer_mgr_unique_ptr { ptr_: tr_peerMgrNew(this) };
         (*this).rpc_server_ = Some(Box::new(tr_rpc_server::new(this, tr_rpc_server__Settings::new__2(settings_dict))));
+        // SAFETY: `this` is the live session (the caller's raw pointer); no other reference to it is live across this access (as upstream)
         (*this).now_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe { (*this).on_now_timer() }));
+        // SAFETY: `this` is the live session (the caller's raw pointer); no other reference to it is live across this access (as upstream)
         (*this).queue_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe { (*this).on_queue_timer() }));
+        // SAFETY: `this` is the live session (the caller's raw pointer); no other reference to it is live across this access (as upstream)
         (*this).save_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe { (*this).on_save_timer() }));
     }
 
@@ -7948,6 +8075,7 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
 //|                 fmt::arg("path", config_dir_)));
 //|     }
     // [deviation: session.451] the warning's fmt::format/fmt::runtime/_() becomes shim::fmt_runtime (blocklist.rs form); gettext dropped.
+    // SAFETY: the pointer is live for the duration of this access (as upstream)
     unsafe {
         if (*this_ptr).configDirLockStatus() == tr_config_dir_lock__Status::Unavailable {
             tr_logAddWarn!(shim::fmt_runtime(
@@ -7980,7 +8108,9 @@ pub fn addIncoming(&mut self, socket: tr_peer_socket) {
 //| }
 pub fn addTorrent(&mut self, tor: *mut tr_torrent) {
     let id = self.torrents().add(tor);
+    // SAFETY: tor is a live torrent of this session (as upstream)
     unsafe { (*tor).init_id(id) };
+    // SAFETY: tor is a live torrent of this session (as upstream)
     let tor_id = unsafe { (*tor).id() };
     self.torrent_queue_.add(tor_id);
 
