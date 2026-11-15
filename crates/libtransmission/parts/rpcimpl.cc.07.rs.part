@@ -1,0 +1,564 @@
+//| [[nodiscard]] auto get_session_fields(tr_variant::Vector const* fields_vec)
+//| {
+fn get_session_fields(fields_vec: Option<&tr_variant__Vector>) -> BTreeSet<tr_quark> {
+//|     auto fields = std::set<tr_quark>{};
+let mut fields = BTreeSet::<tr_quark>::new();
+//|
+//|     if (fields_vec != nullptr)
+//|     {
+if let Some(fields_vec) = fields_vec {
+//|         for (auto const& field_var : *fields_vec)
+//|         {
+for field_var in fields_vec.iter() {
+//|             if (auto const field_name = field_var.value_if<std::string_view>())
+//|             {
+if let Some(field_name) = field_var.value_if__2::<&[u8]>() {
+//|                 if (auto const field_id = tr_quark_lookup(*field_name); field_id)
+//|                 {
+if let Some(field_id) = tr_quark_lookup(field_name) {
+//|                     fields.insert(*field_id);
+fields.insert(field_id);
+//|                 }
+}
+//|             }
+}
+//|         }
+}
+//|     }
+}
+//|
+//|     if (std::empty(fields)) // no fields specified; get them all
+//|     {
+if fields.is_empty() {
+//|         for (auto const& [key, accessor] : session_accessors())
+//|         {
+for (key, _accessor) in session_accessors().iter() {
+//|             fields.insert(key);
+fields.insert(*key);
+//|         }
+}
+//|     }
+}
+//|
+//|     return fields;
+return fields;
+//| }
+}
+//|
+//| [[nodiscard]] std::pair<JsonRpc::Error::Code, std::string> sessionSet(
+//|     tr_session* session,
+//|     tr_variant::Map const& params,
+//|     tr_variant::Map& /*result*/)
+//| {
+fn sessionSet(session: *mut tr_session, params: &tr_variant__Map, result: &mut tr_variant__Map) -> (Error::Code, Vec<u8>) {
+//|     auto const& accessors = session_accessors();
+let accessors = session_accessors();
+//|
+//|     auto err = error_none;
+let mut err = error_none;
+//|
+//|     for (auto const& [key, val] : params)
+//|     {
+for (key, val) in params.iter() {
+//|         if (auto const iter = accessors.find(key); iter != std::end(accessors))
+//|         {
+if let Some(iter) = accessors.get_mut(key) {
+//|             if (auto const& [getter, setter] = iter->second; setter)
+//|             {
+let (getter, setter) = iter; // [gap: upstream tests the setter for emptiness; SessionSetter (rpcimpl.cc.05) is not nullable]
+            {
+//|                 setter(*session, val, err);
+// SAFETY: session is the caller's live session, as upstream
+                (setter)(unsafe { &mut *session }, val, &mut err);
+//|             }
+}
+//|         }
+}
+//|
+//|         if (err != error_none)
+//|         {
+if err != error_none {
+//|             break;
+break;
+//|         }
+}
+//|     }
+}
+//|
+//|     session->rpcNotify(TR_RPC_SESSION_CHANGED, nullptr);
+// SAFETY: session is the caller's live session, as upstream
+unsafe { rpcNotify(session, TR_RPC_SESSION_CHANGED, std::ptr::null_mut()) };
+//|     return err;
+return err;
+//| }
+}
+//|
+//| [[nodiscard]] std::pair<JsonRpc::Error::Code, std::string> sessionGet(
+//|     tr_session* session,
+//|     tr_variant::Map const& params,
+//|     tr_variant::Map& result)
+//| {
+fn sessionGet(session: *mut tr_session, params: &tr_variant__Map, result: &mut tr_variant__Map) -> (Error::Code, Vec<u8>) {
+//|     auto const& accessors = session_accessors();
+let accessors = session_accessors();
+//|
+//|     for (auto const key : get_session_fields(params.find_if<tr_variant::Vector>(TR_KEY_fields)))
+//|     {
+for key in get_session_fields(params.find_if__2::<tr_variant__Vector>(TR_KEY_fields)) {
+//|         if (auto const iter = accessors.find(key); iter != std::end(accessors))
+//|         {
+if let Some(iter) = accessors.get_mut(&key) {
+//|             if (auto const& [getter, setter] = iter->second; getter)
+//|             {
+let (getter, setter) = iter; // [gap: upstream tests the getter for emptiness; SessionGetter (rpcimpl.cc.05) is not nullable]
+            {
+//|                 result.try_emplace(key, getter(*session));
+// SAFETY: session is the caller's live session, as upstream
+                result.try_emplace(key, (getter)(unsafe { &*session }));
+//|             }
+}
+//|         }
+}
+//|     }
+}
+//|
+//|     return error_none;
+return error_none;
+//| }
+}
+//|
+//| [[nodiscard]] std::pair<JsonRpc::Error::Code, std::string> freeSpace(
+//|     tr_session* /*session*/,
+//|     tr_variant::Map const& args_in,
+//|     tr_variant::Map& args_out)
+//| {
+fn freeSpace(session: *mut tr_session, args_in: &tr_variant__Map, args_out: &mut tr_variant__Map) -> (Error::Code, Vec<u8>) {
+//|     using namespace JsonRpc;
+// [no-equivalent: using-directive]
+//|
+//|     auto const path = args_in.value_if<std::string_view>(TR_KEY_path);
+let path = args_in.value_if::<&[u8]>(TR_KEY_path);
+//|     if (!path)
+//|     {
+if path.is_none() {
+//|         return { Error::INVALID_PARAMS, "directory path argument is missing"s };
+return (Error::INVALID_PARAMS, b"directory path argument is missing".to_vec());
+//|     }
+}
+//|
+//|     if (tr_sys_path_is_relative(*path))
+//|     {
+if tr_sys_path_is_relative(path.unwrap()) {
+//|         return { Error::PATH_NOT_ABSOLUTE, "directory path is not absolute"s };
+return (Error::PATH_NOT_ABSOLUTE, b"directory path is not absolute".to_vec());
+//|     }
+}
+//|
+//|     // get the free space
+//|     auto const old_errno = errno;
+let old_errno = shim::errno();
+//|     auto error = tr_error{};
+let mut error = tr_error::new();
+//|     auto const capacity = tr_sys_path_get_capacity(*path, &error);
+let capacity = tr_sys_path_get_capacity(path.unwrap(), Some(&mut error));
+//|     errno = old_errno;
+shim::set_errno(old_errno);
+//|
+//|     // response
+//|     args_out.try_emplace(TR_KEY_path, *path);
+args_out.try_emplace(TR_KEY_path, path.unwrap());
+//|     args_out.try_emplace(TR_KEY_size_bytes, capacity ? capacity->free : -1);
+args_out.try_emplace(TR_KEY_size_bytes, capacity.as_ref().map_or(-1, |c| c.free));
+//|     args_out.try_emplace(TR_KEY_total_size, capacity ? capacity->total : -1);
+args_out.try_emplace(TR_KEY_total_size, capacity.as_ref().map_or(-1, |c| c.total));
+//|
+//|     if (error)
+//|     {
+if error.operator_bool() {
+//|         return { Error::SYSTEM_ERROR, tr_strerror(error.code()) };
+return (Error::SYSTEM_ERROR, unsafe { shim::cstr_to_sv(tr_strerror(error.code())) }.to_vec());
+//|     }
+}
+//|     return { Error::SUCCESS, {} };
+return (Error::SUCCESS, Vec::new());
+//| }
+}
+//|
+//| // ---
+//|
+//| [[nodiscard]] std::pair<JsonRpc::Error::Code, std::string> sessionClose(
+//|     tr_session* session,
+//|     tr_variant::Map const& /*args_in*/,
+//|     tr_variant::Map& /*args_out*/)
+//| {
+fn sessionClose(session: *mut tr_session, args_in: &tr_variant__Map, args_out: &mut tr_variant__Map) -> (Error::Code, Vec<u8>) {
+//|     session->rpcNotify(TR_RPC_SESSION_CLOSE, nullptr);
+// SAFETY: session is the caller's live session, as upstream
+unsafe { rpcNotify(session, TR_RPC_SESSION_CLOSE, std::ptr::null_mut()) };
+//|     return { JsonRpc::Error::SUCCESS, {} };
+return (Error::SUCCESS, Vec::new());
+//| }
+}
+//|
+//| // ---
+//|
+//| using SyncHandler = std::pair<JsonRpc::Error::Code, std::string> (*)(tr_session*, tr_variant::Map const&, tr_variant::Map&);
+type SyncHandler = Option<fn(*mut tr_session, &tr_variant__Map, &mut tr_variant__Map) -> (Error::Code, Vec<u8>)>;
+//|
+//| auto const sync_handlers = small::max_size_map<tr_quark, std::pair<SyncHandler, bool /*has_side_effects*/>, 20U>{ {
+static sync_handlers: shim::Global<BTreeMap<tr_quark, (SyncHandler, bool)>> = shim::Global::new(|| BTreeMap::from([
+//|     { TR_KEY_free_space, { freeSpace, false } },
+(TR_KEY_free_space, (Some(freeSpace), false)),
+//|     { TR_KEY_group_get, { groupGet, false } },
+(TR_KEY_group_get, (Some(groupGet), false)),
+//|     { TR_KEY_group_set, { groupSet, true } },
+(TR_KEY_group_set, (Some(groupSet), true)),
+//|     { TR_KEY_queue_move_bottom, { queueMoveBottom, true } },
+(TR_KEY_queue_move_bottom, (Some(queueMoveBottom), true)),
+//|     { TR_KEY_queue_move_down, { queueMoveDown, true } },
+(TR_KEY_queue_move_down, (Some(queueMoveDown), true)),
+//|     { TR_KEY_queue_move_top, { queueMoveTop, true } },
+(TR_KEY_queue_move_top, (Some(queueMoveTop), true)),
+//|     { TR_KEY_queue_move_up, { queueMoveUp, true } },
+(TR_KEY_queue_move_up, (Some(queueMoveUp), true)),
+//|     { TR_KEY_session_close, { sessionClose, true } },
+(TR_KEY_session_close, (Some(sessionClose), true)),
+//|     { TR_KEY_session_get, { sessionGet, false } },
+(TR_KEY_session_get, (Some(sessionGet), false)),
+//|     { TR_KEY_session_set, { sessionSet, true } },
+(TR_KEY_session_set, (Some(sessionSet), true)),
+//|     { TR_KEY_session_stats, { sessionStats, false } },
+(TR_KEY_session_stats, (Some(sessionStats), false)),
+//|     { TR_KEY_torrent_get, { torrentGet, false } },
+(TR_KEY_torrent_get, (Some(torrentGet), false)),
+//|     { TR_KEY_torrent_reannounce, { torrentReannounce, true } },
+(TR_KEY_torrent_reannounce, (Some(torrentReannounce), true)),
+//|     { TR_KEY_torrent_remove, { torrentRemove, true } },
+(TR_KEY_torrent_remove, (Some(torrentRemove), true)),
+//|     { TR_KEY_torrent_set, { torrentSet, true } },
+(TR_KEY_torrent_set, (Some(torrentSet), true)),
+//|     { TR_KEY_torrent_set_location, { torrentSetLocation, true } },
+(TR_KEY_torrent_set_location, (Some(torrentSetLocation), true)),
+//|     { TR_KEY_torrent_start, { torrentStart, true } },
+(TR_KEY_torrent_start, (Some(torrentStart), true)),
+//|     { TR_KEY_torrent_start_now, { torrentStartNow, true } },
+(TR_KEY_torrent_start_now, (Some(torrentStartNow), true)),
+//|     { TR_KEY_torrent_stop, { torrentStop, true } },
+(TR_KEY_torrent_stop, (Some(torrentStop), true)),
+//|     { TR_KEY_torrent_verify, { torrentVerify, true } },
+(TR_KEY_torrent_verify, (Some(torrentVerify), true)),
+//| } };
+]));
+//|
+//| using AsyncHandler = void (*)(tr_session*, tr_variant::Map const&, tr_rpc_idle_data*);
+type AsyncHandler = Option<fn(*mut tr_session, &tr_variant__Map, *mut tr_rpc_idle_data)>;
+//|
+//| auto const async_handlers = small::max_size_map<tr_quark, std::pair<AsyncHandler, bool /*has_side_effects*/>, 4U>{ {
+static async_handlers: shim::Global<BTreeMap<tr_quark, (AsyncHandler, bool)>> = shim::Global::new(|| BTreeMap::from([
+//|     { TR_KEY_blocklist_update, { blocklistUpdate, true } },
+(TR_KEY_blocklist_update, (Some(blocklistUpdate), true)),
+//|     { TR_KEY_port_test, { portTest, false } },
+(TR_KEY_port_test, (Some(portTest), false)),
+//|     { TR_KEY_torrent_add, { torrentAdd, true } },
+(TR_KEY_torrent_add, (Some(torrentAdd), true)),
+//|     { TR_KEY_torrent_rename_path, { torrentRenamePath, true } },
+(TR_KEY_torrent_rename_path, (Some(torrentRenamePath), true)),
+//| } };
+]));
+//|
+//| void noop_response_callback(tr_session* /*session*/, tr_variant&& /*response*/)
+//| {
+fn noop_response_callback(session: *mut tr_session, response: tr_variant) {
+//| }
+}
+//|
+//| void tr_rpc_request_exec_impl(tr_session* session, tr_variant& request, tr_rpc_response_func&& callback, bool is_batch)
+//| {
+fn tr_rpc_request_exec_impl(session: *mut tr_session, request: &mut tr_variant, mut callback: Option<tr_rpc_response_func>, is_batch: bool) {
+//|     using namespace JsonRpc;
+// [no-equivalent: using-directive]
+//|
+//|     if (!callback)
+//|     {
+if callback.is_none() {
+//|         callback = noop_response_callback;
+callback = Some(Box::new(noop_response_callback));
+//|     }
+}
+//|
+//|     auto const* map = request.get_if<tr_variant::Map>();
+let mut map = request.get_if::<tr_variant__Map>().map(|m| &*m);
+//|     if (map == nullptr)
+//|     {
+if map.is_none() {
+//|         callback(
+//|             session,
+//|             build_response(
+//|                 Error::INVALID_REQUEST,
+//|                 nullptr,
+//|                 Error::build_data(is_batch ? "request must be an Object"sv : "request must be an Array or Object"sv, {})));
+(callback.as_mut().unwrap())(session, tr_variant::new__2(build_response(Error::INVALID_REQUEST, tr_variant::new__2(shim::nullptr_t), Error__2::build_data(if is_batch { sv!("request must be an Object") } else { sv!("request must be an Array or Object") }, tr_variant__Map::new()), true)));
+//|         return;
+return;
+//|     }
+}
+//|
+//|     auto is_jsonrpc = false;
+let mut is_jsonrpc = false;
+//|     if (auto jsonrpc = map->value_if<std::string_view>(TR_KEY_jsonrpc); jsonrpc == Version)
+//|     {
+let jsonrpc = map.unwrap().value_if::<&[u8]>(TR_KEY_jsonrpc); if jsonrpc == Some(Version) {
+//|         is_jsonrpc = true;
+is_jsonrpc = true;
+//|     }
+//|     else if (jsonrpc || is_batch)
+//|     {
+} else if jsonrpc.is_some() || is_batch {
+//|         callback(
+//|             session,
+//|             build_response(Error::INVALID_REQUEST, nullptr, Error::build_data("JSON-RPC version is not 2.0"sv, {})));
+(callback.as_mut().unwrap())(session, tr_variant::new__2(build_response(Error::INVALID_REQUEST, tr_variant::new__2(shim::nullptr_t), Error__2::build_data(sv!("JSON-RPC version is not 2.0"), tr_variant__Map::new()), true)));
+//|         return;
+return;
+//|     }
+//|     else
+//|     {
+} else {
+//|         libtransmission::api_compat::convert_incoming_data(request);
+api_compat::convert_incoming_data(request);
+//|         map = request.get_if<tr_variant::Map>();
+map = request.get_if::<tr_variant__Map>().map(|m| &*m);
+//|         TR_ASSERT(map != nullptr);
+TR_ASSERT!(map.is_some());
+//|         if (map == nullptr)
+//|         {
+if map.is_none() {
+//|             auto response = tr_variant::Map{ 2U };
+let mut response = tr_variant__Map::new__2(2);
+//|             response.try_emplace(TR_KEY_arguments, tr_variant::Map{});
+response.try_emplace(TR_KEY_arguments, tr_variant__Map::new());
+//|             response.try_emplace(
+//|                 TR_KEY_result,
+//|                 tr_variant::unmanaged_string(
+//|                     "bug in api-compat, please report a bug at https://github.com/transmission/transmission/issues"sv));
+response.try_emplace(TR_KEY_result, tr_variant::unmanaged_string(sv!("bug in api-compat, please report a bug at https://github.com/transmission/transmission/issues")));
+//|             callback(session, std::move(response));
+(callback.as_mut().unwrap())(session, tr_variant::new__2(response));
+//|             return;
+return;
+//|         }
+}
+//|     }
+}
+//|
+//|     auto const empty_params = tr_variant::Map{};
+let empty_params = tr_variant__Map::new();
+//|     auto const* params = map->find_if<tr_variant::Map>(TR_KEY_params);
+let mut params = map.unwrap().find_if__2::<tr_variant__Map>(TR_KEY_params);
+//|     if (params == nullptr)
+//|     {
+if params.is_none() {
+//|         params = &empty_params;
+params = Some(&empty_params);
+//|     }
+}
+//|
+//|     auto const method_name = map->value_if<std::string_view>(TR_KEY_method).value_or(""sv);
+let method_name = map.unwrap().value_if::<&[u8]>(TR_KEY_method).unwrap_or(sv!(""));
+//|     auto const method_key = tr_quark_new(method_name);
+let method_key = tr_quark_new(method_name);
+//|
+//|     auto* const data = new tr_rpc_idle_data{};
+// [deviation: rpcimpl.402]
+    let data: *mut tr_rpc_idle_data = Box::into_raw(Box::new(tr_rpc_idle_data { id: tr_variant::default(), session: std::ptr::null_mut(), args_out: tr_variant__Map::new(), callback: Box::new(noop_response_callback), is_jsonrpc: false }));
+//|     data->session = session;
+// SAFETY: data was just allocated and is not shared yet
+unsafe { (*data).session = session; }
+//|     data->is_jsonrpc = is_jsonrpc;
+// SAFETY: data was just allocated and is not shared yet
+unsafe { (*data).is_jsonrpc = is_jsonrpc; }
+//|     data->callback = std::move(callback);
+// SAFETY: data was just allocated and is not shared yet
+unsafe { (*data).callback = callback.unwrap(); }
+//|
+//|     if (auto iter = map->find(TR_KEY_id); iter != std::end(*map))
+//|     {
+let iter = map.unwrap().find__2(TR_KEY_id); if iter != map.unwrap().end__2() {
+//|         tr_variant const& id = iter->second;
+let id: &tr_variant = &map.unwrap().entry_at(iter).1;
+//|         if (!is_valid_id(id))
+//|         {
+if !is_valid_id(id) {
+//|             data->id = nullptr;
+// SAFETY: data was just allocated and is not shared yet
+unsafe { (*data).id.operator_assign(shim::nullptr_t); }
+//|             tr_rpc_idle_done(data, Error::INVALID_REQUEST, "id type must be String, Number, or Null"sv);
+tr_rpc_idle_done(data, Error::INVALID_REQUEST, sv!("id type must be String, Number, or Null"));
+//|             return;
+return;
+//|         }
+}
+//|         data->id.merge(id);
+// SAFETY: data was just allocated and is not shared yet
+unsafe { (*data).id.merge(id); }
+//|     }
+}
+//|
+//|     auto const is_notification = is_jsonrpc && !data->id.has_value();
+let is_notification = is_jsonrpc && !unsafe { (*data).id.has_value() };
+//|
+//|     if (auto const handler = async_handlers.find(method_key); handler != std::end(async_handlers))
+//|     {
+if let Some(handler) = unsafe { async_handlers.get() }.get(&method_key) {
+//|         auto const& [func, has_side_effects] = handler->second;
+let (func, has_side_effects) = handler;
+//|         if (is_notification && !has_side_effects)
+//|         {
+if is_notification && !*has_side_effects {
+//|             tr_rpc_idle_done(data, Error::SUCCESS, {});
+tr_rpc_idle_done(data, Error::SUCCESS, &[]);
+//|             return;
+return;
+//|         }
+}
+//|
+//|         func(session, *params, data);
+(func.unwrap())(session, params.unwrap(), data);
+//|         return;
+return;
+//|     }
+}
+//|
+//|     if (auto const handler = sync_handlers.find(method_key); handler != std::end(sync_handlers))
+//|     {
+if let Some(handler) = unsafe { sync_handlers.get() }.get(&method_key) {
+//|         auto const& [func, has_side_effects] = handler->second;
+let (func, has_side_effects) = handler;
+//|         if (is_notification && !has_side_effects)
+//|         {
+if is_notification && !*has_side_effects {
+//|             tr_rpc_idle_done(data, Error::SUCCESS, {});
+tr_rpc_idle_done(data, Error::SUCCESS, &[]);
+//|             return;
+return;
+//|         }
+}
+//|
+//|         auto const [err, errmsg] = func(session, *params, data->args_out);
+let (err, errmsg) = (func.unwrap())(session, params.unwrap(), unsafe { &mut (*data).args_out });
+//|         tr_rpc_idle_done(data, err, errmsg);
+tr_rpc_idle_done(data, err, &errmsg);
+//|         return;
+return;
+//|     }
+}
+//|
+//|     // couldn't find a handler
+//|     tr_rpc_idle_done(data, Error::METHOD_NOT_FOUND, {});
+tr_rpc_idle_done(data, Error::METHOD_NOT_FOUND, &[]);
+//| }
+}
+//|
+//| void tr_rpc_request_exec_batch(tr_session* session, tr_variant::Vector& requests, tr_rpc_response_func&& callback)
+//| {
+fn tr_rpc_request_exec_batch(session: *mut tr_session, requests: &mut tr_variant__Vector, callback: Option<tr_rpc_response_func>) {
+//|     auto const n_requests = std::size(requests);
+let n_requests = requests.len();
+//|     auto responses = std::make_shared<tr_variant::Vector>(n_requests);
+let responses = shim::make_shared((0..n_requests).map(|_| tr_variant::default()).collect::<tr_variant__Vector>());
+//|     auto n_responses = std::make_shared<size_t>();
+let n_responses = shim::make_shared(0usize);
+//|     auto cb = std::make_shared<tr_rpc_response_func>(std::move(callback));
+let cb = shim::make_shared(callback);
+//|
+//|     for (size_t i = 0U; i < n_requests; ++i)
+//|     {
+let mut i: usize = 0; while i < n_requests {
+        let responses_c = responses.clone();
+        let n_responses_c = n_responses.clone();
+        let cb_c = cb.clone();
+//|         tr_rpc_request_exec_impl(
+//|             session,
+//|             requests[i],
+//|             [responses, n_requests, n_responses, i, cb](tr_session* s, tr_variant&& response)
+//|             {
+tr_rpc_request_exec_impl(session, &mut requests[i], Some(Box::new(move |s: *mut tr_session, response: tr_variant| {
+//|                 (*responses)[i] = std::move(response);
+// SAFETY: responses_c shares the vector with the other requests' closures; no reference into it is live here
+                unsafe { (*responses_c.get())[i] = response; }
+//|
+//|                 if (++(*n_responses) >= n_requests)
+//|                 {
+unsafe { *n_responses_c.get() += 1; } if unsafe { *n_responses_c.get() } >= n_requests {
+//|                     // Remove notifications from reply
+//|                     auto const it_end = std::remove_if(
+//|                         std::begin(*responses),
+//|                         std::end(*responses),
+//|                         [](auto const& r) { return !r.has_value(); });
+let responses_v = unsafe { &mut *responses_c.get() }; responses_v.retain(|r| r.has_value());
+//|                     responses->erase(it_end, std::end(*responses));
+// [no-equivalent: erase folded into retain above]
+//|
+//|                     (*cb)(s, !std::empty(*responses) ? std::move(*responses) : tr_variant{});
+let v = if !responses_v.is_empty() { tr_variant::new__2(std::mem::take(responses_v)) } else { tr_variant::default() };
+                    (unsafe { &mut *cb_c.get() }.as_mut().unwrap())(s, v);
+//|                 }
+}
+//|             },
+}))
+//|             true);
+, true);
+//|     }
+i += 1; }
+//| }
+}
+//| } // namespace
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| // TODO(tearfur): take `tr_variant const& request` after removing api_compat
+//| void tr_rpc_request_exec(tr_session* session, tr_variant& request, tr_rpc_response_func&& callback)
+//| {
+pub fn tr_rpc_request_exec(session: *mut tr_session, request: &mut tr_variant, mut callback: Option<tr_rpc_response_func>) {
+//|     auto const lock = session->unique_lock();
+// [deviation: rpcimpl.400] SAFETY: session is the caller's live session; the guard takes the raw receiver (D-081)
+    let lock = unsafe { tr_session::unique_lock(session) };
+//|
+//|     if (auto* const vec = request.get_if<tr_variant::Vector>(); vec != nullptr)
+//|     {
+if let Some(vec) = request.get_if::<tr_variant__Vector>() {
+//|         tr_rpc_request_exec_batch(session, *vec, std::move(callback));
+tr_rpc_request_exec_batch(session, vec, callback);
+//|         return;
+return;
+//|     }
+}
+//|
+//|     tr_rpc_request_exec_impl(session, request, std::move(callback), false);
+tr_rpc_request_exec_impl(session, request, callback, false);
+//| }
+}
+//|
+//| void tr_rpc_request_exec(tr_session* session, std::string_view request, tr_rpc_response_func&& callback)
+//| {
+pub fn tr_rpc_request_exec__2(session: *mut tr_session, request: &[u8], mut callback: Option<tr_rpc_response_func>) {
+//|     using namespace JsonRpc;
+// [no-equivalent: using-directive]
+//|
+//|     auto serde = tr_variant_serde::json().inplace();
+// [deviation: rpcimpl.401]
+    let mut serde_tmp = tr_variant_serde::json();
+    let serde = serde_tmp.inplace();
+//|     if (auto otop = serde.parse(request); otop)
+//|     {
+if let Some(mut otop) = serde.parse(request) {
+//|         tr_rpc_request_exec(session, *otop, std::move(callback));
+tr_rpc_request_exec(session, &mut otop, callback);
+//|         return;
+return;
+//|     }
+}
+//|
+//|     callback(session, build_response(Error::PARSE_ERROR, nullptr, Error::build_data(serde.error_.message(), {})));
+(callback.as_mut().unwrap())(session, tr_variant::new__2(build_response(Error::PARSE_ERROR, tr_variant::new__2(shim::nullptr_t), Error__2::build_data(serde.error_.message(), tr_variant__Map::new()), true)));
+//| }
+}
