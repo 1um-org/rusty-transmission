@@ -1,4 +1,9 @@
 use crate::*;
+use crate::shim;
+use crate::shim::strings::{B, c_str, cstr_to_sv};
+use crate::error::tr_error;
+use crate::tr_strbuf::tr_pathbuf;
+use crate::config_dir_lock::tr_config_dir_lock__Status;
 //@ upstream: tests/libtransmission/session-test.cc
 //| // This file Copyright (C) 2013-2022 Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -432,7 +437,7 @@ pub mod current_time_mock {
 // [no-equivalent: anonymous namespace; items are private]
 //|
 //| auto value = time_t{};
-static value: shim::Global<i64> = shim::Global::new(|| 0);
+static value: crate::shim::Global<i64> = crate::shim::Global::new(|| 0);
 //|
 //| time_t get()
 //| {

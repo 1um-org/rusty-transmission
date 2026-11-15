@@ -61,7 +61,7 @@ def compare(testfile, upstream, plain, param, log, verbose=False):
     tests, tp, inst, aliases = parse_cc(os.path.join(upstream, testfile))
     stem = os.path.splitext(os.path.basename(testfile))[0].replace("-", "_")
     modtail = "tests::" + stem
-    mods = [r for r in log if r[0] == modtail or r[0].endswith("::" + modtail)]
+    mods = [r for r in log if r[0] == modtail or r[0].endswith("::" + modtail) or (r[0] + "::").startswith(modtail + "::")]  # nested C++ namespaces are submodules (rpc-test.cc free_space_test)
     pool = mods if mods else log
     by_fn = {}
     for mod, fn, st in pool: by_fn.setdefault(fn, []).append(st)
