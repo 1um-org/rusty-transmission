@@ -1,5 +1,5 @@
 use crate::*;
-use std::ffi::{c_char, c_int};
+use std::ffi::{c_char, c_int, c_void};
 //@ upstream: utils/remote.cc
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -12,6 +12,7 @@ use std::ffi::{c_char, c_int};
 // [no-equivalent: #include of C++ standard library]
 //| #include <cctype> // isspace
 // [no-equivalent: #include of C/C++ standard library]
+use libc;
 //| #include <cmath> // floor
 // [no-equivalent: #include of C/C++ standard library]
 //| #include <chrono>
@@ -43,7 +44,7 @@ use std::collections::BTreeSet;
 // [no-equivalent: #include of C++ standard library]
 //|
 //| #include <curl/curl.h>
-// [no-equivalent: #include of a C library; libcurl calls go through tr-curl-sys (libraries.md)]
+use tr_curl_sys::*;
 //|
 //| #include <fmt/chrono.h>
 // [no-equivalent: #include of a C++ library; formatting is done by bformat!/bprint!/beprint! (libraries.md)]
@@ -59,18 +60,14 @@ use libtransmission::api_compat::*;
 use libtransmission::api_compat;
 //| #include <libtransmission/crypto-utils.h>
 use libtransmission::crypto_utils::*;
-// [no-equivalent: include not needed by lines 1-391]
 //| #include <libtransmission/file.h>
 use libtransmission::file::*;
-// [no-equivalent: include not needed by lines 1-391]
 //| #include <libtransmission/quark.h>
 use libtransmission::quark::*;
-// [no-equivalent: include not needed by lines 1-391]
 //| #include <libtransmission/rpcimpl.h>
 use libtransmission::rpcimpl::*;
-// [no-equivalent: include not needed by lines 1-391]
 //| #include <libtransmission/tr-assert.h>
-// [no-equivalent: include not needed by lines 1-391]
+use libtransmission::tr_assert::*;
 //| #include <libtransmission/tr-getopt.h>
 use libtransmission::tr_getopt::*;
 //| #include <libtransmission/utils.h>
@@ -79,27 +76,26 @@ use libtransmission::utils::*;
 use libtransmission::values::*;
 //| #include <libtransmission/variant.h>
 use libtransmission::variant::*;
-// [no-equivalent: include not needed by lines 1-391]
 //| #include <libtransmission/version.h>
 use libtransmission::version::*;
 //|
 //| using namespace std::literals;
-// [no-equivalent: std::string literal suffix; byte-string literals are used instead]
+// [no-equivalent: using-directive]
 //|
 //| namespace api_compat = libtransmission::api_compat;
 // [no-equivalent: namespace alias; api_compat items are imported above]
 //| using namespace libtransmission::Values;
-// [no-equivalent: using-directive; Values items are imported above]
+// [no-equivalent: using-directive]
 //|
 //| #define SPEED_K_STR "kB/s"
-// [no-equivalent: #define SPEED_K_STR; expanded inline in the Options descriptions (remote.003)]
+pub const SPEED_K_STR: &[u8] = b"kB/s";
 //| #define MEM_M_STR "MiB"
-// [no-equivalent: #define MEM_M_STR; expanded inline in the Options descriptions (remote.003)]
+pub const MEM_M_STR: &[u8] = b"MiB";
 //|
 //| namespace
-// [no-equivalent: anonymous namespace; its items are module-private]
+// [no-equivalent: anonymous namespace; items are private]
 //| {
-// [no-equivalent: anonymous namespace; its items are module-private]
+// [no-equivalent: anonymous namespace; items are private]
 //| auto constexpr DefaultPort = uint16_t{ TrDefaultRpcPort };
 const DefaultPort: u16 = TrDefaultRpcPort as u16;
 //| char constexpr DefaultHost[] = "localhost";
@@ -133,30 +129,40 @@ fn Usage() -> Vec<u8> {
 //|
 //| struct RemoteConfig
 //| {
-pub struct RemoteConfig {
 //|     std::string auth;
-    pub auth: Vec<u8>,
+// [no-equivalent: field; see struct RemoteConfig below]
 //|     std::string filter;
-    pub filter: Vec<u8>,
+// [no-equivalent: field; see struct RemoteConfig below]
 //|     std::string netrc;
-    pub netrc: Vec<u8>,
+// [no-equivalent: field; see struct RemoteConfig below]
 //|     std::string session_id;
-    pub session_id: Vec<u8>,
+// [no-equivalent: field; see struct RemoteConfig below]
 //|     std::string torrent_ids;
-    pub torrent_ids: Vec<u8>,
+// [no-equivalent: field; see struct RemoteConfig below]
 //|     std::string unix_socket_path;
-    pub unix_socket_path: Vec<u8>,
+// [no-equivalent: field; see struct RemoteConfig below]
 //|
 //|     bool debug = false;
-    pub debug: bool,
+// [no-equivalent: field; see struct RemoteConfig below]
 //|     bool json = false;
-    pub json: bool,
+// [no-equivalent: field; see struct RemoteConfig below]
 //|     bool use_ssl = false;
-    pub use_ssl: bool,
+// [no-equivalent: field; see struct RemoteConfig below]
 //|
 //|     api_compat::Style network_style = api_compat::Style::Tr4;
-    pub network_style: Style,
+// [no-equivalent: field; see struct RemoteConfig below]
 //| };
+struct RemoteConfig {
+    auth: Vec<u8>,
+    filter: Vec<u8>,
+    netrc: Vec<u8>,
+    session_id: Vec<u8>,
+    torrent_ids: Vec<u8>,
+    unix_socket_path: Vec<u8>,
+    debug: bool,
+    json: bool,
+    use_ssl: bool,
+    network_style: Style,
 }
 // [deviation: remote.004] C++ default member initializers become this Default impl with the same values.
 impl Default for RemoteConfig {
@@ -180,7 +186,6 @@ impl Default for RemoteConfig {
 //|
 //| [[nodiscard]] std::string eta_to_string(int64_t eta)
 //| {
-#[must_use]
 fn eta_to_string(eta: i64) -> Vec<u8> {
 //|     if (eta < 0)
 //|     {
@@ -245,13 +250,12 @@ fn eta_to_string(eta: i64) -> Vec<u8> {
     }
 //|
 //|     return "∞"s;
-    return "∞".as_bytes().to_vec();
+    return b"\xE2\x88\x9E".to_vec();
 //| }
 }
 //|
 //| [[nodiscard]] auto tr_strltime(time_t seconds)
 //| {
-// [deviation: remote.006] time_t is spelled i64 (the target time_t width; libc is not a utils dependency).
 fn tr_strltime(mut seconds: i64) -> Vec<u8> {
 //|     if (seconds < 0)
 //|     {
@@ -273,7 +277,7 @@ fn tr_strltime(mut seconds: i64) -> Vec<u8> {
     seconds = (seconds % 3600) % 60;
 //|
 //|     auto tmpstr = std::string{};
-    let mut tmpstr: Vec<u8>;
+    let mut tmpstr: Vec<u8> = Vec::new();
 //|
 //|     auto const hstr = fmt::format("{:d} {:s}", hours, tr_ngettext("hour", "hours", hours));
     // [deviation: remote.014] fmt::format becomes bformat! (libraries.md 5.1)
@@ -383,7 +387,7 @@ fn strlsize(bytes: i64) -> Vec<u8> {
 //|
 //| enum
 //| {
-// [no-equivalent: anonymous enum; its enumerators are the constants below (remote.007)]
+// [no-equivalent: anonymous enum; enumerators are module-level consts]
 //|     ID_NOOP,
 const ID_NOOP: c_int = 0;
 //|     ID_SESSION,
@@ -427,8 +431,10 @@ const Options: [tr_option; 106] = [
 //|     { 971, "no-alt-speed", "Don't use the alternate Limits", "AS", Arg::None, nullptr },
     tr_option { val: 971, longName: c"no-alt-speed".as_ptr(), description: c"Don't use the alternate Limits".as_ptr(), shortName: c"AS".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
 //|     { 972, "alt-speed-downlimit", "max alternate download speed (in " SPEED_K_STR ")", "asd", Arg::Required, "<speed>" },
+// [deviation: remote.003] literal concatenation: the macro value is written out inside the literal
     tr_option { val: 972, longName: c"alt-speed-downlimit".as_ptr(), description: c"max alternate download speed (in kB/s)".as_ptr(), shortName: c"asd".as_ptr(), arg: Arg::Required, argName: c"<speed>".as_ptr() },
 //|     { 973, "alt-speed-uplimit", "max alternate upload speed (in " SPEED_K_STR ")", "asu", Arg::Required, "<speed>" },
+// [deviation: remote.003] literal concatenation: the macro value is written out inside the literal
     tr_option { val: 973, longName: c"alt-speed-uplimit".as_ptr(), description: c"max alternate upload speed (in kB/s)".as_ptr(), shortName: c"asu".as_ptr(), arg: Arg::Required, argName: c"<speed>".as_ptr() },
 //|     { 974, "alt-speed-scheduler", "Use the scheduled on/off times", "asc", Arg::None, nullptr },
     tr_option { val: 974, longName: c"alt-speed-scheduler".as_ptr(), description: c"Use the scheduled on/off times".as_ptr(), shortName: c"asc".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
@@ -460,10 +466,12 @@ const Options: [tr_option; 106] = [
 //|       "d",
 //|       Arg::Required,
 //|       "<speed>" },
+// [deviation: remote.003] literal concatenation: the macro value is written out inside the literal
     tr_option { val: b'd' as i32, longName: c"downlimit".as_ptr(), description: c"Set the max download speed in kB/s for the current torrent(s) or globally".as_ptr(), shortName: c"d".as_ptr(), arg: Arg::Required, argName: c"<speed>".as_ptr() },
 //|     { 'D', "no-downlimit", "Disable max download speed for the current torrent(s) or globally", "D", Arg::None, nullptr },
     tr_option { val: b'D' as i32, longName: c"no-downlimit".as_ptr(), description: c"Disable max download speed for the current torrent(s) or globally".as_ptr(), shortName: c"D".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
 //|     { 'e', "cache", "Set the maximum size of the session's memory cache (in " MEM_M_STR ")", "e", Arg::Required, "<size>" },
+// [deviation: remote.003] literal concatenation: the macro value is written out inside the literal
     tr_option { val: b'e' as i32, longName: c"cache".as_ptr(), description: c"Set the maximum size of the session's memory cache (in MiB)".as_ptr(), shortName: c"e".as_ptr(), arg: Arg::Required, argName: c"<size>".as_ptr() },
 //|     { 910, "encryption-required", "Encrypt all peer connections", "er", Arg::None, nullptr },
     tr_option { val: 910, longName: c"encryption-required".as_ptr(), description: c"Encrypt all peer connections".as_ptr(), shortName: c"er".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
@@ -530,6 +538,7 @@ const Options: [tr_option; 106] = [
 //|     { 'O', "no-dht", "Disable distributed hash tables (DHT)", "O", Arg::None, nullptr },
     tr_option { val: b'O' as i32, longName: c"no-dht".as_ptr(), description: c"Disable distributed hash tables (DHT)".as_ptr(), shortName: c"O".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
 //|     { 'p', "port", "Port for incoming peers (Default: " TR_DEFAULT_PEER_PORT_STR ")", "p", Arg::Required, "<port>" },
+// [deviation: remote.003] literal concatenation: the macro value is written out inside the literal
     tr_option { val: b'p' as i32, longName: c"port".as_ptr(), description: c"Port for incoming peers (Default: 51413)".as_ptr(), shortName: c"p".as_ptr(), arg: Arg::Required, argName: c"<port>".as_ptr() },
 //|     { 962, "port-test", "Port testing", "pt", Arg::None, nullptr },
     tr_option { val: 962, longName: c"port-test".as_ptr(), description: c"Port testing".as_ptr(), shortName: c"pt".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
@@ -655,6 +664,7 @@ const Options: [tr_option; 106] = [
 //|       "u",
 //|       Arg::Required,
 //|       "<speed>" },
+// [deviation: remote.003] literal concatenation: the macro value is written out inside the literal
     tr_option { val: b'u' as i32, longName: c"uplimit".as_ptr(), description: c"Set the max upload speed in kB/s for the current torrent(s) or globally".as_ptr(), shortName: c"u".as_ptr(), arg: Arg::Required, argName: c"<speed>".as_ptr() },
 //|     { 'U', "no-uplimit", "Disable max upload speed for the current torrent(s) or globally", "U", Arg::None, nullptr },
     tr_option { val: b'U' as i32, longName: c"no-uplimit".as_ptr(), description: c"Disable max upload speed for the current torrent(s) or globally".as_ptr(), shortName: c"U".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
@@ -696,13 +706,14 @@ const Options: [tr_option; 106] = [
 //| } };
 ];
 //| static_assert(Options[std::size(Options) - 2].val != 0);
-const _: () = assert!(Options[Options.len() - 2].val != 0);
+const _: () = assert!(Options[Options.len().wrapping_sub(2)].val != 0);
 //| } // namespace
+// [no-equivalent: anonymous namespace; items are private]
 //|
 //| namespace
-// [no-equivalent: anonymous namespace; its items are module-private]
+// [no-equivalent: anonymous namespace; items are private]
 //| {
-// [no-equivalent: anonymous namespace; its items are module-private]
+// [no-equivalent: anonymous namespace; items are private]
 //| void show_usage()
 //| {
 fn show_usage() {
@@ -713,7 +724,6 @@ fn show_usage() {
 //|
 //| [[nodiscard]] auto numarg(std::string_view arg)
 //| {
-#[must_use]
 fn numarg(arg: &[u8]) -> i64 {
 //|     auto remainder = std::string_view{};
     let mut remainder: &[u8] = b"";
@@ -740,7 +750,7 @@ fn numarg(arg: &[u8]) -> i64 {
 //|
 //| enum
 //| {
-// [no-equivalent: anonymous enum; its enumerators are the constants below (remote.007 kind)]
+// [no-equivalent: anonymous enum; enumerators are module-level consts]
 //|     MODE_META_COMMAND = 0,
 const MODE_META_COMMAND: c_int = 0;
 //|     MODE_TORRENT_ACTION = 1 << 0,
@@ -761,7 +771,6 @@ const MODE_SESSION_SET: c_int = 1 << 6;
 //|
 //| [[nodiscard]] int get_opt_mode(int val)
 //| {
-#[must_use]
 fn get_opt_mode(val: c_int) -> c_int {
 //|     switch (val)
 //|     {
@@ -1027,13 +1036,13 @@ fn get_opt_mode(val: c_int) -> c_int {
 //|
 //| [[nodiscard]] std::string get_encoded_metainfo(char const* filename)
 //| {
-#[must_use]
-fn get_encoded_metainfo(filename: &[u8]) -> Vec<u8> {
+fn get_encoded_metainfo(filename: *const c_char) -> Vec<u8> {
 //|     if (auto contents = std::vector<char>{}; tr_sys_path_exists(filename) && tr_file_read(filename, contents))
 //|     {
     {
         let mut contents: Vec<u8> = Vec::new();
-        if tr_sys_path_exists(shim::strings::c_str(filename).as_ptr(), None) && tr_file_read(filename, &mut contents, None) {
+        // SAFETY: filename is the NUL-terminated option argument getopt hands out (or null, which cstr_to_sv maps to the empty view); it outlives this call.
+        if tr_sys_path_exists(filename, None) && tr_file_read(unsafe { shim::cstr_to_sv(filename) }, &mut contents, None) {
 //|         return tr_base64_encode({ std::data(contents), std::size(contents) });
             return tr_base64_encode(&contents);
 //|     }
@@ -1052,7 +1061,6 @@ fn get_encoded_metainfo(filename: &[u8]) -> Vec<u8> {
 //|  */
 //| [[nodiscard]] tr_variant rpc_parse_list_str(std::string_view str)
 //| {
-#[must_use]
 fn rpc_parse_list_str(str: &[u8]) -> tr_variant {
 //|     auto const values = tr_num_parse_range(str);
     let values = tr_num_parse_range(str);
@@ -1080,9 +1088,17 @@ fn rpc_parse_list_str(str: &[u8]) -> tr_variant {
 //|     num_vec.resize(n_values);
     num_vec.resize_with(n_values, tr_variant::new);
 //|     std::copy_n(std::cbegin(values), n_values, std::begin(num_vec));
-    for (dst, &src) in num_vec.iter_mut().zip(values.iter()) {
-        *dst = tr_variant::new__2(src);
+    // [deviation: remote.650] shim::copy_n needs an OutputIt<i32>, and no shim iterator assigns an int into a tr_variant element (tr_variant::operator=(int)); this local output iterator does that assignment.
+    struct VariantOut(*mut tr_variant);
+    impl shim::OutputIt<i32> for VariantOut {
+        unsafe fn put(&mut self, value: i32) {
+            // SAFETY: the caller of copy_n guarantees self.0 points at an initialised tr_variant inside the destination vector's allocation.
+            *self.0 = tr_variant::new__2(value);
+            self.0 = self.0.add(1);
+        }
     }
+    // SAFETY: num_vec was resized to n_values just above, and copy_n writes exactly n_values elements, so every write stays inside its allocation.
+    unsafe { shim::copy_n(&values[..], n_values, VariantOut(num_vec.as_mut_ptr())) };
 //|     return { std::move(num_vec) };
     return tr_variant::new__2(num_vec);
 //| }
@@ -1106,14 +1122,14 @@ fn add_id_arg<'a>(params: &mut tr_variant__Map, mut id_str: &'a [u8], fallback: 
         // [deviation: remote.054] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
         beprint!("No torrent specified!  Please use the -t option first.\n");
 //|         id_str = "-1"sv; // no torrent will have this ID, so will act as a no-op
-        id_str = b"-1"; // no torrent will have this ID, so will act as a no-op
+        id_str = sv!("-1"); // no torrent will have this ID, so will act as a no-op
 //|     }
     }
 //|
 //|     static auto constexpr IdActive = "active"sv;
-    const IdActive: &[u8] = b"active";
+    const IdActive: &[u8] = sv!("active");
 //|     static auto constexpr IdAll = "all"sv;
-    const IdAll: &[u8] = b"all";
+    const IdAll: &[u8] = sv!("all");
 //|
 //|     if (IdActive == id_str)
 //|     {
@@ -1126,7 +1142,7 @@ fn add_id_arg<'a>(params: &mut tr_variant__Map, mut id_str: &'a [u8], fallback: 
 //|     {
     else if IdAll != id_str {
 //|         bool const is_list = id_str.find_first_of(",-") != std::string_view::npos;
-        let is_list = id_str.iter().any(|&c| c == b',' || c == b'-');
+        let is_list = shim::sv_find_first_of(id_str, b",-") != usize::MAX;
 //|         bool is_num = true;
         let mut is_num = true;
 //|
@@ -1134,7 +1150,8 @@ fn add_id_arg<'a>(params: &mut tr_variant__Map, mut id_str: &'a [u8], fallback: 
 //|         {
         for &ch in id_str {
 //|             is_num = is_num && isdigit(ch);
-            is_num = is_num && ch.is_ascii_digit();
+            // SAFETY: isdigit has no precondition for a value in the unsigned char range; ch is a byte, passed as an int.
+            is_num = is_num && unsafe { libc::isdigit(ch as c_int) } != 0;
 //|         }
         }
 //|
@@ -1259,7 +1276,7 @@ fn add_labels(args: &mut tr_variant__Map, mut comma_delimited_labels: &[u8]) {
         args.insert_or_assign(TR_KEY_labels, tr_variant::make_vector(10));
 //|     }
     }
-    let labels = args.find_if::<tr_variant__Vector>(TR_KEY_labels).unwrap();
+    let mut labels = args.find_if::<tr_variant__Vector>(TR_KEY_labels).unwrap();
 //|
 //|     auto label = std::string_view{};
     let mut label: &[u8] = b"";
@@ -1294,7 +1311,7 @@ fn set_preferred_transports(args: &mut tr_variant__Map, mut comma_delimited_prot
         args.insert_or_assign(TR_KEY_preferred_transports, tr_variant::make_vector(10));
 //|     }
     }
-    let preferred_protocols = args.find_if::<tr_variant__Vector>(TR_KEY_preferred_transports).unwrap();
+    let mut preferred_protocols = args.find_if::<tr_variant__Vector>(TR_KEY_preferred_transports).unwrap();
 //|
 //|     auto protocol = std::string_view{};
     let mut protocol: &[u8] = b"";
@@ -1310,7 +1327,6 @@ fn set_preferred_transports(args: &mut tr_variant__Map, mut comma_delimited_prot
 //|
 //| [[nodiscard]] auto make_files_list(std::string_view str_in)
 //| {
-#[must_use]
 fn make_files_list(mut str_in: &[u8]) -> tr_variant__Vector {
 //|     if (std::empty(str_in))
 //|     {
@@ -1319,7 +1335,7 @@ fn make_files_list(mut str_in: &[u8]) -> tr_variant__Vector {
         // [deviation: remote.059] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
         beprint!("No files specified!\n");
 //|         str_in = "-1"sv; // no file will have this index, so should be a no-op
-        str_in = b"-1"; // no file will have this index, so should be a no-op
+        str_in = sv!("-1"); // no file will have this index, so should be a no-op
 //|     }
     }
 //|
@@ -1328,7 +1344,7 @@ fn make_files_list(mut str_in: &[u8]) -> tr_variant__Vector {
 //|
 //|     if (str_in != "all"sv)
 //|     {
-    if str_in != b"all" {
+    if str_in != sv!("all") {
 //|         files.reserve(100U);
         files.reserve(100);
 //|         for (auto const& idx : tr_num_parse_range(str_in))
@@ -1359,7 +1375,7 @@ const FilesKeys: [tr_quark; 4] = [
 //| };
 ];
 //| static_assert(FilesKeys[std::size(FilesKeys) - 1] != tr_quark{});
-const _: () = assert!(FilesKeys[FilesKeys.len() - 1] != TR_KEY_NONE);
+const _: () = assert!(FilesKeys[FilesKeys.len().wrapping_sub(1)] != TR_KEY_NONE);
 //|
 //| auto constexpr DetailsKeys = std::array<tr_quark, 57>{
 const DetailsKeys: [tr_quark; 57] = [
@@ -1480,7 +1496,7 @@ const DetailsKeys: [tr_quark; 57] = [
 //| };
 ];
 //| static_assert(DetailsKeys[std::size(DetailsKeys) - 1] != tr_quark{});
-const _: () = assert!(DetailsKeys[DetailsKeys.len() - 1] != TR_KEY_NONE);
+const _: () = assert!(DetailsKeys[DetailsKeys.len().wrapping_sub(1)] != TR_KEY_NONE);
 //|
 //| auto constexpr ListKeys = std::array<tr_quark, 15U>{
 const ListKeys: [tr_quark; 15] = [
@@ -1517,19 +1533,19 @@ const ListKeys: [tr_quark; 15] = [
 //| };
 ];
 //| static_assert(ListKeys[std::size(ListKeys) - 1] != tr_quark{});
-const _: () = assert!(ListKeys[ListKeys.len() - 1] != TR_KEY_NONE);
+const _: () = assert!(ListKeys[ListKeys.len().wrapping_sub(1)] != TR_KEY_NONE);
 //|
 //| [[nodiscard]] size_t write_func(void* ptr, size_t size, size_t nmemb, void* vbuf)
 //| {
 // SAFETY: libcurl calls this callback with ptr valid for size * nmemb bytes and the user-data pointer registered through curl_easy_setopt, which stays live for the whole transfer.
-unsafe extern "C" fn write_func(ptr: *mut std::ffi::c_void, size: usize, nmemb: usize, vbuf: *mut std::ffi::c_void) -> usize {
+unsafe extern "C" fn write_func(ptr: *mut c_void, size: usize, nmemb: usize, vbuf: *mut c_void) -> usize {
 //|     auto const n_bytes = size * nmemb;
-    let n_bytes = size * nmemb;
+    let n_bytes = size.wrapping_mul(nmemb);
 //|     static_cast<std::string*>(vbuf)->append(static_cast<char const*>(ptr), n_bytes);
     // SAFETY: vbuf is the Vec<u8> registered as this callback's user data; it is live for the whole transfer.
     let buf = unsafe { &mut *(vbuf as *mut Vec<u8>) };
     // SAFETY: libcurl passes ptr to n_bytes readable bytes for the duration of this callback.
-    buf.extend_from_slice(unsafe { std::slice::from_raw_parts(ptr as *const u8, n_bytes) });
+    buf.extend_from_slice(unsafe { shim::slice_from_raw_parts(ptr as *const u8, n_bytes) });
 //|     return n_bytes;
     return n_bytes;
 //| }
@@ -1544,15 +1560,15 @@ mod header_utils {
 //| {
     pub fn parse_header(line: &[u8]) -> Option<(&[u8], &[u8])> {
 //|     static auto constexpr Delimiter = ": "sv;
-        const Delimiter: &[u8] = b": ";
+        const Delimiter: &[u8] = sv!(": ");
 //|     if (auto const pos = line.find(Delimiter); pos != std::string_view::npos)
-        let pos = line.windows(Delimiter.len()).position(|w| w == Delimiter);
+        let pos = shim::sv_find(line, Delimiter);
 //|     {
-        if let Some(pos) = pos {
+        if pos != usize::MAX {
 //|         auto const name = tr_strv_strip(line.substr(0, pos));
             let name = tr_strv_strip(&line[..pos]);
 //|         auto const value = tr_strv_strip(line.substr(pos + std::size(Delimiter)));
-            let value = tr_strv_strip(&line[pos + Delimiter.len()..]);
+            let value = tr_strv_strip(&line[pos.wrapping_add(Delimiter.len())..]);
 //|         return std::make_pair(name, value);
             return Some((name, value));
 //|     }
@@ -1568,8 +1584,8 @@ mod header_utils {
 //|     static auto constexpr ExpectedMajor = TrRpcVersionSemverMajor;
         const ExpectedMajor: i32 = TrRpcVersionSemverMajor;
 //|     auto const major_str = semver.substr(0, semver.find('.'));
-        let dot = semver.iter().position(|&c| c == b'.').unwrap_or(semver.len());
-        let major_str = &semver[..dot];
+        let dot = shim::sv_find(semver, &b'.');
+        let major_str = &semver[..std::cmp::min(dot, semver.len())];
 //|     if (auto const major = tr_num_parse<int>(major_str); major && *major > ExpectedMajor)
         let major = tr_num_parse::<i32>(major_str, None, 10);
 //|     {
@@ -1593,22 +1609,21 @@ mod header_utils {
 //| [[nodiscard]] size_t parse_response_header(void* ptr, size_t size, size_t nmemb, void* vconfig)
 //| {
 // SAFETY: libcurl calls this callback with ptr valid for size * nmemb bytes and the user-data pointer registered through curl_easy_setopt, which stays live for the whole transfer.
-unsafe extern "C" fn parse_response_header(ptr: *mut std::ffi::c_void, size: usize, nmemb: usize, vconfig: *mut std::ffi::c_void) -> usize {
+unsafe extern "C" fn parse_response_header(ptr: *mut c_void, size: usize, nmemb: usize, vconfig: *mut c_void) -> usize {
 //|     using namespace header_utils;
     use header_utils::*;
 //|     static auto const session_id_header = tr_strlower(TR_RPC_SESSION_ID_HEADER);
-    // [deviation: remote.100] C++ function-local `static` caches become `let` (same value on every call; no observable change)
-    let session_id_header = tr_strlower(TR_RPC_SESSION_ID_HEADER);
+    static session_id_header: shim::Global<Vec<u8>> = shim::Global::new(|| tr_strlower(TR_RPC_SESSION_ID_HEADER));
 //|     static auto const rpc_version_header = tr_strlower(TR_RPC_RPC_VERSION_HEADER);
-    let rpc_version_header = tr_strlower(TR_RPC_RPC_VERSION_HEADER);
+    static rpc_version_header: shim::Global<Vec<u8>> = shim::Global::new(|| tr_strlower(TR_RPC_RPC_VERSION_HEADER));
 //|
 //|     auto& config = *static_cast<RemoteConfig*>(vconfig);
     // SAFETY: vconfig is the RemoteConfig registered as this callback's user data; it outlives the transfer.
-    let config = unsafe { &mut *(vconfig as *mut RemoteConfig) };
+    let mut config = unsafe { &mut *(vconfig as *mut RemoteConfig) };
 //|
 //|     auto const line = std::string_view{ static_cast<char const*>(ptr), size * nmemb };
     // SAFETY: libcurl passes ptr to size * nmemb readable bytes for the duration of this callback.
-    let line = unsafe { std::slice::from_raw_parts(ptr as *const u8, size * nmemb) };
+    let line = unsafe { shim::slice_from_raw_parts(ptr as *const u8, size.wrapping_mul(nmemb)) };
 //|
 //|     if (auto const parsed = parse_header(line))
 //|     {
@@ -1620,15 +1635,17 @@ unsafe extern "C" fn parse_response_header(ptr: *mut std::ffi::c_void, size: usi
 //|
 //|         if (key_lower == session_id_header)
 //|         {
-        if key_lower == session_id_header {
+        // SAFETY: the cache is initialised once on first use and only read afterwards; curl calls this callback from the single transfer thread, the same discipline as the C++ function-local static.
+        if key_lower == *unsafe { session_id_header.get() } {
 //|             config.session_id = val;
             config.session_id = val.to_vec();
 //|         }
 //|         else if (key_lower == rpc_version_header)
 //|         {
-        } else if key_lower == rpc_version_header {
+        // SAFETY: as for session_id_header above (read-only after its one-time initialisation, single transfer thread).
+        } else if key_lower == *unsafe { rpc_version_header.get() } {
 //|             config.network_style = api_compat::Style::Tr5;
-            config.network_style = libtransmission::api_compat::Style::Tr5;
+            config.network_style = api_compat::Style::Tr5;
 //|             warn_if_unsupported_rpc_version(val);
             warn_if_unsupported_rpc_version(val);
 //|         }
@@ -1650,7 +1667,7 @@ fn get_status_string(t: &tr_variant__Map) -> Vec<u8> {
 //|     {
     if status.is_none() {
 //|         return ""s;
-        return Vec::new();
+        return b"".to_vec();
 //|     }
     }
     let status = status.unwrap();
@@ -1734,7 +1751,7 @@ fn get_status_string(t: &tr_variant__Map) -> Vec<u8> {
 //|         }
             }
 //|         if (auto left_until_done = t.value_if<int64_t>(TR_KEY_left_until_done).value_or(0); left_until_done > 0)
-        let left_until_done = t.value_if::<i64>(TR_KEY_left_until_done).unwrap_or(0);
+        let mut left_until_done = t.value_if::<i64>(TR_KEY_left_until_done).unwrap_or(0);
 //|         {
         if left_until_done > 0 {
 //|             return "Uploading"s;
@@ -1758,31 +1775,32 @@ fn get_status_string(t: &tr_variant__Map) -> Vec<u8> {
 //| auto constexpr BandwidthPriorityNames = std::array<std::string_view, 4>{
 const BandwidthPriorityNames: [&[u8]; 4] = [
 //|     "Low"sv,
-    b"Low",
+    sv!("Low"),
 //|     "Normal"sv,
-    b"Normal",
+    sv!("Normal"),
 //|     "High"sv,
-    b"High",
+    sv!("High"),
 //|     "Invalid"sv,
-    b"Invalid",
+    sv!("Invalid"),
 //| };
 ];
 //| static_assert(!BandwidthPriorityNames[std::size(BandwidthPriorityNames) - 1].empty());
-const _: () = assert!(!BandwidthPriorityNames[BandwidthPriorityNames.len() - 1].is_empty());
+const _: () = assert!(!BandwidthPriorityNames[BandwidthPriorityNames.len().wrapping_sub(1)].is_empty());
 //|
 //| template<size_t N>
 //| std::string_view format_date(std::array<char, N>& buf, time_t now)
 //| {
 fn format_date<'a, const N: usize>(buf: &'a mut [u8; N], now: i64) -> &'a [u8] {
 //|     auto begin = std::data(buf);
-    let begin = 0usize;
+    let mut begin = buf.as_mut_ptr();
 //|     auto end = fmt::format_to_n(begin, N, "{:%a %b %d %T %Y}", *std::localtime(&now)).out;
-    // [deviation: remote.104] fmt chrono spec `{:%a %b %d %T %Y}` on *std::localtime(&now) becomes shim::fmt_strftime (C strftime, C locale); same bytes, truncated to N as format_to_n does
-    let s = shim::fmt_strftime("%a %b %d %T %Y", now);
-    let end = begin + s.len().min(N);
-    buf[begin..end].copy_from_slice(&s[..end - begin]);
+    // [deviation: remote.104] fmt chrono spec `{:%a %b %d %T %Y}` on *std::localtime(&now) becomes shim::fmt_strftime (C strftime, C locale) passed to shim::format_to_n as text; same bytes, truncated to N by format_to_n
+    // [upstream-bug: UB-remote-100]
+    // SAFETY: begin points at the N bytes of buf, which stay writable for the whole call; format_to_n writes at most N bytes. (The null dereference of std::localtime is the upstream bug above: shim::fmt_strftime uses localtime_r and never dereferences a null.)
+    let mut end = unsafe { shim::format_to_n(begin, N, format_args!("{}", shim::B(&shim::fmt_strftime("%a %b %d %T %Y", now)))) }.out;
 //|     return { begin, static_cast<size_t>(end - begin) };
-    return &buf[begin..end];
+    // SAFETY: end lies in buf after begin (format_to_n advanced it by at most N), so end - begin bytes of buf are initialised and live for 'a.
+    return unsafe { shim::slice_from_raw_parts(begin as *const u8, end.offset_from(begin) as usize) };
 //| }
 }
 //|
@@ -1803,7 +1821,7 @@ fn print_details(result: &tr_variant__Map) {
 //|     {
     for t_var in torrents.iter() {
 //|         auto* t = t_var.get_if<tr_variant::Map>();
-        let t = t_var.get_if__2::<tr_variant__Map>();
+        let mut t = t_var.get_if__2::<tr_variant__Map>();
 //|         if (t == nullptr)
 //|         {
         let Some(t) = t else {
@@ -1864,17 +1882,18 @@ fn print_details(result: &tr_variant__Map) {
 //|
 //|             for (auto it = std::begin(*l), begin = std::begin(*l), end = std::end(*l); it != end; ++it)
 //|             {
-            for (idx, it) in l.iter().enumerate() {
+            { let mut it: usize = 0; let mut begin: usize = 0; let mut end: usize = l.len();
+            while it != end {
 //|                 if (auto sv = it->value_if<std::string_view>(); sv)
 //|                 {
-                if let Some(sv) = it.value_if__2::<&[u8]>() {
+                if let Some(sv) = l[it].value_if__2::<&[u8]>() {
 // [deviation: remote.156] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|                     fmt::print("{:s}{:s}", it != begin ? ", " : "", *sv);
-                    bprint!("{}{}", shim::B(if idx != 0 { &b", "[..] } else { &b""[..] }), shim::B(sv));
+                    bprint!("{}{}", shim::B(if it != begin { &b", "[..] } else { &b""[..] }), shim::B(sv));
 //|                 }
                 }
 //|             }
-            }
+            it = it.wrapping_add(1); } }
 //|
 // [deviation: remote.157] fmt::print becomes bprint! (libraries.md 5.1)
 //|             fmt::print("\n");
@@ -1884,7 +1903,7 @@ fn print_details(result: &tr_variant__Map) {
 //|
 //|         if (auto sv = t->value_if<std::string_view>(TR_KEY_group).value_or(""sv); !std::empty(sv))
 //|         {
-        let sv = t.value_if::<&[u8]>(TR_KEY_group).unwrap_or(&b""[..]);
+        let mut sv = t.value_if::<&[u8]>(TR_KEY_group).unwrap_or(sv!(""));
         if !sv.is_empty() {
 // [deviation: remote.158] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|             fmt::print("  Bandwidth group: {:s}\n", sv);
@@ -1970,7 +1989,7 @@ fn print_details(result: &tr_variant__Map) {
         if let (Some(i), Some(j)) = (t.value_if::<i64>(TR_KEY_have_unchecked), t.value_if::<i64>(TR_KEY_have_valid)) {
 // [deviation: remote.169] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|             fmt::print("  Have: {:s} ({:s} verified)\n", strlsize(*i + *j), strlsize(*j));
-            bprint!("  Have: {} ({} verified)\n", shim::B(&strlsize(i.wrapping_add(j))), shim::B(&strlsize(j)));
+            bprint!("  Have: {} ({} verified)\n", shim::B(&strlsize(i + j)), shim::B(&strlsize(j)));
 //|         }
         }
 //|
@@ -1993,7 +2012,7 @@ fn print_details(result: &tr_variant__Map) {
             else if let (Some(j), Some(k)) = (t.value_if::<i64>(TR_KEY_desired_available), t.value_if::<i64>(TR_KEY_left_until_done)) {
 // [deviation: remote.171] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|                 fmt::print("  Availability: {:s}%\n", strlpercent(100.0 * (*j + i - *k) / i));
-                bprint!("  Availability: {}%\n", shim::B(&strlpercent(100.0 * ((j.wrapping_add(i).wrapping_sub(k)) as f64) / (i as f64))));
+                bprint!("  Availability: {}%\n", shim::B(&strlpercent(100.0 * ((j + i - k) as f64) / (i as f64))));
 //|             }
             }
 //|
@@ -2013,7 +2032,7 @@ fn print_details(result: &tr_variant__Map) {
         if let Some(i) = t.value_if::<i64>(TR_KEY_downloaded_ever) {
 //|             if (auto corrupt = t->value_if<int64_t>(TR_KEY_corrupt_ever).value_or(0); corrupt != 0)
 //|             {
-            let corrupt = t.value_if::<i64>(TR_KEY_corrupt_ever).unwrap_or(0);
+            let mut corrupt = t.value_if::<i64>(TR_KEY_corrupt_ever).unwrap_or(0);
             if corrupt != 0 {
 // [deviation: remote.173] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|                 fmt::print("  Downloaded: {:s} (+{:s} discarded after failed checksum)\n", strlsize(*i), strlsize(corrupt));
@@ -2055,7 +2074,7 @@ fn print_details(result: &tr_variant__Map) {
         if i != 0 {
 //|             if (auto const sv = t->value_if<std::string_view>(TR_KEY_error_string).value_or(""sv); !std::empty(sv))
 //|             {
-            let sv = t.value_if::<&[u8]>(TR_KEY_error_string).unwrap_or(&b""[..]);
+            let sv = t.value_if::<&[u8]>(TR_KEY_error_string).unwrap_or(sv!(""));
             if !sv.is_empty() {
 //|                 switch (i)
 //|                 {
@@ -2089,8 +2108,8 @@ fn print_details(result: &tr_variant__Map) {
                     }
 //|
 //|                 default:
-//|                     break; /* no error */
                     _ => {} /* no error */
+//|                     break; /* no error */
 // [no-equivalent: trailing break; the match arm ends the case]
 //|                 }
                 }
@@ -2228,7 +2247,7 @@ fn print_details(result: &tr_variant__Map) {
 //|
 //|         if (auto const sv = t->value_if<std::string_view>(TR_KEY_comment).value_or(""sv); !std::empty(sv))
 //|         {
-        let sv = t.value_if::<&[u8]>(TR_KEY_comment).unwrap_or(&b""[..]);
+        let sv = t.value_if::<&[u8]>(TR_KEY_comment).unwrap_or(sv!(""));
         if !sv.is_empty() {
 // [deviation: remote.194] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|             fmt::print("  Comment: {:s}\n", sv);
@@ -2238,7 +2257,7 @@ fn print_details(result: &tr_variant__Map) {
 //|
 //|         if (auto const sv = t->value_if<std::string_view>(TR_KEY_creator).value_or(""sv); !std::empty(sv))
 //|         {
-        let sv = t.value_if::<&[u8]>(TR_KEY_creator).unwrap_or(&b""[..]);
+        let sv = t.value_if::<&[u8]>(TR_KEY_creator).unwrap_or(sv!(""));
         if !sv.is_empty() {
 // [deviation: remote.195] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|             fmt::print("  Creator: {:s}\n", sv);
@@ -2248,7 +2267,7 @@ fn print_details(result: &tr_variant__Map) {
 //|
 //|         if (auto const sv = t->value_if<std::string_view>(TR_KEY_source).value_or(""sv); !std::empty(sv))
 //|         {
-        let sv = t.value_if::<&[u8]>(TR_KEY_source).unwrap_or(&b""[..]);
+        let sv = t.value_if::<&[u8]>(TR_KEY_source).unwrap_or(sv!(""));
         if !sv.is_empty() {
 // [deviation: remote.196] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|             fmt::print("  Source: {:s}\n", sv);
@@ -2384,8 +2403,8 @@ fn print_details(result: &tr_variant__Map) {
                 }
 //|
 //|             default:
-//|                 break;
                 _ => {}
+//|                 break;
 // [no-equivalent: trailing break; the match arm ends the case]
 //|             }
             }
@@ -2432,8 +2451,8 @@ fn print_details(result: &tr_variant__Map) {
                 }
 //|
 //|             default:
-//|                 break;
                 _ => {}
+//|                 break;
 // [no-equivalent: trailing break; the match arm ends the case]
 //|             }
             }
@@ -2463,7 +2482,7 @@ fn print_details(result: &tr_variant__Map) {
         if let Some(i) = t.value_if::<i64>(TR_KEY_bandwidth_priority) {
 // [deviation: remote.1315] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|             fmt::print("  Bandwidth Priority: {:s}\n", BandwidthPriorityNames[(*i + 1) & 0b11]);
-            bprint!("  Bandwidth Priority: {}\n", shim::B(BandwidthPriorityNames[(i.wrapping_add(1) & 0b11) as usize]));
+            bprint!("  Bandwidth Priority: {}\n", shim::B(BandwidthPriorityNames[((i + 1) & 0b11) as usize]));
 //|         }
         }
 //|
@@ -2510,7 +2529,7 @@ fn print_file_list(result: &tr_variant__Map) {
 //|         auto* const wanteds = t->find_if<tr_variant::Vector>(TR_KEY_wanted);
         let wanteds = t.find_if__2::<tr_variant__Vector>(TR_KEY_wanted);
 //|         auto name = t->value_if<std::string_view>(TR_KEY_name);
-        let name = t.value_if::<&[u8]>(TR_KEY_name);
+        let mut name = t.value_if::<&[u8]>(TR_KEY_name);
 //|
 //|         if (!name || files == nullptr || priorities == nullptr || wanteds == nullptr)
 //|         {
@@ -2570,7 +2589,7 @@ fn print_file_list(result: &tr_variant__Map) {
 //|
 //|             static auto constexpr Pristr = [](int64_t p)
 //|             {
-                fn Pristr(p: i64) -> &'static [u8] {
+                let Pristr = |p: i64| -> &'static [u8] {
 //|                 switch (p)
 //|                 {
                     const PriLow: i64 = TR_PRI_LOW.0 as i64;
@@ -2578,17 +2597,17 @@ fn print_file_list(result: &tr_variant__Map) {
                     match p {
 //|                 case TR_PRI_LOW:
 //|                     return "Low"sv;
-                        PriLow => return b"Low",
+                        PriLow => return sv!("Low"),
 //|                 case TR_PRI_HIGH:
 //|                     return "High"sv;
-                        PriHigh => return b"High",
+                        PriHigh => return sv!("High"),
 //|                 default:
 //|                     return "Normal"sv;
-                        _ => return b"Normal",
+                        _ => return sv!("Normal"),
 //|                 }
                     }
 //|             };
-                }
+                };
 //|
 //|             fmt::print(
 //|                 "{:3d}: {:>4s}% {:<8s} {:<3s} {:9s}  {:s}\n",
@@ -2610,7 +2629,7 @@ fn print_file_list(result: &tr_variant__Map) {
                 );
 //|         }
                 }
-                i += 1;
+                i = i.wrapping_add(1);
             }
         }
 //|     }
@@ -2705,7 +2724,7 @@ fn print_peers(result: &tr_variant__Map) {
 //|     for (auto it = std::begin(*torrents), end = std::end(*torrents); it != end; ++it)
 //|     {
     {
-        let end = torrents.len();
+        let mut end = torrents.len();
         let mut it: usize = 0;
         while it != end {
             'cont: {
@@ -2722,7 +2741,7 @@ fn print_peers(result: &tr_variant__Map) {
 //|
 //|         if (auto* peers = t->find_if<tr_variant::Vector>(TR_KEY_peers); peers != nullptr)
 //|         {
-                { let peers = t.find_if__2::<tr_variant__Vector>(TR_KEY_peers);
+                { let mut peers = t.find_if__2::<tr_variant__Vector>(TR_KEY_peers);
                 if peers.is_some() {
                     let peers = peers.unwrap();
 //|             print_peers_impl(*peers);
@@ -2730,7 +2749,7 @@ fn print_peers(result: &tr_variant__Map) {
 //|
 //|             if (it < std::prev(end))
 //|             {
-                    if it + 1 < end {
+                    if it.wrapping_add(1) < end {
 //|                 fmt::print("\n");
                         // [deviation: remote.205] fmt::print becomes bprint! (libraries.md 5.1)
                         bprint!("\n");
@@ -2740,7 +2759,7 @@ fn print_peers(result: &tr_variant__Map) {
                 } }
 //|     }
             }
-            it += 1;
+            it = it.wrapping_add(1);
         }
     }
 //| }
@@ -2758,7 +2777,7 @@ fn print_pieces_impl(raw: &[u8], piece_count: usize) {
 //|     size_t piece = 0;
     let mut piece: usize = 0;
 //|     static size_t constexpr col_width = 0b111111; // 64 - 1
-    const ColWidth: usize = 0b111111; // 64 - 1
+    const col_width: usize = 0b111111; // 64 - 1
 //|     for (auto const ch : str)
 //|     {
     for &ch in str.iter() {
@@ -2768,10 +2787,10 @@ fn print_pieces_impl(raw: &[u8], piece_count: usize) {
             while piece < piece_count && bit < 8 {
 //|             fmt::print("{:c}", (ch & (1 << (7 - bit))) != 0 ? '1' : '0');
                 // [deviation: remote.207] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
-                bprint!("{}", shim::B(&[if (ch & (1u8 << (7 - bit))) != 0 { b'1' } else { b'0' }]));
+                bprint!("{}", shim::B(&[if ((ch as i32) & (1 << (7 - bit))) != 0 { b'1' } else { b'0' }]));
 //|         }
             bit += 1;
-            piece += 1;
+            piece = piece.wrapping_add(1);
             } }
 //|
 //|         fmt::print(" ");
@@ -2780,7 +2799,7 @@ fn print_pieces_impl(raw: &[u8], piece_count: usize) {
 //|
 //|         if ((piece & col_width) == 0) // piece % 64 == 0
 //|         {
-        if (piece & ColWidth) == 0 {
+        if (piece & col_width) == 0 {
 //|             fmt::print("\n  ");
             // [deviation: remote.209] fmt::print becomes bprint! (libraries.md 5.1)
             bprint!("\n  ");
@@ -2812,7 +2831,7 @@ fn print_pieces(result: &tr_variant__Map) {
 //|     for (auto it = std::cbegin(*torrents), end = std::cend(*torrents); it != end; ++it)
 //|     {
     {
-        let end = torrents.len();
+        let mut end = torrents.len();
         let mut it: usize = 0;
         while it != end {
             'cont: {
@@ -2848,7 +2867,7 @@ fn print_pieces(result: &tr_variant__Map) {
 //|
 //|         if (it < std::prev(end))
 //|         {
-                if it + 1 < end {
+                if it.wrapping_add(1) < end {
 //|             fmt::print("\n");
                     // [deviation: remote.211] fmt::print becomes bprint! (libraries.md 5.1)
                     bprint!("\n");
@@ -2856,7 +2875,7 @@ fn print_pieces(result: &tr_variant__Map) {
                 }
 //|     }
             }
-            it += 1;
+            it = it.wrapping_add(1);
         }
     }
 //| }
@@ -2867,7 +2886,7 @@ fn print_pieces(result: &tr_variant__Map) {
 fn print_port_test(result: &tr_variant__Map) {
 //|     if (auto is_open = result.value_if<bool>(TR_KEY_port_is_open); is_open)
 //|     {
-    { let is_open = result.value_if::<bool>(TR_KEY_port_is_open);
+    { let mut is_open = result.value_if::<bool>(TR_KEY_port_is_open);
     if is_open.is_some() {
         let is_open = is_open.unwrap();
 //|         fmt::print("Port is open: {:s}\n", *is_open ? "Yes" : "No");
@@ -2926,7 +2945,7 @@ fn print_torrent_list(result: &tr_variant__Map) {
     for t_var in torrents.iter() {
 //|         if (auto* t = t_var.get_if<tr_variant::Map>(); t != nullptr && t->value_if<int64_t>(TR_KEY_id))
 //|         {
-        { let t = t_var.get_if__2::<tr_variant__Map>();
+        { let mut t = t_var.get_if__2::<tr_variant__Map>();
         if t.is_some() && t.unwrap().value_if::<i64>(TR_KEY_id).is_some() {
 //|             tptrs.push_back(t);
             tptrs.push(t.unwrap());
@@ -2962,23 +2981,23 @@ fn print_torrent_list(result: &tr_variant__Map) {
 //|     {
     for t in tptrs.iter() {
 //|         auto o_tor_id = t->value_if<int64_t>(TR_KEY_id);
-        let o_tor_id = t.value_if::<i64>(TR_KEY_id);
+        let mut o_tor_id = t.value_if::<i64>(TR_KEY_id);
 //|         auto o_eta = t->value_if<int64_t>(TR_KEY_eta);
-        let o_eta = t.value_if::<i64>(TR_KEY_eta);
+        let mut o_eta = t.value_if::<i64>(TR_KEY_eta);
 //|         auto o_status = t->value_if<int64_t>(TR_KEY_status);
-        let o_status = t.value_if::<i64>(TR_KEY_status);
+        let mut o_status = t.value_if::<i64>(TR_KEY_status);
 //|         auto o_up = t->value_if<int64_t>(TR_KEY_rate_upload);
-        let o_up = t.value_if::<i64>(TR_KEY_rate_upload);
+        let mut o_up = t.value_if::<i64>(TR_KEY_rate_upload);
 //|         auto o_down = t->value_if<int64_t>(TR_KEY_rate_download);
-        let o_down = t.value_if::<i64>(TR_KEY_rate_download);
+        let mut o_down = t.value_if::<i64>(TR_KEY_rate_download);
 //|         auto o_size_when_done = t->value_if<int64_t>(TR_KEY_size_when_done);
-        let o_size_when_done = t.value_if::<i64>(TR_KEY_size_when_done);
+        let mut o_size_when_done = t.value_if::<i64>(TR_KEY_size_when_done);
 //|         auto o_left_until_done = t->value_if<int64_t>(TR_KEY_left_until_done);
-        let o_left_until_done = t.value_if::<i64>(TR_KEY_left_until_done);
+        let mut o_left_until_done = t.value_if::<i64>(TR_KEY_left_until_done);
 //|         auto o_ratio = t->value_if<double>(TR_KEY_upload_ratio);
-        let o_ratio = t.value_if::<f64>(TR_KEY_upload_ratio);
+        let mut o_ratio = t.value_if::<f64>(TR_KEY_upload_ratio);
 //|         auto o_name = t->value_if<std::string_view>(TR_KEY_name);
-        let o_name = t.value_if::<&[u8]>(TR_KEY_name);
+        let mut o_name = t.value_if::<&[u8]>(TR_KEY_name);
 //|
 //|         if (!o_eta || !o_tor_id || !o_left_until_done || !o_name || !o_down || !o_up || !o_size_when_done || !o_status ||
 //|             !o_ratio)
@@ -3156,25 +3175,25 @@ fn print_trackers_impl(tracker_stats: &tr_variant__Vector) {
 // [deviation: remote.250] time(nullptr) becomes shim::time_now() (the time source tr_web's own Mediator uses)
         let now: i64 = shim::time_now();
 //|
-// [deviation: remote.251] fmt::print without arguments becomes bprint! (libraries.md 5.1)
 //|         fmt::print("\n");
+// [deviation: remote.251] fmt::print without arguments becomes bprint! (libraries.md 5.1)
         bprint!("\n");
-// [deviation: remote.252] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|         fmt::print("  Tracker {:d}: {:s}\n", *tracker_id, *host);
+// [deviation: remote.252] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
         bprint!("  Tracker {}: {}\n", tracker_id, shim::B(host));
 //|
 //|         if (*is_backup)
 //|         {
         if is_backup {
-// [deviation: remote.253] fmt::print becomes bprint! (libraries.md 5.1)
 //|             fmt::print("  Backup on tier {:d}\n", *tier);
+// [deviation: remote.253] fmt::print becomes bprint! (libraries.md 5.1)
             bprint!("  Backup on tier {}\n", tier);
 //|             continue;
             continue;
 //|         }
         }
-// [deviation: remote.254] fmt::print becomes bprint! (libraries.md 5.1)
 //|         fmt::print("  Active in tier {:d}\n", *tier);
+// [deviation: remote.254] fmt::print becomes bprint! (libraries.md 5.1)
         bprint!("  Active in tier {}\n", tier);
 //|
 //|         if (*has_announced && *announce_state != TR_TRACKER_INACTIVE)
@@ -3186,24 +3205,24 @@ fn print_trackers_impl(tracker_stats: &tr_variant__Vector) {
 //|             if (*last_announce_succeeded)
 //|             {
             if last_announce_succeeded {
-// [deviation: remote.255] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|                 fmt::print("  Got a list of {:d} peers {:s} ago\n", *last_announce_peer_count, timestr);
+// [deviation: remote.255] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
                 bprint!("  Got a list of {} peers {} ago\n", last_announce_peer_count, shim::B(&timestr));
 //|             }
             }
 //|             else if (*last_announce_timed_out)
 //|             {
             else if last_announce_timed_out {
-// [deviation: remote.256] fmt::print without arguments becomes bprint! (libraries.md 5.1)
 //|                 fmt::print("  Peer list request timed out; will retry\n");
+// [deviation: remote.256] fmt::print without arguments becomes bprint! (libraries.md 5.1)
                 bprint!("  Peer list request timed out; will retry\n");
 //|             }
             }
 //|             else
 //|             {
             else {
-// [deviation: remote.257] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|                 fmt::print("  Got an error '{:s}' {:s} ago\n", *last_announce_result, timestr);
+// [deviation: remote.257] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
                 bprint!("  Got an error '{}' {} ago\n", shim::B(last_announce_result), shim::B(&timestr));
 //|             }
             }
@@ -3216,8 +3235,8 @@ fn print_trackers_impl(tracker_stats: &tr_variant__Vector) {
         match announce_state {
 //|         case TR_TRACKER_INACTIVE:
             0 /* TR_TRACKER_INACTIVE */ => {
-// [deviation: remote.259] fmt::print without arguments becomes bprint! (libraries.md 5.1)
 //|             fmt::print("  No updates scheduled\n");
+// [deviation: remote.259] fmt::print without arguments becomes bprint! (libraries.md 5.1)
                 bprint!("  No updates scheduled\n");
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
@@ -3225,8 +3244,8 @@ fn print_trackers_impl(tracker_stats: &tr_variant__Vector) {
 //|
 //|         case TR_TRACKER_WAITING:
             1 /* TR_TRACKER_WAITING */ => {
-// [deviation: remote.260] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|             fmt::print("  Asking for more peers in {:s}\n", tr_strltime(*next_announce_time - now));
+// [deviation: remote.260] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
                 bprint!("  Asking for more peers in {}\n", shim::B(&tr_strltime(next_announce_time - now)));
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
@@ -3234,8 +3253,8 @@ fn print_trackers_impl(tracker_stats: &tr_variant__Vector) {
 //|
 //|         case TR_TRACKER_QUEUED:
             2 /* TR_TRACKER_QUEUED */ => {
-// [deviation: remote.261] fmt::print without arguments becomes bprint! (libraries.md 5.1)
 //|             fmt::print("  Queued to ask for more peers\n");
+// [deviation: remote.261] fmt::print without arguments becomes bprint! (libraries.md 5.1)
                 bprint!("  Queued to ask for more peers\n");
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
@@ -3243,16 +3262,16 @@ fn print_trackers_impl(tracker_stats: &tr_variant__Vector) {
 //|
 //|         case TR_TRACKER_ACTIVE:
             3 /* TR_TRACKER_ACTIVE */ => {
-// [deviation: remote.262] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|             fmt::print("  Asking for more peers now... {:s}\n", tr_strltime(now - *last_announce_start_time));
+// [deviation: remote.262] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
                 bprint!("  Asking for more peers now... {}\n", shim::B(&tr_strltime(now - last_announce_start_time)));
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
             }
 //|
 //|         default:
-//|             break;
             _ => {}
+//|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
 //|         }
         }
@@ -3266,24 +3285,24 @@ fn print_trackers_impl(tracker_stats: &tr_variant__Vector) {
 //|             if (*last_scrape_succeeded)
 //|             {
             if last_scrape_succeeded {
-// [deviation: remote.263] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|                 fmt::print("  Tracker had {:d} seeders and {:d} leechers {:s} ago\n", *seeder_count, *leecher_count, timestr);
+// [deviation: remote.263] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
                 bprint!("  Tracker had {} seeders and {} leechers {} ago\n", seeder_count, leecher_count, shim::B(&timestr));
 //|             }
             }
 //|             else if (*last_scrape_timed_out)
 //|             {
             else if last_scrape_timed_out {
-// [deviation: remote.264] fmt::print without arguments becomes bprint! (libraries.md 5.1)
 //|                 fmt::print("  Tracker scrape timed out; will retry\n");
+// [deviation: remote.264] fmt::print without arguments becomes bprint! (libraries.md 5.1)
                 bprint!("  Tracker scrape timed out; will retry\n");
 //|             }
             }
 //|             else
 //|             {
             else {
-// [deviation: remote.265] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|                 fmt::print("  Got a scrape error '{:s}' {:s} ago\n", *last_scrape_result, timestr);
+// [deviation: remote.265] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
                 bprint!("  Got a scrape error '{}' {} ago\n", shim::B(last_scrape_result), shim::B(&timestr));
 //|             }
             }
@@ -3296,8 +3315,8 @@ fn print_trackers_impl(tracker_stats: &tr_variant__Vector) {
         match scrape_state {
 //|         case TR_TRACKER_WAITING:
             1 /* TR_TRACKER_WAITING */ => {
-// [deviation: remote.267] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|             fmt::print("  Asking for peer counts in {:s}\n", tr_strltime(*next_scrape_time - now));
+// [deviation: remote.267] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
                 bprint!("  Asking for peer counts in {}\n", shim::B(&tr_strltime(next_scrape_time - now)));
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
@@ -3305,8 +3324,8 @@ fn print_trackers_impl(tracker_stats: &tr_variant__Vector) {
 //|
 //|         case TR_TRACKER_QUEUED:
             2 /* TR_TRACKER_QUEUED */ => {
-// [deviation: remote.268] fmt::print without arguments becomes bprint! (libraries.md 5.1)
 //|             fmt::print("  Queued to ask for peer counts\n");
+// [deviation: remote.268] fmt::print without arguments becomes bprint! (libraries.md 5.1)
                 bprint!("  Queued to ask for peer counts\n");
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
@@ -3314,16 +3333,16 @@ fn print_trackers_impl(tracker_stats: &tr_variant__Vector) {
 //|
 //|         case TR_TRACKER_ACTIVE:
             3 /* TR_TRACKER_ACTIVE */ => {
-// [deviation: remote.269] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|             fmt::print("  Asking for peer counts now... {:s}\n", tr_strltime(now - *last_scrape_start_time));
+// [deviation: remote.269] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
                 bprint!("  Asking for peer counts now... {}\n", shim::B(&tr_strltime(now - last_scrape_start_time)));
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
             }
 //|
 //|         default: // TR_TRACKER_INACTIVE
-//|             break;
             _ => {}
+//|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
 //|         }
         }
@@ -3347,14 +3366,18 @@ fn print_trackers(result: &tr_variant__Map) {
 //|
 //|     for (auto it = std::cbegin(*torrents), end = std::cend(*torrents); it != end; ++it)
 //|     {
-    for (idx, it) in torrents.iter().enumerate() {
+    {
+        let mut end = torrents.len();
+        let mut it: usize = 0;
+        while it != end {
+            'cont: {
 //|         auto const* const t = it->get_if<tr_variant::Map>();
-        let t = it.get_if__2::<tr_variant__Map>();
+        let t = torrents[it].get_if__2::<tr_variant__Map>();
 //|         if (t == nullptr)
 //|         {
         let Some(t) = t else {
 //|             continue;
-            continue;
+            break 'cont;
 //|         }
         };
 //|
@@ -3366,15 +3389,18 @@ fn print_trackers(result: &tr_variant__Map) {
 //|
 //|             if (it < std::prev(end))
 //|             {
-            if idx + 1 < torrents.len() {
-// [deviation: remote.270] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+            if it.wrapping_add(1) < end {
 //|                 fmt::print("\n");
+// [deviation: remote.270] fmt::print without arguments becomes bprint! (libraries.md 5.1)
                 bprint!("\n");
 //|             }
             }
 //|         }
         }
 //|     }
+            }
+            it = it.wrapping_add(1);
+        }
     }
 //| }
 }
@@ -3382,15 +3408,15 @@ fn print_trackers(result: &tr_variant__Map) {
 //| void print_session(tr_variant::Map const& result)
 //| {
 fn print_session(result: &tr_variant__Map) {
-// [deviation: remote.271] fmt::print without arguments becomes bprint! (libraries.md 5.1)
 //|     fmt::print("VERSION\n");
+// [deviation: remote.271] fmt::print without arguments becomes bprint! (libraries.md 5.1)
     bprint!("VERSION\n");
 //|
 //|     if (auto sv = result.value_if<std::string_view>(TR_KEY_version))
 //|     {
     if let Some(sv) = result.value_if::<&[u8]>(TR_KEY_version) {
-// [deviation: remote.272] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|         fmt::print("  Daemon version: {:s}\n", *sv);
+// [deviation: remote.272] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
         bprint!("  Daemon version: {}\n", shim::B(sv));
 //|     }
     }
@@ -3398,8 +3424,8 @@ fn print_session(result: &tr_variant__Map) {
 //|     if (auto i = result.value_if<int64_t>(TR_KEY_rpc_version))
 //|     {
     if let Some(i) = result.value_if::<i64>(TR_KEY_rpc_version) {
-// [deviation: remote.273] fmt::print becomes bprint! (libraries.md 5.1)
 //|         fmt::print("  RPC version: {:d}\n", *i);
+// [deviation: remote.273] fmt::print becomes bprint! (libraries.md 5.1)
         bprint!("  RPC version: {}\n", i);
 //|     }
     }
@@ -3407,25 +3433,25 @@ fn print_session(result: &tr_variant__Map) {
 //|     if (auto i = result.value_if<int64_t>(TR_KEY_rpc_version_minimum))
 //|     {
     if let Some(i) = result.value_if::<i64>(TR_KEY_rpc_version_minimum) {
-// [deviation: remote.274] fmt::print becomes bprint! (libraries.md 5.1)
 //|         fmt::print("  RPC minimum version: {:d}\n", *i);
+// [deviation: remote.274] fmt::print becomes bprint! (libraries.md 5.1)
         bprint!("  RPC minimum version: {}\n", i);
 //|     }
     }
 //|
-// [deviation: remote.275] fmt::print without arguments becomes bprint! (libraries.md 5.1)
 //|     fmt::print("\n");
+// [deviation: remote.275] fmt::print without arguments becomes bprint! (libraries.md 5.1)
     bprint!("\n");
 //|
-// [deviation: remote.276] fmt::print without arguments becomes bprint! (libraries.md 5.1)
 //|     fmt::print("CONFIG\n");
+// [deviation: remote.276] fmt::print without arguments becomes bprint! (libraries.md 5.1)
     bprint!("CONFIG\n");
 //|
 //|     if (auto sv = result.value_if<std::string_view>(TR_KEY_config_dir))
 //|     {
     if let Some(sv) = result.value_if::<&[u8]>(TR_KEY_config_dir) {
-// [deviation: remote.277] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|         fmt::print("  Configuration directory: {:s}\n", *sv);
+// [deviation: remote.277] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
         bprint!("  Configuration directory: {}\n", shim::B(sv));
 //|     }
     }
@@ -3433,8 +3459,8 @@ fn print_session(result: &tr_variant__Map) {
 //|     if (auto sv = result.value_if<std::string_view>(TR_KEY_download_dir))
 //|     {
     if let Some(sv) = result.value_if::<&[u8]>(TR_KEY_download_dir) {
-// [deviation: remote.278] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|         fmt::print("  Download directory: {:s}\n", *sv);
+// [deviation: remote.278] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
         bprint!("  Download directory: {}\n", shim::B(sv));
 //|     }
     }
@@ -3442,8 +3468,8 @@ fn print_session(result: &tr_variant__Map) {
 //|     if (auto i = result.value_if<int64_t>(TR_KEY_peer_port))
 //|     {
     if let Some(i) = result.value_if::<i64>(TR_KEY_peer_port) {
-// [deviation: remote.279] fmt::print becomes bprint! (libraries.md 5.1)
 //|         fmt::print("  Listen port: {:d}\n", *i);
+// [deviation: remote.279] fmt::print becomes bprint! (libraries.md 5.1)
         bprint!("  Listen port: {}\n", i);
 //|     }
     }
@@ -3451,8 +3477,8 @@ fn print_session(result: &tr_variant__Map) {
 //|     if (auto b = result.value_if<bool>(TR_KEY_port_forwarding_enabled))
 //|     {
     if let Some(b) = result.value_if::<bool>(TR_KEY_port_forwarding_enabled) {
-// [deviation: remote.280] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|         fmt::print("  Port forwarding enabled: {:s}\n", *b ? "Yes" : "No");
+// [deviation: remote.280] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
         bprint!("  Port forwarding enabled: {}\n", shim::B(if b { &b"Yes"[..] } else { &b"No"[..] }));
 //|     }
     }
@@ -3460,8 +3486,8 @@ fn print_session(result: &tr_variant__Map) {
 //|     if (auto b = result.value_if<bool>(TR_KEY_utp_enabled))
 //|     {
     if let Some(b) = result.value_if::<bool>(TR_KEY_utp_enabled) {
-// [deviation: remote.281] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|         fmt::print("  µTP enabled: {:s}\n", *b ? "Yes" : "No");
+// [deviation: remote.281] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
         bprint!("  µTP enabled: {}\n", shim::B(if b { &b"Yes"[..] } else { &b"No"[..] }));
 //|     }
     }
@@ -3469,8 +3495,8 @@ fn print_session(result: &tr_variant__Map) {
 //|     if (auto b = result.value_if<bool>(TR_KEY_dht_enabled))
 //|     {
     if let Some(b) = result.value_if::<bool>(TR_KEY_dht_enabled) {
-// [deviation: remote.282] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|         fmt::print("  Distributed hash table enabled: {:s}\n", *b ? "Yes" : "No");
+// [deviation: remote.282] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
         bprint!("  Distributed hash table enabled: {}\n", shim::B(if b { &b"Yes"[..] } else { &b"No"[..] }));
 //|     }
     }
@@ -3478,8 +3504,8 @@ fn print_session(result: &tr_variant__Map) {
 //|     if (auto b = result.value_if<bool>(TR_KEY_lpd_enabled))
 //|     {
     if let Some(b) = result.value_if::<bool>(TR_KEY_lpd_enabled) {
-// [deviation: remote.283] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|         fmt::print("  Local peer discovery enabled: {:s}\n", *b ? "Yes" : "No");
+// [deviation: remote.283] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
         bprint!("  Local peer discovery enabled: {}\n", shim::B(if b { &b"Yes"[..] } else { &b"No"[..] }));
 //|     }
     }
@@ -3487,8 +3513,8 @@ fn print_session(result: &tr_variant__Map) {
 //|     if (auto b = result.value_if<bool>(TR_KEY_pex_enabled))
 //|     {
     if let Some(b) = result.value_if::<bool>(TR_KEY_pex_enabled) {
-// [deviation: remote.284] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|         fmt::print("  Peer exchange allowed: {:s}\n", *b ? "Yes" : "No");
+// [deviation: remote.284] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
         bprint!("  Peer exchange allowed: {}\n", shim::B(if b { &b"Yes"[..] } else { &b"No"[..] }));
 //|     }
     }
@@ -3496,8 +3522,8 @@ fn print_session(result: &tr_variant__Map) {
 //|     if (auto sv = result.value_if<std::string_view>(TR_KEY_encryption))
 //|     {
     if let Some(sv) = result.value_if::<&[u8]>(TR_KEY_encryption) {
-// [deviation: remote.285] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|         fmt::print("  Encryption: {:s}\n", *sv);
+// [deviation: remote.285] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
         bprint!("  Encryption: {}\n", shim::B(sv));
 //|     }
     }
@@ -3505,8 +3531,8 @@ fn print_session(result: &tr_variant__Map) {
 //|     if (auto i = result.value_if<int64_t>(TR_KEY_cache_size_mib))
 //|     {
     if let Some(i) = result.value_if::<i64>(TR_KEY_cache_size_mib) {
-// [deviation: remote.286] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|         fmt::print("  Maximum memory cache size: {:s}\n", Memory{ *i, Memory::Units::MBytes }.to_string());
+// [deviation: remote.286] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
         bprint!("  Maximum memory cache size: {}\n", shim::B(&Memory::new__3(i, MemoryUnits::MBytes).to_string__2()));
 //|     }
     }
@@ -3514,8 +3540,8 @@ fn print_session(result: &tr_variant__Map) {
 //|     if (auto b = result.value_if<bool>(TR_KEY_sequential_download))
 //|     {
     if let Some(b) = result.value_if::<bool>(TR_KEY_sequential_download) {
-// [deviation: remote.287] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|         fmt::print("  Sequential download: {:s}\n", *b ? "Yes" : "No");
+// [deviation: remote.287] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
         bprint!("  Sequential download: {}\n", shim::B(if b { &b"Yes"[..] } else { &b"No"[..] }));
 //|     }
     }
@@ -3557,19 +3583,20 @@ fn print_session(result: &tr_variant__Map) {
 //|         down_enabled && up_limit && up_enabled && seed_ratio_limit && speed_ratio_limited && idle_seeding_limited &&
 //|         idle_seeding_limit)
 //|     {
-    if let (Some(alt_down), Some(alt_enabled), Some(alt_begin), Some(alt_time_enabled), Some(alt_end), Some(alt_day), Some(alt_up), Some(peer_limit), Some(down_limit), Some(down_enabled), Some(up_limit), Some(up_enabled), Some(seed_ratio_limit), Some(speed_ratio_limited), Some(idle_seeding_limited), Some(idle_seeding_limit)) = (alt_down, alt_enabled, alt_begin, alt_time_enabled, alt_end, alt_day, alt_up, peer_limit, down_limit, down_enabled, up_limit, up_enabled, seed_ratio_limit, speed_ratio_limited, idle_seeding_limited, idle_seeding_limit) {
-// [deviation: remote.288] fmt::print without arguments becomes bprint! (libraries.md 5.1)
+    if alt_down.is_some() && alt_enabled.is_some() && alt_begin.is_some() && alt_time_enabled.is_some() && alt_end.is_some() && alt_day.is_some() && alt_up.is_some() && peer_limit.is_some() && down_limit.is_some() && down_enabled.is_some() && up_limit.is_some() && up_enabled.is_some() && seed_ratio_limit.is_some() && speed_ratio_limited.is_some() && idle_seeding_limited.is_some() && idle_seeding_limit.is_some() {
+        let (alt_down, alt_enabled, alt_begin, alt_time_enabled, alt_end, alt_day, alt_up, peer_limit, down_limit, down_enabled, up_limit, up_enabled, seed_ratio_limit, speed_ratio_limited, idle_seeding_limited, idle_seeding_limit) = (alt_down.unwrap(), alt_enabled.unwrap(), alt_begin.unwrap(), alt_time_enabled.unwrap(), alt_end.unwrap(), alt_day.unwrap(), alt_up.unwrap(), peer_limit.unwrap(), down_limit.unwrap(), down_enabled.unwrap(), up_limit.unwrap(), up_enabled.unwrap(), seed_ratio_limit.unwrap(), speed_ratio_limited.unwrap(), idle_seeding_limited.unwrap(), idle_seeding_limit.unwrap());
 //|         fmt::print("\n");
+// [deviation: remote.288] fmt::print without arguments becomes bprint! (libraries.md 5.1)
         bprint!("\n");
-// [deviation: remote.289] fmt::print without arguments becomes bprint! (libraries.md 5.1)
 //|         fmt::print("LIMITS\n");
+// [deviation: remote.289] fmt::print without arguments becomes bprint! (libraries.md 5.1)
         bprint!("LIMITS\n");
-// [deviation: remote.290] fmt::print becomes bprint! (libraries.md 5.1)
 //|         fmt::print("  Peer limit: {:d}\n", *peer_limit);
+// [deviation: remote.290] fmt::print becomes bprint! (libraries.md 5.1)
         bprint!("  Peer limit: {}\n", peer_limit);
 //|
-// [deviation: remote.291] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|         fmt::print("  Default seed ratio limit: {:s}\n", *speed_ratio_limited ? strlratio2(*seed_ratio_limit) : "Unlimited");
+// [deviation: remote.291] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
         bprint!("  Default seed ratio limit: {}\n", shim::B(&if speed_ratio_limited { strlratio2(seed_ratio_limit) } else { b"Unlimited".to_vec() }));
 //|
 // [deviation: remote.292] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
@@ -3581,7 +3608,7 @@ fn print_session(result: &tr_variant__Map) {
             shim::B(&if idle_seeding_limited { [idle_seeding_limit.to_string().into_bytes(), b" minutes".to_vec()].concat() } else { b"Unlimited".to_vec() }));
 //|
 //|         std::string effective_up_limit;
-        let effective_up_limit: Vec<u8>;
+        let mut effective_up_limit: Vec<u8> = Vec::new();
 //|
 //|         if (*alt_enabled)
 //|         {
@@ -3622,7 +3649,7 @@ fn print_session(result: &tr_variant__Map) {
             shim::B(&Speed::new__3(alt_up, SpeedUnits::KByps).to_string__2()));
 //|
 //|         std::string effective_down_limit;
-        let effective_down_limit: Vec<u8>;
+        let mut effective_down_limit: Vec<u8> = Vec::new();
 //|
 //|         if (*alt_enabled)
 //|         {
@@ -3683,8 +3710,8 @@ fn print_session(result: &tr_variant__Map) {
 //|             if ((*alt_day & TR_SCHED_SUN) != 0)
 //|             {
             if (alt_day & TR_SCHED_SUN.0 as i64) != 0 {
-// [deviation: remote.297] fmt::print without arguments becomes bprint! (libraries.md 5.1)
 //|                 fmt::print("Sun ");
+// [deviation: remote.297] fmt::print without arguments becomes bprint! (libraries.md 5.1)
                 bprint!("Sun ");
 //|             }
             }
@@ -3693,8 +3720,8 @@ fn print_session(result: &tr_variant__Map) {
 //|             if ((*alt_day & TR_SCHED_MON) != 0)
 //|             {
             if (alt_day & TR_SCHED_MON.0 as i64) != 0 {
-// [deviation: remote.299] fmt::print without arguments becomes bprint! (libraries.md 5.1)
 //|                 fmt::print("Mon ");
+// [deviation: remote.299] fmt::print without arguments becomes bprint! (libraries.md 5.1)
                 bprint!("Mon ");
 //|             }
             }
@@ -3703,8 +3730,8 @@ fn print_session(result: &tr_variant__Map) {
 //|             if ((*alt_day & TR_SCHED_TUES) != 0)
 //|             {
             if (alt_day & TR_SCHED_TUES.0 as i64) != 0 {
-// [deviation: remote.1601] fmt::print without arguments becomes bprint! (libraries.md 5.1)
 //|                 fmt::print("Tue ");
+// [deviation: remote.1601] fmt::print without arguments becomes bprint! (libraries.md 5.1)
                 bprint!("Tue ");
 //|             }
             }
@@ -3713,8 +3740,8 @@ fn print_session(result: &tr_variant__Map) {
 //|             if ((*alt_day & TR_SCHED_WED) != 0)
 //|             {
             if (alt_day & TR_SCHED_WED.0 as i64) != 0 {
-// [deviation: remote.1603] fmt::print without arguments becomes bprint! (libraries.md 5.1)
 //|                 fmt::print("Wed ");
+// [deviation: remote.1603] fmt::print without arguments becomes bprint! (libraries.md 5.1)
                 bprint!("Wed ");
 //|             }
             }
@@ -3723,8 +3750,8 @@ fn print_session(result: &tr_variant__Map) {
 //|             if ((*alt_day & TR_SCHED_THURS) != 0)
 //|             {
             if (alt_day & TR_SCHED_THURS.0 as i64) != 0 {
-// [deviation: remote.1605] fmt::print without arguments becomes bprint! (libraries.md 5.1)
 //|                 fmt::print("Thu ");
+// [deviation: remote.1605] fmt::print without arguments becomes bprint! (libraries.md 5.1)
                 bprint!("Thu ");
 //|             }
             }
@@ -3733,8 +3760,8 @@ fn print_session(result: &tr_variant__Map) {
 //|             if ((*alt_day & TR_SCHED_FRI) != 0)
 //|             {
             if (alt_day & TR_SCHED_FRI.0 as i64) != 0 {
-// [deviation: remote.1607] fmt::print without arguments becomes bprint! (libraries.md 5.1)
 //|                 fmt::print("Fri ");
+// [deviation: remote.1607] fmt::print without arguments becomes bprint! (libraries.md 5.1)
                 bprint!("Fri ");
 //|             }
             }
@@ -3743,33 +3770,33 @@ fn print_session(result: &tr_variant__Map) {
 //|             if ((*alt_day & TR_SCHED_SAT) != 0)
 //|             {
             if (alt_day & TR_SCHED_SAT.0 as i64) != 0 {
-// [deviation: remote.1609] fmt::print without arguments becomes bprint! (libraries.md 5.1)
 //|                 fmt::print("Sat ");
+// [deviation: remote.1609] fmt::print without arguments becomes bprint! (libraries.md 5.1)
                 bprint!("Sat ");
 //|             }
             }
 //|
-// [deviation: remote.1610] fmt::print without arguments becomes bprint! (libraries.md 5.1)
 //|             fmt::print("\n");
+// [deviation: remote.1610] fmt::print without arguments becomes bprint! (libraries.md 5.1)
             bprint!("\n");
 //|         }
         }
 //|     }
     }
 //|
-// [deviation: remote.1611] fmt::print without arguments becomes bprint! (libraries.md 5.1)
 //|     fmt::print("\n");
+// [deviation: remote.1611] fmt::print without arguments becomes bprint! (libraries.md 5.1)
     bprint!("\n");
 //|
-// [deviation: remote.1612] fmt::print without arguments becomes bprint! (libraries.md 5.1)
 //|     fmt::print("MISC\n");
+// [deviation: remote.1612] fmt::print without arguments becomes bprint! (libraries.md 5.1)
     bprint!("MISC\n");
 //|
 //|     if (auto b = result.value_if<bool>(TR_KEY_start_added_torrents))
 //|     {
     if let Some(b) = result.value_if::<bool>(TR_KEY_start_added_torrents) {
-// [deviation: remote.1613] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|         fmt::print("  Autostart added torrents: {:s}\n", *b ? "Yes" : "No");
+// [deviation: remote.1613] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
         bprint!("  Autostart added torrents: {}\n", shim::B(if b { &b"Yes"[..] } else { &b"No"[..] }));
 //|     }
     }
@@ -3777,8 +3804,8 @@ fn print_session(result: &tr_variant__Map) {
 //|     if (auto b = result.value_if<bool>(TR_KEY_trash_original_torrent_files))
 //|     {
     if let Some(b) = result.value_if::<bool>(TR_KEY_trash_original_torrent_files) {
-// [deviation: remote.1614] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|         fmt::print("  Delete automatically added torrents: {:s}\n", *b ? "Yes" : "No");
+// [deviation: remote.1614] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
         bprint!("  Delete automatically added torrents: {}\n", shim::B(if b { &b"Yes"[..] } else { &b"No"[..] }));
 //|     }
     }
@@ -5073,7 +5100,7 @@ fn process_args(rpcurl: *const c_char, argc: i32, argv: *const *const c_char, co
                     if params.is_some() {
 //|                         if (auto const metainfo = get_encoded_metainfo(optarg); !std::empty(metainfo))
 //|                         {
-                        { let metainfo = get_encoded_metainfo(optarg_sv); if !metainfo.is_empty() {
+                        { let metainfo = get_encoded_metainfo(optarg); if !metainfo.is_empty() {
 //|                             params->try_emplace(TR_KEY_metainfo, metainfo);
                             params.as_mut().unwrap().try_emplace(TR_KEY_metainfo, metainfo);
 //|                         }

@@ -804,3 +804,12 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 - why-bug: passing an int where the callee's va_arg reads long is undefined behaviour in C; on common ABIs the upper 32 bits are whatever the register holds (usually zero-extended, so it works in practice).
 - translated-as: each argument is passed as an i64 (`1i64`, `CURL_NETRC_OPTIONAL as i64`, `!0i64`, `cfg.debug as i64`, `0i64`), the width libcurl reads; the values are unchanged (DEV remote.361 for the unbound CURLAUTH_ANY).
 - status: open
+
+## UB-remote-100
+- upstream: utils/remote.cc:982 (`*std::localtime(&now)` in format_date)
+- rust: crates/utils/src/remote.rs | anchor `// [upstream-bug: UB-remote-100]`, above the SAFETY note and the `shim::format_to_n` line in format_date
+- kind: ub-memory
+- what: `format_date` dereferences the result of `std::localtime(&now)` with no null check (`*std::localtime(&now)`); `now` is a server-supplied time (addedDate, doneDate, startDate, activityDate, dateCreated).
+- why-bug: `std::localtime` returns null when the time cannot be represented (for example a huge time_t), so the dereference is undefined behaviour; the result also lives in a static buffer shared between threads.
+- translated-as: `shim::fmt_strftime` converts with `localtime_r` into a zeroed `tm` and never dereferences a null, so an unrepresentable time formats the zeroed `tm` where upstream is undefined (DEV remote.104)
+- status: open
