@@ -24,9 +24,11 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | T5a-4 | part announcer_http.cc.02 (325-680) | haiku/low | done 466b0d7: 2 gaps, DEV announcer_http.150-160 (308k) | |
 | COORD | reassemble src/announcer_http.rs (line-check OK, 680 lines; 1401 rs lines), parts deleted | — | done | |
 | BF5a | build-fix 5a: register modules/tests, delete stubs torrent_ctor/announcer_http, tr_udp_core methods out of stubs/session.rs; target 387/387 | haiku/low | done 3c3e70e: CI PASSED, 564/0/9, 387/387/0/0, stubs 3 files/317 (207k) | docs/phase2/w5-build/BF5a.md |
-| R5a-1 | review announcer_http + BF hunks | haiku/low | in flight | R5a-1.md |
-| R5a-2 | review torrent_ctor, tr_udp + BF other files | haiku/low | in flight | R5a-2.md |
-| R5a-3 | review announcer_test, makemeta_test + BF test hunks | haiku/low | in flight | R5a-3.md |
+| R5a-1 | review announcer_http + BF hunks | haiku/low | done 1c1b33c: reject 0/1/3 (tag between SAFETY and unsafe) | R5a-1.md |
+| R5a-2 | review torrent_ctor, tr_udp + BF other files | haiku/low | done 051c2fc: reject 0/5/3, C1-C3 | R5a-2.md |
+| COORD | rulings D-106 | — | done | |
+| RF5a-1 | fix all R5a-1..3 findings per D-106 | haiku/low | in flight | docs/phase2/w5-reviews/RF5a-1-applied.md |
+| R5a-3 | review announcer_test, makemeta_test + BF test hunks | haiku/low | done 2f306c4: reject 0/2/0 + COORD (char const* vs *const u8 fixture cast) | R5a-3.md |
 
 ## Sub-wave status
 - **5a in progress** (D-105). Common brief docs/phase2/w5-notes/T5a-common.md.
