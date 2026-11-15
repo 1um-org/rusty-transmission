@@ -732,3 +732,30 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 - why-bug: a callback that fires after the test function returned writes a dead local (use-after-scope); it is reached only when the test has already failed.
 - translated-as: faithful behaviour (same capture; the failing path is unchanged)
 - status: open
+
+## UB-move_test-200
+- upstream: tests/libtransmission/move-test.cc:171 (`tr_torrentSetLocation(tor, target_dir, true, &state)` with the local `state`; the wait at :176)
+- rust: crates/libtransmission/src/tests/move_test.rs | 361 and 369 (anchors: `// [upstream-bug: UB-move_test-200]`, above the SAFETY notes of the setLocation wait closure and of the post-wait read)
+- kind: ub-memory
+- what: the session thread writes the caller's local `state` through the setme_state pointer; the test checks the wait's outcome only through EXPECT, so a timed-out wait lets the test body return while the move can still write `state`.
+- why-bug: the late write goes to a local that no longer exists (use-after-scope); it is reached only on the timed-out path, where the test has already failed.
+- translated-as: faithful behaviour (same capture and wait; the failing path is unchanged)
+- status: open
+
+## UB-move_test-201
+- upstream: tests/libtransmission/move-test.cc:90-95 (threadfunc writing `data->done`) and :117 (the wait on `data.done`)
+- rust: crates/libtransmission/src/tests/move_test.rs | 196, 200, 204 and 248 (anchors: `// [upstream-bug: UB-move_test-201]`, above the SAFETY notes of the threadfunc and of the wait closure)
+- kind: ub-memory
+- what: the session thread writes the test's local `TestIncompleteDirData` (`done`, and the block buffer it takes) through the pointer it was given; after a timed-out wait the loop ends and the local is dropped while the thread may still run.
+- why-bug: a late write to the dropped local is use-after-scope; it is reached only when the wait timed out and the test has already failed.
+- translated-as: faithful behaviour (same capture and wait; the failing path is unchanged)
+- status: open
+
+## UB-move_test-202
+- upstream: tests/libtransmission/move-test.cc:73-78 (completeness callback writing `*static_cast<tr_completeness*>(vc)`) and :124-129 (the wait on `completeness`)
+- rust: crates/libtransmission/src/tests/move_test.rs | 159, 271 and 279 (anchors: `// [upstream-bug: UB-move_test-202]`, above the SAFETY notes of the callback, of the wait closure and of the post-wait read)
+- kind: ub-memory
+- what: the session keeps the callback and its pointer to the test's local `completeness` after the body returns, so a completeness change delivered late (after a timed-out wait, or while a verify is still pending at the end of the body) writes a dead local.
+- why-bug: the write is use-after-scope; it is reached only when torrent activity outlives the test body, which happens on the failing path.
+- translated-as: faithful behaviour (same capture and wait; the failing path is unchanged)
+- status: open
