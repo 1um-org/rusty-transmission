@@ -1,0 +1,567 @@
+use crate::*;
+//@ upstream: tests/libtransmission/session-test.cc
+//| // This file Copyright (C) 2013-2022 Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #include <array>
+// [no-equivalent: #include of C++ standard library]
+//| #include <cstdlib>
+use libc;
+use std::ffi::{c_char};
+//| #include <cstring>
+// [no-equivalent: already imported]
+//| #include <ctime>
+// [no-equivalent: #include of C/C++ standard library]
+//| #include <initializer_list>
+// [no-equivalent: #include of C++ standard library]
+//| #include <map>
+// [no-equivalent: #include of C++ standard library]
+//| #include <memory>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string>
+// [no-equivalent: #include of C++ standard library]
+//| #include <string_view>
+// [no-equivalent: #include of C++ standard library]
+//| #include <vector>
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #include <libtransmission/transmission.h>
+use crate::transmission::*;
+//|
+//| #include <libtransmission/crypto-utils.h>
+use crate::crypto_utils::*;
+//| #include <libtransmission/file.h>
+use crate::file::*;
+//| #include <libtransmission/quark.h>
+use crate::quark::*;
+//| #include <libtransmission/session-id.h>
+use crate::session_id::*;
+//| #include <libtransmission/session.h>
+use crate::session::*;
+//| #include <libtransmission/utils.h>
+use crate::utils::*;
+//| #include <libtransmission/variant.h>
+use crate::variant::*;
+//| #include <libtransmission/version.h>
+use crate::version::*;
+//|
+//| #include "gtest/gtest.h"
+// [no-equivalent: replaced library googletest]
+//| #include "test-fixtures.h"
+use super::test_fixtures::*;
+use crate::shim::gtest::*;
+//|
+//| using namespace std::literals;
+// [no-equivalent: using-directive]
+//|
+//| namespace libtransmission::test
+// [no-equivalent: namespace flattened]
+//| {
+// [no-equivalent: namespace flattened]
+//|
+//| TEST_F(SessionTest, propertiesApi)
+//| {
+TEST_F!(SessionTest, propertiesApi, |this| {
+//|     // Note, this test is just for confirming that the getters/setters
+//|     // in both the tr_session class and in the C API bindings all work,
+//|     // e.g. you can get back the same value you set in.
+//|     //
+//|     // Confirming that each of these settings _does_ something in the session
+//|     // is a much broader scope and left to other tests :)
+//|
+//|     auto* const session = session_;
+    let session: *mut tr_session = this.session_;
+//|
+//|     // download dir
+//|
+//|     for (auto const& value : { "foo"sv, "bar"sv, ""sv })
+//|     {
+    for value in [sv!("foo"), sv!("bar"), sv!("")] {
+//|         session->setDownloadDir(value);
+        // SAFETY: session is the live session created in SetUp().
+        unsafe { (*session).setDownloadDir(value) };
+//|         EXPECT_EQ(value, session->downloadDir());
+        // SAFETY: session is the live session created in SetUp().
+        let got = unsafe { (*session).downloadDir() };
+        EXPECT_EQ!(value, got);
+//|         EXPECT_EQ(value, tr_sessionGetDownloadDir(session));
+        // SAFETY: the session returns a NUL-terminated string that it owns.
+        let got = unsafe { shim::cstr_to_sv(tr_sessionGetDownloadDir(session)) };
+        EXPECT_EQ!(value, got);
+//|
+//|         tr_sessionSetDownloadDir(session, std::string(value).c_str());
+        tr_sessionSetDownloadDir(session, shim::c_str(&value.to_vec()).as_ptr());
+//|         EXPECT_EQ(value, session->downloadDir());
+        // SAFETY: session is the live session created in SetUp().
+        let got = unsafe { (*session).downloadDir() };
+        EXPECT_EQ!(value, got);
+//|         EXPECT_EQ(value, tr_sessionGetDownloadDir(session));
+        // SAFETY: the session returns a NUL-terminated string that it owns.
+        let got = unsafe { shim::cstr_to_sv(tr_sessionGetDownloadDir(session)) };
+        EXPECT_EQ!(value, got);
+//|     }
+    }
+//|
+//|     tr_sessionSetDownloadDir(session, nullptr);
+    tr_sessionSetDownloadDir(session, std::ptr::null());
+//|     EXPECT_EQ(""sv, session->downloadDir());
+    // SAFETY: session is the live session created in SetUp().
+    let got = unsafe { (*session).downloadDir() };
+    EXPECT_EQ!(sv!(""), got);
+//|     EXPECT_EQ(""sv, tr_sessionGetDownloadDir(session));
+    // SAFETY: the session returns a NUL-terminated string that it owns.
+    let got = unsafe { shim::cstr_to_sv(tr_sessionGetDownloadDir(session)) };
+    EXPECT_EQ!(sv!(""), got);
+//|
+//|     // incomplete dir
+//|
+//|     for (auto const& value : { "foo"sv, "bar"sv, ""sv })
+//|     {
+    for value in [sv!("foo"), sv!("bar"), sv!("")] {
+//|         session->setIncompleteDir(value);
+        // SAFETY: session is the live session created in SetUp().
+        unsafe { (*session).setIncompleteDir(value) };
+//|         EXPECT_EQ(value, session->incompleteDir());
+        // SAFETY: session is the live session created in SetUp().
+        let got = unsafe { (*session).incompleteDir() };
+        EXPECT_EQ!(value, got);
+//|         EXPECT_EQ(value, tr_sessionGetIncompleteDir(session));
+        // SAFETY: the session returns a NUL-terminated string that it owns.
+        let got = unsafe { shim::cstr_to_sv(tr_sessionGetIncompleteDir(session)) };
+        EXPECT_EQ!(value, got);
+//|
+//|         tr_sessionSetIncompleteDir(session, std::string(value).c_str());
+        tr_sessionSetIncompleteDir(session, shim::c_str(&value.to_vec()).as_ptr());
+//|         EXPECT_EQ(value, session->incompleteDir());
+        // SAFETY: session is the live session created in SetUp().
+        let got = unsafe { (*session).incompleteDir() };
+        EXPECT_EQ!(value, got);
+//|         EXPECT_EQ(value, tr_sessionGetIncompleteDir(session));
+        // SAFETY: the session returns a NUL-terminated string that it owns.
+        let got = unsafe { shim::cstr_to_sv(tr_sessionGetIncompleteDir(session)) };
+        EXPECT_EQ!(value, got);
+//|     }
+    }
+//|
+//|     tr_sessionSetIncompleteDir(session, nullptr);
+    tr_sessionSetIncompleteDir(session, std::ptr::null());
+//|     EXPECT_EQ(""sv, session->incompleteDir());
+    // SAFETY: session is the live session created in SetUp().
+    let got = unsafe { (*session).incompleteDir() };
+    EXPECT_EQ!(sv!(""), got);
+//|     EXPECT_EQ(""sv, tr_sessionGetIncompleteDir(session));
+    // SAFETY: the session returns a NUL-terminated string that it owns.
+    let got = unsafe { shim::cstr_to_sv(tr_sessionGetIncompleteDir(session)) };
+    EXPECT_EQ!(sv!(""), got);
+//|
+//|     // script
+//|
+//|     for (auto const& type : { TR_SCRIPT_ON_TORRENT_ADDED, TR_SCRIPT_ON_TORRENT_DONE })
+//|     {
+    for r#type in [TR_SCRIPT_ON_TORRENT_ADDED, TR_SCRIPT_ON_TORRENT_DONE] {
+//|         for (auto const& value : { "foo"sv, "bar"sv, ""sv })
+//|         {
+        for value in [sv!("foo"), sv!("bar"), sv!("")] {
+//|             session->setScript(type, value);
+            // SAFETY: session is the live session created in SetUp().
+            unsafe { (*session).setScript(r#type, value) };
+//|             EXPECT_EQ(value, session->script(type));
+            // SAFETY: session is the live session created in SetUp().
+            let got = unsafe { (*session).script(r#type) };
+            EXPECT_EQ!(value, got);
+//|             EXPECT_EQ(value, tr_sessionGetScript(session, type));
+            // SAFETY: the session returns a NUL-terminated string that it owns.
+            let got = unsafe { shim::cstr_to_sv(tr_sessionGetScript(session, r#type)) };
+            EXPECT_EQ!(value, got);
+//|
+//|             tr_sessionSetScript(session, type, std::string(value).c_str());
+            tr_sessionSetScript(session, r#type, shim::c_str(&value.to_vec()).as_ptr());
+//|             EXPECT_EQ(value, session->script(type));
+            // SAFETY: session is the live session created in SetUp().
+            let got = unsafe { (*session).script(r#type) };
+            EXPECT_EQ!(value, got);
+//|             EXPECT_EQ(value, tr_sessionGetScript(session, type));
+            // SAFETY: the session returns a NUL-terminated string that it owns.
+            let got = unsafe { shim::cstr_to_sv(tr_sessionGetScript(session, r#type)) };
+            EXPECT_EQ!(value, got);
+//|         }
+        }
+//|
+//|         tr_sessionSetScript(session, type, nullptr);
+        tr_sessionSetScript(session, r#type, std::ptr::null());
+//|         EXPECT_EQ(""sv, session->script(type));
+        // SAFETY: session is the live session created in SetUp().
+        let got = unsafe { (*session).script(r#type) };
+        EXPECT_EQ!(sv!(""), got);
+//|         EXPECT_EQ(""sv, tr_sessionGetScript(session, type));
+        // SAFETY: the session returns a NUL-terminated string that it owns.
+        let got = unsafe { shim::cstr_to_sv(tr_sessionGetScript(session, r#type)) };
+        EXPECT_EQ!(sv!(""), got);
+//|
+//|         for (auto const value : { true, false })
+//|         {
+        for value in [true, false] {
+//|             session->useScript(type, value);
+            // SAFETY: session is the live session created in SetUp().
+            unsafe { (*session).useScript(r#type, value) };
+//|             EXPECT_EQ(value, session->useScript(type));
+            // SAFETY: session is the live session created in SetUp().
+            let got = unsafe { (*session).useScript__2(r#type) };
+            EXPECT_EQ!(value, got);
+//|             EXPECT_EQ(value, tr_sessionIsScriptEnabled(session, type));
+            EXPECT_EQ!(value, tr_sessionIsScriptEnabled(session, r#type));
+//|
+//|             tr_sessionSetScriptEnabled(session, type, value);
+            tr_sessionSetScriptEnabled(session, r#type, value);
+//|             EXPECT_EQ(value, session->useScript(type));
+            // SAFETY: session is the live session created in SetUp().
+            let got = unsafe { (*session).useScript__2(r#type) };
+            EXPECT_EQ!(value, got);
+//|             EXPECT_EQ(value, tr_sessionIsScriptEnabled(session, type));
+            EXPECT_EQ!(value, tr_sessionIsScriptEnabled(session, r#type));
+//|         }
+        }
+//|     }
+    }
+//|
+//|     // incomplete dir enabled
+//|
+//|     for (auto const value : { true, false })
+//|     {
+    for value in [true, false] {
+//|         session->useIncompleteDir(value);
+        // SAFETY: session is the live session created in SetUp().
+        unsafe { (*session).useIncompleteDir__2(value) };
+//|         EXPECT_EQ(value, session->useIncompleteDir());
+        // SAFETY: session is the live session created in SetUp().
+        let got = unsafe { (*session).useIncompleteDir() };
+        EXPECT_EQ!(value, got);
+//|         EXPECT_EQ(value, tr_sessionIsIncompleteDirEnabled(session));
+        EXPECT_EQ!(value, tr_sessionIsIncompleteDirEnabled(session));
+//|
+//|         tr_sessionSetIncompleteDirEnabled(session, value);
+        tr_sessionSetIncompleteDirEnabled(session, value);
+//|         EXPECT_EQ(value, session->useIncompleteDir());
+        // SAFETY: session is the live session created in SetUp().
+        let got = unsafe { (*session).useIncompleteDir() };
+        EXPECT_EQ!(value, got);
+//|         EXPECT_EQ(value, tr_sessionIsIncompleteDirEnabled(session));
+        EXPECT_EQ!(value, tr_sessionIsIncompleteDirEnabled(session));
+//|     }
+    }
+//|
+//|     // blocklist url
+//|
+//|     for (auto const& value : { "foo"sv, "bar"sv, ""sv })
+//|     {
+    for value in [sv!("foo"), sv!("bar"), sv!("")] {
+//|         session->setBlocklistUrl(value);
+        // SAFETY: session is the live session created in SetUp().
+        unsafe { (*session).setBlocklistUrl(value) };
+//|         EXPECT_EQ(value, session->blocklistUrl());
+        // SAFETY: session is the live session created in SetUp().
+        let got = unsafe { (*session).blocklistUrl() };
+        EXPECT_EQ!(value, got);
+//|         EXPECT_EQ(value, tr_blocklistGetURL(session));
+        // SAFETY: the session returns a NUL-terminated string that it owns.
+        let got = unsafe { shim::cstr_to_sv(tr_blocklistGetURL(session)) };
+        EXPECT_EQ!(value, got);
+//|
+//|         tr_blocklistSetURL(session, std::string(value).c_str());
+        tr_blocklistSetURL(session, shim::c_str(&value.to_vec()).as_ptr());
+//|         EXPECT_EQ(value, session->blocklistUrl());
+        // SAFETY: session is the live session created in SetUp().
+        let got = unsafe { (*session).blocklistUrl() };
+        EXPECT_EQ!(value, got);
+//|         EXPECT_EQ(value, tr_blocklistGetURL(session));
+        // SAFETY: the session returns a NUL-terminated string that it owns.
+        let got = unsafe { shim::cstr_to_sv(tr_blocklistGetURL(session)) };
+        EXPECT_EQ!(value, got);
+//|     }
+    }
+//|
+//|     tr_blocklistSetURL(session, nullptr);
+    tr_blocklistSetURL(session, std::ptr::null());
+//|     EXPECT_EQ(""sv, session->blocklistUrl());
+    // SAFETY: session is the live session created in SetUp().
+    let got = unsafe { (*session).blocklistUrl() };
+    EXPECT_EQ!(sv!(""), got);
+//|     EXPECT_EQ(""sv, tr_blocklistGetURL(session));
+    // SAFETY: the session returns a NUL-terminated string that it owns.
+    let got = unsafe { shim::cstr_to_sv(tr_blocklistGetURL(session)) };
+    EXPECT_EQ!(sv!(""), got);
+//|
+//|     // rpc username
+//|
+//|     for (auto const& value : { "foo"sv, "bar"sv, ""sv })
+//|     {
+    for value in [sv!("foo"), sv!("bar"), sv!("")] {
+//|         tr_sessionSetRPCUsername(session, std::string{ value }.c_str());
+        tr_sessionSetRPCUsername(session, shim::c_str(&value.to_vec()).as_ptr());
+//|         EXPECT_EQ(value, tr_sessionGetRPCUsername(session));
+        // SAFETY: the session returns a NUL-terminated string that it owns.
+        let got = unsafe { shim::cstr_to_sv(tr_sessionGetRPCUsername(session)) };
+        EXPECT_EQ!(value, got);
+//|     }
+    }
+//|
+//|     tr_sessionSetRPCUsername(session, nullptr);
+    tr_sessionSetRPCUsername(session, std::ptr::null());
+//|     EXPECT_EQ(""sv, tr_sessionGetRPCUsername(session));
+    // SAFETY: the session returns a NUL-terminated string that it owns.
+    let got = unsafe { shim::cstr_to_sv(tr_sessionGetRPCUsername(session)) };
+    EXPECT_EQ!(sv!(""), got);
+//|
+//|     // rpc password (unsalted)
+//|
+//|     {
+    {
+//|         auto const value = "foo"sv;
+        let value = sv!("foo");
+//|         tr_sessionSetRPCPassword(session, std::string{ value }.c_str());
+        tr_sessionSetRPCPassword(session, shim::c_str(&value.to_vec()).as_ptr());
+//|         EXPECT_NE(value, tr_sessionGetRPCPassword(session));
+        // SAFETY: the session returns a NUL-terminated string that it owns.
+        let got = unsafe { shim::cstr_to_sv(tr_sessionGetRPCPassword(session)) };
+        EXPECT_NE!(value, got);
+//|         EXPECT_EQ('{', tr_sessionGetRPCPassword(session)[0]);
+        // SAFETY: the session returns a NUL-terminated string, and index 0 is in bounds of it.
+        let first = unsafe { *tr_sessionGetRPCPassword(session).add(0) } as u8;
+        EXPECT_EQ!(b'{', first);
+//|     }
+    }
+//|
+//|     // rpc password (salted)
+//|
+//|     {
+    {
+//|         auto const plaintext = "foo"sv;
+        let plaintext = sv!("foo");
+//|         auto const salted = tr_ssha1(plaintext);
+        let salted = tr_ssha1(plaintext);
+//|         tr_sessionSetRPCPassword(session, salted.c_str());
+        tr_sessionSetRPCPassword(session, shim::c_str(&salted).as_ptr());
+//|         EXPECT_EQ(salted, tr_sessionGetRPCPassword(session));
+        // SAFETY: the session returns a NUL-terminated string that it owns.
+        let got = unsafe { shim::cstr_to_sv(tr_sessionGetRPCPassword(session)) };
+        EXPECT_EQ!(salted, got);
+//|     }
+    }
+//|
+//|     // blocklist enabled
+//|
+//|     for (auto const value : { true, false })
+//|     {
+    for value in [true, false] {
+//|         session->set_blocklist_enabled(value);
+        // SAFETY: session is the live session created in SetUp().
+        unsafe { (*session).set_blocklist_enabled(value) };
+//|         EXPECT_EQ(value, session->blocklist_enabled());
+        // SAFETY: session is the live session created in SetUp().
+        let got = unsafe { (*session).blocklist_enabled() };
+        EXPECT_EQ!(value, got);
+//|         EXPECT_EQ(value, tr_blocklistIsEnabled(session));
+        EXPECT_EQ!(value, tr_blocklistIsEnabled(session));
+//|
+//|         tr_sessionSetIncompleteDirEnabled(session, value);
+        tr_sessionSetIncompleteDirEnabled(session, value);
+//|         EXPECT_EQ(value, session->blocklist_enabled());
+        // SAFETY: session is the live session created in SetUp().
+        let got = unsafe { (*session).blocklist_enabled() };
+        EXPECT_EQ!(value, got);
+//|         EXPECT_EQ(value, tr_blocklistIsEnabled(session));
+        EXPECT_EQ!(value, tr_blocklistIsEnabled(session));
+//|     }
+    }
+//| }
+});
+//|
+//| TEST_F(SessionTest, peerId)
+//| {
+TEST_F!(SessionTest, peerId, |_this| {
+//|     auto const peer_id_prefix = std::string{ PEERID_PREFIX };
+    let peer_id_prefix: Vec<u8> = PEERID_PREFIX.to_vec();
+//|
+//|     for (int i = 0; i < 100000; ++i)
+//|     {
+    let mut i: i32 = 0;
+    while i < 100000 {
+//|         // get a new peer-id
+//|         auto const buf = tr_peerIdInit();
+        let buf = tr_peerIdInit();
+//|
+//|         // confirm that it begins with peer_id_prefix
+//|         auto const peer_id = std::string_view{ reinterpret_cast<char const*>(buf.data()), std::size(buf) };
+        let peer_id: &[u8] = &buf[..];
+//|         EXPECT_EQ(peer_id_prefix, peer_id.substr(0, peer_id_prefix.size()));
+        EXPECT_EQ!(peer_id_prefix, &peer_id[0..peer_id_prefix.len()]);
+//|
+//|         // confirm that its total is evenly divisible by 36
+//|         int val = 0;
+        let mut val: i32 = 0;
+//|         auto const suffix = peer_id.substr(peer_id_prefix.size());
+        let suffix: &[u8] = &peer_id[peer_id_prefix.len()..];
+//|         for (char const ch : suffix)
+//|         {
+        for ch in suffix.iter().copied() {
+//|             auto const tmp = std::array<char, 2>{ ch, '\0' };
+            let tmp: [u8; 2] = [ch, b'\0'];
+//|             val += strtoul(tmp.data(), nullptr, 36);
+            // SAFETY: tmp is a NUL-terminated two-byte array and a null end pointer is allowed.
+            let parsed = unsafe { libc::strtoul(tmp.as_ptr() as *const c_char, std::ptr::null_mut(), 36) };
+            val = (val as u64).wrapping_add(parsed) as i32;
+//|         }
+        }
+//|
+//|         EXPECT_EQ(0, val % 36);
+        EXPECT_EQ!(0, val % 36);
+//|     }
+        i += 1;
+    }
+//| }
+});
+//|
+//| namespace current_time_mock
+//| {
+pub mod current_time_mock {
+//| namespace
+// [no-equivalent: anonymous namespace; items are private]
+//| {
+// [no-equivalent: anonymous namespace; items are private]
+//|
+//| auto value = time_t{};
+static value: shim::Global<i64> = shim::Global::new(|| 0);
+//|
+//| time_t get()
+//| {
+pub(crate) fn get() -> i64 {
+//|     return value;
+    // SAFETY: the mock clock is only used from the test thread, as upstream.
+    return unsafe { *value.get() };
+//| }
+}
+//|
+//| void set(time_t now)
+//| {
+pub(crate) fn set(now: i64) {
+//|     value = now;
+    // SAFETY: the mock clock is only used from the test thread, as upstream.
+    unsafe { *value.get() = now };
+//| }
+}
+//|
+//| } // unnamed namespace
+// [no-equivalent: anonymous namespace; items are private]
+//| } // namespace current_time_mock
+}
+//|
+//| TEST_F(SessionTest, sessionId)
+//| {
+TEST_F!(SessionTest, sessionId, |_this| {
+//| #ifdef __sun
+// [no-equivalent-block: out-of-scope platform]
+//|     // FIXME: File locking doesn't work as expected
+//|     GTEST_SKIP();
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//|     EXPECT_FALSE(tr_session_id::is_local(""));
+    EXPECT_FALSE!(tr_session_id::is_local(sv!("")));
+//|     EXPECT_FALSE(tr_session_id::is_local("test"));
+    EXPECT_FALSE!(tr_session_id::is_local(sv!("test")));
+//|
+//|     current_time_mock::set(0U);
+    current_time_mock::set(0);
+//|     auto session_id = std::make_unique<tr_session_id>(current_time_mock::get);
+    let mut session_id: Option<Box<tr_session_id>> = Some(Box::new(tr_session_id::new(Some(current_time_mock::get))));
+//|
+//|     EXPECT_NE(""sv, session_id->sv());
+    EXPECT_NE!(sv!(""), session_id.as_ref().unwrap().sv());
+//|     EXPECT_EQ(session_id->sv(), session_id->c_str()) << session_id->sv() << ", " << session_id->c_str();
+    // SAFETY: c_str() points at the NUL-terminated session id that session_id owns.
+    let cs = unsafe { shim::cstr_to_sv(session_id.as_ref().unwrap().c_str()) };
+    EXPECT_EQ!(session_id.as_ref().unwrap().sv(), cs; shim::B(session_id.as_ref().unwrap().sv()), ", ", shim::B(cs));
+//|     EXPECT_EQ(48U, strlen(session_id->c_str()));
+    // SAFETY: c_str() points at the NUL-terminated session id that session_id owns.
+    let len = unsafe { libc::strlen(session_id.as_ref().unwrap().c_str()) };
+    EXPECT_EQ!(48, len);
+//|     auto session_id_str_1 = std::string{ session_id->sv() };
+    let session_id_str_1: Vec<u8> = session_id.as_ref().unwrap().sv().to_vec();
+//|     EXPECT_TRUE(tr_session_id::is_local(session_id_str_1));
+    EXPECT_TRUE!(tr_session_id::is_local(&session_id_str_1));
+//|
+//|     current_time_mock::set(current_time_mock::get() + (3600U - 1U));
+    current_time_mock::set(current_time_mock::get() + (3600u32.wrapping_sub(1) as i64));
+//|     EXPECT_TRUE(tr_session_id::is_local(session_id_str_1));
+    EXPECT_TRUE!(tr_session_id::is_local(&session_id_str_1));
+//|     auto session_id_str_2 = std::string{ session_id->sv() };
+    let mut session_id_str_2: Vec<u8> = session_id.as_ref().unwrap().sv().to_vec();
+//|     EXPECT_EQ(session_id_str_1, session_id_str_2);
+    EXPECT_EQ!(session_id_str_1, session_id_str_2);
+//|
+//|     current_time_mock::set(3600U);
+    current_time_mock::set(3600);
+//|     EXPECT_TRUE(tr_session_id::is_local(session_id_str_1));
+    EXPECT_TRUE!(tr_session_id::is_local(&session_id_str_1));
+//|     session_id_str_2 = std::string{ session_id->sv() };
+    session_id_str_2 = session_id.as_ref().unwrap().sv().to_vec();
+//|     EXPECT_NE(session_id_str_1, session_id_str_2);
+    EXPECT_NE!(session_id_str_1, session_id_str_2);
+//|     EXPECT_EQ(session_id_str_2, session_id->c_str());
+    // SAFETY: c_str() points at the NUL-terminated session id that session_id owns.
+    let cs = unsafe { shim::cstr_to_sv(session_id.as_ref().unwrap().c_str()) };
+    EXPECT_EQ!(session_id_str_2, cs);
+//|     EXPECT_EQ(48U, strlen(session_id->c_str()));
+    // SAFETY: c_str() points at the NUL-terminated session id that session_id owns.
+    let len = unsafe { libc::strlen(session_id.as_ref().unwrap().c_str()) };
+    EXPECT_EQ!(48, len);
+//|
+//|     EXPECT_TRUE(tr_session_id::is_local(session_id_str_2));
+    EXPECT_TRUE!(tr_session_id::is_local(&session_id_str_2));
+//|     EXPECT_TRUE(tr_session_id::is_local(session_id_str_1));
+    EXPECT_TRUE!(tr_session_id::is_local(&session_id_str_1));
+//|     current_time_mock::set(7200U);
+    current_time_mock::set(7200);
+//|     EXPECT_TRUE(tr_session_id::is_local(session_id_str_2));
+    EXPECT_TRUE!(tr_session_id::is_local(&session_id_str_2));
+//|     EXPECT_TRUE(tr_session_id::is_local(session_id_str_1));
+    EXPECT_TRUE!(tr_session_id::is_local(&session_id_str_1));
+//|
+//|     auto const session_id_str_3 = std::string{ session_id->sv() };
+    let session_id_str_3: Vec<u8> = session_id.as_ref().unwrap().sv().to_vec();
+//|     EXPECT_EQ(48U, std::size(session_id_str_3));
+    EXPECT_EQ!(48, session_id_str_3.len());
+//|     EXPECT_NE(session_id_str_2, session_id_str_3);
+    EXPECT_NE!(session_id_str_2, session_id_str_3);
+//|     EXPECT_NE(session_id_str_1, session_id_str_3);
+    EXPECT_NE!(session_id_str_1, session_id_str_3);
+//|
+//|     EXPECT_TRUE(tr_session_id::is_local(session_id_str_3));
+    EXPECT_TRUE!(tr_session_id::is_local(&session_id_str_3));
+//|     EXPECT_TRUE(tr_session_id::is_local(session_id_str_2));
+    EXPECT_TRUE!(tr_session_id::is_local(&session_id_str_2));
+//|     EXPECT_FALSE(tr_session_id::is_local(session_id_str_1));
+    EXPECT_FALSE!(tr_session_id::is_local(&session_id_str_1));
+//|
+//|     current_time_mock::set(36000U);
+    current_time_mock::set(36000);
+//|     EXPECT_TRUE(tr_session_id::is_local(session_id_str_3));
+    EXPECT_TRUE!(tr_session_id::is_local(&session_id_str_3));
+//|     EXPECT_TRUE(tr_session_id::is_local(session_id_str_2));
+    EXPECT_TRUE!(tr_session_id::is_local(&session_id_str_2));
+//|     EXPECT_FALSE(tr_session_id::is_local(session_id_str_1));
+    EXPECT_FALSE!(tr_session_id::is_local(&session_id_str_1));
+//|
+//|     session_id.reset();
+    session_id = None;
+//|     EXPECT_FALSE(tr_session_id::is_local(session_id_str_3));
+    EXPECT_FALSE!(tr_session_id::is_local(&session_id_str_3));
+//|     EXPECT_FALSE(tr_session_id::is_local(session_id_str_2));
+    EXPECT_FALSE!(tr_session_id::is_local(&session_id_str_2));
+//|     EXPECT_FALSE(tr_session_id::is_local(session_id_str_1));
+    EXPECT_FALSE!(tr_session_id::is_local(&session_id_str_1));
+//| }
+});
+//|
