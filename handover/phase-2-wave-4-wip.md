@@ -86,10 +86,16 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | T4f-1 | part peer_mgr.h.01 (h:1-373) | haiku/low | done 42f05a5: 1 gap; BF: h.02 must declare static tr_peer_info__n_known_connectable, field order; listen_socket_address returns ref (stub differs) (221k) | |
 | T4f-2 | part peer_mgr.h.02 (h:374-723) | haiku/low | done 37b1a39: 0 gaps, DEV 050 (223k) | |
 | T4f-3 | part peer_mgr.cc.02 (cc:367-706) | haiku/low | done 338fa8d: 4 gaps, DEV 100-104 (329k) | |
-| T4f-5 | part peer_mgr.cc.04 (cc:1148-1598) | haiku/low | in flight | |
-| TT4f-1 | net_test.cc.01 (1-340) | haiku/low | in flight | |
-| T4f-4 | part peer_mgr.cc.03 (cc:707-1147) | haiku/low | in flight | |
-| T4f-6..9, TT4f-2..3 | per D-095 | haiku/low | queued | brief docs/phase2/w4-notes/T4f-common.md |
+| T4f-5 | part peer_mgr.cc.04 (cc:1148-1598) | haiku/low | done 2a89beb: 3 gaps, DEV 200-203; BF: peers type (cc.02 concrete vs peer_msgs dyn), session blocklist()/top_bandwidth_ (322k) | |
+| TT4f-1 | net_test.cc.01 (1-340) | haiku/low | done 915a8d6: 9 TEST_F, 2 gaps; wrong trailer (180k) | |
+| T4f-4 | part peer_mgr.cc.03 (cc:707-1147) | haiku/low | done 7adfcdb: 1 gap, DEV 150-155; BF: tr_peerMsgs→tr_peer base cast, virtual calls, Peers types (notes); wrong trailer (243k) | |
+| TT4f-2 | net_test.cc.02 (341-686) | haiku/low | done 1ef9bab: 14 TEST_F, 0 gaps (77k) | |
+| TT4f-3 | net_test.cc.03 (687-977) + tr_peer_info_test.rs | haiku/low | done 67c4918: 8+2 TEST_F, 0 gaps, DEV tr_peer_info_test.300-301 (174k) | |
+| COORD | reassemble src/tests/net_test.rs (line-check OK, 31 TEST_F), parts deleted | — | done 96fcd33 | |
+| T4f-7 | part peer_mgr.cc.05 (cc:1599-2014) | haiku/low | done e5704c5: 0 gaps, DEV 300; wrong trailer (247k) | |
+| T4f-6 | part peer_mgr.cc.01 (cc:1-366) | haiku/low | in flight | |
+| T4f-8 | part peer_mgr.cc.06 (cc:2015-2436) | haiku/low | in flight | |
+| T4f-9 | part peer_mgr.cc.07 (cc:2437-2856) | haiku/low | in flight | brief docs/phase2/w4-notes/T4f-common.md |
 
 ## Status for the successor COORD
 COORD2 handover: 4a-4e closed; read D-073..D-094 first. Counts at 4e end: CI PASSED, cargo test 511/0/9, pass-compare 334/334/0/0 (+7 extra), unsafe 1923/SAFETY 1919/MISSING 0, stubs 5 files/311 items. Evidence logs: ci-logs/*-p2w4-4e-final*. Nothing in flight except the hung container (see blocker); tree clean. Resume at **4f**. COORD3 (2026-11-14): 4f plan D-095, batch 1 T4f-1/2/3 started.
