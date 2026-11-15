@@ -136,7 +136,9 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | TT5j-2, -4, -6 | resume .02 (298-472), rename .02 (229-497), handshake .02 (319-523) | haiku/low | done: 0020ebf (8 TEST_F; 134k), 6001e55 (2 TEST_F; 208k), 59ed469+e0e05e7 (3 TEST_F, 1 gap) | TT5j-2/4/6.md |
 | COORD | reassemble resume_test.rs (d304fb7), rename_test.rs (b2abad9), handshake_test.rs; line-check OK; `//|` counts checked; parts deleted | — | done | |
 | BF5j | build-fix per docs/phase2/w5-build/BF5j-brief.md | sonnet/low | done f781263: CI PASSED, 689/0/11, pass-compare 512/513 (D-110), MISSING 0, stubs 0; code fixes torrent.rs (dropped `else` in on_metainfo_completed, stale file_subpath_c_ refresh; D-093(a)); torrent DEV locators shifted; no DEV id lost; COORD devcheck bad = torrents.001, session_id.005, handshake.150 (withdrawn) + handshake.201 (pre-existing parser quirk, tag present at 399) (159k) | BF5j.md |
-| R5j-1..3 | resume_test.rs (819) + torrent.rs BF hunks / rename_test.rs (887) + mod.rs, DEVIATIONS.md hunks / handshake_test.rs (951) | haiku/low | running | R5j-1..3.md |
+| R5j-1..3 | resume_test.rs (819) + torrent.rs BF hunks / rename_test.rs (887) + mod.rs, DEVIATIONS.md hunks / handshake_test.rs (951) | haiku/low | done: 0de279f reject 0/2/1 + COORD (cache-refresh tags); 3570c74 reject 0/5/2 (wrapping, aliasing); b27fa29 reject 1/7/1 (latent aliasing of `res`) | R5j-1..3.md |
+| COORD | rulings D-133 (+ K1 clarification) | — | done 07341e3 | |
+| RF5j-1 | D-133 all items + full CI | sonnet/low | running | RF5j-1-applied.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
