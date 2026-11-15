@@ -1,0 +1,720 @@
+//| class tr_swarm
+//| {
+//| public:
+// [no-equivalent: access specifier]
+//|     using Peers = std::vector<std::shared_ptr<tr_peerMsgs>>;
+pub type tr_swarm__Peers = Vec<shim::SharedPtr<tr_peerMsgs>>;
+//|     using Pool = small::map<tr_socket_address, std::shared_ptr<tr_peer_info>>;
+// [deviation: peer_mgr.100]
+pub type tr_swarm__Pool = BTreeMap<tr_socket_address, shim::SharedPtr<tr_peer_info>>;
+//|
+//|     class WishlistMediator final : public Wishlist::Mediator
+//|     {
+//|     public:
+// [no-equivalent: access specifier]
+//|         explicit WishlistMediator(tr_swarm& swarm)
+impl tr_swarm__WishlistMediator {
+pub fn new(swarm: &mut tr_swarm) -> Self {
+let mut this = Self {
+//|             : tor_{ *swarm.tor }
+tor_: swarm.tor,
+//|             , swarm_{ swarm }
+swarm_: swarm as *mut tr_swarm,
+};
+//|         {
+//|         }
+this
+} }
+//|
+//|         [[nodiscard]] bool client_has_block(tr_block_index_t block) const override;
+// [no-equivalent: declaration; definition in source section]
+//|         [[nodiscard]] bool client_has_piece(tr_piece_index_t piece) const override;
+// [no-equivalent: declaration; definition in source section]
+//|         [[nodiscard]] bool client_wants_piece(tr_piece_index_t piece) const override;
+// [no-equivalent: declaration; definition in source section]
+//|         [[nodiscard]] bool is_sequential_download() const override;
+// [no-equivalent: declaration; definition in source section]
+//|         [[nodiscard]] tr_piece_index_t sequential_download_from_piece() const override;
+// [no-equivalent: declaration; definition in source section]
+//|         [[nodiscard]] size_t count_piece_replication(tr_piece_index_t piece) const override;
+// [no-equivalent: declaration; definition in source section]
+//|         [[nodiscard]] tr_block_span_t block_span(tr_piece_index_t piece) const override;
+// [no-equivalent: declaration; definition in source section]
+//|         [[nodiscard]] tr_piece_index_t piece_count() const override;
+// [no-equivalent: declaration; definition in source section]
+//|         [[nodiscard]] tr_priority_t priority(tr_piece_index_t piece) const override;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|         [[nodiscard]] libtransmission::ObserverTag observe_files_wanted_changed(
+//|             libtransmission::SimpleObservable<tr_torrent*, tr_file_index_t const*, tr_file_index_t, bool>::Observer observer)
+//|             override;
+// [no-equivalent: declaration; definition in source section]
+//|         [[nodiscard]] libtransmission::ObserverTag observe_peer_disconnect(
+//|             libtransmission::SimpleObservable<tr_torrent*, tr_bitfield const&, tr_bitfield const&>::Observer observer) override;
+// [no-equivalent: declaration; definition in source section]
+//|         [[nodiscard]] libtransmission::ObserverTag observe_got_bad_piece(
+//|             libtransmission::SimpleObservable<tr_torrent*, tr_piece_index_t>::Observer observer) override;
+// [no-equivalent: declaration; definition in source section]
+//|         [[nodiscard]] libtransmission::ObserverTag observe_got_bitfield(
+//|             libtransmission::SimpleObservable<tr_torrent*, tr_bitfield const&>::Observer observer) override;
+// [no-equivalent: declaration; definition in source section]
+//|         [[nodiscard]] libtransmission::ObserverTag observe_got_block(
+//|             libtransmission::SimpleObservable<tr_torrent*, tr_block_index_t>::Observer observer) override;
+// [no-equivalent: declaration; definition in source section]
+//|         [[nodiscard]] libtransmission::ObserverTag observe_got_choke(
+//|             libtransmission::SimpleObservable<tr_torrent*, tr_bitfield const&>::Observer observer) override;
+// [no-equivalent: declaration; definition in source section]
+//|         [[nodiscard]] libtransmission::ObserverTag observe_got_have(
+//|             libtransmission::SimpleObservable<tr_torrent*, tr_piece_index_t>::Observer observer) override;
+// [no-equivalent: declaration; definition in source section]
+//|         [[nodiscard]] libtransmission::ObserverTag observe_got_have_all(
+//|             libtransmission::SimpleObservable<tr_torrent*>::Observer observer) override;
+// [no-equivalent: declaration; definition in source section]
+//|         [[nodiscard]] libtransmission::ObserverTag observe_got_reject(
+//|             libtransmission::SimpleObservable<tr_torrent*, tr_peer*, tr_block_index_t>::Observer observer) override;
+// [no-equivalent: declaration; definition in source section]
+//|         [[nodiscard]] libtransmission::ObserverTag observe_piece_completed(
+//|             libtransmission::SimpleObservable<tr_torrent*, tr_piece_index_t>::Observer observer) override;
+// [no-equivalent: declaration; definition in source section]
+//|         [[nodiscard]] libtransmission::ObserverTag observe_priority_changed(
+//|             libtransmission::SimpleObservable<tr_torrent*, tr_file_index_t const*, tr_file_index_t, tr_priority_t>::Observer
+//|                 observer) override;
+// [no-equivalent: declaration; definition in source section]
+//|         [[nodiscard]] libtransmission::ObserverTag observe_sent_cancel(
+//|             libtransmission::SimpleObservable<tr_torrent*, tr_peer*, tr_block_index_t>::Observer observer) override;
+// [no-equivalent: declaration; definition in source section]
+//|         [[nodiscard]] libtransmission::ObserverTag observe_sent_request(
+//|             libtransmission::SimpleObservable<tr_torrent*, tr_peer*, tr_block_span_t>::Observer observer) override;
+// [no-equivalent: declaration; definition in source section]
+//|         [[nodiscard]] libtransmission::ObserverTag observe_sequential_download_changed(
+//|             libtransmission::SimpleObservable<tr_torrent*, bool>::Observer observer) override;
+// [no-equivalent: declaration; definition in source section]
+//|         [[nodiscard]] libtransmission::ObserverTag observe_sequential_download_from_piece_changed(
+//|             libtransmission::SimpleObservable<tr_torrent*, tr_piece_index_t>::Observer observer) override;
+// [no-equivalent: declaration; definition in source section]
+//|
+//|     private:
+// [no-equivalent: access specifier]
+//|         tr_torrent& tor_;
+// [no-equivalent: field; see struct tr_swarm__WishlistMediator below]
+//|         tr_swarm& swarm_;
+// [no-equivalent: field; see struct tr_swarm__WishlistMediator below]
+//|     };
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct tr_swarm__WishlistMediator {
+    tor_: *mut tr_torrent,
+    swarm_: *mut tr_swarm,
+}
+impl Wishlist__Mediator for tr_swarm__WishlistMediator {
+    fn client_has_block(&self, block: tr_block_index_t) -> bool {
+        tr_swarm__WishlistMediator::client_has_block(self, block)
+    }
+    fn client_has_piece(&self, piece: tr_piece_index_t) -> bool {
+        tr_swarm__WishlistMediator::client_has_piece(self, piece)
+    }
+    fn client_wants_piece(&self, piece: tr_piece_index_t) -> bool {
+        tr_swarm__WishlistMediator::client_wants_piece(self, piece)
+    }
+    fn is_sequential_download(&self) -> bool {
+        tr_swarm__WishlistMediator::is_sequential_download(self)
+    }
+    fn sequential_download_from_piece(&self) -> tr_piece_index_t {
+        tr_swarm__WishlistMediator::sequential_download_from_piece(self)
+    }
+    fn count_piece_replication(&self, piece: tr_piece_index_t) -> usize {
+        tr_swarm__WishlistMediator::count_piece_replication(self, piece)
+    }
+    fn block_span(&self, piece: tr_piece_index_t) -> tr_block_span_t {
+        tr_swarm__WishlistMediator::block_span(self, piece)
+    }
+    fn piece_count(&self) -> tr_piece_index_t {
+        tr_swarm__WishlistMediator::piece_count(self)
+    }
+    fn priority(&self, piece: tr_piece_index_t) -> tr_priority_t {
+        tr_swarm__WishlistMediator::priority(self, piece)
+    }
+    fn observe_files_wanted_changed(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *const tr_file_index_t, tr_file_index_t, bool)>) -> ObserverTag {
+        tr_swarm__WishlistMediator::observe_files_wanted_changed(self, observer)
+    }
+    // [gap: observer argument by reference (tr_bitfield const&) passed as raw pointer in the Args tuple]
+    fn observe_peer_disconnect(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *const tr_bitfield, *const tr_bitfield)>) -> ObserverTag {
+        tr_swarm__WishlistMediator::observe_peer_disconnect(self, observer)
+    }
+    fn observe_got_bad_piece(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, tr_piece_index_t)>) -> ObserverTag {
+        tr_swarm__WishlistMediator::observe_got_bad_piece(self, observer)
+    }
+    // [gap: observer argument by reference (tr_bitfield const&) passed as raw pointer in the Args tuple]
+    fn observe_got_bitfield(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *const tr_bitfield)>) -> ObserverTag {
+        tr_swarm__WishlistMediator::observe_got_bitfield(self, observer)
+    }
+    fn observe_got_block(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, tr_block_index_t)>) -> ObserverTag {
+        tr_swarm__WishlistMediator::observe_got_block(self, observer)
+    }
+    // [gap: observer argument by reference (tr_bitfield const&) passed as raw pointer in the Args tuple]
+    fn observe_got_choke(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *const tr_bitfield)>) -> ObserverTag {
+        tr_swarm__WishlistMediator::observe_got_choke(self, observer)
+    }
+    fn observe_got_have(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, tr_piece_index_t)>) -> ObserverTag {
+        tr_swarm__WishlistMediator::observe_got_have(self, observer)
+    }
+    fn observe_got_have_all(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent,)>) -> ObserverTag {
+        tr_swarm__WishlistMediator::observe_got_have_all(self, observer)
+    }
+    fn observe_got_reject(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *mut tr_peer, tr_block_index_t)>) -> ObserverTag {
+        tr_swarm__WishlistMediator::observe_got_reject(self, observer)
+    }
+    fn observe_piece_completed(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, tr_piece_index_t)>) -> ObserverTag {
+        tr_swarm__WishlistMediator::observe_piece_completed(self, observer)
+    }
+    fn observe_priority_changed(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *const tr_file_index_t, tr_file_index_t, tr_priority_t)>) -> ObserverTag {
+        tr_swarm__WishlistMediator::observe_priority_changed(self, observer)
+    }
+    fn observe_sent_cancel(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *mut tr_peer, tr_block_index_t)>) -> ObserverTag {
+        tr_swarm__WishlistMediator::observe_sent_cancel(self, observer)
+    }
+    fn observe_sent_request(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *mut tr_peer, tr_block_span_t)>) -> ObserverTag {
+        tr_swarm__WishlistMediator::observe_sent_request(self, observer)
+    }
+    fn observe_sequential_download_changed(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, bool)>) -> ObserverTag {
+        tr_swarm__WishlistMediator::observe_sequential_download_changed(self, observer)
+    }
+    fn observe_sequential_download_from_piece_changed(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, tr_piece_index_t)>) -> ObserverTag {
+        tr_swarm__WishlistMediator::observe_sequential_download_from_piece_changed(self, observer)
+    }
+}
+//|
+//|     [[nodiscard]] auto unique_lock() const
+//|     {
+impl tr_swarm {
+pub fn unique_lock(&self) -> shim::RecursiveGuard<'static> {
+//|         return tor->unique_lock();
+// [deviation: peer_mgr.104]
+// SAFETY: tor is live for the swarm's lifetime, as in upstream
+return unsafe { (*self.tor).unique_lock() };
+//|     }
+} }
+//|
+//|     tr_swarm(tr_peerMgr* manager_in, tr_torrent* tor_in) noexcept
+impl tr_swarm {
+pub fn new(manager_in: *mut tr_peerMgr, tor_in: *mut tr_torrent) -> Box<Self> {
+let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
+peer_disconnect: SimpleObservable::new(),
+got_bitfield: SimpleObservable::new(),
+got_block: SimpleObservable::new(),
+got_choke: SimpleObservable::new(),
+got_have: SimpleObservable::new(),
+got_have_all: SimpleObservable::new(),
+got_reject: SimpleObservable::new(),
+sent_cancel: SimpleObservable::new(),
+sent_request: SimpleObservable::new(),
+// [deviation: peer_mgr.103]
+stats: RefCell::new(tr_swarm_stats::new()),
+optimistic_unchoke_time_scaler: 0,
+is_running: false,
+//|         : manager{ manager_in }
+manager: manager_in,
+//|         , tor{ tor_in }
+tor: tor_in,
+//|         , tags_{ {
+webseeds: Vec::new(),
+peers: Vec::new(),
+wishlist_mediator: tr_swarm__WishlistMediator { tor_: null_mut(), swarm_: null_mut() },
+wishlist: None,
+connectable_pool: BTreeMap::new(),
+optimistic: null_mut(),
+get_client_advertised_port: Box::new(|| tr_port::default()),
+tags_: std::array::from_fn(|_| ObserverTag::new()),
+pool_is_all_upload_only_: Cell::new(None),
+}));
+//|               tor_in->done_.observe([this](tr_torrent*, bool) { on_torrent_done(); }),
+// SAFETY: this_ptr comes from Box::into_raw above and stays valid until Box::from_raw at the end; tor outlives the swarm, as in upstream
+unsafe {
+(*this_ptr).wishlist_mediator = tr_swarm__WishlistMediator::new(&mut *this_ptr);
+(*this_ptr).get_client_advertised_port = Box::new(move || (*(*(*this_ptr).tor).session).advertisedPeerPort());
+(*this_ptr).tags_[0] = (*tor_in).done_.observe(Box::new(move |_: (*mut tr_torrent, bool)| (*this_ptr).on_torrent_done()));
+//|               tor_in->doomed_.observe([this](tr_torrent*) { on_torrent_doomed(); }),
+(*this_ptr).tags_[1] = (*tor_in).doomed_.observe(Box::new(move |_: (*mut tr_torrent,)| (*this_ptr).on_torrent_doomed()));
+//|               tor_in->got_bad_piece_.observe([this](tr_torrent*, tr_piece_index_t p) { on_got_bad_piece(p); }),
+(*this_ptr).tags_[2] = (*tor_in).got_bad_piece_.observe(Box::new(move |(_, p): (*mut tr_torrent, tr_piece_index_t)| (*this_ptr).on_got_bad_piece(p)));
+//|               tor_in->got_metainfo_.observe([this](tr_torrent*) { on_got_metainfo(); }),
+(*this_ptr).tags_[3] = (*tor_in).got_metainfo_.observe(Box::new(move |_: (*mut tr_torrent,)| (*this_ptr).on_got_metainfo()));
+//|               tor_in->piece_completed_.observe([this](tr_torrent*, tr_piece_index_t p) { on_piece_completed(p); }),
+(*this_ptr).tags_[4] = (*tor_in).piece_completed_.observe(Box::new(move |(_, p): (*mut tr_torrent, tr_piece_index_t)| (*this_ptr).on_piece_completed(p)));
+//|               tor_in->started_.observe([this](tr_torrent*) { on_torrent_started(); }),
+(*this_ptr).tags_[5] = (*tor_in).started_.observe(Box::new(move |_: (*mut tr_torrent,)| (*this_ptr).on_torrent_started()));
+//|               tor_in->stopped_.observe([this](tr_torrent*) { on_torrent_stopped(); }),
+(*this_ptr).tags_[6] = (*tor_in).stopped_.observe(Box::new(move |_: (*mut tr_torrent,)| (*this_ptr).on_torrent_stopped()));
+//|               tor_in->swarm_is_all_upload_only_.observe([this](tr_torrent* /*tor*/) { on_swarm_is_all_upload_only(); }),
+(*this_ptr).tags_[7] = (*tor_in).swarm_is_all_upload_only_.observe(Box::new(move |_: (*mut tr_torrent,)| (*this_ptr).on_swarm_is_all_upload_only()));
+//|           } }
+//|     {
+//|         rebuild_webseeds();
+(*this_ptr).rebuild_webseeds();
+//|     }
+}
+// SAFETY: this_ptr came from Box::into_raw in this constructor and is consumed exactly once here
+return unsafe { Box::from_raw(this_ptr) };
+} }
+//|
+//|     tr_swarm(tr_swarm&&) = delete;
+// [no-equivalent: deleted special member]
+//|     tr_swarm(tr_swarm const&) = delete;
+// [no-equivalent: deleted special member]
+//|     tr_swarm& operator=(tr_swarm&&) = delete;
+// [no-equivalent: deleted special member]
+//|     tr_swarm& operator=(tr_swarm const&) = delete;
+// [no-equivalent: deleted special member]
+//|
+//|     ~tr_swarm()
+//|     {
+impl Drop for tr_swarm {
+fn drop(&mut self) {
+//|         auto const lock = unique_lock();
+let lock = self.unique_lock();
+//|         TR_ASSERT(!is_running);
+TR_ASSERT!(!self.is_running);
+//|         TR_ASSERT(std::empty(peers));
+TR_ASSERT!(self.peers.is_empty());
+//|     }
+} }
+//|
+//|     [[nodiscard]] uint16_t count_active_webseeds(uint64_t now) const noexcept
+//|     {
+impl tr_swarm {
+pub fn count_active_webseeds(&self, now: u64) -> u16 {
+//|         if (!tor->is_running() || tor->is_done())
+//|         {
+// SAFETY: tor is live for the swarm's lifetime, as in upstream
+if unsafe { !(*self.tor).is_running() || (*self.tor).is_done() } {
+//|             return {};
+return 0;
+//|         }
+}
+//|
+//|         return std::count_if(
+//|             std::begin(webseeds),
+//|             std::end(webseeds),
+//|             [&now](auto const& webseed) { return webseed->get_piece_speed(now, TR_DOWN).base_quantity() != 0U; });
+return self.webseeds.iter().filter(|webseed| webseed.as_ref().unwrap().get_piece_speed(now, TR_DOWN).base_quantity() != 0).count() as u16;
+//|     }
+} }
+//|
+//|     [[nodiscard]] TR_CONSTEXPR20 auto peerCount() const noexcept
+// [no-equivalent: C++ language-version macro]
+//|     {
+impl tr_swarm {
+pub fn peerCount(&self) -> usize {
+//|         return std::size(peers);
+return self.peers.len();
+//|     }
+} }
+//|
+//|     void remove_peer(std::shared_ptr<tr_peerMsgs> const& peer)
+//|     {
+impl tr_swarm {
+pub fn remove_peer(&mut self, peer: &shim::SharedPtr<tr_peerMsgs>) {
+//|         auto const lock = unique_lock();
+let lock = self.unique_lock();
+//|
+//|         peer_disconnect.emit(tor, peer->has(), peer->active_requests);
+// SAFETY: peer is a live peer of this swarm, as in upstream
+unsafe { self.peer_disconnect.emit((self.tor, (*peer.get()).has() as *const tr_bitfield, &(*peer.get()).base.active_requests as *const tr_bitfield)); }
+//|
+//|         auto const& peer_info = peer->peer_info;
+// SAFETY: peer is a live peer of this swarm, as in upstream
+let peer_info = unsafe { &(*peer.get()).peer_info };
+//|         TR_ASSERT(peer_info);
+TR_ASSERT!(peer_info.is_some());
+//|
+//|         --stats.peer_count;
+{
+let n = self.stats.borrow().peer_count;
+self.stats.borrow_mut().peer_count = n.wrapping_sub(1);
+}
+//|         --stats.peer_from_count[peer_info->from_first()];
+// SAFETY: peer_info is a live peer info of this swarm, as in upstream
+let from_first = unsafe { (*peer_info.get()).from_first() };
+{
+let i = from_first.0 as usize;
+let n = self.stats.borrow().peer_from_count[i];
+self.stats.borrow_mut().peer_from_count[i] = n.wrapping_sub(1);
+}
+//|
+//|         if (auto iter = std::find(std::begin(peers), std::end(peers), peer); iter != std::end(peers))
+//|         {
+{
+let iter = self.peers.iter().position(|e| *e == *peer).unwrap_or(self.peers.len());
+if iter != self.peers.len() {
+//|             peers.erase(iter);
+self.peers.remove(iter);
+//|             TR_ASSERT(stats.peer_count == peerCount());
+TR_ASSERT!(self.stats.borrow().peer_count as usize == self.peerCount());
+//|         }
+} }
+//|     }
+} }
+//|
+//|     void remove_all_peers()
+//|     {
+impl tr_swarm {
+pub fn remove_all_peers(&mut self) {
+//|         auto tmp = Peers{};
+let mut tmp: tr_swarm__Peers = Vec::new();
+//|         std::swap(tmp, peers);
+std::mem::swap(&mut tmp, &mut self.peers);
+//|         for (auto const& peer : tmp)
+//|         {
+for peer in tmp.iter() {
+//|             remove_peer(peer);
+self.remove_peer(peer);
+//|         }
+}
+//|
+//|         TR_ASSERT(stats.peer_count == 0);
+TR_ASSERT!(self.stats.borrow().peer_count == 0);
+//|     }
+} }
+//|
+//|     [[nodiscard]] TR_CONSTEXPR20 auto is_all_upload_only() const noexcept
+// [no-equivalent: C++ language-version macro]
+//|     {
+impl tr_swarm {
+pub fn is_all_upload_only(&self) -> bool {
+//|         if (!pool_is_all_upload_only_)
+//|         {
+if self.pool_is_all_upload_only_.get().is_none() {
+//|             pool_is_all_upload_only_ = std::all_of(
+//|                 std::begin(connectable_pool),
+//|                 std::end(connectable_pool),
+//|                 [](auto const& key_val) { return key_val.second->is_upload_only(); });
+// SAFETY: pool entries are live peer infos owned by the pool, as in upstream
+self.pool_is_all_upload_only_.set(Some(self.connectable_pool.values().all(|key_val| unsafe { (*key_val.get()).is_upload_only() })));
+//|         }
+}
+//|
+//|         return *pool_is_all_upload_only_;
+return self.pool_is_all_upload_only_.get().unwrap();
+//|     }
+} }
+//|
+//|     [[nodiscard]] std::shared_ptr<tr_peer_info> get_existing_peer_info(tr_socket_address const& socket_address) const noexcept
+//|     {
+impl tr_swarm {
+pub fn get_existing_peer_info(&self, socket_address: &tr_socket_address) -> shim::SharedPtr<tr_peer_info> {
+//|         if (auto it = connectable_pool.find(socket_address); it != std::end(connectable_pool))
+//|         {
+{
+let it = self.connectable_pool.get(socket_address);
+if it.is_some() {
+//|             return it->second;
+return it.unwrap().clone();
+//|         }
+} }
+//|
+//|         return {};
+return shim::SharedPtr::null();
+//|     }
+} }
+//|
+//|     std::shared_ptr<tr_peer_info> ensure_info_exists(
+//|         tr_socket_address const& socket_address,
+//|         uint8_t const flags,
+//|         tr_peer_from const from)
+//|     {
+impl tr_swarm {
+pub fn ensure_info_exists(&mut self, socket_address: &tr_socket_address, flags: u8, from: tr_peer_from) -> shim::SharedPtr<tr_peer_info> {
+//|         TR_ASSERT(socket_address.is_valid());
+TR_ASSERT!(socket_address.is_valid());
+//|         TR_ASSERT(from < TR_PEER_FROM_N_TYPES);
+TR_ASSERT!(from < TR_PEER_FROM_N_TYPES);
+//|
+//|         auto peer_info = get_existing_peer_info(socket_address);
+let mut peer_info = self.get_existing_peer_info(socket_address);
+//|         if (peer_info)
+//|         {
+if peer_info.is_some() {
+//|             peer_info->found_at(from);
+// SAFETY: peer_info is a live peer info of this swarm, as in upstream
+unsafe { (*peer_info.get()).found_at(from); }
+//|             peer_info->set_pex_flags(flags);
+// SAFETY: peer_info is a live peer info of this swarm, as in upstream
+unsafe { (*peer_info.get()).set_pex_flags(flags); }
+//|         }
+}
+//|         else
+//|         {
+else {
+//|             peer_info = connectable_pool
+//|                             .try_emplace(
+//|                                 socket_address,
+//|                                 std::make_shared<tr_peer_info>(
+//|                                     socket_address,
+//|                                     flags,
+//|                                     from,
+//|                                     tor->session->global_address(socket_address.address().type).value_or(tr_address{}),
+//|                                     get_client_advertised_port))
+//|                             .first->second;
+// [gap: std::function copy]
+let this_swarm: *mut Self = self as *mut Self;
+// SAFETY: this_swarm is the live swarm that owns this copy, as in upstream
+let advertised_port: Box<dyn FnMut() -> tr_port> = Box::new(move || unsafe { (*(*(*this_swarm).tor).session).advertisedPeerPort() });
+// SAFETY: tor and its session outlive this call, as in upstream
+let global_address = unsafe { (*(*self.tor).session).global_address(socket_address.address().r#type) };
+let new_info = shim::make_shared(tr_peer_info::new(socket_address.clone(), flags, from, global_address.unwrap_or(tr_address::new()), advertised_port));
+peer_info = self.connectable_pool.entry(socket_address.clone()).or_insert(new_info).clone();
+//|             ++stats.known_peer_from_count[from];
+{
+let i = from.0 as usize;
+let n = self.stats.borrow().known_peer_from_count[i];
+self.stats.borrow_mut().known_peer_from_count[i] = n.wrapping_add(1);
+}
+//|         }
+}
+//|
+//|         mark_all_upload_only_flag_dirty();
+self.mark_all_upload_only_flag_dirty();
+//|
+//|         return peer_info;
+return peer_info;
+//|     }
+} }
+//|
+//|     static void peer_callback_bt(tr_peerMsgs* const msgs, tr_peer_event const& event, void* const vs)
+//|     {
+impl tr_swarm {
+pub fn peer_callback_bt(msgs: *mut tr_peerMsgs, event: &tr_peer_event, vs: *mut c_void) {
+// SAFETY: msgs and vs are the live peer and swarm handed to this callback by peer-msgs, as in upstream
+unsafe {
+//|         TR_ASSERT(msgs != nullptr);
+TR_ASSERT!(!msgs.is_null());
+//|         auto* s = static_cast<tr_swarm*>(vs);
+let s: *mut tr_swarm = vs as *mut tr_swarm;
+//|         TR_ASSERT(msgs->swarm == s);
+TR_ASSERT!((*msgs).base.swarm == s);
+//|         auto const lock = s->unique_lock();
+let lock = (*s).unique_lock();
+//|
+//|         switch (event.type)
+//|         {
+match event.r#type {
+//|         case tr_peer_event::Type::ClientSentCancel:
+//|             {
+tr_peer_event__Type::ClientSentCancel => {
+//|                 auto* const tor = s->tor;
+let tor = (*s).tor;
+//|                 auto const loc = tor->piece_loc(event.pieceIndex, event.offset);
+let loc = (*tor).piece_loc(event.pieceIndex, event.offset, 0);
+//|                 s->sent_cancel.emit(tor, msgs, loc.block);
+(*s).sent_cancel.emit((tor, &mut (*msgs).base as *mut tr_peer, loc.block));
+//|             }
+}
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+//|
+//|         case tr_peer_event::Type::ClientSentPieceData:
+//|             {
+tr_peer_event__Type::ClientSentPieceData => {
+//|                 auto* const tor = s->tor;
+let tor = (*s).tor;
+//|
+//|                 tor->bytes_uploaded_ += event.length;
+(*tor).bytes_uploaded_.operator_add_assign(event.length as u64);
+//|                 tr_announcerAddBytes(tor, TR_ANN_UP, event.length);
+tr_announcerAddBytes(tor, TR_ANN_UP, event.length);
+//|                 tor->set_date_active(tr_time());
+(*tor).set_date_active(tr_time());
+//|                 tor->session->add_uploaded(event.length);
+(*(*tor).session).add_uploaded(event.length);
+//|             }
+}
+//|
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+//|
+//|         case tr_peer_event::Type::ClientGotPieceData:
+tr_peer_event__Type::ClientGotPieceData => {
+//|             on_client_got_piece_data(s->tor, event.length, tr_time());
+on_client_got_piece_data((*s).tor, event.length, tr_time());
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+}
+//|
+//|         case tr_peer_event::Type::ClientGotHave:
+tr_peer_event__Type::ClientGotHave => {
+//|             s->got_have.emit(s->tor, event.pieceIndex);
+(*s).got_have.emit(((*s).tor, event.pieceIndex));
+//|             s->mark_all_upload_only_flag_dirty();
+(*s).mark_all_upload_only_flag_dirty();
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+}
+//|
+//|         case tr_peer_event::Type::ClientGotHaveAll:
+tr_peer_event__Type::ClientGotHaveAll => {
+//|             s->got_have_all.emit(s->tor);
+(*s).got_have_all.emit(((*s).tor,));
+//|             s->mark_all_upload_only_flag_dirty();
+(*s).mark_all_upload_only_flag_dirty();
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+}
+//|
+//|         case tr_peer_event::Type::ClientGotHaveNone:
+tr_peer_event__Type::ClientGotHaveNone => {
+//|             s->mark_all_upload_only_flag_dirty();
+(*s).mark_all_upload_only_flag_dirty();
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+}
+//|
+//|         case tr_peer_event::Type::ClientGotBitfield:
+tr_peer_event__Type::ClientGotBitfield => {
+//|             s->got_bitfield.emit(s->tor, msgs->has());
+(*s).got_bitfield.emit(((*s).tor, (*msgs).has() as *const tr_bitfield));
+//|             s->mark_all_upload_only_flag_dirty();
+(*s).mark_all_upload_only_flag_dirty();
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+}
+//|
+//|         case tr_peer_event::Type::ClientGotChoke:
+tr_peer_event__Type::ClientGotChoke => {
+//|             s->got_choke.emit(s->tor, msgs->active_requests);
+(*s).got_choke.emit(((*s).tor, &(*msgs).base.active_requests as *const tr_bitfield));
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+}
+//|
+//|         case tr_peer_event::Type::ClientGotPort:
+tr_peer_event__Type::ClientGotPort => {
+//|             // We have 2 cases:
+//|             // 1. We don't know the listening port of this peer (i.e. incoming connection and first time ClientGotPort)
+//|             // 2. We got a new listening port from a known peer
+//|             if (auto const& info = msgs->peer_info;
+//|                 !std::empty(event.port) && info && (std::empty(info->listen_port()) || info->listen_port() != event.port))
+//|             {
+{
+let info = &(*msgs).peer_info;
+if !event.port.empty() && info.is_some() && ((*info.get()).listen_port().empty() || (*info.get()).listen_port() != event.port) {
+//|                 s->on_got_port(msgs, event);
+(*s).on_got_port(msgs, event);
+//|             }
+}
+}
+//|
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+}
+//|
+//|         case tr_peer_event::Type::ClientGotSuggest:
+//|         case tr_peer_event::Type::ClientGotAllowedFast:
+tr_peer_event__Type::ClientGotSuggest | tr_peer_event__Type::ClientGotAllowedFast => {
+//|             // not currently supported
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+}
+//|
+//|         case tr_peer_event::Type::Error:
+tr_peer_event__Type::Error => {
+//|             if (event.err == ERANGE || event.err == EMSGSIZE || event.err == ENOTCONN)
+//|             {
+if event.err == libc::ERANGE || event.err == libc::EMSGSIZE || event.err == libc::ENOTCONN {
+//|                 // some protocol error from the peer
+//|                 msgs->disconnect_soon();
+(*msgs).disconnect_soon();
+//|                 tr_logAddDebugSwarm(
+//|                     s,
+//|                     fmt::format(
+//|                         "setting {} is_disconnecting_ flag because we got [({}) {}]",
+//|                         msgs->display_name(),
+//|                         event.err,
+//|                         tr_strerror(event.err)));
+// [deviation: peer_mgr.101]
+tr_logAddDebugSwarm!(&*s, bformat!("setting {} is_disconnecting_ flag because we got [({}) {}]", shim::B(&(*msgs).display_name()), event.err, shim::B(shim::cstr_to_sv(tr_strerror(event.err)))));
+//|             }
+}
+//|             else
+//|             {
+else {
+//|                 tr_logAddDebugSwarm(s, fmt::format("unhandled error: ({}) {}", event.err, tr_strerror(event.err)));
+// [deviation: peer_mgr.102]
+tr_logAddDebugSwarm!(&*s, bformat!("unhandled error: ({}) {}", event.err, shim::B(shim::cstr_to_sv(tr_strerror(event.err)))));
+//|             }
+}
+//|
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+}
+//|
+//|         default:
+_ => {
+//|             peer_callback_common(msgs, event, s);
+peer_callback_common(msgs, event, s);
+//|             break;
+// [no-equivalent: trailing break; the match arm ends the case]
+}
+//|         }
+}
+//|     }
+} } }
+//|
+//|     libtransmission::SimpleObservable<tr_torrent*, tr_bitfield const& /*bitfield*/, tr_bitfield const& /*active requests*/>
+//|         peer_disconnect;
+// [no-equivalent: field; see struct tr_swarm below]
+//|     libtransmission::SimpleObservable<tr_torrent*, tr_bitfield const&> got_bitfield;
+// [no-equivalent: field; see struct tr_swarm below]
+//|     libtransmission::SimpleObservable<tr_torrent*, tr_block_index_t> got_block;
+// [no-equivalent: field; see struct tr_swarm below]
+//|     libtransmission::SimpleObservable<tr_torrent*, tr_bitfield const&> got_choke;
+// [no-equivalent: field; see struct tr_swarm below]
+//|     libtransmission::SimpleObservable<tr_torrent*, tr_piece_index_t> got_have;
+// [no-equivalent: field; see struct tr_swarm below]
+//|     libtransmission::SimpleObservable<tr_torrent*> got_have_all;
+// [no-equivalent: field; see struct tr_swarm below]
+//|     libtransmission::SimpleObservable<tr_torrent*, tr_peer*, tr_block_index_t> got_reject;
+// [no-equivalent: field; see struct tr_swarm below]
+//|     libtransmission::SimpleObservable<tr_torrent*, tr_peer*, tr_block_index_t> sent_cancel;
+// [no-equivalent: field; see struct tr_swarm below]
+//|     libtransmission::SimpleObservable<tr_torrent*, tr_peer*, tr_block_span_t> sent_request;
+// [no-equivalent: field; see struct tr_swarm below]
+//|
+//|     mutable tr_swarm_stats stats = {};
+// [no-equivalent: field; see struct tr_swarm below]
+//|
+//|     uint8_t optimistic_unchoke_time_scaler = 0;
+// [no-equivalent: field; see struct tr_swarm below]
+//|
+//|     bool is_running = false;
+// [no-equivalent: field; see struct tr_swarm below]
+//|
+//|     tr_peerMgr* const manager;
+// [no-equivalent: field; see struct tr_swarm below]
+//|
+//|     tr_torrent* const tor;
+// [no-equivalent: field; see struct tr_swarm below]
+//|
+//|     std::vector<std::unique_ptr<tr_webseed>> webseeds;
+// [no-equivalent: field; see struct tr_swarm below]
+//|
+//|     Peers peers;
+// [no-equivalent: field; see struct tr_swarm below]
+//|
+//|     // depends-on: tor
+//|     WishlistMediator wishlist_mediator{ *this };
+// [no-equivalent: field; see struct tr_swarm below]
+//|     std::unique_ptr<Wishlist> wishlist;
+// [no-equivalent: field; see struct tr_swarm below]
+//|
+//|     Pool connectable_pool;
+// [no-equivalent: field; see struct tr_swarm below]
+//|
+//|     tr_peerMsgs* optimistic = nullptr; /* the optimistic peer, or nullptr if none */
+// [no-equivalent: field; see struct tr_swarm below]
+//|
+//|     std::function<tr_port()> const get_client_advertised_port = [this]
+//|     {
+//|         return tor->session->advertisedPeerPort();
+//|     };
+// [no-equivalent: field; see struct tr_swarm below]
+//|
