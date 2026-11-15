@@ -111,6 +111,10 @@ D-073: 16 modules + 6 tests, sub-waves 4a..4g (handover/phase-2-wave-3.md "Propo
 | RF4f-3 | fix D-098 (1)-(4) | haiku/low | done 98bef06: CI PASSED, 544/0/9, 367/367 (130k) | RF4f-3-applied.md |
 | VR4f-2 | re-verify RF4f-3 + final evidence | haiku/low | done 662d760: torrent/session/announcer stubs sign-off; peer_mgr locator-only reject; CI PASSED 544/0/9, 367/367/0/0, unsafe 2213/2203/0, stubs 323 (126k) | VR4f-2.md |
 | RF4f-4 | DEV locators 200/502/503/603 | haiku/low | done 24ee852 (COORD checked) | |
+| T4g-1 | announcer_common.rs whole + part announcer.h.01 | haiku/low | in flight | |
+| T4g-2 | part announcer.cc.01 (cc:1-363) | haiku/low | in flight | |
+| T4g-7 | part announcer_udp.cc.01 (udp:1-361) | haiku/low | in flight | |
+| T4g-3..6, 8, 9 | per D-100 | haiku/low | queued | brief docs/phase2/w4-notes/T4g-common.md |
 
 ## Status for the successor COORD
 COORD2 handover: 4a-4e closed; read D-073..D-094 first. Counts at 4e end: CI PASSED, cargo test 511/0/9, pass-compare 334/334/0/0 (+7 extra), unsafe 1923/SAFETY 1919/MISSING 0, stubs 5 files/311 items. Evidence logs: ci-logs/*-p2w4-4e-final*. Nothing in flight except the hung container (see blocker); tree clean. Resume at **4f**. COORD3 (2026-11-14): 4f plan D-095, batch 1 T4f-1/2/3 started.
@@ -123,6 +127,7 @@ COORD2 handover: 4a-4e closed; read D-073..D-094 first. Counts at 4e end: CI PAS
 - **4d CLOSED** (D-090): LEDGER 2 rows set. Carried: C4 structural (D-089).
 - **4e CLOSED** (D-094): LEDGER 3 rows set. Carried: stale test DEV locators (cosmetic).
 - **4f CLOSED** (D-099): LEDGER 4 rows set. Carried: D-097(h) Miri list, D-097(i) W5 items, session.004 (D-098(1)).
+- **Now: 4g** (D-100, COORD3), batch 1 started.
 - **Previously next: 4f** (peer-mgr 3,6k lines: header + 4 `.cc` parts per w4-plan §4 A4, refine to ≤ ~450-line parts as D-087/D-091; tests `net-test` (977) and `tr-peer-info-test` (161); supersedes stubs/peer_mgr.rs, creates the `announcer` stub; keep the D-089 raw-pointer `tr_peerMgrGetNextRequests` signature or re-point both callers). Then 4g (announcer, announcer-udp, announcer-common; supersedes the announcer stub). Order lessons: run the header and class-body parts first, then the rest (D-090); RF on sonnet/low; builds per D-092 until the hung container is gone. COORD brief for successors: handover/coord-brief-wave-4.md.
 
 ## Open blocker for OWNER
