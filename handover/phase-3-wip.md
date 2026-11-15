@@ -25,3 +25,4 @@ Start state: working tree clean at COORD1 start (stale Phase 2 worker RF5n-1 lef
 - U4 (worker sonnet, 000d994): `tools/devcheck/devcheck.py`; report `docs/phase3/U4-devcheck-report.md`; bundles `target/p3-devreview/slice-01..15.md` (not committed; regenerate per `docs/phase3/U4-devcheck.md`). Rulings D-155. U5 started: brief `docs/phase3/devreview/R-common.md`, reports `docs/phase3/devreview/R-NN.md`.
 - U5 round 1: R-01..R-15 in `docs/phase3/devreview/`, 173 findings; rulings D-156.
 - U6a closed D-157 (877bfa9 + COORD locator apply): devcheck 0 findings. Next: U6b (R-01..R-15 findings) and U5b (second review of the 165 relocated + 16 new rows) — U5b reviewers read only, may run alongside U6b.
+- U6b-1 closed, U5b reviews R-B1/R-B2 done (D-158). Next U6b-2 (R-06..R-15 + R-B1/B2), then U6c (housekeeping D-134(b) + any leftovers), U6d verify (devcheck, CI, pass-compare, review of tr_dht.rs change 716dd4b and a sample of the withdrawn rows).
