@@ -1538,7 +1538,7 @@ impl tr_torrent {
 //|             sequential_download_changed_.emit(this, is_sequential);
             // [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
             let this: *mut tr_torrent = self;
-            // SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it (Phase 4 Miri list, D-106(a), D-111(a))
+            // SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it; the `&mut self` receiver is itself live across the emit, so an observer that reaches the torrent by another pointer (e.g. `session->torrents().get(id)`) aliases it too (Phase 4 Miri list, D-106(a), D-111(a))
             unsafe { (*this).sequential_download_changed_.emit((this, is_sequential)) };
 //|             set_dirty();
             self.set_dirty(true);
@@ -1572,7 +1572,7 @@ impl tr_torrent {
 //|             sequential_download_from_piece_changed_.emit(this, piece);
             // [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
             let this: *mut tr_torrent = self;
-            // SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it (Phase 4 Miri list, D-106(a), D-111(a))
+            // SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it; the `&mut self` receiver is itself live across the emit, so an observer that reaches the torrent by another pointer (e.g. `session->torrents().get(id)`) aliases it too (Phase 4 Miri list, D-106(a), D-111(a))
             unsafe { (*this).sequential_download_from_piece_changed_.emit((this, piece)) };
 //|             return true;
             return true;
@@ -2457,7 +2457,7 @@ self.files_wanted_.set__2(files, n_files, wanted);
 self.completion_.invalidate_size_when_done();
 //|         files_wanted_changed_.emit(this, files, n_files, wanted);
 // [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
-// SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it (Phase 4 Miri list, D-106(a), D-111(a))
+// SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it; the `&mut self` receiver is itself live across the emit, so an observer that reaches the torrent by another pointer (e.g. `session->torrents().get(id)`) aliases it too (Phase 4 Miri list, D-106(a), D-111(a))
 { let this_ptr = self as *mut tr_torrent; unsafe { (*this_ptr).files_wanted_changed_.emit((this_ptr, files, n_files, wanted)) }; }
 //|
 //|         if (!is_bootstrapping)
@@ -3253,7 +3253,8 @@ fn set_local_error_if_files_disappeared(tor: *mut tr_torrent, has_any_local_data
     if files_disappeared {
 //|         tr_logAddTraceTor(tor, "[LAZY] uh oh, the files disappeared");
         // SAFETY: tor is a live torrent (upstream contract).
-        tr_logAddTraceTor!(unsafe { &*tor }, b"[LAZY] uh oh, the files disappeared".to_vec());
+        let tor_ref = unsafe { &*tor };
+        tr_logAddTraceTor!(tor_ref, b"[LAZY] uh oh, the files disappeared".to_vec());
 //|         tor->error().set_local_error(
 //|             _("No data found! Ensure your drives are connected or use \"Set Location\". "
 //|               "To re-download, use \"Verify Local Data\" and start the torrent afterwards."));
@@ -3778,7 +3779,8 @@ return;
 if tr_torrentIsSeedRatioDone(this as *const tr_torrent) {
 //|         tr_logAddInfoTor(this, _("Seed ratio reached; pausing torrent"));
 // SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
-tr_logAddInfoTor!(unsafe { &*this }, __!(b"Seed ratio reached; pausing torrent").to_vec());
+let this_ref = unsafe { &*this };
+tr_logAddInfoTor!(this_ref, __!(b"Seed ratio reached; pausing torrent").to_vec());
 //|         stop_soon();
 // SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
 unsafe { (*this).stop_soon() };
@@ -3795,7 +3797,8 @@ unsafe { (*(*this).session).onRatioLimitHit(this) };
     if secs_left.is_some_and(|s| s <= 0) {
 //|         tr_logAddInfoTor(this, _("Seeding idle limit reached; pausing torrent"));
 // SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
-tr_logAddInfoTor!(unsafe { &*this }, __!(b"Seeding idle limit reached; pausing torrent").to_vec());
+let this_ref = unsafe { &*this };
+tr_logAddInfoTor!(this_ref, __!(b"Seeding idle limit reached; pausing torrent").to_vec());
 //|
 //|         stop_soon();
 // SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
@@ -4022,7 +4025,8 @@ TR_ASSERT!(!running);
 let session = unsafe { (*tor).session };
 //|
 //|     tor->doomed_.emit(tor);
-// SAFETY: tor is a live torrent, as upstream
+// [deviation: torrent.552] D-111(a): the signal receiver is reached through the raw `tor` pointer (no `&mut tr_torrent` is used for the call), as at the other emit sites.
+// SAFETY: tor is a live torrent, as upstream; the `&mut` to `doomed_` stays live while the observers run, and an observer that re-enters the torrent through `tor` and touches `doomed_` aliases it (Phase 4 Miri list, D-106(a), D-111(a)).
 unsafe { (*tor).doomed_.emit((tor,)) };
 //|
 //|     session->announcer_->removeTorrent(tor);
@@ -4115,6 +4119,7 @@ return;
 //|         break;
 // [no-equivalent: trailing break; the match arm ends the case]
 }
+// the C enum is a u8 newtype (not exhaustive in Rust); values outside the listed ones do nothing, as upstream's switch has no default
 _ => {}
 //|     }
 }
@@ -4273,7 +4278,8 @@ unsafe { (*this).mark_changed() };
 if !unsafe { (*(*this).session).isClosing() } {
 //|         tr_logAddInfoTor(this, _("Pausing torrent"));
 // SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
-tr_logAddInfoTor!(unsafe { &*this }, __!(b"Pausing torrent").to_vec());
+let this_ref = unsafe { &*this };
+tr_logAddInfoTor!(this_ref, __!(b"Pausing torrent").to_vec());
 //|     }
 }
 //|
@@ -4895,7 +4901,7 @@ impl tr_torrent {
 //|
 //|     got_metainfo_.emit(this);
         // [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
-        // SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it (Phase 4 Miri list, D-106(a), D-111(a))
+        // SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it; the `&mut self` receiver is itself live across the emit, so an observer that reaches the torrent by another pointer (e.g. `session->torrents().get(id)`) aliases it too (Phase 4 Miri list, D-106(a), D-111(a))
         { let this_ptr = self as *mut tr_torrent; unsafe { (*this_ptr).got_metainfo_.emit((this_ptr,)) }; }
 //|     session->onMetadataCompleted(this);
         // SAFETY: session is the live session that owns this torrent, as upstream
@@ -5976,7 +5982,8 @@ impl tr_torrent__VerifyMediator {
     pub fn on_verify_queued(&mut self) {
 //|     tr_logAddTraceTor(tor_, "Queued for verification");
         // SAFETY: tor_ is live for the mediator's lifetime (upstream contract).
-        tr_logAddTraceTor!(unsafe { &*self.tor_ }, b"Queued for verification".to_vec());
+        let tor_ref = unsafe { &*self.tor_ };
+        tr_logAddTraceTor!(tor_ref, b"Queued for verification".to_vec());
 //|     tor_->set_verify_state(VerifyState::Queued);
         // SAFETY: tor_ is live for the mediator's lifetime (upstream contract).
         unsafe { (*self.tor_).set_verify_state(tr_torrent__VerifyState::Queued) };
@@ -5990,7 +5997,8 @@ impl tr_torrent__VerifyMediator {
     pub fn on_verify_started(&mut self) {
 //|     tr_logAddDebugTor(tor_, "Verifying torrent");
         // SAFETY: tor_ is live for the mediator's lifetime (upstream contract).
-        tr_logAddDebugTor!(unsafe { &*self.tor_ }, b"Verifying torrent".to_vec());
+        let tor_ref = unsafe { &*self.tor_ };
+        tr_logAddDebugTor!(tor_ref, b"Verifying torrent".to_vec());
 //|     time_started_ = tr_time();
         self.time_started_ = Some(tr_time());
 //|     tor_->set_verify_state(VerifyState::Active);
@@ -6121,7 +6129,7 @@ impl tr_torrent__VerifyMediator {
 //|                     tor->verify_done_callback_(tor);
 //|                 }
                     // [deviation: torrent.558] D-111(a): the callback is taken out of the field before the call (upstream invokes the `std::function` in place) so that no `&mut` to `verify_done_callback_` is live while the callback holds `tor`; it is put back afterwards unless the callback installed a new one.
-                    // SAFETY: tor is live on the session thread (checked above).
+                    // SAFETY: tor is live on the session thread (checked above); if the callback frees the torrent, the is_none() check below touches freed memory (residual, Phase 4 Miri list, torrent.558).
                     unsafe {
                         let mut cb = (*tor).verify_done_callback_.take();
                         if let Some(f) = cb.as_mut() {
@@ -6372,7 +6380,7 @@ impl tr_torrent {
 //|
 //|             done_.emit(this, recent_change);
                 // [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
-                // SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it (Phase 4 Miri list, D-106(a), D-111(a))
+                // SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it; the `&mut self` receiver is itself live across the emit, so an observer that reaches the torrent by another pointer (e.g. `session->torrents().get(id)`) aliases it too (Phase 4 Miri list, D-106(a), D-111(a))
                 { let this_ptr = self as *mut tr_torrent; unsafe { (*this_ptr).done_.emit((this_ptr, recent_change)) }; }
 //|         }
             }
@@ -6408,7 +6416,7 @@ impl tr_torrent {
 pub fn tr_torrentSetFileDLs(tor: *mut tr_torrent, files: *const tr_file_index_t, n_files: tr_file_index_t, wanted: bool) {
 //|     tr_return_if_fail(tr_isTorrent(tor));
     tr_return_if_fail!(tr_isTorrent(tor));
-    // SAFETY: tor was checked non-null above and is live for the call (upstream contract).
+    // SAFETY: tor was checked non-null above and is live for the call (upstream contract); the `&mut` stays live while set_files_wanted runs the files_wanted_changed_ observers, which receive `tor`, so an observer that re-enters the torrent through `tor` aliases it (Phase 4 Miri list, D-111(a)).
     let tor = unsafe { &mut *tor };
 //|
 //|     tor->set_files_wanted(files, n_files, wanted);
@@ -6608,7 +6616,7 @@ impl tr_torrent {
         if self.file_priorities_.set__2(files, file_count, priority) {
 //|         priority_changed_.emit(this, files, file_count, priority);
             // [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
-            // SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it (Phase 4 Miri list, D-106(a), D-111(a))
+            // SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it; the `&mut self` receiver is itself live across the emit, so an observer that reaches the torrent by another pointer (e.g. `session->torrents().get(id)`) aliases it too (Phase 4 Miri list, D-106(a), D-111(a))
             { let this_ptr = self as *mut tr_torrent; unsafe { (*this_ptr).priority_changed_.emit((this_ptr, files, file_count, priority)) }; }
 //|         set_dirty();
             self.set_dirty(true);
@@ -6783,7 +6791,7 @@ impl tr_torrent {
 //|         {
 //|             swarm_is_all_upload_only_.emit(this);
                     // [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
-                    // SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it (Phase 4 Miri list, D-106(a), D-111(a))
+                    // SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it; the `&mut self` receiver is itself live across the emit, so an observer that reaches the torrent by another pointer (e.g. `session->torrents().get(id)`) aliases it too (Phase 4 Miri list, D-106(a), D-111(a))
                     { let this_ptr = self as *mut tr_torrent; unsafe { (*this_ptr).swarm_is_all_upload_only_.emit((this_ptr,)) }; }
 //|         }
                 }
@@ -6965,7 +6973,7 @@ pub fn on_piece_completed(&mut self, piece: tr_piece_index_t) {
 //| {
 //|     piece_completed_.emit(this, piece);
 // [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
-// SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it (Phase 4 Miri list, D-106(a), D-111(a))
+// SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it; the `&mut self` receiver is itself live across the emit, so an observer that reaches the torrent by another pointer (e.g. `session->torrents().get(id)`) aliases it too (Phase 4 Miri list, D-106(a), D-111(a))
 { let this_ptr = self as *mut tr_torrent; unsafe { (*this_ptr).piece_completed_.emit((this_ptr, piece)) }; }
 //|
 //|     // bookkeeping
@@ -7023,7 +7031,7 @@ self.bytes_downloaded_.reduce(n as u64);
 self.set_has_piece(piece, false);
 //|     got_bad_piece_.emit(this, piece);
 // [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
-// SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it (Phase 4 Miri list, D-106(a), D-111(a))
+// SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it; the `&mut self` receiver is itself live across the emit, so an observer that reaches the torrent by another pointer (e.g. `session->torrents().get(id)`) aliases it too (Phase 4 Miri list, D-106(a), D-111(a))
 { let this_ptr = self as *mut tr_torrent; unsafe { (*this_ptr).got_bad_piece_.emit((this_ptr, piece)) }; }
 //| }
 }
