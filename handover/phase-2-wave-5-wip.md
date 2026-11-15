@@ -61,6 +61,8 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | RF5c-4 | D-112 fixes + housekeeping locators + full CI (literal CI PASSED) | haiku/low | done 2bd765e: CI PASSED 571/0/9 (88k); it deleted DEV session_id.005/webseed.003 rows (already WITHDRAWN) → COORD restored 45ca415 (ledger append-only) | RF5c-4-applied.md |
 | VR5c-3 | verify RF5c-4 diff + restore | haiku/low | done 87728d9: sign-off | VR5c-3.md |
 | COORD | LEDGER 8 rows, D-113 (5c closed) | — | done | | RF5c-2-applied.md |
+| COORD3 | 5d plan D-114, brief docs/phase2/w5-notes/T5d-common.md | — | done | |
+| T5d-1..4 | parts session.h.01 (1-389, DEV 010-049), .02 (390-824, 050-099), .03 (825-1202, 100-149), .04 (1203-1509, 150-199; emits struct) | haiku/low | running | T5d-1..4.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
