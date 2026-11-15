@@ -176,6 +176,8 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | VR5m | verify RF5m-1 vs D-144 + 5m evidence (ci-logs/*-p2w5-5m-final.log) | haiku/low | done d943afb: (b)-(e) sign-off; reject null reference edit.rs:329 (repro); evidence 741/0/14, 558/558 + ctest 6/6, unsafe 4191/4175/0, stubs 0/0 (114k) | VR5m.md |
 | COORD | D-145; RF5m-2 1edf999 (haiku; nullable form, UB texts; CI PASSED); VR5m-2 70cc7f8 sign-off | — | done | |
 | COORD | LEDGER 4 rows, D-146 (5m closed) | — | done | |
+| COORD7 | 5n plan D-147, brief docs/phase2/w5-notes/T5n-common.md | — | done | |
+| T5n-1 | remote.cc .01 (1-391) | haiku/low | running | T5n-1.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
