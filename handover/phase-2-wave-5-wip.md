@@ -158,7 +158,9 @@ Sub-waves in order: **5a** torrent-ctor, tr-udp, announcer-http + announcer-test
 | T5l-1 | daemon.h whole (part h.01, DEV 010-049) + daemon_posix.rs whole (DEV daemon_posix.001-049) | haiku/low | done 6ce84bb: 0 gaps, DEV daemon_posix.001-003 (160k) | T5l-1.md |
 | T5l-2..4 | daemon.cc .01 1-416 / .02 417-841 / .03 842-1144 | haiku/low | done: e45e43d (DEV 100-109; 249k), f15da3a (DEV 150-160; 172k), 12eb64a (DEV 200-213; 186k); 0 gaps | T5l-2..4.md |
 | COORD | reassemble crates/daemon/src/daemon.rs (`//|` 62/416/425/303 checked; line-check OK 2 sections 1206), parts deleted | — | done | |
-| BF5l | build-fix per docs/phase2/w5-build/BF5l-brief.md | sonnet/low | running | BF5l.md |
+| BF5l | build-fix per docs/phase2/w5-build/BF5l-brief.md | sonnet/low | done a62a328: CI PASSED 735/0/14, pass-compare 558/558, MISSING 0, stubs 0, smoke `--version`/`-d` exit 0 (ci-logs/smoke-p2w5-BF5l.log), bin crates/daemon/src/bin/transmission-daemon.rs, DEV daemon.250-251; COORD: no DEV id lost, devcheck 39/0, line-check OK (176k) | BF5l.md |
+| (rs map) | daemon.rs at a62a328: h 1→4, cc 1→148, cc 417→837, cc 842→1646, end 2186 | | | |
+| R5l-1..3 | daemon.rs 1-836 + wiring / 837-1645 / 1646-2186 + daemon_posix.rs | haiku/low | running | R5l-1..3.md |
 
 ## Sub-wave status
 - **5a CLOSED** (D-107): LEDGER 6 rows set (+ makemeta/net tests_pass corrections). Counts: CI PASSED, 564/0/9, 387/387/0/0 (+7), unsafe 2630/2619/0, stubs 3 files/317. Carried: D-106(a) Miri list; RULEBOOK 1.5 candidates D-106(b)/(e).
