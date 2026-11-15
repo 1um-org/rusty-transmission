@@ -89,11 +89,10 @@ COORD2 handover: 4a-4e closed; read D-073..D-094 first. Counts at 4e end: CI PAS
 
 ## Sub-wave status
 - **4a CLOSED** (D-077): LEDGER 14 rows set. Residuals: tr_rand_obj POD reliance; session_alt_speeds outer &mut frames (Miri list).
-- **4b CLOSED** (D-082): LEDGER 4 rows set. Carried: R-P1 (Miri), R-W2/R-W3 low, RS-3 log.rs (Miri/follow-up), peer_mgr stub &mut tr_torrent re-check at 4f.
-- **Next / current: 4e** (D-091). Done earlier: 4c (D-083..D-086), 4d (D-087..D-090).
+- **4b CLOSED** (D-082): LEDGER 4 rows set. Carried: R-P1 (Miri), R-W2/R-W3 low, RS-3 log.rs (Miri/follow-up), peer_mgr stub &mut tr_torrent re-check at 4f (resolved in 4d, D-089).
 - D-074 amendments: announcer-test → W5; net-test → 4f; parts per w4-plan §4.
 - **4c CLOSED** (D-086): LEDGER 4 rows set (tests_pass n/a; handshake-test is W5). Carried: VR4c/VR4c-2 residuals none blocking; rulebook 1.5 candidates in D-084.
-- **4d CLOSED** (D-090): LEDGER 2 rows set.
+- **4d CLOSED** (D-090): LEDGER 2 rows set. Carried: C4 structural (D-089).
 - **4e CLOSED** (D-094): LEDGER 3 rows set. Carried: stale test DEV locators (cosmetic).
 - **Next: 4f** (peer-mgr 3,6k lines: header + 4 `.cc` parts per w4-plan §4 A4, refine to ≤ ~450-line parts as D-087/D-091; tests `net-test` (977) and `tr-peer-info-test` (161); supersedes stubs/peer_mgr.rs, creates the `announcer` stub; keep the D-089 raw-pointer `tr_peerMgrGetNextRequests` signature or re-point both callers). Then 4g (announcer, announcer-udp, announcer-common; supersedes the announcer stub). Order lessons: run the header and class-body parts first, then the rest (D-090); RF on sonnet/low; builds per D-092 until the hung container is gone. COORD brief for successors: handover/coord-brief-wave-4.md.
 
@@ -101,6 +100,8 @@ COORD2 handover: 4a-4e closed; read D-073..D-094 first. Counts at 4e end: CI PAS
 - Hung container e4f761f48c61 (`cargo test -p libtr…`, infinite loop in an old build of peer_mgr_wishlist) holds `<scratchpad>/cargo.lock` and `/w/target/linux`; stopping it was permission-denied. Stop it with `docker stop e4f761f48c61` and `rmdir <scratchpad>/cargo.lock`. Until then, workers use target/linux2 + cargo2.lock (D-092).
 
 ## Lessons
+- 4e: a haiku build-fix ran a test in the background that hung (infinite loop) and could not be stopped; briefs now require foreground runs and `timeout` around every test command (D-092).
+- Translators run before the parts they depend on finish assume names; the build-fix then has to reconcile them (D-090).
 - Translator bundles of ~550-650 upstream lines cost haiku ~340k tokens (over 300k): keep W4 translator tasks ≤ ~450 lines.
 - Every W4 file so far needed a sonnet aliasing round (&mut self across re-entrant callbacks, D-075(e)); plan RF on sonnet/low directly for callback-heavy files (handshake, peer-msgs, peer-mgr, announcer*). Reviewer verdicts often ask for COORD rulings; record them as D-entries before RF.
 - R4a-1's harness refused to write the report file; briefs now say the file is required, else put it in the final reply.
