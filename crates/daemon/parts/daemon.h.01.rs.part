@@ -1,0 +1,139 @@
+use crate::*;
+use std::ffi::{c_char, c_int};
+//@ upstream: daemon/daemon.h
+//| // This file Copyright © Mnemosyne LLC.
+//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
+//| // or any future license endorsed by Mnemosyne LLC.
+//| // License text can be found in the licenses/ folder.
+//|
+//| #pragma once
+// [no-equivalent: include guard]
+//|
+//| #include <cstdio>
+// [no-equivalent: #include of C/C++ standard library]
+use libc;
+//| #include <string>
+// [no-equivalent: #include of C++ standard library]
+//|
+//| #ifdef HAVE_SYS_SIGNALFD_H
+// [no-equivalent: preprocessor directive]
+//| #include <unistd.h>
+// [no-equivalent: already imported]
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//| #include <libtransmission/variant.h>
+use libtransmission::variant::*;
+//| #include <libtransmission/quark.h>
+use libtransmission::quark::*;
+//|
+//| struct event_base;
+// [no-equivalent: forward declaration]
+//| struct tr_error;
+// [no-equivalent: forward declaration]
+//| struct tr_session;
+// [no-equivalent: forward declaration]
+// The three forward-declared types are imported from the modules that define them (libtransmission and tr_libevent_sys).
+use tr_libevent_sys::*;
+use libtransmission::error::*;
+use libtransmission::session::*;
+//|
+//| class tr_daemon
+//| {
+//| public:
+// [no-equivalent: access specifier]
+//|     tr_daemon() = default;
+impl Default for tr_daemon {
+    fn default() -> Self {
+        Self {
+            sigfd_: -1,
+            seen_hup_: false,
+            config_dir_: Vec::new(),
+            settings_: tr_variant::default(),
+            my_session_: std::ptr::null_mut(),
+            log_file_name_: std::ptr::null(),
+            ev_base_: std::ptr::null_mut(),
+            log_stream_: std::ptr::null_mut(),
+        }
+    }
+}
+//|
+//|     ~tr_daemon()
+//|     {
+impl Drop for tr_daemon {
+    fn drop(&mut self) {
+//| #ifdef HAVE_SYS_SIGNALFD_H
+// [no-equivalent: preprocessor directive]
+//|         if (sigfd_ != -1)
+//|         {
+        if self.sigfd_ != -1 {
+//|             close(sigfd_);
+            // SAFETY: sigfd_ is the signalfd descriptor opened by setup_signals and is closed only here.
+            unsafe { libc::close(self.sigfd_); }
+//|         }
+        }
+//| #endif /* signalfd API */
+// [no-equivalent: preprocessor directive]
+//|     }
+    }
+}
+//|
+//|     bool spawn(bool foreground, int* exit_code, tr_error& error);
+// [no-equivalent: declaration; definition in source section]
+//|     bool init(int argc, char const* const argv[], bool* foreground, int* ret);
+// [no-equivalent: declaration; definition in source section]
+//|     void handle_error(tr_error const&) const;
+// [no-equivalent: declaration; definition in source section]
+//|     int start(bool foreground);
+// [no-equivalent: declaration; definition in source section]
+//|     void periodic_update();
+// [no-equivalent: declaration; definition in source section]
+//|     void reconfigure();
+// [no-equivalent: declaration; definition in source section]
+//|     void stop();
+// [no-equivalent: declaration; definition in source section]
+//|
+//| private:
+// [no-equivalent: access specifier]
+//| #ifdef HAVE_SYS_SIGNALFD_H
+// [no-equivalent: preprocessor directive]
+//|     int sigfd_ = -1;
+// [no-equivalent: field; see struct tr_daemon below]
+//| #endif /* signalfd API */
+// [no-equivalent: preprocessor directive]
+//|     bool seen_hup_ = false;
+// [no-equivalent: field; see struct tr_daemon below]
+//|     std::string config_dir_;
+// [no-equivalent: field; see struct tr_daemon below]
+//|     tr_variant settings_ = {};
+// [no-equivalent: field; see struct tr_daemon below]
+//|     tr_session* my_session_ = nullptr;
+// [no-equivalent: field; see struct tr_daemon below]
+//|     char const* log_file_name_ = nullptr;
+// [no-equivalent: field; see struct tr_daemon below]
+//|     struct event_base* ev_base_ = nullptr;
+// [no-equivalent: field; see struct tr_daemon below]
+//|     FILE* log_stream_ = nullptr;
+// [no-equivalent: field; see struct tr_daemon below]
+//|
+//|     bool parse_args(int argc, char const* const* argv, bool* dump_settings, bool* foreground, int* exit_code);
+// [no-equivalent: declaration; definition in source section]
+//|     bool reopen_log_file(char const* filename);
+// [no-equivalent: declaration; definition in source section]
+//|     bool setup_signals(struct event*& sig_ev);
+// [no-equivalent: declaration; definition in source section]
+//|     void cleanup_signals(struct event* sig_ev) const;
+// [no-equivalent: declaration; definition in source section]
+//|     void report_status();
+// [no-equivalent: declaration; definition in source section]
+//| };
+pub struct tr_daemon {
+    pub(crate) sigfd_: c_int,
+    seen_hup_: bool,
+    config_dir_: Vec<u8>,
+    settings_: tr_variant,
+    my_session_: *mut tr_session,
+    log_file_name_: *const c_char,
+    pub(crate) ev_base_: *mut event_base,
+    log_stream_: *mut libc::FILE,
+}
