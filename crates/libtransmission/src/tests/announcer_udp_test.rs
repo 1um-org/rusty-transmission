@@ -651,7 +651,7 @@ impl AnnouncerUdpTest {
         EXPECT_EQ!(expected.up, actual.uploaded);
         // EXPECT_EQ(foo, actual.event); ; // 0: none; 1: completed; 2: started; 3: stopped // FIXME
         // EXPECT_EQ(foo, actual.ip_address); // FIXME
-        EXPECT_EQ!(expected.key, actual.key);
+        EXPECT_EQ!(expected.key, actual.key as i32 as u32);
         EXPECT_EQ!(expected.numwant, actual.num_want as i64);
         EXPECT_EQ!(expected.port.host(), actual.port);
     }
@@ -820,7 +820,6 @@ TEST_F!(AnnouncerUdpTest, canScrape, |this| {
     let announcer = announcer_opt.as_deref_mut().unwrap();
 //|
 //|     // tell announcer to scrape
-    // tell announcer to scrape
 //|     auto [request, expected_response] = buildSimpleScrapeRequestAndResponse();
     let (request, expected_response) = AnnouncerUdpTest::buildSimpleScrapeRequestAndResponse();
 //|     auto response = std::optional<tr_scrape_response>{};
@@ -837,21 +836,16 @@ TEST_F!(AnnouncerUdpTest, canScrape, |this| {
     let mut fromlen: libc::socklen_t = 0;
 //|
 //|     // The announcer should have sent a UDP connection request.
-    // The announcer should have sent a UDP connection request.
 //|     // Inspect that request for validity.
-    // Inspect that request for validity.
 //|     auto connect_transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
     let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mut mediator, from_ptr, &mut fromlen));
 //|
 //|     // Have the tracker respond to the request
-    // Have the tracker respond to the request
 //|     auto const connection_id = sendConnectionResponse(*announcer, connect_transaction_id, from_ptr, fromlen);
     let connection_id = AnnouncerUdpTest::sendConnectionResponse(announcer, connect_transaction_id, from_ptr, fromlen);
 //|
 //|     // The announcer should have sent a UDP scrape request.
-    // The announcer should have sent a UDP scrape request.
 //|     // Inspect that request for validity.
-    // Inspect that request for validity.
 //|     auto [scrape_transaction_id, info_hashes] = parseScrapeRequest(
 //|         waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen),
 //|         connection_id);
@@ -862,7 +856,6 @@ TEST_F!(AnnouncerUdpTest, canScrape, |this| {
     AnnouncerUdpTest::expectEqual__2(&request, &info_hashes);
 //|
 //|     // Have the tracker respond to the request
-    // Have the tracker respond to the request
 //|     auto buf = MessageBuffer{};
     let mut buf = MessageBuffer::new();
 //|     buf.add_uint32(ScrapeAction);
@@ -885,27 +878,21 @@ TEST_F!(AnnouncerUdpTest, canScrape, |this| {
     EXPECT_TRUE!(announcer.handle_message(arr.as_ptr(), response_size, from_ptr, fromlen));
 //|
 //|     // confirm that announcer processed the response
-    // confirm that announcer processed the response
 //|     ASSERT_TRUE(response.has_value());
     ASSERT_TRUE!(response.borrow().is_some());
 //|     expectEqual(expected_response, *response);
     AnnouncerUdpTest::expectEqual(&expected_response, response.borrow().as_ref().unwrap());
 //|
 //|     // Now scrape again.
-    // Now scrape again.
 //|     // Since the timestamp hasn't changed, the connection should be good
-    // Since the timestamp hasn't changed, the connection should be good
 //|     // and announcer-udp should skip the `connect` step, going straight to the scrape.
-    // and announcer-udp should skip the `connect` step, going straight to the scrape.
 //|     response.reset();
     *response.borrow_mut() = None;
 //|     announcer->scrape(request, [&response](tr_scrape_response const& resp) { response = resp; });
     announcer.scrape(&request, Some(Box::new({ let response = std::rc::Rc::clone(&response); move |resp: &tr_scrape_response| { *response.borrow_mut() = Some(resp.clone()); } })));
 //|
 //|     // The announcer should have sent a UDP connection request.
-    // The announcer should have sent a UDP connection request.
 //|     // Inspect that request for validity.
-    // Inspect that request for validity.
 //|     std::tie(scrape_transaction_id, info_hashes) = parseScrapeRequest(waitForAnnouncerToSendMessage(mediator), connection_id);
     (scrape_transaction_id, info_hashes) = AnnouncerUdpTest::parseScrapeRequest(
         &AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mut mediator, std::ptr::null_mut(), std::ptr::null_mut()), connection_id);
@@ -926,7 +913,6 @@ TEST_F!(AnnouncerUdpTest, canDestructCleanlyEvenWhenBusy, |this| {
     let announcer = announcer_opt.as_deref_mut().unwrap();
 //|
 //|     // tell announcer to scrape
-    // tell announcer to scrape
 //|     auto [request, expected_response] = buildSimpleScrapeRequestAndResponse();
     let (request, expected_response) = AnnouncerUdpTest::buildSimpleScrapeRequestAndResponse();
 //|     auto response = std::optional<tr_scrape_response>{};
@@ -935,18 +921,14 @@ TEST_F!(AnnouncerUdpTest, canDestructCleanlyEvenWhenBusy, |this| {
     announcer.scrape(&request, Some(Box::new({ let response = std::rc::Rc::clone(&response); move |resp: &tr_scrape_response| { *response.borrow_mut() = Some(resp.clone()); } })));
 //|
 //|     // The announcer should have sent a UDP connection request.
-    // The announcer should have sent a UDP connection request.
 //|     // Inspect that request for validity.
-    // Inspect that request for validity.
 //|     auto const connect_transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator));
     let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mut mediator, std::ptr::null_mut(), std::ptr::null_mut()));
 //|     EXPECT_NE(0U, connect_transaction_id);
     EXPECT_NE!(0, connect_transaction_id);
 //|
 //|     // now just end the test before responding to the request.
-    // now just end the test before responding to the request.
 //|     // the announcer and mediator will go out-of-scope & be destroyed.
-    // the announcer and mediator will go out-of-scope & be destroyed.
 //| }
 });
 //|
@@ -994,16 +976,13 @@ TEST_F!(AnnouncerUdpTest, canMultiScrape, |this| {
     let mut fromlen: libc::socklen_t = 0;
 //|
 //|     // Announcer will request a connection. Verify and grant the request
-    // Announcer will request a connection. Verify and grant the request
 //|     auto connect_transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
     let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mut mediator, from_ptr, &mut fromlen));
 //|     auto const connection_id = sendConnectionResponse(*announcer, connect_transaction_id, from_ptr, fromlen);
     let connection_id = AnnouncerUdpTest::sendConnectionResponse(announcer, connect_transaction_id, from_ptr, fromlen);
 //|
 //|     // The announcer should have sent a UDP scrape request.
-    // The announcer should have sent a UDP scrape request.
 //|     // Inspect that request for validity.
-    // Inspect that request for validity.
 //|     auto [scrape_transaction_id, info_hashes] = parseScrapeRequest(
 //|         waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen),
 //|         connection_id);
@@ -1014,7 +993,6 @@ TEST_F!(AnnouncerUdpTest, canMultiScrape, |this| {
     AnnouncerUdpTest::expectEqual__2(&request, &info_hashes);
 //|
 //|     // Have the tracker respond to the request
-    // Have the tracker respond to the request
 //|     auto buf = MessageBuffer{};
     let mut buf = MessageBuffer::new();
 //|     buf.add_uint32(ScrapeAction);
@@ -1042,7 +1020,6 @@ TEST_F!(AnnouncerUdpTest, canMultiScrape, |this| {
     EXPECT_TRUE!(announcer.handle_message(arr.as_ptr(), response_size, from_ptr, fromlen));
 //|
 //|     // Confirm that announcer processed the response
-    // Confirm that announcer processed the response
 //|     ASSERT_TRUE(response.has_value());
     ASSERT_TRUE!(response.borrow().is_some());
 //|     expectEqual(expected_response, *response);
@@ -1054,7 +1031,6 @@ TEST_F!(AnnouncerUdpTest, canMultiScrape, |this| {
 //| {
 TEST_F!(AnnouncerUdpTest, canHandleScrapeError, |this| {
 //|     // build the expected response
-    // build the expected response
 //|     auto expected_response = tr_scrape_response{};
     let mut expected_response = tr_scrape_response::new();
 //|     expected_response.did_connect = true;
@@ -1081,12 +1057,10 @@ TEST_F!(AnnouncerUdpTest, canHandleScrapeError, |this| {
     expected_response.errmsg = b"Unrecognized info-hash".to_vec();
 //|
 //|     // build the request
-    // build the request
 //|     auto request = buildScrapeRequestFromResponse(expected_response);
     let request = AnnouncerUdpTest::buildScrapeRequestFromResponse(&expected_response);
 //|
 //|     // build the announcer
-    // build the announcer
 //|     auto mediator = MockMediator{};
     let mut mediator = AnnouncerUdpTest__MockMediator::new();
 //|     auto announcer = tr_announcer_udp::create(mediator);
@@ -1096,7 +1070,6 @@ TEST_F!(AnnouncerUdpTest, canHandleScrapeError, |this| {
     let announcer = announcer_opt.as_deref_mut().unwrap();
 //|
 //|     // tell announcer to scrape
-    // tell announcer to scrape
 //|     auto response = std::optional<tr_scrape_response>{};
     let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_scrape_response>)); // [deviation: test] callback capture is Rc<RefCell<>> ('static boxed FnMut)
 //|     announcer->scrape(request, [&response](tr_scrape_response const& resp) { response = resp; });
@@ -1111,21 +1084,16 @@ TEST_F!(AnnouncerUdpTest, canHandleScrapeError, |this| {
     let mut fromlen: libc::socklen_t = 0;
 //|
 //|     // The announcer should have sent a UDP connection request.
-    // The announcer should have sent a UDP connection request.
 //|     // Inspect that request for validity.
-    // Inspect that request for validity.
 //|     auto connect_transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
     let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mut mediator, from_ptr, &mut fromlen));
 //|
 //|     // Have the tracker respond to the request
-    // Have the tracker respond to the request
 //|     auto const connection_id = sendConnectionResponse(*announcer, connect_transaction_id, from_ptr, fromlen);
     let connection_id = AnnouncerUdpTest::sendConnectionResponse(announcer, connect_transaction_id, from_ptr, fromlen);
 //|
 //|     // The announcer should have sent a UDP scrape request.
-    // The announcer should have sent a UDP scrape request.
 //|     // Inspect that request for validity.
-    // Inspect that request for validity.
 //|     auto const [scrape_transaction_id, info_hashes] = parseScrapeRequest(
 //|         waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen),
 //|         connection_id);
@@ -1134,12 +1102,10 @@ TEST_F!(AnnouncerUdpTest, canHandleScrapeError, |this| {
         connection_id);
 //|
 //|     // Have the tracker respond to the request with an "unable to scrape" error
-    // Have the tracker respond to the request with an "unable to scrape" error
 //|     EXPECT_TRUE(sendError(*announcer, scrape_transaction_id, expected_response.errmsg, from_ptr, fromlen));
     EXPECT_TRUE!(AnnouncerUdpTest::sendError(announcer, scrape_transaction_id, &expected_response.errmsg, from_ptr, fromlen));
 //|
 //|     // confirm that announcer processed the response
-    // confirm that announcer processed the response
 //|     ASSERT_TRUE(response.has_value());
     ASSERT_TRUE!(response.borrow().is_some());
 //|     expectEqual(expected_response, *response);
@@ -1151,7 +1117,6 @@ TEST_F!(AnnouncerUdpTest, canHandleScrapeError, |this| {
 //| {
 TEST_F!(AnnouncerUdpTest, canHandleConnectError, |this| {
 //|     // build the response we'd expect for a connect failure
-    // build the response we'd expect for a connect failure
 //|     auto expected_response = tr_scrape_response{};
     let mut expected_response = tr_scrape_response::new();
 //|     expected_response.did_connect = true;
@@ -1178,7 +1143,6 @@ TEST_F!(AnnouncerUdpTest, canHandleConnectError, |this| {
     expected_response.errmsg = b"Unable to Connect".to_vec();
 //|
 //|     // build the announcer
-    // build the announcer
 //|     auto mediator = MockMediator{};
     let mut mediator = AnnouncerUdpTest__MockMediator::new();
 //|     auto announcer = tr_announcer_udp::create(mediator);
@@ -1188,7 +1152,6 @@ TEST_F!(AnnouncerUdpTest, canHandleConnectError, |this| {
     let announcer = announcer_opt.as_deref_mut().unwrap();
 //|
 //|     // tell the announcer to scrape
-    // tell the announcer to scrape
 //|     auto response = std::optional<tr_scrape_response>{};
     let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_scrape_response>)); // [deviation: test] callback capture is Rc<RefCell<>> ('static boxed FnMut)
 //|     announcer->scrape(
@@ -1205,19 +1168,15 @@ TEST_F!(AnnouncerUdpTest, canHandleConnectError, |this| {
     let mut fromlen: libc::socklen_t = 0;
 //|
 //|     // The announcer should have sent a UDP connection request.
-    // The announcer should have sent a UDP connection request.
 //|     // Inspect that request for validity.
-    // Inspect that request for validity.
 //|     auto transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
     let transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mut mediator, from_ptr, &mut fromlen));
 //|
 //|     // Have the tracker respond to the request with an "unable to connect" error
-    // Have the tracker respond to the request with an "unable to connect" error
 //|     EXPECT_TRUE(sendError(*announcer, transaction_id, expected_response.errmsg, from_ptr, fromlen));
     EXPECT_TRUE!(AnnouncerUdpTest::sendError(announcer, transaction_id, &expected_response.errmsg, from_ptr, fromlen));
 //|
 //|     // Confirm that announcer processed the response
-    // Confirm that announcer processed the response
 //|     ASSERT_TRUE(response.has_value());
     ASSERT_TRUE!(response.borrow().is_some());
 //|     expectEqual(expected_response, *response);
@@ -1229,7 +1188,6 @@ TEST_F!(AnnouncerUdpTest, canHandleConnectError, |this| {
 //| {
 TEST_F!(AnnouncerUdpTest, handleMessageReturnsFalseOnInvalidMessage, |this| {
 //|     // build a simple scrape request
-    // build a simple scrape request
 //|     auto request = tr_scrape_request{};
     let mut request = tr_scrape_request::new();
 //|     request.scrape_url = DefaultScrapeUrl;
@@ -1240,7 +1198,6 @@ TEST_F!(AnnouncerUdpTest, handleMessageReturnsFalseOnInvalidMessage, |this| {
     request.info_hash[0] = tr_rand_obj::<tr_sha1_digest_t>();
 //|
 //|     // build the announcer
-    // build the announcer
 //|     auto mediator = MockMediator{};
     let mut mediator = AnnouncerUdpTest__MockMediator::new();
 //|     auto announcer = tr_announcer_udp::create(mediator);
@@ -1250,7 +1207,6 @@ TEST_F!(AnnouncerUdpTest, handleMessageReturnsFalseOnInvalidMessage, |this| {
     let announcer = announcer_opt.as_deref_mut().unwrap();
 //|
 //|     // tell the announcer to scrape
-    // tell the announcer to scrape
 //|     auto response = std::optional<tr_scrape_response>{};
     let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_scrape_response>)); // [deviation: test] callback capture is Rc<RefCell<>> ('static boxed FnMut)
 //|     announcer->scrape(request, [&response](tr_scrape_response const& resp) { response = resp; });
@@ -1265,14 +1221,11 @@ TEST_F!(AnnouncerUdpTest, handleMessageReturnsFalseOnInvalidMessage, |this| {
     let mut fromlen: libc::socklen_t = 0;
 //|
 //|     // The announcer should have sent a UDP connection request.
-    // The announcer should have sent a UDP connection request.
 //|     // Inspect that request for validity.
-    // Inspect that request for validity.
 //|     auto transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
     let transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mut mediator, from_ptr, &mut fromlen));
 //|
 //|     // send a connection response but with an *invalid* transaction id
-    // send a connection response but with an *invalid* transaction id
 //|     auto buf = MessageBuffer{};
     let mut buf = MessageBuffer::new();
 //|     buf.add_uint32(ConnectAction);
@@ -1291,7 +1244,6 @@ TEST_F!(AnnouncerUdpTest, handleMessageReturnsFalseOnInvalidMessage, |this| {
     EXPECT_FALSE!(announcer.handle_message(arr.as_ptr(), response_size, from_ptr, fromlen));
 //|
 //|     // send a connection response but with an *invalid* action
-    // send a connection response but with an *invalid* action
 //|     buf.clear();
     buf.clear();
 //|     buf.add_uint32(ScrapeAction);
@@ -1308,9 +1260,7 @@ TEST_F!(AnnouncerUdpTest, handleMessageReturnsFalseOnInvalidMessage, |this| {
     EXPECT_FALSE!(announcer.handle_message(arr.as_ptr(), response_size, from_ptr, fromlen));
 //|
 //|     // but after discarding invalid messages,
-    // but after discarding invalid messages,
 //|     // a valid connection response should still work
-    // a valid connection response should still work
 //|     auto const connection_id = sendConnectionResponse(*announcer, transaction_id, from_ptr, fromlen);
     let connection_id = AnnouncerUdpTest::sendConnectionResponse(announcer, transaction_id, from_ptr, fromlen);
 //|     EXPECT_NE(0, connection_id);
@@ -1397,7 +1347,6 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv4, |this| {
     expected_response.external_ip = None;
 //|
 //|     // build the announcer
-    // build the announcer
 //|     auto mediator = MockMediator{};
     let mut mediator = AnnouncerUdpTest__MockMediator::new();
 //|     auto announcer = tr_announcer_udp::create(mediator);
@@ -1420,23 +1369,19 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv4, |this| {
     let mut fromlen: libc::socklen_t = 0;
 //|
 //|     // Announcer will request a connection. Verify and grant the request
-    // Announcer will request a connection. Verify and grant the request
 //|     auto const connect_transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
     let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mut mediator, from_ptr, &mut fromlen));
 //|     auto const connection_id = sendConnectionResponse(*announcer, connect_transaction_id, from_ptr, fromlen);
     let connection_id = AnnouncerUdpTest::sendConnectionResponse(announcer, connect_transaction_id, from_ptr, fromlen);
 //|
 //|     // The announcer should have sent a UDP announce request.
-    // The announcer should have sent a UDP announce request.
 //|     // Inspect that request for validity.
-    // Inspect that request for validity.
 //|     auto const udp_ann_req = parseAnnounceRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen), connection_id);
     let udp_ann_req = AnnouncerUdpTest::parseAnnounceRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mut mediator, from_ptr, &mut fromlen), connection_id);
 //|     expectEqual(request, udp_ann_req);
     AnnouncerUdpTest::expectEqual__3(&request, &udp_ann_req);
 //|
 //|     // Have the tracker respond to the request
-    // Have the tracker respond to the request
 //|     auto buf = MessageBuffer{};
     let mut buf = MessageBuffer::new();
 //|     buf.add_uint32(AnnounceAction);
@@ -1455,7 +1400,6 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv4, |this| {
         let addr = &addr_port.address_;
         let port = addr_port.port_;
 //|         // NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access)
-        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access)
 //|         buf.add(&addr.addr.addr4.s_addr, sizeof(addr.addr.addr4.s_addr));
         // SAFETY: the union holds an in_addr for an IPv4 address
         let s_addr = unsafe { addr.addr.addr4.s_addr };
@@ -1472,7 +1416,6 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv4, |this| {
     EXPECT_TRUE!(announcer.handle_message(arr.as_ptr(), response_size, from_ptr, fromlen));
 //|
 //|     // Confirm that announcer processed the response
-    // Confirm that announcer processed the response
 //|     ASSERT_TRUE(response.has_value());
     ASSERT_TRUE!(response.borrow().is_some());
 //|     expectEqual(expected_response, *response);
@@ -1559,7 +1502,6 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv6, |this| {
     expected_response.external_ip = None;
 //|
 //|     // build the announcer
-    // build the announcer
 //|     auto mediator = MockMediator{};
     let mut mediator = AnnouncerUdpTest__MockMediator::new();
 //|     auto announcer = tr_announcer_udp::create(mediator);
@@ -1582,23 +1524,19 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv6, |this| {
     let mut fromlen: libc::socklen_t = 0;
 //|
 //|     // Announcer will request a connection. Verify and grant the request
-    // Announcer will request a connection. Verify and grant the request
 //|     auto const connect_transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
     let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mut mediator, from_ptr, &mut fromlen));
 //|     auto const connection_id = sendConnectionResponse(*announcer, connect_transaction_id, from_ptr, fromlen);
     let connection_id = AnnouncerUdpTest::sendConnectionResponse(announcer, connect_transaction_id, from_ptr, fromlen);
 //|
 //|     // The announcer should have sent a UDP announce request.
-    // The announcer should have sent a UDP announce request.
 //|     // Inspect that request for validity.
-    // Inspect that request for validity.
 //|     auto const udp_ann_req = parseAnnounceRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen), connection_id);
     let udp_ann_req = AnnouncerUdpTest::parseAnnounceRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mut mediator, from_ptr, &mut fromlen), connection_id);
 //|     expectEqual(request, udp_ann_req);
     AnnouncerUdpTest::expectEqual__3(&request, &udp_ann_req);
 //|
 //|     // Have the tracker respond to the request
-    // Have the tracker respond to the request
 //|     auto buf = MessageBuffer{};
     let mut buf = MessageBuffer::new();
 //|     buf.add_uint32(AnnounceAction);
@@ -1617,7 +1555,6 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv6, |this| {
         let addr = &addr_port.address_;
         let port = addr_port.port_;
 //|         // NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access)
-        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access)
 //|         buf.add(&addr.addr.addr6.s6_addr, sizeof(addr.addr.addr6.s6_addr));
         // SAFETY: the union holds an in6_addr for an IPv6 address
         let s6_addr = unsafe { addr.addr.addr6.s6_addr };
@@ -1634,7 +1571,6 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv6, |this| {
     EXPECT_TRUE!(announcer.handle_message(arr.as_ptr(), response_size, from_ptr, fromlen));
 //|
 //|     // Confirm that announcer processed the response
-    // Confirm that announcer processed the response
 //|     ASSERT_TRUE(response.has_value());
     ASSERT_TRUE!(response.borrow().is_some());
 //|     expectEqual(expected_response, *response);
@@ -1756,7 +1692,6 @@ TEST_F!(AnnouncerUdpTest, canAnnounceDualStack, |this| {
     ];
 //|
 //|     // build the announcer
-    // build the announcer
 //|     auto mediator = MockMediator{};
     let mut mediator = AnnouncerUdpTest__MockMediator::new();
 //|     auto announcer = tr_announcer_udp::create(mediator);
@@ -1765,7 +1700,7 @@ TEST_F!(AnnouncerUdpTest, canAnnounceDualStack, |this| {
     let upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mut mediator, &mut announcer);
 //|
 //|     auto response = std::optional<tr_announce_response>{};
-    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_announce_response>));
+    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_announce_response>)); // [deviation: test] callback capture is Rc<RefCell<>> ('static boxed FnMut)
 //|     announcer->announce(request, [&response](tr_announce_response const& resp) { response = resp; });
     let response_cb = response.clone();
     announcer.as_mut().unwrap().announce(&request, Some(Box::new(move |resp: &tr_announce_response| {
@@ -1960,7 +1895,6 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv4Successful, |this| {
     expected_response.external_ip = None;
 //|
 //|     // build the announcer
-    // build the announcer
 //|     auto mediator = MockMediator{};
     let mut mediator = AnnouncerUdpTest__MockMediator::new();
 //|     auto announcer = tr_announcer_udp::create(mediator);
@@ -1969,7 +1903,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv4Successful, |this| {
     let upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mut mediator, &mut announcer);
 //|
 //|     auto response = std::optional<tr_announce_response>{};
-    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_announce_response>));
+    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_announce_response>)); // [deviation: test] callback capture is Rc<RefCell<>> ('static boxed FnMut)
 //|     announcer->announce(request, [&response](tr_announce_response const& resp) { response = resp; });
     let response_cb = response.clone();
     announcer.as_mut().unwrap().announce(&request, Some(Box::new(move |resp: &tr_announce_response| {
@@ -2166,7 +2100,6 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv6Successful, |this| {
     expected_response.external_ip = None;
 //|
 //|     // build the announcer
-    // build the announcer
 //|     auto mediator = MockMediator{};
     let mut mediator = AnnouncerUdpTest__MockMediator::new();
 //|     auto announcer = tr_announcer_udp::create(mediator);
@@ -2175,7 +2108,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv6Successful, |this| {
     let upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mut mediator, &mut announcer);
 //|
 //|     auto response = std::optional<tr_announce_response>{};
-    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_announce_response>));
+    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_announce_response>)); // [deviation: test] callback capture is Rc<RefCell<>> ('static boxed FnMut)
 //|     announcer->announce(request, [&response](tr_announce_response const& resp) { response = resp; });
     let response_cb = response.clone();
     announcer.as_mut().unwrap().announce(&request, Some(Box::new(move |resp: &tr_announce_response| {
@@ -2351,7 +2284,6 @@ TEST_F!(AnnouncerUdpTest, announceDualStackNoneSuccessful, |this| {
     expected_response.external_ip = None;
 //|
 //|     // build the announcer
-    // build the announcer
 //|     auto mediator = MockMediator{};
     let mut mediator = AnnouncerUdpTest__MockMediator::new();
 //|     auto announcer = tr_announcer_udp::create(mediator);
@@ -2360,7 +2292,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackNoneSuccessful, |this| {
     let upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mut mediator, &mut announcer);
 //|
 //|     auto response = std::optional<tr_announce_response>{};
-    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_announce_response>));
+    let response = std::rc::Rc::new(std::cell::RefCell::new(None::<tr_announce_response>)); // [deviation: test] callback capture is Rc<RefCell<>> ('static boxed FnMut)
 //|     announcer->announce(request, [&response](tr_announce_response const& resp) { response = resp; });
     let response_cb = response.clone();
     announcer.as_mut().unwrap().announce(&request, Some(Box::new(move |resp: &tr_announce_response| {
