@@ -62,8 +62,8 @@ Status: todo / running (worker) / done (commit, evidence).
 - UD fix U-D: UB-edit-300/301, UB-utils-004 (utils/edit.rs, utils.rs). — branch final p6-ud c88255b (R2 lows; CI PASSED; new [[test]] in crates/utils/Cargo.toml)
 - UE fix U-E: UB-makemeta-001/002, UB-web_utils-001 (makemeta.rs, web_utils.rs). — branch final p6-ue 3075c39 (R2 lows: EINTR retry; makemeta-001/002 fixed; web_utils-001 premise wrong → leave)
 - U3 refactor: clients.rs, values.rs, tr_strbuf.rs. — branch done p6-u3 8c7f17c (clients 30→3, values 12→1, tr_strbuf 11→3; Value::to_string takes &mut [u8], difftest-lib caller updated; CI 764/0/14) — needs review R3 before merge
-- U7 refactor: variant_benc.rs, announcer_http.rs.
-- U11 `shim::Global` design study (analysis only): can `unsafe fn get` become safe without re-entrancy deadlocks; per-global access map; plus `Result`-errors pilot proposal (Z4).
+- U7 refactor: variant_benc.rs, announcer_http.rs. — running (sonnet, p6-u7)
+- U11 `shim::Global` design study (analysis only; running, sonnet): can `unsafe fn get` become safe without re-entrancy deadlocks; per-global access map; plus `Result`-errors pilot proposal (Z4).
 - I2 + D2.
 
 ### Batch 3
@@ -78,6 +78,7 @@ Status: todo / running (worker) / done (commit, evidence).
 Large, upstream-churning modules (session, torrent, peer_mgr, rpcimpl, announcer*, web, webseed, peer_msgs, handshake, resume) are deliberately left for a later tranche (G5 / PLAN "refactor stable modules first"), except bug fixes.
 
 ## Log
+- 2026-11-16 13:05Z: **COORD2 started** (from 7dcb555; nothing landed after it, no R3 doc found). D-603 wording corrected 5f6c926. Running: I1b Part A (haiku: u1 77a679e, u2, u5, u6, ub, ud, ue; not u3), UT tracker-announce analysis of the D-603 log (haiku, `docs/phase6/tracker-announce.md`; OWNER item: if Rust-only → fix + regression test + UDP-tracker scenario in docker-ci; if both fail → DECISIONS environment note), U7 (sonnet, p6-u7), U11 study (sonnet, `docs/phase6/U11-study.md`, also Z4 proposals). Next: R3 review of p6-u3 (if the predecessor's R3 worker never lands), I1b Part B G3, D1, U6b after u6 is on port. Soak `soaklong` ends 2026-11-19T11:53Z: not ended; leave alone (collect per docs/phase4/soak-long.md into phase-4.md X6 after it ends). Agents sharing the main tree commit with a pathspec (`git commit -- <paths>`).
 - 2026-11-16: **COORD1 HANDOVER (context).** No workers in flight (the u6 and ue agents may still send duplicate notices; ignore them). Next steps for the successor, in order:
   1. R3 review (sonnet) of p6-u3 (diff vs merge-base; clients output byte-identical, Value::to_string signature change).
   2. I1b (haiku, `handover/p6-integrator.md`): cherry-pick p6-u1 77a679e only, then p6-u2 (06ad0ba, 402f789), p6-u5 (62f1311, c1ee533), p6-u6 (43a2d2a, ddeea14, HEAD), p6-ub (b83f944, 4d4ae8c), p6-ud (526ddde, c88255b), p6-ue (478b0ef, 3075c39), p6-u3 (after R3); expect a conflict in crates/libtransmission/src/tests/mod.rs (mod lines) and session.rs (u2 + ua); rows from each unit doc; `scripts/ci.sh`.
