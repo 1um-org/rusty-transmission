@@ -30,3 +30,4 @@ TEST-ONLY functions may be removed with their tests, only as the plan's FINAL un
 - A07, A11 reviews started
 - A08 done: review/variant.md (11 bugs: 1H 4M 6L; ~55/57 unsafe removable; rewrite: benc, variant_json, variant API, serializer, values). A10 started
 - A11 done: review/dht-udp.md (14 bugs: 1H 3M 10L; ~127/236 unsafe removable; 5 rewrite). A09 started
+- A07 done: review/metainfo.md (11 bugs: 2H 1M 8L; ~200/213 unsafe removable; 3 rewrite). A14 started
