@@ -64,3 +64,44 @@ None. All 15 swarm scenarios and the web UI smoke passed.
 
 1. `scripts/swarm.sh` runs in `PROJ=p6vr`, which is separate from `soaklong`. Each scenario brought its own stack down afterwards.
 2. The `u7-*` scenarios were run only with `SWARM_ROUTE=1`, as the task requires.
+
+## VR-2
+
+Worker VR-2, main tree, serial, foreground only. Each miri batch ran under `perl -e 'alarm shift; exec @ARGV'` (580 s), the asan run under the same wrapper (1500 s). Batches that outlived the tool call were waited on with `docker wait` on the run's own container, not with a loop. Miri used `target/linux-nightly` and asan `target/linux-asan` (the script defaults); VR-1's `target/linux` build and the `soaklong*` containers and `soak-*` images were not touched. Nothing pushed, `scripts/` and `docs/upstream-watch/` not edited. The scripts appended to the tracked `ci-logs/miri-p4.log` and `ci-logs/asan-p4.log`; those are left unstaged, as is `target/linux-nightly/miri-results.tsv` (a target file).
+
+### Miri (`scripts/miri.sh <module>`, default Stacked Borrows)
+
+Scope: the 28 modules in `scripts/miri.sh` `DEFAULT_MODULES` (the `docs/phase4/miri-list.md` modules, including `announcer_test`), run in 10 calls of 1 to 3 modules. Every `tests::<module>::` test in `target/linux-nightly/miri-out/all.txt` has a row: 274 tests, 274 rows. Tree Borrows (`MIRI_TREE=1`) was not run. `remove_test` is not on the carried list and was not run.
+
+Totals: 98 clean, 16 UB, 37 timeout (300 s per test), 105 unsupported (`fcntl` and FFI callbacks), 11 ffi (`newlocale`, `localtime`, `inotify_init`), 7 ignored, 0 test-failed.
+
+| Module | Verdict (tests) | Compared with Phase 4 / I1b / I3 |
+|---|---|---|
+| announcer_udp_test | UB 12 (all at `announcer_udp.rs:1704:33`, "retag from `<wildcard>` for SharedReadWrite"), clean 1 | M-02, known. Phase 4 and I3 also listed `:1703`; this run reports only `:1704`, the same `&mut *self.mediator_` site. No new site. |
+| ip_cache_test | UB 1 (`IPCacheTest_onResponseIPQuery`, `ip_cache.rs:827:29`, "not granting access ... strongly protected"), clean 4 | N-01, known. Same test and message as Phase 4 (`:826`, one line moved). |
+| web_test | UB 3 (`web.rs:1210:77`, "in-bounds pointer arithmetic failed ... dangling pointer (no provenance)"), clean 0 | F-08, known Miri native-lib artefact (libcurl `curl_version_info` pointer). Same line and message as Phase 4 (`:1210:51`); the column moved when u15 changed the `ver` static to `LazyLock`. |
+| dht_test | unsupported 12 (FFI callback) | Not runnable, as in Phase 4 (M-01). |
+| handshake_test | unsupported 6 (`fcntl`) | As in I1b. |
+| peer_mgr_wishlist_test | clean 6, timeout 35 | Same as Phase 4 U2 (6 clean, 35 timeout). |
+| completion_test | clean 15, timeout 1 | Phase 4 UB (`completion_test.rs:56/57`, SharedReadOnly) is gone; fixed by the Mutex-backed cache (completion.001/002, I1b). |
+| makemeta_test | clean 13 | Phase 4 UB (`shim/slice.rs:24:5`) gone; UB-makemeta-001/002 fixed in I1b. |
+| torrents_test | clean 1, ffi 3 (`newlocale`), unsupported 1 | `invalidArgsAreLogged` (Phase 4 UB at `log.rs:451`, M-11) is clean in this run, as in I1b/I3's clean rows. |
+| api_compat_test | clean 3 | Phase 4 UB at `api_compat.rs:1963` (N-03) gone. |
+| clients_test | clean 4, timeout 1 | Phase 4 UB (`shim/slice.rs`) gone. |
+| session_alt_speeds_test | clean 2, ffi 1 (`localtime`) | As in I1b. |
+| torrent_files_test, torrent_queue_test, watchdir_test, rpc_test, session_test, settings_test, resume_test, open_files_test, move_test, rename_test, torrent_test, torrent_metainfo_test, buffer_test, announcer_test, lpd_test, peer_msgs_test | clean, unsupported, ffi or ignored only; no UB | Consistent with the Phase 4 and I1b/I3 classes for the same tests. |
+
+Tests with a new class (not in any earlier row): `peer_mgr_wishlist_test` (mostly timeout, same count as Phase 4), and three P6 additions (`clients_test::Client_phase6_clientForId_truncates_inside_buffer` clean, `torrent_metainfo_test::TorrentMetainfoTest_p6PieceLengthOutOfRangeIsRejected` unsupported, `peer_msgs_test::SessionTest_phase4_ltep_handshake_v_is_static_text` unsupported).
+
+**New UB: no.** Every UB row is at a site already on the Phase 4 list (M-02, N-01, F-08). The Phase 4 UB rows for `completion_test`, `makemeta_test`, `clients_test`, `api_compat_test` and `torrents_test::invalidArgsAreLogged` no longer appear.
+
+Per-test rows: appended to `ci-logs/miri-p6-VR.log` (section "VR-2 per-test rows", the same rows as `target/linux-nightly/miri-results.tsv` lines 819-1092).
+
+### ASan (`scripts/asan.sh smoke`)
+
+**PASS.** Build of daemon, utils and libtransmission with `-Zsanitizer=address` (44 test binaries), then `smoke-webui.sh` against the ASan daemon: all checks PASS, `SUMMARY: 0 failure(s)`, 0 ASan or LSan report files. Log `ci-logs/asan-p6-VR.log`. Wall time about 1 minute.
+
+### Notes
+
+1. Only the default Stacked Borrows mode was run. A Tree Borrows pass (`MIRI_TREE=1`) would be needed to cover the Phase 4 TB-only sites (`ip_cache.rs:719`, `:718` in Phase 4 notes).
+2. `asan.sh test` (the per-module sanitizer test run) was not requested and was not run.
