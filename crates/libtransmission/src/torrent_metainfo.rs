@@ -917,9 +917,9 @@ impl MetainfoHandler {
             // [p6-fix: UB-torrent_metainfo-002] reject a value outside 1..=u32::MAX instead of truncating it to u32
             if !(1..=i64::from(u32::MAX)).contains(&value) {
                 // SAFETY: context.error points to the error object that outlives the parse, as in upstream.
-                if !unsafe { (*context.error).operator_bool() } {
-                    // SAFETY: context.error points to the error object that outlives the parse, as in upstream.
-                    unsafe { (*context.error).set(libc::EINVAL, bformat!("invalid 'piece length': {}", value)); }
+                let err = unsafe { &mut *context.error };
+                if !err.operator_bool() {
+                    err.set(libc::EINVAL, bformat!("invalid 'piece length': {}", value));
                 }
 
                 return false;

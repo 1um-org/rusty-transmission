@@ -199,5 +199,19 @@ TEST_F!(TorrentMagnetTest, p6WebseedsAreSavedAsUrlList, |_this| {
     EXPECT_TRUE!(benc.windows(expected.len()).any(|w| w == expected.as_bytes()));
 });
 
+// [p6-fix: UB-torrent_magnet-001] Phase 6 regression test (not translated from upstream): a metainfo without webseeds
+// (magnet without ws=) gets no url-list key in the synthetic .torrent.
+TEST_F!(TorrentMagnetTest, p6NoWebseedsNoUrlList, |_this| {
+    let src_filename = tr_pathbuf::new__2((sv!(LIBTRANSMISSION_TEST_ASSETS_DIR), sv!("/ubuntu-18.04.6-desktop-amd64.iso.torrent")));
+    let mut tm = tr_torrent_metainfo::new();
+    EXPECT_TRUE!(tm.parse_torrent_file(src_filename.sv(), None, None));
+    EXPECT_EQ!(0usize, tm.base.webseed_count());
+
+    let top = crate::torrent_magnet::set_metadata_piece_helpers::build_metainfo_except_info_dict(&tm);
+    let mut serde = tr_variant_serde::benc();
+    let benc = serde.to_string(&top);
+    EXPECT_FALSE!(benc.windows(b"url-list".len()).any(|w| w == b"url-list"));
+});
+
 //| } // namespace libtransmission::test
 // [no-equivalent: namespace flattened]

@@ -485,8 +485,10 @@ TEST_F!(TorrentMetainfoTest, p6PieceLengthOutOfRangeIsRejected, |_this| {
     EXPECT_TRUE!(tm.parse_benc(valid.as_bytes(), None));
 
     for (value, errmsg) in [
-        ("4294983680", "invalid 'piece length': 4294983680"), // 2^32 + 16384
+        ("0", "invalid 'piece length': 0"),
         ("-1", "invalid 'piece length': -1"),
+        ("4294967296", "invalid 'piece length': 4294967296"), // 2^32
+        ("4294983680", "invalid 'piece length': 4294983680"), // 2^32 + 16384
     ] {
         let bad = format!("{PREFIX}{value}{SUFFIX}");
         let mut error = tr_error::new();
@@ -495,6 +497,11 @@ TEST_F!(TorrentMetainfoTest, p6PieceLengthOutOfRangeIsRejected, |_this| {
         EXPECT_EQ!(error.code(), libc::EINVAL);
         EXPECT_EQ!(error.message(), sv!(errmsg));
     }
+
+    // u32::MAX is the largest accepted piece length
+    let max = format!("{PREFIX}4294967295{SUFFIX}");
+    let mut tm = tr_torrent_metainfo::new();
+    EXPECT_TRUE!(tm.parse_benc(max.as_bytes(), None));
 });
 
 //| } // namespace libtransmission::test

@@ -17,16 +17,25 @@ To let the test call the builder, `set_metadata_piece_helpers` changed from `mod
 
 Test imports added to torrent_magnet_test.rs: `crate::tr_strbuf::*` (tr_pathbuf) and `crate::variant::*` (tr_variant_serde).
 
+## R11 review follow-up
+
+Fixes for the four LOW findings in `docs/phase6/R11-review.md`:
+
+1. Boundary tests (`TorrentMetainfoTest.p6PieceLengthOutOfRangeIsRejected`): rejected values now 0, -1, 4294967296 (2^32) and 4294983680 (2^32 + 16384); u32::MAX (4294967295) is accepted. The 0 case gives the message `invalid 'piece length': 0` (the value was previously rejected later by another path with a different message; recorded in DEV torrent_metainfo.013).
+2. Magnet without `ws=`: new test `TorrentMagnetTest.p6NoWebseedsNoUrlList` parses `ubuntu-18.04.6-desktop-amd64.iso.torrent` (0 webseeds) and asserts the synthetic metainfo has no `url-list`.
+3. The `piece length` handler now has one `unsafe` block (`let err = unsafe { &mut *context.error };`) instead of two, with one SAFETY note.
+4. DEV row line ranges recomputed from the file as it stands: torrent_metainfo.rs 917-926 (was 916-927), torrent_magnet.rs 500-501 (unchanged).
+
 ## Evidence
 
 - Before (unfixed code, new tests only): `ci-logs/uf-before.log`. Both tests FAILED as described above. The control assertion in the piece-length test passed, so the failure is the missing rejection only.
-- After: `ci-logs/uf-after.log`. Both tests `ok`.
-- Full gate: `ci-logs/ci-p6-uf.log`, last line `CI PASSED`. No SIGSEGV in torrent_magnet tests; the U19 flake did not occur, so no rerun.
+- After: `ci-logs/uf-after.log`. Both tests `ok` (the boundary and no-`ws=` tests were added in the R11 follow-up and pass in the gate run below).
+- Full gate (after R11 follow-up): `ci-logs/ci-p6-uf.log`, last line `CI PASSED`, rc 0. No SIGSEGV in torrent_magnet tests; the U19 flake did not occur, so no rerun.
 
 ## CI numbers
 
-- Tests: **802 passed / 0 failed / 14 ignored** (both new tests included; no test weakened, ignored or deleted).
-- count-unsafe: **TOTAL unsafe=4049 SAFETY=4037**, MISSING 0 (gate passed). These totals are for the `port` head this worktree was cut from (dbc2684), which already contains other P6 units; the U0 baseline numbers (4274 / 4258) do not apply to this tree. The change in this unit adds 2 `unsafe` blocks, both in `torrent_metainfo.rs` `Int64`, each with a `// SAFETY:` note; the magnet fix adds none.
+- Tests: **803 passed / 0 failed / 14 ignored** (the three new tests included; no test weakened, ignored or deleted).
+- count-unsafe: **TOTAL unsafe=4048 SAFETY=4036**, MISSING 0 (gate passed). These totals are for the `port` head this worktree was cut from (dbc2684), which already contains other P6 units; the U0 baseline numbers (4274 / 4258) do not apply to this tree. The change in this unit adds 1 `unsafe` block in `torrent_metainfo.rs` `Int64`, with a `// SAFETY:` note; the magnet fix adds none.
 - fmt, clippy -D warnings, line-check (163 translated files), stubs and devcheck: all pass in the gate.
 
 ## Expected differences vs the C++ reference (for G3 on `port`)
@@ -40,7 +49,7 @@ Test imports added to torrent_magnet_test.rs: `crate::tr_strbuf::*` (tr_pathbuf)
 ### DEVIATIONS.md (category `p6-fix`)
 
 ```
-DEV torrent_metainfo.013 | crates/libtransmission/src/torrent_metainfo.rs | 916-927 | p6-fix | libtransmission/torrent-metainfo.cc:234 | MetainfoHandler::Int64 for 'piece length': a value outside 1..=u32::MAX is rejected with EINVAL "invalid 'piece length': <value>" instead of being truncated to uint32_t (2^32 + 16384 became 16384, -1 became 4 GiB); fixes UB-torrent_metainfo-002 (P6 U-F)
+DEV torrent_metainfo.013 | crates/libtransmission/src/torrent_metainfo.rs | 917-926 | p6-fix | libtransmission/torrent-metainfo.cc:234 | MetainfoHandler::Int64 for 'piece length': a value outside 1..=u32::MAX is rejected with EINVAL "invalid 'piece length': <value>" instead of being truncated to uint32_t (2^32 + 16384 became 16384, -1 became 4 GiB); fixes UB-torrent_metainfo-002 (P6 U-F)
 DEV torrent_magnet.108 | crates/libtransmission/src/torrent_magnet.rs | 500-501 | p6-fix | libtransmission/torrent-magnet.cc:182 | build_metainfo_except_info_dict: the webseed list is inserted as url-list in the saved metainfo (upstream builds webseed_vec and drops it, so ws= webseeds are lost from the synthetic .torrent); fixes UB-torrent_magnet-001 (P6 U-F)
 ```
 
