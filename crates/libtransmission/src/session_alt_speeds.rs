@@ -575,10 +575,13 @@ impl tr_session_alt_speeds {
 //|         {
             if ((tr_sched_day(self.settings_.use_on_these_weekdays as u8).0 as i32) & (1 << day)) != 0 {
 //|             auto const begin = settings_.minute_begin;
-            let begin: usize = self.settings_.minute_begin;
+            // [p6-fix: UB-rpc-400] a negative RPC value arrives as a huge size_t and the loop below would not end; use minutes clamped into [0, MinutesPerDay)
+            let minute_begin_c: usize = self.settings_.minute_begin.min((tr_session_alt_speeds::MinutesPerDay - 1) as usize); // [p6-fix: UB-rpc-400]
+            let minute_end_c: usize = self.settings_.minute_end.min((tr_session_alt_speeds::MinutesPerDay - 1) as usize); // [p6-fix: UB-rpc-400]
+            let begin: usize = minute_begin_c; // [p6-fix: UB-rpc-400]
 //|             auto const end = settings_.minute_end > settings_.minute_begin ? settings_.minute_end :
 //|                                                                              settings_.minute_end + MinutesPerDay;
-            let end: usize = if self.settings_.minute_end > self.settings_.minute_begin { self.settings_.minute_end } else { self.settings_.minute_end.wrapping_add(tr_session_alt_speeds::MinutesPerDay as usize) };
+            let end: usize = if minute_end_c > minute_begin_c { minute_end_c } else { minute_end_c.wrapping_add(tr_session_alt_speeds::MinutesPerDay as usize) }; // [p6-fix: UB-rpc-400]
 //|             for (auto i = begin; i < end; ++i)
 //|             {
             { let mut i: usize = begin; while i < end {

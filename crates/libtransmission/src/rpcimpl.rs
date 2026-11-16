@@ -5229,6 +5229,8 @@ tr_rpc_idle_done(data, Error::METHOD_NOT_FOUND, &[]);
 fn tr_rpc_request_exec_batch(session: *mut tr_session, requests: &mut tr_variant__Vector, callback: Option<tr_rpc_response_func>) {
 //|     auto const n_requests = std::size(requests);
 let n_requests = requests.len();
+// [p6-fix: UB-rpc-401] an empty batch has no request to trigger the callback; answer it once with Invalid Request (JSON-RPC 2.0)
+if n_requests == 0 { let mut callback = callback; (callback.as_mut().unwrap())(session, tr_variant::new__2(build_response(Error::INVALID_REQUEST, tr_variant::new__2(shim::nullptr_t), Error__2::build_data(sv!("batch must not be empty"), tr_variant__Map::new()), true))); return; } // [p6-fix: UB-rpc-401]
 //|     auto responses = std::make_shared<tr_variant::Vector>(n_requests);
 let responses = shim::make_shared((0..n_requests).map(|_| tr_variant::default()).collect::<tr_variant__Vector>());
 //|     auto n_responses = std::make_shared<size_t>();
