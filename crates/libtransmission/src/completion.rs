@@ -55,17 +55,16 @@ impl tr_completion {
     pub fn new(piece_is_wanted: tr_completion__PieceIsWantedFunc, block_info: *const tr_block_info) -> Self {
         // placeholder for blocks_: its mem-initialiser reads block_info_, so it is set after the literal (R4.8)
         let mut this = Self {
-            piece_is_wanted_: piece_is_wanted,
+            piece_is_wanted_: std::sync::Mutex::new(piece_is_wanted), // [p6-fix: completion-state]
             block_info_: block_info,
-            blocks_: tr_bitfield::new(0),
+            state_: std::sync::Mutex::new(tr_completion__State { blocks_: tr_bitfield::new(0), size_now_: 0, epoch_: 0 }), // [p6-fix: completion-state]
             size_when_done_: tr_completion__Cache::new(None), // [p6-fix: completion-cells]
             has_valid_: tr_completion__Cache::new(None), // [p6-fix: completion-cells]
-            size_now_: 0,
         };
         let block_count: u32 = this.block_info().block_count();
-        this.blocks_ = tr_bitfield::new(block_count as usize);
+        this.state_.get_mut().unwrap_or_else(|e| e.into_inner()).blocks_ = tr_bitfield::new(block_count as usize); // [p6-fix: completion-state]
 //|         blocks_.set_has_none();
-        this.blocks_.set_has_none();
+        this.state_.get_mut().unwrap_or_else(|e| e.into_inner()).blocks_.set_has_none(); // [p6-fix: completion-state]
         this
 //|     }
     }
@@ -77,9 +76,9 @@ impl tr_completion {
 //|     [[nodiscard]] constexpr tr_bitfield const& blocks() const noexcept
 //|     {
 impl tr_completion {
-    pub fn blocks(&self) -> &tr_bitfield {
+    pub fn blocks(&self) -> tr_bitfield { // [p6-fix: completion-state] a snapshot: a reference cannot outlive the lock
 //|         return blocks_;
-        return &self.blocks_;
+        return self.state().blocks_.clone(); // [p6-fix: completion-state]
 //|     }
     }
 }
@@ -89,7 +88,7 @@ impl tr_completion {
 impl tr_completion {
     pub fn has_all(&self) -> bool {
 //|         return has_metainfo() && blocks_.has_all();
-        return self.has_metainfo() && self.blocks_.has_all();
+        return self.has_metainfo() && self.state().blocks_.has_all();
 //|     }
     }
 }
@@ -99,7 +98,7 @@ impl tr_completion {
 impl tr_completion {
     pub fn has_block(&self, block: tr_block_index_t) -> bool {
 //|         return blocks_.test(block);
-        return self.blocks_.test(block as usize);
+        return self.state().blocks_.test(block as usize);
 //|     }
     }
 }
@@ -109,7 +108,7 @@ impl tr_completion {
 impl tr_completion {
     pub fn has_blocks(&self, span: tr_block_span_t) -> bool {
 //|         return blocks_.count(span.begin, span.end) == span.end - span.begin;
-        return self.blocks_.count__2(span.begin as usize, span.end as usize) == (span.end.wrapping_sub(span.begin) as usize);
+        return self.state().blocks_.count__2(span.begin as usize, span.end as usize) == (span.end.wrapping_sub(span.begin) as usize);
 //|     }
     }
 }
@@ -119,7 +118,7 @@ impl tr_completion {
 impl tr_completion {
     pub fn has_none(&self) -> bool {
 //|         return !has_metainfo() || blocks_.has_none();
-        return !self.has_metainfo() || self.blocks_.has_none();
+        return !self.has_metainfo() || self.state().blocks_.has_none();
 //|     }
     }
 }
@@ -140,7 +139,7 @@ impl tr_completion {
 impl tr_completion {
     pub fn has_total(&self) -> u64 {
 //|         return size_now_;
-        return self.size_now_;
+        return self.state().size_now_; // [p6-fix: completion-state]
 //|     }
     }
 }
@@ -152,7 +151,7 @@ impl tr_completion {
 //|     {
 impl tr_completion {
     // [deviation: completion.003]
-    pub fn left_until_done(&mut self) -> u64 {
+    pub fn left_until_done(&self) -> u64 {
 //|         return size_when_done() - has_total();
         return self.size_when_done().wrapping_sub(self.has_total());
 //|     }
@@ -167,7 +166,7 @@ impl tr_completion {
         let denom: u64 = self.block_info().total_size();
 //|         return denom != 0U ? std::clamp(double(size_now_) / denom, 0.0, 1.0) : 0.0;
         return if denom != 0 {
-            let v: f64 = (self.size_now_ as f64) / (denom as f64);
+            let v: f64 = (self.has_total() as f64) / (denom as f64);
             if v < 0.0 { 0.0 } else if 1.0 < v { 1.0 } else { v }
         } else {
             0.0
@@ -180,12 +179,12 @@ impl tr_completion {
 //|     {
 impl tr_completion {
     // [deviation: completion.003]
-    pub fn percent_done(&mut self) -> f64 {
+    pub fn percent_done(&self) -> f64 {
 //|         auto const denom = size_when_done();
         let denom: u64 = self.size_when_done();
 //|         return denom != 0U ? std::clamp(double(size_now_) / denom, 0.0, 1.0) : 0.0;
         return if denom != 0 {
-            let v: f64 = (self.size_now_ as f64) / (denom as f64);
+            let v: f64 = (self.has_total() as f64) / (denom as f64);
             if v < 0.0 { 0.0 } else if 1.0 < v { 1.0 } else { v }
         } else {
             0.0
@@ -201,7 +200,7 @@ impl tr_completion {
 //|     {
 impl tr_completion {
     // [deviation: completion.003]
-    pub fn status(&mut self) -> tr_completeness {
+    pub fn status(&self) -> tr_completeness {
 //|         if (!has_metainfo())
 //|         {
         if !self.has_metainfo() {
@@ -220,7 +219,7 @@ impl tr_completion {
 //|
 //|         if (size_now_ == size_when_done())
 //|         {
-        if self.size_now_ == self.size_when_done() {
+        if self.has_total() == self.size_when_done() {
 //|             return TR_PARTIAL_SEED;
             return TR_PARTIAL_SEED;
 //|         }
@@ -242,7 +241,7 @@ impl tr_completion {
 //|         auto const [begin, end] = block_info_->block_span_for_piece(piece);
         let tr_block_span_t { begin, end } = self.block_info().block_span_for_piece(piece);
 //|         return (end - begin) - blocks_.count(begin, end);
-        return (end.wrapping_sub(begin) as usize).wrapping_sub(self.blocks_.count__2(begin as usize, end as usize));
+        return (end.wrapping_sub(begin) as usize).wrapping_sub(self.state().blocks_.count__2(begin as usize, end as usize));
 //|     }
     }
 }
@@ -271,7 +270,7 @@ impl tr_completion {
 //|     void set_has_piece(tr_piece_index_t i, bool has)
 //|     {
 impl tr_completion {
-    pub fn set_has_piece(&mut self, i: tr_piece_index_t, has: bool) {
+    pub fn set_has_piece(&self, i: tr_piece_index_t, has: bool) {
 //|         if (has)
 //|         {
         if has {
@@ -298,8 +297,10 @@ impl tr_completion {
 //|     void invalidate_size_when_done()
 //|     {
 impl tr_completion {
-    pub fn invalidate_size_when_done(&mut self) {
+    pub fn invalidate_size_when_done(&self) {
 //|         size_when_done_.reset();
+        let mut st = self.state(); // [p6-fix: completion-state]
+        st.epoch_ = st.epoch_.wrapping_add(1); // [p6-fix: completion-state]
         self.size_when_done_.set(None);
 //|     }
     }
@@ -313,7 +314,7 @@ impl tr_completion {
 impl tr_completion {
     pub fn has_metainfo(&self) -> bool {
 //|         return !std::empty(blocks_);
-        return !self.blocks_.empty();
+        return !self.state().blocks_.empty();
 //|     }
     }
 }
@@ -364,15 +365,34 @@ impl tr_completion {
 // [gap: std::function copy]
 #[repr(C)]
 pub struct tr_completion {
-    piece_is_wanted_: tr_completion__PieceIsWantedFunc,
+    // [deviation: completion.003]
+    piece_is_wanted_: std::sync::Mutex<tr_completion__PieceIsWantedFunc>, // [p6-fix: completion-state]
     block_info_: *const tr_block_info,
-    blocks_: tr_bitfield,
+    // [deviation: completion.005]
+    state_: std::sync::Mutex<tr_completion__State>, // [p6-fix: completion-state]
     // [deviation: completion.001]
     size_when_done_: tr_completion__Cache, // [p6-fix: completion-cells]
     // [deviation: completion.002]
     has_valid_: tr_completion__Cache, // [p6-fix: completion-cells]
-    size_now_: u64,
 }
+
+// [p6-fix: completion-state] blocks_ and size_now_ (and the generation counter that keeps a racing lazy
+// computation from storing a stale cache value) live behind one lock, because the verify thread mutates them
+// (on_piece_checked -> set_has_piece) while the session thread reads and mutates them too. Lock order is
+// always state_ then a cache; a cache lock is never held while taking another lock, and the piece_is_wanted_
+// callback is never called with state_ held.
+pub struct tr_completion__State { // [p6-fix: completion-state]
+    blocks_: tr_bitfield, // [p6-fix: completion-state]
+    size_now_: u64, // [p6-fix: completion-state]
+    epoch_: u64, // [p6-fix: completion-state]
+} // [p6-fix: completion-state]
+
+// SAFETY: every mutable field is behind a Mutex (state_, piece_is_wanted_, the two caches); block_info_ points
+// at the owning torrent's immutable block info, and the piece_is_wanted_ callback points back at the owning
+// torrent, both of which outlive the completion, as upstream (the callback is only called under its Mutex).
+unsafe impl Send for tr_completion {} // [p6-fix: completion-state]
+// SAFETY: see the Send impl above.
+unsafe impl Sync for tr_completion {} // [p6-fix: completion-state]
 
 // [p6-fix: completion-cells] The lazy caches are written by the verify thread while the session thread reads
 // them, so they are a Mutex<Option<u64>> behind a Cell-like get/set API (each call locks once and never holds
@@ -395,6 +415,24 @@ impl tr_completion__Cache {
 
 impl tr_completion {
     // [p6-fix: completion-cells] one unsafe deref of the torrent's block info instead of one per use
+    fn state(&self) -> std::sync::MutexGuard<'_, tr_completion__State> { // [p6-fix: completion-state]
+        self.state_.lock().unwrap_or_else(|e| e.into_inner()) // [p6-fix: completion-state]
+    } // [p6-fix: completion-state]
+    // [p6-fix: completion-state] the current generation (bumped by every mutation and invalidation)
+    fn epoch(&self) -> u64 { // [p6-fix: completion-state]
+        self.state().epoch_ // [p6-fix: completion-state]
+    } // [p6-fix: completion-state]
+    // [p6-fix: completion-state] store a lazily computed value only if nothing changed since `epoch` was read
+    fn cache_store_if_unchanged(&self, cache: &tr_completion__Cache, epoch: u64, value: u64) { // [p6-fix: completion-state]
+        let st = self.state(); // [p6-fix: completion-state]
+        if st.epoch_ == epoch { // [p6-fix: completion-state]
+            cache.set(Some(value)); // [p6-fix: completion-state]
+        } // [p6-fix: completion-state]
+    } // [p6-fix: completion-state]
+    pub fn count_has_bytes_in_span(&self, span: tr_byte_span_t) -> u64 { // [p6-fix: completion-state]
+        let st = self.state(); // [p6-fix: completion-state]
+        self.count_has_bytes_in_span__st(&st, span) // [p6-fix: completion-state]
+    } // [p6-fix: completion-state]
     fn block_info(&self) -> &tr_block_info { // [p6-fix: completion-cells]
         // SAFETY: block_info_ is the torrent's live block info, which outlives its completion, as upstream
         unsafe { &*self.block_info_ } // [p6-fix: completion-cells]
@@ -491,10 +529,11 @@ impl tr_completion {
         // [p6-fix: completion-cells] read the cache once, so a concurrent reset cannot reach the final unwrap
         let cached: Option<u64> = self.has_valid_.get(); // [p6-fix: completion-cells]
         if cached.is_none() {
+            let epoch: u64 = self.epoch(); // [p6-fix: completion-state]
 //|         auto const val = compute_has_valid();
             let val: u64 = self.compute_has_valid();
 //|         has_valid_ = val;
-            self.has_valid_.set(Some(val));
+            self.cache_store_if_unchanged(&self.has_valid_, epoch, val); // [p6-fix: completion-state]
 //|         return val;
             return val;
 //|     }
@@ -510,7 +549,7 @@ impl tr_completion {
 //| {
 impl tr_completion {
     // [deviation: completion.003]
-    fn compute_size_when_done(&mut self) -> u64 {
+    fn compute_size_when_done(&self) -> u64 {
 //|     if (has_all())
 //|     {
         if self.has_all() {
@@ -530,7 +569,7 @@ impl tr_completion {
             while piece < n_pieces {
 //|         if (piece_is_wanted_(piece))
 //|         {
-                if (self.piece_is_wanted_)(piece) {
+                if (self.piece_is_wanted_.lock().unwrap_or_else(|e| e.into_inner()))(piece) { // [p6-fix: completion-state]
 //|             size += block_info_->piece_size(piece);
                     let piece_size: u32 = self.block_info().piece_size__2(piece);
                     size = size.wrapping_add(piece_size as u64);
@@ -557,16 +596,17 @@ impl tr_completion {
 //| {
 impl tr_completion {
     // [deviation: completion.003]
-    pub fn size_when_done(&mut self) -> u64 {
+    pub fn size_when_done(&self) -> u64 {
 //|     if (!size_when_done_)
 //|     {
         // [p6-fix: completion-cells] read the cache once, so a concurrent reset cannot reach the final unwrap
         let cached: Option<u64> = self.size_when_done_.get(); // [p6-fix: completion-cells]
         if cached.is_none() {
+            let epoch: u64 = self.epoch(); // [p6-fix: completion-state]
 //|         auto const value = compute_size_when_done();
             let value: u64 = self.compute_size_when_done();
 //|         size_when_done_ = value;
-            self.size_when_done_.set(Some(value));
+            self.cache_store_if_unchanged(&self.size_when_done_, epoch, value); // [p6-fix: completion-state]
 //|         return value;
             return value;
 //|     }
@@ -591,7 +631,8 @@ impl tr_completion {
         }
 //|
 //|     auto const blocks_per_tab = std::size(blocks_) / n_tabs;
-        let blocks_per_tab: usize = self.blocks_.size() / n_tabs;
+        let st = self.state(); // [p6-fix: completion-state] one consistent view for all tabs
+        let blocks_per_tab: usize = st.blocks_.size() / n_tabs;
 //|     for (size_t i = 0; i < n_tabs; ++i)
 //|     {
         {
@@ -600,9 +641,9 @@ impl tr_completion {
 //|         auto const begin = i * blocks_per_tab;
                 let begin: usize = i.wrapping_mul(blocks_per_tab);
 //|         auto const end = std::min(begin + blocks_per_tab, std::size(blocks_));
-                let end: usize = std::cmp::min(begin.wrapping_add(blocks_per_tab), self.blocks_.size());
+                let end: usize = std::cmp::min(begin.wrapping_add(blocks_per_tab), st.blocks_.size());
 //|         auto const numerator = blocks_.count(begin, end);
-                let numerator: usize = self.blocks_.count__2(begin, end);
+                let numerator: usize = st.blocks_.count__2(begin, end);
 //|         tab[i] = float(numerator) / (end - begin);
                 // SAFETY: tab holds n_tabs entries, as upstream
                 unsafe { *tab.add(i) = (numerator as f32) / (end.wrapping_sub(begin) as f32) };
@@ -653,20 +694,22 @@ impl tr_completion {
 //| void tr_completion::add_block(tr_block_index_t block)
 //| {
 impl tr_completion {
-    pub fn add_block(&mut self, block: tr_block_index_t) {
+    pub fn add_block(&self, block: tr_block_index_t) {
+        let mut st = self.state(); // [p6-fix: completion-state] one lock for the whole mutation (blocks_, size_now_, caches)
 //|     if (has_block(block))
 //|     {
-        if self.has_block(block) {
+        if st.blocks_.test(block as usize) {
 //|         return; // already had it
             return;
 //|     }
         }
 //|
 //|     blocks_.set(block);
-        self.blocks_.set(block as usize, true);
+        st.blocks_.set(block as usize, true);
 //|     size_now_ += block_info_->block_size(block);
         let block_size: u32 = self.block_info().block_size(block);
-        self.size_now_ = self.size_now_.wrapping_add(block_size as u64);
+        st.size_now_ = st.size_now_.wrapping_add(block_size as u64);
+        st.epoch_ = st.epoch_.wrapping_add(1); // [p6-fix: completion-state]
 //|
 //|     size_when_done_.reset();
         self.size_when_done_.set(None);
@@ -679,15 +722,18 @@ impl tr_completion {
 //| void tr_completion::set_blocks(tr_bitfield blocks)
 //| {
 impl tr_completion {
-    pub fn set_blocks(&mut self, blocks: tr_bitfield) {
+    pub fn set_blocks(&self, blocks: tr_bitfield) {
+        let mut st = self.state(); // [p6-fix: completion-state] one lock for the whole mutation (blocks_, size_now_, caches)
 //|     TR_ASSERT(std::size(blocks_) == std::size(blocks));
-        TR_ASSERT!(self.blocks_.size() == blocks.size());
+        TR_ASSERT!(st.blocks_.size() == blocks.size());
 //|
 //|     blocks_ = std::move(blocks);
-        self.blocks_ = blocks;
+        st.blocks_ = blocks;
 //|     size_now_ = count_has_bytes_in_span({ 0, block_info_->total_size() });
         let total_size: u64 = self.block_info().total_size();
-        self.size_now_ = self.count_has_bytes_in_span(tr_byte_span_t { begin: 0, end: total_size });
+        let size_now: u64 = self.count_has_bytes_in_span__st(&st, tr_byte_span_t { begin: 0, end: total_size }); // [p6-fix: completion-state]
+        st.size_now_ = size_now; // [p6-fix: completion-state]
+        st.epoch_ = st.epoch_.wrapping_add(1); // [p6-fix: completion-state]
 //|     size_when_done_.reset();
         self.size_when_done_.set(None);
 //|     has_valid_.reset();
@@ -699,14 +745,16 @@ impl tr_completion {
 //| void tr_completion::set_has_all() noexcept
 //| {
 impl tr_completion {
-    pub fn set_has_all(&mut self) {
+    pub fn set_has_all(&self) {
+        let mut st = self.state(); // [p6-fix: completion-state] one lock for the whole mutation (blocks_, size_now_, caches)
 //|     auto const total_size = block_info_->total_size();
         let total_size: u64 = self.block_info().total_size();
 //|
 //|     blocks_.set_has_all();
-        self.blocks_.set_has_all();
+        st.blocks_.set_has_all();
 //|     size_now_ = total_size;
-        self.size_now_ = total_size;
+        st.size_now_ = total_size;
+        st.epoch_ = st.epoch_.wrapping_add(1); // [p6-fix: completion-state]
 //|     size_when_done_ = total_size;
         self.size_when_done_.set(Some(total_size));
 //|     has_valid_ = total_size;
@@ -718,7 +766,7 @@ impl tr_completion {
 //| void tr_completion::add_piece(tr_piece_index_t piece)
 //| {
 impl tr_completion {
-    pub fn add_piece(&mut self, piece: tr_piece_index_t) {
+    pub fn add_piece(&self, piece: tr_piece_index_t) {
 //|     auto const span = block_info_->block_span_for_piece(piece);
         let span: tr_block_span_t = self.block_info().block_span_for_piece(piece);
 //|
@@ -740,20 +788,22 @@ impl tr_completion {
 //| void tr_completion::remove_block(tr_block_index_t block)
 //| {
 impl tr_completion {
-    fn remove_block(&mut self, block: tr_block_index_t) {
+    fn remove_block(&self, block: tr_block_index_t) {
+        let mut st = self.state(); // [p6-fix: completion-state] one lock for the whole mutation (blocks_, size_now_, caches)
 //|     if (!has_block(block))
 //|     {
-        if !self.has_block(block) {
+        if !st.blocks_.test(block as usize) {
 //|         return; // already didn't have it
             return;
 //|     }
         }
 //|
 //|     blocks_.unset(block);
-        self.blocks_.unset(block as usize);
+        st.blocks_.unset(block as usize);
 //|     size_now_ -= block_info_->block_size(block);
         let block_size: u32 = self.block_info().block_size(block);
-        self.size_now_ = self.size_now_.wrapping_sub(block_size as u64);
+        st.size_now_ = st.size_now_.wrapping_sub(block_size as u64);
+        st.epoch_ = st.epoch_.wrapping_add(1); // [p6-fix: completion-state]
 //|
 //|     size_when_done_.reset();
         self.size_when_done_.set(None);
@@ -766,7 +816,7 @@ impl tr_completion {
 //| void tr_completion::remove_piece(tr_piece_index_t piece)
 //| {
 impl tr_completion {
-    pub fn remove_piece(&mut self, piece: tr_piece_index_t) {
+    pub fn remove_piece(&self, piece: tr_piece_index_t) {
 //|     for (auto [block, end] = block_info_->block_span_for_piece(piece); block < end; ++block)
 //|     {
         {
@@ -786,7 +836,7 @@ impl tr_completion {
 //| uint64_t tr_completion::count_has_bytes_in_span(tr_byte_span_t span) const
 //| {
 impl tr_completion {
-    pub fn count_has_bytes_in_span(&self, mut span: tr_byte_span_t) -> u64 {
+    pub fn count_has_bytes_in_span__st(&self, st: &tr_completion__State, mut span: tr_byte_span_t) -> u64 {
 //|     // confirm the span is valid
         let total_size: u64 = self.block_info().total_size();
 //|     span.begin = std::clamp(span.begin, uint64_t{ 0 }, block_info_->total_size());
@@ -816,7 +866,7 @@ impl tr_completion {
 //|     {
         if begin_block == final_block {
 //|         return has_block(begin_block) ? end_byte - begin_byte : 0;
-            return if self.has_block(begin_block) { end_byte.wrapping_sub(begin_byte) } else { 0 };
+            return if st.blocks_.test(begin_block as usize) { end_byte.wrapping_sub(begin_byte) } else { 0 };
 //|     }
         }
 //|
@@ -826,7 +876,7 @@ impl tr_completion {
 //|     // the first block
 //|     if (has_block(begin_block))
 //|     {
-        if self.has_block(begin_block) {
+        if st.blocks_.test(begin_block as usize) {
 //|         uint64_t u = begin_block + 1;
             let mut u: u64 = begin_block.wrapping_add(1) as u64;
 //|         u *= tr_block_info::BlockSize;
@@ -843,7 +893,7 @@ impl tr_completion {
 //|     {
         if begin_block.wrapping_add(1) < final_block {
 //|         uint64_t u = blocks_.count(begin_block + 1, final_block);
-            let mut u: u64 = self.blocks_.count__2(begin_block.wrapping_add(1) as usize, final_block as usize) as u64;
+            let mut u: u64 = st.blocks_.count__2(begin_block.wrapping_add(1) as usize, final_block as usize) as u64;
 //|         u *= tr_block_info::BlockSize;
             u = u.wrapping_mul(tr_block_info::BlockSize as u64);
 //|         total += u;
@@ -854,7 +904,7 @@ impl tr_completion {
 //|     // the last block
 //|     if (has_block(final_block))
 //|     {
-        if self.has_block(final_block) {
+        if st.blocks_.test(final_block as usize) {
 //|         uint64_t u = final_block;
             let mut u: u64 = final_block as u64;
 //|         u *= tr_block_info::BlockSize;
@@ -916,5 +966,103 @@ mod p6_completion_cells_tests {
             }
         });
         assert_eq!(cache.get(), None);
+    }
+}
+
+// [p6-fix: completion-state] Regression tests for the whole completion state (blocks_, size_now_, the caches).
+// The verify thread calls add_piece/remove_piece/set_blocks through the torrent's raw pointer while the session
+// thread reads and mutates the same completion, so every operation must be safe to run concurrently.
+#[cfg(test)]
+mod p6_completion_state_tests {
+    use super::*;
+
+    // Raw pointer shared between threads exactly the way torrent.rs shares `*mut tr_torrent` between the
+    // session and verify threads (no lock outside the completion).
+    #[derive(Clone, Copy)]
+    struct Shared(*mut tr_completion);
+    // SAFETY: test-only. The pointee outlives the scoped threads; this is the access pattern under test.
+    unsafe impl Send for Shared {}
+    // SAFETY: as above.
+    unsafe impl Sync for Shared {}
+
+    const WRITERS: usize = 4;
+
+    // Compile-time check: the whole completion (not only the two lazy caches) can be shared between threads.
+    #[allow(dead_code)]
+    fn completion_is_sync() {
+        fn assert_sync<T: Sync>() {}
+        assert_sync::<tr_completion>();
+    }
+
+    // Several threads add and remove interleaved (same byte of the bitfield) blocks of one completion while a
+    // reader polls it. At the end the state must be exactly what the single-threaded outcome is, and
+    // size_now_ must agree with blocks_. With unsynchronised blocks_/size_now_ (the pre-fix code) updates
+    // are lost (bitfield bytes and the byte counter are read-modify-write), so the final checks fail.
+    #[test]
+    fn concurrent_mutation_keeps_blocks_and_size_now_consistent() {
+        let block_size = tr_block_info::BlockSize as u64;
+        let total = block_size * 512;
+        let block_info = tr_block_info::new__2(total, (block_size * 64) as u32);
+        let n_blocks = block_info.block_count();
+        for _round in 0..400 {
+            let mut comp = tr_completion::new(Box::new(|_| true), &block_info as *const tr_block_info);
+            let shared = Shared(&mut comp as *mut tr_completion);
+            let barrier = std::sync::Barrier::new(WRITERS + 1);
+            let stop = std::sync::atomic::AtomicBool::new(false);
+            std::thread::scope(|s| {
+                let writers: Vec<_> = (0..WRITERS)
+                    .map(|k| {
+                        let barrier = &barrier;
+                        s.spawn(move || {
+                            let shared = shared;
+                            barrier.wait();
+                            let mut b = k as u32;
+                            while b < n_blocks {
+                                // SAFETY: test-only, see Shared.
+                                unsafe { (*shared.0).add_block(b) };
+                                b += WRITERS as u32;
+                            }
+                            // remove this writer's blocks again (neighbouring blocks share bitfield bytes with the
+                            // other writers' blocks), then add them back
+                            let mut b = k as u32;
+                            while b < n_blocks {
+                                // SAFETY: test-only, see Shared.
+                                unsafe { (*shared.0).remove_block(b) };
+                                b += WRITERS as u32;
+                            }
+                            let mut b = k as u32;
+                            while b < n_blocks {
+                                // SAFETY: test-only, see Shared.
+                                unsafe { (*shared.0).add_block(b) };
+                                b += WRITERS as u32;
+                            }
+                        })
+                    })
+                    .collect();
+                let reader = {
+                    let (barrier, stop) = (&barrier, &stop);
+                    s.spawn(move || {
+                        let shared = shared;
+                        barrier.wait();
+                        while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                            // SAFETY: test-only, see Shared.
+                            let c = unsafe { &*shared.0 };
+                            assert!(c.has_total() <= total);
+                            let _ = c.has_valid();
+                            let _ = c.blocks().count();
+                        }
+                    })
+                };
+                for w in writers {
+                    w.join().unwrap();
+                }
+                stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                reader.join().unwrap();
+            });
+            // final state
+            assert_eq!(comp.blocks().count() as u32, n_blocks, "lost bitfield updates");
+            assert_eq!(comp.has_total(), total, "lost size_now_ updates");
+            assert_eq!(comp.count_has_bytes_in_span(tr_byte_span_t { begin: 0, end: total }), comp.has_total());
+        }
     }
 }

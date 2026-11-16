@@ -1094,7 +1094,7 @@ prog.try_emplace(TR_KEY_pieces, bitfield_to_raw(helper.checked_pieces()));
 //|
 //|     // add the blocks bitfield
 //|     prog.try_emplace(TR_KEY_blocks, bitfield_to_raw(helper.blocks()));
-prog.try_emplace(TR_KEY_blocks, bitfield_to_raw(helper.blocks()));
+prog.try_emplace(TR_KEY_blocks, bitfield_to_raw(&helper.blocks())); // [p6-fix: completion-state]
 //|
 //|     map.insert_or_assign(TR_KEY_progress, std::move(prog));
 map.insert_or_assign(TR_KEY_progress, prog);

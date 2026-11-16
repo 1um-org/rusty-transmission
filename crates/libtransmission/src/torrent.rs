@@ -7781,7 +7781,7 @@ tor.checked_pieces_.unset_span(span.begin as usize, span.end as usize);
 //|
 //| tr_bitfield const& tr_torrent::ResumeHelper::blocks() const noexcept
 //| {
-pub fn blocks(&self) -> &tr_bitfield {
+pub fn blocks(&self) -> tr_bitfield { // [p6-fix: completion-state] a snapshot, see completion.rs
 //|     return tor_.completion_.blocks();
 // SAFETY: tor_ is the live torrent this helper was made from.
 return unsafe { (*self.tor_).completion_.blocks() };
