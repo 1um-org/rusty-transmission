@@ -234,7 +234,7 @@ impl tr_bandwidth {
 //|
 //|         return get_speed(band_[dir].raw_, HistoryMSec, now);
         // [deviation: bandwidth.002]
-        return Self::get_speed(&mut self.band_.borrow_mut()[dir.0 as usize].raw_, Self::HistoryMSec, now);
+        return Self::get_speed(&mut self.band_.lock().unwrap()[dir.0 as usize].raw_, Self::HistoryMSec, now);
 //|     }
     }
 }
@@ -249,7 +249,7 @@ impl tr_bandwidth {
 //|
 //|         return get_speed(band_[dir].piece_, HistoryMSec, now);
         // [deviation: bandwidth.002]
-        return Self::get_speed(&mut self.band_.borrow_mut()[dir.0 as usize].piece_, Self::HistoryMSec, now);
+        return Self::get_speed(&mut self.band_.lock().unwrap()[dir.0 as usize].piece_, Self::HistoryMSec, now);
 //|     }
     }
 }
@@ -265,7 +265,8 @@ impl tr_bandwidth {
     pub fn set_desired_speed(&mut self, dir: tr_direction, desired_speed: tr_bandwidth__Speed) -> bool {
 //|         auto& value = band_[dir].desired_speed_;
         // [deviation: bandwidth.002]
-        let value = &mut self.band_.get_mut()[dir.0 as usize].desired_speed_;
+        let mut band_guard = self.band_.lock().unwrap();
+        let value = &mut band_guard[dir.0 as usize].desired_speed_;
 //|         auto const did_change = desired_speed != value;
         let did_change = desired_speed != *value;
 //|         value = desired_speed;
@@ -286,7 +287,7 @@ impl tr_bandwidth {
     pub fn get_desired_speed(&self, dir: tr_direction) -> tr_bandwidth__Speed {
 //|         return band_[dir].desired_speed_;
         // [deviation: bandwidth.002]
-        return self.band_.borrow()[dir.0 as usize].desired_speed_;
+        return self.band_.lock().unwrap()[dir.0 as usize].desired_speed_;
 //|     }
     }
 }
@@ -322,7 +323,8 @@ impl tr_bandwidth {
     pub fn set_limited(&mut self, dir: tr_direction, is_limited: bool) -> bool {
 //|         auto& value = band_[dir].is_limited_;
         // [deviation: bandwidth.002]
-        let value = &mut self.band_.get_mut()[dir.0 as usize].is_limited_;
+        let mut band_guard = self.band_.lock().unwrap();
+        let value = &mut band_guard[dir.0 as usize].is_limited_;
 //|         auto const did_change = is_limited != value;
         let did_change = is_limited != *value;
 //|         value = is_limited;
@@ -342,7 +344,7 @@ impl tr_bandwidth {
     pub fn is_limited(&self, dir: tr_direction) -> bool {
 //|         return band_[dir].is_limited_;
         // [deviation: bandwidth.002]
-        return self.band_.borrow()[dir.0 as usize].is_limited_;
+        return self.band_.lock().unwrap()[dir.0 as usize].is_limited_;
 //|     }
     }
 }
@@ -359,7 +361,8 @@ impl tr_bandwidth {
     pub fn honor_parent_limits(&mut self, direction: tr_direction, is_enabled: bool) -> bool {
 //|         auto& value = band_[direction].honor_parent_limits_;
         // [deviation: bandwidth.002]
-        let value = &mut self.band_.get_mut()[direction.0 as usize].honor_parent_limits_;
+        let mut band_guard = self.band_.lock().unwrap();
+        let value = &mut band_guard[direction.0 as usize].honor_parent_limits_;
 //|         auto const did_change = is_enabled != value;
         let did_change = is_enabled != *value;
 //|         value = is_enabled;
@@ -376,7 +379,7 @@ impl tr_bandwidth {
     pub fn are_parent_limits_honored(&self, direction: tr_direction) -> bool {
 //|         return band_[direction].honor_parent_limits_;
         // [deviation: bandwidth.002]
-        return self.band_.borrow()[direction.0 as usize].honor_parent_limits_;
+        return self.band_.lock().unwrap()[direction.0 as usize].honor_parent_limits_;
 //|     }
     }
 }
@@ -500,7 +503,8 @@ impl tr_bandwidth {
 #[repr(C)]
 pub struct tr_bandwidth {
     // [deviation: bandwidth.002]
-    band_: std::cell::RefCell<[tr_bandwidth__Band; 2]>,
+    // [deviation: bandwidth.006]
+    band_: std::sync::Mutex<[tr_bandwidth__Band; 2]>,
     children_: Vec<*mut tr_bandwidth>,
     parent_: *mut tr_bandwidth,
     peer_: shim::WeakPtr<tr_peerIo>,
@@ -669,7 +673,8 @@ impl tr_bandwidth {
     pub fn new(parent: Option<&mut tr_bandwidth>, is_group: bool) -> Box<Self> {
         let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
             // [deviation: bandwidth.002]
-            band_: std::cell::RefCell::new([tr_bandwidth__Band::new(), tr_bandwidth__Band::new()]),
+            // [deviation: bandwidth.006]
+            band_: std::sync::Mutex::new([tr_bandwidth__Band::new(), tr_bandwidth__Band::new()]),
             children_: Vec::new(),
             parent_: std::ptr::null_mut(),
             peer_: shim::WeakPtr::default(),
@@ -797,7 +802,7 @@ impl tr_bandwidth {
 //|         if (auto& bandwidth = band_[dir]; bandwidth.is_limited_)
 //|         {
             // [deviation: bandwidth.002]
-            { let bandwidth = &mut self.band_.get_mut()[dir.0 as usize]; if bandwidth.is_limited_ {
+            { let mut band_guard = self.band_.lock().unwrap(); let bandwidth = &mut band_guard[dir.0 as usize]; if bandwidth.is_limited_ {
 //|             auto const next_pulse_speed = bandwidth.desired_speed_;
                 let next_pulse_speed = bandwidth.desired_speed_;
 //|             bandwidth.bytes_left_ = next_pulse_speed.base_quantity() * period_msec / 1000U;
@@ -1008,16 +1013,16 @@ impl tr_bandwidth {
 //|     if (band_[dir].is_limited_)
 //|     {
         // [deviation: bandwidth.002]
-        if self.band_.borrow()[dir.0 as usize].is_limited_ {
+        if self.band_.lock().unwrap()[dir.0 as usize].is_limited_ {
 //|         byte_count = std::min(byte_count, band_[dir].bytes_left_);
-            byte_count = if self.band_.borrow()[dir.0 as usize].bytes_left_ < byte_count { self.band_.borrow()[dir.0 as usize].bytes_left_ } else { byte_count };
+            byte_count = if self.band_.lock().unwrap()[dir.0 as usize].bytes_left_ < byte_count { self.band_.lock().unwrap()[dir.0 as usize].bytes_left_ } else { byte_count };
 //|     }
         }
 //|
 //|     if (parent_ != nullptr && band_[dir].honor_parent_limits_ && byte_count > 0U)
 //|     {
         // [deviation: bandwidth.002]
-        if !self.parent_.is_null() && self.band_.borrow()[dir.0 as usize].honor_parent_limits_ && byte_count > 0 {
+        if !self.parent_.is_null() && self.band_.lock().unwrap()[dir.0 as usize].honor_parent_limits_ && byte_count > 0 {
 //|         byte_count = parent_->clamp(dir, byte_count);
             // SAFETY: parent_ is non-null and outlives this child, which deparents itself when dropped
             byte_count = unsafe { (*self.parent_).clamp(dir, byte_count) };
@@ -1039,7 +1044,8 @@ impl tr_bandwidth {
 //|
 //|     auto& band = band_[dir];
         // [deviation: bandwidth.002]
-        let band = &mut self.band_.get_mut()[dir.0 as usize];
+        let mut band_guard = self.band_.lock().unwrap();
+        let band = &mut band_guard[dir.0 as usize];
 //|
 //|     if (is_piece_data)
 //|     {

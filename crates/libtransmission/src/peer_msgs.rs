@@ -2793,7 +2793,9 @@ impl tr_peerMsgsImpl {
 //|     // reliable way of identifying the client than relying on the
 //|     // peer id encoding.
 //|     tr_variantDictAddStrView(&val, TR_KEY_v, TR_NAME " " USERAGENT_PREFIX);
-        tr_variantDictAddStrView(Some(&mut val), TR_KEY_v, &[TR_NAME, &b" "[..], USERAGENT_PREFIX].concat());
+        // [deviation: peer_msgs.462]
+        static LTEP_V: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+        tr_variantDictAddStrView(Some(&mut val), TR_KEY_v, LTEP_V.get_or_init(|| [TR_NAME, &b" "[..], USERAGENT_PREFIX].concat()));
 //|
 //|     // https://www.bittorrent.org/beps/bep_0021.html
 //|     // A peer that is a partial seed SHOULD include an extra header in
