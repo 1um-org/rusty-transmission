@@ -283,7 +283,6 @@ impl Default for Filter {
 //| #include <math/wide_integer/uintwide_t.h>
 // [no-equivalent: replaced library wide-integer]
 use crate::shim::wide::*;
-use crate::shim::Global;
 //|
 //| #include "libtransmission/crypto-utils.h" // tr_sha1
 use crate::crypto_utils::*;
@@ -392,12 +391,12 @@ pub fn export_bits<const BITS: usize, const N: usize>(mut i: UintWide<BITS>) -> 
 }
 //|
 //| auto constexpr Generator = wi::key_t{ 2U };
-pub static Generator: Global<key_t> = Global::new(|| key_t::from_u64(2));
+pub static Generator: std::sync::LazyLock<key_t> = std::sync::LazyLock::new(|| key_t::from_u64(2));
 //| // NOLINTBEGIN(readability-identifier-naming)
 //| auto PRIME_CONSTEXPR Prime = wi::key_t{
 //|     "0xFFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B302B0A6DF25F14374FE1356D6D51C245E485B576625E7EC6F44C42E9A63A36210000000000090563"
 //| };
-pub static Prime: Global<key_t> = Global::new(|| key_t::from_hex_str("0xFFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B302B0A6DF25F14374FE1356D6D51C245E485B576625E7EC6F44C42E9A63A36210000000000090563"));
+pub static Prime: std::sync::LazyLock<key_t> = std::sync::LazyLock::new(|| key_t::from_hex_str("0xFFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B302B0A6DF25F14374FE1356D6D51C245E485B576625E7EC6F44C42E9A63A36210000000000090563"));
 //| // NOLINTEND(readability-identifier-naming)
 //|
 //| } // namespace wi
@@ -432,8 +431,7 @@ impl DH {
             let private_key_wi = wi::import_bits::<{ wi::private_key_t::my_width2 }>(&self.private_key_);
 //|         auto const public_key_wi = math::wide_integer::powm(wi::Generator, private_key_wi, wi::Prime);
             // [deviation: peer_mse.007]
-            // SAFETY: Generator and Prime are only ever read after their initialisation, as upstream treats them as constants.
-            let public_key_wi = unsafe { powm(wi::Generator.get(), &private_key_wi, wi::Prime.get()) };
+            let public_key_wi = powm(&wi::Generator, &private_key_wi, &wi::Prime);
 //|         public_key_ = wi::export_bits(public_key_wi);
             self.public_key_ = wi::export_bits(public_key_wi);
 //|     }
@@ -454,12 +452,11 @@ impl DH {
 //|         wi::import_bits<wi::private_key_t>(private_key_),
 //|         wi::Prime);
         // [deviation: peer_mse.008]
-        // SAFETY: Prime is only ever read after its initialisation, as upstream treats it as a constant.
-        let secret = unsafe {
+        let secret = {
             powm(
                 &wi::import_bits::<{ wi::key_t::my_width2 }>(peer_public_key),
                 &wi::import_bits::<{ wi::private_key_t::my_width2 }>(&self.private_key_),
-                wi::Prime.get(),
+                &wi::Prime,
             )
         };
 //|     secret_ = wi::export_bits(secret);

@@ -215,14 +215,13 @@ return Ok(());
 // [deviation: subprocess_posix.002]
 pub fn tr_spawn_async(cmd: *const *const c_char, env: &BTreeMap<&[u8], &[u8]>, work_dir: &[u8]) -> Result<(), tr_error> {
 //|     static bool sigchld_handler_set = false;
-static sigchld_handler_set: shim::Global<bool> = shim::Global::new(|| false);
+static sigchld_handler_set: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 //|
 // [no-equivalent: error is the Err value of the Result; see subprocess_posix.002]
 let mut error = tr_error::new();
 //|     if (!sigchld_handler_set)
 //|     {
-// SAFETY: the flag is unsynchronised in upstream too; callers do not race on it, as upstream assumes.
-if !(unsafe { *sigchld_handler_set.get() }) {
+if !sigchld_handler_set.load(std::sync::atomic::Ordering::Relaxed) {
 //|         /* FIXME: "The effects of signal() in a multithreaded process are unspecified." © man 2 signal */
 //|         if (signal(SIGCHLD, &handle_sigchld) == SIG_ERR) // NOLINT(performance-no-int-to-ptr)
 //|         {
@@ -236,8 +235,7 @@ return Err(error);
 }
 //|
 //|         sigchld_handler_set = true;
-// SAFETY: same unsynchronised flag as above.
-unsafe { *sigchld_handler_set.get() = true };
+sigchld_handler_set.store(true, std::sync::atomic::Ordering::Relaxed);
 //|     }
 }
 //|

@@ -515,19 +515,16 @@ impl tr_handshake {
 }
 //|     static inline auto dh_pool = small::max_size_vector<DH, DhPoolMaxSize>{};
 // [deviation: handshake.001]
-static tr_handshake__dh_pool: shim::Global<Vec<tr_handshake__DH>> = shim::Global::new(|| Vec::new());
+static tr_handshake__dh_pool: std::sync::Mutex<Vec<tr_handshake__DH>> = std::sync::Mutex::new(Vec::new());
 //|     static inline auto dh_pool_mutex = std::mutex{};
-static tr_handshake__dh_pool_mutex: shim::Global<shim::Mutex> = shim::Global::new(|| shim::Mutex::new());
+// [no-equivalent: the Mutex around dh_pool above is the dh_pool_mutex]
 //|
 //|     [[nodiscard]] static std::optional<DH> pop_dh_pool()
 //|     {
 impl tr_handshake {
     fn pop_dh_pool() -> Option<tr_handshake__DH> {
 //|         auto lock = std::unique_lock(dh_pool_mutex);
-        // SAFETY: the pool mutex is a static that lives for the whole program
-        let mut lock = unsafe { tr_handshake__dh_pool_mutex.get() }.lock();
-        // SAFETY: dh_pool_mutex is held by lock for the rest of this function, so no other reference to the pool exists
-        let dh_pool = unsafe { tr_handshake__dh_pool.get() };
+        let mut dh_pool = tr_handshake__dh_pool.lock().unwrap_or_else(|e| e.into_inner());
 //|
 //|         if (std::empty(dh_pool))
 //|         {
@@ -552,10 +549,7 @@ impl tr_handshake {
 impl tr_handshake {
     fn push_dh_pool(dh: tr_handshake__DH) {
 //|         auto lock = std::unique_lock(dh_pool_mutex);
-        // SAFETY: the pool mutex is a static that lives for the whole program
-        let mut lock = unsafe { tr_handshake__dh_pool_mutex.get() }.lock();
-        // SAFETY: dh_pool_mutex is held by lock for the rest of this function, so no other reference to the pool exists
-        let dh_pool = unsafe { tr_handshake__dh_pool.get() };
+        let mut dh_pool = tr_handshake__dh_pool.lock().unwrap_or_else(|e| e.into_inner());
 //|
 //|         if (std::size(dh_pool) < dh_pool.max_size())
 //|         {

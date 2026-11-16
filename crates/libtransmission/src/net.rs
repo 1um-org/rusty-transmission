@@ -1749,9 +1749,8 @@ return TR_BAD_SOCKET;
 //|     if (static bool buf_logged = false; !buf_logged)
 //|     {
 {
-static buf_logged: Global<bool> = Global::new(|| false);
-// SAFETY: the flag is only touched by this function, as in upstream.
-if !*unsafe { buf_logged.get() } {
+static buf_logged: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+if !buf_logged.load(std::sync::atomic::Ordering::Relaxed) {
 //|         int i = 0;
 let mut i: i32 = 0;
 //|         socklen_t size = sizeof(i);
@@ -1783,8 +1782,7 @@ tr_logAddTrace!(bformat!("SO_RCVBUF size is {}", i));
 }
 //|
 //|         buf_logged = true;
-// SAFETY: the flag is only touched by this function, as in upstream.
-*unsafe { buf_logged.get() } = true;
+buf_logged.store(true, std::sync::atomic::Ordering::Relaxed);
 //|     }
 } }
 //|

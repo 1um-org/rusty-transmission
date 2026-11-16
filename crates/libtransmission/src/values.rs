@@ -30,9 +30,8 @@ fn nul_terminated(buf: &[u8]) -> &[u8] {
     &buf[..buf.iter().position(|&b| b == 0).unwrap_or(buf.len())]
 }
 // A shared view of one of the Config__* unit tables.
-fn config_units<T>(g: &'static Global<T>) -> &'static T {
-    // SAFETY: only this module reads the Config__* statics, and nothing mutates them after their initialiser has run, so no &mut to the table exists.
-    unsafe { &*g.get_ptr() }
+fn config_units<T>(g: &'static std::sync::LazyLock<T>) -> &'static T {
+    g
 }
 //|
 //| namespace libtransmission::Values

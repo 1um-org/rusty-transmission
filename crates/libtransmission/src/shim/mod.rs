@@ -1,5 +1,5 @@
 //! Hand-written support code for translated code (RULEBOOK section 11). Not translated, no
-//! line format. All names are re-exported flat (`shim::Global`), except `gtest` (`shim::gtest`).
+//! line format. All names are re-exported flat (`shim::UnsafeGlobal`), except `gtest` (`shim::gtest`).
 
 pub mod cint;
 pub mod conc;
@@ -38,7 +38,7 @@ pub use fmt::{
     fmt_alt_octal, fmt_fixed, fmt_float, fmt_locale_float, fmt_locale_int, fmt_runtime,
     fmt_strftime, fmt_strftime_gmt, format_to_n, BytePtr, FormatToNResult,
 };
-pub use global::Global;
+pub use global::UnsafeGlobal;
 pub use iter::{back_inserter, copy, copy_n, transform, BackInserter, OutputIt};
 pub use locale::std_locale;
 pub use ptr::{

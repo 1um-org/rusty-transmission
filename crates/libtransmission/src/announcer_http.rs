@@ -90,9 +90,8 @@ fn verboseLog(description: &[u8], direction: tr_direction, message: &[u8]) {
 //|     if (static bool const verbose = tr_env_key_exists("TR_CURL_VERBOSE"); !verbose)
 //|     {
 {
-    static verbose: Global<bool> = Global::new(|| tr_env_key_exists(c"TR_CURL_VERBOSE".as_ptr()));
-    // SAFETY: the Global is initialised once and only read afterwards.
-    if !unsafe { *verbose.get() } {
+    static verbose: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| tr_env_key_exists(c"TR_CURL_VERBOSE".as_ptr()));
+    if !*verbose {
 //|         return;
         return;
 //|     }
@@ -564,11 +563,10 @@ let do_make_request = |protocol_name: &[u8], opt: tr_web__FetchOptions| {
 //|      */
 //|     static auto const use_curl_workaround = curl_version_info(CURLVERSION_NOW)->version_num < 0x074D00 /* 7.77.0 */;
 // [deviation: announcer_http.117]
-static use_curl_workaround: Global<bool> = Global::new(|| tr_web__Impl::get_curl_version() < 0x074D00);
+static use_curl_workaround: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| tr_web__Impl::get_curl_version() < 0x074D00);
 //|     if (use_curl_workaround || session->useAnnounceIP())
 //|     {
-    // SAFETY: the Global is initialised once and only read afterwards
-    if unsafe { *use_curl_workaround.get() } || session_ref(&session).useAnnounceIP() {
+    if *use_curl_workaround || session_ref(&session).useAnnounceIP() {
 //|         if (session->useAnnounceIP())
 //|         {
         if session_ref(&session).useAnnounceIP() {

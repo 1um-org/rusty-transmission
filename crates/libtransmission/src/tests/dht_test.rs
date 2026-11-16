@@ -965,7 +965,7 @@ impl DhtTest {
 }
 //|     static auto constexpr ArbitraryPeerPort = tr_port::from_host(909);
 // [gap: tr_port::from_host is not const fn in net.rs, so this constexpr static stays a shim::Global]
-static DhtTest__ArbitraryPeerPort: shim::Global<tr_port> = shim::Global::new(|| tr_port::from_host(909));
+static DhtTest__ArbitraryPeerPort: std::sync::LazyLock<tr_port> = std::sync::LazyLock::new(|| tr_port::from_host(909));
 //| };
 #[repr(C)]
 pub struct DhtTest {
@@ -1002,8 +1002,7 @@ let mut mediator = DhtTest__MockMediator::new(this.event_base_);
 mediator.config_dir_ = this.base.sandboxDir();
 //|     auto dht = tr_dht::create(mediator, ArbitraryPeerPort, Sock4, Sock6);
 // [deviation: dht_test.007]
-// SAFETY: the Global is set on first access and never written after, so this shared read cannot race.
-let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *unsafe { DhtTest__ArbitraryPeerPort.get() }, Sock4, Sock6);
+let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, Sock4, Sock6);
 //|
 //|     // Confirm that dht_init() was called with the right sockets
 //|     EXPECT_EQ(Sock4, mediator.mock_dht_.dht_socket_);
@@ -1026,8 +1025,7 @@ EXPECT_FALSE!(mediator.mock_dht_.inited_);
 //|     {
 {
 //|         auto dht = tr_dht::create(mediator, ArbitraryPeerPort, ArbitrarySock4, ArbitrarySock6);
-// SAFETY: the Global is set on first access and never written after, so this shared read cannot race.
-let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *unsafe { DhtTest__ArbitraryPeerPort.get() }, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
 //|         EXPECT_TRUE(mediator.mock_dht_.inited_);
 EXPECT_TRUE!(mediator.mock_dht_.inited_);
 //|
@@ -1057,8 +1055,7 @@ let mut mediator = DhtTest__MockMediator::new(this.event_base_);
 //|     mediator.config_dir_ = sandboxDir();
 mediator.config_dir_ = this.base.sandboxDir();
 //|     auto dht = tr_dht::create(mediator, ArbitraryPeerPort, ArbitrarySock4, ArbitrarySock6);
-// SAFETY: the Global is set on first access and never written after, so this shared read cannot race.
-let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *unsafe { DhtTest__ArbitraryPeerPort.get() }, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
 //|
 //|     // Wait for all the state nodes to be pinged
 //|     auto& pinged = mediator.mock_dht_.pinged_;
@@ -1110,8 +1107,7 @@ let mut mediator = DhtTest__MockMediator::new(this.event_base_);
 //|     mediator.config_dir_ = sandboxDir();
 mediator.config_dir_ = this.base.sandboxDir();
 //|     auto dht = tr_dht::create(mediator, ArbitraryPeerPort, ArbitrarySock4, ArbitrarySock6);
-// SAFETY: the Global is set on first access and never written after, so this shared read cannot race.
-let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *unsafe { DhtTest__ArbitraryPeerPort.get() }, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
 //|
 //|     // Wait for all the state nodes to be pinged
 //|     auto& pinged = mediator.mock_dht_.pinged_;
@@ -1160,8 +1156,7 @@ let mut mediator = DhtTest__MockMediator::new(this.event_base_);
 //|     mediator.config_dir_ = sandboxDir();
 mediator.config_dir_ = this.base.sandboxDir();
 //|     auto dht = tr_dht::create(mediator, ArbitraryPeerPort, ArbitrarySock4, ArbitrarySock6);
-// SAFETY: the Global is set on first access and never written after, so this shared read cannot race.
-let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *unsafe { DhtTest__ArbitraryPeerPort.get() }, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
 //|
 //|     // Wait for N pings to occur...
 //|     auto& mock_dht = mediator.mock_dht_;
@@ -1211,8 +1206,7 @@ mediator.config_dir_ = this.base.sandboxDir();
 mediator.mock_dht_.setHealthySwarm();
 //|
 //|         auto dht = tr_dht::create(mediator, ArbitraryPeerPort, ArbitrarySock4, ArbitrarySock6);
-// SAFETY: the Global is set on first access and never written after, so this shared read cannot race.
-let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *unsafe { DhtTest__ArbitraryPeerPort.get() }, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
 //|
 //|         // as dht goes out of scope,
 //|         // it should save its state if the swarm is healthy
@@ -1250,8 +1244,7 @@ mediator.may_write_config_dir_ = false;
 mediator.mock_dht_.setHealthySwarm();
 //|
 //|         auto dht = tr_dht::create(mediator, ArbitraryPeerPort, ArbitrarySock4, ArbitrarySock6);
-// SAFETY: the Global is set on first access and never written after, so this shared read cannot race.
-let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *unsafe { DhtTest__ArbitraryPeerPort.get() }, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
 //|     }
 }
 //|
@@ -1280,8 +1273,7 @@ mediator.config_dir_ = this.base.sandboxDir();
 mediator.mock_dht_.setPoorSwarm();
 //|
 //|         auto dht = tr_dht::create(mediator, ArbitraryPeerPort, ArbitrarySock4, ArbitrarySock6);
-// SAFETY: the Global is set on first access and never written after, so this shared read cannot race.
-let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *unsafe { DhtTest__ArbitraryPeerPort.get() }, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
 //|
 //|         // as dht goes out of scope,
 //|         // it should save its state if the swarm is healthy
@@ -1305,7 +1297,7 @@ TEST_F!(DhtTest, usesBootstrapFile, |this| {
 const BootstrapNodeName: &[u8] = b"91.121.74.28";
 //|     static auto constexpr BootstrapNodePort = tr_port::from_host(8080);
 // [gap: tr_port::from_host is not const fn in net.rs, so this constexpr static stays a shim::Global]
-static BootstrapNodePort: shim::Global<tr_port> = shim::Global::new(|| tr_port::from_host(8080));
+static BootstrapNodePort: std::sync::LazyLock<tr_port> = std::sync::LazyLock::new(|| tr_port::from_host(8080));
 //|     if (auto ofs = std::ofstream{ tr_pathbuf{ sandboxDir(), "/dht.bootstrap" } }; ofs)
 //|     {
 // [deviation: dht_test.008]
@@ -1313,8 +1305,7 @@ static BootstrapNodePort: shim::Global<tr_port> = shim::Global::new(|| tr_port::
         let ofs = std::fs::File::create(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(tr_pathbuf::new__2((this.base.sandboxDir(), b"/dht.bootstrap")).sv()));
         if let Ok(mut ofs) = ofs {
 //|         ofs << BootstrapNodeName << ' ' << BootstrapNodePort.host() << '\n';
-            // SAFETY: the Global is set on first access and never written after, so this shared read cannot race.
-            let _ = std::io::Write::write_all(&mut ofs, format!("{} {}\n", B(BootstrapNodeName), unsafe { BootstrapNodePort.get() }.host()).as_bytes());
+                        let _ = std::io::Write::write_all(&mut ofs, format!("{} {}\n", B(BootstrapNodeName), BootstrapNodePort.host()).as_bytes());
 //|         ofs.close();
             drop(ofs);
 //|     }
@@ -1327,16 +1318,14 @@ let mut mediator = DhtTest__MockMediator::new(this.event_base_);
 //|     mediator.config_dir_ = sandboxDir();
 mediator.config_dir_ = this.base.sandboxDir();
 //|     auto dht = tr_dht::create(mediator, ArbitraryPeerPort, ArbitrarySock4, ArbitrarySock6);
-// SAFETY: the Global is set on first access and never written after, so this shared read cannot race.
-let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *unsafe { DhtTest__ArbitraryPeerPort.get() }, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
 //|
 //|     // We didn't create a 'dht.dat' file to load state from,
 //|     // so 'dht.bootstrap' should be the first nodes in the bootstrap list.
 //|     // Confirm that BootstrapNodeName gets pinged first.
 //|     auto const expected = tr_socket_address{ tr_address::from_string(BootstrapNodeName).value_or(tr_address{}),
 //|                                              BootstrapNodePort };
-// SAFETY: the Global is set on first access and never written after, so this shared read cannot race.
-let expected = tr_socket_address::new__2(&tr_address::from_string(BootstrapNodeName).unwrap_or(tr_address::new()), *unsafe { BootstrapNodePort.get() });
+let expected = tr_socket_address::new__2(&tr_address::from_string(BootstrapNodeName).unwrap_or(tr_address::new()), *BootstrapNodePort);
 //|     auto& pinged = mediator.mock_dht_.pinged_;
 // [no-equivalent: reference alias; uses are written as mediator.mock_dht_ (no reference held across the DHT callbacks)]
 //|     waitFor(event_base_, [&pinged]() { return !std::empty(pinged); }, 5s);
@@ -1362,8 +1351,7 @@ let mut mediator = DhtTest__MockMediator::new(this.event_base_);
 //|     mediator.config_dir_ = sandboxDir();
 mediator.config_dir_ = this.base.sandboxDir();
 //|     auto dht = tr_dht::create(mediator, ArbitraryPeerPort, ArbitrarySock4, ArbitrarySock6);
-// SAFETY: the Global is set on first access and never written after, so this shared read cannot race.
-let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *unsafe { DhtTest__ArbitraryPeerPort.get() }, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
 //|
 //|     EXPECT_EQ(0U, std::size(mediator.mock_dht_.pinged_));
 EXPECT_EQ!(0, mediator.mock_dht_.pinged_.len());
@@ -1451,8 +1439,7 @@ let mut mediator = DhtTest__MockMediator::new(this.event_base_);
 //|     mediator.config_dir_ = sandboxDir();
 mediator.config_dir_ = this.base.sandboxDir();
 //|     auto dht = tr_dht::create(mediator, ArbitraryPeerPort, ArbitrarySock4, ArbitrarySock6);
-// SAFETY: the Global is set on first access and never written after, so this shared read cannot race.
-let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *unsafe { DhtTest__ArbitraryPeerPort.get() }, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
 //|
 //|     auto& mock_dht = mediator.mock_dht_;
 // [no-equivalent: reference alias; uses are written as mediator.mock_dht_ (no reference held across the DHT callbacks)]

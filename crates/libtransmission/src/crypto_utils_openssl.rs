@@ -80,10 +80,10 @@ fn log_openssl_error(file: *const c_char, line: i32) {
 //|     if (static bool strings_loaded = false; !strings_loaded)
 //|     {
     {
-        static strings_loaded: Global<bool> = Global::new(|| false);
+        static strings_loaded: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         // [upstream-bug: UB-crypto_utils_openssl-001]
-        // SAFETY: the flag is only touched from this function, but with no synchronisation: two threads logging an OpenSSL error at once race on it, exactly as in upstream (a plain bool written after the check). A lost update only repeats OPENSSL_init_crypto, which is idempotent.
-        if !*unsafe { strings_loaded.get() } {
+        // (now an atomic flag: the race is gone; a lost update would only repeat the idempotent OPENSSL_init_crypto)
+        if !strings_loaded.load(std::sync::atomic::Ordering::Relaxed) {
 //| #if OPENSSL_VERSION_NUMBER < 0x10100000 || (defined(LIBRESSL_VERSION_NUMBER) && LIBRESSL_VERSION_NUMBER < 0x20700000)
 // [no-equivalent: preprocessor directive]
 // [no-equivalent-block: inactive configuration (OPENSSL_VERSION_NUMBER)]
@@ -98,8 +98,7 @@ fn log_openssl_error(file: *const c_char, line: i32) {
 //|
 //|         strings_loaded = true;
             // [upstream-bug: UB-crypto_utils_openssl-001]
-            // SAFETY: unsynchronised write of the flag, the race described at the read above (upstream has the same plain write).
-            *unsafe { strings_loaded.get() } = true;
+            strings_loaded.store(true, std::sync::atomic::Ordering::Relaxed);
 //|     }
         }
     }

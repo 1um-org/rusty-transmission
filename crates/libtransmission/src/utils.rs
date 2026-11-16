@@ -378,9 +378,8 @@ return tr_strv_sep__2(sv, token, unsafe { slice_from_raw_parts(&delim as *const 
 //| namespace libtransmission::detail::tr_time
 //| {
 pub mod tr_time {
-use crate::shim::Global;
 //| extern time_t current_time;
-pub static current_time: Global<i64> = Global::new(|| 0);
+pub static current_time: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 //| }
 }
 //|
@@ -398,8 +397,7 @@ pub static current_time: Global<i64> = Global::new(|| 0);
 //| {
 pub fn tr_time() -> i64 {
 //|     return libtransmission::detail::tr_time::current_time;
-// SAFETY: same discipline as upstream (a counter updated by the libtransmission thread).
-return unsafe { *tr_time::current_time.get() };
+return tr_time::current_time.load(std::sync::atomic::Ordering::Relaxed);
 //| }
 }
 //|
@@ -408,8 +406,7 @@ return unsafe { *tr_time::current_time.get() };
 //| {
 pub fn tr_timeUpdate(now: i64) {
 //|     libtransmission::detail::tr_time::current_time = now;
-// SAFETY: same discipline as upstream (written only by the libtransmission thread).
-unsafe { *tr_time::current_time.get() = now; }
+tr_time::current_time.store(now, std::sync::atomic::Ordering::Relaxed);
 //| }
 }
 //|
@@ -563,11 +560,11 @@ use crate::values::*;
 //|
 //| // default values; can be overridden by client apps
 //| Config::Units<MemoryUnits> Config::memory{ Config::Base::Kibi, "B"sv, "KiB"sv, "MiB"sv, "GiB"sv, "TiB"sv };
-pub static Config__memory: Global<Config__Units<MemoryUnits>> = Global::new(|| Config__Units::<MemoryUnits>::new(Config__Base::Kibi, (sv!("B"), sv!("KiB"), sv!("MiB"), sv!("GiB"), sv!("TiB"))));
+pub static Config__memory: std::sync::LazyLock<Config__Units<MemoryUnits>> = std::sync::LazyLock::new(|| Config__Units::<MemoryUnits>::new(Config__Base::Kibi, (sv!("B"), sv!("KiB"), sv!("MiB"), sv!("GiB"), sv!("TiB"))));
 //| Config::Units<SpeedUnits> Config::speed{ Config::Base::Kilo, "B/s"sv, "kB/s"sv, "MB/s"sv, "GB/s"sv, "TB/s"sv };
-pub static Config__speed: Global<Config__Units<SpeedUnits>> = Global::new(|| Config__Units::<SpeedUnits>::new(Config__Base::Kilo, (sv!("B/s"), sv!("kB/s"), sv!("MB/s"), sv!("GB/s"), sv!("TB/s"))));
+pub static Config__speed: std::sync::LazyLock<Config__Units<SpeedUnits>> = std::sync::LazyLock::new(|| Config__Units::<SpeedUnits>::new(Config__Base::Kilo, (sv!("B/s"), sv!("kB/s"), sv!("MB/s"), sv!("GB/s"), sv!("TB/s"))));
 //| Config::Units<StorageUnits> Config::storage{ Config::Base::Kilo, "B"sv, "kB"sv, "MB"sv, "GB"sv, "TB"sv };
-pub static Config__storage: Global<Config__Units<StorageUnits>> = Global::new(|| Config__Units::<StorageUnits>::new(Config__Base::Kilo, (sv!("B"), sv!("kB"), sv!("MB"), sv!("GB"), sv!("TB"))));
+pub static Config__storage: std::sync::LazyLock<Config__Units<StorageUnits>> = std::sync::LazyLock::new(|| Config__Units::<StorageUnits>::new(Config__Base::Kilo, (sv!("B"), sv!("kB"), sv!("MB"), sv!("GB"), sv!("TB"))));
 //|
 //| } // namespace libtransmission::Values
 // [no-equivalent: namespace flattened]
@@ -1676,11 +1673,9 @@ impl tr_net_init_mgr {
 pub fn create() {
 //|         if (!instance)
 //|         {
-// SAFETY: same discipline as upstream (called only under tr_lib_init's call_once).
-if unsafe { tr_net_init_mgr__instance.get() }.is_none() {
+if tr_net_init_mgr__instance.get().is_none() {
 //|             instance = std::unique_ptr<tr_net_init_mgr>{ new tr_net_init_mgr };
-// SAFETY: as above.
-*unsafe { tr_net_init_mgr__instance.get() } = Some(Box::new(tr_net_init_mgr::new()));
+let _ = tr_net_init_mgr__instance.set(Box::new(tr_net_init_mgr::new()));
 //|         }
 }
 //|     }
@@ -1696,7 +1691,7 @@ pub struct tr_net_init_mgr;
 //|
 //| std::unique_ptr<tr_net_init_mgr> tr_net_init_mgr::instance;
 // [deviation: utils.018]
-static tr_net_init_mgr__instance: Global<Option<Box<tr_net_init_mgr>>> = Global::new(|| None);
+static tr_net_init_mgr__instance: std::sync::OnceLock<Box<tr_net_init_mgr>> = std::sync::OnceLock::new();
 //|
 //| } // namespace tr_net_init_impl
 }

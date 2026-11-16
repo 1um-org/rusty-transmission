@@ -3671,7 +3671,7 @@ fn session_accessors() -> *mut std::collections::BTreeMap<tr_quark, SessionAcces
 //| {
 //|     static auto map = small::max_size_map<tr_quark, SessionAccessors, 64U>{};
 // [deviation: rpcimpl.501]
-static MAP_STORAGE: shim::Global<std::collections::BTreeMap<tr_quark, SessionAccessors>> = shim::Global::new(|| std::collections::BTreeMap::new());
+static MAP_STORAGE: shim::UnsafeGlobal<std::collections::BTreeMap<tr_quark, SessionAccessors>> = shim::UnsafeGlobal::new(|| std::collections::BTreeMap::new());
 // SAFETY: same discipline as upstream (function-local static filled once; the rpc code runs in the session thread). Global::get hands out a `&mut`; it is turned into a raw pointer at once and returned to the callers, so no `&'static mut` to the map is ever stored or handed out (D-070..D-072 raw-pointer form).
 let map_ptr: *mut std::collections::BTreeMap<tr_quark, SessionAccessors> = unsafe { MAP_STORAGE.get() };
 // SAFETY: map_ptr is the live static map; this `&mut` is the only reference to it during this call (the fill below) and is dead before the function returns the raw pointer.
@@ -4966,7 +4966,7 @@ type SyncHandler = Option<fn(*mut tr_session, &tr_variant__Map, &mut tr_variant_
 fn sync_handler_some(f: fn(*mut tr_session, &tr_variant__Map, &mut tr_variant__Map) -> (Error::Code, Vec<u8>)) -> SyncHandler { Some(f) }
 //|
 //| auto const sync_handlers = small::max_size_map<tr_quark, std::pair<SyncHandler, bool /*has_side_effects*/>, 20U>{ {
-static sync_handlers: shim::Global<BTreeMap<tr_quark, (SyncHandler, bool)>> = shim::Global::new(|| BTreeMap::<tr_quark, (SyncHandler, bool)>::from([
+static sync_handlers: shim::UnsafeGlobal<BTreeMap<tr_quark, (SyncHandler, bool)>> = shim::UnsafeGlobal::new(|| BTreeMap::<tr_quark, (SyncHandler, bool)>::from([
 //|     { TR_KEY_free_space, { freeSpace, false } },
 (TR_KEY_free_space, (sync_handler_some(freeSpace), false)),
 //|     { TR_KEY_group_get, { groupGet, false } },
@@ -5015,7 +5015,7 @@ type AsyncHandler = Option<fn(*mut tr_session, &tr_variant__Map, *mut tr_rpc_idl
 fn async_handler_some(f: fn(*mut tr_session, &tr_variant__Map, *mut tr_rpc_idle_data)) -> AsyncHandler { Some(f) }
 //|
 //| auto const async_handlers = small::max_size_map<tr_quark, std::pair<AsyncHandler, bool /*has_side_effects*/>, 4U>{ {
-static async_handlers: shim::Global<BTreeMap<tr_quark, (AsyncHandler, bool)>> = shim::Global::new(|| BTreeMap::<tr_quark, (AsyncHandler, bool)>::from([
+static async_handlers: shim::UnsafeGlobal<BTreeMap<tr_quark, (AsyncHandler, bool)>> = shim::UnsafeGlobal::new(|| BTreeMap::<tr_quark, (AsyncHandler, bool)>::from([
 //|     { TR_KEY_blocklist_update, { blocklistUpdate, true } },
 (TR_KEY_blocklist_update, (async_handler_some(blocklistUpdate), true)),
 //|     { TR_KEY_port_test, { portTest, false } },

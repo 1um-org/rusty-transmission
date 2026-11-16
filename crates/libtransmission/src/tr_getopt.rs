@@ -104,12 +104,10 @@ fn c_printf(format: *const c_char, arg: *const c_char) {
     unsafe { libc::printf(format, arg) };
 }
 fn optind_get() -> i32 {
-    // SAFETY: tr_optind is the process-wide option index; option parsing runs on one thread and holds no other reference to it, as upstream.
-    return unsafe { *tr_optind.get() };
+    return tr_optind.load(std::sync::atomic::Ordering::Relaxed);
 }
 fn optind_set(v: i32) {
-    // SAFETY: as optind_get.
-    unsafe { *tr_optind.get() = v };
+    tr_optind.store(v, std::sync::atomic::Ordering::Relaxed);
 }
 //|
 //| enum : int8_t
@@ -172,7 +170,7 @@ use crate::utils::*;
 // [no-equivalent: using-directive]
 //|
 //| int tr_optind = 1;
-pub static tr_optind: shim::Global<i32> = shim::Global::new(|| 1);
+pub static tr_optind: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(1);
 //|
 //| namespace
 //| {

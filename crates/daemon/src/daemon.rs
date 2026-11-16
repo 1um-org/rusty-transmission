@@ -433,8 +433,7 @@ fn getConfigDir(argc: i32, argv: *const *const c_char) -> Vec<u8> {
 //|     char const* optstr;
     let mut optstr: *const c_char = std::ptr::null();
 //|     int const ind = tr_optind;
-    // SAFETY: tr_optind is the process-wide option index, as upstream reads it.
-    let ind: i32 = unsafe { *tr_optind.get() };
+    let ind: i32 = tr_optind.load(std::sync::atomic::Ordering::Relaxed);
 //|
 //|     while ((c = tr_getopt(Usage, argc, argv, std::data(Options), &optstr)) != TR_OPT_DONE)
 //|     {
@@ -452,8 +451,7 @@ fn getConfigDir(argc: i32, argv: *const *const c_char) -> Vec<u8> {
     }
 //|
 //|     tr_optind = ind;
-    // SAFETY: tr_optind is the process-wide option index, as upstream writes it.
-    unsafe { *tr_optind.get() = ind; }
+    tr_optind.store(ind, std::sync::atomic::Ordering::Relaxed);
 //|
 //|     return tr_getDefaultConfigDir(MyName);
     return tr_getDefaultConfigDir(MyName);
@@ -1072,8 +1070,7 @@ impl tr_daemon {
 // [no-equivalent: null check folded into the match on the previous line]
 //|
 //|     tr_optind = 1;
-    // SAFETY: option parsing runs on this thread only and holds no other reference to tr_optind.
-    unsafe { *tr_optind.get() = 1; }
+    tr_optind.store(1, std::sync::atomic::Ordering::Relaxed);
 //|
 //|     while ((c = tr_getopt(Usage, argc, argv, std::data(Options), &optstr)) != TR_OPT_DONE)
 //|     {

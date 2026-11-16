@@ -437,14 +437,13 @@ pub mod current_time_mock {
 // [no-equivalent: anonymous namespace; items are private]
 //|
 //| auto value = time_t{};
-static value: crate::shim::Global<i64> = crate::shim::Global::new(|| 0);
+static value: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 //|
 //| time_t get()
 //| {
 pub(crate) fn get() -> i64 {
 //|     return value;
-    // SAFETY: the mock clock is only used from the test thread, as upstream.
-    return unsafe { *value.get() };
+    return value.load(std::sync::atomic::Ordering::Relaxed);
 //| }
 }
 //|
@@ -452,8 +451,7 @@ pub(crate) fn get() -> i64 {
 //| {
 pub(crate) fn set(now: i64) {
 //|     value = now;
-    // SAFETY: the mock clock is only used from the test thread, as upstream.
-    unsafe { *value.get() = now };
+    value.store(now, std::sync::atomic::Ordering::Relaxed);
 //| }
 }
 //|

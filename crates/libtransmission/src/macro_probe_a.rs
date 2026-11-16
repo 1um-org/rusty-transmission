@@ -4,9 +4,8 @@
 use crate::*;
 
 pub fn probe_a_value() -> i32 {
-    static G: shim::Global<i32> = shim::Global::new(|| 5);
-    // SAFETY: only called from tests that do not race on G.
-    let g = unsafe { *G.get() };
+    static G: std::sync::LazyLock<i32> = std::sync::LazyLock::new(|| 5);
+    let g = *G;
     assert_eq!(sv!("ab"), b"ab");
     PROBE_MACRO!(2) + crate::PROBE_MACRO!(1) + g - 5
 }

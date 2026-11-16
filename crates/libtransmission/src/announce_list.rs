@@ -583,13 +583,9 @@ impl tr_announce_list {
     fn next_unique_id() -> tr_tracker_id_t {
 //|     static tr_tracker_id_t id = 0;
         // [upstream-bug: UB-announce_list-001]
-        static id: shim::Global<tr_tracker_id_t> = shim::Global::new(|| 0);
+        static id: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 //|     return id++;
-        // SAFETY: only session-thread callers reach next_unique_id (UB-announce_list-001 is latent), so the unguarded access does not race.
-        let id_ref: &mut tr_tracker_id_t = unsafe { id.get() };
-        let old: tr_tracker_id_t = *id_ref;
-        *id_ref = id_ref.wrapping_add(1);
-        return old;
+        return id.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 //| }
     }
 }

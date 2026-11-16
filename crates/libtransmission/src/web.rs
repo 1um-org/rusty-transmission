@@ -1207,10 +1207,9 @@ impl tr_web__Impl {
 // [deviation: web.021]
 const CURLVERSION_NOW: CURLversion = CURLVERSION_ELEVENTH;
 // SAFETY: curl_version_info returns a pointer to static data valid for the program's lifetime; libcurl contract.
-static ver: Global<u32> = Global::new(|| unsafe { (*curl_version_info(CURLVERSION_NOW)).version_num });
+static ver: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| unsafe { (*curl_version_info(CURLVERSION_NOW)).version_num });
 //|         return ver;
-// SAFETY: the Global is initialised once and only read afterwards.
-return unsafe { *ver.get() };
+return *ver;
 //|     }
 } }
 //|
@@ -1220,10 +1219,9 @@ return unsafe { *ver.get() };
 impl tr_web__Impl {
     pub fn check_curl_gh10936() -> bool {
 //|         static bool const in_range = 0x075700 /* 7.87.0 */ <= get_curl_version() && get_curl_version() <= 0x080500 /* 8.5.0 */;
-static in_range: Global<bool> = Global::new(|| 0x075700 <= tr_web__Impl::get_curl_version() && tr_web__Impl::get_curl_version() <= 0x080500);
+static in_range: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| 0x075700 <= tr_web__Impl::get_curl_version() && tr_web__Impl::get_curl_version() <= 0x080500);
 //|         return in_range;
-// SAFETY: the Global is initialised once and only read afterwards.
-return unsafe { *in_range.get() };
+return *in_range;
 //|     }
 } }
 //|
@@ -1233,10 +1231,9 @@ return unsafe { *in_range.get() };
 impl tr_web__Impl {
     pub fn check_curl_gh6312() -> bool {
 //|         static bool const in_range = 0x074700 /* 7.71.0 */ <= get_curl_version() && get_curl_version() <= 0x074a00 /* 7.74.0 */;
-static in_range: Global<bool> = Global::new(|| 0x074700 <= tr_web__Impl::get_curl_version() && tr_web__Impl::get_curl_version() <= 0x074a00);
+static in_range: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| 0x074700 <= tr_web__Impl::get_curl_version() && tr_web__Impl::get_curl_version() <= 0x074a00);
 //|         return in_range;
-// SAFETY: the Global is initialised once and only read afterwards.
-return unsafe { *in_range.get() };
+return *in_range;
 //|     }
 } }
 //|

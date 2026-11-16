@@ -1095,13 +1095,7 @@ announceAt: 0,
 manualAnnounceAllowedAt: 0,
 lastAnnounceStartTime: 0,
 lastAnnounceTime: 0,
-// SAFETY: next_key is only read and bumped by the thread that creates tiers, as upstream
-id: unsafe {
-    let id_ref: &mut usize = tr_tier__next_key.get();
-    let old: usize = *id_ref;
-    *id_ref = id_ref.wrapping_add(1);
-    old
-},
+id: tr_tier__next_key.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
 announce_event_priority: 0,
 scrapeIntervalSec: DefaultScrapeIntervalSec,
 announceIntervalSec: Self::DefaultAnnounceIntervalSec,
@@ -1464,7 +1458,7 @@ return ret;
 } }
 //|
 //|     static inline size_t next_key = {};
-static tr_tier__next_key: shim::Global<usize> = shim::Global::new(|| 0usize);
+static tr_tier__next_key: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 //| };
 #[repr(C)]
 #[derive(Clone)]

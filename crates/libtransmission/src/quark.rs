@@ -2986,7 +2986,11 @@ const _: () = assert!(MyStatic.len() == TR_N_KEYS as usize);
 //|
 //| auto& my_runtime{ *new std::vector<std::string_view>{} };
 // same discipline as upstream: the runtime table is only touched by tr_quark_* functions, unsynchronised.
-static my_runtime: crate::shim::Global<Vec<&'static [u8]>> = crate::shim::Global::new(|| Vec::new());
+static my_runtime: std::sync::Mutex<Vec<&'static [u8]>> = std::sync::Mutex::new(Vec::new());
+// Leaf lock: held only for a push, a length read or a lookup, never across a call back out.
+fn my_runtime_lock() -> std::sync::MutexGuard<'static, Vec<&'static [u8]>> {
+    my_runtime.lock().unwrap_or_else(|e| e.into_inner())
+}
 //|
 //| } // namespace
 // [no-equivalent: anonymous namespace; items are private]
@@ -3015,13 +3019,11 @@ pub fn tr_quark_lookup(key: &[u8]) -> Option<tr_quark> {
 //|     auto const rbegin = std::begin(my_runtime);
     let rbegin: usize = 0;
 //|     auto const rend = std::end(my_runtime);
-    // SAFETY: single-threaded access to the runtime quark table, as upstream.
-    let rend: usize = unsafe { my_runtime.get() }.len();
+    let rend: usize = my_runtime_lock().len();
 //|     if (auto const rit = std::find(rbegin, rend, key); rit != rend)
 //|     {
     {
-        // SAFETY: single-threaded access to the runtime quark table, as upstream.
-        let rit: usize = unsafe { my_runtime.get() }[rbegin..rend].iter().position(|e| *e == key).map_or(rend, |p| p.wrapping_add(rbegin));
+        let rit: usize = my_runtime_lock()[rbegin..rend].iter().position(|e| *e == key).map_or(rend, |p| p.wrapping_add(rbegin));
         if rit != rend {
 //|         return TR_N_KEYS + std::distance(rbegin, rit);
             return Some(((TR_N_KEYS as isize) + ((rit as isize) - (rbegin as isize))) as tr_quark);
@@ -3049,8 +3051,7 @@ pub fn tr_quark_new(str: &[u8]) -> tr_quark {
     }
 //|
 //|     auto const ret = TR_N_KEYS + std::size(my_runtime);
-    // SAFETY: single-threaded access to the runtime quark table, as upstream.
-    let ret: usize = (TR_N_KEYS as usize).wrapping_add(unsafe { my_runtime.get() }.len());
+    let ret: usize = (TR_N_KEYS as usize).wrapping_add(my_runtime_lock().len());
 //|     auto const len = std::size(str);
     let len: usize = str.len();
 //|     auto* perma = new char[len + 1];
@@ -3062,8 +3063,9 @@ pub fn tr_quark_new(str: &[u8]) -> tr_quark {
     // SAFETY: perma has len + 1 bytes, so index len is in bounds.
     unsafe { *perma.add(len) = 0; }
 //|     my_runtime.emplace_back(perma);
-    // SAFETY: perma is NUL-terminated and leaked (never freed), so the view is valid for the process lifetime; the runtime table is accessed single-threaded as upstream.
-    unsafe { my_runtime.get().push(crate::shim::cstr_to_sv(perma as *const std::os::raw::c_char)); }
+    // SAFETY: perma is NUL-terminated and leaked (never freed), so the view is valid for the process lifetime.
+    let view = unsafe { crate::shim::cstr_to_sv(perma as *const std::os::raw::c_char) };
+    my_runtime_lock().push(view);
 //|     return ret;
     return ret;
 //| }
@@ -3073,9 +3075,8 @@ pub fn tr_quark_new(str: &[u8]) -> tr_quark {
 //| {
 pub fn tr_quark_get_string_view(q: tr_quark) -> &'static [u8] {
 //|     return q < TR_N_KEYS ? MyStatic[q] : my_runtime[q - TR_N_KEYS];
-    // SAFETY: single-threaded access to the runtime quark table; index checked by the comparison, as upstream.
     // [upstream-bug: UB-quark-001]
-    return if q < (TR_N_KEYS as usize) { MyStatic[q] } else { (unsafe { my_runtime.get() })[q.wrapping_sub(TR_N_KEYS as usize)] };
+    return if q < (TR_N_KEYS as usize) { MyStatic[q] } else { my_runtime_lock()[q.wrapping_sub(TR_N_KEYS as usize)] };
 //| }
 }
 

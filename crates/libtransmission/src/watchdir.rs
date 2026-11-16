@@ -72,8 +72,7 @@ pub type Watchdir__Callback = Box<dyn FnMut(&[u8], &[u8]) -> Watchdir__Action>;
 impl dyn Watchdir {
     pub fn generic_rescan_interval() -> milliseconds {
 //|         return generic_rescan_interval_;
-        // SAFETY: the static is lazily initialised on first access and only read here, as in upstream.
-        return unsafe { *Watchdir__generic_rescan_interval_.get() };
+        return milliseconds(Watchdir__generic_rescan_interval_.load(std::sync::atomic::Ordering::Relaxed));
 //|     }
 } }
 //|
@@ -82,8 +81,7 @@ impl dyn Watchdir {
 impl dyn Watchdir {
     pub fn set_generic_rescan_interval(interval: milliseconds) {
 //|         generic_rescan_interval_ = interval;
-        // SAFETY: the static is lazily initialised on first access and written here, as in upstream.
-        unsafe { *Watchdir__generic_rescan_interval_.get() = interval };
+        Watchdir__generic_rescan_interval_.store(interval.count(), std::sync::atomic::Ordering::Relaxed);
 //|     }
     } }
 //|
@@ -105,7 +103,7 @@ impl dyn Watchdir {
 // [no-equivalent: access specifier]
 //|     // NOLINTNEXTLINE(readability-identifier-naming)
 //|     static inline auto generic_rescan_interval_ = std::chrono::milliseconds{ 1000 };
-static Watchdir__generic_rescan_interval_:shim::Global<milliseconds> = shim::Global::new(|| milliseconds(1000));
+static Watchdir__generic_rescan_interval_: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(1000);
 //| };
 pub trait Watchdir {
     fn dirname(&self) -> &[u8];

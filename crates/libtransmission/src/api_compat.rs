@@ -1976,10 +1976,9 @@ convert_jsonrpc(unsafe { &mut *top }, &state);
 pub fn convert_outgoing_data(var: &mut tr_variant) {
 //|     // TODO: change default to Tr5 in transmission 5.0.0-beta.1
 //|     static auto const style = tr_env_get_string("TR_SAVE_VERSION_FORMAT", "4") == "5" ? Style::Tr5 : Style::Tr4;
-static style: Global<Style> = Global::new(|| if tr_env_get_string(b"TR_SAVE_VERSION_FORMAT", b"4") == b"5"[..] { Style::Tr5 } else { Style::Tr4 });
+static style: std::sync::LazyLock<Style> = std::sync::LazyLock::new(|| if tr_env_get_string(b"TR_SAVE_VERSION_FORMAT", b"4") == b"5"[..] { Style::Tr5 } else { Style::Tr4 });
 //|     convert(var, style);
-// SAFETY: style is initialised once on first access and never written afterwards, as the C++ function-local static const.
-convert(var, unsafe { *style.get() });
+convert(var, *style);
 //| }
 }
 //|

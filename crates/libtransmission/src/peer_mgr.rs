@@ -978,7 +978,7 @@ impl tr_peer_info {
 }
 //|
 //|     static auto inline n_known_connectable = size_t{};
-static tr_peer_info__n_known_connectable: shim::Global<usize> = shim::Global::new(|| 0usize);
+static tr_peer_info__n_known_connectable: shim::UnsafeGlobal<usize> = shim::UnsafeGlobal::new(|| 0usize);
 //|
 //|     // if the port is 0, it SHOULD mean we don't know this peer's listen socket address
 //|     tr_socket_address listen_socket_address_;
@@ -6275,7 +6275,7 @@ bandwidth_helpers::pumpAllPeers(this);
 //|     // allocate bandwidth to the peers
 //|     static auto constexpr Msec = std::chrono::duration_cast<std::chrono::milliseconds>(BandwidthTimerPeriod).count();
 // [gap: chrono duration_cast in static constexpr; D-072(2)]
-static Msec: shim::Global<i64> = shim::Global::new(|| shim::duration_cast::<shim::milliseconds>(tr_peerMgr::BandwidthTimerPeriod).count());
+static Msec: shim::UnsafeGlobal<i64> = shim::UnsafeGlobal::new(|| shim::duration_cast::<shim::milliseconds>(tr_peerMgr::BandwidthTimerPeriod).count());
 //|     session->top_bandwidth_.allocate(Msec);
         // SAFETY: the session outlives the manager, and Msec is initialised once and only read here, as upstream.
         unsafe { (*(*this).session).top_bandwidth_.allocate(*Msec.get() as u64) };

@@ -69,8 +69,7 @@ impl GetoptTest {
 //|         auto n = int{};
         let mut n: i32 = 0;
 //|         tr_optind = 1;
-        // SAFETY: tr_optind is the process-wide option index; the test runs on one thread, as upstream.
-        unsafe { *tr_optind.get() = 1; }
+        tr_optind.store(1, std::sync::atomic::Ordering::Relaxed);
 //|
 //|         auto c = int{};
         let mut c: i32 = 0;

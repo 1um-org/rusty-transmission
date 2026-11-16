@@ -1606,9 +1606,9 @@ unsafe extern "C" fn parse_response_header(ptr: *mut c_void, size: usize, nmemb:
 //|     using namespace header_utils;
     use header_utils::*;
 //|     static auto const session_id_header = tr_strlower(TR_RPC_SESSION_ID_HEADER);
-    static session_id_header: shim::Global<Vec<u8>> = shim::Global::new(|| tr_strlower(TR_RPC_SESSION_ID_HEADER));
+    static session_id_header: std::sync::LazyLock<Vec<u8>> = std::sync::LazyLock::new(|| tr_strlower(TR_RPC_SESSION_ID_HEADER));
 //|     static auto const rpc_version_header = tr_strlower(TR_RPC_RPC_VERSION_HEADER);
-    static rpc_version_header: shim::Global<Vec<u8>> = shim::Global::new(|| tr_strlower(TR_RPC_RPC_VERSION_HEADER));
+    static rpc_version_header: std::sync::LazyLock<Vec<u8>> = std::sync::LazyLock::new(|| tr_strlower(TR_RPC_RPC_VERSION_HEADER));
 //|
 //|     auto& config = *static_cast<RemoteConfig*>(vconfig);
     // SAFETY: vconfig is the RemoteConfig registered as this callback's user data; it outlives the transfer.
@@ -1628,15 +1628,13 @@ unsafe extern "C" fn parse_response_header(ptr: *mut c_void, size: usize, nmemb:
 //|
 //|         if (key_lower == session_id_header)
 //|         {
-        // SAFETY: the cache is initialised once on first use and only read afterwards; curl calls this callback from the single transfer thread, the same discipline as the C++ function-local static.
-        if key_lower == *unsafe { session_id_header.get() } {
+        if key_lower == *session_id_header {
 //|             config.session_id = val;
             config.session_id = val.to_vec();
 //|         }
 //|         else if (key_lower == rpc_version_header)
 //|         {
-        // SAFETY: as for session_id_header above (read-only after its one-time initialisation, single transfer thread).
-        } else if key_lower == *unsafe { rpc_version_header.get() } {
+        } else if key_lower == *rpc_version_header {
 //|             config.network_style = api_compat::Style::Tr5;
             config.network_style = api_compat::Style::Tr5;
 //|             warn_if_unsupported_rpc_version(val);
