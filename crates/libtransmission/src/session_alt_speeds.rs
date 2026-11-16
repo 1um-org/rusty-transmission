@@ -575,9 +575,9 @@ impl tr_session_alt_speeds {
 //|         {
             if ((tr_sched_day(self.settings_.use_on_these_weekdays as u8).0 as i32) & (1 << day)) != 0 {
 //|             auto const begin = settings_.minute_begin;
-            // [p6-fix: UB-rpc-400] a negative RPC value arrives as a huge size_t and the loop below would not end; use minutes clamped into [0, MinutesPerDay)
-            let minute_begin_c: usize = self.settings_.minute_begin.min((tr_session_alt_speeds::MinutesPerDay - 1) as usize); // [p6-fix: UB-rpc-400]
-            let minute_end_c: usize = self.settings_.minute_end.min((tr_session_alt_speeds::MinutesPerDay - 1) as usize); // [p6-fix: UB-rpc-400]
+            // [p6-fix: UB-rpc-400] a negative RPC value arrives as a huge size_t and the loop below would not end; use minutes clamped into [0, MinutesPerDay] (every value up to 1440 keeps the upstream schedule)
+            let minute_begin_c: usize = self.settings_.minute_begin.min(tr_session_alt_speeds::MinutesPerDay as usize); // [p6-fix: UB-rpc-400]
+            let minute_end_c: usize = self.settings_.minute_end.min(tr_session_alt_speeds::MinutesPerDay as usize); // [p6-fix: UB-rpc-400]
             let begin: usize = minute_begin_c; // [p6-fix: UB-rpc-400]
 //|             auto const end = settings_.minute_end > settings_.minute_begin ? settings_.minute_end :
 //|                                                                              settings_.minute_end + MinutesPerDay;

@@ -4,6 +4,7 @@ use super::test_fixtures::*;
 use crate::session_alt_speeds::*;
 use crate::shim::gtest::*;
 use crate::transmission::*;
+use super::session_alt_speeds_test::*;
 use crate::quark::*;
 use crate::rpcimpl::*;
 use crate::session::tr_session;
@@ -12,11 +13,13 @@ use crate::*;
 use std::sync::mpsc;
 use std::time::Duration;
 
-struct P6Mediator;
+struct P6Mediator {
+    now: i64,
+}
 impl tr_session_alt_speeds__Mediator for P6Mediator {
     fn is_active_changed(&mut self, _is_active: bool, _reason: tr_session_alt_speeds__Mediator__ChangeReason) {}
     fn time(&mut self) -> i64 {
-        666
+        self.now
     }
 }
 
@@ -27,7 +30,7 @@ fn p6_alt_speed_time_end_out_of_range_does_not_hang() {
     for (begin, end) in [(540usize, usize::MAX), (usize::MAX, 1020usize), (usize::MAX, usize::MAX), (540, 1440)] {
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
-            let mut mediator = P6Mediator;
+            let mut mediator = P6Mediator { now: 666 };
             let mut alt_speeds = tr_session_alt_speeds::new(&mut mediator);
             alt_speeds.set_start_minute(begin);
             alt_speeds.set_end_minute(end);
@@ -85,4 +88,18 @@ fn p6_json_non_finite_double_is_valid_json() {
         // finite doubles are unchanged
         assert!(text.contains("1.5"), "{text}");
     }
+}
+
+// UB-rpc-400 (clamp ceiling): 1440 is not a hang input and keeps its upstream schedule. begin 540 / end 1440 marks
+// minutes 540..1439 of every enabled day, so 23:59 on a Sunday is inside the window. A clamp to 1439 drops that minute.
+#[test]
+fn p6_alt_speed_time_end_1440_keeps_last_minute_of_day() {
+    let sunday_2359 = SessionAltSpeedsTest::midnightSundayMorning() + 23 * 3600 + 59 * 60;
+    let mut mediator = P6Mediator { now: sunday_2359 };
+    let mut alt_speeds = tr_session_alt_speeds::new(&mut mediator);
+    alt_speeds.set_scheduler_enabled(true);
+    alt_speeds.set_weekdays(TR_SCHED_ALL);
+    alt_speeds.set_start_minute(540);
+    alt_speeds.set_end_minute(1440);
+    assert!(alt_speeds.is_active());
 }
