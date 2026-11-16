@@ -25,7 +25,15 @@ use crate::*;
 // [no-equivalent: replaced library fmt]
 use crate::shim::*;
 use std::marker::PhantomData;
-use std::os::raw::c_char;
+// The text of a NUL-terminated buffer, without the NUL.
+fn nul_terminated(buf: &[u8]) -> &[u8] {
+    &buf[..buf.iter().position(|&b| b == 0).unwrap_or(buf.len())]
+}
+// A shared view of one of the Config__* unit tables.
+fn config_units<T>(g: &'static Global<T>) -> &'static T {
+    // SAFETY: only this module reads the Config__* statics, and nothing mutates them after their initialiser has run, so no &mut to the table exists.
+    unsafe { &*g.get_ptr() }
+}
 //|
 //| namespace libtransmission::Values
 // [no-equivalent: namespace flattened]
@@ -139,13 +147,8 @@ impl<UnitsEnum: Values__UnitsEnum> Config__Units<UnitsEnum> {
 impl<UnitsEnum: Values__UnitsEnum> Config__Units<UnitsEnum> {
     pub fn display_name(&self, units: usize) -> &[u8] {
 //|             return std::string_view{ units < std::size(display_names_) ? std::data(display_names_[units]) : "" };
-        let p: *const c_char = if units < self.display_names_.len() {
-            self.display_names_[units].as_ptr() as *const c_char
-        } else {
-            c"".as_ptr()
-        };
-        // SAFETY: every display_names_ entry is NUL-terminated (set_name writes a NUL within its 32 bytes, unset entries are all zero), and "" is a C literal.
-        return unsafe { cstr_to_sv(p) };
+        // every display_names_ entry is NUL-terminated (set_name writes a NUL within its 32 bytes, unset entries are all zero)
+        return if units < self.display_names_.len() { nul_terminated(&self.display_names_[units]) } else { b"" };
 //|         }
     }
 }
@@ -200,8 +203,9 @@ impl<UnitsEnum: Values__UnitsEnum> Config__Units<UnitsEnum> {
     fn set_name(&mut self, idx: usize, name: &[u8]) {
 //|             *fmt::format_to_n(std::data(display_names_[idx]), std::size(display_names_[idx]) - 1, "{:s}", name).out = '\0';
         // [deviation: values.001]
-        // SAFETY: display_names_[idx] has 32 bytes; at most len - 1 are written and the NUL lands at index <= 31.
-        unsafe { *format_to_n(self.display_names_[idx].as_mut_ptr(), self.display_names_[idx].len().wrapping_sub(1), format_args!("{}", B(name))).out = 0; }
+        let name_len: usize = self.display_names_[idx].len();
+        let (out, _) = crate::clients::format_into(&mut self.display_names_[idx], name_len.wrapping_sub(1), format_args!("{}", B(name)));
+        self.display_names_[idx][out] = 0;
 //|         }
     }
 }
@@ -238,12 +242,6 @@ impl<'a, const N: usize> Config__Units__Arg for &'a [u8; N] {
 impl Config__Units__Arg for Vec<u8> {
     fn as_sv(&self) -> &[u8] {
         &self[..]
-    }
-}
-impl Config__Units__Arg for *const c_char {
-    fn as_sv(&self) -> &[u8] {
-        // SAFETY: the caller passes a NUL-terminated C string, as std::string_view{ char const* } requires upstream.
-        unsafe { cstr_to_sv(*self) }
     }
 }
 pub trait Config__Units__Args {
@@ -504,7 +502,7 @@ impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<Units
 //|     std::string_view to_string(char* buf, size_t buflen) const noexcept
 //|     {
 impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<UnitsEnum, units_> {
-    pub fn to_string(&self, buf: *mut c_char, buflen: usize) -> &[u8] {
+    pub fn to_string<'b>(&self, buf: &'b mut [u8]) -> &'b [u8] {
 //|         auto idx = size_t{ 0 };
         let mut idx: usize = 0;
 //|         auto val = 1.0 * base_quantity_;
@@ -517,11 +515,11 @@ impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<Units
             if (val - val.floor()).abs() < 0.001 && (val < 999.5 || <units_ as Value__units_<UnitsEnum>>::get().display_name(idx.wrapping_add(1)).is_empty()) {
 //|                 *fmt::format_to_n(buf, buflen - 1, "{:.0Lf} {:s}", val, units_.display_name(idx)).out = '\0';
                 // [deviation: values.002]
-                // SAFETY: buf is writable for buflen bytes as upstream requires; at most buflen - 1 bytes are written, then the NUL.
-                unsafe { *format_to_n(buf, buflen.wrapping_sub(1), format_args!("{} {}", fmt_locale_float(val, 0), B(<units_ as Value__units_<UnitsEnum>>::get().display_name(idx)))).out = 0; }
+                let buflen: usize = buf.len();
+                let (out, _) = crate::clients::format_into(buf, buflen.wrapping_sub(1), format_args!("{} {}", fmt_locale_float(val, 0), B(<units_ as Value__units_<UnitsEnum>>::get().display_name(idx))));
+                buf[out] = 0;
 //|                 return buf;
-                // SAFETY: buf now holds a NUL-terminated string.
-                return unsafe { cstr_to_sv(buf) };
+                return nul_terminated(buf);
 //|             }
             }
 //|
@@ -530,11 +528,11 @@ impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<Units
             if val < 99.995 {
 //|                 *fmt::format_to_n(buf, buflen - 1, "{:.2Lf} {:s}", val, units_.display_name(idx)).out = '\0';
                 // [deviation: values.003]
-                // SAFETY: buf is writable for buflen bytes as upstream requires; at most buflen - 1 bytes are written, then the NUL.
-                unsafe { *format_to_n(buf, buflen.wrapping_sub(1), format_args!("{} {}", fmt_locale_float(val, 2), B(<units_ as Value__units_<UnitsEnum>>::get().display_name(idx)))).out = 0; }
+                let buflen: usize = buf.len();
+                let (out, _) = crate::clients::format_into(buf, buflen.wrapping_sub(1), format_args!("{} {}", fmt_locale_float(val, 2), B(<units_ as Value__units_<UnitsEnum>>::get().display_name(idx))));
+                buf[out] = 0;
 //|                 return buf;
-                // SAFETY: buf now holds a NUL-terminated string.
-                return unsafe { cstr_to_sv(buf) };
+                return nul_terminated(buf);
 //|             }
             }
 //|
@@ -543,11 +541,11 @@ impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<Units
             if val < 999.95 || <units_ as Value__units_<UnitsEnum>>::get().display_name(idx.wrapping_add(1)).is_empty() {
 //|                 *fmt::format_to_n(buf, buflen - 1, "{:.1Lf} {:s}", val, units_.display_name(idx)).out = '\0';
                 // [deviation: values.004]
-                // SAFETY: buf is writable for buflen bytes as upstream requires; at most buflen - 1 bytes are written, then the NUL.
-                unsafe { *format_to_n(buf, buflen.wrapping_sub(1), format_args!("{} {}", fmt_locale_float(val, 1), B(<units_ as Value__units_<UnitsEnum>>::get().display_name(idx)))).out = 0; }
+                let buflen: usize = buf.len();
+                let (out, _) = crate::clients::format_into(buf, buflen.wrapping_sub(1), format_args!("{} {}", fmt_locale_float(val, 1), B(<units_ as Value__units_<UnitsEnum>>::get().display_name(idx))));
+                buf[out] = 0;
 //|                 return buf;
-                // SAFETY: buf now holds a NUL-terminated string.
-                return unsafe { cstr_to_sv(buf) };
+                return nul_terminated(buf);
 //|             }
             }
 //|
@@ -568,7 +566,7 @@ impl<UnitsEnum: Values__UnitsEnum, units_: Value__units_<UnitsEnum>> Value<Units
 //|         auto buf = std::array<char, 64>{};
         let mut buf: [u8; 64] = [0; 64];
 //|         return std::string{ to_string(std::data(buf), std::size(buf)) };
-        return self.to_string(buf.as_mut_ptr() as *mut c_char, buf.len()).to_vec();
+        return self.to_string(&mut buf).to_vec();
 //|     }
     }
 }
@@ -653,8 +651,7 @@ impl Value__Number for f64 {
 pub struct Config__memory_ref;
 impl Value__units_<MemoryUnits> for Config__memory_ref {
     fn get() -> &'static Config__Units<MemoryUnits> {
-        // SAFETY: the static is initialised on first access and, as upstream, is not mutated while Values are in use.
-        unsafe { crate::utils::Config__memory.get() }
+        config_units(&crate::utils::Config__memory)
     }
 }
 pub type Memory = Value<MemoryUnits, Config__memory_ref>;
@@ -663,8 +660,7 @@ pub type Memory = Value<MemoryUnits, Config__memory_ref>;
 pub struct Config__storage_ref;
 impl Value__units_<StorageUnits> for Config__storage_ref {
     fn get() -> &'static Config__Units<StorageUnits> {
-        // SAFETY: the static is initialised on first access and, as upstream, is not mutated while Values are in use.
-        unsafe { crate::utils::Config__storage.get() }
+        config_units(&crate::utils::Config__storage)
     }
 }
 pub type Storage = Value<StorageUnits, Config__storage_ref>;
@@ -673,8 +669,7 @@ pub type Storage = Value<StorageUnits, Config__storage_ref>;
 pub struct Config__speed_ref;
 impl Value__units_<SpeedUnits> for Config__speed_ref {
     fn get() -> &'static Config__Units<SpeedUnits> {
-        // SAFETY: the static is initialised on first access and, as upstream, is not mutated while Values are in use.
-        unsafe { crate::utils::Config__speed.get() }
+        config_units(&crate::utils::Config__speed)
     }
 }
 pub type Speed = Value<SpeedUnits, Config__speed_ref>;

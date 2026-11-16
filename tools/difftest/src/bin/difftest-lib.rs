@@ -101,9 +101,7 @@ fn value_record<U: Values__UnitsEnum, Un: Value__units_<U>>(
     buflen: usize,
 ) -> String {
     let mut buf = [0u8; 128];
-    let s = v
-        .to_string(buf.as_mut_ptr() as *mut c_char, buflen)
-        .to_vec();
+    let s = v.to_string(&mut buf[..buflen]).to_vec();
     let mut ret = format!(
         "bq={} str={} full={} cnt=",
         v.base_quantity(),

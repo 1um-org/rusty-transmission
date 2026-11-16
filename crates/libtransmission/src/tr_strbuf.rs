@@ -186,8 +186,8 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
 //|         return buffer_[pos];
         // [deviation: tr_strbuf.005]
         assert!(pos <= self.size());
-        // SAFETY: pos <= size() (asserted) and the buffer has capacity of at least size() + 1 (ensure_sz); upstream indexes the fmt buffer unchecked.
-        return unsafe { &mut *self.buffer_.as_mut_ptr().add(pos) };
+        // pos == size() is the NUL slot that ensure_sz keeps in the capacity past size(); upstream indexes the fmt buffer unchecked.
+        return if pos < self.size() { &mut self.buffer_[pos] } else { self.buffer_.spare_capacity_mut()[0].write(Char::default()) };
 //|     }
     }
 }
@@ -199,8 +199,8 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
 //|         return buffer_[pos];
         // [deviation: tr_strbuf.006]
         assert!(pos <= self.size());
-        // SAFETY: pos <= size() (asserted) and the buffer has capacity of at least size() + 1 (ensure_sz); upstream indexes the fmt buffer unchecked.
-        return unsafe { *self.buffer_.as_ptr().add(pos) };
+        // pos == size() is the NUL slot that ensure_sz keeps in the capacity past size(); upstream indexes the fmt buffer unchecked.
+        return if pos < self.size() { self.buffer_[pos] } else { Char::default() };
 //|     }
     }
 }
@@ -212,8 +212,8 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
 //|         return buffer_[pos];
         // [deviation: tr_strbuf.007]
         assert!(pos <= self.size());
-        // SAFETY: pos <= size() (asserted) and the buffer has capacity of at least size() + 1 (ensure_sz); upstream indexes the fmt buffer unchecked.
-        return unsafe { &mut *self.buffer_.as_mut_ptr().add(pos) };
+        // pos == size() is the NUL slot that ensure_sz keeps in the capacity past size(); upstream indexes the fmt buffer unchecked.
+        return if pos < self.size() { &mut self.buffer_[pos] } else { self.buffer_.spare_capacity_mut()[0].write(Char::default()) };
 //|     }
     }
 }
@@ -225,8 +225,8 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
 //|         return buffer_[pos];
         // [deviation: tr_strbuf.008]
         assert!(pos <= self.size());
-        // SAFETY: pos <= size() (asserted) and the buffer has capacity of at least size() + 1 (ensure_sz); upstream indexes the fmt buffer unchecked.
-        return unsafe { *self.buffer_.as_ptr().add(pos) };
+        // pos == size() is the NUL slot that ensure_sz keeps in the capacity past size(); upstream indexes the fmt buffer unchecked.
+        return if pos < self.size() { self.buffer_[pos] } else { Char::default() };
 //|     }
     }
 }
@@ -289,8 +289,7 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
 impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
     pub fn sv(&self) -> &[Char] {
 //|         return std::basic_string_view<Char>{ data(), size() };
-        // SAFETY: data() points to size() initialised elements owned by self.
-        return unsafe { shim::slice_from_raw_parts(self.data__2(), self.size()) };
+        return &self.buffer_[..self.size()];
 //|     }
     }
 }
@@ -315,8 +314,7 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
 //|         auto const n = size();
         let n = self.size();
 //|         return n != 0 && data()[n - 1] == x;
-        // SAFETY: n != 0 is checked first, so index n - 1 is an initialised element.
-        return n != 0 && unsafe { *self.data__2().add(n.wrapping_sub(1)) == *x };
+        return n != 0 && self.buffer_[n - 1] == *x;
 //|     }
     }
 }
@@ -354,8 +352,7 @@ impl<const N: usize> tr_strbuf<u8, N> {
 impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
     pub fn starts_with(&self, x: &Char) -> bool {
 //|         return !empty() && *data() == x;
-        // SAFETY: the buffer is not empty, so the first element is initialised.
-        return !self.empty() && unsafe { *self.data__2() == *x };
+        return !self.empty() && self.buffer_[0] == *x;
 //|     }
     }
 }
@@ -625,8 +622,8 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
         // [deviation: tr_strbuf.019]
         self.grow_to(n.wrapping_add(1));
 //|         buffer_[n] = '\0';
-        // SAFETY: capacity is at least n + 1 after the reserve above; the slot past size() is where fmt keeps the NUL.
-        unsafe { *self.buffer_.as_mut_ptr().add(n) = Char::default(); }
+        // capacity is at least n + 1 after the reserve above; the slot past size() is where fmt keeps the NUL.
+        self.buffer_.spare_capacity_mut()[0].write(Char::default());
 //|     }
     }
 }

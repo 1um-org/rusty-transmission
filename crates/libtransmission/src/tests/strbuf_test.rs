@@ -350,3 +350,20 @@ TEST_F!(StrbufTest, endsWith, |this| {
     EXPECT_FALSE!(buf.ends_with__2(&sv!("/hellg/world")));
 //| }
 });
+
+// ---- Rust-only section: Phase 6 U3 test, not translated from upstream.
+// The slot at size() holds the NUL that ensure_sz keeps there: readable through at/operator[], and
+// writable through the mutable accessors without changing size().
+TEST!(StrBuf, phase6_nul_slot_at_size, {
+    let mut buf = tr_pathbuf::new__2((b"abc\0".as_ptr(),));
+    EXPECT_EQ!(3usize, buf.size());
+    EXPECT_EQ!(0u8, buf.at__2(3));
+    EXPECT_EQ!(0u8, buf.operator_index__2(3));
+    EXPECT_EQ!(0u8, *buf.at(3));
+    EXPECT_EQ!(0u8, *buf.operator_index(3));
+    EXPECT_EQ!(3usize, buf.size());
+    EXPECT_TRUE!(buf.starts_with(&b'a'));
+    EXPECT_TRUE!(buf.ends_with(&b'c'));
+    EXPECT_FALSE!(buf.ends_with(&b'a'));
+    EXPECT_EQ!(b"abc".to_vec(), buf.sv().to_vec());
+});

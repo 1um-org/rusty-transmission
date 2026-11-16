@@ -235,3 +235,23 @@ TEST!(Client, phase4_clientForId_equal_range_prefix_pairs, {
     // C++ finds no entry for this id and prints the raw id; the two-partition_point version found "Queen Bee"
     EXPECT_EQ!(b"QWEvn_P]".to_vec(), name(b"QWEvn_P]`'|!Euz$lVlW"));
 });
+
+// ---- Rust-only section: Phase 6 U3 test, not translated from upstream.
+// With a buffer of any length the output is NUL-terminated inside the buffer and is the prefix of the
+// full name that fits, and nothing past buflen is written (the slice-based buffer panics instead).
+TEST!(Client, phase6_clientForId_truncates_inside_buffer, {
+    let ids: [&[u8; 20]; 4] = [b"-TR2940-k8hj0wgej6ch", b"-UT3430-abcdefghijkl", b"-BC0102-abcdefghijkl", b"exbc\x01\x02LORD\0\0\0\0\0\0\0\0\0\0"];
+    for id in ids {
+        let mut full = [0u8; 64];
+        tr_clientForId(full.as_mut_ptr() as *mut c_char, full.len(), *id);
+        let full_len = full.iter().position(|&c| c == 0).unwrap();
+        for buflen in 1..=full_len + 2 {
+            let mut buf = [0xAAu8; 64];
+            tr_clientForId(buf.as_mut_ptr() as *mut c_char, buflen, *id);
+            let end = buf[..buflen].iter().position(|&c| c == 0).unwrap();
+            EXPECT_EQ!(std::cmp::min(full_len, buflen - 1), end);
+            EXPECT_EQ!(full[..end].to_vec(), buf[..end].to_vec());
+            EXPECT_TRUE!(buf[buflen..].iter().all(|&c| c == 0xAA));
+        }
+    }
+});
