@@ -912,3 +912,30 @@ TEST_F!(SessionTest, startsOnAConfigDirItCannotLock, |this| {
 //|
 //| } // namespace libtransmission::test
 // [no-equivalent: namespace flattened]
+
+use crate::bandwidth::*;
+use crate::values::*;
+
+// [p6-fix: UB-session-552] Phase 6 regression test (not translated from upstream): bandwidth group limits are
+// saved as doubles and used to be read back as 0 after a restart (read with the int64 accessor only).
+TEST_F!(SessionTest, p6BandwidthGroupLimitsSurviveRestart, |this| {
+    let dir: Vec<u8> = [this.base.sandboxDir(), b"/p6-bandwidth-groups".to_vec()].concat();
+    let settings = this.quietSettings();
+    let session = tr_sessionInit(&dir, false, &settings);
+    let mut limits = tr_bandwidth_limits::new();
+    limits.down_limit = Speed::new__3(77, SpeedUnits::KByps);
+    limits.down_limited = true;
+    limits.up_limit = Speed::new__3(33, SpeedUnits::KByps);
+    limits.up_limited = true;
+    // SAFETY: session is the live session created above; no other reference to it is held during this call.
+    unsafe { (*session).getBandwidthGroup(b"p6group").set_limits(&limits); }
+    // SAFETY: session is the live session created above.
+    tr_sessionSaveSettings(unsafe { &*session }, c_str(&dir).as_ptr(), &settings);
+    tr_sessionClose(session, 1);
+    let session = tr_sessionInit(&dir, false, &settings);
+    // SAFETY: session is the live session created above and is closed below.
+    let (down, up) = unsafe { (*session).bandwidthGroups().iter().find(|(name, _)| name.sv() == b"p6group").map(|(_, g)| { let l = g.as_deref().unwrap().get_limits(); (l.down_limit.count(SpeedUnits::KByps), l.up_limit.count(SpeedUnits::KByps)) }).unwrap_or((-1.0, -1.0)) };
+    tr_sessionClose(session, 1);
+    EXPECT_EQ!(77.0, down);
+    EXPECT_EQ!(33.0, up);
+});

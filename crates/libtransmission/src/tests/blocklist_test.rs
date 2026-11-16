@@ -208,3 +208,19 @@ TEST_F!(BlocklistTest, updating, |this| {
 //|
 //| } // namespace libtransmission::test
 // [no-equivalent: namespace flattened]
+
+// [p6-fix: UB-blocklist-001] Phase 6 regression test (not translated from upstream): a CIDR line with a /32 prefix
+// is a valid single-address range; before the fix parseCidrLine() asserted pflen < 32 and panicked the importer.
+// A prefix above 32 is not a valid CIDR mask and the line is ignored.
+TEST_F!(BlocklistTest, p6CidrPrefix32IsASingleAddress, |this| {
+    // SAFETY: session_ is the live session created in SetUp(); configDir() returns a reference into it that is used only in this statement
+    let path = tr_pathbuf::new__2((unsafe { (*this.base.session_).configDir() }, sv!("/blocklists/level1")));
+    SandboxedTest::createFileWithContents__3(path.sv(), c"1.2.3.4/32\n5.6.7.8/33\n".as_ptr() as *const c_void);
+    tr_sessionReloadBlocklists(this.base.session_);
+    EXPECT_EQ!(1, tr_blocklistGetRuleCount(this.base.session_));
+    tr_blocklistSetEnabled(this.base.session_, true);
+    EXPECT_TRUE!(this.addressIsBlocked(b"1.2.3.4"));
+    EXPECT_FALSE!(this.addressIsBlocked(b"1.2.3.3"));
+    EXPECT_FALSE!(this.addressIsBlocked(b"1.2.3.5"));
+    EXPECT_FALSE!(this.addressIsBlocked(b"5.6.7.8"));
+});

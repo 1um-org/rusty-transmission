@@ -663,9 +663,13 @@ pub fn parseCidrLine(line: &[u8]) -> Option<address_range_t> {
     let pflen = pflen.unwrap();
 //|
 //|     auto const mask = ~(~uint32_t{ 0 } >> *pflen);
-    assert!(pflen < 32, "CIDR prefix length of 32 or more shifts past the width of u32");
     // [upstream-bug: UB-blocklist-001]
-    let mask: u32 = !(!0u32 >> pflen);
+    // [p6-fix: UB-blocklist-001] a prefix above 32 is not a valid CIDR mask: ignore the line
+    if pflen > 32 {
+        return None;
+    }
+    // [p6-fix: UB-blocklist-001] /32 is a single address: the full mask (a shift by 32 would overflow)
+    let mask: u32 = if pflen == 32 { u32::MAX } else { !(!0u32 >> pflen) };
 //|     auto const ip_u = ntohl(addrpair.first.addr.addr4.s_addr);
     // SAFETY: addrpair.0 was set from an IPv4 string above, so its addr4 variant is the live one
     let ip_u = unsafe { libc::ntohl(addrpair.0.addr.addr4.s_addr) };

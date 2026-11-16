@@ -816,3 +816,19 @@ TEST_F!(ResumeTest, savedMtimesListWrittenWithoutZeroLengthFiles, |this| {
 //|
 //| } // namespace libtransmission::test
 // [no-equivalent: namespace flattened]
+
+// [p6-fix: UB-resume-150] Phase 6 regression test (not translated from upstream): a `progress.time_checked` entry
+// that is an empty list used to panic on `ll[0]` while the .resume file was loaded; the base is now 0 and the
+// torrent loads.
+TEST_F!(ResumeTest, p6TimeCheckedEmptyListLoads, |this| {
+    let file_sizes: Vec<u64> = vec![1, 1];
+    let mut time_checked: tr_variant__Vector = Vec::new();
+    time_checked.push(tr_variant::new__2(tr_variant__Vector::new()));
+    time_checked.push(tr_variant::new__2(tr_variant__Vector::new()));
+    let mut progress = tr_variant__Map::new__2(1);
+    progress.try_emplace(TR_KEY_time_checked, time_checked);
+    let mut map = savedFilenames(&canonicalSubpaths(file_sizes.len()));
+    map.try_emplace(TR_KEY_progress, progress);
+    let tor: *const tr_torrent = this.torrentInit(&file_sizes, map);
+    EXPECT_NE!(std::ptr::null::<tr_torrent>(), tor);
+});

@@ -1216,7 +1216,8 @@ fn load_progress(map: &tr_variant__Map, tor: *mut tr_torrent, helper: &mut tr_to
 //|
 //|                 auto const base = (*ll)[0].value_if<int64_t>().value_or(0);
                 // [upstream-bug: UB-resume-150]
-                let base = ll.unwrap()[0].value_if__2::<i64>().unwrap_or(0);
+                // [p6-fix: UB-resume-150] an empty list has no base element: base 0
+                let base = ll.unwrap().first().and_then(|v| v.value_if__2::<i64>()).unwrap_or(0);
 //|
 //|                 auto const [piece_begin, piece_end] = tor->piece_span_for_file(fi);
                 // SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
