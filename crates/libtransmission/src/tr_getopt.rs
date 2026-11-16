@@ -71,6 +71,44 @@ pub struct tr_option {
     pub arg: tr_option__Arg,
     pub argName: *const c_char,
 }
+// P6 U1: safe views over the C-style inputs (option table, argv, C strings). Each helper holds the one `unsafe` that states the
+// invariant upstream relies on; the rest of the module works on slices, `&tr_option` and `&[u8]`.
+fn opt_sv(p: *const c_char) -> &'static [u8] {
+    // SAFETY: p is null (read as "") or a NUL-terminated string of the option table or of argv that outlives the call, as upstream assumes.
+    return unsafe { cstr_to_sv(p) };
+}
+fn opt_table<'a>(opts: *const tr_option) -> &'a [tr_option] {
+    if opts.is_null() {
+        return &[];
+    }
+    let mut n: usize = 0;
+    // SAFETY: opts is the caller's option table, terminated by an entry with val == 0 as upstream requires; every entry up to the sentinel is valid and the table outlives the call.
+    return unsafe {
+        while (*opts.add(n)).val != 0 {
+            n = n.wrapping_add(1);
+        }
+        std::slice::from_raw_parts(opts, n)
+    };
+}
+fn argv_slice<'a>(argv: *const *const c_char, argc: i32) -> &'a [*const c_char] {
+    if argv.is_null() || argc <= 0 {
+        return &[];
+    }
+    // SAFETY: argv holds argc entries (the C main contract), valid for the duration of the call.
+    return unsafe { std::slice::from_raw_parts(argv, argc as usize) };
+}
+fn c_printf(format: *const c_char, arg: *const c_char) {
+    // SAFETY: format is a NUL-terminated format string and arg a NUL-terminated string (or unused by format), as upstream requires.
+    unsafe { libc::printf(format, arg) };
+}
+fn optind_get() -> i32 {
+    // SAFETY: tr_optind is the process-wide option index; option parsing runs on one thread and holds no other reference to it, as upstream.
+    return unsafe { *tr_optind.get() };
+}
+fn optind_set(v: i32) {
+    // SAFETY: as optind_get.
+    unsafe { *tr_optind.get() = v };
+}
 //|
 //| enum : int8_t
 //| {
@@ -141,7 +179,7 @@ pub static tr_optind: shim::Global<i32> = shim::Global::new(|| 1);
 //| {
 fn getArgName(opt: &tr_option) -> Vec<u8> {
 //|     auto const* const arg_name = opt->argName != nullptr ? opt->argName : "<args>";
-    let arg_name: *const c_char = if !opt.argName.is_null() { opt.argName } else { c"<args>".as_ptr() };
+    let arg_name: &[u8] = if !opt.argName.is_null() { opt_sv(opt.argName) } else { b"<args>" };
 //|     switch (opt->arg)
 //|     {
     match opt.arg {
@@ -154,14 +192,12 @@ fn getArgName(opt: &tr_option) -> Vec<u8> {
         tr_option__Arg::Optional => {
 //|         return fmt::format("[{}]", arg_name);
             // [deviation: tr_getopt.001]
-            // SAFETY: arg_name is the argName of the option table, or the literal default; both are NUL-terminated.
-            return bformat!("[{}]", B(unsafe { cstr_to_sv(arg_name) }));
+            return bformat!("[{}]", B(arg_name));
         }
 //|     default: // tr_option::Arg::Required
         _ => {
 //|         return arg_name;
-            // SAFETY: arg_name is NUL-terminated (see above), as upstream assumes.
-            return unsafe { cstr_to_sv(arg_name) }.to_vec();
+            return arg_name.to_vec();
         }
 //|     }
     }
@@ -193,11 +229,9 @@ fn get_next_line_len(mut description: &[u8], maxlen: usize) -> usize {
 //| {
 fn getopts_usage_line(opt: &tr_option, long_width: usize, short_width: usize, arg_width: usize) {
 //|     auto const long_name = std::string_view{ opt->longName != nullptr ? opt->longName : "" };
-    // SAFETY: longName, when non-null, is a NUL-terminated option name; the empty literal is NUL-terminated.
-    let long_name: &[u8] = unsafe { cstr_to_sv(if !opt.longName.is_null() { opt.longName } else { c"".as_ptr() }) };
+    let long_name: &[u8] = opt_sv(opt.longName);
 //|     auto const short_name = std::string_view{ opt->shortName != nullptr ? opt->shortName : "" };
-    // SAFETY: shortName, when non-null, is a NUL-terminated option name; the empty literal is NUL-terminated.
-    let short_name: &[u8] = unsafe { cstr_to_sv(if !opt.shortName.is_null() { opt.shortName } else { c"".as_ptr() }) };
+    let short_name: &[u8] = opt_sv(opt.shortName);
 //|     auto const arg = getArgName(opt);
     let arg = getArgName(opt);
 //|
@@ -230,8 +264,7 @@ fn getopts_usage_line(opt: &tr_option, long_width: usize, short_width: usize, ar
     let d_width: usize = 80usize.wrapping_sub(d_indent);
 //|
 //|     auto description = std::string_view{ opt->description };
-    // SAFETY: description is a NUL-terminated string in the option table, as upstream assumes.
-    let mut description: &[u8] = unsafe { cstr_to_sv(opt.description) };
+    let mut description: &[u8] = opt_sv(opt.description);
 //|     auto len = get_next_line_len(description, d_width);
     let mut len: usize = get_next_line_len(description, d_width);
 //|     fmt::print("{:s}\n", description.substr(0, len));
@@ -266,8 +299,7 @@ fn maxWidth(o: &tr_option, long_width: &mut usize, short_width: &mut usize, arg_
 //|     {
     if !o.longName.is_null() {
 //|         long_width = std::max(long_width, strlen(o->longName));
-        // SAFETY: longName is non-null (checked above) and NUL-terminated.
-        *long_width = std::cmp::max(*long_width, unsafe { libc::strlen(o.longName) });
+        *long_width = std::cmp::max(*long_width, opt_sv(o.longName).len());
 //|     }
     }
 //|
@@ -275,8 +307,7 @@ fn maxWidth(o: &tr_option, long_width: &mut usize, short_width: &mut usize, arg_
 //|     {
     if !o.shortName.is_null() {
 //|         short_width = std::max(short_width, strlen(o->shortName));
-        // SAFETY: shortName is non-null (checked above) and NUL-terminated.
-        *short_width = std::cmp::max(*short_width, unsafe { libc::strlen(o.shortName) });
+        *short_width = std::cmp::max(*short_width, opt_sv(o.shortName).len());
 //|     }
     }
 //|
@@ -292,57 +323,57 @@ fn maxWidth(o: &tr_option, long_width: &mut usize, short_width: &mut usize, arg_
 //|
 //| tr_option const* findOption(tr_option const* opts, char const* str, char const** setme_arg)
 //| {
-fn findOption(opts: *const tr_option, str: *const c_char, setme_arg: Option<&mut *const c_char>) -> *const tr_option {
+fn findOption<'a>(opts: &'a [tr_option], str: *const c_char, setme_arg: Option<&mut *const c_char>) -> Option<&'a tr_option> {
+    // P6 U1: str is read as a byte slice (strlen once); at() reads str[i] and yields the NUL at and past the end, as the C reads stop there.
+    let sv: &[u8] = opt_sv(str);
+    let at = |i: usize| -> u8 { sv.get(i).copied().unwrap_or(0) };
 //|     size_t matchlen = 0;
     let mut matchlen: usize = 0;
 //|     char const* arg = nullptr;
     let mut arg: *const c_char = std::ptr::null();
 //|     tr_option const* match = nullptr;
-    let mut r#match: *const tr_option = std::ptr::null();
+    let mut r#match: Option<&tr_option> = None;
 //|
 //|     /* find the longest matching option */
 //|     for (tr_option const* o = opts; o->val != 0; ++o)
 //|     {
-    { let mut o: *const tr_option = opts;
-        // SAFETY: o walks the option table up to its val == 0 sentinel, as upstream does.
-        while unsafe { (*o).val != 0 } {
+    { for o in opts {
 //|         size_t len = o->longName != nullptr ? strlen(o->longName) : 0;
-            // SAFETY: o is a valid table entry; longName, when non-null, is a NUL-terminated option name.
-            let mut len: usize = if unsafe { !(*o).longName.is_null() } { unsafe { libc::strlen((*o).longName) } } else { 0 };
+            let long_name: &[u8] = opt_sv(o.longName);
+            let mut len: usize = long_name.len();
 //|
 //|         if (matchlen < len && str[0] == '-' && str[1] == '-' && strncmp(str + 2, o->longName, len) == 0 &&
 //|             (str[len + 2] == '\0' || (o->has_arg() && str[len + 2] == '=')))
 //|         {
-            // SAFETY: str is a NUL-terminated argument and every index below stops at its NUL, as in upstream; o is a valid table entry.
-            if matchlen < len && unsafe { *str.add(0) == b'-' as c_char && *str.add(1) == b'-' as c_char && libc::strncmp(str.add(2), (*o).longName, len) == 0 && (*str.add(len.wrapping_add(2)) == 0 || ((*o).has_arg() && *str.add(len.wrapping_add(2)) == b'=' as c_char)) } {
+            // strncmp(str + 2, longName, len) == 0 is the slice comparison below (longName has exactly len bytes and no NUL).
+            if matchlen < len && at(0) == b'-' && at(1) == b'-' && sv.get(2..len.wrapping_add(2)) == Some(long_name) && (at(len.wrapping_add(2)) == 0 || (o.has_arg() && at(len.wrapping_add(2)) == b'=')) {
 //|             matchlen = len;
                 matchlen = len;
 //|             match = o;
-                r#match = o;
+                r#match = Some(o);
 //|             arg = str[len + 2] == '=' ? str + len + 3 : nullptr;
-                // SAFETY: the index is within the NUL-terminated argument, as above.
-                arg = if unsafe { *str.add(len.wrapping_add(2)) == b'=' as c_char } { unsafe { str.add(len.wrapping_add(3)) } } else { std::ptr::null() };
+                // The offset is within the NUL-terminated argument (str[len + 2] is '=' here), so the pointer stays in bounds.
+                arg = if at(len.wrapping_add(2)) == b'=' { str.wrapping_add(len.wrapping_add(3)) } else { std::ptr::null() };
 //|         }
             }
 //|
 //|         len = o->shortName != nullptr ? strlen(o->shortName) : 0;
-        // SAFETY: o is a valid table entry; shortName, when non-null, is a NUL-terminated option name.
-        len = if unsafe { !(*o).shortName.is_null() } { unsafe { libc::strlen((*o).shortName) } } else { 0 };
+        let short_name: &[u8] = opt_sv(o.shortName);
+        len = short_name.len();
 //|
 //|         if (matchlen < len && str[0] == '-' && strncmp(str + 1, o->shortName, len) == 0 &&
 //|             (str[len + 1] == '\0' || o->has_arg()))
 //|         {
-            // SAFETY: str is a NUL-terminated argument and every index below stops at its NUL, as in upstream; o is a valid table entry.
-            if matchlen < len && unsafe { *str.add(0) == b'-' as c_char && libc::strncmp(str.add(1), (*o).shortName, len) == 0 && (*str.add(len.wrapping_add(1)) == 0 || (*o).has_arg()) } {
+            // strncmp(str + 1, shortName, len) == 0 is the slice comparison below (shortName has exactly len bytes and no NUL).
+            if matchlen < len && at(0) == b'-' && sv.get(1..len.wrapping_add(1)) == Some(short_name) && (at(len.wrapping_add(1)) == 0 || o.has_arg()) {
 //|             matchlen = len;
                 matchlen = len;
 //|             match = o;
-                r#match = o;
+                r#match = Some(o);
 //|
 //|             switch (str[len + 1])
 //|             {
-                // SAFETY: the index is within the NUL-terminated argument, as above.
-                match (unsafe { *str.add(len.wrapping_add(1)) }) as u8 {
+                match at(len.wrapping_add(1)) {
 //|             case '\0':
                     b'\0' => {
 //|                 arg = nullptr;
@@ -354,8 +385,8 @@ fn findOption(opts: *const tr_option, str: *const c_char, setme_arg: Option<&mut
 //|             case '=':
                     b'=' => {
 //|                 arg = str + len + 2;
-                        // SAFETY: the index is within the NUL-terminated argument, as above.
-                        arg = unsafe { str.add(len.wrapping_add(2)) };
+                        // The offset is within the NUL-terminated argument (str[len + 1] is '=').
+                        arg = str.wrapping_add(len.wrapping_add(2));
 //|                 break;
                         // [no-equivalent: trailing break; the match arm ends the case]
                     }
@@ -363,8 +394,8 @@ fn findOption(opts: *const tr_option, str: *const c_char, setme_arg: Option<&mut
 //|             default:
                     _ => {
 //|                 arg = str + len + 1;
-                        // SAFETY: the index is within the NUL-terminated argument, as above.
-                        arg = unsafe { str.add(len.wrapping_add(1)) };
+                        // The offset is within the NUL-terminated argument (str[len + 1] is a character before the NUL).
+                        arg = str.wrapping_add(len.wrapping_add(1));
 //|                 break;
                         // [no-equivalent: trailing break; the match arm ends the case]
                     }
@@ -373,8 +404,6 @@ fn findOption(opts: *const tr_option, str: *const c_char, setme_arg: Option<&mut
 //|         }
             }
 //|     }
-        // SAFETY: o stays within the sentinel-terminated option table.
-        o = unsafe { o.add(1) };
     } }
 //|
 //|     if (setme_arg != nullptr)
@@ -405,15 +434,10 @@ pub fn tr_getopt_usage(app_name: *const c_char, mut description: *const c_char, 
 //|
 //|     for (tr_option const* o = opts; o->val != 0; ++o)
 //|     {
-    { let mut o: *const tr_option = opts;
-        // SAFETY: o walks the option table up to its val == 0 sentinel, as upstream does.
-        while unsafe { (*o).val != 0 } {
+    { for o in opt_table(opts) {
 //|         maxWidth(o, long_width, short_width, arg_width);
-            // SAFETY: o is a valid table entry (checked by the loop condition).
-            maxWidth(unsafe { &*o }, &mut long_width, &mut short_width, &mut arg_width);
+            maxWidth(o, &mut long_width, &mut short_width, &mut arg_width);
 //|     }
-        // SAFETY: o stays within the sentinel-terminated option table.
-        o = unsafe { o.add(1) };
     } }
 //|
 //|     auto const help = tr_option{ -1, "help", "Display this help page and exit", "h", tr_option::Arg::None, nullptr };
@@ -430,25 +454,18 @@ pub fn tr_getopt_usage(app_name: *const c_char, mut description: *const c_char, 
     }
 //|
 //|     printf(description, app_name);
-    // SAFETY: description is a NUL-terminated format string and app_name a NUL-terminated string, as upstream requires.
-    unsafe { libc::printf(description, app_name) };
+    c_printf(description, app_name);
 //|     printf("\n\nOptions:\n");
-    // SAFETY: the literal is NUL-terminated.
-    unsafe { libc::printf(c"\n\nOptions:\n".as_ptr()) };
+    c_printf(c"\n\nOptions:\n".as_ptr(), std::ptr::null());
 //|     getopts_usage_line(&help, long_width, short_width, arg_width);
     getopts_usage_line(&help, long_width, short_width, arg_width);
 //|
 //|     for (tr_option const* o = opts; o->val != 0; ++o)
 //|     {
-    { let mut o: *const tr_option = opts;
-        // SAFETY: o walks the option table up to its val == 0 sentinel, as upstream does.
-        while unsafe { (*o).val != 0 } {
+    { for o in opt_table(opts) {
 //|         getopts_usage_line(o, long_width, short_width, arg_width);
-            // SAFETY: o is a valid table entry (checked by the loop condition).
-            getopts_usage_line(unsafe { &*o }, long_width, short_width, arg_width);
+            getopts_usage_line(o, long_width, short_width, arg_width);
 //|     }
-            // SAFETY: o stays within the sentinel-terminated option table.
-            o = unsafe { o.add(1) };
         } }
 //| }
 }
@@ -456,10 +473,13 @@ pub fn tr_getopt_usage(app_name: *const c_char, mut description: *const c_char, 
 //| int tr_getopt(char const* usage, int argc, char const* const* argv, tr_option const* opts, char const** setme_optarg)
 //| {
 pub fn tr_getopt(usage: *const c_char, argc: i32, argv: *const *const c_char, opts: *const tr_option, setme_optarg: &mut *const c_char) -> i32 {
+    // P6 U1: argv and the option table are read through slices (see the helpers above).
+    let args: &[*const c_char] = argv_slice(argv, argc);
+    let table: &[tr_option] = opt_table(opts);
 //|     char const* arg = nullptr;
     let mut arg: *const c_char = std::ptr::null();
 //|     tr_option const* o = nullptr;
-    let mut o: *const tr_option = std::ptr::null();
+    let mut o: Option<&tr_option> = None;
 //|
 //|     *setme_optarg = nullptr;
     *setme_optarg = std::ptr::null();
@@ -471,14 +491,14 @@ pub fn tr_getopt(usage: *const c_char, argc: i32, argv: *const *const c_char, op
         while i < argc {
 //|         if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0)
 //|         {
-            // SAFETY: argv holds argc entries, i < argc, and every entry is NUL-terminated.
-            if unsafe { libc::strcmp(*argv.add(i as usize), c"-h".as_ptr()) == 0 || libc::strcmp(*argv.add(i as usize), c"--help".as_ptr()) == 0 } {
+            // strcmp(...) == 0 is equality of the two NUL-terminated strings; i < argc, so args[i] exists.
+            if opt_sv(args[i as usize]) == b"-h" || opt_sv(args[i as usize]) == b"--help" {
 //|             tr_getopt_usage(argv[0], usage, opts);
-                // SAFETY: argv[0] exists because argc > i >= 1.
-                tr_getopt_usage(unsafe { *argv.add(0) }, usage, opts);
+                // argv[0] exists because argc > i >= 1.
+                tr_getopt_usage(args[0], usage, opts);
 //|             exit(0);
-                // SAFETY: exit() never returns, as upstream.
-                unsafe { libc::exit(0) };
+                // std::process::exit calls libc exit(), as upstream (and also flushes Rust's stdout).
+                std::process::exit(0);
 //|         }
             }
 //|     }
@@ -488,38 +508,36 @@ pub fn tr_getopt(usage: *const c_char, argc: i32, argv: *const *const c_char, op
 //|     /* out of options? */
 //|     if (argc == 1 || tr_optind >= argc)
 //|     {
-    // SAFETY: tr_optind is the process-wide option index, as upstream uses it.
-    if argc == 1 || unsafe { *tr_optind.get() } >= argc {
+    if argc == 1 || optind_get() >= argc {
 //|         return TR_OPT_DONE;
         return TR_OPT_DONE as i32;
 //|     }
     }
 //|
 //|     o = findOption(opts, argv[tr_optind], &arg);
-    // SAFETY: tr_optind is below argc here, so it indexes argv; the option table is valid.
-    o = findOption(opts, unsafe { *argv.add(*tr_optind.get() as usize) }, Some(&mut arg));
+    // tr_optind is below argc here, so it indexes argv.
+    o = findOption(table, args[optind_get() as usize], Some(&mut arg));
 //|
 //|     if (o == nullptr)
 //|     {
-    if o.is_null() {
+    let Some(o) = o else {
 //|         /* let the user know we got an unknown option... */
 //|         *setme_optarg = argv[tr_optind++];
-        // SAFETY: tr_optind indexes argv (below argc, as upstream).
-        let __arg = unsafe {
-            let __old = *tr_optind.get();
-            *tr_optind.get() += 1;
-            *argv.add(__old as usize)
+        // tr_optind indexes argv (below argc, as upstream).
+        let __arg = {
+            let __old = optind_get();
+            optind_set(__old + 1);
+            args[__old as usize]
         };
         *setme_optarg = __arg;
 //|         return TR_OPT_UNK;
         return TR_OPT_UNK as i32;
 //|     }
-    }
+    };
 //|
 //|     if (!o->has_arg())
 //|     {
-    // SAFETY: o is a valid table entry (non-null, checked above).
-    if !unsafe { (*o).has_arg() } {
+    if !o.has_arg() {
 //|         /* no argument needed for this option, so we're done */
 //|         if (arg != nullptr)
 //|         {
@@ -530,17 +548,14 @@ pub fn tr_getopt(usage: *const c_char, argc: i32, argv: *const *const c_char, op
         }
 //|
 //|         ++tr_optind;
-        // SAFETY: tr_optind is the process-wide option index.
-        unsafe { *tr_optind.get() += 1 };
+        optind_set(optind_get() + 1);
 //|         return o->val;
-        // SAFETY: o is a valid table entry.
-        return unsafe { (*o).val };
+        return o.val;
 //|     }
     }
 //|
 //|     ++tr_optind;
-    // SAFETY: tr_optind is the process-wide option index.
-    unsafe { *tr_optind.get() += 1 };
+    optind_set(optind_get() + 1);
 //|
 //|     /* option allows an argument, and it was embedded in this string */
 //|     if (arg != nullptr)
@@ -549,41 +564,37 @@ pub fn tr_getopt(usage: *const c_char, argc: i32, argv: *const *const c_char, op
 //|         *setme_optarg = arg;
         *setme_optarg = arg;
 //|         return o->val;
-        // SAFETY: o is a valid table entry.
-        return unsafe { (*o).val };
+        return o.val;
 //|     }
     }
 //|
 //|     if (tr_optind >= argc || findOption(opts, argv[tr_optind], nullptr) != nullptr)
 //|     {
-    // SAFETY: tr_optind is the process-wide option index; argv is indexed only when tr_optind < argc, and o and opts are valid.
-    if unsafe { *tr_optind.get() >= argc || !findOption(opts, *argv.add(*tr_optind.get() as usize), None).is_null() } {
+    // argv is indexed only when tr_optind < argc (the || short-circuits).
+    if optind_get() >= argc || findOption(table, args[optind_get() as usize], None).is_some() {
 //|         /* throw an error if the option needed an argument but didn't get one */
 //|         if (o->arg == tr_option::Arg::Required)
 //|         {
-        // SAFETY: o is a valid table entry (checked above).
-        if unsafe { (*o).arg } == tr_option__Arg::Required {
+        if o.arg == tr_option__Arg::Required {
 //|             return TR_OPT_ERR;
             return TR_OPT_ERR as i32;
 //|         }
         }
 //|
 //|         return o->val;
-        // SAFETY: o is a valid table entry.
-        return unsafe { (*o).val };
+        return o.val;
 //|     }
     }
 //|
 //|     *setme_optarg = argv[tr_optind++];
-    // SAFETY: tr_optind indexes argv (below argc, as upstream).
-    let __arg = unsafe {
-        let __old = *tr_optind.get();
-        *tr_optind.get() += 1;
-        *argv.add(__old as usize)
+    // tr_optind indexes argv (below argc, as upstream).
+    let __arg = {
+        let __old = optind_get();
+        optind_set(__old + 1);
+        args[__old as usize]
     };
     *setme_optarg = __arg;
 //|     return o->val;
-    // SAFETY: o is a valid table entry.
-    return unsafe { (*o).val };
+    return o.val;
 //| }
 }

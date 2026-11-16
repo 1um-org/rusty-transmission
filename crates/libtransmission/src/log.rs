@@ -271,6 +271,7 @@ use crate::tr_assert::*;
 //| #include "libtransmission/tr-macros.h"
 use crate::tr_macros::*;
 use std::os::raw::c_char;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering as AtomicOrdering};
 //| #include "libtransmission/utils.h"
 use crate::utils::*;
 //|
@@ -297,12 +298,16 @@ use crate::utils::*;
 //|     {
 impl tr_log_state {
     // [deviation: log.009]
-    // SAFETY: `this` is a raw pointer to the live log state (a static); the guard must not outlive it, as upstream (D-080)
-    unsafe fn unique_lock(this: *const tr_log_state) -> RecursiveRawGuard {
+    // P6 U1: log_state is a plain static now, so the guard borrows it for 'static and no raw pointer is needed.
+    fn unique_lock(&self) -> RecursiveGuard<'_> {
 //|         return std::unique_lock(message_mutex_);
-        // SAFETY: `this` is live (function note); `addr_of!` keeps the caller's pointer provenance and the guard holds no borrow of the state (D-080)
-        return unsafe { RecursiveRawGuard::new(std::ptr::addr_of!((*this).message_mutex_)) };
+        return self.message_mutex_.lock();
 //|     }
+    }
+
+    // P6 U1: the queue lives in its own std mutex (taken only for the duration of one queue operation, always under message_mutex_), so access needs no unsafe.
+    fn queue(&self) -> std::sync::MutexGuard<'_, std::collections::VecDeque<queued_message>> {
+        return self.queue_.lock().unwrap_or_else(|e| e.into_inner());
     }
 }
 //|
@@ -324,26 +329,31 @@ impl tr_log_state {
 //|     std::recursive_mutex message_mutex_;
 // [no-equivalent: field; see struct tr_log_state below]
 //| };
-#[repr(C)]
-struct tr_log_state {
+// P6 U1: the linked list (queue_, queue_tail_, queue_length_) is a VecDeque of owned entries; tr_logGetQueue builds the
+// tr_log_message list from it. level and queue_enabled_ are atomics (relaxed), so the unguarded reads and writes need no unsafe.
+struct queued_message {
     level: tr_log_level,
-    queue_enabled_: bool,
-    queue_: *mut tr_log_message,
-    queue_tail_: *mut *mut tr_log_message,
-    queue_length_: usize,
+    file: &'static [u8],
+    line: i64,
+    when: time_point<system_clock>,
+    name: Vec<u8>,
+    message: Vec<u8>,
+}
+struct tr_log_state {
+    level: AtomicU8,
+    queue_enabled_: AtomicBool,
+    queue_: std::sync::Mutex<std::collections::VecDeque<queued_message>>,
     message_mutex_: RecursiveMutex,
 }
 //|
 //| auto log_state = tr_log_state{};
 // [deviation: log.002]
-static log_state: Global<tr_log_state> = Global::new(|| tr_log_state {
-    level: TR_LOG_ERROR,
-    queue_enabled_: false,
-    queue_: std::ptr::null_mut(),
-    queue_tail_: std::ptr::null_mut(),
-    queue_length_: 0,
+static log_state: tr_log_state = tr_log_state {
+    level: AtomicU8::new(TR_LOG_ERROR.0),
+    queue_enabled_: AtomicBool::new(false),
+    queue_: std::sync::Mutex::new(std::collections::VecDeque::new()),
     message_mutex_: RecursiveMutex::new(),
-});
+};
 //|
 //| // ---
 //|
@@ -365,8 +375,7 @@ fn logAddImpl(file: &'static [u8], line: i64, level: tr_log_level, msg: Vec<u8>,
 //|
 //|     auto const lock = log_state.unique_lock();
     // [deviation: log.009]
-    // SAFETY: log_state is a live static and is only touched under message_mutex_ (this guard), as in upstream.
-    let lock = unsafe { tr_log_state::unique_lock(log_state.get_ptr()) };
+    let lock = log_state.unique_lock();
 //|
 //| #if defined(__ANDROID__)
 // [no-equivalent-block: out-of-scope platform]
@@ -406,79 +415,51 @@ fn logAddImpl(file: &'static [u8], line: i64, level: tr_log_level, msg: Vec<u8>,
 //|
 //|     if (log_state.queue_enabled_)
 //|     {
-    // SAFETY: log_state is guarded by the lock held above, as in upstream.
-    if unsafe { log_state.get() }.queue_enabled_ {
+    // log_state is guarded by the lock held above, as in upstream.
+    if log_state.queue_enabled_.load(AtomicOrdering::Relaxed) {
 //|         auto* const newmsg = new tr_log_message{};
         // [gap: new/delete expression]
-        let newmsg: *mut tr_log_message = Box::into_raw(Box::new(tr_log_message {
-            level: tr_log_level(0),
-            file: b"",
-            line: 0,
-            when: Default::default(),
-            name: Vec::new(),
-            message: Vec::new(),
-            next: std::ptr::null_mut(),
-        }));
+        let mut newmsg: queued_message = queued_message { level: tr_log_level(0), file: b"", line: 0, when: Default::default(), name: Vec::new(), message: Vec::new() };
 //|         newmsg->level = level;
-        // SAFETY: newmsg was just allocated above and is not shared yet.
-        unsafe { (*newmsg).level = level; }
+        newmsg.level = level;
 //|         newmsg->when = std::chrono::system_clock::now();
-        // SAFETY: newmsg was just allocated above and is not shared yet.
-        unsafe { (*newmsg).when = system_clock::now(); }
+        newmsg.when = system_clock::now();
 //|         newmsg->message = std::move(msg);
-        // SAFETY: newmsg was just allocated above and is not shared yet.
-        unsafe { (*newmsg).message = msg; }
+        newmsg.message = msg;
 //|         newmsg->file = file;
-        // SAFETY: newmsg was just allocated above and is not shared yet.
-        unsafe { (*newmsg).file = file; }
+        newmsg.file = file;
 //|         newmsg->line = line;
-        // SAFETY: newmsg was just allocated above and is not shared yet.
-        unsafe { (*newmsg).line = line; }
+        newmsg.line = line;
 //|         newmsg->name = name;
-        // SAFETY: newmsg was just allocated above and is not shared yet.
-        unsafe { (*newmsg).name = name.to_vec(); }
+        newmsg.name = name.to_vec();
 //|
 //|         *log_state.queue_tail_ = newmsg;
         // [deviation: log.002]
         // [deviation: log.009]
-        // SAFETY: log_state is guarded by the lock held above; queue_tail_ is null only until the first message; the self-pointer is taken from the raw pointer to the static, so a later `log_state.get()` does not invalidate it.
-        unsafe {
-            let p = log_state.get_ptr();
-            if (*p).queue_tail_.is_null() {
-                (*p).queue_tail_ = std::ptr::addr_of_mut!((*p).queue_);
-            }
-        }
-        // SAFETY: queue_tail_ points at queue_ or at the next field of the last queued message, which is live.
-        unsafe { *log_state.get().queue_tail_ = newmsg; }
+        // P6 U1: the queue is a VecDeque, so appending replaces the tail-pointer write and the lazy queue_tail_ initialisation.
+        let mut queue = log_state.queue();
+        queue.push_back(newmsg);
 //|         log_state.queue_tail_ = &newmsg->next;
-        // SAFETY: newmsg is live (just queued) and log_state is guarded by the lock held above.
-        unsafe { log_state.get().queue_tail_ = std::ptr::addr_of_mut!((*newmsg).next); }
+        // [no-equivalent: queue_tail_ does not exist; the VecDeque appends at its back]
 //|         ++log_state.queue_length_;
-        // SAFETY: log_state is guarded by the lock held above.
-        unsafe { let s = log_state.get(); s.queue_length_ = s.queue_length_.wrapping_add(1); }
+        // [no-equivalent: the queue length is the VecDeque length]
 //|
 //|         if (log_state.queue_length_ > TrLogMaxQueueLength)
 //|         {
-        // SAFETY: log_state is guarded by the lock held above.
-        let over_max: bool = unsafe { log_state.get() }.queue_length_ > TrLogMaxQueueLength as usize;
+        let over_max: bool = queue.len() > TrLogMaxQueueLength as usize;
         if over_max {
 //|             tr_log_message* old = log_state.queue_;
-            // SAFETY: log_state is guarded by the lock held above.
-            let mut old: *mut tr_log_message = unsafe { log_state.get() }.queue_;
+            let old: Option<queued_message> = queue.pop_front();
 //|             log_state.queue_ = old->next;
-            // SAFETY: old is the non-empty queue head (length exceeds the maximum), a live message.
-            unsafe { log_state.get().queue_ = (*old).next; }
+            // [no-equivalent: pop_front above already unlinked the head]
 //|             old->next = nullptr;
-            // SAFETY: old is a live queued message.
-            unsafe { (*old).next = std::ptr::null_mut(); }
+            // [no-equivalent: entries have no next pointer]
 //|             tr_logFreeQueue(old);
-            tr_logFreeQueue(old);
+            drop(old);
 //|             --log_state.queue_length_;
-            // SAFETY: log_state is guarded by the lock held above.
-            unsafe { let s = log_state.get(); s.queue_length_ = s.queue_length_.wrapping_sub(1); }
+            // [no-equivalent: the queue length is the VecDeque length]
 //|             TR_ASSERT(log_state.queue_length_ == TrLogMaxQueueLength);
-            // SAFETY: log_state is guarded by the lock held above.
-            TR_ASSERT!(unsafe { log_state.get() }.queue_length_ == TrLogMaxQueueLength as usize);
+            TR_ASSERT!(queue.len() == TrLogMaxQueueLength as usize);
 //|         }
         }
 //|     }
@@ -488,8 +469,7 @@ fn logAddImpl(file: &'static [u8], line: i64, level: tr_log_level, msg: Vec<u8>,
 //|         auto buf = std::array<char, 64U>{};
         let mut buf: [u8; 64] = [0; 64];
 //|         auto const timestr = tr_logGetTimeStr(std::data(buf), std::size(buf));
-        // SAFETY: the returned view points into buf, which outlives timestr.
-        let timestr: &[u8] = unsafe { &*tr_logGetTimeStr__2(buf.as_mut_ptr() as *mut c_char, buf.len()) };
+        let timestr: &[u8] = tr_logGetTimeStr__2(&mut buf);
 //|
 //|         if (std::empty(name))
 //|         {
@@ -519,8 +499,8 @@ fn logAddImpl(file: &'static [u8], line: i64, level: tr_log_level, msg: Vec<u8>,
 pub fn tr_logGetLevel() -> tr_log_level {
 //|     return log_state.level;
     // [upstream-bug: UB-log-001]
-    // SAFETY: a single-byte read of log_state, unguarded exactly as upstream.
-    return unsafe { log_state.get() }.level;
+    // P6 U1: the unguarded read is a relaxed atomic load now, so the data race of upstream is gone.
+    return tr_log_level(log_state.level.load(AtomicOrdering::Relaxed));
 //| }
 }
 //|
@@ -537,8 +517,8 @@ pub fn tr_logLevelIsActive(level: tr_log_level) -> bool {
 pub fn tr_logSetLevel(level: tr_log_level) {
 //|     log_state.level = level;
     // [upstream-bug: UB-log-001]
-    // SAFETY: a single-byte write of log_state, unguarded exactly as upstream.
-    unsafe { log_state.get().level = level; }
+    // P6 U1: the unguarded write is a relaxed atomic store now, so the data race of upstream is gone.
+    log_state.level.store(level.0, AtomicOrdering::Relaxed);
 //| }
 }
 //|
@@ -547,8 +527,8 @@ pub fn tr_logSetLevel(level: tr_log_level) {
 pub fn tr_logSetQueueEnabled(is_enabled: bool) {
 //|     log_state.queue_enabled_ = is_enabled;
     // [upstream-bug: UB-log-001]
-    // SAFETY: a single-byte write of log_state, unguarded exactly as upstream.
-    unsafe { log_state.get().queue_enabled_ = is_enabled; }
+    // P6 U1: the unguarded write is a relaxed atomic store now, so the data race of upstream is gone.
+    log_state.queue_enabled_.store(is_enabled, AtomicOrdering::Relaxed);
 //| }
 }
 //|
@@ -557,22 +537,22 @@ pub fn tr_logSetQueueEnabled(is_enabled: bool) {
 pub fn tr_logGetQueue() -> *mut tr_log_message {
 //|     auto const lock = log_state.unique_lock();
     // [deviation: log.009]
-    // SAFETY: log_state is a live static and is only touched under message_mutex_ (this guard), as in upstream.
-    let lock = unsafe { tr_log_state::unique_lock(log_state.get_ptr()) };
+    let lock = log_state.unique_lock();
 //|
 //|     auto* const ret = log_state.queue_;
-    // SAFETY: log_state is guarded by the lock held above.
-    let ret: *mut tr_log_message = unsafe { log_state.get() }.queue_;
+    // P6 U1: the queued entries are taken out of the deque and chained into the tr_log_message list handed to the caller (oldest first).
+    let entries = std::mem::take(&mut *log_state.queue());
+    let mut ret: *mut tr_log_message = std::ptr::null_mut();
+    for e in entries.into_iter().rev() {
+        ret = Box::into_raw(Box::new(tr_log_message { level: e.level, file: e.file, line: e.line, when: e.when, name: e.name, message: e.message, next: ret }));
+    }
 //|     log_state.queue_ = nullptr;
-    // SAFETY: log_state is guarded by the lock held above.
-    unsafe { log_state.get().queue_ = std::ptr::null_mut(); }
+    // [no-equivalent: the deque was emptied by take above]
 //|     log_state.queue_tail_ = &log_state.queue_;
     // [deviation: log.009]
-    // SAFETY: log_state is guarded by the lock held above; the self-pointer is taken from the raw pointer to the static, so a later `log_state.get()` does not invalidate it.
-    unsafe { let p = log_state.get_ptr(); (*p).queue_tail_ = std::ptr::addr_of_mut!((*p).queue_); }
+    // [no-equivalent: queue_tail_ does not exist]
 //|     log_state.queue_length_ = 0;
-    // SAFETY: log_state is guarded by the lock held above.
-    unsafe { log_state.get().queue_length_ = 0; }
+    // [no-equivalent: the queue length is the VecDeque length]
 //|
 //|     return ret;
     return ret;
@@ -586,12 +566,12 @@ pub fn tr_logFreeQueue(mut freeme: *mut tr_log_message) {
 //|     {
     while !freeme.is_null() {
 //|         auto* const next = freeme->next;
-        // SAFETY: freeme is a live message of the list handed to this function.
-        let next: *mut tr_log_message = unsafe { (*freeme).next };
+        // SAFETY: freeme is a live message of the list handed to this function, allocated by Box::into_raw in tr_logGetQueue and owned (freed once) here.
+        let node: Box<tr_log_message> = unsafe { Box::from_raw(freeme) };
+        let next: *mut tr_log_message = node.next;
 //|         delete freeme;
         // [gap: new/delete expression]
-        // SAFETY: freeme was allocated by Box::into_raw in logAddImpl and is freed once.
-        unsafe { drop(Box::from_raw(freeme)); }
+        drop(node);
 //|         freeme = next;
         freeme = next;
 //|     }
@@ -603,15 +583,14 @@ pub fn tr_logFreeQueue(mut freeme: *mut tr_log_message) {
 //|
 //| std::string_view tr_logGetTimeStr(std::chrono::system_clock::time_point const now, char* const buf, size_t const buflen)
 //| {
-pub fn tr_logGetTimeStr(now: time_point<system_clock>, buf: *mut c_char, buflen: usize) -> *const [u8] {
+pub fn tr_logGetTimeStr(now: time_point<system_clock>, buf: &mut [u8]) -> &[u8] {
 //|     auto* walk = buf;
-    let mut walk: *mut c_char = buf;
+    let mut walk: usize = 0;
 //|     auto const now_time_t = std::chrono::system_clock::to_time_t(now);
     let now_time_t = system_clock::to_time_t(now);
 //|     auto const now_tm = *std::localtime(&now_time_t);
     // [upstream-bug: UB-log-002]
-    // SAFETY: localtime returns a pointer to static storage (null only for unrepresentable times, as upstream assumes).
-    let now_tm = unsafe { *libc::localtime(&now_time_t as *const i64 as *const libc::time_t) };
+    // P6 U1: now_tm was never read (the shim formats from now_time_t), so the null dereference of localtime is dropped.
 //|     static bool constexpr HasTmGmtoff = HasTmGmtoffV<std::tm>;
     // [deviation: log.001]
     const HasTmGmtoff: bool = true;
@@ -620,21 +599,16 @@ pub fn tr_logGetTimeStr(now: time_point<system_clock>, buf: *mut c_char, buflen:
 //|     walk = fmt::format_to_n(walk, buflen, Fmt, now_tm, std::chrono::time_point_cast<std::chrono::milliseconds>(now)).out;
     // [deviation: log.005]
     let now_ms: i64 = duration_cast::<milliseconds>(now.time_since_epoch()).count();
-    // SAFETY: the caller guarantees buf is valid for buflen bytes, as upstream.
-    walk = unsafe {
-        format_to_n(
-            walk,
-            buflen,
-            format_args!(
-                "{}{}.{:03}{}",
-                B(&fmt_strftime("%FT%R:", now_time_t)),
-                B(&fmt_strftime_gmt("%S", now_ms.div_euclid(1000))),
-                now_ms.rem_euclid(1000),
-                B(&if HasTmGmtoff { fmt_strftime("%z", now_time_t) } else { Vec::new() })
-            ),
-        )
-    }
-    .out;
+    // P6 U1: the text is formatted into a Vec and the first buf.len() bytes are copied (format_to_n truncates the same way); walk is the byte offset instead of a pointer.
+    let text: Vec<u8> = bformat!(
+        "{}{}.{:03}{}",
+        B(&fmt_strftime("%FT%R:", now_time_t)),
+        B(&fmt_strftime_gmt("%S", now_ms.div_euclid(1000))),
+        now_ms.rem_euclid(1000),
+        B(&if HasTmGmtoff { fmt_strftime("%z", now_time_t) } else { Vec::new() })
+    );
+    walk = walk.wrapping_add(text.len().min(buf.len()));
+    buf[..walk].copy_from_slice(&text[..walk]);
 //| #ifdef _WIN32
 // [no-equivalent-block: out-of-scope platform]
 //|     if (auto tz_info = TIME_ZONE_INFORMATION{}; GetTimeZoneInformation(&tz_info) != TIME_ZONE_ID_INVALID)
@@ -656,18 +630,17 @@ pub fn tr_logGetTimeStr(now: time_point<system_clock>, buf: *mut c_char, buflen:
 //| #endif
 // [no-equivalent: preprocessor directive]
 //|     return { buf, static_cast<size_t>(walk - buf) };
-    // SAFETY: walk and buf lie in the same buffer with walk >= buf, and the bytes were written above.
-    return unsafe { slice_from_raw_parts(buf as *const u8, walk.offset_from(buf) as usize) } as *const [u8];
+    return &buf[..walk];
 //| }
 }
 //|
 //| std::string_view tr_logGetTimeStr(char* buf, size_t buflen)
 //| {
-pub fn tr_logGetTimeStr__2(buf: *mut c_char, buflen: usize) -> *const [u8] {
+pub fn tr_logGetTimeStr__2(buf: &mut [u8]) -> &[u8] {
 //|     auto const a = std::chrono::system_clock::now();
     let a = system_clock::now();
 //|     return tr_logGetTimeStr(a, buf, buflen);
-    return tr_logGetTimeStr(a, buf, buflen);
+    return tr_logGetTimeStr(a, buf);
 //| }
 }
 //|
@@ -720,8 +693,7 @@ pub fn tr_logAddMessage(file: *const c_char, line: i64, level: tr_log_level, msg
 //|
 //|     auto const lock = log_state.unique_lock();
     // [deviation: log.009]
-    // SAFETY: log_state is a live static and is only touched under message_mutex_ (this guard), as in upstream.
-    let lock = unsafe { tr_log_state::unique_lock(log_state.get_ptr()) };
+    let lock = log_state.unique_lock();
 //|
 //|     // don't log the same warning ad infinitum.
 //|     // at some point, it stops being useful.
@@ -735,11 +707,12 @@ pub fn tr_logAddMessage(file: *const c_char, line: i64, level: tr_log_level, msg
 //|         static auto* const counts = new small::map<std::pair<std::string_view, long>, size_t>{};
         // [gap: new/delete expression]
         // [deviation: log.007]
-        static counts: Global<*mut BTreeMap<(&'static [u8], i64), usize>> = Global::new(|| Box::into_raw(Box::new(BTreeMap::new())));
+        // P6 U1: a static Mutex<BTreeMap> (never freed, as the leaked map), instead of a Global holding a leaked raw pointer.
+        static counts: std::sync::Mutex<BTreeMap<(&'static [u8], i64), usize>> = std::sync::Mutex::new(BTreeMap::new());
 //|
 //|         auto& count = (*counts)[std::make_pair(filename, line)];
-        // SAFETY: counts is a leaked, never-freed map, only used under the lock held above.
-        let count: &mut usize = unsafe { (**counts.get()).entry((filename, line)).or_default() };
+        let mut counts_map = counts.lock().unwrap_or_else(|e| e.into_inner());
+        let count: &mut usize = counts_map.entry((filename, line)).or_default();
 //|         ++count;
         *count = (*count).wrapping_add(1);
 //|         last_one = count == MaxRepeat;
@@ -764,10 +737,9 @@ pub fn tr_logAddMessage(file: *const c_char, line: i64, level: tr_log_level, msg
     if last_one {
 //|         char const* final_msg = _("Too many messages like this! I won't log this message anymore this session.");
         // [gap: `_!` (R4.22) is not a valid Rust macro name, so the NLS identity is written inline]
-        let final_msg: *const c_char = c"Too many messages like this! I won't log this message anymore this session.".as_ptr();
+        let final_msg: &[u8] = b"Too many messages like this! I won't log this message anymore this session.";
 //|         logAddImpl(filename, line, level, final_msg, name);
-        // SAFETY: final_msg is a NUL-terminated literal.
-        logAddImpl(filename, line, level, unsafe { cstr_to_sv(final_msg) }.to_vec(), name);
+        logAddImpl(filename, line, level, final_msg.to_vec(), name);
 //|     }
     }
 //|
@@ -869,8 +841,7 @@ mod time_str_tests {
     fn render(ms: i64) -> String {
         let now = time_point::<system_clock>::new(milliseconds(ms));
         let mut buf = [0u8; 64];
-        // SAFETY: the view points into buf, which outlives it.
-        let sv = unsafe { &*tr_logGetTimeStr(now, buf.as_mut_ptr() as *mut c_char, buf.len()) };
+        let sv = tr_logGetTimeStr(now, &mut buf);
         String::from_utf8(sv.to_vec()).unwrap()
     }
 
@@ -893,8 +864,7 @@ mod time_str_tests {
         assert_eq!(render(1_700_000_000_000), "2023-11-14T22:13:20.000+0000");
         // the 2-argument form takes the current time and has the same shape
         let mut buf = [0u8; 64];
-        // SAFETY: the view points into buf, which outlives it.
-        let sv = unsafe { &*tr_logGetTimeStr__2(buf.as_mut_ptr() as *mut c_char, buf.len()) };
+        let sv = tr_logGetTimeStr__2(&mut buf);
         assert_eq!(sv.len(), "2023-11-14T22:13:20.000+0000".len());
         assert_eq!(sv[10], b'T');
         assert_eq!(sv[19], b'.');

@@ -682,8 +682,7 @@ fn printMessage(ostream: *mut libc::FILE, now: time_point<system_clock>, level: 
 //|         auto buf = std::array<char, 64>{};
         let mut buf = [0u8; 64];
 //|         auto const timestr = tr_logGetTimeStr(now, std::data(buf), std::size(buf));
-        // SAFETY: buf is a live 64-byte buffer; the returned view points into buf and is used only while buf is alive.
-        let timestr: &[u8] = unsafe { &*tr_logGetTimeStr(now, buf.as_mut_ptr() as *mut c_char, buf.len()) };
+        let timestr: &[u8] = tr_logGetTimeStr(now, &mut buf);
 //|         fmt::print(ostream, "[{:s}] {:s} {:s}\n", timestr, levelName(level), out.c_str());
         // [deviation: daemon.107] fmt::print to a FILE* replaced by bformat! and fwrite (libraries.md 5.1)
         let text = bformat!("[{}] {} {}\n", shim::B(timestr), shim::B(levelName(level)), shim::B(&out));
