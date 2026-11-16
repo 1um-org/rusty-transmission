@@ -367,3 +367,17 @@ TEST!(StrBuf, phase6_nul_slot_at_size, {
     EXPECT_FALSE!(buf.ends_with(&b'a'));
     EXPECT_EQ!(b"abc".to_vec(), buf.sv().to_vec());
 });
+
+// The moved-from buffer is an empty Vec with no capacity (UB-tr_strbuf-001): its NUL slot at size() is
+// not allocated, and the mutable accessors must not panic there; the const accessors read 0 as upstream does.
+TEST!(StrBuf, phase6_moved_from_nul_slot_no_panic, {
+    let mut src = tr_pathbuf::new__2((b"abc\0".as_ptr(),));
+    let dst = tr_pathbuf::new_move(&mut src);
+    EXPECT_EQ!(3usize, dst.size());
+    EXPECT_EQ!(0usize, src.size());
+    EXPECT_EQ!(0u8, src.at__2(0));
+    EXPECT_EQ!(0u8, src.operator_index__2(0));
+    EXPECT_EQ!(0u8, *src.at(0));
+    EXPECT_EQ!(0u8, *src.operator_index(0));
+    EXPECT_EQ!(0usize, src.size());
+});

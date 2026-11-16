@@ -240,16 +240,34 @@ TEST!(Client, phase4_clientForId_equal_range_prefix_pairs, {
 // With a buffer of any length the output is NUL-terminated inside the buffer and is the prefix of the
 // full name that fits, and nothing past buflen is written (the slice-based buffer panics instead).
 TEST!(Client, phase6_clientForId_truncates_inside_buffer, {
-    let ids: [&[u8; 20]; 4] = [b"-TR2940-k8hj0wgej6ch", b"-UT3430-abcdefghijkl", b"-BC0102-abcdefghijkl", b"exbc\x01\x02LORD\0\0\0\0\0\0\0\0\0\0"];
+    // one id per write path: Transmission (0.xx and x.y.z), uTorrent, two-major-two-minor (BC, TIX), BitComet/BitLord,
+    // Shad0w (decodeShad0wClient), BitSpirit, no-match %XX fallback (out[32] scratch), XanTorrent-style
+    // xtorrent_formatter (-XC), BitTorrent DNA (three {} numbers)
+    let ids: [&[u8; 20]; 11] = [
+        b"-TR2940-k8hj0wgej6ch",
+        b"-TR0072-abcdefghijkl",
+        b"-UT3430-abcdefghijkl",
+        b"-BC0102-abcdefghijkl",
+        b"TIX0193-abcdefghijkl",
+        b"exbc\x01\x02LORD\0\0\0\0\0\0\0\0\0\0",
+        b"S58B-----abcdefghijk",
+        b"\x00\x03BS0123456789abcdef",
+        b"-I\x05O\x08\x03\x01-abcdefghijkl",
+        b"-XC0123-abcdefghijkl",
+        b"DNA01234567890123456",
+    ];
     for id in ids {
         let mut full = [0u8; 64];
         tr_clientForId(full.as_mut_ptr() as *mut c_char, full.len(), *id);
         let full_len = full.iter().position(|&c| c == 0).unwrap();
+        // decodeShad0wClient ends with upstream's `buf[-1] = '\0'`, which drops the last byte written: its
+        // untrimmed text is one byte longer (the trailing '.'), and a truncated name loses one more byte
+        let (untrimmed_len, trim) = if id == b"S58B-----abcdefghijk" { (full_len + 1, 1) } else { (full_len, 0) };
         for buflen in 1..=full_len + 2 {
             let mut buf = [0xAAu8; 64];
             tr_clientForId(buf.as_mut_ptr() as *mut c_char, buflen, *id);
             let end = buf[..buflen].iter().position(|&c| c == 0).unwrap();
-            EXPECT_EQ!(std::cmp::min(full_len, buflen - 1), end);
+            EXPECT_EQ!(std::cmp::min(untrimmed_len, buflen - 1).saturating_sub(trim), end);
             EXPECT_EQ!(full[..end].to_vec(), buf[..end].to_vec());
             EXPECT_TRUE!(buf[buflen..].iter().all(|&c| c == 0xAA));
         }

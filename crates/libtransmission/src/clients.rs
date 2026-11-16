@@ -1186,7 +1186,7 @@ pub fn tr_clientForId(buf: *mut c_char, buflen: usize, peer_id: [u8; 20]) {
 // [upstream-bug: UB-clients-004]
 assert!(buflen > 0);
 //|     *buf = '\0';
-// SAFETY: the caller's buffer holds buflen bytes, as upstream
+// SAFETY: buf is non-null, valid for buflen writable bytes (buflen > 0 asserted above), and not accessed elsewhere during the call; every caller passes a local array of that length
 let mut buf = BufCur { buf: unsafe { std::slice::from_raw_parts_mut(buf as *mut u8, buflen) }, pos: 0 };
 buf.buf[0] = 0;
 //|

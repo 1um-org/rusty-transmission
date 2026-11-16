@@ -187,7 +187,13 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
         // [deviation: tr_strbuf.005]
         assert!(pos <= self.size());
         // pos == size() is the NUL slot that ensure_sz keeps in the capacity past size(); upstream indexes the fmt buffer unchecked.
-        return if pos < self.size() { &mut self.buffer_[pos] } else { self.buffer_.spare_capacity_mut()[0].write(Char::default()) };
+        // A moved-from buffer has no capacity past size() yet: ensure_sz makes that slot (as the upstream fmt buffer has it).
+        return if pos < self.size() {
+            &mut self.buffer_[pos]
+        } else {
+            self.ensure_sz();
+            self.buffer_.spare_capacity_mut()[0].write(Char::default())
+        };
 //|     }
     }
 }
@@ -200,6 +206,7 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
         // [deviation: tr_strbuf.006]
         assert!(pos <= self.size());
         // pos == size() is the NUL slot that ensure_sz keeps in the capacity past size(); upstream indexes the fmt buffer unchecked.
+        // With no slot past size() (moved-from buffer, UB-tr_strbuf-001) it reads as 0 and does not touch the buffer.
         return if pos < self.size() { self.buffer_[pos] } else { Char::default() };
 //|     }
     }
@@ -213,7 +220,13 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
         // [deviation: tr_strbuf.007]
         assert!(pos <= self.size());
         // pos == size() is the NUL slot that ensure_sz keeps in the capacity past size(); upstream indexes the fmt buffer unchecked.
-        return if pos < self.size() { &mut self.buffer_[pos] } else { self.buffer_.spare_capacity_mut()[0].write(Char::default()) };
+        // A moved-from buffer has no capacity past size() yet: ensure_sz makes that slot (as the upstream fmt buffer has it).
+        return if pos < self.size() {
+            &mut self.buffer_[pos]
+        } else {
+            self.ensure_sz();
+            self.buffer_.spare_capacity_mut()[0].write(Char::default())
+        };
 //|     }
     }
 }
@@ -226,6 +239,7 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
         // [deviation: tr_strbuf.008]
         assert!(pos <= self.size());
         // pos == size() is the NUL slot that ensure_sz keeps in the capacity past size(); upstream indexes the fmt buffer unchecked.
+        // With no slot past size() (moved-from buffer, UB-tr_strbuf-001) it reads as 0 and does not touch the buffer.
         return if pos < self.size() { self.buffer_[pos] } else { Char::default() };
 //|     }
     }

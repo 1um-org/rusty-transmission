@@ -96,3 +96,31 @@ TEST_F!(ValuesTest, isZero, |this| {
     EXPECT_FALSE!(val.is_zero());
 //| }
 });
+
+// ---- Rust-only section: Phase 6 U3 test, not translated from upstream.
+// Every formatting branch of to_string (integral, <100, <1000, and the unit step) truncated to any buflen
+// gives the prefix of the full text, is NUL-terminated inside the buffer, and writes nothing past buflen.
+TEST_F!(ValuesTest, phase6_to_string_small_buffers, |this| {
+    macro_rules! check_prefixes {
+        ($val:expr) => {{
+            let val = $val;
+            let mut full = [0u8; 64];
+            let full_len = val.to_string(&mut full).len();
+            for buflen in 1..=full_len + 2 {
+                let mut buf = [0xAAu8; 64];
+                let out = val.to_string(&mut buf[..buflen]).to_vec();
+                EXPECT_EQ!(std::cmp::min(full_len, buflen - 1), out.len());
+                EXPECT_EQ!(full[..out.len()].to_vec(), out);
+                if out.len() < buflen {
+                    EXPECT_EQ!(0u8, buf[out.len()]);
+                }
+                EXPECT_TRUE!(buf[buflen..].iter().all(|&c| c == 0xAA));
+            }
+        }};
+    }
+    check_prefixes!(Memory::new__2(2048, MemoryUnits::Bytes));
+    check_prefixes!(Memory::new__2(1536, MemoryUnits::Bytes));
+    check_prefixes!(Memory::new__2(157_184, MemoryUnits::Bytes));
+    check_prefixes!(Speed::new__2(999_999_999, SpeedUnits::Byps));
+    check_prefixes!(Speed::new__2(1, SpeedUnits::Byps));
+});
