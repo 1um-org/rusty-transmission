@@ -1,0 +1,55 @@
+C++ reference (rusty-transmission/reference:4.1.4, -DNDEBUG) vs Rust release
+
+mode       inputs   agree   differ  rust_crash  cpp_crash  classes   cpp outcome mix
+compact      2746    2746        0           0          0        0   SHORT=11 none=594 peers=2141
+bitfield     3029    3029        0           0          0        0   ok=3029
+clientid     3608    3563       45           0          0        2   ok=3608
+mse          2947    2947        0           0          0        0   ok=2947
+announce     2968    2968        0           0          0        0   failure=261 ok=2707
+msgs         1842    1842        0           0          0        0   ok=958 peer-error=884
+handshake    1502    1502        0           0          0        0   connected=130 pending=606 rejected=766
+
+records counted as agreeing only after masking the LTEP `v` value (finding A1, dangling view in the Rust port): 0
+
+==============================================================================
+MODE compact: inputs=2746 agree=2746 differ=0 rust_crash_or_panic=0 cpp_crash_or_panic=0 classes=0
+==============================================================================
+MODE bitfield: inputs=3029 agree=3029 differ=0 rust_crash_or_panic=0 cpp_crash_or_panic=0 classes=0
+==============================================================================
+MODE clientid: inputs=3608 agree=3563 differ=45 rust_crash_or_panic=0 cpp_crash_or_panic=0 classes=2
+------------------------------------------------------------------------------
+CLASS clientid-1: count=41 cpp=OK rust=OK fields=NAME,SMALL
+  example clientid/00928_m_rand.bin (17 bytes) input=51de5841ba50e312f54f9b93e00534e12c
+    NAME cpp : Q%DEXA%BAP%E3%12
+    NAME rust: Queen Bee
+    SMALL cpp : Q%DEXA%B
+    SMALL rust: Queen Be
+  example clientid/00450_p_-WT.bin (20 bytes) input=2d575430404462583971717a5863653265413945
+    NAME cpp : BitLet 0.x.13.37
+    NAME rust: -WT0@DbX
+    SMALL cpp : BitLet 0
+    SMALL rust: -WT0@DbX
+  example clientid/00451_p_-WT.bin (20 bytes) input=2d5754623432ff416540445f7139327846306332
+    NAME cpp : BitLet 37.4.2.x
+    NAME rust: -WTb42%FFA
+    SMALL cpp : BitLet 3
+    SMALL rust: -WTb42%F
+------------------------------------------------------------------------------
+CLASS clientid-2: count=4 cpp=OK rust=OK fields=NAME
+  example clientid/00723_t.bin (20 bytes) input=517565656e2042656520312e32332e349b1cb7fd
+    NAME cpp : Queen Be
+    NAME rust: Queen Bee
+  example clientid/01541_m_t.bin (20 bytes) input=517565656e2042656520302e32332e349b1cb7fd
+    NAME cpp : Queen Be
+    NAME rust: Queen Bee
+  example clientid/03265_m_t.bin (20 bytes) input=517565656e2042656520312e32332e34399b1cb7
+    NAME cpp : Queen Be
+    NAME rust: Queen Bee
+==============================================================================
+MODE mse: inputs=2947 agree=2947 differ=0 rust_crash_or_panic=0 cpp_crash_or_panic=0 classes=0
+==============================================================================
+MODE announce: inputs=2968 agree=2968 differ=0 rust_crash_or_panic=0 cpp_crash_or_panic=0 classes=0
+==============================================================================
+MODE msgs: inputs=1842 agree=1842 differ=0 rust_crash_or_panic=0 cpp_crash_or_panic=0 classes=0
+==============================================================================
+MODE handshake: inputs=1502 agree=1502 differ=0 rust_crash_or_panic=0 cpp_crash_or_panic=0 classes=0
