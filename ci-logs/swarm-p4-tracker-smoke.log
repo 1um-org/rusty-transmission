@@ -1,0 +1,347 @@
+# swarm scenario tracker-smoke  2026-11-16T01:34:54Z  profile=release  log-level=debug  udp-route=1
+# git 65448a2  rs binary: 3886960 Nov 15 21:37
+# reference image sha256:1c38d3cb4e96  dev image sha256:10f03e692552
+ Network swarmp4_swarm Creating 
+ Network swarmp4_swarm Created 
+ Volume swarmp4_rs1-cfg Creating 
+ Volume swarmp4_rs1-cfg Created 
+ Volume swarmp4_rs1-dl Creating 
+ Volume swarmp4_rs1-dl Created 
+ Volume swarmp4_rs2-cfg Creating 
+ Volume swarmp4_rs2-cfg Created 
+ Volume swarmp4_rs2-dl Creating 
+ Volume swarmp4_rs2-dl Created 
+ Volume swarmp4_ref1-cfg Creating 
+ Volume swarmp4_ref1-cfg Created 
+ Volume swarmp4_ref1-dl Creating 
+ Volume swarmp4_ref1-dl Created 
+ Volume swarmp4_ref2-cfg Creating 
+ Volume swarmp4_ref2-cfg Created 
+ Volume swarmp4_ref2-dl Creating 
+ Volume swarmp4_ref2-dl Created 
+ Container swarmp4-ref1-1 Creating 
+ Container swarmp4-rs1-1 Creating 
+ Container swarmp4-ref2-1 Creating 
+ Container swarmp4-tracker-1 Creating 
+ Container swarmp4-rs2-1 Creating 
+ Container swarmp4-rs1-1 Created 
+ Container swarmp4-ref1-1 Created 
+ Container swarmp4-ref2-1 Created 
+ Container swarmp4-tracker-1 Created 
+ Container swarmp4-rs2-1 Created 
+ Container swarmp4-ref2-1 Starting 
+ Container swarmp4-rs1-1 Starting 
+ Container swarmp4-tracker-1 Starting 
+ Container swarmp4-ref1-1 Starting 
+ Container swarmp4-rs2-1 Starting 
+ Container swarmp4-ref2-1 Started 
+ Container swarmp4-tracker-1 Started 
+ Container swarmp4-ref1-1 Started 
+ Container swarmp4-rs1-1 Started 
+ Container swarmp4-rs2-1 Started 
+# network swarmp4_swarm internal=true
+# ---- driver
+ Volume swarmp4_work Creating 
+ Volume swarmp4_work Created 
+ Container swarmp4-ref2-1 Running 
+ Container swarmp4-tracker-1 Running 
+ Container swarmp4-rs2-1 Running 
+ Container swarmp4-ref1-1 Running 
+ Container swarmp4-rs1-1 Running 
+ Container swarmp4-driver-run-f1bd59745ff1 Creating 
+ Container swarmp4-driver-run-f1bd59745ff1 Created 
+01:34:55 daemons ready: {"ref1": "4.1.4 (0)", "ref2": "4.1.4 (0)", "rs1": "4.1.4 (0)", "rs2": "4.1.4 (0)"}
+01:34:55 === scenario tracker-smoke: smoke test of the tracker itself: 1 MiB over a udp:// announce URL and over the non-compact HTTP endpoint, every daemon kind on both sides (not part of the U5 pass list)
+01:34:55 payload udp_1m: generating 1 file(s), 1048576 bytes
+01:34:55 udp_1m: seeders ['rs1', 'ref1'] registered at tracker; adding to ['rs2', 'ref2']
+01:35:06 udp_1m: ref2 complete in 10.39s
+01:35:06 udp_1m: rs2 complete in 11.01s
+01:35:09 payload noncompact_1m: generating 1 file(s), 1048576 bytes
+01:35:10 noncompact_1m: seeders ['rs1', 'ref1'] registered at tracker; adding to ['rs2', 'ref2']
+01:35:20 noncompact_1m: ref2 complete in 10.42s
+01:35:21 noncompact_1m: rs2 complete in 11.06s
+01:35:23 TIMING scenario=tracker-smoke payload=udp_1m bytes=1048576 seeders=rs1,ref1 leecher=rs2 secs=11.01 first_byte_s=10.39 xfer_s=0.61 mib_per_s=0.09 xfer_mib_per_s=1.63
+01:35:23 TIMING scenario=tracker-smoke payload=udp_1m bytes=1048576 seeders=rs1,ref1 leecher=ref2 secs=10.39 first_byte_s=10.39 xfer_s=0.00 mib_per_s=0.1 xfer_mib_per_s=None
+01:35:23 TIMING scenario=tracker-smoke payload=noncompact_1m bytes=1048576 seeders=rs1,ref1 leecher=rs2 secs=11.06 first_byte_s=10.41 xfer_s=0.65 mib_per_s=0.09 xfer_mib_per_s=1.55
+01:35:23 TIMING scenario=tracker-smoke payload=noncompact_1m bytes=1048576 seeders=rs1,ref1 leecher=ref2 secs=10.41 first_byte_s=10.41 xfer_s=0.00 mib_per_s=0.1 xfer_mib_per_s=None
+01:35:23 RESULT scenario=tracker-smoke status=PASS rounds=2 passed=2 duration=28.4s
+# ---- container states (service status exit-code oom-killed finished-at)
+tracker running exit=0 oom=false 0001-01-01T00:00:00Z
+ref1 running exit=0 oom=false 0001-01-01T00:00:00Z
+ref2 running exit=0 oom=false 0001-01-01T00:00:00Z
+rs1 running exit=0 oom=false 0001-01-01T00:00:00Z
+rs2 running exit=0 oom=false 0001-01-01T00:00:00Z
+# ---- logs tracker
+01:34:54.839 tracker listening on tcp+udp 6969 config={"interval": 20, "min_interval": 10, "noncompact": 0, "fail": "", "delay": 0.0, "expire": 0}
+01:34:55.859 UDP-CONNECT from=192.168.147.4:51413
+01:34:55.859 ANNOUNCE proto=udp ih=78265961fc2a peer=192.168.147.4:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+01:34:55.875 UDP-CONNECT from=192.168.147.5:51413
+01:34:55.877 ANNOUNCE proto=udp ih=78265961fc2a peer=192.168.147.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+01:34:56.825 UDP-CONNECT from=192.168.147.2:51413
+01:34:56.826 ANNOUNCE proto=udp ih=78265961fc2a peer=192.168.147.2:51413 id=-TR4140- event=started left=1048576 up=0 down=0 numwant=80 compact=True -> peers=2 seeders=2 leechers=1
+01:34:56.877 UDP-CONNECT from=192.168.147.6:51413
+01:34:56.877 ANNOUNCE proto=udp ih=78265961fc2a peer=192.168.147.6:51413 id=-TR4140- event=started left=1048576 up=0 down=0 numwant=80 compact=True -> peers=3 seeders=2 leechers=2
+01:35:00.328 SCRAPE proto=udp torrents=1 78265961fc2a:s2/c0/l2
+01:35:00.358 SCRAPE proto=udp torrents=1 78265961fc2a:s2/c0/l2
+01:35:00.379 SCRAPE proto=udp torrents=1 78265961fc2a:s2/c0/l2
+01:35:00.379 SCRAPE proto=udp torrents=1 78265961fc2a:s2/c0/l2
+01:35:07.332 ANNOUNCE proto=udp ih=78265961fc2a peer=192.168.147.2:51413 id=-TR4140- event=completed left=0 up=0 down=1048576 numwant=80 compact=True -> peers=3 seeders=3 leechers=1
+01:35:07.879 ANNOUNCE proto=udp ih=78265961fc2a peer=192.168.147.6:51413 id=-TR4140- event=completed left=0 up=0 down=1048576 numwant=80 compact=True -> peers=3 seeders=4 leechers=0
+01:35:08.380 ANNOUNCE proto=udp ih=78265961fc2a peer=192.168.147.5:51413 id=-TR4140- event=stopped left=0 up=1049408 down=0 numwant=0 compact=True -> peers=0 seeders=3 leechers=0
+01:35:08.862 ANNOUNCE proto=udp ih=78265961fc2a peer=192.168.147.4:51413 id=-TR4140- event=stopped left=0 up=1049408 down=0 numwant=0 compact=True -> peers=0 seeders=2 leechers=0
+01:35:08.877 ANNOUNCE proto=udp ih=78265961fc2a peer=192.168.147.6:51413 id=-TR4140- event=stopped left=0 up=0 down=1048576 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+01:35:09.328 ANNOUNCE proto=udp ih=78265961fc2a peer=192.168.147.2:51413 id=-TR4140- event=stopped left=0 up=0 down=1048576 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+01:35:09.973 ANNOUNCE proto=http ih=2946bc9fc61e peer=192.168.147.4:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=False -> peers=0 seeders=1 leechers=0
+01:35:09.980 ANNOUNCE proto=http ih=2946bc9fc61e peer=192.168.147.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=False -> peers=1 seeders=2 leechers=0
+01:35:10.436 ANNOUNCE proto=http ih=2946bc9fc61e peer=192.168.147.2:51413 id=-TR4140- event=started left=1048576 up=0 down=0 numwant=80 compact=False -> peers=2 seeders=2 leechers=1
+01:35:10.480 ANNOUNCE proto=http ih=2946bc9fc61e peer=192.168.147.6:51413 id=-TR4140- event=started left=1048576 up=0 down=0 numwant=80 compact=False -> peers=3 seeders=2 leechers=2
+01:35:21.441 ANNOUNCE proto=http ih=2946bc9fc61e peer=192.168.147.2:51413 id=-TR4140- event=completed left=0 up=0 down=1048576 numwant=80 compact=False -> peers=3 seeders=3 leechers=1
+01:35:21.995 ANNOUNCE proto=http ih=2946bc9fc61e peer=192.168.147.6:51413 id=-TR4140- event=completed left=0 up=0 down=1048576 numwant=80 compact=False -> peers=3 seeders=4 leechers=0
+01:35:22.495 ANNOUNCE proto=http ih=2946bc9fc61e peer=192.168.147.5:51413 id=-TR4140- event=stopped left=0 up=1049408 down=0 numwant=0 compact=False -> peers=0 seeders=3 leechers=0
+01:35:22.958 ANNOUNCE proto=http ih=2946bc9fc61e peer=192.168.147.4:51413 id=-TR4140- event=stopped left=0 up=1049408 down=0 numwant=0 compact=False -> peers=0 seeders=2 leechers=0
+01:35:23.441 ANNOUNCE proto=http ih=2946bc9fc61e peer=192.168.147.2:51413 id=-TR4140- event=stopped left=0 up=0 down=1048576 numwant=0 compact=False -> peers=0 seeders=1 leechers=0
+01:35:23.495 ANNOUNCE proto=http ih=2946bc9fc61e peer=192.168.147.6:51413 id=-TR4140- event=stopped left=0 up=0 down=1048576 numwant=0 compact=False -> peers=0 seeders=0 leechers=0
+# ---- logs ref1
+default route via tracker (192.168.147.3) installed
+[2026-11-16T01:34:54.851+0000] dbg cache.cc:118 Maximum cache size set to 4 MiB (256 blocks) (cache.cc:118)
+[2026-11-16T01:34:54.851+0000] inf ip-cache.cc:385 Cached IPv4 source address 192.168.147.4 (ip-cache.cc:385)
+[2026-11-16T01:34:54.851+0000] dbg ip-cache.cc:290 Successfully updated source IPv4 address to 192.168.147.4 (ip-cache.cc:290)
+[2026-11-16T01:34:54.851+0000] dbg ip-cache.cc:302 Couldn't obtain source IPv6 address: Network is unreachable (101) (ip-cache.cc:302)
+[2026-11-16T01:34:54.851+0000] dbg net.cc:376 Bound socket 13 to port 51413 on 0.0.0.0 (net.cc:376)
+[2026-11-16T01:34:54.851+0000] inf session.cc:421 Listening to incoming peer connections on 0.0.0.0:51413 (session.cc:421)
+[2026-11-16T01:34:54.851+0000] dbg net.cc:376 Bound socket 14 to port 51413 on :: (net.cc:376)
+[2026-11-16T01:34:54.851+0000] inf session.cc:421 Listening to incoming peer connections on [::]:51413 (session.cc:421)
+[2026-11-16T01:34:54.851+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-16T01:34:54.851+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-16T01:34:54.851+0000] dbg rpc-server.cc:950 setting password-enabled to 'false' (rpc-server.cc:950)
+[2026-11-16T01:34:54.851+0000] inf rpc-server.cc:878 Added '127.0.0.1' to host whitelist (rpc-server.cc:878)
+[2026-11-16T01:34:54.851+0000] inf rpc-server.cc:878 Added '::1' to host whitelist (rpc-server.cc:878)
+[2026-11-16T01:34:54.851+0000] dbg rpc-server.cc:937 setting our username to '' (rpc-server.cc:937)
+[2026-11-16T01:34:54.851+0000] dbg rpc-server.cc:944 setting our salted password to '{8836b2952dafc2b335094d3debca017a8ea48d10A82oD69T' (rpc-server.cc:944)
+[2026-11-16T01:34:54.851+0000] inf rpc-server.cc:1013 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc-server.cc:1013)
+[2026-11-16T01:34:54.851+0000] inf rpc-server.cc:822 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc-server.cc:822)
+[2026-11-16T01:34:54.851+0000] WRN rpc-server.cc:1027 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc-server.cc:1027)
+[2026-11-16T01:34:54.851+0000] inf rpc-server.cc:1037 Serving RPC and Web requests from '/usr/local/share/transmission/public_html' (rpc-server.cc:1037)
+[2026-11-16T01:34:54.851+0000] inf daemon.cc:889 Loading settings from '/cfg' (daemon.cc:889)
+[2026-11-16T01:34:54.852+0000] dbg ip-cache.cc:357 Couldn't obtain global IPv4 address, HTTP status = 0, did_connect = false, did_timeout = false (ip-cache.cc:357)
+[2026-11-16T01:34:54.852+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+[2026-11-16T01:34:55.187+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-16T01:34:55.187+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-16T01:34:55.205+0000] dbg udp_1m.bin Verifying torrent (torrent.cc:1659)
+[2026-11-16T01:34:55.206+0000] dbg udp_1m.bin Verification is done. It took 0 seconds to verify 1048576 bytes (1048576 bytes per second) (torrent.cc:1684)
+[2026-11-16T01:34:55.358+0000] dbg tracker:6969 IPv4 DNS lookup succeeded (announcer-udp.cc:910)
+[2026-11-16T01:34:55.358+0000] WRN tracker:6969 Couldn't look up 'tracker:6969' in IPv6: No address associated with hostname (-5) (announcer-udp.cc:883)
+[2026-11-16T01:34:55.859+0000] dbg tracker:6969 Got a new IPv4 connection ID from tracker: 8554721277955161211 (announcer-udp.cc:415)
+[2026-11-16T01:34:55.859+0000] dbg tracker:6969 sending request w/connection id 8554721277955161211 (announcer-udp.cc:628)
+[2026-11-16T01:34:55.859+0000] dbg tracker:6969 sent req 0xffff9400e560 (announcer-udp.cc:606)
+[2026-11-16T01:34:55.860+0000] dbg udp_1m.bin at tracker:6969 peer counts: 1 seeders, 0 leechers, -1 downloaders. (announcer.cc:713)
+[2026-11-16T01:35:00.357+0000] dbg tracker:6969 sending request w/connection id 8554721277955161211 (announcer-udp.cc:628)
+[2026-11-16T01:35:00.357+0000] dbg tracker:6969 sent req 0xffff940ad400 (announcer-udp.cc:606)
+[2026-11-16T01:35:00.358+0000] dbg udp_1m.bin at tracker:6969 peer counts: 2 seeders, 2 leechers, -1 downloaders. (announcer.cc:713)
+[2026-11-16T01:35:06.826+0000] dbg udp_1m.bin setting 192.168.147.2:36793 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer-mgr.cc:648)
+[2026-11-16T01:35:06.855+0000] dbg udp_1m.bin setting 192.168.147.2:36793 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer-mgr.cc:648)
+[2026-11-16T01:35:06.855+0000] dbg udp_1m.bin setting 192.168.147.2:36793 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer-mgr.cc:648)
+[2026-11-16T01:35:08.549+0000] inf udp_1m.bin Removing torrent (torrent.cc:800)
+[2026-11-16T01:35:08.549+0000] inf udp_1m.bin Pausing torrent (torrent.cc:712)
+[2026-11-16T01:35:08.861+0000] dbg tracker:6969 sending request w/connection id 8554721277955161211 (announcer-udp.cc:628)
+[2026-11-16T01:35:08.861+0000] dbg tracker:6969 sent req 0xffff94008470 (announcer-udp.cc:606)
+[2026-11-16T01:35:09.509+0000] dbg noncompact_1m.bin Verifying torrent (torrent.cc:1659)
+[2026-11-16T01:35:09.614+0000] dbg noncompact_1m.bin Verification is done. It took 0 seconds to verify 1048576 bytes (1048576 bytes per second) (torrent.cc:1684)
+[2026-11-16T01:35:09.973+0000] dbg noncompact_1m.bin at tracker:6969 peer counts: 1 seeders, 0 leechers, -1 downloaders. (announcer.cc:713)
+[2026-11-16T01:35:10.357+0000] dbg noncompact_1m.bin at tracker:6969 Tracker 'tracker:6969' scrape error: Tracker HTTP response 404 (Not Found) (Can retry in 20 seconds) (announcer.cc:1262)
+[2026-11-16T01:35:20.822+0000] dbg noncompact_1m.bin setting 192.168.147.2:47935 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer-mgr.cc:648)
+[2026-11-16T01:35:20.863+0000] dbg noncompact_1m.bin setting 192.168.147.2:47935 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer-mgr.cc:648)
+[2026-11-16T01:35:20.863+0000] dbg noncompact_1m.bin setting 192.168.147.2:47935 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer-mgr.cc:648)
+[2026-11-16T01:35:22.643+0000] inf noncompact_1m.bin Removing torrent (torrent.cc:800)
+[2026-11-16T01:35:22.643+0000] inf noncompact_1m.bin Pausing torrent (torrent.cc:712)
+# ---- logs ref2
+default route via tracker (192.168.147.3) installed
+[2026-11-16T01:34:54.821+0000] dbg cache.cc:118 Maximum cache size set to 4 MiB (256 blocks) (cache.cc:118)
+[2026-11-16T01:34:54.821+0000] inf ip-cache.cc:385 Cached IPv4 source address 192.168.147.2 (ip-cache.cc:385)
+[2026-11-16T01:34:54.821+0000] dbg ip-cache.cc:290 Successfully updated source IPv4 address to 192.168.147.2 (ip-cache.cc:290)
+[2026-11-16T01:34:54.821+0000] dbg ip-cache.cc:302 Couldn't obtain source IPv6 address: Network is unreachable (101) (ip-cache.cc:302)
+[2026-11-16T01:34:54.821+0000] dbg net.cc:376 Bound socket 13 to port 51413 on 0.0.0.0 (net.cc:376)
+[2026-11-16T01:34:54.821+0000] inf session.cc:421 Listening to incoming peer connections on 0.0.0.0:51413 (session.cc:421)
+[2026-11-16T01:34:54.821+0000] dbg net.cc:376 Bound socket 15 to port 51413 on :: (net.cc:376)
+[2026-11-16T01:34:54.821+0000] inf session.cc:421 Listening to incoming peer connections on [::]:51413 (session.cc:421)
+[2026-11-16T01:34:54.821+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-16T01:34:54.821+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-16T01:34:54.821+0000] dbg rpc-server.cc:950 setting password-enabled to 'false' (rpc-server.cc:950)
+[2026-11-16T01:34:54.821+0000] inf rpc-server.cc:878 Added '127.0.0.1' to host whitelist (rpc-server.cc:878)
+[2026-11-16T01:34:54.821+0000] inf rpc-server.cc:878 Added '::1' to host whitelist (rpc-server.cc:878)
+[2026-11-16T01:34:54.821+0000] dbg rpc-server.cc:937 setting our username to '' (rpc-server.cc:937)
+[2026-11-16T01:34:54.821+0000] dbg rpc-server.cc:944 setting our salted password to '{2d0f8465ef3846f7cf595c4004b8b0c1639ec593Q.Bcu98h' (rpc-server.cc:944)
+[2026-11-16T01:34:54.821+0000] inf rpc-server.cc:1013 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc-server.cc:1013)
+[2026-11-16T01:34:54.821+0000] inf rpc-server.cc:822 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc-server.cc:822)
+[2026-11-16T01:34:54.821+0000] WRN rpc-server.cc:1027 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc-server.cc:1027)
+[2026-11-16T01:34:54.821+0000] inf rpc-server.cc:1037 Serving RPC and Web requests from '/usr/local/share/transmission/public_html' (rpc-server.cc:1037)
+[2026-11-16T01:34:54.821+0000] inf daemon.cc:889 Loading settings from '/cfg' (daemon.cc:889)
+[2026-11-16T01:34:54.822+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+[2026-11-16T01:34:54.823+0000] dbg ip-cache.cc:357 Couldn't obtain global IPv4 address, HTTP status = 0, did_connect = false, did_timeout = false (ip-cache.cc:357)
+[2026-11-16T01:34:55.187+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-16T01:34:55.187+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-16T01:34:55.994+0000] dbg udp_1m.bin Verifying torrent (torrent.cc:1659)
+[2026-11-16T01:34:55.995+0000] dbg udp_1m.bin Verification is done. It took 0 seconds to verify 1048576 bytes (1048576 bytes per second) (torrent.cc:1684)
+[2026-11-16T01:34:56.324+0000] dbg tracker:6969 IPv4 DNS lookup succeeded (announcer-udp.cc:910)
+[2026-11-16T01:34:56.325+0000] WRN tracker:6969 Couldn't look up 'tracker:6969' in IPv6: No address associated with hostname (-5) (announcer-udp.cc:883)
+[2026-11-16T01:34:56.825+0000] dbg tracker:6969 Got a new IPv4 connection ID from tracker: 5846527779090009887 (announcer-udp.cc:415)
+[2026-11-16T01:34:56.825+0000] dbg tracker:6969 sending request w/connection id 5846527779090009887 (announcer-udp.cc:628)
+[2026-11-16T01:34:56.825+0000] dbg tracker:6969 sent req 0xffff9000dc80 (announcer-udp.cc:606)
+[2026-11-16T01:34:56.826+0000] dbg udp_1m.bin at tracker:6969 tracker gave a list of 2 peers. (announcer.cc:732)
+[2026-11-16T01:34:56.826+0000] dbg udp_1m.bin at tracker:6969 peer counts: 2 seeders, 1 leechers, -1 downloaders. (announcer.cc:713)
+[2026-11-16T01:35:00.327+0000] dbg tracker:6969 sending request w/connection id 5846527779090009887 (announcer-udp.cc:628)
+[2026-11-16T01:35:00.327+0000] dbg tracker:6969 sent req 0xffff900fb120 (announcer-udp.cc:606)
+[2026-11-16T01:35:00.329+0000] dbg udp_1m.bin at tracker:6969 peer counts: 2 seeders, 2 leechers, -1 downloaders. (announcer.cc:713)
+[2026-11-16T01:35:06.379+0000] dbg open-files.cc:231 Preallocated file '/dl/udp_1m.bin.part' (sparse, size: 1048576) (open-files.cc:231)
+[2026-11-16T01:35:07.331+0000] dbg tracker:6969 sending request w/connection id 5846527779090009887 (announcer-udp.cc:628)
+[2026-11-16T01:35:07.331+0000] dbg tracker:6969 sent req 0xffff900100b0 (announcer-udp.cc:606)
+[2026-11-16T01:35:07.332+0000] dbg udp_1m.bin at tracker:6969 tracker gave a list of 3 peers. (announcer.cc:732)
+[2026-11-16T01:35:07.332+0000] dbg udp_1m.bin at tracker:6969 peer counts: 3 seeders, 1 leechers, -1 downloaders. (announcer.cc:713)
+[2026-11-16T01:35:09.179+0000] inf udp_1m.bin Removing torrent (torrent.cc:800)
+[2026-11-16T01:35:09.179+0000] inf udp_1m.bin Pausing torrent (torrent.cc:712)
+[2026-11-16T01:35:09.326+0000] dbg tracker:6969 sending request w/connection id 5846527779090009887 (announcer-udp.cc:628)
+[2026-11-16T01:35:09.326+0000] dbg tracker:6969 sent req 0xffff900100b0 (announcer-udp.cc:606)
+[2026-11-16T01:35:10.026+0000] dbg noncompact_1m.bin Verifying torrent (torrent.cc:1659)
+[2026-11-16T01:35:10.026+0000] dbg noncompact_1m.bin Verification is done. It took 0 seconds to verify 1048576 bytes (1048576 bytes per second) (torrent.cc:1684)
+[2026-11-16T01:35:10.437+0000] dbg noncompact_1m.bin at tracker:6969 Tracker 'tracker:6969' scrape error: Tracker HTTP response 404 (Not Found) (Can retry in 20 seconds) (announcer.cc:1262)
+[2026-11-16T01:35:10.437+0000] dbg noncompact_1m.bin at tracker:6969 tracker gave a list of 2 peers. (announcer.cc:732)
+[2026-11-16T01:35:10.437+0000] dbg noncompact_1m.bin at tracker:6969 peer counts: 2 seeders, 1 leechers, -1 downloaders. (announcer.cc:713)
+[2026-11-16T01:35:20.382+0000] dbg open-files.cc:231 Preallocated file '/dl/noncompact_1m.bin.part' (sparse, size: 1048576) (open-files.cc:231)
+[2026-11-16T01:35:21.442+0000] dbg noncompact_1m.bin at tracker:6969 tracker gave a list of 3 peers. (announcer.cc:732)
+[2026-11-16T01:35:21.442+0000] dbg noncompact_1m.bin at tracker:6969 peer counts: 3 seeders, 1 leechers, -1 downloaders. (announcer.cc:713)
+[2026-11-16T01:35:23.259+0000] inf noncompact_1m.bin Removing torrent (torrent.cc:800)
+[2026-11-16T01:35:23.259+0000] inf noncompact_1m.bin Pausing torrent (torrent.cc:712)
+# ---- logs rs1
+default route via tracker (192.168.147.3) installed
+[2026-11-16T01:34:54.873+0000] dbg cache.rs:412 Maximum cache size set to 4 MiB (256 blocks) (cache.rs:412)
+[2026-11-16T01:34:54.873+0000] inf ip_cache.rs:938 Cached IPv4 source address 192.168.147.5 (ip_cache.rs:938)
+[2026-11-16T01:34:54.873+0000] dbg ip_cache.rs:780 Successfully updated source IPv4 address to 192.168.147.5 (ip_cache.rs:780)
+[2026-11-16T01:34:54.874+0000] dbg ip_cache.rs:793 Couldn't obtain source IPv6 address: Network is unreachable (101) (ip_cache.rs:793)
+[2026-11-16T01:34:54.874+0000] dbg net.rs:2015 Bound socket 13 to port 51413 on 0.0.0.0 (net.rs:2015)
+[2026-11-16T01:34:54.874+0000] inf session.rs:4505 Listening to incoming peer connections on 0.0.0.0:51413 (session.rs:4505)
+[2026-11-16T01:34:54.874+0000] dbg net.rs:2015 Bound socket 14 to port 51413 on :: (net.rs:2015)
+[2026-11-16T01:34:54.874+0000] inf session.rs:4505 Listening to incoming peer connections on [::]:51413 (session.rs:4505)
+[2026-11-16T01:34:54.874+0000] inf tr_udp.rs:377 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:377)
+[2026-11-16T01:34:54.874+0000] inf tr_udp.rs:466 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:466)
+[2026-11-16T01:34:54.874+0000] dbg rpc_server.rs:2365 setting password-enabled to 'false' (rpc_server.rs:2365)
+[2026-11-16T01:34:54.874+0000] inf rpc_server.rs:2219 Added '127.0.0.1' to host whitelist (rpc_server.rs:2219)
+[2026-11-16T01:34:54.874+0000] inf rpc_server.rs:2219 Added '::1' to host whitelist (rpc_server.rs:2219)
+[2026-11-16T01:34:54.874+0000] dbg rpc_server.rs:2336 setting our username to '' (rpc_server.rs:2336)
+[2026-11-16T01:34:54.874+0000] dbg rpc_server.rs:2352 setting our salted password to '{670cdd1b12658f5ff8ae9185ca862cc58738ea40f/KZF.E7' (rpc_server.rs:2352)
+[2026-11-16T01:34:54.874+0000] inf rpc_server.rs:2496 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc_server.rs:2496)
+[2026-11-16T01:34:54.874+0000] inf rpc_server.rs:2125 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2125)
+[2026-11-16T01:34:54.874+0000] WRN rpc_server.rs:2523 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc_server.rs:2523)
+[2026-11-16T01:34:54.874+0000] inf daemon.rs:1766 Loading settings from '/cfg' (daemon.rs:1766)
+[2026-11-16T01:34:54.874+0000] dbg ip_cache.rs:890 Couldn't obtain global IPv4 address, HTTP status = 0, did_connect = false, did_timeout = false (ip_cache.rs:890)
+[2026-11-16T01:34:54.875+0000] ERR utils.rs:679 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:679)
+[2026-11-16T01:34:55.188+0000] inf tr_udp.rs:377 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:377)
+[2026-11-16T01:34:55.188+0000] inf tr_udp.rs:466 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:466)
+[2026-11-16T01:34:55.204+0000] dbg udp_1m.bin Verifying torrent (torrent.rs:6011)
+[2026-11-16T01:34:55.205+0000] dbg udp_1m.bin Verification is done. It took 0 seconds to verify 1048576 bytes (1048576 bytes per second) (torrent.rs:6074)
+[2026-11-16T01:34:55.375+0000] WRN tracker:6969 Couldn't look up 'tracker:6969' in IPv6: No address associated with hostname (-5) (announcer_udp.rs:1857)
+[2026-11-16T01:34:55.375+0000] dbg tracker:6969 IPv4 DNS lookup succeeded (announcer_udp.rs:1901)
+[2026-11-16T01:34:55.876+0000] dbg tracker:6969 Got a new IPv4 connection ID from tracker: 8678930755672850448 (announcer_udp.rs:813)
+[2026-11-16T01:34:55.876+0000] dbg tracker:6969 sending request w/connection id 8678930755672850448 (announcer_udp.rs:1260)
+[2026-11-16T01:34:55.876+0000] dbg tracker:6969 sent req 0xffff78011ba0 (announcer_udp.rs:1219)
+[2026-11-16T01:34:55.877+0000] dbg udp_1m.bin at tracker:6969 tracker gave a list of 1 peers. (announcer.rs:1808)
+[2026-11-16T01:34:55.878+0000] dbg udp_1m.bin at tracker:6969 peer counts: 2 seeders, 0 leechers, -1 downloaders. (announcer.rs:1780)
+[2026-11-16T01:34:57.358+0000] dbg udp_1m.bin setting 192.168.147.4:51413 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:34:57.379+0000] dbg udp_1m.bin setting 192.168.147.4:51413 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:34:57.391+0000] dbg udp_1m.bin setting 192.168.147.4:51413 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:00.378+0000] dbg tracker:6969 sending request w/connection id 8678930755672850448 (announcer_udp.rs:1260)
+[2026-11-16T01:35:00.378+0000] dbg tracker:6969 sent req 0xffff7809b180 (announcer_udp.rs:1219)
+[2026-11-16T01:35:00.380+0000] dbg udp_1m.bin at tracker:6969 peer counts: 2 seeders, 2 leechers, -1 downloaders. (announcer.rs:1780)
+[2026-11-16T01:35:06.826+0000] dbg udp_1m.bin setting 192.168.147.2:45155 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:06.881+0000] dbg udp_1m.bin setting 192.168.147.2:45155 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:06.881+0000] dbg udp_1m.bin setting 192.168.147.2:45155 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:07.374+0000] dbg udp_1m.bin setting 192.168.147.6:54763 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:07.374+0000] dbg udp_1m.bin setting 192.168.147.6:54763 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:07.374+0000] dbg udp_1m.bin setting 192.168.147.6:54763 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:08.236+0000] inf udp_1m.bin Removing torrent (torrent.rs:4464)
+[2026-11-16T01:35:08.236+0000] inf udp_1m.bin Pausing torrent (torrent.rs:4286)
+[2026-11-16T01:35:08.379+0000] dbg tracker:6969 sending request w/connection id 8678930755672850448 (announcer_udp.rs:1260)
+[2026-11-16T01:35:08.380+0000] dbg tracker:6969 sent req 0xffff78006f50 (announcer_udp.rs:1219)
+[2026-11-16T01:35:09.507+0000] dbg noncompact_1m.bin Verifying torrent (torrent.rs:6011)
+[2026-11-16T01:35:09.508+0000] dbg noncompact_1m.bin Verification is done. It took 0 seconds to verify 1048576 bytes (1048576 bytes per second) (torrent.rs:6074)
+[2026-11-16T01:35:09.981+0000] dbg noncompact_1m.bin at tracker:6969 tracker gave a list of 1 peers. (announcer.rs:1808)
+[2026-11-16T01:35:09.981+0000] dbg noncompact_1m.bin at tracker:6969 peer counts: 2 seeders, 0 leechers, -1 downloaders. (announcer.rs:1780)
+[2026-11-16T01:35:10.383+0000] dbg noncompact_1m.bin at tracker:6969 Tracker 'tracker:6969' scrape error: Tracker HTTP response 404 (Not Found) (Can retry in 20 seconds) (announcer.rs:2731)
+[2026-11-16T01:35:11.355+0000] dbg noncompact_1m.bin setting 192.168.147.4:51413 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:11.394+0000] dbg noncompact_1m.bin setting 192.168.147.4:51413 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:11.394+0000] dbg noncompact_1m.bin setting 192.168.147.4:51413 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:20.823+0000] dbg noncompact_1m.bin setting 192.168.147.2:34565 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:20.878+0000] dbg noncompact_1m.bin setting 192.168.147.2:34565 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:20.878+0000] dbg noncompact_1m.bin setting 192.168.147.2:34565 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:21.374+0000] dbg noncompact_1m.bin setting 192.168.147.6:36405 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:21.374+0000] dbg noncompact_1m.bin setting 192.168.147.6:36405 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:21.374+0000] dbg noncompact_1m.bin setting 192.168.147.6:36405 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:22.330+0000] inf noncompact_1m.bin Removing torrent (torrent.rs:4464)
+[2026-11-16T01:35:22.330+0000] inf noncompact_1m.bin Pausing torrent (torrent.rs:4286)
+# ---- logs rs2
+default route via tracker (192.168.147.3) installed
+[2026-11-16T01:34:54.873+0000] dbg cache.rs:412 Maximum cache size set to 4 MiB (256 blocks) (cache.rs:412)
+[2026-11-16T01:34:54.873+0000] inf ip_cache.rs:938 Cached IPv4 source address 192.168.147.6 (ip_cache.rs:938)
+[2026-11-16T01:34:54.873+0000] dbg ip_cache.rs:780 Successfully updated source IPv4 address to 192.168.147.6 (ip_cache.rs:780)
+[2026-11-16T01:34:54.874+0000] dbg ip_cache.rs:793 Couldn't obtain source IPv6 address: Network is unreachable (101) (ip_cache.rs:793)
+[2026-11-16T01:34:54.874+0000] dbg net.rs:2015 Bound socket 13 to port 51413 on 0.0.0.0 (net.rs:2015)
+[2026-11-16T01:34:54.874+0000] inf session.rs:4505 Listening to incoming peer connections on 0.0.0.0:51413 (session.rs:4505)
+[2026-11-16T01:34:54.874+0000] dbg net.rs:2015 Bound socket 14 to port 51413 on :: (net.rs:2015)
+[2026-11-16T01:34:54.874+0000] inf session.rs:4505 Listening to incoming peer connections on [::]:51413 (session.rs:4505)
+[2026-11-16T01:34:54.874+0000] inf tr_udp.rs:377 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:377)
+[2026-11-16T01:34:54.874+0000] inf tr_udp.rs:466 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:466)
+[2026-11-16T01:34:54.874+0000] dbg rpc_server.rs:2365 setting password-enabled to 'false' (rpc_server.rs:2365)
+[2026-11-16T01:34:54.874+0000] inf rpc_server.rs:2219 Added '127.0.0.1' to host whitelist (rpc_server.rs:2219)
+[2026-11-16T01:34:54.874+0000] inf rpc_server.rs:2219 Added '::1' to host whitelist (rpc_server.rs:2219)
+[2026-11-16T01:34:54.874+0000] dbg rpc_server.rs:2336 setting our username to '' (rpc_server.rs:2336)
+[2026-11-16T01:34:54.874+0000] dbg rpc_server.rs:2352 setting our salted password to '{984ce4a1f82fb0cf4a8b38ad4a0d97106ae47a2a1ccoofkH' (rpc_server.rs:2352)
+[2026-11-16T01:34:54.874+0000] inf rpc_server.rs:2496 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc_server.rs:2496)
+[2026-11-16T01:34:54.874+0000] inf rpc_server.rs:2125 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2125)
+[2026-11-16T01:34:54.874+0000] WRN rpc_server.rs:2523 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc_server.rs:2523)
+[2026-11-16T01:34:54.874+0000] inf daemon.rs:1766 Loading settings from '/cfg' (daemon.rs:1766)
+[2026-11-16T01:34:54.874+0000] dbg ip_cache.rs:890 Couldn't obtain global IPv4 address, HTTP status = 0, did_connect = false, did_timeout = false (ip_cache.rs:890)
+[2026-11-16T01:34:54.875+0000] ERR utils.rs:679 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:679)
+[2026-11-16T01:34:55.189+0000] inf tr_udp.rs:377 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:377)
+[2026-11-16T01:34:55.189+0000] inf tr_udp.rs:466 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:466)
+[2026-11-16T01:34:55.992+0000] dbg udp_1m.bin Verifying torrent (torrent.rs:6011)
+[2026-11-16T01:34:55.992+0000] dbg udp_1m.bin Verification is done. It took 0 seconds to verify 1048576 bytes (1048576 bytes per second) (torrent.rs:6074)
+[2026-11-16T01:34:56.379+0000] dbg tracker:6969 IPv4 DNS lookup succeeded (announcer_udp.rs:1901)
+[2026-11-16T01:34:56.379+0000] WRN tracker:6969 Couldn't look up 'tracker:6969' in IPv6: No address associated with hostname (-5) (announcer_udp.rs:1857)
+[2026-11-16T01:34:56.877+0000] dbg tracker:6969 Got a new IPv4 connection ID from tracker: 5473242201838790089 (announcer_udp.rs:813)
+[2026-11-16T01:34:56.877+0000] dbg tracker:6969 sending request w/connection id 5473242201838790089 (announcer_udp.rs:1260)
+[2026-11-16T01:34:56.877+0000] dbg tracker:6969 sent req 0xffff90012370 (announcer_udp.rs:1219)
+[2026-11-16T01:34:56.877+0000] dbg udp_1m.bin at tracker:6969 tracker gave a list of 3 peers. (announcer.rs:1808)
+[2026-11-16T01:34:56.877+0000] dbg udp_1m.bin at tracker:6969 peer counts: 2 seeders, 2 leechers, -1 downloaders. (announcer.rs:1780)
+[2026-11-16T01:35:00.377+0000] dbg tracker:6969 sending request w/connection id 5473242201838790089 (announcer_udp.rs:1260)
+[2026-11-16T01:35:00.378+0000] dbg tracker:6969 sent req 0xffff900dd210 (announcer_udp.rs:1219)
+[2026-11-16T01:35:00.379+0000] dbg udp_1m.bin at tracker:6969 peer counts: 2 seeders, 2 leechers, -1 downloaders. (announcer.rs:1780)
+[2026-11-16T01:35:06.882+0000] dbg open_files.rs:552 Preallocated file '/dl/udp_1m.bin.part' (sparse, size: 1048576) (open_files.rs:552)
+[2026-11-16T01:35:07.332+0000] dbg udp_1m.bin setting 192.168.147.2:51413 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:07.351+0000] dbg udp_1m.bin setting 192.168.147.4:51413 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:07.374+0000] dbg udp_1m.bin setting 192.168.147.4:51413 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:07.374+0000] dbg udp_1m.bin setting 192.168.147.2:51413 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:07.374+0000] dbg udp_1m.bin setting 192.168.147.2:51413 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:07.374+0000] dbg udp_1m.bin setting 192.168.147.4:51413 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:07.878+0000] dbg tracker:6969 sending request w/connection id 5473242201838790089 (announcer_udp.rs:1260)
+[2026-11-16T01:35:07.878+0000] dbg tracker:6969 sent req 0xffff90015c20 (announcer_udp.rs:1219)
+[2026-11-16T01:35:07.879+0000] dbg udp_1m.bin at tracker:6969 tracker gave a list of 3 peers. (announcer.rs:1808)
+[2026-11-16T01:35:07.879+0000] dbg udp_1m.bin at tracker:6969 peer counts: 4 seeders, 0 leechers, -1 downloaders. (announcer.rs:1780)
+[2026-11-16T01:35:08.864+0000] inf udp_1m.bin Removing torrent (torrent.rs:4464)
+[2026-11-16T01:35:08.864+0000] inf udp_1m.bin Pausing torrent (torrent.rs:4286)
+[2026-11-16T01:35:08.876+0000] dbg tracker:6969 sending request w/connection id 5473242201838790089 (announcer_udp.rs:1260)
+[2026-11-16T01:35:08.876+0000] dbg tracker:6969 sent req 0xffff90015c20 (announcer_udp.rs:1219)
+[2026-11-16T01:35:10.025+0000] dbg noncompact_1m.bin Verifying torrent (torrent.rs:6011)
+[2026-11-16T01:35:10.025+0000] dbg noncompact_1m.bin Verification is done. It took 0 seconds to verify 1048576 bytes (1048576 bytes per second) (torrent.rs:6074)
+[2026-11-16T01:35:10.481+0000] dbg noncompact_1m.bin at tracker:6969 tracker gave a list of 3 peers. (announcer.rs:1808)
+[2026-11-16T01:35:10.481+0000] dbg noncompact_1m.bin at tracker:6969 peer counts: 2 seeders, 2 leechers, -1 downloaders. (announcer.rs:1780)
+[2026-11-16T01:35:10.481+0000] dbg noncompact_1m.bin at tracker:6969 Tracker 'tracker:6969' scrape error: Tracker HTTP response 404 (Not Found) (Can retry in 20 seconds) (announcer.rs:2731)
+[2026-11-16T01:35:20.882+0000] dbg open_files.rs:552 Preallocated file '/dl/noncompact_1m.bin.part' (sparse, size: 1048576) (open_files.rs:552)
+[2026-11-16T01:35:21.330+0000] dbg noncompact_1m.bin setting 192.168.147.2:51413 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:21.360+0000] dbg noncompact_1m.bin setting 192.168.147.4:51413 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:21.373+0000] dbg noncompact_1m.bin setting 192.168.147.2:51413 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:21.373+0000] dbg noncompact_1m.bin setting 192.168.147.4:51413 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:21.373+0000] dbg noncompact_1m.bin setting 192.168.147.4:51413 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:21.373+0000] dbg noncompact_1m.bin setting 192.168.147.2:51413 is_disconnecting_ flag because we got [(107) Transport endpoint is not connected] (peer_mgr.rs:2623)
+[2026-11-16T01:35:21.996+0000] dbg noncompact_1m.bin at tracker:6969 tracker gave a list of 3 peers. (announcer.rs:1808)
+[2026-11-16T01:35:21.996+0000] dbg noncompact_1m.bin at tracker:6969 peer counts: 4 seeders, 0 leechers, -1 downloaders. (announcer.rs:1780)
+[2026-11-16T01:35:22.947+0000] inf noncompact_1m.bin Removing torrent (torrent.rs:4464)
+[2026-11-16T01:35:22.947+0000] inf noncompact_1m.bin Pausing torrent (torrent.rs:4286)
