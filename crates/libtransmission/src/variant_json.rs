@@ -94,8 +94,7 @@ impl json_to_variant_handler {
     pub fn new(top: *mut tr_variant) -> Self {
         let mut this = Self {
             prealloc_guess_: [0; json_to_variant_handler::MaxDepth],
-            key_buf_: Vec::new(),
-            cur_key_: &[] as &[u8] as *const [u8],
+            cur_key_: Vec::new(),
             stack_: VecDeque::new(),
         };
 //|         stack_.emplace(top);
@@ -110,8 +109,7 @@ this.stack_.push_back(top);
 impl json_to_variant_handler {
     pub fn Null(&mut self) -> bool {
 //|         *get_leaf() = nullptr;
-// SAFETY: get_leaf() returns a live node of the tree under construction.
-unsafe { (*self.get_leaf()).operator_assign(shim::nullptr_t); }
+self.leaf_mut().operator_assign(shim::nullptr_t);
 //|         return true;
 return true;
 //|     }
@@ -123,8 +121,7 @@ return true;
 impl json_to_variant_handler {
     pub fn Bool(&mut self, val: bool) -> bool {
 //|         *get_leaf() = val;
-// SAFETY: get_leaf() returns a live node of the tree under construction.
-unsafe { (*self.get_leaf()).operator_assign(val); }
+self.leaf_mut().operator_assign(val);
 //|         return true;
 return true;
 //|     }
@@ -156,8 +153,7 @@ return self.Uint64(val as u64);
 impl json_to_variant_handler {
     pub fn Int64(&mut self, val: i64) -> bool {
 //|         *get_leaf() = val;
-// SAFETY: get_leaf() returns a live node of the tree under construction.
-unsafe { (*self.get_leaf()).operator_assign(val); }
+self.leaf_mut().operator_assign(val);
 //|         return true;
 return true;
 //|     }
@@ -179,8 +175,7 @@ return self.Int64(val as i64);
 impl json_to_variant_handler {
     pub fn Double(&mut self, val: f64) -> bool {
 //|         *get_leaf() = val;
-// SAFETY: get_leaf() returns a live node of the tree under construction.
-unsafe { (*self.get_leaf()).operator_assign(val); }
+self.leaf_mut().operator_assign(val);
 //|         return true;
 return true;
 //|     }
@@ -193,8 +188,7 @@ impl json_to_variant_handler {
     pub fn String(&mut self, str: &[u8], copy: bool) -> bool {
 //|         *get_leaf() = copy ? tr_variant{ std::string_view{ str, len } } : tr_variant::unmanaged_string({ str, len });
 // [gap: unmanaged_string() keeps a view of the parser input; the shim hands the handler a borrowed slice, assumed to be accepted as the view]
-// SAFETY: get_leaf() returns a live node of the tree under construction.
-unsafe { (*self.get_leaf()).operator_assign(if copy { tr_variant::new__2(str) } else { tr_variant::unmanaged_string(str) }); }
+self.leaf_mut().operator_assign(if copy { tr_variant::new__2(str) } else { tr_variant::unmanaged_string(str) });
 //|         return true;
 return true;
 //|     }
@@ -211,8 +205,10 @@ impl json_to_variant_handler {
     let node: *mut tr_variant = self.push_stack();
     if !node.is_null() {
 //|             tr_variantInitDict(node, prealloc_guess());
-// SAFETY: node is a live node of the tree under construction, returned by push_stack().
-unsafe { tr_variantInitDict(&mut *node, self.prealloc_guess()); }
+// [deviation: variant_json.012]
+// push_stack() made the new node the stack top
+let guess = self.prealloc_guess();
+tr_variantInitDict(self.top_mut(), guess);
 //|             return true;
 return true;
 //|         }
@@ -233,17 +229,19 @@ impl json_to_variant_handler {
 //|         {
 if copy {
 //|             key_buf_.assign(str, len);
-// [gap: stored string_view]
-self.key_buf_ = str.to_vec();
+// [gap: stored string_view; the key is always copied into cur_key_ (an owned buffer reused for each key)]
+// [deviation: variant_json.012]
+self.cur_key_.clear();
+self.cur_key_.extend_from_slice(str);
 //|             cur_key_ = key_buf_;
-self.cur_key_ = &self.key_buf_[..] as *const [u8];
 //|         }
 }
 //|         else
 //|         {
 else {
 //|             cur_key_ = std::string_view{ str, len };
-self.cur_key_ = str as *const [u8];
+self.cur_key_.clear();
+self.cur_key_.extend_from_slice(str);
 //|         }
 }
 //|         return true;
@@ -274,8 +272,9 @@ impl json_to_variant_handler {
     let node: *mut tr_variant = self.push_stack();
     if !node.is_null() {
 //|             tr_variantInitList(node, prealloc_guess());
-// SAFETY: node is a live node of the tree under construction, returned by push_stack().
-unsafe { tr_variantInitList(&mut *node, self.prealloc_guess()); }
+// [deviation: variant_json.012]
+let guess = self.prealloc_guess();
+tr_variantInitList(self.top_mut(), guess);
 //|             return true;
 return true;
 //|         }
@@ -334,21 +333,17 @@ impl json_to_variant_handler {
 //|         {
 #[cfg(debug_assertions)]
 {
-    let top: *mut tr_variant = *self.stack_.back().unwrap();
-    // SAFETY: top is a live node of the tree under construction, as in upstream.
-    if unsafe { (*top).holds_alternative::<tr_variant__Vector>() } {
+    let top: &mut tr_variant = self.top_mut();
+    if top.holds_alternative::<tr_variant__Vector>() {
 //|             TR_ASSERT(std::size(*top->get_if<tr_variant::Vector>()) == len);
-// SAFETY: top is a live node of the tree under construction, as in upstream.
-TR_ASSERT!(unsafe { (*top).get_if::<tr_variant__Vector>().unwrap().len() } == len as usize);
+TR_ASSERT!(top.get_if::<tr_variant__Vector>().unwrap().len() == len as usize);
 //|         }
     }
 //|         else if (top->holds_alternative<tr_variant::Map>())
 //|         {
-// SAFETY: top is a live node of the tree under construction, as in upstream.
-else if unsafe { (*top).holds_alternative::<tr_variant__Map>() } {
+else if top.holds_alternative::<tr_variant__Map>() {
 //|             TR_ASSERT(std::size(*top->get_if<tr_variant::Map>()) == len);
-// SAFETY: top is a live node of the tree under construction, as in upstream.
-TR_ASSERT!(unsafe { (*top).get_if::<tr_variant__Map>().unwrap().size() } == len as usize);
+TR_ASSERT!(top.get_if::<tr_variant__Map>().unwrap().size() == len as usize);
 //|         }
     }
 }
@@ -383,27 +378,27 @@ TR_ASSERT!(parent != std::ptr::null_mut());
 //|
 //|         if (parent->holds_alternative<tr_variant::Vector>())
 //|         {
-// SAFETY: parent is a live node of the tree under construction, as in upstream.
-if unsafe { (*parent).holds_alternative::<tr_variant__Vector>() } {
+if self.top_mut().holds_alternative::<tr_variant__Vector>() {
 //|             return tr_variantListAdd(parent);
-// SAFETY: parent is a live node of the tree under construction, as in upstream.
-return unsafe { tr_variantListAdd(Some(&mut *parent)) };
+return tr_variantListAdd(Some(self.top_mut()));
 //|         }
 }
 //|         if (parent->holds_alternative<tr_variant::Map>())
 //|         {
-// SAFETY: parent is a live node of the tree under construction, as in upstream.
-if unsafe { (*parent).holds_alternative::<tr_variant__Map>() } {
+if self.top_mut().holds_alternative::<tr_variant__Map>() {
 //|             TR_ASSERT(!std::empty(cur_key_));
-// SAFETY: cur_key_ points into key_buf_ or into the parser input, both alive here, as in upstream.
-TR_ASSERT!(!unsafe { (&*self.cur_key_).is_empty() });
+TR_ASSERT!(!self.cur_key_.is_empty());
 //|             auto tmp = std::string_view{};
-let mut tmp: *const [u8] = &[] as &[u8] as *const [u8];
+// [deviation: variant_json.012]
+let mut tmp: Vec<u8> = Vec::new();
 //|             std::swap(cur_key_, tmp);
 std::mem::swap(&mut self.cur_key_, &mut tmp);
 //|             return tr_variantDictAdd(parent, tr_quark_new(tmp));
-// SAFETY: tmp points into key_buf_ or into the parser input, both alive here, as in upstream; parent is a live node.
-return unsafe { tr_variantDictAdd(Some(&mut *parent), tr_quark_new(&*tmp)) };
+let key = tr_quark_new(&tmp);
+// keep the buffer's capacity for the next key
+tmp.clear();
+self.cur_key_ = tmp;
+return tr_variantDictAdd(Some(self.top_mut()), key);
 //|         }
 }
 //|
@@ -417,6 +412,21 @@ return parent;
 //|     static auto constexpr MaxDepth = size_t{ 64 };
 impl json_to_variant_handler {
     const MaxDepth: usize = 64;
+}
+// [deviation: variant_json.012]
+impl json_to_variant_handler {
+    // the node on top of stack_ (the parent of the next leaf)
+    fn top_mut(&mut self) -> &mut tr_variant {
+        let top: *mut tr_variant = *self.stack_.back().unwrap();
+        // SAFETY: every stack_ entry is a live node of the tree under construction: the root outlives the handler and a child lives in its parent's container, which is not resized while the child is on the stack, as in upstream.
+        unsafe { &mut *top }
+    }
+    // the slot the next scalar or container value is written to (get_leaf() as a reference)
+    fn leaf_mut(&mut self) -> &mut tr_variant {
+        let leaf: *mut tr_variant = self.get_leaf();
+        // SAFETY: get_leaf() returns a live node of the tree under construction, either a new child of the top node or the top node itself.
+        unsafe { &mut *leaf }
+    }
 }
 //|
 //|     /* A very common pattern is for a container's children to be similar,
@@ -438,8 +448,7 @@ impl json_to_variant_handler {
 #[derive(Clone, Debug)]
 pub struct json_to_variant_handler {
     prealloc_guess_: [usize; json_to_variant_handler::MaxDepth],
-    key_buf_: Vec<u8>,
-    cur_key_: *const [u8],
+    cur_key_: Vec<u8>,
     stack_: VecDeque<*mut tr_variant>,
 }
 impl rapidjson::Handler for json_to_variant_handler {
@@ -486,8 +495,7 @@ let mut top = tr_variant::new();
 let mut handler = parse_helpers::json_to_variant_handler::new(&mut top as *mut tr_variant);
 //|     auto ms = rapidjson::MemoryStream{ begin, size };
 // [deviation: variant_json.002]
-// SAFETY: begin points to size readable bytes (the input, or an empty string when the input has no data).
-let mut ms = rapidjson::MemoryStream::new(unsafe { slice_from_raw_parts(begin, size) });
+let mut ms = rapidjson::MemoryStream::new(input);
 //|     auto eis = rapidjson::AutoUTFInputStream<unsigned, rapidjson::MemoryStream>{ ms };
 let mut eis = rapidjson::AutoUTFInputStream::new(ms);
 //|     auto reader = rapidjson::GenericReader<rapidjson::AutoUTF<unsigned>, rapidjson::UTF8<char>>{};
@@ -502,8 +510,8 @@ reader.parse(&mut eis, &mut handler, rapidjson::ParseFlags::StopWhenDone);
 //|     auto const pos = eis.Peek() == '\0' ? eis.Tell() : eis.Tell() - 1U;
 let pos: usize = if eis.Peek() == 0 { eis.Tell() } else { eis.Tell().wrapping_sub(1) };
 //|     end_ = begin + pos;
-// SAFETY: pos is at most size, so begin + pos stays inside (or one past) the input.
-self.end_ = unsafe { begin.add(pos) } as *const c_char;
+// pos is at most size, so begin + pos stays inside (or one past) the input; the pointer is only stored, never dereferenced here
+self.end_ = begin.wrapping_add(pos) as *const c_char;
 //|
 //|     if (!reader.HasParseError())
 //|     {
@@ -541,8 +549,9 @@ else {
 //|                 fmt::arg("error_code", static_cast<std::underlying_type_t<decltype(err_code)>>(err_code))));
 //|     }
 // [deviation: variant_json.004]
-// SAFETY: [begin + pos, begin + pos + n) lies inside the input, as in upstream.
-self.error_.set(libc::EILSEQ, fmt_runtime(__!(b"Couldn't parse JSON at position {position} '{text}': {error} ({error_code})"), &[("position", &pos as &dyn Display), ("text", &B(unsafe { slice_from_raw_parts(begin.add(pos), std::cmp::min(16usize, size.wrapping_sub(pos))) }) as &dyn Display), ("error", &rapidjson::GetParseError_En(err_code) as &dyn Display), ("error_code", &(err_code as i32) as &dyn Display)]));
+// [deviation: variant_json.013]
+let tail: &[u8] = &input[std::cmp::min(pos, size)..];
+self.error_.set(libc::EILSEQ, fmt_runtime(__!(b"Couldn't parse JSON at position {position} '{text}': {error} ({error_code})"), &[("position", &pos as &dyn Display), ("text", &B(&tail[..std::cmp::min(16usize, tail.len())]) as &dyn Display), ("error", &rapidjson::GetParseError_En(err_code) as &dyn Display), ("error_code", &(err_code as i32) as &dyn Display)]));
     }
     }
 //|
@@ -620,23 +629,24 @@ impl rapidjson::OutputStream for FmtOutputStream {
 //|
 //| [[nodiscard]] auto sorted_entries(tr_variant::Map const& map)
 //| {
-pub fn sorted_entries(map: &tr_variant__Map) -> Vec<(&'static [u8], *const tr_variant)> {
+pub fn sorted_entries(map: &tr_variant__Map) -> Vec<(&'static [u8], &tr_variant)> {
 //|     static auto constexpr N = 32U;
 const N: u32 = 32;
 //|     auto entries = small::vector<std::pair<std::string_view, tr_variant const*>, N>{};
 // [deviation: variant_json.006]
-let mut entries: Vec<(&'static [u8], *const tr_variant)> = Vec::new();
+// [deviation: variant_json.014]
+let mut entries: Vec<(&'static [u8], &tr_variant)> = Vec::new();
 //|     entries.reserve(map.size());
 entries.reserve(map.size());
 //|     for (auto const& [key, child] : map)
 //|     {
 for (key, child) in map.iter() {
 //|         entries.emplace_back(tr_quark_get_string_view(key), &child);
-entries.push((tr_quark_get_string_view(*key), child as *const tr_variant));
+entries.push((tr_quark_get_string_view(*key), child));
 //|     }
 }
 //|     std::sort(std::begin(entries), std::end(entries));
-entries.sort_unstable_by(|a, b| a.cmp(b));
+entries.sort_unstable_by(|a, b| a.0.cmp(b.0).then_with(|| (a.1 as *const tr_variant).cmp(&(b.1 as *const tr_variant))));
 //|     return entries;
 return entries;
 //| }
@@ -663,8 +673,7 @@ impl<WriterT: JsonWriter__WriterT> JsonWriter<WriterT> {
 impl<WriterT: JsonWriter__WriterT> JsonWriter<WriterT> {
     pub fn operator_call__2(&self, _: ()) {
 //|         writer.Null();
-// SAFETY: writer points at the writer owned by the caller of to_json_string, which outlives this visitor, as in upstream.
-unsafe { (*self.writer).Null(); }
+self.with_writer(|w| { w.Null(); });
 //|     }
     }
 }
@@ -674,8 +683,7 @@ unsafe { (*self.writer).Null(); }
 impl<WriterT: JsonWriter__WriterT> JsonWriter<WriterT> {
     pub fn operator_call__3(&self, val: bool) {
 //|         writer.Bool(val);
-// SAFETY: writer points at the writer owned by the caller of to_json_string, which outlives this visitor, as in upstream.
-unsafe { (*self.writer).Bool(val); }
+self.with_writer(|w| { w.Bool(val); });
 //|     }
     }
 }
@@ -685,8 +693,7 @@ unsafe { (*self.writer).Bool(val); }
 impl<WriterT: JsonWriter__WriterT> JsonWriter<WriterT> {
     pub fn operator_call__4(&self, val: i64) {
 //|         writer.Int64(val);
-// SAFETY: writer points at the writer owned by the caller of to_json_string, which outlives this visitor, as in upstream.
-unsafe { (*self.writer).Int64(val); }
+self.with_writer(|w| { w.Int64(val); });
 //|     }
     }
 }
@@ -698,8 +705,7 @@ impl<WriterT: JsonWriter__WriterT> JsonWriter<WriterT> {
 //|         writer.Double(val);
 // [deviation: variant_json.011]
 // [p6-fix: UB-rpc-402] rapidjson writes nothing for NaN/inf, leaving `"key":,`; write JSON null instead
-// SAFETY: writer points at the writer owned by the caller of to_json_string, which outlives this visitor, as in upstream.
-unsafe { if !val.is_finite() { (*self.writer).Null(); } else { (*self.writer).Double(val); } } // [p6-fix: UB-rpc-402]
+self.with_writer(|w| { if !val.is_finite() { w.Null(); } else { w.Double(val); } }); // [p6-fix: UB-rpc-402]
 //|     }
     }
 }
@@ -712,10 +718,9 @@ impl<WriterT: JsonWriter__WriterT> JsonWriter<WriterT> {
 //|         // rapidjson/writer.h:205: `RAPIDJSON_ASSERT(str != 0);`
 //|         // that fails when val.data() is nullptr when val.empty()
 //|         char const* data = std::data(val);
-let data: *const u8 = val.as_ptr();
+// a slice's data pointer is never null, so the empty-string workaround below is not needed
 //|         writer.String(data != nullptr ? data : "", std::size(val));
-// SAFETY: data is either the non-null start of val or a NUL-terminated empty string, and val.len() bytes are readable from it; writer outlives this visitor, as in upstream.
-unsafe { (*self.writer).String(slice_from_raw_parts(if !data.is_null() { data } else { c"".as_ptr() as *const u8 }, val.len())); }
+self.with_writer(|w| { w.String(val); });
 //|     }
     }
 }
@@ -725,8 +730,7 @@ unsafe { (*self.writer).String(slice_from_raw_parts(if !data.is_null() { data } 
 impl<WriterT: JsonWriter__WriterT> JsonWriter<WriterT> {
     pub fn operator_call__7(&self, val: &tr_variant__Vector) {
 //|         writer.StartArray();
-// SAFETY: writer points at the writer owned by the caller of to_json_string, which outlives this visitor, as in upstream.
-unsafe { (*self.writer).StartArray(); }
+self.with_writer(|w| { w.StartArray(); });
 //|         for (auto const& child : val)
 //|         {
 for child in val.iter() {
@@ -735,8 +739,7 @@ child.visit__2(*self);
 //|         }
 }
 //|         writer.EndArray();
-// SAFETY: writer points at the writer owned by the caller of to_json_string, which outlives this visitor, as in upstream.
-unsafe { (*self.writer).EndArray(); }
+self.with_writer(|w| { w.EndArray(); });
 //|     }
     }
 }
@@ -746,26 +749,30 @@ unsafe { (*self.writer).EndArray(); }
 impl<WriterT: JsonWriter__WriterT> JsonWriter<WriterT> {
     pub fn operator_call__8(&self, val: &tr_variant__Map) {
 //|         writer.StartObject();
-// SAFETY: writer points at the writer owned by the caller of to_json_string, which outlives this visitor, as in upstream.
-unsafe { (*self.writer).StartObject(); }
+self.with_writer(|w| { w.StartObject(); });
 //|         for (auto const& [key, child] : sorted_entries(val))
 //|         {
 for (key, child) in sorted_entries(val).iter() {
 //|             writer.Key(std::data(key), std::size(key));
-// SAFETY: writer points at the writer owned by the caller of to_json_string, which outlives this visitor, as in upstream.
-unsafe { (*self.writer).Key(key); }
+self.with_writer(|w| { w.Key(key); });
 //|             child->visit(*this);
-// SAFETY: child points at an element of val, which outlives this call.
-unsafe { (**child).visit__2(*self); }
+child.visit__2(*self);
 //|         }
 }
 //|         writer.EndObject();
-// SAFETY: writer points at the writer owned by the caller of to_json_string, which outlives this visitor, as in upstream.
-unsafe { (*self.writer).EndObject(); }
+self.with_writer(|w| { w.EndObject(); });
 //|     }
     }
 }
 //| };
+// [deviation: variant_json.013]
+impl<WriterT> JsonWriter<WriterT> {
+    // the only place the writer pointer is dereferenced; the &mut lives for one call of f
+    fn with_writer<R>(&self, f: impl FnOnce(&mut WriterT) -> R) -> R {
+        // SAFETY: writer points at the writer owned by the caller of to_json_string, which outlives this visitor, as in upstream; no other reference to it is live while f runs (visits are sequential).
+        f(unsafe { &mut *self.writer })
+    }
+}
 #[repr(C)]
 pub struct JsonWriter<WriterT> {
     pub writer: *mut WriterT,

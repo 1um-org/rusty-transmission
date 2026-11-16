@@ -144,8 +144,7 @@ return false;
 }
 //|
 //|         buf += n_read;
-// SAFETY: n_read bytes were just written at buf, so the advanced pointer stays inside the caller's buffer.
-buf = unsafe { buf.add(n_read as usize) };
+buf = buf.wrapping_add(n_read as usize);
 //|         buflen -= n_read;
 buflen = buflen.wrapping_sub(n_read);
 //|         file_offset += n_read;
@@ -176,8 +175,7 @@ return false;
 }
 //|
 //|         buf += n_written;
-// SAFETY: n_written bytes were just read from buf, so the advanced pointer stays inside the caller's buffer.
-buf = unsafe { buf.add(n_written as usize) };
+buf = buf.wrapping_add(n_written as usize);
 //|         buflen -= n_written;
 buflen = buflen.wrapping_sub(n_written);
 //|         file_offset += n_written;
@@ -198,7 +196,7 @@ return true;
 //|     tr_file_index_t const file_index,
 //|     tr_error& error)
 //| {
-fn get_fd(session: *mut tr_session, open_files: *mut tr_open_files, tor: &tr_torrent, writable: bool, file_index: tr_file_index_t, error: &mut tr_error) -> Option<tr_sys_file_t> {
+fn get_fd(session: *mut tr_session, tor: &tr_torrent, writable: bool, file_index: tr_file_index_t, error: &mut tr_error) -> Option<tr_sys_file_t> {
 //|     auto const tor_id = tor.id();
 let tor_id = tor.id();
 //|
@@ -206,8 +204,7 @@ let tor_id = tor.id();
 //|     if (auto const fd = open_files.get(tor_id, file_index, writable); fd)
 //|     {
 // [deviation: inout.004]
-// SAFETY: open_files points at the session's open-files table, live for this call.
-{ let fd = unsafe { (*open_files).get(tor_id, file_index, writable) }; if fd.is_some() {
+{ let fd = with_session(session, |s| s.openFiles().get(tor_id, file_index, writable)); if fd.is_some() {
 //|         return fd;
 return fd;
 //|     }
@@ -219,16 +216,14 @@ let file_size: u64 = tor.file_size(file_index);
 //|     auto const prealloc = writable && tor.file_is_wanted(file_index) ? session.preallocationMode() :
 //|                                                                        tr_open_files::Preallocation::None;
 // [deviation: inout.004]
-// SAFETY: session is the live session that owns this torrent, as upstream.
-let prealloc = if writable && tor.file_is_wanted(file_index) { unsafe { (*session).preallocationMode() } } else { tr_open_files__Preallocation::None };
+let prealloc = if writable && tor.file_is_wanted(file_index) { with_session(session, |s| s.preallocationMode()) } else { tr_open_files__Preallocation::None };
 //|     if (auto const found = tor.find_file(file_index); found)
 //|     {
 { let found = tor.find_file(file_index); if found.is_some() {
 //|         return open_files.get(tor_id, file_index, writable, found->filename(), prealloc, file_size);
 // [deviation: inout.003]
 // [deviation: inout.004]
-// SAFETY: open_files is live for this call, as above.
-return unsafe { (*open_files).get__2(tor_id, file_index, writable, found.as_ref().unwrap().filename().sv(), prealloc, file_size) };
+return with_session(session, |s| s.openFiles().get__2(tor_id, file_index, writable, found.as_ref().unwrap().filename().sv(), prealloc, file_size));
 //|     }
 } }
 //|
@@ -242,8 +237,7 @@ if writable {
 let base = tor.current_dir();
 //|         auto const suffix = session.isIncompleteFileNamingEnabled() ? tr_torrent_files::PartialFileSuffix : ""sv;
 // [deviation: inout.004]
-// SAFETY: session is live for this call, as above.
-let suffix: &[u8] = if unsafe { (*session).isIncompleteFileNamingEnabled() } { tr_torrent_files::PartialFileSuffix } else { sv!("") };
+let suffix: &[u8] = if with_session(session, |s| s.isIncompleteFileNamingEnabled()) { tr_torrent_files::PartialFileSuffix } else { sv!("") };
 //|         auto const filename = tr_pathbuf{ base, '/', tor.file_subpath(file_index), suffix };
 // [deviation: inout.003]
 let filename = tr_pathbuf::new__2((&base.sv(), &b'/', &tor.file_subpath(file_index).as_slice(), &suffix));
@@ -251,13 +245,11 @@ let filename = tr_pathbuf::new__2((&base.sv(), &b'/', &tor.file_subpath(file_ind
 //|         {
 // [deviation: inout.003]
 // [deviation: inout.004]
-// SAFETY: open_files is live for this call, as above.
-{ let fd = unsafe { (*open_files).get__2(tor_id, file_index, writable, filename.sv(), prealloc, file_size) }; if fd.is_some() {
+{ let fd = with_session(session, |s| s.openFiles().get__2(tor_id, file_index, writable, filename.sv(), prealloc, file_size)); if fd.is_some() {
 //|             // make a note that we just created a file
 //|             session.add_file_created();
 // [deviation: inout.004]
-// SAFETY: session is live for this call, as above.
-unsafe { (*session).add_file_created() };
+with_session(session, |s| s.add_file_created());
 //|             return fd;
 return fd;
 //|         }
@@ -294,7 +286,7 @@ return None;
 //|     uint64_t const buflen,
 //|     tr_error& error)
 //| {
-fn read_or_write_bytes(session: *mut tr_session, open_files: *mut tr_open_files, tor: &tr_torrent, writable: bool, file_index: tr_file_index_t, file_offset: u64, buf: *mut u8, buflen: u64, error: &mut tr_error) {
+fn read_or_write_bytes(session: *mut tr_session, tor: &tr_torrent, writable: bool, file_index: tr_file_index_t, file_offset: u64, buf: *mut u8, buflen: u64, error: &mut tr_error) {
 //|     TR_ASSERT(file_index < tor.file_count());
 TR_ASSERT!(file_index < tor.file_count());
 //|     auto const file_size = tor.file_size(file_index);
@@ -312,7 +304,7 @@ return;
 }
 //|
 //|     auto const fd = get_fd(session, open_files, tor, writable, file_index, error);
-let fd = get_fd(session, open_files, tor, writable, file_index, error);
+let fd = get_fd(session, tor, writable, file_index, error);
 //|     if (!fd || error)
 //|     {
 if fd.is_none() || error.operator_bool() {
@@ -389,20 +381,16 @@ let session: *mut tr_session = tor.session;
 //|     while (buflen != 0U && !error)
 //|     {
 while buflen != 0 && !error.operator_bool() {
-// [deviation: inout.006]
-// SAFETY: session is the live session that owns this torrent; the table pointer is re-derived each pass because add_file_created takes a whole-session &mut that invalidates a pointer kept from an earlier pass.
-let open_files: *mut tr_open_files = unsafe { (*session).openFiles() as *mut tr_open_files };
 //|         auto const bytes_this_pass = std::min(buflen, tor.file_size(file_index) - file_offset);
 let bytes_this_pass: u64 = std::cmp::min(buflen, tor.file_size(file_index).wrapping_sub(file_offset));
 //|         read_or_write_bytes(session, open_files, tor, writable, file_index, file_offset, buf, bytes_this_pass, error);
 // [deviation: inout.003]
-read_or_write_bytes(session, open_files, tor, writable, file_index, file_offset, buf, bytes_this_pass, error);
+read_or_write_bytes(session, tor, writable, file_index, file_offset, buf, bytes_this_pass, error);
 //|         if (buf != nullptr)
 //|         {
 if !buf.is_null() {
 //|             buf += bytes_this_pass;
-// SAFETY: bytes_this_pass bytes of buf were just processed, so the advanced pointer stays inside the caller's buffer.
-buf = unsafe { buf.add(bytes_this_pass as usize) };
+buf = buf.wrapping_add(bytes_this_pass as usize);
 //|         }
 }
 //|         buflen -= bytes_this_pass;
@@ -457,35 +445,31 @@ return None;
 } }
 //|
 //|         auto begin = std::data(buffer);
-let mut begin: *mut u8 = buffer.as_mut_ptr();
+// [deviation: inout.009]
+let mut begin: usize = 0;
 //|         auto end = begin + block_len;
-// SAFETY: block_len bytes lie inside buffer, as upstream.
-let mut end: *mut u8 = unsafe { begin.add(block_len as usize) };
+let mut end: usize = begin.wrapping_add(block_len as usize);
 //|
 //|         // handle edge case where blocks aren't on piece boundaries:
 //|         if (block == begin_block) // `block` may begin before `piece` does
 //|         {
 if block == begin_block {
 //|             begin += (begin_byte - block_loc.byte);
-// SAFETY: the offset is inside the block buffer, as upstream.
-begin = unsafe { begin.add(begin_byte.wrapping_sub(block_loc.byte) as usize) };
+begin = begin.wrapping_add(begin_byte.wrapping_sub(block_loc.byte) as usize);
 //|         }
 }
 //|         if (block + 1U == end_block) // `block` may end after `piece` does
 //|         {
 if block.wrapping_add(1) == end_block {
 //|             end -= (block_loc.byte + block_len - end_byte);
-// SAFETY: the offset is inside the block buffer, as upstream.
-end = unsafe { end.sub(block_loc.byte.wrapping_add(block_len as u64).wrapping_sub(end_byte) as usize) };
+end = end.wrapping_sub(block_loc.byte.wrapping_add(block_len as u64).wrapping_sub(end_byte) as usize);
 //|         }
 }
 //|
 //|         sha.add(begin, end - begin);
-// SAFETY: begin and end both point into buffer, as upstream.
-sha.add(begin as *const c_void, unsafe { end.offset_from(begin) } as usize);
+sha.add(buffer[begin..end].as_ptr() as *const c_void, end.wrapping_sub(begin));
 //|         n_bytes_checked += (end - begin);
-// SAFETY: begin and end both point into buffer, as upstream.
-n_bytes_checked = n_bytes_checked.wrapping_add(unsafe { end.offset_from(begin) } as usize);
+n_bytes_checked = n_bytes_checked.wrapping_add(end.wrapping_sub(begin));
 //|     }
 block = block.wrapping_add(1); } }
 //|
@@ -544,6 +528,13 @@ let hash = recalculate_hash(tor, piece);
 // [deviation: inout.003]
 return hash.is_some() && hash.unwrap() == *tor.piece_hash(piece);
 //| }
+}
+
+// [deviation: inout.008]
+// Runs f with a short-lived exclusive reference to the session. The &mut exists only for the duration of f, so it never overlaps a reference derived from `tor` (whose session pointer is the same object).
+fn with_session<R>(session: *mut tr_session, f: impl FnOnce(&mut tr_session) -> R) -> R {
+    // SAFETY: session is the live session that owns the torrent being read or written, as upstream; f is called once and the reference is dropped before with_session returns.
+    f(unsafe { &mut *session })
 }
 
 // P6 U-C: regression test for UB-inout-001. Not translated.
