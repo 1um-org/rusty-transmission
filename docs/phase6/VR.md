@@ -27,3 +27,40 @@ Worker VR-1, main tree, serial, each script under `perl -e 'alarm shift; exec @A
 
 - rpc-diff: none.
 - difftest-parsers metainfo: not unexpected (U-F family), but wider than uf.md describes (note 1).
+
+## VR-3
+
+Worker VR-3, main tree, serial (one swarm scenario per call, no background shells). Binary check first: `target/linux/release/transmission-daemon` (mtime 2026-11-16 13:54:49) is newer than every file under `crates/` and than the last source commit (84a83e5, 13:48:32), so no rebuild. Swarm with `PROJ=p6vr LOG_SUFFIX=-p6-VR`. Nothing pushed, `scripts/` and `docs/upstream-watch/` not edited, `soaklong`, `soak-*`, `target/soak-long`, `ci-logs/soak-long/` and the miri/asan target dirs not touched.
+
+Swarm, 15 of 15 PASS (rounds and passed counts from the RESULT lines). The `udp-route` value is from each log header: auto (0 for non-tracker/utp/udp/dht/lpd names, 1 for tracker-smoke*, utp*, lpd*, dht*), then `SWARM_ROUTE=1` forced for the u7 set (D-611).
+
+| Scenario | udp-route | Result | Rounds | Log | I3 (for comparison) |
+|---|---|---|---|---|---|
+| `rs-to-ref` | 0 | PASS | 5/5 | `ci-logs/swarm-p4-rs-to-ref-p6-VR.log` | PASS 5/5 |
+| `ref-to-rs` | 0 | PASS | 5/5 | `ci-logs/swarm-p4-ref-to-rs-p6-VR.log` | PASS 5/5 |
+| `tracker-smoke` | 1 | PASS | 2/2 | `ci-logs/swarm-p4-tracker-smoke-p6-VR.log` | PASS 2/2 |
+| `tracker-smoke-utp` | 1 | PASS | 2/2 | `ci-logs/swarm-p4-tracker-smoke-utp-p6-VR.log` | PASS 2/2 |
+| `u8-verify` | 0 | PASS | 3/3 | `ci-logs/swarm-p4-u8-verify-p6-VR.log` | PASS 3/3 |
+| `u8-speed-up` | 0 | PASS | 3/3 | `ci-logs/swarm-p4-u8-speed-up-p6-VR.log` | PASS 3/3 |
+| `u8-speed-down` | 0 | PASS | 3/3 | `ci-logs/swarm-p4-u8-speed-down-p6-VR.log` | PASS 3/3 |
+| `u8-blocklist` | 0 | PASS | 3/3 | `ci-logs/swarm-p4-u8-blocklist-p6-VR.log` | not run in I3 |
+| `u8-move` | 0 | PASS | 3/3 | `ci-logs/swarm-p4-u8-move-p6-VR.log` | not run in I3 |
+| `u8-rename` | 0 | PASS | 3/3 | `ci-logs/swarm-p4-u8-rename-p6-VR.log` | not run in I3 |
+| `u7-transport-mixed` | 1 | PASS | 18/18 | `ci-logs/swarm-p4-u7-transport-mixed-p6-VR.log` | FAIL 10/18 (route 0) |
+| `u7-lpd-ref-to-rs` | 1 | PASS | 1/1 | `ci-logs/swarm-p4-u7-lpd-ref-to-rs-p6-VR.log` | FAIL 0/1 (route 0) |
+| `u7-lpd-rs-to-ref` | 1 | PASS | 1/1 | `ci-logs/swarm-p4-u7-lpd-rs-to-ref-p6-VR.log` | FAIL 0/1 (route 0) |
+| `u7-dht-rs-to-ref` | 1 | PASS | 1/1 | `ci-logs/swarm-p4-u7-dht-rs-to-ref-p6-VR.log` | PASS 1/1 |
+| `u7-dht-ref-to-rs` | 1 | PASS | 1/1 | `ci-logs/swarm-p4-u7-dht-ref-to-rs-p6-VR.log` | PASS 1/1 |
+
+The three I3 FAILs (`u7-transport-mixed`, `u7-lpd-ref-to-rs`, `u7-lpd-rs-to-ref`) pass here with `SWARM_ROUTE=1`, which matches the D-611 finding (`docs/phase6/I3-swarm-env.md`). The I3 runs were route 0. The route-0 runs were not repeated in VR-3, so the route-0 failure itself is not re-observed here.
+
+`scripts/smoke-webui.sh` (default `PROFILE=debug`, as in I3, under `perl -e 'alarm shift; exec @ARGV'` 3600 s): PASS. 29 checks PASS, 0 FAIL, `SUMMARY: 0 failure(s)`. Log `ci-logs/smoke-webui-p6-VR.log`.
+
+### Failures
+
+None. All 15 swarm scenarios and the web UI smoke passed.
+
+### Notes
+
+1. `scripts/swarm.sh` runs in `PROJ=p6vr`, which is separate from `soaklong`. Each scenario brought its own stack down afterwards.
+2. The `u7-*` scenarios were run only with `SWARM_ROUTE=1`, as the task requires.
