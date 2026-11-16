@@ -58,12 +58,11 @@ impl tr_completion {
             piece_is_wanted_: piece_is_wanted,
             block_info_: block_info,
             blocks_: tr_bitfield::new(0),
-            size_when_done_: std::cell::Cell::new(None),
-            has_valid_: std::cell::Cell::new(None),
+            size_when_done_: tr_completion__Cache::new(None), // [p6-fix: completion-cells]
+            has_valid_: tr_completion__Cache::new(None), // [p6-fix: completion-cells]
             size_now_: 0,
         };
-        // SAFETY: block_info is the torrent's live block info, as upstream
-        let block_count: u32 = unsafe { (*this.block_info_).block_count() };
+        let block_count: u32 = this.block_info().block_count();
         this.blocks_ = tr_bitfield::new(block_count as usize);
 //|         blocks_.set_has_none();
         this.blocks_.set_has_none();
@@ -130,8 +129,7 @@ impl tr_completion {
 impl tr_completion {
     pub fn has_piece(&self, piece: tr_piece_index_t) -> bool {
 //|         return block_info_->piece_size() != 0 && count_missing_blocks_in_piece(piece) == 0;
-        // SAFETY: block_info_ is the torrent's live block info, as upstream
-        let piece_size: u32 = unsafe { (*self.block_info_).piece_size() };
+        let piece_size: u32 = self.block_info().piece_size();
         return piece_size != 0 && self.count_missing_blocks_in_piece(piece) == 0;
 //|     }
     }
@@ -166,8 +164,7 @@ impl tr_completion {
 impl tr_completion {
     pub fn percent_complete(&self) -> f64 {
 //|         auto const denom = block_info_->total_size();
-        // SAFETY: block_info_ is the torrent's live block info, as upstream
-        let denom: u64 = unsafe { (*self.block_info_).total_size() };
+        let denom: u64 = self.block_info().total_size();
 //|         return denom != 0U ? std::clamp(double(size_now_) / denom, 0.0, 1.0) : 0.0;
         return if denom != 0 {
             let v: f64 = (self.size_now_ as f64) / (denom as f64);
@@ -243,8 +240,7 @@ impl tr_completion {
 impl tr_completion {
     pub fn count_missing_blocks_in_piece(&self, piece: tr_piece_index_t) -> usize {
 //|         auto const [begin, end] = block_info_->block_span_for_piece(piece);
-        // SAFETY: block_info_ is the torrent's live block info, as upstream
-        let tr_block_span_t { begin, end } = unsafe { (*self.block_info_).block_span_for_piece(piece) };
+        let tr_block_span_t { begin, end } = self.block_info().block_span_for_piece(piece);
 //|         return (end - begin) - blocks_.count(begin, end);
         return (end.wrapping_sub(begin) as usize).wrapping_sub(self.blocks_.count__2(begin as usize, end as usize));
 //|     }
@@ -256,8 +252,7 @@ impl tr_completion {
 impl tr_completion {
     pub fn count_missing_bytes_in_piece(&self, piece: tr_piece_index_t) -> usize {
 //|         return block_info_->piece_size(piece) - count_has_bytes_in_piece(piece);
-        // SAFETY: block_info_ is the torrent's live block info, as upstream
-        let piece_bytes: u32 = unsafe { (*self.block_info_).piece_size__2(piece) };
+        let piece_bytes: u32 = self.block_info().piece_size__2(piece);
         return ((piece_bytes as u64).wrapping_sub(self.count_has_bytes_in_piece(piece))) as usize;
 //|     }
     }
@@ -335,8 +330,7 @@ impl tr_completion {
 impl tr_completion {
     fn count_has_bytes_in_piece(&self, piece: tr_piece_index_t) -> u64 {
 //|         return count_has_bytes_in_span(block_info_->byte_span_for_piece(piece));
-        // SAFETY: block_info_ is the torrent's live block info, as upstream
-        let span: tr_byte_span_t = unsafe { (*self.block_info_).byte_span_for_piece(piece) };
+        let span: tr_byte_span_t = self.block_info().byte_span_for_piece(piece);
         return self.count_has_bytes_in_span(span);
 //|     }
     }
@@ -374,11 +368,38 @@ pub struct tr_completion {
     block_info_: *const tr_block_info,
     blocks_: tr_bitfield,
     // [deviation: completion.001]
-    size_when_done_: std::cell::Cell<Option<u64>>,
+    size_when_done_: tr_completion__Cache, // [p6-fix: completion-cells]
     // [deviation: completion.002]
-    has_valid_: std::cell::Cell<Option<u64>>,
+    has_valid_: tr_completion__Cache, // [p6-fix: completion-cells]
     size_now_: u64,
 }
+
+// [p6-fix: completion-cells] The lazy caches are written by the verify thread while the session thread reads
+// them, so they are a Mutex<Option<u64>> behind a Cell-like get/set API (each call locks once and never holds
+// the lock across a call into other code, so it cannot deadlock). Poisoning cannot matter: the guarded value
+// is a plain Copy Option, so a poisoned lock is simply taken over.
+#[derive(Debug, Default)]
+pub struct tr_completion__Cache(std::sync::Mutex<Option<u64>>); // [p6-fix: completion-cells]
+
+impl tr_completion__Cache {
+    fn new(v: Option<u64>) -> Self { // [p6-fix: completion-cells]
+        Self(std::sync::Mutex::new(v)) // [p6-fix: completion-cells]
+    } // [p6-fix: completion-cells]
+    fn get(&self) -> Option<u64> { // [p6-fix: completion-cells]
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) // [p6-fix: completion-cells]
+    } // [p6-fix: completion-cells]
+    fn set(&self, v: Option<u64>) { // [p6-fix: completion-cells]
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = v; // [p6-fix: completion-cells]
+    } // [p6-fix: completion-cells]
+} // [p6-fix: completion-cells]
+
+impl tr_completion {
+    // [p6-fix: completion-cells] one unsafe deref of the torrent's block info instead of one per use
+    fn block_info(&self) -> &tr_block_info { // [p6-fix: completion-cells]
+        // SAFETY: block_info_ is the torrent's live block info, which outlives its completion, as upstream
+        unsafe { &*self.block_info_ } // [p6-fix: completion-cells]
+    } // [p6-fix: completion-cells]
+} // [p6-fix: completion-cells]
 //@ upstream: libtransmission/completion.cc
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -439,16 +460,14 @@ impl tr_completion {
 //|     for (tr_piece_index_t piece = 0, n_pieces = block_info_->piece_count(); piece < n_pieces; ++piece)
 //|     {
         {
-            // SAFETY: block_info_ is the torrent's live block info, as upstream
-            let n_pieces: u32 = unsafe { (*self.block_info_).piece_count() };
+            let n_pieces: u32 = self.block_info().piece_count();
             let mut piece: tr_piece_index_t = 0;
             while piece < n_pieces {
 //|         if (has_piece(piece))
 //|         {
                 if self.has_piece(piece) {
 //|             size += block_info_->piece_size(piece);
-                    // SAFETY: block_info_ is the torrent's live block info, as upstream
-                    let piece_size: u32 = unsafe { (*self.block_info_).piece_size__2(piece) };
+                    let piece_size: u32 = self.block_info().piece_size__2(piece);
                     size = size.wrapping_add(piece_size as u64);
 //|         }
                 }
@@ -494,8 +513,7 @@ impl tr_completion {
 //|     {
         if self.has_all() {
 //|         return block_info_->total_size();
-            // SAFETY: block_info_ is the torrent's live block info, as upstream
-            return unsafe { (*self.block_info_).total_size() };
+            return self.block_info().total_size();
 //|     }
         }
 //|
@@ -505,16 +523,14 @@ impl tr_completion {
 //|     for (tr_piece_index_t piece = 0, n_pieces = block_info_->piece_count(); piece < n_pieces; ++piece)
 //|     {
         {
-            // SAFETY: block_info_ is the torrent's live block info, as upstream
-            let n_pieces: u32 = unsafe { (*self.block_info_).piece_count() };
+            let n_pieces: u32 = self.block_info().piece_count();
             let mut piece: tr_piece_index_t = 0;
             while piece < n_pieces {
 //|         if (piece_is_wanted_(piece))
 //|         {
                 if (self.piece_is_wanted_)(piece) {
 //|             size += block_info_->piece_size(piece);
-                    // SAFETY: block_info_ is the torrent's live block info, as upstream
-                    let piece_size: u32 = unsafe { (*self.block_info_).piece_size__2(piece) };
+                    let piece_size: u32 = self.block_info().piece_size__2(piece);
                     size = size.wrapping_add(piece_size as u64);
 //|         }
 //|         else
@@ -599,8 +615,7 @@ impl tr_completion {
 impl tr_completion {
     pub fn create_piece_bitfield(&self) -> Vec<u8> {
 //|     size_t const n = block_info_->piece_count();
-        // SAFETY: block_info_ is the torrent's live block info, as upstream
-        let piece_count: u32 = unsafe { (*self.block_info_).piece_count() };
+        let piece_count: u32 = self.block_info().piece_count();
         let n: usize = piece_count as usize;
 //|     auto pieces = tr_bitfield{ n };
         let mut pieces = tr_bitfield::new(n);
@@ -646,8 +661,7 @@ impl tr_completion {
 //|     blocks_.set(block);
         self.blocks_.set(block as usize, true);
 //|     size_now_ += block_info_->block_size(block);
-        // SAFETY: block_info_ is the torrent's live block info, as upstream
-        let block_size: u32 = unsafe { (*self.block_info_).block_size(block) };
+        let block_size: u32 = self.block_info().block_size(block);
         self.size_now_ = self.size_now_.wrapping_add(block_size as u64);
 //|
 //|     size_when_done_.reset();
@@ -668,8 +682,7 @@ impl tr_completion {
 //|     blocks_ = std::move(blocks);
         self.blocks_ = blocks;
 //|     size_now_ = count_has_bytes_in_span({ 0, block_info_->total_size() });
-        // SAFETY: block_info_ is the torrent's live block info, as upstream
-        let total_size: u64 = unsafe { (*self.block_info_).total_size() };
+        let total_size: u64 = self.block_info().total_size();
         self.size_now_ = self.count_has_bytes_in_span(tr_byte_span_t { begin: 0, end: total_size });
 //|     size_when_done_.reset();
         self.size_when_done_.set(None);
@@ -684,8 +697,7 @@ impl tr_completion {
 impl tr_completion {
     pub fn set_has_all(&mut self) {
 //|     auto const total_size = block_info_->total_size();
-        // SAFETY: block_info_ is the torrent's live block info, as upstream
-        let total_size: u64 = unsafe { (*self.block_info_).total_size() };
+        let total_size: u64 = self.block_info().total_size();
 //|
 //|     blocks_.set_has_all();
         self.blocks_.set_has_all();
@@ -704,8 +716,7 @@ impl tr_completion {
 impl tr_completion {
     pub fn add_piece(&mut self, piece: tr_piece_index_t) {
 //|     auto const span = block_info_->block_span_for_piece(piece);
-        // SAFETY: block_info_ is the torrent's live block info, as upstream
-        let span: tr_block_span_t = unsafe { (*self.block_info_).block_span_for_piece(piece) };
+        let span: tr_block_span_t = self.block_info().block_span_for_piece(piece);
 //|
 //|     for (tr_block_index_t block = span.begin; block < span.end; ++block)
 //|     {
@@ -737,8 +748,7 @@ impl tr_completion {
 //|     blocks_.unset(block);
         self.blocks_.unset(block as usize);
 //|     size_now_ -= block_info_->block_size(block);
-        // SAFETY: block_info_ is the torrent's live block info, as upstream
-        let block_size: u32 = unsafe { (*self.block_info_).block_size(block) };
+        let block_size: u32 = self.block_info().block_size(block);
         self.size_now_ = self.size_now_.wrapping_sub(block_size as u64);
 //|
 //|     size_when_done_.reset();
@@ -756,8 +766,7 @@ impl tr_completion {
 //|     for (auto [block, end] = block_info_->block_span_for_piece(piece); block < end; ++block)
 //|     {
         {
-            // SAFETY: block_info_ is the torrent's live block info, as upstream
-            let tr_block_span_t { begin, end } = unsafe { (*self.block_info_).block_span_for_piece(piece) };
+            let tr_block_span_t { begin, end } = self.block_info().block_span_for_piece(piece);
             let mut block: tr_block_index_t = begin;
             while block < end {
 //|         remove_block(block);
@@ -775,8 +784,7 @@ impl tr_completion {
 impl tr_completion {
     pub fn count_has_bytes_in_span(&self, mut span: tr_byte_span_t) -> u64 {
 //|     // confirm the span is valid
-        // SAFETY: block_info_ is the torrent's live block info, as upstream
-        let total_size: u64 = unsafe { (*self.block_info_).total_size() };
+        let total_size: u64 = self.block_info().total_size();
 //|     span.begin = std::clamp(span.begin, uint64_t{ 0 }, block_info_->total_size());
         span.begin = if span.begin < 0 { 0 } else if total_size < span.begin { total_size } else { span.begin };
 //|     span.end = std::clamp(span.end, uint64_t{ 0 }, block_info_->total_size());
@@ -795,11 +803,9 @@ impl tr_completion {
 //|
 //|     // get the block span of the byte span
 //|     auto const begin_block = block_info_->byte_loc(begin_byte).block;
-        // SAFETY: block_info_ is the torrent's live block info, as upstream
-        let begin_block: tr_block_index_t = unsafe { (*self.block_info_).byte_loc(begin_byte).block };
+        let begin_block: tr_block_index_t = self.block_info().byte_loc(begin_byte).block;
 //|     auto const final_block = block_info_->byte_loc(end_byte - 1).block;
-        // SAFETY: block_info_ is the torrent's live block info, as upstream
-        let final_block: tr_block_index_t = unsafe { (*self.block_info_).byte_loc(end_byte.wrapping_sub(1)).block };
+        let final_block: tr_block_index_t = self.block_info().byte_loc(end_byte.wrapping_sub(1)).block;
 //|
 //|     // if the entire span is in a single block
 //|     if (begin_block == final_block)
@@ -857,5 +863,54 @@ impl tr_completion {
 //|     return total;
         return total;
 //| }
+    }
+}
+
+// [p6-fix: completion-cells] regression test for the cross-thread lazy caches (docs/phase6/u6.md). Not translated.
+#[cfg(test)]
+mod p6_completion_cells_tests {
+    use super::*;
+
+    fn assert_sync<T: Sync>(_: &T) {}
+
+    // Compile-time check: the lazy caches are written by the verify thread while the session thread reads
+    // them, so their type must be Sync. With std::cell::Cell this function does not compile.
+    #[allow(dead_code)]
+    fn caches_are_sync(c: &tr_completion) {
+        assert_sync(&c.size_when_done_);
+        assert_sync(&c.has_valid_);
+    }
+
+    // Stress: one writer thread flips the cache (set / reset) while reader threads read it. Every value read
+    // must be None or a value the writer stored.
+    #[test]
+    fn cache_concurrent_reader_writer() {
+        let cache = tr_completion__Cache::new(None);
+        let stop = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|s| {
+            let readers: Vec<_> = (0..3)
+                .map(|_| {
+                    s.spawn(|| {
+                        let mut seen = 0u64;
+                        while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                            if let Some(v) = cache.get() {
+                                assert!(v % 7 == 0, "torn or foreign value {v}");
+                                seen += 1;
+                            }
+                        }
+                        seen
+                    })
+                })
+                .collect();
+            for i in 0..200_000u64 {
+                cache.set(Some(i * 7));
+                cache.set(None);
+            }
+            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+            for r in readers {
+                r.join().unwrap();
+            }
+        });
+        assert_eq!(cache.get(), None);
     }
 }
