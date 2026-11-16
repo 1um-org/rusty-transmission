@@ -10,6 +10,7 @@
 #        LOG_SUFFIX=             appended to the log name (swarm-p4-<scenario><suffix>.log)
 #        KEEP=1                  leave the stack running after the last scenario (you must run scripts/swarm.sh down)
 #        TRACKER_INTERVAL=20     tracker announce interval handed to clients, seconds
+#        PROJ=swarmp4            compose project name (parallel runs need distinct names)
 # Other:  scripts/swarm.sh down    remove the stack and its volumes
 # Files:  docker/swarm/{compose.yml,settings.json,daemon-entry.sh}  tools/swarm/{swarm.py,scenarios.py,tracker.py}
 #         target/swarm/out/<scenario>.json   machine readable result (per round: timings, per-peer evidence, checks)
@@ -25,8 +26,16 @@ export TRACKER_INTERVAL="${TRACKER_INTERVAL:-20}"
 # route libtransmission has no source address and drops all UDP (tools/swarm/addroute.py). auto = on for the scenarios
 # whose name starts with tracker-smoke, utp, udp, dht, lpd (set SWARM_ROUTE=0 or 1 to force).
 route_mode="${SWARM_ROUTE:-auto}"
-PROJ=swarmp4
+PROJ="${PROJ:-swarmp4}"      # compose project name (default swarmp4); a unit running in parallel sets its own, e.g. PROJ=u8
 C=(docker compose -p "$PROJ" -f "$root/docker/swarm/compose.yml")
+# Scenarios named u8-* (U8) also load docker/swarm/compose.u8.yml: the daemons' /cfg is mounted in the driver at /cfg/<daemon>,
+# settings can be injected through /cfg/u8-overrides.json (docker/swarm/daemon-entry.u8.sh), and, for u8-watch*, the daemons run
+# with restart: always so that the driver can restart one (RPC session_close, watch-dir is only read at daemon start).
+set_compose() {
+  C=(docker compose -p "$PROJ" -f "$root/docker/swarm/compose.yml")
+  case "$1" in u8-*) C+=(-f "$root/docker/swarm/compose.u8.yml") ;; esac
+  case "$1" in u8-watch*) export U8_RESTART=always ;; *) export U8_RESTART=no ;; esac
+}
 TIMEOUT="${SWARM_TIMEOUT:-540}"
 SUF="${LOG_SUFFIX:-}"
 mkdir -p "$SWARM_OUT" "$root/ci-logs"
@@ -45,6 +54,7 @@ trap '[ "${KEEP:-}" = 1 ] || down' EXIT
 fail=0
 for s in "$@"; do
   log="$root/ci-logs/swarm-p4-$s$SUF.log"
+  set_compose "$s"
   down
   rm -f "$SWARM_OUT/$s.json"
   case "$route_mode" in
@@ -68,10 +78,10 @@ for s in "$@"; do
   perl -e 'alarm shift; exec @ARGV' $((TIMEOUT + 30)) \
     "${C[@]}" run --rm -T --entrypoint timeout driver "$TIMEOUT" python3 /swarm/swarm.py run "$s" --out=/out >>"$log" 2>&1
   rc=$?
-  echo "# ---- container states (service status exit-code oom-killed finished-at)" >>"$log"
+  echo "# ---- container states (service status exit-code oom-killed restart-count finished-at)" >>"$log"
   for svc in tracker ref1 ref2 rs1 rs2; do
     cid=$("${C[@]}" ps -a -q "$svc" 2>/dev/null | head -1)
-    [ -n "$cid" ] && echo "$svc $(docker inspect -f '{{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} {{.State.FinishedAt}}' "$cid")" >>"$log"
+    [ -n "$cid" ] && echo "$svc $(docker inspect -f '{{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} restarts={{.RestartCount}} {{.State.FinishedAt}}' "$cid")" >>"$log"
   done
   for svc in tracker ref1 ref2 rs1 rs2; do
     { echo "# ---- logs $svc"; "${C[@]}" logs --no-color --no-log-prefix "$svc" 2>&1; } >>"$log"

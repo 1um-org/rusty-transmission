@@ -110,3 +110,6 @@ def tracker_smoke(sw):
 @scenario("tracker-smoke-utp", "as tracker-smoke but with uTP enabled on every daemon (the UDP tracker answer is the point)")
 def tracker_smoke_utp(sw):
     return matrix(sw, ["rs1", "ref1"], ["rs2", "ref2"], payloads=["udp_1m", "noncompact_1m"], utp=True)
+
+import scen_u7  # noqa: E402,F401 - Phase 4 U7 scenarios (u7-*)
+import scen_u8  # noqa: E402,F401 - Phase 4 U8 scenarios (u8-*)

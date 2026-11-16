@@ -1,0 +1,32 @@
+# U8 override of compose.yml (docker compose -f compose.yml -f compose.u8.yml; scripts/swarm.sh adds it for u8-* scenarios).
+#  - every daemon starts through daemon-entry.u8.sh (settings injection from /cfg/u8-overrides.json)
+#  - restart policy ${U8_RESTART} (swarm.sh: always for u8-watch*, so that the driver can restart a daemon through the RPC
+#    session_close; no for everything else, so that a daemon crash stays visible)
+#  - the driver sees every daemon's /cfg at /cfg/<daemon> (blocklists, torrents/, resume/, watch directory, overrides)
+x-u8: &u8
+  entrypoint: ["/bin/sh", "/swarm/daemon-entry-u8.sh"]
+  restart: ${U8_RESTART:-no}
+
+services:
+  ref1:
+    <<: *u8
+    volumes:
+      - ./daemon-entry.u8.sh:/swarm/daemon-entry-u8.sh:ro
+  ref2:
+    <<: *u8
+    volumes:
+      - ./daemon-entry.u8.sh:/swarm/daemon-entry-u8.sh:ro
+  rs1:
+    <<: *u8
+    volumes:
+      - ./daemon-entry.u8.sh:/swarm/daemon-entry-u8.sh:ro
+  rs2:
+    <<: *u8
+    volumes:
+      - ./daemon-entry.u8.sh:/swarm/daemon-entry-u8.sh:ro
+  driver:
+    volumes:
+      - ref1-cfg:/cfg/ref1
+      - ref2-cfg:/cfg/ref2
+      - rs1-cfg:/cfg/rs1
+      - rs2-cfg:/cfg/rs2
