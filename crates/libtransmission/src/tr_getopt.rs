@@ -71,6 +71,8 @@ pub struct tr_option {
     pub arg: tr_option__Arg,
     pub argName: *const c_char,
 }
+// Not pub: these helpers are called only with pointers that come from the public tr_getopt / tr_getopt_usage contract (NUL-terminated strings,
+// a val == 0 terminated table, an argv of argc entries); the invariant is documented at each helper, not enforced by the type (review U1-3).
 // P6 U1: safe views over the C-style inputs (option table, argv, C strings). Each helper holds the one `unsafe` that states the
 // invariant upstream relies on; the rest of the module works on slices, `&tr_option` and `&[u8]`.
 fn opt_sv(p: *const c_char) -> &'static [u8] {
@@ -483,6 +485,10 @@ pub fn tr_getopt(usage: *const c_char, argc: i32, argv: *const *const c_char, op
 //|
 //|     *setme_optarg = nullptr;
     *setme_optarg = std::ptr::null();
+    // P6 U1 (review U1-2): a null argv (or one that cannot hold argc entries) is read as "no arguments" instead of panicking on args[i].
+    if args.len() < argc.max(0) as usize {
+        return TR_OPT_DONE as i32;
+    }
 //|
 //|     /* handle the builtin 'help' option */
 //|     for (int i = 1; i < argc; ++i)

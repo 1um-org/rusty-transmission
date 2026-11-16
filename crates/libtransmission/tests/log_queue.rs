@@ -1,0 +1,61 @@
+// P6 U1 (review R2, U1-1): the log queue is process-wide state (and `torrents_test` counts queued messages), so this test
+// lives in its own integration-test binary, i.e. its own process. One test only: it owns the queue.
+use libtransmission::log::*;
+
+const MESSAGES: i64 = TrLogMaxQueueLength as i64 + 5;
+
+#[test]
+fn queue_keeps_order_is_capped_and_can_be_freed() {
+    tr_logSetLevel(TR_LOG_ERROR);
+    tr_logSetQueueEnabled(true);
+
+    // Distinct lines, so the per-(file, line) repeat limit of tr_logAddMessage never applies.
+    for i in 0..MESSAGES {
+        tr_logAddMessage(
+            c"log_queue.rs".as_ptr(),
+            i,
+            TR_LOG_ERROR,
+            format!("m{i}").into_bytes(),
+            b"name",
+        );
+    }
+
+    let head = tr_logGetQueue();
+    let mut count: i64 = 0;
+    let mut walk = head;
+    while !walk.is_null() {
+        // SAFETY: walk is a node of the list returned by tr_logGetQueue, which is freed only after this loop.
+        let m = unsafe { &*walk };
+        // the 5 oldest messages were dropped; the rest are in logging order
+        let expected_line = 5 + count;
+        assert_eq!(m.line, expected_line);
+        assert_eq!(m.message, format!("m{expected_line}").into_bytes());
+        assert_eq!(m.name, b"name");
+        assert_eq!(m.file, b"log_queue.rs");
+        assert_eq!(m.level, TR_LOG_ERROR);
+        count += 1;
+        walk = m.next;
+    }
+    assert_eq!(count, TrLogMaxQueueLength as i64);
+    tr_logFreeQueue(head);
+
+    // the queue was emptied by tr_logGetQueue
+    assert!(tr_logGetQueue().is_null());
+
+    // a single message makes a one-element list
+    tr_logAddMessage(
+        c"log_queue.rs".as_ptr(),
+        1_000_000,
+        TR_LOG_ERROR,
+        b"last".to_vec(),
+        b"name",
+    );
+    let one = tr_logGetQueue();
+    assert!(!one.is_null());
+    // SAFETY: one is the non-null head of the list returned by tr_logGetQueue, freed below.
+    assert!(unsafe { (*one).next.is_null() });
+    tr_logFreeQueue(one);
+    assert!(tr_logGetQueue().is_null());
+
+    tr_logSetQueueEnabled(false);
+}
