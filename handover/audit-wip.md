@@ -38,3 +38,4 @@ TEST-ONLY functions may be removed with their tests, only as the plan's FINAL un
 - A09 done: review/disk-io.md (19 bugs: 3M 16L; ~93/129 prod unsafe removable; rewrite: cache, tr_buffer, file_capacity). A04 started
 - A03 done: review/torrent.md (12 bugs: 3M 9L; ~340/383 unsafe removable; rewrite: tr_torrent object model, raw-pointer C-API layer). A12 started
 - A02 done: review/peer-wire.md (12 bugs: 1H 3M 8L; ~170/226 prod unsafe removable; rewrite: bandwidth tree, peer_socket, handshake SM, peer_msgs event queue). A13 started
+- A04 done: review/session.md (21 bugs: 7M 14L; ~275/438 unsafe removable; 5 rewrite). Coverage of bundled files re-verified (every file has its finding). A01 started
