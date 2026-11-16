@@ -1599,10 +1599,16 @@ impl tr_peerIo {
 //|     {
         } else if !(*this).inbuf_.empty() {
 //|         can_read_wrapper(n_read);
+            // [p6-fix: UB-peer_io-001] decide before the call: for a TCP io (event_read_cb holds no ref, and upstream never touches `this` after can_read_wrapper because the io can destruct inside it) `this` is not read afterwards
+            let utp_io = (*this).socket_.is_utp();
+            // [p6-fix: UB-peer_io-001] a uTP io is reached from the bandwidth pulse only; take a ref as utp_on_read does so that `this` stays valid for the call below
+            let keep_alive = if utp_io { (*this).weak_this.lock() } else { shim::SharedPtr::null() };
             Self::can_read_wrapper(this, n_read);
-            // [p6-fix: UB-peer_io-001] a bandwidth-pulse read of a uTP io consumed inbuf_; tell libutp, as utp_on_read does (otherwise the sender waits out its 15 s zero-window timer)
-            // [p6-fix: UB-peer_io-001] the caller (bandwidth allocate) holds a ref for the whole pass, so `this` is alive here; is_utp() is re-checked because can_read_ may have closed the socket
-            if (*this).socket_.is_utp() { Self::utp_read_drained_after_pulse((*this).socket_.handle.utp); }
+            // [p6-fix: UB-peer_io-001] a bandwidth-pulse read of a uTP io consumed inbuf_; tell libutp, as utp_on_read does (otherwise the sender waits out its 15 s zero-window timer); is_utp() is re-checked because can_read_ may have closed the socket
+            // SAFETY: utp_io holds, so keep_alive keeps the io alive; is_utp() holds, so handle.utp is the live UTP socket.
+            if utp_io && (*this).socket_.is_utp() { Self::utp_read_drained_after_pulse((*this).socket_.handle.utp); }
+            // [p6-fix: UB-peer_io-001]
+            drop(keep_alive);
 //|     }
         }
 //|
@@ -2295,5 +2301,59 @@ mod p6_utp_drained_tests {
     TEST_F!(SessionTest, p6_ub_peer_io_001_pulse_read_with_empty_inbuf_does_not_call_utp_read_drained, |this| {
         let (_n_read, calls, _utp) = pulse_read_with_utp_socket(this, 0);
         EXPECT_EQ!(0usize, calls.len());
+    });
+
+    // [p6-fix: UB-peer_io-001] U5-1: try_read has a second caller, event_read_cb (TCP), that holds no ref; the io
+    // can be freed inside can_read_wrapper (here: can_read_ drops the last external ref, so the keep_alive inside
+    // can_read_wrapper is the last one). try_read must not touch `this` afterwards. A use-after-free here is
+    // only reliably caught by a sanitizer or Miri; the test pins the sequence and checks the io is gone.
+    fn drop_last_ref_can_read(_io: *mut tr_peerIo, user_data: *mut c_void, _piece: &mut usize) -> ReadState {
+        // SAFETY: user_data is the Box<SharedPtr<tr_peerIo>> leaked by the test below, taken exactly once.
+        let stash = unsafe { Box::from_raw(user_data as *mut shim::SharedPtr<tr_peerIo>) };
+        drop(stash);
+        // Later ends the can_read_wrapper loop at once (Break would call back with the unread byte still queued)
+        ReadState::Later
+    }
+
+    TEST_F!(SessionTest, p6_ub_peer_io_001_tcp_try_read_survives_io_freed_in_can_read, |this| {
+        let mut fds = [0i32; 2];
+        // SAFETY: fds is a two-int array, as socketpair requires.
+        let rc = unsafe { libc::socketpair(libc::AF_UNIX, libc::SOCK_STREAM, 0, fds.as_mut_ptr()) };
+        ASSERT_EQ!(0, rc);
+        let session_ptr = shim::AssertSend(this.session_);
+        let (tx, rx) = mpsc::channel::<shim::AssertSend<(bool, usize)>>();
+        let fd = fds[0];
+        // SAFETY: session is live for the whole test; the closure runs on its session thread.
+        unsafe {
+            tr_session::run_in_session_thread(
+                this.session_,
+                move |(session, tx): (shim::AssertSend<*mut tr_session>, mpsc::Sender<shim::AssertSend<(bool, usize)>>)| {
+                    let session = session.0;
+                    let addr = tr_socket_address::from_string(b"127.0.0.1:51413").unwrap();
+                    // SAFETY: session is live; fd is our end of the socket pair, owned by the io from here on.
+                    unsafe {
+                        let socket = tr_peer_socket::new__2(&*session, &addr, fd);
+                        let io = tr_peerIo::new_incoming(session, &mut (*session).top_bandwidth_ as *mut tr_bandwidth, socket);
+                        let ptr = io.get();
+                        let weak = io.downgrade();
+                        let n_strong = io.use_count();
+                        (*ptr).set_callbacks(Some(drop_last_ref_can_read), None, None, Box::into_raw(Box::new(io)) as *mut c_void);
+                        // the io's only strong ref is now in the stash; the callback drops it inside can_read_wrapper
+                        let n = tr_peerIo::try_read(ptr, 3000);
+                        let _ = n;
+                        tx.send(shim::AssertSend((weak.lock().is_some(), n_strong))).unwrap();
+                    }
+                },
+                ((session_ptr, tx),),
+            );
+        }
+        // the peer end writes one byte so that try_read has data to hand to can_read_
+        // SAFETY: fds[1] is our end of the pair; the byte is a live one-byte buffer.
+        unsafe { libc::write(fds[1], [0u8].as_ptr() as *const c_void, 1) };
+        let (still_alive, n_strong) = rx.recv_timeout(std::time::Duration::from_secs(10)).expect("try_read ran on the session thread").0;
+        // SAFETY: fds[1] is closed once.
+        unsafe { libc::close(fds[1]) };
+        EXPECT_FALSE!(still_alive);
+        EXPECT_EQ!(1usize, n_strong);
     });
 }
