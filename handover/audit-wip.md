@@ -19,3 +19,7 @@ Dispatch: 4 haiku dispatchers (D1 T001-T045, D2 T046-T090, D3 T091-T135, D4 T136
 
 ## User ruling (binding)
 "No bugs should be kept, we must fix all of them." Appended to the brief; must go verbatim into PLAN.md top rules and owner-handover.md. Reviewers sweep DEVIATIONS.md, UPSTREAM_BUGS.md, DECISIONS.md for knowingly-left bugs; no won't-fix category; not-a-bug only with opus reasoning.
+
+## Step 3 progress
+- A16 ledger sweep done: `docs/audit/review/ledger-bugs.md` (94 entries: 50 still present (9 med, 41 low), 23 fixed, 21 not-a-bug).
+- Housekeeping survey done: `docs/audit/housekeeping.md`.
