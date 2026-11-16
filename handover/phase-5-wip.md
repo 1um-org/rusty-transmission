@@ -48,3 +48,6 @@ Parallel: Phase 4 COORD finishing U11 (Rust stall fix) in the same tree; commit 
 - In flight: P5-U4c (sonnet) regression tests for the 4 divergences (pre-fix amd64 FAIL / post-fix PASS); P5-U4d (haiku) `PLATFORMS=linux/amd64 scripts/docker-ci.sh`.
 - Next: VR (rebuild both from latest HEAD, incl. P4 U11 if landed; docker-ci both), then `handover/phase-5.md`.
 - P5-U4c closed: 7e59ed9: 4 regression tests (3 in `crates/libtransmission/src/tests/phase5_regress.rs`, 1 in `magnet_metainfo.rs`): all 4 FAIL on pre-fix amd64, PASS post-fix on amd64 and arm64 (`docs/phase5/U4b-x86.md` §U4c). U4b fully closed.
+- P5-U4d closed: d45472c: `PLATFORMS=linux/amd64 scripts/docker-ci.sh` → DOCKER-CI PASS (all 10 smoke steps, amd64 image 102.3 MB). Build was cache-warm (38 s), so VR rebuilds with no cache. Trailer is the worker's own attribution line again (D-204 note applies).
+- P4 U11 concluded "not a Rust defect" (824c571, C++ stalls the same), so no pending Rust fix to wait for.
+- P5-VR (haiku) in flight: `NO_CACHE=1` docker-ci both platforms from a clean HEAD tree, inspect table, compose recheck, acceptance readiness (no public run).
