@@ -1600,6 +1600,9 @@ impl tr_peerIo {
         } else if !(*this).inbuf_.empty() {
 //|         can_read_wrapper(n_read);
             Self::can_read_wrapper(this, n_read);
+            // [p6-fix: UB-peer_io-001] a bandwidth-pulse read of a uTP io consumed inbuf_; tell libutp, as utp_on_read does (otherwise the sender waits out its 15 s zero-window timer)
+            // [p6-fix: UB-peer_io-001] the caller (bandwidth allocate) holds a ref for the whole pass, so `this` is alive here; is_utp() is re-checked because can_read_ may have closed the socket
+            if (*this).socket_.is_utp() { Self::utp_read_drained_after_pulse((*this).socket_.handle.utp); }
 //|     }
         }
 //|
@@ -1607,6 +1610,22 @@ impl tr_peerIo {
         return n_read;
 //| }
     }
+}
+// [p6-fix: UB-peer_io-001] seam for the fix above: the libutp call, or (unit tests only) a per-thread record of the call
+impl tr_peerIo {
+    // [p6-fix: UB-peer_io-001]
+    // SAFETY: `utp` is the live UTP socket of a tr_peerIo (non-test builds); test builds only record the pointer.
+    unsafe fn utp_read_drained_after_pulse(utp: *mut UTPSocket) {
+        #[cfg(test)]
+        P6_UTP_READ_DRAINED_AFTER_PULSE.with(|v| v.borrow_mut().push(utp));
+        #[cfg(not(test))]
+        utp_read_drained(utp);
+    }
+}
+// [p6-fix: UB-peer_io-001]
+#[cfg(test)]
+thread_local! {
+    static P6_UTP_READ_DRAINED_AFTER_PULSE: std::cell::RefCell<Vec<*mut UTPSocket>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 //|
 //| void tr_peerIo::event_read_cb([[maybe_unused]] evutil_socket_t fd, short /*event*/, void* vio)
@@ -2214,4 +2233,67 @@ impl tr_peerIo {
 // [no-equivalent: preprocessor directive]
 //| }
     }
+}
+
+// [p6-fix: UB-peer_io-001] Rust-only regression test (Phase 6 U5), not translated from upstream.
+// A uTP io whose inbuf_ holds data is read by the bandwidth pulse (`flush(TR_DOWN, ..)` -> `try_read`).
+// Before the fix nothing told libutp that inbuf_ drained, so the sender stalled on its 15 s zero-window
+// timer; the test asserts that `utp_read_drained` is requested for the io's socket on that path. The
+// "socket" is zeroed heap memory: libutp is never entered (the seam records the call instead) and the
+// fake socket is detached from the io before the io is dropped, so libutp's utp_close is not reached.
+#[cfg(test)]
+mod p6_utp_drained_tests {
+    use super::*;
+    use crate::tests::test_fixtures::*;
+    use std::sync::mpsc;
+
+    fn pulse_read_with_utp_socket(this: &mut SessionTest, inbuf_bytes: usize) -> (usize, Vec<*mut UTPSocket>, *mut UTPSocket) {
+        let session_ptr = shim::AssertSend(this.session_);
+        let (tx, rx) = mpsc::channel::<shim::AssertSend<(usize, Vec<*mut UTPSocket>, *mut UTPSocket)>>();
+        // SAFETY: session is live for the whole test; the closure runs on its session thread, as the daemon's io code does.
+        unsafe {
+            tr_session::run_in_session_thread(
+                this.session_,
+                move |(session, tx): (shim::AssertSend<*mut tr_session>, mpsc::Sender<shim::AssertSend<(usize, Vec<*mut UTPSocket>, *mut UTPSocket)>>)| {
+                    let session = session.0;
+                    let mut fake_utp = vec![0u64; 8192];
+                    let utp = fake_utp.as_mut_ptr() as *mut UTPSocket;
+                    let addr = tr_socket_address::from_string(b"127.0.0.1:51413").unwrap();
+                    // SAFETY: session is live; utp points at zeroed memory that outlives the io (libutp only writes the userdata field of it).
+                    unsafe {
+                        let socket = tr_peer_socket::new__3(&addr, utp);
+                        let io = tr_peerIo::new_incoming(session, &mut (*session).top_bandwidth_ as *mut tr_bandwidth, socket);
+                        assert!((*io.get()).is_utp());
+                        let data = vec![0xABu8; inbuf_bytes];
+                        if !data.is_empty() {
+                            (*io.get()).inbuf_.add(data.as_ptr() as *const c_void, data.len());
+                        }
+                        P6_UTP_READ_DRAINED_AFTER_PULSE.with(|v| v.borrow_mut().clear());
+                        // the bandwidth pulse's read path (tr_bandwidth::allocate -> flush)
+                        let n = (*io.get()).flush(TR_DOWN, 3000);
+                        let calls = P6_UTP_READ_DRAINED_AFTER_PULSE.with(|v| v.borrow().clone());
+                        // detach the fake socket so that dropping the io does not call utp_close on it
+                        let fake = std::mem::replace(&mut (*io.get()).socket_, tr_peer_socket::new());
+                        std::mem::forget(fake);
+                        drop(io);
+                        tx.send(shim::AssertSend((n, calls, utp))).unwrap();
+                    }
+                },
+                ((session_ptr, tx),),
+            );
+        }
+        rx.recv_timeout(std::time::Duration::from_secs(10)).expect("pulse read ran on the session thread").0
+    }
+
+    TEST_F!(SessionTest, p6_ub_peer_io_001_pulse_read_calls_utp_read_drained, |this| {
+        let (n_read, calls, utp) = pulse_read_with_utp_socket(this, 100);
+        EXPECT_EQ!(0usize, n_read);
+        // exactly one utp_read_drained(), for this io's socket (fails before the fix: no call)
+        EXPECT_EQ!(vec![utp], calls);
+    });
+
+    TEST_F!(SessionTest, p6_ub_peer_io_001_pulse_read_with_empty_inbuf_does_not_call_utp_read_drained, |this| {
+        let (_n_read, calls, _utp) = pulse_read_with_utp_socket(this, 0);
+        EXPECT_EQ!(0usize, calls.len());
+    });
 }
