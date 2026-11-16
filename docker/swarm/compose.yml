@@ -81,13 +81,34 @@ services:
       - ./daemon-entry.sh:/swarm/daemon-entry.sh:ro
       - ../../tools/swarm/addroute.py:/swarm/addroute.py:ro
 
+  # U7: HTTP file server for BEP 19 web seeds (tools/swarm/webseed.py): serves the driver's payload directory
+  # (/work/payloads, named volume `work`, read-only) with Range support; counts bytes per client (GET /_stats).
+  webseed:
+    image: rusty-transmission/reference:4.1.4
+    entrypoint: ["python3", "/swarm/webseed.py"]
+    networks: [swarm]
+    stop_grace_period: 3s
+    volumes:
+      - ../../tools/swarm:/swarm:ro
+      - work:/work:ro
+
+  # U7: mini mainline DHT (tools/swarm/dhtlab.py): 12 virtual DHT nodes (udp 7001-7012, stats on tcp 7000). libtransmission
+  # only uses the DHT with at least 4 good and 9 known nodes, which four daemons cannot provide (see the script).
+  dhtlab:
+    image: rusty-transmission/reference:4.1.4
+    entrypoint: ["python3", "/swarm/dhtlab.py"]
+    networks: [swarm]
+    stop_grace_period: 3s
+    volumes:
+      - ../../tools/swarm:/swarm:ro
+
   driver:
     image: rusty-transmission/reference:4.1.4   # python3 and transmission-create
     entrypoint: ["python3", "/swarm/swarm.py"]
     command: ["list"]
     networks: [swarm]
     working_dir: /work
-    depends_on: [tracker, ref1, ref2, rs1, rs2]
+    depends_on: [tracker, webseed, dhtlab, ref1, ref2, rs1, rs2]
     environment:
       SWARM_DAEMONS: ref1=ref,ref2=ref,rs1=rs,rs2=rs
       SWARM_TRACKER: tracker:6969
@@ -97,6 +118,10 @@ services:
       - ref2-dl:/dl/ref2
       - rs1-dl:/dl/rs1
       - rs2-dl:/dl/rs2
+      - ref1-cfg:/cfgs/ref1      # U7: the driver writes dht.bootstrap into a daemon's config dir (DHT scenarios)
+      - ref2-cfg:/cfgs/ref2
+      - rs1-cfg:/cfgs/rs1
+      - rs2-cfg:/cfgs/rs2
       - work:/work
       - ${SWARM_OUT:-../../target/swarm/out}:/out
 

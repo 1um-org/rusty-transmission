@@ -12,7 +12,8 @@ HTTP endpoints
   /stats?log=1           ... plus the full announce log
   /admin/set?k=v&...     change the configuration at run time: interval, min_interval, fail (failure reason
                          returned to every announce, empty clears it), delay (seconds, delays the answer),
-                         noncompact (0/1), expire (seconds after which a silent peer is dropped)
+                         noncompact (0/1), expire (seconds after which a silent peer is dropped),
+                         allow (U7: `req:ip,ip;req:ip` restricts which peers each requester IP is handed)
 UDP: connect, announce, scrape, error (BEP 15).
 
 Environment: TRACKER_PORT (6969), TRACKER_INTERVAL (20 s), TRACKER_MIN_INTERVAL (10 s), TRACKER_NONCOMPACT (0).
@@ -37,7 +38,9 @@ CONFIG = {
     "fail": "",
     "delay": 0.0,
     "expire": 0,  # 0 = 3 * interval
+    "allow": "",  # U7: "<requester>:<ip>,<ip>;<requester>:<ip>" = those requesters are only handed the listed peers (PEX test)
 }
+ALLOW = {}  # parsed CONFIG["allow"]: requester ip -> set of peer ips it may be handed
 LOCK = threading.Lock()
 SWARMS = {}  # info_hash (bytes) -> {"peers": {peer_id: dict}, "completed": int, "events": {...}, "announces": int}
 COUNTERS = {"http_announce": 0, "http_scrape": 0, "udp_connect": 0, "udp_announce": 0, "udp_scrape": 0, "errors": 0}
@@ -108,6 +111,8 @@ def do_announce(proto, ih, peer_id, ip, port, uploaded, downloaded, left, event,
         if numwant < 0 or numwant > 200:
             numwant = 50
         others = [(d["ip"], d["port"], p) for p, d in sw["peers"].items() if p != peer_id]
+        if ip in ALLOW:
+            others = [o for o in others if o[0] in ALLOW[ip]]
         random.shuffle(others)
         others = others[:numwant]
         entry = {"t": round(time.time() - START, 3), "proto": proto, "ih": ih.hex(), "peer": "%s:%d" % (ip, port),
@@ -212,6 +217,12 @@ class Handler(BaseHTTPRequestHandler):
                     CONFIG[k] = float(v)
                 elif k == "fail":
                     CONFIG[k] = v
+                elif k == "allow":
+                    CONFIG[k] = v
+                    ALLOW.clear()
+                    for part in filter(None, v.split(";")):
+                        req, _, ips = part.partition(":")
+                        ALLOW[req] = set(filter(None, ips.split(",")))
             log("ADMIN config %s" % json.dumps(CONFIG))
             return self.reply(json.dumps(CONFIG).encode(), "application/json")
         self.reply(b"not found\n", code=404)
