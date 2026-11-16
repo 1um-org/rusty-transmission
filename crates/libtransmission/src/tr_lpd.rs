@@ -190,6 +190,83 @@ use crate::shim::sys::evutil_socket_t;
 use std::ffi::{c_short, c_void};
 //| #include "libtransmission/utils-ev.h" // for tr_net_init()
 use crate::utils_ev::*;
+
+// [deviation: tr_lpd.200]
+// Safe wrappers for the libc and libevent calls this file makes (P6 U13): every call site below used to carry its own unsafe block and
+// pointer casts; each wrapper holds the single unsafe call for its function and takes references or slices instead of pointers.
+// socket(domain, SOCK_DGRAM, 0)
+fn sys_socket(domain: i32) -> tr_socket_t {
+    // SAFETY: socket() takes only integer arguments and has no pointer preconditions.
+    unsafe { libc::socket(domain, libc::SOCK_DGRAM, 0) }
+}
+// setsockopt with a plain-data option value (the kernel reads size_of::<T>() bytes from it)
+fn sys_setsockopt<T: Copy>(fd: tr_socket_t, level: i32, name: i32, value: &T) -> i32 {
+    // SAFETY: value is a live reference, so it is valid for the size_of::<T>() bytes passed; setsockopt only reads them.
+    unsafe { libc::setsockopt(fd, level, name, value as *const T as *const c_void, std::mem::size_of::<T>() as libc::socklen_t) }
+}
+// bind(sock, ss, sslen)
+fn sys_bind(sock: tr_socket_t, ss: &libc::sockaddr_storage, sslen: libc::socklen_t) -> i32 {
+    // SAFETY: ss is a live sockaddr_storage, large enough for any sockaddr; bind only reads the first sslen bytes of it, and the kernel rejects a length that does not match the family.
+    unsafe { libc::bind(sock, ss as *const libc::sockaddr_storage as *const libc::sockaddr, sslen) }
+}
+// recvfrom(s, buf, buf.len(), 0, from, fromlen)
+fn sys_recvfrom(s: tr_socket_t, buf: &mut [u8], from: &mut libc::sockaddr_storage, fromlen: &mut libc::socklen_t) -> isize {
+    // SAFETY: buf is a live slice and recvfrom writes at most buf.len() bytes into it; from and fromlen are live exclusive references and the kernel writes at most *fromlen bytes into from (callers pass its size).
+    unsafe { libc::recvfrom(s, buf.as_mut_ptr() as *mut c_void, buf.len(), 0, from as *mut libc::sockaddr_storage as *mut libc::sockaddr, fromlen) }
+}
+// sendto(sock, buf, buf.len(), 0, to, sizeof(*to)) for a sockaddr_in or sockaddr_in6
+fn sys_sendto<T: Copy>(sock: tr_socket_t, buf: &[u8], to: &T) -> isize {
+    // SAFETY: buf is a live slice and to a live reference to a whole sockaddr value of size_of::<T>() bytes; sendto only reads them.
+    unsafe { libc::sendto(sock, buf.as_ptr() as *const c_void, buf.len(), 0, to as *const T as *const libc::sockaddr, std::mem::size_of::<T>() as libc::socklen_t) }
+}
+// evutil_make_socket_nonblocking(sock)
+fn sys_make_socket_nonblocking(sock: tr_socket_t) -> i32 {
+    // SAFETY: takes only a descriptor; libevent has no other precondition.
+    unsafe { evutil_make_socket_nonblocking(sock) }
+}
+// event_add(ev, nullptr) on the event an owner holds; a null event (event_new failed) is left alone instead of crashing libevent
+fn sys_event_add(ev: &evhelpers::event_unique_ptr) -> i32 {
+    let p = ev.get();
+    if p.is_null() {
+        return -1;
+    }
+    // SAFETY: p is the live event the owner holds (non-null, checked above); a null timeout means no timer.
+    unsafe { event_add(p, std::ptr::null()) }
+}
+// tr_strerror(code) as a byte string
+fn strerror_sv(code: i32) -> &'static [u8] {
+    // SAFETY: tr_strerror returns a NUL-terminated static string.
+    unsafe { shim::cstr_to_sv(tr_strerror(code)) }
+}
+// tr_socket_address::from_sockaddr of a local sockaddr_storage
+fn address_of_storage(from: &libc::sockaddr_storage) -> Option<tr_socket_address> {
+    // SAFETY: from is a live sockaddr_storage, which is valid storage for any sockaddr family.
+    unsafe { tr_socket_address::from_sockaddr(from as *const libc::sockaddr_storage as *const libc::sockaddr) }
+}
+// the info-hash string of a mediator torrent entry (upstream's string_view field)
+fn torrent_info_hash_str(tor: &tr_lpd__Mediator__TorrentInfo) -> &[u8] {
+    // SAFETY: info_hash_str points at the mediator's info-hash string, which stays live while the entry does (the string_view contract of tr_lpd__Mediator__TorrentInfo).
+    unsafe { &*tor.info_hash_str }
+}
+// C plain-data structs for which the all-zero bit pattern is a valid value (C++ `T x = {}`)
+trait CPlain: Copy {
+    fn zeroed() -> Self;
+}
+macro_rules! c_plain {
+    ($($t:ty),*) => { $(impl CPlain for $t {
+        fn zeroed() -> Self {
+            // SAFETY: the libc type is plain C data (integers, byte arrays and nested plain structs) for which all-zero is a valid value.
+            unsafe { std::mem::zeroed() }
+        }
+    })* };
+}
+c_plain!(libc::sockaddr_storage, libc::sockaddr_in, libc::sockaddr_in6, libc::ip_mreq, libc::ipv6_mreq);
+// memcpy(&dst, &src, len) of the leading sockaddr bytes of a sockaddr_storage into a sockaddr_in or sockaddr_in6
+fn copy_sockaddr<T: CPlain>(dst: &mut T, src: &libc::sockaddr_storage, len: libc::socklen_t) {
+    let n = (len as usize).min(std::mem::size_of::<T>()).min(std::mem::size_of::<libc::sockaddr_storage>());
+    // SAFETY: src and dst are distinct live references, each valid for n bytes (n is clamped to both sizes); every bit pattern is a valid value of the plain-data struct T.
+    unsafe { std::ptr::copy_nonoverlapping(src as *const libc::sockaddr_storage as *const u8, dst as *mut T as *mut u8, n) };
+}
 //|
 //| using namespace std::literals;
 // [no-equivalent: using-directive]
@@ -317,27 +394,28 @@ fn makeAnnounceMsg(ip_protocol: tr_address_type, cookie: &[u8], port: tr_port, i
 //| };
 #[repr(C)]
 #[derive(Clone, Debug)]
-struct ParsedAnnounce {
+struct ParsedAnnounce<'a> {
     major: i32,
     minor: i32,
     port: tr_port,
     // [gap: stored string_view]
-    info_hash_strings: Vec<*const [u8]>,
+    // [deviation: tr_lpd.201]
+    info_hash_strings: Vec<&'a [u8]>,
     // [gap: stored string_view]
-    cookie: *const [u8],
+    cookie: &'a [u8],
 }
-impl ParsedAnnounce {
+impl<'a> ParsedAnnounce<'a> {
     pub fn new() -> Self {
         Self {
             major: 0,
             minor: 0,
             port: tr_port::new(),
             info_hash_strings: Vec::new(),
-            cookie: (&[] as &[u8]) as *const [u8],
+            cookie: &[],
         }
     }
 }
-impl Default for ParsedAnnounce {
+impl Default for ParsedAnnounce<'_> {
     fn default() -> Self {
         Self::new()
     }
@@ -345,7 +423,7 @@ impl Default for ParsedAnnounce {
 //|
 //| std::optional<ParsedAnnounce> parseAnnounceMsg(std::string_view announce)
 //| {
-fn parseAnnounceMsg(mut announce: &[u8]) -> Option<ParsedAnnounce> {
+fn parseAnnounceMsg(mut announce: &[u8]) -> Option<ParsedAnnounce<'_>> {
 //|     static auto constexpr CrLf = "\r\n"sv;
     const CrLf: &[u8] = sv!("\r\n");
 //|
@@ -446,7 +524,7 @@ fn parseAnnounceMsg(mut announce: &[u8]) -> Option<ParsedAnnounce> {
                 let end = sv_find(walk, CrLf);
                 if end != usize::MAX {
 //|             ret.cookie = walk.substr(0, end);
-                    ret.cookie = &walk[..end] as *const [u8];
+                    ret.cookie = &walk[..end];
 //|         }
                 } else {
 //|         else
@@ -488,7 +566,7 @@ fn parseAnnounceMsg(mut announce: &[u8]) -> Option<ParsedAnnounce> {
             let end = sv_find(announce, CrLf);
             if end != usize::MAX {
 //|             ret.info_hash_strings.push_back(announce.substr(0, end));
-                ret.info_hash_strings.push(&announce[..end] as *const [u8]);
+                ret.info_hash_strings.push(&announce[..end]);
 //|             announce.remove_prefix(end + std::size(CrLf));
                 announce = &announce[end.wrapping_add(CrLf.len())..];
 //|         }
@@ -529,21 +607,19 @@ impl tr_lpd_impl {
             mediator_: unsafe { std::mem::transmute::<*mut (dyn tr_lpd__Mediator + '_), *mut dyn tr_lpd__Mediator>(mediator as *mut (dyn tr_lpd__Mediator + '_)) },
             mcast_sockets_: [TR_BAD_SOCKET; NUM_TR_AF_INET_TYPES.0 as usize],
             events_: std::array::from_fn(|_| evhelpers::event_unique_ptr::new(std::ptr::null_mut())),
-            // SAFETY: sockaddr_in is plain C data for which all-zero is a valid value.
-            mcast_addr_: unsafe { std::mem::zeroed() },
-            // SAFETY: sockaddr_in6 is plain C data for which all-zero is a valid value.
-            mcast6_addr_: unsafe { std::mem::zeroed() },
+            mcast_addr_: CPlain::zeroed(),
+            mcast6_addr_: CPlain::zeroed(),
             announce_timer_: None,
             dos_timer_: None,
             messages_received_since_upkeep_: 0,
         }));
         // SAFETY: this_ptr is the box leaked above and stays live until it is returned; the statements below reach the object only through this_ptr, and the mediator outlives this object as in upstream.
         unsafe {
-            (*this_ptr).announce_timer_ = (*(*this_ptr).mediator_).timerMaker().create__2(Box::new(move || {
+            (*this_ptr).announce_timer_ = (*this_ptr).mediator_mut().timerMaker().create__2(Box::new(move || {
                 // SAFETY: this_ptr outlives the timer that calls this closure.
                 unsafe { (*this_ptr).announceUpkeep() }
             }));
-            (*this_ptr).dos_timer_ = (*(*this_ptr).mediator_).timerMaker().create__2(Box::new(move || {
+            (*this_ptr).dos_timer_ = (*this_ptr).mediator_mut().timerMaker().create__2(Box::new(move || {
                 // SAFETY: this_ptr outlives the timer that calls this closure.
                 unsafe { (*this_ptr).dosUpkeep() }
             }));
@@ -616,6 +692,17 @@ impl Drop for tr_lpd_impl {
 //|     bool init(struct event_base* event_base)
 //|     {
 impl tr_lpd_impl {
+    // [deviation: tr_lpd.200]
+    // The mediator this object was created with (upstream's mediator_ reference): the one place the raw mediator_ pointer is read, for const members.
+    fn mediator(&self) -> &dyn tr_lpd__Mediator {
+        // SAFETY: mediator_ points at the mediator passed to new(), which outlives this object as in upstream; the shared borrow is tied to &self.
+        unsafe { &*self.mediator_ }
+    }
+    // The same mediator for its non-const members.
+    fn mediator_mut(&mut self) -> &mut dyn tr_lpd__Mediator {
+        // SAFETY: as mediator(); the exclusive borrow is tied to &mut self, and the mediator is a separate object from this one.
+        unsafe { &mut *self.mediator_ }
+    }
     fn init(&mut self, event_base: *mut event_base) -> bool {
 //|         ipp_t n_success = NUM_TR_AF_INET_TYPES;
         let mut n_success: ipp_t = NUM_TR_AF_INET_TYPES.0;
@@ -636,8 +723,7 @@ impl tr_lpd_impl {
 //|                     fmt::arg("error_code", err)));
             // [deviation: tr_lpd.004]
             // [deviation: tr_lpd.016]
-            // SAFETY: tr_strerror returns a NUL-terminated message
-            tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't initialize {ip_protocol} LPD: {error} ({error_code})"), &[("ip_protocol", &B(tr_ip_protocol_to_sv(TR_AF_INET))), ("error", &B(unsafe { shim::cstr_to_sv(tr_strerror(err)) })), ("error_code", &err)]));
+            tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't initialize {ip_protocol} LPD: {error} ({error_code})"), &[("ip_protocol", &B(tr_ip_protocol_to_sv(TR_AF_INET))), ("error", &B(strerror_sv(err))), ("error_code", &err)]));
 //|             --n_success;
             n_success = n_success.wrapping_sub(1);
 //|         }
@@ -660,8 +746,7 @@ impl tr_lpd_impl {
 //|                     fmt::arg("error_code", err)));
             // [deviation: tr_lpd.005]
             // [deviation: tr_lpd.016]
-            // SAFETY: tr_strerror returns a NUL-terminated message
-            tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't initialize {ip_protocol} LPD: {error} ({error_code})"), &[("ip_protocol", &B(tr_ip_protocol_to_sv(TR_AF_INET6))), ("error", &B(unsafe { shim::cstr_to_sv(tr_strerror(err)) })), ("error_code", &err)]));
+            tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't initialize {ip_protocol} LPD: {error} ({error_code})"), &[("ip_protocol", &B(tr_ip_protocol_to_sv(TR_AF_INET6))), ("error", &B(strerror_sv(err))), ("error_code", &err)]));
 //|             --n_success;
             n_success = n_success.wrapping_sub(1);
 //|         }
@@ -701,8 +786,7 @@ impl tr_lpd_impl {
 //|
 //|         // setup datagram socket
 //|         sock = socket(tr_ip_protocol_to_af(ip_protocol), SOCK_DGRAM, 0);
-        // SAFETY: socket() takes plain integer arguments and has no pointer preconditions.
-        *sock = unsafe { libc::socket(tr_ip_protocol_to_af(tr_address_type(ip_protocol)), libc::SOCK_DGRAM, 0) };
+        *sock = sys_socket(tr_ip_protocol_to_af(tr_address_type(ip_protocol)));
 //|
 //|         if (!is_valid_socket(sock))
 //|         {
@@ -714,8 +798,7 @@ impl tr_lpd_impl {
 //|
 //|         if (evutil_make_socket_nonblocking(sock) == -1)
 //|         {
-        // SAFETY: *sock is the datagram socket created above; libevent contract.
-        if (unsafe { evutil_make_socket_nonblocking(*sock) }) == -1 {
+        if sys_make_socket_nonblocking(*sock) == -1 {
 //|             return false;
             return false;
 //|         }
@@ -723,8 +806,7 @@ impl tr_lpd_impl {
 //|
 //|         if (setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<char const*>(&opt_on), sizeof(opt_on)) == -1)
 //|         {
-        // SAFETY: opt_on is a live i32 and setsockopt reads exactly sizeof(int) bytes from it.
-        if (unsafe { libc::setsockopt(*sock, libc::SOL_SOCKET, libc::SO_REUSEADDR, &opt_on as *const i32 as *const c_void, std::mem::size_of::<i32>() as libc::socklen_t) }) == -1 {
+        if sys_setsockopt(*sock, libc::SOL_SOCKET, libc::SO_REUSEADDR, &opt_on) == -1 {
 //|             return false;
             return false;
 //|         }
@@ -734,8 +816,7 @@ impl tr_lpd_impl {
 // [no-equivalent: preprocessor directive]
 //|         if (setsockopt(sock, SOL_SOCKET, SO_REUSEPORT, reinterpret_cast<char const*>(&opt_on), sizeof(opt_on)) == -1)
 //|         {
-        // SAFETY: opt_on is a live i32 and setsockopt reads exactly sizeof(int) bytes from it.
-        if (unsafe { libc::setsockopt(*sock, libc::SOL_SOCKET, libc::SO_REUSEPORT, &opt_on as *const i32 as *const c_void, std::mem::size_of::<i32>() as libc::socklen_t) }) == -1 {
+        if sys_setsockopt(*sock, libc::SOL_SOCKET, libc::SO_REUSEPORT, &opt_on) == -1 {
 //|             return false;
             return false;
 //|         }
@@ -767,8 +848,7 @@ impl tr_lpd_impl {
         let (bind_ss, bind_sslen) = tr_socket_address::to_sockaddr(&tr_address::any(tr_address_type(ip_protocol)), mcast_sockaddr.as_ref().unwrap().port());
 //|         if (bind(sock, reinterpret_cast<sockaddr const*>(&bind_ss), bind_sslen) == -1)
 //|         {
-        // SAFETY: *sock is the socket created above and bind_ss holds bind_sslen bytes of a sockaddr.
-        if (unsafe { libc::bind(*sock, &bind_ss as *const libc::sockaddr_storage as *const libc::sockaddr, bind_sslen) }) == -1 {
+        if sys_bind(*sock, &bind_ss, bind_sslen) == -1 {
 //|             return false;
             return false;
 //|         }
@@ -869,8 +949,7 @@ impl tr_lpd_impl {
         // SAFETY: event_base is a live event_base and the socket is a valid one; the event receives this object as user data, which outlives it (libevent contract).
         self.events_[ip_protocol as usize] = evhelpers::event_unique_ptr::new(unsafe { event_new(event_base, self.mcast_sockets_[ip_protocol as usize], (EV_READ | EV_PERSIST) as i16, Some(Self::event_callback::<ip_protocol>), self as *mut Self as *mut c_void) });
 //|         event_add(events_[ip_protocol].get(), nullptr);
-        // SAFETY: events_[ip_protocol] holds the event created just above; a null timeout means no timer; libevent contract.
-        unsafe { event_add(self.events_[ip_protocol as usize].get(), std::ptr::null()) };
+        sys_event_add(&self.events_[ip_protocol as usize]);
 //|
 //|         tr_logAddDebug(fmt::format("{} Local Peer Discovery initialised", tr_ip_protocol_to_sv(ip_protocol)));
         // [deviation: tr_lpd.007]
@@ -907,27 +986,21 @@ impl tr_lpd__IfConstexprJoin for tr_lpd_Af<{ TR_AF_INET.0 }> {
     fn run(sock: tr_socket_t, this: &mut tr_lpd_impl, opt_on: &i32, mcast_ss: &libc::sockaddr_storage, mcast_sslen: libc::socklen_t) -> bool {
         let opt_on = *opt_on;
         let mcast_ss = *mcast_ss;
-            // SAFETY: mcast_ss holds mcast_sslen bytes of a sockaddr_in, which fits in mcast_addr_.
-            unsafe { libc::memcpy(&mut this.mcast_addr_ as *mut libc::sockaddr_in as *mut c_void, &mcast_ss as *const libc::sockaddr_storage as *const c_void, mcast_sslen as usize) };
-            // SAFETY: ip_mreq is plain C data for which all-zero is a valid value.
-            let mut mcast_req: libc::ip_mreq = unsafe { std::mem::zeroed() };
+            copy_sockaddr(&mut this.mcast_addr_, &mcast_ss, mcast_sslen);
+            let mut mcast_req: libc::ip_mreq = CPlain::zeroed();
             mcast_req.imr_multiaddr = this.mcast_addr_.sin_addr;
-            // SAFETY: bind_address() for the IPv4 protocol returns the addr4 member; mediator_ outlives this object as in upstream.
-            mcast_req.imr_interface = unsafe { (*this.mediator_).bind_address(TR_AF_INET).addr.addr4 };
-            // SAFETY: mcast_req is a live ip_mreq and setsockopt reads sizeof(ip_mreq) bytes from it.
-            if (unsafe { libc::setsockopt(sock, libc::IPPROTO_IP, libc::IP_ADD_MEMBERSHIP, &mcast_req as *const libc::ip_mreq as *const c_void, std::mem::size_of::<libc::ip_mreq>() as libc::socklen_t) }) == -1 {
+            // SAFETY: bind_address() for the IPv4 protocol returns the addr4 member of the address union.
+            mcast_req.imr_interface = unsafe { this.mediator().bind_address(TR_AF_INET).addr.addr4 };
+            if sys_setsockopt(sock, libc::IPPROTO_IP, libc::IP_ADD_MEMBERSHIP, &mcast_req) == -1 {
                 return false;
             }
-            // SAFETY: AnnounceScope is a constant i32 and setsockopt reads sizeof(int) bytes from it.
-            if (unsafe { libc::setsockopt(sock, libc::IPPROTO_IP, libc::IP_MULTICAST_TTL, &tr_lpd_impl::AnnounceScope as *const i32 as *const c_void, std::mem::size_of::<i32>() as libc::socklen_t) }) == -1 {
+            if sys_setsockopt(sock, libc::IPPROTO_IP, libc::IP_MULTICAST_TTL, &tr_lpd_impl::AnnounceScope) == -1 {
                 return false;
             }
-            // SAFETY: mcast_req.imr_interface is a live in_addr and setsockopt reads sizeof(in_addr) bytes from it.
-            if (unsafe { libc::setsockopt(sock, libc::IPPROTO_IP, libc::IP_MULTICAST_IF, &mcast_req.imr_interface as *const libc::in_addr as *const c_void, std::mem::size_of::<libc::in_addr>() as libc::socklen_t) }) == -1 {
+            if sys_setsockopt(sock, libc::IPPROTO_IP, libc::IP_MULTICAST_IF, &mcast_req.imr_interface) == -1 {
                 return false;
             }
-            // SAFETY: opt_on is a live i32 and setsockopt reads exactly sizeof(int) bytes from it.
-            if (unsafe { libc::setsockopt(sock, libc::IPPROTO_IP, libc::IP_MULTICAST_LOOP, &opt_on as *const i32 as *const c_void, std::mem::size_of::<i32>() as libc::socklen_t) }) == -1 {
+            if sys_setsockopt(sock, libc::IPPROTO_IP, libc::IP_MULTICAST_LOOP, &opt_on) == -1 {
                 return false;
             }
         return true;
@@ -937,28 +1010,21 @@ impl tr_lpd__IfConstexprJoin for tr_lpd_Af<{ TR_AF_INET6.0 }> {
     fn run(sock: tr_socket_t, this: &mut tr_lpd_impl, opt_on: &i32, mcast_ss: &libc::sockaddr_storage, mcast_sslen: libc::socklen_t) -> bool {
         let opt_on = *opt_on;
         let mcast_ss = *mcast_ss;
-            // SAFETY: mcast_ss holds mcast_sslen bytes of a sockaddr_in6, which fits in mcast6_addr_.
-            unsafe { libc::memcpy(&mut this.mcast6_addr_ as *mut libc::sockaddr_in6 as *mut c_void, &mcast_ss as *const libc::sockaddr_storage as *const c_void, mcast_sslen as usize) };
-            // SAFETY: ipv6_mreq is plain C data for which all-zero is a valid value.
-            let mut mcast_req: libc::ipv6_mreq = unsafe { std::mem::zeroed() };
+            copy_sockaddr(&mut this.mcast6_addr_, &mcast_ss, mcast_sslen);
+            let mut mcast_req: libc::ipv6_mreq = CPlain::zeroed();
             mcast_req.ipv6mr_multiaddr = this.mcast6_addr_.sin6_addr;
-            // SAFETY: mediator_ outlives this object as in upstream.
-            mcast_req.ipv6mr_interface = unsafe { (*this.mediator_).bind_address(TR_AF_INET6) }.to_interface_index().unwrap_or(0);
+            mcast_req.ipv6mr_interface = this.mediator().bind_address(TR_AF_INET6).to_interface_index().unwrap_or(0);
             // [deviation: tr_lpd.011]
-            // SAFETY: mcast_req is a live ipv6_mreq and setsockopt reads sizeof(ipv6_mreq) bytes from it.
-            if (unsafe { libc::setsockopt(sock, libc::IPPROTO_IPV6, libc::IPV6_ADD_MEMBERSHIP, &mcast_req as *const libc::ipv6_mreq as *const c_void, std::mem::size_of::<libc::ipv6_mreq>() as libc::socklen_t) }) == -1 {
+            if sys_setsockopt(sock, libc::IPPROTO_IPV6, libc::IPV6_ADD_MEMBERSHIP, &mcast_req) == -1 {
                 return false;
             }
-            // SAFETY: AnnounceScope is a constant i32 and setsockopt reads sizeof(int) bytes from it.
-            if (unsafe { libc::setsockopt(sock, libc::IPPROTO_IPV6, libc::IPV6_MULTICAST_HOPS, &tr_lpd_impl::AnnounceScope as *const i32 as *const c_void, std::mem::size_of::<i32>() as libc::socklen_t) }) == -1 {
+            if sys_setsockopt(sock, libc::IPPROTO_IPV6, libc::IPV6_MULTICAST_HOPS, &tr_lpd_impl::AnnounceScope) == -1 {
                 return false;
             }
-            // SAFETY: mcast_req.ipv6mr_interface is a live u32 and setsockopt reads its size from it.
-            if (unsafe { libc::setsockopt(sock, libc::IPPROTO_IPV6, libc::IPV6_MULTICAST_IF, &mcast_req.ipv6mr_interface as *const u32 as *const c_void, std::mem::size_of::<u32>() as libc::socklen_t) }) == -1 {
+            if sys_setsockopt(sock, libc::IPPROTO_IPV6, libc::IPV6_MULTICAST_IF, &mcast_req.ipv6mr_interface) == -1 {
                 return false;
             }
-            // SAFETY: opt_on is a live i32 and setsockopt reads exactly sizeof(int) bytes from it.
-            if (unsafe { libc::setsockopt(sock, libc::IPPROTO_IPV6, libc::IPV6_MULTICAST_LOOP, &opt_on as *const i32 as *const c_void, std::mem::size_of::<i32>() as libc::socklen_t) }) == -1 {
+            if sys_setsockopt(sock, libc::IPPROTO_IPV6, libc::IPV6_MULTICAST_LOOP, &opt_on) == -1 {
                 return false;
             }
         return true;
@@ -1002,8 +1068,7 @@ impl tr_lpd_impl {
 //|
 //|         if (!mediator_.allowsLPD())
 //|         {
-        // SAFETY: mediator_ outlives this object as in upstream.
-        if !(unsafe { (*self.mediator_).allowsLPD() }) {
+        if !self.mediator().allowsLPD() {
 //|             return;
             return;
 //|         }
@@ -1011,8 +1076,7 @@ impl tr_lpd_impl {
 //|
 //|         // process announcement from foreign peer
 //|         struct sockaddr_storage foreign_addr = {};
-        // SAFETY: sockaddr_storage is plain C data for which all-zero is a valid value.
-        let mut foreign_addr: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
+        let mut foreign_addr: libc::sockaddr_storage = CPlain::zeroed();
 //|         auto addr_len = socklen_t{ sizeof(foreign_addr) };
         let mut addr_len: libc::socklen_t = std::mem::size_of::<libc::sockaddr_storage>() as libc::socklen_t;
 //|         auto foreign_msg = std::array<char, MaxDatagramLength>{};
@@ -1025,8 +1089,7 @@ impl tr_lpd_impl {
 //|             reinterpret_cast<sockaddr*>(&foreign_addr),
 //|             &addr_len);
         // [deviation: tr_lpd.015]
-        // SAFETY: the socket is a bound datagram socket; foreign_msg, foreign_addr and addr_len are live buffers of the sizes passed.
-        let res = unsafe { libc::recvfrom(self.mcast_sockets_[ip_protocol.0 as usize], foreign_msg.as_mut_ptr() as *mut c_void, Self::MaxDatagramLength, 0, &mut foreign_addr as *mut libc::sockaddr_storage as *mut libc::sockaddr, &mut addr_len) };
+        let res = sys_recvfrom(self.mcast_sockets_[ip_protocol.0 as usize], &mut foreign_msg, &mut foreign_addr, &mut addr_len);
 //|
 //|         // If we couldn't read it, discard it
 //|         if (res < 1)
@@ -1071,8 +1134,7 @@ impl tr_lpd_impl {
         let parsed = parseAnnounceMsg(msg);
 //|         if (!parsed || parsed->major != 1 || parsed->minor < 1 || parsed->cookie == cookie_)
 //|         {
-        // SAFETY: parsed->cookie points into msg, which is live during this call.
-        if parsed.is_none() || parsed.as_ref().unwrap().major != 1 || parsed.as_ref().unwrap().minor < 1 || unsafe { &*parsed.as_ref().unwrap().cookie } == self.cookie_.as_slice() {
+        if parsed.is_none() || parsed.as_ref().unwrap().major != 1 || parsed.as_ref().unwrap().minor < 1 || parsed.as_ref().unwrap().cookie == self.cookie_.as_slice() {
 //|             tr_logAddTrace("Discarded invalid multicast message");
             // [deviation: tr_lpd.014]
             tr_logAddTrace!(b"Discarded invalid multicast message".to_vec());
@@ -1083,8 +1145,7 @@ impl tr_lpd_impl {
 //|
 //|         auto peer_sockaddr = tr_socket_address::from_sockaddr(reinterpret_cast<sockaddr*>(&foreign_addr));
         // [deviation: net.024]
-        // SAFETY: foreign_addr is a live local sockaddr_storage, so it is a valid sockaddr for the call.
-        let peer_sockaddr = unsafe { tr_socket_address::from_sockaddr(&foreign_addr as *const libc::sockaddr_storage as *const libc::sockaddr) };
+        let peer_sockaddr = address_of_storage(&foreign_addr);
 //|         if (!peer_sockaddr)
 //|         {
         if peer_sockaddr.is_none() {
@@ -1097,10 +1158,7 @@ impl tr_lpd_impl {
         for hash_string in parsed.as_ref().unwrap().info_hash_strings.iter().copied() {
 //|             if (!mediator_.onPeerFound(hash_string, peer_sockaddr->address(), parsed->port))
 //|             {
-            // SAFETY: hash_string points into msg, which is live during this call.
-            let hash_string: &[u8] = unsafe { &*hash_string };
-            // SAFETY: mediator_ outlives this object as in upstream; peer_sockaddr and parsed are live locals.
-            if !(unsafe { (*self.mediator_).onPeerFound(hash_string, *peer_sockaddr.as_ref().unwrap().address(), parsed.as_ref().unwrap().port) }) {
+            if !self.mediator_mut().onPeerFound(hash_string, *peer_sockaddr.as_ref().unwrap().address(), parsed.as_ref().unwrap().port) {
 //|                 tr_logAddDebug(fmt::format("Cannot serve torrent #{:s}", hash_string));
                 // [deviation: tr_lpd.008]
                 tr_logAddDebug!(bformat!("Cannot serve torrent #{}", B(hash_string)));
@@ -1117,16 +1175,14 @@ impl tr_lpd_impl {
     fn announceUpkeep(&mut self) {
 //|         if (!mediator_.allowsLPD())
 //|         {
-        // SAFETY: mediator_ outlives this object as in upstream.
-        if !(unsafe { (*self.mediator_).allowsLPD() }) {
+        if !self.mediator().allowsLPD() {
 //|             return;
             return;
 //|         }
         }
 //|
 //|         auto torrents = mediator_.torrents();
-        // SAFETY: mediator_ outlives this object as in upstream.
-        let mut torrents = unsafe { (*self.mediator_).torrents() };
+        let mut torrents = self.mediator().torrents();
 //|
 //|         // remove torrents that don't need to be announced
 //|         auto const now = tr_time();
@@ -1199,12 +1255,10 @@ impl tr_lpd_impl {
 //|
 //|             // cram in as many as will fit in a message
 //|             auto const baseline_size = std::size(makeAnnounceMsg(ip_protocol, cookie_, mediator_.port(), {}));
-                    // SAFETY: mediator_ outlives this object as in upstream.
-                    let baseline_size = makeAnnounceMsg(ip_protocol, &self.cookie_, unsafe { (*self.mediator_).port() }, &Vec::new()).len();
+                    let baseline_size = makeAnnounceMsg(ip_protocol, &self.cookie_, self.mediator().port(), &Vec::new()).len();
 //|             auto const size_with_one = std::size(
 //|                 makeAnnounceMsg(ip_protocol, cookie_, mediator_.port(), { torrents.front().info_hash_str }));
-                    // SAFETY: mediator_ outlives this object, and torrents is non-empty here, so its first entry's info-hash string is live.
-                    let size_with_one = makeAnnounceMsg(ip_protocol, &self.cookie_, unsafe { (*self.mediator_).port() }, &vec![unsafe { &*torrents[0].info_hash_str }]).len();
+                    let size_with_one = makeAnnounceMsg(ip_protocol, &self.cookie_, self.mediator().port(), &vec![torrent_info_hash_str(&torrents[0])]).len();
 //|             auto const size_per_hash = size_with_one - baseline_size;
                     let size_per_hash = size_with_one.wrapping_sub(baseline_size);
 //|             auto const max_torrents_per_announce = (MaxDatagramLength - baseline_size) / size_per_hash;
@@ -1221,8 +1275,7 @@ impl tr_lpd_impl {
 //|                 std::back_inserter(info_hash_strings),
 //|                 [](auto const& tor) { return tor.info_hash_str; });
                     // [deviation: tr_lpd.016]
-                    // SAFETY: each info_hash_str points into the mediator's torrent info, which outlives this call.
-                    unsafe { shim::transform(&torrents[..torrents_this_announce], shim::back_inserter(&mut info_hash_strings), |tor| unsafe { &*tor.info_hash_str }) };
+                    info_hash_strings.extend(torrents[..torrents_this_announce].iter().map(torrent_info_hash_str));
 //|
 //|             if (!sendAnnounce(static_cast<tr_address_type>(ipp), info_hash_strings))
 //|             {
@@ -1236,8 +1289,7 @@ impl tr_lpd_impl {
 //|             {
                     for info_hash_string in info_hash_strings.iter().copied() {
 //|                 mediator_.setNextAnnounceTime(info_hash_string, next_announce_after);
-                        // SAFETY: mediator_ outlives this object as in upstream.
-                        unsafe { (*self.mediator_).setNextAnnounceTime(info_hash_string, next_announce_after) };
+                        self.mediator_mut().setNextAnnounceTime(info_hash_string, next_announce_after);
 //|             }
                     }
 //|         }
@@ -1303,8 +1355,7 @@ impl tr_lpd_impl {
         }
 //|
 //|         auto const announce = makeAnnounceMsg(ip_protocol, cookie_, mediator_.port(), info_hash_strings);
-        // SAFETY: mediator_ outlives this object as in upstream.
-        let announce = makeAnnounceMsg(ip_protocol, &self.cookie_, unsafe { (*self.mediator_).port() }, info_hash_strings);
+        let announce = makeAnnounceMsg(ip_protocol, &self.cookie_, self.mediator().port(), info_hash_strings);
 //|         TR_ASSERT(std::size(announce) <= MaxDatagramLength);
         TR_ASSERT!(announce.len() <= Self::MaxDatagramLength);
 //|         auto const res = sendto(
@@ -1315,16 +1366,9 @@ impl tr_lpd_impl {
 //|             ip_protocol == TR_AF_INET ? reinterpret_cast<sockaddr const*>(&mcast_addr_) :
 //|                                         reinterpret_cast<sockaddr const*>(&mcast6_addr_),
 //|             ip_protocol == TR_AF_INET ? sizeof(mcast_addr_) : sizeof(mcast6_addr_));
-        // SAFETY: the socket is valid (checked above); announce, mcast_addr_ and mcast6_addr_ are live buffers of the sizes passed.
-        let res = unsafe {
-            let (addr, addr_len) = if ip_protocol == TR_AF_INET {
-                (&self.mcast_addr_ as *const libc::sockaddr_in as *const libc::sockaddr, std::mem::size_of_val(&self.mcast_addr_) as libc::socklen_t)
-            } else {
-                (&self.mcast6_addr_ as *const libc::sockaddr_in6 as *const libc::sockaddr, std::mem::size_of_val(&self.mcast6_addr_) as libc::socklen_t)
-            };
-            // [deviation: tr_lpd.015]
-            libc::sendto(self.mcast_sockets_[ip_protocol.0 as usize], announce.as_ptr() as *const c_void, announce.len(), 0, addr, addr_len)
-        };
+        // [deviation: tr_lpd.015]
+        let sock = self.mcast_sockets_[ip_protocol.0 as usize];
+        let res = if ip_protocol == TR_AF_INET { sys_sendto(sock, &announce, &self.mcast_addr_) } else { sys_sendto(sock, &announce, &self.mcast6_addr_) };
 //|         return res == static_cast<int>(std::size(announce));
         return res == announce.len() as i32 as isize;
 //|     }
@@ -1416,3 +1460,110 @@ impl dyn tr_lpd {
         return Some(tr_lpd_impl::new(mediator, event_base));
 //| }
     } }
+
+// Tests for the P6 U13 refactor: the safe wrappers around the libc calls and the borrowed ParsedAnnounce.
+#[cfg(test)]
+mod p6_u13_tests {
+    use super::*;
+    use std::net::UdpSocket;
+    use std::os::fd::AsRawFd;
+
+    fn loopback_v4(port: u16) -> libc::sockaddr_in {
+        let mut a: libc::sockaddr_in = CPlain::zeroed();
+        a.sin_family = libc::AF_INET as libc::sa_family_t;
+        a.sin_port = port.to_be();
+        a.sin_addr.s_addr = u32::from_ne_bytes([127, 0, 0, 1]);
+        a
+    }
+
+    #[test]
+    fn announce_message_round_trips_through_borrowed_parse() {
+        let h1: &[u8] = b"0123456789abcdef0123456789abcdef01234567";
+        let h2: &[u8] = b"fedcba9876543210fedcba9876543210fedcba98";
+        let msg = makeAnnounceMsg(TR_AF_INET, b"cookie123456", tr_port::from_host(51413), &vec![h1, h2]);
+        let parsed = parseAnnounceMsg(&msg).unwrap();
+        assert_eq!((parsed.major, parsed.minor), (1, 1));
+        assert_eq!(parsed.port.host(), 51413);
+        assert_eq!(parsed.cookie, b"cookie123456");
+        assert_eq!(parsed.info_hash_strings, vec![tr_strupper(h1), tr_strupper(h2)]);
+    }
+
+    #[test]
+    fn parse_rejects_truncated_and_accepts_empty_cookie() {
+        assert!(parseAnnounceMsg(b"BT-SEARCH * HTTP/1.1\r\nPort: 6881\r\nInfohash: ABCD").is_none());
+        assert!(parseAnnounceMsg(b"BT-SEARCH * HTTP/x\r\n").is_none());
+        let p = parseAnnounceMsg(b"BT-SEARCH * HTTP/1.1\r\nHost: h\r\nPort: 6881\r\n\r\n\r\n").unwrap();
+        assert!(p.cookie.is_empty());
+        assert!(p.info_hash_strings.is_empty());
+        assert_eq!(p.port.host(), 6881);
+    }
+
+    #[test]
+    fn sys_sendto_delivers_a_datagram_to_a_sockaddr_in() {
+        let rx = UdpSocket::bind("127.0.0.1:0").unwrap();
+        rx.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+        let to = loopback_v4(rx.local_addr().unwrap().port());
+        let sock = sys_socket(libc::AF_INET);
+        assert!(is_valid_socket(sock));
+        assert_eq!(sys_sendto(sock, b"hello lpd", &to), 9);
+        let mut buf = [0u8; 32];
+        let (n, _) = rx.recv_from(&mut buf).unwrap();
+        assert_eq!(&buf[..n], b"hello lpd");
+        tr_net_close_socket(sock);
+    }
+
+    #[test]
+    fn sys_recvfrom_fills_the_buffer_and_the_source_address() {
+        let rx = UdpSocket::bind("127.0.0.1:0").unwrap();
+        rx.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+        let tx = UdpSocket::bind("127.0.0.1:0").unwrap();
+        tx.send_to(b"abc", rx.local_addr().unwrap()).unwrap();
+        let mut buf = [0u8; 16];
+        let mut from: libc::sockaddr_storage = CPlain::zeroed();
+        let mut len = std::mem::size_of::<libc::sockaddr_storage>() as libc::socklen_t;
+        let n = sys_recvfrom(rx.as_raw_fd(), &mut buf, &mut from, &mut len);
+        assert_eq!(n, 3);
+        assert_eq!(&buf[..3], b"abc");
+        assert_eq!(from.ss_family as i32, libc::AF_INET);
+        let a = address_of_storage(&from).unwrap();
+        assert_eq!(a.port().host(), tx.local_addr().unwrap().port());
+    }
+
+    #[test]
+    fn sys_setsockopt_and_bind_work_on_a_fresh_socket() {
+        let sock = sys_socket(libc::AF_INET);
+        assert!(is_valid_socket(sock));
+        let on: i32 = 1;
+        assert_eq!(sys_setsockopt(sock, libc::SOL_SOCKET, libc::SO_REUSEADDR, &on), 0);
+        assert_eq!(sys_make_socket_nonblocking(sock), 0);
+        let (ss, sslen) = tr_socket_address::to_sockaddr(&tr_address::any(TR_AF_INET), tr_port::from_host(0));
+        assert_eq!(sys_bind(sock, &ss, sslen), 0);
+        // an option level the kernel rejects is reported, not crashed on
+        assert_eq!(sys_setsockopt(sock, 12345, libc::SO_REUSEADDR, &on), -1);
+        tr_net_close_socket(sock);
+    }
+
+    #[test]
+    fn copy_sockaddr_copies_the_address_and_port() {
+        let (ss, sslen) = tr_socket_address::from_string(McastSockAddr[0]).unwrap().to_sockaddr__2();
+        let mut a: libc::sockaddr_in = CPlain::zeroed();
+        copy_sockaddr(&mut a, &ss, sslen);
+        assert_eq!(a.sin_family as i32, libc::AF_INET);
+        assert_eq!(a.sin_port, 6771u16.to_be());
+        assert_eq!(a.sin_addr.s_addr.to_ne_bytes(), [239, 192, 152, 143]);
+        // a length past the destination is clamped to its size
+        let mut b: libc::sockaddr_in = CPlain::zeroed();
+        copy_sockaddr(&mut b, &ss, std::mem::size_of::<libc::sockaddr_storage>() as libc::socklen_t);
+        assert_eq!(b.sin_port, a.sin_port);
+    }
+
+    #[test]
+    fn sys_event_add_ignores_a_null_event() {
+        assert_eq!(sys_event_add(&evhelpers::event_unique_ptr::new(std::ptr::null_mut())), -1);
+    }
+
+    #[test]
+    fn strerror_sv_names_the_errno() {
+        assert_eq!(strerror_sv(libc::ENOENT), b"No such file or directory");
+    }
+}
