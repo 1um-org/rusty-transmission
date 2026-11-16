@@ -1239,6 +1239,8 @@ while i <= range.high {
 //|             values.emplace_back(i);
 values.push(i);
 //|         }
+// [p6-fix: UB-utils-004] `i <= INT_MAX` is always true for high == INT_MAX, so stop at high before `i += 1` overflows.
+if i == range.high { break; }
 i += 1;
 } }
 //|     }
@@ -1928,3 +1930,23 @@ return Some(val);
 //|
 //| template std::optional<double> tr_num_parse(std::string_view sv, std::string_view* remainder);
 // [no-equivalent: explicit template instantiation]
+
+// P6 U-D: regression test for UB-utils-004 (docs/phase6/ud.md). Not translated.
+#[cfg(test)]
+mod p6_ud_tests {
+    use super::*;
+
+    // `tr_num_parse_range("2147483647")` must return [i32::MAX]. Upstream (and the unfixed translation) loop on
+    // `i <= INT_MAX` for ever; the call runs in a thread so a regression fails by deadline instead of hanging.
+    #[test]
+    fn num_parse_range_int_max_terminates() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send((tr_num_parse_range(b"2147483647"), tr_num_parse_range(b"2147483646-2147483647"), tr_num_parse_range(b"1-3,7")));
+        });
+        let (single, top_pair, ordinary) = rx.recv_timeout(std::time::Duration::from_secs(20)).expect("tr_num_parse_range did not terminate (or panicked) for INT_MAX");
+        assert_eq!(single, vec![i32::MAX]);
+        assert_eq!(top_pair, vec![i32::MAX - 1, i32::MAX]);
+        assert_eq!(ordinary, vec![1, 2, 3, 7]);
+    }
+}

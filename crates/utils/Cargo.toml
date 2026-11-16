@@ -34,5 +34,9 @@ path = "src/bin/transmission-remote.rs"
 name = "run_transmission_show"
 path = "src/tests/run_transmission_show.rs"
 
+[[test]]
+name = "p6_ud_edit"
+path = "src/tests/p6_ud_edit.rs"
+
 [lints.cargo]
 unused_dependencies = "allow"
