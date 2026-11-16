@@ -1,0 +1,7 @@
+[package]
+name = "u10c-bench"
+version = "0.0.0"
+edition = "2021"
+[dependencies]
+libtransmission = { path = "../../../crates/libtransmission" }
+[workspace]

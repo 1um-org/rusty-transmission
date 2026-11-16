@@ -1,0 +1,33 @@
+samples 554
+--- self
+  70.9%   393  [unknown]
+  18.8%   104  <libtransmission::peer_io::tr_peerIo>::write_bytes
+   2.2%    12  libtransmission::shim::wide::rem
+   1.4%     8  UTPSocket::flush_packets()
+   0.5%     3  UTPSocket::write_outgoing_packet(unsigned long, unsigned int, utp_iovec*, unsigned long)
+   0.5%     3  epoll_dispatch
+   0.4%     2  std::thread::current::current
+   0.4%     2  SHA1_Init
+   0.4%     2  <libtransmission::bandwidth::tr_bandwidth>::notify_bandwidth_consumed
+   0.2%     1  pthread_once@plt
+   0.2%     1  <libtransmission::timer_ev::EvTimer>::onTimer
+   0.2%     1  <libtransmission::session::tr_session__tr_udp_core>::sendto
+   0.2%     1  <libtransmission::peer_socket::tr_peer_socket>::try_write
+   0.2%     1  CRYPTO_malloc
+   0.2%     1  <libtransmission::peer_msgs::tr_peerMsgsImpl>::add_next_block
+--- inclusive
+ 100.0%   554  <std::sys::thread::unix::Thread>::new::thread_start
+ 100.0%   554  [unknown]
+  99.8%   553  <libtransmission::session_thread::tr_session_thread_impl>::session_thread_func
+  99.8%   553  <std::thread::lifecycle::spawn_unchecked<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#0}, ()>::{closure#1} as core::ops::function::F
+  99.8%   553  std::sys::backtrace::__rust_begin_short_backtrace::<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#0}, ()>
+  99.8%   553  event_base_loop
+  97.1%   538  event_process_active_single_queue
+  78.0%   432  libtransmission::tr_udp::event_callback
+  76.5%   424  utp_process_incoming(UTPSocket*, unsigned char const*, unsigned long, bool)
+  76.5%   424  utp_process_udp
+  69.7%   386  <libtransmission::peer_io::tr_peerIo>::can_read_wrapper
+  69.7%   386  <libtransmission::peer_io::tr_peerIo>::utp_init::utp_on_read
+  69.7%   386  utp_call_on_read(struct_utp_context*, UTPSocket*, unsigned char const*, unsigned long)
+  67.3%   373  <libtransmission::peer_msgs::tr_peerMsgsImpl>::can_read
+  67.3%   373  <libtransmission::peer_msgs::tr_peerMsgsImpl>::process_peer_message

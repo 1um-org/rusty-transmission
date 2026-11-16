@@ -1,0 +1,54 @@
+{
+ "label": "p3b-xfer-unlimited",
+ "wall_s": 19.48281502723694,
+ "daemons": {
+  "ref1": {
+   "user": 1.25,
+   "sys": 0.42,
+   "cpu": 1.67,
+   "per_min": 5.142993959544377,
+   "rss_mib": 115.75,
+   "threads": 3,
+   "fds": 20,
+   "by_thread": {
+    "transmission-da": 1.67
+   }
+  },
+  "ref2": {
+   "user": 1.31,
+   "sys": 0.23,
+   "cpu": 1.54,
+   "per_min": 4.742641136346313,
+   "rss_mib": 15.609375,
+   "threads": 3,
+   "fds": 19,
+   "by_thread": {
+    "transmission-da": 1.56
+   }
+  },
+  "rs1": {
+   "user": 0.66,
+   "sys": 0.47,
+   "cpu": 1.13,
+   "per_min": 3.4799899247216444,
+   "rss_mib": 82.6953125,
+   "threads": 3,
+   "fds": 20,
+   "by_thread": {
+    "transmission-da": 1.12
+   }
+  },
+  "rs2": {
+   "user": 0.69,
+   "sys": 0.28,
+   "cpu": 0.97,
+   "per_min": 2.9872479884778715,
+   "rss_mib": 15.69921875,
+   "threads": 3,
+   "fds": 19,
+   "by_thread": {
+    "transmission-da": 0.96
+   }
+  }
+ }
+}

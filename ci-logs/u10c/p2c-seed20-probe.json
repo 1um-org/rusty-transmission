@@ -1,0 +1,54 @@
+{
+ "label": "p2c-seed20-probe",
+ "wall_s": 153.53108191490173,
+ "daemons": {
+  "ref1": {
+   "user": 0.2,
+   "sys": 0.12,
+   "cpu": 0.32,
+   "per_min": 0.12505611085735757,
+   "rss_mib": 53.46484375,
+   "threads": 3,
+   "fds": 34,
+   "by_thread": {
+    "transmission-da": 0.28
+   }
+  },
+  "ref2": {
+   "user": 0.05,
+   "sys": 0.03,
+   "cpu": 0.08,
+   "per_min": 0.03126402771433939,
+   "rss_mib": 15.26953125,
+   "threads": 3,
+   "fds": 19,
+   "by_thread": {
+    "transmission-da": 0.08
+   }
+  },
+  "rs1": {
+   "user": 1.58,
+   "sys": 0.11,
+   "cpu": 1.6900000000000002,
+   "per_min": 0.6604525854654199,
+   "rss_mib": 20.78125,
+   "threads": 3,
+   "fds": 34,
+   "by_thread": {
+    "transmission-da": 1.65
+   }
+  },
+  "rs2": {
+   "user": 0.07,
+   "sys": 0.02,
+   "cpu": 0.09000000000000001,
+   "per_min": 0.035172031178631824,
+   "rss_mib": 15.03515625,
+   "threads": 3,
+   "fds": 19,
+   "by_thread": {
+    "transmission-da": 0.09
+   }
+  }
+ }
+}

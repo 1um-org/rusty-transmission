@@ -1,0 +1,32 @@
+samples 336
+--- self
+  90.5%   304  libtransmission::shim::wide::rem
+   5.1%    17  [unknown]
+   0.9%     3  libtransmission::shim::wide::mul
+   0.6%     2  <libtransmission::peer_msgs::tr_peerMsgsImpl>::add_next_block
+   0.3%     1  <libtransmission::peer_io::tr_peerIo>::event_disable
+   0.3%     1  <alloc::raw_vec::RawVecInner<_>>::reserve::do_reserve_and_handle::<alloc::alloc::Global>
+   0.3%     1  <libtransmission::handshake::tr_handshake>::can_read
+   0.3%     1  event_queue_remove_timeout
+   0.3%     1  libtransmission::web_utils::tr_urlParse
+   0.3%     1  epoll_ctl
+   0.3%     1  UTPSocket::check_timeouts()
+   0.3%     1  <libtransmission::timer_ev::EvTimer as libtransmission::timer::Timer>::start_single_shot
+   0.3%     1  <alloc::vec::Vec<(i32, libtransmission::net::tr_socket_address)> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<(i32, libtransmission::net::tr_socket_
+   0.3%     1  core::ptr::drop_glue::<alloc::boxed::Box<libtransmission::bandwidth::tr_bandwidth>>
+--- inclusive
+ 100.0%   336  <std::sys::thread::unix::Thread>::new::thread_start
+ 100.0%   336  [unknown]
+  98.8%   332  event_base_loop
+  98.8%   332  <libtransmission::session_thread::tr_session_thread_impl>::session_thread_func
+  98.8%   332  <std::thread::lifecycle::spawn_unchecked<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#0}, ()>::{closure#1} as core::ops::function::F
+  98.8%   332  std::sys::backtrace::__rust_begin_short_backtrace::<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#0}, ()>
+  97.9%   329  event_process_active_single_queue
+  91.4%   307  libtransmission::shim::wide::powm::<768: usize, 160: usize>
+  90.5%   304  libtransmission::shim::wide::rem
+  89.9%   302  <libtransmission::peer_io::tr_peerIo>::can_read_wrapper
+  89.6%   301  <libtransmission::handshake::tr_handshake>::can_read
+  69.6%   234  <libtransmission::timer_ev::EvTimer>::onTimer
+  68.8%   231  <libtransmission::peer_mgr::tr_peerMgr>::bandwidth_pulse
+  64.9%   218  <libtransmission::peer_io::tr_peerIo>::try_read
+  64.0%   215  <libtransmission::bandwidth::tr_bandwidth>::allocate

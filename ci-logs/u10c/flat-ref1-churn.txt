@@ -1,0 +1,33 @@
+samples 46
+--- self
+  39.1%    18  [unknown]
+  15.2%     7  math::wide_integer::uintwide_t<1536u, unsigned long, void, false>::eval_divide_knuth(math::wide_integer::uintwide_t<1536u, unsigned lon
+  10.9%     5  __udivti3
+   4.3%     2  math::wide_integer::uintwide_t<768u, unsigned long, void, false> math::wide_integer::powm<math::wide_integer::uintwide_t<160u, unsigned
+   2.2%     1  epoll_wait
+   2.2%     1  pthread_mutex_lock
+   2.2%     1  std::optional<unsigned short> tr_num_parse<unsigned short, true>(std::basic_string_view<char, std::char_traits<char> >, std::basic_stri
+   2.2%     1  cfree
+   2.2%     1  event_queue_remove_timeout
+   2.2%     1  tr_clientForId(char*, unsigned long, std::array<char, 20ul>)
+   2.2%     1  tr_peerIo::close()
+   2.2%     1  tr_peerIo::read_bytes(void*, unsigned long)
+   2.2%     1  tr_strerror(int)
+   2.2%     1  memchr@plt
+   2.2%     1  clock_nanosleep
+--- inclusive
+ 100.0%    46  [unknown]
+  84.8%    39  tr_session_thread_impl::session_thread_func(event_base*)
+  84.8%    39  event_base_loop
+  54.3%    25  event_process_active_single_queue
+  30.4%    14  math::wide_integer::uintwide_t<768u, unsigned long, void, false> math::wide_integer::powm<math::wide_integer::uintwide_t<160u, unsigned
+  26.1%    12  math::wide_integer::uintwide_t<1536u, unsigned long, void, false>::eval_divide_knuth(math::wide_integer::uintwide_t<1536u, unsigned lon
+  26.1%    12  tr_peerMgr::bandwidth_pulse()
+  26.1%    12  epoll_dispatch
+  23.9%    11  tr_peerIo::try_read(unsigned long)
+  21.7%    10  tr_peerIo::can_read_wrapper(unsigned long)
+  15.2%     7  tr_message_stream_encryption::DH::publicKey()
+  15.2%     7  tr_peerMgr::reconnect_pulse()
+  15.2%     7  tr_peerMgr::make_new_peer_connections()
+  15.2%     7  tr_handshake::tr_handshake(tr_handshake::Mediator*, std::shared_ptr<tr_peerIo>, tr_encryption_mode, std::function<bool (tr_handshake::R
+  15.2%     7  tr_handshake::send_ya(tr_peerIo*)
