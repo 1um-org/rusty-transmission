@@ -513,6 +513,7 @@ impl Drop for tr_session_thread_impl {
         // work_queue_ is a field upstream, destroyed before the event and the event base; it lives in the shared state here, so drop what is left in it now (the session thread has been joined, so this is the only Arc).
         drop(lock);
         drop(shared);
+        debug_assert!(std::sync::Arc::get_mut(&mut self.shared_).is_some());
         if let Some(shared) = std::sync::Arc::get_mut(&mut self.shared_) {
             drop(std::mem::take(shared.work_queue_.get_mut()));
         }
@@ -730,7 +731,7 @@ impl tr_session_thread_impl {
 // [gap: drop order]
 // [deviation: session_thread.012]
 /// The members of tr_session_thread_impl that the session thread and its libevent callbacks use, shared with it through an Arc instead of a raw pointer to the whole object.
-pub struct tr_session_thread_impl__Shared {
+pub(crate) struct tr_session_thread_impl__Shared {
     is_shutting_down_: AtomicBool,
     is_looping_: AtomicBool,
     is_looping_cv_: shim::Condvar,
@@ -814,17 +815,18 @@ mod p6_session_thread_tests {
         let tx2 = tx.clone();
         st.run(Box::new(move || tx2.send("queued").unwrap()));
         assert_eq!(rx.recv_timeout(Duration::from_secs(10)).unwrap(), "queued");
-        // run() on the session thread runs the closure in place: the inner closure is observed before the outer one finishes
-        let ptr = &mut *st as *mut dyn tr_session_thread as *mut tr_session_thread_impl;
-        let ptr = shim::AssertSend(ptr);
+        // run() on the session thread runs the closure in place: the inner closure is observed before the outer one finishes.
+        // The object is shared through a Mutex that the main thread holds only while queueing; the closure drops its Arc before it reports "done", so the main thread's Arc is the last and the object is dropped on the main thread.
+        let st = std::sync::Arc::new(std::sync::Mutex::new(st));
+        let st2 = std::sync::Arc::clone(&st);
         let tx3 = tx.clone();
-        st.queue(Box::new(move || {
-            let p = ptr;
-            // SAFETY: the object is alive until the test drops it after receiving "done"; run() only reads thread_id_ and runs the closure inline here.
-            let st = unsafe { &mut *p.0 };
-            assert!(st.am_in_session_thread());
+        st.lock().unwrap().queue(Box::new(move || {
+            let mut g = st2.lock().unwrap();
+            assert!(g.am_in_session_thread());
             let tx4 = tx3.clone();
-            st.run(Box::new(move || tx4.send("inline").unwrap()));
+            g.run(Box::new(move || tx4.send("inline").unwrap()));
+            drop(g);
+            drop(st2);
             tx3.send("done").unwrap();
         }));
         assert_eq!(rx.recv_timeout(Duration::from_secs(10)).unwrap(), "inline");

@@ -937,9 +937,8 @@ mod p6_ctor_tests {
     #[test]
     fn files_wanted_and_priorities_copy_the_slice() {
         crate::shim::gtest::run_test_f::<SessionTest>("SessionTest", "p6_ctor_files", |this| {
-            let ctor = tr_ctorNew(this.session_);
-            // SAFETY: ctor was just returned by tr_ctorNew and is freed below.
-            let c = unsafe { &mut *ctor };
+            let mut ctor = tr_ctor::new(this.session_);
+            let c = &mut ctor;
             let files: [tr_file_index_t; 3] = [4, 1, 9];
             tr_ctorSetFilesWanted(c, files.as_ptr(), 3, true);
             tr_ctorSetFilesWanted(c, files.as_ptr(), 2, false);
@@ -959,16 +958,14 @@ mod p6_ctor_tests {
             // the safe slice API does the same
             c.set_files_wanted(&files[1..], false);
             assert_eq!(c.unwanted_, vec![1, 9]);
-            tr_ctorFree(ctor);
         });
     }
 
     #[test]
     fn null_c_strings_read_as_empty_and_fallbacks_come_from_the_session() {
         crate::shim::gtest::run_test_f::<SessionTest>("SessionTest", "p6_ctor_strings", |this| {
-            let ctor = tr_ctorNew(this.session_);
-            // SAFETY: ctor was just returned by tr_ctorNew and is freed below.
-            let c = unsafe { &mut *ctor };
+            let mut ctor = tr_ctor::new(this.session_);
+            let c = &mut ctor;
             // SAFETY: session_ is the live session created in SetUp().
             let session = unsafe { &*this.session_ };
             assert_eq!(c.download_dir(TR_FALLBACK), session.downloadDir());
@@ -990,7 +987,6 @@ mod p6_ctor_tests {
             assert!(!tr_ctorSetMetainfo(c, c"x".as_ptr(), 0, None));
             assert!(!tr_ctorSetMetainfoFromMagnetLink(c, std::ptr::null(), None));
             assert!(!tr_ctorSetMetainfoFromFile(c, std::ptr::null(), None));
-            tr_ctorFree(ctor);
         });
     }
 }
