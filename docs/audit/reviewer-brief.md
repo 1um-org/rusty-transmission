@@ -18,6 +18,7 @@ Output `docs/audit/review/<area>.md` with these sections, every item with file:l
 - `## Summary` — counts: confirmed bugs (by severity), rejected claims, unsafe in area (current) and estimated removable, rewrite candidates.
 - `## Confirmed bugs` — table: id (`<AREA>-B<n>`), severity (critical/high/medium/low), where, what, fix sketch, regression-test idea, upstream-inherited (y/n).
 - `## Unsafe removal` — each opportunity: where, count removable, enabling refactor, dependencies on other modules/areas.
+  User rule, verbatim: "if you are replacing something to remove an unsafe, prefer: std libs -> stabilished and well tested repos -> consider (migrate to RUST vs use a non-stabilished lib (and improve it))". For each replacement of unsafe code or a C/FFI dependency, record the choice in that order with a one-line justification: (1) std; (2) an established, maintained crate (name it; evidence: adoption, maintenance, audit status, its own unsafe footprint); (3) only if neither fits, port-to-safe-Rust vs adopt-and-improve a less-established crate, with a recommendation. Wire compatibility with the C++ reference must be kept.
 - `## Rewrite candidates` — module, why rewriting beats patching, target design in 3-6 lines (simple, idiomatic, no over-engineering), risk, what keeps behaviour identical (tests, differential checks).
 - `## Rustification` — items.
 - `## Simplification (DRY/YAGNI/KISS, complexity)` — items.

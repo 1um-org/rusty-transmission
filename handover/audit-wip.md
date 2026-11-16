@@ -31,3 +31,5 @@ TEST-ONLY functions may be removed with their tests, only as the plan's FINAL un
 - A08 done: review/variant.md (11 bugs: 1H 4M 6L; ~55/57 unsafe removable; rewrite: benc, variant_json, variant API, serializer, values). A10 started
 - A11 done: review/dht-udp.md (14 bugs: 1H 3M 10L; ~127/236 unsafe removable; 5 rewrite). A09 started
 - A07 done: review/metainfo.md (11 bugs: 2H 1M 8L; ~200/213 unsafe removable; 3 rewrite). A14 started
+
+## User rule (binding): replacement preference std -> established crate -> port vs adopt-and-improve (verbatim in brief). Reviewer brief updated. A08/A07/A11/A16 and in-flight A10/A09/A14 predate it: a dedicated opus reviewer A17 (deps) produces `docs/audit/review/deps.md` with the full C/FFI dependency replacement table.
