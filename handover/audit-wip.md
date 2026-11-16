@@ -40,3 +40,4 @@ TEST-ONLY functions may be removed with their tests, only as the plan's FINAL un
 - A02 done: review/peer-wire.md (12 bugs: 1H 3M 8L; ~170/226 prod unsafe removable; rewrite: bandwidth tree, peer_socket, handshake SM, peer_msgs event queue). A13 started
 - A04 done: review/session.md (21 bugs: 7M 14L; ~275/438 unsafe removable; 5 rewrite). Coverage of bundled files re-verified (every file has its finding). A01 started
 - A01 done: review/peer-mgr.md (10 bugs: 1M 9L + 5 cited; ~235/272 peer_mgr + 14/14 wishlist unsafe removable; rewrite: ownership/pulse model, wishlist wiring, wishlist test fixture). A06 started
+- A12 done: review/core-utils.md (18 bugs: 3M 15L + 8 ledger; ~152/162 unsafe removable; rewrite: subprocess_posix, lru_cache, observable, crypto backend). A05 started
