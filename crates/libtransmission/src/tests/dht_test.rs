@@ -1305,7 +1305,7 @@ static BootstrapNodePort: std::sync::LazyLock<tr_port> = std::sync::LazyLock::ne
         let ofs = std::fs::File::create(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(tr_pathbuf::new__2((this.base.sandboxDir(), b"/dht.bootstrap")).sv()));
         if let Ok(mut ofs) = ofs {
 //|         ofs << BootstrapNodeName << ' ' << BootstrapNodePort.host() << '\n';
-                        let _ = std::io::Write::write_all(&mut ofs, format!("{} {}\n", B(BootstrapNodeName), BootstrapNodePort.host()).as_bytes());
+            let _ = std::io::Write::write_all(&mut ofs, format!("{} {}\n", B(BootstrapNodeName), BootstrapNodePort.host()).as_bytes());
 //|         ofs.close();
             drop(ofs);
 //|     }

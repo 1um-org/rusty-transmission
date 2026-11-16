@@ -1675,7 +1675,7 @@ pub fn create() {
 //|         {
 if tr_net_init_mgr__instance.get().is_none() {
 //|             instance = std::unique_ptr<tr_net_init_mgr>{ new tr_net_init_mgr };
-let _ = tr_net_init_mgr__instance.set(Box::new(tr_net_init_mgr::new()));
+let _ = tr_net_init_mgr__instance.set(Box::new(tr_net_init_mgr::new())); // set once: runs under call_once and only when get() is None, so Err cannot happen
 //|         }
 }
 //|     }
