@@ -26,7 +26,7 @@ lines: N | unsafe: N
 (C++-isms with a simpler idiomatic form: raw pointers, out-params, sentinel values, error codes instead of Result/Option, integer-as-enum, manual index loops, global statics, hand-rolled containers, manual memory management)
 
 ## DRY / YAGNI / KISS
-(duplication, dead or unused code, over-engineering, needless indirection)
+(duplication, dead or unused code, over-engineering, needless indirection. Tag a function/type that has no caller in production (non-test) code and is used only by tests as `TEST-ONLY:` — it is NOT removed now; a final dead-code unit handles it)
 
 ## COMPLEXITY
 (functions with high cyclomatic complexity or deep nesting: name, line, rough branch count)

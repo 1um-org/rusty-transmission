@@ -21,6 +21,7 @@ Output `docs/audit/review/<area>.md` with these sections, every item with file:l
 - `## Rewrite candidates` — module, why rewriting beats patching, target design in 3-6 lines (simple, idiomatic, no over-engineering), risk, what keeps behaviour identical (tests, differential checks).
 - `## Rustification` — items.
 - `## Simplification (DRY/YAGNI/KISS, complexity)` — items.
+- `## TEST-ONLY candidates` — functions/types with no production caller (non-test code of any crate, incl. FFI/exported entry points and anything reachable from daemon, CLI tools or RPC) referenced only from tests; give the evidence (grep/compiler) and the tests that exercise only them. User clarification, verbatim: "if a function is unused in the CODE and only on TESTS, it can be removed + the tests. This must be the last task so we ensure functionality" — so these are listed for the plan's FINAL dead-code unit only, never earlier.
 - `## Rejected haiku claims` — one line each: finding file:item, reason.
 - `## Coverage` — the finding files you read.
 

@@ -23,3 +23,6 @@ Dispatch: 4 haiku dispatchers (D1 T001-T045, D2 T046-T090, D3 T091-T135, D4 T136
 ## Step 3 progress
 - A16 ledger sweep done: `docs/audit/review/ledger-bugs.md` (94 entries: 50 still present (9 med, 41 low), 23 fixed, 21 not-a-bug).
 - Housekeeping survey done: `docs/audit/housekeeping.md`.
+
+## User clarification (binding)
+TEST-ONLY functions may be removed with their tests, only as the plan's FINAL unit (verbatim text in the brief). Auditor brief and reviewer brief updated to tag TEST-ONLY candidates; auditors that started before the update did not tag them, reviewers cover that.
