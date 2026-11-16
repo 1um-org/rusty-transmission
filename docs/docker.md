@@ -4,13 +4,11 @@ The image runs the Rust `transmission-daemon` (plus the `transmission-remote` an
 
 ## What the image contains
 
-- Binaries in `/usr/local/bin`: `transmission-daemon`, `transmission-remote`, and the utilities.
+- Binaries in `/usr/local/bin`: `transmission-daemon`, `transmission-remote`, `transmission-create`, `transmission-edit`, `transmission-show`, and the scripts `entrypoint.sh` and `healthcheck.sh`.
 - Web UI from upstream `public_html` at `/usr/share/transmission/public_html` (`TRANSMISSION_WEB_HOME` points there).
-- Runtime libraries that the binaries need (libcurl, libssl, ca-certificates, jq, tzdata), and the upstream `COPYING` licence.
-- `entrypoint.sh` (writes first-start defaults, applies env overrides) and `healthcheck.sh`.
+- Packages installed on top of the base: `libcurl4t64`, `libssl3t64`, `ca-certificates`, `jq`, `tzdata`. The upstream licence is at `/usr/share/doc/transmission/COPYING`.
 - Volumes: `/config`, `/downloads`, `/watch`. Ports: `EXPOSE 9091/tcp 51413/tcp 51413/udp`.
-
-<!-- verify: exact package list and image size, from `ldd` and `docker image ls` of the final build -->
+- Size: about 124 MB for the arm64 image (124,413,120 bytes).
 
 ## Build
 
@@ -20,19 +18,20 @@ From the repository root (the build context is the root; `docker/daemon/Dockerfi
 docker build -f docker/daemon/Dockerfile -t rusty-transmission/transmission:latest .
 ```
 
-Multi-arch (local only, never pushed):
+Both architectures, local only, never pushed:
 
 ```sh
 scripts/docker-build.sh
 ```
 
-<!-- verify: scripts/docker-build.sh exists and builds :amd64 and :arm64 locally with buildx --load; it never pushes -->
-
-This produces `rusty-transmission/transmission:amd64` and `:arm64`. `:latest` is the native arm64 image.
+This builds `rusty-transmission/transmission:amd64` and `:arm64` with buildx and loads them into the local Docker engine. `:latest` is the host architecture.
 
 ## Run
 
+Create the host directories first (see [Volumes and ownership](#volumes-and-ownership)):
+
 ```sh
+mkdir -p config downloads/complete downloads/incomplete watch
 docker run -d --name transmission \
   -p 9091:9091 -p 51413:51413 -p 51413:51413/udp \
   -v "$PWD/config:/config" -v "$PWD/downloads:/downloads" -v "$PWD/watch:/watch" \
@@ -40,13 +39,13 @@ docker run -d --name transmission \
   rusty-transmission/transmission:latest
 ```
 
-Stop with `docker stop transmission`. The daemon gets SIGTERM, saves its state and exits 0 within the default 10 s.
+Stop with `docker stop transmission`. The entrypoint runs the daemon as PID 1, so it receives SIGTERM, writes `stats.json` and exits 0 (about 1 s in testing).
 
-With compose, from `docker/daemon/`:
+With compose, from `docker/daemon/` (the same directories must exist, see `compose.yaml`):
 
 ```sh
 docker compose up -d       # builds the image if it is missing
-docker compose ps          # shows "healthy" after the start period
+docker compose ps          # shows "healthy" once the first health check passes
 docker compose down
 ```
 
@@ -56,19 +55,24 @@ docker compose down
 
 | Mount | Contents |
 |---|---|
-| `/config` | `settings.json`, resume data, torrent files, stats |
+| `/config` | `settings.json`, `resume/`, `torrents/`, `blocklists/`, `stats.json` (written on stop) |
 | `/downloads` | `complete/` (download-dir) and `incomplete/` (incomplete-dir, enabled) |
 | `/watch` | watch-dir (enabled): drop `.torrent` files here |
 
-The container user is uid 1000. The mounted directories must be writable by it:
+The image creates `complete/` and `incomplete/`, but a bind mount hides them, and the entrypoint does not recreate them. A new host directory therefore starts empty, which is why the commands above create `downloads/complete` and `downloads/incomplete`.
 
-```sh
-mkdir -p config downloads watch && sudo chown -R 1000:1000 config downloads watch
-```
+The container user is uid 1000, and `/config` must be writable by it. The entrypoint stops with `/config is not a writable directory for uid 1000` otherwise.
 
-Alternative: run as another uid that owns the directories, with `docker run --user <uid>:<gid> ...` (or `user:` in compose). Nothing in the entrypoint needs root.
+- **Linux:** Docker creates a missing bind-mount directory owned by root, so make it writable for uid 1000 first:
 
-<!-- verify: the --user alternative with a non-1000 uid works, and the failure mode with root-owned host directories -->
+  ```sh
+  mkdir -p config downloads/complete downloads/incomplete watch && sudo chown -R 1000:1000 config downloads watch
+  ```
+
+  The failure described above is the expected result on Linux when this is skipped. This was not run on a Linux host.
+- **Docker Desktop (macOS):** no `chown` is needed. Checked on macOS (arm64) with compose v5.1.2: the bind-mounted directories accepted writes from uid 1000, and files the daemon created appeared owned by the host user.
+
+Alternative: run as another uid that owns the directories, with `docker run --user <uid>:<gid> ...` (or `user:` in compose). The entrypoint needs no root. On Docker Desktop, a host directory with mode 755 accepted writes from uid 4242, so the `--user` form was only checked there, not the failure case.
 
 ## Settings
 
@@ -78,25 +82,24 @@ Alternative: run as another uid that owns the directories, with `docker run --us
 
 **Environment overrides** (applied on every start, env wins over the file):
 
-- `TR_SETTING_<KEY>` sets a settings key. `<KEY>` is the upper-case name, with `_` where the settings key has `-` (for example `TR_SETTING_SPEED_LIMIT_DOWN` sets `speed-limit-down`). The entrypoint matches the name against the keys that `transmission-daemon -d` reports, trying `-` and then `_` as the separator.
+- `TR_SETTING_<KEY>` sets a settings key. `<KEY>` is the key name in upper case, with `_` for `-`. The name is matched, case-insensitively, against the keys that `transmission-daemon -d` lists, which are snake_case. So `TR_SETTING_SPEED_LIMIT_DOWN` sets `speed_limit_down`, and the daemon reads it as `speed-limit-down`.
+- Before the override is written, the dashed spelling of the key and any legacy alias are removed from `settings.json`, so the env value is the one the daemon uses. The daemon then rewrites `settings.json` in its own spelling (dashes).
 - The value is parsed as JSON; if that fails it is used as a plain string. So `TR_SETTING_SPEED_LIMIT_DOWN=500` is a number and `TR_SETTING_SPEED_LIMIT_DOWN_ENABLED=true` a boolean.
-- An unknown key is a startup error: the container exits with a message naming the key.
+- If the key's default is a string (for example `rpc_username` or `download_dir`), the value is always a string: `TR_SETTING_RPC_USERNAME=1234` stores `"1234"`.
+- A value of the wrong type for the key is not rejected by the entrypoint. The daemon ignores it: `TR_SETTING_PEER_LIMIT_GLOBAL=abc` ended as 200, the daemon's default.
+- An unknown key is a startup error. The container exits with status 1 and a message naming the key, for example `entrypoint: TR_SETTING_FOO: unknown setting 'foo' (see: docker run --rm IMAGE transmission-daemon -d)`.
 
-<!-- verify: key matching and the exit on an unknown key, on the final entrypoint -->
-
-**Authentication convenience:** `TRANSMISSION_RPC_USERNAME` and `TRANSMISSION_RPC_PASSWORD` set `rpc-authentication-required` true, `rpc-username` and `rpc-password`. The daemon stores the password salted.
-
-<!-- verify: the stored rpc-password is salted and not the plain value -->
+**Authentication convenience:** `TRANSMISSION_RPC_USERNAME` and `TRANSMISSION_RPC_PASSWORD` must be set together (one alone stops the container). On every start they set `rpc_authentication_required` true, `rpc_username` and `rpc_password`. The daemon replaces the plain password with a salted hash (`{...}`) when it starts. Removing the variables does not turn authentication off, because the setting stays in `settings.json`.
 
 ## Security
 
-The RPC whitelist is **off by default inside the container**, so any host that can reach port 9091 can control the daemon. Either set `TRANSMISSION_RPC_USERNAME` and `TRANSMISSION_RPC_PASSWORD`, or do not publish 9091 (`-p 127.0.0.1:9091:9091` limits it to the local machine). Do not expose it on a network you do not trust without a password.
+On first start the RPC whitelist is **off inside the container** (`rpc-whitelist-enabled` false), so any host that can reach port 9091 can control the daemon. The daemon logs a warning about this at start. Either set `TRANSMISSION_RPC_USERNAME` and `TRANSMISSION_RPC_PASSWORD`, or do not publish 9091 (`-p 127.0.0.1:9091:9091` limits it to the local machine). Do not expose it on a network you do not trust without a password.
 
 Do not put the password in the image: pass it at run time, or in a `.env` file kept out of version control.
 
 ## Health check
 
-The image has a health check (`healthcheck.sh`, every 30 s, timeout 10 s, start period 20 s, 3 retries). It asks the RPC on the port from `settings.json` with `transmission-remote`, using the credentials from the environment when set. An HTTP 401 counts as alive, because it means the daemon answered.
+The image has a health check: `healthcheck.sh`, every 30 s, timeout 10 s, start period 20 s, 3 retries. It asks the RPC with `transmission-remote` on the port from `settings.json` (`rpc-port`, default 9091). Credentials come from `TR_AUTH` (`user:password`) or, when that is unset, from `TRANSMISSION_RPC_USERNAME` and `TRANSMISSION_RPC_PASSWORD` in the container's environment. An HTTP 401 counts as alive, because it means the daemon answered. This covers authentication set in a mounted `settings.json` without the environment variables. Limitation: a non-default `rpc-url` is not honoured; the check uses the default URL.
 
 ```sh
 docker inspect --format '{{.State.Health.Status}}' transmission
@@ -105,11 +108,10 @@ docker inspect --format '{{.State.Health.Status}}' transmission
 ## Use
 
 - Web UI: `http://localhost:9091/transmission/web/`
-- Command line: `docker exec transmission transmission-remote -l` (add `-n user:pass` if authentication is on)
-- Add a torrent: `docker exec transmission transmission-remote -a <url-or-magnet>`
-- Logs: `docker logs -f transmission`
-
-<!-- verify: the -n user:pass form with the authentication on, and -a with a magnet link, against the running container -->
+- Command line, without authentication: `docker exec transmission transmission-remote -l`
+- Command line, with authentication: `docker exec transmission transmission-remote -n user:pass -l`, or keep the password out of the command line with `docker exec -e TR_AUTH=user:pass transmission transmission-remote -ne -l`
+- Add a torrent: `docker exec transmission transmission-remote -a <url-or-magnet>` (starts network traffic; the form is checked against `transmission-remote --help`, not run)
+- Logs: `docker logs -f transmission` (the daemon logs to stdout)
 
 ## Smoke test
 
@@ -117,14 +119,14 @@ docker inspect --format '{{.State.Health.Status}}' transmission
 IMAGE=rusty-transmission/transmission:latest scripts/docker-smoke.sh
 ```
 
-<!-- verify: scripts/docker-smoke.sh exists and checks health, web UI, transmission-remote, env and auth, non-root, clean stop, and the seed path -->
+The image name is taken from `IMAGE=` or the first argument, and `PLATFORM=` is optional. `scripts/docker-smoke.sh <image>` is equivalent.
 
 ## Acceptance test (real torrent)
 
-Downloads a real torrent in the final image and cross-checks it against the C++ reference daemon. It contacts the torrent's trackers and peers, so it is run by hand. See `scripts/real-torrent.sh --help` and `docs/phase4/UA-real-torrent.md`.
+The user runs this by hand. It contacts the public network: the torrent's trackers, web seed, DHT and peers.
 
 ```sh
-IMAGE=rusty-transmission/transmission:latest IMPL=both TORRENT_URL=... EXPECT_INFOHASH=... scripts/real-torrent.sh
+scripts/real-torrent.sh rusty-transmission/transmission:latest
 ```
 
-<!-- verify: the final image name is correct once the Phase 5 images are built, and the acceptance test has been run by the user -->
+The default torrent is Sintel (Blender Foundation, Creative Commons Attribution 3.0), 11 files, about 129 MB. The Rust daemon from the image downloads it to 100 %, and the files are compared by SHA-256 with a download by the C++ reference daemon. The last line is `REAL-TORRENT PASS` or `REAL-TORRENT FAIL: <reason>`; exit status 0 or 1. Expect a few minutes per implementation, about 129 MB of download each, and at most about 260 MB of Docker volumes at a time. Containers and volumes are removed on exit (`KEEP=1` keeps them). The log is `ci-logs/real-torrent-<tag>.log`. Usage, including a different torrent: `scripts/real-torrent.sh --help`. Background: `docs/phase4/UA-real-torrent.md`.
