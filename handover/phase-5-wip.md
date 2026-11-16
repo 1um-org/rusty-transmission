@@ -27,3 +27,10 @@ Parallel: Phase 4 COORD finishing U11 (Rust stall fix) in the same tree; commit 
 | P5-VR | Final: rebuild both from latest HEAD (after U11 if landed), `docker-ci.sh`, evidence `docs/phase5/VR.md` | haiku | U6 | todo |
 
 ## Log
+- 5f81f72: plan committed. P5-U1 (sonnet) and P5-U3 docs (haiku) in flight.
+- Note: Phase 4 COORD2's unit UA2 is editing `scripts/real-torrent.sh` (built-in default legal torrent, positional image arg). Phase 5 does not edit that script until UA2 is committed; P5-U2 only calls it (`IMAGE=` mode). The final one-liner comes from UA2's interface.
+- P5-U3 docs part done: f85901d (`docker/daemon/compose.yaml`, `docs/docker.md`; `docker compose config` valid; `<!-- verify -->` marks left for U5/U6; compose up not yet run, folded into U2/U6).
+- Host has no `timeout`/`gtimeout`: briefs use `perl -e 'alarm shift; exec @ARGV' <secs> <cmd...>` for host-side time limits.
+- P5-U1 closed: e4a0b2a (`docker/daemon/{Dockerfile,Dockerfile.dockerignore,entrypoint.sh,healthcheck.sh}`, `docs/phase5/U1-image.md`): arm64 image 124 MB, all manual checks pass. Deviations from D-201 (accepted, D-202): env keys matched against the daemon's snake_case dump and aliases deleted so env wins; healthcheck derives TR_AUTH from TRANSMISSION_RPC_*; string settings stay strings; python3 in builder.
+- Phase 4 UA2 closed (8196aba, D-179): `scripts/real-torrent.sh <image>` runs the public Sintel test. User one-liner: `scripts/real-torrent.sh rusty-transmission/transmission:latest`. UA2 closed, so P5-U2 may make minimal fixes to it for the non-root image.
+- Wave B in flight: P5-U2 smoke (sonnet), P5-U4 docker-build.sh + amd64 (haiku), P5-U3b docs reconcile + compose up (haiku).
