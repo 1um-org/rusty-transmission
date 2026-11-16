@@ -42,3 +42,4 @@ TEST-ONLY functions may be removed with their tests, only as the plan's FINAL un
 - A01 done: review/peer-mgr.md (10 bugs: 1M 9L + 5 cited; ~235/272 peer_mgr + 14/14 wishlist unsafe removable; rewrite: ownership/pulse model, wishlist wiring, wishlist test fixture). A06 started
 - A12 done: review/core-utils.md (18 bugs: 3M 15L + 8 ledger; ~152/162 unsafe removable; rewrite: subprocess_posix, lru_cache, observable, crypto backend). A05 started
 - A13 done: review/shim-core.md (19 bugs: 4M soundness 15L; ~85/167 unsafe removable; rewrite: tr_strbuf, retire shim/global + shim/iter OutputIt, test_fixtures helpers). A15 started
+- A06 done: review/announcer.md (12 bugs: 1H 1M 10L; ~315/323 prod + 43/60 test unsafe removable; rewrite: announcer core, UDP tracker). A17 deps started
