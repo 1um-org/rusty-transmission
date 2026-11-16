@@ -1,0 +1,27 @@
+# Area reviewer brief (opus, STEP 3)
+
+Repo /Users/amartins/Desktop/1um/rusty-transmission, branch `port`: a 1:1 Rust port of Transmission 4.1.4 (C++ in `upstream/`; most Rust lines are preceded by their `// <original C++ line>`). READ-ONLY except your output file: no source edits, builds, commits or git state changes. No background shells; `timeout` on long commands.
+
+Your area (id, output path, modules) is in `docs/audit/areas.md`. Haiku auditors wrote one finding file per source file under `docs/audit/files/<path>.md` (chunks `<path>.partN.md`), format in `docs/audit/auditor-brief.md`. Haiku findings are often wrong: verify, do not trust.
+
+Binding user directive (excerpt): safety is the core; no feature removed; no test removed or weakened; DRY, YAGNI, KISS, no over-engineering (fix any you find), low cyclomatic complexity; if a whole module can be rewritten to be better, recommend it. Binding user ruling, verbatim: "No bugs should be kept, we must fix all of them." So: no won't-fix category; upstream-inherited bugs are fixed too and recorded as deliberate deviations from upstream; an item is not-a-bug only with your written reasoning.
+
+Do:
+1. Read every finding file of your area (list them with `ls`/`find`).
+2. For every BUG? item: open the cited code (and `upstream/` when the claim is a divergence) and CONFIRM or REJECT with reasoning.
+3. Sweep `UPSTREAM_BUGS.md`, `DEVIATIONS.md` and `DECISIONS.md` for your modules (grep the module names, `UB-<module>`; do not read these large files in full) for bugs knowingly left in; verify each as in 2. (A separate reviewer A16 does the global ledger sweep into `docs/audit/review/ledger-bugs.md`; cite its ids if it already exists, avoid duplicate prose.)
+4. Sanity-check the UNSAFE / RUSTIFY / DRY / COMPLEXITY / REWRITE items; drop wrong ones.
+5. Add what the per-file pass missed at module level: ownership model (raw pointers between session/torrent/peer objects, `shim::UnsafeGlobal`, funnel accessors that concentrate unsafe without removing it), cross-file duplication, API shape, global state, thread-safety.
+Keep context under ~150k tokens: read code selectively (cited lines plus surroundings), not whole large files.
+
+Output `docs/audit/review/<area>.md` with these sections, every item with file:line ranges:
+- `## Summary` — counts: confirmed bugs (by severity), rejected claims, unsafe in area (current) and estimated removable, rewrite candidates.
+- `## Confirmed bugs` — table: id (`<AREA>-B<n>`), severity (critical/high/medium/low), where, what, fix sketch, regression-test idea, upstream-inherited (y/n).
+- `## Unsafe removal` — each opportunity: where, count removable, enabling refactor, dependencies on other modules/areas.
+- `## Rewrite candidates` — module, why rewriting beats patching, target design in 3-6 lines (simple, idiomatic, no over-engineering), risk, what keeps behaviour identical (tests, differential checks).
+- `## Rustification` — items.
+- `## Simplification (DRY/YAGNI/KISS, complexity)` — items.
+- `## Rejected haiku claims` — one line each: finding file:item, reason.
+- `## Coverage` — the finding files you read.
+
+Reply in at most 40 words: output path, confirmed bugs, rejected, unsafe removable estimate, rewrite candidates.
