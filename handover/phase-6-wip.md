@@ -24,7 +24,7 @@ RUN="timeout 5400 docker run --rm -i --name p6-$U-build -v $WT:/w -v $MAIN/upstr
 $RUN cargo test -p libtransmission <filter>                       # inner loop
 $RUN bash /w/scripts/ci-inner.sh > $MAIN/ci-logs/ci-p6-$U.log 2>&1  # full gate G2 (last line must show CI PASSED)
 ```
-Workers commit on `p6-$U` in `$WT`; deviation / ledger / upstream-bug rows go into `docs/phase6/$U.md` (in the worktree commit), not into the shared files. Integration (main tree, `port`, `target/linux`): cherry-pick, append rows, `scripts/ci.sh`, G3 checks, commit. (Toolkit verified by U0a; corrections recorded there.)
+Workers commit on `p6-$U` in `$WT`; deviation / ledger / upstream-bug rows go into `docs/phase6/$U.md` (in the worktree commit), not into the shared files. Integration (main tree, `port`, `target/linux`): cherry-pick, append rows, `scripts/ci.sh`, G3 checks, commit. **Authoritative commands: `docs/phase6/U0-baseline.md` §3** (U0a: host has no `timeout`, use its perl alarm wrapper; `$RUN` is a shell function). Cold worktree gate ~5 min.
 
 ## G3: differential checks per module (Phase 4 suites, run on `port` after integration)
 
@@ -44,36 +44,38 @@ Workers commit on `p6-$U` in `$WT`; deviation / ledger / upstream-bug rows go in
 Status: todo / running (worker) / done (commit, evidence).
 
 ### Batch 0 (no code; parallel)
-- U0a baseline + toolkit check (haiku): `scripts/ci.sh` on HEAD (tests passed/failed/ignored, unsafe/SAFETY totals excl. shim, plus a shim-only count); prove the worktree toolkit (build + one test in `target/wt/p6-u0`), fix the commands if needed. Out: `docs/phase6/U0-baseline.md`. — todo
-- U0b unsafe inventory (haiku): per module, unsafe sites by kind (FFI call, raw-pointer deref, `shim::Global`, Box into/from_raw, raw slice/sv, `unsafe fn`/`impl`, other), worklist flag, test coverage. Out: `docs/phase6/U0-inventory.md` + `.csv`. — todo
-- U0c UPSTREAM_BUGS triage (sonnet): each UB-* → fix in P6 (reachable from RPC/network/disk input, Rust panic/UB, real-use impact) / leave (with reason). Out: `docs/phase6/U0-ub-triage.md`. — todo
+- U0a baseline + toolkit check (haiku): `scripts/ci.sh` on HEAD (tests passed/failed/ignored, unsafe/SAFETY totals excl. shim, plus a shim-only count); prove the worktree toolkit (build + one test in `target/wt/p6-u0`), fix the commands if needed. Out: `docs/phase6/U0-baseline.md`. — done 7a058b7: CI PASSED, **762 passed / 0 failed / 14 ignored** (57 binaries), count-unsafe **4274 / SAFETY 4258 / MISSING 0**, shim 96 unsafe lines; toolkit works with 2 fixes.
+- U0b unsafe inventory (haiku): done ae0d7be (3623 unsafe incl. shim; raw-deref 2021, ffi 523, raw-slice 228, global 214, decl 214, box-raw 48, other 375). Per module, unsafe sites by kind (FFI call, raw-pointer deref, `shim::Global`, Box into/from_raw, raw slice/sv, `unsafe fn`/`impl`, other), worklist flag, test coverage. Out: `docs/phase6/U0-inventory.md` + `.csv`.
+- U0c UPSTREAM_BUGS triage (sonnet): each UB-* → fix in P6 (reachable from RPC/network/disk input, Rust panic/UB, real-use impact) / leave (with reason). Out: `docs/phase6/U0-ub-triage.md`. — done 4598f51: 80 entries, 19 FIX (6 units U-A..U-F + U5), 61 LEAVE; UB-utils-003 and UB-show-300 already fixed upstream in 4.1.x (watch track).
 
-### Batch 1 (code; stable leaf modules + the two carried fixes; sonnet, worktrees)
-- U1 small leaves: bitfield, lru_cache, observable, tr_arc4, error, interned_string, session_id. — todo
-- U2 strings/values: tr_strbuf, values, quark, benc, serializer. — todo
-- U3 watchdir, watchdir_base, watchdir_generic, watchdir_inotify, platform. — todo
-- U4 crypto: crypto_utils, crypto_utils_openssl, peer_mse. — todo
-- U5 fix UB-peer_io-001 (`utp_read_drained()` after the pulse-path read; `ci-logs/u11-p4-drained.patch`, `docs/phase4/U11-stall.md` §6) + regression test. — todo
-- U6 fix cross-thread `Cell`s in `completion.rs` (verify thread) + regression test. — todo
+### Batch 1 (code, parallel in worktrees; revised from U0b inventory + U0c triage; files disjoint)
+- U1 refactor: log.rs, tr_getopt.rs (sonnet). — todo
+- U2 refactor: verify.rs, file_piece_map.rs, torrent_files.rs (sonnet). — todo
+- U5 fix UB-peer_io-001 (`utp_read_drained()` after the pulse-path read; `ci-logs/u11-p4-drained.patch`, `docs/phase4/U11-stall.md` §6) + regression test (sonnet). — todo
+- U6 fix cross-thread `Cell`s in `completion.rs` (verify thread) + regression test (sonnet). — todo
+- UA fix U0c unit U-A: UB-blocklist-001, UB-resume-150, UB-session-551, UB-session-552 (sonnet). — todo
+- UC fix U0c unit U-C: UB-inout-001, UB-file_posix-001, UB-file_posix-002 (sonnet). — todo
 - I1 integration + G3; D1 `scripts/docker-ci.sh`. — todo
 
 ### Batch 2
-- U7 parsers: variant_benc, variant_json, api_compat.
-- U8 POSIX file layer: file_posix, file, inout, file_capacity; `Result`-based internal errors pilot (public `tr_error` API unchanged) → Z4.
-- U9 clients, magnet_metainfo, web_utils, blocklist.
-- U10 log, tr_getopt, utils_ev, timer_ev.
-- U11 `shim::Global` design study (analysis only): can `unsafe fn get` become safe (thread ownership / Mutex / OnceLock) without re-entrancy deadlocks; per-global access map → decision.
+- UB fix U-B: UB-rpc-400/401/402 (session_alt_speeds, rpcimpl, variant_json).
+- UD fix U-D: UB-edit-300/301, UB-utils-004 (utils/edit.rs, utils.rs).
+- UE fix U-E: UB-makemeta-001/002, UB-web_utils-001 (makemeta.rs, web_utils.rs).
+- U3 refactor: clients.rs, values.rs, tr_strbuf.rs.
+- U7 refactor: variant_benc.rs, announcer_http.rs.
+- U11 `shim::Global` design study (analysis only): can `unsafe fn get` become safe without re-entrancy deadlocks; per-global access map; plus `Result`-errors pilot proposal (Z4).
 - I2 + D2.
 
 ### Batch 3
-- U12 UB fixes from the U0c "fix" set (grouped by file; worklist modules bug-fix only).
-- U13 `shim::Global` change if U11 says go.
-- U14 net, peer_socket, tr_udp, tr_utp (FFI wrappers).
-- U15 session_thread, verify, cache, file_piece_map, torrent_files.
+- refactors after the batch-2 fixes on the same files: variant_json.rs, inout.rs + file_posix.rs, utils/edit.rs + create.rs, web_utils.rs.
+- U12 webseed.rs refactor (73 removable); U13 tr_udp.rs, tr_lpd.rs (FFI wrappers); U14 session_thread.rs, torrent_ctor.rs, bandwidth.rs.
+- U15 `shim::Global` change / Result pilot if U11 says go.
+- U-F (UB-torrent_metainfo-002, UB-torrent_magnet-001; worklist modules): only with or after a 4.1.x application by the watch track; otherwise deferred (decision).
 - Z4 decisions (concurrency/API, C library replacement).
 - I3 + D3, then VR (Z5) and `handover/phase-6.md`.
 
 Large, upstream-churning modules (session, torrent, peer_mgr, rpcimpl, announcer*, web, webseed, peer_msgs, handshake, resume) are deliberately left for a later tranche (G5 / PLAN "refactor stable modules first"), except bug fixes.
 
 ## Log
+- 2026-11-16: batch 0 closed (U0a 7a058b7, U0b ae0d7be, U0c 4598f51); batch 1 revised and started.
 - 2026-11-16: tag `port-1to1-baseline` (31c323b); brief + this plan (D-601, D-602).
