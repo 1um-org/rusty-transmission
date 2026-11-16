@@ -813,3 +813,39 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 - why-bug: `std::localtime` returns null when the time cannot be represented (for example a huge time_t), so the dereference is undefined behaviour; the result also lives in a static buffer shared between threads.
 - translated-as: `shim::fmt_strftime` converts with `localtime_r` into a zeroed `tm` and never dereferences a null, so an unrepresentable time formats the zeroed `tm` where upstream is undefined (DEV remote.104)
 - status: open
+
+## UB-rpc-400
+- upstream: libtransmission/rpcimpl.cc:2127 (`alt_speed_time_end` cast to `size_t`) and libtransmission/session-alt-speeds.cc:40 (loop `i < end` with `end = minute_end + 1440`)
+- rust: crates/libtransmission/src/rpcimpl.rs, session_alt_speeds.rs (reproduced in Rust (P4 U3, D-165); no code anchor, found by the RPC differential)
+- kind: logic
+- what: `session_set alt_speed_time_end` with a negative value is cast to `size_t` and the alt-speed minute loop then runs `i < end` with `end` near 2^64, so the session event loop never returns.
+- why-bug: any negative `alt_speed_time_end` sent by an RPC client hangs the daemon permanently (no later request is answered; only SIGKILL stops it); the value is not range-checked.
+- translated-as: faithful behaviour (reproduced in Rust (P4 U3, D-165): both daemons hang; docs/phase4/U3-rpc.md 6.4, groups `hang-alt_speed_time_end-1`, `-60`)
+- status: open
+
+## UB-rpc-401
+- upstream: libtransmission/rpcimpl.cc:2927 (`tr_rpc_request_exec_batch`)
+- rust: crates/libtransmission/src/rpcimpl.rs (tr_rpc_request_exec_batch; reproduced in Rust (P4 U3, D-165); no code anchor, found by the RPC differential)
+- kind: logic
+- what: the batch executor invokes the response callback once per request in the batch array, so an empty JSON-RPC batch `[]` never calls it.
+- why-bug: the HTTP request for `[]` stays open until the client times out (JSON-RPC 2.0 requires an `Invalid Request` error response); the daemon keeps working.
+- translated-as: faithful behaviour (reproduced in Rust (P4 U3, D-165); docs/phase4/U3-rpc.md 6.4, group `protocol`, `batch-empty`)
+- status: open
+
+## UB-rpc-402
+- upstream: libtransmission/variant-json.cc:334-336 (`writer.Double(val)` for a non-finite double; the rapidjson writer rejects it and the key is left without a value) reached from libtransmission/rpcimpl.cc:750 and :905 (seed_ratio_limit in torrent_get/torrent_set); see docs/phase4/U3-rpc.md 6.4
+- rust: crates/libtransmission/src/rpcimpl.rs, variant_json.rs (reproduced in Rust (P4 U3, D-165); no code anchor, found by the RPC differential)
+- kind: logic
+- what: `torrent_set seed_ratio_limit` of a huge value (1e100) narrows to a `float` infinity; `torrent_get` then serialises it and the JSON writer prints nothing for a non-finite real, producing `"seed_ratio_limit":,`.
+- why-bug: the response is invalid JSON, so any client parsing `torrent_get` for that torrent fails; the per-torrent limit is not validated.
+- translated-as: faithful behaviour (reproduced in Rust (P4 U3, D-165): same bytes on both daemons; docs/phase4/U3-rpc.md 6.4)
+- status: open
+
+## UB-session-552
+- upstream: libtransmission/session.cc:96-134 (bandwidthGroupRead: `value_if<int64_t>` for `upload_limit`/`download_limit`) against :143-148 (bandwidthGroupWrite: `limits.down_limit.count(Speed::Units::KByps)`, a `double`, libtransmission/values.h:136)
+- rust: crates/libtransmission/src/session.rs | bandwidthGroupRead (`value_if::<i64>(TR_KEY_upload_limit)`, `...download_limit`) and bandwidthGroupWrite (found by the P4 U4 disk-compat run; no code anchor)
+- kind: logic
+- what: the group limits are written to `bandwidth-groups.json` as doubles (`"download_limit": 77.0`) and read back with `value_if<int64_t>`, which does not accept a real variant.
+- why-bug: after a daemon restart every bandwidth group keeps its name, the `*_limited` flags and `honors_session_limits`, but its speed limits are 0 (and the next save writes the zeros back), so group speed limits are lost on restart.
+- translated-as: faithful behaviour (reproduced in Rust: reference and Rust both lose the limits, `group_get` after restart shows `speed_limit_down` 0; docs/phase4/U4-disk.md)
+- status: open
