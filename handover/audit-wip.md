@@ -4,7 +4,7 @@ Brief: `handover/coord-brief-audit.md` (binding). Commit trailer for all commits
 
 ## Steps
 - [x] Brief saved (e63ef6b)
-- [ ] STEP 1 inventory -> `docs/audit/inventory.csv`, `docs/audit/tasks.csv`
+- [x] STEP 1 inventory -> `docs/audit/inventory.csv`, `docs/audit/tasks.csv` (256 rs files, 192,938 lines, 3,976 `unsafe` lines by grep -cw; 301 rows incl. infra; 178 tasks T001-T178, T178 = infra bundle 3,932 lines)
 - [ ] STEP 2 haiku auditors -> `docs/audit/files/**` (brief `docs/audit/auditor-brief.md`)
 - [ ] STEP 3 opus reviewers -> `docs/audit/review/<area>.md`
 - [ ] STEP 4 consolidation -> `docs/audit/PLAN.md`
@@ -15,7 +15,7 @@ Brief: `handover/coord-brief-audit.md` (binding). Commit trailer for all commits
 - Auditor completion is checked by file existence of `outputs` in tasks.csv (no per-task list kept here; see "Step 2 progress").
 
 ## Step 2 progress
-(see below; updated per wave)
+Dispatch: 4 haiku dispatchers (D1 T001-T045, D2 T046-T090, D3 T091-T135, D4 T136-T178), each runs 2 haiku auditors at a time (8 concurrent) and logs one line per task to `docs/audit/progress-D<n>.txt`. Completion = every `outputs` path in tasks.csv exists (check script: `python3 docs/audit/check-coverage.py`). Missing tasks are re-dispatched by the COORD.
 
 ## User ruling (binding)
 "No bugs should be kept, we must fix all of them." Appended to the brief; must go verbatim into PLAN.md top rules and owner-handover.md. Reviewers sweep DEVIATIONS.md, UPSTREAM_BUGS.md, DECISIONS.md for knowingly-left bugs; no won't-fix category; not-a-bug only with opus reasoning.
