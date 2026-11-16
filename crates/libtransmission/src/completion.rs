@@ -488,7 +488,9 @@ impl tr_completion {
     pub fn has_valid(&self) -> u64 {
 //|     if (!has_valid_)
 //|     {
-        if self.has_valid_.get().is_none() {
+        // [p6-fix: completion-cells] read the cache once, so a concurrent reset cannot reach the final unwrap
+        let cached: Option<u64> = self.has_valid_.get(); // [p6-fix: completion-cells]
+        if cached.is_none() {
 //|         auto const val = compute_has_valid();
             let val: u64 = self.compute_has_valid();
 //|         has_valid_ = val;
@@ -499,7 +501,7 @@ impl tr_completion {
         }
 //|
 //|     return *has_valid_;
-        return self.has_valid_.get().unwrap();
+        return cached.unwrap();
 //| }
     }
 }
@@ -558,7 +560,9 @@ impl tr_completion {
     pub fn size_when_done(&mut self) -> u64 {
 //|     if (!size_when_done_)
 //|     {
-        if self.size_when_done_.get().is_none() {
+        // [p6-fix: completion-cells] read the cache once, so a concurrent reset cannot reach the final unwrap
+        let cached: Option<u64> = self.size_when_done_.get(); // [p6-fix: completion-cells]
+        if cached.is_none() {
 //|         auto const value = compute_size_when_done();
             let value: u64 = self.compute_size_when_done();
 //|         size_when_done_ = value;
@@ -569,7 +573,7 @@ impl tr_completion {
         }
 //|
 //|     return *size_when_done_;
-        return self.size_when_done_.get().unwrap();
+        return cached.unwrap();
 //| }
     }
 }
