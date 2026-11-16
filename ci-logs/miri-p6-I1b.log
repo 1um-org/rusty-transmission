@@ -1,0 +1,80 @@
+# P6 I1b slice 2: scripts/miri.sh, one run per module (perl alarm 1800 s each, exit 0 for all six)
+# Modules: intersection of docs/phase4/miri-list.md test modules and the requested list.
+# Rows: new rows appended to target/linux-nightly/miri-results.tsv (Phase 4 rows 1-691 untouched). Format: test<TAB>class
+# Columns: test | Phase 4 class (all earlier rows for that test) | Phase 6 class (this run)
+
+completion_test::CompletionTest_countHasBytesInSpan	P4: clean | clean | clean | clean	P6: clean
+completion_test::CompletionTest_countMissingBytesInPiece	P4: clean | clean | clean | clean	P6: clean
+completion_test::CompletionTest_hasBlock	P4: clean | clean | clean | clean	P6: clean
+completion_test::CompletionTest_MagnetLink	P4: clean | clean | clean | clean	P6: clean
+completion_test::CompletionTest_createPieceBitfield	P4: clean | clean | clean | clean	P6: clean
+completion_test::CompletionTest_hasBlocks	P4: clean | clean | clean | clean	P6: clean
+completion_test::CompletionTest_hasNone	P4: clean | clean | clean | clean	P6: clean
+completion_test::CompletionTest_hasPiece	P4: clean | clean | clean | clean	P6: clean
+completion_test::CompletionTest_amountDone	P4: clean | clean | clean | clean	P6: clean
+completion_test::CompletionTest_hasTotalAndValid	P4: clean | clean | clean | clean	P6: clean
+completion_test::CompletionTest_leftUntilDone	P4: UB: trying to retag from <160972> for SharedReadOnly permission at all	P6: clean
+completion_test::CompletionTest_setBlocks	P4: clean | clean | clean | clean	P6: clean
+completion_test::CompletionTest_setHasPiece	P4: clean | clean | clean | clean	P6: clean
+completion_test::CompletionTest_percentCompleteAndDone	P4: UB: trying to retag from <160989> for SharedReadOnly permission at all	P6: clean
+completion_test::CompletionTest_wantNone	P4: UB: trying to retag from <160523> for SharedReadOnly permission at all	P6: clean
+completion_test::CompletionTest_sizeWhenDone	P4: UB: trying to retag from <160854> for SharedReadOnly permission at all	P6: timeout
+session_alt_speeds_test::SessionAltSpeedsTest_canInstantiate	P4: clean	P6: clean
+session_alt_speeds_test::SessionAltSpeedsTest_canSchedule	P4: ffi: `localtime`	P6: ffi: `localtime`
+session_alt_speeds_test::SessionAltSpeedsTest_canActivate	P4: clean	P6: clean
+torrent_files_test::TorrentFilesTest_find	P4: clean | clean	P6: clean
+torrent_files_test::TorrentFilesTest_isSubpathPortable	P4: clean | clean	P6: clean
+torrent_files_test::TorrentFilesTest_hasAnyLocalData	P4: clean | clean	P6: clean
+torrent_files_test::TorrentFilesTest_add	P4: clean | clean	P6: clean
+torrent_files_test::TorrentFilesTest_clear	P4: clean | clean	P6: clean
+torrent_files_test::TorrentFilesTest_mimeTypeVideoMp4	P4: clean | clean	P6: clean
+torrent_files_test::TorrentFilesTest_setPath	P4: clean | clean	P6: clean
+torrent_files_test::TorrentFilesTest_mimeType	P4: ffi: `localtime` | ffi: `localtime`	P6: clean
+makemeta_test::MakemetaTest_comment	P4: UB: trying to retag from <338270> for SharedReadOnly permission at all	P6: clean
+makemeta_test::MakemetaTest_anonymizeTrue	P4: UB: trying to retag from <282854> for SharedReadOnly permission at all	P6: clean
+makemeta_test::MakemetaTest_announceSingleTracker	P4: clean | clean | clean	P6: clean
+makemeta_test::MakemetaTest_isPrivate	P4: UB: trying to retag from <325692> for SharedReadOnly permission at all	P6: clean
+makemeta_test::MakemetaTest_anonymizeFalse	P4: UB: trying to retag from <317953> for SharedReadOnly permission at all	P6: clean
+makemeta_test::MakemetaTest_announceMultiTracker	P4: clean | clean | clean	P6: clean
+makemeta_test::MakemetaTest_nameIsRootSingleFile	P4: UB: trying to retag from <320029> for SharedReadOnly permission at all	P6: clean
+makemeta_test::MakemetaTest_nameIsRootMultifile	P4: UB: trying to retag from <425160> for SharedReadOnly permission at all	P6: clean
+makemeta_test::MakemetaTest_pieceSize	P4: UB: trying to retag from <318081> for SharedReadOnly permission at all	P6: clean
+makemeta_test::MakemetaTest_source	P4: UB: trying to retag from <335889> for SharedReadOnly permission at all	P6: clean
+makemeta_test::MakemetaTest_webseeds	P4: UB: trying to retag from <336041> for SharedReadOnly permission at all	P6: clean
+makemeta_test::MakemetaTest_singleFile	P4: UB: trying to retag from <897619> for SharedReadOnly permission at all	P6: clean
+makemeta_test::MakemetaTest_privateAndSourceHasDifferentInfoHash	P4: UB: trying to retag from <551070> for SharedReadOnly permission at all	P6: clean
+resume_test::ResumeTest_savedFilenamesEntryCollidingWithUnlistedFile	P4: unsupported: fcntl: unsupported command 0x25	P6: unsupported: fcntl: unsupported command 0x25
+resume_test::ResumeTest_savedDndAndPrioritiesListsWrittenWithoutZeroLengthFiles	P4: unsupported: fcntl: unsupported command 0x25	P6: unsupported: fcntl: unsupported command 0x25
+resume_test::ResumeTest_savedDndAndPrioritiesFullLengthLists	P4: unsupported: fcntl: unsupported command 0x25	P6: unsupported: fcntl: unsupported command 0x25
+resume_test::ResumeTest_p6TimeCheckedEmptyListLoads	P4: (none)	P6: unsupported: fcntl: unsupported command 0x25
+resume_test::ResumeTest_savedDndAndPrioritiesListsOfUnusableLength	P4: unsupported: fcntl: unsupported command 0x25	P6: unsupported: fcntl: unsupported command 0x25
+resume_test::ResumeTest_savedDndAndPrioritiesShortListsWithoutZeroLengthFiles	P4: unsupported: fcntl: unsupported command 0x25	P6: unsupported: fcntl: unsupported command 0x25
+resume_test::ResumeTest_savedFilenamesFullLengthList	P4: unsupported: fcntl: unsupported command 0x25	P6: unsupported: fcntl: unsupported command 0x25
+resume_test::ResumeTest_savedFilenamesFullLengthListWithDuplicate	P4: unsupported: fcntl: unsupported command 0x25	P6: unsupported: fcntl: unsupported command 0x25
+resume_test::ResumeTest_savedFilenamesListLongerThanFileCount	P4: unsupported: fcntl: unsupported command 0x25	P6: unsupported: fcntl: unsupported command 0x25
+resume_test::ResumeTest_savedFilenamesListOfUnusableLength	P4: unsupported: fcntl: unsupported command 0x25	P6: unsupported: fcntl: unsupported command 0x25
+resume_test::ResumeTest_savedFilenamesListWrittenWithoutZeroLengthFiles	P4: unsupported: fcntl: unsupported command 0x25	P6: unsupported: fcntl: unsupported command 0x25
+resume_test::ResumeTest_savedFilenamesShortListWithoutZeroLengthFiles	P4: unsupported: fcntl: unsupported command 0x25	P6: unsupported: fcntl: unsupported command 0x25
+resume_test::ResumeTest_savedFilenamesUnusableEntry	P4: unsupported: fcntl: unsupported command 0x25	P6: unsupported: fcntl: unsupported command 0x25
+resume_test::ResumeTest_savedMtimesListWrittenWithoutZeroLengthFiles	P4: unsupported: fcntl: unsupported command 0x25	P6: unsupported: fcntl: unsupported command 0x25
+session_test::SessionTest_doesNotWriteToAConfigDirAnotherSessionHolds	P4: unsupported: fcntl: unsupported command 0x25	P6: unsupported: fcntl: unsupported command 0x25
+session_test::SessionTest_doesNotOwnAConfigDirAnotherSessionHolds	P4: unsupported: fcntl: unsupported command 0x25	P6: unsupported: fcntl: unsupported command 0x25
+session_test::SessionTest_loadTorrentsThenMagnets	P4: unsupported: fcntl: unsupported command 0x25	P6: unsupported: fcntl: unsupported command 0x25
+session_test::SessionTest_getDefaultSettingsIncludesSubmodules	P4: unsupported: fcntl: unsupported command 0x25	P6: unsupported: fcntl: unsupported command 0x25
+session_test::SessionTest_claimsAConfigDirItHadToCreate	P4: unsupported: fcntl: unsupported command 0x25	P6: unsupported: fcntl: unsupported command 0x25
+session_test::SessionTest_honorsSettings	P4: unsupported: fcntl: unsupported command 0x25	P6: unsupported: fcntl: unsupported command 0x25
+session_test::SessionTest_p6BandwidthGroupLimitsSurviveRestart	P4: (none)	P6: unsupported: fcntl: unsupported command 0x25
+session_test::SessionTest_peerId	P4: unsupported: fcntl: unsupported command 0x25	P6: unsupported: fcntl: unsupported command 0x25
+session_test::SessionTest_propertiesApi	P4: unsupported: fcntl: unsupported command 0x25	P6: unsupported: fcntl: unsupported command 0x25
+session_test::SessionTest_releasesTheConfigDirWhenItCloses	P4: unsupported: fcntl: unsupported command 0x25	P6: unsupported: fcntl: unsupported command 0x25
+session_test::SessionTest_savesSettings	P4: unsupported: fcntl: unsupported command 0x25	P6: unsupported: fcntl: unsupported command 0x25
+session_test::SessionTest_sessionId	P4: unsupported: fcntl: unsupported command 0x25	P6: unsupported: fcntl: unsupported command 0x25
+session_test::SessionTest_startsOnAConfigDirItCannotLock	P4: unsupported: fcntl: unsupported command 0x25	P6: unsupported: fcntl: unsupported command 0x25
+
+# Per-module run summaries (new rows only)
+completion_test:  15 clean; 1 timeout;
+session_alt_speeds_test:  2 clean; 1 ffi;
+torrent_files_test:  8 clean;
+makemeta_test:  13 clean;
+resume_test:  14 unsupported;
+session_test:  13 unsupported;

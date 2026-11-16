@@ -80,3 +80,48 @@ None found in the 5 scripts. (The only items to look at are the ub.md section 3 
 ### Tracked files rewritten by the scripts (not committed)
 
 The scripts overwrote tracked Phase 4 reports: `ci-logs/difftest-parsers-p4.log`, `ci-logs/difftest-lib-p4.log`, `ci-logs/difftest-peer-p4.log`, `ci-logs/rpc-diff-p4.log`, `ci-logs/rpc-diff-p4-results.json`, `ci-logs/disk-compat-p4.log`, `ci-logs/disk-compat-p4-results.json`. They stay modified in the working tree and are not part of this commit; `git checkout --` restores them. The P6 results are in the new `-p6-I1b` logs above.
+
+## Part B slice 2 (G3: swarm, u11, miri, asan, smoke)
+
+Tree: `port` at 7ce03c4 for the record. No file under `crates/` or `scripts/` differs between 28d910c (the commit the u11 daemon was built from, per `target/u11/u11p6i1b/out/info.txt`) and HEAD, so the binary and sources match. The u11 release daemon has 9 `p6-fix: UB-peer_io-001` markers in `peer_io.rs` (u5). Each script ran alone, in order, under `perl -e 'alarm shift; exec @ARGV ...'`. No script hit its alarm; no `soaklong` project, `soak-*` image or `target/soak-long` was touched; no Docker prune.
+
+### Swarm (previous worker, logs `ci-logs/swarm-*-p6-I1b.log`, `swarm-p4-*-p6-I1b.log`)
+
+10 of 10 PASS, `RESULT ... status=PASS` with all rounds passed: u8-speed-up 3/3, u8-speed-down 3/3, tracker-smoke-utp 2/2, u8-verify 3/3, u8-blocklist 3/3, u8-move 3/3, u8-rename 3/3, rs-to-ref 5/5, ref-to-rs 5/5, tracker-smoke 2/2.
+
+### u11 (stall reproducer, project `u11p6i1b`)
+
+- Run: `U11_SECONDS=900 U11_CHAOS=altfix`, uTP on (default), 4 Rust leechers (rsl1..rsl4), Rust seeder rs1, C++ reference seeder ref1, tracker, driver. Started 10:29 local (13:29Z), driver exited 0 at 13:46Z.
+- Driver result line: `U11-END {"runs": 57, "ok": 57, "stalls": 7, "stall_recovered": 7, "stall_unrecovered": 0, "failed": 0}`.
+- Run durations from the 57 `RUN-OK` lines: median 47.8 s, mean 67.1 s, max 189.6 s; 9 of 57 over 100 s; 8 of 57 with a max gap of 25 s or more. The 7 stall flags (no progress for 25 s) recovered after 1 to 49 s.
+- Comparison with `docs/phase4/U11-stall.md` section 6 (limit on, uTP on, same chaos): unfixed Rust x1 had median 182 s, 21 of 35 rounds over 100 s, 18 of 35 with a gap of 25 s or more. The experimental `utp_read_drained` call (x5) had median 45 s and 7 of 80 over 100 s. This run: median matches the fixed figure. The tail (9 of 57 over 100 s, 8 of 57 with a gap of 25 s or more) is far below the unfixed figures but not zero, and is higher in share than x5. The sample is small, the host load and chaos timing differ, and this run has no C++ control, so it does not settle the tail. Verdict: the u5 fix removes the bulk of the stall (median 182 s to 48 s). The "Rust no longer stalls" expectation is only partly met: 8 runs still show a 25 s gap, all recovered. The section 6 residual (request timeout and 2000-deep request queue under a limit) is the likely cause; not investigated here.
+- Down: `scripts/u11.sh down u11p6i1b` collected logs to `ci-logs/u11-p4-u11p6i1b-{driver.log,counters.json,info.txt,containers.log}` (the script's own `p4` file naming). All 8 containers removed (`docker ps -a` count for the project: 0). The 13 stall JSON and leech/ref/rs log sets stayed in `target/u11/u11p6i1b/out/` (not committed).
+
+### Miri (`scripts/miri.sh <module>`, default SB, Phase 4 list)
+
+The requested names that are test modules in `docs/phase4/miri-list.md` are six: `completion_test`, `session_alt_speeds_test`, `torrent_files_test`, `makemeta_test`, `resume_test`, `session_test`. The other requested names (verify, file_piece_map, peer_io, rpcimpl, variant_json, edit, utils, web_utils, log, tr_getopt, blocklist, inout, file_posix) are not test modules in that list, so they were not run. Results (67 new rows, `target/linux-nightly/miri-results.tsv` rows 692 to 758; per-test comparison in `ci-logs/miri-p6-I1b.log`):
+
+| Module | Phase 6 new rows | Phase 4 comparison |
+|---|---|---|
+| completion_test | 15 clean, 1 timeout (`sizeWhenDone`) | 4 tests were UB in Phase 4 (leftUntilDone, percentCompleteAndDone, wantNone, sizeWhenDone); 3 now clean, sizeWhenDone now timeout |
+| session_alt_speeds_test | 2 clean, 1 ffi (`localtime`, canSchedule) | same as Phase 4 |
+| torrent_files_test | 8 clean | `mimeType` was ffi (`localtime`) in Phase 4, now clean |
+| makemeta_test | 13 clean | 11 tests were UB in Phase 4 (SharedReadOnly retag), now clean |
+| resume_test | 14 unsupported (`fcntl` 0x25) | same as Phase 4; 1 new test (`p6TimeCheckedEmptyListLoads`), same class |
+| session_test | 13 unsupported (`fcntl` 0x25) | same as Phase 4; 1 new test (`p6BandwidthGroupLimitsSurviveRestart`), same class |
+
+New UB: none. Differences against Phase 4 (for the integrator to look at, not fixed here): 14 Phase 4 UB tests became clean and one became a 300 s timeout. The Phase 4 UB rows in the tsv are not superseded by any later row of the same test, while `docs/phase4/miri-list.md` M-06 says U2b cleaned `makemeta_test` after the F-01 fix. So the source of the change (a fix in the tree, or the native shim build) is not established. Do not treat the Miri clean results as a verified UB fix until that is traced.
+
+### ASan smoke (`scripts/asan.sh smoke`)
+
+PASS. 29 checks PASS, 0 FAIL, `ASan/LSan reports from the smoke run: 0`, `=== asan smoke PASS`, `SUMMARY: 0 failure(s)`. Log `ci-logs/asan-smoke-p6-I1b.log`. The script also appended to `ci-logs/asan-p4.log` (not committed).
+
+### Web UI smoke (`scripts/smoke-webui.sh`)
+
+PASS. 29 checks PASS, 0 FAIL, `SUMMARY: 0 failure(s)`. Log `ci-logs/smoke-webui-p6-I1b.log`.
+
+### Unexpected differences
+
+- u11: the stall flags (8 runs with a gap of 25 s or more) are not zero, though all recovered. Expected per section 6, but not the "no stall" outcome.
+- Miri: 14 Phase 4 UB rows now clean, 1 now timeout; source not traced (see above).
+- Nothing new in ASan or the web UI smoke.
