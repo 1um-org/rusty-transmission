@@ -312,3 +312,7 @@ pub mod phase6_regress;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod shim_demo;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+pub mod p6_ue_regress;
