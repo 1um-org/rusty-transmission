@@ -51,16 +51,16 @@ Status: todo / running (worker) / done (commit, evidence).
 ### Batch 1 (code, parallel in worktrees; revised from U0b inventory + U0c triage; files disjoint)
 - U1 refactor: log.rs, tr_getopt.rs (sonnet). — running (sonnet, worktree target/wt/p6-u1)
 - U2 refactor: verify.rs, file_piece_map.rs, torrent_files.rs (sonnet). — running (sonnet, worktree target/wt/p6-u2)
-- U5 fix UB-peer_io-001 (`utp_read_drained()` after the pulse-path read; `ci-logs/u11-p4-drained.patch`, `docs/phase4/U11-stall.md` §6) + regression test (sonnet). — running (sonnet, worktree target/wt/p6-u5)
-- U6 fix cross-thread `Cell`s in `completion.rs` (verify thread) + regression test (sonnet). — running (sonnet, worktree target/wt/p6-u6)
-- UA fix U0c unit U-A: UB-blocklist-001, UB-resume-150, UB-session-551, UB-session-552 (sonnet). — running (sonnet, worktree target/wt/p6-ua)
-- UC fix U0c unit U-C: UB-inout-001, UB-file_posix-001, UB-file_posix-002 (sonnet). — running (sonnet, worktree target/wt/p6-uc)
+- U5 fix UB-peer_io-001 (`utp_read_drained()` after the pulse-path read; `ci-logs/u11-p4-drained.patch`, `docs/phase4/U11-stall.md` §6) + regression test (sonnet). — branch done p6-u5 62f1311 (CI 764/0/14; peer_io unsafe 54→57 seam+tests; u11 reproducer left for I1)
+- U6 fix cross-thread `Cell`s in `completion.rs` (verify thread) + regression test (sonnet). — branch done p6-u6 43a2d2a (Mutex cache; completion unsafe 23→3; CI 763/0/14); follow-up running: has_valid read-once
+- UA fix U0c unit U-A: UB-blocklist-001, UB-resume-150, UB-session-551, UB-session-552 (sonnet). — branch done p6-ua b5f23e3 (blocklist-001, resume-150, session-552 fixed; session-551 not reproducible → leave; CI 765/0/14)
+- UC fix U0c unit U-C: UB-inout-001, UB-file_posix-001, UB-file_posix-002 (sonnet). — branch done p6-uc c1d1570 (all 3 fixed; CI 765/0/14)
 - I1 integration + G3; D1 `scripts/docker-ci.sh`. — todo
 
 ### Batch 2
-- UB fix U-B: UB-rpc-400/401/402 (session_alt_speeds, rpcimpl, variant_json).
-- UD fix U-D: UB-edit-300/301, UB-utils-004 (utils/edit.rs, utils.rs).
-- UE fix U-E: UB-makemeta-001/002, UB-web_utils-001 (makemeta.rs, web_utils.rs).
+- UB fix U-B: UB-rpc-400/401/402 (session_alt_speeds, rpcimpl, variant_json). — running (sonnet)
+- UD fix U-D: UB-edit-300/301, UB-utils-004 (utils/edit.rs, utils.rs). — running (sonnet)
+- UE fix U-E: UB-makemeta-001/002, UB-web_utils-001 (makemeta.rs, web_utils.rs). — running (sonnet)
 - U3 refactor: clients.rs, values.rs, tr_strbuf.rs.
 - U7 refactor: variant_benc.rs, announcer_http.rs.
 - U11 `shim::Global` design study (analysis only): can `unsafe fn get` become safe without re-entrancy deadlocks; per-global access map; plus `Result`-errors pilot proposal (Z4).
