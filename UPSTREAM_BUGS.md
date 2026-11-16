@@ -631,7 +631,7 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 - why-bug: the verify thread writes verify_thread_id_ under the lock, so the unlocked read is a data race (undefined behaviour in C++ and Rust).
 - severity: minor
 - translated-as: faithful behaviour
-- status: open
+- status: race fixed in P6 (verify.007: verify_thread_id_ read under verify_mutex_); the related port-only use-after-free (destructor never called) fixed in P6 U19 (Drop), regression test verify::p6_worker_tests::dropping_the_worker_waits_for_the_running_verify
 
 ## UB-session_alt_speeds-001
 - upstream: libtransmission/session-alt-speeds.cc:82
@@ -904,3 +904,7 @@ Append-only notes from P6 investigations that found an upstream behaviour with n
 - why-bug: on a dual-stack tracker name where IPv6 datagrams are dropped (no IPv6 source address) the IPv6 connect always times out at +30 s and fails a working IPv4 announce with "IPv6 connection failed".
 - translated-as: faithful behaviour
 - status: LEAVE (D-606); confirmed on the C++ reference and the Rust daemon with tools/swarm/ut_udp.sh slow-announce:35 (docs/phase6/ut.md)
+- UB-torrent_metainfo-002: fixed in P6 (U-F): piece length outside 1..=u32::MAX rejected with EINVAL; regression test TorrentMetainfoTest.p6PieceLengthOutOfRangeIsRejected; DEV torrent_metainfo.013. Not in 4.1.x (checked: 5b2c079f4 does not touch this block).
+- UB-torrent_magnet-001: fixed in P6 (U-F): webseeds saved as url-list in the synthetic metainfo; regression test TorrentMagnetTest.p6WebseedsAreSavedAsUrlList; DEV torrent_magnet.108. Not in 4.1.x (checked: 5b2c079f4 does not touch this block).
+- UB-verify-001 (U19): see the status line of the entry above (use-after-free fixed by Drop, DEV verify.101).
+- UB-announce_list-001, UB-crypto_utils_openssl-001, quark runtime table (U15): no longer data races in the port (atomics, LazyLock, OnceLock, leaf Mutex). The quark lookup-then-push race remains as upstream and stays open (UB-quark-001 is the unchecked index only).

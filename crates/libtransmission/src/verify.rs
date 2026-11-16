@@ -709,7 +709,7 @@ impl tr_verify_worker {
     }
 }
 
-// [p6-fix: U19]
+// [p6-fix: U19] [deviation: verify.101]
 // C++ runs ~tr_verify_worker when the unique_ptr (tr_session::verifier_) is reset or destroyed; Rust has no implicit destructor, and the port never called destructor(), so closeImplPart1's `verifier_ = None` freed the worker, the queued mediators and (through the session teardown) the torrents while the detached verify thread was still running verify_torrent (use-after-free, flaky SIGSEGV in torrent_magnet tests). Drop now runs the same wait; it is idempotent after an explicit destructor() call.
 impl Drop for tr_verify_worker {
     fn drop(&mut self) {

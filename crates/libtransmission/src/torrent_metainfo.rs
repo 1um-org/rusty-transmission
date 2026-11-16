@@ -914,7 +914,7 @@ impl MetainfoHandler {
         else if self.base.pathIs((MetainfoHandler::PieceLengthKey,)) || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::PieceLengthKey,)) {
 //|             piece_size_ = static_cast<uint32_t>(value);
             // [upstream-bug: UB-torrent_metainfo-002]
-            // [p6-fix: UB-torrent_metainfo-002] reject a value outside 1..=u32::MAX instead of truncating it to u32
+            // [deviation: torrent_metainfo.013] [p6-fix: UB-torrent_metainfo-002] reject a value outside 1..=u32::MAX instead of truncating it to u32
             if !(1..=i64::from(u32::MAX)).contains(&value) {
                 // SAFETY: context.error points to the error object that outlives the parse, as in upstream.
                 let err = unsafe { &mut *context.error };
