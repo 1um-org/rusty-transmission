@@ -708,6 +708,14 @@ impl tr_verify_worker {
         // the thread has finished with the worker; the owner drops it after this returns
     }
 }
+
+// [p6-fix: U19]
+// C++ runs ~tr_verify_worker when the unique_ptr (tr_session::verifier_) is reset or destroyed; Rust has no implicit destructor, and the port never called destructor(), so closeImplPart1's `verifier_ = None` freed the worker, the queued mediators and (through the session teardown) the torrents while the detached verify thread was still running verify_torrent (use-after-free, flaky SIGSEGV in torrent_magnet tests). Drop now runs the same wait; it is idempotent after an explicit destructor() call.
+impl Drop for tr_verify_worker {
+    fn drop(&mut self) {
+        self.destructor();
+    }
+}
 //|
 //| void tr_verify_worker::set_sleep_per_seconds_during_verify(std::chrono::milliseconds const sleep_per_seconds_during_verify)
 //| {
@@ -821,6 +829,59 @@ mod p6_worker_tests {
         // the destructor waits for the detached thread to finish
         worker.destructor();
         drop(worker);
+    }
+
+    // p6-u19 regression: dropping the worker (what `tr_session::verifier_ = None` does) must wait for the verify thread, as ~tr_verify_worker does.
+    struct GatedMediator {
+        tm: tr_torrent_metainfo,
+        started: Arc<std::sync::atomic::AtomicBool>,
+        gate: Arc<std::sync::atomic::AtomicBool>,
+        events: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl tr_verify_worker__Mediator for GatedMediator {
+        fn metainfo(&self) -> &tr_torrent_metainfo {
+            &self.tm
+        }
+        fn find_file(&self, _file_index: tr_file_index_t) -> Option<Vec<u8>> {
+            None
+        }
+        fn on_verify_queued(&mut self) {}
+        fn on_verify_started(&mut self) {
+            self.started.store(true, std::sync::atomic::Ordering::SeqCst);
+            while !self.gate.load(std::sync::atomic::Ordering::SeqCst) {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            // the thread still uses the mediator (and, in the daemon, the torrent) after the owner started to drop the worker
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        fn on_piece_checked(&mut self, _piece: tr_piece_index_t, _has_piece: bool) {}
+        fn on_verify_done(&mut self, aborted: bool) {
+            self.events.lock().unwrap().push(format!("done:{aborted}"));
+        }
+    }
+
+    #[test]
+    fn dropping_the_worker_waits_for_the_running_verify() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let started = Arc::new(AtomicBool::new(false));
+        let gate = Arc::new(AtomicBool::new(false));
+        let worker = tr_verify_worker::new();
+        let m = GatedMediator { tm: tr_torrent_metainfo::new(), started: Arc::clone(&started), gate: Arc::clone(&gate), events: Arc::clone(&events) };
+        worker.add(Some(Box::new(m)), TR_PRI_NORMAL);
+        while !started.load(Ordering::SeqCst) {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let g = Arc::clone(&gate);
+        let releaser = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            g.store(true, Ordering::SeqCst);
+        });
+        // no explicit destructor(): the implicit drop must do what ~tr_verify_worker does
+        drop(worker);
+        assert_eq!(*events.lock().unwrap(), vec!["done:true"], "drop returned while the verify thread was still running");
+        releaser.join().unwrap();
     }
 
     #[test]
