@@ -38,5 +38,9 @@ path = "src/tests/run_transmission_show.rs"
 name = "p6_ud_edit"
 path = "src/tests/p6_ud_edit.rs"
 
+[[test]]
+name = "p6_u18_utils"
+path = "src/tests/p6_u18_utils.rs"
+
 [lints.cargo]
 unused_dependencies = "allow"

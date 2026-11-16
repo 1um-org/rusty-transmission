@@ -60,23 +60,76 @@ const Usage: &std::ffi::CStr = c"Usage: transmission-edit [options] torrent-file
 //| };
 pub struct app_options {
     files: Vec<&'static [u8]>,
-    add: *const c_char,
-    deleteme: *const c_char,
-    replace: [*const c_char; 2],
-    source: *const c_char,
+    // [deviation: edit.300]
+    add: Option<&'static [u8]>,
+    deleteme: Option<&'static [u8]>,
+    replace: [Option<&'static [u8]>; 2],
+    source: Option<&'static [u8]>,
     show_version: bool,
 }
 impl Default for app_options {
     fn default() -> Self {
         Self {
             files: Vec::new(),
-            add: std::ptr::null(),
-            deleteme: std::ptr::null(),
-            replace: [std::ptr::null(), std::ptr::null()],
-            source: std::ptr::null(),
+            add: None,
+            deleteme: None,
+            replace: [None, None],
+            source: None,
             show_version: false,
         }
     }
+}
+
+// [deviation: edit.300]
+/// The argument string tr_getopt returned (None for null).
+fn optarg_sv(optarg: *const c_char) -> Option<&'static [u8]> {
+    if optarg.is_null() {
+        return None;
+    }
+    // SAFETY: optarg is non-null and is a NUL-terminated string inside argv, which tr_main's caller keeps alive until the process exits (the 'static of app_options.files rests on the same fact).
+    Some(unsafe { shim::cstr_to_sv(optarg) })
+}
+
+// [deviation: edit.300]
+/// tr_getopt with this program's Usage and Options.
+fn getopt(argc: i32, argv: *const *const c_char, optarg: &mut *const c_char) -> i32 {
+    // SAFETY: Usage and Options are constants that outlive the call; argv comes from tr_main and tr_getopt only reads it.
+    unsafe { tr_getopt(Usage.as_ptr(), argc, argv, Options.as_ptr(), optarg) }
+}
+
+// [deviation: edit.300]
+/// Borrows the variant that `find` (one of the tr_variant list/dict calls, which return a pointer) yields for `parent`; None for null.
+fn child_of<'a>(parent: &'a mut tr_variant, find: impl FnOnce(&mut tr_variant) -> *mut tr_variant) -> Option<&'a mut tr_variant> {
+    let child = find(&mut *parent);
+    // SAFETY: a non-null result points at a variant owned by `parent` (an element of its list or a value of its dictionary), so it stays valid and unaliased while `parent` stays mutably borrowed (the returned borrow has the same lifetime).
+    unsafe { child.as_mut() }
+}
+
+// [deviation: edit.300]
+/// tr_variantListChild as an Option (None when there is no child at `pos`).
+fn list_child(var: &mut tr_variant, pos: usize) -> Option<&mut tr_variant> {
+    child_of(var, |v| tr_variantListChild(Some(v), pos))
+}
+
+// [deviation: edit.300]
+/// tr_variantDictFindList as an Option (None when absent or not a list).
+fn dict_find_list(var: &mut tr_variant, key: tr_quark) -> Option<&mut tr_variant> {
+    child_of(var, |v| {
+        let mut list: *mut tr_variant = std::ptr::null_mut();
+        if tr_variantDictFindList(Some(v), key, &mut list) { list } else { std::ptr::null_mut() }
+    })
+}
+
+// [deviation: edit.300]
+/// tr_variantDictAddList as an Option (None when `var` is not a dictionary).
+fn dict_add_list(var: &mut tr_variant, key: tr_quark, n_reserve: usize) -> Option<&mut tr_variant> {
+    child_of(var, |v| tr_variantDictAddList(Some(v), key, n_reserve))
+}
+
+// [deviation: edit.300]
+/// tr_variantListAddList as an Option (None when `var` is not a list).
+fn list_add_list(var: &mut tr_variant, n_reserve: usize) -> Option<&mut tr_variant> {
+    child_of(var, |v| tr_variantListAddList(Some(v), n_reserve))
 }
 //|
 //| using Arg = tr_option::Arg;
@@ -117,8 +170,7 @@ fn parseCommandLine(opts: &mut app_options, argc: i32, argv: *const *const c_cha
 //|     while ((c = tr_getopt(Usage, argc, argv, std::data(Options), &optarg)) != TR_OPT_DONE)
 //|     {
     loop {
-        // SAFETY: Usage and Options are constants that outlive the call; argv comes from tr_main and tr_getopt only reads it.
-        c = unsafe { tr_getopt(Usage.as_ptr(), argc, argv, Options.as_ptr(), &mut optarg) };
+        c = getopt(argc, argv, &mut optarg);
         // [deviation: edit.001] the while condition that assigns c becomes loop with an explicit break (see daemon.156).
         if c == TR_OPT_DONE as i32 {
             break;
@@ -130,7 +182,7 @@ fn parseCommandLine(opts: &mut app_options, argc: i32, argv: *const *const c_cha
 //|             opts.add = optarg;
 //|             break;
             97 /* 'a' */ => {
-                opts.add = optarg;
+                opts.add = optarg_sv(optarg);
 // [no-equivalent: switch break; the match arm ends here]
             }
 //|
@@ -138,7 +190,7 @@ fn parseCommandLine(opts: &mut app_options, argc: i32, argv: *const *const c_cha
 //|             opts.deleteme = optarg;
 //|             break;
             100 /* 'd' */ => {
-                opts.deleteme = optarg;
+                opts.deleteme = optarg_sv(optarg);
 // [no-equivalent: switch break; the match arm ends here]
             }
 //|
@@ -154,15 +206,14 @@ fn parseCommandLine(opts: &mut app_options, argc: i32, argv: *const *const c_cha
 //|             opts.replace[1] = optarg;
 //|             break;
             114 /* 'r' */ => {
-                opts.replace[0] = optarg;
-                // SAFETY: as above; Usage and Options are constants and argv is only read.
-                c = unsafe { tr_getopt(Usage.as_ptr(), argc, argv, Options.as_ptr(), &mut optarg) };
+                opts.replace[0] = optarg_sv(optarg);
+                c = getopt(argc, argv, &mut optarg);
 
                 if c != TR_OPT_UNK as i32 {
                     return 1;
                 }
 
-                opts.replace[1] = optarg;
+                opts.replace[1] = optarg_sv(optarg);
 // [no-equivalent: switch break; the match arm ends here]
             }
 //|
@@ -170,7 +221,7 @@ fn parseCommandLine(opts: &mut app_options, argc: i32, argv: *const *const c_cha
 //|             opts.source = optarg;
 //|             break;
             115 /* 's' */ => {
-                opts.source = optarg;
+                opts.source = optarg_sv(optarg);
 // [no-equivalent: switch break; the match arm ends here]
             }
 //|
@@ -187,8 +238,7 @@ fn parseCommandLine(opts: &mut app_options, argc: i32, argv: *const *const c_cha
 //|             break;
             // guard arm: TR_OPT_UNK is an i8 const, so it cannot be a pattern against the i32 c (show.100).
             _ if c == TR_OPT_UNK as i32 => {
-                // SAFETY: optarg is the argv string tr_getopt returned for this call; argv outlives the call.
-                opts.files.push(unsafe { shim::cstr_to_sv(optarg) });
+                opts.files.push(optarg_sv(optarg).unwrap_or(b""));
 // [no-equivalent: switch break; the match arm ends here]
             }
 //|
@@ -213,7 +263,7 @@ fn removeURL(metainfo: &mut tr_variant, url: &[u8]) -> bool {
 //|     auto sv = std::string_view{};
     let mut sv: &[u8] = b"";
 //|     tr_variant* announce_list;
-    let mut announce_list: *mut tr_variant = std::ptr::null_mut();
+    // [no-equivalent: announce_list is bound by the if-let below and looked up again after the removal]
 //|     bool changed = false;
     let mut changed = false;
 //|
@@ -232,40 +282,30 @@ fn removeURL(metainfo: &mut tr_variant, url: &[u8]) -> bool {
 //|
 //|     if (tr_variantDictFindList(metainfo, TR_KEY_announce_list, &announce_list))
 //|     {
-    if tr_variantDictFindList(Some(&mut *metainfo), TR_KEY_announce_list, &mut announce_list) {
+    if let Some(announce_list) = dict_find_list(&mut *metainfo, TR_KEY_announce_list) {
 //|         tr_variant* tier;
-        let mut tier: *mut tr_variant;
+        // [no-equivalent: tier is bound by the while-let below]
 //|         int tierIndex = 0;
         let mut tierIndex: i32 = 0;
 //|
 //|         while ((tier = tr_variantListChild(announce_list, tierIndex)) != nullptr)
 //|         {
-        while {
-            // SAFETY: announce_list is a live child of metainfo, borrowed mutably only here.
-            tier = unsafe { tr_variantListChild(Some(&mut *announce_list), tierIndex as usize) };
-            !tier.is_null()
-        } {
+        while let Some(tier) = list_child(&mut *announce_list, tierIndex as usize) {
 //|             int nodeIndex = 0;
             let mut nodeIndex: i32 = 0;
 //|             tr_variant const* node;
-            let mut node: *const tr_variant;
+            // [no-equivalent: node is bound by the while-let below]
 //|             while ((node = tr_variantListChild(tier, nodeIndex)) != nullptr)
 //|             {
-            while {
-                // SAFETY: tier is a live child of announce_list; the list is not re-entered during this walk.
-                node = unsafe { tr_variantListChild(Some(&mut *tier), nodeIndex as usize) };
-                !node.is_null()
-            } {
+            while let Some(node) = list_child(&mut *tier, nodeIndex as usize) {
 //|                 if (tr_variantGetStrView(node, &sv) && url == sv)
 //|                 {
-                // SAFETY: node is a live element of the announce-list tier owned by metainfo; no other reference to it exists in this function.
-                if unsafe { tr_variantGetStrView(Some(&*node), Some(&mut sv)) } && url == sv {
+                if tr_variantGetStrView(Some(&*node), Some(&mut sv)) && url == sv {
 //|                     fmt::print("\tRemoved '{:s}' from 'announce-list' tier #{:d}\n", sv, tierIndex + 1);
                     // [deviation: edit.251] fmt::print becomes bprint! (libraries.md 5.1)
                     bprint!("\tRemoved '{}' from 'announce-list' tier #{}\n", shim::B(sv), tierIndex + 1);
 //|                     tr_variantListRemove(tier, nodeIndex);
-                    // SAFETY: tier is a live child of announce_list; removing the node at nodeIndex ends this iteration's use of node.
-                    unsafe { tr_variantListRemove(Some(&mut *tier), nodeIndex as usize) };
+                    tr_variantListRemove(Some(&mut *tier), nodeIndex as usize);
 //|                     changed = true;
                     changed = true;
 //|                 }
@@ -282,14 +322,12 @@ fn removeURL(metainfo: &mut tr_variant, url: &[u8]) -> bool {
 //|
 //|             if (tr_variantListSize(tier) == 0)
 //|             {
-            // SAFETY: tier is a live child of announce_list.
-            if unsafe { tr_variantListSize(Some(&*tier)) } == 0 {
+            if tr_variantListSize(Some(&*tier)) == 0 {
 //|                 fmt::print("\tNo URLs left in tier #{:d}... removing tier\n", tierIndex + 1);
                 // [deviation: edit.252] fmt::print becomes bprint! (libraries.md 5.1)
                 bprint!("\tNo URLs left in tier #{}... removing tier\n", tierIndex + 1);
 //|                 tr_variantListRemove(announce_list, tierIndex);
-                // SAFETY: announce_list is live and borrowed mutably only here.
-                unsafe { tr_variantListRemove(Some(&mut *announce_list), tierIndex as usize) };
+                tr_variantListRemove(Some(&mut *announce_list), tierIndex as usize);
 //|             }
             }
 //|             else
@@ -304,8 +342,7 @@ fn removeURL(metainfo: &mut tr_variant, url: &[u8]) -> bool {
 //|
 //|         if (tr_variantListSize(announce_list) == 0)
 //|         {
-        // SAFETY: announce_list is a live child of metainfo.
-        if unsafe { tr_variantListSize(Some(&*announce_list)) } == 0 {
+        if tr_variantListSize(Some(&*announce_list)) == 0 {
 //|             fmt::print("\tNo tiers left... removing announce-list\n");
             // [deviation: edit.253] fmt::print becomes bprint! (libraries.md 5.1)
             bprint!("\tNo tiers left... removing announce-list\n");
@@ -327,20 +364,16 @@ fn removeURL(metainfo: &mut tr_variant, url: &[u8]) -> bool {
         // [upstream-bug: UB-edit-300]
         // [deviation: edit.270]
         // [p6-fix: UB-edit-300] announce_list may have been erased by the `-d` removal above (use-after-erase upstream), and erasing shifts other entries into its slot: look it up again (null when the key is gone).
-        announce_list = std::ptr::null_mut();
-        tr_variantDictFindList(Some(&mut *metainfo), TR_KEY_announce_list, &mut announce_list);
-        // SAFETY: announce_list is null when metainfo has no `announce-list` key (the translation initialises it to null; upstream edit.cc:104 leaves it uninitialised), and `as_mut()` maps null to None, which tr_variantListChild turns into a null result. Otherwise announce_list was just looked up again in metainfo (p6-fix above), so it is a live child of metainfo even when the `-d` removal erased the announce-list entry (upstream edit.cc:159 reads the erased entry, UB-edit-300).
-        let tier: *mut tr_variant = unsafe { tr_variantListChild(announce_list.as_mut(), 0) };
+        // The look-up yields None when metainfo has no `announce-list` key (upstream edit.cc:104 leaves announce_list uninitialised); otherwise it is a live child of metainfo even when the `-d` removal erased the announce-list entry (upstream edit.cc:159 reads the erased entry, UB-edit-300).
+        let tier = dict_find_list(&mut *metainfo, TR_KEY_announce_list).and_then(|announce_list| list_child(announce_list, 0));
 //|         if (tier != nullptr)
 //|         {
-        if !tier.is_null() {
+        if let Some(tier) = tier {
 //|             tr_variant const* const node = tr_variantListChild(tier, 0);
-            // SAFETY: tier is a live child of announce_list.
-            let node: *const tr_variant = unsafe { tr_variantListChild(Some(&mut *tier), 0) };
+            let node = list_child(tier, 0);
 //|             if ((node != nullptr) && tr_variantGetStrView(node, &sv))
 //|             {
-            // SAFETY: node was checked non-null above and points at a live variant owned by metainfo.
-            if !node.is_null() && unsafe { tr_variantGetStrView(Some(&*node), Some(&mut sv)) } {
+            if node.is_some_and(|node| tr_variantGetStrView(Some(&*node), Some(&mut sv))) {
 //|                 tr_variantDictAddStr(metainfo, TR_KEY_announce, sv);
                 tr_variantDictAddStr(Some(&mut *metainfo), TR_KEY_announce, sv);
 //|                 fmt::print("\tAdded '{:s}' to announce\n", sv);
@@ -397,7 +430,7 @@ fn replaceURL(metainfo: &mut tr_variant, oldval: &[u8], newval: &[u8]) -> bool {
 //|     auto sv = std::string_view{};
     let mut sv: &[u8] = b"";
 //|     tr_variant* announce_list;
-    let mut announce_list: *mut tr_variant = std::ptr::null_mut();
+    // [no-equivalent: announce_list is bound by the if-let below]
 //|     bool changed = false;
     let mut changed = false;
 //|
@@ -418,46 +451,35 @@ fn replaceURL(metainfo: &mut tr_variant, oldval: &[u8], newval: &[u8]) -> bool {
 //|
 //|     if (tr_variantDictFindList(metainfo, TR_KEY_announce_list, &announce_list))
 //|     {
-    if tr_variantDictFindList(Some(&mut *metainfo), TR_KEY_announce_list, &mut announce_list) {
+    if let Some(announce_list) = dict_find_list(&mut *metainfo, TR_KEY_announce_list) {
 //|         tr_variant* tier;
-        let mut tier: *mut tr_variant;
+        // [no-equivalent: tier is bound by the while-let below]
 //|         int tierCount = 0;
         let mut tierCount: i32 = 0;
 //|
 //|         while ((tier = tr_variantListChild(announce_list, tierCount)) != nullptr)
 //|         {
-        while {
-            // SAFETY: announce_list is a live child of metainfo, borrowed mutably only here.
-            tier = unsafe { tr_variantListChild(Some(&mut *announce_list), tierCount as usize) };
-            !tier.is_null()
-        } {
+        while let Some(tier) = list_child(&mut *announce_list, tierCount as usize) {
 //|             tr_variant* node;
-            let mut node: *mut tr_variant;
+            // [no-equivalent: node is bound by the while-let below]
 //|             int nodeCount = 0;
             let mut nodeCount: i32 = 0;
 //|
 //|             while ((node = tr_variantListChild(tier, nodeCount)) != nullptr)
 //|             {
-            while {
-                // SAFETY: tier is a live child of announce_list.
-                node = unsafe { tr_variantListChild(Some(&mut *tier), nodeCount as usize) };
-                !node.is_null()
-            } {
+            while let Some(node) = list_child(&mut *tier, nodeCount as usize) {
 //|                 if (tr_variantGetStrView(node, &sv) && tr_strv_contains(sv, oldval))
 //|                 {
-                // SAFETY: node is a live element of the announce-list tier owned by metainfo; no other reference to it exists in this function.
-                if unsafe { tr_variantGetStrView(Some(&*node), Some(&mut sv)) } && tr_strv_contains(sv, oldval) {
+                if tr_variantGetStrView(Some(&*node), Some(&mut sv)) && tr_strv_contains(sv, oldval) {
 //|                     auto const newstr = replaceSubstr(sv, oldval, newval);
                     let newstr = replaceSubstr(sv, oldval, newval);
 //|                     fmt::print("\tReplaced in 'announce-list' tier #{:d}: '{:s}' --> '{:s}'\n", tierCount + 1, sv, newstr);
                     // [deviation: edit.256] fmt::print becomes bprint! (libraries.md 5.1)
                     bprint!("\tReplaced in 'announce-list' tier #{}: '{}' --> '{}'\n", tierCount + 1, shim::B(sv), shim::B(&newstr));
 //|                     node->clear();
-                    // SAFETY: node is a live child of tier, which is a live child of announce_list; only this node is written.
-                    unsafe { (*node).clear() };
+                    node.clear();
 //|                     *node = newstr;
-                    // SAFETY: as above; node was cleared two lines above (after the comment line).
-                    unsafe { <&[u8] as tr_variant__Val>::assign_to(&newstr[..], &mut *node) };
+                    <&[u8] as tr_variant__Val>::assign_to(&newstr[..], &mut *node);
 //|                     changed = true;
                     changed = true;
 //|                 }
@@ -482,37 +504,32 @@ fn replaceURL(metainfo: &mut tr_variant, oldval: &[u8], newval: &[u8]) -> bool {
 //|
 //| [[nodiscard]] bool announce_list_has_url(tr_variant* announce_list, char const* url)
 //| {
-fn announce_list_has_url(announce_list: *mut tr_variant, url: &[u8]) -> bool {
+fn announce_list_has_url(announce_list: Option<&mut tr_variant>, url: &[u8]) -> bool {
+    // [deviation: edit.300] a null announce_list has no children (tr_variantListChild(nullptr, ...) is nullptr), so nothing is found
+    let Some(announce_list) = announce_list else {
+        return false;
+    };
 //|     int tierCount = 0;
     let mut tierCount: i32 = 0;
 //|     tr_variant* tier;
-    let mut tier: *mut tr_variant;
+    // [no-equivalent: tier is bound by the while-let below]
 //|
 //|     while ((tier = tr_variantListChild(announce_list, tierCount)) != nullptr)
 //|     {
-    while {
-        // SAFETY: announce_list is live for the whole call.
-        tier = unsafe { tr_variantListChild(Some(&mut *announce_list), tierCount as usize) };
-        !tier.is_null()
-    } {
+    while let Some(tier) = list_child(&mut *announce_list, tierCount as usize) {
 //|         int nodeCount = 0;
         let mut nodeCount: i32 = 0;
 //|         tr_variant const* node;
-        let mut node: *const tr_variant;
+        // [no-equivalent: node is bound by the while-let below]
 //|
 //|         while ((node = tr_variantListChild(tier, nodeCount)) != nullptr)
 //|         {
-        while {
-            // SAFETY: tier is a live child of announce_list.
-            node = unsafe { tr_variantListChild(Some(&mut *tier), nodeCount as usize) };
-            !node.is_null()
-        } {
+        while let Some(node) = list_child(&mut *tier, nodeCount as usize) {
 //|             if (auto sv = std::string_view{}; tr_variantGetStrView(node, &sv) && sv == url)
 //|             {
             {
                 let mut sv: &[u8] = b"";
-                // SAFETY: node is a live element of the announce-list tier owned by metainfo; no other reference to it exists in this function.
-                if unsafe { tr_variantGetStrView(Some(&*node), Some(&mut sv)) } && sv == url {
+                if tr_variantGetStrView(Some(&*node), Some(&mut sv)) && sv == url {
 //|                 return true;
                     return true;
 //|             }
@@ -540,13 +557,14 @@ fn addURL(metainfo: &mut tr_variant, url: &[u8]) -> bool {
 //|     auto announce = std::string_view{};
     let mut announce: &[u8] = b"";
 //|     tr_variant* announce_list = nullptr;
-    let mut announce_list: *mut tr_variant = std::ptr::null_mut();
+    let mut announce_list: Option<&mut tr_variant>;
 //|     bool changed = false;
     let mut changed = false;
 //|     bool const had_announce = tr_variantDictFindStrView(metainfo, TR_KEY_announce, &announce);
     let had_announce = tr_variantDictFindStrView(Some(&mut *metainfo), TR_KEY_announce, Some(&mut announce));
 //|     bool const had_announce_list = tr_variantDictFindList(metainfo, TR_KEY_announce_list, &announce_list);
-    let had_announce_list = tr_variantDictFindList(Some(&mut *metainfo), TR_KEY_announce_list, &mut announce_list);
+    announce_list = dict_find_list(&mut *metainfo, TR_KEY_announce_list);
+    let had_announce_list = announce_list.is_some();
 //|
 //|     if (!had_announce && !had_announce_list)
 //|     {
@@ -569,7 +587,7 @@ fn addURL(metainfo: &mut tr_variant, url: &[u8]) -> bool {
 //|         {
         if !had_announce_list {
 //|             announce_list = tr_variantDictAddList(metainfo, TR_KEY_announce_list, 2);
-            announce_list = tr_variantDictAddList(Some(&mut *metainfo), TR_KEY_announce_list, 2);
+            announce_list = dict_add_list(&mut *metainfo, TR_KEY_announce_list, 2);
 //|
 //|             if (had_announce)
 //|             {
@@ -579,11 +597,9 @@ fn addURL(metainfo: &mut tr_variant, url: &[u8]) -> bool {
                 /* we're moving from an 'announce' to an 'announce-list',
                  * so copy the old announce URL to the list */
 //|                 tr_variant* tier = tr_variantListAddList(announce_list, 1);
-                // SAFETY: announce_list points at the live announce-list variant inside metainfo; no other reference to it exists here.
-                let tier: *mut tr_variant = tr_variantListAddList(Some(unsafe { &mut *announce_list }), 1);
+                let tier = announce_list.as_deref_mut().and_then(|announce_list| list_add_list(announce_list, 1));
 //|                 tr_variantListAddStr(tier, announce);
-                // SAFETY: tier was just returned by tr_variantListAddList and points at a live variant owned by announce_list.
-                tr_variantListAddStr(Some(unsafe { &mut *tier }), announce);
+                tr_variantListAddStr(tier, announce);
 //|                 changed = true;
                 changed = true;
 //|             }
@@ -595,17 +611,14 @@ fn addURL(metainfo: &mut tr_variant, url: &[u8]) -> bool {
         /* If the user-specified URL isn't in the announce list yet, add it */
 //|         if (!announce_list_has_url(announce_list, url))
 //|         {
-        if !announce_list_has_url(announce_list, url) {
+        if !announce_list_has_url(announce_list.as_deref_mut(), url) {
 //|             tr_variant* tier = tr_variantListAddList(announce_list, 1);
-            // SAFETY: announce_list points at the live announce-list variant inside metainfo; no other reference to it exists here.
-            let tier: *mut tr_variant = tr_variantListAddList(Some(unsafe { &mut *announce_list }), 1);
+            let tier = announce_list.as_deref_mut().and_then(|announce_list| list_add_list(announce_list, 1));
 //|             tr_variantListAddStr(tier, url);
-            // SAFETY: tier was just returned by tr_variantListAddList and points at a live variant owned by announce_list.
-            tr_variantListAddStr(Some(unsafe { &mut *tier }), url);
+            tr_variantListAddStr(tier, url);
 //|             fmt::print("\tAdded '{:s}' to 'announce-list' tier #{:d}\n", url, tr_variantListSize(announce_list));
             // [deviation: edit.258] fmt::print becomes bprint! (libraries.md 5.1)
-            // SAFETY: announce_list points at the live announce-list variant inside metainfo; it is only read here.
-            bprint!("\tAdded '{}' to 'announce-list' tier #{}\n", shim::B(url), tr_variantListSize(Some(unsafe { &*announce_list })));
+            bprint!("\tAdded '{}' to 'announce-list' tier #{}\n", shim::B(url), tr_variantListSize(announce_list.as_deref()));
 //|             changed = true;
             changed = true;
 //|         }
@@ -711,7 +724,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
 //|
 //|     if (options.add == nullptr && options.deleteme == nullptr && options.replace[0] == nullptr && options.source == nullptr)
 //|     {
-    if options.add.is_null() && options.deleteme.is_null() && options.replace[0].is_null() && options.source.is_null() {
+    if options.add.is_none() && options.deleteme.is_none() && options.replace[0].is_none() && options.source.is_none() {
 //|         fmt::print(stderr, "ERROR: Must specify -a, -d, -r or -s\n");
         // [deviation: edit.263] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
         beprint!("ERROR: Must specify -a, -d, -r or -s\n");
@@ -754,43 +767,39 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
 //|
 //|         if (options.deleteme != nullptr)
 //|         {
-        if !options.deleteme.is_null() {
+        if let Some(deleteme) = options.deleteme {
 //|             changed |= removeURL(&top, options.deleteme);
-            // SAFETY: deleteme points into argv, which lives for the whole call.
-            changed |= removeURL(&mut top, unsafe { shim::cstr_to_sv(options.deleteme) });
+            changed |= removeURL(&mut top, deleteme);
 //|         }
         }
 //|
 //|         if (options.add != nullptr)
 //|         {
-        if !options.add.is_null() {
+        if let Some(add) = options.add {
 //|             changed = addURL(&top, options.add);
             // [upstream-bug: UB-edit-301] `changed =` overwrites the `changed |=` result of removeURL/replaceURL above; fixed in P6 (p6-fix line below).
             // [deviation: edit.271]
             // [p6-fix: UB-edit-301] `|=` keeps the removeURL/replaceURL result (upstream assigns).
-            // SAFETY: add points into argv, which lives for the whole call.
-            changed |= addURL(&mut top, unsafe { shim::cstr_to_sv(options.add) });
+            changed |= addURL(&mut top, add);
 //|         }
         }
 //|
 //|         if (options.replace[0] != nullptr && options.replace[1] != nullptr)
 //|         {
-        if !options.replace[0].is_null() && !options.replace[1].is_null() {
+        if let [Some(oldval), Some(newval)] = options.replace {
 //|             changed |= replaceURL(&top, options.replace[0], options.replace[1]);
-            // SAFETY: replace points into argv, which lives for the whole call.
-            changed |= replaceURL(&mut top, unsafe { shim::cstr_to_sv(options.replace[0]) }, unsafe { shim::cstr_to_sv(options.replace[1]) });
+            changed |= replaceURL(&mut top, oldval, newval);
 //|         }
         }
 //|
 //|         if (options.source != nullptr)
 //|         {
-        if !options.source.is_null() {
+        if let Some(source) = options.source {
 //|             changed = setSource(&top, options.source);
             // [upstream-bug: UB-edit-301] `changed =` overwrites the earlier result (as for addURL above); fixed in P6 (p6-fix line below).
             // [deviation: edit.272]
             // [p6-fix: UB-edit-301] `|=` keeps the earlier result (upstream assigns).
-            // SAFETY: source points into argv, which lives for the whole call.
-            changed |= setSource(&mut top, unsafe { shim::cstr_to_sv(options.source) });
+            changed |= setSource(&mut top, source);
 //|         }
         }
 //|

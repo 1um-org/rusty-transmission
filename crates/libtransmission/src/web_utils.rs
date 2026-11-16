@@ -71,6 +71,13 @@ use crate::tr_macros::*;
 //|     [[nodiscard]] std::vector<std::pair<std::string_view, std::string_view>> query_entries() const;
 // [no-equivalent: declaration; definition in source section]
 //| };
+// [deviation: web_utils.100]
+/// Reads a stored view of a tr_url_parsed_t field.
+fn view<'a>(p: *const [u8]) -> &'a [u8] {
+    // SAFETY: every field of a tr_url_parsed_t is either the empty slice or a view into the url buffer (or a literal) that the caller of tr_urlParse keeps alive for as long as it uses the parsed object, as upstream's string_views require.
+    unsafe { &*p }
+}
+
 // [gap: stored string_view; the fields are views into the caller's url buffer, kept as raw slice pointers]
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -155,8 +162,7 @@ for ch in input.iter().copied() {
 //|         {
 if IsUnreserved(ch) || (!escape_reserved && IsReserved(ch)) {
 //|             out = ch;
-// SAFETY: forwarded from this function's contract.
-unsafe { out.put(ch) };
+out.put(ch);
 //|         }
 }
 //|         else
@@ -164,8 +170,7 @@ unsafe { out.put(ch) };
 else {
 //|             fmt::format_to(out, "%{:02X}", ch);
 // [deviation: web_utils.001]
-// SAFETY: forwarded from this function's contract.
-            out = unsafe { shim::copy(&bformat!("%{:02X}", ch), out) };
+            out = shim::copy(&bformat!("%{:02X}", ch), out);
 //|         }
 }
 //|     }
@@ -179,8 +184,8 @@ else {
 // SAFETY: out must be valid for OutputIt::put, as for tr_urlPercentEncode; the caller guarantees it.
 pub unsafe fn tr_urlPercentEncode__2<BackInsertIter: shim::OutputIt<u8>>(out: BackInsertIter, digest: &tr_sha1_digest_t) {
 //|     tr_urlPercentEncode(out, std::string_view{ reinterpret_cast<char const*>(digest.data()), std::size(digest) });
-// SAFETY: digest is a live 20-byte array, so the pointer and the length describe valid bytes.
-    unsafe { tr_urlPercentEncode(out, shim::slice_from_raw_parts(digest.as_ptr(), digest.len()), true) };
+    // SAFETY: forwarded from this function's contract (out is valid for OutputIt::put).
+    unsafe { tr_urlPercentEncode(out, &digest[..], true) };
 //| }
 }
 //|
@@ -597,11 +602,59 @@ fn isAsciiNonUpperCase(host: &[u8]) -> bool {
 //|         std::begin(host),
 //|         std::end(host),
 //|         [](unsigned char ch) { return (ch < 128) && (std::isupper(ch) == 0); });
-// SAFETY: isupper is only called on a byte value (0..=255), after the ch < 128 check, as upstream does.
-    return host.iter().all(|&ch| (ch < 128) && (unsafe { libc::isupper(ch as i32) } == 0));
+    // [deviation: web_utils.101]
+    return host.iter().all(|&ch| (ch < 128) && !ch.is_ascii_uppercase());
 //| }
 }
 //|
+// [deviation: web_utils.102]
+/// libpsl's built-in public suffix list (null when libpsl was built without one).
+fn psl_builtin_ctx() -> *const psl_ctx_t {
+    // SAFETY: psl_builtin takes no arguments, has no precondition and returns a static list or null.
+    unsafe { psl_builtin() }
+}
+
+// [deviation: web_utils.102]
+/// Offset of the registrable domain inside the NUL-terminated host string `szhost` (None when libpsl finds none).
+fn psl_registrable_offset(szhost: *const c_char) -> Option<usize> {
+    // SAFETY: the built-in list is static, and szhost is a NUL-terminated string that the caller keeps alive for this call.
+    let top: *const c_char = unsafe { psl_registrable_domain(psl_builtin(), szhost) };
+    if top.is_null() {
+        None
+    } else {
+        // top points into szhost, so the difference is the offset inside it
+        Some((top as usize) - (szhost as usize))
+    }
+}
+
+// [deviation: web_utils.102]
+/// A lower-cased copy of a host made by psl_str_to_utf8lower; freed on drop (upstream calls psl_free_string).
+struct PslLower(*mut c_char);
+
+impl PslLower {
+    fn new(szhost: *const c_char) -> Option<PslLower> {
+        let mut lower: *mut c_char = std::ptr::null_mut();
+        // SAFETY: szhost is a NUL-terminated string that the caller keeps alive for this call; lower is a valid out-pointer and is set by psl_str_to_utf8lower on success.
+        if unsafe { psl_str_to_utf8lower(szhost, std::ptr::null(), std::ptr::null(), &mut lower) } == psl_error_t::PSL_SUCCESS {
+            Some(PslLower(lower))
+        } else {
+            None
+        }
+    }
+
+    fn registrable_offset(&self) -> Option<usize> {
+        // self.0 is the NUL-terminated string that psl_str_to_utf8lower wrote
+        psl_registrable_offset(self.0)
+    }
+}
+
+impl Drop for PslLower {
+    fn drop(&mut self) {
+        // SAFETY: self.0 was allocated by psl_str_to_utf8lower and is freed exactly once, here.
+        unsafe { psl_free_string(self.0) };
+    }
+}
+
 //| // www.example.com -> example
 //| // www.example.co.uk -> example
 //| // 127.0.0.1 -> 127.0.0.1
@@ -627,12 +680,10 @@ fn getSiteName(mut host: &[u8]) -> &[u8] {
     } }
 //|
 //|     TR_ASSERT(psl_builtin() != nullptr);
-// SAFETY: psl_builtin takes no arguments and has no precondition; the null result is what the next check tests.
-    TR_ASSERT!(!unsafe { psl_builtin() }.is_null());
+    TR_ASSERT!(!psl_builtin_ctx().is_null());
 //|     if (psl_builtin() == nullptr)
 //|     {
-// SAFETY: psl_builtin takes no arguments and has no precondition; this call tests its null result.
-    if unsafe { psl_builtin() }.is_null() {
+    if psl_builtin_ctx().is_null() {
 //|         tr_logAddWarn("psl_builtin is null");
         tr_logAddWarn!(b"psl_builtin is null".to_vec());
 //|         return host;
@@ -651,33 +702,27 @@ fn getSiteName(mut host: &[u8]) -> &[u8] {
 //|         // www.example.co.uk -> example.co.uk
 //|         if (char const* const top = psl_registrable_domain(psl_builtin(), std::data(szhost)); top != nullptr)
 //|         {
-// SAFETY: psl_builtin is static, and szhost is a NUL-terminated copy of host that outlives this call.
-        { let top: *const c_char = unsafe { psl_registrable_domain(psl_builtin(), szhost.data__2() as *const c_char) }; if !top.is_null() {
+        { let top = psl_registrable_offset(szhost.data__2() as *const c_char); if let Some(top) = top {
 //|             host.remove_prefix(top - std::data(szhost));
-// SAFETY: top points into szhost, so the offset lies within szhost's buffer.
-            host = &host[(unsafe { top.offset_from(szhost.data__2() as *const c_char) }) as usize..];
+            host = &host[top..];
 //|         }
         } }
 //|     }
 //|     else if (char* lower = nullptr; psl_str_to_utf8lower(std::data(szhost), nullptr, nullptr, &lower) == PSL_SUCCESS)
 //|     {
-// SAFETY: szhost is a NUL-terminated string, and lower is set by psl_str_to_utf8lower on success.
-    } else { let mut lower: *mut c_char = std::ptr::null_mut(); if unsafe { psl_str_to_utf8lower(szhost.data__2() as *const c_char, std::ptr::null(), std::ptr::null(), &mut lower) } == psl_error_t::PSL_SUCCESS {
+    } else { let lower = PslLower::new(szhost.data__2() as *const c_char); if let Some(lower) = lower {
 //|         // www.example.co.uk -> example.co.uk
 //|         if (char const* const top = psl_registrable_domain(psl_builtin(), lower); top != nullptr)
 //|         {
-// SAFETY: psl_builtin is static, and lower is the NUL-terminated string that psl_str_to_utf8lower wrote.
-        { let top: *const c_char = unsafe { psl_registrable_domain(psl_builtin(), lower as *const c_char) }; if !top.is_null() {
+        { let top = lower.registrable_offset(); if let Some(top) = top {
 //|             host.remove_prefix(top - lower);
 // [upstream-bug: UB-web_utils-001]
-// SAFETY: top points into lower, so the offset lies within lower's buffer.
-            host = &host[(unsafe { top.offset_from(lower as *const c_char) }) as usize..];
+            host = &host[top..];
 //|         }
         } }
 //|
 //|         psl_free_string(lower);
-// SAFETY: lower was allocated by psl_str_to_utf8lower and is freed exactly once, here.
-        unsafe { psl_free_string(lower) };
+        drop(lower);
 //|     }
     } }
 //|
@@ -757,8 +802,7 @@ pub fn tr_urlParse(mut url: &[u8]) -> Option<tr_url_parsed_t> {
 //|     if (std::empty(parsed.scheme))
 //|     {
 // [deviation: web_utils.003]
-// SAFETY: parsed.scheme was just set to a view into url, which outlives parsed.
-    if unsafe { (&*parsed.scheme).is_empty() } {
+    if view(parsed.scheme).is_empty() {
 //|         return std::nullopt;
         return None;
 //|     }
@@ -785,8 +829,7 @@ pub fn tr_urlParse(mut url: &[u8]) -> Option<tr_url_parsed_t> {
 //|         // within square brackets ("[" and "]").  This is the only place where
 //|         // square bracket characters are allowed in the URI syntax.
 //|         auto remain = parsed.authority;
-// SAFETY: parsed.authority was just set to a view into url, which outlives this call.
-        let mut remain: &[u8] = unsafe { &*parsed.authority };
+        let mut remain: &[u8] = view(parsed.authority);
 //|         if (tr_strv_starts_with(remain, '['))
 //|         {
         if tr_strv_starts_with(remain, b'[') {
@@ -823,8 +866,7 @@ pub fn tr_urlParse(mut url: &[u8]) -> Option<tr_url_parsed_t> {
             parsed.host = &remain[0..std::cmp::min(pos, remain.len())] as *const [u8];
 //|             remain.remove_prefix(std::size(parsed.host));
 // [deviation: web_utils.004]
-// SAFETY: parsed.host was just set to a view into remain's buffer, which outlives this use.
-            remain = &remain[unsafe { (&*parsed.host).len() }..];
+            remain = &remain[view(parsed.host).len()..];
 //|         }
         }
 //|
@@ -832,8 +874,7 @@ pub fn tr_urlParse(mut url: &[u8]) -> Option<tr_url_parsed_t> {
 //|         {
         if remain.is_empty() {
 //|             auto const port = getPortForScheme(parsed.scheme);
-// SAFETY: parsed.scheme is a view into url, which outlives parsed.
-            let port = getPortForScheme(unsafe { &*parsed.scheme });
+            let port = getPortForScheme(view(parsed.scheme));
 //|             if (!port)
 //|             {
             if port.is_none() {
@@ -870,11 +911,9 @@ pub fn tr_urlParse(mut url: &[u8]) -> Option<tr_url_parsed_t> {
         }
 //|
 //|         parsed.host_wo_brackets = getHostWoBrackets(parsed.host);
-// SAFETY: parsed.host is a view into url, which outlives parsed.
-        parsed.host_wo_brackets = getHostWoBrackets(unsafe { &*parsed.host }) as *const [u8];
+        parsed.host_wo_brackets = getHostWoBrackets(view(parsed.host)) as *const [u8];
 //|         parsed.sitename = getSiteName(parsed.host);
-// SAFETY: parsed.host is a view into url, which outlives parsed.
-        parsed.sitename = getSiteName(unsafe { &*parsed.host }) as *const [u8];
+        parsed.sitename = getSiteName(view(parsed.host)) as *const [u8];
 //|     }
     } }
 //|
@@ -922,8 +961,7 @@ pub fn tr_urlParseTracker(url: &[u8]) -> Option<tr_url_parsed_t> {
 //|     auto const parsed = tr_urlParse(url);
     let parsed = tr_urlParse(url);
 //|     return parsed && tr_isValidTrackerScheme(parsed->scheme) ? parsed : std::nullopt;
-// SAFETY: the && makes parsed Some before its scheme is read, and the scheme view points into url, which outlives this call.
-    return if parsed.is_some() && tr_isValidTrackerScheme(unsafe { &*parsed.as_ref().unwrap().scheme }) { parsed } else { None };
+    return if parsed.is_some() && tr_isValidTrackerScheme(view(parsed.as_ref().unwrap().scheme)) { parsed } else { None };
 //| }
 }
 //|
@@ -943,8 +981,7 @@ pub fn tr_urlIsValid(url: &[u8]) -> bool {
 //|     auto const parsed = tr_urlParse(url);
     let parsed = tr_urlParse(url);
 //|     return parsed && std::find(std::begin(Schemes), std::end(Schemes), parsed->scheme) != std::end(Schemes);
-// SAFETY: the && makes parsed Some before its scheme is read, and the scheme view points into url, which outlives this call.
-    return parsed.is_some() && Schemes.iter().position(|e| *e == unsafe { &*parsed.as_ref().unwrap().scheme }).unwrap_or(Schemes.len()) != Schemes.len();
+    return parsed.is_some() && Schemes.iter().position(|e| *e == view(parsed.as_ref().unwrap().scheme)).unwrap_or(Schemes.len()) != Schemes.len();
 //| }
 }
 //|
@@ -956,8 +993,7 @@ pub fn tr_urlTrackerLogName(url: &[u8]) -> Vec<u8> {
     { let parsed = tr_urlParse(url); if parsed.is_some() {
 //|         return fmt::format("{:s}://{:s}:{:d}", parsed->scheme, parsed->host, parsed->port);
 // [deviation: web_utils.002]
-// SAFETY: parsed is Some in this branch, and its views point into url, which outlives this call.
-        return unsafe { bformat!("{}://{}:{}", B(&*parsed.as_ref().unwrap().scheme), B(&*parsed.as_ref().unwrap().host), parsed.as_ref().unwrap().port) };
+        return bformat!("{}://{}:{}", B(view(parsed.as_ref().unwrap().scheme)), B(view(parsed.as_ref().unwrap().host)), parsed.as_ref().unwrap().port);
 //|     }
     } }
 //|
@@ -972,8 +1008,7 @@ pub fn tr_urlTrackerLogName(url: &[u8]) -> Vec<u8> {
 impl tr_url_parsed_t {
 pub fn query_entries(&self) -> Vec<(&[u8], &[u8])> {
 //|     auto tmp = query;
-// SAFETY: query is a view into the url buffer, which outlives the parsed object, as in upstream.
-    let mut tmp: &[u8] = unsafe { &*self.query };
+    let mut tmp: &[u8] = view(self.query);
 //|     auto ret = std::vector<std::pair<std::string_view, std::string_view>>{};
     let mut ret: Vec<(&[u8], &[u8])> = Vec::new();
 //|     ret.reserve(std::count(std::begin(tmp), std::end(tmp), '&') + 1U);
@@ -1021,13 +1056,13 @@ pub fn tr_urlPercentDecode(mut r#in: &[u8]) -> Vec<u8> {
         r#in = &r#in[pos..];
 //|         if (std::size(in) >= 3 && in[0] == '%' && (std::isxdigit(in[1]) != 0) && (std::isxdigit(in[2]) != 0))
 //|         {
-// SAFETY: isxdigit is only called on byte values (0..=255), as upstream does.
-        if r#in.len() >= 3 && r#in[0] == b'%' && unsafe { (libc::isxdigit(r#in[1] as i32) != 0) && (libc::isxdigit(r#in[2] as i32) != 0) } {
+        // [deviation: web_utils.101]
+        if r#in.len() >= 3 && r#in[0] == b'%' && r#in[1].is_ascii_hexdigit() && r#in[2].is_ascii_hexdigit() {
 //|             auto hexstr = std::array<char, 3>{ in[1], in[2], '\0' };
             let hexstr: [u8; 3] = [r#in[1], r#in[2], b'\0'];
 //|             auto const hex = strtoul(std::data(hexstr), nullptr, 16);
-// SAFETY: hexstr is a NUL-terminated three-byte buffer, as strtoul requires.
-            let hex = unsafe { libc::strtoul(hexstr.as_ptr() as *const c_char, std::ptr::null_mut(), 16) };
+            // [deviation: web_utils.101] both digits were checked above, so the value is that of the two hex digits
+            let hex = u8::from_str_radix(std::str::from_utf8(&hexstr[..2]).unwrap(), 16).unwrap();
 //|             out += char(hex);
             out.push(hex as u8);
 //|             in.remove_prefix(3);

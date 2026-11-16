@@ -140,15 +140,16 @@ const _: () = assert!(Options[Options.len() - 2].val != 0);
 //|     bool show_version = false;
 // [no-equivalent: field; see struct app_options below]
 //| };
-// string_view members view argv (process lifetime) or constants: stored as `*const [u8]` (R4.15); the empty view is the default.
-const EMPTY_VIEW: *const [u8] = &[] as *const [u8];
+// string_view members view argv (process lifetime) or constants: stored as `&'static [u8]`; the empty view is the default.
+// [deviation: create.100]
+const EMPTY_VIEW: &[u8] = b"";
 pub struct app_options {
     trackers: tr_announce_list,
     webseeds: Vec<Vec<u8>>,
     outfile: Vec<u8>,
-    comment: *const [u8],
-    infile: *const [u8],
-    source: *const [u8],
+    comment: &'static [u8],
+    infile: &'static [u8],
+    source: &'static [u8],
     piece_size: u32,
     anonymize: bool,
     is_private: bool,
@@ -173,6 +174,41 @@ impl Default for app_options {
 //|
 //| int parseCommandLine(app_options& options, int argc, char const* const* argv)
 //| {
+// [deviation: create.100]
+/// The argument string tr_getopt returned (empty for null).
+fn optarg_sv(optarg: *const c_char) -> &'static [u8] {
+    // SAFETY: optarg is null or a NUL-terminated string inside argv, which tr_main's caller keeps alive until the process exits.
+    unsafe { shim::cstr_to_sv(optarg) }
+}
+
+// [deviation: create.100]
+/// tr_getopt with this program's Usage and Options.
+fn getopt(argc: i32, argv: *const *const c_char, optarg: &mut *const c_char) -> i32 {
+    // SAFETY: Usage and Options are constants that outlive the call, argv is the caller's argv, and tr_getopt only reads them and stores into optarg a pointer into argv.
+    unsafe { tr_getopt(Usage.as_ptr(), argc, argv, Options.as_ptr(), optarg) }
+}
+
+// [deviation: create.100]
+/// tr_getopt_usage with this program's MyName, Usage and Options.
+fn getopt_usage() {
+    // SAFETY: MyName and Usage are NUL-terminated constants and Options is a constant that outlive the call.
+    unsafe { tr_getopt_usage(shim::strings::c_str(MyName).as_ptr(), Usage.as_ptr(), Options.as_ptr()) }
+}
+
+// [deviation: create.100]
+/// strtoul(optarg, &end, 10): the value and the byte at the end of the parsed number (None at the terminating NUL; (0, None) for null).
+fn strtoul_dec(optarg: *const c_char) -> (u64, Option<u8>) {
+    if optarg.is_null() {
+        return (0, None);
+    }
+    let mut endptr: *mut c_char = std::ptr::null_mut();
+    // SAFETY: optarg is non-null and NUL-terminated (a string inside argv); endptr is a valid out-pointer for strtoul.
+    let value = unsafe { libc::strtoul(optarg, &mut endptr, 10) };
+    // strtoul stores a position inside the string (or its NUL), so the offset indexes it
+    let off = (endptr as usize).wrapping_sub(optarg as usize);
+    (value as u64, optarg_sv(optarg).get(off).copied())
+}
+
 fn parseCommandLine(options: &mut app_options, argc: i32, argv: *const *const c_char) -> i32 {
 //|     int c;
     let mut c: i32;
@@ -183,8 +219,7 @@ fn parseCommandLine(options: &mut app_options, argc: i32, argv: *const *const c_
 //|     {
     // [deviation: create.027] the while condition that assigns c becomes loop with an explicit break (daemon.156 pattern).
     loop {
-        // SAFETY: Usage and Options are constants that outlive the call, argv is the caller's argv, and tr_getopt only reads them and stores into optarg a pointer into argv.
-        c = unsafe { tr_getopt(Usage.as_ptr(), argc, argv, Options.as_ptr(), &mut optarg) };
+        c = getopt(argc, argv, &mut optarg);
         if c == TR_OPT_DONE as i32 {
             break;
         }
@@ -210,8 +245,7 @@ fn parseCommandLine(options: &mut app_options, argc: i32, argv: *const *const c_
 //|         case 'o':
             111 /* 'o' */ => {
 //|             options.outfile = optarg;
-                // SAFETY: optarg is NUL-terminated and points into argv, which lives for the whole program.
-                options.outfile = unsafe { shim::cstr_to_sv(optarg) }.to_vec();
+                options.outfile = optarg_sv(optarg).to_vec();
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
             }
@@ -219,8 +253,7 @@ fn parseCommandLine(options: &mut app_options, argc: i32, argv: *const *const c_
 //|         case 'c':
             99 /* 'c' */ => {
 //|             options.comment = optarg;
-                // SAFETY: optarg is NUL-terminated and points into argv, which lives for the whole program.
-                options.comment = unsafe { shim::cstr_to_sv(optarg) } as *const [u8];
+                options.comment = optarg_sv(optarg);
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
             }
@@ -228,10 +261,8 @@ fn parseCommandLine(options: &mut app_options, argc: i32, argv: *const *const c_
 //|         case 't':
             116 /* 't' */ => {
 //|             options.trackers.add(optarg, options.trackers.nextTier());
-                // SAFETY: optarg is NUL-terminated and points into argv, which lives for the whole program.
                 let tier = options.trackers.nextTier();
-                // SAFETY: optarg points into the NUL-terminated argv string returned by tr_getopt; argv outlives tr_main.
-                options.trackers.add__2(unsafe { shim::cstr_to_sv(optarg) }, tier);
+                options.trackers.add__2(optarg_sv(optarg), tier);
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
             }
@@ -239,8 +270,7 @@ fn parseCommandLine(options: &mut app_options, argc: i32, argv: *const *const c_
 //|         case 'w':
             119 /* 'w' */ => {
 //|             options.webseeds.emplace_back(optarg);
-                // SAFETY: optarg is NUL-terminated and points into argv, which lives for the whole program.
-                options.webseeds.push(unsafe { shim::cstr_to_sv(optarg) }.to_vec());
+                options.webseeds.push(optarg_sv(optarg).to_vec());
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
             }
@@ -251,14 +281,12 @@ fn parseCommandLine(options: &mut app_options, argc: i32, argv: *const *const c_
 //|             {
                 if !optarg.is_null() {
 //|                 char* endptr = nullptr;
-                    let mut endptr: *mut c_char = std::ptr::null_mut();
+                    let (value, end) = strtoul_dec(optarg);
 //|                 options.piece_size = strtoul(optarg, &endptr, 10) * KiB;
-                    // SAFETY: optarg is NUL-terminated; endptr is a valid out-pointer for strtoul.
-                    options.piece_size = unsafe { libc::strtoul(optarg, &mut endptr, 10) }.wrapping_mul(KiB as u64) as u32;
+                    options.piece_size = value.wrapping_mul(KiB as u64) as u32;
 //|                 if (endptr != nullptr && *endptr == 'M')
 //|                 {
-                    // SAFETY: endptr was set by strtoul to a position inside the NUL-terminated optarg string, so it is non-null here and readable.
-                    if !endptr.is_null() && unsafe { *endptr } == b'M' as c_char {
+                    if end == Some(b'M') {
 //|                     options.piece_size *= KiB;
                         options.piece_size = options.piece_size.wrapping_mul(KiB);
 //|                 }
@@ -272,8 +300,7 @@ fn parseCommandLine(options: &mut app_options, argc: i32, argv: *const *const c_
 //|         case 'r':
             114 /* 'r' */ => {
 //|             options.source = optarg;
-                // SAFETY: optarg is NUL-terminated and points into argv, which lives for the whole program.
-                options.source = unsafe { shim::cstr_to_sv(optarg) } as *const [u8];
+                options.source = optarg_sv(optarg);
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
             }
@@ -290,8 +317,7 @@ fn parseCommandLine(options: &mut app_options, argc: i32, argv: *const *const c_
             // guard arm: TR_OPT_UNK is an i8 const, so it cannot be a pattern against the i32 c (show.100).
             _ if c == TR_OPT_UNK as i32 => {
 //|             options.infile = optarg;
-                // SAFETY: optarg is NUL-terminated and points into argv, which lives for the whole program.
-                options.infile = unsafe { shim::cstr_to_sv(optarg) } as *const [u8];
+                options.infile = optarg_sv(optarg);
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
             }
@@ -350,8 +376,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
         // [deviation: create.003] fprintf(stderr) becomes beprint! (libraries.md 5.1).
         beprint!("ERROR: No input file or directory specified.\n");
 //|         tr_getopt_usage(MyName, Usage, std::data(Options));
-        // SAFETY: MyName and Usage are NUL-terminated constants and Options is a constant that outlive the call.
-        unsafe { tr_getopt_usage(shim::strings::c_str(MyName).as_ptr(), Usage.as_ptr(), Options.as_ptr()) };
+        getopt_usage();
 //|         fprintf(stderr, "\n");
         // [deviation: create.004] fprintf(stderr) becomes beprint! (libraries.md 5.1).
         beprint!("\n");
@@ -366,8 +391,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
 //|         auto error = tr_error{};
         let mut error = tr_error::new();
 //|         auto const base = tr_sys_path_basename(options.infile, &error);
-        // SAFETY: infile is a view of argv, which lives for the whole program.
-        let base = tr_sys_path_basename(unsafe { &*options.infile }, Some(&mut error));
+        let base = tr_sys_path_basename(options.infile, Some(&mut error));
 //|         if (error)
 //|         {
         if error.operator_bool() {
@@ -379,8 +403,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
             // [deviation: create.005] fmt::format becomes bformat! (libraries.md 5.1).
             let errmsg = bformat!(
                 "Couldn't use '{path}': {error} ({error_code})",
-                // SAFETY: options.infile points at the NUL-terminated argv string set from optarg; argv outlives tr_main.
-                path = shim::B(unsafe { &*options.infile }),
+                path = shim::B(options.infile),
                 error = shim::B(error.message()),
                 error_code = error.code());
 //|             fmt::print(stderr, "{:s}\n", errmsg);
@@ -449,8 +472,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
     bprint!("Creating torrent \"{}\"\n", shim::B(&options.outfile));
 //|
 //|     auto builder = tr_metainfo_builder(options.infile);
-    // SAFETY: options.infile points at the NUL-terminated argv string set from optarg; argv outlives tr_main.
-    let mut builder = tr_metainfo_builder::new(unsafe { &*options.infile });
+    let mut builder = tr_metainfo_builder::new(options.infile);
 //|     auto const n_files = builder.file_count();
     let n_files = builder.file_count();
 //|     if (n_files == 0U)
@@ -541,8 +563,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
 //|     {
     if !options.comment.is_empty() {
 //|         builder.set_comment(options.comment);
-        // SAFETY: comment is a view of argv, which lives for the whole program.
-        builder.set_comment(unsafe { &*options.comment });
+        builder.set_comment(options.comment);
 //|     }
     }
 //|
@@ -550,8 +571,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
 //|     {
     if !options.source.is_empty() {
 //|         builder.set_source(options.source);
-        // SAFETY: source is a view of argv, which lives for the whole program.
-        builder.set_source(unsafe { &*options.source });
+        builder.set_source(options.source);
 //|     }
     }
 //|
