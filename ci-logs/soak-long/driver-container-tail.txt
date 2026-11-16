@@ -1,0 +1,200 @@
+2026-11-16T18:00:21Z REMOVE ok ref2 s18 (with data)
+2026-11-16T18:00:22Z REMOVE ok ref2 s10 (with data)
+2026-11-16T18:00:29Z STOPSTART ok rs1 m11
+2026-11-16T18:00:30Z REMOVE ok rs2 m04 (with data)
+2026-11-16T18:00:34Z READD ok rs1 s06 (data kept, re-verified)
+2026-11-16T18:00:38Z READD ok ref2 m04 (data kept, re-verified)
+2026-11-16T18:00:45Z REMOVE ok rs2 L00 (with data)
+2026-11-16T18:00:46Z LEECH ok rs2 s12 1.8 MiB in 11.1s (0.2 MiB/s)
+2026-11-16T18:00:47Z REMOVE ok ref1 m09 (with data)
+2026-11-16T18:00:51Z REMOVE ok rs2 m08 (with data)
+2026-11-16T18:00:51Z READD ok ref1 s07 (data kept, re-verified)
+2026-11-16T18:00:56Z VERIFY ok ref1 L06 (0.3s)
+2026-11-16T18:00:58Z LEECH ok ref1 s17 1.2 MiB in 6.5s (0.2 MiB/s)
+2026-11-16T18:01:00Z VERIFY ok ref1 m04 (0.3s)
+2026-11-16T18:01:04Z VERIFY ok rs1 s10 (0.3s)
+2026-11-16T18:01:04Z VERIFY ok rs1 m03 (0.3s)
+2026-11-16T18:01:09Z VERIFY ok rs1 s09 (0.3s)
+2026-11-16T18:01:10Z READD ok ref1 s03 (data kept, re-verified)
+2026-11-16T18:01:23Z LEECH ok rs2 s08 1.0 MiB in 11.1s (0.1 MiB/s)
+2026-11-16T18:01:26Z STOPSTART ok rs1 s00
+2026-11-16T18:01:35Z LEECH ok ref2 m10 7.3 MiB in 35.8s (0.2 MiB/s)
+2026-11-16T18:01:35Z STOPSTART ok ref2 s01
+2026-11-16T18:01:37Z LEECH ok ref2 s10 0.2 MiB in 7.1s (0.0 MiB/s)
+2026-11-16T18:01:40Z STOPSTART ok rs2 m02
+2026-11-16T18:01:41Z STOPSTART ok ref2 s16
+2026-11-16T18:01:41Z READD ok ref2 s14 (data kept, re-verified)
+2026-11-16T18:01:53Z VERIFY ok ref2 s05 (0.3s)
+2026-11-16T18:01:56Z REMOVE ok rs1 m02 (with data)
+2026-11-16T18:01:56Z REMOVE ok rs1 L03 (with data)
+2026-11-16T18:02:07Z LEECH ok rs2 s17 1.2 MiB in 19.3s (0.1 MiB/s)
+2026-11-16T18:02:14Z LEECH ok rs1 m10 7.3 MiB in 7.6s (1.0 MiB/s)
+2026-11-16T18:02:14Z STOPSTART ok ref2 L05
+2026-11-16T18:02:28Z LEECH ok rs1 s11 0.2 MiB in 19.1s (0.0 MiB/s)
+2026-11-16T18:02:30Z STOPSTART ok ref2 s19
+2026-11-16T18:02:35Z READD ok ref1 s05 (data kept, re-verified)
+2026-11-16T18:02:38Z READD ok ref2 s08 (data kept, re-verified)
+2026-11-16T18:02:45Z STOPSTART ok rs1 m00
+2026-11-16T18:02:49Z STOPSTART ok ref2 m10
+2026-11-16T18:02:52Z VERIFY ok ref2 m08 (0.3s)
+2026-11-16T18:02:57Z REMOVE ok rs1 m06 (with data)
+2026-11-16T18:02:57Z READD ok rs2 s17 (data kept, re-verified)
+2026-11-16T18:03:03Z READD ok rs2 s08 (data kept, re-verified)
+2026-11-16T18:03:08Z REMOVE ok ref1 s07 (with data)
+2026-11-16T18:03:13Z LEECH ok rs1 L03 64.0 MiB in 14.6s (4.4 MiB/s)
+2026-11-16T18:03:14Z STOPSTART ok ref1 m00
+2026-11-16T18:03:19Z VERIFY ok rs2 s16 (0.3s)
+2026-11-16T18:03:21Z REMOVE ok rs1 s06 (with data)
+2026-11-16T18:03:24Z VERIFY ok ref2 s15 (0.3s)
+2026-11-16T18:03:31Z LEECH ok ref1 m01 6.5 MiB in 12.1s (0.5 MiB/s)
+2026-11-16T18:03:31Z STOPSTART ok ref1 s06
+2026-11-16T18:03:36Z STOPSTART ok rs1 L05
+2026-11-16T18:03:40Z REMOVE ok rs2 s17 (with data)
+2026-11-16T18:03:51Z READD ok rs2 s08 (data kept, re-verified)
+2026-11-16T18:03:52Z LEECH ok rs2 s17 1.2 MiB in 8.6s (0.1 MiB/s)
+2026-11-16T18:04:05Z READD ok ref2 s16 (data kept, re-verified)
+2026-11-16T18:04:07Z READD ok rs1 s10 (data kept, re-verified)
+2026-11-16T18:04:08Z READD ok rs2 s16 (data kept, re-verified)
+2026-11-16T18:04:08Z READD ok rs2 s04 (data kept, re-verified)
+2026-11-16T18:04:11Z STOPSTART ok rs2 s15
+2026-11-16T18:04:16Z REMOVE ok rs1 m11 (with data)
+2026-11-16T18:04:17Z VERIFY ok rs1 s01 (0.3s)
+2026-11-16T18:04:18Z VERIFY ok ref1 L04 (0.3s)
+2026-11-16T18:04:21Z REMOVE ok ref1 s17 (with data)
+2026-11-16T18:04:24Z VERIFY ok rs2 m02 (0.3s)
+2026-11-16T18:04:25Z REMOVE ok ref1 s01 (with data)
+2026-11-16T18:04:28Z VERIFY ok ref2 L06 (0.3s)
+2026-11-16T18:04:30Z REMOVE ok rs2 s16 (with data)
+2026-11-16T18:04:33Z READD ok rs1 m10 (data kept, re-verified)
+2026-11-16T18:04:33Z VERIFY ok rs1 L00 (0.3s)
+2026-11-16T18:04:35Z LEECH ok rs1 s07 0.1 MiB in 7.1s (0.0 MiB/s)
+2026-11-16T18:04:36Z VERIFY ok rs2 s11 (0.3s)
+2026-11-16T18:04:47Z STOPSTART ok ref1 s02
+2026-11-16T18:04:48Z LEECH ok rs2 s05 0.0 MiB in 10.6s (0.0 MiB/s)
+2026-11-16T18:04:51Z STOPSTART ok ref2 s10
+2026-11-16T18:04:51Z STOPSTART ok ref2 s14
+2026-11-16T18:04:58Z STOPSTART ok ref2 s07
+2026-11-16T18:05:00Z LEECH ok ref1 s17 1.2 MiB in 11.1s (0.1 MiB/s)
+2026-11-16T18:05:05Z STOPSTART ok rs1 s09
+2026-11-16T18:05:05Z READD ok ref1 s05 (data kept, re-verified)
+2026-11-16T18:05:10Z LEECH ok rs1 m02 12.2 MiB in 12.6s (1.0 MiB/s)
+2026-11-16T18:05:18Z STOPSTART ok rs1 m03
+2026-11-16T18:05:22Z STOPSTART ok ref2 m04
+2026-11-16T18:05:29Z STOPSTART ok ref1 m00
+2026-11-16T18:05:31Z VERIFY ok rs1 L00 (0.3s)
+2026-11-16T18:05:32Z LEECH ok ref1 L05 96.0 MiB in 24.3s (4.0 MiB/s)
+2026-11-16T18:05:39Z STOPSTART ok rs1 s09
+2026-11-16T18:05:41Z READD ok rs2 s17 (data kept, re-verified)
+2026-11-16T18:05:41Z VERIFY ok ref1 L02 (0.3s)
+2026-11-16T18:05:42Z LIMITS rs1 {"speed_limit_up": 3000, "speed_limit_up_enabled": true, "speed_limit_down_enabled": false}
+2026-11-16T18:05:48Z VERIFY ok rs2 L07 (0.3s)
+2026-11-16T18:05:54Z VERIFY ok rs1 s10 (0.3s)
+2026-11-16T18:05:58Z STOPSTART ok ref2 L03
+2026-11-16T18:06:01Z READD ok rs2 L01 (data kept, re-verified)
+2026-11-16T18:06:15Z REMOVE ok rs2 s12 (with data)
+2026-11-16T18:06:16Z READD ok ref1 m01 (data kept, re-verified)
+2026-11-16T18:06:22Z VERIFY ok ref1 m00 (0.3s)
+2026-11-16T18:06:23Z STOPSTART ok ref2 L07
+2026-11-16T18:06:34Z READD ok ref1 m11 (data kept, re-verified)
+2026-11-16T18:06:34Z LEECH ok rs2 m00 12.6 MiB in 15.6s (0.8 MiB/s)
+2026-11-16T18:06:40Z STOPSTART ok rs2 m02
+2026-11-16T18:06:43Z READD ok ref1 L05 (data kept, re-verified)
+2026-11-16T18:06:50Z STOPSTART ok ref1 L00
+2026-11-16T18:06:52Z VERIFY ok rs2 s15 (0.3s)
+2026-11-16T18:07:01Z READD ok ref2 s16 (data kept, re-verified)
+2026-11-16T18:07:06Z VERIFY ok rs1 s16 (0.3s)
+2026-11-16T18:07:10Z STOPSTART ok rs2 s06
+2026-11-16T18:07:11Z STOPSTART ok ref1 s08
+2026-11-16T18:07:20Z VERIFY ok rs2 s02 (0.3s)
+2026-11-16T18:07:24Z REMOVE ok ref2 s16 (with data)
+2026-11-16T18:07:31Z REMOVE ok ref1 s09 (with data)
+2026-11-16T18:07:40Z STOPSTART ok ref1 s05
+2026-11-16T18:07:43Z LEECH ok ref2 s00 1.7 MiB in 11.1s (0.2 MiB/s)
+2026-11-16T18:07:51Z VERIFY ok rs1 s01 (0.3s)
+2026-11-16T18:07:53Z READD ok rs1 s11 (data kept, re-verified)
+2026-11-16T18:07:58Z STOPSTART ok ref1 m04
+2026-11-16T18:08:02Z STOPSTART ok rs2 s14
+2026-11-16T18:08:05Z STOPSTART ok rs1 s16
+2026-11-16T18:08:08Z REMOVE ok rs1 L03 (with data)
+2026-11-16T18:08:09Z READD ok ref2 m04 (data kept, re-verified)
+2026-11-16T18:08:09Z READD ok ref2 s08 (data kept, re-verified)
+2026-11-16T18:08:12Z VERIFY ok rs2 m06 (0.3s)
+2026-11-16T18:08:13Z STOPSTART ok ref1 s12
+2026-11-16T18:08:18Z VERIFY ok ref1 s08 (0.3s)
+2026-11-16T18:08:19Z LEECH ok ref1 s13 0.1 MiB in 6.0s (0.0 MiB/s)
+2026-11-16T18:08:29Z STOPSTART ok rs1 s11
+2026-11-16T18:08:30Z LEECH ok rs1 s18 0.8 MiB in 10.1s (0.1 MiB/s)
+2026-11-16T18:08:39Z STOPSTART ok ref2 L07
+2026-11-16T18:08:41Z VERIFY ok ref2 s03 (0.3s)
+2026-11-16T18:08:44Z STOPSTART ok rs2 m02
+2026-11-16T18:08:50Z STOPSTART ok ref2 s15
+2026-11-16T18:08:51Z STOPSTART ok ref2 L07
+2026-11-16T18:08:55Z STOPSTART ok rs2 s03
+2026-11-16T18:09:01Z STOPSTART ok ref1 L06
+2026-11-16T18:09:06Z REMOVE ok rs1 s18 (with data)
+2026-11-16T18:09:11Z READD ok rs1 s07 (data kept, re-verified)
+2026-11-16T18:09:12Z REMOVE ok ref1 m01 (with data)
+2026-11-16T18:09:18Z REMOVE ok rs1 s07 (with data)
+2026-11-16T18:09:22Z VERIFY ok rs1 m01 (0.3s)
+2026-11-16T18:09:25Z LEECH ok ref1 m07 17.8 MiB in 12.1s (1.5 MiB/s)
+2026-11-16T18:09:33Z READD ok rs2 s08 (data kept, re-verified)
+2026-11-16T18:09:43Z LEECH ok rs1 m06 7.2 MiB in 13.1s (0.6 MiB/s)
+2026-11-16T18:09:47Z LEECH ok rs1 m11 17.3 MiB in 16.7s (1.0 MiB/s)
+2026-11-16T18:09:52Z READD ok ref1 s03 (data kept, re-verified)
+2026-11-16T18:09:54Z READD ok rs1 s10 (data kept, re-verified)
+2026-11-16T18:09:56Z STOPSTART ok rs1 m05
+2026-11-16T18:09:57Z STOPSTART ok rs2 m09
+2026-11-16T18:10:02Z STOPSTART ok rs2 s06
+2026-11-16T18:10:09Z REMOVE ok ref1 L03 (with data)
+2026-11-16T18:10:15Z VERIFY ok ref1 s03 (0.3s)
+2026-11-16T18:10:15Z REMOVE ok rs1 s10 (with data)
+2026-11-16T18:10:21Z VERIFY ok ref1 s00 (0.3s)
+2026-11-16T18:10:34Z LEECH ok ref1 L07 128.1 MiB in 13.1s (9.8 MiB/s)
+2026-11-16T18:10:34Z VERIFY ok rs1 s00 (0.3s)
+2026-11-16T18:10:35Z LEECH ok rs1 s06 0.3 MiB in 10.6s (0.0 MiB/s)
+2026-11-16T18:10:38Z REMOVE ok ref1 m11 (with data)
+2026-11-16T18:10:49Z STOPSTART ok ref2 m04
+2026-11-16T18:10:50Z STOPSTART ok ref1 s00
+2026-11-16T18:10:51Z LEECH ok ref1 s11 0.2 MiB in 6.1s (0.0 MiB/s)
+2026-11-16T18:10:51Z REMOVE ok ref2 s00 (with data)
+2026-11-16T18:10:53Z REMOVE ok ref1 s05 (with data)
+2026-11-16T18:10:57Z READD ok ref1 L05 (data kept, re-verified)
+2026-11-16T18:11:14Z READD ok ref2 s08 (data kept, re-verified)
+2026-11-16T18:11:15Z LEECH ok ref1 L01 32.0 MiB in 11.6s (2.8 MiB/s)
+2026-11-16T18:11:15Z LEECH ok ref2 s04 1.0 MiB in 16.9s (0.1 MiB/s)
+2026-11-16T18:11:17Z VERIFY ok ref2 L07 (0.3s)
+2026-11-16T18:11:25Z REMOVE ok ref1 s11 (with data)
+2026-11-16T18:11:35Z LIMITS rs1 {"speed_limit_up": 3000, "speed_limit_up_enabled": true, "speed_limit_down_enabled": false}
+2026-11-16T18:11:38Z STOPSTART ok rs1 m05
+2026-11-16T18:11:43Z LEECH ok ref1 s07 0.1 MiB in 10.6s (0.0 MiB/s)
+2026-11-16T18:11:45Z STOPSTART ok ref1 s02
+2026-11-16T18:11:47Z VERIFY ok rs2 s18 (0.3s)
+2026-11-16T18:11:50Z REMOVE ok ref2 L06 (with data)
+2026-11-16T18:11:51Z STOPSTART ok rs1 m06
+2026-11-16T18:11:55Z READD ok ref1 s13 (data kept, re-verified)
+2026-11-16T18:11:57Z READD ok rs1 m11 (data kept, re-verified)
+2026-11-16T18:11:59Z READD ok ref1 s07 (data kept, re-verified)
+2026-11-16T18:12:19Z REMOVE ok rs1 m10 (with data)
+2026-11-16T18:12:24Z REMOVE ok ref1 L07 (with data)
+2026-11-16T18:12:27Z STOPSTART ok rs1 s11
+2026-11-16T18:12:29Z LEECH ok ref2 m00 12.6 MiB in 36.8s (0.3 MiB/s)
+2026-11-16T18:12:41Z READD ok rs1 m03 (data kept, re-verified)
+2026-11-16T18:12:43Z REMOVE ok ref2 s10 (with data)
+2026-11-16T18:12:46Z VERIFY ok rs1 s05 (0.3s)
+2026-11-16T18:12:47Z READD ok rs2 s13 (data kept, re-verified)
+2026-11-16T18:12:48Z LEECH ok ref1 s09 0.4 MiB in 18.4s (0.0 MiB/s)
+2026-11-16T18:13:06Z READD ok rs1 m02 (data kept, re-verified)
+2026-11-16T18:13:08Z LEECH ok rs1 L02 48.1 MiB in 18.6s (2.6 MiB/s)
+2026-11-16T18:13:09Z VERIFY ok rs1 m11 (0.3s)
+2026-11-16T18:13:16Z VERIFY ok ref1 s06 (0.3s)
+2026-11-16T18:13:18Z signal 15: stopping
+2026-11-16T18:13:18Z workload time is up (or stopped): shutting down
+2026-11-16T18:13:21Z worker 1 done
+2026-11-16T18:13:21Z worker 2 done
+2026-11-16T18:13:22Z worker 0 done
+2026-11-16T18:13:30Z FINAL-STATS ref1 {"active_torrent_count": 28, "cumulative_stats": {"downloaded_bytes": 4998835512, "files_added": 483, "seconds_active": 22815, "session_count": 1, "uploaded_bytes": 3767075912}, "current_stats": {"downloaded_bytes": 4998835512, "files_added": 483, "seconds_active": 22815, "session_count": 1, "uploaded_bytes": 3767075912}, "download_speed": 0, "paused_torrent_count": 0, "torrent_count": 28, "upload
+2026-11-16T18:13:30Z FINAL-STATS ref2 {"active_torrent_count": 28, "cumulative_stats": {"downloaded_bytes": 3490906613, "files_added": 346, "seconds_active": 22815, "session_count": 1, "uploaded_bytes": 6022096253}, "current_stats": {"downloaded_bytes": 3490906613, "files_added": 346, "seconds_active": 22815, "session_count": 1, "uploaded_bytes": 6022096253}, "download_speed": 0, "paused_torrent_count": 0, "torrent_count": 28, "upload
+2026-11-16T18:13:30Z FINAL-STATS rs1 {"active_torrent_count": 28, "cumulative_stats": {"downloaded_bytes": 4264847993, "files_added": 461, "seconds_active": 22815, "session_count": 1, "uploaded_bytes": 2969640974}, "current_stats": {"downloaded_bytes": 4264847993, "files_added": 461, "seconds_active": 22815, "session_count": 1, "uploaded_bytes": 2969640974}, "download_speed": 0, "paused_torrent_count": 0, "torrent_count": 28, "upload
+2026-11-16T18:13:30Z FINAL-STATS rs2 {"active_torrent_count": 28, "cumulative_stats": {"downloaded_bytes": 3397147265, "files_added": 319, "seconds_active": 22815, "session_count": 1, "uploaded_bytes": 4994730630}, "current_stats": {"downloaded_bytes": 3397147265, "files_added": 319, "seconds_active": 22815, "session_count": 1, "uploaded_bytes": 4994730630}, "download_speed": 0, "paused_torrent_count": 0, "torrent_count": 28, "upload
+2026-11-16T18:13:32Z daemons stopped via session_close: ['ref1', 'ref2', 'rs1', 'rs2']
+2026-11-16T18:13:32Z SOAK-END {"downloads_ok": 963, "downloads_failed": 0, "crashes": 0}

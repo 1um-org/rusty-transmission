@@ -4,11 +4,11 @@ Run by the user only, never by agents: it contacts the public network (D-168, D-
 
 # Phase 6 handover (Rust improvements)
 
-Branch `port`. Start: baseline tag `port-1to1-baseline` = 31c323b (local only). End: the commit that adds this file. Decisions D-601 to D-611 (`DECISIONS.md`). Per-unit log `handover/phase-6-wip.md`, brief `handover/coord-brief-phase-6.md`, evidence `docs/phase6/`, logs `ci-logs/*-p6-*`. Units ran in worktrees `target/wt/p6-<unit>` (D-602); the main tree was used for integration and VR only.
+Branch `port`. Start: baseline tag `port-1to1-baseline` = 31c323b (local only). End: the commit that adds this file. Decisions D-601 to D-613 (`DECISIONS.md`). Per-unit log `handover/phase-6-wip.md`, brief `handover/coord-brief-phase-6.md`, evidence `docs/phase6/`, logs `ci-logs/*-p6-*`. Units ran in worktrees `target/wt/p6-<unit>` (D-602); the main tree was used for integration and VR only.
 
 ## 1. Summary
 
-Phase 6 exit (Z1–Z6) is **met**, with the named exceptions listed in section 4. The final `NO_CACHE=1 scripts/docker-ci.sh` passed on both platforms from 153fc27, the last code commit (`docs/phase6/D-final.md`). The remaining steps are the user's real-torrent re-run on the final image (command above) and the soak collection (section 7, the single open item). The 72 h soak runs a pre-Phase-6 binary and is not part of the exit.
+Phase 6 exit (Z1–Z6) is **met**, with the named exceptions listed in section 4. The final `NO_CACHE=1 scripts/docker-ci.sh` passed on both platforms from 153fc27, the last code commit (`docs/phase6/D-final.md`). The user's real-torrent run on the final image PASSED (section 5, D-612). The 72 h soak was stopped early by the user at 6.34 h and collected (section 7, D-613); the multi-day soak on the final image is the user's own post-delivery step. The soak ran a pre-Phase-6 binary and is not part of the exit.
 
 Results in one line each: unsafe (excluding `shim/`) 4274 → 3830; tests 762/0/14 → 836/0/14; `scripts/ci.sh` PASS; all Phase 4 differential suites, swarm (15/15), web UI smoke, Miri (no new UB) and ASan smoke re-run on HEAD with explained differences only; 17 of 19 triaged FIX entries fixed with regression tests, 2 closed by decision (D-604).
 
@@ -120,7 +120,7 @@ Counts: 17 of the 19 FIX-set entries fixed (15 in U-A..U-E, U5; 2 in U-F), 2 clo
 | Raw-pointer proxy excl. shim | 7459 | 7109 | Z2 |
 | `scripts/ci.sh` | PASS | PASS (VR-1; I4 gate also PASS) | |
 | docker-ci | Phase 5 final: PASS both arches | D1 PASS (batches 1-2, 094d580); DC NO_CACHE PASS at d6d2d45; final NO_CACHE PASS both arches at 153fc27 (D-final.md) | DC.md, D1.md |
-| Real-torrent (user) | PASS on Phase 5 image (arm64) | not yet run on Phase 6 image | D-603 |
+| Real-torrent (user) | PASS on Phase 5 image (arm64) | PASS on the final Phase 6 image `rusty-transmission/transmission:latest` (tag 20261116-150806, `ci-logs/real-torrent-20261116-150806.log`): Sintel, 11 files, 129302391 bytes, both daemons 100 % (ref 157.3 s, Rust 100.4 s), haveValid=total, corruptEver=0, exit 0 after SIGTERM, 11 files SHA-256 identical | D-603, D-612 |
 
 The amd64 image was built and tested under emulation on this arm64 host (as in Phase 5). VR runs were native arm64; amd64 tests ran only in docker-ci.
 
@@ -141,37 +141,26 @@ The amd64 image was built and tested under emulation on this arm64 host (as in P
 13. **devcheck** is not part of `scripts/ci.sh` (the brief said it was; corrected in D-604). Integrators run it by hand.
 14. **Leftover test litter**: 193 untracked directories `crates/libtransmission/transmission-test-*` (mtimes 16 Nov, 01:48 to 13:28 local, from test runs). Not gitignored, not deleted here.
 15. **Working tree noise**: scripts rewrote tracked `ci-logs/*-p4*` and `ci-logs/rpc-diff-p4-results.json`, and many `ci-logs/*-p6-*` files are untracked. Commit only the intended paths.
-16. **Real-torrent re-run** on the final Phase 6 image is the user's step (section 1 command).
-17. **Multi-day soak on the Phase 6 image** is not done; the running soak uses the pre-Phase-6 binary (section 7).
+16. **Real-torrent re-run** on the final Phase 6 image: done by the user, PASS (section 5, D-612).
+17. **Multi-day soak on the Phase 6 image** is not done: the soak that ran (pre-Phase-6 binary) was stopped early at 6.34 h by the user (section 7, D-613); the multi-day soak is the user's own post-delivery step.
 
-## 7. Open item: 72 h soak (`soaklong`)
+## 7. Closed: 72 h soak (`soaklong`), stopped early (D-613)
 
-The soak (`docs/phase4/soak-long.md`, X6 in `handover/phase-4.md`) started 2026-11-16T11:53:15Z and ends 2026-11-19T11:53:15Z. It runs the pre-Phase-6 binary (snapshot taken at HEAD d495939, before every Phase 6 commit, so it has neither U19 nor U-F nor U15; D-609). An early teardown was requested, but the permission system refused it, so the soak is still running. A read-only check at the time of writing showed the ten `soaklong-*` containers up (about 6 h). Do not tear it down before the planned end unless the user decides so.
+The soak (`docs/phase4/soak-long.md`, X6 in `handover/phase-4.md`) started 2026-11-16T11:53:15Z (planned end 2026-11-19T11:53:15Z) with the pre-Phase-6 binary (snapshot at HEAD d495939, before every Phase 6 commit, so it has neither U19 nor U-F nor U15; D-609). The user stopped it early on their own decision at 18:13:33Z, after 6.34 h (22816 s of workload), and ran `scripts/soak-long.sh stop`, `collect` and `clean`, all of which succeeded. Nothing is running or awaiting teardown.
 
-If a daemon crashes at shutdown while a verify is running, that is the D-609 bug and not a soak regression. Record it as such.
-
-After 2026-11-19T11:53Z, from the repo root (commands from `docs/phase4/soak-long.md`, plus the exit-code step D-609 asks for):
-
-```
-scripts/soak-long.sh status
-scripts/soak-long.sh stop
-scripts/soak-long.sh collect
-cat ci-logs/soak-long/container-states.txt
-scripts/soak-long.sh clean
-```
-
-- `stop` makes the driver call `session_close` on the daemons and then stops the containers. It does not write exit codes (`cmd_stop`). The daemons stop by themselves at about 11:51Z, so `stop` may be a no-op.
-- `collect` runs a final sync first. The sync writes `ci-logs/soak-long/container-states.txt`, one line per container (`soak-<name> <status> exit=<ExitCode> oom=<OOMKilled>`, for tracker, ref1, ref2, rs1, rs2, the samplers and driver). This is the exit-code record at stop. Then `collect` writes `docs/phase4/soak-long-results.md`. Expected: `exit=0 oom=false` for ref1, ref2, rs1, rs2.
-- `clean` runs `docker compose down -v` for project `soaklong` and removes only the `soak-*` image tags `rusty-transmission/reference:soak-4.1.4` and `rusty-transmission/dev:soak-latest`. It removes the containers, so run `collect` before it. `rm -rf target/soak-long` only after the results are recorded.
-
-Where to record results: write the verdict into the X6 row of `handover/phase-4.md` (line 24) and the X6 bullet (line 45), with the four exit codes. Commit `ci-logs/soak-long/` and `docs/phase4/soak-long-results.md` as the doc says.
+- Exit codes (`ci-logs/soak-long/container-states.txt`): rs1 0, rs2 0, ref1 0, ref2 0, tracker 0, driver 0, all `oom=false`; samplers 143 (SIGTERM from `stop`). No Rust daemon crashed or exited non-zero, so the D-609 shutdown crash did not occur in this run.
+- Workload: 963 downloads ok, 0 failed, 0 verify failures, 7593/7593 RPC ok, 0 crashes, 0 restarts, no panic/abort/RefCell line.
+- Memory/fds: no leak (Rust RSS slope -0.2/-0.4 MiB/h, fds flat); CPU Rust/reference 0.88.
+- One unexplained detail, not investigated: the Rust containers exited 14 s after the reference ones (18:13:47 vs 18:13:33) although all four logged `Closing transmission session... done.` at 18:13:31, exit 0.
+- Evidence: `docs/phase4/soak-long-results.md`, `ci-logs/soak-long/` (committed in full, 16 MB). Verdict recorded in the X6 row and bullet of `handover/phase-4.md`.
+- Not done: the multi-day soak. It is the user's own post-delivery step: from the repo root, rebuild `target/linux/release` from HEAD (the script snapshots it), then `scripts/soak-long.sh start` (`SOAK_TIMEOUT=<seconds>` sets the length, default 259200 = 72 h; details and `status`/`collect`/`clean` in `docs/phase4/soak-long.md`). Agents do not run it.
 
 ## 8. What a next phase needs
 
-- The user runs the real-torrent command (top of this file) on the final image.
+- The real-torrent command (top of this file) passed on the final image (D-612); the user re-runs it for every later image change.
 - Carry the open items of section 6: `tr_torrent` cross-thread fields and the quark race (both upstream-visible, need design), `peer_mgr`/`rpcimpl` statics to std types, a real removal of raw-pointer use (U12 webseed, the funnel modules), the large-module tranche.
 - Miri Tree Borrows pass, and the remaining Miri timeouts (longer budget or smaller tests).
 - Native x86_64 CI runner for amd64 tests (not done in Phase 6; Phase 5 "what Phase 6 needs" item).
 - Keep `scripts/docker-ci.sh` (both platforms, NO_CACHE) and the real-torrent command passing for every image change.
-- Multi-day soak on the final image (X6 is still owed for the final image).
+- Multi-day soak on the final image: the user's own post-delivery step (section 7, D-613); X6 stays "partly met" until then.
 - Upstream-watch track: `scripts/swarm.sh` auto-route glob for `u7-*`; move devcheck into `scripts/ci.sh` if wanted.

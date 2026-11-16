@@ -1,0 +1,15 @@
+start_utc=2026-11-16T11:53:15Z
+start_epoch=1794829995
+soak_timeout_s=259200
+workload_seconds=259080
+expected_end_utc=2026-11-19T11:53:15Z
+git_head=d495939d10237b86c1d395035d3d0837f46dc006
+git_dirty_crates=
+daemon_binary=/Users/amartins/Desktop/1um/rusty-transmission/target/linux/release/transmission-daemon (copied to target/soak-long/bin/)
+daemon_binary_mtime=2026-11-16T03:33:10-0300
+daemon_sha256=14a9e5eb7b4eab1ea9e930eef5d257fd4764fc567817ea2839721378ebbfecdd
+remote_sha256=1f9247344e225ede72fe19a78cde83cc83445d0d38e1fdcb35d433b7a7025eed
+reference_image=sha256:1c38d3cb4e968a8541c8ff1ad279aa19610aca89d480ffe7ef6c06679a15e08b (rusty-transmission/reference:soak-4.1.4)
+dev_image=sha256:10f03e692552d73b7898c538ae3a6b374857c1f05123bce720ebefb69b841cda (rusty-transmission/dev:soak-latest)
+ntorrents=40 workers=3
+network_internal=true
