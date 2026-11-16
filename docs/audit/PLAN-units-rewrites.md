@@ -1,0 +1,220 @@
+# PLAN units, category 3: rewrites (RW)
+
+Part of `docs/audit/PLAN.md`. Each rewrite follows the rewritten-module policy (PLAN.md §4): it may drop the `//|` mapping, records `last-1to1:<sha>` in LEDGER notes, gets a DECISIONS entry with the target design, and keeps every test (tests adapted only where the internal API they call changed, same assertions). Prefer the smallest rewrite that removes the cause; no new abstraction without a second user (KISS/YAGNI). Target designs below are short; the full sketches are in the cited review sections ("Rewrite candidates").
+
+Every RW gate includes G0, GU (count-unsafe does not grow; stated removal) and **GT** (test count ≥ before, same test names, assertion lines unchanged except the adapted call shapes; diff of `EXPECT_*`/`ASSERT_*` lines reviewed). Not repeated per unit.
+
+Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size**.
+
+---
+
+## Data and parsers
+
+### RW-01 `tr_strbuf` (shim R1)
+- Design: `tr_strbuf<const N: usize> { buf: Vec<u8> }`, NUL always in spare capacity; `Deref<[u8]>`, `AsRef`, `From`, `Extend`, `fmt::Write`, `c_str() -> &CStr`; one `append<A: AsRef<[u8]>>` + `append_all!`; move = `mem::replace`. Keep `grow_to`, `popdir`.
+- Where: `tr_strbuf.rs` (746 lines); ~40 `.c_str()` users.
+- Medium · strbuf_test (all incl. `phase6_moved_from_nul_slot_no_panic`), GL · BUG-50a · y · sonnet · M
+
+### RW-02 `values.rs` (variant R5)
+- Design: `#[repr(u8)]` `MemoryUnits`/`StorageUnits`/`SpeedUnits` as distinct types, `Value<U> { base: u64, PhantomData<U> }` with `std::ops` and derived `Ord`, `to_string() -> String` from one precision table; public names kept as thin aliases.
+- Where: `values.rs`.
+- Low · values_test, utils_test formatter cases, GRPC `units` · none · y · sonnet · S
+
+### RW-03 benc parser + variant_benc parse half (variant R1)
+- Design: `parse<'a, H: Handler<'a>>(input: &'a [u8], stack, h) -> Result<usize, BencError>`, `BencError` Display = today's messages + errno map, `Context<'a>` with offsets, handler callbacks return `Result<(), Cancel>`; variant_benc uses the owned-stack builder from UNS-12.
+- Where: `benc.rs:181-955`; `variant_benc.rs:81-492`; handler impls `torrent_metainfo.rs:1857-1879`, `announcer_http.rs:856-878`.
+- Medium · GP (same corpus, same results), benc_test, variant_test, torrent_metainfo_test, GM(benc suites) · BUG-32, UNS-12 · n (variant files) · sonnet · M
+
+### RW-04 variant_json (variant R2)
+- Design: owned-stack builder behind the existing shim reader (MaxDepth kept; move the cap into `Reader`), one recursive `write_value<W: JsonOut>`, `JsonOut` implemented by one macro for Writer and PrettyWriter; NaN/inf → `null` kept; dead `copy` flag removed.
+- Where: `variant_json.rs`; `shim/rapidjson.rs:1568-1874` writer duplication.
+- Low-medium · GP, GRPC, json_test · RW-03 · n · sonnet · M
+
+### RW-05 variant API layer (variant R3)
+- Design: `enum Val { Empty, Null, Bool, Int, Real, Str(Vec<u8>), StaticStr(&'static [u8]), List, Map }`, `From<T>` replaces `tr_variant__Val`, lifetime-tied accessors, `value_if::<T>` kept as thin generic (no churn at ~395 sites); `tr_variantDict*` become one-line `Option` wrappers; one `begin/end`, `find`, `visit`.
+- Where: `variant.rs` (API, not the enum storage semantics).
+- Medium · variant_test, serializer_tests, GP, GRPC, GS smoke · BUG-31, UNS-12, RW-04 · n · sonnet · L
+
+### RW-06 serializer (variant R4)
+- Design: `trait Convert { load(&tr_variant) -> Option<Self>; save(&self) -> tr_variant }` with blanket impls; `table_lookup<E>(&[(&[u8], E)], v)` for the six enum converters; `Converters::add` registry kept (`RwLock`); `Field` typed on `Owner`; one recursive tuple macro.
+- Where: `serializer.rs` (64 tuple impls, `:725-1813`).
+- Medium · serializer_tests, session settings round-trip, GRPC `session-get`/`session-set` byte-identical · BUG-33, BUG-19, RW-05 · n · sonnet · M
+
+### RW-07 `MetainfoHandler` (metainfo R1)
+- Design: `MetainfoHandler<'a> { tm: &'a mut tr_torrent_metainfo, info_span: Option<(usize, usize)> }`, callbacks `Result<(), tr_error>`, key paths in one `const` table of `(&[&[u8]], Action)`, `finish` keeps BUG-26 checks. Removes ~54 unsafe and 64 single-constant impl blocks.
+- Where: `torrent_metainfo.rs:590-1880`.
+- Medium (.torrent parser; info-hash must not change) · GP (same results incl. BUG-26 deltas), info-hash equality on all assets, torrent_metainfo_test, torrent_magnet_test · RW-03, BUG-26 · y · sonnet · M
+
+### RW-16 `resume.rs` load/save (metainfo R3)
+- Design: `load(&mut tr_torrent)`, `save(&tr_torrent)`; one `load_field(map, fields, flag, key, |tor, v| ..)` with range checks (subsumes BUG-28 helper); one per-file list builder/loader with a shared alignment prelude; `FileListAlignment` enum.
+- Where: `resume.rs:266-2030`.
+- Medium (on-disk format byte-compatible) · GK, resume_test (all upstream + p6), round-trip of reference-written .resume files · UNS-11, BUG-28 · y · sonnet · M
+
+### RW-11 `cache.rs` (disk-io R1)
+- Design: `Cache { blocks: BTreeMap<(TorId, Block), Vec<u8>>, max_blocks, stats }`, spans via `range`, `read(&mut self, reg, loc, &mut [u8]) -> Result`, write/flush/trim return `Result`, orphan blocks discarded (BUG-35 semantics kept).
+- Where: `cache.rs` (648 lines).
+- Medium (write ordering, `disk_writes` stats) · differential test writing the same block sequence through old and new cache (files and `disk_writes` equal), GK, GS · BUG-35, UNS-13c · y · sonnet · M
+
+## Network and web
+
+### RW-08 `net.rs` address core + libc sockets → std/rustix (net-web R3; deps "libc sockets"; RW-31a evutil part)
+- Design: `enum tr_address { V4([u8;4]), V6([u8;16]) }` keeping method names; predicates via `Ipv4Addr`/`Ipv6Addr` or one const prefix table; slice compact codecs (from BUG-41); typed `sockaddr_in/in6` conversions; explicit 20-byte `encode/decode_bin_layout` for blocklist `.bin` (D-166); sockets on std `UdpSocket`/`TcpListener`/`TcpStream`, `rustix` for non-blocking connect, TOS/TCLASS, congestion, v6only, buffers; `getifaddrs`/`if_nametoindex` in one safe libc wrapper (`IfAddrs` iterator); `evutil_*` helpers replaced by std (check IPv4-compatible IPv6 formatting against `difftest-lib addr`).
+- Where: `net.rs:270-1260, 1550-2130, 2160-2324, 2401-2700`; `blocklist.rs:340-686`; users in peer_mgr, tr_dht, tr_udp, tr_lpd, announcer_*, port_forwarding, rpc_server.
+- Medium-high (ripples) · GL (`addr`/`c4`/`c6`), GPe, GK (blocklist .bin both directions), GS (all transports + u7-lpd/dht), net_test tables · BUG-41, UNS-14, UNS-00 · n · sonnet · L
+
+### RW-09 `web.rs` core + libcurl FFI → `curl` crate (net-web R1; deps step 5)
+- Design: `tr_web { shared: Arc<Shared>, thread }`, `Shared { queue: Mutex<VecDeque<Task>>, cv, deadline: AtomicI64, running: AtomicUsize, mediator: Arc<dyn Mediator+Send+Sync> }`; curl thread owns `Multi`, easy pool, paused map, running `Vec<Box<Task>>`; `curl::easy::Easy2<Handler>` replaces C callbacks and `PRIVATE`; pause via `WriteError::Pause`; ~7 raw calls in one `curl_raw` module (share, `SOCKOPTFUNCTION`, `NETRC_FILE`); mediator snapshot taken on the session thread (NW-B3 kept); invalid URLs complete at once (NW-B2 kept).
+- Where: `web.rs:429-2219`; `utils.rs` curl init `:1622-1717`; session mediator `session.rs:3644-3645, 4310-4371, 8120`.
+- Medium (pause/resume, deadline, connection reuse) · web_test, GS (tracker-smoke, u7-trk-*, u7-ws-*, u8-*), GRPC (by-URL, blocklist-update, port-test), GDC smoke; shutdown repro of BUG-54 unchanged · UNS-06, BUG-40, BUG-54, UNS-00 · n · sonnet · L
+
+### RW-10 `webseed.rs` (net-web R2; U12 carry-over, D-607)
+- Design: `tr_webseed_impl { tor_id, tasks: Slab-like Vec<Option<Task>> + free list (no new crate) }`; fetch callbacks capture `(SessionPtr, tor_id, webseed key, task key)` and re-resolve on the session thread; `got_piece_data`/`on_rejection`/`request_blocks(&mut self) -> Vec<tr_peer_event>` published after the borrow; curl-thread data callback sends `(task key, n)` resolved under the session lock. Real raw-pointer removal (not block merging; D-607 lesson).
+- Where: `webseed.rs:150-1272` (91 unsafe).
+- Medium (throughput, accounting) · GS (u7-ws-*), peer_mgr tests, torrent_metainfo/magnet webseed paths, new Miri webseed unit test · RW-09, BUG-42, UNS-04 · y · sonnet · L
+
+### RW-28 `tr_upnpPulse` (dht-udp R4)
+- Design: `enum UpnpState` with exhaustive match, per-state methods, `Proto::{Tcp,Udp}` loop, one error-log helper; `tr_upnp` owned as `Box`.
+- Where: `port_forwarding_upnp.rs:514-800`.
+- Medium (no router in CI) · stubbed miniupnpc seam test identical log/results before and after, GDC smoke · BUG-43d, UNS-17b · y · sonnet · M
+
+## Peer layer
+
+### RW-12 `handshake.rs` state machine (peer-wire R3)
+- Design: `fn step(&mut self, io: &mut tr_peerIo, mediator: &dyn Mediator) -> Step { Read(ReadState) | Done(bool) | Retry }`, typed `State` enum; the `extern` trampoline borrows, steps, drops the borrow, then fires `on_done` once; same shape for `on_error`.
+- Where: `handshake.rs` (48 unsafe; `:305-355, 400-2306`).
+- Medium (callback order vs peer_mgr) · 11 HandshakeTest cases, GPe (`--modes handshake`), GS (MSE and plaintext both directions, tracker-smoke-utp) · BUG-06, BUG-08, UNS-09a · y · sonnet · M
+
+### RW-13a `peer_msgs` stage 1: typed message writer and ids (peer-wire R4)
+- Design: `#[repr(u8)] enum BtMsg/LtepMsg/MetadataMsg` with `TryFrom<u8>`; messages built as byte vectors by a typed writer replacing the 170-line variadic `protocol_send_message` emulation (`:1993-2232`); `process_peer_message` split per id.
+- Where: `peer_msgs.rs:543, 701-723, 1993-2232, 3225-3700`.
+- Medium · GPe (byte-identical wire), GS · BUG-04, UNS-09b · n · sonnet · M
+
+### RW-13b `peer_msgs` stage 2: event queue
+- Design: handlers take `&mut self`, push `tr_peer_event`s into a local `SmallVec`; trampolines (`can_read`, `did_write`, timers) publish after the borrow while holding `keep_alive`; `GotBitfield` re-checked (publishes `&have_`).
+- Where: `peer_msgs.rs` raw receivers (`1214, 1333, 1757, 2321, 2384-3225, 3704-4234`).
+- Medium-high (event order) · GS, GPe, peer_msgs_test, peer_mgr tests, trace-log diff of event order over a recorded session · RW-13a, BUG-09 · n · sonnet · L
+
+### RW-14 Wishlist wiring + test fixture (peer-mgr R2, R3)
+- Design: `Wishlist { candidates, salter }` with plain `on_*` methods called where the swarm emits today, `next(&mut self, med: &dyn Mediator, n, has_piece)`, `upkeep(&mut self, med)`; delete 15 observables and 24 forwarders; test fixture helpers `make_mediator`, `set_spans`, `run_n`, `get_spans` with every test name, input and `EXPECT_*` kept.
+- Where: `peer_mgr_wishlist.rs:640-1160`; `peer_mgr.rs:1999-2100, 3330-3590`; `tests/peer_mgr_wishlist_test.rs` (4778 lines).
+- Medium · 41 wishlist tests (pass counts per test equal; mutation check), GS, GM(wishlist test) · BUG-03, UNS-08 · n (peer_mgr.rs) · sonnet · M
+
+### RW-15a peer_mgr ownership: manager-owned swarms (peer-mgr R1 stage 1)
+- Design: `tr_peerMgr` owns `HashMap<tr_torrent_id_t, Swarm>`; torrent refers to its swarm by id; `remove_swarm(id)` after doomed (PM-B1 shape kept); swarm holds no back-pointers.
+- Where: `peer_mgr.rs:2183-2857, 3656-3909`; `torrent.rs` swarm field.
+- High · GS (all), GRPC (`peers`, `peersFrom`), tr_peer_info_test, torrents_test, trace-log diff of rechoke/reconnect/pex decisions · RW-14, BUG-11c, UNS-04 · n · sonnet · L
+
+### RW-15b peer_mgr event queue drain (stage 2)
+- Design: peer events returned/queued (`Vec<PeerEvent>` from RW-13b) and drained by `Swarm::handle(event, ctx)`; no re-entrant callback.
+- Where: `peer_mgr.rs:2474-2647` (`peer_callback_bt`), `4025-4190` (`on_handshake_done`).
+- High · as RW-15a · RW-15a, RW-13b · n · sonnet · L
+
+### RW-15c peer_mgr pulses with `Ctx` + facade references (stage 3; PM-B9 step 2)
+- Design: every pulse/entry `fn x(&mut self, ctx: &mut Ctx)`, timers call `mgr.pulse_*(ctx)` through session-owned closures; `tr_peerMgr*` facade takes `&tr_torrent`/ids (PM-B9 step 2 removes the `unsafe fn` markers of BUG-55b).
+- Where: `peer_mgr.rs:5375-6770`, facade fns.
+- High · as RW-15a · RW-15b, RW-17 · n · sonnet · L
+
+## Torrent, session, announcer
+
+### RW-27 torrent object model remainder (torrent R1)
+- Design: what BUG-10/11a-c/12, UNS-05/07 left: raw-receiver `pub unsafe fn`s (DEV torrent.557) become `&mut self` with re-entrant calls moved to the deferred-event list; `verify_done_callback_` plain call (S9); `tr_torrent::init` split (load-resume, dirs, announcer-register, start-decision).
+- Where: `torrent.rs:1972-1983, 3771-3824, 4176-4319, 4639-4890, 6142-6152, 7483-7553`.
+- Medium-high (observer ordering) · GS, GRPC, torrent/move/rename/resume tests, signal-order trace diff, new session-less Miri tests (M-17..M-21) · BUG-11c, UNS-07 · n · sonnet · L
+
+### RW-17 session C-API takes references (session rewrite 1; SESSION-B2 step 2)
+- Design: fns take `&tr_session`/`&mut tr_session`; one `set_in_session_thread(s, impl FnOnce(&mut Settings)+Send)` replaces the four toggle copies and off-thread writes; `tr_sessionInit` returns an owning handle, `tr_sessionClose` consumes it; removes BUG-55a markers.
+- Where: `session.rs:4399-7917, 5553-5609, 6870-7177`; callers rpcimpl, daemon, utils, tests.
+- Medium (many call sites, compiler-checked; re-entrant callers keep raw receivers until RW-19) · GRPC, GL, session_test, settings_test · BUG-55a, UNS-18 · n · sonnet · L
+
+### RW-18 `setSettings__2` (session rewrite 2)
+- Design: `let old = mem::replace(&mut self.settings_, new)`, then `apply_*(&mut self, &old, force) -> Vec<Deferred>` steps (log/dirs, bandwidth, listeners with BUG-14 order, udp, lpd/dht/utp, port forwarding), deferred re-entrant calls run after borrows end; one v4/v6 bind helper.
+- Where: `session.rs:5211-5483`.
+- Medium (side-effect order) · GS, GDC smoke, GRPC `session-set`, new table test applying each setting · RW-17, BUG-16b · n · sonnet · M
+
+### RW-19 session construction and ownership (session rewrite 3)
+- Design: subsystems receive their context per call (`&mut SessionCore` or a short-lived mediator) instead of storing `*mut tr_session`; thread-crossing callbacks carry one `SessionPtr`; mediators of web, ip_cache, port_forwarding, lpd, dht, announcer_udp, alt_speeds, torrent_queue updated; raw-receiver members (DEV session.553/.100/.101/.051/.052) become `&mut self` once notifications are queued.
+- Where: `session.rs:256-843, 2459-2577, 2906-3070, 4108-4382, 8016-8177`.
+- High (crosses A06/A10/A11; do last among session units) · full suite, GS, GDC, Miri on newly reachable parts · RW-18, BUG-43a, RW-09 · n · sonnet · L
+
+### RW-20 announcer core (announcer R1; ANNOUNCER-B8 step 2)
+- Design: announcer owns `HashMap<tr_torrent_id_t, TorrentAnnouncer>` (tiers + callback); `Tier { trackers: Vec<Tracker>, current: Option<usize> }`; scrape info by URL key; `onAnnounceDone/onScrapeDone(&mut self) -> Vec<(tor_id, event)>` dispatched after the borrow in the same order; transport callbacks capture `(info_hash, tier_id)`; typed enums; timer posts a tick.
+- Where: `announcer.rs` (175 blocks + 14 `unsafe fn`).
+- Medium (event order on re-entry, stop flush at shutdown, `resetTorrent` timing) · GS (tracker-smoke, -utp, u8-*), GRPC (`trackerStats`, `manualAnnounceTime`), GPe, announcer_test, new Miri state-machine suite with mock transports; BUG-54 shutdown repro unchanged · BUG-23, BUG-24, UNS-10, BUG-11c · n · sonnet · L
+
+### RW-21 UDP tracker (announcer R2)
+- Design: `tau_tracker` with `&mut self`, requests in `VecDeque`, one generic `process<T: Request>(&mut VecDeque<T>, f) -> Vec<Completion>` replacing the four walks; completions run after mutation; `Rc<RefCell<AnnounceData>>`; DNS with owned inputs and `Send+Sync` resolver; `tau_action_t: TryFrom<u32>`.
+- Where: `announcer_udp.rs` (107 blocks + 11 `unsafe fn`).
+- Medium · announcer_udp_test (19, Miri-clean), GS (tracker-smoke-utp), `ut_udp.sh slow-announce`, wire-capture differential vs reference · BUG-25, UNS-10 · y (RW-20 different file) · sonnet · M
+
+## RPC and CLI
+
+### RW-22 rpcimpl handler layer (rpc R1)
+- Design: `type Sync = fn(&mut tr_session, &Map) -> Result<Map, RpcError>`, async handlers get an owned `Pending`; `arg<T: TryFrom<i64>>` (from BUG-19) everywhere; torrentSet parses into `TorrentSetArgs` first; handler and accessor tables in a `LazyLock` built from `macro_rules!` rows `(key, getter, setter)`; `RpcError { code, message }`; one table for supported torrent-get keys.
+- Where: `rpcimpl.rs:430-600, 1301-1660, 2186-2440, 3139-3310, 3670-4746, 5038-5336`.
+- Medium (response bytes: key order, error strings, Tr4 conversion) · GRPC (all 39 groups; only recorded deviations differ), rpc_test, api_compat_test, phase6_regress, X-DEBUG-ASSERTS probes · BUG-19, UNS-18, RW-17 · n · sonnet · L
+
+### RW-23 rpc_server ownership (rpc R2)
+- Design: `Rc<Inner>` with `Cell` counters and `RefCell` evhttp state never borrowed across a libevent call; `Weak::into_raw` as the only trampoline pointer; reply closures and retry timer capture `Weak`; `start_server(&self)` after construction; `EvRequest` wrapper with null checks (prepares RW-31d).
+- Where: `rpc_server.rs:1277-2549`.
+- Medium (shutdown order, reply inside callback) · GRPC (HTTP status/header groups), GW, rpc_test, GDC smoke, GA shutdown test · BUG-21, BUG-20 · y · sonnet · M
+
+### RW-24 `transmission-remote` (utils-daemon R1; curl crate for remote)
+- Design: typed getopt `enum Opt`; one static table `(Opt, mode mask, Target, key, ValueKind)` for session-set/torrent-set arms incl. on/off pairs; `send_request(method, params, id) -> Result`; `print_field`/`yes_no`/`fmt_limit`; bounded `flush` loop; `Mode` bitflags (own consts, no crate); curl via the `curl` crate.
+- Where: `crates/utils/src/remote.rs` (6930 lines).
+- Medium (output bytes are the contract) · GL (`tools/difftest/lib-remote.sh` byte diff vs reference), GRPC, new golden tests for `-i`/`-l`/`-si`/`-st` against recorded stub responses · BUG-51b, UNS-19, RW-09 · y · sonnet · L
+
+### RW-25 daemon (utils-daemon R2)
+- Design: `DaemonRt` (Cell fields, stable Box) with one trampoline per C callback; `start -> Result<(), StartError>` with guards `EventBase`, `SignalFd(OwnedFd)`, `Session` (Drop saves+closes), `PidFile`; `parse_args` table for ~20 toggles; `spawn/init -> Result`; rustix `setsid/umask/dup2`, keep `fork/_exit`.
+- Where: `crates/daemon/src/daemon.rs:839-2228`; `daemon_posix.rs`.
+- Medium (shutdown order: save, close, pidfile; SIGHUP/RPC close re-entrancy) · GDC smoke (start, SIGTERM exit 0, `Closing transmission session... done.`), GRPC, GS, new daemon tests (`--dump-settings` golden, pidfile, SIGHUP reload, lock-contended exit code) · BUG-52, UNS-19 · y · sonnet · M
+
+### RW-26 transmission-edit announce walkers (utils-daemon R3)
+- Design: one `for_each_tracker(&mut metainfo, |tier, node| -> Action { Keep, Replace(Vec), Remove })`, typed getopt enum, empty-needle guard kept.
+- Where: `crates/utils/src/edit.rs:262-546`.
+- Low · `tests/p6_u18_utils.rs`, `tests/p6_ud_edit.rs`, new golden tests for `-r/-d/-a` on multi-tier fixtures · BUG-51a · y · sonnet · S
+
+## Test and script infrastructure
+
+### RW-29 `tests/test_fixtures.rs` helpers (shim R4)
+- Design: std `fs`/`env` helpers returning `Result`, one `wait_until(deadline, pump)`, verify notifier `Arc<(Mutex<Vec<_>>, Condvar)>`, `Option<&mut Map>` settings; `//|` lines kept where line-check requires.
+- Where: `tests/test_fixtures.rs` (48 unsafe).
+- Low · whole libtransmission suite · BUG-50c, UNS-16 · n (every test file imports it: run alone) · sonnet · M
+
+### RW-30 `scripts/soak-long.sh` (tools R1)
+- Design: `soak.sh` takes `PROJ`, data root, image tags, `SOAK_TIMEOUT` from env; `soak-long.sh` is a ~10-line wrapper that snapshots images/binary/tools; compose parametrised by env (no sed).
+- Where: `scripts/soak-long.sh`, `scripts/soak.sh`, `docker/soak/compose.yml`.
+- Low-medium · `SOAK_TIMEOUT=600` run through both entry points: compose/info/status diff empty except intended; output paths `target/soak-long`, `ci-logs/soak-long` unchanged · HK-07, HK-08 · y · sonnet · S
+
+## libevent → mio (deps step 7, PD-7). Last in category 3.
+
+Go/no-go: after RW-31b the OWNER's COORD compares GS, GPe, GRPC and a 30-minute local soak-like run (not the multi-day soak) against the pre-bridge HEAD. Any unexplained regression stops the series at RW-31b (the bridge stays, the rest is recorded as not done with the reason).
+
+### RW-31a evutil helpers → std
+- What: `evutil_make_socket_nonblocking`, `evutil_inet_ntop/pton`, `evutil_socketpair`, closesocket → std (`set_nonblocking`, `IpAddr` with the IPv4-compatible-IPv6 special case, `UnixStream::pair`, `OwnedFd`).
+- Where: 7 `inet_ntop` sites, 9 nonblocking sites, net.rs/session/rpc_server/tr_udp/tr_lpd.
+- Low-medium · GL `addr`, GPe, GS · RW-08 · y · sonnet · S
+
+### RW-31b bridge: `mio::Poll` inside libevent; timers, utils_ev, tr_udp, tr_lpd
+- What: register the `mio::Poll` epoll fd as one libevent read event; std `BinaryHeap` deadline queue drives the poll timeout; move timer_ev/utils_ev (with DHT-UDP R1/R2 shapes), tr_udp, tr_lpd to tokens.
+- Where: `timer_ev.rs`, `timer.rs`, `utils_ev.rs`, `tr_udp.rs`, `tr_lpd.rs`, `session_thread.rs` registration.
+- High (timer ordering) · GS (all + u7), timer_test, GPe, GA · RW-31a, BUG-16a, BUG-43a, UNS-00 · n · sonnet · L
+
+### RW-31c watchdir_inotify, session bound sockets, peer_io on mio
+- What: inotify via `rustix::fs::inotify`; listener sockets and peer_io read/write readiness as mio sources; `event_new/add/del` gone from these modules.
+- Where: `watchdir_inotify.rs`; `session.rs:4476-4516`; `peer_io.rs:1152-1155, 1700-1782`.
+- High · GS (u8-watch, all transports), GPe, watchdir_test · RW-31b, UNS-09a · n · sonnet · L
+
+### RW-31d evhttp → own HTTP/1.1 responder on `httparse`
+- What: reproduce evhttp framing and defaults (`Content-Type: text/html; charset=ISO-8859-1` default, 405/501, body limit, keep-alive/close, unix-socket listener `rpc_server.rs:1890`) on the mio loop; uses the RW-23 `EvRequest` seam.
+- Where: `rpc_server.rs` (~57 libevent calls).
+- High (HTTP edge cases) · GRPC (incl. HTTP-level corpus), GW, GDC smoke · RW-31b, RW-23 · y · sonnet · L
+
+### RW-31e daemon signals on `signal-hook-mio`
+- What: replace `signalfd`/`event_new` signal handling; event base guard goes.
+- Where: `crates/daemon/src/daemon.rs`, `daemon_posix.rs`.
+- Medium · GDC smoke (SIGTERM, SIGHUP), daemon tests from RW-25 · RW-31b, RW-25 · y · sonnet · M
+
+### RW-31f flip the driver; drop evthread and `tr-libevent-sys`
+- What: session thread runs `mio::Poll` directly; cross-thread work via std `mpsc` + `mio::Waker` (replaces `event_active`, `session_thread.rs:533`); delete evthread lock callbacks, `shim::Mutex::lock_raw/unlock_raw`, `RecursiveRawGuard` raw parts (`shim/conc.rs:69-91, 296-334, 823-831`); remove `tr-libevent-sys` (no oracle needed: behaviour is gated by GS/GRPC).
+- Where: `session_thread.rs`, `shim/conc.rs`, `Cargo.toml` files, `crates/tr-libevent-sys`.
+- High · full G-set: G0, GS (all + u7), GRPC, GW, GPe, GL, GK, GA, GDC NO_CACHE · RW-31c, RW-31d, RW-31e · n · sonnet · L

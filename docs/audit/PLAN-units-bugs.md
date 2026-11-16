@@ -1,0 +1,357 @@
+# PLAN units, category 1: confirmed bugs (BUG)
+
+Part of `docs/audit/PLAN.md` (rules §1-2, decisions PD-*, gate codes §5). Every confirmed bug in `docs/audit/review/*.md` and every STILL-PRESENT row of `review/ledger-bugs.md` is in exactly one unit below (index in PLAN.md §7). Fix sketches and regression-test ideas are in the cited review rows; a unit implements them as written unless it says otherwise.
+
+Every BUG unit gate includes **GR** (a regression test that fails on the parent commit and passes after) and **GD** (DEV row; for upstream-inherited `y` also an UPSTREAM_BUGS note and a DECISIONS entry). Not repeated per unit.
+
+Paths are relative to `crates/libtransmission/src/` unless they start with `crates/`, `scripts/`, `tools/` or `docker/`.
+
+Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size**.
+
+---
+
+## Remote input and data-loss (do first)
+
+### BUG-04 peer_msgs remote-input bounds: PW-B1 (high), PW-B2, PW-B5, PW-B6, PW-B7, PW-B8
+- What: cap Have index without metainfo; reject oversize message lengths as soon as id+length are known (per-id max, LTEP 1 MiB); checked metadata piece math; u64 request-end check; LTEP port 1..=65535 and ext id 0..=255; `index < piece_count` before `piece_loc`.
+- Where: `peer_msgs.rs:3368-3384, 3966-3990, 4023-4031, 3266, 3175, 4470, 3060, 2915, 2928, 3654-3666, 3704-3720`; `block_info.rs:195-197`.
+- Why: one 9-byte message allocates ~512 MiB; any peer can make us buffer 4 GiB; we may serve bytes outside a piece.
+- Medium · G0, GPe, GS · BUG-05 · y (BUG-08, BUG-09 touch peer_msgs/peer_io) · sonnet · M
+
+### BUG-05 bitfield invariants: A12-B12, A12-B13, A12-B14, UB-bitfield-001, A07-B6 (bitfield half)
+- What: `has_all` hint only when `bit_count_>0`; `count__2` empty/reversed range returns 0 and clamps; `set`/`set_span` ignore `nth >= bit_count_` when sized; `set_raw` truncates to needed bytes then masks; assert `ret <= end-begin`.
+- Where: `bitfield.rs:408-544, 526-527, 658-668, 769-799, 843-905`; `completion.rs:624-646` (empty tabs, with BUG-12 A03-B9).
+- Medium · G0, GPe, GK · none · y · sonnet · S
+
+### BUG-26 metainfo parser: A07-B1 (high), A07-B3, UB-torrent_metainfo-001, UB-torrent_metainfo-003, X-DEBUG-ASSERTS (`block_info.rs:354`)
+- What: reject negative `length`/`files[].length`; checked total; reject `n_blocks > u32::MAX`; `migrate_file` returns the real result; `pathIs` array slot `None`; reject piece length < 16 KiB (no assert).
+- Where: `torrent_metainfo.rs:876-877, 933-934, 1356, 1496, 882, 1073-1080, 2034-2040`; `torrent_files.rs:199`; `block_info.rs:195-197, 354, 370-372`.
+- Medium (parser output) · G0, GP (new differences must be exactly the rejected inputs, listed in DEV), GK · none · y (RW-07 later) · sonnet · M
+
+### BUG-27 magnet metadata: A07-B2 (high), A07-B8, UB-magnet_metainfo-001
+- What: `is_valid_metadata_size` upper bound (named const, 64 MiB); set `info_hash2_str_` for btmh; base32 lookup with `.get()`.
+- Where: `torrent_magnet.rs:59-61, 236, 288`; `peer_msgs.rs:2969-2981`; `magnet_metainfo.rs:272-286, 615-634`.
+- Low · G0, GP (magnet 0 differ), GPe · none · y · haiku · S
+
+### BUG-28 resume robustness: A07-B4, A07-B5, A07-B6 (resume half)
+- What: legacy `time_checked` short list → unchecked, `checked_add`; one range-checked `load_field` helper for the 10 narrowing sites; blob length ≠ `(blocks+7)/8` → needs verify.
+- Where: `resume.rs:1231-1239, 606, 780, 807, 816, 1438, 1484, 1500, 1516, 1620, 1654, 1060, 1313, 1327`.
+- Low · G0, GK (disk-compat 18 runs, same counts) · BUG-05 · y (RW-16 later) · sonnet · S
+
+### BUG-35 block cache correctness: DISKIO-B1, DISKIO-B2
+- What: serve cache hits from `buf[off..off+len]`, else flush overlapping blocks then read disk; discard orphan blocks after a failed close-flush, report trim errors to the owner; `session.rs:7820-7841` stop dropping the flush result (DISKIO-B2 part).
+- Where: `cache.rs:369-376, 514-525, 609-638`; `session.rs:7820-7841`; caller `peer_msgs.rs:4408-4412`.
+- Why: unaligned peer requests get wrong bytes (peers ban us); one failed torrent poisons writes for all.
+- Medium · G0, GK, GS (u8-verify, u8-move), GPe · none · y (RW-11 later) · sonnet · M
+
+### BUG-20 blocklist gzip bomb and allocation checks: A05-B5, A05-B9
+- What: cap decompressed blocklist (256 MiB) with error "blocklist too large", hoist decompressor; check `evbuffer_reserve_space`, `evbuffer_new`, `libdeflate_alloc_compressor` (null → never gzip), `evhttp_new`.
+- Where: `rpcimpl.rs:2771-2823`; `rpc_server.rs:1017, 1090, 1122-1146, 2037, 2424`.
+- Low · G0, GRPC, GW, GS (u8-blocklist) · none · y (BUG-21) · sonnet · S
+
+### BUG-23 announcer state: ANNOUNCER-B1 (high), B2, B3, B4, B5, B6, UB-announcer-200
+- What: move `older.callback` into `newer` in `resetTorrent`; clamp tracker intervals at store + `saturating_add` in the 5 time sums; `tr_announcerNextManualAnnounce` = min over running tiers else -1; merge tier events on reset; saturate counts to i32; `u16::try_from` peer port; `errmsg.unwrap_or(b"")`.
+- Where: `announcer.rs:3667-3770, 1508, 1829, 2299, 2307, 2930, 2320, 2551, 2113, 1446-1449, 2515, 1855-1866, 3712-3726, 3446-3452, 2724-2725`; `announcer_http.rs:707-716, 744, 1260-1262`.
+- Why: after any tracker edit the torrent stops receiving tracker peers/errors (high); a hostile tracker makes us spin.
+- Medium · G0, GS (tracker-smoke, tracker-smoke-utp), GRPC (`manualAnnounceTime` now differs: allowlist + DEV) · none · y (BUG-24, BUG-25) · sonnet · M
+
+## Core soundness primitives (unblock the rest)
+
+### BUG-46 observable rewrite: A12-B3, UB-observable-001 (= core-utils R3)
+- What: `SimpleObservable { inner: Rc<RefCell<Inner>> }`, tag holds `Weak`+key, `emit` snapshots observer `Rc`s and skips removed ones, key counter is a field, `#[must_use]` on `observe`, delete `new_move`/`operator_move_assign`.
+- Where: `observable.rs` (229 lines, all).
+- Why: remove-during-emit happens on every torrent removal (PM-B1 trigger).
+- Medium · G0, GM(observable unit tests: self-drop in emit, move then drop, first removes second), GS · none · y · sonnet · M
+
+### BUG-16a EvTimer dispatch: DHT-UDP-B1 (high), DHT-UDP-B10, SESSION-B6, A05-B7
+- What: `onTimer` works only through the raw pointer (no `&mut EvTimer` across the callback; call the boxed closure through `*mut dyn FnMut`); check `event_new`/`event_add`; set `is_running_` only on success; a timer callback never drops its own timer: session close stops it and defers the drop (`queue_session_thread(move || drop(t))`), rpc_server retry cancel `stop()`s instead of dropping.
+- Where: `timer_ev.rs:117-134, 169, 194-204, 312-349`; `session.rs:6497-6500, 6547`; `rpc_server.rs:1924-1958, 2025-2063`.
+- Medium · G0, GM(new timer_ev test with a restart-from-callback and a self-drop callback; re-enable `tests/timer_test.rs:361,417` if they pass), GS (utp, dht) · none · y · sonnet · M
+
+### BUG-15b shim thread-safety bounds: SHIM-B1, SHIM-B2, SHIM-B5, SER-B9
+- What: `SharedPtr`/`WeakPtr`/`DeleteGuard` Send/Sync require `T: Send+Sync`; `AssertSend` field private + `pub unsafe fn new` with `# Safety` at all 43 sites (each site gets a SAFETY comment); `TypeMap<V: Send>` closure API `with::<T,R>(f)` under a lock; serializer converter storage via `RwLock` read-copy.
+- Where: `shim/ptr.rs:90-93, 207-211, 256-259, 346-372`; `shim/global.rs:15-18`; `shim/slice.rs:180-204`; `serializer.rs:398-406`; 43 AssertSend users (`torrent.rs:4158,4408`, `announcer_udp.rs:911`, …).
+- Medium (compile fallout at call sites; count-unsafe grows by the 43 explicit blocks, recorded exception; UNS-05 removes them) · G0 (+`compile_fail` doctests), GM(serializer_tests 8-thread case) · none · n (touches many files; run alone in its batch slot) · sonnet · M
+
+### BUG-31 variant lifetimes: VARIANT-B1 (high), VARIANT-B2, VARIANT-B3, VARIANT-B4
+- What: `trait ValueIf<'s>` tied to the borrow (delete the `*const [u8]` laundering); unmanaged views become `&'static [u8]`, non-static callers copy (`inplace()` a no-op for benc); `make_raw`/`tr_variant*AddRaw` take `&[u8]`; `reserve` means total capacity.
+- Where: `variant.rs:234-237, 516-547, 880-916, 999-1035, 1285, 1716-1740, 1843, 1944-2062, 2159, 2188, 2262, 2342-2346`; `variant_benc.rs:293`; ~395 `value_if` call sites (compiler-driven); callers `makemeta.rs:1114`, `tr_dht.rs:1044,1082,1120`, `peer_msgs.rs:2702,2727,2787`.
+- Medium (wide, compiler-guided) · G0 (+`compile_fail` doctest), GP, GRPC, GM(variant_test, benc/json suites) · none · n (touches most areas; alone in slot) · sonnet · L
+
+### BUG-34 quark table: QUARK-RACE, QUARK-GROWTH, INTERNED-B11, A14-B2 (NUL-truncation part)
+- What: one runtime lock for search+id+push; do not intern unknown parsed dict keys (keep owned bytes in the map, or cap and fall back to lookup-only); no NUL truncation; static table as `c"..."` literals so `c_str()` is NUL-terminated; `Box::leak` instead of raw writes.
+- Where: `quark.rs:2243-, 2987-3079`; `variant_benc.rs:335`; `variant_json.rs:397`; `interned_string.rs:29-34, 131-146`.
+- Medium · G0, GP, GRPC, GM(quark_test 8-thread case), bounded-table test (100k random keys) · BUG-31 · y · sonnet · M
+
+### BUG-50a shim API soundness: SHIM-B3, SHIM-B4, UB-tr_strbuf-001, UB-getopt_test-001
+- What: `&CStr`/`&[u8]` instead of raw pointers in `tr_strbuf` `*__3`, `std_locale::new`, `c_stdio_write` private, gtest `CharPtr`; `tr_getopt(usage:&[u8], args:&[&CStr], opts:&[tr_option], ..)`, `tr_option` fields `&'static [u8]`, usage printed with `bprint!` (no printf format string); `ensure_sz()` after move; getopt_test bounds.
+- Where: `tr_strbuf.rs:97, 114, 354-357, 390-393, 464-469, 663-665`; `shim/locale.rs:22-34`; `shim/strings.rs:273-282`; `shim/gtest.rs:404-419`; `tr_getopt.rs:78-105, 427-505`; callers in `crates/utils/src/*.rs`, `crates/daemon/src/daemon.rs`; `tests/getopt_test.rs:84-91`.
+- Low · G0 (usage text of all 5 binaries byte-identical except a usage containing `%`), GL · none · y (BUG-51a/b, BUG-52 use getopt) · sonnet · M
+
+### BUG-08 MSE, arc4 and peer-io buffer APIs as slices: PW-B4, UB-tr_arc4-001, A12-B1 (`tr_arc4` part)
+- What: `Filter::encrypt/decrypt(&[u8], &mut [u8])` + in-place + `skip`; `write_bytes(&[u8])`, `read_bytes(&mut [u8])` + `drain(n)`; `pad(&mut [u8]) -> usize`; `request_blocks(&[tr_block_span_t])`; `utp_init` becomes `unsafe fn`; `tr_arc4::new/init(&[u8])` rejects empty key, `process(&[u8], &mut [u8])`.
+- Where: `peer_mse.rs:146-212`; `peer_io.rs:1876-1963, 2131`; `handshake.rs:161`; `peer_mgr.rs:1543-1549`; `peer_msgs.rs:1921-1924`; `peer_common.rs:495, 566`; `tr_arc4.rs:50-158`.
+- Low (wire unchanged) · G0, GPe, GL (`dh`), GS · none · y (BUG-04, BUG-09) · sonnet · M
+
+## Concurrency
+
+### BUG-10 torrent cross-thread state: TORRENT-XTHREAD, A03-B10, A07-B11
+- What: split verify-written state into `Arc<VerifyShared>` (atomics for dirty/changed/progress/state, `Mutex<tr_bitfield>` for `checked_pieces_`), or post the bookkeeping of `on_piece_checked` to the session thread (pick the post when it keeps ordering; record the choice); `completion::status()` from one guard; torrent_magnet_test reads on the session thread.
+- Where: `torrent.rs:5887, 5990-6170` (`6008-6049, 6088-6090`); `completion.rs:204-222`; `verify.rs:255`; `tests/torrent_magnet_test.rs:157-180`.
+- Medium · G0, GS (u8-verify), GA, stress test: recheck while another thread polls `tr_torrentStat` · BUG-16a · y (BUG-11*, BUG-12 touch torrent.rs: serialize within batch) · sonnet · M
+
+### BUG-15a session cross-thread access: SESSION-B3, SESSION-B4, SESSION-B13, NW-B3, UB-web-002
+- What: session-thread queue takes `Box<dyn FnOnce()+Send>`; one audited `SessionPtr(NonNull<tr_session>)` with `unsafe impl Send`; off-thread getters lock or read atomics, setters go through `run_in_session_thread`, pre-checks move inside the closure; cond/lock libevent callbacks use `&` not `&mut`; WebMediator proxy/bind values snapshotted on the session thread at `fetch`; `is_idle` takes `tasks_mutex_`.
+- Where: `session_thread.rs:82-84, 255-285, 452, 547-587`; `session.rs:1909-1926, 4310-4371, 5749, 5804, 6372-6379, 6879, 6947, 6984`; `crates/daemon/src/daemon.rs:897-902`; `web.rs:884-889, 1666`.
+- Medium · G0 (+`compile_fail` for a non-Send closure), GS, GW, polling stress test (getter thread vs toggler thread) under GA · BUG-15b · n (session.rs hot spot) · sonnet · M
+
+### BUG-29 makemeta worker: UB-makemeta-003, A07-B10, A07-B7 (= metainfo R2)
+- What: `ChecksumJob` owning `Arc<Progress{piece: AtomicU32, cancel: AtomicBool}>` and its inputs; hashing into `hashes.chunks_exact_mut(20)`; returns `Result`; `save` refuses an empty `benc()`.
+- Where: `makemeta.rs:69-115, 726-944, 958-962, 1144-1146`; `crates/utils/src/create.rs:603`.
+- Low-medium · G0, `transmission-create` vs reference on the same tree (byte-equal .torrent), GM(makemeta_test cancel case) · none · y · sonnet · M
+
+### BUG-40 web task completion: NW-B2
+- What: tasks with an unparsable URL or null `curl_easy_init` complete at once (status 0, `did_connect` false) via `mediator.run`; null `curl_multi_init` fails all tasks with a log.
+- Where: `web.rs:851-876, 899-915, 1340-1342, 1844, 1923-1931`; trigger `rpcimpl.rs:2911-2925, 3912`.
+- Low · G0, web_test new case, GRPC (`blocklist-update` with bad URL answers) · BUG-15a · y · sonnet · S
+
+### BUG-47 subprocess via std: A12-B15 (= core-utils R1)
+- What: `tr_spawn_async(argv:&[&[u8]], env, work_dir) -> Result<(), tr_error>` on `std::process::Command`, waiter thread per child (no SIGCHLD handler, no `waitpid(-1)`), messages via `tr_strerror`.
+- Where: `subprocess_posix.rs` (321 lines), caller `torrent.rs:3722`.
+- Low-medium · G0 (`tests/subprocess_test.rs`), new zombie-count test, GS (done-script runs) · BUG-44 (`tr_strerror` owned bytes) · y · sonnet · M
+
+### BUG-07 bandwidth tree: PW-B3, PW-B11 (UB-bandwidth-001, -002), SHIM-B18 (= peer-wire R1)
+- What: `Arc<tr_bandwidth>` nodes, `Weak` parent/children, full-chain cycle check, `saturating_sub` window; owners hold `Arc`; `phase4_regress` uses scoped threads and `&self`.
+- Where: `bandwidth.rs` (all); owners `torrent.rs:392, 4684, 6495, 6505`, `session.rs:7146, 8080`, `peer_io.rs:904`, `webseed.rs:457`; `tests/phase4_regress.rs:37-73`.
+- Low-medium · G0, GM(`p6_bandwidth_tests` SB+TB, fails today), GS (u8-speed-up/down), `SessionTest.p6BandwidthGroupLimitsSurviveRestart` · none · y (conflicts BUG-15a on session.rs lines: different hunks) · sonnet · M
+
+### BUG-06 handshake: PW-B10 (UB-handshake-101, -102), PW-B12 (UB-handshake_test-250), PW-B9
+- What: compare `usize` before narrowing; test results via `Arc<Mutex<Option<..>>>`, ASSERT the waits, clear io callbacks before drop; test helpers with `assert!`, slices, `UnixStream::pair`.
+- Where: `handshake.rs:833-839, 1374-1380, 173`; `tests/handshake_test.rs:218-367, 444-446, 509-725`.
+- Low · G0, GPe (`--modes handshake`), GS · none · y · sonnet · S
+
+## peer_mgr and torrent aliasing
+
+### BUG-01 swarm freed inside its own observer: PM-B1
+- What: `on_torrent_doomed` only stops and unlinks; `freeTorrent` takes `Option<Box<tr_swarm>>` and drops it after `doomed_.emit` returns.
+- Where: `peer_mgr.rs:2221, 2840-2857`; `torrent.rs:4018-4057`.
+- Medium · G0, GA (remove a torrent with peers), GS · BUG-46 · y (BUG-02/03 same file, different hunks) · sonnet · S
+
+### BUG-02 peer_mgr counters and narrowing: PM-B2, PM-B3, PM-B4, PM-B5, PM-B8
+- What: recompute `known_peer_from_count` after prune; `saturating_add`; availability `min(i8::MAX)`; `N_KNOWN_CONNECTABLE: AtomicUsize`; lock before snapshot in `tr_peerMgrPeerStats`.
+- Where: `peer_mgr.rs:137-262, 671-682, 916-921, 981, 2455-2460, 3196-3274, 4720-4731, 5104-5112, 6111-6192`.
+- Low · G0, GRPC (`peers`, `knownPeersFrom`), GS · none · y · sonnet · S
+
+### BUG-03 peer_mgr provenance: PM-B6, PM-B7, PM-B10, UB-peer_mgr_wishlist-001
+- What: port getter captures the session (or a shared `Rc<dyn Fn>`); single-provenance construction (`Box::into_raw` once, `NonNull`, explicit drop, never re-box) for swarm, manager and wishlist; test derives `med` and wishlist pointer from one raw pointer; wishlist never unwraps an empty `unreq`.
+- Where: `peer_mgr.rs:1784, 2183-2240, 2443-2449, 3656-3705, 3909, 4117-4121, 4684, 4707`; `peer_mgr_wishlist.rs:516-524, 1121-1151`; `tests/peer_mgr_wishlist_test.rs:749-4724`.
+- Medium · G0, GM(`MIRI_ONLY=PeerMgrWishlistTest MIRI_TIMEOUT=3000 peer_mgr_wishlist_test`, SB+TB), GS · BUG-01 · y · sonnet · M
+
+### BUG-11a torrent pointer casts and queue mediator: A03-B3, A03-B4
+- What: `left_until_done`/`size_when_done`/`stats` take `&self`, drop `cast_mut`, withdraw DEV torrent.010/.202, peer_mgr.656; torrent_queue mediator passed per call, withdraw torrent_queue.001.
+- Where: `torrent.rs:669-683, 3294-3296, 4144, 5443`; `peer_mgr.rs:4853-4856`; `torrent_queue.rs:52-58, 363-380`; `session.rs:8033, 8112-8113`.
+- Low · G0, GM(torrent_queue_test, now session-free) · none · y · sonnet · S
+
+### BUG-11b torrent interior self-pointers: A03-B2
+- What: `tr_completion` holds a `tr_block_info` copy and takes the wanted predicate per call; `tr_files_wanted`/`tr_file_priorities` take `&tr_file_piece_map` per call (also metainfo U3: `set__2(&[..])`, no `#[derive(Clone)]` with back-pointer); delete `placeholder_fpm_` and the `new__2(null,..)` setup.
+- Where: `torrent.rs:353-355, 393-403, 431-442, 2459, 4561-4581, 6629`; `completion.rs:432-435, 475-482`; `file_piece_map.rs:174-252, 573-693`.
+- Medium · G0 (completion_test, torrents_test, file_piece_map_test), GS (u8-verify), GK · BUG-11a · n (torrent.rs) · sonnet · M
+
+### BUG-11c torrent signals emitted after the borrow: A03-B1
+- What: mutating methods push `(signal, tor_id, args)` on a pending list; the caller drains it with no borrow live; observers take the torrent id (re-resolve via session). C-API wrappers stop holding `&mut *tor` across emits (`rpcimpl.rs:2240-2312` too).
+- Where: `torrent.rs:1544-1580, 2465, 4035, 4242, 4298, 4916, 6397, 6633, 6808, 6990, 7048, 3349-3569, 6412, 6518, 6541`; subscribers in `peer_mgr.rs`, `session.rs`.
+- Medium-high (observer ordering) · G0, GS, GRPC, trace-log diff of signal order on a scripted add/verify/complete/remove run · BUG-46, BUG-11b, BUG-01 · n (torrent.rs) · sonnet · L
+
+### BUG-12 torrent misc: A03-B5, A03-B6, A03-B7, A03-B8, A03-B9, A03-B12, X-DEBUG-ASSERTS (`torrent.rs:1703, 1789`)
+- What: new helper `run_for_torrent(session, id, FnOnce(&mut tr_torrent))` (captures id, re-resolves, returns if gone/deleting) for start/stop/remove/set_location/rename closures; `duration_secs.max(0)`; trackers string join; `u16::try_from(..).unwrap_or(MAX)` for idle/peer limits; `amount_done(&mut [f32])` with exact bins; `create_empty_files` logs failures; invalid idle/ratio modes rejected without assert.
+- Where: `torrent.rs:4158-4164, 4408-4440, 5134-5141, 7588-7600, 6064-6082, 3617-3639, 4783, 6262-6306, 1703, 1789, 832-834, 5773-5779`; `torrent_ctor.rs:602`; `completion.rs:624-650`.
+- Low-medium · G0, GS (u8-move, u8-rename), GRPC · BUG-15a (SessionPtr), BUG-05 · n (torrent.rs) · sonnet · M
+
+### BUG-13 torrent "C-API" takes references: A03-B11 (= torrent R2)
+- What: the 70 `tr_torrent*` fns + 27 others take `&tr_torrent`/`&mut tr_torrent`/slices, lookups return `Option<&mut tr_torrent>`, out-params become returns, names kept; `freeTorrent`/`tr_ctorFree` take `Box`; enable `clippy::not_unsafe_ptr_arg_deref` for torrent.rs, torrent_ctor.rs, torrents.rs, completion.rs. Null-torrent probes in `tests/torrents_test.rs:60-311` become `None` probes (same assertions).
+- Where: `torrent.rs:2840-3990, 5150-5830, 6860-7670`; `torrent_ctor.rs:558-564, 597, 717-722`; `torrents.rs:332-355, 398, 435`; callers `rpcimpl.rs`, `crates/daemon`, `crates/utils`, tests.
+- Low-medium (mechanical, compiler-driven) · G0, GRPC (byte-equal), GL · BUG-11c, BUG-12 · n · sonnet · L
+
+## Session and RPC
+
+### BUG-14 session behaviour bugs: SESSION-B1, B14, B15, B16, B17, B18, B19, B20, B21
+- What: drop old listener before binding (emplace order); stats clock `max(0)`; keep old default-trackers string on parse failure + warn; log dir-create errors; session_test blocklist loop calls `tr_blocklistSetEnabled`; ASSERT `tr_file_read` in snapshot; check `event_new`; corrupt settings.json → log, rename to `settings.json.bad`, never overwrite silently; corrupt stats → warn.
+- Where: `session.rs:4476-4516, 5340-5371, 4663-4716, 7074-7082, 7939-7990`; `stats.rs:281-306, 383-388`; `tests/session_test.rs:372-379, 779-781`.
+- Medium (B20 changes on-disk behaviour for corrupt files only) · G0, GRPC, docker smoke via GDC · none · n (session.rs) · sonnet · M
+
+### BUG-16b session re-entrancy and init: SESSION-B5, SESSION-B7, UB-session-551
+- What: `DhtMediator` `&self` torrents accessor; `tr_udp_core::new` takes raw `this`; `setDefaultTrackers`/`setSettings__2` raw-receiver form; `initImpl(&init_data)` (or owned settings + channel); read `message-level` with `value_if::<i64>`.
+- Where: `session.rs:4084, 4814-4853, 5211-5483, 5415, 7085-7101`; `tr_udp.rs:359-362`.
+- Medium · G0, GS, init with message-level 5 test · BUG-15a · n (session.rs) · sonnet · M
+
+### BUG-16c alt-speed scheduler: SESSION-B10, SESSION-B11, SESSION-B12, UB-session_alt_speeds-001 (= session rewrite 4)
+- What: pure `AltSpeeds::check(now_local) -> Option<Change>` applied by the session; bounded loop `end.min(begin + MinutesPerWeek)` keeping upstream wrap semantics (update DEV session_alt_speeds.005); local time via the existing `localtime_r` helper in `shim/fmt.rs:279-285` with result check (PD-2 allows `chrono`, but one libc funnel already exists: KISS); bit array.
+- Where: `session_alt_speeds.rs` (690 lines), `tests/session_alt_speeds_test.rs:146-314`.
+- Low · G0, GM(SessionAltSpeedsTest), GRPC (alt-speed keys; begin=1380,end=1500 equals reference) · none · y · sonnet · M
+
+### BUG-17 session id: SESSION-B8, SESSION-B9 (= session rewrite 5)
+- What: `SessionId` returns `[u8;48]` by value, std `File` with `try_lock`/`set_permissions` keeping OFD semantics where the reference shares the lock file (deps.md: keep OFD `fcntl` via the `tr_sys_file_lock` wrapper, not `File::try_lock`), rejection sampling for the alphabet.
+- Where: `session_id.rs` (437 lines).
+- Low · G0 (`SessionTest.sessionId`), GRPC (409 handshake) · none · y · sonnet · S
+
+### BUG-19 RPC numeric validation: A05-B1, B2, B3, B4, B14, B15, SER-B10, X-DEBUG-ASSERTS (`session.rs:7671, 7725`, `rpcimpl.rs` mode/threshold setters)
+- What: one `arg_in_range<T: TryFrom<i64>>` helper → `INVALID_PARAMS` naming the key for every narrowed input; tracker ids `try_from`; keep first error in torrentSet; non-`Option` callback; serializer converters `try_from` (keep old value); test labels `tr4 -> tr4`.
+- Where: `rpcimpl.rs:514-516, 1966, 2118, 2159, 2192-2417, 3127-3298, 3702-4409, 5226-5334`; `rpc_server.rs:575`; `api_compat.rs:1464`; `serializer.rs:1311, 1368, 1442, 1634, 1662, 1736`; `tests/api_compat_test.rs:2188-2216`.
+- Medium (new error responses) · G0, GRPC (only the new, listed error cases differ), table test per key (-1, 2^16, 2^32+k, i64::MAX) in a debug build · none · n (rpcimpl.rs) · sonnet · M
+
+### BUG-21 rpc_server lifetime and hygiene: A05-B6, A05-B8, A05-B10, A05-B11, A05-B12, A05-B13
+- What: `alive: Rc<Cell<bool>>` shared with reply closures (cleared in `stop_server`); `load` returns `want_start`, callers start after; HTML-escape simple responses / no URI in 404; no password hash in log; reject over-long unix socket path; mode 0 text.
+- Where: `rpc_server.rs:1025, 1322-1340, 1831-1833, 1864-1908, 2352, 2428, 2499`; `session.rs:5193, 6454, 6491`.
+- Medium · G0, GW, GRPC, GA daemon test (slow URL torrent_add then session_close) · BUG-16a · y · sonnet · M
+
+### BUG-54 shutdown: why the 10 s web deadline does not release `closeImplPart2` (shutdown-timing.md §3, open question)
+- What: trace both implementations with a paused tracker; if the cause is a defect (e.g. tasks killed after 10 s but `is_idle`/announcer_udp/ip_cache stays non-idle), fix it as a deliberate deviation so close returns at ~10 s; if it is by design, record that in DECISIONS with evidence. No timeout change otherwise (shutdown-timing §5 rejects shortening `tr_sessionClose`).
+- Where: `session.rs:6445-6581`; `web.rs:1887-1965` (`startShutdown`), `announcer_udp.rs` `is_idle`, `ip_cache.rs` `try_shutdown`.
+- Low · G0; local Docker repro of case (d) from shutdown-timing.md before/after; GS · HK-08, BUG-40 · y · sonnet · M
+
+## Announcer, net, DHT/UDP
+
+### BUG-24 announcer soundness: ANNOUNCER-B7, B9, B10, B11, B12, MIRI-M-02, ANNOUNCER-B8 (step 1)
+- What: read `scrape_info` presence before publishes; announcer timer via `NonNull` root (no re-boxed alias); DNS lookup closure takes owned inputs + `Send+Sync` resolver, drop `AssertSend`; tests use `Rc<RefCell<..>>` and `handle_message(buf.to_string_view())`; `tau_tracker::new` takes raw mediator; B8 step 1: mark the listed fns `unsafe fn` with `# Safety` (step 2 is RW-20/RW-21), `announce_list::set` takes a slice.
+- Where: `announcer.rs:284-290, 567-597, 1076-1129, 1506-1519, 2389-2497, 2558-2670, 3135, 3270, 3595-3769`; `announcer_udp.rs:697-750, 908-918, 1704, 1804-1808`; `announcer_http.rs:1373-1395`; `announce_list.rs:338-352`; `tests/announcer_udp_test.rs:526-538, 756-1153`.
+- Medium · G0, GM(`announcer_udp_test` SB+TB clean, 12 rows today), GS (tracker-smoke-utp) · BUG-23 · y (BUG-25 same file region: serialize) · sonnet · M
+
+### BUG-25 UDP tracker dual-stack failure: UB-announcer_udp-001
+- What: on a connect ERROR fail only requests of that family (plus UNSPEC when no other family is up).
+- Where: `announcer_udp.rs:817-830, 1038-1097`.
+- Low · G0, dual-stack unit test, `tools/swarm/ut_udp.sh slow-announce:35`, GS · BUG-24 · n · sonnet · S
+
+### BUG-41 net compact codecs, blocklist, mime, interface: NW-B1, NW-B4, NW-B5, NW-B6, NW-B7, UB-blocklist-002 (+ UB-web_utils-001 hardening)
+- What: UB-web_utils-001 is NOT-A-BUG (ledger §3) but is named in the user ruling: add bounded `.get(..)` slicing in `getSiteName` (`web_utils.rs:711-720`) as defence in depth, no behaviour change; `from_compact*(&[u8]) -> Option<(T, &[u8])>`, `to_compact(&mut Vec<u8>)` (net and `tr_pex` in peer_mgr), `display_name` tied to `out`, `tr_netSetCongestionControl(&CStr)`, `blocklist::save(&[..])`; mime table sorted bytewise + sortedness test; `loaded_: Cell<bool>`; I/O errors logged, not EOF; `if_nametoindex == 0 → None`; `strip_suffix`.
+- Where: `net.rs:942-966, 1688-1704, 2163-2324, 2247-2265, 2445-2450`; `peer_mgr.rs:4266-4470`; `blocklist.rs:371-406, 760, 925-928, 1021, 1037-1038, 1074, 1122, 1205-1206`; `mime_types.rs:1188-1196, 2433-2441`; callers `announcer_http.rs:793-827`, `announcer_udp.rs:569-576`, `peer_msgs.rs:2430-2456, 3026-3097`, `resume.rs:273-295`, `tr_dht.rs`, `tr_lpd.rs`, `tools/difftest`.
+- Low-medium · G0, GL (`addr`/`c4`/`c6`), GPe, GK (blocklist .bin), GS · BUG-04 · n (many callers) · sonnet · M
+
+### BUG-42 ip_cache and webseed provenance: NW-B8, NW-B9, MIRI-N-01
+- What: constructors take the raw `*mut tr_torrent` / `*mut dyn Mediator` and initialise through it (no `&mut` reborrow after the raw copy); `update_global_addr`/`on_response_ip_query` raw-receiver form (or deferred done callback); test fixture owns `Box<tr_ip_cache>`.
+- Where: `webseed.rs:447-457`; `peer_mgr.rs:2731-2734`; `ip_cache.rs:496-536, 617-618, 734-735, 827`; `tests/ip_cache_test.rs:42-45`.
+- Low · G0, GM(`ip_cache_test` clean incl. `IPCacheTest_onResponseIPQuery`), GS (u7-ws-*) · none · y · sonnet · S
+
+### BUG-43a DHT/LPD/port-forwarding owner pattern: DHT-UDP-B2, DHT-UDP-B3 (= dht-udp R1)
+- What: `Handle { inner: NonNull<Inner> }` from one `Box::into_raw`, freed in `Drop`; closures/userdata copy that `NonNull`; `Inner` owns `Box<dyn Mediator>` (no transmute); tests share mock state via `Rc<RefCell<_>>`.
+- Where: `tr_dht.rs:463-558, 1512`; `tr_lpd.rs:600-628, 697-705, 950, 1458`; `port_forwarding.rs:141-297, 462-499, 579`; `timer_ev.rs:117-139, 312`; `tests/dht_test.rs:1005-1066`, `tests/lpd_test.rs:223-226`; session mediators `session.rs:3635-3653`.
+- Medium (callback order) · G0, GS (u7-dht-*, u7-lpd-* with route), GM(dht_test/lpd_test where runnable) · BUG-16a · n (session.rs mediators) · sonnet · M
+
+### BUG-43b UDP/uTP wrappers: DHT-UDP-B4, B8, B9, B11
+- What: `sendto(&self, &[u8], &tr_socket_address)`, `handle_message(&[u8], &sockaddr_storage, socklen_t)`, `add_pex(&[tr_pex])`, `tr_dht__API` slice/struct signatures (or `unsafe fn`), clamp `sslen`/`fromlen`, errno captured right after the failing call, check `event_new`/`event_add` (close socket on failure), check `utp_getpeername`; utils_ev guard `new`/`reset` become `unsafe fn`; tr_utp uses a closure timer.
+- Where: `tr_udp.rs:55-117, 444-446, 523-525, 578-645`; `tr_lpd.rs:196-262`; `tr_dht.rs:119-148, 199, 215`; `tr_utp.rs:169, 314, 375`; `utils_ev.rs:49-148`.
+- Low · G0 (`p6_u13_tests` style), GS (utp, dht), GPe · BUG-43a · n · sonnet · M
+
+### BUG-43c DHT data files: DHT-UDP-B5, B6, B7, B14, UB-tr_dht-002
+- What: `checked_add` id TTL; split also on `\x0B`; log read errors; test `fs::write(..).unwrap()`; skip bad/overflowing ports.
+- Where: `tr_dht.rs:1176, 1256-1325`; `tests/dht_test.rs:1305-1310`.
+- Low · G0, GL (`dht`) · none · y · haiku · S
+
+### BUG-43d port forwarding: DHT-UDP-B12, DHT-UDP-B13, UB-port_forwarding_upnp-002, UB-port_forwarding_natpmp-001
+- What: free the late UPnP devlist when the receiver is gone; log `UPNP_DeletePortMapping` failures; log miniupnpc codes not errno; finish (or resend) an unmap on a reply for another port.
+- Where: `port_forwarding_upnp.rs:178-185, 299-306, 455-463, 523-528, 645-648`; `port_forwarding_natpmp.rs:410-430`.
+- Low · G0, stubbed-seam unit tests (no gateway in CI) · none · y · sonnet · S
+
+## Disk, core utils, variant parsers
+
+### BUG-30 file maps and paths: UB-torrent_files-001, UB-torrent_files-002, UB-file_piece_map-001
+- Where: `torrent_files.rs:786-788, 1201-1205`; `file_piece_map.rs:525-526`.
+- Low · G0 · none · y · haiku · S
+
+### BUG-32 benc and JSON: BENC-B5, BENC-B6, JSON-B7, UB-variant_benc-001, X-DEBUG-ASSERTS (`variant_json.rs:346, 390`)
+- What: set the empty/truncated error message; `Context<'a>`/`BasicHandler<'a>` with offsets (no raw spans); u64 above `i64::MAX` → double, Val saturates; heap-formatted big doubles with `nan`/`inf` text; duplicate and empty JSON keys accepted without assert.
+- Where: `benc.rs:62-119, 208-266, 688-701, 727, 865, 913-929`; `variant_json.rs:163-165, 346, 390`; `variant.rs:622-623`; `variant_benc.rs:703-706`; handlers in `torrent_metainfo.rs`, `announcer_http.rs`.
+- Medium (parser outputs) · G0, GP (8 JSON-to-benc panics now pass; other diffs unchanged), GRPC · BUG-31 · n (variant files) · sonnet · M
+
+### BUG-33 serializer typing: SER-B8 (SER-B9 is in BUG-15b, SER-B10 in BUG-19)
+- What: `impl<M: Field__MemberPtr, K> Field__Item<M::Owner> for Field<M, K>`, `load(&self, owner: &mut M::Owner, ..)`.
+- Where: `serializer.rs:540-584`.
+- Low · G0 (+`compile_fail`), GRPC (`session-get` byte-identical) · BUG-15b · n (serializer.rs with BUG-19) · sonnet · S
+
+### BUG-36 file_posix and I/O loops: DISKIO-B3, B4, B5, B6 (UB-file_posix-003, -004), B10, B15, UB-inout-001 tail
+- What: check close of copy destination (remove partial, keep source); 0-byte progress = EOF/error in copy, read, write and preallocate loops via one `read_exact_at`/`write_all_at` helper; invalid lock op → EINVAL; EOF read sets an error; `tr_sys_dir_get_files` returns `Result` (makemeta fails on error); `O_CREAT|O_EXCL` decides `already_existed`.
+- Where: `file_posix.rs:540-837, 1112-1114, 1481-1485`; `inout.rs:126-182`; `open_files.rs:318-337, 469-502`; `file.rs:757-768`; `utils.rs:1437`; `makemeta.rs:603`; `session.rs:6640`; `blocklist.rs:906`.
+- Medium · G0, GK, GS (u8-move, u8-rename, u8-verify) · none · y (UNS-13a later) · sonnet · M
+
+### BUG-37 file capacity: DISKIO-B7, B8, B9 (= disk-io rewrite 3, mount/quota half)
+- What: `mount_for(path)` parsing `/proc/self/mounts` (unescape `\040`, walk to `/`), pure saturating `quota_capacity`; `quotactl`/`statvfs` stay FFI.
+- Where: `file_capacity.rs:140-560, 670-671`.
+- Low · G0, GRPC (free-space probes), 8-thread capacity test · none · y · sonnet · S
+
+### BUG-38 tr_buffer and watchdir: DISKIO-B11, B12, B13, B14
+- What: correct inotify log value; `copy_within` compaction; `tr_buffer` concrete `u8` slice API (= disk-io rewrite 2: `StackBuffer { buf, begin, end }`), `file_posix` read/write over slices, `tr_sys_dir_read_name -> Option<&CStr>` tied to `&mut Dir`, `inout` gets `&mut tr_session` passed (no `with_session`); watchdir inner via `NonNull`/Rc+Weak, never re-boxed.
+- Where: `watchdir_inotify.rs:86-104, 253, 376-388`; `tr_buffer.rs` (838 lines); `file_posix.rs:1014-1177, 1706, 1788, 1850`; `inout.rs:535-538`; `watchdir_base.rs:65-88`; `watchdir_generic.rs:57-80`; callers in announcer_udp, handshake, peer_io, peer_msgs, peer_socket.
+- Medium · G0, GM(`buffer_test`, watchdir with mock timer maker), GPe, GS (u8-watch) · BUG-36 · n · sonnet · M
+
+### BUG-39 disk test bugs: DISKIO-B16, B17, B18, B19 (UB-rename_test-200, UB-move_test-200/201/202)
+- What: wrap the 3 discarded checks in `EXPECT_TRUE!`; truncate on a read-only fd; ResumeHelper raw constructor in rename_test; `Arc` atomics for callback state and ASSERT the waits; unregister completeness callback.
+- Where: `tests/rename_test.rs:225-249, 381-389, 548, 573-582, 640, 655`; `tests/file_test.rs:1963-1976`; `tests/move_test.rs:160-373`.
+- Low (strengthens tests) · G0, `file_test --test-threads=16` loop · none · y · haiku · S
+
+### BUG-44 core utils: A12-B2, A12-B5, A12-B6, A12-B7, A12-B16, UB-utils-002
+- What: `String`-based `tr_truncd`; `tr_file_save` with `create_new`+`mode(0o666)` and cleanup (no `umask`); `tr_file_read` branches on `info`, `usize::try_from` size; `tr_num_parse_range` rejects malformed fragments and caps expansion (remote passes max); `tr_strerror(e) -> Vec<u8>` via `strerror_r` (one funnel; ~30 callers drop `cstr_to_sv`); exact `tr_strratio` sentinels.
+- Where: `utils.rs:647-819, 871-886, 1217-1335`; `error.rs:166-175`; `crates/utils/src/remote.rs:350, 1058, 1218, 1345`; ~30 `tr_strerror` call sites.
+- Low-medium · G0, GL, GRPC · none · n (many call sites) · sonnet · M
+
+### BUG-45 crypto and clients: A12-B4, A12-B8, A12-B9, A12-B10, A12-B11, UB-crypto_utils-001, UB-clients-001, -003, -004
+- What: sealed `RandBytes` bound; constant-time ssha1 compare; null/length checks on OpenSSL path (or superseded by UNS-25: do the minimal checks now); longest-prefix client match; `u8` everywhere in clients; `tr_rand_int(0) == 0`; length guards; empty buffer early return.
+- Where: `crypto_utils.rs:301-310, 390-404, 508-525, 695-698`; `crypto_utils_openssl.rs:190-236, 275-300, 414-430`; `clients.rs:315-316, 479-485, 632, 801, 1138-1169, 1186-1258`.
+- Low · G0, GL (`client` mode; differences only on the listed ids), GPe · none · y · sonnet · S
+
+### BUG-49 core-utils slice APIs and env tests: A12-B1 (remaining fns), A12-B17, A12-B18
+- What: slices / `&CStr` / `&'static str` for `tr_logAddMessage` (file from `file!()`), `tr_logGetQueue -> Vec`, `tr_locale_set_global`, `tr_strv_to_buf`, `tr_wildmat`, `tr_env_key_exists`, `set__3`, `tr_crc32c`, `tr_rand_buffer*`, sha `add`, `tr_clientForId`, `bitfield::set_raw/set_from_bools`, `tr_spawn_async` (done in BUG-47); delete dead x509 and `*ToBuf` only in DC; `EXPECT_NEAR` for `b &= a`; `EnvGuard` fixture, `.cargo/config.toml` `force = true`.
+- Where: `log.rs:564-747`; `utils.rs:583, 830-866, 1551`; `error.rs:115`; `crypto_utils.rs:1009-1057`; `crypto_utils_openssl.rs:252, 316`; `clients.rs:1186`; `bitfield.rs:769, 804`; `crates/daemon/src/daemon.rs:747-778`; `tests/bitfield_test.rs:736-738`; `tests/utils_test.rs:414-436`; `log.rs:851-861`; `tests/platform_test.rs:53-231`; `tests/subprocess_test.rs:425-428`; `tools/difftest/src/bin/difftest-lib.rs:158-160` (A15-B23 caller).
+- Low · G0 (also with `RUST_TEST_THREADS=4` twice), GL · BUG-05, BUG-44, BUG-47 · n · sonnet · M
+
+## CLI, shim leftovers, tools
+
+### BUG-50b shim fmt/time/strings: SHIM-B6, B7, B8, B9, B10, B11, B12, B13, UB-remote-100
+- What: `resume_unwind` the task panic; raw locale bytes through `bescape`; `localtime_r`/`gmtime_r` results checked with a documented fallback; `fmt_runtime` argument kind + overflow panic; injective `bformat!` escaping; `io::Result` from stdout/stderr writers (CLIs exit non-zero); `to_time_t` truncates toward zero; saturating chrono arithmetic.
+- Where: `shim/conc.rs:548-554`; `shim/fmt.rs:146-152, 279-300, 316-374`; `shim/strings.rs:46-74, 273-294`; `shim/time.rs:40-212`; `crates/utils/src/remote.rs:1786-1794`.
+- Low · G0, GL (remote formatting), utils tests · none · y · sonnet · M
+
+### BUG-50c test infrastructure: SHIM-B14, B15, B16, B17, B19
+- What: `HELPER_FAILURES` keyed by test id with a `gtest::spawn`; `OnceLock<Result<..>>` fixture setup; fatal asserts before dereferences in `sessionInit`/`quietSettings`/`blockingTorrentVerify`; check `wait_for`, sandbox and fixture writes; RAII cleanup + reported skip on case-insensitive FS.
+- Where: `shim/gtest.rs:60-126, 621-683`; `tests/test_fixtures.rs:298, 330, 631-667, 733, 843-856, 947-969, 1021-1029`; `tests/p6_ue_regress.rs:56-62`.
+- Low (strengthens tests) · G0 · none · y · sonnet · S
+
+### BUG-51a transmission-edit/show/create: A14-B1, A14-B2, A14-B11, UB-utils-003, UB-show-300
+- What: reject empty `-r` needle (+ guard in `replaceSubstr`); scrape: `let Some(top) .. else`, mpsc channel, compare raw hash bytes (needs BUG-34); `-s` checked_mul and power-of-two check; sort with `<`/`cmp`.
+- Where: `crates/utils/src/edit.rs:209-218, 396-428`; `crates/utils/src/show.rs:381-391, 586-590, 668-766`; `crates/utils/src/create.rs:206, 283-290`.
+- Low · G0, new binary tests (timeout-bounded), local tracker stub for `--scrape` · BUG-34, BUG-50a · y · sonnet · S
+
+### BUG-51b transmission-remote: A14-B3, B4, B5, B6, B7, B8, B9, B10
+- What: `--ssl` verifies certificates (PD-4 opt-out); bounded 409 retry loop; saturating/checked server integers; `.get(i)` for files arrays; `str::parse::<f32>` ratio filter with error; exit failure on missing `TR_AUTH` and unknown getopt codes; `[v6]:port` parsing with errors.
+- Where: `crates/utils/src/remote.rs:357, 1983, 2006, 2476, 2565-2566, 4103-4112, 4533-4548, 4688-4728, 4999-5003, 6688-6693, 6805-6828`.
+- Low-medium (B3 changes CLI behaviour: DEV + PD-4) · G0, GL (`tools/difftest/lib-remote.sh` with `remote_stub.py`, new always-409 mode), GRPC · BUG-50a, BUG-50b · y · sonnet · M
+
+### BUG-52 daemon: A14-B12, B13, B14, B15, B16
+- What: checked pidfile write (remove on failure); `sigfd_` as `Option<OwnedFd>`, taken in cleanup; free `ev_base_` on early returns (guards); `"({})"`; check `open("/dev/null")`.
+- Where: `crates/daemon/src/daemon.rs:67-82, 1700-1843`; `crates/daemon/src/daemon_posix.rs:51-54, 225-232, 315-329`.
+- Low · G0, GA (lock-contended start), GDC (smoke start/SIGTERM) · BUG-50a · y · sonnet · S
+
+### BUG-53 tools and sys-crate bugs: A15-B13, B14, B18, B19, B20, B21, B22, B23, B24, B25, B26, B27, B28
+- What: as the A15 rows (asan-leaks class, miri-native shim NULL checks and dropped pointer shims, libpsl version from `version.txt`, miniupnpc OS map, libevent Windows libs, stronger libb64/libdeflate link tests, difftest buflen clamp, checked fd dup, exit 2 on unreadable input / bad hex, harness abort on timeout (with session_modes R2 plumbing = UNS-20 later), stronger `lib_regress` empty rows, u10d usage/parse errors).
+- Where: `scripts/asan-leaks.py:11,52`; `scripts/miri-native/shims.c:8-38`; `crates/tr-libpsl-sys/build.rs:11-12,57`; `crates/tr-miniupnpc-sys/build.rs:19-24`; `crates/tr-libevent-sys/build.rs:116-118`; `crates/tr-libb64-sys/tests/link.rs:24`; `crates/tr-libdeflate-sys/tests/link.rs:21-22`; `tools/difftest/src/bin/difftest-lib.rs:56-64,158-160,414-423`; `difftest-peer.rs:464-483`; `src/main.rs:253-266`; `difftest_peer/session_modes.rs:47-199`; `tools/difftest/tests/lib_regress.rs:50-63`; `tools/u10d/src/main.rs:70-116`.
+- Low · G0, GL, GPe, GP (record streams unchanged) · HK-06 · y · sonnet · M
+
+## Behaviour tail and API soundness marking
+
+### BUG-09 uTP limited-download tail: UB-peer_io-001 (residual)
+- What: cap the request queue by allowed rate × pipeline time and/or scale the request timeout with the speed limit; re-measure against the C++ control.
+- Where: `peer_msgs.rs` request pipeline (`check_request_timeout` `:4195-4215`, queue depth), `peer_io.rs` uTP read path; evidence `docs/phase6/I1b.md:96-97`, `u5.md:45`.
+- Medium (throughput behaviour) · G0, `scripts/u11.sh` (`U11_CHAOS=altfix`, uTP, limit on): 0 runs with a ≥ 25 s gap, median within 1.2× of size/limit; GS (u8-speed-*), GPe · BUG-04, BUG-08 · n (peer_msgs) · sonnet · L
+
+### BUG-55a session C-API soundness, step 1: SESSION-B2 (step 2 = RW-17)
+- What: mark the ~119 `tr_session*` fns and the listed helpers `unsafe fn` with `# Safety`; `tr_sessionGetAllTorrents` returns `Vec`; mediator `timer_maker(&self) -> &dyn TimerMaker`; `session_c_bytes_or_empty -> Option<&CStr>`.
+- Where: `session.rs:199, 365, 387, 486, 708, 792-819, 3880, 3939, 4399-7917, 5603, 6817-6828`; callers in rpcimpl, daemon, utils, tests.
+- Low (mechanical; count-unsafe grows by the `unsafe fn` markers: recorded exception, removed by RW-17) · G0 (+`compile_fail` doctest) · BUG-15a · n · haiku · M
+
+### BUG-55b peer_mgr facade soundness, step 1: PM-B9 (step 2 = RW-15)
+- What: mark the ~30 raw-pointer `pub fn`s `unsafe fn` with `# Safety`; `tr_peerMgrTorrentAvailability(&tr_torrent, &mut [i8])`, `tr_peerMgrAddPex(.., &[tr_pex])` now (slice versions are local).
+- Where: `peer_mgr.rs:1486, 1999, 2183, 2474-6629` (list in PM-B9).
+- Low · G0 · BUG-41 · n · haiku · S
+
+### BUG-55c metainfo/resume/announcer API soundness, step 1: A07-B9, ANNOUNCER-B8 (rest)
+- What: slices/references where local (`file_piece_map` `set__2(&[..])`, `torrent_files::find(&[&[u8]])`, `set_metadata_piece(&[u8])`, `tr_torrentGetMagnetLink(&tr_torrent)`), `resume::load/save(&mut/&tr_torrent)`; remaining announcer fns `unsafe fn`.
+- Where: `file_piece_map.rs:174, 573, 671, 691`; `torrent_files.rs:604, 648`; `torrent_magnet.rs:637, 701, 843, 852`; `resume.rs:1884, 1909`; announcer list in ANNOUNCER-B8.
+- Low · G0, GK · BUG-11b, BUG-24, BUG-13 · n · sonnet · S

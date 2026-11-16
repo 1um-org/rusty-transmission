@@ -1,0 +1,105 @@
+# PLAN units, category 4 (rustification and simplification, RS) and the final dead-code unit (DC)
+
+Part of `docs/audit/PLAN.md`. RS units implement the "Rustification" and "Simplification (DRY/YAGNI/KISS, complexity)" sections of the cited review file for modules NOT already rewritten (a rewrite unit absorbs its module's items). Rules for every RS unit:
+- No behaviour change: G0 plus the module's differential checks; test assertions untouched (test DRY = extract helpers only).
+- Modules still on the 1:1 mapping keep the `//|` order. A simplification that would reorder `//|` lines (e.g. merging one-method `impl` blocks) is either skipped or the module is declared rewritten under PLAN.md §4 (LEDGER/DECISIONS record).
+- Complexity: split every function listed as a hot spot to ≤ ~10 branches where the review gives a split.
+- Plain dead code with no caller anywhere (not TEST-ONLY) and not public API may be deleted in the RS unit of its area (YAGNI); public-API dead code goes to DC-03.
+
+Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
+
+---
+
+### RS-01 Lint hygiene (shim-core Simplification; utils-daemon Simplification)
+- What: in `tools/gen-mods/gen_mods.py` (lib.rs is generated) drop `allow(unused_must_use)`, stale `allow(static_mut_refs)`, enable `unsafe_op_in_unsafe_fn`; narrow `crates/utils/src/lib.rs:3-24` and `crates/daemon/src/lib.rs:2-25` allows (`unused_unsafe`, `clippy::all`). Every `Result` the compiler now flags is either handled or, if dropping it hides an error, fixed as a new bug (GR/GD rules apply). `allow(dead_code)` is lifted in DC-01, not here.
+- Medium (fallout size) · G0, GRPC, GS · category 3 done · n (touches every crate root) · sonnet · M
+
+### RS-02 peer-mgr (review `peer-mgr.md` Rustification + Simplification)
+- Typed enums (`tr_peer_event__Type`, pex flags table), `Ord` impls instead of `compare()->i32` functors and `bool→Ordering` adapters, `select_nth_unstable_by` for full-sort-then-truncate (keep DEV peer_mgr.300/350/351/401/403 semantics), DRY constructors/counters/pool erase, `for` loops, drop `#[repr(C)]`, hot spots `on_handshake_done`, `rechokeUploads`, `get_peer_stats`, `get_peer_candidates`, `candidate_list_upkeep`.
+- Low-medium · GS, GRPC, wishlist tests · RW-15c · y · sonnet · M
+
+### RS-03 peer-wire (review `peer-wire.md`)
+- Real enums (`ReadState`, `tr_preferred_transport`, socket type), boxed closures for Rust-to-Rust callback triples, `read_uint* -> Option`, std min/saturating, `peer_mse` no `Copy/Debug` on key material, `&'static str` log names, bandwidth/peer_io/peer_msgs DRY helpers, hot spots `parse_ltep_handshake`, `read_handshake`, `read_piece_data`; document `update_interest` as intentional (do not delete the call).
+- Low · GPe, GS · RW-13b, RW-12 · y · sonnet · M
+
+### RS-04 torrent (review `torrent.md`)
+- Enums for verify state, ctor mode, priority, idle/ratio limits, completeness; `Option` sentinels; `Result` out-params; slices; queue move helper with direction (S6); one log macro (S7); setters helper (S4); merge duplicate pairs (S5); `mem::take`; tests fixture helpers (S11). Hot spots `stats`, `start`, `activity`, `renameTorrentFileString`, `on_tracker_response`, `recheck_completeness`, `set_location_in_session_thread`, `set_download_dir`.
+- Low-medium · GRPC, GS (u8-move/rename), torrent tests · RW-27 · y · sonnet · M
+
+### RS-05 session (review `session.md`)
+- `Field__MemberPtr` macro (session, alt_speeds, stats), non-`Option` subsystems after RW-19, `TrScript` enum + `[ScriptSlot; 3]`, `CString` shadows, closures instead of `(fn, void*)`, `tr_direction` match, `select_nth_unstable_by` queue, `retain`+`binary_search`, 20-byte digest copy, `make_subdir` helper, user agent from version macro, stats `Default`, session_test helpers. Hot spots `session_load_torrents`, `bandwidthGroupRead`, `on_queue_timer`.
+- Low · GRPC, session_test, settings_test, GDC smoke · RW-19 · y · sonnet · M
+
+### RS-06 rpc (review `rpc.md`)
+- `#[repr(i16)] enum` error codes, `HttpStatus` enum, `matches!` on variants, iterators, `CString`/`&'static CStr`, RAII `EvBuffer` (pre-mio code only), api_compat `match` visitor and lookup helper (four loops), encryption fix-up once, rpc_test `exec_sync`/`assert_error`/RAII remove guard. Hot spots `convert_jsonrpc`, `convert_key`, `convert_files_wanted_response`.
+- Low · GRPC byte-equal, rpc_test, api_compat_test · RW-22, RW-23 · y · sonnet · M
+
+### RS-07 announcer (review `announcer.md`, non-rewritten parts: announcer_http, announce_list, announcer_common)
+- `StopKey` newtype, `Option` returns, `-1` → `Option` mapped at RPC, `Ordering` comparators, `strip_suffix`, `FetchOptions` constructor, `Handler` direct impl, `remove_at`, URL validation prelude, `#[derive(Default)]`, drop `#[repr(C)]`, dead items (`StopsCompare::operator_call`, unused `primary_ip`, `row_`).
+- Low · GS tracker-smoke(-utp), announcer_test, GRPC `trackerStats` · RW-20, RW-21 · y · sonnet · S
+
+### RS-08 metainfo (review `metainfo.md`, non-rewritten modules)
+- Drop `#[repr(C)]`, enums (`BasenameFormat`), `Option`/`Result`, `for` loops, descriptive names for `__2` overloads, `is_power_of_two`/`clamp`, one migrate/remove helper over `BasenameFormat`, magnet `parseHash`/`&dn=`/`&tr=`/`&ws=` helpers, verify `BTreeSet::retain`, `parseMagnet` and `verify_torrent` hot spots.
+- Low · GP, GK, metainfo/magnet/verify tests · RW-07, RW-16 · y · sonnet · M
+
+### RS-09 variant leftovers (review `variant.md`, items not in RW-03..06)
+- `Map::sorted_entries()` shared by both writers, `insert_or_assign` single search, quark `+1` chain macro (optional), interned_string std traits, values tests helpers, `assert_ne!` restoring upstream's static_assert in `tests/variant_test.rs:240`, assert the `benc::parse` return in `tests/benc_test.rs:201` (strengthening only).
+- Low · GP, GRPC, variant tests · RW-06 · y · haiku · S
+
+### RS-10 disk-io (review `disk-io.md`)
+- `Result` error layer beyond file_posix (file_capacity, open_files, lock_file, watchdir); `OwnedFd`/`Dir`/`Bufferevent` RAII handles; enums for path type, preallocation, lock status, watchdir action; `Option` sentinels; `#[must_use]` on lock_file; `checked_add` assert; `Watchdir__generic_rescan_interval_` const; one errno-to-`tr_error` helper; one "Couldn't {verb}" log helper; preallocate helpers as two `if`s; hot spots `tr_sys_path_copy`, `get__2`, `tr_sys_file_lock`, `processFile`.
+- Medium (errno texts) · GK, GS u8-*, file tests · UNS-13a..c, RW-11 · y · sonnet · M
+
+### RS-11 net-web leftovers (review `net-web.md`: web_utils, blocklist, mime_types, ip_cache)
+- `tr_urlParse` split (scheme/authority/path), `split_once`, `find_map` parsers, `windows(2)`, `&'static str` mime table, one `warn_io`, `parse_addr` helper, `ensureLoaded` split, scheme list once, `psl_builtin_ctx`, test tables (net_test predicates, web_utils parts, ip_cache mediators, blocklist asserts) keeping every case.
+- Low · GRPC (`sitename`), GK, net/web_utils/blocklist tests · RW-08, RW-09, RW-10 · y · sonnet · M
+
+### RS-12 dht-udp leftovers (review `dht-udp.md`)
+- Enums for state newtypes, counts struct returns, `Option<tr_socket_t>`, `BufRead::split` + `parse_port`, tr_lpd `sort_unstable_by_key`, `for` over families, plain `if` instead of the `if constexpr` glue, `create` returns `Box`, drop `#[repr(C)]`, DRY v4/v6 twins (`open_udp_socket(family)`), YAGNI constants, test fixture helpers. Hot spots `tr_udp_core::new`, `event_callback`, `get_nodes_from_bootstrap_file`, `parseAnnounceMsg`, `onCanRead`, `announceUpkeep`, `init_state`.
+- Low · GS u7-dht/lpd/utp, GL dht, dht/lpd/timer tests · RW-31f · y · sonnet · M
+
+### RS-13 core-utils (review `core-utils.md`)
+- `Option` sentinels, `tr_strv_sep` returns, `tr_compare_3way -> Ordering` (26 callers), `Result` file helpers, log level enum and macro, `error.rs` `Default`/naming, `digest(parts)` instead of variadic emulation, `Iterator` for salt shaker, drop `Copy` on RNG buffers, clients `fn` formatter/`partition_point`, bitfield ops traits and `set_span` single pass, `platform` `env_nonempty`, curl init in `call_once`, history `fold`. Hot spots `tr_file_move`, `tr_file_save`, `decodeShad0wClient`, `tr_logAddMessage`, `tr_getWebClientDir`.
+- Low · GL, GPe, utils/crypto/clients/bitfield tests · UNS-15, UNS-25 · y · sonnet · M
+
+### RS-14 shim and top-level (review `shim-core.md`)
+- `#[cfg(test)]` on `shim::gtest` (not exported as API), one generic lock guard, wait helper, `parse_spec` with `Peekable`, internal `Result` for fast_float/slice/utf8, rapidjson `ParseError`, stack buffer, const `pow10` table, writer prefix dedup, `SV_NPOS → Option`, `tr_assert` one definition per macro, `transmission.rs` enum macro and `Default`s, `tr_getopt` cursor (daemon save/restore kept), drop `process::exit` in the library. Hot spots kept byte-exact but split into helpers (`parse_number`, `prettify`, `digit_gen`, `from_chars_f64`, `validate_next`, `tr_getopt`, `fmt_runtime`).
+- Low-medium (byte-exact formatters) · GP, GRPC, GL, shim unit tests · UNS-16, RW-01 · y · sonnet · M
+
+### RS-15 utils and daemon leftovers (review `utils-daemon.md`)
+- `fn main() -> ExitCode` with the getopt wrapper, single C stdio helper (if any remains after UNS-16), `Duration` for lock patience, `wait_for_config_lock`, `let else`, `for … enumerate`, named constants instead of literal TR_* integers, `numarg` returns `Result`, `#[cfg(target_os = "linux")]` + `compile_error!` for daemon_posix, dead `SPEED_K_STR`/`MEM_M_STR`, create/show helpers, `compareSecondField` once; strengthen `p6_u18_utils.rs:206-217`, `p6_ud_edit.rs:58`, `run_transmission_show.rs:52-63,145-148`, shared `tests/common` `run_edit`. Hot spots `showInfo`, create `tr_main`.
+- Low · GL lib-remote, utils binary tests, GDC smoke · RW-24, RW-25, RW-26 · y · sonnet · M
+
+### RS-16 tools, scripts, Docker (review `tools-sys-infra.md` Rustification + Simplification)
+- `scripts/lib.sh` (`bounded`, run-detached/wait-healthy/logs/die, difftest arg setup), compose YAML anchors and the duplicate `/cfg/<daemon>` mount, `cap_add` least privilege, fold `daemon-entry.u8.sh`, small script fixes listed (`difftest-parsers.sh` `bs()`/`$work`, `disk-compat.sh` helper and dead `cleanup()`, `soak.sh` dead lines, `swarm.sh` duplicates, `asan.sh $tgt`, shared crate walk, `rpc-diff.sh` `docker create` fn, `real-torrent.sh` start helper), sys build scripts derive defines once and drop dead allowlist entries, `tools/difftest/src/common.rs` (esc, hex, panic capture, STATUS ERR, DH setup), line-check `run` split. Do NOT edit `scripts/real-torrent.sh` behaviour (user acceptance test); refactors there must keep CLI and output identical.
+- Low · every touched script run once on HEAD with the same result; GP, GL, GPe (record streams identical); G0 · BUG-53, UNS-20 · y · sonnet · M
+
+### RS-17 Remaining test DRY (all `tests/` files not covered by RS-02..RS-15)
+- Shared fixture helpers and tables for repeated setup in getopt_test, strbuf_test, phase4_regress, p6_u16_regress, timer/dht/lpd tests, announcer tests, net_test; keep every TEST_F name, input and assertion; `//|` lines kept where line-check applies.
+- Low · G0 (test count and names identical; per-test pass list diff empty) · RS-02..RS-15 · y · haiku · M
+
+---
+
+## Final unit: dead code (user clarification, binding)
+
+Starts only when every BUG, UNS, RW and RS unit is done and green, including a full GDC NO_CACHE. Removal log: `docs/audit/dead-code-removal-log.md` with one row per item: item, file:line, evidence (compiler output / grep), production callers (must be 0), tests removed or adapted (name and file), commit.
+
+### DC-01 Compiler evidence and candidate list
+- What: lift `allow(dead_code)` (via `tools/gen-mods/gen_mods.py`) and, for each `pub` item, make it `pub(crate)` in a scratch worktree to get rustc `dead_code` output for the non-test build of every crate (`cargo build --workspace` without `cfg(test)`); combine with the reviewers' TEST-ONLY and no-caller lists (index in PLAN.md §8). An item qualifies when the non-test build of every binary and library crate has no use of it (FFI/`#[no_mangle]` exports count as uses; a `pub use` re-export does not, PD-3). Grep and generic/trait dispatch are double-checked by deleting the item in the scratch worktree and building.
+- Low (read-only result: the log) · the log lists each candidate with evidence · all RS units · n · sonnet · M
+
+### DC-02 Remove crate-internal TEST-ONLY and no-caller items
+- What: delete the DC-01 items that are not re-exported public API, together with exactly the tests (or the assertions inside a test) that exercise only them; tests that also cover live code are kept and rewritten on the live API where the review says so (e.g. `tr_file_piece_map::new__2` tests move to `new(&tm)`, `config_dir_lock::is_held` asserts become `status() == Held`, watchdir knobs become constructor arguments).
+- Low-medium · G0 (test count drops by exactly the logged tests), GP, GL, GPe, GRPC, GK, GS, GW · DC-01 · n · sonnet · M
+
+### DC-03 Remove public-API (`transmission.rs` re-export) TEST-ONLY and no-caller items (PD-3)
+- What: same as DC-02 for the libtransmission public API items with no production caller in this workspace (torrent.md, session.md, rpc.md, net-web.md, core-utils.md, variant.md lists), in one separate commit so the user can revert it as a unit.
+- Low-medium · as DC-02 · DC-02 · n · sonnet · M
+
+### DC-04 Sys crates: test-only bindings and oracle dev-dependencies
+- What: retarget the 4 link smoke tests to bindings production uses (`libdeflate_crc32 → libdeflate_gzip_compress` only if `tr-libdeflate-sys` still exists, `psl_is_public_suffix → psl_registrable_domain`, `strupnperror → upnpDiscover`, `evbuffer_remove → evbuffer_get_length/drain`) and drop the allowlist entries; remove the oracle `-sys` dev-dependencies kept by pattern P3 (crcany, libb64, wildmat, libdeflate, libpsl, libnatpmp, openssl-sys bindings crate if unused) together with exactly their oracle tests, each logged.
+- Low · G0, GDC · DC-03 · y · sonnet · S
+
+### DC-05 Final verification
+- What: full gate set on HEAD: G0, GP, GL, GPe, GRPC, GK, GS (15 + u7), GW, GA (smoke and test), Miri SB and TB (`MIRI_TREE=1`) compared with HK-10's baseline, `NO_CACHE=1 scripts/docker-ci.sh` both arches; Z2-style unsafe report (`docs/audit/unsafe-final.md`, per module, before/after, funnels flagged); then the OWNER asks the user to run `scripts/real-torrent.sh rusty-transmission/transmission:latest` (acceptance) and, at the user's discretion, the multi-day soak.
+- Low · all of the above · DC-04 · n · sonnet · M
