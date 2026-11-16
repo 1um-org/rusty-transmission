@@ -1,23 +1,39 @@
 #!/usr/bin/env bash
 # Standing acceptance test (OWNER, D-167): the Rust daemon, in its Docker container, downloads a real multi-file torrent
 # to 100 %, verifies it, and its files are cross-checked (SHA-256) against the C++ reference daemon downloading the same
-# torrent and, when given, against the publisher's checksums. Prints `REAL-TORRENT PASS` or `REAL-TORRENT FAIL: <reason>`
-# (exit 0 / 1). Log: ci-logs/real-torrent-<tag>.log.
+# torrent and, when given, against the publisher's checksums. The last line is `REAL-TORRENT PASS` or
+# `REAL-TORRENT FAIL: <reason>` (exit 0 / 1; a missing image, a wrong info-hash, a timeout or Ctrl-C is a FAIL).
+# Log: ci-logs/real-torrent-<tag>.log.
 #
-# Real run (contacts whatever the torrent names: its trackers, web seeds, DHT/PEX peers; run it yourself, D-168):
-#   TORRENT_URL=https://... EXPECT_INFOHASH=<40 hex> [EXPECT_CHECKSUMS=files.txt] scripts/real-torrent.sh
-#   (or TORRENT_FILE=/path/x.torrent). Local, no network access beyond Docker:  scripts/real-torrent.sh --local-selftest
+# Public acceptance test, one command from the repo root (the user runs it; it CONTACTS THE PUBLIC NETWORK):
+#   scripts/real-torrent.sh                 default torrent (below), Rust and reference daemons, SHA-256 cross-check
+#   scripts/real-torrent.sh <image>         Phase 5: the Rust daemon runs from <image> (same as IMAGE=<image>)
+# Default torrent: "Sintel" (Blender Foundation, Creative Commons Attribution 3.0), 11 files, 129 302 391 bytes
+#   (Sintel.mp4 129 MB, ten subtitle files, poster.jpg), piece 128 KiB, info-hash 08ada5a7a6183aae1e09d831df6748d566095a10.
+#   Source: https://webtorrent.io/torrents/sintel.torrent (committed copy tools/realtorrent/sintel.torrent, sha256
+#   4c8fdad0414b4767546a0f92fe3d660a66edc32471874e7a1cfa97120317b84a, checked before use). Licence and project:
+#   https://durian.blender.org/. Web seed https://webtorrent.io/torrents/ (HTTP, every file checked present with its exact
+#   size), tracker udp://tracker.leechers-paradise.org:6969 (from the torrent), DHT and PEX peers (DHT=1 PEX=1 UTP=1).
+#   The info-hash was computed from that .torrent; a web search did not find an independent second source for it, so the
+#   check guards the committed file, not the publisher. No publisher checksum list for this file exists: the cross-check
+#   is SHA-256 of the Rust download against the reference download (plus RPC and per-file size checks).
+#   Cost: about 129 MB downloaded per implementation (reference, then Rust), a few minutes each with the web seed; at most
+#   about 260 MB of Docker volumes at a time; containers, volumes and network are removed on exit (KEEP=1 keeps them).
+# Own torrent: TORRENT_URL=https://... EXPECT_INFOHASH=<40 hex> [EXPECT_CHECKSUMS=files.txt] scripts/real-torrent.sh
+#   (or TORRENT_FILE=/path/x.torrent; EXPECT_INFOHASH is then required). Local, no network beyond Docker:
+#   scripts/real-torrent.sh --local-selftest [--variant both|seeder|webseed]
 #
 # Env (inputs):
-#   TORRENT_URL | TORRENT_FILE   the .torrent (URL is fetched on the host with curl, 60 s limit)
-#   EXPECT_INFOHASH              40 hex digits, checked before anything is added (required unless --local-selftest)
+#   TORRENT_URL | TORRENT_FILE   the .torrent (URL is fetched on the host with curl, 60 s limit). Default: tools/realtorrent/sintel.torrent
+#   EXPECT_INFOHASH              40 hex digits, checked before anything is added. Default: the Sintel info-hash (only when
+#                                no TORRENT_URL/TORRENT_FILE is given); required otherwise, unless --local-selftest
 #   EXPECT_CHECKSUMS             optional file of `<algo> <hash> <path>` lines (sha256, sha1, md5, crc32, ...; path relative to
 #                                the torrent's top directory; blank lines and # comments allowed)
 #   IMPL=rust|ref|both           what to test (default both; the cross-check needs both)
 #   BIN_DIR                      directory with the Rust transmission-daemon (default target/linux/release), mounted
 #                                read-only into RS_RUN_IMAGE
-#   IMAGE                        a runtime image that contains `transmission-daemon` (Phase 5): the Rust daemon is run from
-#                                it and BIN_DIR is ignored
+#   IMAGE | first argument       a runtime image that contains `transmission-daemon` (Phase 5): the Rust daemon is run from
+#                                it and BIN_DIR is ignored (the argument wins over IMAGE=)
 #   NETWORK                      Docker network to attach everything to (default: a fresh normal bridge, removed at the end)
 #   DEADLINE=1800                seconds each implementation may take to reach 100 %
 #   KEEP=0                       1 = leave containers, volumes and network behind (remove them yourself)
@@ -33,16 +49,21 @@ set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 
-SELFTEST=0; VARIANT=both
+SELFTEST=0; VARIANT=both; POS_IMAGE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --local-selftest) SELFTEST=1 ;;
     --variant) VARIANT="${2:-}"; shift ;;
-    -h|--help) sed -n 2,31p "$0"; exit 0 ;;
-    *) echo "unknown argument $1 (see --help)"; exit 2 ;;
+    -h|--help) awk 'NR==1{next} /^#/{sub(/^# ?/,""); print; next} {exit}' "$0"; exit 0 ;;
+    -*) echo "unknown argument $1 (see --help)"; exit 2 ;;
+    *) [ -z "$POS_IMAGE" ] || { echo "only one image argument is allowed (got $POS_IMAGE and $1)"; exit 2; }
+       POS_IMAGE="$1" ;;
   esac
   shift
 done
+# Default torrent (public acceptance test): Blender's Sintel, see the header. Its file hash is checked before use.
+DEFAULT_INFOHASH=08ada5a7a6183aae1e09d831df6748d566095a10
+DEFAULT_TORRENT_SHA256=4c8fdad0414b4767546a0f92fe3d660a66edc32471874e7a1cfa97120317b84a
 case "$VARIANT" in both|seeder|webseed) ;; *) echo "bad --variant $VARIANT"; exit 2 ;; esac
 IMPL="${IMPL:-both}"; case "$IMPL" in rust|ref|both) ;; *) echo "bad IMPL=$IMPL"; exit 2 ;; esac
 DEADLINE="${DEADLINE:-1800}"
@@ -51,7 +72,7 @@ REF_IMAGE="${REF_IMAGE:-rusty-transmission/reference:4.1.4}"
 RS_RUN_IMAGE="${RS_RUN_IMAGE:-rusty-transmission/dev:latest}"
 DRIVER_IMAGE="${DRIVER_IMAGE:-$REF_IMAGE}"
 BIN_DIR="${BIN_DIR:-target/linux/release}"
-IMAGE="${IMAGE:-}"
+IMAGE="${POS_IMAGE:-${IMAGE:-}}"
 DHT="${DHT:-1}"; PEX="${PEX:-1}"; LPD="${LPD:-0}"; UTP="${UTP:-1}"
 if [ "$SELFTEST" = 1 ]; then
   DHT=0; PEX=0; LPD=0; UTP=0
@@ -79,15 +100,19 @@ final() {   # final <exit-code>
   trap - EXIT
   cleanup
   if [ "$KEEP" != 1 ]; then
-    local left; left=$(docker ps -a --format '{{.Names}}' | grep '^ua-' | tr '\n' ' ')
+    local left; left=$(docker ps -a --format '{{.Names}}' 2>/dev/null | grep '^ua-' | tr '\n' ' ')
     [ -z "$left" ] || say "WARNING: leftover ua- containers: $left"
   fi
-  if [ ${#FAILS[@]} -eq 0 ] && [ "$1" = 0 ]; then say "REAL-TORRENT PASS"; else
-    local IFS=';'; say "REAL-TORRENT FAIL: ${FAILS[*]:-aborted (exit $1)}"; fi
-  sleep 1   # let the tee of the log drain
+  sleep 1   # let the tee of the log drain, so that the verdict is the last line of the output
+  if [ ${#FAILS[@]} -eq 0 ] && [ "$1" = 0 ]; then echo "REAL-TORRENT PASS"; else
+    local IFS=';'; echo "REAL-TORRENT FAIL: ${FAILS[*]:-aborted (exit $1)}"; fi
+  sleep 1
   [ ${#FAILS[@]} -eq 0 ] && [ "$1" = 0 ] && exit 0 || exit 1
 }
 trap 'final $?' EXIT
+trap 'fail "interrupted (SIGINT)"; exit 130' INT
+trap 'fail "terminated (SIGTERM)"; exit 143' TERM
+trap 'fail "hangup (SIGHUP)"; exit 129' HUP
 die() { fail "$1"; exit 1; }
 track_c() { CONTAINERS+=("$1"); }
 track_v() { VOLUMES+=("$1"); }
@@ -180,6 +205,15 @@ if [ "$SELFTEST" = 1 ]; then
     drv seed 200 seed --host ua-seeder --torrent "/work/$(basename "$TORRENT_FILE")" --tracker ua-tracker:6969 || die "seeder did not become ready"
   fi
 else
+  if [ -z "${TORRENT_URL:-}" ] && [ -z "${TORRENT_FILE:-}" ]; then
+    TORRENT_FILE="$root/tools/realtorrent/sintel.torrent"
+    [ -f "$TORRENT_FILE" ] || die "default torrent $TORRENT_FILE missing"
+    got_sha=$(python3 -I -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$TORRENT_FILE") \
+      || die "cannot hash $TORRENT_FILE"
+    [ "$got_sha" = "$DEFAULT_TORRENT_SHA256" ] || die "default torrent file sha256 $got_sha differs from the recorded $DEFAULT_TORRENT_SHA256"
+    : "${EXPECT_INFOHASH:=$DEFAULT_INFOHASH}"
+    say "# default torrent: Sintel (CC BY 3.0), $TORRENT_FILE"
+  fi
   if [ -n "${TORRENT_URL:-}" ]; then
     command -v curl >/dev/null || die "curl not found (needed for TORRENT_URL)"
     say "# fetching $TORRENT_URL"
@@ -187,7 +221,7 @@ else
     TORRENT_FILE="$WORK/input.torrent"
   fi
   [ -n "${TORRENT_FILE:-}" ] && [ -f "$TORRENT_FILE" ] || die "give TORRENT_URL or TORRENT_FILE (or --local-selftest)"
-  [ -n "${EXPECT_INFOHASH:-}" ] || die "EXPECT_INFOHASH is required"
+  [ -n "${EXPECT_INFOHASH:-}" ] || die "EXPECT_INFOHASH is required for TORRENT_URL/TORRENT_FILE"
 fi
 
 # ---------------------------------------------------------------- the torrent: info-hash first
