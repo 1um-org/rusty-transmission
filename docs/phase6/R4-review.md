@@ -1,0 +1,44 @@
+# Phase 6 review R4: p6-u7 (variant_benc.rs, announcer_http.rs)
+
+Reviewed with `git diff $(git merge-base port p6-u7)..p6-u7`; line numbers are on branch p6-u7 (commit 4ba8168). Read in full: the diff of both modules, `docs/phase6/u7.md`, the surrounding code of `MyHandler`, `get_node`, `onAnnounceDone`, `handleAnnounceResponse`, `onScrapeDone`, `tr_tracker_http_*`. Tests were not re-run; `ci-logs/ci-p6-u7.log` ends with CI PASSED (line-check OK for variant_benc 385 lines and announcer_http 680 lines; count-unsafe 1/1 and 13/13, 0 MISSING; unit doc reports 787 passed / 0 failed / 14 ignored).
+
+Totals: 0 high / 0 medium / 4 low. Verdict: merge (lows can be folded in by the integrator).
+
+## What was checked and found fine
+
+- Line mapping: the diff touches no `//|` or `//@ upstream` line in either file (only Rust lines and `// SAFETY:` notes of removed unsafes changed); line-check OK in the CI log. Moving `let d = Box::into_raw(d)` below the `//| auto options = ...` comment (announcer_http.rs:1103) keeps the original comment order.
+- benc parse (`ParseInt`, `ParseString`): only `isdigit` became `u8::is_ascii_digit`. Same result for every byte (also >= 0x80) in any locale for digits; indexing `walk[1]`, `walk[2]` is unchanged, so truncated-input, huge-int, string-length and depth behaviour (including existing panics) is identical. `MyHandler`: every `node_mut` call site is preceded by the same null check as before (`Int64`, `String`, `StartDict`, `StartArray` check `variant.is_null()`, `get_node` checks `!parent.is_null()`); no new deref was added, only the `&mut *p` moved into one fn. No borrow overlaps: each returned reference is used inside one expression, and `tr_variantListAdd`/`DictAdd` return raw pointers.
+- benc serialise: `RefCell<OutBuf>` borrows are one push / write each and none is held across `child.visit__2` (operator_call__7/__8) or while evaluating the format arguments (`sv.len()`, `B(sv)` do not touch `out_`), so no `BorrowMutError` is reachable. `to_benc_string` returns `into_inner()` (same bytes). `BencWriter` is only used in variant_benc.rs (grep over crates/ and tools/), so the changed `pub out_` type has no other caller.
+- `sorted_entries` keeps `pair<string_view, pointer>` order: key bytes, then child address (`a.1 as *const tr_variant`), same as the old tuple `cmp`. Only caller is `operator_call__8`.
+- `write_real`: `bformat!("{:.6}")` produces the same bytes as the old `format_to_n(format_args!("{:.6}"))`, and `formatted.len()` equals the old `res.size` (untruncated size), so the 64-byte assert (UB-variant_benc-001, variant_benc.005) fires in exactly the same cases; the copy and slice that follow cannot panic after the assert.
+- announcer_http URL building and escaping: every `shim::copy` / `tr_urlPercentEncode` / `__2` call is the same call moved into a private generic wrapper (`copy_to_strbuf`, `url_percent_encode`, `url_percent_encode_digest`) with the same arguments, order and `escape_reserved = true` for ipv4/ipv6; `announce_url_new` and `scrape_url_new` otherwise untouched.
+- Response parsing (compact / non-compact peers, IPv6 `peers6`, failure reason, scrape rows, `tr_pex` handling): the diff changes only how `response_` / `log_name_` are stored (`&'a mut` / `&'a [u8]`) and read; no line of the parsing logic changed, so there is no new slice index. The handlers are built and consumed inside `tr_announcerParseHttp{Announce,Scrape}Response` (the compiler enforces that the borrows end there); `announcer_test.rs` exercises IPv4 / IPv6 compact peers, no-peers and scrape parsing and is unchanged.
+- Callback lifetimes (curl buffers): the response bytes are never stored; `onAnnounceDone` / `onScrapeDone` use `web_response.body` for the call only, as before. `log_name` is borrowed from the request state `data`, which is freed only by `Box::from_raw` at the end of the function (announcer_http.rs:351, 1038); in `onScrapeDone` the last use of `data_ref` (`invoke_callback`, line ~1035) precedes the `from_raw`. `response` / `log_name` there are disjoint fields of `data_ref`. `handleAnnounceResponse` returns before `onAnnounceDone` touches `data` again.
+- `tr_tracker_http_scrape`: delaying `Box::into_raw` until after the last safe use of `response` is behaviour-neutral (no early return between the old and new position; the `unwrap`-free code between them cannot fail).
+- `use_curl_workaround` / `useAnnounceIP` short circuit order is preserved (`*get() || session.useAnnounceIP()`); `session_ref` results are not held across `tr_session::fetch`.
+- Remaining `unsafe`: variant_benc 1 (variant_benc.rs:464), announcer_http 13 (lines 95, 351, 554, 570, 1038, 1119, 1375, 1383, 1391, 1397, 1403, 1409, 1415); each has a `// SAFETY:` directly above (CI log: 13/13 and 1/1).
+- No test changed or removed (`git diff --stat` shows no test file); ignored count unchanged (14). All callers are in the two files; the workspace and `tools/difftest` compile in the gate.
+
+## Findings
+
+### R4-1 LOW: safe private fns that deref arbitrary raw pointers, returning unbounded lifetimes
+`crates/libtransmission/src/variant_benc.rs:461-465` (`node_mut`), `crates/libtransmission/src/announcer_http.rs:1371-1391` (`announce_data_mut`, `scrape_data_mut`, `session_ref`)
+
+These are safe `fn`s with `'a` chosen by the caller, so the compiler cannot stop a caller from keeping the reference past the point where the state is freed (`Box::from_raw` at 351 / 1038) or from creating two live `&mut` to the same node. Today every use is single-expression or checked by hand, and the `debug_assert!(!p.is_null())` is compiled out in release, so a null/dangling pointer is silent UB exactly as before; there is no behaviour change. It is a soundness-by-convention pattern: the unsafe count drops, the obligation moves to the doc comment.
+Fix (optional): keep the fns private (they are) and add to each doc comment "callers must not keep the reference across a call that frees or re-enters the state", or make them `unsafe fn` and leave the SAFETY at call sites if the integrator prefers an honest count. No code change needed to merge.
+
+### R4-2 LOW: DEVIATIONS.md rows describe the old code and have stale line numbers
+`DEVIATIONS.md` rows variant_benc.002 (line 102, "`tr_variant const*`" now `&tr_variant`), variant_benc.005 (line 105, still says "`shim::format_to_n` bounded to the 64-byte buffer"; now `bformat!` then assert and copy), announcer_http.100 (line 933, "isprint" call now `is_ascii_graphic() || b' '`), announcer_http.103/106-114 (still say "copied into the back inserter with `shim::copy`"; now via `copy_to_strbuf` / `url_percent_encode`), and the line columns of announcer_http.* and variant_benc.* (shifted by a few lines). `docs/phase6/u7.md` says "Rows for shared files: None".
+Fix: integrator updates the wording (one sentence each) and line numbers; the optional isdigit/isprint note in the unit doc should be added as a row (replaced-library, "C-locale isdigit/isprint replaced by ASCII predicates").
+
+### R4-3 LOW: `isprint` replacement is C-locale only (verbose logging, debug)
+`crates/libtransmission/src/announcer_http.rs:113`
+
+`ch.is_ascii_graphic() || ch == b' '` equals `isprint` for the C locale and for glibc UTF-8 locales (bytes >= 0x80 are not printable). The unit doc's claim "the daemon never calls setlocale" holds for libtransmission and the daemon; `tr_locale_set_global("")` is called in the `utils` crate tools (edit.rs:666, create.rs:320, remote.rs:6877), but those do not run `verboseLog` (TR_CURL_VERBOSE announce tracing is daemon-side). On a Latin-1 locale or macOS, upstream could print bytes >= 0xA0 raw where the Rust code prints `\xNN`; target is Linux/glibc UTF-8, so no difference in practice.
+Fix: none; keep the doc sentence but say "libtransmission and the daemon" rather than "never".
+
+### R4-4 LOW: redundant 64-byte copy in `write_real`; differential checks not run in this unit
+`crates/libtransmission/src/variant_benc.rs:696-706`
+
+After the change `buf` exists only to be filled by `copy_from_slice` and sliced back, and `formatted` already holds the bytes; the allocation and copy are pointless (the assert alone preserves the deviation). Keeping `buf` mirrors upstream's `std::array<char, 64>` for line mapping, so this is cosmetic. Separately, `u7.md` leaves difftest-parsers (benc) and difftest-peer (announcer_http) "for the integrator": no evidence in `ci-logs/` for u7 (the existing `difftest-parsers-p6-I1b.log` predates this branch), and the in-tree tests do not cover URL building (`announce_url_new` / `scrape_url_new`) or the verbose log.
+Fix: write `self.write_string(&formatted)` after the assert (drop the `buf` copy) or leave as is; the integrator runs `scripts/difftest-parsers.sh` and `scripts/difftest-peer.sh` on `port` after merging and records the result in the integration doc.
