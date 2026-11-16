@@ -1,0 +1,5 @@
+test tests::blocklist_test::BlocklistTest_p6CidrPrefix32IsASingleAddress ... ok
+test tests::resume_test::ResumeTest_p6TimeCheckedEmptyListLoads ... ok
+test tests::session_test::SessionTest_p6BandwidthGroupLimitsSurviveRestart ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 716 filtered out; finished in 3.51s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

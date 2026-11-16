@@ -867,3 +867,16 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 - why-bug: while `inbuf_` holds data libutp advertises a shrinking receive window; at zero the sender stops, so no UTP_ON_READ fires again and libutp is never told that the buffer drained (it only re-opens the window at once from `utp_read_drained()` when the last advertised window was 0, utp_internal.cpp:3232-3235). The sender then waits for its own zero-window timer, 15 s (`zerowindow_time = now + 15000`, utp_internal.cpp:2156-2158). A limited µTP download therefore alternates bursts at the limit with silences of 15 s and more (96 MiB at 6000 KB/s: 45 to 520 s instead of 27 s), requests time out after 25 s, are re-issued, and the seeders send duplicate blocks that are counted as piece data but not as progress.
 - translated-as: faithful behaviour (reproduced: the C++ 4.1.4 reference and the Rust daemon show the same stalls, same tail, P4 U11a, docs/phase4/U11-stall.md; the soak's single failure, rs2 L05, was the tail of this)
 - status: confirmed-upstream
+
+## Fixed in Phase 6
+
+Append-only notes from the P6 unit commits (the status lines of the entries above are not edited). Each fix has a regression test that fails before the fix.
+
+- UB-blocklist-001: fixed in P6 (U-A, 92b19b8). A prefix over 32 is rejected and /32 is a single address. Test `BlocklistTest.p6CidrPrefix32IsASingleAddress`. DEV blocklist.101.
+- UB-resume-150: fixed in P6 (U-A, 92b19b8). An empty time_checked list loads with base 0. Test `ResumeTest.p6TimeCheckedEmptyListLoads`. DEV resume.501.
+- UB-session-552: fixed in P6 (U-A, 92b19b8). Group speed limits are also read as doubles, so they survive a restart; this supersedes the `status: open` above. Test `SessionTest.p6BandwidthGroupLimitsSurviveRestart`. DEV session.555.
+- UB-session-551: not fixed: the triage premise is wrong. `initImpl` re-applies `message-level` through `settings_.log_level` (session.rs:5232), so the early read of the level has no observable effect and no test can fail before the fix (P6 U-A, see docs/phase6/ua.md). Optional one-line change, if wanted later: session.rs:4814 `value_if::<i64>(TR_KEY_message_level)` with `tr_logSetLevel`.
+- UB-inout-001: fixed in P6 (U-C, c7ac65f). A 0-byte read sets EIO, so `tr_ioRead` reports the failure. Test `inout::p6_uc_tests::P6UcInoutTest_truncated_file_read_reports_error`. DEV inout.007. The root UB-file_posix-004 is left unchanged by the triage decision.
+- UB-file_posix-001: fixed in P6 (U-C, c7ac65f). The error from a failed copy_file_range is cleared once the user-space fallback succeeds. Test `file_posix::p6_uc_tests::uc_copy_fallback_success_leaves_no_error`. DEV file_posix.104.
+- UB-file_posix-002: fixed in P6 (U-C, c7ac65f). The fallback also covers ENOSYS, EOPNOTSUPP and EPERM. Test `file_posix::p6_uc_tests::uc_copy_fallback_errno_predicate`. DEV file_posix.103.
+- UB-log-001, UB-log-002: not fixed (kept as LEAVE in the triage). The P6 U1 refactor (atomics for level and queue_enabled, removal of the unused localtime dereference) makes both no longer reproducible as a side effect; the anchors are kept. DEV log.002 and log.009 corrected.
