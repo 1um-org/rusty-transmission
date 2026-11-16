@@ -1,0 +1,5 @@
+{"id": "assert-dup-keys.0001.probe-dup-keys", "raw": "{\"method\":\"session-get\",\"method\":\"session-stats\"}", "timeout": 6}
+{"op": "sleep", "s": 0.3}
+{"id": "assert-dup-keys.0002.probe-dup-keys-nested", "raw": "{\"jsonrpc\":\"2.0\",\"method\":\"session_get\",\"params\":{\"fields\":[\"version\"],\"fields\":[\"rpc_version\"]},\"id\":1}", "timeout": 6}
+{"op": "sleep", "s": 0.3}
+{"id": "assert-dup-keys.0003.alive-check", "body": {"jsonrpc": "2.0", "method": "session_stats", "id": 101}, "timeout": 4}

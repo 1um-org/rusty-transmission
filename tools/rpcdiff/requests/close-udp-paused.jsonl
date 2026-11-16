@@ -1,0 +1,4 @@
+{"id": "close-udp-paused.0001.add-single-paused", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "@file:single", "download_dir": "/dl", "paused": true}, "id": 101}, "settle": true}
+{"op": "sleep", "s": 1.0}
+{"id": "close-udp-paused.0002.session_close", "body": {"jsonrpc": "2.0", "method": "session_close", "id": 102}}
+{"op": "await_gone", "s": 60}

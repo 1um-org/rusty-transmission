@@ -1,0 +1,3 @@
+{"op": "sleep", "s": 1.0}
+{"id": "close-none.0001.session_close", "body": {"jsonrpc": "2.0", "method": "session_close", "id": 101}}
+{"op": "await_gone", "s": 60}

@@ -1,0 +1,99 @@
+{"id": "protocol.0001.setup-add", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "@file:multi", "download_dir": "/dl"}, "id": 101}, "settle": true}
+{"id": "protocol.0002.EmptyRequest", "raw": ""}
+{"id": "protocol.0003.NotArrayOrObject-12345", "raw": "12345"}
+{"id": "protocol.0004.NotArrayOrObject-0.5", "raw": "0.5"}
+{"id": "protocol.0005.NotArrayOrObject-12345", "raw": "\"12345\""}
+{"id": "protocol.0006.NotArrayOrObject-null", "raw": "null"}
+{"id": "protocol.0007.NotArrayOrObject-true", "raw": "true"}
+{"id": "protocol.0008.NotArrayOrObject-false", "raw": "false"}
+{"id": "protocol.0009.JsonRpcWrongVersion", "body": {"jsonrpc": "1.0", "method": "session_stats", "id": 12345}}
+{"id": "protocol.0010.jsonrpc-version-int", "body": {"jsonrpc": 2, "method": "session_stats", "id": 1}}
+{"id": "protocol.0011.jsonrpc-ok", "body": {"jsonrpc": "2.0", "method": "session_stats", "id": 1}}
+{"id": "protocol.0012.jsonrpc-null", "body": {"jsonrpc": null, "method": "session_stats", "id": 1}}
+{"id": "protocol.0013.idSync-0", "body": {"jsonrpc": "2.0", "method": "session_stats", "id": 12345}}
+{"id": "protocol.0014.idSync-1", "body": {"jsonrpc": "2.0", "method": "session_stats", "id": 0.5}}
+{"id": "protocol.0015.idSync-2", "body": {"jsonrpc": "2.0", "method": "session_stats", "id": "12345"}}
+{"id": "protocol.0016.idSync-3", "body": {"jsonrpc": "2.0", "method": "session_stats", "id": null}}
+{"id": "protocol.0017.idSync-4", "body": {"jsonrpc": "2.0", "method": "session_stats", "id": -7}}
+{"id": "protocol.0018.idSync-5", "body": {"jsonrpc": "2.0", "method": "session_stats", "id": 1e+30}}
+{"id": "protocol.0019.idSync-6", "body": {"jsonrpc": "2.0", "method": "session_stats", "id": ""}}
+{"id": "protocol.0020.idSync-7", "body": {"jsonrpc": "2.0", "method": "session_stats", "id": "äö"}}
+{"id": "protocol.0021.idWrongType-0", "body": {"jsonrpc": "2.0", "method": "session_stats", "id": {}}}
+{"id": "protocol.0022.idWrongType-1", "body": {"jsonrpc": "2.0", "method": "session_stats", "id": []}}
+{"id": "protocol.0023.idWrongType-2", "body": {"jsonrpc": "2.0", "method": "session_stats", "id": true}}
+{"id": "protocol.0024.idWrongType-3", "body": {"jsonrpc": "2.0", "method": "session_stats", "id": false}}
+{"id": "protocol.0025.tagSyncLegacy-0", "body": {"method": "session-stats", "tag": 12345}, "keep_style": true}
+{"id": "protocol.0026.tagSyncLegacy-1", "body": {"method": "session-stats", "tag": 0.5}, "keep_style": true}
+{"id": "protocol.0027.tagSyncLegacy-2", "body": {"method": "session-stats", "tag": "12345"}, "keep_style": true}
+{"id": "protocol.0028.tagSyncLegacy-3", "body": {"method": "session-stats", "tag": null}, "keep_style": true}
+{"id": "protocol.0029.tagSyncLegacy-4", "body": {"method": "session-stats", "tag": -1}, "keep_style": true}
+{"id": "protocol.0030.tagSyncLegacy-5", "body": {"method": "session-stats", "tag": {}}, "keep_style": true}
+{"id": "protocol.0031.tagSyncLegacy-6", "body": {"method": "session-stats", "tag": []}, "keep_style": true}
+{"id": "protocol.0032.tagSyncLegacy-7", "body": {"method": "session-stats", "tag": true}, "keep_style": true}
+{"id": "protocol.0033.legacy-no-tag", "body": {"method": "session-stats"}, "keep_style": true}
+{"id": "protocol.0034.legacy-empty-arguments", "body": {"method": "session-stats", "arguments": {}}, "keep_style": true}
+{"id": "protocol.0035.legacy-extra-arguments", "body": {"method": "session-stats", "arguments": {"a": 1}, "tag": 1}, "keep_style": true}
+{"id": "protocol.0036.legacy-arguments-array", "body": {"method": "session-stats", "arguments": [], "tag": 1}, "keep_style": true}
+{"id": "protocol.0037.legacy-arguments-string", "body": {"method": "session-stats", "arguments": "x", "tag": 1}, "keep_style": true}
+{"id": "protocol.0038.idAsync-0", "body": {"jsonrpc": "2.0", "method": "torrent_rename_path", "id": 12345, "params": {"ids": [1], "path": "multi/a.txt", "name": "a0.txt"}}, "settle": true}
+{"id": "protocol.0039.idAsync-1", "body": {"jsonrpc": "2.0", "method": "torrent_rename_path", "id": 0.5, "params": {"ids": [1], "path": "multi/a.txt", "name": "a1.txt"}}, "settle": true}
+{"id": "protocol.0040.idAsync-2", "body": {"jsonrpc": "2.0", "method": "torrent_rename_path", "id": "12345", "params": {"ids": [1], "path": "multi/a.txt", "name": "a2.txt"}}, "settle": true}
+{"id": "protocol.0041.idAsync-3", "body": {"jsonrpc": "2.0", "method": "torrent_rename_path", "id": null, "params": {"ids": [1], "path": "multi/a.txt", "name": "a3.txt"}}, "settle": true}
+{"id": "protocol.0042.tagAsyncLegacy", "body": {"method": "torrent-rename-path", "tag": 12345, "arguments": {"ids": [1], "path": "multi/a3.txt", "name": "t.txt"}}, "keep_style": true, "settle": true}
+{"id": "protocol.0043.tagAsyncLegacy-notag", "body": {"method": "torrent-rename-path", "arguments": {"ids": [1], "path": "multi/t.txt", "name": "u.txt"}}, "keep_style": true, "settle": true}
+{"id": "protocol.0044.NotificationSync", "body": {"jsonrpc": "2.0", "method": "session_stats"}}
+{"id": "protocol.0045.NotificationAsync", "body": {"jsonrpc": "2.0", "method": "torrent_rename_path", "params": {"ids": [1], "path": "multi/u.txt", "name": "n.txt"}}, "settle": true}
+{"id": "protocol.0046.notification-session_set", "body": {"jsonrpc": "2.0", "method": "session_set", "params": {"alt_speed_down": 60}}}
+{"id": "protocol.0047.notification-unknown-method", "body": {"jsonrpc": "2.0", "method": "no_such_method"}}
+{"id": "protocol.0048.after-notification-get", "body": {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["alt_speed_down"]}, "id": 5}}
+{"id": "protocol.0049.tagNoHandler", "body": {"jsonrpc": "2.0", "method": "sdgdhsgg", "id": 12345}}
+{"id": "protocol.0050.tagNoHandlerLegacy", "body": {"method": "sdgdhsgg", "tag": 12345}, "keep_style": true}
+{"id": "protocol.0051.method-empty", "body": {"jsonrpc": "2.0", "method": "", "id": 1}}
+{"id": "protocol.0052.method-int", "body": {"jsonrpc": "2.0", "method": 5, "id": 1}}
+{"id": "protocol.0053.method-null", "body": {"jsonrpc": "2.0", "method": null, "id": 1}}
+{"id": "protocol.0054.method-array", "body": {"jsonrpc": "2.0", "method": ["session_stats"], "id": 1}}
+{"id": "protocol.0055.method-missing", "body": {"jsonrpc": "2.0", "id": 1}}
+{"id": "protocol.0056.method-uppercase", "body": {"jsonrpc": "2.0", "method": "SESSION_STATS", "id": 1}}
+{"id": "protocol.0057.method-kebab-in-jsonrpc", "body": {"jsonrpc": "2.0", "method": "session-stats", "id": 1}}
+{"id": "protocol.0058.method-camel-in-jsonrpc", "body": {"jsonrpc": "2.0", "method": "sessionStats", "id": 1}}
+{"id": "protocol.0059.method-trailing-space", "body": {"jsonrpc": "2.0", "method": "session_stats ", "id": 1}}
+{"id": "protocol.0060.legacy-with-snake-method", "body": {"method": "session_stats", "tag": 1}, "keep_style": true}
+{"id": "protocol.0061.legacy-mixed-key-spellings", "body": {"method": "session-get", "arguments": {"fields": ["alt-speed-down", "altSpeedDown", "alt_speed_down"]}, "tag": 1}, "keep_style": true}
+{"id": "protocol.0062.jsonrpc-mixed-key-spellings", "body": {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["alt-speed-down", "altSpeedDown", "alt_speed_down"]}, "id": 1}}
+{"id": "protocol.0063.jsonrpc-torrent_get-mixed-spellings", "body": {"jsonrpc": "2.0", "method": "torrent_get", "params": {"ids": [1], "fields": ["hashString", "hash-string", "hash_string"]}, "id": 1}}
+{"id": "protocol.0064.legacy-torrent-get-mixed-spellings", "body": {"method": "torrent-get", "arguments": {"ids": [1], "fields": ["hashString", "hash-string", "hash_string", "downloadDir", "download-dir", "download_dir"]}, "tag": 1}, "keep_style": true}
+{"id": "protocol.0065.legacy-totalSize", "body": {"method": "torrent-get", "arguments": {"ids": [1], "fields": ["totalSize", "total_size"]}, "tag": 1}, "keep_style": true}
+{"id": "protocol.0066.legacy-free-space", "body": {"method": "free-space", "arguments": {"path": "/dl"}, "tag": 1}, "keep_style": true}
+{"id": "protocol.0067.jsonrpc-free_space", "body": {"jsonrpc": "2.0", "method": "free_space", "params": {"path": "/dl"}, "id": 1}}
+{"id": "protocol.0068.legacy-encryption-tolerated", "body": {"method": "session-set", "arguments": {"encryption": "tolerated"}, "tag": 1}, "keep_style": true}
+{"id": "protocol.0069.legacy-encryption-get", "body": {"method": "session-get", "arguments": {"fields": ["encryption"]}, "tag": 1}, "keep_style": true}
+{"id": "protocol.0070.jsonrpc-encryption-get", "body": {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["encryption"]}, "id": 1}}
+{"id": "protocol.0071.jsonrpc-encryption-allowed", "body": {"jsonrpc": "2.0", "method": "session_set", "params": {"encryption": "allowed"}, "id": 1}}
+{"id": "protocol.0072.jsonrpc-encryption-tolerated", "body": {"jsonrpc": "2.0", "method": "session_set", "params": {"encryption": "tolerated"}, "id": 1}}
+{"id": "protocol.0073.legacy-encryption-allowed", "body": {"method": "session-set", "arguments": {"encryption": "allowed"}, "tag": 1}, "keep_style": true}
+{"id": "protocol.0074.legacy-encryption-get2", "body": {"method": "session-get", "arguments": {"fields": ["encryption"]}, "tag": 1}, "keep_style": true}
+{"id": "protocol.0075.jsonrpc-error-data-shape", "body": {"jsonrpc": "2.0", "method": "port_test", "params": {"ip_protocol": "ipv4"}, "id": 1}}
+{"id": "protocol.0076.legacy-error-shape", "body": {"method": "port-test", "arguments": {}, "tag": 1}, "keep_style": true}
+{"id": "protocol.0077.jsonrpc-invalid-params-shape", "body": {"jsonrpc": "2.0", "method": "torrent_set", "params": {"ids": [1], "labels": ["a,b"]}, "id": 1}}
+{"id": "protocol.0078.legacy-invalid-params-shape", "body": {"method": "torrent-set", "arguments": {"ids": [1], "labels": ["a,b"]}, "tag": 1}, "keep_style": true}
+{"id": "protocol.0079.jsonrpc-rename-error", "body": {"jsonrpc": "2.0", "method": "torrent_rename_path", "params": {"ids": [1, 2], "path": "a", "name": "b"}, "id": 1}}
+{"id": "protocol.0080.jsonrpc-add-corrupt", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "@file:garbage"}, "id": 1}}
+{"id": "protocol.0081.legacy-add-corrupt", "body": {"method": "torrent-add", "arguments": {"filename": "@file:garbage"}, "tag": 1}, "keep_style": true}
+{"id": "protocol.0082.jsonrpc-add-duplicate", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "@file:multi", "download_dir": "/dl"}, "id": 1}}
+{"id": "protocol.0083.legacy-add-duplicate", "body": {"method": "torrent-add", "arguments": {"filename": "@file:multi", "download-dir": "/dl"}, "tag": 1}, "keep_style": true}
+{"id": "protocol.0084.jsonrpc-add-duplicate-kebab-param", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "@file:multi", "download-dir": "/dl"}, "id": 1}}
+{"id": "protocol.0085.RpcTest-batch", "body": [{"jsonrpc": "2.0", "method": "session_stats", "id": 12345}, {"jsonrpc": "2.0", "method": "session_set"}, {"jsonrpc": "2.0", "method": "session_stats", "id": "12345"}, {"foo": "boo"}, 1, {"jsonrpc": "2.0", "method": "dnfsojnsdkjf", "id": 12345}, {"jsonrpc": "2.0", "method": "dnfsojnsdkjf"}, {"method": "session_stats", "tag": 12345}], "keep_style": true}
+{"id": "protocol.0086.batch-empty", "body": [], "keep_style": true}
+{"id": "protocol.0087.batch-nested", "body": [[]], "keep_style": true}
+{"id": "protocol.0088.batch-all-notifications", "body": [{"jsonrpc": "2.0", "method": "session_stats"}, {"jsonrpc": "2.0", "method": "session_stats"}], "keep_style": true}
+{"id": "protocol.0089.batch-mixed-async", "body": [{"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["version"]}, "id": 1}, {"jsonrpc": "2.0", "method": "torrent_get", "params": {"ids": [1], "fields": ["id", "name"]}, "id": 2}, {"jsonrpc": "2.0", "method": "torrent_rename_path", "params": {"ids": [1], "path": "multi/n.txt", "name": "m.txt"}, "id": 3}, {"jsonrpc": "2.0", "method": "free_space", "params": {"path": "/dl"}, "id": 4}], "keep_style": true}
+{"id": "protocol.0090.batch-legacy", "body": [{"method": "session-get", "arguments": {"fields": ["version"]}, "tag": 1}, {"method": "torrent-get", "arguments": {"ids": [1], "fields": ["id"]}, "tag": 2}], "keep_style": true}
+{"id": "protocol.0091.batch-mixed-styles", "body": [{"method": "session-get", "arguments": {"fields": ["version"]}, "tag": 1}, {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["version"]}, "id": 2}], "keep_style": true}
+{"id": "protocol.0092.batch-empty-again", "body": [], "keep_style": true}
+{"id": "protocol.0093.RpcTest-sessionGet", "body": {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["version", "rpc_version", "rpc_version_semver"]}, "id": 1}}
+{"id": "protocol.0094.RpcTest-torrentGet", "body": {"jsonrpc": "2.0", "method": "torrent_get", "params": {"fields": ["id", "name", "total_size"], "ids": [1]}, "id": 1}}
+{"id": "protocol.0095.RpcTest-torrentGetLegacy", "body": {"method": "torrent-get", "arguments": {"fields": ["id", "name", "totalSize"], "ids": [1]}, "tag": 1}, "keep_style": true}
+{"id": "protocol.0096.RpcTest-relativeFreeSpaceError", "body": {"jsonrpc": "2.0", "method": "free_space", "params": {"path": "this/is/not/absolute"}, "id": 1}}
+{"id": "protocol.0097.RpcTest-relativeFreeSpaceErrorLegacy", "body": {"method": "free-space", "arguments": {"path": "this/is/not/absolute"}, "tag": 1}, "keep_style": true}
+{"id": "protocol.0098.RpcTest-wellFormedFreeSpace", "body": {"jsonrpc": "2.0", "method": "free_space", "params": {"path": "/dl"}, "id": 1}}
+{"id": "protocol.0099.RpcTest-wellFormedLegacyFreeSpace", "body": {"method": "free-space", "arguments": {"path": "/dl"}, "tag": 1}, "keep_style": true}

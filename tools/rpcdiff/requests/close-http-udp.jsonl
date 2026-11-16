@@ -1,0 +1,4 @@
+{"id": "close-http-udp.0001.add-multi-http-udp", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "@file:multi", "download_dir": "/dl"}, "id": 101}, "settle": true}
+{"op": "sleep", "s": 1.0}
+{"id": "close-http-udp.0002.session_close", "body": {"jsonrpc": "2.0", "method": "session_close", "id": 102}}
+{"op": "await_gone", "s": 60}

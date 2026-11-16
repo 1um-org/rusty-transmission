@@ -1,0 +1,366 @@
+[
+ {
+  "group": "add",
+  "file": "add.jsonl",
+  "style": "jsonrpc",
+  "description": "torrent_add variants (valid and invalid parameters)",
+  "settings": {},
+  "crash_probe": false,
+  "closes": false
+ },
+ {
+  "group": "main",
+  "file": "main.jsonl",
+  "style": "jsonrpc",
+  "description": "every method, JSON-RPC 2.0 style",
+  "settings": {},
+  "crash_probe": false,
+  "closes": true
+ },
+ {
+  "group": "main-legacy",
+  "file": "main.jsonl",
+  "style": "legacy",
+  "description": "the same sequence converted to the legacy (kebab/camel) style",
+  "settings": {},
+  "crash_probe": false,
+  "closes": true
+ },
+ {
+  "group": "protocol",
+  "file": "protocol.jsonl",
+  "style": "jsonrpc",
+  "description": "rpc-test.cc seeds, envelope handling, batches, notifications, key spellings",
+  "settings": {},
+  "crash_probe": false,
+  "closes": false
+ },
+ {
+  "group": "malformed",
+  "file": "malformed.jsonl",
+  "style": "jsonrpc",
+  "description": "malformed JSON, wrong types, huge numbers, number formatting",
+  "settings": {},
+  "crash_probe": false,
+  "closes": false
+ },
+ {
+  "group": "http",
+  "file": "http.jsonl",
+  "style": "jsonrpc",
+  "description": "HTTP transport layer: handshake, methods, paths, headers, host header",
+  "settings": {},
+  "crash_probe": false,
+  "closes": false
+ },
+ {
+  "group": "auth",
+  "file": "auth.jsonl",
+  "style": "jsonrpc",
+  "description": "Basic authentication + anti-brute-force",
+  "settings": {
+   "rpc-authentication-required": true,
+   "rpc-username": "alice",
+   "rpc-password": "secret",
+   "anti-brute-force-enabled": true,
+   "anti-brute-force-threshold": 3
+  },
+  "crash_probe": false,
+  "closes": false
+ },
+ {
+  "group": "hostwl",
+  "file": "hostwl.jsonl",
+  "style": "jsonrpc",
+  "description": "RPC host whitelist (DNS rebinding protection)",
+  "settings": {
+   "rpc-host-whitelist-enabled": true,
+   "rpc-host-whitelist": "rd-allowed.example,*.rd-allowed.example"
+  },
+  "crash_probe": false,
+  "closes": false
+ },
+ {
+  "group": "ipwl",
+  "file": "ipwl.jsonl",
+  "style": "jsonrpc",
+  "description": "RPC IP whitelist",
+  "settings": {
+   "rpc-whitelist-enabled": true,
+   "rpc-whitelist": "127.0.0.1"
+  },
+  "crash_probe": false,
+  "closes": false
+ },
+ {
+  "group": "d163pre",
+  "file": "d163pre.jsonl",
+  "style": "jsonrpc",
+  "description": "D-163(a) below the overflow threshold (1e20..1e56)",
+  "settings": {},
+  "crash_probe": false,
+  "closes": true
+ },
+ {
+  "group": "d163-torrent-1e57-stop",
+  "file": "d163-torrent-1e57-stop.jsonl",
+  "style": "jsonrpc",
+  "description": "D-163(a): torrent_set seed_ratio_limit=1e57, trigger stop",
+  "settings": {},
+  "crash_probe": true,
+  "closes": false
+ },
+ {
+  "group": "d163-torrent-1e57-close",
+  "file": "d163-torrent-1e57-close.jsonl",
+  "style": "jsonrpc",
+  "description": "D-163(a): torrent_set seed_ratio_limit=1e57, trigger close",
+  "settings": {},
+  "crash_probe": true,
+  "closes": true
+ },
+ {
+  "group": "d163-session-1e57-stop",
+  "file": "d163-session-1e57-stop.jsonl",
+  "style": "jsonrpc",
+  "description": "D-163(a): session_set seed_ratio_limit=1e57, trigger stop",
+  "settings": {},
+  "crash_probe": true,
+  "closes": false
+ },
+ {
+  "group": "d163-session-1e57-close",
+  "file": "d163-session-1e57-close.jsonl",
+  "style": "jsonrpc",
+  "description": "D-163(a): session_set seed_ratio_limit=1e57, trigger close",
+  "settings": {},
+  "crash_probe": true,
+  "closes": true
+ },
+ {
+  "group": "d163-torrent-1e100-stop",
+  "file": "d163-torrent-1e100-stop.jsonl",
+  "style": "jsonrpc",
+  "description": "D-163(a): torrent_set seed_ratio_limit=1e100, trigger stop",
+  "settings": {},
+  "crash_probe": true,
+  "closes": false
+ },
+ {
+  "group": "d163-torrent-1e100-close",
+  "file": "d163-torrent-1e100-close.jsonl",
+  "style": "jsonrpc",
+  "description": "D-163(a): torrent_set seed_ratio_limit=1e100, trigger close",
+  "settings": {},
+  "crash_probe": true,
+  "closes": true
+ },
+ {
+  "group": "d163-session-1e100-stop",
+  "file": "d163-session-1e100-stop.jsonl",
+  "style": "jsonrpc",
+  "description": "D-163(a): session_set seed_ratio_limit=1e100, trigger stop",
+  "settings": {},
+  "crash_probe": true,
+  "closes": false
+ },
+ {
+  "group": "d163-session-1e100-close",
+  "file": "d163-session-1e100-close.jsonl",
+  "style": "jsonrpc",
+  "description": "D-163(a): session_set seed_ratio_limit=1e100, trigger close",
+  "settings": {},
+  "crash_probe": true,
+  "closes": true
+ },
+ {
+  "group": "d163-torrent-1e308-stop",
+  "file": "d163-torrent-1e308-stop.jsonl",
+  "style": "jsonrpc",
+  "description": "D-163(a): torrent_set seed_ratio_limit=1e308, trigger stop",
+  "settings": {},
+  "crash_probe": true,
+  "closes": false
+ },
+ {
+  "group": "d163-torrent-1e308-close",
+  "file": "d163-torrent-1e308-close.jsonl",
+  "style": "jsonrpc",
+  "description": "D-163(a): torrent_set seed_ratio_limit=1e308, trigger close",
+  "settings": {},
+  "crash_probe": true,
+  "closes": true
+ },
+ {
+  "group": "d163-session-1e308-stop",
+  "file": "d163-session-1e308-stop.jsonl",
+  "style": "jsonrpc",
+  "description": "D-163(a): session_set seed_ratio_limit=1e308, trigger stop",
+  "settings": {},
+  "crash_probe": true,
+  "closes": false
+ },
+ {
+  "group": "d163-session-1e308-close",
+  "file": "d163-session-1e308-close.jsonl",
+  "style": "jsonrpc",
+  "description": "D-163(a): session_set seed_ratio_limit=1e308, trigger close",
+  "settings": {},
+  "crash_probe": true,
+  "closes": true
+ },
+ {
+  "group": "hang-alt_speed_time_end-1",
+  "file": "hang-alt_speed_time_end-1.jsonl",
+  "style": "jsonrpc",
+  "description": "session_set alt_speed_time_end=-1 (upstream hang probe)",
+  "settings": {},
+  "crash_probe": true,
+  "closes": false
+ },
+ {
+  "group": "hang-alt_speed_time_end-60",
+  "file": "hang-alt_speed_time_end-60.jsonl",
+  "style": "jsonrpc",
+  "description": "session_set alt_speed_time_end=-60 (upstream hang probe)",
+  "settings": {},
+  "crash_probe": true,
+  "closes": false
+ },
+ {
+  "group": "tracker-timing",
+  "file": "tracker-timing.jsonl",
+  "style": "jsonrpc",
+  "description": "tracker announce/scrape state over time (timing-sensitive)",
+  "settings": {},
+  "crash_probe": false,
+  "closes": false
+ },
+ {
+  "group": "close-none",
+  "file": "close-none.jsonl",
+  "style": "jsonrpc",
+  "description": "session_close shutdown timing: close-none",
+  "settings": {},
+  "crash_probe": false,
+  "closes": true
+ },
+ {
+  "group": "close-udp",
+  "file": "close-udp.jsonl",
+  "style": "jsonrpc",
+  "description": "session_close shutdown timing: close-udp",
+  "settings": {},
+  "crash_probe": false,
+  "closes": true
+ },
+ {
+  "group": "close-http",
+  "file": "close-http.jsonl",
+  "style": "jsonrpc",
+  "description": "session_close shutdown timing: close-http",
+  "settings": {},
+  "crash_probe": false,
+  "closes": true
+ },
+ {
+  "group": "close-http-udp",
+  "file": "close-http-udp.jsonl",
+  "style": "jsonrpc",
+  "description": "session_close shutdown timing: close-http-udp",
+  "settings": {},
+  "crash_probe": false,
+  "closes": true
+ },
+ {
+  "group": "close-udp-paused",
+  "file": "close-udp-paused.jsonl",
+  "style": "jsonrpc",
+  "description": "session_close shutdown timing: close-udp-paused",
+  "settings": {},
+  "crash_probe": false,
+  "closes": true
+ },
+ {
+  "group": "close-udp-stopped",
+  "file": "close-udp-stopped.jsonl",
+  "style": "jsonrpc",
+  "description": "session_close shutdown timing: close-udp-stopped",
+  "settings": {},
+  "crash_probe": false,
+  "closes": true
+ },
+ {
+  "group": "close-magnet",
+  "file": "close-magnet.jsonl",
+  "style": "jsonrpc",
+  "description": "session_close shutdown timing: close-magnet",
+  "settings": {},
+  "crash_probe": false,
+  "closes": true
+ },
+ {
+  "group": "assert-abf-threshold",
+  "file": "assert-abf-threshold.jsonl",
+  "style": "jsonrpc",
+  "description": "debug-assert probe: assert-abf-threshold",
+  "settings": {},
+  "crash_probe": true,
+  "closes": false
+ },
+ {
+  "group": "assert-stalled-minutes",
+  "file": "assert-stalled-minutes.jsonl",
+  "style": "jsonrpc",
+  "description": "debug-assert probe: assert-stalled-minutes",
+  "settings": {},
+  "crash_probe": true,
+  "closes": false
+ },
+ {
+  "group": "assert-seed-idle-mode",
+  "file": "assert-seed-idle-mode.jsonl",
+  "style": "jsonrpc",
+  "description": "debug-assert probe: assert-seed-idle-mode",
+  "settings": {},
+  "crash_probe": true,
+  "closes": false
+ },
+ {
+  "group": "assert-seed-ratio-mode",
+  "file": "assert-seed-ratio-mode.jsonl",
+  "style": "jsonrpc",
+  "description": "debug-assert probe: assert-seed-ratio-mode",
+  "settings": {},
+  "crash_probe": true,
+  "closes": false
+ },
+ {
+  "group": "assert-dup-keys",
+  "file": "assert-dup-keys.jsonl",
+  "style": "jsonrpc",
+  "description": "debug-assert probe: assert-dup-keys",
+  "settings": {},
+  "crash_probe": true,
+  "closes": false
+ },
+ {
+  "group": "deep",
+  "file": "deep.jsonl",
+  "style": "jsonrpc",
+  "description": "deeply nested JSON (stack depth)",
+  "settings": {},
+  "crash_probe": true,
+  "closes": false
+ },
+ {
+  "group": "remote",
+  "file": "remote.jsonl",
+  "style": "legacy",
+  "description": "requests captured from transmission-remote (reference build)",
+  "settings": {},
+  "crash_probe": false,
+  "closes": true,
+  "keep_style": true
+ }
+]

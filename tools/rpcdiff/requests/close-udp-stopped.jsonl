@@ -1,0 +1,5 @@
+{"id": "close-udp-stopped.0001.add-single", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "@file:single", "download_dir": "/dl"}, "id": 101}, "settle": true}
+{"id": "close-udp-stopped.0002.pre-torrent_stop", "body": {"jsonrpc": "2.0", "method": "torrent_stop", "params": {"ids": [1]}, "id": 102}, "settle": true}
+{"op": "sleep", "s": 1.0}
+{"id": "close-udp-stopped.0003.session_close", "body": {"jsonrpc": "2.0", "method": "session_close", "id": 103}}
+{"op": "await_gone", "s": 60}

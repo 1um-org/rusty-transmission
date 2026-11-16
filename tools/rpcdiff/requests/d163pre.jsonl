@@ -1,0 +1,32 @@
+{"id": "d163pre.0001.setup-add", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "@file:multi", "download_dir": "/dl"}, "id": 101}, "settle": true}
+{"id": "d163pre.0002.torrent_set-1e+20", "body": {"jsonrpc": "2.0", "method": "torrent_set", "params": {"ids": [1], "seed_ratio_limit": 1e+20, "seed_ratio_mode": 1}, "id": 102}}
+{"id": "d163pre.0003.torrent_get-1e+20", "body": {"jsonrpc": "2.0", "method": "torrent_get", "params": {"ids": [1], "fields": ["seed_ratio_limit"]}, "id": 103}}
+{"id": "d163pre.0004.session_set-1e+20", "body": {"jsonrpc": "2.0", "method": "session_set", "params": {"seed_ratio_limit": 1e+20}, "id": 104}}
+{"id": "d163pre.0005.session_get-1e+20", "body": {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["seed_ratio_limit"]}, "id": 105}}
+{"id": "d163pre.0006.torrent_stop-1e+20", "body": {"jsonrpc": "2.0", "method": "torrent_stop", "params": {"ids": [1]}, "id": 106}, "settle": true}
+{"id": "d163pre.0007.torrent_start-1e+20", "body": {"jsonrpc": "2.0", "method": "torrent_start", "params": {"ids": [1]}, "id": 107}, "settle": true}
+{"id": "d163pre.0008.torrent_set-1e+30", "body": {"jsonrpc": "2.0", "method": "torrent_set", "params": {"ids": [1], "seed_ratio_limit": 1e+30, "seed_ratio_mode": 1}, "id": 108}}
+{"id": "d163pre.0009.torrent_get-1e+30", "body": {"jsonrpc": "2.0", "method": "torrent_get", "params": {"ids": [1], "fields": ["seed_ratio_limit"]}, "id": 109}}
+{"id": "d163pre.0010.session_set-1e+30", "body": {"jsonrpc": "2.0", "method": "session_set", "params": {"seed_ratio_limit": 1e+30}, "id": 110}}
+{"id": "d163pre.0011.session_get-1e+30", "body": {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["seed_ratio_limit"]}, "id": 111}}
+{"id": "d163pre.0012.torrent_stop-1e+30", "body": {"jsonrpc": "2.0", "method": "torrent_stop", "params": {"ids": [1]}, "id": 112}, "settle": true}
+{"id": "d163pre.0013.torrent_start-1e+30", "body": {"jsonrpc": "2.0", "method": "torrent_start", "params": {"ids": [1]}, "id": 113}, "settle": true}
+{"id": "d163pre.0014.torrent_set-1e+40", "body": {"jsonrpc": "2.0", "method": "torrent_set", "params": {"ids": [1], "seed_ratio_limit": 1e+40, "seed_ratio_mode": 1}, "id": 114}}
+{"id": "d163pre.0015.torrent_get-1e+40", "body": {"jsonrpc": "2.0", "method": "torrent_get", "params": {"ids": [1], "fields": ["seed_ratio_limit"]}, "id": 115}}
+{"id": "d163pre.0016.session_set-1e+40", "body": {"jsonrpc": "2.0", "method": "session_set", "params": {"seed_ratio_limit": 1e+40}, "id": 116}}
+{"id": "d163pre.0017.session_get-1e+40", "body": {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["seed_ratio_limit"]}, "id": 117}}
+{"id": "d163pre.0018.torrent_stop-1e+40", "body": {"jsonrpc": "2.0", "method": "torrent_stop", "params": {"ids": [1]}, "id": 118}, "settle": true}
+{"id": "d163pre.0019.torrent_start-1e+40", "body": {"jsonrpc": "2.0", "method": "torrent_start", "params": {"ids": [1]}, "id": 119}, "settle": true}
+{"id": "d163pre.0020.torrent_set-1e+50", "body": {"jsonrpc": "2.0", "method": "torrent_set", "params": {"ids": [1], "seed_ratio_limit": 1e+50, "seed_ratio_mode": 1}, "id": 120}}
+{"id": "d163pre.0021.torrent_get-1e+50", "body": {"jsonrpc": "2.0", "method": "torrent_get", "params": {"ids": [1], "fields": ["seed_ratio_limit"]}, "id": 121}}
+{"id": "d163pre.0022.session_set-1e+50", "body": {"jsonrpc": "2.0", "method": "session_set", "params": {"seed_ratio_limit": 1e+50}, "id": 122}}
+{"id": "d163pre.0023.session_get-1e+50", "body": {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["seed_ratio_limit"]}, "id": 123}}
+{"id": "d163pre.0024.torrent_stop-1e+50", "body": {"jsonrpc": "2.0", "method": "torrent_stop", "params": {"ids": [1]}, "id": 124}, "settle": true}
+{"id": "d163pre.0025.torrent_start-1e+50", "body": {"jsonrpc": "2.0", "method": "torrent_start", "params": {"ids": [1]}, "id": 125}, "settle": true}
+{"id": "d163pre.0026.torrent_set-1e+56", "body": {"jsonrpc": "2.0", "method": "torrent_set", "params": {"ids": [1], "seed_ratio_limit": 1e+56, "seed_ratio_mode": 1}, "id": 126}}
+{"id": "d163pre.0027.torrent_get-1e+56", "body": {"jsonrpc": "2.0", "method": "torrent_get", "params": {"ids": [1], "fields": ["seed_ratio_limit"]}, "id": 127}}
+{"id": "d163pre.0028.session_set-1e+56", "body": {"jsonrpc": "2.0", "method": "session_set", "params": {"seed_ratio_limit": 1e+56}, "id": 128}}
+{"id": "d163pre.0029.session_get-1e+56", "body": {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["seed_ratio_limit"]}, "id": 129}}
+{"id": "d163pre.0030.torrent_stop-1e+56", "body": {"jsonrpc": "2.0", "method": "torrent_stop", "params": {"ids": [1]}, "id": 130}, "settle": true}
+{"id": "d163pre.0031.torrent_start-1e+56", "body": {"jsonrpc": "2.0", "method": "torrent_start", "params": {"ids": [1]}, "id": 131}, "settle": true}
+{"id": "d163pre.0032.session_close", "body": {"jsonrpc": "2.0", "method": "session_close", "id": 132}}

@@ -1,0 +1,5 @@
+{"id": "assert-abf-threshold.0001.probe-abf-neg1", "body": {"jsonrpc": "2.0", "method": "session_set", "params": {"anti_brute_force_threshold": -1}, "id": 101}, "timeout": 6}
+{"op": "sleep", "s": 0.3}
+{"id": "assert-abf-threshold.0002.probe-abf-zero", "body": {"jsonrpc": "2.0", "method": "session_set", "params": {"anti_brute_force_threshold": 0}, "id": 102}, "timeout": 6}
+{"op": "sleep", "s": 0.3}
+{"id": "assert-abf-threshold.0003.alive-check", "body": {"jsonrpc": "2.0", "method": "session_stats", "id": 103}, "timeout": 4}

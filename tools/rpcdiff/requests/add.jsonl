@@ -1,0 +1,30 @@
+{"id": "add.0001.add-noparams", "body": {"jsonrpc": "2.0", "method": "torrent_add", "id": 101}}
+{"id": "add.0002.add-empty", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {}, "id": 102}}
+{"id": "add.0003.add-missing-file", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "/data/torrents/nonexistent.torrent"}, "id": 103}}
+{"id": "add.0004.add-garbage-file", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "@file:garbage"}, "id": 104}}
+{"id": "add.0005.add-empty-file", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "@file:empty"}, "id": 105}}
+{"id": "add.0006.add-truncated-file", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "@file:truncated"}, "id": 106}}
+{"id": "add.0007.add-bad-base64", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"metainfo": "!!!not base64!!!"}, "id": 107}}
+{"id": "add.0008.add-metainfo-not-torrent", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"metainfo": "aGVsbG8gd29ybGQ="}, "id": 108}}
+{"id": "add.0009.add-metainfo-empty", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"metainfo": ""}, "id": 109}}
+{"id": "add.0010.add-metainfo-int", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"metainfo": 5}, "id": 110}}
+{"id": "add.0011.add-filename-int", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": 5}, "id": 111}}
+{"id": "add.0012.add-filename-empty", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": ""}, "id": 112}}
+{"id": "add.0013.add-magnet-bad", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "magnet:?xt=urn:btih:notahash"}, "id": 113}}
+{"id": "add.0014.add-magnet-empty", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "magnet:"}, "id": 114}}
+{"id": "add.0015.add-relative-download-dir", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "@file:multi", "download_dir": "relative/path"}, "id": 115}}
+{"id": "add.0016.add-download-dir-int", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "@file:multi", "download_dir": 5}, "id": 116}}
+{"id": "add.0017.add-paused-string", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "@file:multi", "paused": "yes"}, "id": 117}}
+{"id": "add.0018.add-labels-comma", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "@file:multi", "labels": ["a,b"]}, "id": 118}}
+{"id": "add.0019.add-labels-int", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "@file:multi", "labels": [5]}, "id": 119}}
+{"id": "add.0020.add-labels-string", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "@file:multi", "labels": "x"}, "id": 120}}
+{"id": "add.0021.add-bandwidth-priority-bad", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "@file:multi", "bandwidth_priority": 5}, "id": 121}}
+{"id": "add.0022.add-peer-limit-neg", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "@file:multi", "peer_limit": -3}, "id": 122}}
+{"id": "add.0023.add-files-wanted-oor", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "@file:multi", "files_wanted": [99]}, "id": 123}}
+{"id": "add.0024.add-cookies-noop", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "@file:multi", "cookies": "a=b; c=d"}, "id": 124}}
+{"id": "add.0025.add-both-filename-metainfo", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "@file:multi", "metainfo": "@b64:multi", "download_dir": "/dl"}, "id": 125}}
+{"id": "add.0026.add-url-unreachable", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "http://rd-fetch.invalid/x.torrent"}, "id": 126}, "settle": true}
+{"id": "add.0027.add-url-ftp", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "ftp://rd-fetch.invalid/x.torrent"}, "id": 127}}
+{"op": "settle"}
+{"id": "add.0028.torrent_get-after-adds-all-fields", "body": {"jsonrpc": "2.0", "method": "torrent_get", "params": {"fields": ["activity_date", "added_date", "availability", "bandwidth_priority", "bytes_completed", "comment", "corrupt_ever", "creator", "date_created", "desired_available", "done_date", "download_dir", "download_limit", "download_limited", "downloaded_ever", "edit_date", "error", "error_string", "eta", "eta_idle", "file_count", "file_stats", "files", "group", "hash_string", "have_unchecked", "have_valid", "honors_session_limits", "id", "is_finished", "is_private", "is_stalled", "labels", "left_until_done", "magnet_link", "manual_announce_time", "max_connected_peers", "metadata_percent_complete", "name", "peer_limit", "peers", "peers_connected", "peers_from", "peers_getting_from_us", "peers_sending_to_us", "percent_complete", "percent_done", "piece_count", "piece_size", "pieces", "primary_mime_type", "priorities", "queue_position", "rate_download", "rate_upload", "recheck_progress", "seconds_downloading", "seconds_seeding", "seed_idle_limit", "seed_idle_mode", "seed_ratio_limit", "seed_ratio_mode", "sequential_download", "sequential_download_from_piece", "size_when_done", "source", "start_date", "status", "torrent_file", "total_size", "tracker_list", "tracker_stats", "trackers", "upload_limit", "upload_limited", "upload_ratio", "uploaded_ever", "wanted", "webseeds", "webseeds_sending_to_us"]}, "id": 128}}
+{"id": "add.0029.session_stats-after-adds", "body": {"jsonrpc": "2.0", "method": "session_stats", "id": 129}}

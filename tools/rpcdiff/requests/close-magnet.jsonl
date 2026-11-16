@@ -1,0 +1,4 @@
+{"id": "close-magnet.0001.add-magnet", "body": {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=rd-magnet&tr=http%3A%2F%2Frd-tracker.invalid%3A6969%2Fannounce"}, "id": 101}, "settle": true}
+{"op": "sleep", "s": 1.0}
+{"id": "close-magnet.0002.session_close", "body": {"jsonrpc": "2.0", "method": "session_close", "id": 102}}
+{"op": "await_gone", "s": 60}
