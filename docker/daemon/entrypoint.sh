@@ -6,6 +6,7 @@
 #
 # First start (no /config/settings.json): container defaults are written.
 # Every start: TR_SETTING_<KEY> and TRANSMISSION_RPC_USERNAME/PASSWORD override settings.json.
+# A value of the wrong type for a key (a boolean key that is not true/false, a number key that is not a number) is an error.
 set -eu
 
 CONFIG_DIR=/config
@@ -42,6 +43,10 @@ if [ ! -e "$SETTINGS" ]; then
 JSON
 fi
 
+# The file can hold the RPC password in plain text until the daemon salts and saves it: keep it private to this user.
+# Done before any secret is written. (Not an error when it cannot be changed, e.g. a read-only single-file mount.) The daemon's own saves use its umask setting.
+chmod 0600 "$SETTINGS" 2>/dev/null || true
+
 # ---- env overrides -------------------------------------------------------------------------
 # `transmission-daemon -d` lists every key in snake_case; settings.json written by the daemon uses
 # dashes for most keys and snake_case for some, and still accepts legacy names. A key present in
@@ -68,6 +73,11 @@ known=$(transmission-daemon -d -g "$CONFIG_DIR" 2>/dev/null \
   | sed -e '/^[[:space:]]*\/\//d' | jq -r 'to_entries[] | "\(.key) \(.value | type)"') \
   || die "cannot read the daemon's settings list (transmission-daemon -d)"
 
+# Only the upper-case prefix is read; other spellings of it are almost certainly typos, so say so.
+env | sed -n 's/^\([Tt][Rr]_[Ss][Ee][Tt][Tt][Ii][Nn][Gg]_[A-Za-z0-9_]*\)=.*/\1/p' | while read -r bad; do
+  case "$bad" in TR_SETTING_*) ;; *) echo "entrypoint: warning: $bad is ignored (the prefix must be upper case: TR_SETTING_)" >&2 ;; esac
+done
+
 env_keys=$(env | sed -n 's/^\(TR_SETTING_[A-Za-z0-9_]*\)=.*/\1/p')
 for var in $env_keys; do
   name=$(printf '%s' "${var#TR_SETTING_}" | tr 'A-Z' 'a-z')
@@ -77,7 +87,17 @@ for var in $env_keys; do
   type=$(printf '%s\n' "$known" | sed -n "s/^$key //p")
   val=$(printenv "$var")
   # Strings stay strings (a numeric-looking user name or path must not turn into a number).
-  if [ "$type" = string ]; then set_key "$key" "$val" string; else set_key "$key" "$val" json; fi
+  if [ "$type" = string ]; then
+    set_key "$key" "$val" string
+  else
+    # Booleans and numbers must parse as JSON of that type; anything else the daemon would silently ignore.
+    vt=$(jq -rn --arg v "$val" '$v | try fromjson | type' 2>/dev/null) || vt=
+    case "$type" in
+      boolean) [ "$vt" = boolean ] || die "$var: expects a boolean (true or false), got '$val'" ;;
+      number)  [ "$vt" = number ]  || die "$var: expects a number, got '$val'" ;;
+    esac
+    set_key "$key" "$val" json
+  fi
 done
 
 if [ -n "${TRANSMISSION_RPC_USERNAME:-}" ] || [ -n "${TRANSMISSION_RPC_PASSWORD:-}" ]; then

@@ -323,8 +323,10 @@ def cmd_run(a):
               "error_string", "downloaded_ever", "corrupt_ever", "peers_connected", "peers_sending_to_us",
               "webseeds_sending_to_us", "rate_download", "peers", "is_finished"]
     t0 = time.monotonic()
-    add = rpc.call("torrent_add", {"metainfo": base64.b64encode(open(a.torrent, "rb").read()).decode(),
-                                   "download_dir": "/dl", "paused": False})
+    add_args = {"metainfo": base64.b64encode(open(a.torrent, "rb").read()).decode(), "paused": False}
+    if a.download_dir:   # empty: leave the daemon's own download-dir (P5-U6: exercises an image's defaults)
+        add_args["download_dir"] = a.download_dir
+    add = rpc.call("torrent_add", add_args)
     added = add.get("torrent_added") or add.get("torrent_duplicate")
     if not check("torrent_add", added and added["hash_string"] == t["infohash"], add):
         return finish()
@@ -408,7 +410,7 @@ def cmd_run(a):
     check("rpc-files-complete", not bad, bad[:5])
 
     # ---- files on disk
-    base = "/dl"
+    base = a.check_dir
     files = {}
     missing, wrongsize = [], []
     for rel, size in t["files"]:
@@ -497,6 +499,8 @@ def main():
     p.add_argument("--expect-infohash", default=""); p.add_argument("--expect-checksums", default="")
     p.add_argument("--deadline", type=int, default=1800); p.add_argument("--poll", type=float, default=0.5)
     p.add_argument("--log-every", type=float, default=5.0); p.add_argument("--webstats", default="")
+    p.add_argument("--download-dir", default="/dl", help="download_dir passed to the daemon ('' = the daemon's own default)")
+    p.add_argument("--check-dir", default="/dl", help="where this process finds the downloaded files")
     p.set_defaults(fn=cmd_run)
     p = sp.add_parser("compare"); p.add_argument("results", nargs="+"); p.set_defaults(fn=cmd_compare)
     a = ap.parse_args()

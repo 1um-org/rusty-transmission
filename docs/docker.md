@@ -8,7 +8,7 @@ The image runs the Rust `transmission-daemon` (plus the `transmission-remote` an
 - Web UI from upstream `public_html` at `/usr/share/transmission/public_html` (`TRANSMISSION_WEB_HOME` points there).
 - Packages installed on top of the base: `libcurl4t64`, `libssl3t64`, `ca-certificates`, `jq`, `tzdata`. The upstream licence is at `/usr/share/doc/transmission/COPYING`.
 - Volumes: `/config`, `/downloads`, `/watch`. Ports: `EXPOSE 9091/tcp 51413/tcp 51413/udp`.
-- Size: about 124 MB for the arm64 image (124,413,120 bytes).
+- Size: about 124 MB for the arm64 image (124,416,978 bytes).
 
 ## Build
 
@@ -18,13 +18,16 @@ From the repository root (the build context is the root; `docker/daemon/Dockerfi
 docker build -f docker/daemon/Dockerfile -t rusty-transmission/transmission:latest .
 ```
 
-Both architectures, local only, never pushed:
+Per architecture, local only, never pushed:
 
 ```sh
-scripts/docker-build.sh
+scripts/docker-build.sh arm64          # rusty-transmission/transmission:arm64
+scripts/docker-build.sh amd64          # rusty-transmission/transmission:amd64
 ```
 
-This builds `rusty-transmission/transmission:amd64` and `:arm64` with buildx and loads them into the local Docker engine. `:latest` is the host architecture.
+Each one is a buildx build that is loaded into the local Docker engine; `:latest` is tagged to the host architecture. Without arguments the script builds both. **Status: only `:arm64` builds today.** The `:amd64` build fails in the Rust code (it assumed `c_char` is unsigned, which is true on aarch64 only); the fix is unit P5-U4b and this paragraph stays until that build passes.
+
+`scripts/docker-ci.sh` builds and smoke-tests each platform in `PLATFORMS` (default `linux/arm64 linux/amd64`; use `PLATFORMS=linux/arm64` until the amd64 build is fixed). It ends with `DOCKER-CI PASS` or `DOCKER-CI FAIL: <which>` and logs to `ci-logs/docker-ci-p5.log`.
 
 ## Run
 
@@ -32,12 +35,15 @@ Create the host directories first (see [Volumes and ownership](#volumes-and-owne
 
 ```sh
 mkdir -p config downloads/complete downloads/incomplete watch
-docker run -d --name transmission \
-  -p 9091:9091 -p 51413:51413 -p 51413:51413/udp \
+export TRANSMISSION_RPC_USERNAME=admin TRANSMISSION_RPC_PASSWORD='choose-a-password'
+docker run -d --name transmission --init \
+  -p 127.0.0.1:9091:9091 -p 51413:51413 -p 51413:51413/udp \
   -v "$PWD/config:/config" -v "$PWD/downloads:/downloads" -v "$PWD/watch:/watch" \
-  -e TRANSMISSION_RPC_USERNAME=admin -e TRANSMISSION_RPC_PASSWORD=change-me \
+  -e TRANSMISSION_RPC_USERNAME -e TRANSMISSION_RPC_PASSWORD \
   rusty-transmission/transmission:latest
 ```
+
+The two `-e NAME` options (no value) take the values from your shell, so the password does not appear in the command line or in `ps`. (`docker inspect` still shows container environment variables to anyone who can use Docker on the host; use `--env-file` with a file of mode 600 if that matters.) `-p 127.0.0.1:9091:9091` publishes the web UI and RPC on this machine only; see [Security](#security) before using `-p 9091:9091`. `--init` runs a small init as PID 1 that reaps child processes (script hooks); without it the daemon is PID 1, which also works.
 
 Stop with `docker stop transmission`. The entrypoint runs the daemon as PID 1, so it receives SIGTERM, writes `stats.json` and exits 0 (about 1 s in testing).
 
@@ -49,7 +55,10 @@ docker compose ps          # shows "healthy" once the first health check passes
 docker compose down
 ```
 
-`compose.yaml` has the same ports and volumes, plus commented examples for the environment variables below.
+`compose.yaml` has the same volumes, `init: true`, and these defaults:
+
+- **Port 9091 is published on `127.0.0.1` only** (`"127.0.0.1:9091:9091"`), because the RPC has no whitelist inside the container. The peer port 51413 (TCP and UDP) is published on all interfaces. To reach the web UI from other machines: first set `TRANSMISSION_RPC_USERNAME` and `TRANSMISSION_RPC_PASSWORD` (in your shell or in a `.env` file next to `compose.yaml`; compose reads both), then change the line to `"9091:9091"` (all interfaces) or `"<LAN address>:9091:9091"`. `docker compose config` shows what will be published.
+- `environment:` is an active key: it passes `TRANSMISSION_RPC_USERNAME`, `TRANSMISSION_RPC_PASSWORD` (both empty by default, which means no login) and `TZ` from your shell or `.env`. Further settings go in as more `- TR_SETTING_<KEY>=value` lines under it (examples are commented in the file).
 
 ## Volumes and ownership
 
@@ -72,6 +81,10 @@ The container user is uid 1000, and `/config` must be writable by it. The entryp
   The failure described above is the expected result on Linux when this is skipped. This was not run on a Linux host.
 - **Docker Desktop (macOS):** no `chown` is needed. Checked on macOS (arm64) with compose v5.1.2: the bind-mounted directories accepted writes from uid 1000, and files the daemon created appeared owned by the host user.
 
+A read-only `/config` (`-v ...:/config:ro`) is not supported: the entrypoint writes `settings.json` there and the daemon saves its state there, so it stops with the "not a writable directory" message above. Mount settings in a writable `/config` instead.
+
+The image declares `VOLUME` for the three mount points, so a `docker run` without `-v` creates anonymous volumes that stay behind after `docker rm` (use `docker rm -v`, or `docker volume prune`).
+
 Alternative: run as another uid that owns the directories, with `docker run --user <uid>:<gid> ...` (or `user:` in compose). The entrypoint needs no root. On Docker Desktop, a host directory with mode 755 accepted writes from uid 4242, so the `--user` form was only checked there, not the failure case.
 
 ## Settings
@@ -86,20 +99,27 @@ Alternative: run as another uid that owns the directories, with `docker run --us
 - Before the override is written, the dashed spelling of the key and any legacy alias are removed from `settings.json`, so the env value is the one the daemon uses. The daemon then rewrites `settings.json` in its own spelling (dashes).
 - The value is parsed as JSON; if that fails it is used as a plain string. So `TR_SETTING_SPEED_LIMIT_DOWN=500` is a number and `TR_SETTING_SPEED_LIMIT_DOWN_ENABLED=true` a boolean.
 - If the key's default is a string (for example `rpc_username` or `download_dir`), the value is always a string: `TR_SETTING_RPC_USERNAME=1234` stores `"1234"`.
-- A value of the wrong type for the key is not rejected by the entrypoint. The daemon ignores it: `TR_SETTING_PEER_LIMIT_GLOBAL=abc` ended as 200, the daemon's default.
+- A value of the wrong type is an error, not a silent default: for a boolean key (`..._ENABLED` and the like) the value must be `true` or `false`, and for a number key a JSON number. `TR_SETTING_DHT_ENABLED=no` stops the container with status 1 and `entrypoint: TR_SETTING_DHT_ENABLED: expects a boolean (true or false), got 'no'`; `TR_SETTING_PEER_LIMIT_GLOBAL=abc` stops it with `expects a number`. String keys accept any value.
+- Only the exact upper-case prefix `TR_SETTING_` is read. A variable such as `tr_setting_x` is ignored, and the entrypoint prints a warning naming it.
 - An unknown key is a startup error. The container exits with status 1 and a message naming the key, for example `entrypoint: TR_SETTING_FOO: unknown setting 'foo' (see: docker run --rm IMAGE transmission-daemon -d)`.
 
 **Authentication convenience:** `TRANSMISSION_RPC_USERNAME` and `TRANSMISSION_RPC_PASSWORD` must be set together (one alone stops the container). On every start they set `rpc_authentication_required` true, `rpc_username` and `rpc_password`. The daemon replaces the plain password with a salted hash (`{...}`) when it starts. Removing the variables does not turn authentication off, because the setting stays in `settings.json`.
 
+**File mode of `settings.json`:** the entrypoint sets it to 0600 before it writes any secret. The daemon rewrites the file when it starts and when it stops, using its `umask` setting (the container default is `002`, so the file ends up 0664, as with the upstream daemon), and the file holds the salted password hash. If other users on the host can enter your config directory, set `TR_SETTING_UMASK=077` (this also makes downloaded files private to the container user) or restrict the host directory (`chmod 700 config`).
+
 ## Security
 
-On first start the RPC whitelist is **off inside the container** (`rpc-whitelist-enabled` false), so any host that can reach port 9091 can control the daemon. The daemon logs a warning about this at start. Either set `TRANSMISSION_RPC_USERNAME` and `TRANSMISSION_RPC_PASSWORD`, or do not publish 9091 (`-p 127.0.0.1:9091:9091` limits it to the local machine). Do not expose it on a network you do not trust without a password.
+On first start the RPC whitelist is **off inside the container** (`rpc-whitelist-enabled` false), so any host that can reach port 9091 can control the daemon, and an unauthenticated RPC can change the daemon's settings, including the script that runs when a torrent finishes (`script-torrent-done-*`): that is arbitrary code execution as the container user, with `/config` and `/downloads` mounted. The daemon logs a warning about this at start. Therefore:
+
+- the example `compose.yaml` and the `docker run` example publish 9091 on `127.0.0.1` only;
+- before you publish 9091 on a network, set `TRANSMISSION_RPC_USERNAME` and `TRANSMISSION_RPC_PASSWORD` (both, or the container stops), or put an authenticating reverse proxy in front;
+- the peer port 51413 is meant to be public and is published on all interfaces.
 
 Do not put the password in the image: pass it at run time, or in a `.env` file kept out of version control.
 
 ## Health check
 
-The image has a health check: `healthcheck.sh`, every 30 s, timeout 10 s, start period 20 s, 3 retries. It asks the RPC with `transmission-remote` on the port from `settings.json` (`rpc-port`, default 9091). Credentials come from `TR_AUTH` (`user:password`) or, when that is unset, from `TRANSMISSION_RPC_USERNAME` and `TRANSMISSION_RPC_PASSWORD` in the container's environment. An HTTP 401 counts as alive, because it means the daemon answered. This covers authentication set in a mounted `settings.json` without the environment variables. Limitation: a non-default `rpc-url` is not honoured; the check uses the default URL.
+The image has a health check: `healthcheck.sh`, every 30 s, timeout 10 s, start period 20 s, 3 retries. It asks the RPC with `transmission-remote` at the address from `settings.json`: `rpc-bind-address` (a wildcard address such as `0.0.0.0` is probed on `127.0.0.1`; default `0.0.0.0`), `rpc-port` (default 9091) and `rpc-url` (default `/transmission/`), so a changed bind address, port or URL (also via `TR_SETTING_RPC_BIND_ADDRESS`, `TR_SETTING_RPC_PORT`, `TR_SETTING_RPC_URL`) is followed. Credentials come from `TR_AUTH` (`user:password`) or, when that is unset, from `TRANSMISSION_RPC_USERNAME` and `TRANSMISSION_RPC_PASSWORD` in the container's environment. When credentials are known, the answer must be successful: a 401 (wrong password) makes the container unhealthy. When no credentials are known, an HTTP 401 ("401: Unauthorized") counts as alive, because the daemon answered; this covers authentication set in a mounted `settings.json` without the environment variables. Not verified: binding the RPC to an IPv6 address (in testing the daemon logged `[::1]:9091` but the port did not accept connections).
 
 ```sh
 docker inspect --format '{{.State.Health.Status}}' transmission
@@ -119,11 +139,11 @@ docker inspect --format '{{.State.Health.Status}}' transmission
 IMAGE=rusty-transmission/transmission:latest scripts/docker-smoke.sh
 ```
 
-The image name is taken from `IMAGE=` or the first argument, and `PLATFORM=` is optional. `scripts/docker-smoke.sh <image>` is equivalent.
+The image name is taken from `IMAGE=` or the first argument, and `PLATFORM=` is optional. `scripts/docker-smoke.sh <image>` is equivalent. It checks: non-root user, health, web UI, `transmission-remote`, environment and authentication handling (including wrong passwords, a wrong-typed value, a mounted `settings.json` and `--user`), clean stop and restart, the local self-test download, a C++ reference daemon downloading from the image, and a second image container with default settings downloading from the first. On a failure its work files are kept in `ci-logs/docker-smoke-p5-<tag>.work/` (also with `KEEP=1`).
 
 ## Acceptance test (real torrent)
 
-The user runs this by hand. It contacts the public network: the torrent's trackers, web seed, DHT and peers.
+The user runs this by hand. It contacts the public network: the torrent's trackers, web seed, DHT and peers. It runs the image's daemon binary with its own settings file (it replaces the image's entrypoint), so it proves that the binaries in the image download a real torrent; the image's entrypoint, defaults and environment handling are covered by `scripts/docker-smoke.sh` (step 9: a fresh image container with its default settings downloads a torrent from another image container).
 
 ```sh
 scripts/real-torrent.sh rusty-transmission/transmission:latest

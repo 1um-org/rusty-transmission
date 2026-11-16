@@ -12,14 +12,19 @@
 #   4 `transmission-remote -l` and `-si` answer inside the container and from a second container of the image on the network
 #   5 env: TR_SETTING_* overrides are visible via session-get; TRANSMISSION_RPC_USERNAME/PASSWORD -> unauthenticated RPC
 #     401, wrong password 401, authenticated 200, the container stays healthy
+#   5b more image cases: a wrong-typed TR_SETTING_* value stops the container with a clear message; a mounted settings.json
+#     (authentication in the file only) keeps working, healthy, with env overrides on top; `--user 4242:4242` runs healthy
 #   6 `docker stop` -> exit code 0 within 10 s, settings.json (with a changed setting) persisted on the volume, a new
 #     container on the same volumes is healthy again and still has the setting
 #   7 download: IMAGE=<image> IMPL=both scripts/real-torrent.sh --local-selftest must print REAL-TORRENT PASS
 #   8 seed-on: the image container (fresh volumes) seeds a generated multi-file torrent on an internal network; a C++
 #     reference daemon (leecher) downloads it completely from it alone (no web seed, no other peer), its files' SHA-256
 #     equal the payload's, and the image daemon's uploadedEver covers the whole payload
+#   9 image to image: a second image container, fresh volumes, its own entrypoint and default settings (no overrides), gets the
+#     torrent via RPC and downloads it from the image seeder into its default download-dir; checksums verified, files owned by 1000
 # Everything runs on an internal Docker network. Names: p5-smoke-<run>-* (<run> is unique per run); containers, volumes and
-# network are removed on every exit path. Helpers (python3, tracker, reference daemon) come from REF_IMAGE
+# network are removed on every exit path. On a failure (or KEEP=1) the work dir (torrents, results, driver output) is
+# copied to ci-logs/docker-smoke-p5-<tag>.work/. Helpers (python3, tracker, reference daemon) come from REF_IMAGE
 # (rusty-transmission/reference:4.1.4). SKIP_SELFTEST=1 skips step 7 (debugging only; the run is then a FAIL).
 set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -38,6 +43,7 @@ P="p5-smoke-$RUN"
 LBL="p5-smoke-run=$RUN"
 LOG="$root/ci-logs/docker-smoke-p5-$tag.log"
 WORK="$root/target/docker-smoke/$RUN"
+KEEPDIR="$root/ci-logs/docker-smoke-p5-$tag.work"
 mkdir -p "$root/ci-logs" "$WORK"; : >"$LOG"
 exec > >(tee -a "$LOG") 2>&1
 
@@ -53,6 +59,8 @@ cleanup() {
   ids=$(docker ps -aq --filter "name=^${P}-" 2>/dev/null); [ -z "$ids" ] || docker rm -f -v $ids >/dev/null 2>&1
   ids=$(docker volume ls -q --filter "label=$LBL" 2>/dev/null); [ -z "$ids" ] || docker volume rm -f $ids >/dev/null 2>&1
   [ -z "$NET" ] || docker network rm "$NET" >/dev/null 2>&1
+  rm -rf "$KEEPDIR" 2>/dev/null
+  if [ ${#FAILS[@]} -gt 0 ] || [ "${KEEP:-0}" = 1 ]; then mkdir -p "$KEEPDIR" && cp -R "$WORK"/. "$KEEPDIR"/ 2>/dev/null; fi
   rm -rf "$WORK" 2>/dev/null
   return 0
 }
@@ -189,12 +197,51 @@ grep -i 'limit' <<<"$out" | head -4
 if [ $rc = 0 ] && grep -q 'Download speed limit' <<<"$out"; then okay "transmission-remote -ne -si works with credentials"; else echo "$out" | head -20; fail "step 5: transmission-remote -ne -si (rc $rc)"; fi
 out=$(docker exec "$C2" transmission-remote 127.0.0.1:9091 -l 2>&1); rc=$?
 if [ $rc != 0 ] && grep -qi '401\|nauthorized' <<<"$out"; then okay "transmission-remote without credentials is refused (401)"; else fail "step 5: transmission-remote without credentials was not refused (rc $rc: $out)"; fi
-if docker exec "$C2" /usr/local/bin/healthcheck.sh >/dev/null 2>&1; then okay "healthcheck.sh exits 0 with authentication on"; else fail "step 5: healthcheck.sh failed with authentication on"; fi
+# healthcheck.sh derives its credentials from TRANSMISSION_RPC_* in the container env: right ones pass, wrong ones fail (401 is
+# only tolerated when no credentials are known at all)
+if docker exec "$C2" /usr/local/bin/healthcheck.sh >/dev/null 2>&1; then okay "healthcheck.sh with the derived credentials exits 0"; else fail "step 5: healthcheck.sh failed with the derived credentials"; fi
+if docker exec -e TRANSMISSION_RPC_PASSWORD=wrong "$C2" /usr/local/bin/healthcheck.sh >/dev/null 2>&1; then fail "step 5: healthcheck.sh passed with a wrong password (vacuous check)"; else okay "healthcheck.sh with a wrong password exits non-zero"; fi
+if docker exec -e TR_AUTH=smoke:wrong "$C2" /usr/local/bin/healthcheck.sh >/dev/null 2>&1; then fail "step 5: healthcheck.sh passed with a wrong TR_AUTH"; else okay "healthcheck.sh with a wrong TR_AUTH exits non-zero"; fi
+if docker exec -e TRANSMISSION_RPC_USERNAME= -e TRANSMISSION_RPC_PASSWORD= "$C2" /usr/local/bin/healthcheck.sh >/dev/null 2>&1; then okay "healthcheck.sh without credentials: 401 counts as alive"; else fail "step 5: healthcheck.sh without credentials failed on a 401"; fi
 pwv=$(docker exec "$C2" jq -r '.["rpc-password"] // .rpc_password' /config/settings.json 2>&1)
 case "$pwv" in "$PW") fail "step 5: rpc-password stored in plain text in settings.json" ;; "{"*) okay "rpc-password is stored salted-hashed" ;; *) fail "step 5: unexpected rpc-password value in settings.json" ;; esac
 sleep 3
 if [ "$(health "$C2")" = healthy ]; then okay "still healthy"; else fail "step 5: $C2 no longer healthy"; fi
 docker rm -f -v "$C2" >/dev/null 2>&1
+
+# ---------------------------------------------------------------- 5b more image cases
+say "STEP 5b wrong-typed env value, mounted settings.json, --user override"
+bounded() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+for e in "TR_SETTING_DHT_ENABLED=no|TR_SETTING_DHT_ENABLED: expects a boolean" "TR_SETTING_PEER_LIMIT_GLOBAL=abc|TR_SETTING_PEER_LIMIT_GLOBAL: expects a number"; do
+  out=$(bounded 60 docker run ${PLAT[@]+"${PLAT[@]}"} --label "$LBL" --rm -e "${e%%|*}" "$IMAGE" 2>&1); rc=$?
+  if [ $rc = 1 ] && grep -q "${e#*|}" <<<"$out"; then okay "${e%%|*}: container refuses to start (exit 1, message names the variable)"
+  else fail "step 5b: ${e%%|*} was not refused (rc $rc: $(head -c 300 <<<"$out"))"; fi
+done
+# a volume that already holds a settings.json (authentication in the file only), made writable for uid 1000
+for v in cfg3 dl3 watch3; do vol "$P-$v"; done
+img_run --rm --user 0:0 -v "$P-cfg3:/config" -v "$P-dl3:/downloads" -v "$P-watch3:/watch" --entrypoint sh "$IMAGE" -c \
+  'printf "%s" "{\"rpc-authentication-required\":true,\"rpc-username\":\"mnt\",\"rpc-password\":\"mntpw\",\"rpc-whitelist-enabled\":false,\"rpc-bind-address\":\"0.0.0.0\",\"speed-limit-down\":11,\"speed-limit-down-enabled\":true}" > /config/settings.json && chown -R 1000:1000 /config /downloads /watch' \
+  || die "step 5b: cannot prepare the mounted-settings volume"
+C3="$P-mounted"
+img_run -d --name "$C3" --network "$NET" -v "$P-cfg3:/config" -v "$P-dl3:/downloads" -v "$P-watch3:/watch" -e TR_SETTING_SPEED_LIMIT_DOWN=55 "$IMAGE" >/dev/null \
+  || die "step 5b: mounted-settings container did not start"
+if wait_healthy "$C3"; then okay "mounted settings.json with authentication in the file: healthy (401 counts as alive)"; else logs_tail "$C3"; fail "step 5b: mounted-settings container not healthy"; fi
+out=$(rpc "$C3" session-get --expect-status 401 2>&1); rc=$?
+if [ $rc = 0 ]; then okay "mounted settings.json: unauthenticated RPC -> 401"; else fail "step 5b: mounted settings.json authentication not in force ($out)"; fi
+out=$(rpc "$C3" session-get --user mnt --pw mntpw --key speed-limit-down 2>&1 | sed -n 2p)
+if [ "$out" = 55 ]; then okay "mounted settings.json: login from the file works, TR_SETTING_SPEED_LIMIT_DOWN (55) beats the file's 11"; else fail "step 5b: mounted settings.json: speed-limit-down is '$out', expected 55"; fi
+docker rm -f -v "$C3" >/dev/null 2>&1
+# --user override with volumes owned by that uid (a file first: Docker re-initialises the owner of an empty volume at every mount)
+for v in cfg4 dl4 watch4; do vol "$P-$v"; done
+img_run --rm --user 0:0 -v "$P-cfg4:/config" -v "$P-dl4:/downloads" -v "$P-watch4:/watch" --entrypoint sh "$IMAGE" \
+  -c 'touch /config/.k /downloads/.k /watch/.k && chown -R 4242:4242 /config /downloads /watch' \
+  || die "step 5b: cannot prepare the --user volumes"
+C4="$P-user"
+img_run -d --name "$C4" --user 4242:4242 --network "$NET" -v "$P-cfg4:/config" -v "$P-dl4:/downloads" -v "$P-watch4:/watch" "$IMAGE" >/dev/null \
+  || die "step 5b: --user container did not start"
+if wait_healthy "$C4"; then okay "--user 4242:4242 with volumes owned by 4242: healthy"; else logs_tail "$C4"; fail "step 5b: --user container not healthy"; fi
+if [ "$(docker exec "$C4" id -u)" = 4242 ] && docker exec "$C4" sh -c 'test -s /config/settings.json'; then okay "--user: runs as 4242, settings.json written"; else fail "step 5b: --user container is not uid 4242 or has no settings.json"; fi
+docker rm -f -v "$C4" >/dev/null 2>&1
 
 # ---------------------------------------------------------------- 6 clean stop, persistence, restart
 say "STEP 6 clean stop, persistence, restart on the same volumes"
@@ -262,20 +309,41 @@ docker run -d --name "$LEECH" --label "$LBL" --network "$NET" -v "$P-lcfg:/cfg" 
   --entrypoint sh "$REF_IMAGE" -c 'mkdir -p /cfg && cp /work/settings-leech.json /cfg/settings.json && exec transmission-daemon -f -g /cfg --log-level=info' >/dev/null \
   || die "step 8: reference leecher did not start"
 ih=$(python3 -I -c 'import json,sys; print(json.loads(sys.argv[1])["infohash"])' "$gen")
+nfiles=$(python3 -I -c 'import json,sys; print(json.loads(sys.argv[1])["files"])' "$gen")
 DRV_ARGS=(-v "$P-ldl:/dl:ro")
 lout="$WORK/leech.out"
 drv leech 600 run --host "$LEECH" --label leecher --torrent "$TORRENT" --out /work/result-leech.json --deadline 300 \
   --expect-infohash "$ih" --expect-checksums /work/expect-checksums.txt >"$lout" 2>&1; lrc=$?
 DRV_ARGS=()
 grep -E 'CHECK|RESULT|SHA256' "$lout" | tail -40
-if [ $lrc = 0 ] && grep -q 'CHECK ok   expected-checksums: 7 matched, 0 mismatched' "$lout" && grep -q 'CHECK ok   reached-100-percent' "$lout"; then
-  okay "step 8: leecher reached 100 %, 7 files match the payload's SHA-256, verified"
+if [ $lrc = 0 ] && grep -q "CHECK ok   expected-checksums: $nfiles matched, 0 mismatched" "$lout" && grep -q 'CHECK ok   reached-100-percent' "$lout"; then
+  okay "step 8: leecher reached 100 %, $nfiles files match the payload's SHA-256, verified"
 else fail "step 8: leecher did not download the payload completely/correctly (driver exit $lrc)"; tail -20 "$lout"; logs_tail "$LEECH"; logs_tail "$SEED"; fi
 up=$(rpc "$SEED" torrent-get --args '{"ids":["'"$ih"'"],"fields":["uploadedEver","totalSize"]}' 2>&1 | sed -n 2p)
 say "image daemon torrent-get: $up"
 if python3 -I -c 'import json,sys; t=json.loads(sys.argv[1])["torrents"][0]; sys.exit(0 if t["uploadedEver"]>=t["totalSize"]>0 else 1)' "$up" 2>/dev/null; then
   okay "step 8: the image daemon uploaded the whole payload (uploadedEver >= totalSize)"
 else fail "step 8: the image daemon's uploadedEver does not cover the payload ($up)"; fi
+
+# ---------------------------------------------------------------- 9 image to image, defaults only
+say "STEP 9 image leecher (own entrypoint, default settings, no overrides) downloads from the image seeder"
+IL="$P-imgleech"
+for v in icfg idl iwatch; do vol "$P-$v"; done
+img_run -d --name "$IL" --network "$NET" -v "$P-icfg:/config" -v "$P-idl:/downloads" -v "$P-iwatch:/watch" "$IMAGE" >/dev/null \
+  || die "step 9: image leecher did not start"
+wait_healthy "$IL" || { logs_tail "$IL"; die "step 9: image leecher not healthy"; }
+DRV_ARGS=(-v "$P-idl:/dl:ro")
+iout="$WORK/imgleech.out"
+drv imgleech 600 run --host "$IL" --label image-leecher --torrent "$TORRENT" --out /work/result-imgleech.json --deadline 300 \
+  --expect-infohash "$ih" --expect-checksums /work/expect-checksums.txt --download-dir "" --check-dir /dl/complete >"$iout" 2>&1; irc=$?
+DRV_ARGS=()
+grep -E 'CHECK|RESULT|SHA256' "$iout" | tail -40
+if [ $irc = 0 ] && grep -q "CHECK ok   expected-checksums: $nfiles matched, 0 mismatched" "$iout" && grep -q 'CHECK ok   reached-100-percent' "$iout"; then
+  okay "step 9: the image daemon (default settings) downloaded the payload from the image seeder, $nfiles files verified in /downloads/complete"
+else fail "step 9: image leecher did not download the payload completely/correctly (driver exit $irc)"; tail -20 "$iout"; logs_tail "$IL"; logs_tail "$SEED"; fi
+if [ "$(docker exec "$IL" sh -c 'stat -c %u /downloads/complete/ua-selftest/a.bin' 2>/dev/null)" = 1000 ]; then okay "downloaded files are owned by uid 1000"; else fail "step 9: downloaded files are not owned by uid 1000"; fi
+docker stop -t 10 "$IL" >/dev/null 2>&1; ec=$(docker inspect -f '{{.State.ExitCode}}' "$IL")
+if [ "$ec" = 0 ]; then okay "image leecher exit code 0 after docker stop"; else fail "step 9: image leecher exit code $ec after docker stop"; fi
 docker stop -t 10 "$SEED" >/dev/null 2>&1; ec=$(docker inspect -f '{{.State.ExitCode}}' "$SEED")
 if [ "$ec" = 0 ]; then okay "seeder container exit code 0 after docker stop"; else fail "step 8: seeder exit code $ec after docker stop"; fi
 
