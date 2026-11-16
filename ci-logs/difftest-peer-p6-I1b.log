@@ -1,0 +1,49 @@
+==> build C++ driver (reference image)
+built /w/target/difftest-peer/cpp-driver-peer
+==> build Rust driver (dev image)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling difftest v0.1.0 (/w/tools/difftest)
+    Finished `release` profile [optimized] target(s) in 14.71s
+==> generate corpus (count=3000 session-count=1500 seed=20261115)
+compact: 204 seeds, 2746 unique inputs
+bitfield: 132 seeds, 3029 unique inputs
+clientid: 810 seeds, 3608 unique inputs
+mse: 63 seeds, 2947 unique inputs
+announce: 64 seeds, 2968 unique inputs
+scrape: 63 seeds, 2685 unique inputs
+msgs: 460 seeds, 1900 unique inputs
+handshake: 99 seeds, 1572 unique inputs
+==> run C++ driver
+cpp-driver-peer compact: 2746 inputs, 0 crash/hang
+cpp-driver-peer bitfield: 3029 inputs, 0 crash/hang
+cpp-driver-peer clientid: 3608 inputs, 0 crash/hang
+cpp-driver-peer mse: 2947 inputs, 0 crash/hang
+cpp-driver-peer announce: 2968 inputs, 0 crash/hang
+cpp-driver-peer scrape: 2685 inputs, 0 crash/hang
+cpp-driver-peer msgs: 1900 inputs, 0 crash/hang
+cpp-driver-peer handshake: 1572 inputs, 0 crash/hang
+==> run Rust driver (release)
+difftest-peer compact: 2746 inputs, 0 crash/hang
+difftest-peer bitfield: 3029 inputs, 0 crash/hang
+difftest-peer clientid: 3608 inputs, 0 crash/hang
+difftest-peer mse: 2947 inputs, 0 crash/hang
+difftest-peer announce: 2968 inputs, 0 crash/hang
+difftest-peer scrape: 2685 inputs, 0 crash/hang
+difftest-peer msgs: 1900 inputs, 0 crash/hang
+difftest-peer handshake: 1572 inputs, 0 crash/hang
+==> compare
+C++ reference (rusty-transmission/reference:4.1.4, -DNDEBUG) vs Rust release
+
+mode       inputs   agree   differ  rust_crash  cpp_crash  classes   cpp outcome mix
+compact      2746    2746        0           0          0        0   SHORT=11 none=594 peers=2141
+bitfield     3029    3029        0           0          0        0   ok=3029
+clientid     3608    3608        0           0          0        0   ok=3608
+mse          2947    2947        0           0          0        0   ok=2947
+announce     2968    2968        0           0          0        0   failure=261 ok=2707
+scrape       2685    2685        0           0          0        0   failure=213 ok=2472
+msgs         1900    1900        0           0          0        0   ok=1106 peer-error=794
+handshake    1572    1572        0           0          0        0   connected=175 pending=494 rejected=903
+
+records counted as agreeing only after masking the LTEP `v` value (finding A1, dangling view in the Rust port): 0
+log: ci-logs/difftest-peer-p4.log
