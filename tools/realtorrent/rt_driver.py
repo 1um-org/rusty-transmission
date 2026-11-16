@@ -6,7 +6,7 @@ container on the test network (the daemons' RPC port is not published to the hos
   info TORRENT                     print JSON: info-hash, name, total size, files (checked before anything is started)
   settings --out F --impl I ...    write the daemon settings (docker/swarm/settings.json plus overrides)
   gen --out DIR ...                (selftest) generate the payload tree, the checksum list and the .torrent files
-  seed --host H --torrent T ...    (selftest) add the torrent to the seeder, wait until it seeds and the tracker lists it
+  seed --host H --torrent T ...    (selftest, docker-smoke) add the torrent to the seeder, wait until it seeds and the tracker lists it
   run  --host H --torrent T ...    download flow against one daemon: add, poll to 100 %, verify, checksums, stop
   compare A.json B.json            per-file SHA-256 equality between implementations
   wait URL [...]                   wait until the URLs answer (HTTP 200)
@@ -211,7 +211,7 @@ def cmd_seed(a):
     rpc = Rpc(a.host)
     log("seeder %s version %s" % (a.host, rpc.wait_ready()))
     res = rpc.call("torrent_add", {"metainfo": base64.b64encode(open(a.torrent, "rb").read()).decode(),
-                                   "download_dir": "/dl", "paused": False})
+                                   "download_dir": a.download_dir, "paused": False})
     tid = (res.get("torrent_added") or res.get("torrent_duplicate"))["hash_string"]
     assert tid == t["infohash"], (tid, t["infohash"])
     end = time.monotonic() + 120
@@ -491,7 +491,7 @@ def main():
     p.add_argument("--tracker", required=True); p.add_argument("--webseed", required=True); p.add_argument("--seed", type=int, default=20261115)
     p.set_defaults(fn=cmd_gen)
     p = sp.add_parser("seed"); p.add_argument("--host", required=True); p.add_argument("--torrent", required=True)
-    p.add_argument("--tracker", required=True); p.set_defaults(fn=cmd_seed)
+    p.add_argument("--tracker", required=True); p.add_argument("--download-dir", default="/dl"); p.set_defaults(fn=cmd_seed)
     p = sp.add_parser("run"); p.add_argument("--host", required=True); p.add_argument("--torrent", required=True)
     p.add_argument("--label", required=True); p.add_argument("--out", required=True)
     p.add_argument("--expect-infohash", default=""); p.add_argument("--expect-checksums", default="")

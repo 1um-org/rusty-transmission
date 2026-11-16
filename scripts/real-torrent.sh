@@ -254,6 +254,14 @@ run_impl() {   # run_impl rust|ref
   else image="$REF_IMAGE"; daemon=transmission-daemon; fi
   track_c "$c"; track_v "$cfgv"; track_v "$dlv"
   docker volume create "$dlv" >/dev/null; docker volume create "$cfgv" >/dev/null
+  if [ "$impl" = rust ] && [ -n "$IMAGE" ]; then
+    # P5-U2: a non-root image (USER 1000:1000) cannot write to fresh root-owned named volumes: hand them to the image's user
+    local iu; iu=$(docker image inspect -f '{{.Config.User}}' "$image" 2>/dev/null)
+    case "$iu" in ""|0|0:*|root|root:*) ;; *)
+      docker run --rm --user 0:0 -v "$cfgv:/cfg" -v "$dlv:/dl" --entrypoint chown "$image" "$iu" /cfg /dl >/dev/null \
+        || { fail "$impl: cannot prepare the volumes for $image (user $iu)"; return; } ;;
+    esac
+  fi
   docker run -d --name "$c" --network "$NET" -v "$cfgv:/cfg" -v "$dlv:/dl" -v "$WORK:/work:ro" \
     ${mounts[@]+"${mounts[@]}"} ${env[@]+"${env[@]}"} -e DAEMON="$daemon" --entrypoint sh "$image" \
     -c 'mkdir -p /cfg && cp /work/settings-'"$impl"'.json /cfg/settings.json && exec "$DAEMON" -f -g /cfg --log-level=info' >/dev/null \
