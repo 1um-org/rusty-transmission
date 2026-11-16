@@ -510,6 +510,19 @@ pub struct tr_bandwidth {
     peer_: shim::WeakPtr<tr_peerIo>,
     priority_: tr_priority_t,
 }
+// [deviation: bandwidth.007]
+impl tr_bandwidth {
+    /// `*parent_` as a shared reference, `None` if there is no parent.
+    fn parent_ref(&self) -> Option<&tr_bandwidth> {
+        // SAFETY: parent_ is null or a live node: a child deparents itself (Drop) before its parent is freed, and the borrow of self covers the returned reference.
+        unsafe { self.parent_.as_ref() }
+    }
+    /// `**parent` as an exclusive reference, `None` if there is no parent; takes the field so callers can hold other borrows of the node (band_ guard).
+    fn parent_mut(parent: &mut *mut tr_bandwidth) -> Option<&mut tr_bandwidth> {
+        // SAFETY: as in parent_ref(); the tree is only touched through one node's exclusive borrow at a time, so no other reference to the parent is live here.
+        unsafe { (*parent).as_mut() }
+    }
+}
 //|
 //| /* @} */
 //|
@@ -671,7 +684,8 @@ impl tr_bandwidth {
 //| {
 impl tr_bandwidth {
     pub fn new(parent: Option<&mut tr_bandwidth>, is_group: bool) -> Box<Self> {
-        let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
+        // [deviation: bandwidth.007]
+        let mut this = Box::new(Self {
             // [deviation: bandwidth.002]
             // [deviation: bandwidth.006]
             band_: std::sync::Mutex::new([tr_bandwidth__Band::new(), tr_bandwidth__Band::new()]),
@@ -679,13 +693,11 @@ impl tr_bandwidth {
             parent_: std::ptr::null_mut(),
             peer_: shim::WeakPtr::default(),
             priority_: if is_group { tr_priority_t(i8::MAX) } else { TR_PRI_NORMAL },
-        }));
+        });
 //|     set_parent(parent);
-        // SAFETY: this_ptr was just allocated by Box::into_raw and is not freed before the end of this constructor
-        unsafe { (*this_ptr).set_parent(parent); }
+        this.set_parent(parent);
 //| }
-        // SAFETY: this_ptr came from Box::into_raw above and is turned back into the returned Box exactly once
-        unsafe { Box::from_raw(this_ptr) }
+        this
     }
 }
 //|
@@ -737,8 +749,9 @@ impl tr_bandwidth {
         }
 //|
 //|     remove_child(parent_->children_, this);
-        // SAFETY: parent_ is non-null and live, because a child deparents itself before its parent is freed
-        unsafe { deparent_helpers::remove_child(&mut (*self.parent_).children_, self as *mut Self) };
+        // [deviation: bandwidth.007]
+        let me = self as *mut Self;
+        if let Some(parent) = Self::parent_mut(&mut self.parent_) { deparent_helpers::remove_child(&mut parent.children_, me); }
 //|     parent_ = nullptr;
         self.parent_ = std::ptr::null_mut();
 //| }
@@ -930,13 +943,14 @@ impl tr_bandwidth {
 //|     {
         for io in refs.iter() {
 //|         io->flush_outgoing_protocol_msgs();
-            // SAFETY: io holds a strong reference to the live peer-io for the rest of this function
-            unsafe { (*io.get()).flush_outgoing_protocol_msgs() };
+            // [deviation: bandwidth.007]
+            // SAFETY: io holds a strong reference to the live peer-io for the rest of this function, and nothing else borrows it while the reference is used.
+            let peer = unsafe { &mut *io.get() };
+            peer.flush_outgoing_protocol_msgs();
 //|
 //|         switch (io->priority())
 //|         {
-            // SAFETY: io holds a strong reference to the live peer-io for the rest of this function
-            let __c: i32 = match unsafe { (*io.get()).priority() } { TR_PRI_HIGH => 0, TR_PRI_NORMAL => 1, TR_PRI_LOW => 2, _ => 3 };
+            let __c: i32 = match peer.priority() { TR_PRI_HIGH => 0, TR_PRI_NORMAL => 1, TR_PRI_LOW => 2, _ => 3 };
             'sw: {
 //|         case TR_PRI_HIGH:
 //|             high.push_back(io.get());
@@ -990,11 +1004,12 @@ impl tr_bandwidth {
 //|     {
         for io in refs.iter() {
 //|         io->set_enabled(TR_UP, io->has_bandwidth_left(TR_UP));
-            // SAFETY: io holds a strong reference to the live peer-io for the rest of this function
-            unsafe { (*io.get()).set_enabled(TR_UP, (*io.get()).has_bandwidth_left(TR_UP)) };
+            // [deviation: bandwidth.007]
+            // SAFETY: io holds a strong reference to the live peer-io for the rest of this function, and nothing else borrows it while the reference is used.
+            let peer = unsafe { &mut *io.get() };
+            peer.set_enabled(TR_UP, peer.has_bandwidth_left(TR_UP));
 //|         io->set_enabled(TR_DOWN, io->has_bandwidth_left(TR_DOWN));
-            // SAFETY: io holds a strong reference to the live peer-io for the rest of this function
-            unsafe { (*io.get()).set_enabled(TR_DOWN, (*io.get()).has_bandwidth_left(TR_DOWN)) };
+            peer.set_enabled(TR_DOWN, peer.has_bandwidth_left(TR_DOWN));
 //|     }
         }
 //| }
@@ -1024,8 +1039,7 @@ impl tr_bandwidth {
         // [deviation: bandwidth.002]
         if !self.parent_.is_null() && self.band_.lock().unwrap()[dir.0 as usize].honor_parent_limits_ && byte_count > 0 {
 //|         byte_count = parent_->clamp(dir, byte_count);
-            // SAFETY: parent_ is non-null and outlives this child, which deparents itself when dropped
-            byte_count = unsafe { (*self.parent_).clamp(dir, byte_count) };
+            byte_count = self.parent_ref().unwrap().clamp(dir, byte_count);
 //|     }
         }
 //|
@@ -1073,8 +1087,7 @@ impl tr_bandwidth {
 //|     {
         if !self.parent_.is_null() {
 //|         parent_->notify_bandwidth_consumed(dir, byte_count, is_piece_data, now);
-            // SAFETY: parent_ is non-null and outlives this child, which deparents itself when dropped
-            unsafe { (*self.parent_).notify_bandwidth_consumed(dir, byte_count, is_piece_data, now) };
+            Self::parent_mut(&mut self.parent_).unwrap().notify_bandwidth_consumed(dir, byte_count, is_piece_data, now);
 //|     }
         }
 //| }
@@ -1116,5 +1129,68 @@ impl tr_bandwidth {
 //|     set_limited(TR_DOWN, limits.down_limited);
         self.set_limited(TR_DOWN, limits.down_limited);
 //| }
+    }
+}
+
+// Phase 6 (U14): tree tests for the parent/child pointer handling (no upstream counterpart).
+#[cfg(test)]
+mod p6_bandwidth_tests {
+    use super::*;
+
+    fn byps(n: u64) -> tr_bandwidth__Speed {
+        tr_bandwidth__Speed::new__2(n, SpeedUnits::Byps)
+    }
+
+    #[test]
+    fn child_clamp_follows_parent_limit_and_consumption_propagates() {
+        let mut root = tr_bandwidth::new__2(true);
+        let mut child = tr_bandwidth::new(Some(&mut root), false);
+        assert_eq!(root.children_.len(), 1);
+        assert!(!child.parent_.is_null());
+        // no limit anywhere
+        assert_eq!(child.clamp(TR_DOWN, 5000), 5000);
+        // the parent is limited to 1000 bytes per 1000 ms period
+        root.set_limited(TR_DOWN, true);
+        root.set_desired_speed(TR_DOWN, byps(1000));
+        root.allocate(1000);
+        assert_eq!(root.clamp(TR_DOWN, 5000), 1000);
+        assert_eq!(child.clamp(TR_DOWN, 5000), 1000);
+        // a child that does not honour the parent's limit is not clamped by it
+        child.honor_parent_limits(TR_DOWN, false);
+        assert_eq!(child.clamp(TR_DOWN, 5000), 5000);
+        child.honor_parent_limits(TR_DOWN, true);
+        // consumption in the child is charged to the parent (raw, not piece data)
+        child.notify_bandwidth_consumed(TR_DOWN, 300, false, 1);
+        assert_eq!(root.clamp(TR_DOWN, 5000), 700);
+        assert_eq!(child.clamp(TR_DOWN, 5000), 700);
+        // piece data does not reduce the allowance
+        child.notify_bandwidth_consumed(TR_DOWN, 300, true, 2);
+        assert_eq!(child.clamp(TR_DOWN, 5000), 700);
+        // the other direction is independent
+        assert_eq!(child.clamp(TR_UP, 5000), 5000);
+    }
+
+    #[test]
+    fn dropping_a_child_deparents_it_and_set_parent_moves_it() {
+        let mut a = tr_bandwidth::new__2(true);
+        let mut b = tr_bandwidth::new__2(true);
+        {
+            let child = tr_bandwidth::new(Some(&mut a), false);
+            assert_eq!(a.children_.len(), 1);
+            drop(child);
+        }
+        assert!(a.children_.is_empty());
+        let mut c1 = tr_bandwidth::new(Some(&mut a), false);
+        let c2 = tr_bandwidth::new(Some(&mut a), false);
+        assert_eq!(a.children_.len(), 2);
+        c1.set_parent(Some(&mut b));
+        assert_eq!(a.children_.len(), 1);
+        assert_eq!(b.children_.len(), 1);
+        assert!(std::ptr::eq(c1.parent_, &*b as *const tr_bandwidth as *mut tr_bandwidth));
+        c1.set_parent(None);
+        assert!(b.children_.is_empty());
+        assert!(c1.parent_.is_null());
+        drop(c2);
+        assert!(a.children_.is_empty());
     }
 }

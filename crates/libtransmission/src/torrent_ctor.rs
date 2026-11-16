@@ -145,12 +145,12 @@ impl tr_ctor {
 //|     void set_files_wanted(tr_file_index_t const* files, tr_file_index_t n_files, bool wanted)
 //|     {
 impl tr_ctor {
-    pub fn set_files_wanted(&mut self, files: *const tr_file_index_t, n_files: tr_file_index_t, wanted: bool) {
+    // [deviation: torrent_ctor.103]
+    pub fn set_files_wanted(&mut self, files: &[tr_file_index_t], wanted: bool) {
 //|         auto& indices = wanted ? wanted_ : unwanted_;
         let indices = if wanted { &mut self.wanted_ } else { &mut self.unwanted_ };
 //|         indices.assign(files, files + n_files);
-        // SAFETY: files points at n_files entries, as the caller passes them.
-        *indices = unsafe { slice_from_raw_parts(files, n_files) }.to_vec();
+        *indices = files.to_vec();
 //|     }
     }
 }
@@ -163,15 +163,15 @@ impl tr_ctor {
 //|     void set_file_priorities(tr_file_index_t const* const files, tr_file_index_t const n_files, tr_priority_t const priority)
 //|     {
 impl tr_ctor {
-    pub fn set_file_priorities(&mut self, files: *const tr_file_index_t, n_files: tr_file_index_t, priority: tr_priority_t) {
+    // [deviation: torrent_ctor.103]
+    pub fn set_file_priorities(&mut self, files: &[tr_file_index_t], priority: tr_priority_t) {
 //|         switch (priority)
 //|         {
 match priority {
 //|         case TR_PRI_LOW:
 TR_PRI_LOW => {
 //|             low_.assign(files, files + n_files);
-            // SAFETY: files points at n_files entries, as the caller passes them.
-            self.low_ = unsafe { slice_from_raw_parts(files, n_files) }.to_vec();
+            self.low_ = files.to_vec();
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
 }
@@ -179,8 +179,7 @@ TR_PRI_LOW => {
 //|         case TR_PRI_HIGH:
 TR_PRI_HIGH => {
 //|             high_.assign(files, files + n_files);
-            // SAFETY: files points at n_files entries, as the caller passes them.
-            self.high_ = unsafe { slice_from_raw_parts(files, n_files) }.to_vec();
+            self.high_ = files.to_vec();
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
 }
@@ -188,8 +187,7 @@ TR_PRI_HIGH => {
 //|         default: // TR_PRI_NORMAL
 _ => {
 //|             normal_.assign(files, files + n_files);
-            // SAFETY: files points at n_files entries, as the caller passes them.
-            self.normal_ = unsafe { slice_from_raw_parts(files, n_files) }.to_vec();
+            self.normal_ = files.to_vec();
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
 }
@@ -552,6 +550,19 @@ use libc;
 use crate::error::*;
 //| #include "libtransmission/utils.h" // for tr_file_read()
 use crate::utils::*;
+// [deviation: torrent_ctor.104]
+/// A C string argument of the public C API as a byte string; null reads as "".
+/// Safe fn because every public function of this module takes its C arguments as raw pointers and trusts the caller, as upstream does.
+fn c_arg_sv<'a>(p: *const c_char) -> &'a [u8] {
+    // SAFETY: a non-null p is a NUL-terminated C string supplied by the caller that outlives the call, as in upstream.
+    unsafe { cstr_to_sv(p) }
+}
+// [deviation: torrent_ctor.104]
+/// A pointer plus count argument of the public C API as a slice; the count 0 reads as empty whatever the pointer.
+fn c_arg_slice<'a, T>(p: *const T, n: usize) -> &'a [T] {
+    // SAFETY: p points at n valid entries that outlive the call, as the caller passes them (n == 0 never reads p).
+    unsafe { slice_from_raw_parts(p, n) }
+}
 //|
 //| using namespace std::literals;
 // [no-equivalent: using-directive]
@@ -581,17 +592,16 @@ impl tr_ctor {
             should_delete_source_file_: false,
         };
 //|     set_download_dir(TR_FALLBACK, session->downloadDir());
-        // SAFETY: session is the live session that owns this ctor, as upstream requires.
-        this.set_download_dir(TR_FALLBACK, unsafe { (*session).downloadDir() });
+        // [deviation: torrent_ctor.104]
+        // SAFETY: session is the live session that owns this ctor, as upstream requires; the reference ends with this constructor.
+        let session = unsafe { &*session };
+        this.set_download_dir(TR_FALLBACK, session.downloadDir());
 //|     set_paused(TR_FALLBACK, session->shouldPauseAddedTorrents());
-        // SAFETY: session is the live session that owns this ctor, as upstream requires.
-        this.set_paused(TR_FALLBACK, unsafe { (*session).shouldPauseAddedTorrents() });
+        this.set_paused(TR_FALLBACK, session.shouldPauseAddedTorrents());
 //|     set_peer_limit(TR_FALLBACK, session->peerLimitPerTorrent());
-        // SAFETY: session is the live session that owns this ctor, as upstream requires.
-        this.set_peer_limit(TR_FALLBACK, unsafe { (*session).peerLimitPerTorrent() } as u16);
+        this.set_peer_limit(TR_FALLBACK, session.peerLimitPerTorrent() as u16);
 //|     set_should_delete_source_file(session->shouldDeleteSource());
-        // SAFETY: session is the live session that owns this ctor, as upstream requires.
-        this.set_should_delete_source_file(unsafe { (*session).shouldDeleteSource() });
+        this.set_should_delete_source_file(session.shouldDeleteSource());
 //| }
         this
     }
@@ -718,8 +728,7 @@ pub fn tr_ctorFree(ctor: *mut tr_ctor) {
 //| {
 pub fn tr_ctorSetMetainfoFromFile(ctor: &mut tr_ctor, filename: *const c_char, error: Option<&mut tr_error>) -> bool {
 //|     return ctor->set_metainfo_from_file(std::string_view{ filename != nullptr ? filename : "" }, error);
-        // SAFETY: a non-null filename is a NUL-terminated C string supplied by the caller, as in upstream.
-    return ctor.set_metainfo_from_file(unsafe { cstr_to_sv(if !filename.is_null() { filename } else { c"".as_ptr() }) }, error);
+    return ctor.set_metainfo_from_file(c_arg_sv(filename), error);
 //| }
 }
 //|
@@ -727,8 +736,7 @@ pub fn tr_ctorSetMetainfoFromFile(ctor: &mut tr_ctor, filename: *const c_char, e
 //| {
 pub fn tr_ctorSetMetainfo(ctor: &mut tr_ctor, metainfo: *const c_char, len: usize, error: Option<&mut tr_error>) -> bool {
 //|     auto const metainfo_sv = len == 0 || metainfo == nullptr ? ""sv : std::string_view{ metainfo, len };
-        // SAFETY: metainfo points at len bytes, as the caller passes them.
-    let metainfo_sv: &[u8] = if len == 0 || metainfo.is_null() { sv!("") } else { unsafe { slice_from_raw_parts(metainfo as *const u8, len) } };
+    let metainfo_sv: &[u8] = if len == 0 || metainfo.is_null() { sv!("") } else { c_arg_slice(metainfo as *const u8, len) };
 //|     return ctor->set_metainfo(metainfo_sv, error);
     return ctor.set_metainfo(metainfo_sv, error);
 //| }
@@ -738,8 +746,7 @@ pub fn tr_ctorSetMetainfo(ctor: &mut tr_ctor, metainfo: *const c_char, len: usiz
 //| {
 pub fn tr_ctorSetMetainfoFromMagnetLink(ctor: &mut tr_ctor, magnet: *const c_char, error: Option<&mut tr_error>) -> bool {
 //|     auto const magnet_sv = std::string_view{ magnet != nullptr ? magnet : "" };
-        // SAFETY: a non-null magnet is a NUL-terminated C string supplied by the caller, as in upstream.
-    let magnet_sv: &[u8] = unsafe { cstr_to_sv(if !magnet.is_null() { magnet } else { c"".as_ptr() }) };
+    let magnet_sv: &[u8] = c_arg_sv(magnet);
 //|     return ctor->set_metainfo_from_magnet_link(magnet_sv, error);
     return ctor.set_metainfo_from_magnet_link(magnet_sv, error);
 //| }
@@ -762,7 +769,7 @@ pub fn tr_ctorGetSourceFile(ctor: &tr_ctor) -> *const c_char {
 //| {
 pub fn tr_ctorSetFilePriorities(ctor: &mut tr_ctor, files: *const tr_file_index_t, n_files: tr_file_index_t, priority: tr_priority_t) {
 //|     ctor->set_file_priorities(files, n_files, priority);
-    ctor.set_file_priorities(files, n_files, priority);
+    ctor.set_file_priorities(c_arg_slice(files, n_files as usize), priority);
 //| }
 }
 //|
@@ -770,7 +777,7 @@ pub fn tr_ctorSetFilePriorities(ctor: &mut tr_ctor, files: *const tr_file_index_
 //| {
 pub fn tr_ctorSetFilesWanted(ctor: &mut tr_ctor, files: *const tr_file_index_t, n_files: tr_file_index_t, wanted: bool) {
 //|     ctor->set_files_wanted(files, n_files, wanted);
-    ctor.set_files_wanted(files, n_files, wanted);
+    ctor.set_files_wanted(c_arg_slice(files, n_files as usize), wanted);
 //| }
 }
 //|
@@ -826,8 +833,7 @@ pub fn tr_ctorSetPeerLimit(ctor: &mut tr_ctor, mode: tr_ctorMode, peer_limit: u1
 //| {
 pub fn tr_ctorSetDownloadDir(ctor: &mut tr_ctor, mode: tr_ctorMode, dir: *const c_char) {
 //|     ctor->set_download_dir(mode, std::string_view{ dir != nullptr ? dir : "" });
-        // SAFETY: a non-null dir is a NUL-terminated C string supplied by the caller, as in upstream.
-    ctor.set_download_dir(mode, unsafe { cstr_to_sv(if !dir.is_null() { dir } else { c"".as_ptr() }) });
+    ctor.set_download_dir(mode, c_arg_sv(dir));
 //| }
 }
 //|
@@ -835,8 +841,7 @@ pub fn tr_ctorSetDownloadDir(ctor: &mut tr_ctor, mode: tr_ctorMode, dir: *const 
 //| {
 pub fn tr_ctorSetIncompleteDir(ctor: &mut tr_ctor, dir: *const c_char) {
 //|     ctor->set_incomplete_dir(std::string_view{ dir != nullptr ? dir : "" });
-        // SAFETY: a non-null dir is a NUL-terminated C string supplied by the caller, as in upstream.
-    ctor.set_incomplete_dir(unsafe { cstr_to_sv(if !dir.is_null() { dir } else { c"".as_ptr() }) });
+    ctor.set_incomplete_dir(c_arg_sv(dir));
 //| }
 }
 //|
@@ -921,4 +926,71 @@ pub fn tr_ctorGetMetainfo(ctor: &tr_ctor) -> *const tr_torrent_metainfo {
 //|     return std::empty(metainfo.info_hash_string()) ? nullptr : &metainfo;
     return if metainfo.base.info_hash_string().empty() { std::ptr::null() } else { metainfo as *const tr_torrent_metainfo };
 //| }
+}
+
+// Phase 6 (U14): tests for the slice-based setters, the null-tolerant C string arguments and the session fallbacks (no upstream counterpart).
+#[cfg(test)]
+mod p6_ctor_tests {
+    use super::*;
+    use crate::tests::test_fixtures::SessionTest;
+
+    #[test]
+    fn files_wanted_and_priorities_copy_the_slice() {
+        crate::shim::gtest::run_test_f::<SessionTest>("SessionTest", "p6_ctor_files", |this| {
+            let ctor = tr_ctorNew(this.session_);
+            // SAFETY: ctor was just returned by tr_ctorNew and is freed below.
+            let c = unsafe { &mut *ctor };
+            let files: [tr_file_index_t; 3] = [4, 1, 9];
+            tr_ctorSetFilesWanted(c, files.as_ptr(), 3, true);
+            tr_ctorSetFilesWanted(c, files.as_ptr(), 2, false);
+            assert_eq!(c.wanted_, vec![4, 1, 9]);
+            assert_eq!(c.unwanted_, vec![4, 1]);
+            tr_ctorSetFilePriorities(c, files.as_ptr(), 1, TR_PRI_LOW);
+            tr_ctorSetFilePriorities(c, files.as_ptr(), 2, TR_PRI_HIGH);
+            tr_ctorSetFilePriorities(c, files.as_ptr(), 3, TR_PRI_NORMAL);
+            assert_eq!(c.low_, vec![4]);
+            assert_eq!(c.high_, vec![4, 1]);
+            assert_eq!(c.normal_, vec![4, 1, 9]);
+            // a zero count never reads the pointer and clears the list
+            tr_ctorSetFilesWanted(c, std::ptr::null(), 0, true);
+            tr_ctorSetFilePriorities(c, std::ptr::null(), 0, TR_PRI_HIGH);
+            assert!(c.wanted_.is_empty());
+            assert!(c.high_.is_empty());
+            // the safe slice API does the same
+            c.set_files_wanted(&files[1..], false);
+            assert_eq!(c.unwanted_, vec![1, 9]);
+            tr_ctorFree(ctor);
+        });
+    }
+
+    #[test]
+    fn null_c_strings_read_as_empty_and_fallbacks_come_from_the_session() {
+        crate::shim::gtest::run_test_f::<SessionTest>("SessionTest", "p6_ctor_strings", |this| {
+            let ctor = tr_ctorNew(this.session_);
+            // SAFETY: ctor was just returned by tr_ctorNew and is freed below.
+            let c = unsafe { &mut *ctor };
+            // SAFETY: session_ is the live session created in SetUp().
+            let session = unsafe { &*this.session_ };
+            assert_eq!(c.download_dir(TR_FALLBACK), session.downloadDir());
+            assert_eq!(c.paused(TR_FALLBACK), Some(session.shouldPauseAddedTorrents()));
+            assert_eq!(c.peer_limit(TR_FALLBACK), Some(session.peerLimitPerTorrent() as u16));
+            assert_eq!(c.should_delete_source_file(), session.shouldDeleteSource());
+
+            tr_ctorSetDownloadDir(c, TR_FORCE, std::ptr::null());
+            assert_eq!(c.download_dir(TR_FORCE), &Vec::<u8>::new());
+            tr_ctorSetDownloadDir(c, TR_FORCE, c"/some/dir".as_ptr());
+            assert_eq!(c.download_dir(TR_FORCE), b"/some/dir");
+            tr_ctorSetIncompleteDir(c, c"/inc".as_ptr());
+            assert_eq!(c.incomplete_dir(), b"/inc");
+            tr_ctorSetIncompleteDir(c, std::ptr::null());
+            assert!(c.incomplete_dir().is_empty());
+
+            // null / empty metainfo and magnet are parse errors, not crashes
+            assert!(!tr_ctorSetMetainfo(c, std::ptr::null(), 5, None));
+            assert!(!tr_ctorSetMetainfo(c, c"x".as_ptr(), 0, None));
+            assert!(!tr_ctorSetMetainfoFromMagnetLink(c, std::ptr::null(), None));
+            assert!(!tr_ctorSetMetainfoFromFile(c, std::ptr::null(), None));
+            tr_ctorFree(ctor);
+        });
+    }
 }

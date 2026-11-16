@@ -417,48 +417,53 @@ impl dyn tr_session_thread {
 //|     {
 impl tr_session_thread_impl {
     pub fn new() -> Box<Self> {
-        let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
+        // [deviation: session_thread.012]
+        let mut this = Box::new(Self {
             work_queue_event_: evhelpers::event_unique_ptr::new(std::ptr::null_mut()),
             evbase_: make_event_base(),
-            work_queue_: tr_session_thread_impl__work_queue_t::new(),
-            work_queue_mutex_: shim::Mutex::new(),
             thread_: None,
-            thread_id_: None,
-            is_looping_mutex_: shim::Mutex::new(),
-            is_looping_cv_: shim::Condvar::new(),
-            is_looping_: AtomicBool::new(false),
-            is_shutting_down_: AtomicBool::new(false),
-        }));
-        // SAFETY: this_ptr is the live boxed object; the session thread is not started until the spawn below.
-        unsafe {
+            shared_: std::sync::Arc::new(tr_session_thread_impl__Shared {
+                work_queue_: std::cell::UnsafeCell::new(tr_session_thread_impl__work_queue_t::new()),
+                work_queue_mutex_: shim::Mutex::new(),
+                thread_id_: std::sync::OnceLock::new(),
+                is_looping_mutex_: shim::Mutex::new(),
+                is_looping_cv_: shim::Condvar::new(),
+                is_looping_: AtomicBool::new(false),
+                is_shutting_down_: AtomicBool::new(false),
+            }),
+        });
+        let shared = std::sync::Arc::clone(&this.shared_);
 //|         auto lock = std::unique_lock(is_looping_mutex_);
-            let mut lock = (*this_ptr).is_looping_mutex_.lock();
+        let mut lock = shared.is_looping_mutex_.lock();
 //|
-        (*this_ptr).work_queue_event_ = evhelpers::event_unique_ptr::new(event_new(
-            (*this_ptr).evbase_.get(),
-            -1,
-            0,
-            Some(tr_session_thread_impl::on_work_available_static),
-            this_ptr as *mut c_void,
-        ));
+        // SAFETY: evbase_ is the live event base; the callback argument is the Shared state, which the Arc kept in this object (dropped after the event) keeps alive for as long as the event can fire.
+        this.work_queue_event_ = evhelpers::event_unique_ptr::new(unsafe {
+            event_new(
+                this.evbase_.get(),
+                -1,
+                0,
+                Some(tr_session_thread_impl::on_work_available_static),
+                std::sync::Arc::as_ptr(&shared) as *mut c_void,
+            )
+        });
 //|         thread_ = std::thread(&tr_session_thread_impl::session_thread_func, this, event_base());
-            let evbase = (*this_ptr).event_base();
-            // [deviation: session_thread.004]
-            let args = shim::AssertSend((this_ptr, evbase));
-            (*this_ptr).thread_ = Some(std::thread::spawn(move || {
-                let a = args;
-                let shim::AssertSend((p, e)) = a;
-                tr_session_thread_impl::session_thread_func(p, e)
-            }));
+        let evbase = this.event_base();
+        // [deviation: session_thread.004]
+        let args = shim::AssertSend((std::sync::Arc::clone(&shared), evbase));
+        this.thread_ = Some(std::thread::spawn(move || {
+            let a = args;
+            let shim::AssertSend((p, e)) = a;
+            tr_session_thread_impl::session_thread_func(&p, e)
+        }));
 //|         thread_id_ = thread_.get_id();
-            (*this_ptr).thread_id_ = Some((*this_ptr).thread_.as_ref().unwrap().thread().id());
+        let _ = shared.thread_id_.set(this.thread_.as_ref().unwrap().thread().id());
 //|
 //|         // wait for the session thread's main loop to start
 //|         is_looping_cv_.wait(lock, [this]() { return is_looping_.load(); });
-            (*this_ptr).is_looping_cv_.wait(&mut lock, || (*this_ptr).is_looping_.load(Ordering::SeqCst));
+        shared.is_looping_cv_.wait(&mut lock, || shared.is_looping_.load(Ordering::SeqCst));
 //|     }
-            Box::from_raw(this_ptr)
-        }
+        drop(lock);
+        this
     }
 }
 //|
@@ -478,12 +483,12 @@ impl Drop for tr_session_thread_impl {
 //|         TR_ASSERT(!am_in_session_thread());
         TR_ASSERT!(!self.am_in_session_thread());
 //|         TR_ASSERT(is_looping_);
-        TR_ASSERT!(self.is_looping_.load(Ordering::SeqCst));
+        TR_ASSERT!(self.shared_.is_looping_.load(Ordering::SeqCst));
 //|
 //|         // Stop the first event loop. This is the steady-state loop that runs
 //|         // continuously, even when there are no events. See: session_thread_func()
 //|         is_shutting_down_ = true;
-        self.is_shutting_down_.store(true, Ordering::SeqCst);
+        self.shared_.is_shutting_down_.store(true, Ordering::SeqCst);
 //|         event_base_loopexit(event_base(), nullptr);
         // [deviation: session_thread.005]
         // SAFETY: the event base is live until this destructor ends.
@@ -494,15 +499,23 @@ impl Drop for tr_session_thread_impl {
 //|         // a chance to finish.
 //|         auto lock = std::unique_lock(is_looping_mutex_);
         let evb = self.event_base();
-        let mut lock = self.is_looping_mutex_.lock();
+        let shared = std::sync::Arc::clone(&self.shared_);
+        let mut lock = shared.is_looping_mutex_.lock();
 //|         is_looping_cv_.wait_for(lock, Deadline, [this]() { return !is_looping_; });
-        self.is_looping_cv_.wait_for(&mut lock, tr_session_thread_impl::Deadline, || !self.is_looping_.load(Ordering::SeqCst));
+        shared.is_looping_cv_.wait_for(&mut lock, tr_session_thread_impl::Deadline, || !shared.is_looping_.load(Ordering::SeqCst));
 //|         event_base_loopexit(event_base(), nullptr);
         // SAFETY: the event base is live until this destructor ends.
         unsafe { event_base_loopexit(evb, std::ptr::null()) };
 //|         thread_.join();
         self.thread_.take().unwrap().join().unwrap();
 //|     }
+        // [deviation: session_thread.012]
+        // work_queue_ is a field upstream, destroyed before the event and the event base; it lives in the shared state here, so drop what is left in it now (the session thread has been joined, so this is the only Arc).
+        drop(lock);
+        drop(shared);
+        if let Some(shared) = std::sync::Arc::get_mut(&mut self.shared_) {
+            drop(std::mem::take(shared.work_queue_.get_mut()));
+        }
     }
 }
 //|
@@ -521,7 +534,7 @@ impl tr_session_thread_impl {
 impl tr_session_thread_impl {
     pub fn am_in_session_thread(&self) -> bool {
 //|         return thread_id_ == std::this_thread::get_id();
-        self.thread_id_ == Some(std::thread::current().id())
+        self.shared_.am_in_session_thread()
 //|     }
     }
 }
@@ -532,9 +545,10 @@ impl tr_session_thread_impl {
     // [deviation: session_thread.011]
     pub fn queue(&mut self, func: Box<dyn FnOnce()>) {
 //|         work_queue_mutex_.lock();
-        let mut work_queue_mutex_guard = self.work_queue_mutex_.lock();
+        let mut work_queue_mutex_guard = self.shared_.work_queue_mutex_.lock();
 //|         work_queue_.emplace_back(std::move(func));
-        self.work_queue_.push_back(func);
+        // SAFETY: work_queue_mutex_ is held by the guard above, so no other thread touches work_queue_.
+        unsafe { (*self.shared_.work_queue_.get()).push_back(func) };
 //|         work_queue_mutex_.unlock();
         work_queue_mutex_guard.unlock();
 //|
@@ -578,7 +592,7 @@ pub type tr_session_thread_impl__work_queue_t = std::collections::LinkedList<tr_
 //|     void session_thread_func(struct event_base* evbase)
 //|     {
 impl tr_session_thread_impl {
-    fn session_thread_func(this: *mut Self, evbase: *mut event_base) {
+    fn session_thread_func(this: &tr_session_thread_impl__Shared, evbase: *mut event_base) {
 //| #ifndef _WIN32
 // [no-equivalent: preprocessor directive]
 //|         /* Don't exit when writing on a broken socket */
@@ -592,31 +606,33 @@ impl tr_session_thread_impl {
 //|
 //|         constexpr auto ToggleLooping = [](evutil_socket_t, short /*evtype*/, void* vself)
 //|         {
-        // SAFETY: vself is the tr_session_thread_impl that session_thread_func passes to event_base_once; it outlives the event.
+        // [deviation: session_thread.012]
+        // SAFETY: vself is the Shared state that session_thread_func passes to event_base_once; the caller's Arc keeps it alive for the whole thread function, which runs the loops that fire this event.
         unsafe extern "C" fn ToggleLooping(_: evutil_socket_t, _: c_short, vself: *mut c_void) {
+            toggle_looping(&*(vself as *const tr_session_thread_impl__Shared));
+        }
+        fn toggle_looping(self__: &tr_session_thread_impl__Shared) {
 //|             auto* const self = static_cast<tr_session_thread_impl*>(vself);
-            let self__ = vself as *mut tr_session_thread_impl;
 //|             self->is_looping_mutex_.lock();
-            let mut guard = (*self__).is_looping_mutex_.lock();
+            let mut guard = self__.is_looping_mutex_.lock();
 //|             self->is_looping_ = !self->is_looping_;
-            (*self__).is_looping_.store(!(*self__).is_looping_.load(Ordering::SeqCst), Ordering::SeqCst);
+            self__.is_looping_.store(!self__.is_looping_.load(Ordering::SeqCst), Ordering::SeqCst);
 //|             self->is_looping_mutex_.unlock();
             guard.unlock();
 //|
 //|             self->is_looping_cv_.notify_one();
-            (*self__).is_looping_cv_.notify_one();
+            self__.is_looping_cv_.notify_one();
 //|         };
         }
 //|
 //|         event_base_once(evbase, -1, EV_TIMEOUT, ToggleLooping, this, nullptr);
         // SAFETY: evbase is the live event base of this thread; this outlives the callback as in upstream.
-        unsafe { event_base_once(evbase, -1, EV_TIMEOUT as c_short, Some(ToggleLooping), this as *mut c_void, std::ptr::null()) };
+        unsafe { event_base_once(evbase, -1, EV_TIMEOUT as c_short, Some(ToggleLooping), this as *const tr_session_thread_impl__Shared as *mut c_void, std::ptr::null()) };
 //|
 //|         // Start the first event loop. This is the steady-state loop that runs
 //|         // continuously until `this` is destroyed. See: ~tr_session_thread_impl()
 //|         TR_ASSERT(!is_shutting_down_);
-        // SAFETY: this is live for the whole session thread function, as in upstream.
-        let shutting_down = unsafe { (*this).is_shutting_down_.load(Ordering::SeqCst) };
+        let shutting_down = this.is_shutting_down_.load(Ordering::SeqCst);
         TR_ASSERT!(!shutting_down);
 //|         event_base_loop(evbase, EVLOOP_NO_EXIT_ON_EMPTY);
         // SAFETY: evbase is the live event base of this thread.
@@ -626,16 +642,14 @@ impl tr_session_thread_impl {
 //|         // soon as there are no events. It's used to give any remaining events
 //|         // a chance to finish up before we exit.
 //|         TR_ASSERT(is_shutting_down_);
-        // SAFETY: this is live for the whole session thread function, as in upstream.
-        let shutting_down = unsafe { (*this).is_shutting_down_.load(Ordering::SeqCst) };
+        let shutting_down = this.is_shutting_down_.load(Ordering::SeqCst);
         TR_ASSERT!(shutting_down);
 //|         event_base_loop(evbase, 0);
         // SAFETY: evbase is the live event base of this thread.
         unsafe { event_base_loop(evbase, 0) };
 //|
 //|         ToggleLooping({}, {}, this);
-        // SAFETY: this is live for the whole session thread function, as in upstream.
-        unsafe { ToggleLooping(0, 0, this as *mut c_void) };
+        toggle_looping(this);
 //|     }
     }
 }
@@ -643,33 +657,29 @@ impl tr_session_thread_impl {
 //|     static void on_work_available_static(evutil_socket_t /*fd*/, short /*flags*/, void* vself)
 //|     {
 impl tr_session_thread_impl {
-    // SAFETY: vself is the tr_session_thread_impl that was passed to event_new in the constructor.
+    // SAFETY: vself is the Shared state that was passed to event_new in the constructor; the Arc held by the tr_session_thread_impl keeps it alive while the event exists.
     unsafe extern "C" fn on_work_available_static(_fd: evutil_socket_t, _flags: c_short, vself: *mut c_void) {
 //|         static_cast<tr_session_thread_impl*>(vself)->on_work_available();
-        // SAFETY: vself is the live tr_session_thread_impl; libevent calls this on the session thread.
-        unsafe { tr_session_thread_impl::on_work_available(vself as *mut tr_session_thread_impl) };
+        tr_session_thread_impl::on_work_available(&*(vself as *const tr_session_thread_impl__Shared));
 //|     }
     }
 }
 //|     void on_work_available()
 //|     {
 impl tr_session_thread_impl {
-    // SAFETY: the caller passes the live tr_session_thread_impl on the session thread.
-    unsafe fn on_work_available(this: *mut Self) {
+    fn on_work_available(this: &tr_session_thread_impl__Shared) {
 //|         TR_ASSERT(am_in_session_thread());
-        // SAFETY: this is live; the event callback runs on the session thread.
-        let in_session = unsafe { (*this).am_in_session_thread() };
+        let in_session = this.am_in_session_thread();
         TR_ASSERT!(in_session);
 //|
 //|         // steal the work queue
 //|         auto work_queue_lock = std::unique_lock(work_queue_mutex_);
-        // SAFETY: work_queue_mutex_ is a live field; the guard serialises access to work_queue_.
-        let mut work_queue_lock = unsafe { (*this).work_queue_mutex_.lock() };
+        let mut work_queue_lock = this.work_queue_mutex_.lock();
 //|         auto work_queue = work_queue_t{};
         let mut work_queue = tr_session_thread_impl__work_queue_t::new();
 //|         std::swap(work_queue, work_queue_);
         // SAFETY: the guard above holds work_queue_mutex_, so no other thread touches work_queue_.
-        unsafe { std::mem::swap(&mut work_queue, &mut (*this).work_queue_) };
+        unsafe { std::mem::swap(&mut work_queue, &mut *this.work_queue_.get()) };
 //|         work_queue_lock.unlock();
         work_queue_lock.unlock();
 //|
@@ -718,20 +728,32 @@ impl tr_session_thread_impl {
 }
 //| };
 // [gap: drop order]
-#[repr(C)]
-pub struct tr_session_thread_impl {
+// [deviation: session_thread.012]
+/// The members of tr_session_thread_impl that the session thread and its libevent callbacks use, shared with it through an Arc instead of a raw pointer to the whole object.
+pub struct tr_session_thread_impl__Shared {
     is_shutting_down_: AtomicBool,
     is_looping_: AtomicBool,
     is_looping_cv_: shim::Condvar,
     is_looping_mutex_: shim::Mutex,
     // [deviation: session_thread.008]
-    thread_id_: Option<std::thread::ThreadId>,
+    thread_id_: std::sync::OnceLock<std::thread::ThreadId>,
+    work_queue_mutex_: shim::Mutex,
+    // guarded by work_queue_mutex_
+    work_queue_: std::cell::UnsafeCell<tr_session_thread_impl__work_queue_t>,
+}
+impl tr_session_thread_impl__Shared {
+    fn am_in_session_thread(&self) -> bool {
+        self.thread_id_.get() == Some(&std::thread::current().id())
+    }
+}
+#[repr(C)]
+pub struct tr_session_thread_impl {
     // [deviation: session_thread.009]
     thread_: Option<std::thread::JoinHandle<()>>,
-    work_queue_mutex_: shim::Mutex,
-    work_queue_: tr_session_thread_impl__work_queue_t,
     work_queue_event_: evhelpers::event_unique_ptr,
     evbase_: evhelpers::evbase_unique_ptr,
+    // declared last so that it is dropped after the event and the event base
+    shared_: std::sync::Arc<tr_session_thread_impl__Shared>,
 }
 impl tr_session_thread for tr_session_thread_impl {
     fn event_base(&mut self) -> *mut event_base {
@@ -757,5 +779,72 @@ impl dyn tr_session_thread {
 //|     return std::make_unique<tr_session_thread_impl>();
         Some(tr_session_thread_impl::new() as Box<dyn tr_session_thread>)
 //| }
+    }
+}
+
+// Phase 6 (U14): functional tests of the session thread object (no upstream counterpart).
+#[cfg(test)]
+mod p6_session_thread_tests {
+    use super::*;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    #[test]
+    fn queued_work_runs_in_order_on_the_session_thread() {
+        let mut st = <dyn tr_session_thread>::create().unwrap();
+        assert!(!st.am_in_session_thread());
+        let main_id = std::thread::current().id();
+        let (tx, rx) = mpsc::channel();
+        for i in 0..50 {
+            let tx = tx.clone();
+            st.queue(Box::new(move || tx.send((i, std::thread::current().id())).unwrap()));
+        }
+        for i in 0..50 {
+            let (n, id) = rx.recv_timeout(Duration::from_secs(10)).unwrap();
+            assert_eq!(n, i);
+            assert_ne!(id, main_id);
+        }
+        drop(st);
+    }
+
+    #[test]
+    fn run_from_another_thread_queues_and_run_from_session_thread_is_inline() {
+        let mut st = <dyn tr_session_thread>::create().unwrap();
+        let (tx, rx) = mpsc::channel();
+        let tx2 = tx.clone();
+        st.run(Box::new(move || tx2.send("queued").unwrap()));
+        assert_eq!(rx.recv_timeout(Duration::from_secs(10)).unwrap(), "queued");
+        // run() on the session thread runs the closure in place: the inner closure is observed before the outer one finishes
+        let ptr = &mut *st as *mut dyn tr_session_thread as *mut tr_session_thread_impl;
+        let ptr = shim::AssertSend(ptr);
+        let tx3 = tx.clone();
+        st.queue(Box::new(move || {
+            let p = ptr;
+            // SAFETY: the object is alive until the test drops it after receiving "done"; run() only reads thread_id_ and runs the closure inline here.
+            let st = unsafe { &mut *p.0 };
+            assert!(st.am_in_session_thread());
+            let tx4 = tx3.clone();
+            st.run(Box::new(move || tx4.send("inline").unwrap()));
+            tx3.send("done").unwrap();
+        }));
+        assert_eq!(rx.recv_timeout(Duration::from_secs(10)).unwrap(), "inline");
+        assert_eq!(rx.recv_timeout(Duration::from_secs(10)).unwrap(), "done");
+        drop(st);
+    }
+
+    #[test]
+    fn dropping_with_work_pending_runs_or_discards_it_without_hanging() {
+        let (tx, rx) = mpsc::channel::<u32>();
+        {
+            let mut st = <dyn tr_session_thread>::create().unwrap();
+            for i in 0..20 {
+                let tx = tx.clone();
+                st.queue(Box::new(move || tx.send(i).unwrap()));
+            }
+        }
+        drop(tx);
+        // every closure either ran (sent) or was dropped (its sender clone released): the channel closes
+        let got: Vec<u32> = rx.iter().collect();
+        assert!(got.windows(2).all(|w| w[0] < w[1]));
     }
 }

@@ -3217,7 +3217,7 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *m
 //|         auto const files = file_list_from_list(*val);
         let files = file_list_from_list(val);
 //|         ctor.set_files_wanted(std::data(files), std::size(files), false);
-        ctor.set_files_wanted(files.as_ptr(), files.len() as tr_file_index_t, false);
+        ctor.set_files_wanted(&files, false);
 //|     }
     }
 //|
@@ -3227,7 +3227,7 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *m
 //|         auto const files = file_list_from_list(*val);
         let files = file_list_from_list(val);
 //|         ctor.set_files_wanted(std::data(files), std::size(files), true);
-        ctor.set_files_wanted(files.as_ptr(), files.len() as tr_file_index_t, true);
+        ctor.set_files_wanted(&files, true);
 //|     }
     }
 //|
@@ -3237,7 +3237,7 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *m
 //|         auto const files = file_list_from_list(*val);
         let files = file_list_from_list(val);
 //|         ctor.set_file_priorities(std::data(files), std::size(files), TR_PRI_LOW);
-        ctor.set_file_priorities(files.as_ptr(), files.len() as tr_file_index_t, TR_PRI_LOW);
+        ctor.set_file_priorities(&files, TR_PRI_LOW);
 //|     }
     }
 //|
@@ -3247,7 +3247,7 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *m
 //|         auto const files = file_list_from_list(*val);
         let files = file_list_from_list(val);
 //|         ctor.set_file_priorities(std::data(files), std::size(files), TR_PRI_NORMAL);
-        ctor.set_file_priorities(files.as_ptr(), files.len() as tr_file_index_t, TR_PRI_NORMAL);
+        ctor.set_file_priorities(&files, TR_PRI_NORMAL);
 //|     }
     }
 //|
@@ -3257,7 +3257,7 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *m
 //|         auto const files = file_list_from_list(*val);
         let files = file_list_from_list(val);
 //|         ctor.set_file_priorities(std::data(files), std::size(files), TR_PRI_HIGH);
-        ctor.set_file_priorities(files.as_ptr(), files.len() as tr_file_index_t, TR_PRI_HIGH);
+        ctor.set_file_priorities(&files, TR_PRI_HIGH);
 //|     }
     }
 //|
