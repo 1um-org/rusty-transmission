@@ -271,7 +271,7 @@ impl MyHandler {
 //|
 //|         *variant = value;
         // [gap: tr_variant template operator= overload for Val = int64_t; ordinal assumed]
-        node_mut(variant).operator_assign(value);
+        node_mut(&variant).operator_assign(value);
 //|         return true;
         return true;
 //|     }
@@ -288,7 +288,7 @@ impl MyHandler {
 //|         {
             if !variant.is_null() {
 //|             *variant = inplace_ ? tr_variant::unmanaged_string(sv) : tr_variant{ sv };
-                *node_mut(variant) = if self.inplace_ { tr_variant::unmanaged_string(sv) } else { tr_variant::new__2(sv) };
+                *node_mut(&variant) = if self.inplace_ { tr_variant::unmanaged_string(sv) } else { tr_variant::new__2(sv) };
 //|             return true;
                 return true;
 //|         }
@@ -316,7 +316,7 @@ impl MyHandler {
         }
 //|
 //|         tr_variantInitDict(variant, 0);
-        tr_variantInitDict(node_mut(variant), 0);
+        tr_variantInitDict(node_mut(&variant), 0);
 //|         stack_.push_back(variant);
         self.stack_.push_back(variant);
 //|         return true;
@@ -373,7 +373,7 @@ impl MyHandler {
         }
 //|
 //|         tr_variantInitList(variant, 0);
-        tr_variantInitList(node_mut(variant), 0);
+        tr_variantInitList(node_mut(&variant), 0);
 //|         stack_.push_back(variant);
         self.stack_.push_back(variant);
 //|         return true;
@@ -423,16 +423,16 @@ impl MyHandler {
         else {
             let parent: *mut tr_variant = *self.stack_.back().unwrap();
             // [gap: tr_variant::holds_alternative<Val> template member; written with a turbofish]
-            if !parent.is_null() && node_mut(parent).holds_alternative::<tr_variant__Vector>() {
+            if !parent.is_null() && node_mut(&parent).holds_alternative::<tr_variant__Vector>() {
 //|             node = tr_variantListAdd(parent);
-                node = tr_variantListAdd(Some(node_mut(parent)));
+                node = tr_variantListAdd(Some(node_mut(&parent)));
 //|         }
             }
 //|         else if (key_ && parent != nullptr && parent->holds_alternative<tr_variant::Map>())
 //|         {
-            else if self.key_.is_some() && !parent.is_null() && node_mut(parent).holds_alternative::<tr_variant__Map>() {
+            else if self.key_.is_some() && !parent.is_null() && node_mut(&parent).holds_alternative::<tr_variant__Map>() {
 //|             node = tr_variantDictAdd(parent, *key_);
-                node = tr_variantDictAdd(Some(node_mut(parent)), self.key_.unwrap());
+                node = tr_variantDictAdd(Some(node_mut(&parent)), self.key_.unwrap());
 //|             key_.reset();
                 self.key_ = None;
 //|         }
@@ -457,8 +457,10 @@ pub struct MyHandler {
 /// non-null and comes from `get_node()` (a node just added to the tree) or from `stack_` (nodes pushed by
 /// StartDict/StartArray), all of which point into the tree rooted at `top_`, which outlives the parse; the
 /// parse is single-threaded and each returned reference is used only for the duration of one call, so no
-/// other reference to the same node is live.
-fn node_mut<'a>(p: *mut tr_variant) -> &'a mut tr_variant {
+/// other reference to the same node is live. The result borrows the pointer variable `p`, so it cannot outlive
+/// the caller's local; callers must not keep it across a call that re-enters or frees the tree.
+fn node_mut(p: &*mut tr_variant) -> &mut tr_variant {
+    let p = *p;
     debug_assert!(!p.is_null());
     // SAFETY: see the invariants documented above; p is a live, non-null, uniquely accessed tree node.
     unsafe { &mut *p }
@@ -694,16 +696,14 @@ impl BencWriter<'_> {
 impl BencWriter<'_> {
     fn write_real(&self, val: f64) {
 //|         auto buf = std::array<char, 64>{};
-        let mut buf: [u8; 64] = [0; 64];
 //|         auto const* const out_ptr = fmt::format_to(std::data(buf), "{:f}", val);
         // [deviation: variant_benc.005]
         // [upstream-bug: UB-variant_benc-001]
         let formatted = bformat!("{:.6}", val);
         // upstream writes past the end of buf here (UB); Rust panics instead (RULEBOOK 3.1)
-        assert!(formatted.len() <= buf.len(), "write_real: formatted double exceeds the 64-byte buffer");
-        buf[..formatted.len()].copy_from_slice(&formatted);
+        assert!(formatted.len() <= 64, "write_real: formatted double exceeds the 64-byte buffer");
 //|         write_string({ std::data(buf), static_cast<size_t>(out_ptr - std::data(buf)) });
-        self.write_string(&buf[..formatted.len()]);
+        self.write_string(&formatted);
 //|     }
     }
 }

@@ -217,7 +217,8 @@ let did_connect = web_response.did_connect;
 let did_timeout = web_response.did_timeout;
 let vdata = web_response.user_data;
 //|     auto const& log_name = static_cast<http_announce_data const*>(vdata)->log_name;
-let log_name = &announce_data_mut(vdata as *mut http_announce_data).log_name;
+let data_ptr = vdata as *mut http_announce_data;
+let log_name = &announce_data_mut(&data_ptr).log_name;
 //|
 //|     response.did_connect = did_connect;
 response.did_connect = did_connect;
@@ -292,13 +293,13 @@ let data = vdata as *mut http_announce_data;
 //|
 //|     auto const got_all_responses = ++data->requests_answered_count == data->requests_sent_count;
 let got_all_responses = {
-    let d = announce_data_mut(data);
+    let d = announce_data_mut(&data);
     d.requests_answered_count = d.requests_answered_count.wrapping_add(1);
     d.requests_answered_count == d.requests_sent_count
 };
 //|
 //|     TR_ASSERT(data->on_response);
-let has_on_response = announce_data_mut(data).on_response.is_some();
+let has_on_response = announce_data_mut(&data).on_response.is_some();
 TR_ASSERT!(has_on_response);
 //|     if (data->on_response)
 //|     {
@@ -306,26 +307,26 @@ TR_ASSERT!(has_on_response);
 //|         tr_announce_response response;
         let mut response = tr_announce_response::new();
 //|         response.info_hash = data->info_hash;
-        response.info_hash = announce_data_mut(data).info_hash;
+        response.info_hash = announce_data_mut(&data).info_hash;
 //|
 //|         if (handleAnnounceResponse(web_response, response))
 //|         {
         if handleAnnounceResponse(web_response, &mut response) {
 //|             data->on_response(response);
             // the callback does not free data
-            (announce_data_mut(data).on_response.as_mut().unwrap())(&response);
+            (announce_data_mut(&data).on_response.as_mut().unwrap())(&response);
 //|             data->succeeded = true;
-            announce_data_mut(data).succeeded = true;
+            announce_data_mut(&data).succeeded = true;
 //|         }
         }
 //|         else if (!data->succeeded)
 //|         {
-        else if !announce_data_mut(data).succeeded {
+        else if !announce_data_mut(&data).succeeded {
 //|             if (!data->failed_response || tr_announce_response::compare_failed(*data->failed_response, response) < 0)
 //|             {
-            if { let d = announce_data_mut(data); d.failed_response.is_none() || tr_announce_response::compare_failed(d.failed_response.as_ref().unwrap(), &response) < 0 } {
+            if { let d = announce_data_mut(&data); d.failed_response.is_none() || tr_announce_response::compare_failed(d.failed_response.as_ref().unwrap(), &response) < 0 } {
 //|                 data->failed_response = std::move(response);
-                announce_data_mut(data).failed_response = Some(response);
+                announce_data_mut(&data).failed_response = Some(response);
 //|             }
             }
 //|
@@ -334,7 +335,7 @@ TR_ASSERT!(has_on_response);
             if got_all_responses {
 //|                 data->on_response(*data->failed_response);
                 // failed_response was set above or by an earlier response; the callback does not free data
-                { let d = announce_data_mut(data); (d.on_response.as_mut().unwrap())(d.failed_response.as_ref().unwrap()); }
+                { let d = announce_data_mut(&data); (d.on_response.as_mut().unwrap())(d.failed_response.as_ref().unwrap()); }
 //|             }
             }
 //|         }
@@ -528,7 +529,7 @@ let d = Box::into_raw(Box::new(announce_helpers::http_announce_data::new(request
 //|     auto url = tr_urlbuf{};
 let mut url = tr_urlbuf::new();
 //|     announce_url_new(url, session, request);
-announce_helpers::announce_url_new(&mut url, session_ref(session), request);
+announce_helpers::announce_url_new(&mut url, session_ref(&session), request);
 //|     auto options = tr_web::FetchOptions{ url.sv(), onAnnounceDone, d };
 let mut options = tr_web__FetchOptions::new(
     url.sv(),
@@ -567,18 +568,18 @@ static use_curl_workaround: Global<bool> = Global::new(|| tr_web__Impl::get_curl
 //|     if (use_curl_workaround || session->useAnnounceIP())
 //|     {
     // SAFETY: the Global is initialised once and only read afterwards
-    if unsafe { *use_curl_workaround.get() } || session_ref(session).useAnnounceIP() {
+    if unsafe { *use_curl_workaround.get() } || session_ref(&session).useAnnounceIP() {
 //|         if (session->useAnnounceIP())
 //|         {
-        if session_ref(session).useAnnounceIP() {
+        if session_ref(&session).useAnnounceIP() {
 //|             options.url += format_ip_arg(session->announceIP());
-            let announce_ip = session_ref(session).announceIP();
+            let announce_ip = session_ref(&session).announceIP();
             options.url.extend_from_slice(&announce_helpers::format_ip_arg(announce_ip));
 //|         }
         }
 //|
 //|         d->requests_sent_count = 1;
-        announce_data_mut(d).requests_sent_count = 1;
+        announce_data_mut(&d).requests_sent_count = 1;
 //|         do_make_request(""sv, std::move(options));
         do_make_request(b"", options);
 //|     }
@@ -586,7 +587,7 @@ static use_curl_workaround: Global<bool> = Global::new(|| tr_web__Impl::get_curl
 //|     {
     } else {
 //|         d->requests_sent_count = 2;
-        announce_data_mut(d).requests_sent_count = 2;
+        announce_data_mut(&d).requests_sent_count = 2;
 //|
 //|         // First try to send the announce via IPv4
 //|         auto ipv4_options = options;
@@ -997,7 +998,7 @@ let vdata = web_response.user_data;
 let data = vdata as *mut scrape_data;
 //|
 //|     auto& response = data->response();
-let data_ref = scrape_data_mut(data);
+let data_ref = scrape_data_mut(&data);
 let response = &mut data_ref.response_;
 //|     response.did_connect = did_connect;
 response.did_connect = did_connect;
@@ -1368,8 +1369,11 @@ impl benc::Handler for ScrapeHandler<'_> {
 /// Reborrows the request state that `tr_tracker_http_announce` handed to `fetch()` via `Box::into_raw`.
 /// Every caller passes either that pointer or `FetchResponse::user_data` (the same pointer); the state is freed
 /// only at the end of the last `onAnnounceDone`, requests complete on the session thread, and each returned
-/// reference is used for the duration of one expression, so no other reference to the state is live.
-fn announce_data_mut<'a>(p: *mut announce_helpers::http_announce_data) -> &'a mut announce_helpers::http_announce_data {
+/// reference is used for the duration of one expression, so no other reference to the state is live. The result
+/// borrows the pointer variable passed in, so it cannot outlive the caller's local; callers must not keep it
+/// across a call that frees or re-enters the state.
+fn announce_data_mut(p: &*mut announce_helpers::http_announce_data) -> &mut announce_helpers::http_announce_data {
+    let p = *p;
     debug_assert!(!p.is_null());
     // SAFETY: see above: p is the live, non-null, uniquely accessed request state.
     unsafe { &mut *p }
@@ -1377,7 +1381,8 @@ fn announce_data_mut<'a>(p: *mut announce_helpers::http_announce_data) -> &'a mu
 
 /// As `announce_data_mut`, for the scrape state `tr_tracker_http_scrape` handed to `fetch()`; freed at the end of
 /// `onScrapeDone`.
-fn scrape_data_mut<'a>(p: *mut scrape_helpers::scrape_data) -> &'a mut scrape_helpers::scrape_data {
+fn scrape_data_mut(p: &*mut scrape_helpers::scrape_data) -> &mut scrape_helpers::scrape_data {
+    let p = *p;
     debug_assert!(!p.is_null());
     // SAFETY: see announce_data_mut: p is the live, non-null, uniquely accessed scrape state.
     unsafe { &mut *p }
@@ -1385,7 +1390,8 @@ fn scrape_data_mut<'a>(p: *mut scrape_helpers::scrape_data) -> &'a mut scrape_he
 
 /// Reborrows the session that called `tr_tracker_http_announce`; callers use the result for one call and never
 /// keep it across `tr_session::fetch` (which mutates the session's web_ through the raw pointer).
-fn session_ref<'a>(session: *mut tr_session) -> &'a tr_session {
+fn session_ref(session: &*mut tr_session) -> &tr_session {
+    let session = *session;
     debug_assert!(!session.is_null());
     // SAFETY: the caller of tr_tracker_http_announce passes the live session, as upstream requires; it outlives the call.
     unsafe { &*session }
