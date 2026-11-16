@@ -38,6 +38,12 @@ Applies to every agent working on this project. Read together with `PLAN.md`.
 - Inside a sub-wave, bundle small tasks into one worker rather than fanning out (OWNER correction, P2W3): give a single worker several small tasks in one brief when together they stay light on its context (two or three small modules, a module's small helper files, several short reviews); every spawn pays a fixed start-up cost (rules, rulebook, orientation). Keep concurrent agents few, roughly what one small sub-wave needs; keep dependent tasks sequential. Unchanged: a module and its test are translated by different agents; reviewers do not edit; large files are split across tasks; workers hand over near 300k.
 - This replaces the earlier "run fewer workers in parallel" instruction given after the usage-limit interruption. Phase/wave handovers propose the sub-wave split of the next waves (modules, order, rough size) so OWNER can run one COORD per sub-wave.
 
+## Standing acceptance test (OWNER, P4, 2026-11-15)
+
+- The migration counts as working only if the Rust daemon, running in its Docker container, downloads a real, legally distributable (public-domain or freely licensed, source and licence recorded) multi-file test torrent (preferably small) to 100%, with all files present, piece hashes verified, and file checksums cross-checked against the C++ reference daemon downloading the same torrent.
+- It is run by a repeatable script (`scripts/real-torrent.sh`) in Phases 4, 5 (against the final image) and 6. A failure is a real bug: fix it in the Rust code with a regression test before the phase closes.
+- For this test only, the "no public trackers or swarms" rule is lifted. The torrent is stopped and the containers removed afterwards.
+
 ## Communication
 
 - Minimal.
