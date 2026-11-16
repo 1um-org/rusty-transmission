@@ -97,6 +97,8 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "libtransmission",
+ "tr-dht-sys",
+ "tr-libevent-sys",
 ]
 
 [[package]]
