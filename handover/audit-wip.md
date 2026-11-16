@@ -7,11 +7,11 @@ Brief: `handover/coord-brief-audit.md` (binding). Commit trailer for all commits
 - [x] STEP 1 inventory -> `docs/audit/inventory.csv`, `docs/audit/tasks.csv` (256 rs files, 192,938 lines, 3,976 `unsafe` lines by grep -cw; 301 rows incl. infra; 178 tasks T001-T178, T178 = infra bundle 3,932 lines)
 - [x] STEP 2 haiku auditors (178/178 tasks, 357 finding files; logs docs/audit/progress-D1..D4.txt) -> `docs/audit/files/**` (brief `docs/audit/auditor-brief.md`)
 - [x] STEP 3 opus reviewers (17 reviews in docs/audit/review/: 15 areas + ledger-bugs + deps) -> `docs/audit/review/<area>.md`
-- [ ] STEP 4 consolidation -> `docs/audit/PLAN.md`
-- [ ] STEP 5 `handover/owner-handover.md`
+- [x] STEP 4 consolidation -> `docs/audit/PLAN.md` + `PLAN-units-*.md` (846ecaa): 271 bugs, 169 units, 24 batches, unsafe 3926 -> <=950
+- [x] STEP 5 `handover/owner-handover.md`; batch COORD brief `handover/coord-brief-audit-batch.md`
 
 ## Notes / decisions
-- `docs/phase6/shutdown-timing.md` absent at start (2026-11-16).
+- `docs/phase6/shutdown-timing.md` absent at start; added by another session (8a6f675) before STEP 4 and folded into the plan (HK-08, BUG-54).
 - Auditor completion is checked by file existence of `outputs` in tasks.csv (no per-task list kept here; see "Step 2 progress").
 
 ## Step 2 progress
@@ -46,3 +46,5 @@ TEST-ONLY functions may be removed with their tests, only as the plan's FINAL un
 - A05 done: review/rpc.md (15 bugs: 3M 12L; ~179/262 unsafe removable, 186 with flate2; 2 rewrite). Consolidator brief written: docs/audit/consolidator-brief.md. Waiting on A15, A17 before STEP 4.
 - A15 done: review/tools-sys-infra.md (28 bugs: 2M 26L; ~6/76 unsafe removable (16 with other areas); 2 rewrite; housekeeping corrected: litter mainly from Miri halts on fcntl, tracked .pyc). Waiting on A17.
 - A17 done: review/deps.md (17 deps: std 5, crate 6 (mio, curl, openssl, flate2, publicsuffix, base64), port 3 (natpmp, wildmat, crc32c done), keep FFI 3 (libutp, dht, miniupnpc)). STEP 4 consolidator started.
+
+## Status: AUDIT COMPLETE. Next: a new OWNER session per handover/owner-handover.md section 5.
