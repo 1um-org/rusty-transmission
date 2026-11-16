@@ -3898,6 +3898,7 @@ pub fn bandwidthGroupRead(session: *mut tr_session, config_dir: &[u8]) {
         }
 //|
 //|         if (auto const val = group_map->value_if<int64_t>(TR_KEY_upload_limit); val)
+        // [deviation: session.555]
         // [p6-fix: UB-session-552] the limit is saved as a double (Speed::count), so accept a real too
         if let Some(val) = group_map.value_if::<i64>(TR_KEY_upload_limit).or_else(|| group_map.value_if::<f64>(TR_KEY_upload_limit).map(|d| d as i64)) {
 //|         {
@@ -3907,6 +3908,7 @@ pub fn bandwidthGroupRead(session: *mut tr_session, config_dir: &[u8]) {
         }
 //|
 //|         if (auto const val = group_map->value_if<int64_t>(TR_KEY_download_limit); val)
+        // [deviation: session.555]
         // [p6-fix: UB-session-552] the limit is saved as a double (Speed::count), so accept a real too
         if let Some(val) = group_map.value_if::<i64>(TR_KEY_download_limit).or_else(|| group_map.value_if::<f64>(TR_KEY_download_limit).map(|d| d as i64)) {
 //|         {

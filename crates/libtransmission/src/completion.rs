@@ -76,6 +76,7 @@ impl tr_completion {
 //|     [[nodiscard]] constexpr tr_bitfield const& blocks() const noexcept
 //|     {
 impl tr_completion {
+    // [deviation: completion.006]
     pub fn blocks(&self) -> tr_bitfield { // [p6-fix: completion-state] a snapshot: a reference cannot outlive the lock
 //|         return blocks_;
         return self.state().blocks_.clone(); // [p6-fix: completion-state]
@@ -428,6 +429,7 @@ impl tr_completion {
         let st = self.state(); // [p6-fix: completion-state]
         self.count_has_bytes_in_span__st(&st, span) // [p6-fix: completion-state]
     } // [p6-fix: completion-state]
+    // [deviation: completion.004]
     fn block_info(&self) -> &tr_block_info { // [p6-fix: completion-cells]
         // SAFETY: block_info_ is the torrent's live block info, which outlives its completion, as upstream
         unsafe { &*self.block_info_.load(std::sync::atomic::Ordering::Relaxed) } // [p6-fix: completion-cells]
@@ -834,6 +836,7 @@ impl tr_completion {
 //| uint64_t tr_completion::count_has_bytes_in_span(tr_byte_span_t span) const
 //| {
 impl tr_completion {
+    // [deviation: completion.007]
     fn count_has_bytes_in_span__st(&self, st: &tr_completion__State, mut span: tr_byte_span_t) -> u64 {
 //|     // confirm the span is valid
         let total_size: u64 = self.block_info().total_size();

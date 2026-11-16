@@ -742,6 +742,7 @@ while file_size > 0 {
 //|     if (file_size > 0U && (errno_cpy == 0 || errno_cpy == EXDEV || errno_cpy == EINVAL))
 //|     {
 // [upstream-bug: UB-file_posix-002]
+// [deviation: file_posix.103]
 // [p6-fix: UB-file_posix-002] condition moved into p6_copy_fallback_errno (also ENOSYS, EOPNOTSUPP, EPERM)
 if file_size > 0 && p6_copy_fallback_errno(errno_cpy) {
 //|         static auto constexpr Buflen = size_t{ 1024U * 1024U }; /* 1024 KiB buffer */
@@ -828,6 +829,7 @@ if file_size != 0 {
 }
 //|
 //|     return true;
+// [deviation: file_posix.104]
 // [p6-fix: UB-file_posix-001] the error recorded for the failed copy_file_range is stale once the fallback succeeded
 if errno_cpy != 0 && errno_cpy != libc::EXDEV {
     error.as_deref_mut().unwrap().set_from_errno(0);

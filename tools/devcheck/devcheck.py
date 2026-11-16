@@ -4,7 +4,7 @@ python3 -I devcheck.py <repo> [module] [--report P] [--bundles D --slice-rows N]
 import os, re, sys, argparse
 from collections import OrderedDict
 
-CATS = {"compile", "test", "replaced-library", "platform"}
+CATS = {"compile", "test", "replaced-library", "platform", "p6-fix", "p6-refactor"}
 ID_RE = re.compile(r"^(?:[A-Za-z0-9_]+|shim\.conc|shim\.random|shim\.wide)\.\d{3,}$")
 TAG_RE = re.compile(r"\[deviation:\s*([^\]]*)\]")
 LOC_RE = re.compile(r"^(.+?):(\d+)(?:-(\d+))?$")

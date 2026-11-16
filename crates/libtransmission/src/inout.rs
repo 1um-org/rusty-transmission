@@ -134,6 +134,7 @@ let mut n_read: u64 = 0;
 //|         {
 if !tr_sys_file_read_at(fd, buf as *mut c_void, buflen, file_offset, Some(&mut n_read), Some(&mut *error)) {
 //|             return false;
+// [deviation: inout.007]
 // [p6-fix: UB-inout-001] tr_sys_file_read_at returns false with no error at EOF (0 bytes read): the file is shorter than recorded
 if !error.operator_bool() {
     error.set_from_errno(libc::EIO);

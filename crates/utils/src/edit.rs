@@ -325,6 +325,7 @@ fn removeURL(metainfo: &mut tr_variant, url: &[u8]) -> bool {
     if changed && !tr_variantDictFindStrView(Some(&mut *metainfo), TR_KEY_announce, Some(&mut sv)) {
 //|         tr_variant* const tier = tr_variantListChild(announce_list, 0);
         // [upstream-bug: UB-edit-300]
+        // [deviation: edit.270]
         // [p6-fix: UB-edit-300] announce_list may have been erased by the `-d` removal above (use-after-erase upstream), and erasing shifts other entries into its slot: look it up again (null when the key is gone).
         announce_list = std::ptr::null_mut();
         tr_variantDictFindList(Some(&mut *metainfo), TR_KEY_announce_list, &mut announce_list);
@@ -765,6 +766,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
         if !options.add.is_null() {
 //|             changed = addURL(&top, options.add);
             // [upstream-bug: UB-edit-301] `changed =` overwrites the `changed |=` result of removeURL/replaceURL above; fixed in P6 (p6-fix line below).
+            // [deviation: edit.271]
             // [p6-fix: UB-edit-301] `|=` keeps the removeURL/replaceURL result (upstream assigns).
             // SAFETY: add points into argv, which lives for the whole call.
             changed |= addURL(&mut top, unsafe { shim::cstr_to_sv(options.add) });
@@ -785,6 +787,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
         if !options.source.is_null() {
 //|             changed = setSource(&top, options.source);
             // [upstream-bug: UB-edit-301] `changed =` overwrites the earlier result (as for addURL above); fixed in P6 (p6-fix line below).
+            // [deviation: edit.272]
             // [p6-fix: UB-edit-301] `|=` keeps the earlier result (upstream assigns).
             // SAFETY: source points into argv, which lives for the whole call.
             changed |= setSource(&mut top, unsafe { shim::cstr_to_sv(options.source) });

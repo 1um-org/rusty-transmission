@@ -696,6 +696,7 @@ unsafe { (*self.writer).Int64(val); }
 impl<WriterT: JsonWriter__WriterT> JsonWriter<WriterT> {
     pub fn operator_call__5(&self, val: f64) {
 //|         writer.Double(val);
+// [deviation: variant_json.011]
 // [p6-fix: UB-rpc-402] rapidjson writes nothing for NaN/inf, leaving `"key":,`; write JSON null instead
 // SAFETY: writer points at the writer owned by the caller of to_json_string, which outlives this visitor, as in upstream.
 unsafe { if !val.is_finite() { (*self.writer).Null(); } else { (*self.writer).Double(val); } } // [p6-fix: UB-rpc-402]

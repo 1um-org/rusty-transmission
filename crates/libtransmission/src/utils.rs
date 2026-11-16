@@ -1239,6 +1239,7 @@ while i <= range.high {
 //|             values.emplace_back(i);
 values.push(i);
 //|         }
+// [deviation: utils.020]
 // [p6-fix: UB-utils-004] `i <= INT_MAX` is always true for high == INT_MAX, so stop at high before `i += 1` overflows.
 if i == range.high { break; }
 i += 1;

@@ -1599,6 +1599,7 @@ impl tr_peerIo {
 //|     {
         } else if !(*this).inbuf_.empty() {
 //|         can_read_wrapper(n_read);
+            // [deviation: peer_io.121]
             // [p6-fix: UB-peer_io-001] decide before the call: for a TCP io (event_read_cb holds no ref, and upstream never touches `this` after can_read_wrapper because the io can destruct inside it) `this` is not read afterwards
             let utp_io = (*this).socket_.is_utp();
             // [p6-fix: UB-peer_io-001] a uTP io is reached from the bandwidth pulse only; take a ref as utp_on_read does so that `this` stays valid for the call below
@@ -1617,6 +1618,7 @@ impl tr_peerIo {
 //| }
     }
 }
+// [deviation: peer_io.121]
 // [p6-fix: UB-peer_io-001] seam for the fix above: the libutp call, or (unit tests only) a per-thread record of the call
 impl tr_peerIo {
     // [p6-fix: UB-peer_io-001]

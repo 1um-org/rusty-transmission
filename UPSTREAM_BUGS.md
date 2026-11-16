@@ -890,3 +890,17 @@ Append-only notes from the P6 unit commits (the status lines of the entries abov
 - UB-makemeta-001: fixed in P6 (U-E, 478b0ef, 3075c39). `blocking_make_checksums` reports EIO and returns false when a non-empty read makes no progress (EINTR is retried). Test `makemeta_checksums_of_truncated_file_report_error_instead_of_hanging`. DEV makemeta.300.
 - UB-makemeta-002: fixed in P6 (U-E, 478b0ef). The `TorrentFile` ordering uses the exact subpath as tie-breaker, so case-colliding names are both kept. Test `makemeta_keeps_files_whose_names_differ_only_by_case`. DEV makemeta.301.
 - UB-web_utils-001: not reachable (triage premise checked in P6 U-E, 478b0ef): `getSiteName`'s only caller rejects non-ASCII hosts, and the ASCII path of `psl_str_to_utf8lower` keeps the length. Left as upstream (LEAVE). Pinned by `web_utils_sitename_of_mixed_case_hosts_matches_lowercase_host`.
+- UB-completion-001: fixed in P6 (U6b, 0d45e35, 3aedfa2). The verify worker's set_has_piece() wrote blocks_, size_now_ and the lazy caches without a lock while the session thread read them (a data race upstream). One lock now owns blocks_, size_now_ and the caches (generation counter epoch_ keeps a racing lazy cache store out). Test `p6_completion_state_tests::concurrent_mutation_keeps_blocks_and_size_now_consistent`. DEV completion.005.
+
+## Found in Phase 6
+
+Append-only notes from P6 investigations that found an upstream behaviour with no Rust defect (no fix; status as stated).
+
+## UB-announcer_udp-001
+- upstream: libtransmission/announcer-udp.cc:425 (on_connection_response ERROR path -> fail_all, called from timeout_requests :540)
+- rust: crates/libtransmission/src/announcer_udp.rs (tau_tracker::on_connection_response / fail_all; no anchor, behaviour kept)
+- kind: logic
+- what: a timed-out connect attempt of one IP family calls fail_all, which fails every pending announce and scrape of the tracker, also those of the other family that are in flight or whose connection id is valid.
+- why-bug: on a dual-stack tracker name where IPv6 datagrams are dropped (no IPv6 source address) the IPv6 connect always times out at +30 s and fails a working IPv4 announce with "IPv6 connection failed".
+- translated-as: faithful behaviour
+- status: LEAVE (D-606); confirmed on the C++ reference and the Rust daemon with tools/swarm/ut_udp.sh slow-announce:35 (docs/phase6/ut.md)

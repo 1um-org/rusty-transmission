@@ -113,6 +113,7 @@ pub fn ParseInt(benc: &mut &[u8]) -> Option<i64> {
 //|     if ((walk[0] == '0' && (isdigit(static_cast<unsigned char>(walk[1])) != 0)) ||
 //|         (walk[0] == '-' && walk[1] == '0' && (isdigit(static_cast<unsigned char>(walk[2])) != 0)))
 //|     {
+    // [deviation: variant_benc.008]
     if (walk[0] == b'0' && walk[1].is_ascii_digit())
         || (walk[0] == b'-' && walk[1] == b'0' && walk[2].is_ascii_digit())
     {
@@ -166,6 +167,7 @@ pub fn ParseString<'a>(benc: &mut &'a [u8]) -> Option<&'a [u8]> {
     let mut svtmp: &[u8] = &(*benc)[0..colon_pos];
 //|     if (!std::all_of(std::begin(svtmp), std::end(svtmp), [](auto ch) { return isdigit(static_cast<unsigned char>(ch)) != 0; }))
 //|     {
+    // [deviation: variant_benc.008]
     if !svtmp.iter().all(|ch| ch.is_ascii_digit()) {
 //|         return {};
         return None;

@@ -534,6 +534,7 @@ impl Ord for TorrentFile {
         } else if other.operator_lt(self) {
             std::cmp::Ordering::Greater
         } else {
+            // [deviation: makemeta.301]
             // [p6-fix: UB-makemeta-002] names that differ only by case must not collide; the exact name breaks the tie
             self.subpath_.cmp(&other.subpath_)
         }
@@ -815,6 +816,7 @@ impl tr_metainfo_builder {
 //|             (void)tr_sys_file_read(fd, bufptr, n_this_pass, &n_read, error);
                 // [upstream-bug: UB-makemeta-001]
                 let _ = tr_sys_file_read(fd, bufptr as *mut c_void, n_this_pass, Some(&mut n_read), error.as_deref_mut());
+                // [deviation: makemeta.300]
                 // [p6-fix: UB-makemeta-001] no progress on a non-empty read (EOF on a file shorter than scanned, or a read error): report instead of spinning
                 if n_this_pass > 0 && n_read == 0 {
                     // a read interrupted by a signal is retried (the unfixed loop retried everything)

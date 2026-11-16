@@ -664,6 +664,7 @@ pub fn parseCidrLine(line: &[u8]) -> Option<address_range_t> {
 //|
 //|     auto const mask = ~(~uint32_t{ 0 } >> *pflen);
     // [upstream-bug: UB-blocklist-001]
+    // [deviation: blocklist.101]
     // [p6-fix: UB-blocklist-001] a prefix above 32 is not a valid CIDR mask: ignore the line
     if pflen > 32 {
         return None;
