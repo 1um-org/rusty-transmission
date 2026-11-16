@@ -26,3 +26,6 @@ Dispatch: 4 haiku dispatchers (D1 T001-T045, D2 T046-T090, D3 T091-T135, D4 T136
 
 ## User clarification (binding)
 TEST-ONLY functions may be removed with their tests, only as the plan's FINAL unit (verbatim text in the brief). Auditor brief and reviewer brief updated to tag TEST-ONLY candidates; auditors that started before the update did not tag them, reviewers cover that.
+- A08 review started
+- A07, A11 reviews started
+- A08 done: review/variant.md (11 bugs: 1H 4M 6L; ~55/57 unsafe removable; rewrite: benc, variant_json, variant API, serializer, values). A10 started
