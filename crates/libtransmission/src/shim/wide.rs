@@ -204,75 +204,114 @@ fn trim(v: &mut Vec<u64>) {
     }
 }
 
-fn mul(a: &[u64], b: &[u64]) -> Vec<u64> {
-    let mut r = vec![0u64; a.len() + b.len()];
+/// `out = a * b` (schoolbook); `out.len() >= a.len() + b.len()`, every limb of `out` is
+/// overwritten.
+fn mul_into(a: &[u64], b: &[u64], out: &mut [u64]) {
+    out.iter_mut().for_each(|l| *l = 0);
     for (i, &x) in a.iter().enumerate() {
         let mut carry = 0u128;
         for (j, &y) in b.iter().enumerate() {
-            let t = (x as u128) * (y as u128) + r[i + j] as u128 + carry;
-            r[i + j] = t as u64;
+            let t = (x as u128) * (y as u128) + out[i + j] as u128 + carry;
+            out[i + j] = t as u64;
             carry = t >> 64;
         }
-        r[i + b.len()] = carry as u64;
+        out[i + b.len()] = carry as u64;
     }
-    trim(&mut r);
-    r
 }
 
-fn ge(a: &[u64], b: &[u64]) -> bool {
-    // both trimmed
-    if a.len() != b.len() {
-        return a.len() > b.len();
-    }
-    for i in (0..a.len()).rev() {
-        if a[i] != b[i] {
-            return a[i] > b[i];
-        }
-    }
-    true
-}
+// [deviation: shim.wide.001]
+/// `u mod m` by Knuth's Algorithm D (TAOCP 4.3.1), as `eval_divide_knuth` of the replaced
+/// wide-integer library does, on `u64` limbs with `u128` intermediates. Only the remainder is
+/// wanted, so the quotient digits are not stored.
+///
+/// `m` is trimmed and non-zero (`n = m.len()` limbs); `u` holds the dividend in `u.len() - 1`
+/// limbs plus one extra zero limb on top (`u.len() > n`); `v` is scratch of `n` limbs. On
+/// return the remainder is in `u[..n]` (the limbs above are zero).
+fn rem_in_place(u: &mut [u64], m: &[u64], v: &mut [u64]) {
+    let n = m.len();
+    let top = u.len() - 1;
+    debug_assert!(n >= 1 && top >= n && u[top] == 0 && v.len() == n);
 
-fn sub_assign(a: &mut Vec<u64>, b: &[u64]) {
-    let mut borrow = false;
-    for i in 0..a.len() {
-        let y = b.get(i).copied().unwrap_or(0);
-        let (d1, b1) = a[i].overflowing_sub(y);
-        let (d2, b2) = d1.overflowing_sub(borrow as u64);
-        a[i] = d2;
-        borrow = b1 || b2;
+    if n == 1 {
+        // single-limb divisor: schoolbook short division
+        let d = m[0] as u128;
+        let mut r = 0u128;
+        for l in u.iter_mut().rev() {
+            r = ((r << 64) | *l as u128) % d;
+            *l = 0;
+        }
+        u[0] = r as u64;
+        return;
     }
-    trim(a);
-}
 
-/// `a mod m` by binary long division (`m` trimmed, non-zero).
-fn rem(a: &[u64], m: &[u64]) -> Vec<u64> {
-    let mut a = a.to_vec();
-    trim(&mut a);
-    if !ge(&a, m) {
-        return a;
+    // D1: normalise so that the top bit of the divisor's top limb is set
+    let s = m[n - 1].leading_zeros() as usize;
+    if s == 0 {
+        v.copy_from_slice(m);
+    } else {
+        for i in (1..n).rev() {
+            v[i] = (m[i] << s) | (m[i - 1] >> (64 - s));
+        }
+        v[0] = m[0] << s;
+        for i in (1..=top).rev() {
+            u[i] = (u[i] << s) | (u[i - 1] >> (64 - s));
+        }
+        u[0] <<= s;
     }
-    let mut r: Vec<u64> = Vec::with_capacity(m.len() + 1);
-    for i in (0..a.len() * 64).rev() {
-        // r = (r << 1) | bit
-        let bit = (a[i / 64] >> (i % 64)) & 1;
-        let mut carry = bit;
-        for l in r.iter_mut() {
-            let nc = *l >> 63;
-            *l = (*l << 1) | carry;
-            carry = nc;
+
+    let vn1 = v[n - 1] as u128;
+    let vn2 = v[n - 2] as u128;
+    const B: u128 = 1 << 64;
+    // D2..D7
+    for j in (0..=(top - n)).rev() {
+        // D3: estimate the quotient digit from the top two limbs, then correct it with the
+        // third (at most two decrements)
+        let num = ((u[j + n] as u128) << 64) | u[j + n - 1] as u128;
+        let mut qhat = num / vn1;
+        let mut rhat = num % vn1;
+        while qhat >= B || qhat * vn2 > ((rhat << 64) | u[j + n - 2] as u128) {
+            qhat -= 1;
+            rhat += vn1;
+            if rhat >= B {
+                break;
+            }
         }
-        if carry != 0 {
-            r.push(carry);
+        // D4: multiply and subtract
+        let mut borrow = 0i128;
+        for i in 0..n {
+            let p = qhat * v[i] as u128;
+            let t = u[i + j] as i128 - borrow - (p as u64) as i128;
+            u[i + j] = t as u64;
+            borrow = (p >> 64) as i128 - (t >> 64);
         }
-        if ge(&r, m) {
-            sub_assign(&mut r, m);
+        let t = u[j + n] as i128 - borrow;
+        u[j + n] = t as u64;
+        // D5/D6: the estimate was one too large (rare): add the divisor back
+        if t < 0 {
+            let mut carry = 0u128;
+            for i in 0..n {
+                let t = u[i + j] as u128 + v[i] as u128 + carry;
+                u[i + j] = t as u64;
+                carry = t >> 64;
+            }
+            u[j + n] = u[j + n].wrapping_add(carry as u64);
         }
     }
-    trim(&mut r);
-    r
+
+    // D8: un-normalise the remainder
+    if s != 0 {
+        for i in 0..n {
+            u[i] = (u[i] >> s) | (u[i + 1] << (64 - s));
+        }
+    }
+    u[n..].iter_mut().for_each(|l| *l = 0);
 }
 
 /// `math::wide_integer::powm(b, p, m)`: `(b ^ p) mod m`.
+///
+/// Square-and-multiply from the low exponent bit. The four working buffers (the two `n`-limb
+/// operands, the `2n + 1`-limb product and the normalised divisor) are allocated once per
+/// call; no step allocates.
 pub fn powm<const B: usize, const E: usize>(
     b: &UintWide<B>,
     p: &UintWide<E>,
@@ -288,17 +327,36 @@ pub fn powm<const B: usize, const E: usize>(
         return result;
     }
 
-    let mut x: Vec<u64> = vec![1];
-    let mut y = b.limbs.clone();
-    trim(&mut y);
+    let n = m_l.len();
+    let mut prod = vec![0u64; 2 * n + 1];
+    let mut v = vec![0u64; n];
+    // y = b mod m (n limbs); b has at most `UintWide::<B>::LIMBS` limbs
+    let mut y = vec![0u64; n];
+    let mut b_l = b.limbs.clone();
+    trim(&mut b_l);
+    if b_l.len() < n {
+        y[..b_l.len()].copy_from_slice(&b_l);
+    } else {
+        let mut u = vec![0u64; b_l.len() + 1];
+        u[..b_l.len()].copy_from_slice(&b_l);
+        rem_in_place(&mut u, &m_l, &mut v);
+        y.copy_from_slice(&u[..n]);
+    }
+    let mut x = vec![0u64; n];
+    x[0] = 1;
+
     // highest set bit of the exponent
     let top = (0..E).rev().find(|&i| p.bit(i)).unwrap();
     for i in 0..=top {
         if p.bit(i) {
-            x = rem(&mul(&x, &y), &m_l);
+            mul_into(&x, &y, &mut prod);
+            rem_in_place(&mut prod, &m_l, &mut v);
+            x.copy_from_slice(&prod[..n]);
         }
         if i != top {
-            y = rem(&mul(&y, &y), &m_l);
+            mul_into(&y, &y, &mut prod);
+            rem_in_place(&mut prod, &m_l, &mut v);
+            y.copy_from_slice(&prod[..n]);
         }
     }
     for (slot, v) in result
