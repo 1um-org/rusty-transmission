@@ -51,11 +51,11 @@ No `unsafe` added in `makemeta.rs` or `web_utils.rs`. The test file `tests/p6_ue
 
 ## 7. Rows for the integrator
 
-DEVIATIONS.md (append; the category list in the header has no value for a bug fix, `fix` is used here, the integrator may add it to the header list). Anchors are `// [p6-fix: ...]` comments in the code, not `// [deviation: ...]`:
+DEVIATIONS.md (append; category `p6-fix`). Anchors are `// [p6-fix: ...]` comments in the code, not `// [deviation: ...]`:
 
 ```
-DEV makemeta.300 | crates/libtransmission/src/makemeta.rs | 818 | fix | libtransmission/makemeta.cc:205 | [p6-fix: UB-makemeta-001] added a no-progress check after the ignored tr_sys_file_read in blocking_make_checksums: n_this_pass > 0 && n_read == 0 sets an EIO error (if the read set none), closes the fd and returns false; upstream spins forever on a truncated or unreadable file.
-DEV makemeta.301 | crates/libtransmission/src/makemeta.rs | 537 | fix | libtransmission/makemeta.cc:53 | [p6-fix: UB-makemeta-002] the Ord glue of TorrentFile breaks a lowercase-name tie with the exact subpath_, so files whose names differ only by case are both kept (upstream std::set drops the later one); operator_lt and the order of non-colliding names are unchanged.
+DEV makemeta.300 | crates/libtransmission/src/makemeta.rs | 818 | p6-fix | libtransmission/makemeta.cc:205 | [p6-fix: UB-makemeta-001] added a no-progress check after the ignored tr_sys_file_read in blocking_make_checksums: n_this_pass > 0 && n_read == 0 sets an EIO error (if the read set none), closes the fd and returns false (a read that failed with EINTR is retried instead, review R2 UE-1); upstream spins forever on a truncated or unreadable file.
+DEV makemeta.301 | crates/libtransmission/src/makemeta.rs | 537 | p6-fix | libtransmission/makemeta.cc:53 | [p6-fix: UB-makemeta-002] the Ord glue of TorrentFile breaks a lowercase-name tie with the exact subpath_, so files whose names differ only by case are both kept (upstream std::set drops the later one); operator_lt and the order of non-colliding names are unchanged.
 ```
 
 UPSTREAM_BUGS.md (append, same style as the existing CORRECTION lines at the end of the entry block):
@@ -67,3 +67,8 @@ CORRECTION UB-web_utils-001 | triage premise checked in Phase 6 unit U-E: not re
 ```
 
 LEDGER.csv: no line moved or added in the mapped part of `makemeta.rs` / `web_utils.rs`; added Rust lines sit between existing `//|` comments (line-check passes, see CI log). No ledger note needed beyond the tagged anchors.
+
+## Review R2 follow-up (UE-1, UE-2)
+
+- UE-1: `tr_sys_file_read` does not retry on EINTR; the no-progress check now clears the error and retries when it holds EINTR, so only a real EOF or read error aborts hashing (as the unfixed loop effectively retried EINTR).
+- UE-2: the stale comment above the `TorrentFile` Ord glue now says ordering is operator_lt with the exact `subpath_` tie-break and equality is `cmp() == Equal`.

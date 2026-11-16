@@ -515,7 +515,7 @@ pub struct TorrentFile {
     pub lowercase_: Vec<u8>,
     pub size_: u64,
 }
-// glue for the ordered set (R4.21): equality and ordering come from operator_lt only
+// glue for the ordered set (R4.21): ordering is operator_lt (lowercase_) with the exact subpath_ as the tie-break (p6-fix: UB-makemeta-002), and equality is cmp() == Equal
 impl PartialEq for TorrentFile {
     fn eq(&self, other: &Self) -> bool {
         self.cmp(other) == std::cmp::Ordering::Equal
@@ -817,6 +817,13 @@ impl tr_metainfo_builder {
                 let _ = tr_sys_file_read(fd, bufptr as *mut c_void, n_this_pass, Some(&mut n_read), error.as_deref_mut());
                 // [p6-fix: UB-makemeta-001] no progress on a non-empty read (EOF on a file shorter than scanned, or a read error): report instead of spinning
                 if n_this_pass > 0 && n_read == 0 {
+                    // a read interrupted by a signal is retried (the unfixed loop retried everything)
+                    if let Some(error) = error.as_deref_mut() {
+                        if error.operator_bool() && error.code() == libc::EINTR {
+                            *error = tr_error::new();
+                            continue;
+                        }
+                    }
                     if let Some(error) = error.as_deref_mut() {
                         if !error.operator_bool() {
                             error.set__2(libc::EIO, sv!("unexpected end of file or read error while hashing"));
