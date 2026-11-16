@@ -69,8 +69,11 @@ Status: todo / running (worker) / done (commit, evidence).
 ### Batch 3
 - U6b completion `blocks_`/`size_now_` cross-thread soundness (whole-state lock; touches torrent.rs: allowed as a bug fix, keep mapping) — needed for Z3.
 - refactors after the batch-2 fixes on the same files: U17 variant_json.rs, inout.rs + file_posix.rs; U18 utils/edit.rs + create.rs, web_utils.rs. — running (sonnet, p6-u17, p6-u18)
-- U12 webseed.rs refactor (73 removable); U13 tr_udp.rs, tr_lpd.rs (FFI wrappers); U14 session_thread.rs, torrent_ctor.rs, bandwidth.rs. — U13, U14 running (sonnet); U12 webseed todo
+- U12 webseed.rs refactor — NOT merged (D-607: p6-u12 3c5b4ba only merged unsafe blocks; deferred with the churning modules). U13 tr_udp.rs, tr_lpd.rs (FFI wrappers); U14 session_thread.rs, torrent_ctor.rs, bandwidth.rs. — U13, U14 running (sonnet); U12 webseed todo
 - U15 `shim::Global` → std types (D-605; after u3+u7 on port). U16 Result pilot + crc32c pilot (D-605).
+- U19 verify-worker use-after-free (R9-5) + UB-verify-001 (bug fix; Z3/Z5) — running (sonnet, p6-u19).
+- R10 spot-check of unsafe-count reductions (OWNER) — running (sonnet).
+- DC docker-ci commit/source-hash assertion (OWNER, D-607) — running (sonnet).
 - U-F (UB-torrent_metainfo-002, UB-torrent_magnet-001; worklist modules): only with or after a 4.1.x application by the watch track; otherwise deferred (decision).
 - Z4 decisions (concurrency/API, C library replacement).
 - I3 + D3, then VR (Z5) and `handover/phase-6.md`.
@@ -78,6 +81,7 @@ Status: todo / running (worker) / done (commit, evidence).
 Large, upstream-churning modules (session, torrent, peer_mgr, rpcimpl, announcer*, web, webseed, peer_msgs, handshake, resume) are deliberately left for a later tranche (G5 / PLAN "refactor stable modules first"), except bug fixes.
 
 ## Log
+- 2026-11-16 ~20:00Z: **COORD3 started** (from 0fb4beb). D-604 + D-607 written (c82f991): U12 webseed NOT merged (cosmetic block merging; deferred, Z2 reports webseed unchanged); docker-ci must assert image commit + source hash (OWNER-authorised edit of scripts/docker-ci.sh, docker-build.sh, Dockerfile). Running: U19 verify UAF (sonnet, p6-u19 → `docs/phase6/u19.md`), R10 unsafe-metric spot-check of all refactor units (sonnet → `docs/phase6/R10-review.md`), u18 R9 lows fix-up (haiku, p6-u18), DC docker-ci commit proof (sonnet → `docs/phase6/DC.md`, also serves as D2 on port HEAD). Next: I3 (u13, u14, u17, u18; after R10 verdicts and the u18 fix-up) in worktree p6-i3; then U19 integrate (I4 with U15?); U15 Global; U-F deferral decision; VR; soak collection after 2026-11-19T11:53Z.
 - 2026-11-16 ~19:30Z: **I2 integrated on port 29794dc** (built in worktree p6-i2 c/o haiku, cherry-picked by COORD2: u3, u7, u6b, u16, ut; CI 800/0/14; unsafe 4047/4035/0; devcheck CATS += p6-fix, p6-refactor (D-604), findings 1 = clients.016 pre-P6). Running: D1 `scripts/docker-ci.sh` (haiku → `docs/phase6/D1.md`), I2 G3 (haiku → `docs/phase6/I2.md` Part B), R9 (u18 review + SIGSEGV flake → `docs/phase6/R9-review.md`), U12 webseed (sonnet, p6-u12). **COORD2 handing over (context).** Successor next steps, in order:
   1. Collect D1, I2 G3, R9, U12 results (they commit their docs). If a worker reports partial work, re-spawn a fresh one for the remainder (resumed agents often stop early).
   2. u18: act on R9 (send lows/flake fix to a sonnet fix-up on p6-u18; if the SIGSEGV is u18-caused it must be fixed before merge; if pre-existing, open a unit for it). U12: review (sonnet), fix-ups.
