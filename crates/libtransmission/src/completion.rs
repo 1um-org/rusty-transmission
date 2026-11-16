@@ -44,7 +44,7 @@ use crate::tr_macros::*;
 //| struct tr_completion
 //| {
 //|     using PieceIsWantedFunc = std::function<bool(tr_piece_index_t piece)>;
-pub type tr_completion__PieceIsWantedFunc = Box<dyn FnMut(tr_piece_index_t) -> bool>;
+pub type tr_completion__PieceIsWantedFunc = Box<dyn FnMut(tr_piece_index_t) -> bool + Send>; // [p6-fix: completion-state]
 //|
 //|     tr_completion(PieceIsWantedFunc&& piece_is_wanted, tr_block_info const* block_info)
 //|         : piece_is_wanted_{ std::move(piece_is_wanted) }
@@ -56,7 +56,7 @@ impl tr_completion {
         // placeholder for blocks_: its mem-initialiser reads block_info_, so it is set after the literal (R4.8)
         let mut this = Self {
             piece_is_wanted_: std::sync::Mutex::new(piece_is_wanted), // [p6-fix: completion-state]
-            block_info_: block_info,
+            block_info_: std::sync::atomic::AtomicPtr::new(block_info as *mut tr_block_info), // [p6-fix: completion-state]
             state_: std::sync::Mutex::new(tr_completion__State { blocks_: tr_bitfield::new(0), size_now_: 0, epoch_: 0 }), // [p6-fix: completion-state]
             size_when_done_: tr_completion__Cache::new(None), // [p6-fix: completion-cells]
             has_valid_: tr_completion__Cache::new(None), // [p6-fix: completion-cells]
@@ -367,7 +367,7 @@ impl tr_completion {
 pub struct tr_completion {
     // [deviation: completion.003]
     piece_is_wanted_: std::sync::Mutex<tr_completion__PieceIsWantedFunc>, // [p6-fix: completion-state]
-    block_info_: *const tr_block_info,
+    block_info_: std::sync::atomic::AtomicPtr<tr_block_info>, // [p6-fix: completion-state] read-only; AtomicPtr is Send + Sync
     // [deviation: completion.005]
     state_: std::sync::Mutex<tr_completion__State>, // [p6-fix: completion-state]
     // [deviation: completion.001]
@@ -381,23 +381,16 @@ pub struct tr_completion {
 // (on_piece_checked -> set_has_piece) while the session thread reads and mutates them too. Lock order is
 // always state_ then a cache; a cache lock is never held while taking another lock, and the piece_is_wanted_
 // callback is never called with state_ held.
-pub struct tr_completion__State { // [p6-fix: completion-state]
+struct tr_completion__State { // [p6-fix: completion-state]
     blocks_: tr_bitfield, // [p6-fix: completion-state]
     size_now_: u64, // [p6-fix: completion-state]
     epoch_: u64, // [p6-fix: completion-state]
 } // [p6-fix: completion-state]
 
-// SAFETY: every mutable field is behind a Mutex (state_, piece_is_wanted_, the two caches); block_info_ points
-// at the owning torrent's immutable block info, and the piece_is_wanted_ callback points back at the owning
-// torrent, both of which outlive the completion, as upstream (the callback is only called under its Mutex).
-unsafe impl Send for tr_completion {} // [p6-fix: completion-state]
-// SAFETY: see the Send impl above.
-unsafe impl Sync for tr_completion {} // [p6-fix: completion-state]
-
 // [p6-fix: completion-cells] The lazy caches are written by the verify thread while the session thread reads
 // them, so they are a Mutex<Option<u64>> behind a Cell-like get/set API (each call locks once and never holds
-// the lock across a call into other code, so it cannot deadlock). Poisoning cannot matter: the guarded value
-// is a plain Copy Option, so a poisoned lock is simply taken over.
+// the lock across a call into other code, so it cannot deadlock). Poisoning cannot matter for the caches: the guarded
+// value is a plain Copy Option, so a poisoned lock is simply taken over.
 #[derive(Debug, Default)]
 pub struct tr_completion__Cache(std::sync::Mutex<Option<u64>>); // [p6-fix: completion-cells]
 
@@ -416,6 +409,8 @@ impl tr_completion__Cache {
 impl tr_completion {
     // [p6-fix: completion-cells] one unsafe deref of the torrent's block info instead of one per use
     fn state(&self) -> std::sync::MutexGuard<'_, tr_completion__State> { // [p6-fix: completion-state]
+        // a poisoned lock is taken over: after a panic inside a mutator the state is best effort (the cache
+        // epoch is bumped first, so a stale lazy value is still never stored)
         self.state_.lock().unwrap_or_else(|e| e.into_inner()) // [p6-fix: completion-state]
     } // [p6-fix: completion-state]
     // [p6-fix: completion-state] the current generation (bumped by every mutation and invalidation)
@@ -435,7 +430,7 @@ impl tr_completion {
     } // [p6-fix: completion-state]
     fn block_info(&self) -> &tr_block_info { // [p6-fix: completion-cells]
         // SAFETY: block_info_ is the torrent's live block info, which outlives its completion, as upstream
-        unsafe { &*self.block_info_ } // [p6-fix: completion-cells]
+        unsafe { &*self.block_info_.load(std::sync::atomic::Ordering::Relaxed) } // [p6-fix: completion-cells]
     } // [p6-fix: completion-cells]
 } // [p6-fix: completion-cells]
 //@ upstream: libtransmission/completion.cc
@@ -476,10 +471,11 @@ use crate::torrent::*;
 //| {
 impl tr_completion {
     pub fn new__2(tor: *const tr_torrent, block_info: *const tr_block_info) -> Self {
+        let tor = std::sync::atomic::AtomicPtr::new(tor as *mut tr_torrent); // [p6-fix: completion-state] Send capture
         let mut this = Self::new(
             Box::new(move |piece: tr_piece_index_t| -> bool {
                 // SAFETY: the torrent outlives its completion, as upstream
-                unsafe { (*tor).piece_is_wanted(piece) }
+                unsafe { (*tor.load(std::sync::atomic::Ordering::Relaxed)).piece_is_wanted(piece) } // [p6-fix: completion-state]
             }),
             block_info,
         );
@@ -596,6 +592,8 @@ impl tr_completion {
 //| {
 impl tr_completion {
     // [deviation: completion.003]
+    // [p6-fix: completion-state] must run on the session thread (or under the torrent lock): the piece_is_wanted_
+    // callback reads the torrent's files_wanted_, which is not guarded by the completion's locks
     pub fn size_when_done(&self) -> u64 {
 //|     if (!size_when_done_)
 //|     {
@@ -696,6 +694,7 @@ impl tr_completion {
 impl tr_completion {
     pub fn add_block(&self, block: tr_block_index_t) {
         let mut st = self.state(); // [p6-fix: completion-state] one lock for the whole mutation (blocks_, size_now_, caches)
+        st.epoch_ = st.epoch_.wrapping_add(1); // [p6-fix: completion-state] first, so a panic below cannot let a stale cache store through
 //|     if (has_block(block))
 //|     {
         if st.blocks_.test(block as usize) {
@@ -709,7 +708,6 @@ impl tr_completion {
 //|     size_now_ += block_info_->block_size(block);
         let block_size: u32 = self.block_info().block_size(block);
         st.size_now_ = st.size_now_.wrapping_add(block_size as u64);
-        st.epoch_ = st.epoch_.wrapping_add(1); // [p6-fix: completion-state]
 //|
 //|     size_when_done_.reset();
         self.size_when_done_.set(None);
@@ -724,6 +722,7 @@ impl tr_completion {
 impl tr_completion {
     pub fn set_blocks(&self, blocks: tr_bitfield) {
         let mut st = self.state(); // [p6-fix: completion-state] one lock for the whole mutation (blocks_, size_now_, caches)
+        st.epoch_ = st.epoch_.wrapping_add(1); // [p6-fix: completion-state] first, so a panic below cannot let a stale cache store through
 //|     TR_ASSERT(std::size(blocks_) == std::size(blocks));
         TR_ASSERT!(st.blocks_.size() == blocks.size());
 //|
@@ -733,7 +732,6 @@ impl tr_completion {
         let total_size: u64 = self.block_info().total_size();
         let size_now: u64 = self.count_has_bytes_in_span__st(&st, tr_byte_span_t { begin: 0, end: total_size }); // [p6-fix: completion-state]
         st.size_now_ = size_now; // [p6-fix: completion-state]
-        st.epoch_ = st.epoch_.wrapping_add(1); // [p6-fix: completion-state]
 //|     size_when_done_.reset();
         self.size_when_done_.set(None);
 //|     has_valid_.reset();
@@ -747,6 +745,7 @@ impl tr_completion {
 impl tr_completion {
     pub fn set_has_all(&self) {
         let mut st = self.state(); // [p6-fix: completion-state] one lock for the whole mutation (blocks_, size_now_, caches)
+        st.epoch_ = st.epoch_.wrapping_add(1); // [p6-fix: completion-state] first, so a panic below cannot let a stale cache store through
 //|     auto const total_size = block_info_->total_size();
         let total_size: u64 = self.block_info().total_size();
 //|
@@ -754,7 +753,6 @@ impl tr_completion {
         st.blocks_.set_has_all();
 //|     size_now_ = total_size;
         st.size_now_ = total_size;
-        st.epoch_ = st.epoch_.wrapping_add(1); // [p6-fix: completion-state]
 //|     size_when_done_ = total_size;
         self.size_when_done_.set(Some(total_size));
 //|     has_valid_ = total_size;
@@ -790,6 +788,7 @@ impl tr_completion {
 impl tr_completion {
     fn remove_block(&self, block: tr_block_index_t) {
         let mut st = self.state(); // [p6-fix: completion-state] one lock for the whole mutation (blocks_, size_now_, caches)
+        st.epoch_ = st.epoch_.wrapping_add(1); // [p6-fix: completion-state] first, so a panic below cannot let a stale cache store through
 //|     if (!has_block(block))
 //|     {
         if !st.blocks_.test(block as usize) {
@@ -803,7 +802,6 @@ impl tr_completion {
 //|     size_now_ -= block_info_->block_size(block);
         let block_size: u32 = self.block_info().block_size(block);
         st.size_now_ = st.size_now_.wrapping_sub(block_size as u64);
-        st.epoch_ = st.epoch_.wrapping_add(1); // [p6-fix: completion-state]
 //|
 //|     size_when_done_.reset();
         self.size_when_done_.set(None);
@@ -836,7 +834,7 @@ impl tr_completion {
 //| uint64_t tr_completion::count_has_bytes_in_span(tr_byte_span_t span) const
 //| {
 impl tr_completion {
-    pub fn count_has_bytes_in_span__st(&self, st: &tr_completion__State, mut span: tr_byte_span_t) -> u64 {
+    fn count_has_bytes_in_span__st(&self, st: &tr_completion__State, mut span: tr_byte_span_t) -> u64 {
 //|     // confirm the span is valid
         let total_size: u64 = self.block_info().total_size();
 //|     span.begin = std::clamp(span.begin, uint64_t{ 0 }, block_info_->total_size());
@@ -976,28 +974,21 @@ mod p6_completion_cells_tests {
 mod p6_completion_state_tests {
     use super::*;
 
-    // Raw pointer shared between threads exactly the way torrent.rs shares `*mut tr_torrent` between the
-    // session and verify threads (no lock outside the completion).
-    #[derive(Clone, Copy)]
-    struct Shared(*mut tr_completion);
-    // SAFETY: test-only. The pointee outlives the scoped threads; this is the access pattern under test.
-    unsafe impl Send for Shared {}
-    // SAFETY: as above.
-    unsafe impl Sync for Shared {}
-
     const WRITERS: usize = 4;
 
-    // Compile-time check: the whole completion (not only the two lazy caches) can be shared between threads.
+    // Compile-time check: the whole completion (not only the two lazy caches) is Sync. With no manual
+    // `unsafe impl`, the compiler checks every field, so a future non-Sync field breaks this.
     #[allow(dead_code)]
     fn completion_is_sync() {
         fn assert_sync<T: Sync>() {}
         assert_sync::<tr_completion>();
     }
 
-    // Several threads add and remove interleaved (same byte of the bitfield) blocks of one completion while a
-    // reader polls it. At the end the state must be exactly what the single-threaded outcome is, and
-    // size_now_ must agree with blocks_. With unsynchronised blocks_/size_now_ (the pre-fix code) updates
-    // are lost (bitfield bytes and the byte counter are read-modify-write), so the final checks fail.
+    // Several threads add and remove interleaved (same byte of the bitfield) blocks of one completion while
+    // readers check that blocks_ and size_now_ always agree. At the end the state must be exactly what the
+    // single-threaded outcome is. Before the fix (unsynchronised blocks_/size_now_, shared through a raw
+    // pointer the way torrent.rs shares the torrent) updates are lost or the bitfield's debug assertion
+    // aborts the process; see docs/phase6/u6b.md. The deterministic gate is `completion_is_sync`.
     #[test]
     fn concurrent_mutation_keeps_blocks_and_size_now_consistent() {
         let block_size = tr_block_info::BlockSize as u64;
@@ -1005,64 +996,115 @@ mod p6_completion_state_tests {
         let block_info = tr_block_info::new__2(total, (block_size * 64) as u32);
         let n_blocks = block_info.block_count();
         for _round in 0..400 {
-            let mut comp = tr_completion::new(Box::new(|_| true), &block_info as *const tr_block_info);
-            let shared = Shared(&mut comp as *mut tr_completion);
-            let barrier = std::sync::Barrier::new(WRITERS + 1);
+            let comp = tr_completion::new(Box::new(|_| true), &block_info as *const tr_block_info);
+            let comp = &comp;
+            let barrier = std::sync::Barrier::new(WRITERS + 2);
             let stop = std::sync::atomic::AtomicBool::new(false);
             std::thread::scope(|s| {
                 let writers: Vec<_> = (0..WRITERS)
                     .map(|k| {
                         let barrier = &barrier;
                         s.spawn(move || {
-                            let shared = shared;
                             barrier.wait();
                             let mut b = k as u32;
                             while b < n_blocks {
-                                // SAFETY: test-only, see Shared.
-                                unsafe { (*shared.0).add_block(b) };
+                                comp.add_block(b);
                                 b += WRITERS as u32;
                             }
-                            // remove this writer's blocks again (neighbouring blocks share bitfield bytes with the
-                            // other writers' blocks), then add them back
+                            // remove this writer's blocks again (neighbouring blocks share bitfield bytes with
+                            // the other writers' blocks), then add them back
                             let mut b = k as u32;
                             while b < n_blocks {
-                                // SAFETY: test-only, see Shared.
-                                unsafe { (*shared.0).remove_block(b) };
+                                comp.remove_block(b);
                                 b += WRITERS as u32;
                             }
                             let mut b = k as u32;
                             while b < n_blocks {
-                                // SAFETY: test-only, see Shared.
-                                unsafe { (*shared.0).add_block(b) };
+                                comp.add_block(b);
                                 b += WRITERS as u32;
                             }
                         })
                     })
                     .collect();
-                let reader = {
-                    let (barrier, stop) = (&barrier, &stop);
-                    s.spawn(move || {
-                        let shared = shared;
-                        barrier.wait();
-                        while !stop.load(std::sync::atomic::Ordering::Relaxed) {
-                            // SAFETY: test-only, see Shared.
-                            let c = unsafe { &*shared.0 };
-                            assert!(c.has_total() <= total);
-                            let _ = c.has_valid();
-                            let _ = c.blocks().count();
-                        }
+                let readers: Vec<_> = (0..2)
+                    .map(|_| {
+                        let (barrier, stop) = (&barrier, &stop);
+                        s.spawn(move || {
+                            barrier.wait();
+                            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                                {
+                                    // every block has the full block size, so under one lock the two agree
+                                    let st = comp.state();
+                                    assert_eq!(st.blocks_.count() as u64 * block_size, st.size_now_, "torn blocks_/size_now_");
+                                }
+                                assert!(comp.has_total() <= total);
+                                let _ = comp.has_valid();
+                                let _ = comp.blocks().count();
+                            }
+                        })
                     })
-                };
+                    .collect();
                 for w in writers {
                     w.join().unwrap();
                 }
                 stop.store(true, std::sync::atomic::Ordering::Relaxed);
-                reader.join().unwrap();
+                for r in readers {
+                    r.join().unwrap();
+                }
             });
             // final state
             assert_eq!(comp.blocks().count() as u32, n_blocks, "lost bitfield updates");
             assert_eq!(comp.has_total(), total, "lost size_now_ updates");
             assert_eq!(comp.count_has_bytes_in_span(tr_byte_span_t { begin: 0, end: total }), comp.has_total());
         }
+    }
+
+    // set_has_all / set_blocks / remove_piece against a reader, and the lazy-cache epoch rule.
+    #[test]
+    fn concurrent_bulk_mutators_and_stale_cache_store() {
+        let block_size = tr_block_info::BlockSize as u64;
+        let total = block_size * 512;
+        let block_info = tr_block_info::new__2(total, (block_size * 64) as u32);
+        let comp = tr_completion::new(Box::new(|_| true), &block_info as *const tr_block_info);
+        let comp = &comp;
+        let stop = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|s| {
+            let reader = s.spawn(|| {
+                let mut tab = [0f32; 8];
+                while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                    {
+                        let st = comp.state();
+                        assert_eq!(st.blocks_.count() as u64 * block_size, st.size_now_, "torn blocks_/size_now_");
+                    }
+                    let _ = comp.size_when_done();
+                    let _ = comp.status();
+                    comp.amount_done(tab.as_mut_ptr(), 8);
+                }
+            });
+            for i in 0..2000u32 {
+                match i % 3 {
+                    0 => comp.set_has_all(),
+                    1 => comp.remove_piece(i % 8),
+                    _ => {
+                        let mut bf = tr_bitfield::new(512);
+                        bf.set_has_none();
+                        comp.set_blocks(bf);
+                    }
+                }
+            }
+            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+            reader.join().unwrap();
+        });
+        // a lazy value computed before a mutation must not be cached after it
+        comp.set_blocks({
+            let mut bf = tr_bitfield::new(512);
+            bf.set_has_none();
+            bf
+        });
+        let epoch = comp.epoch();
+        comp.add_block(0);
+        comp.cache_store_if_unchanged(&comp.has_valid_, epoch, 12345);
+        assert_eq!(comp.has_valid_.get(), None);
+        assert_eq!(comp.has_valid(), 0);
     }
 }

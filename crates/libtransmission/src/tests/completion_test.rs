@@ -52,9 +52,9 @@ impl TestTorrent {
     // [deviation: completion_test.002]
     pub fn makeCompletion(this: *const TestTorrent, block_info: &tr_block_info) -> tr_completion {
 //|         return { [this](tr_piece_index_t const piece) { return dnd_pieces.count(piece) == 0; }, &block_info };
-        let this__p: *const TestTorrent = this;
+        let this__p = std::sync::atomic::AtomicPtr::new(this as *mut TestTorrent); // [p6-fix: completion-state] the callback must be Send
         // SAFETY: the torrent outlives the completion that holds this closure, as upstream's captured this
-        return tr_completion::new(Box::new(move |piece: tr_piece_index_t| unsafe { !(*this__p).dnd_pieces.contains(&piece) }), block_info as *const tr_block_info);
+        return tr_completion::new(Box::new(move |piece: tr_piece_index_t| unsafe { !(*this__p.load(std::sync::atomic::Ordering::Relaxed)).dnd_pieces.contains(&piece) }), block_info as *const tr_block_info);
 //|     }
     }
 }

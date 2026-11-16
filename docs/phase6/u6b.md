@@ -13,30 +13,29 @@ All completion state is now cross-thread sound by itself, with no change needed 
 - `blocks_`, `size_now_` and a generation counter `epoch_` live in `tr_completion__State` behind one `Mutex` (`state_`); `state()` takes the lock (poisoning taken over).
 - Every mutator (`add_block`, `remove_block`, `set_blocks`, `set_has_all`, `invalidate_size_when_done`) takes the lock once for the whole mutation, so the bitfield, its counters and `size_now_` change atomically and the caches are reset under the same lock (lock order is always `state_` then a cache; nothing is locked inside a cache lock).
 - Lazy caches: `has_valid()` / `size_when_done()` read `epoch_`, compute, and store through `cache_store_if_unchanged`, which stores only if no mutation happened meanwhile. Upstream (and U6) could cache a stale value after a racing mutation until the next one; this closes it.
-- `piece_is_wanted_` (`Box<dyn FnMut>`) is behind its own `Mutex` and is never called with `state_` held, so `compute_size_when_done`, `size_when_done`, `percent_done`, `left_until_done`, `status` and all mutators now take `&self` (callers with `&mut` still compile).
+- `piece_is_wanted_` (`Box<dyn FnMut + Send>`) is behind its own `Mutex` and is never called with `state_` held, so `compute_size_when_done`, `size_when_done`, `percent_done`, `left_until_done`, `status` and all mutators now take `&self` (callers with `&mut` still compile).
 - `count_has_bytes_in_span` keeps its mapped body as `count_has_bytes_in_span__st(&self, &State, span)` (called with a held guard from `set_blocks`, no relocking); an unmapped public wrapper locks and calls it.
 - `blocks()` returns a snapshot `tr_bitfield` (clone) instead of `&tr_bitfield` (a reference cannot outlive the lock). Callers: `torrent.rs` `ResumeHelper::blocks` (signature only) and `resume.rs:1097` (`&helper.blocks()`), plus two tests using `.blocks().has_all()` (unchanged, compile as is). Cost: one bitfield copy per resume save.
-- `unsafe impl Send/Sync for tr_completion` (SAFETY above each): every mutable field is behind a `Mutex`; `block_info_` and the callback's torrent pointer point at the owning torrent, which outlives the completion (upstream contract). The `Sync` impl is needed only because of the raw pointer and the non-`Send` callback; the compiler cannot check the callback's captures.
+- No `unsafe impl`: `tr_completion` is auto `Send + Sync` because the raw `block_info_` pointer is an `AtomicPtr<tr_block_info>` (read-only, loaded in the one `block_info()` deref) and the callback alias is `Box<dyn FnMut(..) -> bool + Send>` whose torrent pointer is captured as an `AtomicPtr` in `new__2` (same single deref and SAFETY note as before). The test helper `TestTorrent::makeCompletion` captures an `AtomicPtr<TestTorrent>` likewise (Rust line under the existing `//|`, still one `unsafe`). The compiler therefore checks every field for `Sync` (`completion_is_sync`). `size_when_done()` must run on the session thread (or under the torrent lock): its callback reads `files_wanted_`, which the completion locks do not guard (comment added).
+- Poisoning: each mutator bumps `epoch_` first, so a panic mid-mutation cannot let a stale lazy value be stored; after such a panic `blocks_`/`size_now_` are best effort (documented at `state()`).
 
 Not changed: `add_piece`/`remove_piece` take the lock per block (as upstream's per-block calls), so a concurrent reader may see a piece half added, exactly as in the single-threaded sequence; `bitfield.rs` is untouched (the lock owns it). The rest of `tr_torrent` that `on_piece_checked` touches unsynchronised (`checked_pieces_`, `verify_progress_`, `dirty`, `mark_changed`) is outside completion and unchanged (out of scope, same as upstream).
 
-## Regression tests (`p6_completion_state_tests`, end of `completion.rs`)
+## Regression tests (`p6_completion_state_tests`, end of `completion.rs`; no `unsafe`)
 
-- `concurrent_mutation_keeps_blocks_and_size_now_consistent` (runtime, 400 rounds): 4 writer threads add, remove and re-add their own interleaved blocks (neighbouring blocks share bitfield bytes) on one completion through a shared raw pointer, exactly how torrent.rs shares `*mut tr_torrent` between session and verify threads, while a reader polls `has_total`, `has_valid`, `blocks()`. At the end: all blocks set, `has_total() == total`, equals `count_has_bytes_in_span(0, total)`.
-- `completion_is_sync` (compile time): `tr_completion: Sync`.
+- `completion_is_sync` (compile time): `tr_completion: Sync`, checked by the compiler on every field.
+- `concurrent_mutation_keeps_blocks_and_size_now_consistent` (400 rounds): 4 writers add, remove and re-add their own interleaved blocks (neighbouring blocks share bitfield bytes) on one `&tr_completion` while 2 readers assert, under one lock, `blocks_.count() * BlockSize == size_now_` (no torn pair), plus `has_total <= total`, `has_valid()`, `blocks()`; at the end all blocks set, `has_total() == total`, equals `count_has_bytes_in_span(0, total)`.
+- `concurrent_bulk_mutators_and_stale_cache_store`: `set_has_all` / `remove_piece` / `set_blocks` against a reader (`size_when_done`, `status`, `amount_done`, pair check), and the epoch rule single-threaded (`cache_store_if_unchanged` after an intervening `add_block` leaves the cache `None`).
 
-BEFORE the fix (same tests appended to the unmodified file; logs in scratchpad `u6b-before-a.log`, `u6b-before-b.log`):
-- with `completion_is_sync`: `error[E0277]`, `Box<dyn FnMut(u32) -> bool>` cannot be shared between threads (x2), lib test does not compile;
-- runtime test alone: SIGABRT in 3 of 3 (plus 4 of 4 in an earlier variant): the bitfield's own debug assertion `old_byte_pop + 1 == new_byte_pop` (bitfield.rs:886) fires, or `free(): invalid pointer` (heap corruption from the racing `Vec<u8>` and counters); a lost-update assertion ("lost bitfield updates") would catch it otherwise.
-AFTER: 18 passed (completion filter), 0 failed, repeated 3 times (0.7 to 1.2 s). A Miri/TSan run of the new test is a good follow-up but was not run here (Miri is not part of this gate).
+BEFORE the fix: the same race test was written against the pre-fix API (shared through a raw pointer, the way torrent.rs shares `*mut tr_torrent`, since `&mut self` mutators could not be shared safely) and appended to the unmodified file; scratchpad logs `u6b-before-a.log`, `u6b-before-b.log`. With the compile-time check: `error[E0277]`, `Box<dyn FnMut(u32) -> bool>` cannot be shared between threads (x2). Runtime test alone: SIGABRT in 3 of 3 runs (and 4 of 4 in an earlier variant); the log shows `assertion failed: old_byte_pop.wrapping_add(1) == new_byte_pop (bitfield.rs:886)` (the bitfield's debug assertion tripped by the racing byte update) in those runs, one earlier run showed `free(): invalid pointer`. The committed safe-reference form does not compile against the pre-fix `&mut self` API (that is itself the documented E0277 / API change). After the fix: 19 passed in the completion filter. Detection of the runtime variant is timing-based; the compile-time `Sync` check is the deterministic gate (R1 U6-2). A Miri/TSan run is a follow-up, not run here.
 
 ## Unsafe
 
-`scripts/count-unsafe.sh`: completion.rs 3 unsafe / 3 SAFETY before, 11 / 11 after (2 new `unsafe impl` in production code, 6 unsafe lines in the test module with SAFETY); workspace 4149/4137 before (main tree) -> 4157/4145 after, 0 MISSING. The two new production `unsafe impl` lines are the price of making `tr_completion: Sync` explicit and checked by `completion_is_sync`.
+`scripts/count-unsafe.sh`: completion.rs 3 unsafe / 3 SAFETY before and after (no module grows: `block_info()` deref, the callback deref, `*tab.add(i)`); `tests/completion_test.rs` unchanged at 10 / 10. Workspace total unchanged: 4149/4137 before and after (CI log), 0 MISSING.
 
 ## CI
 
-`ci-logs/ci-p6-u6b.log` in the main tree: CI PASSED, 788 passed / 0 failed / 14 ignored.
+`ci-logs/ci-p6-u6b.log` in the main tree: CI PASSED (after R5 fixes), 789 passed / 0 failed / 14 ignored.
 
 ## Rows for the integrator
 
@@ -50,11 +49,9 @@ New rows:
 
 `DEV completion.006 | crates/libtransmission/src/completion.rs | 79 | p6-fix | libtransmission/completion.h:42 | blocks() returns a tr_bitfield snapshot instead of tr_bitfield const& (the state is behind a lock); callers tr_torrent::ResumeHelper::blocks (torrent.rs:7784) and resume.rs:1097 adapted (Phase 6 U6b).`
 
-`DEV completion.007 | crates/libtransmission/src/completion.rs | 393 | p6-fix | libtransmission/completion.h:21 | unsafe impl Send/Sync for tr_completion (raw block_info_ pointer and a non-Send callback; all mutable state is behind Mutexes), Phase 6 U6b.`
+`DEV completion.007 | crates/libtransmission/src/completion.rs | 835 | p6-fix | libtransmission/completion.cc:190 | the body of count_has_bytes_in_span is the private count_has_bytes_in_span__st(&self, &tr_completion__State, span) so set_blocks can call it while holding the state lock; the public count_has_bytes_in_span is an unmapped locking wrapper (Phase 6 U6b).`
 
-`DEV completion.008 | crates/libtransmission/src/completion.rs | 835 | p6-fix | libtransmission/completion.cc:190 | the body of count_has_bytes_in_span is the private count_has_bytes_in_span__st(&self, &tr_completion__State, span) so set_blocks can call it while holding the state lock; the public count_has_bytes_in_span is an unmapped locking wrapper (Phase 6 U6b).`
-
-(Update the completion.001/.002/.004 line numbers to the actual positions at integration time; also adjust torrent.350's text: the completion getters no longer need `&mut self`, the receiver can stay.)
+(DEV completion.003 also covers the `+ Send` bound on the callback alias; DEV completion_test.002: the test helper captures an `AtomicPtr<TestTorrent>` so the callback is `Send`. Update the completion.001/.002/.004 line numbers to the actual positions at integration time; also adjust torrent.350's text: the completion getters no longer need `&mut self`, the receiver can stay.)
 
 LEDGER.csv notes: completion.rs, resume.rs and torrent.rs gain `p6-fix: completion-state` (the Rust lines tagged `// [p6-fix: completion-state]`).
 
