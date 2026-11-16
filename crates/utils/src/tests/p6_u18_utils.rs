@@ -194,3 +194,32 @@ fn create_without_input_file_fails() {
     assert!(String::from_utf8_lossy(&out.stderr)
         .contains("ERROR: No input file or directory specified."));
 }
+
+#[test]
+fn edit_add_tracker_to_torrent_with_only_announce_list_adds_it() {
+    let (stdout, after) = run_edit(&["-a", "udp:A"], b"d13:announce-listll5:udp:Beee", "add4");
+    assert!(stdout.contains("Changed 1 files"), "stdout: {stdout}");
+    assert!(contains(&after, "5:udp:A"), "after: {after:?}");
+    assert!(contains(&after, "5:udp:B"), "after: {after:?}");
+}
+
+#[test]
+fn edit_replace_with_one_argument_fails() {
+    let path = format!("{}.torrent", tmp("rep2"));
+    std::fs::write(&path, b"de").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_transmission-edit"))
+        .args(["-r", "udp"])
+        .arg(&path)
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_file(&path);
+    assert!(!out.status.success());
+}
+
+#[test]
+fn create_piece_size_without_digits_is_auto() {
+    let (ok, t) = run_create(&["-s", "M"], "ps3");
+    assert!(ok);
+    assert!(contains(&t, "12:piece length"));
+    assert!(!contains(&t, "12:piece lengthi0e"));
+}
