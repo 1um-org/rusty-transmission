@@ -1,0 +1,45 @@
+   0.52 daemon up pid=7 mode=slow-announce:35 hosts=['dual']
+   0.52 torrent-add: ['torrent-added']
+   0.53 poll status=4 dual.test:6969 annOK=False annResult='' annState=2 nextAnn=0 scrapeOK=False scrapeResult='' seeders=-1
+   1.52 live CONNECT #1 from ('127.0.0.1', 51413) tid=e99f8153
+   1.52 live reply 16 bytes action=0 to ('127.0.0.1', 51413) from port 6969
+   1.52 live ANNOUNCE from ('127.0.0.1', 51413) tid=b9e272f0 len=98 connid_ok=True event=2
+   1.52 live SCRAPE from ('127.0.0.1', 51413) tid=607708df len=36 connid_ok=True
+   1.52 live reply 20 bytes action=2 to ('127.0.0.1', 51413) from port 6969
+  10.54 poll status=4 dual.test:6969 annOK=False annResult='' annState=3 nextAnn=0 scrapeOK=True scrapeResult='' seeders=1
+  20.56 poll status=4 dual.test:6969 annOK=False annResult='' annState=3 nextAnn=0 scrapeOK=True scrapeResult='' seeders=1
+  30.64 poll status=4 dual.test:6969 annOK=False annResult='' annState=3 nextAnn=0 scrapeOK=True scrapeResult='' seeders=1
+  36.52 live reply 20 bytes action=1 to ('127.0.0.1', 51413) from port 6969
+  40.74 poll status=4 dual.test:6969 annOK=False annResult='IPv6 connection failed' annState=1 nextAnn=11 scrapeOK=True scrapeResult='' seeders=1
+  50.80 poll status=4 dual.test:6969 annOK=False annResult='IPv6 connection failed' annState=1 nextAnn=1 scrapeOK=True scrapeResult='' seeders=1
+  52.03 live CONNECT #2 from ('127.0.0.1', 51413) tid=f4193072
+  52.03 live reply 16 bytes action=0 to ('127.0.0.1', 51413) from port 6969
+  52.03 live ANNOUNCE from ('127.0.0.1', 51413) tid=b22a91f5 len=98 connid_ok=True event=2
+  60.88 before-stop status=4 dual.test:6969 annOK=False annResult='IPv6 connection failed' annState=3 nextAnn=0 scrapeOK=True scrapeResult='' seeders=1
+  60.88 RPC torrent-stop
+  72.88 after-stop status=0 dual.test:6969 annOK=False annResult='IPv6 connection failed' annState=3 nextAnn=0 scrapeOK=True scrapeResult='' seeders=1
+  87.03 live reply 20 bytes action=1 to ('127.0.0.1', 51413) from port 6969
+  87.96 daemon exited rc=0
+---- daemon log (WRN/ERR and tracker lines)
+[2026-11-16T13:19:30.393+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T13:19:30.393+0000] inf session.rs:4507 Listening to incoming peer connections on 0.0.0.0:51413 (session.rs:4507)
+[2026-11-16T13:19:30.393+0000] inf session.rs:4507 Listening to incoming peer connections on [::]:51413 (session.rs:4507)
+[2026-11-16T13:19:30.394+0000] WRN rpc_server.rs:2523 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_passwor
+[2026-11-16T13:19:30.396+0000] ERR utils.rs:679 Couldn't read '/tmp/ut-cfg/queue.json': No such file or directory (2) (utils.rs:679)
+[2026-11-16T13:19:31.391+0000] dbg dual.test:6969 IPv4 DNS lookup succeeded (announcer_udp.rs:1901)
+[2026-11-16T13:19:31.391+0000] dbg dual.test:6969 IPv6 DNS lookup succeeded (announcer_udp.rs:1901)
+[2026-11-16T13:19:31.892+0000] dbg dual.test:6969 Got a new IPv4 connection ID from tracker: 1231364226653779066 (announcer_udp.rs:813)
+[2026-11-16T13:19:31.892+0000] dbg dual.test:6969 sending request w/connection id 1231364226653779066 (announcer_udp.rs:1260)
+[2026-11-16T13:19:31.892+0000] dbg dual.test:6969 sent req 0xffff840011b0 (announcer_udp.rs:1219)
+[2026-11-16T13:19:31.892+0000] dbg dual.test:6969 sending request w/connection id 1231364226653779066 (announcer_udp.rs:1260)
+[2026-11-16T13:19:31.892+0000] dbg dual.test:6969 sent req 0xffff84010780 (announcer_udp.rs:1219)
+[2026-11-16T13:19:31.893+0000] dbg ut.bin at dual.test:6969 peer counts: 1 seeders, 0 leechers, -1 downloaders. (announcer.rs:1780)
+[2026-11-16T13:20:00.396+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T13:20:00.396+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T13:20:02.394+0000] WRN ut.bin at dual.test:6969 Announce error: IPv6 connection failed (Retrying in 20 seconds) (udp://dual.test:6969) (announcer.rs:2117)
+[2026-11-16T13:20:02.394+0000] dbg dual.test:6969 IPv6 connection failed (announcer_udp.rs:834)
+[2026-11-16T13:20:22.399+0000] dbg dual.test:6969 Got a new IPv4 connection ID from tracker: 719707574483881628 (announcer_udp.rs:813)
+[2026-11-16T13:20:22.399+0000] dbg dual.test:6969 sending request w/connection id 719707574483881628 (announcer_udp.rs:1260)
+[2026-11-16T13:20:22.399+0000] dbg dual.test:6969 sent req 0xffff8400f920 (announcer_udp.rs:1219)
+[2026-11-16T13:20:30.395+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-16T13:20:30.395+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)

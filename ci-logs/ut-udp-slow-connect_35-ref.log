@@ -1,0 +1,44 @@
+   0.01 daemon up pid=7 mode=slow-connect:35 hosts=['dual', 'dead']
+   0.01 torrent-add: ['torrent-added']
+   0.01 poll status=4 dual.test:6969 annOK=False annResult='' annState=2 nextAnn=0 scrapeOK=False scrapeResult='' seeders=-1
+   0.01 poll status=4 dead.test:6969 annOK=False annResult='' annState=2 nextAnn=0 scrapeOK=False scrapeResult='' seeders=-1
+   1.01 live CONNECT #1 from ('127.0.0.1', 51413) tid=e4a51a3f
+  10.06 poll status=4 dual.test:6969 annOK=False annResult='' annState=3 nextAnn=0 scrapeOK=False scrapeResult='' seeders=-1
+  10.06 poll status=4 dead.test:6969 annOK=False annResult='' annState=3 nextAnn=0 scrapeOK=False scrapeResult='' seeders=-1
+  20.12 poll status=4 dual.test:6969 annOK=False annResult='' annState=3 nextAnn=0 scrapeOK=False scrapeResult='' seeders=-1
+  20.12 poll status=4 dead.test:6969 annOK=False annResult='' annState=3 nextAnn=0 scrapeOK=False scrapeResult='' seeders=-1
+  30.19 poll status=4 dual.test:6969 annOK=False annResult='' annState=3 nextAnn=0 scrapeOK=False scrapeResult='' seeders=-1
+  30.19 poll status=4 dead.test:6969 annOK=False annResult='' annState=3 nextAnn=0 scrapeOK=False scrapeResult='' seeders=-1
+  36.01 live reply 16 bytes action=0 to ('127.0.0.1', 51413) from port 6969
+  40.25 poll status=4 dual.test:6969 annOK=False annResult='IPv4 connection failed' annState=1 nextAnn=306 scrapeOK=False scrapeResult='IPv4 connection failed' seeders=-1
+  40.25 poll status=4 dead.test:6969 annOK=False annResult='IPv4 connection failed' annState=1 nextAnn=299 scrapeOK=False scrapeResult='IPv4 connection failed' seeders=-1
+  50.32 poll status=4 dual.test:6969 annOK=False annResult='IPv4 connection failed' annState=1 nextAnn=296 scrapeOK=False scrapeResult='IPv4 connection failed' seeders=-1
+  50.32 poll status=4 dead.test:6969 annOK=False annResult='IPv4 connection failed' annState=1 nextAnn=289 scrapeOK=False scrapeResult='IPv4 connection failed' seeders=-1
+  56.01 live CONNECT #2 from ('127.0.0.1', 51413) tid=d36fe6a8
+  60.35 before-stop status=4 dual.test:6969 annOK=False annResult='IPv4 connection failed' annState=1 nextAnn=286 scrapeOK=False scrapeResult='IPv4 connection failed' seeders=-1
+  60.35 before-stop status=4 dead.test:6969 annOK=False annResult='IPv4 connection failed' annState=1 nextAnn=279 scrapeOK=False scrapeResult='IPv4 connection failed' seeders=-1
+  60.35 RPC torrent-stop
+  72.36 after-stop status=0 dual.test:6969 annOK=False annResult='IPv4 connection failed' annState=0 nextAnn=0 scrapeOK=False scrapeResult='IPv4 connection failed' seeders=-1
+  72.36 after-stop status=0 dead.test:6969 annOK=False annResult='IPv4 connection failed' annState=0 nextAnn=0 scrapeOK=False scrapeResult='IPv4 connection failed' seeders=-1
+  87.38 daemon exited rc=0
+---- daemon log (WRN/ERR and tracker lines)
+[2026-11-16T13:10:24.145+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T13:10:24.145+0000] inf session.cc:421 Listening to incoming peer connections on 0.0.0.0:51413 (session.cc:421)
+[2026-11-16T13:10:24.145+0000] inf session.cc:421 Listening to incoming peer connections on [::]:51413 (session.cc:421)
+[2026-11-16T13:10:24.145+0000] WRN rpc-server.cc:1027 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_passwor
+[2026-11-16T13:10:24.145+0000] ERR utils.cc:140 Couldn't read '/tmp/ut-cfg/queue.json': No such file or directory (2) (utils.cc:140)
+[2026-11-16T13:10:24.644+0000] dbg dead.test:6969 IPv4 DNS lookup succeeded (announcer-udp.cc:910)
+[2026-11-16T13:10:24.644+0000] dbg dual.test:6969 IPv6 DNS lookup succeeded (announcer-udp.cc:910)
+[2026-11-16T13:10:24.644+0000] dbg dual.test:6969 IPv4 DNS lookup succeeded (announcer-udp.cc:910)
+[2026-11-16T13:10:24.644+0000] WRN dead.test:6969 Couldn't look up 'dead.test:6969' in IPv6: Temporary failure in name resolution (-3) (announcer-udp.cc:883)
+[2026-11-16T13:10:54.146+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T13:10:54.146+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T13:10:55.144+0000] dbg ut.bin at dual.test:6969 Tracker 'dual.test:6969' scrape error: IPv4 connection failed (Can retry in 20 seconds) (announcer.cc:1262)
+[2026-11-16T13:10:55.144+0000] WRN ut.bin at dual.test:6969 Announce error: IPv4 connection failed (Retrying in 315 seconds) (udp://dual.test:6969) (announcer.cc:909)
+[2026-11-16T13:10:55.144+0000] dbg dual.test:6969 IPv4 connection failed (announcer-udp.cc:426)
+[2026-11-16T13:10:55.144+0000] dbg dual.test:6969 IPv6 connection failed (announcer-udp.cc:426)
+[2026-11-16T13:10:55.144+0000] dbg ut.bin at dead.test:6969 Tracker 'dead.test:6969' scrape error: IPv4 connection failed (Can retry in 20 seconds) (announcer.cc:1262)
+[2026-11-16T13:10:55.144+0000] WRN ut.bin at dead.test:6969 Announce error: IPv4 connection failed (Retrying in 308 seconds) (udp://dead.test:6969) (announcer.cc:909)
+[2026-11-16T13:10:55.144+0000] dbg dead.test:6969 IPv4 connection failed (announcer-udp.cc:426)
+[2026-11-16T13:11:24.145+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-16T13:11:24.145+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
