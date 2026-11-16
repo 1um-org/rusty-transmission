@@ -26,3 +26,8 @@ An earlier run correctly failed `stale image` for amd64: HEAD moved (another age
 ## Negative check
 `DOCKER_CI_CHECK_ONLY=1 CHECK_IMAGE=rusty-transmission/transmission:arm64 FORCE_HOST_HASH=deadbeef scripts/docker-ci.sh` ->
 image hash != host hash -> `DOCKER-CI FAIL: stale image` (exit 1); without the override the same check prints `DOCKER-CI PASS`.
+
+## Stale-binary hole closed (follow-up)
+The `touch` of every file under `crates tools` right before `cargo build` (in the same cache-mount RUN) forces workspace crates to recompile each build while registry deps stay cached.
+Re-run with `NO_CACHE=1 scripts/docker-ci.sh` (log `ci-logs/docker-ci-p6-D2.log`, replaces the earlier log): `DOCKER-CI PASS`, both platforms
+(build log shows `Compiling libtransmission` on each). Build: arm64 75 s, amd64 238 s; smoke 142 s each.
