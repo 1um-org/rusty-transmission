@@ -908,3 +908,10 @@ Append-only notes from P6 investigations that found an upstream behaviour with n
 - UB-torrent_magnet-001: fixed in P6 (U-F): webseeds saved as url-list in the synthetic metainfo; regression test TorrentMagnetTest.p6WebseedsAreSavedAsUrlList; DEV torrent_magnet.108. Not in 4.1.x (checked: 5b2c079f4 does not touch this block).
 - UB-verify-001 (U19): see the status line of the entry above (use-after-free fixed by Drop, DEV verify.101).
 - UB-announce_list-001, UB-crypto_utils_openssl-001, quark runtime table (U15): no longer data races in the port (atomics, LazyLock, OnceLock, leaf Mutex). The quark lookup-then-push race remains as upstream and stays open (UB-quark-001 is the unchecked index only).
+
+## Fixed in Phase 6 (continued)
+
+Append-only notes for the U-F fixes (the status line of the entry above is not edited).
+
+- UB-torrent_metainfo-002: fixed in P6 (U-F, 8025356, 52b7326). A piece length outside 1..=u32::MAX is rejected with EINVAL "invalid 'piece length': <value>". Test `TorrentMetainfoTest.p6PieceLengthOutOfRangeIsRejected`. DEV torrent_metainfo.013.
+- UB-torrent_magnet-001: fixed in P6 (U-F, 8025356, 52b7326). The webseed list is saved as `url-list` in the synthetic metainfo. Test `TorrentMagnetTest.p6WebseedsAreSavedAsUrlList`. DEV torrent_magnet.108.

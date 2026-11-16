@@ -41,3 +41,9 @@ Neither UB-torrent_metainfo-002 nor UB-torrent_magnet-001 is mentioned in `docs/
 
 - Test name for UB-inout-001 in UPSTREAM_BUGS is `inout::p6_uc_tests::P6UcInoutTest_truncated_file_read_reports_error`; the test in the tree is `TEST_F(P6UcInoutTest, truncated_file_read_reports_error)` in `crates/libtransmission/src/inout.rs`. The UPSTREAM_BUGS name is stale.
 - UB-rpc-401 test is `TEST_F(P6RpcRegress, empty_batch_calls_back_once_with_invalid_request)` in `phase6_regress.rs`; the UPSTREAM_BUGS name is written differently.
+
+## Addendum (COORD5, 2026-11-16)
+
+- UB-torrent_metainfo-002 and UB-torrent_magnet-001 are **fixed** (were `open` in the table above). Unit uf: commits 8025356 and 52b7326; on `port` via I4 84a83e5. Details, regression tests and DEV rows in `docs/phase6/uf.md` (DEV `torrent_metainfo.013`, `torrent_magnet.108`).
+- UB-verify-001 is **closed** by unit U19 (commit 7f626c5, D-609). The race was closed earlier by verify.007; U19 closes the related use-after-free that the flake in the torrent_magnet tests came from.
+- Triaged FIX set (U0-ub-triage.md, 19 entries): 17 fixed, plus 2 closed by decision (D-604: UB-session-551, UB-web_utils-001). No FIX entry is open.
