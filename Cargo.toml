@@ -1,8 +1,7 @@
 [workspace]
 resolver = "2"
-members = ["crates/*", "tools/*"]
-# tools/* may hold non-Cargo tools (e.g. python); exclude them explicitly.
-exclude = ["tools/depgraph", "tools/devcheck", "tools/diskcompat", "tools/gen-mods", "tools/overloads", "tools/pass-compare", "tools/rpcdiff", "tools/swarm"]
+# Only the Cargo crates under tools/ are members; the other tools/ dirs are python/shell (P4 D-173).
+members = ["crates/*", "tools/difftest", "tools/line-check"]
 
 [workspace.package]
 edition = "2021"
