@@ -35,9 +35,10 @@ APPLIES = "applies"
 DEFER = "defer"
 NEW = "new"
 OUT = "out-of-scope"
+BASE_OUT = "out-of-scope (not ported at baseline)"
 BUILD = "out-of-scope (build)"
-ASSETS = "assets (copy byte-for-byte)"
-STATUS_ORDER = [APPLIES, DEFER, NEW, OUT, BUILD, ASSETS]
+ASSETS = "assets (reused in place from upstream/; verify tests still pass)"
+STATUS_ORDER = [APPLIES, DEFER, NEW, OUT, BASE_OUT, BUILD, ASSETS]
 
 HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 MARKER_UP = "//@ upstream:"
@@ -50,6 +51,10 @@ def fail(msg):
 
 def git_run(*args):
     return subprocess.run(["git", "-C", UPSTREAM, *args], capture_output=True)
+
+
+def exists_at(ref, path):
+    return git_run("cat-file", "-e", f"{ref}:{path}").returncode == 0
 
 
 def git_out(*args):
@@ -160,11 +165,10 @@ def parse_rs(path_abs):
 
     section = {"start": marker line, "end": last line, "markers": [line numbers of //|]}
     """
-    try:
-        with open(path_abs, "rb") as fh:
-            text = fh.read().decode("utf-8", "replace")
-    except FileNotFoundError:
+    if not os.path.isfile(path_abs):
         return None
+    with open(path_abs, "rb") as fh:
+        text = fh.read().decode("utf-8", "replace")
     lines = text.split("\n")
     if lines and lines[-1] == "":
         lines.pop()
@@ -172,15 +176,18 @@ def parse_rs(path_abs):
     cur = None
     cur_key = None
     for no, line in enumerate(lines, 1):
-        if line.startswith(MARKER_UP):
+        # Markers may be indented (format-files.md; line-check trims start).
+        s = line.lstrip(" \t")
+        if s.startswith(MARKER_UP):
             if cur is not None:
                 cur["end"] = no - 1
-            key = line[len(MARKER_UP):].strip()
+            key = s[len(MARKER_UP):].strip()
             cur = {"start": no, "end": len(lines), "markers": []}
             cur_key = key
-            if key not in secs:
-                secs[key] = cur
-        elif cur is not None and (line == "//|" or line.startswith("//| ")):
+            if key in secs:
+                fail(f"{path_abs}: duplicate '{MARKER_UP} {key}' section (line {no})")
+            secs[key] = cur
+        elif cur is not None and (s == "//|" or s.startswith("//| ")):
             cur["markers"].append(no)
     return secs
 
@@ -280,6 +287,8 @@ def main():
         else:
             up = new if new is not None else old
             cls = classify(up, ledger)
+            if cls == NEW and exists_at(frm_full, up):
+                cls = BASE_OUT
         rec = {
             "git": st, "old": old, "new": new, "up": up, "cls": cls,
             "rs": "", "row": None, "notes": [], "hunks": [],
@@ -303,8 +312,10 @@ def main():
                 rec["notes"].append(f"git {st}")
             if cls == BUILD:
                 rec["notes"].append("build file, not ported")
+            if cls == BASE_OUT:
+                rec["notes"].append("existed at baseline with no LEDGER row, not ported")
             if cls == ASSETS:
-                rec["notes"].append("test asset, copy byte-for-byte")
+                rec["notes"].append("test asset, reused in place from upstream/; verify tests still pass")
         recs.append(rec)
 
     # Hunk mapping for ledgered files.
@@ -329,7 +340,8 @@ def main():
         if sec is not None:
             r = git_run("show", f"{frm_full}:{rec['up']}")
             if r.returncode == 0:
-                wc = r.stdout.count(b"\n")
+                data = r.stdout
+                wc = data.count(b"\n") + (0 if not data or data.endswith(b"\n") else 1)
                 n = len(sec["markers"])
                 if n != wc:
                     rec["notes"].append(
@@ -398,7 +410,7 @@ def main():
 
     w("## Upstream commits touching in-scope files")
     w("")
-    log = git_out("log", "--oneline", f"{frm_full}..{to_full}", "--", "libtransmission", "daemon", "utils", "tests").strip()
+    log = git_out("log", "--oneline", f"{frm_full}..{to_full}", "--", "libtransmission", "daemon", "utils", "tests/libtransmission", "tests/utils").strip()
     if log:
         w("```")
         w(log)
@@ -422,9 +434,10 @@ def main():
         w("")
 
     list_section("New files (in-scope directory, no ledger row)", NEW)
-    list_section("Assets (copy byte-for-byte)", ASSETS)
+    list_section("Assets (reused in place from upstream/; verify tests still pass)", ASSETS)
     list_section("Out-of-scope (build)", BUILD)
     list_section("Out-of-scope", OUT)
+    list_section("Out-of-scope (not ported at baseline)", BASE_OUT)
 
     os.makedirs(os.path.dirname(md_path), exist_ok=True)
     with open(md_path, "w", encoding="utf-8") as fh:
@@ -464,7 +477,8 @@ def main():
     print(
         f"upstream-watch {args.frm}({frm_short}) -> {args.to}({to_short}): {len(recs)} files "
         f"(applies {counts[APPLIES]}, defer {counts[DEFER]}, new {counts[NEW]}, "
-        f"out-of-scope {counts[OUT]}, build {counts[BUILD]}, assets {counts[ASSETS]}); "
+        f"out-of-scope {counts[OUT]}, not-ported-at-baseline {counts[BASE_OUT]}, "
+        f"build {counts[BUILD]}, assets {counts[ASSETS]}); "
         f"{len(all_hunks)} hunks, {unmapped} unmapped; wrote {md_rel} and {csv_rel}"
     )
     return 0

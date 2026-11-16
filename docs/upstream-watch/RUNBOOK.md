@@ -12,13 +12,13 @@ Roles (PLAN §5): Upstream-watch files tasks from the worklist and does not port
 - Check: `git ls-remote --tags https://github.com/transmission/transmission.git`. Keep `X.Y.Z` tags newer than 4.1.4.
 - Fetch read-only into the submodule: `git -C upstream fetch origin --tags`. This adds objects and refs only. The superproject gitlink stays at 4.1.4 until step 6.
 - Full commit hash for the ledger: `git -C upstream rev-parse <tag>^{commit}`.
-- Scratch copy of the tag, outside the repo: `git -C upstream archive <tag> | tar -x -C "$SCRATCH/upstream-<tag>"`. The checker reads files from disk, not git objects. `git worktree add` also works, but then remove it with `git worktree remove`.
+- Scratch copy of the tag, outside the repo: `SCRATCH=$(mktemp -d)`, then `mkdir -p "$SCRATCH/upstream-<tag>" && git -C upstream archive <tag> | tar -x -C "$SCRATCH/upstream-<tag>"`. The checker reads files from disk, not git objects. `git worktree add` also works, but then remove it with `git worktree remove`.
 
 ## 2. Work list
 
 `scripts/upstream-watch.py --to <tag> [--from <prev>]`. `--from` defaults to `4.1.4`, the current pin. After the first release, pass the previous tag.
 
-Output: `docs/upstream-watch/worklist-<tag>.md` (to read) and `worklist-<tag>.csv` (one row per hunk). Each row has the module, upstream path, hunk line range, status (`applies` / `defer` / `out-of-scope` / `new` / `assets`), and the mapped Rust line range taken from the `//|` markers. The script is being written by another agent. If it is missing, stop and report rather than diffing by hand.
+Output: `docs/upstream-watch/worklist-<tag>.md` (to read) and `worklist-<tag>.csv` (one row per hunk). Each row has the module, upstream path, hunk line range, status (`applies` / `defer` / `out-of-scope` / `out-of-scope (not ported at baseline)` / `new` / `assets` / `out-of-scope (build)`), and the mapped Rust line range taken from the `//|` markers. Hunks are CSV rows: an insertion has `old_count` 0 and `rust_start` = `rust_end` = the insertion point. Use the exact status strings for triage.
 
 ## 3. Triage
 
@@ -28,7 +28,8 @@ Output: `docs/upstream-watch/worklist-<tag>.md` (to read) and `worklist-<tag>.cs
 | `out-of-scope` (GUI, Windows, macOS: `*-win32.cc`, `*.mm`, `watchdir-kqueue.cc`, `crypto-utils-{ccrypto,mbedtls,wolfssl}.cc`, `utils.mm`) | Note only, in the worklist and the release DECISIONS entry. No Rust. |
 | `defer` (module not translated yet) | Bump its `upstream_commit` in LEDGER to the tag hash. Nothing else. |
 | `new` (new upstream file) | New LEDGER row (`kind`, `rs_path` per D-012, `lines`, `upstream_commit` = tag hash, `wave`, `split_parts`, all status columns `no`). Translate as a new module under the rulebook. A `.h`/`.cc` pair shares one `rs_path`. Files over 1,500 lines get split tasks (format-files §1.4). Translators never edit `lib.rs`. The orchestrator regenerates the module list with `python3 -I tools/gen-mods/gen_mods.py`. |
-| `assets` | Not copied. Test assets are reused in place (format-files §1.3, LEDGER notes). Nothing to port. |
+| `out-of-scope (not ported at baseline)` | Existed at the previous pin with no LEDGER row, so it was deliberately not ported. Note only. No Rust. |
+| `assets (reused in place from upstream/; verify tests still pass)` | Not copied. Test assets are reused in place (format-files §1.3, LEDGER notes). Nothing to port. |
 | New upstream tests | Port with the change they accompany (PLAN, continuous track). Use a different agent than the module's translator (tests-gtest.md). Path: `crates/<crate>/src/tests/<stem>.rs`. |
 
 ## 4. Porting one hunk
@@ -60,5 +61,4 @@ d. **Phase 4 for touched behaviour.** Run the matching differential script (`scr
 
 ## Open items
 
-- `scripts/upstream-watch.py` does not exist yet (another agent is writing it).
 - The rulebook cites §9.8 for test assets, but `docs/rulebook/tests-gtest.md` has no §9.8. Assets are reused in place, so the step is unaffected.

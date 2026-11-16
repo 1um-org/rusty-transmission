@@ -4,7 +4,7 @@
 - To: `origin/4.1.x` = `53ae3d6a2e0738bb96948e1825bb947cb943ea9d` (commit date 2026-11-11)
 - Generated: 2026-11-16 by `scripts/upstream-watch.py`
 - Changed files: 50
-- By status: applies 22, defer 0, new 0, out-of-scope 26, out-of-scope (build) 2, assets (copy byte-for-byte) 0
+- By status: applies 22, defer 0, new 0, out-of-scope 26, out-of-scope (not ported at baseline) 0, out-of-scope (build) 2, assets (reused in place from upstream/; verify tests still pass) 0
 - Hunks in ledgered files: 82 (mapped 82, unmapped 0)
 
 Hunk mapping uses the `//@ upstream:` and `//|` markers in each Rust file; `ins@N` means insert before Rust line N; `?` means no mapping (see note).
@@ -227,12 +227,10 @@ Hunk mapping uses the `//@ upstream:` and `//|` markers in each Rust file; `ins@
 
 ```
 53ae3d6a2 perf(mac): refresh the peers tab asynchronously (#9212)
-b65c45142 fix: ignore a `dbus-peer` record from an earlier bus (#9214)
 42e27dcd1 fix: false negative on `send(2)` error (#9085)
 a10457487 fix: lock before reading peers in tr_peerMgrPeerStats() (#9208)
 5b2c079f4 fix: serve valid metadata after editing trackers (#9213)
 08122fa64 perf: grow sparse-preallocated files with truncate (#9209)
-df91c5744 fix(qt): keep the selected activity filter on Qt 5 (#9192)
 d1d752341 fix: transmission-show --scrape errors (#9202)
 44443f5b5 fix: `variantFromBufFuzz` never fuzzed the benc parser (#9197)
 a0dd46756 fix: assigning a `tr_variant` from its own string read freed memory (#9195)
@@ -243,7 +241,7 @@ a0dd46756 fix: assigning a `tr_variant` from its own string read freed memory (#
 
 None.
 
-## Assets (copy byte-for-byte)
+## Assets (reused in place from upstream/; verify tests still pass)
 
 None.
 
@@ -284,4 +282,8 @@ None.
 | `web/src/open-dialog.js` | M |  |
 | `web/src/remote.js` | M |  |
 | `web/src/rename-dialog.js` | M |  |
+
+## Out-of-scope (not ported at baseline)
+
+None.
 
