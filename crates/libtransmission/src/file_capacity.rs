@@ -741,26 +741,24 @@ return space;
 //|
 //| std::optional<tr_sys_path_capacity> tr_sys_path_get_capacity(std::string_view path, tr_error* error)
 //| {
-pub fn tr_sys_path_get_capacity(path: &[u8], mut error: Option<&mut tr_error>) -> Option<tr_sys_path_capacity> {
+// [deviation: file_capacity.002]
+pub fn tr_sys_path_get_capacity(path: &[u8]) -> Result<tr_sys_path_capacity, tr_error> {
 //|     auto local_error = tr_error{};
-let mut local_error = tr_error::new();
-// [deviation: file_capacity.001]
-let mut error = error;
+let mut error = tr_error::new();
+// [no-equivalent: error is the Err value of the Result; see file_capacity.002 (replaces file_capacity.001)]
 //|     if (error == nullptr)
 //|     {
-if error.is_none() {
 //|         error = &local_error;
-error = Some(&mut local_error);
 //|     }
-}
+// [no-equivalent: error is always present]
 //|
 //|     auto const info = tr_sys_path_get_info(path, 0, error);
-let info = tr_sys_path_get_info(path, 0, error.as_deref_mut());
+let info = tr_sys_path_get_info(path, 0, Some(&mut error));
 //|     if (!info)
 //|     {
 if info.is_none() {
 //|         return {};
-return None;
+return Err(error);
 //|     }
 }
 //|
@@ -768,9 +766,9 @@ return None;
 //|     {
 if !info.as_ref().unwrap().isFolder() {
 //|         error->set_from_errno(ENOTDIR);
-error.as_deref_mut().unwrap().set_from_errno(libc::ENOTDIR);
+error.set_from_errno(libc::ENOTDIR);
 //|         return {};
-return None;
+return Err(error);
 //|     }
 }
 //|
@@ -782,13 +780,44 @@ let mut capacity = tr_device_info_get_disk_space(&device);
 //|     {
 if capacity.free < 0 || capacity.total < 0 {
 //|         error->set_from_errno(EINVAL);
-error.as_deref_mut().unwrap().set_from_errno(libc::EINVAL);
+error.set_from_errno(libc::EINVAL);
 //|         return {};
-return None;
+return Err(error);
 //|     }
 }
 //|
 //|     return capacity;
-return Some(capacity);
+return Ok(capacity);
 //| }
+}
+
+#[cfg(test)]
+mod p6_u16_tests {
+    use super::*;
+
+    #[test]
+    fn get_capacity_ok_on_existing_directory() {
+        let dir = std::env::temp_dir();
+        let capacity = tr_sys_path_get_capacity(dir.to_str().unwrap().as_bytes()).expect("capacity of the temp dir");
+        assert!(capacity.free >= 0);
+        assert!(capacity.total > 0);
+        assert!(capacity.free <= capacity.total);
+    }
+
+    #[test]
+    fn get_capacity_nonexistent_path_is_enoent() {
+        let path = std::env::temp_dir().join("p6-u16-no-such-dir-xyz").join("sub");
+        let error = tr_sys_path_get_capacity(path.to_str().unwrap().as_bytes()).expect_err("path does not exist");
+        assert_eq!(error.code(), libc::ENOENT);
+        assert!(!error.message().is_empty());
+    }
+
+    #[test]
+    fn get_capacity_regular_file_is_enotdir() {
+        let path = std::env::temp_dir().join(format!("p6-u16-capacity-file-{}", std::process::id()));
+        std::fs::write(&path, b"x").unwrap();
+        let result = tr_sys_path_get_capacity(path.to_str().unwrap().as_bytes());
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(result.expect_err("not a folder").code(), libc::ENOTDIR);
+    }
 }

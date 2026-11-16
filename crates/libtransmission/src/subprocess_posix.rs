@@ -152,7 +152,8 @@ return true;
 //|
 //| [[nodiscard]] bool tr_spawn_async_in_parent(int pipe_fd, tr_error* error)
 //| {
-fn tr_spawn_async_in_parent(pipe_fd: i32, error: Option<&mut tr_error>) -> bool {
+// [deviation: subprocess_posix.002]
+fn tr_spawn_async_in_parent(pipe_fd: i32) -> Result<(), tr_error> {
 //|     auto child_errno = int{};
 let mut child_errno: i32 = 0;
 //|     auto n_read = ssize_t{};
@@ -179,7 +180,7 @@ unsafe { libc::close(pipe_fd) };
 //|     {
 if n_read == 0 {
 //|         return true;
-return true;
+return Ok(());
 //|     }
 }
 //|
@@ -189,15 +190,16 @@ if n_read > 0 {
 //|         TR_ASSERT(static_cast<size_t>(n_read) == sizeof(child_errno));
 TR_ASSERT!(n_read as usize == std::mem::size_of::<i32>());
 //|         set_system_error(error, child_errno, "Child process setup");
-set_system_error(error, child_errno, b"Child process setup");
+let mut error = tr_error::new();
+set_system_error(Some(&mut error), child_errno, b"Child process setup");
 //|         return false;
-return false;
+return Err(error);
 //|     }
 }
 //|
 //|     // read failed (what to do?)
 //|     return true;
-return true;
+return Ok(());
 //| }
 }
 //| } // namespace
@@ -210,15 +212,13 @@ return true;
 //|     std::string_view work_dir,
 //|     tr_error* error)
 //| {
-pub fn tr_spawn_async(
-    cmd: *const *const c_char,
-    env: &BTreeMap<&[u8], &[u8]>,
-    work_dir: &[u8],
-    mut error: Option<&mut tr_error>,
-) -> bool {
+// [deviation: subprocess_posix.002]
+pub fn tr_spawn_async(cmd: *const *const c_char, env: &BTreeMap<&[u8], &[u8]>, work_dir: &[u8]) -> Result<(), tr_error> {
 //|     static bool sigchld_handler_set = false;
 static sigchld_handler_set: shim::Global<bool> = shim::Global::new(|| false);
 //|
+// [no-equivalent: error is the Err value of the Result; see subprocess_posix.002]
+let mut error = tr_error::new();
 //|     if (!sigchld_handler_set)
 //|     {
 // SAFETY: the flag is unsynchronised in upstream too; callers do not race on it, as upstream assumes.
@@ -229,9 +229,9 @@ if !(unsafe { *sigchld_handler_set.get() }) {
 // SAFETY: handle_sigchld is an extern "C" fn with the signature of a signal handler.
 if (unsafe { libc::signal(libc::SIGCHLD, handle_sigchld as *const () as libc::sighandler_t) }) == libc::SIG_ERR {
 //|             set_system_error(error, errno, "Call to signal()");
-set_system_error(error.as_deref_mut(), shim::errno(), b"Call to signal()");
+set_system_error(Some(&mut error), shim::errno(), b"Call to signal()");
 //|             return false;
-return false;
+return Err(error);
 //|         }
 }
 //|
@@ -249,9 +249,9 @@ let mut pipe_fds = [0i32; 2];
 // SAFETY: pipe_fds has room for the two descriptors pipe() writes.
 if (unsafe { libc::pipe(pipe_fds.as_mut_ptr()) }) == -1 {
 //|         set_system_error(error, errno, "Call to pipe()");
-set_system_error(error.as_deref_mut(), shim::errno(), b"Call to pipe()");
+set_system_error(Some(&mut error), shim::errno(), b"Call to pipe()");
 //|         return false;
-return false;
+return Err(error);
 //|     }
 }
 //|
@@ -260,7 +260,7 @@ return false;
 // SAFETY: pipe_fds[1] is a descriptor created above.
 if (unsafe { libc::fcntl(pipe_fds[1], libc::F_SETFD, libc::fcntl(pipe_fds[1], libc::F_GETFD) | libc::FD_CLOEXEC) }) == -1 {
 //|         set_system_error(error, errno, "Call to fcntl()");
-set_system_error(error.as_deref_mut(), shim::errno(), b"Call to fcntl()");
+set_system_error(Some(&mut error), shim::errno(), b"Call to fcntl()");
 //|         close(pipe_fds[0]);
 // SAFETY: both descriptors were created above and are closed once on this path.
 unsafe { libc::close(pipe_fds[0]) };
@@ -268,7 +268,7 @@ unsafe { libc::close(pipe_fds[0]) };
 // SAFETY: both descriptors were created above and are closed once on this path.
 unsafe { libc::close(pipe_fds[1]) };
 //|         return false;
-return false;
+return Err(error);
 //|     }
 }
 //|
@@ -280,7 +280,7 @@ let child_pid: i32 = unsafe { libc::fork() };
 //|     {
 if child_pid == -1 {
 //|         set_system_error(error, errno, "Call to fork()");
-set_system_error(error.as_deref_mut(), shim::errno(), b"Call to fork()");
+set_system_error(Some(&mut error), shim::errno(), b"Call to fork()");
 //|         close(pipe_fds[0]);
 // SAFETY: both descriptors were created above and are closed once on this path.
 unsafe { libc::close(pipe_fds[0]) };
@@ -288,7 +288,7 @@ unsafe { libc::close(pipe_fds[0]) };
 // SAFETY: both descriptors were created above and are closed once on this path.
 unsafe { libc::close(pipe_fds[1]) };
 //|         return false;
-return false;
+return Err(error);
 //|     }
 }
 //|
@@ -318,6 +318,6 @@ unsafe { libc::_exit(if ok { libc::EXIT_SUCCESS } else { libc::EXIT_FAILURE }) }
 unsafe { libc::close(pipe_fds[1]) };
 //|
 //|     return tr_spawn_async_in_parent(pipe_fds[0], error);
-return tr_spawn_async_in_parent(pipe_fds[0], error);
+return tr_spawn_async_in_parent(pipe_fds[0]);
 //| }
 }

@@ -584,7 +584,7 @@ use tr_libb64_sys::*;
 // [no-equivalent: already imported]
 //|
 //| #include <crc32iscsi.h>
-use tr_crcany_sys::*;
+// [no-equivalent: the C crcany crc32c is no longer called; tr-crcany-sys stays linked as the test oracle of p6_u16_tests]
 //| }
 // [no-equivalent: linkage specification]
 //|
@@ -983,12 +983,37 @@ pub fn tr_sha256_from_string(hex: &[u8]) -> Option<tr_sha256_digest_t> {
 //| }
 }
 //|
+// [deviation: crypto_utils.007] table-driven CRC-32C (Castagnoli, reflected 0x82F63B78, init and xorout 0xFFFFFFFF), replaces crcany
+const CRC32C_TABLE: [u32; 256] = {
+    let mut table = [0u32; 256];
+    let mut i = 0;
+    while i < 256 {
+        let mut c = i as u32;
+        let mut k = 0;
+        while k < 8 {
+            c = if c & 1 != 0 { (c >> 1) ^ 0x82F6_3B78 } else { c >> 1 };
+            k += 1;
+        }
+        table[i] = c;
+        i += 1;
+    }
+    table
+};
+
+fn crc32c_table(data: &[u8]) -> u32 {
+    !data.iter().fold(!0u32, |crc, &b| (crc >> 8) ^ CRC32C_TABLE[((crc ^ b as u32) & 0xff) as usize])
+}
+
 //| uint32_t tr_crc32c(void const* data, size_t count)
 //| {
 pub fn tr_crc32c(data: *const c_void, count: usize) -> u32 {
 //|     return crc32iscsi_byte(0U, data, count);
-    // SAFETY: data points to count readable bytes (caller contract, as upstream); crcany contract.
-    return unsafe { crc32iscsi_byte(0, data, count) };
+    // [deviation: crypto_utils.007]
+    if data.is_null() {
+        return 0;
+    }
+    // SAFETY: data is non-null and points to count readable bytes (caller contract, as upstream).
+    return crc32c_table(unsafe { std::slice::from_raw_parts(data as *const u8, count) });
 //| }
 }
 //|
@@ -1038,4 +1063,85 @@ pub fn tr_rand_buffer(buffer: *mut c_void, length: usize) {
 //|     }
     }
 //| }
+}
+
+#[cfg(test)]
+mod p6_u16_tests {
+    use super::*;
+
+    // Oracle: the C crcany crc32c kept linked through tr-crcany-sys.
+    fn c_crc32c(data: &[u8]) -> u32 {
+        // SAFETY: data is a live slice of data.len() bytes.
+        unsafe { tr_crcany_sys::crc32iscsi_byte(0, data.as_ptr() as *const c_void, data.len()) }
+    }
+
+    fn rust_crc32c(data: &[u8]) -> u32 {
+        tr_crc32c(data.as_ptr() as *const c_void, data.len())
+    }
+
+    // RFC 3720 appendix B.4 check vectors, plus the standard "123456789".
+    #[test]
+    fn crc32c_rfc3720_vectors() {
+        let inc: Vec<u8> = (0u8..32).collect();
+        let dec: Vec<u8> = (0u8..32).rev().collect();
+        let iscsi_read_pdu: [u8; 48] = [
+            0x01, 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x14, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00,
+            0x00, 0x14, 0x00, 0x00, 0x00, 0x18, 0x28, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        ];
+        let cases: [(&[u8], u32); 5] = [
+            (&[0u8; 32], 0x8A91_36AA),
+            (&[0xffu8; 32], 0x62A8_AB43),
+            (&inc, 0x46DD_794E),
+            (&dec, 0x113F_DB5C),
+            (&iscsi_read_pdu, 0xD9963A56),
+        ];
+        for (data, want) in cases {
+            assert_eq!(rust_crc32c(data), want);
+            assert_eq!(c_crc32c(data), want);
+        }
+        assert_eq!(rust_crc32c(b"123456789"), 0xE306_9283);
+    }
+
+    #[test]
+    fn crc32c_empty_and_null() {
+        assert_eq!(rust_crc32c(&[]), c_crc32c(&[]));
+        assert_eq!(tr_crc32c(std::ptr::null(), 0), 0);
+        // SAFETY: a null data pointer is accepted by the C function (returns 0).
+        assert_eq!(unsafe { tr_crcany_sys::crc32iscsi_byte(0, std::ptr::null(), 5) }, tr_crc32c(std::ptr::null(), 5));
+    }
+
+    #[test]
+    fn crc32c_matches_c_short_and_unaligned() {
+        let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut buf = vec![0u8; 300];
+        for b in buf.iter_mut() {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            *b = (state >> 56) as u8;
+        }
+        for len in 0..=64usize {
+            for off in 0..8usize {
+                let s = &buf[off..off + len];
+                assert_eq!(rust_crc32c(s), c_crc32c(s), "len {len} off {off}");
+            }
+        }
+        for len in [127usize, 128, 129, 255, 256] {
+            assert_eq!(rust_crc32c(&buf[1..1 + len.min(299)]), c_crc32c(&buf[1..1 + len.min(299)]));
+        }
+    }
+
+    #[test]
+    fn crc32c_matches_c_random_1mib() {
+        let mut state: u64 = 0x0123_4567_89AB_CDEF;
+        for round in 0..4usize {
+            let mut buf = vec![0u8; (1 << 20) + round];
+            for b in buf.iter_mut() {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                *b = (state >> 24) as u8;
+            }
+            let s = &buf[round..];
+            assert_eq!(rust_crc32c(s), c_crc32c(s), "round {round}");
+        }
+    }
 }

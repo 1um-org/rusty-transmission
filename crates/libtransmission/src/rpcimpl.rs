@@ -4017,7 +4017,7 @@ map.entry(
 TR_KEY_download_dir_free_space).or_insert((
 //|         [](tr_session const& src) -> tr_variant
 //|         { return tr_sys_path_get_capacity(src.downloadDir()).value_or(tr_sys_path_capacity{}).free; },
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sys_path_get_capacity(src.downloadDir(), None).unwrap_or(tr_sys_path_capacity::new()).free) }),
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sys_path_get_capacity(src.downloadDir()).unwrap_or(tr_sys_path_capacity::new()).free) }),
 //|         nullptr);
 None));
 //|
@@ -4918,7 +4918,7 @@ let old_errno = shim::errno();
 //|     auto error = tr_error{};
 let mut error = tr_error::new();
 //|     auto const capacity = tr_sys_path_get_capacity(*path, &error);
-let capacity = tr_sys_path_get_capacity(path.unwrap(), Some(&mut error));
+let capacity = match tr_sys_path_get_capacity(path.unwrap()) { Ok(c) => Some(c), Err(e) => { error = e; None } };
 //|     errno = old_errno;
 shim::set_errno(old_errno);
 //|

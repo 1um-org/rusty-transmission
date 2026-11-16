@@ -237,7 +237,7 @@ TEST_P!(SubprocessTest, SpawnAsyncMissingExec, |this| {
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     auto const ret = tr_spawn_async(std::data(args), {}, {}, &error);
-    let ret: bool = tr_spawn_async(args.as_ptr(), &BTreeMap::new(), b"", Some(&mut error));
+    let ret: bool = match tr_spawn_async(args.as_ptr(), &BTreeMap::new(), b"") { Ok(()) => true, Err(e) => { error = e; false } };
 //|     EXPECT_FALSE(ret);
     EXPECT_FALSE!(ret);
 //|     EXPECT_TRUE(error);
@@ -295,7 +295,7 @@ TEST_P!(SubprocessTest, SpawnAsyncArgs, |this| {
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     bool const ret = tr_spawn_async(std::data(args), {}, {}, &error);
-    let ret: bool = tr_spawn_async(args.as_ptr(), &BTreeMap::new(), b"", Some(&mut error));
+    let ret: bool = match tr_spawn_async(args.as_ptr(), &BTreeMap::new(), b"") { Ok(()) => true, Err(e) => { error = e; false } };
 //|     EXPECT_TRUE(ret) << args[0] << ' ' << args[1];
     EXPECT_TRUE!(ret; B(&this.self_path_), ' ', B(&result_path));
 //|     EXPECT_FALSE(error) << error;
@@ -430,7 +430,7 @@ TEST_P!(SubprocessTest, SpawnAsyncEnv, |this| {
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     bool const ret = tr_spawn_async(std::data(args), env, {}, &error);
-    let ret: bool = tr_spawn_async(args.as_ptr(), &env, b"", Some(&mut error));
+    let ret: bool = match tr_spawn_async(args.as_ptr(), &env, b"") { Ok(()) => true, Err(e) => { error = e; false } };
 //|     EXPECT_TRUE(ret);
     EXPECT_TRUE!(ret);
 //|     EXPECT_FALSE(error) << error;
@@ -500,7 +500,7 @@ TEST_P!(SubprocessTest, SpawnAsyncCwdExplicit, |this| {
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     bool const ret = tr_spawn_async(std::data(args), {}, test_dir, &error);
-    let ret: bool = tr_spawn_async(args.as_ptr(), &BTreeMap::new(), &test_dir, Some(&mut error));
+    let ret: bool = match tr_spawn_async(args.as_ptr(), &BTreeMap::new(), &test_dir) { Ok(()) => true, Err(e) => { error = e; false } };
 //|     EXPECT_TRUE(ret);
     EXPECT_TRUE!(ret);
 //|     EXPECT_FALSE(error) << error;
@@ -553,7 +553,7 @@ TEST_P!(SubprocessTest, SpawnAsyncCwdInherit, |this| {
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     auto const ret = tr_spawn_async(std::data(args), {}, {}, &error);
-    let ret: bool = tr_spawn_async(args.as_ptr(), &BTreeMap::new(), b"", Some(&mut error));
+    let ret: bool = match tr_spawn_async(args.as_ptr(), &BTreeMap::new(), b"") { Ok(()) => true, Err(e) => { error = e; false } };
 //|     EXPECT_TRUE(ret);
     EXPECT_TRUE!(ret);
 //|     EXPECT_FALSE(error) << error;
@@ -600,7 +600,7 @@ TEST_P!(SubprocessTest, SpawnAsyncCwdMissing, |this| {
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     auto const ret = tr_spawn_async(std::data(args), {}, TR_IF_WIN32("C:\\", "/") "tr-missing-test-work-dir", &error);
-    let ret: bool = tr_spawn_async(args.as_ptr(), &BTreeMap::new(), &[&TR_IF_WIN32!(b"C:\\", b"/")[..], &b"tr-missing-test-work-dir"[..]].concat(), Some(&mut error));
+    let ret: bool = match tr_spawn_async(args.as_ptr(), &BTreeMap::new(), &[&TR_IF_WIN32!(b"C:\\", b"/")[..], &b"tr-missing-test-work-dir"[..]].concat()) { Ok(()) => true, Err(e) => { error = e; false } };
 //|     EXPECT_FALSE(ret);
     EXPECT_FALSE!(ret);
 //|     EXPECT_TRUE(error);

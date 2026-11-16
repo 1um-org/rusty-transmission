@@ -3719,7 +3719,8 @@ tr_logAddInfoTor!(tor_ref, shim::fmt_runtime(b"Calling script '{path}'", &[("pat
 let mut error = tr_error::new();
 //|     if (!tr_spawn_async(std::data(cmd), env, TR_IF_WIN32("\\", "/"), &error))
 //|     {
-if !tr_spawn_async(cmd.as_ptr(), &env, TR_IF_WIN32!(b"\\", b"/"), Some(&mut error)) {
+if let Err(e) = tr_spawn_async(cmd.as_ptr(), &env, TR_IF_WIN32!(b"\\", b"/")) {
+error = e;
 //|         tr_logAddWarnTor(
 //|             tor,
 //|             fmt::format(
