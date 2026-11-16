@@ -74,13 +74,14 @@ Status: todo / running (worker) / done (commit, evidence).
 - U19 verify-worker use-after-free (R9-5) + UB-verify-001 (bug fix; Z3/Z5) — running (sonnet, p6-u19).
 - R10 spot-check of unsafe-count reductions (OWNER) — running (sonnet).
 - DC docker-ci commit/source-hash assertion (OWNER, D-607) — running (sonnet).
-- U-F (UB-torrent_metainfo-002, UB-torrent_magnet-001; worklist modules): only with or after a 4.1.x application by the watch track; otherwise deferred (decision).
+- U-F (UB-torrent_metainfo-002, UB-torrent_magnet-001): fixed in P6 per D-608 — running (haiku, p6-uf).
 - Z4 decisions (concurrency/API, C library replacement).
 - I3 + D3, then VR (Z5) and `handover/phase-6.md`.
 
 Large, upstream-churning modules (session, torrent, peer_mgr, rpcimpl, announcer*, web, webseed, peer_msgs, handshake, resume) are deliberately left for a later tranche (G5 / PLAN "refactor stable modules first"), except bug fixes.
 
 ## Log
+- 2026-11-16 ~20:20Z: R10 done 036c9d8 (no U12 repeat; file_posix in u17 pure block-merge; accessor funnelling in several modules) → D-608 94c6e4c: revert u17 file_posix (haiku fix-up running on p6-u17); Z2 must report keyword count AND R10 raw-pointer proxy, funnel modules flagged "concentrated, not removed". Z3a cf09a31 (`docs/phase6/Z3-ub-status.md`): 15 fixed, 2 decided (D-604), 2 open = U-F → D-608: fix them (haiku, p6-uf running). Still running: U19, u18 fix-up, DC.
 - 2026-11-16 ~20:00Z: **COORD3 started** (from 0fb4beb). D-604 + D-607 written (c82f991): U12 webseed NOT merged (cosmetic block merging; deferred, Z2 reports webseed unchanged); docker-ci must assert image commit + source hash (OWNER-authorised edit of scripts/docker-ci.sh, docker-build.sh, Dockerfile). Running: U19 verify UAF (sonnet, p6-u19 → `docs/phase6/u19.md`), R10 unsafe-metric spot-check of all refactor units (sonnet → `docs/phase6/R10-review.md`), u18 R9 lows fix-up (haiku, p6-u18), DC docker-ci commit proof (sonnet → `docs/phase6/DC.md`, also serves as D2 on port HEAD). Next: I3 (u13, u14, u17, u18; after R10 verdicts and the u18 fix-up) in worktree p6-i3; then U19 integrate (I4 with U15?); U15 Global; U-F deferral decision; VR; soak collection after 2026-11-19T11:53Z.
 - 2026-11-16 ~19:30Z: **I2 integrated on port 29794dc** (built in worktree p6-i2 c/o haiku, cherry-picked by COORD2: u3, u7, u6b, u16, ut; CI 800/0/14; unsafe 4047/4035/0; devcheck CATS += p6-fix, p6-refactor (D-604), findings 1 = clients.016 pre-P6). Running: D1 `scripts/docker-ci.sh` (haiku → `docs/phase6/D1.md`), I2 G3 (haiku → `docs/phase6/I2.md` Part B), R9 (u18 review + SIGSEGV flake → `docs/phase6/R9-review.md`), U12 webseed (sonnet, p6-u12). **COORD2 handing over (context).** Successor next steps, in order:
   1. Collect D1, I2 G3, R9, U12 results (they commit their docs). If a worker reports partial work, re-spawn a fresh one for the remainder (resumed agents often stop early).
