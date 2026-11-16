@@ -26809,3 +26809,533 @@ tests::torrent_metainfo_test::TorrentMetainfoTest_utf8Test	unsupported: fcntl: u
       1 test-failed
       9 timeout
     114 unsupported
+=== miri.sh 2026-11-16T04:39:35Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so ' timeout=300s
+miri 0.1.0 (ac8310ba64 2026-11-09)
+tests::variant_test::VariantTest_bencMalformedTooManyEndings	clean
+tests::variant_test::VariantTest_bencParseAndReencode	clean
+tests::variant_test::VariantTest_bencMalformedIncompleteString	clean
+tests::variant_test::VariantTest_bencSortWhenSerializing	clean
+tests::variant_test::VariantTest_bencToJson	clean
+tests::variant_test::VariantTest_bencMalformedNoEnding	clean
+tests::variant_test::VariantTest_dictFindType	clean
+tests::variant_test::VariantTest_getType	clean
+tests::variant_test::VariantTest_mergeMapsCreatesCombinedMap	clean
+tests::variant_test::VariantTest_mergeMapsOverwritesSrcMapEntries	clean
+tests::variant_test::VariantTest_mergeStringsTakesOwnership	clean
+tests::variant_test::VariantTest_mergeOverwritesDifferingTypes	clean
+tests::variant_test::VariantTest_mapContains	clean
+tests::variant_test::VariantTest_parse	clean
+tests::variant_test::VariantTest_parseInt	clean
+tests::variant_test::VariantTest_parseIntEmptyBuffer	clean
+tests::variant_test::VariantTest_parseIntWithBadDigits	clean
+tests::variant_test::VariantTest_parseIntWithLeadingZero	clean
+tests::variant_test::VariantTest_parseIntWithMissingEnd	clean
+tests::variant_test::VariantTest_parseIntZero	clean
+tests::variant_test::VariantTest_parseNegativeInt	clean
+tests::variant_test::VariantTest_parseNegativeWithLeadingZero	clean
+tests::variant_test::VariantTest_serdeEnd	clean
+tests::variant_test::VariantTest_stackSmashJson	clean
+tests::variant_test::VariantTest_str	clean
+tests::variant_test::VariantTest_stackSmashBenc	clean
+tests::variant_test::VariantTest_valueIfCanReadBoolsAndIntsInterchangeably	clean
+tests::variant_test::VariantTest_variantAssingmentOperator	clean
+tests::variant_test::VariantTest_variantConstructor	clean
+tests::variant_test::VariantTest_visitConstVariant	clean
+tests::variant_test::VariantTest_visitsNodesDepthFirst	clean
+tests::serializer_tests::SerializerTest_fieldLoadIgnoresMissingKeys	clean
+tests::serializer_tests::SerializerTest_fieldLoadIgnoresNonMap	clean
+tests::serializer_tests::SerializerTest_fieldSaveLoad	clean
+tests::serializer_tests::SerializerTest_optionalRejectsWrongType	clean
+tests::serializer_tests::SerializerTest_usesBuiltins	clean
+tests::serializer_tests::SerializerTest_usesCustomTypes	clean
+tests::serializer_tests::SerializerTest_usesLists	clean
+tests::serializer_tests::SerializerTest_usesNestedVectors	clean
+tests::serializer_tests::SerializerTest_usesNullOptional	clean
+tests::serializer_tests::SerializerTest_usesOptional	clean
+tests::serializer_tests::SerializerTest_usesOptionalOfCustom	clean
+tests::serializer_tests::SerializerTest_usesVectors	clean
+tests::serializer_tests::SerializerTest_usesVectorsOfCustom	clean
+tests::serializer_tests::SerializerTest_vectorIsNondestructiveOnPartialFailure	clean
+tests::serializer_tests::SerializerTest_vectorRejectsWrongType	clean
+tests::variant_test::VariantTest_variantFromBufFuzz	timeout
+     43 UB
+    375 clean
+     37 ffi
+      7 ignored
+      1 test-failed
+     10 timeout
+    114 unsupported
+=== miri.sh 2026-11-16T04:47:08Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so ' timeout=300s
+miri 0.1.0 (ac8310ba64 2026-11-09)
+tests::makemeta_test::MakemetaTest_anonymizeTrue	clean
+tests::makemeta_test::MakemetaTest_announceSingleTracker	clean
+tests::makemeta_test::MakemetaTest_anonymizeFalse	clean
+tests::makemeta_test::MakemetaTest_isPrivate	clean
+tests::makemeta_test::MakemetaTest_comment	clean
+tests::makemeta_test::MakemetaTest_announceMultiTracker	clean
+tests::makemeta_test::MakemetaTest_nameIsRootSingleFile	clean
+tests::makemeta_test::MakemetaTest_nameIsRootMultifile	clean
+tests::makemeta_test::MakemetaTest_pieceSize	clean
+tests::makemeta_test::MakemetaTest_source	clean
+tests::makemeta_test::MakemetaTest_webseeds	clean
+tests::makemeta_test::MakemetaTest_singleFile	clean
+tests::torrent_metainfo_test::TorrentMetainfoTest_AndroidTorrent	unsupported: fcntl: unsupported command 0x25
+tests::makemeta_test::MakemetaTest_privateAndSourceHasDifferentInfoHash	clean
+tests::torrent_metainfo_test::TorrentMetainfoTest_GetRightStyleWebseedList	unsupported: fcntl: unsupported command 0x25
+tests::torrent_metainfo_test::TorrentMetainfoTest_GetRightStyleWebseedString	unsupported: fcntl: unsupported command 0x25
+tests::torrent_metainfo_test::TorrentMetainfoTest_HoffmanStyleWebseeds	unsupported: fcntl: unsupported command 0x25
+tests::torrent_metainfo_test::TorrentMetainfoTest_bucket	unsupported: fcntl: unsupported command 0x25
+tests::torrent_metainfo_test::TorrentMetainfoTest_ctorSaveContents	unsupported: fcntl: unsupported command 0x25
+tests::torrent_metainfo_test::TorrentMetainfoTest_magnetInfoHash	unsupported: fcntl: unsupported command 0x25
+tests::torrent_metainfo_test::TorrentMetainfoTest_magnetLink	unsupported: fcntl: unsupported command 0x25
+tests::torrent_metainfo_test::TorrentMetainfoTest_parseBencFuzz	unsupported: fcntl: unsupported command 0x25
+tests::torrent_metainfo_test::TorrentMetainfoTest_parseBencFuzzRegressions	unsupported: fcntl: unsupported command 0x25
+tests::torrent_metainfo_test::TorrentMetainfoTest_pathKeyTest	unsupported: fcntl: unsupported command 0x25
+tests::torrent_metainfo_test::TorrentMetainfoTest_piecesKeyTest	unsupported: fcntl: unsupported command 0x25
+tests::torrent_metainfo_test::TorrentMetainfoTest_utf8Test	unsupported: fcntl: unsupported command 0x25
+tests::torrents_test::TorrentsPieceSpanTest_exposesFilePieceSpan	unsupported: fcntl: unsupported command 0x25
+tests::torrents_test::TorrentsTest_invalidArgsAreLogged	clean
+tests::tr_peer_info_test::PeerInfoTest_mergeConnectable	clean
+tests::tr_peer_info_test::PeerInfoTest_updateCanonicalPriority	clean
+tests::torrents_test::TorrentsTest_rangedLoop	ffi: `localtime`
+tests::torrents_test::TorrentsTest_removedSince	ffi: `localtime`
+tests::torrents_test::TorrentsTest_simpleTests	ffi: `strtoul`
+     43 UB
+    391 clean
+     40 ffi
+      7 ignored
+      1 test-failed
+     10 timeout
+    128 unsupported
+=== miri.sh 2026-11-16T04:49:16Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so ' timeout=300s
+miri 0.1.0 (ac8310ba64 2026-11-09)
+tests::torrent_files_test::TorrentFilesTest_isSubpathPortable	clean
+tests::torrent_files_test::TorrentFilesTest_hasAnyLocalData	clean
+tests::torrent_files_test::TorrentFilesTest_add	clean
+tests::torrent_files_test::TorrentFilesTest_find	clean
+tests::torrent_files_test::TorrentFilesTest_clear	clean
+tests::torrent_files_test::TorrentFilesTest_mimeTypeVideoMp4	clean
+tests::torrent_files_test::TorrentFilesTest_setPath	clean
+tests::completion_test::CompletionTest_MagnetLink	clean
+tests::completion_test::CompletionTest_countHasBytesInSpan	clean
+tests::completion_test::CompletionTest_countMissingBytesInPiece	clean
+tests::completion_test::CompletionTest_hasBlock	clean
+tests::completion_test::CompletionTest_amountDone	clean
+tests::completion_test::CompletionTest_hasBlocks	clean
+tests::completion_test::CompletionTest_createPieceBitfield	clean
+tests::completion_test::CompletionTest_hasNone	clean
+tests::completion_test::CompletionTest_hasPiece	clean
+tests::completion_test::CompletionTest_hasTotalAndValid	clean
+tests::completion_test::CompletionTest_leftUntilDone	clean
+tests::completion_test::CompletionTest_setBlocks	clean
+tests::completion_test::CompletionTest_setHasPiece	clean
+tests::file_piece_map_test::FilePieceMapTest_fileOffset	clean
+tests::completion_test::CompletionTest_percentCompleteAndDone	clean
+tests::file_piece_map_test::FilePieceMapTest_pieceSpan	clean
+tests::file_piece_map_test::FilePieceMapTest_priorityBounds	clean
+tests::file_piece_map_test::FilePieceMapTest_priorities	clean
+tests::ip_cache_test::IPCacheTest_bindAddr	clean
+tests::file_piece_map_test::FilePieceMapTest_wanted	clean
+tests::ip_cache_test::IPCacheTest_globalSourceIPv4	clean
+tests::ip_cache_test::IPCacheTest_globalSourceIPv6	clean
+tests::ip_cache_test::IPCacheTest_onResponseIPQuery	UB: not granting access to tag <163162> because that would remove [Unique for <162391>] which is strongly protected (i.e. it is in use as a function argument) @ crates/libtransmission/src/ip_cache.rs:827:29
+--- full output: tests::ip_cache_test::IPCacheTest_onResponseIPQuery
+    Blocking waiting for file lock on build directory
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.41s
+     Running unittests src/lib.rs (target/linux-nightly/miri/aarch64-unknown-linux-gnu/debug/build/libtransmission/0027c5883fc8674e/out/libtransmission-0027c5883fc8674e)
+
+running 1 test
+test tests::ip_cache_test::IPCacheTest_onResponseIPQuery ... error: Undefined Behavior: not granting access to tag <163162> because that would remove [Unique for <162391>] which is strongly protected (i.e. it is in use as a function argument)
+   --> crates/libtransmission/src/ip_cache.rs:827:29
+    |
+827 | pub fn on_response_ip_query(&mut self, r#type: tr_address_type, response: &tr_web__FetchResponse) {
+    |                             ^^^^^^^^^ Undefined Behavior occurred here
+    |
+    = help: this indicates a potential bug in the program: it performed an invalid operation, but the Stacked Borrows rules it violated are still experimental
+    = help: see https://github.com/rust-lang/unsafe-code-guidelines/blob/master/wip/stacked-borrows.md for further information
+help: <163162> was created by a SharedReadWrite retag at offsets [0x0..0x100]
+   --> crates/libtransmission/src/ip_cache.rs:719:10
+    |
+719 | unsafe { (*ptr.get()).on_response_ip_query(r#type, response) };
+    |          ^^^^^^^^^^^^
+help: <162391> is this argument
+   --> crates/libtransmission/src/ip_cache.rs:682:27
+    |
+682 | pub fn update_global_addr(&mut self, r#type: tr_address_type) {
+    |                           ^^^^^^^^^
+    = note: this is on thread `tests::ip_cache`
+    = note: stack backtrace:
+            0: ip_cache::tr_ip_cache::on_response_ip_query
+                at crates/libtransmission/src/ip_cache.rs:827:29: 827:38
+            1: ip_cache::tr_ip_cache::update_global_addr::{closure#0}
+                at crates/libtransmission/src/ip_cache.rs:719:10: 719:61
+            2: <std::boxed::Box<dyn for<'a> std::ops::FnMut(&'a web::tr_web__FetchResponse)> as std::ops::FnMut<(&web::tr_web__FetchResponse,)>>::call_mut
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:2473:9: 2473:49
+            3: tests::ip_cache_test::IPCacheTest_onResponseIPQuery::{closure#0}::LocalMockMediator::fetch
+                at crates/libtransmission/src/tests/ip_cache_test.rs:533:13: 533:61
+            4: <tests::ip_cache_test::IPCacheTest_onResponseIPQuery::{closure#0}::LocalMockMediator as ip_cache::tr_ip_cache__Mediator>::fetch
+                at crates/libtransmission/src/tests/ip_cache_test.rs:558:13: 558:52
+            5: ip_cache::tr_ip_cache::update_global_addr
+                at crates/libtransmission/src/ip_cache.rs:735:10: 735:42
+            6: tests::ip_cache_test::IPCacheTest_onResponseIPQuery::{closure#0}
+                at crates/libtransmission/src/tests/ip_cache_test.rs:600:17: 600:89
+            7: shim::gtest::run_fixture::<tests::ip_cache_test::IPCacheTest, {closure@crates/libtransmission/src/shim/gtest.rs:716:35: 716:38}, {closure@crates/libtransmission/src/shim/gtest.rs:749:102: 749:124}>::{closure#3}
+                at crates/libtransmission/src/shim/gtest.rs:698:46: 698:59
+            8: <std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:698:43: 698:45}> as std::ops::FnOnce<()>>::call_once
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/panic/unwind_safe.rs:272:9: 272:19
+            9: std::panicking::catch_unwind::do_call::<std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:698:43: 698:45}>, ()>
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:573:43: 573:46
+            10: std::panicking::catch_unwind::<(), std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:698:43: 698:45}>>
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:541:19: 541:77
+            11: std::panic::catch_unwind::<std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:698:43: 698:45}>, ()>
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panic.rs:359:14: 359:40
+            12: shim::gtest::catch::<(), {closure@crates/libtransmission/src/shim/gtest.rs:698:43: 698:45}>
+                at crates/libtransmission/src/shim/gtest.rs:591:5: 591:38
+            13: shim::gtest::run_fixture::<tests::ip_cache_test::IPCacheTest, {closure@crates/libtransmission/src/shim/gtest.rs:716:35: 716:38}, {closure@crates/libtransmission/src/shim/gtest.rs:749:102: 749:124}>
+                at crates/libtransmission/src/shim/gtest.rs:698:37: 698:60
+            14: shim::gtest::run_test_f::<tests::ip_cache_test::IPCacheTest, {closure@crates/libtransmission/src/shim/gtest.rs:749:102: 749:124}>
+                at crates/libtransmission/src/shim/gtest.rs:716:5: 716:48
+            15: tests::ip_cache_test::IPCacheTest_onResponseIPQuery
+                at crates/libtransmission/src/shim/gtest.rs:749:17: 749:131
+            16: tests::ip_cache_test::IPCacheTest_onResponseIPQuery::{closure#0}
+                at crates/libtransmission/src/shim/gtest.rs:748:38: 748:38
+
+note: some details are omitted, run with `MIRIFLAGS=-Zmiri-backtrace=full` for a verbose backtrace
+
+error: aborting due to 1 previous error
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+Caused by:
+  process didn't exit successfully: `/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/bin/cargo-miri runner /w/target/linux-nightly/miri/aarch64-unknown-linux-gnu/debug/build/libtransmission/0027c5883fc8674e/out/libtransmission-0027c5883fc8674e --exact 'tests::ip_cache_test::IPCacheTest_onResponseIPQuery'` (exit status: 1)
+note: test exited abnormally; to see the full output pass --no-capture to the harness.
+tests::torrent_files_test::TorrentFilesTest_mimeType	ffi: `localtime`
+tests::ip_cache_test::IPCacheTest_setGlobalAddr	clean
+     44 UB
+    421 clean
+     41 ffi
+      7 ignored
+      1 test-failed
+     10 timeout
+    128 unsupported
+=== miri.sh 2026-11-16T04:50:51Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so ' timeout=300s
+miri 0.1.0 (ac8310ba64 2026-11-09)
+tests::net_test::NetTest_compact6	clean
+tests::net_test::NetTest_compact4	clean
+tests::net_test::NetTest_isGlobalUnicastAddress	clean
+tests::net_test::NetTest_ipCompare	clean
+tests::net_test::NetTest_conversionsIPv4	clean
+tests::net_test::NetTest_IPv4MappedAddress	clean
+tests::net_test::NetTest_isIPv4And10Private	clean
+tests::net_test::NetTest_isIPv4And172Private	clean
+tests::net_test::NetTest_isIPv4And192Private	clean
+tests::net_test::NetTest_isIPv4And6to4Relay	clean
+tests::net_test::NetTest_isIPv4Benchmark	clean
+tests::net_test::NetTest_isIPv4CarrierGradeNAT	clean
+tests::net_test::NetTest_isIPv4CurrentNetwork	clean
+tests::net_test::NetTest_isIPv4IetfProtocolAssignment	clean
+tests::net_test::NetTest_isIPv4LimitedBroadcast	clean
+tests::net_test::NetTest_isIPv4LinkLocal	clean
+tests::net_test::NetTest_isIPv4Loopback	clean
+tests::net_test::NetTest_isIPv4McastTestNet	clean
+tests::net_test::NetTest_isIPv4Multicast	clean
+tests::net_test::NetTest_isIPv4ReservedClassE	clean
+tests::net_test::NetTest_isIPv4TestNet1	clean
+tests::net_test::NetTest_isIPv4TestNet2	clean
+tests::net_test::NetTest_isIPv4TestNet3	clean
+tests::net_test::NetTest_isIPv6And6to4	clean
+tests::net_test::NetTest_isIPv6IPv4Mapped	clean
+tests::net_test::NetTest_isIPv6LinkLocal	clean
+tests::net_test::NetTest_isIPv6Loopback	clean
+tests::net_test::NetTest_isIPv6Multicast	clean
+tests::net_test::NetTest_isIPv6Teredo	clean
+tests::net_test::NetTest_isIPv6Unspecified	clean
+tests::net_test::NetTest_trAddress	clean
+tests::clients_test::Client_phase4_clientForId_equal_range_prefix_pairs	clean
+tests::clients_test::Client_clientForId	clean
+tests::api_compat_test::ApiCompatTest_canConvertBencDataFiles	clean
+tests::api_compat_test::ApiCompatTest_canConvertJsonDataFiles	clean
+     44 UB
+    456 clean
+     41 ffi
+      7 ignored
+      1 test-failed
+     10 timeout
+    128 unsupported
+=== miri.sh 2026-11-16T04:54:23Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so ' timeout=300s
+miri 0.1.0 (ac8310ba64 2026-11-09)
+tests::completion_test::CompletionTest_wantNone	clean
+tests::api_compat_test::ApiCompatTest_canConvertRpc	clean
+tests::completion_test::CompletionTest_sizeWhenDone	timeout
+tests::clients_test::Client_clientForIdFuzz	timeout
+     44 UB
+    458 clean
+     41 ffi
+      7 ignored
+      1 test-failed
+     12 timeout
+    128 unsupported
+=== miri.sh 2026-11-16T05:00:03Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so -Zmiri-tree-borrows' timeout=300s
+miri 0.1.0 (ac8310ba64 2026-11-09)
+tests::variant_test::VariantTest_bencSortWhenSerializing	clean
+tests::variant_test::VariantTest_bencMalformedTooManyEndings	clean
+tests::variant_test::VariantTest_bencToJson	clean
+tests::variant_test::VariantTest_bencMalformedIncompleteString	clean
+tests::variant_test::VariantTest_bencParseAndReencode	clean
+tests::variant_test::VariantTest_bencMalformedNoEnding	clean
+tests::variant_test::VariantTest_dictFindType	clean
+tests::variant_test::VariantTest_getType	clean
+tests::variant_test::VariantTest_mergeMapsCreatesCombinedMap	clean
+tests::variant_test::VariantTest_mergeMapsOverwritesSrcMapEntries	clean
+tests::variant_test::VariantTest_mergeStringsTakesOwnership	clean
+tests::variant_test::VariantTest_mergeOverwritesDifferingTypes	clean
+tests::variant_test::VariantTest_parse	clean
+tests::variant_test::VariantTest_mapContains	clean
+tests::variant_test::VariantTest_parseInt	clean
+tests::variant_test::VariantTest_parseIntEmptyBuffer	clean
+tests::variant_test::VariantTest_parseIntWithBadDigits	clean
+tests::variant_test::VariantTest_parseIntWithLeadingZero	clean
+tests::variant_test::VariantTest_parseIntWithMissingEnd	clean
+tests::variant_test::VariantTest_parseIntZero	clean
+tests::variant_test::VariantTest_parseNegativeInt	clean
+tests::variant_test::VariantTest_parseNegativeWithLeadingZero	clean
+tests::variant_test::VariantTest_serdeEnd	clean
+tests::variant_test::VariantTest_stackSmashJson	clean
+tests::variant_test::VariantTest_str	clean
+tests::variant_test::VariantTest_valueIfCanReadBoolsAndIntsInterchangeably	clean
+tests::variant_test::VariantTest_stackSmashBenc	clean
+tests::variant_test::VariantTest_variantAssingmentOperator	clean
+tests::variant_test::VariantTest_variantConstructor	clean
+tests::variant_test::VariantTest_visitConstVariant	clean
+tests::variant_test::VariantTest_visitsNodesDepthFirst	clean
+tests::serializer_tests::SerializerTest_fieldLoadIgnoresMissingKeys	clean
+tests::serializer_tests::SerializerTest_fieldLoadIgnoresNonMap	clean
+tests::serializer_tests::SerializerTest_fieldSaveLoad	clean
+tests::serializer_tests::SerializerTest_optionalRejectsWrongType	clean
+tests::serializer_tests::SerializerTest_usesBuiltins	clean
+tests::serializer_tests::SerializerTest_usesCustomTypes	clean
+tests::serializer_tests::SerializerTest_usesLists	clean
+tests::serializer_tests::SerializerTest_usesNestedVectors	clean
+tests::serializer_tests::SerializerTest_usesNullOptional	clean
+tests::serializer_tests::SerializerTest_usesOptional	clean
+tests::serializer_tests::SerializerTest_usesOptionalOfCustom	clean
+tests::serializer_tests::SerializerTest_usesVectors	clean
+tests::serializer_tests::SerializerTest_usesVectorsOfCustom	clean
+tests::serializer_tests::SerializerTest_vectorIsNondestructiveOnPartialFailure	clean
+tests::serializer_tests::SerializerTest_vectorRejectsWrongType	clean
+tests::makemeta_test::MakemetaTest_anonymizeFalse	clean
+tests::makemeta_test::MakemetaTest_announceSingleTracker	clean
+tests::makemeta_test::MakemetaTest_anonymizeTrue	clean
+tests::makemeta_test::MakemetaTest_announceMultiTracker	clean
+tests::makemeta_test::MakemetaTest_comment	clean
+tests::makemeta_test::MakemetaTest_nameIsRootSingleFile	clean
+tests::makemeta_test::MakemetaTest_isPrivate	clean
+tests::makemeta_test::MakemetaTest_nameIsRootMultifile	clean
+tests::makemeta_test::MakemetaTest_pieceSize	clean
+tests::makemeta_test::MakemetaTest_source	clean
+tests::makemeta_test::MakemetaTest_webseeds	clean
+tests::makemeta_test::MakemetaTest_privateAndSourceHasDifferentInfoHash	clean
+tests::torrent_metainfo_test::TorrentMetainfoTest_AndroidTorrent	unsupported: fcntl: unsupported command 0x25
+tests::makemeta_test::MakemetaTest_singleFile	clean
+tests::torrent_metainfo_test::TorrentMetainfoTest_GetRightStyleWebseedList	unsupported: fcntl: unsupported command 0x25
+tests::torrent_metainfo_test::TorrentMetainfoTest_GetRightStyleWebseedString	unsupported: fcntl: unsupported command 0x25
+tests::torrent_metainfo_test::TorrentMetainfoTest_HoffmanStyleWebseeds	unsupported: fcntl: unsupported command 0x25
+tests::torrent_metainfo_test::TorrentMetainfoTest_bucket	unsupported: fcntl: unsupported command 0x25
+tests::torrent_metainfo_test::TorrentMetainfoTest_ctorSaveContents	unsupported: fcntl: unsupported command 0x25
+tests::torrent_metainfo_test::TorrentMetainfoTest_magnetInfoHash	unsupported: fcntl: unsupported command 0x25
+tests::torrent_metainfo_test::TorrentMetainfoTest_magnetLink	unsupported: fcntl: unsupported command 0x25
+tests::torrent_metainfo_test::TorrentMetainfoTest_parseBencFuzz	unsupported: fcntl: unsupported command 0x25
+tests::torrent_metainfo_test::TorrentMetainfoTest_parseBencFuzzRegressions	unsupported: fcntl: unsupported command 0x25
+tests::torrent_metainfo_test::TorrentMetainfoTest_pathKeyTest	unsupported: fcntl: unsupported command 0x25
+tests::torrent_metainfo_test::TorrentMetainfoTest_piecesKeyTest	unsupported: fcntl: unsupported command 0x25
+tests::torrent_metainfo_test::TorrentMetainfoTest_utf8Test	unsupported: fcntl: unsupported command 0x25
+tests::torrents_test::TorrentsPieceSpanTest_exposesFilePieceSpan	unsupported: fcntl: unsupported command 0x25
+tests::torrents_test::TorrentsTest_invalidArgsAreLogged	clean
+tests::tr_peer_info_test::PeerInfoTest_mergeConnectable	clean
+tests::tr_peer_info_test::PeerInfoTest_updateCanonicalPriority	clean
+tests::torrents_test::TorrentsTest_rangedLoop	ffi: `localtime`
+tests::torrents_test::TorrentsTest_removedSince	ffi: `localtime`
+tests::torrents_test::TorrentsTest_simpleTests	ffi: `localtime`
+tests::variant_test::VariantTest_variantFromBufFuzz	timeout
+      4 UB
+    234 clean
+     14 ffi
+      7 ignored
+      2 timeout
+    126 unsupported
+=== miri.sh 2026-11-16T05:06:37Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so -Zmiri-tree-borrows' timeout=300s
+miri 0.1.0 (ac8310ba64 2026-11-09)
+tests::torrent_files_test::TorrentFilesTest_isSubpathPortable	clean
+tests::torrent_files_test::TorrentFilesTest_add	clean
+tests::torrent_files_test::TorrentFilesTest_hasAnyLocalData	clean
+tests::torrent_files_test::TorrentFilesTest_find	clean
+tests::torrent_files_test::TorrentFilesTest_clear	clean
+tests::torrent_files_test::TorrentFilesTest_mimeTypeVideoMp4	clean
+tests::torrent_files_test::TorrentFilesTest_setPath	clean
+tests::completion_test::CompletionTest_MagnetLink	clean
+tests::completion_test::CompletionTest_countMissingBytesInPiece	clean
+tests::completion_test::CompletionTest_countHasBytesInSpan	clean
+tests::completion_test::CompletionTest_hasBlock	clean
+tests::completion_test::CompletionTest_createPieceBitfield	clean
+tests::completion_test::CompletionTest_hasBlocks	clean
+tests::completion_test::CompletionTest_amountDone	clean
+tests::completion_test::CompletionTest_hasNone	clean
+tests::completion_test::CompletionTest_hasPiece	clean
+tests::completion_test::CompletionTest_leftUntilDone	clean
+tests::completion_test::CompletionTest_hasTotalAndValid	clean
+tests::completion_test::CompletionTest_setBlocks	clean
+tests::completion_test::CompletionTest_setHasPiece	clean
+tests::file_piece_map_test::FilePieceMapTest_fileOffset	clean
+tests::completion_test::CompletionTest_percentCompleteAndDone	clean
+tests::file_piece_map_test::FilePieceMapTest_pieceSpan	clean
+tests::file_piece_map_test::FilePieceMapTest_priorityBounds	clean
+tests::file_piece_map_test::FilePieceMapTest_priorities	clean
+tests::ip_cache_test::IPCacheTest_bindAddr	clean
+tests::file_piece_map_test::FilePieceMapTest_wanted	clean
+tests::ip_cache_test::IPCacheTest_globalSourceIPv4	clean
+tests::torrent_files_test::TorrentFilesTest_mimeType	ffi: `localtime`
+tests::ip_cache_test::IPCacheTest_globalSourceIPv6	clean
+tests::ip_cache_test::IPCacheTest_onResponseIPQuery	UB: reborrow through <158472> at alloc53276[0xcc] is forbidden @ crates/libtransmission/src/ip_cache.rs:719:10
+--- full output: tests::ip_cache_test::IPCacheTest_onResponseIPQuery
+    Blocking waiting for file lock on build directory
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.54s
+     Running unittests src/lib.rs (target/linux-nightly/miri/aarch64-unknown-linux-gnu/debug/build/libtransmission/0027c5883fc8674e/out/libtransmission-0027c5883fc8674e)
+
+running 1 test
+test tests::ip_cache_test::IPCacheTest_onResponseIPQuery ... error: Undefined Behavior: reborrow through <158472> at alloc53276[0xcc] is forbidden
+   --> crates/libtransmission/src/ip_cache.rs:719:10
+    |
+719 | unsafe { (*ptr.get()).on_response_ip_query(r#type, response) };
+    |          ^^^^^^^^^^^^ Undefined Behavior occurred here
+    |
+    = help: this indicates a potential bug in the program: it performed an invalid operation, but the Tree Borrows rules it violated are still experimental
+    = help: see https://github.com/rust-lang/unsafe-code-guidelines/blob/master/wip/tree-borrows.md for further information
+    = help: the accessed tag <158472> is foreign to the protected tag <159291> (i.e., it is not a child)
+    = help: this reborrow (acting as a foreign read access) would cause the protected tag <159291> (currently Unique) to become Disabled
+    = help: protected tags must never be Disabled
+help: the accessed tag <158472> was created here
+   --> crates/libtransmission/src/shim/ptr.rs:114:37
+    |
+114 |             inner: Some(Slot::Boxed(Arc::new(UnsafeCell::new(b)))),
+    |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: the protected tag <159291> was created here, in the initial state Reserved
+   --> crates/libtransmission/src/ip_cache.rs:682:27
+    |
+682 | pub fn update_global_addr(&mut self, r#type: tr_address_type) {
+    |                           ^^^^^^^^^
+help: the protected tag <159291> later transitioned to Unique due to a child write access at offsets [0xcc..0xcd]
+   --> crates/libtransmission/src/ip_cache.rs:977:1
+    |
+977 | self.is_updating_[r#type.0 as usize] = tr_ip_cache__is_updating_t::YES;
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = help: this transition corresponds to the first write to a 2-phase borrowed mutable reference
+    = note: this is on thread `tests::ip_cache`
+    = note: stack backtrace:
+            0: ip_cache::tr_ip_cache::update_global_addr::{closure#0}
+                at crates/libtransmission/src/ip_cache.rs:719:10: 719:22
+            1: <std::boxed::Box<dyn for<'a> std::ops::FnMut(&'a web::tr_web__FetchResponse)> as std::ops::FnMut<(&web::tr_web__FetchResponse,)>>::call_mut
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:2473:9: 2473:49
+            2: tests::ip_cache_test::IPCacheTest_onResponseIPQuery::{closure#0}::LocalMockMediator::fetch
+                at crates/libtransmission/src/tests/ip_cache_test.rs:533:13: 533:61
+            3: <tests::ip_cache_test::IPCacheTest_onResponseIPQuery::{closure#0}::LocalMockMediator as ip_cache::tr_ip_cache__Mediator>::fetch
+                at crates/libtransmission/src/tests/ip_cache_test.rs:558:13: 558:52
+            4: ip_cache::tr_ip_cache::update_global_addr
+                at crates/libtransmission/src/ip_cache.rs:735:10: 735:42
+            5: tests::ip_cache_test::IPCacheTest_onResponseIPQuery::{closure#0}
+                at crates/libtransmission/src/tests/ip_cache_test.rs:600:17: 600:89
+            6: shim::gtest::run_fixture::<tests::ip_cache_test::IPCacheTest, {closure@crates/libtransmission/src/shim/gtest.rs:716:35: 716:38}, {closure@crates/libtransmission/src/shim/gtest.rs:749:102: 749:124}>::{closure#3}
+                at crates/libtransmission/src/shim/gtest.rs:698:46: 698:59
+            7: <std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:698:43: 698:45}> as std::ops::FnOnce<()>>::call_once
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/panic/unwind_safe.rs:272:9: 272:19
+            8: std::panicking::catch_unwind::do_call::<std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:698:43: 698:45}>, ()>
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:573:43: 573:46
+            9: std::panicking::catch_unwind::<(), std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:698:43: 698:45}>>
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:541:19: 541:77
+            10: std::panic::catch_unwind::<std::panic::AssertUnwindSafe<{closure@crates/libtransmission/src/shim/gtest.rs:698:43: 698:45}>, ()>
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panic.rs:359:14: 359:40
+            11: shim::gtest::catch::<(), {closure@crates/libtransmission/src/shim/gtest.rs:698:43: 698:45}>
+                at crates/libtransmission/src/shim/gtest.rs:591:5: 591:38
+            12: shim::gtest::run_fixture::<tests::ip_cache_test::IPCacheTest, {closure@crates/libtransmission/src/shim/gtest.rs:716:35: 716:38}, {closure@crates/libtransmission/src/shim/gtest.rs:749:102: 749:124}>
+                at crates/libtransmission/src/shim/gtest.rs:698:37: 698:60
+            13: shim::gtest::run_test_f::<tests::ip_cache_test::IPCacheTest, {closure@crates/libtransmission/src/shim/gtest.rs:749:102: 749:124}>
+                at crates/libtransmission/src/shim/gtest.rs:716:5: 716:48
+            14: tests::ip_cache_test::IPCacheTest_onResponseIPQuery
+                at crates/libtransmission/src/shim/gtest.rs:749:17: 749:131
+            15: tests::ip_cache_test::IPCacheTest_onResponseIPQuery::{closure#0}
+                at crates/libtransmission/src/shim/gtest.rs:748:38: 748:38
+
+note: some details are omitted, run with `MIRIFLAGS=-Zmiri-backtrace=full` for a verbose backtrace
+
+error: aborting due to 1 previous error
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+Caused by:
+  process didn't exit successfully: `/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/bin/cargo-miri runner /w/target/linux-nightly/miri/aarch64-unknown-linux-gnu/debug/build/libtransmission/0027c5883fc8674e/out/libtransmission-0027c5883fc8674e --exact 'tests::ip_cache_test::IPCacheTest_onResponseIPQuery'` (exit status: 1)
+note: test exited abnormally; to see the full output pass --no-capture to the harness.
+tests::ip_cache_test::IPCacheTest_setGlobalAddr	clean
+      5 UB
+    264 clean
+     15 ffi
+      7 ignored
+      2 timeout
+    126 unsupported
+=== miri.sh 2026-11-16T05:08:21Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so -Zmiri-tree-borrows' timeout=300s
+miri 0.1.0 (ac8310ba64 2026-11-09)
+tests::net_test::NetTest_IPv4MappedAddress	clean
+tests::net_test::NetTest_isGlobalUnicastAddress	clean
+tests::net_test::NetTest_ipCompare	clean
+tests::net_test::NetTest_compact6	clean
+tests::net_test::NetTest_conversionsIPv4	clean
+tests::net_test::NetTest_compact4	clean
+tests::net_test::NetTest_isIPv4And10Private	clean
+tests::net_test::NetTest_isIPv4And172Private	clean
+tests::net_test::NetTest_isIPv4And192Private	clean
+tests::net_test::NetTest_isIPv4And6to4Relay	clean
+tests::net_test::NetTest_isIPv4Benchmark	clean
+tests::net_test::NetTest_isIPv4CarrierGradeNAT	clean
+tests::net_test::NetTest_isIPv4CurrentNetwork	clean
+tests::net_test::NetTest_isIPv4IetfProtocolAssignment	clean
+tests::net_test::NetTest_isIPv4LimitedBroadcast	clean
+tests::net_test::NetTest_isIPv4LinkLocal	clean
+tests::net_test::NetTest_isIPv4Loopback	clean
+tests::net_test::NetTest_isIPv4McastTestNet	clean
+tests::net_test::NetTest_isIPv4Multicast	clean
+tests::net_test::NetTest_isIPv4ReservedClassE	clean
+tests::net_test::NetTest_isIPv4TestNet1	clean
+tests::net_test::NetTest_isIPv4TestNet2	clean
+tests::net_test::NetTest_isIPv4TestNet3	clean
+tests::net_test::NetTest_isIPv6And6to4	clean
+tests::net_test::NetTest_isIPv6IPv4Mapped	clean
+tests::net_test::NetTest_isIPv6LinkLocal	clean
+tests::net_test::NetTest_isIPv6Loopback	clean
+tests::net_test::NetTest_isIPv6Multicast	clean
+tests::net_test::NetTest_isIPv6Teredo	clean
+tests::net_test::NetTest_isIPv6Unspecified	clean
+tests::net_test::NetTest_trAddress	clean
+tests::clients_test::Client_phase4_clientForId_equal_range_prefix_pairs	clean
+tests::clients_test::Client_clientForId	clean
+tests::api_compat_test::ApiCompatTest_canConvertBencDataFiles	clean
+tests::api_compat_test::ApiCompatTest_canConvertJsonDataFiles	clean
+      5 UB
+    299 clean
+     15 ffi
+      7 ignored
+      2 timeout
+    126 unsupported
+=== miri.sh 2026-11-16T05:11:52Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so -Zmiri-tree-borrows' timeout=300s
+miri 0.1.0 (ac8310ba64 2026-11-09)
+tests::completion_test::CompletionTest_wantNone	clean
+tests::api_compat_test::ApiCompatTest_canConvertRpc	clean
+tests::completion_test::CompletionTest_sizeWhenDone	timeout
+tests::clients_test::Client_clientForIdFuzz	timeout
+      5 UB
+    301 clean
+     15 ffi
+      7 ignored
+      4 timeout
+    126 unsupported
