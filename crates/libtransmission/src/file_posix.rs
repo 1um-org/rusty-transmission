@@ -742,7 +742,8 @@ while file_size > 0 {
 //|     if (file_size > 0U && (errno_cpy == 0 || errno_cpy == EXDEV || errno_cpy == EINVAL))
 //|     {
 // [upstream-bug: UB-file_posix-002]
-if file_size > 0 && (errno_cpy == 0 || errno_cpy == libc::EXDEV || errno_cpy == libc::EINVAL) {
+// [p6-fix: UB-file_posix-002] condition moved into p6_copy_fallback_errno (also ENOSYS, EOPNOTSUPP, EPERM)
+if file_size > 0 && p6_copy_fallback_errno(errno_cpy) {
 //|         static auto constexpr Buflen = size_t{ 1024U * 1024U }; /* 1024 KiB buffer */
     const Buflen: usize = 1024 * 1024;
 //|         auto buf = std::vector<char>{};
@@ -827,6 +828,10 @@ if file_size != 0 {
 }
 //|
 //|     return true;
+// [p6-fix: UB-file_posix-001] the error recorded for the failed copy_file_range is stale once the fallback succeeded
+if errno_cpy != 0 && errno_cpy != libc::EXDEV {
+    error.as_deref_mut().unwrap().set_from_errno(0);
+}
 return true;
 //|
 //| #endif /* USE_COPYFILE */
@@ -1903,4 +1908,47 @@ pub fn tr_sys_dir_close(handle: tr_sys_dir_t, mut error: Option<&mut tr_error>) 
 //|     return {};
     return false;
 //| }
+}
+
+// P6 U-C: not translated. Pure predicate for the user-space copy fallback of tr_sys_path_copy.
+// [p6-fix: UB-file_posix-002]
+fn p6_copy_fallback_errno(errno_cpy: i32) -> bool {
+    errno_cpy == 0 || errno_cpy == libc::EXDEV || errno_cpy == libc::EINVAL || errno_cpy == libc::ENOSYS || errno_cpy == libc::EOPNOTSUPP || errno_cpy == libc::EPERM
+}
+
+// P6 U-C: regression tests for UB-file_posix-001 and UB-file_posix-002. Not translated.
+#[cfg(test)]
+mod p6_uc_tests {
+    use super::*;
+    use std::ffi::CString;
+
+    // UB-file_posix-002: ENOSYS / EOPNOTSUPP / EPERM from copy_file_range (old kernels, NFS, seccomp) must
+    // fall back to the user-space copy, like EXDEV and EINVAL; genuine I/O errors must not.
+    #[test]
+    fn uc_copy_fallback_errno_predicate() {
+        for e in [0, libc::EXDEV, libc::EINVAL, libc::ENOSYS, libc::EOPNOTSUPP, libc::EPERM] {
+            assert!(p6_copy_fallback_errno(e), "errno {e} must fall back to the user-space copy");
+        }
+        for e in [libc::EIO, libc::ENOSPC, libc::EACCES] {
+            assert!(!p6_copy_fallback_errno(e), "errno {e} must not fall back");
+        }
+    }
+
+    // UB-file_posix-001: copy_file_range to a non-regular destination (/dev/null) fails with EINVAL, which is not
+    // EXDEV, so the error is recorded; the user-space fallback then succeeds. A successful copy must leave the
+    // error empty.
+    #[test]
+    fn uc_copy_fallback_success_leaves_no_error() {
+        let dir = std::env::temp_dir().join(format!("p6-uc-copy-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("src.bin");
+        std::fs::write(&src, vec![0x5au8; 100_000]).unwrap();
+        let src_c = CString::new(src.to_str().unwrap()).unwrap();
+        let dst_c = CString::new("/dev/null").unwrap();
+        let mut error = tr_error::new();
+        let ok = tr_sys_path_copy(src_c.as_ptr(), dst_c.as_ptr(), Some(&mut error));
+        std::fs::remove_dir_all(&dir).ok();
+        assert!(ok, "copy to /dev/null failed: {}", String::from_utf8_lossy(error.message()));
+        assert!(!error.operator_bool(), "stale error after a successful copy: {} ({})", String::from_utf8_lossy(error.message()), error.code());
+    }
 }

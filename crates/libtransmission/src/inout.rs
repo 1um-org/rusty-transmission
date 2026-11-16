@@ -134,6 +134,10 @@ let mut n_read: u64 = 0;
 //|         {
 if !tr_sys_file_read_at(fd, buf as *mut c_void, buflen, file_offset, Some(&mut n_read), Some(&mut *error)) {
 //|             return false;
+// [p6-fix: UB-inout-001] tr_sys_file_read_at returns false with no error at EOF (0 bytes read): the file is shorter than recorded
+if !error.operator_bool() {
+    error.set_from_errno(libc::EIO);
+}
 return false;
 //|         }
 }
@@ -539,4 +543,33 @@ let hash = recalculate_hash(tor, piece);
 // [deviation: inout.003]
 return hash.is_some() && hash.unwrap() == *tor.piece_hash(piece);
 //| }
+}
+
+// P6 U-C: regression test for UB-inout-001. Not translated.
+#[cfg(test)]
+mod p6_uc_tests {
+    use super::*;
+    use crate::shim::gtest::*;
+    use crate::tests::test_fixtures::*;
+
+    pub type P6UcInoutTest = SessionTest;
+
+    // A data file shorter than recorded (truncated outside the daemon) must make tr_ioRead report an error
+    // instead of succeeding with stale buffer contents.
+    TEST_F!(P6UcInoutTest, truncated_file_read_reports_error, |this| {
+        let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+        this.blockingTorrentVerify(tor);
+        // SAFETY: tor is the live torrent returned by zeroTorrentInit above.
+        let tor_ref = unsafe { &*tor };
+        let loc = tor_ref.block_loc(0);
+        let mut buf = vec![0xAAu8; 16384];
+        // intact file: the read succeeds
+        EXPECT_EQ!(0, tr_ioRead(tor_ref, &loc, buf.len(), buf.as_mut_ptr()));
+
+        // truncate file 0 (1 MiB of zeroes) to half of the first block, behind the daemon's back
+        let path = String::from_utf8(tr_torrentFindFile(tor, 0)).unwrap();
+        std::fs::OpenOptions::new().write(true).open(&path).unwrap().set_len(8192).unwrap();
+        let mut buf = vec![0xAAu8; 16384];
+        EXPECT_NE!(0, tr_ioRead(tor_ref, &loc, buf.len(), buf.as_mut_ptr()));
+    });
 }
