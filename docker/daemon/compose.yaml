@@ -1,0 +1,35 @@
+# Rusty Transmission daemon, one container. Run from this directory:
+#   docker compose up -d        (builds the image first if it is missing)
+#   docker compose ps           (health: healthy after the start period)
+#   docker compose down         (stops with SIGTERM; the daemon saves its state)
+#
+# Build context is the repository root (the Dockerfile copies the Rust sources from there).
+# Bind mounts below are relative to this file. Their host directories must be writable by
+# uid 1000 (the container user), or run the container with a different uid, see docs/docker.md:
+#   mkdir -p config downloads watch && sudo chown -R 1000:1000 config downloads watch
+
+services:
+  transmission:
+    build:
+      context: ../..
+      dockerfile: docker/daemon/Dockerfile
+    image: rusty-transmission/transmission:latest
+    container_name: transmission
+    restart: unless-stopped
+    ports:
+      - "9091:9091"            # web UI and RPC (http://localhost:9091/transmission/web/)
+      - "51413:51413/tcp"      # peer port
+      - "51413:51413/udp"      # peer port (uTP / UDP)
+    volumes:
+      - ./config:/config       # settings.json, resume data, torrents, stats
+      - ./downloads:/downloads # complete/ and incomplete/ live here
+      - ./watch:/watch         # drop .torrent files here to add them
+    # environment:             # uncomment the lines you need (the key must not be empty)
+      # RPC login (recommended: the RPC whitelist is off inside the container)
+      # - TRANSMISSION_RPC_USERNAME=admin
+      # - TRANSMISSION_RPC_PASSWORD=change-me
+      # Any settings.json key, TR_SETTING_<KEY>, applied on every start (JSON values allowed)
+      # - TR_SETTING_SPEED_LIMIT_DOWN=500
+      # - TR_SETTING_SPEED_LIMIT_DOWN_ENABLED=true
+      # Container time zone (logs, file timestamps)
+      # - TZ=Europe/Paris
