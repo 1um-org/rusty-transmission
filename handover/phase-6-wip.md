@@ -49,12 +49,12 @@ Status: todo / running (worker) / done (commit, evidence).
 - U0c UPSTREAM_BUGS triage (sonnet): each UB-* → fix in P6 (reachable from RPC/network/disk input, Rust panic/UB, real-use impact) / leave (with reason). Out: `docs/phase6/U0-ub-triage.md`. — done 4598f51: 80 entries, 19 FIX (6 units U-A..U-F + U5), 61 LEAVE; UB-utils-003 and UB-show-300 already fixed upstream in 4.1.x (watch track).
 
 ### Batch 1 (code, parallel in worktrees; revised from U0b inventory + U0c triage; files disjoint)
-- U1 refactor: log.rs, tr_getopt.rs (sonnet). — todo
-- U2 refactor: verify.rs, file_piece_map.rs, torrent_files.rs (sonnet). — todo
-- U5 fix UB-peer_io-001 (`utp_read_drained()` after the pulse-path read; `ci-logs/u11-p4-drained.patch`, `docs/phase4/U11-stall.md` §6) + regression test (sonnet). — todo
-- U6 fix cross-thread `Cell`s in `completion.rs` (verify thread) + regression test (sonnet). — todo
-- UA fix U0c unit U-A: UB-blocklist-001, UB-resume-150, UB-session-551, UB-session-552 (sonnet). — todo
-- UC fix U0c unit U-C: UB-inout-001, UB-file_posix-001, UB-file_posix-002 (sonnet). — todo
+- U1 refactor: log.rs, tr_getopt.rs (sonnet). — running (sonnet, worktree target/wt/p6-u1)
+- U2 refactor: verify.rs, file_piece_map.rs, torrent_files.rs (sonnet). — running (sonnet, worktree target/wt/p6-u2)
+- U5 fix UB-peer_io-001 (`utp_read_drained()` after the pulse-path read; `ci-logs/u11-p4-drained.patch`, `docs/phase4/U11-stall.md` §6) + regression test (sonnet). — running (sonnet, worktree target/wt/p6-u5)
+- U6 fix cross-thread `Cell`s in `completion.rs` (verify thread) + regression test (sonnet). — running (sonnet, worktree target/wt/p6-u6)
+- UA fix U0c unit U-A: UB-blocklist-001, UB-resume-150, UB-session-551, UB-session-552 (sonnet). — running (sonnet, worktree target/wt/p6-ua)
+- UC fix U0c unit U-C: UB-inout-001, UB-file_posix-001, UB-file_posix-002 (sonnet). — running (sonnet, worktree target/wt/p6-uc)
 - I1 integration + G3; D1 `scripts/docker-ci.sh`. — todo
 
 ### Batch 2
@@ -77,5 +77,6 @@ Status: todo / running (worker) / done (commit, evidence).
 Large, upstream-churning modules (session, torrent, peer_mgr, rpcimpl, announcer*, web, webseed, peer_msgs, handshake, resume) are deliberately left for a later tranche (G5 / PLAN "refactor stable modules first"), except bug fixes.
 
 ## Log
+- 2026-11-16: user acceptance run on the Phase 5 image: REAL-TORRENT PASS (D-603, `ci-logs/real-torrent-20261116-091545.log`); `handover/phase-6.md` must put the re-run command for the final Phase 6 image at the top.
 - 2026-11-16: batch 0 closed (U0a 7a058b7, U0b ae0d7be, U0c 4598f51); batch 1 revised and started.
 - 2026-11-16: tag `port-1to1-baseline` (31c323b); brief + this plan (D-601, D-602).
