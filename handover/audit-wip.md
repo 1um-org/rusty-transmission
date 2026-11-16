@@ -36,3 +36,4 @@ TEST-ONLY functions may be removed with their tests, only as the plan's FINAL un
 - A10 done: review/net-web.md (11 bugs: 4M 7L; ~290/404 prod unsafe removable +75 test; rewrite: web core, webseed, net address core). A03 started
 - A14 done: review/utils-daemon.md (16 bugs: 3M 13L + 5 ledger; ~120/231 unsafe removable; rewrite: remote.rs, daemon start flow, edit.rs walkers). A02 started
 - A09 done: review/disk-io.md (19 bugs: 3M 16L; ~93/129 prod unsafe removable; rewrite: cache, tr_buffer, file_capacity). A04 started
+- A03 done: review/torrent.md (12 bugs: 3M 9L; ~340/383 unsafe removable; rewrite: tr_torrent object model, raw-pointer C-API layer). A12 started
