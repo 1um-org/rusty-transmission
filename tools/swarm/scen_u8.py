@@ -17,7 +17,7 @@ import socket
 import threading
 import time
 
-from swarm import (CHECK, CHECK_WAIT, DL_WAIT, DOWNLOAD, MIB, SEED, SEED_WAIT, STOPPED, Payload, RpcError, SwarmError,
+from swarm import (CHECK, CHECK_WAIT, DL_WAIT, DOWNLOAD, MIB, SEED, SEED_WAIT, STOPPED, Payload, Rpc, RpcError, SwarmError,
                    TORRENT_FIELDS, file_sha256, log, now, scenario)
 
 SNAME = {STOPPED: "stopped", CHECK_WAIT: "check_wait", CHECK: "check", DL_WAIT: "download_wait", DOWNLOAD: "download",
@@ -803,22 +803,42 @@ scenario("u8-speed-up", "upload limits on the DUT: session, per torrent, alt-spe
 
 
 # ================================================================================================ watch dir
+def session_identity(d):
+    """RPC session id (X-Transmission-Session-Id) of the daemon process that answers now. The daemon draws a new one at
+    every start, so a changed id means a new process, even when the restart is too quick to see the RPC go silent."""
+    p = Rpc(d.name)            # fresh Rpc: no cached id, the handshake returns the live one
+    p.call("session_get", {"fields": ["version"]})
+    if not p.sid:
+        raise SwarmError("%s answered without a session id" % d.name)
+    return p.sid
+
+
 def restart_daemon(c, d, overrides):
-    """Write /cfg/<d>/u8-overrides.json, stop the daemon through session_close; compose restarts the container."""
+    """Write /cfg/<d>/u8-overrides.json, stop the daemon through session_close; compose restarts the container.
+    Success = the RPC session id changes (new process). RPC silence is recorded only as information: with restart:
+    always the container can be back before a poll sees it down."""
     cfgd = os.path.join(CFG_ROOT, d.name)
     with open(os.path.join(cfgd, "u8-overrides.json"), "w") as f:
         json.dump(overrides, f)
+    old = session_identity(d)
     d.call("session_close")
     t0 = now()
-    down = False
+    went_down = False
+    new = None
     while now() - t0 < 40:
         try:
-            d.session_get(["version"])
+            cur = session_identity(d)
         except Exception:  # noqa: BLE001 - connection refused / reset / no such host while the container restarts
-            down = True
-            break
+            went_down = True
+        else:
+            if cur != old:
+                new = cur
+                break
         time.sleep(0.3)
-    c.check("%s: daemon exits on session_close" % d.name, down, "RPC still answering after 40 s")
+    c.check("%s: daemon exits on session_close" % d.name, new is not None,
+            "RPC session id unchanged after 40 s (process did not restart)")
+    c.info("%s.restart_rpc_silence_seen" % d.name, went_down)
+    c.say("%s: session id %s -> %s" % (d.name, old[:8], (new or "-")[:8]))
     d.wait_ready(90)
     d.resolve()
     c.say("daemon restarted in %.1fs" % (now() - t0))

@@ -62,3 +62,36 @@ No Rust regression was found in any other suite.
 - No containers, volumes or networks of this run remain (checked after the last run; `docker ps -a` and `docker network ls` show only the soak and other-project objects).
 - `diskcompat-net` (internal, created 2026-11-15 by the U4 run) was reused by `disk-compat.sh` and is left in place. It has no containers, and the script recreates it when absent.
 - Tracked `ci-logs/*-p4.log` files that the scripts overwrite were restored with `git checkout` after each run. The new results sit under the `-final` names listed above.
+
+## RF10: harness fixes (U8 watch restart check, ASan smoke exit code)
+
+Daemon code under `crates/` is not touched. Branch `port`, local commit only.
+
+### 1. `tools/swarm/scen_u8.py`: `u8-watch` restart check
+
+- Problem (section 2, row "U8: watch"): the check `daemon exits on session_close` waited for RPC silence. The restart takes 0.6-1.6 s here, so a 0.3 s poll often never saw the RPC down, and the check failed for both implementations although both had restarted (`restarts=2` in the container states).
+- Change: `restart_daemon` now reads the RPC session id (`X-Transmission-Session-Id`, drawn by each daemon process at start) before `session_close`, then polls it through a fresh `Rpc` until it differs from the old one (40 s limit). A changed id means a new process. RPC silence is recorded only as information (`<dut>.restart_rpc_silence_seen`). The check name is unchanged. `Rpc` is added to the import from `swarm`. Nothing else in the scenario is changed.
+- Runs: `PROJ=u8 scripts/swarm.sh u8-watch` with `LOG_SUFFIX=-rf10-{1,2,3}`, binaries `target/linux/release` (unchanged). Each run: 3 of 3 rounds PASS (rs1, ref1, compare), so both implementations pass 3/3.
+
+| run | result | duration | session id changes seen (rs1, ref1) | log (`ci-logs/`) |
+|---|---|---|---|---|
+| 1 | PASS 3/3 | 130.1 s | rs1: 2 restarts; ref1: 2 restarts | `swarm-p4-u8-watch-rf10-1.log` |
+| 2 | PASS 3/3 | 130.8 s | rs1: 2 restarts; ref1: 2 restarts | `swarm-p4-u8-watch-rf10-2.log` |
+| 3 | PASS 3/3 | 131.8 s | rs1: 2 restarts; ref1: 2 restarts | `swarm-p4-u8-watch-rf10-3.log` |
+
+Each run ended with no `u8-` containers or networks left (`docker ps -a`, `docker network ls`). The soak containers were not touched.
+
+### 2. `scripts/asan.sh smoke`: exit code
+
+- Problem (VR-a check 7): the last command of the smoke branch was `ls "$out"/smoke-asan.*`. With no ASan report the glob is unmatched and `ls` fails, so the script exited non-zero on a clean run.
+- Change: the exit status of `smoke-webui.sh` is kept (`PIPESTATUS`), the report files are counted with `nullglob` and listed, and the script exits 0 only when the smoke run returns 0 and there are no report files. It exits 1 on a smoke failure or on any `smoke-asan.*` report (ASan or LSan). The report-list loop uses the `${arr[@]+...}` form so that an empty array is safe under `set -u`.
+- Verification: no ASan build was run (not requested, and a full build exceeds the time budget). Dry check: the smoke branch was extracted from the script and run with a stubbed `smoke-webui.sh` exit code and stub report files:
+
+| smoke rc | reports | new exit | old (HEAD) exit |
+|---|---|---|---|
+| 0 | 0 | 0 | 1 on macOS `ls` (2 on Linux, VR-a) |
+| 1 | 0 | 1 | |
+| 0 | 1 | 1 | |
+| 2 | 2 | 1 | |
+
+The dry check ran with the host bash (3.2). The container bash, which runs the real script, was not exercised.

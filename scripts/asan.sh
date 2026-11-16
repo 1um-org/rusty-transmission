@@ -59,7 +59,15 @@ smoke)
   export ASAN_OPTIONS="$ASAN_OPTIONS:log_path=$out/smoke-asan"
   rm -f "$out"/smoke-asan.*
   IN_CONTAINER=1 BIN_DIR=$B bash /w/scripts/smoke-webui.sh 2>&1 | tee -a "$log"
-  say "--- ASan reports from the smoke run:"; ls "$out"/smoke-asan.* 2>/dev/null | tee -a "$log"
+  smoke_rc=${PIPESTATUS[0]}
+  # A clean run writes no report files, so the glob may match nothing: that is a pass, not an error.
+  shopt -s nullglob; reports=("$out"/smoke-asan.*); shopt -u nullglob
+  say "--- ASan/LSan reports from the smoke run: ${#reports[@]}"
+  for r in ${reports[@]+"${reports[@]}"}; do say "$r"; done
+  if [ "$smoke_rc" -ne 0 ] || [ "${#reports[@]}" -gt 0 ]; then
+    say "=== asan smoke FAIL: smoke rc=$smoke_rc, reports=${#reports[@]}"; exit 1
+  fi
+  say "=== asan smoke PASS"; exit 0
   ;;
 test)
   [ -s "$out/test-bins.tsv" ] || build
