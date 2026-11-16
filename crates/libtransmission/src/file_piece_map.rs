@@ -200,6 +200,13 @@ pub struct tr_file_priorities {
     fpm_: *const tr_file_piece_map,
     priorities_: Vec<tr_priority_t>,
 }
+impl tr_file_priorities {
+    /// The piece map this object was created for.
+    fn fpm(&self) -> &tr_file_piece_map {
+        // SAFETY: fpm_ outlives this object, as upstream; the map is only read through this reference.
+        unsafe { &*self.fpm_ }
+    }
+}
 //|
 //| class tr_files_wanted
 //| {
@@ -237,6 +244,13 @@ return self.wanted_.test(file);
 pub struct tr_files_wanted {
     fpm_: *const tr_file_piece_map,
     wanted_: tr_bitfield,
+}
+impl tr_files_wanted {
+    /// The piece map this object was created for.
+    fn fpm(&self) -> &tr_file_piece_map {
+        // SAFETY: fpm_ outlives this object, as upstream; the map is only read through this reference.
+        unsafe { &*self.fpm_ }
+    }
 }
 
 //@ upstream: libtransmission/file-piece-map.cc
@@ -288,17 +302,20 @@ this } }
 //| tr_file_piece_map::tr_file_piece_map(tr_block_info const& block_info, uint64_t const* const file_sizes, size_t const n_files)
 //| {
 impl tr_file_piece_map {
-pub fn new__2(block_info: &tr_block_info, file_sizes: *const u64, n_files: usize) -> Self {
+// [deviation: file_piece_map.002]
+pub fn new__2(block_info: &tr_block_info, file_sizes: &[u64]) -> Self {
 let mut this = Self { file_bytes_: Vec::new(), file_pieces_: Vec::new(), edge_pieces_: Vec::new() };
 //|     reset(block_info, file_sizes, n_files);
-this.reset__2(block_info, file_sizes, n_files);
+this.reset__2(block_info, file_sizes);
 //| }
 this } }
 //|
 //| void tr_file_piece_map::reset(tr_block_info const& block_info, uint64_t const* const file_sizes, size_t const n_files)
 //| {
 impl tr_file_piece_map {
-fn reset__2(&mut self, block_info: &tr_block_info, file_sizes: *const u64, n_files: usize) {
+// [deviation: file_piece_map.002]
+fn reset__2(&mut self, block_info: &tr_block_info, file_sizes: &[u64]) {
+let n_files: usize = file_sizes.len();
 //|     file_bytes_.resize(n_files);
 self.file_bytes_.resize(n_files, Default::default());
 //|     file_bytes_.shrink_to_fit();
@@ -321,8 +338,7 @@ let mut offset: u64 = 0;
 //|     {
 { let mut i: tr_file_index_t = 0; while i < n_files {
 //|         auto const file_size = file_sizes[i];
-// SAFETY: i < n_files, and file_sizes holds n_files entries, as upstream.
-let file_size: u64 = unsafe { *file_sizes.add(i) };
+let file_size: u64 = file_sizes[i];
 //|
 //|         auto const begin_byte = offset;
 let begin_byte = offset;
@@ -395,7 +411,7 @@ file_sizes[i] = tm.file_size(i);
 //|     }
 i = i.wrapping_add(1); } }
 //|     reset({ tm.total_size(), tm.piece_size() }, std::data(file_sizes), std::size(file_sizes));
-self.reset__2(&tr_block_info::new__2(tm.total_size(), tm.piece_size()), file_sizes.as_ptr(), file_sizes.len());
+self.reset__2(&tr_block_info::new__2(tm.total_size(), tm.piece_size()), &file_sizes);
 //| }
 } }
 //|
@@ -521,8 +537,7 @@ impl tr_file_priorities {
 pub fn set(&mut self, file: tr_file_index_t, new_priority: tr_priority_t) -> bool {
 //|     if (file >= fpm_->file_count())
 //|     {
-// SAFETY: fpm_ outlives this object, as upstream.
-if file >= unsafe { (*self.fpm_).file_count() } {
+if file >= self.fpm().file_count() {
 //|         return false;
 return false;
 //|     }
@@ -541,8 +556,7 @@ return false;
 //|
 //|         priorities_.assign(fpm_->file_count(), TR_PRI_NORMAL);
 self.priorities_.clear();
-// SAFETY: fpm_ outlives this object, as upstream.
-self.priorities_.resize(unsafe { (*self.fpm_).file_count() }, TR_PRI_NORMAL);
+self.priorities_.resize(self.fpm().file_count(), TR_PRI_NORMAL);
 //|         priorities_.shrink_to_fit();
 self.priorities_.shrink_to_fit();
 //|     }
@@ -559,8 +573,7 @@ impl tr_file_priorities {
 pub fn set__2(&mut self, files: *const tr_file_index_t, n: usize, new_priority: tr_priority_t) -> bool {
 //|     if (std::any_of(files, files + n, [n_files = fpm_->file_count()](tr_file_index_t file) { return file >= n_files; }))
 //|     {
-// SAFETY: fpm_ outlives this object, as upstream.
-let n_files: usize = unsafe { (*self.fpm_).file_count() };
+let n_files: usize = self.fpm().file_count();
 // SAFETY: files..files+n is the caller's range, as upstream.
 let files_sl: &[tr_file_index_t] = unsafe { shim::slice_from_raw_parts(files, n) };
 if files_sl.iter().any(move |file| *file >= n_files) {
@@ -575,8 +588,7 @@ let mut ret = false;
 //|     {
 { let mut i: usize = 0; while i < n {
 //|         ret |= set(files[i], new_priority);
-// SAFETY: i < n, and files holds n entries, as upstream.
-ret |= self.set(unsafe { *files.add(i) }, new_priority);
+ret |= self.set(files_sl[i], new_priority);
 //|     }
 i = i.wrapping_add(1); } }
 //|     return ret;
@@ -610,8 +622,7 @@ pub fn piece_priority(&self, piece: tr_piece_index_t) -> tr_priority_t {
 //|     // Xrefs: f2daeb242, https://forum.transmissionbt.com/viewtopic.php?t=10473
 //|     if (fpm_->is_edge_piece(piece))
 //|     {
-// SAFETY: fpm_ outlives this object, as upstream.
-if unsafe { (*self.fpm_).is_edge_piece(piece) } {
+if self.fpm().is_edge_piece(piece) {
 //|         return TR_PRI_HIGH;
 return TR_PRI_HIGH;
 //|     }
@@ -620,8 +631,7 @@ return TR_PRI_HIGH;
 //|     // check the priorities of the files that touch this piece
 //|     if (auto const [begin_file, end_file] = fpm_->file_span_for_piece(piece); end_file <= std::size(priorities_))
 //|     {
-// SAFETY: fpm_ outlives this object, as upstream.
-{ let tr_file_piece_map__file_span_t { begin: begin_file, end: end_file } = unsafe { (*self.fpm_).file_span_for_piece(piece) };
+{ let tr_file_piece_map__file_span_t { begin: begin_file, end: end_file } = self.fpm().file_span_for_piece(piece);
 if end_file <= self.priorities_.len() {
 //|         auto const begin = std::begin(priorities_) + begin_file;
 let begin = begin_file;
@@ -679,12 +689,13 @@ self.wanted_.set(file, wanted);
 //| {
 impl tr_files_wanted {
 pub fn set__2(&mut self, files: *const tr_file_index_t, n_files: usize, wanted: bool) {
+// SAFETY: files..files+n_files is the caller's range, as upstream.
+let files_sl: &[tr_file_index_t] = unsafe { shim::slice_from_raw_parts(files, n_files) };
 //|     for (size_t idx = 0U; idx < n_files; ++idx)
 //|     {
 { let mut idx: usize = 0; while idx < n_files {
 //|         set(files[idx], wanted);
-// SAFETY: idx < n_files, and files holds n_files entries, as upstream.
-self.set(unsafe { *files.add(idx) }, wanted);
+self.set(files_sl[idx], wanted);
 //|     }
 idx = idx.wrapping_add(1); } }
 //| }
@@ -703,8 +714,7 @@ return true;
 }
 //|
 //|     auto const [begin, end] = fpm_->file_span_for_piece(piece);
-// SAFETY: fpm_ outlives this object, as upstream.
-let tr_file_piece_map__file_span_t { begin, end } = unsafe { (*self.fpm_).file_span_for_piece(piece) };
+let tr_file_piece_map__file_span_t { begin, end } = self.fpm().file_span_for_piece(piece);
 //|     return wanted_.count(begin, end) != 0U;
 return self.wanted_.count__2(begin, end) != 0;
 //| }

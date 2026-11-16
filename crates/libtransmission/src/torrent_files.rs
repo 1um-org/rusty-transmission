@@ -177,8 +177,7 @@ impl tr_torrent_files {
 //|             std::end(files_),
 //|             std::back_inserter(ret),
 //|             [](auto const& in) { return std::make_pair(in.path_, in.size_); });
-        // SAFETY: back_inserter appends to ret, a Vec, which cannot fail.
-        unsafe { shim::transform(&self.files_, shim::back_inserter(&mut ret), |r#in| (r#in.path_.clone(), r#in.size_)) };
+        ret.extend(self.files_.iter().map(|r#in| (r#in.path_.clone(), r#in.size_)));
 //|
 //|         std::sort(std::begin(ret), std::end(ret), [](auto const& lhs, auto const& rhs) { return lhs.first < rhs.first; });
         ret.sort_unstable_by(|lhs, rhs| {
@@ -458,6 +457,19 @@ use crate::utils::*;
 //|
 //| using file_func_t = std::function<void(char const* filename)>;
 type file_func_t = Box<dyn FnMut(*const c_char)>;
+/// The next entry name of an open directory (readdir), or None at the end.
+// [deviation: torrent_files.007]
+fn dir_read_name(odir: tr_sys_dir_t) -> Option<&'static [u8]> {
+    let name_cstr: *const c_char = tr_sys_dir_read_name(odir, None);
+    // SAFETY: a non-null result is a NUL-terminated name that readdir keeps valid until the next read on odir; callers use it only before that.
+    (!name_cstr.is_null()).then(|| unsafe { cstr_to_sv(name_cstr) })
+}
+/// toupper(3) on one byte.
+// [deviation: torrent_files.007]
+fn toupper(ch: u8) -> u8 {
+    // SAFETY: toupper is a pure libc function that takes a plain int.
+    unsafe { libc::toupper(ch as i32) as u8 }
+}
 //|
 //| bool is_folder(std::string_view path)
 //| {
@@ -471,11 +483,11 @@ fn is_folder(path: &[u8]) -> bool {
 //|
 //| bool is_empty_folder(char const* path)
 //| {
-fn is_empty_folder(path: *const c_char) -> bool {
+// [deviation: torrent_files.007]
+fn is_empty_folder(path: &[u8]) -> bool {
 //|     if (!is_folder(path))
 //|     {
-    // SAFETY: path is a NUL-terminated C string (char const* argument).
-    if !is_folder(unsafe { cstr_to_sv(path) }) {
+    if !is_folder(path) {
 //|         return false;
         return false;
 //|     }
@@ -483,16 +495,12 @@ fn is_empty_folder(path: *const c_char) -> bool {
 //|
 //|     if (auto const odir = tr_sys_dir_open(path); odir != TR_BAD_SYS_DIR)
 //|     {
-    // SAFETY: path is a NUL-terminated C string (char const* argument).
-    { let odir = tr_sys_dir_open(unsafe { cstr_to_sv(path) }, None); if odir != TR_BAD_SYS_DIR {
+    { let odir = tr_sys_dir_open(path, None); if odir != TR_BAD_SYS_DIR {
 //|         char const* name_cstr = nullptr;
-        let mut name_cstr: *const c_char = std::ptr::null();
 //|         while ((name_cstr = tr_sys_dir_read_name(odir)) != nullptr)
 //|         {
-        while { name_cstr = tr_sys_dir_read_name(odir, None); !name_cstr.is_null() } {
+        while let Some(name) = dir_read_name(odir) {
 //|             auto const name = std::string_view{ name_cstr };
-            // SAFETY: name_cstr is a NUL-terminated name returned by readdir.
-            let name = unsafe { cstr_to_sv(name_cstr) };
 //|             if (name != "." && name != "..")
 //|             {
             if name != b"." && name != b".." {
@@ -516,23 +524,19 @@ fn is_empty_folder(path: *const c_char) -> bool {
 //|
 //| void depth_first_walk(char const* path, file_func_t const& func, std::optional<int> max_depth = {})
 //| {
-fn depth_first_walk(path: *const c_char, func: &mut dyn FnMut(*const c_char), max_depth: Option<i32>) {
+// [deviation: torrent_files.007]
+fn depth_first_walk(path: &[u8], func: &mut dyn FnMut(&[u8]), max_depth: Option<i32>) {
 //|     if (is_folder(path) && (!max_depth || *max_depth > 0))
 //|     {
-    // SAFETY: path is a NUL-terminated C string (char const* argument).
-    if is_folder(unsafe { cstr_to_sv(path) }) && (max_depth.is_none() || max_depth.unwrap() > 0) {
+    if is_folder(path) && (max_depth.is_none() || max_depth.unwrap() > 0) {
 //|         if (auto const odir = tr_sys_dir_open(path); odir != TR_BAD_SYS_DIR)
 //|         {
-        // SAFETY: path is a NUL-terminated C string (char const* argument).
-        { let odir = tr_sys_dir_open(unsafe { cstr_to_sv(path) }, None); if odir != TR_BAD_SYS_DIR {
+        { let odir = tr_sys_dir_open(path, None); if odir != TR_BAD_SYS_DIR {
 //|             char const* name_cstr = nullptr;
-            let mut name_cstr: *const c_char = std::ptr::null();
 //|             while ((name_cstr = tr_sys_dir_read_name(odir)) != nullptr)
 //|             {
-            while { name_cstr = tr_sys_dir_read_name(odir, None); !name_cstr.is_null() } {
+            while let Some(name) = dir_read_name(odir) {
 //|                 auto const name = std::string_view{ name_cstr };
-                // SAFETY: name_cstr is a NUL-terminated name returned by readdir.
-                let name = unsafe { cstr_to_sv(name_cstr) };
 //|                 if (name == "." || name == "..")
 //|                 {
                 if name == b"." || name == b".." {
@@ -542,7 +546,7 @@ fn depth_first_walk(path: *const c_char, func: &mut dyn FnMut(*const c_char), ma
                 }
 //|
 //|                 depth_first_walk(tr_pathbuf{ path, '/', name }.c_str(), func, max_depth ? *max_depth - 1 : max_depth);
-                depth_first_walk(tr_pathbuf::new__2((path as *const u8, &b'/', name)).c_str() as *const c_char, func, if max_depth.is_some() { Some(max_depth.unwrap() - 1) } else { max_depth });
+                depth_first_walk(tr_pathbuf::new__2((&path, &b'/', name)).sv(), func, if max_depth.is_some() { Some(max_depth.unwrap() - 1) } else { max_depth });
 //|             }
             }
 //|
@@ -803,7 +807,8 @@ impl tr_torrent_files {
             let mut remove_empty_directories = |filename: *const c_char| {
 //|             if (is_empty_folder(filename))
 //|             {
-                if is_empty_folder(filename) {
+                // SAFETY: filename is a NUL-terminated path handed out by remove (upstream's char const*).
+                if is_empty_folder(unsafe { cstr_to_sv(filename) }) {
 //|                 tr_sys_path_remove(filename, nullptr);
                     tr_sys_path_remove(filename, None);
 //|             }
@@ -894,30 +899,27 @@ impl tr_torrent_files {
 //|         tmpdir,
 //|         [&parent, &tmpdir, &top_files](char const* filename)
 //|         {
-        let mut top_files_visitor = |filename: *const c_char| {
+        let mut top_files_visitor = |filename: &[u8]| {
 //|             if (tmpdir != filename)
 //|             {
-            // SAFETY: filename is a NUL-terminated name from the directory walk.
-            if tmpdir.sv() != unsafe { cstr_to_sv(filename) } {
+            if tmpdir.sv() != filename {
 //|                 top_files.emplace(tr_pathbuf{ parent, '/', tr_sys_path_basename(filename) });
-                // SAFETY: filename is a NUL-terminated name from the directory walk.
-                top_files.insert(tr_pathbuf::new__2((&parent, &b'/', tr_sys_path_basename(unsafe { cstr_to_sv(filename) }, None))).sv().to_vec());
+                top_files.insert(tr_pathbuf::new__2((&parent, &b'/', tr_sys_path_basename(filename, None))).sv().to_vec());
 //|             }
             }
 //|         },
         };
 //|         1);
-        depth_first_walk(tmpdir.c_str() as *const c_char, &mut top_files_visitor, Some(1));
+        depth_first_walk(tmpdir.sv(), &mut top_files_visitor, Some(1));
 //|
 //|     auto const func_wrapper = [&tmpdir, &func](char const* filename)
 //|     {
-        let mut func_wrapper = |filename: *const c_char| {
+        let mut func_wrapper = |filename: &[u8]| {
 //|         if (tmpdir != filename)
 //|         {
-            // SAFETY: filename is a NUL-terminated name from the directory walk.
-            if tmpdir.sv() != unsafe { cstr_to_sv(filename) } {
+            if tmpdir.sv() != filename {
 //|             func(filename);
-                func(filename);
+                func(shim::c_str(filename).as_ptr());
 //|         }
             }
 //|     };
@@ -929,9 +931,9 @@ impl tr_torrent_files {
 //|     // But that can fail -- e.g. `func` might refuse to remove nonempty
 //|     // directories -- so plan B is to remove everything bottom-up.
 //|     depth_first_walk(tmpdir, func_wrapper, 1);
-        depth_first_walk(tmpdir.c_str() as *const c_char, &mut func_wrapper, Some(1));
+        depth_first_walk(tmpdir.sv(), &mut func_wrapper, Some(1));
 //|     depth_first_walk(tmpdir, func_wrapper);
-        depth_first_walk(tmpdir.c_str() as *const c_char, &mut func_wrapper, None);
+        depth_first_walk(tmpdir.sv(), &mut func_wrapper, None);
 //|     tr_sys_path_remove(tmpdir);
         tr_sys_path_remove__2(&tmpdir, None);
 //|
@@ -940,13 +942,12 @@ impl tr_torrent_files {
 //|     // Remove the first two categories and leave the third alone.
 //|     auto const remove_junk = [](char const* filename)
 //|     {
-        let mut remove_junk = |filename: *const c_char| {
+        let mut remove_junk = |filename: &[u8]| {
 //|         if (is_empty_folder(filename) || is_junk_file(filename))
 //|         {
-            // SAFETY: filename is a NUL-terminated name from the directory walk.
-            if is_empty_folder(filename) || is_junk_file(unsafe { cstr_to_sv(filename) }) {
+            if is_empty_folder(filename) || is_junk_file(filename) {
 //|             tr_sys_path_remove(filename);
-                tr_sys_path_remove(filename, None);
+                tr_sys_path_remove(shim::c_str(filename).as_ptr(), None);
 //|         }
             }
 //|     };
@@ -955,7 +956,7 @@ impl tr_torrent_files {
 //|     {
         for filename in top_files.iter() {
 //|         depth_first_walk(filename.c_str(), remove_junk);
-            depth_first_walk(shim::c_str(filename).as_ptr(), &mut remove_junk, None);
+            depth_first_walk(filename, &mut remove_junk, None);
 //|     }
         }
 //| }
@@ -1005,8 +1006,7 @@ fn is_win32_reserved_file(r#in: &[u8]) -> bool {
     const ReservedFilesBeginWithOneOf: &[u8] = sv!("ACLNP");
 //|     if (ReservedFilesBeginWithOneOf.find(toupper(in.front())) == std::string_view::npos)
 //|     {
-    // SAFETY: toupper is a pure libc function that takes a plain int.
-    if sv_find(ReservedFilesBeginWithOneOf, &(unsafe { libc::toupper(r#in[0] as i32) } as u8)) == usize::MAX {
+    if sv_find(ReservedFilesBeginWithOneOf, &toupper(r#in[0])) == usize::MAX {
 //|         return false;
         return false;
 //|     }
@@ -1017,8 +1017,7 @@ fn is_win32_reserved_file(r#in: &[u8]) -> bool {
 //|     std::transform(std::begin(in_upper), std::end(in_upper), std::begin(in_upper), [](auto ch) { return toupper(ch); });
     {
         let mut upper = tr_pathbuf::new();
-        // SAFETY: toupper is a pure libc function that takes a plain int.
-        unsafe { shim::transform(in_upper.sv(), shim::back_inserter(&mut upper), |&ch| libc::toupper(ch as i32) as u8) };
+        for &ch in in_upper.sv() { upper.push_back(&toupper(ch)); }
         in_upper = upper;
     }
 //|     auto const in_upper_sv = in_upper.sv();
@@ -1174,8 +1173,7 @@ fn append_sanitized_component(r#in: &[u8], out: &mut tr_pathbuf, os_specific: bo
 //|     };
     };
 //|     std::transform(std::begin(in), std::end(in), std::back_inserter(out), add_char);
-    // SAFETY: back_inserter appends to out, a tr_strbuf, which cannot fail.
-    unsafe { shim::transform(r#in, shim::back_inserter(&mut *out), |c| add_char(*c)) };
+    for c in r#in { out.push_back(&add_char(*c)); }
 //| }
 }
 //|

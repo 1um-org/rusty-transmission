@@ -5467,7 +5467,7 @@ impl tr_session {
 //|     }
         if force || new_settings.sleep_per_seconds_during_verify != old_settings.sleep_per_seconds_during_verify {
             // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-            unsafe { (*this).verifier_.as_deref_mut().unwrap().set_sleep_per_seconds_during_verify(new_settings.sleep_per_seconds_during_verify) };
+            unsafe { (*this).verifier_.as_deref().unwrap().set_sleep_per_seconds_during_verify(new_settings.sleep_per_seconds_during_verify) };
         }
 //|
 //|     // We need to update bandwidth if speed settings changed.
@@ -7778,9 +7778,9 @@ pub fn tr_sessionGetAntiBruteForceEnabled(session: *const tr_session) -> bool {
 //|
 impl tr_session {
 pub fn verify_remove(&mut self, tor: *const tr_torrent) {
-    if let Some(verifier) = self.verifier_.as_deref_mut() {
+    if let Some(verifier) = self.verifier_.as_deref() {
         // SAFETY: tor is a live torrent of this session (as upstream)
-        unsafe { tr_verify_worker::remove(verifier as *mut tr_verify_worker, (*tor).info_hash()) };
+        verifier.remove(unsafe { (*tor).info_hash() });
     }
 }
 //| void tr_session::verify_add(tr_torrent* const tor)
@@ -7794,15 +7794,14 @@ pub fn verify_remove(&mut self, tor: *const tr_torrent) {
 pub fn verify_add(&mut self, tor: *mut tr_torrent) {
     // SAFETY (D-115(a2)): `this` is derived once from `&mut self`; `self` is not used after it. Public `&mut self` receiver kept (upstream member signature, D-112 W2); the re-entry path is tr_verify_worker::add (it may start the worker thread, which reaches the session through the torrent's VerifyMediator). Phase 4 Miri list.
     let this: *mut tr_session = self as *mut tr_session;
-    // SAFETY: `this` was just derived from the live `&mut self`; only a raw pointer to the boxed worker escapes, so no field `&mut` is held across the add call
-    let verifier = unsafe { (*this).verifier_.as_deref_mut().map(|v| v as *mut tr_verify_worker) };
+    // SAFETY: `this` was just derived from the live `&mut self`; only a raw pointer to the boxed worker escapes, so no field borrow is held across the add call
+    let verifier = unsafe { (*this).verifier_.as_deref().map(|v| v as *const tr_verify_worker) };
     if let Some(verifier) = verifier {
         // SAFETY: tor is a live torrent of this session (as upstream)
         let priority = unsafe { (*tor).get_priority() };
         // SAFETY: the pointer is live for the duration of this access (as upstream)
         unsafe {
-            tr_verify_worker::add(
-                verifier,
+            (*verifier).add(
                 Some(Box::new(tr_torrent__VerifyMediator::new(tor))),
                 priority,
             )
@@ -8101,8 +8100,7 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
         now_timer_: None,
         queue_timer_: None,
         save_timer_: None,
-        // SAFETY: tr_verify_worker::new returns a Box::into_raw pointer, so from_raw takes ownership back.
-        verifier_: Some(unsafe { Box::from_raw(tr_verify_worker::new()) }),
+        verifier_: Some(tr_verify_worker::new()),
         utp_timer: None,
     }));
 

@@ -354,7 +354,7 @@ fn do_fpm(a: &[&str]) -> String {
         return "skip".to_string();
     }
     let bi = tr_block_info::new__2(total, piece_size);
-    let fpm = tr_file_piece_map::new__2(&bi, sizes.as_ptr(), sizes.len());
+    let fpm = tr_file_piece_map::new__2(&bi, &sizes);
     let mut ret = format!("pieces={} files:", bi.piece_count());
     for i in 0..sizes.len() {
         let ps = fpm.piece_span_for_file(i);

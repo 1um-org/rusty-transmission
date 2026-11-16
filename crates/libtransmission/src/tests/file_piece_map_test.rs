@@ -137,7 +137,7 @@ impl Fixture for FilePieceMapTest {
 //| {
 TEST_F!(FilePieceMapTest, fileOffset, |this| {
 //|     auto const fpm = tr_file_piece_map{ block_info_, std::data(FileSizes), std::size(FileSizes) };
-    let fpm = tr_file_piece_map::new__2(&this.block_info_, FilePieceMapTest::FileSizes.as_ptr(), FilePieceMapTest::FileSizes.len());
+    let fpm = tr_file_piece_map::new__2(&this.block_info_, &FilePieceMapTest::FileSizes);
 //|
 //|     // first byte of the first file
 //|     auto file_offset = fpm.file_offset(0U);
@@ -225,7 +225,7 @@ TEST_F!(FilePieceMapTest, pieceSpan, |this| {
     EXPECT_EQ!(FilePieceMapTest::FileSizes.len(), ExpectedPieceSpans.len());
 //|
 //|     auto const fpm = tr_file_piece_map{ block_info_, std::data(FileSizes), std::size(FileSizes) };
-    let fpm = tr_file_piece_map::new__2(&this.block_info_, FilePieceMapTest::FileSizes.as_ptr(), FilePieceMapTest::FileSizes.len());
+    let fpm = tr_file_piece_map::new__2(&this.block_info_, &FilePieceMapTest::FileSizes);
 //|     auto const n_files = fpm.file_count();
     let n_files = fpm.file_count();
 //|     EXPECT_EQ(std::size(FileSizes), n_files);
@@ -254,7 +254,7 @@ TEST_F!(FilePieceMapTest, pieceSpan, |this| {
 //| {
 TEST_F!(FilePieceMapTest, priorities, |this| {
 //|     auto const fpm = tr_file_piece_map{ block_info_, std::data(FileSizes), std::size(FileSizes) };
-    let fpm = tr_file_piece_map::new__2(&this.block_info_, FilePieceMapTest::FileSizes.as_ptr(), FilePieceMapTest::FileSizes.len());
+    let fpm = tr_file_piece_map::new__2(&this.block_info_, &FilePieceMapTest::FileSizes);
 //|     auto file_priorities = tr_file_priorities(&fpm);
     let mut file_priorities = tr_file_priorities::new(&fpm);
 //|     tr_file_index_t const n_files = std::size(FileSizes);
@@ -526,7 +526,7 @@ TEST_F!(FilePieceMapTest, priorityBounds, |this| {
 //|     // A torrent with no files yet -- a magnet before its metadata arrives --
 //|     // must reject every index rather than index an empty vector.
 //|     auto const empty_fpm = tr_file_piece_map{ magnet_block_info_, nullptr, 0U };
-    let empty_fpm = tr_file_piece_map::new__2(&this.magnet_block_info_, std::ptr::null(), 0);
+    let empty_fpm = tr_file_piece_map::new__2(&this.magnet_block_info_, &[]);
 //|     auto empty_priorities = tr_file_priorities(&empty_fpm);
     let mut empty_priorities = tr_file_priorities::new(&empty_fpm);
 //|     EXPECT_FALSE(empty_priorities.set(0U, TR_PRI_HIGH));
@@ -535,7 +535,7 @@ TEST_F!(FilePieceMapTest, priorityBounds, |this| {
     EXPECT_EQ!(TR_PRI_NORMAL, empty_priorities.file_priority(0));
 //|
 //|     auto const fpm = tr_file_piece_map{ block_info_, std::data(FileSizes), std::size(FileSizes) };
-    let fpm = tr_file_piece_map::new__2(&this.block_info_, FilePieceMapTest::FileSizes.as_ptr(), FilePieceMapTest::FileSizes.len());
+    let fpm = tr_file_piece_map::new__2(&this.block_info_, &FilePieceMapTest::FileSizes);
 //|     auto file_priorities = tr_file_priorities(&fpm);
     let mut file_priorities = tr_file_priorities::new(&fpm);
 //|     tr_file_index_t const n_files = fpm.file_count();
@@ -579,7 +579,7 @@ TEST_F!(FilePieceMapTest, priorityBounds, |this| {
 //| {
 TEST_F!(FilePieceMapTest, wanted, |this| {
 //|     auto const fpm = tr_file_piece_map{ block_info_, std::data(FileSizes), std::size(FileSizes) };
-    let fpm = tr_file_piece_map::new__2(&this.block_info_, FilePieceMapTest::FileSizes.as_ptr(), FilePieceMapTest::FileSizes.len());
+    let fpm = tr_file_piece_map::new__2(&this.block_info_, &FilePieceMapTest::FileSizes);
 //|     auto files_wanted = tr_files_wanted(&fpm);
     let mut files_wanted = tr_files_wanted::new(&fpm);
 //|     tr_file_index_t const n_files = std::size(FileSizes);

@@ -79,16 +79,17 @@ pub trait tr_verify_worker__Mediator {
 //|     tr_verify_worker() = default;
 impl tr_verify_worker {
     // [deviation: verify.005]
-    pub fn new() -> *mut tr_verify_worker {
-        Box::into_raw(Box::new(Self {
-            verify_mutex_: shim::Mutex::new(),
-            todo_: std::collections::BTreeSet::new(),
-            current_node_: None,
-            verify_thread_id_: None,
+    pub fn new() -> Box<tr_verify_worker> {
+        Box::new(Self {
+            verify_mutex_: Locked::new(VerifyState {
+                todo_: std::collections::BTreeSet::new(),
+                current_node_: None,
+                verify_thread_id_: None,
+            }),
             stop_current_: std::sync::atomic::AtomicBool::new(false),
             stop_current_cv_: shim::Condvar::new(),
-            sleep_per_seconds_during_verify_: shim::milliseconds::zero(),
-        }))
+            sleep_per_seconds_during_verify_: std::sync::atomic::AtomicI64::new(0),
+        })
     }
 }
 //|     ~tr_verify_worker();
@@ -117,7 +118,7 @@ impl tr_verify_worker {
 impl tr_verify_worker {
     pub fn sleep_per_seconds_during_verify(&self) -> shim::milliseconds {
 //|         return sleep_per_seconds_during_verify_;
-        return self.sleep_per_seconds_during_verify_;
+        return shim::milliseconds(self.sleep_per_seconds_during_verify_.load(std::sync::atomic::Ordering::Relaxed));
 //|     }
     }
 }
@@ -218,13 +219,67 @@ impl Ord for tr_verify_worker__Node {
 //| };
 #[repr(C)]
 pub struct tr_verify_worker {
-    verify_mutex_: shim::Mutex,
+    // [deviation: verify.007]
+    // verify_mutex_ owns todo_, current_node_ and verify_thread_id_ (see VerifyState / Locked below)
+    verify_mutex_: Locked<VerifyState>,
+    stop_current_: std::sync::atomic::AtomicBool,
+    stop_current_cv_: shim::Condvar,
+    // [deviation: verify.007]
+    // milliseconds, stored as an atomic count because the worker thread reads it while the session sets it
+    sleep_per_seconds_during_verify_: std::sync::atomic::AtomicI64,
+}
+
+// [deviation: verify.007]
+/// The fields upstream guards with verify_mutex_ (todo_, current_node_, verify_thread_id_).
+struct VerifyState {
     todo_: std::collections::BTreeSet<tr_verify_worker__Node>,
     current_node_: Option<tr_verify_worker__Node>,
     verify_thread_id_: Option<std::thread::ThreadId>,
-    stop_current_: std::sync::atomic::AtomicBool,
-    stop_current_cv_: shim::Condvar,
-    sleep_per_seconds_during_verify_: shim::milliseconds,
+}
+
+// [deviation: verify.007]
+/// A std::mutex that owns the data it guards: the data is reachable only through the guard.
+struct Locked<T> {
+    m: shim::Mutex,
+    v: std::cell::UnsafeCell<T>,
+}
+
+// [deviation: verify.007]
+/// The std::unique_lock of a Locked<T>; derefs to the guarded data while the lock is held.
+struct LockedGuard<'a, T> {
+    g: shim::MutexGuard<'a>,
+    v: &'a std::cell::UnsafeCell<T>,
+}
+
+impl<T> Locked<T> {
+    fn new(v: T) -> Self {
+        Self { m: shim::Mutex::new(), v: std::cell::UnsafeCell::new(v) }
+    }
+    fn lock(&self) -> LockedGuard<'_, T> {
+        LockedGuard { g: self.m.lock(), v: &self.v }
+    }
+}
+
+impl<T> LockedGuard<'_, T> {
+    /// condition_variable::wait(lock, pred); the lock is held again when this returns.
+    fn wait(&mut self, cv: &shim::Condvar, pred: impl FnMut() -> bool) {
+        cv.wait(&mut self.g, pred);
+    }
+}
+
+impl<T> std::ops::Deref for LockedGuard<'_, T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        // SAFETY: g holds the mutex that guards v for as long as the guard exists (it is unlocked only inside wait, which borrows the guard mutably), so no other thread reaches v, and the returned reference borrows the guard.
+        unsafe { &*self.v.get() }
+    }
+}
+
+impl<T> std::ops::DerefMut for LockedGuard<'_, T> {
+    fn deref_mut(&mut self) -> &mut T {
+        // SAFETY: as in deref; the exclusive borrow of the guard makes this the only reference to v.
+        unsafe { &mut *self.v.get() }
+    }
 }
 
 //@ upstream: libtransmission/verify.cc
@@ -480,64 +535,56 @@ impl tr_verify_worker {
 //| void tr_verify_worker::verify_thread_func()
 //| {
 impl tr_verify_worker {
-    // SAFETY: this is the worker that spawned the detached thread; it outlives the thread, as upstream. Every access is a field place through this, with shared state under verify_mutex_.
-    unsafe fn verify_thread_func(this: *mut tr_verify_worker) {
+    // [deviation: verify.003]
+    // [deviation: verify.007]
+    fn verify_thread_func(&self) {
 //|     for (;;)
 //|     {
         loop {
             // [deviation: verify.006]
-            let node: *mut tr_verify_worker__Node;
+            let mediator: *mut dyn tr_verify_worker__Mediator;
 //|         {
             {
 //|             auto const lock = std::scoped_lock{ verify_mutex_ };
                 // [deviation: verify.003]
-                // SAFETY: this is live (see the function note); the guard borrows only the mutex field.
-                let lock = unsafe { (*this).verify_mutex_.lock() };
+                let mut lock = self.verify_mutex_.lock();
 //|
 //|             if (stop_current_)
 //|             {
-                // SAFETY: this is live (see the function note); stop_current_ is an atomic field.
-                if unsafe { (*this).stop_current_.load(std::sync::atomic::Ordering::SeqCst) } {
+                if self.stop_current_.load(std::sync::atomic::Ordering::SeqCst) {
 //|                 stop_current_ = false;
-                    // SAFETY: as above.
-                    unsafe { (*this).stop_current_.store(false, std::sync::atomic::Ordering::SeqCst) };
+                    self.stop_current_.store(false, std::sync::atomic::Ordering::SeqCst);
 //|                 stop_current_cv_.notify_one();
-                    // SAFETY: as above.
-                    unsafe { (*this).stop_current_cv_.notify_one() };
+                    self.stop_current_cv_.notify_one();
 //|             }
                 }
 //|
 //|             if (std::empty(todo_))
 //|             {
-                // SAFETY: as above; todo_ is only used under verify_mutex_, held here.
-                if unsafe { (*this).todo_.is_empty() } {
+                let state = &mut *lock;
+                if state.todo_.is_empty() {
 //|                 current_node_.reset();
-                    // SAFETY: as above.
-                    unsafe { (*this).current_node_ = None };
+                    state.current_node_ = None;
 //|                 verify_thread_id_.reset();
-                    // SAFETY: as above.
-                    unsafe { (*this).verify_thread_id_ = None };
+                    state.verify_thread_id_ = None;
 //|                 return;
                     return;
 //|             }
                 }
 //|
 //|             current_node_ = std::move(todo_.extract(std::begin(todo_)).value());
-                // SAFETY: as above; the pop and the store both happen under verify_mutex_.
-                unsafe { (*this).current_node_ = Some((*this).todo_.pop_first().unwrap()) };
+                state.current_node_ = Some(state.todo_.pop_first().unwrap());
                 // [deviation: verify.006]
-                // SAFETY: as above; the &mut to current_node_ exists only here, under verify_mutex_, and is turned into a raw pointer at once; the node is just stored and Some.
-                node = unsafe { (*this).current_node_.as_mut().unwrap() as *mut tr_verify_worker__Node };
+                // only the mediator is turned into a raw pointer, at once, under the lock; no whole-node &mut outlives the lock
+                mediator = &mut **state.current_node_.as_mut().unwrap().mediator_.as_mut().unwrap() as *mut dyn tr_verify_worker__Mediator;
 //|         }
             }
 //|
 //|         verify_torrent(*current_node_->mediator_, stop_current_, sleep_per_seconds_during_verify_);
             // [deviation: verify.003]
             // [deviation: verify.006]
-            // SAFETY: node was taken under verify_mutex_ and stays valid (only this thread replaces current_node_); only the mediator_ field place is borrowed, for this one conversion to a raw pointer, so no whole-node &mut exists after the lock is released and remove() reads only the node through shared references under the lock.
-            let mediator: *mut dyn tr_verify_worker__Mediator = unsafe { &mut **(*(&raw mut (*node).mediator_)).as_mut().unwrap() as *mut dyn tr_verify_worker__Mediator };
-            // SAFETY: the mediator is live for this call (see above); the stop flag and sleep period are fields read through this.
-            unsafe { tr_verify_worker::verify_torrent(&mut *mediator, &(*this).stop_current_, (*this).sleep_per_seconds_during_verify_) };
+            // SAFETY: the mediator belongs to current_node_, which only this thread replaces (remove() waits for stop_current_ and reads the node through shared references under the lock), so it is live for this call; as upstream, it is used outside verify_mutex_.
+            tr_verify_worker::verify_torrent(unsafe { &mut *mediator }, &self.stop_current_, self.sleep_per_seconds_during_verify());
 //|     }
         }
 //| }
@@ -548,31 +595,26 @@ impl tr_verify_worker {
 //| {
 impl tr_verify_worker {
     // [deviation: verify.004]
-    // SAFETY: the caller passes a pointer to a live, pinned worker that outlives its detached thread (no whole-object &mut is created here).
-    pub unsafe fn add(this: *mut tr_verify_worker, mut mediator: Option<Box<dyn tr_verify_worker__Mediator>>, priority: tr_priority_t) {
+    pub fn add(&self, mut mediator: Option<Box<dyn tr_verify_worker__Mediator>>, priority: tr_priority_t) {
 //|     auto const lock = std::scoped_lock{ verify_mutex_ };
-        // SAFETY: this is live (see the function note); the guard borrows only the mutex field.
-        let lock = unsafe { (*this).verify_mutex_.lock() };
+        let mut lock = self.verify_mutex_.lock();
 //|
 //|     mediator->on_verify_queued();
         mediator.as_mut().unwrap().on_verify_queued();
 //|     todo_.emplace(std::move(mediator), priority);
-        // SAFETY: as above; todo_ is only used under verify_mutex_, held here.
-        unsafe { (*this).todo_.insert(tr_verify_worker__Node::new(mediator, priority)) };
+        lock.todo_.insert(tr_verify_worker__Node::new(mediator, priority));
 //|
 //|     if (!verify_thread_id_)
 //|     {
-        // SAFETY: as above.
-        if unsafe { (*this).verify_thread_id_.is_none() } {
+        if lock.verify_thread_id_.is_none() {
 //|         auto thread = std::thread(&tr_verify_worker::verify_thread_func, this);
             // [deviation: verify.001]
-            let this_send = shim::AssertSend(this);
+            let this_send = shim::AssertSend(self as *const tr_verify_worker);
             // [deviation: verify.003]
-            // SAFETY: the worker outlives its detached thread, as in upstream; the pointer comes from the caller and is never re-derived from a reference.
-            let thread = std::thread::spawn(move || { let this_send = this_send; unsafe { tr_verify_worker::verify_thread_func(this_send.0) } });
+            // SAFETY: the worker is heap-pinned (Box) and outlives its detached thread, as in upstream; the thread only uses the shared reference, and every field it reaches is a lock, an atomic or a condvar.
+            let thread = std::thread::spawn(move || { let this_send = this_send; unsafe { &*this_send.0 }.verify_thread_func() });
 //|         verify_thread_id_ = thread.get_id();
-            // SAFETY: as above; held under verify_mutex_.
-            unsafe { (*this).verify_thread_id_ = Some(thread.thread().id()) };
+            lock.verify_thread_id_ = Some(thread.thread().id());
 //|         thread.detach();
             drop(thread);
 //|     }
@@ -585,24 +627,19 @@ impl tr_verify_worker {
 //| {
 impl tr_verify_worker {
     // [deviation: verify.004]
-    // SAFETY: the caller passes a pointer to a live, pinned worker (no whole-object &mut is created here).
-    pub unsafe fn remove(this: *mut tr_verify_worker, info_hash: &tr_sha1_digest_t) {
+    pub fn remove(&self, info_hash: &tr_sha1_digest_t) {
 //|     auto lock = std::unique_lock(verify_mutex_);
-        // SAFETY: this is live (see the function note); the guard borrows only the mutex field.
-        let mut lock = unsafe { (*this).verify_mutex_.lock() };
+        let mut lock = self.verify_mutex_.lock();
 //|
 //|     if (current_node_ && current_node_->matches(info_hash))
 //|     {
-        // SAFETY: as above; current_node_ is only used under verify_mutex_, held here.
-        if unsafe { (*this).current_node_.as_ref().is_some_and(|node| node.matches(info_hash)) } {
+        if lock.current_node_.as_ref().is_some_and(|node| node.matches(info_hash)) {
 //|         stop_current_ = true;
-            // SAFETY: as above.
-            unsafe { (*this).stop_current_.store(true, std::sync::atomic::Ordering::SeqCst) };
+            self.stop_current_.store(true, std::sync::atomic::Ordering::SeqCst);
 //|         stop_current_cv_.wait(lock, [this]() { return !stop_current_; });
-            // SAFETY: as above; the condvar and flag are fields reached through this, not a whole-object borrow.
-            unsafe { (*this).stop_current_cv_.wait(&mut lock, || {
-                !(*this).stop_current_.load(std::sync::atomic::Ordering::SeqCst)
-            }) };
+            lock.wait(&self.stop_current_cv_, || {
+                !self.stop_current_.load(std::sync::atomic::Ordering::SeqCst)
+            });
 //|     }
         } else {
 //|     else if (auto const iter = std::find_if(
@@ -614,8 +651,7 @@ impl tr_verify_worker {
             // [gap: std::set erase by find iterator; the set is rebuilt without the match; kept because BTreeSet has no erase-by-iterator and the rebuild keeps first-match semantics and Ord order]
             let mut kept = std::collections::BTreeSet::new();
             let mut found = false;
-            // SAFETY: as above; todo_ is only used under verify_mutex_, held here.
-            for mut node in std::mem::take(unsafe { &mut (*this).todo_ }) {
+            for mut node in std::mem::take(&mut lock.todo_) {
                 if !found && node.matches(info_hash) {
                     found = true;
 //|         iter->mediator_->on_verify_done(true /*aborted*/);
@@ -626,8 +662,7 @@ impl tr_verify_worker {
                     kept.insert(node);
                 }
             }
-            // SAFETY: as above.
-            unsafe { (*this).todo_ = kept };
+            lock.todo_ = kept;
 //|     }
         }
 //| }
@@ -638,43 +673,41 @@ impl tr_verify_worker {
 //| {
 impl tr_verify_worker {
     // [deviation: verify.005]
-    // SAFETY: this came from tr_verify_worker::new (Box::into_raw) and is not used after this call; no whole-object &mut is held while waiting for the detached thread.
-    pub unsafe fn destructor(this: *mut tr_verify_worker) {
+    pub fn destructor(self: Box<Self>) {
 //|     {
         {
 //|         auto const lock = std::scoped_lock{ verify_mutex_ };
-            // SAFETY: this is live (see the function note); the guard borrows only the mutex field.
-            let lock = unsafe { (*this).verify_mutex_.lock() };
+            let mut lock = self.verify_mutex_.lock();
 //|         stop_current_ = true;
-            // SAFETY: as above.
-            unsafe { (*this).stop_current_.store(true, std::sync::atomic::Ordering::SeqCst) };
+            self.stop_current_.store(true, std::sync::atomic::Ordering::SeqCst);
 //|         todo_.clear();
-            // SAFETY: as above; todo_ is only used under verify_mutex_, held here.
-            unsafe { (*this).todo_.clear() };
+            lock.todo_.clear();
 //|     }
         }
 //|
 //|     while (verify_thread_id_.has_value())
 //|     {
         // [upstream-bug: UB-verify-001]
-        // SAFETY: verify_thread_id_ is read without verify_mutex_, exactly as upstream ~tr_verify_worker; this races with the thread's write under the lock (upstream data race, kept as translated).
-        while unsafe { (*this).verify_thread_id_.is_some() } {
+        // [deviation: verify.007]
+        // verify_thread_id_ is now read under verify_mutex_ (it lives inside the lock), which closes the race; the 20 ms poll is unchanged.
+        while self.verify_mutex_.lock().verify_thread_id_.is_some() {
 //|         std::this_thread::sleep_for(20ms);
             shim::sleep_for(shim::milliseconds(20));
 //|     }
         }
 //| }
-        // SAFETY: the thread has finished with the worker; reclaim the allocation made by new.
-        drop(unsafe { Box::from_raw(this) });
+        // the thread has finished with the worker; the Box is dropped here
+        drop(self);
     }
 }
 //|
 //| void tr_verify_worker::set_sleep_per_seconds_during_verify(std::chrono::milliseconds const sleep_per_seconds_during_verify)
 //| {
 impl tr_verify_worker {
-    pub fn set_sleep_per_seconds_during_verify(&mut self, sleep_per_seconds_during_verify: shim::milliseconds) {
+    pub fn set_sleep_per_seconds_during_verify(&self, sleep_per_seconds_during_verify: shim::milliseconds) {
 //|     sleep_per_seconds_during_verify_ = sleep_per_seconds_during_verify;
-        self.sleep_per_seconds_during_verify_ = sleep_per_seconds_during_verify;
+        // [deviation: verify.007]
+        self.sleep_per_seconds_during_verify_.store(sleep_per_seconds_during_verify.count(), std::sync::atomic::Ordering::Relaxed);
 //| }
     }
 }
@@ -723,5 +756,85 @@ impl tr_verify_worker__Node {
 //|     return 0;
         return 0;
 //| }
+    }
+}
+
+// Phase 6 (verify.007): worker-level tests with a mock mediator (no upstream counterpart).
+#[cfg(test)]
+mod p6_worker_tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    struct MockMediator {
+        tm: tr_torrent_metainfo,
+        events: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl tr_verify_worker__Mediator for MockMediator {
+        fn metainfo(&self) -> &tr_torrent_metainfo {
+            &self.tm
+        }
+        fn find_file(&self, _file_index: tr_file_index_t) -> Option<Vec<u8>> {
+            None
+        }
+        fn on_verify_queued(&mut self) {
+            self.events.lock().unwrap().push("queued".to_string());
+        }
+        fn on_verify_started(&mut self) {
+            self.events.lock().unwrap().push("started".to_string());
+        }
+        fn on_piece_checked(&mut self, _piece: tr_piece_index_t, _has_piece: bool) {}
+        fn on_verify_done(&mut self, aborted: bool) {
+            self.events.lock().unwrap().push(format!("done:{aborted}"));
+        }
+    }
+
+    fn mock(events: &Arc<Mutex<Vec<String>>>) -> Option<Box<dyn tr_verify_worker__Mediator>> {
+        Some(Box::new(MockMediator { tm: tr_torrent_metainfo::new(), events: Arc::clone(events) }))
+    }
+
+    fn wait_for_events(events: &Arc<Mutex<Vec<String>>>, n: usize) {
+        for _ in 0..500 {
+            if events.lock().unwrap().len() >= n {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("timed out waiting for {n} events, got {:?}", events.lock().unwrap());
+    }
+
+    #[test]
+    fn worker_runs_a_queued_torrent_then_the_destructor_returns() {
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let worker = tr_verify_worker::new();
+        worker.add(mock(&events), TR_PRI_NORMAL);
+        wait_for_events(&events, 3);
+        assert_eq!(*events.lock().unwrap(), vec!["queued", "started", "done:false"]);
+        // the destructor waits for the detached thread to finish
+        worker.destructor();
+    }
+
+    #[test]
+    fn worker_runs_two_torrents_in_turn() {
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let worker = tr_verify_worker::new();
+        worker.add(mock(&events), TR_PRI_NORMAL);
+        worker.add(mock(&events), TR_PRI_HIGH);
+        wait_for_events(&events, 6);
+        let got = events.lock().unwrap().clone();
+        assert_eq!(got.iter().filter(|e| *e == "queued").count(), 2);
+        assert_eq!(got.iter().filter(|e| *e == "started").count(), 2);
+        assert_eq!(got.iter().filter(|e| *e == "done:false").count(), 2);
+        worker.destructor();
+    }
+
+    #[test]
+    fn remove_of_an_unknown_hash_is_a_no_op_and_sleep_setting_round_trips() {
+        let worker = tr_verify_worker::new();
+        worker.remove(&tr_sha1_digest_t::default());
+        assert_eq!(worker.sleep_per_seconds_during_verify(), shim::milliseconds::zero());
+        worker.set_sleep_per_seconds_during_verify(shim::milliseconds(7));
+        assert_eq!(worker.sleep_per_seconds_during_verify(), shim::milliseconds(7));
+        worker.destructor();
     }
 }
