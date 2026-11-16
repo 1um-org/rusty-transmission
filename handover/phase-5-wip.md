@@ -51,3 +51,5 @@ Parallel: Phase 4 COORD finishing U11 (Rust stall fix) in the same tree; commit 
 - P5-U4d closed: d45472c: `PLATFORMS=linux/amd64 scripts/docker-ci.sh` → DOCKER-CI PASS (all 10 smoke steps, amd64 image 102.3 MB). Build was cache-warm (38 s), so VR rebuilds with no cache. Trailer is the worker's own attribution line again (D-204 note applies).
 - P4 U11 concluded "not a Rust defect" (824c571, C++ stalls the same), so no pending Rust fix to wait for.
 - P5-VR (haiku) in flight: `NO_CACHE=1` docker-ci both platforms from a clean HEAD tree, inspect table, compose recheck, acceptance readiness (no public run).
+- P5-VR closed: 7884160 (`docs/phase5/VR.md`): DOCKER-CI PASS arm64 + amd64, all steps; compose recheck pass; acceptance readiness confirmed (not run). Incremental cargo inside the BuildKit cache mount noted (D-206).
+- **Phase 5 complete**: `handover/phase-5.md` written (D-206). No workers in flight.
