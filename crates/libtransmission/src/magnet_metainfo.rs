@@ -647,3 +647,42 @@ impl tr_magnet_metainfo {
 //| }
     }
 }
+
+// U4c: regression test for the U4b fix of `bitzi::base32_to_sha1` (docs/phase5/U4b-x86.md). Not translated.
+#[cfg(test)]
+mod u4c_signedness_tests {
+    use super::*;
+    use std::ffi::c_char;
+
+    fn decode(input: &[u8]) -> [u8; 20] {
+        let mut out = [0u8; 20];
+        // SAFETY: out holds 20 bytes and input holds input.len() bytes. The `as *const _` takes whichever
+        // pointer type the function declares for `char const*`.
+        unsafe { bitzi::base32_to_sha1(out.as_mut_ptr(), input.as_ptr() as *const _, input.len()) };
+        out
+    }
+
+    // magnet-metainfo.cc:61 `int const lookup = in[i] - '0'` with `char const* in`: a byte >= 0x80 is negative on
+    // x86_64, so the byte is skipped (`lookup < 0`) and the digest equals the one without it. On aarch64 `char`
+    // is unsigned, lookup is >= 80 and upstream reads past Base32Lookup (UB), so there is nothing to assert.
+    // The one caller (parseBase32Hash) rejects such bytes first, which is why this needs a direct call.
+    #[test]
+    fn base32_to_sha1_skips_bytes_with_high_bit_on_signed_char() {
+        if c_char::MIN >= 0 {
+            return;
+        }
+        let clean = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        let expected = decode(clean);
+        assert_ne!(expected, [0u8; 20]);
+        for bad in [0x80u8, 0xB0, 0xFF] {
+            let mut with_front = vec![bad];
+            with_front.extend_from_slice(clean);
+            assert_eq!(expected, decode(&with_front), "byte {bad:#x} at the front");
+
+            let mut with_middle = clean[..16].to_vec();
+            with_middle.push(bad);
+            with_middle.extend_from_slice(&clean[16..]);
+            assert_eq!(expected, decode(&with_middle), "byte {bad:#x} in the middle");
+        }
+    }
+}
