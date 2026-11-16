@@ -44,6 +44,10 @@ Applies to every agent working on this project. Read together with `PLAN.md`.
 - It is run by a repeatable script (`scripts/real-torrent.sh`) in Phases 4, 5 (against the final image) and 6. A failure is a real bug: fix it in the Rust code with a regression test before the phase closes.
 - For this test only, the "no public trackers or swarms" rule is lifted. The torrent is stopped and the containers removed afterwards.
 
+## Concurrency (OWNER, P4, 2026-11-15)
+
+- Supersedes the "keep concurrent agents few" instruction: run independent units in parallel, roughly 4-6 workers at once, as long as they do not edit the same files or fight over the same cargo target dir or Docker resources (separate `CARGO_TARGET_DIR` per parallel build, e.g. `target/linux-<unit>`, or serialise builds; distinct compose project / container / network names). Unchanged: cheapest model that can do the job, small bundled briefs, each unit closed with evidence and a commit, never end a turn with workers in flight.
+
 ## Communication
 
 - Minimal.
