@@ -5,7 +5,7 @@ Brief: `handover/coord-brief-audit.md` (binding). Commit trailer for all commits
 ## Steps
 - [x] Brief saved (e63ef6b)
 - [x] STEP 1 inventory -> `docs/audit/inventory.csv`, `docs/audit/tasks.csv` (256 rs files, 192,938 lines, 3,976 `unsafe` lines by grep -cw; 301 rows incl. infra; 178 tasks T001-T178, T178 = infra bundle 3,932 lines)
-- [ ] STEP 2 haiku auditors -> `docs/audit/files/**` (brief `docs/audit/auditor-brief.md`)
+- [x] STEP 2 haiku auditors (178/178 tasks, 357 finding files; logs docs/audit/progress-D1..D4.txt) -> `docs/audit/files/**` (brief `docs/audit/auditor-brief.md`)
 - [ ] STEP 3 opus reviewers -> `docs/audit/review/<area>.md`
 - [ ] STEP 4 consolidation -> `docs/audit/PLAN.md`
 - [ ] STEP 5 `handover/owner-handover.md`
@@ -34,3 +34,4 @@ TEST-ONLY functions may be removed with their tests, only as the plan's FINAL un
 
 ## User rule (binding): replacement preference std -> established crate -> port vs adopt-and-improve (verbatim in brief). Reviewer brief updated. A08/A07/A11/A16 and in-flight A10/A09/A14 predate it: a dedicated opus reviewer A17 (deps) produces `docs/audit/review/deps.md` with the full C/FFI dependency replacement table.
 - A10 done: review/net-web.md (11 bugs: 4M 7L; ~290/404 prod unsafe removable +75 test; rewrite: web core, webseed, net address core). A03 started
+- A14 done: review/utils-daemon.md (16 bugs: 3M 13L + 5 ledger; ~120/231 unsafe removable; rewrite: remote.rs, daemon start flow, edit.rs walkers). A02 started
