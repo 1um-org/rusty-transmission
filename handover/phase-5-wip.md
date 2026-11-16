@@ -47,3 +47,4 @@ Parallel: Phase 4 COORD finishing U11 (Rust stall fix) in the same tree; commit 
 - P5-U4b closed (fix part): 51e32fb (`docs/phase5/U4b-x86.md`): 7 sites (3 amd64 compile errors in clients.rs/torrent.rs/strbuf test, 4 silent sign-extension divergences in clients.rs/magnet_metainfo.rs) restored to upstream `char` semantics; DEVIATIONS row added; amd64 tests 758/0/14, arm64 758/0/14, fmt/clippy/line-check/unsafe-count clean.
 - In flight: P5-U4c (sonnet) regression tests for the 4 divergences (pre-fix amd64 FAIL / post-fix PASS); P5-U4d (haiku) `PLATFORMS=linux/amd64 scripts/docker-ci.sh`.
 - Next: VR (rebuild both from latest HEAD, incl. P4 U11 if landed; docker-ci both), then `handover/phase-5.md`.
+- P5-U4c closed: 7e59ed9: 4 regression tests (3 in `crates/libtransmission/src/tests/phase5_regress.rs`, 1 in `magnet_metainfo.rs`): all 4 FAIL on pre-fix amd64, PASS post-fix on amd64 and arm64 (`docs/phase5/U4b-x86.md` §U4c). U4b fully closed.
