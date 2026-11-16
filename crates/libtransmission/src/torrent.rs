@@ -7560,7 +7560,7 @@ let szold = tr_pathbuf::new__2((oldpath,));
 let sznew = tr_pathbuf::new__2((newname,));
 //|         callback(this, szold.c_str(), sznew.c_str(), error, callback_user_data);
 // szold and sznew are tr_pathbuf (tr_strbuf, which keeps its NUL: tr_strbuf.rs:627), so their c_str is NUL-terminated (torrent.501 withdrawn).
-cb(this, szold.c_str(), sznew.c_str(), error, callback_user_data);
+cb(this, szold.c_str() as *const c_char, sznew.c_str() as *const c_char, error, callback_user_data);
 //|     }
 }
 //| }

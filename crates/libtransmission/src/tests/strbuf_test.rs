@@ -264,7 +264,7 @@ TEST_F!(StrbufTest, move, |this| {
 //|     EXPECT_EQ(Value, path.c_str());
     // [deviation: strbuf_test.003]
     // SAFETY: path.c_str() is NUL-terminated and path outlives this use.
-    let uv = unsafe { crate::shim::cstr_to_sv(path.c_str()) };
+    let uv = unsafe { crate::shim::cstr_to_sv(path.c_str() as *const std::ffi::c_char) };
     EXPECT_EQ!(Value, uv);
 //| }
 });

@@ -1,5 +1,5 @@
 use crate::*;
-use std::ffi::c_void;
+use std::ffi::{c_char, c_void};
 //@ upstream: libtransmission/magnet-metainfo.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -224,7 +224,7 @@ const Base32HashStrLen: usize = 32;
 //| namespace bitzi
 //| {
 mod bitzi {
-use std::ffi::c_void;
+use std::ffi::{c_char, c_void};
 //|
 //| auto constexpr Base32Lookup = std::array<int, 80>{
 //|     0xFF, 0xFF, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, /* '0', '1', '2', '3', '4', '5', '6', '7' */
@@ -254,7 +254,7 @@ pub const Base32Lookup: [i32; 80] = [
 //| void base32_to_sha1(uint8_t* out, char const* in, size_t const inlen)
 //| {
 // SAFETY: out holds 20 bytes and in holds inlen bytes, as upstream assumes.
-pub unsafe fn base32_to_sha1(out: *mut u8, r#in: *const u8, inlen: usize) {
+pub unsafe fn base32_to_sha1(out: *mut u8, r#in: *const c_char, inlen: usize) {
 //|     size_t const outlen = 20;
     let outlen: usize = 20;
 //|
@@ -269,7 +269,7 @@ pub unsafe fn base32_to_sha1(out: *mut u8, r#in: *const u8, inlen: usize) {
 //|     {
     { let mut i: usize = 0; 'lp: while i < inlen { 'cont: {
 //|         int const lookup = in[i] - '0';
-        let lookup: i32 = (*r#in.add(i) as i32) - (b'0' as i32);
+        let lookup: i32 = (*r#in.add(i) as i32) - (b'0' as i32); // `in` is `char const*`: sign-extends on x86_64, zero-extends on aarch64, as upstream
 //|
 //|         /* Skip chars outside the lookup table */
 //|         if (lookup < 0)
@@ -382,7 +382,7 @@ fn parseBase32Hash(sv: &[u8]) -> Option<tr_sha1_digest_t> {
     let mut digest: tr_sha1_digest_t = [0; 20];
 //|     bitzi::base32_to_sha1(reinterpret_cast<uint8_t*>(std::data(digest)), std::data(sv), std::size(sv));
     // SAFETY: digest holds 20 bytes and sv holds the sv.len() bytes passed, as upstream assumes.
-    unsafe { bitzi::base32_to_sha1(digest.as_mut_ptr(), sv.as_ptr(), sv.len()); }
+    unsafe { bitzi::base32_to_sha1(digest.as_mut_ptr(), sv.as_ptr() as *const c_char, sv.len()); }
 //|     return digest;
     return Some(digest);
 //| }
