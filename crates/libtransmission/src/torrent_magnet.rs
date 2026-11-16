@@ -431,7 +431,7 @@ impl tr_torrent {
 // [no-equivalent: anonymous namespace; items are private]
 //| namespace set_metadata_piece_helpers
 //| {
-mod set_metadata_piece_helpers {
+pub(crate) mod set_metadata_piece_helpers {
     use super::*;
 //| tr_variant build_metainfo_except_info_dict(tr_torrent_metainfo const& tm)
 //| {
@@ -497,6 +497,8 @@ pub fn build_metainfo_except_info_dict(tm: &tr_torrent_metainfo) -> tr_variant {
             webseed_vec.push(tr_variant::new__2(tm.base.webseed(i).clone()));
 //|         }
             i += 1; } }
+        // [p6-fix: UB-torrent_magnet-001] keep the webseeds in the saved metainfo as url-list (upstream builds the list and drops it)
+        top.try_emplace(TR_KEY_url_list, tr_variant::new__2(webseed_vec));
 //|     }
     } }
 //|

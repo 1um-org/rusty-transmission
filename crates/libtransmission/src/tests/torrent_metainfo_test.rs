@@ -473,5 +473,29 @@ TEST_F!(TorrentMetainfoTest, utf8Test, |_this| {
 //| }
 });
 //|
+// [p6-fix: UB-torrent_metainfo-002] Phase 6 regression test (not translated from upstream): a 'piece length' outside
+// 1..=u32::MAX is rejected. Before the fix it was truncated to u32 (2^32 + 16384 parsed as 16384, -1 as 4 GiB).
+TEST_F!(TorrentMetainfoTest, p6PieceLengthOutOfRangeIsRejected, |_this| {
+    const PREFIX: &str = concat!(BEFORE_PATH!(), "5:a.txt", "eed6:lengthi2e4:pathl5:b.txteee4:name3:foo12:piece lengthi");
+    const SUFFIX: &str = "e6:pieces20:aaaaaaaaaaaaaaaaaaaa7:privatei0eee";
+
+    // control: a valid piece length in the same layout parses
+    let valid = format!("{PREFIX}16384{SUFFIX}");
+    let mut tm = tr_torrent_metainfo::new();
+    EXPECT_TRUE!(tm.parse_benc(valid.as_bytes(), None));
+
+    for (value, errmsg) in [
+        ("4294983680", "invalid 'piece length': 4294983680"), // 2^32 + 16384
+        ("-1", "invalid 'piece length': -1"),
+    ] {
+        let bad = format!("{PREFIX}{value}{SUFFIX}");
+        let mut error = tr_error::new();
+        let mut tm = tr_torrent_metainfo::new();
+        EXPECT_FALSE!(tm.parse_benc(bad.as_bytes(), Some(&mut error)));
+        EXPECT_EQ!(error.code(), libc::EINVAL);
+        EXPECT_EQ!(error.message(), sv!(errmsg));
+    }
+});
+
 //| } // namespace libtransmission::test
 // [no-equivalent: namespace flattened]

@@ -17,6 +17,8 @@ use std::ffi::c_void;
 use crate::error::*;
 //| #include <libtransmission/torrent-magnet.h>
 use crate::torrent_magnet::*;
+use crate::tr_strbuf::*;
+use crate::variant::*;
 //| #include <libtransmission/torrent-metainfo.h>
 use crate::torrent_metainfo::*;
 //|
@@ -180,5 +182,22 @@ TEST_F!(TorrentMagnetTest, setMetadataPiece, |this| {
 //| }
 });
 //|
+// [p6-fix: UB-torrent_magnet-001] Phase 6 regression test (not translated from upstream): the webseeds of the metainfo
+// are saved as url-list in the synthetic .torrent built from magnet metadata. Before the fix the list was built and dropped.
+TEST_F!(TorrentMagnetTest, p6WebseedsAreSavedAsUrlList, |_this| {
+    let src_filename = tr_pathbuf::new__2((sv!(LIBTRANSMISSION_TEST_ASSETS_DIR), sv!("/webseed-getright-list.torrent")));
+    let mut tm = tr_torrent_metainfo::new();
+    EXPECT_TRUE!(tm.parse_torrent_file(src_filename.sv(), None, None));
+    EXPECT_EQ!(2usize, tm.base.webseed_count());
+
+    let top = crate::torrent_magnet::set_metadata_piece_helpers::build_metainfo_except_info_dict(&tm);
+    let mut serde = tr_variant_serde::benc();
+    let benc = serde.to_string(&top);
+
+    let (first, second) = ("http://www.webseed-one.com/", "http://webseed-two.com/");
+    let expected = format!("8:url-listl{}:{}{}:{}e", first.len(), first, second.len(), second);
+    EXPECT_TRUE!(benc.windows(expected.len()).any(|w| w == expected.as_bytes()));
+});
+
 //| } // namespace libtransmission::test
 // [no-equivalent: namespace flattened]

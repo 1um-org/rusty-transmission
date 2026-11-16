@@ -857,7 +857,7 @@ impl MetainfoHandler {
 //|     bool Int64(int64_t value, Context const& /*context*/) override
 //|     {
 impl MetainfoHandler {
-    pub fn Int64(&mut self, value: i64, _: &benc::Handler__Context) -> bool {
+    pub fn Int64(&mut self, value: i64, context: &benc::Handler__Context) -> bool {
 //|         auto unhandled = false;
         let mut unhandled = false;
 //|
@@ -914,6 +914,16 @@ impl MetainfoHandler {
         else if self.base.pathIs((MetainfoHandler::PieceLengthKey,)) || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::PieceLengthKey,)) {
 //|             piece_size_ = static_cast<uint32_t>(value);
             // [upstream-bug: UB-torrent_metainfo-002]
+            // [p6-fix: UB-torrent_metainfo-002] reject a value outside 1..=u32::MAX instead of truncating it to u32
+            if !(1..=i64::from(u32::MAX)).contains(&value) {
+                // SAFETY: context.error points to the error object that outlives the parse, as in upstream.
+                if !unsafe { (*context.error).operator_bool() } {
+                    // SAFETY: context.error points to the error object that outlives the parse, as in upstream.
+                    unsafe { (*context.error).set(libc::EINVAL, bformat!("invalid 'piece length': {}", value)); }
+                }
+
+                return false;
+            }
             self.piece_size_ = value as u32;
 //|         }
         }

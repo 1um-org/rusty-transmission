@@ -1,0 +1,68 @@
+running 1 test
+test tests::torrent_metainfo_test::TorrentMetainfoTest_p6PieceLengthOutOfRangeIsRejected ... FAILED
+
+failures:
+
+---- tests::torrent_metainfo_test::TorrentMetainfoTest_p6PieceLengthOutOfRangeIsRejected stdout ----
+
+thread 'tests::torrent_metainfo_test::TorrentMetainfoTest_p6PieceLengthOutOfRangeIsRejected' (665) panicked at crates/libtransmission/src/shim/gtest.rs:650:5:
+crates/libtransmission/src/tests/torrent_metainfo_test.rs:494: Failure
+Value of: tm.parse_benc(bad.as_bytes(), Some(&mut error))
+  Actual: true
+Expected: false
+
+crates/libtransmission/src/tests/torrent_metainfo_test.rs:495: Failure
+Expected: (error.code()) == (libc::EINVAL), actual: 0 vs 22
+
+crates/libtransmission/src/tests/torrent_metainfo_test.rs:496: Failure
+Expected: (error.message()) == (sv!(errmsg)), actual: "" vs "invalid 'piece length': 4294983680"
+
+crates/libtransmission/src/tests/torrent_metainfo_test.rs:494: Failure
+Value of: tm.parse_benc(bad.as_bytes(), Some(&mut error))
+  Actual: true
+Expected: false
+
+crates/libtransmission/src/tests/torrent_metainfo_test.rs:495: Failure
+Expected: (error.code()) == (libc::EINVAL), actual: 0 vs 22
+
+crates/libtransmission/src/tests/torrent_metainfo_test.rs:496: Failure
+Expected: (error.message()) == (sv!(errmsg)), actual: "" vs "invalid 'piece length': -1"
+
+[  FAILED  ] TorrentMetainfoTest.p6PieceLengthOutOfRangeIsRejected (6 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::torrent_metainfo_test::TorrentMetainfoTest_p6PieceLengthOutOfRangeIsRejected
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 751 filtered out; finished in 0.88s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.23s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 1 test
+test tests::torrent_magnet_test::TorrentMagnetTest_p6WebseedsAreSavedAsUrlList ... FAILED
+
+failures:
+
+---- tests::torrent_magnet_test::TorrentMagnetTest_p6WebseedsAreSavedAsUrlList stdout ----
+
+thread 'tests::torrent_magnet_test::TorrentMagnetTest_p6WebseedsAreSavedAsUrlList' (1328) panicked at crates/libtransmission/src/shim/gtest.rs:650:5:
+crates/libtransmission/src/tests/torrent_magnet_test.rs:199: Failure
+Value of: benc.windows(expected.len()).any(|w| w == expected.as_bytes())
+  Actual: false
+Expected: true
+
+[  FAILED  ] TorrentMagnetTest.p6WebseedsAreSavedAsUrlList (1 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::torrent_magnet_test::TorrentMagnetTest_p6WebseedsAreSavedAsUrlList
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 751 filtered out; finished in 1.02s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
