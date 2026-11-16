@@ -49,7 +49,7 @@ Status: todo / running (worker) / done (commit, evidence).
 - U0c UPSTREAM_BUGS triage (sonnet): each UB-* → fix in P6 (reachable from RPC/network/disk input, Rust panic/UB, real-use impact) / leave (with reason). Out: `docs/phase6/U0-ub-triage.md`. — done 4598f51: 80 entries, 19 FIX (6 units U-A..U-F + U5), 61 LEAVE; UB-utils-003 and UB-show-300 already fixed upstream in 4.1.x (watch track).
 
 ### Batch 1 (code, parallel in worktrees; revised from U0b inventory + U0c triage; files disjoint)
-- U1 refactor: log.rs, tr_getopt.rs (sonnet). — integrated e5a3149 (I1a 4bbdf84); R2 follow-up (queue test + lows) running on p6-u1 (worktree kept) → cherry-pick in I1b
+- U1 refactor: log.rs, tr_getopt.rs (sonnet). — integrated e5a3149 (I1a 4bbdf84); R2 follow-up done p6-u1 77a679e (permanent tests/log_queue.rs, null argv → TR_OPT_DONE) → cherry-pick only 77a679e in I1b (1cc006a already on port as e5a3149)
 - U2 refactor: verify.rs, file_piece_map.rs, torrent_files.rs (sonnet). — branch final p6-u2 402f789 (R1 fixed; UB-verify-001 stays open: pre-existing missing join; verify 31→5, fpm 11→5, torrent_files 15→4; CI 765/0/14)
 - U5 fix UB-peer_io-001 (`utp_read_drained()` after the pulse-path read; `ci-logs/u11-p4-drained.patch`, `docs/phase4/U11-stall.md` §6) + regression test (sonnet). — branch final p6-u5 c1ee533 (R1 U5-1 HIGH UAF + U5-2 fixed; peer_io 54→63 incl. tests; CI 765/0/14); u11 reproducer to run in I1b
 - U6 fix cross-thread `Cell`s in `completion.rs` (verify thread) + regression test (sonnet). — branch final p6-u6 (HEAD; 43a2d2a, ddeea14 + R1 doc): caches fixed; R1 U6-1: `blocks_`/`size_now_` still cross-thread unsound, needs a whole-state lock touching torrent.rs (worklist) → batch-3 unit U6b (decide)
@@ -58,9 +58,9 @@ Status: todo / running (worker) / done (commit, evidence).
 - I1a done 4bbdf84 (CI 768/0/14, unsafe 4202/4189/0). I1 integration + G3; D1 `scripts/docker-ci.sh`. — running: I1a (haiku) merges ua, uc, u1 (Part A); R1 review (sonnet) of u2/u5/u6 → fixes → I1b merges u2, u5, u6 + Part B G3 (difftest-lib, difftest-peer, rpc-diff, disk-compat, swarm subset incl. uTP+limit / verify / blocklist, u11 reproducer, miri for touched modules, smoke) → D1 docker-ci
 
 ### Batch 2
-- UB fix U-B: UB-rpc-400/401/402 (session_alt_speeds, rpcimpl, variant_json). — branch done p6-ub b83f944 (3 fixed; clamp minutes to 1439; expected rpc-diff diffs: protocol.0086/.0092 batch-empty, hang-alt_speed_time_end-1/-60, d163 seed_ratio_limit 1e57/1e100/1e308 → null; CI 765/0/14)
-- UD fix U-D: UB-edit-300/301, UB-utils-004 (utils/edit.rs, utils.rs). — branch done p6-ud 526ddde (3 fixed; new [[test]] in crates/utils/Cargo.toml; CI 766/0/14)
-- UE fix U-E: UB-makemeta-001/002, UB-web_utils-001 (makemeta.rs, web_utils.rs). — branch done p6-ue 478b0ef (makemeta-001/002 fixed; web_utils-001 premise wrong → leave; CI 765/0/14)
+- UB fix U-B: UB-rpc-400/401/402 (session_alt_speeds, rpcimpl, variant_json). — branch final p6-ub 4d4ae8c (R2 fixed: clamp 1440 + 1440 test; CI 766/0/14; expected rpc-diff diffs: protocol.0086/.0092 batch-empty, hang-alt_speed_time_end-1/-60, d163 seed_ratio_limit 1e57/1e100/1e308 → null)
+- UD fix U-D: UB-edit-300/301, UB-utils-004 (utils/edit.rs, utils.rs). — branch final p6-ud c88255b (R2 lows; CI PASSED; new [[test]] in crates/utils/Cargo.toml)
+- UE fix U-E: UB-makemeta-001/002, UB-web_utils-001 (makemeta.rs, web_utils.rs). — branch final p6-ue 3075c39 (R2 lows: EINTR retry; makemeta-001/002 fixed; web_utils-001 premise wrong → leave)
 - U3 refactor: clients.rs, values.rs, tr_strbuf.rs. — running (sonnet)
 - U7 refactor: variant_benc.rs, announcer_http.rs.
 - U11 `shim::Global` design study (analysis only): can `unsafe fn get` become safe without re-entrancy deadlocks; per-global access map; plus `Result`-errors pilot proposal (Z4).
