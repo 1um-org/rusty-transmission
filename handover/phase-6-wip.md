@@ -63,14 +63,14 @@ Status: todo / running (worker) / done (commit, evidence).
 - UE fix U-E: UB-makemeta-001/002, UB-web_utils-001 (makemeta.rs, web_utils.rs). — branch final p6-ue 3075c39 (R2 lows: EINTR retry; makemeta-001/002 fixed; web_utils-001 premise wrong → leave)
 - U3 refactor: clients.rs, values.rs, tr_strbuf.rs. — branch done p6-u3 8c7f17c (clients 30→3, values 12→1, tr_strbuf 11→3; Value::to_string takes &mut [u8], difftest-lib caller updated; CI 764/0/14) — needs review R3 before merge
 - U7 refactor: variant_benc.rs, announcer_http.rs. — running (sonnet, p6-u7)
-- U11 `shim::Global` design study (analysis only; running, sonnet): can `unsafe fn get` become safe without re-entrancy deadlocks; per-global access map; plus `Result`-errors pilot proposal (Z4).
+- U11 `shim::Global` design study (analysis only) — done (`docs/phase6/U11-study.md`, D-605): can `unsafe fn get` become safe without re-entrancy deadlocks; per-global access map; plus `Result`-errors pilot proposal (Z4).
 - I2 + D2.
 
 ### Batch 3
 - U6b completion `blocks_`/`size_now_` cross-thread soundness (whole-state lock; touches torrent.rs: allowed as a bug fix, keep mapping) — needed for Z3.
 - refactors after the batch-2 fixes on the same files: variant_json.rs, inout.rs + file_posix.rs, utils/edit.rs + create.rs, web_utils.rs.
 - U12 webseed.rs refactor (73 removable); U13 tr_udp.rs, tr_lpd.rs (FFI wrappers); U14 session_thread.rs, torrent_ctor.rs, bandwidth.rs.
-- U15 `shim::Global` change / Result pilot if U11 says go.
+- U15 `shim::Global` → std types (D-605; after u3+u7 on port). U16 Result pilot + crc32c pilot (D-605).
 - U-F (UB-torrent_metainfo-002, UB-torrent_magnet-001; worklist modules): only with or after a 4.1.x application by the watch track; otherwise deferred (decision).
 - Z4 decisions (concurrency/API, C library replacement).
 - I3 + D3, then VR (Z5) and `handover/phase-6.md`.
@@ -78,6 +78,7 @@ Status: todo / running (worker) / done (commit, evidence).
 Large, upstream-churning modules (session, torrent, peer_mgr, rpcimpl, announcer*, web, webseed, peer_msgs, handshake, resume) are deliberately left for a later tranche (G5 / PLAN "refactor stable modules first"), except bug fixes.
 
 ## Log
+- 2026-11-16 ~13:30Z: tracker analysis 11acf70 (`docs/phase6/tracker-announce.md`): dead UDP trackers fail identically in both daemons; opentrackr no error in either; **explodie.org fails in Rust only** (ref logs nothing) → UT (sonnet, p6-ut) investigating/reproducing locally (log timing, announcer_udp vs announcer-udp.cc, local tracker variant). U11 study done (`docs/phase6/U11-study.md`) → D-605 1bc8e43: U15 Global migration GO after u3/u7 integrated (peer_mgr/rpcimpl statics deferred on UnsafeGlobal); U16 = Result pilot (tr_spawn_async, tr_sys_path_get_capacity) + crc32c pure-Rust pilot; channels and other C-lib replacements no-go. R3 of p6-u3 (`docs/phase6/R3-review.md`): 0 H/0 M/5 L, merge after lows → u3 fix-up (haiku) running.
 - 2026-11-16 13:05Z: **COORD2 started** (from 7dcb555; nothing landed after it, no R3 doc found). D-603 wording corrected 5f6c926. Running: I1b Part A (haiku: u1 77a679e, u2, u5, u6, ub, ud, ue; not u3), UT tracker-announce analysis of the D-603 log (haiku, `docs/phase6/tracker-announce.md`; OWNER item: if Rust-only → fix + regression test + UDP-tracker scenario in docker-ci; if both fail → DECISIONS environment note), U7 (sonnet, p6-u7), U11 study (sonnet, `docs/phase6/U11-study.md`, also Z4 proposals). Next: R3 review of p6-u3 (if the predecessor's R3 worker never lands), I1b Part B G3, D1, U6b after u6 is on port. Soak `soaklong` ends 2026-11-19T11:53Z: not ended; leave alone (collect per docs/phase4/soak-long.md into phase-4.md X6 after it ends). Agents sharing the main tree commit with a pathspec (`git commit -- <paths>`).
 - 2026-11-16: **COORD1 HANDOVER (context).** No workers in flight (the u6 and ue agents may still send duplicate notices; ignore them). Next steps for the successor, in order:
   1. R3 review (sonnet) of p6-u3 (diff vs merge-base; clients output byte-identical, Value::to_string signature change).
