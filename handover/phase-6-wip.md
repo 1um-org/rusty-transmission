@@ -68,8 +68,8 @@ Status: todo / running (worker) / done (commit, evidence).
 
 ### Batch 3
 - U6b completion `blocks_`/`size_now_` cross-thread soundness (whole-state lock; touches torrent.rs: allowed as a bug fix, keep mapping) — needed for Z3.
-- refactors after the batch-2 fixes on the same files: variant_json.rs, inout.rs + file_posix.rs, utils/edit.rs + create.rs, web_utils.rs.
-- U12 webseed.rs refactor (73 removable); U13 tr_udp.rs, tr_lpd.rs (FFI wrappers); U14 session_thread.rs, torrent_ctor.rs, bandwidth.rs.
+- refactors after the batch-2 fixes on the same files: U17 variant_json.rs, inout.rs + file_posix.rs; U18 utils/edit.rs + create.rs, web_utils.rs. — running (sonnet, p6-u17, p6-u18)
+- U12 webseed.rs refactor (73 removable); U13 tr_udp.rs, tr_lpd.rs (FFI wrappers); U14 session_thread.rs, torrent_ctor.rs, bandwidth.rs. — U13, U14 running (sonnet); U12 webseed todo
 - U15 `shim::Global` → std types (D-605; after u3+u7 on port). U16 Result pilot + crc32c pilot (D-605).
 - U-F (UB-torrent_metainfo-002, UB-torrent_magnet-001; worklist modules): only with or after a 4.1.x application by the watch track; otherwise deferred (decision).
 - Z4 decisions (concurrency/API, C library replacement).
