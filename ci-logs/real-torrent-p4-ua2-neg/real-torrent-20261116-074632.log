@@ -1,0 +1,5 @@
+10:46:33 # real-torrent tag=20261116-074632 selftest=0 variant=both impl=both deadline=1800s keep=0
+10:46:33 # git f85901d  rust: /Users/amartins/Desktop/1um/rusty-transmission/target/linux/release/transmission-daemon (3883216 Nov 16 03:33) in rusty-transmission/dev:latest  reference: rusty-transmission/reference:4.1.4 (sha256:1c38d3cb4e96)
+10:46:34 # network ua-real-20261116-074632 internal=false created_by_script=yes
+10:46:34 FAILURE: EXPECT_INFOHASH is required for TORRENT_URL/TORRENT_FILE
+REAL-TORRENT FAIL: EXPECT_INFOHASH is required for TORRENT_URL/TORRENT_FILE

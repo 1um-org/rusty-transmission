@@ -1,0 +1,7 @@
+10:46:27 # real-torrent tag=20261116-074627 selftest=0 variant=both impl=both deadline=1800s keep=0
+10:46:28 # git f85901d  rust: /Users/amartins/Desktop/1um/rusty-transmission/target/linux/release/transmission-daemon (3883216 Nov 16 03:33) in rusty-transmission/dev:latest  reference: rusty-transmission/reference:4.1.4 (sha256:1c38d3cb4e96)
+10:46:28 # network ua-real-20261116-074627 internal=false created_by_script=yes
+10:46:28 # default torrent: Sintel (CC BY 3.0), /Users/amartins/Desktop/1um/rusty-transmission/tools/realtorrent/sintel.torrent
+10:46:28 # torrent: infohash=08ada5a7a6183aae1e09d831df6748d566095a10 name='Sintel' files=11 total=129302391 bytes piece=131072 announce=udp://tracker.leechers-paradise.org:6969 webseeds=1
+10:46:28 FAILURE: info-hash 08ada5a7a6183aae1e09d831df6748d566095a10 differs from EXPECT_INFOHASH 0000000000000000000000000000000000000000 (nothing was added)
+REAL-TORRENT FAIL: info-hash 08ada5a7a6183aae1e09d831df6748d566095a10 differs from EXPECT_INFOHASH 0000000000000000000000000000000000000000 (nothing was added)
