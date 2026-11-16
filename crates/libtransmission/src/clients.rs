@@ -627,6 +627,7 @@ buf_append__2!(buf, B(name), ' ', B(&id[4..5]), '.', B(&id[5..6]), '.', B(&id[6.
 fn blizzard_formatter(mut buf: BufCur<'_>, name: &[u8], id: [u8; 20]) {
 //|     buf_append(buf, buflen, name, ' ', int(id[3] + 1), int(id[4]));
 // [deviation: clients.011]
+// [deviation: clients.016]
 // upstream: `char` is signed on x86_64 and unsigned on aarch64; (id[3] as c_char) is the same conversion
 buf_append__2!(buf, B(name), ' ', ((id[3] as c_char) as i32) + 1, (id[4] as c_char) as i32);
 //| }
