@@ -49,13 +49,13 @@ Status: todo / running (worker) / done (commit, evidence).
 - U0c UPSTREAM_BUGS triage (sonnet): each UB-* → fix in P6 (reachable from RPC/network/disk input, Rust panic/UB, real-use impact) / leave (with reason). Out: `docs/phase6/U0-ub-triage.md`. — done 4598f51: 80 entries, 19 FIX (6 units U-A..U-F + U5), 61 LEAVE; UB-utils-003 and UB-show-300 already fixed upstream in 4.1.x (watch track).
 
 ### Batch 1 (code, parallel in worktrees; revised from U0b inventory + U0c triage; files disjoint)
-- U1 refactor: log.rs, tr_getopt.rs (sonnet). — branch done p6-u1 1cc006a (log 42→4, tr_getopt 44→6; one caller in daemon.rs; CI 762/0/14)
-- U2 refactor: verify.rs, file_piece_map.rs, torrent_files.rs (sonnet). — branch done p6-u2 06ad0ba (verify 31→4, fpm 11→5, torrent_files 15→4; callers in session.rs; closes UB-verify-001 race; CI 765/0/14)
-- U5 fix UB-peer_io-001 (`utp_read_drained()` after the pulse-path read; `ci-logs/u11-p4-drained.patch`, `docs/phase4/U11-stall.md` §6) + regression test (sonnet). — branch done p6-u5 62f1311 (CI 764/0/14; peer_io unsafe 54→57 seam+tests; u11 reproducer left for I1)
-- U6 fix cross-thread `Cell`s in `completion.rs` (verify thread) + regression test (sonnet). — branch done p6-u6 43a2d2a + ddeea14 (Mutex cache, read-once; completion 23→3; CI 763/0/14)
-- UA fix U0c unit U-A: UB-blocklist-001, UB-resume-150, UB-session-551, UB-session-552 (sonnet). — branch done p6-ua b5f23e3 (blocklist-001, resume-150, session-552 fixed; session-551 not reproducible → leave; CI 765/0/14)
-- UC fix U0c unit U-C: UB-inout-001, UB-file_posix-001, UB-file_posix-002 (sonnet). — branch done p6-uc c1d1570 (all 3 fixed; CI 765/0/14)
-- I1 integration + G3; D1 `scripts/docker-ci.sh`. — running: I1a (haiku) merges ua, uc, u1 (Part A); R1 review (sonnet) of u2/u5/u6 → fixes → I1b merges u2, u5, u6 + Part B G3 (difftest-lib, difftest-peer, rpc-diff, disk-compat, swarm subset incl. uTP+limit / verify / blocklist, u11 reproducer, miri for touched modules, smoke) → D1 docker-ci
+- U1 refactor: log.rs, tr_getopt.rs (sonnet). — integrated e5a3149 (I1a 4bbdf84); R2 follow-up (queue test + lows) running on p6-u1 (worktree kept) → cherry-pick in I1b
+- U2 refactor: verify.rs, file_piece_map.rs, torrent_files.rs (sonnet). — branch final p6-u2 402f789 (R1 fixed; UB-verify-001 stays open: pre-existing missing join; verify 31→5, fpm 11→5, torrent_files 15→4; CI 765/0/14)
+- U5 fix UB-peer_io-001 (`utp_read_drained()` after the pulse-path read; `ci-logs/u11-p4-drained.patch`, `docs/phase4/U11-stall.md` §6) + regression test (sonnet). — branch final p6-u5 c1ee533 (R1 U5-1 HIGH UAF + U5-2 fixed; peer_io 54→63 incl. tests; CI 765/0/14); u11 reproducer to run in I1b
+- U6 fix cross-thread `Cell`s in `completion.rs` (verify thread) + regression test (sonnet). — branch final p6-u6 (HEAD; 43a2d2a, ddeea14 + R1 doc): caches fixed; R1 U6-1: `blocks_`/`size_now_` still cross-thread unsound, needs a whole-state lock touching torrent.rs (worklist) → batch-3 unit U6b (decide)
+- UA fix U0c unit U-A: UB-blocklist-001, UB-resume-150, UB-session-551, UB-session-552 (sonnet). — **integrated** 92b19b8 (I1a 4bbdf84); DEV rows renumbered resume.501, session.555; UB-session-551 noted not fixed. G3 pending (I1b Part B)
+- UC fix U0c unit U-C: UB-inout-001, UB-file_posix-001, UB-file_posix-002 (sonnet). — **integrated** c7ac65f (I1a 4bbdf84). G3 pending (I1b Part B)
+- I1a done 4bbdf84 (CI 768/0/14, unsafe 4202/4189/0). I1 integration + G3; D1 `scripts/docker-ci.sh`. — running: I1a (haiku) merges ua, uc, u1 (Part A); R1 review (sonnet) of u2/u5/u6 → fixes → I1b merges u2, u5, u6 + Part B G3 (difftest-lib, difftest-peer, rpc-diff, disk-compat, swarm subset incl. uTP+limit / verify / blocklist, u11 reproducer, miri for touched modules, smoke) → D1 docker-ci
 
 ### Batch 2
 - UB fix U-B: UB-rpc-400/401/402 (session_alt_speeds, rpcimpl, variant_json). — branch done p6-ub b83f944 (3 fixed; clamp minutes to 1439; expected rpc-diff diffs: protocol.0086/.0092 batch-empty, hang-alt_speed_time_end-1/-60, d163 seed_ratio_limit 1e57/1e100/1e308 → null; CI 765/0/14)
@@ -67,6 +67,7 @@ Status: todo / running (worker) / done (commit, evidence).
 - I2 + D2.
 
 ### Batch 3
+- U6b completion `blocks_`/`size_now_` cross-thread soundness (whole-state lock; touches torrent.rs: allowed as a bug fix, keep mapping) — needed for Z3.
 - refactors after the batch-2 fixes on the same files: variant_json.rs, inout.rs + file_posix.rs, utils/edit.rs + create.rs, web_utils.rs.
 - U12 webseed.rs refactor (73 removable); U13 tr_udp.rs, tr_lpd.rs (FFI wrappers); U14 session_thread.rs, torrent_ctor.rs, bandwidth.rs.
 - U15 `shim::Global` change / Result pilot if U11 says go.
