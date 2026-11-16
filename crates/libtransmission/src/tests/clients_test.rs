@@ -218,3 +218,20 @@ i = i.wrapping_add(1);
 }
 //| }
 });
+
+// ---- Rust-only section: Phase 4 regression tests, not translated from upstream (U9c, fixes U9a A2).
+// tr_clientForId searches the table with libstdc++'s std::equal_range; the table is not partitioned
+// for keys under the prefix pairs -WT/-WT-, M/Mbrst, Q/QVOD, so two partition_point calls differ.
+// Expected names come from the C++ 4.1.4 reference (scripts/difftest-lib.sh, mode clients).
+TEST!(Client, phase4_clientForId_equal_range_prefix_pairs, {
+    let name = |id: &[u8; 20]| -> Vec<u8> {
+        let mut buf = [0u8; 128];
+        tr_clientForId(buf.as_mut_ptr() as *mut c_char, buf.len(), *id);
+        let end = buf.iter().position(|&c| c == 0).unwrap();
+        buf[..end].to_vec()
+    };
+    EXPECT_EQ!(b"BitLet 1.3.8.6".to_vec(), name(b"-WT1386-NCS)hSBS`rp8"));
+    EXPECT_EQ!(b"BitTorrent".to_vec(), name(b"Mi'Yv7pBxlL&\\,[;GD^p"));
+    // C++ finds no entry for this id and prints the raw id; the two-partition_point version found "Queen Bee"
+    EXPECT_EQ!(b"QWEvn_P]".to_vec(), name(b"QWEvn_P]`'|!Euz$lVlW"));
+});

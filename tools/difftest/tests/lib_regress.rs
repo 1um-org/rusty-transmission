@@ -1,5 +1,5 @@
 //! Phase 4 U9a regression tests for the three Phase 3 behaviour fixes (tr_dht.020, remote.361, session.455)
-//! and, ignored, for the class-A findings of the replaced-library differential test (docs/phase4/U9a-replaced-libs.md).
+//! and for the class-A findings of the replaced-library differential test (docs/phase4/U9a-replaced-libs.md).
 //! Expected values come from the C++ reference (4.1.4) run on the same inputs by scripts/difftest-lib.sh.
 
 #![recursion_limit = "1024"]
@@ -162,17 +162,15 @@ fn session_455_intervals_equal_upstream() {
     assert_eq!(libtransmission::session::SaveInterval.0, 360_000);
 }
 
-// ---- class-A findings (ignored until fixed; run with `cargo test -p difftest -- --ignored`)
+// ---- class-A findings of U9a, fixed in U9c (shim::fmt_locale_float NaN, shim::equal_range in tr_clientForId)
 
 #[test]
-#[ignore = "U9a class A: shim::fmt_locale_float prints NaN as `NaN`; fmt prints `nan` (-nan with the sign bit)"]
 fn tr_strpercent_nan_prints_like_fmt() {
     assert_eq!(libtransmission::utils::tr_strpercent(f64::NAN), b"nan");
     assert_eq!(libtransmission::utils::tr_strpercent(-f64::NAN), b"-nan");
 }
 
 #[test]
-#[ignore = "U9a class A: tr_clientForId uses partition_point where upstream uses std::equal_range; the table is not partitioned for -WT/M/Q keys"]
 fn client_for_id_finds_bitlet_and_mainline() {
     let name = |id: &[u8; 20]| {
         let mut buf = [0u8; 128];

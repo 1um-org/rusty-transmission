@@ -1,0 +1,30 @@
+crates/libtransmission/src/tests/peer_msgs_test.rs:130: Failure
+Expected: (expected.clone()) == (v), actual: "Transmission 4.1.4" vs [3, 128, 249, 255, 15, 0, 0, 0, 60, 29, 11, 133, 116, 163, 172, 178, 46, 52]
+crates/libtransmission/src/tests/peer_msgs_test.rs:130: Failure
+Expected: (expected.clone()) == (v), actual: "Transmission 4.1.4" vs [33, 0, 250, 255, 15, 0, 0, 0, 60, 29, 11, 133, 116, 163, 172, 178, 46, 52]
+crates/libtransmission/src/tests/peer_msgs_test.rs:130: Failure
+Expected: (expected.clone()) == (v), actual: "Transmission 4.1.4" vs [1, 128, 249, 255, 15, 0, 0, 0, 60, 29, 11, 133, 116, 163, 172, 178, 46, 52]
+crates/libtransmission/src/tests/peer_msgs_test.rs:130: Failure
+Expected: (expected.clone()) == (v), actual: "Transmission 4.1.4" vs [3, 128, 249, 255, 15, 0, 0, 0, 60, 29, 11, 133, 116, 163, 172, 178, 46, 52]
+crates/libtransmission/src/tests/peer_msgs_test.rs:130: Failure
+Expected: (expected.clone()) == (v), actual: "Transmission 4.1.4" vs [33, 0, 250, 255, 15, 0, 0, 0, 60, 29, 11, 133, 116, 163, 172, 178, 46, 52]
+crates/libtransmission/src/tests/peer_msgs_test.rs:130: Failure
+Expected: (expected.clone()) == (v), actual: "Transmission 4.1.4" vs [1, 128, 249, 255, 15, 0, 0, 0, 60, 29, 11, 133, 116, 163, 172, 178, 46, 52]
+crates/libtransmission/src/tests/peer_msgs_test.rs:130: Failure
+Expected: (expected.clone()) == (v), actual: "Transmission 4.1.4" vs [3, 128, 249, 255, 15, 0, 0, 0, 60, 29, 11, 133, 116, 163, 172, 178, 46, 52]
+crates/libtransmission/src/tests/peer_msgs_test.rs:130: Failure
+Expected: (expected.clone()) == (v), actual: "Transmission 4.1.4" vs [33, 0, 250, 255, 15, 0, 0, 0, 60, 29, 11, 133, 116, 163, 172, 178, 46, 52]
+crates/libtransmission/src/tests/peer_msgs_test.rs:130: Failure
+Expected: (expected.clone()) == (v), actual: "Transmission 4.1.4" vs [1, 128, 249, 255, 15, 0, 0, 0, 60, 29, 11, 133, 116, 163, 172, 178, 46, 52]
+crates/libtransmission/src/tests/peer_msgs_test.rs:130: Failure
+Expected: (expected.clone()) == (v), actual: "Transmission 4.1.4" vs [3, 128, 249, 255, 15, 0, 0, 0, 60, 29, 11, 133, 116, 163, 172, 178, 46, 52]
+crates/libtransmission/src/tests/peer_msgs_test.rs:130: Failure
+Expected: (expected.clone()) == (v), actual: "Transmission 4.1.4" vs [33, 0, 250, 255, 15, 0, 0, 0, 60, 29, 11, 133, 116, 163, 172, 178, 46, 52]
+crates/libtransmission/src/tests/peer_msgs_test.rs:130: Failure
+Expected: (expected.clone()) == (v), actual: "Transmission 4.1.4" vs [1, 128, 249, 255, 15, 0, 0, 0, 60, 29, 11, 133, 116, 163, 172, 178, 46, 52]
+[  FAILED  ] SessionTest.phase4_ltep_handshake_v_is_static_text (25 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+failures:
+    tests::peer_msgs_test::SessionTest_phase4_ltep_handshake_v_is_static_text
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 704 filtered out; finished in 1.00s
+error: test failed, to rerun pass `-p libtransmission --lib`

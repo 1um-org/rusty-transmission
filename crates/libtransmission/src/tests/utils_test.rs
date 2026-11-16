@@ -571,3 +571,20 @@ TEST_F!(UtilsTest, ratioToString, |this| {
     }
 //| }
 });
+
+// ---- Rust-only section: Phase 4 regression test, not translated from upstream (U9c, fixes U9a A1).
+// fmt prints a NaN as `nan` / `-nan` (sign bit) and an infinity as `inf` / `-inf` for `{:.0Lf}`;
+// tr_strpercent(100.0 * 0 / 0) is what `transmission-remote -f` prints for a zero-length file.
+TEST!(Utils, phase4_strpercent_nan_and_inf_print_like_fmt, {
+    EXPECT_EQ!(b"nan".to_vec(), tr_strpercent(f64::NAN));
+    EXPECT_EQ!(b"-nan".to_vec(), tr_strpercent(-f64::NAN));
+    EXPECT_EQ!(b"inf".to_vec(), tr_strpercent(f64::INFINITY));
+    EXPECT_EQ!(b"-inf".to_vec(), tr_strpercent(f64::NEG_INFINITY));
+});
+
+// tr_truncd formats through fmt and parses the text back: `-nan` parses to a NaN with the sign bit set.
+TEST!(Utils, phase4_truncd_keeps_nan_sign, {
+    EXPECT_TRUE!(tr_truncd(f64::NAN, 2).is_nan() && !tr_truncd(f64::NAN, 2).is_sign_negative());
+    EXPECT_TRUE!(tr_truncd(-f64::NAN, 2).is_nan() && tr_truncd(-f64::NAN, 2).is_sign_negative());
+    EXPECT_EQ!(1.23f64, tr_truncd(1.239, 2));
+});

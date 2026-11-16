@@ -1233,6 +1233,7 @@ while tr_strv_sep__4(&mut str, &mut token, b',') && parseNumberSection(token, &m
 //|         for (auto i = range.low; i <= range.high; ++i)
 //|         {
 {
+// [upstream-bug: UB-utils-004]
 let mut i = range.low;
 while i <= range.high {
 //|             values.emplace_back(i);
@@ -1263,7 +1264,7 @@ let mut buf: [u8; 128] = [0; 128];
 //|     auto const [out, len] = fmt::format_to_n(std::data(buf), std::size(buf) - 1, "{:.{}f}", x, DBL_DIG);
 // [deviation: utils.009]
 // SAFETY: buf has 128 writable bytes and n is 127.
-let __r = unsafe { format_to_n(buf.as_mut_ptr(), buf.len().wrapping_sub(1), format_args!("{:.*}", f64::DIGITS as usize, x)) };
+let __r = unsafe { format_to_n(buf.as_mut_ptr(), buf.len().wrapping_sub(1), format_args!("{}", fmt_fixed(x, f64::DIGITS as usize))) };
 let out = __r.out;
 let len = __r.size;
 //|     *out = '\0';

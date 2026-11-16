@@ -33,6 +33,82 @@ pub unsafe fn slice_from_raw_parts_mut<'a, T>(ptr: *mut T, len: usize) -> &'a mu
     std::slice::from_raw_parts_mut(ptr, len)
 }
 
+/// libstdc++ `std::__lower_bound` (bits/stl_algobase.h) on `slice[first..last]`.
+fn lower_bound_range<T, K: ?Sized>(
+    slice: &[T],
+    mut first: usize,
+    last: usize,
+    key: &K,
+    comp_it_val: &impl Fn(&T, &K) -> bool,
+) -> usize {
+    let mut len = last - first;
+    while len > 0 {
+        let half = len >> 1;
+        let middle = first + half;
+        if comp_it_val(&slice[middle], key) {
+            first = middle + 1;
+            len = len - half - 1;
+        } else {
+            len = half;
+        }
+    }
+    first
+}
+
+/// libstdc++ `std::__upper_bound` (bits/stl_algo.h) on `slice[first..last]`.
+fn upper_bound_range<T, K: ?Sized>(
+    slice: &[T],
+    mut first: usize,
+    last: usize,
+    key: &K,
+    comp_val_it: &impl Fn(&K, &T) -> bool,
+) -> usize {
+    let mut len = last - first;
+    while len > 0 {
+        let half = len >> 1;
+        let middle = first + half;
+        if comp_val_it(key, &slice[middle]) {
+            len = half;
+        } else {
+            first = middle + 1;
+            len = len - half - 1;
+        }
+    }
+    first
+}
+
+/// `std::equal_range(begin, end, key, comp)` as libstdc++ implements it (bits/stl_algo.h): a
+/// mid-point search that narrows `[first, first + len)`, and on the first element equivalent to the
+/// key a `lower_bound` on the left part and an `upper_bound` on the right part. On a range that is
+/// partitioned with respect to `comp` this equals two `partition_point` calls; on a range that is
+/// not (as `tr_clientForId`'s prefix table) the result is whatever this algorithm returns, which is
+/// what upstream computes. Returns `(begin, end)` as indices.
+pub fn equal_range<T, K: ?Sized>(
+    slice: &[T],
+    key: &K,
+    comp_it_val: impl Fn(&T, &K) -> bool,
+    comp_val_it: impl Fn(&K, &T) -> bool,
+) -> (usize, usize) {
+    let mut first = 0usize;
+    let mut len = slice.len();
+    while len > 0 {
+        let half = len >> 1;
+        let middle = first + half;
+        if comp_it_val(&slice[middle], key) {
+            first = middle + 1;
+            len = len - half - 1;
+        } else if comp_val_it(key, &slice[middle]) {
+            len = half;
+        } else {
+            let left = lower_bound_range(slice, first, middle, key, &comp_it_val);
+            first += len;
+            let right = upper_bound_range(slice, middle + 1, first, key, &comp_val_it);
+            return (left, right);
+        }
+    }
+    (first, first)
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct FromCharsIntResult<T> {
     pub ptr: usize,
@@ -130,6 +206,24 @@ impl<V: 'static> TypeMap<V> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn equal_range_matches_partition_point_on_partitioned_input() {
+        let v = [1, 2, 2, 2, 5, 7, 7, 9];
+        for key in 0..11 {
+            let lt = |e: &i32, k: &i32| e < k;
+            let gt = |k: &i32, e: &i32| k < e;
+            let expect = (
+                v.partition_point(|e| lt(e, &key)),
+                v.partition_point(|e| !gt(&key, e)),
+            );
+            assert_eq!(equal_range(&v, &key, lt, gt), expect, "key {key}");
+        }
+        assert_eq!(
+            equal_range::<i32, i32>(&[], &3, |e, k| e < k, |k, e| k < e),
+            (0, 0)
+        );
+    }
 
     fn p<T: CInt>(s: &str, b: i32) -> (usize, Errc, i128) {
         let r = from_chars_int::<T>(s.as_bytes(), b);

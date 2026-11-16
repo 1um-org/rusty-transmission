@@ -35,8 +35,8 @@ pub use conc::{
 };
 pub use fast_float::{from_chars_f64, FromCharsResult};
 pub use fmt::{
-    fmt_alt_octal, fmt_float, fmt_locale_float, fmt_locale_int, fmt_runtime, fmt_strftime,
-    fmt_strftime_gmt, format_to_n, BytePtr, FormatToNResult,
+    fmt_alt_octal, fmt_fixed, fmt_float, fmt_locale_float, fmt_locale_int, fmt_runtime,
+    fmt_strftime, fmt_strftime_gmt, format_to_n, BytePtr, FormatToNResult,
 };
 pub use global::Global;
 pub use iter::{back_inserter, copy, copy_n, transform, BackInserter, OutputIt};
@@ -45,8 +45,8 @@ pub use ptr::{
     make_shared, make_shared_esft, AssertSend, EnableSharedFromThis, SharedPtr, WeakPtr,
 };
 pub use slice::{
-    from_chars_int, from_chars_int_into, nullptr_t, slice_from_raw_parts, slice_from_raw_parts_mut,
-    FromCharsIntResult, TypeMap,
+    equal_range, from_chars_int, from_chars_int_into, nullptr_t, slice_from_raw_parts,
+    slice_from_raw_parts_mut, FromCharsIntResult, TypeMap,
 };
 pub use strings::{
     bdecode, bescape, c_stderr_write, c_stdout_write, c_str, cstr_to_sv, sv_ends_with, sv_find,

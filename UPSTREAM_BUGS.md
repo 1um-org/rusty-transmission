@@ -849,3 +849,12 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 - why-bug: after a daemon restart every bandwidth group keeps its name, the `*_limited` flags and `honors_session_limits`, but its speed limits are 0 (and the next save writes the zeros back), so group speed limits are lost on restart.
 - translated-as: faithful behaviour (reproduced in Rust: reference and Rust both lose the limits, `group_get` after restart shows `speed_limit_down` 0; docs/phase4/U4-disk.md)
 - status: open
+
+## UB-utils-004
+- upstream: libtransmission/utils.cc:526
+- rust: crates/libtransmission/src/utils.rs   (anchor: `// [upstream-bug: UB-utils-004]`, the `let mut i = range.low;` line of tr_num_parse_range)
+- kind: ub-integer
+- what: `tr_num_parse_range` expands each parsed range with `for (auto i = range.low; i <= range.high; ++i) values.emplace_back(i);` where `i` is an `int`.
+- why-bug: when `range.high` is `INT_MAX` (e.g. the argument `2147483647` or `1-2147483647`) the condition `i <= INT_MAX` is always true, `++i` overflows (undefined behaviour, wraps in practice) and the vector grows until the process is killed; reachable through `transmission-remote -t 2147483647` style range arguments.
+- translated-as: faithful behaviour (reproduced in Rust (P4 U9a, D-170): both the C++ reference and the Rust driver never terminate on `tr_num_parse_range("2147483647")`; repro tools/difftest/repro/lib-range-int-max.range.cases, docs/phase4/U9a-replaced-libs.md section 1)
+- status: open

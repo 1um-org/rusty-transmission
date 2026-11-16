@@ -1245,7 +1245,8 @@ impl Default for Compare {
 //|     {
 {
 let comp = Compare::new();
-let (eq_begin, eq_end): (usize, usize) = (Clients.partition_point(|e| comp.operator_call__2(e, key)), Clients.partition_point(|e| !comp.operator_call(key, e)));
+// [deviation: clients.015]
+let (eq_begin, eq_end): (usize, usize) = shim::equal_range(&Clients, key, |e, k| comp.operator_call__2(e, k), |k, e| comp.operator_call(k, e));
 if eq_begin != Clients.len() && eq_begin != eq_end {
 //|         eq_begin->formatter(buf, buflen, eq_begin->name, peer_id);
 (Clients[eq_begin].formatter.unwrap())(buf, buflen, Clients[eq_begin].name, peer_id);

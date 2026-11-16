@@ -197,15 +197,31 @@ pub fn fmt_locale_int<T: CInt>(x: T) -> String {
     )
 }
 
+/// `{:.<prec>f}` on a double, as fmt prints it: fixed notation with `.`; NaN is `nan` / `-nan` (sign bit)
+/// and infinity `inf` / `-inf` (Rust's `{:.*}` prints `NaN` and loses the NaN sign).
+pub fn fmt_fixed(x: f64, prec: usize) -> String {
+    if x.is_nan() {
+        return if x.is_sign_negative() { "-nan" } else { "nan" }.to_string();
+    }
+    if x.is_infinite() {
+        return if x.is_sign_negative() { "-inf" } else { "inf" }.to_string();
+    }
+    format!("{:.*}", prec, x)
+}
+
 /// `{:.<prec>Lf}`: fixed notation with the locale's grouping and decimal point.
 pub fn fmt_locale_float(x: f64, prec: usize) -> String {
+    // fmt prints NaN as `nan` / `-nan` (sign bit) and infinity as `inf` / `-inf`, never grouped
+    // and never with a decimal point; Rust's `{:.*}` prints `NaN` and loses the NaN sign.
+    if x.is_nan() {
+        return if x.is_sign_negative() { "-nan" } else { "nan" }.to_string();
+    }
+    if x.is_infinite() {
+        return if x.is_sign_negative() { "-inf" } else { "inf" }.to_string();
+    }
     let loc = current_locale();
     let s = format!("{:.*}", prec, x.abs());
-    let sign = if x.is_sign_negative() && !x.is_nan() {
-        "-"
-    } else {
-        ""
-    };
+    let sign = if x.is_sign_negative() { "-" } else { "" };
     let (int, frac) = match s.split_once('.') {
         Some((i, f)) => (i.to_string(), Some(f.to_string())),
         None => (s.clone(), None),
@@ -484,6 +500,16 @@ mod tests {
         assert_eq!(fmt_locale_int(-12i32), "-12");
         assert_eq!(fmt_locale_float(1234.5, 2), "1234.50");
         assert_eq!(fmt_locale_float(-0.5, 1), "-0.5");
+        // U9c: NaN and infinity as fmt prints them
+        assert_eq!(fmt_locale_float(f64::NAN, 0), "nan");
+        assert_eq!(fmt_locale_float(-f64::NAN, 2), "-nan");
+        assert_eq!(fmt_locale_float(f64::INFINITY, 1), "inf");
+        assert_eq!(fmt_locale_float(f64::NEG_INFINITY, 0), "-inf");
+        assert_eq!(fmt_fixed(f64::NAN, 15), "nan");
+        assert_eq!(fmt_fixed(-f64::NAN, 15), "-nan");
+        assert_eq!(fmt_fixed(f64::INFINITY, 15), "inf");
+        assert_eq!(fmt_fixed(-1.5, 3), "-1.500");
+        assert_eq!(fmt_fixed(-0.0, 1), "-0.0");
     }
 
     #[test]
