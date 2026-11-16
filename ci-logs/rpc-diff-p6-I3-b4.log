@@ -1,0 +1,12 @@
+=== group assert-stalled-minutes (assert-stalled-minutes.jsonl, jsonrpc)
+group assert-stalled-minutes: 3 requests, 0 with differences, dead={'reference': None, 'rust': None}
+=== group assert-seed-idle-mode (assert-seed-idle-mode.jsonl, jsonrpc)
+group assert-seed-idle-mode: 4 requests, 0 with differences, dead={'reference': None, 'rust': None}
+=== group assert-seed-ratio-mode (assert-seed-ratio-mode.jsonl, jsonrpc)
+group assert-seed-ratio-mode: 4 requests, 0 with differences, dead={'reference': None, 'rust': None}
+=== group assert-dup-keys (assert-dup-keys.jsonl, jsonrpc)
+group assert-dup-keys: 3 requests, 0 with differences, dead={'reference': None, 'rust': None}
+=== group deep (deep.jsonl, jsonrpc)
+group deep: 9 requests, 0 with differences, dead={'reference': None, 'rust': None}
+=== group remote (remote.jsonl, legacy)
+group remote: 128 requests, 0 with differences, dead={'reference': 'gone', 'rust': 'gone'}
