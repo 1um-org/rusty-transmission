@@ -60,9 +60,9 @@ Ruling 3 clarification: "it is OK to use a 'old' crate if the code is stable, no
 
 `docs/audit/PLAN.md` (rules §1, execution model §2, plan decisions PD-1..8 §3, rewrite policy §4, gate codes §5, summary §6, batches §7, unit index §8, Phase 6 items → units §9).
 
-Counts: **271 confirmed bugs** (high 6, medium 53, low 212; 50 of them from the ledger sweep of UPSTREAM_BUGS/DEVIATIONS/DECISIONS); 21 ledger entries and ~548 haiku claims rejected with reasoning. **169 units**: 13 housekeeping/tooling (HK-01..12, UNS-00), 65 BUG, 30 UNS, 39 RW (incl. libevent → mio staged RW-31a..f), 17 RS, 5 DC. ~62 TEST-ONLY candidates for the final dead-code batch. 24 batches.
+Counts: **271 confirmed bugs** (high 6, medium 53, low 212; 50 of them from the ledger sweep of UPSTREAM_BUGS/DEVIATIONS/DECISIONS); 21 ledger entries and ~548 haiku claims rejected with reasoning. **170 units**: 14 housekeeping/tooling (HK-01..13, UNS-00), 65 BUG, 30 UNS, 39 RW (incl. libevent → mio staged RW-31a..f), 17 RS, 5 DC. ~62 TEST-ONLY candidates for the final dead-code batch. 24 batches.
 
-Order (PD-1): housekeeping and gate fixes (B01-B02: test litter in `crates/libtransmission/transmission-test-*` and its cause, devcheck into ci.sh, swarm `u7-*` route, harness exit codes, Miri Tree Borrows baseline, upstream-watch fallback for rewritten modules, crate supply-chain gate) → bugs (B03-B11) → unsafe removal (B12-B15: `UnsafeGlobal`, funnels, ownership, C deps libb64/wildmat/libdeflate/libpsl/OpenSSL/natpmp) → rewrites (B16-B21: parsers, net/web/webseed, peer layer, torrent/session/announcer, RPC/CLI, libevent → mio with a go/no-go after RW-31b) → rustification (B22-B23) → dead code and final verification (B24).
+Order (PD-1): housekeeping and gate fixes (B01-B02: test litter in `crates/libtransmission/transmission-test-*` and its cause, devcheck into ci.sh, swarm `u7-*` route, harness exit codes, Miri Tree Borrows baseline, upstream-watch fallback for rewritten modules, crate supply-chain gate) → bugs (B03-B11) → unsafe removal (B12-B15: `UnsafeGlobal`, funnels, ownership, C deps libb64/wildmat/libdeflate/libpsl/OpenSSL/natpmp) → rewrites (B16-B21: parsers, net/web/webseed, peer layer, torrent/session/announcer, RPC/CLI, libevent → mio with a go/no-go after RW-31b) → rustification (B22-B23) → dead code, soak harness (HK-13) and final verification (B24) → user: acceptance re-run, then the 72 h soak (4a).
 
 Top risks (PLAN §6): libevent → mio threading/timer order; event-order changes in peer_mgr/peer_msgs/torrent/announcer rewrites; session ownership crossing six areas (RW-19, last among session units); web.rs on the curl crate; intended rpc-diff/difftest deltas must each have a DEV row; aliasing fixes mostly invisible to Miri today; supply chain of new crates; line-check order in 1:1 modules.
 
@@ -71,10 +71,24 @@ Rewrite policy (PLAN §4): a rewritten module may drop its `// <original line>` 
 How to run it:
 1. For each batch B01..B24 in order, spawn one opus COORD with the section 5 prompt (batch id changed). Wait for its reply. `HANDOVER` → spawn a fresh COORD for the same batch. Done → next batch.
 2. Gates per unit (PLAN §5): `scripts/ci.sh` (tests passed ≥ previous, 0 failed, ignored ≤ 14), regression test for each bug, records, unsafe not growing, the unit's differential checks; per batch `scripts/docker-ci.sh` on both platforms.
-3. **Done** means: all 169 units integrated on `port` with evidence (`handover/audit-batch-*.md`), unsafe ≤ target or every shortfall explained in DECISIONS, B24 verification passed, final `NO_CACHE=1 scripts/docker-ci.sh` PASS both arches, and `rusty-transmission/transmission:latest` rebuilt from the final commit.
-4. **Final step (user):** tell the user the work is complete and ask them to run `scripts/real-torrent.sh rusty-transmission/transmission:latest` (and, if they wish, the multi-day soak). The work only counts if the acceptance test passes; a failure is a bug to fix with a regression test.
+3. **Done** means: all 170 units integrated on `port` with evidence (`handover/audit-batch-*.md`), unsafe ≤ target or every shortfall explained in DECISIONS, B24 verification passed, final `NO_CACHE=1 scripts/docker-ci.sh` PASS both arches, and `rusty-transmission/transmission:latest` rebuilt from the final commit.
+4. **Final step (user):** tell the user the work is complete and ask them to run `scripts/real-torrent.sh rusty-transmission/transmission:latest` and, once that has passed, to run the 72 h soak (section 4a). The work only counts if the acceptance test passes; a failure is a bug to fix with a regression test.
 
 Your final report to the user (≤100 words): batches done, bug/unsafe/test numbers, image tag, anything permission-denied or deferred, and the acceptance-test command.
+
+## 4a. Final steps for the user: 72 h soak (user runs it; agents never start or wait on it)
+
+The user, verbatim: "I do want to run the 72h test, after all the next handover modifications are done." Order: all 170 units done and green (including HK-13, the soak-harness unit in B24: stop order, build/freeze from the final image, disk hygiene) → final `rusty-transmission/transmission:latest` built → the user's real-torrent acceptance re-run passes → the user runs the soak. The OWNER's last message to the user lists these commands (repo root; the Mac must stay on power, `start` runs `caffeinate`):
+
+```
+scripts/soak-long.sh start      # preflight prints expected peak disk (about 4.1 GiB, needs about 6.1 GiB free) and refuses if short; freezes image and binary; ends by itself after 72 h
+scripts/soak-long.sh status     # any time: containers, counters, latest samples, free disk
+scripts/soak-long.sh stop       # only for an early stop (daemons first, then the tracker)
+scripts/soak-long.sh collect    # after the planned end (or after stop): docs/phase4/soak-long-results.md + about 3 MB in ci-logs/soak-long/
+scripts/soak-long.sh clean      # removes containers, network, soak-* tags, target/soak-long/data (refuses before collect)
+```
+
+Pass = the criteria of `docs/phase4/soak-long.md`: all four daemons exit 0 (no `oom=true`, no 133/134/137), `crashes`, `restarts_detected`, `hangs`, `rpc_err`, `downloads_failed`, `file_check_failed`, `verifies_failed` and panic lines all 0; no continuing positive RSS or fd trend on a Rust daemon that the reference does not show (RSS at or below the reference's, CPU 0.6-1.0x); no gaps in `samples.csv`; Rust and reference daemons exit within 3 s of each other; disk stayed under the preflight figure. A failure is a bug to fix with a regression test, then re-run.
 
 ## 5. Ready-to-paste first prompt for the new OWNER session
 
@@ -83,5 +97,5 @@ You are the OWNER of the Rusty Transmission audit work in /Users/amartins/Deskto
 
   "You are the COORD for audit batch B01 of the Rusty Transmission port in /Users/amartins/Desktop/1um/rusty-transmission (branch `port`). Read handover/coord-brief-audit-batch.md and follow it exactly; your batch id is B01. Reply in at most 100 words; if your context nears ~150k, update your wip, commit, and reply starting HANDOVER."
 
-When it replies, continue with the next batch (B02 .. B24) the same way, one COORD at a time; on HANDOVER start a fresh COORD for the same batch. Never push, never run the public real-torrent download or a multi-day soak. At the end, ask the user to run scripts/real-torrent.sh rusty-transmission/transmission:latest.
+When it replies, continue with the next batch (B02 .. B24) the same way, one COORD at a time; on HANDOVER start a fresh COORD for the same batch. Never push, never run the public real-torrent download or a multi-day soak. At the end, ask the user to run scripts/real-torrent.sh rusty-transmission/transmission:latest, then the 72 h soak (section 4a).
 ```

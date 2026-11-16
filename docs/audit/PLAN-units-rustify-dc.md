@@ -101,5 +101,5 @@ Starts only when every BUG, UNS, RW and RS unit is done and green, including a f
 - Low · G0, GDC · DC-03 · y · sonnet · S
 
 ### DC-05 Final verification
-- What: full gate set on HEAD: G0, GP, GL, GPe, GRPC, GK, GS (15 + u7), GW, GA (smoke and test), Miri SB and TB (`MIRI_TREE=1`) compared with HK-10's baseline, `NO_CACHE=1 scripts/docker-ci.sh` both arches; Z2-style unsafe report (`docs/audit/unsafe-final.md`, per module, before/after, funnels flagged); then the OWNER asks the user to run `scripts/real-torrent.sh rusty-transmission/transmission:latest` (acceptance) and, at the user's discretion, the multi-day soak.
+- What: full gate set on HEAD: G0, GP, GL, GPe, GRPC, GK, GS (15 + u7), GW, GA (smoke and test), Miri SB and TB (`MIRI_TREE=1`) compared with HK-10's baseline, `NO_CACHE=1 scripts/docker-ci.sh` both arches; Z2-style unsafe report (`docs/audit/unsafe-final.md`, per module, before/after, funnels flagged); then the OWNER asks the user to run `scripts/real-torrent.sh rusty-transmission/transmission:latest` (acceptance) and then the 72 h soak (user, after HK-13; `handover/owner-handover.md` section 4a).
 - Low · all of the above · DC-04 · n · sonnet · M

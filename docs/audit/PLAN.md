@@ -1,7 +1,7 @@
 # Audit improvement plan (Rusty Transmission, branch `port`)
 
 Overview: rules, policy, decisions, gates, summary, batches and unit index. Unit details are in:
-- `docs/audit/PLAN-units-hk.md`: housekeeping and tooling (HK-01..HK-12, UNS-00)
+- `docs/audit/PLAN-units-hk.md`: housekeeping and tooling (HK-01..HK-13, UNS-00)
 - `docs/audit/PLAN-units-bugs.md`: category 1, confirmed bugs (BUG-*)
 - `docs/audit/PLAN-units-unsafe.md`: category 2, unsafe removal (UNS-*), with the C/FFI dependency table
 - `docs/audit/PLAN-units-rewrites.md`: category 3, rewrites (RW-*)
@@ -16,7 +16,7 @@ Sources: `handover/coord-brief-audit.md` (STEP 4), `handover/phase-6.md` §1, 3a
 3. **Behaviour is preserved**, except recorded bug fixes. Every behaviour change is a DEVIATIONS row; an upstream-inherited bug fix is a deliberate deviation from upstream and gets a DEV row, an UPSTREAM_BUGS note, a DECISIONS entry and a regression test that fails before the fix.
 4. **DRY, YAGNI, KISS.** No over-engineering (fix over-engineering where found), keep cyclomatic complexity low, prefer the smallest change that removes a cause.
 5. **Every unit is gated** by the full test suite, `scripts/ci.sh`, and the differential checks relevant to the unit (gate codes in §5). **Every batch** ends with `scripts/docker-ci.sh` on both platforms (`NO_CACHE=1` for the last batch of each category and for DC-05).
-6. **Agents never run the public real-torrent download or a multi-day soak.** The user runs `scripts/real-torrent.sh rusty-transmission/transmission:latest` (acceptance test after the work) and the multi-day soak.
+6. **Agents never run the public real-torrent download or a multi-day soak.** The user runs `scripts/real-torrent.sh rusty-transmission/transmission:latest` (acceptance test after the work) and then the 72 h soak (`handover/owner-handover.md` section 4a; harness unit HK-13).
 7. Replacement order for anything replaced to remove `unsafe`: std, then an established, stable crate, then (port to safe Rust vs. adopt and improve a less-established crate). Wire compatibility with the C++ reference is kept and proven by the differential checks.
 8. Modules still on the 1:1 mapping keep their `//|` line order (line-check stays green); a unit that cannot do so declares the module rewritten (§4).
 9. Workers commit only their own paths, never push, and use the commit trailer the OWNER handover prescribes.
@@ -99,10 +99,10 @@ Consequence: for step (2) "established, well-tested crate", judge by stability, 
 | UNS units | 30 (+UNS-00) | reviewer estimate ~3,000 removable across areas |
 | Rewrite candidates (reviews) | 50 | done as: 10 bug-fix units (observable, subprocess, bandwidth, alt_speeds, session_id, makemeta, file_capacity, tr_buffer, dht/lpd owner pattern, EvTimer), 6 UNS units (UnsafeGlobal, OutputIt, lru_cache, utils_ev, natpmp, peer_socket), torrent C-API as BUG-13, 33 RW units + 6 staged libevent→mio units |
 | RS units | 17 | one per area + lints, tools, test DRY |
-| Housekeeping/tooling units | 13 | HK-01..HK-12, UNS-00 |
+| Housekeeping/tooling units | 14 | HK-01..HK-13, UNS-00 |
 | TEST-ONLY candidates | ~62 (+ ~60 items with no caller at all) | lists in each review's "TEST-ONLY candidates"; DC-01 re-derives them with compiler evidence |
 | Batches | **24** | §7 |
-| Units total | 169 | 13 HK + 65 BUG + 30 UNS + 39 RW + 17 RS + 5 DC |
+| Units total | 170 | 14 HK + 65 BUG + 30 UNS + 39 RW + 17 RS + 5 DC |
 
 **Top risks**
 1. libevent → mio (RW-31*): threading model, timer ordering, HTTP edge cases. Mitigation: staged bridge, go/no-go after RW-31b, full gate set.
@@ -141,13 +141,13 @@ Consequence: for step (2) "established, well-tested crate", judge by stability, 
 | B21 | libevent → mio (PD-7) | RW-31a, RW-31b, RW-31c, RW-31d, RW-31e, RW-31f |
 | B22 | Rustification I | RS-01, RS-02, RS-03, RS-04, RS-05, RS-06, RS-07, RS-08 |
 | B23 | Rustification II | RS-09, RS-10, RS-11, RS-12, RS-13, RS-14, RS-15, RS-16, RS-17 |
-| B24 | Final: dead code and verification | DC-01, DC-02, DC-03, DC-04, DC-05 |
+| B24 | Final: dead code, soak harness, verification | DC-01, DC-02, DC-03, DC-04, HK-13, DC-05 |
 
 Within a batch, run units in the listed order where a later unit depends on an earlier one (dependencies are in each unit); otherwise run up to 4-6 in parallel, respecting each unit's conflict list. Batches B04, B06, B07, B19 contain `Parallel: n` units on shared hot files (`session.rs`, `torrent.rs`, `peer_mgr.rs`, `variant.rs`): serialize those.
 
 ## 8. Unit index
 
-Housekeeping (`PLAN-units-hk.md`): HK-01 decisions record · HK-02 test litter · HK-03 ci-logs commit · HK-04 devcheck in CI · HK-05 swarm u7 route · HK-06 harness exit codes · HK-07 Docker/script hardening · HK-08 soak shutdown harness · HK-09 scratch/build dirs · HK-10 Miri TB baseline · HK-11 upstream-watch fallback · HK-12 tools audit gap · UNS-00 crate supply-chain gate.
+Housekeeping (`PLAN-units-hk.md`): HK-01 decisions record · HK-02 test litter · HK-03 ci-logs commit · HK-04 devcheck in CI · HK-05 swarm u7 route · HK-06 harness exit codes · HK-07 Docker/script hardening · HK-08 soak shutdown harness · HK-09 scratch/build dirs · HK-10 Miri TB baseline · HK-11 upstream-watch fallback · HK-12 tools audit gap · HK-13 soak harness for the 72 h run · UNS-00 crate supply-chain gate.
 
 Bugs (`PLAN-units-bugs.md`): BUG-04 peer_msgs remote input · BUG-05 bitfield · BUG-26 metainfo parser · BUG-27 magnet · BUG-28 resume · BUG-35 block cache · BUG-20 blocklist gzip · BUG-23 announcer state · BUG-46 observable · BUG-16a EvTimer · BUG-15b shim Send/Sync · BUG-31 variant lifetimes · BUG-34 quark · BUG-50a shim API · BUG-08 MSE/arc4/peer-io slices · BUG-10 torrent cross-thread · BUG-15a session threads · BUG-29 makemeta worker · BUG-40 web tasks · BUG-47 subprocess · BUG-07 bandwidth · BUG-06 handshake · BUG-01 swarm doomed · BUG-02 peer_mgr counters · BUG-03 peer_mgr provenance · BUG-11a torrent casts/queue · BUG-11b torrent self-pointers · BUG-11c torrent emits · BUG-12 torrent misc · BUG-13 torrent C-API refs · BUG-14 session behaviour · BUG-16b session re-entrancy · BUG-16c alt speeds · BUG-17 session id · BUG-19 RPC validation · BUG-21 rpc_server lifetime · BUG-54 shutdown deadline · BUG-24 announcer soundness · BUG-25 UDP dual stack · BUG-41 net codecs/blocklist/mime · BUG-42 ip_cache/webseed provenance · BUG-43a DHT/LPD owner · BUG-43b UDP/uTP wrappers · BUG-43c DHT files · BUG-43d port forwarding · BUG-30 file maps · BUG-32 benc/JSON · BUG-33 serializer · BUG-36 file_posix loops · BUG-37 file capacity · BUG-38 tr_buffer/watchdir · BUG-39 disk tests · BUG-44 core utils · BUG-45 crypto/clients · BUG-49 core slice APIs · BUG-50b shim fmt/time · BUG-50c test infra · BUG-51a edit/show/create · BUG-51b remote · BUG-52 daemon · BUG-53 tools/sys crates · BUG-09 uTP tail · BUG-55a session API marking · BUG-55b peer_mgr facade marking · BUG-55c metainfo/announcer API.
 
@@ -176,4 +176,4 @@ Rustification and dead code (`PLAN-units-rustify-dc.md`): RS-01 lints · RS-02 p
 | devcheck not in ci.sh | HK-04 |
 | 193 `transmission-test-*` dirs and cause; .gitignore; scratch files; stale branches/worktrees | HK-02, HK-09 (no stale branches/worktrees exist) |
 | `docs/phase6/shutdown-timing.md` (soak exit 14 s later) | HK-08 (harness), BUG-54 (open 10 s vs 15 s question) |
-| Native x86_64 runner, multi-day soak | out of scope for agents (user) |
+| Native x86_64 runner, multi-day soak | the run is out of scope for agents (user); its harness (stop order, final image, disk hygiene) is HK-13 |
