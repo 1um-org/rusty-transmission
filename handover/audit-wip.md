@@ -37,3 +37,4 @@ TEST-ONLY functions may be removed with their tests, only as the plan's FINAL un
 - A14 done: review/utils-daemon.md (16 bugs: 3M 13L + 5 ledger; ~120/231 unsafe removable; rewrite: remote.rs, daemon start flow, edit.rs walkers). A02 started
 - A09 done: review/disk-io.md (19 bugs: 3M 16L; ~93/129 prod unsafe removable; rewrite: cache, tr_buffer, file_capacity). A04 started
 - A03 done: review/torrent.md (12 bugs: 3M 9L; ~340/383 unsafe removable; rewrite: tr_torrent object model, raw-pointer C-API layer). A12 started
+- A02 done: review/peer-wire.md (12 bugs: 1H 3M 8L; ~170/226 prod unsafe removable; rewrite: bandwidth tree, peer_socket, handshake SM, peer_msgs event queue). A13 started
