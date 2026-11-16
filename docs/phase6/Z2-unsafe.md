@@ -136,3 +136,37 @@ Unchanged modules (same unsafe and proxy in both trees): 150, all listed in the 
 - Keyword falls are not all removal. R10 found block-merging (U12 pattern) and accessor funnelling; this table shows the proxy next to each keyword count so the difference is visible. The proxy fell in total by 350 (excl. shim, 7459 -> 7109), about 5%, while the keyword count fell by 444 (about 10%).
 - Growth in `peer_io.rs` (+9 keyword, +33 proxy) is the largest growth. It is not analysed here; a reviewer should confirm it is the new code path of the P6 fixes and not a regression.
 - No file was modified except this report and the optional CSV. Scratch exports and metric scripts are outside the repo.
+
+## Growth explanation
+
+Scope: the six files that gained `unsafe` keywords, baseline `port-1to1-baseline` vs final `edbba99`. Line numbers are in `edbba99`. Added lines were traced with `git blame`. Commit names are the P6 commit that introduced the line. "Prod" means outside `#[cfg(test)]` and outside test files.
+
+**Production-only counts (excluding `#[cfg(test)]` modules and test files):**
+
+| file | prod unsafe baseline | prod unsafe final | prod growth |
+|---|---|---|---|
+| `crates/libtransmission/src/peer_io.rs` | 54 | 55 | +1 (test mod `p6_utp_drained_tests` at line 2252 holds the other 8) |
+| `crates/libtransmission/src/torrent_metainfo.rs` | 53 | 54 | +1 |
+| `crates/libtransmission/src/tests/session_test.rs` | 0 (test file) | 0 | 0 (test-file growth +1) |
+| `crates/libtransmission/src/tests/blocklist_test.rs` | 0 (test file) | 0 | 0 (test-file growth +1) |
+| `crates/libtransmission/src/tests/p6_u16_regress.rs` | 0 (new test file) | 0 | 0 (test-file growth +2) |
+| `crates/libtransmission/src/tests/p6_ue_regress.rs` | 0 (new test file) | 0 | 0 (test-file growth +2) |
+
+The production growth is +2 in total (+1 in each of the two source files). The other +16 keywords are in test code.
+
+| file:line (final) | kind | added by (commit / unit) | why needed | SAFETY comment | safe alternative without restructuring? |
+|---|---|---|---|---|---|
+| `peer_io.rs:1626` `unsafe fn utp_read_drained_after_pulse` | prod | 7dcaa82 / U5 (UB-peer_io-001) | Wraps the libutp FFI call `utp_read_drained(utp)`. In test builds the body only records the pointer. | Yes (line 1624) | No. Making it safe only moves the `unsafe {}` block inside, so the count stays the same. |
+| `peer_io.rs:2262, 2271` (`p6_utp_drained_tests`) | test | 7dcaa82 / U5 | Dereferences the session and io raw pointers while driving the session thread. | Yes | Partly. The session-thread helper could take a safe wrapper, but the test must still hold raw pointers. |
+| `peer_io.rs:2314, 2323, 2329, 2336, 2354, 2357` | test | 997bb42 / U5 R1 review | TCP guard test: `Box::from_raw` of the leaked stash, `libc::socketpair`, `libc::write`, `libc::close`, and the session-thread closure. | Yes (each one) | Partly. `std::os::unix::net::UnixStream::pair()` could replace socketpair, write, and close, but `tr_peer_socket` takes a raw fd, so one `unsafe` remains. |
+| `torrent_metainfo.rs:920` `let err = unsafe { &mut *context.error };` | prod | bcc5866 / U-F R11 follow-up (UB-torrent_metainfo-002 range check) | The benc `Handler__Context` exposes `error` as a raw pointer. The new range check needs to set the error when the piece length is out of range. The `Int64` signature used `_` for context before. | Yes (line 919) | No, not without changing the error plumbing. Other handlers in this file use the same `unsafe { (*context.error) }` pattern. |
+| `tests/session_test.rs` +3 / -2 (lines ~929, 931, 935) | test | +3 in 92b19b8 / ua (UB-blocklist-001 / UB-session-552 regression tests); -2 in 248f08d / u15 (shim::Global removal) | Calls the session, bandwidth group, and `tr_sessionSaveSettings` through raw session pointers. | Yes (each one) | Partly. The bandwidth-group read could use a safe accessor if one existed. |
+| `tests/blocklist_test.rs` (p6CidrPrefix test, line ~217) | test | 92b19b8 / ua (UB-blocklist-001 regression) | Reads `configDir()` through the raw session pointer in the test fixture. | Yes | Yes, plausibly. The same fixture pattern is used in the other two tests in that file. |
+| `tests/p6_u16_regress.rs:11` | test | 5071772 / u16 R6 fixes | Calls the C crcany `crc32iscsi_byte` as the oracle. | Yes (line 10) | No. The C oracle is the point of the test. |
+| `tests/p6_u16_regress.rs:46` | test | 5071772 / u16 R6 fixes | Calls the C function with a null pointer, which is part of the contract being tested. | Yes (line 45) | No. |
+| `tests/p6_ue_regress.rs:20` `unsafe { &*parsed.sitename }` | test | 2a89d5d / ue (UB-makemeta-001/002) | `sitename` is a raw C-string pointer in the parsed tracker URL struct. | Yes (line 19) | No, not without changing `tr_urlParseTracker`'s return type. |
+| `tests/p6_ue_regress.rs:43` `unsafe { &mut *builder_ptr }` | test | 2a89d5d / ue | Uses a leaked builder across a thread. | Yes (line 42) | Yes, plausibly. An `Arc<Mutex<_>>` or moving the builder into the thread would remove it. |
+
+**Growth lacking a SAFETY comment:** none. Every added `unsafe` above has a `// SAFETY:` comment on the line before it.
+
+**Plausibly avoidable growth:** the `ue` thread builder (`p6_ue_regress.rs:43`) and the `blocklist` fixture read (`blocklist_test.rs`). The socketpair calls in `peer_io.rs` test code are partly avoidable with `UnixStream::pair`. The production growth (`utp_read_drained_after_pulse` and the `context.error` deref in `torrent_metainfo.rs`) is not avoidable without changing the FFI wrapper or the error plumbing.
