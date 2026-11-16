@@ -48,7 +48,9 @@ for arch in $ARCHES; do
   log="$LOGDIR/docker-build-p5-$arch.log"
   echo "== building linux/$arch -> $REPO:$arch (log: $log)"
   start=$(date +%s)
-  if ! docker buildx build --platform "linux/$arch" --load --progress=plain \
+  nocache=""
+  [ "${NO_CACHE:-}" = 1 ] && nocache="--no-cache"
+  if ! docker buildx build $nocache --platform "linux/$arch" --load --progress=plain \
         -f "$DOCKERFILE" -t "$REPO:$arch" . >"$log" 2>&1; then
     echo "docker-build: build failed for linux/$arch; last lines of $log:" >&2
     tail -n 40 "$log" >&2
