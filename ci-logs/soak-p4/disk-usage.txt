@@ -1,0 +1,4 @@
+630M	/Users/amartins/Desktop/1um/rusty-transmission/target/soak/dl/ref1
+631M	/Users/amartins/Desktop/1um/rusty-transmission/target/soak/dl/ref2
+578M	/Users/amartins/Desktop/1um/rusty-transmission/target/soak/dl/rs1
+640M	/Users/amartins/Desktop/1um/rusty-transmission/target/soak/dl/rs2

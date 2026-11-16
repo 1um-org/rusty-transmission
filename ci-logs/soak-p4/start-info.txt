@@ -1,0 +1,15 @@
+start_utc=2026-11-16T02:35:12Z
+start_epoch=1794796512
+soak_timeout_s=28800
+workload_seconds=28680
+expected_end_utc=2026-11-16T10:35:12Z
+git_head=79f26414f318d2ca62332f3e627a4a804e35b747
+git_dirty_crates= M crates/libtransmission/src/clients.rs  M crates/libtransmission/src/shim/fmt.rs  M crates/libtransmission/src/shim/mod.rs  M crates/libtransmission/src/shim/slice.rs  M crates/libtransmission/src/tests/clients_test.rs  M crates/libtransmission/src/tests/mod.rs  M crates/libtransmission/src/tests/peer_msgs_test.rs  M crates/libtransmission/src/tests/utils_test.rs  M crates/libtransmission/src/utils.rs ?? crates/libtransmission/src/tests/phase4_regress.rs 
+daemon_binary=/Users/amartins/Desktop/1um/rusty-transmission/target/linux/release/transmission-daemon (copied to target/soak-bin/)
+daemon_binary_mtime=2026-11-15T22:51:03-0300
+daemon_sha256=c0b03cfe6b921a25cf7f2ed72a3b9233c8661c16a4b67e4d831bd2b12d921553
+remote_sha256=88fbaab2dc69dcebe0212feb3dfe9b891de738b8ba3cd133fbe82a77dc473d19
+reference_image=sha256:1c38d3cb4e968a8541c8ff1ad279aa19610aca89d480ffe7ef6c06679a15e08b
+dev_image=sha256:10f03e692552d73b7898c538ae3a6b374857c1f05123bce720ebefb69b841cda
+ntorrents=40 workers=3
+network_internal=true
