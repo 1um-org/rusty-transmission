@@ -58,10 +58,10 @@ fn sys_socket(domain: i32) -> tr_socket_t {
     // SAFETY: socket() takes only integer arguments and has no pointer preconditions.
     unsafe { libc::socket(domain, libc::SOCK_DGRAM, 0) }
 }
-// setsockopt with a plain-data option value (the kernel reads size_of::<T>() bytes from it)
-fn sys_setsockopt<T: Copy>(fd: tr_socket_t, level: i32, name: i32, value: &T) -> i32 {
-    // SAFETY: value is a live reference, so it is valid for the size_of::<T>() bytes passed; setsockopt only reads them.
-    unsafe { libc::setsockopt(fd, level, name, value as *const T as *const c_void, std::mem::size_of::<T>() as libc::socklen_t) }
+// setsockopt with an int option value
+fn sys_setsockopt(fd: tr_socket_t, level: i32, name: i32, value: &i32) -> i32 {
+    // SAFETY: value is a live reference to an i32, so it is valid for the size_of::<i32>() bytes passed; setsockopt only reads them.
+    unsafe { libc::setsockopt(fd, level, name, value as *const i32 as *const c_void, std::mem::size_of::<i32>() as libc::socklen_t) }
 }
 // getsockopt of an int option
 fn sys_getsockopt_int(fd: tr_socket_t, level: i32, name: i32, value: &mut i32, len: &mut libc::socklen_t) -> i32 {
@@ -78,10 +78,10 @@ fn sys_recvfrom(s: tr_socket_t, buf: &mut [u8], from: &mut libc::sockaddr_storag
     // SAFETY: buf is a live slice and recvfrom writes at most buf.len() bytes into it; from and fromlen are live exclusive references and the kernel writes at most *fromlen bytes into from (callers pass its size).
     unsafe { libc::recvfrom(s, buf.as_mut_ptr() as *mut c_void, buf.len(), 0, from as *mut libc::sockaddr_storage as *mut libc::sockaddr, fromlen) }
 }
-// sendto(sock, buf, buf.len(), 0, to, to.len()), the destination given as its raw sockaddr bytes
-fn sys_sendto(sock: tr_socket_t, buf: &[u8], to: &[u8]) -> isize {
-    // SAFETY: buf and to are live slices; sendto only reads buf.len() and to.len() bytes, and the kernel validates the sockaddr it is handed.
-    unsafe { libc::sendto(sock, buf.as_ptr() as *const c_void, buf.len(), 0, to.as_ptr() as *const libc::sockaddr, to.len() as libc::socklen_t) }
+// sendto(sock, buf, buf.len(), 0, to, tolen)
+fn sys_sendto(sock: tr_socket_t, buf: &[u8], to: *const libc::sockaddr, tolen: libc::socklen_t) -> isize {
+    // SAFETY: buf is a live slice and sendto only reads buf.len() bytes from it; to is never dereferenced by Rust, the kernel reads at most tolen bytes from it and fails with EFAULT or EINVAL for an address it cannot use.
+    unsafe { libc::sendto(sock, buf.as_ptr() as *const c_void, buf.len(), 0, to, tolen) }
 }
 // evutil_make_listen_socket_reuseable(sock)
 fn sys_make_listen_socket_reuseable(sock: tr_socket_t) -> i32 {
@@ -618,8 +618,8 @@ pub fn sendto(&self, buf: *const c_void, buflen: usize, to: *const libc::sockadd
 //|     }
 //|     else if (::sendto(sock, static_cast<char const*>(buf), buflen, 0, to, tolen) != -1)
 //|     {
-        // SAFETY: the caller of sendto guarantees buf is valid for buflen bytes and to for tolen bytes (the lengths the sendto call below hands the kernel), as upstream requires; the slices live only for this call.
-        } else if unsafe { sys_sendto(sock, shim::slice_from_raw_parts(buf as *const u8, buflen), shim::slice_from_raw_parts(to as *const u8, tolen as usize)) } != -1 {
+        // SAFETY: the caller of sendto guarantees buf is valid for buflen bytes, as upstream requires; the slice lives only for this call. to and tolen go to the kernel as pointer and length, as upstream.
+        } else if sys_sendto(sock, unsafe { shim::slice_from_raw_parts(buf as *const u8, buflen) }, to, tolen) != -1 {
 //|         return;
             return;
 //|     }
@@ -660,13 +660,11 @@ mod p6_u13_tests {
     fn sys_sendto_delivers_a_datagram_to_the_given_sockaddr_bytes() {
         let rx = UdpSocket::bind("127.0.0.1:0").unwrap();
         rx.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
-        let mut to: libc::sockaddr_in = libc::sockaddr_in { sin_family: libc::AF_INET as libc::sa_family_t, sin_port: rx.local_addr().unwrap().port().to_be(), sin_addr: libc::in_addr { s_addr: u32::from_ne_bytes([127, 0, 0, 1]) }, sin_zero: [0; 8] };
+        let to: libc::sockaddr_in = libc::sockaddr_in { sin_family: libc::AF_INET as libc::sa_family_t, sin_port: rx.local_addr().unwrap().port().to_be(), sin_addr: libc::in_addr { s_addr: u32::from_ne_bytes([127, 0, 0, 1]) }, sin_zero: [0; 8] };
         let sock = sys_socket(libc::PF_INET);
         assert!(is_valid_socket(sock));
-        let n = std::mem::size_of_val(&to);
-        // SAFETY: to is a live sockaddr_in and the slice covers exactly its n bytes.
-        let bytes = unsafe { std::slice::from_raw_parts(&mut to as *mut libc::sockaddr_in as *const u8, n) };
-        assert_eq!(sys_sendto(sock, b"hello udp", bytes), 9);
+        let n = std::mem::size_of_val(&to) as libc::socklen_t;
+        assert_eq!(sys_sendto(sock, b"hello udp", &to as *const libc::sockaddr_in as *const libc::sockaddr, n), 9);
         let mut buf = [0u8; 32];
         let (got, _) = rx.recv_from(&mut buf).unwrap();
         assert_eq!(&buf[..got], b"hello udp");
@@ -680,8 +678,7 @@ mod p6_u13_tests {
         let tx = UdpSocket::bind("127.0.0.1:0").unwrap();
         tx.send_to(b"xyz", rx.local_addr().unwrap()).unwrap();
         let mut buf = [0u8; 16];
-        // SAFETY: an all-zero sockaddr_storage is a valid value.
-        let mut from: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
+        let (mut from, _) = tr_socket_address::to_sockaddr(&tr_address::any(TR_AF_INET), tr_port::from_host(0));
         let mut len = std::mem::size_of::<libc::sockaddr_storage>() as libc::socklen_t;
         let n = sys_recvfrom(rx.as_raw_fd(), &mut buf[..15], &mut from, &mut len);
         assert_eq!(n, 3);

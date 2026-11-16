@@ -199,8 +199,8 @@ fn sys_socket(domain: i32) -> tr_socket_t {
     // SAFETY: socket() takes only integer arguments and has no pointer preconditions.
     unsafe { libc::socket(domain, libc::SOCK_DGRAM, 0) }
 }
-// setsockopt with a plain-data option value (the kernel reads size_of::<T>() bytes from it)
-fn sys_setsockopt<T: Copy>(fd: tr_socket_t, level: i32, name: i32, value: &T) -> i32 {
+// setsockopt with a plain-data option value (the kernel reads size_of::<T>() bytes from it; T: CPlain means no padding to leak)
+fn sys_setsockopt<T: CPlain>(fd: tr_socket_t, level: i32, name: i32, value: &T) -> i32 {
     // SAFETY: value is a live reference, so it is valid for the size_of::<T>() bytes passed; setsockopt only reads them.
     unsafe { libc::setsockopt(fd, level, name, value as *const T as *const c_void, std::mem::size_of::<T>() as libc::socklen_t) }
 }
@@ -215,7 +215,7 @@ fn sys_recvfrom(s: tr_socket_t, buf: &mut [u8], from: &mut libc::sockaddr_storag
     unsafe { libc::recvfrom(s, buf.as_mut_ptr() as *mut c_void, buf.len(), 0, from as *mut libc::sockaddr_storage as *mut libc::sockaddr, fromlen) }
 }
 // sendto(sock, buf, buf.len(), 0, to, sizeof(*to)) for a sockaddr_in or sockaddr_in6
-fn sys_sendto<T: Copy>(sock: tr_socket_t, buf: &[u8], to: &T) -> isize {
+fn sys_sendto<T: CPlain>(sock: tr_socket_t, buf: &[u8], to: &T) -> isize {
     // SAFETY: buf is a live slice and to a live reference to a whole sockaddr value of size_of::<T>() bytes; sendto only reads them.
     unsafe { libc::sendto(sock, buf.as_ptr() as *const c_void, buf.len(), 0, to as *const T as *const libc::sockaddr, std::mem::size_of::<T>() as libc::socklen_t) }
 }
@@ -245,7 +245,7 @@ fn address_of_storage(from: &libc::sockaddr_storage) -> Option<tr_socket_address
 }
 // the info-hash string of a mediator torrent entry (upstream's string_view field)
 fn torrent_info_hash_str(tor: &tr_lpd__Mediator__TorrentInfo) -> &[u8] {
-    // SAFETY: info_hash_str points at the mediator's info-hash string, which stays live while the entry does (the string_view contract of tr_lpd__Mediator__TorrentInfo).
+    // SAFETY: the view points into the mediator's torrent info, which outlives this call (the string_view contract of tr_lpd__Mediator__TorrentInfo).
     unsafe { &*tor.info_hash_str }
 }
 // C plain-data structs for which the all-zero bit pattern is a valid value (C++ `T x = {}`)
@@ -260,7 +260,7 @@ macro_rules! c_plain {
         }
     })* };
 }
-c_plain!(libc::sockaddr_storage, libc::sockaddr_in, libc::sockaddr_in6, libc::ip_mreq, libc::ipv6_mreq);
+c_plain!(i32, u32, libc::in_addr, libc::sockaddr_storage, libc::sockaddr_in, libc::sockaddr_in6, libc::ip_mreq, libc::ipv6_mreq);
 // memcpy(&dst, &src, len) of the leading sockaddr bytes of a sockaddr_storage into a sockaddr_in or sockaddr_in6
 fn copy_sockaddr<T: CPlain>(dst: &mut T, src: &libc::sockaddr_storage, len: libc::socklen_t) {
     let n = (len as usize).min(std::mem::size_of::<T>()).min(std::mem::size_of::<libc::sockaddr_storage>());
