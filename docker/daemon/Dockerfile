@@ -20,11 +20,18 @@ COPY tools ./tools
 COPY upstream/third-party ./upstream/third-party
 COPY upstream/web/public_html ./upstream/web/public_html
 
+# Source-tree hash (same file set and command as scripts/docker-ci.sh): recorded in the image, asserted by docker-ci.
+RUN { find Cargo.toml Cargo.lock crates -type f -not -path '*/transmission-test-*' -not -path '*/target/*' -not -path '*/__pycache__/*' \
+      | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1; } > /src-hash.txt \
+ && echo "source-hash $(cat /src-hash.txt)"
+
 ENV CARGO_TERM_COLOR=never
+# The cached target dir decides staleness by mtime; touch every workspace file so cargo always recompiles from these sources.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/target \
-    cargo build --release --locked -p daemon -p utils \
+    find crates tools -type f -exec touch {} + \
+ && cargo build --release --locked -p daemon -p utils \
  && mkdir -p /out \
  && for b in transmission-daemon transmission-remote transmission-create transmission-edit transmission-show; do \
       install -m 0755 -s "target/release/$b" "/out/$b"; \
@@ -35,6 +42,8 @@ FROM debian:trixie-slim
 
 ARG UID=1000
 ARG GID=1000
+ARG GIT_COMMIT=unknown
+ARG GIT_DIRTY=unknown
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
@@ -46,12 +55,15 @@ RUN apt-get update \
  && mkdir -p /config /downloads/complete /downloads/incomplete /watch \
  && chown -R "$UID:$GID" /config /downloads /watch
 
+LABEL org.rusty-transmission.git-commit="$GIT_COMMIT" org.rusty-transmission.git-dirty="$GIT_DIRTY"
+COPY --from=builder /src-hash.txt /usr/share/doc/transmission/source-hash.txt
 COPY --from=builder /out/ /usr/local/bin/
 COPY --from=builder /src/upstream/web/public_html /usr/share/transmission/public_html
 COPY --from=builder /src/COPYING /usr/share/doc/transmission/COPYING
 COPY docker/daemon/entrypoint.sh docker/daemon/healthcheck.sh /usr/local/bin/
 RUN chmod 0755 /usr/local/bin/entrypoint.sh /usr/local/bin/healthcheck.sh
 
+LABEL org.rusty-transmission.source-hash-file=/usr/share/doc/transmission/source-hash.txt
 ENV TRANSMISSION_WEB_HOME=/usr/share/transmission/public_html \
     HOME=/config
 

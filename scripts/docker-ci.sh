@@ -9,6 +9,7 @@
 # IMAGE=rusty-transmission/transmission:<arch> PLATFORM=<platform> scripts/docker-smoke.sh.
 # A failed build skips that platform's smoke test (reported as "build"). The platforms run one after the other, all of
 # them even after a failure. Per-step logs: ci-logs/docker-build-p5-<arch>.log, ci-logs/docker-smoke-p5-<arch>.log.
+# Also asserts image label commit == HEAD and image source hash == host hash (else FAIL: stale image). NO_CACHE=1 passes --no-cache.
 # Env: IMAGE_REPO (default rusty-transmission/transmission), BUILD_TIMEOUT (secs, default 3000), SMOKE_TIMEOUT (default 2400).
 set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -18,7 +19,7 @@ PLATFORMS="${PLATFORMS:-linux/arm64 linux/amd64}"
 REPO="${IMAGE_REPO:-rusty-transmission/transmission}"
 BUILD_TIMEOUT="${BUILD_TIMEOUT:-3000}"
 SMOKE_TIMEOUT="${SMOKE_TIMEOUT:-2400}"
-LOG="$root/ci-logs/docker-ci-p5.log"
+LOG="${DOCKER_CI_LOG:-$root/ci-logs/docker-ci-p5.log}"
 mkdir -p "$root/ci-logs"; : >"$LOG"
 exec > >(tee -a "$LOG") 2>&1
 
@@ -41,17 +42,42 @@ done
 [ ${#PLATS[@]} -gt 0 ] || verdict "no platform given"
 command -v docker >/dev/null || verdict "docker not found"
 
+# Source hash over the file set the Dockerfile copies (Cargo.toml, Cargo.lock, crates/**), same command as in the Dockerfile.
+if command -v sha256sum >/dev/null; then SHA=(sha256sum); else SHA=(shasum -a 256); fi
+host_hash() { find Cargo.toml Cargo.lock crates -type f -not -path '*/transmission-test-*' -not -path '*/target/*' -not -path '*/__pycache__/*' \
+  | LC_ALL=C sort | xargs "${SHA[@]}" | "${SHA[@]}" | cut -d' ' -f1; }
+# check_image <image> <head> <host-hash>: 0 if label commit == head and image source hash == host hash
+check_image() {
+  local lc ih
+  lc=$(docker image inspect -f '{{index .Config.Labels "org.rusty-transmission.git-commit"}}' "$1" 2>/dev/null)
+  ih=$(docker run --rm --platform "$4" --entrypoint cat "$1" /usr/share/doc/transmission/source-hash.txt 2>/dev/null | tr -d '[:space:]')
+  say "image $1 label-commit=$lc head=$2 image-source-hash=$ih host-source-hash=$3"
+  [ "$lc" = "$2" ] && [ -n "$ih" ] && [ "$ih" = "$3" ]
+}
+HEAD_COMMIT=$(git rev-parse HEAD); HOST_HASH=$(host_hash)
+DIRTY=clean; git diff --quiet HEAD -- Cargo.toml Cargo.lock crates tools || DIRTY=dirty
+say "# commit=$HEAD_COMMIT dirty=$DIRTY source-hash=$HOST_HASH"
+if [ "${DOCKER_CI_CHECK_ONLY:-}" = 1 ]; then   # negative-check hook: only assert for $CHECK_IMAGE
+  HOST_HASH="${FORCE_HOST_HASH:-$HOST_HASH}"
+  check_image "$CHECK_IMAGE" "$HEAD_COMMIT" "$HOST_HASH" "${CHECK_PLATFORM:-linux/arm64}" || { echo "DOCKER-CI FAIL: stale image"; exit 1; }
+  echo "DOCKER-CI PASS"; exit 0
+fi
+
 say "# docker-ci platforms=${PLATS[*]} repo=$REPO git=$(git rev-parse --short HEAD 2>/dev/null) host=$(uname -m)"
 FAILED=(); ROWS=()
 for plat in "${PLATS[@]}"; do
   arch="${plat#linux/}"; image="$REPO:$arch"
-  say "== $plat: build"
+  HEAD_COMMIT=$(git rev-parse HEAD); HOST_HASH=$(host_hash)   # per platform: other work may commit between builds
+  say "== $plat: build (commit=$HEAD_COMMIT source-hash=$HOST_HASH)"
   t0=$(date +%s)
   bounded "$BUILD_TIMEOUT" "$root/scripts/docker-build.sh" "$arch"; brc=$?
   bsecs=$(( $(date +%s) - t0 ))
   if [ $brc != 0 ]; then
     say "FAIL: build of $plat (exit $brc, see ci-logs/docker-build-p5-$arch.log)"
     FAILED+=("$plat build"); ROWS+=("$plat|FAIL (${bsecs}s)|skipped"); continue
+  fi
+  if ! check_image "$image" "$HEAD_COMMIT" "$HOST_HASH" "$plat"; then
+    say "FAIL: stale image $plat"; FAILED+=("stale image $plat"); ROWS+=("$plat|ok (${bsecs}s)|stale"); continue
   fi
   say "== $plat: smoke"
   t1=$(date +%s)

@@ -50,8 +50,11 @@ for arch in $ARCHES; do
   start=$(date +%s)
   nocache=""
   [ "${NO_CACHE:-}" = 1 ] && nocache="--no-cache"
-  if ! docker buildx build $nocache --platform "linux/$arch" --load --progress=plain \
-        -f "$DOCKERFILE" -t "$REPO:$arch" . >"$log" 2>&1; then
+  gcommit=$(git rev-parse HEAD 2>/dev/null || echo unknown); gdirty=clean
+  git diff --quiet HEAD -- Cargo.toml Cargo.lock crates tools 2>/dev/null || gdirty=dirty
+  echo "docker-build: commit=$gcommit dirty=$gdirty" | tee "$log"
+  if ! docker buildx build $nocache --build-arg "GIT_COMMIT=$gcommit" --build-arg "GIT_DIRTY=$gdirty" --platform "linux/$arch" --load --progress=plain \
+        -f "$DOCKERFILE" -t "$REPO:$arch" . >>"$log" 2>&1; then
     echo "docker-build: build failed for linux/$arch; last lines of $log:" >&2
     tail -n 40 "$log" >&2
     exit 1
