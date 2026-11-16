@@ -58,9 +58,9 @@ Status: todo / running (worker) / done (commit, evidence).
 - I1 integration + G3; D1 `scripts/docker-ci.sh`. — running: I1a (haiku) merges ua, uc, u1 (Part A); R1 review (sonnet) of u2/u5/u6 → fixes → I1b merges u2, u5, u6 + Part B G3 (difftest-lib, difftest-peer, rpc-diff, disk-compat, swarm subset incl. uTP+limit / verify / blocklist, u11 reproducer, miri for touched modules, smoke) → D1 docker-ci
 
 ### Batch 2
-- UB fix U-B: UB-rpc-400/401/402 (session_alt_speeds, rpcimpl, variant_json). — running (sonnet)
-- UD fix U-D: UB-edit-300/301, UB-utils-004 (utils/edit.rs, utils.rs). — running (sonnet)
-- UE fix U-E: UB-makemeta-001/002, UB-web_utils-001 (makemeta.rs, web_utils.rs). — running (sonnet)
+- UB fix U-B: UB-rpc-400/401/402 (session_alt_speeds, rpcimpl, variant_json). — branch done p6-ub b83f944 (3 fixed; clamp minutes to 1439; expected rpc-diff diffs: protocol.0086/.0092 batch-empty, hang-alt_speed_time_end-1/-60, d163 seed_ratio_limit 1e57/1e100/1e308 → null; CI 765/0/14)
+- UD fix U-D: UB-edit-300/301, UB-utils-004 (utils/edit.rs, utils.rs). — branch done p6-ud 526ddde (3 fixed; new [[test]] in crates/utils/Cargo.toml; CI 766/0/14)
+- UE fix U-E: UB-makemeta-001/002, UB-web_utils-001 (makemeta.rs, web_utils.rs). — branch done p6-ue 478b0ef (makemeta-001/002 fixed; web_utils-001 premise wrong → leave; CI 765/0/14)
 - U3 refactor: clients.rs, values.rs, tr_strbuf.rs. — running (sonnet)
 - U7 refactor: variant_benc.rs, announcer_http.rs.
 - U11 `shim::Global` design study (analysis only): can `unsafe fn get` become safe without re-entrancy deadlocks; per-global access map; plus `Result`-errors pilot proposal (Z4).
@@ -77,6 +77,7 @@ Status: todo / running (worker) / done (commit, evidence).
 Large, upstream-churning modules (session, torrent, peer_mgr, rpcimpl, announcer*, web, webseed, peer_msgs, handshake, resume) are deliberately left for a later tranche (G5 / PLAN "refactor stable modules first"), except bug fixes.
 
 ## Log
+- 2026-11-16 (later): I1a (haiku) cherry-picked ua 92b19b8, uc c7ac65f, u1 e5a3149 onto port, CI gate running. R1 review efe28ab (`docs/phase6/R1-review.md`): u5 HIGH use-after-free of `this` after `can_read_wrapper` (TCP path) + LOW; u2 MEDIUM (verify worker never joined on shutdown; UB-verify-001 claim) + 4 LOW; u6 2 LOW — sent back to the unit workers (fix-ups on p6-u5/u2/u6 running). R2 review (sonnet) of u1/ub/ud/ue running → `docs/phase6/R2-review.md`; check the UB-rpc-400 clamp (1440) finding first. U3 (clients/values/tr_strbuf) running. Next: after fix-ups, I1b = merge u2, u5, u6, ub, ud, ue (+u3 if reviewed) and Part B G3 (difftest-lib, difftest-peer, difftest-parsers, rpc-diff with the expected diffs above, disk-compat, swarm subset incl. uTP+limit / verify / blocklist, `scripts/u11.sh` reproducer for UB-peer_io-001, miri for touched modules, smoke-webui), then D1 docker-ci, then D-604 (DEVIATIONS categories, integrated units) and batch 3.
 - 2026-11-16: user acceptance run on the Phase 5 image: REAL-TORRENT PASS (D-603, `ci-logs/real-torrent-20261116-091545.log`); `handover/phase-6.md` must put the re-run command for the final Phase 6 image at the top.
 - 2026-11-16: batch 0 closed (U0a 7a058b7, U0b ae0d7be, U0c 4598f51); batch 1 revised and started.
 - 2026-11-16: tag `port-1to1-baseline` (31c323b); brief + this plan (D-601, D-602).
