@@ -113,10 +113,8 @@ pub fn ParseInt(benc: &mut &[u8]) -> Option<i64> {
 //|     if ((walk[0] == '0' && (isdigit(static_cast<unsigned char>(walk[1])) != 0)) ||
 //|         (walk[0] == '-' && walk[1] == '0' && (isdigit(static_cast<unsigned char>(walk[2])) != 0)))
 //|     {
-    // SAFETY: isdigit() is called with a value in the range of unsigned char.
-    if (walk[0] == b'0' && (unsafe { libc::isdigit(walk[1] as i32) } != 0))
-    // SAFETY: isdigit() is called with a value in the range of unsigned char.
-        || (walk[0] == b'-' && walk[1] == b'0' && (unsafe { libc::isdigit(walk[2] as i32) } != 0))
+    if (walk[0] == b'0' && walk[1].is_ascii_digit())
+        || (walk[0] == b'-' && walk[1] == b'0' && walk[2].is_ascii_digit())
     {
 //|         return {};
         return None;
@@ -168,8 +166,7 @@ pub fn ParseString<'a>(benc: &mut &'a [u8]) -> Option<&'a [u8]> {
     let mut svtmp: &[u8] = &(*benc)[0..colon_pos];
 //|     if (!std::all_of(std::begin(svtmp), std::end(svtmp), [](auto ch) { return isdigit(static_cast<unsigned char>(ch)) != 0; }))
 //|     {
-    // SAFETY: isdigit() is called with a value in the range of unsigned char.
-    if !svtmp.iter().all(|ch| { (unsafe { libc::isdigit(*ch as i32) }) != 0 }) {
+    if !svtmp.iter().all(|ch| ch.is_ascii_digit()) {
 //|         return {};
         return None;
 //|     }
@@ -274,8 +271,7 @@ impl MyHandler {
 //|
 //|         *variant = value;
         // [gap: tr_variant template operator= overload for Val = int64_t; ordinal assumed]
-        // SAFETY: variant is a live node of the tree under construction, returned by get_node().
-        unsafe { (*variant).operator_assign(value); }
+        node_mut(variant).operator_assign(value);
 //|         return true;
         return true;
 //|     }
@@ -292,10 +288,7 @@ impl MyHandler {
 //|         {
             if !variant.is_null() {
 //|             *variant = inplace_ ? tr_variant::unmanaged_string(sv) : tr_variant{ sv };
-                // SAFETY: variant is a live node of the tree under construction, returned by get_node().
-                unsafe {
-                    *variant = if self.inplace_ { tr_variant::unmanaged_string(sv) } else { tr_variant::new__2(sv) };
-                }
+                *node_mut(variant) = if self.inplace_ { tr_variant::unmanaged_string(sv) } else { tr_variant::new__2(sv) };
 //|             return true;
                 return true;
 //|         }
@@ -323,8 +316,7 @@ impl MyHandler {
         }
 //|
 //|         tr_variantInitDict(variant, 0);
-        // SAFETY: variant is a live node of the tree under construction, returned by get_node().
-        unsafe { tr_variantInitDict(&mut *variant, 0); }
+        tr_variantInitDict(node_mut(variant), 0);
 //|         stack_.push_back(variant);
         self.stack_.push_back(variant);
 //|         return true;
@@ -381,8 +373,7 @@ impl MyHandler {
         }
 //|
 //|         tr_variantInitList(variant, 0);
-        // SAFETY: variant is a live node of the tree under construction, returned by get_node().
-        unsafe { tr_variantInitList(&mut *variant, 0); }
+        tr_variantInitList(node_mut(variant), 0);
 //|         stack_.push_back(variant);
         self.stack_.push_back(variant);
 //|         return true;
@@ -432,20 +423,16 @@ impl MyHandler {
         else {
             let parent: *mut tr_variant = *self.stack_.back().unwrap();
             // [gap: tr_variant::holds_alternative<Val> template member; written with a turbofish]
-            // SAFETY: parent is a live node of the tree under construction, pushed by StartDict/StartArray.
-            if !parent.is_null() && unsafe { (*parent).holds_alternative::<tr_variant__Vector>() } {
+            if !parent.is_null() && node_mut(parent).holds_alternative::<tr_variant__Vector>() {
 //|             node = tr_variantListAdd(parent);
-                // SAFETY: parent is a live node of the tree under construction, pushed by StartDict/StartArray.
-                node = unsafe { tr_variantListAdd(Some(&mut *parent)) };
+                node = tr_variantListAdd(Some(node_mut(parent)));
 //|         }
             }
 //|         else if (key_ && parent != nullptr && parent->holds_alternative<tr_variant::Map>())
 //|         {
-            // SAFETY: parent is a live node of the tree under construction, pushed by StartDict/StartArray.
-            else if self.key_.is_some() && !parent.is_null() && unsafe { (*parent).holds_alternative::<tr_variant__Map>() } {
+            else if self.key_.is_some() && !parent.is_null() && node_mut(parent).holds_alternative::<tr_variant__Map>() {
 //|             node = tr_variantDictAdd(parent, *key_);
-                // SAFETY: parent is a live node of the tree under construction, pushed by StartDict/StartArray.
-                node = unsafe { tr_variantDictAdd(Some(&mut *parent), self.key_.unwrap()) };
+                node = tr_variantDictAdd(Some(node_mut(parent)), self.key_.unwrap());
 //|             key_.reset();
                 self.key_ = None;
 //|         }
@@ -465,6 +452,16 @@ pub struct MyHandler {
     pub inplace_: bool,
     pub stack_: std::collections::VecDeque<*mut tr_variant>,
     pub key_: Option<tr_quark>,
+}
+/// Reborrows a node of the tree under construction. Private to this module: every pointer passed in is
+/// non-null and comes from `get_node()` (a node just added to the tree) or from `stack_` (nodes pushed by
+/// StartDict/StartArray), all of which point into the tree rooted at `top_`, which outlives the parse; the
+/// parse is single-threaded and each returned reference is used only for the duration of one call, so no
+/// other reference to the same node is live.
+fn node_mut<'a>(p: *mut tr_variant) -> &'a mut tr_variant {
+    debug_assert!(!p.is_null());
+    // SAFETY: see the invariants documented above; p is a live, non-null, uniquely accessed tree node.
+    unsafe { &mut *p }
 }
 impl benc::Handler for MyHandler {
     fn Int64(&mut self, a: i64, context: &benc::Handler__Context) -> bool {
@@ -540,24 +537,25 @@ pub type OutBuf = Vec<u8>;
 //|
 //| [[nodiscard]] auto sorted_entries(tr_variant::Map const& map)
 //| {
-pub fn sorted_entries(map: &tr_variant__Map) -> Vec<(&'static [u8], *const tr_variant)> {
+pub fn sorted_entries(map: &tr_variant__Map) -> Vec<(&'static [u8], &tr_variant)> {
 //|     static auto constexpr N = 32U;
     const N: u32 = 32;
 //|     auto entries = small::vector<std::pair<std::string_view, tr_variant const*>, N>{};
     // [deviation: variant_benc.002]
-    let mut entries: Vec<(&'static [u8], *const tr_variant)> = Vec::new();
+    let mut entries: Vec<(&'static [u8], &tr_variant)> = Vec::new();
 //|     entries.reserve(map.size());
     entries.reserve(map.size());
 //|     for (auto const& [key, child] : map)
 //|     {
     for (key, child) in map.iter() {
 //|         entries.emplace_back(tr_quark_get_string_view(key), &child);
-        entries.push((tr_quark_get_string_view(*key), child as *const tr_variant));
+        entries.push((tr_quark_get_string_view(*key), child));
 //|     }
     }
 //|
 //|     std::sort(std::begin(entries), std::end(entries));
-    entries.sort_unstable_by(|a, b| a.cmp(b));
+    // pair<string_view, pointer> ordering: key first, then the address of the child
+    entries.sort_unstable_by(|a, b| a.0.cmp(b.0).then_with(|| (a.1 as *const tr_variant).cmp(&(b.1 as *const tr_variant))));
 //|     return entries;
     return entries;
 //| }
@@ -567,7 +565,7 @@ pub fn sorted_entries(map: &tr_variant__Map) -> Vec<(&'static [u8], *const tr_va
 //| {
 //|     void operator()(std::monostate /*unused*/) const
 //|     {
-impl BencWriter {
+impl BencWriter<'_> {
     pub fn operator_call(&self, _: ()) {
 //|     }
     }
@@ -575,7 +573,7 @@ impl BencWriter {
 //|
 //|     void operator()(std::nullptr_t) const
 //|     {
-impl BencWriter {
+impl BencWriter<'_> {
     // [gap: std::nullptr_t parameter written as ()]
     pub fn operator_call__2(&self, _: ()) {
 //|         write_string(""sv);
@@ -586,7 +584,7 @@ impl BencWriter {
 //|
 //|     void operator()(bool val) const
 //|     {
-impl BencWriter {
+impl BencWriter<'_> {
     pub fn operator_call__3(&self, val: bool) {
 //|         append_literal(val ? "i1e"sv : "i0e"sv);
         self.append_literal(if val { sv!("i1e") } else { sv!("i0e") });
@@ -596,7 +594,7 @@ impl BencWriter {
 //|
 //|     void operator()(int64_t val) const
 //|     {
-impl BencWriter {
+impl BencWriter<'_> {
     pub fn operator_call__4(&self, val: i64) {
 //|         write_int(val);
         self.write_int(val);
@@ -606,7 +604,7 @@ impl BencWriter {
 //|
 //|     void operator()(double val) const
 //|     {
-impl BencWriter {
+impl BencWriter<'_> {
     pub fn operator_call__5(&self, val: f64) {
 //|         write_real(val);
         self.write_real(val);
@@ -616,7 +614,7 @@ impl BencWriter {
 //|
 //|     void operator()(std::string_view sv) const
 //|     {
-impl BencWriter {
+impl BencWriter<'_> {
     pub fn operator_call__6(&self, sv: &[u8]) {
 //|         write_string(sv);
         self.write_string(sv);
@@ -626,11 +624,10 @@ impl BencWriter {
 //|
 //|     void operator()(tr_variant::Vector const& vec) const
 //|     {
-impl BencWriter {
+impl BencWriter<'_> {
     pub fn operator_call__7(&self, vec: &tr_variant__Vector) {
 //|         out_.push_back('l');
-        // SAFETY: out_ points at the buffer owned by the caller of to_benc_string, which outlives the writer, as in upstream.
-        unsafe { (*self.out_).push(b'l'); }
+        self.out_.borrow_mut().push(b'l');
 //|         for (auto const& child : vec)
 //|         {
         for child in vec.iter() {
@@ -639,19 +636,17 @@ impl BencWriter {
 //|         }
         }
 //|         out_.push_back('e');
-        // SAFETY: out_ points at the buffer owned by the caller of to_benc_string, which outlives the writer, as in upstream.
-        unsafe { (*self.out_).push(b'e'); }
+        self.out_.borrow_mut().push(b'e');
 //|     }
     }
 }
 //|
 //|     void operator()(tr_variant::Map const& map) const
 //|     {
-impl BencWriter {
+impl BencWriter<'_> {
     pub fn operator_call__8(&self, map: &tr_variant__Map) {
 //|         out_.push_back('d');
-        // SAFETY: out_ points at the buffer owned by the caller of to_benc_string, which outlives the writer, as in upstream.
-        unsafe { (*self.out_).push(b'd'); }
+        self.out_.borrow_mut().push(b'd');
 //|         auto entries = sorted_entries(map);
         let mut entries = sorted_entries(map);
 //|         for (auto const& [key, child] : entries)
@@ -660,13 +655,11 @@ impl BencWriter {
 //|             write_string(key);
             self.write_string(key);
 //|             child->visit(*this);
-            // SAFETY: child points at an element of `map`, which outlives this call.
-            unsafe { (**child).visit__2(*self); }
+            child.visit__2(*self);
 //|         }
         }
 //|         out_.push_back('e');
-        // SAFETY: out_ points at the buffer owned by the caller of to_benc_string, which outlives the writer, as in upstream.
-        unsafe { (*self.out_).push(b'e'); }
+        self.out_.borrow_mut().push(b'e');
 //|     }
     }
 }
@@ -678,67 +671,62 @@ impl BencWriter {
 // [no-equivalent: access specifier]
 //|     void write_string(std::string_view sv) const
 //|     {
-impl BencWriter {
+impl BencWriter<'_> {
     fn write_string(&self, sv: &[u8]) {
 //|         fmt::format_to(fmt::appender(out_), "{:d}:{:s}", std::size(sv), sv);
-        // SAFETY: out_ points at the buffer owned by the caller of to_benc_string, which outlives the writer, as in upstream.
-        unsafe { bwrite!((*self.out_), "{}:{}", sv.len(), B(sv)); }
+        bwrite!(self.out_.borrow_mut(), "{}:{}", sv.len(), B(sv));
 //|     }
     }
 }
 //|
 //|     void write_int(int64_t val) const
 //|     {
-impl BencWriter {
+impl BencWriter<'_> {
     fn write_int(&self, val: i64) {
 //|         fmt::format_to(fmt::appender(out_), "i{:d}e", val);
-        // SAFETY: out_ points at the buffer owned by the caller of to_benc_string, which outlives the writer, as in upstream.
-        unsafe { bwrite!((*self.out_), "i{}e", val); }
+        bwrite!(self.out_.borrow_mut(), "i{}e", val);
 //|     }
     }
 }
 //|
 //|     void write_real(double val) const
 //|     {
-impl BencWriter {
+impl BencWriter<'_> {
     fn write_real(&self, val: f64) {
 //|         auto buf = std::array<char, 64>{};
         let mut buf: [u8; 64] = [0; 64];
 //|         auto const* const out_ptr = fmt::format_to(std::data(buf), "{:f}", val);
         // [deviation: variant_benc.005]
         // [upstream-bug: UB-variant_benc-001]
-        // SAFETY: buf is valid for writes of buf.len() bytes; format_to_n never writes more.
-        let res = unsafe { format_to_n(buf.as_mut_ptr(), buf.len(), format_args!("{:.6}", val)) };
+        let formatted = bformat!("{:.6}", val);
         // upstream writes past the end of buf here (UB); Rust panics instead (RULEBOOK 3.1)
-        assert!(res.size <= buf.len(), "write_real: formatted double exceeds the 64-byte buffer");
-        let out_ptr: *const u8 = res.out as *const u8;
+        assert!(formatted.len() <= buf.len(), "write_real: formatted double exceeds the 64-byte buffer");
+        buf[..formatted.len()].copy_from_slice(&formatted);
 //|         write_string({ std::data(buf), static_cast<size_t>(out_ptr - std::data(buf)) });
-        // SAFETY: out_ptr and buf.as_ptr() point into the same array and the prefix between them was written above.
-        self.write_string(unsafe { slice_from_raw_parts(buf.as_ptr(), out_ptr.offset_from(buf.as_ptr()) as usize) });
+        self.write_string(&buf[..formatted.len()]);
 //|     }
     }
 }
 //|
 //|     void append_literal(std::string_view literal) const
 //|     {
-impl BencWriter {
+impl BencWriter<'_> {
     fn append_literal(&self, literal: &[u8]) {
 //|         out_.append(std::data(literal), std::data(literal) + std::size(literal));
-        // SAFETY: out_ points at the buffer owned by the caller of to_benc_string, which outlives the writer, as in upstream.
-        unsafe { (*self.out_).extend_from_slice(literal); }
+        self.out_.borrow_mut().extend_from_slice(literal);
 //|     }
     }
 }
 //| };
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
-pub struct BencWriter {
-    pub out_: *mut OutBuf,
+pub struct BencWriter<'a> {
+    pub out_: &'a std::cell::RefCell<OutBuf>,
 }
 // [gap: the visitor protocol of tr_variant::visit__2 is not specified by the rulebook; BencWriter exposes operator_call..operator_call__8 and is passed by value (it is Copy)]
 // [glue: R4.11] tr_variant__Visitor (variant.rs) has one method per alternative of the variant; std::string and std::string_view
 // both select operator()(std::string_view), Vector and Map select the Vector/Map overloads (operator_call__7/__8 above).
-impl tr_variant__Visitor for BencWriter {
+impl tr_variant__Visitor for BencWriter<'_> {
     type Output = ();
     fn operator_call(&mut self, value: &()) { BencWriter::operator_call(self, *value) }
     fn operator_call__2(&mut self, value: &shim::nullptr_t) { BencWriter::operator_call__2(self, ()) }
@@ -766,12 +754,12 @@ impl tr_variant_serde {
         use to_string_helpers::*;
 //|
 //|     auto buf = OutBuf{};
-        let mut buf = OutBuf::new();
+        let buf = std::cell::RefCell::new(OutBuf::new());
 //|     var.visit(BencWriter{ buf });
-        var.visit__2(BencWriter { out_: &mut buf as *mut OutBuf });
+        var.visit__2(BencWriter { out_: &buf });
 //|     return fmt::to_string(buf);
         // [deviation: variant_benc.006]
-        return buf;
+        return buf.into_inner();
 //| }
     }
 }

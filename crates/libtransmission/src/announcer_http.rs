@@ -110,8 +110,7 @@ beprint!("{}\n[raw]{}", B(description), B(direction_sv));
 for ch in message.iter().copied() {
 //|         if (isprint(ch) != 0)
 //|         {
-// SAFETY: isprint accepts any unsigned char value, as upstream
-if unsafe { libc::isprint(ch as i32) } != 0 {
+if ch.is_ascii_graphic() || ch == b' ' {
 //|             out << ch;
 // [deviation: announcer_http.100]
 beprint!("{}", B(&[ch]));
@@ -218,8 +217,7 @@ let did_connect = web_response.did_connect;
 let did_timeout = web_response.did_timeout;
 let vdata = web_response.user_data;
 //|     auto const& log_name = static_cast<http_announce_data const*>(vdata)->log_name;
-// SAFETY: vdata is the request state handed to fetch(); it lives until onAnnounceDone frees it, after this call
-let log_name = unsafe { &(*(vdata as *const http_announce_data)).log_name };
+let log_name = &announce_data_mut(vdata as *mut http_announce_data).log_name;
 //|
 //|     response.did_connect = did_connect;
 response.did_connect = did_connect;
@@ -236,8 +234,7 @@ tr_logAddTrace!(b"Got announce response".to_vec(), log_name);
         let response_str = tr_webGetResponseStr(status);
 //|         response.errmsg = fmt::format("Tracker HTTP response {:d} ({:s})", status, response_str);
         // [deviation: announcer_http.103]
-        // SAFETY: tr_webGetResponseStr returns a static NUL-terminated string
-        let response_str_sv = unsafe { cstr_to_sv(response_str) };
+        let response_str_sv = response_str_to_sv(response_str);
         // [deviation: announcer_http.103]
         response.errmsg = bformat!("Tracker HTTP response {} ({})", status, B(response_str_sv));
 //|
@@ -294,15 +291,14 @@ let vdata = web_response.user_data;
 let data = vdata as *mut http_announce_data;
 //|
 //|     auto const got_all_responses = ++data->requests_answered_count == data->requests_sent_count;
-// SAFETY: data is the live request state passed to fetch(); it is freed only at the end of this function
-let got_all_responses = unsafe {
-    (*data).requests_answered_count = (*data).requests_answered_count.wrapping_add(1);
-    (*data).requests_answered_count == (*data).requests_sent_count
+let got_all_responses = {
+    let d = announce_data_mut(data);
+    d.requests_answered_count = d.requests_answered_count.wrapping_add(1);
+    d.requests_answered_count == d.requests_sent_count
 };
 //|
 //|     TR_ASSERT(data->on_response);
-// SAFETY: data is live (see above)
-let has_on_response = unsafe { (*data).on_response.is_some() };
+let has_on_response = announce_data_mut(data).on_response.is_some();
 TR_ASSERT!(has_on_response);
 //|     if (data->on_response)
 //|     {
@@ -310,31 +306,26 @@ TR_ASSERT!(has_on_response);
 //|         tr_announce_response response;
         let mut response = tr_announce_response::new();
 //|         response.info_hash = data->info_hash;
-        // SAFETY: data is live (see above)
-        response.info_hash = unsafe { (*data).info_hash };
+        response.info_hash = announce_data_mut(data).info_hash;
 //|
 //|         if (handleAnnounceResponse(web_response, response))
 //|         {
         if handleAnnounceResponse(web_response, &mut response) {
 //|             data->on_response(response);
-            // SAFETY: data is live; the callback does not free it
-            unsafe { ((*data).on_response.as_mut().unwrap())(&response) };
+            // the callback does not free data
+            (announce_data_mut(data).on_response.as_mut().unwrap())(&response);
 //|             data->succeeded = true;
-            // SAFETY: data is live (see above)
-            unsafe { (*data).succeeded = true };
+            announce_data_mut(data).succeeded = true;
 //|         }
         }
 //|         else if (!data->succeeded)
 //|         {
-        // SAFETY: data is live (see above)
-        else if !unsafe { (*data).succeeded } {
+        else if !announce_data_mut(data).succeeded {
 //|             if (!data->failed_response || tr_announce_response::compare_failed(*data->failed_response, response) < 0)
 //|             {
-            // SAFETY: data is live (see above)
-            if unsafe { (*data).failed_response.is_none() || tr_announce_response::compare_failed((*data).failed_response.as_ref().unwrap(), &response) < 0 } {
+            if { let d = announce_data_mut(data); d.failed_response.is_none() || tr_announce_response::compare_failed(d.failed_response.as_ref().unwrap(), &response) < 0 } {
 //|                 data->failed_response = std::move(response);
-                // SAFETY: data is live (see above)
-                unsafe { (*data).failed_response = Some(response) };
+                announce_data_mut(data).failed_response = Some(response);
 //|             }
             }
 //|
@@ -342,8 +333,8 @@ TR_ASSERT!(has_on_response);
 //|             {
             if got_all_responses {
 //|                 data->on_response(*data->failed_response);
-                // SAFETY: data is live; failed_response was set above or by an earlier response
-                unsafe { ((*data).on_response.as_mut().unwrap())((*data).failed_response.as_ref().unwrap()) };
+                // failed_response was set above or by an earlier response; the callback does not free data
+                { let d = announce_data_mut(data); (d.on_response.as_mut().unwrap())(d.failed_response.as_ref().unwrap()); }
 //|             }
             }
 //|         }
@@ -374,8 +365,7 @@ let mut out = shim::back_inserter(url);
 //|     auto escaped_info_hash = tr_urlbuf{};
 let mut escaped_info_hash = tr_urlbuf::new();
 //|     tr_urlPercentEncode(std::back_inserter(escaped_info_hash), req.info_hash);
-// SAFETY: the inserter appends to escaped_info_hash, a tr_urlbuf, which cannot fail
-unsafe { tr_urlPercentEncode__2(shim::back_inserter(&mut escaped_info_hash), &req.info_hash) };
+url_percent_encode_digest(&mut escaped_info_hash, &req.info_hash);
 //|
 //|     fmt::format_to(
 //|         out,
@@ -402,9 +392,7 @@ unsafe { tr_urlPercentEncode__2(shim::back_inserter(&mut escaped_info_hash), &re
 //|         fmt::arg("key", req.key));
 let sep: u8 = if tr_strv_contains(req.announce_url.sv(), b'?') { b'&' } else { b'?' };
 // [deviation: announcer_http.106]
-// SAFETY: out appends to url, which cannot fail
-out = unsafe {
-    shim::copy(
+out = copy_to_strbuf(
         &bformat!(
             "{}{}info_hash={}&peer_id={}&port={}&uploaded={}&downloaded={}&left={}&numwant={}&key={:08X}&compact=1&supportcrypto=1",
             B(req.announce_url.sv()),
@@ -419,16 +407,14 @@ out = unsafe {
             req.key
         ),
         out,
-    )
-};
+    );
 //|
 //|     if (session->encryptionMode() == TR_ENCRYPTION_REQUIRED)
 //|     {
     if session.encryptionMode() == TR_ENCRYPTION_REQUIRED {
 //|         fmt::format_to(out, "&requirecrypto=1");
         // [deviation: announcer_http.107]
-        // SAFETY: out appends to url, which cannot fail
-        out = unsafe { shim::copy(&bformat!("&requirecrypto=1"), out) };
+        out = copy_to_strbuf(&bformat!("&requirecrypto=1"), out);
 //|     }
     }
 //|
@@ -437,8 +423,7 @@ out = unsafe {
     if req.corrupt != 0 {
 //|         fmt::format_to(out, "&corrupt={}", req.corrupt);
         // [deviation: announcer_http.108]
-        // SAFETY: out appends to url, which cannot fail
-        out = unsafe { shim::copy(&bformat!("&corrupt={}", req.corrupt), out) };
+        out = copy_to_strbuf(&bformat!("&corrupt={}", req.corrupt), out);
 //|     }
     }
 //|
@@ -449,8 +434,7 @@ out = unsafe {
     if !str.is_empty() {
 //|         fmt::format_to(out, "&event={}", str);
         // [deviation: announcer_http.109]
-        // SAFETY: out appends to url, which cannot fail
-        out = unsafe { shim::copy(&bformat!("&event={}", B(str)), out) };
+        out = copy_to_strbuf(&bformat!("&event={}", B(str)), out);
 //|     }
 } }
 //|
@@ -459,8 +443,7 @@ out = unsafe {
     if !req.tracker_id.is_empty() {
 //|         fmt::format_to(out, "&trackerid={}", req.tracker_id);
         // [deviation: announcer_http.110]
-        // SAFETY: out appends to url, which cannot fail
-        out = unsafe { shim::copy(&bformat!("&trackerid={}", B(&req.tracker_id)), out) };
+        out = copy_to_strbuf(&bformat!("&trackerid={}", B(&req.tracker_id)), out);
 //|     }
     }
 //|
@@ -475,15 +458,12 @@ out = unsafe {
         let display_name = ipv4_addr.as_ref().unwrap().display_name(buf.as_mut_ptr(), buf.len());
 //|         fmt::format_to(out, "&ipv4=");
         // [deviation: announcer_http.111]
-        // SAFETY: out appends to url, which cannot fail
-        out = unsafe { shim::copy(&bformat!("&ipv4="), out) };
+        out = copy_to_strbuf(&bformat!("&ipv4="), out);
 //|         tr_urlPercentEncode(out, display_name);
         let mut encoded = tr_urlbuf::new();
         // [deviation: announcer_http.113]
-        // SAFETY: the encoder appends to a fresh tr_urlbuf, which cannot fail
-        unsafe { tr_urlPercentEncode(shim::back_inserter(&mut encoded), display_name, true) };
-        // SAFETY: out appends to url, which cannot fail
-        out = unsafe { shim::copy(encoded.sv(), out) };
+        url_percent_encode(&mut encoded, display_name, true);
+        out = copy_to_strbuf(encoded.sv(), out);
 //|     }
 } }
 //|
@@ -498,15 +478,12 @@ out = unsafe {
         let display_name = ipv6_addr.as_ref().unwrap().display_name(buf.as_mut_ptr(), buf.len());
 //|         fmt::format_to(out, "&ipv6=");
         // [deviation: announcer_http.112]
-        // SAFETY: out appends to url, which cannot fail
-        out = unsafe { shim::copy(&bformat!("&ipv6="), out) };
+        out = copy_to_strbuf(&bformat!("&ipv6="), out);
 //|         tr_urlPercentEncode(out, display_name);
         let mut encoded = tr_urlbuf::new();
         // [deviation: announcer_http.114]
-        // SAFETY: the encoder appends to a fresh tr_urlbuf, which cannot fail
-        unsafe { tr_urlPercentEncode(shim::back_inserter(&mut encoded), display_name, true) };
-        // SAFETY: out appends to url, which cannot fail
-        out = unsafe { shim::copy(encoded.sv(), out) };
+        url_percent_encode(&mut encoded, display_name, true);
+        out = copy_to_strbuf(encoded.sv(), out);
 //|     }
 } }
 //| }
@@ -551,8 +528,7 @@ let d = Box::into_raw(Box::new(announce_helpers::http_announce_data::new(request
 //|     auto url = tr_urlbuf{};
 let mut url = tr_urlbuf::new();
 //|     announce_url_new(url, session, request);
-// SAFETY: session is the live session that called us, as upstream requires; it outlives this call
-announce_helpers::announce_url_new(&mut url, unsafe { &*session }, request);
+announce_helpers::announce_url_new(&mut url, session_ref(session), request);
 //|     auto options = tr_web::FetchOptions{ url.sv(), onAnnounceDone, d };
 let mut options = tr_web__FetchOptions::new(
     url.sv(),
@@ -590,22 +566,19 @@ let do_make_request = |protocol_name: &[u8], opt: tr_web__FetchOptions| {
 static use_curl_workaround: Global<bool> = Global::new(|| tr_web__Impl::get_curl_version() < 0x074D00);
 //|     if (use_curl_workaround || session->useAnnounceIP())
 //|     {
-    // SAFETY: the Global is initialised once and only read afterwards; session outlives this call
-    if unsafe { *use_curl_workaround.get() || (*session).useAnnounceIP() } {
+    // SAFETY: the Global is initialised once and only read afterwards
+    if unsafe { *use_curl_workaround.get() } || session_ref(session).useAnnounceIP() {
 //|         if (session->useAnnounceIP())
 //|         {
-        // SAFETY: session outlives this call, as upstream requires
-        if unsafe { (*session).useAnnounceIP() } {
+        if session_ref(session).useAnnounceIP() {
 //|             options.url += format_ip_arg(session->announceIP());
-            // SAFETY: session outlives this call, as upstream requires
-            let announce_ip = unsafe { (*session).announceIP() };
+            let announce_ip = session_ref(session).announceIP();
             options.url.extend_from_slice(&announce_helpers::format_ip_arg(announce_ip));
 //|         }
         }
 //|
 //|         d->requests_sent_count = 1;
-        // SAFETY: d is the live request state allocated above
-        unsafe { (*d).requests_sent_count = 1 };
+        announce_data_mut(d).requests_sent_count = 1;
 //|         do_make_request(""sv, std::move(options));
         do_make_request(b"", options);
 //|     }
@@ -613,8 +586,7 @@ static use_curl_workaround: Global<bool> = Global::new(|| tr_web__Impl::get_curl
 //|     {
     } else {
 //|         d->requests_sent_count = 2;
-        // SAFETY: d is the live request state allocated above
-        unsafe { (*d).requests_sent_count = 2 };
+        announce_data_mut(d).requests_sent_count = 2;
 //|
 //|         // First try to send the announce via IPv4
 //|         auto ipv4_options = options;
@@ -672,12 +644,12 @@ pub fn tr_announcerParseHttpAnnounceResponse(response: &mut tr_announce_response
 //|             : response_{ response }
 //|             , log_name_{ log_name }
 //|         {
-impl AnnounceHandler {
-    pub fn new(response: &mut tr_announce_response, log_name: &[u8]) -> Self {
+impl<'a> AnnounceHandler<'a> {
+    pub fn new(response: &'a mut tr_announce_response, log_name: &'a [u8]) -> Self {
         let mut this = Self {
             base: AnnounceHandler__BasicHandler::new(),
-            response_: response as *mut tr_announce_response,
-            log_name_: log_name as *const [u8],
+            response_: response,
+            log_name_: log_name,
             row_: None,
             pex_: tr_pex::new(),
         };
@@ -688,7 +660,7 @@ impl AnnounceHandler {
 //|
 //|         bool StartDict(Context const& context) override
 //|         {
-impl AnnounceHandler {
+impl AnnounceHandler<'_> {
     pub fn StartDict(&mut self, context: &benc::Handler__Context) -> bool {
 //|             BasicHandler::StartDict(context);
         self.base.StartDict(context);
@@ -704,7 +676,7 @@ impl AnnounceHandler {
 //|
 //|         bool EndDict(Context const& context) override
 //|         {
-impl AnnounceHandler {
+impl AnnounceHandler<'_> {
     pub fn EndDict(&mut self, context: &benc::Handler__Context) -> bool {
 //|             BasicHandler::EndDict(context);
         self.base.EndDict(context);
@@ -713,8 +685,7 @@ impl AnnounceHandler {
 //|             {
         if self.pex_.is_valid() {
 //|                 response_.pex.push_back(pex_);
-            // SAFETY: response_ is the response this parse fills; it outlives the handler
-            unsafe { (*self.response_).pex.push(self.pex_) };
+            self.response_.pex.push(self.pex_);
 //|                 pex_ = {};
             self.pex_ = tr_pex::new();
 //|             }
@@ -728,12 +699,10 @@ impl AnnounceHandler {
 //|
 //|         bool Int64(int64_t value, Context const& /*context*/) override
 //|         {
-impl AnnounceHandler {
+impl AnnounceHandler<'_> {
     pub fn Int64(&mut self, value: i64, _: &benc::Handler__Context) -> bool {
-        // SAFETY: response_ is the response this parse fills; it outlives the handler
-        let response = unsafe { &mut *self.response_ };
-        // SAFETY: log_name_ is the caller's log name, which outlives the handler
-        let log_name = unsafe { &*self.log_name_ };
+        let response = &mut *self.response_;
+        let log_name = self.log_name_;
 //|             if (pathIs("interval"sv))
 //|             {
         if self.base.pathIs((sv!("interval"),)) {
@@ -793,12 +762,10 @@ impl AnnounceHandler {
 //|
 //|         bool String(std::string_view value, Context const& /*context*/) override
 //|         {
-impl AnnounceHandler {
+impl AnnounceHandler<'_> {
     pub fn String(&mut self, value: &[u8], _: &benc::Handler__Context) -> bool {
-        // SAFETY: response_ is the response this parse fills; it outlives the handler
-        let response = unsafe { &mut *self.response_ };
-        // SAFETY: log_name_ is the caller's log name, which outlives the handler
-        let log_name = unsafe { &*self.log_name_ };
+        let response = &mut *self.response_;
+        let log_name = self.log_name_;
 //|             if (pathIs("failure reason"sv))
 //|             {
         if self.base.pathIs((sv!("failure reason"),)) {
@@ -879,15 +846,15 @@ impl AnnounceHandler {
 }
 //|     };
 #[repr(C)]
-pub struct AnnounceHandler {
+pub struct AnnounceHandler<'a> {
     pub base: AnnounceHandler__BasicHandler,
-    pub response_: *mut tr_announce_response,
+    pub response_: &'a mut tr_announce_response,
     // [gap: stored string_view]
-    pub log_name_: *const [u8],
+    pub log_name_: &'a [u8],
     pub row_: Option<usize>,
     pub pex_: tr_pex,
 }
-impl benc::Handler for AnnounceHandler {
+impl benc::Handler for AnnounceHandler<'_> {
     fn Int64(&mut self, a: i64, context: &benc::Handler__Context) -> bool {
         AnnounceHandler::Int64(self, a, context)
     }
@@ -1030,8 +997,8 @@ let vdata = web_response.user_data;
 let data = vdata as *mut scrape_data;
 //|
 //|     auto& response = data->response();
-// SAFETY: data is the live scrape state passed to fetch(); response is its response_ field, and no other reference to *data is used while it lives
-let response = unsafe { &mut (*data).response_ };
+let data_ref = scrape_data_mut(data);
+let response = &mut data_ref.response_;
 //|     response.did_connect = did_connect;
 response.did_connect = did_connect;
 //|     response.did_timeout = did_timeout;
@@ -1040,8 +1007,7 @@ response.did_timeout = did_timeout;
 //|     auto const scrape_url_sv = response.scrape_url.sv();
 let scrape_url_sv = response.scrape_url.sv();
 //|     tr_logAddTrace(fmt::format("Got scrape response for '{}'", scrape_url_sv), data->log_name());
-// SAFETY: data is live (see above); log_name_ is a field disjoint from response_
-let log_name = unsafe { &(*data).log_name_ };
+let log_name = &data_ref.log_name_;
 // [deviation: announcer_http.156]
 tr_logAddTrace!(bformat!("Got scrape response for '{}'", B(scrape_url_sv)), log_name);
 //|
@@ -1052,8 +1018,7 @@ tr_logAddTrace!(bformat!("Got scrape response for '{}'", B(scrape_url_sv)), log_
 //|         auto const* const response_str = tr_webGetResponseStr(status);
         let response_str = tr_webGetResponseStr(status);
 //|         response.errmsg = fmt::format("Tracker HTTP response {:d} ({:s})", status, response_str);
-        // SAFETY: tr_webGetResponseStr returns a static NUL-terminated string
-        let response_str_sv = unsafe { cstr_to_sv(response_str) };
+        let response_str_sv = response_str_to_sv(response_str);
         // [deviation: announcer_http.157]
         response.errmsg = bformat!("Tracker HTTP response {} ({})", status, B(response_str_sv));
 //|     }
@@ -1067,8 +1032,7 @@ tr_logAddTrace!(bformat!("Got scrape response for '{}'", B(scrape_url_sv)), log_
     }
 //|
 //|     data->invoke_callback();
-    // SAFETY: data is live, and no reference derived from *data is used after this call
-    unsafe { (*data).invoke_callback() };
+    data_ref.invoke_callback();
 //|     delete data;
     // SAFETY: data came from Box::into_raw in tr_tracker_http_scrape, and this is its last use
     unsafe { drop(Box::from_raw(data)) };
@@ -1090,8 +1054,7 @@ pub fn scrape_url_new(scrape_url: &mut tr_pathbuf, req: &tr_scrape_request) {
 //|         scrape_url.append(delimiter, "info_hash=");
         scrape_url.append__4((delimiter, b"info_hash="));
 //|         tr_urlPercentEncode(std::back_inserter(scrape_url), req.info_hash[i]);
-        // SAFETY: the inserter appends to scrape_url, a tr_pathbuf, which cannot fail
-        unsafe { tr_urlPercentEncode__2(shim::back_inserter(&mut *scrape_url), &req.info_hash[i]) };
+        url_percent_encode_digest(&mut *scrape_url, &req.info_hash[i]);
 //|         delimiter = '&';
         delimiter = b'&';
 //|     }
@@ -1111,11 +1074,10 @@ pub fn tr_tracker_http_scrape(session: *mut tr_session, request: &tr_scrape_requ
 // [no-equivalent: using-directive]
 //|
 //|     auto* d = new scrape_data{ std::move(on_response), request.log_name };
-    let d = Box::into_raw(Box::new(scrape_helpers::scrape_data::new(on_response, &request.log_name)));
+    let mut d = Box::new(scrape_helpers::scrape_data::new(on_response, &request.log_name));
 //|
 //|     auto& response = d->response();
-    // SAFETY: d is the live scrape state allocated above; response is its response_ field, and no other reference to *d is used while it lives
-    let response = unsafe { &mut (*d).response_ };
+    let response = &mut d.response_;
 //|     response.scrape_url = request.scrape_url;
     response.scrape_url = request.scrape_url;
 //|     response.row_count = request.info_hash_count;
@@ -1138,6 +1100,8 @@ pub fn tr_tracker_http_scrape(session: *mut tr_session, request: &tr_scrape_requ
     // [deviation: announcer_http.159]
     tr_logAddTrace!(bformat!("Sending scrape to libcurl: '{}'", B(scrape_url.sv())), &request.log_name);
 //|     auto options = tr_web::FetchOptions{ scrape_url, onScrapeDone, d };
+    // ownership of the scrape state passes to the fetch; onScrapeDone frees it
+    let d = Box::into_raw(d);
     let mut options = tr_web__FetchOptions::new(
         scrape_url.sv(),
         Box::new(scrape_helpers::onScrapeDone),
@@ -1178,12 +1142,12 @@ pub fn tr_announcerParseHttpScrapeResponse(response: &mut tr_scrape_response, be
 //|             : response_{ response }
 //|             , log_name_{ log_name }
 //|         {
-impl ScrapeHandler {
-    pub fn new(response: &mut tr_scrape_response, log_name: &[u8]) -> Self {
+impl<'a> ScrapeHandler<'a> {
+    pub fn new(response: &'a mut tr_scrape_response, log_name: &'a [u8]) -> Self {
         let mut this = Self {
             base: ScrapeHandler__BasicHandler::new(),
-            response_: response as *mut tr_scrape_response,
-            log_name_: log_name as *const [u8],
+            response_: response,
+            log_name_: log_name,
             row_: None,
         };
 //|         }
@@ -1193,7 +1157,7 @@ impl ScrapeHandler {
 //|
 //|         bool Key(std::string_view value, Context const& context) override
 //|         {
-impl ScrapeHandler {
+impl ScrapeHandler<'_> {
     pub fn Key(&mut self, value: &[u8], context: &benc::Handler__Context) -> bool {
 //|             BasicHandler::Key(value, context);
         self.base.Key(value, context);
@@ -1233,8 +1197,7 @@ impl ScrapeHandler {
 //|             {
     else {
         // [deviation: announcer_http.500]
-        // SAFETY: response_ is the response this parse fills; it outlives the handler
-        let rows = unsafe { &(*self.response_).rows };
+        let rows = &self.response_.rows;
         let it: usize = rows.iter().position(|row| &row.info_hash[..] == value).unwrap_or(rows.len());
         if it == rows.len() {
 //|                 row_.reset();
@@ -1257,12 +1220,10 @@ impl ScrapeHandler {
 //|
 //|         bool Int64(int64_t value, Context const& /*context*/) override
 //|         {
-impl ScrapeHandler {
+impl ScrapeHandler<'_> {
     pub fn Int64(&mut self, value: i64, _: &benc::Handler__Context) -> bool {
-        // SAFETY: response_ is the response this parse fills; it outlives the handler
-        let response = unsafe { &mut *self.response_ };
-        // SAFETY: log_name_ is the caller's log name, which outlives the handler
-        let log_name = unsafe { &*self.log_name_ };
+        let response = &mut *self.response_;
+        let log_name = self.log_name_;
 //|             auto const is_value = row_ && depth() == 3U;
         let is_value = self.row_.is_some() && self.base.depth() == 3;
 //|             if (auto const key = currentKey(); is_value && key == "complete"sv)
@@ -1319,12 +1280,10 @@ impl ScrapeHandler {
 //|
 //|         bool String(std::string_view value, Context const& /*context*/) override
 //|         {
-impl ScrapeHandler {
+impl ScrapeHandler<'_> {
     pub fn String(&mut self, value: &[u8], _: &benc::Handler__Context) -> bool {
-        // SAFETY: response_ is the response this parse fills; it outlives the handler
-        let response = unsafe { &mut *self.response_ };
-        // SAFETY: log_name_ is the caller's log name, which outlives the handler
-        let log_name = unsafe { &*self.log_name_ };
+        let response = &mut *self.response_;
+        let log_name = self.log_name_;
 //|             if (pathIs("failure reason"sv))
 //|             {
         if self.base.pathIs((sv!("failure reason"),)) {
@@ -1348,14 +1307,14 @@ impl ScrapeHandler {
 }
 //|     };
 #[repr(C)]
-pub struct ScrapeHandler {
+pub struct ScrapeHandler<'a> {
     pub base: ScrapeHandler__BasicHandler,
-    pub response_: *mut tr_scrape_response,
+    pub response_: &'a mut tr_scrape_response,
     // [gap: stored string_view]
-    pub log_name_: *const [u8],
+    pub log_name_: &'a [u8],
     pub row_: Option<usize>,
 }
-impl benc::Handler for ScrapeHandler {
+impl benc::Handler for ScrapeHandler<'_> {
     fn Int64(&mut self, a: i64, context: &benc::Handler__Context) -> bool {
         ScrapeHandler::Int64(self, a, context)
     }
@@ -1401,4 +1360,57 @@ impl benc::Handler for ScrapeHandler {
 //|     }
     }
 //| }
+}
+
+// ---
+// Rust-only helpers (no upstream counterpart): they confine the raw-pointer and FFI operations of this module.
+
+/// Reborrows the request state that `tr_tracker_http_announce` handed to `fetch()` via `Box::into_raw`.
+/// Every caller passes either that pointer or `FetchResponse::user_data` (the same pointer); the state is freed
+/// only at the end of the last `onAnnounceDone`, requests complete on the session thread, and each returned
+/// reference is used for the duration of one expression, so no other reference to the state is live.
+fn announce_data_mut<'a>(p: *mut announce_helpers::http_announce_data) -> &'a mut announce_helpers::http_announce_data {
+    debug_assert!(!p.is_null());
+    // SAFETY: see above: p is the live, non-null, uniquely accessed request state.
+    unsafe { &mut *p }
+}
+
+/// As `announce_data_mut`, for the scrape state `tr_tracker_http_scrape` handed to `fetch()`; freed at the end of
+/// `onScrapeDone`.
+fn scrape_data_mut<'a>(p: *mut scrape_helpers::scrape_data) -> &'a mut scrape_helpers::scrape_data {
+    debug_assert!(!p.is_null());
+    // SAFETY: see announce_data_mut: p is the live, non-null, uniquely accessed scrape state.
+    unsafe { &mut *p }
+}
+
+/// Reborrows the session that called `tr_tracker_http_announce`; callers use the result for one call and never
+/// keep it across `tr_session::fetch` (which mutates the session's web_ through the raw pointer).
+fn session_ref<'a>(session: *mut tr_session) -> &'a tr_session {
+    debug_assert!(!session.is_null());
+    // SAFETY: the caller of tr_tracker_http_announce passes the live session, as upstream requires; it outlives the call.
+    unsafe { &*session }
+}
+
+/// `tr_webGetResponseStr()` result as a byte string.
+fn response_str_to_sv(response_str: *const std::ffi::c_char) -> &'static [u8] {
+    // SAFETY: tr_webGetResponseStr returns a static NUL-terminated string
+    unsafe { cstr_to_sv(response_str) }
+}
+
+/// `fmt::format_to(out, ...)` / `std::copy` into a `std::back_inserter` of a tr_strbuf: appending to a tr_strbuf cannot fail.
+fn copy_to_strbuf<'a, const N: usize>(src: &[u8], out: BackInserter<'a, crate::tr_strbuf::tr_strbuf<u8, N>>) -> BackInserter<'a, crate::tr_strbuf::tr_strbuf<u8, N>> {
+    // SAFETY: OutputIt::put for a tr_strbuf back inserter just appends and has no preconditions.
+    unsafe { shim::copy(src, out) }
+}
+
+/// `tr_urlPercentEncode(std::back_inserter(out), input, escape_reserved)` for a tr_strbuf.
+fn url_percent_encode<const N: usize>(out: &mut crate::tr_strbuf::tr_strbuf<u8, N>, input: &[u8], escape_reserved: bool) {
+    // SAFETY: the inserter appends to a tr_strbuf, which cannot fail.
+    unsafe { tr_urlPercentEncode(shim::back_inserter(out), input, escape_reserved) };
+}
+
+/// `tr_urlPercentEncode(std::back_inserter(out), digest)` for a tr_strbuf.
+fn url_percent_encode_digest<const N: usize>(out: &mut crate::tr_strbuf::tr_strbuf<u8, N>, digest: &tr_sha1_digest_t) {
+    // SAFETY: the inserter appends to a tr_strbuf, which cannot fail.
+    unsafe { tr_urlPercentEncode__2(shim::back_inserter(out), digest) };
 }
