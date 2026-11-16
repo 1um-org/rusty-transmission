@@ -1,0 +1,474 @@
+#!/usr/bin/env python3
+"""Upstream watch: list what changed in the C++ upstream between two refs and
+map each changed hunk onto the Rust lines that translate it.
+
+Rust files carry markers. A line "//@ upstream: <upstream path>" starts a
+section; each "//|" line inside that section is the next original upstream
+line (the N-th "//|" is line N of the --from version). LEDGER.csv maps each
+upstream path to its Rust file.
+
+Usage:
+    scripts/upstream-watch.py --to <ref> [--from 4.1.4] [--out <path.md>]
+
+Writes the Markdown work list and a CSV next to it (same name, .csv).
+Stdlib only. All git access goes through `git -C upstream`.
+"""
+
+import argparse
+import csv
+import datetime
+import os
+import re
+import subprocess
+import sys
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+UPSTREAM = os.path.join(REPO, "upstream")
+LEDGER_PATH = os.path.join(REPO, "LEDGER.csv")
+
+IN_SCOPE = ("libtransmission/", "daemon/", "utils/", "tests/libtransmission/", "tests/utils/")
+NON_PORTED = (
+    "gtk/", "qt/", "macosx/", "web/", "libtransmission-app/", "cli/", "android/", "po/",
+)
+
+APPLIES = "applies"
+DEFER = "defer"
+NEW = "new"
+OUT = "out-of-scope"
+BUILD = "out-of-scope (build)"
+ASSETS = "assets (copy byte-for-byte)"
+STATUS_ORDER = [APPLIES, DEFER, NEW, OUT, BUILD, ASSETS]
+
+HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+MARKER_UP = "//@ upstream:"
+
+
+def fail(msg):
+    print(f"upstream-watch: error: {msg}", file=sys.stderr)
+    sys.exit(2)
+
+
+def git_run(*args):
+    return subprocess.run(["git", "-C", UPSTREAM, *args], capture_output=True)
+
+
+def git_out(*args):
+    r = git_run(*args)
+    if r.returncode != 0:
+        fail(f"git {' '.join(args)}: {r.stderr.decode('utf-8', 'replace').strip()}")
+    return r.stdout.decode("utf-8", "replace")
+
+
+def resolve(ref):
+    r = git_run("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+    if r.returncode != 0:
+        fail(f"cannot resolve ref '{ref}' in upstream/")
+    return r.stdout.decode().strip()
+
+
+def load_ledger():
+    with open(LEDGER_PATH, newline="", encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
+    by_up = {}
+    for row in rows:
+        by_up.setdefault(row["upstream_path"], row)
+    return by_up
+
+
+def classify(path, ledger):
+    if path in ledger:
+        return "ledger"
+    if path.startswith("tests/") and "/assets/" in path:
+        return ASSETS
+    base = path.rsplit("/", 1)[-1]
+    if base.startswith("CMakeLists") or base.endswith((".txt", ".json", ".in")):
+        return BUILD
+    if (
+        path.startswith(NON_PORTED)
+        or path.endswith(("-win32.cc", ".mm"))
+        or not path.startswith(IN_SCOPE)
+    ):
+        return OUT
+    return NEW
+
+
+def name_status(frm, to):
+    """Return (git_status, old_path, new_path) entries, rename-aware, NUL-safe."""
+    toks = git_out("diff", "--name-status", "-M", "-z", frm, to).split("\0")
+    entries = []
+    i = 0
+    while i < len(toks):
+        st = toks[i]
+        if not st:
+            i += 1
+            continue
+        if st[0] in "RC":
+            entries.append((st, toks[i + 1], toks[i + 2]))
+            i += 3
+        elif st[0] == "A":
+            entries.append((st, None, toks[i + 1]))
+            i += 2
+        elif st[0] == "D":
+            entries.append((st, toks[i + 1], None))
+            i += 2
+        else:
+            entries.append((st, toks[i + 1], toks[i + 1]))
+            i += 2
+    return entries
+
+
+def parse_hunks(diff_text):
+    """Parse -U0 hunks. Body lines are consumed by count, so '--'/'++' content is safe."""
+    hunks = []
+    lines = diff_text.split("\n")
+    i = 0
+    while i < len(lines):
+        m = HUNK_RE.match(lines[i])
+        if not m:
+            i += 1
+            continue
+        a = int(m.group(1))
+        b = int(m.group(2)) if m.group(2) is not None else 1
+        c = int(m.group(3))
+        d = int(m.group(4)) if m.group(4) is not None else 1
+        i += 1
+        rem, add = b, d
+        body = []
+        while (rem > 0 or add > 0) and i < len(lines):
+            ln = lines[i]
+            i += 1
+            if ln.startswith("\\"):
+                continue
+            if ln.startswith("-") and rem > 0:
+                rem -= 1
+                body.append(ln)
+            elif ln.startswith("+") and add > 0:
+                add -= 1
+                body.append(ln)
+            else:
+                break
+        hunks.append({
+            "a": a, "b": b, "c": c, "d": d,
+            "first": body[0] if body else "",
+            "rs_start": None, "rs_end": None, "notes": [],
+        })
+    return hunks
+
+
+def parse_rs(path_abs):
+    """Return {upstream_path: section} for a Rust file, or None if missing.
+
+    section = {"start": marker line, "end": last line, "markers": [line numbers of //|]}
+    """
+    try:
+        with open(path_abs, "rb") as fh:
+            text = fh.read().decode("utf-8", "replace")
+    except FileNotFoundError:
+        return None
+    lines = text.split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    secs = {}
+    cur = None
+    cur_key = None
+    for no, line in enumerate(lines, 1):
+        if line.startswith(MARKER_UP):
+            if cur is not None:
+                cur["end"] = no - 1
+            key = line[len(MARKER_UP):].strip()
+            cur = {"start": no, "end": len(lines), "markers": []}
+            cur_key = key
+            if key not in secs:
+                secs[key] = cur
+        elif cur is not None and (line == "//|" or line.startswith("//| ")):
+            cur["markers"].append(no)
+    return secs
+
+
+def map_hunk(sec, h):
+    """Set rs_start/rs_end on hunk h from section sec (old-side range)."""
+    markers = sec["markers"]
+    n = len(markers)
+    a, b = h["a"], h["b"]
+    if b == 0:
+        # Insertion after upstream line a: before the marker of line a+1.
+        pt = markers[a] if a < n else sec["end"] + 1
+        h["rs_start"] = h["rs_end"] = pt
+        h["notes"].append("insertion point")
+        return
+    if a < 1 or a > n:
+        h["notes"].append(f"old line {a} outside marker range 1..{n}")
+        return
+    start = markers[a - 1]
+    e = a + b - 1
+    if e < n:
+        end = markers[e] - 1
+    else:
+        if e > n:
+            h["notes"].append(f"old range end {e} beyond marker count {n}")
+        end = sec["end"]
+    h["rs_start"], h["rs_end"] = start, max(start, end)
+
+
+def hunk_range_old(h):
+    a, b = h["a"], h["b"]
+    if b == 0:
+        return f"(none, after {a})"
+    if b == 1:
+        return str(a)
+    return f"{a}-{a + b - 1}"
+
+
+def hunk_range_new(h):
+    c, d = h["c"], h["d"]
+    if d == 0:
+        return f"(none, after {c})"
+    if d == 1:
+        return str(c)
+    return f"{c}-{c + d - 1}"
+
+
+def hunk_rust(h):
+    if h["rs_start"] is None:
+        return "?"
+    if h["b"] == 0:
+        return f"ins@{h['rs_start']}"
+    if h["rs_end"] > h["rs_start"]:
+        return f"{h['rs_start']}-{h['rs_end']}"
+    return str(h["rs_start"])
+
+
+def md_cell(text, limit=80):
+    text = text.replace("\t", "    ").replace("|", "\\|")
+    if len(text) > limit:
+        text = text[: limit - 3] + "..."
+    if "`" in text:
+        return text
+    return f"`{text}`" if text else ""
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--to", required=True, help="upstream ref to compare against (tag, branch, or hash)")
+    ap.add_argument("--from", dest="frm", default="4.1.4", help="base ref (default: 4.1.4)")
+    ap.add_argument("--out", help="output Markdown path (default: docs/upstream-watch/worklist-<to>.md)")
+    args = ap.parse_args()
+
+    frm_full = resolve(args.frm)
+    to_full = resolve(args.to)
+    frm_short = frm_full[:12]
+    to_short = to_full[:12]
+    to_date = git_out("log", "-1", "--format=%cs", to_full).strip()
+
+    if args.out:
+        md_path = os.path.abspath(args.out)
+    else:
+        name = "worklist-" + args.to.replace("/", "_") + ".md"
+        md_path = os.path.join(REPO, "docs", "upstream-watch", name)
+    csv_path = os.path.splitext(md_path)[0] + ".csv"
+
+    ledger = load_ledger()
+    entries = name_status(frm_full, to_full)
+
+    # Build one record per changed file.
+    recs = []
+    for st, old, new in entries:
+        if old is not None and old in ledger:
+            up, cls = old, "ledger"
+        elif new is not None and new in ledger:
+            up, cls = new, "ledger"
+        else:
+            up = new if new is not None else old
+            cls = classify(up, ledger)
+        rec = {
+            "git": st, "old": old, "new": new, "up": up, "cls": cls,
+            "rs": "", "row": None, "notes": [], "hunks": [],
+        }
+        if cls == "ledger":
+            row = ledger[up]
+            rec["row"] = row
+            rec["rs"] = row["rs_path"]
+            rec["status"] = APPLIES if row["translated"] == "yes" else DEFER
+            if row["upstream_commit"] != frm_full:
+                rec["notes"].append(
+                    f"ledger upstream_commit {row['upstream_commit'][:12]} != {frm_short}"
+                )
+            if st[0] in "RC":
+                rec["notes"].append(f"git {st}: renamed to {new}")
+            elif st[0] != "M":
+                rec["notes"].append(f"git {st}")
+        else:
+            rec["status"] = cls
+            if st[0] != "M":
+                rec["notes"].append(f"git {st}")
+            if cls == BUILD:
+                rec["notes"].append("build file, not ported")
+            if cls == ASSETS:
+                rec["notes"].append("test asset, copy byte-for-byte")
+        recs.append(rec)
+
+    # Hunk mapping for ledgered files.
+    rs_cache = {}
+    for rec in recs:
+        if rec["cls"] != "ledger":
+            continue
+        paths = [p for p in (rec["old"], rec["new"]) if p]
+        diff = git_out("diff", "-U0", "-M", "--no-color", "--no-ext-diff", frm_full, to_full, "--", *paths)
+        hunks = parse_hunks(diff)
+        rs = rec["rs"]
+        if rs not in rs_cache:
+            rs_cache[rs] = parse_rs(os.path.join(REPO, rs))
+        secs = rs_cache[rs]
+        sec = None
+        if secs is None:
+            rec["notes"].append(f"rs_path {rs} missing")
+        else:
+            sec = secs.get(rec["up"])
+            if sec is None:
+                rec["notes"].append(f"no '{MARKER_UP} {rec['up']}' section in {rs}")
+        if sec is not None:
+            r = git_run("show", f"{frm_full}:{rec['up']}")
+            if r.returncode == 0:
+                wc = r.stdout.count(b"\n")
+                n = len(sec["markers"])
+                if n != wc:
+                    rec["notes"].append(
+                        f"marker-count mismatch ({n} markers vs {wc} lines in {args.frm}; mapping may be unreliable)"
+                    )
+        for h in hunks:
+            if sec is not None:
+                map_hunk(sec, h)
+            rec["hunks"].append(h)
+
+    # Summary counts.
+    counts = {s: 0 for s in STATUS_ORDER}
+    for rec in recs:
+        counts[rec["status"]] += 1
+    all_hunks = [h for rec in recs for h in rec["hunks"]]
+    unmapped = sum(1 for h in all_hunks if h["rs_start"] is None)
+
+    lines = []
+    w = lines.append
+    w(f"# Upstream watch: {args.frm} -> {args.to}")
+    w("")
+    w(f"- From: `{args.frm}` = `{frm_full}`")
+    w(f"- To: `{args.to}` = `{to_full}` (commit date {to_date})")
+    w(f"- Generated: {datetime.date.today().isoformat()} by `scripts/upstream-watch.py`")
+    w(f"- Changed files: {len(recs)}")
+    w("- By status: " + ", ".join(f"{s} {counts[s]}" for s in STATUS_ORDER))
+    w(f"- Hunks in ledgered files: {len(all_hunks)} (mapped {len(all_hunks) - unmapped}, unmapped {unmapped})")
+    w("")
+    w("Hunk mapping uses the `//@ upstream:` and `//|` markers in each Rust file; "
+      "`ins@N` means insert before Rust line N; `?` means no mapping (see note).")
+    w("")
+
+    w("## Per-module work list")
+    w("")
+    modules = {}
+    for rec in recs:
+        if rec["cls"] == "ledger":
+            modules.setdefault(rec["rs"], []).append(rec)
+    if not modules:
+        w("No ledgered files changed.")
+        w("")
+    for rs in sorted(modules):
+        w(f"### `{rs}`")
+        w("")
+        for rec in sorted(modules[rs], key=lambda r: r["up"]):
+            label = f"`{rec['up']}` - **{rec['status']}** (git {rec['git']})"
+            if rec["new"] and rec["old"] and rec["new"] != rec["old"]:
+                label += f" -> `{rec['new']}`"
+            w(f"- {label}")
+            for note in rec["notes"]:
+                w(f"  - note: {note}")
+        w("")
+        rows = [(rec, h) for rec in sorted(modules[rs], key=lambda r: r["up"]) for h in rec["hunks"]]
+        if rows:
+            w("| upstream file | old lines | new lines | -/+ | Rust lines | first changed line |")
+            w("|---|---|---|---|---|---|")
+            for rec, h in rows:
+                w(
+                    f"| `{rec['up']}` | {hunk_range_old(h)} | {hunk_range_new(h)} | "
+                    f"-{h['b']}/+{h['d']} | {hunk_rust(h)} | {md_cell(h['first'])} |"
+                )
+            w("")
+        else:
+            w("No content hunks in these upstream files (rename or mode change only).")
+            w("")
+
+    w("## Upstream commits touching in-scope files")
+    w("")
+    log = git_out("log", "--oneline", f"{frm_full}..{to_full}", "--", "libtransmission", "daemon", "utils", "tests").strip()
+    if log:
+        w("```")
+        w(log)
+        w("```")
+    else:
+        w("None.")
+    w("")
+
+    def list_section(title, cls_name):
+        items = [rec for rec in recs if rec["cls"] == cls_name]
+        w(f"## {title}")
+        w("")
+        if not items:
+            w("None.")
+            w("")
+            return
+        w("| path | git | note |")
+        w("|---|---|---|")
+        for rec in sorted(items, key=lambda r: r["up"]):
+            w(f"| `{rec['up']}` | {rec['git']} | {'; '.join(rec['notes'])} |")
+        w("")
+
+    list_section("New files (in-scope directory, no ledger row)", NEW)
+    list_section("Assets (copy byte-for-byte)", ASSETS)
+    list_section("Out-of-scope (build)", BUILD)
+    list_section("Out-of-scope", OUT)
+
+    os.makedirs(os.path.dirname(md_path), exist_ok=True)
+    with open(md_path, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+
+    with open(csv_path, "w", newline="", encoding="utf-8") as fh:
+        wr = csv.writer(fh, lineterminator="\n")
+        wr.writerow([
+            "status", "upstream_path", "rs_path", "old_start", "old_count",
+            "new_start", "new_count", "rust_start", "rust_end", "note",
+        ])
+        for rec in sorted(recs, key=lambda r: (r["cls"] != "ledger", r["up"])):
+            if rec["cls"] != "ledger":
+                wr.writerow([rec["status"], rec["up"], "", "", "", "", "", "", "", "; ".join(rec["notes"])])
+                continue
+            if not rec["hunks"]:
+                wr.writerow([rec["status"], rec["up"], rec["rs"], "", "", "", "", "", "",
+                             "; ".join(rec["notes"] + ["no content hunks"])])
+                continue
+            for h in rec["hunks"]:
+                notes = rec["notes"] + h["notes"]
+                if h["rs_start"] is None:
+                    notes = notes + ["unmapped"]
+                wr.writerow([
+                    rec["status"], rec["up"], rec["rs"], h["a"], h["b"], h["c"], h["d"],
+                    "?" if h["rs_start"] is None else h["rs_start"],
+                    "?" if h["rs_start"] is None else h["rs_end"],
+                    "; ".join(notes),
+                ])
+
+    def shown(p):
+        rel = os.path.relpath(p, REPO)
+        return p if rel.startswith("..") else rel
+
+    md_rel = shown(md_path)
+    csv_rel = shown(csv_path)
+    print(
+        f"upstream-watch {args.frm}({frm_short}) -> {args.to}({to_short}): {len(recs)} files "
+        f"(applies {counts[APPLIES]}, defer {counts[DEFER]}, new {counts[NEW]}, "
+        f"out-of-scope {counts[OUT]}, build {counts[BUILD]}, assets {counts[ASSETS]}); "
+        f"{len(all_hunks)} hunks, {unmapped} unmapped; wrote {md_rel} and {csv_rel}"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
