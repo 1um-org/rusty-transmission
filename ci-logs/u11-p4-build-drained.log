@@ -1,0 +1,5 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+    Finished `release` profile [optimized] target(s) in 12.90s
+exit=0

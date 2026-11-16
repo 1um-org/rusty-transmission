@@ -858,3 +858,12 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 - why-bug: when `range.high` is `INT_MAX` (e.g. the argument `2147483647` or `1-2147483647`) the condition `i <= INT_MAX` is always true, `++i` overflows (undefined behaviour, wraps in practice) and the vector grows until the process is killed; reachable through `transmission-remote -t 2147483647` style range arguments.
 - translated-as: faithful behaviour (reproduced in Rust (P4 U9a, D-170): both the C++ reference and the Rust driver never terminate on `tr_num_parse_range("2147483647")`; repro tools/difftest/repro/lib-range-int-max.range.cases, docs/phase4/U9a-replaced-libs.md section 1)
 - status: open
+
+## UB-peer_io-001
+- upstream: libtransmission/peer-io.cc:755 (the only `utp_read_drained()` call, at the end of the UTP_ON_READ callback, :743-756), :358 (`can_read_wrapper`), :437 (`try_read`)
+- rust: crates/libtransmission/src/peer_io.rs   (no anchor: direct translation; `utp_on_read` in `utp_init`, `try_read`)
+- kind: logic
+- what: Incoming µTP data is pushed into `inbuf_` by the UTP_ON_READ callback. When a download limit is on (speed-limit-down or alt-speed) it is consumed later by the 500 ms bandwidth pulse (`flush` -> `try_read` -> `can_read_wrapper`), which never calls `utp_read_drained()`.
+- why-bug: while `inbuf_` holds data libutp advertises a shrinking receive window; at zero the sender stops, so no UTP_ON_READ fires again and libutp is never told that the buffer drained (it only re-opens the window at once from `utp_read_drained()` when the last advertised window was 0, utp_internal.cpp:3232-3235). The sender then waits for its own zero-window timer, 15 s (`zerowindow_time = now + 15000`, utp_internal.cpp:2156-2158). A limited µTP download therefore alternates bursts at the limit with silences of 15 s and more (96 MiB at 6000 KB/s: 45 to 520 s instead of 27 s), requests time out after 25 s, are re-issued, and the seeders send duplicate blocks that are counted as piece data but not as progress.
+- translated-as: faithful behaviour (reproduced: the C++ 4.1.4 reference and the Rust daemon show the same stalls, same tail, P4 U11a, docs/phase4/U11-stall.md; the soak's single failure, rs2 L05, was the tail of this)
+- status: confirmed-upstream

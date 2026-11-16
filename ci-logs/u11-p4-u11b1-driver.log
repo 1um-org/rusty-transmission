@@ -1,0 +1,41 @@
+2026-11-16T11:27:36Z u11 driver start: tag=u11b1 leechers=4 size=96 MiB piece=2048 KiB seconds=400 max_runs=8 chaos=['none'] stall_s=25.0
+2026-11-16T11:27:36Z daemon ref1 ready 4.1.4 (0)
+2026-11-16T11:27:36Z daemon rs1 ready 4.1.4 (0)
+2026-11-16T11:27:36Z daemon rsl1 ready 4.1.4 (0)
+2026-11-16T11:27:36Z daemon rsl2 ready 4.1.4 (0)
+2026-11-16T11:27:36Z daemon rsl3 ready 4.1.4 (0)
+2026-11-16T11:27:36Z daemon rsl4 ready 4.1.4 (0)
+2026-11-16T11:27:38Z seeders ready: 4 torrents on each
+2026-11-16T11:27:52Z RUN-OK rsl1 run 1 13.6s maxgap=10.6s
+2026-11-16T11:27:52Z RUN-OK rsl4 run 1 13.6s maxgap=10.6s
+2026-11-16T11:27:52Z RUN-OK rsl3 run 1 13.6s maxgap=10.6s
+2026-11-16T11:27:52Z RUN-OK rsl2 run 1 13.6s maxgap=10.6s
+2026-11-16T11:28:05Z RUN-OK rsl1 run 2 13.1s maxgap=10.6s
+2026-11-16T11:28:05Z RUN-OK rsl3 run 2 13.1s maxgap=10.6s
+2026-11-16T11:28:06Z RUN-OK rsl2 run 2 13.1s maxgap=10.6s
+2026-11-16T11:28:06Z RUN-OK rsl4 run 2 13.1s maxgap=10.6s
+2026-11-16T11:28:19Z RUN-OK rsl4 run 3 13.1s maxgap=11.1s
+2026-11-16T11:28:19Z RUN-OK rsl3 run 3 13.6s maxgap=10.6s
+2026-11-16T11:28:19Z RUN-OK rsl2 run 3 13.1s maxgap=10.6s
+2026-11-16T11:28:21Z RUN-OK rsl1 run 3 14.6s maxgap=12.6s
+2026-11-16T11:28:32Z RUN-OK rsl3 run 4 13.1s maxgap=10.6s
+2026-11-16T11:28:32Z RUN-OK rsl4 run 4 13.1s maxgap=10.6s
+2026-11-16T11:28:33Z RUN-OK rsl2 run 4 12.6s maxgap=10.6s
+2026-11-16T11:28:35Z RUN-OK rsl1 run 4 13.1s maxgap=10.6s
+2026-11-16T11:28:47Z RUN-OK rsl3 run 5 13.6s maxgap=10.6s
+2026-11-16T11:28:47Z RUN-OK rsl4 run 5 13.6s maxgap=10.6s
+2026-11-16T11:28:47Z RUN-OK rsl2 run 5 13.1s maxgap=10.6s
+2026-11-16T11:28:48Z RUN-OK rsl1 run 5 12.6s maxgap=10.6s
+2026-11-16T11:29:01Z RUN-OK rsl2 run 6 13.6s maxgap=11.1s
+2026-11-16T11:29:01Z RUN-OK rsl1 run 6 13.1s maxgap=10.6s
+2026-11-16T11:29:01Z RUN-OK rsl4 run 6 14.1s maxgap=11.1s
+2026-11-16T11:29:02Z RUN-OK rsl3 run 6 14.1s maxgap=11.1s
+2026-11-16T11:29:15Z RUN-OK rsl1 run 7 13.1s maxgap=10.5s
+2026-11-16T11:29:15Z RUN-OK rsl2 run 7 13.1s maxgap=10.6s
+2026-11-16T11:29:15Z RUN-OK rsl3 run 7 13.1s maxgap=10.6s
+2026-11-16T11:29:16Z RUN-OK rsl4 run 7 13.1s maxgap=10.6s
+2026-11-16T11:29:30Z RUN-OK rsl4 run 8 13.6s maxgap=10.6s
+2026-11-16T11:29:30Z RUN-OK rsl2 run 8 14.1s maxgap=11.1s
+2026-11-16T11:29:30Z RUN-OK rsl3 run 8 14.6s maxgap=10.6s
+2026-11-16T11:29:30Z RUN-OK rsl1 run 8 14.1s maxgap=10.6s
+2026-11-16T11:29:32Z U11-END {"runs": 32, "ok": 32, "stalls": 0, "stall_recovered": 0, "stall_unrecovered": 0, "failed": 0}

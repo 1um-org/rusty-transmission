@@ -1,0 +1,89 @@
+diff --git a/crates/libtransmission/src/peer_mgr_wishlist.rs b/crates/libtransmission/src/peer_mgr_wishlist.rs
+index 718d9d3..cd5d041 100644
+--- a/crates/libtransmission/src/peer_mgr_wishlist.rs
++++ b/crates/libtransmission/src/peer_mgr_wishlist.rs
+@@ -539,6 +539,8 @@ self.resort_piece(it_p);
+ //|     {
+ impl Wishlist__Impl {
+ fn reset_block(&mut self, block: tr_block_index_t) {
++// SAFETY: U11DIAG
++if unsafe { (*self.mediator_).client_has_block(block) } { crate::peer_msgs::U11_RESET_OWNED.fetch_add(1, std::sync::atomic::Ordering::Relaxed); }
+ //|         if (auto it_p = find_by_block(block); it_p != std::end(candidates_))
+ //|         {
+ { let mut it_p = self.find_by_block(block);
+diff --git a/crates/libtransmission/src/peer_msgs.rs b/crates/libtransmission/src/peer_msgs.rs
+index b647cf5..02134d1 100644
+--- a/crates/libtransmission/src/peer_msgs.rs
++++ b/crates/libtransmission/src/peer_msgs.rs
+@@ -1213,6 +1213,8 @@ impl tr_peerMsgsImpl {
+     // SAFETY: `this` is the live tr_peerMsgsImpl; it stays raw so no `&mut self` is live across a call that can re-enter this object (D-088, D-075(e)).
+     pub unsafe fn cancel_block_request(this: *mut Self, block: tr_block_index_t) {
+ //|         cancels_sent_to_peer.add(tr_time(), 1);
++        U11_CANCEL.fetch_add(1, Ordering::Relaxed);
++        if (*(*this).tor_).has_block(block) { U11_CANCEL_OWNED.fetch_add(1, Ordering::Relaxed); }
+         (*this).base.base.cancels_sent_to_peer.add(tr_time(), 1);
+ //|         active_requests.unset(block);
+         (*this).base.base.active_requests.unset(block as usize);
+@@ -1844,7 +1846,7 @@ impl tr_peerMsgsImpl {
+ //|     // how many seconds we expect the next piece block to arrive
+ //|     static auto constexpr RequestTimeoutSecs = time_t{ 25 };
+ impl tr_peerMsgsImpl {
+-    pub const RequestTimeoutSecs: i64 = 25;
++    pub const RequestTimeoutSecs: i64 = 100;
+ }
+ //| };
+ #[repr(C)]
+@@ -3661,6 +3663,7 @@ impl tr_peerMsgsImpl {
+                     let block = (*tor).piece_loc(r.index, r.offset, 0).block;
+                     if (*this).base.base.active_requests.test(block as usize) {
+                         (*this).base.base.active_requests.unset(block as usize);
++                        U11_REJ.fetch_add(1, Ordering::Relaxed);
+                         Self::publish(this, &tr_peer_event::GotRejected((*tor).block_info(), block));
+                     }
+                 } else {
+@@ -3742,6 +3745,7 @@ impl tr_peerMsgsImpl {
+ //|         return { ReadState::Err, len };
+ //|     }
+         if (*tor).has_block(block) {
++            U11_DUP.fetch_add(1, Ordering::Relaxed);
+             logtrace!((*this), bformat!("got completed block {} ({}:{}->{})", block, piece, offset, len));
+             return (ReadState::Err, len);
+         }
+@@ -4082,10 +4086,29 @@ impl tr_peerMsgsImpl {
+ //|
+ //| // ---
+ //|
++// U11DIAG (temporary diagnostics, never committed)
++pub static U11_REQ: AtomicUsize = AtomicUsize::new(0);
++pub static U11_REQ_OWNED: AtomicUsize = AtomicUsize::new(0);
++pub static U11_CANCEL: AtomicUsize = AtomicUsize::new(0);
++pub static U11_CANCEL_OWNED: AtomicUsize = AtomicUsize::new(0);
++pub static U11_TIMEOUT: AtomicUsize = AtomicUsize::new(0);
++pub static U11_DUP: AtomicUsize = AtomicUsize::new(0);
++pub static U11_REJ: AtomicUsize = AtomicUsize::new(0);
++pub static U11_RESET_OWNED: AtomicUsize = AtomicUsize::new(0);
++pub static U11_LAST: AtomicUsize = AtomicUsize::new(0);
+ //| void tr_peerMsgsImpl::pulse()
+ //| {
+ impl tr_peerMsgsImpl {
+     pub fn pulse(&mut self) {
++        {
++            let c = |a: &AtomicUsize| a.load(Ordering::Relaxed);
++            let now = tr_time() as usize;
++            let sum = c(&U11_REQ) + c(&U11_CANCEL) + c(&U11_DUP) + c(&U11_REJ) + c(&U11_RESET_OWNED);
++            if sum != 0 && U11_LAST.load(Ordering::Relaxed) != now && (self.base.base.active_requests.count() > 0 || c(&U11_DUP) > 0) {
++                U11_LAST.store(now, Ordering::Relaxed);
++                tr_logAddDebug!(bformat!("U11DIAG active={} desired={} | totals req={} req_owned={} cancel={} cancel_owned={} timeout={} dup={} rej={} reset_owned={}", self.base.base.active_requests.count(), self.desired_request_count_, c(&U11_REQ), c(&U11_REQ_OWNED), c(&U11_CANCEL), c(&U11_CANCEL_OWNED), c(&U11_TIMEOUT), c(&U11_DUP), c(&U11_REJ), c(&U11_RESET_OWNED)));
++            }
++        }
+ //|     auto const now_sec = tr_time();
+         let now_sec = tr_time();
+ //|     auto const now_msec = tr_time_msec();
+@@ -4230,6 +4253,7 @@ impl tr_peerMsgsImpl {
+ //|         {
+ //|             // request timed out, discard
+ //|             cancel_block_request(block);
++                U11_TIMEOUT.fetch_add(1, Ordering::Relaxed);
+                 // SAFETY: self is live; the raw receiver is derived from it for this call only (D-088).
+                 unsafe { Self::cancel_block_request(self as *mut Self, block) };
+ //|             it = request_timeouts_.erase(it);

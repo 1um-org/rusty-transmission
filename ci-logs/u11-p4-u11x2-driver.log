@@ -1,0 +1,93 @@
+2026-11-16T11:17:30Z u11 driver start: tag=u11x2 leechers=4 size=96 MiB piece=2048 KiB seconds=1500 max_runs=1000000 chaos=['altfix'] stall_s=25.0
+2026-11-16T11:17:31Z daemon ref1 ready 4.1.4 (0)
+2026-11-16T11:17:31Z daemon rs1 ready 4.1.4 (0)
+2026-11-16T11:17:31Z daemon rsl1 ready 4.1.4 (0)
+2026-11-16T11:17:32Z daemon rsl2 ready 4.1.4 (0)
+2026-11-16T11:17:32Z daemon rsl3 ready 4.1.4 (0)
+2026-11-16T11:17:32Z daemon rsl4 ready 4.1.4 (0)
+2026-11-16T11:17:32Z alt-speed fixed ON on every leecher
+2026-11-16T11:17:34Z seeders ready: 4 torrents on each
+2026-11-16T11:18:16Z RUN-OK rsl3 run 1 42.8s maxgap=14.1s
+2026-11-16T11:19:15Z RUN-OK rsl3 run 2 58.4s maxgap=15.6s
+2026-11-16T11:19:22Z RUN-OK rsl1 run 1 108.2s maxgap=20.6s
+2026-11-16T11:19:28Z STALL rsl2 run 1 left=6029312 downloaded=94637216 peers=2 rate=1499136 (n=1)
+2026-11-16T11:20:36Z STALL-RECOVERED rsl2 run 1 after 68s (left 5242880)
+2026-11-16T11:20:42Z RUN-OK rsl4 run 1 188.2s maxgap=24.1s
+2026-11-16T11:21:20Z STALL rsl1 run 2 left=8388608 downloaded=92364981 peers=2 rate=131072 (n=2)
+2026-11-16T11:21:33Z RUN-OK rsl2 run 1 239.5s maxgap=93.5s (stalled, recovered)
+2026-11-16T11:22:21Z RUN-OK rsl3 run 3 184.6s maxgap=24.7s
+2026-11-16T11:22:32Z STALL-RECOVERED rsl1 run 2 after 72s (left 8159232)
+2026-11-16T11:23:04Z STALL rsl4 run 2 left=9125888 downloaded=91539442 peers=2 rate=3014656 (n=3)
+2026-11-16T11:23:22Z RUN-OK rsl2 run 2 108.7s maxgap=21.7s
+2026-11-16T11:23:54Z STALL-RECOVERED rsl4 run 2 after 50s (left 8044544)
+2026-11-16T11:24:20Z STALL rsl1 run 2 left=917504 downloaded=99836085 peers=2 rate=0 (n=4)
+2026-11-16T11:24:24Z RUN-OK rsl1 run 2 301.8s maxgap=97.6s (stalled, recovered)
+2026-11-16T11:24:40Z STALL rsl3 run 4 left=16777216 downloaded=83936754 peers=2 rate=1507328 (n=5)
+2026-11-16T11:24:44Z RUN-OK rsl4 run 2 241.0s maxgap=74.9s (stalled, recovered)
+2026-11-16T11:25:06Z STALL-RECOVERED rsl3 run 4 after 26s (left 16662528)
+2026-11-16T11:25:17Z STALL rsl2 run 3 left=17481728 downloaded=83184800 peers=2 rate=1499136 (n=6)
+2026-11-16T11:25:17Z STALL-RECOVERED rsl2 run 3 after 1s (left 16777216)
+2026-11-16T11:25:43Z STALL rsl2 run 3 left=16777216 downloaded=83889312 peers=2 rate=4505600 (n=7)
+2026-11-16T11:26:07Z STALL-RECOVERED rsl2 run 3 after 24s (left 16203776)
+2026-11-16T11:26:39Z STALL rsl4 run 3 left=20971520 downloaded=79693810 peers=2 rate=3031040 (n=8)
+2026-11-16T11:26:54Z RUN-OK rsl3 run 4 272.2s maxgap=50.8s (stalled, recovered)
+2026-11-16T11:27:04Z STALL-RECOVERED rsl4 run 3 after 25s (left 20054016)
+2026-11-16T11:27:09Z STALL rsl1 run 3 left=19644416 downloaded=81109173 peers=2 rate=3014656 (n=9)
+2026-11-16T11:27:22Z RUN-OK rsl2 run 3 238.5s maxgap=49.4s (stalled, recovered)
+2026-11-16T11:27:27Z STALL-RECOVERED rsl1 run 3 after 19s (left 18366464)
+2026-11-16T11:28:03Z RUN-OK rsl3 run 5 68.4s maxgap=22.6s
+2026-11-16T11:28:49Z STALL rsl1 run 3 left=7176192 downloaded=93577397 peers=2 rate=1499136 (n=10)
+2026-11-16T11:29:09Z RUN-OK rsl4 run 3 264.8s maxgap=50.4s (stalled, recovered)
+2026-11-16T11:29:20Z STALL rsl2 run 4 left=2097152 downloaded=98569376 peers=2 rate=1605632 (n=11)
+2026-11-16T11:29:43Z STALL-RECOVERED rsl2 run 4 after 23s (left 1654784)
+2026-11-16T11:29:58Z STALL rsl3 run 6 left=18874368 downloaded=81839602 peers=2 rate=3039232 (n=12)
+2026-11-16T11:29:59Z STALL-RECOVERED rsl3 run 6 after 1s (left 16891904)
+2026-11-16T11:30:08Z RUN-OK rsl2 run 4 165.5s maxgap=47.8s (stalled, recovered)
+2026-11-16T11:30:27Z STALL-RECOVERED rsl1 run 3 after 98s (left 6995968)
+2026-11-16T11:31:15Z RUN-OK rsl3 run 6 191.1s maxgap=25.7s (stalled, recovered)
+2026-11-16T11:31:19Z RUN-OK rsl1 run 3 414.6s maxgap=122.7s (stalled, recovered)
+2026-11-16T11:31:28Z STALL rsl4 run 4 left=12255232 downloaded=88410098 peers=2 rate=1531904 (n=13)
+2026-11-16T11:31:53Z STALL-RECOVERED rsl4 run 4 after 25s (left 11730944)
+2026-11-16T11:32:51Z RUN-OK rsl1 run 4 92.0s maxgap=24.1s
+2026-11-16T11:32:53Z STALL rsl2 run 5 left=9715712 downloaded=90950816 peers=2 rate=1499136 (n=14)
+2026-11-16T11:32:54Z STALL-RECOVERED rsl2 run 5 after 1s (left 8208384)
+2026-11-16T11:33:19Z STALL rsl2 run 5 left=8208384 downloaded=92458144 peers=2 rate=1490944 (n=15)
+2026-11-16T11:33:42Z RUN-OK rsl4 run 4 272.2s maxgap=50.3s (stalled, recovered)
+2026-11-16T11:34:09Z STALL-RECOVERED rsl2 run 5 after 50s (left 6963200)
+2026-11-16T11:35:06Z STALL rsl2 run 5 left=131072 downloaded=100535456 peers=2 rate=0 (n=16)
+2026-11-16T11:35:10Z STALL rsl1 run 5 left=18874368 downloaded=81879221 peers=2 rate=3014656 (n=17)
+2026-11-16T11:35:10Z RUN-OK rsl2 run 5 301.7s maxgap=74.9s (stalled, recovered)
+2026-11-16T11:35:13Z STALL-RECOVERED rsl1 run 5 after 4s (left 18661376)
+2026-11-16T11:36:02Z RUN-OK rsl4 run 5 139.4s maxgap=24.7s
+2026-11-16T11:36:26Z STALL rsl1 run 5 left=12320768 downloaded=88432821 peers=2 rate=1499136 (n=18)
+2026-11-16T11:36:42Z RUN-OK rsl4 run 6 38.2s maxgap=11.1s
+2026-11-16T11:36:54Z STALL rsl3 run 7 left=6553600 downloaded=94160370 peers=2 rate=1515520 (n=19)
+2026-11-16T11:36:56Z STALL-RECOVERED rsl3 run 7 after 2s (left 5586944)
+2026-11-16T11:37:24Z STALL-RECOVERED rsl1 run 5 after 58s (left 10862592)
+2026-11-16T11:37:46Z STALL rsl3 run 7 left=4030464 downloaded=96683506 peers=2 rate=1540096 (n=20)
+2026-11-16T11:38:33Z RUN-OK rsl1 run 5 341.5s maxgap=82.9s (stalled, recovered)
+2026-11-16T11:38:37Z RUN-OK rsl4 run 7 114.7s maxgap=20.7s
+2026-11-16T11:39:24Z STALL-RECOVERED rsl3 run 7 after 98s (left 2949120)
+2026-11-16T11:39:41Z RUN-OK rsl1 run 6 67.4s maxgap=21.1s
+2026-11-16T11:39:52Z RUN-OK rsl3 run 7 516.6s maxgap=122.8s (stalled, recovered)
+2026-11-16T11:40:02Z STALL rsl2 run 6 left=2097152 downloaded=98569376 peers=2 rate=1499136 (n=21)
+2026-11-16T11:40:09Z STALL rsl4 run 8 left=20971520 downloaded=79693810 peers=2 rate=3055616 (n=22)
+2026-11-16T11:40:49Z RUN-OK rsl1 run 7 67.9s maxgap=23.1s
+2026-11-16T11:40:58Z STALL-RECOVERED rsl4 run 8 after 49s (left 19480576)
+2026-11-16T11:41:14Z STALL-RECOVERED rsl2 run 6 after 72s (left 1327104)
+2026-11-16T11:41:42Z STALL rsl2 run 6 left=32768 downloaded=100633760 peers=2 rate=1515520 (n=23)
+2026-11-16T11:41:58Z RUN-OK rsl1 run 8 67.4s maxgap=23.1s
+2026-11-16T11:42:12Z STALL rsl3 run 8 left=18874368 downloaded=81839602 peers=2 rate=1499136 (n=24)
+2026-11-16T11:42:37Z STALL-RECOVERED rsl3 run 8 after 25s (left 17973248)
+2026-11-16T11:42:44Z STALL-RECOVERED rsl2 run 6 after 62s (left 16384)
+2026-11-16T11:42:44Z RUN-OK rsl2 run 6 452.9s maxgap=97.0s (stalled, recovered)
+2026-11-16T11:43:04Z RUN-OK rsl4 run 8 266.1s maxgap=74.5s (stalled, recovered)
+2026-11-16T11:43:20Z RUN-OK rsl1 run 9 80.9s maxgap=16.6s
+2026-11-16T11:43:53Z STALL rsl3 run 8 left=4964352 downloaded=95749618 peers=2 rate=1515520 (n=25)
+2026-11-16T11:44:25Z STALL-RECOVERED rsl3 run 8 after 32s (left 4112384)
+2026-11-16T11:44:50Z STALL rsl3 run 8 left=4112384 downloaded=96601586 peers=2 rate=0 (n=26)
+2026-11-16T11:45:50Z STALL-RECOVERED rsl3 run 8 after 59s (left 3276800)
+2026-11-16T11:46:40Z STALL rsl3 run 8 left=1245184 downloaded=99468786 peers=2 rate=0 (n=27)
+2026-11-16T11:47:25Z STALL-RECOVERED rsl3 run 8 after 45s (left 1032192)
+2026-11-16T11:47:35Z RUN-OK rsl3 run 8 462.0s maxgap=84.6s (stalled, recovered)
+2026-11-16T11:47:37Z U11-END {"runs": 31, "ok": 31, "stalls": 27, "stall_recovered": 25, "stall_unrecovered": 0, "failed": 0}

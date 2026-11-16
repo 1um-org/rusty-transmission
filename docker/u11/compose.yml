@@ -1,0 +1,100 @@
+# Phase 4 U11a: reproducer for the soak stall (rs2 L05). Two complete seeders (ref1 = C++ reference, rs1 = Rust), N Rust
+# leechers (rsl1..rslN) that repeatedly download their own 96 MiB torrent, a tracker, and a driver (tools/u11/stall.py).
+# One internal network (no route out). Project name must start with u11 (docker -p u11a ...). Run through scripts/u11.sh.
+x-common: &common
+  restart: "no"
+  networks: [net]
+  cap_add: [NET_ADMIN]       # addroute.py (dead-end default route so that uTP works, as in the soak)
+  stop_grace_period: 20s
+
+x-daemon: &daemon
+  <<: *common
+  entrypoint: ["/bin/sh", "/u11/daemon-entry.sh"]
+  mem_limit: 2g
+
+services:
+  tracker:
+    <<: *common
+    image: rusty-transmission/reference:4.1.4
+    entrypoint: ["/bin/sh", "-c", "exec python3 -u /swarm/tracker.py"]
+    stop_grace_period: 3s
+    environment: {TRACKER_INTERVAL: "30", TRACKER_MIN_INTERVAL: "15"}
+    volumes: ["../../tools/swarm:/swarm:ro"]
+
+  ref1:
+    <<: *daemon
+    image: rusty-transmission/reference:4.1.4
+    environment: {NAME: ref1, DAEMON_BIN: /usr/local/bin/transmission-daemon, LOG_LEVEL: info}
+    volumes: ["ref1-cfg:/cfg", "ref1-dl:/dl", "${LOGS}:/logs", "../../docker/u11:/u11:ro", "../../docker/soak/settings.json:/u11s/settings.json:ro", "../../tools/swarm/addroute.py:/u11s/addroute.py:ro"]
+  rs1:
+    <<: *daemon
+    image: rusty-transmission/dev:latest
+    environment: {NAME: rs1, DAEMON_BIN: /rt/transmission-daemon, LOG_LEVEL: info, RUST_BACKTRACE: "1"}
+    volumes: ["rs1-cfg:/cfg", "rs1-dl:/dl", "${LOGS}:/logs", "${RS_BIN}:/rt:ro", "../../docker/u11:/u11:ro", "../../docker/soak/settings.json:/u11s/settings.json:ro", "../../tools/swarm/addroute.py:/u11s/addroute.py:ro"]
+  rsl1: &leech
+    <<: *daemon
+    image: ${LEECH_IMAGE:-rusty-transmission/dev:latest}
+    environment: {NAME: rsl1, DAEMON_BIN: "${LEECH_BIN:-/rt/transmission-daemon}", LOG_LEVEL: "${LEECH_LOG_LEVEL:-debug}", RUST_BACKTRACE: "1"}
+    volumes: ["rsl1-cfg:/cfg", "rsl1-dl:/dl", "${LOGS}:/logs", "${RS_BIN}:/rt:ro", "../../docker/u11:/u11:ro", "../../docker/soak/settings.json:/u11s/settings.json:ro", "../../tools/swarm/addroute.py:/u11s/addroute.py:ro"]
+  rsl2:
+    <<: *leech
+    environment: {NAME: rsl2, DAEMON_BIN: "${LEECH_BIN:-/rt/transmission-daemon}", LOG_LEVEL: "${LEECH_LOG_LEVEL:-debug}", RUST_BACKTRACE: "1"}
+    volumes: ["rsl2-cfg:/cfg", "rsl2-dl:/dl", "${LOGS}:/logs", "${RS_BIN}:/rt:ro", "../../docker/u11:/u11:ro", "../../docker/soak/settings.json:/u11s/settings.json:ro", "../../tools/swarm/addroute.py:/u11s/addroute.py:ro"]
+  rsl3:
+    <<: *leech
+    environment: {NAME: rsl3, DAEMON_BIN: "${LEECH_BIN:-/rt/transmission-daemon}", LOG_LEVEL: "${LEECH_LOG_LEVEL:-debug}", RUST_BACKTRACE: "1"}
+    volumes: ["rsl3-cfg:/cfg", "rsl3-dl:/dl", "${LOGS}:/logs", "${RS_BIN}:/rt:ro", "../../docker/u11:/u11:ro", "../../docker/soak/settings.json:/u11s/settings.json:ro", "../../tools/swarm/addroute.py:/u11s/addroute.py:ro"]
+  rsl4:
+    <<: *leech
+    environment: {NAME: rsl4, DAEMON_BIN: "${LEECH_BIN:-/rt/transmission-daemon}", LOG_LEVEL: "${LEECH_LOG_LEVEL:-debug}", RUST_BACKTRACE: "1"}
+    volumes: ["rsl4-cfg:/cfg", "rsl4-dl:/dl", "${LOGS}:/logs", "${RS_BIN}:/rt:ro", "../../docker/u11:/u11:ro", "../../docker/soak/settings.json:/u11s/settings.json:ro", "../../tools/swarm/addroute.py:/u11s/addroute.py:ro"]
+
+  driver:
+    <<: *common
+    image: rusty-transmission/reference:4.1.4   # python3 and transmission-create
+    entrypoint: ["python3", "-u", "/tool/stall.py"]
+    working_dir: /work
+    stop_grace_period: 60s
+    depends_on: [tracker, ref1, rs1, rsl1, rsl2, rsl3, rsl4]
+    environment:
+      U11_LEECHERS: "${U11_LEECHERS:-4}"
+      U11_MIB: "${U11_MIB:-96}"
+      U11_PIECE_KIB: "${U11_PIECE_KIB:-2048}"
+      U11_SECONDS: "${U11_SECONDS:-3600}"
+      U11_MAX_RUNS: "${U11_MAX_RUNS:-1000000}"
+      U11_CHAOS: "${U11_CHAOS:-alt}"
+      U11_STALL_S: "${U11_STALL_S:-25}"
+      U11_TAG: "${U11_TAG:-u11}"
+      U11_UTP: "${U11_UTP:-1}"
+      U11_SAMPLE: "${U11_SAMPLE:-0}"
+    volumes:
+      - ../../tools/u11:/tool:ro
+      - ../../tools/swarm/swarm.py:/swarm/swarm.py:ro
+      - ref1-dl:/dl/ref1
+      - rs1-dl:/dl/rs1
+      - rsl1-dl:/dl/rsl1
+      - rsl2-dl:/dl/rsl2
+      - rsl3-dl:/dl/rsl3
+      - rsl4-dl:/dl/rsl4
+      - work:/work
+      - ${LOGS}:/logs
+      - ${OUT}:/out
+
+networks:
+  net:
+    internal: true
+
+volumes:
+  ref1-cfg: {}
+  rs1-cfg: {}
+  rsl1-cfg: {}
+  rsl2-cfg: {}
+  rsl3-cfg: {}
+  rsl4-cfg: {}
+  ref1-dl: {}
+  rs1-dl: {}
+  rsl1-dl: {}
+  rsl2-dl: {}
+  rsl3-dl: {}
+  rsl4-dl: {}
+  work: {}

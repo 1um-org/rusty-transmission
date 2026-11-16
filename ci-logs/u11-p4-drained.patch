@@ -1,0 +1,13 @@
+diff --git a/crates/libtransmission/src/peer_io.rs b/crates/libtransmission/src/peer_io.rs
+index d694d42..60c1ed7 100644
+--- a/crates/libtransmission/src/peer_io.rs
++++ b/crates/libtransmission/src/peer_io.rs
+@@ -1600,6 +1600,8 @@ impl tr_peerIo {
+         } else if !(*this).inbuf_.empty() {
+ //|         can_read_wrapper(n_read);
+             Self::can_read_wrapper(this, n_read);
++            // U11 experiment: tell libutp that the read buffer drained (pulse path)
++            if (*this).socket_.is_utp() { utp_read_drained((*this).socket_.handle.utp); }
+ //|     }
+         }
+ //|

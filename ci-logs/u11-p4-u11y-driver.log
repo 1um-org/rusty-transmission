@@ -1,0 +1,35 @@
+2026-11-16T11:20:14Z u11 driver start: tag=u11y leechers=4 size=96 MiB piece=2048 KiB seconds=900 max_runs=6 chaos=['altfix'] stall_s=25.0
+2026-11-16T11:20:14Z daemon ref1 ready 4.1.4 (0)
+2026-11-16T11:20:14Z daemon rs1 ready 4.1.4 (0)
+2026-11-16T11:20:14Z daemon rsl1 ready 4.1.4 (0)
+2026-11-16T11:20:14Z daemon rsl2 ready 4.1.4 (0)
+2026-11-16T11:20:14Z daemon rsl3 ready 4.1.4 (0)
+2026-11-16T11:20:14Z daemon rsl4 ready 4.1.4 (0)
+2026-11-16T11:20:14Z uTP disabled on every daemon
+2026-11-16T11:20:14Z alt-speed fixed ON on every leecher
+2026-11-16T11:20:17Z seeders ready: 4 torrents on each
+2026-11-16T11:20:44Z RUN-OK rsl1 run 1 27.7s maxgap=10.6s
+2026-11-16T11:20:44Z RUN-OK rsl2 run 1 27.7s maxgap=10.6s
+2026-11-16T11:20:44Z RUN-OK rsl4 run 1 27.7s maxgap=10.6s
+2026-11-16T11:20:44Z RUN-OK rsl3 run 1 27.7s maxgap=10.6s
+2026-11-16T11:21:05Z RUN-OK rsl1 run 2 19.7s maxgap=2.5s
+2026-11-16T11:21:12Z RUN-OK rsl3 run 2 27.7s maxgap=10.6s
+2026-11-16T11:21:12Z RUN-OK rsl4 run 2 27.7s maxgap=10.6s
+2026-11-16T11:21:15Z RUN-OK rsl2 run 2 28.7s maxgap=11.6s
+2026-11-16T11:21:33Z RUN-OK rsl1 run 3 27.7s maxgap=10.6s
+2026-11-16T11:21:41Z RUN-OK rsl4 run 3 27.7s maxgap=10.6s
+2026-11-16T11:21:41Z RUN-OK rsl3 run 3 27.2s maxgap=10.6s
+2026-11-16T11:21:44Z RUN-OK rsl2 run 3 28.2s maxgap=11.1s
+2026-11-16T11:22:01Z RUN-OK rsl1 run 4 27.7s maxgap=10.6s
+2026-11-16T11:22:09Z RUN-OK rsl3 run 4 27.2s maxgap=10.6s
+2026-11-16T11:22:09Z RUN-OK rsl4 run 4 27.7s maxgap=11.1s
+2026-11-16T11:22:12Z RUN-OK rsl2 run 4 27.7s maxgap=10.6s
+2026-11-16T11:22:29Z RUN-OK rsl1 run 5 27.2s maxgap=10.6s
+2026-11-16T11:22:37Z RUN-OK rsl3 run 5 27.6s maxgap=10.5s
+2026-11-16T11:22:38Z RUN-OK rsl4 run 5 27.7s maxgap=10.6s
+2026-11-16T11:22:41Z RUN-OK rsl2 run 5 27.6s maxgap=10.6s
+2026-11-16T11:22:57Z RUN-OK rsl1 run 6 27.7s maxgap=10.6s
+2026-11-16T11:23:05Z RUN-OK rsl3 run 6 27.7s maxgap=10.6s
+2026-11-16T11:23:07Z RUN-OK rsl4 run 6 27.7s maxgap=10.6s
+2026-11-16T11:23:09Z RUN-OK rsl2 run 6 27.7s maxgap=10.6s
+2026-11-16T11:23:11Z U11-END {"runs": 24, "ok": 24, "stalls": 0, "stall_recovered": 0, "stall_unrecovered": 0, "failed": 0}

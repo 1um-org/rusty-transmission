@@ -1,0 +1,5 @@
+git cd9f665 bin=/Users/amartins/Desktop/1um/rusty-transmission/target/u11-bin-diag sha=43126d87e59453ea
+U11_TAG=u11q
+LEECH_LOG_LEVEL=trace
+U11_SECONDS=3600
+U11_CHAOS=alt

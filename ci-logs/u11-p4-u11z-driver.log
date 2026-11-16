@@ -1,0 +1,67 @@
+2026-11-16T11:21:48Z u11 driver start: tag=u11z leechers=4 size=96 MiB piece=2048 KiB seconds=300 max_runs=2 chaos=['altfix'] stall_s=25.0
+2026-11-16T11:21:48Z daemon ref1 ready 4.1.4 (0)
+2026-11-16T11:21:48Z daemon rs1 ready 4.1.4 (0)
+2026-11-16T11:21:48Z daemon rsl1 ready 4.1.4 (0)
+2026-11-16T11:21:48Z daemon rsl2 ready 4.1.4 (0)
+2026-11-16T11:21:48Z daemon rsl3 ready 4.1.4 (0)
+2026-11-16T11:21:48Z daemon rsl4 ready 4.1.4 (0)
+2026-11-16T11:21:48Z uTP disabled on every daemon
+2026-11-16T11:21:48Z alt-speed fixed ON on every leecher
+2026-11-16T11:21:51Z seeders ready: 4 torrents on each
+2026-11-16T11:21:51Z SAMPLE rsl2 t=0 downloaded=0 left=100666528 rate=0
+2026-11-16T11:21:51Z SAMPLE rsl1 t=0 downloaded=0 left=100753589 rate=0
+2026-11-16T11:21:51Z SAMPLE rsl4 t=0 downloaded=0 left=100665330 rate=0
+2026-11-16T11:21:51Z SAMPLE rsl3 t=0 downloaded=0 left=100713970 rate=0
+2026-11-16T11:21:56Z SAMPLE rsl3 t=5 downloaded=0 left=100713970 rate=0
+2026-11-16T11:21:56Z SAMPLE rsl4 t=5 downloaded=0 left=100665330 rate=0
+2026-11-16T11:21:56Z SAMPLE rsl2 t=5 downloaded=0 left=100666528 rate=0
+2026-11-16T11:21:56Z SAMPLE rsl1 t=5 downloaded=0 left=100753589 rate=0
+2026-11-16T11:22:01Z SAMPLE rsl4 t=10 downloaded=0 left=100665330 rate=0
+2026-11-16T11:22:01Z SAMPLE rsl2 t=10 downloaded=0 left=100666528 rate=0
+2026-11-16T11:22:01Z SAMPLE rsl3 t=10 downloaded=0 left=100713970 rate=0
+2026-11-16T11:22:01Z SAMPLE rsl1 t=10 downloaded=0 left=100753589 rate=0
+2026-11-16T11:22:06Z SAMPLE rsl2 t=15 downloaded=28003488 left=72663040 rate=5996543
+2026-11-16T11:22:06Z SAMPLE rsl1 t=15 downloaded=28008629 left=72744960 rate=5996543
+2026-11-16T11:22:06Z SAMPLE rsl4 t=15 downloaded=24610802 left=76054528 rate=5996543
+2026-11-16T11:22:06Z SAMPLE rsl3 t=15 downloaded=25052658 left=75661312 rate=5996543
+2026-11-16T11:22:11Z SAMPLE rsl1 t=20 downloaded=57991349 left=42762240 rate=5996543
+2026-11-16T11:22:11Z SAMPLE rsl2 t=20 downloaded=57986208 left=42680320 rate=5996543
+2026-11-16T11:22:11Z SAMPLE rsl4 t=20 downloaded=54593522 left=46071808 rate=5996543
+2026-11-16T11:22:11Z SAMPLE rsl3 t=20 downloaded=55035378 left=45678592 rate=5996543
+2026-11-16T11:22:16Z SAMPLE rsl2 t=25 downloaded=87936160 left=12730368 rate=5988352
+2026-11-16T11:22:16Z SAMPLE rsl4 t=25 downloaded=84559858 left=16105472 rate=5996543
+2026-11-16T11:22:16Z SAMPLE rsl3 t=25 downloaded=85018098 left=15695872 rate=5996543
+2026-11-16T11:22:16Z SAMPLE rsl1 t=25 downloaded=87941301 left=12812288 rate=5988352
+2026-11-16T11:22:18Z RUN-OK rsl2 run 1 27.7s maxgap=10.6s
+2026-11-16T11:22:18Z RUN-OK rsl1 run 1 27.7s maxgap=10.6s
+2026-11-16T11:22:19Z SAMPLE rsl1 t=0 downloaded=0 left=100753589 rate=0
+2026-11-16T11:22:19Z RUN-OK rsl4 run 1 28.2s maxgap=10.6s
+2026-11-16T11:22:19Z RUN-OK rsl3 run 1 28.2s maxgap=10.6s
+2026-11-16T11:22:19Z SAMPLE rsl2 t=0 downloaded=0 left=100666528 rate=0
+2026-11-16T11:22:20Z SAMPLE rsl4 t=0 downloaded=0 left=100665330 rate=0
+2026-11-16T11:22:20Z SAMPLE rsl3 t=0 downloaded=0 left=100713970 rate=0
+2026-11-16T11:22:24Z SAMPLE rsl1 t=5 downloaded=0 left=100753589 rate=0
+2026-11-16T11:22:24Z SAMPLE rsl2 t=5 downloaded=0 left=100666528 rate=0
+2026-11-16T11:22:25Z SAMPLE rsl4 t=5 downloaded=0 left=100665330 rate=0
+2026-11-16T11:22:25Z SAMPLE rsl3 t=5 downloaded=0 left=100713970 rate=0
+2026-11-16T11:22:29Z SAMPLE rsl1 t=10 downloaded=0 left=100753589 rate=0
+2026-11-16T11:22:30Z SAMPLE rsl2 t=10 downloaded=0 left=100666528 rate=0
+2026-11-16T11:22:30Z SAMPLE rsl4 t=10 downloaded=0 left=100665330 rate=0
+2026-11-16T11:22:30Z SAMPLE rsl3 t=10 downloaded=0 left=100713970 rate=0
+2026-11-16T11:22:34Z SAMPLE rsl1 t=15 downloaded=28008629 left=72744960 rate=5996543
+2026-11-16T11:22:35Z SAMPLE rsl2 t=15 downloaded=27987104 left=72679424 rate=5996543
+2026-11-16T11:22:35Z SAMPLE rsl4 t=15 downloaded=18565106 left=82100224 rate=5996543
+2026-11-16T11:22:35Z SAMPLE rsl3 t=15 downloaded=22054386 left=78659584 rate=5988352
+2026-11-16T11:22:39Z SAMPLE rsl1 t=20 downloaded=57991349 left=42762240 rate=5996543
+2026-11-16T11:22:40Z SAMPLE rsl2 t=20 downloaded=57969824 left=42696704 rate=5996543
+2026-11-16T11:22:40Z SAMPLE rsl4 t=20 downloaded=48547826 left=52117504 rate=5996543
+2026-11-16T11:22:40Z SAMPLE rsl3 t=20 downloaded=52037106 left=48676864 rate=5996543
+2026-11-16T11:22:44Z SAMPLE rsl1 t=25 downloaded=87941301 left=12812288 rate=5988352
+2026-11-16T11:22:45Z SAMPLE rsl2 t=25 downloaded=87952544 left=12713984 rate=5996543
+2026-11-16T11:22:45Z SAMPLE rsl4 t=25 downloaded=78497778 left=22167552 rate=5988352
+2026-11-16T11:22:45Z SAMPLE rsl3 t=25 downloaded=82019826 left=18694144 rate=5996543
+2026-11-16T11:22:46Z RUN-OK rsl1 run 2 27.7s maxgap=10.6s
+2026-11-16T11:22:47Z RUN-OK rsl2 run 2 27.7s maxgap=10.6s
+2026-11-16T11:22:49Z RUN-OK rsl3 run 2 28.7s maxgap=11.1s
+2026-11-16T11:22:49Z RUN-OK rsl4 run 2 29.2s maxgap=12.1s
+2026-11-16T11:22:51Z U11-END {"runs": 8, "ok": 8, "stalls": 0, "stall_recovered": 0, "stall_unrecovered": 0, "failed": 0}
