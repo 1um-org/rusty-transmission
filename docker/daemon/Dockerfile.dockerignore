@@ -1,0 +1,45 @@
+# Build context = repository root. Allow-list: only what the image build needs.
+*
+
+!Cargo.toml
+!Cargo.lock
+!COPYING
+!docker/daemon/entrypoint.sh
+!docker/daemon/healthcheck.sh
+
+!crates
+**/transmission-test-*
+**/target
+**/__pycache__
+
+# Workspace members under tools/ must exist for `cargo --locked`; only manifests and sources are needed.
+!tools
+tools/*
+!tools/difftest
+tools/difftest/*
+!tools/difftest/Cargo.toml
+!tools/difftest/src
+!tools/line-check
+tools/line-check/*
+!tools/line-check/Cargo.toml
+!tools/line-check/src
+
+# C dependencies built by crates/*-sys and the web UI.
+!upstream
+upstream/*
+!upstream/third-party
+!upstream/web
+upstream/web/*
+!upstream/web/public_html
+upstream/third-party/googletest
+upstream/third-party/fmt
+upstream/third-party/rapidjson
+upstream/third-party/fast_float
+upstream/third-party/small
+upstream/third-party/utfcpp
+upstream/third-party/wide-integer
+upstream/third-party/rpavlik-cmake-modules
+upstream/third-party/libpsl/fuzz
+upstream/third-party/libpsl/.git
+upstream/third-party/**/.git
+upstream/third-party/**/.github
