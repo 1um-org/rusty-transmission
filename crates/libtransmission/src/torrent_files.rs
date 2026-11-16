@@ -459,10 +459,10 @@ use crate::utils::*;
 type file_func_t = Box<dyn FnMut(*const c_char)>;
 /// The next entry name of an open directory (readdir), or None at the end.
 // [deviation: torrent_files.007]
-fn dir_read_name(odir: tr_sys_dir_t) -> Option<&'static [u8]> {
+fn dir_read_name(odir: tr_sys_dir_t) -> Option<Vec<u8>> {
     let name_cstr: *const c_char = tr_sys_dir_read_name(odir, None);
-    // SAFETY: a non-null result is a NUL-terminated name that readdir keeps valid until the next read on odir; callers use it only before that.
-    (!name_cstr.is_null()).then(|| unsafe { cstr_to_sv(name_cstr) })
+    // SAFETY: a non-null result is a NUL-terminated name that readdir keeps valid until the next read on odir; it is copied here, before any later read.
+    (!name_cstr.is_null()).then(|| unsafe { cstr_to_sv(name_cstr) }.to_vec())
 }
 /// toupper(3) on one byte.
 // [deviation: torrent_files.007]
@@ -546,7 +546,7 @@ fn depth_first_walk(path: &[u8], func: &mut dyn FnMut(&[u8]), max_depth: Option<
                 }
 //|
 //|                 depth_first_walk(tr_pathbuf{ path, '/', name }.c_str(), func, max_depth ? *max_depth - 1 : max_depth);
-                depth_first_walk(tr_pathbuf::new__2((&path, &b'/', name)).sv(), func, if max_depth.is_some() { Some(max_depth.unwrap() - 1) } else { max_depth });
+                depth_first_walk(tr_pathbuf::new__2((&path, &b'/', name.as_slice())).sv(), func, if max_depth.is_some() { Some(max_depth.unwrap() - 1) } else { max_depth });
 //|             }
             }
 //|

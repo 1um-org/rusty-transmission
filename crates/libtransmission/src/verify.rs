@@ -251,6 +251,15 @@ struct LockedGuard<'a, T> {
     v: &'a std::cell::UnsafeCell<T>,
 }
 
+// SAFETY: v is reachable only through LockedGuard, which holds m for as long as it exists, so sharing a Locked between threads is as sound as sharing a std::sync::Mutex<T>; T need not be Send here because the guarded values (the mediators) are, as upstream, only ever used by the thread that holds the lock or by the verify thread they were handed to.
+unsafe impl<T> Sync for Locked<T> {}
+
+// tr_verify_worker is shared with its detached thread; this fails to compile if a field that is not Sync is added.
+const _: fn() = || {
+    fn assert_sync<T: Sync>() {}
+    assert_sync::<tr_verify_worker>();
+};
+
 impl<T> Locked<T> {
     fn new(v: T) -> Self {
         Self { m: shim::Mutex::new(), v: std::cell::UnsafeCell::new(v) }
@@ -673,7 +682,7 @@ impl tr_verify_worker {
 //| {
 impl tr_verify_worker {
     // [deviation: verify.005]
-    pub fn destructor(self: Box<Self>) {
+    pub fn destructor(&self) {
 //|     {
         {
 //|         auto const lock = std::scoped_lock{ verify_mutex_ };
@@ -696,8 +705,7 @@ impl tr_verify_worker {
 //|     }
         }
 //| }
-        // the thread has finished with the worker; the Box is dropped here
-        drop(self);
+        // the thread has finished with the worker; the owner drops it after this returns
     }
 }
 //|
@@ -812,6 +820,7 @@ mod p6_worker_tests {
         assert_eq!(*events.lock().unwrap(), vec!["queued", "started", "done:false"]);
         // the destructor waits for the detached thread to finish
         worker.destructor();
+        drop(worker);
     }
 
     #[test]
@@ -826,6 +835,7 @@ mod p6_worker_tests {
         assert_eq!(got.iter().filter(|e| *e == "started").count(), 2);
         assert_eq!(got.iter().filter(|e| *e == "done:false").count(), 2);
         worker.destructor();
+        drop(worker);
     }
 
     #[test]
@@ -836,5 +846,6 @@ mod p6_worker_tests {
         worker.set_sleep_per_seconds_during_verify(shim::milliseconds(7));
         assert_eq!(worker.sleep_per_seconds_during_verify(), shim::milliseconds(7));
         worker.destructor();
+        drop(worker);
     }
 }
