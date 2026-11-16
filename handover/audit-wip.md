@@ -33,3 +33,4 @@ TEST-ONLY functions may be removed with their tests, only as the plan's FINAL un
 - A07 done: review/metainfo.md (11 bugs: 2H 1M 8L; ~200/213 unsafe removable; 3 rewrite). A14 started
 
 ## User rule (binding): replacement preference std -> established crate -> port vs adopt-and-improve (verbatim in brief). Reviewer brief updated. A08/A07/A11/A16 and in-flight A10/A09/A14 predate it: a dedicated opus reviewer A17 (deps) produces `docs/audit/review/deps.md` with the full C/FFI dependency replacement table.
+- A10 done: review/net-web.md (11 bugs: 4M 7L; ~290/404 prod unsafe removable +75 test; rewrite: web core, webseed, net address core). A03 started
