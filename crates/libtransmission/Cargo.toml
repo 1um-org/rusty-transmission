@@ -12,7 +12,6 @@ name = "libtransmission"
 [dependencies]
 libc = "0.2"
 paste = "1"
-tr-crcany-sys = { path = "../tr-crcany-sys" }
 tr-curl-sys = { path = "../tr-curl-sys" }
 tr-dht-sys = { path = "../tr-dht-sys" }
 tr-libb64-sys = { path = "../tr-libb64-sys" }
@@ -31,3 +30,7 @@ path = "src/bin/subprocess-test.rs"
 
 [lints.cargo]
 unused_dependencies = "allow"
+
+[dev-dependencies]
+# C crcany crc32c, the test oracle of the own tr_crc32c (tests/p6_u16_regress.rs)
+tr-crcany-sys = { path = "../tr-crcany-sys" }

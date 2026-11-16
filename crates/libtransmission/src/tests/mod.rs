@@ -296,6 +296,16 @@ pub mod web_utils_test;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod p6_u16_regress;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod p6_ue_regress;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod phase4_regress;
 
 #[allow(clippy::deprecated_cfg_attr)]
@@ -312,7 +322,3 @@ pub mod phase6_regress;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod shim_demo;
-
-#[allow(clippy::deprecated_cfg_attr)]
-#[cfg_attr(rustfmt, rustfmt::skip)]
-pub mod p6_ue_regress;
