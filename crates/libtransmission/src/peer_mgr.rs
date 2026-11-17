@@ -2731,8 +2731,9 @@ while i < n {
     // SAFETY: self.tor is the torrent that owns this swarm and outlives it, as upstream.
     let url: &[u8] = unsafe { (*self.tor).webseed(i) };
     let this_ptr: *mut c_void = self as *mut Self as *mut c_void;
-    // SAFETY: self.tor is live and not otherwise borrowed while the webseed is created, as upstream.
-    let webseed = tr_webseed::create(unsafe { &mut *self.tor }, url, Some(tr_swarm::peer_callback_webseed), this_ptr);
+    // [deviation: peer_mgr.664] the raw torrent pointer is passed to webseed create, not a &mut reborrow (BUG-42)
+    // SAFETY: self.tor is the live torrent that owns this swarm; create initialises through the raw pointer, as upstream
+    let webseed = tr_webseed::create(self.tor, url, Some(tr_swarm::peer_callback_webseed), this_ptr);
     self.webseeds.push(webseed);
 //|         }
 i += 1;
