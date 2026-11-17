@@ -143,230 +143,73 @@ struct tr_device_info {
 //| #ifndef _WIN32
 // [no-equivalent: preprocessor directive]
 //|
-//| [[nodiscard]] char const* getdev(std::string_view path)
-//| {
-fn getdev(path: &[u8]) -> *const c_char {
-//| #ifdef HAVE_GETMNTENT
-// [no-equivalent: preprocessor directive]
-//|
-//| #ifdef __sun
-// [no-equivalent-block: out-of-scope platform]
-//|
-//|     FILE* const fp = fopen(_PATH_MOUNTED, "r");
-//|     if (fp == nullptr)
-//|     {
-//|         return nullptr;
-//|     }
-//|
-//|     struct mnttab mnt;
-//|     while (getmntent(fp, &mnt) != -1)
-//|     {
-//|         if (mnt.mnt_mountp != nullptr && path == mnt.mnt_mountp)
-//|         {
-//|             break;
-//|         }
-//|     }
-//|
-//|     fclose(fp);
-//|     return mnt.mnt_special;
-//|
-//| #else
-// [no-equivalent: preprocessor directive]
-//|
-//|     FILE* const fp = setmntent(_PATH_MOUNTED, "r");
-// SAFETY: the path and mode arguments are NUL-terminated literals.
-let fp: *mut libc::FILE = unsafe { libc::setmntent(crate::shim::sys::_PATH_MOUNTED, c"r".as_ptr()) };
-//|     if (fp == nullptr)
-//|     {
-if fp.is_null() {
-//|         return nullptr;
-return std::ptr::null();
-//|     }
+/// One line of `/proc/self/mounts`, with the octal escapes undone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct MountEntry {
+    device: Vec<u8>,
+    dir: Vec<u8>,
+    fstype: Vec<u8>,
 }
-//|
-//|     struct mntent const* mnt = nullptr;
-let mut mnt: *const libc::mntent = std::ptr::null();
-//|     while ((mnt = getmntent(fp)) != nullptr)
-//|     {
-while {
-// SAFETY: fp is the live stream opened by setmntent above.
-mnt = unsafe { libc::getmntent(fp) } as *const libc::mntent;
-!mnt.is_null()
-} {
-//|         if (mnt->mnt_dir != nullptr && path == mnt->mnt_dir)
-//|         {
-// SAFETY: mnt is non-null here and points at a live entry of the stream's buffer, as upstream.
-if unsafe { !(*mnt).mnt_dir.is_null() && path == crate::shim::cstr_to_sv((*mnt).mnt_dir) } {
-//|             break;
-break;
-//|         }
+
+fn to_i64_saturating(v: u64) -> i64 {
+    i64::try_from(v).unwrap_or(i64::MAX)
 }
-//|     }
+
+/// Undoes the `\NNN` octal escapes `/proc/self/mounts` uses for space, tab, newline and backslash.
+fn unescape_mount_field(field: &str) -> Vec<u8> {
+    let b = field.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'\\' && i + 3 < b.len() && b[i + 1..i + 4].iter().all(|c| (b'0'..=b'7').contains(c)) {
+            let v = (b[i + 1] - b'0') as u16 * 64 + (b[i + 2] - b'0') as u16 * 8 + (b[i + 3] - b'0') as u16;
+            if v <= 255 {
+                out.push(v as u8);
+                i += 4;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    out
 }
-//|
-//|     endmntent(fp);
-// SAFETY: fp is the live stream opened by setmntent above.
-unsafe { libc::endmntent(fp) };
-//|     return mnt != nullptr ? mnt->mnt_fsname : nullptr;
-// SAFETY: mnt is checked for null before it is dereferenced.
-return if !mnt.is_null() { unsafe { (*mnt).mnt_fsname as *const c_char } } else { std::ptr::null() };
-//|
-//| #endif
-// [no-equivalent: preprocessor directive]
-//|
-//| #else /* BSD derived systems */
-// [no-equivalent-block: out-of-scope platform]
-//|
-//|     struct statfs* mnt = nullptr;
-//|     int const n = getmntinfo(&mnt, MNT_WAIT);
-//|     if (n == 0)
-//|     {
-//|         return nullptr;
-//|     }
-//|
-//|     for (int i = 0; i < n; i++)
-//|     {
-//|         if (path == mnt[i].f_mntonname)
-//|         {
-//|             return mnt[i].f_mntfromname;
-//|         }
-//|     }
-//|
-//|     return nullptr;
-//|
-//| #endif
-// [no-equivalent: preprocessor directive]
-//| }
+
+/// Parses the text of `/proc/self/mounts` (fsname, dir, type, options, ...). Malformed lines are skipped.
+fn parse_mounts(text: &str) -> Vec<MountEntry> {
+    text.lines()
+        .filter_map(|line| {
+            let mut fields = line.split_ascii_whitespace();
+            let device = unescape_mount_field(fields.next()?);
+            let dir = unescape_mount_field(fields.next()?);
+            let fstype = unescape_mount_field(fields.next()?);
+            Some(MountEntry { device, dir, fstype })
+        })
+        .collect()
 }
-//|
-//| [[nodiscard]] char const* getfstype(std::string_view device)
-//| {
-fn getfstype(device: &[u8]) -> *const c_char {
-//| #ifdef HAVE_GETMNTENT
-// [no-equivalent: preprocessor directive]
-//|
-//| #ifdef __sun
-// [no-equivalent-block: out-of-scope platform]
-//|
-//|     FILE* const fp = fopen(_PATH_MOUNTED, "r");
-//|     if (fp == nullptr)
-//|     {
-//|         return nullptr;
-//|     }
-//|
-//|     struct mnttab mnt;
-//|     while (getmntent(fp, &mnt) != -1)
-//|     {
-//|         if (device == mnt.mnt_mountp)
-//|         {
-//|             break;
-//|         }
-//|     }
-//|
-//|     fclose(fp);
-//|     return mnt.mnt_fstype;
-//|
-//| #else
-// [no-equivalent: preprocessor directive]
-//|
-//|     FILE* const fp = setmntent(_PATH_MOUNTED, "r");
-// SAFETY: the path and mode arguments are NUL-terminated literals.
-let fp: *mut libc::FILE = unsafe { libc::setmntent(crate::shim::sys::_PATH_MOUNTED, c"r".as_ptr()) };
-//|     if (fp == nullptr)
-//|     {
-if fp.is_null() {
-//|         return nullptr;
-return std::ptr::null();
-//|     }
+
+/// The mount whose directory is `path`, else the nearest ancestor of `path` that is a mount directory.
+/// The walk tries `path`, then each shorter prefix, and finally `/` (DISKIO-B8).
+fn mount_for<'a>(mounts: &'a [MountEntry], path: &[u8]) -> Option<&'a MountEntry> {
+    let mut candidate = path;
+    loop {
+        if let Some(entry) = mounts.iter().find(|m| m.dir == candidate) {
+            return Some(entry);
+        }
+        if candidate == b"/".as_slice() {
+            return None;
+        }
+        let pos = candidate.iter().rposition(|&c| c == b'/')?;
+        candidate = if pos == 0 { b"/".as_slice() } else { &candidate[..pos] };
+    }
 }
-//|
-//|     struct mntent const* mnt = nullptr;
-let mut mnt: *const libc::mntent = std::ptr::null();
-//|     while ((mnt = getmntent(fp)) != nullptr)
-//|     {
-while {
-// SAFETY: fp is the live stream opened by setmntent above.
-mnt = unsafe { libc::getmntent(fp) } as *const libc::mntent;
-!mnt.is_null()
-} {
-//|         if (device == mnt->mnt_fsname)
-//|         {
-// SAFETY: mnt is non-null here and points at a live entry of the stream's buffer, as upstream.
-if unsafe { device == crate::shim::cstr_to_sv((*mnt).mnt_fsname) } {
-//|             break;
-break;
-//|         }
-}
-//|     }
-}
-//|
-//|     endmntent(fp);
-// SAFETY: fp is the live stream opened by setmntent above.
-unsafe { libc::endmntent(fp) };
-//|     return mnt != nullptr ? mnt->mnt_type : nullptr;
-// SAFETY: mnt is checked for null before it is dereferenced.
-return if !mnt.is_null() { unsafe { (*mnt).mnt_type as *const c_char } } else { std::ptr::null() };
-//|
-//| #endif
-// [no-equivalent: preprocessor directive]
-//|
-//| #else /* BSD derived systems */
-// [no-equivalent-block: out-of-scope platform]
-//|
-//|     struct statfs* mnt = nullptr;
-//|     int const n = getmntinfo(&mnt, MNT_WAIT);
-//|     if (n == 0)
-//|     {
-//|         return nullptr;
-//|     }
-//|
-//|     for (int i = 0; i < n; i++)
-//|     {
-//|         if (device == mnt[i].f_mntfromname)
-//|         {
-//|             return mnt[i].f_fstypename;
-//|         }
-//|     }
-//|
-//|     return nullptr;
-//|
-//| #endif
-// [no-equivalent: preprocessor directive]
-//| }
-}
-//|
-//| std::string getblkdev(std::string_view path)
-//| {
-fn getblkdev(mut path: &[u8]) -> Vec<u8> {
-//|     for (;;)
-//|     {
-loop {
-//|         if (auto const* const device = getdev(path); device != nullptr)
-//|         {
-{
-let device = getdev(path);
-if !device.is_null() {
-//|             return device;
-// SAFETY: device is non-null and NUL-terminated, as returned by getdev.
-return unsafe { crate::shim::cstr_to_sv(device) }.to_vec();
-//|         }
-} }
-//|
-//|         auto const pos = path.rfind('/');
-let pos = path.iter().rposition(|c| *c == b'/').unwrap_or(usize::MAX);
-//|         if (pos == std::string_view::npos)
-//|         {
-if pos == usize::MAX {
-//|             return {};
-return Vec::new();
-//|         }
-}
-//|
-//|         path = path.substr(0, pos);
-path = &path[..std::cmp::min(pos, path.len())];
-//|     }
-}
-//| }
+
+/// Reads the mount table of the running process. A missing or unreadable table yields no entries.
+fn read_mounts() -> Vec<MountEntry> {
+    match std::fs::read("/proc/self/mounts") {
+        Ok(bytes) => parse_mounts(&String::from_utf8_lossy(&bytes)),
+        Err(_) => Vec::new(),
+    }
 }
 //|
 //| #if defined(__NetBSD__) && __NetBSD_Version__ >= 600000000
@@ -430,124 +273,34 @@ path = &path[..std::cmp::min(pos, path.len())];
 //|
 //| [[nodiscard]] tr_sys_path_capacity getquota(char const* device)
 //| {
+/// Pure quota math. `soft` is used as the limit, or `hard` when there is no soft limit; `curspace` is in bytes.
+/// All arithmetic saturates, so huge kernel values neither panic nor wrap negative (DISKIO-B9).
+fn quota_capacity(soft: u64, hard: u64, curspace: u64) -> tr_sys_path_capacity {
+    let limit = if soft > 0 {
+        soft
+    } else if hard > 0 {
+        hard
+    } else {
+        return tr_sys_path_capacity { free: -1, total: -1 };
+    };
+    let limit = to_i64_saturating(limit);
+    let used = to_i64_saturating(btodb!(curspace));
+    tr_sys_path_capacity {
+        free: limit.saturating_sub(used).saturating_mul(1024).max(0),
+        total: limit.saturating_mul(1024).max(0),
+    }
+}
+
 fn getquota(device: *const c_char) -> tr_sys_path_capacity {
-//| #if defined(__DragonFly__)
-// [no-equivalent-block: out-of-scope platform]
-//|     struct ufs_dqblk dq = {};
-//| #else
-// [no-equivalent: preprocessor directive]
-//|     struct dqblk dq = {};
-// SAFETY: an all-zero dqblk is the value-initialised C struct.
-let mut dq: libc::dqblk = unsafe { std::mem::zeroed() };
-//| #endif
-// [no-equivalent: preprocessor directive]
-//|     auto disk_space = tr_sys_path_capacity{ -1, -1 };
-let mut disk_space = tr_sys_path_capacity { free: -1, total: -1 };
-//|
-//| #if defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__DragonFly__) || defined(__APPLE__)
-// [no-equivalent-block: out-of-scope platform]
-//|     if (quotactl(device, QCMD(Q_GETQUOTA, USRQUOTA), getuid(), (caddr_t)&dq) != 0)
-//|     {
-//|         return disk_space;
-//|     }
-//| #elif defined(__sun)
-// [no-equivalent-block: out-of-scope platform]
-//|     struct quotctl op;
-//|     int fd = open(device, O_RDONLY);
-//|
-//|     if (fd < 0)
-//|     {
-//|         return disk_space;
-//|     }
-//|
-//|     op.op = Q_GETQUOTA;
-//|     op.uid = getuid();
-//|     op.addr = (caddr_t)&dq;
-//|
-//|     if (ioctl(fd, Q_QUOTACTL, &op) != 0)
-//|     {
-//|         close(fd);
-//|         return disk_space;
-//|     }
-//|
-//|     close(fd);
-//| #else
-// [no-equivalent: preprocessor directive]
-//|     if (quotactl(QCMD(Q_GETQUOTA, USRQUOTA), device, getuid(), reinterpret_cast<caddr_t>(&dq)) != 0)
-//|     {
-// SAFETY: device is a NUL-terminated string, and dq is a live dqblk for the duration of the call.
-if unsafe {
-    quotactl(crate::shim::sys::QCMD(libc::Q_GETQUOTA, libc::USRQUOTA), device, libc::getuid() as i32, &mut dq as *mut libc::dqblk as *mut c_char)
-} != 0 {
-//|         return disk_space;
-return disk_space;
-//|     }
-}
-//| #endif
-// [no-equivalent: preprocessor directive]
-//|
-//|     int64_t limit = 0;
-let mut limit: i64 = 0;
-//|     if (dq.dqb_bsoftlimit > 0)
-//|     {
-if dq.dqb_bsoftlimit > 0 {
-//|         /* Use soft limit first */
-//|         limit = dq.dqb_bsoftlimit;
-limit = dq.dqb_bsoftlimit as i64;
-//|     }
-//|     else if (dq.dqb_bhardlimit > 0)
-//|     {
-} else if dq.dqb_bhardlimit > 0 {
-//|         limit = dq.dqb_bhardlimit;
-limit = dq.dqb_bhardlimit as i64;
-//|     }
-//|     else
-//|     {
-} else {
-//|         /* No quota enabled for this user */
-//|         return disk_space;
-return disk_space;
-//|     }
-}
-//|
-//| #if defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__DragonFly__)
-// [no-equivalent-block: out-of-scope platform]
-//|     int64_t const spaceused = (int64_t)dq.dqb_curblocks >> 1;
-//| #elif defined(__APPLE__)
-// [no-equivalent-block: out-of-scope platform]
-//|     int64_t const spaceused = (int64_t)dq.dqb_curbytes;
-//| #elif defined(__UCLIBC__) && !TR_UCLIBC_CHECK_VERSION(1, 0, 18)
-// [no-equivalent-block: out-of-scope platform]
-//|     int64_t const spaceused = (int64_t)btodb(dq.dqb_curblocks);
-//| #elif defined(__sun) || (defined(_LINUX_QUOTA_VERSION) && _LINUX_QUOTA_VERSION < 2)
-// [no-equivalent-block: out-of-scope platform]
-//|     int64_t const spaceused = (int64_t)dq.dqb_curblocks >> 1;
-//| #else
-// [no-equivalent: preprocessor directive]
-//|     int64_t const spaceused = btodb(dq.dqb_curspace);
-let spaceused: i64 = btodb!(dq.dqb_curspace) as i64;
-//| #endif
-// [no-equivalent: preprocessor directive]
-//|
-//|     int64_t const freespace = limit - spaceused;
-let freespace: i64 = limit - spaceused;
-//|
-//| #ifdef __APPLE__
-// [no-equivalent-block: out-of-scope platform]
-//|     disk_space.free = std::max(int64_t{ 0 }, freespace);
-//|     disk_space.total = std::max(int64_t{ 0 }, limit);
-//|     return disk_space;
-//| #else
-// [no-equivalent: preprocessor directive]
-//|     disk_space.free = std::max(int64_t{ 0 }, freespace * 1024);
-disk_space.free = std::cmp::max(0, freespace * 1024);
-//|     disk_space.total = std::max(int64_t{ 0 }, limit * 1024);
-disk_space.total = std::cmp::max(0, limit * 1024);
-//|     return disk_space;
-return disk_space;
-//| #endif
-// [no-equivalent: preprocessor directive]
-//| }
+    // SAFETY: an all-zero dqblk is the value-initialised C struct.
+    let mut dq: libc::dqblk = unsafe { std::mem::zeroed() };
+    // SAFETY: device is a NUL-terminated string, and dq is a live dqblk for the duration of the call.
+    if unsafe {
+        quotactl(crate::shim::sys::QCMD(libc::Q_GETQUOTA, libc::USRQUOTA), device, libc::getuid() as i32, &mut dq as *mut libc::dqblk as *mut c_char)
+    } != 0 {
+        return tr_sys_path_capacity { free: -1, total: -1 };
+    }
+    quota_capacity(dq.dqb_bsoftlimit, dq.dqb_bhardlimit, dq.dqb_curspace)
 }
 //|
 //| #endif
@@ -667,8 +420,8 @@ return if unsafe { libc::statvfs(path, &mut buf) } != 0 {
     tr_sys_path_capacity { free: -1, total: -1 }
 } else {
     tr_sys_path_capacity {
-        free: buf.f_bavail as i64 * buf.f_frsize as i64,
-        total: buf.f_blocks as i64 * buf.f_frsize as i64,
+        free: to_i64_saturating((buf.f_bavail as u64).saturating_mul(buf.f_frsize as u64)),
+        total: to_i64_saturating((buf.f_blocks as u64).saturating_mul(buf.f_frsize as u64)),
     }
 };
 //|
@@ -687,24 +440,12 @@ return if unsafe { libc::statvfs(path, &mut buf) } != 0 {
 //| tr_device_info tr_device_info_create(std::string_view path)
 //| {
 fn tr_device_info_create(path: &[u8]) -> tr_device_info {
-//|     auto out = tr_device_info{};
-let mut out = tr_device_info { path: Vec::new(), device: Vec::new(), fstype: Vec::new() };
-//|     out.path = path;
-out.path = path.to_vec();
-//| #ifndef _WIN32
-// [no-equivalent: preprocessor directive]
-//|     out.device = getblkdev(out.path);
-out.device = getblkdev(&out.path);
-//|     auto const* const fstype = getfstype(out.path);
-let fstype = getfstype(&out.path);
-//|     out.fstype = fstype != nullptr ? fstype : "";
-// SAFETY: fstype is non-null here and NUL-terminated, as returned by getfstype.
-out.fstype = if !fstype.is_null() { unsafe { crate::shim::cstr_to_sv(fstype) }.to_vec() } else { Vec::new() };
-//| #endif
-// [no-equivalent: preprocessor directive]
-//|     return out;
-return out;
-//| }
+    let mut out = tr_device_info { path: path.to_vec(), device: Vec::new(), fstype: Vec::new() };
+    if let Some(mount) = mount_for(&read_mounts(), path) {
+        out.device = mount.device.clone();
+        out.fstype = mount.fstype.clone();
+    }
+    out
 }
 //|
 //| tr_sys_path_capacity tr_device_info_get_disk_space(struct tr_device_info const& info)
@@ -818,5 +559,97 @@ mod p6_u16_tests {
         let result = tr_sys_path_get_capacity(path.to_str().unwrap().as_bytes());
         let _ = std::fs::remove_file(&path);
         assert_eq!(result.expect_err("not a folder").code(), libc::ENOTDIR);
+    }
+}
+
+#[cfg(test)]
+mod bug37_mount_quota_tests {
+    use super::*;
+
+    const MOUNTS: &str = "/dev/sda1 / ext4 rw,relatime 0 0\n\
+        /dev/sdb1 /home ext4 rw 0 0\n\
+        //server/share /mnt/my\\040disk cifs rw 0 0\n\
+        tmpfs /tmp\\011x tmpfs rw 0 0\n\
+        malformed\n";
+
+    #[test]
+    fn mount_for_exact_dir_with_unescaped_space() {
+        let mounts = parse_mounts(MOUNTS);
+        let entry = mount_for(&mounts, b"/mnt/my disk/sub").expect("mount found");
+        assert_eq!(entry.device, b"//server/share");
+        assert_eq!(entry.fstype, b"cifs");
+        assert_eq!(entry.dir, b"/mnt/my disk");
+    }
+
+    #[test]
+    fn mount_for_unescapes_tab_and_backslash() {
+        assert_eq!(unescape_mount_field("a\\011b\\134c"), b"a\tb\\c".to_vec());
+        // Not an octal escape: kept literally.
+        assert_eq!(unescape_mount_field("a\\9bc\\777"), b"a\\9bc\\777".to_vec());
+    }
+
+    #[test]
+    fn mount_for_picks_longest_ancestor() {
+        let mounts = parse_mounts(MOUNTS);
+        assert_eq!(mount_for(&mounts, b"/home/user/x").unwrap().device, b"/dev/sdb1");
+        assert_eq!(mount_for(&mounts, b"/var/log").unwrap().device, b"/dev/sda1");
+    }
+
+    /// DISKIO-B8: a path on the root filesystem must reach the `/` probe.
+    #[test]
+    fn mount_for_probes_root_mount() {
+        let mounts = parse_mounts("/dev/root / ext4 rw 0 0\n");
+        let entry = mount_for(&mounts, b"/nonexistent/x").expect("root mount found");
+        assert_eq!(entry.device, b"/dev/root");
+        assert!(mount_for(&parse_mounts("/dev/sdb1 /home ext4 rw 0 0\n"), b"/nonexistent").is_none());
+        assert!(mount_for(&mounts, b"relative/path").is_none());
+    }
+
+    /// DISKIO-B9: kernel quota values at the extremes must neither panic nor go negative.
+    #[test]
+    fn quota_capacity_saturates() {
+        let c = quota_capacity(u64::MAX, u64::MAX, u64::MAX);
+        assert_eq!(c.total, i64::MAX);
+        assert_eq!(c.free, i64::MAX);
+        let c = quota_capacity(u64::MAX, 0, 0);
+        assert_eq!(c.total, i64::MAX);
+        assert_eq!(c.free, i64::MAX);
+        let c = quota_capacity(0, 1000, 0);
+        assert_eq!(c.total, 1000 * 1024);
+        assert_eq!(c.free, 1000 * 1024);
+        let c = quota_capacity(0, 0, 0);
+        assert_eq!((c.free, c.total), (-1, -1));
+    }
+
+    #[test]
+    fn get_capacity_eight_threads_match_single_thread() {
+        let base = std::env::temp_dir().join(format!("bug37-capacity-{}", std::process::id()));
+        let dirs: Vec<std::path::PathBuf> = (0..8).map(|i| base.join(format!("t{i}"))).collect();
+        for d in &dirs {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let expected: Vec<tr_sys_path_capacity> = dirs
+            .iter()
+            .map(|d| tr_sys_path_get_capacity(d.to_str().unwrap().as_bytes()).expect("single-thread capacity"))
+            .collect();
+        let handles: Vec<_> = dirs
+            .iter()
+            .cloned()
+            .map(|d| {
+                std::thread::spawn(move || {
+                    (0..20)
+                        .map(|_| tr_sys_path_get_capacity(d.to_str().unwrap().as_bytes()).expect("threaded capacity"))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        for (h, exp) in handles.into_iter().zip(expected.iter()) {
+            for got in h.join().expect("thread panicked") {
+                // Total is stable; free space may move under concurrent writers, so only its sign is checked.
+                assert_eq!(got.total, exp.total);
+                assert!(got.free >= 0);
+            }
+        }
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

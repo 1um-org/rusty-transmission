@@ -1,0 +1,141 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling glob v0.3.4
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling libc v0.2.191
+   Compiling clang-sys v1.9.1
+   Compiling prettyplease v0.2.37
+   Compiling memchr v2.8.3
+   Compiling cfg-if v1.0.5
+   Compiling regex-syntax v0.8.11
+   Compiling minimal-lexical v0.2.1
+   Compiling syn v2.0.119
+   Compiling nom v7.1.3
+   Compiling libloading v0.8.9
+   Compiling regex-automata v0.4.18
+   Compiling either v1.19.0
+   Compiling bindgen v0.72.1
+   Compiling itertools v0.13.0
+   Compiling cexpr v0.6.0
+   Compiling log v0.4.35
+   Compiling regex v1.13.1
+   Compiling bitflags v2.13.2
+   Compiling shlex v1.3.0
+   Compiling rustc-hash v2.1.3
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.15
+   Compiling cc v1.11.2
+   Compiling pkg-config v0.3.34
+   Compiling paste v1.0.15
+   Compiling cmake v0.1.58
+   Compiling tr-libdeflate-sys v0.1.0 (/w/crates/tr-libdeflate-sys)
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
+   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
+   Compiling tr-curl-sys v0.1.0 (/w/crates/tr-curl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+error[E0425]: cannot find function `parse_mounts` in this scope
+   --> crates/libtransmission/src/file_capacity.rs:836:22
+    |
+836 |         let mounts = parse_mounts(MOUNTS);
+    |                      ^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `mount_for` in this scope
+   --> crates/libtransmission/src/file_capacity.rs:837:21
+    |
+837 |         let entry = mount_for(&mounts, b"/mnt/my disk/sub").expect("mount found");
+    |                     ^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `unescape_mount_field` in this scope
+   --> crates/libtransmission/src/file_capacity.rs:845:20
+    |
+845 |         assert_eq!(unescape_mount_field("a\\011b\\134c"), b"a\tb\\c".to_vec());
+    |                    ^^^^^^^^^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `unescape_mount_field` in this scope
+   --> crates/libtransmission/src/file_capacity.rs:847:20
+    |
+847 |         assert_eq!(unescape_mount_field("a\\9bc\\777"), b"a\\9bc\\777".to_vec());
+    |                    ^^^^^^^^^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `parse_mounts` in this scope
+   --> crates/libtransmission/src/file_capacity.rs:852:22
+    |
+852 |         let mounts = parse_mounts(MOUNTS);
+    |                      ^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `mount_for` in this scope
+   --> crates/libtransmission/src/file_capacity.rs:853:20
+    |
+853 |         assert_eq!(mount_for(&mounts, b"/home/user/x").unwrap().device, b"/dev/sdb1");
+    |                    ^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `mount_for` in this scope
+   --> crates/libtransmission/src/file_capacity.rs:854:20
+    |
+854 |         assert_eq!(mount_for(&mounts, b"/var/log").unwrap().device, b"/dev/sda1");
+    |                    ^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `parse_mounts` in this scope
+   --> crates/libtransmission/src/file_capacity.rs:860:22
+    |
+860 |         let mounts = parse_mounts("/dev/root / ext4 rw 0 0\n");
+    |                      ^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `mount_for` in this scope
+   --> crates/libtransmission/src/file_capacity.rs:861:21
+    |
+861 |         let entry = mount_for(&mounts, b"/nonexistent/x").expect("root mount found");
+    |                     ^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `parse_mounts` in this scope
+   --> crates/libtransmission/src/file_capacity.rs:863:28
+    |
+863 |         assert!(mount_for(&parse_mounts("/dev/sdb1 /home ext4 rw 0 0\n"), b"/nonexistent").is_none());
+    |                            ^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `mount_for` in this scope
+   --> crates/libtransmission/src/file_capacity.rs:863:17
+    |
+863 |         assert!(mount_for(&parse_mounts("/dev/sdb1 /home ext4 rw 0 0\n"), b"/nonexistent").is_none());
+    |                 ^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `mount_for` in this scope
+   --> crates/libtransmission/src/file_capacity.rs:864:17
+    |
+864 |         assert!(mount_for(&mounts, b"relative/path").is_none());
+    |                 ^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `quota_capacity` in this scope
+   --> crates/libtransmission/src/file_capacity.rs:870:17
+    |
+870 |         let c = quota_capacity(u64::MAX, u64::MAX, u64::MAX);
+    |                 ^^^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `quota_capacity` in this scope
+   --> crates/libtransmission/src/file_capacity.rs:873:17
+    |
+873 |         let c = quota_capacity(u64::MAX, 0, 0);
+    |                 ^^^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `quota_capacity` in this scope
+   --> crates/libtransmission/src/file_capacity.rs:876:17
+    |
+876 |         let c = quota_capacity(0, 1000, 0);
+    |                 ^^^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `quota_capacity` in this scope
+   --> crates/libtransmission/src/file_capacity.rs:879:17
+    |
+879 |         let c = quota_capacity(0, 0, 0);
+    |                 ^^^^^^^^^^^^^^ not found in this scope
+
+For more information about this error, try `rustc --explain E0425`.
+error: could not compile `libtransmission` (lib test) due to 16 previous errors
