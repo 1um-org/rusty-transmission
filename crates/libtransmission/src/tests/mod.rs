@@ -316,6 +316,11 @@ pub mod uns21_base64_oracle;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod uns24_psl_oracle;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod phase4_regress;
 
 #[allow(clippy::deprecated_cfg_attr)]

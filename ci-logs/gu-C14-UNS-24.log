@@ -1,0 +1,60 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.87s
+=== test web_utils
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.04s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/8482451b3180f555/out/libtransmission-8482451b3180f555)
+
+running 6 tests
+test tests::p6_ue_regress::web_utils_sitename_of_mixed_case_hosts_matches_lowercase_host ... ok
+test tests::web_utils_test::WebUtilsTest_urlIsValid ... ok
+test tests::web_utils_test::WebUtilsTest_urlParse ... ok
+test tests::web_utils_test::WebUtilsTest_urlParseFuzz ... ok
+test tests::web_utils_test::WebUtilsTest_urlPercentDecode ... ok
+test tests::web_utils_test::WebUtilsTest_urlQueryEntries ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 847 filtered out; finished in 0.29s
+
+=== test uns24
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.66s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/8482451b3180f555/out/libtransmission-8482451b3180f555)
+
+running 6 tests
+test tests::uns24_psl_oracle::psl_every_rule_prefix_matches_libpsl ... ok
+test tests::uns24_psl_oracle::psl_every_rule_wildcard_exception_and_punycode_form_matches_libpsl ... ok
+test tests::uns24_psl_oracle::psl_every_short_tld_matches_libpsl ... ok
+test tests::uns24_psl_oracle::psl_known_forms_match_libpsl ... ok
+test tests::uns24_psl_oracle::psl_lowercase_matches_psl_str_to_utf8lower ... ok
+test tests::uns24_psl_oracle::psl_random_hosts_match_libpsl ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 847 filtered out; finished in 9.43s
+
+=== test sitename
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.19s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/8482451b3180f555/out/libtransmission-8482451b3180f555)
+
+running 1 test
+test tests::p6_ue_regress::web_utils_sitename_of_mixed_case_hosts_matches_lowercase_host ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 852 filtered out; finished in 0.05s
+
+=== fmt
+=== clippy
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.69s
+=== linecheck+devcheck
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+OK crates/libtransmission/src/web_utils.rs (2 sections, 590 lines)
+checked 1545 DEV rows, 171 WITHDRAWN, active 1374, findings 0
+  a-id/dup/withdrawn: 0
+  b-category: 0
+  c-anchor: 0
+  d-orphan-tag: 0
+  e-locator: 0
+  f-reason: 0

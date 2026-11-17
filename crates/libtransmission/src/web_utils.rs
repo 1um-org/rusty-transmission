@@ -229,7 +229,7 @@ use crate::shim::*;
 //| #define PSL_STATIC
 // [no-equivalent: preprocessor directive]
 //| #include <libpsl.h>
-use tr_libpsl_sys::*;
+// [no-equivalent: libpsl is replaced by a safe port (UNS-24); tr-libpsl-sys stays linked as the test oracle]
 //|
 //| #include "libtransmission/log.h"
 use crate::log::*;
@@ -608,51 +608,193 @@ fn isAsciiNonUpperCase(host: &[u8]) -> bool {
 }
 //|
 // [deviation: web_utils.102]
-/// libpsl's built-in public suffix list (null when libpsl was built without one).
-fn psl_builtin_ctx() -> *const psl_ctx_t {
-    // SAFETY: psl_builtin takes no arguments, has no precondition and returns a static list or null.
-    unsafe { psl_builtin() }
-}
+// [gap: libpsl replaced by a safe port of its builtin-list lookup (UNS-24); tr-libpsl-sys stays as the test oracle]
+mod psl_port {
+    use std::collections::HashMap;
+    use std::sync::OnceLock;
 
-// [deviation: web_utils.102]
-/// Offset of the registrable domain inside the NUL-terminated host string `szhost` (None when libpsl finds none).
-fn psl_registrable_offset(szhost: *const c_char) -> Option<usize> {
-    // SAFETY: the built-in list is static, and szhost is a NUL-terminated string that the caller keeps alive for this call.
-    let top: *const c_char = unsafe { psl_registrable_domain(psl_builtin(), szhost) };
-    if top.is_null() {
-        None
-    } else {
-        // top points into szhost, so the difference is the offset inside it
-        Some((top as usize) - (szhost as usize))
-    }
-}
+    /// The vendored list libpsl's builtin data is generated from (list/public_suffix_list.dat).
+    static LIST: &[u8] = include_bytes!("../../../upstream/third-party/libpsl/list/public_suffix_list.dat");
 
-// [deviation: web_utils.102]
-/// A lower-cased copy of a host made by psl_str_to_utf8lower; freed on drop (upstream calls psl_free_string).
-struct PslLower(*mut c_char);
+    const EXCEPTION: u8 = 1 << 0;
+    const WILDCARD: u8 = 1 << 1;
 
-impl PslLower {
-    fn new(szhost: *const c_char) -> Option<PslLower> {
-        let mut lower: *mut c_char = std::ptr::null_mut();
-        // SAFETY: szhost is a NUL-terminated string that the caller keeps alive for this call; lower is a valid out-pointer and is set by psl_str_to_utf8lower on success.
-        if unsafe { psl_str_to_utf8lower(szhost, std::ptr::null(), std::ptr::null(), &mut lower) } == psl_error_t::PSL_SUCCESS {
-            Some(PslLower(lower))
-        } else {
-            None
+    /// RFC 3492 punycode of one label (as Python's idna codec, which psl-make-dafsa uses, writes it after "xn--").
+    fn punycode_label(label: &str) -> String {
+        const BASE: u32 = 36;
+        const TMIN: u32 = 1;
+        const TMAX: u32 = 26;
+        const SKEW: u32 = 38;
+        const DAMP: u32 = 700;
+        fn digit(d: u32) -> char {
+            (if d < 26 { b'a' + d as u8 } else { b'0' + (d - 26) as u8 }) as char
         }
+        fn adapt(mut delta: u32, npoints: u32, first: bool) -> u32 {
+            delta = if first { delta / DAMP } else { delta / 2 };
+            delta += delta / npoints;
+            let mut k = 0;
+            while delta > ((BASE - TMIN) * TMAX) / 2 {
+                delta /= BASE - TMIN;
+                k += BASE;
+            }
+            k + (((BASE - TMIN + 1) * delta) / (delta + SKEW))
+        }
+        let cps: Vec<u32> = label.chars().map(|c| c as u32).collect();
+        let mut out: String = label.chars().filter(|c| c.is_ascii()).collect();
+        let b = out.len() as u32;
+        let mut h = b;
+        if b > 0 {
+            out.push('-');
+        }
+        let (mut n, mut delta, mut bias) = (128u32, 0u32, 72u32);
+        while (h as usize) < cps.len() {
+            let m = cps.iter().copied().filter(|&c| c >= n).min().unwrap_or(n);
+            delta += (m - n) * (h + 1);
+            n = m;
+            for &c in &cps {
+                if c < n {
+                    delta += 1;
+                }
+                if c == n {
+                    let mut q = delta;
+                    let mut k = BASE;
+                    loop {
+                        let t = if k <= bias { TMIN } else if k >= bias + TMAX { TMAX } else { k - bias };
+                        if q < t {
+                            break;
+                        }
+                        out.push(digit(t + (q - t) % (BASE - t)));
+                        q = (q - t) / (BASE - t);
+                        k += BASE;
+                    }
+                    out.push(digit(q));
+                    bias = adapt(delta, h + 1, h == b);
+                    delta = 0;
+                    h += 1;
+                }
+            }
+            delta += 1;
+            n += 1;
+        }
+        out
     }
 
-    fn registrable_offset(&self) -> Option<usize> {
-        // self.0 is the NUL-terminated string that psl_str_to_utf8lower wrote
-        psl_registrable_offset(self.0)
+    /// The ASCII (ACE) form of a rule: non-ASCII labels become `xn--` punycode.
+    pub fn to_ace(rule: &str) -> String {
+        rule.split('.')
+            .map(|l| if l.is_ascii() { l.to_string() } else { format!("xn--{}", punycode_label(&l.to_lowercase())) })
+            .collect::<Vec<_>>()
+            .join(".")
+    }
+
+    /// Rule key -> flags, built the way psl-make-dafsa does: `!x` exception, `*.x` wildcard stored under `x`, the first rule
+    /// for an ACE key wins, both the UTF-8 and the ACE spelling are keys.
+    fn table() -> &'static HashMap<Vec<u8>, u8> {
+        static TABLE: OnceLock<HashMap<Vec<u8>, u8>> = OnceLock::new();
+        TABLE.get_or_init(|| {
+            let mut map: HashMap<Vec<u8>, u8> = HashMap::new();
+            for line in String::from_utf8_lossy(LIST).lines() {
+                let line = line.trim();
+                if line.is_empty() || line.starts_with("//") {
+                    continue;
+                }
+                let (flags, rule) = if let Some(r) = line.strip_prefix('!') {
+                    (EXCEPTION, r)
+                } else if let Some(r) = line.strip_prefix('*') {
+                    match r.strip_prefix('.') {
+                        Some(r) => (WILDCARD, r),
+                        None => continue,
+                    }
+                } else {
+                    (0, line)
+                };
+                let ace = to_ace(rule);
+                if map.contains_key(ace.as_bytes()) {
+                    continue;
+                }
+                map.insert(rule.as_bytes().to_vec(), flags);
+                map.insert(ace.into_bytes(), flags);
+            }
+            map
+        })
+    }
+
+    /// libpsl is_public_suffix(psl_builtin(), domain, PSL_TYPE_ANY).
+    fn is_public_suffix(mut domain: &[u8]) -> bool {
+        if domain.first() == Some(&b'.') {
+            domain = &domain[1..];
+        }
+        let dots = domain.iter().filter(|&&c| c == b'.').count();
+        if dots == 0 {
+            return true; // TLD: the prevailing '*' rule
+        }
+        if dots >= 255 {
+            return false;
+        }
+        let table = table();
+        if let Some(&rc) = table.get(domain) {
+            return rc & EXCEPTION == 0;
+        }
+        if let Some(i) = domain.iter().position(|&c| c == b'.') {
+            let rest = &domain[i + 1..];
+            // libpsl's compiled fixed-set (DAFSA) lookup answers the keys "" (a host ending in '.') and "m" (a host ending in ".m")
+            // with a wildcard value although the list has no such rule; both found against the oracle (UNS-24 tests), mirrored here
+            if rest.is_empty() || rest == b"m" {
+                return true;
+            }
+            if let Some(&rc) = table.get(rest) {
+                return rc & WILDCARD != 0;
+            }
+        }
+        false
+    }
+
+    /// libpsl psl_registrable_domain(psl_builtin(), domain): offset of the registrable domain inside `domain`.
+    pub fn registrable_offset(domain: &[u8]) -> Option<usize> {
+        if domain.is_empty() || domain[0] == b'.' {
+            return None;
+        }
+        let mut start = 0usize;
+        let mut nlabels = 0;
+        for (i, &c) in domain.iter().enumerate().rev() {
+            if c == b'.' {
+                nlabels += 1;
+                if nlabels > 8 {
+                    start = i + 1;
+                    break;
+                }
+            }
+        }
+        let mut regdom = None;
+        while !is_public_suffix(&domain[start..]) {
+            match domain[start..].iter().position(|&c| c == b'.') {
+                Some(p) => {
+                    regdom = Some(start);
+                    start += p + 1;
+                }
+                None => break,
+            }
+        }
+        regdom
     }
 }
 
-impl Drop for PslLower {
-    fn drop(&mut self) {
-        // SAFETY: self.0 was allocated by psl_str_to_utf8lower and is freed exactly once, here.
-        unsafe { psl_free_string(self.0) };
-    }
+/// ACE spelling of a list rule (test hook for the oracle test).
+#[cfg(test)]
+pub(crate) fn psl_ace(rule: &str) -> String {
+    psl_port::to_ace(rule)
+}
+
+/// psl_str_to_utf8lower without libicu/libidn (the build of upstream's bundled libpsl): an ASCII C string is lowercased, anything else fails.
+pub(crate) fn psl_to_lower(host: &[u8]) -> Option<Vec<u8>> {
+    let cstr = host.split(|&c| c == 0).next().unwrap_or(&[]);
+    if cstr.is_ascii() { Some(cstr.to_ascii_lowercase()) } else { None }
+}
+
+/// Offset of the registrable domain inside `host` as libpsl sees it (a C string: cut at the first NUL), None when there is none.
+pub(crate) fn psl_registrable_domain(host: &[u8]) -> Option<usize> {
+    let cstr = host.split(|&c| c == 0).next().unwrap_or(&[]);
+    psl_port::registrable_offset(cstr)
 }
 
 //| // www.example.com -> example
@@ -680,20 +822,16 @@ fn getSiteName(mut host: &[u8]) -> &[u8] {
     } }
 //|
 //|     TR_ASSERT(psl_builtin() != nullptr);
-    TR_ASSERT!(!psl_builtin_ctx().is_null());
+    // [gap: the builtin list is compiled in, so it cannot be null]
 //|     if (psl_builtin() == nullptr)
 //|     {
-    if psl_builtin_ctx().is_null() {
 //|         tr_logAddWarn("psl_builtin is null");
-        tr_logAddWarn!(b"psl_builtin is null".to_vec());
 //|         return host;
-        return host;
 //|     }
-    }
 //|
 //|     // psl needs a zero-terminated hostname
 //|     auto const szhost = tr_urlbuf{ host };
-    let szhost = tr_urlbuf::new__2((host,));
+    // [gap: psl_port works on byte slices, so no zero-terminated copy is made; psl_registrable_domain cuts at the first NUL as the C string did]
 //|
 //|     // is it a registered name?
 //|     if (isAsciiNonUpperCase(host))
@@ -702,7 +840,7 @@ fn getSiteName(mut host: &[u8]) -> &[u8] {
 //|         // www.example.co.uk -> example.co.uk
 //|         if (char const* const top = psl_registrable_domain(psl_builtin(), std::data(szhost)); top != nullptr)
 //|         {
-        { let top = psl_registrable_offset(szhost.data__2() as *const c_char); if let Some(top) = top {
+        { let top = psl_registrable_domain(host); if let Some(top) = top {
 //|             host.remove_prefix(top - std::data(szhost));
             host = &host[top..];
 //|         }
@@ -710,11 +848,11 @@ fn getSiteName(mut host: &[u8]) -> &[u8] {
 //|     }
 //|     else if (char* lower = nullptr; psl_str_to_utf8lower(std::data(szhost), nullptr, nullptr, &lower) == PSL_SUCCESS)
 //|     {
-    } else { let lower = PslLower::new(szhost.data__2() as *const c_char); if let Some(lower) = lower {
+    } else { let lower = psl_to_lower(host); if let Some(lower) = lower {
 //|         // www.example.co.uk -> example.co.uk
 //|         if (char const* const top = psl_registrable_domain(psl_builtin(), lower); top != nullptr)
 //|         {
-        { let top = lower.registrable_offset(); if let Some(top) = top {
+        { let top = psl_registrable_domain(&lower); if let Some(top) = top {
 //|             host.remove_prefix(top - lower);
 // [upstream-bug: UB-web_utils-001]
             host = &host[top..];
@@ -722,7 +860,7 @@ fn getSiteName(mut host: &[u8]) -> &[u8] {
         } }
 //|
 //|         psl_free_string(lower);
-        drop(lower);
+        // [gap: the lowercased copy is an owned Vec and is freed on drop]
 //|     }
     } }
 //|

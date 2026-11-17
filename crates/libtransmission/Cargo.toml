@@ -18,7 +18,6 @@ tr-dht-sys = { path = "../tr-dht-sys" }
 tr-libdeflate-sys = { path = "../tr-libdeflate-sys" }
 tr-libevent-sys = { path = "../tr-libevent-sys" }
 tr-libnatpmp-sys = { path = "../tr-libnatpmp-sys" }
-tr-libpsl-sys = { path = "../tr-libpsl-sys" }
 tr-libutp-sys = { path = "../tr-libutp-sys" }
 tr-miniupnpc-sys = { path = "../tr-miniupnpc-sys" }
 tr-openssl-sys = { path = "../tr-openssl-sys" }
@@ -36,3 +35,5 @@ unused_dependencies = "allow"
 tr-crcany-sys = { path = "../tr-crcany-sys" }
 # C libb64, the differential-fuzz oracle of the own tr_base64_* (UNS-21)
 tr-libb64-sys = { path = "../tr-libb64-sys" }
+# C libpsl, the exhaustive oracle of the own public-suffix lookup (UNS-24)
+tr-libpsl-sys = { path = "../tr-libpsl-sys" }
