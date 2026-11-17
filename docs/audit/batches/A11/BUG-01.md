@@ -7,7 +7,7 @@
 
 ## Test
 - `torrent::bug01_doomed_swarm_tests::SessionTest_bug01_swarm_alive_during_doomed_emit`
-- Limitation: on the unfixed code this test PASSES (log: ci-logs/gr-A11-BUG-01-before.log). The bug is a use-after-free of the swarm read by the probe; the default build does not detect it. It cannot fail deterministically here without ASan/Miri.
+- Deterministic without ASan: a test-only #[global_allocator] counts frees of tr_swarm's layout; the probe (after the swarm's doomed_ observer) asserts 0 frees so far. Unfixed code: FAILED (1 vs 0, log ci-logs/gr-A11-BUG-01-before.log); fixed: ok.
 
 ## Evidence
 - ci-logs/gr-A11-BUG-01-before.log, ci-logs/gr-A11-BUG-01-after.log (test ok)

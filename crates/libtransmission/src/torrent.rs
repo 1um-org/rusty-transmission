@@ -7977,27 +7977,45 @@ mod bug01_doomed_swarm_tests {
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
 
+    // Counts, per thread, the deallocations whose layout equals tr_swarm's: observing the free itself,
+    // so the test needs neither ASan nor a read of freed memory.
+    thread_local! { static SWARM_FREES: Cell<usize> = const { Cell::new(0) }; }
+    struct CountingAlloc;
+    // SAFETY: forwards every call unchanged to the system allocator
+    unsafe impl std::alloc::GlobalAlloc for CountingAlloc {
+        unsafe fn alloc(&self, l: std::alloc::Layout) -> *mut u8 { unsafe { std::alloc::System.alloc(l) } }
+        unsafe fn dealloc(&self, p: *mut u8, l: std::alloc::Layout) {
+            if l == std::alloc::Layout::new::<tr_swarm>() {
+                let _ = SWARM_FREES.try_with(|c| c.set(c.get() + 1));
+            }
+            unsafe { std::alloc::System.dealloc(p, l) }
+        }
+        unsafe fn alloc_zeroed(&self, l: std::alloc::Layout) -> *mut u8 { unsafe { std::alloc::System.alloc_zeroed(l) } }
+        unsafe fn realloc(&self, p: *mut u8, l: std::alloc::Layout, n: usize) -> *mut u8 { unsafe { std::alloc::System.realloc(p, l, n) } }
+    }
+    #[global_allocator]
+    static ALLOC: CountingAlloc = CountingAlloc;
+
     TEST_F!(SessionTest, bug01_swarm_alive_during_doomed_emit, |this| {
         let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
-        let swarm = unsafe { (*tor).swarm };
-        ASSERT_TRUE!(!swarm.is_null());
+        ASSERT_TRUE!(!unsafe { (*tor).swarm }.is_null());
 
         // Probe observer, registered after the swarm's own doomed_ observer: it runs after
-        // on_torrent_doomed and must still find the swarm alive.
-        let alive = Rc::new(Cell::new(false));
-        let alive_in_probe = Rc::clone(&alive);
+        // on_torrent_doomed. The swarm must not have been freed yet (BUG-01).
+        let frees_in_emit = Rc::new(Cell::new(usize::MAX));
+        let frees_in_probe = Rc::clone(&frees_in_emit);
+        let before = SWARM_FREES.with(|c| c.get());
         let probe_tag: Rc<RefCell<Option<ObserverTag>>> = Rc::new(RefCell::new(None));
         let probe_tag_in = Rc::clone(&probe_tag);
         let tag = unsafe { (*tor).doomed_.observe(Box::new(move |_: (*mut tr_torrent,)| {
-            // SAFETY: the swarm must still be live while doomed_ observers run (BUG-01)
-            let ok = unsafe { tr_swarmGetStats(swarm as *const tr_swarm).peer_count == 0 };
-            alive_in_probe.set(ok);
+            frees_in_probe.set(SWARM_FREES.with(|c| c.get()) - before);
             // unsubscribe the probe (allowed from within emit) so the observable can drop empty
             probe_tag_in.borrow_mut().take();
         })) };
         *probe_tag.borrow_mut() = Some(tag);
 
         start_stop_helpers::freeTorrent(tor);
-        EXPECT_TRUE!(alive.get());
+        EXPECT_EQ!(frees_in_emit.get(), 0usize);
+        EXPECT_EQ!(SWARM_FREES.with(|c| c.get()) - before, 1usize);
     });
 }
