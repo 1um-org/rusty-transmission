@@ -957,6 +957,7 @@ impl SessionTest {
         // SAFETY: `tor` is a live torrent supplied by the caller.
         // SHIM-B16: fatal before any dereference of `tor` or its session.
         ASSERT_NE!(std::ptr::null_mut::<tr_torrent>(), tor; "blockingTorrentVerify: null torrent");
+        // SAFETY: tor was checked non-null by the ASSERT_NE above.
         let uv = unsafe { (*tor).session };
         ASSERT_NE!(std::ptr::null_mut::<tr_session>(), uv; "blockingTorrentVerify: torrent has no session");
 //|         EXPECT_FALSE(tor->session->am_in_session_thread());

@@ -2293,6 +2293,7 @@ mod sigfd_tests {
         let (sig_r, sig_w) = std::io::pipe().expect("pipe");
         let mut daemon = tr_daemon::default();
         daemon.sigfd_ = Some(sig_r.into());
+        // SAFETY: daemon is a live local value; the null event argument is the test's no-event case.
         unsafe { tr_daemon::cleanup_signals(&mut daemon as *mut tr_daemon, std::ptr::null_mut()) };
         // A later open reuses the descriptor number that cleanup_signals closed.
         let (mut later_r, mut later_w) = std::io::pipe().expect("pipe");

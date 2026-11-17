@@ -281,6 +281,7 @@ TEST!(Client, bug45_longest_prefix_wins, {
     peer_id[..8].copy_from_slice(b"-WT-1234");
     let mut buf = [0u8; 128];
     tr_clientForId(buf.as_mut_ptr() as *mut c_char, buf.len(), peer_id);
+    // SAFETY: buf is a live, NUL-terminated C buffer that tr_clientForId has just written.
     let uv = unsafe { shim::cstr_to_sv(buf.as_ptr() as *const c_char) };
     EXPECT_EQ!(sv!("BitLet"), uv);
 });
@@ -290,6 +291,7 @@ TEST!(Client, bug45_blizzard_is_unsigned, {
     peer_id[..5].copy_from_slice(b"BLZ\x80\x05");
     let mut buf = [0u8; 128];
     tr_clientForId(buf.as_mut_ptr() as *mut c_char, buf.len(), peer_id);
+    // SAFETY: buf is a live, NUL-terminated C buffer that tr_clientForId has just written.
     let uv = unsafe { shim::cstr_to_sv(buf.as_ptr() as *const c_char) };
     EXPECT_TRUE!(uv.starts_with(b"Blizzard Downloader 129"));
 });
