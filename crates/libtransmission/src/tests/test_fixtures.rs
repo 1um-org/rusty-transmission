@@ -873,6 +873,13 @@ impl SessionTest {
 //|
 //|                 tr_sys_file_close(fd);
                     tr_sys_file_close(fd, None);
+                    // [deviation: test_fixtures.014] BUG-63: tr_torrent::on_metainfo_completed() skips the verify (and so never calls the verify-done callback this fixture waits for) when is_new_torrent_a_seed() holds, i.e. when every file's mtime second is older than date_added_. The files were written byte by byte (~1 s per MiB), and under load the one-second clock can tick between the last write and tr_torrentNew(), which made the 20 s wait below time out. The mtime is moved one hour ahead so "modified after it was added" always holds and the verify always runs.
+                    {
+                        let mtime = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+                        let path_buf = std::path::PathBuf::from(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(filename.sv()));
+                        let f = std::fs::OpenOptions::new().write(true).open(&path_buf).expect("fixture: cannot reopen file");
+                        f.set_modified(mtime).expect("fixture: cannot set file mtime");
+                    }
 //|                 sync();
                     SandboxedTest::sync();
 //|             }

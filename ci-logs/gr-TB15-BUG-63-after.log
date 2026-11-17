@@ -1,0 +1,11 @@
+GR load run: 8 concurrent processes of the 3 tests, docker --cpus=1, tag=after
+/w/target/logs-after/o1.log: test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 861 filtered out; finished in 206.12s
+/w/target/logs-after/o2.log: test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 861 filtered out; finished in 205.43s
+/w/target/logs-after/o3.log: test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 861 filtered out; finished in 212.70s
+/w/target/logs-after/o4.log: test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 861 filtered out; finished in 194.74s
+/w/target/logs-after/o5.log: test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 861 filtered out; finished in 213.07s
+/w/target/logs-after/o6.log: test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 861 filtered out; finished in 203.21s
+/w/target/logs-after/o7.log: test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 861 filtered out; finished in 212.32s
+/w/target/logs-after/o8.log: test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 861 filtered out; finished in 203.11s
+processes with all 3 passed: 8 of 8
+20 s verify timeouts: 0
