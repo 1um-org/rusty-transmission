@@ -18,7 +18,7 @@ if [ "${NOFMA:-0}" = 1 ]; then
   EXTRA_OBJ="$OUT/variant-json-nofma.o"
   SUFFIX="-nofma"
 fi
-c++ $DEFS $INC -std=gnu++17 -O1 -g /w/tools/difftest/cpp/driver.cc $EXTRA_OBJ -o "$OUT/cpp-driver$SUFFIX" \
+c++ $DEFS $INC -std=gnu++17 -O1 -g -DNDEBUG /w/tools/difftest/cpp/driver.cc $EXTRA_OBJ -o "$OUT/cpp-driver$SUFFIX" \
   $B/libtransmission/libtransmission.a $B/third-party/libevent.bld/pfx/lib/libevent.a $B/third-party/libdeflate.bld/pfx/lib/libdeflate.a \
   -lcurl $B/third-party/libpsl.bld/pfx/lib/libpsl.a $B/third-party/libnatpmp.bld/pfx/lib/libnatpmp.a $B/third-party/miniupnp/miniupnpc.bld/pfx/lib/libminiupnpc.a $B/third-party/dht.bld/pfx/lib/libdht.a $B/third-party/libutp.bld/libutp.a $B/third-party/libb64.bld/src/libb64.a -lm $B/third-party/wildmat/libwildmat.a $B/third-party/madler-crcany/libMadlerCrcany.a -lssl -lcrypto -lpthread
 echo "built $OUT/cpp-driver$SUFFIX"

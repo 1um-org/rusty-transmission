@@ -21,6 +21,7 @@
 #include "libtransmission/quark.h"
 #include "libtransmission/torrent-metainfo.h"
 #include "libtransmission/variant.h"
+#include "harness_common.h"
 
 namespace
 {
@@ -258,16 +259,15 @@ int main(int argc, char** argv)
     }
     auto const mode = std::string{ argv[1] };
     // libtransmission logs to stdout; keep records on a private copy of fd 1 and send the rest to stderr
-    FILE* const rec_out = fdopen(dup(1), "w");
-    dup2(2, 1);
+    FILE* const rec_out = record_stream_or_die();
+    g_harness_rec = rec_out;
     for (int i = 2; i < argc; ++i)
     {
         auto const path = std::string{ argv[i] };
         auto const slash = path.rfind('/');
         std::fprintf(rec_out, "== %s\n", (slash == std::string::npos ? path : path.substr(slash + 1)).c_str());
         std::fflush(rec_out);
-        std::ifstream f{ path, std::ios::binary };
-        std::string const data{ std::istreambuf_iterator<char>{ f }, std::istreambuf_iterator<char>{} };
+        std::string const data = read_file_or_die(path);
         std::string rec;
         try
         {

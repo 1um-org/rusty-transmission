@@ -27,14 +27,22 @@ void on_session(F f)
             cv->notify_all();
         });
     auto lock = std::unique_lock{ *m };
-    cv->wait_for(lock, std::chrono::seconds{ MaxWaitSecs }, [&done] { return *done; });
+    if (!cv->wait_for(lock, std::chrono::seconds{ MaxWaitSecs }, [&done] { return *done; }))
+    {
+        harness_abort("on_session: session thread did not finish");
+    }
 }
 
 void session_setup()
 {
     tr_lib_init();
     auto tmpl = std::string{ "/tmp/u9b-cpp-XXXXXX" };
-    g_dir = mkdtemp(std::data(tmpl));
+    auto* const dir = mkdtemp(std::data(tmpl));
+    if (dir == nullptr)
+    {
+        harness_abort("mkdtemp failed");
+    }
+    g_dir = dir;
     g_benc = tr_base64_decode(ZeroTorrentBase64);
     auto settings = tr_variant::make_map(16U);
     auto* const m = settings.get_if<tr_variant::Map>();
@@ -97,7 +105,10 @@ tr_torrent* new_torrent(bool magnet)
     if (tor != nullptr && !magnet)
     {
         auto lock = std::unique_lock{ verified->m };
-        verified->cv.wait_for(lock, std::chrono::seconds{ MaxWaitSecs }, [&verified] { return verified->done; });
+        if (!verified->cv.wait_for(lock, std::chrono::seconds{ MaxWaitSecs }, [&verified] { return verified->done; }))
+        {
+            harness_abort("new_torrent: verify did not finish");
+        }
     }
     return tor;
 }
@@ -121,6 +132,7 @@ void remove_torrent(tr_torrent* tor)
         }
         std::this_thread::sleep_for(std::chrono::milliseconds{ 2 });
     }
+    harness_abort("remove_torrent: torrent still present");
 }
 
 struct SocketPair
@@ -131,9 +143,14 @@ struct SocketPair
 SocketPair make_socketpair()
 {
     auto sp = SocketPair{};
-    evutil_socketpair(AF_UNIX, SOCK_STREAM, 0, std::data(sp.fds));
-    evutil_make_socket_nonblocking(sp.fds[0]);
-    evutil_make_socket_nonblocking(sp.fds[1]);
+    if (evutil_socketpair(AF_UNIX, SOCK_STREAM, 0, std::data(sp.fds)) != 0)
+    {
+        harness_abort("socketpair failed");
+    }
+    if (evutil_make_socket_nonblocking(sp.fds[0]) < 0 || evutil_make_socket_nonblocking(sp.fds[1]) < 0)
+    {
+        harness_abort("fcntl O_NONBLOCK failed");
+    }
     return sp;
 }
 
@@ -199,7 +216,8 @@ void settle(evutil_socket_t in_session, evutil_socket_t ours, std::string& out, 
         std::this_thread::sleep_for(std::chrono::milliseconds{ 2 });
     }
     // small writes wait for the next bandwidth pulse (500 ms) in a real session; flush them as the pulse would
-    for (int quiet = 0, rounds = 0; quiet < 5 && rounds < 2000; ++rounds)
+    auto quiet = 0;
+    for (int rounds = 0; quiet < 5 && rounds < 2000; ++rounds)
     {
         on_session(flush);
         std::this_thread::sleep_for(std::chrono::milliseconds{ 2 });
@@ -207,6 +225,10 @@ void settle(evutil_socket_t in_session, evutil_socket_t ours, std::string& out, 
         out += got;
         // an unoptimised build needs a long time for the Diffie-Hellman step: wait for the reply we know must come
         quiet = std::empty(got) && (std::size(out) >= min_out || std::chrono::steady_clock::now() > deadline) ? quiet + 1 : 0;
+    }
+    if (quiet < 5)
+    {
+        harness_abort("settle: peer output never went quiet");
     }
 }
 
@@ -441,10 +463,15 @@ void do_handshake(std::string const& d, std::string& rec)
         auto sa = sockaddr_in{};
         sa.sin_family = AF_INET;
         sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        bind(lfd, reinterpret_cast<sockaddr*>(&sa), sizeof(sa));
-        listen(lfd, 1);
+        if (lfd < 0 || bind(lfd, reinterpret_cast<sockaddr*>(&sa), sizeof(sa)) != 0 || listen(lfd, 1) != 0)
+        {
+            harness_abort("listener socket setup failed");
+        }
         auto len = socklen_t{ sizeof(sa) };
-        getsockname(lfd, reinterpret_cast<sockaddr*>(&sa), &len);
+        if (getsockname(lfd, reinterpret_cast<sockaddr*>(&sa), &len) != 0)
+        {
+            harness_abort("getsockname failed");
+        }
         addr = tr_socket_address{ *tr_address::from_string("127.0.0.1"sv), tr_port::from_network(sa.sin_port) };
     }
     auto io = std::shared_ptr<tr_peerIo>{};
@@ -480,7 +507,10 @@ void do_handshake(std::string const& d, std::string& rec)
             return;
         }
         sp.fds[1] = accept(lfd, nullptr, nullptr);
-        evutil_make_socket_nonblocking(sp.fds[1]);
+        if (sp.fds[1] < 0 || evutil_make_socket_nonblocking(sp.fds[1]) < 0)
+        {
+            harness_abort("accept failed");
+        }
         close(lfd);
     }
 
@@ -524,6 +554,10 @@ void do_handshake(std::string const& d, std::string& rec)
                     static_cast<int>(result->read_anything_from_peer),
                     result->peer_id ? hex(std::begin(*result->peer_id), std::end(*result->peer_id)).c_str() : "-",
                     static_cast<int>(result->io == io));
+            }
+            if (!io)
+            {
+                harness_abort("peer io is null after the handshake");
             }
             auto const& th = io->torrent_hash();
             put(rec,

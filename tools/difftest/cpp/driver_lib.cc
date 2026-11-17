@@ -43,6 +43,7 @@
 #include "libtransmission/utils.h"
 #include "libtransmission/values.h"
 #include "libtransmission/variant.h"
+#include "harness_common.h"
 
 using namespace std::literals;
 
@@ -89,20 +90,6 @@ std::string hexs(std::string_view sv)
     return hex(std::begin(sv), std::end(sv));
 }
 
-std::string unhex(std::string_view h)
-{
-    std::string out;
-    if (h == "-")
-    {
-        return out;
-    }
-    auto const val = [](char c) { return c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10; };
-    for (size_t i = 0; i + 1 < std::size(h); i += 2)
-    {
-        out += static_cast<char>((val(h[i]) << 4) | val(h[i + 1]));
-    }
-    return out;
-}
 
 std::string dbits(double d)
 {
@@ -154,7 +141,7 @@ template<typename V, typename U>
 std::string value_record(V const& v, size_t buflen)
 {
     auto buf = std::array<char, 128>{};
-    auto const sv = v.to_string(std::data(buf), buflen);
+    auto const sv = v.to_string(std::data(buf), std::min(buflen, std::size(buf) - 1));
     auto ret = "bq=" + std::to_string(v.base_quantity()) + " str=" + esc(sv) + " full=" + esc(v.to_string()) + " cnt=";
     for (int i = 0; i < 5; ++i)
     {
@@ -192,19 +179,19 @@ std::string do_values(std::vector<std::string> const& a)
 
 std::string do_clients(std::vector<std::string> const& a)
 {
-    auto const raw = unhex(a.at(0));
+    auto const raw = unhex_or_die(a.at(0));
     auto id = tr_peer_id_t{};
     std::memcpy(std::data(id), std::data(raw), std::min(std::size(raw), std::size(id)));
     auto const buflen = static_cast<size_t>(std::stoul(a.at(1)));
     auto buf = std::array<char, 128>{};
-    tr_clientForId(std::data(buf), buflen, id);
+    tr_clientForId(std::data(buf), std::min(buflen, std::size(buf) - 1), id);
     return "name=" + esc(std::data(buf));
 }
 
 std::string do_addr(std::vector<std::string> const& a)
 {
     auto const kind = a.at(0);
-    auto const raw = unhex(a.at(1));
+    auto const raw = unhex_or_die(a.at(1));
     auto ret = std::string{};
     if (kind == "s")
     {
@@ -256,7 +243,7 @@ std::string num_one(std::string_view name, std::string_view sv, int base)
 std::string do_num(std::vector<std::string> const& a)
 {
     auto const base = std::stoi(a.at(0));
-    auto const raw = unhex(a.at(1));
+    auto const raw = unhex_or_die(a.at(1));
     auto const sv = std::string_view{ raw };
     auto ret = num_one<int>("i", sv, base) + " " + num_one<long>("l", sv, base) + " " + num_one<long long>("ll", sv, base) + " " +
         num_one<unsigned>("u", sv, base) + " " + num_one<unsigned long>("ul", sv, base) + " " +
@@ -272,7 +259,7 @@ std::string do_num(std::vector<std::string> const& a)
 
 std::string do_range(std::vector<std::string> const& a)
 {
-    auto const raw = unhex(a.at(0));
+    auto const raw = unhex_or_die(a.at(0));
     auto const v = tr_num_parse_range(raw);
     auto ret = "n=" + std::to_string(std::size(v)) + " [";
     for (auto const i : v)
@@ -284,7 +271,7 @@ std::string do_range(std::vector<std::string> const& a)
 
 std::string do_utf8(std::vector<std::string> const& a)
 {
-    auto const raw = unhex(a.at(0));
+    auto const raw = unhex_or_die(a.at(0));
     auto ret = "conv=" + hexs(tr_strv_convert_utf8(raw)) + " rep=" + hexs(tr_strv_replace_invalid(raw));
     for (uint32_t const cp : { 0x41U, 0x7FFU, 0xFFFDU, 0x10FFFFU, 0xD800U, 0x110000U })
     {
@@ -295,8 +282,8 @@ std::string do_utf8(std::vector<std::string> const& a)
 
 std::string do_dh(std::vector<std::string> const& a)
 {
-    auto const priv = unhex(a.at(0));
-    auto const peer = unhex(a.at(1));
+    auto const priv = unhex_or_die(a.at(0));
+    auto const peer = unhex_or_die(a.at(1));
     auto pk = tr_message_stream_encryption::DH::private_key_bigend_t{};
     std::memcpy(std::data(pk), std::data(priv), std::min(std::size(priv), std::size(pk)));
     auto peer_key = tr_message_stream_encryption::DH::key_bigend_t{};
@@ -345,14 +332,14 @@ std::string do_mime(std::vector<std::string> const& a)
     for (auto const& tok : a)
     {
         auto const colon = tok.find(':');
-        files.add(unhex(tok.substr(colon + 1)), std::stoull(tok.substr(0, colon)));
+        files.add(unhex_or_die(tok.substr(colon + 1)), std::stoull(tok.substr(0, colon)));
     }
     return "mime=" + esc(files.primary_mime_type());
 }
 
 std::string do_transports(std::vector<std::string> const& a)
 {
-    auto const raw = unhex(a.at(0));
+    auto const raw = unhex_or_die(a.at(0));
     auto parsed = tr_variant_serde::json().parse(raw);
     if (!parsed)
     {
@@ -563,7 +550,7 @@ public:
 
 std::string do_dht(std::vector<std::string> const& a, int lineno)
 {
-    auto const content = unhex(a.at(0));
+    auto const content = unhex_or_die(a.at(0));
     auto const dir = "/tmp/u9a-dht-cpp-" + std::to_string(getpid()) + "-" + std::to_string(lineno);
     (void)!std::system(("rm -rf " + dir + " && mkdir -p " + dir).c_str());
     {
@@ -605,13 +592,17 @@ int main(int argc, char** argv)
     }
     auto const mode = std::string{ argv[1] };
     // libtransmission logs to stdout; keep records on a private copy of fd 1 and send the rest to stderr
-    FILE* const rec_out = fdopen(dup(1), "w");
-    dup2(2, 1);
+    FILE* const rec_out = record_stream_or_die();
+    g_harness_rec = rec_out;
     if (mode == "dht")
     {
         tr_session_thread::tr_evthread_init();
     }
     auto f = std::ifstream{ argv[2] };
+    if (!f)
+    {
+        harness_die(std::string{ "cannot read " } + argv[2]);
+    }
     auto line = std::string{};
     for (int n = 1; std::getline(f, line); ++n)
     {
