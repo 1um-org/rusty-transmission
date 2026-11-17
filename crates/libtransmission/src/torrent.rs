@@ -3990,7 +3990,7 @@ unsafe { tr_torrent::set_queue_position(tor, tr_torrent_queue::MaxQueuePosition)
 // [no-equivalent: anonymous namespace; items are private]
 //| namespace start_stop_helpers
 //| {
-mod start_stop_helpers {
+pub(crate) mod start_stop_helpers {
     use super::*;
 //| bool torrentShouldQueue(tr_torrent const* const tor)
 //| {
@@ -4029,10 +4029,17 @@ TR_ASSERT!(!running);
 // SAFETY: tor is a live torrent, as upstream
 let session = unsafe { (*tor).session };
 //|
+// [deviation: torrent.559] the swarm is taken before the emit and freed only after it returns (BUG-01)
+let swarm = unsafe { (*tor).swarm };
 //|     tor->doomed_.emit(tor);
 // [deviation: torrent.552] D-111(a): the signal receiver is reached through the raw `tor` pointer (no `&mut tr_torrent` is used for the call), as at the other emit sites.
 // SAFETY: tor is a live torrent, as upstream; the `&mut` to `doomed_` stays live while the observers run, and an observer that re-enters the torrent through `tor` and touches `doomed_` aliases it (Phase 4 Miri list, D-106(a), D-111(a)).
 unsafe { (*tor).doomed_.emit((tor,)) };
+// [deviation: torrent.559] the swarm's observer only stops and unlinks it; free it now, outside the emit
+if !swarm.is_null() {
+    // SAFETY: swarm came from Box::into_raw in tr_swarm::new, was unlinked from tor by on_torrent_doomed, and is freed exactly once, here
+    drop(unsafe { Box::from_raw(swarm) });
+}
 //|
 //|     session->announcer_->removeTorrent(tor);
 // SAFETY: session is live, as upstream
@@ -7959,4 +7966,38 @@ pub fn file_mtimes(&self) -> &Vec<i64> {
 return unsafe { &(*self.tor_).file_mtimes_ };
 //| }
 }
+}
+
+// [deviation: torrent.560] regression test for BUG-01: the swarm must outlive the doomed_ emit
+#[cfg(test)]
+mod bug01_doomed_swarm_tests {
+    use super::*;
+    use crate::shim::gtest::*;
+    use crate::tests::test_fixtures::*;
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+
+    TEST_F!(SessionTest, bug01_swarm_alive_during_doomed_emit, |this| {
+        let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+        let swarm = unsafe { (*tor).swarm };
+        ASSERT_TRUE!(!swarm.is_null());
+
+        // Probe observer, registered after the swarm's own doomed_ observer: it runs after
+        // on_torrent_doomed and must still find the swarm alive.
+        let alive = Rc::new(Cell::new(false));
+        let alive_in_probe = Rc::clone(&alive);
+        let probe_tag: Rc<RefCell<Option<ObserverTag>>> = Rc::new(RefCell::new(None));
+        let probe_tag_in = Rc::clone(&probe_tag);
+        let tag = unsafe { (*tor).doomed_.observe(Box::new(move |_: (*mut tr_torrent,)| {
+            // SAFETY: the swarm must still be live while doomed_ observers run (BUG-01)
+            let ok = unsafe { tr_swarmGetStats(swarm as *const tr_swarm).peer_count == 0 };
+            alive_in_probe.set(ok);
+            // unsubscribe the probe (allowed from within emit) so the observable can drop empty
+            probe_tag_in.borrow_mut().take();
+        })) };
+        *probe_tag.borrow_mut() = Some(tag);
+
+        start_stop_helpers::freeTorrent(tor);
+        EXPECT_TRUE!(alive.get());
+    });
 }

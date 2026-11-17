@@ -2852,9 +2852,7 @@ self.stop();
 // SAFETY: tor is live for the swarm's lifetime, as in upstream
 unsafe { (*self.tor).swarm = null_mut(); }
 //|         delete this;
-// [deviation: peer_mgr.153]
-// SAFETY: self came from Box::into_raw in tr_swarm::new and is freed only here, as upstream `delete this`; no use follows
-drop(unsafe { Box::from_raw(self as *mut Self) });
+// [deviation: peer_mgr.153] [deviation: peer_mgr.657] the swarm is NOT freed here: it is still inside the doomed_ emit; freeTorrent drops it after the emit returns (BUG-01)
 //|     }
 } }
 //|
