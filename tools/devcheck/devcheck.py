@@ -87,7 +87,7 @@ def main():
     active, flen = [], {}
     def length(p):
         if p not in flen:
-            flen[p] = len(rd(p)) if os.path.isfile(p) else None
+            flen[p] = len(open(p, encoding="utf-8", errors="replace").read().splitlines()) if os.path.isfile(p) else None
         return flen[p]
     up = os.path.join(repo, "upstream")
     done_ids = set()

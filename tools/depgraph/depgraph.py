@@ -428,7 +428,17 @@ def short(rs):
     p = rs.replace("crates/", "").replace("/src/", "/")
     return p[:-3]
 
+PROGRESS = ["translated", "line_checked", "compiles", "tests_pass", "reviewed"]
+
 def graph():
+    # HK12-B24: graph rewrites LEDGER.csv from scratch; refuse if it holds progress unless --force
+    lp = os.path.join(ROOT, "LEDGER.csv")
+    if os.path.isfile(lp) and "--force" not in sys.argv:
+        with open(lp, newline="") as f:
+            old = list(csv.DictReader(f))
+        done = sum(1 for r in old if any(r.get(c) == "yes" for c in PROGRESS))
+        if done:
+            sys.exit("refusing to rewrite LEDGER.csv: %d rows carry progress (yes); rerun with --force to reset them" % done)
     files, mods, f2m = build()
     names = sorted(mods)
     edges = {n: sorted(mods[n].deps) for n in names}
@@ -479,9 +489,19 @@ def graph():
             dep = max((cw[j] for j in ncdeps[i]), default=1)
             cw[i] = max(base, dep)
         w = {n: cw[ncid[n]] for n in names}
+        # test waves: resolved over test-to-test deps from the non-test waves, memoised, so the
+        # result does not depend on name order (HK12-B25)
+        nontest, done, busy = dict(w), {}, set()
+        def tw(n):
+            if not mods[n].is_test: return nontest[n]
+            if n in done: return done[n]
+            if n in busy: return 1  # test-dependency cycle: no wave constraint from it
+            busy.add(n)
+            done[n] = max([tw(d) for d in dep_of[n]] or [1])
+            busy.discard(n)
+            return done[n]
         for n in names:
-            if mods[n].is_test:
-                w[n] = max([w[d] for d in dep_of[n]] or [1])
+            w[n] = tw(n)
         return w
 
     wave_strict = assign(edges, comps, cid, cdeps, level)

@@ -80,7 +80,7 @@ def run_ctest(passlist, logpath, verbose):
     for k in keys:
         st = [r[2] for r in log if r[1] == ctest_fn(k)]
         if not st: ms += 1; detail.append("missing  " + k)
-        elif "ok" in st and "FAILED" not in st: p += 1
+        elif st and all(x == "ok" for x in st): p += 1
         else: fl += 1; detail.append("FAILED   " + k)
     print("%-48s %8d %6d %6d %7d" % ("ctest-script (TOTAL)", len(keys), p, fl, ms))
     if verbose or fl or ms:
@@ -93,7 +93,7 @@ def compare(testfile, upstream, plain, param, log, verbose=False):
     stem = os.path.splitext(os.path.basename(testfile))[0].replace("-", "_")
     modtail = "tests::" + stem
     mods = [r for r in log if r[0] == modtail or r[0].endswith("::" + modtail) or (r[0] + "::").startswith(modtail + "::")]  # nested C++ namespaces are submodules (rpc-test.cc free_space_test)
-    pool = mods if mods else log
+    pool = mods  # no whole-log fallback: a same-named fn in another module is not this file's pass
     by_fn = {}
     for mod, fn, st in pool: by_fn.setdefault(fn, []).append(st)
     used = set()
@@ -104,7 +104,7 @@ def compare(testfile, upstream, plain, param, log, verbose=False):
         exp += 1; fn = "%s_%s" % (s, n); used.add(fn)
         st = by_fn.get(fn)
         if not st: missing += 1; detail.append("missing  " + fn)
-        elif "ok" in st and "FAILED" not in st: passed += 1
+        elif st and all(x == "ok" for x in st): passed += 1
         else: failed += 1; detail.append("FAILED   " + fn)
     for (p, s) in sorted(inst):
         for (ts, n) in sorted(tp):

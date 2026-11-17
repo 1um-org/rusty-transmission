@@ -11,4 +11,6 @@ for line in sys.stdin:
         bad += 1
         print("MISMATCH", line.strip())
 print(f"checked {n} cases, {bad} mismatches")
-sys.exit(1 if bad else 0)
+if n == 0:
+    print("no cases read: empty input is a failure (did u10d-wide emit fail?)", file=sys.stderr)
+sys.exit(1 if bad or n == 0 else 0)
