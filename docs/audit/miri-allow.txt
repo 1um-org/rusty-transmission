@@ -1,0 +1,8 @@
+# Known Miri sites, read by scripts/miri.sh (MIRI_ALLOW, default this file).
+# Format: <site-id><TAB><test module>; a module matches tests::<module>:: rows.
+# A failing row of a listed module is printed as KNOWN(<id>) in the run summary (visible, not hidden) and is not counted.
+# scripts/miri.sh exits 1 for any UB, test-failed or other row of this run that is not listed here.
+# Sources: docs/phase4/miri-list.md (M-02 D-103, N-01 ip_cache re-entry, F-08 curl_version_info native pointer).
+M-02	announcer_udp_test
+N-01	ip_cache_test
+F-08	web_test

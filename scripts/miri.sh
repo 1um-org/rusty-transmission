@@ -60,6 +60,23 @@ run_one() {
   case "$cls" in UB*|other*|test-failed) { echo "--- full output: $t"; head -80 "$f"; } >>"$log";; esac
 }
 export -f run_one; export out res log T NIGHTLY MIRIFLAGS
+start=$(wc -l <"$res")   # rows of this run start after this line (the results file is appended across runs)
 for m in $MODULES; do grep -E "^tests::${m}::" "$out/all.txt" | grep -E "${MIRI_ONLY:-.}" | grep -vE "${MIRI_SKIP:-^\$}"; done \
   | xargs -P "${MIRI_JOBS:-6}" -I{} bash -c 'run_one {}'
-echo "=== summary"; cut -f2 "$res" | sed 's/:.*//;s/ (rc.*//' | sort | uniq -c | tee -a "$log"
+xrc=$?
+echo "=== summary" | tee -a "$log"
+cut -f2 "$res" | sed 's/:.*//;s/ (rc.*//' | sort | uniq -c | tee -a "$log"
+# this run's rows only (the results file is appended across runs). Known sites (MIRI_ALLOW) are listed as KNOWN, not counted.
+allow="${MIRI_ALLOW:-/w/docs/audit/miri-allow.txt}"
+bad=0; known=0
+while IFS=$'\t' read -r t cls; do
+  case "$cls" in UB*|other*|test-failed) ;; *) continue ;; esac
+  id=""
+  if [ -f "$allow" ]; then
+    id=$(awk -F'\t' -v t="$t" '$0 !~ /^#/ && NF>=2 && index(t, "tests::"$2"::")==1 {print $1; exit}' "$allow")
+  fi
+  if [ -n "$id" ]; then known=$((known+1)); echo "KNOWN($id): $t [$cls]" | tee -a "$log"; continue; fi
+  bad=$((bad+1)); echo "FAIL: $t [$cls]" | tee -a "$log"
+done < <(tail -n +$((start+1)) "$res")
+echo "=== miri run: failing rows=$bad known=$known xargs_rc=$xrc" | tee -a "$log"
+[ "$bad" -eq 0 ] && [ "$xrc" -eq 0 ]

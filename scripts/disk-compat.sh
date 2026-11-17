@@ -161,6 +161,10 @@ do_cold4() {
   ensure_net
   rm -rf "$W/cold4"; mkdir -p "$W/cold4/dl2"; cp -R "$W/A-ref/dl" "$W/cold4/dl"; cp -R "$W/A-ref/cfg" "$W/cold4/cfg"
   c="$W/cold4/cfg"
+  # the hard-coded names below must exist, or rm/head silently test something else (A15-B9)
+  for f in "$W/A-ref/cfg/resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume" "$c/torrents/948d529a426adde2d0b7c2c0408433a57c47b34c.torrent"; do
+    [ -f "$f" ] || { echo "FAIL: cold4 fixture missing: $f"; exit 1; }
+  done
   rm -f "$c/torrents/948d529a426adde2d0b7c2c0408433a57c47b34c.torrent"
   head -c 300 "$W/A-ref/cfg/resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume" >"$c/resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume"
   printf '{ not json' >"$c/stats.json"; printf '[1,2' >"$c/bandwidth-groups.json"; rm -f "$c/queue.json"

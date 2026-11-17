@@ -17,8 +17,8 @@ bad() { echo "FAIL: $*"; fails=$((fails+1)); }
 check() { local d="$1"; shift; if "$@"; then ok "$d"; else bad "$d"; fi; }
 
 if [ -z "${BIN_DIR:-}" ]; then
-  timeout 3000 cargo build "${flag[@]}" -p daemon -p utils 2>&1 | tail -3 \
-    || true
+  timeout 3000 cargo build "${flag[@]}" -p daemon -p utils 2>&1 | tail -3
+  [ "${PIPESTATUS[0]}" -eq 0 ] || { echo "FAIL: cargo build failed; not running stale binaries"; exit 1; }
 fi
 B=${BIN_DIR:-/w/target/linux/$PROFILE}
 D=$B/transmission-daemon; R=$B/transmission-remote
@@ -67,11 +67,16 @@ check "remote -si" rem -si
 check "remote -l (empty)" rem -l
 check "remote --start-paused -a" rem --start-paused -a "$T"
 out=$(timeout 30 "$R" -l); echo "$out"
-check "remote -l lists torrent, Stopped (paused)" bash -c "grep Inner_Sanctum <<<\"\$0\" | grep -q Stopped" "$out"
+# a paused torrent first shows "Verifying" for a moment; poll up to ~10 s for "Stopped" instead of racing it
+stopped=0
+for _ in $(seq 1 20); do
+  grep Inner_Sanctum <<<"$(timeout 30 "$R" -l)" | grep -q Stopped && { stopped=1; break; }; sleep 0.5
+done
+check "remote -l lists torrent, Stopped (paused)" test $stopped = 1
 check "remote -t 1 -i" rem -t 1 -i
 check "remote -t 1 -r" rem -t 1 -r
 out=$(timeout 30 "$R" -l)
-check "remote -l empty after remove" bash -c "! grep -q 'Inner_Sanctum' <<<'$out'"
+check "remote -l empty after remove" bash -c '! grep -q Inner_Sanctum <<<"$0"' "$out"
 
 if [ -n "${KEEP_UP:-}" ]; then # for the headless-browser step
   timeout 30 "$R" -a "$T" --start-paused >/dev/null

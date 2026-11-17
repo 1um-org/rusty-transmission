@@ -31,10 +31,10 @@ def strip(src):
                 elif src.startswith("*/", j): depth -= 1; j += 2
                 else: j += 1
             out.append(re.sub(r"[^\n]", " ", src[i:j])); i = j
-        elif c == "r" and re.match(r'r#*"', src[i:i+10]) and (i == 0 or not (src[i-1].isalnum() or src[i-1] == "_")):
-            h = re.match(r'r(#*)"', src[i:]).group(1)
+        elif c in "rbc" and (m := re.match(r'[bc]?r(#*)"', src[i:i+64])) and (i == 0 or not (src[i-1].isalnum() or src[i-1] == "_")):
+            h = m.group(1)   # raw string, optionally byte/C-prefixed: br"..", br#".."#, cr".."
             end = '"' + h
-            j = src.find(end, i + 2 + len(h)); j = n if j < 0 else j + len(end)
+            j = src.find(end, i + m.end()); j = n if j < 0 else j + len(end)
             out.append(re.sub(r"[^\n]", " ", src[i:j])); i = j
         elif c == '"':
             j = i + 1

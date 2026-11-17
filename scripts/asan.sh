@@ -39,6 +39,7 @@ build() {
   say "=== asan build $(date -u +%FT%TZ) RUSTFLAGS='$RUSTFLAGS' CFLAGS='$CFLAGS'"
   # --bins also builds libtransmission's subprocess-test helper that tests::subprocess_test spawns
   cg build --target $tgt -p daemon -p utils -p libtransmission --bins 2>&1 | tail -5 | tee -a "$log"
+  if [ "${PIPESTATUS[0]}" -ne 0 ]; then say "=== asan build FAILED (cargo build)"; exit 1; fi
   cg test --target $tgt --workspace --no-run --message-format=json 2>"$out/build-tests.err" \
     | python3 -I -c '
 import sys, json
@@ -47,7 +48,9 @@ for l in sys.stdin:
     except Exception: continue
     if m.get("reason") == "compiler-artifact" and m.get("profile", {}).get("test") and m.get("executable"):
         print(m["target"]["name"] + "\t" + m["executable"])' >"$out/test-bins.tsv"
+  bt_rc=${PIPESTATUS[0]}
   tail -3 "$out/build-tests.err" | tee -a "$log"
+  if [ "$bt_rc" -ne 0 ]; then say "=== asan build FAILED (cargo test --no-run)"; exit 1; fi
   say "test binaries: $(wc -l <"$out/test-bins.tsv")"
 }
 
@@ -80,6 +83,8 @@ test)
     grep -q "ERROR: LeakSanitizer" "$f" && kind="${kind/clean/}+LEAK"
     [ $rc -eq 124 ] && kind="timeout"
     printf '%s\trc=%s\t%s\t%s\n' "$n" "$rc" "$kind" "$summ" | tee -a "$log"
+    # a group passes only when its process exits 0 and no sanitizer report was printed
+    [ "$rc" -eq 0 ] && [ "$kind" = clean ]
   }
   export -f run_group; export out log NIGHTLY; export ASAN_TEST_TIMEOUT="${ASAN_TEST_TIMEOUT:-500}"
   {
@@ -98,6 +103,7 @@ test)
       printf '%s\0%s\0' "libtransmission:non-lib" "-p libtransmission --bins --tests"
     fi
   } | tee "$out/groups.bin" | tr '\0' '\n' | paste - - >"$out/groups.tsv"
+  if [ ! -s "$out/groups.bin" ]; then say "=== asan test FAILED: no test groups selected (test --list empty?)"; exit 1; fi
   say "=== asan test $(date -u +%FT%TZ): $(wc -l <"$out/groups.tsv") groups, ASAN_OPTIONS=$ASAN_OPTIONS"
   xargs -0 -n2 -P "${ASAN_JOBS:-4}" bash -c 'run_group "$0" $1' <"$out/groups.bin"
   ;;

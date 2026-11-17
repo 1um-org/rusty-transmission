@@ -13,6 +13,7 @@ C=(docker compose -p u10c -f "$root/docker/swarm/compose.yml")
 case "${1:-}" in
 up) "${C[@]}" down -v --remove-orphans -t 10 >/dev/null 2>&1
     "${C[@]}" up -d --no-deps tracker ref1 ref2 rs1 rs2 2>&1 | tail -3
+    [ "${PIPESTATUS[0]}" -eq 0 ] || { echo "u10c: compose up failed; no baseline run" >&2; exit 1; }
     "$0" drv baseline ;;
 drv) shift; "${C[@]}" run --rm -T --no-deps -v "$root/tools/u10c:/u10c:ro" --entrypoint python3 driver /u10c/u10c.py "$@" ;;
 down) "${C[@]}" down -v --remove-orphans -t 10 ;;

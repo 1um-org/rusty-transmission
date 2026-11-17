@@ -35,6 +35,7 @@ BIN="$root/target/linux/$PROFILE"
 DEBUG_SKIP='anti_brute_force_threshold-invalid|queue_stalled_minutes-invalid|seed_idle_mode-invalid|seed_ratio_mode-invalid|malformed\.[0-9]+\.duplicate-keys'
 if [ -z "${SKIP+x}" ]; then SKIP=""; [ "$PROFILE" = debug ] && SKIP="$DEBUG_SKIP"; fi
 cmd="${1:-all}"; shift || true
+hfail=0   # set when a group harness run fails; makes the script exit non-zero
 mkdir -p "$W" "$RES" "$root/ci-logs"
 
 groups_list() {
@@ -168,7 +169,8 @@ EOF
     rm -rf "$RES/$g.$side.cfg"; docker cp "$c":/cfg "$RES/$g.$side.cfg" >/dev/null 2>&1
   done
   docker rm -f "$rd" "$ru" >/dev/null 2>&1
-  [ $hrc -eq 0 ] || echo "harness exit $hrc for group $g"
+  [ $hrc -eq 0 ] || { echo "harness exit $hrc for group $g"; hfail=1; }
 done
-[ "$cmd" = all ] && run_report
-exit 0
+report_rc=0
+[ "$cmd" = all ] && { run_report; report_rc=$?; }
+exit $((hfail || report_rc))
