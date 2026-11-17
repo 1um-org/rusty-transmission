@@ -9,6 +9,7 @@ Own unsafe: no cargo-geiger (not installed; the gate does not need it). Figure =
 | crate | version | purpose | advisories (deny, 2026-11-17) | own unsafe (lines) | date checked |
 |---|---|---|---|---|---|
 | aho-corasick | 1.1.5 | multi-pattern string search (regex engine dep) | none | 227 | 2026-11-17 |
+| base64 | 0.22.1 | base64 encode/decode behind tr_base64_* (libtransmission direct dep, UNS-21; `#![forbid(unsafe_code)]`, no dependencies) | none | 3 | 2026-11-17 |
 | bindgen | 0.72.1 | generates Rust FFI bindings from C headers (build-time, tr-*-sys) | none | 187 | 2026-11-17 |
 | bitflags | 2.13.2 | bit flag macros (regex, bindgen) | none | 3 | 2026-11-17 |
 | cc | 1.11.2 | drives the C compiler from build.rs (build-time) | none | 36 | 2026-11-17 |

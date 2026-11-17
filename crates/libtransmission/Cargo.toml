@@ -10,11 +10,11 @@ description = "Rust translation of Transmission libtransmission (D-012)"
 name = "libtransmission"
 
 [dependencies]
+base64 = "0.22"
 libc = "0.2"
 paste = "1"
 tr-curl-sys = { path = "../tr-curl-sys" }
 tr-dht-sys = { path = "../tr-dht-sys" }
-tr-libb64-sys = { path = "../tr-libb64-sys" }
 tr-libdeflate-sys = { path = "../tr-libdeflate-sys" }
 tr-libevent-sys = { path = "../tr-libevent-sys" }
 tr-libnatpmp-sys = { path = "../tr-libnatpmp-sys" }
@@ -34,3 +34,5 @@ unused_dependencies = "allow"
 [dev-dependencies]
 # C crcany crc32c, the test oracle of the own tr_crc32c (tests/p6_u16_regress.rs)
 tr-crcany-sys = { path = "../tr-crcany-sys" }
+# C libb64, the differential-fuzz oracle of the own tr_base64_* (UNS-21)
+tr-libb64-sys = { path = "../tr-libb64-sys" }

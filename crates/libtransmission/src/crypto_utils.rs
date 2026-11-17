@@ -31,6 +31,7 @@ use crate::*;
 use crate::tr_macros::*;
 use crate::shim::*;
 use std::os::raw::{c_char, c_void};
+use base64::Engine as _;
 //| #include "libtransmission/tr-strbuf.h"
 use crate::tr_strbuf::*;
 // [deviation: crypto_utils.004]
@@ -615,9 +616,9 @@ use crate::shim::random::*;
 //| {
 // [no-equivalent: linkage specification]
 //| #include <b64/cdecode.h>
-use tr_libb64_sys::*;
+// [no-equivalent: libb64 is replaced by the base64 crate (UNS-21); tr-libb64-sys stays linked as the test oracle]
 //| #include <b64/cencode.h>
-// [no-equivalent: already imported]
+// [no-equivalent: libb64 is replaced by the base64 crate (UNS-21)]
 //|
 //| #include <crc32iscsi.h>
 // [no-equivalent: the C crcany crc32c is no longer called; tr-crcany-sys stays linked as the test oracle of p6_u16_tests]
@@ -767,9 +768,29 @@ pub fn tr_ssha1_matches(ssha1: &[u8], plaintext: &[u8]) -> bool {
 //| {
 mod base64_impl {
     use super::*;
+    use base64::alphabet::STANDARD;
+    use base64::engine::general_purpose::{GeneralPurpose, GeneralPurposeConfig};
+    use base64::engine::DecodePaddingMode;
+
+    /// Standard alphabet, padded output, padding optional on input, trailing bits ignored (libb64 behaviour).
+    pub fn engine() -> GeneralPurpose {
+        GeneralPurpose::new(
+            &STANDARD,
+            GeneralPurposeConfig::new()
+                .with_encode_padding(true)
+                .with_decode_padding_mode(DecodePaddingMode::Indifferent)
+                .with_decode_allow_trailing_bits(true),
+        )
+    }
+
+    /// A byte libb64 decodes to a sextet: `A-Za-z0-9+/` ('=' and everything else is skipped).
+    pub fn is_alphabet(c: u8) -> bool {
+        c.is_ascii_alphanumeric() || c == b'+' || c == b'/'
+    }
 //|
 //| constexpr size_t base64AllocSize(std::string_view input)
 //| {
+    #[allow(dead_code)]
     pub fn base64AllocSize(input: &[u8]) -> usize {
 //|     size_t ret_length = 4 * ((std::size(input) + 2) / 3); // NOLINT misc-const-correctness
         let mut ret_length: usize = 4usize.wrapping_mul((input.len().wrapping_add(2)) / 3);
@@ -791,42 +812,23 @@ mod base64_impl {
 //|
 //| std::string tr_base64_encode(std::string_view input)
 //| {
+// [gap: encode/decode run on the `base64` crate with a libb64 parity shim (UNS-21); the libb64 FFI is gone]
 pub fn tr_base64_encode(input: &[u8]) -> Vec<u8> {
 //|     using namespace base64_impl;
-    use base64_impl::*;
 //|
 //|     auto buf = std::vector<char>(base64AllocSize(input));
-    let mut buf: Vec<u8> = vec![0; base64AllocSize(input)];
 //|     auto state = base64_encodestate{};
-    // SAFETY: base64_encodestate is a plain C struct of integers, for which all-zero is the value-initialised state.
-    let mut state: base64_encodestate = unsafe { std::mem::zeroed() };
 //|     base64_init_encodestate(&state);
-    // SAFETY: state is a live base64_encodestate; libb64 contract.
-    unsafe { base64_init_encodestate(&mut state); }
 //|     size_t len = base64_encode_block(std::data(input), std::size(input), std::data(buf), &state);
-    // SAFETY: input is a live byte range and buf holds base64AllocSize(input) bytes, the output bound upstream relies on.
-    let mut len: usize = unsafe { base64_encode_block(input.as_ptr() as *const c_void, input.len(), buf.as_mut_ptr() as *mut c_char, &mut state) };
 //|     len += base64_encode_blockend(std::data(buf) + len, &state);
-    // SAFETY: len bytes were written to buf by encode_block, so buf + len is inside the allocation; libb64 contract.
-    len = len.wrapping_add(unsafe { base64_encode_blockend(buf.as_mut_ptr().add(len) as *mut c_char, &mut state) });
 //|     auto str = std::string{};
-    let mut str: Vec<u8> = Vec::new();
 //|     std::copy_if(
 //|         std::data(buf),
 //|         std::data(buf) + len,
 //|         std::back_inserter(str),
 //|         [](auto ch) { return !tr_strv_contains("\r\n"sv, ch); });
-    // [gap: stl copy_if with back_inserter]
-    {
-        let __pred = |ch: u8| -> bool { !tr_strv_contains(sv!("\r\n"), ch) };
-        for ch in buf[..len].iter().copied() {
-            if __pred(ch) {
-                str.push(ch);
-            }
-        }
-    }
 //|     return str;
-    return str;
+    base64_impl::engine().encode(input).into_bytes()
 //| }
 }
 //|
@@ -834,18 +836,16 @@ pub fn tr_base64_encode(input: &[u8]) -> Vec<u8> {
 //| {
 pub fn tr_base64_decode(input: &[u8]) -> Vec<u8> {
 //|     auto buf = std::vector<char>(std::size(input) + 8);
-    let mut buf: Vec<u8> = vec![0; input.len().wrapping_add(8)];
 //|     auto state = base64_decodestate{};
-    // SAFETY: base64_decodestate is a plain C struct of integers, for which all-zero is the value-initialised state.
-    let mut state: base64_decodestate = unsafe { std::mem::zeroed() };
 //|     base64_init_decodestate(&state);
-    // SAFETY: state is a live base64_decodestate; libb64 contract.
-    unsafe { base64_init_decodestate(&mut state); }
 //|     size_t const len = base64_decode_block(std::data(input), std::size(input), std::data(buf), &state);
-    // SAFETY: input is a live byte range and buf holds input.len() + 8 bytes, the output bound upstream relies on.
-    let len: usize = unsafe { base64_decode_block(input.as_ptr() as *const c_char, input.len(), buf.as_mut_ptr() as *mut c_void, &mut state) };
 //|     return std::string{ std::data(buf), len };
-    return buf[..len].to_vec();
+    // libb64 parity: bytes outside the alphabet (and '=') are skipped, a lone trailing sextet yields nothing, trailing bits are dropped
+    let mut sextets: Vec<u8> = input.iter().copied().filter(|&c| base64_impl::is_alphabet(c)).collect();
+    if sextets.len() % 4 == 1 {
+        sextets.pop();
+    }
+    base64_impl::engine().decode(&sextets).unwrap_or_default()
 //| }
 }
 //|
