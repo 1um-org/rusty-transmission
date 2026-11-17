@@ -101,7 +101,7 @@ Consequence: for step (2) "established, well-tested crate", judge by stability, 
 | UNS units | 30 (+UNS-00) | reviewer estimate ~3,000 removable across areas |
 | Rewrite candidates (reviews) | 50 | done as: 10 bug-fix units (observable, subprocess, bandwidth, alt_speeds, session_id, makemeta, file_capacity, tr_buffer, dht/lpd owner pattern, EvTimer), 6 UNS units (UnsafeGlobal, OutputIt, lru_cache, utils_ev, natpmp, peer_socket), torrent C-API as BUG-13, 33 RW units + 6 staged libevent→mio units |
 | RS units | 17 | one per area + lints, tools, test DRY |
-| Housekeeping/tooling units | 14 | HK-01..HK-13, UNS-00 |
+| Housekeeping/tooling units | 15 | HK-01..HK-14, UNS-00 |
 | TEST-ONLY candidates | ~62 (+ ~60 items with no caller at all) | lists in each review's "TEST-ONLY candidates"; DC-01 re-derives them with compiler evidence |
 | Batches | **24** | §7 |
 | Units total | 176 | 14 HK + 71 BUG + 30 UNS + 39 RW + 17 RS + 5 DC |
