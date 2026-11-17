@@ -24,7 +24,7 @@ export SWARM_LOG_LEVEL="${SWARM_LOG_LEVEL:-info}"
 export TRACKER_INTERVAL="${TRACKER_INTERVAL:-20}"
 # SWARM_ROUTE=1 gives the daemons a dead-end default route so that they send UDP (UDP trackers, uTP, DHT): without a
 # route libtransmission has no source address and drops all UDP (tools/swarm/addroute.py). auto = on for the scenarios
-# whose name starts with tracker-smoke, utp, udp, dht, lpd (set SWARM_ROUTE=0 or 1 to force).
+# whose name starts with tracker-smoke, utp, udp, dht, lpd, u7- (set SWARM_ROUTE=0 or 1 to force).
 route_mode="${SWARM_ROUTE:-auto}"
 PROJ="${PROJ:-swarmp4}"      # compose project name (default swarmp4); a unit running in parallel sets its own, e.g. PROJ=u8
 C=(docker compose -p "$PROJ" -f "$root/docker/swarm/compose.yml")
@@ -58,7 +58,7 @@ for s in "$@"; do
   down
   rm -f "$SWARM_OUT/$s.json"
   case "$route_mode" in
-    auto) case "$s" in tracker-smoke*|utp*|udp*|dht*|lpd*) export SWARM_ROUTE=1 ;; *) export SWARM_ROUTE=0 ;; esac ;;
+    auto) case "$s" in tracker-smoke*|utp*|udp*|dht*|lpd*|u7-*) export SWARM_ROUTE=1 ;; *) export SWARM_ROUTE=0 ;; esac ;;
     *) export SWARM_ROUTE="$route_mode" ;;
   esac
   {
