@@ -1144,6 +1144,39 @@ EXPECT_EQ!(state_file.nodesString(), actual_nodes_str);
 //|
 //| TEST_F(DhtTest, stopsBootstrappingWhenSwarmHealthIsGoodEnough)
 //| {
+// [deviation: dht_test.011] new regression test (DHT-UDP-B5); no upstream equivalent
+TEST_F!(DhtTest, loadsStateFromStateFileOverflowingIdTimestamp, |this| {
+    let mut state_file = DhtTest__MockStateFile::new();
+    state_file.id_timestamp_ = i64::MAX;
+    state_file.save(&this.base.sandboxDir());
+
+    tr_timeUpdate(shim::time_now());
+
+    let mut mediator = DhtTest__MockMediator::new(this.event_base_);
+    mediator.config_dir_ = this.base.sandboxDir();
+    let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+
+    // an overflowing timestamp counts as expired: the id is regenerated, and the load does not panic
+    EXPECT_NE!(state_file.id_, mediator.mock_dht_.id_);
+});
+
+// [deviation: dht_test.012] new regression test (DHT-UDP-B6, UB-tr_dht-002); no upstream equivalent
+TEST_F!(DhtTest, skipsBadBootstrapPorts, |this| {
+    // a vertical tab separates host and port; an overflowing or missing port skips the node
+    std::fs::write(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(tr_pathbuf::new__2((this.base.sandboxDir(), b"/dht.bootstrap")).sv()), b"91.121.74.286881
+91.121.74.28 70000
+91.121.74.28 x
+").unwrap();
+
+    let mut mediator = DhtTest__MockMediator::new(this.event_base_);
+    mediator.config_dir_ = this.base.sandboxDir();
+    let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+
+    waitFor__3(this.event_base_, &mut || !mediator.mock_dht_.pinged_.is_empty(), milliseconds::from(seconds(5)));
+    ASSERT_EQ!(1, mediator.mock_dht_.pinged_.len());
+    EXPECT_EQ!(tr_port::from_host(6881), mediator.mock_dht_.pinged_[0].addrport.port());
+});
+
 TEST_F!(DhtTest, stopsBootstrappingWhenSwarmHealthIsGoodEnough, |this| {
 //|     auto const state_file = MockStateFile{};
 let state_file = DhtTest__MockStateFile::new();
@@ -1302,14 +1335,11 @@ static BootstrapNodePort: std::sync::LazyLock<tr_port> = std::sync::LazyLock::ne
 //|     {
 // [deviation: dht_test.008]
     {
-        let ofs = std::fs::File::create(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(tr_pathbuf::new__2((this.base.sandboxDir(), b"/dht.bootstrap")).sv()));
-        if let Ok(mut ofs) = ofs {
+        // [deviation: dht_test.010] fs::write(..).unwrap(): a failed write fails the test here (DHT-UDP-B14)
 //|         ofs << BootstrapNodeName << ' ' << BootstrapNodePort.host() << '\n';
-            let _ = std::io::Write::write_all(&mut ofs, format!("{} {}\n", B(BootstrapNodeName), BootstrapNodePort.host()).as_bytes());
+        std::fs::write(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(tr_pathbuf::new__2((this.base.sandboxDir(), b"/dht.bootstrap")).sv()), format!("{} {}\n", B(BootstrapNodeName), BootstrapNodePort.host()).as_bytes()).unwrap();
 //|         ofs.close();
-            drop(ofs);
 //|     }
-        }
     }
 //|
 //|     // Make the DHT

@@ -991,3 +991,4 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 ## Fixed in audit
 
 - UB-peer_mgr_wishlist-001: fixed in audit (BUG-03). requested_block_span no longer unwraps an empty unrequested set; a match falls back to the absent-bound case. Test `PeerMgrWishlistTest.requestOverFullyRequestedPieceDoesNotUnwrapEmptySet`. DEV peer_mgr_wishlist.113.
+- UB-tr_dht-002: fixed in audit (BUG-43c). A bootstrap line whose port is missing or overflows is skipped with a warning instead of pinged on port 0 or 65535; the bootstrap split also treats \x0B as whitespace. Test `DhtTest.skipsBadBootstrapPorts`. DEV tr_dht.023.

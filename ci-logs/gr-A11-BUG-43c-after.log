@@ -1,0 +1,24 @@
+slot /Users/amartins/Desktop/1um/rusty-transmission/target/heavyA2.lock
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.52s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 14 tests
+test tests::dht_test::DhtTest_announcesTorrents ... ok
+test tests::dht_test::DhtTest_callsPeriodicPeriodically ... ok
+test tests::dht_test::DhtTest_callsUninitOnDestruct ... ok
+test tests::dht_test::DhtTest_doesNotSaveStateIfSwarmIsBad ... ok
+test tests::dht_test::DhtTest_doesNotSaveStateToAConfigDirAnotherSessionHolds ... ok
+test tests::dht_test::DhtTest_initsWithCorrectSockets ... ok
+test tests::dht_test::DhtTest_loadsStateFromStateFile ... ok
+test tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId ... ok
+test tests::dht_test::DhtTest_loadsStateFromStateFileOverflowingIdTimestamp ... ok
+test tests::dht_test::DhtTest_pingsAddedNodes ... ok
+test tests::dht_test::DhtTest_savesStateIfSwarmIsGood ... ok
+test tests::dht_test::DhtTest_skipsBadBootstrapPorts ... ok
+test tests::dht_test::DhtTest_stopsBootstrappingWhenSwarmHealthIsGoodEnough ... ok
+test tests::dht_test::DhtTest_usesBootstrapFile ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 765 filtered out; finished in 2.31s
+

@@ -1173,7 +1173,8 @@ impl tr_dht_impl {
 //|         {
         {
             let mut t: i64 = 0;
-            if tr_variantDictFindInt(Some(&mut *top), TR_KEY_id_timestamp, Some(&mut t)) && t + IdTtl > self.id_timestamp_ {
+            // [deviation: tr_dht.022] checked_add: an overflowing timestamp counts as expired (DHT-UDP-B5)
+            if tr_variantDictFindInt(Some(&mut *top), TR_KEY_id_timestamp, Some(&mut t)) && t.checked_add(IdTtl).is_some_and(|e| e > self.id_timestamp_) {
 //|             if (auto sv = std::string_view{};
 //|                 tr_variantDictFindStrView(&top, TR_KEY_id, &sv) && std::size(sv) == std::size(id_))
 //|             {
@@ -1277,8 +1278,14 @@ impl tr_dht_impl {
         let mut reader = std::io::BufReader::new(in_);
         loop {
             line.clear();
-            if std::io::BufRead::read_until(&mut reader, b'\n', &mut line).unwrap_or(0) == 0 {
-                break;
+            // [deviation: tr_dht.024] a read error is logged and ends the file instead of reading as EOF (DHT-UDP-B7)
+            match std::io::BufRead::read_until(&mut reader, b'\n', &mut line) {
+                Ok(0) => break,
+                Ok(_) => {}
+                Err(err) => {
+                    tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't read '{filename}': {error}"), &[("filename", &shim::B(filename)), ("error", &shim::B(&err.to_string().into_bytes()))]));
+                    break;
+                }
             }
             if line.last() == Some(&b'\n') {
                 line.pop();
@@ -1286,11 +1293,12 @@ impl tr_dht_impl {
 //|             auto line_stream = std::istringstream{ line };
             // [deviation: tr_dht.020]
             // operator>> skips whitespace and stops at the next whitespace; a failed port read leaves hport at 0
-            let mut words = line.split(|c| c.is_ascii_whitespace()).filter(|w| !w.is_empty());
+            // [deviation: tr_dht.023] \x0B is whitespace too, as in libstdc++ isspace (DHT-UDP-B6)
+            let mut words = line.split(|c| c.is_ascii_whitespace() || *c == 0x0B).filter(|w| !w.is_empty());
 //|             auto addrstr = std::string{};
             let mut addrstr: Vec<u8> = Vec::new();
 //|             auto hport = uint16_t{};
-            let mut hport: u16 = 0;
+            let mut hport: Option<u16> = None;
             if let Some(w) = words.next() {
                 addrstr = w.to_vec();
             }
@@ -1312,8 +1320,9 @@ impl tr_dht_impl {
                             break;
                         }
                     }
-                    // overflow clamps to the maximum; a minus sign negates modulo 2^16
-                    hport = if overflow { u16::MAX } else if neg { (v as u16).wrapping_neg() } else { v as u16 };
+                    // an overflowing port is bad and skips the node; a minus sign negates modulo 2^16
+                    // [deviation: tr_dht.023] a missing or overflowing port skips the node with a warning (UB-tr_dht-002)
+                    hport = if overflow { None } else if neg { Some((v as u16).wrapping_neg()) } else { Some(v as u16) };
                 }
             }
 //|             line_stream >> addrstr >> hport;
@@ -1333,11 +1342,13 @@ impl tr_dht_impl {
             }
 //|             else
 //|             {
-            else {
+            else if let Some(hport) = hport {
 //|                 get_nodes_from_name(addrstr.c_str(), tr_port::from_host(hport), nodes);
                 // SAFETY: addrstr is a live buffer; the guard lives for the call
                 Self::get_nodes_from_name(shim::c_str(&addrstr).as_ptr(), tr_port::from_host(hport), nodes);
 //|             }
+            } else {
+                tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't parse '{filename}' port in line: '{line}'"), &[("filename", &shim::B(filename)), ("line", &shim::B(&line))]));
             }
 //|         }
         }
