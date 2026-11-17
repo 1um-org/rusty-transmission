@@ -696,3 +696,50 @@ TEST_F!(SerializerTest, fieldLoadIgnoresNonMap, |this| {
 //|
 //| } // namespace
 // [no-equivalent: anonymous namespace; items are private]
+
+// BUG-19 (SER-B10) GR: integer converters of settings and RPC `session-set` must reject out-of-range input and keep the old value
+// (before the fix `-1` became usize::MAX/u64::MAX, port 65537 became 1, mode 65536+18 became 18).
+const BUG19_CANDIDATES: [i64; 8] = [-1, 256, 65536, 65537, (1i64 << 32) + 7, -(1i64 << 33), i64::MAX, i64::MIN];
+
+fn bug19_rejects<T: Converters__Dispatch + Clone + std::fmt::Debug + PartialEq>(name: &str, init: T, lo: i64, hi: i64) {
+    for v in BUG19_CANDIDATES {
+        if v >= lo && v <= hi {
+            continue;
+        }
+        let var = tr_variant::new__2(v);
+        let mut out = init.clone();
+        assert!(!Converters::deserialize(&var, &mut out), "{name}: {v} must be rejected");
+        assert_eq!(out, init, "{name}: {v} must leave the target unchanged");
+    }
+}
+
+TEST_F!(SerializerTest, Bug19IntegerConvertersRejectOutOfRange, |this| {
+    bug19_rejects::<usize>("usize", 7usize, 0, i64::MAX);
+    bug19_rejects::<u64>("u64", 7u64, 0, i64::MAX);
+    bug19_rejects::<u16>("tr_mode_t", 0o22u16, 0, 65535);
+    bug19_rejects::<crate::open_files::tr_open_files__Preallocation>("preallocation", crate::open_files::tr_open_files__Preallocation::Sparse, 0, 255);
+    // the port converter: compare through the host value
+    for v in BUG19_CANDIDATES {
+        if (0..=65535).contains(&v) {
+            continue;
+        }
+        let var = tr_variant::new__2(v);
+        let mut out = tr_port::from_host(9999);
+        assert!(!Converters::deserialize(&var, &mut out), "port: {v} must be rejected");
+        assert_eq!(out.host(), 9999, "port: {v} must leave the target unchanged");
+    }
+    let mut port = tr_port::from_host(9999);
+    assert!(Converters::deserialize(&tr_variant::new__2(65535), &mut port));
+    assert_eq!(port.host(), 65535);
+    // an octal text mode above 16 bits
+    let var = tr_variant::new__2(sv!("1000022"));
+    let mut mode = 0o22u16;
+    assert!(!Converters::deserialize(&var, &mut mode));
+    assert_eq!(mode, 0o22);
+    // diffserv is an i32
+    for v in [(1i64 << 32) + 7, -(1i64 << 33), i64::MAX, i64::MIN] {
+        let mut out = tr_diffserv_t::new__2(4);
+        assert!(!Converters::deserialize(&tr_variant::new__2(v), &mut out), "diffserv: {v} must be rejected");
+        assert_eq!(out.toString(), tr_diffserv_t::new__2(4).toString(), "diffserv: {v} must leave the target unchanged");
+    }
+});

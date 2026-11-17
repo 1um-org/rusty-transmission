@@ -1296,7 +1296,8 @@ fn to_mode_t(src: &tr_variant, tgt: &mut tr_mode_t) -> bool {
 //|         {
 { let mode = tr_num_parse::<u32>(val.unwrap(), None, 8); if mode.is_some() {
 //|             *tgt = static_cast<tr_mode_t>(*mode);
-*tgt = mode.unwrap() as tr_mode_t;
+// [deviation: serializer.013] BUG-19 (SER-B10): an out-of-range integer is rejected (the old value is kept); upstream narrows it with a cast
+if let Ok(m) = tr_mode_t::try_from(mode.unwrap()) { *tgt = m; } else { return false; }
 //|             return true;
 return true;
 //|         }
@@ -1308,7 +1309,8 @@ return true;
 //|     {
 { let val = src.value_if__2::<i64>(); if val.is_some() {
 //|         *tgt = static_cast<tr_mode_t>(*val);
-*tgt = val.unwrap() as tr_mode_t;
+// [deviation: serializer.013] BUG-19 (SER-B10): an out-of-range integer is rejected (the old value is kept); upstream narrows it with a cast
+if let Ok(m) = tr_mode_t::try_from(val.unwrap()) { *tgt = m; } else { return false; }
 //|         return true;
 return true;
 //|     }
@@ -1365,7 +1367,8 @@ fn to_port(src: &tr_variant, tgt: &mut tr_port) -> bool {
 //|     {
 { let val = src.value_if__2::<i64>(); if val.is_some() {
 //|         *tgt = tr_port::from_host(*val);
-*tgt = tr_port::from_host(val.unwrap() as u16);
+// [deviation: serializer.013] BUG-19 (SER-B10): an out-of-range integer is rejected (the old value is kept); upstream narrows it with a cast
+if let Ok(port) = u16::try_from(val.unwrap()) { *tgt = tr_port::from_host(port); } else { return false; }
 //|         return true;
 return true;
 //|     }
@@ -1439,7 +1442,9 @@ for (name, value) in Keys.iter() {
 //|             if (value == static_cast<tr_open_files::Preallocation>(*val))
 //|             {
 // SAFETY: the integer is taken as a valid discriminant, as upstream assumes (R4.23).
-if *value == unsafe { std::mem::transmute::<u8, tr_open_files__Preallocation>(val.unwrap() as u8) } {
+// [deviation: serializer.013] BUG-19 (SER-B10): an out-of-range integer is rejected (the old value is kept); upstream narrows it with a cast
+// (u8::MAX is not a preallocation value, so an out-of-range integer matches no key)
+if *value == tr_open_files__Preallocation(u8::try_from(val.unwrap()).unwrap_or(u8::MAX)) {
 //|                 *tgt = value;
 *tgt = *value;
 //|                 return true;
@@ -1631,7 +1636,8 @@ fn to_size_t(src: &tr_variant, tgt: &mut usize) -> bool {
 //|     {
 { let val = src.value_if__2::<i64>(); if val.is_some() {
 //|         *tgt = static_cast<size_t>(*val);
-*tgt = val.unwrap() as usize;
+// [deviation: serializer.013] BUG-19 (SER-B10): an out-of-range integer is rejected (the old value is kept); upstream narrows it with a cast
+if let Ok(v) = usize::try_from(val.unwrap()) { *tgt = v; } else { return false; }
 //|         return true;
 return true;
 //|     }
@@ -1659,7 +1665,8 @@ fn to_uint64(src: &tr_variant, tgt: &mut u64) -> bool {
 //|     {
 { let val = src.value_if__2::<i64>(); if val.is_some() {
 //|         *tgt = static_cast<uint64_t>(*val);
-*tgt = val.unwrap() as u64;
+// [deviation: serializer.013] BUG-19 (SER-B10): an out-of-range integer is rejected (the old value is kept); upstream narrows it with a cast
+if let Ok(v) = u64::try_from(val.unwrap()) { *tgt = v; } else { return false; }
 //|         return true;
 return true;
 //|     }
@@ -1733,7 +1740,8 @@ return false;
 //|     {
 { let val = src.value_if__2::<i64>(); if val.is_some() {
 //|         *tgt = tr_diffserv_t{ static_cast<int>(*val) };
-*tgt = tr_diffserv_t::new__2(val.unwrap() as i32);
+// [deviation: serializer.013] BUG-19 (SER-B10): an out-of-range integer is rejected (the old value is kept); upstream narrows it with a cast
+if let Ok(v) = i32::try_from(val.unwrap()) { *tgt = tr_diffserv_t::new__2(v); } else { return false; }
 //|         return true;
 return true;
 //|     }

@@ -2185,38 +2185,45 @@ TEST_F!(ApiCompatTest, canConvertRpc, |this| {
     (sv!("files wanted response object tr5 -> tr5"), CurrentFilesWantedResponseObjectJson, Style::Tr5, CurrentFilesWantedResponseObjectJson),
     (sv!("files wanted response object tr5 -> tr4"), CurrentFilesWantedResponseObjectJson, Style::Tr4, LegacyFilesWantedResponseObjectJson),
     (sv!("files wanted response object tr4 -> tr5"), LegacyFilesWantedResponseObjectJson, Style::Tr5, CurrentFilesWantedResponseObjectJson),
-    (sv!("files wanted response object tr5 -> tr4"), LegacyFilesWantedResponseObjectJson, Style::Tr4, LegacyFilesWantedResponseObjectJson),
+    (sv!("files wanted response object tr4 -> tr4"), LegacyFilesWantedResponseObjectJson, Style::Tr4, LegacyFilesWantedResponseObjectJson),
     (sv!("files wanted response array tr5 -> tr5"), CurrentFilesWantedResponseArrayJson, Style::Tr5, CurrentFilesWantedResponseArrayJson),
     (sv!("files wanted response array tr5 -> tr4"), CurrentFilesWantedResponseArrayJson, Style::Tr4, LegacyFilesWantedResponseArrayJson),
     (sv!("files wanted response array tr4 -> tr5"), LegacyFilesWantedResponseArrayJson, Style::Tr5, CurrentFilesWantedResponseArrayJson),
-    (sv!("files wanted response array tr5 -> tr4"), LegacyFilesWantedResponseArrayJson, Style::Tr4, LegacyFilesWantedResponseArrayJson),
+    (sv!("files wanted response array tr4 -> tr4"), LegacyFilesWantedResponseArrayJson, Style::Tr4, LegacyFilesWantedResponseArrayJson),
     (sv!("prefer encryption response tr5 -> tr5"), CurrentPreferEncryptionResponse, Style::Tr5, CurrentPreferEncryptionResponse),
     (sv!("prefer encryption response tr5 -> tr4"), CurrentPreferEncryptionResponse, Style::Tr4, LegacyPreferEncryptionResponse),
     (sv!("prefer encryption response tr4 -> tr5"), LegacyPreferEncryptionResponse, Style::Tr5, CurrentPreferEncryptionResponse),
-    (sv!("prefer encryption response tr5 -> tr4"), LegacyPreferEncryptionResponse, Style::Tr4, LegacyPreferEncryptionResponse),
+    (sv!("prefer encryption response tr4 -> tr4"), LegacyPreferEncryptionResponse, Style::Tr4, LegacyPreferEncryptionResponse),
     (sv!("require encryption response tr5 -> tr5"), CurrentRequireEncryptionResponse, Style::Tr5, CurrentRequireEncryptionResponse),
     (sv!("require encryption response tr5 -> tr4"), CurrentRequireEncryptionResponse, Style::Tr4, LegacyRequireEncryptionResponse),
     (sv!("require encryption response tr4 -> tr5"), LegacyRequireEncryptionResponse, Style::Tr5, CurrentRequireEncryptionResponse),
-    (sv!("require encryption response tr5 -> tr4"), LegacyRequireEncryptionResponse, Style::Tr4, LegacyRequireEncryptionResponse),
+    (sv!("require encryption response tr4 -> tr4"), LegacyRequireEncryptionResponse, Style::Tr4, LegacyRequireEncryptionResponse),
     (sv!("prefer clear response tr5 -> tr5"), CurrentPreferClearResponse, Style::Tr5, CurrentPreferClearResponse),
     (sv!("prefer clear response tr5 -> tr4"), CurrentPreferClearResponse, Style::Tr4, LegacyPreferClearResponse),
     (sv!("prefer clear response tr4 -> tr5"), LegacyPreferClearResponse, Style::Tr5, CurrentPreferClearResponse),
-    (sv!("prefer clear response tr5 -> tr4"), LegacyPreferClearResponse, Style::Tr4, LegacyPreferClearResponse),
+    (sv!("prefer clear response tr4 -> tr4"), LegacyPreferClearResponse, Style::Tr4, LegacyPreferClearResponse),
     (sv!("prefer encryption request tr5 -> tr5"), CurrentPreferEncryptionRequest, Style::Tr5, CurrentPreferEncryptionRequest),
     (sv!("prefer encryption request tr5 -> tr4"), CurrentPreferEncryptionRequest, Style::Tr4, LegacyPreferEncryptionRequest),
     (sv!("prefer encryption request tr4 -> tr5"), LegacyPreferEncryptionRequest, Style::Tr5, CurrentPreferEncryptionRequest),
-    (sv!("prefer encryption request tr5 -> tr4"), LegacyPreferEncryptionRequest, Style::Tr4, LegacyPreferEncryptionRequest),
+    (sv!("prefer encryption request tr4 -> tr4"), LegacyPreferEncryptionRequest, Style::Tr4, LegacyPreferEncryptionRequest),
     (sv!("require encryption request tr5 -> tr5"), CurrentRequireEncryptionRequest, Style::Tr5, CurrentRequireEncryptionRequest),
     (sv!("require encryption request tr5 -> tr4"), CurrentRequireEncryptionRequest, Style::Tr4, LegacyRequireEncryptionRequest),
     (sv!("require encryption request tr4 -> tr5"), LegacyRequireEncryptionRequest, Style::Tr5, CurrentRequireEncryptionRequest),
-    (sv!("require encryption request tr5 -> tr4"), LegacyRequireEncryptionRequest, Style::Tr4, LegacyRequireEncryptionRequest),
+    (sv!("require encryption request tr4 -> tr4"), LegacyRequireEncryptionRequest, Style::Tr4, LegacyRequireEncryptionRequest),
     (sv!("prefer clear request tr5 -> tr5"), CurrentPreferClearRequest, Style::Tr5, CurrentPreferClearRequest),
     (sv!("prefer clear request tr5 -> tr4"), CurrentPreferClearRequest, Style::Tr4, LegacyPreferClearRequest),
     (sv!("prefer clear request tr4 -> tr5"), LegacyPreferClearRequest, Style::Tr5, CurrentPreferClearRequest),
-    (sv!("prefer clear request tr5 -> tr4"), LegacyPreferClearRequest, Style::Tr4, LegacyPreferClearRequest),
+    (sv!("prefer clear request tr4 -> tr4"), LegacyPreferClearRequest, Style::Tr4, LegacyPreferClearRequest),
     ];
 //|     // clang-format on
 //|
+    // BUG-19 (A05-B14): the case names are labels in failure messages and must be unique
+    {
+        let mut seen = std::collections::HashSet::new();
+        for &(name, _, _, _) in TestCases.iter() {
+            assert!(seen.insert(name), "duplicate test case name: {}", String::from_utf8_lossy(name));
+        }
+    }
 //|     for (auto const& [name, src, tgt_style, expected] : TestCases)
 //|     {
     for &(name, src, tgt_style, expected) in TestCases.iter() {

@@ -1797,3 +1797,165 @@ TEST_F!(RpcTest, BlocklistGzipBombRejected, |this| {
     assert!(text.contains("blocklist too large"), "response: {}", text);
     assert!(!text.contains("blocklist_size")  && !text.contains("blocklist-size"), "response: {}", text);
 });
+
+// BUG-19 GR (A05-B1, B2, B3, B4, B15, X-DEBUG-ASSERTS): numeric RPC inputs must be range-checked, not narrowed with `as`.
+// Not translated from upstream. Each table row sends -1, 2^16, 2^32+k, i64::MAX (plus a few mode and wrap values) and
+// asserts INVALID_PARAMS naming the key, and an unchanged getter value.
+fn bug19_exec(session: *mut tr_session, request: &str) -> (i64, String, String) {
+    let out: std::rc::Rc<std::cell::RefCell<Vec<u8>>> = Default::default();
+    let out2 = out.clone();
+    tr_rpc_request_exec__2(session, request.as_bytes(), Some(Box::new(move |_s: *mut tr_session, mut resp: tr_variant| {
+        let mut serde_tmp = tr_variant_serde::json();
+        let serde = serde_tmp.inplace();
+        *out2.borrow_mut() = serde.to_string(&resp);
+    })));
+    let text = String::from_utf8_lossy(&out.borrow()).to_string();
+    let mut serde_tmp = tr_variant_serde::json();
+    let serde = serde_tmp.inplace();
+    let mut parsed = serde.parse(text.as_bytes()).expect("response is JSON");
+    let code = parsed
+        .get_if::<tr_variant__Map>()
+        .and_then(|m| m.find_if::<tr_variant__Map>(TR_KEY_error).and_then(|e| e.find_if::<i64>(TR_KEY_code).copied()))
+        .unwrap_or(0);
+    // the result part only (what a getter returned), for before/after comparison
+    let result = text.split("\"result\"").nth(1).unwrap_or("").to_string();
+    (code, text, result)
+}
+
+const BUG19_CANDIDATES: [i64; 11] = [-1, 0, 2, 3, 256, 257, 65536, 65537, (1i64 << 32) + 7, i64::MAX, i64::MIN];
+
+fn bug19_table(this: &mut RpcTest, set_method: &str, get_method: &str, ids: &str, table: &[(&str, i64, i64)]) {
+    for (key, lo, hi) in table {
+        let get = format!(r#"{{"jsonrpc":"2.0","method":"{get_method}","params":{{{ids}"fields":["{key}"]}},"id":1}}"#);
+        let (_, _, before) = bug19_exec(this.session_, &get);
+        for v in BUG19_CANDIDATES {
+            if v >= *lo && v <= *hi {
+                continue;
+            }
+            let set = format!(r#"{{"jsonrpc":"2.0","method":"{set_method}","params":{{{ids}"{key}":{v}}},"id":2}}"#);
+            let (code, text, _) = bug19_exec(this.session_, &set);
+            assert_eq!(code, -32602, "{key}={v}: expected INVALID_PARAMS, got: {text}");
+            assert!(text.contains(key), "{key}={v}: error must name the key: {text}");
+            let (_, _, after) = bug19_exec(this.session_, &get);
+            assert_eq!(before, after, "{key}={v}: getter value changed");
+        }
+    }
+}
+
+TEST_F!(RpcTest, Bug19SessionSetNumericRangeTable, |this| {
+    const MAXV: i64 = i64::MAX;
+    let table: [(&str, i64, i64); 15] = [
+        ("alt_speed_down", 0, MAXV),
+        ("alt_speed_up", 0, MAXV),
+        ("alt_speed_time_begin", 0, MAXV),
+        ("alt_speed_time_end", 0, MAXV),
+        ("alt_speed_time_day", 0, 255),
+        ("anti_brute_force_threshold", 1, i32::MAX as i64),
+        ("cache_size_mib", 0, MAXV),
+        ("download_queue_size", 0, MAXV),
+        ("seed_queue_size", 0, MAXV),
+        ("idle_seeding_limit", 0, 65535),
+        ("peer_limit_global", 0, 65535),
+        ("peer_limit_per_torrent", 0, 65535),
+        ("peer_port", 0, 65535),
+        ("queue_stalled_minutes", 1, i32::MAX as i64),
+        ("reqq", 0, MAXV),
+    ];
+    bug19_table(this, "session_set", "session_get", "", &table);
+    // an in-range value is still applied
+    let (code, text, _) = bug19_exec(this.session_, r#"{"jsonrpc":"2.0","method":"session_set","params":{"peer_port":65535},"id":3}"#);
+    assert_ne!(code, -32602, "{text}");
+});
+
+TEST_F!(RpcTest, Bug19TorrentSetNumericRangeTable, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    assert!(!tor.is_null());
+    // SAFETY: tor is the live torrent just created by the fixture
+    let id = unsafe { (*tor).id() };
+    let ids = format!(r#""ids":[{id}],"#);
+    const MAXV: i64 = i64::MAX;
+    let table: [(&str, i64, i64); 8] = [
+        ("bandwidth_priority", -1, 1),
+        ("peer_limit", 0, 65535),
+        ("download_limit", 0, MAXV),
+        ("upload_limit", 0, MAXV),
+        ("seed_idle_limit", 0, 65535),
+        ("queue_position", 0, MAXV),
+        ("sequential_download_from_piece", 0, u32::MAX as i64),
+        ("seed_ratio_mode", 0, 2),
+    ];
+    bug19_table(this, "torrent_set", "torrent_get", &ids, &table);
+    // mode keys last: before the fix they abort a debug build (X-DEBUG-ASSERTS)
+    bug19_table(this, "torrent_set", "torrent_get", &ids, &[("seed_idle_mode", 0, 2)]);
+});
+
+// A05-B1: an i64 torrent id above 2^31 must not wrap onto a real id.
+TEST_F!(RpcTest, Bug19TorrentIdIsNotNarrowed, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    // SAFETY: tor is the live torrent just created by the fixture
+    let id = unsafe { (*tor).id() } as i64;
+    for wrapped in [(1i64 << 32) + id, (1i64 << 33) + id, -(1i64 << 32) + id] {
+        let req = format!(r#"{{"jsonrpc":"2.0","method":"torrent_get","params":{{"ids":[{wrapped}],"fields":["id"]}},"id":777}}"#);
+        let (code, text, _) = bug19_exec(this.session_, &req);
+        assert_eq!(code, 0, "{text}");
+        assert!(text.contains("\"torrents\": []"), "id {wrapped} resolved to torrent {id}: {text}");
+    }
+});
+
+// A05-B2: tracker ids are u32; 2^32 and -1 must not wrap onto tracker 0 or a huge id. Also file indices (rpcimpl.rs:1966).
+TEST_F!(RpcTest, Bug19TrackerAndFileIdsAreNotNarrowed, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    // SAFETY: tor is the live torrent just created by the fixture
+    let id = unsafe { (*tor).id() };
+    let get = format!(r#"{{"jsonrpc":"2.0","method":"torrent_get","params":{{"ids":[{id}],"fields":["tracker_list","wanted"]}},"id":1}}"#);
+    let (_, _, before) = bug19_exec(this.session_, &get);
+    // file index 2^32+1 must not resolve to file 1
+    for bad in [(1i64 << 32) + 1, (1i64 << 33) + 2, i64::MAX] {
+        let req = format!(r#"{{"jsonrpc":"2.0","method":"torrent_set","params":{{"ids":[{id}],"files_unwanted":[{bad}]}},"id":2}}"#);
+        let (code, text, _) = bug19_exec(this.session_, &req);
+        assert_eq!(code, Error::FILE_IDX_OOR.0 as i64, "files_unwanted [{bad}]: {text}");
+    }
+    for bad in [(1i64 << 32), -1, i64::MAX] {
+        let req = format!(r#"{{"jsonrpc":"2.0","method":"torrent_set","params":{{"ids":[{id}],"tracker_remove":[{bad}]}},"id":2}}"#);
+        let (code, text, _) = bug19_exec(this.session_, &req);
+        assert_eq!(code, Error::INVALID_TRACKER_LIST.0 as i64, "tracker_remove [{bad}]: {text}");
+        let req = format!(r#"{{"jsonrpc":"2.0","method":"torrent_set","params":{{"ids":[{id}],"tracker_replace":[{bad},"http://example.org/announce"]}},"id":2}}"#);
+        let (code, text, _) = bug19_exec(this.session_, &req);
+        assert_eq!(code, Error::INVALID_TRACKER_LIST.0 as i64, "tracker_replace [{bad}]: {text}");
+        let (_, _, after) = bug19_exec(this.session_, &get);
+        assert_eq!(before, after, "bad id {bad} changed the torrent");
+    }
+});
+
+// A05-B4: a later successful tracker edit must not overwrite an earlier error.
+TEST_F!(RpcTest, Bug19TorrentSetKeepsFirstError, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    // SAFETY: tor is the live torrent just created by the fixture
+    let id = unsafe { (*tor).id() };
+    let req = format!(
+        r#"{{"jsonrpc":"2.0","method":"torrent_set","params":{{"ids":[{id}],"files_wanted":[99999],"tracker_add":["http://example.org/announce"]}},"id":2}}"#
+    );
+    let (code, text, _) = bug19_exec(this.session_, &req);
+    assert_eq!(code, Error::FILE_IDX_OOR.0 as i64, "first error must be kept: {text}");
+});
+
+// A05-B15: a None callback must behave as the no-op default on every path (it panicked on three).
+TEST_F!(RpcTest, Bug19NoneCallbackDoesNotPanic, |this| {
+    let mut serde_tmp = tr_variant_serde::json();
+    let serde = serde_tmp.inplace();
+    let mut empty_batch = serde.parse(b"[]").unwrap();
+    tr_rpc_request_exec(this.session_, &mut empty_batch, None);
+    let mut batch = serde.parse(br#"[{"jsonrpc":"2.0","method":"session_stats","id":1}]"#).unwrap();
+    tr_rpc_request_exec(this.session_, &mut batch, None);
+    tr_rpc_request_exec__2(this.session_, b"{not json", None);
+});
+
+// torrent_add: out-of-range numerics are rejected before a torrent is created
+TEST_F!(RpcTest, Bug19TorrentAddNumericRange, |this| {
+    for (key, bad) in [("peer_limit", 65536i64), ("peer_limit", -1), ("bandwidth_priority", 257), ("bandwidth_priority", 2), ("sequential_download_from_piece", (1i64 << 32) + 1)] {
+        let req = format!(r#"{{"jsonrpc":"2.0","method":"torrent_add","params":{{"filename":"magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567","{key}":{bad}}},"id":1}}"#);
+        let (code, text, _) = bug19_exec(this.session_, &req);
+        assert_eq!(code, -32602, "{key}={bad}: {text}");
+        assert!(text.contains(key), "{text}");
+    }
+});

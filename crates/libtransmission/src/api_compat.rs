@@ -1461,8 +1461,11 @@ if state.style == Style::Tr5 {
 { let encryption = top.find_if::<i64>(TR_KEY_encryption); if let Some(encryption) = encryption {
 //|             top.insert_or_assign(TR_KEY_encryption, serializer::to_variant(static_cast<tr_encryption_mode>(*encryption)));
 // [deviation: api_compat.002]
-let value = to_variant(&tr_encryption_mode(*encryption as u8));
+// [deviation: api_compat.006] BUG-19 (A05-B3): a value outside the u8 range is left as the integer it was (256 became "allowed")
+if let Ok(mode) = u8::try_from(*encryption) {
+let value = to_variant(&tr_encryption_mode(mode));
 top.insert_or_assign(TR_KEY_encryption, value);
+}
 //|         }
 } }
 //|     }
