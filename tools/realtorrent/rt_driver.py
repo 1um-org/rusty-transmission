@@ -25,6 +25,9 @@ import urllib.parse
 import urllib.request
 import zlib
 
+VERIFY_TRIES = 3     # torrent_verify calls allowed to make the checking state observable (BUG-62)
+VERIFY_WAIT = 2.0    # seconds to wait after a call for the checking state before calling again
+
 STOPPED, CHECK_WAIT, CHECK, DL_WAIT, DOWNLOAD, SEED_WAIT, SEED = range(7)
 STATUS = ["stopped", "check-wait", "checking", "dl-wait", "downloading", "seed-wait", "seeding"]
 
@@ -384,21 +387,31 @@ def cmd_run(a):
             log("webstats read failed: %s" % e)
 
     # ---- verify
+    # BUG-62: a verify of the selftest payload (31 MB, data in the page cache) takes only ~0.08 s (measured, amd64 image under
+    # emulation), shorter than the old 0.1 s poll, and the daemon starts it asynchronously: a poll that preceded the state
+    # change and the next one after the end saw nothing and the check failed although verify had run. Poll every 5 ms
+    # (RPC round trip ~2 ms) and, when a whole verify went by unseen, call torrent_verify again (up to VERIFY_TRIES calls);
+    # the check still demands that the status was seen passing through checking after one of the calls.
     r0 = time.monotonic()
-    rpc.call("torrent_verify", {"ids": [tid]})
     seen_checking = False
-    while True:
-        s = get(["status", "recheck_progress"])
-        if s["status"] in (CHECK_WAIT, CHECK):
-            seen_checking = True
-        elif seen_checking or time.monotonic() - r0 > 5:
-            break
-        if time.monotonic() - r0 > a.deadline:
-            break
-        time.sleep(0.1)
+    tries = 0
+    while tries < VERIFY_TRIES and not seen_checking and time.monotonic() - r0 <= a.deadline:
+        tries += 1
+        rpc.call("torrent_verify", {"ids": [tid]})
+        t1 = time.monotonic()
+        while True:
+            s = get(["status", "recheck_progress"])
+            if s["status"] in (CHECK_WAIT, CHECK):
+                seen_checking = True
+            elif seen_checking or time.monotonic() - t1 > VERIFY_WAIT:
+                break
+            if time.monotonic() - r0 > a.deadline:
+                break
+            time.sleep(0.005)
     res["verify_secs"] = round(time.monotonic() - r0, 2)
-    check("verify-ran", seen_checking, "status passed through checking" if seen_checking else
-          "verify finished too fast to observe (status polled every 0.1s); result checked below")
+    res["verify_calls"] = tries
+    check("verify-ran", seen_checking, "status passed through checking (verify call %d of at most %d)" % (tries, VERIFY_TRIES) if seen_checking else
+          "status never passed through checking in %d verify calls (status polled every 5 ms, %.0f s after each call)" % (tries, VERIFY_WAIT))
     x = get(fields + ["files", "file_count"])
     check("verify-finished", x["status"] not in (CHECK_WAIT, CHECK), STATUS[x["status"]])
     check("percentDone=1", x["percent_done"] == 1, x["percent_done"])

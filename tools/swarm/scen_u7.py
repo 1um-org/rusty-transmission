@@ -315,7 +315,14 @@ def xfer(sw, spec, seeders, leechers, label=None, magnet=False, expect="complete
             if expect in ("complete", "maybe") and len(done) == len(leechers):
                 break
             if expect in ("none", "maybe") and elapsed >= observe:
-                break
+                # BUG-62: a "maybe" pair that has started to connect when the window closes (a peer seen on either side, or bytes
+                # received) is waited for until it completes: cutting it off judged it as "no connection" and then failed the
+                # "did not connect" checks on a pair that was in fact connecting (TCP fallback after a late uTP timeout).
+                started = expect == "maybe" and any(
+                    n not in done and (ctx.seen.get(n) or ts[n]["downloaded_ever"] > 0) for n in leechers) or (
+                    expect == "maybe" and any(ctx.seen.get(n) for n in seeders))
+                if not started:
+                    break
             if elapsed > deadline:
                 raise SwarmError("deadline %.0fs exceeded: %s" % (deadline, {n: {k: ctx.last[n].get(k) for k in (
                     "percent_done", "have_valid", "downloaded_ever", "peers_connected")} for n in leechers if n not in done}))

@@ -90,6 +90,8 @@ for s in "$@"; do
     echo "RESULT scenario=$s status=FAIL (driver exit $rc, no result line: timeout or crash)" >>"$log"
   fi
   [ "$rc" -eq 0 ] || fail=1
+  # BUG-62: also print the failing rounds, so that a gate wrapper keeping only stdout still has the evidence of a failure
+  grep -h "^[0-9:]* FAIL scenario=$s " "$log" | cut -c1-600
   grep -h "RESULT scenario=$s " "$log" | tail -1
   down
 done
