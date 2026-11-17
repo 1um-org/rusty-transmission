@@ -286,14 +286,19 @@ impl tr_stats {
 //|     {
         { let mut file = tr_pathbuf::new__2((config_dir, sv!("/stats.json"))); if tr_sys_path_exists__2(&file, None) {
 //|         var = tr_variant_serde::json().parse_file(file);
-            var = tr_variant_serde::json().parse_file(file.sv());
+            let mut serde = tr_variant_serde::json();
+            var = serde.parse_file(file.sv());
+            // [deviation: stats.002] an unparsable stats file is logged as a warning before the zero fallback (upstream is silent).
+            if var.is_none() { tr_logAddWarn!(bformat!("Couldn't load '{}': {} ({})", shim::B(file.sv()), shim::B(serde.error_.message()), serde.error_.code())); }
 //|     }
         } else {
 //|     else if (auto oldfile = tr_pathbuf{ config_dir, "/stats.benc"sv }; tr_sys_path_exists(oldfile))
 //|     {
             let mut oldfile = tr_pathbuf::new__2((config_dir, sv!("/stats.benc"))); if tr_sys_path_exists__2(&oldfile, None) {
 //|         var = tr_variant_serde::benc().parse_file(oldfile);
-                var = tr_variant_serde::benc().parse_file(oldfile.sv());
+                let mut serde = tr_variant_serde::benc();
+                var = serde.parse_file(oldfile.sv());
+                if var.is_none() { tr_logAddWarn!(bformat!("Couldn't load '{}': {} ({})", shim::B(oldfile.sv()), shim::B(serde.error_.message()), serde.error_.code())); }
 //|     }
             } } }
 //|
@@ -382,7 +387,8 @@ impl tr_stats {
 //|     auto ret = single_;
         let mut ret = self.single_;
 //|     ret.secondsActive = time(nullptr) - start_time_;
-        ret.secondsActive = (shim::time_now() - self.start_time_) as u64;
+        // [deviation: stats.001] a clock that stepped backwards gives 0 (upstream wraps to about 1.8e19 and persists it).
+        ret.secondsActive = (shim::time_now() - self.start_time_).max(0) as u64;
 //|     ret.ratio = tr_getRatio(ret.uploadedBytes, ret.downloadedBytes);
         ret.ratio = tr_getRatio(ret.uploadedBytes, ret.downloadedBytes) as f32;
 //|     return ret;
@@ -412,5 +418,42 @@ impl tr_stats {
 //|     return ret;
         return ret;
 //| }
+    }
+}
+
+#[cfg(test)]
+mod bug14_tests {
+    use super::*;
+    use crate::log::*;
+
+    fn tmp_dir(label: &str) -> String {
+        let d = std::env::temp_dir().join(format!("bug14-stats-{}-{}", label, std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d.to_str().unwrap().to_string()
+    }
+
+    // SESSION-B14
+    #[test]
+    fn backwards_clock_gives_zero_seconds_active() {
+        let dir = tmp_dir("b14");
+        let stats = tr_stats::new(dir.as_bytes(), shim::time_now() + 3600, false);
+        assert_eq!(stats.current().secondsActive, 0);
+    }
+
+    // SESSION-B21
+    #[test]
+    fn corrupt_stats_file_warns_and_gives_zeros() {
+        let _turn = crate::session::bug14_tests::LOG_TURN.lock().unwrap_or_else(|e| e.into_inner());
+        crate::utils::tr_lib_init();
+        let dir = tmp_dir("b21");
+        let path = format!("{}/stats.json", dir);
+        std::fs::write(&path, b"{\"downloaded-bytes\": 5,,}").unwrap();
+        crate::session::bug14_tests::log_begin();
+        let stats = tr_stats::new(dir.as_bytes(), shim::time_now(), false);
+        let logs = crate::session::bug14_tests::log_take();
+        let warned = logs.iter().any(|(l, m)| *l == TR_LOG_WARN.0 as i32 && m.contains(&path));
+        assert_eq!(stats.current().downloadedBytes, 0);
+        assert!(warned, "no warning naming the corrupt stats file");
     }
 }

@@ -4490,6 +4490,11 @@ impl tr_session__BoundSocket {
                 Some(tr_session__BoundSocket::onCanRead),
                 this_ptr as *mut c_void,
             ));
+            // [deviation: session.563] a null event (event_new out of memory) gives the inert BoundSocket, as for an invalid socket; upstream passes it to event_add(NULL). this_ptr is taken back exactly once on this return.
+            if (*this_ptr).ev_.get().is_null() {
+                tr_logAddError!(bformat!("Couldn't create the listening event for port {}", port.host()));
+                return Box::from_raw(this_ptr);
+            }
         }
 //|     if (!is_valid_socket(socket_))
 //|     {
@@ -4668,13 +4673,17 @@ pub fn tr_sessionLoadSettings(config_dir: &[u8], app_defaults: Option<&tr_varian
 //|         if (auto file_settings = tr_variant_serde::json().parse_file(filename))
 //|         {
         {
-            let mut file_settings = tr_variant_serde::json().parse_file(&filename);
+            let mut serde = tr_variant_serde::json();
+            let mut file_settings = serde.parse_file(&filename);
             if file_settings.is_some() {
 //|             libtransmission::api_compat::convert_incoming_data(*file_settings);
                 api_compat::convert_incoming_data(file_settings.as_mut().unwrap());
 //|             settings.merge(*file_settings);
                 settings.merge(file_settings.as_ref().unwrap());
 //|         }
+            } else {
+                // [deviation: session.565] the parse error is logged (upstream drops it and starts with defaults silently).
+                tr_logAddError!(bformat!("Couldn't load '{}': {} ({})", shim::B(&filename), shim::B(serde.error_.message()), serde.error_.code()));
             }
         }
 //|     }
@@ -4718,13 +4727,22 @@ pub fn tr_sessionSaveSettings(session: &tr_session, config_dir: *const c_char, c
 //|     if (auto file_settings = tr_variant_serde::json().parse_file(filename); file_settings)
 //|     {
     {
-        let mut file_settings = tr_variant_serde::json().parse_file(filename.sv());
+        let mut serde = tr_variant_serde::json();
+        let mut file_settings = serde.parse_file(filename.sv());
         if file_settings.is_some() {
 //|         libtransmission::api_compat::convert_incoming_data(*file_settings);
             api_compat::convert_incoming_data(file_settings.as_mut().unwrap());
 //|         settings.merge(*file_settings);
             settings.merge(file_settings.as_ref().unwrap());
 //|     }
+        } else if tr_sys_path_exists__2(&filename, None) {
+            // [deviation: session.566] an existing settings.json that does not parse is kept as settings.json.bad before the defaults are written over it (upstream overwrites it silently).
+            let bad = tr_pathbuf::new__2((config_dir_sv, sv!("/settings.json.bad")));
+            if tr_sys_path_rename__2(&filename, &bad, None) {
+                tr_logAddError!(bformat!("'{}' could not be parsed ({}); it was kept as '{}'", shim::B(filename.sv()), shim::B(serde.error_.message()), shim::B(bad.sv())));
+            } else {
+                tr_logAddError!(bformat!("'{}' could not be parsed ({}) and could not be renamed to '{}'", shim::B(filename.sv()), shim::B(serde.error_.message()), shim::B(bad.sv())));
+            }
         }
     }
 //|     settings.merge(client_settings);
@@ -5340,8 +5358,9 @@ impl tr_session {
                 let ev_base = unsafe { (*this).event_base() };
                 // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
                 let port = unsafe { (*this).local_peer_port_ };
+                // [deviation: session.564] emplace order: the old listener is dropped before the new one binds (a plain assignment binds first and fails with EADDRINUSE on the same port).
                 // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-                unsafe { (*this).bound_ipv4_ = Some(tr_session__BoundSocket::new(
+                unsafe { (*this).bound_ipv4_ = None; (*this).bound_ipv4_ = Some(tr_session__BoundSocket::new(
                     ev_base,
                     addr,
                     port,
@@ -5365,8 +5384,9 @@ impl tr_session {
                 let ev_base = unsafe { (*this).event_base() };
                 // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
                 let port = unsafe { (*this).local_peer_port_ };
+                // [deviation: session.564] emplace order: the old listener is dropped before the new one binds (a plain assignment binds first and fails with EADDRINUSE on the same port).
                 // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-                unsafe { (*this).bound_ipv6_ = Some(tr_session__BoundSocket::new(
+                unsafe { (*this).bound_ipv6_ = None; (*this).bound_ipv6_ = Some(tr_session__BoundSocket::new(
                     ev_base,
                     addr,
                     port,
@@ -7084,9 +7104,13 @@ impl tr_session {
         let oldval = self.default_trackers_.clone();
 //|
 //|     settings_.default_trackers_str = trackers;
-        self.settings_.default_trackers_str = trackers.to_vec();
 //|     default_trackers_.parse(trackers);
-        let _ = self.default_trackers_.parse(trackers);
+        // [deviation: session.567] on a parse failure the old setting string is kept and a warning names the bad text (upstream stores the string although the list did not change).
+        if self.default_trackers_.parse(trackers) {
+            self.settings_.default_trackers_str = trackers.to_vec();
+        } else {
+            tr_logAddWarn!(bformat!("Ignoring invalid default-trackers '{}'", shim::B(trackers)));
+        }
 //|
 //|     // if the list changed, update all the public torrents
 //|     if (default_trackers_ != oldval)
@@ -7952,11 +7976,18 @@ pub const SaveInterval: crate::shim::milliseconds = crate::shim::milliseconds(36
 //|     return dir;
 //| }
 //|
+// [deviation: session.568] a directory that cannot be created is logged as a warning (upstream drops the error).
+fn makeDirLogged(dir: &[u8]) {
+    let mut error = crate::error::tr_error::new();
+    if !tr_sys_dir_create__2(&dir.to_vec(), TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o777, Some(&mut error)) {
+        tr_logAddWarn!(bformat!("Couldn't create '{}': {} ({})", shim::B(dir), shim::B(error.message()), error.code()));
+    }
+}
 fn makeResumeDir(config_dir: &[u8]) -> Vec<u8> {
     // [deviation: session.456] the sub-directory name's case is picked by cfg! (upstream __APPLE__ / _WIN32); the path is joined as bytes.
     let sub: &[u8] = if cfg!(any(target_os = "macos", target_os = "ios", windows)) { b"Resume" } else { b"resume" };
     let dir = [config_dir, b"/".as_slice(), sub].concat();
-    let _ = tr_sys_dir_create__2(&dir, TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o777, None);
+    makeDirLogged(&dir);
     dir
 }
 //| auto makeTorrentDir(std::string_view config_dir)
@@ -7974,7 +8005,7 @@ fn makeTorrentDir(config_dir: &[u8]) -> Vec<u8> {
     // [deviation: session.456] see makeResumeDir.
     let sub: &[u8] = if cfg!(any(target_os = "macos", target_os = "ios", windows)) { b"Torrents" } else { b"torrents" };
     let dir = [config_dir, b"/".as_slice(), sub].concat();
-    let _ = tr_sys_dir_create__2(&dir, TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o777, None);
+    makeDirLogged(&dir);
     dir
 }
 //| auto makeBlocklistDir(std::string_view config_dir)
@@ -7987,7 +8018,7 @@ fn makeTorrentDir(config_dir: &[u8]) -> Vec<u8> {
 fn makeBlocklistDir(config_dir: &[u8]) -> Vec<u8> {
     // [deviation: session.456] see makeResumeDir.
     let dir = [config_dir, b"/blocklists".as_slice()].concat();
-    let _ = tr_sys_dir_create__2(&dir, TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o777, None);
+    makeDirLogged(&dir);
     dir
 }
 //| auto makeConfigDirLock(std::string_view const config_dir)
@@ -8220,4 +8251,150 @@ pub fn addTorrent(&mut self, tor: *mut tr_torrent) {
 
     tr_peerMgrAddTorrent(self.peer_mgr_.ptr_, tor);
 }
+}
+
+#[cfg(test)]
+pub(crate) mod bug14_tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    // the log queue is process-global: these tests take turns and filter by their own marker
+    pub(crate) static LOG_TURN: Mutex<()> = Mutex::new(());
+
+    fn tmp_dir(label: &str) -> String {
+        let d = std::env::temp_dir().join(format!("bug14-{}-{}", label, std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d.to_str().unwrap().to_string()
+    }
+
+    pub(crate) fn log_begin() {
+        tr_logSetQueueEnabled(true);
+        tr_logSetLevel(TR_LOG_DEBUG);
+        tr_logFreeQueue(tr_logGetQueue());
+    }
+
+    // the (level, message) pairs queued since log_begin
+    pub(crate) fn log_take() -> Vec<(i32, String)> {
+        let queue = tr_logGetQueue();
+        let mut out = Vec::new();
+        let mut node = queue;
+        while !node.is_null() {
+            // SAFETY: node walks the list just returned by tr_logGetQueue, which owns the entries until tr_logFreeQueue below.
+            let m = unsafe { &*node };
+            out.push((m.level.0 as i32, String::from_utf8_lossy(&m.message).to_string()));
+            node = m.next;
+        }
+        tr_logFreeQueue(queue);
+        tr_logSetQueueEnabled(false);
+        tr_logSetLevel(TR_LOG_ERROR);
+        out
+    }
+
+    fn quiet_settings(dir: &str, port: i64) -> tr_variant {
+        crate::utils::tr_lib_init();
+        let mut settings = tr_sessionGetDefaultSettings();
+        {
+            let map = settings.get_if::<tr_variant__Map>().unwrap();
+            map.insert_or_assign(TR_KEY_port_forwarding_enabled as tr_quark, false);
+            map.insert_or_assign(TR_KEY_dht_enabled as tr_quark, false);
+            map.insert_or_assign(TR_KEY_lpd_enabled as tr_quark, false);
+            map.insert_or_assign(TR_KEY_rpc_enabled as tr_quark, false);
+            map.insert_or_assign(TR_KEY_message_level as tr_quark, TR_LOG_ERROR.0 as i64);
+            map.insert_or_assign(TR_KEY_peer_port_random_on_start as tr_quark, false);
+            map.insert_or_assign(TR_KEY_peer_port as tr_quark, port);
+            map.insert_or_assign(TR_KEY_download_dir as tr_quark, dir.as_bytes());
+            map.insert_or_assign(TR_KEY_incomplete_dir as tr_quark, dir.as_bytes());
+        }
+        settings
+    }
+
+    pub(crate) fn sess<'a>(p: *mut tr_session) -> &'a mut tr_session {
+        // SAFETY: every caller passes a live session from tr_sessionInit that is not closed yet.
+        unsafe { &mut *p }
+    }
+
+    fn free_port() -> i64 {
+        std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port() as i64
+    }
+
+    // SESSION-B1
+    #[test]
+    fn rebind_same_port_drops_old_listener_first() {
+        let dir = tmp_dir("b1");
+        let port = free_port();
+        let settings = quiet_settings(&dir, port);
+        let session = tr_sessionInit(dir.as_bytes(), true, &settings);
+        let before = sess(session).bound_ipv4_.as_ref().map(|b| is_valid_socket(b.socket_));
+        assert_eq!(before, Some(true), "the first bind failed");
+        let mut next = tr_sessionGetSettings(sess(session));
+        next.get_if::<tr_variant__Map>().unwrap().insert_or_assign(TR_KEY_bind_address_ipv4 as tr_quark, b"127.0.0.1".as_slice());
+        tr_sessionSet(session, &next);
+        let after = sess(session).bound_ipv4_.as_ref().map(|b| is_valid_socket(b.socket_));
+        tr_sessionClose(session, 5);
+        assert_eq!(after, Some(true), "the rebind on the same port left a dead listener (EADDRINUSE)");
+    }
+
+    // SESSION-B15
+    #[test]
+    fn invalid_default_trackers_keeps_old_string_and_warns() {
+        let _turn = LOG_TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = tmp_dir("b15");
+        let settings = quiet_settings(&dir, free_port());
+        let session = tr_sessionInit(dir.as_bytes(), true, &settings);
+        sess(session).setDefaultTrackers(b"udp://tracker.bug14.example:80/announce");
+        let good = sess(session).settings_.default_trackers_str.clone();
+        log_begin();
+        sess(session).setDefaultTrackers(b"not a url bug14bad");
+        let logs = log_take();
+        let kept = sess(session).settings_.default_trackers_str.clone();
+        tr_sessionClose(session, 5);
+        assert!(!good.is_empty());
+        assert_eq!(kept, good, "the setting string changed although the list did not");
+        assert!(logs.iter().any(|(l, m)| *l == TR_LOG_WARN.0 as i32 && m.contains("bug14bad")), "no warning naming the bad text: {:?}", logs);
+    }
+
+    // SESSION-B16
+    #[test]
+    fn dir_create_failure_is_logged() {
+        let _turn = LOG_TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = tmp_dir("b16");
+        let blocker = format!("{}/blocker", dir);
+        std::fs::write(&blocker, b"x").unwrap();
+        log_begin();
+        let _ = makeResumeDir(blocker.as_bytes());
+        let _ = makeTorrentDir(blocker.as_bytes());
+        let _ = makeBlocklistDir(blocker.as_bytes());
+        let logs = log_take();
+        let n = logs.iter().filter(|(l, m)| *l == TR_LOG_WARN.0 as i32 && m.contains("blocker")).count();
+        assert_eq!(n, 3, "{:?}", logs);
+    }
+
+    // SESSION-B20
+    #[test]
+    fn corrupt_settings_json_is_logged_and_kept_as_bad() {
+        let _turn = LOG_TURN.lock().unwrap_or_else(|e| e.into_inner());
+        crate::utils::tr_lib_init();
+        let dir = tmp_dir("b20");
+        let original = b"{\"peer-port\": 1,}";
+        std::fs::write(format!("{}/settings.json", dir), original).unwrap();
+        log_begin();
+        let _ = tr_sessionLoadSettings(dir.as_bytes(), None);
+        let load_logs = log_take();
+        assert!(load_logs.iter().any(|(l, m)| *l == TR_LOG_ERROR.0 as i32 && m.contains("settings.json")), "load logged nothing: {:?}", load_logs);
+
+        let settings = quiet_settings(&dir, free_port());
+        log_begin();
+        let session = tr_sessionInit(dir.as_bytes(), true, &settings);
+        let c_dir = std::ffi::CString::new(dir.clone()).unwrap();
+        tr_sessionSaveSettings(sess(session), c_dir.as_ptr(), &tr_variant::make_map(0));
+        tr_sessionClose(session, 5);
+        let logs = log_take();
+        let bad = std::fs::read(format!("{}/settings.json.bad", dir));
+        assert_eq!(bad.ok().as_deref(), Some(original.as_slice()), "the corrupt file was not kept");
+        assert!(logs.iter().any(|(l, m)| *l == TR_LOG_ERROR.0 as i32 && m.contains("settings.json.bad")), "{:?}", logs);
+        // the fresh file is valid again
+        let fresh = std::fs::read_to_string(format!("{}/settings.json", dir)).unwrap();
+        assert!(fresh.contains("peer-port"));
+    }
 }

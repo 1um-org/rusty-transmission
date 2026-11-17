@@ -1,0 +1,66 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.47s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 6 tests
+test session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad ... FAILED
+test session::bug14_tests::dir_create_failure_is_logged ... FAILED
+test session::bug14_tests::invalid_default_trackers_keeps_old_string_and_warns ... FAILED
+test session::bug14_tests::rebind_same_port_drops_old_listener_first ... FAILED
+test stats::bug14_tests::backwards_clock_gives_zero_seconds_active ... FAILED
+test stats::bug14_tests::corrupt_stats_file_warns_and_gives_zeros ... FAILED
+
+failures:
+
+---- session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad stdout ----
+
+thread 'session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad' (324) panicked at crates/libtransmission/src/session.rs:8352:9:
+load logged nothing: []
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- session::bug14_tests::dir_create_failure_is_logged stdout ----
+
+thread 'session::bug14_tests::dir_create_failure_is_logged' (325) panicked at crates/libtransmission/src/session.rs:8338:9:
+assertion `left == right` failed: []
+  left: 0
+ right: 3
+
+---- session::bug14_tests::invalid_default_trackers_keeps_old_string_and_warns stdout ----
+
+thread 'session::bug14_tests::invalid_default_trackers_keeps_old_string_and_warns' (326) panicked at crates/libtransmission/src/session.rs:8321:9:
+assertion `left == right` failed: the setting string changed although the list did not
+  left: [110, 111, 116, 32, 97, 32, 117, 114, 108, 32, 98, 117, 103, 49, 52, 98, 97, 100]
+ right: [117, 100, 112, 58, 47, 47, 116, 114, 97, 99, 107, 101, 114, 46, 98, 117, 103, 49, 52, 46, 101, 120, 97, 109, 112, 108, 101, 58, 56, 48, 47, 97, 110, 110, 111, 117, 110, 99, 101]
+
+---- session::bug14_tests::rebind_same_port_drops_old_listener_first stdout ----
+
+thread 'session::bug14_tests::rebind_same_port_drops_old_listener_first' (330) panicked at crates/libtransmission/src/session.rs:8301:9:
+assertion `left == right` failed: the rebind on the same port left a dead listener (EADDRINUSE)
+  left: Some(false)
+ right: Some(true)
+
+---- stats::bug14_tests::backwards_clock_gives_zero_seconds_active stdout ----
+
+thread 'stats::bug14_tests::backwards_clock_gives_zero_seconds_active' (334) panicked at crates/libtransmission/src/stats.rs:435:9:
+assertion `left == right` failed
+  left: 18446744073709548016
+ right: 0
+
+---- stats::bug14_tests::corrupt_stats_file_warns_and_gives_zeros stdout ----
+
+thread 'stats::bug14_tests::corrupt_stats_file_warns_and_gives_zeros' (335) panicked at crates/libtransmission/src/stats.rs:465:9:
+no warning naming the corrupt stats file
+
+
+failures:
+    session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad
+    session::bug14_tests::dir_create_failure_is_logged
+    session::bug14_tests::invalid_default_trackers_keeps_old_string_and_warns
+    session::bug14_tests::rebind_same_port_drops_old_listener_first
+    stats::bug14_tests::backwards_clock_gives_zero_seconds_active
+    stats::bug14_tests::corrupt_stats_file_warns_and_gives_zeros
+
+test result: FAILED. 0 passed; 6 failed; 0 ignored; 0 measured; 864 filtered out; finished in 1.93s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
