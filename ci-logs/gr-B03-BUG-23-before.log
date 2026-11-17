@@ -1,0 +1,218 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.30s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 1 test
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseClampsIntervals ... FAILED
+
+failures:
+
+---- tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseClampsIntervals stdout ----
+
+thread 'tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseClampsIntervals' (670) panicked at crates/libtransmission/src/shim/gtest.rs:650:5:
+crates/libtransmission/src/tests/announcer_test.rs:458: Failure
+Expected: (i32::MAX as i64) == (response.interval), actual: 2147483647 vs 9223372036854775807
+
+crates/libtransmission/src/tests/announcer_test.rs:459: Failure
+Expected: (0) == (response.min_interval), actual: 0 vs -5
+
+[  FAILED  ] AnnouncerTest.parseHttpAnnounceResponseClampsIntervals (2 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseClampsIntervals
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 783 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.73s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 1 test
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseDropsBadPeerPort ... FAILED
+
+failures:
+
+---- tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseDropsBadPeerPort stdout ----
+
+thread 'tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseDropsBadPeerPort' (663) panicked at crates/libtransmission/src/shim/gtest.rs:650:5:
+crates/libtransmission/src/tests/announcer_test.rs:467: Failure
+Expected: (0) == (response.pex.len()), actual: 0 vs 1
+
+[  FAILED  ] AnnouncerTest.parseHttpAnnounceResponseDropsBadPeerPort (1 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseDropsBadPeerPort
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 783 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.09s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 1 test
+test tests::announcer_test::SessionTest_phase6_announcer_reset_keeps_callback ... FAILED
+
+failures:
+
+---- tests::announcer_test::SessionTest_phase6_announcer_reset_keeps_callback stdout ----
+
+thread 'tests::announcer_test::SessionTest_phase6_announcer_reset_keeps_callback' (663) panicked at crates/libtransmission/src/shim/gtest.rs:650:5:
+crates/libtransmission/src/tests/announcer_test.rs:491: Failure
+Value of: bug23_announcer(tor).callback.is_some()
+  Actual: false
+Expected: true
+
+[  FAILED  ] SessionTest.phase6_announcer_reset_keeps_callback (1 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::announcer_test::SessionTest_phase6_announcer_reset_keeps_callback
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 783 filtered out; finished in 0.97s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.62s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 1 test
+test tests::announcer_test::SessionTest_phase6_announcer_next_manual_announce_is_minimum ... FAILED
+
+failures:
+
+---- tests::announcer_test::SessionTest_phase6_announcer_next_manual_announce_is_minimum stdout ----
+
+thread 'tests::announcer_test::SessionTest_phase6_announcer_next_manual_announce_is_minimum' (663) panicked at crates/libtransmission/src/shim/gtest.rs:650:5:
+crates/libtransmission/src/tests/announcer_test.rs:509: Failure
+Expected: (3000) == (tr_announcerNextManualAnnounce(tor)), actual: 3000 vs -1
+
+[  FAILED  ] SessionTest.phase6_announcer_next_manual_announce_is_minimum (1 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::announcer_test::SessionTest_phase6_announcer_next_manual_announce_is_minimum
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 783 filtered out; finished in 0.86s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.14s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 1 test
+test tests::announcer_test::SessionTest_phase6_announcer_reset_merges_tier_events ... FAILED
+
+failures:
+
+---- tests::announcer_test::SessionTest_phase6_announcer_reset_merges_tier_events stdout ----
+
+thread 'tests::announcer_test::SessionTest_phase6_announcer_reset_merges_tier_events' (663) panicked at crates/libtransmission/src/shim/gtest.rs:650:5:
+crates/libtransmission/src/tests/announcer_test.rs:528: Failure
+Value of: tiers[0].announce_events.iter().any(|e| *e == TR_ANNOUNCE_EVENT_COMPLETED)
+  Actual: false
+Expected: true
+
+[  FAILED  ] SessionTest.phase6_announcer_reset_merges_tier_events (1 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::announcer_test::SessionTest_phase6_announcer_reset_merges_tier_events
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 783 filtered out; finished in 0.82s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.64s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 1 test
+test tests::announcer_test::SessionTest_phase6_announcer_tracker_view_saturates_counts ... FAILED
+
+failures:
+
+---- tests::announcer_test::SessionTest_phase6_announcer_tracker_view_saturates_counts stdout ----
+
+thread 'tests::announcer_test::SessionTest_phase6_announcer_tracker_view_saturates_counts' (663) panicked at crates/libtransmission/src/shim/gtest.rs:650:5:
+crates/libtransmission/src/tests/announcer_test.rs:542: Failure
+Expected: (i32::MAX) == (view.seederCount), actual: 2147483647 vs -1294967296
+
+crates/libtransmission/src/tests/announcer_test.rs:543: Failure
+Expected: (i32::MAX) == (view.leecherCount), actual: 2147483647 vs -1294967296
+
+crates/libtransmission/src/tests/announcer_test.rs:544: Failure
+Expected: (i32::MAX) == (view.downloadCount), actual: 2147483647 vs -1294967296
+
+crates/libtransmission/src/tests/announcer_test.rs:545: Failure
+Expected: (i32::MAX) == (view.downloader_count), actual: 2147483647 vs -1294967296
+
+[  FAILED  ] SessionTest.phase6_announcer_tracker_view_saturates_counts (4 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::announcer_test::SessionTest_phase6_announcer_tracker_view_saturates_counts
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 783 filtered out; finished in 0.86s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.59s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 1 test
+test tests::announcer_test::SessionTest_phase6_announcer_done_huge_interval_clamped ... FAILED
+
+failures:
+
+---- tests::announcer_test::SessionTest_phase6_announcer_done_huge_interval_clamped stdout ----
+
+thread 'tests::announcer_test::SessionTest_phase6_announcer_done_huge_interval_clamped' (663) panicked at crates/libtransmission/src/announcer.rs:2320:32:
+attempt to add with overflow
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::announcer_test::SessionTest_phase6_announcer_done_huge_interval_clamped
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 783 filtered out; finished in 0.97s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.01s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 1 test
+test tests::announcer_test::SessionTest_phase6_announcer_scrape_error_null_message ... FAILED
+
+failures:
+
+---- tests::announcer_test::SessionTest_phase6_announcer_scrape_error_null_message stdout ----
+
+thread 'tests::announcer_test::SessionTest_phase6_announcer_scrape_error_null_message' (663) panicked at crates/libtransmission/src/announcer.rs:2725:118:
+null errmsg reached the scrape error log
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::announcer_test::SessionTest_phase6_announcer_scrape_error_null_message
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 783 filtered out; finished in 0.82s
+
+error: test failed, to rerun pass `-p libtransmission --lib`

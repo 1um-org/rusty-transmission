@@ -1,0 +1,152 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.85s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 1 test
+test tests::torrent_metainfo_test::TorrentMetainfoTest_migrateFileReturnsFalseWhenRenameFails ... FAILED
+
+failures:
+
+---- tests::torrent_metainfo_test::TorrentMetainfoTest_migrateFileReturnsFalseWhenRenameFails stdout ----
+
+thread 'tests::torrent_metainfo_test::TorrentMetainfoTest_migrateFileReturnsFalseWhenRenameFails' (670) panicked at crates/libtransmission/src/shim/gtest.rs:650:5:
+crates/libtransmission/src/tests/torrent_metainfo_test.rs:556: Failure
+Value of: tr_torrent_metainfo::migrate_file(dir.to_str().unwrap().as_bytes(), b"foo",
+hash.as_bytes(), b".torrent")
+  Actual: true
+Expected: false
+
+[  FAILED  ] TorrentMetainfoTest.migrateFileReturnsFalseWhenRenameFails (1 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::torrent_metainfo_test::TorrentMetainfoTest_migrateFileReturnsFalseWhenRenameFails
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 778 filtered out; finished in 0.97s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc migrateFile 101
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.66s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 1 test
+test tests::torrent_metainfo_test::TorrentMetainfoTest_parseAcceptsFileMd5sumKey ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 778 filtered out; finished in 1.13s
+
+     Running unittests src/bin/subprocess-test.rs (target/linux/debug/build/libtransmission/fcc864297925c56c/out/subprocess_test-fcc864297925c56c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/log_queue.rs (target/linux/debug/build/libtransmission/52f58e85581b05e7/out/log_queue-52f58e85581b05e7)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+rc parseAcceptsFileMd5sumKey 0
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 29.76s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 4 tests
+test tests::torrent_metainfo_test::TorrentMetainfoTest_parseRejectsFileSizeOverflow ... FAILED
+test tests::torrent_metainfo_test::TorrentMetainfoTest_parseRejectsMoreBlocksThanU32 ... FAILED
+test tests::torrent_metainfo_test::TorrentMetainfoTest_parseRejectsNegativeFileLength ... FAILED
+test tests::torrent_metainfo_test::TorrentMetainfoTest_parseRejectsPieceLengthBelowBlockSize ... assertion failed: piece_size_in == 0 || piece_size_in >= tr_block_info::BlockSize (crates/libtransmission/src/block_info.rs:354)
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+Caused by:
+  process didn't exit successfully: `/w/target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269 parseRejects` (signal: 6, SIGABRT: process abort signal)
+rc parseRejects 101
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 24.32s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 1 test
+test tests::torrent_metainfo_test::TorrentMetainfoTest_p6PieceLengthOutOfRangeIsRejected ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 778 filtered out; finished in 0.98s
+
+     Running unittests src/bin/subprocess-test.rs (target/linux/debug/build/libtransmission/fcc864297925c56c/out/subprocess_test-fcc864297925c56c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/log_queue.rs (target/linux/debug/build/libtransmission/52f58e85581b05e7/out/log_queue-52f58e85581b05e7)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+rc p6Piece 0
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 16.66s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 8 tests
+test tests::torrent_files_test::TorrentFilesTest_add ... ok
+test tests::torrent_files_test::TorrentFilesTest_clear ... ok
+test tests::torrent_files_test::TorrentFilesTest_find ... ok
+test tests::torrent_files_test::TorrentFilesTest_hasAnyLocalData ... ok
+test tests::torrent_files_test::TorrentFilesTest_isSubpathPortable ... ok
+test tests::torrent_files_test::TorrentFilesTest_mimeType ... ok
+test tests::torrent_files_test::TorrentFilesTest_mimeTypeVideoMp4 ... ok
+test tests::torrent_files_test::TorrentFilesTest_setPath ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 771 filtered out; finished in 0.07s
+
+     Running unittests src/bin/subprocess-test.rs (target/linux/debug/build/libtransmission/fcc864297925c56c/out/subprocess_test-fcc864297925c56c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/log_queue.rs (target/linux/debug/build/libtransmission/52f58e85581b05e7/out/log_queue-52f58e85581b05e7)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+rc torrent_files 0
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.69s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 9 tests
+test tests::block_info_test::BlockInfoTest_blockLastLoc ... ok
+test tests::block_info_test::BlockInfoTest_blockLoc ... ok
+test tests::block_info_test::BlockInfoTest_blockSize ... ok
+test tests::block_info_test::BlockInfoTest_blockSpanForPiece ... ok
+test tests::block_info_test::BlockInfoTest_byteLoc ... ok
+test tests::block_info_test::BlockInfoTest_fieldsAreSet ... ok
+test tests::block_info_test::BlockInfoTest_handlesOddSize ... ok
+test tests::block_info_test::BlockInfoTest_pieceLoc ... ok
+test tests::block_info_test::BlockInfoTest_pieceSize ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 770 filtered out; finished in 0.00s
+
+     Running unittests src/bin/subprocess-test.rs (target/linux/debug/build/libtransmission/fcc864297925c56c/out/subprocess_test-fcc864297925c56c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/log_queue.rs (target/linux/debug/build/libtransmission/52f58e85581b05e7/out/log_queue-52f58e85581b05e7)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+rc block_info 0

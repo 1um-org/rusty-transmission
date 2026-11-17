@@ -1,0 +1,28 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 43.31s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 1 test
+test tests::rpc_test::RpcTest_BlocklistGzipBombRejected ... FAILED
+
+failures:
+
+---- tests::rpc_test::RpcTest_BlocklistGzipBombRejected stdout ----
+
+thread 'tests::rpc_test::RpcTest_BlocklistGzipBombRejected' (663) panicked at crates/libtransmission/src/tests/rpc_test.rs:1797:5:
+response: {
+    "arguments": {
+        "blocklist-size": 0
+    },
+    "result": "success"
+}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rpc_test::RpcTest_BlocklistGzipBombRejected
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 776 filtered out; finished in 17.25s
+
+error: test failed, to rerun pass `-p libtransmission --lib`

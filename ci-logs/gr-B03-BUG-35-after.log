@@ -1,0 +1,66 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 17.02s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 11 tests
+test completion::p6_completion_cells_tests::cache_concurrent_reader_writer ... ok
+test completion::p6_completion_state_tests::concurrent_bulk_mutators_and_stale_cache_store ... ok
+test tests::cache_test::SessionTest_cacheReadSpanningBlocks ... ok
+test tests::cache_test::SessionTest_cacheReadUnalignedWithinBlock ... ok
+test tests::cache_test::SessionTest_cacheTrimErrorGoesToOwningTorrent ... ok
+test tests::cache_test::SessionTest_cacheTrimSurvivesMissingTorrent ... ok
+test tests::ip_cache_test::IPCacheTest_bindAddr ... ok
+test tests::ip_cache_test::IPCacheTest_globalSourceIPv4 ... ok
+test tests::ip_cache_test::IPCacheTest_globalSourceIPv6 ... ok
+test tests::ip_cache_test::IPCacheTest_onResponseIPQuery ... ok
+test tests::ip_cache_test::IPCacheTest_setGlobalAddr ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 769 filtered out; finished in 3.58s
+
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.05s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 13 tests
+test tests::session_test::SessionTest_claimsAConfigDirItHadToCreate ... ok
+test tests::session_test::SessionTest_doesNotOwnAConfigDirAnotherSessionHolds ... ok
+test tests::session_test::SessionTest_doesNotWriteToAConfigDirAnotherSessionHolds ... ok
+test tests::session_test::SessionTest_getDefaultSettingsIncludesSubmodules ... ok
+test tests::session_test::SessionTest_honorsSettings ... ok
+test tests::session_test::SessionTest_loadTorrentsThenMagnets ... ok
+test tests::session_test::SessionTest_p6BandwidthGroupLimitsSurviveRestart ... ok
+test tests::session_test::SessionTest_peerId ... ok
+test tests::session_test::SessionTest_propertiesApi ... ok
+test tests::session_test::SessionTest_releasesTheConfigDirWhenItCloses ... ok
+test tests::session_test::SessionTest_savesSettings ... ok
+test tests::session_test::SessionTest_sessionId ... ok
+test tests::session_test::SessionTest_startsOnAConfigDirItCannotLock ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 767 filtered out; finished in 13.99s
+
+[2026-11-17T18:08:53.569+0000] ip_cache.rs:938: Cached IPv4 source address 192.168.215.4
+[2026-11-17T18:08:53.569+0000] session.rs:4509: Listening to incoming peer connections on 0.0.0.0:53326
+[2026-11-17T18:08:53.569+0000] session.rs:4509: Listening to incoming peer connections on [::]:53326
+[2026-11-17T18:08:53.570+0000] port_forwarding.rs:517: State changed from 'Not forwarded' to 'Starting'
+[2026-11-17T18:08:53.570+0000] tr_udp.rs:435: Bound UDP IPv4 address 0.0.0.0:53326
+[2026-11-17T18:08:53.570+0000] tr_udp.rs:514: Bound UDP IPv6 address [::]:53326
+[2026-11-17T18:08:53.570+0000] tr_lpd.rs:749: Couldn't initialize IPv6 LPD: No such device (19)
+[2026-11-17T18:08:53.587+0000] session_alt_speeds.rs:632: Time to turn off turtle mode
+[2026-11-17T18:08:53.587+0000] rpc_server.rs:2219: Added '127.0.0.1' to host whitelist
+[2026-11-17T18:08:53.587+0000] rpc_server.rs:2219: Added '::1' to host whitelist
+[2026-11-17T18:08:53.587+0000] rpc_server.rs:2496: Serving RPC and Web requests on 0.0.0.0:9091/transmission/
+[2026-11-17T18:08:53.587+0000] rpc_server.rs:2125: Listening for RPC and Web requests on '0.0.0.0:9091'
+[2026-11-17T18:08:53.587+0000] rpc_server.rs:2505: Whitelist enabled
+[2026-11-17T18:08:53.587+0000] session.rs:6587: Transmission version 4.1.4 (0) shutting down
+[2026-11-17T18:08:53.587+0000] rpc_server.rs:2179: Stopped listening for RPC and Web requests on '0.0.0.0:9091'
+[2026-11-17T18:08:54.382+0000] ip_cache.rs:651: Cached IPv4 global address 201.92.135.216
+[2026-11-17T18:08:54.388+0000] ip_cache.rs:651: Cached IPv4 global address 201.92.135.216
+[2026-11-17T18:08:54.420+0000] session.rs:6587: Transmission version 4.1.4 (0) shutting down
+[2026-11-17T18:08:54.474+0000] web.rs:736: Will verify tracker certs using envvar CURL_CA_BUNDLE: none
+[2026-11-17T18:08:54.474+0000] web.rs:738: NB: this only works if you built against libcurl with openssl or gnutls, NOT nss
+[2026-11-17T18:08:54.474+0000] web.rs:740: NB: Invalid certs will appear as 'Could not connect to tracker' like many other errors
+[2026-11-17T18:08:54.474+0000] rpc_server.rs:2219: Added '127.0.0.1' to host whitelist
+[2026-11-17T18:08:54.474+0000] rpc_server.rs:2219: Added '::1' to host whitelist
+[2026-11-17T18:08:55.421+0000] utils.rs:676: Couldn't read '/tmp/transmission-test-HGGthy/p6-bandwidth-groups/settings.json': No such file or directory (2)
