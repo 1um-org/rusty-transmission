@@ -26,4 +26,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends llvm-19 \
  && ln -sf /usr/lib/llvm-19/bin/llvm-symbolizer /usr/local/bin/llvm-symbolizer \
  && rm -rf /var/lib/apt/lists/*
 
+# cargo-deny for the supply-chain gate (UNS-00, PD-2; ci-inner.sh step [h]). Pinned; --locked.
+RUN cargo install --locked cargo-deny --version 0.21.0
+
 WORKDIR /w

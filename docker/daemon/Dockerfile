@@ -15,6 +15,9 @@ WORKDIR /src
 # Context is filtered by docker/daemon/Dockerfile.dockerignore (Cargo files, crates/, tools/*/ manifests
 # and sources for the workspace members, upstream/third-party and upstream/web/public_html, COPYING).
 COPY Cargo.toml Cargo.lock COPYING ./
+# Vendored crates.io sources (UNS-00, PD-2): the build is offline (--offline) from vendor/.
+COPY .cargo ./.cargo
+COPY vendor ./vendor
 COPY crates ./crates
 COPY tools ./tools
 COPY upstream/third-party ./upstream/third-party
@@ -31,7 +34,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/target \
     find crates tools -type f -exec touch {} + \
- && cargo build --release --locked -p daemon -p utils \
+ && cargo build --release --locked --offline -p daemon -p utils \
  && mkdir -p /out \
  && for b in transmission-daemon transmission-remote transmission-create transmission-edit transmission-show; do \
       install -m 0755 -s "target/release/$b" "/out/$b"; \

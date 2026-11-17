@@ -1,0 +1,15 @@
+# cargo-deny configuration (UNS-00, PD-2). Run from the repo root: `cargo deny check advisories`.
+# Offline: the RustSec advisory DB is a vendored snapshot in tools/advisory-db (see its SNAPSHOT file);
+# db-urls = [] means nothing is fetched. Refresh the snapshot in a separate commit.
+
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+db-path = "tools/advisory-db"
+db-urls = []
+# Accepted findings (each needs a reason and a revisit date). Remove the entry when the crate is replaced.
+ignore = [
+  { id = "RUSTSEC-2024-0436", reason = "paste 1.0.15 is unmaintained (archived by its author), not vulnerable; direct dependency of libtransmission; no safe upgrade. Revisit at the next crate re-check (UNS-00 docs/audit/crates.md)." },
+]

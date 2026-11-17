@@ -4,6 +4,8 @@
 !Cargo.toml
 !Cargo.lock
 !COPYING
+!.cargo
+!vendor
 !docker/daemon/entrypoint.sh
 !docker/daemon/healthcheck.sh
 
@@ -43,3 +45,6 @@ upstream/third-party/libpsl/fuzz
 upstream/third-party/libpsl/.git
 upstream/third-party/**/.git
 upstream/third-party/**/.github
+
+# vendor/ (UNS-00): crate sources that have a directory named target (cc) must stay in the context.
+!vendor/**

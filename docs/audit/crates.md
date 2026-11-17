@@ -1,0 +1,44 @@
+# Crate supply-chain table (PD-2, UNS-00)
+
+Every crates.io crate in `Cargo.lock` (vendored in `vendor/`, build offline with `--locked --offline`). Gate: `scripts/ci-inner.sh` step [h], `cargo deny check advisories` against the vendored RustSec snapshot `tools/advisory-db` (commit 233155b4, 2026-11-17). Each adopting unit adds or re-checks its rows.
+
+Date checked: 2026-11-17 (UNS-00).
+
+Own unsafe: no cargo-geiger (not installed; the gate does not need it). Figure = number of lines containing the word `unsafe` in the crate's `.rs` files under `vendor/` (includes comments, tests and docs), counted with a regex `\bunsafe\b`. Approximate; not a `forbid(unsafe)` audit.
+
+| crate | version | purpose | advisories (deny, 2026-11-17) | own unsafe (lines) | date checked |
+|---|---|---|---|---|---|
+| aho-corasick | 1.1.5 | multi-pattern string search (regex engine dep) | none | 227 | 2026-11-17 |
+| bindgen | 0.72.1 | generates Rust FFI bindings from C headers (build-time, tr-*-sys) | none | 187 | 2026-11-17 |
+| bitflags | 2.13.2 | bit flag macros (regex, bindgen) | none | 3 | 2026-11-17 |
+| cc | 1.11.2 | drives the C compiler from build.rs (build-time) | none | 36 | 2026-11-17 |
+| cexpr | 0.6.0 | C expression parser (bindgen) | none | 6 | 2026-11-17 |
+| cfg-if | 1.0.5 | cfg conditional macro | none | 0 | 2026-11-17 |
+| clang-sys | 1.9.1 | libclang bindings (bindgen, build-time) | none | 10 | 2026-11-17 |
+| cmake | 0.1.58 | drives CMake from build.rs (build-time) | none | 1 | 2026-11-17 |
+| either | 1.19.0 | Either sum type | none | 2 | 2026-11-17 |
+| find-msvc-tools | 0.1.15 | locates MSVC tools (cc, Windows build-time) | none | 55 | 2026-11-17 |
+| glob | 0.3.4 | file path glob matching (build-time) | none | 0 | 2026-11-17 |
+| itertools | 0.13.0 | iterator adaptors (bindgen) | none | 9 | 2026-11-17 |
+| libc | 0.2.191 | raw OS/libc bindings (FFI, all Unix) | none | 811 | 2026-11-17 |
+| libloading | 0.8.9 | dynamic library loading (clang-sys) | none | 112 | 2026-11-17 |
+| log | 0.4.35 | logging facade | none | 8 | 2026-11-17 |
+| memchr | 2.8.3 | fast byte search (regex, nom) | none | 340 | 2026-11-17 |
+| minimal-lexical | 0.2.1 | float parsing helper (nom) | none | 44 | 2026-11-17 |
+| nom | 7.1.3 | parser combinators (bindgen, cexpr) | none | 6 | 2026-11-17 |
+| paste | 1.0.15 | identifier pasting macro (libtransmission direct dep) | RUSTSEC-2024-0436 (unmaintained, accepted in deny.toml) | 0 | 2026-11-17 |
+| pkg-config | 0.3.34 | locates system libraries (build-time) | none | 0 | 2026-11-17 |
+| prettyplease | 0.2.37 | formats syn syntax trees (bindgen) | none | 35 | 2026-11-17 |
+| proc-macro2 | 1.0.107 | proc-macro token types (syn, quote) | none | 6 | 2026-11-17 |
+| quote | 1.0.47 | quasi-quoting for proc macros | none | 0 | 2026-11-17 |
+| regex | 1.13.1 | regular expressions (bindgen) | none | 1 | 2026-11-17 |
+| regex-automata | 0.4.18 | regex engine (regex) | none | 57 | 2026-11-17 |
+| regex-syntax | 0.8.11 | regex parser (regex) | none | 0 | 2026-11-17 |
+| rustc-hash | 2.1.3 | fast non-cryptographic hasher (bindgen) | none | 0 | 2026-11-17 |
+| shlex | 1.3.0 | shell word splitting (cc, cmake; build-time) | none | 5 | 2026-11-17 |
+| shlex | 2.0.1 | shell word splitting (build-time) | none | 7 | 2026-11-17 |
+| syn | 2.0.119 | Rust syntax parser (proc macros, bindgen) | none | 98 | 2026-11-17 |
+| unicode-ident | 1.0.27 | Unicode identifier tables (proc-macro2) | none | 2 | 2026-11-17 |
+| windows-link | 0.2.1 | Windows link attributes (Windows only) | none | 0 | 2026-11-17 |
+
+Total lines with `unsafe` in vendored crates: 2068 (32 crates).

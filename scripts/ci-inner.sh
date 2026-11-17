@@ -76,5 +76,25 @@ if [ "$rc" -ne 0 ]; then
   exit 1
 fi
 
+step "[h] cargo deny check advisories (offline; RustSec snapshot in tools/advisory-db, UNS-00/PD-2)"
+# cargo-deny reads the advisory DB as a git clone. The snapshot has no .git (it lives in the repo), so
+# step [h] builds a throwaway clone in a temp dir from tools/advisory-db (commit = the snapshot, origin =
+# itself, so nothing goes to the network) and runs cargo-deny with that path as db-path.
+gate="$(mktemp -d)"
+advdb="$gate/advisory-db-3157b0e258782691"
+cp -a tools/advisory-db "$advdb"
+git -C "$advdb" init -q -b main
+git -C "$advdb" add -A
+git -C "$advdb" -c user.name=ci -c user.email=ci@localhost commit -qm "vendored RustSec snapshot (tools/advisory-db/SNAPSHOT)"
+git -C "$advdb" remote add origin "$advdb"
+git -C "$advdb" fetch -q origin main
+sed "s#^db-path = .*#db-path = \"$gate\"#" deny.toml > "$gate/deny.toml"
+rc=0
+cargo deny --config "$gate/deny.toml" check advisories || rc=$?
+if [ "$rc" -ne 0 ]; then
+  echo "cargo-deny: advisories found or config error (exit $rc)" >&2
+  exit 1
+fi
+
 echo
 echo "CI PASSED"

@@ -1,0 +1,7 @@
+RustSec advisory-db snapshot (vendored for offline cargo-deny; no .git)
+source: https://github.com/rustsec/advisory-db
+commit: 233155b4025b854c68a4b199c0e32d7fd53291a2
+commit date: 2026-11-17T11:14:35+01:00
+fetched (snapshot taken): 2026-11-17
+method: git clone --depth 1, then the work tree copied without .git
+refresh: re-clone with --depth 1, copy without .git, update this file in the same commit
