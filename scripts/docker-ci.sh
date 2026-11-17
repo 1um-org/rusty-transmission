@@ -45,7 +45,8 @@ command -v docker >/dev/null || verdict "docker not found"
 # Source hash and dirty flag over the shared COPY-source list (docker/daemon/copy-sources.txt), same command as in the Dockerfile.
 if command -v sha256sum >/dev/null; then SHA=(sha256sum); else SHA=(shasum -a 256); fi
 copy_sources() { grep -v '^#' "$root/docker/daemon/copy-sources.txt"; }
-host_hash() { find $(copy_sources) -type f -not -path '*/transmission-test-*' -not -path '*/target/*' -not -path '*/__pycache__/*' \
+hash_sources() { copy_sources | grep -v -e '^tools$' -e '^upstream/third-party$'; }   # trees the dockerignore trims are not hashed
+host_hash() { find $(hash_sources) -type f -not -path '*/transmission-test-*' -not -path '*/target/*' -not -path '*/__pycache__/*' \
   | LC_ALL=C sort | xargs "${SHA[@]}" | "${SHA[@]}" | cut -d' ' -f1; }
 # clean|dirty: uncommitted or untracked changes in the copied paths, or in the upstream submodule
 tree_dirty() { if [ -z "$(git status --porcelain -- $(copy_sources) 2>/dev/null)" ] && [ -z "$(git -C upstream status --porcelain 2>/dev/null)" ]; then echo clean; else echo dirty; fi; }

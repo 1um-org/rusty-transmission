@@ -28,7 +28,7 @@ DEV_TAG=rusty-transmission/dev:soak-latest
 # portable stamps and hashes (GNU/Linux and BSD/macOS): python3 is already a dependency of these scripts
 utc_iso() { python3 -c 'import datetime,sys;print(datetime.datetime.fromtimestamp(int(sys.argv[1]),datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))' "$1"; }
 mtime_iso() { python3 -c 'import datetime,os,sys;print(datetime.datetime.fromtimestamp(os.stat(sys.argv[1]).st_mtime).astimezone().strftime("%Y-%m-%dT%H:%M:%S%z"))' "$1"; }
-sha256_of() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else sha256_of "$1"; fi; }
+sha256_of() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
 running() { docker ps --filter "label=com.docker.compose.project=$PROJ" --format '{{.Names}}' | grep -qE '^soaklong-(driver|ref1|ref2|rs1|rs2)$'; }
 
 cmd_start() {

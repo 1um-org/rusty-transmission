@@ -24,10 +24,10 @@ COPY tools ./tools
 COPY upstream/third-party ./upstream/third-party
 COPY upstream/web/public_html ./upstream/web/public_html
 
-# Source hash over every path in docker/daemon/copy-sources.txt (the shared list; same command as scripts/docker-ci.sh):
+# Source hash over every path in docker/daemon/copy-sources.txt (the shared list minus tools and upstream/third-party, which the dockerignore trims; same command as scripts/docker-ci.sh):
 # recorded in the image, asserted by docker-ci. Files the builder does not COPY above (the shipped scripts) are copied here for the hash.
 COPY docker/daemon/copy-sources.txt docker/daemon/entrypoint.sh docker/daemon/healthcheck.sh ./docker/daemon/
-RUN { find $(grep -v '^#' docker/daemon/copy-sources.txt) -type f -not -path '*/transmission-test-*' -not -path '*/target/*' -not -path '*/__pycache__/*' \
+RUN { find $(grep -v -e '^#' -e '^tools$' -e '^upstream/third-party$' docker/daemon/copy-sources.txt) -type f -not -path '*/transmission-test-*' -not -path '*/target/*' -not -path '*/__pycache__/*' \
       | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1; } > /src-hash.txt \
  && echo "source-hash $(cat /src-hash.txt)"
 
