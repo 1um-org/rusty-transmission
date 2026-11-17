@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Multi-day soak (X6 follow-up): scripts/soak.sh in long mode, in a fully isolated copy under $SOAK_LONG_DIR. See docs/phase4/soak-long.md.
-#   scripts/soak-long.sh start|status|sync|stop|collect|clean     (commands and env: see scripts/soak.sh)
+#   scripts/soak-long.sh start|status|sync|rotate|stop|collect|clean     (commands and env: see scripts/soak.sh)
 # Env: PROJ=soaklong, SOAK_LONG_DIR=target/soak-long (data/, bin/, compose.yml, pid files), SOAK_OUT=ci-logs/soak-long,
 #   SOAK_TIMEOUT=259200 (72 h hard limit), SOAK_NTORRENTS=40, SOAK_WORKERS=3, SRC_BIN, FORCE=1. Tags, project, network are derived from PROJ.
 root="${SOAK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"

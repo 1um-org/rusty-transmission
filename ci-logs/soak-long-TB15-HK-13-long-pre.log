@@ -1,0 +1,141 @@
+== T1 start refuses: working tree dirty (uncommitted edits)
+preflight: OK peak=0.73 GiB (4 holders x 88 MiB seed set + work 88 MiB + logs 0.3 GiB) need=2.73 GiB (peak + 2 GiB) free=57.70 GiB on /Users/amartins/Desktop/1um/rusty-transmission/target/wt/TB15-RW-30/target/soak-b15
+FAIL: the working tree is dirty (commit or stash first; FORCE=1 overrides)
+rc=0
+== T2 start refuses: faked low df (FORCE=1 so only df stops it)
+dev_image=sha256:578fa2a735e7aeb0e980485a96e0559bd317fdf58009ec40fddc0c7df70b2f80 (rusty-transmission/dev:soakb15-latest)
+ntorrents=10 workers=3
+network_internal=true
+== T3 start with image of another commit, no FORCE, clean tree is needed: (see T4)
+== T4 start (FORCE=1: tree dirty / image from other commit)
+preflight: OK peak=0.73 GiB (4 holders x 88 MiB seed set + work 88 MiB + logs 0.3 GiB) need=2.73 GiB (peak + 2 GiB) free=57.52 GiB on /Users/amartins/Desktop/1um/rusty-transmission/target/wt/TB15-RW-30/target/soak-b15/hk
+start_utc=2026-11-17T22:59:58Z
+start_epoch=1794956398
+soak_timeout_s=300
+workload_seconds=180
+expected_end_utc=2026-11-17T23:04:58Z
+git_head=180a417d72fe497c8d0ff28d800c52e5af8e352d
+git_dirty_crates=
+daemon_binary=/usr/local/bin/transmission-daemon of rusty-transmission/transmission:latest (copied to target/soak-b15/hk/bin/)
+tx_image=sha256:e1194c1d7aafa680b7d08271007b68d7139897526fea450a8a3fcd3c366d1b2b (rusty-transmission/transmission:latest)
+tx_image_git_commit=78fc22e6f9a6383770c0c98aa1a039a5d7d4e840 dirty=clean
+daemon_sha256=8b5d70d86ed2e2fc827412d3cabe1215f978c5f6d09d47e82c8e8015ff676156
+remote_sha256=2e0e7d59d931e8f6972e3bfb0184582d0b9896ef577b77f1af6054899e3d520b
+reference_image=sha256:1c38d3cb4e968a8541c8ff1ad279aa19610aca89d480ffe7ef6c06679a15e08b (rusty-transmission/reference:soakb15-4.1.4)
+dev_image=sha256:578fa2a735e7aeb0e980485a96e0559bd317fdf58009ec40fddc0c7df70b2f80 (rusty-transmission/dev:soakb15-latest)
+ntorrents=10 workers=3
+network_internal=true
+== rotate (ROTATE_BYTES=20000)
+total 64
+drwxr-xr-x   7 amartins  staff    224 Nov 17 20:00 .
+drwxr-xr-x  11 amartins  staff    352 Nov 17 20:00 ..
+-rw-r--r--@  1 amartins  staff   1756 Nov 17 20:00 ref1.log
+-rw-r--r--@  1 amartins  staff   1985 Nov 17 20:00 ref2.log
+-rw-r--r--@  1 amartins  staff   1771 Nov 17 20:00 rs1.log
+-rw-r--r--@  1 amartins  staff   1698 Nov 17 20:00 rs2.log
+-rw-r--r--@  1 amartins  staff  14750 Nov 17 20:01 tracker.log
+cat: /Users/amartins/Desktop/1um/rusty-transmission/target/wt/TB15-RW-30/target/soak-b15/hk/data/logs/tracker-counts.json: No such file or directory
+
+== status
+start_utc=2026-11-17T22:59:58Z
+expected_end_utc=2026-11-17T23:04:58Z
+git_head=180a417d72fe497c8d0ff28d800c52e5af8e352d
+daemon_sha256=8b5d70d86ed2e2fc827412d3cabe1215f978c5f6d09d47e82c8e8015ff676156
+now_utc=2026-11-17T23:01:47Z
+--- containers
+soakb15-driver	Up About a minute
+soakb15-ref1	Up About a minute
+soakb15-ref2	Up About a minute
+soakb15-rs1	Up About a minute
+soakb15-rs2	Up About a minute
+soakb15-samp-ref1	Up About a minute
+soakb15-samp-ref2	Up About a minute
+soakb15-samp-rs1	Up About a minute
+soakb15-samp-rs2	Up About a minute
+soakb15-tracker	Up About a minute
+--- host watcher: alive
+--- disk (HK-13)
+/dev/disk3s5   460Gi   377Gi    57Gi    87%    3.8M  600M    1%   /System/Volumes/Data
+352M	target/soak-b15/hk/data
+--- driver counters and latest samples
+phase=running elapsed=99s torrents=10 workload_end=2026-11-17T23:03:04Z finished=False
+name  kind downloads_ok downloads_fa file_check_f  verifies_ok verifies_fai      removes       readds stopstarts_o speed_change action_error      rpc_err restarts_det      crashes        hangs log_panic_li
+ref1  ref             3            0            0            0            0            0            1            2            0            0            0            0            0            0            0
+== clean before collect (must refuse)
+FAIL: the long soak was not collected (scripts/soak-long.sh collect first; FORCE=1 deletes the data anyway)
+== stop
+ Container soakb15-driver Stopping 
+ Container soakb15-driver Stopped 
+ Container soakb15-rs1 Stopping 
+ Container soakb15-rs2 Stopping 
+ Container soakb15-ref1 Stopping 
+ Container soakb15-ref2 Stopping 
+ Container soakb15-rs1 Stopped 
+ Container soakb15-rs2 Stopped 
+ Container soakb15-ref2 Stopped 
+ Container soakb15-ref1 Stopped 
+ Container soakb15-driver Stopping 
+ Container soakb15-driver Stopped 
+ Container soakb15-ref1 Stopping 
+ Container soakb15-ref2 Stopping 
+ Container soakb15-rs1 Stopping 
+ Container soakb15-rs2 Stopping 
+ Container soakb15-tracker Stopping 
+ Container soakb15-ref1 Stopped 
+ Container soakb15-ref2 Stopped 
+ Container soakb15-rs2 Stopped 
+ Container soakb15-rs1 Stopped 
+ Container soakb15-tracker Stopped 
+time_to_exit ref1 exit=0 finished=2026-11-17T23:01:59.38998299Z session_close_dt=0.79
+time_to_exit ref2 exit=0 finished=2026-11-17T23:02:00.542091301Z session_close_dt=1.94
+time_to_exit rs1 exit=0 finished=2026-11-17T23:01:58.781017868Z session_close_dt=0.18
+time_to_exit rs2 exit=0 finished=2026-11-17T23:01:59.424671761Z session_close_dt=0.82
+stopped; data under target/soak-b15/hk/data; scripts/soak-long.sh collect, then clean
+== collect
+collected into /Users/amartins/Desktop/1um/rusty-transmission/target/wt/TB15-RW-30/ci-logs/soak-b15/hk; summary: /private/tmp/claude-501/-Users-amartins-Desktop-1um-rusty-transmission/cf59c969-0bc0-433a-bddc-4fd43cb99450/scratchpad/hk-results.md
+== collected files
+total 128
+drwxr-xr-x  15 amartins  staff   480 Nov 17 19:59 .
+drwxr-xr-x   5 amartins  staff   160 Nov 17 19:59 ..
+-rw-r--r--   1 amartins  staff  1154 Nov 17 20:02 container-states.txt
+-rw-r--r--@  1 amartins  staff  4902 Nov 17 20:02 counters.json
+-rw-r--r--   1 amartins  staff   418 Nov 17 20:02 disk-usage.txt
+-rw-r--r--   1 amartins  staff  4598 Nov 17 20:02 driver-container-tail.txt
+-rw-r--r--   1 amartins  staff  4598 Nov 17 20:02 driver.log
+-rw-r--r--   1 amartins  staff    35 Nov 17 20:02 last-sync.txt
+-rw-r--r--   1 amartins  staff  2271 Nov 17 20:02 ref1.log
+-rw-r--r--   1 amartins  staff  2347 Nov 17 20:02 ref2.log
+-rw-r--r--   1 amartins  staff  2291 Nov 17 20:02 rs1.log
+-rw-r--r--   1 amartins  staff  2059 Nov 17 20:02 rs2.log
+-rw-r--r--@  1 amartins  staff  1229 Nov 17 20:02 samples.csv
+-rw-r--r--   1 amartins  staff   980 Nov 17 20:02 start-info.txt
+-rw-r--r--   1 amartins  staff  1354 Nov 17 20:02 tracker-summary.txt
+64	/Users/amartins/Desktop/1um/rusty-transmission/target/wt/TB15-RW-30/ci-logs/soak-b15/hk
+tracker.log summary (counts include rotated chunks; the log itself is not collected)
+      15  ANNOUNCE event=completed
+      78  ANNOUNCE event=none
+      48  ANNOUNCE event=started
+      48  ANNOUNCE event=stopped
+      19  SCRAPE
+       1  tracker
+first: 23:00:00.654 tracker listening on tcp+udp 6969 config={"interval": 30, "min_interval": 15, "noncompact": 0, "fail": "", "delay": 0.0, "expire": 0, "allow": ""}
+last:  23:01:59.467 ANNOUNCE proto=http ih=7647745f5212 peer=192.168.147.2:51413 id=-TR4140- event=stopped left=0 up=0 down=1082173 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+last:  23:01:59.468 ANNOUNCE proto=http ih=05993d631c58 peer=192.168.147.2:51413 id=-TR4140- event=stopped left=0 up=770659 down=1809690 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+last:  23:01:59.468 ANNOUNCE proto=http ih=5fc54eaa2934 peer=192.168.147.2:51413 id=-TR4140- event=stopped left=0 up=51258 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+last:  23:01:59.469 ANNOUNCE proto=http ih=4dec568acc87 peer=192.168.147.2:51413 id=-TR4140- event=stopped left=0 up=272372 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+last:  23:02:00.524 ANNOUNCE proto=http ih=165e10637a2f peer=192.168.147.2:51413 id=-TR4140- event=stopped left=0 up=277536 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+== driver log: scan after rotate
+0
+== clean
+ Container soakb15-rs2 Removed 
+ Network soakb15_soak Removing 
+ Network soakb15_soak Removed 
+== after clean
+bin
+caffeinate.pid
+compose.yml
+soak-long.sh
+soak.sh
+watch.log
+watch.pid
+ls: /Users/amartins/Desktop/1um/rusty-transmission/target/wt/TB15-RW-30/target/soak-b15/hk/data: No such file or directory

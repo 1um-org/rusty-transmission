@@ -7,7 +7,10 @@
 #   scripts/soak.sh collect   copy samples, logs, counters, container states to OUT and write the results doc
 #   scripts/soak.sh clean     remove the containers (data under SOAK_DIR stays)
 #   long mode (SOAK_MODE=long, set by soak-long.sh) adds: image snapshot tags, uncollected-run guard, host watcher
-#   (caffeinate, 10 min sync), `sync` and `watch`.
+#   (caffeinate, 10 min rotate+sync), `sync`, `rotate` and `watch`; HK-13: the Rust daemon is the binary of TX_IMAGE
+#   (rusty-transmission/transmission:latest; refuses a dirty tree or an image of another commit, FORCE=1 overrides; SRC_BIN=<dir> uses
+#   a host build instead), disk preflight (peak + 2 GiB free, SOAK_FAKE_FREE_BYTES fakes df), logs/*.log copytruncate at ROTATE_BYTES
+#   (20 MiB), sync/collect keep only small files + last 2 MiB of driver/daemon logs + a tracker summary, clean deletes data/ after collect.
 # Env (everything is derived from these; the defaults are the unchanged Phase 4 paths and names):
 #   PROJ=soak (compose project; container names $PROJ-*, network ${PROJ}_soak), SOAK_DIR=target/soak, BIN_DIR=target/soak-bin,
 #   SOAK_OUT=ci-logs/soak-p4, SOAK_RESULTS=docs/phase4/U6-soak-results.md, COMPOSE=docker/soak/compose.yml,
@@ -50,16 +53,88 @@ rel() { printf '%s' "${1#"$root"/}"; }
 self() { if [ "$MODE" = long ]; then echo scripts/soak-long.sh; else echo scripts/soak.sh; fi; }
 running() { docker ps --filter "label=com.docker.compose.project=$PROJ" --format '{{.Names}}' | grep -qE "^$PROJ-(driver|ref1|ref2|rs1|rs2)\$"; }
 
+# HK-13 (iii): long mode. Peak = 4 holders x seed set + work/ payload sources (one more seed set) + logs/samples (0.3 GiB);
+# the seed set is the catalog of tools/soak/driver.py for SOAK_NTORRENTS. Refuses below peak + 2 GiB free (FORCE does not override).
+# SOAK_FAKE_FREE_BYTES replaces the df figure (test hook).
+preflight_disk() {
+  local line
+  line=$(python3 -I - "$(python3 -I tools/soak/catalog_size.py "${SOAK_NTORRENTS:-40}")" "$LONG" <<'PY'
+import os, shutil, sys
+seed, path = int(sys.argv[1]), sys.argv[2]
+while not os.path.exists(path):
+    path = os.path.dirname(path)
+G = 1 << 30
+peak = 4 * seed + seed + int(0.3 * G)
+need = peak + 2 * G
+fake = os.environ.get("SOAK_FAKE_FREE_BYTES")
+free = int(fake) if fake else shutil.disk_usage(path).free
+print("%s peak=%.2f GiB (4 holders x %.0f MiB seed set + work %.0f MiB + logs 0.3 GiB) need=%.2f GiB (peak + 2 GiB) free=%.2f GiB on %s%s" % (
+    "OK" if free >= need else "FAIL", peak / G, seed / 1048576, seed / 1048576, need / G, free / G, path, " (faked)" if fake else ""))
+sys.exit(0 if free >= need else 1)
+PY
+  ) ; rc=$?
+  echo "preflight: $line"
+  [ "$rc" = 0 ] || { echo "FAIL: not enough free disk for the long soak"; exit 1; }
+}
+
+# HK-13: copytruncate rotation of $SOAK_DIR/logs/*.log at ROTATE_BYTES (20 MiB). The daemons and the tracker append (>>), so
+# truncating in place is safe. One rotated copy (.log.1) is kept; tracker event counts of every rotated chunk are accumulated in
+# logs/tracker-counts.json so the collected summary stays complete. (driver.py re-reads a log that shrank.)
+cmd_rotate() {
+  python3 -I - "$SOAK_DIR/logs" "${ROTATE_BYTES:-20971520}" <<'PY'
+import glob, json, os, re, shutil, sys
+d, limit = sys.argv[1], int(sys.argv[2])
+for f in sorted(glob.glob(os.path.join(d, "*.log"))):
+    if os.path.getsize(f) < limit:
+        continue
+    if os.path.basename(f) == "tracker.log":
+        cj = os.path.join(d, "tracker-counts.json")
+        try:
+            acc = json.load(open(cj))
+        except (OSError, ValueError):
+            acc = {"counts": {}, "first": None}
+        for line in open(f, errors="replace"):
+            parts = line.split()
+            if len(parts) < 2:
+                continue
+            if acc["first"] is None:
+                acc["first"] = line.rstrip()
+            m = re.search(r"\bevent=(\w+)", line)
+            k = parts[1] + (" event=" + m.group(1) if m else "")
+            acc["counts"][k] = acc["counts"].get(k, 0) + 1
+        json.dump(acc, open(cj, "w"))
+    shutil.copyfile(f, f + ".1")
+    open(f, "w").close()
+    print("rotated %s (%d bytes)" % (f, os.path.getsize(f + ".1")))
+PY
+}
+
 cmd_start() {
   if running && [ "${FORCE:-}" != 1 ]; then
     echo "FAIL: a $([ "$MODE" = long ] && echo 'long soak' || echo soak) is running ($(self) status; FORCE=1 replaces it)"; exit 1
   fi
   PROFILE="${PROFILE:-release}"
-  if [ "$MODE" = long ]; then src="${SRC_BIN:-target/linux/release}"; else src="${SRC_BIN:-target/linux/$PROFILE}"; fi
-  case "$src" in /*) ;; *) src="$root/$src" ;; esac
-  [ -x "$src/transmission-daemon" ] || { echo "FAIL: $src/transmission-daemon missing"; exit 1; }
+  src_image=
+  if [ "$MODE" = long ] && [ -z "${SRC_BIN:-}" ]; then
+    # HK-13 (ii): the Rust daemon of the long soak is the binary of the final image, not a host build
+    src_image="${TX_IMAGE:-rusty-transmission/transmission:latest}"; src="image $src_image"
+    docker image inspect "$src_image" >/dev/null 2>&1 || { echo "FAIL: image $src_image missing"; exit 1; }
+  else
+    if [ "$MODE" = long ]; then src="$SRC_BIN"; else src="${SRC_BIN:-target/linux/$PROFILE}"; fi
+    case "$src" in /*) ;; *) src="$root/$src" ;; esac
+    [ -x "$src/transmission-daemon" ] || { echo "FAIL: $src/transmission-daemon missing"; exit 1; }
+  fi
   docker image inspect $REF_SRC $DEV_SRC >/dev/null || { echo "FAIL: images missing"; exit 1; }
   if [ "$MODE" = long ]; then
+    preflight_disk
+    if [ -n "$src_image" ] && [ "${FORCE:-}" != 1 ]; then
+      head_sha=$(git rev-parse HEAD)
+      img_commit=$(docker image inspect -f '{{index .Config.Labels "org.rusty-transmission.git-commit"}}' "$src_image")
+      img_dirty=$(docker image inspect -f '{{index .Config.Labels "org.rusty-transmission.git-dirty"}}' "$src_image")
+      if [ -n "$(git status --porcelain --untracked-files=no -- . ':(exclude)ci-logs')" ]; then echo "FAIL: the working tree is dirty (commit or stash first; FORCE=1 overrides)"; exit 1; fi
+      if [ "$img_commit" != "$head_sha" ]; then echo "FAIL: $src_image was built from ${img_commit:-unknown}, HEAD is $head_sha (rebuild the image; FORCE=1 overrides)"; exit 1; fi
+      if [ "$img_dirty" != clean ]; then echo "FAIL: $src_image was built from a dirty tree (git-dirty=${img_dirty:-unknown}; FORCE=1 overrides)"; exit 1; fi
+    fi
     # refuse to delete an uncollected run (A15-B10): collect writes $LONG/collected
     if [ -e "$SOAK_DIR/start-info.txt" ] && [ ! -e "$LONG/collected" ] && [ "${FORCE:-}" != 1 ]; then
       echo "FAIL: the previous long soak was not collected ($(self) collect first; FORCE=1 deletes it)"; exit 1
@@ -76,7 +151,16 @@ cmd_start() {
     rm -rf "$BIN_DIR"
   fi
   mkdir -p "$BIN_DIR/lib" "$BIN_DIR/tools"
-  cp "$src/transmission-daemon" "$BIN_DIR/"; [ -x "$src/transmission-remote" ] && cp "$src/transmission-remote" "$BIN_DIR/"
+  if [ -n "$src_image" ]; then
+    # the binaries of the final image (a throwaway container of this PROJ, removed right after the copy)
+    docker rm -f "$PROJ-extract" >/dev/null 2>&1
+    docker create --name "$PROJ-extract" "$src_image" >/dev/null || { echo "FAIL: docker create $src_image"; exit 1; }
+    docker cp "$PROJ-extract:/usr/local/bin/transmission-daemon" "$BIN_DIR/" && docker cp "$PROJ-extract:/usr/local/bin/transmission-remote" "$BIN_DIR/"; rc=$?
+    docker rm -f "$PROJ-extract" >/dev/null 2>&1
+    [ "$rc" = 0 ] && [ -x "$BIN_DIR/transmission-daemon" ] || { echo "FAIL: cannot copy the daemon out of $src_image"; exit 1; }
+  else
+    cp "$src/transmission-daemon" "$BIN_DIR/"; [ -x "$src/transmission-remote" ] && cp "$src/transmission-remote" "$BIN_DIR/"
+  fi
   cp tools/swarm/tracker.py tools/swarm/addroute.py "$BIN_DIR/"
   cp tools/swarm/swarm.py "$BIN_DIR/lib/"
   cp tools/soak/driver.py tools/soak/sampler.py tools/soak/analyse.py tools/soak/panic_pattern.py "$BIN_DIR/tools/"
@@ -106,8 +190,14 @@ cmd_start() {
     echo "git_head=$(git rev-parse HEAD)"
     if [ "$MODE" = long ]; then echo "git_dirty_crates=$(git status --short crates | grep -v 'transmission-test-' | tr '\n' ' ')"
     else echo "git_dirty_crates=$(git status --short crates | tr '\n' ' ')"; fi
-    echo "daemon_binary=$src/transmission-daemon (copied to $(rel "$BIN_DIR")/)"
-    echo "daemon_binary_mtime=$(mtime_iso "$src/transmission-daemon")"
+    if [ -n "$src_image" ]; then
+      echo "daemon_binary=/usr/local/bin/transmission-daemon of $src_image (copied to $(rel "$BIN_DIR")/)"
+      echo "tx_image=$(docker image inspect -f '{{.Id}}' "$src_image") ($src_image)"
+      echo "tx_image_git_commit=$(docker image inspect -f '{{index .Config.Labels "org.rusty-transmission.git-commit"}}' "$src_image") dirty=$(docker image inspect -f '{{index .Config.Labels "org.rusty-transmission.git-dirty"}}' "$src_image")"
+    else
+      echo "daemon_binary=$src/transmission-daemon (copied to $(rel "$BIN_DIR")/)"
+      echo "daemon_binary_mtime=$(mtime_iso "$src/transmission-daemon")"
+    fi
     echo "daemon_sha256=$sha"
     [ -f "$BIN_DIR/transmission-remote" ] && echo "remote_sha256=$(sha256_of "$BIN_DIR/transmission-remote")"
     if [ "$MODE" = long ]; then
@@ -138,6 +228,7 @@ cmd_watch() {
   [ "$MODE" = long ] || { echo "watch is long mode only"; exit 2; }
   # copies evidence every 10 minutes until the driver container has exited and one more sync has run
   while true; do
+    cmd_rotate >/dev/null 2>&1
     cmd_sync >/dev/null 2>&1
     st=$(docker inspect -f '{{.State.Status}}' "$PROJ-driver" 2>/dev/null || echo gone)
     [ "$st" != running ] && [ "$st" != created ] && { sleep 30; cmd_sync >/dev/null 2>&1; break; }
@@ -149,14 +240,49 @@ cmd_sync() {
   [ "$MODE" = long ] || { echo "sync is long mode only"; exit 2; }
   [ -f "$SOAK_DIR/start-info.txt" ] || { echo "no soak data"; return 1; }
   mkdir -p "$OUT"
-  cp "$SOAK_DIR"/samples.csv "$SOAK_DIR"/driver.log "$SOAK_DIR"/start-info.txt "$OUT/" 2>/dev/null
-  cp "$SOAK_DIR"/counters.json "$SOAK_DIR"/crash-*.txt "$SOAK_DIR"/logs/*.log "$OUT/" 2>/dev/null
+  # HK-13: small files whole, driver.log and every daemon log as the last 2 MiB, tracker.log as a summary (about 3 MB at 72 h)
+  cp "$SOAK_DIR"/samples.csv "$SOAK_DIR"/start-info.txt "$OUT/" 2>/dev/null
+  cp "$SOAK_DIR"/counters.json "$SOAK_DIR"/crash-*.txt "$OUT/" 2>/dev/null
+  tail -c 2097152 "$SOAK_DIR/driver.log" >"$OUT/driver.log" 2>/dev/null
+  for n in ref1 ref2 rs1 rs2; do tail -c 2097152 "$SOAK_DIR/logs/$n.log" >"$OUT/$n.log" 2>/dev/null; done
+  tracker_summary >"$OUT/tracker-summary.txt"
   { for c in tracker ref1 ref2 rs1 rs2 samp-ref1 samp-ref2 samp-rs1 samp-rs2 driver; do
       docker inspect -f "soak-$c {{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} started={{.State.StartedAt}} finished={{.State.FinishedAt}}" "$PROJ-$c" 2>&1 | sed "s/$PROJ-/soak-/g"
     done; } >"$OUT/container-states.txt"
   docker logs "$PROJ-driver" 2>&1 | tail -200 >"$OUT/driver-container-tail.txt"
   du -sh "$SOAK_DIR"/dl/* 2>/dev/null >"$OUT/disk-usage.txt"
   echo "last_sync_utc=$(date -u +%FT%TZ)" >"$OUT/last-sync.txt"
+}
+
+tracker_summary() {
+  python3 -I - "$SOAK_DIR/logs" <<'PY'
+import json, os, re, sys
+d = sys.argv[1]
+try:
+    acc = json.load(open(os.path.join(d, "tracker-counts.json")))
+except (OSError, ValueError):
+    acc = {"counts": {}, "first": None}
+counts, first, last, n = dict(acc["counts"]), acc["first"], [], 0
+try:
+    for line in open(os.path.join(d, "tracker.log"), errors="replace"):
+        parts = line.split()
+        if len(parts) < 2:
+            continue
+        n += 1
+        first = first or line.rstrip()
+        last = (last + [line.rstrip()])[-5:]
+        m = re.search(r"\bevent=(\w+)", line)
+        k = parts[1] + (" event=" + m.group(1) if m else "")
+        counts[k] = counts.get(k, 0) + 1
+except OSError as e:
+    print("tracker.log: %s" % e)
+print("tracker.log summary (counts include rotated chunks; the log itself is not collected)")
+for k in sorted(counts):
+    print("%8d  %s" % (counts[k], k))
+print("first: %s" % first)
+for l in last:
+    print("last:  %s" % l)
+PY
 }
 
 cmd_status() {
@@ -166,6 +292,11 @@ cmd_status() {
   echo "--- containers"
   docker ps -a --filter "label=com.docker.compose.project=$PROJ" --format '{{.Names}}\t{{.Status}}' | sort
   if [ "$MODE" = long ]; then echo "--- host watcher: $(ps -p "$(cat "$LONG/watch.pid" 2>/dev/null)" -o pid= >/dev/null 2>&1 && echo alive || echo not running)"; fi
+  if [ "$MODE" = long ]; then
+    echo "--- disk (HK-13)"
+    df -h "$LONG" | tail -1
+    du -sh "$SOAK_DIR" 2>/dev/null | sed "s#$root/##"
+  fi
   echo "--- driver counters and latest samples"
   python3 - "$SOAK_DIR" <<'PY'
 import csv, json, os, sys
@@ -225,8 +356,14 @@ PY
 
 cmd_collect() {
   if [ "$MODE" = long ]; then
+    cmd_rotate >/dev/null 2>&1
     cmd_sync || exit 1
-    python3 tools/soak/analyse.py --dir "$OUT" --out "$RESULTS" || exit 1
+    # analyse reads the whole driver and daemon logs: stage them (full) beside the trimmed copies in OUT, which are what stays in ci-logs
+    stage="$LONG/stage"; rm -rf "$stage"; mkdir -p "$stage"
+    cp "$OUT"/samples.csv "$OUT"/start-info.txt "$OUT"/counters.json "$OUT"/crash-*.txt "$OUT"/container-states.txt "$stage/" 2>/dev/null
+    cp "$SOAK_DIR/driver.log" "$stage/"; for n in ref1 ref2 rs1 rs2; do cp "$SOAK_DIR/logs/$n.log" "$stage/" 2>/dev/null; done
+    python3 tools/soak/analyse.py --dir "$stage" --out "$RESULTS" || exit 1
+    rm -rf "$stage"
     echo "collected_utc=$(date -u +%FT%TZ)" >"$LONG/collected"
     echo "collected into $OUT; summary: $(rel "$RESULTS")"
     return
@@ -247,8 +384,21 @@ cmd_collect() {
 }
 
 cmd_clean() {
+  # long mode: data is deleted only after collect (FORCE=1 overrides), before anything is stopped
+  if [ "$MODE" = long ] && [ -e "$SOAK_DIR/start-info.txt" ] && [ ! -e "$LONG/collected" ] && [ "${FORCE:-}" != 1 ]; then
+    echo "FAIL: the long soak was not collected ($(self) collect first; FORCE=1 deletes the data anyway)"; exit 1
+  fi
   "${C[@]}" down -v --remove-orphans -t 30
   if [ "$MODE" = long ]; then
+    docker rm -f "$PROJ-extract" >/dev/null 2>&1
+    # data/ and work/ (written by containers; fall back to a container of the reference image if the host cannot delete them)
+    case "$SOAK_DIR" in
+      "$root"/target/*|"$LONG"/*)
+        rm -rf "$SOAK_DIR" 2>/dev/null
+        if [ -e "$SOAK_DIR" ]; then docker run --rm -v "$(dirname "$SOAK_DIR"):/t" $REF_SRC sh -c "rm -rf /t/$(basename "$SOAK_DIR")"; fi ;;
+      *) echo "refusing to delete $SOAK_DIR (outside $root/target and $LONG)" ;;
+    esac
+    rm -f "$LONG/collected"
     [ -f "$LONG/watch.pid" ] && kill "$(cat "$LONG/watch.pid")" 2>/dev/null
     [ -f "$LONG/caffeinate.pid" ] && kill "$(cat "$LONG/caffeinate.pid")" 2>/dev/null
     docker rmi "$REF_TAG" "$DEV_TAG" >/dev/null 2>&1; true
@@ -258,10 +408,11 @@ cmd_clean() {
 case "${1:-}" in
   start) cmd_start ;;
   watch) cmd_watch ;;
+  rotate) cmd_rotate ;;
   sync) cmd_sync ;;
   status) cmd_status ;;
   stop) cmd_stop ;;
   collect) cmd_collect ;;
   clean) cmd_clean ;;
-  *) if [ "$MODE" = long ]; then echo "usage: $0 start|status|sync|stop|collect|clean"; else echo "usage: $0 start|status|stop|collect|clean"; fi; exit 2 ;;
+  *) if [ "$MODE" = long ]; then echo "usage: $0 start|status|sync|rotate|stop|collect|clean"; else echo "usage: $0 start|status|stop|collect|clean"; fi; exit 2 ;;
 esac

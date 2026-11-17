@@ -651,7 +651,9 @@ def scan_logs(offsets):
         try:
             size = os.path.getsize(path)
             off = offsets.get(name, 0)
-            if size <= off:
+            if size < off:      # HK-13: the soak harness truncates a log in place (copytruncate at 20 MiB): read from the start
+                off = 0
+            if size == off:
                 continue
             with open(path, "rb") as f:
                 f.seek(off)

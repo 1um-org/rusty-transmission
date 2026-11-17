@@ -10,7 +10,7 @@ x-common: &common
   networks: [soak]
   logging:
     driver: json-file
-    options: {max-size: "50m", max-file: "3"}
+    options: {max-size: "10m", max-file: "2"}   # 10 containers, at most 200 MB (HK-13)
 
 x-daemon: &daemon
   <<: *common
