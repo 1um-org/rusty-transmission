@@ -7676,10 +7676,12 @@ pub fn tr_sessionGetQueueEnabled(session: *const tr_session, dir: tr_direction) 
 //|
 pub fn tr_sessionSetQueueStalledMinutes(session: *mut tr_session, minutes: i32) {
     TR_ASSERT!(!session.is_null());
-    TR_ASSERT!(minutes > 0);
+    // [deviation: session.561] upstream asserts minutes > 0 (abort in debug, wraps to SIZE_MAX in release): a value
+    // <= 0 is rejected here (old value kept) so no caller (RPC, settings, C API) can reach the narrowing.
+    let Some(minutes) = usize::try_from(minutes).ok().filter(|m| *m > 0) else { return };
     // SAFETY: the pointer is live for the duration of this access (as upstream)
     let session = unsafe { &mut *session };
-    session.settings_.queue_stalled_minutes = minutes as usize;
+    session.settings_.queue_stalled_minutes = minutes;
 }
 //| void tr_sessionSetQueueStalledEnabled(tr_session* session, bool is_enabled)
 //| {
@@ -7730,7 +7732,8 @@ pub fn tr_sessionGetQueueStalledMinutes(session: *const tr_session) -> usize {
 //|
 pub fn tr_sessionSetAntiBruteForceThreshold(session: *mut tr_session, max_bad_requests: i32) {
     TR_ASSERT!(!session.is_null());
-    TR_ASSERT!(max_bad_requests > 0);
+    // [deviation: session.562] same as session.561: max_bad_requests <= 0 is rejected (old value kept), not asserted.
+    let Some(max_bad_requests) = usize::try_from(max_bad_requests).ok().filter(|m| *m > 0) else { return };
     // [deviation: session.454] rpc_server_ is an Option in Rust; upstream dereferences it unconditionally.
     // SAFETY: the pointer is live for the duration of this access (as upstream)
     let session = unsafe { &mut *session };

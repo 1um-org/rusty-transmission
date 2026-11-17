@@ -937,3 +937,20 @@ TEST_F!(SessionTest, p6BandwidthGroupLimitsSurviveRestart, |this| {
     EXPECT_EQ!(77.0, down);
     EXPECT_EQ!(33.0, up);
 });
+
+// [p6-fix: BUG-19 tail] not translated from upstream: out-of-range values reaching the two session setters (RPC
+// session_set, C API) are rejected and the old value kept; they used to abort in debug and wrap to usize::MAX in release.
+TEST_F!(SessionTest, bug19TailRejectsNonPositiveNarrowing, |this| {
+    tr_sessionSetQueueStalledMinutes(this.session_, 7);
+    tr_sessionSetAntiBruteForceThreshold(this.session_, 9);
+    for bad in [0, -1, i32::MIN] {
+        tr_sessionSetQueueStalledMinutes(this.session_, bad);
+        tr_sessionSetAntiBruteForceThreshold(this.session_, bad);
+        EXPECT_EQ!(7usize, tr_sessionGetQueueStalledMinutes(this.session_));
+        EXPECT_EQ!(9, tr_sessionGetAntiBruteForceThreshold(this.session_));
+    }
+    tr_sessionSetQueueStalledMinutes(this.session_, i32::MAX);
+    tr_sessionSetAntiBruteForceThreshold(this.session_, i32::MAX);
+    EXPECT_EQ!(i32::MAX as usize, tr_sessionGetQueueStalledMinutes(this.session_));
+    EXPECT_EQ!(i32::MAX, tr_sessionGetAntiBruteForceThreshold(this.session_));
+});

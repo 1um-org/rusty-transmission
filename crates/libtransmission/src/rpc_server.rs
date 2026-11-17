@@ -570,9 +570,10 @@ impl tr_rpc_server {
 //|     constexpr void set_anti_brute_force_limit(int limit) noexcept
 //|     {
 impl tr_rpc_server {
-    pub fn set_anti_brute_force_limit(&mut self, limit: i32) {
+    // [deviation: rpc_server.267] takes usize: the callers validate the int (> 0), so no `as usize` narrowing wraps a negative.
+    pub fn set_anti_brute_force_limit(&mut self, limit: usize) {
 //|         settings_.anti_brute_force_limit = limit;
-        self.settings_.anti_brute_force_limit = limit as usize;
+        self.settings_.anti_brute_force_limit = limit;
 //|     }
     }
 }
