@@ -597,7 +597,9 @@ TEST_F!(IPCacheTest, onResponseIPQuery, |this| {
 //|
 //|                 ip_cache_->update_global_addr(type);
                 // [deviation: ip_cache_test.002]
-                ip_cache_mut(this.ip_cache_.as_ref().unwrap()).update_global_addr(type_);
+                // [deviation: ip_cache_test.009]
+    // SAFETY: raw receiver from the caller; the object is live for the call (see deviation row)
+    unsafe { tr_ip_cache::update_global_addr(this.ip_cache_.as_ref().unwrap().get(), type_) };
 //|
 //|                 auto const global_addr = ip_cache_->global_addr(type);
                 // [deviation: ip_cache_test.002]

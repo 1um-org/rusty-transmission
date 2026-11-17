@@ -488,7 +488,7 @@ impl EnableSharedFromThis for tr_ip_cache {
 }
 
 impl tr_ip_cache {
-fn new(mediator_in: &mut dyn tr_ip_cache__Mediator) -> SharedPtr<Self> {
+fn new(mediator_in: *mut dyn tr_ip_cache__Mediator) -> SharedPtr<Self> {
 // [deviation: ip_cache.013]
 let sp = SharedPtr::from_box(Box::new(tr_ip_cache {
     weak_this: WeakPtr::new(),
@@ -500,7 +500,8 @@ let sp = SharedPtr::from_box(Box::new(tr_ip_cache {
     source_addr_mutex_: Default::default(),
     source_addr_: Default::default(),
     source_addr_checked_: Default::default(),
-    upkeep_timers_: [mediator_in.timer_maker().create(), mediator_in.timer_maker().create()],
+    // SAFETY: raw receiver from the caller; the object is live for the call (see deviation row)
+    upkeep_timers_: unsafe { [(*mediator_in).timer_maker().create(), (*mediator_in).timer_maker().create()] },
     has_ip_protocol_: [true, true],
     ix_service_: Default::default(),
 }));
@@ -525,7 +526,7 @@ let r#type: tr_address_type = tr_address_type(i as u8);
 let cb = move || {
 //|             update_addr(type);
 // SAFETY: this_ptr is the live object created above, as upstream's this
-unsafe { (*this_ptr).update_addr(r#type) };
+unsafe { tr_ip_cache::update_addr_raw(this_ptr, r#type) };
 //|         };
 };
 //|         upkeep_timers_[i]->set_callback(cb);
@@ -543,7 +544,7 @@ sp
 //| std::shared_ptr<tr_ip_cache> tr_ip_cache::create(Mediator& mediator)
 //| {
 impl tr_ip_cache {
-pub fn create(mediator: &mut dyn tr_ip_cache__Mediator) -> SharedPtr<tr_ip_cache> {
+pub fn create(mediator: *mut dyn tr_ip_cache__Mediator) -> SharedPtr<tr_ip_cache> {
 //|     return std::shared_ptr<tr_ip_cache>{ new tr_ip_cache{ mediator } };
 return tr_ip_cache::new(mediator);
 //| }
@@ -663,14 +664,32 @@ return false;
 //| void tr_ip_cache::update_addr(tr_address_type type) noexcept
 //| {
 impl tr_ip_cache {
+// [deviation: ip_cache.016] raw receiver
+/// Raw receiver: no `&mut self` is live across the fetch, so the synchronous done callback may re-enter (MIRI-N-01).
+pub unsafe fn update_global_addr(this: *mut Self, r#type: tr_address_type) {
+    // SAFETY: raw receiver from the caller; the object is live for the call (see deviation row)
+    if let Some(options) = unsafe { (*this).prepare_global_addr_query(r#type) } {
+        // SAFETY: the mediator outlives the cache (upstream contract); no reference into *this is live here
+        unsafe { (*(*this).mediator_).fetch(options) };
+    }
+}
+/// Safe wrapper for session.rs (method form). It holds `&mut self` across the fetch; session.rs:5268 should move to update_addr_raw.
 pub fn update_addr(&mut self, r#type: tr_address_type) {
+    // SAFETY: self is a valid object; see update_addr_raw
+    unsafe { Self::update_addr_raw(self as *mut Self, r#type) };
+}
+/// Raw receiver, see update_global_addr.
+pub unsafe fn update_addr_raw(this: *mut Self, r#type: tr_address_type) {
 //|     update_source_addr(type);
-self.update_source_addr(r#type);
+// SAFETY: raw receiver from the caller; the object is live for the call (see deviation row)
+unsafe { (*this).update_source_addr(r#type) };
 //|     if (source_addr(type))
 //|     {
-if self.source_addr(r#type).is_some() {
+// SAFETY: raw receiver from the caller; the object is live for the call (see deviation row)
+if unsafe { (*this).source_addr(r#type) }.is_some() {
 //|         update_global_addr(type);
-self.update_global_addr(r#type);
+// SAFETY: raw receiver from the caller; the object is live for the call (see deviation row)
+unsafe { Self::update_global_addr(this, r#type) };
 //|     }
 }
 //| }
@@ -679,7 +698,7 @@ self.update_global_addr(r#type);
 //| void tr_ip_cache::update_global_addr(tr_address_type type) noexcept
 //| {
 impl tr_ip_cache {
-pub fn update_global_addr(&mut self, r#type: tr_address_type) {
+fn prepare_global_addr_query(&mut self, r#type: tr_address_type) -> Option<tr_web__FetchOptions> {
 //|     auto const ix_service = ix_service_[type];
 let ix_service: usize = self.ix_service_[r#type.0 as usize];
 //|     TR_ASSERT(type < NUM_TR_AF_INET_TYPES);
@@ -693,7 +712,7 @@ TR_ASSERT!(ix_service < IPQueryServices[r#type.0 as usize].len());
 //|     {
 if ix_service == 0 && !self.set_is_updating(r#type) {
 //|         return;
-return;
+return None;
 //|     }
 }
 //|     TR_ASSERT(is_updating_[type] == is_updating_t::YES);
@@ -716,7 +735,7 @@ let done_func: Box<dyn FnMut(&tr_web__FetchResponse)> = Box::new(move |response:
 { let ptr = weak.lock(); if ptr.is_some() {
 //|                 ptr->on_response_ip_query(type, response);
 // SAFETY: ptr keeps the object alive for the duration of the call, as upstream
-unsafe { (*ptr.get()).on_response_ip_query(r#type, response) };
+unsafe { tr_ip_cache::on_response_ip_query(ptr.get(), r#type, response) };
 //|             }
 } }
 //|         },
@@ -732,7 +751,7 @@ options.sndbuf = Some(4096);
 options.rcvbuf = Some(4096);
 //|     mediator_.fetch(std::move(options));
 // SAFETY: mediator_ outlives this object, as upstream
-unsafe { (*self.mediator_).fetch(options) };
+Some(options)
 //| }
 } }
 //|
@@ -824,7 +843,17 @@ self.unset_is_updating(r#type);
 //| void tr_ip_cache::on_response_ip_query(tr_address_type type, tr_web::FetchResponse const& response) noexcept
 //| {
 impl tr_ip_cache {
-pub fn on_response_ip_query(&mut self, r#type: tr_address_type, response: &tr_web__FetchResponse) {
+// SAFETY: raw receiver from the caller; the object is live for the call (see deviation row)
+pub unsafe fn on_response_ip_query(this: *mut Self, r#type: tr_address_type, response: &tr_web__FetchResponse) {
+    // SAFETY: raw receiver from the caller; the object is live for the call (see deviation row)
+    if unsafe { (*this).handle_ip_query_response(r#type, response) } {
+        // SAFETY: raw receiver from the caller; the object is live for the call (see deviation row)
+        unsafe { Self::update_global_addr(this, r#type) };
+    }
+}
+// [deviation: ip_cache.017] raw on_response wrapper, retry flag
+/// Returns true when the caller must retry with the next IP query service.
+fn handle_ip_query_response(&mut self, r#type: tr_address_type, response: &tr_web__FetchResponse) -> bool {
 //|     auto& ix_service = ix_service_[type];
 // [no-equivalent: reference alias; uses below index ix_service_ directly (deviation ip_cache.005)]
 //|     TR_ASSERT(is_updating_[type] == is_updating_t::YES);
@@ -873,9 +902,8 @@ if !success {
 //|         {
 self.ix_service_[r#type.0 as usize] = self.ix_service_[r#type.0 as usize].wrapping_add(1); if self.ix_service_[r#type.0 as usize] < IPQueryServices[r#type.0 as usize].len() {
 //|             update_global_addr(type);
-self.update_global_addr(r#type);
 //|             return;
-return;
+return true;
 //|         }
 }
 //|
@@ -899,6 +927,7 @@ self.upkeep_timers_[r#type.0 as usize].as_mut().unwrap().set_interval(millisecon
 self.ix_service_[r#type.0 as usize] = 0;
 //|     unset_is_updating(type);
 self.unset_is_updating(r#type);
+false
 //| }
 } }
 //|

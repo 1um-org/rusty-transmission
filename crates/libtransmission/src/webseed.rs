@@ -439,22 +439,26 @@ impl Default for tr_webseed_impl__RequestLimit {
 //|     {
 impl tr_webseed_impl {
     pub fn new(
-        tor_in: &mut tr_torrent,
+        tor_in: *mut tr_torrent,
         url: &[u8],
         callback_in: tr_peer_callback_webseed,
         callback_data_in: *mut c_void,
     ) -> Box<Self> {
+        // [deviation: webseed.012] raw torrent pointer; every field initialises through it (no &mut reborrow kept across the raw copy, NW-B8)
         let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
-            base: tr_webseed::new(tor_in),
-            tor: tor_in as *mut tr_torrent,
+            // SAFETY: raw receiver from the caller; the object is live for the call (see deviation row)
+            base: tr_webseed::new(unsafe { &mut *tor_in }),
+            tor: tor_in,
             // [deviation: webseed.006]
             base_url_c_str: shim::c_str(url),
             base_url: url.to_vec(),
             connection_limiter: ConnectionLimiter::new(),
             tasks: BTreeSet::new(),
             idle_timer_: None,
-            have_: tr_bitfield::new(tor_in.piece_count() as usize),
-            bandwidth_: tr_bandwidth::new(Some(tor_in.bandwidth()), false),
+            // SAFETY: raw receiver from the caller; the object is live for the call (see deviation row)
+            have_: tr_bitfield::new(unsafe { (*tor_in).piece_count() } as usize),
+            // SAFETY: raw receiver from the caller; the object is live for the call (see deviation row)
+            bandwidth_: tr_bandwidth::new(Some(unsafe { (*tor_in).bandwidth() }), false),
             callback_: callback_in,
             callback_data_: callback_data_in,
             is_banned_: false,
@@ -1260,7 +1264,7 @@ impl tr_webseed_task {
 //| {
 impl tr_webseed {
     pub fn create(
-        torrent: &mut tr_torrent,
+        torrent: *mut tr_torrent,
         url: &[u8],
         callback: tr_peer_callback_webseed,
         callback_data: *mut c_void,
