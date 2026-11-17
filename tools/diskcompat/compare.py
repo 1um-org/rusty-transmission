@@ -257,7 +257,7 @@ VOLATILE_ALWAYS = {"activity_date", "start_date", "manual_announce_time", "last_
 PERSISTED_TIMES = {"added_date", "done_date"}
 
 
-def diff_views(va, vb, level, keys=("session_get", "torrent_get", "group_get"), drop_id=False):
+def diff_views(va, vb, level, keys=("session_get", "torrent_get", "group_get"), drop_id=False, extra_ignore=()):
     """level 'u3': the U3 normalisation table; 'strict': persisted times (added/done/edit) compared exactly"""
     saved = dict(rpcdiff.NORMALISE)
     try:
@@ -265,6 +265,8 @@ def diff_views(va, vb, level, keys=("session_get", "torrent_get", "group_get"), 
             for k in list(rpcdiff.NORMALISE):
                 if k not in VOLATILE_ALWAYS:
                     rpcdiff.NORMALISE.pop(k)
+        for k in extra_ignore:
+            rpcdiff.NORMALISE[k] = "random per start: type only"
         if drop_id:
             rpcdiff.NORMALISE["id"] = "ids are assigned in load order"
         out = {}
@@ -281,8 +283,17 @@ def diff_views(va, vb, level, keys=("session_get", "torrent_get", "group_get"), 
 
 
 def cum_stats(v):
-    r = json.loads(v["session_stats"])["result"]
-    return r["cumulative_stats"]
+    try:
+        return json.loads(v["session_stats"])["result"]["cumulative_stats"]
+    except (KeyError, TypeError, ValueError):
+        return {}
+
+
+def ntorrents(views):
+    try:
+        return len(prep_view(views["torrent_get"]).d["result"].d["torrents"])
+    except (KeyError, AttributeError, TypeError):
+        return None
 
 
 def stats_check(label, before, after, results, same_session=False):
@@ -294,7 +305,7 @@ def stats_check(label, before, after, results, same_session=False):
     for k in sorted(set(cb) | set(ca)):
         b, a = cb.get(k), ca.get(k)
         if k == "session_count":
-            ok = a == b + 1
+            ok = a is not None and b is not None and a == b + 1
             exp = "after = before + 1"
         elif k == "seconds_active":
             ok = a is not None and b is not None and a >= b
@@ -306,14 +317,16 @@ def stats_check(label, before, after, results, same_session=False):
     results["stats"].append({"label": label, "rows": rows})
 
 
-def view_pair(label, da, db, level, results, keys=("session_get", "torrent_get", "group_get"), drop_id=False, note=""):
+def view_pair(label, da, db, level, results, keys=("session_get", "torrent_get", "group_get"), drop_id=False, note="", extra_ignore=()):
     va, vb = load_views(da), load_views(db)
     if not va or not vb:
         results["views"].append({"label": label, "error": "missing views.json (%s, %s)" % (da, db)})
         return None
-    diffs = diff_views(va["views"], vb["views"], level, keys, drop_id)
-    ntor = len(prep_view(va["views"]["torrent_get"]).d["result"].d["torrents"])
-    ntor_b = len(prep_view(vb["views"]["torrent_get"]).d["result"].d["torrents"])
+    diffs = diff_views(va["views"], vb["views"], level, keys, drop_id, extra_ignore)
+    ntor, ntor_b = ntorrents(va["views"]), ntorrents(vb["views"])
+    if ntor is None or ntor_b is None:
+        results["views"].append({"label": label, "error": "torrents list missing (%s, %s)" % (ntor, ntor_b)})
+        return None
     results["views"].append({"label": label, "level": level, "note": note, "n_torrents": [ntor, ntor_b], "diffs": diffs})
     return va["views"], vb["views"]
 
@@ -377,7 +390,7 @@ def main():
             cb, ca = cum_stats(sa["views"]), cum_stats(sb["views"])
             results["stats"].append({"label": "stats A-%s -> %s (two restarts)" % (src, n), "rows": [
                 {"key": k, "before": cb.get(k), "after": ca.get(k), "expect": "after = before + 2" if k == "session_count" else ("after >= before" if k == "seconds_active" else "equal"),
-                 "ok": (ca.get(k) == cb.get(k) + 2) if k == "session_count" else ((ca.get(k) >= cb.get(k)) if k == "seconds_active" else ca.get(k) == cb.get(k))}
+                 "ok": (ca.get(k) is not None and cb.get(k) is not None and ca.get(k) == cb.get(k) + 2) if k == "session_count" else ((ca.get(k) is not None and cb.get(k) is not None and ca.get(k) >= cb.get(k)) if k == "seconds_active" else ca.get(k) == cb.get(k))}
                 for k in sorted(cb)]})
         view_pair("C views %s vs the middle step %s (ids exact, strict)" % (n, mid), P(mid), P(n), "strict", results)
     # ---- cold cases ----------------------------------------------------------------------------
@@ -401,7 +414,7 @@ def main():
                     view_pair("cold1-%s views: %s after load vs A-%s before stop (session only)" % (src, impl, src), P("A-" + src), P("cold1-%s-by-%s" % (src, impl)), "u3", results, keys=("session_get",))
     if exists("cold2-by-ref") and exists("cold2-by-rust"):
         compare_trees("cold2 (schedule on, random port on start): files by ref vs by rust (peer-port normalised)", P("cold2-by-ref/cfg"), P("cold2-by-rust/cfg"), "random-port", results)
-        view_pair("cold2 views: ref vs rust (session_get; peer_port ignored below)", P("cold2-by-ref"), P("cold2-by-rust"), "strict", results, keys=("session_get",))
+        view_pair("cold2 views: ref vs rust (session_get; peer_port random per start, type only)", P("cold2-by-ref"), P("cold2-by-rust"), "strict", results, keys=("session_get",), extra_ignore=("peer_port",))
         for impl in ("ref", "rust"):
             p = P("cold2-by-%s/cfg/settings.json" % impl)
             if os.path.exists(p):

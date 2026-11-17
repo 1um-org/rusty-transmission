@@ -104,14 +104,18 @@ def main():
             break
         except OSError:
             time.sleep(0.5)
+    else:
+        sys.exit("daemon not ready")
     lines = []
     seq = 0
+    silent = []
     for args in COMMANDS:
         before = len(Proxy.log)
         r = subprocess.run(["/usr/local/bin/transmission-remote", "127.0.0.1:9092"] + args, capture_output=True, text=True, timeout=60)
         new = Proxy.log[before:]
         sys.stderr.write("%-60s rc=%d requests=%d\n" % (" ".join(args)[:60], r.returncode, len(new)))
         if args != ["--exit"] and not new:
+            silent.append(" ".join(args))
             continue
         lines.append({"op": "settle"})
         for body in new:
@@ -121,6 +125,8 @@ def main():
             lines.append({"id": "remote.%04d.%s" % (seq, "".join(c if c.isalnum() or c in "-_." else "_" for c in "_".join(args))[:50]),
                           "raw": body, "note": "transmission-remote " + " ".join(args)[:200]})
     lines.append({"op": "await_gone", "s": 40})
+    if silent:
+        sys.stderr.write("no request captured for: %s\n" % "; ".join(silent))
     with open(OUT, "w") as f:
         for l in lines:
             f.write(json.dumps(l, ensure_ascii=False) + "\n")
@@ -129,6 +135,8 @@ def main():
         daemon.wait(10)
     except Exception:
         daemon.kill()
+    if silent:
+        sys.exit(1)
     print("captured %d requests from %d invocations" % (seq, len(COMMANDS)))
 
 

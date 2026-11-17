@@ -58,10 +58,16 @@ def main():
     P("")
 
     groups = []
+    missing = []
     for e in manifest:
         p = os.path.join(a.results, e["group"] + ".json")
         if os.path.exists(p):
             groups.append((e, json.load(open(p))))
+        else:
+            missing.append(e["group"])
+            P("!! group %s: no result file" % e["group"])
+    P("groups without result file: %d" % len(missing))
+    P("")
 
     # ---------------- per-group summary ---------------------------------------------------------
     P("== groups")
@@ -233,7 +239,7 @@ def main():
                 try:
                     d, _ = rpcdiff._bdec(open(os.path.join(rd, f), "rb").read(), 0)
                     rl = d.get(b"ratio-limit")
-                    info.append("resume ratio-limit=%s" % (rl[0] if rl is None else {k.decode(): v[0] for k, v in rl[0].items()}))
+                    info.append("resume ratio-limit=%s" % ("absent" if rl is None else {k.decode(): v[0] for k, v in rl[0].items()}))
                 except Exception as ex_:
                     info.append("resume unreadable (%s)" % type(ex_).__name__)
             if not fs:
@@ -246,6 +252,8 @@ def main():
     for e, r in groups:
         P("-- group %s" % e["group"])
         for s in r["steps"]:
+            if s.get("settle_timeout"):
+                P("SETTLE-TIMEOUT %s (a torrent was still checking or downloading; the step ran unsettled)" % s["id"])
             if s["diffs"]:
                 kinds = collections.Counter(d["kind"] for d in s["diffs"])
                 P("DIFF %s  [%s]" % (s["id"], ", ".join("%s x%d" % kv for kv in kinds.items())))
@@ -256,6 +264,8 @@ def main():
                "classes": [{"kind": k[0], "path": k[1], "count": v["count"], "requests": sorted(v["reqs"])[:10]}
                            for k, v in classes.items()], "differing_requests": digest}, open(a.json, "w"), indent=0)
     print("wrote %s: %d requests, %d identical, %d differing, %d classes" % (a.out, tot_req, tot_ok, tot_diff, len(classes)))
+    if missing:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

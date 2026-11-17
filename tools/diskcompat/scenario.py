@@ -68,12 +68,16 @@ SESSION_LAST = {"start_added_torrents": False, "trash_original_torrent_files": T
 
 
 class Rpc:
-    def __init__(self, host, log):
-        self.dm = rpcdiff.Daemon("d", host, timeout=60)
+    def __init__(self, dm, log):
+        self.dm = dm
         self.n = 0
         self.log = log
 
     def call(self, method, params=None, expect_ok=True, note=""):
+        if isinstance(params, dict) and None in (params.get("ids") or []):
+            # an id whose torrent_add failed: skip the call and record it (a failure for main's exit code)
+            self.log.append({"method": method, "note": note, "params": "", "ok": False, "resp": "skipped: missing torrent id"})
+            return None, ""
         self.n += 1
         body = {"jsonrpc": "2.0", "method": method, "id": self.n}
         if params is not None:
@@ -199,12 +203,11 @@ def main():
     ap.add_argument("--cold-wait", type=float, default=0.0)
     a = ap.parse_args()
     log = []
-    dm = rpcdiff.Daemon("d", a.host)
+    dm = rpcdiff.Daemon("d", a.host, timeout=60)
     if not rpcdiff.wait_ready(dm):
         print("daemon not ready", file=sys.stderr)
         return 1
-    rpc = Rpc(a.host, log)
-    rpc.dm = dm
+    rpc = Rpc(dm, log)
     dm.rpc(b"{}")
     ids = {}
     if a.cmd == "populate":
@@ -218,7 +221,7 @@ def main():
     print("%s: %d calls, %d failed" % (a.cmd, len(log), len(failed)))
     for l in failed:
         print("  FAILED", l["method"], l["note"], l["resp"][:200])
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

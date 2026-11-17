@@ -265,6 +265,8 @@ class Templ:
             if v.startswith("@repeat:"):
                 ch, n = v[8:].rsplit(":", 1)
                 return ch * int(n)
+            if re.match(r"@[A-Za-z_]+:", v):
+                raise ValueError("unknown template token %r" % v)
             return v
         if isinstance(v, list):
             return [self.sub(x) for x in v]
@@ -292,8 +294,10 @@ class Templ:
                 rep = ",".join(str(i) for i in range(1, int(name)))
             elif kind == "many_keys":
                 rep = ",".join('"k%d":%d' % (i, i) for i in range(int(name)))
-            else:
+            elif kind in ("b64", "hash", "HASH", "file"):
                 rep = str(self.sub("@%s:%s" % (kind, name)))
+            else:
+                raise ValueError("unknown template token {{%s}}" % tok)
             s = s[:a] + rep + s[b + 2 :]
         return s
 
@@ -432,6 +436,12 @@ class Differ:
         if canon == "torrents" or k == "torrents":
             a2, ka = self.table_to_objects(a)
             b2, kb = self.table_to_objects(b)
+            if ka is not None and kb is not None:
+                rows_a = [r for r in a[1:] if isinstance(r, list)]
+                rows_b = [r for r in b[1:] if isinstance(r, list)]
+                for i, (ra_, rb_) in enumerate(zip(rows_a, rows_b)):
+                    if len(ra_) != len(rb_) or len(ra_) != len(ka):
+                        self.add("array-length", "%s[%d]" % (p, i), "len %d (keys %d)" % (len(ra_), len(ka)), "len %d (keys %d)" % (len(rb_), len(kb)))
             if (ka is None) != (kb is None):
                 self.add("type", p, a, b)
                 return
@@ -523,18 +533,22 @@ def wait_ready(dm):
 
 
 def settle(dm, templ):
+    """returns False when torrents were still checking/downloading after the 20 s budget"""
+    settled = False
     for _ in range(80):
         r = dm.rpc(json.dumps({"jsonrpc": "2.0", "method": "torrent_get", "params": {"fields": ["id", "status"]}, "id": 0}).encode())
         if "err" in r:
-            return
+            return True
         try:
             ts = json.loads(r["body"])["result"]["torrents"]
         except Exception:
-            return
+            return True
         if not any(t.get("status") in (1, 2) for t in ts):
+            settled = True
             break
         time.sleep(0.25)
     time.sleep(0.4)
+    return settled
 
 
 def run_group(args):
@@ -552,11 +566,12 @@ def run_group(args):
     # prime session ids
     ref.rpc(b"{}")
     rust.rpc(b"{}")
+    settle_timeout = False
     for st in steps:
         if "op" in st:
             if st["op"] == "settle":
-                settle(ref, templ)
-                settle(rust, templ)
+                if not (settle(ref, templ) & settle(rust, templ)):
+                    settle_timeout = True
             elif st["op"] == "sleep":
                 time.sleep(st["s"])
             elif st["op"] == "await_gone":
@@ -580,7 +595,8 @@ def run_group(args):
         if args.skip and re.search(args.skip, st["id"]):
             result.setdefault("skipped", []).append(st["id"])
             continue
-        rec = {"id": st["id"], "note": st.get("note", "")}
+        rec = {"id": st["id"], "note": st.get("note", ""), "settle_timeout": settle_timeout}
+        settle_timeout = False
         hreq = st.get("http", {})
         if "raw" in st:
             body = templ.sub_raw(st["raw"])
@@ -611,8 +627,8 @@ def run_group(args):
         rec["norm"] = [(c, r, abbrev(a, 60), abbrev(b, 60)) for c, r, a, b in d.norm]
         result["steps"].append(rec)
         if st.get("settle"):
-            settle(ref, templ)
-            settle(rust, templ)
+            if not (settle(ref, templ) & settle(rust, templ)):
+                settle_timeout = True
         elif st.get("sleep"):
             time.sleep(st["sleep"])
     result["dead"] = {"reference": ref.dead, "rust": rust.dead}
