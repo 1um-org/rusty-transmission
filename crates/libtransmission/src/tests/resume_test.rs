@@ -832,3 +832,96 @@ TEST_F!(ResumeTest, p6TimeCheckedEmptyListLoads, |this| {
     let tor: *const tr_torrent = this.torrentInit(&file_sizes, map);
     EXPECT_NE!(std::ptr::null::<tr_torrent>(), tor);
 });
+
+// [p6-fix: BUG-28] Audit regression test (not translated from upstream): a legacy time_checked list that covers
+// only some pieces leaves the uncovered pieces unchecked, whatever the file mtimes are.
+TEST_F!(ResumeTest, legacyTimeCheckedShortListUnchecked, |this| {
+    let file_sizes: Vec<u64> = vec![PieceSize as u64 * 3];
+    let mtimes: Vec<i64> = this.createFiles(&file_sizes);
+    // one per-file list: base = mtime - 5 and offset 5, so the saved file time equals the real mtime before the fix;
+    // list index 1 covers piece 1 (offset 5), but piece 2 has no entry, so the file-level time drops to 0 (resume.rs
+    // zeroes the whole file's time when the list is shorter than the piece count); both pieces must load unchecked
+    let mut ll: tr_variant__Vector = Vec::new();
+    ll.push(tr_variant::new__2(mtimes[0] - 5));
+    ll.push(tr_variant::new__2(5i64));
+    let mut time_checked: tr_variant__Vector = Vec::new();
+    time_checked.push(tr_variant::new__2(ll));
+    let mut progress = tr_variant__Map::new__2(1);
+    progress.try_emplace(TR_KEY_time_checked, time_checked);
+    progress.try_emplace(TR_KEY_pieces, tr_variant::unmanaged_string(sv!("all")));
+    let mut map = savedFilenames(&canonicalSubpaths(file_sizes.len()));
+    map.try_emplace(TR_KEY_progress, progress);
+    let tor: *const tr_torrent = this.torrentInit(&file_sizes, map);
+    EXPECT_NE!(std::ptr::null::<tr_torrent>(), tor);
+    // SAFETY: tor is the torrent torrentInit() just added, which the session keeps alive until the test ends.
+    let tor = unsafe { &*tor };
+    EXPECT_FALSE!(tor.is_piece_checked(1));
+    EXPECT_FALSE!(tor.is_piece_checked(2));
+});
+
+// [p6-fix: BUG-28] Audit regression test (not translated from upstream): base + offset must not overflow.
+TEST_F!(ResumeTest, legacyTimeCheckedBaseOverflowUnchecked, |this| {
+    let file_sizes: Vec<u64> = vec![PieceSize as u64 * 2];
+    let _mtimes: Vec<i64> = this.createFiles(&file_sizes);
+    let mut ll: tr_variant__Vector = Vec::new();
+    ll.push(tr_variant::new__2(i64::MAX));
+    ll.push(tr_variant::new__2(1i64));
+    let mut time_checked: tr_variant__Vector = Vec::new();
+    time_checked.push(tr_variant::new__2(ll));
+    let mut progress = tr_variant__Map::new__2(1);
+    progress.try_emplace(TR_KEY_time_checked, time_checked);
+    let mut map = savedFilenames(&canonicalSubpaths(file_sizes.len()));
+    map.try_emplace(TR_KEY_progress, progress);
+    let tor: *const tr_torrent = this.torrentInit(&file_sizes, map);
+    EXPECT_NE!(std::ptr::null::<tr_torrent>(), tor);
+    // SAFETY: tor is the torrent torrentInit() just added, which the session keeps alive until the test ends.
+    let tor = unsafe { &*tor };
+    EXPECT_FALSE!(tor.is_piece_checked(0));
+    EXPECT_FALSE!(tor.is_piece_checked(1));
+});
+
+// [p6-fix: BUG-28] Audit regression test (not translated from upstream): out-of-range resume values are skipped
+// instead of wrapping into a valid-looking value (or aborting on a torrent assert).
+TEST_F!(ResumeTest, outOfRangeNarrowingFieldsSkipped, |this| {
+    let file_sizes: Vec<u64> = vec![PieceSize as u64];
+    let mut prio: tr_variant__Vector = Vec::new();
+    prio.push(tr_variant::new__2(257i64));
+    let mut map = savedFilenames(&canonicalSubpaths(file_sizes.len()));
+    map.try_emplace(TR_KEY_priority, prio);
+    let mut ratio = tr_variant__Map::new__2(1);
+    ratio.try_emplace(TR_KEY_ratio_mode, tr_variant::new__2(257i64));
+    map.try_emplace(TR_KEY_ratio_limit, ratio);
+    let mut idle = tr_variant__Map::new__2(2);
+    idle.try_emplace(TR_KEY_idle_limit, tr_variant::new__2(65537i64));
+    idle.try_emplace(TR_KEY_idle_mode, tr_variant::new__2(257i64));
+    map.try_emplace(TR_KEY_idle_limit, idle);
+    map.try_emplace(TR_KEY_max_peers, tr_variant::new__2(65537i64));
+    map.try_emplace(TR_KEY_uploaded, tr_variant::new__2(-1i64));
+    let tor: *const tr_torrent = this.torrentInit(&file_sizes, map);
+    EXPECT_NE!(std::ptr::null::<tr_torrent>(), tor);
+    // SAFETY: tor is the torrent torrentInit() just added, which the session keeps alive until the test ends.
+    let tor_ref = unsafe { &*tor };
+    EXPECT_NE!(tr_priority_t(1), tr_torrentFile(tor, 0).priority);
+    EXPECT_NE!(tr_ratiolimit(1), tor_ref.seed_ratio_mode());
+    EXPECT_NE!(tr_idlelimit(1), tor_ref.idle_limit_mode());
+    EXPECT_NE!(1u16, tor_ref.peer_limit());
+    EXPECT_NE!(u64::MAX, tor_ref.bytes_uploaded_.ever());
+});
+
+// [p6-fix: BUG-28] Audit regression test (not translated from upstream): a progress blob whose length is not
+// (blocks + 7) / 8 is not trusted; the torrent is not marked complete and is sent to verify instead.
+TEST_F!(ResumeTest, oversizedBlocksBlobNeedsVerify, |this| {
+    let file_sizes: Vec<u64> = vec![PieceSize as u64];
+    let _mtimes: Vec<i64> = this.createFiles(&file_sizes);
+    // 2 blocks need 1 byte; send 2 bytes of 0xFF
+    let blob: &'static [u8] = Box::leak(vec![0xFFu8; 2].into_boxed_slice());
+    let mut progress = tr_variant__Map::new__2(1);
+    progress.try_emplace(TR_KEY_bitfield, tr_variant::unmanaged_string(blob));
+    let mut map = savedFilenames(&canonicalSubpaths(file_sizes.len()));
+    map.try_emplace(TR_KEY_progress, progress);
+    let tor: *const tr_torrent = this.torrentInit(&file_sizes, map);
+    EXPECT_NE!(std::ptr::null::<tr_torrent>(), tor);
+    // SAFETY: tor is the torrent torrentInit() just added, which the session keeps alive until the test ends.
+    let tor = unsafe { &*tor };
+    EXPECT_FALSE!(tor.has_all());
+});

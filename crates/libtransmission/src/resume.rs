@@ -600,10 +600,10 @@ break 'cont;
 //|
 //|         if (auto const priority = (*list)[pos++].value_if<int64_t>(); priority)
 //|         {
-{ let priority = { let __pos = pos; pos = pos.wrapping_add(1); list.unwrap()[__pos].value_if__2::<i64>() }; if priority.is_some() {
+{ let priority = { let __pos = pos; pos = pos.wrapping_add(1); list.unwrap()[__pos].value_if__2::<i64>().and_then(|v| i8::try_from(v).ok()) }; if priority.is_some() { // [deviation: resume.502]
 //|             tor->set_file_priority(i, static_cast<tr_priority_t>(*priority));
 // SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
-unsafe { (*tor).set_file_priority(i, tr_priority_t(priority.unwrap() as i8)) };
+unsafe { (*tor).set_file_priority(i, tr_priority_t(priority.unwrap())) };
 //|         }
 } }
 //|     }
@@ -774,10 +774,10 @@ unsafe { (*tor).set_seed_ratio(dratio.unwrap()) };
 //|
 //|     if (auto const i = d->value_if<int64_t>(TR_KEY_ratio_mode))
 //|     {
-{ let i = d.unwrap().value_if::<i64>(TR_KEY_ratio_mode); if i.is_some() {
+{ let i = d.unwrap().value_if::<i64>(TR_KEY_ratio_mode).and_then(|v| u8::try_from(v).ok()); if i.is_some() { // [deviation: resume.502]
 //|         tor->set_seed_ratio_mode(static_cast<tr_ratiolimit>(*i));
 // SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
-unsafe { (*tor).set_seed_ratio_mode(tr_ratiolimit(i.unwrap() as u8)) };
+unsafe { (*tor).set_seed_ratio_mode(tr_ratiolimit(i.unwrap())) };
 //|     }
 } }
 //|
@@ -801,19 +801,19 @@ return 0;
 //|
 //|     if (auto const imin = d->value_if<int64_t>(TR_KEY_idle_limit))
 //|     {
-{ let imin = d.unwrap().value_if::<i64>(TR_KEY_idle_limit); if imin.is_some() {
+{ let imin = d.unwrap().value_if::<i64>(TR_KEY_idle_limit).and_then(|v| u16::try_from(v).ok()); if imin.is_some() { // [deviation: resume.502]
 //|         tor->set_idle_limit_minutes(*imin);
 // SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
-unsafe { (*tor).set_idle_limit_minutes(imin.unwrap() as u16) };
+unsafe { (*tor).set_idle_limit_minutes(imin.unwrap()) };
 //|     }
 } }
 //|
 //|     if (auto const i = d->value_if<int64_t>(TR_KEY_idle_mode))
 //|     {
-{ let i = d.unwrap().value_if::<i64>(TR_KEY_idle_mode); if i.is_some() {
+{ let i = d.unwrap().value_if::<i64>(TR_KEY_idle_mode).and_then(|v| u8::try_from(v).ok()); if i.is_some() { // [deviation: resume.502]
 //|         tor->set_idle_limit_mode(static_cast<tr_idlelimit>(*i));
 // SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
-unsafe { (*tor).set_idle_limit_mode(tr_idlelimit(i.unwrap() as u8)) };
+unsafe { (*tor).set_idle_limit_mode(tr_idlelimit(i.unwrap())) };
 //|     }
 } }
 //|
@@ -1235,9 +1235,13 @@ fn load_progress(map: &tr_variant__Map, tor: *mut tr_torrent, helper: &mut tr_to
 //|                     auto const offset = (*ll)[i].value_if<int64_t>().value_or(0);
                     let offset = ll.unwrap()[i as usize].value_if__2::<i64>().unwrap_or(0);
 //|                     time_checked = std::min(time_checked, offset != 0 ? static_cast<time_t>(base + offset) : time_t{});
-                    time_checked = std::cmp::min(time_checked, if offset != 0 { base + offset } else { 0 });
+                    time_checked = std::cmp::min(time_checked, if offset != 0 { base.checked_add(offset).unwrap_or(0) } else { 0 }); // [deviation: resume.503]
 //|                 }
                     i = i.wrapping_add(1); } }
+                // [deviation: resume.503] pieces without a list entry are unchecked (an entry-less base-only or short list must not cover them)
+                if n_pieces > 1 && (n_pieces as usize) >= n_ll {
+                    time_checked = 0;
+                }
 //|             }
                 } } }
 //|
@@ -1300,7 +1304,10 @@ fn load_progress(map: &tr_variant__Map, tor: *mut tr_torrent, helper: &mut tr_to
 //|
 //|     auto blocks = tr_bitfield{ tor->block_count() };
     // SAFETY: tor is the live torrent the caller passed; no reference to it is held across this call.
-    let mut blocks = tr_bitfield::new(unsafe { (*tor).block_count() } as usize);
+    let block_count = unsafe { (*tor).block_count() } as usize;
+    let mut blocks = tr_bitfield::new(block_count);
+    // [deviation: resume.504] a progress blob must be (block_count + 7) / 8 bytes, else it is not trusted
+    let blob_bytes: usize = block_count.div_ceil(8);
 //|     char const* err = nullptr;
     let mut err: *const std::ffi::c_char = std::ptr::null();
 //|     if (auto const b = prog->find(TR_KEY_blocks); b != std::end(*prog))
@@ -1310,7 +1317,13 @@ fn load_progress(map: &tr_variant__Map, tor: *mut tr_torrent, helper: &mut tr_to
 //|         {
         { let sv = prog.unwrap().entry_at(b).1.value_if__2::<&[u8]>(); if sv.is_some() {
 //|             raw_to_bitfield(blocks, *sv);
-            raw_to_bitfield(&mut blocks, sv.unwrap());
+            let s = sv.unwrap();
+            // [deviation: resume.504]
+            if s != &b"none"[..] && s != &b"all"[..] && s.len() != blob_bytes {
+                err = c"Invalid length for 'blocks'".as_ptr();
+            } else {
+                raw_to_bitfield(&mut blocks, s);
+            }
 //|         }
         } else {
 //|         else
@@ -1324,7 +1337,12 @@ fn load_progress(map: &tr_variant__Map, tor: *mut tr_torrent, helper: &mut tr_to
 //|     else if (auto const raw = prog->value_if<std::string_view>(TR_KEY_bitfield); raw)
 //|     {
 //|         blocks.set_raw(reinterpret_cast<uint8_t const*>(std::data(*raw)), std::size(*raw));
-        blocks.set_raw(raw.unwrap().as_ptr(), raw.unwrap().len());
+        // [deviation: resume.504]
+        if raw.unwrap().len() != blob_bytes {
+            err = c"Invalid length for 'bitfield'".as_ptr();
+        } else {
+            blocks.set_raw(raw.unwrap().as_ptr(), raw.unwrap().len());
+        }
 //|     }
     } else {
 //|     else
@@ -1432,10 +1450,10 @@ let mut fields_loaded: fields_t = 0;
 if (fields_to_load & Corrupt) != 0 {
 //|         if (auto i = map.value_if<int64_t>(TR_KEY_corrupt); i)
 //|         {
-{ let i = map.value_if::<i64>(TR_KEY_corrupt); if i.is_some() {
+{ let i = map.value_if::<i64>(TR_KEY_corrupt).and_then(|v| u64::try_from(v).ok()); if i.is_some() { // [deviation: resume.502]
 //|             tor->bytes_corrupt_.set_prev(*i);
 // SAFETY: tor is the live torrent the caller passed and no reference to it outlives this statement.
-unsafe { (*tor).bytes_corrupt_.set_prev(i.unwrap() as u64) };
+unsafe { (*tor).bytes_corrupt_.set_prev(i.unwrap()) };
 //|             fields_loaded |= tr_resume::Corrupt;
 fields_loaded |= Corrupt;
 //|         }
@@ -1478,10 +1496,10 @@ fields_loaded |= IncompleteDir;
 if (fields_to_load & Downloaded) != 0 {
 //|         if (auto i = map.value_if<int64_t>(TR_KEY_downloaded); i)
 //|         {
-{ let i = map.value_if::<i64>(TR_KEY_downloaded); if i.is_some() {
+{ let i = map.value_if::<i64>(TR_KEY_downloaded).and_then(|v| u64::try_from(v).ok()); if i.is_some() { // [deviation: resume.502]
 //|             tor->bytes_downloaded_.set_prev(*i);
 // SAFETY: tor is the live torrent the caller passed and no reference to it outlives this statement.
-unsafe { (*tor).bytes_downloaded_.set_prev(i.unwrap() as u64) };
+unsafe { (*tor).bytes_downloaded_.set_prev(i.unwrap()) };
 //|             fields_loaded |= tr_resume::Downloaded;
 fields_loaded |= Downloaded;
 //|         }
@@ -1494,10 +1512,10 @@ fields_loaded |= Downloaded;
 if (fields_to_load & Uploaded) != 0 {
 //|         if (auto i = map.value_if<int64_t>(TR_KEY_uploaded); i)
 //|         {
-{ let i = map.value_if::<i64>(TR_KEY_uploaded); if i.is_some() {
+{ let i = map.value_if::<i64>(TR_KEY_uploaded).and_then(|v| u64::try_from(v).ok()); if i.is_some() { // [deviation: resume.502]
 //|             tor->bytes_uploaded_.set_prev(*i);
 // SAFETY: tor is the live torrent the caller passed and no reference to it outlives this statement.
-unsafe { (*tor).bytes_uploaded_.set_prev(i.unwrap() as u64) };
+unsafe { (*tor).bytes_uploaded_.set_prev(i.unwrap()) };
 //|             fields_loaded |= tr_resume::Uploaded;
 fields_loaded |= Uploaded;
 //|         }
@@ -1510,10 +1528,10 @@ fields_loaded |= Uploaded;
 if (fields_to_load & MaxPeers) != 0 {
 //|         if (auto const i = map.value_if<int64_t>(TR_KEY_max_peers))
 //|         {
-{ let i = map.value_if::<i64>(TR_KEY_max_peers); if i.is_some() {
+{ let i = map.value_if::<i64>(TR_KEY_max_peers).and_then(|v| u16::try_from(v).ok()); if i.is_some() { // [deviation: resume.502]
 //|             tor->set_peer_limit(static_cast<uint16_t>(*i));
 // SAFETY: tor is the live torrent the caller passed and no reference to it outlives this statement.
-unsafe { (*tor).set_peer_limit(i.unwrap() as u16) };
+unsafe { (*tor).set_peer_limit(i.unwrap()) };
 //|             fields_loaded |= tr_resume::MaxPeers;
 fields_loaded |= MaxPeers;
 //|         }
@@ -1617,9 +1635,9 @@ fields_loaded |= TimeDownloading;
 if (fields_to_load & BandwidthPriority) != 0 {
 //|         if (auto const i = map.value_if<int64_t>(TR_KEY_bandwidth_priority); i && tr_isPriority(static_cast<tr_priority_t>(*i)))
 //|         {
-{ let i = map.value_if::<i64>(TR_KEY_bandwidth_priority); if i.is_some() && crate::bandwidth::tr_isPriority(tr_priority_t(i.unwrap() as i8)) {
+{ let i = map.value_if::<i64>(TR_KEY_bandwidth_priority).and_then(|v| i8::try_from(v).ok()); if i.is_some() && crate::bandwidth::tr_isPriority(tr_priority_t(i.unwrap())) { // [deviation: resume.502]
 //|             tr_torrentSetPriority(tor, static_cast<tr_priority_t>(*i));
-tr_torrentSetPriority(tor, tr_priority_t(i.unwrap() as i8));
+tr_torrentSetPriority(tor, tr_priority_t(i.unwrap()));
 //|             fields_loaded |= tr_resume::BandwidthPriority;
 fields_loaded |= BandwidthPriority;
 //|         }
@@ -1648,10 +1666,10 @@ fields_loaded |= SequentialDownload;
 if (fields_to_load & SequentialDownloadFromPiece) != 0 {
 //|         if (auto i = map.value_if<int64_t>(TR_KEY_sequential_download_from_piece); i)
 //|         {
-{ let i = map.value_if::<i64>(TR_KEY_sequential_download_from_piece); if i.is_some() {
+{ let i = map.value_if::<i64>(TR_KEY_sequential_download_from_piece).and_then(|v| u32::try_from(v).ok()); if i.is_some() { // [deviation: resume.502]
 //|             tor->set_sequential_download_from_piece(*i);
 // SAFETY: tor is the live torrent the caller passed and no reference to it outlives this statement.
-unsafe { (*tor).set_sequential_download_from_piece(i.unwrap() as tr_piece_index_t) };
+unsafe { (*tor).set_sequential_download_from_piece(i.unwrap()) };
 //|             fields_loaded |= tr_resume::SequentialDownloadFromPiece;
 fields_loaded |= SequentialDownloadFromPiece;
 //|         }
