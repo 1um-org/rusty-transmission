@@ -5190,7 +5190,11 @@ impl tr_session {
 //|     alt_speeds_.load(tr_session_alt_speeds::Settings{ settings });
         self.alt_speeds_.load(tr_session_alt_speeds__Settings::new__2(settings));
 //|     rpc_server_->load(tr_rpc_server::Settings{ settings });
-        self.rpc_server_.as_deref_mut().unwrap().load(tr_rpc_server__Settings::new__2(settings));
+        // [deviation: rpc_server.266] BUG-21 (A05-B8): load returns want_start and the server is started after its `&mut` ended
+        let rpc_server = self.rpc_server_.as_deref_mut().unwrap();
+        if rpc_server.load(tr_rpc_server__Settings::new__2(settings)) {
+            rpc_server.start();
+        }
 //| }
     }
 //|

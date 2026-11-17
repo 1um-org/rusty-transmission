@@ -643,6 +643,8 @@ pub struct tr_rpc_server {
     pub session: *mut tr_session,
     pub httpd: evhttp_unique_ptr,
     pub start_retry_timer: Option<Box<dyn Timer>>,
+    // [deviation: rpc_server.265] BUG-21 (A05-B6): cleared by stop_server; async reply closures check it before touching the request or the server (session thread only)
+    pub alive_: std::rc::Rc<std::cell::Cell<bool>>,
     pub bind_address_: Option<Box<tr_rpc_address>>,
     pub web_client_dir_: Vec<u8>,
     pub whitelist_: Vec<Vec<u8>>,
@@ -1007,6 +1009,23 @@ unsafe { evhttp_add_header(headers, c"Content-Security-Policy".as_ptr(), c"frame
 //| }
 }
 //|
+// [deviation: rpc_server.261] BUG-21 (A05-B10): the body of the simple (error) responses; `text` is HTML-escaped
+fn simple_response_body(code: i32, code_text: &[u8], text: &[u8]) -> Vec<u8> {
+    let mut out = format!("<h1>{}: ", code).into_bytes();
+    out.extend_from_slice(code_text);
+    out.extend_from_slice(b"</h1>");
+    for &b in text {
+        match b {
+            b'&' => out.extend_from_slice(b"&amp;"),
+            b'<' => out.extend_from_slice(b"&lt;"),
+            b'>' => out.extend_from_slice(b"&gt;"),
+            b'"' => out.extend_from_slice(b"&quot;"),
+            b'\'' => out.extend_from_slice(b"&#39;"),
+            _ => out.push(b),
+        }
+    }
+    out
+}
 //| void send_simple_response(struct evhttp_request* req, int code, char const* text = nullptr)
 //| {
 fn send_simple_response(req: *mut evhttp_request, code: i32, text: *const c_char) {
@@ -1021,17 +1040,22 @@ if body.is_null() {
 }
 //|
 //|     evbuffer_add_printf(body, "<h1>%d: %s</h1>", code, code_text);
-// SAFETY: body is live; the format takes an int and a NUL-terminated string, as passed.
-unsafe { evbuffer_add_printf(body, c"<h1>%d: %s</h1>".as_ptr(), code, code_text) };
 //|
 //|     if (text != nullptr)
 //|     {
-if !text.is_null() {
 //|         evbuffer_add_printf(body, "%s", text);
-// SAFETY: body is live; text is a NUL-terminated string (checked non-null above).
-unsafe { evbuffer_add_printf(body, c"%s".as_ptr(), text) };
 //|     }
-}
+// [deviation: rpc_server.261] BUG-21 (A05-B10): the body is built by simple_response_body, which HTML-escapes the text (the request URI of a 404); the bytes are added without a format string
+// SAFETY: code_text is the NUL-terminated static string from tr_webGetResponseStr and text, when non-null, is a NUL-terminated string owned by the caller; both are only read for the call.
+let body_bytes = unsafe {
+    simple_response_body(
+        code,
+        CStr::from_ptr(code_text).to_bytes(),
+        if text.is_null() { &[] } else { CStr::from_ptr(text).to_bytes() },
+    )
+};
+// SAFETY: body is live and body_bytes outlives the call.
+unsafe { evbuffer_add(body, body_bytes.as_ptr() as *const c_void, body_bytes.len()) };
 //|
 //|     evhttp_send_reply(req, code, code_text, body);
 // SAFETY: req is the live request; body is the buffer built above.
@@ -1340,8 +1364,15 @@ fn handle_rpc_from_json(req: *mut evhttp_request, server: *mut tr_rpc_server, js
 //|         json,
 //|         [req, server](tr_session* /*session*/, tr_variant&& content)
 //|         {
+// [deviation: rpc_server.265] BUG-21 (A05-B6): the reply closure holds the liveness flag of the server start that accepted the request
+// SAFETY: server is live (we are inside its request handler); the Rc is cloned on the session thread.
+let alive = unsafe { (*server).alive_.clone() };
 // SAFETY: server is the live tr_rpc_server that owns the session; the session pointer is copied out.
 tr_rpc_request_exec__2(unsafe { (*server).session }, json, Some(Box::new(move |_session: *mut tr_session, content: tr_variant| {
+if !alive.get() {
+    // the server was stopped (httpd freed, which freed req) before this async reply finished: drop the response
+    return;
+}
 //|             if (!content.has_value())
 //|             {
 if !content.has_value() {
@@ -1856,6 +1887,14 @@ const ServerStartRetryDelayIncrement: milliseconds = milliseconds(5000); // [dev
 //| auto constexpr ServerStartRetryMaxDelay = 60s;
 const ServerStartRetryMaxDelay: milliseconds = milliseconds(60000); // [deviation: rpc_server.157]
 //|
+// [deviation: rpc_server.262] BUG-21 (A05-B13): the `{:#o}` text of a socket mode (mode 0 is "0", not "00")
+fn rpc_socket_mode_text(mode: tr_mode_t) -> String {
+    if mode == 0 {
+        "0".to_string()
+    } else {
+        format!("0{:o}", mode)
+    }
+}
 //| bool bindUnixSocket(
 //|     [[maybe_unused]] struct event_base* base,
 //|     [[maybe_unused]] struct evhttp* httpd,
@@ -1881,6 +1920,11 @@ addr.sun_family = libc::AF_UNIX as libc::sa_family_t;
 // SAFETY: path is the NUL-terminated socket path passed in by the caller, alive for this call; the slice is only read
 let path_bytes: &[u8] = unsafe { CStr::from_ptr(path) }.to_bytes(); // [deviation: rpc_server.150]
 let suffix = &path_bytes[TrUnixSocketPrefix.len()..];
+// [deviation: rpc_server.264] BUG-21 (A05-B12): an over-long path is rejected like any bind failure instead of being silently truncated (unlink/bind/chmod would act on a different file)
+if suffix.len() >= addr.sun_path.len() {
+    tr_logAddWarn!(bformat!("RPC unix socket path is too long ({} bytes; the limit is {})", suffix.len(), addr.sun_path.len().wrapping_sub(1)));
+    return false;
+}
 let n = std::cmp::min(suffix.len(), addr.sun_path.len().wrapping_sub(1));
 for (dst, src) in addr.sun_path.iter_mut().zip(suffix[..n].iter()) {
     *dst = *src as c_char;
@@ -1918,7 +1962,7 @@ if unsafe { libc::chmod(addr.sun_path.as_ptr(), socket_mode as libc::mode_t) } !
 //|             fmt::format(
 //|                 fmt::runtime(_("Couldn't set RPC socket mode to {mode:#o}, defaulting to 0755")),
 //|                 fmt::arg("mode", socket_mode)));
-let mode_text = format!("0{:o}", socket_mode); // [deviation: rpc_server.155]
+let mode_text = rpc_socket_mode_text(socket_mode); // [deviation: rpc_server.155]
 tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't set RPC socket mode to {mode}, defaulting to 0755"), &[("mode", &shim::B(mode_text.as_bytes()) as &dyn Display)])); // [deviation: rpc_server.151]
 //|     }
 }
@@ -2048,6 +2092,9 @@ fn start_server(server: *mut tr_rpc_server) {
         return;
     }
 //|
+    // [deviation: rpc_server.265] BUG-21 (A05-B6): a fresh liveness flag per start; replies to requests of an earlier start stay dead
+    // SAFETY: server is live; plain field write with no reference into the server held
+    unsafe { (*server).alive_ = std::rc::Rc::new(std::cell::Cell::new(true)) };
 //|     auto* const base = server->session->event_base();
     // SAFETY: server and its session are live; event_base() returns the session's own event_base, which outlives the server
     let base = unsafe { (*(*server).session).event_base() };
@@ -2158,6 +2205,9 @@ fn stop_server(server: *mut tr_rpc_server) {
     // SAFETY: server and its session are live; the returned lock guard holds the session mutex for this function's scope
     let lock = unsafe { tr_session::unique_lock((*server).session) };
 //|
+    // [deviation: rpc_server.265] BUG-21 (A05-B6): pending reply closures must not touch the requests or the server freed below
+    // SAFETY: server is live; the flag is a plain Cell
+    unsafe { (*server).alive_.set(false) };
 //|     rpc_server_start_retry_cancel(server);
     rpc_server_start_retry_cancel(server);
 //|
@@ -2368,8 +2418,8 @@ impl tr_rpc_server {
         self.settings_.salted_password = if is_salted { password.to_vec() } else { tr_ssha1(password) };
         self.salted_password_c_ = nul_terminated_copy(&self.settings_.salted_password); // [deviation: rpc_server.251]
 //|     tr_logAddDebug(fmt::format("setting our salted password to '{:s}'", settings_.salted_password));
-        // [deviation: rpc_server.204] fmt::format becomes bformat! with positional args
-        tr_logAddDebug!(bformat!("setting our salted password to '{}'", shim::B(&self.settings_.salted_password)));
+        // [deviation: rpc_server.263] BUG-21 (A05-B11): the salted password hash is no longer written to the log
+        tr_logAddDebug!(bformat!("setting our salted password"));
 //| }
     }
 }
@@ -2435,6 +2485,7 @@ impl tr_rpc_server {
             session: session_in,
             httpd: evhttp_unique_ptr::default(),
             start_retry_timer: None,
+            alive_: std::rc::Rc::new(std::cell::Cell::new(false)),
             bind_address_: Some(Box::new(tr_rpc_address::new())),
             web_client_dir_: tr_getWebClientDir(session_in),
             whitelist_: Vec::new(),
@@ -2444,8 +2495,12 @@ impl tr_rpc_server {
             compressor: LibdeflateCompressor(unsafe { libdeflate_alloc_compressor(DeflateLevel) }),
         }));
 //|     load(std::move(settings));
-        // SAFETY: this_ptr is the live, uniquely owned heap allocation just created; load() may queue it as a raw pointer, and the box is rebuilt from the same pointer below
-        unsafe { (*this_ptr).load(settings) };
+        // SAFETY: this_ptr is the live, uniquely owned heap allocation just created; the `&mut` of load ends before start() queues the raw pointer, and the box is rebuilt from the same pointer below
+        unsafe {
+            if (*this_ptr).load(settings) {
+                (*this_ptr).start();
+            }
+        }
         // SAFETY: this_ptr came from Box::into_raw above and is not used afterwards; the Box is rebuilt exactly once from it and returned (D-046)
         unsafe { Box::from_raw(this_ptr) }
 //| }
@@ -2455,7 +2510,10 @@ impl tr_rpc_server {
 //| void tr_rpc_server::load(Settings&& settings)
 //| {
 impl tr_rpc_server {
-    pub fn load(&mut self, settings: tr_rpc_server__Settings) {
+    // [deviation: rpc_server.266] BUG-21 (A05-B8): load returns whether the server should be started; the caller starts it with start() (no `&mut self` of load is live while start_server writes through the raw pointer)
+    #[must_use]
+    pub fn load(&mut self, settings: tr_rpc_server__Settings) -> bool {
+        let mut want_start = false;
 //|     settings_ = std::move(settings);
         self.settings_ = settings;
 //|
@@ -2515,8 +2573,7 @@ impl tr_rpc_server {
 //|         tr_logAddInfo(fmt::format(fmt::runtime(_("Serving RPC and Web requests on {address}")), fmt::arg("address", rpc_uri)));
             tr_logAddInfo!(shim::fmt_runtime(__!(b"Serving RPC and Web requests on {address}"), &[("address", &shim::B(&rpc_uri) as &dyn std::fmt::Display)])); // [deviation: rpc_server.151]
 //|         session->run_in_session_thread(start_server, this);
-            // SAFETY: session is live; the raw pointer form is passed (D-111(a))
-            unsafe { tr_session::run_in_session_thread(self.session, start_server, (self as *mut tr_rpc_server,)) };
+            want_start = true;
 //|
 //|         if (this->is_whitelist_enabled())
 //|         {
@@ -2554,7 +2611,16 @@ impl tr_rpc_server {
             tr_logAddInfo!(shim::fmt_runtime(__!(b"Serving RPC and Web requests from '{path}'"), &[("path", &shim::B(&self.web_client_dir_) as &dyn std::fmt::Display)])); // [deviation: rpc_server.151]
 //|     }
         }
+        want_start
 //| }
+    }
+}
+impl tr_rpc_server {
+    // [deviation: rpc_server.266] BUG-21 (A05-B8): the `session->run_in_session_thread(start_server, this)` of load, run by the caller after load returned true
+    pub fn start(&mut self) {
+        let this = self as *mut tr_rpc_server;
+        // SAFETY: session is live; the raw pointer form is passed, derived from `&mut self` (D-111(a)), and start_server only uses it
+        unsafe { tr_session::run_in_session_thread(self.session, start_server, (this,)) };
     }
 }
 //|
@@ -2565,5 +2631,106 @@ impl Drop for tr_rpc_server {
 //|     stop_server(this);
         stop_server(self as *mut tr_rpc_server);
 //| }
+    }
+}
+
+#[cfg(test)]
+mod bug21_tests {
+    use super::*;
+
+    // a server without a session or a listener: enough for the setters and the log
+    fn bare_server() -> tr_rpc_server {
+        tr_rpc_server {
+            salted_password_c_: vec![0],
+            username_c_: vec![0],
+            whitelist_c_: vec![0],
+            start_retry_counter: 0,
+            login_attempts_: 0,
+            session: std::ptr::null_mut(),
+            httpd: evhttp_unique_ptr::default(),
+            start_retry_timer: None,
+            alive_: std::rc::Rc::new(std::cell::Cell::new(false)),
+            bind_address_: Some(Box::new(tr_rpc_address::new())),
+            web_client_dir_: Vec::new(),
+            whitelist_: Vec::new(),
+            host_whitelist_: Vec::new(),
+            settings_: Default::default(),
+            // SAFETY: libdeflate_alloc_compressor has no preconditions; the guard frees it once.
+            compressor: LibdeflateCompressor(unsafe { libdeflate_alloc_compressor(DeflateLevel) }),
+        }
+    }
+
+    #[test]
+    fn socket_mode_text_matches_alt_form_octal() {
+        assert_eq!(rpc_socket_mode_text(0), "0");
+        assert_eq!(rpc_socket_mode_text(0o755), "0755");
+        assert_eq!(rpc_socket_mode_text(0o7777), "07777");
+    }
+
+    #[test]
+    fn simple_response_body_escapes_the_text() {
+        let body = simple_response_body(404, b"Not Found", b"/transmission/<script>alert(\"x\")&'</script>");
+        let body = String::from_utf8(body).unwrap();
+        assert!(!body.contains("<script>"), "{body}");
+        assert!(body.contains("&lt;script&gt;"), "{body}");
+        assert!(body.starts_with("<h1>404: Not Found</h1>"), "{body}");
+    }
+
+    #[test]
+    fn set_password_does_not_log_the_salted_hash() {
+        tr_logSetLevel(TR_LOG_DEBUG);
+        tr_logSetQueueEnabled(true);
+        // never dropped: stop_server would reach for the (null) session
+        let mut server = std::mem::ManuallyDrop::new(bare_server());
+        tr_logFreeQueue(tr_logGetQueue());
+        server.set_password(b"hunter2-bug21");
+        let hash = server.settings_.salted_password.clone();
+        assert!(!hash.is_empty());
+        let queue = tr_logGetQueue();
+        let mut leaked = false;
+        let mut seen = 0;
+        let mut node = queue;
+        while !node.is_null() {
+            // SAFETY: node walks the list just returned by tr_logGetQueue, which owns the entries until tr_logFreeQueue below.
+            let m = unsafe { &*node };
+            seen += 1;
+            if m.message.windows(hash.len()).any(|w| w == hash.as_slice()) {
+                leaked = true;
+            }
+            node = m.next;
+        }
+        tr_logFreeQueue(queue);
+        tr_logSetQueueEnabled(false);
+        tr_logSetLevel(TR_LOG_ERROR);
+        assert!(seen > 0, "the debug line was not captured");
+        assert!(!leaked, "the salted password hash was written to the log");
+    }
+
+    #[test]
+    fn bind_unix_socket_rejects_an_over_long_path() {
+        let dir = std::env::temp_dir().join(format!("tr-bug21-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let long_name = "a".repeat(200);
+        let full = format!("{}/{}", dir.display(), long_name);
+        let path = std::ffi::CString::new(format!("unix:{full}")).unwrap();
+        // the path the old code silently truncated to (sun_path - 1 bytes)
+        let sun_len = std::mem::size_of::<libc::sockaddr_un>() - std::mem::size_of::<libc::sa_family_t>();
+        let truncated = std::path::PathBuf::from(&full[..sun_len - 1]);
+        // SAFETY: a fresh base and evhttp, freed below in the reverse order.
+        let (base, httpd) = unsafe {
+            let base = event_base_new();
+            (base, evhttp_new(base))
+        };
+        let ok = bindUnixSocket(base, httpd, path.as_ptr(), 0o750);
+        let truncated_exists = truncated.exists();
+        // SAFETY: httpd and base are the objects created above and are freed once.
+        unsafe {
+            evhttp_free(httpd);
+            event_base_free(base);
+        }
+        let _ = std::fs::remove_file(&truncated);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!ok, "an over-long unix socket path was accepted");
+        assert!(!truncated_exists, "a socket was bound at the truncated path");
     }
 }
