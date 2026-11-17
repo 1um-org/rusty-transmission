@@ -43,3 +43,7 @@ Wins over `handover/owner-handover.md` §1, `OPERATING_RULES.md` and every brief
 
 ## Autonomy
 - The user is away. Decide; log each decision as one line in `DECISIONS.md`.
+
+## Waiting (added 2026-11-17, D-624)
+- WORKER: never end your turn while a job you started is still running, and never use a background shell: the harness then ends your COORD's run. Run commands in the foreground (Bash timeout up to 600000 ms). A longer job: start it detached (`nohup sh -c '<cmd>; echo $? > <log>.rc' > <log> 2>&1 &`), then block on it in foreground calls (loop until `<log>.rc` exists, under 9 min per call, repeated) and report only after it has finished.
+- COORD: while workers run, just wait; you are resumed when they report. Reply to the OWNER only at wave end or on a blocker.
