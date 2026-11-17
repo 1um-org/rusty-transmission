@@ -227,3 +227,56 @@ impl<Args> Default for SimpleObservable<Args> {
 //|
 //| } // namespace libtransmission
 // [no-equivalent: namespace flattened]
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+
+    // GR: an observer drops its own tag while emit() is running.
+    #[test]
+    fn observable_self_drop_during_emit() {
+        let mut obs = SimpleObservable::<(u32,)>::new();
+        let slot: Rc<RefCell<Option<ObserverTag>>> = Rc::new(RefCell::new(None));
+        let calls = Rc::new(Cell::new(0));
+        let (slot2, calls2) = (Rc::clone(&slot), Rc::clone(&calls));
+        let tag = obs.observe(Box::new(move |_: (u32,)| {
+            calls2.set(calls2.get() + 1);
+            drop(slot2.borrow_mut().take());
+        }));
+        *slot.borrow_mut() = Some(tag);
+        obs.emit((1,));
+        obs.emit((2,));
+        assert_eq!(calls.get(), 1);
+    }
+
+    // GR: observe, move the observable, then drop the tag.
+    #[test]
+    fn observable_move_then_drop_tag() {
+        let mut obs = SimpleObservable::<(u32,)>::new();
+        let calls = Rc::new(Cell::new(0));
+        let c = Rc::clone(&calls);
+        let tag = obs.observe(Box::new(move |_: (u32,)| c.set(c.get() + 1)));
+        let mut moved = obs;
+        drop(tag);
+        moved.emit((1,));
+        assert_eq!(calls.get(), 0);
+    }
+
+    // GR: the first observer removes the second while emit() is running.
+    #[test]
+    fn observable_first_removes_second_during_emit() {
+        let mut obs = SimpleObservable::<(u32,)>::new();
+        let slot: Rc<RefCell<Option<ObserverTag>>> = Rc::new(RefCell::new(None));
+        let s = Rc::clone(&slot);
+        let first = obs.observe(Box::new(move |_: (u32,)| drop(s.borrow_mut().take())));
+        let second_calls = Rc::new(Cell::new(0));
+        let sc = Rc::clone(&second_calls);
+        let second = obs.observe(Box::new(move |_: (u32,)| sc.set(sc.get() + 1)));
+        *slot.borrow_mut() = Some(second);
+        obs.emit((1,));
+        assert_eq!(second_calls.get(), 0);
+        drop(first);
+    }
+}
