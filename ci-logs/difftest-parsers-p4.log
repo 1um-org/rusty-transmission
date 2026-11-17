@@ -2,18 +2,18 @@ STOCK reference build (rusty-transmission/reference:4.1.4) vs Rust release
 mode       inputs   agree   differ  rust_crash  cpp_crash  classes
 benc         2531    2531        0           0          0        0
 json         2590    2578       12           8          8        3
-metainfo     2579    2579        0           0          0        0
+metainfo     2579    2530       49           0          0       15
 magnet       2492    2492        0           0          0        0
 
 reference with variant-json.cc rebuilt -ffp-contract=off vs Rust release
 mode       inputs   agree   differ  rust_crash  cpp_crash  classes
 benc         2531    2531        0           0          0        0
 json         2590    2582        8           8          8        1
-metainfo     2579    2579        0           0          0        0
+metainfo     2579    2530       49           0          0       15
 magnet       2492    2492        0           0          0        0
 
 
-rust debug profile (asserts on) differs from rust release: benc=0/2531, json=15/2590, metainfo=27/2579, magnet=0/2492
+rust debug profile (asserts on) differs from rust release: benc=0/2531, json=15/2590, metainfo=23/2579, magnet=0/2492
 
 ##############################################################################
 # STOCK reference build (rusty-transmission/reference:4.1.4) vs Rust release
@@ -26,17 +26,17 @@ MODE json: inputs=2590 agree=2578 differ=12 rust_crash_or_panic=8 cpp_crash_or_p
 CLASS json-1: count=8 cpp=CRASH rust=PANIC fields=PANICMSG,STATUS 
   example json/01481_mj_edge9.bin (4 bytes) input=b'1e59'
     PANICMSG cpp : <absent>
-    PANICMSG rust: panicked at crates/libtransmission/src/variant_benc.rs:713:9: | write_real: formatted double exceeds the 64-byte buffer
+    PANICMSG rust: panicked at crates/libtransmission/src/variant_benc.rs:706:9: | write_real: formatted double exceeds the 64-byte buffer
     STATUS cpp : CRASH signal=6
     STATUS rust: PANIC
   example json/00204_edge168.bin (16 bytes) input=b'[1.5,2.25,1e100]'
     PANICMSG cpp : <absent>
-    PANICMSG rust: panicked at crates/libtransmission/src/variant_benc.rs:713:9: | write_real: formatted double exceeds the 64-byte buffer
+    PANICMSG rust: panicked at crates/libtransmission/src/variant_benc.rs:706:9: | write_real: formatted double exceeds the 64-byte buffer
     STATUS cpp : CRASH signal=7
     STATUS rust: PANIC
   example json/00565_mj_edge38.bin (17 bytes) input=b'11e300.2147483648'
     PANICMSG cpp : <absent>
-    PANICMSG rust: panicked at crates/libtransmission/src/variant_benc.rs:713:9: | write_real: formatted double exceeds the 64-byte buffer
+    PANICMSG rust: panicked at crates/libtransmission/src/variant_benc.rs:706:9: | write_real: formatted double exceeds the 64-byte buffer
     STATUS cpp : CRASH signal=7
     STATUS rust: PANIC
 ------------------------------------------------------------------------------
@@ -76,7 +76,248 @@ CLASS json-3: count=2 cpp=OK rust=OK fields=DUMP,JSON,JSONC
     JSONC cpp : 123456789.12345679
     JSONC rust: 123456789.1234568
 ==============================================================================
-MODE metainfo: inputs=2579 agree=2579 differ=0 rust_crash_or_panic=0 cpp_crash_or_panic=0 classes=0
+MODE metainfo: inputs=2579 agree=2530 differ=49 rust_crash_or_panic=0 cpp_crash_or_panic=0 classes=15
+------------------------------------------------------------------------------
+CLASS metainfo-1: count=11 cpp=OK rust=ERR fields=COMMENT,CREATOR,DATE,ERRCODE,ERRMSG,FILE,FILES,HASH1,HASH1STR,HASH2STR,INFODICT,MAGNET,NAME,PIECEHASHES,PIECES,PRIVATE,SOURCE,STATUS,V1 
+  example metainfo/00080_e_pl_neg.bin (86 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi-16384e6:pieces20:ppppppppppppppppppppee'
+    COMMENT cpp : 
+    COMMENT rust: <absent>
+    CREATOR cpp : 
+    CREATOR rust: <absent>
+    DATE cpp : 0
+    DATE rust: <absent>
+    ERRCODE cpp : <absent>
+    ERRCODE rust: 22
+    ERRMSG cpp : <absent>
+    ERRMSG rust: invalid 'piece length': -16384
+    FILE cpp : 100 x
+    FILE rust: <absent>
+    FILES cpp : 1
+    FILES rust: <absent>
+    HASH1 cpp : 3c8a78f51d06931c30eb6c4a48df2a748603d5bc
+    HASH1 rust: <absent>
+    HASH1STR cpp : 3c8a78f51d06931c30eb6c4a48df2a748603d5bc
+    HASH1STR rust: <absent>
+    HASH2STR cpp : d0336bb0614421a68125815a0264b37c4742467125ee2e426a31690c72528ae5
+    HASH2STR rust: <absent>
+    INFODICT cpp : 7 78
+    INFODICT rust: <absent>
+    MAGNET cpp : magnet:?xt=urn:btih:3c8a78f51d06931c30eb6c4a48df2a748603d5bc&dn=x
+    MAGNET rust: <absent>
+    NAME cpp : x
+    NAME rust: <absent>
+    PIECEHASHES cpp : 1 223c87e4d6fedbf5
+    PIECEHASHES rust: <absent>
+    PIECES cpp : size=4294950912 count=1 total=100 blocks=1
+    PIECES rust: <absent>
+    PRIVATE cpp : 0
+    PRIVATE rust: <absent>
+    SOURCE cpp : 
+    SOURCE rust: <absent>
+    STATUS cpp : OK
+    STATUS rust: ERR
+    V1 cpp : 1 V2 0
+    V1 rust: <absent>
+  example metainfo/00332_mb_e_pl_neg.bin (86 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi-16384e6:pieces20:pppppppppppppp0pppppee'
+    COMMENT cpp : 
+    COMMENT rust: <absent>
+    CREATOR cpp : 
+    CREATOR rust: <absent>
+    DATE cpp : 0
+    DATE rust: <absent>
+    ERRCODE cpp : <absent>
+    ERRCODE rust: 22
+    ERRMSG cpp : <absent>
+    ERRMSG rust: invalid 'piece length': -16384
+    FILE cpp : 100 x
+    FILE rust: <absent>
+    FILES cpp : 1
+    FILES rust: <absent>
+    HASH1 cpp : 34fe1d3c70e0ff0f7620403b1c6c140050efef03
+    HASH1 rust: <absent>
+    HASH1STR cpp : 34fe1d3c70e0ff0f7620403b1c6c140050efef03
+    HASH1STR rust: <absent>
+    HASH2STR cpp : cab1500f6cba07d81a5df829382ed020b4f87cc4477242b90bf1b706ac29349e
+    HASH2STR rust: <absent>
+    INFODICT cpp : 7 78
+    INFODICT rust: <absent>
+    MAGNET cpp : magnet:?xt=urn:btih:34fe1d3c70e0ff0f7620403b1c6c140050efef03&dn=x
+    MAGNET rust: <absent>
+    NAME cpp : x
+    NAME rust: <absent>
+    PIECEHASHES cpp : 1 49932e07a376fcb5
+    PIECEHASHES rust: <absent>
+    PIECES cpp : size=4294950912 count=1 total=100 blocks=1
+    PIECES rust: <absent>
+    PRIVATE cpp : 0
+    PRIVATE rust: <absent>
+    SOURCE cpp : 
+    SOURCE rust: <absent>
+    STATUS cpp : OK
+    STATUS rust: ERR
+    V1 cpp : 1 V2 0
+    V1 rust: <absent>
+  example metainfo/00550_mb_e_pl_neg.bin (87 bytes) input=b'd4:infod06:lengthi100e4:name1:x12:piece lengthi-16384e6:pieces20:ppppppppppppppppppppee'
+    COMMENT cpp : 
+    COMMENT rust: <absent>
+    CREATOR cpp : 
+    CREATOR rust: <absent>
+    DATE cpp : 0
+    DATE rust: <absent>
+    ERRCODE cpp : <absent>
+    ERRCODE rust: 22
+    ERRMSG cpp : <absent>
+    ERRMSG rust: invalid 'piece length': -16384
+    FILE cpp : 100 x
+    FILE rust: <absent>
+    FILES cpp : 1
+    FILES rust: <absent>
+    HASH1 cpp : 7fbda267a7b29cd01d2cad0dd35f3cad63bc9e4a
+    HASH1 rust: <absent>
+    HASH1STR cpp : 7fbda267a7b29cd01d2cad0dd35f3cad63bc9e4a
+    HASH1STR rust: <absent>
+    HASH2STR cpp : 8da5a2bd71f9dff9203ed9cfbc7818d3dcc8c461b4f7546af079e0b2e1878c6b
+    HASH2STR rust: <absent>
+    INFODICT cpp : 7 79
+    INFODICT rust: <absent>
+    MAGNET cpp : magnet:?xt=urn:btih:7fbda267a7b29cd01d2cad0dd35f3cad63bc9e4a&dn=x
+    MAGNET rust: <absent>
+    NAME cpp : x
+    NAME rust: <absent>
+    PIECEHASHES cpp : 1 223c87e4d6fedbf5
+    PIECEHASHES rust: <absent>
+    PIECES cpp : size=4294950912 count=1 total=100 blocks=1
+    PIECES rust: <absent>
+    PRIVATE cpp : 0
+    PRIVATE rust: <absent>
+    SOURCE cpp : 
+    SOURCE rust: <absent>
+    STATUS cpp : OK
+    STATUS rust: ERR
+    V1 cpp : 1 V2 0
+    V1 rust: <absent>
+------------------------------------------------------------------------------
+CLASS metainfo-2: count=8 cpp=ERR rust=ERR fields=ERRMSG invalid 'T': N => invalid 'T': N
+  example metainfo/00082_e_pl_2p32.bin (90 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi4294967296e6:pieces20:ppppppppppppppppppppee'
+    ERRMSG cpp : invalid 'piece length': 0
+    ERRMSG rust: invalid 'piece length': 4294967296
+  example metainfo/00471_mb_e_pl_2p32.bin (90 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi4294967296e6:pieces20:ppppppppppppppppppp"ee'
+    ERRMSG cpp : invalid 'piece length': 0
+    ERRMSG rust: invalid 'piece length': 4294967296
+  example metainfo/01680_ms_e_pl_2p32.bin (90 bytes) input=b'd4:infod6:pieces20:pppppppppppppppppppp12:piece lengthi4294967296e6:lengthi100e4:name1:xee'
+    ERRMSG cpp : invalid 'piece length': 0
+    ERRMSG rust: invalid 'piece length': 4294967296
+------------------------------------------------------------------------------
+CLASS metainfo-3: count=5 cpp=ERR rust=ERR fields=ERRMSG 'T' and torrent size mismatch: N, N => invalid 'T': N
+  example metainfo/01515_ms_e_name_bad_utf8.bin (91 bytes) input=b'd4:infod6:lengthi100e4:name2:\xff\xfe12:piece lengthi4294967297e6:pieces20:ppppppppppppppppppppee'
+    ERRMSG cpp : 'pieces' and torrent size mismatch: 100, 1
+    ERRMSG rust: invalid 'piece length': 4294967297
+  example metainfo/00808_mb_e_pieces_mismatch.bin (116 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi1638400000000000e6:pieces40:ppppppppppppppppppppppppppppppppppppppppee'
+    ERRMSG cpp : 'pieces' and torrent size mismatch: 1, 2
+    ERRMSG rust: invalid 'piece length': 1638400000000000
+  example metainfo/01169_ms_e_date_big.bin (127 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi4294967297e6:pieces20:ppppppppppppppppppppe13:creation datei9223372036854775807ee'
+    ERRMSG cpp : 'pieces' and torrent size mismatch: 100, 1
+    ERRMSG rust: invalid 'piece length': 4294967297
+------------------------------------------------------------------------------
+CLASS metainfo-4: count=5 cpp=ERR rust=ERR fields=ERRMSG no files found => invalid 'T': N
+  example metainfo/01721_ms_e_pl_0.bin (68 bytes) input=b'd4:infod4:name1:x12:piece lengthi0e6:pieces20:ppppppppp+ppppppppppee'
+    ERRMSG cpp : no files found
+    ERRMSG rust: invalid 'piece length': 0
+  example metainfo/01803_ms_e_pl_0.bin (78 bytes) input=b'd4:infod6:lengthde4:name1:x12:piece lengthi0e6:pieces20:ppppppppppppppppppppee'
+    ERRMSG cpp : no files found
+    ERRMSG rust: invalid 'piece length': 0
+  example metainfo/01689_ms_e_pl_2p32.bin (89 bytes) input=b'd4:infod6:lengthi100e4:namede12:piece lengthi4294967296e6:pieces20:ppppppppppppppppppppee'
+    ERRMSG cpp : no files found
+    ERRMSG rust: invalid 'piece length': 4294967296
+------------------------------------------------------------------------------
+CLASS metainfo-5: count=4 cpp=ERR rust=ERR fields=ERRCODE,ERRMSG code 84 vs 22
+  example metainfo/00217_mb_e_pl_0.bin (69 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi0e6:pieces20:pppppppppp'
+    ERRCODE cpp : 84
+    ERRCODE rust: 22
+    ERRMSG cpp : Malformed benc? Unable to parse string
+    ERRMSG rust: invalid 'piece length': 0
+  example metainfo/00668_mb_e_pl_neg.bin (86 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi-16384e6:pieces1e3ppppppppppppppppppppee'
+    ERRCODE cpp : 84
+    ERRCODE rust: 22
+    ERRMSG cpp : Malformed benc? Unable to parse string
+    ERRMSG rust: invalid 'piece length': -16384
+  example metainfo/00242_mb_e_pl_neg.bin (87 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi-16384e6:pieces20:pppppppppp\x80ppppppppppee'
+    ERRCODE cpp : 84
+    ERRCODE rust: 22
+    ERRMSG cpp : Malformed benc? invalid bencoded text
+    ERRMSG rust: invalid 'piece length': -16384
+------------------------------------------------------------------------------
+CLASS metainfo-6: count=3 cpp=ERR rust=ERR fields=ERRMSG missing vN metadata => invalid 'T': N
+  example metainfo/02223_ms_e_pl_2p32.bin (70 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi4294967296e6:piecesi0eee'
+    ERRMSG cpp : missing v1 metadata
+    ERRMSG rust: invalid 'piece length': 4294967296
+  example metainfo/02456_ms_e_path_slash.bin (121 bytes) input=b'd4:infod5:filesld6:lengthi100e4:pathl3:a/beee4:name1:d12:piece lengthi0e11:pieces root20:pppppppppppppppppppp6:sourcedeee'
+    ERRMSG cpp : missing v1 metadata
+    ERRMSG rust: invalid 'piece length': 0
+  example metainfo/01778_ms_e_v2_tree_badlen.bin (138 bytes) input=b'd4:infod9:file treed1:ad0:d6:lengthi-1e11:pieces root32:rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrreee12:meta versioni2e4:name1:x12:piece lengthi0eee'
+    ERRMSG cpp : missing v1 metadata
+    ERRMSG rust: invalid 'piece length': 0
+------------------------------------------------------------------------------
+CLASS metainfo-7: count=2 cpp=ERR rust=ERR fields=ERRMSG missing vN metadata => invalid 'T': -N
+  example metainfo/02049_ms_e_pl_neg.bin (67 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi-16384e6:piecesi16eee'
+    ERRMSG cpp : missing v1 metadata
+    ERRMSG rust: invalid 'piece length': -16384
+  example metainfo/00644_mb_e_v2_zero_file.bin (98 bytes) input=b'd4:infod9:file treed1:ad0:d6:lengthi0eeee12:meta versioni2e4:name1:x12:piece lengthi-2147483648eee'
+    ERRMSG cpp : missing v1 metadata
+    ERRMSG rust: invalid 'piece length': -2147483648
+------------------------------------------------------------------------------
+CLASS metainfo-8: count=2 cpp=ERR rust=ERR fields=ERRMSG invalid 'T' size: N => invalid 'T': N
+  example metainfo/01852_ms_e_pl_0.bin (62 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi0e6:pieces2:ppee'
+    ERRMSG cpp : invalid 'pieces' size: 2
+    ERRMSG rust: invalid 'piece length': 0
+  example metainfo/00926_ms_e_pl_2p32.bin (84 bytes) input=b'd4:infod4:name1:x12:piece lengthi4294967296e6:pieces27:ppppp-1.5e-3pppppppppppppppee'
+    ERRMSG cpp : invalid 'pieces' size: 27
+    ERRMSG rust: invalid 'piece length': 4294967296
+------------------------------------------------------------------------------
+CLASS metainfo-9: count=2 cpp=ERR rust=ERR fields=ERRMSG invalid 'T': N => invalid 'T': -N
+  example metainfo/02291_ms_e_url_list_int.bin (109 bytes) input=b'd4:namei7e4:infod6:lengthi100e4:name1:x12:piece lengthi-9223372036854775808e6:pieces20:ppppppppppppppppppppee'
+    ERRMSG cpp : invalid 'piece length': 0
+    ERRMSG rust: invalid 'piece length': -9223372036854775808
+  example metainfo/01115_ms_e_date_big.bin (163 bytes) input=b'd13:creation datei9223372036854775807e4:infod6:lengthi100e4:name1:x12:piece lengthi-9223372036854775808e6:pieces20:ppppppppppppppppppppe1:x20:ppppppppppppppppppppe'
+    ERRMSG cpp : invalid 'piece length': 0
+    ERRMSG rust: invalid 'piece length': -9223372036854775808
+------------------------------------------------------------------------------
+CLASS metainfo-10: count=2 cpp=ERR rust=ERR fields=ERRMSG no files found => invalid 'T': -N
+  example metainfo/01809_ms_e_pl_neg.bin (87 bytes) input=b'd4:infod6:lengthi100e5:nodes1:x12:piece lengthi-16384e6:pieces20:ppppppppppppppppppppee'
+    ERRMSG cpp : no files found
+    ERRMSG rust: invalid 'piece length': -16384
+  example metainfo/02448_ms_e_files_notlist.bin (89 bytes) input=b'd4:infod5:files2:xi4:name1:d12:piece lengthi-2147483648e6:pieces20:ppppppppppppppppppppee'
+    ERRMSG cpp : no files found
+    ERRMSG rust: invalid 'piece length': -2147483648
+------------------------------------------------------------------------------
+CLASS metainfo-11: count=1 cpp=ERR rust=ERR fields=ERRCODE,ERRMSG code 0 vs 22
+  example metainfo/00400_mb_e_truncated.bin (95 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi9007199254740992e6:pieces20:ppppppppppppppppppppe'
+    ERRCODE cpp : 0
+    ERRCODE rust: 22
+    ERRMSG cpp : 
+    ERRMSG rust: invalid 'piece length': 9007199254740992
+------------------------------------------------------------------------------
+CLASS metainfo-12: count=1 cpp=ERR rust=ERR fields=ERRMSG duplicate path [fileN.txt] => invalid 'T': -N
+  example metainfo/01423_ms_t_dup-files.bin (564 bytes)
+    ERRMSG cpp : duplicate path [file1.txt]
+    ERRMSG rust: invalid 'piece length': -1
+------------------------------------------------------------------------------
+CLASS metainfo-13: count=1 cpp=ERR rust=ERR fields=ERRCODE,ERRMSG code 7 vs 22
+  example metainfo/01616_ms_e_info_nested_deeper.bin (162 bytes) input=b'd4:infod6:lengthi5e4:name1:x12:piece lengthi0e6:pieces20:pppppppppppppppppppp1:zlllllllllllllllllllllllllllllllllllllllleeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'
+    ERRCODE cpp : 7
+    ERRCODE rust: 22
+    ERRMSG cpp : Max stack depth reached; unable to continue parsing
+    ERRMSG rust: invalid 'piece length': 0
+------------------------------------------------------------------------------
+CLASS metainfo-14: count=1 cpp=ERR rust=ERR fields=ERRMSG duplicate path [a] => invalid 'T': N
+  example metainfo/01910_ms_e_files_dupname.bin (144 bytes) input=b'd4:infod13:creation datei7e12:piece lengthi0e5:filesld6:lengthi1e4:pathl1:aeed6:lengthi1e4:pathl1:aeee6:pieces20:pppppppppppppppppppp4:name1:dee'
+    ERRMSG cpp : duplicate path [a]
+    ERRMSG rust: invalid 'piece length': 0
+------------------------------------------------------------------------------
+CLASS metainfo-15: count=1 cpp=ERR rust=ERR fields=ERRMSG invalid 'T' size: N => invalid 'T': -N
+  example metainfo/02005_ms_e_pieces_short.bin (90 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi-2147483648e6:pieces19:pppppppppppppppppppee'
+    ERRMSG cpp : invalid 'pieces' size: 19
+    ERRMSG rust: invalid 'piece length': -2147483648
 ==============================================================================
 MODE magnet: inputs=2492 agree=2492 differ=0 rust_crash_or_panic=0 cpp_crash_or_panic=0 classes=0
 ##############################################################################
@@ -90,33 +331,274 @@ MODE json: inputs=2590 agree=2582 differ=8 rust_crash_or_panic=8 cpp_crash_or_pa
 CLASS json-1: count=8 cpp=CRASH rust=PANIC fields=PANICMSG,STATUS 
   example json/01481_mj_edge9.bin (4 bytes) input=b'1e59'
     PANICMSG cpp : <absent>
-    PANICMSG rust: panicked at crates/libtransmission/src/variant_benc.rs:713:9: | write_real: formatted double exceeds the 64-byte buffer
+    PANICMSG rust: panicked at crates/libtransmission/src/variant_benc.rs:706:9: | write_real: formatted double exceeds the 64-byte buffer
     STATUS cpp : CRASH signal=6
     STATUS rust: PANIC
   example json/00204_edge168.bin (16 bytes) input=b'[1.5,2.25,1e100]'
     PANICMSG cpp : <absent>
-    PANICMSG rust: panicked at crates/libtransmission/src/variant_benc.rs:713:9: | write_real: formatted double exceeds the 64-byte buffer
+    PANICMSG rust: panicked at crates/libtransmission/src/variant_benc.rs:706:9: | write_real: formatted double exceeds the 64-byte buffer
     STATUS cpp : CRASH signal=7
     STATUS rust: PANIC
   example json/00565_mj_edge38.bin (17 bytes) input=b'11e300.2147483648'
     PANICMSG cpp : <absent>
-    PANICMSG rust: panicked at crates/libtransmission/src/variant_benc.rs:713:9: | write_real: formatted double exceeds the 64-byte buffer
+    PANICMSG rust: panicked at crates/libtransmission/src/variant_benc.rs:706:9: | write_real: formatted double exceeds the 64-byte buffer
     STATUS cpp : CRASH signal=7
     STATUS rust: PANIC
 ==============================================================================
-MODE metainfo: inputs=2579 agree=2579 differ=0 rust_crash_or_panic=0 cpp_crash_or_panic=0 classes=0
+MODE metainfo: inputs=2579 agree=2530 differ=49 rust_crash_or_panic=0 cpp_crash_or_panic=0 classes=15
+------------------------------------------------------------------------------
+CLASS metainfo-1: count=11 cpp=OK rust=ERR fields=COMMENT,CREATOR,DATE,ERRCODE,ERRMSG,FILE,FILES,HASH1,HASH1STR,HASH2STR,INFODICT,MAGNET,NAME,PIECEHASHES,PIECES,PRIVATE,SOURCE,STATUS,V1 
+  example metainfo/00080_e_pl_neg.bin (86 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi-16384e6:pieces20:ppppppppppppppppppppee'
+    COMMENT cpp : 
+    COMMENT rust: <absent>
+    CREATOR cpp : 
+    CREATOR rust: <absent>
+    DATE cpp : 0
+    DATE rust: <absent>
+    ERRCODE cpp : <absent>
+    ERRCODE rust: 22
+    ERRMSG cpp : <absent>
+    ERRMSG rust: invalid 'piece length': -16384
+    FILE cpp : 100 x
+    FILE rust: <absent>
+    FILES cpp : 1
+    FILES rust: <absent>
+    HASH1 cpp : 3c8a78f51d06931c30eb6c4a48df2a748603d5bc
+    HASH1 rust: <absent>
+    HASH1STR cpp : 3c8a78f51d06931c30eb6c4a48df2a748603d5bc
+    HASH1STR rust: <absent>
+    HASH2STR cpp : d0336bb0614421a68125815a0264b37c4742467125ee2e426a31690c72528ae5
+    HASH2STR rust: <absent>
+    INFODICT cpp : 7 78
+    INFODICT rust: <absent>
+    MAGNET cpp : magnet:?xt=urn:btih:3c8a78f51d06931c30eb6c4a48df2a748603d5bc&dn=x
+    MAGNET rust: <absent>
+    NAME cpp : x
+    NAME rust: <absent>
+    PIECEHASHES cpp : 1 223c87e4d6fedbf5
+    PIECEHASHES rust: <absent>
+    PIECES cpp : size=4294950912 count=1 total=100 blocks=1
+    PIECES rust: <absent>
+    PRIVATE cpp : 0
+    PRIVATE rust: <absent>
+    SOURCE cpp : 
+    SOURCE rust: <absent>
+    STATUS cpp : OK
+    STATUS rust: ERR
+    V1 cpp : 1 V2 0
+    V1 rust: <absent>
+  example metainfo/00332_mb_e_pl_neg.bin (86 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi-16384e6:pieces20:pppppppppppppp0pppppee'
+    COMMENT cpp : 
+    COMMENT rust: <absent>
+    CREATOR cpp : 
+    CREATOR rust: <absent>
+    DATE cpp : 0
+    DATE rust: <absent>
+    ERRCODE cpp : <absent>
+    ERRCODE rust: 22
+    ERRMSG cpp : <absent>
+    ERRMSG rust: invalid 'piece length': -16384
+    FILE cpp : 100 x
+    FILE rust: <absent>
+    FILES cpp : 1
+    FILES rust: <absent>
+    HASH1 cpp : 34fe1d3c70e0ff0f7620403b1c6c140050efef03
+    HASH1 rust: <absent>
+    HASH1STR cpp : 34fe1d3c70e0ff0f7620403b1c6c140050efef03
+    HASH1STR rust: <absent>
+    HASH2STR cpp : cab1500f6cba07d81a5df829382ed020b4f87cc4477242b90bf1b706ac29349e
+    HASH2STR rust: <absent>
+    INFODICT cpp : 7 78
+    INFODICT rust: <absent>
+    MAGNET cpp : magnet:?xt=urn:btih:34fe1d3c70e0ff0f7620403b1c6c140050efef03&dn=x
+    MAGNET rust: <absent>
+    NAME cpp : x
+    NAME rust: <absent>
+    PIECEHASHES cpp : 1 49932e07a376fcb5
+    PIECEHASHES rust: <absent>
+    PIECES cpp : size=4294950912 count=1 total=100 blocks=1
+    PIECES rust: <absent>
+    PRIVATE cpp : 0
+    PRIVATE rust: <absent>
+    SOURCE cpp : 
+    SOURCE rust: <absent>
+    STATUS cpp : OK
+    STATUS rust: ERR
+    V1 cpp : 1 V2 0
+    V1 rust: <absent>
+  example metainfo/00550_mb_e_pl_neg.bin (87 bytes) input=b'd4:infod06:lengthi100e4:name1:x12:piece lengthi-16384e6:pieces20:ppppppppppppppppppppee'
+    COMMENT cpp : 
+    COMMENT rust: <absent>
+    CREATOR cpp : 
+    CREATOR rust: <absent>
+    DATE cpp : 0
+    DATE rust: <absent>
+    ERRCODE cpp : <absent>
+    ERRCODE rust: 22
+    ERRMSG cpp : <absent>
+    ERRMSG rust: invalid 'piece length': -16384
+    FILE cpp : 100 x
+    FILE rust: <absent>
+    FILES cpp : 1
+    FILES rust: <absent>
+    HASH1 cpp : 7fbda267a7b29cd01d2cad0dd35f3cad63bc9e4a
+    HASH1 rust: <absent>
+    HASH1STR cpp : 7fbda267a7b29cd01d2cad0dd35f3cad63bc9e4a
+    HASH1STR rust: <absent>
+    HASH2STR cpp : 8da5a2bd71f9dff9203ed9cfbc7818d3dcc8c461b4f7546af079e0b2e1878c6b
+    HASH2STR rust: <absent>
+    INFODICT cpp : 7 79
+    INFODICT rust: <absent>
+    MAGNET cpp : magnet:?xt=urn:btih:7fbda267a7b29cd01d2cad0dd35f3cad63bc9e4a&dn=x
+    MAGNET rust: <absent>
+    NAME cpp : x
+    NAME rust: <absent>
+    PIECEHASHES cpp : 1 223c87e4d6fedbf5
+    PIECEHASHES rust: <absent>
+    PIECES cpp : size=4294950912 count=1 total=100 blocks=1
+    PIECES rust: <absent>
+    PRIVATE cpp : 0
+    PRIVATE rust: <absent>
+    SOURCE cpp : 
+    SOURCE rust: <absent>
+    STATUS cpp : OK
+    STATUS rust: ERR
+    V1 cpp : 1 V2 0
+    V1 rust: <absent>
+------------------------------------------------------------------------------
+CLASS metainfo-2: count=8 cpp=ERR rust=ERR fields=ERRMSG invalid 'T': N => invalid 'T': N
+  example metainfo/00082_e_pl_2p32.bin (90 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi4294967296e6:pieces20:ppppppppppppppppppppee'
+    ERRMSG cpp : invalid 'piece length': 0
+    ERRMSG rust: invalid 'piece length': 4294967296
+  example metainfo/00471_mb_e_pl_2p32.bin (90 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi4294967296e6:pieces20:ppppppppppppppppppp"ee'
+    ERRMSG cpp : invalid 'piece length': 0
+    ERRMSG rust: invalid 'piece length': 4294967296
+  example metainfo/01680_ms_e_pl_2p32.bin (90 bytes) input=b'd4:infod6:pieces20:pppppppppppppppppppp12:piece lengthi4294967296e6:lengthi100e4:name1:xee'
+    ERRMSG cpp : invalid 'piece length': 0
+    ERRMSG rust: invalid 'piece length': 4294967296
+------------------------------------------------------------------------------
+CLASS metainfo-3: count=5 cpp=ERR rust=ERR fields=ERRMSG 'T' and torrent size mismatch: N, N => invalid 'T': N
+  example metainfo/01515_ms_e_name_bad_utf8.bin (91 bytes) input=b'd4:infod6:lengthi100e4:name2:\xff\xfe12:piece lengthi4294967297e6:pieces20:ppppppppppppppppppppee'
+    ERRMSG cpp : 'pieces' and torrent size mismatch: 100, 1
+    ERRMSG rust: invalid 'piece length': 4294967297
+  example metainfo/00808_mb_e_pieces_mismatch.bin (116 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi1638400000000000e6:pieces40:ppppppppppppppppppppppppppppppppppppppppee'
+    ERRMSG cpp : 'pieces' and torrent size mismatch: 1, 2
+    ERRMSG rust: invalid 'piece length': 1638400000000000
+  example metainfo/01169_ms_e_date_big.bin (127 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi4294967297e6:pieces20:ppppppppppppppppppppe13:creation datei9223372036854775807ee'
+    ERRMSG cpp : 'pieces' and torrent size mismatch: 100, 1
+    ERRMSG rust: invalid 'piece length': 4294967297
+------------------------------------------------------------------------------
+CLASS metainfo-4: count=5 cpp=ERR rust=ERR fields=ERRMSG no files found => invalid 'T': N
+  example metainfo/01721_ms_e_pl_0.bin (68 bytes) input=b'd4:infod4:name1:x12:piece lengthi0e6:pieces20:ppppppppp+ppppppppppee'
+    ERRMSG cpp : no files found
+    ERRMSG rust: invalid 'piece length': 0
+  example metainfo/01803_ms_e_pl_0.bin (78 bytes) input=b'd4:infod6:lengthde4:name1:x12:piece lengthi0e6:pieces20:ppppppppppppppppppppee'
+    ERRMSG cpp : no files found
+    ERRMSG rust: invalid 'piece length': 0
+  example metainfo/01689_ms_e_pl_2p32.bin (89 bytes) input=b'd4:infod6:lengthi100e4:namede12:piece lengthi4294967296e6:pieces20:ppppppppppppppppppppee'
+    ERRMSG cpp : no files found
+    ERRMSG rust: invalid 'piece length': 4294967296
+------------------------------------------------------------------------------
+CLASS metainfo-5: count=4 cpp=ERR rust=ERR fields=ERRCODE,ERRMSG code 84 vs 22
+  example metainfo/00217_mb_e_pl_0.bin (69 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi0e6:pieces20:pppppppppp'
+    ERRCODE cpp : 84
+    ERRCODE rust: 22
+    ERRMSG cpp : Malformed benc? Unable to parse string
+    ERRMSG rust: invalid 'piece length': 0
+  example metainfo/00668_mb_e_pl_neg.bin (86 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi-16384e6:pieces1e3ppppppppppppppppppppee'
+    ERRCODE cpp : 84
+    ERRCODE rust: 22
+    ERRMSG cpp : Malformed benc? Unable to parse string
+    ERRMSG rust: invalid 'piece length': -16384
+  example metainfo/00242_mb_e_pl_neg.bin (87 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi-16384e6:pieces20:pppppppppp\x80ppppppppppee'
+    ERRCODE cpp : 84
+    ERRCODE rust: 22
+    ERRMSG cpp : Malformed benc? invalid bencoded text
+    ERRMSG rust: invalid 'piece length': -16384
+------------------------------------------------------------------------------
+CLASS metainfo-6: count=3 cpp=ERR rust=ERR fields=ERRMSG missing vN metadata => invalid 'T': N
+  example metainfo/02223_ms_e_pl_2p32.bin (70 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi4294967296e6:piecesi0eee'
+    ERRMSG cpp : missing v1 metadata
+    ERRMSG rust: invalid 'piece length': 4294967296
+  example metainfo/02456_ms_e_path_slash.bin (121 bytes) input=b'd4:infod5:filesld6:lengthi100e4:pathl3:a/beee4:name1:d12:piece lengthi0e11:pieces root20:pppppppppppppppppppp6:sourcedeee'
+    ERRMSG cpp : missing v1 metadata
+    ERRMSG rust: invalid 'piece length': 0
+  example metainfo/01778_ms_e_v2_tree_badlen.bin (138 bytes) input=b'd4:infod9:file treed1:ad0:d6:lengthi-1e11:pieces root32:rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrreee12:meta versioni2e4:name1:x12:piece lengthi0eee'
+    ERRMSG cpp : missing v1 metadata
+    ERRMSG rust: invalid 'piece length': 0
+------------------------------------------------------------------------------
+CLASS metainfo-7: count=2 cpp=ERR rust=ERR fields=ERRMSG missing vN metadata => invalid 'T': -N
+  example metainfo/02049_ms_e_pl_neg.bin (67 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi-16384e6:piecesi16eee'
+    ERRMSG cpp : missing v1 metadata
+    ERRMSG rust: invalid 'piece length': -16384
+  example metainfo/00644_mb_e_v2_zero_file.bin (98 bytes) input=b'd4:infod9:file treed1:ad0:d6:lengthi0eeee12:meta versioni2e4:name1:x12:piece lengthi-2147483648eee'
+    ERRMSG cpp : missing v1 metadata
+    ERRMSG rust: invalid 'piece length': -2147483648
+------------------------------------------------------------------------------
+CLASS metainfo-8: count=2 cpp=ERR rust=ERR fields=ERRMSG invalid 'T' size: N => invalid 'T': N
+  example metainfo/01852_ms_e_pl_0.bin (62 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi0e6:pieces2:ppee'
+    ERRMSG cpp : invalid 'pieces' size: 2
+    ERRMSG rust: invalid 'piece length': 0
+  example metainfo/00926_ms_e_pl_2p32.bin (84 bytes) input=b'd4:infod4:name1:x12:piece lengthi4294967296e6:pieces27:ppppp-1.5e-3pppppppppppppppee'
+    ERRMSG cpp : invalid 'pieces' size: 27
+    ERRMSG rust: invalid 'piece length': 4294967296
+------------------------------------------------------------------------------
+CLASS metainfo-9: count=2 cpp=ERR rust=ERR fields=ERRMSG invalid 'T': N => invalid 'T': -N
+  example metainfo/02291_ms_e_url_list_int.bin (109 bytes) input=b'd4:namei7e4:infod6:lengthi100e4:name1:x12:piece lengthi-9223372036854775808e6:pieces20:ppppppppppppppppppppee'
+    ERRMSG cpp : invalid 'piece length': 0
+    ERRMSG rust: invalid 'piece length': -9223372036854775808
+  example metainfo/01115_ms_e_date_big.bin (163 bytes) input=b'd13:creation datei9223372036854775807e4:infod6:lengthi100e4:name1:x12:piece lengthi-9223372036854775808e6:pieces20:ppppppppppppppppppppe1:x20:ppppppppppppppppppppe'
+    ERRMSG cpp : invalid 'piece length': 0
+    ERRMSG rust: invalid 'piece length': -9223372036854775808
+------------------------------------------------------------------------------
+CLASS metainfo-10: count=2 cpp=ERR rust=ERR fields=ERRMSG no files found => invalid 'T': -N
+  example metainfo/01809_ms_e_pl_neg.bin (87 bytes) input=b'd4:infod6:lengthi100e5:nodes1:x12:piece lengthi-16384e6:pieces20:ppppppppppppppppppppee'
+    ERRMSG cpp : no files found
+    ERRMSG rust: invalid 'piece length': -16384
+  example metainfo/02448_ms_e_files_notlist.bin (89 bytes) input=b'd4:infod5:files2:xi4:name1:d12:piece lengthi-2147483648e6:pieces20:ppppppppppppppppppppee'
+    ERRMSG cpp : no files found
+    ERRMSG rust: invalid 'piece length': -2147483648
+------------------------------------------------------------------------------
+CLASS metainfo-11: count=1 cpp=ERR rust=ERR fields=ERRCODE,ERRMSG code 0 vs 22
+  example metainfo/00400_mb_e_truncated.bin (95 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi9007199254740992e6:pieces20:ppppppppppppppppppppe'
+    ERRCODE cpp : 0
+    ERRCODE rust: 22
+    ERRMSG cpp : 
+    ERRMSG rust: invalid 'piece length': 9007199254740992
+------------------------------------------------------------------------------
+CLASS metainfo-12: count=1 cpp=ERR rust=ERR fields=ERRMSG duplicate path [fileN.txt] => invalid 'T': -N
+  example metainfo/01423_ms_t_dup-files.bin (564 bytes)
+    ERRMSG cpp : duplicate path [file1.txt]
+    ERRMSG rust: invalid 'piece length': -1
+------------------------------------------------------------------------------
+CLASS metainfo-13: count=1 cpp=ERR rust=ERR fields=ERRCODE,ERRMSG code 7 vs 22
+  example metainfo/01616_ms_e_info_nested_deeper.bin (162 bytes) input=b'd4:infod6:lengthi5e4:name1:x12:piece lengthi0e6:pieces20:pppppppppppppppppppp1:zlllllllllllllllllllllllllllllllllllllllleeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'
+    ERRCODE cpp : 7
+    ERRCODE rust: 22
+    ERRMSG cpp : Max stack depth reached; unable to continue parsing
+    ERRMSG rust: invalid 'piece length': 0
+------------------------------------------------------------------------------
+CLASS metainfo-14: count=1 cpp=ERR rust=ERR fields=ERRMSG duplicate path [a] => invalid 'T': N
+  example metainfo/01910_ms_e_files_dupname.bin (144 bytes) input=b'd4:infod13:creation datei7e12:piece lengthi0e5:filesld6:lengthi1e4:pathl1:aeed6:lengthi1e4:pathl1:aeee6:pieces20:pppppppppppppppppppp4:name1:dee'
+    ERRMSG cpp : duplicate path [a]
+    ERRMSG rust: invalid 'piece length': 0
+------------------------------------------------------------------------------
+CLASS metainfo-15: count=1 cpp=ERR rust=ERR fields=ERRMSG invalid 'T' size: N => invalid 'T': -N
+  example metainfo/02005_ms_e_pieces_short.bin (90 bytes) input=b'd4:infod6:lengthi100e4:name1:x12:piece lengthi-2147483648e6:pieces19:pppppppppppppppppppee'
+    ERRMSG cpp : invalid 'pieces' size: 19
+    ERRMSG rust: invalid 'piece length': -2147483648
 ==============================================================================
 MODE magnet: inputs=2492 agree=2492 differ=0 rust_crash_or_panic=0 cpp_crash_or_panic=0 classes=0
 ==============================================================================
 RUST DEBUG PROFILE vs RUST RELEASE (assertions / overflow checks only; not a C++ comparison)
 MODE benc: inputs=2531 debug_differs_from_release=0
 MODE json: inputs=2590 debug_differs_from_release=15
-  stderr x8: assertion failed: !unsafe { (&*self.cur_key_).is_empty() } (crates/libtransmission/src/variant_json.rs:399)
-  stderr x7: assertion failed: unsafe { (*top).get_if::<tr_variant__Map>().unwrap().size() } == len as usize (crates/libtransmission/src/variant_json.rs:351)
+  stderr x8: assertion failed: !self.cur_key_.is_empty() (crates/libtransmission/src/variant_json.rs:390)
+  stderr x7: assertion failed: top.get_if::<tr_variant__Map>().unwrap().size() == len as usize (crates/libtransmission/src/variant_json.rs:346)
   debug status=CRASH count=15 
     example json/00179_edge140.bin (13 bytes) input=b'{"a":1,"a":2}'
-MODE metainfo: inputs=2579 debug_differs_from_release=27
-  stderr x27: assertion failed: piece_size_in == 0 || piece_size_in >= tr_block_info::BlockSize (crates/libtransmission/src/block_info.rs:354)
-  debug status=CRASH count=27 
+MODE metainfo: inputs=2579 debug_differs_from_release=23
+  stderr x23: assertion failed: piece_size_in == 0 || piece_size_in >= tr_block_info::BlockSize (crates/libtransmission/src/block_info.rs:354)
+  debug status=CRASH count=23 
     example metainfo/00078_e_pl_1.bin (80 bytes) input=b'd4:infod6:lengthi20e4:name1:x12:piece lengthi1e6:pieces20:ppppppppppppppppppppee'
 MODE magnet: inputs=2492 debug_differs_from_release=0

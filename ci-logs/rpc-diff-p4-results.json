@@ -1,16 +1,31 @@
 {
 "meta": {
-"date": "2026-11-16T00:33:23.171776+00:00",
-"git_head": "8e3ec2e",
+"date": "2026-11-16T17:20:08.575377+00:00",
+"git_head": "084554e",
 "reference_image": "sha256:1c38d3cb4e96",
 "dev_image": "sha256:10f03e692552",
 "rust_profile": "release",
-"rust_daemon": "-rwxr-xr-x@ 2 amartins  staff  3886960 Nov 15 19:53 /Users/amartins/Desktop/1um/rusty-transmission/target/linux/release/transmission-daemon"
+"rust_daemon": "-rwxr-xr-x@ 2 amartins  staff  3877920 Nov 16 13:54 /Users/amartins/Desktop/1um/rusty-transmission/target/linux/release/transmission-daemon"
 },
 "total": 2944,
-"identical": 2942,
-"differing": 2,
+"identical": 2925,
+"differing": 19,
 "classes": [
+{
+"kind": "transport",
+"path": "",
+"count": 8,
+"requests": [
+"hang-alt_speed_time_end-1.0002.session_set-alt_speed_time_end",
+"hang-alt_speed_time_end-1.0003.session_get-after",
+"hang-alt_speed_time_end-1.0004.session_stats-after",
+"hang-alt_speed_time_end-60.0002.session_set-alt_speed_time_end",
+"hang-alt_speed_time_end-60.0003.session_get-after",
+"hang-alt_speed_time_end-60.0004.session_stats-after",
+"protocol.0086.batch-empty",
+"protocol.0092.batch-empty-again"
+]
+},
 {
 "kind": "value",
 "path": "id",
@@ -19,9 +34,59 @@
 "malformed.0029.number-huge-int",
 "malformed.0042.number-123456789.123456789"
 ]
+},
+{
+"kind": "body-text",
+"path": "",
+"count": 9,
+"requests": [
+"d163-torrent-1e100-close.0004.get-after-set",
+"d163-torrent-1e100-stop.0004.get-after-set",
+"d163-torrent-1e100-stop.0007.alive-after-stop",
+"d163-torrent-1e308-close.0004.get-after-set",
+"d163-torrent-1e308-stop.0004.get-after-set",
+"d163-torrent-1e308-stop.0007.alive-after-stop",
+"d163-torrent-1e57-close.0004.get-after-set",
+"d163-torrent-1e57-stop.0004.get-after-set",
+"d163-torrent-1e57-stop.0007.alive-after-stop"
+]
 }
 ],
 "differing_requests": [
+{
+"id": "protocol.0086.batch-empty",
+"group": "protocol",
+"sent": "[]",
+"ref": "TimeoutError: request never answered (daemon still responsive)",
+"ref_status": null,
+"rust_status": 200,
+"rust": "{\"error\":{\"code\":-32600,\"data\":{\"error_string\":\"batch must not be empty\"},\"message\":\"Invalid Request\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+"diffs": [
+{
+"kind": "transport",
+"path": "",
+"ref": "\"TimeoutError: request never answered (daemon still responsive)\"",
+"rust": "\"HTTP 200\""
+}
+]
+},
+{
+"id": "protocol.0092.batch-empty-again",
+"group": "protocol",
+"sent": "[]",
+"ref": "TimeoutError: request never answered (daemon still responsive)",
+"ref_status": null,
+"rust_status": 200,
+"rust": "{\"error\":{\"code\":-32600,\"data\":{\"error_string\":\"batch must not be empty\"},\"message\":\"Invalid Request\"},\"id\":null,\"jsonrpc\":\"2.0\"}",
+"diffs": [
+{
+"kind": "transport",
+"path": "",
+"ref": "\"TimeoutError: request never answered (daemon still responsive)\"",
+"rust": "\"HTTP 200\""
+}
+]
+},
 {
 "id": "malformed.0029.number-huge-int",
 "group": "malformed",
@@ -53,6 +118,261 @@
 "path": "id",
 "ref": "123456789.12345679",
 "rust": "123456789.1234568"
+}
+]
+},
+{
+"id": "d163-torrent-1e57-stop.0004.get-after-set",
+"group": "d163-torrent-1e57-stop",
+"sent": "{\"jsonrpc\": \"2.0\", \"method\": \"torrent_get\", \"params\": {\"ids\": [1], \"fields\": [\"id\", \"seed_ratio_limit\", \"seed_ratio_mode\"]}, \"id\": 103}",
+"ref": "{\"id\":103,\"jsonrpc\":\"2.0\",\"result\":{\"torrents\":[{\"id\":1,\"seed_ratio_limit\":,\"seed_ratio_mode\":1}]}}",
+"ref_status": 200,
+"rust_status": 200,
+"rust": "{\"id\":103,\"jsonrpc\":\"2.0\",\"result\":{\"torrents\":[{\"id\":1,\"seed_ratio_limit\":null,\"seed_ratio_mode\":1}]}}",
+"diffs": [
+{
+"kind": "body-text",
+"path": "",
+"ref": "\"{\\\"id\\\":103,\\\"jsonrpc\\\":\\\"2.0\\\",\\\"result\\\":{\\\"torrents\\\":[{\\\"id\\\":1,\\\"seed_ratio_limit\\\":,\\\"seed_ratio_mode\\\":1}]}}\"",
+"rust": "\"{\\\"id\\\":103,\\\"jsonrpc\\\":\\\"2.0\\\",\\\"result\\\":{\\\"torrents\\\":[{\\\"id\\\":1,\\\"seed_ratio_limit\\\":null,\\\"seed_ratio_mode\\\":1}]}}\""
+}
+]
+},
+{
+"id": "d163-torrent-1e57-stop.0007.alive-after-stop",
+"group": "d163-torrent-1e57-stop",
+"sent": "{\"jsonrpc\": \"2.0\", \"method\": \"torrent_get\", \"params\": {\"ids\": [1], \"fields\": [\"id\", \"seed_ratio_limit\", \"status\"]}, \"id\": 106}",
+"ref": "{\"id\":106,\"jsonrpc\":\"2.0\",\"result\":{\"torrents\":[{\"id\":1,\"seed_ratio_limit\":,\"status\":0}]}}",
+"ref_status": 200,
+"rust_status": 200,
+"rust": "{\"id\":106,\"jsonrpc\":\"2.0\",\"result\":{\"torrents\":[{\"id\":1,\"seed_ratio_limit\":null,\"status\":0}]}}",
+"diffs": [
+{
+"kind": "body-text",
+"path": "",
+"ref": "\"{\\\"id\\\":106,\\\"jsonrpc\\\":\\\"2.0\\\",\\\"result\\\":{\\\"torrents\\\":[{\\\"id\\\":1,\\\"seed_ratio_limit\\\":,\\\"status\\\":0}]}}\"",
+"rust": "\"{\\\"id\\\":106,\\\"jsonrpc\\\":\\\"2.0\\\",\\\"result\\\":{\\\"torrents\\\":[{\\\"id\\\":1,\\\"seed_ratio_limit\\\":null,\\\"status\\\":0}]}}\""
+}
+]
+},
+{
+"id": "d163-torrent-1e57-close.0004.get-after-set",
+"group": "d163-torrent-1e57-close",
+"sent": "{\"jsonrpc\": \"2.0\", \"method\": \"torrent_get\", \"params\": {\"ids\": [1], \"fields\": [\"id\", \"seed_ratio_limit\", \"seed_ratio_mode\"]}, \"id\": 103}",
+"ref": "{\"id\":103,\"jsonrpc\":\"2.0\",\"result\":{\"torrents\":[{\"id\":1,\"seed_ratio_limit\":,\"seed_ratio_mode\":1}]}}",
+"ref_status": 200,
+"rust_status": 200,
+"rust": "{\"id\":103,\"jsonrpc\":\"2.0\",\"result\":{\"torrents\":[{\"id\":1,\"seed_ratio_limit\":null,\"seed_ratio_mode\":1}]}}",
+"diffs": [
+{
+"kind": "body-text",
+"path": "",
+"ref": "\"{\\\"id\\\":103,\\\"jsonrpc\\\":\\\"2.0\\\",\\\"result\\\":{\\\"torrents\\\":[{\\\"id\\\":1,\\\"seed_ratio_limit\\\":,\\\"seed_ratio_mode\\\":1}]}}\"",
+"rust": "\"{\\\"id\\\":103,\\\"jsonrpc\\\":\\\"2.0\\\",\\\"result\\\":{\\\"torrents\\\":[{\\\"id\\\":1,\\\"seed_ratio_limit\\\":null,\\\"seed_ratio_mode\\\":1}]}}\""
+}
+]
+},
+{
+"id": "d163-torrent-1e100-stop.0004.get-after-set",
+"group": "d163-torrent-1e100-stop",
+"sent": "{\"jsonrpc\": \"2.0\", \"method\": \"torrent_get\", \"params\": {\"ids\": [1], \"fields\": [\"id\", \"seed_ratio_limit\", \"seed_ratio_mode\"]}, \"id\": 103}",
+"ref": "{\"id\":103,\"jsonrpc\":\"2.0\",\"result\":{\"torrents\":[{\"id\":1,\"seed_ratio_limit\":,\"seed_ratio_mode\":1}]}}",
+"ref_status": 200,
+"rust_status": 200,
+"rust": "{\"id\":103,\"jsonrpc\":\"2.0\",\"result\":{\"torrents\":[{\"id\":1,\"seed_ratio_limit\":null,\"seed_ratio_mode\":1}]}}",
+"diffs": [
+{
+"kind": "body-text",
+"path": "",
+"ref": "\"{\\\"id\\\":103,\\\"jsonrpc\\\":\\\"2.0\\\",\\\"result\\\":{\\\"torrents\\\":[{\\\"id\\\":1,\\\"seed_ratio_limit\\\":,\\\"seed_ratio_mode\\\":1}]}}\"",
+"rust": "\"{\\\"id\\\":103,\\\"jsonrpc\\\":\\\"2.0\\\",\\\"result\\\":{\\\"torrents\\\":[{\\\"id\\\":1,\\\"seed_ratio_limit\\\":null,\\\"seed_ratio_mode\\\":1}]}}\""
+}
+]
+},
+{
+"id": "d163-torrent-1e100-stop.0007.alive-after-stop",
+"group": "d163-torrent-1e100-stop",
+"sent": "{\"jsonrpc\": \"2.0\", \"method\": \"torrent_get\", \"params\": {\"ids\": [1], \"fields\": [\"id\", \"seed_ratio_limit\", \"status\"]}, \"id\": 106}",
+"ref": "{\"id\":106,\"jsonrpc\":\"2.0\",\"result\":{\"torrents\":[{\"id\":1,\"seed_ratio_limit\":,\"status\":0}]}}",
+"ref_status": 200,
+"rust_status": 200,
+"rust": "{\"id\":106,\"jsonrpc\":\"2.0\",\"result\":{\"torrents\":[{\"id\":1,\"seed_ratio_limit\":null,\"status\":0}]}}",
+"diffs": [
+{
+"kind": "body-text",
+"path": "",
+"ref": "\"{\\\"id\\\":106,\\\"jsonrpc\\\":\\\"2.0\\\",\\\"result\\\":{\\\"torrents\\\":[{\\\"id\\\":1,\\\"seed_ratio_limit\\\":,\\\"status\\\":0}]}}\"",
+"rust": "\"{\\\"id\\\":106,\\\"jsonrpc\\\":\\\"2.0\\\",\\\"result\\\":{\\\"torrents\\\":[{\\\"id\\\":1,\\\"seed_ratio_limit\\\":null,\\\"status\\\":0}]}}\""
+}
+]
+},
+{
+"id": "d163-torrent-1e100-close.0004.get-after-set",
+"group": "d163-torrent-1e100-close",
+"sent": "{\"jsonrpc\": \"2.0\", \"method\": \"torrent_get\", \"params\": {\"ids\": [1], \"fields\": [\"id\", \"seed_ratio_limit\", \"seed_ratio_mode\"]}, \"id\": 103}",
+"ref": "{\"id\":103,\"jsonrpc\":\"2.0\",\"result\":{\"torrents\":[{\"id\":1,\"seed_ratio_limit\":,\"seed_ratio_mode\":1}]}}",
+"ref_status": 200,
+"rust_status": 200,
+"rust": "{\"id\":103,\"jsonrpc\":\"2.0\",\"result\":{\"torrents\":[{\"id\":1,\"seed_ratio_limit\":null,\"seed_ratio_mode\":1}]}}",
+"diffs": [
+{
+"kind": "body-text",
+"path": "",
+"ref": "\"{\\\"id\\\":103,\\\"jsonrpc\\\":\\\"2.0\\\",\\\"result\\\":{\\\"torrents\\\":[{\\\"id\\\":1,\\\"seed_ratio_limit\\\":,\\\"seed_ratio_mode\\\":1}]}}\"",
+"rust": "\"{\\\"id\\\":103,\\\"jsonrpc\\\":\\\"2.0\\\",\\\"result\\\":{\\\"torrents\\\":[{\\\"id\\\":1,\\\"seed_ratio_limit\\\":null,\\\"seed_ratio_mode\\\":1}]}}\""
+}
+]
+},
+{
+"id": "d163-torrent-1e308-stop.0004.get-after-set",
+"group": "d163-torrent-1e308-stop",
+"sent": "{\"jsonrpc\": \"2.0\", \"method\": \"torrent_get\", \"params\": {\"ids\": [1], \"fields\": [\"id\", \"seed_ratio_limit\", \"seed_ratio_mode\"]}, \"id\": 103}",
+"ref": "{\"id\":103,\"jsonrpc\":\"2.0\",\"result\":{\"torrents\":[{\"id\":1,\"seed_ratio_limit\":,\"seed_ratio_mode\":1}]}}",
+"ref_status": 200,
+"rust_status": 200,
+"rust": "{\"id\":103,\"jsonrpc\":\"2.0\",\"result\":{\"torrents\":[{\"id\":1,\"seed_ratio_limit\":null,\"seed_ratio_mode\":1}]}}",
+"diffs": [
+{
+"kind": "body-text",
+"path": "",
+"ref": "\"{\\\"id\\\":103,\\\"jsonrpc\\\":\\\"2.0\\\",\\\"result\\\":{\\\"torrents\\\":[{\\\"id\\\":1,\\\"seed_ratio_limit\\\":,\\\"seed_ratio_mode\\\":1}]}}\"",
+"rust": "\"{\\\"id\\\":103,\\\"jsonrpc\\\":\\\"2.0\\\",\\\"result\\\":{\\\"torrents\\\":[{\\\"id\\\":1,\\\"seed_ratio_limit\\\":null,\\\"seed_ratio_mode\\\":1}]}}\""
+}
+]
+},
+{
+"id": "d163-torrent-1e308-stop.0007.alive-after-stop",
+"group": "d163-torrent-1e308-stop",
+"sent": "{\"jsonrpc\": \"2.0\", \"method\": \"torrent_get\", \"params\": {\"ids\": [1], \"fields\": [\"id\", \"seed_ratio_limit\", \"status\"]}, \"id\": 106}",
+"ref": "{\"id\":106,\"jsonrpc\":\"2.0\",\"result\":{\"torrents\":[{\"id\":1,\"seed_ratio_limit\":,\"status\":0}]}}",
+"ref_status": 200,
+"rust_status": 200,
+"rust": "{\"id\":106,\"jsonrpc\":\"2.0\",\"result\":{\"torrents\":[{\"id\":1,\"seed_ratio_limit\":null,\"status\":0}]}}",
+"diffs": [
+{
+"kind": "body-text",
+"path": "",
+"ref": "\"{\\\"id\\\":106,\\\"jsonrpc\\\":\\\"2.0\\\",\\\"result\\\":{\\\"torrents\\\":[{\\\"id\\\":1,\\\"seed_ratio_limit\\\":,\\\"status\\\":0}]}}\"",
+"rust": "\"{\\\"id\\\":106,\\\"jsonrpc\\\":\\\"2.0\\\",\\\"result\\\":{\\\"torrents\\\":[{\\\"id\\\":1,\\\"seed_ratio_limit\\\":null,\\\"status\\\":0}]}}\""
+}
+]
+},
+{
+"id": "d163-torrent-1e308-close.0004.get-after-set",
+"group": "d163-torrent-1e308-close",
+"sent": "{\"jsonrpc\": \"2.0\", \"method\": \"torrent_get\", \"params\": {\"ids\": [1], \"fields\": [\"id\", \"seed_ratio_limit\", \"seed_ratio_mode\"]}, \"id\": 103}",
+"ref": "{\"id\":103,\"jsonrpc\":\"2.0\",\"result\":{\"torrents\":[{\"id\":1,\"seed_ratio_limit\":,\"seed_ratio_mode\":1}]}}",
+"ref_status": 200,
+"rust_status": 200,
+"rust": "{\"id\":103,\"jsonrpc\":\"2.0\",\"result\":{\"torrents\":[{\"id\":1,\"seed_ratio_limit\":null,\"seed_ratio_mode\":1}]}}",
+"diffs": [
+{
+"kind": "body-text",
+"path": "",
+"ref": "\"{\\\"id\\\":103,\\\"jsonrpc\\\":\\\"2.0\\\",\\\"result\\\":{\\\"torrents\\\":[{\\\"id\\\":1,\\\"seed_ratio_limit\\\":,\\\"seed_ratio_mode\\\":1}]}}\"",
+"rust": "\"{\\\"id\\\":103,\\\"jsonrpc\\\":\\\"2.0\\\",\\\"result\\\":{\\\"torrents\\\":[{\\\"id\\\":1,\\\"seed_ratio_limit\\\":null,\\\"seed_ratio_mode\\\":1}]}}\""
+}
+]
+},
+{
+"id": "hang-alt_speed_time_end-1.0002.session_set-alt_speed_time_end",
+"group": "hang-alt_speed_time_end-1",
+"sent": "{\"jsonrpc\": \"2.0\", \"method\": \"session_set\", \"params\": {\"alt_speed_time_end\": -1}, \"id\": 102}",
+"ref": "TimeoutError: timed out",
+"ref_status": null,
+"rust_status": 200,
+"rust": "{\"id\":102,\"jsonrpc\":\"2.0\",\"result\":{}}",
+"diffs": [
+{
+"kind": "transport",
+"path": "",
+"ref": "\"TimeoutError: timed out\"",
+"rust": "\"HTTP 200\""
+}
+]
+},
+{
+"id": "hang-alt_speed_time_end-1.0003.session_get-after",
+"group": "hang-alt_speed_time_end-1",
+"sent": "{\"jsonrpc\": \"2.0\", \"method\": \"session_get\", \"params\": {\"fields\": [\"alt_speed_time_end\"]}, \"id\": 103}",
+"ref": "daemon unreachable since an earlier request (TimeoutError: timed out)",
+"ref_status": null,
+"rust_status": 200,
+"rust": "{\"id\":103,\"jsonrpc\":\"2.0\",\"result\":{\"alt_speed_time_end\":-1}}",
+"diffs": [
+{
+"kind": "transport",
+"path": "",
+"ref": "\"daemon unreachable since an earlier request (TimeoutError: timed out)\"",
+"rust": "\"HTTP 200\""
+}
+]
+},
+{
+"id": "hang-alt_speed_time_end-1.0004.session_stats-after",
+"group": "hang-alt_speed_time_end-1",
+"sent": "{\"jsonrpc\": \"2.0\", \"method\": \"session_stats\", \"id\": 104}",
+"ref": "daemon unreachable since an earlier request (TimeoutError: timed out)",
+"ref_status": null,
+"rust_status": 200,
+"rust": "{\"id\":104,\"jsonrpc\":\"2.0\",\"result\":{\"active_torrent_count\":0,\"cumulative_stats\":{\"downloaded_bytes\":0,\"files_added\":0,\"seconds_active\":13,\"session_count\":1,\"uploaded_bytes\":0},\"current_stats\":{\"downloaded_bytes\":0,\"files_added\":0,\"seconds_active\":13,\"session_count\":1,\"uploaded_bytes\":0},\"download_speed\":0,\"paused_torrent_count\":0,\"torrent_count\":0,\"upload_speed\":0}}",
+"diffs": [
+{
+"kind": "transport",
+"path": "",
+"ref": "\"daemon unreachable since an earlier request (TimeoutError: timed out)\"",
+"rust": "\"HTTP 200\""
+}
+]
+},
+{
+"id": "hang-alt_speed_time_end-60.0002.session_set-alt_speed_time_end",
+"group": "hang-alt_speed_time_end-60",
+"sent": "{\"jsonrpc\": \"2.0\", \"method\": \"session_set\", \"params\": {\"alt_speed_time_end\": -60}, \"id\": 102}",
+"ref": "TimeoutError: timed out",
+"ref_status": null,
+"rust_status": 200,
+"rust": "{\"id\":102,\"jsonrpc\":\"2.0\",\"result\":{}}",
+"diffs": [
+{
+"kind": "transport",
+"path": "",
+"ref": "\"TimeoutError: timed out\"",
+"rust": "\"HTTP 200\""
+}
+]
+},
+{
+"id": "hang-alt_speed_time_end-60.0003.session_get-after",
+"group": "hang-alt_speed_time_end-60",
+"sent": "{\"jsonrpc\": \"2.0\", \"method\": \"session_get\", \"params\": {\"fields\": [\"alt_speed_time_end\"]}, \"id\": 103}",
+"ref": "daemon unreachable since an earlier request (TimeoutError: timed out)",
+"ref_status": null,
+"rust_status": 200,
+"rust": "{\"id\":103,\"jsonrpc\":\"2.0\",\"result\":{\"alt_speed_time_end\":-60}}",
+"diffs": [
+{
+"kind": "transport",
+"path": "",
+"ref": "\"daemon unreachable since an earlier request (TimeoutError: timed out)\"",
+"rust": "\"HTTP 200\""
+}
+]
+},
+{
+"id": "hang-alt_speed_time_end-60.0004.session_stats-after",
+"group": "hang-alt_speed_time_end-60",
+"sent": "{\"jsonrpc\": \"2.0\", \"method\": \"session_stats\", \"id\": 104}",
+"ref": "daemon unreachable since an earlier request (TimeoutError: timed out)",
+"ref_status": null,
+"rust_status": 200,
+"rust": "{\"id\":104,\"jsonrpc\":\"2.0\",\"result\":{\"active_torrent_count\":0,\"cumulative_stats\":{\"downloaded_bytes\":0,\"files_added\":0,\"seconds_active\":14,\"session_count\":1,\"uploaded_bytes\":0},\"current_stats\":{\"downloaded_bytes\":0,\"files_added\":0,\"seconds_active\":14,\"session_count\":1,\"uploaded_bytes\":0},\"download_speed\":0,\"paused_torrent_count\":0,\"torrent_count\":0,\"upload_speed\":0}}",
+"diffs": [
+{
+"kind": "transport",
+"path": "",
+"ref": "\"daemon unreachable since an earlier request (TimeoutError: timed out)\"",
+"rust": "\"HTTP 200\""
 }
 ]
 }

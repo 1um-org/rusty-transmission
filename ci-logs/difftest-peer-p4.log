@@ -12,8 +12,6 @@ handshake    1572    1572        0           0          0        0   connected=1
 
 records counted as agreeing only after masking the LTEP `v` value (finding A1, dangling view in the Rust port): 0
 
-rust debug profile differs from release: compact=0/2746, bitfield=1907/3029, clientid=0/3608, mse=0/2947, announce=0/2968, scrape=0/2685, msgs=0/1900, handshake=0/1572
-
 ==============================================================================
 MODE compact: inputs=2746 agree=2746 differ=0 rust_crash_or_panic=0 cpp_crash_or_panic=0 classes=0
 ==============================================================================
@@ -30,15 +28,3 @@ MODE scrape: inputs=2685 agree=2685 differ=0 rust_crash_or_panic=0 cpp_crash_or_
 MODE msgs: inputs=1900 agree=1900 differ=0 rust_crash_or_panic=0 cpp_crash_or_panic=0 classes=0
 ==============================================================================
 MODE handshake: inputs=1572 agree=1572 differ=0 rust_crash_or_panic=0 cpp_crash_or_panic=0 classes=0
-==============================================================================
-RUST DEBUG PROFILE vs RUST RELEASE (assertions / overflow checks; not a C++ comparison)
-MODE compact: inputs=2746 debug_differs_from_release=0
-MODE bitfield: inputs=3029 debug_differs_from_release=1907
-  debug status=CRASH count=1907 
-    example bitfield/00006_n1_0.bin (156 bytes) input=00010a031568d56716667f0fa8eee810b9d05495999d2ae97e8c0a0004010007080001000a0608ff80ff60003eff8e071700ff0a00cb0c96c30000ffffee0000100000230030ff00030001000800000200000602000000020a00071aff57ffff00becd58c50000ffffd100ffff00020000ffffff37ff08010200080003040903190bbc03efad8332fca39583de986d0c97b4f4a0ec59feb7d2670800
-MODE clientid: inputs=3608 debug_differs_from_release=0
-MODE mse: inputs=2947 debug_differs_from_release=0
-MODE announce: inputs=2968 debug_differs_from_release=0
-MODE scrape: inputs=2685 debug_differs_from_release=0
-MODE msgs: inputs=1900 debug_differs_from_release=0
-MODE handshake: inputs=1572 debug_differs_from_release=0

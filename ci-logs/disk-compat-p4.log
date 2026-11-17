@@ -1,26 +1,26 @@
 # disk-compat (Phase 4 U4)
 
 ## runs
-A-ref: {'exit': 'exited exit=0 oom=false started=2026-11-16T00:47:37.896746859Z finished=2026-11-16T00:47:45.68093223Z', 'scenario': ['populate: 85 calls, 0 failed', 'scenario rc=0']}
-A-rust: {'exit': 'exited exit=0 oom=false started=2026-11-16T00:47:46.237759624Z finished=2026-11-16T00:47:54.017083753Z', 'scenario': ['populate: 85 calls, 0 failed', 'scenario rc=0']}
-B-ref-by-ref: {'exit': 'exited exit=0 oom=false started=2026-11-16T00:47:54.547701235Z finished=2026-11-16T00:48:10.371366736Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
-B-ref-by-rust: {'exit': 'exited exit=0 oom=false started=2026-11-16T00:48:10.890878987Z finished=2026-11-16T00:48:26.762257196Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
-B-rust-by-ref: {'exit': 'exited exit=0 oom=false started=2026-11-16T00:48:27.263232522Z finished=2026-11-16T00:48:43.123853382Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
-B-rust-by-rust: {'exit': 'exited exit=0 oom=false started=2026-11-16T00:48:43.623603252Z finished=2026-11-16T00:48:59.455307663Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
-C-ref-rust-ref: {'exit': 'exited exit=0 oom=false started=2026-11-16T00:48:59.992278384Z finished=2026-11-16T00:49:15.851160371Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
-C-rust-ref-rust: {'exit': 'exited exit=0 oom=false started=2026-11-16T00:49:16.361092682Z finished=2026-11-16T00:49:32.205280362Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
-cold1-ref-by-ref: {'exit': 'exited exit=0 oom=false started=2026-11-16T00:49:32.723615532Z finished=2026-11-16T00:49:33.641506208Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
-cold1-ref-by-rust: {'exit': 'exited exit=0 oom=false started=2026-11-16T00:49:34.103418602Z finished=2026-11-16T00:49:34.990024083Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
-cold1-rust-by-ref: {'exit': 'exited exit=0 oom=false started=2026-11-16T00:49:35.481293009Z finished=2026-11-16T00:49:36.369990111Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
-cold1-rust-by-rust: {'exit': 'exited exit=0 oom=false started=2026-11-16T00:49:36.83225888Z finished=2026-11-16T00:49:37.733102752Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
-cold2-by-ref: {'exit': 'exited exit=0 oom=false started=2026-11-16T00:49:38.366809761Z finished=2026-11-16T00:49:39.252169618Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
-cold2-by-rust: {'exit': 'exited exit=0 oom=false started=2026-11-16T00:49:39.708599939Z finished=2026-11-16T00:49:40.577656826Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
-cold3-by-ref: {'exit': 'exited exit=0 oom=false started=2026-11-16T00:49:41.180275806Z finished=2026-11-16T00:49:57.013458339Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
-cold3-by-rust: {'exit': 'exited exit=0 oom=false started=2026-11-16T00:49:57.47856802Z finished=2026-11-16T00:50:13.334696096Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
-cold4-by-ref: {'exit': 'exited exit=0 oom=false started=2026-11-16T00:50:13.900017517Z finished=2026-11-16T00:50:29.748840106Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
-cold4-by-rust: {'exit': 'exited exit=0 oom=false started=2026-11-16T00:50:30.21929661Z finished=2026-11-16T00:50:46.045065135Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
-cold2-by-ref-peer-port: {'peer-port': 51999, 'in 50000..60000': True, 'peer-port-random-on-start': True, 'alt-speed-time-enabled': True, 'alt-speed-enabled': False}
-cold2-by-rust-peer-port: {'peer-port': 51999, 'in 50000..60000': True, 'peer-port-random-on-start': True, 'alt-speed-time-enabled': True, 'alt-speed-enabled': False}
+A-ref: {'exit': 'exited exit=0 oom=false started=2026-11-16T17:20:15.896801683Z finished=2026-11-16T17:20:24.208880151Z', 'scenario': ['populate: 85 calls, 0 failed', 'scenario rc=0']}
+A-rust: {'exit': 'exited exit=0 oom=false started=2026-11-16T17:20:25.373204501Z finished=2026-11-16T17:20:33.884110063Z', 'scenario': ['populate: 85 calls, 0 failed', 'scenario rc=0']}
+B-ref-by-ref: {'exit': 'exited exit=0 oom=false started=2026-11-16T17:20:34.973210341Z finished=2026-11-16T17:20:51.770893263Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
+B-ref-by-rust: {'exit': 'exited exit=0 oom=false started=2026-11-16T17:20:53.004317429Z finished=2026-11-16T17:21:09.368490263Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
+B-rust-by-ref: {'exit': 'exited exit=0 oom=false started=2026-11-16T17:21:10.729850068Z finished=2026-11-16T17:21:27.536628682Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
+B-rust-by-rust: {'exit': 'exited exit=0 oom=false started=2026-11-16T17:21:28.920401408Z finished=2026-11-16T17:21:45.412530089Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
+C-ref-rust-ref: {'exit': 'exited exit=0 oom=false started=2026-11-16T17:21:46.583015777Z finished=2026-11-16T17:22:03.090580909Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
+C-rust-ref-rust: {'exit': 'exited exit=0 oom=false started=2026-11-16T17:22:04.268122317Z finished=2026-11-16T17:22:20.682421948Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
+cold1-ref-by-ref: {'exit': 'exited exit=0 oom=false started=2026-11-16T17:22:21.900527373Z finished=2026-11-16T17:22:23.342660792Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
+cold1-ref-by-rust: {'exit': 'exited exit=0 oom=false started=2026-11-16T17:22:24.365624567Z finished=2026-11-16T17:22:25.733429963Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
+cold1-rust-by-ref: {'exit': 'exited exit=0 oom=false started=2026-11-16T17:22:26.749644978Z finished=2026-11-16T17:22:28.224870357Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
+cold1-rust-by-rust: {'exit': 'exited exit=0 oom=false started=2026-11-16T17:22:29.147473286Z finished=2026-11-16T17:22:30.392654959Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
+cold2-by-ref: {'exit': 'exited exit=0 oom=false started=2026-11-16T17:22:31.595456267Z finished=2026-11-16T17:22:32.936292125Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
+cold2-by-rust: {'exit': 'exited exit=0 oom=false started=2026-11-16T17:22:33.887166602Z finished=2026-11-16T17:22:35.120398017Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
+cold3-by-ref: {'exit': 'exited exit=0 oom=false started=2026-11-16T17:22:36.205471389Z finished=2026-11-16T17:22:52.629182675Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
+cold3-by-rust: {'exit': 'exited exit=0 oom=false started=2026-11-16T17:22:53.664121624Z finished=2026-11-16T17:23:10.016918973Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
+cold4-by-ref: {'exit': 'exited exit=0 oom=false started=2026-11-16T17:23:11.377982601Z finished=2026-11-16T17:23:27.86466461Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
+cold4-by-rust: {'exit': 'exited exit=0 oom=false started=2026-11-16T17:23:29.246490939Z finished=2026-11-16T17:23:45.616695303Z', 'scenario': ['views: 4 calls, 0 failed', 'scenario rc=0']}
+cold2-by-ref-peer-port: {'peer-port': 51999, 'in 50000..60000': True, 'peer-port-random-on-start': True, 'alt-speed-time-enabled': True, 'alt-speed-enabled': True}
+cold2-by-rust-peer-port: {'peer-port': 51999, 'in 50000..60000': True, 'peer-port-random-on-start': True, 'alt-speed-time-enabled': True, 'alt-speed-enabled': True}
 cold3-by-ref-files: ['bandwidth-groups.json', 'lock', 'queue.json', 'resume/0123456789abcdef0123456789abcdef01234567.resume', 'resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume', 'resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume', 'resume/e758f366458b80230dccbc74fa61aba17e158211.resume', 'settings.json', 'stats.json', 'torrents/0123456789abcdef0123456789abcdef01234567.magnet', 'torrents/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.torrent', 'torrents/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.torrent', 'torrents/e758f366458b80230dccbc74fa61aba17e158211.torrent', 'torrents/garbage.torrent', 'torrents/multi.torrent', 'torrents/rd-magnet.magnet', 'torrents/single.torrent', 'torrents/zz-uni.torrent']
 cold3-by-rust-files: ['bandwidth-groups.json', 'lock', 'queue.json', 'resume/0123456789abcdef0123456789abcdef01234567.resume', 'resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume', 'resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume', 'resume/e758f366458b80230dccbc74fa61aba17e158211.resume', 'settings.json', 'stats.json', 'torrents/0123456789abcdef0123456789abcdef01234567.magnet', 'torrents/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.torrent', 'torrents/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.torrent', 'torrents/e758f366458b80230dccbc74fa61aba17e158211.torrent', 'torrents/garbage.torrent', 'torrents/multi.torrent', 'torrents/rd-magnet.magnet', 'torrents/single.torrent', 'torrents/zz-uni.torrent']
 cold4-by-ref-files: ['bandwidth-groups.json', 'blocklists/rd-list', 'blocklists/rd-list.bin', 'lock', 'queue.json', 'resume/0123456789abcdef0123456789abcdef01234567.resume', 'resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume', 'resume/587274ba8d7b10107f6b724d14061302260c2ff4.resume', 'resume/948d529a426adde2d0b7c2c0408433a57c47b34c.resume', 'resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume', 'resume/e758f366458b80230dccbc74fa61aba17e158211.resume', 'resume/f905752621149a20436f3378f39fc4d47bb1796f.resume', 'resume/fb239325efaa89720d4a07da857c2dd5c9dcb08f.resume', 'resume/fedcba9876543210fedcba9876543210fedcba98.resume', 'resume/ffffffffffffffffffffffffffffffffffffffff.resume', 'settings.json', 'stats.json', 'torrents/0123456789abcdef0123456789abcdef01234567.magnet', 'torrents/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.torrent', 'torrents/587274ba8d7b10107f6b724d14061302260c2ff4.torrent', 'torrents/948d529a426adde2d0b7c2c0408433a57c47b34c.torrent', 'torrents/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.torrent', 'torrents/aaaa-stray.torrent', 'torrents/e758f366458b80230dccbc74fa61aba17e158211.torrent', 'torrents/f905752621149a20436f3378f39fc4d47bb1796f.torrent', 'torrents/fb239325efaa89720d4a07da857c2dd5c9dcb08f.torrent', 'torrents/fedcba9876543210fedcba9876543210fedcba98.magnet']
@@ -39,35 +39,36 @@ files in both: 15, byte-identical: 15, with differences after normalisation: 0; 
 files in both: 0, byte-identical: 0, with differences after normalisation: 0; only in A: 0, only in B: 0
 
 ### B cfg: A-ref written, started by ref, rewritten  vs  A-ref  [mode same-input]
-files in both: 24, byte-identical: 15, with differences after normalisation: 9; only in A: 0, only in B: 0
+files in both: 24, byte-identical: 14, with differences after normalisation: 9; only in A: 0, only in B: 0
+  not byte-identical but equal after normalisation: resume/0123456789abcdef0123456789abcdef01234567.resume
   FILE bandwidth-groups.json (byte-identical: False)
     value         .grp ä日.download_limit   A=5.0   B=0.0
     value         .grp1.download_limit   A=77.0   B=0.0
     value         .grp1.upload_limit   A=88.0   B=0.0
   FILE resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume (byte-identical: False)
     extra-in-B    .incomplete-dir   A=None   B=b"/dl/incomplete"
-    value         .progress.mtimes[0]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/587274ba8d7b10107f6b724d14061302260c2ff4.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/948d529a426adde2d0b7c2c0408433a57c47b34c.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume (byte-identical: False)
-    value         .progress.mtimes[1]   A=0   B=1794790057
-    value         .progress.mtimes[2]   A=0   B=1794790057
+    value         .progress.mtimes[1]   A=0   B=1794849615
+    value         .progress.mtimes[2]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/e758f366458b80230dccbc74fa61aba17e158211.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
-    value         .progress.mtimes[1]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
+    value         .progress.mtimes[1]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/f905752621149a20436f3378f39fc4d47bb1796f.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/fb239325efaa89720d4a07da857c2dd5c9dcb08f.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
-    value         .progress.mtimes[1]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
+    value         .progress.mtimes[1]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE stats.json (byte-identical: False)
     value         .session-count   A=1   B=2
@@ -76,35 +77,32 @@ files in both: 24, byte-identical: 15, with differences after normalisation: 9; 
 files in both: 15, byte-identical: 15, with differences after normalisation: 0; only in A: 0, only in B: 0
 
 ### B cfg: A-ref written, started by rust, rewritten  vs  A-ref  [mode same-input]
-files in both: 24, byte-identical: 15, with differences after normalisation: 9; only in A: 0, only in B: 0
-  FILE bandwidth-groups.json (byte-identical: False)
-    value         .grp ä日.download_limit   A=5.0   B=0.0
-    value         .grp1.download_limit   A=77.0   B=0.0
-    value         .grp1.upload_limit   A=88.0   B=0.0
+files in both: 24, byte-identical: 15, with differences after normalisation: 8; only in A: 0, only in B: 0
+  not byte-identical but equal after normalisation: resume/0123456789abcdef0123456789abcdef01234567.resume
   FILE resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume (byte-identical: False)
     extra-in-B    .incomplete-dir   A=None   B=b"/dl/incomplete"
-    value         .progress.mtimes[0]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/587274ba8d7b10107f6b724d14061302260c2ff4.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/948d529a426adde2d0b7c2c0408433a57c47b34c.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume (byte-identical: False)
-    value         .progress.mtimes[1]   A=0   B=1794790057
-    value         .progress.mtimes[2]   A=0   B=1794790057
+    value         .progress.mtimes[1]   A=0   B=1794849615
+    value         .progress.mtimes[2]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/e758f366458b80230dccbc74fa61aba17e158211.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
-    value         .progress.mtimes[1]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
+    value         .progress.mtimes[1]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/f905752621149a20436f3378f39fc4d47bb1796f.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/fb239325efaa89720d4a07da857c2dd5c9dcb08f.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
-    value         .progress.mtimes[1]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
+    value         .progress.mtimes[1]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE stats.json (byte-identical: False)
     value         .session-count   A=1   B=2
@@ -113,38 +111,43 @@ files in both: 24, byte-identical: 15, with differences after normalisation: 9; 
 files in both: 15, byte-identical: 15, with differences after normalisation: 0; only in A: 0, only in B: 0
 
 ### B cfg: same input A-ref, ref-rewritten vs rust-rewritten  [mode same-input]
-files in both: 24, byte-identical: 24, with differences after normalisation: 0; only in A: 0, only in B: 0
+files in both: 24, byte-identical: 23, with differences after normalisation: 1; only in A: 0, only in B: 0
+  FILE bandwidth-groups.json (byte-identical: False)
+    value         .grp ä日.download_limit   A=0.0   B=5.0
+    value         .grp1.download_limit   A=0.0   B=77.0
+    value         .grp1.upload_limit   A=0.0   B=88.0
 
 ### B cfg: A-rust written, started by ref, rewritten  vs  A-rust  [mode same-input]
-files in both: 24, byte-identical: 15, with differences after normalisation: 9; only in A: 0, only in B: 0
+files in both: 24, byte-identical: 14, with differences after normalisation: 9; only in A: 0, only in B: 0
+  not byte-identical but equal after normalisation: resume/0123456789abcdef0123456789abcdef01234567.resume
   FILE bandwidth-groups.json (byte-identical: False)
     value         .grp ä日.download_limit   A=5.0   B=0.0
     value         .grp1.download_limit   A=77.0   B=0.0
     value         .grp1.upload_limit   A=88.0   B=0.0
   FILE resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume (byte-identical: False)
     extra-in-B    .incomplete-dir   A=None   B=b"/dl/incomplete"
-    value         .progress.mtimes[0]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/587274ba8d7b10107f6b724d14061302260c2ff4.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/948d529a426adde2d0b7c2c0408433a57c47b34c.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume (byte-identical: False)
-    value         .progress.mtimes[1]   A=0   B=1794790057
-    value         .progress.mtimes[2]   A=0   B=1794790057
+    value         .progress.mtimes[1]   A=0   B=1794849615
+    value         .progress.mtimes[2]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/e758f366458b80230dccbc74fa61aba17e158211.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
-    value         .progress.mtimes[1]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
+    value         .progress.mtimes[1]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/f905752621149a20436f3378f39fc4d47bb1796f.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/fb239325efaa89720d4a07da857c2dd5c9dcb08f.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
-    value         .progress.mtimes[1]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
+    value         .progress.mtimes[1]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE stats.json (byte-identical: False)
     value         .session-count   A=1   B=2
@@ -153,35 +156,32 @@ files in both: 24, byte-identical: 15, with differences after normalisation: 9; 
 files in both: 15, byte-identical: 15, with differences after normalisation: 0; only in A: 0, only in B: 0
 
 ### B cfg: A-rust written, started by rust, rewritten  vs  A-rust  [mode same-input]
-files in both: 24, byte-identical: 15, with differences after normalisation: 9; only in A: 0, only in B: 0
-  FILE bandwidth-groups.json (byte-identical: False)
-    value         .grp ä日.download_limit   A=5.0   B=0.0
-    value         .grp1.download_limit   A=77.0   B=0.0
-    value         .grp1.upload_limit   A=88.0   B=0.0
+files in both: 24, byte-identical: 15, with differences after normalisation: 8; only in A: 0, only in B: 0
+  not byte-identical but equal after normalisation: resume/0123456789abcdef0123456789abcdef01234567.resume
   FILE resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume (byte-identical: False)
     extra-in-B    .incomplete-dir   A=None   B=b"/dl/incomplete"
-    value         .progress.mtimes[0]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/587274ba8d7b10107f6b724d14061302260c2ff4.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/948d529a426adde2d0b7c2c0408433a57c47b34c.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume (byte-identical: False)
-    value         .progress.mtimes[1]   A=0   B=1794790057
-    value         .progress.mtimes[2]   A=0   B=1794790057
+    value         .progress.mtimes[1]   A=0   B=1794849615
+    value         .progress.mtimes[2]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/e758f366458b80230dccbc74fa61aba17e158211.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
-    value         .progress.mtimes[1]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
+    value         .progress.mtimes[1]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/f905752621149a20436f3378f39fc4d47bb1796f.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/fb239325efaa89720d4a07da857c2dd5c9dcb08f.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
-    value         .progress.mtimes[1]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
+    value         .progress.mtimes[1]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE stats.json (byte-identical: False)
     value         .session-count   A=1   B=2
@@ -190,83 +190,95 @@ files in both: 24, byte-identical: 15, with differences after normalisation: 9; 
 files in both: 15, byte-identical: 15, with differences after normalisation: 0; only in A: 0, only in B: 0
 
 ### B cfg: same input A-rust, ref-rewritten vs rust-rewritten  [mode same-input]
-files in both: 24, byte-identical: 24, with differences after normalisation: 0; only in A: 0, only in B: 0
+files in both: 24, byte-identical: 23, with differences after normalisation: 1; only in A: 0, only in B: 0
+  FILE bandwidth-groups.json (byte-identical: False)
+    value         .grp ä日.download_limit   A=0.0   B=5.0
+    value         .grp1.download_limit   A=0.0   B=77.0
+    value         .grp1.upload_limit   A=0.0   B=88.0
 
 ### C cfg C-ref-rust-ref: round trip result vs original A-ref  [mode same-input]
-files in both: 24, byte-identical: 15, with differences after normalisation: 9; only in A: 0, only in B: 0
+files in both: 24, byte-identical: 14, with differences after normalisation: 9; only in A: 0, only in B: 0
+  not byte-identical but equal after normalisation: resume/0123456789abcdef0123456789abcdef01234567.resume
   FILE bandwidth-groups.json (byte-identical: False)
     value         .grp ä日.download_limit   A=5.0   B=0.0
     value         .grp1.download_limit   A=77.0   B=0.0
     value         .grp1.upload_limit   A=88.0   B=0.0
   FILE resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume (byte-identical: False)
     extra-in-B    .incomplete-dir   A=None   B=b"/dl/incomplete"
-    value         .progress.mtimes[0]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/587274ba8d7b10107f6b724d14061302260c2ff4.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/948d529a426adde2d0b7c2c0408433a57c47b34c.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume (byte-identical: False)
-    value         .progress.mtimes[1]   A=0   B=1794790057
-    value         .progress.mtimes[2]   A=0   B=1794790057
+    value         .progress.mtimes[1]   A=0   B=1794849615
+    value         .progress.mtimes[2]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/e758f366458b80230dccbc74fa61aba17e158211.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
-    value         .progress.mtimes[1]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
+    value         .progress.mtimes[1]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/f905752621149a20436f3378f39fc4d47bb1796f.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/fb239325efaa89720d4a07da857c2dd5c9dcb08f.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
-    value         .progress.mtimes[1]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
+    value         .progress.mtimes[1]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE stats.json (byte-identical: False)
     value         .session-count   A=1   B=3
 
 ### C cfg C-ref-rust-ref: round trip result vs its input (B-ref-by-rust)  [mode same-input]
-files in both: 24, byte-identical: 23, with differences after normalisation: 1; only in A: 0, only in B: 0
+files in both: 24, byte-identical: 17, with differences after normalisation: 2; only in A: 0, only in B: 0
+  not byte-identical but equal after normalisation: resume/0123456789abcdef0123456789abcdef01234567.resume, resume/587274ba8d7b10107f6b724d14061302260c2ff4.resume, resume/948d529a426adde2d0b7c2c0408433a57c47b34c.resume, resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume, resume/fb239325efaa89720d4a07da857c2dd5c9dcb08f.resume
+  FILE bandwidth-groups.json (byte-identical: False)
+    value         .grp ä日.download_limit   A=5.0   B=0.0
+    value         .grp1.download_limit   A=77.0   B=0.0
+    value         .grp1.upload_limit   A=88.0   B=0.0
   FILE stats.json (byte-identical: False)
     value         .session-count   A=2   B=3
 
 ### C cfg C-rust-ref-rust: round trip result vs original A-rust  [mode same-input]
-files in both: 24, byte-identical: 15, with differences after normalisation: 9; only in A: 0, only in B: 0
+files in both: 24, byte-identical: 14, with differences after normalisation: 9; only in A: 0, only in B: 0
+  not byte-identical but equal after normalisation: resume/0123456789abcdef0123456789abcdef01234567.resume
   FILE bandwidth-groups.json (byte-identical: False)
     value         .grp ä日.download_limit   A=5.0   B=0.0
     value         .grp1.download_limit   A=77.0   B=0.0
     value         .grp1.upload_limit   A=88.0   B=0.0
   FILE resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume (byte-identical: False)
     extra-in-B    .incomplete-dir   A=None   B=b"/dl/incomplete"
-    value         .progress.mtimes[0]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/587274ba8d7b10107f6b724d14061302260c2ff4.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/948d529a426adde2d0b7c2c0408433a57c47b34c.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume (byte-identical: False)
-    value         .progress.mtimes[1]   A=0   B=1794790057
-    value         .progress.mtimes[2]   A=0   B=1794790057
+    value         .progress.mtimes[1]   A=0   B=1794849615
+    value         .progress.mtimes[2]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/e758f366458b80230dccbc74fa61aba17e158211.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
-    value         .progress.mtimes[1]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
+    value         .progress.mtimes[1]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/f905752621149a20436f3378f39fc4d47bb1796f.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE resume/fb239325efaa89720d4a07da857c2dd5c9dcb08f.resume (byte-identical: False)
-    value         .progress.mtimes[0]   A=0   B=1794790057
-    value         .progress.mtimes[1]   A=0   B=1794790057
+    value         .progress.mtimes[0]   A=0   B=1794849615
+    value         .progress.mtimes[1]   A=0   B=1794849615
     value         .progress.pieces   A=b"all"   B=b"none"
   FILE stats.json (byte-identical: False)
     value         .session-count   A=1   B=3
 
 ### C cfg C-rust-ref-rust: round trip result vs its input (B-rust-by-ref)  [mode same-input]
-files in both: 24, byte-identical: 23, with differences after normalisation: 1; only in A: 0, only in B: 0
+files in both: 24, byte-identical: 18, with differences after normalisation: 1; only in A: 0, only in B: 0
+  not byte-identical but equal after normalisation: resume/0123456789abcdef0123456789abcdef01234567.resume, resume/587274ba8d7b10107f6b724d14061302260c2ff4.resume, resume/948d529a426adde2d0b7c2c0408433a57c47b34c.resume, resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume, resume/fb239325efaa89720d4a07da857c2dd5c9dcb08f.resume
   FILE stats.json (byte-identical: False)
     value         .session-count   A=2   B=3
 
@@ -277,8 +289,7 @@ files in both: 1, byte-identical: 1, with differences after normalisation: 0; on
 files in both: 1, byte-identical: 1, with differences after normalisation: 0; only in A: 0, only in B: 0
 
 ### cold1-ref: files written by ref vs by rust  [mode same-input]
-files in both: 3, byte-identical: 2, with differences after normalisation: 0; only in A: 0, only in B: 0
-  not byte-identical but equal after normalisation: stats.json
+files in both: 3, byte-identical: 3, with differences after normalisation: 0; only in A: 0, only in B: 0
 
 ### cold1 settings.json: written by rust, loaded and rewritten by ref vs the original  [mode same-input]
 files in both: 1, byte-identical: 1, with differences after normalisation: 0; only in A: 0, only in B: 0
@@ -287,7 +298,8 @@ files in both: 1, byte-identical: 1, with differences after normalisation: 0; on
 files in both: 1, byte-identical: 1, with differences after normalisation: 0; only in A: 0, only in B: 0
 
 ### cold1-rust: files written by ref vs by rust  [mode same-input]
-files in both: 3, byte-identical: 3, with differences after normalisation: 0; only in A: 0, only in B: 0
+files in both: 3, byte-identical: 2, with differences after normalisation: 0; only in A: 0, only in B: 0
+  not byte-identical but equal after normalisation: stats.json
 
 ### cold2 (schedule on, random port on start): files by ref vs by rust (peer-port normalised)  [mode random-port]
 files in both: 3, byte-identical: 3, with differences after normalisation: 0; only in A: 0, only in B: 0
@@ -314,17 +326,14 @@ files in both: 26, byte-identical: 25, with differences after normalisation: 0; 
   group_get:value         result.group[1].speed_limit_down   A=77   B=0
   group_get:value         result.group[1].speed_limit_up   A=88   B=0
 
-### B views: A-ref before stop (ref) vs rust after load (U3 normalisation, ids ignored)  [normalisation u3; torrents [9, 9]]  differences: 3
-  group_get:value         result.group[0].speed_limit_down   A=5   B=0
-  group_get:value         result.group[1].speed_limit_down   A=77   B=0
-  group_get:value         result.group[1].speed_limit_up   A=88   B=0
+### B views: A-ref before stop (ref) vs rust after load (U3 normalisation, ids ignored)  [normalisation u3; torrents [9, 9]]  differences: 0
 
-### B views strict: A-ref before stop vs rust after load (added/done dates exact, ids ignored)  [normalisation strict; torrents [9, 9]]  differences: 3
-  group_get:value         result.group[0].speed_limit_down   A=5   B=0
-  group_get:value         result.group[1].speed_limit_down   A=77   B=0
-  group_get:value         result.group[1].speed_limit_up   A=88   B=0
+### B views strict: A-ref before stop vs rust after load (added/done dates exact, ids ignored)  [normalisation strict; torrents [9, 9]]  differences: 0
 
-### B views: same input A-ref, ref vs rust (strict, ids exact)  [normalisation strict; torrents [9, 9]]  differences: 0
+### B views: same input A-ref, ref vs rust (strict, ids exact)  [normalisation strict; torrents [9, 9]]  differences: 3
+  group_get:value         result.group[0].speed_limit_down   A=0   B=5
+  group_get:value         result.group[1].speed_limit_down   A=0   B=77
+  group_get:value         result.group[1].speed_limit_up   A=0   B=88
 
 ### B views: A-rust before stop (rust) vs ref after load (U3 normalisation, ids ignored)  [normalisation u3; torrents [9, 9]]  differences: 3
   group_get:value         result.group[0].speed_limit_down   A=5   B=0
@@ -336,17 +345,14 @@ files in both: 26, byte-identical: 25, with differences after normalisation: 0; 
   group_get:value         result.group[1].speed_limit_down   A=77   B=0
   group_get:value         result.group[1].speed_limit_up   A=88   B=0
 
-### B views: A-rust before stop (rust) vs rust after load (U3 normalisation, ids ignored)  [normalisation u3; torrents [9, 9]]  differences: 3
-  group_get:value         result.group[0].speed_limit_down   A=5   B=0
-  group_get:value         result.group[1].speed_limit_down   A=77   B=0
-  group_get:value         result.group[1].speed_limit_up   A=88   B=0
+### B views: A-rust before stop (rust) vs rust after load (U3 normalisation, ids ignored)  [normalisation u3; torrents [9, 9]]  differences: 0
 
-### B views strict: A-rust before stop vs rust after load (added/done dates exact, ids ignored)  [normalisation strict; torrents [9, 9]]  differences: 3
-  group_get:value         result.group[0].speed_limit_down   A=5   B=0
-  group_get:value         result.group[1].speed_limit_down   A=77   B=0
-  group_get:value         result.group[1].speed_limit_up   A=88   B=0
+### B views strict: A-rust before stop vs rust after load (added/done dates exact, ids ignored)  [normalisation strict; torrents [9, 9]]  differences: 0
 
-### B views: same input A-rust, ref vs rust (strict, ids exact)  [normalisation strict; torrents [9, 9]]  differences: 0
+### B views: same input A-rust, ref vs rust (strict, ids exact)  [normalisation strict; torrents [9, 9]]  differences: 3
+  group_get:value         result.group[0].speed_limit_down   A=0   B=5
+  group_get:value         result.group[1].speed_limit_down   A=0   B=77
+  group_get:value         result.group[1].speed_limit_up   A=0   B=88
 
 ### C views C-ref-rust-ref: vs A-ref before stop (U3 normalisation, ids ignored)  [normalisation u3; torrents [9, 9]]  differences: 3
   group_get:value         result.group[0].speed_limit_down   A=5   B=0
@@ -358,7 +364,10 @@ files in both: 26, byte-identical: 25, with differences after normalisation: 0; 
   group_get:value         result.group[1].speed_limit_down   A=77   B=0
   group_get:value         result.group[1].speed_limit_up   A=88   B=0
 
-### C views C-ref-rust-ref vs the middle step B-ref-by-rust (ids exact, strict)  [normalisation strict; torrents [9, 9]]  differences: 0
+### C views C-ref-rust-ref vs the middle step B-ref-by-rust (ids exact, strict)  [normalisation strict; torrents [9, 9]]  differences: 3
+  group_get:value         result.group[0].speed_limit_down   A=5   B=0
+  group_get:value         result.group[1].speed_limit_down   A=77   B=0
+  group_get:value         result.group[1].speed_limit_up   A=88   B=0
 
 ### C views C-rust-ref-rust: vs A-rust before stop (U3 normalisation, ids ignored)  [normalisation u3; torrents [9, 9]]  differences: 3
   group_get:value         result.group[0].speed_limit_down   A=5   B=0
@@ -393,7 +402,7 @@ files in both: 26, byte-identical: 25, with differences after normalisation: 0; 
   session_get:value         result.blocklist_size   A=3   B=0
 
 ### cold2 views: ref vs rust (session_get; peer_port ignored below)  [normalisation strict; torrents [0, 0]]  differences: 1
-  session_get:value         result.peer_port   A=54610   B=50432
+  session_get:value         result.peer_port   A=51634   B=54068
 
 ### cold3 views: ref vs rust (torrents loaded from torrents/ only; U3 normalisation, ids exact)  [normalisation u3; torrents [4, 4]]  differences: 0
 
@@ -403,36 +412,36 @@ files in both: 26, byte-identical: 25, with differences after normalisation: 0; 
 stats A-ref -> ref: OK
    downloaded_bytes   before=0 after=0 expect equal ok
    files_added        before=0 after=0 expect equal ok
-   seconds_active     before=8 after=9 expect after >= before ok
+   seconds_active     before=7 after=9 expect after >= before ok
    session_count      before=1 after=2 expect after = before + 1 ok
    uploaded_bytes     before=0 after=0 expect equal ok
 stats A-ref -> rust: OK
    downloaded_bytes   before=0 after=0 expect equal ok
    files_added        before=0 after=0 expect equal ok
-   seconds_active     before=8 after=9 expect after >= before ok
+   seconds_active     before=7 after=9 expect after >= before ok
    session_count      before=1 after=2 expect after = before + 1 ok
    uploaded_bytes     before=0 after=0 expect equal ok
 stats A-rust -> ref: OK
    downloaded_bytes   before=0 after=0 expect equal ok
    files_added        before=0 after=0 expect equal ok
-   seconds_active     before=7 after=8 expect after >= before ok
+   seconds_active     before=8 after=9 expect after >= before ok
    session_count      before=1 after=2 expect after = before + 1 ok
    uploaded_bytes     before=0 after=0 expect equal ok
 stats A-rust -> rust: OK
    downloaded_bytes   before=0 after=0 expect equal ok
    files_added        before=0 after=0 expect equal ok
-   seconds_active     before=7 after=9 expect after >= before ok
+   seconds_active     before=8 after=8 expect after >= before ok
    session_count      before=1 after=2 expect after = before + 1 ok
    uploaded_bytes     before=0 after=0 expect equal ok
 stats A-ref -> C-ref-rust-ref (two restarts): OK
    downloaded_bytes   before=0 after=0 expect equal ok
    files_added        before=0 after=0 expect equal ok
-   seconds_active     before=8 after=24 expect after >= before ok
+   seconds_active     before=7 after=25 expect after >= before ok
    session_count      before=1 after=3 expect after = before + 2 ok
    uploaded_bytes     before=0 after=0 expect equal ok
 stats A-rust -> C-rust-ref-rust (two restarts): OK
    downloaded_bytes   before=0 after=0 expect equal ok
    files_added        before=0 after=0 expect equal ok
-   seconds_active     before=7 after=25 expect after >= before ok
+   seconds_active     before=8 after=25 expect after >= before ok
    session_count      before=1 after=3 expect after = before + 2 ok
    uploaded_bytes     before=0 after=0 expect equal ok

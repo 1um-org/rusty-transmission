@@ -273,7 +273,7 @@
     },
     {
      "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
-     "bytes_identical": true,
+     "bytes_identical": false,
      "diffs": []
     },
     {
@@ -290,7 +290,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -308,7 +308,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -326,7 +326,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -344,13 +344,13 @@
        ".progress.mtimes[1]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.mtimes[2]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -368,13 +368,13 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.mtimes[1]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -392,7 +392,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -410,13 +410,13 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.mtimes[1]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -590,27 +590,8 @@
    "files": [
     {
      "file": "bandwidth-groups.json",
-     "bytes_identical": false,
-     "diffs": [
-      [
-       ".grp \u00e4\u65e5.download_limit",
-       "value",
-       "5.0",
-       "0.0"
-      ],
-      [
-       ".grp1.download_limit",
-       "value",
-       "77.0",
-       "0.0"
-      ],
-      [
-       ".grp1.upload_limit",
-       "value",
-       "88.0",
-       "0.0"
-      ]
-     ]
+     "bytes_identical": true,
+     "diffs": []
     },
     {
      "file": "blocklists/rd-list",
@@ -629,7 +610,7 @@
     },
     {
      "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
-     "bytes_identical": true,
+     "bytes_identical": false,
      "diffs": []
     },
     {
@@ -646,7 +627,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -664,7 +645,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -682,7 +663,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -700,13 +681,13 @@
        ".progress.mtimes[1]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.mtimes[2]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -724,13 +705,13 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.mtimes[1]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -748,7 +729,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -766,13 +747,13 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.mtimes[1]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -946,8 +927,27 @@
    "files": [
     {
      "file": "bandwidth-groups.json",
-     "bytes_identical": true,
-     "diffs": []
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".grp \u00e4\u65e5.download_limit",
+       "value",
+       "0.0",
+       "5.0"
+      ],
+      [
+       ".grp1.download_limit",
+       "value",
+       "0.0",
+       "77.0"
+      ],
+      [
+       ".grp1.upload_limit",
+       "value",
+       "0.0",
+       "88.0"
+      ]
+     ]
     },
     {
      "file": "blocklists/rd-list",
@@ -1115,7 +1115,7 @@
     },
     {
      "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
-     "bytes_identical": true,
+     "bytes_identical": false,
      "diffs": []
     },
     {
@@ -1132,7 +1132,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -1150,7 +1150,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -1168,7 +1168,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -1186,13 +1186,13 @@
        ".progress.mtimes[1]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.mtimes[2]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -1210,13 +1210,13 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.mtimes[1]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -1234,7 +1234,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -1252,13 +1252,13 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.mtimes[1]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -1432,27 +1432,8 @@
    "files": [
     {
      "file": "bandwidth-groups.json",
-     "bytes_identical": false,
-     "diffs": [
-      [
-       ".grp \u00e4\u65e5.download_limit",
-       "value",
-       "5.0",
-       "0.0"
-      ],
-      [
-       ".grp1.download_limit",
-       "value",
-       "77.0",
-       "0.0"
-      ],
-      [
-       ".grp1.upload_limit",
-       "value",
-       "88.0",
-       "0.0"
-      ]
-     ]
+     "bytes_identical": true,
+     "diffs": []
     },
     {
      "file": "blocklists/rd-list",
@@ -1471,7 +1452,7 @@
     },
     {
      "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
-     "bytes_identical": true,
+     "bytes_identical": false,
      "diffs": []
     },
     {
@@ -1488,7 +1469,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -1506,7 +1487,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -1524,7 +1505,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -1542,13 +1523,13 @@
        ".progress.mtimes[1]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.mtimes[2]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -1566,13 +1547,13 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.mtimes[1]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -1590,7 +1571,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -1608,13 +1589,13 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.mtimes[1]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -1788,8 +1769,27 @@
    "files": [
     {
      "file": "bandwidth-groups.json",
-     "bytes_identical": true,
-     "diffs": []
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".grp \u00e4\u65e5.download_limit",
+       "value",
+       "0.0",
+       "5.0"
+      ],
+      [
+       ".grp1.download_limit",
+       "value",
+       "0.0",
+       "77.0"
+      ],
+      [
+       ".grp1.upload_limit",
+       "value",
+       "0.0",
+       "88.0"
+      ]
+     ]
     },
     {
      "file": "blocklists/rd-list",
@@ -1957,7 +1957,7 @@
     },
     {
      "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
-     "bytes_identical": true,
+     "bytes_identical": false,
      "diffs": []
     },
     {
@@ -1974,7 +1974,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -1992,7 +1992,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -2010,7 +2010,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -2028,13 +2028,13 @@
        ".progress.mtimes[1]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.mtimes[2]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -2052,13 +2052,13 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.mtimes[1]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -2076,7 +2076,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -2094,13 +2094,13 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.mtimes[1]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -2189,8 +2189,27 @@
    "files": [
     {
      "file": "bandwidth-groups.json",
-     "bytes_identical": true,
-     "diffs": []
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".grp \u00e4\u65e5.download_limit",
+       "value",
+       "5.0",
+       "0.0"
+      ],
+      [
+       ".grp1.download_limit",
+       "value",
+       "77.0",
+       "0.0"
+      ],
+      [
+       ".grp1.upload_limit",
+       "value",
+       "88.0",
+       "0.0"
+      ]
+     ]
     },
     {
      "file": "blocklists/rd-list",
@@ -2209,7 +2228,7 @@
     },
     {
      "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
-     "bytes_identical": true,
+     "bytes_identical": false,
      "diffs": []
     },
     {
@@ -2219,17 +2238,17 @@
     },
     {
      "file": "resume/587274ba8d7b10107f6b724d14061302260c2ff4.resume",
-     "bytes_identical": true,
+     "bytes_identical": false,
      "diffs": []
     },
     {
      "file": "resume/948d529a426adde2d0b7c2c0408433a57c47b34c.resume",
-     "bytes_identical": true,
+     "bytes_identical": false,
      "diffs": []
     },
     {
      "file": "resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume",
-     "bytes_identical": true,
+     "bytes_identical": false,
      "diffs": []
     },
     {
@@ -2244,7 +2263,7 @@
     },
     {
      "file": "resume/fb239325efaa89720d4a07da857c2dd5c9dcb08f.resume",
-     "bytes_identical": true,
+     "bytes_identical": false,
      "diffs": []
     },
     {
@@ -2365,7 +2384,7 @@
     },
     {
      "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
-     "bytes_identical": true,
+     "bytes_identical": false,
      "diffs": []
     },
     {
@@ -2382,7 +2401,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -2400,7 +2419,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -2418,7 +2437,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -2436,13 +2455,13 @@
        ".progress.mtimes[1]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.mtimes[2]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -2460,13 +2479,13 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.mtimes[1]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -2484,7 +2503,7 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -2502,13 +2521,13 @@
        ".progress.mtimes[0]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.mtimes[1]",
        "value",
        0,
-       1794790057
+       1794849615
       ],
       [
        ".progress.pieces",
@@ -2617,7 +2636,7 @@
     },
     {
      "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
-     "bytes_identical": true,
+     "bytes_identical": false,
      "diffs": []
     },
     {
@@ -2627,17 +2646,17 @@
     },
     {
      "file": "resume/587274ba8d7b10107f6b724d14061302260c2ff4.resume",
-     "bytes_identical": true,
+     "bytes_identical": false,
      "diffs": []
     },
     {
      "file": "resume/948d529a426adde2d0b7c2c0408433a57c47b34c.resume",
-     "bytes_identical": true,
+     "bytes_identical": false,
      "diffs": []
     },
     {
      "file": "resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume",
-     "bytes_identical": true,
+     "bytes_identical": false,
      "diffs": []
     },
     {
@@ -2652,7 +2671,7 @@
     },
     {
      "file": "resume/fb239325efaa89720d4a07da857c2dd5c9dcb08f.resume",
-     "bytes_identical": true,
+     "bytes_identical": false,
      "diffs": []
     },
     {
@@ -2774,7 +2793,7 @@
     },
     {
      "file": "stats.json",
-     "bytes_identical": false,
+     "bytes_identical": true,
      "diffs": []
     }
    ]
@@ -2829,7 +2848,7 @@
     },
     {
      "file": "stats.json",
-     "bytes_identical": true,
+     "bytes_identical": false,
      "diffs": []
     }
    ]
@@ -3188,26 +3207,7 @@
    "diffs": {
     "session_get": [],
     "torrent_get": [],
-    "group_get": [
-     [
-      "result.group[0].speed_limit_down",
-      "value",
-      "5",
-      "0"
-     ],
-     [
-      "result.group[1].speed_limit_down",
-      "value",
-      "77",
-      "0"
-     ],
-     [
-      "result.group[1].speed_limit_up",
-      "value",
-      "88",
-      "0"
-     ]
-    ]
+    "group_get": []
    }
   },
   {
@@ -3221,26 +3221,7 @@
    "diffs": {
     "session_get": [],
     "torrent_get": [],
-    "group_get": [
-     [
-      "result.group[0].speed_limit_down",
-      "value",
-      "5",
-      "0"
-     ],
-     [
-      "result.group[1].speed_limit_down",
-      "value",
-      "77",
-      "0"
-     ],
-     [
-      "result.group[1].speed_limit_up",
-      "value",
-      "88",
-      "0"
-     ]
-    ]
+    "group_get": []
    }
   },
   {
@@ -3254,7 +3235,26 @@
    "diffs": {
     "session_get": [],
     "torrent_get": [],
-    "group_get": []
+    "group_get": [
+     [
+      "result.group[0].speed_limit_down",
+      "value",
+      "0",
+      "5"
+     ],
+     [
+      "result.group[1].speed_limit_down",
+      "value",
+      "0",
+      "77"
+     ],
+     [
+      "result.group[1].speed_limit_up",
+      "value",
+      "0",
+      "88"
+     ]
+    ]
    }
   },
   {
@@ -3334,26 +3334,7 @@
    "diffs": {
     "session_get": [],
     "torrent_get": [],
-    "group_get": [
-     [
-      "result.group[0].speed_limit_down",
-      "value",
-      "5",
-      "0"
-     ],
-     [
-      "result.group[1].speed_limit_down",
-      "value",
-      "77",
-      "0"
-     ],
-     [
-      "result.group[1].speed_limit_up",
-      "value",
-      "88",
-      "0"
-     ]
-    ]
+    "group_get": []
    }
   },
   {
@@ -3367,26 +3348,7 @@
    "diffs": {
     "session_get": [],
     "torrent_get": [],
-    "group_get": [
-     [
-      "result.group[0].speed_limit_down",
-      "value",
-      "5",
-      "0"
-     ],
-     [
-      "result.group[1].speed_limit_down",
-      "value",
-      "77",
-      "0"
-     ],
-     [
-      "result.group[1].speed_limit_up",
-      "value",
-      "88",
-      "0"
-     ]
-    ]
+    "group_get": []
    }
   },
   {
@@ -3400,7 +3362,26 @@
    "diffs": {
     "session_get": [],
     "torrent_get": [],
-    "group_get": []
+    "group_get": [
+     [
+      "result.group[0].speed_limit_down",
+      "value",
+      "0",
+      "5"
+     ],
+     [
+      "result.group[1].speed_limit_down",
+      "value",
+      "0",
+      "77"
+     ],
+     [
+      "result.group[1].speed_limit_up",
+      "value",
+      "0",
+      "88"
+     ]
+    ]
    }
   },
   {
@@ -3480,7 +3461,26 @@
    "diffs": {
     "session_get": [],
     "torrent_get": [],
-    "group_get": []
+    "group_get": [
+     [
+      "result.group[0].speed_limit_down",
+      "value",
+      "5",
+      "0"
+     ],
+     [
+      "result.group[1].speed_limit_down",
+      "value",
+      "77",
+      "0"
+     ],
+     [
+      "result.group[1].speed_limit_up",
+      "value",
+      "88",
+      "0"
+     ]
+    ]
    }
   },
   {
@@ -3702,8 +3702,8 @@
      [
       "result.peer_port",
       "value",
-      "54610",
-      "50432"
+      "51634",
+      "54068"
      ]
     ]
    }
@@ -3757,7 +3757,7 @@
     },
     {
      "key": "seconds_active",
-     "before": 8,
+     "before": 7,
      "after": 9,
      "expect": "after >= before",
      "ok": true
@@ -3797,7 +3797,7 @@
     },
     {
      "key": "seconds_active",
-     "before": 8,
+     "before": 7,
      "after": 9,
      "expect": "after >= before",
      "ok": true
@@ -3837,8 +3837,8 @@
     },
     {
      "key": "seconds_active",
-     "before": 7,
-     "after": 8,
+     "before": 8,
+     "after": 9,
      "expect": "after >= before",
      "ok": true
     },
@@ -3877,8 +3877,8 @@
     },
     {
      "key": "seconds_active",
-     "before": 7,
-     "after": 9,
+     "before": 8,
+     "after": 8,
      "expect": "after >= before",
      "ok": true
     },
@@ -3917,8 +3917,8 @@
     },
     {
      "key": "seconds_active",
-     "before": 8,
-     "after": 24,
+     "before": 7,
+     "after": 25,
      "expect": "after >= before",
      "ok": true
     },
@@ -3957,7 +3957,7 @@
     },
     {
      "key": "seconds_active",
-     "before": 7,
+     "before": 8,
      "after": 25,
      "expect": "after >= before",
      "ok": true
@@ -3981,126 +3981,126 @@
  ],
  "meta": {
   "A-ref": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T00:47:37.896746859Z finished=2026-11-16T00:47:45.68093223Z",
+   "exit": "exited exit=0 oom=false started=2026-11-16T17:20:15.896801683Z finished=2026-11-16T17:20:24.208880151Z",
    "scenario": [
     "populate: 85 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "A-rust": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T00:47:46.237759624Z finished=2026-11-16T00:47:54.017083753Z",
+   "exit": "exited exit=0 oom=false started=2026-11-16T17:20:25.373204501Z finished=2026-11-16T17:20:33.884110063Z",
    "scenario": [
     "populate: 85 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "B-ref-by-ref": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T00:47:54.547701235Z finished=2026-11-16T00:48:10.371366736Z",
+   "exit": "exited exit=0 oom=false started=2026-11-16T17:20:34.973210341Z finished=2026-11-16T17:20:51.770893263Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "B-ref-by-rust": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T00:48:10.890878987Z finished=2026-11-16T00:48:26.762257196Z",
+   "exit": "exited exit=0 oom=false started=2026-11-16T17:20:53.004317429Z finished=2026-11-16T17:21:09.368490263Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "B-rust-by-ref": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T00:48:27.263232522Z finished=2026-11-16T00:48:43.123853382Z",
+   "exit": "exited exit=0 oom=false started=2026-11-16T17:21:10.729850068Z finished=2026-11-16T17:21:27.536628682Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "B-rust-by-rust": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T00:48:43.623603252Z finished=2026-11-16T00:48:59.455307663Z",
+   "exit": "exited exit=0 oom=false started=2026-11-16T17:21:28.920401408Z finished=2026-11-16T17:21:45.412530089Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "C-ref-rust-ref": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T00:48:59.992278384Z finished=2026-11-16T00:49:15.851160371Z",
+   "exit": "exited exit=0 oom=false started=2026-11-16T17:21:46.583015777Z finished=2026-11-16T17:22:03.090580909Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "C-rust-ref-rust": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T00:49:16.361092682Z finished=2026-11-16T00:49:32.205280362Z",
+   "exit": "exited exit=0 oom=false started=2026-11-16T17:22:04.268122317Z finished=2026-11-16T17:22:20.682421948Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "cold1-ref-by-ref": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T00:49:32.723615532Z finished=2026-11-16T00:49:33.641506208Z",
+   "exit": "exited exit=0 oom=false started=2026-11-16T17:22:21.900527373Z finished=2026-11-16T17:22:23.342660792Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "cold1-ref-by-rust": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T00:49:34.103418602Z finished=2026-11-16T00:49:34.990024083Z",
+   "exit": "exited exit=0 oom=false started=2026-11-16T17:22:24.365624567Z finished=2026-11-16T17:22:25.733429963Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "cold1-rust-by-ref": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T00:49:35.481293009Z finished=2026-11-16T00:49:36.369990111Z",
+   "exit": "exited exit=0 oom=false started=2026-11-16T17:22:26.749644978Z finished=2026-11-16T17:22:28.224870357Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "cold1-rust-by-rust": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T00:49:36.83225888Z finished=2026-11-16T00:49:37.733102752Z",
+   "exit": "exited exit=0 oom=false started=2026-11-16T17:22:29.147473286Z finished=2026-11-16T17:22:30.392654959Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "cold2-by-ref": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T00:49:38.366809761Z finished=2026-11-16T00:49:39.252169618Z",
+   "exit": "exited exit=0 oom=false started=2026-11-16T17:22:31.595456267Z finished=2026-11-16T17:22:32.936292125Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "cold2-by-rust": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T00:49:39.708599939Z finished=2026-11-16T00:49:40.577656826Z",
+   "exit": "exited exit=0 oom=false started=2026-11-16T17:22:33.887166602Z finished=2026-11-16T17:22:35.120398017Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "cold3-by-ref": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T00:49:41.180275806Z finished=2026-11-16T00:49:57.013458339Z",
+   "exit": "exited exit=0 oom=false started=2026-11-16T17:22:36.205471389Z finished=2026-11-16T17:22:52.629182675Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "cold3-by-rust": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T00:49:57.47856802Z finished=2026-11-16T00:50:13.334696096Z",
+   "exit": "exited exit=0 oom=false started=2026-11-16T17:22:53.664121624Z finished=2026-11-16T17:23:10.016918973Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "cold4-by-ref": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T00:50:13.900017517Z finished=2026-11-16T00:50:29.748840106Z",
+   "exit": "exited exit=0 oom=false started=2026-11-16T17:23:11.377982601Z finished=2026-11-16T17:23:27.86466461Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
    ]
   },
   "cold4-by-rust": {
-   "exit": "exited exit=0 oom=false started=2026-11-16T00:50:30.21929661Z finished=2026-11-16T00:50:46.045065135Z",
+   "exit": "exited exit=0 oom=false started=2026-11-16T17:23:29.246490939Z finished=2026-11-16T17:23:45.616695303Z",
    "scenario": [
     "views: 4 calls, 0 failed",
     "scenario rc=0"
@@ -4111,14 +4111,14 @@
    "in 50000..60000": true,
    "peer-port-random-on-start": true,
    "alt-speed-time-enabled": true,
-   "alt-speed-enabled": false
+   "alt-speed-enabled": true
   },
   "cold2-by-rust-peer-port": {
    "peer-port": 51999,
    "in 50000..60000": true,
    "peer-port-random-on-start": true,
    "alt-speed-time-enabled": true,
-   "alt-speed-enabled": false
+   "alt-speed-enabled": true
   },
   "cold3-by-ref-files": [
    "bandwidth-groups.json",
