@@ -10,8 +10,13 @@
 
 ## BUG-61 (tools/difftest)
 - Rust `difftest-lib` / `difftest-peer` with fd 1 closed: found that Rust's runtime re-opens a closed fd 1 as /dev/null before main, so records were silently dropped with exit 0. Fixed: both bins refuse when `/proc/self/fd/1` is `/dev/null` (exit 2, message). Fd-1-to-file and pipe still work.
-- C++ `cpp-driver` HARNESS path: NOT exercised. The reference image `rusty-transmission/reference:4.1.4` is absent, so the driver cannot be rebuilt from `tools/difftest/cpp/`. The prebuilt `target/difftest/cpp-driver` predates `harness_common.h` (missing input segfaults instead of exit 2). `driver_peer_session.inc` aborts remain code-checked only.
-- Evidence: `ci-logs/fu-A11-BUG-61.log` (run 1 pre-fix, run 2 post-fix with exit codes).
+- C++ HARNESS path now exercised. The reference image `rusty-transmission/reference:4.1.4` is present; `build.sh`, `build_lib.sh`, `build_peer.sh` were run inside it against the worktree (outputs in `target/difftest-fu`, `target/difftest-peer-fu`, build rc 0). No C++ source change was needed.
+  - missing input `cpp-driver benc <absent>`: `driver: cannot read ...`, exit 2.
+  - stdout closed `1>&-` (cpp-driver, cpp-driver-lib): `driver: cannot duplicate stdout for the record stream`, exit 2.
+  - session abort: `cpp-driver-peer handshake` under `docker run --read-only` (mkdtemp in /tmp fails): `STATUS HARNESS mkdtemp failed` twice, SIGABRT, exit 134. Harness aborts are abort (134), not exit 2.
+  - Normal run: `STATUS OK`, exit 0.
+  - Not reproduced: `ulimit -n` probes make libevent fail before the harness (no HARNESS line); `ulimit` 9-16 gave `cannot read` for a file that exists, unexplained, not investigated.
+- Evidence: `ci-logs/fu-A11-BUG-61-cpp.log` (command, output, exit code per case). Earlier `ci-logs/fu-A11-BUG-61.log` (Rust bins) unchanged.
 
 ## Gates
 - `python3 -I tools/depgraph/test_assign.py`: exit 0.
