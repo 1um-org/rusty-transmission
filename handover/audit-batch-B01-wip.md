@@ -26,6 +26,6 @@ Gotchas:
 ## Wave 2 (COORD 4, D- block D-1000..D-1099)
 | unit | status | branch / worktree |
 |---|---|---|
-| HK-06 | in progress (haiku) | B01-HK-06, target/wt/HK-06 |
+| HK-06 | done (62a4b62 batch end; integrated 2bf4bfe, 3a09803, 10ce2c5, 84d225f, d472cab) | B01-HK-06 (removed at close); D-1100..D-1103 |
 | HK-11 | closed | 8fa9c29, 6288c80 (D-1000, D-1001; review PASS; devcheck 0) |
 | UNS-00 | closed | 9d57d8a, 5531415 (D-1002; review PASS; ci-B01-UNS-00.log 836/0/14, unsafe 3830; devcheck 0) |

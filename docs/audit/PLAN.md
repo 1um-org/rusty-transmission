@@ -120,7 +120,7 @@ Consequence: for step (2) "established, well-tested crate", judge by stability, 
 
 | # | Theme | Units |
 |---|---|---|
-| B01 | Setup, litter, gate exit codes | HK-01, HK-02, HK-03, HK-04, HK-05, HK-06, HK-09, HK-11, UNS-00 |
+| B01 | Setup, litter, gate exit codes | HK-01, HK-02, HK-03, HK-04, HK-05, HK-06, HK-09, HK-11, UNS-00 · status: done (62a4b62) |
 | B02 | Harness, Miri TB baseline, tools audit | HK-07, HK-08, HK-10, HK-12, BUG-53, BUG-56, BUG-57, BUG-58, BUG-59, BUG-60, BUG-61 |
 | B03 | Remote input and data loss | BUG-04, BUG-05, BUG-26, BUG-27, BUG-28, BUG-35, BUG-20, BUG-23 |
 | B04 | Core soundness primitives | BUG-46, BUG-16a, BUG-15b, BUG-31, BUG-34, BUG-50a, BUG-08 |

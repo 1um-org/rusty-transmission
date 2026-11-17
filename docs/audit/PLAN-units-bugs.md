@@ -356,7 +356,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `file_piece_map.rs:174, 573, 671, 691`; `torrent_files.rs:604, 648`; `torrent_magnet.rs:637, 701, 843, 852`; `resume.rs:1884, 1909`; announcer list in ANNOUNCER-B8.
 - Low · G0, GK · BUG-11b, BUG-24, BUG-13 · n · sonnet · S
 
-## Tool bugs from HK-12 (review `docs/audit/review/tools-uncovered.md`; not yet slotted into a batch, OWNER to assign)
+## Tool bugs from HK-12 (review `docs/audit/review/tools-uncovered.md`; slotted into B02 per D-621)
 
 ### BUG-56 swarm lab servers: HK12-B1, HK12-B2, HK12-B3, HK12-B4, HK12-B5, HK12-B6
 - What: harden the DHT lab (type and port checks, a guard around `handle`, a strict bencode with no negative lengths, ideally R1's shared helper); swap the tracker allow list under `LOCK`; validate the `ut_udp` mode and keep the dead-tracker socket referenced; end the webseed send loop on a short read.
