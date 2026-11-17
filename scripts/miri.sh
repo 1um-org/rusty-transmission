@@ -57,7 +57,7 @@ run_one() {
   else cls="other (rc=$rc)"; fi
   printf '%s\t%s\n' "$t" "$cls" >>"$res"
   printf '%s\t%s\n' "$t" "$cls" >>"$log"
-  case "$cls" in UB*|other*|test-failed) { echo "--- full output: $t"; head -80 "$f"; } >>"$log";; esac
+  case "$cls" in UB*|other*|test-failed|timeout) { echo "--- full output: $t"; head -80 "$f"; } >>"$log";; esac
 }
 export -f run_one; export out res log T NIGHTLY MIRIFLAGS
 start=$(wc -l <"$res")   # rows of this run start after this line (the results file is appended across runs)
@@ -70,7 +70,7 @@ cut -f2 "$res" | sed 's/:.*//;s/ (rc.*//' | sort | uniq -c | tee -a "$log"
 allow="${MIRI_ALLOW:-/w/docs/audit/miri-allow.txt}"
 bad=0; known=0
 while IFS=$'\t' read -r t cls; do
-  case "$cls" in UB*|other*|test-failed) ;; *) continue ;; esac
+  case "$cls" in UB*|other*|test-failed|timeout) ;; *) continue ;; esac
   id=""
   if [ -f "$allow" ]; then
     id=$(awk -F'\t' -v t="$t" '$0 !~ /^#/ && NF>=2 && index(t, "tests::"$2"::")==1 {print $1; exit}' "$allow")
