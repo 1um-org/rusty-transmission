@@ -9,7 +9,7 @@ Wins over `handover/owner-handover.md` §1, `OPERATING_RULES.md` and every brief
 
 ## Structure
 - Max 3 parallel COORDs, each with its own non-overlapping files (named in its prompt).
-- A COORD works one small wave (at most 6 units, each closed fully), hands over, and ends. The OWNER starts a fresh COORD.
+- A COORD works one wave = one batch or schedule cell (all its units; see "Gates"), hands over, and ends. The OWNER starts a fresh COORD.
 - Max 10 parallel WORKERS per COORD, and never more cargo/docker runs at once than the COORD's heavy-job quota (machine: 10 cores, 16 GB).
 - Same context = same WORKER (max 3 tasks, one message). Otherwise separate WORKERS.
 - No two agents touch the same files at once.
@@ -47,3 +47,8 @@ Wins over `handover/owner-handover.md` §1, `OPERATING_RULES.md` and every brief
 ## Waiting (added 2026-11-17, D-624)
 - WORKER: never end your turn while a job you started is still running, and never use a background shell: the harness then ends your COORD's run. Run commands in the foreground (Bash timeout up to 600000 ms). A longer job: start it detached (`nohup sh -c '<cmd>; echo $? > <log>.rc' > <log> 2>&1 &`), then block on it in foreground calls (loop until `<log>.rc` exists, under 9 min per call, repeated) and report only after it has finished.
 - COORD: while workers run, just wait; you are resumed when they report. Reply to the OWNER only at wave end or on a blocker.
+
+## Gates (user, 2026-11-17, D-626; wins over PLAN.md §1 rule 5 and §2)
+- COORD: one baseline before the batch (G0 on the base commit; reuse a log of the same commit). Then workers fix all units of the batch. Then one gate run for the whole batch together: G0, the differential gates its units name, and docker-ci when the batch is complete. On a failure: find the unit (per-unit commits), fix it, re-run what failed plus G0.
+- WORKER: runs only its own unit tests (its regression test, failing before and passing after, and the tests of the module it touched). No ci.sh, no differential gates, no docker-ci.
+- Each unit is its own commit on the batch branch, with its record rows.
