@@ -165,7 +165,16 @@ pub trait Wishlist__Mediator {
 //| };
 #[repr(C)]
 pub struct Wishlist {
-    impl_: Option<Box<Wishlist__Impl>>,
+    impl_: Option<NonNull<Wishlist__Impl>>,
+}
+
+impl Drop for Wishlist {
+    fn drop(&mut self) {
+        if let Some(impl_ptr) = self.impl_.take() {
+            // SAFETY: impl_ came from Box::into_raw in Wishlist__Impl::new and is reclaimed exactly once, here
+            drop(unsafe { Box::from_raw(impl_ptr.as_ptr()) });
+        }
+    }
 }
 //@ upstream: libtransmission/peer-mgr-wishlist.cc
 //| // This file Copyright © Mnemosyne LLC.
@@ -189,6 +198,7 @@ pub struct Wishlist {
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
 use std::ops::Bound;
+use std::ptr::NonNull;
 //| #include <small/vector.hpp>
 // [no-equivalent: replaced library small]
 //|
@@ -374,6 +384,11 @@ pub type Wishlist__Impl__CandidateVec = Vec<Wishlist__Impl__Candidate>;
 //|     TR_CONSTEXPR20 void dec_replication() noexcept
 //|     {
 impl Wishlist__Impl {
+    // [deviation: peer_mgr_wishlist.112] one helper reads mediator_ (BUG-03)
+    fn mediator(&self) -> &(dyn Wishlist__Mediator + 'static) {
+        // SAFETY: mediator_ outlives this Wishlist, as upstream; the raw pointer is only read here
+        unsafe { &*self.mediator_ }
+    }
 fn dec_replication(&mut self) {
 //|         std::for_each(std::begin(candidates_), std::end(candidates_), [](Candidate& candidate) { --candidate.replication; });
 self.candidates_.iter_mut().for_each(|candidate| candidate.replication = candidate.replication.wrapping_sub(1));
@@ -514,12 +529,14 @@ let unreq = &mut self.candidates_[it_p].unrequested;
 let mut it_b_end: Bound<Reverse<tr_block_index_t>> = Bound::Unbounded;
 //|             it_b_end = *std::prev(it_b_end) >= block_span.begin ? it_b_end : unreq.upper_bound(block_span.begin);
 // [upstream-bug: UB-peer_mgr_wishlist-001]
-it_b_end = if unreq.last().unwrap().0 >= block_span.begin { it_b_end } else { Bound::Included(Reverse(block_span.begin)) };
+// [deviation: peer_mgr_wishlist.113] empty unrequested set is not unwrapped (BUG-03)
+it_b_end = match unreq.last() { Some(last) if last.0 >= block_span.begin => it_b_end, _ => Bound::Included(Reverse(block_span.begin)) };
 //|
 //|             auto it_b_begin = std::begin(unreq);
 let mut it_b_begin: Bound<Reverse<tr_block_index_t>> = Bound::Unbounded;
 //|             it_b_begin = *it_b_begin < block_span.end ? it_b_begin : unreq.upper_bound(block_span.end);
-it_b_begin = if unreq.first().unwrap().0 < block_span.end { it_b_begin } else { Bound::Excluded(Reverse(block_span.end)) };
+// [deviation: peer_mgr_wishlist.113] empty unrequested set is not unwrapped (BUG-03)
+it_b_begin = match unreq.first() { Some(first) if first.0 < block_span.end => it_b_begin, _ => Bound::Excluded(Reverse(block_span.end)) };
 //|
 //|             unreq.erase(it_b_begin, it_b_end);
 let doomed: Vec<Reverse<tr_block_index_t>> = unreq.range((it_b_begin, it_b_end)).copied().collect();
@@ -637,14 +654,14 @@ let mut iter = self.find_by_piece(piece);
 if iter != self.candidates_.len() {
 //|             *iter = { piece, salt, &mediator_ };
 // SAFETY: mediator_ outlives this Wishlist, as upstream
-self.candidates_[iter] = Wishlist__Impl__Candidate::new(piece, salt, unsafe { &*self.mediator_ });
+self.candidates_[iter] = Wishlist__Impl__Candidate::new(piece, salt, self.mediator());
 //|         }
 //|         else
 //|         {
 } else {
 //|             iter = candidates_.emplace(iter, piece, salt, &mediator_);
 // SAFETY: mediator_ outlives this Wishlist, as upstream
-self.candidates_.insert(iter, Wishlist__Impl__Candidate::new(piece, salt, unsafe { &*self.mediator_ }));
+self.candidates_.insert(iter, Wishlist__Impl__Candidate::new(piece, salt, self.mediator()));
 //|         }
 } }
 //|
@@ -679,7 +696,7 @@ i = i.wrapping_sub(1);
 //|         if (piece < mediator_.piece_count() - 1U)
 //|         {
 // SAFETY: mediator_ outlives this Wishlist, as upstream
-if piece < unsafe { (*self.mediator_).piece_count() }.wrapping_sub(1) {
+if piece < self.mediator().piece_count().wrapping_sub(1) {
 //|             if (auto const next = find_by_piece(piece + 1U); next != std::end(candidates_))
 //|             {
 { let next = self.find_by_piece(piece.wrapping_add(1));
@@ -743,13 +760,13 @@ impl Wishlist__Impl {
 fn get_salt(&mut self, piece: tr_piece_index_t) -> tr_piece_index_t {
 //|         auto const is_sequential = mediator_.is_sequential_download();
 // SAFETY: mediator_ outlives this Wishlist, as upstream
-let is_sequential = unsafe { (*self.mediator_).is_sequential_download() };
+let is_sequential = self.mediator().is_sequential_download();
 //|         auto const sequential_download_from_piece = mediator_.sequential_download_from_piece();
 // SAFETY: mediator_ outlives this Wishlist, as upstream
-let sequential_download_from_piece = unsafe { (*self.mediator_).sequential_download_from_piece() };
+let sequential_download_from_piece = self.mediator().sequential_download_from_piece();
 //|         auto const n_pieces = mediator_.piece_count();
 // SAFETY: mediator_ outlives this Wishlist, as upstream
-let n_pieces = unsafe { (*self.mediator_).piece_count() };
+let n_pieces = self.mediator().piece_count();
 //|
 //|         if (!is_sequential)
 //|         {
@@ -809,7 +826,7 @@ fn candidate_list_upkeep(&mut self) {
 let mut n_old_c: usize = self.candidates_.len();
 //|         auto const n_pieces = mediator_.piece_count();
 // SAFETY: mediator_ outlives this Wishlist, as upstream
-let n_pieces = unsafe { (*self.mediator_).piece_count() };
+let n_pieces = self.mediator().piece_count();
 //|         candidates_.reserve(n_pieces);
 self.candidates_.reserve(n_pieces as usize);
 //|
@@ -829,10 +846,10 @@ let mut prev: Option<usize> = None;
 let existing_candidate = idx_c < n_old_c && piece == self.candidates_[idx_c].piece;
 //|             auto const client_wants_piece = mediator_.client_wants_piece(piece);
 // SAFETY: mediator_ outlives this Wishlist, as upstream
-let client_wants_piece = unsafe { (*self.mediator_).client_wants_piece(piece) };
+let client_wants_piece = self.mediator().client_wants_piece(piece);
 //|             auto const client_has_piece = mediator_.client_has_piece(piece);
 // SAFETY: mediator_ outlives this Wishlist, as upstream
-let client_has_piece = unsafe { (*self.mediator_).client_has_piece(piece) };
+let client_has_piece = self.mediator().client_has_piece(piece);
 //|             if (client_wants_piece && !client_has_piece)
 //|             {
 if client_wants_piece && !client_has_piece {
@@ -873,7 +890,7 @@ prev = Some(candidate);
 let salt = self.get_salt(piece);
 //|                     auto& candidate = candidates_.emplace_back(piece, salt, &mediator_);
 // SAFETY: mediator_ outlives this Wishlist, as upstream
-self.candidates_.push(Wishlist__Impl__Candidate::new(piece, salt, unsafe { &*self.mediator_ }));
+self.candidates_.push(Wishlist__Impl__Candidate::new(piece, salt, self.mediator()));
 let candidate: usize = self.candidates_.len() - 1;
 //|
 //|                     if (auto& begin = candidate.block_span.begin; prev != nullptr)
@@ -1016,7 +1033,7 @@ fn recalculate_priority(&mut self) {
 for idx in 0..self.candidates_.len() {
 //|             candidate.priority = mediator_.priority(candidate.piece);
 // SAFETY: mediator_ outlives this Wishlist, as upstream
-let piece = self.candidates_[idx].piece; let priority = unsafe { (*self.mediator_).priority(piece) }; self.candidates_[idx].priority = priority;
+let piece = self.candidates_[idx].piece; let priority = self.mediator().priority(piece); self.candidates_[idx].priority = priority;
 //|         }
 }
 //|
@@ -1118,7 +1135,7 @@ mediator_: *mut (dyn Wishlist__Mediator + 'static),
 //|     , mediator_{ mediator_in }
 //| {
 impl Wishlist__Impl {
-pub fn new(mediator_in: &mut dyn Wishlist__Mediator) -> Box<Self> {
+pub fn new(mediator_in: &mut dyn Wishlist__Mediator) -> NonNull<Self> {
 // [deviation: peer_mgr_wishlist.102]
 // SAFETY: the mediator outlives this Wishlist, as upstream; the lifetime is only erased for the stored pointer.
 let mediator_ptr: *mut (dyn Wishlist__Mediator + 'static) = unsafe { std::mem::transmute::<*mut dyn Wishlist__Mediator, *mut (dyn Wishlist__Mediator + 'static)>(mediator_in as *mut dyn Wishlist__Mediator) };
@@ -1147,8 +1164,7 @@ unsafe {
 }
 //|     candidate_list_upkeep();
 //| }
-// SAFETY: this_ptr was created by Box::into_raw above and is reclaimed exactly once here
-unsafe { Box::from_raw(this_ptr) }
+NonNull::new(this_ptr).expect("Box::into_raw is never null")
 } }
 //|
 //| std::vector<tr_block_span_t> Wishlist::Impl::next(
@@ -1271,6 +1287,8 @@ this
 impl Wishlist {
 pub fn next(&mut self, n_wanted_blocks: usize, peer_has_piece: &mut dyn FnMut(tr_piece_index_t) -> bool) -> Vec<tr_block_span_t> {
 //|     return impl_->next(n_wanted_blocks, peer_has_piece);
-return self.impl_.as_mut().unwrap().next(n_wanted_blocks, peer_has_piece);
+// [deviation: peer_mgr_wishlist.111] Wishlist holds NonNull from one Box::into_raw, freed by Drop (BUG-03)
+// SAFETY: impl_ is set from Box::into_raw until Drop, and it is reached only through this pointer
+return unsafe { self.impl_.unwrap().as_mut() }.next(n_wanted_blocks, peer_has_piece);
 //| }
 } }

@@ -1,0 +1,4 @@
+usage: devcheck.py [-h] [--report REPORT] [--bundles BUNDLES]
+                   [--slice-rows SLICE_ROWS]
+                   repo [module]
+devcheck.py: error: the following arguments are required: repo

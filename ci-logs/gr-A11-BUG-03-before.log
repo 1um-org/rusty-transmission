@@ -1,0 +1,25 @@
+slot /Users/amartins/Desktop/1um/rusty-transmission/target/heavyA2.lock
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.66s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 1 test
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_requestOverFullyRequestedPieceDoesNotUnwrapEmptySet ... FAILED
+
+failures:
+
+---- tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_requestOverFullyRequestedPieceDoesNotUnwrapEmptySet stdout ----
+
+thread 'tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_requestOverFullyRequestedPieceDoesNotUnwrapEmptySet' (324) panicked at crates/libtransmission/src/peer_mgr_wishlist.rs:517:28:
+called `Option::unwrap()` on a `None` value
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_requestOverFullyRequestedPieceDoesNotUnwrapEmptySet
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 778 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+exit 101

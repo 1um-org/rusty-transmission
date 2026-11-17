@@ -4776,3 +4776,23 @@ TEST_F!(PeerMgrWishlistTest, unalignedTorrentSelected2ConsecutivePieces, |this| 
     } }
 //| }
 });
+
+// [deviation: peer_mgr_wishlist_test.721] regression for an empty `unrequested` set (no upstream test)
+TEST_F!(PeerMgrWishlistTest, requestOverFullyRequestedPieceDoesNotUnwrapEmptySet, |this| {
+    let mut mediator = PeerMgrWishlistTest__MockMediator::new(this);
+    mediator.block_span_.borrow_mut().insert(0, tr_block_span_t { begin: 0, end: 10 });
+    mediator.piece_replication_.borrow_mut().insert(0, 1);
+    mediator.client_wants_piece_.borrow_mut().insert(0);
+    // single provenance: the wishlist and the test's shared view both come from this one raw pointer
+    let mediator_ptr: *mut PeerMgrWishlistTest__MockMediator = &raw mut mediator;
+    // SAFETY: mediator is live for this scope and is reached only through mediator_ptr
+    let mut wishlist = Wishlist::new(unsafe { &mut *mediator_ptr });
+    // SAFETY: shared view through the same raw pointer; only RefCell and observable state is touched
+    let med = unsafe { &*mediator_ptr };
+    // request every block of piece 0: its candidate's unrequested set becomes empty
+    this.sent_request_.emit((null_mut(), null_mut(), tr_block_span_t { begin: 0, end: 10 }));
+    // a further request overlapping that candidate must not unwrap the empty set
+    this.sent_request_.emit((null_mut(), null_mut(), tr_block_span_t { begin: 0, end: 1 }));
+    let spans = wishlist.next(10, &mut PeerMgrWishlistTest::PeerHasAllPieces);
+    EXPECT_TRUE!(spans.is_empty());
+});

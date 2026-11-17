@@ -2180,7 +2180,7 @@ return tr_torrent::unique_lock((*this).tor);
 //|
 //|     tr_swarm(tr_peerMgr* manager_in, tr_torrent* tor_in) noexcept
 impl tr_swarm {
-pub fn new(manager_in: *mut tr_peerMgr, tor_in: *mut tr_torrent) -> Box<Self> {
+pub fn new(manager_in: *mut tr_peerMgr, tor_in: *mut tr_torrent) -> *mut Self {
 let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
 peer_disconnect: SimpleObservable::new(),
 got_bitfield: SimpleObservable::new(),
@@ -2215,7 +2215,9 @@ pool_is_all_upload_only_: Cell::new(None),
 // SAFETY: this_ptr comes from Box::into_raw above and stays valid until Box::from_raw at the end; tor outlives the swarm, as in upstream
 unsafe {
 (*this_ptr).wishlist_mediator = tr_swarm__WishlistMediator::new(this_ptr);
-(*this_ptr).get_client_advertised_port = Box::new(move || (*(*(*this_ptr).tor).session).advertisedPeerPort());
+// [deviation: peer_mgr.658] the port getter captures the session once at construction (BUG-03), not re-read through the swarm
+let session: *mut tr_session = (*tor_in).session;
+(*this_ptr).get_client_advertised_port = Box::new(move || (*session).advertisedPeerPort());
 (*this_ptr).tags_[0] = (*tor_in).done_.observe(Box::new(move |_: (*mut tr_torrent, bool)| (*this_ptr).on_torrent_done()));
 //|               tor_in->doomed_.observe([this](tr_torrent*) { on_torrent_doomed(); }),
 (*this_ptr).tags_[1] = (*tor_in).doomed_.observe(Box::new(move |_: (*mut tr_torrent,)| (*this_ptr).on_torrent_doomed()));
@@ -2237,8 +2239,9 @@ unsafe {
 (*this_ptr).rebuild_webseeds();
 //|     }
 }
-// SAFETY: this_ptr came from Box::into_raw in this constructor and is consumed exactly once here
-return unsafe { Box::from_raw(this_ptr) };
+// [deviation: peer_mgr.660] tr_swarm::new returns the Box::into_raw pointer without a re-box (BUG-03)
+// SAFETY: this_ptr is the single Box::into_raw pointer of this constructor; the swarm is freed only by Box::from_raw in torrent teardown
+return this_ptr;
 } }
 //|
 //|     tr_swarm(tr_swarm&&) = delete;
@@ -2444,9 +2447,10 @@ else {
 //|                                     get_client_advertised_port))
 //|                             .first->second;
 // [gap: std::function copy]
-let this_swarm: *mut Self = self as *mut Self;
-// SAFETY: this_swarm is the live swarm that owns this copy, as in upstream
-let advertised_port: Box<dyn FnMut() -> tr_port> = Box::new(move || unsafe { (*(*(*this_swarm).tor).session).advertisedPeerPort() });
+// [deviation: peer_mgr.659] add_peer captures the session, not the swarm (BUG-03)
+// SAFETY: tor and its session outlive this swarm, as in upstream; the session is captured once, not re-read through the swarm
+let session: *mut tr_session = unsafe { (*self.tor).session };
+let advertised_port: Box<dyn FnMut() -> tr_port> = Box::new(move || unsafe { (*session).advertisedPeerPort() });
 // SAFETY: tor and its session outlive this call, as in upstream
 let global_address = unsafe { (*(*self.tor).session).global_address(socket_address.address().r#type) };
 let new_info = shim::make_shared(tr_peer_info::new(socket_address.clone(), flags, from, global_address.unwrap_or(tr_address::new()), advertised_port));
@@ -3651,7 +3655,7 @@ pub type tr_peerMgr__OutboundCandidates = Vec<(tr_torrent_id_t, tr_socket_addres
 //|         tr_torrents& torrents,
 //|         libtransmission::Blocklists& blocklist)
 impl tr_peerMgr {
-    pub fn new(session_in: *mut tr_session, timer_maker: *mut (dyn TimerMaker + 'static), torrents: *mut tr_torrents, blocklist: *mut Blocklists) -> Box<Self> {
+    pub fn new(session_in: *mut tr_session, timer_maker: *mut (dyn TimerMaker + 'static), torrents: *mut tr_torrents, blocklist: *mut Blocklists) -> *mut Self {
         let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
 //|         : session{ session_in }
             session: session_in,
@@ -3699,8 +3703,8 @@ impl tr_peerMgr {
             (*this_ptr).rechoke_timer_.as_mut().unwrap().start_repeating(shim::milliseconds::from(Self::RechokePeriod));
 //|     }
         }
-        // SAFETY: this_ptr came from Box::into_raw above and is turned back into the returned Box exactly once
-        unsafe { Box::from_raw(this_ptr) }
+        // SAFETY: this_ptr is the single Box::into_raw pointer; the manager is freed only by Box::from_raw in tr_peerMgrFree
+        this_ptr
     } }
 //|
 //|     tr_peerMgr(tr_peerMgr&&) = delete;
@@ -3904,7 +3908,7 @@ impl tr_peer {
 pub fn tr_peerMgrNew(session: *mut tr_session) -> *mut tr_peerMgr {
 //|     return new tr_peerMgr{ session, session->timerMaker(), session->torrents(), session->blocklist() };
     // SAFETY: session is the live session the manager belongs to, as upstream requires
-    return Box::into_raw(unsafe { tr_peerMgr::new(session, (*session).timerMaker() as *mut dyn TimerMaker, (*session).torrents() as *const tr_torrents as *mut tr_torrents, (*session).blocklist() as *mut Blocklists) });
+    return unsafe { tr_peerMgr::new(session, (*session).timerMaker() as *mut dyn TimerMaker, (*session).torrents() as *const tr_torrents as *mut tr_torrents, (*session).blocklist() as *mut Blocklists) };
 //| }
 }
 //|
@@ -4708,7 +4712,7 @@ let lock = tr_torrent::unique_lock(tor);
 TR_ASSERT!((*tor).swarm.is_null());
 //|
 //|     tor->swarm = new tr_swarm{ manager, tor };
-(*tor).swarm = Box::into_raw(tr_swarm::new(manager, tor));
+(*tor).swarm = tr_swarm::new(manager, tor);
 //| }
 }
 }
