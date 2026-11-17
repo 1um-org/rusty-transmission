@@ -387,3 +387,8 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: add `-DNDEBUG` for `driver.cc` (one shared flags file); exit 2 on an unreadable input or bad hex; check `dup`/`fdopen`/`dup2`; clamp `buflen`; on any timeout or failed syscall in the peer session harness, emit `STATUS HARNESS` and abort.
 - Where: `tools/difftest/cpp/build.sh:21`; `driver.cc:261-270`; `driver_lib.cc:99-102,154-158,198-201,608-616`; `driver_peer.cc:525-539`; `driver_peer_session.inc:14-37,100,134-136,196-210,444-483,528-537`.
 - Low · G0, GP, GL, GPe (record streams unchanged), ASan run of `cpp-driver-lib` on `clients.cases` · land with BUG-53 (A15-B23..B26 Rust twins: same exit codes and HARNESS record) · n (BUG-53) · sonnet · M
+
+### BUG-62 flaky gate results in B03: swarm u7-transport-mixed round 5, docker-ci amd64 `verify-ran` (D-631)
+- What: find the cause of each from the logs and code. Either fix the product code with a regression test (fails before, passes after), or prove in writing (unit doc) that the failure is harness-only and fix the harness so the check is deterministic. No check is removed or weakened; a timing check may be made to observe the event reliably (e.g. log/state evidence instead of a 0.1 s poll).
+- Where: evidence `ci-logs/swarm-B03-batch-u7-transport-mixed.log` (fail, round 5 ref2>rs2 tcp/both), `...-rerun1.log` (pass), `ci-logs/docker-ci-B03.log` (amd64 `verify finished too fast to observe`), `ci-logs/docker-ci-B03-rerun.log`; harness `tools/swarm/*`, `scripts/swarm.sh`, `tools/realtorrent/rt_driver.py:401`; product code only if the swarm cause is in it.
+- Medium (gates that pass by rerun hide regressions) · G0, GS (u7-transport-mixed repeated), the rt_driver local self-test · none · y · haiku · S
