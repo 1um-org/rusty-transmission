@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::ffi::{CStr, CString};
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, Once, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 pub use paste as __paste;
 
@@ -61,11 +61,25 @@ thread_local! {
 /// a test is running. `finish` takes them as failures of the test that ends next, so a helper
 /// that joins before its test ends is reported by that test (RULEBOOK 1.4 item 29).
 static HELPER_FAILURES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// Helper failures keyed by the owning test id (`Suite.name`), from `spawn`ed helpers.
+static OWNED_FAILURES: Mutex<Option<HashMap<String, Vec<String>>>> = Mutex::new(None);
+thread_local! {
+    // The test a `spawn`ed helper thread belongs to.
+    static HELPER_OWNER: RefCell<Option<String>> = const { RefCell::new(None) };
+}
 /// Tests between `begin` and `finish`, over all threads.
 static ACTIVE_TESTS: AtomicUsize = AtomicUsize::new(0);
 
 fn helper_failures() -> std::sync::MutexGuard<'static, Vec<String>> {
     HELPER_FAILURES.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn owned_failures() -> std::sync::MutexGuard<'static, Option<HashMap<String, Vec<String>>>> {
+    OWNED_FAILURES.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn test_id(info: &TestInfo) -> String {
+    format!("{}.{}", info.suite_str(), info.name_str())
 }
 
 /// The running test's info (leaked per test run, a few bytes).
@@ -123,7 +137,14 @@ pub fn __report(file: &str, line: u32, fatal: bool, summary: String, extra: Stri
             None if ACTIVE_TESTS.load(Ordering::SeqCst) > 0
                 && std::thread::current().name().is_none() =>
             {
-                helper_failures().push(msg);
+                match HELPER_OWNER.with(|o| o.borrow().clone()) {
+                    Some(id) => owned_failures()
+                        .get_or_insert_with(HashMap::new)
+                        .entry(id)
+                        .or_default()
+                        .push(msg),
+                    None => helper_failures().push(msg),
+                }
                 None
             }
             None => Some(msg),
@@ -618,6 +639,11 @@ fn begin(suite: &str, name: &str) {
 fn finish(mut panics: Vec<Payload>) {
     let mut st = STATE.with(|s| s.borrow_mut().pop()).expect("test state");
     st.failures.append(&mut helper_failures());
+    if let Some(map) = owned_failures().as_mut() {
+        if let Some(mut own) = map.remove(&test_id(st.info)) {
+            st.failures.append(&mut own);
+        }
+    }
     ACTIVE_TESTS.fetch_sub(1, Ordering::SeqCst);
     if st.failures.is_empty() {
         match panics.len() {
@@ -657,14 +683,15 @@ pub fn run_test(suite: &str, name: &str, body: impl FnOnce()) {
     finish(panics);
 }
 
-fn suite_once<F: 'static>() -> Arc<Once> {
-    static REG: OnceLock<Mutex<HashMap<TypeId, Arc<Once>>>> = OnceLock::new();
+fn suite_once<F: 'static>() -> Arc<OnceLock<Result<(), String>>> {
+    static REG: OnceLock<Mutex<HashMap<TypeId, Arc<OnceLock<Result<(), String>>>>>> =
+        OnceLock::new();
     let mut m = REG
         .get_or_init(|| Mutex::new(HashMap::new()))
         .lock()
         .unwrap_or_else(|e| e.into_inner());
     m.entry(TypeId::of::<F>())
-        .or_insert_with(|| Arc::new(Once::new()))
+        .or_insert_with(|| Arc::new(OnceLock::new()))
         .clone()
 }
 
@@ -677,8 +704,9 @@ fn run_fixture<F: Fixture + 'static>(
     begin(suite, name);
     let mut panics = Vec::new();
     let once = suite_once::<F>();
-    match catch(|| once.call_once(F::SetUpTestSuite)) {
-        Err(p) => panics.push(p),
+    // SHIM-B15: the outcome is stored (no poisoned Once), so every test of the fixture re-reports it.
+    match once.get_or_init(|| catch(F::SetUpTestSuite).map_err(|p| payload_msg(&p))) {
+        Err(msg) => panics.push(Box::new(msg.clone()) as Payload),
         Ok(()) => match catch(|| {
             let mut f = F::__new();
             init(&mut f);
@@ -1086,5 +1114,50 @@ mod tests {
         assert!(msg.contains("1 failure(s)"), "{msg}");
         assert_eq!(*LOG.lock().unwrap(), ["new", "setup", "teardown", "drop"]);
         assert_eq!(SUITE_SETUPS.load(Ordering::SeqCst), 1);
+    }
+}
+
+/// A helper thread for a test body. Its failures are reported as failures of the test that
+/// spawned it (BUG-50c, SHIM-B14).
+pub fn spawn<F: FnOnce() + Send + 'static>(f: F) -> std::thread::JoinHandle<()> {
+    let owner = STATE.with(|s| s.borrow().last().map(|st| test_id(st.info)));
+    std::thread::spawn(move || {
+        HELPER_OWNER.with(|o| *o.borrow_mut() = owner);
+        f();
+    })
+}
+
+#[cfg(test)]
+mod helper_attribution_tests {
+    use super::*;
+
+    // SHIM-B14: a helper failure of test "owner" must not be reported by a test that ends
+    // while the helper is still pending ("bystander").
+    #[test]
+    fn helper_failure_is_reported_by_its_own_test_only() {
+        let bystander_ok = std::cell::Cell::new(false);
+        let owner = catch_unwind(AssertUnwindSafe(|| {
+            run_test("GtestSelf", "owner", || {
+                let h = spawn(|| {
+                    __report(
+                        file!(),
+                        line!(),
+                        false,
+                        "helper failure".to_string(),
+                        String::new(),
+                    );
+                });
+                h.join().unwrap();
+                let inner = catch_unwind(AssertUnwindSafe(|| {
+                    run_test("GtestSelf", "bystander", || {})
+                }));
+                bystander_ok.set(inner.is_ok());
+            });
+        }));
+        assert!(
+            bystander_ok.get(),
+            "bystander test was blamed for owner's helper failure"
+        );
+        assert!(owner.is_err(), "owner must report its own helper failure");
     }
 }

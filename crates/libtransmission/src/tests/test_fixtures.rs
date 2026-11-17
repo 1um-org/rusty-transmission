@@ -296,7 +296,9 @@ impl Sandbox {
         // [deviation: test_fixtures.005]
         path.push(0);
 //|         tr_sys_dir_create_temp(std::data(path));
-        tr_sys_dir_create_temp(path.as_mut_ptr() as *mut c_char, None);
+        if !tr_sys_dir_create_temp(path.as_mut_ptr() as *mut c_char, None) {
+            panic!("createSandbox: cannot create a temp dir from {}", String::from_utf8_lossy(&path));
+        }
 //|         tr_sys_path_native_separators(std::data(path));
         tr_sys_path_native_separators(path.as_mut_ptr() as *mut c_char);
         // [deviation: test_fixtures.006]
@@ -632,7 +634,10 @@ impl SessionTest {
         // [deviation: test_fixtures.011]
         let settings_map: *mut tr_variant__Map = settings.get_if::<tr_variant__Map>().map_or(std::ptr::null_mut(), |m| m as *mut tr_variant__Map);
 //|         EXPECT_NE(settings_map, nullptr);
-        EXPECT_NE!(settings_map, std::ptr::null_mut::<tr_variant__Map>());
+        // SHIM-B16: fatal (ASSERT semantics); the pointer is dereferenced below.
+        if settings_map.is_null() {
+            panic!("sessionInit: settings is not a map");
+        }
 //|
 //|         // download dir
 //|         auto key = TR_KEY_download_dir;
@@ -732,7 +737,10 @@ impl SessionTest {
 //|         EXPECT_NE(nullptr, tor);
         EXPECT_NE!(std::ptr::null_mut::<tr_torrent>(), tor);
 //|         verified_cv_.wait_for(verified_lock, 20s, stop_waiting);
-        self.verified_cv_.wait_for(&mut verified_lock, seconds(20), stop_waiting);
+        // SHIM-B17: a timed-out verify is reported as such, not as a later misleading failure.
+        if !self.verified_cv_.wait_for(&mut verified_lock, seconds(20), stop_waiting) {
+            panic!("verify did not finish in 20 s");
+        }
 //|         return tor;
         return tor;
 //|     }
@@ -843,6 +851,8 @@ impl SessionTest {
 //|
 //|                 auto fd = tr_sys_file_open(filename, TR_SYS_FILE_WRITE | TR_SYS_FILE_CREATE | TR_SYS_FILE_TRUNCATE, 0600);
                     let fd = tr_sys_file_open(filename.operator_auto() as *const c_char, (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_CREATE.0 as i32) | (TR_SYS_FILE_TRUNCATE.0 as i32), 0o600, None);
+                    // SHIM-B17: a failed fixture open is reported here, not as a later misleading failure.
+                    assert!(fd >= 0, "fixture: cannot create file");
 //|                 auto const file_size = metainfo->file_size(i);
                     // SAFETY: `metainfo` points into the live `ctor`.
                     let file_size: u64 = unsafe { (*metainfo).file_size(i) };
@@ -855,7 +865,7 @@ impl SessionTest {
                             // SAFETY: `metainfo` points into the live `ctor`.
                             let ch: u8 = if partial && j < (unsafe { (*metainfo).piece_size() } as u64) { 1 } else { 0 };
 //|                     tr_sys_file_write(fd, &ch, 1, nullptr);
-                            tr_sys_file_write(fd, &ch as *const u8 as *const c_void, 1, None, None);
+                            assert!(tr_sys_file_write(fd, &ch as *const u8 as *const c_void, 1, None, None), "fixture: cannot write file");
 //|                 }
                             j = j.wrapping_add(1);
                         }
@@ -945,8 +955,10 @@ impl SessionTest {
         let this_ptr = self as *mut Self;
 //|         EXPECT_NE(nullptr, tor->session);
         // SAFETY: `tor` is a live torrent supplied by the caller.
+        // SHIM-B16: fatal before any dereference of `tor` or its session.
+        ASSERT_NE!(std::ptr::null_mut::<tr_torrent>(), tor; "blockingTorrentVerify: null torrent");
         let uv = unsafe { (*tor).session };
-        EXPECT_NE!(std::ptr::null_mut::<tr_session>(), uv);
+        ASSERT_NE!(std::ptr::null_mut::<tr_session>(), uv; "blockingTorrentVerify: torrent has no session");
 //|         EXPECT_FALSE(tor->session->am_in_session_thread());
         // SAFETY: `tor` is a live torrent whose session is live.
         let uv = unsafe { (*(*tor).session).am_in_session_thread() };
@@ -968,7 +980,8 @@ impl SessionTest {
 //|         tr_torrentVerify(tor);
         tr_torrentVerify(tor);
 //|         verified_cv_.wait_for(verified_lock, 20s, stop_waiting);
-        self.verified_cv_.wait_for(&mut verified_lock, seconds(20), stop_waiting);
+        // SHIM-B17: a timed-out verify is reported as such, not as a later misleading failure.
+        ASSERT_TRUE!(self.verified_cv_.wait_for(&mut verified_lock, seconds(20), stop_waiting); "verify did not finish in 20 s");
 //|     }
     }
 }
@@ -1023,6 +1036,10 @@ impl SessionTest {
 //|         auto* const settings_map = settings.get_if<tr_variant::Map>();
         // [deviation: test_fixtures.012]
         let settings_map: *mut tr_variant__Map = settings.get_if::<tr_variant__Map>().map_or(std::ptr::null_mut(), |m| m as *mut tr_variant__Map);
+        // SHIM-B16: fatal (ASSERT semantics) before the dereference below.
+        if settings_map.is_null() {
+            panic!("quietSettings: settings is not a map");
+        }
 //|         settings_map->insert_or_assign(TR_KEY_peer_port_random_on_start, true);
         // SAFETY: settings_map points into `settings`, which is live; get_if() on a map variant is non-null.
         unsafe { (*settings_map).insert_or_assign(TR_KEY_peer_port_random_on_start as tr_quark, true); }

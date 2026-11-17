@@ -52,12 +52,17 @@ fn makemeta_checksums_of_truncated_file_report_error_instead_of_hanging() {
 // and the later one was silently dropped from the torrent. Needs a case-sensitive file system.
 #[test]
 fn makemeta_keeps_files_whose_names_differ_only_by_case() {
-    let dir = scratch_dir("case").join("top");
+    // B19: the scratch dir is removed on every exit path (RAII), including the skip below.
+    let scratch = scratch_dir("case");
+    let _cleanup = RemoveOnDrop(scratch.clone());
+    let dir = scratch.join("top");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("a.txt"), b"lower").unwrap();
     std::fs::write(dir.join("A.txt"), b"upper").unwrap();
     if std::fs::read(dir.join("a.txt")).unwrap() != b"lower" {
-        // case-insensitive file system: the two names are the same file, nothing to test
+        // case-insensitive file system: the two names are the same file, nothing to test.
+        // Reported as a skip, not a silent pass.
+        eprintln!("SKIPPED: case-insensitive file system, UB-makemeta-002 not tested");
         return;
     }
     std::fs::write(dir.join("b.txt"), b"other").unwrap();
@@ -67,7 +72,15 @@ fn makemeta_keeps_files_whose_names_differ_only_by_case() {
     let mut names: Vec<Vec<u8>> = (0..builder.file_count()).map(|i| builder.path(i).clone()).collect();
     names.sort();
     assert_eq!(names, vec![b"top/A.txt".to_vec(), b"top/a.txt".to_vec(), b"top/b.txt".to_vec()]);
-    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+}
+
+/// Removes a directory tree when dropped (test cleanup on every exit path).
+struct RemoveOnDrop(std::path::PathBuf);
+
+impl Drop for RemoveOnDrop {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 // UB-web_utils-001 (left, see docs/phase6/ue.md): the only caller of getSiteName is tr_urlParse, which
