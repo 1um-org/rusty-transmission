@@ -465,6 +465,11 @@ fn main() {
         std::process::exit(2);
     }
     let mode = args[1].as_str();
+    // Rust's runtime re-opens a closed fd 1 as /dev/null before main, so a closed stdout would
+    // silently drop every record (exit 0). Refuse that case (HK12-BUG-61 follow-up, A11-FU).
+    if std::fs::read_link("/proc/self/fd/1").is_ok_and(|p| p == std::path::Path::new("/dev/null")) {
+        die("stdout is /dev/null or was closed: records would be lost; redirect stdout to a file or pipe");
+    }
     // libtransmission logs to stdout; keep records on a private copy of fd 1 and send the rest to stderr
     use std::os::fd::AsFd as _;
     let rec_fd = std::io::stdout()

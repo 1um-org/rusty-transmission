@@ -430,6 +430,35 @@ def short(rs):
 
 PROGRESS = ["translated", "line_checked", "compiles", "tests_pass", "reviewed"]
 
+
+# test waves: resolved over test-to-test deps (HK12-B25); module level so tools/depgraph/test_assign.py can call it
+def assign(dep_of, ncomps, ncid, ncdeps, nlevel, plan, names, mods):
+    cw = {}
+    for i in sorted(range(len(ncomps)), key=lambda i: (nlevel[i], i)):
+        c = ncomps[i]
+        ps = [plan[n] for n in c if n in plan]
+        base = max(ps) if ps else 1
+        dep = max((cw[j] for j in ncdeps[i]), default=1)
+        cw[i] = max(base, dep)
+    w = {n: cw[ncid[n]] for n in names}
+    # test waves (HK12-B25): least fixpoint of wave = max(waves of test deps), from the non-test
+    # waves. Order-independent, also across test-to-test cycles (the old memoised walk cached a
+    # cycle member computed while its partner was still open, so the result depended on name order).
+    for n in names:
+        if mods[n].is_test:
+            w[n] = 1
+    changed = True
+    while changed:
+        changed = False
+        for n in names:
+            if mods[n].is_test:
+                v = max([w[d] for d in dep_of[n]] or [1])
+                if v != w[n]:
+                    w[n] = v
+                    changed = True
+    return w
+
+
 def graph():
     # HK12-B24: graph rewrites LEDGER.csv from scratch; refuse if it holds progress unless --force
     lp = os.path.join(ROOT, "LEDGER.csv")
@@ -480,31 +509,8 @@ def graph():
     if unplanned:
         sys.exit("modules missing from PLAN_WAVE: " + ", ".join(unplanned))
 
-    def assign(dep_of, ncomps, ncid, ncdeps, nlevel):
-        cw = {}
-        for i in sorted(range(len(ncomps)), key=lambda i: (nlevel[i], i)):
-            c = ncomps[i]
-            ps = [plan[n] for n in c if n in plan]
-            base = max(ps) if ps else 1
-            dep = max((cw[j] for j in ncdeps[i]), default=1)
-            cw[i] = max(base, dep)
-        w = {n: cw[ncid[n]] for n in names}
-        # test waves: resolved over test-to-test deps from the non-test waves, memoised, so the
-        # result does not depend on name order (HK12-B25)
-        nontest, done, busy = dict(w), {}, set()
-        def tw(n):
-            if not mods[n].is_test: return nontest[n]
-            if n in done: return done[n]
-            if n in busy: return 1  # test-dependency cycle: no wave constraint from it
-            busy.add(n)
-            done[n] = max([tw(d) for d in dep_of[n]] or [1])
-            busy.discard(n)
-            return done[n]
-        for n in names:
-            w[n] = tw(n)
-        return w
 
-    wave_strict = assign(edges, comps, cid, cdeps, level)
+    wave_strict = assign(edges, comps, cid, cdeps, level, plan, names, mods)
     # interface graph
     iedges = {n: sorted(mods[n].ideps) for n in names}
     icomps = tarjan(names, iedges)
@@ -524,7 +530,7 @@ def graph():
         return ilevel[i]
     for i in range(len(icomps)):
         ilv(i)
-    wave = assign(iedges, icomps, icid, icdeps, ilevel)
+    wave = assign(iedges, icomps, icid, icdeps, ilevel, plan, names, mods)
     ibig = [c for c in icomps if len(c) > 1]
     raised = [(n, plan[n], wave[n]) for n in names if n in plan and wave[n] != plan[n]]
     # forward references: full-graph edges (not interface edges) pointing to a later wave

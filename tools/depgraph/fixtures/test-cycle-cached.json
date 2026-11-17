@@ -1,0 +1,7 @@
+{"modules": {
+  "p_four": {"test": false, "wave": 4, "deps": []},
+  "p_two": {"test": false, "wave": 2, "deps": []},
+  "t_x": {"test": true, "wave": 0, "deps": ["t_y", "p_four"]},
+  "t_y": {"test": true, "wave": 0, "deps": ["t_x", "p_two"]}
+ },
+ "expect": {"t_x": 4, "t_y": 4}}
