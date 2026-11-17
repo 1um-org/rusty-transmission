@@ -1,0 +1,24 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling utils v0.1.0 (/w/crates/utils)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 30.58s
+     Running unittests src/lib.rs (target/linux/debug/build/utils/45f52cfbe836925f/out/utils-45f52cfbe836925f)
+
+running 1 test
+test remote::tests::availability_pct_exact_when_partial_sum_exceeds_i64 ... FAILED
+
+failures:
+
+---- remote::tests::availability_pct_exact_when_partial_sum_exceeds_i64 stdout ----
+
+thread 'remote::tests::availability_pct_exact_when_partial_sum_exceeds_i64' (906) panicked at crates/utils/src/remote.rs:7067:9:
+66.66666666666666
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    remote::tests::availability_pct_exact_when_partial_sum_exceeds_i64
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p utils --lib`

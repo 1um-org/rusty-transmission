@@ -1,11 +1,10 @@
    Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
    Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
    Compiling utils v0.1.0 (/w/crates/utils)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 20.29s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.13s
      Running unittests src/lib.rs (target/linux/debug/build/utils/45f52cfbe836925f/out/utils-45f52cfbe836925f)
 
-running 9 tests
-test remote::tests::availability_pct_exact_when_partial_sum_exceeds_i64 ... ok
+running 8 tests
 test remote::tests::file_list_tolerates_short_priority_and_wanted_arrays ... ok
 test remote::tests::flush_conflict_retries_at_most_once ... The server rejected the session id twice; giving up
 ok
@@ -302,7 +301,7 @@ Options:
                                                            connections
        --no-utp                                            *ok
 
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
 
 DEPRECATED* Disable
                                                            µTP for peer
@@ -354,47 +353,19 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
      Running src/tests/p6_u18_utils.rs (target/linux/debug/build/utils/d95f2afe6c3adba2/out/p6_u18_utils-d95f2afe6c3adba2)
 
-running 13 tests
-test create_piece_size_in_kib_and_mib ... ok
-test create_piece_size_without_digits_is_auto ... ok
-test create_records_comment_source_private_tracker_and_webseed ... ok
-test create_without_input_file_fails ... ok
-test edit_add_present_tracker_changes_nothing ... ok
-test edit_add_tracker_to_announce_only_torrent_moves_announce_into_list ... ok
-test edit_add_tracker_to_empty_torrent_sets_announce ... ok
-test edit_add_tracker_to_torrent_with_only_announce_list_adds_it ... ok
-test edit_delete_tracker_removes_empty_tier_and_keeps_others ... ok
-test edit_replace_substring_in_announce_and_list ... ok
-test edit_replace_with_one_argument_fails ... ok
-test edit_set_source_adds_then_updates ... ok
-test edit_without_options_or_files_fails ...      Running src/tests/p6_ud_edit.rs (target/linux/debug/build/utils/5268197df05cd498/out/p6_ud_edit-5268197df05cd498)
-ok
+running 0 tests
 
-test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.00s
 
-
-running 3 tests
-test edit_remove_last_tracker_does_not_read_erased_announce_list ... ok
-test edit_remove_then_noop_add_still_saves ... ok
-test edit_remove_then_noop_source_still_saves ... ok
-
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
-
-     Running src/tests/run_transmission_show.rs (target/linux/debug/build/utils/c8f7316fe051baf6/out/run_transmission_show-c8f7316fe051baf6)
-
-running 6 tests
-test transmission_show_bitcomet_path_utf8 ... ok
-test transmission_show_bittorrent_v2_hybrid_test ... ok
-test transmission_show_inner_sanctum ... ok
-test transmission_show_thor ... ok
-test transmission_show_ubuntu ... ok
-test transmission_show_ubuntu_hybrid ... ok
-
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
-
-   Doc-tests utils
+     Running src/tests/p6_ud_edit.rs (target/linux/debug/build/utils/5268197df05cd498/out/p6_ud_edit-5268197df05cd498)
 
 running 0 tests
 
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.00s
+
+     Running src/tests/run_transmission_show.rs (target/linux/debug/build/utils/c8f7316fe051baf6/out/run_transmission_show-c8f7316fe051baf6)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.00s
 
