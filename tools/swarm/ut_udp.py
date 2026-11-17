@@ -155,6 +155,18 @@ class Rpc:
                 raise
 
 
+MODE_KINDS = {"normal", "slow-connect", "slow-announce", "drop-connect", "other-port", "trailing", "conn-trailing", "error",
+              "late-connid"}
+DEAD_TRACKER = None  # HK12-B5: kept referenced for the life of the run, so the port stays bound (silent peer)
+
+
+def start_dead_tracker(addr):
+    global DEAD_TRACKER
+    DEAD_TRACKER = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    DEAD_TRACKER.bind(addr)
+    return DEAD_TRACKER
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--daemon", required=True)
@@ -166,6 +178,8 @@ def main():
     ap.add_argument("--log-level", default="debug")
     ap.add_argument("--out", default="")
     a = ap.parse_args()
+    if a.mode.partition(":")[0] not in MODE_KINDS:  # HK12-B4: a typo must not run the normal path
+        ap.error("unknown --mode %r (kinds: %s)" % (a.mode, ", ".join(sorted(MODE_KINDS))))
 
     names = {"dual": "dual.test", "v4": "v4only.test", "dead": "dead.test", "dead6": "dead6.test"}
     hosts = [h for h in a.hosts.split(",") if h]
@@ -173,7 +187,7 @@ def main():
         f.write("127.0.0.1 dual.test v4only.test\n2001:db8::1 dual.test\n127.0.0.2 dead.test dead6.test\n2001:db8::2 dead6.test\n")
     live = Tracker(("127.0.0.1", 6969), a.mode, "live")
     live.start()
-    socket.socket(socket.AF_INET, socket.SOCK_DGRAM).bind(("127.0.0.2", 6969))  # bound but never read: replies nothing
+    start_dead_tracker(("127.0.0.2", 6969))  # bound but never read: replies nothing
 
     cfg = "/tmp/ut-cfg"
     os.makedirs(cfg + "/", exist_ok=True)

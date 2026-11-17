@@ -31,7 +31,7 @@ LOCK = threading.Lock()
 STORE = {}      # info_hash -> {(ip, port): time}
 DAEMONS = {}    # (ip, port) -> node id of real DHT nodes that queried us
 COUNT = {"ping": 0, "find_node": 0, "get_peers": 0, "get_peers_with_values": 0, "announce_peer": 0, "announce_bad_token": 0,
-         "unknown": 0, "parse_error": 0}
+         "unknown": 0, "parse_error": 0, "handler_error": 0}
 EVENTS = []
 
 
@@ -64,6 +64,8 @@ def bdecode(b, i=0):
         return out, i + 1
     j = b.index(b":", i)
     n = int(b[i:j])
+    if n < 0 or j + 1 + n > len(b):  # HK12-B2: a negative length moved the cursor back (hang)
+        raise ValueError("bad string length")
     return b[j + 1:j + 1 + n], j + 1 + n
 
 
@@ -124,6 +126,10 @@ class Lab:
         if y != b"q":
             return
         q, a = msg.get(b"q", b""), msg.get(b"a", {})
+        if not isinstance(a, dict):  # HK12-B1
+            with LOCK:
+                COUNT["parse_error"] += 1
+            return
         their_id = a.get(b"id", b"")
         if len(their_id) == 20:
             with LOCK:
@@ -161,6 +167,10 @@ class Lab:
                 sock.sendto(err, addr)
                 return
             port = addr[1] if a.get(b"implied_port") == 1 else a.get(b"port", addr[1])
+            if not isinstance(port, int) or not 1 <= port <= 65535:  # HK12-B1
+                with LOCK:
+                    COUNT["parse_error"] += 1
+                return
             with LOCK:
                 COUNT["announce_peer"] += 1
                 STORE.setdefault(ih, {})[(addr[0], port)] = time.time()
@@ -181,7 +191,11 @@ class Lab:
                     data, addr = s.recvfrom(4096)
                 except OSError:
                     continue
-                self.handle(data, addr, socks[s], s)
+                try:
+                    self.handle(data, addr, socks[s], s)
+                except Exception:  # noqa: BLE001  HK12-B1: one bad packet must not kill the lab thread
+                    with LOCK:
+                        COUNT["handler_error"] += 1
 
 
 class Stats(BaseHTTPRequestHandler):

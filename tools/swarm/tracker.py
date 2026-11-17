@@ -219,10 +219,13 @@ class Handler(BaseHTTPRequestHandler):
                     CONFIG[k] = v
                 elif k == "allow":
                     CONFIG[k] = v
-                    ALLOW.clear()
+                    new = {}  # HK12-B3: build locally, swap under LOCK (announces read ALLOW under LOCK)
                     for part in filter(None, v.split(";")):
                         req, _, ips = part.partition(":")
-                        ALLOW[req] = set(filter(None, ips.split(",")))
+                        new[req] = set(filter(None, ips.split(",")))
+                    with LOCK:
+                        ALLOW.clear()
+                        ALLOW.update(new)
             log("ADMIN config %s" % json.dumps(CONFIG))
             return self.reply(json.dumps(CONFIG).encode(), "application/json")
         self.reply(b"not found\n", code=404)

@@ -121,6 +121,9 @@ class Handler(BaseHTTPRequestHandler):
                     while left > 0:
                         rate = CONFIG["rate"]
                         chunk = f.read(min(left, 16384 if rate else 262144))
+                        if not chunk:  # HK12-B6: file shrank after the size check; without this the loop spins forever
+                            log("%s %s %s short read: sent %d of %d" % (client, self.command, path, sent, length))
+                            break
                         self.wfile.write(chunk)
                         left -= len(chunk)
                         sent += len(chunk)
