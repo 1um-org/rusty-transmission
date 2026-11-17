@@ -359,3 +359,52 @@ TEST_F!(TorrentFilesTest, isSubpathPortable, |this| {
     }
 //| }
 });
+
+// BUG-30 regression (UB-torrent_files-002): an empty path must leave append_me untouched.
+#[test]
+fn bug30_sanitize_subpath_empty_path_keeps_append_me() {
+    let mut a = tr_pathbuf::new__2((sv!("abc"),));
+    tr_torrent_files::sanitize_subpath(b"", &mut a, false);
+    assert_eq!(sv!("abc"), a.sv());
+    let mut b = tr_pathbuf::new__2((sv!(""),));
+    tr_torrent_files::sanitize_subpath(b"a/b", &mut b, false);
+    assert_eq!(sv!("a/b"), b.sv());
+}
+
+// BUG-30 regression (UB-torrent_files-001): the move trace names the destination.
+#[test]
+fn bug30_move_trace_names_destination() {
+    use crate::log::{tr_logFreeQueue, tr_logGetLevel, tr_logGetQueue, tr_logSetLevel, tr_logSetQueueEnabled, TR_LOG_TRACE};
+    let base = std::env::temp_dir().join(format!("bug30-mv-{}", std::process::id()));
+    let (old, new) = (base.join("old"), base.join("new"));
+    std::fs::create_dir_all(old.join("d")).unwrap();
+    std::fs::write(old.join("d/f.txt"), b"hi").unwrap();
+    let mut files = tr_torrent_files::new();
+    files.add(b"d/f.txt", 2);
+    let old_b = old.as_os_str().as_encoded_bytes().to_vec();
+    let new_b = new.as_os_str().as_encoded_bytes().to_vec();
+    let old_level = tr_logGetLevel();
+    tr_logSetLevel(TR_LOG_TRACE);
+    tr_logSetQueueEnabled(true);
+    let name = b"bug30-unique-name";
+    assert!(files.r#move(&old_b, &new_b, name, None));
+    let mut found = false;
+    let q = tr_logGetQueue();
+    let mut p = q;
+    while !p.is_null() {
+        // SAFETY: p walks the list returned by tr_logGetQueue, freed only after the loop.
+        let m = unsafe { &*p };
+        if m.name == name {
+            let msg = String::from_utf8_lossy(&m.message).into_owned();
+            if msg.starts_with("Moving file #0 from '") {
+                found = msg.contains(new.to_str().unwrap());
+            }
+        }
+        p = m.next;
+    }
+    tr_logFreeQueue(q);
+    tr_logSetQueueEnabled(false);
+    tr_logSetLevel(old_level);
+    assert!(found, "move trace must name the destination");
+    let _ = std::fs::remove_dir_all(&base);
+}

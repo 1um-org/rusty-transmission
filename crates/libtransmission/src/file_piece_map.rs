@@ -520,10 +520,12 @@ let begin: usize = 0;
 //|     auto const it = std::lower_bound(begin, std::end(file_bytes_), offset, Compare);
 let it: usize = self.file_bytes_.partition_point(|e| Compare.operator_call__2(*e, offset));
 //|     tr_file_index_t const file_index = std::distance(begin, it);
-let file_index: tr_file_index_t = ((it as isize) - (begin as isize)) as tr_file_index_t;
-//|     auto const file_offset = offset - it->begin;
 // [upstream-bug: UB-file_piece_map-001]
-let file_offset: u64 = offset.wrapping_sub(self.file_bytes_[it].begin);
+// [deviation: file_piece_map.003] offset at or past the total size maps to the last file (offset beyond its end) instead of reading past end()
+let it_clamped: usize = if it >= self.file_bytes_.len() { self.file_bytes_.len().saturating_sub(1) } else { it };
+let file_index: tr_file_index_t = ((it_clamped as isize) - (begin as isize)) as tr_file_index_t;
+//|     auto const file_offset = offset - it->begin;
+let file_offset: u64 = offset.wrapping_sub(self.file_bytes_.get(it_clamped).map_or(0, |e| e.begin));
 //|     return file_offset_t{ file_index, file_offset };
 return tr_file_piece_map__file_offset_t { index: file_index, offset: file_offset };
 //| }

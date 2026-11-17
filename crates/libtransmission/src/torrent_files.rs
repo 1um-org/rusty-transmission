@@ -787,7 +787,8 @@ impl tr_torrent_files {
 //|         tr_logAddTrace(fmt::format("Moving file #{:d} to '{:s}'", i, old_path, path), parent_name);
                 // [upstream-bug: UB-torrent_files-001]
                 // [deviation: torrent_files.004]
-                tr_logAddTrace!(bformat!("Moving file #{} to '{}'", i, B(old_path.sv())), parent_name);
+                // [deviation: torrent_files.009] the message names source and destination (upstream printed the source twice)
+                tr_logAddTrace!(bformat!("Moving file #{} from '{}' to '{}'", i, B(old_path.sv()), B(path.sv())), parent_name);
 //|         if (!tr_file_move(old_path, path, true, error))
 //|         {
                 if !tr_file_move(old_path.sv(), path.sv(), true, error.as_deref_mut()) {
@@ -1203,7 +1204,8 @@ impl tr_torrent_files {
         { let n = append_me.size(); if n > 0 {
 //|         append_me.resize(n - 1); // remove trailing slash
             // [upstream-bug: UB-torrent_files-002]
-            append_me.resize(n.wrapping_sub(1));
+            // [deviation: torrent_files.010] strip only the '/' the loop appended, never caller data
+            if append_me.sv().last() == Some(&b'/') { append_me.resize(n.wrapping_sub(1)); }
 //|     }
         } }
 //| }

@@ -772,3 +772,17 @@ TEST_F!(FilePieceMapTest, wanted, |this| {
     compare_to_expected(&files_wanted, &expected_files_wanted, &expected_pieces_wanted, this);
 //| }
 });
+
+// BUG-30 regression (UB-file_piece_map-001): file_offset at or past the total size must not panic.
+#[test]
+fn bug30_file_offset_past_end_does_not_panic() {
+    let bi = tr_block_info::new__2(FilePieceMapTest::TotalSize as u64, FilePieceMapTest::PieceSize as u32);
+    let fpm = tr_file_piece_map::new__2(&bi, &FilePieceMapTest::FileSizes);
+    let total = FilePieceMapTest::TotalSize as u64;
+    let last = FilePieceMapTest::FileSizes.len() as tr_file_index_t - 1;
+    let at_end = fpm.file_offset(total);
+    assert_eq!(last, at_end.index);
+    let past = fpm.file_offset(total + 7);
+    assert_eq!(last, past.index);
+    assert_eq!(at_end.offset + 7, past.offset);
+}

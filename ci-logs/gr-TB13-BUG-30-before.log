@@ -1,0 +1,39 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 08s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 3 tests
+test tests::file_piece_map_test::bug30_file_offset_past_end_does_not_panic ... FAILED
+test tests::torrent_files_test::bug30_move_trace_names_destination ... FAILED
+test tests::torrent_files_test::bug30_sanitize_subpath_empty_path_keeps_append_me ... FAILED
+
+failures:
+
+---- tests::file_piece_map_test::bug30_file_offset_past_end_does_not_panic stdout ----
+
+thread 'tests::file_piece_map_test::bug30_file_offset_past_end_does_not_panic' (324) panicked at crates/libtransmission/src/file_piece_map.rs:526:60:
+index out of bounds: the len is 17 but the index is 17
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::torrent_files_test::bug30_move_trace_names_destination stdout ----
+
+thread 'tests::torrent_files_test::bug30_move_trace_names_destination' (325) panicked at crates/libtransmission/src/tests/torrent_files_test.rs:408:5:
+move trace must name the destination
+
+---- tests::torrent_files_test::bug30_sanitize_subpath_empty_path_keeps_append_me stdout ----
+
+thread 'tests::torrent_files_test::bug30_sanitize_subpath_empty_path_keeps_append_me' (326) panicked at crates/libtransmission/src/tests/torrent_files_test.rs:368:5:
+assertion `left == right` failed
+  left: [97, 98, 99]
+ right: [97, 98]
+
+
+failures:
+    tests::file_piece_map_test::bug30_file_offset_past_end_does_not_panic
+    tests::torrent_files_test::bug30_move_trace_names_destination
+    tests::torrent_files_test::bug30_sanitize_subpath_empty_path_keeps_append_me
+
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 842 filtered out; finished in 0.04s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
