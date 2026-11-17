@@ -122,7 +122,7 @@ Consequence: for step (2) "established, well-tested crate", judge by stability, 
 |---|---|---|
 | B01 | Setup, litter, gate exit codes | HK-01, HK-02, HK-03, HK-04, HK-05, HK-06, HK-09, HK-11, UNS-00 · status: done (62a4b62) |
 | B02 | Harness, Miri TB baseline, tools audit | HK-07, HK-08, HK-10, HK-12, BUG-53, BUG-56, BUG-57, BUG-58, BUG-59, BUG-60, BUG-61 · status: done (HK-12 closed earlier by COORD 3) |
-| B03 | Remote input and data loss | BUG-04, BUG-05, BUG-26, BUG-27, BUG-28, BUG-35, BUG-20, BUG-23 |
+| B03 | Remote input and data loss | BUG-04, BUG-05, BUG-26, BUG-27, BUG-28, BUG-35, BUG-20, BUG-23 · status: done (B03) |
 | B04 | Core soundness primitives | BUG-46, BUG-16a, BUG-15b, BUG-31, BUG-34, BUG-50a, BUG-08 |
 | B05 | Concurrency | BUG-10, BUG-15a, BUG-29, BUG-40, BUG-44, BUG-47, BUG-07, BUG-06 |
 | B06 | peer_mgr and torrent aliasing | BUG-01, BUG-02, BUG-03, BUG-11a, BUG-11b, BUG-11c, BUG-12 |
