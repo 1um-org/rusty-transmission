@@ -1,0 +1,175 @@
+GRPC TB13 (rpc-diff, log ci-logs/rpc-diff-TB13.log; detail WT ci-logs/rpc-diff-p4.log) vs C10 distinct set (ci-logs/rpc-diff-C10-2.log, 19 differing) and C12 (ci-logs/rpc-diff-C12.log, group summary).
+TB13: 252 differing of 2944 requests; C10: 19.
+
+Classes NOT in C10 (new), with expected cause:
+28 distinct, 434 occurrences in 252 requests
+
+[1] value  R.torrents[*].queue_position
+     occurrences 192 in 28 requests; groups: main,main-legacy; methods: torrent_get:192
+     example main.0833.torrent_get-after-badset-queue_position
+     sent:  {"jsonrpc": "2.0", "method": "torrent_get", "params": {"ids": [1], "fields": ["queue_position"]}, "id": 933}
+     ref:   8
+     rust:  5
+[2] extra-in-rust  error
+     occurrences 44 in 44 requests; groups: add,assert-abf-threshold,assert-seed-idle-mode,assert-seed-ratio-mode,assert-stalled-minutes,main,malformed; methods: session_set:26,torrent_set:16,torrent_add:2
+     example add.0021.add-bandwidth-priority-bad
+     sent:  {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "/data/torrents/multi.torrent", "bandwidth_priority": 5}, "id": 121}
+     ref:   (absent)
+     rust:  {"code":-32602,"data":{"error_string":"bandwidth_priority: value 5 is out of range"},"message":"Invalid params"}
+[3] missing-in-rust  R
+     occurrences 44 in 44 requests; groups: add,assert-abf-threshold,assert-seed-idle-mode,assert-seed-ratio-mode,assert-stalled-minutes,main,malformed; methods: session_set:26,torrent_set:16,torrent_add:2
+     example add.0021.add-bandwidth-priority-bad
+     sent:  {"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": "/data/torrents/multi.torrent", "bandwidth_priority": 5}, "id": 121}
+     ref:   {"torrent_duplicate":{"hash_string":"98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4","id":1,"name":"multi"}}
+     rust:  (absent)
+[4] value  R
+     occurrences 34 in 34 requests; groups: main-legacy; methods: session_set:21,torrent_set:13
+     example main.0085.session_set-alt_speed_down-invalid
+     sent:  {"method": "session-set", "arguments": {"alt-speed-down": -5}, "tag": 185}
+     ref:   "success"
+     rust:  "alt_speed_down: value -5 is out of range"
+[5] body-text  (whole response)
+     occurrences 20 in 20 requests; groups: d163-torrent-1e100-close,d163-torrent-1e100-stop,d163-torrent-1e308-close,d163-torrent-1e308-stop,d163-torrent-1e57-close,d163-torrent-1e57-stop,hostwl,http; methods: torrent_get:9,session_get:6,s
+     example http.0001.post-no-session-id
+     sent:  {"jsonrpc":"2.0","method":"session_stats","id":1}
+     ref:   "<h1>409: Conflict</h1><p>Your request had an invalid session_id header.</p><p>To fix this, follow these steps:<ol><li> When reading a response, get its X-Tr...
+     rust:  "<h1>409: Conflict</h1>&lt;p&gt;Your request had an invalid session_id header.&lt;/p&gt;&lt;p&gt;To fix this, follow these steps:&lt;ol&gt;&lt;li&gt; When re...
+[6] value  R.alt_speed_down
+     occurrences 10 in 5 requests; groups: main,main-legacy; methods: session_get:10
+     example main.0086.session_get-after-badset-alt_speed_down
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["alt_speed_down"]}, "id": 186}
+     ref:   18446744073709548
+     rust:  0
+[7] transport  (whole response)
+     occurrences 8 in 8 requests; groups: hang-alt_speed_time_end-1,hang-alt_speed_time_end-60,protocol; methods: (batch):2,session_set:2,session_get:2,session_stats:2
+     example protocol.0086.batch-empty
+     sent:  []
+     ref:   "TimeoutError: request never answered (daemon still responsive)"
+     rust:  "HTTP 200"
+[8] value  R.peer_limit_global
+     occurrences 7 in 4 requests; groups: main,main-legacy,malformed; methods: session_get:7
+     example main.0280.session_get-after-badset-peer_limit_global
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["peer_limit_global"]}, "id": 380}
+     ref:   65535
+     rust:  200
+[9] value  R.alt_speed_time_day
+     occurrences 6 in 3 requests; groups: main,main-legacy; methods: session_get:6
+     example main.0120.session_get-after-badset-alt_speed_time_day
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["alt_speed_time_day"]}, "id": 220}
+     ref:   232
+     rust:  127
+[10] value  R.anti_brute_force_threshold
+     occurrences 6 in 3 requests; groups: main,main-legacy; methods: session_get:6
+     example main.0158.session_get-after-badset-anti_brute_force_threshold
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["anti_brute_force_threshold"]}, "id": 258}
+     ref:   -1
+     rust:  100
+[11] value  R.cache_size_mib
+     occurrences 6 in 3 requests; groups: main,main-legacy; methods: session_get:6
+     example main.0182.session_get-after-badset-cache_size_mib
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["cache_size_mib"]}, "id": 282}
+     ref:   -1
+     rust:  4
+[12] value  R.peer_limit_per_torrent
+     occurrences 6 in 3 requests; groups: main,main-legacy; methods: session_get:6
+     example main.0290.session_get-after-badset-peer_limit_per_torrent
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["peer_limit_per_torrent"]}, "id": 390}
+     ref:   65535
+     rust:  50
+[13] value  R.peer_port
+     occurrences 6 in 3 requests; groups: main,main-legacy; methods: session_get:6
+     example main.0304.session_get-after-badset-peer_port
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["peer_port"]}, "id": 404}
+     ref:   65535
+     rust:  0
+[14] value  R.queue_stalled_minutes
+     occurrences 6 in 3 requests; groups: main,main-legacy; methods: session_get:6
+     example main.0350.session_get-after-badset-queue_stalled_minutes
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["queue_stalled_minutes"]}, "id": 450}
+     ref:   -1
+     rust:  30
+[15] value  R.torrents[*].peer_limit
+     occurrences 6 in 3 requests; groups: main,main-legacy; methods: torrent_get:6
+     example main.0821.torrent_get-after-badset-peer_limit
+     sent:  {"jsonrpc": "2.0", "method": "torrent_get", "params": {"ids": [1], "fields": ["peer_limit"]}, "id": 921}
+     ref:   65535
+     rust:  50
+[16] value  R.alt_speed_time_begin
+     occurrences 4 in 2 requests; groups: main,main-legacy; methods: session_get:4
+     example main.0112.session_get-after-badset-alt_speed_time_begin
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["alt_speed_time_begin"]}, "id": 212}
+     ref:   -1
+     rust:  1500
+[17] value  R.idle_seeding_limit
+     occurrences 4 in 2 requests; groups: main,main-legacy; methods: session_get:4
+     example main.0248.session_get-after-badset-idle_seeding_limit
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["idle_seeding_limit"]}, "id": 348}
+     ref:   65535
+     rust:  30
+[18] value  R.reqq
+     occurrences 4 in 2 requests; groups: main,main-legacy; methods: session_get:4
+     example main.0366.session_get-after-badset-reqq
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["reqq"]}, "id": 466}
+     ref:   -1
+     rust:  250
+[19] value  R.seed_queue_size
+     occurrences 4 in 2 requests; groups: main,main-legacy; methods: session_get:4
+     example main.0416.session_get-after-badset-seed_queue_size
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["seed_queue_size"]}, "id": 516}
+     ref:   -1
+     rust:  10
+[20] value  R.torrents[*].download_limit
+     occurrences 4 in 2 requests; groups: main,main-legacy; methods: torrent_get:4
+     example main.0693.torrent_get-after-badset-download_limit
+     sent:  {"jsonrpc": "2.0", "method": "torrent_get", "params": {"ids": [1], "fields": ["download_limit"]}, "id": 793}
+     ref:   18446744073709552
+     rust:  0
+[21] value  R.alt_speed_up
+     occurrences 2 in 1 requests; groups: main,main-legacy; methods: session_get:2
+     example main.0146.session_get-after-badset-alt_speed_up
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["alt_speed_up"]}, "id": 246}
+     ref:   0
+     rust:  50
+[22] value  R.download_queue_size
+     occurrences 2 in 1 requests; groups: main,main-legacy; methods: session_get:2
+     example main.0222.session_get-after-badset-download_queue_size
+     sent:  {"jsonrpc": "2.0", "method": "session_get", "params": {"fields": ["download_queue_size"]}, "id": 322}
+     ref:   -1
+     rust:  5
+[23] value  R.torrents[*].seed_idle_limit
+     occurrences 2 in 1 requests; groups: main,main-legacy; methods: torrent_get:2
+     example main.0843.torrent_get-after-badset-seed_idle_limit
+     sent:  {"jsonrpc": "2.0", "method": "torrent_get", "params": {"ids": [1], "fields": ["seed_idle_limit"]}, "id": 943}
+     ref:   65535
+     rust:  30
+[24] value  R.torrents[*].upload_limit
+     occurrences 2 in 1 requests; groups: main,main-legacy; methods: torrent_get:2
+     example main.0711.torrent_get-after-badset-upload_limit
+     sent:  {"jsonrpc": "2.0", "method": "torrent_get", "params": {"ids": [1], "fields": ["upload_limit"]}, "id": 811}
+     ref:   18446744073709552
+     rust:  0
+[25] value  id
+     occurrences 2 in 2 requests; groups: malformed; methods: session_stats:2
+     example malformed.0029.number-huge-int
+     sent:  {"jsonrpc":"2.0","method":"session_stats","id":123456789012345678901234567890}
+     ref:   1.2345678901234568e29
+     rust:  1.2345678901234566e29
+[26] value  error.code
+     occurrences 1 in 1 requests; groups: main; methods: torrent_set:1
+     example main.0894.torrent_set-sequential_download_from_piece-invalid
+     sent:  {"jsonrpc": "2.0", "method": "torrent_set", "params": {"ids": [1], "sequential_download_from_piece": -1}, "id": 994}
+     ref:   7
+     rust:  -32602
+[27] value  error.data.error_string
+     occurrences 1 in 1 requests; groups: main; methods: torrent_set:1
+     example main.0894.torrent_set-sequential_download_from_piece-invalid
+     sent:  {"jsonrpc": "2.0", "method": "torrent_set", "params": {"ids": [1], "sequential_download_from_piece": -1}, "id": 994}
+     ref:   "piece to sequentially download from is outside pieces range"
+     rust:  "sequential_download_from_piece: value -1 is out of range"
+[28] value  error.message
+     occurrences 1 in 1 requests; groups: main; methods: torrent_set:1
+     example main.0894.torrent_set-sequential_download_from_piece-invalid
+     sent:  {"jsonrpc": "2.0", "method": "torrent_set", "params": {"ids": [1], "sequential_download_from_piece": -1}, "id": 994}
+     ref:   "piece index out of range"
+     rust:  "Invalid params"
+
