@@ -187,6 +187,7 @@ fn digest_add_bytes(ctx: *mut EVP_MD_CTX, data: *const c_void, data_length: usiz
 //| template<typename DigestType>
 //| DigestType digest_finish(EVP_MD_CTX* ctx)
 //| {
+// [deviation: crypto_utils_openssl.006] EVP failures assert instead of returning a zeroed digest (BUG-45)
 fn digest_finish<DigestType: Default + AsMut<[u8]>>(ctx: *mut EVP_MD_CTX) -> DigestType {
 //|     unsigned int hash_length = 0;
     let mut hash_length: u32 = 0;

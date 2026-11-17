@@ -632,6 +632,7 @@ fn blizzard_formatter(mut buf: BufCur<'_>, name: &[u8], id: [u8; 20]) {
 //|     buf_append(buf, buflen, name, ' ', int(id[3] + 1), int(id[4]));
 // [deviation: clients.011]
 // [deviation: clients.016]
+// [deviation: clients.018] version bytes are u8 on every target (BUG-45, A12-B11)
 // A12-B11: bytes are u8 on every target (the arm64 behaviour), so the output does not depend on char signedness
 buf_append__2!(buf, B(name), ' ', (id[3] as i32) + 1, id[4] as i32);
 //| }
@@ -1258,6 +1259,7 @@ let comp = Compare::new();
 // [deviation: clients.015]
 let (eq_begin, eq_end): (usize, usize) = shim::equal_range(&Clients, key, |e, k| comp.operator_call__2(e, k), |k, e| comp.operator_call(k, e));
 //|         eq_begin->formatter(buf, buflen, eq_begin->name, peer_id);
+// [deviation: clients.017] longest matching prefix wins (BUG-45, A12-B10)
 // A12-B10: the range is not a pure prefix partition (the table is not partitioned for this compare), so take the
 // longest entry in the range that really is a prefix of the key ("-WT-" over "-WT"; "Mbrst" is not a prefix of "Mi'Y")
 if let Some(best) = (eq_begin..eq_end).rev().find(|&i| key.starts_with(Clients[i].begins_with)) {

@@ -9,7 +9,7 @@
 - UB-clients-001/004: unchanged (panic translation already in place).
 
 ## Rows added
-- DEVIATIONS.md: crypto_utils.bug45-rand, crypto_utils.bug45-ssha1, crypto_utils_openssl.bug45-null, clients.bug45-prefix, clients.bug45-u8.
+- DEVIATIONS.md: crypto_utils.008, crypto_utils.009, crypto_utils_openssl.006, clients.017, clients.018.
 - UPSTREAM_BUGS.md: "Fixed in audit (BUG-45)" section (UB-crypto_utils-001, UB-clients-003, status note for 001/004).
 - DECISIONS.md: D-1660..D-1664.
 

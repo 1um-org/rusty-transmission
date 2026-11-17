@@ -328,6 +328,7 @@ impl<const N: usize> RandBytes for [u8; N] {
     }
 }
 // [deviation: crypto_utils.006]
+// [deviation: crypto_utils.008] tr_rand_obj bound is the sealed RandBytes trait; value built from random bytes, no mem::zeroed (BUG-45)
 pub fn tr_rand_obj<T: RandBytes>() -> T {
 //|     auto t = T{};
     // [A12-B4] no mem::zeroed: the value is built from random bytes only, so no invalid bit pattern is ever formed
@@ -735,6 +736,7 @@ fn ct_eq(a: &[u8], b: &[u8]) -> bool {
 }
 //| bool tr_ssha1_matches(std::string_view ssha1, std::string_view plaintext)
 //| {
+// [deviation: crypto_utils.009] salted-hash compare is constant time (ct_eq, black_box fold) (BUG-45)
 pub fn tr_ssha1_matches(ssha1: &[u8], plaintext: &[u8]) -> bool {
 //|     using namespace ssha1_impl;
     use ssha1_impl::*;
