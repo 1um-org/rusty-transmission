@@ -297,14 +297,45 @@ pub type tr_x509_cert_t = *mut c_void;
 //| template<typename T>
 //| T tr_rand_obj()
 //| {
+/// Types that can be filled from random bytes: every bit pattern is a valid value.
+/// Sealed (A12-B4): only the integers and byte arrays below implement it, so bool, char, enums, references and NonZero are rejected at compile time.
+pub trait RandBytes: rand_bytes_sealed::Sealed + Sized {
+    const SIZE: usize;
+    fn from_ne_bytes_slice(bytes: &[u8]) -> Self;
+}
+mod rand_bytes_sealed {
+    pub trait Sealed {}
+}
+macro_rules! rand_bytes_int {
+    ($($T:ty),*) => {$(
+        impl rand_bytes_sealed::Sealed for $T {}
+        impl RandBytes for $T {
+            const SIZE: usize = std::mem::size_of::<$T>();
+            fn from_ne_bytes_slice(bytes: &[u8]) -> Self {
+                <$T>::from_ne_bytes(bytes.try_into().expect("RandBytes: wrong length"))
+            }
+        }
+    )*};
+}
+rand_bytes_int!(u8, u16, u32, u64, usize);
+impl<const N: usize> rand_bytes_sealed::Sealed for [u8; N] {}
+impl<const N: usize> RandBytes for [u8; N] {
+    const SIZE: usize = N;
+    fn from_ne_bytes_slice(bytes: &[u8]) -> Self {
+        let mut out = [0u8; N];
+        out.copy_from_slice(bytes);
+        out
+    }
+}
 // [deviation: crypto_utils.006]
-pub fn tr_rand_obj<T: Copy>() -> T {
+pub fn tr_rand_obj<T: RandBytes>() -> T {
 //|     auto t = T{};
-    // SAFETY: T is a trivially copyable POD (integer or byte array), so all-zero bytes are its value-initialised T{}, as upstream
-    let mut t: T = unsafe { std::mem::zeroed() };
+    // [A12-B4] no mem::zeroed: the value is built from random bytes only, so no invalid bit pattern is ever formed
+    let mut bytes = vec![0u8; T::SIZE];
 //|     tr_rand_buffer(&t, sizeof(T));
-    tr_rand_buffer(&mut t as *mut T as *mut c_void, std::mem::size_of::<T>());
+    tr_rand_buffer(bytes.as_mut_ptr() as *mut c_void, T::SIZE);
 //|     return t;
+    let t: T = T::from_ne_bytes_slice(&bytes);
     return t;
 //| }
 }
@@ -386,7 +417,7 @@ pub type tr_sha256_string = tr_strbuf<u8, { (std::mem::size_of::<tr_sha256_diges
 // [no-equivalent: access specifier]
 //|     [[nodiscard]] auto operator()() noexcept
 //|     {
-impl<T: Copy, const N: usize> tr_salt_shaker<T, N> {
+impl<T: RandBytes + Copy, const N: usize> tr_salt_shaker<T, N> {
     pub fn operator_call(&mut self) -> T {
 //|         if (pos_ == std::size(buf_))
 //|         {
@@ -464,7 +495,7 @@ impl<T: CInt, const N: usize> tr_urbg<T, N> {
 //|
 //|     [[nodiscard]] T operator()() noexcept
 //|     {
-impl<T: Copy, const N: usize> tr_urbg<T, N> {
+impl<T: RandBytes + Copy, const N: usize> tr_urbg<T, N> {
     pub fn operator_call(&mut self) -> T {
 //|         return buf_();
         return self.buf_.operator_call();
@@ -519,6 +550,10 @@ macro_rules! tr_rand_int__impl {
             fn tr_rand_int_impl(upper_bound: $T) -> $T {
                 thread_local! {
                     static rng: std::cell::RefCell<tr_urbg<$T, 1024>> = std::cell::RefCell::new(tr_urbg::<$T, 1024>::default());
+                }
+                // fixes UB-crypto_utils-001 (see tr_rand_int): upstream's upper_bound - 1 wraps for 0, so 0 must return 0 here
+                if upper_bound == 0 {
+                    return 0;
                 }
                 // [deviation: crypto_utils.002]
                 // std::uniform_int_distribution<T>::operator()(rng, param_type(0, upper_bound - 1)) is replaced by shim::random::uniform_int_below
@@ -690,6 +725,14 @@ pub fn tr_ssha1_test(text: &[u8]) -> bool {
 //| }
 }
 //|
+/// Constant-time byte comparison (A12-B8): no early exit on the first differing byte.
+fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let diff = a.iter().zip(b.iter()).fold(0u8, |acc, (x, y)| acc | (x ^ y));
+    std::hint::black_box(diff) == 0
+}
 //| bool tr_ssha1_matches(std::string_view ssha1, std::string_view plaintext)
 //| {
 pub fn tr_ssha1_matches(ssha1: &[u8], plaintext: &[u8]) -> bool {
@@ -707,7 +750,9 @@ pub fn tr_ssha1_matches(ssha1: &[u8], plaintext: &[u8]) -> bool {
 //|     auto const salt = ssha1.substr(std::size(SaltedPrefix) + DigestStringSize);
     let salt = &ssha1[SaltedPrefix.len().wrapping_add(DigestStringSize)..];
 //|     return tr_salt(plaintext, salt) == ssha1;
-    return tr_salt(plaintext, salt).as_slice() == ssha1;
+    // [A12-B8] constant-time compare of the RPC password hash
+    let computed = tr_salt(plaintext, salt);
+    return ct_eq(&computed, ssha1);
 //| }
 }
 //|

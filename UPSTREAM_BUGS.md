@@ -919,3 +919,8 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 - UB-torrent_magnet-001: fixed in P6 (U-F, 8025356, 52b7326). The webseed list is saved as `url-list` in the synthetic metainfo. Test `TorrentMagnetTest.p6WebseedsAreSavedAsUrlList`. DEV torrent_magnet.108.
 - UB-tr_strbuf-001: fixed in audit (BUG-50a). The move constructor and move assignment re-terminate the moved-from buffer (ensure_sz on the source). Test `StrbufTest.movedFromStaysNulTerminated`. DEV tr_strbuf.021, tr_strbuf.022.
 - UB-getopt_test-001: fixed in audit (BUG-50a). runTest reads expected_c/expected_args with `get(n)` (bounds-checked), so a failed `EXPECT_LT(n, expected_n)` no longer reads past the arrays; the C string arguments are `&CStr`/`Option<&CStr>` end to end. Covered by the getopt tests in tests/getopt_test.rs.
+
+## Fixed in audit (BUG-45)
+- UB-crypto_utils-001: fixed in audit (BUG-45, D-1661). tr_rand_int(0) returns 0 (the upstream upper_bound - 1 wrap is avoided). Test `Crypto.bug45_rand_int_zero_is_zero`.
+- UB-clients-003: fixed in audit (BUG-45, D-1662). decodeBitCometClient returns false for views shorter than 10 bytes instead of reading past the end. Not reachable from tr_clientForId (20-byte ids); guard only.
+- UB-clients-001, UB-clients-004: unchanged in behaviour (panic by design, as already translated: slice indexing and the buflen > 0 assert). Listed here for the record only.

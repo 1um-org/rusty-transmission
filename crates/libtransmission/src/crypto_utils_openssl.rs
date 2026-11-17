@@ -197,6 +197,8 @@ fn digest_finish<DigestType: Default + AsMut<[u8]>>(ctx: *mut EVP_MD_CTX) -> Dig
 //|     [[maybe_unused]] bool const ok = check_result(EVP_DigestFinal_ex(ctx, digest_as_uchar, &hash_length));
     // SAFETY: ctx is a live digest context; digest_as_uchar points to a buffer of the digest size, which holds EVP_MAX_MD_SIZE or less.
     let ok: bool = check_result!(unsafe { EVP_DigestFinal_ex(ctx, digest_as_uchar, &mut hash_length) });
+    // [A12-B9] a failed finish must not return a zeroed digest in release builds
+    assert!(ok, "EVP_DigestFinal_ex failed");
 //|     TR_ASSERT(!ok || hash_length == std::size(digest));
     TR_ASSERT!(!ok || (hash_length as usize) == digest.as_mut().len());
 //|     return digest;
@@ -215,7 +217,10 @@ impl tr_sha1 {
     pub fn new() -> Self {
         // [deviation: crypto_utils_openssl.002]
         // SAFETY: EVP_MD_CTX_new has no preconditions; the context is freed in Drop.
-        let mut this = Self { handle_: unsafe { EVP_MD_CTX_new() } };
+        let handle_ = unsafe { EVP_MD_CTX_new() };
+        // [A12-B9] a null context would make every later EVP call undefined behaviour
+        assert!(!handle_.is_null(), "EVP_MD_CTX_new failed");
+        let mut this = Self { handle_ };
 //|     clear();
         this.clear();
 //| }
@@ -279,7 +284,10 @@ impl tr_sha256 {
     pub fn new() -> Self {
         // [deviation: crypto_utils_openssl.004]
         // SAFETY: EVP_MD_CTX_new has no preconditions; the context is freed in Drop.
-        let mut this = Self { handle_: unsafe { EVP_MD_CTX_new() } };
+        let handle_ = unsafe { EVP_MD_CTX_new() };
+        // [A12-B9] a null context would make every later EVP call undefined behaviour
+        assert!(!handle_.is_null(), "EVP_MD_CTX_new failed");
+        let mut this = Self { handle_ };
 //|     clear();
         this.clear();
 //| }
@@ -424,7 +432,15 @@ pub fn tr_rand_buffer_crypto(buffer: *mut c_void, length: usize) -> bool {
     TR_ASSERT!(!buffer.is_null());
 //|
 //|     return check_result(RAND_bytes(static_cast<unsigned char*>(buffer), (int)length));
-    // SAFETY: buffer points to length writable bytes (caller contract, asserted non-null above).
-    return check_result!(unsafe { RAND_bytes(buffer as *mut u8, length as i32) });
+    // [A12-B9] RAND_bytes takes a C int: fill in chunks so a length above i32::MAX does not wrap
+    let mut ok = true;
+    let mut done: usize = 0;
+    while done < length {
+        let n = std::cmp::min(length - done, i32::MAX as usize);
+        // SAFETY: done..done+n lies inside the caller's length writable bytes (caller contract, asserted non-null above).
+        ok &= check_result!(unsafe { RAND_bytes((buffer as *mut u8).add(done), n as i32) });
+        done += n;
+    }
+    return ok;
 //| }
 }

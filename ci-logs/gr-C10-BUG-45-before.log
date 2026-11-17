@@ -1,0 +1,676 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling glob v0.3.4
+   Compiling unicode-ident v1.0.27
+   Compiling libc v0.2.191
+   Compiling clang-sys v1.9.1
+   Compiling prettyplease v0.2.37
+   Compiling cfg-if v1.0.5
+   Compiling memchr v2.8.3
+   Compiling minimal-lexical v0.2.1
+   Compiling regex-syntax v0.8.11
+   Compiling libloading v0.8.9
+   Compiling nom v7.1.3
+   Compiling syn v2.0.119
+   Compiling regex-automata v0.4.18
+   Compiling either v1.19.0
+   Compiling bindgen v0.72.1
+   Compiling itertools v0.13.0
+   Compiling cexpr v0.6.0
+   Compiling regex v1.13.1
+   Compiling rustc-hash v2.1.3
+   Compiling log v0.4.35
+   Compiling bitflags v2.13.2
+   Compiling shlex v1.3.0
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.15
+   Compiling cc v1.11.2
+   Compiling pkg-config v0.3.34
+   Compiling cmake v0.1.58
+   Compiling paste v1.0.15
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
+   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
+   Compiling tr-libdeflate-sys v0.1.0 (/w/crates/tr-libdeflate-sys)
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
+   Compiling tr-curl-sys v0.1.0 (/w/crates/tr-curl-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 34.60s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 4 tests
+test tests::clients_test::Client_bug45_blizzard_is_unsigned ... ok
+test tests::clients_test::Client_bug45_longest_prefix_wins ... FAILED
+test tests::crypto_test::Crypto_bug45_rand_int_zero_is_zero ... FAILED
+test tests::crypto_test::Crypto_bug45_ssha1_matches_equal_and_unequal ... error: test failed, to rerun pass `-p libtransmission --lib`
+ok
+
+failures:
+
+---- tests::clients_test::Client_bug45_longest_prefix_wins stdout ----
+
+thread 'tests::clients_test::Client_bug45_longest_prefix_wins' (4637) panicked at crates/libtransmission/src/shim/gtest.rs:647:5:
+crates/libtransmission/src/tests/clients_test.rs:285: Failure
+Expected: (sv!("BitLet")) == (uv), actual: "BitLet" vs "BitLet x.1.2.3"
+
+[  FAILED  ] Client.bug45_longest_prefix_wins (1 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::crypto_test::Crypto_bug45_rand_int_zero_is_zero stdout ----
+
+thread 'tests::crypto_test::Crypto_bug45_rand_int_zero_is_zero' (4638) panicked at crates/libtransmission/src/shim/gtest.rs:647:5:
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 2139260635
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 10862355517556244139
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 2604958900
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 13183738645091290124
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 116469939
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 15237166318331746057
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 1057666803
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 2826314674269761298
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 1170549254
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 9088169484681554698
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 4057736725
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 1110566796794526102
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 1747623144
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 4908419661618371745
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 2257578935
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 4560748168364493842
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 3057818584
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 6809823398128682747
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 711522216
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 11912090585396651060
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 3641577805
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 9006856069938082073
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 201607739
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 6214154324964324179
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 1631959567
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 15236604914699649396
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 1164104412
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 5231384475543349682
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 185882460
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 9500949206729474294
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 858611109
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 14464374076162548485
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 3900520921
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 10616444392410779743
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 3071634456
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 16838041330477620882
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 204166777
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 30961969241836147
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 1229837430
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 15597474244788945479
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 1475942276
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 17199947068465459122
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 900495445
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 11613751411064965678
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 3712922477
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 7501398464640587558
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 2039370567
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 13936856523812051184
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 2578817043
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 4501316333408040993
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 2585221741
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 7175872190207159525
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 3819172751
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 7998848068184445937
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 2486372918
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 2205309411860109600
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 4013272751
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 18363745226014758240
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 671934458
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 17978726841862302153
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 2623334464
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 17881000765528859653
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 3116117873
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 6948628332214200688
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 140733359
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 9797436142417083425
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 4010404080
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 16862962383822640942
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 436575701
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 472257804195119195
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 3666625390
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 17551025394859609792
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 4202137341
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 7729611059949683122
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 2977319713
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 8933196731411256006
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 2366622153
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 15728944343934047501
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 2439513184
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 5594506125030735212
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 2954979862
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 139551220248135895
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 4278727337
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 9228899507967645457
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 2346936678
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 15854672440672845155
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 769928232
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 7593759370986767802
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 1259170318
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 13212693783629356359
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 3516924455
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 1223848590751434113
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 3413909233
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 11343395316337842846
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 2988909731
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 2542738767603799431
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 4013426261
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 17104991482032972012
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 2203301662
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 13281873660445134072
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 898679364
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 3942030372362003287
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 2480720787
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 15519845624106848979
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 3048379828
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 8607624041854540500
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 2381729065
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 10871179871040371440
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 1686644992
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 18226325622881345833
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 2017841710
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 5579262714214519966
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 967304295
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 5355983928205215259
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 2800315656
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 6916486036199208023
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 3895883083
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 249494815580148537
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 265823954
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 11216245253684255907
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 2979927416
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 10829840336608941141
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 2927655309
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 3481121675565366577
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 3492424605
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 4935883731695093339
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 1968596911
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 10566021382841775346
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 2960519282
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 15736286870367668940
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 1466041520
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 10228289723825438033
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 959433888
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 14153311805145886214
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 836033037
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 14012932223747324956
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 3878546345
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 7038193907281049997
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 1343015430
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 16928332113947950233
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 1907398040
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 11556418796981526716
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 3718741432
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 2687575829922807438
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 1216800638
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 10345028803505432939
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 3100144179
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 10493315889873620406
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 1339130331
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 3123155735635591029
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 1628584480
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 8443166993293575730
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 1501820504
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 7437032526224661869
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 2385935654
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 9365135714630307669
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 3280870509
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 2212897839973301483
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 960491532
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 3811210554838260513
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 4146442120
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 10753672354335920530
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 228274130
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 17723611166362986572
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 1849317493
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 11034668304945768058
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 3384975817
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 16448895388523527927
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 4142530781
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 17868683028883255710
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 3083737405
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 17056550073113344126
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 1837514269
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 8431986765977719229
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 3110987098
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 12426901523271564703
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 2997339514
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 15603381515114925592
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 40615732
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 16810250686364161750
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 4115272604
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 13176545720239873957
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 214161114
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 14748844124034854
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 939447270
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 14748257803213095716
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 2023915836
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 8810844099231764632
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 2672711125
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 3639842516874992916
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 3949829611
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 7632809931184557193
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 2969698678
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 7626581919932074053
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 834703648
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 18197757307952058253
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 3098380880
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 7066603024054165573
+
+crates/libtransmission/src/tests/crypto_test.rs:556: Failure
+Expected: (0u32) == (tr_rand_int(0u32)), actual: 0 vs 1222741071
+
+crates/libtransmission/src/tests/crypto_test.rs:557: Failure
+Expected: (0usize) == (tr_rand_int(0usize)), actual: 0 vs 17206951022871716904
+
+[  FAILED  ] Crypto.bug45_rand_int_zero_is_zero (200 failure(s))
+
+
+failures:
+    tests::clients_test::Client_bug45_longest_prefix_wins
+    tests::crypto_test::Crypto_bug45_rand_int_zero_is_zero
+
+test result: FAILED. 2 passed; 2 failed; 0 ignored; 0 measured; 777 filtered out; finished in 0.01s
+

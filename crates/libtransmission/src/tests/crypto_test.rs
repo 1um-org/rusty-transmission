@@ -549,3 +549,16 @@ TEST!(Crypto, base64, {
     i = i.wrapping_add(1); } }
 //| }
 });
+
+// BUG-45 regression tests (A12-B8, UB-crypto_utils-001)
+TEST!(Crypto, bug45_rand_int_zero_is_zero, {
+    for _ in 0..100 {
+        EXPECT_EQ!(0u32, tr_rand_int(0u32));
+        EXPECT_EQ!(0usize, tr_rand_int(0usize));
+    }
+});
+TEST!(Crypto, bug45_ssha1_matches_equal_and_unequal, {
+    let ssha = tr_ssha1(b"hunter2");
+    EXPECT_TRUE!(tr_ssha1_matches(&ssha, b"hunter2"));
+    EXPECT_FALSE!(tr_ssha1_matches(&ssha, b"hunter3"));
+});

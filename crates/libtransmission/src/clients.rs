@@ -438,6 +438,10 @@ return true;
 //| bool decodeBitCometClient(char* buf, size_t buflen, std::string_view peer_id)
 //| {
 fn decodeBitCometClient(mut buf: BufCur<'_>, peer_id: &[u8]) -> bool {
+    // [upstream-bug: UB-clients-003] the reads below go up to offset 10: a shorter view returns false instead of reading past its end
+    if peer_id.len() < 10 {
+        return false;
+    }
 //|     // BitComet produces peer ids that consists of four ASCII characters exbc,
 //|     // followed by two bytes x and y, followed by random characters. The version
 //|     // number is x in decimal before the decimal point and y as two decimal
@@ -628,8 +632,8 @@ fn blizzard_formatter(mut buf: BufCur<'_>, name: &[u8], id: [u8; 20]) {
 //|     buf_append(buf, buflen, name, ' ', int(id[3] + 1), int(id[4]));
 // [deviation: clients.011]
 // [deviation: clients.016]
-// upstream: `char` is signed on x86_64 and unsigned on aarch64; (id[3] as c_char) is the same conversion
-buf_append__2!(buf, B(name), ' ', ((id[3] as c_char) as i32) + 1, (id[4] as c_char) as i32);
+// A12-B11: bytes are u8 on every target (the arm64 behaviour), so the output does not depend on char signedness
+buf_append__2!(buf, B(name), ' ', (id[3] as i32) + 1, id[4] as i32);
 //| }
 }
 //|
@@ -797,8 +801,8 @@ buf.format_to_n_nul(format_args!("0.{:02}", strint(&id[5..], 2, 10)));
 //|     else if (id[3] <= '3') // style up through 3.00: -TR111Z- is 1.11+
 //|     {
 // [deviation: clients.012]
-// upstream compares `char` values: signed on x86_64 (0x80.. is <= '3'), unsigned on aarch64
-} else if (id[3] as c_char) <= (b'3' as c_char) {
+// A12-B11: compared as u8 on every target
+} else if id[3] <= b'3' {
 //|         *fmt::format_to_n(buf, buflen - 1, "{:s}.{:02d}{:s}", base62str(id[3]), strint(&id[4], 2), utSuffix(id[6])).out = '\0';
 // [deviation: clients.007]
 // [deviation: clients.014]
@@ -1208,7 +1212,7 @@ if peer_id[0] == 0 && peer_id[2] == b'B' && peer_id[3] == b'S' {
 //|         *fmt::format_to_n(buf, buflen - 1, "BitSpirit {:d}", peer_id[1] == '\0' ? 1 : int(peer_id[1])).out = '\0';
 // [deviation: clients.009]
 // [deviation: clients.013]
-buf.format_to_n_nul(format_args!("BitSpirit {}", if peer_id[1] == 0 { 1 } else { (peer_id[1] as c_char) as i32 }));
+buf.format_to_n_nul(format_args!("BitSpirit {}", if peer_id[1] == 0 { 1 } else { peer_id[1] as i32 }));
 //|         return;
 return;
 //|     }
@@ -1253,9 +1257,11 @@ impl Default for Compare {
 let comp = Compare::new();
 // [deviation: clients.015]
 let (eq_begin, eq_end): (usize, usize) = shim::equal_range(&Clients, key, |e, k| comp.operator_call__2(e, k), |k, e| comp.operator_call(k, e));
-if eq_begin != Clients.len() && eq_begin != eq_end {
 //|         eq_begin->formatter(buf, buflen, eq_begin->name, peer_id);
-(Clients[eq_begin].formatter.unwrap())(buf.reborrow(), Clients[eq_begin].name, peer_id);
+// A12-B10: the range is not a pure prefix partition (the table is not partitioned for this compare), so take the
+// longest entry in the range that really is a prefix of the key ("-WT-" over "-WT"; "Mbrst" is not a prefix of "Mi'Y")
+if let Some(best) = (eq_begin..eq_end).rev().find(|&i| key.starts_with(Clients[i].begins_with)) {
+(Clients[best].formatter.unwrap())(buf.reborrow(), Clients[best].name, peer_id);
 //|         return;
 return;
 //|     }

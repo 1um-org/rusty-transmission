@@ -273,3 +273,23 @@ TEST!(Client, phase6_clientForId_truncates_inside_buffer, {
         }
     }
 });
+
+// BUG-45 regression tests (A12-B10, A12-B11)
+TEST!(Client, bug45_longest_prefix_wins, {
+    // "-WT-" must match the longer "-WT-" entry (no version), not "-WT" (four digits)
+    let mut peer_id = tr_rand_obj::<tr_peer_id_t>();
+    peer_id[..8].copy_from_slice(b"-WT-1234");
+    let mut buf = [0u8; 128];
+    tr_clientForId(buf.as_mut_ptr() as *mut c_char, buf.len(), peer_id);
+    let uv = unsafe { shim::cstr_to_sv(buf.as_ptr() as *const c_char) };
+    EXPECT_EQ!(sv!("BitLet"), uv);
+});
+TEST!(Client, bug45_blizzard_is_unsigned, {
+    // byte 0x80 must read as 128 on every target: "Blizzard Downloader 129 5", not -127
+    let mut peer_id = tr_rand_obj::<tr_peer_id_t>();
+    peer_id[..5].copy_from_slice(b"BLZ\x80\x05");
+    let mut buf = [0u8; 128];
+    tr_clientForId(buf.as_mut_ptr() as *mut c_char, buf.len(), peer_id);
+    let uv = unsafe { shim::cstr_to_sv(buf.as_ptr() as *const c_char) };
+    EXPECT_TRUE!(uv.starts_with(b"Blizzard Downloader 129"));
+});
