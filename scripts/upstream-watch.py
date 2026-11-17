@@ -7,11 +7,18 @@ section; each "//|" line inside that section is the next original upstream
 line (the N-th "//|" is line N of the --from version). LEDGER.csv maps each
 upstream path to its Rust file.
 
+Rewritten modules: when a LEDGER-ed rs_path has no section for the upstream
+path (the markers were dropped by a rewrite), the hunks are mapped against the
+1:1 text of that file in git: <sha>:<rs_path>, where <sha> is the module's
+last-1to1 commit from the LEDGER notes, else the tag port-1to1-baseline. Those
+ranges print as <ref>@a-b (ref = last-1to1:<sha> or port-1to1-baseline).
+
 Usage:
-    scripts/upstream-watch.py --to <ref> [--from 4.1.4] [--out <path.md>]
+    scripts/upstream-watch.py --to <ref> [--from 4.1.4] [--out <path.md>] [--generated-on YYYY-MM-DD]
 
 Writes the Markdown work list and a CSV next to it (same name, .csv).
-Stdlib only. All git access goes through `git -C upstream`.
+Stdlib only. All upstream git access goes through `git -C upstream`; the
+rewritten-module fallback reads the superproject with `git -C <repo>`.
 """
 
 import argparse
@@ -42,6 +49,9 @@ STATUS_ORDER = [APPLIES, DEFER, NEW, OUT, BASE_OUT, BUILD, ASSETS]
 
 HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 MARKER_UP = "//@ upstream:"
+LAST_1TO1_RE = re.compile(r"last-1to1:([0-9a-fA-F]{7,40})")
+BASELINE_TAG = "port-1to1-baseline"
+DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 def fail(msg):
@@ -53,15 +63,15 @@ def git_run(*args):
     return subprocess.run(["git", "-C", UPSTREAM, *args], capture_output=True)
 
 
-def exists_at(ref, path):
-    return git_run("cat-file", "-e", f"{ref}:{path}").returncode == 0
-
-
 def git_out(*args):
     r = git_run(*args)
     if r.returncode != 0:
         fail(f"git {' '.join(args)}: {r.stderr.decode('utf-8', 'replace').strip()}")
     return r.stdout.decode("utf-8", "replace")
+
+
+def exists_at(ref, path):
+    return git_run("cat-file", "-e", f"{ref}:{path}").returncode == 0
 
 
 def resolve(ref):
@@ -71,6 +81,14 @@ def resolve(ref):
     return r.stdout.decode().strip()
 
 
+def rs_show(git_ref, rs):
+    """Text of <git_ref>:<rs> from the superproject, or None if absent."""
+    r = subprocess.run(["git", "-C", REPO, "show", f"{git_ref}:{rs}"], capture_output=True)
+    if r.returncode != 0:
+        return None
+    return r.stdout.decode("utf-8", "replace")
+
+
 def load_ledger():
     with open(LEDGER_PATH, newline="", encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
@@ -78,6 +96,14 @@ def load_ledger():
     for row in rows:
         by_up.setdefault(row["upstream_path"], row)
     return by_up
+
+
+def one_to_one_ref(row):
+    """Return (git_ref, label) for the 1:1 text of a rewritten module."""
+    m = LAST_1TO1_RE.search(row.get("notes") or "")
+    if m:
+        return m.group(1), f"last-1to1:{m.group(1)}"
+    return BASELINE_TAG, BASELINE_TAG
 
 
 def classify(path, ledger):
@@ -155,26 +181,21 @@ def parse_hunks(diff_text):
         hunks.append({
             "a": a, "b": b, "c": c, "d": d,
             "first": body[0] if body else "",
-            "rs_start": None, "rs_end": None, "notes": [],
+            "rs_start": None, "rs_end": None, "notes": [], "ref": None,
         })
     return hunks
 
 
-def parse_rs(path_abs):
-    """Return {upstream_path: section} for a Rust file, or None if missing.
+def parse_markers(text):
+    """Return {upstream_path: section} for Rust source text.
 
     section = {"start": marker line, "end": last line, "markers": [line numbers of //|]}
     """
-    if not os.path.isfile(path_abs):
-        return None
-    with open(path_abs, "rb") as fh:
-        text = fh.read().decode("utf-8", "replace")
     lines = text.split("\n")
     if lines and lines[-1] == "":
         lines.pop()
     secs = {}
     cur = None
-    cur_key = None
     for no, line in enumerate(lines, 1):
         # Markers may be indented (format-files.md; line-check trims start).
         s = line.lstrip(" \t")
@@ -183,13 +204,20 @@ def parse_rs(path_abs):
                 cur["end"] = no - 1
             key = s[len(MARKER_UP):].strip()
             cur = {"start": no, "end": len(lines), "markers": []}
-            cur_key = key
             if key in secs:
-                fail(f"{path_abs}: duplicate '{MARKER_UP} {key}' section (line {no})")
+                fail(f"duplicate '{MARKER_UP} {key}' section (line {no})")
             secs[key] = cur
         elif cur is not None and (s == "//|" or s.startswith("//| ")):
             cur["markers"].append(no)
     return secs
+
+
+def parse_rs(path_abs):
+    """Return parse_markers() of a Rust file on disk, or None if missing."""
+    if not os.path.isfile(path_abs):
+        return None
+    with open(path_abs, "rb") as fh:
+        return parse_markers(fh.read().decode("utf-8", "replace"))
 
 
 def map_hunk(sec, h):
@@ -217,32 +245,29 @@ def map_hunk(sec, h):
     h["rs_start"], h["rs_end"] = start, max(start, end)
 
 
-def hunk_range_old(h):
-    a, b = h["a"], h["b"]
-    if b == 0:
-        return f"(none, after {a})"
-    if b == 1:
-        return str(a)
-    return f"{a}-{a + b - 1}"
-
-
-def hunk_range_new(h):
-    c, d = h["c"], h["d"]
-    if d == 0:
-        return f"(none, after {c})"
-    if d == 1:
-        return str(c)
-    return f"{c}-{c + d - 1}"
+def hunk_range(start, count):
+    """Upstream-side range label: a-b, a single line, or '(none, after a)'."""
+    if count == 0:
+        return f"(none, after {start})"
+    if count == 1:
+        return str(start)
+    return f"{start}-{start + count - 1}"
 
 
 def hunk_rust(h):
-    if h["rs_start"] is None:
+    """Rust-side range label; '<ref>@...' for hunks mapped in a rewritten module."""
+    s = h["rs_start"]
+    if s is None:
         return "?"
+    ref = h["ref"]
+    if ref is None:
+        if h["b"] == 0:
+            return f"ins@{s}"
+        return f"{s}-{h['rs_end']}" if h["rs_end"] > s else str(s)
     if h["b"] == 0:
-        return f"ins@{h['rs_start']}"
-    if h["rs_end"] > h["rs_start"]:
-        return f"{h['rs_start']}-{h['rs_end']}"
-    return str(h["rs_start"])
+        return f"{ref}@ins{s}"
+    e = h["rs_end"]
+    return f"{ref}@{s}-{e}" if e > s else f"{ref}@{s}"
 
 
 def md_cell(text, limit=80):
@@ -254,32 +279,10 @@ def md_cell(text, limit=80):
     return f"`{text}`" if text else ""
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--to", required=True, help="upstream ref to compare against (tag, branch, or hash)")
-    ap.add_argument("--from", dest="frm", default="4.1.4", help="base ref (default: 4.1.4)")
-    ap.add_argument("--out", help="output Markdown path (default: docs/upstream-watch/worklist-<to>.md)")
-    args = ap.parse_args()
-
-    frm_full = resolve(args.frm)
-    to_full = resolve(args.to)
-    frm_short = frm_full[:12]
-    to_short = to_full[:12]
-    to_date = git_out("log", "-1", "--format=%cs", to_full).strip()
-
-    if args.out:
-        md_path = os.path.abspath(args.out)
-    else:
-        name = "worklist-" + args.to.replace("/", "_") + ".md"
-        md_path = os.path.join(REPO, "docs", "upstream-watch", name)
-    csv_path = os.path.splitext(md_path)[0] + ".csv"
-
-    ledger = load_ledger()
-    entries = name_status(frm_full, to_full)
-
-    # Build one record per changed file.
+def build_records(frm_label, frm_full, to_full, ledger):
+    """One record per changed file, classified against LEDGER.csv."""
     recs = []
-    for st, old, new in entries:
+    for st, old, new in name_status(frm_full, to_full):
         if old is not None and old in ledger:
             up, cls = old, "ledger"
         elif new is not None and new in ledger:
@@ -300,7 +303,7 @@ def main():
             rec["status"] = APPLIES if row["translated"] == "yes" else DEFER
             if row["upstream_commit"] != frm_full:
                 rec["notes"].append(
-                    f"ledger upstream_commit {row['upstream_commit'][:12]} != {frm_short}"
+                    f"ledger upstream_commit {row['upstream_commit'][:12]} != {frm_full[:12]}"
                 )
             if st[0] in "RC":
                 rec["notes"].append(f"git {st}: renamed to {new}")
@@ -317,8 +320,11 @@ def main():
             if cls == ASSETS:
                 rec["notes"].append("test asset, reused in place from upstream/; verify tests still pass")
         recs.append(rec)
+    return recs
 
-    # Hunk mapping for ledgered files.
+
+def map_hunks(recs, frm_label, frm_full, to_full):
+    """Fill rec['hunks'] for ledgered files and map them to Rust lines."""
     rs_cache = {}
     for rec in recs:
         if rec["cls"] != "ledger":
@@ -331,12 +337,24 @@ def main():
             rs_cache[rs] = parse_rs(os.path.join(REPO, rs))
         secs = rs_cache[rs]
         sec = None
+        ref = None
         if secs is None:
             rec["notes"].append(f"rs_path {rs} missing")
         else:
             sec = secs.get(rec["up"])
             if sec is None:
-                rec["notes"].append(f"no '{MARKER_UP} {rec['up']}' section in {rs}")
+                # Rewritten module: no markers for this file any more. Map against the 1:1 text.
+                git_ref, label = one_to_one_ref(rec["row"])
+                text = rs_show(git_ref, rs)
+                if text is None:
+                    rec["notes"].append(f"no '{MARKER_UP} {rec['up']}' section in {rs}; {label}:{rs} not found")
+                else:
+                    sec = parse_markers(text).get(rec["up"])
+                    if sec is None:
+                        rec["notes"].append(f"no '{MARKER_UP} {rec['up']}' section in {rs} or {label}:{rs}")
+                    else:
+                        ref = label
+                        rec["notes"].append(f"rewritten module: no section in {rs}; hunks mapped against {label}:{rs}")
         if sec is not None:
             r = git_run("show", f"{frm_full}:{rec['up']}")
             if r.returncode == 0:
@@ -345,27 +363,23 @@ def main():
                 n = len(sec["markers"])
                 if n != wc:
                     rec["notes"].append(
-                        f"marker-count mismatch ({n} markers vs {wc} lines in {args.frm}; mapping may be unreliable)"
+                        f"marker-count mismatch ({n} markers vs {wc} lines in {frm_label}; mapping may be unreliable)"
                     )
         for h in hunks:
             if sec is not None:
+                h["ref"] = ref
                 map_hunk(sec, h)
             rec["hunks"].append(h)
 
-    # Summary counts.
-    counts = {s: 0 for s in STATUS_ORDER}
-    for rec in recs:
-        counts[rec["status"]] += 1
-    all_hunks = [h for rec in recs for h in rec["hunks"]]
-    unmapped = sum(1 for h in all_hunks if h["rs_start"] is None)
 
+def write_md(md_path, frm_label, frm_full, args_to, to_full, to_date, gen_date, recs, counts, all_hunks, unmapped):
     lines = []
     w = lines.append
-    w(f"# Upstream watch: {args.frm} -> {args.to}")
+    w(f"# Upstream watch: {frm_label} -> {args_to}")
     w("")
-    w(f"- From: `{args.frm}` = `{frm_full}`")
-    w(f"- To: `{args.to}` = `{to_full}` (commit date {to_date})")
-    w(f"- Generated: {datetime.date.today().isoformat()} by `scripts/upstream-watch.py`")
+    w(f"- From: `{frm_label}` = `{frm_full}`")
+    w(f"- To: `{args_to}` = `{to_full}` (commit date {to_date})")
+    w(f"- Generated: {gen_date} by `scripts/upstream-watch.py`")
     w(f"- Changed files: {len(recs)}")
     w("- By status: " + ", ".join(f"{s} {counts[s]}" for s in STATUS_ORDER))
     w(f"- Hunks in ledgered files: {len(all_hunks)} (mapped {len(all_hunks) - unmapped}, unmapped {unmapped})")
@@ -400,7 +414,7 @@ def main():
             w("|---|---|---|---|---|---|")
             for rec, h in rows:
                 w(
-                    f"| `{rec['up']}` | {hunk_range_old(h)} | {hunk_range_new(h)} | "
+                    f"| `{rec['up']}` | {hunk_range(h['a'], h['b'])} | {hunk_range(h['c'], h['d'])} | "
                     f"-{h['b']}/+{h['d']} | {hunk_rust(h)} | {md_cell(h['first'])} |"
                 )
             w("")
@@ -419,30 +433,42 @@ def main():
         w("None.")
     w("")
 
-    def list_section(title, cls_name):
-        items = [rec for rec in recs if rec["cls"] == cls_name]
-        w(f"## {title}")
-        w("")
-        if not items:
-            w("None.")
-            w("")
-            return
-        w("| path | git | note |")
-        w("|---|---|---|")
-        for rec in sorted(items, key=lambda r: r["up"]):
-            w(f"| `{rec['up']}` | {rec['git']} | {'; '.join(rec['notes'])} |")
-        w("")
-
-    list_section("New files (in-scope directory, no ledger row)", NEW)
-    list_section("Assets (reused in place from upstream/; verify tests still pass)", ASSETS)
-    list_section("Out-of-scope (build)", BUILD)
-    list_section("Out-of-scope", OUT)
-    list_section("Out-of-scope (not ported at baseline)", BASE_OUT)
+    list_section(w, recs, "New files (in-scope directory, no ledger row)", NEW)
+    list_section(w, recs, "Assets (reused in place from upstream/; verify tests still pass)", ASSETS)
+    list_section(w, recs, "Out-of-scope (build)", BUILD)
+    list_section(w, recs, "Out-of-scope", OUT)
+    list_section(w, recs, "Out-of-scope (not ported at baseline)", BASE_OUT)
 
     os.makedirs(os.path.dirname(md_path), exist_ok=True)
     with open(md_path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
 
+
+def list_section(w, recs, title, cls_name):
+    items = [rec for rec in recs if rec["cls"] == cls_name]
+    w(f"## {title}")
+    w("")
+    if not items:
+        w("None.")
+        w("")
+        return
+    w("| path | git | note |")
+    w("|---|---|---|")
+    for rec in sorted(items, key=lambda r: r["up"]):
+        w(f"| `{rec['up']}` | {rec['git']} | {'; '.join(rec['notes'])} |")
+    w("")
+
+
+def csv_rust_cols(h):
+    """(rust_start, rust_end) for one hunk row. Rewritten modules: the range text in rust_start."""
+    if h["rs_start"] is None:
+        return "?", "?"
+    if h["ref"] is not None:
+        return hunk_rust(h), ""
+    return h["rs_start"], h["rs_end"]
+
+
+def write_csv(csv_path, recs):
     with open(csv_path, "w", newline="", encoding="utf-8") as fh:
         wr = csv.writer(fh, lineterminator="\n")
         wr.writerow([
@@ -461,25 +487,60 @@ def main():
                 notes = rec["notes"] + h["notes"]
                 if h["rs_start"] is None:
                     notes = notes + ["unmapped"]
+                rs_start, rs_end = csv_rust_cols(h)
                 wr.writerow([
                     rec["status"], rec["up"], rec["rs"], h["a"], h["b"], h["c"], h["d"],
-                    "?" if h["rs_start"] is None else h["rs_start"],
-                    "?" if h["rs_start"] is None else h["rs_end"],
-                    "; ".join(notes),
+                    rs_start, rs_end, "; ".join(notes),
                 ])
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--to", required=True, help="upstream ref to compare against (tag, branch, or hash)")
+    ap.add_argument("--from", dest="frm", default="4.1.4", help="base ref (default: 4.1.4)")
+    ap.add_argument("--out", help="output Markdown path (default: docs/upstream-watch/worklist-<to>.md)")
+    ap.add_argument("--generated-on", metavar="YYYY-MM-DD",
+                    help="date printed on the Generated line (default: today); lets a rerun reproduce a saved list")
+    args = ap.parse_args()
+    if args.generated_on is not None and not DATE_RE.fullmatch(args.generated_on):
+        fail(f"--generated-on must be YYYY-MM-DD, got '{args.generated_on}'")
+    gen_date = args.generated_on or datetime.date.today().isoformat()
+
+    frm_full = resolve(args.frm)
+    to_full = resolve(args.to)
+    to_date = git_out("log", "-1", "--format=%cs", to_full).strip()
+
+    if args.out:
+        md_path = os.path.abspath(args.out)
+    else:
+        name = "worklist-" + args.to.replace("/", "_") + ".md"
+        md_path = os.path.join(REPO, "docs", "upstream-watch", name)
+    csv_path = os.path.splitext(md_path)[0] + ".csv"
+
+    ledger = load_ledger()
+    recs = build_records(args.frm, frm_full, to_full, ledger)
+    map_hunks(recs, args.frm, frm_full, to_full)
+
+    counts = {s: 0 for s in STATUS_ORDER}
+    for rec in recs:
+        counts[rec["status"]] += 1
+    all_hunks = [h for rec in recs for h in rec["hunks"]]
+    unmapped = sum(1 for h in all_hunks if h["rs_start"] is None)
+
+    write_md(md_path, args.frm, frm_full, args.to, to_full, to_date, gen_date,
+             recs, counts, all_hunks, unmapped)
+    write_csv(csv_path, recs)
 
     def shown(p):
         rel = os.path.relpath(p, REPO)
         return p if rel.startswith("..") else rel
 
-    md_rel = shown(md_path)
-    csv_rel = shown(csv_path)
     print(
-        f"upstream-watch {args.frm}({frm_short}) -> {args.to}({to_short}): {len(recs)} files "
+        f"upstream-watch {args.frm}({frm_full[:12]}) -> {args.to}({to_full[:12]}): {len(recs)} files "
         f"(applies {counts[APPLIES]}, defer {counts[DEFER]}, new {counts[NEW]}, "
         f"out-of-scope {counts[OUT]}, not-ported-at-baseline {counts[BASE_OUT]}, "
         f"build {counts[BUILD]}, assets {counts[ASSETS]}); "
-        f"{len(all_hunks)} hunks, {unmapped} unmapped; wrote {md_rel} and {csv_rel}"
+        f"{len(all_hunks)} hunks, {unmapped} unmapped; wrote {shown(md_path)} and {shown(csv_path)}"
     )
     return 0
 

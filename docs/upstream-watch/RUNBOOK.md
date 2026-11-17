@@ -20,6 +20,19 @@ Roles (PLAN §5): Upstream-watch files tasks from the worklist and does not port
 
 Output: `docs/upstream-watch/worklist-<tag>.md` (to read) and `worklist-<tag>.csv` (one row per hunk). Each row has the module, upstream path, hunk line range, status (`applies` / `defer` / `out-of-scope` / `out-of-scope (not ported at baseline)` / `new` / `assets` / `out-of-scope (build)`), and the mapped Rust line range taken from the `//|` markers. Hunks are CSV rows: an insertion has `old_count` 0 and `rust_start` = `rust_end` = the insertion point. Use the exact status strings for triage.
 
+A rerun on the same inputs reproduces a saved list byte for byte with `--generated-on <date of the saved list>` (the Generated line is the only date in the output). Verified for `origin/4.1.x` against the tree at `c8ad543`.
+
+## 2a. Rewritten modules
+
+A module rewritten in Phase 6 no longer has `//@ upstream:` markers, so the `//|` mapping does not apply. The script then maps each hunk against the module's 1:1 text in git instead: `<ref>:<rs_path>`, where `<ref>` is `last-1to1:<sha>` from the LEDGER notes (the module's last 1:1 commit), else the tag `port-1to1-baseline`. Such hunks show the Rust range as `<ref>@a-b` (md) or in `rust_start` (csv, `rust_end` empty), with a note `rewritten module: ... mapped against <ref>:<rs_path>`. Use it like this:
+
+1. Read the 1:1 range `<ref>@a-b`: `git show <ref>:<rs_path>` gives that text; lines a-b are the behaviour the upstream change touches.
+2. Port the change semantically into the rewritten module. Do not edit `//|` lines, there are none.
+3. Add a regression test derived from the upstream commit's test change.
+4. LEDGER notes stay `1:1 mapping dropped (<unit>), last-1to1:<sha>`; `line_checked` = `n/a (rewritten)`.
+
+A file with no section and no 1:1 text in git reports `?` with a note.
+
 ## 3. Triage
 
 | Status | Action |
