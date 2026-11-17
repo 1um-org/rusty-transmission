@@ -57,3 +57,9 @@ Wins over `handover/owner-handover.md` §1, `OPERATING_RULES.md` and every brief
 - One run machine-wide of each: disk-compat `target/gk.lock`, difftest-peer `target/gpe2.lock`, docker-ci `target/gdc.lock`.
 - A lock is an empty directory: `mkdir <full path>` to take it; release with `rmdir <full path>` as a command on its own. No files inside, no other lock names.
 - `target/gpe.lock` and `target/heavyB2.lock` are stale (their removal was permission-denied): leave them alone.
+
+## Worker models (user, 2026-11-17, D-632; this OWNER session only; replaces the WORKER line in "Roles" and step 1 of "Escalation")
+- Fixer: sonnet. Writes the fix and its regression test. One fixer per unit, or per group of up to three same-file units; fixers run in parallel.
+- Wide units (BUG-15b, BUG-31, BUG-44, BUG-41, rest of BUG-50b): one opus worker each, alone, while all tracks wait.
+- Paperwork: haiku, effort low. From the fixer's diff and short note it writes the DEVIATIONS/UPSTREAM_BUGS/LEDGER rows, DECISIONS entries and unit docs, and runs the named tests before and after.
+- A failed fixer task goes to step 2 of "Escalation" (think-only opus, 20 ranked options, tested by sonnet).
