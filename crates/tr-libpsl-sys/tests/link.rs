@@ -28,3 +28,11 @@ fn utf8lower() {
         psl_free_string(lower);
     }
 }
+
+#[test]
+fn version_string() {
+    // BUG-53 A15-B18: the version comes from the vendored version.txt (0.21.5), not the stale 0.21.1.
+    let v = unsafe { CStr::from_ptr(psl_get_version()) };
+    // libpsl appends " (no IDNA support)" when built without libidn2; the version number is the prefix.
+    assert!(v.to_str().unwrap().starts_with("0.21.5"), "{v:?}");
+}

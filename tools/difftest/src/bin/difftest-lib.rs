@@ -158,8 +158,12 @@ fn do_clients(a: &[&str]) -> String {
     id[..n].copy_from_slice(&raw[..n]);
     let buflen: usize = a[1].parse().unwrap();
     let mut buf = [0u8; 128];
-    // The C API writes buflen bytes: never past the buffer, even for a case file with a larger value.
-    tr_clientForId(buf.as_mut_ptr() as *mut c_char, buflen.min(buf.len()), id);
+    // The C API writes buflen bytes: clamp to size-1 (parity with driver_lib.cc), never past the buffer.
+    tr_clientForId(
+        buf.as_mut_ptr() as *mut c_char,
+        buflen.min(buf.len() - 1),
+        id,
+    );
     let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
     format!("name={}", esc(&buf[..end]))
 }

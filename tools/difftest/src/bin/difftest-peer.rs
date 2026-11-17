@@ -476,10 +476,9 @@ fn main() {
         die("cannot redirect stdout to stderr");
     }
     let mut out = std::fs::File::from(rec_fd);
-    session_modes::REC_FD.store(
-        std::os::fd::AsRawFd::as_raw_fd(&out),
-        std::sync::atomic::Ordering::SeqCst,
-    );
+    *session_modes::REC_FILE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = out.try_clone().ok();
     let session_mode = mode == "msgs" || mode == "handshake";
     let mut sess = if session_mode {
         Some(session_modes::Session::setup())

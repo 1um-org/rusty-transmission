@@ -30,6 +30,7 @@ fn main() {
         3,
         "libpsl version.txt: expected major.minor.patch"
     );
+    // [deviation: tr_libpsl_sys.001]
     let version_number = format!("0x{:06x}", (parts[0] << 16) | (parts[1] << 8) | parts[2]);
 
     let list = root.join("list/public_suffix_list.dat");

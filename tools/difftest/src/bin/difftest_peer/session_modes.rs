@@ -31,7 +31,7 @@ use libtransmission::variant::{tr_variant, tr_variant__Map};
 use std::collections::BTreeMap;
 use std::ffi::c_void;
 use std::fmt::Write as _;
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::io::Write as _;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
@@ -45,17 +45,17 @@ pub struct Session {
     dir: String,
 }
 
-/// File descriptor of the record stream (set by the binary's main), so a harness abort still lands there.
-pub static REC_FD: AtomicI32 = AtomicI32::new(-1);
+/// Record stream (set by the binary's main, a private copy of the original stdout), so a harness abort still lands there.
+pub static REC_FILE: Mutex<Option<std::fs::File>> = Mutex::new(None);
 
 /// A harness failure (timeout or failed syscall): the records would describe a broken setup, so report
 /// `STATUS HARNESS` on the record stream and abort. Nothing past this point may run.
 pub fn harness_abort(what: &str) -> ! {
     let line = format!("STATUS HARNESS {what}\n");
-    let fd = REC_FD.load(Ordering::SeqCst);
-    if fd >= 0 {
-        // SAFETY: fd is the record stream, kept open for the life of the process.
-        unsafe { libc::write(fd, line.as_ptr().cast(), line.len()) };
+    if let Ok(mut g) = REC_FILE.lock() {
+        if let Some(f) = g.as_mut() {
+            let _ = f.write_all(line.as_bytes());
+        }
     }
     eprint!("{line}");
     std::process::abort();
