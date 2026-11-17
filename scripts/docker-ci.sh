@@ -42,10 +42,13 @@ done
 [ ${#PLATS[@]} -gt 0 ] || verdict "no platform given"
 command -v docker >/dev/null || verdict "docker not found"
 
-# Source hash over the file set the Dockerfile copies (Cargo.toml, Cargo.lock, crates/**), same command as in the Dockerfile.
+# Source hash and dirty flag over the shared COPY-source list (docker/daemon/copy-sources.txt), same command as in the Dockerfile.
 if command -v sha256sum >/dev/null; then SHA=(sha256sum); else SHA=(shasum -a 256); fi
-host_hash() { find Cargo.toml Cargo.lock crates -type f -not -path '*/transmission-test-*' -not -path '*/target/*' -not -path '*/__pycache__/*' \
+copy_sources() { grep -v '^#' "$root/docker/daemon/copy-sources.txt"; }
+host_hash() { find $(copy_sources) -type f -not -path '*/transmission-test-*' -not -path '*/target/*' -not -path '*/__pycache__/*' \
   | LC_ALL=C sort | xargs "${SHA[@]}" | "${SHA[@]}" | cut -d' ' -f1; }
+# clean|dirty: uncommitted or untracked changes in the copied paths, or in the upstream submodule
+tree_dirty() { if [ -z "$(git status --porcelain -- $(copy_sources) 2>/dev/null)" ] && [ -z "$(git -C upstream status --porcelain 2>/dev/null)" ]; then echo clean; else echo dirty; fi; }
 # check_image <image> <head> <host-hash>: 0 if label commit == head and image source hash == host hash
 check_image() {
   local lc ih
@@ -55,7 +58,7 @@ check_image() {
   [ "$lc" = "$2" ] && [ -n "$ih" ] && [ "$ih" = "$3" ]
 }
 HEAD_COMMIT=$(git rev-parse HEAD); HOST_HASH=$(host_hash)
-DIRTY=clean; git diff --quiet HEAD -- Cargo.toml Cargo.lock crates tools || DIRTY=dirty
+DIRTY=$(tree_dirty)
 say "# commit=$HEAD_COMMIT dirty=$DIRTY source-hash=$HOST_HASH"
 if [ "${DOCKER_CI_CHECK_ONLY:-}" = 1 ]; then   # negative-check hook: only assert for $CHECK_IMAGE
   HOST_HASH="${FORCE_HOST_HASH:-$HOST_HASH}"

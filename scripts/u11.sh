@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Phase 4 U11a: soak-stall reproducer (docker/u11/compose.yml, tools/u11/stall.py, docs/phase4/U11-stall.md).
-#   scripts/u11.sh up    PROJ BIN_DIR   start a detached project (PROJ must start with u11); BIN_DIR holds transmission-daemon
+#   scripts/u11.sh up    PROJ BIN_DIR   start a detached project (PROJ: u11 + [a-z0-9_-]*); BIN_DIR holds transmission-daemon
 #   scripts/u11.sh status PROJ          counters, stall files, container states
 #   scripts/u11.sh down  PROJ           collect logs to ci-logs/u11-p4-<PROJ>*.log, remove containers and volumes
 # Env (up): U11_SECONDS=3600 U11_LEECHERS=4 U11_MIB=96 U11_PIECE_KIB=2048 U11_CHAOS=alt,seedlim,flap,noise U11_STALL_S=25 LEECH_LOG_LEVEL=debug U11_MAX_RUNS
@@ -8,7 +8,8 @@ set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 cmd="${1:-}"; PROJ="${2:-}"
-case "$PROJ" in u11*) ;; *) echo "PROJ must start with u11"; exit 2 ;; esac
+# PROJ feeds rm -rf below: only the compose project-name charset (no slash, no dots), so no path can escape target/u11.
+[[ "$PROJ" =~ ^u11[a-z0-9_-]*$ ]] || { echo "PROJ must match ^u11[a-z0-9_-]*\$ (got '$PROJ')"; exit 2; }
 export RS_BIN="${RS_BIN:-/tmp}"   # compose needs a value for every subcommand (down, ps)
 export LOGS="$root/target/u11/$PROJ/logs" OUT="$root/target/u11/$PROJ/out" U11_TAG="$PROJ"
 C=(docker compose -p "$PROJ" -f "$root/docker/u11/compose.yml")

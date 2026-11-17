@@ -20,6 +20,10 @@ export SOAK_SECONDS="${SOAK_SECONDS:-$((SOAK_TIMEOUT - 120))}"
 export DAEMON_TIMEOUT="${DAEMON_TIMEOUT:-$((SOAK_TIMEOUT + 600))}"
 export SAMPLER_TIMEOUT="${SAMPLER_TIMEOUT:-$((SOAK_TIMEOUT + 300))}"
 
+# portable stamps and hashes (GNU/Linux and BSD/macOS): python3 is already a dependency of these scripts
+utc_iso() { python3 -c 'import datetime,sys;print(datetime.datetime.fromtimestamp(int(sys.argv[1]),datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))' "$1"; }
+mtime_iso() { python3 -c 'import datetime,os,sys;print(datetime.datetime.fromtimestamp(os.stat(sys.argv[1]).st_mtime).astimezone().strftime("%Y-%m-%dT%H:%M:%S%z"))' "$1"; }
+sha256_of() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else sha256_of "$1"; fi; }
 running() { docker ps --filter "label=com.docker.compose.project=$PROJ" --format '{{.Names}}' | grep -qE '^soak-(driver|ref1|ref2|rs1|rs2)$'; }
 
 cmd_start() {
@@ -36,7 +40,7 @@ cmd_start() {
   cp tools/swarm/swarm.py "$BIN_DIR/lib/"
   cp tools/soak/driver.py tools/soak/sampler.py tools/soak/analyse.py "$BIN_DIR/tools/"
   cp docker/soak/daemon-entry.sh docker/soak/settings.json "$BIN_DIR/"
-  sha=$(shasum -a 256 "$BIN_DIR/transmission-daemon" | cut -d' ' -f1)
+  sha=$(sha256_of "$BIN_DIR/transmission-daemon")
   # wipe the previous run (files written by containers; fall back to a container if the host cannot delete them)
   rm -rf "$SOAK_DIR" 2>/dev/null
   if [ -e "$SOAK_DIR" ]; then
@@ -47,17 +51,17 @@ cmd_start() {
   echo "utc,epoch,daemon,kind,pid,rss_kb,hwm_kb,fds,threads,cpu_s,rpc_ok,rpc_ms,torrents,active,peers,dl_bps,ul_bps,up_bytes,down_bytes" >"$SOAK_DIR/samples.csv"
   start_epoch=$(date -u +%s)
   {
-    echo "start_utc=$(date -u -r "$start_epoch" +%FT%TZ)"
+    echo "start_utc=$(utc_iso "$start_epoch")"
     echo "start_epoch=$start_epoch"
     echo "soak_timeout_s=$SOAK_TIMEOUT"
     echo "workload_seconds=$SOAK_SECONDS"
-    echo "expected_end_utc=$(date -u -r $((start_epoch + SOAK_TIMEOUT)) +%FT%TZ)"
+    echo "expected_end_utc=$(utc_iso $((start_epoch + SOAK_TIMEOUT)))"
     echo "git_head=$(git rev-parse HEAD)"
     echo "git_dirty_crates=$(git status --short crates | tr '\n' ' ')"
     echo "daemon_binary=$src/transmission-daemon (copied to target/soak-bin/)"
-    echo "daemon_binary_mtime=$(stat -f '%Sm' -t '%FT%T%z' "$src/transmission-daemon")"
+    echo "daemon_binary_mtime=$(mtime_iso "$src/transmission-daemon")"
     echo "daemon_sha256=$sha"
-    [ -f "$BIN_DIR/transmission-remote" ] && echo "remote_sha256=$(shasum -a 256 "$BIN_DIR/transmission-remote" | cut -d' ' -f1)"
+    [ -f "$BIN_DIR/transmission-remote" ] && echo "remote_sha256=$(sha256_of "$BIN_DIR/transmission-remote")"
     echo "reference_image=$(docker image inspect -f '{{.Id}}' rusty-transmission/reference:4.1.4)"
     echo "dev_image=$(docker image inspect -f '{{.Id}}' rusty-transmission/dev:latest)"
     echo "ntorrents=${SOAK_NTORRENTS:-40} workers=${SOAK_WORKERS:-3}"

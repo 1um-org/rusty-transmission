@@ -25,6 +25,10 @@ export SAMPLER_TIMEOUT="${SAMPLER_TIMEOUT:-$((SOAK_TIMEOUT + 300))}"
 REF_TAG=rusty-transmission/reference:soak-4.1.4
 DEV_TAG=rusty-transmission/dev:soak-latest
 
+# portable stamps and hashes (GNU/Linux and BSD/macOS): python3 is already a dependency of these scripts
+utc_iso() { python3 -c 'import datetime,sys;print(datetime.datetime.fromtimestamp(int(sys.argv[1]),datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))' "$1"; }
+mtime_iso() { python3 -c 'import datetime,os,sys;print(datetime.datetime.fromtimestamp(os.stat(sys.argv[1]).st_mtime).astimezone().strftime("%Y-%m-%dT%H:%M:%S%z"))' "$1"; }
+sha256_of() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else sha256_of "$1"; fi; }
 running() { docker ps --filter "label=com.docker.compose.project=$PROJ" --format '{{.Names}}' | grep -qE '^soaklong-(driver|ref1|ref2|rs1|rs2)$'; }
 
 cmd_start() {
@@ -32,6 +36,9 @@ cmd_start() {
   src="$root/${SRC_BIN:-target/linux/release}"
   [ -x "$src/transmission-daemon" ] || { echo "FAIL: $src/transmission-daemon missing"; exit 1; }
   docker image inspect rusty-transmission/reference:4.1.4 rusty-transmission/dev:latest >/dev/null || { echo "FAIL: images missing"; exit 1; }
+  # refuse to delete an uncollected run (A15-B10): collect writes $LONG/collected
+  if [ -e "$SOAK_DIR/start-info.txt" ] && [ ! -e "$LONG/collected" ] && [ "${FORCE:-}" != 1 ]; then echo "FAIL: the previous long soak was not collected (scripts/soak-long.sh collect first; FORCE=1 deletes it)"; exit 1; fi
+  rm -f "$LONG/collected"
   "${C[@]}" down -v --remove-orphans -t 30 >/dev/null 2>&1
   # snapshot: images re-tagged (rebuilds of :latest cannot change them), binary and tools copied, compose file rewritten
   docker tag rusty-transmission/reference:4.1.4 $REF_TAG && docker tag rusty-transmission/dev:latest $DEV_TAG || exit 1
@@ -49,20 +56,20 @@ cmd_start() {
   mkdir -p "$SOAK_DIR"/{cfg,dl,logs,work} "$OUT"
   for d in ref1 ref2 rs1 rs2; do mkdir -p "$SOAK_DIR/cfg/$d" "$SOAK_DIR/dl/$d"; done
   echo "utc,epoch,daemon,kind,pid,rss_kb,hwm_kb,fds,threads,cpu_s,rpc_ok,rpc_ms,torrents,active,peers,dl_bps,ul_bps,up_bytes,down_bytes" >"$SOAK_DIR/samples.csv"
-  sha=$(shasum -a 256 "$BIN_DIR/transmission-daemon" | cut -d' ' -f1)
+  sha=$(sha256_of "$BIN_DIR/transmission-daemon")
   start_epoch=$(date -u +%s)
   {
-    echo "start_utc=$(date -u -r "$start_epoch" +%FT%TZ)"
+    echo "start_utc=$(utc_iso "$start_epoch")"
     echo "start_epoch=$start_epoch"
     echo "soak_timeout_s=$SOAK_TIMEOUT"
     echo "workload_seconds=$SOAK_SECONDS"
-    echo "expected_end_utc=$(date -u -r $((start_epoch + SOAK_TIMEOUT)) +%FT%TZ)"
+    echo "expected_end_utc=$(utc_iso $((start_epoch + SOAK_TIMEOUT)))"
     echo "git_head=$(git rev-parse HEAD)"
     echo "git_dirty_crates=$(git status --short crates | grep -v 'transmission-test-' | tr '\n' ' ')"
     echo "daemon_binary=$src/transmission-daemon (copied to target/soak-long/bin/)"
-    echo "daemon_binary_mtime=$(stat -f '%Sm' -t '%FT%T%z' "$src/transmission-daemon")"
+    echo "daemon_binary_mtime=$(mtime_iso "$src/transmission-daemon")"
     echo "daemon_sha256=$sha"
-    [ -f "$BIN_DIR/transmission-remote" ] && echo "remote_sha256=$(shasum -a 256 "$BIN_DIR/transmission-remote" | cut -d' ' -f1)"
+    [ -f "$BIN_DIR/transmission-remote" ] && echo "remote_sha256=$(sha256_of "$BIN_DIR/transmission-remote")"
     echo "reference_image=$(docker image inspect -f '{{.Id}}' $REF_TAG) ($REF_TAG)"
     echo "dev_image=$(docker image inspect -f '{{.Id}}' $DEV_TAG) ($DEV_TAG)"
     echo "ntorrents=${SOAK_NTORRENTS:-40} workers=${SOAK_WORKERS:-3}"
@@ -152,7 +159,8 @@ cmd_stop() {
 
 cmd_collect() {
   cmd_sync || exit 1
-  python3 tools/soak/analyse.py --dir "$OUT" --out "$root/docs/phase4/soak-long-results.md"
+  python3 tools/soak/analyse.py --dir "$OUT" --out "$root/docs/phase4/soak-long-results.md" || exit 1
+  echo "collected_utc=$(date -u +%FT%TZ)" >"$LONG/collected"
   echo "collected into $OUT; summary: docs/phase4/soak-long-results.md"
 }
 

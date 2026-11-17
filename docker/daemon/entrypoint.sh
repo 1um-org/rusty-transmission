@@ -6,7 +6,7 @@
 #
 # First start (no /config/settings.json): container defaults are written.
 # Every start: TR_SETTING_<KEY> and TRANSMISSION_RPC_USERNAME/PASSWORD override settings.json.
-# A value of the wrong type for a key (a boolean key that is not true/false, a number key that is not a number) is an error.
+# A value of the wrong type for a key (a boolean key that is not true/false, a number key that is not a number, a malformed array or object) is an error.
 set -eu
 
 CONFIG_DIR=/config
@@ -59,8 +59,9 @@ set_key() {
     *) legacy=$1 ;;
   esac
   tmp=$(mktemp "$CONFIG_DIR/.settings.XXXXXX")
-  if [ "$3" = string ]; then conv='$v'; else conv='(try ($v | fromjson) catch $v)'; fi
-  jq --arg k "$1" --arg v "$2" --arg l "$legacy" \
+  # The value goes through the environment (V), not argv: argv is readable by any user through /proc and ps.
+  if [ "$3" = string ]; then conv='$ENV.V'; else conv='(try ($ENV.V | fromjson) catch $ENV.V)'; fi
+  V="$2" jq --arg k "$1" --arg l "$legacy" \
      "del(.[\$k], .[\$k | gsub(\"_\"; \"-\")], .[\$l]) | .[\$k] = $conv" "$SETTINGS" > "$tmp" \
     || { rm -f "$tmp"; die "cannot update $SETTINGS (invalid JSON?)"; }
   # cat instead of mv: keeps working when settings.json is a single-file bind mount.
@@ -91,10 +92,11 @@ for var in $env_keys; do
     set_key "$key" "$val" string
   else
     # Booleans and numbers must parse as JSON of that type; anything else the daemon would silently ignore.
-    vt=$(jq -rn --arg v "$val" '$v | try fromjson | type' 2>/dev/null) || vt=
+    vt=$(V="$val" jq -rn '$ENV.V | try fromjson | type' 2>/dev/null) || vt=
     case "$type" in
       boolean) [ "$vt" = boolean ] || die "$var: expects a boolean (true or false), got '$val'" ;;
       number)  [ "$vt" = number ]  || die "$var: expects a number, got '$val'" ;;
+      array|object) [ "$vt" = "$type" ] || die "$var: expects a JSON $type, got '$val'" ;;
     esac
     set_key "$key" "$val" json
   fi

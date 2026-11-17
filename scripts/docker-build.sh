@@ -50,8 +50,10 @@ for arch in $ARCHES; do
   start=$(date +%s)
   nocache=""
   [ "${NO_CACHE:-}" = 1 ] && nocache="--no-cache"
-  gcommit=$(git rev-parse HEAD 2>/dev/null || echo unknown); gdirty=clean
-  git diff --quiet HEAD -- Cargo.toml Cargo.lock crates tools 2>/dev/null || gdirty=dirty
+  gcommit=$(git rev-parse HEAD 2>/dev/null || echo unknown)
+  # same dirty rule as scripts/docker-ci.sh: the shared COPY-source list plus the upstream submodule
+  gdirty=clean
+  if [ -n "$(git status --porcelain -- $(grep -v '^#' docker/daemon/copy-sources.txt) 2>/dev/null)" ] || [ -n "$(git -C upstream status --porcelain 2>/dev/null)" ]; then gdirty=dirty; fi
   echo "docker-build: commit=$gcommit dirty=$gdirty" | tee "$log"
   if ! docker buildx build $nocache --build-arg "GIT_COMMIT=$gcommit" --build-arg "GIT_DIRTY=$gdirty" --platform "linux/$arch" --load --progress=plain \
         -f "$DOCKERFILE" -t "$REPO:$arch" . >>"$log" 2>&1; then

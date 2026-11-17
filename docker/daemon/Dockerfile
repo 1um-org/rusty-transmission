@@ -13,7 +13,8 @@ RUN apt-get update \
 
 WORKDIR /src
 # Context is filtered by docker/daemon/Dockerfile.dockerignore (Cargo files, crates/, tools/*/ manifests
-# and sources for the workspace members, upstream/third-party and upstream/web/public_html, COPYING).
+# and sources for the workspace members, upstream/third-party and upstream/web/public_html, COPYING;
+# the paths are listed in docker/daemon/copy-sources.txt).
 COPY Cargo.toml Cargo.lock COPYING ./
 # Vendored crates.io sources (UNS-00, PD-2): the build is offline (--offline) from vendor/.
 COPY .cargo ./.cargo
@@ -23,8 +24,10 @@ COPY tools ./tools
 COPY upstream/third-party ./upstream/third-party
 COPY upstream/web/public_html ./upstream/web/public_html
 
-# Source-tree hash (same file set and command as scripts/docker-ci.sh): recorded in the image, asserted by docker-ci.
-RUN { find Cargo.toml Cargo.lock crates -type f -not -path '*/transmission-test-*' -not -path '*/target/*' -not -path '*/__pycache__/*' \
+# Source hash over every path in docker/daemon/copy-sources.txt (the shared list; same command as scripts/docker-ci.sh):
+# recorded in the image, asserted by docker-ci. Files the builder does not COPY above (the shipped scripts) are copied here for the hash.
+COPY docker/daemon/copy-sources.txt docker/daemon/entrypoint.sh docker/daemon/healthcheck.sh ./docker/daemon/
+RUN { find $(grep -v '^#' docker/daemon/copy-sources.txt) -type f -not -path '*/transmission-test-*' -not -path '*/target/*' -not -path '*/__pycache__/*' \
       | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1; } > /src-hash.txt \
  && echo "source-hash $(cat /src-hash.txt)"
 
