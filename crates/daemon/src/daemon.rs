@@ -427,7 +427,7 @@ const _: () = assert!(Options[Options.len() - 2].val != 0);
 // [no-equivalent: anonymous namespace; items are private]
 //| [[nodiscard]] std::string getConfigDir(int argc, char const* const* argv)
 //| {
-fn getConfigDir(argc: i32, argv: *const *const c_char) -> Vec<u8> {
+fn getConfigDir(args: &[&std::ffi::CStr]) -> Vec<u8> {
 //|     int c;
     let mut c: i32;
 //|     char const* optstr;
@@ -438,7 +438,7 @@ fn getConfigDir(argc: i32, argv: *const *const c_char) -> Vec<u8> {
 //|     while ((c = tr_getopt(Usage, argc, argv, std::data(Options), &optstr)) != TR_OPT_DONE)
 //|     {
     // SAFETY: optstr and argv outlive the call; Usage is a const `&CStr` (:284) and Options is a const (:369) whose `&Options` is constant-promoted, so both pointers stay valid, and tr_getopt only reads them.
-    while { c = unsafe { tr_getopt_argv(Usage.to_bytes(), argc, argv, &Options, &mut optstr) }; c != TR_OPT_DONE as i32 } {
+    while { c = tr_getopt_ptr(Usage.to_bytes(), args, &Options, &mut optstr); c != TR_OPT_DONE as i32 } {
 //|         if (c == 'g')
 //|         {
         if c == b'g' as i32 {
@@ -1046,7 +1046,7 @@ fn no_utp(settings: &mut tr_variant__Map) {
 //| bool tr_daemon::parse_args(int argc, char const* const* argv, bool* dump_settings, bool* foreground, int* exit_code)
 //| {
 impl tr_daemon {
-    fn parse_args(&mut self, argc: i32, argv: *const *const c_char, dump_settings: &mut bool, foreground: &mut bool, exit_code: &mut i32) -> bool {
+    fn parse_args(&mut self, args: &[&std::ffi::CStr], dump_settings: &mut bool, foreground: &mut bool, exit_code: &mut i32) -> bool {
 //|     int c;
     let mut c: i32;
 //|     char const* optstr;
@@ -1075,8 +1075,7 @@ impl tr_daemon {
 //|     while ((c = tr_getopt(Usage, argc, argv, std::data(Options), &optstr)) != TR_OPT_DONE)
 //|     {
     loop {
-        // SAFETY: argc/argv are the entry point's C main arguments.
-        c = unsafe { tr_getopt_argv(Usage.to_bytes(), argc, argv, &Options, &mut optstr) };
+        c = tr_getopt_ptr(Usage.to_bytes(), args, &Options, &mut optstr);
         if c == TR_OPT_DONE as i32 {
             break;
         }
@@ -2113,9 +2112,9 @@ impl tr_daemon {
 //| bool tr_daemon::init(int argc, char const* const argv[], bool* foreground, int* ret)
 //| {
 impl tr_daemon {
-    pub fn init(&mut self, argc: i32, argv: *const *const c_char, foreground: &mut bool, ret: &mut i32) -> bool {
-//|     config_dir_ = getConfigDir(argc, argv);
-        self.config_dir_ = getConfigDir(argc, argv);
+    pub fn init(&mut self, args: &[&std::ffi::CStr], foreground: &mut bool, ret: &mut i32) -> bool {
+//|     config_dir_ = getConfigDir(args);
+        self.config_dir_ = getConfigDir(args);
 //|
 //|     /* load settings from defaults + config file */
 //|     settings_ = load_settings(config_dir_.c_str());
@@ -2129,9 +2128,9 @@ impl tr_daemon {
         *ret = 0;
 //|
 //|     /* overwrite settings from the command line */
-//|     if (!parse_args(argc, argv, &dumpSettings, foreground, ret))
+//|     if (!parse_args(args, &dumpSettings, foreground, ret))
 //|     {
-        if !self.parse_args(argc, argv, &mut dump_settings, foreground, ret) {
+        if !self.parse_args(args, &mut dump_settings, foreground, ret) {
 //|         return false;
             return false;
 //|     }
@@ -2179,12 +2178,12 @@ impl tr_daemon {
 //|
 //| int tr_main(int argc, char* argv[])
 //| {
-fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
+fn tr_main(args: &[&std::ffi::CStr]) -> i32 {
 //|     tr_lib_init();
     tr_lib_init();
 //|
 //|     tr_locale_set_global("");
-    tr_locale_set_global(c"".as_ptr());
+    tr_locale_set_global(c"");
 //|
 //|     auto foreground = bool{};
     let mut foreground = false;
@@ -2194,10 +2193,10 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
     let mut daemon = tr_daemon::default();
     // D-070..D-072, D-081: the raw pointer is derived once here and is the only way `daemon` is reached until it is dropped, because spawn and start run the event loop that re-enters the daemon through raw pointers.
     let this: *mut tr_daemon = &mut daemon;
-//|     if (!daemon.init(argc, argv, &foreground, &ret))
+//|     if (!daemon.init(args, &foreground, &ret))
 //|     {
     // SAFETY: this points to the local `daemon`, which is live and not otherwise borrowed; init's unique reborrow is short-lived.
-    if !unsafe { (*this).init(argc, argv, &mut foreground, &mut ret) } {
+    if !unsafe { (*this).init(args, &mut foreground, &mut ret) } {
 //|         return ret;
         return ret;
 //|     }
@@ -2219,11 +2218,10 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
     return ret;
 //| }
 }
-// Entry point: tr_main (C++ `int tr_main(argc, argv)`, utils.rs:118-127 pattern) is called from `fn main` with the process arguments.
+// Entry point: tr_main (C++ `int tr_main(args)`, utils.rs:118-127 pattern) is called from `fn main` with the process arguments.
 pub fn main() {
     let args: Vec<std::ffi::CString> = std::env::args_os().map(|arg| std::ffi::CString::new(std::os::unix::ffi::OsStringExt::into_vec(arg)).unwrap()).collect();
-    let mut argv: Vec<*const c_char> = args.iter().map(|arg| arg.as_ptr()).collect();
-    argv.push(std::ptr::null());
-    let code = tr_main(args.len() as i32, argv.as_ptr());
+    let cargs: Vec<&std::ffi::CStr> = args.iter().map(|arg| arg.as_c_str()).collect();
+    let code = tr_main(&cargs);
     std::process::exit(code);
 }

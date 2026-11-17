@@ -183,9 +183,8 @@ fn optarg_sv(optarg: *const c_char) -> &'static [u8] {
 
 // [deviation: create.100]
 /// tr_getopt with this program's Usage and Options.
-fn getopt(argc: i32, argv: *const *const c_char, optarg: &mut *const c_char) -> i32 {
-    // SAFETY: Usage and Options are constants that outlive the call, argv is the caller's argv, and tr_getopt only reads them and stores into optarg a pointer into argv.
-    unsafe { tr_getopt_argv(Usage.to_bytes(), argc, argv, &Options, optarg) }
+fn getopt(args: &[&std::ffi::CStr], optarg: &mut *const c_char) -> i32 {
+    tr_getopt_ptr(Usage.to_bytes(), args, &Options, optarg)
 }
 
 // [deviation: create.100]
@@ -209,7 +208,7 @@ fn strtoul_dec(optarg: *const c_char) -> (u64, Option<u8>) {
     (value as u64, optarg_sv(optarg).get(off).copied())
 }
 
-fn parseCommandLine(options: &mut app_options, argc: i32, argv: *const *const c_char) -> i32 {
+fn parseCommandLine(options: &mut app_options, args: &[&std::ffi::CStr]) -> i32 {
 //|     int c;
     let mut c: i32;
 //|     char const* optarg;
@@ -219,7 +218,7 @@ fn parseCommandLine(options: &mut app_options, argc: i32, argv: *const *const c_
 //|     {
     // [deviation: create.027] the while condition that assigns c becomes loop with an explicit break (daemon.156 pattern).
     loop {
-        c = getopt(argc, argv, &mut optarg);
+        c = getopt(args, &mut optarg);
         if c == TR_OPT_DONE as i32 {
             break;
         }
@@ -341,9 +340,9 @@ fn parseCommandLine(options: &mut app_options, argc: i32, argv: *const *const c_
 //|
 //| int tr_main(int argc, char* argv[])
 //| {
-fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
+fn tr_main(args: &[&std::ffi::CStr]) -> i32 {
 //|     tr_locale_set_global("");
-    tr_locale_set_global(c"".as_ptr());
+    tr_locale_set_global(c"");
 //|
 //|     tr_logSetLevel(TR_LOG_ERROR);
     tr_logSetLevel(TR_LOG_ERROR);
@@ -352,7 +351,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
     let mut options = app_options::default();
 //|     if (parseCommandLine(options, argc, (char const* const*)argv) != 0)
 //|     {
-    if parseCommandLine(&mut options, argc, argv) != 0 {
+    if parseCommandLine(&mut options, args) != 0 {
 //|         return EXIT_FAILURE;
         return libc::EXIT_FAILURE;
 //|     }
@@ -668,11 +667,10 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
     return libc::EXIT_SUCCESS;
 //| }
 }
-// Entry point: tr_main (C++ `int tr_main(argc, argv)`, utils.rs:118-127 pattern) is called from `fn main` with the process arguments.
+// Entry point: tr_main (C++ `int tr_main(args)`, utils.rs:118-127 pattern) is called from `fn main` with the process arguments.
 pub fn main() {
     let args: Vec<std::ffi::CString> = std::env::args_os().map(|arg| std::ffi::CString::new(std::os::unix::ffi::OsStringExt::into_vec(arg)).unwrap()).collect();
-    let mut argv: Vec<*const c_char> = args.iter().map(|arg| arg.as_ptr()).collect();
-    argv.push(std::ptr::null());
-    let code = tr_main(args.len() as i32, argv.as_ptr());
+    let cargs: Vec<&std::ffi::CStr> = args.iter().map(|arg| arg.as_c_str()).collect();
+    let code = tr_main(&cargs);
     std::process::exit(code);
 }

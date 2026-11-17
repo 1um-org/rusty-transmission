@@ -189,7 +189,7 @@ impl Default for app_opts {
 //|
 //| int parseCommandLine(app_opts& opts, int argc, char const* const* argv)
 //| {
-fn parseCommandLine(opts: &mut app_opts, argc: i32, argv: *const *const c_char) -> i32 {
+fn parseCommandLine(opts: &mut app_opts, args: &[&std::ffi::CStr]) -> i32 {
 //|     int c;
     let mut c: i32;
 //|     char const* optarg;
@@ -197,8 +197,7 @@ fn parseCommandLine(opts: &mut app_opts, argc: i32, argv: *const *const c_char) 
 //|
 //|     while ((c = tr_getopt(Usage, argc, argv, std::data(Options), &optarg)) != TR_OPT_DONE)
 //|     {
-    // SAFETY: argc/argv are the entry point's C main arguments.
-    while { c = unsafe { tr_getopt_argv(Usage.to_bytes(), argc, argv, &Options, &mut optarg) }; c != TR_OPT_DONE as i32 } {
+    while { c = tr_getopt_ptr(Usage.to_bytes(), args, &Options, &mut optarg); c != TR_OPT_DONE as i32 } {
 //|         switch (c)
 //|         {
         // [deviation: show.100] char case labels become their integer code points (i32 match); TR_OPT_UNK is a guard arm since it is an i8 constant.
@@ -798,12 +797,12 @@ fn doScrape(metainfo: &tr_torrent_metainfo) {
 //|
 //| int tr_main(int argc, char* argv[])
 //| {
-fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
+fn tr_main(args: &[&std::ffi::CStr]) -> i32 {
 //|     tr_lib_init();
     tr_lib_init();
 //|
 //|     tr_locale_set_global("");
-    tr_locale_set_global(b"\0".as_ptr() as *const c_char);
+    tr_locale_set_global(c"");
 //|
 //|     tr_logSetQueueEnabled(false);
     tr_logSetQueueEnabled(false);
@@ -814,7 +813,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
     let mut opts = app_opts::default();
 //|     if (parseCommandLine(opts, argc, (char const* const*)argv) != 0)
 //|     {
-    if parseCommandLine(&mut opts, argc, argv) != 0 {
+    if parseCommandLine(&mut opts, args) != 0 {
 //|         return EXIT_FAILURE;
         return libc::EXIT_FAILURE;
 //|     }
@@ -936,8 +935,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
 // Entry point: tr_main is called from `fn main` with the process arguments (utils.rs:118-127 pattern, as daemon.rs).
 pub fn main() {
     let args: Vec<std::ffi::CString> = std::env::args_os().map(|arg| std::ffi::CString::new(std::os::unix::ffi::OsStringExt::into_vec(arg)).unwrap()).collect();
-    let mut argv: Vec<*const c_char> = args.iter().map(|arg| arg.as_ptr()).collect();
-    argv.push(std::ptr::null());
-    let code = tr_main(args.len() as i32, argv.as_ptr());
+    let cargs: Vec<&std::ffi::CStr> = args.iter().map(|arg| arg.as_c_str()).collect();
+    let code = tr_main(&cargs);
     std::process::exit(code);
 }

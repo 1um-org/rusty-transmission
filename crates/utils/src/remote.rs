@@ -4870,7 +4870,7 @@ fn ensure_tadd(tadd: &mut tr_variant) -> &mut tr_variant__Map {
 //|
 //| int process_args(char const* rpcurl, int argc, char const* const* argv, RemoteConfig& config)
 //| {
-fn process_args(rpcurl: *const c_char, argc: i32, argv: *const *const c_char, config: &mut RemoteConfig) -> i32 {
+fn process_args(rpcurl: *const c_char, args: &[&std::ffi::CStr], config: &mut RemoteConfig) -> i32 {
 //|     auto status = int{ EXIT_SUCCESS };
     let mut status: i32 = libc::EXIT_SUCCESS;
 //|     char const* optarg;
@@ -4889,8 +4889,7 @@ fn process_args(rpcurl: *const c_char, argc: i32, argv: *const *const c_char, co
     loop {
 //|         int const c = tr_getopt(Usage, argc, argv, std::data(Options), &optarg);
         // [deviation: remote.401]
-        // SAFETY: argc/argv are the entry point's C main arguments.
-        let c: i32 = unsafe { tr_getopt_argv(shim::strings::c_str(&Usage()).to_bytes(), argc, argv, &Options, &mut optarg) };
+        let c: i32 = tr_getopt_ptr(shim::strings::c_str(&Usage()).to_bytes(), args, &Options, &mut optarg);
 //|         if (c == TR_OPT_DONE)
 //|         {
         if c == TR_OPT_DONE as i32 {
@@ -6775,19 +6774,19 @@ fn parse_port_string(sv: &[u8], port: &mut u16) -> bool {
 //|     std::string& rpcurl,
 //|     RemoteConfig& config)
 //| {
-fn get_host_and_port_and_rpc_url(argc: &mut i32, argv: *mut *mut c_char, host: &mut Vec<u8>, port: &mut u16, rpcurl: &mut Vec<u8>, config: &mut RemoteConfig) {
+fn get_host_and_port_and_rpc_url(args: &mut Vec<&std::ffi::CStr>, host: &mut Vec<u8>, port: &mut u16, rpcurl: &mut Vec<u8>, config: &mut RemoteConfig) {
 //|     if (*argv[1] == '-')
 //|     {
-    // SAFETY: argv[1] is a NUL-terminated argument; tr_main has checked argc >= 2.
-    if unsafe { **argv.add(1) } == b'-' as c_char {
+    // tr_main has checked argc >= 2; a NUL-only argument has no first byte and is not an option.
+    let arg1: &std::ffi::CStr = args[1];
+    if arg1.to_bytes().first() == Some(&b'-') {
 //|         return;
         return;
 //|     }
     }
 //|
 //|     auto const sv = std::string_view{ argv[1] };
-    // SAFETY: argv[1] is a NUL-terminated argument string that outlives this call.
-    let sv = unsafe { shim::cstr_to_sv(*argv.add(1) as *const c_char) };
+    let sv = arg1.to_bytes();
 //|     if (tr_strv_starts_with(sv, "http://")) /* user passed in http rpc url */
 //|     {
     if tr_strv_starts_with__2(sv, b"http://") {
@@ -6851,17 +6850,7 @@ fn get_host_and_port_and_rpc_url(argc: &mut i32, argv: *mut *mut c_char, host: &
     }
 //|
 //|     argc -= 1;
-    *argc -= 1;
-//|
-//|     for (int i = 1; i < argc; ++i)
-//|     {
-    { let mut i: i32 = 1; while i < *argc {
-//|         argv[i] = argv[i + 1];
-        // SAFETY: argv has argc + 1 entries (argc was decremented once above), so i and i + 1 are in range.
-        unsafe { *argv.add(i as usize) = *argv.add((i + 1) as usize); }
-        i += 1;
-//|     }
-    } }
+    args.remove(1);
 //| }
 }
 //| } // namespace
@@ -6869,12 +6858,12 @@ fn get_host_and_port_and_rpc_url(argc: &mut i32, argv: *mut *mut c_char, host: &
 //|
 //| int tr_main(int argc, char* argv[])
 //| {
-fn tr_main(mut argc: i32, argv: *mut *mut c_char) -> i32 {
+fn tr_main(mut args: Vec<&std::ffi::CStr>) -> i32 {
 //|     tr_lib_init();
     tr_lib_init();
 //|
 //|     tr_locale_set_global("");
-    tr_locale_set_global(c"".as_ptr());
+    tr_locale_set_global(c"");
 //|
 //|     auto config = RemoteConfig{};
     let mut config = RemoteConfig::default();
@@ -6887,7 +6876,7 @@ fn tr_main(mut argc: i32, argv: *mut *mut c_char) -> i32 {
 //|
 //|     if (argc < 2)
 //|     {
-    if argc < 2 {
+    if args.len() < 2 {
 //|         show_usage();
         show_usage();
 //|         return EXIT_FAILURE;
@@ -6896,7 +6885,7 @@ fn tr_main(mut argc: i32, argv: *mut *mut c_char) -> i32 {
     }
 //|
 //|     get_host_and_port_and_rpc_url(argc, argv, host, port, rpcurl, config);
-    get_host_and_port_and_rpc_url(&mut argc, argv, &mut host, &mut port, &mut rpcurl, &mut config);
+    get_host_and_port_and_rpc_url(&mut args, &mut host, &mut port, &mut rpcurl, &mut config);
 //|
 //|     if (std::empty(host))
 //|     {
@@ -6917,15 +6906,14 @@ fn tr_main(mut argc: i32, argv: *mut *mut c_char) -> i32 {
     let rpcurl_c = shim::strings::c_str(&rpcurl);
 //|
 //|     return process_args(rpcurl.c_str(), argc, (char const* const*)argv, config);
-    return process_args(rpcurl_c.as_ptr(), argc, argv as *const *const c_char, &mut config);
+    return process_args(rpcurl_c.as_ptr(), &args, &mut config);
 //| }
 }
 
 // Entry point: tr_main is called from `fn main` with the process arguments (utils.rs:118-127 pattern, as show.rs).
 pub fn main() {
     let args: Vec<std::ffi::CString> = std::env::args_os().map(|arg| std::ffi::CString::new(std::os::unix::ffi::OsStringExt::into_vec(arg)).unwrap()).collect();
-    let mut argv: Vec<*mut c_char> = args.iter().map(|arg| arg.as_ptr() as *mut c_char).collect();
-    argv.push(std::ptr::null_mut());
-    let code = tr_main(args.len() as i32, argv.as_mut_ptr());
+    let cargs: Vec<&std::ffi::CStr> = args.iter().map(|arg| arg.as_c_str()).collect();
+    let code = tr_main(cargs);
     std::process::exit(code);
 }

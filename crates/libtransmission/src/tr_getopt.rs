@@ -77,23 +77,6 @@ fn opt_table(opts: &[tr_option]) -> &[tr_option] {
     let n = opts.iter().position(|o| o.val == 0).unwrap_or(opts.len());
     &opts[..n]
 }
-/// The C-style argv of a binary's entry point as `&CStr`s (argc entries, the C `main` contract).
-///
-/// # Safety
-/// `argv` holds `argc` entries, each a NUL-terminated string valid for `'a`.
-// SAFETY: contract documented in "# Safety" above.
-pub unsafe fn argv_cstrs<'a>(argc: i32, argv: *const *const c_char) -> Vec<&'a CStr> {
-    let mut v: Vec<&'a CStr> = Vec::new();
-    if argv.is_null() {
-        return v;
-    }
-    for i in 0..argc.max(0) as usize {
-        // SAFETY: i < argc and argv holds argc NUL-terminated entries (the caller's contract).
-        v.push(unsafe { CStr::from_ptr(*argv.add(i)) });
-    }
-    v
-}
-
 fn optind_get() -> i32 {
     return tr_optind.load(std::sync::atomic::Ordering::Relaxed);
 }
@@ -466,16 +449,10 @@ pub fn tr_getopt_usage(app_name: &[u8], description: &[u8], opts: &[tr_option]) 
 //| int tr_getopt(char const* usage, int argc, char const* const* argv, tr_option const* opts, char const** setme_optarg)
 // [deviation: tr_getopt.005]
 //| {
-/// `tr_getopt` over the C-style argv of a binary's entry point; `setme_optarg` is the argument's pointer into argv, or null.
-///
-/// # Safety
-/// `argv` holds `argc` entries, each a NUL-terminated string that outlives the call (the C `main` contract).
-// SAFETY: contract documented in "# Safety" above.
-pub unsafe fn tr_getopt_argv(usage: &[u8], argc: i32, argv: *const *const c_char, opts: &[tr_option], setme_optarg: &mut *const c_char) -> i32 {
-    // SAFETY: forwarded from this function's contract.
-    let args = unsafe { argv_cstrs(argc, argv) };
+/// `tr_getopt` for callers that keep the option argument as a C pointer into `args` (null when none); safe, the pointer is only produced here.
+pub fn tr_getopt_ptr(usage: &[u8], args: &[&CStr], opts: &[tr_option], setme_optarg: &mut *const c_char) -> i32 {
     let mut arg: Option<&CStr> = None;
-    let c = tr_getopt(usage, &args, opts, &mut arg);
+    let c = tr_getopt(usage, args, opts, &mut arg);
     *setme_optarg = arg.map_or(std::ptr::null(), |a| a.as_ptr());
     c
 }

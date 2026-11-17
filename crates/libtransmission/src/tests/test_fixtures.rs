@@ -114,11 +114,12 @@ break;
 //|                 if ("."sv != name && ".."sv != name)
 //|                 {
 // SAFETY: `name` is non-null (checked above) and NUL-terminated, as returned by tr_sys_dir_read_name().
-if sv!(".") != unsafe { cstr_to_sv(name) } && sv!("..") != unsafe { cstr_to_sv(name) } {
+let name_sv: &[u8] = unsafe { cstr_to_sv(name) };
+if sv!(".") != name_sv && sv!("..") != name_sv {
 //|                     auto const child = fmt::format("{:s}/{:s}"sv, path, name);
 // [deviation: test_fixtures.001]
 // SAFETY: `path` and `name` are NUL-terminated C strings.
-let child = format!("{}/{}", B(unsafe { cstr_to_sv(path) }), B(unsafe { cstr_to_sv(name) })).into_bytes();
+let child = format!("{}/{}", B(unsafe { cstr_to_sv(path) }), B(name_sv)).into_bytes();
 //|                     depthFirstWalk(child.c_str(), func);
 depthFirstWalk(c_str(&child).as_ptr(), func);
 //|                 }
@@ -1127,17 +1128,13 @@ impl Fixture for SessionTest {
 //| } // namespace libtransmission::test
 // [no-equivalent: namespace flattened]
 
-/// Borrow a C string from a raw `char*` produced by the C-shaped test APIs; null reads as "".
-pub(crate) fn cs<'a>(p: *const c_char) -> &'a std::ffi::CStr {
-    if p.is_null() {
-        return c"";
-    }
-    // SAFETY: callers pass NUL-terminated strings that outlive the returned borrow (test-only helper).
-    unsafe { std::ffi::CStr::from_ptr(p) }
-}
-
-/// Like `cs`, but keeps a null pointer as `None` (for `EXPECT_STREQ`).
+/// Borrow a C string from a raw `char*` produced by the C-shaped test APIs; null is `None` (for `EXPECT_STREQ`).
 pub(crate) fn cs_opt<'a>(p: *const c_char) -> Option<&'a std::ffi::CStr> {
     // SAFETY: callers pass null or a NUL-terminated string that outlives the borrow (test-only helper).
     if p.is_null() { None } else { Some(unsafe { std::ffi::CStr::from_ptr(p) }) }
+}
+
+/// `cs_opt` with null read as "".
+pub(crate) fn cs<'a>(p: *const c_char) -> &'a std::ffi::CStr {
+    cs_opt(p).unwrap_or(c"")
 }

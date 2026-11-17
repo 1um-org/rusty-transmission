@@ -580,15 +580,14 @@ pub static Config__storage: std::sync::LazyLock<Config__Units<StorageUnits>> = s
 //|
 //| std::optional<std::locale> tr_locale_set_global(char const* locale_name) noexcept
 //| {
-pub fn tr_locale_set_global(locale_name: *const c_char) -> Option<std_locale> {
+pub fn tr_locale_set_global(locale_name: &std::ffi::CStr) -> Option<std_locale> {
 //| #ifndef WORKAROUND_CLANG_TIDY_GH44701
 // [no-equivalent: preprocessor directive]
 //|     try
 //| #endif
 // [no-equivalent: preprocessor directive]
 //|     {
-// SAFETY: locale_name is the NUL-terminated locale name of the caller, as upstream.
-match std_locale::new(unsafe { std::ffi::CStr::from_ptr(locale_name as *const std::ffi::c_char) }) {
+match std_locale::new(locale_name) {
 Some(__loc) => {
 //|         return tr_locale_set_global(std::locale{ locale_name });
 return tr_locale_set_global__2(&__loc);

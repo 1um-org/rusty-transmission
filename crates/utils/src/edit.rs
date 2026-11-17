@@ -92,9 +92,8 @@ fn optarg_sv(optarg: *const c_char) -> Option<&'static [u8]> {
 
 // [deviation: edit.300]
 /// tr_getopt with this program's Usage and Options.
-fn getopt(argc: i32, argv: *const *const c_char, optarg: &mut *const c_char) -> i32 {
-    // SAFETY: Usage and Options are constants that outlive the call; argv comes from tr_main and tr_getopt only reads it.
-    unsafe { tr_getopt_argv(Usage.to_bytes(), argc, argv, &Options, optarg) }
+fn getopt(args: &[&std::ffi::CStr], optarg: &mut *const c_char) -> i32 {
+    tr_getopt_ptr(Usage.to_bytes(), args, &Options, optarg)
 }
 
 // [deviation: edit.300]
@@ -161,7 +160,7 @@ const _: () = assert!(Options[Options.len() - 2].val != 0);
 // [no-equivalent: anonymous namespace; its items are module-private]
 //| int parseCommandLine(app_options& opts, int argc, char const* const* argv)
 //| {
-fn parseCommandLine(opts: &mut app_options, argc: i32, argv: *const *const c_char) -> i32 {
+fn parseCommandLine(opts: &mut app_options, args: &[&std::ffi::CStr]) -> i32 {
 //|     int c;
     let mut c: i32;
 //|     char const* optarg;
@@ -170,7 +169,7 @@ fn parseCommandLine(opts: &mut app_options, argc: i32, argv: *const *const c_cha
 //|     while ((c = tr_getopt(Usage, argc, argv, std::data(Options), &optarg)) != TR_OPT_DONE)
 //|     {
     loop {
-        c = getopt(argc, argv, &mut optarg);
+        c = getopt(args, &mut optarg);
         // [deviation: edit.001] the while condition that assigns c becomes loop with an explicit break (see daemon.156).
         if c == TR_OPT_DONE as i32 {
             break;
@@ -207,7 +206,7 @@ fn parseCommandLine(opts: &mut app_options, argc: i32, argv: *const *const c_cha
 //|             break;
             114 /* 'r' */ => {
                 opts.replace[0] = optarg_sv(optarg);
-                c = getopt(argc, argv, &mut optarg);
+                c = getopt(args, &mut optarg);
 
                 if c != TR_OPT_UNK as i32 {
                     return 1;
@@ -675,9 +674,9 @@ fn setSource(metainfo: &mut tr_variant, source_value: &[u8]) -> bool {
 //|
 //| int tr_main(int argc, char* argv[])
 //| {
-fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
+fn tr_main(args: &[&std::ffi::CStr]) -> i32 {
 //|     tr_locale_set_global("");
-    tr_locale_set_global(c"".as_ptr());
+    tr_locale_set_global(c"");
 //|
 //|     int changedCount = 0;
     let mut changedCount: i32 = 0;
@@ -689,7 +688,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
     let mut options = app_options::default();
 //|     if (parseCommandLine(options, argc, (char const* const*)argv) != 0)
 //|     {
-    if parseCommandLine(&mut options, argc, argv) != 0 {
+    if parseCommandLine(&mut options, args) != 0 {
 //|         return EXIT_FAILURE;
         return libc::EXIT_FAILURE;
 //|     }
@@ -826,8 +825,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
 // Entry point: tr_main is called from `fn main` with the process arguments (daemon.rs precedent).
 pub fn main() {
     let args: Vec<std::ffi::CString> = std::env::args_os().map(|arg| std::ffi::CString::new(std::os::unix::ffi::OsStringExt::into_vec(arg)).unwrap()).collect();
-    let mut argv: Vec<*const c_char> = args.iter().map(|arg| arg.as_ptr()).collect();
-    argv.push(std::ptr::null());
-    let code = tr_main(args.len() as i32, argv.as_ptr());
+    let cargs: Vec<&std::ffi::CStr> = args.iter().map(|arg| arg.as_c_str()).collect();
+    let code = tr_main(&cargs);
     std::process::exit(code);
 }
