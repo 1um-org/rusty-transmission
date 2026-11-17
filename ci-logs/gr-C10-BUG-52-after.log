@@ -1,0 +1,26 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.87s
+     Running unittests src/lib.rs (target/linux/debug/build/daemon/46c17ecb6c870052/out/daemon-46c17ecb6c870052)
+
+running 4 tests
+test daemon::pidfile_tests::write_pidfile_reports_full_device ... ok
+test daemon::sigfd_tests::sigfd_is_closed_once ... ok
+test daemon_posix::error_tests::redirect_stdio_reports_missing_path ... ok
+test daemon_posix::error_tests::set_system_error_closes_parenthesis ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/transmission-daemon.rs (target/linux/debug/build/daemon/00bd1a9778446a42/out/transmission_daemon-00bd1a9778446a42)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests daemon
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

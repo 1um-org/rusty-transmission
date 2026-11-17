@@ -1,0 +1,13 @@
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.92s
+     Running unittests src/lib.rs (target/linux/debug/build/daemon/46c17ecb6c870052/out/daemon-46c17ecb6c870052)
+
+running 2 tests
+test daemon::sigfd_tests::sigfd_is_closed_once ... fatal runtime error: IO Safety violation: owned file descriptor already closed, aborting
+error: test failed, to rerun pass `-p daemon --lib`
+
+Caused by:
+  process didn't exit successfully: `/w/target/linux/debug/build/daemon/46c17ecb6c870052/out/daemon-46c17ecb6c870052` (signal: 6, SIGABRT: process abort signal)

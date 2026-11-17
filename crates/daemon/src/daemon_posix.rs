@@ -1,3 +1,4 @@
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use crate::*;
 use std::ffi::{c_char, c_int, c_short, c_void};
 //@ upstream: daemon/daemon-posix.cc
@@ -50,7 +51,7 @@ fn set_system_error(error: &mut tr_error, code: i32, message: &[u8]) {
 //|     error.set(code, fmt::format("{:s}: {:s} ({:d}", message, tr_strerror(code), code));
 // [deviation: daemon_posix.001] fmt::format replaced by bformat! with shim::B for the byte-string arguments; `{:s}` and `{:d}` become `{}` (libraries.md §5.1)
 // SAFETY: tr_strerror returns a NUL-terminated message that stays valid for this call.
-    error.set(code, bformat!("{}: {} ({}", shim::B(message), shim::B(unsafe { shim::cstr_to_sv(tr_strerror(code)) }), code));
+    error.set(code, bformat!("{}: {} ({})", shim::B(message), shim::B(unsafe { shim::cstr_to_sv(tr_strerror(code)) }), code));
 //| }
 }
 //|
@@ -143,17 +144,18 @@ impl tr_daemon {
 //|
 //|     sigfd_ = signalfd(-1, &mask, 0);
     // SAFETY: mask is a live sigset_t; -1 asks signalfd() for a new descriptor.
-    unsafe { (*this).sigfd_ = libc::signalfd(-1, &mask, 0) };
+    let sigfd = unsafe { libc::signalfd(-1, &mask, 0) };
 //|     if (sigfd_ < 0)
 //|         return false;
-    // SAFETY: this is the live tr_daemon the caller passed; the read is a short place expression.
-    if unsafe { (*this).sigfd_ } < 0 {
+    if sigfd < 0 {
         return false;
     }
+    // SAFETY: sigfd is a fresh descriptor returned by signalfd above and is owned by nothing else; sigfd_ is its only owner from now on.
+    unsafe { (*this).sigfd_ = Some(OwnedFd::from_raw_fd(sigfd)) };
 //|
 //|     sig_ev = event_new(base, sigfd_, EV_READ | EV_PERSIST, handle_signals, this);
     // SAFETY: base is the live event base created in start(), this is the live tr_daemon the caller passed (stored as the callback argument, which outlives the event), and sigfd_ is read as a short place expression.
-    *sig_ev = unsafe { event_new(base, (*this).sigfd_, (EV_READ | EV_PERSIST) as c_short, Some(handle_signals), this as *mut c_void) };
+    *sig_ev = unsafe { event_new(base, (*this).sigfd_.as_ref().map_or(-1, |fd| fd.as_raw_fd()), (EV_READ | EV_PERSIST) as c_short, Some(handle_signals), this as *mut c_void) };
 //|
 //|     return sig_ev != nullptr && event_add(sig_ev, nullptr) >= 0;
     // SAFETY: *sig_ev is the event created above, or null, and the timeout argument may be null.
@@ -224,12 +226,8 @@ impl tr_daemon {
 //|     if (sigfd_ >= 0)
 //|     {
         // SAFETY: this is the live tr_daemon the caller passed; the read is a short place expression.
-        if unsafe { (*this).sigfd_ } >= 0 {
-//|         close(sigfd_);
-            // SAFETY: sigfd_ is the signalfd descriptor opened by setup_signals, closed only here.
-            unsafe { libc::close((*this).sigfd_); }
-//|     }
-        }
+        // SAFETY: this is the live tr_daemon the caller passed; taking sigfd_ drops the OwnedFd, which closes the descriptor exactly once.
+        drop(unsafe { (*this).sigfd_.take() });
 //| #endif /* HAVE_SYS_SIGNALFD_H */
 // [no-equivalent: preprocessor directive]
 //| }
@@ -313,19 +311,9 @@ impl tr_daemon {
         {
 //|             int const fd = open("/dev/null", O_RDWR, 0);
             // SAFETY: the byte string is a NUL-terminated path, and the flags and mode are plain integers.
-            let fd: c_int = unsafe { libc::open(b"/dev/null\0".as_ptr() as *const c_char, libc::O_RDWR, 0) };
-//|             dup2(fd, STDIN_FILENO);
-            // SAFETY: fd is the descriptor opened above.
-            unsafe { libc::dup2(fd, libc::STDIN_FILENO); }
-//|             dup2(fd, STDOUT_FILENO);
-            // SAFETY: fd is the descriptor opened above.
-            unsafe { libc::dup2(fd, libc::STDOUT_FILENO); }
-//|             dup2(fd, STDERR_FILENO);
-            // SAFETY: fd is the descriptor opened above.
-            unsafe { libc::dup2(fd, libc::STDERR_FILENO); }
-//|             close(fd);
-            // SAFETY: fd is the descriptor opened above and is closed only here.
-            unsafe { libc::close(fd); }
+            if !redirect_stdio(c"/dev/null", error) {
+                return false;
+            }
 //|         }
         }
 //|
@@ -341,5 +329,43 @@ impl tr_daemon {
 //|     return true;
         return true;
 //| }
+    }
+}
+
+/// Points stdin, stdout and stderr at `path` (BUG-52, A14-B16). Returns false and sets `error` when the file cannot be opened.
+fn redirect_stdio(path: &std::ffi::CStr, error: &mut tr_error) -> bool {
+    // SAFETY: path is NUL-terminated; the flags and mode are plain integers.
+    let fd: c_int = unsafe { libc::open(path.as_ptr(), libc::O_RDWR, 0) };
+    if fd < 0 {
+        set_system_error(error, libtransmission::shim::errno(), b"open(/dev/null) failed");
+        return false;
+    }
+    for target in [libc::STDIN_FILENO, libc::STDOUT_FILENO, libc::STDERR_FILENO] {
+        // SAFETY: fd is the descriptor opened above and is still open.
+        unsafe { libc::dup2(fd, target) };
+    }
+    // SAFETY: fd is the descriptor opened above and is closed only here.
+    unsafe { libc::close(fd) };
+    true
+}
+
+#[cfg(test)]
+mod error_tests {
+    use super::*;
+
+    // BUG-52 (A14-B15): the "fork() failed" message lost its closing parenthesis.
+    #[test]
+    fn set_system_error_closes_parenthesis() {
+        let mut error = tr_error::new();
+        set_system_error(&mut error, 12, b"fork() failed");
+        assert!(error.message().ends_with(b"(12)"), "{:?}", String::from_utf8_lossy(error.message()));
+    }
+
+    // BUG-52 (A14-B16): a missing /dev/null must be reported, not ignored.
+    #[test]
+    fn redirect_stdio_reports_missing_path() {
+        let mut error = tr_error::new();
+        assert!(!redirect_stdio(c"/nonexistent-bug52/none", &mut error));
+        assert!(!error.message().is_empty());
     }
 }

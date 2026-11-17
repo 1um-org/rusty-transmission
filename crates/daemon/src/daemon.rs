@@ -51,7 +51,7 @@ use libtransmission::session::*;
 impl Default for tr_daemon {
     fn default() -> Self {
         Self {
-            sigfd_: -1,
+            sigfd_: None,
             seen_hup_: false,
             config_dir_: Vec::new(),
             settings_: tr_variant::default(),
@@ -71,12 +71,7 @@ impl Drop for tr_daemon {
 // [no-equivalent: preprocessor directive]
 //|         if (sigfd_ != -1)
 //|         {
-        if self.sigfd_ != -1 {
-//|             close(sigfd_);
-            // SAFETY: sigfd_ is the signalfd descriptor opened by setup_signals and is closed only here.
-            unsafe { libc::close(self.sigfd_); }
-//|         }
-        }
+        // sigfd_ is an Option<OwnedFd>: it is closed by its own drop, never twice (BUG-52, A14-B13).
 //| #endif /* signalfd API */
 // [no-equivalent: preprocessor directive]
 //|     }
@@ -133,7 +128,7 @@ impl Drop for tr_daemon {
 // [no-equivalent: declaration; definition in source section]
 //| };
 pub struct tr_daemon {
-    pub(crate) sigfd_: c_int,
+    pub(crate) sigfd_: Option<std::os::fd::OwnedFd>,
     seen_hup_: bool,
     config_dir_: Vec<u8>,
     settings_: tr_variant,
@@ -1702,8 +1697,7 @@ impl tr_daemon {
             // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
             printMessage__2(unsafe { (*this).log_stream_ }, TR_LOG_ERROR, MyName, &errmsg, file!().as_bytes(), line!() as i64);
 //|         cleanup_signals(sig_ev);
-            // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
-            unsafe { tr_daemon::cleanup_signals(this, sig_ev) };
+            release_early_exit(this, sig_ev);
 //|         return 1;
             return 1;
 //|     }
@@ -1778,8 +1772,7 @@ impl tr_daemon {
 //|         tr_sessionClose(session, 1);
             tr_sessionClose(session, 1);
 //|         cleanup_signals(sig_ev);
-            // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
-            unsafe { tr_daemon::cleanup_signals(this, sig_ev) };
+            release_early_exit(this, sig_ev);
 //|         return 1;
             return 1;
 //|     }
@@ -1805,6 +1798,8 @@ impl tr_daemon {
             // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
             printMessage__2(unsafe { (*this).log_stream_ }, TR_LOG_ERROR, MyName, Errmsg, file!().as_bytes(), line!() as i64);
 //|         return 1;
+            tr_sessionClose(session, 1);
+            release_early_exit(this, sig_ev);
             return 1;
 //|     }
         }
@@ -1824,18 +1819,14 @@ impl tr_daemon {
 //|             TR_SYS_FILE_WRITE | TR_SYS_FILE_CREATE | TR_SYS_FILE_TRUNCATE,
 //|             0666,
 //|             &error);
-            let fp: tr_sys_file_t = tr_sys_file_open(libtransmission::shim::strings::c_str(&sz_pid_filename).as_ptr(), (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_CREATE.0 as i32) | (TR_SYS_FILE_TRUNCATE.0 as i32), 0o666, Some(&mut error));
+            let mut created = false;
+            // SAFETY: getpid has no preconditions.
+            let out = unsafe { libc::getpid() }.to_string();
+            let saved = write_pidfile(libtransmission::shim::strings::c_str(&sz_pid_filename).as_ptr(), out.as_bytes(), &mut error, &mut created);
 //|
 //|         if (fp != TR_BAD_SYS_FILE)
 //|         {
-            if fp != TR_BAD_SYS_FILE {
-//|             auto const out = std::to_string(getpid());
-                // SAFETY: getpid has no preconditions.
-                let out = unsafe { libc::getpid() }.to_string();
-//|             tr_sys_file_write(fp, std::data(out), std::size(out), nullptr);
-                tr_sys_file_write(fp, out.as_ptr() as *const std::ffi::c_void, out.len() as u64, None, None);
-//|             tr_sys_file_close(fp);
-                tr_sys_file_close(fp, None);
+            if saved {
 //|             tr_logAddInfo(fmt::format(fmt::runtime(_("Saved pidfile '{path}'")), fmt::arg("path", sz_pid_filename)));
 // [deviation: daemon.205]
                 tr_logAddInfo!(libtransmission::shim::fmt_runtime(__!(b"Saved pidfile '{path}'"), &[("path", &libtransmission::shim::B(&sz_pid_filename) as &dyn std::fmt::Display)]));
@@ -1845,6 +1836,9 @@ impl tr_daemon {
 //|         else
 //|         {
             } else {
+                if created {
+                    let _ = std::fs::remove_file(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(&sz_pid_filename));
+                }
 //|             tr_logAddError(
 //|                 fmt::format(
 //|                     fmt::runtime(_("Couldn't save '{path}': {error} ({error_code})")),
@@ -2224,4 +2218,82 @@ pub fn main() {
     let cargs: Vec<&std::ffi::CStr> = args.iter().map(|arg| arg.as_c_str()).collect();
     let code = tr_main(&cargs);
     std::process::exit(code);
+}
+
+/// Writes `pid` to the pid file at `path` (BUG-52, A14-B12). Returns false and sets `error` when the file cannot be
+/// opened, written in full, or closed. `created` tells whether the file was opened, so the caller removes it on failure.
+fn write_pidfile(path: *const c_char, pid: &[u8], error: &mut tr_error, created: &mut bool) -> bool {
+    let fp: tr_sys_file_t = tr_sys_file_open(path, (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_CREATE.0 as i32) | (TR_SYS_FILE_TRUNCATE.0 as i32), 0o666, Some(&mut *error));
+    if fp == TR_BAD_SYS_FILE {
+        return false;
+    }
+    *created = true;
+    let mut written: u64 = 0;
+    let wrote = tr_sys_file_write(fp, pid.as_ptr() as *const std::ffi::c_void, pid.len() as u64, Some(&mut written), Some(&mut *error));
+    let closed = tr_sys_file_close(fp, Some(&mut *error));
+    if wrote && closed && written == pid.len() as u64 {
+        return true;
+    }
+    if error.message().is_empty() {
+        error.set(libc::ENOSPC, b"short write to pidfile".to_vec());
+    }
+    false
+}
+
+/// Tears down what start() set up before an early return (BUG-52, A14-B14): signals, then the event base.
+/// The caller passes the live tr_daemon that start() was called on.
+fn release_early_exit(this: *mut tr_daemon, sig_ev: *mut event) {
+    // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and is not borrowed here.
+    unsafe { tr_daemon::cleanup_signals(this, sig_ev) };
+    free_event_base(this);
+}
+
+/// Frees the event base on an early return from start() (BUG-52, A14-B14); the normal path frees it at the end.
+/// The caller passes the live tr_daemon that start() was called on.
+fn free_event_base(this: *mut tr_daemon) {
+    // SAFETY: this is the live tr_daemon start() was called on; the base is freed once and the field is cleared.
+    unsafe {
+        let base = (*this).ev_base_;
+        if !base.is_null() {
+            event_base_free(base);
+            (*this).ev_base_ = std::ptr::null_mut();
+        }
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod pidfile_tests {
+    use super::*;
+
+    // BUG-52 (A14-B12): a pid file that cannot be written in full must be reported as not saved.
+    #[test]
+    fn write_pidfile_reports_full_device() {
+        let mut error = tr_error::new();
+        let mut created = false;
+        assert!(!write_pidfile(c"/dev/full".as_ptr(), b"12345", &mut error, &mut created));
+        assert!(created);
+        assert!(!error.message().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod sigfd_tests {
+    use super::*;
+    use std::io::{Read, Write};
+
+    // BUG-52 (A14-B13): cleanup_signals and Drop both close sigfd_; the second close hits a reused fd.
+    #[test]
+    fn sigfd_is_closed_once() {
+        let (sig_r, sig_w) = std::io::pipe().expect("pipe");
+        let mut daemon = tr_daemon::default();
+        daemon.sigfd_ = Some(sig_r.into());
+        unsafe { tr_daemon::cleanup_signals(&mut daemon as *mut tr_daemon, std::ptr::null_mut()) };
+        // A later open reuses the descriptor number that cleanup_signals closed.
+        let (mut later_r, mut later_w) = std::io::pipe().expect("pipe");
+        drop(daemon);
+        later_w.write_all(b"x").expect("write");
+        let mut byte = [0u8; 1];
+        later_r.read_exact(&mut byte).expect("fd of a later pipe was closed by Drop");
+        drop(sig_w);
+    }
 }
