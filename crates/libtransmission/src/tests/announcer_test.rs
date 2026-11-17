@@ -25,6 +25,12 @@ use crate::*;
 use crate::announcer_common::*;
 //| #include <libtransmission/net.h>
 use crate::net::*;
+use crate::torrent::*;
+use crate::announcer::*;
+use crate::transmission::*;
+use crate::session::*;
+use crate::utils::tr_time;
+use crate::log::*;
 //|
 //| #include "test-fixtures.h"
 use super::test_fixtures::*;
@@ -442,4 +448,139 @@ const ResponseBenc: &[u8] = sv!("d5:filesd20:aaaaaaaaaaaaaaaaaaaad8:completei1e1
 //|     EXPECT_EQ(9, response.rows[2].downloads);
     EXPECT_EQ!(Some(9), response.rows[2].downloads);
 //| }
+});
+
+// [deviation: announcer.652] regression test for BUG-23 ANNOUNCER-B2: out-of-range tracker intervals are clamped
+TEST_F!(AnnouncerTest, parseHttpAnnounceResponseClampsIntervals, |this| {
+    const Body: &[u8] = sv!("d8:intervali9223372036854775807e12:min intervali-5e5:peers0:e");
+    let mut response = tr_announce_response::new();
+    tr_announcerParseHttpAnnounceResponse(&mut response, Body, LogName);
+    EXPECT_EQ!(i32::MAX as i64, response.interval);
+    EXPECT_EQ!(0, response.min_interval);
+});
+
+// [deviation: announcer.657] regression test for BUG-23 ANNOUNCER-B6: a peer port outside 0..=65535 is not wrapped
+TEST_F!(AnnouncerTest, parseHttpAnnounceResponseDropsBadPeerPort, |this| {
+    const Body: &[u8] = sv!("d5:peersld2:ip9:127.0.0.14:porti70000eeee");
+    let mut response = tr_announce_response::new();
+    tr_announcerParseHttpAnnounceResponse(&mut response, Body, LogName);
+    EXPECT_EQ!(0, response.pex.len());
+});
+
+// Rust-only regression tests for ANNOUNCER-B1..B5 and UB-announcer-200 (BUG-23); upstream has no such tests.
+fn bug23_set_trackers(tor: *mut tr_torrent, list: &str) {
+    let c = std::ffi::CString::new(list).unwrap();
+    assert!(tr_torrentSetTrackerList(tor, c.as_ptr()));
+}
+
+// the one raw access of these tests
+fn bug23_ref<'a, T>(p: *mut T) -> &'a mut T {
+    // SAFETY: every pointer passed is the live torrent, its announcer or session, exclusively used by the calling test
+    unsafe { &mut *p }
+}
+
+fn bug23_announcer(tor: *mut tr_torrent) -> &'static mut tr_torrent_announcer {
+    bug23_ref(bug23_ref(tor).torrent_announcer)
+}
+
+TEST_F!(SessionTest, phase6_announcer_reset_keeps_callback, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    ASSERT_TRUE!(!tor.is_null());
+    EXPECT_TRUE!(bug23_announcer(tor).callback.is_some());
+    bug23_set_trackers(tor, "http://b1.example/announce");
+    EXPECT_TRUE!(bug23_announcer(tor).callback.is_some());
+    tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+});
+
+TEST_F!(SessionTest, phase6_announcer_next_manual_announce_is_minimum, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    ASSERT_TRUE!(!tor.is_null());
+    bug23_set_trackers(tor, "http://b3a.example/announce\n\nhttp://b3b.example/announce");
+    let tiers = &mut bug23_announcer(tor).tiers;
+    ASSERT_EQ!(2, tiers.len());
+    tiers[0].isRunning = false;
+    tiers[0].manualAnnounceAllowedAt = 1;
+    tiers[1].isRunning = false;
+    EXPECT_EQ!(-1, tr_announcerNextManualAnnounce(tor));
+    tiers[0].isRunning = true;
+    tiers[0].manualAnnounceAllowedAt = 5000;
+    tiers[1].isRunning = true;
+    tiers[1].manualAnnounceAllowedAt = 3000;
+    EXPECT_EQ!(3000, tr_announcerNextManualAnnounce(tor));
+    tiers[0].isRunning = false;
+    tiers[1].isRunning = false;
+    tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+});
+
+TEST_F!(SessionTest, phase6_announcer_reset_merges_tier_events, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    ASSERT_TRUE!(!tor.is_null());
+    bug23_set_trackers(tor, "http://b4a.example/announce\n\nhttp://b4b.example/announce");
+    let tiers = &mut bug23_announcer(tor).tiers;
+    ASSERT_EQ!(2, tiers.len());
+    tiers[0].announce_events.clear();
+    tiers[1].announce_events.clear();
+    tiers[0].announce_events.push_back(TR_ANNOUNCE_EVENT_COMPLETED);
+    // merge both old tiers into one new tier
+    bug23_set_trackers(tor, "http://b4a.example/announce\nhttp://b4b.example/announce");
+    let tiers = &bug23_announcer(tor).tiers;
+    ASSERT_EQ!(1, tiers.len());
+    EXPECT_TRUE!(tiers[0].announce_events.iter().any(|e| *e == TR_ANNOUNCE_EVENT_COMPLETED));
+    tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+});
+
+TEST_F!(SessionTest, phase6_announcer_tracker_view_saturates_counts, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    ASSERT_TRUE!(!tor.is_null());
+    bug23_set_trackers(tor, "http://b5.example/announce");
+    let t = &mut bug23_announcer(tor).tiers[0].trackers[0];
+    t.set_seeder_count(Some(3_000_000_000));
+    t.set_leecher_count(Some(3_000_000_000));
+    t.set_download_count(Some(3_000_000_000));
+    t.set_downloader_count(Some(3_000_000_000));
+    let view = tr_announcerTracker(tor, 0);
+    EXPECT_EQ!(i32::MAX, view.seederCount);
+    EXPECT_EQ!(i32::MAX, view.leecherCount);
+    EXPECT_EQ!(i32::MAX, view.downloadCount);
+    EXPECT_EQ!(i32::MAX, view.downloader_count);
+    tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+});
+
+// ANNOUNCER-B2 end to end: a huge interval stored by onAnnounceDone must not overflow the time sums
+TEST_F!(SessionTest, phase6_announcer_done_huge_interval_clamped, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    ASSERT_TRUE!(!tor.is_null());
+    bug23_set_trackers(tor, "http://b2.example/announce");
+    let hash = *bug23_ref(tor).info_hash();
+    let tier_id = bug23_announcer(tor).tiers[0].id;
+    let mut response = tr_announce_response::new();
+    response.info_hash = hash;
+    response.did_connect = true;
+    response.interval = i64::MAX;
+    response.min_interval = i64::MAX;
+    let impl_ptr = bug23_ref(bug23_ref(tor).session).announcer_.as_deref().unwrap() as *const dyn tr_announcer as *mut tr_announcer_impl;
+    // SAFETY: impl_ptr is the live announcer of the session, which is a tr_announcer_impl
+    unsafe { tr_announcer_impl::onAnnounceDone(impl_ptr, tier_id, TR_ANNOUNCE_EVENT_NONE, true, &response) };
+    let tier = &bug23_announcer(tor).tiers[0];
+    EXPECT_EQ!(i32::MAX as i64, tier.announceIntervalSec);
+    EXPECT_EQ!(i32::MAX as i64, tier.announceMinIntervalSec);
+    EXPECT_TRUE!(tier.manualAnnounceAllowedAt > tr_time());
+    EXPECT_TRUE!(tier.announceAt > tr_time());
+    tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+});
+
+// UB-announcer-200: a null scrape error message logs an empty message instead of panicking
+TEST_F!(SessionTest, phase6_announcer_scrape_error_null_message, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    ASSERT_TRUE!(!tor.is_null());
+    bug23_set_trackers(tor, "http://ub200.example/announce");
+    let session = bug23_ref(tor).session;
+    let tier = &mut *bug23_announcer(tor).tiers[0];
+    // the message argument is only evaluated when debug logging is on
+    let old_level = tr_logGetLevel();
+    tr_logSetLevel(TR_LOG_DEBUG);
+    crate::announcer::on_scrape_done_helpers::on_scrape_error(session, tier, None);
+    tr_logSetLevel(old_level);
+    EXPECT_EQ!(1, tier.trackers[0].consecutive_failures);
+    tr_torrentRemove(tor, false, None, std::ptr::null_mut());
 });

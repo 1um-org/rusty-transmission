@@ -651,6 +651,7 @@ impl<'a> AnnounceHandler<'a> {
             log_name_: log_name,
             row_: None,
             pex_: tr_pex::new(),
+            pex_bad_port: false,
         };
 //|         }
         this
@@ -666,6 +667,7 @@ impl AnnounceHandler<'_> {
 //|
 //|             pex_ = {};
         self.pex_ = tr_pex::new();
+        self.pex_bad_port = false;
 //|
 //|             return true;
         return true;
@@ -682,7 +684,7 @@ impl AnnounceHandler<'_> {
 //|
 //|             if (pex_.is_valid())
 //|             {
-        if self.pex_.is_valid() {
+        if self.pex_.is_valid() && !self.pex_bad_port {
 //|                 response_.pex.push_back(pex_);
             self.response_.pex.push(self.pex_);
 //|                 pex_ = {};
@@ -706,14 +708,15 @@ impl AnnounceHandler<'_> {
 //|             {
         if self.base.pathIs((sv!("interval"),)) {
 //|                 response_.interval = static_cast<time_t>(value);
-            response.interval = value;
+            // [deviation: announcer.652] ANNOUNCER-B2: intervals are clamped to 0..=i32::MAX where they are parsed
+            response.interval = value.clamp(0, i32::MAX as i64);
 //|             }
         }
 //|             else if (pathIs("min interval"sv))
 //|             {
         else if self.base.pathIs((sv!("min interval"),)) {
 //|                 response_.min_interval = static_cast<time_t>(value);
-            response.min_interval = value;
+            response.min_interval = value.clamp(0, i32::MAX as i64);
 //|             }
         }
 //|             else if (pathIs("complete"sv))
@@ -741,7 +744,12 @@ impl AnnounceHandler<'_> {
 //|             {
         else if self.base.pathIs((sv!("peers"), AnnounceHandler__BasicHandler::ArrayKey, sv!("port"))) {
 //|                 pex_.socket_address.port_.set_host(static_cast<uint16_t>(value));
-            self.pex_.socket_address.port_.set_host(value as u16);
+            // [deviation: announcer.657] ANNOUNCER-B6: a port outside 0..=65535 leaves the port unset, so the entry is dropped
+            if let Ok(port) = u16::try_from(value) {
+                self.pex_.socket_address.port_.set_host(port);
+            } else {
+                self.pex_bad_port = true;
+            }
 //|             }
         }
 //|             else
@@ -852,6 +860,8 @@ pub struct AnnounceHandler<'a> {
     pub log_name_: &'a [u8],
     pub row_: Option<usize>,
     pub pex_: tr_pex,
+    // [deviation: announcer.657] ANNOUNCER-B6: set when the current peer entry has a port outside 0..=65535; the entry is then dropped
+    pub pex_bad_port: bool,
 }
 impl benc::Handler for AnnounceHandler<'_> {
     fn Int64(&mut self, a: i64, context: &benc::Handler__Context) -> bool {
@@ -1259,7 +1269,8 @@ impl ScrapeHandler<'_> {
 //|             {
     else if self.base.pathIs((sv!("flags"), sv!("min_request_interval"))) {
 //|                 response_.min_request_interval = static_cast<time_t>(value);
-        response.min_request_interval = value;
+        // [deviation: announcer.652] ANNOUNCER-B2: clamp to 0..=i32::MAX
+        response.min_request_interval = value.clamp(0, i32::MAX as i64);
 //|             }
     }
 //|             else

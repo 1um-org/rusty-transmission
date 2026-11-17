@@ -947,3 +947,5 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 
 - UB-cache-BUG-35: upstream Cache::read_block ignores loc.block_offset and serves spanning requests from the first block only (DISKIO-B1); fixed in audit (BUG-35, D-1209): DEV cache.006. Tests SessionTest.cacheReadUnalignedWithinBlock, SessionTest.cacheReadSpanningBlocks.
 - UB-cache-BUG-35b: upstream write_contiguous returns EINVAL for a removed torrent and close_torrent_files drops the flush result (DISKIO-B2); fixed in audit (BUG-35, D-1209): DEV cache.007, cache.008, session.459. Test SessionTest.cacheTrimSurvivesMissingTorrent.
+- UB-announcer-200: fixed in B03 (BUG-23, unit commit on B03-BUG-23). The scrape error log uses `errmsg.unwrap_or(b"")`, no panic on a null errmsg; the change is covered by the pre-existing DEV announcer.200 (tag announcer.200 in announcer.rs).
+- ANNOUNCER-B1 (BUG-23): upstream drops the tracker callback when resetTorrent replaces the announcer, so tracker events stop after a tracker-list edit. Fixed by DEV announcer.654.

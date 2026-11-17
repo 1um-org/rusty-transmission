@@ -1443,7 +1443,8 @@ return 0;
 //|          * The latter step is to increase the odds of several torrents coming
 //|          * due at the same time to improve multiscrape. */
 //|         auto ret = tr_time() + interval_secs;
-let mut ret: i64 = tr_time() + interval_secs;
+// [deviation: announcer.653] ANNOUNCER-B2: saturating sum / capped interval
+let mut ret: i64 = tr_time().saturating_add(interval_secs);
 //|         while (ret % 10U != 0U)
 //|         {
 while ret % 10 != 0 {
@@ -1854,7 +1855,8 @@ return tor_ref.is_running() && unsafe { (*tor_ref.torrent_announcer).canManualAn
 //| {
 pub fn tr_announcerNextManualAnnounce(tor: *const tr_torrent) -> i64 {
 //|     time_t ret = ~(time_t)0;
-let mut ret: i64 = !(0 as i64);
+// [deviation: announcer.655] ANNOUNCER-B3: start at the maximum, so the minimum over running tiers is returned
+let mut ret: i64 = i64::MAX;
 //|
 //|     for (auto const& tier : tor->torrent_announcer->tiers)
 //|     {
@@ -1872,7 +1874,8 @@ ret = std::cmp::min(ret, tier.manualAnnounceAllowedAt);
 }
 //|
 //|     return ret;
-return ret;
+// [deviation: announcer.655] ANNOUNCER-B3: no running tier gives -1
+return if ret == i64::MAX { -1 } else { ret };
 //| }
 }
 //|
@@ -2110,7 +2113,8 @@ interval = std::cmp::max(interval, unsafe { (*current_tracker).getRetryInterval(
 // [deviation: announcer.154]
 tr_logAddWarnTier!(tier, shim::fmt_runtime(tr_ngettext!(sv!("Announce error: {error} (Retrying in {count} second) ({url})"), sv!("Announce error: {error} (Retrying in {count} seconds) ({url})"), interval), &[("error", &shim::B(err) as &dyn std::fmt::Display), ("count", &interval as &dyn std::fmt::Display), ("url", &shim::B(&announce_url) as &dyn std::fmt::Display)]));
 //|         tier_announce_event_push(tier, e, tr_time() + interval);
-tier_announce_event_push(tier, e, tr_time() + interval);
+// [deviation: announcer.653] ANNOUNCER-B2: saturating sum / capped interval
+tier_announce_event_push(tier, e, tr_time().saturating_add(interval));
 //|     }
 }
 //| }
@@ -2296,7 +2300,8 @@ tr_logAddTraceTier!(tier, bformat!("Got announce response: connected:{} timeout:
 if response.min_interval != 0 {
 //|     {
 //|         tier->announceMinIntervalSec = response.min_interval;
-tier.announceMinIntervalSec = response.min_interval;
+// [deviation: announcer.653] ANNOUNCER-B2: clamp to i32::MAX; UDP counts are u32
+tier.announceMinIntervalSec = response.min_interval.min(i32::MAX as i64);
 //|     }
 }
 //|
@@ -2304,7 +2309,8 @@ tier.announceMinIntervalSec = response.min_interval;
 if response.interval != 0 {
 //|     {
 //|         tier->announceIntervalSec = response.interval;
-tier.announceIntervalSec = response.interval;
+// [deviation: announcer.653] ANNOUNCER-B2: clamp to i32::MAX
+tier.announceIntervalSec = response.interval.min(i32::MAX as i64);
 //|     }
 }
 //|
@@ -2317,7 +2323,8 @@ tier.lastAnnounceSucceeded = false;
 //|     tier->isAnnouncing = false;
 tier.isAnnouncing = false;
 //|     tier->manualAnnounceAllowedAt = now + tier->announceMinIntervalSec;
-tier.manualAnnounceAllowedAt = now + tier.announceMinIntervalSec;
+// [deviation: announcer.653] ANNOUNCER-B2: saturating sums
+tier.manualAnnounceAllowedAt = now.saturating_add(tier.announceMinIntervalSec);
 //|
 //|     if (response.external_ip)
 //|     {
@@ -2512,7 +2519,8 @@ tier.lastScrapeSucceeded = true;
 }
 //|         else if (tier->lastScrapeTime + tier->scrapeIntervalSec <= now)
 //|         {
-else if tier.lastScrapeTime + tier.scrapeIntervalSec <= now {
+// [deviation: announcer.653] ANNOUNCER-B2: saturating sum / capped interval
+else if tier.lastScrapeTime.saturating_add(tier.scrapeIntervalSec) <= now {
 //|             tier->scrapeSoon();
 tier.scrapeSoon();
 //|         }
@@ -2548,7 +2556,8 @@ let i = tier.announceIntervalSec;
 // [deviation: announcer.158]
 tr_logAddTraceTier!(tier, bformat!("Sending periodic reannounce in {} seconds", i));
 //|             tier_announce_event_push(tier, TR_ANNOUNCE_EVENT_NONE, now + i);
-announce_helpers::tier_announce_event_push(tier, TR_ANNOUNCE_EVENT_NONE, now + i);
+// [deviation: announcer.653] ANNOUNCER-B2: saturating sum / capped interval
+announce_helpers::tier_announce_event_push(tier, TR_ANNOUNCE_EVENT_NONE, now.saturating_add(i));
 //|         }
 }
 //|     }
@@ -2677,7 +2686,7 @@ drop(unsafe { Box::from_raw(ta) });
 // [no-equivalent: anonymous namespace; items are private]
 //| namespace on_scrape_done_helpers
 //| {
-mod on_scrape_done_helpers {
+pub(crate) mod on_scrape_done_helpers { // [deviation: announcer.200] visible to the UB-announcer-200 regression test
     use super::*;
 //| [[nodiscard]] TR_CONSTEXPR20 bool multiscrape_too_big(std::string_view errmsg)
 //| {
@@ -2722,7 +2731,7 @@ let authority: &[u8] = unsafe { &*(*current_tracker).announce_parsed.authority }
 let retry_interval: i64 = unsafe { (*current_tracker).getRetryInterval() };
 // [deviation: announcer.200]
 // [upstream-bug: UB-announcer-200]
-tr_logAddDebugTier!(tier, bformat!("Tracker '{}' scrape error: {} (Can retry in {} seconds)", B(authority), B(errmsg.expect("null errmsg reached the scrape error log")), retry_interval));
+tr_logAddDebugTier!(tier, bformat!("Tracker '{}' scrape error: {} (Can retry in {} seconds)", B(authority), B(errmsg.unwrap_or(b"")), retry_interval));
 //|     }
 } }
 //|
@@ -2927,7 +2936,8 @@ else {
 //|             tier->lastScrapeSucceeded = true;
 tier.lastScrapeSucceeded = true;
 //|             tier->scrapeIntervalSec = std::max(DefaultScrapeIntervalSec, response.min_request_interval);
-tier.scrapeIntervalSec = std::cmp::max(DefaultScrapeIntervalSec, response.min_request_interval);
+// [deviation: announcer.653] ANNOUNCER-B2: saturating sum / capped interval
+tier.scrapeIntervalSec = std::cmp::max(DefaultScrapeIntervalSec, response.min_request_interval.min(i32::MAX as i64));
 //|             tier->scheduleNextScrape();
 tier.scheduleNextScrape();
 //|             tr_logAddTraceTier(tier, fmt::format("Scrape successful. Rescraping in {} seconds.", tier->scrapeIntervalSec));
@@ -3403,6 +3413,11 @@ mod tracker_view_helpers {
     use super::*;
 //| [[nodiscard]] auto trackerView(tr_torrent const& tor, size_t tier_index, tr_tier const& tier, tr_tracker const& tracker)
 //| {
+// [deviation: announcer.656] ANNOUNCER-B5: counts saturate to i32::MAX instead of wrapping negative
+fn saturate_count(v: i64) -> i32 {
+    i32::try_from(v).unwrap_or(i32::MAX)
+}
+
 pub fn trackerView(tor: &tr_torrent, tier_index: usize, tier: &tr_tier, tracker: &tr_tracker) -> tr_tracker_view {
 //|     auto const& announce = tracker.announce_parsed;
 let announce = &tracker.announce_parsed;
@@ -3443,13 +3458,13 @@ view.isBackup = (tracker as *const tr_tracker) != tier.currentTracker__2();
 //|     view.lastScrapeStartTime = tier.lastScrapeStartTime;
 view.lastScrapeStartTime = tier.lastScrapeStartTime;
 //|     view.seederCount = tracker.seeder_count().value_or(-1);
-view.seederCount = tracker.seeder_count().unwrap_or(-1) as i32;
+view.seederCount = saturate_count(tracker.seeder_count().unwrap_or(-1));
 //|     view.leecherCount = tracker.leecher_count().value_or(-1);
-view.leecherCount = tracker.leecher_count().unwrap_or(-1) as i32;
+view.leecherCount = saturate_count(tracker.leecher_count().unwrap_or(-1));
 //|     view.downloadCount = tracker.download_count().value_or(-1);
-view.downloadCount = tracker.download_count().unwrap_or(-1) as i32;
+view.downloadCount = saturate_count(tracker.download_count().unwrap_or(-1));
 //|     view.downloader_count = tracker.downloader_count().value_or(-1);
-view.downloader_count = tracker.downloader_count().unwrap_or(-1) as i32;
+view.downloader_count = saturate_count(tracker.downloader_count().unwrap_or(-1));
 //|
 //|     if (view.isBackup)
 //|     {
@@ -3683,10 +3698,14 @@ let newer: *mut tr_torrent_announcer = unsafe { (*tor).torrent_announcer };
 //|     if (older != nullptr)
 //|     {
 if !older.is_null() {
+// [deviation: announcer.654] ANNOUNCER-B1: the callback moves to the replacement announcer, so tracker events survive a tracker-list edit
+// SAFETY: older and newer are live, as above; older is dropped below
+unsafe { (*newer).callback = (*older).callback.take(); }
 //|         for (auto& new_tier : newer->tiers)
 //|         {
 // SAFETY: newer is live, as just created
 for new_tier in unsafe { (*newer).tiers.iter_mut() } {
+let mut matched_old: Vec<&tr_tier> = Vec::new();
 //|             for (auto& new_tracker : new_tier.trackers)
 //|             {
 // the reference new_tracker is the place new_tier.trackers[ti] at each use; the range is evaluated once, as the range-for does
@@ -3714,19 +3733,34 @@ new_tier.trackers[ti].set_download_count(old_tracker_ref.download_count());
 new_tier.trackers[ti].set_downloader_count(old_tracker_ref.downloader_count());
 //|
 //|                     new_tier.announce_events = old_tier->announce_events;
-new_tier.announce_events = old_tier_ref.announce_events.clone();
 //|                     new_tier.announce_event_priority = old_tier->announce_event_priority;
-new_tier.announce_event_priority = old_tier_ref.announce_event_priority;
 //|
 //|                     auto const* const old_current = old_tier->currentTracker();
-let old_current: *const tr_tracker = old_tier_ref.currentTracker__2();
 //|                     new_tier.current_tracker_index_ = old_current == nullptr ? std::nullopt :
 //|                                                                                new_tier.indexOf(old_current->announce_url);
-// SAFETY: old_current is non-null in this branch and points to a live tracker of older, as upstream requires
-new_tier.current_tracker_index_ = if old_current.is_null() { None } else { new_tier.indexOf(unsafe { (*old_current).announce_url }) };
+// [deviation: announcer.658] ANNOUNCER-B4: tier state is not copied per matched tracker (last one wins); the old tiers matched are collected here and merged after the tracker loop
+if !matched_old.iter().any(|t| std::ptr::eq(*t, old_tier_ref)) { matched_old.push(old_tier_ref); }
 //|                 }
 }
 //|             }
+}
+// [deviation: announcer.658] ANNOUNCER-B4: the old tier whose current tracker is in the new tier (else the first matched) supplies the tier state; pending events of the other matched old tiers are merged in
+if !matched_old.is_empty() {
+let mut primary: &tr_tier = matched_old[0];
+let mut primary_current: Option<&tr_tracker> = None;
+for &ot in matched_old.iter() {
+let oc: Option<&tr_tracker> = ot.current_tracker_index_.map(|i| &ot.trackers[i]);
+if let Some(c) = oc { if new_tier.indexOf(c.announce_url).is_some() { primary = ot; primary_current = oc; break; } }
+}
+new_tier.announce_events = primary.announce_events.clone();
+new_tier.announce_event_priority = primary.announce_event_priority;
+new_tier.current_tracker_index_ = primary_current.and_then(|c| new_tier.indexOf(c.announce_url));
+let now_merge = tr_time();
+for &ot in matched_old.iter() {
+if std::ptr::eq(ot, primary) { continue; }
+let events: std::collections::VecDeque<tr_announce_event> = ot.announce_events.clone();
+for e in events { announce_helpers::tier_announce_event_push(new_tier, e, now_merge); }
+}
 }
 //|         }
 }
