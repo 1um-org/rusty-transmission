@@ -1966,8 +1966,11 @@ return interval;
 //| {
 pub fn rpc_server_start_retry_cancel(server: *mut tr_rpc_server) {
 //|     server->start_retry_timer.reset();
-// SAFETY: server is live; dropping the boxed timer cancels it, and no reference into the old timer is held
-unsafe { (*server).start_retry_timer = None };
+// [deviation: rpc_server.260] BUG-16a (A05-B7): the retry timer is stopped, not dropped: this runs inside that timer's own callback (start_server succeeded), and dropping the running timer would free the executing closure; the timer is dropped with the server
+// SAFETY: server is live; the timer is only stopped (no reference into it is kept), so it stays valid even while its own callback is running
+if let Some(t) = unsafe { (*server).start_retry_timer.as_mut() } {
+    t.stop();
+}
 //|     server->start_retry_counter = 0;
 // SAFETY: server is live; plain integer field write
 unsafe { (*server).start_retry_counter = 0 };

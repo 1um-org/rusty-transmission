@@ -1,0 +1,108 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.73s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 13 tests
+test tests::timer_test::TimerTest_BUG16a_failedEventAddKeepsTimerStopped ... ok
+test tests::timer_test::TimerTest_BUG16a_restartFromCallback ... ok
+test tests::timer_test::TimerTest_DISABLED_repeatingThenSingleShot ... ignored
+test tests::timer_test::TimerTest_DISABLED_restartWithDifferentInterval ... ignored
+test tests::timer_test::TimerTest_DISABLED_restartWithSameInterval ... ignored
+test tests::timer_test::TimerTest_DISABLED_singleShotStop ... ignored
+test tests::timer_test::TimerTest_canInstantiate ... ok
+test tests::timer_test::TimerTest_destroyedTimersStop ... ok
+test tests::timer_test::TimerTest_repeatingCallsCallback ... ok
+test tests::timer_test::TimerTest_repeatingHonorsInterval ... ok
+test tests::timer_test::TimerTest_repeatingStop ... ok
+test tests::timer_test::TimerTest_singleShotCallsCallback ... ok
+test tests::timer_test::TimerTest_singleShotHonorsInterval ... ok
+
+test result: ok. 9 passed; 0 failed; 4 ignored; 0 measured; 831 filtered out; finished in 1.24s
+
+[2026-11-17T21:21:42.239+0000] timer_ev.rs:209: EvTimer: the timer has no event base; not started
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.18s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 21 tests
+test session_thread::p6_session_thread_tests::dropping_with_work_pending_runs_or_discards_it_without_hanging ... ok
+test session_thread::p6_session_thread_tests::queued_work_runs_in_order_on_the_session_thread ... ok
+test session_thread::p6_session_thread_tests::run_from_another_thread_queues_and_run_from_session_thread_is_inline ... ok
+test tests::rpc_test::RpcTest_sessionGet ... ok
+test tests::session_alt_speeds_test::SessionAltSpeedsTest_canActivate ... ok
+test tests::session_alt_speeds_test::SessionAltSpeedsTest_canInstantiate ... ok
+test tests::session_alt_speeds_test::SessionAltSpeedsTest_canSchedule ... ok
+test tests::session_test::SessionTest_claimsAConfigDirItHadToCreate ... ok
+test tests::session_test::SessionTest_doesNotOwnAConfigDirAnotherSessionHolds ... ok
+test tests::session_test::SessionTest_doesNotWriteToAConfigDirAnotherSessionHolds ... ok
+test tests::session_test::SessionTest_getDefaultSettingsIncludesSubmodules ... ok
+test tests::session_test::SessionTest_honorsSettings ... ok
+test tests::session_test::SessionTest_loadTorrentsThenMagnets ... ok
+test tests::session_test::SessionTest_p6BandwidthGroupLimitsSurviveRestart ... ok
+test tests::session_test::SessionTest_peerId ... ok
+test tests::session_test::SessionTest_propertiesApi ... ok
+test tests::session_test::SessionTest_releasesTheConfigDirWhenItCloses ... ok
+test tests::session_test::SessionTest_savesSettings ... ok
+test tests::session_test::SessionTest_sessionId ... ok
+test tests::session_test::SessionTest_startsOnAConfigDirItCannotLock ... ok
+test torrent_ctor::p6_ctor_tests::null_c_strings_read_as_empty_and_fallbacks_come_from_the_session ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 823 filtered out; finished in 16.17s
+
+[2026-11-17T21:22:01.602+0000] ip_cache.rs:938: Cached IPv4 source address 192.168.215.4
+[2026-11-17T21:22:01.602+0000] session.rs:4509: Listening to incoming peer connections on 0.0.0.0:56960
+[2026-11-17T21:22:01.602+0000] session.rs:4509: Listening to incoming peer connections on [::]:56960
+[2026-11-17T21:22:01.603+0000] port_forwarding.rs:517: State changed from 'Not forwarded' to 'Starting'
+[2026-11-17T21:22:01.603+0000] tr_udp.rs:435: Bound UDP IPv4 address 0.0.0.0:56960
+[2026-11-17T21:22:01.603+0000] tr_udp.rs:514: Bound UDP IPv6 address [::]:56960
+[2026-11-17T21:22:01.604+0000] tr_lpd.rs:749: Couldn't initialize IPv6 LPD: No such device (19)
+[2026-11-17T21:22:01.682+0000] session_alt_speeds.rs:632: Time to turn off turtle mode
+[2026-11-17T21:22:01.682+0000] rpc_server.rs:2239: Added '127.0.0.1' to host whitelist
+[2026-11-17T21:22:01.682+0000] rpc_server.rs:2239: Added '::1' to host whitelist
+[2026-11-17T21:22:01.682+0000] rpc_server.rs:2516: Serving RPC and Web requests on 0.0.0.0:9091/transmission/
+[2026-11-17T21:22:01.682+0000] rpc_server.rs:2145: Listening for RPC and Web requests on '0.0.0.0:9091'
+[2026-11-17T21:22:01.682+0000] rpc_server.rs:2525: Whitelist enabled
+[2026-11-17T21:22:01.682+0000] session.rs:6591: Transmission version 4.1.4 (0) shutting down
+[2026-11-17T21:22:01.682+0000] rpc_server.rs:2199: Stopped listening for RPC and Web requests on '0.0.0.0:9091'
+[2026-11-17T21:22:02.516+0000] ip_cache.rs:651: Cached IPv4 global address 201.92.135.216
+[2026-11-17T21:22:02.528+0000] ip_cache.rs:651: Cached IPv4 global address 201.92.135.216
+[2026-11-17T21:22:02.535+0000] session.rs:6591: Transmission version 4.1.4 (0) shutting down
+[2026-11-17T21:22:02.598+0000] web.rs:736: Will verify tracker certs using envvar CURL_CA_BUNDLE: none
+[2026-11-17T21:22:02.598+0000] web.rs:738: NB: this only works if you built against libcurl with openssl or gnutls, NOT nss
+[2026-11-17T21:22:02.598+0000] web.rs:740: NB: Invalid certs will appear as 'Could not connect to tracker' like many other errors
+[2026-11-17T21:22:02.599+0000] rpc_server.rs:2239: Added '127.0.0.1' to host whitelist
+[2026-11-17T21:22:02.599+0000] rpc_server.rs:2239: Added '::1' to host whitelist
+[2026-11-17T21:22:03.415+0000] utils.rs:676: Couldn't read '/tmp/transmission-test-Bz8hau/p6-bandwidth-groups/settings.json': No such file or directory (2)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.86s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 844 filtered out; finished in 0.00s
+
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
+   Compiling tr-libdeflate-sys v0.1.0 (/w/crates/tr-libdeflate-sys)
+   Compiling tr-curl-sys v0.1.0 (/w/crates/tr-curl-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
+   Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
+    Checking libc v0.2.191
+   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 48.19s
+   Compiling line-check v0.1.0 (/w/tools/line-check)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.71s
+OK crates/libtransmission/src/timer_ev.rs (2 sections, 207 lines)
+OK crates/libtransmission/src/session.rs (2 sections, 3830 lines)
+OK crates/libtransmission/src/rpc_server.rs (2 sections, 1257 lines)
+OK crates/libtransmission/src/tests/timer_test.rs (1 sections, 369 lines)
+LINECHECK-OK

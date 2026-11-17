@@ -1,0 +1,24 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.88s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 13 tests
+test tests::timer_test::TimerTest_BUG16a_failedEventAddKeepsTimerStopped ... ok
+test tests::timer_test::TimerTest_BUG16a_restartFromCallback ... ok
+test tests::timer_test::TimerTest_DISABLED_repeatingThenSingleShot ... ignored
+test tests::timer_test::TimerTest_DISABLED_restartWithDifferentInterval ... ok
+test tests::timer_test::TimerTest_DISABLED_restartWithSameInterval ... ok
+test tests::timer_test::TimerTest_DISABLED_singleShotStop ... ignored
+test tests::timer_test::TimerTest_canInstantiate ... ok
+test tests::timer_test::TimerTest_destroyedTimersStop ... ok
+test tests::timer_test::TimerTest_repeatingCallsCallback ... ok
+test tests::timer_test::TimerTest_repeatingHonorsInterval ... ok
+test tests::timer_test::TimerTest_repeatingStop ... ok
+test tests::timer_test::TimerTest_singleShotCallsCallback ... ok
+test tests::timer_test::TimerTest_singleShotHonorsInterval ... ok
+
+test result: ok. 11 passed; 0 failed; 2 ignored; 0 measured; 831 filtered out; finished in 2.35s
+
+[2026-11-17T21:24:57.473+0000] timer_ev.rs:209: EvTimer: the timer has no event base; not started
+FMT-RC=0

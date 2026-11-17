@@ -130,9 +130,12 @@ impl EvTimer {
         }));
         // SAFETY: this_ptr is the box leaked above; base_ is a live event_base supplied by the caller; this_ptr outlives the event (the event is freed by evtimer_'s deleter before the object is released); libevent contract.
         unsafe {
-            (*this_ptr).evtimer_ = evhelpers::event_unique_ptr::new(
-                event_new((*this_ptr).base_, -1, EvTimer::events((*this_ptr).is_repeating_), Some(EvTimer::onTimer), this_ptr as *mut c_void)
-            );
+            let ev = event_new((*this_ptr).base_, -1, EvTimer::events((*this_ptr).is_repeating_), Some(EvTimer::onTimer), this_ptr as *mut c_void);
+            // [deviation: timer_ev.001] BUG-16a (DHT-UDP-B10): a null event_new result is an allocation failure (a later event_add(NULL) would crash inside libevent)
+            if ev.is_null() {
+                std::alloc::handle_alloc_error(std::alloc::Layout::new::<[u8; 64]>());
+            }
+            (*this_ptr).evtimer_ = evhelpers::event_unique_ptr::new(ev);
         }
 //|     }
         // SAFETY: this_ptr was leaked above and is reclaimed exactly once, here, as the returned box.
@@ -166,7 +169,11 @@ impl EvTimer {
 //|
 //|         event_del(evtimer_.get());
 // SAFETY: evtimer_ holds the live event created in the constructor; libevent contract.
-        unsafe { event_del(self.evtimer_.get()) };
+        let del_rc = unsafe { event_del(self.evtimer_.get()) };
+        // [deviation: timer_ev.001] BUG-16a (DHT-UDP-B10): the event_del result is checked and logged
+        if del_rc != 0 {
+            tr_logAddError!(bformat!("EvTimer: event_del failed ({})", del_rc));
+        }
 //|
 //|         is_running_ = false;
         self.is_running_ = false;
@@ -197,8 +204,17 @@ impl EvTimer {
 //|         tv.tv_usec = static_cast<decltype(tv.tv_usec)>(duration_cast<microseconds>(interval_ - secs).count());
         tv.tv_usec = duration_cast::<microseconds>(self.interval_ - milliseconds::from(secs)).count() as libc::suseconds_t;
 //|         evtimer_add(evtimer_.get(), &tv);
+        // [deviation: timer_ev.001] BUG-16a (DHT-UDP-B10): an event without a base is never passed to event_add (it crashes inside libevent), and is_running_ is set only when event_add succeeds
+        if self.base_.is_null() {
+            tr_logAddError!(bformat!("EvTimer: the timer has no event base; not started"));
+            return;
+        }
         // SAFETY: evtimer_ holds the live event created in the constructor and tv outlives the call; libevent contract.
-        unsafe { event_add(self.evtimer_.get(), &tv as *const libc::timeval as *const _) };
+        let add_rc = unsafe { event_add(self.evtimer_.get(), &tv as *const libc::timeval as *const _) };
+        if add_rc != 0 {
+            tr_logAddError!(bformat!("EvTimer: event_add failed ({})", add_rc));
+            return;
+        }
 //|
 //|         is_running_ = true;
         self.is_running_ = true;
@@ -331,28 +347,34 @@ impl EvTimer {
     // SAFETY: vself is the `*mut EvTimer` that event_new()/event_assign() were given, and the timer is alive while its event can fire.
     unsafe extern "C" fn onTimer(_: evutil_socket_t, _: c_short, vself: *mut c_void) {
 //|         static_cast<EvTimer*>(vself)->handleTimer();
-        (*(vself as *mut EvTimer)).handleTimer();
+        // [deviation: timer_ev.002] BUG-16a (DHT-UDP-B1): no `&mut EvTimer` is formed across the callback; the callback may restart or reconfigure this timer through its owner
+        EvTimer::handleTimer(vself as *mut EvTimer);
 //|     }
     } }
 //|
 //|     void handleTimer()
 //|     {
 impl EvTimer {
-    fn handleTimer(&mut self) {
+    // SAFETY: `this` is the live timer whose event fired; it stays valid for the call except that the callback itself may drop it only if it never touches it afterwards (it is not touched here after the call).
+    unsafe fn handleTimer(this: *mut Self) {
 //|         is_running_ = is_repeating_;
-        self.is_running_ = self.is_repeating_;
+        (*this).is_running_ = (*this).is_repeating_;
 //|
 //|         TR_ASSERT(callback_);
-        TR_ASSERT!(self.callback_.is_some());
+        TR_ASSERT!((*this).callback_.is_some());
 //|         callback_();
-        (self.callback_.as_mut().unwrap())();
+        let callback: *mut dyn FnMut() = match (*this).callback_.as_mut() {
+            Some(cb) => &mut **cb as *mut dyn FnMut(),
+            None => return,
+        };
+        (*callback)();
 //|     }
     } }
 //|
 //|     [[nodiscard]] constexpr bool isRunning() const noexcept
 //|     {
 impl EvTimer {
-    fn isRunning(&self) -> bool {
+    pub(crate) fn isRunning(&self) -> bool {
 //|         return is_running_;
         return self.is_running_;
 //|     }

@@ -332,7 +332,7 @@ TEST_F!(TimerTest, repeatingHonorsInterval, |this| {
 //| // TODO(ckerr): flaky test should be fixed instead of disabled
 //| TEST_F(TimerTest, DISABLED_restartWithDifferentInterval)
 //| {
-TEST_F!(#[ignore] TimerTest, DISABLED_restartWithDifferentInterval, |this| {
+TEST_F!(TimerTest, DISABLED_restartWithDifferentInterval, |this| {
 //|     auto timer_maker = EvTimerMaker{ evbase_.get() };
     let mut timer_maker = EvTimerMaker::new(this.evbase_.get());
 //|     auto timer = timer_maker.create();
@@ -388,7 +388,7 @@ TEST_F!(#[ignore] TimerTest, DISABLED_restartWithDifferentInterval, |this| {
 //| // TODO(ckerr): flaky test should be fixed instead of disabled
 //| TEST_F(TimerTest, DISABLED_restartWithSameInterval)
 //| {
-TEST_F!(#[ignore] TimerTest, DISABLED_restartWithSameInterval, |this| {
+TEST_F!(TimerTest, DISABLED_restartWithSameInterval, |this| {
 //|     auto timer_maker = EvTimerMaker{ evbase_.get() };
     let mut timer_maker = EvTimerMaker::new(this.evbase_.get());
 //|     auto timer = timer_maker.create();
@@ -672,3 +672,36 @@ TEST_F!(TimerTest, destroyedTimersStop, |this| {
 //|
 //| } // namespace libtransmission::test
 // [no-equivalent: namespace flattened]
+
+// [BUG-16a] regression tests (no upstream counterpart)
+// DHT-UDP-B10: a failed event_add (event without a base) must not leave the timer marked as running
+TEST_F!(TimerTest, BUG16a_failedEventAddKeepsTimerStopped, |_this| {
+    let mut timer = EvTimer::new(std::ptr::null_mut());
+    timer.set_callback(Box::new(|| {}));
+    timer.start();
+    let running = timer.isRunning();
+    // an event without a base cannot be freed by libevent (event_del dereferences the base), so leak it
+    std::mem::forget(timer);
+    EXPECT_FALSE!(running);
+});
+
+// DHT-UDP-B1: a callback that restarts its own timer through a second pointer keeps the timer alive
+TEST_F!(TimerTest, BUG16a_restartFromCallback, |this| {
+    let mut timer_maker = EvTimerMaker::new(this.evbase_.get());
+    let mut timer = timer_maker.create();
+    let timer__p: *mut Box<dyn Timer> = timer.as_mut().unwrap();
+    let mut n_calls = 0usize;
+    let n_calls__p: *mut usize = &mut n_calls;
+    timer.as_mut().unwrap().set_callback(Box::new(move || {
+        // SAFETY: timer and n_calls outlive the callbacks (the wait below ends before they drop)
+        unsafe {
+            *n_calls__p += 1;
+            if *n_calls__p < 3 {
+                (*timer__p).start_single_shot(milliseconds(10));
+            }
+        }
+    }));
+    timer.as_mut().unwrap().start_single_shot(milliseconds(10));
+    waitFor__3(this.evbase_.get(), &mut || n_calls >= 3, milliseconds(5000));
+    EXPECT_EQ!(3usize, n_calls);
+});

@@ -6544,7 +6544,11 @@ pub unsafe fn closeImplPart2(this: *mut tr_session, closed_promise: *mut shim::P
         return;
     }
 
-    (*this).save_timer_ = None;
+    // [deviation: session.560] BUG-16a (SESSION-B6): this runs inside save_timer_'s own callback, so the timer is stopped and its drop is deferred to the session thread queue instead of freeing the running timer and its executing closure here
+    if let Some(mut t) = (*this).save_timer_.take() {
+        t.stop();
+        tr_session::queue_session_thread(this, move || drop(t));
+    }
 
     (*this).announcer_ = None;
     (*this).announcer_udp_ = None;
