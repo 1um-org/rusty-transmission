@@ -9,6 +9,8 @@ Overview: rules, policy, decisions, gates, summary, batches and unit index. Unit
 
 Sources: `handover/coord-brief-audit.md` (STEP 4), `handover/phase-6.md` §1, 3a, 5-8, all 17 files in `docs/audit/review/`, `docs/audit/housekeeping.md`, `scripts/upstream-watch.py`, `handover/upstream-watch.md`, `docs/phase6/shutdown-timing.md`.
 
+Live state and handovers: `handover/` (batch wip `handover/audit-batch-<id>-wip.md`, COORD handovers `handover/coord-<n>.md`; ops rules `RULEBOOK-OPS.md`).
+
 ## 1. Global rules (binding for every unit)
 
 1. **No feature is removed.**
