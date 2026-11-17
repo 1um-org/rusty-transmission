@@ -17,3 +17,8 @@
 
 ## Unsafe counts
 - peer_mgr.rs: 262 before this unit, 259 after (down).
+
+## Regression test (added after the fix)
+- `SessionTest_a11_bug02_known_peer_from_count_after_prune` in tests/peer_mgr_wishlist_test.rs: 45 peers from 3 sources, peer_limit 5 (max 15), `peer_info_pulse`; total `known_peer_from_count` must be 15 afterwards. Fails on 429b5fe^ (counts stay 45), passes on head.
+- The i8 availability clamp needs 128 live peer objects (not single-threaded testable here); lock order needs no test.
+- Evidence: ci-logs/gr-A11-BUG-02-before.log (FAILED), ci-logs/gr-A11-BUG-02-after.log (ok); `peer_mgr` tests 43 passed; clippy, fmt, devcheck clean (ci-logs/a11-BUG-02t-*).

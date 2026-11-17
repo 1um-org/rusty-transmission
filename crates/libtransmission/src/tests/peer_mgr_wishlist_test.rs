@@ -4796,3 +4796,34 @@ TEST_F!(PeerMgrWishlistTest, requestOverFullyRequestedPieceDoesNotUnwrapEmptySet
     let spans = wishlist.next(10, &mut PeerMgrWishlistTest::PeerHasAllPieces);
     EXPECT_TRUE!(spans.is_empty());
 });
+
+// A11 BUG-02: after peer_info_pulse prunes the connectable pool, known_peer_from_count must be recomputed from the
+// pruned pool (it used to keep counting the erased entries). Lock order and the i8 availability clamp need no
+// single-threaded test beyond this: the clamp needs 128 live peer objects.
+TEST_F!(SessionTest, a11_bug02_known_peer_from_count_after_prune, |this| {
+    use crate::peer_mgr::*;
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    ASSERT_TRUE!(!tor.is_null());
+    // SAFETY: tor is a live torrent of the fixture session; the swarm and manager are live while it is.
+    unsafe {
+        (*tor).set_peer_limit(5); // not done: max peer info count is 15
+        let sources = [TR_PEER_FROM_PEX, TR_PEER_FROM_DHT, TR_PEER_FROM_TRACKER];
+        for i in 0..45u8 {
+            let addr = format!("8.8.{}.{}:51413", 1 + i / 15, 1 + i);
+            let mut pex = tr_pex::new();
+            pex.socket_address = crate::net::tr_socket_address::from_string(addr.as_bytes()).unwrap();
+            let n = tr_peerMgrAddPex(tor, sources[(i % 3) as usize], &pex, 1);
+            ASSERT_EQ!(1usize, n);
+        }
+        let total = |s: &tr_swarm_stats| s.known_peer_from_count.iter().map(|&c| c as usize).sum::<usize>();
+        EXPECT_EQ!(45usize, total(&tr_swarmGetStats((*tor).swarm)));
+        tr_peerMgr::peer_info_pulse((*this.session_).peer_mgr_.ptr_);
+        let after = tr_swarmGetStats((*tor).swarm);
+        EXPECT_EQ!(15usize, total(&after));
+        // pruning keeps entries of every source or none: no source may still count more than it holds
+        for c in after.known_peer_from_count.iter() {
+            EXPECT_TRUE!(*c <= 15);
+        }
+    }
+    tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+});
