@@ -371,8 +371,10 @@ let tor: *mut tr_torrent = unsafe { (*self.torrents_).get(torrent_id) };
 //|     if (tor == nullptr)
 //|     {
 if tor.is_null() {
+// [deviation: cache.007] the torrent left the registry: its span is dropped by the caller, and must not fail other torrents' writes.
+tr_logAddError!(bformat!("Dropping cached blocks of removed torrent {}", torrent_id));
+return 0;
 //|         return EINVAL;
-return libc::EINVAL;
 //|     }
 }
 //|
@@ -478,7 +480,7 @@ self.cache_writes_.set(self.cache_writes_.get().wrapping_add(1));
 self.cache_write_bytes_.set(self.cache_write_bytes_.get().wrapping_add(self.blocks_[iter].buf.as_deref().unwrap().len()));
 //|
 //|     return cache_trim();
-return self.cache_trim();
+return self.cache_trim_for(Some(tor_id));
 //| }
 } }
 //|
@@ -517,16 +519,32 @@ pub unsafe fn read_block(this: *mut Cache, tor: &tr_torrent, loc: &tr_block_info
 //|     if (auto const iter = get_block(tor, loc); iter != std::end(blocks_))
 //|     {
 // SAFETY: this is live (see the function note); the borrow ends with the call.
-{ let iter: usize = unsafe { (*this).get_block(tor, loc) }; if iter != unsafe { (*this).blocks_.len() } {
+// SAFETY: this is live (see the function note); this exclusive borrow ends before tr_ioRead below.
+let me: &mut Cache = unsafe { &mut *this };
+{ let iter: usize = me.get_block(tor, loc); if iter != me.blocks_.len() {
 //|         std::copy_n(std::begin(*iter->buf), len, setme);
 // SAFETY: setme has room for len bytes, as upstream read_block requires.
-let _ = unsafe { shim::copy_n(&(&(*this).blocks_)[iter].buf.as_deref().unwrap()[..], len, setme) };
+// [deviation: cache.006] serve from block_offset, and only when the whole request lies inside the cached block.
+let off: usize = loc.block_offset as usize;
+if off + len <= me.blocks_[iter].buf.as_deref().unwrap().len() {
+// SAFETY: setme has room for len bytes (see above).
+let _ = unsafe { shim::copy_n(&me.blocks_[iter].buf.as_deref().unwrap()[off..off + len], len, setme) };
 //|         return {};
 return 0;
+}
 //|     }
 } }
 //|
 //|     return tr_ioRead(tor, loc, len, setme);
+// [deviation: cache.006] flush the cached blocks that overlap [byte, byte+len) before reading the disk.
+let tor_id: tr_torrent_id_t = tor.id();
+let first: tr_block_index_t = tor.block_info().byte_loc(loc.byte).block;
+let last: tr_block_index_t = tor.block_info().byte_loc(loc.byte + (len.max(1) as u64) - 1).block;
+let lo: usize = me.blocks_.partition_point(|e| Cache::CompareCacheBlockByKey.operator_call__2(e, &(tor_id, first)));
+let hi: usize = me.blocks_.partition_point(|e| Cache::CompareCacheBlockByKey.operator_call__2(e, &(tor_id, last + 1)));
+if me.flush_span(&lo, &hi) != 0 {
+return libc::EIO;
+}
 return tr_ioRead(tor, loc, len, setme);
 //| }
 } }
@@ -598,7 +616,14 @@ return self.flush_span(&lo, &hi);
 //| int Cache::flush_biggest()
 //| {
 impl Cache {
-fn flush_biggest(&mut self) -> i32 {
+// [deviation: cache.008] new: drops a closed torrent's cached blocks after its failed close-flush, so they cannot fail later trims.
+pub fn discard_torrent(&mut self, tor_id: tr_torrent_id_t) {
+tr_logAddError!(bformat!("Discarding unflushed cached blocks of torrent {}", tor_id));
+self.blocks_.retain(|b| b.key.0 != tor_id);
+}
+}
+impl Cache {
+fn flush_biggest(&mut self, caller: Option<tr_torrent_id_t>) -> i32 {
 //|     auto const [begin, end] = find_biggest_span(std::begin(blocks_), std::end(blocks_));
 let (begin, end) = Cache::find_biggest_span(&self.blocks_, &0usize, &self.blocks_.len());
 //|
@@ -610,9 +635,17 @@ return 0;
 //|     }
 }
 //|
+// the owner is read first: a failed tr_ioWrite stops the torrent, which flushes and discards its blocks
+let owner = self.blocks_[begin].key.0;
 //|     if (auto const err = write_contiguous(begin, end); err != 0)
 //|     {
 { let err = self.write_contiguous(&begin, &end); if err != 0 {
+// [deviation: cache.009] an error flushing another torrent's span is reported to that torrent (tr_ioWrite sets its local error and stops it), logged, and not returned to the writer.
+if caller.is_some() && caller != Some(owner) {
+tr_logAddError!(bformat!("Cache write error {} for torrent {}", err, owner));
+self.discard_torrent(owner);
+return 0;
+}
 //|         return err;
 return err;
 //|     }
@@ -629,12 +662,17 @@ return 0;
 //| {
 impl Cache {
 fn cache_trim(&mut self) -> i32 {
+return self.cache_trim_for(None);
+}
+}
+impl Cache {
+fn cache_trim_for(&mut self, caller: Option<tr_torrent_id_t>) -> i32 {
 //|     while (std::size(blocks_) > max_blocks_)
 //|     {
 while self.blocks_.len() > self.max_blocks_ {
 //|         if (auto const err = flush_biggest(); err != 0)
 //|         {
-{ let err = self.flush_biggest(); if err != 0 {
+{ let err = self.flush_biggest(caller); if err != 0 {
 //|             return err;
 return err;
 //|         }

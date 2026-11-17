@@ -7826,8 +7826,13 @@ pub fn flush_torrent_files(&mut self, tor_id: tr_torrent_id_t) {
 //|     openFiles().close_torrent(tor_id);
 //| }
 //|
+// [deviation: session.459] a failed close-flush is logged and its blocks discarded, not dropped silently (DISKIO-B2).
 pub fn close_torrent_files(&mut self, tor_id: tr_torrent_id_t) {
-    let _ = self.cache.as_deref_mut().unwrap().flush_torrent(tor_id);
+    let cache = self.cache.as_deref_mut().unwrap();
+    if cache.flush_torrent(tor_id) != 0 {
+        tr_logAddError!(bformat!("Failed to flush torrent {}; its unwritten data is lost", tor_id));
+        cache.discard_torrent(tor_id);
+    }
     self.openFiles().close_torrent(tor_id);
 }
 //| void tr_session::close_torrent_file(tr_torrent const& tor, tr_file_index_t file_num) noexcept
