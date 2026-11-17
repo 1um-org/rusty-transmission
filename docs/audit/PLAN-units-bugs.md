@@ -355,3 +355,35 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: slices/references where local (`file_piece_map` `set__2(&[..])`, `torrent_files::find(&[&[u8]])`, `set_metadata_piece(&[u8])`, `tr_torrentGetMagnetLink(&tr_torrent)`), `resume::load/save(&mut/&tr_torrent)`; remaining announcer fns `unsafe fn`.
 - Where: `file_piece_map.rs:174, 573, 671, 691`; `torrent_files.rs:604, 648`; `torrent_magnet.rs:637, 701, 843, 852`; `resume.rs:1884, 1909`; announcer list in ANNOUNCER-B8.
 - Low · G0, GK · BUG-11b, BUG-24, BUG-13 · n · sonnet · S
+
+## Tool bugs from HK-12 (review `docs/audit/review/tools-uncovered.md`; not yet slotted into a batch, OWNER to assign)
+
+### BUG-56 swarm lab servers: HK12-B1, HK12-B2, HK12-B3, HK12-B4, HK12-B5, HK12-B6
+- What: harden the DHT lab (type and port checks, a guard around `handle`, a strict bencode with no negative lengths, ideally R1's shared helper); swap the tracker allow list under `LOCK`; validate the `ut_udp` mode and keep the dead-tracker socket referenced; end the webseed send loop on a short read.
+- Where: `tools/swarm/dhtlab.py:54-67,126-184`; `tools/swarm/tracker.py:114-115,220-225`; `tools/swarm/ut_udp.py:64-65,176`; `tools/swarm/webseed.py:121-126`.
+- Low · G0, GS (u7-dht-* ×2, u7-trk-*, tracker-smoke*, a webseed scenario), `tools/swarm/ut_udp.sh normal` both kinds · none (with HK9/A15-B16 route fix if done first) · y · sonnet · S
+
+### BUG-57 soak and stall measurement: HK12-B7, HK12-B8, HK12-B9, HK12-B10, HK12-B11, HK12-B12, HK12-B28, HK12-B29, HK12-B30
+- What: add the missing failure-counter keys; flag missing logs; tighten the panic regex (one shared pattern); fix the small-`n` catalogue; keep HOLDS consistent after a failed remove or readd; snapshot SAMPLE-NOW before sampling; kill the leftover u10c workload; count the final gap in `maxgap`; undo chaos ops in `finally`.
+- Where: `tools/soak/analyse.py:21-22,50-54,311-312,361-363`; `tools/soak/driver.py:200-203,424-451,645`; `tools/soak/sampler.py:113-118`; `tools/u10c/measure.py:67-71`; `tools/u11/stall.py:96-111,247-299`.
+- Medium (B29 feeds the BUG-09 gate) · G0, analyse.py on the committed soak fixture (`ci-logs/soak-p4`: only the reference column and the panic counts change, as explained), `scripts/u11.sh` short run · land before BUG-09 · y · sonnet · M
+
+### BUG-58 rpcdiff and diskcompat harness: HK12-B13, HK12-B14, HK12-B15, HK12-B16, HK12-B17, HK12-B18, HK12-B19, HK12-B20, HK12-B21, HK12-B22
+- What: make `capture_remote` fail on a dead daemon; reject unknown template tokens; diff table rows by length; record `settle` timeouts; make `report.py` flag missing groups (exit 1 for A15-B6) and fix the resume `ratio-limit`; stop `diskcompat/compare` aborting on a missing key or torrents list; ignore `peer_port` in cold2; give `scenario.py` a real exit code and one 60 s Daemon.
+- Where: `tools/rpcdiff/capture_remote.py:101-124`; `tools/rpcdiff/rpcdiff.py:268,295-296,379-384,525-537`; `tools/rpcdiff/report.py:61-64,236`; `tools/diskcompat/compare.py:260-317,380,404`; `tools/diskcompat/scenario.py:72,154-155,202-221`.
+- Low · G0, GRPC (difference counts unchanged except the explained settle and row-length entries), GK (cold2 `peer_port` diff disappears, the rest unchanged) · with HK11 (A15-B6 exit codes) · y · sonnet · M
+
+### BUG-59 gate tools: HK12-B23, HK12-B24, HK12-B25, HK12-B26, HK12-B27, HK12-B41
+- What: count devcheck lines with `splitlines()`; make depgraph `graph` preserve LEDGER progress columns (or refuse without `--force`) and order the test-wave pass; give pass_compare no whole-log fallback and treat `ignored` as failed; make u10d `check.py` fail on 0 cases.
+- Where: `tools/devcheck/devcheck.py:15-17,88-91,120`; `tools/depgraph/depgraph.py:482-484,683-699`; `tools/pass-compare/pass_compare.py:83,95-96,107`; `tools/u10d/check.py:5-14`.
+- Medium (gate false-pass, ledger wipe) · G0 (devcheck 0 findings on the current tree), `pass_compare.py` on the last CI log gives the same totals, `u10d-wide emit 1000 1 \| check.py` exits 0 · with A15-B28 (u10d exit codes) · y · sonnet · S
+
+### BUG-60 difftest Python comparers: HK12-B31, HK12-B32, HK12-B33, HK12-B34
+- What: make the ERRMSG and ERRCODE keys use `.get`; narrow the `fmt-nan` and `clients-equal_range` classes to the explained difference only; make a missing case file an error; iterate the union of input names (R2 merges `compare.py` and `compare_peer.py`).
+- Where: `tools/difftest/compare.py:40-87`; `tools/difftest/compare_lib.py:35-42,58-60,86-108`; `tools/difftest/compare_peer.py:75-117`.
+- Medium (B32 can hide divergences from GL's UNCLASSIFIED) · G0, GP, GL, GPe (UNCLASSIFIED and class counts unchanged on the current outputs; any newly unclassified record is explained or fixed) · none · y · sonnet · S
+
+### BUG-61 C++ reference drivers: HK12-B35, HK12-B36, HK12-B37, HK12-B38, HK12-B39, HK12-B40
+- What: add `-DNDEBUG` for `driver.cc` (one shared flags file); exit 2 on an unreadable input or bad hex; check `dup`/`fdopen`/`dup2`; clamp `buflen`; on any timeout or failed syscall in the peer session harness, emit `STATUS HARNESS` and abort.
+- Where: `tools/difftest/cpp/build.sh:21`; `driver.cc:261-270`; `driver_lib.cc:99-102,154-158,198-201,608-616`; `driver_peer.cc:525-539`; `driver_peer_session.inc:14-37,100,134-136,196-210,444-483,528-537`.
+- Low · G0, GP, GL, GPe (record streams unchanged), ASan run of `cpp-driver-lib` on `clients.cases` · land with BUG-53 (A15-B23..B26 Rust twins: same exit codes and HARNESS record) · n (BUG-53) · sonnet · M
