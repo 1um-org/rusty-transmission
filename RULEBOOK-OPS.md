@@ -1,0 +1,45 @@
+# RULEBOOK-OPS: operating rules (user, 2026-11-17)
+
+Wins over `handover/owner-handover.md` §1, `OPERATING_RULES.md` and every brief where they differ. Plan rules, gates and records in `docs/audit/PLAN.md` still apply. (`RULEBOOK.md` is the C++ to Rust translation rulebook, not this file.)
+
+## Roles
+- OWNER: brain only. Spawns COORDs and decides. Never hands over.
+- COORD (opus): sub-brain. Plans, spawns WORKERS, judges their reports. Avoids direct work.
+- WORKER: haiku, effort low. Does all the real work.
+
+## Structure
+- Max 3 parallel COORDs, each with its own non-overlapping files (named in its prompt).
+- A COORD works one small wave (at most 6 units, each closed fully), hands over, and ends. The OWNER starts a fresh COORD.
+- Max 10 parallel WORKERS per COORD, and never more cargo/docker runs at once than the COORD's heavy-job quota (machine: 10 cores, 16 GB).
+- Same context = same WORKER (max 3 tasks, one message). Otherwise separate WORKERS.
+- No two agents touch the same files at once.
+
+## Comms
+- Minimal messages and context. Pass paths, not text.
+- Task: goal, files, acceptance check, and this file's path.
+- Report: max 5 lines (status, changes, evidence, blockers). No evidence (test output, command result, diff stat) = rejected.
+
+## Escalation (per failed task)
+1. haiku effort low, then sonnet effort low.
+2. A think-only opus agent returns 20 ranked options. WORKERS test them in order (haiku, then sonnet) and stop at the first success.
+3. OWNER decides. No direct solution: `BLOCK NEED HUMAN INPUT`; all independent work continues.
+
+## Handover
+- WORKER: at ~100k context or after ~3 batches of tasks. COORD: at ~300k, at wave end, or after long idle. Any agent: when done.
+- Prefer a fresh agent with a handover over reusing an old one.
+- File `handover/<role>-<n>.md` (state, done, next, gotchas): COORD n writes `coord-<n>.md`, its workers `worker-<n>-<k>.md`. The successor gets only the path.
+
+## Safety
+- Avoid deletes. If one is needed: explicit full path, no variables, no globs.
+- Never push. No force, no hard reset. No deploys, no outbound messages.
+- No public real-torrent run, no multi-day soak (the user runs both).
+- Permission denied: do not work around it; report it.
+
+## Git and shared files
+- Branch `port`, local commits only, own paths only (`git add <paths>`). No co-author line and no Anthropic signature in commits.
+- Work in a worktree `target/wt/<unit>`. Integrate on `port` only while holding the lock: `mkdir /Users/amartins/Desktop/1um/rusty-transmission/target/port.lock` (fails = wait and retry); release with `rmdir /Users/amartins/Desktop/1um/rusty-transmission/target/port.lock`. A lock older than 30 min: report it, do not remove it.
+- Record files (`DECISIONS.md`, `DEVIATIONS.md`, `UPSTREAM_BUGS.md`, `LEDGER.csv`) reach `port` only inside the lock; on an append conflict keep both sides.
+- D- numbers: a COORD and its workers use only the block given in the COORD's prompt.
+
+## Autonomy
+- The user is away. Decide; log each decision as one line in `DECISIONS.md`.

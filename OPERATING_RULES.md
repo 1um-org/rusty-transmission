@@ -74,4 +74,4 @@ Applies to every agent working on this project. Read together with `PLAN.md`.
 
 - Work on branch `port`.
 - Commit locally and often. Never push.
-- End commit messages with `Co-Authored-By: Claude <noreply@anthropic.com>`.
+- Do *not* add co-authored or add Anthropic signature anywhere
