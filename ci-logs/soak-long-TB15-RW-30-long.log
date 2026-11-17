@@ -1,0 +1,57 @@
+== start
+start_utc=2026-11-17T22:53:07Z
+start_epoch=1794955987
+soak_timeout_s=300
+workload_seconds=180
+expected_end_utc=2026-11-17T22:58:07Z
+git_head=f95237b3538c9dec80edceb041ec428b83182a78
+git_dirty_crates=
+daemon_binary=/Users/amartins/Desktop/1um/rusty-transmission/target/linux/release/transmission-daemon (copied to target/soak-b15/long/bin/)
+daemon_binary_mtime=2026-11-16T13:54:49-0300
+daemon_sha256=acca8fc080fdc920fc881aa147efd44cb3f3cd40790663a748dd64697a498ee5
+remote_sha256=fabe0d837b8384b4fa6e875c2c8ee59c750ffd687a256f7a1713d3748754f57d
+reference_image=sha256:1c38d3cb4e968a8541c8ff1ad279aa19610aca89d480ffe7ef6c06679a15e08b (rusty-transmission/reference:soakb15-4.1.4)
+dev_image=sha256:578fa2a735e7aeb0e980485a96e0559bd317fdf58009ec40fddc0c7df70b2f80 (rusty-transmission/dev:soakb15-latest)
+ntorrents=10 workers=3
+network_internal=true
+== status
+start_utc=2026-11-17T22:53:07Z
+expected_end_utc=2026-11-17T22:58:07Z
+git_head=f95237b3538c9dec80edceb041ec428b83182a78
+daemon_sha256=acca8fc080fdc920fc881aa147efd44cb3f3cd40790663a748dd64697a498ee5
+now_utc=2026-11-17T22:54:52Z
+--- containers
+soakb15-driver	Up About a minute
+soakb15-ref1	Up About a minute
+soakb15-ref2	Up About a minute
+soakb15-rs1	Up About a minute
+soakb15-rs2	Up About a minute
+soakb15-samp-ref1	Up About a minute
+soakb15-samp-ref2	Up About a minute
+soakb15-samp-rs1	Up About a minute
+soakb15-samp-rs2	Up About a minute
+soakb15-tracker	Up About a minute
+--- host watcher: alive
+--- driver counters and latest samples
+phase=running elapsed=99s torrents=10 workload_end=2026-11-17T22:56:15Z finished=False
+name  kind downloads_ok downloads_fa file_check_f  verifies_ok verifies_fai      removes       readds stopstarts_o speed_change action_error      rpc_err restarts_det      crashes        hangs log_panic_li
+ref1  ref             5            0            0            0            0            1            0            3            0            0            0            0            0            0            0
+ref2  ref             2            0            0            0            0            0            0            0            0            0            0            0            0            0            0
+rs1   rs              2            0            0            0            0            0            0            0            0            0            0            0            0            0            0
+rs2   rs              4            0            0            0            0            1            1            0            0            0            0            0            0            0            0
+sample ref1 ref n=2 2026-11-17T22:54:13Z pid=17 rss=27MiB fds=27 threads=3 cpu=0.41s rpc_ok=1 rpc_ms=1 torrents=8 peers=16 up=8071122 down=7165192
+sample ref2 ref n=2 2026-11-17T22:54:12Z pid=18 rss=25MiB fds=26 threads=3 cpu=0.52s rpc_ok=1 rpc_ms=2 torrents=6 peers=14 up=29014943 down=1809690
+sample rs1 rs n=2 2026-11-17T22:54:12Z pid=9 rss=15MiB fds=26 threads=3 cpu=0.46s rpc_ok=1 rpc_ms=4 torrents=8 peers=17 up=15133218 down=20022126
+sample rs2 rs n=2 2026-11-17T22:54:12Z pid=17 rss=22MiB fds=24 threads=3 cpu=0.42s rpc_ok=1 rpc_ms=3 torrents=7 peers=15 up=10707241 down=33879583
+== stop
+time_to_exit ref1 exit=0 finished=2026-11-17T22:55:04.827431812Z session_close_dt=1.26
+time_to_exit ref2 exit=0 finished=2026-11-17T22:55:04.311887802Z session_close_dt=0.74
+time_to_exit rs1 exit=0 finished=2026-11-17T22:55:04.888738078Z session_close_dt=1.32
+time_to_exit rs2 exit=0 finished=2026-11-17T22:55:04.132159708Z session_close_dt=0.56
+stopped; data under target/soak-b15/long/data; scripts/soak-long.sh collect, then clean
+== collect
+collected into /Users/amartins/Desktop/1um/rusty-transmission/target/wt/TB15-RW-30/ci-logs/soak-b15/long; summary: /private/tmp/claude-501/-Users-amartins-Desktop-1um-rusty-transmission/cf59c969-0bc0-433a-bddc-4fd43cb99450/scratchpad/long-results.md
+== clean
+ Container soakb15-rs1 Removed 
+ Network soakb15_soak Removing 
+ Network soakb15_soak Removed 

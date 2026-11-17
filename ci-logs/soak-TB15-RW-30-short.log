@@ -1,0 +1,91 @@
+== start
+start_utc=2026-11-17T22:50:16Z
+start_epoch=1794955816
+soak_timeout_s=300
+workload_seconds=180
+expected_end_utc=2026-11-17T22:55:16Z
+git_head=f95237b3538c9dec80edceb041ec428b83182a78
+git_dirty_crates=
+daemon_binary=/Users/amartins/Desktop/1um/rusty-transmission/target/linux/release/transmission-daemon (copied to target/soak-b15/short-bin/)
+daemon_binary_mtime=2026-11-16T13:54:49-0300
+daemon_sha256=acca8fc080fdc920fc881aa147efd44cb3f3cd40790663a748dd64697a498ee5
+remote_sha256=fabe0d837b8384b4fa6e875c2c8ee59c750ffd687a256f7a1713d3748754f57d
+reference_image=sha256:1c38d3cb4e968a8541c8ff1ad279aa19610aca89d480ffe7ef6c06679a15e08b
+dev_image=sha256:578fa2a735e7aeb0e980485a96e0559bd317fdf58009ec40fddc0c7df70b2f80
+ntorrents=10 workers=3
+network_internal=true
+== status
+start_utc=2026-11-17T22:50:16Z
+expected_end_utc=2026-11-17T22:55:16Z
+git_head=f95237b3538c9dec80edceb041ec428b83182a78
+daemon_sha256=acca8fc080fdc920fc881aa147efd44cb3f3cd40790663a748dd64697a498ee5
+now_utc=2026-11-17T22:52:20Z
+--- containers
+soakb15-driver	Up 2 minutes
+soakb15-ref1	Up 2 minutes
+soakb15-ref2	Up 2 minutes
+soakb15-rs1	Up 2 minutes
+soakb15-rs2	Up 2 minutes
+soakb15-samp-ref1	Up 2 minutes
+soakb15-samp-ref2	Up 2 minutes
+soakb15-samp-rs1	Up 2 minutes
+soakb15-samp-rs2	Up 2 minutes
+soakb15-tracker	Up 2 minutes
+--- driver counters and latest samples
+phase=running elapsed=110s torrents=10 workload_end=2026-11-17T22:53:22Z finished=False
+name  kind downloads_ok downloads_fa file_check_f  verifies_ok verifies_fai      removes       readds stopstarts_o speed_change action_error      rpc_err restarts_det      crashes        hangs log_panic_li
+ref1  ref             5            0            0            1            0            1            1            0            0            0            0            0            0            0            0
+ref2  ref             3            0            0            0            0            0            2            3            0            0            0            0            0            0            0
+rs1   rs              4            0            0            0            0            2            0            1            0            0            0            0            0            0            0
+rs2   rs              2            0            0            0            0            1            0            0            0            0            0            0            0            0            0
+sample ref1 ref n=3 2026-11-17T22:52:20Z pid=9 rss=25MiB fds=27 threads=3 cpu=1.01s rpc_ok=1 rpc_ms=6 torrents=9 peers=21 up=17667874 down=40903529
+sample ref2 ref n=3 2026-11-17T22:52:20Z pid=9 rss=26MiB fds=29 threads=3 cpu=1.03s rpc_ok=1 rpc_ms=3 torrents=8 peers=21 up=30937258 down=16077318
+sample rs1 rs n=3 2026-11-17T22:52:19Z pid=9 rss=24MiB fds=28 threads=3 cpu=0.81s rpc_ok=1 rpc_ms=4 torrents=10 peers=23 up=22830874 down=22746343
+sample rs2 rs n=3 2026-11-17T22:52:19Z pid=9 rss=20MiB fds=24 threads=3 cpu=0.51s rpc_ok=1 rpc_ms=5 torrents=6 peers=16 up=10494447 down=2138211
+== stop
+stopping the driver (it sends session_close to the daemons, then waits 25 s)
+ Container soakb15-driver Stopping 
+ Container soakb15-driver Stopped 
+0
+0
+0
+0
+ Container soakb15-ref2 Stopping 
+ Container soakb15-ref1 Stopping 
+ Container soakb15-rs1 Stopping 
+ Container soakb15-rs2 Stopping 
+ Container soakb15-ref2 Stopped 
+ Container soakb15-rs1 Stopped 
+ Container soakb15-rs2 Stopped 
+ Container soakb15-ref1 Stopped 
+ Container soakb15-samp-ref2 Stopping 
+ Container soakb15-driver Stopping 
+ Container soakb15-samp-rs2 Stopping 
+ Container soakb15-samp-ref1 Stopping 
+ Container soakb15-samp-rs1 Stopping 
+ Container soakb15-samp-ref2 Stopped 
+ Container soakb15-samp-rs1 Stopped 
+ Container soakb15-samp-ref1 Stopped 
+ Container soakb15-samp-rs2 Stopped 
+ Container soakb15-driver Stopped 
+ Container soakb15-tracker Stopping 
+ Container soakb15-ref1 Stopping 
+ Container soakb15-ref2 Stopping 
+ Container soakb15-rs1 Stopping 
+ Container soakb15-rs2 Stopping 
+ Container soakb15-ref2 Stopped 
+ Container soakb15-ref1 Stopped 
+ Container soakb15-rs2 Stopped 
+ Container soakb15-rs1 Stopped 
+ Container soakb15-tracker Stopped 
+time_to_exit ref1 exit=0 finished=2026-11-17T22:52:32.70332865Z session_close_dt=1.61
+time_to_exit ref2 exit=0 finished=2026-11-17T22:52:32.468981165Z session_close_dt=1.37
+time_to_exit rs1 exit=0 finished=2026-11-17T22:52:33.204346888Z session_close_dt=2.11
+time_to_exit rs2 exit=0 finished=2026-11-17T22:52:32.100833191Z session_close_dt=1.00
+stopped; data under target/soak-b15/short-data; scripts/soak.sh collect, then scripts/soak.sh clean
+== collect
+collected into /Users/amartins/Desktop/1um/rusty-transmission/target/wt/TB15-RW-30/ci-logs/soak-b15/short; summary: /private/tmp/claude-501/-Users-amartins-Desktop-1um-rusty-transmission/cf59c969-0bc0-433a-bddc-4fd43cb99450/scratchpad/short-results.md
+== clean
+ Container soakb15-ref2 Removed 
+ Network soakb15_soak Removing 
+ Network soakb15_soak Removed 

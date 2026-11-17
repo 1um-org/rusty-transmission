@@ -1,0 +1,114 @@
+# RW-30: docker compose config, port vs RW-30 (defaults), SOAK_DIR=/x/data BIN_DIR=/x/bin SOAK_TIMEOUT=300
+short (PROJ=soak): diff empty (469 lines)
+long (PROJ=soaklong, tags soak-*): diff empty (469 lines)
+start-info keys: same 15 keys as port ci-logs/soak-long/start-info.txt
+
+# text diff of docker/soak/compose.yml port..branch
+diff --git a/docker/soak/compose.yml b/docker/soak/compose.yml
+index bd12d4a..4d08a0d 100644
+--- a/docker/soak/compose.yml
++++ b/docker/soak/compose.yml
+@@ -1,8 +1,9 @@
+ # Phase 4 U6: soak. 2 Rust daemons (rs1 rs2) and 2 C++ reference daemons (ref1 ref2), a private tracker, a workload
+ # driver and one sampler sidecar per daemon, on one network with `internal: true`. Run through scripts/soak.sh.
++# PROJ, REF_IMAGE, DEV_IMAGE, SOAK_DIR, BIN_DIR and the timeouts come from the environment (scripts/soak.sh sets them).
+ # Everything is mounted from the host: SOAK_DIR (target/soak: cfg, dl, logs, work, samples.csv ...) and BIN_DIR
+ # (target/soak-bin: a frozen copy of the binaries and tools, so that later rebuilds do not touch a running soak).
+-name: soak
++name: ${PROJ:-soak}
+ 
+ x-common: &common
+   restart: "no"
+@@ -20,7 +21,7 @@ x-daemon: &daemon
+ 
+ x-sampler: &sampler
+   <<: *common
+-  image: rusty-transmission/reference:4.1.4
++  image: ${REF_IMAGE:-rusty-transmission/reference:4.1.4}
+   cap_add: [SYS_PTRACE]      # read /proc/<pid>/fd of the daemon (shared pid namespace)
+   volumes:
+     - ${SOAK_DIR}:/soak
+@@ -29,8 +30,8 @@ x-sampler: &sampler
+ services:
+   tracker:
+     <<: *common
+-    container_name: soak-tracker
+-    image: rusty-transmission/reference:4.1.4
++    container_name: ${PROJ:-soak}-tracker
++    image: ${REF_IMAGE:-rusty-transmission/reference:4.1.4}
+     entrypoint: ["/bin/sh", "-c", "mkdir -p /logs; exec timeout -s TERM $$TRACKER_TIMEOUT python3 -u /soak-bin/tracker.py >>/logs/tracker.log 2>&1"]
+     stop_grace_period: 3s
+     environment:
+@@ -43,58 +44,58 @@ services:
+ 
+   ref1:
+     <<: *daemon
+-    container_name: soak-ref1
+-    image: rusty-transmission/reference:4.1.4
++    container_name: ${PROJ:-soak}-ref1
++    image: ${REF_IMAGE:-rusty-transmission/reference:4.1.4}
+     environment: {SOAK_NAME: ref1, DAEMON_BIN: /usr/local/bin/transmission-daemon, DAEMON_TIMEOUT: "${DAEMON_TIMEOUT}"}
+     volumes: ["${SOAK_DIR}/cfg/ref1:/cfg", "${SOAK_DIR}/dl/ref1:/dl", "${SOAK_DIR}/logs:/logs", "${BIN_DIR}:/soak-bin:ro"]
+   ref2:
+     <<: *daemon
+-    container_name: soak-ref2
+-    image: rusty-transmission/reference:4.1.4
++    container_name: ${PROJ:-soak}-ref2
++    image: ${REF_IMAGE:-rusty-transmission/reference:4.1.4}
+     environment: {SOAK_NAME: ref2, DAEMON_BIN: /usr/local/bin/transmission-daemon, DAEMON_TIMEOUT: "${DAEMON_TIMEOUT}"}
+     volumes: ["${SOAK_DIR}/cfg/ref2:/cfg", "${SOAK_DIR}/dl/ref2:/dl", "${SOAK_DIR}/logs:/logs", "${BIN_DIR}:/soak-bin:ro"]
+   rs1:
+     <<: *daemon
+-    container_name: soak-rs1
+-    image: rusty-transmission/dev:latest
++    container_name: ${PROJ:-soak}-rs1
++    image: ${DEV_IMAGE:-rusty-transmission/dev:latest}
+     environment: {SOAK_NAME: rs1, DAEMON_BIN: /soak-bin/transmission-daemon, DAEMON_TIMEOUT: "${DAEMON_TIMEOUT}", RUST_BACKTRACE: "1"}
+     volumes: ["${SOAK_DIR}/cfg/rs1:/cfg", "${SOAK_DIR}/dl/rs1:/dl", "${SOAK_DIR}/logs:/logs", "${BIN_DIR}:/soak-bin:ro"]
+   rs2:
+     <<: *daemon
+-    container_name: soak-rs2
+-    image: rusty-transmission/dev:latest
++    container_name: ${PROJ:-soak}-rs2
++    image: ${DEV_IMAGE:-rusty-transmission/dev:latest}
+     environment: {SOAK_NAME: rs2, DAEMON_BIN: /soak-bin/transmission-daemon, DAEMON_TIMEOUT: "${DAEMON_TIMEOUT}", RUST_BACKTRACE: "1"}
+     volumes: ["${SOAK_DIR}/cfg/rs2:/cfg", "${SOAK_DIR}/dl/rs2:/dl", "${SOAK_DIR}/logs:/logs", "${BIN_DIR}:/soak-bin:ro"]
+ 
+   samp-ref1:
+     <<: *sampler
+-    container_name: soak-samp-ref1
++    container_name: ${PROJ:-soak}-samp-ref1
+     pid: "service:ref1"
+     depends_on: [ref1]
+     entrypoint: ["timeout", "-s", "TERM", "${SAMPLER_TIMEOUT}", "python3", "-u", "/soak-bin/tools/sampler.py", "ref1", "ref"]
+   samp-ref2:
+     <<: *sampler
+-    container_name: soak-samp-ref2
++    container_name: ${PROJ:-soak}-samp-ref2
+     pid: "service:ref2"
+     depends_on: [ref2]
+     entrypoint: ["timeout", "-s", "TERM", "${SAMPLER_TIMEOUT}", "python3", "-u", "/soak-bin/tools/sampler.py", "ref2", "ref"]
+   samp-rs1:
+     <<: *sampler
+-    container_name: soak-samp-rs1
++    container_name: ${PROJ:-soak}-samp-rs1
+     pid: "service:rs1"
+     depends_on: [rs1]
+     entrypoint: ["timeout", "-s", "TERM", "${SAMPLER_TIMEOUT}", "python3", "-u", "/soak-bin/tools/sampler.py", "rs1", "rs"]
+   samp-rs2:
+     <<: *sampler
+-    container_name: soak-samp-rs2
++    container_name: ${PROJ:-soak}-samp-rs2
+     pid: "service:rs2"
+     depends_on: [rs2]
+     entrypoint: ["timeout", "-s", "TERM", "${SAMPLER_TIMEOUT}", "python3", "-u", "/soak-bin/tools/sampler.py", "rs2", "rs"]
+ 
+   driver:
+     <<: *common
+-    container_name: soak-driver
+-    image: rusty-transmission/reference:4.1.4   # python3 and transmission-create
++    container_name: ${PROJ:-soak}-driver
++    image: ${REF_IMAGE:-rusty-transmission/reference:4.1.4}   # python3 and transmission-create
+     entrypoint: ["timeout", "-k", "120", "-s", "TERM", "${SOAK_TIMEOUT}", "python3", "-u", "/soak-bin/tools/driver.py"]
+     working_dir: /work
+     stop_grace_period: 150s
