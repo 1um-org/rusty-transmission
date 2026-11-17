@@ -68,5 +68,13 @@ if [ "$rc" -ne 0 ] || grep -q '^MISSING' <<<"$unsafe_report"; then
   exit 1
 fi
 
+step "[g] devcheck (DEVIATIONS.md rows vs. tags and upstream locators; any finding fails)"
+rc=0
+python3 -I tools/devcheck/devcheck.py /w || rc=$?
+if [ "$rc" -ne 0 ]; then
+  echo "devcheck: findings (exit $rc)" >&2
+  exit 1
+fi
+
 echo
 echo "CI PASSED"
