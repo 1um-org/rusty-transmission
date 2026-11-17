@@ -10,10 +10,10 @@ use libtransmission::handshake::{
     tr_handshake, tr_handshake__Mediator, tr_handshake__Mediator__TorrentInfo, tr_handshake__Result,
 };
 use libtransmission::log::TR_LOG_OFF;
-use libtransmission::net::{TR_AF_INET, TR_AF_INET6, tr_address, tr_port, tr_socket_address};
+use libtransmission::net::{tr_address, tr_port, tr_socket_address, TR_AF_INET, TR_AF_INET6};
 use libtransmission::peer_common::tr_peer_event;
 use libtransmission::peer_io::tr_peerIo;
-use libtransmission::peer_mgr::{TR_PEERS_INTERESTING, tr_peer_info, tr_peerMgrGetPeers};
+use libtransmission::peer_mgr::{tr_peerMgrGetPeers, tr_peer_info, TR_PEERS_INTERESTING};
 use libtransmission::peer_mse::DH__private_key_bigend_t;
 use libtransmission::peer_msgs::tr_peerMsgs__virtual;
 use libtransmission::peer_socket::tr_peer_socket;
@@ -725,7 +725,11 @@ pub fn do_handshake(s: &mut Session, d: &[u8], rec: &mut String) {
         }
         send_all(sp[1], &wire[..wire.len().min(96)]);
         let want = if wire.len() >= 96 && enc {
-            if outgoing { 96 + 30 } else { 96 }
+            if outgoing {
+                96 + 30
+            } else {
+                96
+            }
         } else {
             0
         };

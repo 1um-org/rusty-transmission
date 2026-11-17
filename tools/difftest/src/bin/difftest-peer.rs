@@ -12,9 +12,9 @@ use libtransmission::bitfield::tr_bitfield;
 use libtransmission::clients::tr_clientForId;
 use libtransmission::net::{tr_address, tr_port, tr_socket_address};
 use libtransmission::peer_mgr::tr_pex;
-use libtransmission::peer_mse::{DH, Filter};
+use libtransmission::peer_mse::{Filter, DH};
 use libtransmission::tr_macros::tr_sha1_digest_t;
-use libtransmission::transmission::{TR_PEER_FROM_N_TYPES, tr_peer_from};
+use libtransmission::transmission::{tr_peer_from, TR_PEER_FROM_N_TYPES};
 use std::fmt::Write as _;
 use std::io::Write as _;
 
