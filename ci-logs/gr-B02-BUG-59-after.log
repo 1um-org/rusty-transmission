@@ -1,0 +1,17 @@
+### devcheck real tree (after)
+checked 1485 DEV rows, 170 WITHDRAWN, active 1315, findings 0
+### B23 fixture EOF+1 locator (after)
+checked 1 DEV rows, 0 WITHDRAWN, active 1, findings 1
+### B26/B27 pass_compare fixtures (after)
+pc_log_b26 rc=1 TOTAL                                                   2      0      0       2      0
+pc_log_ign rc=1 TOTAL                                                   2      1      1       0      0
+pc_log_ok rc=0 TOTAL                                                   2      2      0       0      0
+### pass_compare real CI log B01-final (after)
+TOTAL                                                 596    543      0      53     26
+### u10d check empty stdin (after)
+no cases read: empty input is a failure (did u10d-wide emit fail?)
+checked 0 cases, 0 mismatches
+rc=1
+### depgraph LEDGER wipe on scratch copy (after): see /private/tmp/claude-501/-Users-amartins-Desktop-1um-rusty-transmission/cf59c969-0bc0-433a-bddc-4fd43cb99450/scratchpad/b59/dg
+### depgraph graph on scratch copy with 229 rows translated=yes (after): no --force -> rc=1 "refusing to rewrite LEDGER.csv: 229 rows carry progress (yes)", ledger untouched; --force -> rc=0, yes=0 (explicit reset)
+### depgraph DEPGRAPH.md before/after on real tree: identical (0 diff lines)

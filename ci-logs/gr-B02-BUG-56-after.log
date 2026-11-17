@@ -1,0 +1,28 @@
+== HK12-b1 (after, B02-BUG-56 WT)
+case a-not-dict: NO REPLY
+17:44:51 new DHT node seen: 127.0.0.1:64751 id=41414141
+ping after bad a: b'r'
+announce port=70000: NO REPLY
+get_peers same hash: b'r'
+ping final: b'r'
+lab thread alive: see above
+exit=0
+== HK12-b2 (after, B02-BUG-56 WT)
+bdecode(b'l-3:e'): RAISED ValueError: bad string length
+bdecode(b'-3:e'): RAISED ValueError: bad string length
+exit=0
+== HK12-b3 (after, B02-BUG-56 WT)
+announces=5465 transport/handler errors=0 sample=[]
+exit=0
+== HK12-b4 (after, B02-BUG-56 WT)
+rc=2
+ut_udp.py: error: unknown --mode 'slow-conect:5' (kinds: conn-trailing, drop-connect, error, late-connid, normal, other-port, slow-announce, slow-connect, trailing)
+exit=0
+== HK12-b5 (after, B02-BUG-56 WT)
+dead tracker port HELD while run lives: Address already in use
+exit=0
+== HK12-b6 (after, B02-BUG-56 WT)
+client read: TimeoutError
+client got 1000 bytes of 5000 (status 200)
+handler log: ['127.0.0.1 GET /f.bin short read: sent 1000 of 5000', '127.0.0.1 GET /f.bin range=None -> 200 sent=1000']
+exit=0

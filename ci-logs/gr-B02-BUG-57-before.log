@@ -1,0 +1,22 @@
+== [before] analyse.py on committed fixture ci-logs/soak-p4 (section table diff vs HK-08 base is printed by the caller)
+rc=0
+== [before] small analyse fixture (VERIFY-FAILED, LIMITS-FAILED, missing rs1.log, 'announce aborted')
+rc=0
+| rs1 | 2026-11-16T02:35:14Z | 2026-11-16T10:33:28Z | 7.97 | 480 | 479 | 61 | 0 | 10:33:36 (exited) | 8 | exit=137 |
+| rs1 | rs | 7.97 | 16 / 52 / 106 | 32 / 56 | 2.0 | 0.4 | 20 / 51 / 57 | -0.0 | -0.5 | 3 / 3 / 4 |
+| rs1 | rs | 996 | 125 / 7.97 h | 128 | 3680 | 5335 |
+| rs1 | 2 | 4 | 14 | 0 |
+| 12:00:00 | ref1 | L00: | EVENT | VERIFY-FAILED ref1 L00: bad piece | n/a |
+| 12:00:01 | ref2 | : | EVENT | LIMITS-FAILED ref2: OSError: rpc | n/a |
+| ref1 | 1945 | 1 | 1 | 2 |
+| rs1 | 0 | 0 | 0 | 0 |
+== [before] maxgap final gap (30 s no progress, then completion)
+LOG RUN-OK x run 1 30.0s maxgap=0.0s
+== [before] small-n catalogue, n in 0..40
+n checked: 0..40; mismatches: [(0, 20), (1, 21), (33, 32), (34, 32), (35, 34), (36, 34), (37, 34), (38, 34), (39, 34)]
+== [before] py_compile
+ok tools/soak/analyse.py
+ok tools/soak/driver.py
+ok tools/soak/sampler.py
+ok tools/u10c/measure.py
+ok tools/u11/stall.py

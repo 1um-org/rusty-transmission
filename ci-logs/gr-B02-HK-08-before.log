@@ -1,0 +1,16 @@
+# BEFORE (HK-08): shutdown of the 6.34 h soak, unchanged harness (soak-long.sh cmd_stop: driver then compose stop -t 40 all)
+# source: ci-logs/soak-long/driver.log (tail), ci-logs/soak-long/container-states.txt
+# session_close times are not logged in this version; driver stops daemons when RPC port closes (~0.8 s after session_close)
+5245:2026-11-16T18:13:18Z signal 15: stopping
+5246:2026-11-16T18:13:18Z workload time is up (or stopped): shutting down
+5254:2026-11-16T18:13:32Z daemons stopped via session_close: ['ref1', 'ref2', 'rs1', 'rs2']
+# container FinishedAt (UTC, 2026-11-16):
+soak-tracker exited exit=0 oom=false finished=2026-11-16T18:13:33.145429649Z
+soak-ref1 exited exit=0 oom=false finished=2026-11-16T18:13:33.197553485Z
+soak-ref2 exited exit=0 oom=false finished=2026-11-16T18:13:33.206664802Z
+soak-rs1 exited exit=0 oom=false finished=2026-11-16T18:13:47.341523024Z
+soak-rs2 exited exit=0 oom=false finished=2026-11-16T18:13:47.309830003Z
+soak-driver exited exit=0 oom=false finished=2026-11-16T18:13:32.785819037Z
+
+# per docs/phase6/shutdown-timing.md section 1 (same run): ref1/ref2 exit 1.5 s after shutdown start, rs1/rs2 exit 15.7 s after it;
+# the tracker container was stopped 1.5 s after session_close, while stop announces were in flight (the cause, section 4)

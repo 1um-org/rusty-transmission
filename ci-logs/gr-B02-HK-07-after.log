@@ -1,0 +1,13 @@
+# B02 HK-07 after (commit b95eed6 in target/wt/B02-HK-07; light checks, no heavy slot)
+== B1 entrypoint: jq argv contains s3cret: 0 ; settings.json holds rpc_password (expected: daemon store)
+== B3 entrypoint: entrypoint: TR_SETTING_PREFERRED_TRANSPORTS: expects a JSON array, got '[utp'   exit=1
+== B3 valid '["utp"]': daemon-start ... exit=0
+== B2 u11.sh up 'u11/../x' /tmp: PROJ must match ^u11[a-z0-9_-]*$ (got 'u11/../x')   exit=2
+== B10 soak-long.sh start (uncollected): FAIL: the previous long soak was not collected (scripts/soak-long.sh collect first; FORCE=1 deletes it)
+== B10 FORCE=1: passes the refusal, then FAIL: compose up (scratch tree has no compose file)
+== B8 hash: new list, entrypoint unchanged 67fa6737debf1858c7376f9992c5c6e1513d4a0a6d0c572ad1bf6bac0b45a044
+== B8 hash: new list, entrypoint with one appended line 6ad7745001ab361e8690139fe7ec1a48538ab619a38dc82187c6ba79fa6600d9
+== B8 old-list hash after the same edit: cdee3646ca92e55cdaab7a545d95217fa7c31291473f92986b347cbe90792871 (unchanged)
+== B8 git status --porcelain -- <list> after the edit: M docker/daemon/entrypoint.sh (dirty flag sees it)
+== B11 utc_iso / mtime_iso / sha256_of equal date -r / stat -f / shasum outputs (2026-09-21T14:13:20Z; 2026-11-17T13:08:26-0300)
+== B17 dev.sh: uid 501 creates file owned 501:20 (before: root)

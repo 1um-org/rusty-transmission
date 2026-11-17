@@ -1,0 +1,5 @@
+== stop 2026-11-17T17:20:27Z
+time_to_exit ref1 exit=0 finished=2026-11-17T17:20:00.039122331Z session_close_dt=2.04
+time_to_exit ref2 exit=0 finished=2026-11-17T17:20:00.272418153Z session_close_dt=2.27
+time_to_exit rs1 exit=0 finished=2026-11-17T17:20:00.825959805Z session_close_dt=2.82
+time_to_exit rs2 exit=0 finished=2026-11-17T17:20:01.409577801Z session_close_dt=3.41

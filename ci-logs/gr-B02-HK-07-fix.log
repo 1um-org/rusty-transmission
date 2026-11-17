@@ -1,0 +1,26 @@
+== fallback path: PATH=/private/tmp/claude-501/-Users-amartins-Desktop-1um-rusty-transmission/cf59c969-0bc0-433a-bddc-4fd43cb99450/scratchpad/hk07/bin only (no sha256sum)
+-- scripts/soak.sh
+sha256sum absent
+5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03
+-- scripts/soak-long.sh
+sha256sum absent
+5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03
+expected: 5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03
+== step2 dev.sh tools (CARGO_HOME=/cargo)
+cargo 1.100.0 (3acc79c0c 2026-11-05)
+rc=0
+cargo-deny 0.21.0
+rc=0
+error: the 'miri' component which provides the command 'cargo-miri' is not available for the '1.100.0-aarch64-unknown-linux-gnu' toolchain
+rc=1
+result: all tools run, no PATH change needed
+== miri probe: image default CARGO_HOME vs /cargo
+CARGO_HOME=/usr/local/cargo
+cargo cargo-clippy cargo-deny cargo-fmt cargo-miri clippy-driver rls rust-analyzer rust-gdb rust-gdbgui rust-lldb rustc rustdoc rustfmt rustup 
+error: the 'miri' component which provides the command 'cargo-miri' is not available for the '1.100.0-aarch64-unknown-linux-gnu' toolchain
+--- with CARGO_HOME=/cargo and RUSTUP_HOME
+PATH=/usr/local/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+/usr/local/cargo/bin/cargo-miri
+error: the 'miri' component which provides the command 'cargo-miri' is not available for the '1.100.0-aarch64-unknown-linux-gnu' toolchain
+
+== step3 BLOCKED: no heavy slot. heavyA1.lock (13:10) and heavyA2.lock (13:17) held, >30 min old at 13:53; not removed (RULEBOOK-OPS: report). Build, DOCKER_CI_CHECK_ONLY and integration not run.

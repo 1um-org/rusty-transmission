@@ -1,0 +1,43 @@
+# BUG-58 rpcdiff report after (B02-BUG-58 worktree) on /Users/amartins/Desktop/1um/rusty-transmission/target/rpc-diff/results-release
+wrote /private/tmp/claude-501/-Users-amartins-Desktop-1um-rusty-transmission/cf59c969-0bc0-433a-bddc-4fd43cb99450/scratchpad/rep-after.txt: 2944 requests, 2925 identical, 19 differing, 3 classes
+rc=0
+# HK12-B17 fixture: group add removed from a copy
+wrote /private/tmp/claude-501/-Users-amartins-Desktop-1um-rusty-transmission/cf59c969-0bc0-433a-bddc-4fd43cb99450/scratchpad/rep-fix2.txt: 2915 requests, 2896 identical, 19 differing, 3 classes
+rc=1
+# HK12-B18 resume without ratio-limit
+resume ratio-limit=absent
+# same-totals check (before vs after, identical counts expected)
+diff lines:       67
+3a4
+>   reference_image  sha256:1c38d3cb4e96
+4a6,7
+>   rust_profile     release
+>   rust_daemon      -rwxr-xr-x@ 2 amartins  staff  3877920 Nov 16 13:54 /Users/amartins/Desktop/1um/rusty-transmission/target/linux/release/transmission-daemon
+5a9,10
+> groups without result file: 0
+> 
+131a137,138
+>      ref:   "{\"id\":103,\"jsonrpc\":\"2.0\",\"result\":{\"torrents\":[{\"id\":1,\"seed_ratio_limit\":,\"seed_ratio_mode\":1}]}}"
+>      rust:  "{\"id\":103,\"jsonrpc\":\"2.0\",\"result\":{\"torrents\":[{\"id\":1,\"seed_ratio_limit\":null,\"seed_ratio_mode\":1}]}}"
+135a143,144
+>      ref:   "TimeoutError: request never answered (daemon still responsive)"
+>      rust:  "HTTP 200"
+139a149,150
+>      ref:   1.2345678901234568e29
+>      rust:  1.2345678901234566e29
+307a319,320
+>   main                     reference 1.01 s (ConnectionRefusedError), rust 1.02 s (ConnectionRefusedError)
+>   main-legacy              reference 1.01 s (ConnectionRefusedError), rust 0.25 s (ConnectionRefusedError)
+== AFTER (B02-BUG-58 tree)
+B14 sub_raw('{{bogus:x}}')                   -> EXC ValueError: unknown template token {{bogus:x}}
+B15 table row longer than header (1 diff)    -> ['array-length']
+B16 settle stuck daemon (returns False)      -> False
+B19 stats_check session_count missing (FAIL row) -> [('session_count', False)]
+B20 cold2 peer-port differing (0 diffs)      -> []
+B21 torrent_set with ids [None]              -> dm calls=0 log_ok=False
+B22 Rpc dm.timeout (60 expected)             -> Rpc.dm.timeout=60
+
+== Review fixes (unit-level, worker) ==
+report.py re-run on target/rpc-diff/results-release (python3 -I, local): 2944 requests, 2925 identical, 19 differing, 3 classes (unchanged).
+corpus check (ci-logs/gr-B02-BUG-58-corpus.log): files=38 steps=1986 errors=0.
+py_compile: capture_remote.py, report.py, rpcdiff.py OK.
