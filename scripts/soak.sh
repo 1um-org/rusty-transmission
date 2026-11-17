@@ -114,9 +114,25 @@ PY
 }
 
 cmd_stop() {
-  echo "stopping the driver (it stops the daemons with session_close)"
+  echo "stopping the driver (it sends session_close to the daemons, then waits 25 s)"
   "${C[@]}" stop -t 150 driver
+  # the daemons exit on their own after session_close: wait for their exit before the tracker goes away (stop announces need it)
+  perl -e 'alarm shift; exec @ARGV' 120 docker wait soak-ref1 soak-ref2 soak-rs1 soak-rs2
+  "${C[@]}" stop -t 40 ref1 ref2 rs1 rs2   # a daemon still running gets SIGTERM here
   "${C[@]}" stop -t 40
+  python3 - "$SOAK_DIR/driver.log" soak-ref1 soak-ref2 soak-rs1 soak-rs2 <<'PY'
+import datetime, re, subprocess, sys
+log, names = sys.argv[1], sys.argv[2:]
+sent = {m.group(1): float(m.group(2)) for m in re.finditer(r"session_close_sent (\S+) epoch=(\S+)", open(log).read())}
+for c in names:
+    fin = subprocess.run(["docker", "inspect", "-f", "{{.State.FinishedAt}}", c], capture_output=True, text=True).stdout.strip()
+    code = subprocess.run(["docker", "inspect", "-f", "{{.State.ExitCode}}", c], capture_output=True, text=True).stdout.strip()
+    base = c[len("soak-"):]
+    frac = float(fin[19:26]) if fin[19:20] == "." else 0.0
+    t = datetime.datetime.strptime(fin[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=datetime.timezone.utc).timestamp() + frac
+    dt = "%.2f" % (t - sent[base]) if base in sent else "n/a"
+    print("time_to_exit %s exit=%s finished=%s session_close_dt=%s" % (base, code, fin, dt))
+PY
   echo "stopped; data under target/soak; scripts/soak.sh collect, then scripts/soak.sh clean"
 }
 

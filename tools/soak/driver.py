@@ -760,6 +760,7 @@ def shutdown():
         th.join(max(0.1, t_end - time.time()))
     open(os.path.join(OUT, "SAMPLE-NOW"), "w").write("%f\n" % time.time())     # the samplers take one last sample
     time.sleep(8)
+    closed = {}
     for name in DAEMONS:
         if not alive(name):
             continue
@@ -767,21 +768,18 @@ def shutdown():
         try:
             st = d.stats()
             log("FINAL-STATS %s %s" % (name, json.dumps(st)[:400]))
+            closed[name] = time.time()
+            log("session_close_sent %s epoch=%.3f" % (name, closed[name]))
             d.call("session_close", timeout=30)
         except Exception as e:  # noqa: BLE001
             log("session_close %s: %s: %s" % (name, type(e).__name__, e))
-    gone = set()
-    t_end = time.time() + 60
-    while time.time() < t_end and len(gone) < len(alive_names()):
-        for name in alive_names():
-            if name in gone:
-                continue
-            try:
-                D(name).session_get(["version"])
-            except Exception:  # noqa: BLE001
-                gone.add(name)
-        time.sleep(1)
-    log("daemons stopped via session_close: %s" % sorted(gone))
+    # The RPC port closes about 0.8 s after session_close, but the process exits only after tr_sessionClose has flushed
+    # its stop announces (up to its 15 s deadline). Do not report a daemon as stopped before it has exited: wait 25 s after
+    # each session_close here; scripts/soak.sh and scripts/soak-long.sh cmd_stop then wait for the container exit (docker wait)
+    # before the tracker is stopped. Exit times: FinishedAt - session_close_sent (printed by cmd_stop).
+    for name, t in closed.items():
+        time.sleep(max(0.0, t + 25 - time.time()))
+    log("session_close sent to: %s; grace 25 s elapsed" % sorted(closed))
     STATE["phase"] = "finished"
     STATE["finished"] = True
     STATE["end_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
