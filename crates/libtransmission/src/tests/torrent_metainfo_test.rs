@@ -506,3 +506,53 @@ TEST_F!(TorrentMetainfoTest, p6PieceLengthOutOfRangeIsRejected, |_this| {
 
 //| } // namespace libtransmission::test
 // [no-equivalent: namespace flattened]
+
+// [p6-fix: BUG-26] regression tests for parser rejections (A07-B1, A07-B3, UB-torrent_metainfo-001/003)
+TEST_F!(TorrentMetainfoTest, parseRejectsNegativeFileLength, |_this| {
+    // files[1].length = -1 must be rejected, not cast to a huge u64
+    let benc = format!("d4:infod5:filesld6:lengthi1000e4:pathl1:aeed6:lengthi-1e4:pathl1:beee4:name3:foo12:piece lengthi32768e6:pieces20:{}ee", "a".repeat(20));
+    let mut metainfo = tr_torrent_metainfo::new();
+    EXPECT_FALSE!(metainfo.parse_benc(benc.as_bytes(), None));
+});
+
+TEST_F!(TorrentMetainfoTest, parseRejectsFileSizeOverflow, |_this| {
+    // i64::MAX + i64::MAX + 3 wraps to 1 in u64, which would match one piece
+    let benc = format!("d4:infod5:filesld6:lengthi{0}e4:pathl1:aeed6:lengthi{0}e4:pathl1:beed6:lengthi3e4:pathl1:ceee4:name3:foo12:piece lengthi32768e6:pieces20:{1}ee", i64::MAX, "a".repeat(20));
+    let mut metainfo = tr_torrent_metainfo::new();
+    EXPECT_FALSE!(metainfo.parse_benc(benc.as_bytes(), None));
+});
+
+TEST_F!(TorrentMetainfoTest, parseRejectsPieceLengthBelowBlockSize, |_this| {
+    // piece length 16383 < 16 KiB must be a parse error, not a debug assert
+    let benc = format!("d4:infod6:lengthi10e4:name3:foo12:piece lengthi16383e6:pieces20:{}ee", "a".repeat(20));
+    let mut metainfo = tr_torrent_metainfo::new();
+    EXPECT_FALSE!(metainfo.parse_benc(benc.as_bytes(), None));
+});
+
+TEST_F!(TorrentMetainfoTest, parseRejectsMoreBlocksThanU32, |_this| {
+    // 2^46 + 1 bytes is 2^32 + 1 blocks, which does not fit u32; piece count 32769 matches the pieces string
+    let total: u64 = (1u64 << 46) + 1;
+    let benc = format!("d4:infod6:lengthi{}e4:name3:foo12:piece lengthi2147483648e6:pieces{}:{}ee", total, 32769 * 20, "a".repeat(32769 * 20));
+    let mut metainfo = tr_torrent_metainfo::new();
+    EXPECT_FALSE!(metainfo.parse_benc(benc.as_bytes(), None));
+});
+
+TEST_F!(TorrentMetainfoTest, parseAcceptsFileMd5sumKey, |_this| {
+    // files[].md5sum is an ignored key; list entries must match the "" slot (None key)
+    let benc = format!("d4:infod5:filesld6:lengthi10e6:md5sum32:{}4:pathl5:a.txteee4:name3:foo12:piece lengthi32768e6:pieces20:{}ee", "a".repeat(32), "a".repeat(20));
+    let mut metainfo = tr_torrent_metainfo::new();
+    EXPECT_TRUE!(metainfo.parse_benc(benc.as_bytes(), None));
+});
+
+TEST_F!(TorrentMetainfoTest, migrateFileReturnsFalseWhenRenameFails, |_this| {
+    // UB-torrent_metainfo-001: upstream returned true when the rename failed. The old name uses only the first 16 chars of the
+    // hash string; a 300-char hash string makes the new name exceed NAME_MAX, so the new file does not exist and the rename fails.
+    let dir = std::env::temp_dir().join(format!("tr-migrate-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let hash = "0123456789abcdef".repeat(19);
+    let old = format!("{}/foo.0123456789abcdef.torrent", dir.to_str().unwrap());
+    std::fs::write(&old, b"x").unwrap();
+    EXPECT_FALSE!(tr_torrent_metainfo::migrate_file(dir.to_str().unwrap().as_bytes(), b"foo", hash.as_bytes(), b".torrent"));
+    let _ = std::fs::remove_dir_all(&dir);
+});

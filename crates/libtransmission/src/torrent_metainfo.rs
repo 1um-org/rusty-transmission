@@ -647,6 +647,7 @@ impl MetainfoHandler {
             tier_: 0,
             file_subpath_: tr_pathbuf::new(),
             file_length_: 0,
+            total_size_: 0,
             state_: MetainfoHandler__State::UsePath,
         };
 //|     }
@@ -874,13 +875,17 @@ impl MetainfoHandler {
 //|             {
             if self.base.currentKey() == Some(MetainfoHandler::LengthKey) {
 //|                 file_length_ = value;
+                // [deviation: torrent_metainfo.014] [p6-fix: A07-B1] reject a negative length instead of casting it to a huge u64
+                if value < 0 {
+                    return MetainfoHandler::fail_einval(context, bformat!("invalid 'length': {}", value));
+                }
                 self.file_length_ = value;
 //|             }
             }
 //|             else if (pathIs(InfoKey, FilesKey, ""sv, MtimeKey))
 //|             {
             // [upstream-bug: UB-torrent_metainfo-003]
-            else if self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, sv!(""), MetainfoHandler::MtimeKey,)) {
+            else if self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, None::<&[u8]>, MetainfoHandler::MtimeKey,)) {
 //|                 // unused by Transmission
 //|             }
             }
@@ -915,14 +920,8 @@ impl MetainfoHandler {
 //|             piece_size_ = static_cast<uint32_t>(value);
             // [upstream-bug: UB-torrent_metainfo-002]
             // [deviation: torrent_metainfo.013] [p6-fix: UB-torrent_metainfo-002] reject a value outside 1..=u32::MAX instead of truncating it to u32
-            if !(1..=i64::from(u32::MAX)).contains(&value) {
-                // SAFETY: context.error points to the error object that outlives the parse, as in upstream.
-                let err = unsafe { &mut *context.error };
-                if !err.operator_bool() {
-                    err.set(libc::EINVAL, bformat!("invalid 'piece length': {}", value));
-                }
-
-                return false;
+            if !(i64::from(tr_block_info::BlockSize)..=i64::from(u32::MAX)).contains(&value) { // [deviation: torrent_metainfo.015] [p6-fix: X-DEBUG-ASSERTS] piece length below one block is rejected here, so block_info never asserts
+                return MetainfoHandler::fail_einval(context, bformat!("invalid 'piece length': {}", value));
             }
             self.piece_size_ = value as u32;
 //|         }
@@ -931,6 +930,10 @@ impl MetainfoHandler {
 //|         {
         else if self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::LengthKey,)) {
 //|             length_ = value;
+            // [deviation: torrent_metainfo.014] [p6-fix: A07-B1] reject a negative length instead of casting it to a huge u64
+            if value < 0 {
+                return MetainfoHandler::fail_einval(context, bformat!("invalid 'length': {}", value));
+            }
             self.length_ = value;
 //|         }
         }
@@ -1071,13 +1074,13 @@ impl MetainfoHandler {
 //|                 pathIs(InfoKey, FilesKey, ""sv, Sha1Key))
 //|             {
             // [upstream-bug: UB-torrent_metainfo-003]
-            else if self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, sv!(""), MetainfoHandler::Crc32Key,))
-            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, sv!(""), MetainfoHandler::Ed2kKey,))
-            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, sv!(""), MetainfoHandler::FilehashKey,))
-            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, sv!(""), MetainfoHandler::Md5Key,))
-            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, sv!(""), MetainfoHandler::Md5sumKey,))
-            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, sv!(""), MetainfoHandler::MtimeKey,))
-            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, sv!(""), MetainfoHandler::Sha1Key,)) {
+            else if self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, None::<&[u8]>, MetainfoHandler::Crc32Key,))
+            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, None::<&[u8]>, MetainfoHandler::Ed2kKey,))
+            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, None::<&[u8]>, MetainfoHandler::FilehashKey,))
+            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, None::<&[u8]>, MetainfoHandler::Md5Key,))
+            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, None::<&[u8]>, MetainfoHandler::Md5sumKey,))
+            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, None::<&[u8]>, MetainfoHandler::MtimeKey,))
+            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, None::<&[u8]>, MetainfoHandler::Sha1Key,)) {
 //|                 // unused by Transmission
 //|             }
             }
@@ -1333,6 +1336,15 @@ impl MetainfoHandler {
 //|     [[nodiscard]] bool addFile(Context const& context)
 //|     {
 impl MetainfoHandler {
+    // [deviation: torrent_metainfo.014] helper: set EINVAL once (first error wins) and return false
+    fn fail_einval(context: &benc::Handler__Context, msg: Vec<u8>) -> bool {
+        // SAFETY: context.error points to the error object that outlives the parse, as in upstream.
+        let err = unsafe { &mut *context.error };
+        if !err.operator_bool() {
+            err.set(libc::EINVAL, msg);
+        }
+        false
+    }
     fn addFile(&mut self, context: &benc::Handler__Context) -> bool {
 //|         bool ok = true;
         let mut ok = true;
@@ -1353,6 +1365,12 @@ impl MetainfoHandler {
         else {
 //|             tm_.files_.add(file_subpath_, file_length_);
 // SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
+            // [deviation: torrent_metainfo.014] [p6-fix: A07-B1] a total size that overflows u64 is rejected before the file is added
+            let Some(new_total) = self.total_size_.checked_add(self.file_length_ as u64) else {
+                return MetainfoHandler::fail_einval(context, bformat!("total size overflows: {}", self.file_length_));
+            };
+            self.total_size_ = new_total;
+            // SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
             unsafe { (*self.tm_).files_.add(self.file_subpath_.operator_string_view(), self.file_length_ as u64); }
 //|         }
         }
@@ -1491,9 +1509,11 @@ impl MetainfoHandler {
 //|         {
 // SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
         if unsafe { (*self.tm_).file_count() == 0 && self.length_ != 0 && !(*self.tm_).base.name_.is_empty() } {
+            // [deviation: torrent_metainfo.014] [p6-fix: A07-B1] length_ is already known to be >= 0 (checked in Int64)
 //|             tm_.files_.add(tr_torrent_files::sanitize_subpath(tm_.name_), length_);
             // SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
             unsafe { (*self.tm_).files_.add(&tr_torrent_files::sanitize_subpath__2(&(*self.tm_).base.name_, true), self.length_ as u64); }
+            self.total_size_ = self.total_size_.saturating_add(self.length_ as u64);
 //|         }
         }
 //|
@@ -1541,8 +1561,12 @@ impl MetainfoHandler {
                 }
 //|
 //|             tm_.block_info_ = tr_block_info{ tm_.files_.total_size(), piece_size_ };
+                // [deviation: torrent_metainfo.014] [p6-fix: A07-B3] reject a torrent whose block count does not fit u32
+                if self.total_size_.div_ceil(u64::from(tr_block_info::BlockSize)) > u64::from(u32::MAX) {
+                    return MetainfoHandler::fail_einval(context, bformat!("torrent too large: {} bytes", self.total_size_));
+                }
                 // SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-                unsafe { (*self.tm_).block_info_ = tr_block_info::new__2((*self.tm_).files_.total_size(), self.piece_size_); }
+                unsafe { (*self.tm_).block_info_ = tr_block_info::new__2(self.total_size_, self.piece_size_); }
 //|             if (tm_.block_info_.piece_count() != std::size(tm_.pieces_))
 //|             {
                 // SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
@@ -1852,6 +1876,8 @@ pub struct MetainfoHandler {
     pub tier_: tr_tracker_tier_t,
     pub file_subpath_: tr_pathbuf,
     pub file_length_: i64,
+    // [deviation: torrent_metainfo.014] safe running sum of the sizes passed to files_.add (equals files_.total_size())
+    pub total_size_: u64,
     pub state_: MetainfoHandler__State,
 }
 impl benc::Handler for MetainfoHandler {
@@ -2032,6 +2058,7 @@ impl tr_torrent_metainfo {
 //|     if (!renamed)
 //|     {
         // [upstream-bug: UB-torrent_metainfo-001]
+        // [deviation: torrent_metainfo.016] [p6-fix: UB-torrent_metainfo-001] a failed rename returns false (upstream returns true)
         if !renamed {
 //|         tr_logAddError(
 //|             fmt::format(
@@ -2042,7 +2069,7 @@ impl tr_torrent_metainfo {
             // [deviation: torrent_metainfo.011]
             tr_logAddError!(fmt_runtime(__!(b"Migrated torrent file from '{old_path}' to '{path}'"), &[("old_path", &B(&old_filename) as &dyn std::fmt::Display), ("path", &B(&new_filename) as &dyn std::fmt::Display)]), name);
 //|         return true;
-            return true;
+            return renamed;
 //|     }
         }
 //|

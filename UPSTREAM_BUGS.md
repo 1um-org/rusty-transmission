@@ -939,3 +939,5 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 - A12-B14: fixed in B03 BUG-05 (branch B03-BUG-05). set()/set_span() ignore bits past bit_count_; set_raw truncates an over-long buffer before masking. Test `Bitfield.invariantsBug05`. DEV bitfield.002, bitfield.004.
 - UB-bitfield-001: fixed in B03 BUG-05 (branch B03-BUG-05). The count-range assert is kept, and count() can no longer return more than end-begin. DEV bitfield.003.
 - A07-B6 (bitfield half): fixed in B03 BUG-05 (branch B03-BUG-05). set_raw no longer keeps excess bytes from a longer resume blob in flags_; the resume-side half stays in BUG-28. DEV bitfield.004.
+- A07-B1/A07-B3: fixed in audit (B03-BUG-26). Negative `length`, a u64-overflowing size sum and more than u32::MAX blocks are rejected with EINVAL; piece length below 16 KiB is rejected. Tests `TorrentMetainfoTest.parseRejects*`. DEV torrent_metainfo.014/.015, torrent_files.008, block_info.001.
+- UB-torrent_metainfo-001/-003: fixed in audit (B03-BUG-26). migrate_file returns the rename result; per-file ignored keys match the list slot. DEV torrent_metainfo.016.

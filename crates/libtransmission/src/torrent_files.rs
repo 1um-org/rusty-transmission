@@ -199,7 +199,9 @@ impl tr_torrent_files {
 //|         files_.emplace_back(path, file_size);
         self.files_.push(tr_torrent_files__file_t::new(path, file_size));
 //|         total_size_ += file_size;
-        self.total_size_ = self.total_size_.wrapping_add(file_size);
+        // [deviation: torrent_files.008] [p6-fix: A07-B1] the parser rejects overflow before this; saturate instead of wrapping
+        debug_assert!(self.total_size_.checked_add(file_size).is_some());
+        self.total_size_ = self.total_size_.saturating_add(file_size);
 //|         return ret;
         return ret;
 //|     }

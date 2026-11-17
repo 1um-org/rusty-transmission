@@ -369,7 +369,9 @@ impl tr_block_info {
 //|     n_pieces_ = static_cast<tr_piece_index_t>((total_size_ + piece_size_ - 1) / piece_size_);
         self.n_pieces_ = ((self.total_size_.wrapping_add(self.piece_size_ as u64).wrapping_sub(1)) / (self.piece_size_ as u64)) as tr_piece_index_t;
 //|     n_blocks_ = static_cast<tr_block_index_t>((total_size_ + BlockSize - 1) / BlockSize);
-        self.n_blocks_ = ((self.total_size_.wrapping_add(tr_block_info::BlockSize as u64).wrapping_sub(1)) / (tr_block_info::BlockSize as u64)) as tr_block_index_t;
+        // [deviation: block_info.001] [p6-fix: A07-B3] saturate instead of truncating; the parser rejects counts above u32::MAX
+        debug_assert!(self.total_size_.div_ceil(tr_block_info::BlockSize as u64) <= u64::from(u32::MAX));
+        self.n_blocks_ = u32::try_from(self.total_size_.div_ceil(tr_block_info::BlockSize as u64)).unwrap_or(u32::MAX);
 //|
 //|     uint32_t remainder = total_size_ % piece_size_;
         let mut remainder: u32 = (self.total_size_ % (self.piece_size_ as u64)) as u32;
