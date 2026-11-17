@@ -22,6 +22,8 @@ Own unsafe: no cargo-geiger (not installed; the gate does not need it). Figure =
 | either | 1.19.0 | Either sum type | none | 2 | 2026-11-17 |
 | find-msvc-tools | 0.1.15 | locates MSVC tools (cc, Windows build-time) | none | 55 | 2026-11-17 |
 | flate2 | 1.1.11 | gzip/deflate streams behind RPC response compression and blocklist decompression (libtransmission direct dep, UNS-23; default features off, `rust_backend` = miniz_oxide, no C code) | none | 38 | 2026-11-17 |
+| foreign-types | 0.3.2 | safe wrappers for FFI handle types (openssl) | none | 13 | 2026-11-17 |
+| foreign-types-shared | 0.1.1 | shared traits of foreign-types (openssl) | none | 3 | 2026-11-17 |
 | glob | 0.3.4 | file path glob matching (build-time) | none | 0 | 2026-11-17 |
 | itertools | 0.13.0 | iterator adaptors (bindgen) | none | 9 | 2026-11-17 |
 | libc | 0.2.191 | raw OS/libc bindings (FFI, all Unix) | none | 811 | 2026-11-17 |
@@ -31,6 +33,9 @@ Own unsafe: no cargo-geiger (not installed; the gate does not need it). Figure =
 | minimal-lexical | 0.2.1 | float parsing helper (nom) | none | 44 | 2026-11-17 |
 | miniz_oxide | 0.9.1 | pure-Rust DEFLATE engine (flate2 backend; `#![forbid(unsafe_code)]`) | none | 3 | 2026-11-17 |
 | nom | 7.1.3 | parser combinators (bindgen, cexpr) | none | 6 | 2026-11-17 |
+| openssl | 0.10.82 | safe bindings to the system libssl/libcrypto: SHA-1, SHA-256, RAND_bytes behind tr_sha1/tr_sha256/tr_rand_buffer_crypto (libtransmission direct dep, UNS-25, PD-5; same system library, vendored feature not used) | none | 1245 | 2026-11-17 |
+| openssl-macros | 0.1.1 | proc macro (openssl, build-time) | none | 0 | 2026-11-17 |
+| openssl-sys | 0.9.118 | raw OpenSSL FFI, finds the system library via pkg-config (openssl) | none | 197 | 2026-11-17 |
 | paste | 1.0.15 | identifier pasting macro (libtransmission direct dep) | RUSTSEC-2024-0436 (unmaintained, accepted in deny.toml) | 0 | 2026-11-17 |
 | pkg-config | 0.3.34 | locates system libraries (build-time) | none | 0 | 2026-11-17 |
 | prettyplease | 0.2.37 | formats syn syntax trees (bindgen) | none | 35 | 2026-11-17 |
@@ -45,9 +50,11 @@ Own unsafe: no cargo-geiger (not installed; the gate does not need it). Figure =
 | simd-adler32 | 0.3.10 | SIMD Adler-32 (miniz_oxide dep) | none | 36 | 2026-11-17 |
 | syn | 2.0.119 | Rust syntax parser (proc macros, bindgen) | none | 98 | 2026-11-17 |
 | unicode-ident | 1.0.27 | Unicode identifier tables (proc-macro2) | none | 2 | 2026-11-17 |
+| vcpkg | 0.2.15 | locates vcpkg libraries (openssl-sys, Windows build-time) | none | 0 | 2026-11-17 |
 | windows-link | 0.2.1 | Windows link attributes (Windows only) | none | 0 | 2026-11-17 |
 
 Total lines with `unsafe` in vendored crates: 2172 (37 crates; UNS-23 added adler2, crc32fast, flate2, miniz_oxide, simd-adler32: +104).
+Total lines with `unsafe` in vendored crates: 3526 (38 crates).
 
 UNS-24 (D-2004) adopted no crate for the public-suffix lookup: `publicsuffix` 2.x was rejected (it pulls `idna` 1.x and `icu_*`, and implements the standard algorithm rather than libpsl's quirks). `getSiteName` uses an in-tree safe port of libpsl's builtin-list lookup, so no new rows.
 
