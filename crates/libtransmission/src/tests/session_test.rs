@@ -954,3 +954,23 @@ TEST_F!(SessionTest, bug19TailRejectsNonPositiveNarrowing, |this| {
     EXPECT_EQ!(i32::MAX as usize, tr_sessionGetQueueStalledMinutes(this.session_));
     EXPECT_EQ!(i32::MAX, tr_sessionGetAntiBruteForceThreshold(this.session_));
 });
+// [deviation: session_test.051] Rust-only regression test for BUG-17 (alphabet modulo bias)
+#[test]
+fn session_id_alphabet_is_unbiased() {
+    const POOL: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    const IDS: usize = 52_000;
+    let mut counts = [0u64; 256];
+    for _ in 0..IDS {
+        let id = tr_session_id::make_session_id();
+        for &c in &id[..48] {
+            counts[c as usize] += 1;
+        }
+    }
+    let total = (IDS * 48) as u64;
+    assert_eq!(counts.iter().sum::<u64>(), total);
+    let mean = total as f64 / POOL.len() as f64;
+    for &c in POOL {
+        let n = counts[c as usize] as f64;
+        assert!((n - mean).abs() < 0.1 * mean, "char {} count {n} mean {mean}", c as char);
+    }
+}

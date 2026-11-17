@@ -282,7 +282,8 @@ fn destroy_lockfile(lockfile_fd: tr_sys_file_t, session_id: &[u8]) {
 //| tr_session_id::session_id_t tr_session_id::make_session_id()
 //| {
 impl tr_session_id {
-    fn make_session_id() -> tr_session_id__session_id_t {
+    // [deviation: session_id.006] pub(crate) so the alphabet test can sample it
+    pub(crate) fn make_session_id() -> tr_session_id__session_id_t {
 //|     auto session_id = tr_rand_obj<session_id_t>();
         let mut session_id = tr_rand_obj::<tr_session_id__session_id_t>();
 //|     static auto constexpr Pool = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"sv;
@@ -291,7 +292,12 @@ impl tr_session_id {
 //|     {
         for chr in session_id.iter_mut() {
 //|         chr = Pool[static_cast<unsigned char>(chr) % std::size(Pool)];
-            *chr = Pool[((*chr as i32) as usize) % Pool.len()];
+            // [deviation: session_id.007] rejection sampling: 248 = 62*4, so bytes >= 248 are redrawn (no modulo bias)
+            let mut byte = *chr;
+            while (byte as usize) >= 248 {
+                byte = tr_rand_obj::<u8>();
+            }
+            *chr = Pool[(byte as usize) % Pool.len()];
 //|     }
         }
 //|     session_id.back() = '\0';
