@@ -966,3 +966,7 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 - A14-B10: fixed in audit (BUG-51b). Upstream keeps a bracketed `[::1]:9091` as the whole host (utils/remote.cc:3597, 3607-3608) and silently keeps the default host when the port does not parse (utils/remote.cc:3600-3604). Now split at `]`, and a bad port is an error. Test `host_and_port_parsing_handles_brackets_and_bad_ports`. DEV remote.1622.
 - DHT-UDP-B10 (BUG-16a): fixed in audit (BUG-16a). The event_new result is checked (null is handle_alloc_error), the event_del/event_add results are checked and logged, and is_running_ is set only when event_add succeeds. DEV timer_ev.001.
 - A05-B7 (BUG-16a): fixed in audit (BUG-16a). The retry timer is stopped instead of dropped when start_server succeeds inside its own callback, so the running closure is not freed. DEV rpc_server.260.
+- A05-B6 (BUG-21): fixed in audit (BUG-21). Async reply closures check a liveness flag (Rc<Cell<bool>>) cleared by stop_server, so a reply that finishes after the server is dropped touches neither the request nor the server. DEV rpc_server.265.
+- A05-B10 (BUG-21): fixed in audit (BUG-21). Simple responses HTML-escape their text (the 404 request URI) and are added without a format string. DEV rpc_server.261.
+- A05-B11 (BUG-21): fixed in audit (BUG-21). set_password no longer logs the salted password hash. DEV rpc_server.263.
+- A05-B12 (BUG-21): fixed in audit (BUG-21). An over-long unix socket path is rejected with a warning instead of being truncated. DEV rpc_server.264.

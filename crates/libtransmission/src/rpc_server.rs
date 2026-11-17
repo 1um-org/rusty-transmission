@@ -2418,6 +2418,7 @@ impl tr_rpc_server {
         self.settings_.salted_password = if is_salted { password.to_vec() } else { tr_ssha1(password) };
         self.salted_password_c_ = nul_terminated_copy(&self.settings_.salted_password); // [deviation: rpc_server.251]
 //|     tr_logAddDebug(fmt::format("setting our salted password to '{:s}'", settings_.salted_password));
+        // [deviation: rpc_server.204] fmt::format becomes bformat! with positional args
         // [deviation: rpc_server.263] BUG-21 (A05-B11): the salted password hash is no longer written to the log
         tr_logAddDebug!(bformat!("setting our salted password"));
 //| }
