@@ -20,7 +20,7 @@ use crate::*;
 use crate::transmission::*;
 use std::ffi::{c_char, c_void};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 //|
 //| #include <libtransmission/block-info.h>
 use crate::block_info::*;
@@ -189,7 +189,7 @@ struct TestIncompleteDirData {
     block: tr_block_index_t,
     pieceIndex: tr_piece_index_t,
     buf: Option<Box<Cache__BlockData>>,
-    done: bool,
+    done: Arc<AtomicBool>,
 }
 //|
 //|     auto const test_incomplete_dir_threadfunc = [](TestIncompleteDirData* data) noexcept
@@ -206,7 +206,7 @@ struct TestIncompleteDirData {
 //|         data->done = true;
             // [upstream-bug: UB-move_test-201]
             // SAFETY: data is the live pointer described above.
-            unsafe { (*data).done = true; }
+            unsafe { (*data).done.store(true, Ordering::SeqCst); }
 //|     };
         };
 //|
@@ -214,12 +214,14 @@ struct TestIncompleteDirData {
 //|     {
     {
 //|         auto data = TestIncompleteDirData{};
-        let mut data = TestIncompleteDirData { session: std::ptr::null_mut(), tor: std::ptr::null_mut(), block: 0, pieceIndex: 0, buf: None, done: false };
+        // [upstream-bug: UB-move_test-201] fixed: data is leaked (never freed) and done is an Arc<AtomicBool>, so a late session-thread write after a timed-out wait never dangles
+        let data: &'static mut TestIncompleteDirData = Box::leak(Box::new(TestIncompleteDirData { session: std::ptr::null_mut(), tor: std::ptr::null_mut(), block: 0, pieceIndex: 0, buf: None, done: Arc::new(AtomicBool::new(false)) }));
 //|         data.session = session_;
         data.session = this.base.session_;
 //|         data.tor = tor;
         data.tor = tor;
-        let data_p: *mut TestIncompleteDirData = &mut data;
+        let data_p: *mut TestIncompleteDirData = data;
+        let done_flag = Arc::clone(&data.done);
 //|
 //|         auto const [begin, end] = tor->block_span_for_piece(data.pieceIndex);
         // SAFETY: tor is the live torrent returned by zeroTorrentInit above; data_p is the live local data.
@@ -238,8 +240,7 @@ struct TestIncompleteDirData {
             // SAFETY: data_p is the live local data.
             unsafe { (*data_p).block = block_index; }
 //|             data.done = false;
-            // SAFETY: data_p is the live local data.
-            unsafe { (*data_p).done = false; }
+            done_flag.store(false, Ordering::SeqCst);
 //|             session_->run_in_session_thread(test_incomplete_dir_threadfunc, &data);
             // SAFETY: session_ is live for the whole test; the callback is non-capturing and runs on the session thread with data_p, as upstream.
             unsafe { tr_session::run_in_session_thread(this.base.session_, test_incomplete_dir_threadfunc, (data_p,)) };
@@ -250,11 +251,11 @@ struct TestIncompleteDirData {
 //|                 return data.done;
                 // [upstream-bug: UB-move_test-201]
                 // SAFETY: data_p is the live local data; the flag is read on the test thread (valid once the wait returned true; see UB-move_test-201 for a timed-out wait).
-                return unsafe { (*data_p).done };
+                return done_flag.load(Ordering::SeqCst);
 //|             };
             };
 //|             EXPECT_TRUE(waitFor(test, MaxWaitMsec));
-            EXPECT_TRUE!(waitFor__2(&mut test, IncompleteDirTest::MaxWaitMsec));
+            ASSERT_TRUE!(waitFor__2(&mut test, IncompleteDirTest::MaxWaitMsec));
 //|         }
             block_index = block_index.wrapping_add(1); } }
 //|     }
@@ -275,7 +276,7 @@ struct TestIncompleteDirData {
 //|     };
     };
 //|     EXPECT_TRUE(waitFor(test, MaxWaitMsec));
-    EXPECT_TRUE!(waitFor__2(&mut test, IncompleteDirTest::MaxWaitMsec));
+    ASSERT_TRUE!(waitFor__2(&mut test, IncompleteDirTest::MaxWaitMsec));
 //|     EXPECT_EQ(TR_SEED, completeness);
     let completeness_now = completeness.load(Ordering::SeqCst);
     EXPECT_EQ!(TR_SEED.0 as i32, completeness_now);
@@ -364,7 +365,7 @@ TEST_F!(MoveTest, setLocation, |this| {
 //|     };
     };
 //|     EXPECT_TRUE(waitFor(test, MaxWaitMsec));
-    EXPECT_TRUE!(waitFor__2(&mut test, MaxWaitMsec));
+    ASSERT_TRUE!(waitFor__2(&mut test, MaxWaitMsec));
 //|     EXPECT_EQ(TR_LOC_DONE, state);
     // SAFETY: state_p is leaked (never freed); volatile read matches the session thread's volatile write.
     let state_now = unsafe { std::ptr::read_volatile(state_p) };

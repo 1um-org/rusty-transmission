@@ -377,8 +377,8 @@ TEST_F!(RenameTest, singleFilenameTorrent, |this| {
 //|
 //|     // (while it's renamed: confirm that the .resume file remembers the changes)
 //|     auto resume_helper = tr_torrent::ResumeHelper{ *tor };
-    // SAFETY: tor is live; the helper only keeps the pointer and is used while the test holds tor.
-    let mut resume_helper = tr_torrent__ResumeHelper::new(unsafe { &mut *tor });
+    // [upstream-bug: DISKIO-B18] fixed: the helper is built from the raw torrent pointer (no intermediate &mut), so the later raw uses of tor do not invalidate its tag.
+    let mut resume_helper = tr_torrent__ResumeHelper { tor_: tor };
 //|     tr_resume::save(tor, resume_helper);
     resume::save(tor, &resume_helper);
 //|     sync();

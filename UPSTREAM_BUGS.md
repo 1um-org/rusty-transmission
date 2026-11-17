@@ -929,4 +929,4 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 - UB-rename_test-200: fixed in audit (BUG-39, D-1650). The rename callback writes an Arc<AtomicI32> clone (ManuallyDrop, so a late write after a timed-out wait never dangles); the wait result is still EXPECTed, not ASSERTed. Test RenameTest.multifileTorrent / singleFilenameTorrent.
 - UB-move_test-200: fixed in audit (BUG-39, D-1650). setLocation's state is a leaked Box<i32> with volatile reads (never freed, so a late write is harmless). Test MoveTest.setLocation.
 - UB-move_test-202: fixed in audit (BUG-39, D-1650). The completeness callback writes an Arc<AtomicI32> clone and is unregistered before the test body returns.
-- UB-move_test-201: NOT fixed in BUG-39 (IncompleteDirTest done flag still a raw pointer); remains open.
+- UB-move_test-201: fixed in audit (BUG-39, D-1651). IncompleteDirTest data is leaked (never freed) and done is an Arc<AtomicBool>; the three waits in move_test are ASSERT_TRUE (fatal). Test IncompleteDirTest.incompleteDir.
