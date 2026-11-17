@@ -645,8 +645,11 @@ impl tr_completion {
 //|         auto const numerator = blocks_.count(begin, end);
                 let numerator: usize = st.blocks_.count__2(begin, end);
 //|         tab[i] = float(numerator) / (end - begin);
+                let width: usize = end.wrapping_sub(begin);
+                // [deviation: completion.008] an empty tab (n_tabs > block count) is 0, not 0/0 = NaN
+                let value: f32 = if width == 0 { 0.0 } else { (numerator as f32) / (width as f32) };
                 // SAFETY: tab holds n_tabs entries, as upstream
-                unsafe { *tab.add(i) = (numerator as f32) / (end.wrapping_sub(begin) as f32) };
+                unsafe { *tab.add(i) = value };
 //|     }
                 i = i.wrapping_add(1);
             }

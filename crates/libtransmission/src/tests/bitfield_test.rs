@@ -846,3 +846,42 @@ TEST!(Bitfield, intersects, {
     EXPECT_TRUE!(b.intersects(&a));
 //| }
 });
+
+// BUG-05 regression tests (A12-B12, A12-B13, A12-B14, A07-B6 bitfield half)
+TEST!(Bitfield, invariantsBug05, {
+    // a zero-bit bitfield from an empty BITFIELD must not claim all/seed
+    let empty: [u8; 0] = [];
+    let mut zero = tr_bitfield::new(0);
+    zero.set_raw(empty.as_ptr(), 0);
+    EXPECT_FALSE!(zero.has_all());
+    EXPECT_TRUE!(zero.has_none());
+
+    // empty and reversed ranges count as 0
+    let flags = [true, false, true, false, true, true, false, false];
+    let mut bf = tr_bitfield::new(flags.len());
+    bf.set_from_bools(flags.as_ptr(), flags.len());
+    EXPECT_EQ!(0, bf.count__2(5, 5));
+    EXPECT_EQ!(0, bf.count__2(7, 3));
+
+    // set past bit_count is ignored
+    let mut bf = tr_bitfield::new(8);
+    bf.set(9, true);
+    EXPECT_EQ!(0, bf.count());
+    bf.set_span(6, 20, true);
+    EXPECT_EQ!(2, bf.count());
+    EXPECT_TRUE!(bf.count() <= bf.size());
+
+    // set_raw truncates an over-long buffer to the bytes needed
+    let raw: [u8; 3] = [0xff, 0xff, 0xff];
+    let mut bf = tr_bitfield::new(16);
+    bf.set_raw(raw.as_ptr(), raw.len());
+    EXPECT_EQ!(16, bf.count());
+    EXPECT_TRUE!(bf.has_all());
+
+    // zero-bit bitfield: an over-long buffer is truncated to 0 bytes
+    let one: [u8; 1] = [0xff];
+    let mut zero = tr_bitfield::new(0);
+    zero.set_raw(one.as_ptr(), one.len());
+    EXPECT_EQ!(0, zero.count());
+    EXPECT_TRUE!(zero.count() <= zero.size());
+});

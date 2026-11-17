@@ -535,6 +535,10 @@ impl tr_bitfield {
 //| {
 impl tr_bitfield {
     pub fn count__2(&self, begin: usize, end: usize) -> usize {
+        let end: usize = std::cmp::min(end, self.bit_count_); // [deviation: bitfield.003]
+        if begin >= end {
+            return 0;
+        }
 //|     if (has_all())
 //|     {
         if self.has_all() {
@@ -662,7 +666,7 @@ impl tr_bitfield {
 //|     true_count_ = n;
         self.true_count_ = n;
 //|     have_all_hint_ = n == bit_count_;
-        self.have_all_hint_ = n == self.bit_count_;
+        self.have_all_hint_ = self.bit_count_ > 0 && n == self.bit_count_; // [deviation: bitfield.001]
 //|     have_none_hint_ = n == 0;
         self.have_none_hint_ = n == 0;
 //|
@@ -774,9 +778,10 @@ impl tr_bitfield {
 //|     // ensure any excess bits at the end of the array are set to '0'.
 //|     if (byte_count == getBytesNeededSafe(bit_count_))
 //|     {
-        if byte_count == getBytesNeededSafe(self.bit_count_) {
+        self.flags_.truncate(getBytesNeededSafe(self.bit_count_)); // [deviation: bitfield.004]
+        if self.flags_.len() == getBytesNeededSafe(self.bit_count_) {
 //|         auto const excess_bit_count = (byte_count * 8) - bit_count_;
-            let excess_bit_count: usize = byte_count.wrapping_mul(8).wrapping_sub(self.bit_count_);
+            let excess_bit_count: usize = self.flags_.len().wrapping_mul(8).wrapping_sub(self.bit_count_);
 //|
 //|         TR_ASSERT(excess_bit_count <= 7);
             TR_ASSERT!(excess_bit_count <= 7);
@@ -841,6 +846,9 @@ impl tr_bitfield {
 //| {
 impl tr_bitfield {
     pub fn set(&mut self, nth: usize, value: bool) {
+        if self.bit_count_ > 0 && nth >= self.bit_count_ { // [deviation: bitfield.002]
+            return;
+        }
 //|     if (test(nth) == value)
 //|     {
         if self.test(nth) == value {
@@ -897,7 +905,7 @@ impl tr_bitfield {
 //|     }
         }
 //|     have_all_hint_ = true_count_ == bit_count_;
-        self.have_all_hint_ = self.true_count_ == self.bit_count_;
+        self.have_all_hint_ = self.bit_count_ > 0 && self.true_count_ == self.bit_count_; // [deviation: bitfield.001]
 //|     have_none_hint_ = true_count_ == 0;
         self.have_none_hint_ = self.true_count_ == 0;
 //| }

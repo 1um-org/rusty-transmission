@@ -933,3 +933,9 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 ## Fixed in audit
 - UB-magnet_metainfo-001: fixed in audit B03 BUG-27. base32_to_sha1 looks the lookup up with .get() and skips out-of-table bytes, so bytes >= 0x80 on unsigned-char targets no longer index past Base32Lookup. Test `base32_out_of_table_tests::base32_to_sha1_skips_out_of_table_bytes`. DEV magnet_metainfo.005.
 - UB-rpcimpl-blocklist-001 (BUG-20, A05-B5): the blocklist gzip decompression had no output cap and reallocated the decompressor per iteration. Fixed: output capped at BLOCKLIST_MAX_DECOMPRESSED_SIZE (256 MiB), decompressor hoisted, error "blocklist too large". Tests `blocklist_gzip_bomb_over_cap_is_rejected` and siblings in `tests/rpc_test.rs`. DEV rpcimpl.255.
+
+- A12-B12: fixed in B03 BUG-05 (branch B03-BUG-05). A zero-bit bitfield no longer reports has_all() from an empty BITFIELD. Test `Bitfield.invariantsBug05`. DEV bitfield.001.
+- A12-B13: fixed in B03 BUG-05 (branch B03-BUG-05). count(begin, end) clamps and returns 0 for empty or reversed ranges; amount_done with more tabs than blocks gives finite bins. Tests `Bitfield.invariantsBug05`, `CompletionTest.amountDoneMoreTabsThanBlocksBug05`. DEV bitfield.003, completion.008.
+- A12-B14: fixed in B03 BUG-05 (branch B03-BUG-05). set()/set_span() ignore bits past bit_count_; set_raw truncates an over-long buffer before masking. Test `Bitfield.invariantsBug05`. DEV bitfield.002, bitfield.004.
+- UB-bitfield-001: fixed in B03 BUG-05 (branch B03-BUG-05). The count-range assert is kept, and count() can no longer return more than end-begin. DEV bitfield.003.
+- A07-B6 (bitfield half): fixed in B03 BUG-05 (branch B03-BUG-05). set_raw no longer keeps excess bytes from a longer resume blob in flags_; the resume-side half stays in BUG-28. DEV bitfield.004.

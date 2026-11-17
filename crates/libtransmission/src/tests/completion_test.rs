@@ -923,3 +923,16 @@ TEST_F!(CompletionTest, wantNone, |this| {
     EXPECT_EQ!(completion.left_until_done(), 0);
 //| }
 });
+
+// BUG-05 regression test (A12-B13): more tabs than blocks must give finite bins
+TEST_F!(CompletionTest, amountDoneMoreTabsThanBlocksBug05, |this| {
+    let mut torrent = TestTorrent { dnd_pieces: BTreeSet::new() };
+    const TotalSize: u64 = BlockSize.wrapping_mul(4096).wrapping_add(1);
+    const PieceSize: u64 = BlockSize.wrapping_mul(64);
+    let block_info = tr_block_info::new__2(TotalSize, PieceSize as u32);
+    let mut completion = TestTorrent::makeCompletion(&raw const torrent, &block_info);
+    let n_tabs: usize = block_info.block_count() as usize + 3;
+    let mut bins = vec![0.0f32; n_tabs];
+    completion.amount_done(bins.as_mut_ptr(), bins.len());
+    bins.iter().for_each(|&bin| { EXPECT_TRUE!(bin.is_finite() && (0.0..=1.0).contains(&bin)); });
+});
