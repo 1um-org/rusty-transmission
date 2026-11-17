@@ -15,7 +15,7 @@ Findings: A14-B3..B10 (review `docs/audit/review/utils-daemon.md`). A14-B3 per P
 ## Records
 - DEVIATIONS.md: remote.1615 .. remote.1622 (one per finding; anchors in code).
 - DECISIONS.md: D-1820 (B3), D-1821 (exit semantics).
-- UPSTREAM_BUGS.md: no row. The B3 tag is not an upstream bug (audit A16 NOT-A-BUG).
+- UPSTREAM_BUGS.md: all eight are upstream-inherited, noted under "Fixed in audit (BUG-51b, C12)": B3 (utils/remote.cc:2402,2405), B4 (:2488), B5 (:181,1100,1345), B6 (:1392-1393), B7 (:2192), B8 (:2645-2646), B9 (:3519-3521), B10 (:3600-3608). The DEV rows say "deliberate deviation from upstream". The B3 UB-remote-350 tag is still not an upstream bug (audit A16 NOT-A-BUG).
 
 ## Tests (remote.rs `mod tests`)
 - ssl_verify_opt_out_only_for_exact_one (B3)
