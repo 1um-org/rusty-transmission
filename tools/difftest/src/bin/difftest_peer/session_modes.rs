@@ -78,10 +78,11 @@ fn on_session<F: FnOnce() + 'static>(s: &Session, f: F) {
         );
     }
     let g = pair.0.lock().unwrap();
-    let (_, res) = pair
+    let (guard, res) = pair
         .1
         .wait_timeout_while(g, Duration::from_secs(MAX_WAIT_SECS), |d| !*d)
         .unwrap();
+    drop(guard);
     if res.timed_out() {
         harness_abort("on_session: session thread did not finish");
     }
@@ -153,10 +154,11 @@ impl Session {
         tr_ctorFree(ctor);
         if !tor.is_null() && !magnet {
             let g = verified.0.lock().unwrap();
-            let (_, res) = verified
+            let (guard, res) = verified
                 .1
                 .wait_timeout_while(g, Duration::from_secs(MAX_WAIT_SECS), |d| !*d)
                 .unwrap();
+            drop(guard);
             if res.timed_out() {
                 harness_abort("new_torrent: verify did not finish");
             }
