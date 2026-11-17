@@ -133,8 +133,7 @@ impl tr_peer_info {
 //|         TR_ASSERT(!std::empty(socket_address.port()));
         TR_ASSERT!(!socket_address.port().empty());
 //|         ++n_known_connectable;
-        // SAFETY: n_known_connectable is the process-wide connectable-peer count, as upstream.
-        unsafe { let p = tr_peer_info__n_known_connectable.get(); *p = (*p).wrapping_add(1); }
+        N_KNOWN_CONNECTABLE.fetch_add(1, Ordering::Relaxed);
 //|         set_pex_flags(pex_flags);
         this.set_pex_flags(pex_flags);
 //|         update_canonical_priority();
@@ -198,8 +197,7 @@ impl Drop for tr_peer_info {
 //|         {
         if !self.listen_socket_address_.port().empty() {
 //|             [[maybe_unused]] auto const n_prev = n_known_connectable--;
-            // SAFETY: n_known_connectable is the process-wide connectable-peer count, as upstream.
-            let n_prev = unsafe { let p = tr_peer_info__n_known_connectable.get(); let old = *p; *p = old.wrapping_sub(1); old };
+            let n_prev = N_KNOWN_CONNECTABLE.fetch_sub(1, Ordering::Relaxed);
 //|             TR_ASSERT(n_prev > 0U);
             TR_ASSERT!(n_prev > 0);
 //|         }
@@ -212,8 +210,7 @@ impl Drop for tr_peer_info {
 impl tr_peer_info {
     pub fn known_connectable_count() -> usize {
 //|         return n_known_connectable;
-        // SAFETY: n_known_connectable is the process-wide connectable-peer count, as upstream.
-        return unsafe { *tr_peer_info__n_known_connectable.get() };
+        return N_KNOWN_CONNECTABLE.load(Ordering::Relaxed);
 //|     }
     } }
 //|
@@ -258,8 +255,7 @@ impl tr_peer_info {
             if self.listen_socket_address_.port_.empty() {
 //|                 // increment known connectable peers if we did not know the listening port of this peer before
 //|                 ++n_known_connectable;
-                // SAFETY: n_known_connectable is the process-wide connectable-peer count, as upstream.
-                unsafe { let p = tr_peer_info__n_known_connectable.get(); *p = (*p).wrapping_add(1); }
+                N_KNOWN_CONNECTABLE.fetch_add(1, Ordering::Relaxed);
 //|             }
             }
 //|             port = port_in;
@@ -978,7 +974,7 @@ impl tr_peer_info {
 }
 //|
 //|     static auto inline n_known_connectable = size_t{};
-static tr_peer_info__n_known_connectable: shim::UnsafeGlobal<usize> = shim::UnsafeGlobal::new(|| 0usize);
+static N_KNOWN_CONNECTABLE: AtomicUsize = AtomicUsize::new(0);
 //|
 //|     // if the port is 0, it SHOULD mean we don't know this peer's listen socket address
 //|     tr_socket_address listen_socket_address_;
@@ -1377,6 +1373,7 @@ use crate::peer_common::*;
 use crate::peer_io::*;
 //| #include "libtransmission/peer-mgr-wishlist.h"
 use crate::peer_mgr_wishlist::*;
+use std::sync::atomic::{AtomicUsize, Ordering};
 //| #include "libtransmission/peer-mgr.h"
 // [no-equivalent: header of this module is in the same file]
 //| #include "libtransmission/peer-msgs.h"
@@ -2459,7 +2456,7 @@ peer_info = self.connectable_pool.entry(socket_address.clone()).or_insert(new_in
 {
 let i = from.0 as usize;
 let n = self.stats.borrow().known_peer_from_count[i];
-self.stats.borrow_mut().known_peer_from_count[i] = n.wrapping_add(1);
+self.stats.borrow_mut().known_peer_from_count[i] = n.saturating_add(1);
 }
 //|         }
 }
@@ -3220,7 +3217,7 @@ self.stats.borrow_mut().known_peer_from_count[i] = n.wrapping_sub(erased);
 {
 let i = (*info_this.get()).from_first().0 as usize;
 let n = self.stats.borrow().known_peer_from_count[i];
-self.stats.borrow_mut().known_peer_from_count[i] = n.wrapping_add(1);
+self.stats.borrow_mut().known_peer_from_count[i] = n.saturating_add(1);
 }
 //|         connectable_pool.insert_or_assign(info_this->listen_socket_address(), std::move(info_this));
 self.connectable_pool.insert((*info_this.get()).listen_socket_address().clone(), info_this);
@@ -4742,7 +4739,7 @@ return -1;
 //|     auto const& peers = tor->swarm->peers;
 let peers = &(*(*tor).swarm).peers;
 //|     return std::count_if(std::begin(peers), std::end(peers), [piece](auto const& peer) { return peer->has_piece(piece); });
-return peers.iter().filter(|peer| (*(peer.get_unsized() as *mut dyn tr_peer__virtual)).has_piece(piece)).count() as i8;
+return peers.iter().filter(|peer| (*(peer.get_unsized() as *mut dyn tr_peer__virtual)).has_piece(piece)).count().min(i8::MAX as usize) as i8;
 //| }
 }
 }
@@ -5113,6 +5110,8 @@ TR_ASSERT!(tr_isTorrent(tor));
 TR_ASSERT!(!(*(*tor).swarm).manager.is_null());
 //|
 //|     auto const peers = tor->swarm->peers;
+// [deviation: peer_mgr.662] the lock is taken before the peer snapshot (BUG-02); the //| lines below keep upstream order
+let lock = tr_torrent::unique_lock(tor);
 let peers = (*(*tor).swarm).peers.clone();
 //|     auto const n = std::size(peers);
 let n = peers.len();
@@ -5120,8 +5119,6 @@ let n = peers.len();
 let mut ret: Vec<tr_peer_stat> = Vec::with_capacity(n);
 //|
 //|     auto const lock = tor->unique_lock();
-// [deviation: peer_mgr.601]
-let lock = tr_torrent::unique_lock(tor);
 //|     auto const now = tr_time();
 let now = tr_time();
 //|     auto const now_msec = tr_time_msec();
@@ -6201,6 +6198,16 @@ if !pool.contains_key(&key) { pool.insert(key, info); }
 //|         tr_logAddTraceSwarm(
 //|             tor->swarm,
 //|             fmt::format("max peer info count is {}... pruned from {} to {}", max, pool_size, std::size(pool)));
+// [deviation: peer_mgr.663] known_peer_from_count is recomputed from the pruned pool (BUG-02)
+// SAFETY: tor and its swarm are live for this pulse, as upstream; stats is a different field than connectable_pool
+unsafe {
+    let mut counts = [0u16; TR_PEER_FROM_N_TYPES.0 as usize];
+    for info in pool.values() {
+        let from = (*info.get()).from_first().0 as usize;
+        counts[from] = counts[from].saturating_add(1);
+    }
+    (*(*tor).swarm).stats.borrow_mut().known_peer_from_count = counts;
+}
 // SAFETY: tor is live for this pulse, as upstream.
 let tor_swarm: *mut tr_swarm = unsafe { (*tor).swarm };
 tr_logAddTraceSwarm!(tor_swarm, bformat!("max peer info count is {}... pruned from {} to {}", max, pool_size, pool.len()));
