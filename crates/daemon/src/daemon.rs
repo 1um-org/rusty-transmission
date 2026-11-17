@@ -71,7 +71,9 @@ impl Drop for tr_daemon {
 // [no-equivalent: preprocessor directive]
 //|         if (sigfd_ != -1)
 //|         {
+//|             close(sigfd_);
         // sigfd_ is an Option<OwnedFd>: it is closed by its own drop, never twice (BUG-52, A14-B13).
+//|         }
 //| #endif /* signalfd API */
 // [no-equivalent: preprocessor directive]
 //|     }
@@ -1827,6 +1829,9 @@ impl tr_daemon {
 //|         if (fp != TR_BAD_SYS_FILE)
 //|         {
             if saved {
+//|             auto const out = std::to_string(getpid());
+//|             tr_sys_file_write(fp, std::data(out), std::size(out), nullptr);
+//|             tr_sys_file_close(fp);
 //|             tr_logAddInfo(fmt::format(fmt::runtime(_("Saved pidfile '{path}'")), fmt::arg("path", sz_pid_filename)));
 // [deviation: daemon.205]
                 tr_logAddInfo!(libtransmission::shim::fmt_runtime(__!(b"Saved pidfile '{path}'"), &[("path", &libtransmission::shim::B(&sz_pid_filename) as &dyn std::fmt::Display)]));

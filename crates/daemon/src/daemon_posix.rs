@@ -228,6 +228,8 @@ impl tr_daemon {
         // SAFETY: this is the live tr_daemon the caller passed; the read is a short place expression.
         // SAFETY: this is the live tr_daemon the caller passed; taking sigfd_ drops the OwnedFd, which closes the descriptor exactly once.
         drop(unsafe { (*this).sigfd_.take() });
+//|         close(sigfd_);
+//|     }
 //| #endif /* HAVE_SYS_SIGNALFD_H */
 // [no-equivalent: preprocessor directive]
 //| }
@@ -314,6 +316,10 @@ impl tr_daemon {
             if !redirect_stdio(c"/dev/null", error) {
                 return false;
             }
+//|             dup2(fd, STDIN_FILENO);
+//|             dup2(fd, STDOUT_FILENO);
+//|             dup2(fd, STDERR_FILENO);
+//|             close(fd);
 //|         }
         }
 //|
