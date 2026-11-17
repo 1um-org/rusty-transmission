@@ -2113,7 +2113,7 @@ impl tr_daemon {
 //| {
 impl tr_daemon {
     pub fn init(&mut self, args: &[&std::ffi::CStr], foreground: &mut bool, ret: &mut i32) -> bool {
-//|     config_dir_ = getConfigDir(args);
+//|     config_dir_ = getConfigDir(argc, argv);
         self.config_dir_ = getConfigDir(args);
 //|
 //|     /* load settings from defaults + config file */
@@ -2128,7 +2128,7 @@ impl tr_daemon {
         *ret = 0;
 //|
 //|     /* overwrite settings from the command line */
-//|     if (!parse_args(args, &dumpSettings, foreground, ret))
+//|     if (!parse_args(argc, argv, &dumpSettings, foreground, ret))
 //|     {
         if !self.parse_args(args, &mut dump_settings, foreground, ret) {
 //|         return false;
@@ -2193,7 +2193,7 @@ fn tr_main(args: &[&std::ffi::CStr]) -> i32 {
     let mut daemon = tr_daemon::default();
     // D-070..D-072, D-081: the raw pointer is derived once here and is the only way `daemon` is reached until it is dropped, because spawn and start run the event loop that re-enters the daemon through raw pointers.
     let this: *mut tr_daemon = &mut daemon;
-//|     if (!daemon.init(args, &foreground, &ret))
+//|     if (!daemon.init(argc, argv, &foreground, &ret))
 //|     {
     // SAFETY: this points to the local `daemon`, which is live and not otherwise borrowed; init's unique reborrow is short-lived.
     if !unsafe { (*this).init(args, &mut foreground, &mut ret) } {

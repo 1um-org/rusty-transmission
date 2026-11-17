@@ -59,7 +59,7 @@ impl JSONTest {
 //|
 //|         auto const* locale_str = GetParam();
 let locale_str: *const c_char = *self.GetParam();
-//|         old_locale_ = tr_locale_set_global(super::test_fixtures::cs(locale_str));
+//|         old_locale_ = tr_locale_set_global(locale_str);
 self.old_locale_ = tr_locale_set_global(super::test_fixtures::cs(locale_str));
 //|         if (!old_locale_)
 //|         {

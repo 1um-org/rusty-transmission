@@ -6850,6 +6850,12 @@ fn get_host_and_port_and_rpc_url(args: &mut Vec<&std::ffi::CStr>, host: &mut Vec
     }
 //|
 //|     argc -= 1;
+//|
+//|     for (int i = 1; i < argc; ++i)
+//|     {
+//|         argv[i] = argv[i + 1];
+//|     }
+    // [deviation: remote.652] dropping argv[1] and shifting the rest down is Vec::remove(1) on the argument slice
     args.remove(1);
 //| }
 }
