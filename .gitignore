@@ -28,3 +28,6 @@ artifacts/
 
 # Python bytecode
 __pycache__/
+
+# Test sandboxes left by Miri or interrupted runs (HK-02)
+transmission-test-*/

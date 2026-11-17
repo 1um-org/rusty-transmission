@@ -18,4 +18,5 @@ exec docker run --rm "${tty[@]}" \
   -w /w \
   -e CARGO_TARGET_DIR=/w/target/linux \
   -e CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}" \
+  -e TMPDIR=/tmp \
   "$image" "$@"

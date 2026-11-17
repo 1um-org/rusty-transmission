@@ -325,9 +325,10 @@ impl Sandbox {
             } }
 //|
 //|         auto error = tr_error{};
-        let mut error = tr_error::new();
 //|         return tr_sys_dir_get_current(&error);
-        return tr_sys_dir_get_current(Some(&mut error));
+        // [deviation: test_fixtures.013]
+        // Fallback is the system temp dir, not the cwd, so test litter stays out of the repo.
+        return std::env::temp_dir().as_os_str().as_encoded_bytes().to_vec();
 //|     }
     }
 }
