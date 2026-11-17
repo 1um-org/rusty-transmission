@@ -402,3 +402,8 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: a verify issued right after completion leaves the torrent stopped (found by BUG-62, swarm step 9; `docs/audit/batches/TB13/BUG-62.md`). Fix the cause with a regression test (fails before, passes after).
 - Where: torrent.rs (verify/start-after-verify path).
 - Medium (torrent left stopped with no error) · G0, GR, GS (u8-verify) · none; torrent.rs is held by track A, start when free · n (torrent.rs) · sonnet · S
+
+### BUG-65 block cache trim aborts with an index out of bounds (intermittent, D-636)
+- What: `SessionTest_cacheTrimErrorGoesToOwningTorrent` aborted once with an index out of bounds at `cache.rs:347` (`ci-logs/ci-C14-51b-run1-flaky.log`) and passed in every other run. Find the cause. Fix it with a regression test that reproduces it deterministically (fails before, passes after), or prove in writing (unit doc) why it cannot happen in production and make the test deterministic. No test is removed or weakened.
+- Where: `cache.rs` (trim/flush path around line 347); `tests/cache_test.rs` only if the cause is in the test.
+- Medium (intermittent panic in the block cache) · G0, GR · none · y · sonnet · S

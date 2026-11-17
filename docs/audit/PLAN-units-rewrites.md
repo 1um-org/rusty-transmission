@@ -218,3 +218,8 @@ Go/no-go: after RW-31b the OWNER's COORD compares GS, GPe, GRPC and a 30-minute 
 - What: session thread runs `mio::Poll` directly; cross-thread work via std `mpsc` + `mio::Waker` (replaces `event_active`, `session_thread.rs:533`); delete evthread lock callbacks, `shim::Mutex::lock_raw/unlock_raw`, `RecursiveRawGuard` raw parts (`shim/conc.rs:69-91, 296-334, 823-831`); remove `tr-libevent-sys` (no oracle needed: behaviour is gated by GS/GRPC).
 - Where: `session_thread.rs`, `shim/conc.rs`, `Cargo.toml` files, `crates/tr-libevent-sys`.
 - High · full G-set: G0, GS (all + u7), GRPC, GW, GPe, GL, GK, GA, GDC NO_CACHE · RW-31c, RW-31d, RW-31e · n · sonnet · L
+
+### RW-02b `values.rs`, rest of RW-02 (D-636)
+- Design: the part of RW-02 not done in C14 (D-2002): `#[repr(u8)]` unit enums, a distinct `StorageUnits` type, a single type parameter `Value<U>`, `to_string() -> String`; `values_test` uses of the inherent `to_string(buf)` adapted with the same assertions; `tools/difftest/src/bin/difftest-lib.rs` call sites adapted.
+- Where: `values.rs`; `tests/values_test.rs`; `tools/difftest/src/bin/difftest-lib.rs`.
+- Low · values_test, utils_test formatter cases, GT, GU, GL, GRPC `units` · RW-02 (partial, on `port`); `difftest-lib.rs` free of track A · n (difftest-lib.rs) · sonnet · S
