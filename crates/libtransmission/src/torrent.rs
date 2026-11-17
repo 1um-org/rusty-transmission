@@ -3665,8 +3665,8 @@ let mut torrent_dir = tr_pathbuf::new__2((tor_ref.current_dir().sv(),));
 tr_sys_path_native_separators(torrent_dir.data() as *mut c_char);
 //|
 //|     auto const cmd = std::array<char const*, 2>{ script.c_str(), nullptr };
-let script_c = shim::c_str(script);
-let cmd: [*const c_char; 2] = [script_c.as_ptr(), std::ptr::null()];
+// [deviation: torrent.253]
+let cmd: [&[u8]; 1] = [script.as_slice()];
 //|
 //|     auto const id_str = std::to_string(tr_torrentId(tor));
 // [deviation: torrent.252]
@@ -3719,7 +3719,7 @@ tr_logAddInfoTor!(tor_ref, shim::fmt_runtime(b"Calling script '{path}'", &[("pat
 let mut error = tr_error::new();
 //|     if (!tr_spawn_async(std::data(cmd), env, TR_IF_WIN32("\\", "/"), &error))
 //|     {
-if let Err(e) = tr_spawn_async(cmd.as_ptr(), &env, TR_IF_WIN32!(b"\\", b"/")) {
+if let Err(e) = tr_spawn_async(&cmd, &env, TR_IF_WIN32!(b"\\", b"/")) {
 error = e;
 //|         tr_logAddWarnTor(
 //|             tor,

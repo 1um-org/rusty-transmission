@@ -231,13 +231,12 @@ TEST_P!(SubprocessTest, SpawnAsyncMissingExec, |this| {
     let missing_exe_path: Vec<u8> = [&TR_IF_WIN32!(b"C:\\", b"/")[..], &b"tr-missing-test-exe"[..], &TR_IF_WIN32!(b".exe", b"")[..]].concat();
 //|
 //|     auto args = std::array<char const*, 2>{ missing_exe_path.data(), nullptr };
-    let missing_exe_path_c = shim::c_str(&missing_exe_path);
-    let mut args: [*const c_char; 2] = [missing_exe_path_c.as_ptr(), std::ptr::null()];
+    let args: [&[u8]; 1] = [&missing_exe_path[..]];
 //|
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     auto const ret = tr_spawn_async(std::data(args), {}, {}, &error);
-    let ret: bool = match tr_spawn_async(args.as_ptr(), &BTreeMap::new(), b"") { Ok(()) => true, Err(e) => { error = e; false } };
+    let ret: bool = match tr_spawn_async(&args, &BTreeMap::new(), b"") { Ok(()) => true, Err(e) => { error = e; false } };
 //|     EXPECT_FALSE(ret);
     EXPECT_FALSE!(ret);
 //|     EXPECT_TRUE(error);
@@ -274,28 +273,15 @@ TEST_P!(SubprocessTest, SpawnAsyncArgs, |this| {
 //|                                                   test_arg3.data(),
 //|                                                   allow_batch_metachars ? test_arg4.data() : nullptr,
 //|                                                   nullptr };
-    let self_path_c = shim::c_str(&this.self_path_);
-    let result_path_c = shim::c_str(&result_path);
-    let arg_dump_args_c = shim::c_str(&this.arg_dump_args_);
-    let test_arg1_c = shim::c_str(&test_arg1);
-    let test_arg2_c = shim::c_str(&test_arg2);
-    let test_arg3_c = shim::c_str(&test_arg3);
-    let test_arg4_c = shim::c_str(&test_arg4);
-    let args: [*const c_char; 8] = [
-        self_path_c.as_ptr(),
-        result_path_c.as_ptr(),
-        arg_dump_args_c.as_ptr(),
-        test_arg1_c.as_ptr(),
-        test_arg2_c.as_ptr(),
-        test_arg3_c.as_ptr(),
-        if allow_batch_metachars { test_arg4_c.as_ptr() } else { std::ptr::null() },
-        std::ptr::null(),
-    ];
+    let mut args: Vec<&[u8]> = vec![&this.self_path_[..], &result_path[..], &this.arg_dump_args_[..], &test_arg1[..], &test_arg2[..], &test_arg3[..]];
+    if allow_batch_metachars {
+        args.push(&test_arg4[..]);
+    }
 //|
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     bool const ret = tr_spawn_async(std::data(args), {}, {}, &error);
-    let ret: bool = match tr_spawn_async(args.as_ptr(), &BTreeMap::new(), b"") { Ok(()) => true, Err(e) => { error = e; false } };
+    let ret: bool = match tr_spawn_async(&args, &BTreeMap::new(), b"") { Ok(()) => true, Err(e) => { error = e; false } };
 //|     EXPECT_TRUE(ret) << args[0] << ' ' << args[1];
     EXPECT_TRUE!(ret; B(&this.self_path_), ' ', B(&result_path));
 //|     EXPECT_FALSE(error) << error;
@@ -385,26 +371,16 @@ TEST_P!(SubprocessTest, SpawnAsyncEnv, |this| {
 //|         test_env_key6.data(), //
 //|         nullptr, //
 //|     };
-    let self_path_c = shim::c_str(&this.self_path_);
-    let result_path_c = shim::c_str(&result_path);
-    let arg_dump_env_c = shim::c_str(&this.arg_dump_env_);
-    let test_env_key1_c = shim::c_str(&test_env_key1);
-    let test_env_key2_c = shim::c_str(&test_env_key2);
-    let test_env_key3_c = shim::c_str(&test_env_key3);
-    let test_env_key4_c = shim::c_str(&test_env_key4);
-    let test_env_key5_c = shim::c_str(&test_env_key5);
-    let test_env_key6_c = shim::c_str(&test_env_key6);
-    let mut args: [*const c_char; 10] = [
-        self_path_c.as_ptr(),
-        result_path_c.as_ptr(),
-        arg_dump_env_c.as_ptr(),
-        test_env_key1_c.as_ptr(),
-        test_env_key2_c.as_ptr(),
-        test_env_key3_c.as_ptr(),
-        test_env_key4_c.as_ptr(),
-        test_env_key5_c.as_ptr(),
-        test_env_key6_c.as_ptr(),
-        std::ptr::null(),
+    let args: Vec<&[u8]> = vec![
+        &this.self_path_[..],
+        &result_path[..],
+        &this.arg_dump_env_[..],
+        &test_env_key1[..],
+        &test_env_key2[..],
+        &test_env_key3[..],
+        &test_env_key4[..],
+        &test_env_key5[..],
+        &test_env_key6[..],
     ];
 //|
 //|     auto const env = std::map<std::string_view, std::string_view>{
@@ -430,7 +406,7 @@ TEST_P!(SubprocessTest, SpawnAsyncEnv, |this| {
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     bool const ret = tr_spawn_async(std::data(args), env, {}, &error);
-    let ret: bool = match tr_spawn_async(args.as_ptr(), &env, b"") { Ok(()) => true, Err(e) => { error = e; false } };
+    let ret: bool = match tr_spawn_async(&args, &env, b"") { Ok(()) => true, Err(e) => { error = e; false } };
 //|     EXPECT_TRUE(ret);
     EXPECT_TRUE!(ret);
 //|     EXPECT_FALSE(error) << error;
@@ -492,15 +468,12 @@ TEST_P!(SubprocessTest, SpawnAsyncCwdExplicit, |this| {
     let result_path: Vec<u8> = this.buildSandboxPath(b"result.txt");
 //|
 //|     auto const args = std::array<char const*, 4>{ self_path_.c_str(), result_path.c_str(), arg_dump_cwd_.c_str(), nullptr };
-    let self_path_c = shim::c_str(&this.self_path_);
-    let result_path_c = shim::c_str(&result_path);
-    let arg_dump_cwd_c = shim::c_str(&this.arg_dump_cwd_);
-    let args: [*const c_char; 4] = [self_path_c.as_ptr(), result_path_c.as_ptr(), arg_dump_cwd_c.as_ptr(), std::ptr::null()];
+    let args: [&[u8]; 3] = [&this.self_path_[..], &result_path[..], &this.arg_dump_cwd_[..]];
 //|
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     bool const ret = tr_spawn_async(std::data(args), {}, test_dir, &error);
-    let ret: bool = match tr_spawn_async(args.as_ptr(), &BTreeMap::new(), &test_dir) { Ok(()) => true, Err(e) => { error = e; false } };
+    let ret: bool = match tr_spawn_async(&args, &BTreeMap::new(), &test_dir) { Ok(()) => true, Err(e) => { error = e; false } };
 //|     EXPECT_TRUE(ret);
     EXPECT_TRUE!(ret);
 //|     EXPECT_FALSE(error) << error;
@@ -545,15 +518,12 @@ TEST_P!(SubprocessTest, SpawnAsyncCwdInherit, |this| {
     let expected_cwd: Vec<u8> = SubprocessTest::nativeCwd();
 //|
 //|     auto const args = std::array<char const*, 4>{ self_path_.c_str(), result_path.data(), arg_dump_cwd_.data(), nullptr };
-    let self_path_c = shim::c_str(&this.self_path_);
-    let result_path_c = shim::c_str(&result_path);
-    let arg_dump_cwd_c = shim::c_str(&this.arg_dump_cwd_);
-    let args: [*const c_char; 4] = [self_path_c.as_ptr(), result_path_c.as_ptr(), arg_dump_cwd_c.as_ptr(), std::ptr::null()];
+    let args: [&[u8]; 3] = [&this.self_path_[..], &result_path[..], &this.arg_dump_cwd_[..]];
 //|
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     auto const ret = tr_spawn_async(std::data(args), {}, {}, &error);
-    let ret: bool = match tr_spawn_async(args.as_ptr(), &BTreeMap::new(), b"") { Ok(()) => true, Err(e) => { error = e; false } };
+    let ret: bool = match tr_spawn_async(&args, &BTreeMap::new(), b"") { Ok(()) => true, Err(e) => { error = e; false } };
 //|     EXPECT_TRUE(ret);
     EXPECT_TRUE!(ret);
 //|     EXPECT_FALSE(error) << error;
@@ -592,15 +562,12 @@ TEST_P!(SubprocessTest, SpawnAsyncCwdMissing, |this| {
     let result_path: Vec<u8> = this.buildSandboxPath(b"result.txt");
 //|
 //|     auto const args = std::array<char const*, 4>{ self_path_.c_str(), result_path.data(), arg_dump_cwd_.data(), nullptr };
-    let self_path_c = shim::c_str(&this.self_path_);
-    let result_path_c = shim::c_str(&result_path);
-    let arg_dump_cwd_c = shim::c_str(&this.arg_dump_cwd_);
-    let args: [*const c_char; 4] = [self_path_c.as_ptr(), result_path_c.as_ptr(), arg_dump_cwd_c.as_ptr(), std::ptr::null()];
+    let args: [&[u8]; 3] = [&this.self_path_[..], &result_path[..], &this.arg_dump_cwd_[..]];
 //|
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     auto const ret = tr_spawn_async(std::data(args), {}, TR_IF_WIN32("C:\\", "/") "tr-missing-test-work-dir", &error);
-    let ret: bool = match tr_spawn_async(args.as_ptr(), &BTreeMap::new(), &[&TR_IF_WIN32!(b"C:\\", b"/")[..], &b"tr-missing-test-work-dir"[..]].concat()) { Ok(()) => true, Err(e) => { error = e; false } };
+    let ret: bool = match tr_spawn_async(&args, &BTreeMap::new(), &[&TR_IF_WIN32!(b"C:\\", b"/")[..], &b"tr-missing-test-work-dir"[..]].concat()) { Ok(()) => true, Err(e) => { error = e; false } };
 //|     EXPECT_FALSE(ret);
     EXPECT_FALSE!(ret);
 //|     EXPECT_TRUE(error);
@@ -631,3 +598,14 @@ INSTANTIATE_TEST_SUITE_P!(
 //|
 //| } // namespace libtransmission::test
 // [no-equivalent: namespace flattened]
+
+// [deviation: subprocess_test.003]
+#[test]
+fn spawn_async_does_not_reap_foreign_child() {
+    let args: [&[u8]; 1] = [b"true"];
+    tr_spawn_async(&args, &BTreeMap::new(), b"").unwrap();
+    let mut child = std::process::Command::new("true").spawn().expect("spawn true");
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let status = child.wait();
+    assert!(status.is_ok(), "foreign child was reaped by tr_spawn_async's SIGCHLD handler: {status:?}");
+}
