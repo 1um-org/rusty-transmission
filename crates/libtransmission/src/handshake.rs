@@ -276,6 +276,12 @@ impl tr_handshake {
 impl tr_handshake {
     pub const PadbMaxlen: u16 = 512;
 }
+// [no-equivalent: helper for the saturating pad length of handshake.202/203]
+impl tr_handshake {
+    pub fn pad_len_from_buffer_size(n: usize) -> u16 {
+        n.min(u16::MAX as usize) as u16
+    }
+}
 //|     static auto constexpr PadcMaxlen = uint16_t{ 512U };
 impl tr_handshake {
     pub const PadcMaxlen: u16 = 512;
@@ -831,7 +837,8 @@ impl tr_handshake {
 //|     // so throw away buffer, and do early exit check: we know it's not legit MSE if > max PadB
 //|     pad_b_len_ = peer_io->read_buffer_size();
         // [upstream-bug: UB-handshake-101]
-        (*this).pad_b_len_ = (*peer_io).read_buffer_size() as u16;
+        // [deviation: handshake.202]
+        (*this).pad_b_len_ = tr_handshake::pad_len_from_buffer_size((*peer_io).read_buffer_size());
 //|     if (pad_b_len_ > PadbMaxlen)
 //|     {
         if (*this).pad_b_len_ > tr_handshake::PadbMaxlen {
@@ -1372,7 +1379,8 @@ impl tr_handshake {
 //|     // so throw away buffer, and do early exit check: we know it's not legit MSE if > max PadA
 //|     pad_a_len_ = peer_io->read_buffer_size();
         // [upstream-bug: UB-handshake-102]
-        (*this).pad_a_len_ = (*peer_io).read_buffer_size() as u16;
+        // [deviation: handshake.203]
+        (*this).pad_a_len_ = tr_handshake::pad_len_from_buffer_size((*peer_io).read_buffer_size());
 //|     if (pad_a_len_ > PadaMaxlen)
 //|     {
         if (*this).pad_a_len_ > tr_handshake::PadaMaxlen {

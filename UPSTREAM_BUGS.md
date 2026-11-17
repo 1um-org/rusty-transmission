@@ -952,3 +952,6 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 - UB-peer_msgs-bounds-001 (BUG-04, PW-B1, PW-B2): fixed in audit B03 BUG-04 (branch B03-BUG-04). A 9-byte Have without metainfo grows have_ to 2^32 bits, and a length prefix is buffered in full before any id/length check. DEV peer_msgs.463-465.
 - UB-peer_msgs-bounds-002 (BUG-04, PW-B5, PW-B6, PW-B8): fixed in audit B03 BUG-04. Metadata piece arithmetic overflows signed i64, request end wraps u32, and piece indices are not range-checked before piece_loc. DEV peer_msgs.466, .467, .471, .472.
 - UB-peer_msgs-ltep-001 (BUG-04, PW-B7): fixed in audit B03 BUG-04. LTEP port and extension ids are narrowed without a range check. DEV peer_msgs.468-.470.
+- UB-handshake-101: fixed in audit (BUG-06, D-1810). The PadB length is saturated to u16::MAX before the PadbMaxlen check, so a buffer of 65536 + n bytes is rejected instead of wrapping to n. Helper tr_handshake::pad_len_from_buffer_size (handshake.rs), test HandshakeTest.padLenFromBufferSizeNoWrap.
+- UB-handshake-102: fixed in audit (BUG-06, D-1810). Same saturation for the PadA length (handshake.rs:1377). Same helper and test.
+- UB-handshake_test-250: fixed in audit (BUG-06, D-1810). startHandshake hands the result back through Arc<Mutex<Option<Result>>> and every wait in the six result tests is ASSERT_TRUE.
