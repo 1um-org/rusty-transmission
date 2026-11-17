@@ -1,0 +1,5 @@
+== cmp parent (before, 83945db) vs fixed (A11-BUG-29) ==
+BYTE-EQUAL: cmp exit 0
+f05f9d0e768b5957fba4b9ce619f00951b1a47966265bc3d52054592a83c0532  target/wt/A11-BUG-29-before/target/a11cmp/out-parent.torrent
+f05f9d0e768b5957fba4b9ce619f00951b1a47966265bc3d52054592a83c0532  target/wt/A11-BUG-29/target/a11cmp/out-fixed.torrent
+     540 target/wt/A11-BUG-29/target/a11cmp/out-fixed.torrent

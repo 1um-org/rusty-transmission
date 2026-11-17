@@ -1,0 +1,24 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 36.92s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 15 tests
+test tests::makemeta_test::MakemetaTest_announceMultiTracker ... ok
+test tests::makemeta_test::MakemetaTest_announceSingleTracker ... ok
+test tests::makemeta_test::MakemetaTest_anonymizeFalse ... ok
+test tests::makemeta_test::MakemetaTest_anonymizeTrue ... ok
+test tests::makemeta_test::MakemetaTest_cancelMidHashIsObserved ... ok
+test tests::makemeta_test::MakemetaTest_comment ... ok
+test tests::makemeta_test::MakemetaTest_isPrivate ... ok
+test tests::makemeta_test::MakemetaTest_nameIsRootMultifile ... ok
+test tests::makemeta_test::MakemetaTest_nameIsRootSingleFile ... ok
+test tests::makemeta_test::MakemetaTest_pieceSize ... ok
+test tests::makemeta_test::MakemetaTest_privateAndSourceHasDifferentInfoHash ... ok
+test tests::makemeta_test::MakemetaTest_saveRefusesEmptyBenc ... ok
+test tests::makemeta_test::MakemetaTest_singleFile ... ok
+test tests::makemeta_test::MakemetaTest_source ... ok
+test tests::makemeta_test::MakemetaTest_webseeds ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 785 filtered out; finished in 0.43s
+

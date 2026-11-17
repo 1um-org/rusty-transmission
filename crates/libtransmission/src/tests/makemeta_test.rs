@@ -526,5 +526,33 @@ TEST_F!(MakemetaTest, privateAndSourceHasDifferentInfoHash, |this| {
 //| }
 });
 //|
+// regression tests for BUG-29 (not upstream tests)
+TEST_F!(MakemetaTest, saveRefusesEmptyBenc, |this| {
+    // save() before makeChecksums(): benc() is empty, so nothing may be written
+    let top = this.base.sandboxDir();
+    let files = MakemetaTest::makeRandomFiles(&top, 1, MakemetaTest::DefaultMaxFileSize);
+    let (filename, _payload) = files.first().unwrap();
+    let builder = tr_metainfo_builder::new(filename);
+    let out = [top.as_slice(), b"/unbuilt.torrent"].concat();
+    let out_path = String::from_utf8(out.clone()).unwrap();
+    let _ = std::fs::remove_file(&out_path);
+    let mut error = crate::error::tr_error::new();
+    EXPECT_FALSE!(builder.save(&out, Some(&mut error)));
+    EXPECT_TRUE!(error.operator_bool());
+    EXPECT_FALSE!(std::path::Path::new(&out_path).exists());
+});
+TEST_F!(MakemetaTest, cancelMidHashIsObserved, |this| {
+    // a 64 MiB file takes far longer to hash than the cancel below needs to arrive
+    let top = this.base.sandboxDir();
+    let big = [top.as_slice(), b"/big.bin"].concat();
+    let big_path = String::from_utf8(big.clone()).unwrap();
+    std::fs::write(&big_path, vec![7u8; 64 << 20]).unwrap();
+    let mut builder = tr_metainfo_builder::new(&big);
+    let fut = builder.make_checksums();
+    builder.cancel_checksums();
+    let error = fut.get();
+    EXPECT_TRUE!(error.operator_bool());
+    EXPECT_EQ!(error.code(), libc::ECANCELED);
+});
 //| } // namespace libtransmission::test
 // [no-equivalent: namespace flattened]

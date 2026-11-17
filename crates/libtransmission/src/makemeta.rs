@@ -1,5 +1,7 @@
 use crate::*;
 use std::ffi::{c_char, c_void};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 //@ upstream: libtransmission/makemeta.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -67,7 +69,21 @@ use crate::tr_macros::*;
 //|     std::future<tr_error> make_checksums()
 //|     {
 impl tr_metainfo_builder {
+    // [deviation: makemeta.005] the worker gets an owned ChecksumJob (inputs copied, Progress and the hash slot shared via Arc); no pointer to the builder crosses threads
     pub fn make_checksums(&mut self) -> shim::AsyncFuture<tr_error> {
+        self.checksum_progress_ = Arc::new(Progress::default());
+        let job = ChecksumJob {
+            progress: Arc::clone(&self.checksum_progress_),
+            hashes: Arc::clone(&self.piece_hashes_),
+            top_: self.top_.clone(),
+            files_: (0..self.file_count()).map(|i| (self.path(i).clone(), self.file_size(i))).collect(),
+            total_: self.total_size(),
+            block_info_: self.block_info_,
+        };
+        return shim::async_launch(move || match job.run() {
+            Ok(()) => tr_error::new(),
+            Err(error) => error,
+        });
 //|         return std::async(
 //|             std::launch::async,
 //|             [this]()
@@ -76,15 +92,7 @@ impl tr_metainfo_builder {
 //|                 blocking_make_checksums(&error);
 //|                 return error;
 //|             });
-        // the builder crosses to the worker thread through AssertSend (R4.19); it outlives the thread, as upstream
-        let this__p = shim::AssertSend(self as *mut Self);
-        return shim::async_launch(move || {
-            let this__p = this__p;
-            let mut error = tr_error::new();
-            // SAFETY: the pointee outlives this call, as upstream: the builder is alive while its checksum future is pending
-            unsafe { (*this__p.0).blocking_make_checksums(Some(&mut error)) };
-            return error;
-        });
+
 //|     }
     }
 }
@@ -96,7 +104,7 @@ impl tr_metainfo_builder {
 impl tr_metainfo_builder {
     pub fn checksum_status(&self) -> (tr_piece_index_t, tr_piece_index_t) {
 //|         return std::make_pair(checksum_piece_, block_info_.piece_count());
-        return (self.checksum_piece_, self.block_info_.piece_count());
+        return (self.checksum_progress_.piece.load(Ordering::Relaxed), self.block_info_.piece_count());
 //|     }
     }
 }
@@ -107,7 +115,7 @@ impl tr_metainfo_builder {
 impl tr_metainfo_builder {
     pub fn cancel_checksums(&mut self) {
 //|         cancel_ = true;
-        self.cancel_ = true;
+        self.checksum_progress_.cancel.store(true, Ordering::Relaxed);
 //|     }
     }
 }
@@ -388,14 +396,13 @@ pub struct tr_metainfo_builder {
     files_: tr_torrent_files,
     announce_: tr_announce_list,
     block_info_: tr_block_info,
-    piece_hashes_: Vec<u8>,
+    piece_hashes_: Arc<Mutex<Vec<u8>>>,
     webseeds_: Vec<Vec<u8>>,
     comment_: Vec<u8>,
     source_: Vec<u8>,
-    checksum_piece_: tr_piece_index_t,
+    checksum_progress_: Arc<Progress>,
     is_private_: bool,
     anonymize_: bool,
-    cancel_: bool,
 }
 
 //@ upstream: libtransmission/makemeta.cc
@@ -681,14 +688,13 @@ impl tr_metainfo_builder {
             files_: Default::default(),
             announce_: Default::default(),
             block_info_: Default::default(),
-            piece_hashes_: Vec::new(),
+            piece_hashes_: Arc::new(Mutex::new(Vec::new())),
             webseeds_: Vec::new(),
             comment_: Vec::new(),
             source_: Vec::new(),
-            checksum_piece_: 0,
+            checksum_progress_: Arc::new(Progress::default()),
             is_private_: false,
             anonymize_: false,
-            cancel_: false,
         };
 //|     files_ = findFiles(tr_sys_path_dirname(top_), tr_sys_path_basename(top_));
         this.files_ = findFiles(tr_sys_path_dirname(&this.top_), tr_sys_path_basename(&this.top_, None));
@@ -721,13 +727,54 @@ impl tr_metainfo_builder {
 //|
 //| bool tr_metainfo_builder::blocking_make_checksums(tr_error* error)
 //| {
-impl tr_metainfo_builder {
+// [deviation: makemeta.005] shared progress of a ChecksumJob: current piece index and cancel request
+#[derive(Debug, Default)]
+pub struct Progress {
+    piece: AtomicU32,
+    cancel: AtomicBool,
+}
+// [deviation: makemeta.005] owned hashing job: copies of the inputs plus the shared Progress
+#[derive(Debug)]
+pub struct ChecksumJob {
+    progress: Arc<Progress>,
+    hashes: Arc<Mutex<Vec<u8>>>,
+    top_: Vec<u8>,
+    files_: Vec<(Vec<u8>, u64)>,
+    total_: u64,
+    block_info_: tr_block_info,
+}
+impl ChecksumJob {
+    fn run(self) -> Result<(), tr_error> {
+        let mut error = tr_error::new();
+        let mut hashes: Vec<u8> = Vec::new();
+        if !self.hash(Some(&mut error), &mut hashes) {
+            return Err(error);
+        }
+        *self.hashes.lock().unwrap_or_else(|e| e.into_inner()) = hashes;
+        Ok(())
+    }
+    fn total_size(&self) -> u64 {
+        self.total_
+    }
+    fn piece_size(&self) -> u32 {
+        self.block_info_.piece_size()
+    }
+    fn piece_count(&self) -> u32 {
+        self.block_info_.piece_count()
+    }
+    fn file_count(&self) -> tr_file_index_t {
+        self.files_.len() as tr_file_index_t
+    }
+    fn file_size(&self, i: tr_file_index_t) -> u64 {
+        self.files_[i as usize].1
+    }
+    fn path(&self, i: tr_file_index_t) -> &Vec<u8> {
+        &self.files_[i as usize].0
+    }
     // [deviation: makemeta.002]
-    fn blocking_make_checksums(&mut self, mut error: Option<&mut tr_error>) -> bool {
+    fn hash(&self, mut error: Option<&mut tr_error>, out: &mut Vec<u8>) -> bool {
 //|     checksum_piece_ = 0;
-        self.checksum_piece_ = 0;
 //|     cancel_ = false;
-        self.cancel_ = false;
 //|
 //|     if (total_size() == 0U)
 //|     {
@@ -748,7 +795,7 @@ impl tr_metainfo_builder {
 //|     auto hashes = std::vector<std::byte>(std::size(tr_sha1_digest_t{}) * piece_count());
         let mut hashes: Vec<u8> = vec![0; tr_sha1_digest_t::default().len().wrapping_mul(self.piece_count() as usize)];
 //|     auto* walk = std::data(hashes);
-        let mut walk: *mut u8 = hashes.as_mut_ptr();
+        let mut slots = hashes.chunks_exact_mut(20);
 //|     auto sha = tr_sha1{};
         let mut sha = tr_sha1::new();
 //|
@@ -788,10 +835,10 @@ impl tr_metainfo_builder {
 //|
 //|     while (!cancel_ && (total_remain > 0U))
 //|     {
-        while !self.cancel_ && total_remain > 0 {
+        while !self.progress.cancel.load(Ordering::Relaxed) && total_remain > 0 {
 //|         checksum_piece_ = piece_index;
             // [upstream-bug: UB-makemeta-003]
-            self.checksum_piece_ = piece_index;
+            self.progress.piece.store(piece_index, Ordering::Relaxed);
 //|
 //|         TR_ASSERT(piece_index < piece_count());
             TR_ASSERT!(piece_index < self.piece_count());
@@ -892,10 +939,9 @@ impl tr_metainfo_builder {
 //|         auto const digest = sha.finish();
             let digest = sha.finish();
 //|         walk = std::copy(std::begin(digest), std::end(digest), walk);
-            // SAFETY: hashes holds piece_count() digests and piece_index is below piece_count(), so walk has room for one digest
-            unsafe {
-                std::ptr::copy_nonoverlapping(digest.as_ptr(), walk, digest.len());
-                walk = walk.add(digest.len());
+            // one 20-byte slot per piece, consumed in piece order
+            if let Some(slot) = slots.next() {
+                slot.copy_from_slice(&digest[..]);
             }
 //|         sha.clear();
             sha.clear();
@@ -908,10 +954,8 @@ impl tr_metainfo_builder {
         }
 //|
 //|     TR_ASSERT(cancel_ || size_t(walk - std::data(hashes)) == std::size(hashes));
-        // SAFETY: walk and hashes.as_ptr() point into the same allocation hashes, so the difference is a valid offset
-        TR_ASSERT!(self.cancel_ || (unsafe { walk.offset_from(hashes.as_ptr()) } as usize) == hashes.len());
 //|     TR_ASSERT(cancel_ || total_remain == 0U);
-        TR_ASSERT!(self.cancel_ || total_remain == 0);
+        TR_ASSERT!(self.progress.cancel.load(Ordering::Relaxed) || total_remain == 0);
 //|
 //|     if (fd != TR_BAD_SYS_FILE)
 //|     {
@@ -923,7 +967,7 @@ impl tr_metainfo_builder {
 //|
 //|     if (cancel_)
 //|     {
-        if self.cancel_ {
+        if self.progress.cancel.load(Ordering::Relaxed) {
 //|         if (error != nullptr)
 //|         {
             if let Some(error) = error.as_deref_mut() {
@@ -938,7 +982,7 @@ impl tr_metainfo_builder {
         }
 //|
 //|     piece_hashes_ = std::move(hashes);
-        self.piece_hashes_ = hashes;
+        *out = hashes;
 //|     return true;
         return true;
 //| }
@@ -951,7 +995,8 @@ impl tr_metainfo_builder {
     // [deviation: makemeta.004]
     pub fn benc(&self, mut error: Option<&mut tr_error>) -> Vec<u8> {
 //|     TR_ASSERT_MSG(!std::empty(piece_hashes_), "did you forget to call makeChecksums() first?");
-        TR_ASSERT_MSG!(!self.piece_hashes_.is_empty(), b"did you forget to call makeChecksums() first?");
+        let piece_hashes = self.piece_hashes();
+        TR_ASSERT_MSG!(!piece_hashes.is_empty(), b"did you forget to call makeChecksums() first?");
 //|
 //|     auto const anonymize = this->anonymize();
         let anonymize = *self.anonymize();
@@ -1111,7 +1156,7 @@ impl tr_metainfo_builder {
 //|     info_dict.try_emplace(TR_KEY_piece_length, piece_size());
         info_dict.try_emplace(TR_KEY_piece_length, self.piece_size());
 //|     info_dict.try_emplace(TR_KEY_pieces, tr_variant::make_raw(std::data(piece_hashes_), std::size(piece_hashes_)));
-        info_dict.try_emplace(TR_KEY_pieces, tr_variant::make_raw(self.piece_hashes_.as_ptr() as *const c_void, self.piece_hashes_.len()));
+        info_dict.try_emplace(TR_KEY_pieces, tr_variant::make_raw(piece_hashes.as_ptr() as *const c_void, piece_hashes.len()));
 //|
 //|     if (is_private_)
 //|     {
@@ -1141,9 +1186,25 @@ impl tr_metainfo_builder {
 //| {
 impl tr_metainfo_builder {
     // [deviation: makemeta.003]
+    fn piece_hashes(&self) -> MutexGuard<'_, Vec<u8>> {
+        self.piece_hashes_.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    // [deviation: makemeta.006] refuse an empty benc (no checksums yet) instead of writing an empty file
     pub fn save(&self, filename: &[u8], mut error: Option<&mut tr_error>) -> bool {
+        if self.piece_hashes().is_empty() {
+            if let Some(error) = error.as_deref_mut() {
+                if !error.operator_bool() {
+                    error.set__2(libc::EINVAL, sv!("refusing to save an empty metainfo: call make_checksums() first"));
+                }
+            }
+            return false;
+        }
 //|     return tr_file_save(filename, benc(error), error);
-        return tr_file_save__2(filename, &self.benc(error.as_deref_mut()), error);
+        let data = self.benc(error.as_deref_mut());
+        if data.is_empty() {
+            return false;
+        }
+        return tr_file_save__2(filename, &data, error);
 //| }
     }
 }

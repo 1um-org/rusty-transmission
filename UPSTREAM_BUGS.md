@@ -995,3 +995,6 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 - UB-port_forwarding_upnp-002: fixed in audit (BUG-43d). The upnpDiscover, UPNP_AddPortMapping and UPNP_GetValidIGD failure logs name the miniupnpc code (strupnperror text and code, or the IGD status), not errno. Tests `tests_bug43d::discover_failure_names_miniupnpc_code_not_errno` and `valid_igd_failure_names_status_not_errno`. DEV port_forwarding_upnp.013.
 - UB-port_forwarding_natpmp-001: fixed in audit (BUG-43d). A successful unmap reply for another port resends our unmap instead of waiting in RecvUnmap. Tests `tests_bug43d::unmap_reply_for_other_port_resends_unmap` and `unmap_reply_for_our_port_finishes_unmap`. DEV port_forwarding_natpmp.009.
 - UB-session_alt_speeds-001: fixed in audit (BUG-16c). is_active_minute uses localtime_r into a local tm and checks the result (null panics with the UB id), no unchecked dereference of the localtime pointer. Test `scheduler_change_is_pure_decision`. DEV session_alt_speeds.006.
+
+## Fixed in audit (BUG-29)
+- UB-makemeta-003: fixed in audit (BUG-29, D-1713). The checksum worker no longer reads the builder through a raw pointer: piece index and cancel flag are atomics in a shared Progress owned by an Arc, and the hashes go into 20-byte chunks of an owned buffer.
