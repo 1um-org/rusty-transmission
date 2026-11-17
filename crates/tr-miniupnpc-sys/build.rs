@@ -5,6 +5,22 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 
+/// CMake's `CMAKE_SYSTEM_NAME` for a Cargo `target_os`; it ends up in miniupnpc's OS_STRING (User-Agent).
+fn cmake_system_name(os: &str) -> &str {
+    match os {
+        "linux" => "Linux",
+        "macos" => "Darwin",
+        "windows" => "Windows",
+        "freebsd" => "FreeBSD",
+        "openbsd" => "OpenBSD",
+        "netbsd" => "NetBSD",
+        "dragonfly" => "DragonFly",
+        "solaris" | "illumos" => "SunOS",
+        "android" => "Android",
+        other => other,
+    }
+}
+
 fn main() {
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let root = manifest.join("../../upstream/third-party/miniupnp/miniupnpc");
@@ -16,12 +32,7 @@ fn main() {
     // configure_file(miniupnpcstrings.h.cmake): OS_STRING = CMAKE_SYSTEM_NAME, version = PROJECT_VERSION.
     let template = root.join("miniupnpcstrings.h.cmake");
     println!("cargo:rerun-if-changed={}", template.display());
-    let system_name = match os.as_str() {
-        "linux" => "Linux",
-        "macos" => "Darwin",
-        "windows" => "Windows",
-        other => other,
-    };
+    let system_name = cmake_system_name(&os);
     let strings = fs::read_to_string(&template)
         .expect("read miniupnpcstrings.h.cmake")
         .replace("${CMAKE_SYSTEM_NAME}", system_name)
@@ -111,4 +122,20 @@ fn main() {
         .expect("bindgen failed")
         .write_to_file(out.join("bindings.rs"))
         .expect("cannot write bindings.rs");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cmake_system_name;
+
+    #[test]
+    fn maps_cargo_os_to_cmake_system_name() {
+        assert_eq!(cmake_system_name("freebsd"), "FreeBSD");
+        assert_eq!(cmake_system_name("openbsd"), "OpenBSD");
+        assert_eq!(cmake_system_name("netbsd"), "NetBSD");
+        assert_eq!(cmake_system_name("dragonfly"), "DragonFly");
+        assert_eq!(cmake_system_name("solaris"), "SunOS");
+        assert_eq!(cmake_system_name("android"), "Android");
+        assert_eq!(cmake_system_name("linux"), "Linux");
+    }
 }

@@ -236,6 +236,12 @@ fn do_metainfo(data: &[u8], o: &mut String) {
 
 static PANIC_MSG: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
+/// Harness error: the record stream would be wrong, so stop with exit 2 (same as the C++ drivers).
+fn die(msg: &str) -> ! {
+    eprintln!("difftest: {msg}");
+    std::process::exit(2)
+}
+
 fn main() {
     std::panic::set_hook(Box::new(|info| {
         if let Ok(mut m) = PANIC_MSG.lock() {
@@ -249,13 +255,16 @@ fn main() {
     }
     let mode = args[1].as_str();
     // libtransmission logs to stdout; keep records on a private copy of fd 1 and send the rest to stderr
-    // SAFETY: plain fd duplication at start-up, before any other thread touches the descriptors.
-    let mut out = unsafe {
-        use std::os::fd::FromRawFd;
-        let rec_fd = libc::dup(1);
-        libc::dup2(2, 1);
-        std::fs::File::from_raw_fd(rec_fd)
-    };
+    use std::os::fd::AsFd as _;
+    let rec_fd = std::io::stdout()
+        .as_fd()
+        .try_clone_to_owned()
+        .unwrap_or_else(|e| die(&format!("cannot duplicate stdout: {e}")));
+    // SAFETY: plain fd call at start-up, before any other thread touches the descriptors.
+    if unsafe { libc::dup2(2, 1) } == -1 {
+        die("cannot redirect stdout to stderr");
+    }
+    let mut out = std::fs::File::from(rec_fd);
     for path in &args[2..] {
         let name = std::path::Path::new(path)
             .file_name()
@@ -263,7 +272,7 @@ fn main() {
             .unwrap_or_default();
         let _ = writeln!(out, "== {name}");
         let _ = out.flush();
-        let data = std::fs::read(path).unwrap_or_default();
+        let data = std::fs::read(path).unwrap_or_else(|e| die(&format!("cannot read {path}: {e}")));
         let mut rec = String::new();
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match mode {
             "benc" => do_variant(false, &data, &mut rec),

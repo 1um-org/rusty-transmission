@@ -7,18 +7,14 @@ fn crc32_check_value() {
     assert_eq!(crc, 0xCBF4_3926);
 }
 
-#[test]
-fn gzip_round_trip() {
-    let input: Vec<u8> = b"hello deflate world, "
-        .iter()
-        .cycle()
-        .take(10_000)
-        .copied()
-        .collect();
+/// Round-trips `input` through gzip. The output buffer uses the gzip bound: the deflate bound plus the
+/// 18-byte gzip header and trailer (`libdeflate_gzip_compress_bound` in gzip_compress.c:85-90). The
+/// deflate bound alone is too small for incompressible input.
+fn gzip_round_trip(input: &[u8]) -> usize {
     unsafe {
         let c = libdeflate_alloc_compressor(6);
         assert!(!c.is_null());
-        let bound = libdeflate_deflate_compress_bound(c, input.len());
+        let bound = libdeflate_deflate_compress_bound(c, input.len()) + 18;
         let mut comp = vec![0u8; bound];
         let clen = libdeflate_gzip_compress(
             c,
@@ -28,7 +24,7 @@ fn gzip_round_trip() {
             comp.len(),
         );
         libdeflate_free_compressor(c);
-        assert!(clen > 0 && clen < input.len());
+        assert!(clen > 0 && clen <= bound);
         assert_eq!(&comp[..2], &[0x1f, 0x8b]);
 
         let d = libdeflate_alloc_decompressor();
@@ -47,5 +43,33 @@ fn gzip_round_trip() {
         assert_eq!(r, libdeflate_result::LIBDEFLATE_SUCCESS);
         assert_eq!(actual, input.len());
         assert_eq!(out, input);
+        clen
     }
+}
+
+#[test]
+fn gzip_round_trip_compressible() {
+    let input: Vec<u8> = b"hello deflate world, "
+        .iter()
+        .cycle()
+        .take(10_000)
+        .copied()
+        .collect();
+    let clen = gzip_round_trip(&input);
+    assert!(clen < input.len());
+}
+
+#[test]
+fn gzip_round_trip_incompressible() {
+    // xorshift64 bytes: no repetition for the compressor to use, so the output is larger than the input.
+    let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
+    let input: Vec<u8> = (0..10_000)
+        .map(|_| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x as u8
+        })
+        .collect();
+    gzip_round_trip(&input);
 }

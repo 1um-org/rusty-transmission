@@ -10,10 +10,10 @@ use libtransmission::handshake::{
     tr_handshake, tr_handshake__Mediator, tr_handshake__Mediator__TorrentInfo, tr_handshake__Result,
 };
 use libtransmission::log::TR_LOG_OFF;
-use libtransmission::net::{tr_address, tr_port, tr_socket_address, TR_AF_INET, TR_AF_INET6};
+use libtransmission::net::{TR_AF_INET, TR_AF_INET6, tr_address, tr_port, tr_socket_address};
 use libtransmission::peer_common::tr_peer_event;
 use libtransmission::peer_io::tr_peerIo;
-use libtransmission::peer_mgr::{tr_peerMgrGetPeers, tr_peer_info, TR_PEERS_INTERESTING};
+use libtransmission::peer_mgr::{TR_PEERS_INTERESTING, tr_peer_info, tr_peerMgrGetPeers};
 use libtransmission::peer_mse::DH__private_key_bigend_t;
 use libtransmission::peer_msgs::tr_peerMsgs__virtual;
 use libtransmission::peer_socket::tr_peer_socket;
@@ -31,6 +31,7 @@ use libtransmission::variant::{tr_variant, tr_variant__Map};
 use std::collections::BTreeMap;
 use std::ffi::c_void;
 use std::fmt::Write as _;
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
@@ -42,6 +43,22 @@ pub struct Session {
     session: *mut tr_session,
     benc: Vec<u8>,
     dir: String,
+}
+
+/// File descriptor of the record stream (set by the binary's main), so a harness abort still lands there.
+pub static REC_FD: AtomicI32 = AtomicI32::new(-1);
+
+/// A harness failure (timeout or failed syscall): the records would describe a broken setup, so report
+/// `STATUS HARNESS` on the record stream and abort. Nothing past this point may run.
+pub fn harness_abort(what: &str) -> ! {
+    let line = format!("STATUS HARNESS {what}\n");
+    let fd = REC_FD.load(Ordering::SeqCst);
+    if fd >= 0 {
+        // SAFETY: fd is the record stream, kept open for the life of the process.
+        unsafe { libc::write(fd, line.as_ptr().cast(), line.len()) };
+    }
+    eprint!("{line}");
+    std::process::abort();
 }
 
 /// run `f` on the session thread and wait for it to finish
@@ -61,9 +78,13 @@ fn on_session<F: FnOnce() + 'static>(s: &Session, f: F) {
         );
     }
     let g = pair.0.lock().unwrap();
-    let _ = pair
+    let (_, res) = pair
         .1
-        .wait_timeout_while(g, Duration::from_secs(MAX_WAIT_SECS), |d| !*d);
+        .wait_timeout_while(g, Duration::from_secs(MAX_WAIT_SECS), |d| !*d)
+        .unwrap();
+    if res.timed_out() {
+        harness_abort("on_session: session thread did not finish");
+    }
 }
 
 impl Session {
@@ -132,9 +153,13 @@ impl Session {
         tr_ctorFree(ctor);
         if !tor.is_null() && !magnet {
             let g = verified.0.lock().unwrap();
-            let _ = verified
+            let (_, res) = verified
                 .1
-                .wait_timeout_while(g, Duration::from_secs(MAX_WAIT_SECS), |d| !*d);
+                .wait_timeout_while(g, Duration::from_secs(MAX_WAIT_SECS), |d| !*d)
+                .unwrap();
+            if res.timed_out() {
+                harness_abort("new_torrent: verify did not finish");
+            }
         }
         tor
     }
@@ -162,6 +187,7 @@ impl Session {
             }
             std::thread::sleep(Duration::from_millis(2));
         }
+        harness_abort("remove_torrent: torrent still present");
     }
 }
 
@@ -169,10 +195,14 @@ fn make_socketpair() -> [i32; 2] {
     let mut fds = [-1i32; 2];
     // SAFETY: plain libc calls on a two-element array.
     unsafe {
-        libc::socketpair(libc::AF_UNIX, libc::SOCK_STREAM, 0, fds.as_mut_ptr());
+        if libc::socketpair(libc::AF_UNIX, libc::SOCK_STREAM, 0, fds.as_mut_ptr()) != 0 {
+            harness_abort("socketpair failed");
+        }
         for fd in fds {
             let fl = libc::fcntl(fd, libc::F_GETFL);
-            libc::fcntl(fd, libc::F_SETFL, fl | libc::O_NONBLOCK);
+            if fl == -1 || libc::fcntl(fd, libc::F_SETFL, fl | libc::O_NONBLOCK) == -1 {
+                harness_abort("fcntl O_NONBLOCK failed");
+            }
         }
     }
     fds
@@ -198,6 +228,9 @@ fn send_all(sock: i32, data: &[u8]) {
             spins += 1;
             std::thread::sleep(Duration::from_millis(1));
         }
+    }
+    if off < data.len() {
+        harness_abort("send_all: peer socket stopped accepting data");
     }
 }
 
@@ -269,6 +302,9 @@ fn settle(
         } else {
             0
         };
+    }
+    if quiet < 5 {
+        harness_abort("settle: peer output never went quiet");
     }
 }
 
@@ -689,11 +725,7 @@ pub fn do_handshake(s: &mut Session, d: &[u8], rec: &mut String) {
         }
         send_all(sp[1], &wire[..wire.len().min(96)]);
         let want = if wire.len() >= 96 && enc {
-            if outgoing {
-                96 + 30
-            } else {
-                96
-            }
+            if outgoing { 96 + 30 } else { 96 }
         } else {
             0
         };

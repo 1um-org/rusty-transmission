@@ -116,6 +116,13 @@ fn main() {
     println!("cargo:rustc-link-search=native={}/lib", dst.display());
     println!("cargo:rustc-link-search=native={}/lib64", dst.display());
     println!("cargo:rustc-link-lib=static=event");
+    // Static libevent on Windows also needs these system libraries (not only ws2_32, which sibling sys
+    // crates happen to emit).
+    if env::var("CARGO_CFG_WINDOWS").is_ok() {
+        for lib in ["ws2_32", "shell32", "advapi32", "iphlpapi"] {
+            println!("cargo:rustc-link-lib={lib}");
+        }
+    }
     println!("cargo:rerun-if-changed={}", src.display());
 
     let include = dst.join("include");

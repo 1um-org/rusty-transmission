@@ -4,7 +4,7 @@
 //!                                  `B E base exp mod result` (hex); `check.py` verifies each
 //!                                  against Python's pow(base, exp, mod).
 use libtransmission::peer_mse::DH;
-use libtransmission::shim::wide::{powm, UintWide};
+use libtransmission::shim::wide::{UintWide, powm};
 use std::time::Instant;
 
 struct Rng(u64);
@@ -67,7 +67,8 @@ fn one<const B: usize, const E: usize>(r: &mut Rng, mlimbs: usize) {
 }
 
 fn emit(count: usize, seed: u64) {
-    let mut r = Rng(seed | 1);
+    // 2*seed+1: distinct seeds (0 and 1 included) give distinct streams, and the state is never 0.
+    let mut r = Rng(seed.wrapping_mul(2).wrapping_add(1));
     for i in 0..count {
         let ml = 1 + (i % 12);
         one::<768, 160>(&mut r, ml);
@@ -107,12 +108,33 @@ fn bench(n: usize) {
     );
 }
 
+fn usage_exit(msg: &str) -> ! {
+    eprintln!("u10d-wide: {msg}\nusage: u10d-wide bench [n] | emit [count] [seed]");
+    std::process::exit(2)
+}
+
+/// Optional numeric argument `i`: the default when absent, exit 2 when present but not a number.
+fn arg(a: &[String], i: usize, default: u64) -> u64 {
+    match a.get(i) {
+        None => default,
+        Some(s) => s
+            .parse()
+            .unwrap_or_else(|_| usage_exit(&format!("not a number: {s}"))),
+    }
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().collect();
-    let num = |i: usize, d: u64| a.get(i).and_then(|s| s.parse().ok()).unwrap_or(d);
     match a.get(1).map(String::as_str) {
-        Some("bench") => bench(num(2, 200) as usize),
-        Some("emit") => emit(num(2, 200) as usize, num(3, 1)),
-        _ => eprintln!("usage: u10d-wide bench [n] | emit [count] [seed]"),
+        Some("bench") => {
+            let n = arg(&a, 2, 200);
+            if n == 0 {
+                usage_exit("bench needs n >= 1");
+            }
+            bench(n as usize)
+        }
+        Some("emit") => emit(arg(&a, 2, 200) as usize, arg(&a, 3, 1)),
+        Some(other) => usage_exit(&format!("unknown subcommand: {other}")),
+        None => usage_exit("missing subcommand"),
     }
 }

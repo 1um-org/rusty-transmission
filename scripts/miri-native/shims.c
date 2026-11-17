@@ -13,29 +13,55 @@
 #include <dlfcn.h>
 #include <stdint.h>
 
+/* Declared by hand: <stdlib.h> and <unistd.h> declare shimmed names (mkdtemp, access, sync). */
+extern long write(int fd, const void *buf, unsigned long n);
+extern void abort(void) __attribute__((noreturn));
+
 typedef uint64_t u64;
 typedef u64 (*fn8)(u64, u64, u64, u64, u64, u64, u64, u64);
 
-static fn8 find(const char *so, const char *name) {
-  void *h = so ? dlopen(so, RTLD_NOW | RTLD_GLOBAL) : RTLD_NEXT;
-  return (fn8)dlsym(h, name);
+/* Writes to stderr without stdio (stdio.h declares `remove`, one of the shimmed names). */
+static void say(const char *a, const char *b, const char *c) {
+  const char *parts[3] = {a, b, c};
+  for (int i = 0; i < 3; i++)
+    for (const char *p = parts[i]; *p; p++) (void)!write(2, p, 1);
 }
+
+/* A failed dlopen or dlsym is fatal: a NULL handle would make dlsym search the global scope,
+ * where the shim itself can resolve (infinite recursion), and a NULL symbol would be called. */
+static void *find(const char *so, const char *name) {
+  void *h = so ? dlopen(so, RTLD_NOW | RTLD_GLOBAL) : RTLD_NEXT;
+  if (so && !h) {
+    say("miri shim: dlopen(", so, ") failed\n");
+    abort();
+  }
+  void *p = dlsym(h, name);
+  if (!p) {
+    say("miri shim: dlsym(", name, ") failed\n");
+    abort();
+  }
+  return p;
+}
+/* The lookup is idempotent, so a race only resolves the same pointer twice; the atomics make it data-race free. */
 #define SHIM(so, name)                                                              \
+  static fn8 name##_real;                                                           \
   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
-    static fn8 real;                                                                \
-    if (!real) real = find(so, #name);                                              \
+    fn8 real = __atomic_load_n(&name##_real, __ATOMIC_ACQUIRE);                     \
+    if (!real) {                                                                    \
+      real = (fn8)find(so, #name);                                                  \
+      __atomic_store_n(&name##_real, real, __ATOMIC_RELEASE);                       \
+    }                                                                               \
     return real(a, b, c, d, e, f, g, h);                                            \
   }
 
-/* libcurl (init, version, slist: the calls tr_lib_init and the fixtures make) */
+/* libcurl (init and slist: the calls tr_lib_init and the fixtures make). curl_version, curl_version_info
+ * and curl_easy_strerror are not shimmed: they return native pointers that Rust dereferences, which the
+ * shim cannot support, so Miri reports them as an unsupported ffi call. */
 #define CURL "libcurl.so.4"
 SHIM(CURL, curl_global_init)
 SHIM(CURL, curl_global_cleanup)
-SHIM(CURL, curl_version)
-SHIM(CURL, curl_version_info)
 SHIM(CURL, curl_slist_append)
 SHIM(CURL, curl_slist_free_all)
-SHIM(CURL, curl_easy_strerror)
 
 /* OpenSSL libcrypto (the calls crypto_utils_openssl.rs makes) */
 #define CRYPTO "libcrypto.so.3"

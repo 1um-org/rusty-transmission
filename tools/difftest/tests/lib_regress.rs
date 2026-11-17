@@ -57,6 +57,15 @@ fn tr_dht_020_bootstrap_port_parse_matches_libstdcxx() {
     ];
     for (n, (content, expected)) in table.iter().enumerate() {
         let got = ping_list(&dht::run(content.as_bytes(), 1000 + n));
+        if expected.is_empty() {
+            // Nothing may come from the file: a prefix match against an empty list would accept any output.
+            assert!(
+                got.iter()
+                    .all(|g| !g.ends_with(":5") && !g.contains("[::1]")),
+                "bootstrap file {content:?}: pinged {got:?}, C++ pinged nothing from it"
+            );
+            continue;
+        }
         assert!(
             got.len() >= expected.len() && got[..expected.len()] == **expected,
             "bootstrap file {content:?}: pinged {got:?}, C++ pinged {expected:?}"

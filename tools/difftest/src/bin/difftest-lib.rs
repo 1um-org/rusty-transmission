@@ -53,16 +53,17 @@ fn unhex(h: &str) -> Vec<u8> {
     if h == "-" {
         return Vec::new();
     }
-    let v = |c: u8| -> u8 {
-        if c <= b'9' {
-            c - b'0'
-        } else {
-            (c | 0x20) - b'a' + 10
-        }
-    };
     let b = h.as_bytes();
-    (0..b.len() / 2)
-        .map(|i| (v(b[2 * i]) << 4) | v(b[2 * i + 1]))
+    if b.len() % 2 != 0 {
+        die(&format!("odd-length hex field: {h}"));
+    }
+    b.chunks(2)
+        .map(
+            |p| match (p[0] as char).to_digit(16).zip((p[1] as char).to_digit(16)) {
+                Some((hi, lo)) => ((hi << 4) | lo) as u8,
+                None => die(&format!("non-hex character in field: {h}")),
+            },
+        )
         .collect()
 }
 
@@ -157,7 +158,8 @@ fn do_clients(a: &[&str]) -> String {
     id[..n].copy_from_slice(&raw[..n]);
     let buflen: usize = a[1].parse().unwrap();
     let mut buf = [0u8; 128];
-    tr_clientForId(buf.as_mut_ptr() as *mut c_char, buflen, id);
+    // The C API writes buflen bytes: never past the buffer, even for a case file with a larger value.
+    tr_clientForId(buf.as_mut_ptr() as *mut c_char, buflen.min(buf.len()), id);
     let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
     format!("name={}", esc(&buf[..end]))
 }
@@ -388,6 +390,12 @@ fn do_dht(a: &[&str], lineno: usize) -> String {
 
 static PANIC_MSG: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
+/// Harness error: the record stream would be wrong, so stop with exit 2 (same as the C++ drivers).
+fn die(msg: &str) -> ! {
+    eprintln!("difftest: {msg}");
+    std::process::exit(2)
+}
+
 fn main() {
     std::panic::set_hook(Box::new(|info| {
         if let Ok(mut m) = PANIC_MSG.lock() {
@@ -410,17 +418,21 @@ fn main() {
     }
     let mode = args[1].as_str();
     // libtransmission logs to stdout; keep records on a private copy of fd 1 and send the rest to stderr
-    // SAFETY: plain fd duplication at start-up, before any other thread touches the descriptors.
-    let mut out = unsafe {
-        use std::os::fd::FromRawFd;
-        let rec_fd = libc::dup(1);
-        libc::dup2(2, 1);
-        std::fs::File::from_raw_fd(rec_fd)
-    };
+    use std::os::fd::AsFd as _;
+    let rec_fd = std::io::stdout()
+        .as_fd()
+        .try_clone_to_owned()
+        .unwrap_or_else(|e| die(&format!("cannot duplicate stdout: {e}")));
+    // SAFETY: plain fd call at start-up, before any other thread touches the descriptors.
+    if unsafe { libc::dup2(2, 1) } == -1 {
+        die("cannot redirect stdout to stderr");
+    }
+    let mut out = std::fs::File::from(rec_fd);
     if mode == "dht" {
         <dyn libtransmission::session_thread::tr_session_thread>::tr_evthread_init();
     }
-    let text = std::fs::read_to_string(&args[2]).unwrap_or_default();
+    let text = std::fs::read_to_string(&args[2])
+        .unwrap_or_else(|e| die(&format!("cannot read {}: {e}", args[2])));
     for (i, line) in text.lines().enumerate() {
         let n = i + 1;
         let a: Vec<&str> = line.split_whitespace().collect();

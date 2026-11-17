@@ -8,13 +8,29 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
-const VERSION: &str = "0.21.1";
-const VERSION_NUMBER: &str = "0x001501";
-
 fn main() {
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let root = manifest.join("../../upstream/third-party/libpsl");
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
+
+    // The version comes from the vendored tree, as upstream's own version.txt says (not the stale
+    // CMakeLists.txt values). LIBPSL_VERSION_NUMBER packs major<<16 | minor<<8 | patch.
+    let version_file = root.join("version.txt");
+    println!("cargo:rerun-if-changed={}", version_file.display());
+    let version = fs::read_to_string(&version_file)
+        .expect("read libpsl version.txt")
+        .trim()
+        .to_string();
+    let parts: Vec<u32> = version
+        .split('.')
+        .map(|p| p.parse().expect("libpsl version.txt: numeric parts"))
+        .collect();
+    assert_eq!(
+        parts.len(),
+        3,
+        "libpsl version.txt: expected major.minor.patch"
+    );
+    let version_number = format!("0x{:06x}", (parts[0] << 16) | (parts[1] << 8) | parts[2]);
 
     let list = root.join("list/public_suffix_list.dat");
     let script = root.join("src/psl-make-dafsa");
@@ -35,26 +51,20 @@ fn main() {
     assert!(status.success(), "psl-make-dafsa failed");
 
     // libpsl.h (CMake configure_file)
-    let mut parts = VERSION.split('.');
-    let (maj, min, pat) = (
-        parts.next().unwrap(),
-        parts.next().unwrap(),
-        parts.next().unwrap(),
-    );
     let header = fs::read_to_string(&header_in)
         .unwrap()
-        .replace("@LIBPSL_VERSION_NUMBER@", VERSION_NUMBER)
-        .replace("@LIBPSL_VERSION_MAJOR@", maj)
-        .replace("@LIBPSL_VERSION_MINOR@", min)
-        .replace("@LIBPSL_VERSION_PATCH@", pat)
-        .replace("@LIBPSL_VERSION@", VERSION);
+        .replace("@LIBPSL_VERSION_NUMBER@", &version_number)
+        .replace("@LIBPSL_VERSION_MAJOR@", &parts[0].to_string())
+        .replace("@LIBPSL_VERSION_MINOR@", &parts[1].to_string())
+        .replace("@LIBPSL_VERSION_PATCH@", &parts[2].to_string())
+        .replace("@LIBPSL_VERSION@", &version);
     fs::write(out.join("libpsl.h"), header).unwrap();
 
     let mut build = cc::Build::new();
     build
         .std("c11")
         .include(&out)
-        .define("PACKAGE_VERSION", "\"0.21.1\"")
+        .define("PACKAGE_VERSION", format!("\"{version}\"").as_str())
         .define("BUILDING_PSL", "1")
         .define("PSL_STATIC", "1")
         .define("ENABLE_BUILTIN", "1")
@@ -71,6 +81,7 @@ fn main() {
         .clang_arg("-DPSL_STATIC=1")
         // web-utils.cc
         .allowlist_function("psl_builtin")
+        .allowlist_function("psl_get_version")
         .allowlist_function("psl_registrable_domain")
         .allowlist_function("psl_str_to_utf8lower")
         .allowlist_function("psl_free_string")

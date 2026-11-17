@@ -8,7 +8,7 @@ non-std frame in crates/libtransmission or crates/daemon outside the harness: ca
 import re, sys, collections, subprocess, shutil
 
 REC = re.compile(r'^(Direct|Indirect) leak of (\d+) byte\(s\) in (\d+) object\(s\) allocated from:\n((?:\s+#\d+ .*\n)+)', re.M)
-FR = re.compile(r'#(\d+) 0x[0-9a-f]+ in (.*?) (\S+?)(?::(\d+))?(?::\d+)?$')
+STATIC_MARK = re.compile(r'(thread_local|OnceLock|LazyLock|get_or_init|static)')
 
 SYM = {}  # (module, offset) -> (func, file, line), filled by symbolize_all()
 
@@ -44,12 +44,11 @@ def symbolize_all(texts):
 
 def classify(fr):
     path = ' '.join(f[1] for f in fr)
-    funcs = ' '.join(f[0] for f in fr)
     proj = [f for f in fr if '/w/crates/' in f[1] or '/w/tools/' in f[1]]
     first = proj[0] if proj else None
     if first and ('shim/gtest.rs' in first[1] or '/tests/' in first[1] or 'test_fixtures' in first[1]):
         return 'harness', first
-    if first and re.search(r'(thread_local|OnceLock|LazyLock|Global::|lazy|static)', funcs.split(' in ')[0]) and False:
+    if first and any(STATIC_MARK.search(f[0]) for f in proj):
         return 'intentional-static', first
     c = [f for f in fr if re.search(r'(libevent|libcrypto|libssl|libcurl|libutp|libdht|libnatpmp|miniupnp|libpsl|libdeflate|/out/build/)', f[1])]
     if c and not first:
