@@ -1,0 +1,439 @@
+port build vs branch build: identical (diff empty), 5 binaries --help, all rc=0
+=== transmission-daemon
+Transmission 4.1.4 (0)  https://transmissionbt.com/
+A fast and easy BitTorrent client
+
+transmission-daemon is a headless Transmission session that can be
+controlled via transmission-qt, transmission-remote, or its web interface.
+
+Usage: transmission-daemon [options]
+
+Options:
+ -h   --help                                 Display this help page and exit
+ -a   --allowed                <list>        Allowed IP addresses. (Default:
+                                             127.0.0.1,::1)
+ -b   --blocklist                            Enable peer blocklists
+ -B   --no-blocklist                         Disable peer blocklists
+ -c   --watch-dir              <directory>   Where to watch for new torrent
+                                             files
+ -C   --no-watch-dir                         Disable the watch-dir
+      --incomplete-dir         <directory>   Where to store new torrents until
+                                             they're complete
+      --no-incomplete-dir                    Don't store incomplete torrents in
+                                             a different location
+ -d   --dump-settings                        Dump the settings and exit
+      --default-trackers       <list>        Trackers for public torrents to
+                                             use automatically
+ -e   --logfile                <filename>    Dump the log messages to this
+                                             filename
+ -f   --foreground                           Run in the foreground instead of
+                                             daemonizing
+ -g   --config-dir             <path>        Where to look for configuration
+                                             files
+ -p   --port                   <port>        RPC port (Default: 9091)
+ -t   --auth                                 Require authentication
+ -T   --no-auth                              Don't require authentication
+ -u   --username               <username>    Set username for authentication
+ -v   --password               <password>    Set password for authentication
+ -V   --version                              Show version number and exit
+      --log-level              <level>       Must be 'critical', 'error',
+                                             'warn', 'info', 'debug', or
+                                             'trace'.
+      --log-error                            Deprecated. Use --log-level=error
+      --log-info                             Deprecated. Use --log-level=info
+      --log-debug                            Deprecated. Use --log-level=debug
+ -w   --download-dir           <path>        Where to save downloaded data
+      --paused                               Pause all torrents on startup
+ -o   --dht                                  Enable distributed hash tables
+                                             (DHT)
+ -O   --no-dht                               Disable distributed hash tables
+                                             (DHT)
+ -y   --lpd                                  Enable local peer discovery (LPD)
+ -Y   --no-lpd                               Disable local peer discovery (LPD)
+      --preferred-transports   <protocol(s)> Comma-separated list specifying
+                                             preference of transport protocols
+      --utp                                  *DEPRECATED* Enable µTP for peer
+                                             connections
+      --no-utp                               *DEPRECATED* Disable µTP for peer
+                                             connections
+ -P   --peerport               <port>        Port for incoming peers (Default:
+                                             51413)
+ -m   --portmap                              Enable portmapping via NAT-PMP or
+                                             UPnP
+ -M   --no-portmap                           Disable portmapping
+ -L   --peerlimit-global       <limit>       Maximum overall number of peers
+                                             (Default: 200)
+ -l   --peerlimit-torrent      <limit>       Maximum number of peers per
+                                             torrent (Default: 50)
+ -er  --encryption-required                  Encrypt all peer connections
+ -ep  --encryption-preferred                 Prefer encrypted peer connections
+ -et  --encryption-tolerated                 Prefer unencrypted peer connections
+ -i   --bind-address-ipv4      <ipv4 addr>   Where to listen for peer
+                                             connections
+ -I   --bind-address-ipv6      <ipv6 addr>   Where to listen for peer
+                                             connections
+ -r   --rpc-bind-address       <ip addr>     Where to listen for RPC connections
+ -gsr --global-seedratio       ratio         All torrents, unless overridden by
+                                             a per-torrent setting, should seed
+                                             until a specific ratio
+ -GSR --no-global-seedratio                  All torrents, unless overridden by
+                                             a per-torrent setting, should seed
+                                             regardless of ratio
+ -seq --sequential-download                  Enable sequential download by
+                                             default
+ -SEQ --no-sequential-download               Disable sequential download by
+                                             default
+ -x   --pid-file               <pid-file>    Enable PID file
+rc=0
+=== transmission-remote
+transmission-remote 4.1.4 (0)
+A fast and easy BitTorrent client
+https://transmissionbt.com/
+
+Usage: transmission-remote [host] [options]
+       transmission-remote [port] [options]
+       transmission-remote [host:port] [options]
+       transmission-remote [http(s?)://host:port/transmission/] [options]
+
+See the man page for detailed explanations and many examples.
+
+Options:
+ -h    --help                                              Display this help
+                                                           page and exit
+ -a    --add                                               Add torrent files by
+                                                           filename or URL
+ -as   --alt-speed                                         Use the alternate
+                                                           Limits
+ -AS   --no-alt-speed                                      Don't use the
+                                                           alternate Limits
+ -asd  --alt-speed-downlimit            <speed>            max alternate
+                                                           download speed (in
+                                                           kB/s)
+ -asu  --alt-speed-uplimit              <speed>            max alternate upload
+                                                           speed (in kB/s)
+ -asc  --alt-speed-scheduler                               Use the scheduled
+                                                           on/off times
+ -ASC  --no-alt-speed-scheduler                            Don't use the
+                                                           scheduled on/off
+                                                           times
+       --alt-speed-time-begin           <time>             Time to start using
+                                                           the alt speed limits
+                                                           (in hhmm)
+       --alt-speed-time-end             <time>             Time to stop using
+                                                           the alt speed limits
+                                                           (in hhmm)
+       --alt-speed-days                 <days>             Numbers for any/all
+                                                           days of the week -
+                                                           eg. "1-7"
+       --blocklist-update                                  Blocklist update
+ -c    --incomplete-dir                 <dir>              Where to store new
+                                                           torrents until
+                                                           they're complete
+ -C    --no-incomplete-dir                                 Don't store
+                                                           incomplete torrents
+                                                           in a different
+                                                           location
+ -b    --debug                                             Print debugging
+                                                           information
+ -bwg  --bandwidth-group                <group>            Set the current
+                                                           torrents' bandwidth
+                                                           group
+ -nwg  --no-bandwidth-group                                Reset the current
+                                                           torrents' bandwidth
+                                                           group
+ -lg   --list-groups                                       Show bandwidth
+                                                           groups with their
+                                                           parameters
+ -d    --downlimit                      <speed>            Set the max download
+                                                           speed in kB/s for
+                                                           the current
+                                                           torrent(s) or
+                                                           globally
+ -D    --no-downlimit                                      Disable max download
+                                                           speed for the
+                                                           current torrent(s)
+                                                           or globally
+ -e    --cache                          <size>             Set the maximum size
+                                                           of the session's
+                                                           memory cache (in MiB)
+ -er   --encryption-required                               Encrypt all peer
+                                                           connections
+ -ep   --encryption-preferred                              Prefer encrypted
+                                                           peer connections
+ -et   --encryption-tolerated                              Prefer unencrypted
+                                                           peer connections
+       --exit                                              Tell the
+                                                           transmission session
+                                                           to shut down
+ -f    --files                                             List the current
+                                                           torrent(s)' files
+ -F    --filter                         criterion          Filter the current
+                                                           torrent(s)
+ -g    --get                            <files>            Mark files for
+                                                           download
+ -G    --no-get                         <files>            Mark files for not
+                                                           downloading
+ -i    --info                                              Show the current
+                                                           torrent(s)' details
+ -ids  --print-ids                                         Print the current
+                                                           torrent(s)' ids
+ -if   --info-files                                        List the current
+                                                           torrent(s)' files
+ -ip   --info-peers                                        List the current
+                                                           torrent(s)' peers
+ -ic   --info-pieces                                       List the current
+                                                           torrent(s)' pieces
+ -it   --info-trackers                                     List the current
+                                                           torrent(s)' trackers
+ -j    --json                                              Return RPC response
+                                                           as a JSON string if
+                                                           the request was not
+                                                           a notification
+ -si   --session-info                                      Show the session's
+                                                           details
+ -st   --session-stats                                     Show the session's
+                                                           statistics
+ -l    --list                                              List all torrents
+ -L    --labels                         <label[,label...]> Set the current
+                                                           torrents' labels
+       --move                           <path>             Move current
+                                                           torrent's data to a
+                                                           new folder
+       --unix-socket                    <path>             Use a Unix domain
+                                                           socket
+       --find                           <path>             Tell Transmission
+                                                           where to find a
+                                                           torrent's data
+       --rename                         <name>             Rename torrents root
+                                                           folder or a file
+       --path                           <path>             Provide path for
+                                                           rename functions
+ -m    --portmap                                           Enable portmapping
+                                                           via NAT-PMP or UPnP
+ -M    --no-portmap                                        Disable portmapping
+ -n    --auth                           <user:pw>          Set username and
+                                                           password
+ -ne   --authenv                                           Set authentication
+                                                           info from the
+                                                           TR_AUTH environment
+                                                           variable (user:pw)
+ -N    --netrc                          <file>             Set authentication
+                                                           info from a .netrc
+                                                           file
+       --ssl                                               Use SSL when talking
+                                                           to daemon
+ -o    --dht                                               Enable distributed
+                                                           hash tables (DHT)
+ -O    --no-dht                                            Disable distributed
+                                                           hash tables (DHT)
+ -p    --port                           <port>             Port for incoming
+                                                           peers (Default:
+                                                           51413)
+ -pt   --port-test                                         Port testing
+ -P    --random-port                                       Random port for
+                                                           incoming peers
+ -ph   --priority-high                  <files>            Try to download
+                                                           these file(s) first
+ -pn   --priority-normal                <files>            Try to download
+                                                           these file(s)
+                                                           normally
+ -pl   --priority-low                   <files>            Try to download
+                                                           these file(s) last
+ -Bh   --bandwidth-high                                    Give this torrent
+                                                           first chance at
+                                                           available bandwidth
+ -Bn   --bandwidth-normal                                  Give this torrent
+                                                           bandwidth left over
+                                                           by high priority
+                                                           torrents
+ -Bl   --bandwidth-low                                     Give this torrent
+                                                           bandwidth left over
+                                                           by high and normal
+                                                           priority torrents
+       --reannounce                                        Reannounce the
+                                                           current torrent(s)
+ -r    --remove                                            Remove the current
+                                                           torrent(s)
+ -pr   --peers                          <max>              Set the maximum
+                                                           number of peers for
+                                                           the current
+                                                           torrent(s) or
+                                                           globally
+ -rad  --remove-and-delete                                 Remove the current
+                                                           torrent(s) and
+                                                           delete local data
+       --torrent-done-script            <file>             A script to run when
+                                                           a torrent finishes
+                                                           downloading
+       --no-torrent-done-script                            Don't run the
+                                                           done-downloading
+                                                           script
+       --torrent-done-seeding-script    <file>             A script to run when
+                                                           a torrent finishes
+                                                           seeding
+       --no-torrent-done-seeding-script                    Don't run the
+                                                           done-seeding script
+ -sr   --seedratio                      ratio              Let the current
+                                                           torrent(s) seed
+                                                           until a specific
+                                                           ratio
+ -srd  --seedratio-default                                 Let the current
+                                                           torrent(s) use the
+                                                           global seedratio
+                                                           settings
+ -SR   --no-seedratio                                      Let the current
+                                                           torrent(s) seed
+                                                           regardless of ratio
+ -gsr  --global-seedratio               ratio              All torrents, unless
+                                                           overridden by a
+                                                           per-torrent setting,
+                                                           should seed until a
+                                                           specific ratio
+ -GSR  --no-global-seedratio                               All torrents, unless
+                                                           overridden by a
+                                                           per-torrent setting,
+                                                           should seed
+                                                           regardless of ratio
+ -isl  --idle-seeding-limit             <minutes>          Let the current
+                                                           torrent(s) seed
+                                                           until a specific
+                                                           amount idle time
+ -isld --default-idle-seeding-limit                        Let the current
+                                                           torrent(s) use the
+                                                           default idle seeding
+                                                           settings
+ -ISL  --no-idle-seeding-limit                             Let the current
+                                                           torrent(s) seed
+                                                           regardless of idle
+                                                           time
+ -gisl --global-idle-seeding-limit      <minutes>          All torrents, unless
+                                                           overridden by a
+                                                           per-torrent setting,
+                                                           should seed until a
+                                                           specific amount of
+                                                           idle time
+ -GISL --no-global-idle-seeding-limit                      All torrents, unless
+                                                           overridden by a
+                                                           per-torrent setting,
+                                                           should seed
+                                                           regardless of idle
+                                                           time
+ -td   --tracker-add                    <tracker>          Add a tracker to a
+                                                           torrent
+ -tr   --tracker-remove                 <trackerId>        Remove a tracker
+                                                           from a torrent
+ -s    --start                                             Start the current
+                                                           torrent(s)
+ -S    --stop                                              Stop the current
+                                                           torrent(s)
+ -t    --torrent                        <torrent>          Set the current
+                                                           torrent(s)
+       --start-paused                                      Start added torrents
+                                                           paused
+       --no-start-paused                                   Start added torrents
+                                                           unpaused
+       --trash-torrent                                     Delete torrents
+                                                           after adding
+       --no-trash-torrent                                  Do not delete
+                                                           torrents after adding
+ -seq  --sequential-download            [<piece>]          Download the torrent
+                                                           sequentially,
+                                                           starting from
+                                                           <piece> or 0
+ -SEQ  --no-sequential-download                            Download the torrent
+                                                           normally
+ -hl   --honor-session                                     Make the current
+                                                           torrent(s) honor the
+                                                           session limits
+ -HL   --no-honor-session                                  Make the current
+                                                           torrent(s) not honor
+                                                           the session limits
+ -u    --uplimit                        <speed>            Set the max upload
+                                                           speed in kB/s for
+                                                           the current
+                                                           torrent(s) or
+                                                           globally
+ -U    --no-uplimit                                        Disable max upload
+                                                           speed for the
+                                                           current torrent(s)
+                                                           or globally
+       --preferred-transports           <protocol(s)>      Comma-separated list
+                                                           specifying
+                                                           preference of
+                                                           transport protocols
+       --utp                                               *DEPRECATED* Enable
+                                                           µTP for peer
+                                                           connections
+       --no-utp                                            *DEPRECATED* Disable
+                                                           µTP for peer
+                                                           connections
+ -v    --verify                                            Verify the current
+                                                           torrent(s)
+ -V    --version                                           Show version number
+                                                           and exit
+ -w    --download-dir                   <path>             When used in
+                                                           conjunction with
+                                                           --add, set the new
+                                                           torrent's download
+                                                           folder. Otherwise,
+                                                           set the default
+                                                           download folder
+ -x    --pex                                               Enable peer exchange
+                                                           (PEX)
+ -X    --no-pex                                            Disable peer
+                                                           exchange (PEX)
+ -y    --lpd                                               Enable local peer
+                                                           discovery (LPD)
+ -Y    --no-lpd                                            Disable local peer
+                                                           discovery (LPD)
+ -pi   --peer-info                                         List the current
+                                                           torrent(s)' peers
+rc=0
+=== transmission-show
+Usage: transmission-show [options] <torrent-file>
+
+Options:
+ -h --help         Display this help page and exit
+ -d --header       Show only header section
+ -i --info         Show only info section
+ -t --trackers     Show only trackers section
+ -f --files        Show only file list
+ -D --no-header    Do not show header section
+ -I --no-info      Do not show info section
+ -T --no-trackers  Do not show trackers section
+ -F --no-files     Do not show files section
+ -b --bytes        Show file sizes in bytes
+ -m --magnet       Give a magnet link for the specified torrent
+ -s --scrape       Ask the torrent's trackers how many peers are in the
+                   torrent's swarm
+ -u --unsorted     Do not sort files by name
+ -V --version      Show version number and exit
+rc=0
+=== transmission-edit
+Usage: transmission-edit [options] torrent-file(s)
+
+Options:
+ -h --help                Display this help page and exit
+ -a --add     <url>       Add a tracker's announce URL
+ -d --delete  <url>       Delete a tracker's announce URL
+ -r --replace <old> <new> Search and replace a substring in the announce URLs
+ -s --source  <source>    Set the source
+ -V --version             Show version number and exit
+rc=0
+=== transmission-create
+Usage: transmission-create [options] <file|directory>
+
+Options:
+ -h --help                Display this help page and exit
+ -p --private             Allow this torrent to only be used with the specified
+                          tracker(s)
+ -r --source    <source>  Set the source for private trackers
+ -o --outfile   <file>    Save the generated .torrent to this filename
+ -s --piecesize <KiB>     Set the piece size in KiB, overriding the preferred
+                          default
+ -c --comment   <comment> Add a comment
+ -t --tracker   <url>     Add a tracker's announce URL
+ -w --webseed   <url>     Add a webseed URL
+    --anonymize           Omit "Creation date" and "Created by" info
+ -V --version             Show version number and exit
+rc=0
