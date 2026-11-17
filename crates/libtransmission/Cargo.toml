@@ -21,7 +21,6 @@ tr-libnatpmp-sys = { path = "../tr-libnatpmp-sys" }
 tr-libutp-sys = { path = "../tr-libutp-sys" }
 tr-miniupnpc-sys = { path = "../tr-miniupnpc-sys" }
 tr-openssl-sys = { path = "../tr-openssl-sys" }
-tr-wildmat-sys = { path = "../tr-wildmat-sys" }
 
 [[bin]]
 name = "subprocess-test"
@@ -37,3 +36,5 @@ tr-crcany-sys = { path = "../tr-crcany-sys" }
 tr-libb64-sys = { path = "../tr-libb64-sys" }
 # C libpsl, the exhaustive oracle of the own public-suffix lookup (UNS-24)
 tr-libpsl-sys = { path = "../tr-libpsl-sys" }
+# C wildmat, the differential-fuzz oracle of the own tr_wildmat (UNS-22)
+tr-wildmat-sys = { path = "../tr-wildmat-sys" }

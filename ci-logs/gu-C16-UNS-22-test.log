@@ -1,0 +1,15 @@
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 24.24s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/8482451b3180f555/out/libtransmission-8482451b3180f555)
+
+running 5 tests
+test tests::uns22_wildmat_oracle::wildmat_exhaustive_short_matches_c ... ok
+test tests::uns22_wildmat_oracle::wildmat_known_forms_match_c ... ok
+test tests::uns22_wildmat_oracle::wildmat_random_patterns_match_c ... ok
+test tests::uns22_wildmat_oracle::wildmat_random_with_nuls_match_c ... ok
+test tests::uns22_wildmat_oracle::wildmat_texts_derived_from_patterns_match_c ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 874 filtered out; finished in 2.39s
+

@@ -1474,9 +1474,7 @@ addr.push(0); // [deviation: rpc_server.153]
 let src = &server.whitelist_;
 //|     return std::any_of(std::begin(src), std::end(src), [&addr](auto const& s) { return tr_wildmat(addr, s.c_str()); });
 return src.iter().any(|s| {
-    let mut s_nul = s.clone();
-    s_nul.push(0); // [deviation: rpc_server.153]
-    tr_wildmat(addr.as_ptr() as *const c_char, s_nul.as_ptr() as *const c_char)
+    tr_wildmat(&addr, s)
 });
 //| }
 }
@@ -1566,9 +1564,7 @@ let hostname_sz = tr_urlbuf::new__2((hostname,));
 //|         std::end(src),
 //|         [&hostname_sz](auto const& str) { return tr_wildmat(hostname_sz, str.c_str()); });
 return src.iter().any(|s| {
-    let mut s_nul = s.clone();
-    s_nul.push(0); // [deviation: rpc_server.153]
-    tr_wildmat(hostname_sz.operator_auto() as *const c_char, s_nul.as_ptr() as *const c_char)
+    tr_wildmat(hostname_sz.sv(), s)
 });
 //| }
 }

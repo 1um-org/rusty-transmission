@@ -1,0 +1,27 @@
+   Compiling tr-curl-sys v0.1.0 (/w/crates/tr-curl-sys)
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+   Compiling tr-libdeflate-sys v0.1.0 (/w/crates/tr-libdeflate-sys)
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+    Checking libc v0.2.191
+   Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
+   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
+    Checking base64 v0.22.1
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 12s
+   Compiling line-check v0.1.0 (/w/tools/line-check)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.31s
+OK crates/libtransmission/src/utils.rs (2 sections, 1231 lines)
+OK crates/libtransmission/src/rpc_server.rs (2 sections, 1257 lines)
+checked 1574 DEV rows, 172 WITHDRAWN, active 1402, findings 0
+  a-id/dup/withdrawn: 0
+  b-category: 0
+  c-anchor: 0
+  d-orphan-tag: 0
+  e-locator: 0
+  f-reason: 0

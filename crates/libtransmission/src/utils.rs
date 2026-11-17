@@ -516,7 +516,6 @@ use tr_curl_sys::*;
 //| #include <fast_float/fast_float.h>
 // [no-equivalent: replaced library fast_float]
 //| #include <wildmat.h>
-use tr_wildmat_sys::*;
 //|
 //| #include "libtransmission/transmission.h"
 use crate::transmission::*;
@@ -854,15 +853,101 @@ return len;
 //| }
 }
 //|
+/// The C string view of a byte slice: cut at the first NUL (wildmat takes `char const*`).
+fn cstr_view(b: &[u8]) -> &[u8] {
+    match b.iter().position(|&c| c == 0) {
+        Some(n) => &b[..n],
+        None => b,
+    }
+}
+
+/// Port of wildmat.c `DoMatch` (Rich $alz): returns 1 (match), 0 (no match) or -1 (ABORT).
+/// `text` and `p` are NUL-free views; reading past their end yields NUL, exactly as the C
+/// string would, so malformed patterns ("foo[a-", trailing '\\') end the scan instead of
+/// reading out of bounds. `char` signedness follows the target (`c_char`) for range compares.
+fn wildmat_do_match(text: &[u8], mut t: usize, p: &[u8], mut i: usize) -> i32 {
+    const ABORT: i32 = -1;
+    let at = |s: &[u8], k: usize| -> u8 { s.get(k).copied().unwrap_or(0) };
+    let ci = |b: u8| -> i32 { b as c_char as i32 };
+    while at(p, i) != 0 {
+        if at(text, t) == 0 && at(p, i) != b'*' {
+            return ABORT;
+        }
+        match at(p, i) {
+            b'?' => {}
+            b'*' => {
+                i += 1;
+                while at(p, i) == b'*' {
+                    i += 1;
+                }
+                if at(p, i) == 0 {
+                    return 1;
+                }
+                while at(text, t) != 0 {
+                    let matched = wildmat_do_match(text, t, p, i);
+                    t += 1;
+                    if matched != 0 {
+                        return matched;
+                    }
+                }
+                return ABORT;
+            }
+            b'[' => {
+                let reverse = at(p, i + 1) == b'^';
+                if reverse {
+                    i += 1;
+                }
+                let mut last: i32 = 0o400;
+                let mut matched = false;
+                loop {
+                    i += 1;
+                    if at(p, i) == 0 || at(p, i) == b']' {
+                        break;
+                    }
+                    let hit = if at(p, i) == b'-' {
+                        i += 1;
+                        ci(at(text, t)) <= ci(at(p, i)) && ci(at(text, t)) >= last
+                    } else {
+                        at(text, t) == at(p, i)
+                    };
+                    if hit {
+                        matched = true;
+                    }
+                    last = ci(at(p, i));
+                }
+                if matched == reverse {
+                    return 0;
+                }
+            }
+            c => {
+                // '\\' is a literal match with the following character
+                let lit = if c == b'\\' {
+                    i += 1;
+                    at(p, i)
+                } else {
+                    c
+                };
+                if at(text, t) != lit {
+                    return 0;
+                }
+            }
+        }
+        t += 1;
+        i += 1;
+    }
+    return (at(text, t) == 0) as i32;
+}
+
 //| /* User-level routine. returns whether or not 'text' and 'pattern' matched */
 //| bool tr_wildmat(char const* text, char const* pattern)
 //| {
-pub fn tr_wildmat(text: *const c_char, pattern: *const c_char) -> bool {
+pub fn tr_wildmat(text: &[u8], pattern: &[u8]) -> bool {
 //|     // TODO(ckerr): replace wildmat with base/strings/pattern.cc
 //|     // wildmat wants these to be zero-terminated.
 //|     return (pattern[0] == '*' && pattern[1] == '\0') || DoMatch(text, pattern) > 0;
-// SAFETY: text and pattern are NUL-terminated strings; pattern[1] is read only when pattern[0] is '*'.
-return (unsafe { *pattern.add(0) } as u8 == b'*' && unsafe { *pattern.add(1) } as u8 == 0) || unsafe { DoMatch(text, pattern) } > 0;
+let text = cstr_view(text);
+let pattern = cstr_view(pattern);
+return pattern == b"*" || wildmat_do_match(text, 0, pattern, 0) > 0;
 //| }
 }
 //|
