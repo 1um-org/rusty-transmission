@@ -37,3 +37,6 @@ Applied in a later commit of this unit, after BUG-21 (rpc_server.rs and session.
 3. session.rs:7671 `tr_sessionSetQueueStalledMinutes`: same `usize::try_from` after the assert.
 4. A05-B15 type change: `tr_rpc_request_exec`, `__2`, `_batch`, `_impl` take `tr_rpc_response_func` (not Option); callers in rpc_server.rs:1322, tests/rpc_test.rs and phase6_regress.rs drop `Some(..)`; the `get_or_insert_with` lines tagged rpcimpl.505 are deleted.
 Until the TAIL lands, release builds are safe at the RPC boundary (rpcimpl never passes a value <= 0 or > i32::MAX to the setters), but the setters still narrow internally.
+
+## Tail (applied in d5705fd)
+The pending tail above is applied in commit d5705fd (fixer note docs/audit/batches/TB13/BUG-19tail-fixer-note.md): session.rs tr_sessionSetQueueStalledMinutes (session.561) and tr_sessionSetAntiBruteForceThreshold (session.562) reject values <= 0 with the old value kept and pass a usize; rpc_server.rs set_anti_brute_force_limit takes usize (rpc_server.267). Test: SessionTest_bug19TailRejectsNonPositiveNarrowing in crates/libtransmission/src/tests/session_test.rs (0, -1 and i32::MIN keep the old value; i32::MAX is accepted). Logs: ci-logs/gr-TB13-BUG-19tail-before.log (SIGABRT on `minutes > 0`) and ci-logs/gr-TB13-BUG-19tail-after.log (passes). Item 4 (A05-B15 callback type) is not part of this tail.
