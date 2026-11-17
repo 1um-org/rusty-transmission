@@ -1,7 +1,7 @@
 # Audit improvement plan (Rusty Transmission, branch `port`)
 
 Overview: rules, policy, decisions, gates, summary, batches and unit index. Unit details are in:
-- `docs/audit/PLAN-units-hk.md`: housekeeping and tooling (HK-01..HK-13, UNS-00)
+- `docs/audit/PLAN-units-hk.md`: housekeeping and tooling (HK-01..HK-14, UNS-00)
 - `docs/audit/PLAN-units-bugs.md`: category 1, confirmed bugs (BUG-*)
 - `docs/audit/PLAN-units-unsafe.md`: category 2, unsafe removal (UNS-*), with the C/FFI dependency table
 - `docs/audit/PLAN-units-rewrites.md`: category 3, rewrites (RW-*)
@@ -121,7 +121,7 @@ Consequence: for step (2) "established, well-tested crate", judge by stability, 
 | # | Theme | Units |
 |---|---|---|
 | B01 | Setup, litter, gate exit codes | HK-01, HK-02, HK-03, HK-04, HK-05, HK-06, HK-09, HK-11, UNS-00 · status: done (62a4b62) |
-| B02 | Harness, Miri TB baseline, tools audit | HK-07, HK-08, HK-10, HK-12, BUG-53, BUG-56, BUG-57, BUG-58, BUG-59, BUG-60, BUG-61 · status: done (HK-12 closed earlier by COORD 3) |
+| B02 | Harness, Miri TB baseline, tools audit | HK-07, HK-08, HK-10, HK-12, BUG-53, BUG-56, BUG-57, BUG-58, BUG-59, BUG-60, BUG-61, HK-14 · status: done (HK-12 closed earlier by COORD 3) |
 | B03 | Remote input and data loss | BUG-04, BUG-05, BUG-26, BUG-27, BUG-28, BUG-35, BUG-20, BUG-23 · status: done (B03) |
 | B04 | Core soundness primitives | BUG-46, BUG-16a, BUG-15b, BUG-31, BUG-34, BUG-50a, BUG-08 |
 | B05 | Concurrency | BUG-10, BUG-15a, BUG-29, BUG-40, BUG-44, BUG-47, BUG-07, BUG-06 |
@@ -130,7 +130,7 @@ Consequence: for step (2) "established, well-tested crate", judge by stability, 
 | B08 | Announcer, net, DHT/UDP | BUG-24, BUG-25, BUG-41, BUG-42, BUG-43a, BUG-43b, BUG-43c, BUG-43d |
 | B09 | Disk, parsers, crypto | BUG-30, BUG-32, BUG-33, BUG-36, BUG-37, BUG-38, BUG-39, BUG-45 |
 | B10 | Core APIs, shim, CLI, daemon | BUG-49, BUG-50b, BUG-50c, BUG-51a, BUG-51b, BUG-52 |
-| B11 | uTP tail and API soundness | BUG-09, BUG-13, BUG-55a, BUG-55b, BUG-55c |
+| B11 | uTP tail and API soundness | BUG-09, BUG-13, BUG-55a, BUG-55b, BUG-55c, BUG-63, BUG-64 |
 | B12 | Global state, funnels, first C deps | UNS-01, UNS-02, UNS-03, UNS-05, UNS-06, UNS-21, UNS-22, UNS-23 |
 | B13 | Ownership, more C deps | UNS-04, UNS-07, UNS-08, UNS-24, UNS-25 |
 | B14 | Local removals I | UNS-09a, UNS-09b, UNS-10, UNS-11, UNS-12, UNS-13a, UNS-13b, UNS-13c |
@@ -149,9 +149,9 @@ Within a batch, run units in the listed order where a later unit depends on an e
 
 ## 8. Unit index
 
-Housekeeping (`PLAN-units-hk.md`): HK-01 decisions record · HK-02 test litter · HK-03 ci-logs commit · HK-04 devcheck in CI · HK-05 swarm u7 route · HK-06 harness exit codes · HK-07 Docker/script hardening · HK-08 soak shutdown harness · HK-09 scratch/build dirs · HK-10 Miri TB baseline · HK-11 upstream-watch fallback · HK-12 tools audit gap · HK-13 soak harness for the 72 h run · UNS-00 crate supply-chain gate.
+Housekeeping (`PLAN-units-hk.md`): HK-01 decisions record · HK-02 test litter · HK-03 ci-logs commit · HK-04 devcheck in CI · HK-05 swarm u7 route · HK-06 harness exit codes · HK-07 Docker/script hardening · HK-08 soak shutdown harness · HK-09 scratch/build dirs · HK-10 Miri TB baseline · HK-11 upstream-watch fallback · HK-12 tools audit gap · HK-13 soak harness for the 72 h run · UNS-00 crate supply-chain gate · HK-14 Miri sysroot vendor.
 
-Bugs (`PLAN-units-bugs.md`): BUG-04 peer_msgs remote input · BUG-05 bitfield · BUG-26 metainfo parser · BUG-27 magnet · BUG-28 resume · BUG-35 block cache · BUG-20 blocklist gzip · BUG-23 announcer state · BUG-46 observable · BUG-16a EvTimer · BUG-15b shim Send/Sync · BUG-31 variant lifetimes · BUG-34 quark · BUG-50a shim API · BUG-08 MSE/arc4/peer-io slices · BUG-10 torrent cross-thread · BUG-15a session threads · BUG-29 makemeta worker · BUG-40 web tasks · BUG-47 subprocess · BUG-07 bandwidth · BUG-06 handshake · BUG-01 swarm doomed · BUG-02 peer_mgr counters · BUG-03 peer_mgr provenance · BUG-11a torrent casts/queue · BUG-11b torrent self-pointers · BUG-11c torrent emits · BUG-12 torrent misc · BUG-13 torrent C-API refs · BUG-14 session behaviour · BUG-16b session re-entrancy · BUG-16c alt speeds · BUG-17 session id · BUG-19 RPC validation · BUG-21 rpc_server lifetime · BUG-54 shutdown deadline · BUG-24 announcer soundness · BUG-25 UDP dual stack · BUG-41 net codecs/blocklist/mime · BUG-42 ip_cache/webseed provenance · BUG-43a DHT/LPD owner · BUG-43b UDP/uTP wrappers · BUG-43c DHT files · BUG-43d port forwarding · BUG-30 file maps · BUG-32 benc/JSON · BUG-33 serializer · BUG-36 file_posix loops · BUG-37 file capacity · BUG-38 tr_buffer/watchdir · BUG-39 disk tests · BUG-44 core utils · BUG-45 crypto/clients · BUG-49 core slice APIs · BUG-50b shim fmt/time · BUG-50c test infra · BUG-51a edit/show/create · BUG-51b remote · BUG-52 daemon · BUG-53 tools/sys crates · BUG-56 swarm lab servers · BUG-57 soak and stall measurement · BUG-58 rpcdiff and diskcompat harness · BUG-59 gate tools · BUG-60 difftest Python comparers · BUG-61 C++ reference drivers · BUG-09 uTP tail · BUG-55a session API marking · BUG-55b peer_mgr facade marking · BUG-55c metainfo/announcer API.
+Bugs (`PLAN-units-bugs.md`): BUG-04 peer_msgs remote input · BUG-05 bitfield · BUG-26 metainfo parser · BUG-27 magnet · BUG-28 resume · BUG-35 block cache · BUG-20 blocklist gzip · BUG-23 announcer state · BUG-46 observable · BUG-16a EvTimer · BUG-15b shim Send/Sync · BUG-31 variant lifetimes · BUG-34 quark · BUG-50a shim API · BUG-08 MSE/arc4/peer-io slices · BUG-10 torrent cross-thread · BUG-15a session threads · BUG-29 makemeta worker · BUG-40 web tasks · BUG-47 subprocess · BUG-07 bandwidth · BUG-06 handshake · BUG-01 swarm doomed · BUG-02 peer_mgr counters · BUG-03 peer_mgr provenance · BUG-11a torrent casts/queue · BUG-11b torrent self-pointers · BUG-11c torrent emits · BUG-12 torrent misc · BUG-13 torrent C-API refs · BUG-14 session behaviour · BUG-16b session re-entrancy · BUG-16c alt speeds · BUG-17 session id · BUG-19 RPC validation · BUG-21 rpc_server lifetime · BUG-54 shutdown deadline · BUG-24 announcer soundness · BUG-25 UDP dual stack · BUG-41 net codecs/blocklist/mime · BUG-42 ip_cache/webseed provenance · BUG-43a DHT/LPD owner · BUG-43b UDP/uTP wrappers · BUG-43c DHT files · BUG-43d port forwarding · BUG-30 file maps · BUG-32 benc/JSON · BUG-33 serializer · BUG-36 file_posix loops · BUG-37 file capacity · BUG-38 tr_buffer/watchdir · BUG-39 disk tests · BUG-44 core utils · BUG-45 crypto/clients · BUG-49 core slice APIs · BUG-50b shim fmt/time · BUG-50c test infra · BUG-51a edit/show/create · BUG-51b remote · BUG-52 daemon · BUG-53 tools/sys crates · BUG-56 swarm lab servers · BUG-57 soak and stall measurement · BUG-58 rpcdiff and diskcompat harness · BUG-59 gate tools · BUG-60 difftest Python comparers · BUG-61 C++ reference drivers · BUG-09 uTP tail · BUG-55a session API marking · BUG-55b peer_mgr facade marking · BUG-55c metainfo/announcer API · BUG-63 load-tolerant verify waits · BUG-64 start after verify.
 
 Unsafe (`PLAN-units-unsafe.md`): UNS-01 UnsafeGlobal · UNS-02 RecursiveRawGuard · UNS-03 OutputIt · UNS-04 SharedPtr funnel · UNS-05 session work items · UNS-06 FetchOptions closure · UNS-07 torrent ownership · UNS-08 peer_mgr local · UNS-09a peer_socket/peer_io · UNS-09b peer_msgs · UNS-10 announcer · UNS-11 metainfo/resume · UNS-12 variant · UNS-13a file layer std · UNS-13b lru_cache · UNS-13c cache/watchdir/tests · UNS-14 net/web_utils/ip_cache/blocklist · UNS-15 core utils · UNS-16 shim · UNS-17a DHT/LPD/UDP · UNS-17b port forwarding/utils_ev · UNS-18 rpcimpl · UNS-19 daemon/utils · UNS-20 difftest · UNS-21 libb64 · UNS-22 wildmat · UNS-23 libdeflate · UNS-24 libpsl · UNS-25 OpenSSL · UNS-26 libnatpmp.
 

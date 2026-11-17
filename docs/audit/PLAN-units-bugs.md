@@ -392,3 +392,13 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: find the cause of each from the logs and code. Either fix the product code with a regression test (fails before, passes after), or prove in writing (unit doc) that the failure is harness-only and fix the harness so the check is deterministic. No check is removed or weakened; a timing check may be made to observe the event reliably (e.g. log/state evidence instead of a 0.1 s poll).
 - Where: evidence `ci-logs/swarm-B03-batch-u7-transport-mixed.log` (fail, round 5 ref2>rs2 tcp/both), `...-rerun1.log` (pass), `ci-logs/docker-ci-B03.log` (amd64 `verify finished too fast to observe`), `ci-logs/docker-ci-B03-rerun.log`; harness `tools/swarm/*`, `scripts/swarm.sh`, `tools/realtorrent/rt_driver.py:401`; product code only if the swarm cause is in it.
 - Medium (gates that pass by rerun hide regressions) · G0, GS (u7-transport-mixed repeated), the rt_driver local self-test · none · y · haiku · S
+
+### BUG-63 G0 tests time out under load
+- What: cache_test `SessionTest_cacheTrimSurvivesMissingTorrent`, rpc_test `RpcTest_idAsync` and inout.rs `P6UcInoutTest_truncated_file_read_reports_error` hit the 20 s verify wait (`tests/test_fixtures.rs` blockingTorrentVerify, ~line 739/985) when G0 runs beside other jobs; they pass alone. Find why verify slows so much under load and fix the cause (test design or code). Raise the limit only if the limit itself is shown to be the defect.
+- Where: tests/test_fixtures.rs, tests/cache_test.rs, tests/rpc_test.rs, inout.rs, verify.rs.
+- Medium (G0 flakes under load hide regressions) · G0, GR (fails under reproduced load before, passes after) · none · y · sonnet · S
+
+### BUG-64 torrent stays stopped after a verify issued right after completion
+- What: a verify issued right after completion leaves the torrent stopped (found by BUG-62, swarm step 9; `docs/audit/batches/TB13/BUG-62.md`). Fix the cause with a regression test (fails before, passes after).
+- Where: torrent.rs (verify/start-after-verify path).
+- Medium (torrent left stopped with no error) · G0, GR, GS (u8-verify) · none; torrent.rs is held by track A, start when free · n (torrent.rs) · sonnet · S
