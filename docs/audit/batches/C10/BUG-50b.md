@@ -24,3 +24,9 @@ DECISIONS D-1610..D-1616.
 - ci-logs/final-C10-BUG-50b.log: shim 119 ok, utils all ok, clippy libtransmission -D warnings ok
 - ci-logs/fmt-C10-BUG-50b.log: fmt --check ok after cargo fmt on the four shim files
 - unsafe count: conc 14->14, fmt 9->9, time 2->2, strings 6->11 (3 new SAFETY-commented writer blocks, 2 test-only fopen blocks)
+
+## Second commit (COORD 10 escalation)
+- strings.rs: c_stdio_write returns io::Result; `output_exit_code`; utils create/edit/remote/show `main` use it (SHIM-B11). unsafe: strings 11->5 (port 6), fmt 9, conc 14, time 2 (unchanged).
+- fmt.rs: raw locale bytes (B7), overflow panics in fmt_runtime (B9 part). B9 kind check and B10 open: D-1619.
+- Tests: shim::fmt::tests::b9_overflowing_{width,precision}_panics (before FAIL, after ok), b7_locale_separator_keeps_raw_bytes, shim::strings::write_tests::{full_device_write_is_an_error (new API output_exit_code), writes_to_a_regular_file_succeed}.
+- Logs: ci-logs/gr-C10-BUG-50b-2-{before,after,after2}.log

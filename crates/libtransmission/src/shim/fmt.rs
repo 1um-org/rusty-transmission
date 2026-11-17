@@ -136,13 +136,15 @@ fn current_locale() -> Locale {
     // the strings are copied immediately.
     unsafe {
         let lc = libc::localeconv();
-        let get = |p: *const libc::c_char| {
+        let raw = |p: *const libc::c_char| -> Vec<u8> {
             if p.is_null() {
-                String::new()
+                Vec::new()
             } else {
-                CStr::from_ptr(p).to_string_lossy().into_owned()
+                CStr::from_ptr(p).to_bytes().to_vec()
             }
         };
+        // SHIM-B7: separators keep their raw bytes (escaped with `bescape`, restored by `bdecode`).
+        let get = |p: *const libc::c_char| super::strings::bescape(&raw(p));
         let decimal = get((*lc).decimal_point);
         Locale {
             thousands: get((*lc).thousands_sep),
@@ -151,7 +153,7 @@ fn current_locale() -> Locale {
             } else {
                 decimal
             },
-            grouping: get((*lc).grouping).into_bytes(),
+            grouping: raw((*lc).grouping),
         }
     }
 }
@@ -349,7 +351,12 @@ fn parse_spec(spec: &str) -> Spec {
         w.push(chars[i]);
         i += 1;
     }
-    s.width = w.parse().unwrap_or(0);
+    if !w.is_empty() {
+        // SHIM-B9: an overflowing width is a format error (fmt throws `format_error`).
+        s.width = w
+            .parse()
+            .unwrap_or_else(|_| panic!("fmt_runtime: width is too big"));
+    }
     if i < chars.len() && chars[i] == '.' {
         i += 1;
         let mut p = String::new();
@@ -357,7 +364,12 @@ fn parse_spec(spec: &str) -> Spec {
             p.push(chars[i]);
             i += 1;
         }
-        s.precision = p.parse().ok();
+        if !p.is_empty() {
+            s.precision = Some(
+                p.parse()
+                    .unwrap_or_else(|_| panic!("fmt_runtime: precision is too big")),
+            );
+        }
     }
     s
 }
@@ -438,6 +450,30 @@ pub fn fmt_runtime(fmt: &[u8], args: &[(&str, &dyn Display)]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn b7_locale_separator_keeps_raw_bytes() {
+        // SHIM-B7: a 0xA0 thousands separator (ISO-8859-1) must not become U+FFFD.
+        let loc = Locale {
+            thousands: super::super::strings::bescape(&[0xA0]),
+            decimal: ".".to_string(),
+            grouping: vec![3],
+        };
+        let out = group_digits("1234", &loc);
+        assert_eq!(super::super::strings::bdecode(&out), b"1\xA0234");
+    }
+
+    #[test]
+    #[should_panic(expected = "width is too big")]
+    fn b9_overflowing_width_panics() {
+        fmt_runtime(b"{s:99999999999999999999}", &[("s", &"x")]);
+    }
+
+    #[test]
+    #[should_panic(expected = "precision is too big")]
+    fn b9_overflowing_precision_panics() {
+        fmt_runtime(b"{s:.99999999999999999999}", &[("s", &"x")]);
+    }
 
     #[test]
     fn float_forms() {

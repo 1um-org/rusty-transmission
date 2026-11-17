@@ -268,106 +268,131 @@ extern "C" {
     static stderr: *mut libc::FILE;
 }
 
-/// Writes `bytes` through the C stdio stream `stream` (D-045): `libc::fwrite`, so that output
-/// interleaves with `printf`/`fputs` exactly as upstream's `fmt::print` does.
-fn c_stdio_write(stream: *mut libc::FILE, bytes: &[u8]) {
-    if bytes.is_empty() {
-        return;
-    }
-    // SAFETY: `bytes` is valid for `bytes.len()` reads; `stream` is the process's `stdout`/`stderr`
-    // (a valid `FILE*` for the lifetime of the process).
+static OUTPUT_FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn stdio_stream(err: bool) -> *mut libc::FILE {
+    // SAFETY: reading the C `stdout`/`stderr` globals is sound; the streams are never closed here.
     unsafe {
-        libc::fwrite(bytes.as_ptr().cast(), 1, bytes.len(), stream);
+        if err {
+            stderr
+        } else {
+            stdout
+        }
     }
 }
 
-/// `fmt::print` to C `stdout` (D-045).
+/// Writes `bytes` through the C stdio stream (D-045): `libc::fwrite`, so that output interleaves
+/// with `printf`/`fputs` exactly as upstream's `fmt::print` does. With `flush`, also `fflush`.
+/// A short write, a failed flush or a set `ferror` is an `io::Error` (SHIM-B11).
+fn c_stdio_write(err: bool, flush: bool, bytes: &[u8]) -> std::io::Result<()> {
+    let stream = stdio_stream(err);
+    // SAFETY: `bytes` is valid for `bytes.len()` reads; `stream` is the process's valid `FILE*`.
+    let ok = unsafe {
+        (bytes.is_empty()
+            || libc::fwrite(bytes.as_ptr().cast(), 1, bytes.len(), stream) == bytes.len())
+            && (!flush || libc::fflush(stream) == 0)
+            && libc::ferror(stream) == 0
+    };
+    if ok {
+        return Ok(());
+    }
+    OUTPUT_FAILED.store(true, std::sync::atomic::Ordering::Relaxed);
+    let e = std::io::Error::last_os_error();
+    Err(if e.raw_os_error() == Some(0) {
+        std::io::Error::other("write failed")
+    } else {
+        e
+    })
+}
+
+/// `fmt::print` to C `stdout` (D-045). Failures are remembered for [`output_exit_code`].
 pub fn c_stdout_write(bytes: &[u8]) {
-    // SAFETY: reading the C `stdout` global is sound; the stream is never closed by this crate.
-    c_stdio_write(unsafe { stdout }, bytes);
+    let _ = c_stdio_write(false, false, bytes);
 }
 
 /// `fmt::print(stderr, ...)` to C `stderr` (D-045).
 pub fn c_stderr_write(bytes: &[u8]) {
-    // SAFETY: reading the C `stderr` global is sound; the stream is never closed by this crate.
-    c_stdio_write(unsafe { stderr }, bytes);
+    let _ = c_stdio_write(true, false, bytes);
 }
 
-/// Fallible `fwrite` + `fflush` to `stream` (SHIM-B11): a short write or an I/O error is returned.
-/// The infallible writers above keep their unit signature for the other teams' call sites.
-pub fn try_c_stream_write(stream: *mut libc::FILE, bytes: &[u8]) -> std::io::Result<()> {
-    if bytes.is_empty() {
-        return Ok(());
-    }
-    // SAFETY: `bytes` is valid for `bytes.len()` reads; the caller passes a valid, open `FILE*`.
-    unsafe {
-        let written = libc::fwrite(bytes.as_ptr().cast(), 1, bytes.len(), stream);
-        if written != bytes.len() {
-            return Err(last_io_error());
-        }
-        if libc::fflush(stream) != 0 {
-            return Err(last_io_error());
-        }
-    }
-    Ok(())
-}
-
-fn last_io_error() -> std::io::Error {
-    let e = std::io::Error::last_os_error();
-    if e.raw_os_error() == Some(0) {
-        std::io::Error::other("write failed")
-    } else {
-        e
-    }
-}
-
-/// `fmt::print` to C `stdout`, reporting failures (SHIM-B11). CLIs exit non-zero on `Err`.
+/// `fmt::print` to C `stdout`, flushed, reporting failures (SHIM-B11).
 pub fn try_c_stdout_write(bytes: &[u8]) -> std::io::Result<()> {
-    // SAFETY: reading the C `stdout` global is sound; the stream is never closed by this crate.
-    try_c_stream_write(unsafe { stdout }, bytes)
+    c_stdio_write(false, true, bytes)
 }
 
 /// `fmt::print(stderr, ...)` to C `stderr`, reporting failures (SHIM-B11).
 pub fn try_c_stderr_write(bytes: &[u8]) -> std::io::Result<()> {
-    // SAFETY: reading the C `stderr` global is sound; the stream is never closed by this crate.
-    try_c_stream_write(unsafe { stderr }, bytes)
+    c_stdio_write(true, true, bytes)
+}
+
+/// Exit status for a CLI: flushes stdout and, when any write to stdout/stderr failed (also
+/// through the infallible writers/`bprint!`), turns a success code into `EXIT_FAILURE`, as the
+/// uncaught `system_error` of upstream's `fmt::print` does (SHIM-B11).
+pub fn output_exit_code(code: i32) -> i32 {
+    let flushed = c_stdio_write(false, true, b"").is_ok();
+    if code == 0 && (!flushed || OUTPUT_FAILED.load(std::sync::atomic::Ordering::Relaxed)) {
+        libc::EXIT_FAILURE
+    } else {
+        code
+    }
 }
 
 #[cfg(test)]
 mod write_tests {
     use super::*;
 
+    const CHILD: &str = "C10_B11_CHILD";
+
+    #[test]
+    fn b11_child() {
+        if std::env::var_os(CHILD).is_none() {
+            return;
+        }
+        c_stderr_write(b"hello");
+        let code = output_exit_code(0);
+        std::process::exit(if code != 0 && try_c_stderr_write(b"x").is_err() {
+            3
+        } else {
+            4
+        });
+    }
+
     #[test]
     fn full_device_write_is_an_error() {
-        // SHIM-B11: writing to /dev/full must surface ENOSPC instead of being dropped.
-        let path = std::ffi::CString::new("/dev/full").unwrap();
-        let mode = std::ffi::CString::new("w").unwrap();
-        // SAFETY: plain libc FILE handling; the stream is closed below.
-        unsafe {
-            let fp = libc::fopen(path.as_ptr(), mode.as_ptr());
-            if fp.is_null() {
-                return; // no /dev/full on this host
-            }
-            let r = try_c_stream_write(fp, b"hello");
-            libc::fclose(fp);
-            assert!(r.is_err());
-        }
-        assert!(try_c_stream_write(std::ptr::null_mut(), b"").is_ok());
+        // SHIM-B11: stderr on /dev/full must surface ENOSPC and a non-zero exit code.
+        let Ok(full) = std::fs::File::create("/dev/full") else {
+            return; // no /dev/full on this host
+        };
+        let st = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "shim::strings::write_tests::b11_child",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .stderr(full)
+            .status()
+            .unwrap();
+        assert_eq!(st.code(), Some(3));
     }
 
     #[test]
     fn writes_to_a_regular_file_succeed() {
         let dir = std::env::temp_dir().join(format!("c10-b50b-{}", std::process::id()));
-        let path = std::ffi::CString::new(dir.to_str().unwrap()).unwrap();
-        let mode = std::ffi::CString::new("w").unwrap();
-        // SAFETY: plain libc FILE handling; the stream is closed below.
-        unsafe {
-            let fp = libc::fopen(path.as_ptr(), mode.as_ptr());
-            assert!(!fp.is_null());
-            assert!(try_c_stream_write(fp, b"ok\n").is_ok());
-            libc::fclose(fp);
-        }
+        let f = std::fs::File::create(&dir).unwrap();
+        let st = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "shim::strings::write_tests::b11_child",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .stderr(f)
+            .status()
+            .unwrap();
         let _ = std::fs::remove_file(&dir);
+        // The child ends with exit 4 when every write succeeded.
+        assert_eq!(st.code(), Some(4));
     }
 }
 

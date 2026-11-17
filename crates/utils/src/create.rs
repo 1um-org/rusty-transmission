@@ -672,5 +672,5 @@ pub fn main() {
     let args: Vec<std::ffi::CString> = std::env::args_os().map(|arg| std::ffi::CString::new(std::os::unix::ffi::OsStringExt::into_vec(arg)).unwrap()).collect();
     let cargs: Vec<&std::ffi::CStr> = args.iter().map(|arg| arg.as_c_str()).collect();
     let code = tr_main(&cargs);
-    std::process::exit(code);
+    std::process::exit(libtransmission::shim::strings::output_exit_code(code));
 }
