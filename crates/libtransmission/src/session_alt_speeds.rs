@@ -583,6 +583,7 @@ impl tr_session_alt_speeds {
 //|             auto const end = settings_.minute_end > settings_.minute_begin ? settings_.minute_end :
 //|                                                                              settings_.minute_end + MinutesPerDay;
             let end: usize = if minute_end_c > minute_begin_c { minute_end_c } else { minute_end_c.wrapping_add(tr_session_alt_speeds::MinutesPerDay as usize) }; // [p6-fix: UB-rpc-400]
+            let end: usize = end.min(begin.wrapping_add(tr_session_alt_speeds::MinutesPerWeek as usize)); // [deviation: session_alt_speeds.005] BUG-16c: bounded loop end.min(begin + MinutesPerWeek), upstream wrap semantics kept
 //|             for (auto i = begin; i < end; ++i)
 //|             {
             { let mut i: usize = begin; while i < end {
@@ -626,7 +627,10 @@ impl tr_session_alt_speeds {
 //|         !scheduler_set_is_active_to_ || scheduler_set_is_active_to_ != active)
 //|     {
         // SAFETY: the mediator outlives this object, as upstream
-        { let active: bool = self.is_active_minute(unsafe { (*self.mediator_).time() }); if self.scheduler_set_is_active_to_.is_none() || self.scheduler_set_is_active_to_ != Some(active) {
+        // [deviation: session_alt_speeds.006] BUG-16c: decision is the pure scheduler_change(); this only applies it
+        // SAFETY: the mediator outlives this object, as upstream
+        let now: i64 = unsafe { (*self.mediator_).time() };
+        if let Some(active) = self.scheduler_change(now) {
 //|         tr_logAddInfo(active ? _("Time to turn on turtle mode") : _("Time to turn off turtle mode"));
         // [deviation: session_alt_speeds.001]
         tr_logAddInfo!(if active { bformat!("Time to turn on turtle mode") } else { bformat!("Time to turn off turtle mode") });
@@ -634,11 +638,20 @@ impl tr_session_alt_speeds {
             self.scheduler_set_is_active_to_ = Some(active);
 //|         set_active(active, ChangeReason::Scheduler);
             self.set_active(active, tr_session_alt_speeds__ChangeReason::Scheduler);
-//|     }
-        } }
+        }
 //| }
     } }
 //|
+// [deviation: session_alt_speeds.006] pure decision for check_scheduler: Some(new state) when the schedule wants a change at `now_local`
+impl tr_session_alt_speeds {
+    pub(crate) fn scheduler_change(&self, now_local: i64) -> Option<bool> {
+        if !self.is_scheduler_enabled() {
+            return None;
+        }
+        let active = self.is_active_minute(now_local);
+        if self.scheduler_set_is_active_to_ != Some(active) { Some(active) } else { None }
+    }
+}
 //| void tr_session_alt_speeds::set_active(bool active, ChangeReason reason, bool force)
 //| {
 impl tr_session_alt_speeds {
@@ -667,10 +680,12 @@ impl tr_session_alt_speeds {
 //|     auto const tm = *std::localtime(&time);
     // [upstream-bug: UB-session_alt_speeds-001]
     // SAFETY: localtime returns a pointer to static storage or null (unrepresentable time); null is checked and panics (upstream dereferences it unchecked)
+    // [deviation: session_alt_speeds.006] BUG-16c: localtime_r into a local tm (as shim/fmt.rs does), result checked
     let tm = unsafe {
-        let tm_ptr = libc::localtime(&time as *const i64 as *const libc::time_t);
-        assert!(!tm_ptr.is_null(), "std::localtime returned null (UB-session_alt_speeds-001)");
-        *tm_ptr
+        let mut tm: libc::tm = std::mem::zeroed();
+        let tm_ptr = libc::localtime_r(&time as *const i64 as *const libc::time_t, &mut tm);
+        assert!(!tm_ptr.is_null(), "localtime_r failed (UB-session_alt_speeds-001)");
+        tm
     };
 //|
 //|     size_t minute_of_the_week = (tm.tm_wday * MinutesPerDay) + (tm.tm_hour * MinutesPerHour) + tm.tm_min;

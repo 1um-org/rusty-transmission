@@ -317,3 +317,22 @@ TEST_F!(SessionAltSpeedsTest, canSchedule, |this| {
 //|
 //| } // namespace libtransmission::test
 // [no-equivalent: namespace flattened]
+
+// [deviation: session_alt_speeds.006] BUG-16c: the scheduler decision is a pure query (scheduler_change) that does not change state
+#[test]
+fn scheduler_change_is_pure_decision() {
+    let base = SessionAltSpeedsTest::midnightSundayMorning();
+    let noon = base + 12 * 3600;
+    let mut mediator = SessionAltSpeedsTest__MockMediator::new();
+    mediator.current_time_ = noon;
+    let mut alt_speeds = tr_session_alt_speeds::new(&mut mediator);
+    alt_speeds.set_weekdays(TR_SCHED_ALL);
+    alt_speeds.set_start_minute(540);
+    alt_speeds.set_end_minute(1020);
+    alt_speeds.set_scheduler_enabled(true);
+    assert!(alt_speeds.is_active());
+    assert_eq!(alt_speeds.scheduler_change(noon), None);
+    assert_eq!(alt_speeds.scheduler_change(base + 2 * 3600), Some(false));
+    assert!(alt_speeds.is_active());
+    assert_eq!(alt_speeds.scheduler_change(base + 2 * 3600), Some(false));
+}
