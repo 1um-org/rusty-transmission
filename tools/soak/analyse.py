@@ -14,12 +14,16 @@ import glob
 import json
 import os
 import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from panic_pattern import PANIC_RE  # noqa: E402
 
 DAEMONS = ["ref1", "ref2", "rs1", "rs2"]
 ACTIONS = ("LEECH", "VERIFY", "READD", "REMOVE", "STOPSTART", "LIMITS", "REANNOUNCE")
-# driver action -> counter that counts its failures
-COUNTER_FOR = {"LEECH-FAILED": "downloads_failed", "LEECH": "downloads_failed", "VERIFY": "verifies_failed",
-               "STOPSTART": "stopstarts_failed", "LIMITS": "speed_failed"}
+# driver action -> counter that counts its failures (the event <ACTION>-FAILED maps to the same counter)
+COUNTER_FOR = {"LEECH": "downloads_failed", "VERIFY": "verifies_failed", "STOPSTART": "stopstarts_failed",
+               "LIMITS": "speed_failed"}
 DRV = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) (\S+) ?(.*)$")
 HAND_MARK = "<!-- hand-written below: preserved by analyse.py -->"
 LAST_HOURS = 6.0
@@ -47,11 +51,12 @@ def f(x, nd=1):
     return "n/a" if x != x else ("%.*f" % (nd, x))
 
 
-def read(path):
+def read(path, required=False):
+    """file text; "" when missing, or None when missing and required (BUG-57 B8: missing evidence is not a clean log)"""
     try:
         return open(path, errors="replace").read()
     except OSError:
-        return ""
+        return None if required else ""
 
 
 def parse_utc(s):
@@ -308,8 +313,8 @@ def main():
             after = rest[dm.end():].split() if dm else []
             torrent = after[0] if after else "-"
             key = rest.split()[0] if kind == "EVENT" else kind
-            if kind == "EVENT" and key.endswith("FAILED"):
-                counter = COUNTER_FOR.get(key)
+            if kind == "EVENT" and key.endswith("-FAILED"):
+                counter = COUNTER_FOR.get(key[:-len("-FAILED")])
             elif kind == "EVENT":
                 counter = None
             else:
@@ -358,9 +363,13 @@ def main():
     w("| daemon | lines | ERR | WRN | panic/abort/RefCell |")
     w("|---|---|---|---|---|")
     for n in DAEMONS:
-        t = read(os.path.join(d, n + ".log")).splitlines()
+        raw = read(os.path.join(d, n + ".log"), required=True)
+        if raw is None:
+            w("| %s | MISSING | - | - | - |" % n)
+            continue
+        t = raw.splitlines()
         w("| %s | %d | %d | %d | %d |" % (n, len(t), sum(" ERR " in l for l in t), sum(" WRN " in l for l in t),
-                                         sum(bool(re.search(r"panicked|RefCell|abort", l)) for l in t)))
+                                         sum(bool(PANIC_RE.search(l)) for l in t)))
     for p in sorted(glob.glob(os.path.join(d, "crash-*.txt"))):
         w("\n### %s\n\n```\n%s```" % (os.path.basename(p), read(p)))
 

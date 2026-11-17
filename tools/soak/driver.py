@@ -31,6 +31,7 @@ import urllib.error
 
 sys.path.insert(0, "/soak-bin/lib")
 import swarm as S  # noqa: E402
+from panic_pattern import PANIC_RE  # noqa: E402
 
 MIB = 1024 * 1024
 OUT = "/soak"
@@ -199,8 +200,11 @@ def make_catalog(n):
     # interleave classes when truncating so that a shake-down with fewer torrents keeps the mix
     if n < len(cat):
         small, med, large = cat[:20], cat[20:32], cat[32:]
-        k = max(1, n // 5)
-        cat = small[:n - 2 * k] + med[:k] + large[:k]
+        # BUG-57 B10: n < 2 must not go negative, and n > 32 needs the medium class to make up the small one
+        k = min(max(1, n // 5), n // 2, len(large))
+        rest = n - 2 * k
+        ns = min(rest, len(small))
+        cat = small[:ns] + med[:k + rest - ns] + large[:k]
     return cat
 
 
@@ -411,7 +415,10 @@ def act_remove(rng):
     p, d = PAYLOADS[tn], D(dn)
     try:
         ih = d.add(metainfo=p.metainfo)           # duplicate returns the existing hash
-        d.remove(ih, True)
+        try:
+            d.remove(ih, True)
+        finally:
+            sync_hold(d, dn, tn, ih)              # BUG-57 B11
         bump(dn, "removes")
         time.sleep(1.0)
         left = leftovers(d, p)
@@ -423,12 +430,21 @@ def act_remove(rng):
             event("LEFTOVER", "%s %s after remove: %s" % (dn, tn, left))
         if d.get(ih) is not None:
             raise S.SwarmError("torrent still listed after torrent_remove")
-        with lock:
-            HOLDS[tn].pop(dn, None)
         log("REMOVE ok %s %s (with data)" % (dn, tn))
         return True
     finally:
         release(dn, tn)
+
+
+def sync_hold(d, dn, tn, ih):
+    """after a remove attempt: HOLDS follows what the daemon still lists (BUG-57 B11)"""
+    try:
+        gone = d.get(ih) is None
+    except Exception:  # noqa: BLE001
+        gone = True                               # unknown: do not pick this copy as a source
+    if gone:
+        with lock:
+            HOLDS[tn].pop(dn, None)
 
 
 def act_readd(rng):
@@ -439,11 +455,14 @@ def act_readd(rng):
     p, d = PAYLOADS[tn], D(dn)
     try:
         ih = d.add(metainfo=p.metainfo)
-        d.remove(ih, False)
-        time.sleep(rng.uniform(0.5, 2))
-        ih = d.add(metainfo=p.metainfo)
-        wait_for(lambda: is_complete(d.get(ih)) and (d.get(ih) or {}).get("status") in (S.SEED, S.SEED_WAIT),
-                 60 + 2 * p.total / MIB, "seeding after re-add of kept data")
+        try:
+            d.remove(ih, False)
+            time.sleep(rng.uniform(0.5, 2))
+            ih = d.add(metainfo=p.metainfo)
+            wait_for(lambda: is_complete(d.get(ih)) and (d.get(ih) or {}).get("status") in (S.SEED, S.SEED_WAIT),
+                     60 + 2 * p.total / MIB, "seeding after re-add of kept data")
+        finally:
+            sync_hold(d, dn, tn, ih)              # BUG-57 B11
         bump(dn, "readds")
         log("READD ok %s %s (data kept, re-verified)" % (dn, tn))
         return True
@@ -642,7 +661,7 @@ def scan_logs(offsets):
             continue
         for line in data.decode("utf-8", "replace").splitlines():
             low = line.lower()
-            panic = "panicked" in low or "refcell" in low or "abort" in low or "backtrace" in low or "sigsegv" in low
+            panic = PANIC_RE.search(line) is not None   # BUG-57 B9: one shared pattern
             lvl = None
             if " ERR " in line or " err " in line[:60]:
                 lvl = "log_err_lines"

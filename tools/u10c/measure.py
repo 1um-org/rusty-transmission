@@ -6,6 +6,8 @@ Usage: measure.py LABEL SECS [--cmd 'docker exec ... python3 /u10c/u10c.py poll 
 Output: a table on stdout, JSON lines appended to target/u10c/data/LABEL.json
 """
 import json
+import os
+import signal
 import subprocess
 import sys
 import time
@@ -52,7 +54,8 @@ def main():
         else:
             raise SystemExit("bad arg " + a[0])
     first = {d: read(d) for d in D}
-    proc = subprocess.Popen(cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) if cmd else None
+    proc = subprocess.Popen(cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                            start_new_session=True) if cmd else None   # own process group: the workload is killed as a whole
     t0 = time.time()
     last = first
     while True:
@@ -65,8 +68,14 @@ def main():
     wall = last["ref1"]["t"] - first["ref1"]["t"]
     wout = ""
     if proc is not None:
-        if proc.poll() is None and secs:
-            pass
+        if proc.poll() is None:                   # window ended with the workload still running: cut it (BUG-57 B28)
+            os.killpg(proc.pid, signal.SIGTERM)
+            try:
+                wout = proc.communicate(timeout=10)[0].strip()
+            except subprocess.TimeoutExpired:
+                os.killpg(proc.pid, signal.SIGKILL)
+                wout = proc.communicate()[0].strip()
+            wout += " [workload cut]"
         else:
             wout = proc.communicate()[0].strip()
     res = {"label": label, "wall_s": wall, "daemons": {}}

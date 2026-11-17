@@ -55,6 +55,14 @@ def counters():
             json.dump(CNT, f)
 
 
+def undo(what, fn):
+    """a chaos op's undo step (BUG-57 B30): a failure is logged as residue, not swallowed"""
+    try:
+        fn()
+    except Exception as e:  # noqa: BLE001
+        log("CHAOS-RESIDUE %s: %s" % (what, e))
+
+
 def logpath(n):
     return "/logs/%s.log" % n
 
@@ -100,6 +108,7 @@ def one_run(name, d, p, rng, run_no):
         if t["error"]:
             raise S.SwarmError("torrent error %s: %s" % (t["error"], t["error_string"]))
         if t["left_until_done"] == 0 and t["percent_done"] >= 1.0:
+            maxgap = max(maxgap, time.monotonic() - last_change)   # BUG-57 B29: the last no-progress gap counts
             break
         SAMPLES.setdefault(name, []).append((time.time(), t["downloaded_ever"], t["left_until_done"], t["rate_download"]))
         if os.environ.get("U11_SAMPLE") == "1" and len(SAMPLES[name]) % 10 == 1:
@@ -245,8 +254,10 @@ def chaos_flap():
             sn = rng.choice(list(SEEDERS))
             sd = SEEDERS[sn]
             sd.action("torrent_stop", PAY_IH[(sn, PAY[i].name)])
-            time.sleep(rng.uniform(0.2, 3))
-            sd.action("torrent_start", PAY_IH[(sn, PAY[i].name)])
+            try:
+                time.sleep(rng.uniform(0.2, 3))
+            finally:
+                undo("flap torrent_start %s" % sn, lambda: sd.action("torrent_start", PAY_IH[(sn, PAY[i].name)]))
         except Exception as e:  # noqa: BLE001
             log("flap failed: %s" % e)
 
@@ -271,12 +282,16 @@ def chaos_ops():
                 sd.action("torrent_verify", ih)
             elif op == "stopstart":
                 sd.action("torrent_stop", ih)
-                time.sleep(rng.uniform(0.2, 2))
-                sd.action("torrent_start", ih)
+                try:
+                    time.sleep(rng.uniform(0.2, 2))
+                finally:
+                    undo("torrent_start %s" % sn, lambda: sd.action("torrent_start", ih))
             else:
                 sd.remove(ih, False)
-                time.sleep(rng.uniform(0.2, 2))
-                sd.add(metainfo=PAY[i].metainfo)
+                try:
+                    time.sleep(rng.uniform(0.2, 2))
+                finally:
+                    undo("re-add %s" % sn, lambda: sd.add(metainfo=PAY[i].metainfo))
         except Exception as e:  # noqa: BLE001
             log("ops failed: %s" % e)
 
@@ -290,13 +305,15 @@ def chaos_noise(i):
         p = rng.choice(NOISE)
         try:
             ih = d.add(metainfo=p.metainfo)
-            time.sleep(rng.uniform(0.5, 6))
-            if rng.random() < 0.5:
-                d.action("torrent_stop", ih)
-                time.sleep(rng.uniform(0.2, 1))
-                d.action("torrent_start", ih)
-                time.sleep(rng.uniform(0.5, 4))
-            d.remove(ih, True)
+            try:
+                time.sleep(rng.uniform(0.5, 6))
+                if rng.random() < 0.5:
+                    d.action("torrent_stop", ih)
+                    time.sleep(rng.uniform(0.2, 1))
+                    d.action("torrent_start", ih)
+                    time.sleep(rng.uniform(0.5, 4))
+            finally:
+                undo("remove noise %s" % name, lambda: d.remove(ih, True))
         except Exception as e:  # noqa: BLE001
             log("noise failed %s: %s" % (name, e))
 

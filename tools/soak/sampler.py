@@ -110,12 +110,12 @@ def main():
     n = 0
     while True:
         done = os.path.exists("/soak/DONE")
+        seen = os.path.getmtime("/soak/SAMPLE-NOW") if os.path.exists("/soak/SAMPLE-NOW") else 0   # BUG-57 B12: before sampling
         sample(rpc)
         if done:
             return
         n += 1
         until = t0 + n * PERIOD
-        seen = os.path.getmtime("/soak/SAMPLE-NOW") if os.path.exists("/soak/SAMPLE-NOW") else 0
         while time.time() < until:                # slices, so that /soak/SAMPLE-NOW (written by the driver) gives an extra sample
             time.sleep(min(2.0, max(0.1, until - time.time())))
             if os.path.exists("/soak/DONE") or (os.path.exists("/soak/SAMPLE-NOW") and os.path.getmtime("/soak/SAMPLE-NOW") != seen):

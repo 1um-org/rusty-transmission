@@ -38,7 +38,7 @@ cmd_start() {
   cp "$src/transmission-daemon" "$BIN_DIR/"; [ -x "$src/transmission-remote" ] && cp "$src/transmission-remote" "$BIN_DIR/"
   cp tools/swarm/tracker.py tools/swarm/addroute.py "$BIN_DIR/"
   cp tools/swarm/swarm.py "$BIN_DIR/lib/"
-  cp tools/soak/driver.py tools/soak/sampler.py tools/soak/analyse.py "$BIN_DIR/tools/"
+  cp tools/soak/driver.py tools/soak/sampler.py tools/soak/analyse.py tools/soak/panic_pattern.py "$BIN_DIR/tools/"
   cp docker/soak/daemon-entry.sh docker/soak/settings.json "$BIN_DIR/"
   sha=$(sha256_of "$BIN_DIR/transmission-daemon")
   # wipe the previous run (files written by containers; fall back to a container if the host cannot delete them)
