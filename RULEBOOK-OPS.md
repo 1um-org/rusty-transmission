@@ -52,3 +52,8 @@ Wins over `handover/owner-handover.md` §1, `OPERATING_RULES.md` and every brief
 - COORD: one baseline before the batch (G0 on the base commit; reuse a log of the same commit). Then workers fix all units of the batch. Then one gate run for the whole batch together: G0, the differential gates its units name, and docker-ci when the batch is complete. On a failure: find the unit (per-unit commits), fix it, re-run what failed plus G0.
 - WORKER: runs only its own unit tests (its regression test, failing before and passing after, and the tests of the module it touched). No ci.sh, no differential gates, no docker-ci.
 - Each unit is its own commit on the batch branch, with its record rows.
+
+## Gate locks (D-620, D-628)
+- One run machine-wide of each: disk-compat `target/gk.lock`, difftest-peer `target/gpe2.lock`, docker-ci `target/gdc.lock`.
+- A lock is an empty directory: `mkdir <full path>` to take it; release with `rmdir <full path>` as a command on its own. No files inside, no other lock names.
+- `target/gpe.lock` and `target/heavyB2.lock` are stale (their removal was permission-denied): leave them alone.
