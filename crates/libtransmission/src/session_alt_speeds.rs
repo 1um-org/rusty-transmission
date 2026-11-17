@@ -299,11 +299,11 @@ pub trait tr_session_alt_speeds__Mediator {
 //|         : mediator_{ mediator }
 //|     {
 impl tr_session_alt_speeds {
-    pub fn new(mediator: &mut dyn tr_session_alt_speeds__Mediator) -> Self {
+    pub fn new(mediator: &mut (dyn tr_session_alt_speeds__Mediator + 'static)) -> Self {
         let mut this = Self {
             // [deviation: session_alt_speeds.002]
-            // SAFETY: the mediator outlives this object, as upstream; only the lifetime is erased
-            mediator_: unsafe { std::mem::transmute::<*mut (dyn tr_session_alt_speeds__Mediator + '_), *mut dyn tr_session_alt_speeds__Mediator>(mediator as *mut (dyn tr_session_alt_speeds__Mediator + '_)) },
+            // [deviation: session_alt_speeds.002] SESSION-B11: the 'static bound on the trait object makes this a plain pointer cast, no lifetime-erasing transmute
+            mediator_: mediator as *mut (dyn tr_session_alt_speeds__Mediator + 'static),
             settings_: tr_session_alt_speeds__Settings::new(),
             minutes_: [false; 10080],
             scheduler_set_is_active_to_: None,
@@ -576,14 +576,14 @@ impl tr_session_alt_speeds {
             if ((tr_sched_day(self.settings_.use_on_these_weekdays as u8).0 as i32) & (1 << day)) != 0 {
 //|             auto const begin = settings_.minute_begin;
             // [deviation: session_alt_speeds.005]
-            // [p6-fix: UB-rpc-400] a negative RPC value arrives as a huge size_t and the loop below would not end; use minutes clamped into [0, MinutesPerDay] (every value up to 1440 keeps the upstream schedule)
-            let minute_begin_c: usize = self.settings_.minute_begin.min(tr_session_alt_speeds::MinutesPerDay as usize); // [p6-fix: UB-rpc-400]
-            let minute_end_c: usize = self.settings_.minute_end.min(tr_session_alt_speeds::MinutesPerDay as usize); // [p6-fix: UB-rpc-400]
-            let begin: usize = minute_begin_c; // [p6-fix: UB-rpc-400]
+            // [p6-fix: UB-rpc-400] a negative RPC value arrives as a huge size_t; upstream arithmetic is kept (values above 1440 wrap into the next day) and only the loop end is bounded below
+            let minute_begin_c: usize = self.settings_.minute_begin;
+            let minute_end_c: usize = self.settings_.minute_end;
+            let begin: usize = minute_begin_c;
 //|             auto const end = settings_.minute_end > settings_.minute_begin ? settings_.minute_end :
 //|                                                                              settings_.minute_end + MinutesPerDay;
             let end: usize = if minute_end_c > minute_begin_c { minute_end_c } else { minute_end_c.wrapping_add(tr_session_alt_speeds::MinutesPerDay as usize) }; // [p6-fix: UB-rpc-400]
-            let end: usize = end.min(begin.wrapping_add(tr_session_alt_speeds::MinutesPerWeek as usize)); // [deviation: session_alt_speeds.005] BUG-16c: bounded loop end.min(begin + MinutesPerWeek), upstream wrap semantics kept
+            let end: usize = end.min(begin.saturating_add(tr_session_alt_speeds::MinutesPerWeek as usize)); // [deviation: session_alt_speeds.005] SESSION-B10: bounded loop end.min(begin + MinutesPerWeek); extra iterations repeat modulo the week, so the bitset equals upstream
 //|             for (auto i = begin; i < end; ++i)
 //|             {
             { let mut i: usize = begin; while i < end {
@@ -676,15 +676,17 @@ impl tr_session_alt_speeds {
 //| [[nodiscard]] bool tr_session_alt_speeds::is_active_minute(time_t time) const noexcept
 //| {
 impl tr_session_alt_speeds {
-    fn is_active_minute(&self, time: i64) -> bool {
+    pub(crate) fn is_active_minute(&self, time: i64) -> bool {
 //|     auto const tm = *std::localtime(&time);
     // [upstream-bug: UB-session_alt_speeds-001]
-    // SAFETY: localtime returns a pointer to static storage or null (unrepresentable time); null is checked and panics (upstream dereferences it unchecked)
-    // [deviation: session_alt_speeds.006] BUG-16c: localtime_r into a local tm (as shim/fmt.rs does), result checked
+    // [deviation: session_alt_speeds.006] BUG-16c / SESSION-B12: localtime_r into a zeroed tm, time converted to time_t without assuming 64 bits, any failure is "not active"
+    let Ok(t) = libc::time_t::try_from(time) else { return false };
+    // SAFETY: tm is a valid zeroed out-parameter owned by this frame; localtime_r returns null on failure and then tm is not used
     let tm = unsafe {
         let mut tm: libc::tm = std::mem::zeroed();
-        let tm_ptr = libc::localtime_r(&time as *const i64 as *const libc::time_t, &mut tm);
-        assert!(!tm_ptr.is_null(), "localtime_r failed (UB-session_alt_speeds-001)");
+        if libc::localtime_r(&t, &mut tm).is_null() {
+            return false;
+        }
         tm
     };
 //|

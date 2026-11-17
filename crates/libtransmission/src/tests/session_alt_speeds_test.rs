@@ -336,3 +336,26 @@ fn scheduler_change_is_pure_decision() {
     assert!(alt_speeds.is_active());
     assert_eq!(alt_speeds.scheduler_change(base + 2 * 3600), Some(false));
 }
+
+// [deviation: session_alt_speeds.005] BUG-16c / SESSION-B10: begin=1380, end=1500 wraps past midnight (23:00-01:00) as upstream
+#[test]
+fn scheduler_window_wraps_past_midnight() {
+    let base = SessionAltSpeedsTest::midnightSundayMorning();
+    let mut mediator = SessionAltSpeedsTest__MockMediator::new();
+    let mut alt_speeds = tr_session_alt_speeds::new(&mut mediator);
+    alt_speeds.set_weekdays(TR_SCHED_ALL);
+    alt_speeds.set_start_minute(1380);
+    alt_speeds.set_end_minute(1500);
+    assert!(alt_speeds.is_active_minute(base + 30 * 60));
+    assert!(alt_speeds.is_active_minute(base + 23 * 3600 + 60));
+    assert!(!alt_speeds.is_active_minute(base + 2 * 3600));
+}
+
+// [deviation: session_alt_speeds.006] BUG-16c / SESSION-B12, UB-session_alt_speeds-001: an unrepresentable time is not active, no panic
+#[test]
+fn is_active_minute_unrepresentable_time_is_false() {
+    let mut mediator = SessionAltSpeedsTest__MockMediator::new();
+    let alt_speeds = tr_session_alt_speeds::new(&mut mediator);
+    assert!(!alt_speeds.is_active_minute(i64::MAX));
+    assert!(!alt_speeds.is_active_minute(i64::MIN));
+}

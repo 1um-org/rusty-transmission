@@ -1,50 +1,17 @@
    Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
    Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 23.40s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 16.51s
      Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
 
-running 1 test
-test tests::session_alt_speeds_test::scheduler_change_is_pure_decision ... ok
-
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 777 filtered out; finished in 0.00s
-
-   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
-   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.84s
-     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
-
-running 4 tests
+running 6 tests
 test tests::session_alt_speeds_test::SessionAltSpeedsTest_canActivate ... ok
 test tests::session_alt_speeds_test::SessionAltSpeedsTest_canInstantiate ... ok
 test tests::session_alt_speeds_test::SessionAltSpeedsTest_canSchedule ... ok
+test tests::session_alt_speeds_test::is_active_minute_unrepresentable_time_is_false ... ok
 test tests::session_alt_speeds_test::scheduler_change_is_pure_decision ... ok
+test tests::session_alt_speeds_test::scheduler_window_wraps_past_midnight ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 774 filtered out; finished in 0.00s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 774 filtered out; finished in 0.01s
 
-   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
-   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.66s
-     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
-
-running 2 tests
-test tests::phase6_regress::p6_alt_speed_time_end_1440_keeps_last_minute_of_day ... ok
-test tests::phase6_regress::p6_alt_speed_time_end_out_of_range_does_not_hang ... ok
-
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 776 filtered out; finished in 0.00s
-
-   Compiling tr-libdeflate-sys v0.1.0 (/w/crates/tr-libdeflate-sys)
-   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
-   Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
-   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
-   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
-   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
-   Compiling tr-curl-sys v0.1.0 (/w/crates/tr-curl-sys)
-   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
-   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
-   Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
-   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
-    Checking libc v0.2.191
-   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
-    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 18.22s
-ALL_OK
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 778 filtered out; finished in 0.00s
+clippy=0 fmt=0 (-D warnings, --check)
