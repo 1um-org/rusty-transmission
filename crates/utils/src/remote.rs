@@ -355,7 +355,8 @@ fn strlratio2(ratio: f64) -> Vec<u8> {
 //| {
 fn strlratio(numerator: i64, denominator: i64) -> Vec<u8> {
 //|     return strlratio2(tr_getRatio(numerator, denominator));
-    return strlratio2(tr_getRatio(numerator as u64, denominator as u64));
+    // [deviation: remote.1617] server-supplied negatives are clamped to 0 before the unsigned ratio (A14-B5)
+    return strlratio2(tr_getRatio(numerator.max(0) as u64, denominator.max(0) as u64));
 //| }
 }
 //|
@@ -1980,7 +1981,8 @@ fn print_details(result: &tr_variant__Map) {
         if let (Some(i), Some(j)) = (t.value_if::<i64>(TR_KEY_have_unchecked), t.value_if::<i64>(TR_KEY_have_valid)) {
 // [deviation: remote.169] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|             fmt::print("  Have: {:s} ({:s} verified)\n", strlsize(*i + *j), strlsize(*j));
-            bprint!("  Have: {} ({} verified)\n", shim::B(&strlsize(i + j)), shim::B(&strlsize(j)));
+            // [deviation: remote.1617] server integers use saturating arithmetic (A14-B5)
+            bprint!("  Have: {} ({} verified)\n", shim::B(&strlsize(i.saturating_add(j))), shim::B(&strlsize(j)));
 //|         }
         }
 //|
@@ -2003,7 +2005,8 @@ fn print_details(result: &tr_variant__Map) {
             else if let (Some(j), Some(k)) = (t.value_if::<i64>(TR_KEY_desired_available), t.value_if::<i64>(TR_KEY_left_until_done)) {
 // [deviation: remote.171] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|                 fmt::print("  Availability: {:s}%\n", strlpercent(100.0 * (*j + i - *k) / i));
-                bprint!("  Availability: {}%\n", shim::B(&strlpercent(100.0 * ((j + i - k) as f64) / (i as f64))));
+                // [deviation: remote.1617] saturating availability arithmetic (A14-B5)
+                bprint!("  Availability: {}%\n", shim::B(&strlpercent(availability_pct(j, i, k))));
 //|             }
             }
 //|
@@ -2473,7 +2476,8 @@ fn print_details(result: &tr_variant__Map) {
         if let Some(i) = t.value_if::<i64>(TR_KEY_bandwidth_priority) {
 // [deviation: remote.1315] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|             fmt::print("  Bandwidth Priority: {:s}\n", BandwidthPriorityNames[(*i + 1) & 0b11]);
-            bprint!("  Bandwidth Priority: {}\n", shim::B(BandwidthPriorityNames[((i + 1) & 0b11) as usize]));
+            // [deviation: remote.1617] wrapping index into the 4 names (A14-B5)
+            bprint!("  Bandwidth Priority: {}\n", shim::B(BandwidthPriorityNames[bandwidth_priority_index(i)]));
 //|         }
         }
 //|
@@ -2562,9 +2566,10 @@ fn print_file_list(result: &tr_variant__Map) {
 //|             auto const length = file->value_if<int64_t>(TR_KEY_length);
                 let length = file.value_if::<i64>(TR_KEY_length);
 //|             auto const priority = priorities->at(i).value_if<int64_t>();
-                let priority = priorities[i].value_if__2::<i64>();
+                // [deviation: remote.1618] short priorities/wanted arrays: a missing entry skips the row instead of panicking (A14-B6)
+            let priority = priorities.get(i).and_then(|p| p.value_if__2::<i64>());
 //|             auto const wanted = wanteds->at(i).value_if<bool>();
-                let wanted = wanteds[i].value_if__2::<bool>();
+                let wanted = wanteds.get(i).and_then(|w| w.value_if__2::<bool>());
 //|             auto const filename = file->value_if<std::string_view>(TR_KEY_name);
                 let filename = file.value_if::<&[u8]>(TR_KEY_name);
 //|
@@ -4102,14 +4107,11 @@ fn filter_ids(result: &tr_variant__Map, config: &mut RemoteConfig) {
             };
 //|             else if (*ratio >= std::stof(std::string{ arg }))
 //|             {
-            let arg_c = shim::strings::c_str(arg);
-            let mut stof_end: *mut c_char = std::ptr::null_mut();
-            shim::set_errno(0);
-            // SAFETY: arg_c is a live NUL-terminated copy of arg and stof_end is a valid out pointer to a local; strtof reads no further than the NUL.
-            let stof_value: f32 = unsafe { libc::strtof(arg_c.as_ptr(), &mut stof_end) };
-            // std::stof throws invalid_argument when no characters were converted and out_of_range on ERANGE; a throwing library call panics (operators-macros-enums, "C++ exceptions").
-            assert!(stof_end as *const c_char != arg_c.as_ptr(), "stof: invalid_argument");
-            assert!(shim::errno() != libc::ERANGE, "stof: out_of_range");
+            // [deviation: remote.1619] malformed ratio filter is reported and exits 1 instead of panicking (A14-B7)
+            let Some(stof_value) = parse_ratio_filter(arg) else {
+                beprint!("Invalid ratio filter\n");
+                std::process::exit(libc::EXIT_FAILURE);
+            };
             if ratio >= f64::from(stof_value) {
 //|                 include = !include;
                 include = !include;
@@ -4532,7 +4534,8 @@ mod flush_utils {
 //|
 //|     if (config.use_ssl)
 //|     {
-        if cfg.use_ssl {
+        // [deviation: remote.1615] --ssl verifies certificates by default (PD-4, D-703); TR_REMOTE_SSL_NO_VERIFY=1 is the opt-out for self-signed setups (A14-B3)
+        if cfg.use_ssl && tls_verify_disabled(&tr_env_get_string(b"TR_REMOTE_SSL_NO_VERIFY", b"")) {
 //|         // do not verify subject/hostname
 //|         (void)curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0);
             // [upstream-bug: UB-remote-350]
@@ -4613,9 +4616,14 @@ mod flush_utils {
 //| } // namespace flush_utils
 }
 //|
+fn flush(rpcurl: *const c_char, var: &mut tr_variant, config: &mut RemoteConfig) -> c_int {
+    flush_attempt(rpcurl, var, config, true)
+}
+
 //| int flush(char const* rpcurl, tr_variant* const var, RemoteConfig& config)
 //| {
-fn flush(rpcurl: *const c_char, var: &mut tr_variant, config: &mut RemoteConfig) -> c_int {
+// [deviation: remote.1616] a 409 retries once with the new session id, then fails (bounded instead of recursing forever) (A14-B4)
+fn flush_attempt(rpcurl: *const c_char, var: &mut tr_variant, config: &mut RemoteConfig, allow_retry: bool) -> c_int {
 //|     using namespace flush_utils;
     use flush_utils::*;
     // [deviation: remote.357] `config` is kept as a raw pointer for the rest of flush: curl's header callback writes through it during curl_easy_perform while this frame is still live (D-070).
@@ -4723,7 +4731,13 @@ fn flush(rpcurl: *const c_char, var: &mut tr_variant, config: &mut RemoteConfig)
                 curl = std::ptr::null_mut();
 //|             status |= flush(rpcurl, var, config);
                 // SAFETY: cfg is the RemoteConfig pointer the caller derived from its live &mut and no other reference to it is used while this one is live (D-070..D-072).
-                status |= flush(rpcurl, var, unsafe { &mut *cfg });
+                if allow_retry {
+                    status |= flush_attempt(rpcurl, var, unsafe { &mut *cfg }, false);
+                } else {
+                    // [deviation: remote.1616] second 409 in a row: report and fail (A14-B4)
+                    beprint!("The server rejected the session id twice; giving up\n");
+                    status |= libc::EXIT_FAILURE;
+                }
 //|             break;
                 // [no-equivalent: trailing break; the match arm ends the case]
             }
@@ -5000,7 +5014,8 @@ fn process_args(rpcurl: *const c_char, args: &[&std::ffi::CStr], config: &mut Re
                     // [deviation: remote.404]
                     beprint!("The TR_AUTH environment variable is not set\n");
 //|                     exit(0);
-                    std::process::exit(0);
+                    // [deviation: remote.1620] a missing TR_AUTH is a failure exit (A14-B8)
+                    std::process::exit(libc::EXIT_FAILURE);
 //|                 }
                 }
                 }
@@ -6689,6 +6704,8 @@ fn process_args(rpcurl: *const c_char, args: &[&std::ffi::CStr], config: &mut Re
 //|                 fmt::print(stderr, "got opt [{:d}]\n", c);
                 // [deviation: remote.416]
                 beprint!("got opt [{}]\n", c);
+                // [deviation: remote.1621] an unrecognised getopt code fails the process (A14-B9)
+                status |= libc::EXIT_FAILURE;
 //|                 show_usage();
                 show_usage();
 //|                 break;
@@ -6774,14 +6791,15 @@ fn parse_port_string(sv: &[u8], port: &mut u16) -> bool {
 //|     std::string& rpcurl,
 //|     RemoteConfig& config)
 //| {
-fn get_host_and_port_and_rpc_url(args: &mut Vec<&std::ffi::CStr>, host: &mut Vec<u8>, port: &mut u16, rpcurl: &mut Vec<u8>, config: &mut RemoteConfig) {
+// [deviation: remote.1622] returns false on an unparsable port (A14-B10)
+fn get_host_and_port_and_rpc_url(args: &mut Vec<&std::ffi::CStr>, host: &mut Vec<u8>, port: &mut u16, rpcurl: &mut Vec<u8>, config: &mut RemoteConfig) -> bool {
 //|     if (*argv[1] == '-')
 //|     {
     // tr_main has checked argc >= 2; a NUL-only argument has no first byte and is not an option.
     let arg1: &std::ffi::CStr = args[1];
     if arg1.to_bytes().first() == Some(&b'-') {
 //|         return;
-        return;
+        return true;
 //|     }
     }
 //|
@@ -6808,6 +6826,18 @@ fn get_host_and_port_and_rpc_url(args: &mut Vec<&std::ffi::CStr>, host: &mut Vec
     } else if parse_port_string(sv, port) {
 //|         // it was just a port
 //|     }
+    } else if sv.first() == Some(&b'[') {
+        // [deviation: remote.1622] bracketed IPv6 host: "[addr]" or "[addr]:port" (A14-B10)
+        let Some(close) = sv.iter().position(|&c| c == b']') else {
+            beprint!("Invalid host: {}\n", shim::B(sv));
+            return false;
+        };
+        *host = sv[..=close].to_vec();
+        let rest = &sv[close + 1..];
+        if !rest.is_empty() && !(rest.first() == Some(&b':') && parse_port_string(&rest[1..], port)) {
+            beprint!("Invalid port: {}\n", shim::B(rest));
+            return false;
+        }
     } else {
 //|     else if (auto const first_colon = sv.find(':'); first_colon == std::string_view::npos)
         let first_colon = shim::sv_find(sv, &b':');
@@ -6830,6 +6860,10 @@ fn get_host_and_port_and_rpc_url(args: &mut Vec<&std::ffi::CStr>, host: &mut Vec
 //|             host = sv.substr(0, last_colon);
                     *host = sv[..last_colon].to_vec();
 //|         }
+                } else {
+                    // [deviation: remote.1622] an unparsable port is an error, not a silent default (A14-B10)
+                    beprint!("Invalid port: {}\n", shim::B(&sv[last_colon.wrapping_add(1)..]));
+                    return false;
                 }
 //|     }
             } else {
@@ -6857,6 +6891,7 @@ fn get_host_and_port_and_rpc_url(args: &mut Vec<&std::ffi::CStr>, host: &mut Vec
 //|     }
     // [deviation: remote.652] dropping argv[1] and shifting the rest down is Vec::remove(1) on the argument slice
     args.remove(1);
+    true
 //| }
 }
 //| } // namespace
@@ -6891,7 +6926,10 @@ fn tr_main(mut args: Vec<&std::ffi::CStr>) -> i32 {
     }
 //|
 //|     get_host_and_port_and_rpc_url(argc, argv, host, port, rpcurl, config);
-    get_host_and_port_and_rpc_url(&mut args, &mut host, &mut port, &mut rpcurl, &mut config);
+    // [deviation: remote.1622] an unparsable host:port stops with failure (A14-B10)
+    if !get_host_and_port_and_rpc_url(&mut args, &mut host, &mut port, &mut rpcurl, &mut config) {
+        return libc::EXIT_FAILURE;
+    }
 //|
 //|     if (std::empty(host))
 //|     {
@@ -6922,4 +6960,171 @@ pub fn main() {
     let cargs: Vec<&std::ffi::CStr> = args.iter().map(|arg| arg.as_c_str()).collect();
     let code = tr_main(cargs);
     std::process::exit(libtransmission::shim::strings::output_exit_code(code));
+}
+
+// [deviation: remote.1615] TR_REMOTE_SSL_NO_VERIFY opt-out for --ssl (A14-B3, PD-4, D-703)
+fn tls_verify_disabled(value: &[u8]) -> bool {
+    value == b"1"
+}
+
+// [deviation: remote.1617] server-supplied integers use saturating/wrapping arithmetic (A14-B5)
+fn availability_pct(desired: i64, size_when_done: i64, left_until_done: i64) -> f64 {
+    100.0 * (desired.saturating_add(size_when_done).saturating_sub(left_until_done) as f64) / (size_when_done as f64)
+}
+
+fn bandwidth_priority_index(priority: i64) -> usize {
+    (priority.wrapping_add(1) & 0b11) as usize
+}
+
+// [deviation: remote.1619] ratio filter parsed with str::parse::<f32> instead of strtof (A14-B7)
+fn parse_ratio_filter(arg: &[u8]) -> Option<f32> {
+    std::str::from_utf8(arg).ok()?.parse::<f32>().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    fn cstr(s: &'static [u8]) -> &'static std::ffi::CStr {
+        std::ffi::CStr::from_bytes_with_nul(s).unwrap()
+    }
+
+    // A14-B3: --ssl verifies certificates unless TR_REMOTE_SSL_NO_VERIFY is exactly "1".
+    #[test]
+    fn ssl_verify_opt_out_only_for_exact_one() {
+        assert!(tls_verify_disabled(b"1"));
+        assert!(!tls_verify_disabled(b""));
+        assert!(!tls_verify_disabled(b"0"));
+        assert!(!tls_verify_disabled(b"true"));
+    }
+
+    fn read_http_request(stream: &mut TcpStream) {
+        let mut head = Vec::new();
+        let mut byte = [0u8; 1];
+        while !head.ends_with(b"\r\n\r\n") {
+            if stream.read(&mut byte).unwrap_or(0) == 0 {
+                return;
+            }
+            head.push(byte[0]);
+        }
+        let text = String::from_utf8_lossy(&head).to_ascii_lowercase();
+        let len = text
+            .lines()
+            .find_map(|line| line.strip_prefix("content-length:").and_then(|v| v.trim().parse::<usize>().ok()))
+            .unwrap_or(0);
+        let mut body = vec![0u8; len];
+        let _ = stream.read_exact(&mut body);
+    }
+
+    // A14-B4: a server that always answers 409 must not recurse forever; one retry, then failure.
+    #[test]
+    fn flush_conflict_retries_at_most_once() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let hits = Arc::new(AtomicUsize::new(0));
+        let server_hits = Arc::clone(&hits);
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { break };
+                let n = server_hits.fetch_add(1, Ordering::SeqCst) + 1;
+                read_http_request(&mut stream);
+                let reply: &[u8] = if n <= 5 {
+                    b"HTTP/1.1 409 Conflict\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                } else {
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                };
+                let _ = stream.write_all(reply);
+            }
+        });
+        let url = std::ffi::CString::new(format!("127.0.0.1:{port}/transmission/rpc")).unwrap();
+        let mut var = tr_variant::new();
+        let mut config = RemoteConfig::default();
+        let status = flush(url.as_ptr(), &mut var, &mut config);
+        assert_ne!(status, 0, "a server that keeps answering 409 must fail the command");
+        assert_eq!(hits.load(Ordering::SeqCst), 2);
+    }
+
+    // A14-B5: server-supplied integers neither overflow nor turn negative into huge ratios.
+    #[test]
+    fn server_integers_do_not_overflow_or_go_negative() {
+        assert_eq!(strlratio(-5, 10), strlratio(0, 10));
+        assert_eq!(strlratio(5, -1), strlratio(5, 0));
+        assert!(availability_pct(i64::MAX, i64::MAX, -1).is_finite());
+        assert!(bandwidth_priority_index(i64::MAX) < 4);
+        assert!(bandwidth_priority_index(-1) < 4);
+    }
+
+    // A14-B6: a files row whose priorities/wanted arrays are shorter than files must not panic.
+    #[test]
+    fn file_list_tolerates_short_priority_and_wanted_arrays() {
+        let file = |name: &'static [u8]| {
+            let mut m = tr_variant__Map::default();
+            m.insert_or_assign(TR_KEY_name, name);
+            m.insert_or_assign(TR_KEY_length, 4i64);
+            m.insert_or_assign(TR_KEY_bytes_completed, 0i64);
+            tr_variant::new__2(m)
+        };
+        let mut torrent = tr_variant__Map::default();
+        torrent.insert_or_assign(TR_KEY_name, b"t".as_slice());
+        torrent.insert_or_assign(TR_KEY_files, vec![file(b"a"), file(b"b")]);
+        torrent.insert_or_assign(TR_KEY_priorities, vec![tr_variant::new__2(1i64)]);
+        torrent.insert_or_assign(TR_KEY_wanted, vec![tr_variant::new__2(true)]);
+        let mut result = tr_variant__Map::default();
+        result.insert_or_assign(TR_KEY_torrents, vec![tr_variant::new__2(torrent)]);
+        print_file_list(&result);
+    }
+
+    // A14-B7: a malformed ratio filter is rejected, not a panic.
+    #[test]
+    fn ratio_filter_parses_or_rejects() {
+        assert_eq!(parse_ratio_filter(b"1.5"), Some(1.5));
+        assert_eq!(parse_ratio_filter(b"abc"), None);
+        assert_eq!(parse_ratio_filter(b""), None);
+    }
+
+    // A14-B8: missing TR_AUTH with -ne exits with failure. Runs the test binary as a child process.
+    #[test]
+    fn missing_tr_auth_exits_with_failure() {
+        const CHILD: &str = "C12_BUG51B_CHILD";
+        if std::env::var_os(CHILD).is_some() {
+            let args = vec![cstr(b"transmission-remote\0"), cstr(b"-ne\0"), cstr(b"-l\0")];
+            std::process::exit(tr_main(args));
+        }
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "remote::tests::missing_tr_auth_exits_with_failure", "--nocapture", "--test-threads=1"])
+            .env(CHILD, "1")
+            .env_remove("TR_AUTH")
+            .status()
+            .unwrap();
+        assert_eq!(status.code(), Some(1));
+    }
+
+    // A14-B9: an unrecognised getopt code (missing option argument) makes the process fail.
+    #[test]
+    fn unknown_option_code_fails() {
+        let url = std::ffi::CString::new("127.0.0.1:1/transmission/rpc").unwrap();
+        let mut config = RemoteConfig::default();
+        let status = process_args(url.as_ptr(), &[cstr(b"transmission-remote\0"), cstr(b"-t\0")], &mut config);
+        assert_ne!(status, 0);
+    }
+
+    // A14-B10: [v6]:port splits host and port; an unparsable port is an error.
+    #[test]
+    fn host_and_port_parsing_handles_brackets_and_bad_ports() {
+        let mut config = RemoteConfig::default();
+        let mut host: Vec<u8> = Vec::new();
+        let mut port: u16 = 9091;
+        let mut rpcurl: Vec<u8> = Vec::new();
+        let mut args = vec![cstr(b"transmission-remote\0"), cstr(b"[::1]:9092\0")];
+        assert!(get_host_and_port_and_rpc_url(&mut args, &mut host, &mut port, &mut rpcurl, &mut config));
+        assert_eq!(host, b"[::1]".to_vec());
+        assert_eq!(port, 9092);
+
+        let mut args = vec![cstr(b"transmission-remote\0"), cstr(b"host:abc\0")];
+        assert!(!get_host_and_port_and_rpc_url(&mut args, &mut host, &mut port, &mut rpcurl, &mut config));
+    }
 }
