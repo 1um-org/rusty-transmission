@@ -215,3 +215,17 @@ TEST_F!(TorrentMagnetTest, p6NoWebseedsNoUrlList, |_this| {
 
 //| } // namespace libtransmission::test
 // [no-equivalent: namespace flattened]
+
+// Rust-only regression test for BUG-27 (audit A07-B2): an untrusted peer's LTEP metadata_size was accepted at any
+// positive value, so maybe_start_metadata_transfer resized metadata_ to that many bytes (up to 2^63). Not translated.
+#[test]
+fn is_valid_metadata_size_rejects_sizes_above_the_cap() {
+    use crate::torrent_magnet::{tr_metadata_download, MaxMetadataSize};
+    assert!(!tr_metadata_download::is_valid_metadata_size(1i64 << 40));
+    assert!(!tr_metadata_download::is_valid_metadata_size(MaxMetadataSize + 1));
+    assert!(!tr_metadata_download::is_valid_metadata_size(i64::MAX));
+    assert!(tr_metadata_download::is_valid_metadata_size(MaxMetadataSize));
+    assert!(tr_metadata_download::is_valid_metadata_size(1));
+    assert!(!tr_metadata_download::is_valid_metadata_size(0));
+    assert!(!tr_metadata_download::is_valid_metadata_size(-1));
+}

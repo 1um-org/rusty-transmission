@@ -283,7 +283,8 @@ pub unsafe fn base32_to_sha1(out: *mut u8, r#in: *const c_char, inlen: usize) {
 //|         /* If this digit is not in the table, ignore it */
 //|         int const digit = Base32Lookup[lookup];
         // [upstream-bug: UB-magnet_metainfo-001]
-        let digit: i32 = Base32Lookup[lookup as usize];
+        // [deviation: magnet_metainfo.005] out-of-table lookup (byte >= 0x80 on unsigned char) is skipped, not indexed
+        let digit: i32 = match Base32Lookup.get(lookup as usize) { Some(&d) => d, None => 0xFF };
 //|
 //|         if (digit == 0xFF)
 //|         {
@@ -621,6 +622,7 @@ impl tr_magnet_metainfo {
 //|                 this->info_hash2_ = *hash;
                             // [upstream-bug: UB-magnet_metainfo-002]
                             self.info_hash2_ = hash.unwrap();
+                            self.info_hash2_str_ = tr_sha256_to_string(&self.info_hash2_); // [deviation: magnet_metainfo.004]
 //|             }
                         } }
 //|         }
@@ -675,6 +677,26 @@ mod u4c_signedness_tests {
         let expected = decode(clean);
         assert_ne!(expected, [0u8; 20]);
         for bad in [0x80u8, 0xB0, 0xFF] {
+            let mut with_front = vec![bad];
+            with_front.extend_from_slice(clean);
+            assert_eq!(expected, decode(&with_front), "byte {bad:#x} at the front");
+
+            let mut with_middle = clean[..16].to_vec();
+            with_middle.push(bad);
+            with_middle.extend_from_slice(&clean[16..]);
+            assert_eq!(expected, decode(&with_middle), "byte {bad:#x} in the middle");
+        }
+    }
+
+    // Rust-only regression test for BUG-27 (UB-magnet_metainfo-001): on unsigned-char targets (aarch64) a byte >= 0x80
+    // gives lookup >= 80 and the unchecked Base32Lookup index panicked. Such bytes must be skipped like any other
+    // non-table character, so the digest equals the one without them on every target.
+    #[test]
+    fn base32_to_sha1_skips_out_of_table_bytes() {
+        let clean = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        let expected = decode(clean);
+        assert_ne!(expected, [0u8; 20]);
+        for bad in 0x80u8..=0xFF {
             let mut with_front = vec![bad];
             with_front.extend_from_slice(clean);
             assert_eq!(expected, decode(&with_front), "byte {bad:#x} at the front");

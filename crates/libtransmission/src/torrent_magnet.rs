@@ -41,6 +41,8 @@ use crate::tr_macros::*;
 //| // defined by BEP #9
 //| inline constexpr auto MetadataPieceSize = 1024 * 16;
 pub const MetadataPieceSize: i32 = 1024 * 16;
+// [deviation: torrent_magnet.109] named upper bound on the metadata_size an untrusted peer may announce (BUG-27)
+pub const MaxMetadataSize: i64 = 64 * 1024 * 1024;
 //|
 //| using tr_metadata_piece = small::max_size_vector<std::byte, MetadataPieceSize>;
 // [deviation: torrent_magnet.001]
@@ -58,7 +60,7 @@ pub type tr_metadata_piece = Vec<u8>;
 impl tr_metadata_download {
     pub fn is_valid_metadata_size(size: i64) -> bool {
 //|         return size > 0;
-        return size > 0;
+        return size > 0 && size <= MaxMetadataSize; // [deviation: torrent_magnet.109]
 //|     }
     }
 }

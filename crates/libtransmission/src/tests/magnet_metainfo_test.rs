@@ -182,3 +182,17 @@ i = i.wrapping_add(1);
 }
 //| }
 });
+
+// Rust-only regression test for BUG-27 (audit A07-B8): a hybrid magnet's btmh (v2) hash was stored in info_hash2_
+// but info_hash2_str_ stayed empty, so info_hash2_string() returned "" for every magnet.
+#[test]
+fn hybrid_magnet_sets_info_hash2_string() {
+    let uri = b"magnet:?xt=urn:btih:d2354010a3ca4ade5b7427bb093a62a3899ff381&xt=urn:btmh:1220\
+0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    let mut mm = tr_magnet_metainfo::new();
+    assert!(mm.parseMagnet(uri, None));
+    assert_eq!(
+        mm.info_hash2_string().sv(),
+        b"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    );
+}

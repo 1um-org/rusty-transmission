@@ -930,3 +930,5 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 - UB-move_test-200: fixed in audit (BUG-39, D-1650). setLocation's state is a leaked Box<i32> with volatile reads (never freed, so a late write is harmless). Test MoveTest.setLocation.
 - UB-move_test-202: fixed in audit (BUG-39, D-1650). The completeness callback writes an Arc<AtomicI32> clone and is unregistered before the test body returns.
 - UB-move_test-201: fixed in audit (BUG-39, D-1651). IncompleteDirTest data is leaked (never freed) and done is an Arc<AtomicBool>; the three waits in move_test are ASSERT_TRUE (fatal). Test IncompleteDirTest.incompleteDir.
+## Fixed in audit
+- UB-magnet_metainfo-001: fixed in audit B03 BUG-27. base32_to_sha1 looks the lookup up with .get() and skips out-of-table bytes, so bytes >= 0x80 on unsigned-char targets no longer index past Base32Lookup. Test `base32_out_of_table_tests::base32_to_sha1_skips_out_of_table_bytes`. DEV magnet_metainfo.005.
