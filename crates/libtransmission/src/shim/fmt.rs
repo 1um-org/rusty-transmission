@@ -275,28 +275,44 @@ fn strftime_c(fmt: &str, tm: &libc::tm) -> Vec<u8> {
     }
 }
 
-/// `{:%...}` of a `time_t` converted with `localtime` (C locale names).
+/// `{:%...}` of a `time_t` converted with `localtime` (C locale names). On a conversion
+/// failure (out-of-range `time_t`, SHIM-B8 / UB-remote-100) the decimal number is returned
+/// instead of a zeroed `tm`; use [`fmt_strftime_checked`] to detect the failure.
 pub fn fmt_strftime(fmt: &str, t: i64) -> Vec<u8> {
-    // SAFETY: localtime_r writes only into `tm`.
-    let tm = unsafe {
-        let tt = t as libc::time_t;
-        let mut tm: libc::tm = std::mem::zeroed();
-        libc::localtime_r(&tt, &mut tm);
-        tm
-    };
-    strftime_c(fmt, &tm)
+    fmt_strftime_checked(fmt, t).unwrap_or_else(|| t.to_string().into_bytes())
 }
 
-/// Same as [`fmt_strftime`] with `gmtime` (`fmt::gmtime`).
-pub fn fmt_strftime_gmt(fmt: &str, t: i64) -> Vec<u8> {
-    // SAFETY: gmtime_r writes only into `tm`.
+/// `localtime_r` checked: `None` when the conversion fails (the libc result is NULL).
+pub fn fmt_strftime_checked(fmt: &str, t: i64) -> Option<Vec<u8>> {
+    // SAFETY: localtime_r writes only into `tm` and reports failure through its return value.
     let tm = unsafe {
         let tt = t as libc::time_t;
         let mut tm: libc::tm = std::mem::zeroed();
-        libc::gmtime_r(&tt, &mut tm);
+        if libc::localtime_r(&tt, &mut tm).is_null() {
+            return None;
+        }
         tm
     };
-    strftime_c(fmt, &tm)
+    Some(strftime_c(fmt, &tm))
+}
+
+/// Same as [`fmt_strftime`] with `gmtime` (`fmt::gmtime`); same failure fallback (SHIM-B8).
+pub fn fmt_strftime_gmt(fmt: &str, t: i64) -> Vec<u8> {
+    fmt_strftime_gmt_checked(fmt, t).unwrap_or_else(|| t.to_string().into_bytes())
+}
+
+/// `gmtime_r` checked: `None` when the conversion fails.
+pub fn fmt_strftime_gmt_checked(fmt: &str, t: i64) -> Option<Vec<u8>> {
+    // SAFETY: gmtime_r writes only into `tm` and reports failure through its return value.
+    let tm = unsafe {
+        let tt = t as libc::time_t;
+        let mut tm: libc::tm = std::mem::zeroed();
+        if libc::gmtime_r(&tt, &mut tm).is_null() {
+            return None;
+        }
+        tm
+    };
+    Some(strftime_c(fmt, &tm))
 }
 
 struct Spec {
@@ -449,6 +465,22 @@ mod tests {
         for (x, want) in cases {
             assert_eq!(fmt_float(*x), *want, "{x:e}");
         }
+    }
+
+    #[test]
+    fn strftime_conversion_failure_is_detected() {
+        // SHIM-B8 / UB-remote-100: an out-of-range time_t must not format a zeroed tm.
+        assert_eq!(fmt_strftime_gmt_checked("%Y", i64::MAX), None);
+        assert_eq!(fmt_strftime_checked("%Y", i64::MAX), None);
+        assert_eq!(
+            fmt_strftime_gmt("%Y", i64::MAX),
+            i64::MAX.to_string().into_bytes()
+        );
+        assert_eq!(
+            fmt_strftime("%Y", i64::MAX),
+            i64::MAX.to_string().into_bytes()
+        );
+        assert_eq!(fmt_strftime_gmt_checked("%Y", 0), Some(b"1970".to_vec()));
     }
 
     #[test]

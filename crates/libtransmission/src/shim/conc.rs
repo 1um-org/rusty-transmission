@@ -550,7 +550,8 @@ impl<T> AsyncFuture<T> {
             .take()
             .expect("handle is taken only by get or drop")
             .join()
-            .unwrap()
+            // SHIM-B6: rethrow the task's own panic payload (as C++ future::get rethrows the exception).
+            .unwrap_or_else(|payload| std::panic::resume_unwind(payload))
     }
 }
 
@@ -582,6 +583,14 @@ mod tests {
         assert!(m.try_lock().is_none());
         drop(g);
         assert!(m.try_lock().is_some());
+    }
+
+    #[test]
+    fn future_get_rethrows_task_panic_payload() {
+        // SHIM-B6: the original panic payload reaches the caller of get().
+        let err = std::panic::catch_unwind(|| async_launch(|| -> i32 { panic!("boom") }).get())
+            .expect_err("get() must rethrow");
+        assert_eq!(err.downcast_ref::<&str>().copied(), Some("boom"));
     }
 
     #[test]

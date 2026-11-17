@@ -293,6 +293,84 @@ pub fn c_stderr_write(bytes: &[u8]) {
     c_stdio_write(unsafe { stderr }, bytes);
 }
 
+/// Fallible `fwrite` + `fflush` to `stream` (SHIM-B11): a short write or an I/O error is returned.
+/// The infallible writers above keep their unit signature for the other teams' call sites.
+pub fn try_c_stream_write(stream: *mut libc::FILE, bytes: &[u8]) -> std::io::Result<()> {
+    if bytes.is_empty() {
+        return Ok(());
+    }
+    // SAFETY: `bytes` is valid for `bytes.len()` reads; the caller passes a valid, open `FILE*`.
+    unsafe {
+        let written = libc::fwrite(bytes.as_ptr().cast(), 1, bytes.len(), stream);
+        if written != bytes.len() {
+            return Err(last_io_error());
+        }
+        if libc::fflush(stream) != 0 {
+            return Err(last_io_error());
+        }
+    }
+    Ok(())
+}
+
+fn last_io_error() -> std::io::Error {
+    let e = std::io::Error::last_os_error();
+    if e.raw_os_error() == Some(0) {
+        std::io::Error::other("write failed")
+    } else {
+        e
+    }
+}
+
+/// `fmt::print` to C `stdout`, reporting failures (SHIM-B11). CLIs exit non-zero on `Err`.
+pub fn try_c_stdout_write(bytes: &[u8]) -> std::io::Result<()> {
+    // SAFETY: reading the C `stdout` global is sound; the stream is never closed by this crate.
+    try_c_stream_write(unsafe { stdout }, bytes)
+}
+
+/// `fmt::print(stderr, ...)` to C `stderr`, reporting failures (SHIM-B11).
+pub fn try_c_stderr_write(bytes: &[u8]) -> std::io::Result<()> {
+    // SAFETY: reading the C `stderr` global is sound; the stream is never closed by this crate.
+    try_c_stream_write(unsafe { stderr }, bytes)
+}
+
+#[cfg(test)]
+mod write_tests {
+    use super::*;
+
+    #[test]
+    fn full_device_write_is_an_error() {
+        // SHIM-B11: writing to /dev/full must surface ENOSPC instead of being dropped.
+        let path = std::ffi::CString::new("/dev/full").unwrap();
+        let mode = std::ffi::CString::new("w").unwrap();
+        // SAFETY: plain libc FILE handling; the stream is closed below.
+        unsafe {
+            let fp = libc::fopen(path.as_ptr(), mode.as_ptr());
+            if fp.is_null() {
+                return; // no /dev/full on this host
+            }
+            let r = try_c_stream_write(fp, b"hello");
+            libc::fclose(fp);
+            assert!(r.is_err());
+        }
+        assert!(try_c_stream_write(std::ptr::null_mut(), b"").is_ok());
+    }
+
+    #[test]
+    fn writes_to_a_regular_file_succeed() {
+        let dir = std::env::temp_dir().join(format!("c10-b50b-{}", std::process::id()));
+        let path = std::ffi::CString::new(dir.to_str().unwrap()).unwrap();
+        let mode = std::ffi::CString::new("w").unwrap();
+        // SAFETY: plain libc FILE handling; the stream is closed below.
+        unsafe {
+            let fp = libc::fopen(path.as_ptr(), mode.as_ptr());
+            assert!(!fp.is_null());
+            assert!(try_c_stream_write(fp, b"ok\n").is_ok());
+            libc::fclose(fp);
+        }
+        let _ = std::fs::remove_file(&dir);
+    }
+}
+
 /// `a >= b` for `std::string_view` (lexicographic by unsigned byte, `char_traits<char>::compare`) as a
 /// `const fn`, since `PartialOrd` on slices is not usable in const contexts.
 pub const fn sv_ge(a: &[u8], b: &[u8]) -> bool {

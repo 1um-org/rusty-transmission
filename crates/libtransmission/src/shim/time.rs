@@ -3,6 +3,17 @@
 use std::marker::PhantomData;
 use std::ops::{Add, AddAssign, Div, Mul, Neg, Rem, Sub, SubAssign};
 
+/// Clamps a widened nanosecond count to the i64 range (SHIM-B13: saturate, never wrap).
+pub(crate) const fn sat(ns: i128) -> i64 {
+    if ns > i64::MAX as i128 {
+        i64::MAX
+    } else if ns < i64::MIN as i128 {
+        i64::MIN
+    } else {
+        ns as i64
+    }
+}
+
 /// Integer-period duration types.
 pub trait ChronoDuration: Copy {
     const NANOS_PER_TICK: i128;
@@ -37,15 +48,16 @@ macro_rules! durations {
             fn count_i64(self) -> i64 { self.0 }
             fn from_count(c: i64) -> Self { $name(c) }
         }
-        impl Add for $name { type Output = Self; fn add(self, r: Self) -> Self { $name(self.0 + r.0) } }
-        impl Sub for $name { type Output = Self; fn sub(self, r: Self) -> Self { $name(self.0 - r.0) } }
-        impl Neg for $name { type Output = Self; fn neg(self) -> Self { $name(-self.0) } }
-        impl Mul<i64> for $name { type Output = Self; fn mul(self, r: i64) -> Self { $name(self.0 * r) } }
-        impl Div<i64> for $name { type Output = Self; fn div(self, r: i64) -> Self { $name(self.0 / r) } }
-        impl Div for $name { type Output = i64; fn div(self, r: Self) -> i64 { self.0 / r.0 } }
-        impl Rem for $name { type Output = Self; fn rem(self, r: Self) -> Self { $name(self.0 % r.0) } }
-        impl AddAssign for $name { fn add_assign(&mut self, r: Self) { self.0 += r.0 } }
-        impl SubAssign for $name { fn sub_assign(&mut self, r: Self) { self.0 -= r.0 } }
+        // SHIM-B13: every operator saturates (debug and release agree; no panic, no wrap).
+        impl Add for $name { type Output = Self; fn add(self, r: Self) -> Self { $name(self.0.saturating_add(r.0)) } }
+        impl Sub for $name { type Output = Self; fn sub(self, r: Self) -> Self { $name(self.0.saturating_sub(r.0)) } }
+        impl Neg for $name { type Output = Self; fn neg(self) -> Self { $name(self.0.saturating_neg()) } }
+        impl Mul<i64> for $name { type Output = Self; fn mul(self, r: i64) -> Self { $name(self.0.saturating_mul(r)) } }
+        impl Div<i64> for $name { type Output = Self; fn div(self, r: i64) -> Self { $name(self.0.saturating_div(r)) } }
+        impl Div for $name { type Output = i64; fn div(self, r: Self) -> i64 { self.0.saturating_div(r.0) } }
+        impl Rem for $name { type Output = Self; fn rem(self, r: Self) -> Self { $name(self.0.wrapping_rem(r.0)) } }
+        impl AddAssign for $name { fn add_assign(&mut self, r: Self) { self.0 = self.0.saturating_add(r.0) } }
+        impl SubAssign for $name { fn sub_assign(&mut self, r: Self) { self.0 = self.0.saturating_sub(r.0) } }
     )*};
 }
 
@@ -62,7 +74,7 @@ durations! {
 macro_rules! widen {
     ($($coarse:ident => $($fine:ident),+;)*) => {$($(
         impl From<$coarse> for $fine {
-            fn from(d: $coarse) -> $fine { $fine(d.0 * (($coarse::NANOS_PER_TICK / $fine::NANOS_PER_TICK) as i64)) }
+            fn from(d: $coarse) -> $fine { $fine(d.0.saturating_mul(($coarse::NANOS_PER_TICK / $fine::NANOS_PER_TICK) as i64)) }
         }
         impl PartialEq<$fine> for $coarse {
             fn eq(&self, o: &$fine) -> bool { self.as_nanos_i128() == o.as_nanos_i128() }
@@ -89,7 +101,7 @@ widen! {
 
 /// `std::chrono::duration_cast<To>(d)`: truncates toward zero.
 pub fn duration_cast<To: ChronoDuration>(d: impl ChronoDuration) -> To {
-    To::from_count((d.as_nanos_i128() / To::NANOS_PER_TICK) as i64)
+    To::from_count(sat(d.as_nanos_i128() / To::NANOS_PER_TICK))
 }
 
 /// Clocks (`system_clock`, `steady_clock`); both tick in nanoseconds, as in libstdc++.
@@ -128,7 +140,8 @@ impl system_clock {
         time_point::now()
     }
     pub fn to_time_t(t: time_point<system_clock>) -> i64 {
-        t.ns.div_euclid(1_000_000_000)
+        // SHIM-B12: truncate toward zero, as libstdc++ `duration_cast<seconds>` does.
+        t.ns / 1_000_000_000
     }
     pub fn from_time_t(t: i64) -> time_point<system_clock> {
         time_point::new(seconds(t))
@@ -169,7 +182,7 @@ impl<C> time_point<C> {
     /// `time_point{duration}`.
     pub fn new(d: impl ChronoDuration) -> Self {
         time_point {
-            ns: d.as_nanos_i128() as i64,
+            ns: sat(d.as_nanos_i128()),
             _c: PhantomData,
         }
     }
@@ -182,7 +195,7 @@ impl<C, D: ChronoDuration> Add<D> for time_point<C> {
     type Output = Self;
     fn add(self, d: D) -> Self {
         time_point {
-            ns: self.ns + d.as_nanos_i128() as i64,
+            ns: self.ns.saturating_add(sat(d.as_nanos_i128())),
             _c: PhantomData,
         }
     }
@@ -191,7 +204,7 @@ impl<C, D: ChronoDuration> Sub<D> for time_point<C> {
     type Output = Self;
     fn sub(self, d: D) -> Self {
         time_point {
-            ns: self.ns - d.as_nanos_i128() as i64,
+            ns: self.ns.saturating_sub(sat(d.as_nanos_i128())),
             _c: PhantomData,
         }
     }
@@ -199,17 +212,17 @@ impl<C, D: ChronoDuration> Sub<D> for time_point<C> {
 impl<C> Sub<time_point<C>> for time_point<C> {
     type Output = nanoseconds;
     fn sub(self, o: time_point<C>) -> nanoseconds {
-        nanoseconds(self.ns - o.ns)
+        nanoseconds(self.ns.saturating_sub(o.ns))
     }
 }
 impl<C, D: ChronoDuration> AddAssign<D> for time_point<C> {
     fn add_assign(&mut self, d: D) {
-        self.ns += d.as_nanos_i128() as i64;
+        self.ns = self.ns.saturating_add(sat(d.as_nanos_i128()));
     }
 }
 impl<C, D: ChronoDuration> SubAssign<D> for time_point<C> {
     fn sub_assign(&mut self, d: D) {
-        self.ns -= d.as_nanos_i128() as i64;
+        self.ns = self.ns.saturating_sub(sat(d.as_nanos_i128()));
     }
 }
 
@@ -255,6 +268,41 @@ mod tests {
         assert!(seconds(1) < milliseconds(1001));
         assert!(milliseconds(1000) == seconds(1));
         assert!(minutes(1) > seconds(59));
+    }
+
+    #[test]
+    fn to_time_t_truncates_toward_zero() {
+        // SHIM-B12: libstdc++ system_clock::to_time_t uses duration_cast (truncation).
+        assert_eq!(system_clock::to_time_t(time_point::new(nanoseconds(-1))), 0);
+        assert_eq!(
+            system_clock::to_time_t(time_point::new(nanoseconds(-1_000_000_001))),
+            -1
+        );
+        assert_eq!(
+            system_clock::to_time_t(time_point::new(nanoseconds(1_999_999_999))),
+            1
+        );
+    }
+
+    #[test]
+    fn arithmetic_saturates() {
+        // SHIM-B13: chrono arithmetic saturates instead of panicking or wrapping.
+        let max_ns = time_point::<system_clock>::new(nanoseconds(i64::MAX));
+        assert_eq!(
+            (max_ns + seconds::max()).time_since_epoch(),
+            nanoseconds(i64::MAX)
+        );
+        assert_eq!(
+            duration_cast::<nanoseconds>(hours(i64::MAX / 2)),
+            nanoseconds(i64::MAX)
+        );
+        assert_eq!(seconds::max() + seconds(1), seconds::max());
+        assert_eq!(-seconds::min(), seconds::max());
+        assert_eq!(seconds::max() * 2, seconds::max());
+        assert_eq!(nanoseconds::from(seconds::max()), nanoseconds(i64::MAX));
+        let mut d = seconds::min();
+        d -= seconds(1);
+        assert_eq!(d, seconds::min());
     }
 
     #[test]
