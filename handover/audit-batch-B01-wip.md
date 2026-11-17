@@ -22,3 +22,10 @@ Gotchas:
 - A worktree's `target/linux` may be a symlink to MAIN's build (worker D used it for swarm).
 - HK-09's literal grep gate is unusable; see D-730.
 - A running container `reverent_raman` (image rusty-transmission/transmission:arm64) is not ours; leave it.
+
+## Wave 2 (COORD 4, D- block D-1000..D-1099)
+| unit | status | branch / worktree |
+|---|---|---|
+| HK-06 | in progress (haiku) | B01-HK-06, target/wt/HK-06 |
+| HK-11 | closed | 8fa9c29, 6288c80 (D-1000, D-1001; review PASS; devcheck 0) |
+| UNS-00 | closed | 9d57d8a, 5531415 (D-1002; review PASS; ci-B01-UNS-00.log 836/0/14, unsafe 3830; devcheck 0) |
