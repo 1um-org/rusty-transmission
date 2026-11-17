@@ -3703,6 +3703,7 @@ impl tr_peerMgr {
             (*this_ptr).rechoke_timer_.as_mut().unwrap().start_repeating(shim::milliseconds::from(Self::RechokePeriod));
 //|     }
         }
+        // [deviation: peer_mgr.661] tr_peerMgr::new returns the Box::into_raw pointer without a re-box (BUG-03)
         // SAFETY: this_ptr is the single Box::into_raw pointer; the manager is freed only by Box::from_raw in tr_peerMgrFree
         this_ptr
     } }
