@@ -8,7 +8,7 @@ Conventions: `*` = `Parallel: n`. **W** = wide unit (touches most areas): runs w
 
 | B | Units (`*` = Parallel n) | Main files | Hot | Depends on other batches |
 |---|---|---|---|---|
-| B02 | HK-07, HK-08, HK-10, HK-12, BUG-53 | docker/daemon/*, docker-ci.sh, docker-build.sh, u11.sh, soak*.sh, dev.sh, tools/soak/driver.py, miri.sh, docs/audit/miri-tb-baseline.md, review/tools-uncovered.md; BUG-53: asan-leaks.py, miri-native/shims.c, tr-{libpsl,miniupnpc,libevent}-sys/build.rs, tr-{libb64,libdeflate}-sys/tests/link.rs, tools/difftest/src/bin/* | SC | HK-07, BUG-53 ← HK-06; HK-10 ← HK-06, HK-02 (B01). HK-12: none |
+| B02 | HK-07, HK-08, HK-10, HK-12, BUG-53, BUG-56, BUG-57, BUG-58, BUG-59, BUG-60, BUG-61 | docker/daemon/*, docker-ci.sh, docker-build.sh, u11.sh, soak*.sh, dev.sh, tools/soak/driver.py, miri.sh, docs/audit/miri-tb-baseline.md, review/tools-uncovered.md; BUG-53: asan-leaks.py, miri-native/shims.c, tr-{libpsl,miniupnpc,libevent}-sys/build.rs, tr-{libb64,libdeflate}-sys/tests/link.rs, tools/difftest/src/bin/*; BUG-56: tools/swarm/{dhtlab,tracker,ut_udp,webseed}.py, ut_udp.sh; BUG-57: tools/soak/{analyse,sampler}.py, tools/u10c/measure.py, tools/u11/stall.py; BUG-58: tools/rpcdiff/{capture_remote,rpcdiff,report}.py, tools/diskcompat/{compare,scenario}.py; BUG-59: tools/devcheck/devcheck.py, tools/depgraph/depgraph.py, tools/pass-compare/pass_compare.py, tools/u10d/check.py; BUG-60: tools/difftest/{compare,compare_lib,compare_peer}.py; BUG-61: tools/difftest/cpp/{build.sh,driver.cc,driver_lib.cc,driver_peer.cc,driver_peer_session.inc} | SC | HK-07, BUG-53 ← HK-06; HK-10 ← HK-06, HK-02 (B01). HK-12: none. BUG-61 ← BUG-53 (lands with it); BUG-57 ← HK-08 (before BUG-09 in B11); BUG-56, 58, 59, 60: none (any order, no file overlap) |
 | B03 | BUG-04, 05, 26, 27, 28, 35, 20, 23 | peer_msgs, block_info, bitfield, completion, torrent_metainfo, torrent_files, torrent_magnet, magnet_metainfo, resume, cache, rpc_server, announcer, announcer_http | S (35), R (20), PMsg | B01 only |
 | B04 | BUG-46, 16a, 15b*W, 31*W, 34, 50a, 08 | observable; timer_ev, rpc_server; shim/{ptr,global,slice}, serializer, announcer_udp + call sites; variant*, makemeta, tr_dht; quark, interned_string; tr_strbuf, shim/{locale,strings,gtest}, tr_getopt, crates/utils/src/*, daemon.rs; peer_mse, peer_io, handshake, peer_common, tr_arc4 | S, T, PM, V, PMsg | B01 only (internal: 34 ← 31) |
 | B05 | BUG-10, 15a*, 29, 40, 44*W, 47, 07, 06 | torrent, completion, verify; session_thread, daemon.rs, web; makemeta, utils/create.rs; utils.rs, error.rs, utils/remote.rs + call sites; subprocess_posix; bandwidth, peer_io, webseed; handshake | S, T, R | 10 ← 16a; 15a ← 15b (B04) |
@@ -39,7 +39,8 @@ Reading of PD-1 used here: categories run in order (BUG after B01, UNS after all
 | Step | Track A | Track B | Track C | Starts when |
 |---|---|---|---|---|
 | 0 | HK-12 (read-only audit; writes `docs/audit/review/tools-uncovered.md` only) | – | – | now, during B01 (touches nothing B01 touches) |
-| 1 | B02 rest: HK-07 → HK-08, HK-10, BUG-53 (GDC B02) | B03 (8 units: two waves, 05 → 04, 28 first) | B04a: BUG-46, BUG-50a | B01 done (needs HK-02, HK-06, UNS-00 gates) |
+| 1 | B02a: HK-07 → HK-08, HK-10, BUG-53 + BUG-61, BUG-56 | B03 (8 units: two waves, 05 → 04, 28 first) | B04a: BUG-46, BUG-50a | B01 done (needs HK-02, HK-06, UNS-00 gates) |
+| 1b | B02b: BUG-57 (after HK-08), BUG-58, BUG-59, BUG-60 (GDC B02) | – | – | B02a done (HK-08 integrated) |
 | 2 | B04b: BUG-15b W, then BUG-31 W (alone) | (HK-07/08/10 may continue on A' if not finished; BUG-53 must be integrated first) | – | B03, B04a done |
 | 3 | B04c: BUG-34, 16a, 08 (GDC B04) | B10a: BUG-50b, 50c, 52 | B09a: BUG-30, 33, 37, 39, 45 | step 2 done; B02 done |
 | 4 | B05a: BUG-15a → 40, 10, 06, 29, 07 | BUG-32 → BUG-24 → BUG-25 | B08a + B07a: BUG-43c, 43d, 16c, 17 | B04 done |
@@ -68,6 +69,8 @@ Reading of PD-1 used here: categories run in order (BUG after B01, UNS after all
 | 27 | DC-01 → DC-02 W → DC-03 W → DC-04 | HK-13 (scripts/soak only) | – | category 4 done; DC-05 last (GDC NO_CACHE) |
 
 Before B01 finishes: only step 0 (HK-12). Everything else waits for B01: every gate (G0 devcheck, count-unsafe, cargo-deny, exit codes, swarm route) and `tests/test_fixtures.rs`, scripts, `.gitignore` and `vendor/` change in B01. HK-12 may raise new BUG units; the OWNER slots them (default: B11 tail).
+
+Source of the HK-12 slotting (D-621, OWNER, 2026-11-17): BUG-56..61 are in B02 as rows 1 and 1b above (totals now 176 units, 312 confirmed bug rows). D-622: `docs/audit/files/tools/rpcdiff/report.py.md` is not written and is not a T180 output.
 
 Optional, only if the OWNER reads PD-1 as "explicit dependencies only" (needs a ruling, not assumed here): UNS-17b/UNS-26 (after 43d), UNS-21/22/24 (after UNS-00), RW-02 (no deps), RW-01 (after 50a), RW-30 (after HK-08) are file-disjoint fillers for idle cells in steps 2-11.
 
