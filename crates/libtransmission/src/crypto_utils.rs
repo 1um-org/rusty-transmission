@@ -53,11 +53,10 @@ use crate::crypto_utils_fallback::*;
 //| #elif defined(WITH_OPENSSL)
 // [no-equivalent: preprocessor directive]
 //| #include <openssl/evp.h>
-use tr_openssl_sys::*;
 //| using tr_sha1_context_t = EVP_MD_CTX*;
-pub type tr_sha1_context_t = *mut EVP_MD_CTX;
+pub type tr_sha1_context_t = openssl::sha::Sha1;
 //| using tr_sha256_context_t = EVP_MD_CTX*;
-pub type tr_sha256_context_t = *mut EVP_MD_CTX;
+pub type tr_sha256_context_t = openssl::sha::Sha256;
 //| #elif defined(WITH_WOLFSSL)
 // [no-equivalent-block: inactive configuration (WITH_WOLFSSL)]
 //| #include <wolfssl/options.h>
@@ -121,8 +120,6 @@ impl tr_sha1 {
 // [no-equivalent: field; see struct tr_sha1 below]
 //| };
 // [gap: private field is read by the tr_sha1 members defined in crypto_utils_openssl.rs (another module); made pub(crate)]
-#[repr(C)]
-#[derive(Debug)]
 pub struct tr_sha1 {
     pub(crate) handle_: tr_sha1_context_t,
 }
@@ -207,8 +204,6 @@ impl tr_sha256 {
 // [no-equivalent: field; see struct tr_sha256 below]
 //| };
 // [gap: private field is read by the tr_sha256 members defined in crypto_utils_openssl.rs (another module); made pub(crate)]
-#[repr(C)]
-#[derive(Debug)]
 pub struct tr_sha256 {
     pub(crate) handle_: tr_sha256_context_t,
 }

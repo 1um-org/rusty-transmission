@@ -21,7 +21,6 @@ tr-libevent-sys = { path = "../tr-libevent-sys" }
 tr-libnatpmp-sys = { path = "../tr-libnatpmp-sys" }
 tr-libutp-sys = { path = "../tr-libutp-sys" }
 tr-miniupnpc-sys = { path = "../tr-miniupnpc-sys" }
-tr-openssl-sys = { path = "../tr-openssl-sys" }
 
 [[bin]]
 name = "subprocess-test"
@@ -41,3 +40,5 @@ tr-libpsl-sys = { path = "../tr-libpsl-sys" }
 tr-wildmat-sys = { path = "../tr-wildmat-sys" }
 # C libdeflate, the parity oracle of the own gzip paths (rpc_gzip, blocklist_decompress; UNS-23)
 tr-libdeflate-sys = { path = "../tr-libdeflate-sys" }
+# C OpenSSL libcrypto bindings, the differential oracle of the openssl-crate SHA-1/SHA-256/RAND_bytes (UNS-25)
+tr-openssl-sys = { path = "../tr-openssl-sys" }

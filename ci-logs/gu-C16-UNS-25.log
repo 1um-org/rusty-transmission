@@ -1,0 +1,85 @@
++ tail -12
++ cargo test -p libtransmission --lib --locked --offline uns25
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.26s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/a56b462e1ecf74af/out/libtransmission-a56b462e1ecf74af)
+
+running 5 tests
+test tests::uns25_openssl_oracle::rand_buffer_crypto_lengths_and_entropy ... ok
+test tests::uns25_openssl_oracle::rand_matches_libcrypto_shape ... ok
+test tests::uns25_openssl_oracle::sha_finish_resets_context_like_upstream ... ok
+test tests::uns25_openssl_oracle::sha_known_and_empty_match_libcrypto ... ok
+test tests::uns25_openssl_oracle::sha_random_multi_update_matches_libcrypto ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 874 filtered out; finished in 0.03s
+
++ + tailcargo -26
+ test -p libtransmission --lib --locked --offline crypto
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.16s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/a56b462e1ecf74af/out/libtransmission-a56b462e1ecf74af)
+
+running 18 tests
+test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_0 ... ok
+test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_1 ... ok
+test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_2 ... ok
+test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_3 ... ok
+test tests::crypto_test::Crypto_DH ... ok
+test tests::crypto_test::Crypto_base64 ... ok
+test tests::crypto_test::Crypto_bug45_rand_int_zero_is_zero ... ok
+test tests::crypto_test::Crypto_bug45_ssha1_matches_equal_and_unequal ... ok
+test tests::crypto_test::Crypto_encryptDecrypt ... ok
+test tests::crypto_test::Crypto_random ... ok
+test tests::crypto_test::Crypto_sha1 ... ok
+test tests::crypto_test::Crypto_sha1FromString ... ok
+test tests::crypto_test::Crypto_sha256FromString ... ok
+test tests::crypto_test::Crypto_ssha1 ... ok
+test tests::uns25_openssl_oracle::rand_buffer_crypto_lengths_and_entropy ... ok
+test tests::uns25_openssl_oracle::rand_matches_libcrypto_shape ... ok
+test tests::uns25_openssl_oracle::sha_known_and_empty_match_libcrypto ... ok
+test tests::uns25_openssl_oracle::sha_random_multi_update_matches_libcrypto ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 861 filtered out; finished in 0.54s
+
++ cargo fmt --all -- --check
++ head -20
+fmt-rc=0
++ echo fmt-rc=0
++ + tailcargo clippy -p libtransmission -6 --all-targets --locked
+ --offline -- -D warnings
++ + tail -1
+cargo build -p line-check --locked --offline
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.56s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
++ target/linux/debug/line-check --upstream upstream crates/libtransmission/src/crypto_utils_openssl.rs
+OK crates/libtransmission/src/crypto_utils_openssl.rs (1 sections, 222 lines)
++ echo line-check crates/libtransmission/src/crypto_utils_openssl.rs rc=0
+line-check crates/libtransmission/src/crypto_utils_openssl.rs rc=0
++ target/linux/debug/line-check --upstream upstream crates/libtransmission/src/crypto_utils.rs
+OK crates/libtransmission/src/crypto_utils.rs (2 sections, 541 lines)
++ echo line-check crates/libtransmission/src/crypto_utils.rs rc=0
+line-check crates/libtransmission/src/crypto_utils.rs rc=0
++ tail -12
++ python3 -I tools/devcheck/devcheck.py /w
+checked 1574 DEV rows, 172 WITHDRAWN, active 1402, findings 7
+  a-id/dup/withdrawn: 0
+  b-category: 0
+  c-anchor: 5
+  d-orphan-tag: 2
+  e-locator: 0
+  f-reason: 0
++ mktemp -d
++ gate=/tmp/tmp.KYL4PmqDIF
++ advdb=/tmp/tmp.KYL4PmqDIF/advisory-db-3157b0e258782691
++ cp -a tools/advisory-db /tmp/tmp.KYL4PmqDIF/advisory-db-3157b0e258782691
++ git -C /tmp/tmp.KYL4PmqDIF/advisory-db-3157b0e258782691 init -q -b main
++ git -C /tmp/tmp.KYL4PmqDIF/advisory-db-3157b0e258782691 add -A
++ git -C /tmp/tmp.KYL4PmqDIF/advisory-db-3157b0e258782691 -c user.name=ci -c user.email=ci@localhost commit -qm snap
++ git -C /tmp/tmp.KYL4PmqDIF/advisory-db-3157b0e258782691 remote add origin /tmp/tmp.KYL4PmqDIF/advisory-db-3157b0e258782691
++ git -C /tmp/tmp.KYL4PmqDIF/advisory-db-3157b0e258782691 fetch -q origin main
++ sed s#^db-path = .*#db-path = "/tmp/tmp.KYL4PmqDIF"# deny.toml
++ tail -15
++ cargo deny --config /tmp/tmp.KYL4PmqDIF/deny.toml check advisories
+advisories ok
