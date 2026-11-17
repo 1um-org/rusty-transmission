@@ -9,9 +9,51 @@
 #        ASAN_OPTIONS (default detect_leaks=1:abort_on_error=0:halt_on_error=0 is NOT used: the first
 #        error aborts the process, which is what we want for a per-process verdict).
 # Nightly pinned in docker/dev/Dockerfile; separate target dir target/linux-asan (stable cache untouched).
+# Verdict per process: asan_verdict (below). ASAN_ALLOW (default docs/audit/asan-allow.txt) lists known rust-project leak sites.
+# Check one saved output: scripts/asan.sh verdict FILE GROUP RC (host ok, no docker).
 # Logs: ci-logs/asan-p4.log (summary), target/linux-asan/asan-out/ (per-process output).
 set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ASAN_ALLOW="${ASAN_ALLOW:-$root/docs/audit/asan-allow.txt}"
+# Known rust-project leak sites (ASAN_ALLOW rows: <site-id><TAB><test group><TAB><site substring>).
+asan_allowed() { # group key: exit 0 when a row names this group and its site is a substring of key
+  AG="$1" AK="$2" awk -F'\t' '/^[ \t]*#/ || NF < 3 {next} $2 == ENVIRON["AG"] && index(ENVIRON["AK"], $3) > 0 {f = 1} END {exit !f}' "$ASAN_ALLOW"
+}
+# asan_verdict FILE GROUP RC: verdict for one test process. Fails on a sanitizer error, a timeout, a
+# non-zero exit that LeakSanitizer does not explain alone, and on any leak class other than the accepted
+# harness / c-library / intentional-static (rust-project, other) unless the site is in ASAN_ALLOW.
+# Prints the summary line plus one line per leak site it does not accept. Exit 0 pass, 1 fail.
+asan_verdict() {
+  local f="$1" n="$2" rc="$3" kind=clean ok=1 bad=0 asan=0 leak=0 nres_fail nres_ok classes detail summ cls key
+  summ=$(grep "^test result" "$f" | tr '\n' ' ' | cut -c1-160); [ -n "$summ" ] || summ="no result line"
+  grep -q "ERROR: AddressSanitizer" "$f" && asan=1
+  grep -q "ERROR: LeakSanitizer" "$f" && leak=1
+  nres_fail=$(grep -cE "^test result: FAILED|panicked at|^failures:" "$f" || true)
+  nres_ok=$(grep -c "^test result: ok" "$f" || true)
+  if [ "$rc" -eq 124 ]; then kind=timeout; ok=0
+  elif [ "$asan" -eq 1 ]; then kind=ASAN-ERROR; ok=0
+  elif [ "$rc" -ne 0 ]; then
+    # a non-zero exit is explained by LeakSanitizer alone only when it reported leaks, every test result is ok and nothing panicked
+    if [ "$leak" -eq 1 ] && [ "$nres_fail" -eq 0 ] && [ "$nres_ok" -gt 0 ]; then kind=LEAK-EXIT
+    else kind=test-failed; ok=0; fi
+  fi
+  if [ "$leak" -eq 1 ]; then
+    python3 -I "$root/scripts/asan-leaks.py" "$f" >"$f.leaks" 2>&1
+    classes=$(grep '^== ' "$f.leaks" | sed 's/^== //; s/:.*//' | tr '\n' ',' | sed 's/,$//')
+    [ -n "$classes" ] || { ok=0; kind="$kind+LEAK-UNCLASSIFIED"; }
+    detail=$(awk '/^== /{c=$2; sub(/:$/,"",c); next} /^ *[0-9][0-9]* obj/{ if (c!="harness" && c!="c-library" && c!="intentional-static") { k=$0; sub(/^.*file\(s\) +/,"",k); print c "\t" k } }' "$f.leaks")
+    while IFS="$(printf '\t')" read -r cls key; do
+      [ -n "$cls" ] || continue
+      if asan_allowed "$n" "$key"; then echo "  allowed $cls (asan-allow.txt): $key"
+      else bad=$((bad+1)); echo "  UNALLOWED $cls: $key"; fi
+    done <<<"$detail"
+    [ "$bad" -eq 0 ] || ok=0
+    kind="$kind+LEAK($classes)"
+  fi
+  printf '%s\trc=%s\t%s\t%s\n' "$n" "$rc" "$kind" "$summ"
+  [ "$ok" -eq 1 ]
+}
+if [ "${1:-}" = verdict ]; then shift; asan_verdict "$1" "$2" "$3"; exit $?; fi
 if [ -z "${IN_CONTAINER:-}" ]; then
   exec "$root/scripts/dev.sh" env IN_CONTAINER=1 CARGO_TARGET_DIR=/w/target/linux-asan \
     ASAN_JOBS="${ASAN_JOBS:-4}" ASAN_TEST_TIMEOUT="${ASAN_TEST_TIMEOUT:-500}" bash /w/scripts/asan.sh "$@"
@@ -78,15 +120,12 @@ test)
   run_group() { # name  cargo-args...   (cargo sets cwd and env like a normal `cargo test`)
     n="$1"; shift; f="$out/test-${n//[:\/ ]/_}.txt"
     timeout "$ASAN_TEST_TIMEOUT" cargo +"$NIGHTLY" test --target aarch64-unknown-linux-gnu "$@" >"$f" 2>&1; rc=$?
-    summ=$(grep "^test result" "$f" | tr '\n' ' ' | cut -c1-160); [ -n "$summ" ] || summ="no result line"
-    kind=clean; grep -q "ERROR: AddressSanitizer" "$f" && kind="ASAN-ERROR"
-    grep -q "ERROR: LeakSanitizer" "$f" && kind="${kind/clean/}+LEAK"
-    [ $rc -eq 124 ] && kind="timeout"
-    printf '%s\trc=%s\t%s\t%s\n' "$n" "$rc" "$kind" "$summ" | tee -a "$log"
-    # a group passes only when its process exits 0 and no sanitizer report was printed
-    [ "$rc" -eq 0 ] && [ "$kind" = clean ]
+    # verdict lines go to the log; the group's exit status is the verdict (xargs exits 123 if any group fails)
+    vo=$(asan_verdict "$f" "$n" "$rc"); v=$?
+    printf '%s\n' "$vo" | tee -a "$log"
+    return "$v"
   }
-  export -f run_group; export out log NIGHTLY; export ASAN_TEST_TIMEOUT="${ASAN_TEST_TIMEOUT:-500}"
+  export -f run_group asan_verdict asan_allowed; export out log NIGHTLY root ASAN_ALLOW; export ASAN_TEST_TIMEOUT="${ASAN_TEST_TIMEOUT:-500}"
   {
     # libtransmission: one process per module (a sanitizer error aborts the whole process).
     cg test --target $tgt -p libtransmission --lib -- --list 2>/dev/null | sed -n 's/: test$//p' \

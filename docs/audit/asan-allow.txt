@@ -1,0 +1,7 @@
+# Known rust-project LeakSanitizer sites, read by scripts/asan.sh (ASAN_ALLOW, default this file).
+# Format: <site-id><TAB><test group><TAB><site substring>; the group is the asan.sh group name (e.g. tests::buffer_test),
+# the site substring is matched against the site key printed by scripts/asan-leaks.py ("func @ file:line").
+# Only rust-project sites need a row: harness, c-library and intentional-static leaks are accepted without one.
+# A rust-project site listed here is a known candidate bug, printed as "allowed" in the log (not hidden).
+# A rust-project site not listed here fails scripts/asan.sh for its group.
+# No rows yet: tests::buffer_test leaks are all harness (shim/gtest.rs TestInfo, see docs/audit/batches/B01/HK-06.md).
