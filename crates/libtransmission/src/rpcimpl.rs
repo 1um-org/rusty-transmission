@@ -413,6 +413,56 @@ impl TrFormat {
     pub const Table: TrFormat = TrFormat(TrFormat::Object.0 + 1);
 }
 //|
+/// Upper bound on the decompressed blocklist (256 MiB). Real lists are a few MiB, so this leaves a wide margin while bounding what a hostile gzip stream can make us allocate.
+const BLOCKLIST_MAX_DECOMPRESSED_SIZE: usize = 256 * 1024 * 1024;
+// [deviation: rpcimpl.255] decompression extracted from onBlocklistFetched into a module-level helper so it can be unit-tested (BUG-20 GR)
+pub fn blocklist_decompress(body: &[u8]) -> Result<Vec<u8>, ()> {
+    struct LibdeflateDecompressor(*mut libdeflate_decompressor);
+    impl Drop for LibdeflateDecompressor {
+        fn drop(&mut self) {
+            // SAFETY: self.0 was returned by libdeflate_alloc_decompressor and is freed exactly once
+            unsafe { libdeflate_free_decompressor(self.0) };
+        }
+    }
+    // SAFETY: libdeflate_alloc_decompressor has no preconditions; the result is owned by the guard
+    let decompressor = LibdeflateDecompressor(unsafe { libdeflate_alloc_decompressor() });
+    let mut content: Vec<u8> = vec![0; 1024 * 128];
+    loop {
+        let mut actual_size: usize = 0;
+        // SAFETY: decompressor is live for the call; body and content are valid for their lengths
+        let decompress_result = unsafe {
+            libdeflate_gzip_decompress(
+                decompressor.0,
+                body.as_ptr() as *const c_void,
+                body.len(),
+                content.as_mut_ptr() as *mut c_void,
+                content.len(),
+                &mut actual_size,
+            )
+        };
+        match decompress_result {
+            libdeflate_result::LIBDEFLATE_INSUFFICIENT_SPACE => {
+                // need a bigger buffer, but never above the cap (gzip bomb guard)
+                if content.len() >= BLOCKLIST_MAX_DECOMPRESSED_SIZE {
+                    return Err(());
+                }
+                content.resize(content.len().saturating_mul(2).min(BLOCKLIST_MAX_DECOMPRESSED_SIZE), 0);
+            }
+            libdeflate_result::LIBDEFLATE_BAD_DATA => {
+                // couldn't decompress it; maybe we downloaded an uncompressed file
+                if body.len() > BLOCKLIST_MAX_DECOMPRESSED_SIZE {
+                    return Err(());
+                }
+                return Ok(body.to_vec());
+            }
+            libdeflate_result::LIBDEFLATE_SUCCESS => {
+                content.resize(actual_size, 0);
+                return Ok(content);
+            }
+            _ => return Ok(content),
+        }
+    }
+}
 //| // ---
 //|
 //| /* For functions that can't be immediately executed, like torrentAdd,
@@ -429,7 +479,7 @@ impl TrFormat {
 //|     bool is_jsonrpc;
 //| };
 // [deviation: rpcimpl.101]
-struct tr_rpc_idle_data {
+pub(crate) struct tr_rpc_idle_data { // [deviation: rpcimpl.256] pub(crate) so the BUG-20 GR test can drive onBlocklistFetched
     pub id: tr_variant,
     pub session: *mut tr_session,
     pub args_out: tr_variant__Map,
@@ -2724,7 +2774,7 @@ fn portTest(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *mut
 //|
 //| void onBlocklistFetched(tr_web::FetchResponse const& web_response)
 //| {
-fn onBlocklistFetched(web_response: &tr_web__FetchResponse) {
+pub(crate) fn onBlocklistFetched(web_response: &tr_web__FetchResponse) {
 //|     using namespace JsonRpc;
     // [no-equivalent: using-directive]
 //|
@@ -2765,33 +2815,21 @@ fn onBlocklistFetched(web_response: &tr_web__FetchResponse) {
 //|
 //|     // see if we need to decompress the content
 //|     auto content = std::vector<char>{};
-    // see if we need to decompress the content
-    let mut content: Vec<u8> = Vec::new();
+    let content: Vec<u8> = match blocklist_decompress(body) {
+        Ok(content) => content,
+        Err(()) => {
+            tr_rpc_idle_done(data, Error::SYSTEM_ERROR, b"blocklist too large");
+            return;
+        }
+    };
 //|     content.resize(1024 * 128);
-    content.resize(1024 * 128, 0);
 //|     for (;;)
 //|     {
-    loop {
 //|         auto decompressor = std::unique_ptr<libdeflate_decompressor, void (*)(libdeflate_decompressor*)>{
 //|             libdeflate_alloc_decompressor(),
 //|             libdeflate_free_decompressor
 //|         };
-        struct LibdeflateDecompressor(*mut libdeflate_decompressor);
-        impl LibdeflateDecompressor {
-            fn new() -> Self {
-                // SAFETY: libdeflate_alloc_decompressor has no preconditions; the result is owned by this guard
-                Self(unsafe { libdeflate_alloc_decompressor() })
-            }
-        }
-        impl Drop for LibdeflateDecompressor {
-            fn drop(&mut self) {
-                // SAFETY: self.0 was returned by libdeflate_alloc_decompressor and is freed exactly once
-                unsafe { libdeflate_free_decompressor(self.0) };
-            }
-        }
-        let decompressor = LibdeflateDecompressor::new();
 //|         auto actual_size = size_t{};
-        let mut actual_size: usize = 0;
 //|         auto const decompress_result = libdeflate_gzip_decompress(
 //|             decompressor.get(),
 //|             std::data(body),
@@ -2799,60 +2837,28 @@ fn onBlocklistFetched(web_response: &tr_web__FetchResponse) {
 //|             std::data(content),
 //|             std::size(content),
 //|             &actual_size);
-        // SAFETY: decompressor is live for the call; body and content are valid for their lengths
-        let decompress_result = unsafe {
-            libdeflate_gzip_decompress(
-                decompressor.0,
-                body.as_ptr() as *const c_void,
-                body.len(),
-                content.as_mut_ptr() as *mut c_void,
-                content.len(),
-                &mut actual_size,
-            )
-        };
 //|         switch (decompress_result)
 //|         {
-        match decompress_result {
 //|         case LIBDEFLATE_INSUFFICIENT_SPACE:
-            libdeflate_result::LIBDEFLATE_INSUFFICIENT_SPACE => {
 //|             // need a bigger buffer
 //|             content.resize(content.size() * 2);
-                // need a bigger buffer
-                content.resize(content.len().wrapping_mul(2), 0);
 //|             continue;
-                continue;
-            }
 //|
 //|         case LIBDEFLATE_BAD_DATA:
-            libdeflate_result::LIBDEFLATE_BAD_DATA => {
 //|             // couldn't decompress it; maybe we downloaded an uncompressed file
 //|             content.assign(std::begin(body), std::end(body));
-                // couldn't decompress it; maybe we downloaded an uncompressed file
-                content.clear();
-                content.extend_from_slice(body);
 //|             break;
-            // [no-equivalent: trailing break; the match arm ends the case]
-            }
 //|
 //|         case LIBDEFLATE_SUCCESS:
-            libdeflate_result::LIBDEFLATE_SUCCESS => {
 //|             // shrink buffer to actual size
 //|             content.resize(actual_size);
-                // shrink buffer to actual size
-                content.resize(actual_size, 0);
 //|             break;
-            // [no-equivalent: trailing break; the match arm ends the case]
-            }
 //|
 //|         default:
 //|             break;
-            _ => {}
 //|         }
-        }
 //|         break;
-        break;
 //|     }
-    }
 //|
 //|     // tr_blocklistSetContent needs a source file,
 //|     // so save content into a tmpfile

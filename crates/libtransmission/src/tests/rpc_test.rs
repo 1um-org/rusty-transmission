@@ -1750,3 +1750,50 @@ EXPECT_EQ!(Expected, actual);
 //|
 //| } // namespace libtransmission::test
 // [no-equivalent: namespace flattened]
+
+// BUG-20 (A05-B5): blocklist gzip bomb regression tests (GR). Not from upstream.
+// Fixtures are gzip -9 -n outputs: 256 MiB + 1 of zeros, and 1 MiB of zeros.
+#[test]
+fn blocklist_gzip_bomb_over_cap_is_rejected() {
+    let bomb: &[u8] = include_bytes!("fixtures/blocklist_bomb_256mib_plus1.gz");
+    assert!(bomb.len() < 1024 * 1024);
+    assert!(blocklist_decompress(bomb).is_err(), "gzip bomb above the cap must be rejected");
+}
+
+#[test]
+fn blocklist_gzip_under_cap_round_trips() {
+    let gz: &[u8] = include_bytes!("fixtures/blocklist_zeros_1mib.gz");
+    assert_eq!(blocklist_decompress(gz).expect("under cap"), vec![0u8; 1024 * 1024]);
+}
+
+#[test]
+fn blocklist_plain_body_is_passed_through() {
+    let plain = b"1.2.3.4-1.2.3.5:Example list\n";
+    assert_eq!(blocklist_decompress(plain).expect("uncompressed body"), plain.to_vec());
+}
+
+// BUG-20 GR: drive the real onBlocklistFetched path with the gzip bomb; it must fail with "blocklist too large" and not replace the blocklist.
+TEST_F!(RpcTest, BlocklistGzipBombRejected, |this| {
+    let bomb: &[u8] = include_bytes!("fixtures/blocklist_bomb_256mib_plus1.gz");
+    let out: std::rc::Rc<std::cell::RefCell<Vec<u8>>> = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let out2 = out.clone();
+    let data = Box::into_raw(Box::new(tr_rpc_idle_data {
+        id: tr_variant::default(),
+        session: this.session_,
+        args_out: tr_variant__Map::new(),
+        callback: Box::new(move |_s: *mut tr_session, mut resp: tr_variant| {
+            let mut serde_tmp = tr_variant_serde::json();
+            let serde = serde_tmp.inplace();
+            *out2.borrow_mut() = serde.to_string(&resp);
+        }),
+        is_jsonrpc: false,
+    }));
+    let mut resp = crate::web::tr_web__FetchResponse::new();
+    resp.status = 200;
+    resp.body = bomb.to_vec();
+    resp.user_data = data as *mut std::ffi::c_void;
+    onBlocklistFetched(&resp);
+    let text = String::from_utf8_lossy(&out.borrow()).to_string();
+    assert!(text.contains("blocklist too large"), "response: {}", text);
+    assert!(!text.contains("blocklist_size")  && !text.contains("blocklist-size"), "response: {}", text);
+});

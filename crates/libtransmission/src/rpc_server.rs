@@ -1015,6 +1015,10 @@ let code_text = tr_webGetResponseStr(code as i64);
 //|     struct evbuffer* body = evbuffer_new();
 // SAFETY: evbuffer_new has no preconditions; body is freed below.
 let body = unsafe { evbuffer_new() };
+// [deviation: rpc_server.252] BUG-20 (A05-B9): evbuffer_new null returns early; no reply is built
+if body.is_null() {
+    return;
+}
 //|
 //|     evbuffer_add_printf(body, "<h1>%d: %s</h1>", code, code_text);
 // SAFETY: body is live; the format takes an int and a NUL-terminated string, as passed.
@@ -1088,6 +1092,10 @@ fn make_response(req: *mut evhttp_request, server: &tr_rpc_server, content: &[u8
 //|     auto* const out = evbuffer_new();
 // SAFETY: evbuffer_new has no preconditions; out is returned to the caller.
 let out = unsafe { evbuffer_new() };
+// [deviation: rpc_server.252] BUG-20 (A05-B9): evbuffer_new null returns null; the caller sends the reply with no body
+if out.is_null() {
+    return out;
+}
 //|     auto const* const input_headers = evhttp_request_get_input_headers(req);
 // SAFETY: req is the live request being answered.
 let input_headers = unsafe { evhttp_request_get_input_headers(req) };
@@ -1102,7 +1110,7 @@ let encoding = unsafe { evhttp_find_header(input_headers, c"Accept-Encoding".as_
 //|     if (bool const do_compress = encoding != nullptr && tr_strv_contains(encoding, "gzip"sv); !do_compress)
 //|     {
 // SAFETY: encoding is a NUL-terminated header value; it is read only when non-null.
-{ let do_compress = !encoding.is_null() && tr_strv_contains(unsafe { shim::cstr_to_sv(encoding) }, sv!("gzip")); if !do_compress {
+{ let do_compress = !encoding.is_null() && !server.compressor.get().is_null() && tr_strv_contains(unsafe { shim::cstr_to_sv(encoding) }, sv!("gzip")); if !do_compress { // [deviation: rpc_server.252] null compressor means never gzip
 //|         evbuffer_add(out, std::data(content), std::size(content));
 // SAFETY: out is live; content is valid for content.len() bytes.
 unsafe { evbuffer_add(out, content.as_ptr() as *const c_void, content.len()) };
@@ -1118,8 +1126,13 @@ let max_compressed_len = unsafe { libdeflate_deflate_compress_bound(server.compr
 // SAFETY: evbuffer_iovec is plain C data; all-zero is a valid value, and it is filled by evbuffer_reserve_space.
 let mut iov: iovec = unsafe { std::mem::zeroed() };
 //|         evbuffer_reserve_space(out, std::max(std::size(content), max_compressed_len), &iov, 1);
-// SAFETY: out is live; the reserved space is at least max_compressed_len and at least content.len() bytes.
-unsafe { evbuffer_reserve_space(out, content.len().max(max_compressed_len) as isize, &mut iov, 1) };
+// SAFETY: out is live; on success the reserved space is at least max_compressed_len and at least content.len() bytes; on failure (iov_base null) the content is added with evbuffer_add instead [deviation: rpc_server.252].
+unsafe {
+    if evbuffer_reserve_space(out, content.len().max(max_compressed_len) as isize, &mut iov, 1) != 1 {
+        evbuffer_add(out, content.as_ptr() as *const c_void, content.len());
+        return out;
+    }
+}
 //|
 //|         auto const compressed_len = libdeflate_gzip_compress(
 //|             server->compressor.get(),
@@ -2038,6 +2051,10 @@ fn start_server(server: *mut tr_rpc_server) {
 //|     auto* const httpd = evhttp_new(base);
     // SAFETY: base is the session's live event_base; evhttp_new returns an owned evhttp (upstream does not check it for null either)
     let httpd = unsafe { tr_libevent_sys::evhttp_new(base) };
+// [deviation: rpc_server.252] BUG-20 (A05-B9): evhttp_new null: do not start the server
+if httpd.is_null() {
+    return;
+}
 //|
 //|     evhttp_set_allowed_methods(httpd, EVHTTP_REQ_GET | EVHTTP_REQ_POST | EVHTTP_REQ_OPTIONS);
     // SAFETY: httpd is the evhttp returned by evhttp_new just above; the flags are plain enum values
