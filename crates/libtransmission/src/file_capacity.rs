@@ -1,6 +1,6 @@
 use crate::*;
 use std::ffi::{c_char, c_void};
-//@ upstream: libtransmission/file-capacity.cc
+//@ rewritten-from: libtransmission/file-capacity.cc
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
 //| // or any future license endorsed by Mnemosyne LLC.
@@ -482,7 +482,6 @@ return space;
 //|
 //| std::optional<tr_sys_path_capacity> tr_sys_path_get_capacity(std::string_view path, tr_error* error)
 //| {
-// [deviation: file_capacity.002]
 pub fn tr_sys_path_get_capacity(path: &[u8]) -> Result<tr_sys_path_capacity, tr_error> {
 //|     auto local_error = tr_error{};
 let mut error = tr_error::new();
