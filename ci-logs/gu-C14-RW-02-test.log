@@ -1,0 +1,85 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 21.78s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 51 tests
+test tests::cache_test::SessionTest_cacheReadSpanningBlocks ... ok
+test tests::cache_test::SessionTest_cacheReadUnalignedWithinBlock ... ok
+test tests::cache_test::SessionTest_cacheTrimErrorGoesToOwningTorrent ... ok
+test tests::cache_test::SessionTest_cacheTrimSurvivesMissingTorrent ... ok
+test tests::ip_cache_test::IPCacheTest_bindAddr ... ok
+test tests::ip_cache_test::IPCacheTest_globalSourceIPv4 ... ok
+test tests::ip_cache_test::IPCacheTest_globalSourceIPv6 ... ok
+test tests::ip_cache_test::IPCacheTest_onResponseIPQuery ... ok
+test tests::ip_cache_test::IPCacheTest_setGlobalAddr ... ok
+test tests::session_test::SessionTest_claimsAConfigDirItHadToCreate ... ok
+test tests::session_test::SessionTest_doesNotOwnAConfigDirAnotherSessionHolds ... ok
+test tests::session_test::SessionTest_doesNotWriteToAConfigDirAnotherSessionHolds ... ok
+test tests::session_test::SessionTest_getDefaultSettingsIncludesSubmodules ... ok
+test tests::session_test::SessionTest_honorsSettings ... ok
+test tests::session_test::SessionTest_loadTorrentsThenMagnets ... ok
+test tests::session_test::SessionTest_p6BandwidthGroupLimitsSurviveRestart ... ok
+test tests::session_test::SessionTest_peerId ... ok
+test tests::session_test::SessionTest_propertiesApi ... ok
+test tests::session_test::SessionTest_releasesTheConfigDirWhenItCloses ... ok
+test tests::session_test::SessionTest_savesSettings ... ok
+test tests::session_test::SessionTest_sessionId ... ok
+test tests::session_test::SessionTest_startsOnAConfigDirItCannotLock ... ok
+test tests::utils_test::UtilsTest_env ... ok
+test tests::utils_test::UtilsTest_mimeTypes ... ok
+test tests::utils_test::UtilsTest_ratioToString ... ok
+test tests::utils_test::UtilsTest_saveFile ... ok
+test tests::utils_test::UtilsTest_strvConvertUtf8Fuzz ... ok
+test tests::utils_test::UtilsTest_strvReplaceInvalid ... ok
+test tests::utils_test::UtilsTest_trParseNumberRange ... ok
+test tests::utils_test::UtilsTest_trStrlower ... ok
+test tests::utils_test::UtilsTest_trStrvContains ... ok
+test tests::utils_test::UtilsTest_trStrvEndsWith ... ok
+test tests::utils_test::UtilsTest_trStrvSep ... ok
+test tests::utils_test::UtilsTest_trStrvStartsWith ... ok
+test tests::utils_test::UtilsTest_trStrvStrip ... ok
+test tests::utils_test::UtilsTest_truncd ... ok
+test tests::utils_test::Utils_phase4_strpercent_nan_and_inf_print_like_fmt ... ok
+test tests::utils_test::Utils_phase4_truncd_keeps_nan_sign ... ok
+test tests::values_test::ValuesTest_baseQuantity ... ok
+test tests::values_test::ValuesTest_count ... ok
+test tests::values_test::ValuesTest_isZero ... ok
+test tests::values_test::ValuesTest_phase6_to_string_small_buffers ... ok
+test tests::values_test::ValuesTest_rw02_distinct_bases ... ok
+test tests::values_test::ValuesTest_rw02_ops_and_ord ... ok
+test tests::values_test::ValuesTest_rw02_precision_table ... ok
+test tests::values_test::ValuesTest_toString ... ok
+test tests::web_utils_test::WebUtilsTest_urlIsValid ... ok
+test tests::web_utils_test::WebUtilsTest_urlParse ... ok
+test tests::web_utils_test::WebUtilsTest_urlParseFuzz ... ok
+test tests::web_utils_test::WebUtilsTest_urlPercentDecode ... ok
+test tests::web_utils_test::WebUtilsTest_urlQueryEntries ... ok
+
+test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 795 filtered out; finished in 20.27s
+
+[2026-11-17T21:48:19.451+0000] ip_cache.rs:938: Cached IPv4 source address 192.168.215.4
+[2026-11-17T21:48:19.452+0000] session.rs:4509: Listening to incoming peer connections on 0.0.0.0:54817
+[2026-11-17T21:48:19.452+0000] session.rs:4509: Listening to incoming peer connections on [::]:54817
+[2026-11-17T21:48:19.452+0000] port_forwarding.rs:517: State changed from 'Not forwarded' to 'Starting'
+[2026-11-17T21:48:19.452+0000] tr_udp.rs:435: Bound UDP IPv4 address 0.0.0.0:54817
+[2026-11-17T21:48:19.452+0000] tr_udp.rs:514: Bound UDP IPv6 address [::]:54817
+[2026-11-17T21:48:19.452+0000] tr_lpd.rs:749: Couldn't initialize IPv6 LPD: No such device (19)
+[2026-11-17T21:48:19.473+0000] session_alt_speeds.rs:632: Time to turn off turtle mode
+[2026-11-17T21:48:19.473+0000] rpc_server.rs:2236: Added '127.0.0.1' to host whitelist
+[2026-11-17T21:48:19.473+0000] rpc_server.rs:2236: Added '::1' to host whitelist
+[2026-11-17T21:48:19.473+0000] rpc_server.rs:2513: Serving RPC and Web requests on 0.0.0.0:9091/transmission/
+[2026-11-17T21:48:19.473+0000] rpc_server.rs:2142: Listening for RPC and Web requests on '0.0.0.0:9091'
+[2026-11-17T21:48:19.473+0000] rpc_server.rs:2522: Whitelist enabled
+[2026-11-17T21:48:19.474+0000] session.rs:6587: Transmission version 4.1.4 (0) shutting down
+[2026-11-17T21:48:19.474+0000] rpc_server.rs:2196: Stopped listening for RPC and Web requests on '0.0.0.0:9091'
+[2026-11-17T21:48:20.365+0000] ip_cache.rs:651: Cached IPv4 global address 201.92.135.216
+[2026-11-17T21:48:20.367+0000] ip_cache.rs:651: Cached IPv4 global address 201.92.135.216
+[2026-11-17T21:48:20.374+0000] session.rs:6587: Transmission version 4.1.4 (0) shutting down
+[2026-11-17T21:48:20.430+0000] web.rs:736: Will verify tracker certs using envvar CURL_CA_BUNDLE: none
+[2026-11-17T21:48:20.430+0000] web.rs:738: NB: this only works if you built against libcurl with openssl or gnutls, NOT nss
+[2026-11-17T21:48:20.430+0000] web.rs:740: NB: Invalid certs will appear as 'Could not connect to tracker' like many other errors
+[2026-11-17T21:48:20.430+0000] rpc_server.rs:2236: Added '127.0.0.1' to host whitelist
+[2026-11-17T21:48:20.430+0000] rpc_server.rs:2236: Added '::1' to host whitelist
+[2026-11-17T21:48:21.422+0000] utils.rs:676: Couldn't read '/tmp/transmission-test-JaGQno/p6-bandwidth-groups/settings.json': No such file or directory (2)
+rc=0

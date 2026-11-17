@@ -124,3 +124,44 @@ TEST_F!(ValuesTest, phase6_to_string_small_buffers, |this| {
     check_prefixes!(Speed::new__2(999_999_999, SpeedUnits::Byps));
     check_prefixes!(Speed::new__2(1, SpeedUnits::Byps));
 });
+
+// ---- Rust-only section: RW-02 tests (distinct unit types, std::ops, Ord, the precision table).
+TEST_F!(ValuesTest, rw02_ops_and_ord, |this| {
+    let a = Speed::new__2(3, SpeedUnits::KByps);
+    let b = Speed::new__2(2, SpeedUnits::KByps);
+    EXPECT_EQ!(5000, (a + b).base_quantity());
+    EXPECT_EQ!(6000, (a * 2).base_quantity());
+    EXPECT_EQ!(1500, (a / 2).base_quantity());
+    let mut c = a;
+    c += b;
+    c *= 2;
+    c /= 5;
+    EXPECT_EQ!(2000, c.base_quantity());
+    EXPECT_TRUE!(b < a);
+    EXPECT_TRUE!(a >= a);
+    EXPECT_TRUE!(a != b);
+    EXPECT_EQ!(std::cmp::Ordering::Less, b.cmp(&a));
+    EXPECT_EQ!(a, Speed::new__3(3.0, SpeedUnits::KByps));
+});
+
+TEST_F!(ValuesTest, rw02_distinct_bases, |this| {
+    // Memory is base 1024 and Storage / Speed base 1000, as separate unit types
+    EXPECT_EQ!(1024, Memory::new__2(1, MemoryUnits::KBytes).base_quantity());
+    EXPECT_EQ!(1000, Storage::new__2(1, StorageUnits::KBytes).base_quantity());
+    EXPECT_EQ!(sv!("1 KiB"), Memory::new__2(1, MemoryUnits::KBytes).to_string__2());
+    EXPECT_EQ!(sv!("1 kB"), Storage::new__2(1, StorageUnits::KBytes).to_string__2());
+});
+
+TEST_F!(ValuesTest, rw02_precision_table, |this| {
+    let t = |n: u64| Storage::new__2(n, StorageUnits::Bytes).to_text();
+    EXPECT_EQ!("0 B".to_string(), t(0));
+    EXPECT_EQ!("999 B".to_string(), t(999));
+    EXPECT_EQ!("1 kB".to_string(), t(1000));
+    EXPECT_EQ!("1.50 kB".to_string(), t(1500));
+    EXPECT_EQ!("15.50 kB".to_string(), t(15_500));
+    EXPECT_EQ!("155.5 kB".to_string(), t(155_500));
+    EXPECT_EQ!("999.9 kB".to_string(), t(999_940));
+    EXPECT_EQ!("1.00 MB".to_string(), t(999_960));
+    EXPECT_EQ!("1500 TB".to_string(), Storage::new__2(1500, StorageUnits::TBytes).to_text());
+    EXPECT_EQ!("1.50 kB".to_string(), format!("{}", Storage::new__2(1500, StorageUnits::Bytes)));
+});
