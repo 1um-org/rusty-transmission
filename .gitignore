@@ -31,3 +31,6 @@ __pycache__/
 
 # Test sandboxes left by Miri or interrupted runs (HK-02)
 transmission-test-*/
+
+# UNS-00 follow-up (D-1104): never ignore vendored crate sources (cargo checksum needs them)
+!/vendor/**
