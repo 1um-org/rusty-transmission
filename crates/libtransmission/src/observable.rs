@@ -1,4 +1,3 @@
-use crate::*;
 //@ upstream: libtransmission/observable.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -6,216 +5,69 @@ use crate::*;
 //| // License text can be found in the licenses/ folder.
 //|
 //| #pragma once
-// [no-equivalent: include guard]
-//|
-//| #ifndef __TRANSMISSION__
-// [no-equivalent: include restriction]
-//| #error only libtransmission should #include this header.
-// [no-equivalent: include restriction]
-//| #endif
-// [no-equivalent: include restriction]
-//|
-//| #include <cstddef> // for size_t
-// [no-equivalent: #include of C++ standard library]
-//| #include <functional>
-// [no-equivalent: #include of C++ standard library]
-//| #include <utility> // for std::move
-// [no-equivalent: #include of C++ standard library]
-//|
-//| #include <small/map.hpp>
-// [no-equivalent: replaced library small]
+//| // [BUG-46] Rewritten in Rust: observers are shared handles, tags hold a Weak
+//| // handle plus the key, and emit() works on a snapshot (no iterator over the
+//| // live map). Remove-during-emit, moves and drops are all safe.
+
+use std::cell::RefCell;
 use std::collections::BTreeMap;
-//|
-//| #include "libtransmission/tr-assert.h"
-use crate::tr_assert::*;
-//|
-//| namespace libtransmission
-// [no-equivalent: namespace flattened]
-//| {
-// [no-equivalent: namespace flattened]
-//|
-//| // An RAII-based subscription to an Observable.
-//| // Returned by SimpleObservable::observe().
-//| // Let it go out-of-scope to cancel the subscription.
-//| class ObserverTag
-//| {
-//| public:
-// [no-equivalent: access specifier]
-//|     using Callback = std::function<void()>;
-pub type ObserverTag__Callback = Option<Box<dyn FnMut()>>;
-//|
-//|     ObserverTag() = default;
+use std::rc::{Rc, Weak};
+
+use crate::*;
+
+pub type SimpleObservable__Key = usize;
+pub type SimpleObservable__Observer<Args> = Box<dyn FnMut(Args)>;
+
+type Shared<Args> = Rc<RefCell<Inner<Args>>>;
+type Handle<Args> = Rc<RefCell<SimpleObservable__Observer<Args>>>;
+
+struct Inner<Args> {
+    observers_: BTreeMap<SimpleObservable__Key, Handle<Args>>,
+    next_key_: SimpleObservable__Key,
+}
+
+// An RAII-based subscription to a SimpleObservable.
+// Let it go out-of-scope to cancel the subscription.
+pub struct ObserverTag {
+    on_destroy_: Option<Box<dyn FnOnce()>>,
+}
+
 impl ObserverTag {
     pub fn new() -> Self {
         Self { on_destroy_: None }
     }
 }
+
 impl Default for ObserverTag {
-    fn default() -> Self { Self::new() }
-}
-//|
-//|     ObserverTag(ObserverTag&& that) noexcept
-//|     {
-impl ObserverTag {
-    pub fn new_move(that: &mut Self) -> Self {
-        let mut this = Self { on_destroy_: None };
-//|         *this = std::forward<ObserverTag>(that);
-        this.operator_move_assign(that);
-//|     }
-        this
+    fn default() -> Self {
+        Self::new()
     }
 }
-//|
-//|     ObserverTag& operator=(ObserverTag&& that) noexcept
-//|     {
-impl ObserverTag {
-    pub fn operator_move_assign(&mut self, that: &mut Self) -> &mut Self {
-//|         on_destroy_ = std::move(that.on_destroy_);
-        // [upstream-bug: UB-observable-001]
-        self.on_destroy_ = std::mem::take(&mut that.on_destroy_);
-//|         that.on_destroy_ = nullptr;
-        that.on_destroy_ = None;
-//|         return *this;
-        return self;
-//|     }
-    }
-}
-//|
-//|     ObserverTag(ObserverTag const&) = delete;
-// [no-equivalent: deleted special member]
-//|     ObserverTag& operator=(ObserverTag const&) = delete;
-// [no-equivalent: deleted special member]
-//|
-//|     explicit ObserverTag(Callback on_destroy)
-//|         : on_destroy_{ std::move(on_destroy) }
-//|     {
-impl ObserverTag {
-    pub fn new__2(on_destroy: ObserverTag__Callback) -> Self {
-        let mut this = Self { on_destroy_: on_destroy };
-//|     }
-        this
-    }
-}
-//|
-//|     ~ObserverTag()
-//|     {
+
 impl Drop for ObserverTag {
     fn drop(&mut self) {
-//|         if (on_destroy_)
-//|         {
-        if self.on_destroy_.is_some() {
-//|             on_destroy_();
-            (self.on_destroy_.as_mut().unwrap())();
-//|         }
+        if let Some(on_destroy) = self.on_destroy_.take() {
+            on_destroy();
         }
-//|     }
     }
 }
-//|
-//| private:
-// [no-equivalent: access specifier]
-//|     Callback on_destroy_;
-// [no-equivalent: field; see struct ObserverTag below]
-//| };
-#[repr(C)]
-pub struct ObserverTag {
-    on_destroy_: ObserverTag__Callback,
+
+// A simple observer/observable implementation.
+// Intentionally avoids thread safety; observers may remove themselves or
+// other observers from within emit().
+pub struct SimpleObservable<Args> {
+    inner_: Shared<Args>,
 }
-//|
-//| // A simple observer/observable implementation.
-//| // Intentionally avoids edge cases like thread safety and
-//| // remove-during-emit; this is meant to be as lightweight
-//| // as possible for very basic use cases.
-//| template<typename... Args>
-//| class SimpleObservable // NOLINT(cppcoreguidelines-special-member-functions)
-//| {
-//|     using Key = size_t;
-pub type SimpleObservable__Key = usize;
-//|
-//| public:
-// [no-equivalent: access specifier]
-//|     using Observer = std::function<void(Args...)>;
-pub type SimpleObservable__Observer<Args> = Box<dyn FnMut(Args)>;
-//|
-//|     ~SimpleObservable()
-//|     {
+
 impl<Args> Drop for SimpleObservable<Args> {
     fn drop(&mut self) {
-//|         TR_ASSERT(std::empty(observers_));
-        // [deviation: observable.002]
-        TR_ASSERT!(self.observers_.is_empty());
-//|     }
+        TR_ASSERT!(self.inner_.borrow().observers_.is_empty());
     }
-}
-//|
-//|     [[nodiscard]] auto observe(Observer observer)
-//|     {
-impl<Args: 'static> SimpleObservable<Args> {
-    pub fn observe(&mut self, observer: SimpleObservable__Observer<Args>) -> ObserverTag {
-//|         auto const key = next_key++;
-        // SAFETY: next_key is this instantiation's static member, touched only by the owning thread as upstream.
-        let key: SimpleObservable__Key = { let nk = unsafe { SimpleObservable__next_key.get_or_insert_with::<Self>(|| 1) }; let old = *nk; *nk = old.wrapping_add(1); old };
-//|         observers_.emplace(key, std::move(observer));
-        // [deviation: observable.003]
-        self.observers_.insert(key, observer);
-//|         // clang-format off: TODO: remove when we bump to clang-format >= 21
-//|         return ObserverTag{ [this, key]() { remove(key); } };
-        let this: *mut Self = self;
-        // SAFETY: the subscription does not outlive this object (as upstream); this is captured by pointer like upstream.
-        return ObserverTag::new__2(Some(Box::new(move || unsafe { (*this).remove(key) }) as Box<dyn FnMut()>));
-//|         // clang-format on
-//|     }
-    }
-}
-//|
-//|     void emit(Args... args) const
-//|     {
-impl<Args: Clone> SimpleObservable<Args> {
-    // [deviation: observable.006]
-    pub fn emit(&mut self, args: Args) {
-//|         for (auto& [tag, observer] : observers_)
-//|         {
-        // [deviation: observable.005]
-        for (tag, observer) in self.observers_.iter_mut() {
-//|             observer(args...);
-            // [deviation: observable.005]
-            observer(args.clone());
-//|         }
-        }
-//|     }
-    }
-}
-//|
-//| private:
-// [no-equivalent: access specifier]
-//|     void remove(Key key)
-//|     {
-impl<Args> SimpleObservable<Args> {
-    fn remove(&mut self, key: SimpleObservable__Key) {
-//|         [[maybe_unused]] auto const n_removed = observers_.erase(key);
-        // [deviation: observable.004]
-        let n_removed: usize = self.observers_.remove(&key).is_some() as usize;
-//|         TR_ASSERT(n_removed == 1U);
-        TR_ASSERT!(n_removed == 1);
-//|     }
-    }
-}
-//|
-//|     static auto inline next_key = Key{ 1U };
-// static data member of a class template: one value per instantiation, held in shim::TypeMap (R4.17)
-static SimpleObservable__next_key: shim::TypeMap<usize> = shim::TypeMap::new();
-//|     small::map<Key, Observer, 4U> observers_;
-// [no-equivalent: field; see struct SimpleObservable below]
-//| };
-#[repr(C)]
-pub struct SimpleObservable<Args> {
-    // [deviation: observable.001]
-    observers_: BTreeMap<SimpleObservable__Key, SimpleObservable__Observer<Args>>,
 }
 
 impl<Args> SimpleObservable<Args> {
     pub fn new() -> Self {
-        Self { observers_: BTreeMap::new() }
+        Self { inner_: Rc::new(RefCell::new(Inner { observers_: BTreeMap::new(), next_key_: 1 })) }
     }
 }
 
@@ -224,9 +76,45 @@ impl<Args> Default for SimpleObservable<Args> {
         Self::new()
     }
 }
-//|
-//| } // namespace libtransmission
-// [no-equivalent: namespace flattened]
+
+impl<Args: 'static> SimpleObservable<Args> {
+    #[must_use]
+    pub fn observe(&mut self, observer: SimpleObservable__Observer<Args>) -> ObserverTag {
+        let key = {
+            let mut inner = self.inner_.borrow_mut();
+            let key = inner.next_key_;
+            inner.next_key_ = key.wrapping_add(1);
+            inner.observers_.insert(key, Rc::new(RefCell::new(observer)));
+            key
+        };
+        let weak: Weak<RefCell<Inner<Args>>> = Rc::downgrade(&self.inner_);
+        ObserverTag {
+            on_destroy_: Some(Box::new(move || {
+                if let Some(inner) = weak.upgrade() {
+                    // Take the removed handle out before dropping it, so that no
+                    // RefCell borrow is held while an observer's captures are freed.
+                    let removed = inner.borrow_mut().observers_.remove(&key);
+                    drop(removed);
+                }
+            })),
+        }
+    }
+}
+
+impl<Args: Clone> SimpleObservable<Args> {
+    pub fn emit(&self, args: Args) {
+        let snapshot: Vec<(SimpleObservable__Key, Handle<Args>)> =
+            self.inner_.borrow().observers_.iter().map(|(key, handle)| (*key, Rc::clone(handle))).collect();
+        for (key, handle) in snapshot {
+            // Skip observers removed by an earlier observer during this emit.
+            if !self.inner_.borrow().observers_.contains_key(&key) {
+                continue;
+            }
+            let mut observer = handle.borrow_mut();
+            (*observer)(args.clone());
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
