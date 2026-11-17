@@ -54,7 +54,7 @@ fn unhex(h: &str) -> Vec<u8> {
         return Vec::new();
     }
     let b = h.as_bytes();
-    if b.len() % 2 != 0 {
+    if !b.len().is_multiple_of(2) {
         die(&format!("odd-length hex field: {h}"));
     }
     b.chunks(2)
