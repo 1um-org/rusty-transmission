@@ -1,0 +1,143 @@
+/w/scripts/miri-native/shims.c:61:9: warning: conflicting types for built-in function 'isdigit'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   61 | SHIM(0, isdigit)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:24:7: note: in definition of macro 'SHIM'
+   24 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:15:1: note: 'isdigit' is declared in header '<ctype.h>'
+   14 | #include <stdint.h>
+  +++ |+#include <ctype.h>
+   15 | 
+/w/scripts/miri-native/shims.c:62:9: warning: conflicting types for built-in function 'isalpha'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   62 | SHIM(0, isalpha)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:24:7: note: in definition of macro 'SHIM'
+   24 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:62:9: note: 'isalpha' is declared in header '<ctype.h>'
+   62 | SHIM(0, isalpha)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:24:7: note: in definition of macro 'SHIM'
+   24 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:63:9: warning: conflicting types for built-in function 'isalnum'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   63 | SHIM(0, isalnum)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:24:7: note: in definition of macro 'SHIM'
+   24 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:63:9: note: 'isalnum' is declared in header '<ctype.h>'
+   63 | SHIM(0, isalnum)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:24:7: note: in definition of macro 'SHIM'
+   24 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:64:9: warning: conflicting types for built-in function 'isspace'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   64 | SHIM(0, isspace)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:24:7: note: in definition of macro 'SHIM'
+   24 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:64:9: note: 'isspace' is declared in header '<ctype.h>'
+   64 | SHIM(0, isspace)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:24:7: note: in definition of macro 'SHIM'
+   24 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:65:9: warning: conflicting types for built-in function 'isxdigit'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   65 | SHIM(0, isxdigit)
+      |         ^~~~~~~~
+/w/scripts/miri-native/shims.c:24:7: note: in definition of macro 'SHIM'
+   24 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:65:9: note: 'isxdigit' is declared in header '<ctype.h>'
+   65 | SHIM(0, isxdigit)
+      |         ^~~~~~~~
+/w/scripts/miri-native/shims.c:24:7: note: in definition of macro 'SHIM'
+   24 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:66:9: warning: conflicting types for built-in function 'isupper'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   66 | SHIM(0, isupper)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:24:7: note: in definition of macro 'SHIM'
+   24 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:66:9: note: 'isupper' is declared in header '<ctype.h>'
+   66 | SHIM(0, isupper)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:24:7: note: in definition of macro 'SHIM'
+   24 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:67:9: warning: conflicting types for built-in function 'islower'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   67 | SHIM(0, islower)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:24:7: note: in definition of macro 'SHIM'
+   24 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:67:9: note: 'islower' is declared in header '<ctype.h>'
+   67 | SHIM(0, islower)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:24:7: note: in definition of macro 'SHIM'
+   24 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:68:9: warning: conflicting types for built-in function 'isprint'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   68 | SHIM(0, isprint)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:24:7: note: in definition of macro 'SHIM'
+   24 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:68:9: note: 'isprint' is declared in header '<ctype.h>'
+   68 | SHIM(0, isprint)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:24:7: note: in definition of macro 'SHIM'
+   24 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:69:9: warning: conflicting types for built-in function 'tolower'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   69 | SHIM(0, tolower)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:24:7: note: in definition of macro 'SHIM'
+   24 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:69:9: note: 'tolower' is declared in header '<ctype.h>'
+   69 | SHIM(0, tolower)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:24:7: note: in definition of macro 'SHIM'
+   24 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:70:9: warning: conflicting types for built-in function 'toupper'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   70 | SHIM(0, toupper)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:24:7: note: in definition of macro 'SHIM'
+   24 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:70:9: note: 'toupper' is declared in header '<ctype.h>'
+   70 | SHIM(0, toupper)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:24:7: note: in definition of macro 'SHIM'
+   24 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+=== miri.sh 2026-11-17T15:40:09Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so ' timeout=300s
+miri 0.1.0 (ac8310ba64 2026-11-09)
+773
+=== summary
+     84 UB
+    615 clean
+     56 ffi
+     14 ignored
+      1 test-failed
+     51 timeout
+    284 unsupported
+KNOWN(M-02): tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv4Successful [UB: trying to retag from <wildcard> for SharedReadWrite permission at alloc56683[0x0], but no exposed tags have suitable permission in the borrow stack for this location @ crates/libtransmission/src/announcer_udp.rs:1704:33]
+KNOWN(M-02): tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackNoneSuccessful [UB: trying to retag from <wildcard> for SharedReadWrite permission at alloc55655[0x0], but no exposed tags have suitable permission in the borrow stack for this location @ crates/libtransmission/src/announcer_udp.rs:1704:33]
+KNOWN(M-02): tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv6Successful [UB: trying to retag from <wildcard> for SharedReadWrite permission at alloc56743[0x0], but no exposed tags have suitable permission in the borrow stack for this location @ crates/libtransmission/src/announcer_udp.rs:1704:33]
+KNOWN(M-02): tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceDualStack [UB: trying to retag from <wildcard> for SharedReadWrite permission at alloc57994[0x0], but no exposed tags have suitable permission in the borrow stack for this location @ crates/libtransmission/src/announcer_udp.rs:1704:33]
+KNOWN(M-02): tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceIPv4 [UB: trying to retag from <wildcard> for SharedReadWrite permission at alloc56776[0x0], but no exposed tags have suitable permission in the borrow stack for this location @ crates/libtransmission/src/announcer_udp.rs:1704:33]
+KNOWN(M-02): tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceIPv6 [UB: trying to retag from <wildcard> for SharedReadWrite permission at alloc56732[0x0], but no exposed tags have suitable permission in the borrow stack for this location @ crates/libtransmission/src/announcer_udp.rs:1704:33]
+KNOWN(M-02): tests::announcer_udp_test::AnnouncerUdpTest_canDestructCleanlyEvenWhenBusy [UB: trying to retag from <wildcard> for SharedReadWrite permission at alloc52969[0x0], but no exposed tags have suitable permission in the borrow stack for this location @ crates/libtransmission/src/announcer_udp.rs:1704:33]
+KNOWN(M-02): tests::announcer_udp_test::AnnouncerUdpTest_canHandleConnectError [UB: trying to retag from <wildcard> for SharedReadWrite permission at alloc55510[0x0], but no exposed tags have suitable permission in the borrow stack for this location @ crates/libtransmission/src/announcer_udp.rs:1704:33]
+KNOWN(M-02): tests::announcer_udp_test::AnnouncerUdpTest_canHandleScrapeError [UB: trying to retag from <wildcard> for SharedReadWrite permission at alloc55512[0x0], but no exposed tags have suitable permission in the borrow stack for this location @ crates/libtransmission/src/announcer_udp.rs:1704:33]
+KNOWN(M-02): tests::announcer_udp_test::AnnouncerUdpTest_canMultiScrape [UB: trying to retag from <wildcard> for SharedReadWrite permission at alloc53201[0x0], but no exposed tags have suitable permission in the borrow stack for this location @ crates/libtransmission/src/announcer_udp.rs:1704:33]
+KNOWN(M-02): tests::announcer_udp_test::AnnouncerUdpTest_canScrape [UB: trying to retag from <wildcard> for SharedReadWrite permission at alloc53089[0x0], but no exposed tags have suitable permission in the borrow stack for this location @ crates/libtransmission/src/announcer_udp.rs:1704:33]
+KNOWN(M-02): tests::announcer_udp_test::AnnouncerUdpTest_handleMessageReturnsFalseOnInvalidMessage [UB: trying to retag from <wildcard> for SharedReadWrite permission at alloc55538[0x0], but no exposed tags have suitable permission in the borrow stack for this location @ crates/libtransmission/src/announcer_udp.rs:1704:33]
+=== miri run: failing rows=0 known=12 xargs_rc=0
+# injected: MIRI_ALLOW=/w/target/none-allow.txt (no known sites), MIRI_ONLY=AnnouncerUdpTest -> 12 FAIL rows, exit 1 (ci-logs/miri-inject-B01-HK-06.log)

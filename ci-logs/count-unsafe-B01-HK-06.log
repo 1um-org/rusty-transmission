@@ -1,0 +1,6 @@
+# count-unsafe.sh, HK-06 (B12 raw-string prefix fix)
+$ bash scripts/count-unsafe.sh <HEAD tree>      -> TOTAL unsafe=3830 SAFETY=3820, exit 0
+$ bash scripts/count-unsafe.sh <HK-06 tree>     -> TOTAL unsafe=3830 SAFETY=3820, exit 0 (per-file listing identical: diff empty)
+# injected fixture: crates/x/src/lib.rs containing: let _ = br"\"; unsafe {}
+$ bash scripts/count-unsafe.sh <fixture>        -> MISSING SAFETY note above: crates/x/src/lib.rs:2 ; exit 1
+$ bash <HEAD script> <fixture>                  -> TOTAL unsafe=0 SAFETY=0 ; exit 0 (the bug: unsafe missed)

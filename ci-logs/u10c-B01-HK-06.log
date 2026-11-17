@@ -1,0 +1,3 @@
+# u10c.sh injected failure: stub docker that exits 1 for every call (Docker stopped)
+$ PATH=<stub>:$PATH bash scripts/u10c.sh up    -> "u10c: compose up failed; no baseline run", exit 1; stub log shows no driver run
+$ scripts/u10c.sh (no args)                     -> usage, exit 2
