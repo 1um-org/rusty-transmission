@@ -157,6 +157,7 @@ impl tr_upnp {
             isMapped: false,
             state: UpnpState::WillDiscover,
             discover_future: None,
+            discover_handoff: Default::default(),
         }
     }
 }
@@ -178,6 +179,7 @@ TR_ASSERT!(!self.isMapped);
 //|         TR_ASSERT(state == UpnpState::Idle || state == UpnpState::WillDiscover || state == UpnpState::Discovering);
 TR_ASSERT!(self.state == UpnpState::Idle || self.state == UpnpState::WillDiscover || self.state == UpnpState::Discovering);
 //|
+close_discover(self, free_devlist);
 //|         FreeUPNPUrls(&urls);
 // SAFETY: urls is zeroed or was filled by UPNP_GetValidIGD; FreeUPNPUrls releases only what that call allocated.
 unsafe { FreeUPNPUrls(&mut self.urls) };
@@ -216,6 +218,8 @@ pub struct tr_upnp {
     pub isMapped: bool,
     pub state: UpnpState,
     pub discover_future: Option<shim::Future<*mut UPNPDev>>,
+    // [deviation: port_forwarding_upnp.012] shared with the detached discover thread (BUG-43d)
+    pub discover_handoff: std::sync::Arc<std::sync::Mutex<DiscoverHandoff>>,
 }
 impl Default for tr_upnp {
     fn default() -> Self {
@@ -301,9 +305,8 @@ if have_err {
 //|         tr_logAddDebug(fmt::format("upnpDiscover failed: {} ({})", tr_strerror(errno), errno));
 // [upstream-bug: UB-port_forwarding_upnp-002]
 // [deviation: port_forwarding_upnp.002]
-// SAFETY: tr_strerror returns a NUL-terminated string.
-let strerr = shim::B(unsafe { shim::cstr_to_sv(tr_strerror(shim::errno())) });
-tr_logAddDebug!(bformat!("upnpDiscover failed: {} ({})", strerr, shim::errno()));
+// [deviation: port_forwarding_upnp.013] BUG-43d: log the miniupnpc code, not errno
+tr_logAddDebug!(discover_error_message(err));
 //|     }
 }
 //|
@@ -430,9 +433,10 @@ if err != 0 {
 // [deviation: port_forwarding_upnp.003]
 // SAFETY: proto is a NUL-terminated C string supplied by the caller.
 let proto_s = shim::B(unsafe { shim::cstr_to_sv(proto) });
-// SAFETY: tr_strerror returns a NUL-terminated string.
-let strerr = shim::B(unsafe { shim::cstr_to_sv(tr_strerror(shim::errno())) });
-tr_logAddDebug!(bformat!("{} Port forwarding failed with error {}: {} ({})", proto_s, err, strerr, shim::errno()));
+// [deviation: port_forwarding_upnp.013] BUG-43d: log the miniupnpc code, not errno
+// SAFETY: strupnperror returns a pointer to a static NUL-terminated string.
+let strerr = shim::B(unsafe { shim::cstr_to_sv(strupnperror(err)) });
+tr_logAddDebug!(bformat!("{} Port forwarding failed with error {}: {}", proto_s, err, strerr));
 //|     }
 }
 //|
@@ -452,7 +456,7 @@ let port_str = bformat!("{}", advertised_port.host());
 //|
 //|     UPNP_DeletePortMapping(handle->urls.controlURL, handle->data.first.servicetype, port_str.c_str(), proto, nullptr);
 // SAFETY: every string argument is NUL-terminated and lives until the call returns.
-unsafe {
+let code: i32 = unsafe {
     UPNP_DeletePortMapping(
         handle.urls.controlURL,
         handle.data.first.servicetype.as_ptr(),
@@ -461,6 +465,10 @@ unsafe {
         std::ptr::null(),
     )
 };
+// [deviation: port_forwarding_upnp.014] BUG-43d: report a non-success unmap (was discarded)
+if let Some(msg) = delete_mapping_error(proto, advertised_port, code) {
+    tr_logAddWarn!(msg);
+}
 //| }
 }
 
@@ -563,9 +571,10 @@ handle.state = UpnpState::Discovering;
 //|
 //|         std::thread(std::move(task), std::move(bindaddr)).detach();
 let promise = shim::AssertSend(promise);
+let handoff = handle.discover_handoff.clone();
 std::thread::spawn(move || {
     let mut promise = promise.into_inner();
-    promise.set_value(discover_thread_func(bindaddr));
+    deliver_discover_result(&handoff, &mut promise, discover_thread_func(bindaddr), free_devlist);
 });
 //|     }
 }
@@ -600,7 +609,8 @@ let mut lanaddr = [0u8; TrAddrStrlen as usize];
 //|             == UPNP_IGD_VALID_CONNECTED)
 //|         {
 // SAFETY: devlist is a live list from upnpDiscover; lanaddr is writable for the length passed as lanaddrlen.
-if (unsafe {
+// [deviation: port_forwarding_upnp.013] BUG-43d: keep the GetValidIGD status for the failure log
+let igd_status: i32 = unsafe {
     UPNP_GetValidIGD(
         devlist,
         &mut handle.urls,
@@ -610,7 +620,8 @@ if (unsafe {
         std::ptr::null_mut(),
         0,
     )
-}) == UPNP_IGD_VALID_CONNECTED as i32
+};
+if igd_status == UPNP_IGD_VALID_CONNECTED as i32
 {
 //|             tr_logAddInfo(
 //|                 fmt::format(
@@ -644,17 +655,14 @@ handle.state = UpnpState::WillDiscover;
 //|             tr_logAddDebug(fmt::format("UPNP_GetValidIGD failed: {} ({})", tr_strerror(errno), errno));
 // [upstream-bug: UB-port_forwarding_upnp-002]
 // [deviation: port_forwarding_upnp.006]
-// SAFETY: tr_strerror returns a NUL-terminated string.
-let strerr = shim::B(unsafe { shim::cstr_to_sv(tr_strerror(shim::errno())) });
-tr_logAddDebug!(bformat!("UPNP_GetValidIGD failed: {} ({})", strerr, shim::errno()));
+tr_logAddDebug!(valid_igd_error_message(igd_status));
 //|             tr_logAddDebug("If your router supports UPnP, please make sure UPnP is enabled!");
 tr_logAddDebug!(b"If your router supports UPnP, please make sure UPnP is enabled!".to_vec());
 //|         }
 }
 //|
 //|         freeUPNPDevlist(devlist);
-// SAFETY: devlist came from upnpDiscover and is freed exactly once, here.
-unsafe { freeUPNPDevlist(devlist) };
+free_devlist(devlist);
 //|     }
 }
 //|
@@ -832,4 +840,146 @@ handle.state = UpnpState::Idle;
 //|     return port_fwd_state(handle->state, handle->isMapped);
 return port_fwd_state(handle.state, handle.isMapped);
 //| }
+}
+
+// [deviation: port_forwarding_upnp.012] BUG-43d: discover-thread handoff and miniupnpc error-log seams (stubbable without a gateway)
+#[derive(Default)]
+pub struct DiscoverHandoff {
+    closed: bool,
+    delivered: bool,
+}
+
+type FreeDevlistFn = fn(*mut UPNPDev);
+
+fn free_devlist(devlist: *mut UPNPDev) {
+    if !devlist.is_null() {
+        // SAFETY: devlist came from upnpDiscover and is freed exactly once by the caller.
+        unsafe { freeUPNPDevlist(devlist) };
+    }
+}
+
+// Hands a devlist from the detached discover thread to the promise, or frees it when the handle was already closed.
+fn deliver_discover_result(
+    handoff: &std::sync::Mutex<DiscoverHandoff>,
+    promise: &mut shim::Promise<*mut UPNPDev>,
+    devlist: *mut UPNPDev,
+    free: FreeDevlistFn,
+) {
+    let mut st = handoff.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if st.closed {
+        free(devlist);
+    } else {
+        promise.set_value(devlist);
+        st.delivered = true;
+    }
+}
+
+// Closing the handle: a devlist that was already delivered but never consumed is freed here.
+fn close_discover(handle: &mut tr_upnp, free: FreeDevlistFn) {
+    let mut st = handle.discover_handoff.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    st.closed = true;
+    if let Some(future) = handle.discover_future.take() {
+        if st.delivered {
+            free(future.get());
+        }
+    }
+}
+
+fn discover_error_message(err: i32) -> Vec<u8> {
+    // SAFETY: strupnperror returns a pointer to a static NUL-terminated string.
+    let text = shim::B(unsafe { shim::cstr_to_sv(strupnperror(err)) });
+    bformat!("upnpDiscover failed: {} ({})", text, err)
+}
+
+fn valid_igd_error_message(status: i32) -> Vec<u8> {
+    bformat!("UPNP_GetValidIGD failed: IGD status {}", status)
+}
+
+fn delete_mapping_error(proto: *const c_char, port: tr_port, code: i32) -> Option<Vec<u8>> {
+    if code == UPNPCOMMAND_SUCCESS as i32 {
+        return None;
+    }
+    // SAFETY: proto is NUL-terminated (a literal from the caller); strupnperror returns a static string.
+    let (proto_s, text) = unsafe { (shim::B(shim::cstr_to_sv(proto)), shim::B(shim::cstr_to_sv(strupnperror(code)))) };
+    Some(bformat!(
+        "UPNP_DeletePortMapping failed for {} port {}: {} ({})",
+        proto_s,
+        port.host(),
+        text,
+        code
+    ))
+}
+
+#[cfg(test)]
+mod tests_bug43d {
+    use super::*;
+    use std::cell::Cell;
+
+    thread_local! {
+        static FREED: Cell<usize> = const { Cell::new(0) };
+    }
+
+    fn count_free(_devlist: *mut UPNPDev) {
+        FREED.with(|c| c.set(c.get() + 1));
+    }
+
+    fn freed() -> usize {
+        FREED.with(Cell::get)
+    }
+
+    fn fake_devlist(addr: usize) -> *mut UPNPDev {
+        addr as *mut UPNPDev
+    }
+
+    #[test]
+    fn late_devlist_after_close_is_freed() {
+        FREED.with(|c| c.set(0));
+        let handoff = std::sync::Mutex::new(DiscoverHandoff {
+            closed: true,
+            delivered: false,
+        });
+        let mut promise = shim::Promise::<*mut UPNPDev>::new();
+        let _fut = promise.get_future();
+        deliver_discover_result(&handoff, &mut promise, fake_devlist(0x10), count_free);
+        assert_eq!(freed(), 1, "a devlist that arrives after close must be freed");
+    }
+
+    #[test]
+    fn devlist_delivered_before_close_is_freed_by_close() {
+        FREED.with(|c| c.set(0));
+        let mut handle = tr_upnp::new();
+        let mut promise = shim::Promise::<*mut UPNPDev>::new();
+        handle.discover_future = Some(promise.get_future());
+        handle.state = UpnpState::Discovering;
+        deliver_discover_result(&handle.discover_handoff, &mut promise, fake_devlist(0x20), count_free);
+        close_discover(&mut handle, count_free);
+        assert_eq!(freed(), 1, "closing after delivery must free the received devlist once");
+        handle.state = UpnpState::Idle;
+    }
+
+    #[test]
+    fn unmap_failure_is_logged_with_upnp_error_text() {
+        assert!(delete_mapping_error(c"TCP".as_ptr(), tr_port::from_host(6881), UPNPCOMMAND_SUCCESS as i32).is_none());
+        let msg = delete_mapping_error(c"TCP".as_ptr(), tr_port::from_host(6881), 714).expect("unmap failure must be reported");
+        let text = String::from_utf8_lossy(&msg).into_owned();
+        assert!(text.contains("NoSuchEntryInArray"), "{text}");
+    }
+
+    #[test]
+    fn discover_failure_names_miniupnpc_code_not_errno() {
+        shim::set_errno(libc::EACCES);
+        let msg = discover_error_message(UPNPDISCOVER_SOCKET_ERROR as i32);
+        let text = String::from_utf8_lossy(&msg).into_owned();
+        assert!(!text.contains("Permission denied"), "{text}");
+        assert!(text.contains("(-101)"), "{text}");
+    }
+
+    #[test]
+    fn valid_igd_failure_names_status_not_errno() {
+        shim::set_errno(libc::EACCES);
+        let msg = valid_igd_error_message(3);
+        let text = String::from_utf8_lossy(&msg).into_owned();
+        assert!(!text.contains("Permission denied"), "{text}");
+        assert!(text.contains("status 3"), "{text}");
+    }
 }

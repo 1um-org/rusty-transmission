@@ -418,17 +418,9 @@ impl tr_natpmp {
 //|             if (local_port_ == unmapped_port)
 //|             {
                 // [upstream-bug: UB-port_forwarding_natpmp-001]
-                if self.local_port_.operator_eq(&unmapped_port) {
-//|                 local_port_.clear();
-                    self.local_port_.clear();
-//|                 advertised_port_.clear();
-                    self.advertised_port_.clear();
-//|                 state_ = State::Idle;
-                    self.state_ = tr_natpmp__State::Idle;
-//|                 is_mapped_ = false;
-                    self.is_mapped_ = false;
+                // [deviation: port_forwarding_natpmp.008] BUG-43d: reply handling moved to on_unmap_reply (testable seam)
+                self.on_unmap_reply(unmapped_port);
 //|             }
-                }
 //|         }
 //|         else if (val != NATPMP_TRYAGAIN)
 //|         {
@@ -552,3 +544,48 @@ impl tr_natpmp {
         }
 //| }
     } }
+
+// [deviation: port_forwarding_natpmp.008] BUG-43d: unmap-reply handling as a seam for stubbed tests
+impl tr_natpmp {
+    // A reply for another port does not acknowledge our unmap: resend it, never wait in RecvUnmap with nothing pending.
+    // [deviation: port_forwarding_natpmp.009] BUG-43d: resend instead of leaving RecvUnmap (UB-port_forwarding_natpmp-001)
+    fn on_unmap_reply(&mut self, unmapped_port: tr_port) {
+        if self.local_port_.operator_eq(&unmapped_port) {
+            self.local_port_.clear();
+            self.advertised_port_.clear();
+            self.state_ = tr_natpmp__State::Idle;
+            self.is_mapped_ = false;
+        } else {
+            self.state_ = tr_natpmp__State::SendUnmap;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests_bug43d {
+    use super::*;
+
+    #[test]
+    fn unmap_reply_for_other_port_resends_unmap() {
+        let mut natpmp = tr_natpmp::new();
+        natpmp.local_port_ = tr_port::from_host(51413);
+        natpmp.advertised_port_ = tr_port::from_host(51413);
+        natpmp.is_mapped_ = true;
+        natpmp.state_ = tr_natpmp__State::RecvUnmap;
+        natpmp.on_unmap_reply(tr_port::from_host(6881));
+        assert_eq!(natpmp.state_, tr_natpmp__State::SendUnmap, "a reply for another port must resend our unmap");
+        assert!(natpmp.is_mapped_, "our mapping is still in place");
+    }
+
+    #[test]
+    fn unmap_reply_for_our_port_finishes_unmap() {
+        let mut natpmp = tr_natpmp::new();
+        natpmp.local_port_ = tr_port::from_host(51413);
+        natpmp.advertised_port_ = tr_port::from_host(51413);
+        natpmp.is_mapped_ = true;
+        natpmp.state_ = tr_natpmp__State::RecvUnmap;
+        natpmp.on_unmap_reply(tr_port::from_host(51413));
+        assert_eq!(natpmp.state_, tr_natpmp__State::Idle);
+        assert!(!natpmp.is_mapped_);
+    }
+}
