@@ -607,7 +607,6 @@ fn isAsciiNonUpperCase(host: &[u8]) -> bool {
 //| }
 }
 //|
-// [deviation: web_utils.102]
 // [gap: libpsl replaced by a safe port of its builtin-list lookup (UNS-24); tr-libpsl-sys stays as the test oracle]
 mod psl_port {
     use std::collections::HashMap;

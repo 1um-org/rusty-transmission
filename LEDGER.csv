@@ -158,7 +158,7 @@ libtransmission/watchdir-generic.cc,source,crates/libtransmission/src/watchdir_g
 libtransmission/watchdir-inotify.cc,source,crates/libtransmission/src/watchdir_inotify.rs,212,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,yes (watchdir-test),yes,Linux watchdir backend
 libtransmission/watchdir.cc,source,crates/libtransmission/src/watchdir.rs,128,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,yes (watchdir-test),yes,source section after header section in same .rs (D-005)
 libtransmission/watchdir.h,header,crates/libtransmission/src/watchdir.rs,67,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,yes (watchdir-test),yes,
-libtransmission/web-utils.cc,source,crates/libtransmission/src/web_utils.rs,495,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,yes (web-utils-test),yes,source section after header section in same .rs (D-005)
+libtransmission/web-utils.cc,source,crates/libtransmission/src/web_utils.rs,495,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,yes (web-utils-test),yes,source section after header section in same .rs (D-005); UNS-24: getSiteName on a safe libpsl port (no crate, D-2004)
 libtransmission/web-utils.h,header,crates/libtransmission/src/web_utils.rs,95,a6d907d9ea2313143af714d7830feb6c1b60b84c,2,1,P2W2,yes,yes,yes,yes (web-utils-test),yes,
 libtransmission/web.cc,source,crates/libtransmission/src/web.rs,898,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,yes (web-test),yes,source section after header section in same .rs (D-005)
 libtransmission/web.h,header,crates/libtransmission/src/web.rs,184,a6d907d9ea2313143af714d7830feb6c1b60b84c,3,1,P2W3,yes,yes,yes,yes (web-test),yes,

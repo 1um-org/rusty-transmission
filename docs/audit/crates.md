@@ -43,3 +43,5 @@ Own unsafe: no cargo-geiger (not installed; the gate does not need it). Figure =
 | windows-link | 0.2.1 | Windows link attributes (Windows only) | none | 0 | 2026-11-17 |
 
 Total lines with `unsafe` in vendored crates: 2068 (32 crates).
+
+UNS-24 (D-2004) adopted no crate for the public-suffix lookup: `publicsuffix` 2.x was rejected (it pulls `idna` 1.x and `icu_*`, and implements the standard algorithm rather than libpsl's quirks). `getSiteName` uses an in-tree safe port of libpsl's builtin-list lookup, so no new rows.
