@@ -14,6 +14,11 @@ from collections import OrderedDict
 MODES = ['benc', 'json', 'metainfo', 'magnet']
 
 
+def case_names(cdir, mode):
+    """Input names of a mode; dot-files (e.g. .DS_Store) are not inputs."""
+    return [n for n in os.listdir(os.path.join(cdir, mode)) if not n.startswith('.')]
+
+
 def load(path):
     recs = OrderedDict()
     cur = None
@@ -45,9 +50,11 @@ def compare_variant(cdir, odir, ext, title, nex):
         b = load(os.path.join(odir, mode + '.rs.out'))
         classes = OrderedDict()
         agree = differ = rs_crash = cpp_crash = 0
-        for name, ra in a.items():
-            rb = b.get(name)
-            sa = ra.get('STATUS', ['?'])[0]
+        # every input, including one with no record on either side (a missing side is MISSING)
+        names = sorted(set(a) | set(b) | set(case_names(cdir, mode)))
+        for name in names:
+            ra, rb = a.get(name), b.get(name)
+            sa = ra.get('STATUS', ['?'])[0] if ra is not None else 'MISSING'
             sb = rb.get('STATUS', ['MISSING'])[0] if rb is not None else 'MISSING'
             if sb.startswith(('CRASH', 'PANIC')):
                 rs_crash += 1
@@ -57,17 +64,18 @@ def compare_variant(cdir, odir, ext, title, nex):
                 agree += 1
                 continue
             differ += 1
-            fields = sorted(k for k in set(ra) | set(rb or {}) if ra.get(k) != (rb or {}).get(k))
+            ea, eb = ra or {}, rb or {}
+            fields = sorted(k for k in set(ea) | set(eb) if ea.get(k) != eb.get(k))
             key = (sa.split(' ')[0], sb.split(' ')[0], tuple(fields))
             if fields == ['ERRMSG']:
-                key += (norm_msg(ra['ERRMSG'][0]) + ' => ' + norm_msg(rb['ERRMSG'][0]),)
+                key += (norm_msg(ea.get('ERRMSG', ['<absent>'])[0]) + ' => ' + norm_msg(eb.get('ERRMSG', ['<absent>'])[0]),)
             if 'ERRCODE' in fields and sa == sb == 'ERR':
-                key += ('code %s vs %s' % (ra['ERRCODE'][0], rb['ERRCODE'][0]),)
+                key += ('code %s vs %s' % (ea.get('ERRCODE', ['<absent>'])[0], eb.get('ERRCODE', ['<absent>'])[0]),)
             classes.setdefault(key, []).append((name, ra, rb))
-        summary.append((mode, len(a), agree, differ, rs_crash, cpp_crash, len(classes)))
+        summary.append((mode, len(names), agree, differ, rs_crash, cpp_crash, len(classes)))
         lines.append('=' * 78)
         lines.append('MODE %s: inputs=%d agree=%d differ=%d rust_crash_or_panic=%d cpp_crash_or_panic=%d classes=%d' %
-                     (mode, len(a), agree, differ, rs_crash, cpp_crash, len(classes)))
+                     (mode, len(names), agree, differ, rs_crash, cpp_crash, len(classes)))
         for n, (key, items) in enumerate(sorted(classes.items(), key=lambda kv: -len(kv[1]))):
             lines.append('-' * 78)
             lines.append('CLASS %s-%d: count=%d cpp=%s rust=%s fields=%s %s' % (mode, n + 1, len(items), key[0], key[1], ','.join(key[2]), ' '.join(key[3:])))
@@ -75,10 +83,11 @@ def compare_variant(cdir, odir, ext, title, nex):
             for name, ra, rb in items[:nex]:
                 data = open(os.path.join(cdir, mode, name), 'rb').read()
                 lines.append('  example %s/%s (%d bytes)%s' % (mode, name, len(data), '' if len(data) > 300 else ' input=' + repr(data)))
-                for k in sorted(set(ra) | set(rb or {})):
-                    if ra.get(k) != (rb or {}).get(k):
-                        va = ' | '.join(ra.get(k, ['<absent>']))
-                        vb = ' | '.join((rb or {}).get(k, ['<absent>']))
+                ea, eb = ra or {}, rb or {}
+                for k in sorted(set(ea) | set(eb)):
+                    if ea.get(k) != eb.get(k):
+                        va = ' | '.join(ea.get(k, ['<absent>']))
+                        vb = ' | '.join(eb.get(k, ['<absent>']))
                         lines.append('    %s cpp : %s' % (k, va[:300]))
                         lines.append('    %s rust: %s' % (k, vb[:300]))
     head = [title, 'mode       inputs   agree   differ  rust_crash  cpp_crash  classes']
@@ -90,6 +99,14 @@ def compare_variant(cdir, odir, ext, title, nex):
 def main():
     cdir, odir, log = sys.argv[1:4]
     nex = int(sys.argv[sys.argv.index('--examples') + 1]) if '--examples' in sys.argv else 3
+    # a lost corpus must not read as 0 inputs and pass: log an ERROR line and exit 1 (as compare_lib B33)
+    missing = [m for m in MODES if not os.path.isdir(os.path.join(cdir, m))]
+    if missing:
+        msg = ['ERROR: case dir missing: ' + os.path.join(cdir, m) for m in missing]
+        with open(log, 'w') as f:
+            f.write('\n'.join(msg) + '\n')
+        print('\n'.join(msg))
+        sys.exit(1)
     head, lines = [], []
     variants = [('cpp', 'STOCK reference build (rusty-transmission/reference:4.1.4) vs Rust release')]
     if os.path.exists(os.path.join(odir, 'benc.cppnofma.out')):

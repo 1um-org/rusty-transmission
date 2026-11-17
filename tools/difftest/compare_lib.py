@@ -4,7 +4,7 @@
 Usage: compare_lib.py WORKDIR LOGFILE
 WORKDIR holds out/<mode>.{cpp,rs}.out (driver records), prog-ref/ and prog-rs/ (whole-program runs),
 cases/ (inputs). Writes the summary and the first examples per difference class to LOGFILE and stdout;
-exits 0 always (the log is the result).
+exits 1 when a cases file is missing or empty (ERROR line in the log), else 0 (the log is the result).
 """
 import os
 import re
@@ -12,6 +12,7 @@ import sys
 
 work, logfile = sys.argv[1], sys.argv[2]
 lines = []
+errors = set()
 
 
 def out(s=""):
@@ -32,13 +33,30 @@ CLASSES = {
 }
 
 
+NAME_ONLY = re.compile(r"name=[^\t]*")
+
+
+def name_only(x):
+    """True when the record is exactly one `name=` field (no second field after a tab)."""
+    return NAME_ONLY.fullmatch(x) is not None
+
+
+def norm_name(x):
+    """The record with its name value replaced, so two records compare equal iff only the name differs."""
+    return re.sub(r"^name=[^\t]*", "name=", x)
+
+
 def classify(mode, c, r, case_hex=""):
     if mode in ("pct", "values"):
-        if re.search(r"\bnan\b", c) and re.search(r"\bNaN\b", r) or re.search(r"-nan", c) and re.search(r"NaN", r):
+        # only the nan token may differ: C++ `nan`/`-nan` against Rust `NaN`
+        if re.sub(r"-?nan", "NaN", c) == r:
             return "fmt-nan"
     if mode == "clients" and case_hex.startswith(("2d5754", "4d", "51")):
-        # peer ids under the prefix pairs -WT/-WT-, M/Mbrst, Q/QVOD
-        return "clients-equal_range"
+        # peer ids under the prefix pairs -WT/-WT-, M/Mbrst, Q/QVOD. A record must be exactly one
+        # `name=<value>` field (no tab-separated second field); with the name value normalised away
+        # both sides must then be equal, i.e. the client name is the only thing that differs.
+        if name_only(c) and name_only(r) and norm_name(c) == norm_name(r):
+            return "clients-equal_range"
     return "UNCLASSIFIED"
 
 
@@ -57,7 +75,11 @@ def read_records(path):
 
 def read_cases(mode):
     p = os.path.join(work, "cases", mode + ".cases")
-    return open(p, encoding="utf-8").read().splitlines() if os.path.exists(p) else []
+    if not os.path.exists(p) or os.path.getsize(p) == 0:
+        # a lost corpus must not read as 0 cases and pass
+        errors.add("cases/%s.cases missing or empty" % mode)
+        return []
+    return open(p, encoding="utf-8").read().splitlines()
 
 
 MODES = [
@@ -318,4 +340,7 @@ out("  Rust (session.rs)        : %s" % " ".join(r))
 out("  result: %s" % ("agree" if c and c == r else "DIFFER"))
 out()
 out("unclassified driver differences: %d" % total_unclass)
+for e in sorted(errors):
+    out("ERROR: " + e)
 open(logfile, "w").write("\n".join(lines) + "\n")
+sys.exit(1 if errors else 0)

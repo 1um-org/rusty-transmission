@@ -14,6 +14,11 @@ from collections import OrderedDict
 MODES = ['compact', 'bitfield', 'clientid', 'mse', 'announce', 'scrape', 'msgs', 'handshake']
 
 
+def case_names(cdir, mode):
+    """Input names of a mode; dot-files (e.g. .DS_Store) are not inputs."""
+    return [n for n in os.listdir(os.path.join(cdir, mode)) if not n.startswith('.')]
+
+
 def load(path):
     recs = OrderedDict()
     cur = None
@@ -81,9 +86,11 @@ def compare(cdir, odir, ext, nex):
         classes = OrderedDict()
         agree = differ = rs_crash = cpp_crash = 0
         mixes = {}
-        for name, ra in a.items():
-            rb = b.get(name)
-            mixes[mix(mode, ra)] = mixes.get(mix(mode, ra), 0) + 1
+        # every input, including one with no record on either side (a missing side is MISSING)
+        names = sorted(set(a) | set(b) | set(case_names(cdir, mode)))
+        for name in names:
+            ra, rb = a.get(name), b.get(name)
+            mixes[mix(mode, ra or {})] = mixes.get(mix(mode, ra or {}), 0) + 1
             if label(rb) in ('CRASH', 'PANIC'):
                 rs_crash += 1
             if label(ra) in ('CRASH', 'PANIC'):
@@ -95,12 +102,13 @@ def compare(cdir, odir, ext, nex):
                 agree += 1
                 continue
             differ += 1
-            fields = sorted(k for k in set(ra) | set(rb or {}) if ra.get(k) != (rb or {}).get(k))
+            ea, eb = ra or {}, rb or {}
+            fields = sorted(k for k in set(ea) | set(eb) if ea.get(k) != eb.get(k))
             key = (label(ra), label(rb), tuple(fields))
             classes.setdefault(key, []).append((name, ra, rb))
-        head.append('%-9s %7d %7d %8d %11d %10d %8d   %s' % (mode, len(a), agree, differ, rs_crash, cpp_crash, len(classes), ' '.join('%s=%d' % kv for kv in sorted(mixes.items()))))
+        head.append('%-9s %7d %7d %8d %11d %10d %8d   %s' % (mode, len(names), agree, differ, rs_crash, cpp_crash, len(classes), ' '.join('%s=%d' % kv for kv in sorted(mixes.items()))))
         lines.append('=' * 78)
-        lines.append('MODE %s: inputs=%d agree=%d differ=%d rust_crash_or_panic=%d cpp_crash_or_panic=%d classes=%d' % (mode, len(a), agree, differ, rs_crash, cpp_crash, len(classes)))
+        lines.append('MODE %s: inputs=%d agree=%d differ=%d rust_crash_or_panic=%d cpp_crash_or_panic=%d classes=%d' % (mode, len(names), agree, differ, rs_crash, cpp_crash, len(classes)))
         for n, (key, items) in enumerate(sorted(classes.items(), key=lambda kv: -len(kv[1]))):
             lines.append('-' * 78)
             lines.append('CLASS %s-%d: count=%d cpp=%s rust=%s fields=%s' % (mode, n + 1, len(items), key[0], key[1], ','.join(key[2])))
@@ -108,10 +116,11 @@ def compare(cdir, odir, ext, nex):
             for name, ra, rb in items[:nex]:
                 data = open(os.path.join(cdir, mode, name), 'rb').read()
                 lines.append('  example %s/%s (%d bytes)%s' % (mode, name, len(data), '' if len(data) > 200 else ' input=' + data.hex()))
-                for k in sorted(set(ra) | set(rb or {})):
-                    if ra.get(k) != (rb or {}).get(k):
-                        va = ' | '.join(ra.get(k, ['<absent>']))
-                        vb = ' | '.join((rb or {}).get(k, ['<absent>']))
+                ea, eb = ra or {}, rb or {}
+                for k in sorted(set(ea) | set(eb)):
+                    if ea.get(k) != eb.get(k):
+                        va = ' | '.join(ea.get(k, ['<absent>']))
+                        vb = ' | '.join(eb.get(k, ['<absent>']))
                         lines.append('    %s cpp : %s' % (k, va[:300]))
                         lines.append('    %s rust: %s' % (k, vb[:300]))
     return head, lines
@@ -120,6 +129,14 @@ def compare(cdir, odir, ext, nex):
 def main():
     cdir, odir, log = sys.argv[1:4]
     nex = int(sys.argv[sys.argv.index('--examples') + 1]) if '--examples' in sys.argv else 3
+    # a lost corpus must not read as 0 inputs and pass: log an ERROR line and exit 1 (as compare_lib B33)
+    missing = [m for m in MODES if not os.path.isdir(os.path.join(cdir, m))]
+    if missing:
+        msg = ['ERROR: case dir missing: ' + os.path.join(cdir, m) for m in missing]
+        with open(log, 'w') as f:
+            f.write('\n'.join(msg) + '\n')
+        print('\n'.join(msg))
+        sys.exit(1)
     head, lines = compare(cdir, odir, 'rs', nex)
     head = ['C++ reference (rusty-transmission/reference:4.1.4, -DNDEBUG) vs Rust release', ''] + head
     head.append('')
