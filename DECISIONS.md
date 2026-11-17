@@ -290,3 +290,4 @@ Format: `D-NNN (phase, date): decision. Reason.` Append only; supersede by a new
 - D-1405 (audit, 2026-11-17, COORD 8): **B01 closed.** Batch-end ci.sh and docker-ci (linux/amd64, linux/arm64) PASS at d472cab (logs 62a4b62); handover/audit-batch-B01.md (08338ec).
 - D-1406 (audit, 2026-11-17, COORD 8): **B02 tool/script units are not upstream ports**: no `//|` mapping and no DEVIATIONS/UPSTREAM_BUGS rows unless a product crate's behaviour changes.
 - D-1416 (audit, 2026-11-17, COORD 8): **BUG-53/61 reached port before the B02 batch gate** (5b8c695..1eca8c8): its worker missed the D-626 redirect; its own G0/GL/GP/GPe passed; kept as is (no rewrite of port, fmt/clippy fix-ups stay separate commits); re-covered by the B02 batch gate run.
+- D-1417 (audit, 2026-11-17, COORD 8): **The user's uncollected long soak in target/soak-long (started 2026-11-16) is left untouched**; batch-gate soak-long runs use a worktree's own target/soak-long.
