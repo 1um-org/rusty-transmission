@@ -289,7 +289,7 @@ TEST_F!(RenameTest, singleFilenameTorrent, |this| {
     let file_count_now = unsafe { (*tor).file_count() };
     EXPECT_EQ!(1, file_count_now);
 //|     EXPECT_STREQ("hello-world.txt", tr_torrentFile(tor, 0).name);
-    EXPECT_STREQ!(c"hello-world.txt".as_ptr(), tr_torrentFile(tor, 0).name);
+    EXPECT_STREQ!(c"hello-world.txt", cs_opt(tr_torrentFile(tor, 0).name));
 //|
 //|     // sanity check the (empty) stats
 //|     blockingTorrentVerify(tor);
@@ -342,7 +342,7 @@ TEST_F!(RenameTest, singleFilenameTorrent, |this| {
 //|     EXPECT_EQ(EINVAL, torrentRenameAndWait(tor, "hello-world.txt", "hello/world.txt"));
     EXPECT_EQ!(libc::EINVAL, RenameTest::torrentRenameAndWait(tor, c"hello-world.txt".as_ptr(), c"hello/world.txt".as_ptr()));
 //|     EXPECT_STREQ("hello-world.txt", tr_torrentFile(tor, 0).name);
-    EXPECT_STREQ!(c"hello-world.txt".as_ptr(), tr_torrentFile(tor, 0).name);
+    EXPECT_STREQ!(c"hello-world.txt", cs_opt(tr_torrentFile(tor, 0).name));
 //|
 //|     /***
 //|     ****  Now try a rename that should succeed
@@ -354,15 +354,15 @@ TEST_F!(RenameTest, singleFilenameTorrent, |this| {
 //|     EXPECT_TRUE(tr_sys_path_exists(tmpstr));
     EXPECT_TRUE!(tr_sys_path_exists__2(&tmpstr, None));
 //|     EXPECT_STREQ("hello-world.txt", tr_torrentName(tor));
-    EXPECT_STREQ!(c"hello-world.txt".as_ptr(), tr_torrentName(tor));
+    EXPECT_STREQ!(c"hello-world.txt", cs_opt(tr_torrentName(tor)));
 //|     EXPECT_EQ(0, torrentRenameAndWait(tor, tr_torrentName(tor), "foobar"));
     EXPECT_EQ!(0, RenameTest::torrentRenameAndWait(tor, tr_torrentName(tor), c"foobar".as_ptr()));
 //|     EXPECT_FALSE(tr_sys_path_exists(tmpstr)); // confirm the old filename can't be found
     EXPECT_FALSE!(tr_sys_path_exists__2(&tmpstr, None));
 //|     EXPECT_STREQ("foobar", tr_torrentName(tor)); // confirm the torrent's name is now 'foobar'
-    EXPECT_STREQ!(c"foobar".as_ptr(), tr_torrentName(tor));
+    EXPECT_STREQ!(c"foobar", cs_opt(tr_torrentName(tor)));
 //|     EXPECT_STREQ("foobar", tr_torrentFile(tor, 0).name); // confirm the file's name is now 'foobar'
-    EXPECT_STREQ!(c"foobar".as_ptr(), tr_torrentFile(tor, 0).name);
+    EXPECT_STREQ!(c"foobar", cs_opt(tr_torrentFile(tor, 0).name));
 //|     auto const torrent_filename = tr_torrentFilename(tor);
     let torrent_filename = tr_torrentFilename(tor);
 //|     EXPECT_EQ(std::string::npos, torrent_filename.find("foobar")); // confirm torrent file hasn't changed
@@ -387,7 +387,7 @@ TEST_F!(RenameTest, singleFilenameTorrent, |this| {
     // SAFETY: ctor is live; it is freed only in the cleanup at the end of the test.
     let loaded = resume::load(tor, &mut resume_helper, resume::All, unsafe { &*ctor });
 //|     EXPECT_STREQ("foobar", tr_torrentName(tor));
-    EXPECT_STREQ!(c"foobar".as_ptr(), tr_torrentName(tor));
+    EXPECT_STREQ!(c"foobar", cs_opt(tr_torrentName(tor)));
 //|     EXPECT_NE(decltype(loaded){ 0 }, (loaded & tr_resume::Name));
     EXPECT_NE!(0, loaded & resume::Name);
 //|
@@ -405,9 +405,9 @@ TEST_F!(RenameTest, singleFilenameTorrent, |this| {
 //|     EXPECT_FALSE(tr_sys_path_exists(tmpstr));
     EXPECT_FALSE!(tr_sys_path_exists__2(&tmpstr, None));
 //|     EXPECT_STREQ("hello-world.txt", tr_torrentName(tor));
-    EXPECT_STREQ!(c"hello-world.txt".as_ptr(), tr_torrentName(tor));
+    EXPECT_STREQ!(c"hello-world.txt", cs_opt(tr_torrentName(tor)));
 //|     EXPECT_STREQ("hello-world.txt", tr_torrentFile(tor, 0).name);
-    EXPECT_STREQ!(c"hello-world.txt".as_ptr(), tr_torrentFile(tor, 0).name);
+    EXPECT_STREQ!(c"hello-world.txt", cs_opt(tr_torrentFile(tor, 0).name));
 //|     EXPECT_TRUE(testFileExistsAndConsistsOfThisString(tor, 0, "hello, world!\n"));
     EXPECT_TRUE!(RenameTest::testFileExistsAndConsistsOfThisString(tor, 0, sv!("hello, world!\n")));
 //|
@@ -473,7 +473,7 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
 //|
 //|     // sanity check the info
 //|     EXPECT_STREQ("Felidae", tr_torrentName(tor));
-    EXPECT_STREQ!(c"Felidae".as_ptr(), tr_torrentName(tor));
+    EXPECT_STREQ!(c"Felidae", cs_opt(tr_torrentName(tor)));
 //|     EXPECT_EQ(TotalSize, tor->total_size());
     // SAFETY: tor is the live torrent from the setup above; it is removed only at the end of this test.
     let total_size_now = unsafe { (*tor).total_size() };
@@ -535,7 +535,7 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
 //|     EXPECT_EQ(0, torrentRenameAndWait(tor, "Felidae/Felinae/Felis/catus/Kyphi", "placeholder"));
     EXPECT_EQ!(0, RenameTest::torrentRenameAndWait(tor, c"Felidae/Felinae/Felis/catus/Kyphi".as_ptr(), c"placeholder".as_ptr()));
 //|     EXPECT_STREQ("Felidae/Felinae/Felis/catus/placeholder", tr_torrentFile(tor, 1).name);
-    EXPECT_STREQ!(c"Felidae/Felinae/Felis/catus/placeholder".as_ptr(), tr_torrentFile(tor, 1).name);
+    EXPECT_STREQ!(c"Felidae/Felinae/Felis/catus/placeholder", cs_opt(tr_torrentFile(tor, 1).name));
 //|     EXPECT_TRUE(testFileExistsAndConsistsOfThisString(tor, 1, "Inquisitive\n"));
     EXPECT_TRUE!(RenameTest::testFileExistsAndConsistsOfThisString(tor, 1, sv!("Inquisitive\n")));
 //|
@@ -543,7 +543,7 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
 //|     EXPECT_EQ(0, torrentRenameAndWait(tor, "Felidae/Felinae/Felis/catus/placeholder", "Kyphi"));
     EXPECT_EQ!(0, RenameTest::torrentRenameAndWait(tor, c"Felidae/Felinae/Felis/catus/placeholder".as_ptr(), c"Kyphi".as_ptr()));
 //|     EXPECT_STREQ("Felidae/Felinae/Felis/catus/Kyphi", tr_torrentFile(tor, 1).name);
-    EXPECT_STREQ!(c"Felidae/Felinae/Felis/catus/Kyphi".as_ptr(), tr_torrentFile(tor, 1).name);
+    EXPECT_STREQ!(c"Felidae/Felinae/Felis/catus/Kyphi", cs_opt(tr_torrentFile(tor, 1).name));
 //|     testFileExistsAndConsistsOfThisString(tor, 1, "Inquisitive\n");
     RenameTest::testFileExistsAndConsistsOfThisString(tor, 1, sv!("Inquisitive\n"));
 //|
@@ -555,9 +555,9 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
     let name0 = unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, 0).name) };
     EXPECT_EQ!(ExpectedFiles[0], name0.to_bytes());
 //|     EXPECT_STREQ("Felidae/Felinae/Felis/placeholder/Kyphi", tr_torrentFile(tor, 1).name);
-    EXPECT_STREQ!(c"Felidae/Felinae/Felis/placeholder/Kyphi".as_ptr(), tr_torrentFile(tor, 1).name);
+    EXPECT_STREQ!(c"Felidae/Felinae/Felis/placeholder/Kyphi", cs_opt(tr_torrentFile(tor, 1).name));
 //|     EXPECT_STREQ("Felidae/Felinae/Felis/placeholder/Saffron", tr_torrentFile(tor, 2).name);
-    EXPECT_STREQ!(c"Felidae/Felinae/Felis/placeholder/Saffron".as_ptr(), tr_torrentFile(tor, 2).name);
+    EXPECT_STREQ!(c"Felidae/Felinae/Felis/placeholder/Saffron", cs_opt(tr_torrentFile(tor, 2).name));
 //|     EXPECT_EQ(ExpectedFiles[3], tr_torrentFile(tor, 3).name);
     // SAFETY: the name is a NUL-terminated string that the live torrent owns.
     let name3 = unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, 3).name) };
@@ -587,9 +587,9 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
     let name0 = unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, 0).name) };
     EXPECT_EQ!(ExpectedFiles[0], name0.to_bytes());
 //|     EXPECT_STREQ("Felidae/Felinae/Felis/placeholder/Kyphi", tr_torrentFile(tor, 1).name);
-    EXPECT_STREQ!(c"Felidae/Felinae/Felis/placeholder/Kyphi".as_ptr(), tr_torrentFile(tor, 1).name);
+    EXPECT_STREQ!(c"Felidae/Felinae/Felis/placeholder/Kyphi", cs_opt(tr_torrentFile(tor, 1).name));
 //|     EXPECT_STREQ("Felidae/Felinae/Felis/placeholder/Saffron", tr_torrentFile(tor, 2).name);
-    EXPECT_STREQ!(c"Felidae/Felinae/Felis/placeholder/Saffron".as_ptr(), tr_torrentFile(tor, 2).name);
+    EXPECT_STREQ!(c"Felidae/Felinae/Felis/placeholder/Saffron", cs_opt(tr_torrentFile(tor, 2).name));
 //|     EXPECT_EQ(ExpectedFiles[3], tr_torrentFile(tor, 3).name);
     // SAFETY: the name is a NUL-terminated string that the live torrent owns.
     let name3 = unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, 3).name) };
@@ -662,9 +662,9 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
     let name0 = unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, 0).name) };
     EXPECT_EQ!(ExpectedFiles[0], name0.to_bytes());
 //|     EXPECT_STREQ("Felidae/Felinae/Felis/foo/Kyphi", tr_torrentFile(tor, 1).name);
-    EXPECT_STREQ!(c"Felidae/Felinae/Felis/foo/Kyphi".as_ptr(), tr_torrentFile(tor, 1).name);
+    EXPECT_STREQ!(c"Felidae/Felinae/Felis/foo/Kyphi", cs_opt(tr_torrentFile(tor, 1).name));
 //|     EXPECT_STREQ("Felidae/Felinae/Felis/foo/Saffron", tr_torrentFile(tor, 2).name);
-    EXPECT_STREQ!(c"Felidae/Felinae/Felis/foo/Saffron".as_ptr(), tr_torrentFile(tor, 2).name);
+    EXPECT_STREQ!(c"Felidae/Felinae/Felis/foo/Saffron", cs_opt(tr_torrentFile(tor, 2).name));
 //|     EXPECT_EQ(ExpectedFiles[3], tr_torrentFile(tor, 3).name);
     // SAFETY: the name is a NUL-terminated string that the live torrent owns.
     let name3 = unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, 3).name) };
@@ -704,7 +704,7 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
     let mut i: tr_file_index_t = 0;
     while i < 4 {
 //|         EXPECT_STREQ(strings[i], tr_torrentFile(tor, i).name);
-        EXPECT_STREQ!(strings[i], tr_torrentFile(tor, i).name);
+        EXPECT_STREQ!(cs_opt(strings[i]), cs_opt(tr_torrentFile(tor, i).name));
 //|         testFileExistsAndConsistsOfThisString(tor, i, ExpectedContents[i]);
         RenameTest::testFileExistsAndConsistsOfThisString(tor, i, ExpectedContents[i]);
 //|     }
@@ -732,7 +732,7 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
     let mut i: tr_file_index_t = 0;
     while i < 4 {
 //|         EXPECT_STREQ(strings[i], tr_torrentFile(tor, i).name);
-        EXPECT_STREQ!(strings[i], tr_torrentFile(tor, i).name);
+        EXPECT_STREQ!(cs_opt(strings[i]), cs_opt(tr_torrentFile(tor, i).name));
 //|         testFileExistsAndConsistsOfThisString(tor, i, ExpectedContents[i]);
         RenameTest::testFileExistsAndConsistsOfThisString(tor, i, ExpectedContents[i]);
 //|     }
@@ -768,19 +768,19 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
 //|     EXPECT_EQ(EINVAL, torrentRenameAndWait(tor, "Feli", "FelidaeX"));
     EXPECT_EQ!(libc::EINVAL, RenameTest::torrentRenameAndWait(tor, c"Feli".as_ptr(), c"FelidaeX".as_ptr()));
 //|     EXPECT_STREQ("Felidae", tr_torrentName(tor));
-    EXPECT_STREQ!(c"Felidae".as_ptr(), tr_torrentName(tor));
+    EXPECT_STREQ!(c"Felidae", cs_opt(tr_torrentName(tor)));
 //|
 //|     // rename false path
 //|     EXPECT_EQ(EINVAL, torrentRenameAndWait(tor, "Felidae/FelinaeX", "Genus Felinae"));
     EXPECT_EQ!(libc::EINVAL, RenameTest::torrentRenameAndWait(tor, c"Felidae/FelinaeX".as_ptr(), c"Genus Felinae".as_ptr()));
 //|     EXPECT_STREQ("Felidae", tr_torrentName(tor));
-    EXPECT_STREQ!(c"Felidae".as_ptr(), tr_torrentName(tor));
+    EXPECT_STREQ!(c"Felidae", cs_opt(tr_torrentName(tor)));
 //|
 //|     // rename filename collision
 //|     EXPECT_EQ(EINVAL, torrentRenameAndWait(tor, "Felidae/Felinae/Felis/catus/Kyphi", "Saffron"));
     EXPECT_EQ!(libc::EINVAL, RenameTest::torrentRenameAndWait(tor, c"Felidae/Felinae/Felis/catus/Kyphi".as_ptr(), c"Saffron".as_ptr()));
 //|     EXPECT_STREQ("Felidae", tr_torrentName(tor));
-    EXPECT_STREQ!(c"Felidae".as_ptr(), tr_torrentName(tor));
+    EXPECT_STREQ!(c"Felidae", cs_opt(tr_torrentName(tor)));
 //|     /***
 //|     ****
 //|     ***/

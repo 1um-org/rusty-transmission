@@ -146,12 +146,12 @@ TEST_F!(TorrentsTest, invalidArgsAreLogged, |this| {
     expected_log_size += 1;
 //|
 //|     EXPECT_STREQ("", tr_torrentGetDownloadDir(nullptr));
-    EXPECT_STREQ!(c"".as_ptr(), tr_torrentGetDownloadDir(std::ptr::null()));
+    EXPECT_STREQ!(c"", cs_opt(tr_torrentGetDownloadDir(std::ptr::null())));
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     EXPECT_STREQ("", tr_torrentGetCurrentDir(nullptr));
-    EXPECT_STREQ!(c"".as_ptr(), tr_torrentGetCurrentDir(std::ptr::null()));
+    EXPECT_STREQ!(c"", cs_opt(tr_torrentGetCurrentDir(std::ptr::null())));
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|

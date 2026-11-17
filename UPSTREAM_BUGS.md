@@ -917,3 +917,5 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 
 - UB-torrent_metainfo-002: fixed in P6 (U-F, 8025356, 52b7326). A piece length outside 1..=u32::MAX is rejected with EINVAL "invalid 'piece length': <value>". Test `TorrentMetainfoTest.p6PieceLengthOutOfRangeIsRejected`. DEV torrent_metainfo.013.
 - UB-torrent_magnet-001: fixed in P6 (U-F, 8025356, 52b7326). The webseed list is saved as `url-list` in the synthetic metainfo. Test `TorrentMagnetTest.p6WebseedsAreSavedAsUrlList`. DEV torrent_magnet.108.
+- UB-tr_strbuf-001: fixed in audit (BUG-50a). The move constructor and move assignment re-terminate the moved-from buffer (ensure_sz on the source). Test `StrbufTest.movedFromStaysNulTerminated`. DEV tr_strbuf.021, tr_strbuf.022.
+- UB-getopt_test-001: fixed in audit (BUG-50a). runTest reads expected_c/expected_args with `get(n)` (bounds-checked), so a failed `EXPECT_LT(n, expected_n)` no longer reads past the arrays; the C string arguments are `&CStr`/`Option<&CStr>` end to end. Covered by the getopt tests in tests/getopt_test.rs.

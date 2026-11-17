@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 TEST!(ShimDemo, plain, {
     EXPECT_TRUE!(1 + 1 == 2);
     EXPECT_EQ!(sv!("abc").len(), 3);
-    EXPECT_STREQ!(c"x".as_ptr(), c"x".as_ptr());
+    EXPECT_STREQ!(c"x", c"x");
 });
 
 // D-038: attributes are emitted on the generated #[test] fn. The body panics, so this test

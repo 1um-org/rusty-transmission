@@ -270,7 +270,7 @@ extern "C" {
 
 /// Writes `bytes` through the C stdio stream `stream` (D-045): `libc::fwrite`, so that output
 /// interleaves with `printf`/`fputs` exactly as upstream's `fmt::print` does.
-pub fn c_stdio_write(stream: *mut libc::FILE, bytes: &[u8]) {
+fn c_stdio_write(stream: *mut libc::FILE, bytes: &[u8]) {
     if bytes.is_empty() {
         return;
     }

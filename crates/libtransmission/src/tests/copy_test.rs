@@ -47,7 +47,7 @@ use super::test_fixtures::*;
 impl CopyTest {
     pub(crate) fn testImpl(&mut self, filename1: *const c_char, filename2: *const c_char, file_length: usize) {
 //|         auto const path1 = tr_pathbuf{ sandboxDir(), '/', filename1 };
-        let path1 = tr_pathbuf::new__2((&self.base.sandboxDir(), &b'/', &(filename1 as *const u8)));
+        let path1 = tr_pathbuf::new__2((&self.base.sandboxDir(), &b'/', &cs(filename1)));
 //|
 //|         /* Create a file. */
 //|         auto contents = std::vector<char>{};
@@ -60,7 +60,7 @@ impl CopyTest {
         SandboxedTest::createFileWithContents(path1.sv(), contents.as_ptr() as *const c_void, contents.len());
 //|
 //|         auto const path2 = tr_pathbuf{ sandboxDir(), '/', filename2 };
-        let path2 = tr_pathbuf::new__2((&self.base.sandboxDir(), &b'/', &(filename2 as *const u8)));
+        let path2 = tr_pathbuf::new__2((&self.base.sandboxDir(), &b'/', &cs(filename2)));
 //|
 //|         /* Copy it. */
 //|         auto error = tr_error{};

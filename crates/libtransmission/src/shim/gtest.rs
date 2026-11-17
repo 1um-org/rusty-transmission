@@ -404,19 +404,16 @@ macro_rules! ASSERT_GE {
 pub trait CharPtr: Copy {
     fn as_bytes_opt(self) -> Option<Vec<u8>>;
 }
-macro_rules! charptr {
-    ($($t:ty),*) => {$(
-        impl CharPtr for $t {
-            fn as_bytes_opt(self) -> Option<Vec<u8>> {
-                if self.is_null() { None } else {
-                    // SAFETY: the test passes a NUL-terminated C string.
-                    Some(unsafe { CStr::from_ptr(self as *const std::os::raw::c_char) }.to_bytes().to_vec())
-                }
-            }
-        }
-    )*};
+impl CharPtr for &CStr {
+    fn as_bytes_opt(self) -> Option<Vec<u8>> {
+        Some(self.to_bytes().to_vec())
+    }
 }
-charptr!(*const i8, *mut i8, *const u8, *mut u8);
+impl CharPtr for Option<&CStr> {
+    fn as_bytes_opt(self) -> Option<Vec<u8>> {
+        self.map(|c| c.to_bytes().to_vec())
+    }
+}
 
 pub fn __streq<A: CharPtr, B: CharPtr>(a: A, b: B) -> Result<(), String> {
     let (x, y) = (a.as_bytes_opt(), b.as_bytes_opt());
@@ -868,11 +865,8 @@ mod tests {
             EXPECT_DOUBLE_EQ!(0.1 + 0.2, 0.3);
             EXPECT_FLOAT_EQ!(1.0f32, 1.0f32);
             EXPECT_NEAR!(1.0, 1.05, 0.1);
-            EXPECT_STREQ!(c"abc".as_ptr(), c"abc".as_ptr());
-            EXPECT_STREQ!(
-                std::ptr::null::<std::os::raw::c_char>(),
-                std::ptr::null::<std::os::raw::c_char>()
-            );
+            EXPECT_STREQ!(c"abc", c"abc");
+            EXPECT_STREQ!(None::<&CStr>, None::<&CStr>);
         });
     }
 
@@ -882,8 +876,8 @@ mod tests {
             run_test("S", "num", || {
                 EXPECT_DOUBLE_EQ!(1.0, 1.1);
                 EXPECT_NEAR!(1.0, 2.0, 0.5);
-                EXPECT_STREQ!(c"a".as_ptr(), c"b".as_ptr());
-                EXPECT_STREQ!(c"a".as_ptr(), std::ptr::null::<std::os::raw::c_char>());
+                EXPECT_STREQ!(c"a", c"b");
+                EXPECT_STREQ!(c"a", None::<&CStr>);
             })
         });
         assert!(msg.contains("4 failure(s)"), "{msg}");

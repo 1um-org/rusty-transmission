@@ -831,7 +831,7 @@ impl SessionTest {
 //|                 auto const suffix = std::string_view{ partial ? ".part" : "" };
                     let suffix: &[u8] = if partial { b".part" } else { b"" };
 //|                 auto const filename = tr_pathbuf{ base, '/', subpath, suffix };
-                    let filename = tr_pathbuf::new__2((&(base as *const u8), &b'/', subpath, suffix));
+                    let filename = tr_pathbuf::new__2((&cs(base), &b'/', subpath, suffix));
 //|
 //|                 auto dirname = tr_pathbuf{ filename.sv() };
                     let mut dirname = tr_pathbuf::new__2((filename.sv(),));
@@ -1126,3 +1126,18 @@ impl Fixture for SessionTest {
 //|
 //| } // namespace libtransmission::test
 // [no-equivalent: namespace flattened]
+
+/// Borrow a C string from a raw `char*` produced by the C-shaped test APIs; null reads as "".
+pub(crate) fn cs<'a>(p: *const c_char) -> &'a std::ffi::CStr {
+    if p.is_null() {
+        return c"";
+    }
+    // SAFETY: callers pass NUL-terminated strings that outlive the returned borrow (test-only helper).
+    unsafe { std::ffi::CStr::from_ptr(p) }
+}
+
+/// Like `cs`, but keeps a null pointer as `None` (for `EXPECT_STREQ`).
+pub(crate) fn cs_opt<'a>(p: *const c_char) -> Option<&'a std::ffi::CStr> {
+    // SAFETY: callers pass null or a NUL-terminated string that outlives the borrow (test-only helper).
+    if p.is_null() { None } else { Some(unsafe { std::ffi::CStr::from_ptr(p) }) }
+}

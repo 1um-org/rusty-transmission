@@ -87,25 +87,25 @@ type Arg = tr_option__Arg;
 //| auto constexpr Options = std::array<tr_option, 10>{ {
 const Options: [tr_option; 10] = [
 //|     { 'p', "private", "Allow this torrent to only be used with the specified tracker(s)", "p", Arg::None, nullptr },
-    tr_option { val: b'p' as i32, longName: c"private".as_ptr(), description: c"Allow this torrent to only be used with the specified tracker(s)".as_ptr(), shortName: c"p".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+    tr_option { val: b'p' as i32, longName: b"private", description: b"Allow this torrent to only be used with the specified tracker(s)", shortName: b"p", arg: Arg::None, argName: b"" },
 //|     { 'r', "source", "Set the source for private trackers", "r", Arg::Required, "<source>" },
-    tr_option { val: b'r' as i32, longName: c"source".as_ptr(), description: c"Set the source for private trackers".as_ptr(), shortName: c"r".as_ptr(), arg: Arg::Required, argName: c"<source>".as_ptr() },
+    tr_option { val: b'r' as i32, longName: b"source", description: b"Set the source for private trackers", shortName: b"r", arg: Arg::Required, argName: b"<source>" },
 //|     { 'o', "outfile", "Save the generated .torrent to this filename", "o", Arg::Required, "<file>" },
-    tr_option { val: b'o' as i32, longName: c"outfile".as_ptr(), description: c"Save the generated .torrent to this filename".as_ptr(), shortName: c"o".as_ptr(), arg: Arg::Required, argName: c"<file>".as_ptr() },
+    tr_option { val: b'o' as i32, longName: b"outfile", description: b"Save the generated .torrent to this filename", shortName: b"o", arg: Arg::Required, argName: b"<file>" },
 //|     { 's', "piecesize", "Set the piece size in KiB, overriding the preferred default", "s", Arg::Required, "<KiB>" },
-    tr_option { val: b's' as i32, longName: c"piecesize".as_ptr(), description: c"Set the piece size in KiB, overriding the preferred default".as_ptr(), shortName: c"s".as_ptr(), arg: Arg::Required, argName: c"<KiB>".as_ptr() },
+    tr_option { val: b's' as i32, longName: b"piecesize", description: b"Set the piece size in KiB, overriding the preferred default", shortName: b"s", arg: Arg::Required, argName: b"<KiB>" },
 //|     { 'c', "comment", "Add a comment", "c", Arg::Required, "<comment>" },
-    tr_option { val: b'c' as i32, longName: c"comment".as_ptr(), description: c"Add a comment".as_ptr(), shortName: c"c".as_ptr(), arg: Arg::Required, argName: c"<comment>".as_ptr() },
+    tr_option { val: b'c' as i32, longName: b"comment", description: b"Add a comment", shortName: b"c", arg: Arg::Required, argName: b"<comment>" },
 //|     { 't', "tracker", "Add a tracker's announce URL", "t", Arg::Required, "<url>" },
-    tr_option { val: b't' as i32, longName: c"tracker".as_ptr(), description: c"Add a tracker's announce URL".as_ptr(), shortName: c"t".as_ptr(), arg: Arg::Required, argName: c"<url>".as_ptr() },
+    tr_option { val: b't' as i32, longName: b"tracker", description: b"Add a tracker's announce URL", shortName: b"t", arg: Arg::Required, argName: b"<url>" },
 //|     { 'w', "webseed", "Add a webseed URL", "w", Arg::Required, "<url>" },
-    tr_option { val: b'w' as i32, longName: c"webseed".as_ptr(), description: c"Add a webseed URL".as_ptr(), shortName: c"w".as_ptr(), arg: Arg::Required, argName: c"<url>".as_ptr() },
+    tr_option { val: b'w' as i32, longName: b"webseed", description: b"Add a webseed URL", shortName: b"w", arg: Arg::Required, argName: b"<url>" },
 //|     { 'x', "anonymize", R"(Omit "Creation date" and "Created by" info)", nullptr, Arg::None, nullptr },
-    tr_option { val: b'x' as i32, longName: c"anonymize".as_ptr(), description: c"Omit \"Creation date\" and \"Created by\" info".as_ptr(), shortName: std::ptr::null(), arg: Arg::None, argName: std::ptr::null() },
+    tr_option { val: b'x' as i32, longName: b"anonymize", description: b"Omit \"Creation date\" and \"Created by\" info", shortName: b"", arg: Arg::None, argName: b"" },
 //|     { 'V', "version", "Show version number and exit", "V", Arg::None, nullptr },
-    tr_option { val: b'V' as i32, longName: c"version".as_ptr(), description: c"Show version number and exit".as_ptr(), shortName: c"V".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+    tr_option { val: b'V' as i32, longName: b"version", description: b"Show version number and exit", shortName: b"V", arg: Arg::None, argName: b"" },
 //|     { 0, nullptr, nullptr, nullptr, Arg::None, nullptr },
-    tr_option { val: 0, longName: std::ptr::null(), description: std::ptr::null(), shortName: std::ptr::null(), arg: Arg::None, argName: std::ptr::null() },
+    tr_option { val: 0, longName: b"", description: b"", shortName: b"", arg: Arg::None, argName: b"" },
 //| } };
 ];
 //| static_assert(Options[std::size(Options) - 2].val != 0);
@@ -185,14 +185,14 @@ fn optarg_sv(optarg: *const c_char) -> &'static [u8] {
 /// tr_getopt with this program's Usage and Options.
 fn getopt(argc: i32, argv: *const *const c_char, optarg: &mut *const c_char) -> i32 {
     // SAFETY: Usage and Options are constants that outlive the call, argv is the caller's argv, and tr_getopt only reads them and stores into optarg a pointer into argv.
-    unsafe { tr_getopt(Usage.as_ptr(), argc, argv, Options.as_ptr(), optarg) }
+    unsafe { tr_getopt_argv(Usage.to_bytes(), argc, argv, &Options, optarg) }
 }
 
 // [deviation: create.100]
 /// tr_getopt_usage with this program's MyName, Usage and Options.
 fn getopt_usage() {
     // SAFETY: MyName and Usage are NUL-terminated constants and Options is a constant that outlive the call.
-    unsafe { tr_getopt_usage(shim::strings::c_str(MyName).as_ptr(), Usage.as_ptr(), Options.as_ptr()) }
+    unsafe { tr_getopt_usage(shim::strings::c_str(MyName).to_bytes(), Usage.to_bytes(), &Options) }
 }
 
 // [deviation: create.100]

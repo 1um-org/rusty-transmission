@@ -65,28 +65,24 @@ TEST_F!(StrbufTest, assign, |this| {
 //| {
 TEST_F!(StrbufTest, cStr, |this| {
 //|     static char const* const Value = "Hello, World!";
-    const Value: *const c_char = c"Hello, World!".as_ptr();
+    const Value: &std::ffi::CStr = c"Hello, World!";
 //|
 //|     auto buf = tr_pathbuf{ Value };
     // [deviation: strbuf_test.001]
-    let mut buf = tr_pathbuf::new__2((Value as *const u8,));
+    let mut buf = tr_pathbuf::new__2((Value,));
 //|     EXPECT_STREQ(Value, buf.c_str());
-    EXPECT_STREQ!(Value, buf.c_str());
+    EXPECT_EQ!(Value.to_bytes(), buf.sv());
 //|     EXPECT_EQ(strlen(Value), std::size(buf));
-    // SAFETY: Value is a NUL-terminated string literal.
-    let uv = unsafe { libc::strlen(Value) };
+    let uv = Value.count_bytes();
     EXPECT_EQ!(uv, buf.size());
 //|
 //|     buf = tr_pathbuf{ "H", Value + 1 };
     // [deviation: strbuf_test.002]
-    // SAFETY: Value + 1 stays inside the NUL-terminated literal (its length is 13).
-    buf.operator_move_assign(&mut tr_pathbuf::new__2((c"H".as_ptr() as *const u8, unsafe { Value.add(1) } as *const u8)));
+    buf.operator_move_assign(&mut tr_pathbuf::new__2((c"H", Value.to_bytes()[1..].as_ref() as &[u8])));
 //|     EXPECT_STREQ(Value, buf.c_str());
-    EXPECT_STREQ!(Value, buf.c_str());
+    EXPECT_EQ!(Value.to_bytes(), buf.sv());
 //|     EXPECT_EQ(strlen(Value), std::size(buf));
-    // SAFETY: Value is a NUL-terminated string literal.
-    let uv = unsafe { libc::strlen(Value) };
-    EXPECT_EQ!(uv, buf.size());
+    EXPECT_EQ!(Value.count_bytes(), buf.size());
 //| }
 });
 //|
@@ -139,7 +135,7 @@ TEST_F!(StrbufTest, constructorAssign, |this| {
     EXPECT_EQ!(sv!("World, Hello!"), buf.sv());
 //|
 //|     buf = tr_pathbuf{ "Hello, ", "World!" };
-    buf.operator_move_assign(&mut tr_pathbuf::new__2((b"Hello, \0".as_ptr(), b"World!\0".as_ptr())));
+    buf.operator_move_assign(&mut tr_pathbuf::new__2((c"Hello, ", c"World!")));
 //|     EXPECT_EQ(Value, buf.sv());
     EXPECT_EQ!(Value, buf.sv());
 //| }
@@ -273,38 +269,38 @@ TEST_F!(StrbufTest, move, |this| {
 //| {
 TEST_F!(StrbufTest, startsWith, |this| {
 //|     auto const buf = tr_pathbuf{ "/hello/world" };
-    let buf = tr_pathbuf::new__2((b"/hello/world\0".as_ptr(),));
+    let buf = tr_pathbuf::new__2((c"/hello/world",));
 //|     EXPECT_TRUE(buf.starts_with('/'));
     EXPECT_TRUE!(buf.starts_with(&b'/'));
 //|     EXPECT_TRUE(buf.starts_with("/"));
-    EXPECT_TRUE!(buf.starts_with__3(b"/\0".as_ptr()));
+    EXPECT_TRUE!(buf.starts_with__3(c"/"));
 //|     EXPECT_TRUE(buf.starts_with("/"sv));
     EXPECT_TRUE!(buf.starts_with__2(&sv!("/")));
 //|     EXPECT_TRUE(buf.starts_with("/hello"));
-    EXPECT_TRUE!(buf.starts_with__3(b"/hello\0".as_ptr()));
+    EXPECT_TRUE!(buf.starts_with__3(c"/hello"));
 //|     EXPECT_TRUE(buf.starts_with("/hello"sv));
     EXPECT_TRUE!(buf.starts_with__2(&sv!("/hello")));
 //|     EXPECT_TRUE(buf.starts_with("/hello/world"));
-    EXPECT_TRUE!(buf.starts_with__3(b"/hello/world\0".as_ptr()));
+    EXPECT_TRUE!(buf.starts_with__3(c"/hello/world"));
 //|     EXPECT_TRUE(buf.starts_with("/hello/world"sv));
     EXPECT_TRUE!(buf.starts_with__2(&sv!("/hello/world")));
 //|
 //|     EXPECT_FALSE(buf.starts_with('g'));
     EXPECT_FALSE!(buf.starts_with(&b'g'));
 //|     EXPECT_FALSE(buf.starts_with("g"));
-    EXPECT_FALSE!(buf.starts_with__3(b"g\0".as_ptr()));
+    EXPECT_FALSE!(buf.starts_with__3(c"g"));
 //|     EXPECT_FALSE(buf.starts_with("g"sv));
     EXPECT_FALSE!(buf.starts_with__2(&sv!("g")));
 //|     EXPECT_FALSE(buf.starts_with("ghello"));
-    EXPECT_FALSE!(buf.starts_with__3(b"ghello\0".as_ptr()));
+    EXPECT_FALSE!(buf.starts_with__3(c"ghello"));
 //|     EXPECT_FALSE(buf.starts_with("ghello"sv));
     EXPECT_FALSE!(buf.starts_with__2(&sv!("ghello")));
 //|     EXPECT_FALSE(buf.starts_with("/hellg"));
-    EXPECT_FALSE!(buf.starts_with__3(b"/hellg\0".as_ptr()));
+    EXPECT_FALSE!(buf.starts_with__3(c"/hellg"));
 //|     EXPECT_FALSE(buf.starts_with("/hellg"sv));
     EXPECT_FALSE!(buf.starts_with__2(&sv!("/hellg")));
 //|     EXPECT_FALSE(buf.starts_with("/hellg/world"));
-    EXPECT_FALSE!(buf.starts_with__3(b"/hellg/world\0".as_ptr()));
+    EXPECT_FALSE!(buf.starts_with__3(c"/hellg/world"));
 //|     EXPECT_FALSE(buf.starts_with("/hellg/world"sv));
     EXPECT_FALSE!(buf.starts_with__2(&sv!("/hellg/world")));
 //| }
@@ -314,38 +310,38 @@ TEST_F!(StrbufTest, startsWith, |this| {
 //| {
 TEST_F!(StrbufTest, endsWith, |this| {
 //|     auto const buf = tr_pathbuf{ "/hello/world" };
-    let buf = tr_pathbuf::new__2((b"/hello/world\0".as_ptr(),));
+    let buf = tr_pathbuf::new__2((c"/hello/world",));
 //|     EXPECT_TRUE(buf.ends_with('d'));
     EXPECT_TRUE!(buf.ends_with(&b'd'));
 //|     EXPECT_TRUE(buf.ends_with("d"));
-    EXPECT_TRUE!(buf.ends_with__3(b"d\0".as_ptr()));
+    EXPECT_TRUE!(buf.ends_with__3(c"d"));
 //|     EXPECT_TRUE(buf.ends_with("d"sv));
     EXPECT_TRUE!(buf.ends_with__2(&sv!("d")));
 //|     EXPECT_TRUE(buf.ends_with("world"));
-    EXPECT_TRUE!(buf.ends_with__3(b"world\0".as_ptr()));
+    EXPECT_TRUE!(buf.ends_with__3(c"world"));
 //|     EXPECT_TRUE(buf.ends_with("world"sv));
     EXPECT_TRUE!(buf.ends_with__2(&sv!("world")));
 //|     EXPECT_TRUE(buf.ends_with("/hello/world"));
-    EXPECT_TRUE!(buf.ends_with__3(b"/hello/world\0".as_ptr()));
+    EXPECT_TRUE!(buf.ends_with__3(c"/hello/world"));
 //|     EXPECT_TRUE(buf.ends_with("/hello/world"sv));
     EXPECT_TRUE!(buf.ends_with__2(&sv!("/hello/world")));
 //|
 //|     EXPECT_FALSE(buf.ends_with('g'));
     EXPECT_FALSE!(buf.ends_with(&b'g'));
 //|     EXPECT_FALSE(buf.ends_with("g"));
-    EXPECT_FALSE!(buf.ends_with__3(b"g\0".as_ptr()));
+    EXPECT_FALSE!(buf.ends_with__3(c"g"));
 //|     EXPECT_FALSE(buf.ends_with("g"sv));
     EXPECT_FALSE!(buf.ends_with__2(&sv!("g")));
 //|     EXPECT_FALSE(buf.ends_with("gorld"));
-    EXPECT_FALSE!(buf.ends_with__3(b"gorld\0".as_ptr()));
+    EXPECT_FALSE!(buf.ends_with__3(c"gorld"));
 //|     EXPECT_FALSE(buf.ends_with("gorld"sv));
     EXPECT_FALSE!(buf.ends_with__2(&sv!("gorld")));
 //|     EXPECT_FALSE(buf.ends_with("worlg"));
-    EXPECT_FALSE!(buf.ends_with__3(b"worlg\0".as_ptr()));
+    EXPECT_FALSE!(buf.ends_with__3(c"worlg"));
 //|     EXPECT_FALSE(buf.ends_with("worlg"sv));
     EXPECT_FALSE!(buf.ends_with__2(&sv!("worlg")));
 //|     EXPECT_FALSE(buf.ends_with("/hellg/world"));
-    EXPECT_FALSE!(buf.ends_with__3(b"/hellg/world\0".as_ptr()));
+    EXPECT_FALSE!(buf.ends_with__3(c"/hellg/world"));
 //|     EXPECT_FALSE(buf.ends_with("/hellg/world"sv));
     EXPECT_FALSE!(buf.ends_with__2(&sv!("/hellg/world")));
 //| }
@@ -355,7 +351,7 @@ TEST_F!(StrbufTest, endsWith, |this| {
 // The slot at size() holds the NUL that ensure_sz keeps there: readable through at/operator[], and
 // writable through the mutable accessors without changing size().
 TEST!(StrBuf, phase6_nul_slot_at_size, {
-    let mut buf = tr_pathbuf::new__2((b"abc\0".as_ptr(),));
+    let mut buf = tr_pathbuf::new__2((c"abc",));
     EXPECT_EQ!(3usize, buf.size());
     EXPECT_EQ!(0u8, buf.at__2(3));
     EXPECT_EQ!(0u8, buf.operator_index__2(3));
@@ -371,7 +367,7 @@ TEST!(StrBuf, phase6_nul_slot_at_size, {
 // The moved-from buffer is an empty Vec with no capacity (UB-tr_strbuf-001): its NUL slot at size() is
 // not allocated, and the mutable accessors must not panic there; the const accessors read 0 as upstream does.
 TEST!(StrBuf, phase6_moved_from_nul_slot_no_panic, {
-    let mut src = tr_pathbuf::new__2((b"abc\0".as_ptr(),));
+    let mut src = tr_pathbuf::new__2((c"abc",));
     let dst = tr_pathbuf::new_move(&mut src);
     EXPECT_EQ!(3usize, dst.size());
     EXPECT_EQ!(0usize, src.size());
@@ -380,4 +376,22 @@ TEST!(StrBuf, phase6_moved_from_nul_slot_no_panic, {
     EXPECT_EQ!(0u8, *src.at(0));
     EXPECT_EQ!(0u8, *src.operator_index(0));
     EXPECT_EQ!(0usize, src.size());
+});
+
+// UB-tr_strbuf-001: a moved-from buffer must stay a valid, empty, NUL-terminated C string.
+TEST_F!(StrbufTest, movedFromStaysNulTerminated, |this| {
+    let mut src = tr_pathbuf::new__2((&b"abc"[..],));
+    let dst = tr_pathbuf::new_move(&mut src);
+    EXPECT_EQ!(&b"abc"[..], dst.sv());
+    EXPECT_EQ!(0usize, src.size());
+    // SAFETY: c_str() of a strbuf points at its NUL-terminated storage.
+    EXPECT_EQ!(0u8, unsafe { *src.c_str() });
+
+    let mut a = tr_pathbuf::new__2((&b"xyz"[..],));
+    let mut b = tr_pathbuf::new();
+    b.operator_move_assign(&mut a);
+    EXPECT_EQ!(&b"xyz"[..], b.sv());
+    EXPECT_EQ!(0usize, a.size());
+    // SAFETY: as above.
+    EXPECT_EQ!(0u8, unsafe { *a.c_str() });
 });

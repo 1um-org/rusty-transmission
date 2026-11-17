@@ -94,7 +94,7 @@ fn optarg_sv(optarg: *const c_char) -> Option<&'static [u8]> {
 /// tr_getopt with this program's Usage and Options.
 fn getopt(argc: i32, argv: *const *const c_char, optarg: &mut *const c_char) -> i32 {
     // SAFETY: Usage and Options are constants that outlive the call; argv comes from tr_main and tr_getopt only reads it.
-    unsafe { tr_getopt(Usage.as_ptr(), argc, argv, Options.as_ptr(), optarg) }
+    unsafe { tr_getopt_argv(Usage.to_bytes(), argc, argv, &Options, optarg) }
 }
 
 // [deviation: edit.300]
@@ -137,17 +137,17 @@ type Arg = tr_option__Arg;
 //| auto constexpr Options = std::array<tr_option, 6>{ {
 const Options: [tr_option; 6] = [
 //|     { 'a', "add", "Add a tracker's announce URL", "a", Arg::Required, "<url>" },
-    tr_option { val: b'a' as i32, longName: c"add".as_ptr(), description: c"Add a tracker's announce URL".as_ptr(), shortName: c"a".as_ptr(), arg: Arg::Required, argName: c"<url>".as_ptr() },
+    tr_option { val: b'a' as i32, longName: b"add", description: b"Add a tracker's announce URL", shortName: b"a", arg: Arg::Required, argName: b"<url>" },
 //|     { 'd', "delete", "Delete a tracker's announce URL", "d", Arg::Required, "<url>" },
-    tr_option { val: b'd' as i32, longName: c"delete".as_ptr(), description: c"Delete a tracker's announce URL".as_ptr(), shortName: c"d".as_ptr(), arg: Arg::Required, argName: c"<url>".as_ptr() },
+    tr_option { val: b'd' as i32, longName: b"delete", description: b"Delete a tracker's announce URL", shortName: b"d", arg: Arg::Required, argName: b"<url>" },
 //|     { 'r', "replace", "Search and replace a substring in the announce URLs", "r", Arg::Required, "<old> <new>" },
-    tr_option { val: b'r' as i32, longName: c"replace".as_ptr(), description: c"Search and replace a substring in the announce URLs".as_ptr(), shortName: c"r".as_ptr(), arg: Arg::Required, argName: c"<old> <new>".as_ptr() },
+    tr_option { val: b'r' as i32, longName: b"replace", description: b"Search and replace a substring in the announce URLs", shortName: b"r", arg: Arg::Required, argName: b"<old> <new>" },
 //|     { 's', "source", "Set the source", "s", Arg::Required, "<source>" },
-    tr_option { val: b's' as i32, longName: c"source".as_ptr(), description: c"Set the source".as_ptr(), shortName: c"s".as_ptr(), arg: Arg::Required, argName: c"<source>".as_ptr() },
+    tr_option { val: b's' as i32, longName: b"source", description: b"Set the source", shortName: b"s", arg: Arg::Required, argName: b"<source>" },
 //|     { 'V', "version", "Show version number and exit", "V", Arg::None, nullptr },
-    tr_option { val: b'V' as i32, longName: c"version".as_ptr(), description: c"Show version number and exit".as_ptr(), shortName: c"V".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
+    tr_option { val: b'V' as i32, longName: b"version", description: b"Show version number and exit", shortName: b"V", arg: Arg::None, argName: b"" },
 //|     { 0, nullptr, nullptr, nullptr, Arg::None, nullptr },
-    tr_option { val: 0, longName: std::ptr::null(), description: std::ptr::null(), shortName: std::ptr::null(), arg: Arg::None, argName: std::ptr::null() },
+    tr_option { val: 0, longName: b"", description: b"", shortName: b"", arg: Arg::None, argName: b"" },
 //| } };
 ];
 //| static_assert(Options[std::size(Options) - 2].val != 0);
@@ -713,7 +713,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
         // [deviation: edit.261] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
         beprint!("ERROR: No torrent files specified.\n");
 //|         tr_getopt_usage(MyName, Usage, std::data(Options));
-        tr_getopt_usage(shim::strings::c_str(MyName).as_ptr(), Usage.as_ptr(), Options.as_ptr());
+        tr_getopt_usage(shim::strings::c_str(MyName).to_bytes(), Usage.to_bytes(), &Options);
 //|         fmt::print(stderr, "\n");
         // [deviation: edit.262] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
         beprint!("\n");
@@ -729,7 +729,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
         // [deviation: edit.263] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
         beprint!("ERROR: Must specify -a, -d, -r or -s\n");
 //|         tr_getopt_usage(MyName, Usage, std::data(Options));
-        tr_getopt_usage(shim::strings::c_str(MyName).as_ptr(), Usage.as_ptr(), Options.as_ptr());
+        tr_getopt_usage(shim::strings::c_str(MyName).to_bytes(), Usage.to_bytes(), &Options);
 //|         fmt::print(stderr, "\n");
         // [deviation: edit.264] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
         beprint!("\n");

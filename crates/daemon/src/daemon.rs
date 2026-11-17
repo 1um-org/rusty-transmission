@@ -367,54 +367,54 @@ type Arg = tr_option__Arg;
 //| } };
 // [deviation: daemon.108] the TR_DEFAULT_* and LONG_VERSION_STRING macro pieces of the description strings are expanded to their reference-build values (transmission.rs, version.rs)
 const Options: [tr_option; 48] = [
-    tr_option { val: b'a' as i32, longName: c"allowed".as_ptr(), description: c"Allowed IP addresses. (Default: 127.0.0.1,::1)".as_ptr(), shortName: c"a".as_ptr(), arg: Arg::Required, argName: c"<list>".as_ptr() },
-    tr_option { val: b'b' as i32, longName: c"blocklist".as_ptr(), description: c"Enable peer blocklists".as_ptr(), shortName: c"b".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b'B' as i32, longName: c"no-blocklist".as_ptr(), description: c"Disable peer blocklists".as_ptr(), shortName: c"B".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b'c' as i32, longName: c"watch-dir".as_ptr(), description: c"Where to watch for new torrent files".as_ptr(), shortName: c"c".as_ptr(), arg: Arg::Required, argName: c"<directory>".as_ptr() },
-    tr_option { val: b'C' as i32, longName: c"no-watch-dir".as_ptr(), description: c"Disable the watch-dir".as_ptr(), shortName: c"C".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: 941, longName: c"incomplete-dir".as_ptr(), description: c"Where to store new torrents until they're complete".as_ptr(), shortName: std::ptr::null(), arg: Arg::Required, argName: c"<directory>".as_ptr() },
-    tr_option { val: 942, longName: c"no-incomplete-dir".as_ptr(), description: c"Don't store incomplete torrents in a different location".as_ptr(), shortName: std::ptr::null(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b'd' as i32, longName: c"dump-settings".as_ptr(), description: c"Dump the settings and exit".as_ptr(), shortName: c"d".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: 943, longName: c"default-trackers".as_ptr(), description: c"Trackers for public torrents to use automatically".as_ptr(), shortName: std::ptr::null(), arg: Arg::Required, argName: c"<list>".as_ptr() },
-    tr_option { val: b'e' as i32, longName: c"logfile".as_ptr(), description: c"Dump the log messages to this filename".as_ptr(), shortName: c"e".as_ptr(), arg: Arg::Required, argName: c"<filename>".as_ptr() },
-    tr_option { val: b'f' as i32, longName: c"foreground".as_ptr(), description: c"Run in the foreground instead of daemonizing".as_ptr(), shortName: c"f".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b'g' as i32, longName: c"config-dir".as_ptr(), description: c"Where to look for configuration files".as_ptr(), shortName: c"g".as_ptr(), arg: Arg::Required, argName: c"<path>".as_ptr() },
-    tr_option { val: b'p' as i32, longName: c"port".as_ptr(), description: c"RPC port (Default: 9091)".as_ptr(), shortName: c"p".as_ptr(), arg: Arg::Required, argName: c"<port>".as_ptr() },
-    tr_option { val: b't' as i32, longName: c"auth".as_ptr(), description: c"Require authentication".as_ptr(), shortName: c"t".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b'T' as i32, longName: c"no-auth".as_ptr(), description: c"Don't require authentication".as_ptr(), shortName: c"T".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b'u' as i32, longName: c"username".as_ptr(), description: c"Set username for authentication".as_ptr(), shortName: c"u".as_ptr(), arg: Arg::Required, argName: c"<username>".as_ptr() },
-    tr_option { val: b'v' as i32, longName: c"password".as_ptr(), description: c"Set password for authentication".as_ptr(), shortName: c"v".as_ptr(), arg: Arg::Required, argName: c"<password>".as_ptr() },
-    tr_option { val: b'V' as i32, longName: c"version".as_ptr(), description: c"Show version number and exit".as_ptr(), shortName: c"V".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: 810, longName: c"log-level".as_ptr(), description: c"Must be 'critical', 'error', 'warn', 'info', 'debug', or 'trace'.".as_ptr(), shortName: std::ptr::null(), arg: Arg::Required, argName: c"<level>".as_ptr() },
-    tr_option { val: 811, longName: c"log-error".as_ptr(), description: c"Deprecated. Use --log-level=error".as_ptr(), shortName: std::ptr::null(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: 812, longName: c"log-info".as_ptr(), description: c"Deprecated. Use --log-level=info".as_ptr(), shortName: std::ptr::null(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: 813, longName: c"log-debug".as_ptr(), description: c"Deprecated. Use --log-level=debug".as_ptr(), shortName: std::ptr::null(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b'w' as i32, longName: c"download-dir".as_ptr(), description: c"Where to save downloaded data".as_ptr(), shortName: c"w".as_ptr(), arg: Arg::Required, argName: c"<path>".as_ptr() },
-    tr_option { val: 800, longName: c"paused".as_ptr(), description: c"Pause all torrents on startup".as_ptr(), shortName: std::ptr::null(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b'o' as i32, longName: c"dht".as_ptr(), description: c"Enable distributed hash tables (DHT)".as_ptr(), shortName: c"o".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b'O' as i32, longName: c"no-dht".as_ptr(), description: c"Disable distributed hash tables (DHT)".as_ptr(), shortName: c"O".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b'y' as i32, longName: c"lpd".as_ptr(), description: c"Enable local peer discovery (LPD)".as_ptr(), shortName: c"y".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b'Y' as i32, longName: c"no-lpd".as_ptr(), description: c"Disable local peer discovery (LPD)".as_ptr(), shortName: c"Y".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: 830, longName: c"preferred-transports".as_ptr(), description: c"Comma-separated list specifying preference of transport protocols".as_ptr(), shortName: std::ptr::null(), arg: Arg::Required, argName: c"<protocol(s)>".as_ptr() },
-    tr_option { val: 831, longName: c"utp".as_ptr(), description: c"*DEPRECATED* Enable µTP for peer connections".as_ptr(), shortName: std::ptr::null(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: 832, longName: c"no-utp".as_ptr(), description: c"*DEPRECATED* Disable µTP for peer connections".as_ptr(), shortName: std::ptr::null(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b'P' as i32, longName: c"peerport".as_ptr(), description: c"Port for incoming peers (Default: 51413)".as_ptr(), shortName: c"P".as_ptr(), arg: Arg::Required, argName: c"<port>".as_ptr() },
-    tr_option { val: b'm' as i32, longName: c"portmap".as_ptr(), description: c"Enable portmapping via NAT-PMP or UPnP".as_ptr(), shortName: c"m".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b'M' as i32, longName: c"no-portmap".as_ptr(), description: c"Disable portmapping".as_ptr(), shortName: c"M".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b'L' as i32, longName: c"peerlimit-global".as_ptr(), description: c"Maximum overall number of peers (Default: 200)".as_ptr(), shortName: c"L".as_ptr(), arg: Arg::Required, argName: c"<limit>".as_ptr() },
-    tr_option { val: b'l' as i32, longName: c"peerlimit-torrent".as_ptr(), description: c"Maximum number of peers per torrent (Default: 50)".as_ptr(), shortName: c"l".as_ptr(), arg: Arg::Required, argName: c"<limit>".as_ptr() },
-    tr_option { val: 910, longName: c"encryption-required".as_ptr(), description: c"Encrypt all peer connections".as_ptr(), shortName: c"er".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: 911, longName: c"encryption-preferred".as_ptr(), description: c"Prefer encrypted peer connections".as_ptr(), shortName: c"ep".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: 912, longName: c"encryption-tolerated".as_ptr(), description: c"Prefer unencrypted peer connections".as_ptr(), shortName: c"et".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b'i' as i32, longName: c"bind-address-ipv4".as_ptr(), description: c"Where to listen for peer connections".as_ptr(), shortName: c"i".as_ptr(), arg: Arg::Required, argName: c"<ipv4 addr>".as_ptr() },
-    tr_option { val: b'I' as i32, longName: c"bind-address-ipv6".as_ptr(), description: c"Where to listen for peer connections".as_ptr(), shortName: c"I".as_ptr(), arg: Arg::Required, argName: c"<ipv6 addr>".as_ptr() },
-    tr_option { val: b'r' as i32, longName: c"rpc-bind-address".as_ptr(), description: c"Where to listen for RPC connections".as_ptr(), shortName: c"r".as_ptr(), arg: Arg::Required, argName: c"<ip addr>".as_ptr() },
-    tr_option { val: 953, longName: c"global-seedratio".as_ptr(), description: c"All torrents, unless overridden by a per-torrent setting, should seed until a specific ratio".as_ptr(), shortName: c"gsr".as_ptr(), arg: Arg::Required, argName: c"ratio".as_ptr() },
-    tr_option { val: 954, longName: c"no-global-seedratio".as_ptr(), description: c"All torrents, unless overridden by a per-torrent setting, should seed regardless of ratio".as_ptr(), shortName: c"GSR".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: 994, longName: c"sequential-download".as_ptr(), description: c"Enable sequential download by default".as_ptr(), shortName: c"seq".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: 995, longName: c"no-sequential-download".as_ptr(), description: c"Disable sequential download by default".as_ptr(), shortName: c"SEQ".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b'x' as i32, longName: c"pid-file".as_ptr(), description: c"Enable PID file".as_ptr(), shortName: c"x".as_ptr(), arg: Arg::Required, argName: c"<pid-file>".as_ptr() },
-    tr_option { val: 0, longName: std::ptr::null(), description: std::ptr::null(), shortName: std::ptr::null(), arg: Arg::None, argName: std::ptr::null() },
+    tr_option { val: b'a' as i32, longName: b"allowed", description: b"Allowed IP addresses. (Default: 127.0.0.1,::1)", shortName: b"a", arg: Arg::Required, argName: b"<list>" },
+    tr_option { val: b'b' as i32, longName: b"blocklist", description: b"Enable peer blocklists", shortName: b"b", arg: Arg::None, argName: b"" },
+    tr_option { val: b'B' as i32, longName: b"no-blocklist", description: b"Disable peer blocklists", shortName: b"B", arg: Arg::None, argName: b"" },
+    tr_option { val: b'c' as i32, longName: b"watch-dir", description: b"Where to watch for new torrent files", shortName: b"c", arg: Arg::Required, argName: b"<directory>" },
+    tr_option { val: b'C' as i32, longName: b"no-watch-dir", description: b"Disable the watch-dir", shortName: b"C", arg: Arg::None, argName: b"" },
+    tr_option { val: 941, longName: b"incomplete-dir", description: b"Where to store new torrents until they're complete", shortName: b"", arg: Arg::Required, argName: b"<directory>" },
+    tr_option { val: 942, longName: b"no-incomplete-dir", description: b"Don't store incomplete torrents in a different location", shortName: b"", arg: Arg::None, argName: b"" },
+    tr_option { val: b'd' as i32, longName: b"dump-settings", description: b"Dump the settings and exit", shortName: b"d", arg: Arg::None, argName: b"" },
+    tr_option { val: 943, longName: b"default-trackers", description: b"Trackers for public torrents to use automatically", shortName: b"", arg: Arg::Required, argName: b"<list>" },
+    tr_option { val: b'e' as i32, longName: b"logfile", description: b"Dump the log messages to this filename", shortName: b"e", arg: Arg::Required, argName: b"<filename>" },
+    tr_option { val: b'f' as i32, longName: b"foreground", description: b"Run in the foreground instead of daemonizing", shortName: b"f", arg: Arg::None, argName: b"" },
+    tr_option { val: b'g' as i32, longName: b"config-dir", description: b"Where to look for configuration files", shortName: b"g", arg: Arg::Required, argName: b"<path>" },
+    tr_option { val: b'p' as i32, longName: b"port", description: b"RPC port (Default: 9091)", shortName: b"p", arg: Arg::Required, argName: b"<port>" },
+    tr_option { val: b't' as i32, longName: b"auth", description: b"Require authentication", shortName: b"t", arg: Arg::None, argName: b"" },
+    tr_option { val: b'T' as i32, longName: b"no-auth", description: b"Don't require authentication", shortName: b"T", arg: Arg::None, argName: b"" },
+    tr_option { val: b'u' as i32, longName: b"username", description: b"Set username for authentication", shortName: b"u", arg: Arg::Required, argName: b"<username>" },
+    tr_option { val: b'v' as i32, longName: b"password", description: b"Set password for authentication", shortName: b"v", arg: Arg::Required, argName: b"<password>" },
+    tr_option { val: b'V' as i32, longName: b"version", description: b"Show version number and exit", shortName: b"V", arg: Arg::None, argName: b"" },
+    tr_option { val: 810, longName: b"log-level", description: b"Must be 'critical', 'error', 'warn', 'info', 'debug', or 'trace'.", shortName: b"", arg: Arg::Required, argName: b"<level>" },
+    tr_option { val: 811, longName: b"log-error", description: b"Deprecated. Use --log-level=error", shortName: b"", arg: Arg::None, argName: b"" },
+    tr_option { val: 812, longName: b"log-info", description: b"Deprecated. Use --log-level=info", shortName: b"", arg: Arg::None, argName: b"" },
+    tr_option { val: 813, longName: b"log-debug", description: b"Deprecated. Use --log-level=debug", shortName: b"", arg: Arg::None, argName: b"" },
+    tr_option { val: b'w' as i32, longName: b"download-dir", description: b"Where to save downloaded data", shortName: b"w", arg: Arg::Required, argName: b"<path>" },
+    tr_option { val: 800, longName: b"paused", description: b"Pause all torrents on startup", shortName: b"", arg: Arg::None, argName: b"" },
+    tr_option { val: b'o' as i32, longName: b"dht", description: b"Enable distributed hash tables (DHT)", shortName: b"o", arg: Arg::None, argName: b"" },
+    tr_option { val: b'O' as i32, longName: b"no-dht", description: b"Disable distributed hash tables (DHT)", shortName: b"O", arg: Arg::None, argName: b"" },
+    tr_option { val: b'y' as i32, longName: b"lpd", description: b"Enable local peer discovery (LPD)", shortName: b"y", arg: Arg::None, argName: b"" },
+    tr_option { val: b'Y' as i32, longName: b"no-lpd", description: b"Disable local peer discovery (LPD)", shortName: b"Y", arg: Arg::None, argName: b"" },
+    tr_option { val: 830, longName: b"preferred-transports", description: b"Comma-separated list specifying preference of transport protocols", shortName: b"", arg: Arg::Required, argName: b"<protocol(s)>" },
+    tr_option { val: 831, longName: b"utp", description: b"*DEPRECATED* Enable \xc2\xb5TP for peer connections", shortName: b"", arg: Arg::None, argName: b"" },
+    tr_option { val: 832, longName: b"no-utp", description: b"*DEPRECATED* Disable \xc2\xb5TP for peer connections", shortName: b"", arg: Arg::None, argName: b"" },
+    tr_option { val: b'P' as i32, longName: b"peerport", description: b"Port for incoming peers (Default: 51413)", shortName: b"P", arg: Arg::Required, argName: b"<port>" },
+    tr_option { val: b'm' as i32, longName: b"portmap", description: b"Enable portmapping via NAT-PMP or UPnP", shortName: b"m", arg: Arg::None, argName: b"" },
+    tr_option { val: b'M' as i32, longName: b"no-portmap", description: b"Disable portmapping", shortName: b"M", arg: Arg::None, argName: b"" },
+    tr_option { val: b'L' as i32, longName: b"peerlimit-global", description: b"Maximum overall number of peers (Default: 200)", shortName: b"L", arg: Arg::Required, argName: b"<limit>" },
+    tr_option { val: b'l' as i32, longName: b"peerlimit-torrent", description: b"Maximum number of peers per torrent (Default: 50)", shortName: b"l", arg: Arg::Required, argName: b"<limit>" },
+    tr_option { val: 910, longName: b"encryption-required", description: b"Encrypt all peer connections", shortName: b"er", arg: Arg::None, argName: b"" },
+    tr_option { val: 911, longName: b"encryption-preferred", description: b"Prefer encrypted peer connections", shortName: b"ep", arg: Arg::None, argName: b"" },
+    tr_option { val: 912, longName: b"encryption-tolerated", description: b"Prefer unencrypted peer connections", shortName: b"et", arg: Arg::None, argName: b"" },
+    tr_option { val: b'i' as i32, longName: b"bind-address-ipv4", description: b"Where to listen for peer connections", shortName: b"i", arg: Arg::Required, argName: b"<ipv4 addr>" },
+    tr_option { val: b'I' as i32, longName: b"bind-address-ipv6", description: b"Where to listen for peer connections", shortName: b"I", arg: Arg::Required, argName: b"<ipv6 addr>" },
+    tr_option { val: b'r' as i32, longName: b"rpc-bind-address", description: b"Where to listen for RPC connections", shortName: b"r", arg: Arg::Required, argName: b"<ip addr>" },
+    tr_option { val: 953, longName: b"global-seedratio", description: b"All torrents, unless overridden by a per-torrent setting, should seed until a specific ratio", shortName: b"gsr", arg: Arg::Required, argName: b"ratio" },
+    tr_option { val: 954, longName: b"no-global-seedratio", description: b"All torrents, unless overridden by a per-torrent setting, should seed regardless of ratio", shortName: b"GSR", arg: Arg::None, argName: b"" },
+    tr_option { val: 994, longName: b"sequential-download", description: b"Enable sequential download by default", shortName: b"seq", arg: Arg::None, argName: b"" },
+    tr_option { val: 995, longName: b"no-sequential-download", description: b"Disable sequential download by default", shortName: b"SEQ", arg: Arg::None, argName: b"" },
+    tr_option { val: b'x' as i32, longName: b"pid-file", description: b"Enable PID file", shortName: b"x", arg: Arg::Required, argName: b"<pid-file>" },
+    tr_option { val: 0, longName: b"", description: b"", shortName: b"", arg: Arg::None, argName: b"" },
 ];
 //| static_assert(Options[std::size(Options) - 2].val != 0);
 const _: () = assert!(Options[Options.len() - 2].val != 0);
@@ -437,8 +437,8 @@ fn getConfigDir(argc: i32, argv: *const *const c_char) -> Vec<u8> {
 //|
 //|     while ((c = tr_getopt(Usage, argc, argv, std::data(Options), &optstr)) != TR_OPT_DONE)
 //|     {
-    // SAFETY: optstr and argv outlive the call; Usage is a const `&CStr` (:284) and Options is a const (:369) whose `Options.as_ptr()` is constant-promoted, so both pointers stay valid, and tr_getopt only reads them.
-    while { c = unsafe { tr_getopt(Usage.as_ptr(), argc, argv, Options.as_ptr(), &mut optstr) }; c != TR_OPT_DONE as i32 } {
+    // SAFETY: optstr and argv outlive the call; Usage is a const `&CStr` (:284) and Options is a const (:369) whose `&Options` is constant-promoted, so both pointers stay valid, and tr_getopt only reads them.
+    while { c = unsafe { tr_getopt_argv(Usage.to_bytes(), argc, argv, &Options, &mut optstr) }; c != TR_OPT_DONE as i32 } {
 //|         if (c == 'g')
 //|         {
         if c == b'g' as i32 {
@@ -1075,7 +1075,8 @@ impl tr_daemon {
 //|     while ((c = tr_getopt(Usage, argc, argv, std::data(Options), &optstr)) != TR_OPT_DONE)
 //|     {
     loop {
-        c = tr_getopt(Usage.as_ptr(), argc, argv, Options.as_ptr(), &mut optstr);
+        // SAFETY: argc/argv are the entry point's C main arguments.
+        c = unsafe { tr_getopt_argv(Usage.to_bytes(), argc, argv, &Options, &mut optstr) };
         if c == TR_OPT_DONE as i32 {
             break;
         }
@@ -1545,7 +1546,7 @@ impl tr_daemon {
                 // [deviation: daemon.159] fprintf(stderr) becomes beprint! (libraries.md §5.1).
                 beprint!("Unexpected argument: {} \n", shim::B(unexpected_sv));
 //|             tr_getopt_usage(MyName, Usage, std::data(Options));
-                tr_getopt_usage(shim::strings::c_str(MyName).as_ptr(), Usage.as_ptr(), Options.as_ptr());
+                tr_getopt_usage(shim::strings::c_str(MyName).to_bytes(), Usage.to_bytes(), &Options);
 //|             *exit_code = 1;
                 *exit_code = 1;
 //|             return false;
@@ -1555,7 +1556,7 @@ impl tr_daemon {
             }
             _ => {
 //|             tr_getopt_usage(MyName, Usage, std::data(Options));
-                tr_getopt_usage(shim::strings::c_str(MyName).as_ptr(), Usage.as_ptr(), Options.as_ptr());
+                tr_getopt_usage(shim::strings::c_str(MyName).to_bytes(), Usage.to_bytes(), &Options);
 //|             *exit_code = 0;
                 *exit_code = 0;
 //|             return false;

@@ -19,7 +19,7 @@ use crate::*;
 // [no-equivalent: replaced library fmt]
 use crate::shim::{B, cstr_to_sv};
 use std::fmt;
-use std::os::raw::c_char;
+use std::ffi::CStr;
 //|
 //| /**
 //|  * A memory buffer which uses a builtin array of N bytes, using heap
@@ -98,6 +98,8 @@ impl<const N: usize> tr_strbuf<u8, N> {
         let mut this = Self { buffer_: std::mem::take(&mut other.buffer_) };
 //|         ensure_sz();
         this.ensure_sz();
+        // [deviation: tr_strbuf.021] UB-tr_strbuf-001 fix: the moved-from buffer is re-terminated too, so its c_str() is a valid C string.
+        other.ensure_sz();
 //|     }
         this
     }
@@ -115,6 +117,8 @@ impl<const N: usize> tr_strbuf<u8, N> {
         self.buffer_ = std::mem::take(&mut other.buffer_);
 //|         ensure_sz();
         self.ensure_sz();
+        // [deviation: tr_strbuf.022] UB-tr_strbuf-001 fix: the moved-from buffer is re-terminated too, so its c_str() is a valid C string.
+        other.ensure_sz();
 //|         return *this;
         // [no-equivalent: return *this; operator_move_assign returns ()]
 //|     }
@@ -351,10 +355,9 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
 //|     [[nodiscard]] constexpr bool ends_with(Char const* x) const noexcept
 //|     {
 impl<const N: usize> tr_strbuf<u8, N> {
-    pub fn ends_with__3(&self, x: *const u8) -> bool {
+    pub fn ends_with__3(&self, x: &CStr) -> bool {
 //|         return x != nullptr && ends_with(std::basic_string_view<Char>(x));
-        // SAFETY: a non-null x is a NUL-terminated string supplied by the caller, as upstream.
-        return !x.is_null() && self.ends_with__2(&unsafe { cstr_to_sv(x as *const c_char) });
+        return self.ends_with__2(&x.to_bytes());
 //|     }
     }
 }
@@ -387,10 +390,9 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
 //|     [[nodiscard]] constexpr bool starts_with(Char const* x) const noexcept
 //|     {
 impl<const N: usize> tr_strbuf<u8, N> {
-    pub fn starts_with__3(&self, x: *const u8) -> bool {
+    pub fn starts_with__3(&self, x: &CStr) -> bool {
 //|         return x != nullptr && starts_with(std::basic_string_view<Char>(x));
-        // SAFETY: a non-null x is a NUL-terminated string supplied by the caller, as upstream.
-        return !x.is_null() && self.starts_with__2(&unsafe { cstr_to_sv(x as *const c_char) });
+        return self.starts_with__2(&x.to_bytes());
 //|     }
     }
 }
@@ -461,13 +463,12 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
 //|     void append(Char const* sz_value)
 //|     {
 impl<const N: usize> tr_strbuf<u8, N> {
-    pub fn append__3(&mut self, sz_value: *const u8) {
+    pub fn append__3(&mut self, sz_value: &CStr) {
 //|         if (sz_value != nullptr)
 //|         {
-        if !sz_value.is_null() {
+        {
 //|             append(std::basic_string_view<Char>{ sz_value });
-            // SAFETY: a non-null sz_value is a NUL-terminated string supplied by the caller, as upstream.
-            self.append__2(&unsafe { cstr_to_sv(sz_value as *const c_char) });
+            self.append__2(&sz_value.to_bytes());
 //|         }
         }
 //|     }
@@ -660,8 +661,8 @@ pub trait tr_strbuf__Arg<const N: usize> {
 impl<const N: usize> tr_strbuf__Arg<N> for u8 {
     fn append_to(&self, buf: &mut tr_strbuf<u8, N>) { buf.append(self); }
 }
-impl<const N: usize> tr_strbuf__Arg<N> for *const u8 {
-    fn append_to(&self, buf: &mut tr_strbuf<u8, N>) { buf.append__3(*self); }
+impl<const N: usize> tr_strbuf__Arg<N> for CStr {
+    fn append_to(&self, buf: &mut tr_strbuf<u8, N>) { buf.append__3(self); }
 }
 impl<const N: usize> tr_strbuf__Arg<N> for [u8] {
     fn append_to(&self, buf: &mut tr_strbuf<u8, N>) { buf.append__2(&self); }

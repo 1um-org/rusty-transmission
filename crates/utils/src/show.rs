@@ -111,20 +111,20 @@ type Arg = tr_option__Arg;
 //|     { 0, nullptr, nullptr, nullptr, Arg::None, nullptr },
 //| } };
 const Options: [tr_option; 14] = [
-    tr_option { val: b'd' as i32, longName: c"header".as_ptr(), description: c"Show only header section".as_ptr(), shortName: c"d".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b'i' as i32, longName: c"info".as_ptr(), description: c"Show only info section".as_ptr(), shortName: c"i".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b't' as i32, longName: c"trackers".as_ptr(), description: c"Show only trackers section".as_ptr(), shortName: c"t".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b'f' as i32, longName: c"files".as_ptr(), description: c"Show only file list".as_ptr(), shortName: c"f".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b'D' as i32, longName: c"no-header".as_ptr(), description: c"Do not show header section".as_ptr(), shortName: c"D".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b'I' as i32, longName: c"no-info".as_ptr(), description: c"Do not show info section".as_ptr(), shortName: c"I".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b'T' as i32, longName: c"no-trackers".as_ptr(), description: c"Do not show trackers section".as_ptr(), shortName: c"T".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b'F' as i32, longName: c"no-files".as_ptr(), description: c"Do not show files section".as_ptr(), shortName: c"F".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b'b' as i32, longName: c"bytes".as_ptr(), description: c"Show file sizes in bytes".as_ptr(), shortName: c"b".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b'm' as i32, longName: c"magnet".as_ptr(), description: c"Give a magnet link for the specified torrent".as_ptr(), shortName: c"m".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b's' as i32, longName: c"scrape".as_ptr(), description: c"Ask the torrent's trackers how many peers are in the torrent's swarm".as_ptr(), shortName: c"s".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b'u' as i32, longName: c"unsorted".as_ptr(), description: c"Do not sort files by name".as_ptr(), shortName: c"u".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: b'V' as i32, longName: c"version".as_ptr(), description: c"Show version number and exit".as_ptr(), shortName: c"V".as_ptr(), arg: Arg::None, argName: std::ptr::null() },
-    tr_option { val: 0, longName: std::ptr::null(), description: std::ptr::null(), shortName: std::ptr::null(), arg: Arg::None, argName: std::ptr::null() },
+    tr_option { val: b'd' as i32, longName: b"header", description: b"Show only header section", shortName: b"d", arg: Arg::None, argName: b"" },
+    tr_option { val: b'i' as i32, longName: b"info", description: b"Show only info section", shortName: b"i", arg: Arg::None, argName: b"" },
+    tr_option { val: b't' as i32, longName: b"trackers", description: b"Show only trackers section", shortName: b"t", arg: Arg::None, argName: b"" },
+    tr_option { val: b'f' as i32, longName: b"files", description: b"Show only file list", shortName: b"f", arg: Arg::None, argName: b"" },
+    tr_option { val: b'D' as i32, longName: b"no-header", description: b"Do not show header section", shortName: b"D", arg: Arg::None, argName: b"" },
+    tr_option { val: b'I' as i32, longName: b"no-info", description: b"Do not show info section", shortName: b"I", arg: Arg::None, argName: b"" },
+    tr_option { val: b'T' as i32, longName: b"no-trackers", description: b"Do not show trackers section", shortName: b"T", arg: Arg::None, argName: b"" },
+    tr_option { val: b'F' as i32, longName: b"no-files", description: b"Do not show files section", shortName: b"F", arg: Arg::None, argName: b"" },
+    tr_option { val: b'b' as i32, longName: b"bytes", description: b"Show file sizes in bytes", shortName: b"b", arg: Arg::None, argName: b"" },
+    tr_option { val: b'm' as i32, longName: b"magnet", description: b"Give a magnet link for the specified torrent", shortName: b"m", arg: Arg::None, argName: b"" },
+    tr_option { val: b's' as i32, longName: b"scrape", description: b"Ask the torrent's trackers how many peers are in the torrent's swarm", shortName: b"s", arg: Arg::None, argName: b"" },
+    tr_option { val: b'u' as i32, longName: b"unsorted", description: b"Do not sort files by name", shortName: b"u", arg: Arg::None, argName: b"" },
+    tr_option { val: b'V' as i32, longName: b"version", description: b"Show version number and exit", shortName: b"V", arg: Arg::None, argName: b"" },
+    tr_option { val: 0, longName: b"", description: b"", shortName: b"", arg: Arg::None, argName: b"" },
 ];
 //| static_assert(Options[std::size(Options) - 2].val != 0);
 const _: () = assert!(Options[Options.len() - 2].val != 0);
@@ -197,7 +197,8 @@ fn parseCommandLine(opts: &mut app_opts, argc: i32, argv: *const *const c_char) 
 //|
 //|     while ((c = tr_getopt(Usage, argc, argv, std::data(Options), &optarg)) != TR_OPT_DONE)
 //|     {
-    while { c = tr_getopt(Usage.as_ptr(), argc, argv, Options.as_ptr(), &mut optarg); c != TR_OPT_DONE as i32 } {
+    // SAFETY: argc/argv are the entry point's C main arguments.
+    while { c = unsafe { tr_getopt_argv(Usage.to_bytes(), argc, argv, &Options, &mut optarg) }; c != TR_OPT_DONE as i32 } {
 //|         switch (c)
 //|         {
         // [deviation: show.100] char case labels become their integer code points (i32 match); TR_OPT_UNK is a guard arm since it is an i8 constant.
@@ -839,7 +840,7 @@ fn tr_main(argc: i32, argv: *const *const c_char) -> i32 {
 //|         fmt::print(stderr, "ERROR: No torrent file specified.\n");
         beprint!("ERROR: No torrent file specified.\n");
 //|         tr_getopt_usage(MyName, Usage, std::data(Options));
-        tr_getopt_usage(shim::strings::c_str(MyName).as_ptr(), Usage.as_ptr(), Options.as_ptr());
+        tr_getopt_usage(shim::strings::c_str(MyName).to_bytes(), Usage.to_bytes(), &Options);
 // [deviation: show.176] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
 //|         fmt::print(stderr, "\n");
         beprint!("\n");

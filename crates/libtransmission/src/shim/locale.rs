@@ -6,7 +6,6 @@
 //! `name()` returns the locale name.
 
 use std::ffi::{CStr, CString};
-use std::os::raw::c_char;
 
 #[allow(non_camel_case_types)]
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -17,19 +16,22 @@ pub struct std_locale {
 impl std_locale {
     /// `std::locale(name)`; `None` where C++ throws.
     ///
-    /// # Safety-ish
-    /// `locale_name` must be a NUL-terminated string.
-    pub fn new(locale_name: *const c_char) -> Option<std_locale> {
-        // SAFETY: caller supplies a NUL-terminated string, as upstream.
-        let loc = unsafe { libc::newlocale(libc::LC_ALL_MASK, locale_name, std::ptr::null_mut()) };
+    pub fn new(locale_name: &CStr) -> Option<std_locale> {
+        // SAFETY: locale_name is a NUL-terminated string that outlives the call.
+        let loc = unsafe {
+            libc::newlocale(
+                libc::LC_ALL_MASK,
+                locale_name.as_ptr(),
+                std::ptr::null_mut(),
+            )
+        };
         if loc.is_null() {
             return None;
         }
         // SAFETY: loc was just created and is not used again.
         unsafe { libc::freelocale(loc) };
-        // SAFETY: NUL-terminated as above.
         Some(std_locale {
-            name: unsafe { CStr::from_ptr(locale_name) }.to_bytes().to_vec(),
+            name: locale_name.to_bytes().to_vec(),
         })
     }
 
@@ -64,8 +66,8 @@ mod tests {
 
     #[test]
     fn locale() {
-        assert!(std_locale::new(c"no_SUCH.locale".as_ptr()).is_none());
-        let c = std_locale::new(c"C".as_ptr()).unwrap();
+        assert!(std_locale::new(c"no_SUCH.locale").is_none());
+        let c = std_locale::new(c"C").unwrap();
         assert_eq!(c.name(), b"C");
         let old = std_locale::global(&c);
         let back = std_locale::global(&old);
