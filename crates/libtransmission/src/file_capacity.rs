@@ -175,6 +175,7 @@ fn unescape_mount_field(field: &str) -> Vec<u8> {
     out
 }
 
+// [deviation: file_capacity.003] /proc/self/mounts parse replaces getmntent; fstype from the owning entry (BUG-37, DISKIO-B7, B8)
 /// Parses the text of `/proc/self/mounts` (fsname, dir, type, options, ...). Malformed lines are skipped.
 fn parse_mounts(text: &str) -> Vec<MountEntry> {
     text.lines()
@@ -274,6 +275,7 @@ fn read_mounts() -> Vec<MountEntry> {
 //| [[nodiscard]] tr_sys_path_capacity getquota(char const* device)
 //| {
 /// Pure quota math. `soft` is used as the limit, or `hard` when there is no soft limit; `curspace` is in bytes.
+// [deviation: file_capacity.004] saturating quota math on u64 inputs (BUG-37, DISKIO-B9)
 /// All arithmetic saturates, so huge kernel values neither panic nor wrap negative (DISKIO-B9).
 fn quota_capacity(soft: u64, hard: u64, curspace: u64) -> tr_sys_path_capacity {
     let limit = if soft > 0 {
