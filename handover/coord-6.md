@@ -1,0 +1,9 @@
+# COORD 6 handover (track B, B03 wave 1; run ended early by harness)
+
+State: no B03 unit integrated yet. BUG-05 committed on branch B03-BUG-05 (37240ac, rebased on d472cab; worktree target/wt/B03-BUG-05). Its worker (haiku) was still running G0 (`ci-logs/ci-B03-BUG-05.log`, incomplete when I ended); the container B03-BUG-05-build may still be running. HK-06 is on port (84d225f), so integration is allowed (rebase onto port >= d472cab first, D-1104).
+
+Done: wip handover/audit-batch-B03-wip.md; worker brief handover/b03-unit-worker.md (toolkit, GR before/after logs, unit doc with record rows, DEV category p6-fix); fix plans docs/audit/batches/B03/plan-BUG-28.md and plan-BUG-27.md (with COORD rulings at the end); target/sched/inflight-B.txt.
+
+Next: (1) check ci-logs/ci-B03-BUG-05.log ends CI PASSED (passed >= port's count); gr-B03-BUG-05-after.log shows 0 passed/1 filtered out: re-run the regression tests by name and save a real after log. (2) Review BUG-05 diff (different agent), then integrate under target/port.lock: rebase, G0, GPe (hold target/gpe.lock), GK (hold target/gk.lock), append records (D-1200: audit bug fixes use DEV category p6-fix since devcheck accepts only six categories; D-1201: BUG-28 short time_checked list rulings), devcheck, commit, remove worktree. (3) Then BUG-28, BUG-27 (plans ready), BUG-04, BUG-26, BUG-20; wave 2 BUG-35, BUG-23 + GDC B03. D- block D-1200..D-1299, none used yet.
+
+Gotchas: heavy quota 1 means one docker job at a time for track B. Host has no `timeout` (perl alarm). Fresh worktrees have empty upstream/ (mount MAIN/upstream ro). DEVIATIONS categories are limited by tools/devcheck/devcheck.py CATS. UPSTREAM_BUGS has no "Fixed in audit" section yet (track C may add it too; keep both on conflict). BUG-27 base32 test may not fail before the fix where c_char is signed.
