@@ -8,6 +8,7 @@ Own unsafe: no cargo-geiger (not installed; the gate does not need it). Figure =
 
 | crate | version | purpose | advisories (deny, 2026-11-17) | own unsafe (lines) | date checked |
 |---|---|---|---|---|---|
+| adler2 | 2.0.1 | Adler-32 checksum (miniz_oxide dep; `#![forbid(unsafe_code)]`) | none | 1 | 2026-11-17 |
 | aho-corasick | 1.1.5 | multi-pattern string search (regex engine dep) | none | 227 | 2026-11-17 |
 | base64 | 0.22.1 | base64 encode/decode behind tr_base64_* (libtransmission direct dep, UNS-21; `#![forbid(unsafe_code)]`, no dependencies) | none | 3 | 2026-11-17 |
 | bindgen | 0.72.1 | generates Rust FFI bindings from C headers (build-time, tr-*-sys) | none | 187 | 2026-11-17 |
@@ -17,8 +18,10 @@ Own unsafe: no cargo-geiger (not installed; the gate does not need it). Figure =
 | cfg-if | 1.0.5 | cfg conditional macro | none | 0 | 2026-11-17 |
 | clang-sys | 1.9.1 | libclang bindings (bindgen, build-time) | none | 10 | 2026-11-17 |
 | cmake | 0.1.58 | drives CMake from build.rs (build-time) | none | 1 | 2026-11-17 |
+| crc32fast | 1.5.5 | CRC-32 for the gzip trailer (flate2 rust_backend dep) | none | 26 | 2026-11-17 |
 | either | 1.19.0 | Either sum type | none | 2 | 2026-11-17 |
 | find-msvc-tools | 0.1.15 | locates MSVC tools (cc, Windows build-time) | none | 55 | 2026-11-17 |
+| flate2 | 1.1.11 | gzip/deflate streams behind RPC response compression and blocklist decompression (libtransmission direct dep, UNS-23; default features off, `rust_backend` = miniz_oxide, no C code) | none | 38 | 2026-11-17 |
 | glob | 0.3.4 | file path glob matching (build-time) | none | 0 | 2026-11-17 |
 | itertools | 0.13.0 | iterator adaptors (bindgen) | none | 9 | 2026-11-17 |
 | libc | 0.2.191 | raw OS/libc bindings (FFI, all Unix) | none | 811 | 2026-11-17 |
@@ -26,6 +29,7 @@ Own unsafe: no cargo-geiger (not installed; the gate does not need it). Figure =
 | log | 0.4.35 | logging facade | none | 8 | 2026-11-17 |
 | memchr | 2.8.3 | fast byte search (regex, nom) | none | 340 | 2026-11-17 |
 | minimal-lexical | 0.2.1 | float parsing helper (nom) | none | 44 | 2026-11-17 |
+| miniz_oxide | 0.9.1 | pure-Rust DEFLATE engine (flate2 backend; `#![forbid(unsafe_code)]`) | none | 3 | 2026-11-17 |
 | nom | 7.1.3 | parser combinators (bindgen, cexpr) | none | 6 | 2026-11-17 |
 | paste | 1.0.15 | identifier pasting macro (libtransmission direct dep) | RUSTSEC-2024-0436 (unmaintained, accepted in deny.toml) | 0 | 2026-11-17 |
 | pkg-config | 0.3.34 | locates system libraries (build-time) | none | 0 | 2026-11-17 |
@@ -38,10 +42,13 @@ Own unsafe: no cargo-geiger (not installed; the gate does not need it). Figure =
 | rustc-hash | 2.1.3 | fast non-cryptographic hasher (bindgen) | none | 0 | 2026-11-17 |
 | shlex | 1.3.0 | shell word splitting (cc, cmake; build-time) | none | 5 | 2026-11-17 |
 | shlex | 2.0.1 | shell word splitting (build-time) | none | 7 | 2026-11-17 |
+| simd-adler32 | 0.3.10 | SIMD Adler-32 (miniz_oxide dep) | none | 36 | 2026-11-17 |
 | syn | 2.0.119 | Rust syntax parser (proc macros, bindgen) | none | 98 | 2026-11-17 |
 | unicode-ident | 1.0.27 | Unicode identifier tables (proc-macro2) | none | 2 | 2026-11-17 |
 | windows-link | 0.2.1 | Windows link attributes (Windows only) | none | 0 | 2026-11-17 |
 
-Total lines with `unsafe` in vendored crates: 2068 (32 crates).
+Total lines with `unsafe` in vendored crates: 2172 (37 crates; UNS-23 added adler2, crc32fast, flate2, miniz_oxide, simd-adler32: +104).
 
 UNS-24 (D-2004) adopted no crate for the public-suffix lookup: `publicsuffix` 2.x was rejected (it pulls `idna` 1.x and `icu_*`, and implements the standard algorithm rather than libpsl's quirks). `getSiteName` uses an in-tree safe port of libpsl's builtin-list lookup, so no new rows.
+
+UNS-23 (D-2204) adopted `flate2` 1.1 (default features off, `rust_backend`) for libdeflate: the established gzip crate (plan step 2), pure Rust via miniz_oxide (`#![forbid(unsafe_code)]`); the unsafe line counts of flate2, crc32fast and simd-adler32 are approximate and mostly belong to C-zlib backends, SIMD paths and tests (no zlib/libz-sys is built). Cargo.lock only adds the 5 crates; no existing crate changed.
