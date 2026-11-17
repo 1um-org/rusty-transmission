@@ -1824,6 +1824,7 @@ impl tr_daemon {
             let mut created = false;
             // SAFETY: getpid has no preconditions.
             let out = unsafe { libc::getpid() }.to_string();
+            // [deviation: daemon.252] pidfile write and close are checked; on failure the file is removed (BUG-52, A14-B12)
             let saved = write_pidfile(libtransmission::shim::strings::c_str(&sz_pid_filename).as_ptr(), out.as_bytes(), &mut error, &mut created);
 //|
 //|         if (fp != TR_BAD_SYS_FILE)

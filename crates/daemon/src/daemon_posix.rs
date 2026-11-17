@@ -47,6 +47,7 @@ use crate::daemon::*;
 //|
 //| static void set_system_error(tr_error& error, int code, std::string_view message)
 //| {
+// [deviation: daemon_posix.004] format string closes its parenthesis (BUG-52, A14-B15)
 fn set_system_error(error: &mut tr_error, code: i32, message: &[u8]) {
 //|     error.set(code, fmt::format("{:s}: {:s} ({:d}", message, tr_strerror(code), code));
 // [deviation: daemon_posix.001] fmt::format replaced by bformat! with shim::B for the byte-string arguments; `{:s}` and `{:d}` become `{}` (libraries.md §5.1)
@@ -339,6 +340,7 @@ impl tr_daemon {
 }
 
 /// Points stdin, stdout and stderr at `path` (BUG-52, A14-B16). Returns false and sets `error` when the file cannot be opened.
+// [deviation: daemon_posix.005] stdio redirection reports a failed open (BUG-52, A14-B16)
 fn redirect_stdio(path: &std::ffi::CStr, error: &mut tr_error) -> bool {
     // SAFETY: path is NUL-terminated; the flags and mode are plain integers.
     let fd: c_int = unsafe { libc::open(path.as_ptr(), libc::O_RDWR, 0) };
