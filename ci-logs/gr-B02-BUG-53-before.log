@@ -1,0 +1,23 @@
+# BUG-53 before (port tree; per-row checks)
+## A15-B13 asan-leaks.py (fixture lsan.txt: OnceLock::get_or_init record)
+== rust-project: 2 distinct sites, 96 bytes
+      1 obj       64 B  in  1 file(s)  once_cell::imp::OnceCell<T>::get_or_init @ foo.rs:42
+      1 obj       32 B  in  1 file(s)  tr_bar::make @ bar.rs:7
+## A15-B14 miri shim, bogus SONAME (drv.c calls curl_global_init; libshim-before.so)
+exit=139 (segfault: dlsym(NULL) resolves the shim itself, unbounded recursion; no message)
+## A15-B18 libpsl generated libpsl.h (target/linux/debug/build/tr-libpsl-sys/*/out)
+#define PSL_VERSION "0.21.1"
+## A15-B23/HK12-B38, A15-B24, A15-B25, A15-B26 difftest Rust bins (target/linux/debug of port build, rust-check.sh)
+[A15-B23 HK12-B38 difftest-lib clients buflen 1000] rc=0 out=1	name=%01%02%03%04%05%06%07%08 stderr=
+[A15-B23 HK12-B38 difftest-lib clients buflen 80 (control)] rc=0 out=1	name=%01%02%03%04%05%06%07%08 stderr=
+[A15-B25 HK12-B36 difftest-lib clients missing file] rc=0 out= stderr=
+[A15-B25 HK12-B36 difftest-lib clients bad hex zz] rc=0 out=1	name=3%00%00%00%00%00%00%00 stderr=
+[A15-B25 HK12-B36 difftest-lib clients odd length] rc=0 out=1	name=%AB%00%00%00%00%00%00%00 stderr=
+[A15-B25 difftest benc missing file] rc=0 out=== nonexistent.torrent|END_OFFSET 0|STATUS ERR|ERRCODE 0|ERRMSG |END stderr=
+[A15-B25 difftest-peer compact missing file] rc=0 out=== nonexistent.bin|STATUS SHORT|END stderr=
+[A15-B24 difftest-lib fd1 closed] rc=0 out= stderr=
+[A15-B28 u10d-wide foo] rc=127 out= stderr=/s/rust-check.sh: 4: /nonexistent-u10d: not found 
+[A15-B28 u10d-wide emit abc] rc=127 out= stderr=/s/rust-check.sh: 4: /nonexistent-u10d: not found 
+[A15-B28 u10d-wide bench 0] rc=127 out= stderr=/s/rust-check.sh: 4: /nonexistent-u10d: not found 
+[A15-B28 u10d-wide emit 1 0 (control)] rc=127 out= stderr=/s/rust-check.sh: 4: /nonexistent-u10d: not found 
+## A15-B28 u10d: binary not built on port; source main.rs before change: unknown subcommand and bad numbers fall back to defaults with exit 0
