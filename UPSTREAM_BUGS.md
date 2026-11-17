@@ -223,6 +223,8 @@ CORRECTION UB-variant_benc-001 | translated-as: panics (write_real asserts that 
 
 ## UB-observable-001
 
+- status: Fixed in audit (BUG-46, D-1300): the rewrite of observable.rs deletes operator_move_assign (the anchor no longer exists); DEV observable.007.
+
 - upstream: libtransmission/observable.h:40
 
 - rust: crates/libtransmission/src/observable.rs   (anchor: `// [upstream-bug: UB-observable-001]`)
