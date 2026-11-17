@@ -1934,6 +1934,59 @@ impl tr_peer__virtual for tr_peerMsgsImpl {
 //|
 //| [[nodiscard]] constexpr bool is_message_length_correct(tr_torrent const& tor, uint8_t id, uint32_t len)
 //| {
+// [deviation: peer_msgs.463] remote-input bounds (BUG-04, PW-B1/B2/B5/B6/B7/B8): pure checks used by the handlers below
+/// Most pieces a Have or Bitfield may name before metainfo arrives (PW-B1).
+pub(crate) const MAX_PIECES_WITHOUT_METAINFO: u32 = 1 << 20;
+/// Ceiling for LTEP and unknown message ids, including the id byte (PW-B2).
+pub(crate) const MAX_LTEP_MESSAGE_LEN: u32 = 1 << 20;
+
+/// Largest total message length (id byte included) accepted for `id`, checked before the payload is buffered (PW-B2).
+pub(crate) fn max_message_len(piece_count: Option<u32>, id: u8) -> u32 {
+    match id {
+        BtPeerMsgs::Piece => 1 + 4 + 4 + tr_block_info::BlockSize,
+        BtPeerMsgs::Bitfield => 1 + piece_count.unwrap_or(MAX_PIECES_WITHOUT_METAINFO).div_ceil(8),
+        _ => MAX_LTEP_MESSAGE_LEN,
+    }
+}
+
+/// Whether a Have index is accepted; without metainfo only indices below the cap are (PW-B1).
+pub(crate) fn have_index_accepted(index: u32, metainfo_piece_count: Option<u32>) -> bool {
+    match metainfo_piece_count {
+        Some(n) => index < n,
+        None => index < MAX_PIECES_WITHOUT_METAINFO,
+    }
+}
+
+/// Whether a peer-supplied piece index names a real piece (PW-B8).
+pub(crate) fn piece_index_in_range(index: u32, piece_count: u32) -> bool {
+    index < piece_count
+}
+
+/// Whether `offset` starts inside a piece of `piece_size` bytes and `offset + length` does not pass its end (PW-B8).
+pub(crate) fn block_range_in_piece(offset: u32, length: u64, piece_size: u32) -> bool {
+    offset < piece_size && u64::from(offset) + length <= u64::from(piece_size)
+}
+
+/// Whether a request's offset and length stay inside its piece, without wrapping (PW-B6).
+pub(crate) fn request_fits_in_piece(offset: u32, length: u32, piece_size: u32) -> bool {
+    u64::from(offset) + u64::from(length) <= u64::from(piece_size)
+}
+
+/// Whether a ut_metadata Data piece lies inside the advertised metadata size, without overflow (PW-B5).
+pub(crate) fn metadata_piece_fits(piece: i64, piece_len: usize, total_size: i64) -> bool {
+    piece >= 0 && piece.checked_mul(MetadataPieceSize as i64).and_then(|b| b.checked_add(piece_len as i64)).is_some_and(|e| e <= total_size)
+}
+
+/// An LTEP port is accepted only in 1..=65535 (PW-B7).
+pub(crate) fn ltep_port(p: i64) -> Option<u16> {
+    u16::try_from(p).ok().filter(|&port| port > 0)
+}
+
+/// An LTEP extension id is accepted only in 0..=255 (PW-B7).
+pub(crate) fn ltep_ext_id(v: i64) -> Option<u8> {
+    u8::try_from(v).ok()
+}
+
 fn is_message_length_correct(tor: &tr_torrent, id: u8, mut len: u32) -> bool {
 //|     switch (id)
 //|     {
@@ -2912,7 +2965,10 @@ impl tr_peerMsgsImpl {
                     let mut ut_pex = 0i64;
                     if tor_is_public && tr_variantDictFindInt(Some(&mut *sub), TR_KEY_ut_pex, Some(&mut ut_pex)) {
 //|             ut_pex_id_ = static_cast<uint8_t>(ut_pex);
-                        (*this).ut_pex_id_ = ut_pex as u8;
+                        // [deviation: peer_msgs.468] extension ids outside 0..=255 are treated as absent (PW-B7)
+                        if let Some(id) = ltep_ext_id(ut_pex) {
+                            (*this).ut_pex_id_ = id;
+                        }
 //|             logtrace(this, fmt::format("msgs->ut_pex is {:d}", ut_pex_id_));
                         logtrace!((*this), bformat!("msgs->ut_pex is {}", (*this).ut_pex_id_));
 //|         }
@@ -2925,7 +2981,10 @@ impl tr_peerMsgsImpl {
                     let mut ut_metadata = 0i64;
                     if tor_is_public && tr_variantDictFindInt(Some(&mut *sub), TR_KEY_ut_metadata, Some(&mut ut_metadata)) {
 //|             ut_metadata_id_ = static_cast<uint8_t>(ut_metadata);
-                        (*this).ut_metadata_id_ = ut_metadata as u8;
+                        // [deviation: peer_msgs.469] extension ids outside 0..=255 are treated as absent (PW-B7)
+                        if let Some(id) = ltep_ext_id(ut_metadata) {
+                            (*this).ut_metadata_id_ = id;
+                        }
 //|             logtrace(this, fmt::format("msgs->ut_metadata_id_ is {:d}", ut_metadata_id_));
                         logtrace!((*this), bformat!("msgs->ut_metadata_id_ is {}", (*this).ut_metadata_id_));
 //|         }
@@ -3055,13 +3114,16 @@ impl tr_peerMsgsImpl {
 //|     {
         {
             let mut p = 0i64;
-            if tr_variantDictFindInt(Some(&mut var), TR_KEY_p, Some(&mut p)) && p > 0 {
+            // [deviation: peer_msgs.470] a port outside 1..=65535 is ignored instead of truncated (PW-B7)
+            if tr_variantDictFindInt(Some(&mut var), TR_KEY_p, Some(&mut p)) {
+                if let Some(port) = ltep_port(p) {
 //|         publish(tr_peer_event::GotPort(tr_port::from_host(p)));
-                Self::publish(this, &tr_peer_event::GotPort(tr_port::from_host(p as u16)));
+                Self::publish(this, &tr_peer_event::GotPort(tr_port::from_host(port)));
 //|         logtrace(this, fmt::format("peer's port is now {:d}", p));
                 logtrace!((*this), bformat!("peer's port is now {}", p));
-//|     }
+                }
             }
+//|     }
         }
 //|
 //|     std::byte const* addr_compact = nullptr;
@@ -3172,7 +3234,8 @@ impl tr_peerMsgsImpl {
             // offset of the bytes not consumed by the bencoded dictionary
             let consumed = serde.end() as usize - tmp.as_ptr() as usize;
             let piece_len = tmp.len() - consumed;
-            if msg_type == MetadataMsgType::Data as i64 && piece * (MetadataPieceSize as i64) + (piece_len as i64) <= total_size {
+            // [deviation: peer_msgs.466] overflow-free bounds check on the peer-supplied piece index (PW-B5)
+            if msg_type == MetadataMsgType::Data as i64 && metadata_piece_fits(piece, piece_len, total_size) {
 //|         tor_.set_metadata_piece(piece, serde.end(), piece_len);
                 // SAFETY: tor_ is the torrent that owns this peer and outlives it.
                 unsafe { &mut *(*this).tor_ }.set_metadata_piece(piece, tmp.as_ptr().wrapping_add(consumed).cast(), piece_len);
@@ -3369,12 +3432,14 @@ impl tr_peerMsgsImpl {
                 ui32 = (*payload).to_uint32();
                 logtrace!((*this), bformat!("got Have: {}", ui32));
 
-                if (*tor).has_metainfo() && ui32 >= (*tor).piece_count() {
-                    Self::publish(this, &tr_peer_event::GotError(libc::ERANGE));
-                    return (ReadState::Err, 0);
-                }
-
-                if !(*this).have_.test(ui32 as usize) {
+                let metainfo_pieces = if (*tor).has_metainfo() { Some((*tor).piece_count()) } else { None };
+                // [deviation: peer_msgs.464] without metainfo, a Have above the cap is ignored instead of growing have_ (PW-B1)
+                if !have_index_accepted(ui32, metainfo_pieces) {
+                    if metainfo_pieces.is_some() {
+                        Self::publish(this, &tr_peer_event::GotError(libc::ERANGE));
+                        return (ReadState::Err, 0);
+                    }
+                } else if !(*this).have_.test(ui32 as usize) {
                     (*this).have_.set(ui32 as usize, true);
                     let seed = (*this).has().has_all();
                     // SAFETY: peer_info is held by this peer and alive while it is.
@@ -3658,10 +3723,14 @@ impl tr_peerMsgsImpl {
                 r.length = (*payload).to_uint32();
 
                 if fext {
-                    let block = (*tor).piece_loc(r.index, r.offset, 0).block;
-                    if (*this).base.base.active_requests.test(block as usize) {
-                        (*this).base.base.active_requests.unset(block as usize);
-                        Self::publish(this, &tr_peer_event::GotRejected((*tor).block_info(), block));
+                    // [deviation: peer_msgs.471] an index past the last piece is ignored, so it cannot alias a real block (PW-B8)
+                    // [deviation: peer_msgs.473] the offset and length must also lie inside that piece, so a large offset cannot alias a block of a later piece (PW-B8)
+                    if piece_index_in_range(r.index, (*tor).piece_count()) && block_range_in_piece(r.offset, u64::from(r.length), (*tor).piece_size__2(r.index)) {
+                        let block = (*tor).piece_loc(r.index, r.offset, 0).block;
+                        if (*this).base.base.active_requests.test(block as usize) {
+                            (*this).base.base.active_requests.unset(block as usize);
+                            Self::publish(this, &tr_peer_event::GotRejected((*tor).block_info(), block));
+                        }
                     }
                 } else {
                     Self::publish(this, &tr_peer_event::GotError(libc::EMSGSIZE));
@@ -3716,6 +3785,16 @@ impl tr_peerMsgsImpl {
 //|     auto const block_size = tor_.block_size(block);
         // SAFETY: tor_ is the torrent that owns this peer and outlives it, as upstream assumes.
         let tor: *const tr_torrent = (*this).tor_;
+        // [deviation: peer_msgs.472] a piece index past the last piece is refused before piece_loc (PW-B8)
+        if !piece_index_in_range(piece, (*tor).piece_count()) {
+            Self::publish(this, &tr_peer_event::GotError(libc::ERANGE));
+            return (ReadState::Err, 0);
+        }
+        // [deviation: peer_msgs.474] the offset and the data must lie inside that piece, so a large offset cannot alias a block of a later piece (PW-B8)
+        if !block_range_in_piece(offset, len as u64, (*tor).piece_size__2(piece)) {
+            Self::publish(this, &tr_peer_event::GotError(libc::ERANGE));
+            return (ReadState::Err, 0);
+        }
         let loc = (*tor).piece_loc(piece, offset, 0);
         let block = loc.block;
         let block_size = (*tor).block_size(block);
@@ -4016,6 +4095,12 @@ impl tr_peerMsgsImpl {
 //|         current_message_type = message_type;
                 *current_message_type = Some(message_type);
 //|     }
+            }
+            // [deviation: peer_msgs.465] reject an oversize length as soon as id and length are known, before buffering (PW-B2)
+            let tor_pieces = if (*(*msgs).tor_).has_metainfo() { Some((*(*msgs).tor_).piece_count()) } else { None };
+            if (*current_message_len).unwrap() > max_message_len(tor_pieces, (*current_message_type).unwrap()) {
+                Self::publish(msgs, &tr_peer_event::GotError(libc::EMSGSIZE));
+                return ReadState::Err;
             }
 //|
 //|     // read <payload>
@@ -4467,7 +4552,8 @@ impl tr_peerMsgsImpl {
 //|     }
         }
 //|     else if (req.offset + req.length > tor_.piece_size(req.index))
-        else if req.offset.wrapping_add(req.length) > tor.piece_size__2(req.index) {
+        // [deviation: peer_msgs.467] request end is compared in u64 so it cannot wrap (PW-B6)
+        else if !request_fits_in_piece(req.offset, req.length, tor.piece_size__2(req.index)) {
 //|     {
 //|         err = 3;
             err = 3;
