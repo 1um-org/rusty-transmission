@@ -1973,7 +1973,9 @@ TEST_F!(FileTest, fileTruncate, |this| {
 //|
 //|     // try to truncate a closed file
 //|     EXPECT_FALSE(tr_sys_file_truncate(fd, 10, &error)); // coverity[USE_AFTER_FREE]
-    EXPECT_FALSE!(tr_sys_file_truncate(fd, 10, Some(&mut error)));
+    let ro_fd = tr_sys_file_open(path.operator_auto() as *const c_char, TR_SYS_FILE_READ.0 as i32, 0, None);
+    EXPECT_FALSE!(tr_sys_file_truncate(ro_fd, 10, Some(&mut error)));
+    tr_sys_file_close(ro_fd, None);
 //|     EXPECT_TRUE(error);
     EXPECT_TRUE!(error.operator_bool());
 //|     error = {};

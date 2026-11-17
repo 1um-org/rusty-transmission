@@ -924,3 +924,9 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 - UB-crypto_utils-001: fixed in audit (BUG-45, D-1661). tr_rand_int(0) returns 0 (the upstream upper_bound - 1 wrap is avoided). Test `Crypto.bug45_rand_int_zero_is_zero`.
 - UB-clients-003: fixed in audit (BUG-45, D-1662). decodeBitCometClient returns false for views shorter than 10 bytes instead of reading past the end. Not reachable from tr_clientForId (20-byte ids); guard only.
 - UB-clients-001, UB-clients-004: unchanged in behaviour (panic by design, as already translated: slice indexing and the buflen > 0 assert). Listed here for the record only.
+## Fixed in audit (BUG-39, C10)
+
+- UB-rename_test-200: fixed in audit (BUG-39, D-1650). The rename callback writes an Arc<AtomicI32> clone (ManuallyDrop, so a late write after a timed-out wait never dangles); the wait result is still EXPECTed, not ASSERTed. Test RenameTest.multifileTorrent / singleFilenameTorrent.
+- UB-move_test-200: fixed in audit (BUG-39, D-1650). setLocation's state is a leaked Box<i32> with volatile reads (never freed, so a late write is harmless). Test MoveTest.setLocation.
+- UB-move_test-202: fixed in audit (BUG-39, D-1650). The completeness callback writes an Arc<AtomicI32> clone and is unregistered before the test body returns.
+- UB-move_test-201: NOT fixed in BUG-39 (IncompleteDirTest done flag still a raw pointer); remains open.

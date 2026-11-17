@@ -19,6 +19,8 @@ use crate::*;
 //| #include <libtransmission/transmission.h>
 use crate::transmission::*;
 use std::ffi::{c_char, c_void};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicI32, Ordering};
 //|
 //| #include <libtransmission/block-info.h>
 use crate::block_info::*;
@@ -150,20 +152,20 @@ TEST_P!(IncompleteDirTest, incompleteDir, |this| {
     EXPECT_EQ!(piece_size as u64, tst.leftUntilDone);
 //|
 //|     auto completeness = TR_LEECH;
-    let mut completeness: tr_completeness = TR_LEECH;
-    let completeness_p: *mut tr_completeness = &mut completeness;
+    let completeness = Arc::new(AtomicI32::new(TR_LEECH.0 as i32));
 //|     auto const zeroes_completeness_func =
 //|         [](tr_torrent* /*torrent*/, tr_completeness c, bool /*was_running*/, void* vc) noexcept
 //|     {
         let zeroes_completeness_func = |_torrent: *mut tr_torrent, c: tr_completeness, _was_running: bool, vc: *mut c_void| {
 //|         *static_cast<tr_completeness*>(vc) = c;
-            // [upstream-bug: UB-move_test-202]
-            // SAFETY: vc is completeness_p, the pointer to the local completeness; the write is valid while the test body runs (valid once the wait returned true; see UB-move_test-202 for a late callback).
-            unsafe { *(vc as *mut tr_completeness) = c; }
+            // [upstream-bug: UB-move_test-202] fixed: vc is an Arc<AtomicI32> clone, kept alive by ManuallyDrop (a late callback never dangles)
+            // SAFETY: vc is Arc::into_raw of a clone of completeness, registered below and unregistered before the test body returns.
+            let s = std::mem::ManuallyDrop::new(unsafe { Arc::from_raw(vc as *const AtomicI32) });
+            s.store(c.0 as i32, Ordering::SeqCst);
 //|     };
         };
 //|     tr_sessionSetCompletenessCallback(session_, zeroes_completeness_func, &completeness);
-    tr_sessionSetCompletenessCallback(this.base.session_, Some(zeroes_completeness_func), completeness_p as *mut c_void);
+    tr_sessionSetCompletenessCallback(this.base.session_, Some(zeroes_completeness_func), Arc::into_raw(Arc::clone(&completeness)) as *mut c_void);
 //|
 //|     struct TestIncompleteDirData
 //|     {
@@ -269,18 +271,16 @@ struct TestIncompleteDirData {
 //|     {
     let mut test = || -> bool {
 //|         return completeness != TR_LEECH;
-        // [upstream-bug: UB-move_test-202]
-        // SAFETY: completeness_p is the live local completeness, read on the test thread (valid once the wait returned true; see UB-move_test-202 for a late callback).
-        return unsafe { *completeness_p } != TR_LEECH;
+        return completeness.load(Ordering::SeqCst) != TR_LEECH.0 as i32;
 //|     };
     };
 //|     EXPECT_TRUE(waitFor(test, MaxWaitMsec));
     EXPECT_TRUE!(waitFor__2(&mut test, IncompleteDirTest::MaxWaitMsec));
 //|     EXPECT_EQ(TR_SEED, completeness);
-    // [upstream-bug: UB-move_test-202]
-    // SAFETY: completeness_p is the live local completeness, read on the test thread (valid once the wait returned true; see UB-move_test-202 for a late callback).
-    let completeness_now = unsafe { *completeness_p };
-    EXPECT_EQ!(TR_SEED, completeness_now);
+    let completeness_now = completeness.load(Ordering::SeqCst);
+    EXPECT_EQ!(TR_SEED.0 as i32, completeness_now);
+    // unregister so no callback can run after this body returns
+    tr_sessionSetCompletenessCallback(this.base.session_, None, std::ptr::null_mut());
 //|
 //|     auto const n = tr_torrentFileCount(tor);
     let n = tr_torrentFileCount(tor);
@@ -351,25 +351,23 @@ TEST_F!(MoveTest, setLocation, |this| {
 //|
 //|     // now move it
 //|     auto state = -1;
-    let mut state: i32 = -1;
-    let state_p: *mut i32 = &mut state;
+    // leaked on purpose: a late write from the session thread after a timed-out wait must not hit freed memory
+    let state_p: *mut i32 = Box::leak(Box::new(-1i32));
 //|     tr_torrentSetLocation(tor, target_dir, true, &state);
     tr_torrentSetLocation(tor, target_dir.c_str() as *const c_char, true, state_p);
 //|     auto test = [&state]()
 //|     {
     let mut test = || -> bool {
 //|         return state == TR_LOC_DONE;
-        // [upstream-bug: UB-move_test-200]
-        // SAFETY: state_p is the live local state, written by the session thread only through this pointer (valid once the wait returned true; see UB-move_test-200 for a timed-out wait).
-        return unsafe { *state_p } == TR_LOC_DONE as i32;
+        // SAFETY: state_p is leaked (never freed), so the read is always valid; the write is a volatile store from the session thread.
+        return unsafe { std::ptr::read_volatile(state_p) } == TR_LOC_DONE as i32;
 //|     };
     };
 //|     EXPECT_TRUE(waitFor(test, MaxWaitMsec));
     EXPECT_TRUE!(waitFor__2(&mut test, MaxWaitMsec));
 //|     EXPECT_EQ(TR_LOC_DONE, state);
-    // [upstream-bug: UB-move_test-200]
-    // SAFETY: state_p is the live local state, read on the test thread (valid once the wait returned true; see UB-move_test-200 for a timed-out wait).
-    let state_now = unsafe { *state_p };
+    // SAFETY: state_p is leaked (never freed); volatile read matches the session thread's volatile write.
+    let state_now = unsafe { std::ptr::read_volatile(state_p) };
     EXPECT_EQ!(TR_LOC_DONE as i32, state_now);
 //|
 //|     // confirm the torrent is still complete after being moved

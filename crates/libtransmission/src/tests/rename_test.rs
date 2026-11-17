@@ -11,6 +11,8 @@ use crate::*;
 // [no-equivalent: #include of C/C++ standard library]
 use libc;
 use std::ffi::{c_char, c_void};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicI32, Ordering};
 //| #include <cstddef> // size_t
 // [no-equivalent: #include of C/C++ standard library]
 //| #include <cstdint> // uint32_t, uint64_t
@@ -222,31 +224,29 @@ impl RenameTest {
 //|         {
         let on_rename_done = |_tor: *mut tr_torrent, _oldpath: *const c_char, _newname: *const c_char, error: i32, user_data: *mut c_void| {
 //|             *static_cast<int*>(user_data) = error;
-            // [upstream-bug: UB-rename_test-200]
-            // SAFETY: user_data is error_p, the pointer to the local error handed to tr_torrentRenamePath below; the write is valid while the test waits (valid once the wait returned true), and on a timed-out wait the test has already failed and a late write is the upstream hazard of UB-rename_test-200.
-            unsafe { *(user_data as *mut i32) = error; }
+            // [upstream-bug: UB-rename_test-200] fixed: state is an Arc<AtomicI32>
+            // SAFETY: user_data is Arc::into_raw of a clone handed to tr_torrentRenamePath below; ManuallyDrop keeps that reference alive, so a late callback after a timed-out wait never touches freed memory.
+            let state = std::mem::ManuallyDrop::new(unsafe { Arc::from_raw(user_data as *const AtomicI32) });
+            state.store(error, Ordering::SeqCst);
 //|         };
         };
 //|
 //|         int error = -1;
-        let mut error: i32 = -1;
 //|         tr_torrentRenamePath(tor, oldpath, newname, on_rename_done, &error);
-        let error_p: *mut i32 = &mut error;
-        tr_torrentRenamePath(tor, oldpath, newname, Some(Box::new(on_rename_done)), error_p as *mut c_void);
+        let state = Arc::new(AtomicI32::new(-1));
+        let state_p = Arc::into_raw(Arc::clone(&state));
+        tr_torrentRenamePath(tor, oldpath, newname, Some(Box::new(on_rename_done)), state_p as *mut c_void);
 //|         auto test = [&error]()
 //|         {
         let mut test = || -> bool {
 //|             return error != -1;
-        // SAFETY: error_p points at the local error, which outlives the wait; the session thread writes it through the same pointer in on_rename_done, and no plain access to error is made until the wait is over.
-        return unsafe { *error_p } != -1;
+        return state.load(Ordering::SeqCst) != -1;
 //|         };
         };
 //|         EXPECT_TRUE(waitFor(test, MaxWaitMsec));
         EXPECT_TRUE!(waitFor__2(&mut test, Self::MaxWaitMsec));
 //|         return error;
-        // [upstream-bug: UB-rename_test-200]
-        // SAFETY: error_p points at the local error, and the callback has finished writing it once the wait returned true; on a timed-out wait the test has already failed and this read races the late write of the upstream hazard UB-rename_test-200.
-        return unsafe { *error_p };
+        return state.load(Ordering::SeqCst);
 //|     }
     }
 }
@@ -545,7 +545,7 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
 //|     EXPECT_STREQ("Felidae/Felinae/Felis/catus/Kyphi", tr_torrentFile(tor, 1).name);
     EXPECT_STREQ!(c"Felidae/Felinae/Felis/catus/Kyphi", cs_opt(tr_torrentFile(tor, 1).name));
 //|     testFileExistsAndConsistsOfThisString(tor, 1, "Inquisitive\n");
-    RenameTest::testFileExistsAndConsistsOfThisString(tor, 1, sv!("Inquisitive\n"));
+    EXPECT_TRUE!(RenameTest::testFileExistsAndConsistsOfThisString(tor, 1, sv!("Inquisitive\n")));
 //|
 //|     // rename a branch...
 //|     EXPECT_EQ(0, torrentRenameAndWait(tor, "Felidae/Felinae/Felis/catus", "placeholder"));
@@ -637,7 +637,7 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
 //|     blockingTorrentVerify(tor);
     this.base.blockingTorrentVerify(tor);
 //|     testFileExistsAndConsistsOfThisString(tor, 0, ExpectedContents[0]);
-    RenameTest::testFileExistsAndConsistsOfThisString(tor, 0, ExpectedContents[0]);
+    EXPECT_TRUE!(RenameTest::testFileExistsAndConsistsOfThisString(tor, 0, ExpectedContents[0]));
 //|
 //|     for (tr_file_index_t i = 1; i <= 2; ++i)
 //|     {
@@ -652,7 +652,7 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
     }
 //|
 //|     testFileExistsAndConsistsOfThisString(tor, 3, ExpectedContents[3]);
-    RenameTest::testFileExistsAndConsistsOfThisString(tor, 3, ExpectedContents[3]);
+    EXPECT_TRUE!(RenameTest::testFileExistsAndConsistsOfThisString(tor, 3, ExpectedContents[3]));
 //|
 //|     // rename a branch...
 //|     EXPECT_EQ(0, torrentRenameAndWait(tor, "Felidae/Felinae/Felis/catus", "foo"));

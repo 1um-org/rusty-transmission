@@ -1,0 +1,31 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.02s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/3b2a61bb669e2269/out/libtransmission-3b2a61bb669e2269)
+
+running 3 tests
+test tests::rename_test::RenameTest_multifileTorrent ... FAILED
+test tests::rename_test::RenameTest_partialFile ... ok
+test tests::rename_test::RenameTest_singleFilenameTorrent ... ok
+
+failures:
+
+---- tests::rename_test::RenameTest_multifileTorrent stdout ----
+
+thread 'tests::rename_test::RenameTest_multifileTorrent' (324) panicked at crates/libtransmission/src/shim/gtest.rs:647:5:
+crates/libtransmission/src/tests/rename_test.rs:548: Failure
+Value of: RenameTest::testFileExistsAndConsistsOfThisString(tor, 1,
+sv!("Inquisitivx\n"))
+  Actual: false
+Expected: true
+
+[  FAILED  ] RenameTest.multifileTorrent (1 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rename_test::RenameTest_multifileTorrent
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 774 filtered out; finished in 2.73s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
