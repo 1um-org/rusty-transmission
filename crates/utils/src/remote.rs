@@ -4730,9 +4730,10 @@ fn flush_attempt(rpcurl: *const c_char, var: &mut tr_variant, config: &mut Remot
 //|             curl = nullptr;
                 curl = std::ptr::null_mut();
 //|             status |= flush(rpcurl, var, config);
-                // SAFETY: cfg is the RemoteConfig pointer the caller derived from its live &mut and no other reference to it is used while this one is live (D-070..D-072).
                 if allow_retry {
-                    status |= flush_attempt(rpcurl, var, unsafe { &mut *cfg }, false);
+                    // SAFETY: cfg is the RemoteConfig pointer the caller derived from its live &mut and no other reference to it is used while this one is live (D-070..D-072).
+                    let cfg_ref = unsafe { &mut *cfg };
+                    status |= flush_attempt(rpcurl, var, cfg_ref, false);
                 } else {
                     // [deviation: remote.1616] second 409 in a row: report and fail (A14-B4)
                     beprint!("The server rejected the session id twice; giving up\n");
@@ -6969,7 +6970,8 @@ fn tls_verify_disabled(value: &[u8]) -> bool {
 
 // [deviation: remote.1617] server-supplied integers use saturating/wrapping arithmetic (A14-B5)
 fn availability_pct(desired: i64, size_when_done: i64, left_until_done: i64) -> f64 {
-    100.0 * (desired.saturating_add(size_when_done).saturating_sub(left_until_done) as f64) / (size_when_done as f64)
+    // exact in i128: C++ wraps j + i - k, which is exact whenever the final value fits; saturating the partial sum was not
+    100.0 * ((i128::from(desired) + i128::from(size_when_done) - i128::from(left_until_done)) as f64) / (size_when_done as f64)
 }
 
 fn bandwidth_priority_index(priority: i64) -> usize {
@@ -7054,6 +7056,15 @@ mod tests {
         assert_eq!(strlratio(-5, 10), strlratio(0, 10));
         assert_eq!(strlratio(5, -1), strlratio(5, 0));
         assert!(availability_pct(i64::MAX, i64::MAX, -1).is_finite());
+    }
+
+    // A14-B5 regression (difftest edge.129/edge.224): a huge sizeWhenDone must not saturate the partial sum.
+    #[test]
+    fn availability_pct_exact_when_partial_sum_exceeds_i64() {
+        let big = i64::MAX - 10;
+        // (big/2 + big - big/3) / big = 1 + 1/2 - 1/3 = 1.1666...
+        let pct = availability_pct(big / 2, big, big / 3);
+        assert!((pct - 116.666).abs() < 0.01, "{pct}");
         assert!(bandwidth_priority_index(i64::MAX) < 4);
         assert!(bandwidth_priority_index(-1) < 4);
     }

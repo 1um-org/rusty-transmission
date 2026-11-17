@@ -1,110 +1,24 @@
-   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
    Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
    Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
    Compiling utils v0.1.0 (/w/crates/utils)
-error[E0425]: cannot find function `tls_verify_disabled` in this scope
-    --> crates/utils/src/remote.rs:6942:17
-     |
-6942 |         assert!(tls_verify_disabled(b"1"));
-     |                 ^^^^^^^^^^^^^^^^^^^ not found in this scope
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 30.58s
+     Running unittests src/lib.rs (target/linux/debug/build/utils/45f52cfbe836925f/out/utils-45f52cfbe836925f)
 
-error[E0425]: cannot find function `tls_verify_disabled` in this scope
-    --> crates/utils/src/remote.rs:6943:18
-     |
-6943 |         assert!(!tls_verify_disabled(b""));
-     |                  ^^^^^^^^^^^^^^^^^^^ not found in this scope
+running 1 test
+test remote::tests::availability_pct_exact_when_partial_sum_exceeds_i64 ... FAILED
 
-error[E0425]: cannot find function `tls_verify_disabled` in this scope
-    --> crates/utils/src/remote.rs:6944:18
-     |
-6944 |         assert!(!tls_verify_disabled(b"0"));
-     |                  ^^^^^^^^^^^^^^^^^^^ not found in this scope
+failures:
 
-error[E0425]: cannot find function `tls_verify_disabled` in this scope
-    --> crates/utils/src/remote.rs:6945:18
-     |
-6945 |         assert!(!tls_verify_disabled(b"true"));
-     |                  ^^^^^^^^^^^^^^^^^^^ not found in this scope
+---- remote::tests::availability_pct_exact_when_partial_sum_exceeds_i64 stdout ----
 
-error[E0425]: cannot find function `availability_pct` in this scope
-    --> crates/utils/src/remote.rs:6999:17
-     |
-6999 |         assert!(availability_pct(i64::MAX, i64::MAX, -1).is_finite());
-     |                 ^^^^^^^^^^^^^^^^ not found in this scope
+thread 'remote::tests::availability_pct_exact_when_partial_sum_exceeds_i64' (906) panicked at crates/utils/src/remote.rs:7067:9:
+66.66666666666666
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
-error[E0425]: cannot find function `bandwidth_priority_index` in this scope
-    --> crates/utils/src/remote.rs:7000:17
-     |
-7000 |         assert!(bandwidth_priority_index(i64::MAX) < 4);
-     |                 ^^^^^^^^^^^^^^^^^^^^^^^^ not found in this scope
-     |
-note: similarly named constant `BandwidthPriorityNames` defined here
-    --> crates/utils/src/remote.rs:1767:1
-     |
-1767 | / const BandwidthPriorityNames: [&[u8]; 4] = [
-1768 | | //|     "Low"sv,
-1769 | |     sv!("Low"),
-...    |
-1777 | | ];
-     | |__^
-help: a constant with a similar name exists
-     |
-7000 -         assert!(bandwidth_priority_index(i64::MAX) < 4);
-7000 +         assert!(BandwidthPriorityNames(i64::MAX) < 4);
-     |
 
-error[E0425]: cannot find function `bandwidth_priority_index` in this scope
-    --> crates/utils/src/remote.rs:7001:17
-     |
-7001 |         assert!(bandwidth_priority_index(-1) < 4);
-     |                 ^^^^^^^^^^^^^^^^^^^^^^^^ not found in this scope
-     |
-note: similarly named constant `BandwidthPriorityNames` defined here
-    --> crates/utils/src/remote.rs:1767:1
-     |
-1767 | / const BandwidthPriorityNames: [&[u8]; 4] = [
-1768 | | //|     "Low"sv,
-1769 | |     sv!("Low"),
-...    |
-1777 | | ];
-     | |__^
-help: a constant with a similar name exists
-     |
-7001 -         assert!(bandwidth_priority_index(-1) < 4);
-7001 +         assert!(BandwidthPriorityNames(-1) < 4);
-     |
+failures:
+    remote::tests::availability_pct_exact_when_partial_sum_exceeds_i64
 
-error[E0425]: cannot find function `parse_ratio_filter` in this scope
-    --> crates/utils/src/remote.rs:7027:20
-     |
-7027 |         assert_eq!(parse_ratio_filter(b"1.5"), Some(1.5));
-     |                    ^^^^^^^^^^^^^^^^^^ not found in this scope
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.00s
 
-error[E0425]: cannot find function `parse_ratio_filter` in this scope
-    --> crates/utils/src/remote.rs:7028:20
-     |
-7028 |         assert_eq!(parse_ratio_filter(b"abc"), None);
-     |                    ^^^^^^^^^^^^^^^^^^ not found in this scope
-
-error[E0425]: cannot find function `parse_ratio_filter` in this scope
-    --> crates/utils/src/remote.rs:7029:20
-     |
-7029 |         assert_eq!(parse_ratio_filter(b""), None);
-     |                    ^^^^^^^^^^^^^^^^^^ not found in this scope
-
-error[E0600]: cannot apply unary operator `!` to type `()`
-    --> crates/utils/src/remote.rs:7066:9
-     |
-7066 |         assert!(get_host_and_port_and_rpc_url(&mut args, &mut host, &mut port, &mut rpcurl, &mut config));
-     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ cannot apply unary operator `!`
-
-error[E0600]: cannot apply unary operator `!` to type `()`
-    --> crates/utils/src/remote.rs:7071:17
-     |
-7071 |         assert!(!get_host_and_port_and_rpc_url(&mut args, &mut host, &mut port, &mut rpcurl, &mut config));
-     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ cannot apply unary operator `!`
-
-Some errors have detailed explanations: E0425, E0600.
-For more information about an error, try `rustc --explain E0425`.
-error: could not compile `utils` (lib test) due to 12 previous errors
-warning: build failed, waiting for other jobs to finish...
+error: test failed, to rerun pass `-p utils --lib`
