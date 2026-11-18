@@ -238,8 +238,12 @@ fn bug34_interned_c_str_is_nul_terminated() {
     // up to the NUL through the pointer, so it must come back empty), and two defaults share one storage.
     assert!(!d.c_str().is_null());
     assert_eq!(d.c_str() as *const u8, d.sv().as_ptr());
-    assert!(d.operator_eq__3(d.c_str()));
-    assert_eq!(crate::interned_string::tr_interned_string::new__4(d.c_str()).size(), 0);
+    // UNS-12 call shape: the C-string overloads take `Option<&CStr>`; `dz` is the NUL-inclusive storage `c_str()`
+    // points at (checked), so the overloads still read the string through that storage.
+    let dz = std::ffi::CStr::from_bytes_with_nul(tr_quark_get_bytes_with_nul(d.quark())).unwrap();
+    assert_eq!(dz.as_ptr(), d.c_str());
+    assert!(d.operator_eq__3(Some(dz)));
+    assert_eq!(crate::interned_string::tr_interned_string::new__4(Some(dz)).size(), 0);
     assert_eq!(d.c_str(), crate::interned_string::tr_interned_string::default().c_str());
 }
 
