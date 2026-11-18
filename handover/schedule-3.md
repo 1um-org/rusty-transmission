@@ -35,7 +35,7 @@ Batches complete: B01..B03; B04, B05, B07, B09 (docker-ci 0629ecfd, D-669); B06 
 | UNS-15 | partial (D-660) | BUG-49 raw wrappers, tzset, tests/log_queue.rs raw list API; platform `*ToBuf` → DC (coord-36) |
 | UNS-17a | partial (D-660), rest in flight C49 | lpd `info_hash_str` (D-5230), needs tests/lpd_test.rs |
 | UNS-19 | partial (ed53021e, D-5600), rest in flight B51 | edit.rs, show.rs, remote.rs (after C49 lands), daemon.rs raw `*mut tr_daemon`, libevent, FILE*: `docs/audit/batches/B50/UNS19-fixer-note.md` |
-| UNS-07 | in flight B51 (D-676) | `target/sched/inflight-B.txt` (part; tr_torrents Box, session-param, VerifyMediator deferred) |
+| UNS-07 | partial done B51 (D-5710) | rest: tr_torrents Box, session-param on start/stop/init/set_location, VerifyMediator ctor, buildSearchPathArray casts (session.rs, peer_mgr.rs, interned_string.rs) |
 | UNS-09a, UNS-09b | in flight A52 (D-677) | A52 publishes its list in inflight-A.txt |
 | PORT-01 | in flight A52, free rows (D-677) | curl lines inside RW-09 and RW-24; 32-bit gate waived (D-672) |
 | UNS-02, 03, 06, 08, 10, 11, 14, 16, 18 | open (9) | §2 |

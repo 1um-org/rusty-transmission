@@ -16,3 +16,4 @@ Deferred
 - session as parameter on start/stop/init/set_location (same files).
 - VerifyMediator ctor type (caller in session.rs).
 - `buildSearchPathArray` `&'static` casts: need a lifetime-carrying accessor on `tr_interned_string` (interned_string.rs).
+Review (COORD 51): about 95 real removals; about 13 are funnelled (VerifyMediator::tor()/tor_mut(), rpcimpl torrent_from_ptr_mut) and do not count (D-608). grep -c totals: torrent.rs 264->236, resume.rs 82->7, rpcimpl.rs 152->151, rename_test.rs 5->4.
