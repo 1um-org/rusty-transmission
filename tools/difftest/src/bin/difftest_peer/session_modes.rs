@@ -18,7 +18,7 @@ use libtransmission::peer_mse::DH__private_key_bigend_t;
 use libtransmission::peer_msgs::tr_peerMsgs__virtual;
 use libtransmission::peer_socket::tr_peer_socket;
 use libtransmission::quark::*;
-use libtransmission::session::{tr_session, tr_sessionClose, tr_sessionInit};
+use libtransmission::session::{tr_session, tr_sessionClose, tr_sessionInit, SessionPtr};
 use libtransmission::shim;
 use libtransmission::timer::TimerMaker;
 use libtransmission::torrent::{tr_torrent, tr_torrentNew, tr_torrentRemove};
@@ -61,18 +61,37 @@ pub fn harness_abort(what: &str) -> ! {
     std::process::abort();
 }
 
+/// A cell the harness shares with the session thread: the main thread only clones and hands it over, the pointee is
+/// created, used and dropped on the session thread (the caller of `on_session` waits for each closure to finish).
+struct SessionCell<T>(Arc<Mutex<T>>);
+// SAFETY: the contents are only touched while the lock is held, and by design only on the session thread; the main thread
+// merely holds or inspects the cell between `on_session` calls, which are synchronous.
+unsafe impl<T> Send for SessionCell<T> {}
+impl<T> Clone for SessionCell<T> {
+    fn clone(&self) -> Self {
+        SessionCell(self.0.clone())
+    }
+}
+impl<T> SessionCell<T> {
+    fn new(v: T) -> Self {
+        #[allow(clippy::arc_with_non_send_sync)]
+        SessionCell(Arc::new(Mutex::new(v)))
+    }
+    fn lock(&self) -> std::sync::LockResult<std::sync::MutexGuard<'_, T>> {
+        self.0.lock()
+    }
+}
+
 /// run `f` on the session thread and wait for it to finish
-fn on_session<F: FnOnce() + 'static>(s: &Session, f: F) {
+fn on_session<F: FnOnce() + Send + 'static>(s: &Session, f: F) {
     let pair = Arc::new((Mutex::new(false), Condvar::new()));
     let p2 = pair.clone();
-    // SAFETY: the harness closures capture raw pointers and non-Send state of the harness; they run once, on the session thread, and the caller keeps that state alive and idle until we return.
-    let f = unsafe { libtransmission::shim::AssertSend::new(f) };
     // SAFETY: s.session is the live session; the closure is 'static and only touches state that the caller keeps alive until we return.
     unsafe {
         tr_session::run_in_session_thread(
             s.session,
             move || {
-                (f.into_inner())();
+                f();
                 *p2.0.lock().unwrap() = true;
                 p2.1.notify_all();
             },
@@ -173,9 +192,10 @@ impl Session {
     fn remove_torrent(&self, tor: *mut tr_torrent) {
         let hash = Arc::new(Mutex::new([0u8; 20]));
         let h2 = hash.clone();
+        let tor_ptr = SessionPtr::new(tor);
         on_session(self, move || {
             // SAFETY: tor is live until the removal below runs; the reference is the only one in use on this thread.
-            let tor_ref = unsafe { &mut *tor };
+            let tor_ref = unsafe { &mut *tor_ptr.get() };
             *h2.lock().unwrap() = *tor_ref.info_hash();
             tr_torrentRemove(tor_ref, false, None, std::ptr::null_mut());
         });
@@ -262,7 +282,7 @@ fn settle(
     in_session: i32,
     ours: i32,
     out: &mut Vec<u8>,
-    io: &Arc<Mutex<shim::SharedPtr<tr_peerIo>>>,
+    io: &SessionCell<shim::SharedPtr<tr_peerIo>>,
     min_out: usize,
 ) {
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
@@ -396,13 +416,9 @@ pub fn do_msgs(s: &mut Session, d: &[u8], rec: &mut String) {
     let ctx_p = &*ctx as *const Ctx as usize;
     let mut peer_id: tr_peer_id_t = [0; 20];
     peer_id.copy_from_slice(b"-XX0001-u9bu9bu9bu9b");
-    // the cell is shared with the session thread, so an Rc would race; the pointee's thread discipline is the session thread's (BUG-15b)
-    #[allow(clippy::arc_with_non_send_sync)]
-    let state: Arc<Mutex<Option<MsgsState>>> = Arc::new(Mutex::new(None));
-    // the cell is shared with the session thread, so an Rc would race; the pointee's thread discipline is the session thread's (BUG-15b)
-    #[allow(clippy::arc_with_non_send_sync)]
-    let io_cell: Arc<Mutex<shim::SharedPtr<tr_peerIo>>> =
-        Arc::new(Mutex::new(shim::SharedPtr::default()));
+    let state: SessionCell<Option<MsgsState>> = SessionCell::new(None);
+    let io_cell: SessionCell<shim::SharedPtr<tr_peerIo>> =
+        SessionCell::new(shim::SharedPtr::default());
     let io_c = io_cell.clone();
     let st2 = state.clone();
     let sess = s.session as usize;
@@ -533,11 +549,6 @@ pub fn do_msgs(s: &mut Session, d: &[u8], rec: &mut String) {
 
 // ---
 
-/// The handshake object is created, used and dropped on the session thread only; the main thread merely holds the cell.
-struct HsBox(#[allow(dead_code)] Box<tr_handshake>);
-// SAFETY: see the type comment; the box is never touched from two threads at once.
-unsafe impl Send for HsBox {}
-
 struct MediatorMock {
     session: *mut tr_session,
     torrents: BTreeMap<tr_sha1_digest_t, tr_handshake__Mediator__TorrentInfo>,
@@ -654,15 +665,11 @@ pub fn do_handshake(s: &mut Session, d: &[u8], rec: &mut String) {
     } else {
         None
     };
-    type Res = Arc<Mutex<Option<tr_handshake__Result>>>;
-    // the cell is shared with the session thread, so an Rc would race; the pointee's thread discipline is the session thread's (BUG-15b)
-    #[allow(clippy::arc_with_non_send_sync)]
-    let result: Res = Arc::new(Mutex::new(None));
-    // the cell is shared with the session thread, so an Rc would race; the pointee's thread discipline is the session thread's (BUG-15b)
-    #[allow(clippy::arc_with_non_send_sync)]
-    let io_cell: Arc<Mutex<shim::SharedPtr<tr_peerIo>>> =
-        Arc::new(Mutex::new(shim::SharedPtr::default()));
-    let hs_cell: Arc<Mutex<Option<HsBox>>> = Arc::new(Mutex::new(None));
+    type Res = SessionCell<Option<tr_handshake__Result>>;
+    let result: Res = SessionCell::new(None);
+    let io_cell: SessionCell<shim::SharedPtr<tr_peerIo>> =
+        SessionCell::new(shim::SharedPtr::default());
+    let hs_cell: SessionCell<Option<Box<tr_handshake>>> = SessionCell::new(None);
     let sess = s.session as usize;
     let med_p = &mut *mediator as *mut MediatorMock as usize;
     let mode = modes[usize::from(flags & 3)];
@@ -692,7 +699,7 @@ pub fn do_handshake(s: &mut Session, d: &[u8], rec: &mut String) {
             (*io.get()).set_enabled(TR_DOWN, true);
         }
         *i2.lock().unwrap() = io;
-        *h2.lock().unwrap() = Some(HsBox(hs));
+        *h2.lock().unwrap() = Some(hs);
     });
 
     if let Some(l) = listener {
