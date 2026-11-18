@@ -24,6 +24,7 @@ You are the OWNER (RULEBOOK-OPS "Roles"): you only delegate and decide. You neve
 - 2026-11-17 (D-632, this OWNER session): sonnet fixers, opus for wide units, haiku paperwork (RULEBOOK-OPS "Worker models").
 - 2026-11-18 (D-665): free disk fell from over 100 GB to 20 GB; every coordinator cleans up after its work; a separate coordinator cleans what the session left, with leave to delete old work branches and this project's unused Docker objects (RULEBOOK-OPS "Disk").
 - 2026-11-18 (D-666): status, report and rule files lose history that no longer matters, keeping their intent.
+- 2026-11-18 (D-680): "from now on always end significant steps with: --- Task X/TOTAL, PERCENT DONE, {EXPECTED FINAL DURATION (based on how long we took to get here and your guess on completion based on complexity)} e.g: Done 15/100, 15%, 1 hour. it can be an estimate. Also ok if the number of tasks increase. Note that I don't want a task by task update, focus on significant steps." Units are counted from `handover/schedule-3.md` §5; the audit work started 2026-11-17 12:07.
 - Standing (memory): the user is absent until the work is done and reads no interim reports; more parallel workers on independent units (pace was too slow).
 
 ## 4. Done criteria
