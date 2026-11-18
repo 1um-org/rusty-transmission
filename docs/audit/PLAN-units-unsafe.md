@@ -82,6 +82,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: `resume.rs` `&mut tr_torrent` everywhere, `Option<&'static str>` errors, owned `Vec<&[u8]>`; `u8::to_ascii_uppercase`; slice base32/`Vec<u8>` magnet; `copy_from_slice` metadata pieces; tests with fixture borrows and RAII ctor.
 - Where: `resume.rs:266-2030`; `torrent_files.rs:471, 615, 811`; `magnet_metainfo.rs:257-661`; `torrent_magnet.rs:565, 681-733, 846`; tests `resume_test`, `torrent_magnet_test`, `torrent_metainfo_test`, `torrent_files_test`, `magnet_metainfo_test`.
 - Removes ~95 + ~40 tests. Low-medium · G0, GK, GP · BUG-28, BUG-55c, UNS-07 · y (RW-16 later) · sonnet · M
+- Status (A56, D-6200): done in A56 (9f9a6ba0; abd47244 restores 5 dropped non-null assertions); unsafe 62 -> 18 in the listed files. Deferred: resume.rs peer_mgr and resumeDir sites (UNS-14, RW-27); magnet_metainfo.rs url-encode and scheme sites (UNS-14); torrent_magnet.rs and its callers (UNS-12, session.rs, torrents.rs, peer_msgs.rs); test session-thread helpers and torrentInit fixture (session).
 
 ### UNS-12 variant local (variant Unsafe removal table)
 - What: `tr_variantDictFind -> Option<&mut tr_variant>`, helpers via `and_then`; drop the `*const c_char` Val impls (callers pass `&[u8]`); owned-stack builder shared by variant_benc and variant_json (removes the `node_mut`/`top_mut`/`leaf_mut` funnels); recursive writer (removes `with_writer`); `Preallocation(v as u8)`; quark `Box::leak`; interned_string `&CStr`/`&[u8]` overloads; tests with offsets and safe rand fill.

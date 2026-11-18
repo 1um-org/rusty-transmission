@@ -49,6 +49,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Design: `load(&mut tr_torrent)`, `save(&tr_torrent)`; one `load_field(map, fields, flag, key, |tor, v| ..)` with range checks (subsumes BUG-28 helper); one per-file list builder/loader with a shared alignment prelude; `FileListAlignment` enum.
 - Where: `resume.rs:266-2030`.
 - Medium (on-disk format byte-compatible) · GK, resume_test (all upstream + p6), round-trip of reference-written .resume files · UNS-11, BUG-28 · y · sonnet · M
+- Status (A56, D-6210): done in A56 (89b3fd27), last-1to1 9f9a6ba0; resume.rs 1998 -> 737 lines, unsafe 2 -> 2. Public API kept; the `load(&mut tr_torrent)` shape is deferred to assembly after RW-27.
 
 ### RW-11 `cache.rs` (disk-io R1)
 - Design: `Cache { blocks: BTreeMap<(TorId, Block), Vec<u8>>, max_blocks, stats }`, spans via `range`, `read(&mut self, reg, loc, &mut [u8]) -> Result`, write/flush/trim return `Result`, orphan blocks discarded (BUG-35 semantics kept).
