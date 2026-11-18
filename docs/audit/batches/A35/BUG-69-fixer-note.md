@@ -7,7 +7,8 @@
 
 ## Not closed / DEFERRED
 - DEFERRED: session.rs:8388 bug14_tests `log_begin` must take `crate::shim::gtest::global_state_lock()`; session.rs bug14 test using port 51413 needs a lock or an ephemeral port.
-- DEFERRED: tests/torrent_files_test.rs:386, tests/c30_tor_regress.rs:214, tests/port_forwarding_natpmp_test.rs:233, tests/announcer_test.rs:584, tests/torrent_metainfo_test.rs:152 (not on the BUG69 list): each sets log level / queue and must hold `global_state_lock()`. Also any test emitting log messages while torrents_test holds the queue still adds to it (the queue is global in log.rs; a per-thread queue or the lock inside log.rs is the full fix).
+- CLOSED (follow-up commit): tests/torrent_files_test.rs (bug30_move_trace_names_destination), tests/c30_tor_regress.rs (log-queue test), tests/port_forwarding_natpmp_test.rs (natpmp_mock_gateway_transcript, takes global_state_lock after its SERIAL), tests/announcer_test.rs (phase6_announcer_scrape_error_null_message), tests/torrent_metainfo_test.rs (parseBencFailures: also restores the previous log level after the loop, it never did) now hold `global_state_lock()` for the part that changes/restores log state. Same assertions. After: `ci-logs/gr-A35-BUG-69-after2.log` 146 passed, 0 failed, 2 ignored; fmt and clippy -D warnings OK.
+- DEFERRED (still open): the full fix for the global log queue is a per-thread queue or the lock inside log.rs (log.rs is held by another track); any test emitting log messages while a lock-holding test has the queue enabled still adds to it.
 - DEFERRED: tests/announcer_udp_test.rs (UDP announce mismatches under load) and tests/utils_test.rs: not touched.
 - announce_list_test: the ASan failure (`AnnounceListTest_save`, tr_file_read of the Android-x86 asset: ENOENT) is not a race in this test (no chdir/global state); the asset exists in upstream/. Looks environmental in that run (asset mount); not reproduced, no change.
 

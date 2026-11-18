@@ -383,6 +383,7 @@ fn bug30_move_trace_names_destination() {
     files.add(b"d/f.txt", 2);
     let old_b = old.as_os_str().as_encoded_bytes().to_vec();
     let new_b = new.as_os_str().as_encoded_bytes().to_vec();
+    let _g = crate::shim::gtest::global_state_lock(); // [BUG-69] log level/queue are process-global
     let old_level = tr_logGetLevel();
     tr_logSetLevel(TR_LOG_TRACE);
     tr_logSetQueueEnabled(true);

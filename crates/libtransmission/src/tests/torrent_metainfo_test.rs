@@ -149,6 +149,8 @@ TEST_F!(TorrentMetainfoTest, bucket, |_this| {
     ];
 //|
 //|     tr_logSetLevel(TR_LOG_OFF);
+    let _g = crate::shim::gtest::global_state_lock(); // [BUG-69] log level is process-global
+    let old_level = tr_logGetLevel();
     tr_logSetLevel(TR_LOG_OFF);
 //|
 //|     for (auto const& [benc, expected_parse_result] : Tests)
@@ -160,6 +162,7 @@ TEST_F!(TorrentMetainfoTest, bucket, |_this| {
         EXPECT_EQ!(expected_parse_result, metainfo.parse_benc(benc, None));
 //|     }
     }
+    tr_logSetLevel(old_level);
 //| }
 });
 //|

@@ -211,6 +211,7 @@ TEST_F!(SessionTest, c30Bug12CreateEmptyFilesLogsFailure, |this| {
     tr_ctorFree(ctor);
     EXPECT_NE!(std::ptr::null_mut::<tr_torrent>(), tor);
 
+    let _g = crate::shim::gtest::global_state_lock(); // [BUG-69] log level/queue are process-global
     let old_level = tr_logGetLevel();
     tr_logSetLevel(crate::log::TR_LOG_WARN);
     tr_logSetQueueEnabled(true);

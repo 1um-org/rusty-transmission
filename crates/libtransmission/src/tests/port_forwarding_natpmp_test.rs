@@ -230,6 +230,7 @@ static SERIAL: Mutex<()> = Mutex::new(());
 #[test]
 fn natpmp_mock_gateway_transcript() {
     let _g = SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _g = crate::shim::gtest::global_state_lock(); // [BUG-69] log level/queue are process-global
     let old_level = tr_logGetLevel();
     tr_logSetLevel(TR_LOG_DEBUG);
     tr_logSetQueueEnabled(true);

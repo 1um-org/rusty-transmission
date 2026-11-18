@@ -581,6 +581,7 @@ TEST_F!(SessionTest, phase6_announcer_scrape_error_null_message, |this| {
     let session = bug23_ref(tor).session;
     let tier = &mut *bug23_announcer(tor).tiers[0];
     // the message argument is only evaluated when debug logging is on
+    let _g = crate::shim::gtest::global_state_lock(); // [BUG-69] log level/queue are process-global
     let old_level = tr_logGetLevel();
     tr_logSetLevel(TR_LOG_DEBUG);
     crate::announcer::on_scrape_done_helpers::on_scrape_error(session, tier, None);
