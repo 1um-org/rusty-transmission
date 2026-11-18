@@ -114,6 +114,7 @@ pub struct system_clock;
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
 pub struct steady_clock;
 
+// [deviation: shim.003] steady_clock on std::time::Instant (pauses during macOS sleep where CLOCK_MONOTONIC did not); callers only take differences.
 /// Origin of the steady clock: the first reading maps to `STEADY_BASE_NS`, later ones add the
 /// `Instant` elapsed time. The offset keeps "now minus a long duration" non-negative, as with a
 /// `CLOCK_MONOTONIC` that counts from boot. Only differences of steady readings are meaningful.
