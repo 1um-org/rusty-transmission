@@ -791,10 +791,16 @@ impl tr_bandwidth {
                     cur = node.parent_ref();
                 }
             }
+//|         auto& children = new_parent->children_;
             #[cfg(debug_assertions)]
             let children = &new_parent.children_;
+//|         TR_ASSERT(std::find(std::begin(children), std::end(children), this) == std::end(children)); // not already there
             #[cfg(debug_assertions)]
             TR_ASSERT!(!children.contains(&(self as *mut Self)));
+//| #endif
+// [no-equivalent: preprocessor directive]
+//|
+//|         new_parent->children_.push_back(this);
             new_parent.children_.push(self as *mut Self);
 //|         parent_ = new_parent;
             self.parent_ = new_parent as *mut Self;
