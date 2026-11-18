@@ -130,7 +130,7 @@ impl tr_port {
 //|     [[nodiscard]] constexpr static tr_port from_host(uint16_t hport) noexcept
 //|     {
 impl tr_port {
-    pub fn from_host(hport: u16) -> tr_port {
+    pub const fn from_host(hport: u16) -> tr_port {
 //|         return tr_port{ hport };
         return tr_port::new__2(hport);
 //|     }
@@ -249,8 +249,8 @@ impl tr_port {
 //|         : hport_{ hport }
 //|     {
 impl tr_port {
-    fn new__2(hport: u16) -> Self {
-        let mut this = Self { hport_: hport };
+    const fn new__2(hport: u16) -> Self {
+        let this = Self { hport_: hport };
 //|     }
         this
 } }
@@ -2700,3 +2700,8 @@ unsafe { (*ss6).sin6_port = port.network() };
 return (ss, std::mem::size_of::<libc::sockaddr_in6>() as libc::socklen_t);
 //| }
 } }
+
+// Compile-time use: `tr_port::from_host` is `constexpr` upstream.
+const _: () = {
+    let _ = tr_port::from_host(51413);
+};
