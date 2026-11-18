@@ -344,6 +344,7 @@ pub mod bug36_regress;
 pub mod bug38_regress;
 pub mod bug38b_regress;
 pub mod bug38c_regress;
+pub mod bug67_regress;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]

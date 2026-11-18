@@ -1,0 +1,20 @@
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.42s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 11 tests
+test bandwidth::p6_bandwidth_tests::child_clamp_follows_parent_limit_and_consumption_propagates ... ok
+test bandwidth::p6_bandwidth_tests::dropping_a_child_deparents_it_and_set_parent_moves_it ... ok
+test tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level ... ok
+test tests::bug07_regress::Bug07Regress_speed_window_with_small_now_counts_recent_bytes ... ok
+test tests::bug07_regress::Bug07Regress_tree_is_usable_through_shared_refs_on_scoped_threads ... ok
+test tests::bug07b_regress::Bug07bRegress_child_outliving_its_parent_is_unparented_not_dangling ... ok
+test tests::bug07b_regress::Bug07bRegress_moving_the_parent_handle_keeps_the_links ... ok
+test tests::bug67_regress::Bug67Regress_grandchildren_and_siblings_survive_root_drop ... ok
+test tests::bug67_regress::Bug67Regress_orphan_can_be_reparented_and_dropped_in_any_order ... ok
+test tests::bug67_regress::Bug67Regress_parent_dropped_before_child_orphans_child ... ok
+test tests::phase4_regress::Phase4Regress_bandwidth_cross_thread_raw_speed_read_does_not_panic ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 1054 filtered out; finished in 2.02s
+
