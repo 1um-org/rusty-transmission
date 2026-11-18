@@ -14,7 +14,7 @@
 
 ## Tests (tests/bug38_regress.rs, registered in tests/mod.rs)
 - `bug38_short_name_read_message_uses_expected_length`: before: does not compile on parent (helper absent; the inotify path cannot produce a short read through an entry point); after: ok.
-- `bug38_stackbuffer_compaction_keeps_content`: content check of forced compaction; behaviourally correct on the parent too (B12 and B14 are UB-in-form, visible only under Miri), after: ok.
+- `bug38_stackbuffer_compaction_keeps_content`: content check of forced compaction; run on the parent `tr_buffer.rs` (ba14768): PASSES before too (1 passed; ci-logs/gr-TB17-BUG-38-before.log). B12 is UB-in-form, visible only under Miri; this test is not a before-fail GR. After: ok.
 - Existing `watchdir_test` (generic and native, mock timer maker) pass after the re-box change.
 Logs: ci-logs/gr-TB17-BUG-38-before.log, ci-logs/gr-TB17-BUG-38-after.log (after also: buffer_test, watchdir_test, file_test, bug36, makemeta, blocklist, peer_io, handshake, peer_msgs, announcer_udp: all pass).
 
