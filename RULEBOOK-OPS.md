@@ -68,3 +68,8 @@ Wins over `handover/owner-handover.md` §1, `OPERATING_RULES.md` and every brief
 - The host disk is small. Before a cell gate or a docker build: `df -h` must show at least 20 GiB free; if not, free space first and tell the OWNER if you cannot.
 - When a cell is integrated, its COORD deletes the build directory `target/wt/<name>/target` of each of its own worktrees: one `rm -rf <full path>` per directory, no globs, no variables. Sources, `ci-logs` and other tracks' worktrees are never deleted.
 - Never prune Docker images, volumes or build cache, and never touch `target/soak-long` or `soak-*` images.
+
+## Integration when `port` has moved (D-642)
+- `port` moved only by commits that touch no code, script, test, Cargo or vendor file (DECISIONS.md, handover/, docs/): rebase and integrate at once, no gate re-run.
+- `port` moved by another track's code: rebase, re-run G0 only, plus a differential gate only if those commits changed its inputs or your files; then integrate.
+- A COORD told by the OWNER that another track has integration priority waits for that track's commits on `port` before integrating code.
