@@ -88,17 +88,45 @@ impl EvFree for evhttp {
 }
 
 /// Owning handle (the C++ `unique_ptr<T, Deleter>`): empty or one live libevent object.
+///
+/// `new` and `reset` take ownership of a raw pointer (BUG-43b), so they are `unsafe fn`: a caller that
+/// passes a pointer it does not own, or one that is freed elsewhere, would make the handle free it twice.
+///
+/// ```compile_fail
+/// let _ = libtransmission::utils_ev::evhelpers::evbase_unique_ptr::new(std::ptr::null_mut());
+/// ```
+///
+/// ```
+/// // SAFETY: a null pointer is the empty handle; nothing is owned or freed.
+/// let h = unsafe { libtransmission::utils_ev::evhelpers::evbase_unique_ptr::new(std::ptr::null_mut()) };
+/// assert!(h.get().is_null());
+/// ```
 pub struct EvOwned<T: EvFree>(Option<NonNull<T>>);
 impl<T: EvFree> EvOwned<T> {
-    pub fn new(ptr: *mut T) -> Self {
+    /// Take ownership of `ptr` (null = empty handle).
+    ///
+    /// # Safety
+    /// `ptr` is null or a live libevent object of type `T` that nothing else owns or frees: the handle
+    /// frees it exactly once, with its deleter.
+    // SAFETY: the contract is the `# Safety` section above; this is a declaration, the body only wraps the pointer.
+    pub unsafe fn new(ptr: *mut T) -> Self {
         Self(NonNull::new(ptr))
     }
     pub fn get(&self) -> *mut T {
         self.0.map_or(std::ptr::null_mut(), NonNull::as_ptr)
     }
-    pub fn reset(&mut self, ptr: *mut T) {
+    /// Free the object held now (if any) and take ownership of `ptr` (null = leave the handle empty).
+    ///
+    /// # Safety
+    /// As for [`EvOwned::new`]: `ptr` is null or a live libevent object that nothing else owns or frees.
+    // SAFETY: the contract is the `# Safety` section above; this is a declaration, the body only swaps the pointer.
+    pub unsafe fn reset(&mut self, ptr: *mut T) {
         let old = std::mem::replace(&mut self.0, NonNull::new(ptr));
         Self::free_old(old);
+    }
+    /// Free the object held now (if any) and leave the handle empty (`reset()` with no argument).
+    pub fn clear(&mut self) {
+        Self::free_old(self.0.take());
     }
     fn free_old(old: Option<NonNull<T>>) {
         if let Some(mut p) = old {

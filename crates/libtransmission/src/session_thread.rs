@@ -384,8 +384,8 @@ fn make_event_base() -> evhelpers::evbase_unique_ptr {
     <dyn tr_session_thread>::tr_evthread_init();
 //|
 //|     return libtransmission::evhelpers::evbase_unique_ptr{ event_base_new() };
-    // SAFETY: event_base_new takes no pointers and is called once per session thread.
-    evhelpers::evbase_unique_ptr::new(unsafe { event_base_new() })
+    // SAFETY: event_base_new takes no pointers and is called once per session thread; the new base is owned by nothing else, so the handle may take it over (EvOwned contract).
+    unsafe { evhelpers::evbase_unique_ptr::new(event_base_new()) }
 //| }
 }
 //|
@@ -419,7 +419,7 @@ impl tr_session_thread_impl {
     pub fn new() -> Box<Self> {
         // [deviation: session_thread.012]
         let mut this = Box::new(Self {
-            work_queue_event_: evhelpers::event_unique_ptr::new(std::ptr::null_mut()),
+            work_queue_event_: evhelpers::event_unique_ptr::default(),
             evbase_: make_event_base(),
             thread_: None,
             shared_: std::sync::Arc::new(tr_session_thread_impl__Shared {
@@ -437,15 +437,14 @@ impl tr_session_thread_impl {
         let mut lock = shared.is_looping_mutex_.lock();
 //|
         // SAFETY: evbase_ is the live event base; the callback argument is the Shared state, which the Arc kept in this object (dropped after the event) keeps alive for as long as the event can fire.
-        this.work_queue_event_ = evhelpers::event_unique_ptr::new(unsafe {
+        this.work_queue_event_ = unsafe { evhelpers::event_unique_ptr::new(
             event_new(
                 this.evbase_.get(),
                 -1,
                 0,
                 Some(tr_session_thread_impl::on_work_available_static),
                 std::sync::Arc::as_ptr(&shared) as *mut c_void,
-            )
-        });
+            )) };
 //|         thread_ = std::thread(&tr_session_thread_impl::session_thread_func, this, event_base());
         let evbase = this.event_base();
         // [deviation: session_thread.004]

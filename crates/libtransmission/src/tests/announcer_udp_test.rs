@@ -299,8 +299,8 @@ pub struct AnnouncerUdpTest__MockMediator {
 }
 impl AnnouncerUdpTest__MockMediator {
     pub fn new() -> Self {
-        // SAFETY: event_base_new() takes no pointer arguments
-        Self { sent_: VecDeque::new(), event_base_: evhelpers::evbase_unique_ptr::new(unsafe { event_base_new() }) }
+        // SAFETY: event_base_new() takes no pointer arguments; the new base is owned by nothing else, so the handle may take it over (EvOwned contract).
+        Self { sent_: VecDeque::new(), event_base_: unsafe { evhelpers::evbase_unique_ptr::new(event_base_new()) } }
     }
     pub fn eventBase(&self) -> *mut event_base {
         self.event_base_.get()

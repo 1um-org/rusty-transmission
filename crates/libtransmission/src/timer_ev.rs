@@ -128,7 +128,7 @@ impl EvTimer {
             is_running_: false,
             callback_: None,
             base_: base,
-            evtimer_: evhelpers::event_unique_ptr::new(std::ptr::null_mut()),
+            evtimer_: evhelpers::event_unique_ptr::default(),
         }));
         // SAFETY: this_ptr is the box leaked above; base_ is a live event_base supplied by the caller; this_ptr outlives the event (the event is freed by evtimer_'s deleter before the object is released); libevent contract.
         unsafe {

@@ -1148,11 +1148,11 @@ impl tr_peerIo {
 //|         event_read_.reset(event_new(session_->event_base(), socket_.handle.tcp, EV_READ, &tr_peerIo::event_read_cb, this));
             // [deviation: peer_io.112]
             let this_ptr: *mut Self = self;
-            // SAFETY: session_ is the live session and handle.tcp is the active union member since is_tcp() holds; this_ptr outlives the event, which close() frees first; libevent contract.
-            self.event_read_.reset(unsafe { event_new((*self.session_).event_base(), self.socket_.handle.tcp, EV_READ as i16, Some(tr_peerIo::event_read_cb), this_ptr as *mut c_void) });
+            // SAFETY: session_ is the live session and handle.tcp is the active union member since is_tcp() holds; this_ptr outlives the event, which close() frees first; libevent contract. The fresh event is owned by nothing else, so the handle may take it over (EvOwned contract).
+            unsafe { self.event_read_.reset(event_new((*self.session_).event_base(), self.socket_.handle.tcp, EV_READ as i16, Some(tr_peerIo::event_read_cb), this_ptr as *mut c_void)) };
 //|         event_write_.reset(event_new(session_->event_base(), socket_.handle.tcp, EV_WRITE, &tr_peerIo::event_write_cb, this));
-            // SAFETY: as above.
-            self.event_write_.reset(unsafe { event_new((*self.session_).event_base(), self.socket_.handle.tcp, EV_WRITE as i16, Some(tr_peerIo::event_write_cb), this_ptr as *mut c_void) });
+            // SAFETY: as above. The fresh event is owned by nothing else, so the handle may take it over (EvOwned contract).
+            unsafe { self.event_write_.reset(event_new((*self.session_).event_base(), self.socket_.handle.tcp, EV_WRITE as i16, Some(tr_peerIo::event_write_cb), this_ptr as *mut c_void)) };
 //|     }
 //| #ifdef WITH_UTP
 // [no-equivalent: preprocessor directive]
@@ -1183,9 +1183,9 @@ impl tr_peerIo {
 //|     socket_.close();
         self.socket_.close();
 //|     event_write_.reset();
-        self.event_write_.reset(std::ptr::null_mut());
+        self.event_write_.clear();
 //|     event_read_.reset();
-        self.event_read_.reset(std::ptr::null_mut());
+        self.event_read_.clear();
 //|     inbuf_.clear();
         self.inbuf_.clear();
 //|     outbuf_.clear();

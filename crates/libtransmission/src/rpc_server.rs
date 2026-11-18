@@ -2206,7 +2206,7 @@ fn stop_server(server: *mut tr_rpc_server) {
 //|
 //|     httpd.reset();
     // SAFETY: server is live; reset frees the old evhttp exactly once through evhttp_unique_ptr, and the address was copied out before so nothing borrows from the freed object
-    unsafe { (*server).httpd.reset(std::ptr::null_mut()) };
+    unsafe { (*server).httpd.clear() };
 //|
 //|     if (server->bind_address_->is_unix_addr())
 //|     {

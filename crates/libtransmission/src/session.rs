@@ -4481,7 +4481,7 @@ impl tr_session__BoundSocket {
             cb_: cb,
             cb_data_: cb_data,
             socket_: tr_netBindTCP(addr, port, false),
-            ev_: crate::utils_ev::evhelpers::event_unique_ptr::new(std::ptr::null_mut()),
+            ev_: crate::utils_ev::evhelpers::event_unique_ptr::default(),
         }));
         // SAFETY: this_ptr is live and the event keeps it as its callback argument, as upstream.
         unsafe {
@@ -4528,7 +4528,7 @@ impl tr_session__BoundSocket {
 impl Drop for tr_session__BoundSocket {
     fn drop(&mut self) {
 //|     ev_.reset();
-        self.ev_.reset(std::ptr::null_mut());
+        self.ev_.clear();
 //|
 //|     if (is_valid_socket(socket_))
 //|     {

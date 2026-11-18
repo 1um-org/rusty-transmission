@@ -44,8 +44,8 @@ impl TimerTest {
 //|         ::testing::Test::SetUp();
         self.base.SetUp();
 //|         evbase_.reset(event_base_new());
-        // SAFETY: event_base_new() takes no pointer arguments.
-        self.evbase_ = evhelpers::evbase_unique_ptr::new(unsafe { event_base_new() }); // [gap: evbase_unique_ptr constructor name is set by the utils-ev translation]
+        // SAFETY: event_base_new() takes no pointer arguments. The fresh event is owned by nothing else, so the handle may take it over (EvOwned contract).
+        self.evbase_ = unsafe { evhelpers::evbase_unique_ptr::new(event_base_new()) }; // [gap: evbase_unique_ptr constructor name is set by the utils-ev translation]
 //|     }
     }
 }
@@ -55,7 +55,7 @@ impl TimerTest {
 impl TimerTest {
     pub fn TearDown(&mut self) {
 //|         evbase_.reset();
-        self.evbase_ = evhelpers::evbase_unique_ptr::new(std::ptr::null_mut()); // [gap: evbase_unique_ptr null value; reset() drops the old base]
+        self.evbase_.clear(); // [gap: evbase_unique_ptr null value; reset() drops the old base]
 //|         ::testing::Test::TearDown();
         self.base.TearDown();
 //|     }
@@ -134,7 +134,7 @@ pub struct TimerTest {
 }
 impl Fixture for TimerTest {
     fn __new() -> Self {
-        TimerTest { base: TransmissionTest, evbase_: evhelpers::evbase_unique_ptr::new(std::ptr::null_mut()) }
+        TimerTest { base: TransmissionTest, evbase_: evhelpers::evbase_unique_ptr::default() }
     }
     fn SetUpTestSuite() {
         TransmissionTest::SetUpTestSuite()
