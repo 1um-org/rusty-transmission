@@ -85,7 +85,7 @@ A read-only `/config` (`-v ...:/config:ro`) is not supported: the entrypoint wri
 
 The image declares `VOLUME` for the three mount points, so a `docker run` without `-v` creates anonymous volumes that stay behind after `docker rm` (use `docker rm -v`, or `docker volume prune`).
 
-Alternative: run as another uid that owns the directories, with `docker run --user <uid>:<gid> ...` (or `user:` in compose). The entrypoint needs no root. On Docker Desktop, a host directory with mode 755 accepted writes from uid 4242, so the `--user` form was only checked there, not the failure case.
+Alternative: run as another uid that owns the directories, with `docker run --user <uid>:<gid> ...` (or `user:` in compose). The entrypoint needs no root. `PUID` and `PGID` (linuxserver style) are not supported: the container never starts as root and cannot remap its user, so a `PUID`/`PGID` that differs from the running uid/gid stops it with exit 1 and a message pointing to `--user`; equal values are accepted. On Docker Desktop, a host directory with mode 755 accepted writes from uid 4242, so the `--user` form was only checked there, not the failure case.
 
 ## Settings
 
@@ -139,7 +139,7 @@ docker inspect --format '{{.State.Health.Status}}' transmission
 IMAGE=rusty-transmission/transmission:latest scripts/docker-smoke.sh
 ```
 
-The image name is taken from `IMAGE=` or the first argument, and `PLATFORM=` is optional. `scripts/docker-smoke.sh <image>` is equivalent. It checks: non-root user, health, web UI, `transmission-remote`, environment and authentication handling (including wrong passwords, a wrong-typed value, a mounted `settings.json` and `--user`), clean stop and restart, the local self-test download, a C++ reference daemon downloading from the image, and a second image container with default settings downloading from the first. On a failure its work files are kept in `ci-logs/docker-smoke-p5-<tag>.work/` (also with `KEEP=1`).
+The image name is taken from `IMAGE=` or the first argument, and `PLATFORM=` is optional. `scripts/docker-smoke.sh <image>` is equivalent. It checks: non-root user, health, web UI, `transmission-remote`, environment and authentication handling (including wrong passwords, a wrong-typed value, a mounted `settings.json`, `--user` and the `PUID`/`PGID` guard), clean stop and restart, the local self-test download, a C++ reference daemon downloading from the image, and a second image container with default settings downloading from the first. On a failure its work files are kept in `ci-logs/docker-smoke-p5-<tag>.work/` (also with `KEEP=1`).
 
 ## Acceptance test (real torrent)
 

@@ -14,6 +14,8 @@
 #     401, wrong password 401, authenticated 200, the container stays healthy
 #   5b more image cases: a wrong-typed TR_SETTING_* value stops the container with a clear message; a mounted settings.json
 #     (authentication in the file only) keeps working, healthy, with env overrides on top; `--user 4242:4242` runs healthy
+#   5c PUID/PGID guard: -e PUID=4242 -e PGID=4242 as the default user exits 1 with a message pointing to --user; PUID=1000 PGID=1000
+#     is healthy; --user 4242:4242 -e PUID=4242 -e PGID=4242 is healthy
 #   6 `docker stop` -> exit code 0 within 10 s, settings.json (with a changed setting) persisted on the volume, a new
 #     container on the same volumes is healthy again and still has the setting
 #   7 download: IMAGE=<image> IMPL=both scripts/real-torrent.sh --local-selftest must print REAL-TORRENT PASS
@@ -242,6 +244,27 @@ img_run -d --name "$C4" --user 4242:4242 --network "$NET" -v "$P-cfg4:/config" -
 if wait_healthy "$C4"; then okay "--user 4242:4242 with volumes owned by 4242: healthy"; else logs_tail "$C4"; fail "step 5b: --user container not healthy"; fi
 if [ "$(docker exec "$C4" id -u)" = 4242 ] && docker exec "$C4" sh -c 'test -s /config/settings.json'; then okay "--user: runs as 4242, settings.json written"; else fail "step 5b: --user container is not uid 4242 or has no settings.json"; fi
 docker rm -f -v "$C4" >/dev/null 2>&1
+
+# ---------------------------------------------------------------- 5c PUID/PGID guard (HK-15)
+say "STEP 5c PUID/PGID: different from the running user -> exit 1 pointing to --user; equal -> accepted"
+out=$(bounded 60 docker run ${PLAT[@]+"${PLAT[@]}"} --label "$LBL" --rm -e PUID=4242 -e PGID=4242 "$IMAGE" 2>&1); rc=$?
+if [ $rc = 1 ] && grep -q 'PUID/PGID' <<<"$out" && grep -q -e '--user' <<<"$out"; then okay "PUID=4242 PGID=4242 as the default user: exit 1, message points to --user"
+else fail "step 5c: PUID=4242/PGID=4242 was not refused with a --user message (rc $rc: $(head -c 300 <<<"$out"))"; fi
+for v in cfg5 dl5 watch5; do vol "$P-$v"; done
+C5="$P-puid"
+img_run -d --name "$C5" --network "$NET" -v "$P-cfg5:/config" -v "$P-dl5:/downloads" -v "$P-watch5:/watch" -e PUID=1000 -e PGID=1000 "$IMAGE" >/dev/null \
+  || die "step 5c: PUID=1000 container did not start"
+if wait_healthy "$C5"; then okay "PUID=1000 PGID=1000 (equal to the image user): healthy"; else logs_tail "$C5"; fail "step 5c: PUID=1000/PGID=1000 container not healthy"; fi
+docker rm -f -v "$C5" >/dev/null 2>&1
+for v in cfg6 dl6 watch6; do vol "$P-$v"; done
+img_run --rm --user 0:0 -v "$P-cfg6:/config" -v "$P-dl6:/downloads" -v "$P-watch6:/watch" --entrypoint sh "$IMAGE" \
+  -c 'touch /config/.k /downloads/.k /watch/.k && chown -R 4242:4242 /config /downloads /watch' \
+  || die "step 5c: cannot prepare the --user volumes"
+C6="$P-puid-user"
+img_run -d --name "$C6" --user 4242:4242 --network "$NET" -v "$P-cfg6:/config" -v "$P-dl6:/downloads" -v "$P-watch6:/watch" -e PUID=4242 -e PGID=4242 "$IMAGE" >/dev/null \
+  || die "step 5c: --user 4242 + PUID=4242 container did not start"
+if wait_healthy "$C6"; then okay "--user 4242:4242 with PUID=4242 PGID=4242: healthy"; else logs_tail "$C6"; fail "step 5c: --user 4242 + PUID/PGID container not healthy"; fi
+docker rm -f -v "$C6" >/dev/null 2>&1
 
 # ---------------------------------------------------------------- 6 clean stop, persistence, restart
 say "STEP 6 clean stop, persistence, restart on the same volumes"

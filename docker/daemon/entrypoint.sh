@@ -5,6 +5,7 @@
 #   anything else             -> exec "$@"   (e.g. `docker run IMAGE transmission-remote ...`)
 #
 # First start (no /config/settings.json): container defaults are written.
+# PUID/PGID set and different from the running uid/gid: exit 1, use --user (equal values are accepted).
 # Every start: TR_SETTING_<KEY> and TRANSMISSION_RPC_USERNAME/PASSWORD override settings.json.
 # A value of the wrong type for a key (a boolean key that is not true/false, a number key that is not a number, a malformed array or object) is an error.
 set -eu
@@ -20,6 +21,12 @@ if [ "$#" -gt 0 ]; then
     -*) ;;
     *) exec "$@" ;;
   esac
+fi
+
+# PUID/PGID (linuxserver style) are not supported: the image never starts as root and cannot remap its user (D-5070).
+# Equal values are accepted; a different value is an error that points to --user.
+if { [ -n "${PUID:-}" ] && [ "$PUID" != "$(id -u)" ]; } || { [ -n "${PGID:-}" ] && [ "$PGID" != "$(id -g)" ]; }; then
+  die "PUID/PGID are not supported (this container runs as uid $(id -u), gid $(id -g) and never starts as root); use docker run --user <uid>:<gid> (or user: in compose) instead, with /config, /downloads and /watch owned by that uid"
 fi
 
 [ -d "$CONFIG_DIR" ] && [ -w "$CONFIG_DIR" ] \
