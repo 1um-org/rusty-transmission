@@ -63,3 +63,8 @@ Wins over `handover/owner-handover.md` §1, `OPERATING_RULES.md` and every brief
 - Wide units (BUG-15b, BUG-31, BUG-44, BUG-41, rest of BUG-50b): one opus worker each, alone, while all tracks wait.
 - Paperwork: haiku, effort low. From the fixer's diff and short note it writes the DEVIATIONS/UPSTREAM_BUGS/LEDGER rows, DECISIONS entries and unit docs, and runs the named tests before and after.
 - A failed fixer task goes to step 2 of "Escalation" (think-only opus, 20 ranked options, tested by sonnet).
+
+## Disk (D-640)
+- The host disk is small. Before a cell gate or a docker build: `df -h` must show at least 20 GiB free; if not, free space first and tell the OWNER if you cannot.
+- When a cell is integrated, its COORD deletes the build directory `target/wt/<name>/target` of each of its own worktrees: one `rm -rf <full path>` per directory, no globs, no variables. Sources, `ci-logs` and other tracks' worktrees are never deleted.
+- Never prune Docker images, volumes or build cache, and never touch `target/soak-long` or `soak-*` images.
