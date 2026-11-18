@@ -1,0 +1,99 @@
+
+running 1 test
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... ----- transcript -----
+== map then unmap
+step: pulse(port=51413, enabled=true)
+log: initnatpmp succeeded (0)
+log: sendpublicaddressrequest succeeded (2)
+log: readnatpmpresponseorretry succeeded (0)
+log: Found public address '203.0.113.7'
+log: sendnewportmappingrequest succeeded (12)
+log: readnatpmpresponseorretry succeeded (0)
+log: Port 51413 forwarded successfully
+pulse: state=4 local=51413 advertised=40000 renew_in=1800
+step: pulse(port=51413, enabled=true)
+pulse: state=4 local=51413 advertised=40000 renew_in=1800
+step: pulse(port=51413, enabled=false)
+log: sendnewportmappingrequest succeeded (12)
+log: readnatpmpresponseorretry succeeded (0)
+log: Port 51413 is no longer forwarded
+pulse: state=1 local=0 advertised=0 renew_in=1800
+== public address refused with network failure
+step: pulse(port=51413, enabled=true)
+log: initnatpmp succeeded (0)
+log: sendpublicaddressrequest succeeded (2)
+log: readnatpmpresponseorretry failed. Natpmp returned -52 (network failure); errno is <leftover>
+log: sendnewportmappingrequest succeeded (12)
+pulse: state=3 local=0 advertised=0 renew_in=0
+== reply for another private port is ignored
+step: pulse(port=51413, enabled=true)
+log: initnatpmp succeeded (0)
+log: sendpublicaddressrequest succeeded (2)
+log: readnatpmpresponseorretry succeeded (0)
+log: Found public address '198.51.100.2'
+log: sendnewportmappingrequest succeeded (12)
+log: readnatpmpresponseorretry succeeded (0)
+log: Port 51413 forwarded successfully
+pulse: state=4 local=51413 advertised=51413 renew_in=300
+== reply of another type is ignored
+step: pulse(port=6881, enabled=true)
+log: initnatpmp succeeded (0)
+log: sendpublicaddressrequest succeeded (2)
+log: readnatpmpresponseorretry succeeded (0)
+log: Found public address '192.0.2.55'
+log: sendnewportmappingrequest succeeded (12)
+log: readnatpmpresponseorretry succeeded (0)
+log: Port 6881 forwarded successfully
+pulse: state=4 local=6881 advertised=6881 renew_in=3600
+== first request is lost and retried
+step: pulse(port=51413, enabled=true)
+log: initnatpmp succeeded (0)
+log: sendpublicaddressrequest succeeded (2)
+log: readnatpmpresponseorretry succeeded (0)
+log: Found public address '203.0.113.99'
+log: sendnewportmappingrequest succeeded (12)
+log: readnatpmpresponseorretry succeeded (0)
+log: Port 51413 forwarded successfully
+pulse: state=4 local=51413 advertised=51413 renew_in=1800
+== unsupported version
+step: pulse(port=51413, enabled=true)
+log: initnatpmp succeeded (0)
+log: sendpublicaddressrequest succeeded (2)
+log: readnatpmpresponseorretry failed. Natpmp returned -14 (unsupported nat-pmp version error from server); errno is <leftover>
+log: sendnewportmappingrequest succeeded (12)
+pulse: state=3 local=0 advertised=0 renew_in=0
+== no gateway support (connection refused)
+step: pulse(port=51413, enabled=true)
+log: initnatpmp succeeded (0)
+log: sendpublicaddressrequest succeeded (2)
+log: readnatpmpresponseorretry failed. Natpmp returned -7 (the gateway does not support nat-pmp); errno is 111 (Connection refused)
+log: sendnewportmappingrequest succeeded (12)
+log: readnatpmpresponseorretry failed. Natpmp returned -7 (the gateway does not support nat-pmp); errno is 111 (Connection refused)
+pulse: state=0 local=0 advertised=0 renew_in=0
+== mapping refused with out of resources
+step: pulse(port=51413, enabled=true)
+log: initnatpmp succeeded (0)
+log: sendpublicaddressrequest succeeded (2)
+log: readnatpmpresponseorretry succeeded (0)
+log: Found public address '203.0.113.1'
+log: sendnewportmappingrequest succeeded (12)
+log: readnatpmpresponseorretry failed. Natpmp returned -53 (nat-pmp server out of resources); errno is <leftover>
+pulse: state=0 local=0 advertised=0 renew_in=0
+----- end -----
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 899 filtered out; finished in 0.87s
+
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 899 filtered out; finished in 0.85s
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 899 filtered out; finished in 0.82s
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 899 filtered out; finished in 0.83s
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 899 filtered out; finished in 0.82s
+----- together with timer and announcer_udp tests (shared tr_time clock, parallel) -----
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... ok
+test result: ok. 25 passed; 0 failed; 2 ignored; 0 measured; 873 filtered out; finished in 5.60s
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... ok
+test result: ok. 25 passed; 0 failed; 2 ignored; 0 measured; 873 filtered out; finished in 5.61s

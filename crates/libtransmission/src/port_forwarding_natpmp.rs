@@ -47,6 +47,7 @@ impl tr_natpmp {
             state_: tr_natpmp__State::Discover,
             has_discovered_: false,
             is_mapped_: false,
+            forced_gateway_: None,
         };
 //|         natpmp_.s = static_cast<decltype(natpmp_.s)>(TR_BAD_SOCKET);
         this.natpmp_.s = TR_BAD_SOCKET as i32;
@@ -171,6 +172,18 @@ pub struct tr_natpmp {
     state_: tr_natpmp__State,
     has_discovered_: bool,
     is_mapped_: bool,
+    // Test seam (UNS-26 mock gateway): talk to this gateway instead of the default route's.
+    forced_gateway_: Option<std::net::Ipv4Addr>,
+}
+
+impl tr_natpmp {
+    pub(crate) fn set_forced_gateway(&mut self, gateway: std::net::Ipv4Addr) {
+        self.forced_gateway_ = Some(gateway);
+    }
+
+    pub(crate) fn reset_command_wait(&mut self) {
+        self.command_time_ = 0;
+    }
 }
 
 //@ upstream: libtransmission/port-forwarding-natpmp.cc
@@ -304,7 +317,7 @@ impl tr_natpmp {
         if is_enabled && self.state_ == tr_natpmp__State::Discover {
 //|         int val = initnatpmp(&natpmp_, 0, 0);
             // SAFETY: natpmp_ is a field of this object and initnatpmp only writes to it
-            let mut val = unsafe { initnatpmp(&mut self.natpmp_ as *mut natpmp_t, 0, 0) };
+            let mut val = unsafe { initnatpmp(&mut self.natpmp_ as *mut natpmp_t, self.forced_gateway_.is_some() as i32, self.forced_gateway_.map_or(0, |g| u32::from_ne_bytes(g.octets()))) };
 //|         log_val("initnatpmp", val);
             log_val("initnatpmp", val);
 //|         val = sendpublicaddressrequest(&natpmp_);
