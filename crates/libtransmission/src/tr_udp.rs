@@ -393,10 +393,10 @@ fn session(&self) -> &tr_session {
     // SAFETY: session_ is the live session that owns this object and outlives it, as upstream requires; the &tr_session is a temporary borrow for one call.
     unsafe { &*self.session_ }
 }
-pub fn new(session: &mut tr_session, udp_port: tr_port) -> Self {
+pub fn new(session: *mut tr_session, udp_port: tr_port) -> Self {
     let mut this = Self {
         udp_port_: udp_port,
-        session_: session as *mut tr_session,
+        session_: session,
         udp4_socket_: TR_BAD_SOCKET,
         udp6_socket_: TR_BAD_SOCKET,
         udp4_event_: evhelpers::event_unique_ptr::default(),
@@ -412,7 +412,7 @@ pub fn new(session: &mut tr_session, udp_port: tr_port) -> Self {
 //|
 //|     if (!session.has_ip_protocol(TR_AF_INET))
 //|     {
-    if !session.has_ip_protocol(TR_AF_INET) {
+    if !this.session().has_ip_protocol(TR_AF_INET) {
 //|         // no IPv4; do nothing
 //|     }
 //|     else if (auto sock = socket(PF_INET, SOCK_DGRAM, 0); is_valid_socket(sock))
@@ -489,7 +489,7 @@ pub fn new(session: &mut tr_session, udp_port: tr_port) -> Self {
 //|
 //|     if (!session.has_ip_protocol(TR_AF_INET6))
 //|     {
-    if !session.has_ip_protocol(TR_AF_INET6) {
+    if !this.session().has_ip_protocol(TR_AF_INET6) {
 //|         // no IPv6; do nothing
 //|     }
 //|     else if (auto sock = socket(PF_INET6, SOCK_DGRAM, 0); is_valid_socket(sock))

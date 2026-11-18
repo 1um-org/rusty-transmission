@@ -4105,8 +4105,8 @@ impl tr_session__DhtMediator {
 //|     auto ids = std::vector<tr_torrent_id_t>{};
         let mut ids: Vec<tr_torrent_id_t> = Vec::new();
 //|     auto const& torrents = session_.torrents();
-        // SAFETY: session_ outlives this mediator (as upstream). Re-entry class D-106(a)/D-115(a4): `torrents(&mut self)` forms a temporary `&mut tr_session` through session_ while the mediator's owner field (or the caller's borrow) is still live; the mediator is invoked from a session-owned object (here a trait-object callback). Phase 4 Miri list.
-        let torrents = unsafe { (*self.session_).torrents() };
+        // SAFETY: session_ outlives this mediator (as upstream). BUG-16b (SESSION-B5): the const overload `torrents__2(&self)` forms only a shared `&tr_session`, so no `&mut tr_session` overlaps the mediator's owner or the caller's borrow.
+        let torrents = unsafe { (*self.session_).torrents__2() };
 //|
 //|     ids.reserve(std::size(torrents));
         ids.reserve(torrents.size());
@@ -4136,8 +4136,8 @@ impl tr_session__DhtMediator {
 impl tr_session__DhtMediator {
     pub fn torrent_info_hash(&self, id: tr_torrent_id_t) -> tr_sha1_digest_t {
 //|     if (auto const* const tor = session_.torrents().get(id); tor != nullptr)
-        // SAFETY: session_ outlives this mediator (as upstream). Re-entry class D-106(a)/D-115(a4): `torrents(&mut self)` forms a temporary `&mut tr_session` through session_ while the mediator's owner field (or the caller's borrow) is still live; the mediator is invoked from a session-owned object (here a trait-object callback). Phase 4 Miri list.
-        let tor = unsafe { (*self.session_).torrents().get(id) };
+        // SAFETY: session_ outlives this mediator (as upstream). BUG-16b (SESSION-B5): the const overload `torrents__2(&self)` forms only a shared `&tr_session`, so no `&mut tr_session` overlaps the mediator's owner or the caller's borrow.
+        let tor = unsafe { (*self.session_).torrents__2().get(id) };
         if !tor.is_null() {
 //|     {
 //|         return tor->info_hash();
@@ -4158,8 +4158,8 @@ impl tr_session__DhtMediator {
     // [deviation: session.582] BUG-43b (DHT-UDP-B4): pex is a slice
     pub fn add_pex(&mut self, info_hash: &tr_sha1_digest_t, pex: &[tr_pex]) {
 //|     if (auto* const tor = session_.torrents().get(info_hash); tor != nullptr)
-        // SAFETY: session_ outlives this mediator (as upstream). Re-entry class D-106(a)/D-115(a4): `torrents(&mut self)` forms a temporary `&mut tr_session` through session_ while the mediator's owner field (or the caller's borrow) is still live; the mediator is invoked from a session-owned object (here a trait-object callback). Phase 4 Miri list.
-        let tor = unsafe { (*self.session_).torrents().get__2(info_hash) };
+        // SAFETY: session_ outlives this mediator (as upstream). BUG-16b (SESSION-B5): the const overload `torrents__2(&self)` forms only a shared `&tr_session`, so no `&mut tr_session` overlaps the mediator's owner or the caller's borrow.
+        let tor = unsafe { (*self.session_).torrents__2().get__2(info_hash) };
         if !tor.is_null() {
 //|     {
 //|         tr_peerMgrAddPex(tor, TR_PEER_FROM_DHT, pex, n_pex);
@@ -4797,6 +4797,13 @@ pub fn tr_sessionSaveSettings(session: &tr_session, config_dir: *const c_char, c
 //|
 //| // ---
 //|
+// BUG-16b (UB-session-551): the early `message-level` read; seam for the regression test
+pub(crate) fn apply_early_log_level(settings_map: &tr_variant__Map) {
+    let val = settings_map.value_if::<i64>(TR_KEY_message_level);
+    if val.is_some() {
+        tr_logSetLevel(tr_log_level(val.unwrap() as _));
+    }
+}
 //| struct tr_session::init_data
 //| {
 //|     init_data(bool message_queuing_enabled_in, std::string_view config_dir_in, tr_variant const& settings_in)
@@ -4866,12 +4873,10 @@ pub fn tr_sessionInit(config_dir: &[u8], message_queueing_enabled: bool, client_
 //|         {
             {
                 // [upstream-bug: UB-session-551]
-                let val = settings_map.unwrap().value_if::<bool>(TR_KEY_message_level);
-                if val.is_some() {
+                // BUG-16b: the early level read is a function so a test can observe it (the bool accessor skipped levels 2-6)
 //|             tr_logSetLevel(static_cast<tr_log_level>(*val));
-                    tr_logSetLevel(tr_log_level(val.unwrap() as _));
+                apply_early_log_level(settings_map.unwrap());
 //|         }
-                }
             }
 //|     }
         }
@@ -4885,19 +4890,20 @@ pub fn tr_sessionInit(config_dir: &[u8], message_queueing_enabled: bool, client_
 //|
 //|     // run initImpl() in the libtransmission thread
 //|     auto data = tr_session::init_data{ message_queueing_enabled, config_dir, settings };
-    let mut data = tr_session__init_data::new(message_queueing_enabled, config_dir, &settings);
+    let data = tr_session__init_data::new(message_queueing_enabled, config_dir, &settings);
 //|     auto lock = session->unique_lock();
     // SAFETY: session is the live session created above and is not yet shared with the session thread.
     let lock = unsafe { tr_session::unique_lock(session) };
 //|     session->run_in_session_thread([&session, &data]() { session->initImpl(data); });
-    let data__p: *mut tr_session__init_data = &mut data;
+    // BUG-16b (SESSION-B7): both threads hold only shared references to `data` (initImpl takes `&init_data`, notify is `&self`)
+    let data__p: *mut tr_session__init_data = &data as *const tr_session__init_data as *mut tr_session__init_data;
     let (session_p, data_p) = (SessionPtr::new(session), SessionPtr::new(data__p));
     // SAFETY: data outlives the session-thread call, because this thread waits on done_cv below, as upstream.
     unsafe {
         tr_session::run_in_session_thread(session, move || {
             let (session, data__p) = (session_p.get(), data_p.get());
             // SAFETY: session and data__p stay valid until initImpl returns, which done_cv waits for.
-            unsafe { (*session).initImpl(&mut *data__p) };
+            unsafe { (*session).initImpl(&*data__p) };
         }, ());
     }
 //|     data.done_cv.wait(lock); // wait for the session to be ready
@@ -5174,7 +5180,7 @@ impl tr_session {
 //| void tr_session::initImpl(init_data& data)
 //| {
 impl tr_session {
-    pub fn initImpl(&mut self, data: &mut tr_session__init_data) {
+    pub fn initImpl(&mut self, data: &tr_session__init_data) {
 //|     auto lock = unique_lock();
         // SAFETY: self is the live session on the session thread, as upstream.
         let lock = unsafe { tr_session::unique_lock(self as *const tr_session) };
@@ -5237,7 +5243,8 @@ impl tr_session {
         TR_ASSERT!(settings.holds_alternative::<tr_variant__Map>());
 //|
 //|     setSettings(tr_session::Settings{ settings }, force);
-        self.setSettings__2(tr_session__Settings::new__2(settings), force);
+        // SAFETY: self is the live session; the raw pointer is not used after `self` is used again below
+        unsafe { tr_session::setSettings__2(self as *mut tr_session, tr_session__Settings::new__2(settings), force) };
 //|
 //|     // delegate loading out the other settings
 //|     alt_speeds_.load(tr_session_alt_speeds::Settings{ settings });
@@ -5265,17 +5272,20 @@ impl tr_session {
     }
 //| void tr_session::setSettings(tr_session::Settings&& settings_in, bool force)
 //| {
-    pub fn setSettings__2(&mut self, mut settings_in: tr_session__Settings, force: bool) {
+    // BUG-16b (SESSION-B5): raw receiver. Re-entry paths below: ip_cache_ update_addr (fetch through the mediator), setDefaultTrackers/announcer, tr_sessionSetPortForwardingEnabled, tr_udp_core::new, lpd/dht create (all reach the session through their mediators), so no `&mut tr_session` is live across them.
+    // SAFETY: the caller passes the live session and holds no reference into it (D-115(a2))
+    pub unsafe fn setSettings__2(this: *mut tr_session, mut settings_in: tr_session__Settings, force: bool) {
 //|     auto const lock = unique_lock();
-        // SAFETY: `self` is live for the call; the guard holds only the session mutex's address (D-081)
-        let _lock = unsafe { tr_session::unique_lock(self as *const tr_session) };
+        // SAFETY: `this` is live for the call; the guard holds only the session mutex's address (D-081)
+        let _lock = unsafe { tr_session::unique_lock(this as *const tr_session) };
 //|
 //|     std::swap(settings_, settings_in);
-        std::mem::swap(&mut self.settings_, &mut settings_in);
         // [deviation: session.302] the copies (session.400, session.401) follow the new settings.
-        self.refresh_c_str_copies();
-        // SAFETY (D-115(a2)): `this` is derived once from `&mut self`; `self` is not used again below. Public `&mut self` receiver kept (upstream member signature, D-112 W2). Re-entry paths below: ip_cache_ update_addr (fetch through the mediator), setDefaultTrackers/announcer, tr_sessionSetPortForwardingEnabled, tr_udp_core::new, lpd/dht create (all reach the session through their mediators). Phase 4 Miri list.
-        let this: *mut tr_session = self as *mut tr_session;
+        // SAFETY: `this` is the live session (see the function note); the `&mut` borrows end within this block, before any re-entrant call
+        unsafe {
+            std::mem::swap(&mut (*this).settings_, &mut settings_in);
+            (*this).refresh_c_str_copies();
+        }
 //|     auto const& new_settings = settings_;
 //|     auto const& old_settings = settings_in;
         // [deviation: session.300] `new_settings` and `old_settings` are owned copies, so the
@@ -5339,7 +5349,7 @@ impl tr_session {
 //|     }
         if force || new_settings.default_trackers_str != old_settings.default_trackers_str {
             // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-            unsafe { (*this).setDefaultTrackers(&new_settings.default_trackers_str) };
+            unsafe { tr_session::setDefaultTrackers__raw(this, &new_settings.default_trackers_str) };
         }
 //|
 //|     bool const utp_changed = new_settings.utp_enabled != old_settings.utp_enabled;
@@ -5471,7 +5481,7 @@ impl tr_session {
             // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
             let port = unsafe { (*this).udpPort() };
             // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-            unsafe { (*this).udp_core_ = Some(Box::new(tr_session__tr_udp_core::new(&mut *this, port))) };
+            unsafe { (*this).udp_core_ = Some(Box::new(tr_session__tr_udp_core::new(this, port))) };
         }
 //|
 //|     // Sends out announce messages with advertisedPeerPort(), so this
@@ -5829,7 +5839,7 @@ pub fn tr_sessionSetPeerPort(session: *mut tr_session, hport: u16) {
                     }
                     let mut settings = (*session).settings_.clone();
                     settings.peer_port = port;
-                    (*session).setSettings__2(settings, false);
+                    tr_session::setSettings__2(session, settings, false);
                 },
                 (),
             );
@@ -7004,7 +7014,7 @@ pub fn tr_sessionSetDHTEnabled(session: *mut tr_session, enabled: bool) {
                     }
                     let mut settings = (*session).settings_.clone();
                     settings.dht_enabled = enabled;
-                    (*session).setSettings__2(settings, false);
+                    tr_session::setSettings__2(session, settings, false);
                 },
                 (),
             );
@@ -7080,7 +7090,7 @@ pub fn tr_sessionSetUTPEnabled(session: *mut tr_session, enabled: bool) {
                 let mut settings = (*session).settings_.clone();
                 settings.utp_enabled = enabled;
                 settings.fixup_to_preferred_transports();
-                (*session).setSettings__2(settings, false);
+                tr_session::setSettings__2(session, settings, false);
             },
             (),
         );
@@ -7118,7 +7128,7 @@ pub fn tr_sessionSetLPDEnabled(session: *mut tr_session, enabled: bool) {
                     }
                     let mut settings = (*session).settings_.clone();
                     settings.lpd_enabled = enabled;
-                    (*session).setSettings__2(settings, false);
+                    tr_session::setSettings__2(session, settings, false);
                 },
                 (),
             );
@@ -7193,29 +7203,41 @@ pub fn tr_sessionSetCompleteVerifyEnabled(session: *mut tr_session, enabled: boo
 //| void tr_session::setDefaultTrackers(std::string_view trackers)
 //| {
 impl tr_session {
+    // BUG-16b (SESSION-B5): the `&mut self` form stays for callers that hold a `&mut tr_session` (rpcimpl.rs, DEFERRED); session-internal callers use the raw form.
     pub fn setDefaultTrackers(&mut self, trackers: &[u8]) {
+        // SAFETY: self is the live session and is not used after the raw pointer is derived
+        unsafe { tr_session::setDefaultTrackers__raw(self as *mut tr_session, trackers) };
+    }
+    // BUG-16b (SESSION-B5): raw receiver; the announcer re-enters the session through its own pointer, so no `&mut tr_session` is live across resetTorrent.
+    // SAFETY: the caller passes the live session and holds no reference into it
+    pub unsafe fn setDefaultTrackers__raw(this: *mut tr_session, trackers: &[u8]) {
 //|     auto const oldval = default_trackers_;
-        let oldval = self.default_trackers_.clone();
+        // SAFETY: `this` is the live session (see the function note); the `&mut` borrows end within this block, before the re-entrant call below
+        let (oldval, parsed_ok) = unsafe {
+            let oldval = (*this).default_trackers_.clone();
+            let parsed = (*this).default_trackers_.parse(trackers);
+            if parsed {
+                (*this).settings_.default_trackers_str = trackers.to_vec();
+            }
+            (oldval, parsed)
+        };
 //|
 //|     settings_.default_trackers_str = trackers;
 //|     default_trackers_.parse(trackers);
         // [deviation: session.567] on a parse failure the old setting string is kept and a warning names the bad text (upstream stores the string although the list did not change).
-        if self.default_trackers_.parse(trackers) {
-            self.settings_.default_trackers_str = trackers.to_vec();
-        } else {
+        if !parsed_ok {
             tr_logAddWarn!(bformat!("Ignoring invalid default-trackers '{}'", shim::B(trackers)));
         }
 //|
 //|     // if the list changed, update all the public torrents
 //|     if (default_trackers_ != oldval)
 //|     {
-        if self.default_trackers_.operator_ne(&oldval) {
+        // SAFETY: as above
+        if unsafe { (*this).default_trackers_.operator_ne(&oldval) } {
 //|         for (auto* const tor : torrents())
 //|         {
             // [deviation: session.404] the loop runs over a snapshot of the torrent list (get_all), so the announcer call does not borrow the torrent container.
-            // SAFETY (D-115(a2)): `this` is derived once from `&mut self`; `self` is not used after it. Public `&mut self` receiver kept (upstream member signature, D-112 W2); the re-entry path is announcer_->resetTorrent, which reaches the session through the announcer's own session pointer. Phase 4 Miri list.
-            let this: *mut tr_session = self as *mut tr_session;
-            // SAFETY: `this` was just derived from the live `&mut self`; the temporary `&mut tr_torrents` ends with the snapshot
+            // SAFETY: `this` is the live session; the temporary `&mut tr_torrents` ends with the snapshot
             let tors = unsafe { (*this).torrents().get_all() };
             for tor in tors {
 //|             if (tor->is_public())
@@ -7243,7 +7265,7 @@ pub fn tr_sessionSetDefaultTrackers(session: *mut tr_session, trackers: *const c
 //|
 //|     session->setDefaultTrackers(trackers != nullptr ? trackers : "");
     // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).setDefaultTrackers(session_c_bytes_or_empty(trackers)) };
+    unsafe { tr_session::setDefaultTrackers__raw(session, session_c_bytes_or_empty(trackers)) };
 //| }
 }
 //|

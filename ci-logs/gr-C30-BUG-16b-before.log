@@ -1,0 +1,84 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 32.70s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 2 tests
+test tests::c30_ses_regress::SessionTest_bug16bEarlyLogLevelAcceptsAllLevels ... FAILED
+test tests::c30_ses_regress::SessionTest_bug16bInitWithMessageLevel5 ... ok
+
+failures:
+
+---- tests::c30_ses_regress::SessionTest_bug16bEarlyLogLevelAcceptsAllLevels stdout ----
+
+thread 'tests::c30_ses_regress::SessionTest_bug16bEarlyLogLevelAcceptsAllLevels' (396) panicked at crates/libtransmission/src/shim/gtest.rs:673:5:
+crates/libtransmission/src/tests/c30_ses_regress.rs:19: Failure
+Expected: (level as u8) == (tr_logGetLevel().0), actual: 5 vs 2
+
+crates/libtransmission/src/tests/c30_ses_regress.rs:19: Failure
+Expected: (level as u8) == (tr_logGetLevel().0), actual: 4 vs 2
+
+crates/libtransmission/src/tests/c30_ses_regress.rs:19: Failure
+Expected: (level as u8) == (tr_logGetLevel().0), actual: 3 vs 2
+
+[  FAILED  ] SessionTest.bug16bEarlyLogLevelAcceptsAllLevels (3 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::c30_ses_regress::SessionTest_bug16bEarlyLogLevelAcceptsAllLevels
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 990 filtered out; finished in 2.20s
+
+[2026-11-18T08:51:21.866+0000] cache.rs:411: Maximum cache size set to 4 MiB (256 blocks)
+[2026-11-18T08:51:21.866+0000] ip_cache.rs:969: Cached IPv4 source address 192.168.215.5
+[2026-11-18T08:51:21.866+0000] ip_cache.rs:801: Successfully updated source IPv4 address to 192.168.215.5
+[2026-11-18T08:51:21.866+0000] ip_cache.rs:814: Couldn't obtain source IPv6 address: Network is unreachable (101)
+[2026-11-18T08:51:21.866+0000] net.rs:1986: Couldn't bind port 51413 on 0.0.0.0: Address already in use (98) -- Is another copy of Transmission already running?
+[2026-11-18T08:51:21.866+0000] net.rs:1986: Couldn't bind port 51413 on ::: Address already in use (98) -- Is another copy of Transmission already running?
+[2026-11-18T08:51:21.867+0000] port_forwarding_natpmp.rs:250: initnatpmp succeeded (0)
+[2026-11-18T08:51:21.868+0000] port_forwarding_natpmp.rs:250: sendpublicaddressrequest succeeded (2)
+[2026-11-18T08:51:21.869+0000] port_forwarding.rs:511: State changed from 'Not forwarded' to 'Starting'
+[2026-11-18T08:51:21.869+0000] tr_udp.rs:472: Bound UDP IPv4 address 0.0.0.0:51413
+[2026-11-18T08:51:21.869+0000] tr_udp.rs:551: Bound UDP IPv6 address [::]:51413
+[2026-11-18T08:51:21.869+0000] tr_lpd.rs:793: Initialising IPv4 Local Peer Discovery
+[2026-11-18T08:51:21.869+0000] tr_lpd.rs:964: IPv4 Local Peer Discovery initialised
+[2026-11-18T08:51:21.869+0000] tr_lpd.rs:793: Initialising IPv6 Local Peer Discovery
+[2026-11-18T08:51:21.869+0000] net.rs:2344: Find interface index for ::
+[2026-11-18T08:51:21.869+0000] net.rs:2654: Unsupported address family 17
+[2026-11-18T08:51:21.869+0000] net.rs:2654: Unsupported address family 17
+[2026-11-18T08:51:21.869+0000] net.rs:2465: Could not find interface index for ::
+[2026-11-18T08:51:21.870+0000] tr_lpd.rs:757: Couldn't initialize IPv6 LPD: No such device (19)
+[2026-11-18T08:51:21.870+0000] tr_dht.rs:523: Starting DHT on port 51413
+[2026-11-18T08:51:21.883+0000] rpc_server.rs:2417: setting password-enabled to 'false'
+[2026-11-18T08:51:21.883+0000] rpc_server.rs:2268: Added '127.0.0.1' to host whitelist
+[2026-11-18T08:51:21.883+0000] rpc_server.rs:2268: Added '::1' to host whitelist
+[2026-11-18T08:51:21.883+0000] rpc_server.rs:2387: setting our username to ''
+[2026-11-18T08:51:21.883+0000] rpc_server.rs:2404: setting our salted password
+[2026-11-18T08:51:21.886+0000] session.rs:6668: Transmission version 4.1.4 (0) shutting down
+[2026-11-18T08:51:22.776+0000] ip_cache.rs:652: Cached IPv4 global address 201.92.135.216
+[2026-11-18T08:51:22.776+0000] ip_cache.rs:893: Successfully updated global IPv4 address to 201.92.135.216 using https://ip4.transmissionbt.com/
+[2026-11-18T08:51:22.777+0000] ip_cache.rs:652: Cached IPv4 global address 201.92.135.216
+[2026-11-18T08:51:22.777+0000] ip_cache.rs:893: Successfully updated global IPv4 address to 201.92.135.216 using https://ip4.transmissionbt.com/
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+=== second run, unfixed code, with bug16bDhtMediatorAndRawReceivers added (type-level: does not compile before) ===
+error[E0308]: mismatched types
+    --> crates/libtransmission/src/tests/c30_ses_regress.rs:44:45
+     |
+  44 |     unsafe { tr_session::setDefaultTrackers(this.session_, b"udp://tracker.bug16b.example:80/announce") };
+     |              ------------------------------ ^^^^^^^^^^^^^ expected `&mut tr_session`, found `*mut tr_session`
+     |              |
+     |              arguments to this function are incorrect
+     |
+     = note: expected mutable reference `&mut session::tr_session`
+                      found raw pointer `*mut session::tr_session`
+note: method defined here
+    --> crates/libtransmission/src/session.rs:7199:12
+     |
+7199 |     pub fn setDefaultTrackers(&mut self, trackers: &[u8]) {
+     |            ^^^^^^^^^^^^^^^^^^ ---------
+
+For more information about this error, try `rustc --explain E0308`.
+error: could not compile `libtransmission` (lib test) due to 1 previous error
