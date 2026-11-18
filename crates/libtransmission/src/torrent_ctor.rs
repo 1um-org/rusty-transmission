@@ -599,7 +599,8 @@ impl tr_ctor {
 //|     set_paused(TR_FALLBACK, session->shouldPauseAddedTorrents());
         this.set_paused(TR_FALLBACK, session.shouldPauseAddedTorrents());
 //|     set_peer_limit(TR_FALLBACK, session->peerLimitPerTorrent());
-        this.set_peer_limit(TR_FALLBACK, session.peerLimitPerTorrent() as u16);
+        // [deviation: torrent_ctor.105] BUG-12 (A03-B8): a session value above 65535 is clamped, not wrapped (70000 became 4464)
+        this.set_peer_limit(TR_FALLBACK, u16::try_from(session.peerLimitPerTorrent()).unwrap_or(u16::MAX));
 //|     set_should_delete_source_file(session->shouldDeleteSource());
         this.set_should_delete_source_file(session.shouldDeleteSource());
 //| }

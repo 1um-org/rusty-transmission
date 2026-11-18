@@ -820,7 +820,12 @@ impl tr_torrent {
 impl tr_torrent {
     pub fn amount_done_bins(&self, tab: *mut f32, n_tabs: i32) {
 //|         completion_.amount_done(tab, n_tabs);
-        self.completion_.amount_done(tab, n_tabs as usize);
+        // [deviation: torrent.586] BUG-12 (A03-B9): a null `tab` or `n_tabs < 1` does nothing (a negative C int wrapped to a huge usize and the loop wrote far past `tab`); the bins are a slice
+        if tab.is_null() || n_tabs < 1 {
+            return;
+        }
+        // SAFETY: tab is non-null and holds n_tabs floats (the C-API contract of tr_torrentAmountFinished), n_tabs is positive
+        self.completion_.amount_done(unsafe { std::slice::from_raw_parts_mut(tab, n_tabs as usize) });
 //|     }
     }
 }
@@ -1689,7 +1694,7 @@ impl tr_torrent {
 //|         auto const is_valid = mode == TR_IDLELIMIT_GLOBAL || mode == TR_IDLELIMIT_SINGLE || mode == TR_IDLELIMIT_UNLIMITED;
         let is_valid = mode == TR_IDLELIMIT_GLOBAL || mode == TR_IDLELIMIT_SINGLE || mode == TR_IDLELIMIT_UNLIMITED;
 //|         TR_ASSERT(is_valid);
-        TR_ASSERT!(is_valid);
+        // [deviation: torrent.588] BUG-12 (X-DEBUG-ASSERTS): no TR_ASSERT here; an invalid mode is rejected by the check below in every build (a debug build aborted)
 //|         if (idle_limit_mode_ != mode && is_valid)
 //|         {
         if self.idle_limit_mode_ != mode && is_valid {
@@ -1775,7 +1780,7 @@ impl tr_torrent {
 //|         auto const is_valid = mode == TR_RATIOLIMIT_GLOBAL || mode == TR_RATIOLIMIT_SINGLE || mode == TR_RATIOLIMIT_UNLIMITED;
         let is_valid = mode == TR_RATIOLIMIT_GLOBAL || mode == TR_RATIOLIMIT_SINGLE || mode == TR_RATIOLIMIT_UNLIMITED;
 //|         TR_ASSERT(is_valid);
-        TR_ASSERT!(is_valid);
+        // [deviation: torrent.588] BUG-12 (X-DEBUG-ASSERTS): no TR_ASSERT here; an invalid mode is rejected by the check below in every build (a debug build aborted)
 //|         if (seed_ratio_mode_ != mode && is_valid)
 //|         {
         if self.seed_ratio_mode_ != mode && is_valid {
@@ -3567,7 +3572,7 @@ pub fn tr_torrentGetIdleLimit(tor: *const tr_torrent) -> u16 {
 //| namespace script_helpers
 // [no-equivalent: namespace flattened]
 //| {
-mod script_helpers {
+pub(crate) mod script_helpers {
     use super::*;
 //| [[nodiscard]] std::string build_labels_string(tr_torrent::labels_t const& labels)
 //| {
@@ -3601,7 +3606,7 @@ fn build_labels_string(labels: &tr_torrent__labels_t) -> Vec<u8> {
 //|
 //| [[nodiscard]] std::string buildTrackersString(tr_torrent const* tor)
 //| {
-fn buildTrackersString(tor: *const tr_torrent) -> Vec<u8> {
+pub(crate) fn buildTrackersString(tor: *const tr_torrent) -> Vec<u8> {
 //|     auto buf = std::stringstream{};
     let mut buf: Vec<u8> = Vec::new();
 //|
@@ -3616,7 +3621,8 @@ fn buildTrackersString(tor: *const tr_torrent) -> Vec<u8> {
 //|
 //|         if (i < n)
 //|         {
-        if i < n {
+        // [deviation: torrent.584] BUG-12 (A03-B7): upstream tests `i < n`, always true, so the list ended with a stray ','
+        if i + 1 < n {
 //|             buf << ',';
             buf.push(b',');
 //|         }
@@ -4149,22 +4155,42 @@ self.is_running_ = true;
 //|     set_dirty();
 self.set_dirty(true);
 //|     session->run_in_session_thread([this]() { start_in_session_thread(); });
-// SAFETY: the session runs the closure on its own thread while this torrent is alive, as upstream
-let this_ptr = unsafe { shim::AssertSend::new(self as *mut tr_torrent) };
-// SAFETY: session is live; the closure reaches the torrent only through this_ptr, as upstream
-unsafe {
-    tr_session::run_in_session_thread(self.session, move || {
-        let this = this_ptr.into_inner();
-        // SAFETY: this is alive until the session thread runs this closure, as upstream
-        unsafe { tr_torrent::start_in_session_thread(this) };
-    }, ());
-}
+// [deviation: torrent.582] re-resolved by id on the session thread
+// SAFETY: run_for_torrent passes the live torrent found by id, on the session thread
+run_for_torrent(self.session, self.id(), |this| unsafe { tr_torrent::start_in_session_thread(this) });
 //| }
     }
 }
 //|
 //| void tr_torrent::start_in_session_thread()
 //| {
+// [deviation: torrent.582] BUG-12 (A03-B5): the closures that start, stop, remove, move and rename a torrent no longer capture the raw `tr_torrent*`. They capture the torrent id and re-resolve it on the session thread, as `on_verify_done` does, and are dropped when the torrent is gone (or, except for remove, being deleted). `f` gets the raw pointer, not a `&mut`, so D-111(a) (no `&mut tr_torrent` live across re-entrant calls) holds; `gone` runs when the torrent was not found.
+fn run_for_torrent_with(
+    session: *mut tr_session,
+    id: tr_torrent_id_t,
+    skip_deleting: bool,
+    f: impl FnOnce(*mut tr_torrent) + Send + 'static,
+    gone: impl FnOnce() + Send + 'static,
+) {
+    let session_p = SessionPtr::new(session);
+    // SAFETY: session is live and outlives the tasks its thread runs (upstream contract); the closure holds only the id and the SessionPtr.
+    unsafe {
+        tr_session::run_in_session_thread(session, move || {
+            // SAFETY: this closure runs on the session thread, where the torrent map may be read.
+            let tor = unsafe { (*session_p.get()).torrents().get(id) };
+            // SAFETY: tor is checked non-null before the dereference (short-circuit).
+            if tor.is_null() || (skip_deleting && unsafe { (*tor).is_deleting_ }) {
+                gone();
+                return;
+            }
+            f(tor);
+        }, ());
+    }
+}
+/// Runs `f` on the session thread with the live torrent `id`; does nothing when it is gone or being deleted.
+pub(crate) fn run_for_torrent(session: *mut tr_session, id: tr_torrent_id_t, f: impl FnOnce(*mut tr_torrent) + Send + 'static) {
+    run_for_torrent_with(session, id, true, f, || {});
+}
 impl tr_torrent {
     // [deviation: torrent.557] D-111(a): the receiver is the raw `this: *mut tr_torrent`, so no `&mut tr_torrent` is live across `create_empty_files`, `recheck_completeness` and `startTorrent`, which can re-enter the torrent.
     // SAFETY: the caller passes a live torrent; every access below is a raw place expression or a call-scoped reborrow
@@ -4400,16 +4426,11 @@ unsafe { (*tor).start_when_stable_ = false };
 // SAFETY: tor is a live torrent, as upstream
 unsafe { (*tor).set_dirty(true) };
 //|     tor->session->run_in_session_thread([tor]() { tor->stop_now(); });
-// SAFETY: the session thread runs the closure while tor is alive and is the only thread that touches it then, as upstream
-let tor_ptr = unsafe { shim::AssertSend::new(tor) };
-// SAFETY: session is live; the closure reaches the torrent only through tor_ptr, as upstream
-unsafe {
-    tr_session::run_in_session_thread((*tor).session, move || {
-        let tor = tor_ptr.into_inner();
-        // SAFETY: tor is alive until the session thread runs this closure, as upstream
-        unsafe { tr_torrent::stop_now(tor) };
-    }, ());
-}
+// [deviation: torrent.582] re-resolved by id on the session thread
+// SAFETY: tor is a live torrent, as upstream
+let (session, id) = unsafe { ((*tor).session, (*tor).id()) };
+// SAFETY: run_for_torrent passes the live torrent found by id, on the session thread
+run_for_torrent(session, id, |tor| unsafe { tr_torrent::stop_now(tor) });
 //| }
 }
 //|
@@ -4427,15 +4448,14 @@ tr_return_if_fail!(tr_isTorrent(tor));
 unsafe { (*tor).is_deleting_ = true };
 //|
 //|     tor->session->run_in_session_thread(tr_torrentRemoveInSessionThread, tor, delete_flag, delete_func, delete_user_data);
-// SAFETY: the session thread runs the closure while tor is alive; delete_user_data is only handed back to delete_func there, as upstream
-let args = unsafe { shim::AssertSend::new((tor, delete_flag, delete_func, delete_user_data)) };
-// SAFETY: session is live; the closure reaches the torrent only through args, as upstream
-unsafe {
-    tr_session::run_in_session_thread((*tor).session, move || {
-        let (tor, delete_flag, delete_func, delete_user_data) = args.into_inner();
-        tr_torrentRemoveInSessionThread(tor, delete_flag, delete_func, delete_user_data);
-    }, ());
-}
+// [deviation: torrent.582] re-resolved by id on the session thread (a torrent being deleted is still removed; a second remove finds nothing and is a no-op)
+// SAFETY: delete_user_data is only handed back to delete_func on the session thread, as upstream
+let delete_user_data = unsafe { shim::AssertSend::new(delete_user_data) };
+// SAFETY: tor is a live torrent, as upstream
+let (session, id) = unsafe { ((*tor).session, (*tor).id()) };
+run_for_torrent_with(session, id, false, move |tor| {
+    tr_torrentRemoveInSessionThread(tor, delete_flag, delete_func, delete_user_data.into_inner());
+}, || {});
 //| }
 }
 //|
@@ -4777,7 +4797,8 @@ impl tr_torrent {
         self.set_idle_limit_mode(TR_IDLELIMIT_GLOBAL);
 //|         set_idle_limit_minutes(session->idleLimitMinutes());
         // SAFETY: session is the live session that owns this torrent, as upstream
-        self.set_idle_limit_minutes(unsafe { (*session).idleLimitMinutes() } as u16);
+        // [deviation: torrent.585] BUG-12 (A03-B8): a session value above 65535 is clamped, not wrapped (70000 became 4464)
+        self.set_idle_limit_minutes(u16::try_from(unsafe { (*session).idleLimitMinutes() }).unwrap_or(u16::MAX));
 //|     }
         }
 //|
@@ -5136,15 +5157,19 @@ impl tr_torrent {
 //|
 //|     session->run_in_session_thread([this, loc = std::string(location), move_from_old_path, setme_state]()
 //|                                    { set_location_in_session_thread(loc, move_from_old_path, setme_state); });
-        // SAFETY: the torrent outlives the task its session thread runs; setme_state is written there only, as upstream; loc is owned
-        let captured = unsafe { shim::AssertSend::new((self as *mut Self, location.to_vec(), move_from_old_path, setme_state)) };
-        let task = move || {
-            let (this, loc, move_from_old_path, setme_state) = captured.into_inner();
-            // SAFETY: the torrent that queued this task is alive while the session thread runs it, as upstream
-            unsafe { (*this).set_location_in_session_thread(&loc, move_from_old_path, setme_state) };
-        };
-        // SAFETY: the session outlives the task it runs, as upstream
-        unsafe { tr_session::run_in_session_thread(self.session, task, ()) };
+        // [deviation: torrent.582] re-resolved by id on the session thread; when the torrent is gone the move reports TR_LOC_ERROR
+        // setme_state is written on the session thread only, as upstream (SessionPtr states that contract)
+        let state_p = SessionPtr::new(setme_state);
+        let loc = location.to_vec();
+        run_for_torrent_with(self.session, self.id(), true, move |this| {
+            // SAFETY: run_for_torrent_with passes the live torrent found by id, on the session thread
+            unsafe { (*this).set_location_in_session_thread(&loc, move_from_old_path, state_p.get()) };
+        }, move || {
+            if !state_p.get().is_null() {
+                // SAFETY: setme_state is non-null and the caller keeps it valid until the move ends, as upstream
+                unsafe { std::ptr::write_volatile(state_p.get(), TR_LOC_ERROR as i32) };
+            }
+        });
 //| }
     } }
 //|
@@ -6074,6 +6099,10 @@ impl tr_torrent__VerifyMediator {
 //| // (usually called from tr_verify_worker's thread)
 //| void tr_torrent::VerifyMediator::on_verify_done(bool const aborted)
 //| {
+pub(crate) fn verify_bytes_per_second(total_size: u64, duration_secs: i64) -> u64 {
+    // [deviation: torrent.583] BUG-12 (A03-B6): the wall clock can step back; a negative duration counts as 0 s (upstream divides by zero, or wraps to a huge divisor, when it steps back by 1 s or more)
+    total_size / (1 + duration_secs.max(0) as u64)
+}
 impl tr_torrent__VerifyMediator {
     pub fn on_verify_done(&mut self, aborted: bool) {
 //|     if (time_started_.has_value())
@@ -6099,7 +6128,7 @@ impl tr_torrent__VerifyMediator {
                     "Verification is done. It took {} seconds to verify {} bytes ({} bytes per second)",
                     duration_secs,
                     total_size,
-                    total_size / ((1 + duration_secs) as u64)
+                    verify_bytes_per_second(total_size, duration_secs)
                 )
             );
 //|     }
@@ -6305,7 +6334,9 @@ impl tr_torrent {
             dir.popdir();
 //|         tr_sys_dir_create(dir, TR_SYS_DIR_CREATE_PARENTS, 0777);
             // [deviation: torrent.405] `tr_sys_dir_create` / `tr_sys_file_open` / `tr_sys_file_close` are called through `file_posix` with the `tr_pathbuf` C string, flags as `i32` (`.0` of the flag wrapper); return values are discarded as upstream.
-            let _ = tr_sys_dir_create__2(&dir, TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o777, None);
+            // [deviation: torrent.587] BUG-12 (A03-B12): failures are kept and logged (upstream discards them, so a missing zero-byte file went unreported)
+            let mut error = tr_error::new();
+            let dir_ok = tr_sys_dir_create__2(&dir, TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o777, Some(&mut error));
 //|
 //|         // create the file
 //|         if (auto const fd = tr_sys_file_open(filename, TR_SYS_FILE_WRITE | TR_SYS_FILE_CREATE | TR_SYS_FILE_SEQUENTIAL, 0666);
@@ -6317,12 +6348,18 @@ impl tr_torrent {
                 filename.c_str().cast(),
                 (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_CREATE.0 as i32) | (TR_SYS_FILE_SEQUENTIAL.0 as i32),
                 0o666,
-                None,
+                if dir_ok { Some(&mut error) } else { None },
             );
+            if fd == TR_BAD_SYS_FILE {
+                tr_logAddWarnTor!(self, shim::fmt_runtime(b"Couldn't create empty file '{path}': {error} ({error_code})", &[("path", &shim::B(filename.sv()) as &dyn std::fmt::Display), ("error", &shim::B(error.message()) as &dyn std::fmt::Display), ("error_code", &error.code() as &dyn std::fmt::Display)]));
+            }
             if fd != TR_BAD_SYS_FILE {
 //|             tr_sys_file_close(fd);
                 // [deviation: torrent.405]
-                let _ = crate::file_posix::tr_sys_file_close(fd, None);
+                let mut close_error = tr_error::new();
+                if !crate::file_posix::tr_sys_file_close(fd, Some(&mut close_error)) {
+                    tr_logAddWarnTor!(self, shim::fmt_runtime(b"Couldn't close empty file '{path}': {error} ({error_code})", &[("path", &shim::B(filename.sv()) as &dyn std::fmt::Display), ("error", &shim::B(close_error.message()) as &dyn std::fmt::Display), ("error_code", &close_error.code() as &dyn std::fmt::Display)]));
+                }
 //|         }
             }
 //|     }
@@ -7606,21 +7643,16 @@ pub fn rename_path(
 //|     this->session->run_in_session_thread(
 //|         [this, oldpath = std::string(oldpath), newname = std::string(newname), cb = std::move(callback), callback_user_data]()
 //|         { rename_path_in_session_thread(oldpath, newname, std::move(cb), callback_user_data); });
-// SAFETY: the torrent is alive until the session thread runs the closure, the only thread that touches it then, as upstream
-let this_ptr = unsafe { shim::AssertSend::new(self as *mut tr_torrent) };
+// [deviation: torrent.582] re-resolved by id on the session thread; the callback is not called when the torrent is gone
 let oldpath = oldpath.to_vec();
 let newname = newname.to_vec();
 // SAFETY: callback_user_data is opaque to us and is only handed back to the caller's callback on the session thread, as upstream; the callback is moved whole to the session thread and used only there
 let ud = unsafe { shim::AssertSend::new((callback, callback_user_data)) };
-// SAFETY: session is live; the closure reaches the torrent only through this_ptr, as upstream
-unsafe {
-    tr_session::run_in_session_thread(self.session, move || {
-        let this = this_ptr.into_inner();
-        let (mut cb, ud) = ud.into_inner();
-        // SAFETY: this is alive until the session thread runs this closure, as upstream
-        unsafe { tr_torrent::rename_path_in_session_thread(this, &oldpath, &newname, &mut cb, ud) };
-    }, ());
-}
+run_for_torrent(self.session, self.id(), move |this| {
+    let (mut cb, ud) = ud.into_inner();
+    // SAFETY: run_for_torrent passes the live torrent found by id, on the session thread
+    unsafe { tr_torrent::rename_path_in_session_thread(this, &oldpath, &newname, &mut cb, ud) };
+});
 //| }
 }
 }

@@ -742,7 +742,7 @@ TEST_F!(CompletionTest, amountDone, |this| {
             piece = piece.wrapping_add(1);
         } }
 //|     completion.amount_done(std::data(bins), std::size(bins));
-    completion.amount_done(bins.as_mut_ptr(), bins.len());
+    completion.amount_done(&mut bins);
 //|     std::for_each(std::begin(bins), std::end(bins), [](float bin) { EXPECT_DOUBLE_EQ(0.0, bin); });
     bins.iter().for_each(|&bin| { EXPECT_DOUBLE_EQ!(0.0, bin as f64); });
 //|
@@ -750,7 +750,7 @@ TEST_F!(CompletionTest, amountDone, |this| {
 //|     completion.add_block(0);
     completion.add_block(0);
 //|     completion.amount_done(std::data(bins), std::size(bins));
-    completion.amount_done(bins.as_mut_ptr(), bins.len());
+    completion.amount_done(&mut bins);
 //|     EXPECT_DOUBLE_EQ(0.0, bins[1]);
     EXPECT_DOUBLE_EQ!(0.0, bins[1] as f64);
 //|
@@ -758,7 +758,7 @@ TEST_F!(CompletionTest, amountDone, |this| {
 //|     completion.add_piece(0);
     completion.add_piece(0);
 //|     completion.amount_done(std::data(bins), std::size(bins));
-    completion.amount_done(bins.as_mut_ptr(), bins.len());
+    completion.amount_done(&mut bins);
 //|     EXPECT_DOUBLE_EQ(1.0, bins[0]);
     EXPECT_DOUBLE_EQ!(1.0, bins[0] as f64);
 //|     EXPECT_DOUBLE_EQ(0.0, bins[1]);
@@ -776,7 +776,7 @@ TEST_F!(CompletionTest, amountDone, |this| {
             piece = piece.wrapping_add(1);
         } }
 //|     completion.amount_done(std::data(bins), std::size(bins));
-    completion.amount_done(bins.as_mut_ptr(), bins.len());
+    completion.amount_done(&mut bins);
 //|     std::for_each(std::begin(bins), std::end(bins), [](float bin) { EXPECT_DOUBLE_EQ(1.0, bin); });
     bins.iter().for_each(|&bin| { EXPECT_DOUBLE_EQ!(1.0, bin as f64); });
 //|
@@ -784,7 +784,7 @@ TEST_F!(CompletionTest, amountDone, |this| {
 //|     auto const backup = bins;
     let backup = bins;
 //|     completion.amount_done(std::data(bins), 0);
-    completion.amount_done(bins.as_mut_ptr(), 0);
+    completion.amount_done(&mut bins[..0]);
 //|     EXPECT_EQ(backup, bins);
     EXPECT_EQ!(backup, bins);
 //| }
@@ -940,6 +940,6 @@ TEST_F!(CompletionTest, amountDoneMoreTabsThanBlocksBug05, |this| {
     let mut completion = TestTorrent::makeCompletion(&raw const torrent, &block_info);
     let n_tabs: usize = block_info.block_count() as usize + 3;
     let mut bins = vec![0.0f32; n_tabs];
-    completion.amount_done(bins.as_mut_ptr(), bins.len());
+    completion.amount_done(&mut bins);
     bins.iter().for_each(|&bin| { EXPECT_TRUE!(bin.is_finite() && (0.0..=1.0).contains(&bin)); });
 });

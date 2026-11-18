@@ -617,10 +617,11 @@ impl tr_completion {
 //| void tr_completion::amount_done(float* tab, size_t n_tabs) const
 //| {
 impl tr_completion {
-    pub fn amount_done(&self, tab: *mut f32, n_tabs: usize) {
+    // [deviation: completion.021] BUG-12 (A03-B9): the bins are a slice, and they are exact: bin i covers blocks [i*n/len, (i+1)*n/len), so every block is counted (upstream uses blocks/n_tabs, dropping the remainder blocks); a bin with no block holds the block at its start as 0 or 1 (an empty bin is not NaN)
+    pub fn amount_done(&self, tab: &mut [f32]) {
 //|     if (n_tabs < 1)
 //|     {
-        if n_tabs < 1 {
+        if tab.is_empty() {
 //|         return;
             return;
 //|     }
@@ -628,27 +629,26 @@ impl tr_completion {
 //|
 //|     auto const blocks_per_tab = std::size(blocks_) / n_tabs;
         let st = self.state(); // [p6-fix: completion-state] one consistent view for all tabs
-        let blocks_per_tab: usize = st.blocks_.size() / n_tabs;
+        let n_blocks: usize = st.blocks_.size();
+        let n_tabs: usize = tab.len();
 //|     for (size_t i = 0; i < n_tabs; ++i)
 //|     {
-        {
-            let mut i: usize = 0;
-            while i < n_tabs {
+        for (i, slot) in tab.iter_mut().enumerate() {
 //|         auto const begin = i * blocks_per_tab;
-                let begin: usize = i.wrapping_mul(blocks_per_tab);
+            let begin: usize = ((i as u128 * n_blocks as u128) / n_tabs as u128) as usize;
 //|         auto const end = std::min(begin + blocks_per_tab, std::size(blocks_));
-                let end: usize = std::cmp::min(begin.wrapping_add(blocks_per_tab), st.blocks_.size());
+            let end: usize = (((i as u128 + 1) * n_blocks as u128) / n_tabs as u128) as usize;
 //|         auto const numerator = blocks_.count(begin, end);
-                let numerator: usize = st.blocks_.count__2(begin, end);
 //|         tab[i] = float(numerator) / (end - begin);
-                let width: usize = end.wrapping_sub(begin);
-                // [deviation: completion.008] an empty tab (n_tabs > block count) is 0, not 0/0 = NaN
-                let value: f32 = if width == 0 { 0.0 } else { (numerator as f32) / (width as f32) };
-                // SAFETY: tab holds n_tabs entries, as upstream
-                unsafe { *tab.add(i) = value };
+            *slot = if end > begin {
+                (st.blocks_.count__2(begin, end) as f32) / ((end - begin) as f32)
+            } else if begin < n_blocks && st.blocks_.test(begin) {
+                // [deviation: completion.008] an empty bin (more bins than blocks) is 0 or 1 from the block at its start, never 0/0 = NaN
+                1.0
+            } else {
+                0.0
+            };
 //|     }
-                i = i.wrapping_add(1);
-            }
         }
 //| }
     }
@@ -1080,7 +1080,7 @@ mod p6_completion_state_tests {
                     }
                     let _ = comp.size_when_done(&|_| true);
                     let _ = comp.status(&|_| true);
-                    comp.amount_done(tab.as_mut_ptr(), 8);
+                    comp.amount_done(&mut tab);
                 }
             });
             for i in 0..2000u32 {
