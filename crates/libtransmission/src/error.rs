@@ -111,9 +111,15 @@ impl tr_error {
 //|
 //|     void set(int code, char const* const message)
 //|     {
+impl tr_error {
+    pub fn set__3(&mut self, code: i32, message: *const c_char) {
 //|         set(code, std::string_view{ message != nullptr ? message : "" });
+        // SAFETY: a non-null `message` is a NUL-terminated C string supplied by the caller, as in upstream.
+        self.set__2(code, unsafe { cstr_to_sv(if !message.is_null() { message } else { c"".as_ptr() }) });
 //|     }
-// [no-equivalent: BUG-49 (A12-B1) &CStr form of set(int, char const*) (a &CStr is never null); the raw-pointer set__3 was deleted]
+    }
+}
+// [no-equivalent: BUG-49 (A12-B1) &CStr form of set(int, char const*); the raw-pointer set__3 stays: test-only caller left (set_cstr_matches_set_raw); removal belongs to DC (TEST-ONLY)]
 impl tr_error {
     pub fn set__3_cstr(&mut self, code: i32, message: &std::ffi::CStr) {
         self.set__2(code, message.to_bytes());
@@ -179,13 +185,13 @@ impl tr_error {
 mod bug49_tests {
     use super::*;
 
-    // BUG-49 (A12-B1): the &CStr form agrees with the byte-slice form (and cannot be given a dangling pointer)
+    // BUG-49 (A12-B1): the &CStr form agrees with the raw-pointer form (and cannot be given a dangling pointer)
     #[test]
-    fn set_cstr_matches_set_bytes() {
+    fn set_cstr_matches_set_raw() {
         let mut a = tr_error::new();
         a.set__3_cstr(libc::EINVAL, c"bad thing");
         let mut b = tr_error::new();
-        b.set__2(libc::EINVAL, b"bad thing");
+        b.set__3(libc::EINVAL, c"bad thing".as_ptr());
         assert_eq!(a.message(), b.message());
         assert_eq!(a.code(), libc::EINVAL);
         assert_eq!(a.message(), b"bad thing");

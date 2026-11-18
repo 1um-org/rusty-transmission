@@ -794,6 +794,13 @@ impl tr_bitfield {
 //| }
     }
 }
+impl tr_bitfield {
+    // [no-equivalent: BUG-49 raw-pointer form of set_raw_slice, test-only caller left (tests/bitfield_test.rs sliceApiBug49); removal belongs to DC (TEST-ONLY)]
+    pub fn set_raw(&mut self, raw: *const u8, byte_count: usize) {
+        // SAFETY: raw points to byte_count bytes, as the caller guarantees in upstream.
+        self.set_raw_slice(unsafe { shim::slice_from_raw_parts(raw, byte_count) });
+    }
+}
 //|
 //| void tr_bitfield::set_from_bools(bool const* flags, size_t n)
 //| {

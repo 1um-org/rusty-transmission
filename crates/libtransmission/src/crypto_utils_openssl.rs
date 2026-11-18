@@ -294,10 +294,15 @@ impl tr_sha256 {
 //| {
 //|     digest_add_bytes(handle_, data, data_length);
 //| }
-// [no-equivalent: BUG-49 (A12-B1) slice form of tr_sha256::add; the raw-pointer tr_sha256::add was deleted]
+// [no-equivalent: BUG-49 (A12-B1) slice form of tr_sha256::add; the raw-pointer tr_sha256::add stays: test-only caller left (crypto_utils.rs sha_add_slice_matches_add); removal belongs to DC (TEST-ONLY)]
 impl tr_sha256 {
     pub fn add_slice(&mut self, data: &[u8]) {
         self.handle_.update_bytes(data);
+    }
+}
+impl tr_sha256 {
+    pub fn add(&mut self, data: *const c_void, data_length: usize) {
+        digest_add_bytes(&mut self.handle_, data, data_length);
     }
 }
 //|

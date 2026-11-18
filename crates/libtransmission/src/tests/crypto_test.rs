@@ -479,7 +479,7 @@ TEST_P!(CryptoRandBufferTest, randBuf, |this| {
 //|         auto tmp = buf;
         let mut tmp = buf.clone();
 //|         tr_rand_buffer_std(std::data(tmp), std::size(tmp));
-        tr_rand_buffer_std_slice(&mut tmp);
+        tr_rand_buffer_std(tmp.as_mut_ptr() as *mut std::ffi::c_void, tmp.len());
 //|         EXPECT_NE(tmp, empty);
         EXPECT_NE!(tmp, empty);
 //|         EXPECT_NE(tmp, buf);

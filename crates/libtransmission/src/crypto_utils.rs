@@ -1055,7 +1055,8 @@ pub fn tr_crc32c_slice(data: &[u8]) -> u32 {
 //| // fallback implementation in case the system crypto library's RNG fails
 //| void tr_rand_buffer_std(void* buffer, size_t length)
 //| {
-// [gap: BUG-49 the raw-pointer form was deleted; tr_rand_buffer_std_slice below is the function]
+// [no-equivalent: BUG-49 test-only caller left (tests/crypto_test.rs randBuf); removal belongs to DC (TEST-ONLY)]
+pub fn tr_rand_buffer_std(buffer: *mut c_void, length: usize) {
 //|     static thread_local auto gen = std::mt19937{ std::random_device{}() };
 //|     static thread_local auto dist = std::uniform_int_distribution<unsigned long long>{};
 // [gap: the generator lives in tr_rand_buffer_std_slice, which does the walk below on chunks_mut; same draws]
@@ -1066,9 +1067,14 @@ pub fn tr_crc32c_slice(data: &[u8]) -> u32 {
 //|         auto const step = std::min(sizeof(tmp), static_cast<size_t>(end - walk));
 //|         walk = std::copy_n(reinterpret_cast<uint8_t const*>(&tmp), step, walk);
 //|     }
+    if length > 0 {
+        // SAFETY: buffer points to `length` writable bytes (caller contract, as upstream).
+        tr_rand_buffer_std_slice(unsafe { std::slice::from_raw_parts_mut(buffer as *mut u8, length) });
+    }
 //| }
+}
 //|
-// [no-equivalent: BUG-49 (A12-B1) slice form of tr_rand_buffer_std, the safe API; one u64 draw per 8 bytes]
+// [no-equivalent: BUG-49 (A12-B1) slice form of tr_rand_buffer_std, the safe API; same generator draws as the raw-pointer fn (one u64 per 8 bytes)]
 pub fn tr_rand_buffer_std_slice(buffer: &mut [u8]) {
     thread_local! {
         static gen_slice: std::cell::RefCell<std_mt19937> = std::cell::RefCell::new(std_mt19937::new(std_random_device::new().operator_call()));
@@ -1085,10 +1091,7 @@ pub fn tr_rand_buffer(buffer: *mut c_void, length: usize) {
 //|     {
     if !tr_rand_buffer_crypto(buffer, length) {
 //|         tr_rand_buffer_std(buffer, length);
-        if length > 0 {
-            // SAFETY: buffer points to `length` writable bytes (caller contract, as upstream); BUG-49 the raw tr_rand_buffer_std was folded in here.
-            tr_rand_buffer_std_slice(unsafe { std::slice::from_raw_parts_mut(buffer as *mut u8, length) });
-        }
+        tr_rand_buffer_std(buffer, length);
 //|     }
     }
 //| }
@@ -1144,6 +1147,8 @@ mod bug49_slice_tests {
         assert_eq!(a.finish(), b.finish());
         let mut a = tr_sha256::new();
         a.add_slice(b"abc");
-        assert_eq!(a.finish(), tr_sha256::digest((b"abc".as_slice(),)));
+        let mut b = tr_sha256::new();
+        b.add(b"abc".as_ptr() as *const c_void, 3);
+        assert_eq!(a.finish(), b.finish());
     }
 }

@@ -763,6 +763,25 @@ pub fn tr_logAddMessage_str(file: &'static str, line: i64, level: tr_log_level, 
     set_errno(err);
 //| }
 }
+// [no-equivalent: BUG-49 raw-pointer form of tr_logAddMessage_str, test-only caller left (tests/log_queue.rs); removal belongs to DC (TEST-ONLY); log.010]
+/// Interns the NUL-terminated `file` for the life of the process (so the repeat map key never dangles) and logs through `tr_logAddMessage_str`.
+pub fn tr_logAddMessage(file: *const c_char, line: i64, level: tr_log_level, msg: Vec<u8>, name: &[u8]) {
+    static interned: std::sync::Mutex<BTreeMap<Vec<u8>, &'static str>> = std::sync::Mutex::new(BTreeMap::new());
+    // SAFETY: file is a NUL-terminated source path (__FILE__), as upstream assumes; it is copied below.
+    let bytes: &[u8] = unsafe { cstr_to_sv(file) };
+    let key: &'static str = {
+        let mut map = interned.lock().unwrap_or_else(|e| e.into_inner());
+        match map.get(bytes) {
+            Some(k) => k,
+            None => {
+                let leaked: &'static str = Box::leak(String::from_utf8_lossy(bytes).into_owned().into_boxed_str());
+                map.insert(bytes.to_vec(), leaked);
+                leaked
+            }
+        }
+    };
+    tr_logAddMessage_str(key, line, level, msg, name)
+}
 //|
 //| // ---
 //|

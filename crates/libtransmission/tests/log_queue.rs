@@ -71,12 +71,19 @@ fn queue_keeps_order_is_capped_and_can_be_freed() {
         assert!(m.next.is_null());
     }
     assert!(tr_logGetQueue_vec().is_empty());
+    // the raw-pointer file form interns the path: the message keeps a valid file name after the caller's buffer is gone
+    let owned = std::ffi::CString::new("interned.rs").unwrap();
+    tr_logAddMessage(owned.as_ptr(), 3_000_000, TR_LOG_ERROR, b"x".to_vec(), b"n");
+    drop(owned);
+    let v = tr_logGetQueue_vec();
+    assert_eq!(v.len(), 1);
+    assert_eq!(v[0].file, b"interned.rs");
 
     // the list form (kept for tests/torrent_files_test.rs) chains the same entries oldest first and frees them
     for i in 0..2 {
         tr_logAddMessage_str(
             "list_form.rs",
-            3_000_000 + i,
+            3_000_001 + i,
             TR_LOG_ERROR,
             format!("l{i}").into_bytes(),
             b"n",

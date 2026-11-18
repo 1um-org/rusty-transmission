@@ -1,0 +1,176 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling cfg-if v1.0.5
+   Compiling glob v0.3.4
+   Compiling libc v0.2.191
+   Compiling clang-sys v1.9.1
+   Compiling prettyplease v0.2.37
+   Compiling minimal-lexical v0.2.1
+   Compiling regex-syntax v0.8.11
+   Compiling memchr v2.8.3
+   Compiling nom v7.1.3
+   Compiling syn v2.0.119
+   Compiling regex-automata v0.4.18
+   Compiling libloading v0.8.9
+   Compiling bitflags v2.13.2
+   Compiling bindgen v0.72.1
+   Compiling either v1.19.0
+   Compiling itertools v0.13.0
+   Compiling cexpr v0.6.0
+   Compiling regex v1.13.1
+   Compiling find-msvc-tools v0.1.15
+   Compiling log v0.4.35
+   Compiling shlex v1.3.0
+   Compiling shlex v2.0.1
+   Compiling rustc-hash v2.1.3
+   Compiling cc v1.11.2
+   Compiling pkg-config v0.3.34
+   Compiling vcpkg v0.2.15
+   Compiling openssl-sys v0.9.118
+   Compiling cmake v0.1.58
+   Compiling crc32fast v1.5.5
+   Compiling simd-adler32 v0.3.10
+   Compiling openssl v0.10.82
+   Compiling foreign-types-shared v0.1.1
+   Compiling adler2 v2.0.1
+   Compiling paste v1.0.15
+   Compiling miniz_oxide v0.9.1
+   Compiling foreign-types v0.3.2
+   Compiling openssl-macros v0.1.1
+   Compiling flate2 v1.1.11
+   Compiling base64 v0.22.1
+   Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-curl-sys v0.1.0 (/w/crates/tr-curl-sys)
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+   Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
+   Compiling tr-libdeflate-sys v0.1.0 (/w/crates/tr-libdeflate-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 54.50s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 12 tests
+test tests::bitfield_test::Bitfield_bitfields ... ok
+test tests::bitfield_test::Bitfield_bitwiseAnd ... ok
+test tests::bitfield_test::Bitfield_bitwiseOr ... ok
+test tests::bitfield_test::Bitfield_count ... ok
+test tests::bitfield_test::Bitfield_ctorFromFlagArray ... ok
+test tests::bitfield_test::Bitfield_hasAllNone ... ok
+test tests::bitfield_test::Bitfield_intersects ... ok
+test tests::bitfield_test::Bitfield_invariantsBug05 ... ok
+test tests::bitfield_test::Bitfield_percent ... ok
+test tests::bitfield_test::Bitfield_setRaw ... ok
+test tests::bitfield_test::Bitfield_sliceApiBug49 ... ok
+test tests::peer_msgs_test::SessionTest_bug38_entry_bitfield_payload_slice_path ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 1101 filtered out; finished in 1.70s
+
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.55s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 25 tests
+test announcer_udp::bug25_tests::bug25_connect_error_fails_only_the_requests_of_that_family ... ok
+test error::bug49_tests::set_cstr_matches_set_raw ... ok
+test file_posix::p6_uc_tests::uc_copy_fallback_success_leaves_no_error ... ok
+test inout::p6_uc_tests::P6UcInoutTest_truncated_file_read_reports_error ... ok
+test port_forwarding_upnp::tests_bug43d::unmap_failure_is_logged_with_upnp_error_text ... ok
+test shim::rapidjson::tests::error_messages ... ok
+test shim::rapidjson::tests::errors_and_offsets ... ok
+test shim::strings::write_tests::full_device_write_is_an_error ... 
+running 1 test
+test shim::strings::write_tests::b11_child ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_scrape_error_null_message ... ok
+test tests::benc_test::rw03_parse_api::BencParse_cancel_keeps_handler_error_and_sets_ecanceled ... ok
+test tests::benc_test::rw03_parse_api::BencParse_errors_message_errno_offset ... ok
+test tests::bug36_regress::bug36_copy_of_source_shorter_than_stat_terminates_with_error ... ok
+test tests::bug36_regress::bug36_dir_get_files_reports_error ... ok
+test tests::bug36_regress::bug36_read_at_eof_sets_error ... ok
+test tests::bug36_regress::uns13a_errors_keep_the_c_messages ... ok
+test tests::error_test::Error_errorSet ... ok
+test tests::p6_ue_regress::makemeta_checksums_of_truncated_file_report_error_instead_of_hanging ... ok
+test tests::port_forwarding_natpmp_test::natpmp_error_strings_match_libnatpmp ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_rw07_preset_error_kept ... ok
+test tests::utils_test::Utils_bug44_file_read_ignores_stale_error ... ok
+test tests::utils_test::Utils_bug44_strerror_owned_and_thread_safe ... ok
+test tests::variant_test::bug32_benc_empty_and_truncated_input_set_error ... ok
+test tr_lpd::p6_u13_tests::strerror_sv_names_the_errno ... ok
+test tr_udp::p6_u13_tests::sys_event_add_ignores_a_null_event_and_strerror_sv_names_the_errno ... ok
+test variant_json::rw04_golden_tests::golden_max_depth_error ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 1088 filtered out; finished in 2.92s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 22 tests
+test crypto_utils::bug49_slice_tests::crc32c_slice_matches_the_raw_form ... ok
+test crypto_utils::bug49_slice_tests::rand_buffer_slices_fill_exactly_the_slice ... ok
+test crypto_utils::bug49_slice_tests::sha_add_slice_matches_add ... ok
+test tests::a44_ub_regress::a44_ub_crypto_utils_openssl_001_concurrent_first_use_is_correct ... ok
+test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_0 ... ok
+test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_1 ... ok
+test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_2 ... ok
+test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_3 ... ok
+test tests::crypto_test::Crypto_DH ... ok
+test tests::crypto_test::Crypto_base64 ... ok
+test tests::crypto_test::Crypto_bug45_rand_int_zero_is_zero ... ok
+test tests::crypto_test::Crypto_bug45_ssha1_matches_equal_and_unequal ... ok
+test tests::crypto_test::Crypto_encryptDecrypt ... ok
+test tests::crypto_test::Crypto_random ... ok
+test tests::crypto_test::Crypto_sha1 ... ok
+test tests::crypto_test::Crypto_sha1FromString ... ok
+test tests::crypto_test::Crypto_sha256FromString ... ok
+test tests::crypto_test::Crypto_ssha1 ... ok
+test tests::uns25_openssl_oracle::rand_buffer_crypto_lengths_and_entropy ... ok
+test tests::uns25_openssl_oracle::rand_matches_libcrypto_shape ... ok
+test tests::uns25_openssl_oracle::sha_known_and_empty_match_libcrypto ... ok
+test tests::uns25_openssl_oracle::sha_random_multi_update_matches_libcrypto ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 1091 filtered out; finished in 0.44s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 7 tests
+test log::log_state_lock_guard_tests::every_log_state_test_holds_the_global_state_lock ... ok
+test log::time_str_tests::time_string_matches_upstream_fmt_format ... ok
+test port_forwarding_upnp::tests_bug43d::unmap_failure_is_logged_with_upnp_error_text ... ok
+test rpc_server::bug21_tests::set_password_does_not_log_the_salted_hash ... ok
+test session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad ... ok
+test session::bug14_tests::dir_create_failure_is_logged ... ok
+test shim::fmt::tests::grouping_logic ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 1106 filtered out; finished in 0.91s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 6 tests
+test crypto_utils::bug49_slice_tests::crc32c_slice_matches_the_raw_form ... ok
+test crypto_utils::bug49_slice_tests::rand_buffer_slices_fill_exactly_the_slice ... ok
+test crypto_utils::bug49_slice_tests::sha_add_slice_matches_add ... ok
+test error::bug49_tests::set_cstr_matches_set_raw ... ok
+test tests::utils_test::bug49_env_guard_restores_and_cstr_form_agrees ... ok
+test tests::utils_test::bug49_strv_to_buf_slice_never_leaves_the_buffer ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1107 filtered out; finished in 0.00s
+
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.76s
+     Running tests/log_queue.rs (target/linux/debug/build/libtransmission/8c3634ccab61c50a/out/log_queue-8c3634ccab61c50a)
+
+running 1 test
+test queue_keeps_order_is_capped_and_can_be_freed ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+END
