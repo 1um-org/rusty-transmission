@@ -1105,6 +1105,45 @@ mod rw06_golden {
         assert_eq!(p, Pt(8));
     }
 
+    fn arr_load(_: &tr_variant, t: &mut [bool; 7]) -> bool {
+        *t = [true; 7];
+        true
+    }
+    fn arr_save(_: &[bool; 7]) -> tr_variant {
+        tr_variant::new__2(77)
+    }
+
+    // `Converters::add` on a built-in type. The registry is global (keyed by TypeId) and the tests run on parallel
+    // threads, so this uses `bool`, whose slot is only ever set back to "none" (the state every other test
+    // sees), and `[bool; 7]`, a built-in (const generic array) type no other test or code path converts. A
+    // custom converter of a widely used type (u64, tr_port, ...) would race with the settings tests.
+    #[test]
+    fn rw06_golden_add_on_builtin_type() {
+        // add::<bool>(None, None) leaves the built-in in charge
+        Converters::add::<bool>(None, None);
+        assert_eq!(json(&Converters::serialize(&true)), "true");
+        let mut b = false;
+        assert!(Converters::deserialize(&tr_variant::new__2(true), &mut b));
+        assert!(b);
+        assert!(!Converters::deserialize(&s("x"), &mut b));
+        assert!(b);
+
+        // before any registration the array is converted by the built-in
+        let mut a = [false; 7];
+        assert_eq!(json(&Converters::serialize(&a)), "[false,false,false,false,false,false,false]");
+        // a custom converter wins over the built-in ...
+        Converters::add::<[bool; 7]>(Some(arr_load), Some(arr_save));
+        assert_eq!(json(&Converters::serialize(&a)), "77");
+        assert!(Converters::deserialize(&tr_variant::new__2(0), &mut a));
+        assert_eq!(a, [true; 7]);
+        // ... and add(None, None) gives the built-in back (also restores the registry for other tests)
+        Converters::add::<[bool; 7]>(None, None);
+        assert_eq!(json(&Converters::serialize(&a)), "[true,true,true,true,true,true,true]");
+        a = [false; 7];
+        assert!(!Converters::deserialize(&tr_variant::new__2(0), &mut a));
+        assert_eq!(a, [false; 7]);
+    }
+
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
     struct Pc(i64);
     impl Convert for Pc {}

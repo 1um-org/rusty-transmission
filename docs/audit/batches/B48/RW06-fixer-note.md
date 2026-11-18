@@ -36,3 +36,6 @@ serializer.rs 0 -> 0, tests/serializer_tests.rs 0 -> 0.
 - `impl From<tr_preferred_transport> for Val` (was `tr_variant__Val` impl): tests/settings_test.rs:780, 813 (free test, left as is).
 - Held files use only `Field`, `Field__MemberPtr` (impls), `load`/`save`, `Converters::serialize/deserialize`, `to_variant`: session.rs, session_alt_speeds.rs, rpc_server.rs, stats.rs, api_compat.rs, resume.rs compile byte-unchanged. No wrapper was needed beyond the two above.
 - Removed with no caller anywhere: `serializer::detail`/`detail__2`, `Range*`/`Reservable`, `is_*_v`, `reserve_if_possible(__2)`, `from_*`/`to_*` helpers (private or crate-internal only).
+
+## Review follow-up
+Added rw06_golden_add_on_builtin_type (add::<bool>(None,None) keeps the built-in; a custom converter on the built-in [bool; 7] wins and add(None,None) restores it; global registry, so only types no other test converts) and a comment on the TypeId choice in Vec<T> (no specialization). serializer_tests 24 (was 23), settings_test 31; clippy -D warnings, fmt clean. Log: ci-logs/ut-B48-RW06b-after.log (line-check n/a: rewritten file).

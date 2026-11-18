@@ -275,6 +275,7 @@ fn as_type<A: 'static, B: 'static>(a: &A) -> Option<&B> {
     (a as &dyn Any).downcast_ref::<B>()
 }
 
+// Stable Rust has no specialization, so the two special `Vec` element types are picked by `TypeId` at run time.
 impl<T: Convert + Default> Convert for Vec<T> {
     fn load(src: &tr_variant) -> Option<Self> {
         if TypeId::of::<T>() == TypeId::of::<u8>() {
