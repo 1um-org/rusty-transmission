@@ -955,7 +955,7 @@ impl ChecksumJob {
 //|         TR_ASSERT(left_in_piece == 0);
             TR_ASSERT!(left_in_piece == 0);
 //|         sha.add(std::data(buf), std::size(buf));
-            sha.add(buf.as_ptr() as *const c_void, buf.len());
+            sha.add_slice(&buf);
 //|         auto const digest = sha.finish();
             let digest = sha.finish();
 //|         walk = std::copy(std::begin(digest), std::end(digest), walk);

@@ -428,7 +428,12 @@ impl<T: RandBytes + Copy, const N: usize> tr_salt_shaker<T, N> {
 //|         {
         if self.pos_ == 0 {
 //|             tr_rand_buffer(std::data(buf_), std::size(buf_) * sizeof(T));
-            tr_rand_buffer(self.buf_.as_mut_ptr() as *mut c_void, self.buf_.len().wrapping_mul(std::mem::size_of::<T>()));
+            // [no-equivalent: BUG-49 one byte buffer filled by the slice form, then split into T by RandBytes; same single draw of N * size_of::<T>() bytes]
+            let mut bytes = vec![0u8; self.buf_.len().wrapping_mul(T::SIZE)];
+            tr_rand_buffer_slice(&mut bytes);
+            for (slot, chunk) in self.buf_.iter_mut().zip(bytes.chunks_exact(T::SIZE)) {
+                *slot = T::from_ne_bytes_slice(chunk);
+            }
 //|         }
         }
 //|
@@ -1097,7 +1102,7 @@ pub fn tr_rand_buffer(buffer: *mut c_void, length: usize) {
 //| }
 }
 
-// [no-equivalent: BUG-49 (A12-B1) slice form of tr_rand_buffer, the safe API; the raw-pointer tr_rand_buffer stays for its remaining callers tr_dht.rs:420 (dht_random_bytes, a C callback), tr_salt_shaker (crypto_utils.rs), tests/makemeta_test.rs:92 and tests/web_utils_test.rs:416 (not editable in C55)]
+// [no-equivalent: BUG-49 (A12-B1) slice form of tr_rand_buffer, the safe API; the raw-pointer tr_rand_buffer stays for its remaining test-only callers tests/makemeta_test.rs:92 and tests/web_utils_test.rs:416 (removal belongs to DC, TEST-ONLY)]
 pub fn tr_rand_buffer_slice(buffer: &mut [u8]) {
     if !tr_rand_buffer_crypto_slice(buffer) {
         tr_rand_buffer_std_slice(buffer);

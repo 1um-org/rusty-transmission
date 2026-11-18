@@ -693,9 +693,9 @@ impl tr_web__Impl {
 // [deviation: web.026]
 pub fn new(mediator_in: &mut dyn tr_web__Mediator) -> *mut Self {
 let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
-    curl_verbose: tr_env_key_exists(c"TR_CURL_VERBOSE".as_ptr()),
-    curl_ssl_verify: !tr_env_key_exists(c"TR_CURL_SSL_NO_VERIFY".as_ptr()),
-    curl_proxy_ssl_verify: !tr_env_key_exists(c"TR_CURL_PROXY_SSL_NO_VERIFY".as_ptr()),
+    curl_verbose: tr_env_key_exists_cstr(c"TR_CURL_VERBOSE"),
+    curl_ssl_verify: !tr_env_key_exists_cstr(c"TR_CURL_SSL_NO_VERIFY"),
+    curl_proxy_ssl_verify: !tr_env_key_exists_cstr(c"TR_CURL_PROXY_SSL_NO_VERIFY"),
     curl_avoid_http2: tr_web__Impl::check_curl_gh10936() || tr_web__Impl::check_curl_gh6312(),
     // [deviation: web.009]
     // SAFETY: the caller keeps the mediator valid for tr_web's whole lifespan (upstream contract); only the borrow lifetime is erased.

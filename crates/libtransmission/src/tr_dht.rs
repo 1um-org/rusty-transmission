@@ -417,7 +417,9 @@ pub extern "C" fn dht_hash(hash_return: *mut c_void, hash_size: i32, v1: *const 
 #[no_mangle]
 pub extern "C" fn dht_random_bytes(buf: *mut c_void, size: usize) -> i32 {
 //|         tr_rand_buffer(buf, size);
-    tr_rand_buffer(buf, size);
+    // SAFETY: buf points to size writable bytes, as the dht library passes them (null only when size is 0)
+    let slice: &mut [u8] = unsafe { shim::slice_from_raw_parts_mut(buf as *mut u8, size) };
+    tr_rand_buffer_slice(slice);
 //|         return static_cast<int>(size);
     return size as i32;
 //|     }

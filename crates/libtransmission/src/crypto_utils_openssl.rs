@@ -237,7 +237,7 @@ impl tr_sha1 {
 //| {
 //|     digest_add_bytes(handle_, data, data_length);
 //| }
-// [no-equivalent: BUG-49 (A12-B1) slice form of tr_sha1::add; the raw-pointer tr_sha1::add stays for its caller makemeta.rs:958 (not editable in C55)]
+// [no-equivalent: BUG-49 (A12-B1) slice form of tr_sha1::add; the raw-pointer tr_sha1::add stays: test-only caller left (crypto_utils.rs sha_add_slice_matches_add); removal belongs to DC (TEST-ONLY)]
 impl tr_sha1 {
     pub fn add_slice(&mut self, data: &[u8]) {
         self.handle_.update_bytes(data);

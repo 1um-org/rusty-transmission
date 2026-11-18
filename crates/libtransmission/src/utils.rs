@@ -1695,17 +1695,15 @@ return u64::from_be(netlonglong);
 //|
 //| // --- ENVIRONMENT
 //|
-// [no-equivalent: BUG-49 &CStr form of tr_env_key_exists, utils.110] BUG-49 (A12-B1): the `&CStr` form, a safe API; the raw-pointer fn below stays for announcer_http.rs.
+// [no-equivalent: BUG-49 &CStr form of tr_env_key_exists, utils.110] BUG-49 (A12-B1): the `&CStr` form, a safe API; the raw-pointer form is deleted (BUG-49, no caller left).
 pub fn tr_env_key_exists_cstr(key: &std::ffi::CStr) -> bool {
     std::env::var_os(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(key.to_bytes())).is_some()
 }
 
 //| bool tr_env_key_exists(char const* key) noexcept
 //| {
-// [no-equivalent: BUG-49 the raw-pointer form is kept only for its remaining callers web.rs:648-650 (not editable in C55); every other caller uses tr_env_key_exists_cstr]
-pub fn tr_env_key_exists(key: *const c_char) -> bool {
+// [no-equivalent: BUG-49 the raw-pointer form is deleted, no caller left; the body is tr_env_key_exists_cstr above]
 //|     TR_ASSERT(key != nullptr);
-TR_ASSERT!(!key.is_null());
 //|
 //| #ifdef _WIN32
 // [no-equivalent-block: out-of-scope platform]
@@ -1713,12 +1711,9 @@ TR_ASSERT!(!key.is_null());
 //| #else
 // [no-equivalent: preprocessor directive]
 //|     return getenv(key) != nullptr;
-// SAFETY: key is a NUL-terminated string, as upstream requires.
-return tr_env_key_exists_cstr(unsafe { std::ffi::CStr::from_ptr(key) });
 //| #endif
 // [no-equivalent: preprocessor directive]
 //| }
-}
 //|
 //| std::string tr_env_get_string(std::string_view key, std::string_view default_value)
 //| {
