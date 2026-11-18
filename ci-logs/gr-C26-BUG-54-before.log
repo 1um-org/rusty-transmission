@@ -1,0 +1,28 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 16.01s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 2 tests
+test tests::bug54_regress::SessionTest_bug54SessionCloseReturnsAtWebDeadlineWithSilentTracker ... tr_sessionClose took 15.547828229s
+
+thread 'tests::bug54_regress::SessionTest_bug54SessionCloseReturnsAtWebDeadlineWithSilentTracker' (324) panicked at crates/libtransmission/src/shim/gtest.rs:673:5:
+crates/libtransmission/src/tests/bug54_regress.rs:84: Failure
+Value of: took < std::time::Duration::from_secs(13)
+  Actual: false
+Expected: true
+
+[  FAILED  ] SessionTest.bug54SessionCloseReturnsAtWebDeadlineWithSilentTracker (1 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test tests::bug54_regress::bug54_web_deadline_releases_is_idle_with_a_silent_tracker ... ok
+
+failures:
+
+failures:
+    tests::bug54_regress::SessionTest_bug54SessionCloseReturnsAtWebDeadlineWithSilentTracker
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 980 filtered out; finished in 18.33s
+
+is_idle after Some(2.128733437s), done callback called: true
+error: test failed, to rerun pass `-p libtransmission --lib`

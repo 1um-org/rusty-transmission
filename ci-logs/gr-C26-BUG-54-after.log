@@ -1,0 +1,13 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.82s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 2 tests
+test tests::bug54_regress::SessionTest_bug54SessionCloseReturnsAtWebDeadlineWithSilentTracker ... tr_sessionClose took 10.052209035s
+ok
+test tests::bug54_regress::bug54_web_deadline_releases_is_idle_with_a_silent_tracker ... is_idle after Some(2.123152029s), done callback called: true
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 980 filtered out; finished in 12.84s
+

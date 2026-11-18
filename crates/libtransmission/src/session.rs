@@ -4417,7 +4417,8 @@ impl tr_session__WebMediator {
 impl tr_session__WebMediator {
     pub fn now(&self) -> i64 {
 //|     return tr_time();
-        tr_time()
+        // BUG-54: the web shutdown deadline is measured on the wall clock. tr_time() is a cached counter that now_timer_ updates and closeImplPart1 stops, so it froze and the web 10 s deadline never arrived (upstream has the same defect)
+        shim::time_now()
 //| }
     }
 }
