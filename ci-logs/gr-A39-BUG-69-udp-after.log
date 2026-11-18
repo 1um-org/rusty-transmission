@@ -1,0 +1,23 @@
+bin=/w/target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694
+run 16 FAIL
+failures:
+
+---- tests::announcer_test::SessionTest_phase6_announcer_scrape_error_null_message stdout ----
+
+thread 'tests::announcer_test::SessionTest_phase6_announcer_scrape_error_null_message' (2212) panicked at crates/libtransmission/src/shim/gtest.rs:680:5:
+crates/libtransmission/src/tests/announcer_test.rs:589: Failure
+Expected: (1) == (tier.trackers[0].consecutive_failures), actual: 1 vs 2
+
+[  FAILED  ] SessionTest.phase6_announcer_scrape_error_null_message (1 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::announcer_test::SessionTest_phase6_announcer_scrape_error_null_message
+
+test result: FAILED. 71 passed; 1 failed; 1 ignored; 0 measured; 990 filtered out; finished in 2.74s
+
+failures 1 / 40
+test result: ok. 72 passed; 0 failed; 1 ignored; 0 measured; 990 filtered out; finished in 2.74s
+
+[2026-11-18T14:49:48.945+0000] utils.rs:674: Couldn't read '/this/path/does/not/exist': No such file or directory (2)

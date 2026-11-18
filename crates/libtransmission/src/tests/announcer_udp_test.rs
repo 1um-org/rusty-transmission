@@ -105,7 +105,9 @@ pub type MessageBuffer = StackBuffer<4096, u8>;
 //|     }
 impl Fixture for AnnouncerUdpTest {
     fn __new() -> Self {
-        AnnouncerUdpTest { base: TransmissionTest::__new() }
+        // [BUG-69] taken before anything else, released when the fixture drops (after TearDown)
+        let lock = global_state_lock();
+        AnnouncerUdpTest { base: TransmissionTest::__new(), _global_state_lock: lock }
     }
     fn SetUpTestSuite() {
         TransmissionTest::SetUpTestSuite()
@@ -839,6 +841,8 @@ impl AnnouncerUdpTest {
 // [no-equivalent: class end; struct emitted below]
 pub struct AnnouncerUdpTest {
     pub base: TransmissionTest,
+    // declared last so the base fixture drops first, under the lock
+    _global_state_lock: std::sync::MutexGuard<'static, ()>,
 }
 //|
 //| TEST_F(AnnouncerUdpTest, canInstantiate)
@@ -2431,3 +2435,21 @@ TEST_F!(AnnouncerUdpTest, announceDualStackNoneSuccessful, |this| {
     }
 //| }
 });
+
+// [no-equivalent: BUG-69 regression test] the fixture of every AnnouncerUdpTest holds the process-wide
+// global_state_lock for the whole test, so the log level/queue and time cache other groups change cannot
+// race with the announcer's logging and upkeep.
+#[test]
+fn bug69_announcer_udp_fixture_holds_the_global_state_lock() {
+    let fixture = AnnouncerUdpTest::__new();
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    let probe = std::thread::spawn(move || {
+        let _g = global_state_lock();
+        let _ = tx.send(());
+    });
+    // while the fixture lives the probe must stay blocked
+    assert!(rx.recv_timeout(std::time::Duration::from_millis(300)).is_err(), "the fixture does not hold the global state lock");
+    drop(fixture);
+    assert!(rx.recv_timeout(std::time::Duration::from_secs(10)).is_ok(), "the lock is not released with the fixture");
+    probe.join().unwrap();
+}
