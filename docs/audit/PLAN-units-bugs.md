@@ -358,6 +358,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: slices/references where local (`file_piece_map` `set__2(&[..])`, `torrent_files::find(&[&[u8]])`, `set_metadata_piece(&[u8])`, `tr_torrentGetMagnetLink(&tr_torrent)`), `resume::load/save(&mut/&tr_torrent)`; remaining announcer fns `unsafe fn`.
 - Where: `file_piece_map.rs:174, 573, 671, 691`; `torrent_files.rs:604, 648`; `torrent_magnet.rs:637, 701, 843, 852`; `resume.rs:1884, 1909`; announcer list in ANNOUNCER-B8.
 - Low · G0, GK · BUG-11b, BUG-24, BUG-13 · n · sonnet · S
+- Status (C46, D-5210): done on branch C46-BUG55c; deferred: set_metadata_piece slice (track B test caller).
 
 ## Tool bugs from HK-12 (review `docs/audit/review/tools-uncovered.md`; slotted into B02 per D-621)
 
