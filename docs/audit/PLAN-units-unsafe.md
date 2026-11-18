@@ -15,6 +15,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `shim/global.rs`; `rpcimpl.rs:3670-3678, 4790, 4821, 4867, 4969, 5018, 5175, 5198`; `peer_mgr.rs:6278-6281`.
 - Removes ~5 + ~9. Low · G0, GRPC · BUG-02 (n_known_connectable atomic) · y · sonnet · S
 - Status (B50): partial (D-5610, commit ab1d75c6). Done: rpcimpl `MAP_STORAGE`/`sync_handlers`/`async_handlers` are `LazyLock<BTreeMap>`, `session_accessors` returns `&'static`, accessors `Fn`; peer_mgr `Msec` is `const BANDWIDTH_MSEC`. Rest (after A47/C49 land, shim/mod.rs held): delete `shim/global.rs`, its `shim/mod.rs` lines and the `Rc` test.
+- Status (A56, D-6240): done. `shim/global.rs` removed with its `Rc` test and `compile_fail` doctest (tests of the removed type), `shim/mod.rs` lines removed; unsafe 4 -> 0 (crate total 3281 -> 3277). Gates: build --all-targets, clippy -D warnings, fmt clean (ci-logs/gate-A56-FIX-uns01.log).
 
 ### UNS-02 `RecursiveRawGuard` holds an `Arc` (shim U3)
 - What: `session_mutex_: Arc<RecursiveMutex>`; the guard clones the `Arc`; `tr_session::unique_lock(&self) -> RecursiveGuard`. Keep `lock_raw` family unsafe (until RW-31f).
