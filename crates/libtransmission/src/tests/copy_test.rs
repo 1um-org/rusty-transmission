@@ -55,9 +55,9 @@ impl CopyTest {
 //|         contents.resize(file_length);
         contents.resize(file_length, 0);
 //|         tr_rand_buffer(std::data(contents), std::size(contents));
-        tr_rand_buffer(contents.as_mut_ptr() as *mut c_void, contents.len());
+        tr_rand_buffer(contents.as_mut_ptr().cast::<c_void>(), contents.len());
 //|         createFileWithContents(path1, std::data(contents), std::size(contents));
-        SandboxedTest::createFileWithContents(path1.sv(), contents.as_ptr() as *const c_void, contents.len());
+        SandboxedTest::createFileWithContents(path1.sv(), contents.as_ptr().cast::<c_void>(), contents.len());
 //|
 //|         auto const path2 = tr_pathbuf{ sandboxDir(), '/', filename2 };
         let path2 = tr_pathbuf::new__2((&self.base.sandboxDir(), &b'/', &cs(filename2)));
