@@ -215,6 +215,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: read `scrape_info` presence before publishes; announcer timer via `NonNull` root (no re-boxed alias); DNS lookup closure takes owned inputs + `Send+Sync` resolver, drop `AssertSend`; tests use `Rc<RefCell<..>>` and `handle_message(buf.to_string_view())`; `tau_tracker::new` takes raw mediator; B8 step 1: mark the listed fns `unsafe fn` with `# Safety` (step 2 is RW-20/RW-21), `announce_list::set` takes a slice.
 - Where: `announcer.rs:284-290, 567-597, 1076-1129, 1506-1519, 2389-2497, 2558-2670, 3135, 3270, 3595-3769`; `announcer_udp.rs:697-750, 908-918, 1704, 1804-1808`; `announcer_http.rs:1373-1395`; `announce_list.rs:338-352`; `tests/announcer_udp_test.rs:526-538, 756-1153`.
 - Medium · G0, GM(`announcer_udp_test` SB+TB clean, 12 rows today), GS (tracker-smoke-utp) · BUG-23 · y (BUG-25 same file region: serialize) · sonnet · M
+- Status (A39, D-4540): test hunks and B10 rest done (unsafe announcer_udp.rs 136 to 135, test 34 to 33). announcer.rs:341 handle_message still deferred.
 
 ### BUG-25 UDP tracker dual-stack failure: UB-announcer_udp-001
 - What: on a connect ERROR fail only requests of that family (plus UNSPEC when no other family is up).
@@ -240,6 +241,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: `sendto(&self, &[u8], &tr_socket_address)`, `handle_message(&[u8], &sockaddr_storage, socklen_t)`, `add_pex(&[tr_pex])`, `tr_dht__API` slice/struct signatures (or `unsafe fn`), clamp `sslen`/`fromlen`, errno captured right after the failing call, check `event_new`/`event_add` (close socket on failure), check `utp_getpeername`; utils_ev guard `new`/`reset` become `unsafe fn`; tr_utp uses a closure timer.
 - Where: `tr_udp.rs:55-117, 444-446, 523-525, 578-645`; `tr_lpd.rs:196-262`; `tr_dht.rs:119-148, 199, 215`; `tr_utp.rs:169, 314, 375`; `utils_ev.rs:49-148`.
 - Low · G0 (`p6_u13_tests` style), GS (utp, dht), GPe · BUG-43a · n · sonnet · M
+- Status (A39, D-4500): sendto still deferred: session.rs:289/328 and the trait in announcer.rs (track C file).
 
 ### BUG-43c DHT data files: DHT-UDP-B5, B6, B7, B14, UB-tr_dht-002
 - What: `checked_add` id TTL; split also on `\x0B`; log read errors; test `fs::write(..).unwrap()`; skip bad/overflowing ports.
@@ -412,11 +414,13 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: In `RenameTest_multifileTorrent` the two loops after the "incomplete torrent" section call `testFileExistsAndConsistsOfThisString` with the result discarded (as upstream does). Analysis (`docs/audit/batches/C32/BUG-66-analysis.md`): files 1 and 2 are deleted by the test itself and never recreated, so an EXPECT_TRUE fails in C++ too (upstream test bug, no product bug). Make both loops assert: contents for files 0 and 3, `find_file` is none for files 1 and 2. No check is removed or weakened; record the stricter-than-upstream asserts as a DEV row.
 - Where: `tests/rename_test.rs` (lines ~705 and ~733); `DECISIONS.md` (close D-1652).
 - Low (test only) · G0 · none; rename_test.rs is held by track B, start when free · y · sonnet · XS
+- Status (A39, D-4510): done; closes D-1652. Stricter asserts in rename_test.rs (DEV rename_test.001).
 
 ### BUG-67 tr_bandwidth child outlives its parent: dangling parent link (D-3502)
 - What: `Drop for tr_bandwidth` (`bandwidth.rs:158`) calls `deparent()`, which walks `parent.children_` (`remove_child`, `bandwidth.rs:725`); a parent's drop never detaches its own children. If a parent is dropped first, the child's later drop reads freed memory (ASan heap-use-after-free seen in `tests/bug07_regress.rs` before A29 fixed the test's drop order). Upstream has the same hazard (`upstream/libtransmission/bandwidth.h:97`, `bandwidth.cc:123`). Make a parent's drop orphan its children (clear their parent link), with a regression test that drops a parent before its child under ASan/Miri; record the stricter-than-upstream behaviour as a DEV row.
 - Where: `bandwidth.rs` (Drop, deparent, remove_child); a new test in `tests/`.
 - Medium (UB on a drop-order the API allows) · G0, GA · bandwidth.rs is held by track B; start when free · y · sonnet · S
+- Status (A39, D-4520): done, no code change (B31 BUG-07 Arc/Weak tree orphans children); 3 regression tests in tests/bug67_regress.rs.
 
 ### BUG-68 soak/swarm tracker drops SYNs at session close (done, A29)
 - What: `tools/swarm/tracker.py` used `ThreadingHTTPServer` with the default listen backlog 5; at session close about 112 stop announces arrive at once and SYN drops delay a daemon's exit by the 1/3/7 s retransmits (rs2 session_close_dt 7.9/8.5 s in the A29 soaks). Fixed: `request_queue_size = 256`, test `tools/swarm/test_tracker_backlog.py` (D-3511). Final A29 soaks: all |rs-ref| <= 1 s.
@@ -428,3 +432,9 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `tests/json_test.rs`, `shim/locale.rs` callers, `session.rs` bug14_tests, `tests/c30_ses_regress.rs`, `tests/torrents_test.rs`, `tests/announce_list_test.rs`, `tests/announcer_udp_test.rs`, `tests/timer_test.rs`, `shim/gtest.rs` (a shared lock), `docs/audit/asan-allow.txt` if needed.
 - Medium (flaky tests, ASan gate never green) · G0, GA (full) · session.rs and announcer files held by tracks B/C; start when free · y · sonnet · M
 - Status (A35 D-4130, A38 D-4410): partial; done: locale, timer leak and log-state tests (A35); A38: log-state locks in torrents_test, rpc_server and natpmp, log_state_lock_guard_tests, getopt tr_optind lock, gtest helper-failure ownership, announce_list leaf intern lock. left: session.rs bug14 (log_begin lock, port 51413; track C), tests/announcer_udp_test.rs and tests/test_fixtures.rs:1084 TearDown queue without lock (track B), quark.rs tr_quark_new race (track B), natpmp 5351 AddrInUse cause (10 s bind retry is the mitigation). log.rs itself needed no change (queue/level already atomic or locked). A38 GA full (D-4450): failing tests 8 on base 28be2fb8 -> 2 on head (torrents_test invalidArgsAreLogged, session.rs bug14 corrupt_settings_json_is_logged_and_kept_as_bad: both need session.rs bug14 tests under global_state_lock). Full ASan rc 0 is still the goal.
+- Status (A39, D-4550): A39 parts done (test_fixtures closeSession, announcer_udp_test fixture). Left: session.rs bug14 (track C), natpmp cause.
+
+### BUG-70 tr_quark_new race (D-4530)
+- What: interning two overlapping strings from two threads could hand out different ids. B31's BUG-34 (`quark_new_locked`) holds one lock over search, len and push. Stress test `bug70_concurrent_overlapping_interning_maps_back` added (A39); A38's announce_list intern lock removed.
+- Where: `quark.rs` (~3053), `tests/quark_test.rs`, `announce_list.rs` (3 sites).
+- Status: closed by BUG-34 (B31), stress test added (A39).
