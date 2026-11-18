@@ -1037,7 +1037,7 @@ pub fn tr_sys_file_close(handle: tr_sys_file_t, mut error: Option<&mut tr_error>
 //|
 //| bool tr_sys_file_read(tr_sys_file_t handle, void* buffer, uint64_t size, uint64_t* bytes_read, tr_error* error)
 //| {
-// BUG-38 (DISKIO-B13): slice / &[u8] / &mut [u8] / Option<&CStr> parameters instead of raw pointers
+// [deviation: file_posix.109]
 pub fn tr_sys_file_read(handle: tr_sys_file_t, buffer: &mut [u8], mut bytes_read: Option<&mut u64>, mut error: Option<&mut tr_error>) -> bool {
 //|     TR_ASSERT(handle != TR_BAD_SYS_FILE);
     TR_ASSERT!(handle != TR_BAD_SYS_FILE);
@@ -1088,7 +1088,7 @@ pub fn tr_sys_file_read(handle: tr_sys_file_t, buffer: &mut [u8], mut bytes_read
 //|     uint64_t* bytes_read,
 //|     tr_error* error)
 //| {
-// BUG-38 (DISKIO-B13): slice / &[u8] / &mut [u8] / Option<&CStr> parameters instead of raw pointers
+// [deviation: file_posix.109]
 pub fn tr_sys_file_read_at_slice(handle: tr_sys_file_t, buffer: &mut [u8], offset: u64, mut bytes_read: Option<&mut u64>, mut error: Option<&mut tr_error>) -> bool {
     let size: u64 = buffer.len() as u64;
 //|     TR_ASSERT(handle != TR_BAD_SYS_FILE);
@@ -1155,7 +1155,7 @@ pub fn tr_sys_file_read_at_slice(handle: tr_sys_file_t, buffer: &mut [u8], offse
 
 // Raw-pointer form of tr_sys_file_read_at, kept only for verify.rs (another track's unit).
 // DEFERRED: verify.rs:437 switch to tr_sys_file_read_at_slice, then drop this function.
-// BUG-38 (DISKIO-B13): slice / &[u8] / &mut [u8] / Option<&CStr> parameters instead of raw pointers
+// [deviation: file_posix.109]
 pub fn tr_sys_file_read_at(handle: tr_sys_file_t, buffer: *mut c_void, size: u64, offset: u64, bytes_read: Option<&mut u64>, error: Option<&mut tr_error>) -> bool {
     TR_ASSERT!(!buffer.is_null() || size == 0);
     let buf: &mut [u8] = if size == 0 {
@@ -1169,7 +1169,7 @@ pub fn tr_sys_file_read_at(handle: tr_sys_file_t, buffer: *mut c_void, size: u64
 //|
 //| bool tr_sys_file_write(tr_sys_file_t handle, void const* buffer, uint64_t size, uint64_t* bytes_written, tr_error* error)
 //| {
-// BUG-38 (DISKIO-B13): slice / &[u8] / &mut [u8] / Option<&CStr> parameters instead of raw pointers
+// [deviation: file_posix.109]
 pub fn tr_sys_file_write(handle: tr_sys_file_t, buffer: &[u8], mut bytes_written: Option<&mut u64>, mut error: Option<&mut tr_error>) -> bool {
 //|     TR_ASSERT(handle != TR_BAD_SYS_FILE);
     TR_ASSERT!(handle != TR_BAD_SYS_FILE);
@@ -1220,7 +1220,7 @@ pub fn tr_sys_file_write(handle: tr_sys_file_t, buffer: &[u8], mut bytes_written
 //|     uint64_t* bytes_written,
 //|     tr_error* error)
 //| {
-// BUG-38 (DISKIO-B13): slice / &[u8] / &mut [u8] / Option<&CStr> parameters instead of raw pointers
+// [deviation: file_posix.109]
 pub fn tr_sys_file_write_at(handle: tr_sys_file_t, buffer: &[u8], offset: u64, mut bytes_written: Option<&mut u64>, mut error: Option<&mut tr_error>) -> bool {
 //|     TR_ASSERT(handle != TR_BAD_SYS_FILE);
     TR_ASSERT!(handle != TR_BAD_SYS_FILE);
@@ -1762,7 +1762,7 @@ fn tr_mkdirp_(path: &[u8], permissions: i32, mut error: Option<&mut tr_error>) -
 //|
 //| bool tr_sys_dir_create(char const* path, int flags, int permissions, tr_error* error)
 //| {
-// BUG-38 (DISKIO-B13): slice / &[u8] / &mut [u8] / Option<&CStr> parameters instead of raw pointers
+// [deviation: file_posix.109]
 pub fn tr_sys_dir_create(path: &[u8], flags: i32, permissions: i32, mut error: Option<&mut tr_error>) -> bool {
 //|     TR_ASSERT(path != nullptr);
 //|
@@ -1849,7 +1849,7 @@ pub fn tr_sys_dir_create(path: &[u8], flags: i32, permissions: i32, mut error: O
 //|
 //| bool tr_sys_dir_create_temp(char* path_template, tr_error* error)
 //| {
-// BUG-38 (DISKIO-B13): slice / &[u8] / &mut [u8] / Option<&CStr> parameters instead of raw pointers
+// [deviation: file_posix.109]
 pub fn tr_sys_dir_create_temp(path_template: &mut [u8], mut error: Option<&mut tr_error>) -> bool {
 //|     TR_ASSERT(path_template != nullptr);
 //|
@@ -1918,7 +1918,7 @@ pub fn tr_sys_dir_open(path: &[u8], mut error: Option<&mut tr_error>) -> tr_sys_
 //|
 //| char const* tr_sys_dir_read_name(tr_sys_dir_t handle, tr_error* error)
 //| {
-// BUG-38 (DISKIO-B13): slice / &[u8] / &mut [u8] / Option<&CStr> parameters instead of raw pointers
+// [deviation: file_posix.109]
 pub fn tr_sys_dir_read_name<'a>(handle: &'a mut tr_sys_dir_t, mut error: Option<&mut tr_error>) -> Option<&'a std::ffi::CStr> {
 //|     TR_ASSERT(handle != TR_BAD_SYS_DIR);
     TR_ASSERT!(*handle != TR_BAD_SYS_DIR);

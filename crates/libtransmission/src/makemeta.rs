@@ -870,7 +870,7 @@ impl ChecksumJob {
 //|         buf.resize(piece_size);
             buf.resize(piece_size as usize, 0);
 //|         auto* bufptr = std::data(buf);
-            let mut filled: usize = 0; // BUG-38: an index into buf instead of a raw pointer
+            let mut filled: usize = 0; // [deviation: makemeta.303] an index into buf instead of a raw pointer
 //|
 //|         auto left_in_piece = piece_size;
             let mut left_in_piece: u32 = piece_size;

@@ -123,7 +123,7 @@ use crate::file_piece_map::*;
 //|
 //| bool read_entire_buf(tr_sys_file_t const fd, uint64_t file_offset, uint8_t* buf, uint64_t buflen, tr_error& error)
 //| {
-// BUG-38 (DISKIO-B13): slices and &mut tr_session are threaded through the private functions
+// [deviation: inout.011]
 fn read_entire_buf(fd: tr_sys_file_t, mut file_offset: u64, mut buf: &mut [u8], error: &mut tr_error) -> bool {
 //|     while (buflen > 0U)
 //|     {
@@ -159,7 +159,7 @@ return true;
 //|
 //| bool write_entire_buf(tr_sys_file_t const fd, uint64_t file_offset, uint8_t const* buf, uint64_t buflen, tr_error& error)
 //| {
-// BUG-38 (DISKIO-B13): slices and &mut tr_session are threaded through the private functions
+// [deviation: inout.011]
 fn write_entire_buf(fd: tr_sys_file_t, mut file_offset: u64, mut buf: &[u8], error: &mut tr_error) -> bool {
 //|     while (buflen > 0U)
 //|     {
@@ -202,7 +202,7 @@ return true;
 //|     tr_file_index_t const file_index,
 //|     tr_error& error)
 //| {
-// BUG-38 (DISKIO-B13): slices and &mut tr_session are threaded through the private functions
+// [deviation: inout.011]
 fn get_fd(session: &mut tr_session, tor: &tr_torrent, writable: bool, file_index: tr_file_index_t, error: &mut tr_error) -> Option<tr_sys_file_t> {
 //|     auto const tor_id = tor.id();
 let tor_id = tor.id();
@@ -295,7 +295,7 @@ return None;
 //|     tr_error& error)
 //| {
 /// The caller's buffer for one read or write: filled by a read, written out by a write.
-// BUG-38 (DISKIO-B13): slices and &mut tr_session are threaded through the private functions
+// [deviation: inout.011]
 enum PieceBuf<'a> {
     Read(&'a mut [u8]),
     Write(&'a [u8]),
@@ -314,7 +314,7 @@ impl<'a> PieceBuf<'a> {
         }
     }
 }
-// BUG-38 (DISKIO-B13): slices and &mut tr_session are threaded through the private functions
+// [deviation: inout.011]
 fn read_or_write_bytes(session: &mut tr_session, tor: &tr_torrent, file_index: tr_file_index_t, file_offset: u64, buf: PieceBuf<'_>, error: &mut tr_error) {
 let buflen: u64 = buf.len() as u64;
 let writable: bool = matches!(buf, PieceBuf::Write(_));
@@ -391,7 +391,7 @@ tr_logAddErrorTor!(tor, shim::fmt_runtime(fmtstr, &[("path", &B(tor.file_subpath
 //|     uint64_t buflen,
 //|     tr_error& error)
 //| {
-// BUG-38 (DISKIO-B13): slices and &mut tr_session are threaded through the private functions
+// [deviation: inout.011]
 fn read_or_write_piece(tor: &tr_torrent, loc: tr_block_info__Location, mut buf: PieceBuf<'_>, error: &mut tr_error) {
 //|     if (loc.piece >= tor.piece_count())
 //|     {
