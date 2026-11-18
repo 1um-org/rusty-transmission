@@ -1,0 +1,304 @@
+# A29 BUG-61 probes (COORD 29 track A), GR=/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A29-p61 at 5f2a1f78, image rusty-transmission/reference:4.1.4
+# build: build.sh (OUT=/w/target/difftest-fu) and build_peer.sh (OUT=/w/target/difftest-peer-fu) run in the image
+built /w/target/difftest-fu/cpp-driver
+build1=0
+built /w/target/difftest-peer-fu/cpp-driver-peer
+build2=0
+build rc=0
+
+## Probe A: sh -c 'ulimit -n N; ls -l /proc/self/fd; cpp-driver benc in.benc' (N=8..20), then N=3..7
+=== N=8
+total 0
+lrwx------ 1 root root 64 Nov 18 08:41 0 -> /dev/null
+l-wx------ 1 root root 64 Nov 18 08:41 1 -> pipe:[2592553]
+l-wx------ 1 root root 64 Nov 18 08:41 2 -> pipe:[2592554]
+lr-x------ 1 root root 64 Nov 18 08:41 3 -> /proc/6/fd
+== in.benc
+END_OFFSET 8
+STATUS OK
+DUMP {61=i1}
+BENC d1:ai1ee
+JSON {\x0a    "a": 1\x0a}
+JSONC {"a":1}
+INPLACE same
+END
+driver_rc=0
+rc=0
+=== N=9
+total 0
+lrwx------ 1 root root 64 Nov 18 08:41 0 -> /dev/null
+l-wx------ 1 root root 64 Nov 18 08:41 1 -> pipe:[2587599]
+l-wx------ 1 root root 64 Nov 18 08:41 2 -> pipe:[2587600]
+lr-x------ 1 root root 64 Nov 18 08:41 3 -> /proc/6/fd
+== in.benc
+END_OFFSET 8
+STATUS OK
+DUMP {61=i1}
+BENC d1:ai1ee
+JSON {\x0a    "a": 1\x0a}
+JSONC {"a":1}
+INPLACE same
+END
+driver_rc=0
+rc=0
+=== N=10
+total 0
+lrwx------ 1 root root 64 Nov 18 08:41 0 -> /dev/null
+l-wx------ 1 root root 64 Nov 18 08:41 1 -> pipe:[2596221]
+l-wx------ 1 root root 64 Nov 18 08:41 2 -> pipe:[2596222]
+lr-x------ 1 root root 64 Nov 18 08:41 3 -> /proc/6/fd
+== in.benc
+END_OFFSET 8
+STATUS OK
+DUMP {61=i1}
+BENC d1:ai1ee
+JSON {\x0a    "a": 1\x0a}
+JSONC {"a":1}
+INPLACE same
+END
+driver_rc=0
+rc=0
+=== N=11
+total 0
+lrwx------ 1 root root 64 Nov 18 08:41 0 -> /dev/null
+l-wx------ 1 root root 64 Nov 18 08:41 1 -> pipe:[2592665]
+l-wx------ 1 root root 64 Nov 18 08:41 2 -> pipe:[2592666]
+lr-x------ 1 root root 64 Nov 18 08:41 3 -> /proc/6/fd
+== in.benc
+END_OFFSET 8
+STATUS OK
+DUMP {61=i1}
+BENC d1:ai1ee
+JSON {\x0a    "a": 1\x0a}
+JSONC {"a":1}
+INPLACE same
+END
+driver_rc=0
+rc=0
+=== N=12
+total 0
+lrwx------ 1 root root 64 Nov 18 08:41 0 -> /dev/null
+l-wx------ 1 root root 64 Nov 18 08:41 1 -> pipe:[2599034]
+l-wx------ 1 root root 64 Nov 18 08:41 2 -> pipe:[2599035]
+lr-x------ 1 root root 64 Nov 18 08:41 3 -> /proc/6/fd
+== in.benc
+END_OFFSET 8
+STATUS OK
+DUMP {61=i1}
+BENC d1:ai1ee
+JSON {\x0a    "a": 1\x0a}
+JSONC {"a":1}
+INPLACE same
+END
+driver_rc=0
+rc=0
+=== N=13
+total 0
+lrwx------ 1 root root 64 Nov 18 08:41 0 -> /dev/null
+l-wx------ 1 root root 64 Nov 18 08:41 1 -> pipe:[2585374]
+l-wx------ 1 root root 64 Nov 18 08:41 2 -> pipe:[2585375]
+lr-x------ 1 root root 64 Nov 18 08:41 3 -> /proc/6/fd
+== in.benc
+END_OFFSET 8
+STATUS OK
+DUMP {61=i1}
+BENC d1:ai1ee
+JSON {\x0a    "a": 1\x0a}
+JSONC {"a":1}
+INPLACE same
+END
+driver_rc=0
+rc=0
+=== N=14
+total 0
+lrwx------ 1 root root 64 Nov 18 08:41 0 -> /dev/null
+l-wx------ 1 root root 64 Nov 18 08:41 1 -> pipe:[2597343]
+l-wx------ 1 root root 64 Nov 18 08:41 2 -> pipe:[2597344]
+lr-x------ 1 root root 64 Nov 18 08:41 3 -> /proc/6/fd
+== in.benc
+END_OFFSET 8
+STATUS OK
+DUMP {61=i1}
+BENC d1:ai1ee
+JSON {\x0a    "a": 1\x0a}
+JSONC {"a":1}
+INPLACE same
+END
+driver_rc=0
+rc=0
+=== N=15
+total 0
+lrwx------ 1 root root 64 Nov 18 08:41 0 -> /dev/null
+l-wx------ 1 root root 64 Nov 18 08:41 1 -> pipe:[2599095]
+l-wx------ 1 root root 64 Nov 18 08:41 2 -> pipe:[2599096]
+lr-x------ 1 root root 64 Nov 18 08:41 3 -> /proc/6/fd
+== in.benc
+END_OFFSET 8
+STATUS OK
+DUMP {61=i1}
+BENC d1:ai1ee
+JSON {\x0a    "a": 1\x0a}
+JSONC {"a":1}
+INPLACE same
+END
+driver_rc=0
+rc=0
+=== N=16
+total 0
+lrwx------ 1 root root 64 Nov 18 08:41 0 -> /dev/null
+l-wx------ 1 root root 64 Nov 18 08:41 1 -> pipe:[2594315]
+l-wx------ 1 root root 64 Nov 18 08:41 2 -> pipe:[2594316]
+lr-x------ 1 root root 64 Nov 18 08:41 3 -> /proc/6/fd
+== in.benc
+END_OFFSET 8
+STATUS OK
+DUMP {61=i1}
+BENC d1:ai1ee
+JSON {\x0a    "a": 1\x0a}
+JSONC {"a":1}
+INPLACE same
+END
+driver_rc=0
+rc=0
+=== N=17
+total 0
+lrwx------ 1 root root 64 Nov 18 08:41 0 -> /dev/null
+l-wx------ 1 root root 64 Nov 18 08:41 1 -> pipe:[2600155]
+l-wx------ 1 root root 64 Nov 18 08:41 2 -> pipe:[2600156]
+lr-x------ 1 root root 64 Nov 18 08:41 3 -> /proc/6/fd
+== in.benc
+END_OFFSET 8
+STATUS OK
+DUMP {61=i1}
+BENC d1:ai1ee
+JSON {\x0a    "a": 1\x0a}
+JSONC {"a":1}
+INPLACE same
+END
+driver_rc=0
+rc=0
+=== N=18
+total 0
+lrwx------ 1 root root 64 Nov 18 08:41 0 -> /dev/null
+l-wx------ 1 root root 64 Nov 18 08:41 1 -> pipe:[2602130]
+l-wx------ 1 root root 64 Nov 18 08:41 2 -> pipe:[2602131]
+lr-x------ 1 root root 64 Nov 18 08:41 3 -> /proc/6/fd
+== in.benc
+END_OFFSET 8
+STATUS OK
+DUMP {61=i1}
+BENC d1:ai1ee
+JSON {\x0a    "a": 1\x0a}
+JSONC {"a":1}
+INPLACE same
+END
+driver_rc=0
+rc=0
+=== N=19
+total 0
+lrwx------ 1 root root 64 Nov 18 08:41 0 -> /dev/null
+l-wx------ 1 root root 64 Nov 18 08:41 1 -> pipe:[2600199]
+l-wx------ 1 root root 64 Nov 18 08:41 2 -> pipe:[2600200]
+lr-x------ 1 root root 64 Nov 18 08:41 3 -> /proc/6/fd
+== in.benc
+END_OFFSET 8
+STATUS OK
+DUMP {61=i1}
+BENC d1:ai1ee
+JSON {\x0a    "a": 1\x0a}
+JSONC {"a":1}
+INPLACE same
+END
+driver_rc=0
+rc=0
+=== N=20
+total 0
+lrwx------ 1 root root 64 Nov 18 08:41 0 -> /dev/null
+l-wx------ 1 root root 64 Nov 18 08:41 1 -> pipe:[2596468]
+l-wx------ 1 root root 64 Nov 18 08:41 2 -> pipe:[2596469]
+lr-x------ 1 root root 64 Nov 18 08:41 3 -> /proc/6/fd
+== in.benc
+END_OFFSET 8
+STATUS OK
+DUMP {61=i1}
+BENC d1:ai1ee
+JSON {\x0a    "a": 1\x0a}
+JSONC {"a":1}
+INPLACE same
+END
+driver_rc=0
+rc=0
+
+## Probe A errno: sh-level check with the driver's fd layout (fd 3 = dup(1) record stream)
+== ulimit 4, fds 0-3 held (fd 3 like driver's dup(1)), open fixture
+sh: 1: cannot open /w/target/p61/in.benc: Too many open files
+rc=2
+== ulimit 5, fds 0-3 held, open fixture
+sh open rc=0
+rc=0
+== ulimit 4, nothing extra, driver (dup(1) gives fd 3)
+== in.benc
+driver: cannot read /w/target/p61/in.benc
+driver_rc=2
+rc=0
+
+## Probe A extra: docker --ulimit nofile=9:9 not usable (runc: procReady not received)
+
+## Probe B: cpp-driver-peer handshake and mktemp under docker run settings (first attempt; the tmpfs flag line was split wrongly)
+=== docker run  : cpp-driver-peer handshake
+== in.benc
+STATUS OK
+OUT 0 
+RESULT pending
+IO hash=03de6c570bfe24bfc328ccd7ca46b76eadaf4334 fext=0 ltep=0 dht=0 enc=0 utp=0 incoming=0
+END
+container rc=0
+=== docker run  : mktemp -d /tmp/x.XXXXXX
+/tmp/x.YgBpeM
+rc=0
+drwxrwxrwt 1 root root 16 Nov 18 08:41 /tmp
+=== docker run --read-only : cpp-driver-peer handshake
+STATUS HARNESS mkdtemp failed
+STATUS HARNESS mkdtemp failed
+container rc=133
+=== docker run --read-only : mktemp -d /tmp/x.XXXXXX
+mktemp: failed to create directory via template '/tmp/x.XXXXXX': Read-only file system
+rc=1
+drwxrwxrwt 1 root root 0 Nov 14 12:39 /tmp
+=== docker run --read-only --tmpfs /tmp : cpp-driver-peer handshake
+unknown flag: --read-only --tmpfs /tmp
+
+Usage:  docker run [OPTIONS] IMAGE [COMMAND] [ARG...]
+
+Run 'docker run --help' for more information
+container rc=125
+=== docker run --read-only --tmpfs /tmp : mktemp -d /tmp/x.XXXXXX
+unknown flag: --read-only --tmpfs /tmp
+
+Usage:  docker run [OPTIONS] IMAGE [COMMAND] [ARG...]
+
+Run 'docker run --help' for more information
+
+## Probe B corrected
+=== docker run --read-only --tmpfs /tmp : cpp-driver-peer handshake
+== in.benc
+STATUS OK
+OUT 0 
+RESULT pending
+IO hash=03de6c570bfe24bfc328ccd7ca46b76eadaf4334 fext=0 ltep=0 dht=0 enc=0 utp=0 incoming=0
+END
+container rc=0
+=== docker run --read-only --tmpfs /tmp : mktemp -d
+/tmp/x.EIeTuk
+rc=0
+=== docker run --read-only : exit code only
+container rc=133
+
+## Probe B driver exit status inside the container
+=== docker run --read-only : driver rc inside sh (no -v-less reference)
+driver rc=134
+container rc=0
+=== docker run --read-only --tmpfs /tmp: driver rc inside sh
+driver rc=0
+
+probe rc=0
