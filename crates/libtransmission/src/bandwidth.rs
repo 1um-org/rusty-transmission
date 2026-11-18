@@ -513,6 +513,10 @@ pub struct tr_bandwidth {
 // [deviation: bandwidth.007]
 impl tr_bandwidth {
     /// `*parent_` as a shared reference, `None` if there is no parent.
+    /// True if this node is linked under a parent.
+    pub(crate) fn is_parented(&self) -> bool {
+        !self.parent_.is_null()
+    }
     fn parent_ref(&self) -> Option<&tr_bandwidth> {
         // SAFETY: parent_ is null or a live node: a child deparents itself (Drop) before its parent is freed, and the borrow of self covers the returned reference.
         unsafe { self.parent_.as_ref() }
@@ -601,7 +605,7 @@ impl tr_bandwidth {
             let mut bytes: u64 = 0;
 //|         uint64_t const cutoff = now - interval_msec;
             // [upstream-bug: UB-bandwidth-001]
-            let cutoff: u64 = now.wrapping_sub(interval_msec as u64);
+            let cutoff: u64 = now.saturating_sub(interval_msec as u64);
 //|
 //|         for (int i = r.newest_; r.date_[i] > cutoff;)
 //|         {
@@ -774,19 +778,23 @@ impl tr_bandwidth {
 //| #ifdef TR_ENABLE_ASSERTS
 // [no-equivalent: preprocessor directive]
 //|         TR_ASSERT(new_parent->parent_ != this);
-            #[cfg(debug_assertions)]
             // [upstream-bug: UB-bandwidth-002]
-            TR_ASSERT!(new_parent.parent_ != (self as *mut Self));
-//|         auto& children = new_parent->children_;
+            // Walk the whole parent chain of new_parent: linking self under a descendant of self would form a cycle.
+            {
+                let me = self as *const Self;
+                let mut cur: Option<&tr_bandwidth> = Some(&*new_parent);
+                while let Some(node) = cur {
+                    if std::ptr::eq(node, me) {
+                        // refuse the link: the node stays unparented (tr_assert_report would abort the process)
+                        return;
+                    }
+                    cur = node.parent_ref();
+                }
+            }
             #[cfg(debug_assertions)]
             let children = &new_parent.children_;
-//|         TR_ASSERT(std::find(std::begin(children), std::end(children), this) == std::end(children)); // not already there
             #[cfg(debug_assertions)]
             TR_ASSERT!(!children.contains(&(self as *mut Self)));
-//| #endif
-// [no-equivalent: preprocessor directive]
-//|
-//|         new_parent->children_.push_back(this);
             new_parent.children_.push(self as *mut Self);
 //|         parent_ = new_parent;
             self.parent_ = new_parent as *mut Self;
@@ -804,7 +812,7 @@ impl tr_bandwidth {
 //|     std::vector<std::shared_ptr<tr_peerIo>>& peer_pool)
 //| {
 impl tr_bandwidth {
-    fn allocate_bandwidth(&mut self, parent_priority: tr_priority_t, period_msec: u64, peer_pool: &mut Vec<shim::SharedPtr<tr_peerIo>>) {
+    fn allocate_bandwidth(&self, parent_priority: tr_priority_t, period_msec: u64, peer_pool: &mut Vec<shim::SharedPtr<tr_peerIo>>) {
 //|     auto const priority = std::min(parent_priority, priority_);
         let priority = if self.priority_ < parent_priority { self.priority_ } else { parent_priority };
 //|
@@ -919,7 +927,7 @@ impl tr_bandwidth {
 //| void tr_bandwidth::allocate(uint64_t period_msec)
 //| {
 impl tr_bandwidth {
-    pub fn allocate(&mut self, period_msec: u64) {
+    pub fn allocate(&self, period_msec: u64) {
 //|     // keep these peers alive for the scope of this function
 //|     auto refs = std::vector<std::shared_ptr<tr_peerIo>>{};
         let mut refs: Vec<shim::SharedPtr<tr_peerIo>> = Vec::new();
@@ -1052,7 +1060,7 @@ impl tr_bandwidth {
 //| void tr_bandwidth::notify_bandwidth_consumed(tr_direction dir, size_t byte_count, bool is_piece_data, uint64_t now)
 //| {
 impl tr_bandwidth {
-    pub fn notify_bandwidth_consumed(&mut self, dir: tr_direction, byte_count: usize, is_piece_data: bool, now: u64) {
+    pub fn notify_bandwidth_consumed(&self, dir: tr_direction, byte_count: usize, is_piece_data: bool, now: u64) {
 //|     TR_ASSERT(tr_isDirection(dir));
         TR_ASSERT!(tr_isDirection(dir));
 //|
@@ -1087,7 +1095,7 @@ impl tr_bandwidth {
 //|     {
         if !self.parent_.is_null() {
 //|         parent_->notify_bandwidth_consumed(dir, byte_count, is_piece_data, now);
-            Self::parent_mut(&mut self.parent_).unwrap().notify_bandwidth_consumed(dir, byte_count, is_piece_data, now);
+            self.parent_ref().unwrap().notify_bandwidth_consumed(dir, byte_count, is_piece_data, now);
 //|     }
         }
 //| }

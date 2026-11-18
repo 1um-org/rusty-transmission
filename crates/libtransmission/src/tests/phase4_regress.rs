@@ -8,12 +8,21 @@ use crate::*;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
-/// Raw pointer to a `tr_bandwidth` handed to another thread, as the daemon's periodic_update thread
-/// reaches the session's top bandwidth object through `tr_session*` (upstream shares it unlocked).
-struct SharedBandwidth(*mut tr_bandwidth);
+/// Shared reference to a `tr_bandwidth` handed to a scoped thread, as the daemon's periodic_update thread
+/// reaches the session's top bandwidth object (upstream shares it unlocked).
+struct SharedBandwidth<'a>(&'a tr_bandwidth);
 // SAFETY: this mirrors upstream, where the session's top bandwidth is read from the daemon main thread
-// while the session thread runs on it; the object outlives both threads (joined before drop).
-unsafe impl Send for SharedBandwidth {}
+// while the session thread runs on it; every mutable field is behind the node's Mutex and the scope joins
+// both threads before the objects drop.
+unsafe impl Send for SharedBandwidth<'_> {}
+// SAFETY: as above.
+unsafe impl Sync for SharedBandwidth<'_> {}
+impl SharedBandwidth<'_> {
+    // a method call makes a closure capture the whole wrapper (edition 2021 would capture only the field)
+    fn get(&self) -> &tr_bandwidth {
+        self.0
+    }
+}
 
 // F-U5-1 (docs/phase4/U5b-fixes.md section 2, DEV bandwidth.006): `band_` was a RefCell, so the daemon
 // main thread's `get_raw_speed` (which writes the rate cache) overlapping the session thread's
@@ -32,17 +41,16 @@ TEST!(Phase4Regress, bandwidth_cross_thread_raw_speed_read_does_not_panic, {
         }
     }
 
-    let stop = Arc::new(AtomicBool::new(false));
-    let reads = Arc::new(AtomicU64::new(0));
-    let top = SharedBandwidth(&mut *root as *mut tr_bandwidth);
-    let reader = {
-        let stop = Arc::clone(&stop);
-        let reads = Arc::clone(&reads);
-        std::thread::spawn(move || {
-            let top = top;
+    let stop = AtomicBool::new(false);
+    let reads = AtomicU64::new(0);
+    let top = SharedBandwidth(&root);
+    let leaf_shared = SharedBandwidth(&leaf);
+    let start = std::time::Instant::now();
+    let mut n = 0usize;
+    std::thread::scope(|s| {
+        let reader = s.spawn(|| {
             while !stop.load(Ordering::Relaxed) {
-                // SAFETY: the object outlives this thread (joined below before the objects drop).
-                let b = unsafe { &*top.0 };
+                let b = top.get();
                 let now = tr_time_msec();
                 for dir in [TR_UP, TR_DOWN] {
                     let _ = b.get_raw_speed(now, dir);
@@ -50,28 +58,21 @@ TEST!(Phase4Regress, bandwidth_cross_thread_raw_speed_read_does_not_panic, {
                 }
                 reads.fetch_add(1, Ordering::Relaxed);
             }
-        })
-    };
-
-    let root_ptr: *mut tr_bandwidth = &mut *root;
-    let leaf_ptr: *mut tr_bandwidth = &mut *leaf;
-    let start = std::time::Instant::now();
-    let mut n = 0usize;
-    while start.elapsed() < std::time::Duration::from_secs(2) {
-        for dir in [TR_UP, TR_DOWN] {
-            // SAFETY: both objects are alive until after the reader is joined.
-            let (r, l) = unsafe { (&mut *root_ptr, &mut *leaf_ptr) };
-            let clamped = l.clamp(dir, 16384);
-            EXPECT_LE!(clamped, 16384usize);
-            l.notify_bandwidth_consumed(dir, 1000 + (n % 5000), n % 2 == 0, tr_time_msec());
-            r.allocate(500);
+        });
+        while start.elapsed() < std::time::Duration::from_secs(2) {
+            for dir in [TR_UP, TR_DOWN] {
+                let (r, l) = (top.get(), leaf_shared.get());
+                let clamped = l.clamp(dir, 16384);
+                EXPECT_LE!(clamped, 16384usize);
+                l.notify_bandwidth_consumed(dir, 1000 + (n % 5000), n % 2 == 0, tr_time_msec());
+                r.allocate(500);
+            }
+            n += 1;
         }
-        n += 1;
-    }
-
-    stop.store(true, Ordering::Relaxed);
-    let joined = reader.join();
-    EXPECT_TRUE!(joined.is_ok(); "the reader thread panicked (RefCell borrow conflict?)");
+        stop.store(true, Ordering::Relaxed);
+        let joined = reader.join();
+        EXPECT_TRUE!(joined.is_ok(); "the reader thread panicked (RefCell borrow conflict?)");
+    });
     EXPECT_GT!(n, 0usize);
     EXPECT_GT!(reads.load(Ordering::Relaxed), 0u64);
     drop(leaf);

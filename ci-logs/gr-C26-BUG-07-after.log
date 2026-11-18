@@ -1,0 +1,12 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.12s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 3 tests
+test tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level ... ok
+test tests::bug07_regress::Bug07Regress_speed_window_with_small_now_counts_recent_bytes ... ok
+test tests::bug07_regress::Bug07Regress_tree_is_usable_through_shared_refs_on_scoped_threads ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 977 filtered out; finished in 0.01s
+

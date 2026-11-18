@@ -1,0 +1,77 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 19.28s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 3 tests
+test tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level ... 
+thread 'tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level' (324) has overflowed its stack
+fatal runtime error: stack overflow, aborting
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+Caused by:
+  process didn't exit successfully: `/w/target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694 Bug07Regress` (signal: 6, SIGABRT: process abort signal)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.59s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 1 test
+test tests::bug07_regress::Bug07Regress_speed_window_with_small_now_counts_recent_bytes ... FAILED
+
+failures:
+
+---- tests::bug07_regress::Bug07Regress_speed_window_with_small_now_counts_recent_bytes stdout ----
+
+thread 'tests::bug07_regress::Bug07Regress_speed_window_with_small_now_counts_recent_bytes' (324) panicked at crates/libtransmission/src/shim/gtest.rs:673:5:
+crates/libtransmission/src/tests/bug07_regress.rs:16: Failure
+Expected: (speed.base_quantity()) == (2000u64), actual: 0 vs 2000
+
+[  FAILED  ] Bug07Regress.speed_window_with_small_now_counts_recent_bytes (1 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::bug07_regress::Bug07Regress_speed_window_with_small_now_counts_recent_bytes
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 979 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.94s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 1 test
+test tests::bug07_regress::Bug07Regress_tree_is_usable_through_shared_refs_on_scoped_threads ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 979 filtered out; finished in 0.01s
+
+=== original API (HEAD bandwidth.rs + is_parented accessor): does not compile ===
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+error[E0596]: cannot borrow `*b` as mutable, as `b` is not declared as mutable
+  --> crates/libtransmission/src/tests/bug07_regress.rs:13:5
+   |
+13 |     b.notify_bandwidth_consumed(TR_DOWN, 4000, false, 1000);
+   |     ^ cannot borrow as mutable
+   |
+help: consider changing this to be mutable
+   |
+12 |     let mut b = tr_bandwidth::new(None, false);
+   |         +++
+
+error[E0596]: cannot borrow data in a `&` reference as mutable
+  --> crates/libtransmission/src/tests/bug07_regress.rs:76:17
+   |
+76 |                 leaf_ref.get().notify_bandwidth_consumed(TR_UP, 100 + n % 50, n % 2 == 0, tr_time_msec());
+   |                 ^^^^^^^^^^^^^^ cannot borrow as mutable
+
+error[E0596]: cannot borrow data in a `&` reference as mutable
+  --> crates/libtransmission/src/tests/bug07_regress.rs:77:17
+   |
+77 |                 root_ref.get().allocate(100);
+   |                 ^^^^^^^^^^^^^^ cannot borrow as mutable
+
+For more information about this error, try `rustc --explain E0596`.
+error: could not compile `libtransmission` (lib test) due to 3 previous errors
