@@ -6368,11 +6368,11 @@ bandwidth_helpers::pumpAllPeers(this);
 //|
 //|     // allocate bandwidth to the peers
 //|     static auto constexpr Msec = std::chrono::duration_cast<std::chrono::milliseconds>(BandwidthTimerPeriod).count();
-// [gap: chrono duration_cast in static constexpr; D-072(2)]
-static Msec: shim::UnsafeGlobal<i64> = shim::UnsafeGlobal::new(|| shim::duration_cast::<shim::milliseconds>(tr_peerMgr::BandwidthTimerPeriod).count());
+// duration_cast<milliseconds> of a milliseconds period is the identity, so the count is a const (UNS-01)
+const BANDWIDTH_MSEC: i64 = tr_peerMgr::BandwidthTimerPeriod.count();
 //|     session->top_bandwidth_.allocate(Msec);
-        // SAFETY: the session outlives the manager, and Msec is initialised once and only read here, as upstream.
-        unsafe { (*(*this).session).top_bandwidth_.allocate(*Msec.get() as u64) };
+        // SAFETY: the session outlives the manager.
+        unsafe { (*(*this).session).top_bandwidth_.allocate(BANDWIDTH_MSEC as u64) };
 //|
 //|     // torrent upkeep
 //|     for (auto* const tor : torrents_)

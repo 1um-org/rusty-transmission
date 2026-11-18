@@ -3812,31 +3812,25 @@ const error_none: ErrorInfo = (Error::SUCCESS, Vec::new());
 //|
 //| using SessionGetter = std::function<tr_variant(tr_session const& src)>;
 // [deviation: rpcimpl.451] getter is not nullable: every table entry has one
-pub type SessionGetter = Box<dyn FnMut(&tr_session) -> tr_variant + Send + Sync>;
+pub type SessionGetter = Box<dyn Fn(&tr_session) -> tr_variant + Send + Sync>;
 //| using SessionSetter = std::function<void(tr_session& tgt, tr_variant const&, ErrorInfo& err)>;
 // [deviation: rpcimpl.450]
-pub type SessionSetter = Option<Box<dyn FnMut(&mut tr_session, &tr_variant, &mut ErrorInfo) + Send + Sync>>;
+pub type SessionSetter = Option<Box<dyn Fn(&mut tr_session, &tr_variant, &mut ErrorInfo) + Send + Sync>>;
 //| using SessionAccessors = std::pair<SessionGetter, SessionSetter>;
 pub type SessionAccessors = (SessionGetter, SessionSetter);
 //|
 //| [[nodiscard]] auto& session_accessors()
-fn session_accessors() -> *mut std::collections::BTreeMap<tr_quark, SessionAccessors> {
+fn session_accessors() -> &'static std::collections::BTreeMap<tr_quark, SessionAccessors> {
 //| {
 //|     static auto map = small::max_size_map<tr_quark, SessionAccessors, 64U>{};
-// [deviation: rpcimpl.501]
-static MAP_STORAGE: shim::UnsafeGlobal<std::collections::BTreeMap<tr_quark, SessionAccessors>> = shim::UnsafeGlobal::new(|| std::collections::BTreeMap::new());
-// SAFETY: same discipline as upstream (function-local static filled once; the rpc code runs in the session thread). Global::get hands out a `&mut`; it is turned into a raw pointer at once and returned to the callers, so no `&'static mut` to the map is ever stored or handed out (D-070..D-072 raw-pointer form).
-let map_ptr: *mut std::collections::BTreeMap<tr_quark, SessionAccessors> = unsafe { MAP_STORAGE.get() };
-// SAFETY: map_ptr is the live static map; this `&mut` is the only reference to it during this call (the fill below) and is dead before the function returns the raw pointer.
-let map = unsafe { &mut *map_ptr };
+// [deviation: rpcimpl.501] the table is built once inside the LazyLock initialiser (no is_empty re-check, no raw pointer); accessors are `Fn`, so shared access suffices
+static MAP_STORAGE: std::sync::LazyLock<std::collections::BTreeMap<tr_quark, SessionAccessors>> = std::sync::LazyLock::new(|| {
+let mut map = std::collections::BTreeMap::<tr_quark, SessionAccessors>::new();
 //|
 //|     if (!std::empty(map))
-if !map.is_empty() {
 //|     {
 //|         return map;
-return map_ptr;
 //|     }
-}
 //|
 //|     map.try_emplace(
 // [deviation: rpcimpl.350]
@@ -4944,7 +4938,9 @@ tgt.setScript(script, val);
 }
 //|
 //|     return map;
-return map_ptr;
+map
+});
+&MAP_STORAGE
 //| }
 }
 impl tr_variant__Val for tr_sched_day {
@@ -4987,8 +4983,7 @@ fields.insert(field_id);
 if fields.is_empty() {
 //|         for (auto const& [key, accessor] : session_accessors())
 //|         {
-// SAFETY: session_accessors() returns the raw pointer to the static map (filled once on the first call); only shared access happens here and no `&mut` to the map is live (callers hold the raw pointer only).
-for (key, _accessor) in unsafe { &*session_accessors() }.iter() {
+for (key, _accessor) in session_accessors().iter() {
 //|             fields.insert(key);
 fields.insert(*key);
 //|         }
@@ -5018,12 +5013,11 @@ let mut err = error_none;
 for (key, val) in params.iter() {
 //|         if (auto const iter = accessors.find(key); iter != std::end(accessors))
 //|         {
-// SAFETY: accessors points to the static map; the `&mut` entry is short-lived (this loop body), no other reference to the map is live, and the setters never reach session_accessors() again.
-if let Some(iter) = unsafe { (*accessors).get_mut(key) } {
+if let Some(iter) = accessors.get(key) {
 //|             if (auto const& [getter, setter] = iter->second; setter)
 //|             {
 let (getter, setter) = iter;
-            if let Some(setter) = setter.as_mut() {
+            if let Some(setter) = setter.as_ref() {
 //|                 setter(*session, val, err);
 // SAFETY: session is the caller's live session, as upstream
                 (setter)(unsafe { &mut *session }, val, &mut err);
@@ -5064,8 +5058,7 @@ let accessors = session_accessors();
 for key in get_session_fields(params.find_if__2::<tr_variant__Vector>(TR_KEY_fields)) {
 //|         if (auto const iter = accessors.find(key); iter != std::end(accessors))
 //|         {
-// SAFETY: accessors points to the static map; the `&mut` entry is short-lived (this loop body); get_session_fields (evaluated before the loop) only takes a shared place access through the raw pointer and no `&mut` is live then.
-if let Some(iter) = unsafe { (*accessors).get_mut(&key) } {
+if let Some(iter) = accessors.get(&key) {
 //|             if (auto const& [getter, setter] = iter->second; getter)
 //|             {
 // [deviation: rpcimpl.451]
@@ -5166,7 +5159,7 @@ type SyncHandler = Option<fn(*mut tr_session, &tr_variant__Map, &mut tr_variant_
 fn sync_handler_some(f: fn(*mut tr_session, &tr_variant__Map, &mut tr_variant__Map) -> (Error::Code, Vec<u8>)) -> SyncHandler { Some(f) }
 //|
 //| auto const sync_handlers = small::max_size_map<tr_quark, std::pair<SyncHandler, bool /*has_side_effects*/>, 20U>{ {
-static sync_handlers: shim::UnsafeGlobal<BTreeMap<tr_quark, (SyncHandler, bool)>> = shim::UnsafeGlobal::new(|| BTreeMap::<tr_quark, (SyncHandler, bool)>::from([
+static sync_handlers: std::sync::LazyLock<BTreeMap<tr_quark, (SyncHandler, bool)>> = std::sync::LazyLock::new(|| BTreeMap::<tr_quark, (SyncHandler, bool)>::from([
 //|     { TR_KEY_free_space, { freeSpace, false } },
 (TR_KEY_free_space, (sync_handler_some(freeSpace), false)),
 //|     { TR_KEY_group_get, { groupGet, false } },
@@ -5215,7 +5208,7 @@ type AsyncHandler = Option<fn(*mut tr_session, &tr_variant__Map, *mut tr_rpc_idl
 fn async_handler_some(f: fn(*mut tr_session, &tr_variant__Map, *mut tr_rpc_idle_data)) -> AsyncHandler { Some(f) }
 //|
 //| auto const async_handlers = small::max_size_map<tr_quark, std::pair<AsyncHandler, bool /*has_side_effects*/>, 4U>{ {
-static async_handlers: shim::UnsafeGlobal<BTreeMap<tr_quark, (AsyncHandler, bool)>> = shim::UnsafeGlobal::new(|| BTreeMap::<tr_quark, (AsyncHandler, bool)>::from([
+static async_handlers: std::sync::LazyLock<BTreeMap<tr_quark, (AsyncHandler, bool)>> = std::sync::LazyLock::new(|| BTreeMap::<tr_quark, (AsyncHandler, bool)>::from([
 //|     { TR_KEY_blocklist_update, { blocklistUpdate, true } },
 (TR_KEY_blocklist_update, (async_handler_some(blocklistUpdate), true)),
 //|     { TR_KEY_port_test, { portTest, false } },
@@ -5371,8 +5364,7 @@ let is_notification = is_jsonrpc && !unsafe { (*data).id.has_value() };
 //|
 //|     if (auto const handler = async_handlers.find(method_key); handler != std::end(async_handlers))
 //|     {
-// SAFETY: the handler tables are filled once at first use and read-only afterwards (function-local statics upstream)
-if let Some(handler) = unsafe { async_handlers.get() }.get(&method_key) {
+if let Some(handler) = async_handlers.get(&method_key) {
 //|         auto const& [func, has_side_effects] = handler->second;
 let (func, has_side_effects) = handler;
 //|         if (is_notification && !has_side_effects)
@@ -5394,8 +5386,7 @@ return;
 //|
 //|     if (auto const handler = sync_handlers.find(method_key); handler != std::end(sync_handlers))
 //|     {
-// SAFETY: the handler tables are filled once at first use and read-only afterwards (function-local statics upstream)
-if let Some(handler) = unsafe { sync_handlers.get() }.get(&method_key) {
+if let Some(handler) = sync_handlers.get(&method_key) {
 //|         auto const& [func, has_side_effects] = handler->second;
 let (func, has_side_effects) = handler;
 //|         if (is_notification && !has_side_effects)
@@ -5539,4 +5530,61 @@ return;
 //|     callback(session, build_response(Error::PARSE_ERROR, nullptr, Error::build_data(serde.error_.message(), {})));
 (callback.as_mut().unwrap())(session, tr_variant::new__2(build_response(Error::PARSE_ERROR, tr_variant::new__2(shim::nullptr_t), Error__2::build_data(serde.error_.message(), tr_variant__Map::new()), true)));
 //| }
+}
+
+#[cfg(test)]
+mod uns01_tests {
+    use super::*;
+
+    #[test]
+    fn handler_tables_keep_keys_and_side_effect_flags() {
+        let sync_expected: [(tr_quark, bool); 20] = [
+            (TR_KEY_free_space, false), (TR_KEY_group_get, false), (TR_KEY_group_set, true),
+            (TR_KEY_queue_move_bottom, true), (TR_KEY_queue_move_down, true), (TR_KEY_queue_move_top, true),
+            (TR_KEY_queue_move_up, true), (TR_KEY_session_close, true), (TR_KEY_session_get, false),
+            (TR_KEY_session_set, true), (TR_KEY_session_stats, false), (TR_KEY_torrent_get, false),
+            (TR_KEY_torrent_reannounce, true), (TR_KEY_torrent_remove, true), (TR_KEY_torrent_set, true),
+            (TR_KEY_torrent_set_location, true), (TR_KEY_torrent_start, true), (TR_KEY_torrent_start_now, true),
+            (TR_KEY_torrent_stop, true), (TR_KEY_torrent_verify, true),
+        ];
+        let async_expected: [(tr_quark, bool); 4] = [
+            (TR_KEY_blocklist_update, true), (TR_KEY_port_test, false),
+            (TR_KEY_torrent_add, true), (TR_KEY_torrent_rename_path, true),
+        ];
+        assert_eq!(sync_handlers.len(), sync_expected.len());
+        for (k, flag) in sync_expected {
+            let (f, side) = sync_handlers.get(&k).expect("sync method missing");
+            assert!(f.is_some());
+            assert_eq!(*side, flag);
+        }
+        assert_eq!(async_handlers.len(), async_expected.len());
+        for (k, flag) in async_expected {
+            let (f, side) = async_handlers.get(&k).expect("async method missing");
+            assert!(f.is_some());
+            assert_eq!(*side, flag);
+        }
+    }
+
+    #[test]
+    fn tables_are_shared_across_threads() {
+        let here = (sync_handlers.len(), async_handlers.len(), session_accessors().len());
+        let handles: Vec<_> = (0..2)
+            .map(|_| {
+                std::thread::spawn(|| {
+                    (
+                        sync_handlers.get(&TR_KEY_session_get).is_some(),
+                        async_handlers.get(&TR_KEY_torrent_add).is_some(),
+                        (sync_handlers.len(), async_handlers.len(), session_accessors().len()),
+                    )
+                })
+            })
+            .collect();
+        for h in handles {
+            let (a, b, lens) = h.join().unwrap();
+            assert!(a && b);
+            assert_eq!(lens, here);
+        }
+        assert!(here.2 > 0);
+        assert!(session_accessors().contains_key(&TR_KEY_alt_speed_down));
+    }
 }
