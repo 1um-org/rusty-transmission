@@ -1055,3 +1055,15 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 - UB-utils-002: fixed in audit (BUG-44, D-3710). tr_strratio compared the (int)-truncated ratio with the sentinels, so -1.5 read as None and -2.5 as Inf; the compare is now exact. DEV utils.108.
 ## Fixed in audit (BUG-25)
 - UB-announcer_udp-001: fixed in audit (BUG-25, D-3930). A connect ERROR in one IP family called fail_all and failed the other family's announces and scrapes; now only the failed family's requests fail (plus UNSPEC requests when no other family is up). DEV announcer_udp.601.
+## Fixed in audit (BUG-34)
+- QUARK-RACE: fixed in audit (BUG-34, D-3730). tr_quark_new searched, computed the id and pushed without one lock; one lock now covers all three (quark_new_locked). Test bug34_concurrent_new_quark_is_consistent. DEV quark.002.
+- QUARK-GROWTH: fixed in audit (BUG-34, D-3730). Parsers interned every unknown dict key forever; at most 4096 parser-minted quarks now, past that the key is dropped and the parse succeeds. Info-hash comes from the raw info bytes. Tests bug34_parsed_dict_keys_do_not_grow_table_unboundedly, bug34_past_cap_parse_succeeds_and_known_keys_stay, bug34_info_hash_comes_from_raw_info_bytes_past_cap. DEV quark.003, variant_benc.010, variant_json.016.
+- INTERNED-B11: fixed in audit (BUG-34, D-3730). The static quark table held strings that were not NUL-terminated; now c"" literals. Test bug34_interned_c_str_is_nul_terminated. DEV quark.002.
+- A14-B2 (NUL part): partially fixed in audit (BUG-34, D-3730). quark strings were truncated at an embedded NUL; the view now keeps the bytes. Test bug34_nul_in_key_is_not_truncated_and_interned_once. DEV quark.002. The show.rs:752 comparison is deferred (other track).
+
+## Fixed in audit (BUG-32)
+- BENC-B5: fixed in audit (BUG-32, D-3731). Empty or truncated benc input left tr_error unset; it is now set. Test bug32_benc_empty_and_truncated_input_set_error. DEV benc.003.
+- BENC-B6: partially fixed in audit (BUG-32, D-3731). A fresh Context returns an empty token span instead of offset_from on null (soundness). The Context<'a> lifetime redesign is not in this note. DEV benc.003.
+- JSON-B7: fixed in audit (BUG-32, D-3731). A u64 above i64::MAX wrapped negative; JSON now stores a double and Val saturates. Tests bug32_json_u64_above_i64_max_is_positive_double, bug32_val_u64_saturates. DEV variant_json.017, variant.008.
+- UB-variant_benc-001: fixed in audit (BUG-32, D-3731). write_real asserted that a double fits 64 bytes; it now formats into a heap buffer. Test bug32_benc_write_huge_and_nonfinite_doubles. DEV variant_benc.011.
+- X-DEBUG-ASSERTS: fixed in audit (BUG-32, D-3731). The JSON empty-key TR_ASSERT is removed; the duplicate-key assert is relaxed (BUG-34). Test bug32_json_duplicate_and_empty_keys_do_not_assert. DEV variant_json.018, variant_json.016.
