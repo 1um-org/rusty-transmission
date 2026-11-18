@@ -1017,3 +1017,10 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 
 ## Fixed in audit (BUG-64)
 - BUG-64 (found by BUG-62, swarm step 9): fixed in audit (BUG-64, D-2302). A verify aborted by the completion move (verify_remove in set_location_in_session_thread) never restarted a torrent it had stopped; the move now queues the verify again on the new location, so the verify-done step restarts it. Test SessionTest_tb17Bug64VerifyAbortedByMoveRestartsTorrent. DEV torrent.581.
+
+## Fixed in audit (BUG-41)
+- UB-blocklist-002: fixed in audit (BUG-41, D-2900). saveNew sliced the file name at ".bin" without checking the suffix (out of range); strip_suffix now returns None in saveNew, and ensureLoaded does not rebuild. Test BlocklistTest_bug41SaveNewRejectsBinFileWithoutSuffix. DEV blocklist.106.
+- NW-B4: fixed in audit (BUG-41, D-2900). The mime table was sorted with localeCompare, so .x32, .x3d* and .x_b/.x_t fell back to application/octet-stream under the bytewise lookup; the table is now sorted bytewise. Tests Utils_bug41_mime_table_is_sorted_bytewise and Utils_bug41_every_mime_suffix_maps_to_its_type. DEV mime_types.001.
+- NW-B5: fixed in audit (BUG-41, D-2900). A .bin file was re-read on every contains() when it was empty, unsupported or unreadable; the loaded_ flag loads it once. Test BlocklistTest_bug41BinFileIsLoadedOnce. DEV blocklist.103.
+- NW-B6: fixed in audit (BUG-41, D-2900). Read errors were treated as end of file or as an unsupported file; they are now logged, and only end of file stops quietly. Test BlocklistTest_bug41ReadErrorIsNotEndOfFile (read helper, type-level GR). DEV blocklist.105.
+- NW-B7: fixed in audit (BUG-41, D-2900). if_nametoindex() returning 0 was used as a valid interface index; it now gives None with a log line. Test NetTest_bug41_nametoindex_zero_is_none (mapping helper, type-level GR). DEV net.027.
