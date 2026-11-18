@@ -743,3 +743,54 @@ TEST_F!(SerializerTest, Bug19IntegerConvertersRejectOutOfRange, |this| {
         assert_eq!(out.toString(), tr_diffserv_t::new__2(4).toString(), "diffserv: {v} must leave the target unchanged");
     }
 });
+
+// BUG-15b (SER-B9) GR/GM: the converter storage is shared by every thread. 8 threads serialize and deserialize (a
+// registered type and a builtin) while one more thread keeps registering the converter of that type (`Converters::add`).
+// Before the fix every lookup handed out an aliasing `&'static mut` to the storage outside any lock (a data race).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Bug15bPoint {
+    x: i64,
+}
+impl Converters__Dispatch for Bug15bPoint {}
+
+fn bug15b_to_point(src: &tr_variant, tgt: &mut Bug15bPoint) -> bool {
+    match src.value_if__2::<i64>() {
+        Some(x) => {
+            *tgt = Bug15bPoint { x };
+            true
+        }
+        None => false,
+    }
+}
+
+fn bug15b_from_point(p: &Bug15bPoint) -> tr_variant {
+    tr_variant::new__2(p.x)
+}
+
+#[test]
+fn bug15b_converters_8_threads() {
+    Converters::ensure_default_converters();
+    Converters::add::<Bug15bPoint>(Some(bug15b_to_point), Some(bug15b_from_point));
+    const ROUNDS: i64 = 8;
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            for _ in 0..ROUNDS {
+                Converters::add::<Bug15bPoint>(Some(bug15b_to_point), Some(bug15b_from_point));
+            }
+        });
+        for t in 0..8i64 {
+            s.spawn(move || {
+                for i in 0..ROUNDS {
+                    let p = Bug15bPoint { x: t * 100 + i };
+                    let var = Converters::serialize(&p);
+                    let mut out = Bug15bPoint::default();
+                    assert!(Converters::deserialize(&var, &mut out));
+                    assert_eq!(out, p);
+                    let mut n = 0i64;
+                    assert!(Converters::deserialize(&Converters::serialize(&(t + i)), &mut n));
+                    assert_eq!(n, t + i);
+                }
+            });
+        }
+    });
+}

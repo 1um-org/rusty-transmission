@@ -32,7 +32,8 @@ TEST_F!(
     |this| {
         let tor: *mut tr_torrent = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
         let session = this.session_;
-        let tor_s = shim::AssertSend(tor);
+        // SAFETY: tor is live (owned by the session) and is only read on the session thread
+        let tor_s = unsafe { shim::AssertSend::new(tor) };
         // SAFETY: tor is live (owned by the session).
         EXPECT_TRUE!(unsafe { (*tor).has_piece(0) });
 
@@ -56,7 +57,7 @@ TEST_F!(
         // the verify worker's call, from another thread, with a failed piece
         let worker = std::thread::spawn(move || {
             let tor = tor_s;
-            let mut m = tr_torrent__VerifyMediator::new(tor.0);
+            let mut m = tr_torrent__VerifyMediator::new(tor.into_inner());
             m.on_piece_checked(0, false);
         });
         worker.join().unwrap();
@@ -68,11 +69,12 @@ TEST_F!(
         EXPECT_FALSE!(applied_early);
 
         // after the gate opens the session thread applies it (a closure queued later runs after it: the queue is FIFO)
-        let tor_s2 = shim::AssertSend(tor);
+        // SAFETY: tor is live (owned by the session) and is only read on the session thread
+        let tor_s2 = unsafe { shim::AssertSend::new(tor) };
         let applied_late = on_session(session, move || {
             let tor = tor_s2;
             // SAFETY: tor is live; this closure runs on the session thread, the only writer.
-            unsafe { !(*tor.0).has_piece(0) }
+            unsafe { !(*tor.into_inner()).has_piece(0) }
         });
         EXPECT_TRUE!(applied_late);
     }
@@ -83,12 +85,13 @@ TEST_F!(SessionTest, tb17Bug10RecheckWhileStatIsPolled, |this| {
     let tor: *mut tr_torrent = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
     let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let stop2 = std::sync::Arc::clone(&stop);
-    let tor_s = shim::AssertSend(tor);
+    // SAFETY: tor stays live until the poller is joined; tr_torrentStat is the cross-thread read under test
+    let tor_s = unsafe { shim::AssertSend::new(tor) };
     let poller = std::thread::spawn(move || {
         let tor = tor_s;
         let mut n = 0u64;
         while !stop2.load(std::sync::atomic::Ordering::SeqCst) {
-            let st = tr_torrentStat(tor.0);
+            let st = tr_torrentStat(*tor);
             assert!(!st.is_null());
             n += 1;
         }

@@ -35,7 +35,8 @@ fn makemeta_checksums_of_truncated_file_report_error_instead_of_hanging() {
     std::fs::OpenOptions::new().write(true).open(&file).unwrap().set_len(10).unwrap();
 
     let (tx, rx) = mpsc::channel();
-    let builder_ptr = shim::AssertSend(builder as *mut tr_metainfo_builder);
+    // SAFETY: the builder is leaked, so it outlives the thread, and only that thread uses it
+    let builder_ptr = unsafe { shim::AssertSend::new(builder as *mut tr_metainfo_builder) };
     // the worker may spin forever when the bug is present, so it is detached and the wait has a deadline
     std::thread::spawn(move || {
         let builder_ptr = builder_ptr.into_inner();

@@ -449,10 +449,11 @@ impl tr_session_thread_impl {
 //|         thread_ = std::thread(&tr_session_thread_impl::session_thread_func, this, event_base());
         let evbase = this.event_base();
         // [deviation: session_thread.004]
-        let args = shim::AssertSend((std::sync::Arc::clone(&shared), evbase));
+        // SAFETY: evbase is the event base this thread will own and run; the shared state behind the Arc is used by the new thread only through its locks and atomics
+        let args = unsafe { shim::AssertSend::new((std::sync::Arc::clone(&shared), evbase)) };
         this.thread_ = Some(std::thread::spawn(move || {
             let a = args;
-            let shim::AssertSend((p, e)) = a;
+            let (p, e) = a.into_inner();
             tr_session_thread_impl::session_thread_func(&p, e)
         }));
 //|         thread_id_ = thread_.get_id();

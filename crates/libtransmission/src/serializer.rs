@@ -363,7 +363,7 @@ return T::deserialize_chain(src, ptgt);
 impl Converters {
     pub fn add<T: 'static>(deserialize: Converters__Deserialize<T>, serialize: Converters__Serialize<T>) {
 //|         converter_storage<T> = { deserialize, serialize };
-*Converters__converter_storage::<T>() = Converters__ConverterStorage { deserialize, serialize };
+Converters__converter_storage_with::<T, _>(|s| *s = Converters__ConverterStorage { deserialize, serialize });
 //|     }
 }
 }
@@ -395,15 +395,17 @@ impl<T> Copy for Converters__ConverterStorage<T> {}
 //|     template<typename T>
 //|     static inline ConverterStorage<T> converter_storage;
 // [gap: static data member template; Rust statics cannot be generic, so a shim::TypeMap (one lazily created value per type, R4.6) holds every instantiation of converter_storage<T>]
-static Converters__converter_storage_map: TypeMap<Box<dyn std::any::Any>> = TypeMap::new();
-fn Converters__converter_storage<T: 'static>() -> &'static mut Converters__ConverterStorage<T> {
-    // SAFETY: converter storage is registered at init on one thread, as upstream.
-    let slot = unsafe {
-        Converters__converter_storage_map.get_or_insert_with::<T>(|| Box::new(Converters__ConverterStorage::<T> { deserialize: None, serialize: None }))
-    };
-    return slot
-        .downcast_mut::<Converters__ConverterStorage<T>>()
-        .unwrap();
+// [deviation: serializer.014] the storage is read and written under the map's lock (SER-B9): a read copies the two
+// function pointers out, so a converter runs with the lock released; `Converters::add` writes through the lock.
+static Converters__converter_storage_map: TypeMap<Box<dyn std::any::Any + Send>> = TypeMap::new();
+fn Converters__converter_storage_with<T: 'static, R>(f: impl FnOnce(&mut Converters__ConverterStorage<T>) -> R) -> R {
+    Converters__converter_storage_map.with::<T, R>(
+        || Box::new(Converters__ConverterStorage::<T> { deserialize: None, serialize: None }),
+        |slot| f(slot.downcast_mut::<Converters__ConverterStorage<T>>().unwrap()),
+    )
+}
+fn Converters__converter_storage<T: 'static>() -> Converters__ConverterStorage<T> {
+    return Converters__converter_storage_with::<T, _>(|s| *s);
 }
 //| };
 pub struct Converters;

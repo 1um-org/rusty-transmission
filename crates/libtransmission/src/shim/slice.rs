@@ -177,35 +177,53 @@ pub fn from_chars_int_into<T: CInt>(s: &[u8], base: i32, value: &mut T) -> (usiz
 pub struct nullptr_t;
 
 /// One lazily created `V` per type `T`: a static data member of a class template.
-pub struct TypeMap<V: 'static> {
-    map: StdMutex<Option<HashMap<TypeId, *mut V>>>,
+///
+/// A static needs `Sync`, which holds only for a `Send` value (BUG-15b, SHIM-B5):
+///
+/// ```compile_fail
+/// static M: libtransmission::shim::TypeMap<std::rc::Rc<i32>> = libtransmission::shim::TypeMap::new();
+/// ```
+pub struct TypeMap<V: Send + 'static> {
+    map: StdMutex<Option<HashMap<TypeId, V>>>,
 }
-// SAFETY: values are heap-leaked and handed out under the caller's exclusion discipline (as `Global`).
-unsafe impl<V> Sync for TypeMap<V> {}
-unsafe impl<V> Send for TypeMap<V> {}
 
-impl<V: 'static> TypeMap<V> {
+impl<V: Send + 'static> TypeMap<V> {
     pub const fn new() -> Self {
         TypeMap {
             map: StdMutex::new(None),
         }
     }
-    /// Thread-safe lazy init (once per `T`); mutable access discipline is the caller's, as for a C++ static.
-    #[allow(clippy::mut_from_ref)]
-    pub unsafe fn get_or_insert_with<T: 'static>(&self, f: impl FnOnce() -> V) -> &mut V {
+    /// Runs `f` on the value for `T` (created by `init` on first use, once per `T`) while holding
+    /// the map's lock, so concurrent callers are serialised.
+    pub fn with<T: 'static, R>(&self, init: impl FnOnce() -> V, f: impl FnOnce(&mut V) -> R) -> R {
         let mut g = self.map.lock().unwrap();
-        let m = g.get_or_insert_with(HashMap::new);
-        let p = *m
+        let v = g
+            .get_or_insert_with(HashMap::new)
             .entry(TypeId::of::<T>())
-            .or_insert_with(|| Box::into_raw(Box::new(f())));
-        // SAFETY: leaked box, never freed.
-        unsafe { &mut *p }
+            .or_insert_with(init);
+        f(v)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn type_map_two_threads_same_type() {
+        static M: TypeMap<u64> = TypeMap::new();
+        std::thread::scope(|s| {
+            for _ in 0..2 {
+                s.spawn(|| {
+                    for _ in 0..1000 {
+                        M.with::<u8, _>(|| 0, |v| *v += 1);
+                    }
+                });
+            }
+        });
+        assert_eq!(M.with::<u8, _>(|| 0, |v| *v), 2000);
+        assert_eq!(M.with::<u16, _>(|| 7, |v| *v), 7);
+    }
 
     #[test]
     fn equal_range_matches_partition_point_on_partitioned_input() {
@@ -279,11 +297,8 @@ mod tests {
     fn nullptr_and_typemap() {
         assert_eq!(nullptr_t, nullptr_t::default());
         static M: TypeMap<i32> = TypeMap::new();
-        // SAFETY: single-threaded test; the map is touched only by this test.
-        unsafe {
-            *M.get_or_insert_with::<u8>(|| 1) += 1;
-            assert_eq!(*M.get_or_insert_with::<u8>(|| 100), 2);
-            assert_eq!(*M.get_or_insert_with::<u16>(|| 100), 100);
-        }
+        M.with::<u8, _>(|| 1, |v| *v += 1);
+        assert_eq!(M.with::<u8, _>(|| 100, |v| *v), 2);
+        assert_eq!(M.with::<u16, _>(|| 100, |v| *v), 100);
     }
 }

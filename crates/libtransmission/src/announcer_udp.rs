@@ -913,7 +913,7 @@ impl tau_tracker {
                 let this__p = unsafe { shim::AssertSend::new(this) };
                 let dns_future = Some(shim::async_launch(move || {
                     let this__p = this__p;
-                    let p: *mut tau_tracker = this__p.0;
+                    let p: *mut tau_tracker = this__p.into_inner();
                     // SAFETY: the tracker outlives the lookup, as upstream: its future is owned by the tracker and joined when dropped; the body reads only the fields mediator_, host_lookup, port and authority, which nothing writes while it runs, and takes no reference to the whole tracker (R4.19)
                     unsafe { (*(*p).mediator_).dns_lookup(ipp_enum, &*(*p).host_lookup, (*p).port.host(), &*(*p).authority) }
                 }));

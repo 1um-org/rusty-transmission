@@ -80,6 +80,18 @@ impl<T: ?Sized> Clone for WeakSlot<T> {
 }
 
 /// `std::shared_ptr<T>`: `Arc`-backed, nullable, with unsynchronised mutable access via `get()`.
+///
+/// Like `Arc`, it is `Send`/`Sync` only for a `Send + Sync` pointee (BUG-15b, SHIM-B1):
+///
+/// ```compile_fail
+/// fn is_send<T: Send>() {}
+/// is_send::<libtransmission::shim::SharedPtr<std::rc::Rc<i32>>>();
+/// ```
+///
+/// ```compile_fail
+/// let sp = libtransmission::shim::SharedPtr::with_deleter(std::rc::Rc::new(1), |_| {});
+/// std::thread::spawn(move || drop(sp));
+/// ```
 pub struct SharedPtr<T: ?Sized> {
     inner: Option<Slot<T>>,
     // Present only for a pointer made by `with_deleter`: one clone per strong owner; its drop runs
@@ -87,10 +99,11 @@ pub struct SharedPtr<T: ?Sized> {
     guard: Option<Arc<dyn Any + Send + Sync>>,
 }
 
-// SAFETY: like std::shared_ptr, the pointee's synchronisation is the caller's business.
-unsafe impl<T: ?Sized> Send for SharedPtr<T> {}
+// SAFETY: as for `Arc<T>`: the pointee may be dropped or reached from any owner's thread, so it must be
+// `Send + Sync`; access through `get()` is unsynchronised and the caller's business, as for std::shared_ptr.
+unsafe impl<T: ?Sized + Send + Sync> Send for SharedPtr<T> {}
 // SAFETY: as above.
-unsafe impl<T: ?Sized> Sync for SharedPtr<T> {}
+unsafe impl<T: ?Sized + Send + Sync> Sync for SharedPtr<T> {}
 
 impl<T: ?Sized> SharedPtr<T> {
     /// The null `shared_ptr` (`shared_ptr<T>{}` / `nullptr`).
@@ -182,7 +195,7 @@ impl<T> SharedPtr<T> {
     /// pointee first (then the pointee is dropped). The deleter sees `&mut T`.
     pub fn with_deleter<D>(v: T, deleter: D) -> Self
     where
-        T: 'static,
+        T: Send + Sync + 'static,
         D: FnOnce(&mut T) + Send + 'static,
     {
         let inner = Arc::new(UnsafeCell::new(v));
@@ -206,9 +219,10 @@ struct DeleteGuard<T, D: FnOnce(&mut T)> {
 
 // SAFETY: the pointee is reached only through the owners' `get()` (the same contract as
 // SharedPtr) and by the deleter, which runs on the thread that drops the last owner.
-unsafe impl<T, D: FnOnce(&mut T) + Send> Send for DeleteGuard<T, D> {}
+// The pointee is `Send + Sync`, as for SharedPtr.
+unsafe impl<T: Send + Sync, D: FnOnce(&mut T) + Send> Send for DeleteGuard<T, D> {}
 // SAFETY: as above; the deleter is only ever taken and called in `drop`, which has `&mut self`.
-unsafe impl<T, D: FnOnce(&mut T) + Send> Sync for DeleteGuard<T, D> {}
+unsafe impl<T: Send + Sync, D: FnOnce(&mut T) + Send> Sync for DeleteGuard<T, D> {}
 
 impl<T, D: FnOnce(&mut T)> Drop for DeleteGuard<T, D> {
     fn drop(&mut self) {
@@ -248,15 +262,22 @@ impl<T: ?Sized> std::fmt::Debug for SharedPtr<T> {
 }
 
 /// `std::weak_ptr<T>`.
+///
+/// `Send`/`Sync` only for a `Send + Sync` pointee (BUG-15b, SHIM-B1):
+///
+/// ```compile_fail
+/// fn is_sync<T: Sync>() {}
+/// is_sync::<libtransmission::shim::WeakPtr<std::cell::Cell<i32>>>();
+/// ```
 pub struct WeakPtr<T: ?Sized> {
     inner: Option<WeakSlot<T>>,
     guard: Option<Weak<dyn Any + Send + Sync>>,
 }
 
+// SAFETY: see SharedPtr (same `T: Send + Sync` bound).
+unsafe impl<T: ?Sized + Send + Sync> Send for WeakPtr<T> {}
 // SAFETY: see SharedPtr.
-unsafe impl<T: ?Sized> Send for WeakPtr<T> {}
-// SAFETY: see SharedPtr.
-unsafe impl<T: ?Sized> Sync for WeakPtr<T> {}
+unsafe impl<T: ?Sized + Send + Sync> Sync for WeakPtr<T> {}
 
 impl<T: ?Sized> WeakPtr<T> {
     pub const fn new() -> Self {
@@ -348,7 +369,15 @@ pub fn make_shared_esft<T: EnableSharedFromThis>(v: T) -> SharedPtr<T> {
 /// Edition 2021 closures capture disjoint fields: inside a `move` closure write
 /// `wrapper.into_inner()` (a by-value method, so the whole wrapper is captured) rather than
 /// `wrapper.0`.
-pub struct AssertSend<T>(pub T);
+///
+/// The assertion is written at each site: the only constructor is the `unsafe fn new`
+/// (BUG-15b, SHIM-B2), so safe code cannot wrap a value:
+///
+/// ```compile_fail
+/// let w = libtransmission::shim::AssertSend(std::rc::Rc::new(1));
+/// std::thread::spawn(move || drop(w.into_inner()));
+/// ```
+pub struct AssertSend<T>(T);
 
 // SAFETY: the user asserts the upstream guarantee (pointee outlives the thread / is guarded).
 unsafe impl<T> Send for AssertSend<T> {}
@@ -534,7 +563,8 @@ mod tests {
     #[test]
     fn assert_send_crosses_threads() {
         let mut x = 41i32;
-        let p = AssertSend(&mut x as *mut i32);
+        // SAFETY: x outlives the join below and only the spawned thread touches it until then.
+        let p = unsafe { AssertSend::new(&mut x as *mut i32) };
         let h = std::thread::spawn(move || {
             let p = p.into_inner();
             // SAFETY: x outlives the join below and nobody else touches it.

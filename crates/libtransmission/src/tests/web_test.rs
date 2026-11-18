@@ -75,10 +75,10 @@ impl WebTest {
 //|                                        promise.set_value();
 //|                                    } };
         // SAFETY: n_done outlives the helper thread: it is joined below, or the process aborts first (as upstream)
-        let captured = shim::AssertSend((&n_done as *const std::sync::atomic::AtomicI32, promise, func));
+        let captured = unsafe { shim::AssertSend::new((&n_done as *const std::sync::atomic::AtomicI32, promise, func)) };
         let thread = std::thread::spawn(move || {
             let captured = captured;
-            let (n_done_ptr, mut promise, func) = captured.0;
+            let (n_done_ptr, mut promise, func) = captured.into_inner();
             // SAFETY: n_done lives in the caller's frame, which joins this thread before returning
             func(unsafe { &*n_done_ptr });
             promise.set_value(());

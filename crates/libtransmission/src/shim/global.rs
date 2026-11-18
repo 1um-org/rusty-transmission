@@ -7,15 +7,23 @@ use std::sync::OnceLock;
 /// A lazily initialised global with unsynchronised mutable access, the discipline of C++
 /// namespace-scope and function-local statics (guarded by a mutex or a single thread by the
 /// caller). Initialisation itself is thread-safe and happens once on first access.
+///
+/// A static needs `Sync`, which holds only for a `Send + Sync` payload (BUG-15b, SHIM-B5):
+///
+/// ```compile_fail
+/// static R: libtransmission::shim::UnsafeGlobal<std::rc::Rc<i32>> =
+///     libtransmission::shim::UnsafeGlobal::new(|| std::rc::Rc::new(7));
+/// ```
 pub struct UnsafeGlobal<T> {
     cell: OnceLock<UnsafeCell<T>>,
     init: fn() -> T,
 }
 
-// SAFETY: access discipline is the caller's, as for the C++ global this stands for.
-unsafe impl<T> Sync for UnsafeGlobal<T> {}
+// SAFETY: the payload may be created, reached and dropped from any thread, so it must be `Send + Sync`;
+// access discipline is the caller's, as for the C++ global this stands for.
+unsafe impl<T: Send + Sync> Sync for UnsafeGlobal<T> {}
 // SAFETY: as above.
-unsafe impl<T> Send for UnsafeGlobal<T> {}
+unsafe impl<T: Send + Sync> Send for UnsafeGlobal<T> {}
 
 impl<T> UnsafeGlobal<T> {
     pub const fn new(init: fn() -> T) -> Self {
@@ -56,12 +64,5 @@ mod tests {
             assert_eq!(V.get().as_slice(), &[1, 2]);
         }
         assert_eq!(INITS.load(Ordering::SeqCst), 1);
-    }
-
-    #[test]
-    fn non_sync_payload_in_static() {
-        static R: UnsafeGlobal<std::rc::Rc<i32>> = UnsafeGlobal::new(|| std::rc::Rc::new(7));
-        // SAFETY: single thread.
-        assert_eq!(unsafe { **R.get() }, 7);
     }
 }

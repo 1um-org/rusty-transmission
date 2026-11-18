@@ -22,13 +22,14 @@ TEST_F!(SessionTest, cacheTrimErrorOnSessionThreadIsDeterministic, |this| {
     let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
     assert!(!tor.is_null());
     let session = this.session_;
-    let ptrs = crate::shim::AssertSend((session, tor));
+    // SAFETY: session and tor are live for the whole test and only used on the session thread while the test thread waits
+    let ptrs = unsafe { crate::shim::AssertSend::new((session, tor)) };
     let (tx, rx) = std::sync::mpsc::channel::<(i32, i32, i32, usize)>();
     // SAFETY: session is live for the whole test; the closure runs once on the session thread and the
     // test thread blocks on rx until it is done, so nothing else touches the session or cache meanwhile.
     unsafe {
         tr_session::run_in_session_thread(session, move || {
-            let crate::shim::AssertSend((session, tor)) = ptrs;
+            let (session, tor) = ptrs.into_inner();
             // SAFETY: both pointers are live (owned by the fixture); only this thread uses them now.
             let tor: &mut tr_torrent = unsafe { &mut *tor };
             // SAFETY: as above; the cache is owned by the live session.

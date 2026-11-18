@@ -41,8 +41,10 @@ fn ltep_handshake_v_via_socketpair(this: &mut SessionTest, tor: *mut tr_torrent)
     let rc = unsafe { libc::socketpair(libc::AF_UNIX, libc::SOCK_STREAM, 0, fds.as_mut_ptr()) };
     assert_eq!(rc, 0);
     let session = this.session_;
-    let tor_ptr = shim::AssertSend(tor);
-    let session_ptr = shim::AssertSend(session);
+    // SAFETY: tor is live for the whole test and only used on the session thread
+    let tor_ptr = unsafe { shim::AssertSend::new(tor) };
+    // SAFETY: session is live for the whole test and only used on its own session thread
+    let session_ptr = unsafe { shim::AssertSend::new(session) };
     let (tx, rx) = mpsc::channel::<shim::AssertSend<shim::SharedPtr<dyn tr_peerMsgs__virtual>>>();
     let fd = fds[0];
     // Everything that touches libevent objects (timers, the io) runs on the session thread, as in the daemon.
@@ -61,7 +63,7 @@ fn ltep_handshake_v_via_socketpair(this: &mut SessionTest, tor: *mut tr_torrent)
                     (*io.get()).set_supports_ltep(true);
                     <dyn tr_peerMsgs__virtual>::create(&mut *tor, info, io, [0u8; 20], None, std::ptr::null_mut())
                 };
-                tx.send(shim::AssertSend(msgs)).unwrap();
+                tx.send(shim::AssertSend::new(msgs)).unwrap();
             },
             ((tor_ptr, session_ptr, tx),),
         );
@@ -241,7 +243,8 @@ fn bug04_feed(this: &mut SessionTest, tor: *mut tr_torrent, fext: bool, active: 
     let id = BUG04_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let session = this.session_;
     let (tx, rx) = mpsc::channel::<shim::AssertSend<shim::SharedPtr<dyn tr_peerMsgs__virtual>>>();
-    let args = shim::AssertSend((tor, session, tx, fd, fext, active, id));
+    // SAFETY: tor and session are live for the whole test and are only used on the session thread; the rest is plain data
+    let args = unsafe { shim::AssertSend::new((tor, session, tx, fd, fext, active, id)) };
     // SAFETY: session is live for the whole test; everything touching libevent objects runs on its thread.
     unsafe {
         tr_session::run_in_session_thread(
@@ -263,7 +266,7 @@ fn bug04_feed(this: &mut SessionTest, tor: *mut tr_torrent, fext: bool, active: 
                     }
                     m
                 };
-                tx.send(shim::AssertSend(msgs)).unwrap();
+                tx.send(shim::AssertSend::new(msgs)).unwrap();
             },
             (args,),
         );
@@ -273,7 +276,8 @@ fn bug04_feed(this: &mut SessionTest, tor: *mut tr_torrent, fext: bool, active: 
     std::thread::sleep(std::time::Duration::from_millis(900));
 
     let (otx, orx) = mpsc::channel::<(usize, bool, bool)>();
-    let probe = shim::AssertSend((msgs, otx, active));
+    // SAFETY: msgs is created, read and dropped only on the session thread; the test thread just carries it
+    let probe = unsafe { shim::AssertSend::new((msgs, otx, active)) };
     // SAFETY: session is live for the whole test; msgs is live and read only on the session thread.
     unsafe {
         tr_session::run_in_session_thread(

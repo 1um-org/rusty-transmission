@@ -2278,14 +2278,15 @@ mod p6_utp_drained_tests {
     use std::sync::mpsc;
 
     fn pulse_read_with_utp_socket(this: &mut SessionTest, inbuf_bytes: usize) -> (usize, Vec<*mut UTPSocket>, *mut UTPSocket) {
-        let session_ptr = shim::AssertSend(this.session_);
+        // SAFETY: session is live for the whole test and is only used on its own session thread
+        let session_ptr = unsafe { shim::AssertSend::new(this.session_) };
         let (tx, rx) = mpsc::channel::<shim::AssertSend<(usize, Vec<*mut UTPSocket>, *mut UTPSocket)>>();
         // SAFETY: session is live for the whole test; the closure runs on its session thread, as the daemon's io code does.
         unsafe {
             tr_session::run_in_session_thread(
                 this.session_,
                 move |(session, tx): (shim::AssertSend<*mut tr_session>, mpsc::Sender<shim::AssertSend<(usize, Vec<*mut UTPSocket>, *mut UTPSocket)>>)| {
-                    let session = session.0;
+                    let session = session.into_inner();
                     let mut fake_utp = vec![0u64; 8192];
                     let utp = fake_utp.as_mut_ptr() as *mut UTPSocket;
                     let addr = tr_socket_address::from_string(b"127.0.0.1:51413").unwrap();
@@ -2306,13 +2307,13 @@ mod p6_utp_drained_tests {
                         let fake = std::mem::replace(&mut (*io.get()).socket_, tr_peer_socket::new());
                         std::mem::forget(fake);
                         drop(io);
-                        tx.send(shim::AssertSend((n, calls, utp))).unwrap();
+                        tx.send(shim::AssertSend::new((n, calls, utp))).unwrap();
                     }
                 },
                 ((session_ptr, tx),),
             );
         }
-        rx.recv_timeout(std::time::Duration::from_secs(10)).expect("pulse read ran on the session thread").0
+        rx.recv_timeout(std::time::Duration::from_secs(10)).expect("pulse read ran on the session thread").into_inner()
     }
 
     TEST_F!(SessionTest, p6_ub_peer_io_001_pulse_read_calls_utp_read_drained, |this| {
@@ -2344,7 +2345,8 @@ mod p6_utp_drained_tests {
         // SAFETY: fds is a two-int array, as socketpair requires.
         let rc = unsafe { libc::socketpair(libc::AF_UNIX, libc::SOCK_STREAM, 0, fds.as_mut_ptr()) };
         ASSERT_EQ!(0, rc);
-        let session_ptr = shim::AssertSend(this.session_);
+        // SAFETY: session is live for the whole test and is only used on its own session thread
+        let session_ptr = unsafe { shim::AssertSend::new(this.session_) };
         let (tx, rx) = mpsc::channel::<shim::AssertSend<(bool, usize)>>();
         let fd = fds[0];
         // SAFETY: session is live for the whole test; the closure runs on its session thread.
@@ -2352,7 +2354,7 @@ mod p6_utp_drained_tests {
             tr_session::run_in_session_thread(
                 this.session_,
                 move |(session, tx): (shim::AssertSend<*mut tr_session>, mpsc::Sender<shim::AssertSend<(bool, usize)>>)| {
-                    let session = session.0;
+                    let session = session.into_inner();
                     let addr = tr_socket_address::from_string(b"127.0.0.1:51413").unwrap();
                     // SAFETY: session is live; fd is our end of the socket pair, owned by the io from here on.
                     unsafe {
@@ -2365,7 +2367,7 @@ mod p6_utp_drained_tests {
                         // the io's only strong ref is now in the stash; the callback drops it inside can_read_wrapper
                         let n = tr_peerIo::try_read(ptr, 3000);
                         let _ = n;
-                        tx.send(shim::AssertSend((weak.lock().is_some(), n_strong))).unwrap();
+                        tx.send(shim::AssertSend::new((weak.lock().is_some(), n_strong))).unwrap();
                     }
                 },
                 ((session_ptr, tx),),
@@ -2374,7 +2376,7 @@ mod p6_utp_drained_tests {
         // the peer end writes one byte so that try_read has data to hand to can_read_
         // SAFETY: fds[1] is our end of the pair; the byte is a live one-byte buffer.
         unsafe { libc::write(fds[1], [0u8].as_ptr() as *const c_void, 1) };
-        let (still_alive, n_strong) = rx.recv_timeout(std::time::Duration::from_secs(10)).expect("try_read ran on the session thread").0;
+        let (still_alive, n_strong) = rx.recv_timeout(std::time::Duration::from_secs(10)).expect("try_read ran on the session thread").into_inner();
         // SAFETY: fds[1] is closed once.
         unsafe { libc::close(fds[1]) };
         EXPECT_FALSE!(still_alive);

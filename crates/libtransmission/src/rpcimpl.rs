@@ -3781,10 +3781,10 @@ const error_none: ErrorInfo = (Error::SUCCESS, Vec::new());
 //|
 //| using SessionGetter = std::function<tr_variant(tr_session const& src)>;
 // [deviation: rpcimpl.451] getter is not nullable: every table entry has one
-pub type SessionGetter = Box<dyn FnMut(&tr_session) -> tr_variant>;
+pub type SessionGetter = Box<dyn FnMut(&tr_session) -> tr_variant + Send + Sync>;
 //| using SessionSetter = std::function<void(tr_session& tgt, tr_variant const&, ErrorInfo& err)>;
 // [deviation: rpcimpl.450]
-pub type SessionSetter = Option<Box<dyn FnMut(&mut tr_session, &tr_variant, &mut ErrorInfo)>>;
+pub type SessionSetter = Option<Box<dyn FnMut(&mut tr_session, &tr_variant, &mut ErrorInfo) + Send + Sync>>;
 //| using SessionAccessors = std::pair<SessionGetter, SessionSetter>;
 pub type SessionAccessors = (SessionGetter, SessionSetter);
 //|

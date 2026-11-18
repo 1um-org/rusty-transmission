@@ -103,13 +103,14 @@ TEST_F!(SessionTest, cacheTrimErrorGoesToOwningTorrent, |this| {
     let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
     assert!(!tor.is_null());
     let session = this.session_;
-    let ptrs = crate::shim::AssertSend((session, tor));
+    // SAFETY: session and tor are live for the whole test and only used on the session thread while the test thread waits
+    let ptrs = unsafe { crate::shim::AssertSend::new((session, tor)) };
     let (tx, rx) = std::sync::mpsc::channel();
     // SAFETY: session is live for the whole test; the closure runs once on the session thread and the
     // test thread blocks on rx until it is done, so nothing else touches the session or cache meanwhile.
     unsafe {
         tr_session::run_in_session_thread(session, move || {
-            let crate::shim::AssertSend((session, tor)) = ptrs;
+            let (session, tor) = ptrs.into_inner();
             let bs = tr_block_info::BlockSize as usize;
             let (tor, cache) = refs(session, tor);
             let tor_id = tor.id();

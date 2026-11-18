@@ -989,11 +989,12 @@ impl tr_webseed_task {
                 let block = unsafe { (*this).loc_.block };
                 // SAFETY: `this` points to a live task (see the function note)
                 let webseed = unsafe { (*this).webseed_ };
-                let captured = shim::AssertSend((session, tor_id, block, block_buf, webseed));
+                // SAFETY: session outlives the tasks its thread runs; block_buf is an owned leaked box handed over to that thread; webseed is reached there only after tor_id is found live, as upstream
+                let captured = unsafe { shim::AssertSend::new((session, tor_id, block, block_buf, webseed)) };
                 // SAFETY: session_ outlives the tasks that run on its thread, as upstream; the session is reached through its raw pointer and the guard `lock` holds no borrow of it (D-080), so no reference to the session outlives the call
                 unsafe {
                     tr_session::run_in_session_thread(session, move || {
-                        let shim::AssertSend((session, tor_id, block, block_buf, webseed)) = captured;
+                        let (session, tor_id, block, block_buf, webseed) = captured.into_inner();
 //|                     auto data = std::unique_ptr<Cache::BlockData>{ block_buf };
                         // SAFETY: block_buf came from Box::into_raw and is released exactly once, here
                         let data = Some(unsafe { Box::from_raw(block_buf) });

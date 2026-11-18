@@ -720,7 +720,8 @@ impl tr_torrent {
 //|         session->queue_session_thread(
 //|             [s = session, id = id()]
 //|             {
-        let s = shim::AssertSend(self.session);
+        // SAFETY: the session outlives the closures its thread runs (upstream contract); s is only dereferenced there
+        let s = unsafe { shim::AssertSend::new(self.session) };
         let id = self.id();
         // [deviation: torrent_magnet.107]
         // SAFETY: self.session is the live session this torrent is registered with, as upstream requires for session->queue_session_thread
@@ -728,7 +729,7 @@ impl tr_torrent {
 //|                 if (auto* tor = s->torrents().get(id); tor != nullptr)
 //|                 {
             // SAFETY: the session thread runs this closure while the session that s points to is alive
-            let mut tor = unsafe { (*s.0).torrents().get(id) };
+            let mut tor = unsafe { (*s.into_inner()).torrents().get(id) };
             if !tor.is_null() {
 //|                     tor->on_have_all_metainfo();
                 // SAFETY: tor is the live torrent registered under id, checked non-null above
