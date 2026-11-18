@@ -288,7 +288,7 @@ impl tr_session__AnnouncerUdpMediator {
 impl tr_session__AnnouncerUdpMediator {
     pub fn sendto(&mut self, buf: *const c_void, buflen: usize, addr: *const libc::sockaddr, addrlen: libc::socklen_t) {
 //|             session_.udp_core_->sendto(buf, buflen, addr, addrlen);
-        // [deviation: session.569] the udp core takes a slice and a sockaddr_storage; converted here so the announcer_udp mediator call is unchanged
+        // [deviation: session.580] the udp core takes a slice and a sockaddr_storage; converted here so the announcer_udp mediator call is unchanged
         // SAFETY: session_ is live; the udp core is owned by the session (as upstream); the announcer passes a buffer of buflen bytes and an address of addrlen bytes valid for this call
         unsafe { (*self.session_).udp_core_.as_ref().unwrap().sendto(shim::slice_from_raw_parts(buf as *const u8, buflen), &crate::tr_udp::sockaddr_to_storage(addr, addrlen)) };
 //|         }
@@ -3637,7 +3637,7 @@ pub struct tr_session { // [gap: drop order] the fields are declared in reverse 
     pub dht_: Option<Box<dyn tr_dht>>,
     pub announcer_: Option<Box<dyn tr_announcer>>,
     pub announcer_udp_: Option<Box<dyn tr_announcer_udp>>,
-    // [deviation: session.570] BUG-43a (DHT-UDP-B3): the dht_mediator_ and lpd_mediator_ fields are gone; tr_dht and tr_lpd own the mediator they are created with
+    // [deviation: session.581] BUG-43a (DHT-UDP-B3): the dht_mediator_ and lpd_mediator_ fields are gone; tr_dht and tr_lpd own the mediator they are created with
     pub announcer_udp_mediator_: tr_session__AnnouncerUdpMediator,
     pub lpd_: Option<Box<dyn tr_lpd>>,
     pub peer_mgr_: tr_session__peer_mgr_unique_ptr,
@@ -4131,7 +4131,7 @@ impl tr_session__DhtMediator {
 //| void tr_session::DhtMediator::add_pex(tr_sha1_digest_t const& info_hash, tr_pex const* pex, size_t n_pex)
 //| {
 impl tr_session__DhtMediator {
-    // [deviation: session.571] BUG-43b (DHT-UDP-B4): pex is a slice
+    // [deviation: session.582] BUG-43b (DHT-UDP-B4): pex is a slice
     pub fn add_pex(&mut self, info_hash: &tr_sha1_digest_t, pex: &[tr_pex]) {
 //|     if (auto* const tor = session_.torrents().get(info_hash); tor != nullptr)
         // SAFETY: session_ outlives this mediator (as upstream). Re-entry class D-106(a)/D-115(a4): `torrents(&mut self)` forms a temporary `&mut tr_session` through session_ while the mediator's owner field (or the caller's borrow) is still live; the mediator is invoked from a session-owned object (here a trait-object callback). Phase 4 Miri list.
