@@ -176,14 +176,13 @@ return false;
 //|         [[nodiscard]] size_t pad(void* setme, [[maybe_unused]] size_t maxlen) const override
 //|         {
 impl HandshakeTest__MediatorMock {
-pub fn pad(&self, setme: *mut c_void, maxlen: usize) -> usize {
+pub fn pad(&self, setme: &mut [u8]) -> usize {
 //|             TR_ASSERT(maxlen > 10);
-TR_ASSERT!(maxlen > 10);
+TR_ASSERT!(setme.len() > 10);
 //|             auto const len = size_t{ 10 };
 let len: usize = 10;
 //|             std::fill_n(static_cast<char*>(setme), 10, ' ');
-// SAFETY: setme is the handshake's padding buffer, which holds at least maxlen (> 10, asserted above) writable bytes.
-unsafe { for i in 0..10 { *(setme as *mut c_char).add(i) = b' ' as c_char; } }
+setme[..10].fill(b' ');
 //|             return len;
 return len;
 //|         }
@@ -241,7 +240,7 @@ impl tr_handshake__Mediator for HandshakeTest__MediatorMock {
     fn torrent_from_obfuscated(&self, info_hash: &tr_sha1_digest_t) -> Option<tr_handshake__Mediator__TorrentInfo> { HandshakeTest__MediatorMock::torrent_from_obfuscated(self, info_hash) }
     fn timer_maker(&mut self) -> &mut dyn TimerMaker { HandshakeTest__MediatorMock::timer_maker(self) }
     fn allows_dht(&self) -> bool { HandshakeTest__MediatorMock::allows_dht(self) }
-    fn pad(&self, setme: *mut c_void, max_bytes: usize) -> usize { HandshakeTest__MediatorMock::pad(self, setme, max_bytes) }
+    fn pad(&self, setme: &mut [u8]) -> usize { HandshakeTest__MediatorMock::pad(self, setme) }
     fn private_key(&self) -> DH__private_key_bigend_t { HandshakeTest__MediatorMock::private_key(self) }
     fn set_utp_failed(&mut self, info_hash: &tr_sha1_digest_t, socket_address: &tr_socket_address) { HandshakeTest__MediatorMock::set_utp_failed(self, info_hash, socket_address) }
 }

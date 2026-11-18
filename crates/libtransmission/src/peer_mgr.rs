@@ -1537,11 +1537,11 @@ return unsafe { &mut *self.timer_maker_ };
 //|     [[nodiscard]] size_t pad(void* setme, size_t maxlen) const override
 //|     {
 impl HandshakeMediator {
-pub fn pad(&self, setme: *mut c_void, maxlen: usize) -> usize {
+pub fn pad(&self, setme: &mut [u8]) -> usize {
 //|         auto const len = tr_rand_int(maxlen);
-let len = tr_rand_int(maxlen);
+let len = tr_rand_int(setme.len());
 //|         tr_rand_buffer(setme, len);
-tr_rand_buffer(setme, len);
+tr_rand_buffer(setme.as_mut_ptr() as *mut c_void, len);
 //|         return len;
 return len;
 //|     }
@@ -1575,8 +1575,8 @@ self.timer_maker()
 fn allows_dht(&self) -> bool {
 self.allows_dht()
 }
-fn pad(&self, setme: *mut c_void, max_bytes: usize) -> usize {
-self.pad(setme, max_bytes)
+fn pad(&self, setme: &mut [u8]) -> usize {
+self.pad(setme)
 }
 fn set_utp_failed(&mut self, info_hash: &tr_sha1_digest_t, socket_address: &tr_socket_address) {
 self.set_utp_failed(info_hash, socket_address)

@@ -143,10 +143,18 @@ impl Filter {
 //|     constexpr void decrypt(T const* buf_in, size_t buf_len, T* buf_out) noexcept
 //|     {
 impl Filter {
-    pub fn decrypt<T>(&mut self, buf_in: *const T, buf_len: usize, buf_out: *mut T) {
+    // Slice API (BUG-08): buf_out must be at least buf_in.len() long (panics otherwise).
+    pub fn decrypt(&mut self, buf_in: &[u8], buf_out: &mut [u8]) {
 //|         process(buf_in, buf_len, buf_out, dec_active_, dec_key_);
-        Filter::process(buf_in, buf_len, buf_out, self.dec_active_, &mut self.dec_key_);
+        Filter::process(buf_in, buf_out, self.dec_active_, &mut self.dec_key_);
 //|     }
+    }
+    pub fn decrypt_in_place(&mut self, buf: &mut [u8]) {
+        Filter::process_in_place(buf, self.dec_active_, &mut self.dec_key_);
+    }
+    // The upstream null-buffer form: advance the keystream without producing output.
+    pub fn decrypt_skip(&mut self, n_bytes: usize) {
+        Filter::skip(n_bytes, self.dec_active_, &mut self.dec_key_);
     }
 }
 //|
@@ -166,10 +174,17 @@ impl Filter {
 //|     constexpr void encrypt(T const* buf_in, size_t buf_len, T* buf_out) noexcept
 //|     {
 impl Filter {
-    pub fn encrypt<T>(&mut self, buf_in: *const T, buf_len: usize, buf_out: *mut T) {
+    // Slice API (BUG-08): buf_out must be at least buf_in.len() long (panics otherwise).
+    pub fn encrypt(&mut self, buf_in: &[u8], buf_out: &mut [u8]) {
 //|         process(buf_in, buf_len, buf_out, enc_active_, enc_key_);
-        Filter::process(buf_in, buf_len, buf_out, self.enc_active_, &mut self.enc_key_);
+        Filter::process(buf_in, buf_out, self.enc_active_, &mut self.enc_key_);
 //|     }
+    }
+    pub fn encrypt_in_place(&mut self, buf: &mut [u8]) {
+        Filter::process_in_place(buf, self.enc_active_, &mut self.enc_key_);
+    }
+    pub fn encrypt_skip(&mut self, n_bytes: usize) {
+        Filter::skip(n_bytes, self.enc_active_, &mut self.enc_key_);
     }
 }
 //|
@@ -189,29 +204,38 @@ impl Filter {
 //|     static constexpr void process(T const* buf_in, size_t buf_len, T* buf_out, bool active, tr_arc4& arc4) noexcept
 //|     {
 impl Filter {
-    fn process<T>(buf_in: *const T, buf_len: usize, buf_out: *mut T, active: bool, arc4: &mut tr_arc4) {
+    fn process(buf_in: &[u8], buf_out: &mut [u8], active: bool, arc4: &mut tr_arc4) {
+        let buf_out = &mut buf_out[..buf_in.len()];
 //|         if (buf_in == nullptr || buf_out == nullptr)
 //|         {
-        if buf_in.is_null() || buf_out.is_null() {
 //|             skip(buf_len, active, arc4);
-            Filter::skip(buf_len, active, arc4);
+// [no-equivalent: a slice is never null; the null form is Filter::skip via decrypt_skip/encrypt_skip]
 //|         }
 //|         else if (active)
 //|         {
-        } else if active {
+        if active {
 //|             arc4.process(reinterpret_cast<uint8_t const*>(buf_in), buf_len, reinterpret_cast<uint8_t*>(buf_out));
-            arc4.process(buf_in as *const u8, buf_len, buf_out as *mut u8);
+            arc4.process(buf_in, buf_out);
 //|         }
 //|         else if (buf_in != buf_out)
 //|         {
-        } else if buf_in != (buf_out as *const T) {
+        } else {
 //|             std::copy_n(buf_in, buf_len, buf_out);
-            // SAFETY: buf_in and buf_out each address buf_len elements and are distinct buffers, as std::copy_n requires upstream.
-            unsafe { std::ptr::copy_nonoverlapping(buf_in, buf_out, buf_len); }
+            buf_out.copy_from_slice(buf_in);
 //|         }
         }
-//|     }
     }
+    // In-place form (buf_in == buf_out upstream): inactive means nothing to do.
+    fn process_in_place(buf: &mut [u8], active: bool, arc4: &mut tr_arc4) {
+        if active {
+            for b in buf.iter_mut() {
+                let mut one = [*b];
+                arc4.process(&[*b], &mut one);
+                *b = one[0];
+            }
+        }
+    }
+//|     }
 }
 //|
 //|     static constexpr void skip(size_t len, bool active, tr_arc4& arc4)
@@ -478,7 +502,7 @@ impl Filter {
 //|     dec_active_ = true;
         self.dec_active_ = true;
 //|     dec_key_.init(std::data(buf), std::size(buf));
-        self.dec_key_.init(buf.as_ptr() as *const c_void, buf.len());
+        TR_ASSERT!(self.dec_key_.init(&buf));
 //|     dec_key_.discard(1024);
         self.dec_key_.discard(1024);
 //| }
@@ -496,7 +520,7 @@ impl Filter {
 //|     enc_active_ = true;
         self.enc_active_ = true;
 //|     enc_key_.init(std::data(buf), std::size(buf));
-        self.enc_key_.init(buf.as_ptr() as *const c_void, buf.len());
+        TR_ASSERT!(self.enc_key_.init(&buf));
 //|     enc_key_.discard(1024);
         self.enc_key_.discard(1024);
 //| }

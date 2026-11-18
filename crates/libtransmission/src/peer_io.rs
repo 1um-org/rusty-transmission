@@ -235,7 +235,7 @@ return self.inbuf_.starts_with(t);
 impl tr_peerIo {
     pub fn read_buffer_discard(&mut self, n_bytes: usize) {
 //|         read_bytes(nullptr, n_bytes);
-self.read_bytes(std::ptr::null_mut(), n_bytes);
+self.drain(n_bytes);
 //|     }
     }
 }
@@ -248,7 +248,7 @@ self.read_bytes(std::ptr::null_mut(), n_bytes);
 impl tr_peerIo {
     pub fn read_uint8(&mut self, setme: &mut u8) {
 //|         read_bytes(setme, sizeof(uint8_t));
-self.read_bytes(setme as *mut u8 as *mut c_void, std::mem::size_of::<u8>());
+self.read_bytes(std::slice::from_mut(setme));
 //|     }
     }
 }
@@ -277,7 +277,7 @@ impl tr_peerIo {
 //|         auto const n_bytes = std::size(buf);
 let n_bytes = buf.size();
 //|         write_bytes(std::data(buf), n_bytes, is_piece_data);
-self.write_bytes(buf.data() as *const c_void, n_bytes, is_piece_data);
+        self.write_bytes(buf.to_string_view(), is_piece_data);
 //|         buf.drain(n_bytes);
 buf.drain(n_bytes);
 //|     }
@@ -1873,7 +1873,8 @@ impl tr_peerIo {
 //| void tr_peerIo::write_bytes(void const* bytes, size_t n_bytes, bool is_piece_data)
 //| {
 impl tr_peerIo {
-    pub fn write_bytes(&mut self, bytes: *const c_void, n_bytes: usize, is_piece_data: bool) {
+    pub fn write_bytes(&mut self, bytes: &[u8], is_piece_data: bool) {
+        let n_bytes = bytes.len();
 //|     if (n_bytes == 0U)
 //|     {
         if n_bytes == 0 {
@@ -1888,7 +1889,8 @@ impl tr_peerIo {
 //|     auto [resbuf, reslen] = outbuf_.reserve_space(n_bytes);
         let (mut resbuf, mut reslen) = self.outbuf_.reserve_space(n_bytes);
 //|     filter_.encrypt(reinterpret_cast<std::byte const*>(bytes), n_bytes, resbuf);
-        self.filter_.encrypt(bytes as *const u8, n_bytes, resbuf);
+        // SAFETY: reserve_space returned room for at least n_bytes writable bytes at resbuf, untouched until commit_space.
+        self.filter_.encrypt(bytes, unsafe { shim::slice_from_raw_parts_mut(resbuf as *mut u8, n_bytes) });
 //|     outbuf_.commit_space(n_bytes);
         self.outbuf_.commit_space(n_bytes);
 //|
@@ -1919,9 +1921,29 @@ impl tr_peerIo {
 //| void tr_peerIo::read_bytes(void* bytes, size_t n_bytes)
 //| {
 impl tr_peerIo {
-    pub fn read_bytes(&mut self, bytes: *mut c_void, mut n_bytes: usize) {
+    // Slice API (BUG-08): reads min(bytes.len(), buffered) bytes into the front of `bytes`.
+    pub fn read_bytes(&mut self, bytes: &mut [u8]) {
+        let n_bytes = bytes.len();
+        self.read_bytes_impl(Some(bytes), n_bytes);
+    }
+    // The upstream read_bytes(nullptr, n): consume n bytes without keeping them.
+    pub fn drain(&mut self, n_bytes: usize) {
+        self.read_bytes_impl(None, n_bytes);
+    }
+    // Decrypts the first n bytes of inbuf_ into the front of `walk` (or skips the keystream for None) and drains them.
+    fn decrypt_front(&mut self, walk: &mut Option<&mut [u8]>, n: usize) {
+        match walk.take() {
+            Some(out) => {
+                let (head, tail) = out.split_at_mut(n);
+                self.filter_.decrypt(&self.inbuf_.to_string_view()[..n], head);
+                *walk = Some(tail);
+            }
+            None => self.filter_.decrypt_skip(n),
+        }
+        self.inbuf_.drain(n);
+    }
+    fn read_bytes_impl(&mut self, mut walk: Option<&mut [u8]>, mut n_bytes: usize) {
 //|     auto walk = reinterpret_cast<std::byte*>(bytes);
-        let mut walk = bytes as *mut u8;
 //|     n_bytes = std::min(n_bytes, std::size(inbuf_));
         n_bytes = std::cmp::min(n_bytes, self.inbuf_.size());
 //|     if (n_decrypt_remain_)
@@ -1931,17 +1953,13 @@ impl tr_peerIo {
 //|         {
             { if self.n_decrypt_remain_.unwrap() <= n_bytes {
 //|             filter_.decrypt(std::data(inbuf_), n_remain, walk);
-                self.filter_.decrypt(self.inbuf_.data(), self.n_decrypt_remain_.unwrap(), walk);
+                self.decrypt_front(&mut walk, self.n_decrypt_remain_.unwrap());
 //|             inbuf_.drain(n_remain);
-                self.inbuf_.drain(self.n_decrypt_remain_.unwrap());
 //|             if (walk != nullptr)
 //|             {
-                if !walk.is_null() {
 //|                 walk += n_remain;
-                    // SAFETY: walk points into the caller's buffer, which has room for the n_remain bytes decrypted above, as upstream assumes.
-                    walk = unsafe { walk.add(self.n_decrypt_remain_.unwrap()) };
+                // walk is advanced past the n_remain bytes inside decrypt_front
 //|             }
-                }
 //|             n_bytes -= n_remain;
                 n_bytes = n_bytes.wrapping_sub(self.n_decrypt_remain_.unwrap());
 //|             filter_.decrypt_disable();
@@ -1959,9 +1977,8 @@ impl tr_peerIo {
 //|     }
         }
 //|     filter_.decrypt(std::data(inbuf_), n_bytes, walk);
-        self.filter_.decrypt(self.inbuf_.data(), n_bytes, walk);
+        self.decrypt_front(&mut walk, n_bytes);
 //|     inbuf_.drain(n_bytes);
-        self.inbuf_.drain(n_bytes);
 //| }
     }
 }
@@ -1973,7 +1990,9 @@ impl tr_peerIo {
 //|     auto tmp = uint16_t{};
         let mut tmp: u16 = 0;
 //|     read_bytes(&tmp, sizeof(tmp));
-        self.read_bytes(&mut tmp as *mut u16 as *mut c_void, std::mem::size_of::<u16>());
+        let mut raw = tmp.to_ne_bytes();
+        self.read_bytes(&mut raw);
+        tmp = u16::from_ne_bytes(raw);
 //|     *setme = ntohs(tmp);
         *setme = libc::ntohs(tmp);
 //| }
@@ -1987,7 +2006,9 @@ impl tr_peerIo {
 //|     auto tmp = uint32_t{};
         let mut tmp: u32 = 0;
 //|     read_bytes(&tmp, sizeof(tmp));
-        self.read_bytes(&mut tmp as *mut u32 as *mut c_void, std::mem::size_of::<u32>());
+        let mut raw = tmp.to_ne_bytes();
+        self.read_bytes(&mut raw);
+        tmp = u32::from_ne_bytes(raw);
 //|     *setme = ntohl(tmp);
         *setme = libc::ntohl(tmp);
 //| }
@@ -2128,12 +2149,13 @@ impl tr_peerIo {
 //| void tr_peerIo::utp_init([[maybe_unused]] struct_utp_context* ctx)
 //| {
 impl tr_peerIo {
-    pub fn utp_init(ctx: *mut struct_utp_context) {
+    // SAFETY (caller): ctx is a live libutp context that outlives the callbacks installed here.
+    pub unsafe fn utp_init(ctx: *mut struct_utp_context) {
 //| #ifdef WITH_UTP
 // [no-equivalent: preprocessor directive]
 //|     utp_context_set_option(ctx, UTP_RCVBUF, RcvBuf);
         // SAFETY: ctx is the live libutp context passed by tr_utpInit().
-        unsafe { utp_context_set_option(ctx, UTP_RCVBUF as i32, tr_peerIo::RcvBuf as i32) };
+        utp_context_set_option(ctx, UTP_RCVBUF as i32, tr_peerIo::RcvBuf as i32);
 //|
 //|     // note: all the callback handlers here need to check `userdata` for nullptr
 //|     // because libutp can fire callbacks on a socket after utp_close() is called
@@ -2173,7 +2195,7 @@ impl tr_peerIo {
 //|         });
         }
         // SAFETY: ctx is the live libutp context and the callback has the signature libutp expects.
-        unsafe { utp_set_callback(ctx, UTP_ON_READ as i32, Some(utp_on_read)) };
+        utp_set_callback(ctx, UTP_ON_READ as i32, Some(utp_on_read));
 //|
 //|     utp_set_callback(
 //|         ctx,
@@ -2194,7 +2216,7 @@ impl tr_peerIo {
 //|         });
         }
         // SAFETY: ctx is the live libutp context and the callback has the signature libutp expects.
-        unsafe { utp_set_callback(ctx, UTP_GET_READ_BUFFER_SIZE as i32, Some(utp_get_read_buffer_size)) };
+        utp_set_callback(ctx, UTP_GET_READ_BUFFER_SIZE as i32, Some(utp_get_read_buffer_size));
 //|
 //|     utp_set_callback(
 //|         ctx,
@@ -2215,7 +2237,7 @@ impl tr_peerIo {
 //|         });
         }
         // SAFETY: ctx is the live libutp context and the callback has the signature libutp expects.
-        unsafe { utp_set_callback(ctx, UTP_ON_ERROR as i32, Some(utp_on_error)) };
+        utp_set_callback(ctx, UTP_ON_ERROR as i32, Some(utp_on_error));
 //|
 //|     utp_set_callback(
 //|         ctx,
@@ -2236,7 +2258,7 @@ impl tr_peerIo {
 //|         });
         }
         // SAFETY: ctx is the live libutp context and the callback has the signature libutp expects.
-        unsafe { utp_set_callback(ctx, UTP_ON_STATE_CHANGE as i32, Some(utp_on_state_change)) };
+        utp_set_callback(ctx, UTP_ON_STATE_CHANGE as i32, Some(utp_on_state_change));
 //| #endif
 // [no-equivalent: preprocessor directive]
 //| }

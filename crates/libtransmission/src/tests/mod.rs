@@ -362,3 +362,8 @@ pub mod shim_demo;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod uns23_gzip_parity;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod bug08_regress;

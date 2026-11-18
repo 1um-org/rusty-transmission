@@ -1330,7 +1330,7 @@ impl tr_peerMsgsImpl {
 //|     {
 impl tr_peerMsgsImpl {
     // SAFETY: `this` is the live tr_peerMsgsImpl; it stays raw so no `&mut self` is live across a call that can re-enter this object (D-088, D-075(e)).
-    pub unsafe fn request_blocks(this: *mut Self, block_spans: *const tr_block_span_t, n_spans: usize) {
+    pub unsafe fn request_blocks(this: *mut Self, block_spans: &[tr_block_span_t]) {
         // SAFETY: tor_ is the torrent that owns this peer and outlives it, as upstream assumes.
         let tor: *const tr_torrent = (*this).tor_;
 //|         TR_ASSERT(tor_.client_can_download());
@@ -1344,11 +1344,9 @@ impl tr_peerMsgsImpl {
         let timeout = tr_time() + Self::RequestTimeoutSecs;
 //|         for (auto const *span = block_spans, *span_end = span + n_spans; span != span_end; ++span)
 //|         {
-        // SAFETY: block_spans points at n_spans entries supplied by the caller (request_blocks contract).
-        { let mut span = block_spans; let span_end = unsafe { span.add(n_spans) }; while span != span_end {
+        { for span in block_spans.iter() {
 //|             auto const [block_begin, block_end] = *span;
-            // SAFETY: block_spans points at n_spans entries supplied by the caller (request_blocks contract).
-            let tr_block_span_t { begin: block_begin, end: block_end } = unsafe { *span };
+            let tr_block_span_t { begin: block_begin, end: block_end } = *span;
 // [gap: structured binding over a struct (tr_block_span_t); fields bound by name]
 //|             for (auto block = block_begin; block < block_end; ++block)
 //|             {
@@ -1390,10 +1388,9 @@ impl tr_peerMsgsImpl {
             (*this).base.base.active_requests.set_span(block_begin as usize, block_end as usize, true);
 //|             publish(tr_peer_event::SentRequest(tor_.block_info(), *span));
             // SAFETY: tor_ is the torrent that owns this peer and outlives it.
-            Self::publish(this, &tr_peer_event::SentRequest((*tor).block_info(), unsafe { *span }));
+            Self::publish(this, &tr_peer_event::SentRequest((*tor).block_info(), *span));
 //|         }
-            // SAFETY: block_spans points at n_spans entries supplied by the caller (request_blocks contract).
-            span = unsafe { span.add(1) }; } }
+            } }
 //|     }
     }
 }
@@ -1918,9 +1915,9 @@ impl tr_peer__virtual for tr_peerMsgsImpl {
     fn active_req_count(&self, dir: tr_direction) -> usize {
         tr_peerMsgsImpl::active_req_count(self, dir)
     }
-    fn request_blocks(&mut self, block_spans: *const tr_block_span_t, n_spans: usize) {
+    fn request_blocks(&mut self, block_spans: &[tr_block_span_t]) {
         // SAFETY: self is live; the raw receiver is derived from it for this call only (D-088).
-        unsafe { tr_peerMsgsImpl::request_blocks(self as *mut tr_peerMsgsImpl, block_spans, n_spans) }
+        unsafe { tr_peerMsgsImpl::request_blocks(self as *mut tr_peerMsgsImpl, block_spans) }
     }
     fn maybe_cancel_block_request(&mut self, block: tr_block_index_t) {
         tr_peerMsgsImpl::maybe_cancel_block_request(self, block)
@@ -4113,7 +4110,8 @@ impl tr_peerMsgsImpl {
 //|     auto const [buf, n_this_pass] = current_payload.reserve_space(std::min(n_left, io->read_buffer_size()));
             let (buf, n_this_pass) = (*current_payload).reserve_space(std::cmp::min(n_left, (*io).read_buffer_size()));
 //|     io->read_bytes(buf, n_this_pass);
-            (*io).read_bytes(buf as *mut c_void, n_this_pass);
+            // SAFETY: reserve_space returned room for n_this_pass writable bytes at buf, untouched until commit_space.
+            (*io).read_bytes(unsafe { shim::slice_from_raw_parts_mut(buf as *mut u8, n_this_pass) });
 //|     current_payload.commit_space(n_this_pass);
             (*current_payload).commit_space(n_this_pass);
 //|     n_left -= n_this_pass;
@@ -4266,7 +4264,7 @@ impl tr_peerMsgsImpl {
         if !requests.is_empty() {
 //|     {
 //|         request_blocks(std::data(requests), std::size(requests));
-            Self::request_blocks(this, requests.as_ptr(), requests.len());
+            Self::request_blocks(this, &requests);
 //|     }
         }
         }

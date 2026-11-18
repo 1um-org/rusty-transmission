@@ -563,7 +563,7 @@ pub trait tr_peer__virtual {
     fn display_name(&self) -> Vec<u8>;
     fn has(&self) -> &tr_bitfield;
     fn active_req_count(&self, _: tr_direction) -> usize;
-    fn request_blocks(&mut self, block_spans: *const tr_block_span_t, n_spans: usize);
+    fn request_blocks(&mut self, block_spans: &[tr_block_span_t]);
     fn maybe_cancel_block_request(&mut self, _block: tr_block_index_t) {}
     fn ban(&mut self);
 }

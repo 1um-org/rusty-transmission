@@ -135,13 +135,13 @@ TEST!(Crypto, encryptDecrypt, {
 //|     a.encrypt_init(false, a_dh, SomeHash);
     a.encrypt_init(false, &a_dh, &SomeHash);
 //|     a.encrypt(std::data(Input1), std::size(Input1), std::data(encrypted1));
-    a.encrypt(Input1.as_ptr(), Input1.len(), encrypted1.as_mut_ptr());
+    a.encrypt(Input1, &mut encrypted1);
 //|     auto b = tr_message_stream_encryption::Filter{};
     let mut b = Filter::new();
 //|     b.decrypt_init(true, b_dh, SomeHash);
     b.decrypt_init(true, &b_dh, &SomeHash);
 //|     b.decrypt(std::data(encrypted1), std::size(Input1), std::data(decrypted1));
-    b.decrypt(encrypted1.as_ptr(), Input1.len(), decrypted1.as_mut_ptr());
+    b.decrypt(&encrypted1[..Input1.len()], &mut decrypted1);
 //|     EXPECT_EQ(Input1, std::data(decrypted1)) << "Input1 " << Input1 << " decrypted1 " << std::data(decrypted1);
     // SAFETY: decrypted1 is zero-initialised and only Input1.len() bytes were written, so a NUL terminates it
     let decrypted1_sv = unsafe { cstr_to_sv(decrypted1.as_ptr() as *const std::os::raw::c_char) };
@@ -157,11 +157,11 @@ TEST!(Crypto, encryptDecrypt, {
 //|     b.encrypt_init(true, b_dh, SomeHash);
     b.encrypt_init(true, &b_dh, &SomeHash);
 //|     b.encrypt(std::data(Input2), std::size(Input2), std::data(encrypted2));
-    b.encrypt(Input2.as_ptr(), Input2.len(), encrypted2.as_mut_ptr());
+    b.encrypt(Input2, &mut encrypted2);
 //|     a.decrypt_init(false, a_dh, SomeHash);
     a.decrypt_init(false, &a_dh, &SomeHash);
 //|     a.decrypt(std::data(encrypted2), std::size(Input2), std::data(decrypted2));
-    a.decrypt(encrypted2.as_ptr(), Input2.len(), decrypted2.as_mut_ptr());
+    a.decrypt(&encrypted2[..Input2.len()], &mut decrypted2);
 //|     EXPECT_EQ(Input2, std::data(decrypted2)) << "Input2 " << Input2 << " decrypted2 " << std::data(decrypted2);
     // SAFETY: decrypted2 is zero-initialised and only Input2.len() bytes were written, so a NUL terminates it
     let decrypted2_sv = unsafe { cstr_to_sv(decrypted2.as_ptr() as *const std::os::raw::c_char) };

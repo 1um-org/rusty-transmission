@@ -1,0 +1,347 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+error[E0061]: this function takes 2 arguments but 1 argument was supplied
+  --> crates/libtransmission/src/tests/bug08_regress.rs:13:13
+   |
+13 |     assert!(tr_arc4::new__2(&[]).is_none());
+   |             ^^^^^^^^^^^^^^^----- argument #2 of type `usize` is missing
+   |
+note: expected `*const c_void`, found `&[_; 0]`
+  --> crates/libtransmission/src/tests/bug08_regress.rs:13:29
+   |
+13 |     assert!(tr_arc4::new__2(&[]).is_none());
+   |                             ^^^
+   = note: expected raw pointer `*const libc::c_void`
+                found reference `&[_; 0]`
+note: associated function defined here
+  --> crates/libtransmission/src/tr_arc4.rs:50:12
+   |
+50 |     pub fn new__2(key: *const c_void, key_length: usize) -> Self {
+   |            ^^^^^^ ------------------  -----------------
+help: provide the argument
+   |
+13 -     assert!(tr_arc4::new__2(&[]).is_none());
+13 +     assert!(tr_arc4::new__2(/* *const c_void */, /* usize */).is_none());
+   |
+
+error[E0599]: no method named `is_none` found for struct `tr_arc4::tr_arc4` in the current scope
+   --> crates/libtransmission/src/tests/bug08_regress.rs:13:34
+    |
+ 13 |     assert!(tr_arc4::new__2(&[]).is_none());
+    |                                  ^^^^^^^ method not found in `tr_arc4::tr_arc4`
+    |
+   ::: crates/libtransmission/src/tr_arc4.rs:172:1
+    |
+172 | pub struct tr_arc4 {
+    | ------------------ method `is_none` not found for this struct
+
+error[E0061]: this method takes 2 arguments but 1 argument was supplied
+  --> crates/libtransmission/src/tests/bug08_regress.rs:15:16
+   |
+15 |     assert!(!a.init(&[]));
+   |                ^^^^----- argument #2 of type `usize` is missing
+   |
+note: expected `*const c_void`, found `&[_; 0]`
+  --> crates/libtransmission/src/tests/bug08_regress.rs:15:21
+   |
+15 |     assert!(!a.init(&[]));
+   |                     ^^^
+   = note: expected raw pointer `*const libc::c_void`
+                found reference `&[_; 0]`
+note: method defined here
+  --> crates/libtransmission/src/tr_arc4.rs:62:12
+   |
+62 |     pub fn init(&mut self, key: *const c_void, key_length: usize) {
+   |            ^^^^            ------------------  -----------------
+help: provide the argument
+   |
+15 -     assert!(!a.init(&[]));
+15 +     assert!(!a.init(/* *const c_void */, /* usize */));
+   |
+
+error[E0600]: cannot apply unary operator `!` to type `()`
+  --> crates/libtransmission/src/tests/bug08_regress.rs:15:13
+   |
+15 |     assert!(!a.init(&[]));
+   |             ^^^^^^^^^^^^ cannot apply unary operator `!`
+
+error[E0061]: this method takes 2 arguments but 1 argument was supplied
+  --> crates/libtransmission/src/tests/bug08_regress.rs:16:15
+   |
+16 |     assert!(a.init(RC4_KEY));
+   |               ^^^^--------- argument #2 of type `usize` is missing
+   |
+note: expected `*const c_void`, found `&[u8]`
+  --> crates/libtransmission/src/tests/bug08_regress.rs:16:20
+   |
+16 |     assert!(a.init(RC4_KEY));
+   |                    ^^^^^^^
+   = note: expected raw pointer `*const libc::c_void`
+                found reference `&'static [u8]`
+note: method defined here
+  --> crates/libtransmission/src/tr_arc4.rs:62:12
+   |
+62 |     pub fn init(&mut self, key: *const c_void, key_length: usize) {
+   |            ^^^^            ------------------  -----------------
+help: provide the argument
+   |
+16 -     assert!(a.init(RC4_KEY));
+16 +     assert!(a.init(/* *const c_void */, /* usize */));
+   |
+
+error[E0600]: cannot apply unary operator `!` to type `()`
+  --> crates/libtransmission/src/tests/bug08_regress.rs:16:5
+   |
+16 |     assert!(a.init(RC4_KEY));
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^ cannot apply unary operator `!`
+
+error[E0061]: this function takes 2 arguments but 1 argument was supplied
+  --> crates/libtransmission/src/tests/bug08_regress.rs:21:17
+   |
+21 |     let mut a = tr_arc4::new__2(RC4_KEY).unwrap();
+   |                 ^^^^^^^^^^^^^^^--------- argument #2 of type `usize` is missing
+   |
+note: expected `*const c_void`, found `&[u8]`
+  --> crates/libtransmission/src/tests/bug08_regress.rs:21:33
+   |
+21 |     let mut a = tr_arc4::new__2(RC4_KEY).unwrap();
+   |                                 ^^^^^^^
+   = note: expected raw pointer `*const libc::c_void`
+                found reference `&'static [u8]`
+note: associated function defined here
+  --> crates/libtransmission/src/tr_arc4.rs:50:12
+   |
+50 |     pub fn new__2(key: *const c_void, key_length: usize) -> Self {
+   |            ^^^^^^ ------------------  -----------------
+help: provide the argument
+   |
+21 -     let mut a = tr_arc4::new__2(RC4_KEY).unwrap();
+21 +     let mut a = tr_arc4::new__2(/* *const c_void */, /* usize */).unwrap();
+   |
+
+error[E0599]: no method named `unwrap` found for struct `tr_arc4::tr_arc4` in the current scope
+   --> crates/libtransmission/src/tests/bug08_regress.rs:21:42
+    |
+ 21 |     let mut a = tr_arc4::new__2(RC4_KEY).unwrap();
+    |                                          ^^^^^^ method not found in `tr_arc4::tr_arc4`
+    |
+   ::: crates/libtransmission/src/tr_arc4.rs:172:1
+    |
+172 | pub struct tr_arc4 {
+    | ------------------ method `unwrap` not found for this struct
+
+error[E0061]: this method takes 3 arguments but 2 arguments were supplied
+   --> crates/libtransmission/src/tests/bug08_regress.rs:46:7
+    |
+ 46 |     f.encrypt(b"hello", &mut out);
+    |       ^^^^^^^           -------- argument #2 of type `usize` is missing
+    |
+note: method defined here
+   --> crates/libtransmission/src/peer_mse.rs:169:12
+    |
+169 |     pub fn encrypt<T>(&mut self, buf_in: *const T, buf_len: usize, buf_out: *mut T) {
+    |            ^^^^^^^                                 --------------
+help: provide the argument
+    |
+ 46 |     f.encrypt(b"hello", /* usize */, &mut out);
+    |                         ++++++++++++
+
+error[E0599]: no method named `decrypt_in_place` found for struct `peer_mse::Filter` in the current scope
+   --> crates/libtransmission/src/tests/bug08_regress.rs:49:7
+    |
+ 49 |     f.decrypt_in_place(&mut buf);
+    |       ^^^^^^^^^^^^^^^^
+    |
+   ::: crates/libtransmission/src/peer_mse.rs:243:1
+    |
+243 | pub struct Filter {
+    | ----------------- method `decrypt_in_place` not found for this struct
+    |
+help: there is a method `decrypt_init` with a similar name, but with different arguments
+   --> crates/libtransmission/src/peer_mse.rs:473:5
+    |
+473 |     pub fn decrypt_init(&mut self, is_incoming: bool, dh: &DH, info_hash: &tr_sha1_digest_t) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0061]: this method takes 3 arguments but 2 arguments were supplied
+   --> crates/libtransmission/src/tests/bug08_regress.rs:59:8
+    |
+ 59 |     f1.encrypt(&plain, &mut out);
+    |        ^^^^^^^         -------- argument #2 of type `usize` is missing
+    |
+note: method defined here
+   --> crates/libtransmission/src/peer_mse.rs:169:12
+    |
+169 |     pub fn encrypt<T>(&mut self, buf_in: *const T, buf_len: usize, buf_out: *mut T) {
+    |            ^^^^^^^                                 --------------
+help: provide the argument
+    |
+ 59 |     f1.encrypt(&plain, /* usize */, &mut out);
+    |                        ++++++++++++
+
+error[E0599]: no method named `encrypt_in_place` found for struct `peer_mse::Filter` in the current scope
+   --> crates/libtransmission/src/tests/bug08_regress.rs:61:8
+    |
+ 61 |     f2.encrypt_in_place(&mut inplace);
+    |        ^^^^^^^^^^^^^^^^
+    |
+   ::: crates/libtransmission/src/peer_mse.rs:243:1
+    |
+243 | pub struct Filter {
+    | ----------------- method `encrypt_in_place` not found for this struct
+    |
+help: there is a method `encrypt_init` with a similar name, but with different arguments
+   --> crates/libtransmission/src/peer_mse.rs:491:5
+    |
+491 |     pub fn encrypt_init(&mut self, is_incoming: bool, dh: &DH, info_hash: &tr_sha1_digest_t) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0277]: the size for values of type `[u8]` cannot be known at compilation time
+   --> crates/libtransmission/src/tests/bug08_regress.rs:72:8
+    |
+ 72 |     f1.decrypt(&data[..10], &mut sink);
+    |        ^^^^^^^ doesn't have a size known at compile-time
+    |
+    = help: the trait `Sized` is not implemented for `[u8]`
+note: required by an implicit `Sized` bound in `peer_mse::Filter::decrypt`
+   --> crates/libtransmission/src/peer_mse.rs:146:20
+    |
+145 | impl Filter {
+146 |     pub fn decrypt<T>(&mut self, buf_in: *const T, buf_len: usize, buf_out: *mut T) {
+    |                    ^ required by the implicit `Sized` requirement on this type parameter in `Filter::decrypt`
+help: consider relaxing the implicit `Sized` restriction
+   --> crates/libtransmission/src/peer_mse.rs:146:21
+    |
+146 |     pub fn decrypt<T: ?Sized>(&mut self, buf_in: *const T, buf_len: usize, buf_out: *mut T) {
+    |                     ++++++++
+
+error[E0061]: this method takes 3 arguments but 2 arguments were supplied
+   --> crates/libtransmission/src/tests/bug08_regress.rs:72:8
+    |
+ 72 |     f1.decrypt(&data[..10], &mut sink);
+    |        ^^^^^^^------------------------ argument #3 of type `*mut [u8]` is missing
+    |
+note: expected `usize`, found `&mut Vec<u8>`
+   --> crates/libtransmission/src/tests/bug08_regress.rs:72:29
+    |
+ 72 |     f1.decrypt(&data[..10], &mut sink);
+    |                             ^^^^^^^^^
+    = note:           expected type `usize`
+            found mutable reference `&mut Vec<u8>`
+note: method defined here
+   --> crates/libtransmission/src/peer_mse.rs:146:12
+    |
+146 |     pub fn decrypt<T>(&mut self, buf_in: *const T, buf_len: usize, buf_out: *mut T) {
+    |            ^^^^^^^                                 --------------  ---------------
+help: provide the argument
+    |
+ 72 -     f1.decrypt(&data[..10], &mut sink);
+ 72 +     f1.decrypt(&data[..10], /* usize */, /* *mut [u8] */);
+    |
+
+error[E0277]: the size for values of type `[u8]` cannot be known at compilation time
+   --> crates/libtransmission/src/tests/bug08_regress.rs:74:8
+    |
+ 74 |     f1.decrypt(&data[10..], &mut rest1);
+    |        ^^^^^^^ doesn't have a size known at compile-time
+    |
+    = help: the trait `Sized` is not implemented for `[u8]`
+note: required by an implicit `Sized` bound in `peer_mse::Filter::decrypt`
+   --> crates/libtransmission/src/peer_mse.rs:146:20
+    |
+145 | impl Filter {
+146 |     pub fn decrypt<T>(&mut self, buf_in: *const T, buf_len: usize, buf_out: *mut T) {
+    |                    ^ required by the implicit `Sized` requirement on this type parameter in `Filter::decrypt`
+help: consider relaxing the implicit `Sized` restriction
+   --> crates/libtransmission/src/peer_mse.rs:146:21
+    |
+146 |     pub fn decrypt<T: ?Sized>(&mut self, buf_in: *const T, buf_len: usize, buf_out: *mut T) {
+    |                     ++++++++
+
+error[E0061]: this method takes 3 arguments but 2 arguments were supplied
+   --> crates/libtransmission/src/tests/bug08_regress.rs:74:8
+    |
+ 74 |     f1.decrypt(&data[10..], &mut rest1);
+    |        ^^^^^^^------------------------- argument #3 of type `*mut [u8]` is missing
+    |
+note: expected `usize`, found `&mut Vec<u8>`
+   --> crates/libtransmission/src/tests/bug08_regress.rs:74:29
+    |
+ 74 |     f1.decrypt(&data[10..], &mut rest1);
+    |                             ^^^^^^^^^^
+    = note:           expected type `usize`
+            found mutable reference `&mut Vec<u8>`
+note: method defined here
+   --> crates/libtransmission/src/peer_mse.rs:146:12
+    |
+146 |     pub fn decrypt<T>(&mut self, buf_in: *const T, buf_len: usize, buf_out: *mut T) {
+    |            ^^^^^^^                                 --------------  ---------------
+help: provide the argument
+    |
+ 74 -     f1.decrypt(&data[10..], &mut rest1);
+ 74 +     f1.decrypt(&data[10..], /* usize */, /* *mut [u8] */);
+    |
+
+error[E0599]: no method named `decrypt_skip` found for struct `peer_mse::Filter` in the current scope
+   --> crates/libtransmission/src/tests/bug08_regress.rs:75:8
+    |
+ 75 |     f2.decrypt_skip(10);
+    |        ^^^^^^^^^^^^
+    |
+   ::: crates/libtransmission/src/peer_mse.rs:243:1
+    |
+243 | pub struct Filter {
+    | ----------------- method `decrypt_skip` not found for this struct
+    |
+help: there is a method `decrypt` with a similar name, but with different arguments
+   --> crates/libtransmission/src/peer_mse.rs:146:5
+    |
+146 |     pub fn decrypt<T>(&mut self, buf_in: *const T, buf_len: usize, buf_out: *mut T) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0277]: the size for values of type `[u8]` cannot be known at compilation time
+   --> crates/libtransmission/src/tests/bug08_regress.rs:77:8
+    |
+ 77 |     f2.decrypt(&data[10..], &mut rest2);
+    |        ^^^^^^^ doesn't have a size known at compile-time
+    |
+    = help: the trait `Sized` is not implemented for `[u8]`
+note: required by an implicit `Sized` bound in `peer_mse::Filter::decrypt`
+   --> crates/libtransmission/src/peer_mse.rs:146:20
+    |
+145 | impl Filter {
+146 |     pub fn decrypt<T>(&mut self, buf_in: *const T, buf_len: usize, buf_out: *mut T) {
+    |                    ^ required by the implicit `Sized` requirement on this type parameter in `Filter::decrypt`
+help: consider relaxing the implicit `Sized` restriction
+   --> crates/libtransmission/src/peer_mse.rs:146:21
+    |
+146 |     pub fn decrypt<T: ?Sized>(&mut self, buf_in: *const T, buf_len: usize, buf_out: *mut T) {
+    |                     ++++++++
+
+error[E0061]: this method takes 3 arguments but 2 arguments were supplied
+   --> crates/libtransmission/src/tests/bug08_regress.rs:77:8
+    |
+ 77 |     f2.decrypt(&data[10..], &mut rest2);
+    |        ^^^^^^^------------------------- argument #3 of type `*mut [u8]` is missing
+    |
+note: expected `usize`, found `&mut Vec<u8>`
+   --> crates/libtransmission/src/tests/bug08_regress.rs:77:29
+    |
+ 77 |     f2.decrypt(&data[10..], &mut rest2);
+    |                             ^^^^^^^^^^
+    = note:           expected type `usize`
+            found mutable reference `&mut Vec<u8>`
+note: method defined here
+   --> crates/libtransmission/src/peer_mse.rs:146:12
+    |
+146 |     pub fn decrypt<T>(&mut self, buf_in: *const T, buf_len: usize, buf_out: *mut T) {
+    |            ^^^^^^^                                 --------------  ---------------
+help: provide the argument
+    |
+ 77 -     f2.decrypt(&data[10..], &mut rest2);
+ 77 +     f2.decrypt(&data[10..], /* usize */, /* *mut [u8] */);
+    |
+
+Some errors have detailed explanations: E0061, E0277, E0599, E0600.
+For more information about an error, try `rustc --explain E0061`.
+error: could not compile `libtransmission` (lib test) due to 19 previous errors

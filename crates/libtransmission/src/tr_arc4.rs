@@ -13,7 +13,6 @@ use crate::*;
 // [no-equivalent: #include of C++ standard library]
 //| #include <cstdint> // uint8_t
 // [no-equivalent: #include of C++ standard library]
-use std::os::raw::c_void;
 //|
 //| /**
 //|  * This is a tiny and reusable implementation of alleged RC4 cipher.
@@ -47,19 +46,26 @@ impl Default for tr_arc4 {
 //|     constexpr tr_arc4(void const* key, size_t key_length)
 //|     {
 impl tr_arc4 {
-    pub fn new__2(key: *const c_void, key_length: usize) -> Self {
+    // An empty key is rejected (None): upstream takes `i % key_length` with key_length 0 (UB-tr_arc4-001).
+    pub fn new__2(key: &[u8]) -> Option<Self> {
         let mut this = Self { s_: [0; 256], i_: 0, j_: 0 };
 //|         init(key, key_length);
-        this.init(key, key_length);
+        if !this.init(key) {
+            return None;
+        }
 //|     }
-        this
+        Some(this)
     }
 }
 //|
 //|     constexpr void init(void const* key, size_t key_length)
 //|     {
 impl tr_arc4 {
-    pub fn init(&mut self, key: *const c_void, key_length: usize) {
+    // Returns false (state untouched) for an empty key, which upstream would divide by zero on.
+    pub fn init(&mut self, key: &[u8]) -> bool {
+        if key.is_empty() {
+            return false;
+        }
 //|         for (size_t i = 0; i < 256; ++i)
 //|         {
             {
@@ -79,8 +85,7 @@ impl tr_arc4 {
                 while i < 256 {
 //|             j = static_cast<uint8_t>(j + s_[i] + reinterpret_cast<uint8_t const*>(key)[i % key_length]);
                     // [upstream-bug: UB-tr_arc4-001]
-                    // SAFETY: key addresses at least key_length bytes (caller contract) and i % key_length is below key_length.
-                    let __k: u8 = unsafe { *(key as *const u8).add(i % key_length) };
+                    let __k: u8 = key[i % key.len()];
                     j = ((j.wrapping_add(self.s_[i] as usize)).wrapping_add(__k as usize) as u8) as usize;
 //|             arc4_swap(i, j);
                     self.arc4_swap(i, j);
@@ -88,13 +93,16 @@ impl tr_arc4 {
                     i = i.wrapping_add(1);
                 } }
 //|     }
+        true
     }
 }
 //|
 //|     constexpr void process(uint8_t const* const src, size_t n_bytes, uint8_t* const tgt)
 //|     {
 impl tr_arc4 {
-    pub fn process(&mut self, src: *const u8, n_bytes: usize, tgt: *mut u8) {
+    pub fn process(&mut self, src: &[u8], tgt: &mut [u8]) {
+        let n_bytes = src.len();
+        let tgt = &mut tgt[..n_bytes];
 //|         for (size_t i = 0; i != n_bytes; ++i)
 //|         {
             {
@@ -102,8 +110,7 @@ impl tr_arc4 {
                 while i != n_bytes {
 //|             tgt[i] = src[i] ^ arc4_next();
                     let __next: u8 = self.arc4_next();
-                    // SAFETY: src and tgt address at least n_bytes bytes each (caller contract) and i < n_bytes.
-                    unsafe { *tgt.add(i) = ((*src.add(i) as i32) ^ (__next as i32)) as u8; }
+                    tgt[i] = ((src[i] as i32) ^ (__next as i32)) as u8;
 //|         }
                     i = i.wrapping_add(1);
                 } }

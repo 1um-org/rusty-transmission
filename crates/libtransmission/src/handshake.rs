@@ -158,7 +158,8 @@ pub trait tr_handshake__Mediator {
     fn torrent_from_obfuscated(&self, info_hash: &tr_sha1_digest_t) -> Option<tr_handshake__Mediator__TorrentInfo>;
     fn timer_maker(&mut self) -> &mut dyn TimerMaker;
     fn allows_dht(&self) -> bool;
-    fn pad(&self, setme: *mut c_void, max_bytes: usize) -> usize;
+    // Fills a prefix of setme (whose length is the maximum) with random padding and returns its length.
+    fn pad(&self, setme: &mut [u8]) -> usize;
     fn private_key(&self) -> DH__private_key_bigend_t {
         return DH::randomPrivateKey();
     }
@@ -483,22 +484,16 @@ impl tr_handshake {
 // [gap: array length is a const-generic expression; Vec used]
         let mut outbuf = vec![0u8; public_key.len() + PadMax];
 //|         auto const data = std::data(outbuf);
-        let data = outbuf.as_mut_ptr();
+        let key_len = public_key.len();
 //|         auto walk = data;
-        let mut walk = data;
 //|         walk = std::copy(std::begin(public_key), std::end(public_key), walk);
-        // SAFETY: walk has room for the whole public key, as in upstream
-        walk = unsafe { shim::copy(&public_key, walk) };
+        outbuf[..key_len].copy_from_slice(&public_key);
 //|         auto const pad_len = mediator_->pad(walk, PadMax);
         // SAFETY: the mediator outlives this handshake, as in upstream
-        let pad_len = unsafe { (*self.mediator_).pad(walk as *mut c_void, PadMax) };
+        let pad_len = unsafe { (*self.mediator_).pad(&mut outbuf[key_len..]) };
 //|         walk += pad_len;
-        // SAFETY: the padding fits in outbuf, as in upstream
-        walk = unsafe { walk.add(pad_len) };
 //|         io->write_bytes(data, walk - data, false);
-        // SAFETY: walk and data point into outbuf
-        let written = unsafe { walk.offset_from(data) } as usize;
-        io.write_bytes(data as *const c_void, written, false);
+        io.write_bytes(&outbuf[..key_len + pad_len], false);
 //|         return pad_len;
         return pad_len;
 //|     }
@@ -829,7 +824,7 @@ impl tr_handshake {
 //|
 //|     // get the peer's public key
 //|     peer_io->read_bytes(std::data(peer_public_key), std::size(peer_public_key));
-        (*peer_io).read_bytes(peer_public_key.as_mut_ptr() as *mut c_void, peer_public_key.len());
+        (*peer_io).read_bytes(&mut peer_public_key);
 //|     get_dh().setPeerPublicKey(peer_public_key);
         (*this).get_dh().setPeerPublicKey(&peer_public_key);
 //|
@@ -968,7 +963,7 @@ impl tr_handshake {
 //|         encrypted_vc_.emplace();
             (*this).encrypted_vc_ = Some([0u8; 8]);
 //|         filter.encrypt(std::data(VC), std::size(VC), std::data(*encrypted_vc_));
-            filter.encrypt(tr_handshake::VC.as_ptr(), tr_handshake::VC.len(), (*this).encrypted_vc_.as_mut().unwrap().as_mut_ptr());
+            filter.encrypt(&tr_handshake::VC, (*this).encrypted_vc_.as_mut().unwrap());
 //|     }
         }
 //|
@@ -1179,7 +1174,7 @@ impl tr_handshake {
 //|     auto name = decltype(HandshakeName){};
         let mut name: [u8; 20] = [0; 20];
 //|     peer_io->read_bytes(std::data(name), std::size(name));
-        (*peer_io).read_bytes(name.as_mut_ptr() as *mut c_void, name.len());
+        (*peer_io).read_bytes(&mut name);
 //|     if (name != HandshakeName)
 //|     {
         if name != Self::HandshakeName {
@@ -1196,7 +1191,7 @@ impl tr_handshake {
 //|     auto flags = tr_bitfield{ HandshakeFlagsBits };
         let mut flags = tr_bitfield::new(Self::HandshakeFlagsBits);
 //|     peer_io->read_bytes(std::data(reserved), std::size(reserved));
-        (*peer_io).read_bytes(reserved.as_mut_ptr() as *mut c_void, reserved.len());
+        (*peer_io).read_bytes(&mut reserved);
 //|     flags.set_raw(std::data(reserved), std::size(reserved));
         flags.set_raw(reserved.as_ptr(), reserved.len());
 //|     peer_io->set_supports_dht(flags.test(DhtFlag));
@@ -1210,7 +1205,7 @@ impl tr_handshake {
 //|     auto hash = tr_sha1_digest_t{};
         let mut hash: tr_sha1_digest_t = [0; 20];
 //|     peer_io->read_bytes(std::data(hash), std::size(hash));
-        (*peer_io).read_bytes(hash.as_mut_ptr() as *mut c_void, hash.len());
+        (*peer_io).read_bytes(&mut hash);
 //|
 //|     if (auto const& info = mediator_->torrent(hash); !info || !info->is_running)
 //|     {
@@ -1292,7 +1287,7 @@ impl tr_handshake {
 //|     }
         }
 //|     peer_io->read_bytes(std::data(peer_id), Needlen);
-        (*peer_io).read_bytes(peer_id.as_mut_ptr() as *mut c_void, Needlen);
+        (*peer_io).read_bytes(&mut peer_id[..Needlen]);
 //|     set_peer_id(peer_id);
         (*this).set_peer_id(&peer_id);
 //|
@@ -1371,7 +1366,7 @@ impl tr_handshake {
 //|
 //|     /* read the incoming peer's public key */
 //|     peer_io->read_bytes(std::data(peer_public_key), std::size(peer_public_key));
-        (*peer_io).read_bytes(peer_public_key.as_mut_ptr() as *mut c_void, peer_public_key.len());
+        (*peer_io).read_bytes(&mut peer_public_key);
 //|     get_dh().setPeerPublicKey(peer_public_key);
         (*this).get_dh().setPeerPublicKey(&peer_public_key);
 //|
@@ -1492,7 +1487,7 @@ impl tr_handshake {
 //|     tr_logAddTraceHand(this, "reading obfuscated torrent hash...");
         tr_logAddTraceHand!(&*this, b"reading obfuscated torrent hash...".to_vec());
 //|     peer_io->read_bytes(std::data(x_or), std::size(x_or));
-        (*peer_io).read_bytes(x_or.as_mut_ptr() as *mut c_void, x_or.len());
+        (*peer_io).read_bytes(&mut x_or);
 //|
 //|     auto obfuscated_hash = tr_sha1_digest_t{};
         let mut obfuscated_hash = tr_sha1_digest_t::default();
@@ -1540,7 +1535,7 @@ impl tr_handshake {
 //|     auto vc_in = vc_t{};
         let mut vc_in = tr_handshake__vc_t::default();
 //|     peer_io->read_bytes(std::data(vc_in), std::size(vc_in));
-        (*peer_io).read_bytes(vc_in.as_mut_ptr() as *mut c_void, vc_in.len());
+        (*peer_io).read_bytes(&mut vc_in);
 //|     if (vc_in != VC)
 //|     {
         if vc_in != tr_handshake::VC {

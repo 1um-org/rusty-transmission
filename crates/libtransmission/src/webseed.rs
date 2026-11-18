@@ -688,7 +688,7 @@ impl tr_webseed_impl {
 impl tr_webseed_impl {
     // [deviation: webseed.007]
     // SAFETY: callers pass a pointer to a live object; only field place expressions are used and no `&mut` to the whole object is live across the task's request or publish, which can reach this object through another pointer (D-075(e))
-    pub unsafe fn request_blocks(this: *mut Self, block_spans: *const tr_block_span_t, n_spans: usize) {
+    pub unsafe fn request_blocks(this: *mut Self, block_spans: &[tr_block_span_t]) {
         // SAFETY: `this` points to a live object (see the function note); tor outlives the webseed, as upstream
         let tor: *mut tr_torrent = unsafe { (*this).tor };
 //|         if (is_banned_ || !tor.is_running() || tor.is_done())
@@ -703,12 +703,8 @@ impl tr_webseed_impl {
 //|         for (auto const *span = block_spans, *end = span + n_spans; span != end; ++span)
 //|         {
         {
-            let mut span = block_spans;
-            // SAFETY: span + n_spans is one past the caller's array of n_spans entries, as upstream
-            let end = unsafe { span.add(n_spans) };
-            while span != end {
-                // SAFETY: span is inside the caller's array, since span != end
-                let span_val: tr_block_span_t = unsafe { *span };
+            for span in block_spans.iter() {
+                let span_val: tr_block_span_t = *span;
 //|             auto* const task = new tr_webseed_task{ tor, this, *span };
                 // SAFETY: tor is alive (see the function note); the task only reads it during construction
                 let task: *mut tr_webseed_task = Box::into_raw(Box::new(tr_webseed_task::new(unsafe { &*tor }, this, span_val)));
@@ -726,8 +722,6 @@ impl tr_webseed_impl {
                 // SAFETY: `this` and tor are alive (see the function note); the event is built before publish runs, and no reference to either is held across it
                 unsafe { tr_webseed_impl::publish(this, &tr_peer_event::SentRequest((*tor).block_info(), span_val)) };
 //|         }
-                // SAFETY: span < end, so span + 1 stays within the caller's array, as upstream
-                span = unsafe { span.add(1) };
             }
         }
 //|     }
@@ -776,7 +770,7 @@ impl tr_webseed_impl {
         }
 //|         request_blocks(std::data(spans), std::size(spans));
         // SAFETY: `this` points to a live object (see the function note); spans outlives the call
-        unsafe { tr_webseed_impl::request_blocks(this, spans.as_ptr(), spans.len()) };
+        unsafe { tr_webseed_impl::request_blocks(this, &spans) };
 //|     }
     }
 }
@@ -919,9 +913,9 @@ impl tr_peer__virtual for tr_webseed_impl {
     fn active_req_count(&self, dir: tr_direction) -> usize {
         tr_webseed_impl::active_req_count(self, dir)
     }
-    fn request_blocks(&mut self, block_spans: *const tr_block_span_t, n_spans: usize) {
+    fn request_blocks(&mut self, block_spans: &[tr_block_span_t]) {
         // SAFETY: self is a live object; see the note on request_blocks
-        unsafe { tr_webseed_impl::request_blocks(self as *mut Self, block_spans, n_spans) }
+        unsafe { tr_webseed_impl::request_blocks(self as *mut Self, block_spans) }
     }
     fn ban(&mut self) {
         tr_webseed_impl::ban(self)
