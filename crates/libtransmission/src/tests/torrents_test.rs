@@ -45,6 +45,7 @@ pub type TorrentsTest = TransmissionTest;
 //| TEST_F(TorrentsTest, invalidArgsAreLogged)
 //| {
 TEST_F!(TorrentsTest, invalidArgsAreLogged, |this| {
+    let _g = crate::shim::gtest::global_state_lock(); // [BUG-69] the log level/queue are process-global
 //|     tr_logFreeQueue(tr_logGetQueue());
     tr_logFreeQueue(tr_logGetQueue());
 //|     tr_logSetLevel(TR_LOG_WARN);

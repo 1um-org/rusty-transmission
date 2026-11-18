@@ -898,3 +898,50 @@ mod time_str_tests {
         assert_eq!(sv[19], b'.');
     }
 }
+
+// BUG-69 (A38-LOG): the log level and message queue are process-global, so every test that changes them must hold
+// `shim::gtest::global_state_lock()` for its body. This guard scans the test sources outside the in-flight files
+// (session.rs bug14 tests and the fixtures are DEFERRED, see the A38 fixer note) and fails on a test that does not.
+#[cfg(test)]
+mod log_state_lock_guard_tests {
+    fn unlocked_log_state_tests(file: &str, src: &str) -> Vec<String> {
+        let lines: Vec<&str> = src.lines().collect();
+        let mut bad = Vec::new();
+        for (i, l) in lines.iter().enumerate() {
+            let t = l.trim_start();
+            if t.starts_with("//") || !(t.contains("tr_logSetQueueEnabled(true") || t.contains("tr_logSetLevel(")) {
+                continue;
+            }
+            let start = (0..=i)
+                .rev()
+                .find(|&j| {
+                    let h = lines[j].trim_start();
+                    h.starts_with("fn ") || h.starts_with("pub fn ") || h.starts_with("TEST_F!(") || h.starts_with("TEST!(")
+                })
+                .unwrap_or(0);
+            if !lines[start..=i].iter().any(|x| x.contains("global_state_lock")) {
+                bad.push(format!("{}:{}: {}", file, i + 1, lines[start].trim()));
+            }
+        }
+        bad.dedup();
+        bad
+    }
+
+    #[test]
+    fn every_log_state_test_holds_the_global_state_lock() {
+        let mut bad = Vec::new();
+        for (name, src) in [
+            ("tests/torrents_test.rs", include_str!("tests/torrents_test.rs")),
+            ("rpc_server.rs", include_str!("rpc_server.rs")),
+            ("tests/port_forwarding_natpmp_test.rs", include_str!("tests/port_forwarding_natpmp_test.rs")),
+            ("tests/torrent_files_test.rs", include_str!("tests/torrent_files_test.rs")),
+            ("tests/torrent_metainfo_test.rs", include_str!("tests/torrent_metainfo_test.rs")),
+            ("tests/c30_tor_regress.rs", include_str!("tests/c30_tor_regress.rs")),
+            ("tests/c30_ses_regress.rs", include_str!("tests/c30_ses_regress.rs")),
+            ("tests/announcer_test.rs", include_str!("tests/announcer_test.rs")),
+        ] {
+            bad.extend(unlocked_log_state_tests(name, src));
+        }
+        assert!(bad.is_empty(), "tests changing the log level/queue without global_state_lock: {bad:#?}");
+    }
+}

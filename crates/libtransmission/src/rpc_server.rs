@@ -2812,6 +2812,7 @@ mod bug21_tests {
 
     #[test]
     fn set_password_does_not_log_the_salted_hash() {
+        let _g = crate::shim::gtest::global_state_lock(); // [BUG-69] the log level/queue are process-global
         tr_logSetLevel(TR_LOG_DEBUG);
         tr_logSetQueueEnabled(true);
         let mut server = bare_server();

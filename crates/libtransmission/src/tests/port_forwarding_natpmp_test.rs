@@ -13,6 +13,22 @@ use std::time::Duration;
 /// A reply script: gets the request bytes and the 1-based request count, returns the datagrams to send back.
 type Script = Box<dyn FnMut(&[u8], usize) -> Vec<Vec<u8>> + Send>;
 
+/// BUG-69: binds the fixed NAT-PMP gateway port. Every user in this file holds `SERIAL`; the short retry covers a
+/// socket another test's thread is still closing, so a full parallel lib run no longer fails with AddrInUse.
+fn bind_gateway() -> UdpSocket {
+    let mut last = None;
+    for _ in 0..100 {
+        match UdpSocket::bind((Ipv4Addr::LOCALHOST, 5351)) {
+            Ok(s) => return s,
+            Err(e) => {
+                last = Some(e);
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        }
+    }
+    panic!("bind 127.0.0.1:5351: {:?}", last);
+}
+
 struct Mock {
     stop: Arc<AtomicBool>,
     thread: Option<std::thread::JoinHandle<()>>,
@@ -20,7 +36,7 @@ struct Mock {
 
 impl Mock {
     fn start(mut script: Script) -> Self {
-        let sock = UdpSocket::bind((Ipv4Addr::LOCALHOST, 5351)).expect("bind 127.0.0.1:5351");
+        let sock = bind_gateway();
         sock.set_read_timeout(Some(Duration::from_millis(10))).unwrap();
         let stop = Arc::new(AtomicBool::new(false));
         let stop2 = stop.clone();
@@ -386,7 +402,7 @@ fn natpmp_error_strings_match_libnatpmp() {
 fn exchange(public: bool, protocol: i32, ports: (u16, u16), lifetime: u32, reply: &[u8]) -> [(Vec<u8>, String); 2] {
     let mut results = Vec::new();
     for use_oracle in [false, true] {
-        let gateway = UdpSocket::bind((Ipv4Addr::LOCALHOST, 5351)).expect("bind 127.0.0.1:5351");
+        let gateway = bind_gateway();
         gateway.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
         let mut safe = natpmp_client::new();
         let mut oracle = None;
