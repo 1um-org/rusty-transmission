@@ -138,11 +138,12 @@ use crate::shim::{milliseconds, minutes, seconds, B};
 //|         : mediator_{ mediator }
 //|     {
 impl tr_port_forwarding_impl {
-    pub fn new(mediator: &mut dyn tr_port_forwarding__Mediator) -> Self {
-        let mut this = Self {
+    // BUG-43b (DHT-UDP-B2/B3): returns the leaked root pointer; the handle (tr_port_forwarding_handle) and the timer closure hold this one pointer, the Box is rebuilt only in the handle's Drop. The mediator is owned (no transmute).
+    pub fn new_raw(mediator: Box<dyn tr_port_forwarding__Mediator>) -> *mut Self {
+        let this = Self {
+            self_: std::ptr::null_mut(),
             // [deviation: port_forwarding.004]
-            // SAFETY: the mediator outlives this object, as upstream; only the lifetime is erased
-            mediator_: unsafe { std::mem::transmute::<*mut (dyn tr_port_forwarding__Mediator + '_), *mut dyn tr_port_forwarding__Mediator>(mediator as *mut (dyn tr_port_forwarding__Mediator + '_)) },
+            mediator_: mediator,
             is_enabled_: false,
             is_shutting_down_: false,
             do_port_check_: false,
@@ -152,8 +153,11 @@ impl tr_port_forwarding_impl {
             natpmp_: None,
             timer_: None,
         };
+        let root = Box::into_raw(Box::new(this));
+        // SAFETY: root was just boxed above and is live; no other reference exists yet.
+        unsafe { (*root).self_ = root };
 //|     }
-        this
+        root
     }
 }
 //|
@@ -286,11 +290,11 @@ impl tr_port_forwarding_impl {
 impl tr_port_forwarding_impl {
     fn startTimer(&mut self) {
 //|         timer_ = mediator_.timer_maker().create([this]() { this->onTimer(); });
-        let this__p: *mut Self = self as *mut Self;
-        // SAFETY: mediator_ outlives this object, as upstream, so timer_maker() is called on the live mediator
-        self.timer_ = unsafe { (*self.mediator_).timer_maker() }.create__2(Box::new(move || {
+        // the closure captures the root pointer made once in new_raw, not a pointer derived from this transient &mut self
+        let this__p: *mut Self = self.self_;
+        self.timer_ = self.mediator_.timer_maker().create__2(Box::new(move || {
             // [deviation: port_forwarding.007]
-            // SAFETY: this__p points to this object, which owns the timer that calls this closure and so outlives it; the pointer comes from the &mut self of the call that started the timer, and onTimer reaches the object only through it with field place expressions. Strict stacked-borrows provenance across later &mut self calls is a Miri item (RULEBOOK 12).
+            // SAFETY: this__p is the root pointer of the object that owns the timer calling this closure, so it outlives it; the owner handle never turns it back into a Box before Drop, and onTimer reaches the object only through it.
             unsafe { Self::onTimer(this__p) }
         }));
 //|         restartTimer();
@@ -456,16 +460,14 @@ impl tr_port_forwarding_impl {
         let old_state = (*this).state();
 //|
 //|         auto const result = natpmp_->pulse(mediator_.local_peer_port(), is_enabled);
-        // SAFETY: mediator_ outlives this object, as upstream
-        let result = (*this).natpmp_.as_mut().unwrap().pulse(unsafe { (*(*this).mediator_).local_peer_port() }, is_enabled);
+        let result = (*this).natpmp_.as_mut().unwrap().pulse((*this).mediator_.local_peer_port(), is_enabled);
 //|         natpmp_state_ = result.state;
         (*this).natpmp_state_ = result.state;
 //|         if (!std::empty(result.local_port) && !std::empty(result.advertised_port))
 //|         {
         if !result.local_port.empty() && !result.advertised_port.empty() {
 //|             mediator_.on_port_forwarded(result.advertised_port);
-            // SAFETY: mediator_ outlives this object, as upstream
-            unsafe { (*(*this).mediator_).on_port_forwarded(result.advertised_port) };
+            (*this).mediator_.on_port_forwarded(result.advertised_port);
 //|             tr_logAddInfo(
 //|                 fmt::format(
 //|                     fmt::runtime(_("Mapped private port {private_port} to public port {public_port}")),
@@ -486,14 +488,11 @@ impl tr_port_forwarding_impl {
         (*this).upnp_state_ = tr_upnpPulse(
             // [deviation: port_forwarding.005]
             (*this).upnp_.as_mut().unwrap(),
-            // SAFETY: mediator_ outlives this object, as upstream
-            unsafe { (*(*this).mediator_).advertised_peer_port() },
-            // SAFETY: mediator_ outlives this object, as upstream
-            unsafe { (*(*this).mediator_).local_peer_port() },
+            (*this).mediator_.advertised_peer_port(),
+            (*this).mediator_.local_peer_port(),
             is_enabled,
             do_check,
-            // SAFETY: mediator_ outlives this object, as upstream
-            unsafe { (*(*this).mediator_).incoming_peer_address() }.display_name__2(),
+            (*this).mediator_.incoming_peer_address().display_name__2(),
         );
 //|
 //|         if (auto const new_state = state(); new_state != old_state)
@@ -542,6 +541,8 @@ impl tr_port_forwarding_impl {
 // [gap: drop order]
 #[repr(C)]
 pub struct tr_port_forwarding_impl {
+    // the root pointer (Box::into_raw in new_raw), used by the timer closure
+    self_: *mut tr_port_forwarding_impl,
     timer_: Option<Box<dyn Timer>>,
     natpmp_: Option<Box<tr_natpmp>>,
     upnp_: Option<Box<tr_upnp>>,
@@ -550,7 +551,42 @@ pub struct tr_port_forwarding_impl {
     do_port_check_: bool,
     is_shutting_down_: bool,
     is_enabled_: bool,
-    mediator_: *mut dyn tr_port_forwarding__Mediator,
+    // owned; declared last so it is dropped after the timer
+    mediator_: Box<dyn tr_port_forwarding__Mediator>,
+}
+// BUG-43b (DHT-UDP-B2): the owner-side handle holds only the raw root pointer
+pub struct tr_port_forwarding_handle {
+    root: *mut tr_port_forwarding_impl,
+}
+impl Drop for tr_port_forwarding_handle {
+    fn drop(&mut self) {
+        // SAFETY: root came from Box::into_raw in tr_port_forwarding_impl::new_raw and is reclaimed exactly once, here.
+        unsafe { drop(Box::from_raw(self.root)) }
+    }
+}
+impl tr_port_forwarding_handle {
+    fn root(&mut self) -> &mut tr_port_forwarding_impl {
+        // SAFETY: root is live until this handle is dropped; the borrow lasts for one owner call and the timer closure reaches the object only through the raw root pointer.
+        unsafe { &mut *self.root }
+    }
+    fn root_ref(&self) -> &tr_port_forwarding_impl {
+        // SAFETY: root is live until this handle is dropped.
+        unsafe { &*self.root }
+    }
+}
+impl tr_port_forwarding for tr_port_forwarding_handle {
+    fn local_port_changed(&mut self) {
+        self.root().local_port_changed()
+    }
+    fn set_enabled(&mut self, enabled: bool) {
+        self.root().set_enabled(enabled)
+    }
+    fn is_enabled(&self) -> bool {
+        self.root_ref().is_enabled()
+    }
+    fn state(&self) -> tr_port_forwarding_state {
+        self.root_ref().state()
+    }
 }
 impl tr_port_forwarding for tr_port_forwarding_impl {
     fn local_port_changed(&mut self) {
@@ -571,8 +607,113 @@ impl tr_port_forwarding for tr_port_forwarding_impl {
 //| std::unique_ptr<tr_port_forwarding> tr_port_forwarding::create(Mediator& mediator)
 //| {
 impl dyn tr_port_forwarding {
-    pub fn create(mediator: &mut dyn tr_port_forwarding__Mediator) -> Option<Box<dyn tr_port_forwarding>> {
+    // BUG-43b (DHT-UDP-B3): the mediator is moved into the object
+    pub fn create(mediator: Box<dyn tr_port_forwarding__Mediator>) -> Option<Box<dyn tr_port_forwarding>> {
 //|     return std::make_unique<tr_port_forwarding_impl>(mediator);
-        return Some(Box::new(tr_port_forwarding_impl::new(mediator)) as Box<dyn tr_port_forwarding>);
+        return Some(Box::new(tr_port_forwarding_handle { root: tr_port_forwarding_impl::new_raw(mediator) }) as Box<dyn tr_port_forwarding>);
 //| }
     } }
+
+#[cfg(test)]
+mod tests_bug43b {
+    use super::*;
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+
+    type Slot = Rc<RefCell<Option<Box<dyn FnMut()>>>>;
+
+    struct MockTimer {
+        slot: Slot,
+        starts: Rc<Cell<u32>>,
+        interval: milliseconds,
+    }
+    impl Timer for MockTimer {
+        fn stop(&mut self) {}
+        fn set_callback(&mut self, callback: Box<dyn FnMut()>) {
+            *self.slot.borrow_mut() = Some(callback);
+        }
+        fn set_repeating(&mut self, _: bool) {}
+        fn set_interval(&mut self, interval: milliseconds) {
+            self.interval = interval;
+        }
+        fn start(&mut self) {
+            self.starts.set(self.starts.get() + 1);
+        }
+        fn interval(&self) -> milliseconds {
+            self.interval
+        }
+        fn is_repeating(&self) -> bool {
+            false
+        }
+    }
+
+    struct MockMaker {
+        slot: Slot,
+        starts: Rc<Cell<u32>>,
+    }
+    impl TimerMaker for MockMaker {
+        fn create(&mut self) -> Option<Box<dyn Timer>> {
+            Some(Box::new(MockTimer { slot: self.slot.clone(), starts: self.starts.clone(), interval: milliseconds(0) }))
+        }
+    }
+
+    struct MockMediator {
+        maker: MockMaker,
+        local_port_calls: Rc<Cell<u32>>,
+        _alive: Rc<()>,
+    }
+    impl tr_port_forwarding__Mediator for MockMediator {
+        fn advertised_peer_port(&self) -> tr_port {
+            tr_port::from_host(51413)
+        }
+        fn local_peer_port(&self) -> tr_port {
+            self.local_port_calls.set(self.local_port_calls.get() + 1);
+            tr_port::from_host(51413)
+        }
+        fn incoming_peer_address(&self) -> tr_address {
+            tr_address::any(TR_AF_INET)
+        }
+        fn timer_maker(&mut self) -> &mut dyn TimerMaker {
+            &mut self.maker
+        }
+        fn on_port_forwarded(&mut self, _: tr_port) {}
+    }
+
+    fn make() -> (Box<dyn tr_port_forwarding>, Slot, Rc<Cell<u32>>, Rc<Cell<u32>>, std::rc::Weak<()>) {
+        let slot: Slot = Rc::new(RefCell::new(None));
+        let starts = Rc::new(Cell::new(0));
+        let calls = Rc::new(Cell::new(0));
+        let alive = Rc::new(());
+        let weak = Rc::downgrade(&alive);
+        let med = MockMediator { maker: MockMaker { slot: slot.clone(), starts: starts.clone() }, local_port_calls: calls.clone(), _alive: alive };
+        // BUG-43b (DHT-UDP-B3): create takes the mediator by ownership; before the fix this did not compile
+        let pf = <dyn tr_port_forwarding>::create(Box::new(med)).unwrap();
+        (pf, slot, starts, calls, weak)
+    }
+
+    #[test]
+    fn bug43b_object_owns_its_mediator() {
+        let (pf, _slot, _starts, _calls, weak) = make();
+        assert!(weak.upgrade().is_some(), "the object keeps the mediator alive");
+        drop(pf);
+        assert!(weak.upgrade().is_none(), "dropping the object frees the mediator it owns");
+    }
+
+    #[test]
+    fn bug43b_timer_fires_after_owner_mut_calls() {
+        let (mut pf, slot, starts, calls, _weak) = make();
+        pf.set_enabled(true);
+        assert!(slot.borrow().is_some(), "enabling creates the timer with its callback");
+        assert!(starts.get() >= 1, "and starts it");
+        // owner &mut calls after the timer closure was built
+        assert!(pf.is_enabled());
+        let _ = pf.state();
+        let before = calls.get();
+        let mut cb = slot.borrow_mut().take().unwrap();
+        cb();
+        *slot.borrow_mut() = Some(cb);
+        assert!(calls.get() > before, "the timer callback reached the live object (natPulse asked the mediator)");
+        assert!(starts.get() >= 2, "onTimer restarted the timer");
+        pf.set_enabled(false);
+    }
+}

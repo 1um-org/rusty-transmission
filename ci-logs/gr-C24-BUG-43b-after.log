@@ -1,0 +1,78 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.07s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 45 tests
+test port_forwarding::tests_bug43b::bug43b_object_owns_its_mediator ... ok
+test port_forwarding::tests_bug43b::bug43b_timer_fires_after_owner_mut_calls ... ok
+test port_forwarding_natpmp::tests_bug43d::unmap_reply_for_other_port_resends_unmap ... ok
+test port_forwarding_natpmp::tests_bug43d::unmap_reply_for_our_port_finishes_unmap ... ok
+test port_forwarding_upnp::tests_bug43d::devlist_delivered_before_close_is_freed_by_close ... ok
+test port_forwarding_upnp::tests_bug43d::discover_failure_names_miniupnpc_code_not_errno ... ok
+test port_forwarding_upnp::tests_bug43d::late_devlist_after_close_is_freed ... ok
+test port_forwarding_upnp::tests_bug43d::unmap_failure_is_logged_with_upnp_error_text ... ok
+test port_forwarding_upnp::tests_bug43d::valid_igd_failure_names_status_not_errno ... ok
+test port_forwarding_upnp::tests_rw28_seam::transcript_all_states ... ok
+test session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad ... ok
+test session::bug14_tests::dir_create_failure_is_logged ... ok
+test session::bug14_tests::invalid_default_trackers_keeps_old_string_and_warns ... ok
+test session::bug14_tests::rebind_same_port_drops_old_listener_first ... ok
+test session_thread::p6_session_thread_tests::dropping_with_work_pending_runs_or_discards_it_without_hanging ... ok
+test session_thread::p6_session_thread_tests::queued_work_runs_in_order_on_the_session_thread ... ok
+test session_thread::p6_session_thread_tests::run_from_another_thread_queues_and_run_from_session_thread_is_inline ... ok
+test tests::cache_session_thread_test::SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic ... ok
+test tests::port_forwarding_natpmp_test::natpmp_client_matches_libnatpmp ... ok
+test tests::port_forwarding_natpmp_test::natpmp_error_strings_match_libnatpmp ... ok
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... ok
+test tests::rpc_test::RpcTest_sessionGet ... ok
+test tests::session_alt_speeds_test::SessionAltSpeedsTest_canActivate ... ok
+test tests::session_alt_speeds_test::SessionAltSpeedsTest_canInstantiate ... ok
+test tests::session_alt_speeds_test::SessionAltSpeedsTest_canSchedule ... ok
+test tests::session_alt_speeds_test::is_active_minute_unrepresentable_time_is_false ... ok
+test tests::session_alt_speeds_test::scheduler_change_is_pure_decision ... ok
+test tests::session_alt_speeds_test::scheduler_window_wraps_past_midnight ... ok
+test tests::session_test::SessionTest_bug19TailRejectsNonPositiveNarrowing ... ok
+test tests::session_test::SessionTest_claimsAConfigDirItHadToCreate ... ok
+test tests::session_test::SessionTest_doesNotOwnAConfigDirAnotherSessionHolds ... ok
+test tests::session_test::SessionTest_doesNotWriteToAConfigDirAnotherSessionHolds ... ok
+test tests::session_test::SessionTest_getDefaultSettingsIncludesSubmodules ... ok
+test tests::session_test::SessionTest_honorsSettings ... ok
+test tests::session_test::SessionTest_loadTorrentsThenMagnets ... ok
+test tests::session_test::SessionTest_p6BandwidthGroupLimitsSurviveRestart ... ok
+test tests::session_test::SessionTest_peerId ... ok
+test tests::session_test::SessionTest_propertiesApi ... ok
+test tests::session_test::SessionTest_releasesTheConfigDirWhenItCloses ... ok
+test tests::session_test::SessionTest_savesSettings ... ok
+test tests::session_test::SessionTest_sessionId ... ok
+test tests::session_test::SessionTest_sessionIdValueSurvivesExpiry ... ok
+test tests::session_test::SessionTest_startsOnAConfigDirItCannotLock ... ok
+test tests::session_test::session_id_alphabet_is_unbiased ... ok
+test torrent_ctor::p6_ctor_tests::null_c_strings_read_as_empty_and_fallbacks_come_from_the_session ... ok
+
+test result: ok. 45 passed; 0 failed; 0 ignored; 0 measured; 910 filtered out; finished in 58.02s
+
+[2026-11-18T05:35:52.897+0000] ip_cache.rs:969: Cached IPv4 source address 192.168.215.2
+[2026-11-18T05:35:52.897+0000] session.rs:4515: Listening to incoming peer connections on 0.0.0.0:60072
+[2026-11-18T05:35:52.897+0000] session.rs:4515: Listening to incoming peer connections on [::]:60072
+[2026-11-18T05:35:52.898+0000] port_forwarding.rs:511: State changed from 'Not forwarded' to 'Starting'
+[2026-11-18T05:35:52.898+0000] tr_udp.rs:472: Bound UDP IPv4 address 0.0.0.0:60072
+[2026-11-18T05:35:52.898+0000] tr_udp.rs:551: Bound UDP IPv6 address [::]:60072
+[2026-11-18T05:35:52.898+0000] tr_lpd.rs:757: Couldn't initialize IPv6 LPD: No such device (19)
+[2026-11-18T05:35:52.916+0000] session_alt_speeds.rs:636: Time to turn off turtle mode
+[2026-11-18T05:35:52.916+0000] rpc_server.rs:2268: Added '127.0.0.1' to host whitelist
+[2026-11-18T05:35:52.916+0000] rpc_server.rs:2268: Added '::1' to host whitelist
+[2026-11-18T05:35:52.916+0000] rpc_server.rs:2552: Serving RPC and Web requests on 0.0.0.0:9091/transmission/
+[2026-11-18T05:35:52.916+0000] rpc_server.rs:2560: Whitelist enabled
+[2026-11-18T05:35:52.916+0000] rpc_server.rs:2171: Listening for RPC and Web requests on '0.0.0.0:9091'
+[2026-11-18T05:35:52.916+0000] session.rs:6616: Transmission version 4.1.4 (0) shutting down
+[2026-11-18T05:35:52.916+0000] rpc_server.rs:2228: Stopped listening for RPC and Web requests on '0.0.0.0:9091'
+[2026-11-18T05:35:53.810+0000] ip_cache.rs:652: Cached IPv4 global address 201.92.135.216
+[2026-11-18T05:35:53.810+0000] ip_cache.rs:652: Cached IPv4 global address 201.92.135.216
+[2026-11-18T05:35:53.822+0000] session.rs:6616: Transmission version 4.1.4 (0) shutting down
+[2026-11-18T05:35:53.886+0000] web.rs:736: Will verify tracker certs using envvar CURL_CA_BUNDLE: none
+[2026-11-18T05:35:53.886+0000] web.rs:738: NB: this only works if you built against libcurl with openssl or gnutls, NOT nss
+[2026-11-18T05:35:53.886+0000] web.rs:740: NB: Invalid certs will appear as 'Could not connect to tracker' like many other errors
+[2026-11-18T05:35:53.886+0000] rpc_server.rs:2268: Added '127.0.0.1' to host whitelist
+[2026-11-18T05:35:53.886+0000] rpc_server.rs:2268: Added '::1' to host whitelist
+[2026-11-18T05:35:54.695+0000] utils.rs:675: Couldn't read '/tmp/transmission-test-KLzGLC/p6-bandwidth-groups/settings.json': No such file or directory (2)
