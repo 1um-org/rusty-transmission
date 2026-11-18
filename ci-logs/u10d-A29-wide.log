@@ -1,0 +1,7 @@
+# build: scripts/dev.sh env CARGO_TARGET_DIR=/w/target/linux-u10d cargo build --release --manifest-path tools/u10d/Cargo.toml (Finished release 56.92s)
+# emit runs in the dev container (Linux binary): scripts/dev.sh /w/target/linux-u10d/release/u10d-wide emit 1000 1 | python3 -I tools/u10d/check.py
+checked 6000 cases, 0 mismatches
+rc=0
+no cases read: empty input is a failure (did u10d-wide emit fail?)
+checked 0 cases, 0 mismatches
+rc=1
