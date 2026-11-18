@@ -1,0 +1,122 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+error[E0061]: this function takes 1 argument but 0 arguments were supplied
+   --> crates/libtransmission/src/tests/tb17_regress.rs:136:21
+    |
+136 |     let mut queue = crate::torrent_queue::tr_torrent_queue::new();
+    |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^-- argument #1 of type `&dyn torrent_queue::tr_torrent_queue__Mediator` is missing
+    |
+note: associated function defined here
+   --> crates/libtransmission/src/torrent_queue.rs:51:12
+    |
+ 51 |     pub fn new(mediator: &dyn tr_torrent_queue__Mediator) -> Self {
+    |            ^^^ -----------------------------------------
+help: provide the argument
+    |
+136 |     let mut queue = crate::torrent_queue::tr_torrent_queue::new(/* &dyn tr_torrent_queue__Mediator */);
+    |                                                                 +++++++++++++++++++++++++++++++++++++
+
+error[E0061]: this method takes 0 arguments but 1 argument was supplied
+   --> crates/libtransmission/src/tests/tb17_regress.rs:138:19
+    |
+138 |     assert!(queue.to_file(&med_a));
+    |                   ^^^^^^^ ------ unexpected argument of type `&Tb17DirMediator`
+    |
+note: method defined here
+   --> crates/libtransmission/src/torrent_queue.rs:343:12
+    |
+343 |     pub fn to_file(&mut self) -> bool {
+    |            ^^^^^^^
+help: remove the extra argument
+    |
+138 -     assert!(queue.to_file(&med_a));
+138 +     assert!(queue.to_file());
+    |
+
+error[E0061]: this method takes 0 arguments but 1 argument was supplied
+   --> crates/libtransmission/src/tests/tb17_regress.rs:140:19
+    |
+140 |     assert!(queue.to_file(&med_b));
+    |                   ^^^^^^^ ------ unexpected argument of type `&Tb17DirMediator`
+    |
+note: method defined here
+   --> crates/libtransmission/src/torrent_queue.rs:343:12
+    |
+343 |     pub fn to_file(&mut self) -> bool {
+    |            ^^^^^^^
+help: remove the extra argument
+    |
+140 -     assert!(queue.to_file(&med_b));
+140 +     assert!(queue.to_file());
+    |
+
+error[E0061]: this method takes 0 arguments but 1 argument was supplied
+   --> crates/libtransmission/src/tests/tb17_regress.rs:142:22
+    |
+142 |     assert_eq!(queue.from_file(&med_a), vec![b"tor-1.torrent".to_vec()]);
+    |                      ^^^^^^^^^ ------ unexpected argument of type `&Tb17DirMediator`
+    |
+note: method defined here
+   --> crates/libtransmission/src/torrent_queue.rs:377:12
+    |
+377 |     pub fn from_file(&mut self) -> Vec<Vec<u8>> {
+    |            ^^^^^^^^^
+help: remove the extra argument
+    |
+142 -     assert_eq!(queue.from_file(&med_a), vec![b"tor-1.torrent".to_vec()]);
+142 +     assert_eq!(queue.from_file(), vec![b"tor-1.torrent".to_vec()]);
+    |
+
+error[E0061]: this method takes 0 arguments but 1 argument was supplied
+   --> crates/libtransmission/src/tests/tb17_regress.rs:143:22
+    |
+143 |     assert_eq!(queue.from_file(&med_b), vec![b"tor-1.torrent".to_vec(), b"tor-2.torrent".to_vec()]);
+    |                      ^^^^^^^^^ ------ unexpected argument of type `&Tb17DirMediator`
+    |
+note: method defined here
+   --> crates/libtransmission/src/torrent_queue.rs:377:12
+    |
+377 |     pub fn from_file(&mut self) -> Vec<Vec<u8>> {
+    |            ^^^^^^^^^
+help: remove the extra argument
+    |
+143 -     assert_eq!(queue.from_file(&med_b), vec![b"tor-1.torrent".to_vec(), b"tor-2.torrent".to_vec()]);
+143 +     assert_eq!(queue.from_file(), vec![b"tor-1.torrent".to_vec(), b"tor-2.torrent".to_vec()]);
+    |
+
+error[E0596]: cannot borrow `*tor` as mutable, as it is behind a `&` reference
+   --> crates/libtransmission/src/tests/tb17_regress.rs:150:6
+    |
+150 |     (tor.left_until_done(), tor.size_when_done(), tor.stats())
+    |      ^^^ `tor` is a `&` reference, so it cannot be borrowed as mutable
+    |
+help: consider changing this to be a mutable reference
+    |
+149 | fn tb17_read_through_shared(tor: &mut tr_torrent) -> (u64, u64, tr_stat) {
+    |                                   +++
+
+error[E0596]: cannot borrow `*tor` as mutable, as it is behind a `&` reference
+   --> crates/libtransmission/src/tests/tb17_regress.rs:150:29
+    |
+150 |     (tor.left_until_done(), tor.size_when_done(), tor.stats())
+    |                             ^^^ `tor` is a `&` reference, so it cannot be borrowed as mutable
+    |
+help: consider changing this to be a mutable reference
+    |
+149 | fn tb17_read_through_shared(tor: &mut tr_torrent) -> (u64, u64, tr_stat) {
+    |                                   +++
+
+error[E0596]: cannot borrow `*tor` as mutable, as it is behind a `&` reference
+   --> crates/libtransmission/src/tests/tb17_regress.rs:150:51
+    |
+150 |     (tor.left_until_done(), tor.size_when_done(), tor.stats())
+    |                                                   ^^^ `tor` is a `&` reference, so it cannot be borrowed as mutable
+    |
+help: consider changing this to be a mutable reference
+    |
+149 | fn tb17_read_through_shared(tor: &mut tr_torrent) -> (u64, u64, tr_stat) {
+    |                                   +++
+
+Some errors have detailed explanations: E0061, E0596.
+For more information about an error, try `rustc --explain E0061`.
+error: could not compile `libtransmission` (lib test) due to 8 previous errors

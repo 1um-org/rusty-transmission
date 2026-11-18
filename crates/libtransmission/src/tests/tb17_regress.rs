@@ -111,3 +111,51 @@ TEST_F!(SessionTest, tb17Bug64VerifyAbortedByMoveRestartsTorrent, |this| {
 
     EXPECT_TRUE!(waitFor(&mut || running(), shim::milliseconds::from(shim::seconds(10))));
 });
+
+// [BUG-11a] the queue keeps no mediator pointer: each to_file/from_file call names its mediator. Two mediators with
+// different config dirs, used on one queue, write and read two different files. (On the parent the mediator was a
+// lifetime-erased pointer fixed at construction, so this per-call form does not exist: the test does not compile there.)
+struct Tb17DirMediator(Vec<u8>);
+impl crate::torrent_queue::tr_torrent_queue__Mediator for Tb17DirMediator {
+    fn config_dir(&self) -> Vec<u8> {
+        self.0.clone()
+    }
+    fn store_filename(&self, id: tr_torrent_id_t) -> Vec<u8> {
+        format!("tor-{id}.torrent").into_bytes()
+    }
+}
+#[test]
+fn tb17Bug11aQueueMediatorIsPassedPerCall() {
+    let base = std::env::temp_dir().join(format!("tb17-bug11a-{}", std::process::id()));
+    let (da, db) = (base.join("a"), base.join("b"));
+    std::fs::create_dir_all(&da).unwrap();
+    std::fs::create_dir_all(&db).unwrap();
+    let med_a = Tb17DirMediator(da.as_os_str().as_encoded_bytes().to_vec());
+    let med_b = Tb17DirMediator(db.as_os_str().as_encoded_bytes().to_vec());
+
+    let mut queue = crate::torrent_queue::tr_torrent_queue::new();
+    queue.add(1);
+    assert!(queue.to_file(&med_a));
+    queue.add(2); // dirty again
+    assert!(queue.to_file(&med_b));
+    assert!(da.join("queue.json").exists() && db.join("queue.json").exists());
+    assert_eq!(queue.from_file(&med_a), vec![b"tor-1.torrent".to_vec()]);
+    assert_eq!(queue.from_file(&med_b), vec![b"tor-1.torrent".to_vec(), b"tor-2.torrent".to_vec()]);
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+// [BUG-11a] left_until_done, size_when_done and stats are read-only: they work through a shared reference with no
+// pointer cast. (On the parent they take `&mut self`: this does not compile there.)
+fn tb17_read_through_shared(tor: &tr_torrent) -> (u64, u64, tr_stat) {
+    (tor.left_until_done(), tor.size_when_done(), tor.stats())
+}
+TEST_F!(SessionTest, tb17Bug11aTorrentStatsThroughSharedRef, |this| {
+    let tor: *mut tr_torrent = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+    // SAFETY: tor is live (owned by the session).
+    let shared: &tr_torrent = unsafe { &*tor };
+    let (left, size, stats) = tb17_read_through_shared(shared);
+    EXPECT_EQ!(0, left);
+    EXPECT_EQ!(shared.total_size(), size);
+    EXPECT_EQ!(left, stats.leftUntilDone);
+    EXPECT_EQ!(size, stats.sizeWhenDone);
+});

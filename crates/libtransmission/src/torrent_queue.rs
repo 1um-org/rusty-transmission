@@ -48,14 +48,12 @@ pub trait tr_torrent_queue__Mediator {
 //|         : mediator_{ mediator }
 //|     {
 impl tr_torrent_queue {
-    pub fn new(mediator: &dyn tr_torrent_queue__Mediator) -> Self {
+    // [deviation: torrent_queue.002] the mediator is not stored; `to_file` and `from_file` take it per call (BUG-11a), so no lifetime-erased pointer.
+    pub fn new() -> Self {
         let mut this = Self {
             queue_: Vec::new(),
             pos_cache_: Vec::new(),
             is_dirty_: false,
-            // [deviation: torrent_queue.001]
-            // SAFETY: the mediator outlives the queue, as the upstream reference member requires; only the borrow lifetime is erased
-            mediator_: unsafe { std::mem::transmute::<*const (dyn tr_torrent_queue__Mediator), *mut (dyn tr_torrent_queue__Mediator + 'static)>(mediator as *const dyn tr_torrent_queue__Mediator) },
         };
 //|     }
         this
@@ -144,7 +142,6 @@ pub struct tr_torrent_queue {
     queue_: Vec<tr_torrent_id_t>,
     pos_cache_: Vec<usize>,
     is_dirty_: bool,
-    mediator_: *mut (dyn tr_torrent_queue__Mediator + 'static),
 }
 
 //@ upstream: libtransmission/torrent-queue.cc
@@ -340,7 +337,7 @@ impl tr_torrent_queue {
 //| bool tr_torrent_queue::to_file()
 //| {
 impl tr_torrent_queue {
-    pub fn to_file(&mut self) -> bool {
+    pub fn to_file(&mut self, mediator: &dyn tr_torrent_queue__Mediator) -> bool {
 //|     if (!is_dirty())
 //|     {
         if !self.is_dirty() {
@@ -359,14 +356,12 @@ impl tr_torrent_queue {
 //|     {
         for id in self.queue_.iter().copied() {
 //|         vec.emplace_back(mediator_.store_filename(id));
-            // SAFETY: mediator_ outlives this queue, as the upstream reference member requires
-            vec.push(tr_variant::new__2(unsafe { (*self.mediator_).store_filename(id) }));
+            vec.push(tr_variant::new__2(mediator.store_filename(id)));
 //|     }
         }
 //|
 //|     return tr_variant_serde::json().to_file(std::move(vec), get_file_path(mediator_.config_dir()));
-        // SAFETY: mediator_ outlives this queue, as the upstream reference member requires
-        return tr_variant_serde::json().to_file(&tr_variant::new__2(vec), get_file_path(&unsafe { (*self.mediator_).config_dir() }).sv());
+        return tr_variant_serde::json().to_file(&tr_variant::new__2(vec), get_file_path(&mediator.config_dir()).sv());
 //| }
     }
 }
@@ -374,10 +369,9 @@ impl tr_torrent_queue {
 //| std::vector<std::string> tr_torrent_queue::from_file()
 //| {
 impl tr_torrent_queue {
-    pub fn from_file(&mut self) -> Vec<Vec<u8>> {
+    pub fn from_file(&mut self, mediator: &dyn tr_torrent_queue__Mediator) -> Vec<Vec<u8>> {
 //|     auto top = tr_variant_serde::json().parse_file(get_file_path(mediator_.config_dir()));
-        // SAFETY: mediator_ outlives this queue, as the upstream reference member requires
-        let mut top = tr_variant_serde::json().parse_file(get_file_path(&unsafe { (*self.mediator_).config_dir() }).sv());
+        let mut top = tr_variant_serde::json().parse_file(get_file_path(&mediator.config_dir()).sv());
 //|     if (!top)
 //|     {
         if top.is_none() {

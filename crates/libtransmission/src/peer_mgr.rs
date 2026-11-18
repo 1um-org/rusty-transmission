@@ -4852,9 +4852,8 @@ available.operator_bitor_assign((*peer.get_unsized()).has());
 //|     {
 if available.has_all() {
 //|         return tor->left_until_done();
-// [deviation: peer_mgr.656]
-// SAFETY: tor is a live torrent; left_until_done only reads the completion state (DEV torrent.010)
-return (*(tor as *mut tr_torrent)).left_until_done();
+// SAFETY: tor is a live torrent (upstream contract).
+return (*tor).left_until_done();
 //|     }
 }
 //|

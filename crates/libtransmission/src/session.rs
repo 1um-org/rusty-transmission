@@ -5133,7 +5133,7 @@ impl tr_session {
         unsafe { (*this).stats().save_if_dirty() };
 //|     torrent_queue().to_file();
         // SAFETY: as above
-        unsafe { (*this).torrent_queue().to_file() };
+        unsafe { (*this).torrent_queue_.to_file(&(*this).torrent_queue_mediator_) };
 //| }
     }
 }
@@ -6486,7 +6486,7 @@ pub unsafe fn closeImplPart1(this: *mut tr_session, closed_promise: *mut shim::P
     (*this).bound_ipv4_ = None;
 
     if (*this).mayWriteConfigDir() {
-        (*this).torrent_queue().to_file();
+        (*this).torrent_queue_.to_file(&(*this).torrent_queue_mediator_);
     }
 
     // Close the torrents in order of most active to least active
@@ -6785,7 +6785,7 @@ pub fn session_load_torrents(session: *mut tr_session, ctor: *mut tr_ctor, loade
     };
 
     // SAFETY: session is the live session passed by the caller (as upstream)
-    let mut queue_order: Vec<Vec<u8>> = unsafe { (*session).torrent_queue().from_file() };
+    let mut queue_order: Vec<Vec<u8>> = unsafe { { let q = &mut (*session).torrent_queue_; q.from_file(&(*session).torrent_queue_mediator_) } };
     for filename in queue_order.iter() {
         load_func(filename.as_slice());
     }
@@ -8086,7 +8086,7 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
     // re-created in place once the Box exists (see below): [deviation: session.457] stale
     // mediator address in the placeholder, overwritten before any use.
     let queue_mediator = tr_session__QueueMediator::new(std::ptr::null_mut());
-    let torrent_queue = tr_torrent_queue::new(&queue_mediator);
+    let torrent_queue = tr_torrent_queue::new();
     let mut alt_speed_mediator = tr_session__AltSpeedMediator::new(std::ptr::null_mut());
     // [deviation: session.590] SESSION-B11: the alt-speeds object owns its own mediator (a placeholder here, re-created below)
     let alt_speeds = tr_session_alt_speeds::new(Box::new(tr_session__AltSpeedMediator::new(std::ptr::null_mut())));
@@ -8165,7 +8165,7 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
     unsafe {
         let this = this_ptr;
         (*this).torrent_queue_mediator_ = tr_session__QueueMediator::new(this);
-        (*this).torrent_queue_ = tr_torrent_queue::new(&(*this).torrent_queue_mediator_);
+        (*this).torrent_queue_ = tr_torrent_queue::new();
         (*this).alt_speed_mediator_ = tr_session__AltSpeedMediator::new(this);
         // [deviation: session.590] SESSION-B11: owned mediator
         (*this).alt_speeds_ = tr_session_alt_speeds::new(Box::new(tr_session__AltSpeedMediator::new(this)));

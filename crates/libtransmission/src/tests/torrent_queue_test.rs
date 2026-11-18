@@ -132,7 +132,7 @@ impl Fixture for TorrentQueueTest {
 TEST_F!(TorrentQueueTest, addRemoveToFromQueue, |this| {
 //|     auto queue = tr_torrent_queue{ mediator_ };
     this.mediator_init();
-    let mut queue = tr_torrent_queue::new(&this.mediator_);
+    let mut queue = tr_torrent_queue::new();
 //|
 //|     auto owned = std::vector<std::unique_ptr<tr_torrent>>{};
     let mut owned: Vec<Box<tr_torrent>> = Vec::new();
@@ -204,7 +204,7 @@ TEST_F!(TorrentQueueTest, setQueuePos, |this| {
 //|
 //|     auto queue = tr_torrent_queue{ mediator_ };
     this.mediator_init();
-    let mut queue = tr_torrent_queue::new(&this.mediator_);
+    let mut queue = tr_torrent_queue::new();
 //|
 //|     auto owned = std::vector<std::unique_ptr<tr_torrent>>{};
     let mut owned: Vec<Box<tr_torrent>> = Vec::new();
@@ -283,7 +283,7 @@ TEST_F!(TorrentQueueTest, toFromFile, |this| {
 //|
 //|     auto queue = tr_torrent_queue{ mediator_ };
     this.mediator_init();
-    let mut queue = tr_torrent_queue::new(&this.mediator_);
+    let mut queue = tr_torrent_queue::new();
 //|
 //|     auto owned = std::vector<std::unique_ptr<tr_torrent>>{};
     let mut owned: Vec<Box<tr_torrent>> = Vec::new();
@@ -311,7 +311,8 @@ TEST_F!(TorrentQueueTest, toFromFile, |this| {
     }
 //|
 //|     queue.to_file();
-    queue.to_file();
+    // [deviation: torrent_queue.002] the mediator is passed per call.
+    queue.to_file(&this.mediator_);
 //|
 //|     auto f = std::ifstream{ sandboxDir() + "/queue.json" };
     let mut queue_json = this.base.sandboxDir();
@@ -327,7 +328,7 @@ TEST_F!(TorrentQueueTest, toFromFile, |this| {
 // [no-equivalent: ifstream close; the file is read in full above]
 //|
 //|     auto const filenames = queue.from_file();
-    let filenames = queue.from_file();
+    let filenames = queue.from_file(&this.mediator_);
 //|     ASSERT_EQ(std::size(filenames), std::size(owned));
     ASSERT_EQ!(filenames.len(), owned.len());
 //|     for (size_t i = 0; i < std::size(filenames); ++i)

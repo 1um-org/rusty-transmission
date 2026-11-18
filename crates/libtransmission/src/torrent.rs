@@ -379,7 +379,7 @@ impl tr_torrent {
             labels_: Vec::new(),
             // [deviation: torrent.550]
             name_c_: c_str(tm.base.name()),
-            error_c_: c_str(&[]),
+            error_c_: std::sync::Mutex::new(c_str(&[])),
             comment_c_: c_str(tm.comment()),
             creator_c_: c_str(tm.creator()),
             source_c_: c_str(tm.source()),
@@ -667,8 +667,7 @@ impl tr_torrent {
 //|     [[nodiscard]] auto left_until_done() const
 //|     {
 impl tr_torrent {
-    // [deviation: torrent.010]
-    pub fn left_until_done(&mut self) -> u64 {
+    pub fn left_until_done(&self) -> u64 {
 //|         return completion_.left_until_done();
         return self.completion_.left_until_done();
 //|     }
@@ -677,8 +676,7 @@ impl tr_torrent {
 //|     [[nodiscard]] auto size_when_done() const
 //|     {
 impl tr_torrent {
-    // [deviation: torrent.010]
-    pub fn size_when_done(&mut self) -> u64 {
+    pub fn size_when_done(&self) -> u64 {
 //|         return completion_.size_when_done();
         return self.completion_.size_when_done();
 //|     }
@@ -2810,7 +2808,8 @@ pub struct tr_torrent {
     // [deviation: torrent.550]
     pub name_c_: CStrTemp,
     // [deviation: torrent.352] NUL-terminated copies of owned strings that C reads (D-106(b)), refreshed where the string changes.
-    pub error_c_: CStrTemp,
+    // refreshed by `stats(&self)` (BUG-11a), hence the lock; the pointer handed out stays valid until the next stats call, as before.
+    pub error_c_: std::sync::Mutex<CStrTemp>,
     pub comment_c_: CStrTemp,
     pub creator_c_: CStrTemp,
     pub source_c_: CStrTemp,
@@ -3291,9 +3290,8 @@ fn tr_torrentGetSeedRatioBytes(tor: *const tr_torrent, setme_left: *mut u64, set
         // SAFETY: tor is a live torrent (upstream contract).
         let uploaded = unsafe { (*tor).bytes_uploaded_.ever() };
 //|         auto const baseline = tor->size_when_done();
-        // [deviation: torrent.202] `size_when_done()` takes `&mut self` (DEV torrent.010), so the const pointer is cast for the call.
-        // SAFETY: tor is a live torrent (upstream contract); the completion state is only read.
-        let baseline = unsafe { (*tor.cast_mut()).size_when_done() };
+        // SAFETY: tor is a live torrent (upstream contract).
+        let baseline = unsafe { (*tor).size_when_done() };
 //|         auto const goal = baseline * *seed_ratio;
         let goal: f64 = (baseline as f64) * seed_ratio;
 //|
@@ -5328,8 +5326,7 @@ return tr_isTorrent(tor) && unsafe { (*tor).is_running() } && tr_announcerCanMan
 //| tr_stat tr_torrent::stats() const
 //| {
 impl tr_torrent {
-// [deviation: torrent.350] receiver is `&mut self` (upstream `const`): `completion_.left_until_done()`, `percent_done()` and `size_when_done()` take `&mut self` in the Rust completion (completion.rs:157,186,542); the stats are still only read.
-pub fn stats(&mut self) -> tr_stat {
+pub fn stats(&self) -> tr_stat {
 //|     static auto constexpr IsStalled = [](tr_torrent const* const tor, std::optional<size_t> idle_secs)
 //|     {
 // [deviation: torrent.351] the captureless `IsStalled` lambda becomes a nested fn with the same body (R4.16 form).
@@ -5373,8 +5370,11 @@ stats.idleSecs = match idle_seconds { Some(secs) => secs as i64, None => -1 };
 stats.isStalled = IsStalled(self as *const tr_torrent, idle_seconds);
 //|     stats.errorString = this->error().errmsg().c_str();
 // [deviation: torrent.352] NUL-terminated copy error_c_ (D-106(b)), refreshed on every stats call.
-self.error_c_ = c_str(self.error__2().errmsg());
-stats.errorString = self.error_c_.as_ptr();
+{
+    let mut error_c = self.error_c_.lock().unwrap_or_else(|e| e.into_inner());
+    *error_c = c_str(self.error__2().errmsg());
+    stats.errorString = error_c.as_ptr();
+}
 //|
 //|     stats.peersConnected = swarm_stats.peer_count;
 stats.peersConnected = swarm_stats.peer_count;
