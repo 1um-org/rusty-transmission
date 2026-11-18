@@ -30,12 +30,12 @@ pub struct TestInfo {
 }
 
 impl TestInfo {
-    /// `char const*`, NUL-terminated and valid for the process lifetime (`cstr_to_sv` it).
-    pub fn test_suite_name(&self) -> *const std::os::raw::c_char {
-        self.suite.as_ptr()
+    /// `char const*` as a borrowed C string (`.to_bytes()` gives the `string_view`).
+    pub fn test_suite_name(&self) -> &CStr {
+        &self.suite
     }
-    pub fn name(&self) -> *const std::os::raw::c_char {
-        self.name.as_ptr()
+    pub fn name(&self) -> &CStr {
+        &self.name
     }
     pub fn suite_str(&self) -> &str {
         self.suite.to_str().unwrap_or("")
@@ -991,11 +991,7 @@ mod tests {
         run_test("Suite", "name", || {
             let i = current_test_info();
             assert_eq!(i.suite_str(), "Suite");
-            // SAFETY: NUL-terminated CString owned by the leaked TestInfo.
-            assert_eq!(
-                unsafe { super::super::strings::cstr_to_sv(i.name()) },
-                b"name"
-            );
+            assert_eq!(i.name().to_bytes(), b"name");
         });
         let t = TempDir();
         assert!(t.starts_with(b"/") && t.ends_with(b"/"));

@@ -91,14 +91,12 @@ pub fn depthFirstWalk(path: *const c_char, func: &mut dyn FnMut(*const c_char)) 
 //|     if (auto const info = tr_sys_path_get_info(path); info && info->isFolder())
 //|     {
 {
-    // SAFETY: `path` is a NUL-terminated C string supplied by the caller, as in upstream.
-    let info = tr_sys_path_get_info(unsafe { cstr_to_sv(path) }, 0, None);
+    let info = tr_sys_path_get_info(c_sv(path), 0, None);
     if info.is_some() && info.as_ref().unwrap().isFolder() {
 //|         if (auto const odir = tr_sys_dir_open(path); odir != TR_BAD_SYS_DIR)
 //|         {
 {
-    // SAFETY: `path` is a NUL-terminated C string supplied by the caller, as in upstream.
-    let odir = tr_sys_dir_open(unsafe { cstr_to_sv(path) }, None);
+    let odir = tr_sys_dir_open(c_sv(path), None);
     if odir != TR_BAD_SYS_DIR {
 //|             for (;;)
 //|             {
@@ -120,8 +118,7 @@ let name_sv: &[u8] = name.to_bytes();
 if sv!(".") != name_sv && sv!("..") != name_sv {
 //|                     auto const child = fmt::format("{:s}/{:s}"sv, path, name);
 // [deviation: test_fixtures.001]
-// SAFETY: `path` and `name` are NUL-terminated C strings.
-let child = format!("{}/{}", B(unsafe { cstr_to_sv(path) }), B(name_sv)).into_bytes();
+let child = format!("{}/{}", B(c_sv(path)), B(name_sv)).into_bytes();
 //|                     depthFirstWalk(child.c_str(), func);
 depthFirstWalk(c_str(&child).as_ptr(), func);
 //|                 }
@@ -321,12 +318,10 @@ impl Sandbox {
 //|         if (auto* const path = getenv("TMPDIR"); path != nullptr)
 //|         {
         {
-            // SAFETY: getenv() is called with a NUL-terminated name.
-            let path: *mut c_char = unsafe { libc::getenv(c"TMPDIR".as_ptr()) };
-            if !path.is_null() {
+            let path = std::env::var_os("TMPDIR");
+            if let Some(path) = path {
 //|             return path;
-                // SAFETY: a non-null getenv() result is a NUL-terminated string.
-                return unsafe { cstr_to_sv(path) }.to_vec();
+                return path.as_encoded_bytes().to_vec();
 //|         }
             } }
 //|
@@ -350,8 +345,7 @@ impl Sandbox {
 //|             {
             if verbose {
 //|                 std::cerr << "cleanup: removing '" << filename << "'\n";
-                // SAFETY: `filename` is a NUL-terminated C string passed by depthFirstWalk().
-                eprint!("cleanup: removing '{}'\n", B(unsafe { cstr_to_sv(filename) }));
+                eprint!("cleanup: removing '{}'\n", B(c_sv(filename)));
 //|             }
             }
 //|
@@ -401,13 +395,11 @@ impl SandboxedTest {
 //|         auto const* i = ::testing::UnitTest::GetInstance()->current_test_info();
         let i = current_test_info();
 //|         auto child = std::string(i->test_suite_name());
-        // SAFETY: test_suite_name() is a NUL-terminated string owned by the test registry.
-        let mut child = unsafe { cstr_to_sv(i.test_suite_name()) }.to_vec();
+        let mut child = i.test_suite_name().to_bytes().to_vec();
 //|         child += '_';
         child.push(b'_');
 //|         child += i->name();
-        // SAFETY: name() is a NUL-terminated string owned by the test registry.
-        child.extend_from_slice(unsafe { cstr_to_sv(i.name()) });
+        child.extend_from_slice(i.name().to_bytes());
 //|         return child;
         return child;
 //|     }
@@ -500,8 +492,7 @@ impl SandboxedTest {
         let tmperr = errno();
 //|
 //|         buildParentDir(tmpl);
-        // SAFETY: `tmpl` is a NUL-terminated path supplied by the caller.
-        SandboxedTest::buildParentDir(unsafe { cstr_to_sv(tmpl) });
+        SandboxedTest::buildParentDir(c_sv(tmpl));
 //|
 //|         auto error = tr_error{};
         let mut error = tr_error::new();
@@ -520,8 +511,7 @@ impl SandboxedTest {
 //|                 fmt::arg("error", error.message()),
 //|                 fmt::arg("error_code", error.code()));
             // [deviation: test_fixtures.004]
-            // SAFETY: `tmpl` is a NUL-terminated path supplied by the caller.
-            print!("Couldn't create '{path}': {error} ({error_code})\n", path = B(unsafe { cstr_to_sv(tmpl) }), error = B(error.message()), error_code = error.code());
+            print!("Couldn't create '{path}': {error} ({error_code})\n", path = B(c_sv(tmpl)), error = B(error.message()), error_code = error.code());
 //|         }
         }
 //|         sync();
@@ -577,8 +567,7 @@ impl SandboxedTest {
 impl SandboxedTest {
     pub(crate) fn createFileWithContents__3(path: &[u8], payload: *const c_void) {
 //|         createFileWithContents(path, payload, strlen(static_cast<char const*>(payload)));
-        // SAFETY: `payload` is a NUL-terminated string, as upstream requires.
-        SandboxedTest::createFileWithContents(path, payload, unsafe { libc::strlen(payload as *const c_char) });
+        SandboxedTest::createFileWithContents(path, payload, c_sv(payload as *const c_char).len());
 //|     }
     }
 }

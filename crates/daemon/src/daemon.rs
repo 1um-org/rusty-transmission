@@ -12,11 +12,7 @@ use std::ffi::{c_char, c_int};
 //| #include <cstdio>
 // [no-equivalent: #include of C/C++ standard library]
 use libc;
-// [deviation: daemon.251] the libc crate has no `stderr` static; C's stderr is declared here.
-extern "C" {
-    #[cfg_attr(target_os = "macos", link_name = "__stderrp")]
-    static stderr: *mut libc::FILE;
-}
+// [deviation: daemon.251] the libc crate has no `stderr` static; C's stderr comes from shim::strings::c_stderr_stream().
 //| #include <string>
 // [no-equivalent: #include of C++ standard library]
 //|
@@ -757,9 +753,8 @@ fn pumpLogMessages(log_stream: *mut libc::FILE) {
 //|     // 2. when running as a systemd unit, it's redirected to a socket
 //|     if (log_stream != stderr)
 //|     {
-    // [deviation: daemon.251] stderr is the extern static declared at the top of this file.
-    // SAFETY: stderr is the C runtime stream, valid for the whole process.
-    if log_stream != unsafe { stderr } {
+    // [deviation: daemon.251] stderr is shim::strings::c_stderr_stream().
+    if log_stream != shim::strings::c_stderr_stream() {
 //|         fflush(log_stream);
         // SAFETY: log_stream is the live FILE* given by the caller.
         unsafe { libc::fflush(log_stream); }
@@ -865,9 +860,8 @@ impl tr_daemon {
 //|
 //|     if (old_stream != nullptr && old_stream != stderr)
 //|     {
-    // [deviation: daemon.251] stderr is the extern static declared at the top of this file.
-    // SAFETY: stderr is the C stdio global; reading its pointer value is always valid.
-    if !old_stream.is_null() && old_stream != unsafe { stderr } {
+    // [deviation: daemon.251] stderr is shim::strings::c_stderr_stream().
+    if !old_stream.is_null() && old_stream != shim::strings::c_stderr_stream() {
 //|         fclose(old_stream);
         // SAFETY: old_stream was opened by an earlier reopen_log_file call and is not used after this close.
         unsafe { libc::fclose(old_stream) };
@@ -2044,8 +2038,8 @@ impl tr_daemon {
 //|     sd_notify(0, "STATUS=Closing transmission session...\n");
 // [no-equivalent: macro expands to nothing; WITH_SYSTEMD=OFF stub]
 //|     printf("Closing transmission session...");
-        // SAFETY: printf is called with a NUL-terminated literal that has no format directives.
-        unsafe { libc::printf(c"Closing transmission session...".as_ptr()) };
+        // [deviation: daemon.254] printf to C stdout becomes bprint! (the same C stdout stream, D-045); a failed write is recorded for output_exit_code
+        bprint!("Closing transmission session...");
 //|
 //|     watchdir.reset();
         watchdir = None;
@@ -2080,8 +2074,8 @@ impl tr_daemon {
         // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
         pumpLogMessages(unsafe { (*this).log_stream_ });
 //|     printf(" done.\n");
-        // SAFETY: printf is called with a NUL-terminated literal that has no format directives.
-        unsafe { libc::printf(c" done.\n".as_ptr()) };
+        // [deviation: daemon.254] printf to C stdout becomes bprint! (the same C stdout stream, D-045); a failed write is recorded for output_exit_code
+        bprint!(" done.\n");
 //|
 //|     /* shutdown */
 //| #ifdef HAVE_SYSLOG
@@ -2145,9 +2139,8 @@ impl tr_daemon {
 //|     {
         if *foreground && self.log_stream_.is_null() {
 //|         log_stream_ = stderr;
-            // [deviation: daemon.251] stderr is the extern static declared at the top of this file.
-            // SAFETY: stderr is the C runtime stream, valid for the whole process.
-            self.log_stream_ = unsafe { stderr };
+            // [deviation: daemon.251] stderr is shim::strings::c_stderr_stream().
+            self.log_stream_ = shim::strings::c_stderr_stream();
 //|     }
         }
 //|

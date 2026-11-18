@@ -404,22 +404,50 @@ extern "C" {
 
 static OUTPUT_FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-fn stdio_stream(err: bool) -> *mut libc::FILE {
-    // SAFETY: reading the C `stdout`/`stderr` globals is sound; the streams are never closed here.
-    unsafe {
-        if err {
-            stderr
-        } else {
-            stdout
-        }
+/// The C `stdout` stream (`FILE*`); `fflush(stdout)` and `fputc(.., stdout)` in the CLIs use it.
+pub fn c_stdout_stream() -> *mut libc::FILE {
+    // SAFETY: reading the C `stdout` global is sound; the stream is never closed here.
+    unsafe { stdout }
+}
+
+/// `fflush(stdout)`; a failure is ignored here and surfaces through `output_exit_code`.
+pub fn c_stdout_flush() {
+    let _ = c_stdout_write_impl(true, b"");
+}
+
+/// The C `stderr` stream (`FILE*`), for code that holds a `FILE*` log stream and compares it with stderr.
+pub fn c_stderr_stream() -> *mut libc::FILE {
+    // SAFETY: reading the C `stderr` global is sound; the stream is never closed here.
+    unsafe { stderr }
+}
+
+fn failed_write_error() -> std::io::Error {
+    OUTPUT_FAILED.store(true, std::sync::atomic::Ordering::Relaxed);
+    let e = std::io::Error::last_os_error();
+    if e.raw_os_error() == Some(0) {
+        std::io::Error::other("write failed")
+    } else {
+        e
     }
 }
 
-/// Writes `bytes` through the C stdio stream (D-045): `libc::fwrite`, so that output interleaves
-/// with `printf`/`fputs` exactly as upstream's `fmt::print` does. With `flush`, also `fflush`.
-/// A short write, a failed flush or a set `ferror` is an `io::Error` (SHIM-B11).
-fn c_stdio_write(err: bool, flush: bool, bytes: &[u8]) -> std::io::Result<()> {
-    let stream = stdio_stream(err);
+/// Writes `bytes` to stderr through `std::io` (unbuffered, like C `stderr`, so it keeps its place
+/// among the C-stdio `stderr` writers: D-045). A failed write or flush is an `io::Error` (SHIM-B11).
+fn std_stderr_write(bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut e = std::io::stderr().lock();
+    let r = e.write_all(bytes).and_then(|()| e.flush());
+    if r.is_err() {
+        OUTPUT_FAILED.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    r
+}
+
+/// Writes `bytes` through the C stdio `stdout` stream (D-045): `libc::fwrite`, so that output
+/// interleaves with `printf`/`fputc`/`fflush` of the callers that still use C stdio (`show`).
+/// With `flush`, also `fflush`. A short write, a failed flush or a set `ferror` is an `io::Error`.
+fn c_stdout_write_impl(flush: bool, bytes: &[u8]) -> std::io::Result<()> {
+    let stream = c_stdout_stream();
     // SAFETY: `bytes` is valid for `bytes.len()` reads; `stream` is the process's valid `FILE*`.
     let ok = unsafe {
         (bytes.is_empty()
@@ -430,13 +458,15 @@ fn c_stdio_write(err: bool, flush: bool, bytes: &[u8]) -> std::io::Result<()> {
     if ok {
         return Ok(());
     }
-    OUTPUT_FAILED.store(true, std::sync::atomic::Ordering::Relaxed);
-    let e = std::io::Error::last_os_error();
-    Err(if e.raw_os_error() == Some(0) {
-        std::io::Error::other("write failed")
+    Err(failed_write_error())
+}
+
+fn c_stdio_write(err: bool, flush: bool, bytes: &[u8]) -> std::io::Result<()> {
+    if err {
+        std_stderr_write(bytes)
     } else {
-        e
-    })
+        c_stdout_write_impl(flush, bytes)
+    }
 }
 
 /// Records a failed write to an output stream for [`output_exit_code`] (D-1612), for writers

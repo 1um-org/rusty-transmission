@@ -10,11 +10,7 @@ use crate::*;
 //| #include <cstdio>
 // [no-equivalent: #include of C/C++ standard library]
 use libc;
-// [deviation: create.001] the libc crate has no `stdout` static; C's stdout is declared here (as daemon.251 does for stderr), used by `fflush(stdout)`.
-extern "C" {
-    #[cfg_attr(target_os = "macos", link_name = "__stdoutp")]
-    static stdout: *mut libc::FILE;
-}
+// [deviation: create.001] the libc crate has no `stdout` static; C's stdout is flushed through shim::strings::c_stdout_flush().
 //| #include <cstdlib> // for strtoul()
 // [no-equivalent: #include of C/C++ standard library]
 use std::ffi::c_char;
@@ -626,8 +622,7 @@ fn tr_main(args: &[&std::ffi::CStr]) -> i32 {
             // [deviation: create.020] fmt::print becomes bprint! (libraries.md 5.1).
             bprint!("\rPiece {}/{} ...", current, total);
 //|             fflush(stdout);
-            // SAFETY: stdout is the C runtime's stream, declared above; fflush only flushes it.
-            unsafe { libc::fflush(stdout) };
+            libtransmission::shim::strings::c_stdout_flush();
 //|             last = current;
             last = Some(current);
 //|         }

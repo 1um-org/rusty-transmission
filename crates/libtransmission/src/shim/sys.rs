@@ -19,8 +19,7 @@ fn errno_location() -> *mut i32 {
 pub type evutil_socket_t = std::ffi::c_int;
 
 pub fn errno() -> i32 {
-    // SAFETY: errno_location returns the thread's own errno slot.
-    unsafe { *errno_location() }
+    std::io::Error::last_os_error().raw_os_error().unwrap_or(0)
 }
 
 pub fn set_errno(v: i32) {

@@ -114,24 +114,32 @@ pub struct system_clock;
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
 pub struct steady_clock;
 
-fn clock_nanos(id: libc::clockid_t) -> i64 {
-    let mut ts = libc::timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    // SAFETY: ts is a valid out-pointer.
-    unsafe { libc::clock_gettime(id, &mut ts) };
-    ts.tv_sec as i64 * 1_000_000_000 + ts.tv_nsec as i64
+/// Origin of the steady clock: the first reading maps to `STEADY_BASE_NS`, later ones add the
+/// `Instant` elapsed time. The offset keeps "now minus a long duration" non-negative, as with a
+/// `CLOCK_MONOTONIC` that counts from boot. Only differences of steady readings are meaningful.
+static STEADY_ORIGIN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+const STEADY_BASE_NS: i64 = 86_400 * 1_000_000_000;
+
+fn steady_nanos() -> i64 {
+    let origin = *STEADY_ORIGIN.get_or_init(std::time::Instant::now);
+    STEADY_BASE_NS.saturating_add(sat(origin.elapsed().as_nanos() as i128))
+}
+
+fn system_nanos() -> i64 {
+    match std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
+        Ok(d) => sat(d.as_nanos() as i128),
+        Err(e) => -sat(e.duration().as_nanos() as i128),
+    }
 }
 
 impl Clock for system_clock {
     fn now_nanos() -> i64 {
-        clock_nanos(libc::CLOCK_REALTIME)
+        system_nanos()
     }
 }
 impl Clock for steady_clock {
     fn now_nanos() -> i64 {
-        clock_nanos(libc::CLOCK_MONOTONIC)
+        steady_nanos()
     }
 }
 
@@ -228,8 +236,7 @@ impl<C, D: ChronoDuration> SubAssign<D> for time_point<C> {
 
 /// `time(nullptr)`.
 pub fn time_now() -> i64 {
-    // SAFETY: null is allowed.
-    unsafe { libc::time(std::ptr::null_mut()) as i64 }
+    system_nanos().div_euclid(1_000_000_000)
 }
 
 #[cfg(test)]
