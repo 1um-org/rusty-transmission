@@ -347,6 +347,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: mark the ~119 `tr_session*` fns and the listed helpers `unsafe fn` with `# Safety`; `tr_sessionGetAllTorrents` returns `Vec`; mediator `timer_maker(&self) -> &dyn TimerMaker`; `session_c_bytes_or_empty -> Option<&CStr>`.
 - Where: `session.rs:199, 365, 387, 486, 708, 792-819, 3880, 3939, 4399-7917, 5603, 6817-6828`; callers in rpcimpl, daemon, utils, tests.
 - Low (mechanical; count-unsafe grows by the `unsafe fn` markers: recorded exception, removed by RW-17) · G0 (+`compile_fail` doctest) · BUG-15a · n · haiku · M
+- Status (C46, D-5200): done on branch C46-BUG55a; deferred: mediator timer_maker (RW-17).
 
 ### BUG-55b peer_mgr facade soundness, step 1: PM-B9 (step 2 = RW-15) (done, C40)
 - What: mark the ~30 raw-pointer `pub fn`s `unsafe fn` with `# Safety`; `tr_peerMgrTorrentAvailability(&tr_torrent, &mut [i8])`, `tr_peerMgrAddPex(.., &[tr_pex])` now (slice versions are local).
