@@ -335,7 +335,7 @@ TEST_F!(UtilsTest, strvConvertUtf8Fuzz, |this| {
 //|         buf.resize(tr_rand_int(4096U));
         buf.resize(tr_rand_int::<u32>(4096) as usize, 0);
 //|         tr_rand_buffer(std::data(buf), std::size(buf));
-        tr_rand_buffer(buf.as_mut_ptr() as *mut c_void, buf.len());
+        tr_rand_buffer_slice(&mut buf);
 //|         auto const out = tr_strv_convert_utf8({ std::data(buf), std::size(buf) });
         let out = tr_strv_convert_utf8(&buf);
 //|         EXPECT_EQ(out, tr_strv_convert_utf8(out));

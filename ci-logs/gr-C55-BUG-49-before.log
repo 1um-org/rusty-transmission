@@ -1,0 +1,30 @@
+# before: base port e5c08de4, tests of the touched modules (filters in ../C55-BUG49-scratch/tests.sh). Note: this run still had the filter 'subprocess' in the wide list; those 4 subprocess tests fail only when run in parallel with the other filters (env/cwd races, base behaviour); the env runs below (subprocess_test included, --test-threads=4) pass.
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncArgs_0 ... FAILED
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncCwdExplicit_0 ... FAILED
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncCwdInherit_0 ... FAILED
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncEnv_0 ... FAILED
+thread 'tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncArgs_0' (3185) panicked at crates/libtransmission/src/shim/gtest.rs:680:5:
+Child process setup failed: No such file or directory (2) 2
+[  FAILED  ] Subprocess/SubprocessTest.SpawnAsyncArgs/0 (11 failure(s))
+thread 'tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncCwdExplicit_0' (3187) panicked at crates/libtransmission/src/shim/gtest.rs:680:5:
+Child process setup failed: No such file or directory (2) 2
+[  FAILED  ] Subprocess/SubprocessTest.SpawnAsyncCwdExplicit/0 (6 failure(s))
+thread 'tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncCwdInherit_0' (3189) panicked at crates/libtransmission/src/shim/gtest.rs:680:5:
+Child process setup failed: No such file or directory (2) 2
+[  FAILED  ] Subprocess/SubprocessTest.SpawnAsyncCwdInherit/0 (6 failure(s))
+thread 'tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncEnv_0' (3193) panicked at crates/libtransmission/src/shim/gtest.rs:680:5:
+Child process setup failed: No such file or directory (2) 2
+[  FAILED  ] Subprocess/SubprocessTest.SpawnAsyncEnv/0 (16 failure(s))
+test result: FAILED. 292 passed; 4 failed; 0 ignored; 0 measured; 817 filtered out; finished in 245.47s
+error: test failed, to rerun pass `-p libtransmission --lib`
+== log_queue
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+== difftest
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.42s
+== env run 1
+test result: ok. 53 passed; 0 failed; 0 ignored; 0 measured; 1060 filtered out; finished in 2.41s
+== env run 2
+test result: ok. 53 passed; 0 failed; 0 ignored; 0 measured; 1060 filtered out; finished in 2.34s

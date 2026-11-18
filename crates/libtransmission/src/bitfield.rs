@@ -794,13 +794,6 @@ impl tr_bitfield {
 //| }
     }
 }
-impl tr_bitfield {
-    // [no-equivalent: BUG-49 raw-pointer form of set_raw_slice, kept for call sites in files other units own (resume.rs, handshake.rs, peer_msgs.rs, difftest-peer)]
-    pub fn set_raw(&mut self, raw: *const u8, byte_count: usize) {
-        // SAFETY: raw points to byte_count bytes, as the caller guarantees in upstream.
-        self.set_raw_slice(unsafe { shim::slice_from_raw_parts(raw, byte_count) });
-    }
-}
 //|
 //| void tr_bitfield::set_from_bools(bool const* flags, size_t n)
 //| {
@@ -839,13 +832,6 @@ impl tr_bitfield {
 //|     set_true_count(true_count);
         self.set_true_count(true_count);
 //| }
-    }
-}
-impl tr_bitfield {
-    // [no-equivalent: BUG-49 raw-pointer form of set_from_bool_slice, kept for call sites in files other units own (completion.rs, difftest-peer)]
-    pub fn set_from_bools(&mut self, flags: *const bool, n: usize) {
-        // SAFETY: flags points to n bools, as upstream requires.
-        self.set_from_bool_slice(unsafe { shim::slice_from_raw_parts(flags, n) });
     }
 }
 //|

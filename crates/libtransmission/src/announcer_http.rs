@@ -90,7 +90,7 @@ fn verboseLog(description: &[u8], direction: tr_direction, message: &[u8]) {
 //|     if (static bool const verbose = tr_env_key_exists("TR_CURL_VERBOSE"); !verbose)
 //|     {
 {
-    static verbose: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| tr_env_key_exists(c"TR_CURL_VERBOSE".as_ptr()));
+    static verbose: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| tr_env_key_exists_cstr(c"TR_CURL_VERBOSE"));
     if !*verbose {
 //|         return;
         return;

@@ -184,9 +184,7 @@ TEST_F!(
 // [A03-B12] create_empty_files logs a warning when it cannot create the zero-byte file (here "sub" is a regular file).
 const C30_ZERO_FILE_TORRENT: &[u8] = b"d4:infod5:filesld6:lengthi0e4:pathl3:sub5:z.dateed6:lengthi16384e4:pathl1:aeee4:name4:tdir12:piece lengthi16384e6:pieces20:xxxxxxxxxxxxxxxxxxxxee";
 TEST_F!(SessionTest, c30Bug12CreateEmptyFilesLogsFailure, |this| {
-    use crate::log::{
-        tr_logFreeQueue, tr_logGetLevel, tr_logGetQueue, tr_logSetLevel, tr_logSetQueueEnabled,
-    };
+    use crate::log::{tr_logGetLevel, tr_logGetQueue_vec, tr_logSetLevel, tr_logSetQueueEnabled};
     let session = this.session_;
     let mut ctor = tr_ctorNew(this.session());
     let uv = &mut ctor;
@@ -223,17 +221,11 @@ TEST_F!(SessionTest, c30Bug12CreateEmptyFilesLogsFailure, |this| {
         unsafe { (*tor).create_empty_files() };
     });
     let mut found = false;
-    let q = tr_logGetQueue();
-    let mut p = q;
-    while !p.is_null() {
-        // SAFETY: p walks the list returned by tr_logGetQueue, freed only after the loop.
-        let m = unsafe { &*p };
+    for m in &tr_logGetQueue_vec() {
         if String::from_utf8_lossy(&m.message).contains("z.dat") {
             found = true;
         }
-        p = m.next;
     }
-    tr_logFreeQueue(q);
     tr_logSetQueueEnabled(false);
     tr_logSetLevel(old_level);
     EXPECT_TRUE!(found);

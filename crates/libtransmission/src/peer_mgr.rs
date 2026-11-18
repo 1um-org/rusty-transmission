@@ -1547,7 +1547,7 @@ pub fn pad(&self, setme: &mut [u8]) -> usize {
 //|         auto const len = tr_rand_int(maxlen);
 let len = tr_rand_int(setme.len());
 //|         tr_rand_buffer(setme, len);
-tr_rand_buffer(setme.as_mut_ptr() as *mut c_void, len);
+tr_rand_buffer_slice(&mut setme[..len]);
 //|         return len;
 return len;
 //|     }
@@ -1795,7 +1795,7 @@ let buf_src = buf;
 // SAFETY: buf has two elements, so the output pointer is valid for both writes.
 unsafe { shim::transform(&buf_src, buf.as_mut_ptr(), |p| libc::htons(*p)) };
 //|         canonical_priority_ = tr_crc32c(reinterpret_cast<uint8_t*>(std::data(buf)), std::size(buf) * sizeof(uint16_t));
-self.canonical_priority_ = tr_crc32c(buf.as_ptr() as *const c_void, buf.len().wrapping_mul(std::mem::size_of::<u16>()));
+self.canonical_priority_ = tr_crc32c_slice(&[buf[0].to_ne_bytes(), buf[1].to_ne_bytes()].concat());
 //|         return;
 return;
 //|     }
@@ -1871,7 +1871,7 @@ i += 1;
 } }
 //|
 //|     canonical_priority_ = tr_crc32c(reinterpret_cast<uint8_t*>(std::data(buf)), address_size * 2U);
-self.canonical_priority_ = tr_crc32c(buf.as_ptr() as *const c_void, address_size.wrapping_mul(2) as usize);
+self.canonical_priority_ = tr_crc32c_slice(&buf[..address_size.wrapping_mul(2) as usize]);
 //| }
 } }
 //|

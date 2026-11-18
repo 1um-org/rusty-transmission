@@ -888,14 +888,11 @@ TEST!(Bitfield, invariantsBug05, {
     EXPECT_TRUE!(zero.count() <= zero.size());
 });
 
-// BUG-49 (A12-B1): the slice forms are the safe API, the raw-pointer forms delegate to them
+// BUG-49 (A12-B1): the slice forms are the safe API (the raw-pointer forms were deleted)
 TEST!(Bitfield, sliceApiBug49, {
     let mut bf = tr_bitfield::new(10);
     bf.set_raw_slice(&[0xff, 0xff, 0xff]);
     EXPECT_EQ!(10usize, bf.count());
-    let mut bf2 = tr_bitfield::new(10);
-    bf2.set_raw(bf_bytes_ptr(), 3);
-    EXPECT_EQ!(10usize, bf2.count());
     let mut bf3 = tr_bitfield::new(0);
     bf3.set_from_bool_slice(&[true, false, true, true]);
     EXPECT_EQ!(3usize, bf3.count());
@@ -903,7 +900,3 @@ TEST!(Bitfield, sliceApiBug49, {
     EXPECT_FALSE!(bf3.test(1));
     EXPECT_TRUE!(bf3.test(3));
 });
-fn bf_bytes_ptr() -> *const u8 {
-    static BYTES: [u8; 3] = [0xff, 0xff, 0xff];
-    BYTES.as_ptr()
-}

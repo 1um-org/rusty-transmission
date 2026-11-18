@@ -447,7 +447,7 @@ impl tr_verify_worker {
                     bytes_this_pass = num_read;
 //|                 sha.add(std::data(buffer), bytes_this_pass);
                     // [deviation: verify.001]
-                    sha.add(buffer.as_ptr().cast(), bytes_this_pass as usize);
+                    sha.add_slice(&buffer[..bytes_this_pass as usize]);
 //|             }
                 }
 //|         }

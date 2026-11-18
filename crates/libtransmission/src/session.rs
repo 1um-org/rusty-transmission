@@ -4091,7 +4091,7 @@ pub fn tr_peerIdInit() -> tr_peer_id_t {
 //|     auto total = 0;
     let mut total: i32 = 0;
 //|     tr_rand_buffer(it, end - it);
-    tr_rand_buffer(peer_id[it..].as_mut_ptr() as *mut c_void, end - it);
+    tr_rand_buffer_slice(&mut peer_id[it..]);
 //|     while (it + 1 < end)
     while it + 1 < end {
 //|     {
@@ -8823,21 +8823,13 @@ pub(crate) mod bug14_tests {
     pub(crate) fn log_begin() {
         tr_logSetQueueEnabled(true);
         tr_logSetLevel(TR_LOG_DEBUG);
-        tr_logFreeQueue(tr_logGetQueue());
+        let _ = tr_logGetQueue_vec();
     }
 
     // the (level, message) pairs queued since log_begin
     pub(crate) fn log_take() -> Vec<(i32, String)> {
-        let queue = tr_logGetQueue();
-        let mut out = Vec::new();
-        let mut node = queue;
-        while !node.is_null() {
-            // SAFETY: node walks the list just returned by tr_logGetQueue, which owns the entries until tr_logFreeQueue below.
-            let m = unsafe { &*node };
-            out.push((m.level.0 as i32, String::from_utf8_lossy(&m.message).to_string()));
-            node = m.next;
-        }
-        tr_logFreeQueue(queue);
+        let out: Vec<(i32, String)> =
+            tr_logGetQueue_vec().iter().map(|m| (m.level.0 as i32, String::from_utf8_lossy(&m.message).to_string())).collect();
         tr_logSetQueueEnabled(false);
         tr_logSetLevel(TR_LOG_ERROR);
         out

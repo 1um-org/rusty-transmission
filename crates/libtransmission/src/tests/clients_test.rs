@@ -191,7 +191,7 @@ peer_id[..input.len()].copy_from_slice(&input);
 //|         auto buf = std::array<char, 128>{};
 let mut buf = [0u8; 128];
 //|         tr_clientForId(buf.data(), buf.size(), peer_id);
-tr_clientForId(buf.as_mut_ptr() as *mut c_char, buf.len(), peer_id);
+tr_clientForId_buf(&mut buf, peer_id);
 //|     }
 }
 //| }
@@ -210,7 +210,7 @@ let mut peer_id = tr_rand_obj::<tr_peer_id_t>();
 //|         auto buf = std::array<char, 128>{};
 let mut buf = [0u8; 128];
 //|         tr_clientForId(buf.data(), buf.size(), peer_id);
-tr_clientForId(buf.as_mut_ptr() as *mut c_char, buf.len(), peer_id);
+tr_clientForId_buf(&mut buf, peer_id);
 //|     }
 i = i.wrapping_add(1);
     }
@@ -225,7 +225,7 @@ i = i.wrapping_add(1);
 TEST!(Client, phase4_clientForId_equal_range_prefix_pairs, {
     let name = |id: &[u8; 20]| -> Vec<u8> {
         let mut buf = [0u8; 128];
-        tr_clientForId(buf.as_mut_ptr() as *mut c_char, buf.len(), *id);
+        tr_clientForId_buf(&mut buf, *id);
         let end = buf.iter().position(|&c| c == 0).unwrap();
         buf[..end].to_vec()
     };
@@ -257,14 +257,14 @@ TEST!(Client, phase6_clientForId_truncates_inside_buffer, {
     ];
     for id in ids {
         let mut full = [0u8; 64];
-        tr_clientForId(full.as_mut_ptr() as *mut c_char, full.len(), *id);
+        tr_clientForId_buf(&mut full, *id);
         let full_len = full.iter().position(|&c| c == 0).unwrap();
         // decodeShad0wClient ends with upstream's `buf[-1] = '\0'`, which drops the last byte written: its
         // untrimmed text is one byte longer (the trailing '.'), and a truncated name loses one more byte
         let (untrimmed_len, trim) = if id == b"S58B-----abcdefghijk" { (full_len + 1, 1) } else { (full_len, 0) };
         for buflen in 1..=full_len + 2 {
             let mut buf = [0xAAu8; 64];
-            tr_clientForId(buf.as_mut_ptr() as *mut c_char, buflen, *id);
+            tr_clientForId_buf(&mut buf[..buflen], *id);
             let end = buf[..buflen].iter().position(|&c| c == 0).unwrap();
             EXPECT_EQ!(std::cmp::min(untrimmed_len, buflen - 1).saturating_sub(trim), end);
             EXPECT_EQ!(full[..end].to_vec(), buf[..end].to_vec());

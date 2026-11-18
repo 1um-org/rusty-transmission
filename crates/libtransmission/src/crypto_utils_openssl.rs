@@ -65,7 +65,7 @@ use crate::utils::*;
 // [no-equivalent: anonymous namespace; items are private]
 //| void log_openssl_error(char const* file, int line)
 //| {
-fn log_openssl_error(file: *const c_char, line: i32, stack: &ErrorStack) {
+fn log_openssl_error(file: &'static str, line: i32, stack: &ErrorStack) {
 //|     if (!tr_logLevelIsActive(TR_LOG_ERROR))
 //|     {
     if !tr_logLevelIsActive(TR_LOG_ERROR) {
@@ -115,7 +115,7 @@ fn log_openssl_error(file: *const c_char, line: i32, stack: &ErrorStack) {
 //|             fmt::arg("error", std::data(buf)),
 //|             fmt::arg("error_code", error_code)));
     // [deviation: crypto_utils_openssl.001]
-    tr_logAddMessage(
+    tr_logAddMessage_str(
         file,
         line as i64,
         TR_LOG_ERROR,
@@ -237,7 +237,7 @@ impl tr_sha1 {
 //| {
 //|     digest_add_bytes(handle_, data, data_length);
 //| }
-// [no-equivalent: BUG-49 (A12-B1) slice form of tr_sha1::add; the raw-pointer add stays for callers in files other units own]
+// [no-equivalent: BUG-49 (A12-B1) slice form of tr_sha1::add; the raw-pointer tr_sha1::add stays for its caller makemeta.rs:958 (not editable in C55)]
 impl tr_sha1 {
     pub fn add_slice(&mut self, data: &[u8]) {
         self.handle_.update_bytes(data);
@@ -294,15 +294,10 @@ impl tr_sha256 {
 //| {
 //|     digest_add_bytes(handle_, data, data_length);
 //| }
-// [no-equivalent: BUG-49 (A12-B1) slice form of tr_sha256::add; the raw-pointer add stays for callers in files other units own]
+// [no-equivalent: BUG-49 (A12-B1) slice form of tr_sha256::add; the raw-pointer tr_sha256::add was deleted]
 impl tr_sha256 {
     pub fn add_slice(&mut self, data: &[u8]) {
         self.handle_.update_bytes(data);
-    }
-}
-impl tr_sha256 {
-    pub fn add(&mut self, data: *const c_void, data_length: usize) {
-        digest_add_bytes(&mut self.handle_, data, data_length);
     }
 }
 //|
@@ -389,14 +384,14 @@ pub fn tr_rand_buffer_crypto(buffer: *mut c_void, length: usize) -> bool {
     return tr_rand_buffer_crypto_slice(slice);
 }
 
-// [no-equivalent: BUG-49 (A12-B1) slice form of tr_rand_buffer_crypto, the safe API; the raw-pointer fn above delegates to it]
+// [no-equivalent: BUG-49 (A12-B1) slice form of tr_rand_buffer_crypto, the safe API; the raw-pointer fn above delegates to it and stays for its remaining caller tests/uns25_openssl_oracle.rs:116-127 (null buffer with length 0 is true) and tr_rand_buffer]
 pub fn tr_rand_buffer_crypto_slice(slice: &mut [u8]) -> bool {
     // [deviation: crypto_utils_openssl.008]
     // rand_bytes asserts len <= i32::MAX (RAND_bytes takes a C int): fill in i32::MAX chunks so a longer length does not panic (A12-B9, was crypto_utils_openssl.006)
     let mut ok = true;
     for chunk in slice.chunks_mut(i32::MAX as usize) {
         if let Err(stack) = openssl::rand::rand_bytes(chunk) {
-            log_openssl_error(concat!(file!(), "\0").as_ptr() as *const c_char, line!() as i32, &stack);
+            log_openssl_error(file!(), line!() as i32, &stack);
             ok = false;
         }
     }

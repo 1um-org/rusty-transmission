@@ -1031,7 +1031,7 @@ bitfield.set_has_all();
 //|     {
 else {
 //|         bitfield.set_raw(reinterpret_cast<uint8_t const*>(std::data(raw)), std::size(raw));
-bitfield.set_raw(raw.as_ptr(), raw.len());
+bitfield.set_raw_slice(raw);
 //|     }
 }
 //| }
@@ -1308,7 +1308,7 @@ fn load_progress(map: &tr_variant__Map, helper: &mut tr_torrent__ResumeHelper) -
         if raw.unwrap().len() != blob_bytes {
             err = c"Invalid length for 'bitfield'".as_ptr();
         } else {
-            blocks.set_raw(raw.unwrap().as_ptr(), raw.unwrap().len());
+            blocks.set_raw_slice(raw.unwrap());
         }
 //|     }
     } else {

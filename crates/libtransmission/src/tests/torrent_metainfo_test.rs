@@ -198,7 +198,7 @@ TEST_F!(TorrentMetainfoTest, parseBencFuzz, |_this| {
 //|         buf.resize(tr_rand_int(1024U));
         buf.resize(tr_rand_int(1024u32) as usize, 0);
 //|         tr_rand_buffer(std::data(buf), std::size(buf));
-        tr_rand_buffer(buf.as_mut_ptr() as *mut c_void, buf.len());
+        tr_rand_buffer_slice(&mut buf);
 //|         // std::cerr << '[' << tr_base64_encode({ std::data(buf), std::size(buf) }) << ']' << std::endl;
 //|
 //|         auto tm = tr_torrent_metainfo{};

@@ -536,6 +536,7 @@ pub fn tr_logSetQueueEnabled(is_enabled: bool) {
 //|
 //| tr_log_message* tr_logGetQueue()
 //| {
+// [no-equivalent: BUG-49 raw list form, kept only for its remaining caller tests/torrent_files_test.rs (not editable in C55); every other caller uses tr_logGetQueue_vec]
 pub fn tr_logGetQueue() -> *mut tr_log_message {
 //|     auto const lock = log_state.unique_lock();
     // [deviation: log.009]
@@ -575,6 +576,7 @@ pub fn tr_logGetQueue_vec() -> Vec<tr_log_message> {
 }
 //| void tr_logFreeQueue(tr_log_message* freeme)
 //| {
+// [no-equivalent: BUG-49 frees the list of tr_logGetQueue; kept only for tests/torrent_files_test.rs]
 pub fn tr_logFreeQueue(mut freeme: *mut tr_log_message) {
 //|     while (freeme != nullptr)
 //|     {
@@ -760,25 +762,6 @@ pub fn tr_logAddMessage_str(file: &'static str, line: i64, level: tr_log_level, 
 //|     errno = err;
     set_errno(err);
 //| }
-}
-// [no-equivalent: BUG-49 raw-pointer form of tr_logAddMessage_str, kept for call sites in files other units own (peer_msgs.rs:960); log.010]
-/// Interns the NUL-terminated `file` for the life of the process (so the repeat map key never dangles) and logs through `tr_logAddMessage_str`.
-pub fn tr_logAddMessage(file: *const c_char, line: i64, level: tr_log_level, msg: Vec<u8>, name: &[u8]) {
-    static interned: std::sync::Mutex<BTreeMap<Vec<u8>, &'static str>> = std::sync::Mutex::new(BTreeMap::new());
-    // SAFETY: file is a NUL-terminated source path (__FILE__), as upstream assumes; it is copied below.
-    let bytes: &[u8] = unsafe { cstr_to_sv(file) };
-    let key: &'static str = {
-        let mut map = interned.lock().unwrap_or_else(|e| e.into_inner());
-        match map.get(bytes) {
-            Some(k) => k,
-            None => {
-                let leaked: &'static str = Box::leak(String::from_utf8_lossy(bytes).into_owned().into_boxed_str());
-                map.insert(bytes.to_vec(), leaked);
-                leaked
-            }
-        }
-    };
-    tr_logAddMessage_str(key, line, level, msg, name)
 }
 //|
 //| // ---

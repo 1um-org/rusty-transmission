@@ -169,7 +169,7 @@ let mut buf: [u8; 1024] = [0; 1024];
 //|         auto const len = static_cast<size_t>(tr_rand_int(1024U));
 let len: usize = tr_rand_int(1024u32) as usize;
 //|         tr_rand_buffer(std::data(buf), len);
-tr_rand_buffer(buf.as_mut_ptr() as *mut c_void, len);
+tr_rand_buffer_slice(&mut buf[..len]);
 //|         auto mm = tr_magnet_metainfo{};
 let mut mm = tr_magnet_metainfo::new();
 //|         EXPECT_FALSE(mm.parseMagnet({ std::data(buf), len }));

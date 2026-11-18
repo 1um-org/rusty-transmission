@@ -651,7 +651,7 @@ TEST_F!(CompletionTest, createPieceBitfield, |this| {
 //|     tr_bitfield pieces{ size_t{ block_info.piece_count() } };
     let mut pieces = tr_bitfield::new(block_info.piece_count() as usize);
 //|     pieces.set_raw(std::data(pieces_raw_bitfield), std::size(pieces_raw_bitfield));
-    pieces.set_raw(pieces_raw_bitfield.as_ptr(), pieces_raw_bitfield.len());
+    pieces.set_raw_slice(&pieces_raw_bitfield);
 //|     for (uint64_t i = 0; i < block_info.piece_count(); ++i)
 //|     {
     {

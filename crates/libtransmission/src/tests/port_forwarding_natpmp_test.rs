@@ -95,11 +95,7 @@ fn req_lifetime(req: &[u8]) -> u32 {
 
 fn drain_log(out: &mut Vec<String>) -> bool {
     let mut saw_failure = false;
-    let queue = tr_logGetQueue();
-    let mut node = queue;
-    while !node.is_null() {
-        // SAFETY: node is a live element of the list returned by tr_logGetQueue, freed below.
-        let m = unsafe { &*node };
+    for m in &tr_logGetQueue_vec() {
         if String::from_utf8_lossy(m.file).contains("port_forwarding_natpmp") {
             let mut text = String::from_utf8_lossy(&m.message).into_owned();
             // errno is whatever an earlier non-blocking recv left behind (the library never resets it): only a refused
@@ -113,9 +109,7 @@ fn drain_log(out: &mut Vec<String>) -> bool {
             saw_failure |= text.contains("failed");
             out.push(format!("log: {}", text));
         }
-        node = m.next;
     }
-    tr_logFreeQueue(queue);
     saw_failure
 }
 
@@ -250,7 +244,7 @@ fn natpmp_mock_gateway_transcript() {
     let old_level = tr_logGetLevel();
     tr_logSetLevel(TR_LOG_DEBUG);
     tr_logSetQueueEnabled(true);
-    let _ = tr_logGetQueue();
+    let _ = tr_logGetQueue_vec();
     let got = transcript();
     tr_logSetQueueEnabled(false);
     tr_logSetLevel(old_level);

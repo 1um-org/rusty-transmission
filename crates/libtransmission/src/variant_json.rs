@@ -497,14 +497,14 @@ return Some(handler.builder_.finish());
     let err_code = reader.GetParseErrorCode();
     if err_code == rapidjson::ParseErrorCode::kParseErrorDocumentEmpty {
 //|         error_.set(EINVAL, "No content");
-self.error_.set__3(libc::EINVAL, c"No content".as_ptr());
+self.error_.set__3_cstr(libc::EINVAL, c"No content");
 //|     }
     }
 //|     else if (err_code == rapidjson::kParseErrorTermination)
 //|     {
 else if err_code == rapidjson::ParseErrorCode::kParseErrorTermination {
 //|         error_.set(E2BIG, "Max stack depth reached; unable to continue parsing");
-self.error_.set__3(libc::E2BIG, c"Max stack depth reached; unable to continue parsing".as_ptr());
+self.error_.set__3_cstr(libc::E2BIG, c"Max stack depth reached; unable to continue parsing");
 //|     }
 }
 //|     else

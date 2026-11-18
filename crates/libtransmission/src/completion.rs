@@ -681,7 +681,7 @@ impl tr_completion {
             }
         }
 //|     pieces.set_from_bools(flags.get(), n);
-        pieces.set_from_bools(flags.as_ptr(), n);
+        pieces.set_from_bool_slice(&flags[..n]);
 //|
 //|     return pieces.raw();
         return pieces.raw();

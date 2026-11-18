@@ -125,22 +125,22 @@ pub struct tr_sha1 {
 }
 // [gap: variadic static member template digest(); one tuple parameter plus the glue traits tr_sha1__Arg / tr_sha1__Args, as R4.6 prescribes for tr_strbuf]
 pub trait tr_sha1__Arg {
-    fn data_and_size(&self) -> (*const c_void, usize);
+    fn bytes(&self) -> &[u8];
 }
 impl tr_sha1__Arg for [u8] {
-    fn data_and_size(&self) -> (*const c_void, usize) { (self.as_ptr() as *const c_void, self.len()) }
+    fn bytes(&self) -> &[u8] { self }
 }
 impl tr_sha1__Arg for Vec<u8> {
-    fn data_and_size(&self) -> (*const c_void, usize) { (self.as_ptr() as *const c_void, self.len()) }
+    fn bytes(&self) -> &[u8] { self }
 }
 impl<const K: usize> tr_sha1__Arg for [u8; K] {
-    fn data_and_size(&self) -> (*const c_void, usize) { (self.as_ptr() as *const c_void, self.len()) }
+    fn bytes(&self) -> &[u8] { self }
 }
 impl<const N: usize> tr_sha1__Arg for tr_strbuf<u8, N> {
-    fn data_and_size(&self) -> (*const c_void, usize) { (self.data__2() as *const c_void, self.size()) }
+    fn bytes(&self) -> &[u8] { self.sv() }
 }
 impl<T: tr_sha1__Arg + ?Sized> tr_sha1__Arg for &T {
-    fn data_and_size(&self) -> (*const c_void, usize) { (**self).data_and_size() }
+    fn bytes(&self) -> &[u8] { (**self).bytes() }
 }
 pub trait tr_sha1__Args {
     fn add_all(self, context: &mut tr_sha1);
@@ -149,7 +149,7 @@ macro_rules! tr_sha1__tuple_args {
     ($($T:ident $i:tt),*) => {
         impl<$($T: tr_sha1__Arg),*> tr_sha1__Args for ($($T,)*) {
             fn add_all(self, context: &mut tr_sha1) {
-                $( { let (data, size) = self.$i.data_and_size(); context.add(data, size); } )*
+                $( context.add_slice(self.$i.bytes()); )*
             }
         }
     };
@@ -209,22 +209,22 @@ pub struct tr_sha256 {
 }
 // [gap: variadic static member template digest(); one tuple parameter plus the glue traits tr_sha256__Arg / tr_sha256__Args, as R4.6 prescribes for tr_strbuf]
 pub trait tr_sha256__Arg {
-    fn data_and_size(&self) -> (*const c_void, usize);
+    fn bytes(&self) -> &[u8];
 }
 impl tr_sha256__Arg for [u8] {
-    fn data_and_size(&self) -> (*const c_void, usize) { (self.as_ptr() as *const c_void, self.len()) }
+    fn bytes(&self) -> &[u8] { self }
 }
 impl tr_sha256__Arg for Vec<u8> {
-    fn data_and_size(&self) -> (*const c_void, usize) { (self.as_ptr() as *const c_void, self.len()) }
+    fn bytes(&self) -> &[u8] { self }
 }
 impl<const K: usize> tr_sha256__Arg for [u8; K] {
-    fn data_and_size(&self) -> (*const c_void, usize) { (self.as_ptr() as *const c_void, self.len()) }
+    fn bytes(&self) -> &[u8] { self }
 }
 impl<const N: usize> tr_sha256__Arg for tr_strbuf<u8, N> {
-    fn data_and_size(&self) -> (*const c_void, usize) { (self.data__2() as *const c_void, self.size()) }
+    fn bytes(&self) -> &[u8] { self.sv() }
 }
 impl<T: tr_sha256__Arg + ?Sized> tr_sha256__Arg for &T {
-    fn data_and_size(&self) -> (*const c_void, usize) { (**self).data_and_size() }
+    fn bytes(&self) -> &[u8] { (**self).bytes() }
 }
 pub trait tr_sha256__Args {
     fn add_all(self, context: &mut tr_sha256);
@@ -233,7 +233,7 @@ macro_rules! tr_sha256__tuple_args {
     ($($T:ident $i:tt),*) => {
         impl<$($T: tr_sha256__Arg),*> tr_sha256__Args for ($($T,)*) {
             fn add_all(self, context: &mut tr_sha256) {
-                $( { let (data, size) = self.$i.data_and_size(); context.add(data, size); } )*
+                $( context.add_slice(self.$i.bytes()); )*
             }
         }
     };
@@ -1047,7 +1047,7 @@ pub fn tr_crc32c(data: *const c_void, count: usize) -> u32 {
 //| }
 }
 
-// [no-equivalent: BUG-49 (A12-B1) slice form of tr_crc32c, the safe API; the raw-pointer fn stays for peer_mgr.rs]
+// [no-equivalent: BUG-49 (A12-B1) slice form of tr_crc32c, the safe API; the raw-pointer tr_crc32c stays for its remaining caller tests/p6_u16_regress.rs:44-46, which pins the null-pointer result (null with count 5 is 0), an assertion a slice cannot express]
 pub fn tr_crc32c_slice(data: &[u8]) -> u32 {
     crc32c_table(data)
 }
@@ -1055,7 +1055,7 @@ pub fn tr_crc32c_slice(data: &[u8]) -> u32 {
 //| // fallback implementation in case the system crypto library's RNG fails
 //| void tr_rand_buffer_std(void* buffer, size_t length)
 //| {
-pub fn tr_rand_buffer_std(buffer: *mut c_void, length: usize) {
+// [gap: BUG-49 the raw-pointer form was deleted; tr_rand_buffer_std_slice below is the function]
 //|     static thread_local auto gen = std::mt19937{ std::random_device{}() };
 //|     static thread_local auto dist = std::uniform_int_distribution<unsigned long long>{};
 // [gap: the generator lives in tr_rand_buffer_std_slice, which does the walk below on chunks_mut; same draws]
@@ -1066,14 +1066,9 @@ pub fn tr_rand_buffer_std(buffer: *mut c_void, length: usize) {
 //|         auto const step = std::min(sizeof(tmp), static_cast<size_t>(end - walk));
 //|         walk = std::copy_n(reinterpret_cast<uint8_t const*>(&tmp), step, walk);
 //|     }
-    if length > 0 {
-        // SAFETY: buffer points to `length` writable bytes (caller contract, as upstream).
-        tr_rand_buffer_std_slice(unsafe { std::slice::from_raw_parts_mut(buffer as *mut u8, length) });
-    }
 //| }
-}
 //|
-// [no-equivalent: BUG-49 (A12-B1) slice form of tr_rand_buffer_std, the safe API; same generator draws as the raw-pointer fn (one u64 per 8 bytes)]
+// [no-equivalent: BUG-49 (A12-B1) slice form of tr_rand_buffer_std, the safe API; one u64 draw per 8 bytes]
 pub fn tr_rand_buffer_std_slice(buffer: &mut [u8]) {
     thread_local! {
         static gen_slice: std::cell::RefCell<std_mt19937> = std::cell::RefCell::new(std_mt19937::new(std_random_device::new().operator_call()));
@@ -1090,13 +1085,16 @@ pub fn tr_rand_buffer(buffer: *mut c_void, length: usize) {
 //|     {
     if !tr_rand_buffer_crypto(buffer, length) {
 //|         tr_rand_buffer_std(buffer, length);
-        tr_rand_buffer_std(buffer, length);
+        if length > 0 {
+            // SAFETY: buffer points to `length` writable bytes (caller contract, as upstream); BUG-49 the raw tr_rand_buffer_std was folded in here.
+            tr_rand_buffer_std_slice(unsafe { std::slice::from_raw_parts_mut(buffer as *mut u8, length) });
+        }
 //|     }
     }
 //| }
 }
 
-// [no-equivalent: BUG-49 (A12-B1) slice form of tr_rand_buffer, the safe API; the raw-pointer fn stays for session.rs, peer_mgr.rs, tr_dht.rs and tests]
+// [no-equivalent: BUG-49 (A12-B1) slice form of tr_rand_buffer, the safe API; the raw-pointer tr_rand_buffer stays for its remaining callers tr_dht.rs:420 (dht_random_bytes, a C callback), tr_salt_shaker (crypto_utils.rs), tests/makemeta_test.rs:92 and tests/web_utils_test.rs:416 (not editable in C55)]
 pub fn tr_rand_buffer_slice(buffer: &mut [u8]) {
     if !tr_rand_buffer_crypto_slice(buffer) {
         tr_rand_buffer_std_slice(buffer);
@@ -1146,8 +1144,6 @@ mod bug49_slice_tests {
         assert_eq!(a.finish(), b.finish());
         let mut a = tr_sha256::new();
         a.add_slice(b"abc");
-        let mut b = tr_sha256::new();
-        b.add(b"abc".as_ptr() as *const c_void, 3);
-        assert_eq!(a.finish(), b.finish());
+        assert_eq!(a.finish(), tr_sha256::digest((b"abc".as_slice(),)));
     }
 }

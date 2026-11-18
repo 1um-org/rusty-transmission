@@ -497,7 +497,7 @@ end = end.wrapping_sub(block_loc.byte.wrapping_add(block_len as u64).wrapping_su
 }
 //|
 //|         sha.add(begin, end - begin);
-sha.add(buffer[begin..end].as_ptr() as *const c_void, end.wrapping_sub(begin));
+sha.add_slice(&buffer[begin..end]);
 //|         n_bytes_checked += (end - begin);
 n_bytes_checked = n_bytes_checked.wrapping_add(end.wrapping_sub(begin));
 //|     }

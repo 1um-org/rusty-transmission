@@ -1193,7 +1193,7 @@ const Clients: [Client; 131] = [
 //|
 //| void tr_clientForId(char* buf, size_t buflen, tr_peer_id_t peer_id)
 //| {
-// [no-equivalent: BUG-49 (A12-B1) the buffer is a slice, so buflen is buf.len() and no write can leave it; the raw-pointer tr_clientForId below delegates here]
+// [no-equivalent: BUG-49 (A12-B1) the buffer is a slice, so buflen is buf.len() and no write can leave it; no raw-pointer form is kept]
 pub fn tr_clientForId_buf(buf: &mut [u8], peer_id: [u8; 20]) {
 // [upstream-bug: UB-clients-004]
 assert!(!buf.is_empty());
@@ -1321,12 +1321,4 @@ buf_append(&mut buf, &B(written));
 //|     }
 }
 //| }
-}
-
-// [no-equivalent: BUG-49 raw-pointer form of tr_clientForId_buf, kept for call sites in files other units own (handshake.rs, peer_msgs.rs)]
-/// `buflen` is clamped to the real length only by the caller's contract; prefer `tr_clientForId_buf`.
-pub fn tr_clientForId(buf: *mut c_char, buflen: usize, peer_id: [u8; 20]) {
-    assert!(buflen > 0);
-    // SAFETY: buf is non-null, valid for buflen writable bytes (buflen > 0 asserted above), and not accessed elsewhere during the call; every caller passes a local array of that length
-    tr_clientForId_buf(unsafe { std::slice::from_raw_parts_mut(buf as *mut u8, buflen) }, peer_id);
 }

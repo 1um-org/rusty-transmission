@@ -1193,7 +1193,7 @@ impl tr_handshake {
 //|     peer_io->read_bytes(std::data(reserved), std::size(reserved));
         (*peer_io).read_bytes(&mut reserved);
 //|     flags.set_raw(std::data(reserved), std::size(reserved));
-        flags.set_raw(reserved.as_ptr(), reserved.len());
+        flags.set_raw_slice(&reserved);
 //|     peer_io->set_supports_dht(flags.test(DhtFlag));
         (*peer_io).set_supports_dht(flags.test(Self::DhtFlag));
 //|     peer_io->set_supports_ltep(flags.test(LtepFlag));
@@ -1294,7 +1294,7 @@ impl tr_handshake {
 //|     auto client = std::array<char, 128>{};
         let mut client = [0u8; 128];
 //|     tr_clientForId(std::data(client), std::size(client), peer_id);
-        tr_clientForId(client.as_mut_ptr() as *mut std::ffi::c_char, client.len(), peer_id);
+        tr_clientForId_buf(&mut client, peer_id);
 //|     tr_logAddTraceHand(this, fmt::format("peer-id is '{}' ... isIncoming is {}", std::data(client), is_incoming()));
         // SAFETY: tr_clientForId NUL-terminates client, as upstream
         let client_name = unsafe { shim::cstr_to_sv(client.as_ptr() as *const std::ffi::c_char) };

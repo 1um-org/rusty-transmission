@@ -957,8 +957,8 @@ macro_rules! myLogMacro {
         if tr_logLevelIsActive($level) {
             // SAFETY: the torrent outlives the peer messages object that logs through it, as upstream
             let tor_name = unsafe { (*($msgs).tor_).name() };
-            tr_logAddMessage(
-                concat!(file!(), "\0").as_ptr() as *const std::os::raw::c_char,
+            tr_logAddMessage_str(
+                file!(),
                 line!() as i64,
                 $level,
                 // [deviation: peer_msgs.417]
@@ -3472,7 +3472,7 @@ impl tr_peerMsgsImpl {
                 });
                 {
                     let bytes = (*payload).as_slice();
-                    (*this).have_.set_raw(bytes.as_ptr(), bytes.len());
+                    (*this).have_.set_raw_slice(bytes);
                 }
                 let seed = (*this).has().has_all();
                 // SAFETY: peer_info is held by this peer and alive while it is.

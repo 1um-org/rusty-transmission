@@ -2816,24 +2816,19 @@ mod bug21_tests {
         tr_logSetLevel(TR_LOG_DEBUG);
         tr_logSetQueueEnabled(true);
         let mut server = bare_server();
-        tr_logFreeQueue(tr_logGetQueue());
+        let _ = tr_logGetQueue_vec();
         server.set_password(b"hunter2-bug21");
         let hash = server.settings().salted_password.clone();
         assert!(!hash.is_empty());
-        let queue = tr_logGetQueue();
+        let queue = tr_logGetQueue_vec();
         let mut leaked = false;
         let mut seen = 0;
-        let mut node = queue;
-        while !node.is_null() {
-            // SAFETY: node walks the list just returned by tr_logGetQueue, which owns the entries until tr_logFreeQueue below.
-            let m = unsafe { &*node };
+        for m in &queue {
             seen += 1;
             if m.message.windows(hash.len()).any(|w| w == hash.as_slice()) {
                 leaked = true;
             }
-            node = m.next;
         }
-        tr_logFreeQueue(queue);
         tr_logSetQueueEnabled(false);
         tr_logSetLevel(TR_LOG_ERROR);
         assert!(seen > 0, "the debug line was not captured");

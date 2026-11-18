@@ -1702,6 +1702,7 @@ pub fn tr_env_key_exists_cstr(key: &std::ffi::CStr) -> bool {
 
 //| bool tr_env_key_exists(char const* key) noexcept
 //| {
+// [no-equivalent: BUG-49 the raw-pointer form is kept only for its remaining callers web.rs:648-650 (not editable in C55); every other caller uses tr_env_key_exists_cstr]
 pub fn tr_env_key_exists(key: *const c_char) -> bool {
 //|     TR_ASSERT(key != nullptr);
 TR_ASSERT!(!key.is_null());

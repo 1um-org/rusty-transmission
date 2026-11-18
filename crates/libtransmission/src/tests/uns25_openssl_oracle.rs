@@ -51,7 +51,7 @@ fn split_random<'a>(rng: &mut Rng, data: &'a [u8]) -> Vec<&'a [u8]> {
 fn own_sha1(chunks: &[&[u8]]) -> Vec<u8> {
     let mut ctx = tr_sha1::new();
     for c in chunks {
-        ctx.add(c.as_ptr() as *const c_void, c.len());
+        ctx.add_slice(c);
     }
     ctx.finish().to_vec()
 }
@@ -59,7 +59,7 @@ fn own_sha1(chunks: &[&[u8]]) -> Vec<u8> {
 fn own_sha256(chunks: &[&[u8]]) -> Vec<u8> {
     let mut ctx = tr_sha256::new();
     for c in chunks {
-        ctx.add(c.as_ptr() as *const c_void, c.len());
+        ctx.add_slice(c);
     }
     ctx.finish().to_vec()
 }
@@ -98,14 +98,14 @@ fn sha_random_multi_update_matches_libcrypto() {
 #[test]
 fn sha_finish_resets_context_like_upstream() {
     let mut a = tr_sha1::new();
-    a.add(b"first".as_ptr() as *const c_void, 5);
+    a.add_slice(b"first");
     let _ = a.finish();
-    a.add(b"abc".as_ptr() as *const c_void, 3);
+    a.add_slice(b"abc");
     assert_eq!(a.finish().to_vec(), c_digest(false, &[b"abc"]));
     let mut b = tr_sha256::new();
-    b.add(b"first".as_ptr() as *const c_void, 5);
+    b.add_slice(b"first");
     b.clear();
-    b.add(b"abc".as_ptr() as *const c_void, 3);
+    b.add_slice(b"abc");
     assert_eq!(b.finish().to_vec(), c_digest(true, &[b"abc"]));
     assert_eq!(tr_sha1::digest((b"a".as_slice(), b"bc".as_slice())).to_vec(), c_digest(false, &[b"abc"]));
 }

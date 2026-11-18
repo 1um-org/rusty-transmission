@@ -1,6 +1,6 @@
 // Phase 6 U16 tests (not translated from upstream; no line format, no ledger row): the own table-driven
 // tr_crc32c against the C crcany crc32c kept linked through tr-crcany-sys (dev-dependency) as the oracle.
-use crate::crypto_utils::tr_crc32c;
+use crate::crypto_utils::{tr_crc32c, tr_crc32c_slice};
 use std::os::raw::c_void;
 
 use super::*;
@@ -12,7 +12,7 @@ fn c_crc32c(data: &[u8]) -> u32 {
 }
 
 fn rust_crc32c(data: &[u8]) -> u32 {
-    tr_crc32c(data.as_ptr() as *const c_void, data.len())
+    tr_crc32c_slice(data)
 }
 
 // RFC 3720 appendix B.4 check vectors, plus the standard "123456789".

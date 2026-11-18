@@ -200,11 +200,7 @@ fn tr_strpercent_nan_prints_like_fmt() {
 fn client_for_id_finds_bitlet_and_mainline() {
     let name = |id: &[u8; 20]| {
         let mut buf = [0u8; 128];
-        libtransmission::clients::tr_clientForId(
-            buf.as_mut_ptr() as *mut std::os::raw::c_char,
-            buf.len(),
-            *id,
-        );
+        libtransmission::clients::tr_clientForId_buf(&mut buf, *id);
         let end = buf.iter().position(|&c| c == 0).unwrap();
         String::from_utf8_lossy(&buf[..end]).into_owned()
     };

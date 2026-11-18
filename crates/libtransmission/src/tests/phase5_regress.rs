@@ -6,11 +6,10 @@
 // private to magnet_metainfo.rs and is tested in its `#[cfg(test)]` module `u4c_signedness_tests`.)
 use crate::clients::*;
 use crate::*;
-use std::ffi::c_char;
 
 fn client_for_id(id: &[u8; 20]) -> String {
     let mut buf = [0u8; 128];
-    tr_clientForId(buf.as_mut_ptr() as *mut c_char, buf.len(), *id);
+    tr_clientForId_buf(&mut buf, *id);
     let end = buf.iter().position(|&c| c == 0).unwrap();
     String::from_utf8(buf[..end].to_vec()).unwrap()
 }

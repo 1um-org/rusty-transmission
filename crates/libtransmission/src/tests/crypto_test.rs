@@ -447,7 +447,7 @@ TEST_P!(CryptoRandBufferTest, randBuf, |this| {
 //|         auto tmp = buf;
         let mut tmp = buf.clone();
 //|         tr_rand_buffer(std::data(tmp), std::size(tmp));
-        tr_rand_buffer(tmp.as_mut_ptr() as *mut std::ffi::c_void, tmp.len());
+        tr_rand_buffer_slice(&mut tmp);
 //|         EXPECT_NE(tmp, empty);
         EXPECT_NE!(tmp, empty);
 //|         EXPECT_NE(tmp, buf);
@@ -463,7 +463,7 @@ TEST_P!(CryptoRandBufferTest, randBuf, |this| {
 //|         auto tmp = buf;
         let mut tmp = buf.clone();
 //|         EXPECT_TRUE(tr_rand_buffer_crypto(std::data(tmp), std::size(tmp)));
-        EXPECT_TRUE!(tr_rand_buffer_crypto(tmp.as_mut_ptr() as *mut std::ffi::c_void, tmp.len()));
+        EXPECT_TRUE!(tr_rand_buffer_crypto_slice(&mut tmp));
 //|         EXPECT_NE(tmp, empty);
         EXPECT_NE!(tmp, empty);
 //|         EXPECT_NE(tmp, buf);
@@ -479,7 +479,7 @@ TEST_P!(CryptoRandBufferTest, randBuf, |this| {
 //|         auto tmp = buf;
         let mut tmp = buf.clone();
 //|         tr_rand_buffer_std(std::data(tmp), std::size(tmp));
-        tr_rand_buffer_std(tmp.as_mut_ptr() as *mut std::ffi::c_void, tmp.len());
+        tr_rand_buffer_std_slice(&mut tmp);
 //|         EXPECT_NE(tmp, empty);
         EXPECT_NE!(tmp, empty);
 //|         EXPECT_NE(tmp, buf);

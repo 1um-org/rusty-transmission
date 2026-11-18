@@ -9,7 +9,7 @@ use libtransmission::announcer_http::{
     tr_announcerParseHttpAnnounceResponse, tr_announcerParseHttpScrapeResponse,
 };
 use libtransmission::bitfield::tr_bitfield;
-use libtransmission::clients::tr_clientForId;
+use libtransmission::clients::tr_clientForId_buf;
 use libtransmission::net::{tr_address, tr_port, tr_socket_address};
 use libtransmission::peer_mgr::tr_pex;
 use libtransmission::peer_mse::{Filter, DH};
@@ -273,14 +273,14 @@ fn do_bitfield(d: &[u8], rec: &mut String) {
             6 => {
                 let len = usize::from(r.u8()) % 40;
                 let raw = r.bytes(len);
-                bf.set_raw(raw.as_ptr(), raw.len());
+                bf.set_raw_slice(&raw);
                 let _ = writeln!(rec, "OP raw {}", raw.len());
             }
             7 => {
                 let len = usize::from(r.u8()) % 40;
                 let raw = r.bytes(len);
                 let bools: Vec<bool> = raw.iter().map(|c| c & 1 != 0).collect();
-                bf.set_from_bools(bools.as_ptr(), bools.len());
+                bf.set_from_bool_slice(&bools);
                 let _ = writeln!(rec, "OP bools {}", bools.len());
             }
             _ => {
@@ -293,7 +293,7 @@ fn do_bitfield(d: &[u8], rec: &mut String) {
                 } else {
                     let len = usize::from(r.u8()) % 40;
                     let raw = r.bytes(len);
-                    other.set_raw(raw.as_ptr(), raw.len());
+                    other.set_raw_slice(&raw);
                 }
                 if op == 8 {
                     bf.operator_bitor_assign(&other);
@@ -319,12 +319,12 @@ fn do_clientid(d: &[u8], rec: &mut String) {
         }
     }
     let mut buf = [0u8; 128];
-    tr_clientForId(buf.as_mut_ptr() as *mut std::ffi::c_char, buf.len(), id);
+    tr_clientForId_buf(&mut buf, id);
     rec.push_str("STATUS OK\n");
     let cstr = |b: &[u8]| esc(&b[..b.iter().position(|&c| c == 0).unwrap_or(b.len())]);
     let _ = writeln!(rec, "NAME {}", cstr(&buf));
     let mut small = [0u8; 9];
-    tr_clientForId(small.as_mut_ptr() as *mut std::ffi::c_char, small.len(), id);
+    tr_clientForId_buf(&mut small, id);
     let _ = writeln!(rec, "SMALL {}", cstr(&small));
 }
 

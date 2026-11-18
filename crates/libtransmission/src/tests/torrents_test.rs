@@ -50,7 +50,7 @@ TEST_F!(TorrentsTest, invalidArgsAreLogged, |this| {
     let mut orphan = tr_torrent::new(tr_torrent_metainfo::new());
 //|     tr_logFreeQueue(tr_logGetQueue());
 
-    tr_logFreeQueue(tr_logGetQueue());
+    let _ = tr_logGetQueue_vec();
 //|     tr_logSetLevel(TR_LOG_WARN);
     tr_logSetLevel(TR_LOG_WARN);
 //|     tr_logSetQueueEnabled(true);
@@ -317,23 +317,20 @@ TEST_F!(TorrentsTest, invalidArgsAreLogged, |this| {
 //|     auto actual_log_size = size_t{};
     let mut actual_log_size: usize = 0;
 //|     tr_log_message* const msgs = tr_logGetQueue();
-    let msgs: *mut tr_log_message = tr_logGetQueue();
+    let msgs: Vec<tr_log_message> = tr_logGetQueue_vec();
 //|     for (auto* walk = msgs; walk != nullptr; walk = walk->next)
 //|     {
-    let mut walk = msgs;
-    while walk != std::ptr::null_mut() {
+    for _walk in &msgs {
 //|         ++actual_log_size;
         actual_log_size += 1;
 //|     }
-        // SAFETY: walk is a node of the queue returned by tr_logGetQueue(); the queue is not modified while walking it.
-        walk = unsafe { (*walk).next };
     }
 //|     EXPECT_EQ(actual_log_size, expected_log_size);
     EXPECT_EQ!(actual_log_size, expected_log_size);
 //|
 //|     // cleanup
 //|     tr_logFreeQueue(msgs);
-    tr_logFreeQueue(msgs);
+    drop(msgs);
 //|     tr_logSetQueueEnabled(false);
     tr_logSetQueueEnabled(false);
 //| }
