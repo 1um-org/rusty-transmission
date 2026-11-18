@@ -312,6 +312,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `shim/conc.rs:548-554`; `shim/fmt.rs:146-152, 279-300, 316-374`; `shim/strings.rs:46-74, 273-294`; `shim/time.rs:40-212`; `crates/utils/src/remote.rs:1786-1794`.
 - Low · G0, GL (remote formatting), utils tests · none · y · sonnet · M
 
+- Status (C49, D-5500): done on branch C49 (SHIM-B9, SHIM-B10, D-1612 writers); DEV shim.strings.001, shim.fmt.001, tr_getopt.006, daemon.254, daemon.255.
 ### BUG-50c test infrastructure: SHIM-B14, B15, B16, B17, B19
 - What: `HELPER_FAILURES` keyed by test id with a `gtest::spawn`; `OnceLock<Result<..>>` fixture setup; fatal asserts before dereferences in `sessionInit`/`quietSettings`/`blockingTorrentVerify`; check `wait_for`, sandbox and fixture writes; RAII cleanup + reported skip on case-insensitive FS.
 - Where: `shim/gtest.rs:60-126, 621-683`; `tests/test_fixtures.rs:298, 330, 631-667, 733, 843-856, 947-969, 1021-1029`; `tests/p6_ue_regress.rs:56-62`.
@@ -363,6 +364,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 
 ## Tool bugs from HK-12 (review `docs/audit/review/tools-uncovered.md`; slotted into B02 per D-621)
 
+- Status (C49, D-5510): set_metadata_piece slice done (DEV torrent_magnet.110); ptr+len tr_torrent wrapper left for peer_msgs.rs (A47 UNS04b).
 ### BUG-56 swarm lab servers: HK12-B1, HK12-B2, HK12-B3, HK12-B4, HK12-B5, HK12-B6
 - What: harden the DHT lab (type and port checks, a guard around `handle`, a strict bencode with no negative lengths, ideally R1's shared helper); swap the tracker allow list under `LOCK`; validate the `ut_udp` mode and keep the dead-tracker socket referenced; end the webseed send loop on a short read.
 - Where: `tools/swarm/dhtlab.py:54-67,126-184`; `tools/swarm/tracker.py:114-115,220-225`; `tools/swarm/ut_udp.py:64-65,176`; `tools/swarm/webseed.py:121-126`.
@@ -438,6 +440,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Status (A39, D-4550): A39 parts done (test_fixtures closeSession, announcer_udp_test fixture). Left: session.rs bug14 (track C), natpmp cause.; left also: log-state racers listed in D-4570
 - Status (C46, D-5250): rest done: bug14 tests and rebind_same_port take shim::gtest::global_state_lock (LOG_TURN); quark_test.rs:244 compares bytes, not pointers. Left: tests/torrent_metainfo_test.rs:154 (track B). GA full: see D-5290.
 
+- Status (C49, D-5520): torrent_metainfo_test:154 done (already holds global_state_lock; no change).
 ### BUG-70 tr_quark_new race (D-4530)
 - What: interning two overlapping strings from two threads could hand out different ids. B31's BUG-34 (`quark_new_locked`) holds one lock over search, len and push. Stress test `bug70_concurrent_overlapping_interning_maps_back` added (A39); A38's announce_list intern lock removed.
 - Where: `quark.rs` (~3053), `tests/quark_test.rs`, `announce_list.rs` (3 sites).

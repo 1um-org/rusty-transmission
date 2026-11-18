@@ -119,6 +119,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Removes ~45 + ~29 tests. Low · G0, GL (`dht`), GS (u7-dht-*, u7-lpd-*, utp) · BUG-43a, BUG-43b, BUG-31 · n (tr_udp/tr_lpd) · sonnet · M
 - Status (A38, D-4420): timer hunk done (tests/timer_test.rs unsafe 16 -> 2, TOTAL 3428); left: lpd info_hash_str (session.rs), announcer_udp Mediator sendto (BUG-43b rest), per handover/coord-36.md.
 
+- Status (C49, D-5520): lpd info_hash_str still open (session.rs held by A47).
 ### UNS-17b port forwarding + utils_ev (dht-udp R5, upnp/natpmp rows)
 - What: `EvOwned<T: EvFree>(NonNull<T>)`, delete `release()`; upnp `cstr()` helper, handle `Option<Box<tr_upnp>>`; `getNatStateStr -> &'static str`; natpmp `log_val(&'static str)` and decode once (natpmp port itself is UNS-21).
 - Where: `utils_ev.rs` (242 lines); `port_forwarding_upnp.rs:432-783`; `port_forwarding.rs:152, 491, 513-515`; `port_forwarding_natpmp.rs:245, 261, 345-500`.
