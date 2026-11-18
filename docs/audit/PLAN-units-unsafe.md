@@ -112,6 +112,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: std ctype methods (keep `\v` in isspace); `env::var_os`/`home_dir`; `to_be/from_be`; slice helpers; `tr_rand_obj` via `RandBytes`; `tr_clientForId` via `io::Write for &mut [u8]`; bitfield `fill`/`count_ones`; `tr_logGetQueue -> Vec`; `libc::tzset`; `set__3(Option<&CStr>)`; tests per `EnvGuard`.
 - Where: `utils.rs:153-1898`; `platform.rs:166-179, 349, 517`; `crypto_utils.rs:304, 828-1016`; `clients.rs:98, 1191, 1288`; `bitfield.rs:338-1027`; `log.rs:570, 658, 834-860`; `error.rs:118`; tests listed in core-utils U21.
 - Removes ~45 + ~38 tests. Low · G0, GL, GPe · BUG-44, BUG-45, BUG-49 · y · sonnet · M
+- Status (C55, D-6110): rest done; raw wrappers deleted where no caller was left; `tzset` FFI in log.rs tests stays (no safe std form); kept wrappers listed in D-6110.
 
 ### UNS-16 shim local (shim U7, U8, U9, U11, U12, U14)
 - What: `system_clock`/`steady_clock` on `SystemTime`/`Instant` (after a grep that no caller compares with libevent monotonic values); errno read via `io::Error::last_os_error`; test_fixtures std `fs`/`env`/`write_all`; `TestInfo::name() -> &CStr`; route all stdout/stderr through `std::io` (removes `extern "C" static stdout/stderr` in 5 files, keeps D-045 ordering with one buffer); test sites.

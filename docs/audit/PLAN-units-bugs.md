@@ -305,6 +305,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: slices / `&CStr` / `&'static str` for `tr_logAddMessage` (file from `file!()`), `tr_logGetQueue -> Vec`, `tr_locale_set_global`, `tr_strv_to_buf`, `tr_wildmat`, `tr_env_key_exists`, `set__3`, `tr_crc32c`, `tr_rand_buffer*`, sha `add`, `tr_clientForId`, `bitfield::set_raw/set_from_bools`, `tr_spawn_async` (done in BUG-47); delete dead x509 and `*ToBuf` only in DC; `EXPECT_NEAR` for `b &= a`; `EnvGuard` fixture, `.cargo/config.toml` `force = true`.
 - Where: `log.rs:564-747`; `utils.rs:583, 830-866, 1551`; `error.rs:115`; `crypto_utils.rs:1009-1057`; `crypto_utils_openssl.rs:252, 316`; `clients.rs:1186`; `bitfield.rs:769, 804`; `crates/daemon/src/daemon.rs:747-778`; `tests/bitfield_test.rs:736-738`; `tests/utils_test.rs:414-436`; `log.rs:851-861`; `tests/platform_test.rs:53-231`; `tests/subprocess_test.rs:425-428`; `tools/difftest/src/bin/difftest-lib.rs:158-160` (A15-B23 caller).
 - Low · G0 (also with `RUST_TEST_THREADS=4` twice), GL · BUG-05, BUG-44, BUG-47 · n · sonnet · M
+- Status (C55, D-6110): callers moved to the safe forms; `set_from_bools` and `tr_clientForId` deleted; other raw wrappers kept with their callers (list in D-6110); batch B10 open until those callers move.
 
 ## CLI, shim leftovers, tools
 
