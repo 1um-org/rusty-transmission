@@ -5272,6 +5272,7 @@ impl tr_session {
     }
 //| void tr_session::setSettings(tr_session::Settings&& settings_in, bool force)
 //| {
+    // [deviation: session.604] BUG-16b (SESSION-B5): setSettings__2 and setDefaultTrackers__raw take a raw `*mut tr_session` receiver (upstream: `&mut self`), so no `&mut tr_session` is live across re-entrant calls.
     // BUG-16b (SESSION-B5): raw receiver. Re-entry paths below: ip_cache_ update_addr (fetch through the mediator), setDefaultTrackers/announcer, tr_sessionSetPortForwardingEnabled, tr_udp_core::new, lpd/dht create (all reach the session through their mediators), so no `&mut tr_session` is live across them.
     // SAFETY: the caller passes the live session and holds no reference into it (D-115(a2))
     pub unsafe fn setSettings__2(this: *mut tr_session, mut settings_in: tr_session__Settings, force: bool) {
