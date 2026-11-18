@@ -516,6 +516,11 @@ fn strtod_normal_precision(mut d: f64, p: i32) -> f64 {
 pub struct Reader {
     code: ParseErrorCode,
     offset: usize,
+    /// Open containers right now.
+    depth: usize,
+    /// A container that would make `depth + 1 >= max_depth` ends the parse with
+    /// `kParseErrorTermination` (as if the handler had refused it). Unbounded by default.
+    max_depth: usize,
 }
 
 impl Default for Reader {
@@ -531,6 +536,16 @@ impl Reader {
         Self {
             code: kParseErrorNone,
             offset: 0,
+            depth: 0,
+            max_depth: usize::MAX,
+        }
+    }
+
+    /// A reader that stops with `kParseErrorTermination` at `max_depth` nested containers.
+    pub fn with_max_depth(max_depth: usize) -> Self {
+        Self {
+            max_depth,
+            ..Self::new()
         }
     }
 
@@ -557,6 +572,7 @@ impl Reader {
         );
         self.code = kParseErrorNone;
         self.offset = 0;
+        self.depth = 0;
         let _ = self.parse_inner(is, handler, flags);
         !self.HasParseError()
     }
@@ -630,8 +646,8 @@ impl Reader {
                 handler,
             ),
             0x22 => self.parse_string(is, handler, false),
-            0x7B => self.parse_object(is, handler),
-            0x5B => self.parse_array(is, handler),
+            0x7B => self.parse_container(is, handler, true),
+            0x5B => self.parse_container(is, handler, false),
             _ => self.parse_number(is, handler),
         }
     }
@@ -656,12 +672,32 @@ impl Reader {
         Ok(())
     }
 
+    /// Consumes the opening bracket, applies the depth cap, parses the container.
+    fn parse_container<H: Handler>(
+        &mut self,
+        is: &mut AutoUTFInputStream<'_>,
+        handler: &mut H,
+        is_object: bool,
+    ) -> Res {
+        is.Take(); // '{' or '['
+        if self.depth + 1 >= self.max_depth {
+            return self.error(kParseErrorTermination, is.Tell());
+        }
+        self.depth += 1;
+        let r = if is_object {
+            self.parse_object(is, handler)
+        } else {
+            self.parse_array(is, handler)
+        };
+        self.depth -= 1;
+        r
+    }
+
     fn parse_object<H: Handler>(
         &mut self,
         is: &mut AutoUTFInputStream<'_>,
         handler: &mut H,
     ) -> Res {
-        is.Take(); // '{'
         if !handler.StartObject() {
             return self.error(kParseErrorTermination, is.Tell());
         }
@@ -704,7 +740,6 @@ impl Reader {
     }
 
     fn parse_array<H: Handler>(&mut self, is: &mut AutoUTFInputStream<'_>, handler: &mut H) -> Res {
-        is.Take(); // '['
         if !handler.StartArray() {
             return self.error(kParseErrorTermination, is.Tell());
         }
@@ -1542,20 +1577,24 @@ struct Level {
 
 const K_DEFAULT_MAX_DECIMAL_PLACES: i32 = 324;
 
+/// Everything `Writer` and `PrettyWriter` share; `indent` is `None` for the compact form
+/// and `(char, count)` per level for the pretty form.
 struct WriterBase<'a, OS: OutputStream> {
     os: &'a mut OS,
     level_stack: Vec<Level>,
     max_decimal_places: i32,
     has_root: bool,
+    indent: Option<(u8, u32)>,
 }
 
 impl<'a, OS: OutputStream> WriterBase<'a, OS> {
-    fn new(os: &'a mut OS) -> Self {
+    fn new(os: &'a mut OS, indent: Option<(u8, u32)>) -> Self {
         Self {
             os,
             level_stack: Vec::new(),
             max_decimal_places: K_DEFAULT_MAX_DECIMAL_PLACES,
             has_root: false,
+            indent,
         }
     }
 
@@ -1565,27 +1604,42 @@ impl<'a, OS: OutputStream> WriterBase<'a, OS> {
         }
     }
 
+    fn write_indent(&mut self) {
+        if let Some((ch, n)) = self.indent {
+            for _ in 0..self.level_stack.len() * n as usize {
+                self.os.Put(ch);
+            }
+        }
+    }
+
+    /// Separator (and, when pretty, line break and indent) before a value or key.
     fn prefix(&mut self, is_string: bool) {
-        let _ = is_string;
-        if let Some(level) = self.level_stack.last_mut() {
-            if level.value_count > 0 {
-                if level.in_array {
-                    self.os.Put(b',');
-                } else {
-                    self.os.Put(if level.value_count % 2 == 0 {
-                        b','
-                    } else {
-                        b':'
-                    });
-                }
-            }
-            if !level.in_array && level.value_count % 2 == 0 {
-                debug_assert!(is_string, "object member name must be a string");
-            }
-            level.value_count += 1;
-        } else {
+        let pretty = self.indent.is_some();
+        let Some(&level) = self.level_stack.last() else {
             debug_assert!(!self.has_root, "only one root allowed");
             self.has_root = true;
+            return;
+        };
+        let is_name = !level.in_array && level.value_count % 2 == 0;
+        if level.value_count > 0 {
+            if level.in_array || is_name {
+                self.os.Put(b',');
+            } else {
+                self.os.Put(b':');
+                if pretty {
+                    self.os.Put(b' ');
+                }
+            }
+        }
+        if pretty && (level.in_array || is_name) {
+            self.os.Put(b'\n');
+            self.write_indent();
+        }
+        if is_name {
+            debug_assert!(is_string, "object member name must be a string");
+        }
+        if let Some(l) = self.level_stack.last_mut() {
+            l.value_count += 1;
         }
     }
 
@@ -1596,23 +1650,59 @@ impl<'a, OS: OutputStream> WriterBase<'a, OS> {
         ret
     }
 
-    fn write_int(&mut self, v: i128) {
-        let s = v.to_string();
-        self.put_all(s.as_bytes());
+    fn start(&mut self, in_array: bool) -> bool {
+        self.prefix(false);
+        self.level_stack.push(Level {
+            value_count: 0,
+            in_array,
+        });
+        self.os.Put(if in_array { b'[' } else { b'{' });
+        true
     }
 
+    fn end(&mut self, in_array: bool) -> bool {
+        debug_assert!(matches!(
+            self.level_stack.last(),
+            Some(l) if l.in_array == in_array && (in_array || l.value_count % 2 == 0)
+        ));
+        let empty = self
+            .level_stack
+            .pop()
+            .map(|l| l.value_count == 0)
+            .unwrap_or(true);
+        if self.indent.is_some() && !empty {
+            self.os.Put(b'\n');
+            self.write_indent();
+        }
+        self.os.Put(if in_array { b']' } else { b'}' });
+        self.end_value(true)
+    }
+
+    fn scalar(&mut self, bytes: &[u8]) -> bool {
+        self.prefix(false);
+        self.put_all(bytes);
+        self.end_value(true)
+    }
+
+    fn write_int(&mut self, v: i128) -> bool {
+        self.scalar(v.to_string().as_bytes())
+    }
+
+    /// false (nothing written, separator already emitted) for NaN and infinities.
     fn write_double(&mut self, d: f64) -> bool {
+        self.prefix(false);
         if !d.is_finite() {
-            return false;
+            return self.end_value(false);
         }
         let mut out = Vec::with_capacity(25);
         dtoa(d, self.max_decimal_places, &mut out);
         self.put_all(&out);
-        true
+        self.end_value(true)
     }
 
     fn write_string(&mut self, s: &[u8]) -> bool {
         const HEX: &[u8; 16] = b"0123456789ABCDEF";
+        self.prefix(true);
         self.os.Put(b'"');
         for &c in s {
             let esc = match c {
@@ -1640,67 +1730,85 @@ impl<'a, OS: OutputStream> WriterBase<'a, OS> {
             }
         }
         self.os.Put(b'"');
-        true
+        self.end_value(true)
     }
 }
 
-macro_rules! writer_common {
-    ($ty:ident, $prefix:ident) => {
-        impl<'a, OS: OutputStream> $ty<'a, OS> {
-            pub fn Null(&mut self) -> bool {
-                self.$prefix(false);
-                self.base.put_all(b"null");
-                self.base.end_value(true)
+/// The writer calls of rapidjson's `Writer` and `PrettyWriter`, as one trait: both writers
+/// get it from `writer_impl!`, and `write_value` in variant_json.rs is generic over it.
+pub trait JsonOut {
+    fn Null(&mut self) -> bool;
+    fn Bool(&mut self, b: bool) -> bool;
+    fn Int(&mut self, i: i32) -> bool;
+    fn Uint(&mut self, u: u32) -> bool;
+    fn Int64(&mut self, i: i64) -> bool;
+    fn Uint64(&mut self, u: u64) -> bool;
+    /// false (nothing written, separator already emitted) for NaN and infinities.
+    fn Double(&mut self, d: f64) -> bool;
+    fn String(&mut self, str: &[u8]) -> bool;
+    fn Key(&mut self, str: &[u8]) -> bool;
+    fn StartObject(&mut self) -> bool;
+    fn EndObject(&mut self) -> bool;
+    fn StartArray(&mut self) -> bool;
+    fn EndArray(&mut self) -> bool;
+    fn SetMaxDecimalPlaces(&mut self, n: i32);
+    fn GetMaxDecimalPlaces(&self) -> i32;
+    fn IsComplete(&self) -> bool;
+    fn Flush(&mut self);
+}
+
+macro_rules! writer_impl {
+    ($ty:ident) => {
+        impl<OS: OutputStream> JsonOut for $ty<'_, OS> {
+            fn Null(&mut self) -> bool {
+                self.base.scalar(b"null")
             }
-            pub fn Bool(&mut self, b: bool) -> bool {
-                self.$prefix(false);
-                self.base.put_all(if b { b"true" } else { b"false" });
-                self.base.end_value(true)
+            fn Bool(&mut self, b: bool) -> bool {
+                self.base.scalar(if b { b"true" } else { b"false" })
             }
-            pub fn Int(&mut self, i: i32) -> bool {
-                self.$prefix(false);
-                self.base.write_int(i as i128);
-                self.base.end_value(true)
+            fn Int(&mut self, i: i32) -> bool {
+                self.base.write_int(i as i128)
             }
-            pub fn Uint(&mut self, u: u32) -> bool {
-                self.$prefix(false);
-                self.base.write_int(u as i128);
-                self.base.end_value(true)
+            fn Uint(&mut self, u: u32) -> bool {
+                self.base.write_int(u as i128)
             }
-            pub fn Int64(&mut self, i: i64) -> bool {
-                self.$prefix(false);
-                self.base.write_int(i as i128);
-                self.base.end_value(true)
+            fn Int64(&mut self, i: i64) -> bool {
+                self.base.write_int(i as i128)
             }
-            pub fn Uint64(&mut self, u: u64) -> bool {
-                self.$prefix(false);
-                self.base.write_int(u as i128);
-                self.base.end_value(true)
+            fn Uint64(&mut self, u: u64) -> bool {
+                self.base.write_int(u as i128)
             }
-            /// false (nothing written, separator already emitted) for NaN and infinities.
-            pub fn Double(&mut self, d: f64) -> bool {
-                self.$prefix(false);
-                let r = self.base.write_double(d);
-                self.base.end_value(r)
+            fn Double(&mut self, d: f64) -> bool {
+                self.base.write_double(d)
             }
-            pub fn String(&mut self, str: &[u8]) -> bool {
-                self.$prefix(true);
-                let r = self.base.write_string(str);
-                self.base.end_value(r)
+            fn String(&mut self, str: &[u8]) -> bool {
+                self.base.write_string(str)
             }
-            pub fn Key(&mut self, str: &[u8]) -> bool {
-                self.String(str)
+            fn Key(&mut self, str: &[u8]) -> bool {
+                self.base.write_string(str)
             }
-            pub fn SetMaxDecimalPlaces(&mut self, n: i32) {
+            fn StartObject(&mut self) -> bool {
+                self.base.start(false)
+            }
+            fn EndObject(&mut self) -> bool {
+                self.base.end(false)
+            }
+            fn StartArray(&mut self) -> bool {
+                self.base.start(true)
+            }
+            fn EndArray(&mut self) -> bool {
+                self.base.end(true)
+            }
+            fn SetMaxDecimalPlaces(&mut self, n: i32) {
                 self.base.max_decimal_places = n;
             }
-            pub fn GetMaxDecimalPlaces(&self) -> i32 {
+            fn GetMaxDecimalPlaces(&self) -> i32 {
                 self.base.max_decimal_places
             }
-            pub fn IsComplete(&self) -> bool {
+            fn IsComplete(&self) -> bool {
                 self.base.has_root && self.base.level_stack.is_empty()
             }
-            pub fn Flush(&mut self) {
+            fn Flush(&mut self) {
                 self.base.os.Flush();
             }
         }
@@ -1715,165 +1823,31 @@ pub struct Writer<'a, OS: OutputStream> {
 impl<'a, OS: OutputStream> Writer<'a, OS> {
     pub fn new(os: &'a mut OS) -> Self {
         Self {
-            base: WriterBase::new(os),
+            base: WriterBase::new(os, None),
         }
     }
-    fn plain_prefix(&mut self, is_string: bool) {
-        self.base.prefix(is_string);
-    }
-    pub fn StartObject(&mut self) -> bool {
-        self.plain_prefix(false);
-        self.base.level_stack.push(Level {
-            value_count: 0,
-            in_array: false,
-        });
-        self.base.os.Put(b'{');
-        true
-    }
-    pub fn EndObject(&mut self) -> bool {
-        debug_assert!(
-            matches!(self.base.level_stack.last(), Some(l) if !l.in_array && l.value_count % 2 == 0)
-        );
-        self.base.level_stack.pop();
-        self.base.os.Put(b'}');
-        self.base.end_value(true)
-    }
-    pub fn StartArray(&mut self) -> bool {
-        self.plain_prefix(false);
-        self.base.level_stack.push(Level {
-            value_count: 0,
-            in_array: true,
-        });
-        self.base.os.Put(b'[');
-        true
-    }
-    pub fn EndArray(&mut self) -> bool {
-        debug_assert!(matches!(self.base.level_stack.last(), Some(l) if l.in_array));
-        self.base.level_stack.pop();
-        self.base.os.Put(b']');
-        self.base.end_value(true)
-    }
 }
-writer_common!(Writer, plain_prefix);
+writer_impl!(Writer);
 
 /// `rapidjson::PrettyWriter<OS>`: 4-space indent, default format (arrays multi-line).
 pub struct PrettyWriter<'a, OS: OutputStream> {
     base: WriterBase<'a, OS>,
-    indent_char: u8,
-    indent_char_count: u32,
 }
 
 impl<'a, OS: OutputStream> PrettyWriter<'a, OS> {
     pub fn new(os: &'a mut OS) -> Self {
         Self {
-            base: WriterBase::new(os),
-            indent_char: b' ',
-            indent_char_count: 4,
+            base: WriterBase::new(os, Some((b' ', 4))),
         }
     }
 
     pub fn SetIndent(&mut self, indent_char: u8, indent_char_count: u32) -> &mut Self {
         debug_assert!(matches!(indent_char, b' ' | b'\t' | b'\n' | b'\r'));
-        self.indent_char = indent_char;
-        self.indent_char_count = indent_char_count;
+        self.base.indent = Some((indent_char, indent_char_count));
         self
     }
-
-    fn write_indent(&mut self) {
-        let count = self.base.level_stack.len() * self.indent_char_count as usize;
-        for _ in 0..count {
-            self.base.os.Put(self.indent_char);
-        }
-    }
-
-    fn pretty_prefix(&mut self, is_string: bool) {
-        let Some(&level) = self.base.level_stack.last() else {
-            debug_assert!(!self.base.has_root);
-            self.base.has_root = true;
-            return;
-        };
-        if level.in_array {
-            if level.value_count > 0 {
-                self.base.os.Put(b',');
-            }
-            self.base.os.Put(b'\n');
-            self.write_indent();
-        } else {
-            if level.value_count > 0 {
-                if level.value_count % 2 == 0 {
-                    self.base.os.Put(b',');
-                    self.base.os.Put(b'\n');
-                } else {
-                    self.base.os.Put(b':');
-                    self.base.os.Put(b' ');
-                }
-            } else {
-                self.base.os.Put(b'\n');
-            }
-            if level.value_count % 2 == 0 {
-                self.write_indent();
-            }
-        }
-        if !level.in_array && level.value_count % 2 == 0 {
-            debug_assert!(is_string, "object member name must be a string");
-        }
-        self.base.level_stack.last_mut().unwrap().value_count += 1;
-    }
-
-    pub fn StartObject(&mut self) -> bool {
-        self.pretty_prefix(false);
-        self.base.level_stack.push(Level {
-            value_count: 0,
-            in_array: false,
-        });
-        self.base.os.Put(b'{');
-        true
-    }
-    pub fn EndObject(&mut self) -> bool {
-        debug_assert!(
-            matches!(self.base.level_stack.last(), Some(l) if !l.in_array && l.value_count % 2 == 0)
-        );
-        let empty = self
-            .base
-            .level_stack
-            .pop()
-            .map(|l| l.value_count == 0)
-            .unwrap_or(true);
-        if !empty {
-            self.base.os.Put(b'\n');
-            self.write_indent();
-        }
-        self.base.os.Put(b'}');
-        self.base.end_value(true);
-        true
-    }
-    pub fn StartArray(&mut self) -> bool {
-        self.pretty_prefix(false);
-        self.base.level_stack.push(Level {
-            value_count: 0,
-            in_array: true,
-        });
-        self.base.os.Put(b'[');
-        true
-    }
-    pub fn EndArray(&mut self) -> bool {
-        debug_assert!(matches!(self.base.level_stack.last(), Some(l) if l.in_array));
-        let empty = self
-            .base
-            .level_stack
-            .pop()
-            .map(|l| l.value_count == 0)
-            .unwrap_or(true);
-        if !empty {
-            self.base.os.Put(b'\n');
-            self.write_indent();
-        }
-        self.base.os.Put(b']');
-        self.base.end_value(true);
-        true
-    }
 }
-writer_common!(PrettyWriter, pretty_prefix);
+writer_impl!(PrettyWriter);
 
 // ---------------------------------------------------------------------------------------
 // Tests
@@ -2340,5 +2314,32 @@ mod tests {
             let back: f64 = s.parse().unwrap();
             assert_eq!(back.to_bits(), d.to_bits(), "{s}");
         }
+    }
+
+    #[test]
+    fn reader_max_depth_terminates() {
+        let run_depth = |input: &[u8]| {
+            let ms = MemoryStream::new(input);
+            let mut eis = AutoUTFInputStream::new(ms);
+            let mut r = Reader::with_max_depth(3);
+            r.parse(
+                &mut eis,
+                &mut Rec {
+                    ev: vec![],
+                    stop_at: None,
+                },
+                ParseFlags::StopWhenDone,
+            );
+            r.GetParseErrorCode()
+        };
+        assert_eq!(run_depth(b"[[1]]"), kParseErrorNone);
+        assert_eq!(run_depth(br#"[{"a":1},[]]"#), kParseErrorNone);
+        assert_eq!(run_depth(b"[[[1]]]"), kParseErrorTermination);
+        assert_eq!(run_depth(br#"{"a":{"b":[0]}}"#), kParseErrorTermination);
+        // the default reader has no cap
+        assert_eq!(
+            run(&[vec![b'['; 500], vec![b']'; 500]].concat(), None).1,
+            kParseErrorNone
+        );
     }
 }

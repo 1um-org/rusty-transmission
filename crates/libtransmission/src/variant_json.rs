@@ -184,7 +184,7 @@ return self.add_leaf(val);
 //|     bool String(Ch const* const str, rapidjson::SizeType const len, bool const copy)
 //|     {
 impl json_to_variant_handler {
-    pub fn String(&mut self, str: &[u8], _copy: bool) -> bool {
+    pub fn String(&mut self, str: &[u8]) -> bool {
 //|         *get_leaf() = copy ? tr_variant{ std::string_view{ str, len } } : tr_variant::unmanaged_string({ str, len });
 // [gap: unmanaged_string() keeps a view of the parser input; the shim hands the handler a borrowed slice, assumed to be accepted as the view]
 // [deviation: variant_json.015] always copies: a view into the parser input would outlive it (VARIANT-B2)
@@ -223,24 +223,19 @@ return false;
 //|     bool Key(Ch const* const str, rapidjson::SizeType const len, bool const copy)
 //|     {
 impl json_to_variant_handler {
-    pub fn Key(&mut self, str: &[u8], copy: bool) -> bool {
+    pub fn Key(&mut self, str: &[u8]) -> bool {
 //|         if (copy)
 //|         {
-if copy {
+// [gap: the rapidjson `copy` flag is not needed: both branches stored an owned key (RW-04)]
 //|             key_buf_.assign(str, len);
-// [gap: stored string_view; the key is always copied into cur_key_ (an owned buffer reused for each key)]
 // [deviation: variant_json.012]
 self.builder_.set_key(tr_variant__MapKey::from_bytes(str));
 //|             cur_key_ = key_buf_;
 //|         }
-}
 //|         else
 //|         {
-else {
 //|             cur_key_ = std::string_view{ str, len };
-self.builder_.set_key(tr_variant__MapKey::from_bytes(str));
 //|         }
-}
 //|         return true;
 return true;
 //|     }
@@ -316,7 +311,8 @@ return if depth < json_to_variant_handler::MaxDepth { self.prealloc_guess_[depth
 impl json_to_variant_handler {
     fn push_stack(&mut self, node: tr_variant) -> bool {
 //|         return std::size(stack_) < MaxDepth ? stack_.emplace(get_leaf()) : nullptr;
-return self.builder_.depth() + 1 < json_to_variant_handler::MaxDepth && self.builder_.push(node);
+// the depth cap is the Reader's (Reader::with_max_depth(MaxDepth))
+return self.builder_.push(node);
 //|     }
     }
 }
@@ -393,7 +389,7 @@ self.prealloc_guess_[depth] = len as usize;
 //|     /* arbitrary value... this is much deeper than our code goes */
 //|     static auto constexpr MaxDepth = size_t{ 64 };
 impl json_to_variant_handler {
-    const MaxDepth: usize = 64;
+    pub(crate) const MaxDepth: usize = 64;
 }
 // [deviation: variant_json.012]
 impl json_to_variant_handler {
@@ -434,9 +430,9 @@ impl rapidjson::Handler for json_to_variant_handler {
     fn Int64(&mut self, val: i64) -> bool { json_to_variant_handler::Int64(self, val) }
     fn Uint64(&mut self, val: u64) -> bool { json_to_variant_handler::Uint64(self, val) }
     fn Double(&mut self, val: f64) -> bool { json_to_variant_handler::Double(self, val) }
-    fn String(&mut self, str: &[u8], copy: bool) -> bool { json_to_variant_handler::String(self, str, copy) }
+    fn String(&mut self, str: &[u8], _copy: bool) -> bool { json_to_variant_handler::String(self, str) }
     fn StartObject(&mut self) -> bool { json_to_variant_handler::StartObject(self) }
-    fn Key(&mut self, str: &[u8], copy: bool) -> bool { json_to_variant_handler::Key(self, str, copy) }
+    fn Key(&mut self, str: &[u8], _copy: bool) -> bool { json_to_variant_handler::Key(self, str) }
     fn EndObject(&mut self, len: rapidjson::SizeType) -> bool { json_to_variant_handler::EndObject(self, len) }
     fn StartArray(&mut self) -> bool { json_to_variant_handler::StartArray(self) }
     fn EndArray(&mut self, len: rapidjson::SizeType) -> bool { json_to_variant_handler::EndArray(self, len) }
@@ -474,7 +470,7 @@ let mut ms = rapidjson::MemoryStream::new(input);
 //|     auto eis = rapidjson::AutoUTFInputStream<unsigned, rapidjson::MemoryStream>{ ms };
 let mut eis = rapidjson::AutoUTFInputStream::new(ms);
 //|     auto reader = rapidjson::GenericReader<rapidjson::AutoUTF<unsigned>, rapidjson::UTF8<char>>{};
-let mut reader = rapidjson::Reader::new();
+let mut reader = rapidjson::Reader::with_max_depth(parse_helpers::json_to_variant_handler::MaxDepth);
 //|     reader.Parse<rapidjson::kParseStopWhenDoneFlag>(eis, handler);
 // [deviation: variant_json.003]
 reader.parse(&mut eis, &mut handler, rapidjson::ParseFlags::StopWhenDone);
@@ -637,7 +633,7 @@ return entries;
 //|     void operator()(std::monostate /*unused*/) const
 //|     {
 // [gap: the visitor protocol of tr_variant::visit__2 is not specified by the rulebook; JsonWriter exposes operator_call..operator_call__8 (monostate, nullptr_t, bool, int64_t, double, string_view, Vector, Map) and is passed by value (it is Copy)]
-impl<WriterT: JsonWriter__WriterT> JsonWriter<'_, WriterT> {
+impl<WriterT: rapidjson::JsonOut> JsonWriter<'_, WriterT> {
     pub fn operator_call(&mut self, _: ()) {
 //|     }
     }
@@ -646,7 +642,7 @@ impl<WriterT: JsonWriter__WriterT> JsonWriter<'_, WriterT> {
 //|     void operator()(std::nullptr_t) const
 //|     {
 // [gap: std::nullptr_t parameter written as ()]
-impl<WriterT: JsonWriter__WriterT> JsonWriter<'_, WriterT> {
+impl<WriterT: rapidjson::JsonOut> JsonWriter<'_, WriterT> {
     pub fn operator_call__2(&mut self, _: ()) {
 //|         writer.Null();
 self.writer.Null();
@@ -656,7 +652,7 @@ self.writer.Null();
 //|
 //|     void operator()(bool const val) const
 //|     {
-impl<WriterT: JsonWriter__WriterT> JsonWriter<'_, WriterT> {
+impl<WriterT: rapidjson::JsonOut> JsonWriter<'_, WriterT> {
     pub fn operator_call__3(&mut self, val: bool) {
 //|         writer.Bool(val);
 self.writer.Bool(val);
@@ -666,7 +662,7 @@ self.writer.Bool(val);
 //|
 //|     void operator()(int64_t const val) const
 //|     {
-impl<WriterT: JsonWriter__WriterT> JsonWriter<'_, WriterT> {
+impl<WriterT: rapidjson::JsonOut> JsonWriter<'_, WriterT> {
     pub fn operator_call__4(&mut self, val: i64) {
 //|         writer.Int64(val);
 self.writer.Int64(val);
@@ -676,7 +672,7 @@ self.writer.Int64(val);
 //|
 //|     void operator()(double const val) const
 //|     {
-impl<WriterT: JsonWriter__WriterT> JsonWriter<'_, WriterT> {
+impl<WriterT: rapidjson::JsonOut> JsonWriter<'_, WriterT> {
     pub fn operator_call__5(&mut self, val: f64) {
 //|         writer.Double(val);
 // [deviation: variant_json.011]
@@ -688,7 +684,7 @@ if !val.is_finite() { self.writer.Null(); } else { self.writer.Double(val); } //
 //|
 //|     void operator()(std::string_view const val) const
 //|     {
-impl<WriterT: JsonWriter__WriterT> JsonWriter<'_, WriterT> {
+impl<WriterT: rapidjson::JsonOut> JsonWriter<'_, WriterT> {
     pub fn operator_call__6(&mut self, val: &[u8]) {
 //|         // workaround for this issue: in Writer::String() at
 //|         // rapidjson/writer.h:205: `RAPIDJSON_ASSERT(str != 0);`
@@ -703,7 +699,7 @@ self.writer.String(val);
 //|
 //|     void operator()(tr_variant::Vector const& val) const
 //|     {
-impl<WriterT: JsonWriter__WriterT> JsonWriter<'_, WriterT> {
+impl<WriterT: rapidjson::JsonOut> JsonWriter<'_, WriterT> {
     pub fn operator_call__7(&mut self, val: &tr_variant__Vector) {
 //|         writer.StartArray();
 self.writer.StartArray();
@@ -711,7 +707,7 @@ self.writer.StartArray();
 //|         {
 for child in val.iter() {
 //|             child.visit(*this);
-child.visit__2(JsonWriter { writer: &mut *self.writer });
+write_value(&mut *self.writer, child);
 //|         }
 }
 //|         writer.EndArray();
@@ -722,7 +718,7 @@ self.writer.EndArray();
 //|
 //|     void operator()(tr_variant::Map const& val) const
 //|     {
-impl<WriterT: JsonWriter__WriterT> JsonWriter<'_, WriterT> {
+impl<WriterT: rapidjson::JsonOut> JsonWriter<'_, WriterT> {
     pub fn operator_call__8(&mut self, val: &tr_variant__Map) {
 //|         writer.StartObject();
 self.writer.StartObject();
@@ -732,7 +728,7 @@ for (key, child) in sorted_entries(val).iter() {
 //|             writer.Key(std::data(key), std::size(key));
 self.writer.Key(key);
 //|             child->visit(*this);
-child.visit__2(JsonWriter { writer: &mut *self.writer });
+write_value(&mut *self.writer, child);
 //|         }
 }
 //|         writer.EndObject();
@@ -746,46 +742,14 @@ self.writer.EndObject();
 pub struct JsonWriter<'w, WriterT> {
     pub writer: &'w mut WriterT,
 }
-// [gap: template argument WriterT is one of rapidjson::Writer / rapidjson::PrettyWriter, which share no trait in the shim; JsonWriter__WriterT is the glue trait with one impl per instantiation]
-pub trait JsonWriter__WriterT {
-    fn Null(&mut self) -> bool;
-    fn Bool(&mut self, val: bool) -> bool;
-    fn Int64(&mut self, val: i64) -> bool;
-    fn Double(&mut self, val: f64) -> bool;
-    fn String(&mut self, str: &[u8]) -> bool;
-    fn StartObject(&mut self) -> bool;
-    fn Key(&mut self, str: &[u8]) -> bool;
-    fn EndObject(&mut self) -> bool;
-    fn StartArray(&mut self) -> bool;
-    fn EndArray(&mut self) -> bool;
+// RW-04: the one recursive writer; containers recurse through JsonWriter::operator_call__7/__8
+pub fn write_value<W: rapidjson::JsonOut>(writer: &mut W, var: &tr_variant) {
+    var.visit__2(JsonWriter { writer });
 }
-impl<'a, OS: rapidjson::OutputStream> JsonWriter__WriterT for rapidjson::Writer<'a, OS> {
-    fn Null(&mut self) -> bool { rapidjson::Writer::<OS>::Null(self) }
-    fn Bool(&mut self, val: bool) -> bool { rapidjson::Writer::<OS>::Bool(self, val) }
-    fn Int64(&mut self, val: i64) -> bool { rapidjson::Writer::<OS>::Int64(self, val) }
-    fn Double(&mut self, val: f64) -> bool { rapidjson::Writer::<OS>::Double(self, val) }
-    fn String(&mut self, str: &[u8]) -> bool { rapidjson::Writer::<OS>::String(self, str) }
-    fn StartObject(&mut self) -> bool { rapidjson::Writer::<OS>::StartObject(self) }
-    fn Key(&mut self, str: &[u8]) -> bool { rapidjson::Writer::<OS>::Key(self, str) }
-    fn EndObject(&mut self) -> bool { rapidjson::Writer::<OS>::EndObject(self) }
-    fn StartArray(&mut self) -> bool { rapidjson::Writer::<OS>::StartArray(self) }
-    fn EndArray(&mut self) -> bool { rapidjson::Writer::<OS>::EndArray(self) }
-}
-impl<'a, OS: rapidjson::OutputStream> JsonWriter__WriterT for rapidjson::PrettyWriter<'a, OS> {
-    fn Null(&mut self) -> bool { rapidjson::PrettyWriter::<OS>::Null(self) }
-    fn Bool(&mut self, val: bool) -> bool { rapidjson::PrettyWriter::<OS>::Bool(self, val) }
-    fn Int64(&mut self, val: i64) -> bool { rapidjson::PrettyWriter::<OS>::Int64(self, val) }
-    fn Double(&mut self, val: f64) -> bool { rapidjson::PrettyWriter::<OS>::Double(self, val) }
-    fn String(&mut self, str: &[u8]) -> bool { rapidjson::PrettyWriter::<OS>::String(self, str) }
-    fn StartObject(&mut self) -> bool { rapidjson::PrettyWriter::<OS>::StartObject(self) }
-    fn Key(&mut self, str: &[u8]) -> bool { rapidjson::PrettyWriter::<OS>::Key(self, str) }
-    fn EndObject(&mut self) -> bool { rapidjson::PrettyWriter::<OS>::EndObject(self) }
-    fn StartArray(&mut self) -> bool { rapidjson::PrettyWriter::<OS>::StartArray(self) }
-    fn EndArray(&mut self) -> bool { rapidjson::PrettyWriter::<OS>::EndArray(self) }
-}
+// [gap: template argument WriterT is one of rapidjson::Writer / rapidjson::PrettyWriter; they share rapidjson::JsonOut (RW-04)]
 // [glue: R4.11] tr_variant__Visitor (variant.rs) has one method per alternative of the variant; std::string and std::string_view
 // both select operator()(std::string_view); Vector and Map select operator_call__7/__8 above.
-impl<WriterT: JsonWriter__WriterT> tr_variant__Visitor for JsonWriter<'_, WriterT> {
+impl<WriterT: rapidjson::JsonOut> tr_variant__Visitor for JsonWriter<'_, WriterT> {
     type Output = ();
     fn operator_call(&mut self, value: &()) { JsonWriter::<'_, WriterT>::operator_call(self, *value) }
     fn operator_call__2(&mut self, value: &shim::nullptr_t) { JsonWriter::<'_, WriterT>::operator_call__2(self, ()) }
@@ -824,7 +788,7 @@ if self.compact_ {
 // [deviation: variant_json.007]
 let mut writer = rapidjson::Writer::new(&mut buf);
 //|         var.visit(JsonWriter{ writer });
-var.visit__2(JsonWriter { writer: &mut writer });
+write_value(&mut writer, var);
 //|     }
 }
 //|     else
@@ -836,11 +800,92 @@ else {
 // [deviation: variant_json.008]
 let mut writer = rapidjson::PrettyWriter::<FmtOutputStream>::new(&mut buf);
 //|         var.visit(JsonWriter{ writer });
-var.visit__2(JsonWriter { writer: &mut writer });
+write_value(&mut writer, var);
 //|     }
 }
 //|     return buf.to_string();
 return buf.to_string();
 //| }
+    }
+}
+
+// RW-04 golden tests: byte-exact JSON output (compact and pretty) and the depth cap
+#[cfg(test)]
+mod rw04_golden_tests {
+    use super::*;
+
+    fn render(var: &tr_variant, compact: bool) -> Vec<u8> {
+        let mut serde = tr_variant_serde::json();
+        if compact {
+            serde.compact_ = true;
+        }
+        serde.to_string(var)
+    }
+
+    fn parsed(input: &[u8]) -> tr_variant {
+        tr_variant_serde::json().parse(input).unwrap()
+    }
+
+    #[test]
+    fn golden_nested_containers() {
+        let var = parsed(br#"{"t":true,"b":[1,2.5,"x",[],{}],"a":{"k":null,"e":[]},"n":[[1],[2,[3]]]}"#);
+        assert_eq!(
+            render(&var, true),
+            br#"{"a":{"e":[],"k":null},"b":[1,2.5,"x",[],{}],"n":[[1],[2,[3]]],"t":true}"#.to_vec()
+        );
+        let pretty = b"{\n    \"a\": {\n        \"e\": [],\n        \"k\": null\n    },\n    \"b\": [\n        1,\n        2.5,\n        \"x\",\n        [],\n        {}\n    ],\n    \"n\": [\n        [\n            1\n        ],\n        [\n            2,\n            [\n                3\n            ]\n        ]\n    ],\n    \"t\": true\n}";
+        assert_eq!(render(&var, false), pretty.to_vec());
+        assert_eq!(render(&parsed(b"[]"), true), b"[]".to_vec());
+        assert_eq!(render(&parsed(b"{}"), false), b"{}".to_vec());
+        assert_eq!(render(&parsed(b"7"), false), b"7".to_vec());
+    }
+
+    #[test]
+    fn golden_escapes_and_utf8() {
+        let mut var = tr_variant::new();
+        tr_variantInitList(&mut var, 0);
+        tr_variantListAddStr(Some(&mut var), b"a\"b\\c\n\r\t\x08\x0c\x01\x1f\x7f/\xc3\xa9\xe2\x82\xac");
+        tr_variantListAddStr(Some(&mut var), b"");
+        assert_eq!(
+            render(&var, true),
+            b"[\"a\\\"b\\\\c\\n\\r\\t\\b\\f\\u0001\\u001F\x7f/\xc3\xa9\xe2\x82\xac\",\"\"]".to_vec()
+        );
+        assert_eq!(
+            render(&var, false),
+            b"[\n    \"a\\\"b\\\\c\\n\\r\\t\\b\\f\\u0001\\u001F\x7f/\xc3\xa9\xe2\x82\xac\",\n    \"\"\n]".to_vec()
+        );
+        // parse of the escaped text gives the original bytes back
+        let back = parsed(&render(&var, true));
+        assert_eq!(render(&back, true), render(&var, true));
+    }
+
+    #[test]
+    fn golden_nan_and_inf_become_null() {
+        let mut var = tr_variant::new();
+        tr_variantInitList(&mut var, 0);
+        tr_variantListAddReal(Some(&mut var), f64::NAN);
+        tr_variantListAddReal(Some(&mut var), f64::INFINITY);
+        tr_variantListAddReal(Some(&mut var), f64::NEG_INFINITY);
+        tr_variantListAddReal(Some(&mut var), 1.5);
+        assert_eq!(render(&var, true), b"[null,null,null,1.5]".to_vec());
+        assert_eq!(render(&var, false), b"[\n    null,\n    null,\n    null,\n    1.5\n]".to_vec());
+    }
+
+    #[test]
+    fn golden_max_depth_error() {
+        let nested = |n: usize| [vec![b'['; n], vec![b']'; n]].concat();
+        let mut ok = tr_variant_serde::json();
+        assert!(ok.parse(&nested(63)).is_some());
+        let mut serde = tr_variant_serde::json();
+        assert!(serde.parse(&nested(64)).is_none());
+        assert_eq!(serde.error_.code(), libc::E2BIG);
+        assert_eq!(
+            serde.error_.message(),
+            b"Max stack depth reached; unable to continue parsing".as_slice()
+        );
+        let objs = [b"{\"a\":".repeat(64), b"1".to_vec(), b"}".repeat(64)].concat();
+        let mut serde = tr_variant_serde::json();
+        assert!(serde.parse(&objs).is_none());
+        assert_eq!(serde.error_.code(), libc::E2BIG);
     }
 }
