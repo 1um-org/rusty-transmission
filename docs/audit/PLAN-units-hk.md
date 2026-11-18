@@ -86,6 +86,7 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - What: a script option that runs `cargo test --workspace` under linux/amd64 emulation: throwaway `FROM rust:1.100.0-trixie` amd64 image with the apt build deps; check `uname -m` is x86_64 first (recipe: ci-logs/test-A44-CHAR-amd64.log). Run with every checkpoint docker-ci. Why: the amd64 test suite never ran in docker-ci, so the three phase5_regress char tests failed on amd64 from D-1663 until BUG-71. Cold build about 7 min.
 - Where: `scripts/docker-ci.sh` (option) or a new `scripts/amd64-tests.sh`; no port code.
 - Low · one run green on port · BUG-71 (done) · y · sonnet · S
+- Status (A47, D-5301): done in A47 (f16174f9, 648c0c68); amd64 run PASS 1202/0/12 on 9967d738 (`ci-logs/hk17-A47-HK17-run.log`); two spawn tests skipped by default under emulation (NOSKIP=1).
 
 ### UNS-00 Supply-chain gate for new crates (deps.md P2, PD-2)
 - What: `cargo vendor` with `.cargo/config.toml` source replacement (offline Docker `cargo build --locked`, `docker/daemon/Dockerfile:34`); add `cargo deny check advisories` (with a vendored advisory DB snapshot) as `scripts/ci-inner.sh` step `[h]`; `docs/audit/crates.md` table: crate, version, purpose, advisories, own unsafe (cargo-geiger), date checked. Rows are added by each adopting unit.
