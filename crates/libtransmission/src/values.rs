@@ -1,8 +1,7 @@
 use crate::*;
 //@ rewritten-from: libtransmission/values.h
-// Rewrite RW-02 (docs/audit/PLAN-units-rewrites.md): `Value<U, Un>` is `{ base: u64, PhantomData }` with `std::ops`
-// and a derived `Ord`, `to_string` takes its precision from one table, one macro defines the unit types and the
-// table references. The `//|` line mapping of the C++ header is dropped.
+// Rewrite RW-02 (docs/audit/PLAN-units-rewrites.md): `Value<U>` is `{ base: u64, PhantomData }` with `std::ops`
+// and a derived `Ord`, `to_string` takes its precision from one table, one macro defines the unit enums. The `//|` line mapping of the C++ header is dropped.
 use crate::shim::*;
 use std::marker::PhantomData;
 
@@ -12,38 +11,43 @@ fn nul_terminated(buf: &[u8]) -> &[u8] {
 }
 
 // ---- unit types
-// The units are tuple structs over their table index (`MemoryUnits(unit)` is used by tools/difftest), one macro for all.
+// Three distinct `#[repr(u8)]` enums (the discriminant is the index into the five-entry unit table), one macro for all.
 
-/// A unit type: its index into the five-entry unit table.
+/// A unit type: its index into the unit table and the table itself.
 pub trait Values__UnitsEnum: Copy + 'static {
     fn as_usize(self) -> usize;
+    fn table() -> &'static Config__Units<Self>;
 }
 
 macro_rules! units_type {
-    ($name:ident [$($v:ident),*]) => {
-        #[repr(transparent)]
+    ($name:ident, $table:path, [$($v:ident),*]) => {
+        #[repr(u8)]
         #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
-        pub struct $name(pub u8);
-        #[allow(non_upper_case_globals)]
+        pub enum $name {
+            #[default]
+            $($v),*
+        }
         impl $name {
-            units_type!(@consts 0u8; $($v)*);
+            /// The unit with table index `i` (panics when `i` is not below 5, like indexing the table did).
+            pub fn from_u8(i: u8) -> Self {
+                const ALL: [$name; 5] = [$($name::$v),*];
+                ALL[i as usize]
+            }
         }
         impl Values__UnitsEnum for $name {
             fn as_usize(self) -> usize {
-                self.0 as usize
+                self as usize
+            }
+            fn table() -> &'static Config__Units<Self> {
+                &$table
             }
         }
     };
-    (@consts $n:expr; $v:ident $($rest:ident)*) => {
-        pub const $v: Self = Self($n);
-        units_type!(@consts $n + 1; $($rest)*);
-    };
-    (@consts $n:expr;) => {};
 }
-units_type!(MemoryUnits [Bytes, KBytes, MBytes, GBytes, TBytes]);
-units_type!(SpeedUnits [Byps, KByps, MByps, GByps, TByps]);
-/// Storage values share the memory unit type (their table is base 1000, see `Config__storage`).
-pub type StorageUnits = MemoryUnits;
+units_type!(MemoryUnits, crate::utils::Config__memory, [Bytes, KBytes, MBytes, GBytes, TBytes]);
+// Storage values have their own unit type (their table is base 1000, see `Config__storage`).
+units_type!(StorageUnits, crate::utils::Config__storage, [Bytes, KBytes, MBytes, GBytes, TBytes]);
+units_type!(SpeedUnits, crate::utils::Config__speed, [Byps, KByps, MByps, GByps, TByps]);
 
 #[repr(transparent)]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
@@ -148,18 +152,13 @@ pub struct Config;
 
 pub type Value__Units<UnitsEnum> = UnitsEnum;
 
-/// `units_` selects the unit table of the value (`Config__memory_ref`, ...), as the C++ template parameter does.
-pub trait Value__units_<U>: Copy + 'static {
-    fn get() -> &'static Config__Units<U>;
-}
-
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Value<U, Un> {
+pub struct Value<U> {
     base: u64,
-    _units: PhantomData<(U, Un)>,
+    _units: PhantomData<U>,
 }
-impl<U, Un> Default for Value<U, Un> {
+impl<U> Default for Value<U> {
     fn default() -> Self {
         Self { base: 0, _units: PhantomData }
     }
@@ -198,15 +197,15 @@ const PRECISION: [(f64, usize, bool); 2] = [
     (999.95, 1, true),  // 100.0 to 999.9 [deviation: values.004]
 ];
 
-impl<U: Values__UnitsEnum, Un: Value__units_<U>> Value<U, Un> {
+impl<U: Values__UnitsEnum> Value<U> {
     pub fn new() -> Self {
         Self::default()
     }
     pub fn new__2(value: u64, multiple: U) -> Self {
-        Self { base: value.wrapping_mul(Un::get().multiplier(multiple)), _units: PhantomData }
+        Self { base: value.wrapping_mul(U::table().multiplier(multiple)), _units: PhantomData }
     }
     pub fn new__3<Number: Value__Number>(value: Number, multiple: U) -> Self {
-        Self { base: value.mul_to_u64(Un::get().multiplier(multiple)), _units: PhantomData }
+        Self { base: value.mul_to_u64(U::table().multiplier(multiple)), _units: PhantomData }
     }
     pub fn base_quantity(&self) -> u64 {
         self.base
@@ -215,15 +214,15 @@ impl<U: Values__UnitsEnum, Un: Value__units_<U>> Value<U, Un> {
         self.base == 0
     }
     pub fn count(&self, tgt: U) -> f64 {
-        (self.base as f64) / (1.0 * (Un::get().multiplier(tgt) as f64))
+        (self.base as f64) / (1.0 * (U::table().multiplier(tgt) as f64))
     }
     pub fn units() -> &'static Config__Units<U> {
-        Un::get()
+        U::table()
     }
 
     /// The text of the value: the number with the precision of `PRECISION`, a space, the unit name.
     fn format(&self) -> String {
-        let table = Un::get();
+        let table = U::table();
         let mut idx: usize = 0;
         let mut val: f64 = 1.0 * (self.base as f64);
         let has_next = |idx: usize| !table.display_name(idx.wrapping_add(1)).is_empty();
@@ -240,8 +239,8 @@ impl<U: Values__UnitsEnum, Un: Value__units_<U>> Value<U, Un> {
         format!("{} {}", fmt_locale_float(val, decimals), B(table.display_name(idx)))
     }
 
-    /// to_string into `buf` truncated to `buf.len() - 1` bytes plus a NUL; returns the text.
-    pub fn to_string<'b>(&self, buf: &'b mut [u8]) -> &'b [u8] {
+    /// The text truncated to `buf.len() - 1` bytes plus a NUL (the C++ `to_string(char*, size_t)`); returns the text.
+    pub fn to_string_into<'b>(&self, buf: &'b mut [u8]) -> &'b [u8] {
         let text = self.format();
         let n = text.len().min(buf.len().saturating_sub(1));
         if buf.is_empty() {
@@ -254,54 +253,50 @@ impl<U: Values__UnitsEnum, Un: Value__units_<U>> Value<U, Un> {
     pub fn to_string__2(&self) -> Vec<u8> {
         self.format().into_bytes()
     }
-    /// `to_string()` as a `String` (the inherent `to_string(buf)` above hides `ToString::to_string`).
-    pub fn to_text(&self) -> String {
-        self.format()
-    }
 }
 
-impl<U: Values__UnitsEnum, Un: Value__units_<U>> std::fmt::Display for Value<U, Un> {
+impl<U: Values__UnitsEnum> std::fmt::Display for Value<U> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.format())
     }
 }
 
-impl<U: Copy, Un: Copy> std::ops::Add for Value<U, Un> {
+impl<U: Copy> std::ops::Add for Value<U> {
     type Output = Self;
     fn add(self, rhs: Self) -> Self {
         Self { base: self.base.wrapping_add(rhs.base), _units: PhantomData }
     }
 }
-impl<U: Copy, Un: Copy> std::ops::AddAssign for Value<U, Un> {
+impl<U: Copy> std::ops::AddAssign for Value<U> {
     fn add_assign(&mut self, rhs: Self) {
         *self = *self + rhs;
     }
 }
-impl<U: Copy, Un: Copy> std::ops::Mul<u64> for Value<U, Un> {
+impl<U: Copy> std::ops::Mul<u64> for Value<U> {
     type Output = Self;
     fn mul(self, rhs: u64) -> Self {
         Self { base: self.base.wrapping_mul(rhs), _units: PhantomData }
     }
 }
-impl<U: Copy, Un: Copy> std::ops::MulAssign<u64> for Value<U, Un> {
+impl<U: Copy> std::ops::MulAssign<u64> for Value<U> {
     fn mul_assign(&mut self, rhs: u64) {
         *self = *self * rhs;
     }
 }
-impl<U: Copy, Un: Copy> std::ops::Div<u64> for Value<U, Un> {
+impl<U: Copy> std::ops::Div<u64> for Value<U> {
     type Output = Self;
     fn div(self, rhs: u64) -> Self {
         Self { base: self.base / rhs, _units: PhantomData }
     }
 }
-impl<U: Copy, Un: Copy> std::ops::DivAssign<u64> for Value<U, Un> {
+impl<U: Copy> std::ops::DivAssign<u64> for Value<U> {
     fn div_assign(&mut self, rhs: u64) {
         *self = *self / rhs;
     }
 }
 
 // ---- names kept for the callers written against the C++ operator names (peer_mgr.rs, torrent.rs): thin wrappers over `std::ops`
-impl<U: Copy, Un: Copy> Value<U, Un> {
+impl<U: Copy> Value<U> {
     pub fn operator_add(&self, that: &Self) -> Self {
         *self + *that
     }
@@ -326,20 +321,6 @@ impl<U: Copy, Un: Copy> Value<U, Un> {
 }
 
 // ---- public names, kept as thin aliases
-macro_rules! unit_table_ref {
-    ($ref_:ident, $U:ty, $table:path) => {
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-        pub struct $ref_;
-        impl Value__units_<$U> for $ref_ {
-            fn get() -> &'static Config__Units<$U> {
-                &$table
-            }
-        }
-    };
-}
-unit_table_ref!(Config__memory_ref, MemoryUnits, crate::utils::Config__memory);
-unit_table_ref!(Config__storage_ref, StorageUnits, crate::utils::Config__storage);
-unit_table_ref!(Config__speed_ref, SpeedUnits, crate::utils::Config__speed);
-pub type Memory = Value<MemoryUnits, Config__memory_ref>;
-pub type Storage = Value<StorageUnits, Config__storage_ref>;
-pub type Speed = Value<SpeedUnits, Config__speed_ref>;
+pub type Memory = Value<MemoryUnits>;
+pub type Storage = Value<StorageUnits>;
+pub type Speed = Value<SpeedUnits>;

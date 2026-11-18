@@ -105,10 +105,10 @@ TEST_F!(ValuesTest, phase6_to_string_small_buffers, |this| {
         ($val:expr) => {{
             let val = $val;
             let mut full = [0u8; 64];
-            let full_len = val.to_string(&mut full).len();
+            let full_len = val.to_string_into(&mut full).len();
             for buflen in 1..=full_len + 2 {
                 let mut buf = [0xAAu8; 64];
-                let out = val.to_string(&mut buf[..buflen]).to_vec();
+                let out = val.to_string_into(&mut buf[..buflen]).to_vec();
                 EXPECT_EQ!(std::cmp::min(full_len, buflen - 1), out.len());
                 EXPECT_EQ!(full[..out.len()].to_vec(), out);
                 if out.len() < buflen {
@@ -153,7 +153,7 @@ TEST_F!(ValuesTest, rw02_distinct_bases, |this| {
 });
 
 TEST_F!(ValuesTest, rw02_precision_table, |this| {
-    let t = |n: u64| Storage::new__2(n, StorageUnits::Bytes).to_text();
+    let t = |n: u64| Storage::new__2(n, StorageUnits::Bytes).to_string();
     EXPECT_EQ!("0 B".to_string(), t(0));
     EXPECT_EQ!("999 B".to_string(), t(999));
     EXPECT_EQ!("1 kB".to_string(), t(1000));
@@ -162,6 +162,6 @@ TEST_F!(ValuesTest, rw02_precision_table, |this| {
     EXPECT_EQ!("155.5 kB".to_string(), t(155_500));
     EXPECT_EQ!("999.9 kB".to_string(), t(999_940));
     EXPECT_EQ!("1.00 MB".to_string(), t(999_960));
-    EXPECT_EQ!("1500 TB".to_string(), Storage::new__2(1500, StorageUnits::TBytes).to_text());
+    EXPECT_EQ!("1500 TB".to_string(), Storage::new__2(1500, StorageUnits::TBytes).to_string());
     EXPECT_EQ!("1.50 kB".to_string(), format!("{}", Storage::new__2(1500, StorageUnits::Bytes)));
 });

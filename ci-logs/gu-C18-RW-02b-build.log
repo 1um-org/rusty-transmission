@@ -1,0 +1,6 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling difftest v0.1.0 (/w/tools/difftest)
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 18.19s

@@ -21,8 +21,7 @@ use libtransmission::utils::{
     tr_strv_convert_utf8, tr_strv_replace_invalid, tr_truncd,
 };
 use libtransmission::values::{
-    Memory, MemoryUnits, Speed, SpeedUnits, Storage, Value__Number, Value__units_,
-    Values__UnitsEnum,
+    Memory, MemoryUnits, Speed, SpeedUnits, Storage, StorageUnits, Value__Number, Values__UnitsEnum,
 };
 use libtransmission::variant::{tr_variant, tr_variant__Map, tr_variant_serde};
 use std::io::Write as _;
@@ -96,13 +95,13 @@ fn do_ratio(a: &[&str]) -> String {
     format!("r={} s={}", dbits(r), esc(&tr_strratio(r, b"None", b"Inf")))
 }
 
-fn value_record<U: Values__UnitsEnum, Un: Value__units_<U>>(
-    v: &libtransmission::values::Value<U, Un>,
+fn value_record<U: Values__UnitsEnum>(
+    v: &libtransmission::values::Value<U>,
     unit_of: impl Fn(u8) -> U,
     buflen: usize,
 ) -> String {
     let mut buf = [0u8; 128];
-    let s = v.to_string(&mut buf[..buflen]).to_vec();
+    let s = v.to_string_into(&mut buf[..buflen]).to_vec();
     let mut ret = format!(
         "bq={} str={} full={} cnt=",
         v.base_quantity(),
@@ -119,14 +118,14 @@ fn value_record<U: Values__UnitsEnum, Un: Value__units_<U>>(
 }
 
 fn values_all<N: Value__Number>(n: N, unit: u8, buflen: usize) -> String {
-    let m = Memory::new__3(n, MemoryUnits(unit));
-    let s = Storage::new__3(n, MemoryUnits(unit));
-    let p = Speed::new__3(n, SpeedUnits(unit));
+    let m = Memory::new__3(n, MemoryUnits::from_u8(unit));
+    let s = Storage::new__3(n, StorageUnits::from_u8(unit));
+    let p = Speed::new__3(n, SpeedUnits::from_u8(unit));
     format!(
         "mem{{{}}} sto{{{}}} spd{{{}}}",
-        value_record(&m, MemoryUnits, buflen),
-        value_record(&s, MemoryUnits, buflen),
-        value_record(&p, SpeedUnits, buflen)
+        value_record(&m, MemoryUnits::from_u8, buflen),
+        value_record(&s, StorageUnits::from_u8, buflen),
+        value_record(&p, SpeedUnits::from_u8, buflen)
     )
 }
 
@@ -136,14 +135,14 @@ fn do_values(a: &[&str]) -> String {
     match a[0] {
         "u" => {
             let q: u64 = a[1].parse().unwrap();
-            let m = Memory::new__2(q, MemoryUnits(unit));
-            let s = Storage::new__2(q, MemoryUnits(unit));
-            let p = Speed::new__2(q, SpeedUnits(unit));
+            let m = Memory::new__2(q, MemoryUnits::from_u8(unit));
+            let s = Storage::new__2(q, StorageUnits::from_u8(unit));
+            let p = Speed::new__2(q, SpeedUnits::from_u8(unit));
             format!(
                 "mem{{{}}} sto{{{}}} spd{{{}}}",
-                value_record(&m, MemoryUnits, buflen),
-                value_record(&s, MemoryUnits, buflen),
-                value_record(&p, SpeedUnits, buflen)
+                value_record(&m, MemoryUnits::from_u8, buflen),
+                value_record(&s, StorageUnits::from_u8, buflen),
+                value_record(&p, SpeedUnits::from_u8, buflen)
             )
         }
         "n" => values_all(a[1].parse::<i64>().unwrap(), unit, buflen),
