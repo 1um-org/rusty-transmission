@@ -25,6 +25,17 @@ MODULES="${*:-$DEFAULT_MODULES}"
 # forwarding shims (scripts/miri-native/shims.c) for libcurl/OpenSSL calls with plain arguments.
 # Calls that make native code call back into Rust (libevent, libcurl callbacks, libutp, libdht) stay
 # unsupported: Miri cannot run those, and the test is then classified not runnable (FFI).
+# Miri sysroot (std built from the nightly rust-src). Its crates.io deps (library/Cargo.lock: cfg-if 1.0.4, cc 1.4.3, ...)
+# differ from the workspace's vendor/, so it is built offline from its own copy, vendor-miri/ (HK-14; regenerate with
+# `cargo +$NIGHTLY vendor --locked --manifest-path <rust-src>/library/Cargo.toml vendor-miri` when NIGHTLY changes).
+# The setup runs from a scratch cwd whose .cargo/config.toml replaces crates-io with vendor-miri/ (cargo reads config by cwd).
+export MIRI_SYSROOT=/w/target/linux-nightly/miri-sysroot
+if [ ! -f "$MIRI_SYSROOT/.hk14-ok-$NIGHTLY" ]; then
+  sd=/w/target/linux-nightly/miri-setup-cwd; mkdir -p "$sd/.cargo"
+  printf '[source.crates-io]\nreplace-with = "vendored-sources"\n[source.vendored-sources]\ndirectory = "/w/vendor-miri"\n[net]\noffline = true\n' >"$sd/.cargo/config.toml"
+  (cd "$sd" && cargo +"$NIGHTLY" miri setup) || { echo "miri sysroot build failed"; exit 2; }
+  touch "$MIRI_SYSROOT/.hk14-ok-$NIGHTLY"
+fi
 cargo +"$NIGHTLY" miri test -p libtransmission --lib -- --list >/dev/null 2>&1   # ensures the sys crates are built
 nat=/w/target/linux-nightly/native; mkdir -p "$nat"
 b=/w/target/linux-nightly/miri/aarch64-unknown-linux-gnu/debug/build
@@ -33,6 +44,9 @@ gcc -shared -fPIC -O1 -o "$nat/libtrnative.so" -x c /w/scripts/miri-native/shims
   -Wl,--whole-archive $libs -Wl,--no-whole-archive -lstdc++ -lpthread -ldl || { echo "native lib build failed"; exit 2; }
 # -Zmiri-disable-isolation: tests use the real filesystem, clock, environment and (libc) getpid.
 export MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-native-lib=$nat/libtrnative.so ${MIRI_TREE:+-Zmiri-tree-borrows}"
+# Warm the test build under the final MIRIFLAGS before the parallel runs: on a clean target dir the parallel Miri processes
+# otherwise rebuild the same dependency rlibs at once and some fail with "extern location ... does not exist" (HK-14).
+cargo +"$NIGHTLY" miri test -p libtransmission --lib --no-run >/dev/null 2>&1
 out=/w/target/linux-nightly/miri-out; mkdir -p "$out"
 res=/w/target/linux-nightly/miri-results${MIRI_TREE:+-tb}.tsv; : >>"$res"   # appended across runs (a foreground run is capped at 10 min); rm it for a fresh pass
 log=/w/ci-logs/miri-p4.log
