@@ -104,6 +104,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: session-thread queue takes `Box<dyn FnOnce()+Send>`; one audited `SessionPtr(NonNull<tr_session>)` with `unsafe impl Send`; off-thread getters lock or read atomics, setters go through `run_in_session_thread`, pre-checks move inside the closure; cond/lock libevent callbacks use `&` not `&mut`; WebMediator proxy/bind values snapshotted on the session thread at `fetch`; `is_idle` takes `tasks_mutex_`.
 - Where: `session_thread.rs:82-84, 255-285, 452, 547-587`; `session.rs:1909-1926, 4310-4371, 5749, 5804, 6372-6379, 6879, 6947, 6984`; `crates/daemon/src/daemon.rs:897-902`; `web.rs:884-889, 1666`.
 - Medium · G0 (+`compile_fail` for a non-Send closure), GS, GW, polling stress test (getter thread vs toggler thread) under GA · BUG-15b · n (session.rs hot spot) · sonnet · M
+- Status (B54, D-6011): rest done. allowsUTP, useIncompleteDir, shouldPauseAddedTorrents and the useIncompleteDir setter take the session lock (DEV session.605; test bug15aRestGettersTakeSessionLock). Not done: SESSION-B13 lock_lock/lock_unlock callbacks (libevent-owned mutex, need lock_raw/unlock_raw) -> RW-17.
 
 ### BUG-29 makemeta worker: UB-makemeta-003, A07-B10, A07-B7 (= metainfo R2)
 - What: `ChecksumJob` owning `Arc<Progress{piece: AtomicU32, cancel: AtomicBool}>` and its inputs; hashing into `hashes.chunks_exact_mut(20)`; returns `Result`; `save` refuses an empty `benc()`.

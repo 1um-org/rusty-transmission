@@ -2017,9 +2017,16 @@ impl tr_session {
     // SAFETY: `this` is a raw pointer to the live session (not a reference); the guard must not outlive the session, as upstream (D-081)
     pub unsafe fn unique_lock(this: *const tr_session) -> crate::shim::RecursiveRawGuard {
 //|         return std::unique_lock(session_mutex_);
-        // SAFETY: `this` is live (function note); `addr_of!` keeps the caller's pointer provenance and the guard holds no borrow of the session (D-080, D-081)
-        unsafe { crate::shim::RecursiveRawGuard::new(std::ptr::addr_of!((*this).session_mutex_)) }
+        // SAFETY: `this` is live (function note); `addr_of!` keeps the caller's pointer provenance, only the `Arc` field is borrowed (for the clone), and the guard owns that clone, so it holds no borrow of the session (D-080, D-081, UNS-02)
+        let m = unsafe { (*std::ptr::addr_of!((*this).session_mutex_)).clone() };
+        crate::shim::RecursiveRawGuard::new(m)
 //|     }
+    }
+}
+impl tr_session {
+    // [deviation: session.051] UNS-02: the safe form of `unique_lock` for a session reached through a reference; the guard owns an `Arc` of the mutex and holds no borrow of `self`
+    pub fn session_lock(&self) -> crate::shim::RecursiveRawGuard {
+        crate::shim::RecursiveRawGuard::new(self.session_mutex_.clone())
     }
 }
 //|
@@ -2176,6 +2183,8 @@ impl tr_session {
 //|     {
 impl tr_session {
     pub fn useIncompleteDir(&self) -> bool {
+        // [deviation: session.605] BUG-15a (SESSION-B4): read under the session lock, the one the writers hold
+        let _lock = self.session_lock();
 //|         return settings().incomplete_dir_enabled;
         self.settings().incomplete_dir_enabled
 //|     }
@@ -2186,6 +2195,8 @@ impl tr_session {
 //|     {
 impl tr_session {
     pub fn useIncompleteDir__2(&mut self, enabled: bool) {
+        // [deviation: session.605] BUG-15a (SESSION-B4): written under the session lock, as the getters read it
+        let _lock = self.session_lock();
 //|         settings_.incomplete_dir_enabled = enabled;
         self.settings_.incomplete_dir_enabled = enabled;
 //|     }
@@ -2801,6 +2812,8 @@ return self.settings().should_scrape_paused_torrents;
 //|     {
 impl tr_session {
 pub fn shouldPauseAddedTorrents(&self) -> bool {
+        // [deviation: session.605] BUG-15a (SESSION-B4): read under the session lock, the one the writers hold
+        let _lock = self.session_lock();
 //|         return !settings_.should_start_added_torrents;
 return !self.settings_.should_start_added_torrents;
 //|     }
@@ -3695,7 +3708,7 @@ pub struct tr_session { // [gap: drop order] the fields are declared in reverse 
     pub session_id_: tr_session_id,
     pub default_trackers_: tr_announce_list,
     pub session_stats_: tr_stats,
-    pub session_mutex_: RecursiveMutex,
+    pub session_mutex_: std::sync::Arc<RecursiveMutex>,
     pub is_closing_: bool,
     pub advertised_peer_port_: tr_port,
     pub local_peer_port_: tr_port,
@@ -5209,8 +5222,7 @@ impl tr_session {
 impl tr_session {
     pub fn initImpl(&mut self, data: &tr_session__init_data) {
 //|     auto lock = unique_lock();
-        // SAFETY: self is the live session on the session thread, as upstream.
-        let lock = unsafe { tr_session::unique_lock(self as *const tr_session) };
+        let lock = self.session_lock();
 //|     TR_ASSERT(am_in_session_thread());
         TR_ASSERT!(self.am_in_session_thread());
 //|
@@ -7262,6 +7274,8 @@ pub unsafe fn tr_sessionSetDHTEnabled(session: *mut tr_session, enabled: bool) {
 //| {
 impl tr_session {
     pub fn allowsUTP(&self) -> bool {
+        // [deviation: session.605] BUG-15a (SESSION-B4): read under the session lock, the one the writers hold
+        let _lock = self.session_lock();
 //| #ifdef WITH_UTP
 // [no-equivalent: preprocessor directive]
 //|     return settings_.utp_enabled;
@@ -8642,7 +8656,7 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
         local_peer_port_: tr_port::default(),
         advertised_peer_port_: tr_port::default(),
         is_closing_: false,
-        session_mutex_: RecursiveMutex::new(),
+        session_mutex_: std::sync::Arc::new(RecursiveMutex::new()),
         session_stats_: session_stats,
         default_trackers_: Default::default(),
         session_id_: session_id,

@@ -123,3 +123,55 @@ TEST_F!(SessionTest, bug15aPollingGetterVersusToggler, |this| {
     // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
     EXPECT_FALSE!(unsafe { tr_sessionIsPexEnabled(this.session_) });
 });
+
+// [SESSION-B4 rest] allowsUTP, useIncompleteDir and shouldPauseAddedTorrents read `settings_` under the session lock, and the
+// incomplete-dir setter writes under it: while another thread holds the lock (as a session-thread writer does), each call waits.
+fn blocks_while_locked(
+    session: SessionPtr,
+    call: impl FnOnce(SessionPtr) + Send + 'static,
+) -> bool {
+    // SAFETY: session is live; the guard is dropped before the helper returns.
+    let lock = unsafe { tr_session::unique_lock(session.get()) };
+    let (tx, rx) = mpsc::channel::<()>();
+    let th = std::thread::spawn(move || {
+        call(session);
+        let _ = tx.send(());
+    });
+    let early = rx.recv_timeout(Duration::from_millis(300));
+    drop(lock);
+    let blocked = early.is_err();
+    if blocked {
+        rx.recv_timeout(Duration::from_secs(20))
+            .expect("call did not finish after the unlock");
+    }
+    th.join().unwrap();
+    blocked
+}
+
+// The calls go through one shared and one exclusive view of the fixture's live session (the C-API wrappers only call these methods).
+fn session_ref<'a>(s: SessionPtr) -> &'a tr_session {
+    // SAFETY: the fixture's session outlives the test body and every helper thread is joined before it ends.
+    unsafe { &*s.get() }
+}
+
+fn session_mut<'a>(s: SessionPtr) -> &'a mut tr_session {
+    // SAFETY: as `session_ref`; the setter under test takes the session lock, the only guard against other users.
+    unsafe { &mut *s.get() }
+}
+
+TEST_F!(SessionTest, bug15aRestGettersTakeSessionLock, |this| {
+    let sp = SessionPtr::new(this.session_);
+    EXPECT_TRUE!(blocks_while_locked(sp, |s| {
+        let _ = session_ref(s).allowsUTP();
+    }));
+    EXPECT_TRUE!(blocks_while_locked(sp, |s| {
+        let _ = session_ref(s).useIncompleteDir();
+    }));
+    EXPECT_TRUE!(blocks_while_locked(sp, |s| {
+        let _ = session_ref(s).shouldPauseAddedTorrents();
+    }));
+    // the setter writes `settings_` off the session thread: it must hold the lock too
+    EXPECT_TRUE!(blocks_while_locked(sp, |s| {
+        session_mut(s).useIncompleteDir__2(true);
+    }));
+});

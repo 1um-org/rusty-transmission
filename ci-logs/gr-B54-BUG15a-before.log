@@ -1,0 +1,67 @@
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.29s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 4 tests
+test tests::bug15a_regress::SessionTest_bug15aPollingGetterVersusToggler ... ok
+test tests::bug15a_regress::SessionTest_bug15aGetterOffThreadTakesSessionLock ... ok
+test tests::bug15a_regress::SessionTest_bug15aSetterOffThreadIsAppliedOnSessionThread ... ok
+test tests::bug15a_regress::SessionTest_bug15aRestGettersTakeSessionLock ... FAILED
+
+failures:
+
+---- tests::bug15a_regress::SessionTest_bug15aRestGettersTakeSessionLock stdout ----
+
+thread 'tests::bug15a_regress::SessionTest_bug15aRestGettersTakeSessionLock' (365) panicked at crates/libtransmission/src/shim/gtest.rs:680:5:
+crates/libtransmission/src/tests/bug15a_regress.rs:150: Failure
+Value of: blocks_while_locked(sp, |s| { let _ = unsafe { (*s.get()).allowsUTP() }; })
+  Actual: false
+Expected: true
+
+crates/libtransmission/src/tests/bug15a_regress.rs:152: Failure
+Value of: blocks_while_locked(sp, |s|
+{ let _ = unsafe { (*s.get()).useIncompleteDir() }; })
+  Actual: false
+Expected: true
+
+crates/libtransmission/src/tests/bug15a_regress.rs:154: Failure
+Value of: blocks_while_locked(sp, |s|
+{ let _ = unsafe { (*s.get()).shouldPauseAddedTorrents() }; })
+  Actual: false
+Expected: true
+
+crates/libtransmission/src/tests/bug15a_regress.rs:156: Failure
+Value of: blocks_while_locked(sp, |s|
+{ let _ = unsafe { tr_sessionIsUTPEnabled(s.get()) }; })
+  Actual: false
+Expected: true
+
+crates/libtransmission/src/tests/bug15a_regress.rs:158: Failure
+Value of: blocks_while_locked(sp, |s|
+{ let _ = unsafe { tr_sessionIsIncompleteDirEnabled(s.get()) }; })
+  Actual: false
+Expected: true
+
+crates/libtransmission/src/tests/bug15a_regress.rs:160: Failure
+Value of: blocks_while_locked(sp, |s|
+{ let _ = unsafe { tr_sessionGetPaused(s.get()) }; })
+  Actual: false
+Expected: true
+
+crates/libtransmission/src/tests/bug15a_regress.rs:163: Failure
+Value of: blocks_while_locked(sp, |s|
+{ unsafe { (*s.get()).useIncompleteDir__2(true) }; })
+  Actual: false
+Expected: true
+
+[  FAILED  ] SessionTest.bug15aRestGettersTakeSessionLock (7 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::bug15a_regress::SessionTest_bug15aRestGettersTakeSessionLock
+
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 1106 filtered out; finished in 2.02s
+
+error: test failed, to rerun pass `-p libtransmission --lib`

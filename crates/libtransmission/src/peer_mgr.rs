@@ -2174,6 +2174,13 @@ pub unsafe fn unique_lock(this: *const tr_swarm) -> shim::RecursiveRawGuard {
 return tr_torrent::unique_lock((*this).tor);
 //|     }
 } }
+impl tr_swarm {
+// UNS-02: the safe form of `unique_lock` for a swarm reached through a reference; the guard owns an `Arc` of the session mutex, so it holds no borrow of the swarm
+pub fn session_lock(&self) -> shim::RecursiveRawGuard {
+    // SAFETY: self is the live swarm and its torrent is live for the swarm's lifetime, as upstream; only the mutex's `Arc` is cloned
+    unsafe { tr_swarm::unique_lock(self) }
+}
+}
 //|
 //|     tr_swarm(tr_peerMgr* manager_in, tr_torrent* tor_in) noexcept
 impl tr_swarm {
@@ -2259,8 +2266,7 @@ impl Drop for tr_swarm {
 fn drop(&mut self) {
 //|         auto const lock = unique_lock();
 // [deviation: peer_mgr.601]
-// SAFETY: self is the live swarm and the guard holds only the torrent's session mutex pointer, as upstream (D-081, D-097(c))
-let lock = unsafe { tr_swarm::unique_lock(self) };
+let lock = self.session_lock();
 //|         TR_ASSERT(!is_running);
 TR_ASSERT!(!self.is_running);
 //|         TR_ASSERT(std::empty(peers));
@@ -2305,8 +2311,7 @@ impl tr_swarm {
 pub fn remove_peer(&mut self, peer: &shim::SharedPtr<dyn tr_peerMsgs__virtual>) {
 //|         auto const lock = unique_lock();
 // [deviation: peer_mgr.601]
-// SAFETY: self is the live swarm and the guard holds only the torrent's session mutex pointer, as upstream (D-081, D-097(c))
-let lock = unsafe { tr_swarm::unique_lock(self) };
+let lock = self.session_lock();
 //|
 //|         peer_disconnect.emit(tor, peer->has(), peer->active_requests);
 // SAFETY: peer is a live peer of this swarm, as in upstream
@@ -2781,8 +2786,7 @@ impl tr_swarm {
 pub fn stop(&mut self) {
 //|         auto const lock = unique_lock();
 // [deviation: peer_mgr.601]
-// SAFETY: self is the live swarm and the guard holds only the torrent's session mutex pointer, as upstream (D-081, D-097(c))
-let lock = unsafe { tr_swarm::unique_lock(self) };
+let lock = self.session_lock();
 //|
 //|         is_running = false;
 self.is_running = false;
@@ -2854,8 +2858,7 @@ impl tr_swarm {
 pub fn on_torrent_doomed(&mut self) {
 //|         auto const lock = unique_lock();
 // [deviation: peer_mgr.601]
-// SAFETY: self is the live swarm and the guard holds only the torrent's session mutex pointer, as upstream (D-081, D-097(c))
-let lock = unsafe { tr_swarm::unique_lock(self) };
+let lock = self.session_lock();
 //|         stop();
 self.stop();
 //|         tor->swarm = nullptr;
@@ -2886,8 +2889,7 @@ impl tr_swarm {
 pub fn on_swarm_is_all_upload_only(&mut self) {
 //|         auto const lock = unique_lock();
 // [deviation: peer_mgr.601]
-// SAFETY: self is the live swarm and the guard holds only the torrent's session mutex pointer, as upstream (D-081, D-097(c))
-let lock = unsafe { tr_swarm::unique_lock(self) };
+let lock = self.session_lock();
 //|
 //|         for (auto const& [socket_address, peer_info] : connectable_pool)
 //|         {
@@ -4716,8 +4718,7 @@ impl tr_swarm {
 pub fn on_torrent_started(&mut self) {
 //|     auto const lock = unique_lock();
 // [deviation: peer_mgr.601]
-// SAFETY: self is the live swarm and the guard holds only the torrent's session mutex pointer, as upstream (D-081, D-097(c))
-let lock = unsafe { tr_swarm::unique_lock(self) };
+let lock = self.session_lock();
 //|     is_running = true;
 self.is_running = true;
 //|     manager->rechokeSoon();

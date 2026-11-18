@@ -472,6 +472,13 @@ impl tr_torrent {
         return unsafe { tr_session::unique_lock((*this).session) };
 //|     }
     } }
+impl tr_torrent {
+    // UNS-02: the safe form of `unique_lock` for a torrent reached through a reference; the guard owns an `Arc` of the session mutex, so it holds no borrow of the torrent
+    pub fn session_lock(&self) -> shim::RecursiveRawGuard {
+        // SAFETY: a torrent's session pointer is live for the torrent's life (as upstream); only the mutex's `Arc` is cloned
+        unsafe { tr_session::unique_lock(self.session) }
+    }
+}
 //|
 //|     void save_resume_file();
 // [no-equivalent: declaration; definition in source section]
@@ -2454,8 +2461,7 @@ impl tr_torrent {
     #[allow(clippy::not_unsafe_ptr_arg_deref)]
     pub fn set_files_wanted__2_queued(&mut self, files: *const tr_file_index_t, n_files: usize, wanted: bool, is_bootstrapping: bool) {
 //|         auto const lock = unique_lock();
-// SAFETY: self is a live torrent; the raw receiver keeps the pointer provenance (D-081)
-let lock = unsafe { tr_torrent::unique_lock(self as *const tr_torrent) };
+let lock = self.session_lock();
 //|
 //|         files_wanted_.set(files, n_files, wanted);
 // SAFETY: files..files+n_files is the caller's range, as upstream.
@@ -4156,8 +4162,7 @@ impl tr_torrent {
 // [no-equivalent: using-directive]
 //|
 //|     auto const lock = unique_lock();
-// SAFETY: self is a live torrent, as upstream
-let lock = unsafe { tr_torrent::unique_lock(self as *const tr_torrent) };
+let lock = self.session_lock();
 //|
 //|     switch (activity())
 //|     {
@@ -4745,8 +4750,7 @@ impl tr_torrent {
 //|     TR_ASSERT(session != nullptr);
         TR_ASSERT!(!session.is_null());
 //|     auto const lock = unique_lock();
-        // SAFETY: self is the live torrent being initialised, and its session owns the lock, as upstream
-        let lock = unsafe { tr_torrent::unique_lock(self as *const Self) };
+        let lock = self.session_lock();
 //|
 //|     auto const now_sec = tr_time();
         let now_sec = tr_time();
@@ -5435,8 +5439,7 @@ return unsafe { (*(*tor).session).queueStalledEnabled() } && idle_secs > Some(un
 }
 //|
 //|     auto const lock = unique_lock();
-// SAFETY: `self` is the live torrent; D-081 raw receiver.
-let lock = unsafe { tr_torrent::unique_lock(self as *const tr_torrent) };
+let lock = self.session_lock();
 //|
 //|     auto const now_msec = tr_time_msec();
 let now_msec = tr_time_msec();
@@ -6437,8 +6440,7 @@ impl tr_torrent {
 // [no-equivalent: using-directive]
 //|
 //|     auto const lock = unique_lock();
-        // SAFETY: self is the live torrent; the guard is held for the function (D-081).
-        let lock = unsafe { tr_torrent::unique_lock(self as *const tr_torrent) };
+        let lock = self.session_lock();
 //|
 //|     needs_completeness_check_ = false;
         self.needs_completeness_check_ = false;
@@ -6563,8 +6565,7 @@ pub fn tr_torrentSetFileDLs(tor: &mut tr_torrent, files: &[tr_file_index_t], wan
 impl tr_torrent {
     pub fn set_labels(&mut self, new_labels: &tr_torrent__labels_t) {
 //|     auto const lock = unique_lock();
-        // SAFETY: self is the live torrent; the guard is held for the function (D-081).
-        let lock = unsafe { tr_torrent::unique_lock(self as *const tr_torrent) };
+        let lock = self.session_lock();
 //|     labels_.clear();
         self.labels_.clear();
 //|
@@ -6600,8 +6601,7 @@ impl tr_torrent {
         let group_name = tr_strv_strip(group_name);
 //|
 //|     auto const lock = this->unique_lock();
-        // SAFETY: self is the live torrent; the guard is held for the function (D-081).
-        let lock = unsafe { tr_torrent::unique_lock(self as *const tr_torrent) };
+        let lock = self.session_lock();
 //|
 //|     if (std::empty(group_name))
 //|     {
@@ -6734,8 +6734,7 @@ impl tr_torrent {
     #[allow(clippy::not_unsafe_ptr_arg_deref)]
     pub fn set_file_priorities_queued(&mut self, files: *const tr_file_index_t, file_count: tr_file_index_t, priority: tr_priority_t) {
 //|     auto const lock = unique_lock();
-        // SAFETY: self is the live torrent; the guard is held for the function (D-081).
-        let lock = unsafe { tr_torrent::unique_lock(self as *const tr_torrent) };
+        let lock = self.session_lock();
 //|
 //|     if (file_priorities_.set(files, file_count, priority))
 //|     {
@@ -6790,8 +6789,7 @@ impl tr_torrent {
 impl tr_torrent {
     pub fn set_announce_list(&mut self, announce_list: tr_announce_list) -> bool {
 //|     auto const lock = unique_lock();
-        // SAFETY: self is the live torrent; the guard is held for the function (D-081).
-        let lock = unsafe { tr_torrent::unique_lock(self as *const tr_torrent) };
+        let lock = self.session_lock();
 //|
 //|     auto& tgt = metainfo_.announce_list();
 //|

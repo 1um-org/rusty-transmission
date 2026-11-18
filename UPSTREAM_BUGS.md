@@ -1084,3 +1084,4 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 
 ## Fixed in audit (BUG-43b)
 - UB-announcer_udp-002: fixed in audit (BUG-43b, D-5220). Upstream handle_message ignored fromlen and read the sender from the buffer regardless of its size; the Rust port takes the sender's address only when fromlen covers the sockaddr of its family. Test bug43b_handle_message_drops_a_sender_whose_fromlen_is_too_short. DEV: none yet (clamp anchor missing, see D-5220).
+- BUG-15a rest (SESSION-B4 settings getters): fixed in audit (B54, D-6011). allowsUTP, useIncompleteDir and shouldPauseAddedTorrents, and the useIncompleteDir setter, read or write settings_ without the session lock in upstream as well (libtransmission/session.cc), so an unlocked read raced setSettings on the session thread; they now take the session lock. Test bug15aRestGettersTakeSessionLock. DEV session.605.
