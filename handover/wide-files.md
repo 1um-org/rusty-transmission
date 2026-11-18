@@ -225,3 +225,54 @@ Files (52):
 Hot: session.rs torrent.rs rpcimpl.rs rpc_server.rs tests/test_fixtures.rs
 Blocked by: torrent.rs(B) tests/torrent_magnet_test.rs(B) file_posix.rs(B) inout.rs(B) open_files.rs(B) makemeta.rs(B) blocklist.rs(B) tests/file_test.rs(B) watchdir.rs(B) watchdir_inotify.rs(B) announcer_udp.rs(B) tests/watchdir_test.rs(B) torrent_queue.rs(B) tests/torrent_queue_test.rs(B)
 
+
+## Overlap and grouping (COORD 21, for the OWNER)
+
+Computed from the Files lists above (paths under crates/libtransmission/src/ unless noted). The shared files are listed only where there are 5 or fewer.
+
+### Size per unit
+| Unit | Files | Size | Why |
+|---|---|---|---|
+| BUG-15b | 20 | medium | 3 definition files (ptr, global, slice) plus serializer; the other files are mechanical `AssertSend::new` call sites (PD-8 unsafe growth) |
+| BUG-31 | 27 | large | lifetime changes to the variant API; 20 of its files are "compiler-driven", so the real count is only known after `cargo check` |
+| BUG-44 | 18 | medium | 6 utils rows; each fix is local, but the call sites ripple |
+| BUG-41 | 17 | medium | net codecs, blocklist, mime and interface fixes; peer_mgr/peer_msgs/difftest callers |
+| BUG-50b rest | 35 | large | the injective bformat! macro (SHIM-B10) plus 30 files of `as &dyn Display` casts (SHIM-B9) |
+| RW-01 | 52 | large | rewrite of tr_strbuf; about 40 c_str() users; RW category (PD-1: after the BUG and UNS units) |
+
+### Pairwise shared files
+| Pair | Shared | Files |
+|---|---|---|
+| BUG-15b / BUG-31 | 4 | rpcimpl.rs serializer.rs tests/serializer_tests.rs torrent_magnet.rs |
+| BUG-15b / BUG-44 | 1 | rpcimpl.rs |
+| BUG-15b / BUG-41 | 1 | announcer_udp.rs |
+| BUG-15b / BUG-50b | 7 | |
+| BUG-15b / RW-01 | 3 | announcer_udp.rs rpcimpl.rs torrent.rs |
+| BUG-31 / BUG-44 | 4 | crates/daemon/src/daemon.rs crates/utils/src/remote.rs peer_mgr.rs rpcimpl.rs |
+| BUG-31 / BUG-41 | 4 | peer_mgr.rs peer_msgs.rs resume.rs tr_dht.rs |
+| BUG-31 / BUG-50b | 7 | |
+| BUG-31 / RW-01 | 8 | |
+| BUG-44 / BUG-41 | 5 | blocklist.rs net.rs peer_mgr.rs tests/utils_test.rs tools/difftest/src/bin/difftest-lib.rs |
+| BUG-44 / BUG-50b | 9 | |
+| BUG-44 / RW-01 | 8 | |
+| BUG-41 / BUG-50b | 4 | announcer_http.rs announcer_udp.rs blocklist.rs net.rs |
+| BUG-41 / RW-01 | 8 | |
+| BUG-50b / RW-01 | 18 | |
+
+### Which units can run at the same time
+- No two lists are fully disjoint.
+- Nearly disjoint, if one small named hunk is done first:
+  - **BUG-15b with BUG-41.** They share only announcer_udp.rs, where BUG-15b changes one `AssertSend` site. BUG-15b commits that hunk first and hands the file over; then they are disjoint.
+  - **BUG-15b with BUG-44.** They share only rpcimpl.rs, where BUG-15b adds `+ Send + Sync` to the SessionGetter/SessionSetter boxes. BUG-15b commits that hunk first; then they are disjoint.
+- BUG-41 and BUG-44 share 5 files, including peer_mgr.rs and difftest-lib.rs, so they cannot run together. BUG-15b can therefore pair with only one of them.
+- BUG-31, BUG-50b and RW-01 each share 4 or more files with every other unit, so each must run alone (or only next to units that are already integrated).
+- RULEBOOK-OPS "Worker models" says wide units run "alone, while all tracks wait". Running a pair at once needs an OWNER ruling on top of that line.
+
+### Recommended order
+1. BUG-15b + BUG-41 on two tracks. BUG-15b hands over announcer_udp.rs first. Start when track B releases torrent.rs, verify.rs, announcer_udp.rs, peer_io.rs, blocklist.rs, peer_msgs.rs, peer_socket.rs and peer_mgr.rs, and track C releases port_forwarding_upnp.rs.
+2. BUG-31 alone. It shares 4 files with BUG-15b, including serializer.rs, and BUG-34 and BUG-32 hang on it.
+3. BUG-44 alone. BUG-47 and BUG-49 hang on it.
+4. Rest of BUG-50b alone.
+5. RW-01 last. It is RW category and shares 18 files with BUG-50b.
+
+Alternative to step 1: BUG-15b + BUG-44, with BUG-15b's rpcimpl.rs hunk done first, then BUG-41 alone.

@@ -8,6 +8,7 @@ No code changed. Branch A21 (worktree target/wt/A21) = port + wide-files list + 
 - BUG-43b leftovers checked: all blocked (see D-2700).
 
 ## Next
+- Recommended (handover/wide-files.md "Overlap and grouping"): BUG-15b with BUG-41 on two tracks, after BUG-15b commits its announcer_udp.rs hunk; then BUG-31, BUG-44, the rest of BUG-50b and RW-01, each alone. Running two wide units at once needs an OWNER ruling (RULEBOOK-OPS "Worker models": wide units run alone).
 - Blocking files per unit (B = TB17 in flight, C = C20):
   - BUG-15b: torrent.rs, verify.rs, announcer_udp.rs, peer_io.rs (B); port_forwarding_upnp.rs (C).
   - BUG-31: makemeta.rs, peer_msgs.rs, peer_mgr.rs, torrent_queue.rs (B).
