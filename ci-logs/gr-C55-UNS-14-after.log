@@ -1,0 +1,65 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.81s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 57 tests
+test tests::blocklist_test::BlocklistTest_bug41BinFileIsLoadedOnce ... ok
+test tests::blocklist_test::BlocklistTest_bug41ReadErrorIsNotEndOfFile ... ok
+test tests::blocklist_test::BlocklistTest_bug41SaveNewRejectsBinFileWithoutSuffix ... ok
+test tests::blocklist_test::BlocklistTest_p6CidrPrefix32IsASingleAddress ... ok
+test tests::blocklist_test::BlocklistTest_parsing ... ok
+test tests::blocklist_test::BlocklistTest_updating ... ok
+test tests::net_test::NetTest_IPv4MappedAddress ... ok
+test tests::net_test::NetTest_bug41_display_name_writes_into_out ... ok
+test tests::net_test::NetTest_bug41_from_compact_short_input_is_none ... ok
+test tests::net_test::NetTest_bug41_nametoindex_zero_is_none ... ok
+test tests::net_test::NetTest_compact4 ... ok
+test tests::net_test::NetTest_compact6 ... ok
+test tests::net_test::NetTest_conversionsIPv4 ... ok
+test tests::net_test::NetTest_ipCompare ... ok
+test tests::net_test::NetTest_isGlobalUnicastAddress ... ok
+test tests::net_test::NetTest_isIPv4And10Private ... ok
+test tests::net_test::NetTest_isIPv4And172Private ... ok
+test tests::net_test::NetTest_isIPv4And192Private ... ok
+test tests::net_test::NetTest_isIPv4And6to4Relay ... ok
+test tests::net_test::NetTest_isIPv4Benchmark ... ok
+test tests::net_test::NetTest_isIPv4CarrierGradeNAT ... ok
+test tests::net_test::NetTest_isIPv4CurrentNetwork ... ok
+test tests::net_test::NetTest_isIPv4IetfProtocolAssignment ... ok
+test tests::net_test::NetTest_isIPv4LimitedBroadcast ... ok
+test tests::net_test::NetTest_isIPv4LinkLocal ... ok
+test tests::net_test::NetTest_isIPv4Loopback ... ok
+test tests::net_test::NetTest_isIPv4McastTestNet ... ok
+test tests::net_test::NetTest_isIPv4Multicast ... ok
+test tests::net_test::NetTest_isIPv4ReservedClassE ... ok
+test tests::net_test::NetTest_isIPv4TestNet1 ... ok
+test tests::net_test::NetTest_isIPv4TestNet2 ... ok
+test tests::net_test::NetTest_isIPv4TestNet3 ... ok
+test tests::net_test::NetTest_isIPv6And6to4 ... ok
+test tests::net_test::NetTest_isIPv6IPv4Mapped ... ok
+test tests::net_test::NetTest_isIPv6LinkLocal ... ok
+test tests::net_test::NetTest_isIPv6Loopback ... ok
+test tests::net_test::NetTest_isIPv6Multicast ... ok
+test tests::net_test::NetTest_isIPv6Teredo ... ok
+test tests::net_test::NetTest_isIPv6Unspecified ... ok
+test tests::net_test::NetTest_trAddress ... ok
+test tests::p6_ue_regress::web_utils_sitename_of_mixed_case_hosts_matches_lowercase_host ... ok
+test tests::rpc_test::blocklist_gzip_bomb_over_cap_is_rejected ... ok
+test tests::rpc_test::blocklist_gzip_under_cap_round_trips ... ok
+test tests::rpc_test::blocklist_plain_body_is_passed_through ... ok
+test tests::torrent_magnet_test::TorrentMagnetTest_getMetadataPiece ... ok
+test tests::torrent_magnet_test::TorrentMagnetTest_p6NoWebseedsNoUrlList ... ok
+test tests::torrent_magnet_test::TorrentMagnetTest_p6WebseedsAreSavedAsUrlList ... ok
+test tests::torrent_magnet_test::TorrentMagnetTest_setMetadataPiece ... ok
+test tests::torrent_magnet_test::is_valid_metadata_size_rejects_sizes_above_the_cap ... ok
+test tests::web_test::WebTest_destroyWhileIdleDoesNotHang ... ok
+test tests::web_test::WebTest_destroyWithTaskInFlightDoesNotHang ... ok
+test tests::web_test::WebTest_startShutdownThenDestroyDoesNotHang ... ok
+test tests::web_utils_test::WebUtilsTest_urlIsValid ... ok
+test tests::web_utils_test::WebUtilsTest_urlParse ... ok
+test tests::web_utils_test::WebUtilsTest_urlParseFuzz ... ok
+test tests::web_utils_test::WebUtilsTest_urlPercentDecode ... ok
+test tests::web_utils_test::WebUtilsTest_urlQueryEntries ... ok
+
+test result: ok. 57 passed; 0 failed; 0 ignored; 0 measured; 1056 filtered out; finished in 10.88s
+

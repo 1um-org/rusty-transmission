@@ -358,15 +358,18 @@ fn encode_address_range(first: &tr_address, second: &tr_address) -> [u8; 40] {
 // Writes type at byte 0 (bytes 1-3 stay zero), then the active union member at bytes 4-19, zero-padded to 16 bytes for IPv4.
 fn encode_address(addr: &tr_address, out: &mut [u8]) {
     out[0] = addr.r#type.0;
-    if addr.is_ipv4() {
-        // SAFETY: is_ipv4() holds, so addr4 is the active union member
-        let addr4 = unsafe { addr.addr.addr4 };
+    if let Some(addr4) = addr.v4_in_addr() {
         out[4..8].copy_from_slice(&addr4.s_addr.to_ne_bytes());
-    } else if addr.is_ipv6() {
-        // SAFETY: is_ipv6() holds, so addr6 is the active union member
-        let addr6 = unsafe { addr.addr.addr6 };
+    } else if let Some(addr6) = addr.v6_in6_addr() {
         out[4..20].copy_from_slice(&addr6.s6_addr);
     }
+}
+// [deviation: blocklist.022]
+// Inverse of `encode_address` over upstream's 20-byte layout: type at byte 0, union bytes 4-19 (read as the 16-byte union, so IPv4 uses its first 4).
+fn decode_address(bytes: &[u8]) -> tr_address {
+    let mut s6_addr = [0_u8; 16];
+    s6_addr.copy_from_slice(&bytes[4..20]);
+    tr_address { r#type: tr_address_type(bytes[0]), addr: tr_address__addr { addr6: libc::in6_addr { s6_addr } } }
 }
 //|
 //| void save(std::string_view filename, address_range_t const* ranges, size_t n_ranges)
@@ -674,16 +677,13 @@ pub fn parseCidrLine(line: &[u8]) -> Option<address_range_t> {
     // [p6-fix: UB-blocklist-001] /32 is a single address: the full mask (a shift by 32 would overflow)
     let mask: u32 = if pflen == 32 { u32::MAX } else { !(!0u32 >> pflen) };
 //|     auto const ip_u = ntohl(addrpair.first.addr.addr4.s_addr);
-    // SAFETY: addrpair.0 was set from an IPv4 string above, so its addr4 variant is the live one
-    let ip_u = unsafe { libc::ntohl(addrpair.0.addr.addr4.s_addr) };
+    let ip_u = u32::from_be(addrpair.0.v4_in_addr()?.s_addr);
 //|     auto tmp = htonl(ip_u & mask);
-    // SAFETY: htonl is a pure function of its argument
-    let mut tmp = unsafe { libc::htonl(ip_u & mask) };
+    let mut tmp = (ip_u & mask).to_be();
 //|     std::tie(addrpair.first, std::ignore) = tr_address::from_compact_ipv4(reinterpret_cast<std::byte*>(&tmp));
     (addrpair.0, _) = tr_address::from_compact_ipv4(&tmp.to_ne_bytes())?;
 //|     tmp = htonl(ip_u | (~mask));
-    // SAFETY: htonl is a pure function of its argument
-    tmp = unsafe { libc::htonl(ip_u | (!mask)) };
+    tmp = (ip_u | (!mask)).to_be();
 //|     std::tie(addrpair.second, std::ignore) = tr_address::from_compact_ipv4(reinterpret_cast<std::byte*>(&tmp));
     (addrpair.1, _) = tr_address::from_compact_ipv4(&tmp.to_ne_bytes())?;
 //|     return addrpair;
@@ -1086,17 +1086,15 @@ impl Blocklists__Blocklist {
 //|
 //|     auto range = address_range_t{};
         // [deviation: blocklist.022]
-        let mut range = AddressRangeMirror::default();
+        let mut record = [0_u8; 40];
 //|     rules_.reserve((file_info->size - std::size(BinContentsPrefix)) / sizeof(address_range_t));
         self.rules_.borrow_mut().reserve(((file_info.size as usize).wrapping_sub(BinContentsPrefix.len())) / std::mem::size_of::<AddressRangeMirror>());
 //|     while (in.read(reinterpret_cast<char*>(&range), sizeof(range)))
 //|     {
         loop {
-            // SAFETY: range is a plain-data pair of addresses; its bytes are written by the read below
-            let buf = unsafe { shim::slice_from_raw_parts_mut(&mut range as *mut AddressRangeMirror as *mut u8, std::mem::size_of::<AddressRangeMirror>()) };
             // [deviation: blocklist.021]
             // [deviation: blocklist.105] only end of file stops quietly; another read error is logged
-            match r#in.read_exact(buf) {
+            match r#in.read_exact(&mut record) {
                 Ok(()) => {}
                 Err(err) if err.kind() == std::io::ErrorKind::UnexpectedEof => break,
                 Err(err) => {
@@ -1105,7 +1103,7 @@ impl Blocklists__Blocklist {
                 }
             }
 //|         rules_.emplace_back(range);
-            self.rules_.borrow_mut().push((range.first, range.second));
+            self.rules_.borrow_mut().push((decode_address(&record[..20]), decode_address(&record[20..])));
 //|     }
         }
 //|

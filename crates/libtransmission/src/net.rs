@@ -364,14 +364,12 @@ impl tr_address {
 //|         case TR_AF_INET:
 //|             return to_compact_ipv4(out, addr.addr4);
             TR_AF_INET => {
-                // SAFETY: type is TR_AF_INET, so addr4 is the active union member
-                tr_address::to_compact_ipv4(out, unsafe { &self.addr.addr4 })
+                tr_address::to_compact_ipv4(out, &self.v4_in_addr().unwrap_or(libc::in_addr { s_addr: 0 }))
             }
 //|         case TR_AF_INET6:
 //|             return to_compact_ipv6(out, addr.addr6);
             TR_AF_INET6 => {
-                // SAFETY: type is TR_AF_INET6, so addr6 is the active union member
-                tr_address::to_compact_ipv6(out, unsafe { &self.addr.addr6 })
+                tr_address::to_compact_ipv6(out, &self.v6_in6_addr().unwrap_or(libc::in6_addr { s6_addr: [0; 16] }))
             }
 //|         default:
 //|             TR_ASSERT_MSG(false, "invalid address type");
@@ -467,8 +465,7 @@ impl tr_address {
 impl tr_address {
     pub fn is_ipv4_current_network(&self) -> bool {
 //|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 0U;
-        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
-        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 0 };
+        return self.v4_octets().is_some_and(|o| o[0] as u32 == 0);
 //|     }
 } }
 //|
@@ -478,8 +475,7 @@ impl tr_address {
 impl tr_address {
     pub fn is_ipv4_10_private(&self) -> bool {
 //|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 10U;
-        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
-        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 10 };
+        return self.v4_octets().is_some_and(|o| o[0] as u32 == 10);
 //|     }
 } }
 //|
@@ -490,8 +486,7 @@ impl tr_address {
     pub fn is_ipv4_carrier_grade_nat(&self) -> bool {
 //|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 100U &&
 //|             (reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[1] & 0xC0U) == 64U;
-        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
-        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 100 && ((*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(1)) as i32 as u32 & 0xC0) == 64 };
+        return self.v4_octets().is_some_and(|o| o[0] as u32 == 100 && (o[1] as u32 & 0xC0) == 64);
 //|     }
 } }
 //|
@@ -501,8 +496,7 @@ impl tr_address {
 impl tr_address {
     pub fn is_ipv4_loopback(&self) -> bool {
 //|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 127U;
-        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
-        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 127 };
+        return self.v4_octets().is_some_and(|o| o[0] as u32 == 127);
 //|     }
 } }
 //|
@@ -513,8 +507,7 @@ impl tr_address {
     pub fn is_ipv4_link_local(&self) -> bool {
 //|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 169U &&
 //|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[1] == 254U;
-        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
-        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 169 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(1)) as i32 as u32 == 254 };
+        return self.v4_octets().is_some_and(|o| o[0] as u32 == 169 && o[1] as u32 == 254);
 //|     }
 } }
 //|
@@ -525,8 +518,7 @@ impl tr_address {
     pub fn is_ipv4_172_private(&self) -> bool {
 //|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 172U &&
 //|             (reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[1] & 0xF0U) == 16U;
-        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
-        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 172 && ((*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(1)) as i32 as u32 & 0xF0) == 16 };
+        return self.v4_octets().is_some_and(|o| o[0] as u32 == 172 && (o[1] as u32 & 0xF0) == 16);
 //|     }
 } }
 //|
@@ -538,8 +530,7 @@ impl tr_address {
 //|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 192U &&
 //|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[1] == 0U &&
 //|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[2] == 0U;
-        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
-        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 192 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(1)) as i32 as u32 == 0 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(2)) as i32 as u32 == 0 };
+        return self.v4_octets().is_some_and(|o| o[0] as u32 == 192 && o[1] as u32 == 0 && o[2] as u32 == 0);
 //|     }
 } }
 //|
@@ -551,8 +542,7 @@ impl tr_address {
 //|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 192U &&
 //|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[1] == 0U &&
 //|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[2] == 2U;
-        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
-        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 192 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(1)) as i32 as u32 == 0 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(2)) as i32 as u32 == 2 };
+        return self.v4_octets().is_some_and(|o| o[0] as u32 == 192 && o[1] as u32 == 0 && o[2] as u32 == 2);
 //|     }
 } }
 //|
@@ -564,8 +554,7 @@ impl tr_address {
 //|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 192U &&
 //|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[1] == 88U &&
 //|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[2] == 99U;
-        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
-        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 192 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(1)) as i32 as u32 == 88 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(2)) as i32 as u32 == 99 };
+        return self.v4_octets().is_some_and(|o| o[0] as u32 == 192 && o[1] as u32 == 88 && o[2] as u32 == 99);
 //|     }
 } }
 //|
@@ -576,8 +565,7 @@ impl tr_address {
     pub fn is_ipv4_192_168_private(&self) -> bool {
 //|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 192U &&
 //|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[1] == 168U;
-        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
-        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 192 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(1)) as i32 as u32 == 168 };
+        return self.v4_octets().is_some_and(|o| o[0] as u32 == 192 && o[1] as u32 == 168);
 //|     }
 } }
 //|
@@ -588,8 +576,7 @@ impl tr_address {
     pub fn is_ipv4_benchmark(&self) -> bool {
 //|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 198U &&
 //|             (reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[1] & 0xFEU) == 18U;
-        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
-        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 198 && ((*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(1)) as i32 as u32 & 0xFE) == 18 };
+        return self.v4_octets().is_some_and(|o| o[0] as u32 == 198 && (o[1] as u32 & 0xFE) == 18);
 //|     }
 } }
 //|
@@ -601,8 +588,7 @@ impl tr_address {
 //|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 198U &&
 //|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[1] == 51U &&
 //|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[2] == 100U;
-        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
-        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 198 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(1)) as i32 as u32 == 51 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(2)) as i32 as u32 == 100 };
+        return self.v4_octets().is_some_and(|o| o[0] as u32 == 198 && o[1] as u32 == 51 && o[2] as u32 == 100);
 //|     }
 } }
 //|
@@ -614,8 +600,7 @@ impl tr_address {
 //|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 203U &&
 //|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[1] == 0U &&
 //|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[2] == 113U;
-        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
-        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 203 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(1)) as i32 as u32 == 0 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(2)) as i32 as u32 == 113 };
+        return self.v4_octets().is_some_and(|o| o[0] as u32 == 203 && o[1] as u32 == 0 && o[2] as u32 == 113);
 //|     }
 } }
 //|
@@ -625,8 +610,7 @@ impl tr_address {
 impl tr_address {
     pub fn is_ipv4_multicast(&self) -> bool {
 //|         return is_ipv4() && (reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] & 0xF0U) == 224U;
-        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
-        return self.is_ipv4() && unsafe { ((*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 & 0xF0) == 224 };
+        return self.v4_octets().is_some_and(|o| (o[0] as u32 & 0xF0) == 224);
 //|     }
 } }
 //|
@@ -638,8 +622,7 @@ impl tr_address {
 //|         return is_ipv4() && reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] == 233U &&
 //|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[1] == 252U &&
 //|             reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[2] == 0U;
-        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
-        return self.is_ipv4() && unsafe { (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 == 233 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(1)) as i32 as u32 == 252 && (*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(2)) as i32 as u32 == 0 };
+        return self.v4_octets().is_some_and(|o| o[0] as u32 == 233 && o[1] as u32 == 252 && o[2] as u32 == 0);
 //|     }
 } }
 //|
@@ -650,8 +633,7 @@ impl tr_address {
     pub fn is_ipv4_reserved_class_e(&self) -> bool {
 //|         return is_ipv4() && !is_ipv4_limited_broadcast() &&
 //|             (reinterpret_cast<uint8_t const*>(&addr.addr4.s_addr)[0] & 0xF0U) == 240U;
-        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
-        return self.is_ipv4() && !self.is_ipv4_limited_broadcast() && unsafe { ((*(std::ptr::addr_of!(self.addr.addr4.s_addr) as *const u8).add(0)) as i32 as u32 & 0xF0) == 240 };
+        return !self.is_ipv4_limited_broadcast() && self.v4_octets().is_some_and(|o| (o[0] as u32 & 0xF0) == 240);
 //|     }
 } }
 //|
@@ -661,8 +643,7 @@ impl tr_address {
 impl tr_address {
     pub fn is_ipv4_limited_broadcast(&self) -> bool {
 //|         return is_ipv4() && addr.addr4.s_addr == 0xFFFFFFFFU;
-        // SAFETY: addr4 is the active union member whenever is_ipv4() holds
-        return self.is_ipv4() && unsafe { self.addr.addr4.s_addr == 0xFFFF_FFFF };
+        return self.v4_octets() == Some([0xFF; 4]);
 //|     }
 } }
 //|
@@ -672,8 +653,7 @@ impl tr_address {
 impl tr_address {
     pub fn is_ipv6_unspecified(&self) -> bool {
 //|         return is_ipv6() && IN6_IS_ADDR_UNSPECIFIED(&addr.addr6);
-        // SAFETY: addr6 is the active union member whenever is_ipv6() holds
-        return self.is_ipv6() && unsafe { shim::sys::IN6_IS_ADDR_UNSPECIFIED(&self.addr.addr6) };
+        return self.v6_in6_addr().is_some_and(|a| shim::sys::IN6_IS_ADDR_UNSPECIFIED(&a));
 //|     }
 } }
 //|
@@ -683,8 +663,7 @@ impl tr_address {
 impl tr_address {
     pub fn is_ipv6_loopback(&self) -> bool {
 //|         return is_ipv6() && IN6_IS_ADDR_LOOPBACK(&addr.addr6);
-        // SAFETY: addr6 is the active union member whenever is_ipv6() holds
-        return self.is_ipv6() && unsafe { shim::sys::IN6_IS_ADDR_LOOPBACK(&self.addr.addr6) };
+        return self.v6_in6_addr().is_some_and(|a| shim::sys::IN6_IS_ADDR_LOOPBACK(&a));
 //|     }
 } }
 //|
@@ -694,8 +673,7 @@ impl tr_address {
 impl tr_address {
     pub fn is_ipv6_ipv4_mapped(&self) -> bool {
 //|         return is_ipv6() && IN6_IS_ADDR_V4MAPPED(&addr.addr6);
-        // SAFETY: addr6 is the active union member whenever is_ipv6() holds
-        return self.is_ipv6() && unsafe { shim::sys::IN6_IS_ADDR_V4MAPPED(&self.addr.addr6) };
+        return self.v6_in6_addr().is_some_and(|a| shim::sys::IN6_IS_ADDR_V4MAPPED(&a));
 //|     }
 } }
 //|
@@ -705,8 +683,7 @@ impl tr_address {
 impl tr_address {
     pub fn is_ipv6_teredo(&self) -> bool {
 //|         return is_ipv6() && reinterpret_cast<uint32_t const*>(&addr.addr6)[0] == htonl(0x20010000U);
-        // SAFETY: addr6 is the active union member whenever is_ipv6() holds
-        return self.is_ipv6() && unsafe { *(std::ptr::addr_of!(self.addr.addr6) as *const u32).add(0) == libc::htonl(0x2001_0000) };
+        return self.v6_in6_addr().is_some_and(|a| a.s6_addr[..4] == 0x2001_0000u32.to_be_bytes());
 //|     }
 } }
 //|
@@ -716,8 +693,7 @@ impl tr_address {
 impl tr_address {
     pub fn is_ipv6_6to4(&self) -> bool {
 //|         return is_ipv6() && reinterpret_cast<uint16_t const*>(&addr.addr6)[0] == htons(0x2002U);
-        // SAFETY: addr6 is the active union member whenever is_ipv6() holds
-        return self.is_ipv6() && unsafe { *(std::ptr::addr_of!(self.addr.addr6) as *const u16).add(0) == libc::htons(0x2002) };
+        return self.v6_in6_addr().is_some_and(|a| a.s6_addr[..2] == 0x2002u16.to_be_bytes());
 //|     }
 } }
 //|
@@ -727,8 +703,7 @@ impl tr_address {
 impl tr_address {
     pub fn is_ipv6_link_local(&self) -> bool {
 //|         return is_ipv6() && IN6_IS_ADDR_LINKLOCAL(&addr.addr6);
-        // SAFETY: addr6 is the active union member whenever is_ipv6() holds
-        return self.is_ipv6() && unsafe { shim::sys::IN6_IS_ADDR_LINKLOCAL(&self.addr.addr6) };
+        return self.v6_in6_addr().is_some_and(|a| shim::sys::IN6_IS_ADDR_LINKLOCAL(&a));
 //|     }
 } }
 //|
@@ -738,8 +713,7 @@ impl tr_address {
 impl tr_address {
     pub fn is_ipv6_multicast(&self) -> bool {
 //|         return is_ipv6() && IN6_IS_ADDR_MULTICAST(&addr.addr6);
-        // SAFETY: addr6 is the active union member whenever is_ipv6() holds
-        return self.is_ipv6() && unsafe { shim::sys::IN6_IS_ADDR_MULTICAST(&self.addr.addr6) };
+        return self.v6_in6_addr().is_some_and(|a| shim::sys::IN6_IS_ADDR_MULTICAST(&a));
 //|     }
 } }
 //|
@@ -839,9 +813,26 @@ impl tr_address {
     pub fn new() -> Self {
         Self {
             r#type: NUM_TR_AF_INET_TYPES,
-            // SAFETY: all-zero bytes are the value of `{}` for this plain union
-            addr: unsafe { std::mem::zeroed() },
+            addr: tr_address__addr { addr6: libc::in6_addr { s6_addr: [0; 16] } },
         }
+    }
+    /// `memcmp`-style sign of an ordering.
+    fn ordering_to_i32(o: std::cmp::Ordering) -> i32 {
+        o as i32
+    }
+    /// The IPv4 address when `type` is TR_AF_INET.
+    pub(crate) fn v4_in_addr(&self) -> Option<libc::in_addr> {
+        // SAFETY: addr4 is the active union member whenever type is TR_AF_INET, and in_addr is plain Copy data.
+        self.is_ipv4().then(|| unsafe { self.addr.addr4 })
+    }
+    /// The four address bytes in memory (network) order when `type` is TR_AF_INET.
+    fn v4_octets(&self) -> Option<[u8; 4]> {
+        self.v4_in_addr().map(|a| a.s_addr.to_ne_bytes())
+    }
+    /// The IPv6 address when `type` is TR_AF_INET6.
+    pub(crate) fn v6_in6_addr(&self) -> Option<libc::in6_addr> {
+        // SAFETY: addr6 is the active union member whenever type is TR_AF_INET6, and in6_addr is plain Copy data.
+        self.is_ipv6().then(|| unsafe { self.addr.addr6 })
     }
 }
 impl Default for tr_address {
@@ -1151,15 +1142,13 @@ impl std__hash__tr_socket_address {
 //|             return IPv4Hasher(addr.addr.addr4.s_addr);
             TR_AF_INET => {
                 // [gap: stl std::hash<uint32_t>; identity in libstdc++]
-                // SAFETY: type is TR_AF_INET, so addr4 is the active union member
-                return (unsafe { addr.addr.addr4.s_addr }) as usize;
+                return addr.v4_in_addr().map_or(0, |a| a.s_addr) as usize;
             }
 //|         case TR_AF_INET6:
 //|             return IPv6Hasher({ reinterpret_cast<char const*>(addr.addr.addr6.s6_addr), sizeof(addr.addr.addr6.s6_addr) });
             TR_AF_INET6 => {
                 // [gap: stl std::hash<std::string_view> (libstdc++ _Hash_bytes) over the addr6 bytes; hashed with DefaultHasher]
-                // SAFETY: type is TR_AF_INET6, so addr6 is the active union member.
-                let bytes: [u8; 16] = unsafe { addr.addr.addr6.s6_addr };
+                let bytes: [u8; 16] = addr.v6_in6_addr().map_or([0; 16], |a| a.s6_addr);
                 // [deviation: net.023]
                 let mut hasher = std::collections::hash_map::DefaultHasher::new();
                 std::hash::Hasher::write(&mut hasher, &bytes);
@@ -2481,8 +2470,7 @@ return val;
 //|
 //|     return this->is_ipv4() ? memcmp(&this->addr.addr4, &that.addr.addr4, sizeof(this->addr.addr4)) :
 //|                              memcmp(&this->addr.addr6.s6_addr, &that.addr.addr6.s6_addr, sizeof(this->addr.addr6.s6_addr));
-// SAFETY: both operands are live tr_address values, and each byte count is the size of the field compared.
-return if self.is_ipv4() { unsafe { libc::memcmp(&self.addr.addr4 as *const _ as *const c_void, &that.addr.addr4 as *const _ as *const c_void, std::mem::size_of::<libc::in_addr>()) } } else { unsafe { libc::memcmp(self.addr.addr6.s6_addr.as_ptr() as *const c_void, that.addr.addr6.s6_addr.as_ptr() as *const c_void, std::mem::size_of_val(&self.addr.addr6.s6_addr)) } };
+return if self.is_ipv4() { tr_address::ordering_to_i32(self.v4_octets().cmp(&that.v4_octets())) } else { tr_address::ordering_to_i32(self.v6_in6_addr().map(|a| a.s6_addr).cmp(&that.v6_in6_addr().map(|a| a.s6_addr))) };
 //| }
 } }
 //|
@@ -2538,8 +2526,7 @@ return None;
 }
 //|
 //|     return from_compact_ipv4(reinterpret_cast<std::byte const*>(&addr.addr6.s6_addr) + 12).first;
-// SAFETY: is_ipv6_ipv4_mapped() checked type is TR_AF_INET6, so addr6 is the active member.
-return tr_address::from_compact_ipv4(unsafe { &self.addr.addr6.s6_addr[12..] }).map(|(addr, _)| addr);
+return self.v6_in6_addr().and_then(|a| tr_address::from_compact_ipv4(&a.s6_addr[12..]).map(|(addr, _)| addr));
 //| }
 } }
 //|

@@ -64,7 +64,7 @@ impl WebTest {
     // [deviation: web_test.001]
     pub fn runWithinBudget<Func: FnOnce(&std::sync::atomic::AtomicI32) + Send + 'static>(func: Func) {
 //|         auto n_done = std::atomic<int>{};
-        let n_done = std::sync::atomic::AtomicI32::new(0);
+        let n_done = std::sync::Arc::new(std::sync::atomic::AtomicI32::new(0));
 //|         auto promise = std::promise<void>{};
         let mut promise = shim::Promise::<()>::new();
 //|         auto future = promise.get_future();
@@ -74,13 +74,10 @@ impl WebTest {
 //|                                        func(n_done);
 //|                                        promise.set_value();
 //|                                    } };
-        // SAFETY: n_done outlives the helper thread: it is joined below, or the process aborts first (as upstream)
-        let captured = unsafe { shim::AssertSend::new((&n_done as *const std::sync::atomic::AtomicI32, promise, func)) };
+        // [deviation: web_test.001] the counter is shared by Arc, so the helper thread needs no borrowed pointer
+        let thread_n_done = std::sync::Arc::clone(&n_done);
         let thread = std::thread::spawn(move || {
-            let captured = captured;
-            let (n_done_ptr, mut promise, func) = captured.into_inner();
-            // SAFETY: n_done lives in the caller's frame, which joins this thread before returning
-            func(unsafe { &*n_done_ptr });
+            func(&thread_n_done);
             promise.set_value(());
         });
 //|

@@ -48,28 +48,22 @@ let mut parsed = tr_urlParse(url);
 //|     EXPECT_TRUE(parsed);
 EXPECT_TRUE!(parsed.is_some());
 //|     EXPECT_EQ("http"sv, parsed->scheme);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().scheme };
+let uv = view_field(parsed.as_ref().unwrap().scheme);
 EXPECT_EQ!(sv!("http"), uv);
 //|     EXPECT_EQ("1"sv, parsed->host);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().host };
+let uv = view_field(parsed.as_ref().unwrap().host);
 EXPECT_EQ!(sv!("1"), uv);
 //|     EXPECT_EQ("1"sv, parsed->sitename);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().sitename };
+let uv = view_field(parsed.as_ref().unwrap().sitename);
 EXPECT_EQ!(sv!("1"), uv);
 //|     EXPECT_EQ(""sv, parsed->path);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().path };
+let uv = view_field(parsed.as_ref().unwrap().path);
 EXPECT_EQ!(sv!(""), uv);
 //|     EXPECT_EQ(""sv, parsed->query);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().query };
+let uv = view_field(parsed.as_ref().unwrap().query);
 EXPECT_EQ!(sv!(""), uv);
 //|     EXPECT_EQ(""sv, parsed->fragment);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().fragment };
+let uv = view_field(parsed.as_ref().unwrap().fragment);
 EXPECT_EQ!(sv!(""), uv);
 //|     EXPECT_EQ(80, parsed->port);
 EXPECT_EQ!(80, parsed.as_ref().unwrap().port);
@@ -81,28 +75,22 @@ parsed = tr_urlParse(url);
 //|     EXPECT_TRUE(parsed);
 EXPECT_TRUE!(parsed.is_some());
 //|     EXPECT_EQ("http"sv, parsed->scheme);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().scheme };
+let uv = view_field(parsed.as_ref().unwrap().scheme);
 EXPECT_EQ!(sv!("http"), uv);
 //|     EXPECT_EQ("www.some-tracker.org"sv, parsed->host);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().host };
+let uv = view_field(parsed.as_ref().unwrap().host);
 EXPECT_EQ!(sv!("www.some-tracker.org"), uv);
 //|     EXPECT_EQ("some-tracker"sv, parsed->sitename);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().sitename };
+let uv = view_field(parsed.as_ref().unwrap().sitename);
 EXPECT_EQ!(sv!("some-tracker"), uv);
 //|     EXPECT_EQ("/some/path"sv, parsed->path);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().path };
+let uv = view_field(parsed.as_ref().unwrap().path);
 EXPECT_EQ!(sv!("/some/path"), uv);
 //|     EXPECT_EQ(""sv, parsed->query);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().query };
+let uv = view_field(parsed.as_ref().unwrap().query);
 EXPECT_EQ!(sv!(""), uv);
 //|     EXPECT_EQ(""sv, parsed->fragment);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().fragment };
+let uv = view_field(parsed.as_ref().unwrap().fragment);
 EXPECT_EQ!(sv!(""), uv);
 //|     EXPECT_EQ(80, parsed->port);
 EXPECT_EQ!(80, parsed.as_ref().unwrap().port);
@@ -114,28 +102,22 @@ parsed = tr_urlParse(url);
 //|     EXPECT_TRUE(parsed);
 EXPECT_TRUE!(parsed.is_some());
 //|     EXPECT_EQ("http"sv, parsed->scheme);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().scheme };
+let uv = view_field(parsed.as_ref().unwrap().scheme);
 EXPECT_EQ!(sv!("http"), uv);
 //|     EXPECT_EQ("www.some-tracker.org"sv, parsed->host);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().host };
+let uv = view_field(parsed.as_ref().unwrap().host);
 EXPECT_EQ!(sv!("www.some-tracker.org"), uv);
 //|     EXPECT_EQ("some-tracker"sv, parsed->sitename);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().sitename };
+let uv = view_field(parsed.as_ref().unwrap().sitename);
 EXPECT_EQ!(sv!("some-tracker"), uv);
 //|     EXPECT_EQ("/some/path"sv, parsed->path);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().path };
+let uv = view_field(parsed.as_ref().unwrap().path);
 EXPECT_EQ!(sv!("/some/path"), uv);
 //|     EXPECT_EQ(""sv, parsed->query);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().query };
+let uv = view_field(parsed.as_ref().unwrap().query);
 EXPECT_EQ!(sv!(""), uv);
 //|     EXPECT_EQ(""sv, parsed->fragment);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().fragment };
+let uv = view_field(parsed.as_ref().unwrap().fragment);
 EXPECT_EQ!(sv!(""), uv);
 //|     EXPECT_EQ(8080, parsed->port);
 EXPECT_EQ!(8080, parsed.as_ref().unwrap().port);
@@ -147,28 +129,22 @@ parsed = tr_urlParse(url);
 //|     EXPECT_TRUE(parsed);
 EXPECT_TRUE!(parsed.is_some());
 //|     EXPECT_EQ("http"sv, parsed->scheme);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().scheme };
+let uv = view_field(parsed.as_ref().unwrap().scheme);
 EXPECT_EQ!(sv!("http"), uv);
 //|     EXPECT_EQ("www.some-tracker.org"sv, parsed->host);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().host };
+let uv = view_field(parsed.as_ref().unwrap().host);
 EXPECT_EQ!(sv!("www.some-tracker.org"), uv);
 //|     EXPECT_EQ("some-tracker"sv, parsed->sitename);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().sitename };
+let uv = view_field(parsed.as_ref().unwrap().sitename);
 EXPECT_EQ!(sv!("some-tracker"), uv);
 //|     EXPECT_EQ("/some/path"sv, parsed->path);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().path };
+let uv = view_field(parsed.as_ref().unwrap().path);
 EXPECT_EQ!(sv!("/some/path"), uv);
 //|     EXPECT_EQ("key=val&foo=bar"sv, parsed->query);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().query };
+let uv = view_field(parsed.as_ref().unwrap().query);
 EXPECT_EQ!(sv!("key=val&foo=bar"), uv);
 //|     EXPECT_EQ("fragment"sv, parsed->fragment);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().fragment };
+let uv = view_field(parsed.as_ref().unwrap().fragment);
 EXPECT_EQ!(sv!("fragment"), uv);
 //|     EXPECT_EQ(8080, parsed->port);
 EXPECT_EQ!(8080, parsed.as_ref().unwrap().port);
@@ -221,20 +197,16 @@ parsed = tr_urlParse(url);
 //|     EXPECT_TRUE(parsed);
 EXPECT_TRUE!(parsed.is_some());
 //|     EXPECT_EQ("magnet"sv, parsed->scheme);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().scheme };
+let uv = view_field(parsed.as_ref().unwrap().scheme);
 EXPECT_EQ!(sv!("magnet"), uv);
 //|     EXPECT_EQ(""sv, parsed->host);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().host };
+let uv = view_field(parsed.as_ref().unwrap().host);
 EXPECT_EQ!(sv!(""), uv);
 //|     EXPECT_EQ(""sv, parsed->sitename);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().sitename };
+let uv = view_field(parsed.as_ref().unwrap().sitename);
 EXPECT_EQ!(sv!(""), uv);
 //|     EXPECT_EQ(""sv, parsed->path);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().path };
+let uv = view_field(parsed.as_ref().unwrap().path);
 EXPECT_EQ!(sv!(""), uv);
 //|     EXPECT_EQ(
 //|         "xt=urn:btih:14ffe5dd23188fd5cb53a1d47f1289db70abf31e"
@@ -243,8 +215,7 @@ EXPECT_EQ!(sv!(""), uv);
 //|         "&tr=udp%3A%2F%2Ftracker.publicbt.com%3A80"
 //|         "&ws=http%3A%2F%2Ftransmissionbt.com"sv,
 //|         parsed->query);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().query };
+let uv = view_field(parsed.as_ref().unwrap().query);
 EXPECT_EQ!(sv!("xt=urn:btih:14ffe5dd23188fd5cb53a1d47f1289db70abf31e&dn=ubuntu_12_04_1_desktop_32_bit&tr=http%3A%2F%2Ftracker.publicbt.com%2Fannounce&tr=udp%3A%2F%2Ftracker.publicbt.com%3A80&ws=http%3A%2F%2Ftransmissionbt.com"), uv);
 //|
 //|     // test a host whose public suffix contains >1 dot
@@ -255,20 +226,16 @@ parsed = tr_urlParse(url);
 //|     EXPECT_TRUE(parsed);
 EXPECT_TRUE!(parsed.is_some());
 //|     EXPECT_EQ("https"sv, parsed->scheme);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().scheme };
+let uv = view_field(parsed.as_ref().unwrap().scheme);
 EXPECT_EQ!(sv!("https"), uv);
 //|     EXPECT_EQ("example"sv, parsed->sitename);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().sitename };
+let uv = view_field(parsed.as_ref().unwrap().sitename);
 EXPECT_EQ!(sv!("example"), uv);
 //|     EXPECT_EQ("www.example.co.uk"sv, parsed->host);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().host };
+let uv = view_field(parsed.as_ref().unwrap().host);
 EXPECT_EQ!(sv!("www.example.co.uk"), uv);
 //|     EXPECT_EQ("/some/path"sv, parsed->path);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().path };
+let uv = view_field(parsed.as_ref().unwrap().path);
 EXPECT_EQ!(sv!("/some/path"), uv);
 //|     EXPECT_EQ(8080, parsed->port);
 EXPECT_EQ!(8080, parsed.as_ref().unwrap().port);
@@ -281,20 +248,16 @@ parsed = tr_urlParse(url);
 //|     EXPECT_TRUE(parsed);
 EXPECT_TRUE!(parsed.is_some());
 //|     EXPECT_EQ("http"sv, parsed->scheme);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().scheme };
+let uv = view_field(parsed.as_ref().unwrap().scheme);
 EXPECT_EQ!(sv!("http"), uv);
 //|     EXPECT_EQ("some-tracker"sv, parsed->sitename);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().sitename };
+let uv = view_field(parsed.as_ref().unwrap().sitename);
 EXPECT_EQ!(sv!("some-tracker"), uv);
 //|     EXPECT_EQ("some-tracker.co.uk"sv, parsed->host);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().host };
+let uv = view_field(parsed.as_ref().unwrap().host);
 EXPECT_EQ!(sv!("some-tracker.co.uk"), uv);
 //|     EXPECT_EQ("/some/other/path"sv, parsed->path);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().path };
+let uv = view_field(parsed.as_ref().unwrap().path);
 EXPECT_EQ!(sv!("/some/other/path"), uv);
 //|     EXPECT_EQ(80, parsed->port);
 EXPECT_EQ!(80, parsed.as_ref().unwrap().port);
@@ -307,20 +270,16 @@ parsed = tr_urlParse(url);
 //|     EXPECT_TRUE(parsed);
 EXPECT_TRUE!(parsed.is_some());
 //|     EXPECT_EQ("https"sv, parsed->scheme);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().scheme };
+let uv = view_field(parsed.as_ref().unwrap().scheme);
 EXPECT_EQ!(sv!("https"), uv);
 //|     EXPECT_EQ("127.0.0.1"sv, parsed->sitename);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().sitename };
+let uv = view_field(parsed.as_ref().unwrap().sitename);
 EXPECT_EQ!(sv!("127.0.0.1"), uv);
 //|     EXPECT_EQ("127.0.0.1"sv, parsed->host);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().host };
+let uv = view_field(parsed.as_ref().unwrap().host);
 EXPECT_EQ!(sv!("127.0.0.1"), uv);
 //|     EXPECT_EQ("/some/path"sv, parsed->path);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().path };
+let uv = view_field(parsed.as_ref().unwrap().path);
 EXPECT_EQ!(sv!("/some/path"), uv);
 //|     EXPECT_EQ(8080, parsed->port);
 EXPECT_EQ!(8080, parsed.as_ref().unwrap().port);
@@ -331,20 +290,16 @@ url = sv!("http://[2001:0db8:11a3:09d7:1f34:8a2e:07a0:765d]:8080/announce");
 //|     parsed = tr_urlParse(url);
 parsed = tr_urlParse(url);
 //|     EXPECT_EQ("http"sv, parsed->scheme);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().scheme };
+let uv = view_field(parsed.as_ref().unwrap().scheme);
 EXPECT_EQ!(sv!("http"), uv);
 //|     EXPECT_EQ("[2001:0db8:11a3:09d7:1f34:8a2e:07a0:765d]"sv, parsed->sitename);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().sitename };
+let uv = view_field(parsed.as_ref().unwrap().sitename);
 EXPECT_EQ!(sv!("[2001:0db8:11a3:09d7:1f34:8a2e:07a0:765d]"), uv);
 //|     EXPECT_EQ("[2001:0db8:11a3:09d7:1f34:8a2e:07a0:765d]"sv, parsed->host);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().host };
+let uv = view_field(parsed.as_ref().unwrap().host);
 EXPECT_EQ!(sv!("[2001:0db8:11a3:09d7:1f34:8a2e:07a0:765d]"), uv);
 //|     EXPECT_EQ("/announce"sv, parsed->path);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().path };
+let uv = view_field(parsed.as_ref().unwrap().path);
 EXPECT_EQ!(sv!("/announce"), uv);
 //|     EXPECT_EQ(8080, parsed->port);
 EXPECT_EQ!(8080, parsed.as_ref().unwrap().port);
@@ -355,20 +310,16 @@ url = sv!("http://[2001:0db8:11a3:09d7:1f34:8a2e:07a0:765d]/announce");
 //|     parsed = tr_urlParse(url);
 parsed = tr_urlParse(url);
 //|     EXPECT_EQ("http"sv, parsed->scheme);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().scheme };
+let uv = view_field(parsed.as_ref().unwrap().scheme);
 EXPECT_EQ!(sv!("http"), uv);
 //|     EXPECT_EQ("[2001:0db8:11a3:09d7:1f34:8a2e:07a0:765d]"sv, parsed->sitename);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().sitename };
+let uv = view_field(parsed.as_ref().unwrap().sitename);
 EXPECT_EQ!(sv!("[2001:0db8:11a3:09d7:1f34:8a2e:07a0:765d]"), uv);
 //|     EXPECT_EQ("[2001:0db8:11a3:09d7:1f34:8a2e:07a0:765d]"sv, parsed->host);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().host };
+let uv = view_field(parsed.as_ref().unwrap().host);
 EXPECT_EQ!(sv!("[2001:0db8:11a3:09d7:1f34:8a2e:07a0:765d]"), uv);
 //|     EXPECT_EQ("/announce"sv, parsed->path);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().path };
+let uv = view_field(parsed.as_ref().unwrap().path);
 EXPECT_EQ!(sv!("/announce"), uv);
 //|     EXPECT_EQ(80, parsed->port);
 EXPECT_EQ!(80, parsed.as_ref().unwrap().port);
@@ -379,20 +330,16 @@ url = sv!("http://2001:0db8:11a3:09d7:1f34:8a2e:07a0:765d/announce");
 //|     parsed = tr_urlParse(url);
 parsed = tr_urlParse(url);
 //|     EXPECT_EQ("http"sv, parsed->scheme);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().scheme };
+let uv = view_field(parsed.as_ref().unwrap().scheme);
 EXPECT_EQ!(sv!("http"), uv);
 //|     EXPECT_EQ("2001:0db8:11a3:09d7:1f34:8a2e:07a0:765d"sv, parsed->sitename);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().sitename };
+let uv = view_field(parsed.as_ref().unwrap().sitename);
 EXPECT_EQ!(sv!("2001:0db8:11a3:09d7:1f34:8a2e:07a0:765d"), uv);
 //|     EXPECT_EQ("2001:0db8:11a3:09d7:1f34:8a2e:07a0:765d"sv, parsed->host);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().host };
+let uv = view_field(parsed.as_ref().unwrap().host);
 EXPECT_EQ!(sv!("2001:0db8:11a3:09d7:1f34:8a2e:07a0:765d"), uv);
 //|     EXPECT_EQ("/announce"sv, parsed->path);
-// SAFETY: the view points into a string literal, which is 'static
-let uv = unsafe { &*parsed.as_ref().unwrap().path };
+let uv = view_field(parsed.as_ref().unwrap().path);
 EXPECT_EQ!(sv!("/announce"), uv);
 //|     EXPECT_EQ(80, parsed->port);
 EXPECT_EQ!(80, parsed.as_ref().unwrap().port);
@@ -413,10 +360,9 @@ let mut buf: Vec<u8> = Vec::new();
 //|         buf.resize(tr_rand_int(1024U));
 buf.resize(tr_rand_int(1024u32) as usize, Default::default());
 //|         tr_rand_buffer(std::data(buf), std::size(buf));
-tr_rand_buffer(buf.as_mut_ptr() as *mut c_void, buf.len());
+tr_rand_buffer_slice(&mut buf);
 //|         (void)tr_urlParse({ std::data(buf), std::size(buf) });
-// SAFETY: the slice covers exactly the bytes of buf, which is not resized while it is used
-let _ = tr_urlParse(unsafe { shim::slice_from_raw_parts(buf.as_ptr(), buf.len()) });
+let _ = tr_urlParse(&buf);
 //|     }
 i = i.wrapping_add(1);
 }
@@ -580,3 +526,9 @@ EXPECT_EQ!(*decoded, tr_urlPercentDecode(encoded));
 }
 //| }
 });
+
+/// Reads a stored view of a tr_url_parsed_t field; every test url is a literal or a buffer that outlives the parsed value.
+fn view_field(p: *const [u8]) -> &'static [u8] {
+    // SAFETY: each tested url buffer outlives the parsed value it is used with (the fields are views into it).
+    unsafe { &*p }
+}

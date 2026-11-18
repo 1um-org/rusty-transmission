@@ -253,10 +253,9 @@ use crate::utils::*;
 //|
 //| bool tr_addressIsIP(char const* address)
 //| {
-pub fn tr_addressIsIP(address: *const c_char) -> bool {
+pub fn tr_addressIsIP(address: Option<&std::ffi::CStr>) -> bool {
 //|     return address != nullptr && tr_address::from_string(address).has_value();
-// SAFETY: a non-null address is a NUL-terminated string, as upstream requires.
-    return !address.is_null() && tr_address::from_string(unsafe { shim::cstr_to_sv(address) }).is_some();
+    return address.is_some_and(|address| tr_address::from_string(address.to_bytes()).is_some());
 //| }
 }
 //|
