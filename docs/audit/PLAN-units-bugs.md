@@ -407,3 +407,8 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: `SessionTest_cacheTrimErrorGoesToOwningTorrent` aborted once with an index out of bounds at `cache.rs:347` (`ci-logs/ci-C14-51b-run1-flaky.log`) and passed in every other run. Find the cause. Fix it with a regression test that reproduces it deterministically (fails before, passes after), or prove in writing (unit doc) why it cannot happen in production and make the test deterministic. No test is removed or weakened.
 - Where: `cache.rs` (trim/flush path around line 347); `tests/cache_test.rs` only if the cause is in the test.
 - Medium (intermittent panic in the block cache) · G0, GR · none · y · sonnet · S
+
+### BUG-66 rename_test loop checks discarded (D-1652)
+- What: In `RenameTest_multifileTorrent` the two loops after the "incomplete torrent" section call `testFileExistsAndConsistsOfThisString` with the result discarded (as upstream does). Analysis (`docs/audit/batches/C32/BUG-66-analysis.md`): files 1 and 2 are deleted by the test itself and never recreated, so an EXPECT_TRUE fails in C++ too (upstream test bug, no product bug). Make both loops assert: contents for files 0 and 3, `find_file` is none for files 1 and 2. No check is removed or weakened; record the stricter-than-upstream asserts as a DEV row.
+- Where: `tests/rename_test.rs` (lines ~705 and ~733); `DECISIONS.md` (close D-1652).
+- Low (test only) · G0 · none; rename_test.rs is held by track B, start when free · y · sonnet · XS
