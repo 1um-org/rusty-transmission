@@ -872,15 +872,15 @@ impl tr_handshake {
             let req3 = tr_sha1::digest((sv!("req3"), (*this).get_dh().secret()));
 //|         auto [x_or, n_x_or] = outbuf.reserve_space(std::tuple_size_v<tr_sha1_digest_t>);
             // [gap: std::tuple_size_v; size_of of the [u8; 20] alias used instead]
-            let (x_or, n_x_or) = outbuf.reserve_space(std::mem::size_of::<tr_sha1_digest_t>());
+            let n_x_or = std::mem::size_of::<tr_sha1_digest_t>();
+            let x_or = outbuf.reserve_slice(n_x_or);
 //|         for (size_t i = 0; i < n_x_or; ++i)
 //|         {
             {
                 let mut i: usize = 0;
                 while i < n_x_or {
 //|             x_or[i] = req2[i] ^ req3[i];
-                    // SAFETY: x_or has room for n_x_or bytes, as in upstream
-                    unsafe { *x_or.add(i) = req2[i] ^ req3[i]; }
+                    x_or[i] = req2[i] ^ req3[i];
 //|         }
                     i = i.wrapping_add(1);
                 } }
@@ -1984,16 +1984,16 @@ impl tr_handshake {
 //|
 //|     buf.add(HandshakeName);
         // [deviation: handshake.153]
-        buf.add(tr_handshake::HandshakeName.as_ptr() as *const c_void, tr_handshake::HandshakeName.len());
+        buf.add_slice(tr_handshake::HandshakeName.as_ref());
 //|     buf.add(flag_bytes);
         // [deviation: handshake.153]
-        buf.add(flag_bytes.as_ptr() as *const c_void, flag_bytes.len());
+        buf.add_slice(flag_bytes.as_ref());
 //|     buf.add(info_hash);
         // [deviation: handshake.153]
-        buf.add(info_hash.as_ptr() as *const c_void, info_hash.len());
+        buf.add_slice(info_hash.as_ref());
 //|     buf.add(info->client_peer_id);
         // [deviation: handshake.153]
-        buf.add(info.client_peer_id.as_ptr() as *const c_void, info.client_peer_id.len());
+        buf.add_slice(info.client_peer_id.as_ref());
 //|
 //|     return true;
         return true;

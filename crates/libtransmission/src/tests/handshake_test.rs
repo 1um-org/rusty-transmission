@@ -905,16 +905,15 @@ ASSERT_TRUE!(waitFor__2(&mut || {
     const StepSize: usize = 14;
     const _: () = assert!(WantedLen % StepSize == 0);
     while n_read < WantedLen {
-        let (cur, curlen) = buf.reserve_space(StepSize);
-        // SAFETY: cur points at curlen bytes reserved in buf just above, as upstream
-        let ret = unsafe { libc::recv(sock, cur as *mut c_void, curlen, 0) };
+        let cur = buf.reserve_slice(StepSize);
+        // SAFETY: cur is a live mutable slice of cur.len() bytes reserved in buf just above
+        let ret = unsafe { libc::recv(sock, cur.as_mut_ptr() as *mut c_void, cur.len(), 0) };
         if ret <= 0 {
             return false;
         }
         buf.commit_space(ret as usize);
         n_read = n_read.wrapping_add(ret as usize);
-        // SAFETY: begin() .. begin() + size() is the readable region of buf, as upstream
-        let hay = unsafe { std::slice::from_raw_parts(crate::tr_buffer::BufferReader::<u8>::begin(&buf), buf.size()) };
+        let hay = crate::tr_buffer::BufferReader::<u8>::as_slice(&buf);
         if hay.windows(needle.len()).any(|w| w == needle.as_slice()) {
             return true;
         }
