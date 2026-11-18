@@ -510,7 +510,9 @@ impl tr_upnp {
         self.discover_future = Some(promise.get_future());
         self.state = UpnpState::Discovering;
 
-        let promise = shim::AssertSend(promise);
+        // SAFETY: from here on only the discover thread uses the promise; the device list it carries is a fresh
+        // allocation handed over whole to the thread that takes it from the future
+        let promise = unsafe { shim::AssertSend::new(promise) };
         let handoff = self.discover_handoff.clone();
         let mpc = self.mpc.clone();
         std::thread::spawn(move || {
