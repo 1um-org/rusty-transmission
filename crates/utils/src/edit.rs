@@ -1,5 +1,5 @@
 use crate::*;
-use std::ffi::{c_char, c_int};
+use std::ffi::c_int;
 //@ rewritten-from: utils/edit.cc
 use libtransmission::error::*;
 use libtransmission::log::*;
@@ -11,16 +11,16 @@ use libtransmission::version::*;
 use libtransmission::shim;
 const MyName: &[u8] = b"transmission-edit";
 const Usage: &std::ffi::CStr = c"Usage: transmission-edit [options] torrent-file(s)";
-pub struct app_options {
-    files: Vec<&'static [u8]>,
+pub struct app_options<'a> {
+    files: Vec<&'a [u8]>,
     // [deviation: edit.300]
-    add: Option<&'static [u8]>,
-    deleteme: Option<&'static [u8]>,
-    replace: [Option<&'static [u8]>; 2],
-    source: Option<&'static [u8]>,
+    add: Option<&'a [u8]>,
+    deleteme: Option<&'a [u8]>,
+    replace: [Option<&'a [u8]>; 2],
+    source: Option<&'a [u8]>,
     show_version: bool,
 }
-impl Default for app_options {
+impl Default for app_options<'_> {
     fn default() -> Self {
         Self {
             files: Vec::new(),
@@ -34,19 +34,15 @@ impl Default for app_options {
 }
 
 // [deviation: edit.300]
-/// The argument string tr_getopt returned (None for null).
-fn optarg_sv(optarg: *const c_char) -> Option<&'static [u8]> {
-    if optarg.is_null() {
-        return None;
-    }
-    // SAFETY: optarg is non-null and is a NUL-terminated string inside argv, which tr_main's caller keeps alive until the process exits (the 'static of app_options.files rests on the same fact).
-    Some(unsafe { shim::cstr_to_sv(optarg) })
+/// The argument string tr_getopt returned (None for none).
+fn optarg_sv<'a>(optarg: Option<&'a std::ffi::CStr>) -> Option<&'a [u8]> {
+    optarg.map(|a| a.to_bytes())
 }
 
 // [deviation: edit.300]
 /// tr_getopt with this program's Usage and Options.
-fn getopt(args: &[&std::ffi::CStr], optarg: &mut *const c_char) -> i32 {
-    tr_getopt_ptr(Usage.to_bytes(), args, &Options, optarg)
+fn getopt<'a>(args: &[&'a std::ffi::CStr], optarg: &mut Option<&'a std::ffi::CStr>) -> i32 {
+    tr_getopt(Usage.to_bytes(), args, &Options, optarg)
 }
 
 // [deviation: edit.300]
@@ -124,12 +120,12 @@ impl Opt {
     }
 }
 
-fn next_opt(args: &[&std::ffi::CStr], optarg: &mut *const c_char) -> Opt {
+fn next_opt<'a>(args: &[&'a std::ffi::CStr], optarg: &mut Option<&'a std::ffi::CStr>) -> Opt {
     Opt::from_code(getopt(args, optarg))
 }
 
-fn parseCommandLine(opts: &mut app_options, args: &[&std::ffi::CStr]) -> i32 {
-    let mut optarg: *const c_char = std::ptr::null();
+fn parseCommandLine<'a>(opts: &mut app_options<'a>, args: &[&'a std::ffi::CStr]) -> i32 {
+    let mut optarg: Option<&std::ffi::CStr> = None;
     loop {
         match next_opt(args, &mut optarg) {
             Opt::Done => return 0,

@@ -140,6 +140,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `crates/daemon/src/daemon.rs:77, 441-565, 1244-1544, 1834, 1928-1948, 2043, 2079`; `crates/utils/src/{create.rs:181-206, edit.rs:90-105, show.rs:337-897, remote.rs:1037-6860}`.
 - Removes ~60. Low-medium · G0, GL (lib-remote), utils binary tests, GDC smoke · BUG-50a, BUG-51a, BUG-51b, BUG-52, UNS-12 · y (RW-24/25 later) · sonnet · M
 - Status (B50): partial (D-5600, commit ed53021e). Done: daemon.rs and create.rs use safe `tr_getopt`, `std::process::id()`, safe `strtoul_dec` (daemon.rs 90 -> 79, create.rs 4 -> 2). Rest: edit.rs, show.rs, remote.rs (held by track C); daemon.rs raw `tr_daemon` receivers, libevent, FILE*, `CtorGuard`, frame-local state (need the `&mut self` redesign, RW-24/25).
+- Status (B54, D-6040): edit.rs, show.rs, remote.rs on safe `tr_getopt` (unsafe 3202 -> 3194: edit 2 -> 1, show 12 -> 7, remote 66 -> 64). Left: show scrape fetch on `FetchOptions::new` (response not `Send`), remote curl FFI/`process_args` plumbing/targs-sargs raw pointers (RW-24), daemon.rs items above.
 
 ### UNS-20 difftest harness plumbing (tools R2, A15 Unsafe removal)
 - What: session_modes on `UnixStream`/`TcpStream`, `Arc` instead of usize-smuggled pointers, owned handshake slot, `on_session -> Result`; fd split via the library log API or one `dup2`; compact APIs on slices.

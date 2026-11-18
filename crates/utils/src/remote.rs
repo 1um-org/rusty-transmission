@@ -1031,13 +1031,13 @@ fn get_opt_mode(val: c_int) -> c_int {
 //|
 //| [[nodiscard]] std::string get_encoded_metainfo(char const* filename)
 //| {
-fn get_encoded_metainfo(filename: *const c_char) -> Vec<u8> {
+fn get_encoded_metainfo(filename: Option<&std::ffi::CStr>) -> Vec<u8> {
+    let Some(filename) = filename else { return Vec::new() };
 //|     if (auto contents = std::vector<char>{}; tr_sys_path_exists(filename) && tr_file_read(filename, contents))
 //|     {
     {
         let mut contents: Vec<u8> = Vec::new();
-        // SAFETY: filename is the NUL-terminated option argument getopt hands out (or null, which cstr_to_sv maps to the empty view); it outlives this call.
-        if tr_sys_path_exists(filename, None) && tr_file_read(unsafe { shim::cstr_to_sv(filename) }, &mut contents, None) {
+        if tr_sys_path_exists(filename.as_ptr(), None) && tr_file_read(filename.to_bytes(), &mut contents, None) {
 //|         return tr_base64_encode({ std::data(contents), std::size(contents) });
             return tr_base64_encode(&contents);
 //|     }
@@ -4900,7 +4900,7 @@ fn process_args(rpcurl: *const c_char, args: &[&std::ffi::CStr], config: &mut Re
 //|     auto status = int{ EXIT_SUCCESS };
     let mut status: i32 = libc::EXIT_SUCCESS;
 //|     char const* optarg;
-    let mut optarg: *const c_char = std::ptr::null();
+    let mut optarg: Option<&std::ffi::CStr> = None;
 //|     auto sset = tr_variant{};
     let mut sset = tr_variant::new();
 //|     auto tset = tr_variant{};
@@ -4915,7 +4915,7 @@ fn process_args(rpcurl: *const c_char, args: &[&std::ffi::CStr], config: &mut Re
     loop {
 //|         int const c = tr_getopt(Usage, argc, argv, std::data(Options), &optarg);
         // [deviation: remote.401]
-        let c: i32 = tr_getopt_ptr(shim::strings::c_str(&Usage()).to_bytes(), args, &Options, &mut optarg);
+        let c: i32 = tr_getopt(shim::strings::c_str(&Usage()).to_bytes(), args, &Options, &mut optarg);
 //|         if (c == TR_OPT_DONE)
 //|         {
         if c == TR_OPT_DONE as i32 {
@@ -4925,8 +4925,7 @@ fn process_args(rpcurl: *const c_char, args: &[&std::ffi::CStr], config: &mut Re
         }
 //|
 //|         auto const optarg_sv = std::string_view{ optarg != nullptr ? optarg : "" };
-        // SAFETY: optarg is the non-null NUL-terminated argv string tr_getopt just returned; argv outlives the loop.
-        let optarg_sv: &[u8] = if !optarg.is_null() { unsafe { shim::strings::cstr_to_sv(optarg) } } else { b"" };
+        let optarg_sv: &[u8] = optarg.map_or(&b""[..], |a| a.to_bytes());
 //|         if (auto const step_mode = get_opt_mode(c); step_mode == MODE_META_COMMAND) /* meta commands */
 //|         {
         { let step_mode = get_opt_mode(c); if step_mode == MODE_META_COMMAND {
@@ -6250,7 +6249,7 @@ fn process_args(rpcurl: *const c_char, args: &[&std::ffi::CStr], config: &mut Re
                 args.insert_or_assign(TR_KEY_sequential_download, true);
 //|                 if (optarg != nullptr)
 //|                 {
-                if !optarg.is_null() {
+                if optarg.is_some() {
 //|                     args.insert_or_assign(TR_KEY_sequential_download_from_piece, numarg(optarg_sv));
                     args.insert_or_assign(TR_KEY_sequential_download_from_piece, numarg(optarg_sv));
 //|                 }

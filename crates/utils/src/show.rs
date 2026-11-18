@@ -1,5 +1,5 @@
 use crate::*;
-use std::ffi::{c_char, c_int};
+use std::ffi::c_int;
 //@ upstream: utils/show.cc
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -158,8 +158,8 @@ const _: () = assert!(Options[Options.len() - 2].val != 0);
 // [no-equivalent: field; see struct app_opts below]
 //| };
 #[derive(Clone, Copy)]
-struct app_opts {
-    filename: *const [u8],
+struct app_opts<'a> {
+    filename: &'a [u8],
     scrape: bool,
     show_magnet: bool,
     show_version: bool,
@@ -170,10 +170,10 @@ struct app_opts {
     print_files: bool,
     show_bytesize: bool,
 }
-impl Default for app_opts {
+impl Default for app_opts<'_> {
     fn default() -> Self {
         Self {
-            filename: &[] as &[u8] as *const [u8],
+            filename: &[],
             scrape: false,
             show_magnet: false,
             show_version: false,
@@ -189,15 +189,15 @@ impl Default for app_opts {
 //|
 //| int parseCommandLine(app_opts& opts, int argc, char const* const* argv)
 //| {
-fn parseCommandLine(opts: &mut app_opts, args: &[&std::ffi::CStr]) -> i32 {
+fn parseCommandLine<'a>(opts: &mut app_opts<'a>, args: &[&'a std::ffi::CStr]) -> i32 {
 //|     int c;
     let mut c: i32;
 //|     char const* optarg;
-    let mut optarg: *const c_char = std::ptr::null();
+    let mut optarg: Option<&std::ffi::CStr> = None;
 //|
 //|     while ((c = tr_getopt(Usage, argc, argv, std::data(Options), &optarg)) != TR_OPT_DONE)
 //|     {
-    while { c = tr_getopt_ptr(Usage.to_bytes(), args, &Options, &mut optarg); c != TR_OPT_DONE as i32 } {
+    while { c = tr_getopt(Usage.to_bytes(), args, &Options, &mut optarg); c != TR_OPT_DONE as i32 } {
 //|         switch (c)
 //|         {
         // [deviation: show.100] char case labels become their integer code points (i32 match); TR_OPT_UNK is a guard arm since it is an i8 constant.
@@ -333,8 +333,7 @@ fn parseCommandLine(opts: &mut app_opts, args: &[&std::ffi::CStr]) -> i32 {
 //|         case TR_OPT_UNK:
             _ if c == TR_OPT_UNK as i32 => {
 //|             opts.filename = optarg;
-                // SAFETY: optarg is the NUL-terminated argument tr_getopt set, which points into argv and lives for the caller's call.
-                opts.filename = unsafe { cstr_to_sv(optarg) } as *const [u8];
+                opts.filename = optarg.map_or(&[][..], |a| a.to_bytes());
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
             }
@@ -749,6 +748,8 @@ fn doScrape(metainfo: &tr_torrent_metainfo) {
 //|             {
             // SAFETY: files points at a live variant inside the parsed response owned by top; it is only read here.
             while tr_variantDictChild(unsafe { files.as_mut() }, child_pos, &mut key, &mut val) {
+                // SAFETY: val was set by tr_variantDictChild to a live variant inside the parsed response owned by top.
+                let mut val_ref: Option<&mut tr_variant> = unsafe { val.as_mut() };
 //|                 if (hashsv == tr_quark_get_string_view(key))
 //|                 {
                 // [deviation: show.254] A14-B2: the key bytes are compared raw (BUG-34: the quark view keeps embedded NULs, so a hash containing 0x00 matches)
@@ -756,11 +757,9 @@ fn doScrape(metainfo: &tr_torrent_metainfo) {
 //|                     auto i = int64_t{};
                     let mut i: i64 = 0;
 //|                     auto const seeders = tr_variantDictFindInt(val, TR_KEY_complete, &i) ? int(i) : -1;
-                    // SAFETY: val was set by tr_variantDictChild to a live variant inside the parsed response owned by top.
-                    let seeders: i32 = if tr_variantDictFindInt(unsafe { val.as_mut() }, TR_KEY_complete, Some(&mut i)) { i as i32 } else { -1 };
+                    let seeders: i32 = if tr_variantDictFindInt(val_ref.as_deref_mut(), TR_KEY_complete, Some(&mut i)) { i as i32 } else { -1 };
 //|                     auto const leechers = tr_variantDictFindInt(val, TR_KEY_incomplete, &i) ? int(i) : -1;
-                    // SAFETY: val was set by tr_variantDictChild to a live variant inside the parsed response owned by top.
-                    let leechers: i32 = if tr_variantDictFindInt(unsafe { val.as_mut() }, TR_KEY_incomplete, Some(&mut i)) { i as i32 } else { -1 };
+                    let leechers: i32 = if tr_variantDictFindInt(val_ref.as_deref_mut(), TR_KEY_incomplete, Some(&mut i)) { i as i32 } else { -1 };
 // [deviation: show.172] fmt::print becomes bprint! (libraries.md 5.1)
 //|                     fmt::print("{:d} seeders, {:d} leechers\n", seeders, leechers);
                     bprint!("{} seeders, {} leechers\n", seeders, leechers);
@@ -852,15 +851,13 @@ fn tr_main(args: &[&std::ffi::CStr]) -> i32 {
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     auto const parsed = metainfo.parse_torrent_file(opts.filename, nullptr, &error);
-    // SAFETY: opts.filename points at the NUL-terminated argv string set from optarg in parseCommandLine; argv outlives tr_main.
-    let parsed = metainfo.parse_torrent_file(unsafe { &*opts.filename }, None, Some(&mut error));
+    let parsed = metainfo.parse_torrent_file(opts.filename, None, Some(&mut error));
 //|     if (error)
 //|     {
     if error.code() != 0 {
 // [deviation: show.177] fmt::print(stderr) becomes beprint! over shim::B (libraries.md 5.1)
 //|         fmt::print(stderr, "Error parsing torrent file '{:s}': {:s} ({:d})\n", opts.filename, error.message(), error.code());
-        // SAFETY: opts.filename points at the NUL-terminated argv string set from optarg in parseCommandLine; argv outlives tr_main.
-        beprint!("Error parsing torrent file '{}': {} ({})\n", shim::B(unsafe { &*opts.filename }), shim::B(error.message()), error.code());
+        beprint!("Error parsing torrent file '{}': {} ({})\n", shim::B(opts.filename), shim::B(error.message()), error.code());
 //|     }
     }
 //|     if (!parsed)
@@ -890,8 +887,7 @@ fn tr_main(args: &[&std::ffi::CStr]) -> i32 {
             bprint!("Name: {}\n", shim::B(metainfo.base.name()));
 // [deviation: show.180] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|             fmt::print("File: {:s}\n", opts.filename);
-            // SAFETY: opts.filename points at the NUL-terminated argv string set from optarg in parseCommandLine; argv outlives tr_main.
-            bprint!("File: {}\n", shim::B(unsafe { &*opts.filename }));
+            bprint!("File: {}\n", shim::B(opts.filename));
 // [deviation: show.181] fmt::print becomes bprint! (libraries.md 5.1)
 //|             fmt::print("\n");
             bprint!("\n");
