@@ -2149,7 +2149,7 @@ impl tr_peerIo {
 //| void tr_peerIo::utp_init([[maybe_unused]] struct_utp_context* ctx)
 //| {
 impl tr_peerIo {
-    // SAFETY (caller): ctx is a live libutp context that outlives the callbacks installed here.
+    // SAFETY: the caller passes a live libutp context that outlives the callbacks installed here.
     pub unsafe fn utp_init(ctx: *mut struct_utp_context) {
 //| #ifdef WITH_UTP
 // [no-equivalent: preprocessor directive]
