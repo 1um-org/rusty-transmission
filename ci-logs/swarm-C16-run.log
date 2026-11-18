@@ -1,0 +1,7 @@
+slot /Users/amartins/Desktop/1um/rusty-transmission/target/heavyC1.lock
+u8-blocklist rc=0
+u8-verify rc=0
+u7-enc-mixed rc=0
+u7-enc-control rc=0
+u7-enc-mixed-seeddial rc=0
+u7-enc-control-seeddial rc=0

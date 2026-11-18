@@ -1,0 +1,7 @@
+slot /Users/amartins/Desktop/1um/rusty-transmission/target/heavyC2.lock
+== building linux/arm64 -> c16-rusty-transmission/transmission:arm64 (log: ci-logs/docker-build-p5-arm64.log)
+docker-build: commit=d7d43f709b073b33672121d9524047c30ef2068c dirty=dirty
+c16-rusty-transmission/transmission:arm64 id=sha256:2d0ef4caed0056e1ce940de3a8d5136f3b633f7b6f9786d8cc9558cb538b6836 size=125334589 bytes (125.3 MB) build=38s
+latest -> c16-rusty-transmission/transmission:arm64 (host-native arm64)
+== smoke: version
+transmission-daemon 4.1.4 (0)
