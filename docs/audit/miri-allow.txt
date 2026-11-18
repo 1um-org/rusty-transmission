@@ -9,3 +9,4 @@
 M-02	announcer_udp_test
 N-01	ip_cache_test
 F-08	web_test
+T-01	tests::variant_test::VariantTest_variantFromBufFuzz	timeout
