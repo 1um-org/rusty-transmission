@@ -14,6 +14,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: rpcimpl `sync_handlers`/`async_handlers`/`MAP_STORAGE` → `LazyLock<BTreeMap<..>>` of `fn`/`Send+Sync` closures; `peer_mgr` `Msec` → `const BANDWIDTH_MSEC`; delete `shim/global.rs` and its `Rc` test.
 - Where: `shim/global.rs`; `rpcimpl.rs:3670-3678, 4790, 4821, 4867, 4969, 5018, 5175, 5198`; `peer_mgr.rs:6278-6281`.
 - Removes ~5 + ~9. Low · G0, GRPC · BUG-02 (n_known_connectable atomic) · y · sonnet · S
+- Status (B50): partial (D-5610, commit ab1d75c6). Done: rpcimpl `MAP_STORAGE`/`sync_handlers`/`async_handlers` are `LazyLock<BTreeMap>`, `session_accessors` returns `&'static`, accessors `Fn`; peer_mgr `Msec` is `const BANDWIDTH_MSEC`. Rest (after A47/C49 land, shim/mod.rs held): delete `shim/global.rs`, its `shim/mod.rs` lines and the `Rc` test.
 
 ### UNS-02 `RecursiveRawGuard` holds an `Arc` (shim U3)
 - What: `session_mutex_: Arc<RecursiveMutex>`; the guard clones the `Arc`; `tr_session::unique_lock(&self) -> RecursiveGuard`. Keep `lock_raw` family unsafe (until RW-31f).
@@ -129,6 +130,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: delete the 4 needless `unsafe { tr_getopt }`; shared safe getopt wrapper over `&[CString]` for all 5 binaries; `std::process::id()`; `bprint!`; `CtorGuard`; remote `enum Target` and `pick_args`; frame-local header state; argv `Vec<Vec<u8>>`; show `Option<&[u8]>` filename and variant accessors.
 - Where: `crates/daemon/src/daemon.rs:77, 441-565, 1244-1544, 1834, 1928-1948, 2043, 2079`; `crates/utils/src/{create.rs:181-206, edit.rs:90-105, show.rs:337-897, remote.rs:1037-6860}`.
 - Removes ~60. Low-medium · G0, GL (lib-remote), utils binary tests, GDC smoke · BUG-50a, BUG-51a, BUG-51b, BUG-52, UNS-12 · y (RW-24/25 later) · sonnet · M
+- Status (B50): partial (D-5600, commit ed53021e). Done: daemon.rs and create.rs use safe `tr_getopt`, `std::process::id()`, safe `strtoul_dec` (daemon.rs 90 -> 79, create.rs 4 -> 2). Rest: edit.rs, show.rs, remote.rs (held by track C); daemon.rs raw `tr_daemon` receivers, libevent, FILE*, `CtorGuard`, frame-local state (need the `&mut self` redesign, RW-24/25).
 
 ### UNS-20 difftest harness plumbing (tools R2, A15 Unsafe removal)
 - What: session_modes on `UnixStream`/`TcpStream`, `Arc` instead of usize-smuggled pointers, owned handshake slot, `on_session -> Result`; fd split via the library log API or one `dup2`; compact APIs on slices.
