@@ -666,6 +666,7 @@ return false;
 impl tr_ip_cache {
 // [deviation: ip_cache.016] raw receiver
 /// Raw receiver: no `&mut self` is live across the fetch, so the synchronous done callback may re-enter (MIRI-N-01).
+// SAFETY: caller passes a valid, live pointer for the call
 pub unsafe fn update_global_addr(this: *mut Self, r#type: tr_address_type) {
     // SAFETY: raw receiver from the caller; the object is live for the call (see deviation row)
     if let Some(options) = unsafe { (*this).prepare_global_addr_query(r#type) } {
@@ -679,6 +680,7 @@ pub fn update_addr(&mut self, r#type: tr_address_type) {
     unsafe { Self::update_addr_raw(self as *mut Self, r#type) };
 }
 /// Raw receiver, see update_global_addr.
+// SAFETY: caller passes a valid, live pointer for the call
 pub unsafe fn update_addr_raw(this: *mut Self, r#type: tr_address_type) {
 //|     update_source_addr(type);
 // SAFETY: raw receiver from the caller; the object is live for the call (see deviation row)

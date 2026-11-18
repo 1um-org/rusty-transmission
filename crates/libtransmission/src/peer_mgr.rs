@@ -2447,6 +2447,7 @@ else {
 // [deviation: peer_mgr.659] add_peer captures the session, not the swarm (BUG-03)
 // SAFETY: tor and its session outlive this swarm, as in upstream; the session is captured once, not re-read through the swarm
 let session: *mut tr_session = unsafe { (*self.tor).session };
+// SAFETY: the session outlives the swarm and so this closure, as in upstream
 let advertised_port: Box<dyn FnMut() -> tr_port> = Box::new(move || unsafe { (*session).advertisedPeerPort() });
 // SAFETY: tor and its session outlive this call, as in upstream
 let global_address = unsafe { (*(*self.tor).session).global_address(socket_address.address().r#type) };

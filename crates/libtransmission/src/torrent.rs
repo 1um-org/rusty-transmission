@@ -4030,6 +4030,7 @@ TR_ASSERT!(!running);
 let session = unsafe { (*tor).session };
 //|
 // [deviation: torrent.559] the swarm is taken before the emit and freed only after it returns (BUG-01)
+// SAFETY: tor is a live torrent, as upstream
 let swarm = unsafe { (*tor).swarm };
 //|     tor->doomed_.emit(tor);
 // [deviation: torrent.552] D-111(a): the signal receiver is reached through the raw `tor` pointer (no `&mut tr_torrent` is used for the call), as at the other emit sites.
@@ -7983,14 +7984,19 @@ mod bug01_doomed_swarm_tests {
     struct CountingAlloc;
     // SAFETY: forwards every call unchanged to the system allocator
     unsafe impl std::alloc::GlobalAlloc for CountingAlloc {
+        // SAFETY: forwards to the system allocator under the caller's GlobalAlloc contract
         unsafe fn alloc(&self, l: std::alloc::Layout) -> *mut u8 { unsafe { std::alloc::System.alloc(l) } }
+        // SAFETY: forwards to the system allocator; p and l come from a prior alloc by this allocator
         unsafe fn dealloc(&self, p: *mut u8, l: std::alloc::Layout) {
             if l == std::alloc::Layout::new::<tr_swarm>() {
                 let _ = SWARM_FREES.try_with(|c| c.set(c.get() + 1));
             }
+            // SAFETY: p and l come from a prior alloc by this allocator (caller contract)
             unsafe { std::alloc::System.dealloc(p, l) }
         }
+        // SAFETY: forwards to the system allocator under the caller's GlobalAlloc contract
         unsafe fn alloc_zeroed(&self, l: std::alloc::Layout) -> *mut u8 { unsafe { std::alloc::System.alloc_zeroed(l) } }
+        // SAFETY: forwards to the system allocator; p and l come from a prior alloc by this allocator
         unsafe fn realloc(&self, p: *mut u8, l: std::alloc::Layout, n: usize) -> *mut u8 { unsafe { std::alloc::System.realloc(p, l, n) } }
     }
     #[global_allocator]
@@ -7998,6 +8004,7 @@ mod bug01_doomed_swarm_tests {
 
     TEST_F!(SessionTest, bug01_swarm_alive_during_doomed_emit, |this| {
         let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+        // SAFETY: tor is a live torrent from zeroTorrentInit
         ASSERT_TRUE!(!unsafe { (*tor).swarm }.is_null());
 
         // Probe observer, registered after the swarm's own doomed_ observer: it runs after
@@ -8007,6 +8014,7 @@ mod bug01_doomed_swarm_tests {
         let before = SWARM_FREES.with(|c| c.get());
         let probe_tag: Rc<RefCell<Option<ObserverTag>>> = Rc::new(RefCell::new(None));
         let probe_tag_in = Rc::clone(&probe_tag);
+        // SAFETY: tor is live and no reference into it is held; observe takes the signal through the raw pointer
         let tag = unsafe { (*tor).doomed_.observe(Box::new(move |_: (*mut tr_torrent,)| {
             frees_in_probe.set(SWARM_FREES.with(|c| c.get()) - before);
             // unsubscribe the probe (allowed from within emit) so the observable can drop empty

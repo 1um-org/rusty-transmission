@@ -418,9 +418,13 @@ impl tr_natpmp {
 //|             if (local_port_ == unmapped_port)
 //|             {
                 // [upstream-bug: UB-port_forwarding_natpmp-001]
-                // [deviation: port_forwarding_natpmp.008] BUG-43d: reply handling moved to on_unmap_reply (testable seam)
-                self.on_unmap_reply(unmapped_port);
+//|                 local_port_.clear();
+//|                 advertised_port_.clear();
+//|                 state_ = State::Idle;
+//|                 is_mapped_ = false;
 //|             }
+                // [deviation: port_forwarding_natpmp.008] BUG-43d: the if-body above lives in on_unmap_reply (testable seam), which also resends the unmap for another port's reply
+                self.on_unmap_reply(unmapped_port);
 //|         }
 //|         else if (val != NATPMP_TRYAGAIN)
 //|         {

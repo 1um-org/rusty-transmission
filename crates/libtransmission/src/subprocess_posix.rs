@@ -7,21 +7,7 @@ use crate::error::*;
 use crate::shim::*;
 use crate::utils::*;
 use libc;
-//@ upstream: libtransmission/subprocess-posix.cc
-//| // This file Copyright © Mnemosyne LLC.
-//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
-//| // or any future license endorsed by Mnemosyne LLC.
-//| // License text can be found in the licenses/ folder.
-//|
-//| #include <map>
-// [no-equivalent: #include of C++ standard library]
-//| #include <string_view>
-// [no-equivalent: #include of C++ standard library]
-//|
-//| #include "libtransmission/error.h"
-//| #include "libtransmission/subprocess.h"
-//| #include "libtransmission/utils.h"
-//|
+//@ rewritten-from: libtransmission/subprocess-posix.cc
 // [deviation: subprocess_posix.003]
 // Child processes are created with std::process::Command: the exec failure comes back from spawn() (std reports it
 // through its own close-on-exec pipe), and each child gets a waiter thread that reaps only that child. There is no
@@ -36,11 +22,6 @@ fn set_system_error(code: i32, what: &[u8]) -> tr_error {
     error
 }
 
-//| bool tr_spawn_async(
-//|     char const* const* cmd,
-//|     std::map<std::string_view, std::string_view> const& env,
-//|     std::string_view work_dir,
-//|     tr_error* error)
 // [deviation: subprocess_posix.003]
 pub fn tr_spawn_async(argv: &[&[u8]], env: &BTreeMap<&[u8], &[u8]>, work_dir: &[u8]) -> Result<(), tr_error> {
     // [deviation: subprocess_posix.003]

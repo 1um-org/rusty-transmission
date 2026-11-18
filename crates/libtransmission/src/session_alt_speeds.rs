@@ -638,6 +638,7 @@ impl tr_session_alt_speeds {
             self.scheduler_set_is_active_to_ = Some(active);
 //|         set_active(active, ChangeReason::Scheduler);
             self.set_active(active, tr_session_alt_speeds__ChangeReason::Scheduler);
+//|     }
         }
 //| }
     } }
