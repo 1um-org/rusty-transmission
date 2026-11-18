@@ -170,15 +170,14 @@ TEST_F!(TimerTest, singleShotCallsCallback, |this| {
     EXPECT_TRUE!(timer.is_some());
 //|
 //|     auto called = false;
-    let mut called = false;
+    let called = std::rc::Rc::new(std::cell::Cell::new(false));
 //|     auto callback = [&called]()
 //|     {
 //|         called = true;
 //|     };
-    let called__p: *mut bool = &mut called;
+    let called__p = called.clone();
     let callback = move || {
-        // SAFETY: called outlives every call of the closure, as in upstream
-        unsafe { *called__p = true; }
+        called__p.set(true);
     };
 //|     timer->set_callback(callback);
     timer.as_mut().unwrap().set_callback(Box::new(callback));
@@ -189,9 +188,9 @@ TEST_F!(TimerTest, singleShotCallsCallback, |this| {
     timer.as_mut().unwrap().start_single_shot(Interval);
 //|
 //|     waitFor(evbase_.get(), [&called] { return called; });
-    waitFor__3(this.evbase_.get(), &mut || called, milliseconds(5000)); // default timeout: std::chrono::seconds{ 5 }
+    waitFor__3(this.evbase_.get(), &mut || called.get(), milliseconds(5000)); // default timeout: std::chrono::seconds{ 5 }
 //|     EXPECT_TRUE(called);
-    EXPECT_TRUE!(called);
+    EXPECT_TRUE!(called.get());
 //| }
 });
 //|
@@ -206,15 +205,14 @@ TEST_F!(TimerTest, repeatingCallsCallback, |this| {
     EXPECT_TRUE!(timer.is_some());
 //|
 //|     auto called = false;
-    let mut called = false;
+    let called = std::rc::Rc::new(std::cell::Cell::new(false));
 //|     auto callback = [&called]()
 //|     {
 //|         called = true;
 //|     };
-    let called__p: *mut bool = &mut called;
+    let called__p = called.clone();
     let callback = move || {
-        // SAFETY: called outlives every call of the closure, as in upstream
-        unsafe { *called__p = true; }
+        called__p.set(true);
     };
 //|     timer->set_callback(callback);
     timer.as_mut().unwrap().set_callback(Box::new(callback));
@@ -225,9 +223,9 @@ TEST_F!(TimerTest, repeatingCallsCallback, |this| {
     timer.as_mut().unwrap().start_repeating(Interval);
 //|
 //|     waitFor(evbase_.get(), [&called] { return called; });
-    waitFor__3(this.evbase_.get(), &mut || called, milliseconds(5000)); // default timeout: std::chrono::seconds{ 5 }
+    waitFor__3(this.evbase_.get(), &mut || called.get(), milliseconds(5000)); // default timeout: std::chrono::seconds{ 5 }
 //|     EXPECT_TRUE(called);
-    EXPECT_TRUE!(called);
+    EXPECT_TRUE!(called.get());
 //| }
 });
 //|
@@ -242,15 +240,14 @@ TEST_F!(TimerTest, singleShotHonorsInterval, |this| {
     EXPECT_TRUE!(timer.is_some());
 //|
 //|     auto called = false;
-    let mut called = false;
+    let called = std::rc::Rc::new(std::cell::Cell::new(false));
 //|     auto callback = [&called]()
 //|     {
 //|         called = true;
 //|     };
-    let called__p: *mut bool = &mut called;
+    let called__p = called.clone();
     let callback = move || {
-        // SAFETY: called outlives every call of the closure, as in upstream
-        unsafe { *called__p = true; }
+        called__p.set(true);
     };
 //|     timer->set_callback(callback);
     timer.as_mut().unwrap().set_callback(Box::new(callback));
@@ -267,13 +264,13 @@ TEST_F!(TimerTest, singleShotHonorsInterval, |this| {
 //|     EXPECT_EQ(Interval, timer->interval());
     EXPECT_EQ!(Interval, timer.as_ref().unwrap().interval());
 //|     waitFor(evbase_.get(), [&called] { return called; });
-    waitFor__3(this.evbase_.get(), &mut || called, milliseconds(5000)); // default timeout: std::chrono::seconds{ 5 }
+    waitFor__3(this.evbase_.get(), &mut || called.get(), milliseconds(5000)); // default timeout: std::chrono::seconds{ 5 }
 //|     auto const end_time = currentTime();
     let end_time = TimerTest::currentTime();
 //|
 //|     // confirm that it kicked at the right interval
 //|     EXPECT_TRUE(called);
-    EXPECT_TRUE!(called);
+    EXPECT_TRUE!(called.get());
 //|     expectInterval(Interval, AsMSec(end_time - begin_time));
     TimerTest::expectInterval(Interval, TimerTest::AsMSec(end_time - begin_time));
 //| }
@@ -290,15 +287,14 @@ TEST_F!(TimerTest, repeatingHonorsInterval, |this| {
     EXPECT_TRUE!(timer.is_some());
 //|
 //|     auto n_calls = size_t{ 0U };
-    let mut n_calls = 0usize;
+    let n_calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
 //|     auto callback = [&n_calls]()
 //|     {
 //|         ++n_calls;
 //|     };
-    let n_calls__p: *mut usize = &mut n_calls;
+    let n_calls__p = n_calls.clone();
     let callback = move || {
-        // SAFETY: n_calls outlives every call of the closure, as in upstream
-        unsafe { *n_calls__p = (*n_calls__p).wrapping_add(1); }
+        n_calls__p.set(n_calls__p.get().wrapping_add(1));
     };
 //|     timer->set_callback(callback);
     timer.as_mut().unwrap().set_callback(Box::new(callback));
@@ -317,7 +313,7 @@ TEST_F!(TimerTest, repeatingHonorsInterval, |this| {
 //|     EXPECT_EQ(Interval, timer->interval());
     EXPECT_EQ!(Interval, timer.as_ref().unwrap().interval());
 //|     waitFor(evbase_.get(), [&n_calls] { return n_calls >= DesiredLoops; });
-    waitFor__3(this.evbase_.get(), &mut || n_calls >= DesiredLoops as usize, milliseconds(5000)); // default timeout: std::chrono::seconds{ 5 }
+    waitFor__3(this.evbase_.get(), &mut || n_calls.get() >= DesiredLoops as usize, milliseconds(5000)); // default timeout: std::chrono::seconds{ 5 }
 //|     auto const end_time = currentTime();
     let end_time = TimerTest::currentTime();
 //|
@@ -325,7 +321,7 @@ TEST_F!(TimerTest, repeatingHonorsInterval, |this| {
 //|     expectInterval(Interval * DesiredLoops, AsMSec(end_time - begin_time));
     TimerTest::expectInterval(Interval * (DesiredLoops as i64), TimerTest::AsMSec(end_time - begin_time));
 //|     EXPECT_EQ(DesiredLoops, n_calls);
-    EXPECT_EQ!(DesiredLoops as usize, n_calls);
+    EXPECT_EQ!(DesiredLoops as usize, n_calls.get());
 //| }
 });
 //|
@@ -341,15 +337,14 @@ TEST_F!(TimerTest, DISABLED_restartWithDifferentInterval, |this| {
     EXPECT_TRUE!(timer.is_some());
 //|
 //|     auto n_calls = size_t{ 0U };
-    let mut n_calls = 0usize;
+    let n_calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
 //|     auto callback = [&n_calls]()
 //|     {
 //|         ++n_calls;
 //|     };
-    let n_calls__p: *mut usize = &mut n_calls;
+    let n_calls__p = n_calls.clone();
     let callback = move || {
-        // SAFETY: n_calls outlives every call of the closure, as in upstream
-        unsafe { *n_calls__p = (*n_calls__p).wrapping_add(1); }
+        n_calls__p.set(n_calls__p.get().wrapping_add(1));
     };
 //|     timer->set_callback(callback);
     timer.as_mut().unwrap().set_callback(Box::new(callback));
@@ -357,17 +352,15 @@ TEST_F!(TimerTest, DISABLED_restartWithDifferentInterval, |this| {
 //|     auto const test = [this, &n_calls, &timer](auto interval)
 //|     {
 // [gap: generic lambda (auto parameter); translated with milliseconds parameter]
-    let timer__p: *mut Option<Box<dyn Timer>> = &mut timer;
-    let test = |interval: milliseconds| {
+    let mut test = |interval: milliseconds| {
 //|         auto const next = n_calls + 1;
-        let next = n_calls.wrapping_add(1);
+        let next = n_calls.get().wrapping_add(1);
 //|         auto const begin_time = currentTime();
         let begin_time = TimerTest::currentTime();
 //|         timer->start_single_shot(interval);
-        // SAFETY: timer outlives every call of the closure, as in upstream
-        unsafe { (*timer__p).as_mut().unwrap().start_single_shot(interval) };
+        timer.as_mut().unwrap().start_single_shot(interval);
 //|         waitFor(evbase_.get(), [&n_calls, next]() { return n_calls >= next; });
-        waitFor__3(this.evbase_.get(), &mut || n_calls >= next, milliseconds(5000)); // default timeout: std::chrono::seconds{ 5 }
+        waitFor__3(this.evbase_.get(), &mut || n_calls.get() >= next, milliseconds(5000)); // default timeout: std::chrono::seconds{ 5 }
 //|         auto const end_time = currentTime();
         let end_time = TimerTest::currentTime();
 //|
@@ -392,38 +385,35 @@ TEST_F!(TimerTest, DISABLED_restartWithSameInterval, |this| {
 //|     auto timer_maker = EvTimerMaker{ evbase_.get() };
     let mut timer_maker = EvTimerMaker::new(this.evbase_.get());
 //|     auto timer = timer_maker.create();
-    let mut timer = timer_maker.create();
+    let timer = std::cell::RefCell::new(timer_maker.create());
 //|     EXPECT_TRUE(timer);
-    EXPECT_TRUE!(timer.is_some());
+    EXPECT_TRUE!(timer.borrow().is_some());
 //|
 //|     auto n_calls = size_t{ 0U };
-    let mut n_calls = 0usize;
+    let n_calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
 //|     auto callback = [&n_calls]()
 //|     {
 //|         ++n_calls;
 //|     };
-    let n_calls__p: *mut usize = &mut n_calls;
+    let n_calls__p = n_calls.clone();
     let callback = move || {
-        // SAFETY: n_calls outlives every call of the closure, as in upstream
-        unsafe { *n_calls__p = (*n_calls__p).wrapping_add(1); }
+        n_calls__p.set(n_calls__p.get().wrapping_add(1));
     };
 //|     timer->set_callback(callback);
-    timer.as_mut().unwrap().set_callback(Box::new(callback));
+    timer.borrow_mut().as_mut().unwrap().set_callback(Box::new(callback));
 //|
 //|     auto const test = [this, &n_calls, &timer](auto interval)
 //|     {
 // [gap: generic lambda (auto parameter); translated with milliseconds parameter]
-    let timer__p: *mut Option<Box<dyn Timer>> = &mut timer;
-    let test = |interval: milliseconds| {
+    let mut test = |interval: milliseconds| {
 //|         auto const next = n_calls + 1;
-        let next = n_calls.wrapping_add(1);
+        let next = n_calls.get().wrapping_add(1);
 //|         auto const begin_time = currentTime();
         let begin_time = TimerTest::currentTime();
 //|         timer->start_single_shot(interval);
-        // SAFETY: timer outlives every call of the closure, as in upstream
-        unsafe { (*timer__p).as_mut().unwrap().start_single_shot(interval) };
+        timer.borrow_mut().as_mut().unwrap().start_single_shot(interval);
 //|         waitFor(evbase_.get(), [&n_calls, next]() { return n_calls >= next; });
-        waitFor__3(this.evbase_.get(), &mut || n_calls >= next, milliseconds(5000)); // default timeout: std::chrono::seconds{ 5 }
+        waitFor__3(this.evbase_.get(), &mut || n_calls.get() >= next, milliseconds(5000)); // default timeout: std::chrono::seconds{ 5 }
 //|         auto const end_time = currentTime();
         let end_time = TimerTest::currentTime();
 //|
@@ -433,11 +423,14 @@ TEST_F!(TimerTest, DISABLED_restartWithSameInterval, |this| {
     };
 //|
 //|     test(timer->interval());
-    test(timer.as_ref().unwrap().interval());
+    let interval_ = timer.borrow().as_ref().unwrap().interval();
+    test(interval_);
 //|     test(timer->interval());
-    test(timer.as_ref().unwrap().interval());
+    let interval_ = timer.borrow().as_ref().unwrap().interval();
+    test(interval_);
 //|     test(timer->interval());
-    test(timer.as_ref().unwrap().interval());
+    let interval_ = timer.borrow().as_ref().unwrap().interval();
+    test(interval_);
 //| }
 });
 //|
@@ -453,15 +446,14 @@ TEST_F!(#[ignore] TimerTest, DISABLED_repeatingThenSingleShot, |this| {
     EXPECT_TRUE!(timer.is_some());
 //|
 //|     auto n_calls = size_t{ 0U };
-    let mut n_calls = 0usize;
+    let n_calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
 //|     auto callback = [&n_calls]()
 //|     {
 //|         ++n_calls;
 //|     };
-    let n_calls__p: *mut usize = &mut n_calls;
+    let n_calls__p = n_calls.clone();
     let callback = move || {
-        // SAFETY: n_calls outlives every call of the closure, as in upstream
-        unsafe { *n_calls__p = (*n_calls__p).wrapping_add(1); }
+        n_calls__p.set(n_calls__p.get().wrapping_add(1));
     };
 //|     timer->set_callback(callback);
     timer.as_mut().unwrap().set_callback(Box::new(callback));
@@ -480,7 +472,7 @@ TEST_F!(#[ignore] TimerTest, DISABLED_repeatingThenSingleShot, |this| {
 //|     EXPECT_TRUE(timer->is_repeating());
     EXPECT_TRUE!(timer.as_ref().unwrap().is_repeating());
 //|     waitFor(evbase_.get(), [&n_calls]() { return n_calls >= DesiredLoops; });
-    waitFor__3(this.evbase_.get(), &mut || n_calls >= DesiredLoops as usize, milliseconds(5000)); // default timeout: std::chrono::seconds{ 5 }
+    waitFor__3(this.evbase_.get(), &mut || n_calls.get() >= DesiredLoops as usize, milliseconds(5000)); // default timeout: std::chrono::seconds{ 5 }
 //|     auto end_time = currentTime();
     let mut end_time = TimerTest::currentTime();
 //|     expectTime(RepeatingInterval * DesiredLoops, AsMSec(end_time - begin_time), RepeatingInterval / 2);
@@ -488,7 +480,7 @@ TEST_F!(#[ignore] TimerTest, DISABLED_repeatingThenSingleShot, |this| {
 //|
 //|     // now restart it as a single shot
 //|     auto const baseline = n_calls;
-    let baseline = n_calls;
+    let baseline = n_calls.get();
 //|     begin_time = currentTime();
     begin_time = TimerTest::currentTime();
 //|     static auto constexpr SingleShotInterval = 200ms;
@@ -500,7 +492,7 @@ TEST_F!(#[ignore] TimerTest, DISABLED_repeatingThenSingleShot, |this| {
 //|     EXPECT_FALSE(timer->is_repeating());
     EXPECT_FALSE!(timer.as_ref().unwrap().is_repeating());
 //|     waitFor(evbase_.get(), [&n_calls]() { return n_calls >= DesiredLoops + 1; });
-    waitFor__3(this.evbase_.get(), &mut || n_calls >= (DesiredLoops + 1) as usize, milliseconds(5000)); // default timeout: std::chrono::seconds{ 5 }
+    waitFor__3(this.evbase_.get(), &mut || n_calls.get() >= (DesiredLoops + 1) as usize, milliseconds(5000)); // default timeout: std::chrono::seconds{ 5 }
 //|     end_time = currentTime();
     end_time = TimerTest::currentTime();
 //|
@@ -512,7 +504,7 @@ TEST_F!(#[ignore] TimerTest, DISABLED_repeatingThenSingleShot, |this| {
 //|     sleepMsec(SingleShotInterval * 3);
     this.sleepMsec(SingleShotInterval * 3);
 //|     EXPECT_EQ(baseline + 1, n_calls);
-    EXPECT_EQ!(baseline.wrapping_add(1), n_calls);
+    EXPECT_EQ!(baseline.wrapping_add(1), n_calls.get());
 //| }
 });
 //|
@@ -528,15 +520,14 @@ TEST_F!(#[ignore] TimerTest, DISABLED_singleShotStop, |this| {
     EXPECT_TRUE!(timer.is_some());
 //|
 //|     auto n_calls = size_t{ 0U };
-    let mut n_calls = 0usize;
+    let n_calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
 //|     auto callback = [&n_calls]()
 //|     {
 //|         ++n_calls;
 //|     };
-    let n_calls__p: *mut usize = &mut n_calls;
+    let n_calls__p = n_calls.clone();
     let callback = move || {
-        // SAFETY: n_calls outlives every call of the closure, as in upstream
-        unsafe { *n_calls__p = (*n_calls__p).wrapping_add(1); }
+        n_calls__p.set(n_calls__p.get().wrapping_add(1));
     };
 //|     timer->set_callback(callback);
     timer.as_mut().unwrap().set_callback(Box::new(callback));
@@ -555,7 +546,7 @@ TEST_F!(#[ignore] TimerTest, DISABLED_singleShotStop, |this| {
 //|     sleepMsec(Interval / 2);
     this.sleepMsec(Interval / 2);
 //|     EXPECT_EQ(0U, n_calls);
-    EXPECT_EQ!(0usize, n_calls);
+    EXPECT_EQ!(0usize, n_calls.get());
 //|     timer->stop();
     timer.as_mut().unwrap().stop();
 //|
@@ -564,7 +555,7 @@ TEST_F!(#[ignore] TimerTest, DISABLED_singleShotStop, |this| {
 //|     sleepMsec(Interval);
     this.sleepMsec(Interval);
 //|     EXPECT_EQ(0U, n_calls);
-    EXPECT_EQ!(0usize, n_calls);
+    EXPECT_EQ!(0usize, n_calls.get());
 //| }
 });
 //|
@@ -579,15 +570,14 @@ TEST_F!(TimerTest, repeatingStop, |this| {
     EXPECT_TRUE!(timer.is_some());
 //|
 //|     auto n_calls = size_t{ 0U };
-    let mut n_calls = 0usize;
+    let n_calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
 //|     auto callback = [&n_calls]()
 //|     {
 //|         ++n_calls;
 //|     };
-    let n_calls__p: *mut usize = &mut n_calls;
+    let n_calls__p = n_calls.clone();
     let callback = move || {
-        // SAFETY: n_calls outlives every call of the closure, as in upstream
-        unsafe { *n_calls__p = (*n_calls__p).wrapping_add(1); }
+        n_calls__p.set(n_calls__p.get().wrapping_add(1));
     };
 //|     timer->set_callback(callback);
     timer.as_mut().unwrap().set_callback(Box::new(callback));
@@ -606,7 +596,7 @@ TEST_F!(TimerTest, repeatingStop, |this| {
 //|     sleepMsec(Interval / 2);
     this.sleepMsec(Interval / 2);
 //|     EXPECT_EQ(0U, n_calls);
-    EXPECT_EQ!(0usize, n_calls);
+    EXPECT_EQ!(0usize, n_calls.get());
 //|     timer->stop();
     timer.as_mut().unwrap().stop();
 //|
@@ -615,7 +605,7 @@ TEST_F!(TimerTest, repeatingStop, |this| {
 //|     sleepMsec(Interval);
     this.sleepMsec(Interval);
 //|     EXPECT_EQ(0U, n_calls);
-    EXPECT_EQ!(0usize, n_calls);
+    EXPECT_EQ!(0usize, n_calls.get());
 //| }
 });
 //|
@@ -630,15 +620,14 @@ TEST_F!(TimerTest, destroyedTimersStop, |this| {
     EXPECT_TRUE!(timer.is_some());
 //|
 //|     auto n_calls = size_t{ 0U };
-    let mut n_calls = 0usize;
+    let n_calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
 //|     auto callback = [&n_calls]()
 //|     {
 //|         ++n_calls;
 //|     };
-    let n_calls__p: *mut usize = &mut n_calls;
+    let n_calls__p = n_calls.clone();
     let callback = move || {
-        // SAFETY: n_calls outlives every call of the closure, as in upstream
-        unsafe { *n_calls__p = (*n_calls__p).wrapping_add(1); }
+        n_calls__p.set(n_calls__p.get().wrapping_add(1));
     };
 //|     timer->set_callback(callback);
     timer.as_mut().unwrap().set_callback(Box::new(callback));
@@ -657,7 +646,7 @@ TEST_F!(TimerTest, destroyedTimersStop, |this| {
 //|     sleepMsec(Interval / 2);
     this.sleepMsec(Interval / 2);
 //|     EXPECT_EQ(0U, n_calls);
-    EXPECT_EQ!(0usize, n_calls);
+    EXPECT_EQ!(0usize, n_calls.get());
 //|     timer.reset();
     timer = None;
 //|
@@ -666,7 +655,7 @@ TEST_F!(TimerTest, destroyedTimersStop, |this| {
 //|     sleepMsec(Interval);
     this.sleepMsec(Interval);
 //|     EXPECT_EQ(0U, n_calls);
-    EXPECT_EQ!(0usize, n_calls);
+    EXPECT_EQ!(0usize, n_calls.get());
 //| }
 });
 //|
@@ -696,47 +685,44 @@ TEST_F!(TimerTest, BUG16a_failedEventAddKeepsTimerStopped, |_this| {
 TEST_F!(TimerTest, BUG16a_restartFromCallback, |this| {
     let mut timer_maker = EvTimerMaker::new(this.evbase_.get());
     let mut timer = timer_maker.create();
-    let timer__p: *mut Box<dyn Timer> = timer.as_mut().unwrap();
-    let mut n_calls = 0usize;
-    let n_calls__p: *mut usize = &mut n_calls;
-    timer.as_mut().unwrap().set_callback(Box::new(move || {
-        // SAFETY: timer and n_calls outlive the callbacks (the wait below ends before they drop)
-        unsafe {
-            *n_calls__p += 1;
-            if *n_calls__p < 3 {
-                (*timer__p).start_single_shot(milliseconds(10));
-            }
+    let timer = std::rc::Rc::new(std::cell::RefCell::new(timer.unwrap()));
+    let timer__w = std::rc::Rc::downgrade(&timer);
+    let n_calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    let n_calls__p = n_calls.clone();
+    timer.borrow_mut().set_callback(Box::new(move || {
+        n_calls__p.set(n_calls__p.get() + 1);
+        if n_calls__p.get() < 3 {
+            timer__w.upgrade().unwrap().borrow_mut().start_single_shot(milliseconds(10));
         }
     }));
-    timer.as_mut().unwrap().start_single_shot(milliseconds(10));
-    waitFor__3(this.evbase_.get(), &mut || n_calls >= 3, milliseconds(5000));
-    EXPECT_EQ!(3usize, n_calls);
+    timer.borrow_mut().start_single_shot(milliseconds(10));
+    waitFor__3(this.evbase_.get(), &mut || n_calls.get() >= 3, milliseconds(5000));
+    EXPECT_EQ!(3usize, n_calls.get());
 });
 
 // DHT-UDP-B2 (BUG-43a): fire each timer kind after owner `&mut` calls (set_interval, set_repeating, start/stop) that reconfigure the event; the libevent userdata must still be the root pointer. Only Miri Stacked Borrows distinguishes the old pattern.
 TEST_F!(TimerTest, BUG43a_fireAfterOwnerMutCall, |this| {
     let mut timer_maker = EvTimerMaker::new(this.evbase_.get());
     let mut timer = timer_maker.create();
-    let mut n_calls = 0usize;
-    let n_calls__p: *mut usize = &mut n_calls;
+    let n_calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    let n_calls__p = n_calls.clone();
     timer.as_mut().unwrap().set_callback(Box::new(move || {
-        // SAFETY: n_calls outlives the callbacks (the waits below end before it drops)
-        unsafe { *n_calls__p += 1 }
+        n_calls__p.set(n_calls__p.get() + 1);
     }));
     // single shot after owner reconfiguration
     timer.as_mut().unwrap().set_interval(milliseconds(20));
     timer.as_mut().unwrap().set_repeating(true);
     timer.as_mut().unwrap().set_repeating(false);
     timer.as_mut().unwrap().start();
-    waitFor__3(this.evbase_.get(), &mut || n_calls >= 1, milliseconds(5000));
-    EXPECT_EQ!(1usize, n_calls);
+    waitFor__3(this.evbase_.get(), &mut || n_calls.get() >= 1, milliseconds(5000));
+    EXPECT_EQ!(1usize, n_calls.get());
     // repeating after owner calls
     timer.as_mut().unwrap().set_interval(milliseconds(10));
     timer.as_mut().unwrap().set_repeating(true);
     timer.as_mut().unwrap().start();
     timer.as_mut().unwrap().stop();
     timer.as_mut().unwrap().start();
-    waitFor__3(this.evbase_.get(), &mut || n_calls >= 3, milliseconds(5000));
-    EXPECT_TRUE!(n_calls >= 3);
+    waitFor__3(this.evbase_.get(), &mut || n_calls.get() >= 3, milliseconds(5000));
+    EXPECT_TRUE!(n_calls.get() >= 3);
     timer.as_mut().unwrap().stop();
 });
