@@ -2085,7 +2085,7 @@ fn set_file_priorities(tor: &mut tr_torrent, priority: tr_priority_t, files_vec:
 //|     {
     if err == Error::SUCCESS {
 //|         tor->set_file_priorities(std::data(indices), std::size(indices), priority);
-        tor.set_file_priorities(indices.as_ptr(), indices.len() as tr_file_index_t, priority);
+        tor.set_file_priorities_queued(indices.as_ptr(), indices.len() as tr_file_index_t, priority);
 //|     }
     }
 //|     return { err, std::move(errmsg) };
@@ -2110,7 +2110,7 @@ fn set_sequential_download_from_piece(tor: &mut tr_torrent, piece: tr_piece_inde
     }
 //|
 //|     tor.set_sequential_download_from_piece(piece);
-    tor.set_sequential_download_from_piece(piece);
+    tor.set_sequential_download_from_piece_queued(piece);
 //|     return { Error::SUCCESS, {} }; // no error
     (Error::SUCCESS, Vec::new()) // no error
 //| }
@@ -2128,7 +2128,7 @@ fn set_file_dls(tor: &mut tr_torrent, wanted: bool, files_vec: &tr_variant__Vect
 //|     {
     if err == Error::SUCCESS {
 //|         tor->set_files_wanted(std::data(indices), std::size(indices), wanted);
-        tor.set_files_wanted(indices.as_ptr(), indices.len(), wanted);
+        tor.set_files_wanted_queued(indices.as_ptr(), indices.len(), wanted);
 //|     }
     }
 //|     return { err, std::move(errmsg) };
@@ -2364,8 +2364,10 @@ fn torrentSet(
 //|         {
         if let (Some(val), true) = (args_in.find_if__2::<tr_variant__Vector>(TR_KEY_files_unwanted), tor_err == Error::SUCCESS) {
 //|             std::tie(err, errmsg) = set_file_dls(tor, false, *val);
-            // SAFETY: tor is the live torrent from getTorrents (the session keeps it alive for this request). The `&mut` is live across set_file_dls, which emits `files_wanted_changed_` (torrent.rs:2461); the observers on that signal reach this torrent again through the session's raw pointers, so the call is not exclusive against observer re-entry (D-112 C1/W2 class; Phase 4 Miri list).
+            // SAFETY: tor is the live torrent from getTorrents (the session keeps it alive for this request); the `&mut` lives for the call only (BUG-11c): the signals it queued are emitted after it, below.
             (tor_err, tor_errmsg) = set_file_dls(unsafe { &mut *tor }, false, val);
+            // [deviation: torrent.590] BUG-11c: no `&mut tr_torrent` is live here; emit the signals the call queued
+            tr_torrent::emit_pending_signals(tor);
 //|         }
         }
 //|
@@ -2373,8 +2375,10 @@ fn torrentSet(
 //|         {
         if let (Some(val), true) = (args_in.find_if__2::<tr_variant__Vector>(TR_KEY_files_wanted), tor_err == Error::SUCCESS) {
 //|             std::tie(err, errmsg) = set_file_dls(tor, true, *val);
-            // SAFETY: tor is the live torrent from getTorrents (the session keeps it alive for this request). The `&mut` is live across set_file_dls, which emits `files_wanted_changed_` (torrent.rs:2461); the observers on that signal reach this torrent again through the session's raw pointers, so the call is not exclusive against observer re-entry (D-112 C1/W2 class; Phase 4 Miri list).
+            // SAFETY: tor is the live torrent from getTorrents (the session keeps it alive for this request); the `&mut` lives for the call only (BUG-11c): the signals it queued are emitted after it, below.
             (tor_err, tor_errmsg) = set_file_dls(unsafe { &mut *tor }, true, val);
+            // [deviation: torrent.590] BUG-11c: no `&mut tr_torrent` is live here; emit the signals the call queued
+            tr_torrent::emit_pending_signals(tor);
 //|         }
         }
 //|
@@ -2391,8 +2395,10 @@ fn torrentSet(
 //|         {
         if let (Some(val), true) = (args_in.find_if__2::<tr_variant__Vector>(TR_KEY_priority_high), tor_err == Error::SUCCESS) {
 //|             std::tie(err, errmsg) = set_file_priorities(tor, TR_PRI_HIGH, *val);
-            // SAFETY: tor is the live torrent from getTorrents (the session keeps it alive for this request). The `&mut` is live across set_file_priorities, which emits `priority_changed_` (torrent.rs:6620); the observers on that signal reach this torrent again through the session's raw pointers, so the call is not exclusive against observer re-entry (D-112 C1/W2 class; Phase 4 Miri list).
+            // SAFETY: tor is the live torrent from getTorrents (the session keeps it alive for this request); the `&mut` lives for the call only (BUG-11c): the signals it queued are emitted after it, below.
             (tor_err, tor_errmsg) = set_file_priorities(unsafe { &mut *tor }, TR_PRI_HIGH, val);
+            // [deviation: torrent.590] BUG-11c: no `&mut tr_torrent` is live here; emit the signals the call queued
+            tr_torrent::emit_pending_signals(tor);
 //|         }
         }
 //|
@@ -2400,8 +2406,10 @@ fn torrentSet(
 //|         {
         if let (Some(val), true) = (args_in.find_if__2::<tr_variant__Vector>(TR_KEY_priority_low), tor_err == Error::SUCCESS) {
 //|             std::tie(err, errmsg) = set_file_priorities(tor, TR_PRI_LOW, *val);
-            // SAFETY: tor is the live torrent from getTorrents (the session keeps it alive for this request). The `&mut` is live across set_file_priorities, which emits `priority_changed_` (torrent.rs:6620); the observers on that signal reach this torrent again through the session's raw pointers, so the call is not exclusive against observer re-entry (D-112 C1/W2 class; Phase 4 Miri list).
+            // SAFETY: tor is the live torrent from getTorrents (the session keeps it alive for this request); the `&mut` lives for the call only (BUG-11c): the signals it queued are emitted after it, below.
             (tor_err, tor_errmsg) = set_file_priorities(unsafe { &mut *tor }, TR_PRI_LOW, val);
+            // [deviation: torrent.590] BUG-11c: no `&mut tr_torrent` is live here; emit the signals the call queued
+            tr_torrent::emit_pending_signals(tor);
 //|         }
         }
 //|
@@ -2410,8 +2418,10 @@ fn torrentSet(
 //|         {
         if let (Some(val), true) = (args_in.find_if__2::<tr_variant__Vector>(TR_KEY_priority_normal), tor_err == Error::SUCCESS) {
 //|             std::tie(err, errmsg) = set_file_priorities(tor, TR_PRI_NORMAL, *val);
-            // SAFETY: tor is the live torrent from getTorrents (the session keeps it alive for this request). The `&mut` is live across set_file_priorities, which emits `priority_changed_` (torrent.rs:6620); the observers on that signal reach this torrent again through the session's raw pointers, so the call is not exclusive against observer re-entry (D-112 C1/W2 class; Phase 4 Miri list).
+            // SAFETY: tor is the live torrent from getTorrents (the session keeps it alive for this request); the `&mut` lives for the call only (BUG-11c): the signals it queued are emitted after it, below.
             (tor_err, tor_errmsg) = set_file_priorities(unsafe { &mut *tor }, TR_PRI_NORMAL, val);
+            // [deviation: torrent.590] BUG-11c: no `&mut tr_torrent` is live here; emit the signals the call queued
+            tr_torrent::emit_pending_signals(tor);
 //|         }
         }
 //|
@@ -2427,8 +2437,10 @@ fn torrentSet(
 //|         {
         if let Some(val) = args_in.value_if::<bool>(TR_KEY_sequential_download) {
 //|             tor->set_sequential_download(*val);
-            // SAFETY: tor is the live torrent from getTorrents (the session keeps it alive for this request). The `&mut self` receiver (upstream member signature) is live across the `sequential_download_changed_` emit (torrent.rs:1542); the observers on that signal reach this torrent again through the session's raw pointers (D-112 W2 class; Phase 4 Miri list).
-            unsafe { (*tor).set_sequential_download(val) };
+            // SAFETY: tor is the live torrent from getTorrents (the session keeps it alive for this request); the `&mut` lives for the call only (BUG-11c): the signals it queued are emitted after it, below.
+            unsafe { (*tor).set_sequential_download_queued(val) };
+            // [deviation: torrent.590] BUG-11c: no `&mut tr_torrent` is live here; emit the signals the call queued
+            tr_torrent::emit_pending_signals(tor);
 //|         }
         }
 //|
@@ -2436,8 +2448,10 @@ fn torrentSet(
 //|         {
         if let (Some(val), true) = (args_in.value_if::<i64>(TR_KEY_sequential_download_from_piece), tor_err == Error::SUCCESS) {
 //|             std::tie(err, errmsg) = set_sequential_download_from_piece(*tor, *val);
-            // SAFETY: tor is the live torrent from getTorrents (the session keeps it alive for this request). The `&mut` is live across set_sequential_download_from_piece, which emits `sequential_download_from_piece_changed_` (torrent.rs:1576); the observers on that signal reach this torrent again through the session's raw pointers, so the call is not exclusive against observer re-entry (D-112 C1/W2 class; Phase 4 Miri list).
+            // SAFETY: tor is the live torrent from getTorrents (the session keeps it alive for this request); the `&mut` lives for the call only (BUG-11c): the signals it queued are emitted after it, below.
             (tor_err, tor_errmsg) = set_sequential_download_from_piece(unsafe { &mut *tor }, tr_piece_index_t::try_from(val).unwrap_or(tr_piece_index_t::MAX));
+            // [deviation: torrent.590] BUG-11c: no `&mut tr_torrent` is live here; emit the signals the call queued
+            tr_torrent::emit_pending_signals(tor);
 //|         }
         }
 //|

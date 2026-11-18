@@ -362,6 +362,7 @@ impl tr_torrent {
             started_: SimpleObservable::new(),
             stopped_: SimpleObservable::new(),
             swarm_is_all_upload_only_: SimpleObservable::new(),
+            pending_signals_: std::collections::VecDeque::new(),
             files_wanted_changed_: SimpleObservable::new(),
             priority_changed_: SimpleObservable::new(),
             sequential_download_changed_: SimpleObservable::new(),
@@ -1519,7 +1520,7 @@ impl tr_torrent {
 //|     void set_sequential_download(bool is_sequential) noexcept
 //|     {
 impl tr_torrent {
-    pub fn set_sequential_download(&mut self, is_sequential: bool) {
+    pub fn set_sequential_download_queued(&mut self, is_sequential: bool) {
 //|         if (is_sequential != sequential_download_)
 //|         {
         if is_sequential != self.sequential_download_ {
@@ -1534,10 +1535,8 @@ impl tr_torrent {
 //|             sequential_download_ = is_sequential;
             self.sequential_download_ = is_sequential;
 //|             sequential_download_changed_.emit(this, is_sequential);
-            // [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
-            let this: *mut tr_torrent = self;
-            // SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it; the `&mut self` receiver is itself live across the emit, so an observer that reaches the torrent by another pointer (e.g. `session->torrents().get(id)`) aliases it too (Phase 4 Miri list, D-106(a), D-111(a))
-            unsafe { (*this).sequential_download_changed_.emit((this, is_sequential)) };
+            // [deviation: torrent.590] BUG-11c: queued; the caller drains the queue (emit_pending_signals) once no `&mut tr_torrent` is live
+            self.pending_signals_.push_back(tr_torrent__PendingSignal::SequentialDownloadChanged(is_sequential));
 //|             set_dirty();
             self.set_dirty(true);
 //|         }
@@ -1559,7 +1558,7 @@ impl tr_torrent {
 //|     bool set_sequential_download_from_piece(tr_piece_index_t piece) noexcept
 //|     {
 impl tr_torrent {
-    pub fn set_sequential_download_from_piece(&mut self, piece: tr_piece_index_t) -> bool {
+    pub fn set_sequential_download_from_piece_queued(&mut self, piece: tr_piece_index_t) -> bool {
 //|         auto const is_valid = piece < piece_count();
         let is_valid = piece < self.piece_count();
 //|         if (is_valid && piece != sequential_download_from_piece_)
@@ -1568,10 +1567,8 @@ impl tr_torrent {
 //|             sequential_download_from_piece_ = piece;
             self.sequential_download_from_piece_ = piece;
 //|             sequential_download_from_piece_changed_.emit(this, piece);
-            // [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
-            let this: *mut tr_torrent = self;
-            // SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it; the `&mut self` receiver is itself live across the emit, so an observer that reaches the torrent by another pointer (e.g. `session->torrents().get(id)`) aliases it too (Phase 4 Miri list, D-106(a), D-111(a))
-            unsafe { (*this).sequential_download_from_piece_changed_.emit((this, piece)) };
+            // [deviation: torrent.590] BUG-11c: queued; the caller drains the queue (emit_pending_signals) once no `&mut tr_torrent` is live
+            self.pending_signals_.push_back(tr_torrent__PendingSignal::SequentialDownloadFromPieceChanged(piece));
 //|             return true;
             return true;
 //|         }
@@ -1867,14 +1864,14 @@ impl tr_torrent {
 //|     void do_idle_work()
 //|     {
 impl tr_torrent {
-    pub fn do_idle_work(&mut self) {
+    pub fn do_idle_work_queued(&mut self) {
 //|         if (needs_completeness_check_)
 //|         {
         if self.needs_completeness_check_ {
 //|             needs_completeness_check_ = false;
             self.needs_completeness_check_ = false;
 //|             recheck_completeness();
-            self.recheck_completeness();
+            self.recheck_completeness_queued();
 //|         }
         }
 //|
@@ -2444,7 +2441,7 @@ impl tr_torrent {
 //|     void set_files_wanted(tr_file_index_t const* files, size_t n_files, bool wanted, bool is_bootstrapping)
 //|     {
 impl tr_torrent {
-    pub fn set_files_wanted__2(&mut self, files: *const tr_file_index_t, n_files: usize, wanted: bool, is_bootstrapping: bool) {
+    pub fn set_files_wanted__2_queued(&mut self, files: *const tr_file_index_t, n_files: usize, wanted: bool, is_bootstrapping: bool) {
 //|         auto const lock = unique_lock();
 // SAFETY: self is a live torrent; the raw receiver keeps the pointer provenance (D-081)
 let lock = unsafe { tr_torrent::unique_lock(self as *const tr_torrent) };
@@ -2454,9 +2451,8 @@ self.files_wanted_.set__2(files, n_files, wanted);
 //|         completion_.invalidate_size_when_done();
 self.completion_.invalidate_size_when_done();
 //|         files_wanted_changed_.emit(this, files, n_files, wanted);
-// [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
-// SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it; the `&mut self` receiver is itself live across the emit, so an observer that reaches the torrent by another pointer (e.g. `session->torrents().get(id)`) aliases it too (Phase 4 Miri list, D-106(a), D-111(a))
-{ let this_ptr = self as *mut tr_torrent; unsafe { (*this_ptr).files_wanted_changed_.emit((this_ptr, files, n_files, wanted)) }; }
+// [deviation: torrent.590] BUG-11c: queued; the caller drains the queue (emit_pending_signals) once no `&mut tr_torrent` is live
+self.pending_signals_.push_back(tr_torrent__PendingSignal::FilesWantedChanged(self.signal_files(files, n_files), wanted));
 //|
 //|         if (!is_bootstrapping)
 //|         {
@@ -2464,7 +2460,7 @@ if !is_bootstrapping {
 //|             set_dirty();
 self.set_dirty(true);
 //|             recheck_completeness();
-self.recheck_completeness();
+self.recheck_completeness_queued();
 //|         }
 }
 //|     }
@@ -2760,16 +2756,122 @@ return self.is_dirty_;
 //|     bool start_when_stable_ = false;
 // [no-equivalent: field; see struct tr_torrent below]
 //| };
+// [deviation: torrent.590] BUG-11c: one entry per signal raised while a mutating method holds `&mut tr_torrent`; the file lists are owned copies (the call's pointer is gone when the queue is drained).
+#[derive(Debug)]
+pub enum tr_torrent__PendingSignal {
+    Done(bool),
+    GotBadPiece(tr_piece_index_t),
+    PieceCompleted(tr_piece_index_t),
+    GotMetainfo,
+    SwarmIsAllUploadOnly,
+    FilesWantedChanged(Vec<tr_file_index_t>, bool),
+    PriorityChanged(Vec<tr_file_index_t>, tr_priority_t),
+    SequentialDownloadChanged(bool),
+    SequentialDownloadFromPieceChanged(tr_piece_index_t),
+}
+
+impl tr_torrent {
+    // [deviation: torrent.590] BUG-11c: owned copy of a `(ptr, n)` file list for the pending queue
+    fn signal_files(&self, files: *const tr_file_index_t, n: usize) -> Vec<tr_file_index_t> {
+        if files.is_null() || n == 0 {
+            return Vec::new();
+        }
+        // SAFETY: the caller passes `n` valid indices (upstream contract of the set_* calls), copied before the call returns
+        unsafe { std::slice::from_raw_parts(files, n) }.to_vec()
+    }
+
+    // [deviation: torrent.590] BUG-11c: emits the queued signals in order. Call it with no `&mut tr_torrent` live (a raw
+    // pointer or the session thread's own reach). An observer may remove the torrent: once the torrent is registered in the
+    // session it is looked up again by id after every emit and the drain stops when it is gone.
+    pub fn emit_pending_signals(tor: *mut tr_torrent) {
+        // SAFETY: tor is the live torrent the caller passes
+        let (session, id) = unsafe { ((*tor).session, (*tor).id()) };
+        // SAFETY: session is the live session of the torrent (null only for a torrent not yet in a session)
+        let registered = !session.is_null() && unsafe { (*session).torrents().get(id) } == tor;
+        let mut tor = tor;
+        loop {
+            // SAFETY: tor is live (checked below after every emit); the field access ends before the emit
+            let Some(sig) = (unsafe { (*tor).pending_signals_.pop_front() }) else { return };
+            // SAFETY: tor is live; the emits take the signal field by shared reference and no reference into the torrent is held, so an observer may reach the torrent by id
+            unsafe {
+                match sig {
+                    tr_torrent__PendingSignal::Done(recent) => (*tor).done_.emit((id, recent)),
+                    tr_torrent__PendingSignal::GotBadPiece(p) => (*tor).got_bad_piece_.emit((tor, p)),
+                    tr_torrent__PendingSignal::PieceCompleted(p) => (*tor).piece_completed_.emit((tor, p)),
+                    tr_torrent__PendingSignal::GotMetainfo => (*tor).got_metainfo_.emit((id,)),
+                    tr_torrent__PendingSignal::SwarmIsAllUploadOnly => (*tor).swarm_is_all_upload_only_.emit((id,)),
+                    tr_torrent__PendingSignal::FilesWantedChanged(f, wanted) => (*tor).files_wanted_changed_.emit((tor, f.as_ptr(), f.len(), wanted)),
+                    tr_torrent__PendingSignal::PriorityChanged(f, pri) => (*tor).priority_changed_.emit((tor, f.as_ptr(), f.len(), pri)),
+                    tr_torrent__PendingSignal::SequentialDownloadChanged(on) => (*tor).sequential_download_changed_.emit((tor, on)),
+                    tr_torrent__PendingSignal::SequentialDownloadFromPieceChanged(p) => (*tor).sequential_download_from_piece_changed_.emit((tor, p)),
+                }
+            }
+            if registered {
+                // SAFETY: session is live (see above)
+                tor = unsafe { (*session).torrents().get(id) };
+                if tor.is_null() {
+                    return;
+                }
+            }
+        }
+    }
+}
+
+// [deviation: torrent.590] BUG-11c: the old entry points of the methods above. They run the queuing variant and then drain the
+// queue at once, as before; they are for callers that cannot drain themselves (constructor paths, peer_msgs.rs, resume.rs, tests).
+// A caller that holds a raw torrent pointer calls the `_queued` variant and then `emit_pending_signals`.
+impl tr_torrent {
+    pub fn set_sequential_download(&mut self, is_sequential: bool) {
+        self.set_sequential_download_queued(is_sequential);
+        tr_torrent::emit_pending_signals(self as *mut tr_torrent);
+    }
+    pub fn set_sequential_download_from_piece(&mut self, piece: tr_piece_index_t) -> bool {
+        let r = self.set_sequential_download_from_piece_queued(piece);
+        tr_torrent::emit_pending_signals(self as *mut tr_torrent);
+        r
+    }
+    pub fn do_idle_work(&mut self) {
+        self.do_idle_work_queued();
+        tr_torrent::emit_pending_signals(self as *mut tr_torrent);
+    }
+    pub fn set_files_wanted__2(&mut self, files: *const tr_file_index_t, n_files: usize, wanted: bool, is_bootstrapping: bool) {
+        self.set_files_wanted__2_queued(files, n_files, wanted, is_bootstrapping);
+        tr_torrent::emit_pending_signals(self as *mut tr_torrent);
+    }
+    pub fn set_files_wanted_queued(&mut self, files: *const tr_file_index_t, n_files: usize, wanted: bool) {
+        self.set_files_wanted__2_queued(files, n_files, wanted, false);
+    }
+    pub fn recheck_completeness(&mut self) {
+        self.recheck_completeness_queued();
+        tr_torrent::emit_pending_signals(self as *mut tr_torrent);
+    }
+    pub fn set_file_priorities(&mut self, files: *const tr_file_index_t, file_count: tr_file_index_t, priority: tr_priority_t) {
+        self.set_file_priorities_queued(files, file_count, priority);
+        tr_torrent::emit_pending_signals(self as *mut tr_torrent);
+    }
+    pub fn on_tracker_response(&mut self, event: *const tr_tracker_event) {
+        self.on_tracker_response_queued(event);
+        tr_torrent::emit_pending_signals(self as *mut tr_torrent);
+    }
+    pub fn on_block_received(&mut self, block: tr_block_index_t) {
+        self.on_block_received_queued(block);
+        tr_torrent::emit_pending_signals(self as *mut tr_torrent);
+    }
+}
+
 #[repr(C)]
 pub struct tr_torrent {
-    pub done_: SimpleObservable<(*mut tr_torrent, bool)>,
+    // [deviation: torrent.590] BUG-11c: the signals of the torrent itself (done_, doomed_, got_metainfo_, started_, stopped_, swarm_is_all_upload_only_) carry the torrent id, not a pointer; the observers re-resolve the torrent through the session. The signals the wishlist mediator forwards keep their pointer argument (BUG-55b).
+    pub done_: SimpleObservable<(tr_torrent_id_t, bool)>,
     pub got_bad_piece_: SimpleObservable<(*mut tr_torrent, tr_piece_index_t)>,
     pub piece_completed_: SimpleObservable<(*mut tr_torrent, tr_piece_index_t)>,
-    pub doomed_: SimpleObservable<(*mut tr_torrent,)>,
-    pub got_metainfo_: SimpleObservable<(*mut tr_torrent,)>,
-    pub started_: SimpleObservable<(*mut tr_torrent,)>,
-    pub stopped_: SimpleObservable<(*mut tr_torrent,)>,
-    pub swarm_is_all_upload_only_: SimpleObservable<(*mut tr_torrent,)>,
+    pub doomed_: SimpleObservable<(tr_torrent_id_t,)>,
+    pub got_metainfo_: SimpleObservable<(tr_torrent_id_t,)>,
+    pub started_: SimpleObservable<(tr_torrent_id_t,)>,
+    pub stopped_: SimpleObservable<(tr_torrent_id_t,)>,
+    pub swarm_is_all_upload_only_: SimpleObservable<(tr_torrent_id_t,)>,
+    // [deviation: torrent.590] BUG-11c: signals raised by a mutating method wait here until the caller drains them with `emit_pending_signals`, when no `&mut tr_torrent` is live.
+    pub pending_signals_: std::collections::VecDeque<tr_torrent__PendingSignal>,
     pub files_wanted_changed_: SimpleObservable<(*mut tr_torrent, *const tr_file_index_t, tr_file_index_t, bool)>,
     pub priority_changed_: SimpleObservable<(*mut tr_torrent, *const tr_file_index_t, tr_file_index_t, tr_priority_t)>,
     pub sequential_download_changed_: SimpleObservable<(*mut tr_torrent, bool)>,
@@ -4028,7 +4130,7 @@ let swarm = unsafe { (*tor).swarm };
 //|     tor->doomed_.emit(tor);
 // [deviation: torrent.552] D-111(a): the signal receiver is reached through the raw `tor` pointer (no `&mut tr_torrent` is used for the call), as at the other emit sites.
 // SAFETY: tor is a live torrent, as upstream; the `&mut` to `doomed_` stays live while the observers run, and an observer that re-enters the torrent through `tor` and touches `doomed_` aliases it (Phase 4 Miri list, D-106(a), D-111(a)).
-unsafe { (*tor).doomed_.emit((tor,)) };
+unsafe { (*tor).doomed_.emit(((*tor).id(),)) };
 // [deviation: torrent.559] the swarm's observer only stops and unlinks it; free it now, outside the emit
 if !swarm.is_null() {
     // SAFETY: swarm came from Box::into_raw in tr_swarm::new, was unlinked from tor by on_torrent_doomed, and is freed exactly once, here
@@ -4214,7 +4316,9 @@ unsafe { (*this).create_empty_files() };
 //|
 //|     recheck_completeness();
 // SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
-unsafe { (*this).recheck_completeness() };
+unsafe { (*this).recheck_completeness_queued() };
+// [deviation: torrent.590] BUG-11c: no `&mut tr_torrent` is live here: drain the done_ signal
+tr_torrent::emit_pending_signals(this);
 //|     set_is_queued(false);
 // SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
 unsafe { (*this).set_is_queued(false) };
@@ -4260,7 +4364,7 @@ unsafe { (*this).lpdAnnounceAt = now };
 //|     started_.emit(this);
 // [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` (no `&mut tr_torrent` is live); observers get `this`.
 // SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it (Phase 4 Miri list, D-106(a), D-111(a))
-unsafe { (*this).started_.emit((this,)) };
+unsafe { (*this).started_.emit(((*this).id(),)) };
 //| }
     }
 }
@@ -4316,7 +4420,7 @@ unsafe { (*(*this).session).verify_remove(this) };
 //|     stopped_.emit(this);
 // [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` (no `&mut tr_torrent` is live); observers get `this`.
 // SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it (Phase 4 Miri list, D-106(a), D-111(a))
-unsafe { (*this).stopped_.emit((this,)) };
+unsafe { (*this).stopped_.emit(((*this).id(),)) };
 //|     session->announcer_->stopTorrent(this);
 // SAFETY: session is live, as upstream
 unsafe { (*(*this).session).announcer_.as_deref_mut().unwrap().stopTorrent(this) };
@@ -4874,7 +4978,9 @@ impl tr_torrent {
             // D-111(a): the announcer's `&mut tr_torrent` is turned into a raw pointer once and not used again; the body reaches the torrent only through it.
             let tor = tor as *mut tr_torrent;
             // SAFETY: tor is the live torrent the announcer passed; the call-scoped `&mut` of the member call is the only reference and nothing else is held across it
-            unsafe { (*tor).on_tracker_response(event as *const tr_tracker_event) }
+            unsafe { (*tor).on_tracker_response_queued(event as *const tr_tracker_event) };
+            // [deviation: torrent.590] BUG-11c: the `&mut` of the call is gone; drain the signals it queued
+            tr_torrent::emit_pending_signals(tor);
         }))) };
 //|
 //|     if (auto const has_metainfo = this->has_metainfo(); is_new_torrent && has_metainfo)
@@ -4929,9 +5035,10 @@ impl tr_torrent {
         self.on_metainfo_updated();
 //|
 //|     got_metainfo_.emit(this);
-        // [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
-        // SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it; the `&mut self` receiver is itself live across the emit, so an observer that reaches the torrent by another pointer (e.g. `session->torrents().get(id)`) aliases it too (Phase 4 Miri list, D-106(a), D-111(a))
-        { let this_ptr = self as *mut tr_torrent; unsafe { (*this_ptr).got_metainfo_.emit((this_ptr,)) }; }
+        // [deviation: torrent.590] BUG-11c: queued; the caller drains the queue (emit_pending_signals) once no `&mut tr_torrent` is live
+        self.pending_signals_.push_back(tr_torrent__PendingSignal::GotMetainfo);
+        // DEFERRED (BUG-11c): set_metainfo is reached through `&mut` receivers from peer_msgs.rs (set_metadata_piece); drain here to keep the observer order
+        tr_torrent::emit_pending_signals(self as *mut tr_torrent);
 //|     session->onMetadataCompleted(this);
         // SAFETY: session is the live session that owns this torrent, as upstream
         unsafe { tr_session::onMetadataCompleted(self.session, self as *mut Self) };
@@ -6192,7 +6299,9 @@ impl tr_torrent__VerifyMediator {
 //|
 //|                 tor->recheck_completeness();
                     // SAFETY: tor is live on the session thread (checked above).
-                    unsafe { (*tor).recheck_completeness() };
+                    unsafe { (*tor).recheck_completeness_queued() };
+                    // [deviation: torrent.590] BUG-11c: the `&mut` of the call is gone; drain the done_ signal
+                    tr_torrent::emit_pending_signals(tor);
 //|
 //|                 if (tor->verify_done_callback_)
 //|                 {
@@ -6380,7 +6489,7 @@ impl tr_torrent {
 //| void tr_torrent::recheck_completeness()
 //| {
 impl tr_torrent {
-    pub fn recheck_completeness(&mut self) {
+    pub fn recheck_completeness_queued(&mut self) {
 //|     using namespace completeness_helpers;
 // [no-equivalent: using-directive]
 //|
@@ -6460,9 +6569,8 @@ impl tr_torrent {
                 }
 //|
 //|             done_.emit(this, recent_change);
-                // [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
-                // SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it; the `&mut self` receiver is itself live across the emit, so an observer that reaches the torrent by another pointer (e.g. `session->torrents().get(id)`) aliases it too (Phase 4 Miri list, D-106(a), D-111(a))
-                { let this_ptr = self as *mut tr_torrent; unsafe { (*this_ptr).done_.emit((this_ptr, recent_change)) }; }
+                // [deviation: torrent.590] BUG-11c: queued; the caller drains the queue (emit_pending_signals) once no `&mut tr_torrent` is live
+                self.pending_signals_.push_back(tr_torrent__PendingSignal::Done(recent_change));
 //|         }
             }
 //|
@@ -6497,11 +6605,12 @@ impl tr_torrent {
 pub fn tr_torrentSetFileDLs(tor: *mut tr_torrent, files: *const tr_file_index_t, n_files: tr_file_index_t, wanted: bool) {
 //|     tr_return_if_fail(tr_isTorrent(tor));
     tr_return_if_fail!(tr_isTorrent(tor));
-    // SAFETY: tor was checked non-null above and is live for the call (upstream contract); the `&mut` stays live while set_files_wanted runs the files_wanted_changed_ observers, which receive `tor`, so an observer that re-enters the torrent through `tor` aliases it (Phase 4 Miri list, D-111(a)).
-    let tor = unsafe { &mut *tor };
 //|
 //|     tor->set_files_wanted(files, n_files, wanted);
-    tor.set_files_wanted(files, n_files, wanted);
+    // [deviation: torrent.590] BUG-11c: the `&mut` lives only for the call (no `let tor = &mut *tor`); the queued signals are emitted after it, through the raw pointer.
+    // SAFETY: tor was checked non-null above and is live for the call (upstream contract); the call-scoped `&mut` is the only reference.
+    unsafe { (*tor).set_files_wanted_queued(files, n_files, wanted) };
+    tr_torrent::emit_pending_signals(tor);
 //| }
 }
 //|
@@ -6687,7 +6796,7 @@ impl tr_torrent {
 //| void tr_torrent::set_file_priorities(tr_file_index_t const* files, tr_file_index_t file_count, tr_priority_t priority)
 //| {
 impl tr_torrent {
-    pub fn set_file_priorities(&mut self, files: *const tr_file_index_t, file_count: tr_file_index_t, priority: tr_priority_t) {
+    pub fn set_file_priorities_queued(&mut self, files: *const tr_file_index_t, file_count: tr_file_index_t, priority: tr_priority_t) {
 //|     auto const lock = unique_lock();
         // SAFETY: self is the live torrent; the guard is held for the function (D-081).
         let lock = unsafe { tr_torrent::unique_lock(self as *const tr_torrent) };
@@ -6696,9 +6805,8 @@ impl tr_torrent {
 //|     {
         if self.file_priorities_.set__2(&self.fpm_, files, file_count, priority) {
 //|         priority_changed_.emit(this, files, file_count, priority);
-            // [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
-            // SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it; the `&mut self` receiver is itself live across the emit, so an observer that reaches the torrent by another pointer (e.g. `session->torrents().get(id)`) aliases it too (Phase 4 Miri list, D-106(a), D-111(a))
-            { let this_ptr = self as *mut tr_torrent; unsafe { (*this_ptr).priority_changed_.emit((this_ptr, files, file_count, priority)) }; }
+            // [deviation: torrent.590] BUG-11c: queued; the caller drains the queue (emit_pending_signals) once no `&mut tr_torrent` is live
+            self.pending_signals_.push_back(tr_torrent__PendingSignal::PriorityChanged(self.signal_files(files, file_count), priority));
 //|         set_dirty();
             self.set_dirty(true);
 //|         mark_changed();
@@ -6848,7 +6956,7 @@ impl tr_torrent {
 //| void tr_torrent::on_tracker_response(tr_tracker_event const* event)
 //| {
 impl tr_torrent {
-    pub fn on_tracker_response(&mut self, event: *const tr_tracker_event) {
+    pub fn on_tracker_response_queued(&mut self, event: *const tr_tracker_event) {
         // SAFETY: event is the live event passed by the announcer for the duration of this call
         let event: &tr_tracker_event = unsafe { &*event };
 //|     switch (event->type)
@@ -6871,9 +6979,8 @@ impl tr_torrent {
                 if self.is_private() && (event.leechers == Some(0) || event.downloaders == Some(0)) {
 //|         {
 //|             swarm_is_all_upload_only_.emit(this);
-                    // [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
-                    // SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it; the `&mut self` receiver is itself live across the emit, so an observer that reaches the torrent by another pointer (e.g. `session->torrents().get(id)`) aliases it too (Phase 4 Miri list, D-106(a), D-111(a))
-                    { let this_ptr = self as *mut tr_torrent; unsafe { (*this_ptr).swarm_is_all_upload_only_.emit((this_ptr,)) }; }
+                    // [deviation: torrent.590] BUG-11c: queued; the caller drains the queue (emit_pending_signals) once no `&mut tr_torrent` is live
+                    self.pending_signals_.push_back(tr_torrent__PendingSignal::SwarmIsAllUploadOnly);
 //|         }
                 }
 //|
@@ -7053,9 +7160,8 @@ impl tr_torrent {
 pub fn on_piece_completed(&mut self, piece: tr_piece_index_t) {
 //| {
 //|     piece_completed_.emit(this, piece);
-// [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
-// SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it; the `&mut self` receiver is itself live across the emit, so an observer that reaches the torrent by another pointer (e.g. `session->torrents().get(id)`) aliases it too (Phase 4 Miri list, D-106(a), D-111(a))
-{ let this_ptr = self as *mut tr_torrent; unsafe { (*this_ptr).piece_completed_.emit((this_ptr, piece)) }; }
+// [deviation: torrent.590] BUG-11c: queued; the caller drains the queue (emit_pending_signals) once no `&mut tr_torrent` is live
+self.pending_signals_.push_back(tr_torrent__PendingSignal::PieceCompleted(piece));
 //|
 //|     // bookkeeping
 //|     set_needs_completeness_check();
@@ -7111,16 +7217,15 @@ self.bytes_downloaded_.reduce(n as u64);
 //|     set_has_piece(piece, false);
 self.set_has_piece(piece, false);
 //|     got_bad_piece_.emit(this, piece);
-// [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
-// SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it; the `&mut self` receiver is itself live across the emit, so an observer that reaches the torrent by another pointer (e.g. `session->torrents().get(id)`) aliases it too (Phase 4 Miri list, D-106(a), D-111(a))
-{ let this_ptr = self as *mut tr_torrent; unsafe { (*this_ptr).got_bad_piece_.emit((this_ptr, piece)) }; }
+// [deviation: torrent.590] BUG-11c: queued; the caller drains the queue (emit_pending_signals) once no `&mut tr_torrent` is live
+self.pending_signals_.push_back(tr_torrent__PendingSignal::GotBadPiece(piece));
 //| }
 }
 }
 //|
 //| void tr_torrent::on_block_received(tr_block_index_t const block)
 impl tr_torrent {
-pub fn on_block_received(&mut self, block: tr_block_index_t) {
+pub fn on_block_received_queued(&mut self, block: tr_block_index_t) {
 //| {
 //|     TR_ASSERT(session->am_in_session_thread());
 // SAFETY: session is the live session that owns this torrent
@@ -7716,7 +7821,9 @@ tr_return_if_fail!(tr_isTorrent(tor));
 //|
 //|     tor->set_file_priorities(files, file_count, priority);
 // SAFETY: tor passed tr_isTorrent above (non-null, live).
-unsafe { (*tor).set_file_priorities(files, file_count, priority) };
+unsafe { (*tor).set_file_priorities_queued(files, file_count, priority) };
+// [deviation: torrent.590] BUG-11c: the call-scoped `&mut` is gone; drain the queue
+tr_torrent::emit_pending_signals(tor);
 //| }
 }
 //|
@@ -8071,7 +8178,7 @@ mod bug01_doomed_swarm_tests {
         let probe_tag: Rc<RefCell<Option<ObserverTag>>> = Rc::new(RefCell::new(None));
         let probe_tag_in = Rc::clone(&probe_tag);
         // SAFETY: tor is live and no reference into it is held; observe takes the signal through the raw pointer
-        let tag = unsafe { (*tor).doomed_.observe(Box::new(move |_: (*mut tr_torrent,)| {
+        let tag = unsafe { (*tor).doomed_.observe(Box::new(move |_: (tr_torrent_id_t,)| {
             frees_in_probe.set(SWARM_FREES.with(|c| c.get()) - before);
             // unsubscribe the probe (allowed from within emit) so the observable can drop empty
             probe_tag_in.borrow_mut().take();

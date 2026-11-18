@@ -2205,21 +2205,21 @@ unsafe {
 // [deviation: peer_mgr.658] the port getter captures the session once at construction (BUG-03), not re-read through the swarm
 let session: *mut tr_session = (*tor_in).session;
 (*this_ptr).get_client_advertised_port = Box::new(move || (*session).advertisedPeerPort());
-(*this_ptr).tags_[0] = (*tor_in).done_.observe(Box::new(move |_: (*mut tr_torrent, bool)| (*this_ptr).on_torrent_done()));
+(*this_ptr).tags_[0] = (*tor_in).done_.observe(Box::new(move |_: (tr_torrent_id_t, bool)| (*this_ptr).on_torrent_done()));
 //|               tor_in->doomed_.observe([this](tr_torrent*) { on_torrent_doomed(); }),
-(*this_ptr).tags_[1] = (*tor_in).doomed_.observe(Box::new(move |_: (*mut tr_torrent,)| (*this_ptr).on_torrent_doomed()));
+(*this_ptr).tags_[1] = (*tor_in).doomed_.observe(Box::new(move |_: (tr_torrent_id_t,)| (*this_ptr).on_torrent_doomed()));
 //|               tor_in->got_bad_piece_.observe([this](tr_torrent*, tr_piece_index_t p) { on_got_bad_piece(p); }),
 (*this_ptr).tags_[2] = (*tor_in).got_bad_piece_.observe(Box::new(move |(_, p): (*mut tr_torrent, tr_piece_index_t)| (*this_ptr).on_got_bad_piece(p)));
 //|               tor_in->got_metainfo_.observe([this](tr_torrent*) { on_got_metainfo(); }),
-(*this_ptr).tags_[3] = (*tor_in).got_metainfo_.observe(Box::new(move |_: (*mut tr_torrent,)| (*this_ptr).on_got_metainfo()));
+(*this_ptr).tags_[3] = (*tor_in).got_metainfo_.observe(Box::new(move |_: (tr_torrent_id_t,)| (*this_ptr).on_got_metainfo()));
 //|               tor_in->piece_completed_.observe([this](tr_torrent*, tr_piece_index_t p) { on_piece_completed(p); }),
 (*this_ptr).tags_[4] = (*tor_in).piece_completed_.observe(Box::new(move |(_, p): (*mut tr_torrent, tr_piece_index_t)| (*this_ptr).on_piece_completed(p)));
 //|               tor_in->started_.observe([this](tr_torrent*) { on_torrent_started(); }),
-(*this_ptr).tags_[5] = (*tor_in).started_.observe(Box::new(move |_: (*mut tr_torrent,)| (*this_ptr).on_torrent_started()));
+(*this_ptr).tags_[5] = (*tor_in).started_.observe(Box::new(move |_: (tr_torrent_id_t,)| (*this_ptr).on_torrent_started()));
 //|               tor_in->stopped_.observe([this](tr_torrent*) { on_torrent_stopped(); }),
-(*this_ptr).tags_[6] = (*tor_in).stopped_.observe(Box::new(move |_: (*mut tr_torrent,)| (*this_ptr).on_torrent_stopped()));
+(*this_ptr).tags_[6] = (*tor_in).stopped_.observe(Box::new(move |_: (tr_torrent_id_t,)| (*this_ptr).on_torrent_stopped()));
 //|               tor_in->swarm_is_all_upload_only_.observe([this](tr_torrent* /*tor*/) { on_swarm_is_all_upload_only(); }),
-(*this_ptr).tags_[7] = (*tor_in).swarm_is_all_upload_only_.observe(Box::new(move |_: (*mut tr_torrent,)| (*this_ptr).on_swarm_is_all_upload_only()));
+(*this_ptr).tags_[7] = (*tor_in).swarm_is_all_upload_only_.observe(Box::new(move |_: (tr_torrent_id_t,)| (*this_ptr).on_swarm_is_all_upload_only()));
 //|           } }
 //|     {
 //|         rebuild_webseeds();
@@ -3105,7 +3105,9 @@ let loc = (*tor).piece_loc(event.pieceIndex, event.offset, 0);
 //|                 s->got_block.emit(tor, loc.block); // put this line before calling tr_torrent callback
 (*s).got_block.emit((tor, loc.block));
 //|                 tor->on_block_received(loc.block);
-(*tor).on_block_received(loc.block);
+(*tor).on_block_received_queued(loc.block);
+// [deviation: torrent.590] BUG-11c: the call-scoped `&mut` is gone; the torrent's queued signals are emitted now (hunk outside the subscribers: named in the fixer note)
+tr_torrent::emit_pending_signals(tor);
 //|             }
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
@@ -6287,7 +6289,9 @@ static Msec: shim::UnsafeGlobal<i64> = shim::UnsafeGlobal::new(|| shim::duration
         for tor in unsafe { (*(*this).torrents_).iter().copied() } {
 //|         tor->do_idle_work();
             // SAFETY: tor is a live torrent of the list, as upstream.
-            unsafe { (*tor).do_idle_work() };
+            unsafe { (*tor).do_idle_work_queued() };
+            // [deviation: torrent.590] BUG-11c: the call-scoped `&mut` is gone; the torrent's queued signals are emitted now (hunk outside the subscribers: named in the fixer note)
+            tr_torrent::emit_pending_signals(tor);
 //|     }
         }
 //|

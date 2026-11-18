@@ -384,4 +384,5 @@ pub mod bug40_regress;
 pub mod bug54_regress;
 pub mod c30_ses_regress;
 pub mod c30_tor_regress;
+pub mod c37_regress;
 pub mod tb17_regress;
