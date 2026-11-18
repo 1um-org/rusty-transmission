@@ -217,12 +217,11 @@ TEST_F!(TorrentMetainfoTest, AndroidTorrent, |this| {
     let filename = tr_pathbuf::new__2((sv!(LIBTRANSMISSION_TEST_ASSETS_DIR), sv!("/Android-x86 8.1 r6 iso.torrent")));
 //|
 //|     auto* ctor = tr_ctorNew(session_);
-    let ctor: *mut tr_ctor = tr_ctorNew(this.session_);
+    let mut ctor = tr_ctorNew(this.session());
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     EXPECT_TRUE(tr_ctorSetMetainfoFromFile(ctor, filename.c_str(), &error));
-    // SAFETY: ctor is live until tr_ctorFree() below.
-    let set = tr_ctorSetMetainfoFromFile(unsafe { &mut *ctor }, c_str(filename.sv()).as_ptr(), Some(&mut error));
+    let set = tr_ctorSetMetainfoFromFile(&mut ctor, c_str(filename.sv()).as_ptr(), Some(&mut error));
     EXPECT_TRUE!(set);
 //|     EXPECT_FALSE(error) << error;
     EXPECT_FALSE!(error.operator_bool(); error);
@@ -256,7 +255,7 @@ TEST_F!(TorrentMetainfoTest, ctorSaveContents, |this| {
 //|
 //|     // try saving without passing any metainfo.
 //|     auto* ctor = tr_ctorNew(session_);
-    let ctor: *mut tr_ctor = tr_ctorNew(this.session_);
+    let mut ctor = tr_ctorNew(this.session());
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     EXPECT_FALSE(ctor->save(tgt_filename, &error));
@@ -272,8 +271,7 @@ TEST_F!(TorrentMetainfoTest, ctorSaveContents, |this| {
 //|
 //|     // now try saving _with_ metainfo
 //|     EXPECT_TRUE(tr_ctorSetMetainfoFromFile(ctor, src_filename.c_str(), &error));
-    // SAFETY: ctor is live until tr_ctorFree() below.
-    let set = tr_ctorSetMetainfoFromFile(unsafe { &mut *ctor }, c_str(src_filename.sv()).as_ptr(), Some(&mut error));
+    let set = tr_ctorSetMetainfoFromFile(&mut ctor, c_str(src_filename.sv()).as_ptr(), Some(&mut error));
     EXPECT_TRUE!(set);
 //|     EXPECT_FALSE(error) << error;
     EXPECT_FALSE!(error.operator_bool(); error);

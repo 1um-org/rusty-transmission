@@ -77,13 +77,13 @@ TEST_F!(
         let magnet = format!(
         "magnet:?xt=urn:btih:fa5794674a18241bec985ddc3390e3cb171345e4&tr=http://127.0.0.1:{port}/announce"
     );
-        let ctor: *mut tr_ctor = tr_ctorNew(this.session_);
+        let mut ctor = tr_ctorNew(this.session());
         // SAFETY: ctor was just returned by tr_ctorNew() and is freed below.
         unsafe { (*ctor).set_metainfo_from_magnet_link(magnet.as_bytes(), None) };
         // SAFETY: as above.
-        tr_ctorSetPaused(unsafe { &mut *ctor }, TR_FORCE, false);
+        tr_ctorSetPaused(&mut ctor, TR_FORCE, false);
         // SAFETY: as above.
-        let tor = tr_torrentNew(Some(unsafe { &mut *ctor }), None);
+        let tor = tr_torrentNew(Some(&mut ctor), None);
         tr_ctorFree(ctor);
         EXPECT_NE!(std::ptr::null_mut::<tr_torrent>(), tor);
         // the "started" announce is now in flight on the silent tracker

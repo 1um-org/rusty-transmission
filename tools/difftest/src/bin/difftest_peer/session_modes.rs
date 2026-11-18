@@ -131,10 +131,11 @@ impl Session {
     }
 
     fn new_torrent(&self, magnet: bool) -> *mut tr_torrent {
-        let ctor = tr_ctorNew(self.session);
+        // SAFETY: self.session is the live session of this harness.
+        let mut ctor = tr_ctorNew(unsafe { &*self.session });
         let verified = Arc::new((Mutex::new(false), Condvar::new()));
-        // SAFETY: ctor is the live ctor just created.
-        let c = unsafe { &mut *ctor };
+        let c = &mut *ctor;
+
         if magnet {
             c.set_metainfo_from_magnet_link(V1_HASH, None);
         } else {

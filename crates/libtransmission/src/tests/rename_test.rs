@@ -135,7 +135,7 @@ impl RenameTest {
 //|     tr_torrent* createTorrentFromBase64Metainfo(tr_ctor* ctor, char const* benc_base64)
 //|     {
 impl RenameTest {
-    pub(crate) fn createTorrentFromBase64Metainfo(&mut self, ctor: *mut tr_ctor, benc_base64: *const c_char) -> *mut tr_torrent {
+    pub(crate) fn createTorrentFromBase64Metainfo(&mut self, ctor: &mut tr_ctor, benc_base64: *const c_char) -> *mut tr_torrent {
 //|         // create the torrent ctor
 //|         auto const benc = tr_base64_decode(benc_base64);
         // SAFETY: benc_base64 is a NUL-terminated literal that the caller passes in and that outlives this call.
@@ -145,19 +145,16 @@ impl RenameTest {
 //|         auto error = tr_error{};
         let mut error = tr_error::new();
 //|         EXPECT_TRUE(tr_ctorSetMetainfo(ctor, std::data(benc), std::size(benc), &error));
-        // SAFETY: ctor is the live ctor the caller passes in; it is freed only after this helper returns.
-        let ctor_mut = unsafe { &mut *ctor };
+        let ctor_mut = &mut *ctor;
         EXPECT_TRUE!(tr_ctorSetMetainfo(ctor_mut, benc.as_ptr() as *const c_char, benc.len(), Some(&mut error)));
 //|         EXPECT_FALSE(error) << error;
         EXPECT_FALSE!(error.operator_bool(); error);
 //|         tr_ctorSetPaused(ctor, TR_FORCE, true);
-        // SAFETY: same ctor as above; it is still live.
-        tr_ctorSetPaused(unsafe { &mut *ctor }, TR_FORCE, true);
+        tr_ctorSetPaused(ctor, TR_FORCE, true);
 //|
 //|         // create the torrent
 //|         auto* const tor = createTorrentAndWaitForVerifyDone(ctor);
-        // SAFETY: same ctor as above; it is still live.
-        let tor: *mut tr_torrent = self.base.createTorrentAndWaitForVerifyDone(unsafe { &mut *ctor });
+        let tor: *mut tr_torrent = self.base.createTorrentAndWaitForVerifyDone(ctor);
 //|         EXPECT_NE(nullptr, tor);
         EXPECT_NE!(std::ptr::null_mut(), tor);
 //|         return tor;
@@ -271,14 +268,14 @@ TEST_F!(RenameTest, singleFilenameTorrent, |this| {
 //|
 //|     // this is a single-file torrent whose file is hello-world.txt, holding the string "hello, world!"
 //|     auto* ctor = tr_ctorNew(session_);
-    let mut ctor = tr_ctorNew(this.base.session_);
+    let mut ctor = tr_ctorNew(this.base.session());
 //|     auto* tor = createTorrentFromBase64Metainfo(
 //|         ctor,
 //|         "ZDEwOmNyZWF0ZWQgYnkyNTpUcmFuc21pc3Npb24vMi42MSAoMTM0MDcpMTM6Y3JlYXRpb24gZGF0"
 //|         "ZWkxMzU4NTQ5MDk4ZTg6ZW5jb2Rpbmc1OlVURi04NDppbmZvZDY6bGVuZ3RoaTE0ZTQ6bmFtZTE1"
 //|         "OmhlbGxvLXdvcmxkLnR4dDEyOnBpZWNlIGxlbmd0aGkzMjc2OGU2OnBpZWNlczIwOukboJcrkFUY"
 //|         "f6LvqLXBVvSHqCk6Nzpwcml2YXRlaTBlZWU=");
-    let mut tor = this.createTorrentFromBase64Metainfo(ctor, c"ZDEwOmNyZWF0ZWQgYnkyNTpUcmFuc21pc3Npb24vMi42MSAoMTM0MDcpMTM6Y3JlYXRpb24gZGF0ZWkxMzU4NTQ5MDk4ZTg6ZW5jb2Rpbmc1OlVURi04NDppbmZvZDY6bGVuZ3RoaTE0ZTQ6bmFtZTE1OmhlbGxvLXdvcmxkLnR4dDEyOnBpZWNlIGxlbmd0aGkzMjc2OGU2OnBpZWNlczIwOukboJcrkFUYf6LvqLXBVvSHqCk6Nzpwcml2YXRlaTBlZWU=".as_ptr());
+    let mut tor = this.createTorrentFromBase64Metainfo(&mut ctor, c"ZDEwOmNyZWF0ZWQgYnkyNTpUcmFuc21pc3Npb24vMi42MSAoMTM0MDcpMTM6Y3JlYXRpb24gZGF0ZWkxMzU4NTQ5MDk4ZTg6ZW5jb2Rpbmc1OlVURi04NDppbmZvZDY6bGVuZ3RoaTE0ZTQ6bmFtZTE1OmhlbGxvLXdvcmxkLnR4dDEyOnBpZWNlIGxlbmd0aGkzMjc2OGU2OnBpZWNlczIwOukboJcrkFUYf6LvqLXBVvSHqCk6Nzpwcml2YXRlaTBlZWU=".as_ptr());
 //|     EXPECT_TRUE(tr_isTorrent(tor));
     EXPECT_TRUE!(tr_isTorrent(torr(tor)));
 //|
@@ -450,7 +447,7 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
     ];
 //|
 //|     auto* ctor = tr_ctorNew(session_);
-    let mut ctor = tr_ctorNew(this.base.session_);
+    let mut ctor = tr_ctorNew(this.base.session());
 //|     auto* tor = createTorrentFromBase64Metainfo(
 //|         ctor,
 //|         "ZDEwOmNyZWF0ZWQgYnkyNTpUcmFuc21pc3Npb24vMi42MSAoMTM0MDcpMTM6Y3JlYXRpb24gZGF0"
@@ -461,7 +458,7 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
 //|         "bDExOlBhbnRoZXJpbmFlODpQYW50aGVyYTU6VGlnZXI0OlRvbnllZWU0Om5hbWU3OkZlbGlkYWUx"
 //|         "MjpwaWVjZSBsZW5ndGhpMzI3NjhlNjpwaWVjZXMyMDp27buFkmy8ICfNX4nsJmt0Ckm2Ljc6cHJp"
 //|         "dmF0ZWkwZWVl");
-    let mut tor = this.createTorrentFromBase64Metainfo(ctor, c"ZDEwOmNyZWF0ZWQgYnkyNTpUcmFuc21pc3Npb24vMi42MSAoMTM0MDcpMTM6Y3JlYXRpb24gZGF0ZWkxMzU4NTU1NDIwZTg6ZW5jb2Rpbmc1OlVURi04NDppbmZvZDU6ZmlsZXNsZDY6bGVuZ3RoaTI4ZTQ6cGF0aGw3OkZlbGluYWU4OkFjaW5vbnl4NzpDaGVldGFoNzpDaGVzdGVyZWVkNjpsZW5ndGhpMTJlNDpwYXRobDc6RmVsaW5hZTU6RmVsaXM1OmNhdHVzNTpLeXBoaWVlZDY6bGVuZ3RoaTZlNDpwYXRobDc6RmVsaW5hZTU6RmVsaXM1OmNhdHVzNzpTYWZmcm9uZWVkNjpsZW5ndGhpMjFlNDpwYXRobDExOlBhbnRoZXJpbmFlODpQYW50aGVyYTU6VGlnZXI0OlRvbnllZWU0Om5hbWU3OkZlbGlkYWUxMjpwaWVjZSBsZW5ndGhpMzI3NjhlNjpwaWVjZXMyMDp27buFkmy8ICfNX4nsJmt0Ckm2Ljc6cHJpdmF0ZWkwZWVl".as_ptr());
+    let mut tor = this.createTorrentFromBase64Metainfo(&mut ctor, c"ZDEwOmNyZWF0ZWQgYnkyNTpUcmFuc21pc3Npb24vMi42MSAoMTM0MDcpMTM6Y3JlYXRpb24gZGF0ZWkxMzU4NTU1NDIwZTg6ZW5jb2Rpbmc1OlVURi04NDppbmZvZDU6ZmlsZXNsZDY6bGVuZ3RoaTI4ZTQ6cGF0aGw3OkZlbGluYWU4OkFjaW5vbnl4NzpDaGVldGFoNzpDaGVzdGVyZWVkNjpsZW5ndGhpMTJlNDpwYXRobDc6RmVsaW5hZTU6RmVsaXM1OmNhdHVzNTpLeXBoaWVlZDY6bGVuZ3RoaTZlNDpwYXRobDc6RmVsaW5hZTU6RmVsaXM1OmNhdHVzNzpTYWZmcm9uZWVkNjpsZW5ndGhpMjFlNDpwYXRobDExOlBhbnRoZXJpbmFlODpQYW50aGVyYTU6VGlnZXI0OlRvbnllZWU0Om5hbWU3OkZlbGlkYWUxMjpwaWVjZSBsZW5ndGhpMzI3NjhlNjpwaWVjZXMyMDp27buFkmy8ICfNX4nsJmt0Ckm2Ljc6cHJpdmF0ZWkwZWVl".as_ptr());
 //|     EXPECT_TRUE(tr_isTorrent(tor));
     EXPECT_TRUE!(tr_isTorrent(torr(tor)));
 //|
@@ -749,7 +746,7 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
 //|     **/
 //|
 //|     ctor = tr_ctorNew(session_);
-    ctor = tr_ctorNew(this.base.session_);
+    ctor = tr_ctorNew(this.base.session());
 //|     tor = createTorrentFromBase64Metainfo(
 //|         ctor,
 //|         "ZDEwOmNyZWF0ZWQgYnkyNTpUcmFuc21pc3Npb24vMi42MSAoMTM0MDcpMTM6Y3JlYXRpb24gZGF0"
@@ -760,7 +757,7 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
 //|         "bDExOlBhbnRoZXJpbmFlODpQYW50aGVyYTU6VGlnZXI0OlRvbnllZWU0Om5hbWU3OkZlbGlkYWUx"
 //|         "MjpwaWVjZSBsZW5ndGhpMzI3NjhlNjpwaWVjZXMyMDp27buFkmy8ICfNX4nsJmt0Ckm2Ljc6cHJp"
 //|         "dmF0ZWkwZWVl");
-    tor = this.createTorrentFromBase64Metainfo(ctor, c"ZDEwOmNyZWF0ZWQgYnkyNTpUcmFuc21pc3Npb24vMi42MSAoMTM0MDcpMTM6Y3JlYXRpb24gZGF0ZWkxMzU4NTU1NDIwZTg6ZW5jb2Rpbmc1OlVURi04NDppbmZvZDU6ZmlsZXNsZDY6bGVuZ3RoaTI4ZTQ6cGF0aGw3OkZlbGluYWU4OkFjaW5vbnl4NzpDaGVldGFoNzpDaGVzdGVyZWVkNjpsZW5ndGhpMTJlNDpwYXRobDc6RmVsaW5hZTU6RmVsaXM1OmNhdHVzNTpLeXBoaWVlZDY6bGVuZ3RoaTZlNDpwYXRobDc6RmVsaW5hZTU6RmVsaXM1OmNhdHVzNzpTYWZmcm9uZWVkNjpsZW5ndGhpMjFlNDpwYXRobDExOlBhbnRoZXJpbmFlODpQYW50aGVyYTU6VGlnZXI0OlRvbnllZWU0Om5hbWU3OkZlbGlkYWUxMjpwaWVjZSBsZW5ndGhpMzI3NjhlNjpwaWVjZXMyMDp27buFkmy8ICfNX4nsJmt0Ckm2Ljc6cHJpdmF0ZWkwZWVl".as_ptr());
+    tor = this.createTorrentFromBase64Metainfo(&mut ctor, c"ZDEwOmNyZWF0ZWQgYnkyNTpUcmFuc21pc3Npb24vMi42MSAoMTM0MDcpMTM6Y3JlYXRpb24gZGF0ZWkxMzU4NTU1NDIwZTg6ZW5jb2Rpbmc1OlVURi04NDppbmZvZDU6ZmlsZXNsZDY6bGVuZ3RoaTI4ZTQ6cGF0aGw3OkZlbGluYWU4OkFjaW5vbnl4NzpDaGVldGFoNzpDaGVzdGVyZWVkNjpsZW5ndGhpMTJlNDpwYXRobDc6RmVsaW5hZTU6RmVsaXM1OmNhdHVzNTpLeXBoaWVlZDY6bGVuZ3RoaTZlNDpwYXRobDc6RmVsaW5hZTU6RmVsaXM1OmNhdHVzNzpTYWZmcm9uZWVkNjpsZW5ndGhpMjFlNDpwYXRobDExOlBhbnRoZXJpbmFlODpQYW50aGVyYTU6VGlnZXI0OlRvbnllZWU0Om5hbWU3OkZlbGlkYWUxMjpwaWVjZSBsZW5ndGhpMzI3NjhlNjpwaWVjZXMyMDp27buFkmy8ICfNX4nsJmt0Ckm2Ljc6cHJpdmF0ZWkwZWVl".as_ptr());
 //|     EXPECT_TRUE(tr_isTorrent(tor));
     EXPECT_TRUE!(tr_isTorrent(torr(tor)));
 //|

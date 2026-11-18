@@ -146,7 +146,8 @@ TEST_F!(
         on_session(session, move || unsafe {
             let tor = addr as *mut tr_torrent;
             tr_torrentVerify(torr_mut(tor));
-            (*tor).set_location_in_session_thread(&newdir, true, std::ptr::null_mut());
+            (*tor).set_location_in_session_thread(&newdir, true, None);
+
         });
 
         EXPECT_TRUE!(waitFor(

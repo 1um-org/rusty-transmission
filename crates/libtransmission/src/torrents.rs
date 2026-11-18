@@ -428,13 +428,14 @@ impl tr_torrents {
 //| void tr_torrents::remove(tr_torrent const* tor, time_t current_time)
 //| {
 impl tr_torrents {
-    pub fn remove(&mut self, tor: *const tr_torrent, current_time: i64) {
+    pub fn remove(&mut self, tor: &tr_torrent, current_time: i64) {
 //|     TR_ASSERT(tor != nullptr);
-        TR_ASSERT!(!tor.is_null());
+        // BUG-13: `tor` is a reference, so the `tor != nullptr` assert is the type.
 //|     TR_ASSERT(get(tor->id()) == tor);
-        // SAFETY: tor is non-null (checked just above), as upstream dereferences it
-        let tor_id: tr_torrent_id_t = unsafe { (*tor).id() };
+        let tor_id: tr_torrent_id_t = tor.id();
+        let tor: *const tr_torrent = tor;
         TR_ASSERT!(self.get(tor_id) == tor as *mut tr_torrent);
+
 //|
 //|     by_id_[tor->id()] = nullptr;
         self.by_id_[tor_id as usize] = std::ptr::null_mut();

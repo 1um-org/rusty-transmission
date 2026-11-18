@@ -725,12 +725,12 @@ TEST_F!(SessionTest, loadTorrentsThenMagnets, |this| {
     } }
 //|
 //|     auto* const ctor = tr_ctorNew(session_);
-    let ctor = tr_ctorNew(this.session_);
+    let mut ctor = tr_ctorNew(this.session());
 //|     ctor->set_paused(TR_FORCE, false);
     // SAFETY: ctor was just returned by tr_ctorNew() above and is freed below.
     unsafe { (*ctor).set_paused(TR_FORCE, false) };
 //|     EXPECT_EQ(tr_sessionLoadTorrents(session_, ctor), 1U);
-    EXPECT_EQ!(tr_sessionLoadTorrents(this.session_, ctor), 1);
+    EXPECT_EQ!(tr_sessionLoadTorrents(this.session_, &mut *ctor), 1);
 //|     tr_ctorFree(ctor);
     tr_ctorFree(ctor);
 //|

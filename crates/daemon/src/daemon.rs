@@ -476,7 +476,8 @@ fn onFileAdded(session: *mut tr_session, dirname: &[u8], basename: &[u8]) -> Wat
 //|     auto const filename = tr_pathbuf{ dirname, '/', basename };
     let filename = tr_pathbuf::new__2((&dirname, &b'/', &basename));
 //|     tr_ctor* const ctor = tr_ctorNew(session);
-    let ctor: *mut tr_ctor = tr_ctorNew(session);
+    // SAFETY: session is the live session the caller passes in.
+    let mut ctor = tr_ctorNew(unsafe { &*session });
 //|
 //|     bool retry = false;
     let mut retry = false;
@@ -486,8 +487,7 @@ fn onFileAdded(session: *mut tr_session, dirname: &[u8], basename: &[u8]) -> Wat
     if is_torrent {
 //|         if (!tr_ctorSetMetainfoFromFile(ctor, filename, nullptr))
 //|         {
-    // SAFETY: ctor is the live tr_ctor from tr_ctorNew above; it is freed only at the end of this function.
-    if !tr_ctorSetMetainfoFromFile(unsafe { &mut *ctor }, filename.operator_auto() as *const c_char, None) {
+    if !tr_ctorSetMetainfoFromFile(&mut ctor, filename.operator_auto() as *const c_char, None) {
 //|             retry = true;
         retry = true;
 //|         }
@@ -523,8 +523,7 @@ fn onFileAdded(session: *mut tr_session, dirname: &[u8], basename: &[u8]) -> Wat
             let data: *const c_char = content.as_ptr() as *const c_char;
 //|             if (!tr_ctorSetMetainfoFromMagnetLink(ctor, data, nullptr))
 //|             {
-            // SAFETY: ctor is the live tr_ctor from tr_ctorNew above; it is freed only at the end of this function.
-            if !tr_ctorSetMetainfoFromMagnetLink(unsafe { &mut *ctor }, data, None) {
+            if !tr_ctorSetMetainfoFromMagnetLink(&mut ctor, data, None) {
 //|                 retry = true;
                 retry = true;
 //|             }
@@ -546,8 +545,7 @@ fn onFileAdded(session: *mut tr_session, dirname: &[u8], basename: &[u8]) -> Wat
 //|
 //|     if (tr_torrentNew(ctor, nullptr) == nullptr)
 //|     {
-    // SAFETY: ctor is the live tr_ctor from tr_ctorNew above; it is freed only at the end of this function.
-    if tr_torrentNew(Some(unsafe { &mut *ctor }), None).is_null() {
+    if tr_torrentNew(Some(&mut ctor), None).is_null() {
 //|         tr_logAddError(fmt::format(fmt::runtime(_("Couldn't add torrent file '{path}'")), fmt::arg("path", basename)));
         // [deviation: daemon.101]
         tr_logAddError!(shim::fmt_runtime(__!(b"Couldn't add torrent file '{path}'"), &[("path", &shim::B(basename) as &dyn std::fmt::Display)]));
@@ -558,8 +556,7 @@ fn onFileAdded(session: *mut tr_session, dirname: &[u8], basename: &[u8]) -> Wat
 //|         bool trash = false;
         let mut trash = false;
 //|         bool const test = tr_ctorGetDeleteSource(ctor, &trash);
-        // SAFETY: ctor is the live tr_ctor from tr_ctorNew above; it is freed only at the end of this function.
-        let test = tr_ctorGetDeleteSource(Some(unsafe { &*ctor }), Some(&mut trash));
+        let test = tr_ctorGetDeleteSource(Some(&ctor), Some(&mut trash));
 //|
 //|         if (test && trash)
 //|         {
@@ -1941,21 +1938,20 @@ impl tr_daemon {
         {
 //|         tr_ctor* ctor = tr_ctorNew(my_session_);
             // SAFETY: session/my_session_ is the live tr_session created in start(), freed only by tr_sessionClose below; ctor is the live tr_ctor from tr_ctorNew.
-            let ctor = libtransmission::torrent_ctor::tr_ctorNew(unsafe { (*this).my_session_ });
+            let mut ctor = libtransmission::torrent_ctor::tr_ctorNew(unsafe { &*(*this).my_session_ });
 //|
 //|         if (settings_map->value_if<bool>(TR_KEY_start_paused).value_or(false))
 //|         {
             // SAFETY: this is the live tr_daemon the caller passed; settings_ is borrowed only for this condition.
             if unsafe { (*this).settings_.get_if__2::<tr_variant__Map>().unwrap() }.value_if::<bool>(TR_KEY_start_paused).unwrap_or(false) {
 //|             tr_ctorSetPaused(ctor, TR_FORCE, true);
-                // SAFETY: session/my_session_ is the live tr_session created in start(), freed only by tr_sessionClose below; ctor is the live tr_ctor from tr_ctorNew.
-                libtransmission::torrent_ctor::tr_ctorSetPaused(unsafe { &mut *ctor }, libtransmission::transmission::TR_FORCE, true);
+                libtransmission::torrent_ctor::tr_ctorSetPaused(&mut ctor, libtransmission::transmission::TR_FORCE, true);
 //|         }
             }
 //|
 //|         tr_sessionLoadTorrents(my_session_, ctor);
             // SAFETY: session/my_session_ is the live tr_session created in start(), freed only by tr_sessionClose below; ctor is the live tr_ctor from tr_ctorNew.
-            tr_sessionLoadTorrents(unsafe { (*this).my_session_ }, ctor);
+            tr_sessionLoadTorrents(unsafe { (*this).my_session_ }, &mut *ctor);
 //|         tr_ctorFree(ctor);
             libtransmission::torrent_ctor::tr_ctorFree(ctor);
 //|     }

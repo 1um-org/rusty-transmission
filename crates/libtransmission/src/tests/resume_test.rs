@@ -273,18 +273,16 @@ impl ResumeTest {
 //|         auto const benc = makeTorrentBenc(file_sizes);
         let benc = makeTorrentBenc(file_sizes);
 //|         auto* const ctor = tr_ctorNew(session_);
-        let ctor: *mut tr_ctor = tr_ctorNew(self.base.session_);
+        let mut ctor = tr_ctorNew(self.base.session());
 //|         auto error = tr_error{};
         let mut error = tr_error::new();
 //|         EXPECT_TRUE(tr_ctorSetMetainfo(ctor, std::data(benc), std::size(benc), &error));
-        // SAFETY: ctor is live until tr_ctorFree() below.
-        let set = tr_ctorSetMetainfo(unsafe { &mut *ctor }, benc.as_ptr() as *const c_char, benc.len(), Some(&mut error));
+        let set = tr_ctorSetMetainfo(&mut ctor, benc.as_ptr() as *const c_char, benc.len(), Some(&mut error));
         EXPECT_TRUE!(set);
 //|         EXPECT_FALSE(error) << error;
         EXPECT_FALSE!(error.operator_bool(); error);
 //|         tr_ctorSetPaused(ctor, TR_FORCE, true);
-        // SAFETY: ctor is live until tr_ctorFree() below.
-        tr_ctorSetPaused(unsafe { &mut *ctor }, TR_FORCE, true);
+        tr_ctorSetPaused(&mut ctor, TR_FORCE, true);
 //|         auto const* const metainfo = tr_ctorGetMetainfo(ctor);
         // SAFETY: ctor is live until tr_ctorFree() below.
         let metainfo: *const tr_torrent_metainfo = tr_ctorGetMetainfo(unsafe { &*ctor });
@@ -307,8 +305,7 @@ impl ResumeTest {
         EXPECT_TRUE!(serde.to_file(&tr_variant::new__2(resume), &filename); serde.error_);
 //|
 //|         auto* const tor = tr_torrentNew(ctor, nullptr);
-        // SAFETY: ctor is live until tr_ctorFree() below.
-        let tor: *mut tr_torrent = tr_torrentNew(Some(unsafe { &mut *ctor }), None);
+        let tor: *mut tr_torrent = tr_torrentNew(Some(&mut ctor), None);
 //|         EXPECT_NE(nullptr, tor);
         EXPECT_NE!(std::ptr::null_mut::<tr_torrent>(), tor);
 //|         tr_ctorFree(ctor);

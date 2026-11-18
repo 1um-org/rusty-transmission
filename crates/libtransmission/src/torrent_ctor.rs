@@ -572,7 +572,7 @@ fn c_arg_slice<'a, T>(p: *const T, n: usize) -> &'a [T] {
 //|     : session_{ session }
 //| {
 impl tr_ctor {
-    pub fn new(session: *mut tr_session) -> Self {
+    pub fn new(session: &tr_session) -> Self {
         let mut this = Self {
             metainfo_: tr_torrent_metainfo::new(),
             optional_args_: Default::default(),
@@ -588,14 +588,13 @@ impl tr_ctor {
             torrent_filename_: Vec::new(),
             // [deviation: torrent_ctor.100]
             torrent_filename_c_: c_str(b""),
-            session_: session,
+            session_: session as *const tr_session as *mut tr_session,
             priority_: TR_PRI_NORMAL,
             should_delete_source_file_: false,
         };
 //|     set_download_dir(TR_FALLBACK, session->downloadDir());
         // [deviation: torrent_ctor.104]
-        // SAFETY: session is the live session that owns this ctor, as upstream requires; the reference ends with this constructor.
-        let session = unsafe { &*session };
+        // BUG-13: `session` is a reference.
         this.set_download_dir(TR_FALLBACK, session.downloadDir());
 //|     set_paused(TR_FALLBACK, session->shouldPauseAddedTorrents());
         this.set_paused(TR_FALLBACK, session.shouldPauseAddedTorrents());
@@ -708,21 +707,18 @@ impl tr_ctor {
 //|
 //| tr_ctor* tr_ctorNew(tr_session* session)
 //| {
-pub fn tr_ctorNew(session: *mut tr_session) -> *mut tr_ctor {
+pub fn tr_ctorNew(session: &tr_session) -> Box<tr_ctor> {
 //|     return new tr_ctor{ session };
-    return Box::into_raw(Box::new(tr_ctor::new(session)));
+    return Box::new(tr_ctor::new(session));
 //| }
 }
 //|
 //| void tr_ctorFree(tr_ctor* ctor)
 //| {
-pub fn tr_ctorFree(ctor: *mut tr_ctor) {
+pub fn tr_ctorFree(ctor: Box<tr_ctor>) {
 //|     delete ctor;
-    // [deviation: torrent_ctor.102]
-    if !ctor.is_null() {
-        // SAFETY: ctor came from tr_ctorNew and is freed once, as upstream requires.
-        drop(unsafe { Box::from_raw(ctor) });
-    }
+    // [deviation: torrent_ctor.102] BUG-13: the ctor is owned, so the `delete` is the drop (a null ctor cannot exist).
+    drop(ctor);
 //| }
 }
 //|
@@ -939,7 +935,7 @@ mod p6_ctor_tests {
     #[test]
     fn files_wanted_and_priorities_copy_the_slice() {
         crate::shim::gtest::run_test_f::<SessionTest>("SessionTest", "p6_ctor_files", |this| {
-            let mut ctor = tr_ctor::new(this.session_);
+            let mut ctor = tr_ctor::new(this.session());
             let c = &mut ctor;
             let files: [tr_file_index_t; 3] = [4, 1, 9];
             tr_ctorSetFilesWanted(c, files.as_ptr(), 3, true);
@@ -966,7 +962,7 @@ mod p6_ctor_tests {
     #[test]
     fn null_c_strings_read_as_empty_and_fallbacks_come_from_the_session() {
         crate::shim::gtest::run_test_f::<SessionTest>("SessionTest", "p6_ctor_strings", |this| {
-            let mut ctor = tr_ctor::new(this.session_);
+            let mut ctor = tr_ctor::new(this.session());
             let c = &mut ctor;
             // SAFETY: session_ is the live session created in SetUp().
             let session = unsafe { &*this.session_ };

@@ -820,14 +820,13 @@ impl tr_torrent {
 //|     void amount_done_bins(float* tab, int n_tabs) const
 //|     {
 impl tr_torrent {
-    pub fn amount_done_bins(&self, tab: *mut f32, n_tabs: i32) {
+    pub fn amount_done_bins(&self, tab: &mut [f32]) {
 //|         completion_.amount_done(tab, n_tabs);
-        // [deviation: torrent.586] BUG-12 (A03-B9): a null `tab` or `n_tabs < 1` does nothing (a negative C int wrapped to a huge usize and the loop wrote far past `tab`); the bins are a slice
-        if tab.is_null() || n_tabs < 1 {
+        // [deviation: torrent.586] BUG-12 (A03-B9): an empty `tab` does nothing; BUG-13: the bins are a slice, so a negative or dangling count cannot be passed
+        if tab.is_empty() {
             return;
         }
-        // SAFETY: tab is non-null and holds n_tabs floats (the C-API contract of tr_torrentAmountFinished), n_tabs is positive
-        self.completion_.amount_done(unsafe { std::slice::from_raw_parts_mut(tab, n_tabs as usize) });
+        self.completion_.amount_done(tab);
 //|     }
     }
 }
@@ -1986,7 +1985,8 @@ for changed_id in unsafe { (*(*this).session).torrent_queue().set_pos((*this).id
 //|         bool operator()(tr_torrent const* a, tr_torrent const* b) const noexcept
 //|         {
 impl tr_torrent__CompareQueuePosition {
-    pub fn operator_call(&self, a: *const tr_torrent, b: *const tr_torrent) -> bool {
+    // BUG-13 (DEFERRED): the queue sorts raw torrent pointers (set_queue_position re-enters the session), so the comparator keeps the pointers; crate-private.
+    pub(crate) fn operator_call(&self, a: *const tr_torrent, b: *const tr_torrent) -> bool {
 //|             return a->queue_position() < b->queue_position();
         // SAFETY: a and b point at live torrents, as upstream.
         return unsafe { (*a).queue_position() < (*b).queue_position() };
@@ -2784,6 +2784,8 @@ impl tr_torrent {
     // [deviation: torrent.590] BUG-11c: emits the queued signals in order. Call it with no `&mut tr_torrent` live (a raw
     // pointer or the session thread's own reach). An observer may remove the torrent: once the torrent is registered in the
     // session it is looked up again by id after every emit and the drain stops when it is gone.
+    // BUG-13 (DEFERRED raw entry): the drain must run with no `&mut tr_torrent` live, so it cannot take a reference; callers cast their reference to a pointer after its last use.
+    #[allow(clippy::not_unsafe_ptr_arg_deref)]
     pub fn emit_pending_signals(tor: *mut tr_torrent) {
         // SAFETY: tor is the live torrent the caller passes
         let (session, id) = unsafe { ((*tor).session, (*tor).id()) };
@@ -2850,7 +2852,7 @@ impl tr_torrent {
         self.set_file_priorities_queued(files, file_count, priority);
         tr_torrent::emit_pending_signals(self as *mut tr_torrent);
     }
-    pub fn on_tracker_response(&mut self, event: *const tr_tracker_event) {
+    pub fn on_tracker_response(&mut self, event: &tr_tracker_event) {
         self.on_tracker_response_queued(event);
         tr_torrent::emit_pending_signals(self as *mut tr_torrent);
     }
@@ -2859,6 +2861,9 @@ impl tr_torrent {
         tr_torrent::emit_pending_signals(self as *mut tr_torrent);
     }
 }
+
+// BUG-13: the `int volatile* setme_state` of set_location: an atomic the caller keeps alive (leaked or shared) until the move ends.
+pub type tr_torrent__LocationState = Option<&'static std::sync::atomic::AtomicI32>;
 
 #[repr(C)]
 pub struct tr_torrent {
@@ -3257,39 +3262,38 @@ pub fn tr_torrentId(tor: &tr_torrent) -> tr_torrent_id_t {
 //|
 //| tr_torrent* tr_torrentFindFromId(tr_session* session, tr_torrent_id_t id)
 //| {
-pub fn tr_torrentFindFromId(session: *mut tr_session, id: tr_torrent_id_t) -> *mut tr_torrent {
+pub fn tr_torrentFindFromId(session: &tr_session, id: tr_torrent_id_t) -> Option<&mut tr_torrent> {
 //|     return session->torrents().get(id);
-    // SAFETY: session is a live tr_session (upstream contract; not null-checked here).
-    return unsafe { (*session).torrents().get(id) };
+    // SAFETY: the set holds live torrents of the session; the reference is tied to the borrow of the session (BUG-13: `Option<&mut>` replaces the null return).
+    return unsafe { session.torrents__2().get(id).as_mut() };
 //| }
 }
 //|
 //| tr_torrent* tr_torrentFindFromMetainfo(tr_session* session, tr_torrent_metainfo const* metainfo)
 //| {
-pub fn tr_torrentFindFromMetainfo(session: *mut tr_session, metainfo: *const tr_torrent_metainfo) -> *mut tr_torrent {
+pub fn tr_torrentFindFromMetainfo<'a>(session: &'a tr_session, metainfo: &tr_torrent_metainfo) -> Option<&'a mut tr_torrent> {
 //|     if (session == nullptr || metainfo == nullptr)
 //|     {
-    if session.is_null() || metainfo.is_null() {
 //|         return nullptr;
-        return std::ptr::null_mut();
 //|     }
-    }
 //|
 //|     return session->torrents().get(metainfo->info_hash());
-    // SAFETY: session and metainfo are non-null (checked above) and live for the call (upstream contract).
-    return unsafe { (*session).torrents().get__2((*metainfo).base.info_hash()) };
+    // SAFETY: as tr_torrentFindFromId.
+    return unsafe { session.torrents__2().get__2(metainfo.base.info_hash()).as_mut() };
 //| }
 }
 //|
 //| tr_torrent* tr_torrentFindFromMagnetLink(tr_session* session, char const* magnet_link)
 //| {
-pub fn tr_torrentFindFromMagnetLink(session: *mut tr_session, magnet_link: *const std::ffi::c_char) -> *mut tr_torrent {
+pub fn tr_torrentFindFromMagnetLink<'a>(session: &'a tr_session, magnet_link: Option<&[u8]>) -> Option<&'a mut tr_torrent> {
+
 //|     return magnet_link == nullptr ? nullptr : session->torrents().get(magnet_link);
-    if magnet_link.is_null() {
-        return std::ptr::null_mut();
-    }
-    // SAFETY: session is a live tr_session and magnet_link is NUL-terminated (upstream contract).
-    return unsafe { (*session).torrents().get__4(crate::shim::cstr_to_sv(magnet_link)) };
+    let Some(magnet_link) = magnet_link else {
+        return None;
+    };
+    // SAFETY: as tr_torrentFindFromId.
+
+    return unsafe { session.torrents__2().get__4(magnet_link).as_mut() };
 //| }
 }
 //|
@@ -4110,7 +4114,7 @@ unsafe { (*session).announcer_.as_deref_mut().unwrap().removeTorrent(tor) };
 //|
 //|     session->torrents().remove(tor, tr_time());
 // SAFETY: session is live, as upstream
-unsafe { (*session).torrents().remove(tor, tr_time()) };
+unsafe { (*session).torrents().remove(&*tor, tr_time()) };
 //|
 //|     if (!session->isClosing())
 // SAFETY: the torrent's session is live, as upstream
@@ -4415,7 +4419,8 @@ unsafe { (*this).set_is_queued(false) };
 //|
 //| void tr_torrentRemoveInSessionThread(tr_torrent* tor, bool delete_flag, tr_fileFunc delete_func, void* delete_user_data)
 //| {
-pub fn tr_torrentRemoveInSessionThread(tor: *mut tr_torrent, delete_flag: bool, mut delete_func: tr_fileFunc, delete_user_data: *mut c_void) {
+// BUG-13 (DEFERRED raw trampoline): runs on the session thread from `run_for_torrent_with` and frees the torrent at its end, so it cannot hold a `&mut` parameter across the free.
+pub(crate) fn tr_torrentRemoveInSessionThread(tor: *mut tr_torrent, delete_flag: bool, mut delete_func: tr_fileFunc, delete_user_data: *mut c_void) {
 //|     auto const lock = tor->unique_lock();
 // SAFETY: tor is a live torrent, as upstream
 let lock = unsafe { tr_torrent::unique_lock(tor) };
@@ -4491,15 +4496,12 @@ return;
 let lock = unsafe { tr_torrent::unique_lock(tor) };
 //|
 //|     tor->start_when_stable_ = false;
-// SAFETY: tor is a live torrent, as upstream
-unsafe { (*tor).start_when_stable_ = false };
+tor.start_when_stable_ = false;
 //|     tor->set_dirty();
-// SAFETY: tor is a live torrent, as upstream
-unsafe { (*tor).set_dirty(true) };
+tor.set_dirty(true);
 //|     tor->session->run_in_session_thread([tor]() { tor->stop_now(); });
 // [deviation: torrent.582] re-resolved by id on the session thread
-// SAFETY: tor is a live torrent, as upstream
-let (session, id) = unsafe { ((*tor).session, (*tor).id()) };
+let (session, id) = (tor.session, tor.id());
 // SAFETY: run_for_torrent passes the live torrent found by id, on the session thread
 run_for_torrent(session, id, |tor| unsafe { tr_torrent::stop_now(tor) });
 //| }
@@ -4521,8 +4523,7 @@ tor.is_deleting_ = true;
 // [deviation: torrent.582] re-resolved by id on the session thread (a torrent being deleted is still removed; a second remove finds nothing and is a no-op)
 // delete_user_data is only handed back to delete_func on the session thread, as upstream
 let delete_user_data = shim::SendPtr::new(delete_user_data);
-// SAFETY: tor is a live torrent, as upstream
-let (session, id) = unsafe { ((*tor).session, (*tor).id()) };
+let (session, id) = (tor.session, tor.id());
 run_for_torrent_with(session, id, false, move |tor| {
     tr_torrentRemoveInSessionThread(tor, delete_flag, delete_func, delete_user_data.get());
 }, || {});
@@ -4531,13 +4532,14 @@ run_for_torrent_with(session, id, false, move |tor| {
 //|
 //| void tr_torrentFreeInSessionThread(tr_torrent* tor)
 //| {
-pub fn tr_torrentFreeInSessionThread(tor: *mut tr_torrent) {
+// BUG-13 (DEFERRED raw trampoline): frees the torrent (`Box::from_raw`), so it takes the pointer the session owns.
+pub(crate) fn tr_torrentFreeInSessionThread(tor: *mut tr_torrent) {
 //|     using namespace start_stop_helpers;
 // [no-equivalent: using-directive]
 //|
 //|     TR_ASSERT(tr_isTorrent(tor));
-// SAFETY: the caller holds a live torrent and no other reference to it is live during this call.
-TR_ASSERT!(tr_isTorrent(unsafe { &*tor }));
+TR_ASSERT!(tr_isTorrent_ptr(tor));
+
 //|     TR_ASSERT(tor->session->am_in_session_thread());
 // SAFETY: tor and its session are live, as upstream
 let in_session_thread = unsafe { (*(*tor).session).am_in_session_thread() };
@@ -4947,7 +4949,7 @@ impl tr_torrent {
             // D-111(a): the announcer's `&mut tr_torrent` is turned into a raw pointer once and not used again; the body reaches the torrent only through it.
             let tor = tor as *mut tr_torrent;
             // SAFETY: tor is the live torrent the announcer passed; the call-scoped `&mut` of the member call is the only reference and nothing else is held across it
-            unsafe { (*tor).on_tracker_response_queued(event as *const tr_tracker_event) };
+            unsafe { (*tor).on_tracker_response_queued(event) };
             // [deviation: torrent.590] BUG-11c: the `&mut` of the call is gone; drain the signals it queued
             tr_torrent::emit_pending_signals(tor);
         }))) };
@@ -5080,7 +5082,7 @@ pub fn tr_torrentNew(ctor: Option<&mut tr_ctor>, setme_duplicate_of: Option<&mut
 //| void tr_torrent::set_location_in_session_thread(std::string_view const path, bool move_from_old_path, int volatile* setme_state)
 //| {
 impl tr_torrent {
-    pub fn set_location_in_session_thread(&mut self, path: &[u8], move_from_old_path: bool, setme_state: *mut i32) {
+    pub fn set_location_in_session_thread(&mut self, path: &[u8], move_from_old_path: bool, setme_state: tr_torrent__LocationState) {
 //|     TR_ASSERT(session->am_in_session_thread());
         // SAFETY: session is the live session that owns this torrent, as upstream
         let in_session_thread = unsafe { (*self.session).am_in_session_thread() };
@@ -5095,11 +5097,11 @@ impl tr_torrent {
         if move_from_old_path {
 //|         if (setme_state != nullptr)
 //|         {
-        if !setme_state.is_null() {
+        if let Some(state) = setme_state {
 //|             *setme_state = TR_LOC_MOVING;
         // [deviation: torrent.554] upstream int volatile* store: ptr::write_volatile (D-111(e)).
-        // SAFETY: setme_state is non-null (checked above) and the caller keeps it valid until the move ends, as upstream
-        unsafe { std::ptr::write_volatile(setme_state, TR_LOC_MOVING as i32) };
+        // [deviation: torrent.554] BUG-13: the `int volatile*` is an `AtomicI32` the caller keeps (a leaked or shared one); a sequentially consistent store replaces the volatile write.
+        state.store(TR_LOC_MOVING as i32, std::sync::atomic::Ordering::SeqCst);
 //|         }
         }
 //|
@@ -5162,11 +5164,11 @@ impl tr_torrent {
 //|
 //|     if (setme_state != nullptr)
 //|     {
-        if !setme_state.is_null() {
+        if let Some(state) = setme_state {
 //|         *setme_state = ok ? TR_LOC_DONE : TR_LOC_ERROR;
         // [deviation: torrent.554] upstream int volatile* store: ptr::write_volatile (D-111(e)).
-        // SAFETY: setme_state is non-null (checked above) and the caller keeps it valid until the move ends, as upstream
-        unsafe { std::ptr::write_volatile(setme_state, if ok { TR_LOC_DONE as i32 } else { TR_LOC_ERROR as i32 }) };
+        // [deviation: torrent.554] BUG-13: atomic store, see above.
+        state.store(if ok { TR_LOC_DONE as i32 } else { TR_LOC_ERROR as i32 }, std::sync::atomic::Ordering::SeqCst);
 //|     }
         }
 //| }
@@ -5217,30 +5219,30 @@ pub fn buildSearchPathArray(tor: &tr_torrent, paths: &mut [&'static [u8]; 4]) ->
 //| void tr_torrent::set_location(std::string_view location, bool move_from_old_path, int volatile* setme_state)
 //| {
 impl tr_torrent {
-    pub fn set_location(&mut self, location: &[u8], move_from_old_path: bool, setme_state: *mut i32) {
+    pub fn set_location(&mut self, location: &[u8], move_from_old_path: bool, setme_state: tr_torrent__LocationState) {
 //|     if (setme_state != nullptr)
 //|     {
-        if !setme_state.is_null() {
+        if let Some(state) = setme_state {
 //|         *setme_state = TR_LOC_MOVING;
         // [deviation: torrent.554] upstream int volatile* store: ptr::write_volatile (D-111(e)).
-        // SAFETY: setme_state is non-null (checked above) and the caller keeps it valid until the move ends, as upstream
-        unsafe { std::ptr::write_volatile(setme_state, TR_LOC_MOVING as i32) };
+        // [deviation: torrent.554] BUG-13: atomic store, see above.
+        state.store(TR_LOC_MOVING as i32, std::sync::atomic::Ordering::SeqCst);
 //|     }
         }
 //|
 //|     session->run_in_session_thread([this, loc = std::string(location), move_from_old_path, setme_state]()
 //|                                    { set_location_in_session_thread(loc, move_from_old_path, setme_state); });
         // [deviation: torrent.582] re-resolved by id on the session thread; when the torrent is gone the move reports TR_LOC_ERROR
-        // setme_state is written on the session thread only, as upstream (SessionPtr states that contract)
-        let state_p = SessionPtr::new(setme_state);
+        // setme_state is written on the session thread only, as upstream
+        let state_p = setme_state;
         let loc = location.to_vec();
         run_for_torrent_with(self.session, self.id(), true, move |this| {
             // SAFETY: run_for_torrent_with passes the live torrent found by id, on the session thread
-            unsafe { (*this).set_location_in_session_thread(&loc, move_from_old_path, state_p.get()) };
+            unsafe { (*this).set_location_in_session_thread(&loc, move_from_old_path, state_p) };
         }, move || {
-            if !state_p.get().is_null() {
-                // SAFETY: setme_state is non-null and the caller keeps it valid until the move ends, as upstream
-                unsafe { std::ptr::write_volatile(state_p.get(), TR_LOC_ERROR as i32) };
+            if let Some(state) = state_p {
+                // [deviation: torrent.554] BUG-13: atomic store, see above.
+                state.store(TR_LOC_ERROR as i32, std::sync::atomic::Ordering::SeqCst);
             }
         });
 //| }
@@ -5248,7 +5250,7 @@ impl tr_torrent {
 //|
 //| void tr_torrentSetLocation(tr_torrent* tor, char const* location, bool move_from_old_path, int volatile* setme_state)
 //| {
-pub fn tr_torrentSetLocation(tor: &mut tr_torrent, location: Option<&std::ffi::CStr>, move_from_old_path: bool, setme_state: *mut i32) {
+pub fn tr_torrentSetLocation(tor: &mut tr_torrent, location: Option<&std::ffi::CStr>, move_from_old_path: bool, setme_state: tr_torrent__LocationState) {
 //|     tr_return_if_fail(tr_isTorrent(tor));
     tr_return_if_fail!(tr_isTorrent(tor));
 //|     tr_return_if_fail(location != nullptr);
@@ -5870,7 +5872,8 @@ pub fn tr_torrentAmountFinished(tor: &tr_torrent, tabs: &mut [f32]) {
 tr_return_if_fail!(tr_isTorrent(tor));
 //|
 //|     tor->amount_done_bins(tabs, n_tabs);
-tor.amount_done_bins(tabs.as_mut_ptr(), tabs.len() as i32);
+tor.amount_done_bins(tabs);
+
 //| }
 }
 //|
@@ -6508,7 +6511,7 @@ impl tr_torrent {
 //|             {
                 if self.current_dir() == self.incomplete_dir() {
 //|                 set_location(download_dir(), true, nullptr);
-                    self.set_location(self.download_dir().sv(), true, std::ptr::null_mut());
+                    self.set_location(self.download_dir().sv(), true, None);
 //|             }
                 }
 //|
@@ -6891,9 +6894,7 @@ impl tr_torrent {
 //| void tr_torrent::on_tracker_response(tr_tracker_event const* event)
 //| {
 impl tr_torrent {
-    pub fn on_tracker_response_queued(&mut self, event: *const tr_tracker_event) {
-        // SAFETY: event is the live event passed by the announcer for the duration of this call
-        let event: &tr_tracker_event = unsafe { &*event };
+    pub fn on_tracker_response_queued(&mut self, event: &tr_tracker_event) {
 //|     switch (event->type)
 //|     {
         match event.r#type {
@@ -7838,7 +7839,7 @@ return unsafe { &(*self.tor_).checked_pieces_ };
 //| void tr_torrent::ResumeHelper::load_checked_pieces(tr_bitfield const& checked, time_t const* mtimes /*file_count()*/)
 //| {
 // [deviation: torrent.503] the `const&` bitfield argument is cloned into the torrent field (Rust has no implicit copy of a borrowed value).
-pub fn load_checked_pieces(&mut self, checked: &tr_bitfield, mtimes: *const i64) {
+pub fn load_checked_pieces(&mut self, checked: &tr_bitfield, mtimes: &[i64]) {
 //|     TR_ASSERT(std::size(checked) == tor_.piece_count());
 // SAFETY: tor_ is the live torrent this helper was made from.
 let tor = unsafe { &mut *self.tor_ };
@@ -7865,8 +7866,8 @@ tor.file_mtimes_[file] = mtime;
 //|         // if a file has changed, mark its pieces as unchecked
 //|         if (mtime == 0 || mtime != mtimes[file])
 //|         {
-// SAFETY: mtimes is file_count() long, as upstream requires.
-if mtime == 0 || mtime != unsafe { *mtimes.add(file) } {
+if mtime == 0 || mtime != mtimes[file] {
+
 //|             auto const [piece_begin, piece_end] = tor_.piece_span_for_file(file);
 let span = tor.piece_span_for_file(file as tr_file_index_t);
 //|             tor_.checked_pieces_.unset_span(piece_begin, piece_end);

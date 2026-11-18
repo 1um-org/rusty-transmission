@@ -801,18 +801,16 @@ impl SessionTest {
 //|         EXPECT_LT(0U, std::size(benc));
         EXPECT_LT!(0, benc.len());
 //|         auto* ctor = tr_ctorNew(session_);
-        let ctor: *mut tr_ctor = tr_ctorNew(self.session_);
+        let mut ctor = tr_ctorNew(self.session());
 //|         auto error = tr_error{};
         let mut error = tr_error::new();
 //|         EXPECT_TRUE(tr_ctorSetMetainfo(ctor, std::data(benc), std::size(benc), &error));
-        // SAFETY: `ctor` was just returned by tr_ctorNew() and is not freed until tr_ctorFree() below.
-        let uv = unsafe { &mut *ctor };
+        let uv = &mut ctor;
         EXPECT_TRUE!(tr_ctorSetMetainfo(uv, benc.as_ptr() as *const c_char, benc.len(), Some(&mut error)));
 //|         EXPECT_FALSE(error) << error;
         EXPECT_FALSE!(error.operator_bool(); error);
 //|         tr_ctorSetPaused(ctor, TR_FORCE, true);
-        // SAFETY: `ctor` is live until tr_ctorFree() below.
-        tr_ctorSetPaused(unsafe { &mut *ctor }, TR_FORCE, true);
+        tr_ctorSetPaused(&mut ctor, TR_FORCE, true);
 //|
 //|         // maybe create the files
 //|         if (state != ZeroTorrentState::NoFiles)
@@ -891,8 +889,7 @@ impl SessionTest {
         }
 //|
 //|         auto* const tor = createTorrentAndWaitForVerifyDone(ctor);
-        // SAFETY: `ctor` is live until tr_ctorFree() below.
-        let tor: *mut tr_torrent = self.createTorrentAndWaitForVerifyDone(unsafe { &mut *ctor });
+        let tor: *mut tr_torrent = self.createTorrentAndWaitForVerifyDone(&mut ctor);
 //|         tr_ctorFree(ctor);
         tr_ctorFree(ctor);
 //|         return tor;
@@ -909,17 +906,15 @@ impl SessionTest {
         const V1Hash: &[u8] = b"fa5794674a18241bec985ddc3390e3cb171345e4";
 //|
 //|         auto ctor = tr_ctorNew(session_);
-        let ctor: *mut tr_ctor = tr_ctorNew(self.session_);
+        let mut ctor = tr_ctorNew(self.session());
 //|         ctor->set_metainfo_from_magnet_link(V1Hash);
         // SAFETY: `ctor` was just returned by tr_ctorNew() and is not freed until tr_ctorFree() below.
         unsafe { (*ctor).set_metainfo_from_magnet_link(V1Hash, None); }
 //|         tr_ctorSetPaused(ctor, TR_FORCE, true);
-        // SAFETY: `ctor` is live until tr_ctorFree() below.
-        tr_ctorSetPaused(unsafe { &mut *ctor }, TR_FORCE, true);
+        tr_ctorSetPaused(&mut ctor, TR_FORCE, true);
 //|
 //|         auto* const tor = tr_torrentNew(ctor, nullptr);
-        // SAFETY: `ctor` is live until tr_ctorFree() below.
-        let tor: *mut tr_torrent = tr_torrentNew(Some(unsafe { &mut *ctor }), None);
+        let tor: *mut tr_torrent = tr_torrentNew(Some(&mut ctor), None);
 //|         EXPECT_NE(nullptr, tor);
         EXPECT_NE!(std::ptr::null_mut::<tr_torrent>(), tor);
 //|         tr_ctorFree(ctor);
@@ -935,7 +930,7 @@ impl SessionTest {
 impl SessionTest {
     pub(crate) fn torrentInitFromFile(&mut self, filename: &[u8]) -> *mut tr_torrent {
 //|         auto* const ctor = tr_ctorNew(session_);
-        let ctor: *mut tr_ctor = tr_ctorNew(self.session_);
+        let mut ctor = tr_ctorNew(self.session());
 //|
 //|         auto const path = tr_pathbuf{ LIBTRANSMISSION_TEST_ASSETS_DIR, '/', filename };
         let path = tr_pathbuf::new__2((LIBTRANSMISSION_TEST_ASSETS_DIR.as_bytes(), &b'/', filename));
@@ -945,8 +940,7 @@ impl SessionTest {
         EXPECT_TRUE!(uv);
 //|
 //|         auto* const tor = createTorrentAndWaitForVerifyDone(ctor);
-        // SAFETY: `ctor` is live until tr_ctorFree() below.
-        let tor: *mut tr_torrent = self.createTorrentAndWaitForVerifyDone(unsafe { &mut *ctor });
+        let tor: *mut tr_torrent = self.createTorrentAndWaitForVerifyDone(&mut ctor);
 //|         tr_ctorFree(ctor);
         tr_ctorFree(ctor);
 //|         return tor;
@@ -1163,6 +1157,10 @@ impl Fixture for SessionTest {
 pub(crate) fn torr<'a>(tor: *const tr_torrent) -> &'a tr_torrent {
     // SAFETY: tor is a live torrent the test created; the session that owns it outlives the test body.
     unsafe { &*tor }
+}
+pub(crate) fn session_ref<'a>(session: *mut tr_session) -> &'a tr_session {
+    // SAFETY: the session is the one the fixture opened in SetUp; it outlives the test body.
+    unsafe { &*session }
 }
 pub(crate) fn torr_mut<'a>(tor: *mut tr_torrent) -> &'a mut tr_torrent {
     // SAFETY: as torr; the test body is the only user of the torrent at that point.

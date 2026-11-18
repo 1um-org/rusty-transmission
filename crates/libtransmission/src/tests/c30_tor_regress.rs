@@ -124,11 +124,9 @@ TEST_F!(SessionTest, c30Bug12LimitsAboveU16AreClamped, |this| {
         (*session).settings_.idle_seeding_limit_minutes = 70000;
         (*session).settings_.peer_limit_per_torrent = 70000;
     }
-    let ctor: *mut tr_ctor = tr_ctorNew(session);
+    let ctor = tr_ctorNew(this.session());
     let mut limit: u16 = 0;
-    // SAFETY: ctor was just returned by tr_ctorNew and is freed below.
-    let ctor_ref = unsafe { &*ctor };
-    EXPECT_TRUE!(tr_ctorGetPeerLimit(ctor_ref, TR_FALLBACK, Some(&mut limit)));
+    EXPECT_TRUE!(tr_ctorGetPeerLimit(&ctor, TR_FALLBACK, Some(&mut limit)));
     tr_ctorFree(ctor);
     EXPECT_EQ!(u16::MAX, limit);
     let tor: *mut tr_torrent = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
@@ -191,9 +189,8 @@ TEST_F!(SessionTest, c30Bug12CreateEmptyFilesLogsFailure, |this| {
         tr_logFreeQueue, tr_logGetLevel, tr_logGetQueue, tr_logSetLevel, tr_logSetQueueEnabled,
     };
     let session = this.session_;
-    let ctor: *mut tr_ctor = tr_ctorNew(session);
-    // SAFETY: ctor was just returned by tr_ctorNew and is freed below.
-    let uv = unsafe { &mut *ctor };
+    let mut ctor = tr_ctorNew(this.session());
+    let uv = &mut ctor;
     let mut error = tr_error::new();
     EXPECT_TRUE!(tr_ctorSetMetainfo(
         uv,
@@ -201,16 +198,14 @@ TEST_F!(SessionTest, c30Bug12CreateEmptyFilesLogsFailure, |this| {
         C30_ZERO_FILE_TORRENT.len(),
         Some(&mut error)
     ));
-    // SAFETY: ctor is live until tr_ctorFree below.
-    tr_ctorSetPaused(unsafe { &mut *ctor }, TR_FORCE, true);
+    tr_ctorSetPaused(&mut ctor, TR_FORCE, true);
     let dl = cs(tr_sessionGetDownloadDir(session)).to_bytes().to_vec();
     let dl = std::path::PathBuf::from(
         <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(&dl),
     );
     std::fs::create_dir_all(dl.join("tdir")).unwrap();
     std::fs::write(dl.join("tdir/sub"), b"not a directory").unwrap();
-    // SAFETY: ctor is live until tr_ctorFree below.
-    let tor: *mut tr_torrent = tr_torrentNew(Some(unsafe { &mut *ctor }), None);
+    let tor: *mut tr_torrent = tr_torrentNew(Some(&mut ctor), None);
     tr_ctorFree(ctor);
     EXPECT_NE!(std::ptr::null_mut::<tr_torrent>(), tor);
 

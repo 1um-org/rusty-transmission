@@ -2647,7 +2647,7 @@ fn torrentSetLocation(
     for tor in getTorrents(session, args_in) {
 //|         tor->set_location(*location, move_flag, nullptr);
         // SAFETY: tor is the live torrent from getTorrents; the session keeps it alive for this request
-        unsafe { (*tor).set_location(location, move_flag, std::ptr::null_mut()) };
+        unsafe { (*tor).set_location(location, move_flag, None) };
 //|         session->rpcNotify(TR_RPC_TORRENT_MOVED, tor);
         // SAFETY: session is the live session (raw receiver, D-115 a1)
         unsafe { tr_session::rpcNotify(session, TR_RPC_TORRENT_MOVED, tor) };
@@ -3321,7 +3321,9 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *m
     }
 //|
 //|     auto ctor = tr_ctor{ session };
-    let mut ctor = tr_ctor::new(session);
+    // SAFETY: session is the live session the request handler runs on.
+    let mut ctor = tr_ctor::new(unsafe { &*session });
+
 //|
 //|     // set the optional parameters
 //|

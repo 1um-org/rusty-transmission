@@ -140,7 +140,7 @@ TEST_F!(TorrentsTest, invalidArgsAreLogged, |this| {
     expected_log_size += 1;
 //|
 //|     tr_torrentSetLocation(nullptr, nullptr, false, nullptr);
-    tr_torrentSetLocation(&mut orphan, None, false, std::ptr::null_mut());
+    tr_torrentSetLocation(&mut orphan, None, false, None);
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
@@ -400,7 +400,7 @@ TEST_F!(TorrentsTest, simpleTests, |this| {
 //|
 //|     // cleanup
 //|     torrents.remove(tor, time(nullptr));
-    torrents.remove(tor, shim::time_now());
+    torrents.remove(torr(tor), shim::time_now());
 //| }
 });
 //|
@@ -524,7 +524,7 @@ TEST_F!(TorrentsTest, removedSince, |this| {
         let uv = unsafe { (*tor).id() };
         EXPECT_EQ!(tor, torrents.get(uv));
 //|         torrents.remove(torrents_v[i], TimeRemoved[i]);
-        torrents.remove(torrents_v[i], TimeRemoved[i]);
+        torrents.remove(torr(torrents_v[i]), TimeRemoved[i]);
 //|         EXPECT_EQ(nullptr, torrents.get(tor->id()));
         // SAFETY: the torrent pointers come from this test's fixtures and stay live until the test ends (as upstream).
         let uv = unsafe { (*tor).id() };

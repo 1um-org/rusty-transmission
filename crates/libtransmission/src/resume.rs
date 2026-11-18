@@ -1300,7 +1300,7 @@ fn load_progress(map: &tr_variant__Map, tor: *mut tr_torrent, helper: &mut tr_to
     }
 //|
 //|     helper.load_checked_pieces(checked, std::data(mtimes));
-    helper.load_checked_pieces(&checked, mtimes.as_ptr());
+    helper.load_checked_pieces(&checked, &mtimes);
 //|
 //|     /// COMPLETION
 //|

@@ -1001,7 +1001,9 @@ impl tr_webseed_task {
 //|                     if (auto const* const torrent = tr_torrentFindFromId(session, tor_id); torrent != nullptr)
 //|                     {
                         // SAFETY: the session, the torrent it returns and the webseed are alive on the session thread, as upstream
-                        let torrent = unsafe { tr_torrentFindFromId(session, tor_id) };
+                        // BUG-13: the lookup returns `Option<&mut tr_torrent>`; the pointer is kept because the torrent is reached again below through the session (cache, publish).
+                        let torrent: *mut tr_torrent = unsafe { tr_torrentFindFromId(&*session, tor_id) }.map_or(std::ptr::null_mut(), |t| t as *mut tr_torrent);
+
                         if !torrent.is_null() {
 //|                         webseed->active_requests.unset(block);
                             // SAFETY: the session, the webseed and the torrent are alive on the session thread, as upstream

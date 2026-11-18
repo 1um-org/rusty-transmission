@@ -49,7 +49,7 @@ TEST_F!(TorrentTest, queueMoveUp, |this| {
 //|     static constexpr auto ExpectedQueuePosition = std::array{ 0, 1, 3, 2 };
     const ExpectedQueuePosition: [i32; 4] = [0, 1, 3, 2];
 //|     auto ctor = tr_ctor{ session_ };
-    let ctor = tr_ctor::new(this.session_);
+    let ctor = tr_ctor::new(this.session());
 //|     auto torrents = std::array<tr_torrent*, TorFilenames.size()>{};
     let mut torrents: [*mut tr_torrent; 4] = [std::ptr::null_mut(); 4];
 //|     std::transform(
@@ -97,7 +97,7 @@ TEST_F!(TorrentTest, queueMoveDown, |this| {
 //|     static constexpr auto ExpectedQueuePosition = std::array{ 1, 0, 2, 3 };
     const ExpectedQueuePosition: [i32; 4] = [1, 0, 2, 3];
 //|     auto ctor = tr_ctor{ session_ };
-    let ctor = tr_ctor::new(this.session_);
+    let ctor = tr_ctor::new(this.session());
 //|     auto torrents = std::array<tr_torrent*, TorFilenames.size()>{};
     let mut torrents: [*mut tr_torrent; 4] = [std::ptr::null_mut(); 4];
 //|     std::transform(
@@ -186,7 +186,7 @@ TEST_F!(TorrentTest, queueMoveTop, |this| {
 //|     static constexpr auto ExpectedQueuePosition = std::array{ 0, 3, 1, 2 };
     const ExpectedQueuePosition: [i32; 4] = [0, 3, 1, 2];
 //|     auto ctor = tr_ctor{ session_ };
-    let ctor = tr_ctor::new(this.session_);
+    let ctor = tr_ctor::new(this.session());
 //|     auto torrents = std::array<tr_torrent*, TorFilenames.size()>{};
     let mut torrents: [*mut tr_torrent; 4] = [std::ptr::null_mut(); 4];
 //|     std::transform(
@@ -234,7 +234,7 @@ TEST_F!(TorrentTest, queueMoveBottom, |this| {
 //|     static constexpr auto ExpectedQueuePosition = std::array{ 1, 2, 0, 3 };
     const ExpectedQueuePosition: [i32; 4] = [1, 2, 0, 3];
 //|     auto ctor = tr_ctor{ session_ };
-    let ctor = tr_ctor::new(this.session_);
+    let ctor = tr_ctor::new(this.session());
 //|     auto torrents = std::array<tr_torrent*, TorFilenames.size()>{};
     let mut torrents: [*mut tr_torrent; 4] = [std::ptr::null_mut(); 4];
 //|     std::transform(

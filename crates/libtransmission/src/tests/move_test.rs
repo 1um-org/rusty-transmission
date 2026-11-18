@@ -353,24 +353,23 @@ TEST_F!(MoveTest, setLocation, |this| {
 //|     // now move it
 //|     auto state = -1;
     // leaked on purpose: a late write from the session thread after a timed-out wait must not hit freed memory
-    let state_p: *mut i32 = Box::leak(Box::new(-1i32));
+    let state_p: &'static std::sync::atomic::AtomicI32 = Box::leak(Box::new(std::sync::atomic::AtomicI32::new(-1)));
 //|     tr_torrentSetLocation(tor, target_dir, true, &state);
-    tr_torrentSetLocation(torr_mut(tor), Some(std::ffi::CString::new(target_dir.sv()).unwrap().as_c_str()), true, state_p);
+    tr_torrentSetLocation(torr_mut(tor), Some(std::ffi::CString::new(target_dir.sv()).unwrap().as_c_str()), true, Some(state_p));
 
 
 //|     auto test = [&state]()
 //|     {
     let mut test = || -> bool {
 //|         return state == TR_LOC_DONE;
-        // SAFETY: state_p is leaked (never freed), so the read is always valid; the write is a volatile store from the session thread.
-        return unsafe { std::ptr::read_volatile(state_p) } == TR_LOC_DONE as i32;
+        return state_p.load(std::sync::atomic::Ordering::SeqCst) == TR_LOC_DONE as i32;
 //|     };
     };
 //|     EXPECT_TRUE(waitFor(test, MaxWaitMsec));
     ASSERT_TRUE!(waitFor__2(&mut test, MaxWaitMsec));
 //|     EXPECT_EQ(TR_LOC_DONE, state);
-    // SAFETY: state_p is leaked (never freed); volatile read matches the session thread's volatile write.
-    let state_now = unsafe { std::ptr::read_volatile(state_p) };
+    let state_now = state_p.load(std::sync::atomic::Ordering::SeqCst);
+
     EXPECT_EQ!(TR_LOC_DONE as i32, state_now);
 //|
 //|     // confirm the torrent is still complete after being moved
