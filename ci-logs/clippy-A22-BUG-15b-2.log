@@ -1,0 +1,11 @@
+=== clippy
+warning: `line-check` (test "cli") generated 1 warning (1 duplicate)
+    Checking difftest v0.1.0 (/w/tools/difftest)
+warning: `line-check` (lib test) generated 1 warning (1 duplicate)
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.22s
+=== fmt
+fmt done
+=== build difftest bins
+   Compiling difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.20s

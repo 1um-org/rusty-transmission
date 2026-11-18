@@ -390,7 +390,11 @@ pub fn do_msgs(s: &mut Session, d: &[u8], rec: &mut String) {
     let ctx_p = &*ctx as *const Ctx as usize;
     let mut peer_id: tr_peer_id_t = [0; 20];
     peer_id.copy_from_slice(b"-XX0001-u9bu9bu9bu9b");
+    // the cell is shared with the session thread, so an Rc would race; the pointee's thread discipline is the session thread's (BUG-15b)
+    #[allow(clippy::arc_with_non_send_sync)]
     let state: Arc<Mutex<Option<MsgsState>>> = Arc::new(Mutex::new(None));
+    // the cell is shared with the session thread, so an Rc would race; the pointee's thread discipline is the session thread's (BUG-15b)
+    #[allow(clippy::arc_with_non_send_sync)]
     let io_cell: Arc<Mutex<shim::SharedPtr<tr_peerIo>>> =
         Arc::new(Mutex::new(shim::SharedPtr::default()));
     let io_c = io_cell.clone();
@@ -649,7 +653,11 @@ pub fn do_handshake(s: &mut Session, d: &[u8], rec: &mut String) {
         None
     };
     type Res = Arc<Mutex<Option<tr_handshake__Result>>>;
+    // the cell is shared with the session thread, so an Rc would race; the pointee's thread discipline is the session thread's (BUG-15b)
+    #[allow(clippy::arc_with_non_send_sync)]
     let result: Res = Arc::new(Mutex::new(None));
+    // the cell is shared with the session thread, so an Rc would race; the pointee's thread discipline is the session thread's (BUG-15b)
+    #[allow(clippy::arc_with_non_send_sync)]
     let io_cell: Arc<Mutex<shim::SharedPtr<tr_peerIo>>> =
         Arc::new(Mutex::new(shim::SharedPtr::default()));
     let hs_cell: Arc<Mutex<Option<HsBox>>> = Arc::new(Mutex::new(None));

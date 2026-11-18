@@ -50,7 +50,5 @@ The other changes are compile-time only: bounds, a private field, and `unsafe` a
 shim/ptr.rs 19->22, shim/global.rs 5->4, shim/slice.rs 8->3, serializer.rs 3->2, rpcimpl.rs 113->113, announcer_udp.rs 118->119, peer_io.rs 59->61, port_forwarding_upnp.rs 12->13, session_thread.rs 22->23, torrent.rs 322->330, torrent_magnet.rs 7->8, verify.rs 5->6, web.rs 168->169, webseed.rs 91->92, tests/cache_session_thread_test.rs 5->6, tests/cache_test.rs 5->6, tests/p6_ue_regress.rs 2->3, tests/peer_msgs_test.rs 10->14, tests/web_test.rs 1->2, tests/serializer_tests.rs 0->0, tests/tb17_regress.rs 9->12. Total 984 -> 1008.
 The shim/ptr.rs count includes doc-comment mentions of `unsafe`.
 
-## Deferred (file outside the A list: track B)
-tools/difftest/src/bin/difftest_peer/session_modes.rs:393-395 and 652-654 fail `clippy -D warnings` with `clippy::arc_with_non_send_sync` (4 errors).
-`Arc<Mutex<Option<MsgsState>>>` and `Arc<Mutex<shim::SharedPtr<tr_peerIo>>>` are no longer Send/Sync, because `SharedPtr<tr_peerIo>` now needs `tr_peerIo: Send + Sync`. The code still compiles.
-Hunk needed: `#[allow(clippy::arc_with_non_send_sync)]` on those four `Arc::new` statements (or their functions), or `Rc<RefCell<..>>` if they stay on one thread.
+## difftest_peer fallout (OWNER-approved, file added to the A list)
+tools/difftest/src/bin/difftest_peer/session_modes.rs:393, 396, 656, 659 (new numbering): `#[allow(clippy::arc_with_non_send_sync)]` with a reason line on the four `Arc<Mutex<..>>` lets (`state`, `io_cell` x2, `result`); `SharedPtr<tr_peerIo>` is no longer Send/Sync. Rc<RefCell> was not used: the cells are shared between the test thread and the session thread (`on_session` closures), so a non-atomic count would race. Clippy -D warnings on the whole workspace, fmt and `cargo build -p difftest --bins` pass: ci-logs/clippy-A22-BUG-15b-2.log.
