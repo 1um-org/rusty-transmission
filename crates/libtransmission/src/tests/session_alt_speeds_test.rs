@@ -43,7 +43,7 @@ impl SessionAltSpeedsTest__MockMediator {
     pub fn is_active_changed(&mut self, is_active: bool, reason: SessionAltSpeedsTest__ChangeReason) {
 //|             changelog_.emplace_back(is_active, reason, time());
         let t = self.time();
-        self.changelog_.push(SessionAltSpeedsTest__MockMediator__Change::new__2(is_active, reason, t));
+        self.changelog_.borrow_mut().push(SessionAltSpeedsTest__MockMediator__Change::new__2(is_active, reason, t));
 //|         }
     }
 }
@@ -53,7 +53,7 @@ impl SessionAltSpeedsTest__MockMediator {
 impl SessionAltSpeedsTest__MockMediator {
     pub fn time(&mut self) -> i64 {
 //|             return current_time_;
-        return self.current_time_;
+        return self.current_time_.get();
 //|         }
     }
 }
@@ -109,12 +109,13 @@ pub struct SessionAltSpeedsTest__MockMediator__Change {
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub(crate) struct SessionAltSpeedsTest__MockMediator {
-    pub current_time_: i64,
-    pub changelog_: Vec<SessionAltSpeedsTest__MockMediator__Change>,
+    // [deviation: session_alt_speeds_test.100] BUG-16c / SESSION-B11: shared with the test, since the alt-speeds object owns its mediator
+    pub current_time_: std::rc::Rc<std::cell::Cell<i64>>,
+    pub changelog_: std::rc::Rc<std::cell::RefCell<Vec<SessionAltSpeedsTest__MockMediator__Change>>>,
 }
 impl SessionAltSpeedsTest__MockMediator {
     pub fn new() -> Self {
-        Self { current_time_: 0, changelog_: Vec::new() }
+        Self { current_time_: Default::default(), changelog_: Default::default() }
     }
 }
 impl Default for SessionAltSpeedsTest__MockMediator {
@@ -191,9 +192,9 @@ impl Fixture for SessionAltSpeedsTest {
 //| {
 TEST_F!(SessionAltSpeedsTest, canInstantiate, |this| {
 //|     auto mediator = MockMediator{};
-    let mut mediator = SessionAltSpeedsTest__MockMediator::new();
+    let mediator = SessionAltSpeedsTest__MockMediator::new();
 //|     auto alt_speeds = tr_session_alt_speeds{ mediator };
-    let mut alt_speeds = tr_session_alt_speeds::new(&mut mediator);
+    let mut alt_speeds = tr_session_alt_speeds::new(Box::new(mediator.clone()));
 //|     EXPECT_FALSE(alt_speeds.is_active());
     EXPECT_FALSE!(alt_speeds.is_active());
 //| }
@@ -205,16 +206,16 @@ TEST_F!(SessionAltSpeedsTest, canActivate, |this| {
 //|     static auto constexpr Now = ArbitraryTimestamp1;
     const Now: i64 = SessionAltSpeedsTest::ArbitraryTimestamp1;
 //|     auto mediator = MockMediator{};
-    let mut mediator = SessionAltSpeedsTest__MockMediator::new();
-//|     mediator.current_time_ = Now;
-    mediator.current_time_ = Now;
+    let mediator = SessionAltSpeedsTest__MockMediator::new();
+//|     mediator.current_time_.set(Now);
+    mediator.current_time_.set(Now);
 //|
 //|     auto alt_speeds = tr_session_alt_speeds{ mediator };
-    let mut alt_speeds = tr_session_alt_speeds::new(&mut mediator);
+    let mut alt_speeds = tr_session_alt_speeds::new(Box::new(mediator.clone()));
 //|     auto const changed_value = !alt_speeds.is_active();
     let changed_value = !alt_speeds.is_active();
 //|     EXPECT_EQ(0U, std::size(mediator.changelog_));
-    EXPECT_EQ!(0, mediator.changelog_.len());
+    EXPECT_EQ!(0, mediator.changelog_.borrow().len());
 //|
 //|     static auto constexpr Reason = ChangeReason::User;
     const Reason: SessionAltSpeedsTest__ChangeReason = SessionAltSpeedsTest__ChangeReason::User;
@@ -223,13 +224,13 @@ TEST_F!(SessionAltSpeedsTest, canActivate, |this| {
 //|     EXPECT_EQ(changed_value, alt_speeds.is_active());
     EXPECT_EQ!(changed_value, alt_speeds.is_active());
 //|     ASSERT_EQ(1U, std::size(mediator.changelog_));
-    ASSERT_EQ!(1, mediator.changelog_.len());
-//|     EXPECT_EQ(changed_value, mediator.changelog_[0].is_active);
-    EXPECT_EQ!(changed_value, mediator.changelog_[0].is_active);
-//|     EXPECT_EQ(Reason, mediator.changelog_[0].reason);
-    EXPECT_EQ!(Reason, mediator.changelog_[0].reason);
-//|     EXPECT_EQ(Now, mediator.changelog_[0].timestamp);
-    EXPECT_EQ!(Now, mediator.changelog_[0].timestamp);
+    ASSERT_EQ!(1, mediator.changelog_.borrow().len());
+//|     EXPECT_EQ(changed_value, mediator.changelog_.borrow()[0].is_active);
+    EXPECT_EQ!(changed_value, mediator.changelog_.borrow()[0].is_active);
+//|     EXPECT_EQ(Reason, mediator.changelog_.borrow()[0].reason);
+    EXPECT_EQ!(Reason, mediator.changelog_.borrow()[0].reason);
+//|     EXPECT_EQ(Now, mediator.changelog_.borrow()[0].timestamp);
+    EXPECT_EQ!(Now, mediator.changelog_.borrow()[0].timestamp);
 //| }
 });
 //|
@@ -237,15 +238,15 @@ TEST_F!(SessionAltSpeedsTest, canActivate, |this| {
 //| {
 TEST_F!(SessionAltSpeedsTest, canSchedule, |this| {
 //|     auto mediator = MockMediator{};
-    let mut mediator = SessionAltSpeedsTest__MockMediator::new();
+    let mediator = SessionAltSpeedsTest__MockMediator::new();
 //|
 //|     auto now = midnightSundayMorning(); // midnight
     let mut now = SessionAltSpeedsTest::midnightSundayMorning();
-//|     mediator.current_time_ = now;
-    mediator.current_time_ = now;
+//|     mediator.current_time_.set(now);
+    mediator.current_time_.set(now);
 //|
 //|     auto alt_speeds = tr_session_alt_speeds{ mediator };
-    let mut alt_speeds = tr_session_alt_speeds::new(&mut mediator);
+    let mut alt_speeds = tr_session_alt_speeds::new(Box::new(mediator.clone()));
 //|     alt_speeds.set_start_minute(60); // start at 1AM
     alt_speeds.set_start_minute(60);
 //|     alt_speeds.set_end_minute(120); // end at 2AM
@@ -255,63 +256,63 @@ TEST_F!(SessionAltSpeedsTest, canSchedule, |this| {
 //|     alt_speeds.set_scheduler_enabled(true);
     alt_speeds.set_scheduler_enabled(true);
 //|     auto n_changes = std::size(mediator.changelog_);
-    let mut n_changes = mediator.changelog_.len();
+    let mut n_changes = mediator.changelog_.borrow().len();
 //|     EXPECT_EQ(0U, n_changes);
     EXPECT_EQ!(0, n_changes);
 //|
 //|     // Confirm that walking up to the threshold, but not crossing it, does not enable
 //|     now += std::chrono::duration_cast<std::chrono::seconds>(59min).count();
     now += duration_cast::<seconds>(minutes(59)).count();
-//|     mediator.current_time_ = now;
-    mediator.current_time_ = now;
+//|     mediator.current_time_.set(now);
+    mediator.current_time_.set(now);
 //|     alt_speeds.check_scheduler();
     alt_speeds.check_scheduler();
 //|     EXPECT_EQ(n_changes, std::size(mediator.changelog_));
-    EXPECT_EQ!(n_changes, mediator.changelog_.len());
+    EXPECT_EQ!(n_changes, mediator.changelog_.borrow().len());
 //|
 //|     // Confirm that crossing the threshold does enable
 //|     now += std::chrono::duration_cast<std::chrono::seconds>(1min).count();
     now += duration_cast::<seconds>(minutes(1)).count();
-//|     mediator.current_time_ = now;
-    mediator.current_time_ = now;
+//|     mediator.current_time_.set(now);
+    mediator.current_time_.set(now);
 //|     alt_speeds.check_scheduler();
     alt_speeds.check_scheduler();
 //|     ASSERT_EQ(n_changes + 1, std::size(mediator.changelog_));
-    ASSERT_EQ!(n_changes.wrapping_add(1), mediator.changelog_.len());
-//|     EXPECT_EQ(true, mediator.changelog_[n_changes].is_active);
-    EXPECT_EQ!(true, mediator.changelog_[n_changes].is_active);
-//|     EXPECT_EQ(ChangeReason::Scheduler, mediator.changelog_[n_changes].reason);
-    EXPECT_EQ!(SessionAltSpeedsTest__ChangeReason::Scheduler, mediator.changelog_[n_changes].reason);
-//|     EXPECT_EQ(now, mediator.changelog_[n_changes].timestamp);
-    EXPECT_EQ!(now, mediator.changelog_[n_changes].timestamp);
+    ASSERT_EQ!(n_changes.wrapping_add(1), mediator.changelog_.borrow().len());
+//|     EXPECT_EQ(true, mediator.changelog_.borrow()[n_changes].is_active);
+    EXPECT_EQ!(true, mediator.changelog_.borrow()[n_changes].is_active);
+//|     EXPECT_EQ(ChangeReason::Scheduler, mediator.changelog_.borrow()[n_changes].reason);
+    EXPECT_EQ!(SessionAltSpeedsTest__ChangeReason::Scheduler, mediator.changelog_.borrow()[n_changes].reason);
+//|     EXPECT_EQ(now, mediator.changelog_.borrow()[n_changes].timestamp);
+    EXPECT_EQ!(now, mediator.changelog_.borrow()[n_changes].timestamp);
 //|     ++n_changes;
     n_changes = n_changes.wrapping_add(1);
 //|
 //|     // Confirm that walking up to the threshold, but not crossing it, does not disable
 //|     now += std::chrono::duration_cast<std::chrono::seconds>(59min).count();
     now += duration_cast::<seconds>(minutes(59)).count();
-//|     mediator.current_time_ = now;
-    mediator.current_time_ = now;
+//|     mediator.current_time_.set(now);
+    mediator.current_time_.set(now);
 //|     alt_speeds.check_scheduler();
     alt_speeds.check_scheduler();
 //|     EXPECT_EQ(n_changes, std::size(mediator.changelog_));
-    EXPECT_EQ!(n_changes, mediator.changelog_.len());
+    EXPECT_EQ!(n_changes, mediator.changelog_.borrow().len());
 //|
 //|     // Confirm that crossing the threshold does disable
 //|     now += std::chrono::duration_cast<std::chrono::seconds>(1min).count();
     now += duration_cast::<seconds>(minutes(1)).count();
-//|     mediator.current_time_ = now;
-    mediator.current_time_ = now;
+//|     mediator.current_time_.set(now);
+    mediator.current_time_.set(now);
 //|     alt_speeds.check_scheduler();
     alt_speeds.check_scheduler();
 //|     ASSERT_EQ(n_changes + 1, std::size(mediator.changelog_));
-    ASSERT_EQ!(n_changes.wrapping_add(1), mediator.changelog_.len());
-//|     EXPECT_EQ(false, mediator.changelog_[n_changes].is_active);
-    EXPECT_EQ!(false, mediator.changelog_[n_changes].is_active);
-//|     EXPECT_EQ(ChangeReason::Scheduler, mediator.changelog_[n_changes].reason);
-    EXPECT_EQ!(SessionAltSpeedsTest__ChangeReason::Scheduler, mediator.changelog_[n_changes].reason);
-//|     EXPECT_EQ(now, mediator.changelog_[n_changes].timestamp);
-    EXPECT_EQ!(now, mediator.changelog_[n_changes].timestamp);
+    ASSERT_EQ!(n_changes.wrapping_add(1), mediator.changelog_.borrow().len());
+//|     EXPECT_EQ(false, mediator.changelog_.borrow()[n_changes].is_active);
+    EXPECT_EQ!(false, mediator.changelog_.borrow()[n_changes].is_active);
+//|     EXPECT_EQ(ChangeReason::Scheduler, mediator.changelog_.borrow()[n_changes].reason);
+    EXPECT_EQ!(SessionAltSpeedsTest__ChangeReason::Scheduler, mediator.changelog_.borrow()[n_changes].reason);
+//|     EXPECT_EQ(now, mediator.changelog_.borrow()[n_changes].timestamp);
+    EXPECT_EQ!(now, mediator.changelog_.borrow()[n_changes].timestamp);
 //| }
 });
 //|
@@ -323,9 +324,9 @@ TEST_F!(SessionAltSpeedsTest, canSchedule, |this| {
 fn scheduler_change_is_pure_decision() {
     let base = SessionAltSpeedsTest::midnightSundayMorning();
     let noon = base + 12 * 3600;
-    let mut mediator = SessionAltSpeedsTest__MockMediator::new();
-    mediator.current_time_ = noon;
-    let mut alt_speeds = tr_session_alt_speeds::new(&mut mediator);
+    let mediator = SessionAltSpeedsTest__MockMediator::new();
+    mediator.current_time_.set(noon);
+    let mut alt_speeds = tr_session_alt_speeds::new(Box::new(mediator.clone()));
     alt_speeds.set_weekdays(TR_SCHED_ALL);
     alt_speeds.set_start_minute(540);
     alt_speeds.set_end_minute(1020);
@@ -341,8 +342,8 @@ fn scheduler_change_is_pure_decision() {
 #[test]
 fn scheduler_window_wraps_past_midnight() {
     let base = SessionAltSpeedsTest::midnightSundayMorning();
-    let mut mediator = SessionAltSpeedsTest__MockMediator::new();
-    let mut alt_speeds = tr_session_alt_speeds::new(&mut mediator);
+    let mediator = SessionAltSpeedsTest__MockMediator::new();
+    let mut alt_speeds = tr_session_alt_speeds::new(Box::new(mediator.clone()));
     alt_speeds.set_weekdays(TR_SCHED_ALL);
     alt_speeds.set_start_minute(1380);
     alt_speeds.set_end_minute(1500);
@@ -354,8 +355,8 @@ fn scheduler_window_wraps_past_midnight() {
 // [deviation: session_alt_speeds.006] BUG-16c / SESSION-B12, UB-session_alt_speeds-001: an unrepresentable time is not active, no panic
 #[test]
 fn is_active_minute_unrepresentable_time_is_false() {
-    let mut mediator = SessionAltSpeedsTest__MockMediator::new();
-    let alt_speeds = tr_session_alt_speeds::new(&mut mediator);
+    let mediator = SessionAltSpeedsTest__MockMediator::new();
+    let alt_speeds = tr_session_alt_speeds::new(Box::new(mediator.clone()));
     assert!(!alt_speeds.is_active_minute(i64::MAX));
     assert!(!alt_speeds.is_active_minute(i64::MIN));
 }

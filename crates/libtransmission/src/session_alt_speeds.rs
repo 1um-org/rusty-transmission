@@ -299,11 +299,12 @@ pub trait tr_session_alt_speeds__Mediator {
 //|         : mediator_{ mediator }
 //|     {
 impl tr_session_alt_speeds {
-    pub fn new(mediator: &mut (dyn tr_session_alt_speeds__Mediator + 'static)) -> Self {
+    // [deviation: session_alt_speeds.007] SESSION-B11 (BUG-16c Miri): the object owns its mediator, no erased-lifetime pointer
+    pub fn new(mediator: Box<dyn tr_session_alt_speeds__Mediator>) -> Self {
         let mut this = Self {
             // [deviation: session_alt_speeds.002]
             // [deviation: session_alt_speeds.002] SESSION-B11: the 'static bound on the trait object makes this a plain pointer cast, no lifetime-erasing transmute
-            mediator_: mediator as *mut (dyn tr_session_alt_speeds__Mediator + 'static),
+            mediator_: mediator,
             settings_: tr_session_alt_speeds__Settings::new(),
             minutes_: [false; 10080],
             scheduler_set_is_active_to_: None,
@@ -503,9 +504,9 @@ impl tr_session_alt_speeds {
 //| };
 // [gap: stl std::bitset<10080>; a fixed bool array with set/reset/test as array writes and reads]
 #[repr(C)]
-#[derive(Clone, Copy, Debug)]
 pub struct tr_session_alt_speeds {
-    mediator_: *mut dyn tr_session_alt_speeds__Mediator,
+    // [deviation: session_alt_speeds.007] owned; the type is no longer Copy/Clone/Debug
+    mediator_: Box<dyn tr_session_alt_speeds__Mediator>,
     settings_: tr_session_alt_speeds__Settings,
     minutes_: [bool; 10080],
     scheduler_set_is_active_to_: Option<bool>,
@@ -626,10 +627,9 @@ impl tr_session_alt_speeds {
 //|     if (auto const active = is_active_minute(mediator_.time());
 //|         !scheduler_set_is_active_to_ || scheduler_set_is_active_to_ != active)
 //|     {
-        // SAFETY: the mediator outlives this object, as upstream
         // [deviation: session_alt_speeds.006] BUG-16c: decision is the pure scheduler_change(); this only applies it
-        // SAFETY: the mediator outlives this object, as upstream
-        let now: i64 = unsafe { (*self.mediator_).time() };
+        // [deviation: session_alt_speeds.007] the mediator is owned, no raw deref
+        let now: i64 = self.mediator_.time();
         if let Some(active) = self.scheduler_change(now) {
 //|         tr_logAddInfo(active ? _("Time to turn on turtle mode") : _("Time to turn off turtle mode"));
         // [deviation: session_alt_speeds.001]
@@ -667,8 +667,12 @@ impl tr_session_alt_speeds {
             // SAFETY: `this` points to a live object (see the function note)
             unsafe { (*this).settings_.is_active = active };
 //|         mediator_.is_active_changed(tgt, reason);
-            // SAFETY: the mediator outlives this object, as upstream; `this` is only read for the mediator pointer and the flag, not borrowed across the call
-            unsafe { (*(*this).mediator_).is_active_changed((*this).settings_.is_active, reason) };
+            // SAFETY: `this` is live; only the owned mediator field is borrowed across the call (the flag is read first), so a mediator reaching other fields through another pointer does not alias it
+            // [deviation: session_alt_speeds.007] the mediator is owned
+            unsafe {
+                let is_active = (*this).settings_.is_active;
+                (*this).mediator_.is_active_changed(is_active, reason)
+            };
 //|     }
         }
 //| }

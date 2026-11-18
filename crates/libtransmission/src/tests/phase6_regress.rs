@@ -30,8 +30,8 @@ fn p6_alt_speed_time_end_out_of_range_does_not_hang() {
     for (begin, end) in [(540usize, usize::MAX), (usize::MAX, 1020usize), (usize::MAX, usize::MAX), (540, 1440)] {
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
-            let mut mediator = P6Mediator { now: 666 };
-            let mut alt_speeds = tr_session_alt_speeds::new(&mut mediator);
+            let mediator = P6Mediator { now: 666 };
+            let mut alt_speeds = tr_session_alt_speeds::new(Box::new(mediator));
             alt_speeds.set_start_minute(begin);
             alt_speeds.set_end_minute(end);
             let _ = tx.send((alt_speeds.start_minute(), alt_speeds.end_minute()));
@@ -95,8 +95,8 @@ fn p6_json_non_finite_double_is_valid_json() {
 #[test]
 fn p6_alt_speed_time_end_1440_keeps_last_minute_of_day() {
     let sunday_2359 = SessionAltSpeedsTest::midnightSundayMorning() + 23 * 3600 + 59 * 60;
-    let mut mediator = P6Mediator { now: sunday_2359 };
-    let mut alt_speeds = tr_session_alt_speeds::new(&mut mediator);
+    let mediator = P6Mediator { now: sunday_2359 };
+    let mut alt_speeds = tr_session_alt_speeds::new(Box::new(mediator));
     alt_speeds.set_scheduler_enabled(true);
     alt_speeds.set_weekdays(TR_SCHED_ALL);
     alt_speeds.set_start_minute(540);

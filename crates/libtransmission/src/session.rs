@@ -8081,7 +8081,8 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
     let queue_mediator = tr_session__QueueMediator::new(std::ptr::null_mut());
     let torrent_queue = tr_torrent_queue::new(&queue_mediator);
     let mut alt_speed_mediator = tr_session__AltSpeedMediator::new(std::ptr::null_mut());
-    let alt_speeds = tr_session_alt_speeds::new(&mut alt_speed_mediator);
+    // [deviation: session.590] SESSION-B11: the alt-speeds object owns its own mediator (a placeholder here, re-created below)
+    let alt_speeds = tr_session_alt_speeds::new(Box::new(tr_session__AltSpeedMediator::new(std::ptr::null_mut())));
 
     let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
         config_dir_: config_dir.to_vec(),
@@ -8159,7 +8160,8 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
         (*this).torrent_queue_mediator_ = tr_session__QueueMediator::new(this);
         (*this).torrent_queue_ = tr_torrent_queue::new(&(*this).torrent_queue_mediator_);
         (*this).alt_speed_mediator_ = tr_session__AltSpeedMediator::new(this);
-        (*this).alt_speeds_ = tr_session_alt_speeds::new(&mut (*this).alt_speed_mediator_);
+        // [deviation: session.590] SESSION-B11: owned mediator
+        (*this).alt_speeds_ = tr_session_alt_speeds::new(Box::new(tr_session__AltSpeedMediator::new(this)));
         (*this).port_forwarding_mediator_ = tr_session__PortForwardingMediator::new(this);
         (*this).port_forwarding_ = <dyn tr_port_forwarding>::create(&mut (*this).port_forwarding_mediator_);
         (*this).ip_cache_mediator_ = tr_session__IPCacheMediator::new(this);
