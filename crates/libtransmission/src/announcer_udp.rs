@@ -345,11 +345,11 @@ struct tau_scrape_request {
 impl tau_announce_data {
     pub fn new(on_response: tr_announce_response_func) -> Self {
         let mut this = Self {
-            succeeded_: false,
-            failed_responses_: None,
-            on_response_: on_response,
-            requests_sent_count_: 0,
-            requests_answered_count_: 0,
+            succeeded_: std::cell::Cell::new(false),
+            failed_responses_: std::cell::RefCell::new(None),
+            on_response_: std::cell::RefCell::new(on_response),
+            requests_sent_count_: std::cell::Cell::new(0),
+            requests_answered_count_: std::cell::Cell::new(0),
         };
 //|     }
         this
@@ -358,21 +358,24 @@ impl tau_announce_data {
 //|     constexpr void inc_request_sent_count() noexcept
 //|     {
 impl tau_announce_data {
-    pub fn inc_request_sent_count(&mut self) {
+    pub fn inc_request_sent_count(&self) {
 //|         ++requests_sent_count_;
-        self.requests_sent_count_ = self.requests_sent_count_.wrapping_add(1);
+        self.requests_sent_count_.set(self.requests_sent_count_.get().wrapping_add(1));
 //|     }
     } }
 //|
 //|     void on_response(tr_announce_response&& response, bool is_success)
 //|     {
 impl tau_announce_data {
-    pub fn on_response(&mut self, response: tr_announce_response, is_success: bool) {
+    // [deviation: announcer_udp.uns04] UNS-04: the data is session-thread state shared by `Rc` between the requests of one
+    // announce, so every field is a cell and there is no `&mut` to alias. The callback (and the stored failure
+    // response) is taken out of its cell for the call, so no `RefCell` borrow spans the callback.
+    pub fn on_response(&self, response: tr_announce_response, is_success: bool) {
 //|         TR_ASSERT(on_response_);
-        TR_ASSERT!(self.on_response_.is_some());
+        TR_ASSERT!(self.on_response_.borrow().is_some());
 //|         if (!on_response_)
 //|         {
-        if self.on_response_.is_none() {
+        if self.on_response_.borrow().is_none() {
 //|             return;
             return;
 //|         }
@@ -380,39 +383,50 @@ impl tau_announce_data {
 //|
 //|         auto const got_all_responses = ++requests_answered_count_ == requests_sent_count_;
         let got_all_responses = {
-            self.requests_answered_count_ = self.requests_answered_count_.wrapping_add(1);
-            self.requests_answered_count_
-        } == self.requests_sent_count_;
+            self.requests_answered_count_.set(self.requests_answered_count_.get().wrapping_add(1));
+            self.requests_answered_count_.get()
+        } == self.requests_sent_count_.get();
 //|
 //|         if (is_success)
 //|         {
         if is_success {
 //|             on_response_(response);
-            (self.on_response_.as_mut().unwrap())(&response);
+            self.call_on_response(&response);
 //|             succeeded_ = true;
-            self.succeeded_ = true;
+            self.succeeded_.set(true);
 //|         }
 //|         else if (!succeeded_)
 //|         {
-        } else if !self.succeeded_ {
+        } else if !self.succeeded_.get() {
 //|             if (!failed_responses_ || tr_announce_response::compare_failed(*failed_responses_, response) < 0)
 //|             {
-            if self.failed_responses_.is_none() || tr_announce_response::compare_failed(self.failed_responses_.as_ref().unwrap(), &response) < 0 {
+            let mut failed = self.failed_responses_.borrow_mut();
+            if failed.is_none() || tr_announce_response::compare_failed(failed.as_ref().unwrap(), &response) < 0 {
 //|                 failed_responses_ = std::move(response);
-                self.failed_responses_ = Some(response);
+                *failed = Some(response);
 //|             }
             }
 //|
 //|             if (got_all_responses)
 //|             {
+            drop(failed);
             if got_all_responses {
 //|                 on_response_(*failed_responses_);
-                (self.on_response_.as_mut().unwrap())(self.failed_responses_.as_ref().unwrap());
+                let failed = self.failed_responses_.borrow_mut().take().unwrap();
+                self.call_on_response(&failed);
+                *self.failed_responses_.borrow_mut() = Some(failed);
 //|             }
             }
 //|         }
         }
 //|     }
+    }
+    fn call_on_response(&self, response: &tr_announce_response) {
+        let mut cb = self.on_response_.borrow_mut().take();
+        if let Some(f) = cb.as_mut() {
+            f(response);
+        }
+        *self.on_response_.borrow_mut() = cb;
     } }
 //|
 //| private:
@@ -433,11 +447,11 @@ impl tau_announce_data {
 //| };
 #[repr(C)]
 struct tau_announce_data {
-    succeeded_: bool,
-    failed_responses_: Option<tr_announce_response>,
-    on_response_: tr_announce_response_func,
-    requests_sent_count_: u8,
-    requests_answered_count_: u8,
+    succeeded_: std::cell::Cell<bool>,
+    failed_responses_: std::cell::RefCell<Option<tr_announce_response>>,
+    on_response_: std::cell::RefCell<tr_announce_response_func>,
+    requests_sent_count_: std::cell::Cell<u8>,
+    requests_answered_count_: std::cell::Cell<u8>,
 }
 //|
 //| struct tau_announce_request
@@ -451,7 +465,7 @@ struct tau_announce_data {
 //|         , data_{ std::move(data) }
 //|     {
 impl tau_announce_request {
-    pub fn new(ip_protocol_in: tr_address_type, announce_ip: Option<tr_address>, r#in: &tr_announce_request, data: shim::SharedPtr<tau_announce_data>) -> Self {
+    pub fn new(ip_protocol_in: tr_address_type, announce_ip: Option<tr_address>, r#in: &tr_announce_request, data: std::rc::Rc<tau_announce_data>) -> Self {
         let mut this = Self {
             payload: PayloadBuffer::new(),
             ip_protocol: ip_protocol_in,
@@ -507,8 +521,7 @@ impl tau_announce_request {
         this.payload.add_port(r#in.port);
 //|
 //|         data_->inc_request_sent_count();
-        // SAFETY: data_ is the tau_announce_data this request answers to, and it is alive while the request holds it, as upstream.
-        unsafe { (*this.data_.get()).inc_request_sent_count() };
+        this.data_.inc_request_sent_count();
 //|     }
         this
     } }
@@ -518,7 +531,8 @@ impl tau_announce_request {
 impl tau_announce_request {
     pub fn has_callback(&self) -> bool {
 //|         return !!data_;
-        return !self.data_.is_null();
+        // [deviation: announcer_udp.uns04] an `Rc` is never null and data_ is never reset, so the request always has its callback data
+        return true;
 //|     }
     } }
 //|
@@ -533,8 +547,7 @@ impl tau_announce_request {
 //|         response.errmsg = errmsg;
         self.response.errmsg = errmsg.to_vec();
 //|         data_->on_response(std::move(response), false);
-        // SAFETY: data_ is the tau_announce_data this request answers to, and it is alive while the request holds it, as upstream.
-        unsafe { (*self.data_.get()).on_response(std::mem::take(&mut self.response), false) };
+        self.data_.on_response(std::mem::take(&mut self.response), false);
 //|     }
     } }
 //|
@@ -586,8 +599,7 @@ impl tau_announce_request {
 //|             }
             }
 //|             data_->on_response(std::move(response), true);
-            // SAFETY: data_ is the tau_announce_data this request answers to, and it is alive while the request holds it, as upstream.
-            unsafe { (*self.data_.get()).on_response(std::mem::take(&mut self.response), true) };
+            self.data_.on_response(std::mem::take(&mut self.response), true);
 //|         }
 //|         else
 //|         {
@@ -691,7 +703,7 @@ struct tau_announce_request {
     pub transaction_id: tau_transaction_t,
     pub response: tr_announce_response,
     created_at_: i64,
-    data_: shim::SharedPtr<tau_announce_data>,
+    data_: std::rc::Rc<tau_announce_data>,
 }
 
 //|
@@ -1480,7 +1492,7 @@ impl tr_announcer_udp_impl {
         }
 //|
 //|         auto const data = std::make_shared<tau_announce_data>(std::move(on_response));
-        let data = shim::make_shared(tau_announce_data::new(on_response));
+        let data = std::rc::Rc::new(tau_announce_data::new(on_response));
 //|         for (ipp_t ipp = 0; ipp < NUM_TR_AF_INET_TYPES; ++ipp)
 //|         {
         let mut ipp: ipp_t = 0;
@@ -2087,7 +2099,7 @@ mod bug25_tests {
         let request = tr_announce_request::new();
         for &family in families {
             let calls = calls.clone();
-            let data = shim::make_shared(tau_announce_data::new(Some(Box::new(move |response: &tr_announce_response| {
+            let data = std::rc::Rc::new(tau_announce_data::new(Some(Box::new(move |response: &tr_announce_response| {
                 calls.borrow_mut().push(response.did_connect);
             }))));
             tracker.announces.push_back(tau_announce_request::new(family, None, &request, data));

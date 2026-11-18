@@ -128,6 +128,21 @@ impl<T: ?Sized> SharedPtr<T> {
             guard: None,
         }
     }
+    /// `from_box` for a box built by `f` from the weak handle of the pointer under construction
+    /// (`enable_shared_from_this`, UNS-04): the pointee stays at the box's address.
+    pub fn from_box_cyclic(f: impl FnOnce(&WeakPtr<T>) -> Box<T>) -> Self {
+        let a = Arc::new_cyclic(|w: &Weak<UnsafeCell<Box<T>>>| {
+            let weak = WeakPtr {
+                inner: Some(WeakSlot::Boxed(w.clone())),
+                guard: None,
+            };
+            UnsafeCell::new(f(&weak))
+        });
+        SharedPtr {
+            inner: Some(Slot::Boxed(a)),
+            guard: None,
+        }
+    }
     /// The inner `Arc`; panics on a pointer made by `with_deleter` (its deleter would be lost)
     /// or by `from_box` (its storage is a box).
     pub fn into_arc(self) -> Option<Arc<UnsafeCell<T>>> {
@@ -347,21 +362,18 @@ pub fn make_shared<T>(v: T) -> SharedPtr<T> {
     }
 }
 
-/// `std::enable_shared_from_this<T>`: the type stores a `weak_this` field.
-pub trait EnableSharedFromThis: Sized {
-    fn weak_this_mut(&mut self) -> &mut WeakPtr<Self>;
-}
-
-/// `make_shared` for a type deriving `enable_shared_from_this`: fills `weak_this`
-/// (`shared_from_this()` is then `self.weak_this.lock()`).
-pub fn make_shared_esft<T: EnableSharedFromThis>(v: T) -> SharedPtr<T> {
-    let sp = make_shared(v);
-    let weak = sp.downgrade();
-    // SAFETY: the pointer is fresh and no other reference exists yet.
-    unsafe {
-        *(*sp.get()).weak_this_mut() = weak;
-    }
-    sp
+/// `std::make_shared<T>` for a type deriving `enable_shared_from_this` (UNS-04): `f` receives the
+/// weak handle of the pointer being built (it expires until `f` returns) and stores it in the
+/// value, so no unsafe write into a half-built pointer is needed (`Arc::new_cyclic`).
+pub fn make_shared_cyclic<T>(f: impl FnOnce(&WeakPtr<T>) -> T) -> SharedPtr<T> {
+    let a = Arc::new_cyclic(|w: &Weak<UnsafeCell<T>>| {
+        let weak = WeakPtr {
+            inner: Some(WeakSlot::Direct(w.clone())),
+            guard: None,
+        };
+        UnsafeCell::new(f(&weak))
+    });
+    SharedPtr::from_arc(a)
 }
 
 /// Marks a value as `Send` although it holds raw pointers (R4.19).
@@ -570,13 +582,8 @@ mod tests {
             weak_this: WeakPtr<P>,
             v: i32,
         }
-        impl EnableSharedFromThis for P {
-            fn weak_this_mut(&mut self) -> &mut WeakPtr<P> {
-                &mut self.weak_this
-            }
-        }
-        let sp = make_shared_esft(P {
-            weak_this: WeakPtr::new(),
+        let sp = make_shared_cyclic(|w| P {
+            weak_this: w.clone(),
             v: 3,
         });
         // SAFETY: single thread.
@@ -584,6 +591,24 @@ mod tests {
         assert!(again.ptr_eq(&sp));
         // SAFETY: single thread.
         assert_eq!(unsafe { (*again.get()).v }, 3);
+    }
+
+    #[test]
+    fn box_cyclic_keeps_address_and_weak_expired_inside() {
+        struct P {
+            weak_this: WeakPtr<P>,
+            expired_inside: bool,
+        }
+        let sp = SharedPtr::from_box_cyclic(|w| {
+            Box::new(P {
+                weak_this: w.clone(),
+                expired_inside: w.lock().is_null(),
+            })
+        });
+        // SAFETY: single thread.
+        let p = unsafe { &*sp.get() };
+        assert!(p.expired_inside);
+        assert!(p.weak_this.lock().ptr_eq(&sp));
     }
 
     #[test]

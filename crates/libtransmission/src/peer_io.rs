@@ -951,45 +951,46 @@ impl tr_peerIo {
 //|     auto const io = std::shared_ptr<tr_peerIo>{
 //|         new tr_peerIo{ session, std::move(socket), parent, info_hash, is_incoming, is_seed }
 //|     };
-        let io = shim::SharedPtr::from_box(tr_peerIo::new(session, socket, parent, info_hash, is_incoming, is_seed));
         // [deviation: peer_io.101]
-        // SAFETY: io owns the object just built and no other reference to it exists yet.
-        unsafe { (*io.get()).weak_this = io.downgrade(); }
+        // weak_this, the bandwidth's peer link and the flush callback are set while the object is built
+        // (`Arc::new_cyclic`; UNS-04), so none of them needs a raw write into the finished pointer.
+        let mut bandwidth_ptr: *mut tr_bandwidth = std::ptr::null_mut();
+        let io = shim::SharedPtr::from_box_cyclic(|weak_this| {
+            let mut b = tr_peerIo::new(session, socket, parent, info_hash, is_incoming, is_seed);
+            b.weak_this = weak_this.clone();
 //|     io->bandwidth().set_peer(io);
-        // SAFETY: io owns the live object built above.
-        unsafe { (*io.get()).bandwidth__2().set_peer(io.downgrade()); }
+            b.bandwidth__2().set_peer(weak_this.clone());
 //|     io->flush_outbuf_trigger_->set_callback(
 //|         [weak = io->weak_from_this()]
-        // SAFETY: io owns the live object built above.
-        let weak = unsafe { (*io.get()).weak_this.clone() };
+            let weak = weak_this.clone();
 //|         {
-        let flush_cb: Box<dyn FnMut()> = Box::new(move || {
+            let flush_cb: Box<dyn FnMut()> = Box::new(move || {
 //|             // https://github.com/transmission/transmission/issues/7307
 //|             static auto constexpr MinPayloadSize = 128U;
-            const MinPayloadSize: u32 = 128;
+                const MinPayloadSize: u32 = 128;
 //|
 //|             if (auto const ptr = weak.lock())
 //|             {
-            { let ptr = weak.lock(); if ptr.is_some() {
+                { let ptr = weak.lock(); if ptr.is_some() {
 //|                 if (ptr->outbuf_.size() >= MinPayloadSize)
 //|                 {
-                // SAFETY: ptr keeps the object alive for the duration of the call, as upstream.
-                if unsafe { (*ptr.get()).outbuf_.size() } >= MinPayloadSize as usize {
-//|                     ptr->try_write(SIZE_MAX);
                     // SAFETY: ptr keeps the object alive for the duration of the call, as upstream.
-                    unsafe { tr_peerIo::try_write(ptr.get(), usize::MAX); }
+                    if unsafe { (*ptr.get()).outbuf_.size() } >= MinPayloadSize as usize {
+//|                     ptr->try_write(SIZE_MAX);
+                        // SAFETY: ptr keeps the object alive for the duration of the call, as upstream (re-entrant: stays raw, UNS-04).
+                        unsafe { tr_peerIo::try_write(ptr.get(), usize::MAX); }
 //|                 }
-                }
+                    }
 //|             }
-            } }
+                } }
 //|         });
+            });
+            b.flush_outbuf_trigger_.as_mut().unwrap().set_callback(flush_cb);
+            bandwidth_ptr = b.bandwidth__2();
+            b
         });
-        // SAFETY: io owns the live object built above.
-        unsafe { (*io.get()).flush_outbuf_trigger_.as_mut().unwrap().set_callback(flush_cb); }
 //|     tr_logAddTraceIo(io, fmt::format("bandwidth is {}; its parent is {}", fmt::ptr(&io->bandwidth()), fmt::ptr(parent)));
         // SAFETY: io owns the live object built above.
-        let bandwidth_ptr: *mut tr_bandwidth = unsafe { (*io.get()).bandwidth__2() };
-        // SAFETY: as above.
         let io_ref = unsafe { &*io.get() };
         // [deviation: peer_io.102]
         tr_logAddTraceIo!(io_ref, bformat!("bandwidth is {:p}; its parent is {:p}", bandwidth_ptr, parent.map_or(std::ptr::null(), |p| p as *const tr_bandwidth)));

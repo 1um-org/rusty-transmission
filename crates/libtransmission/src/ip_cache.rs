@@ -481,17 +481,11 @@ return None;
 //|     : mediator_{ mediator_in }
 //|     , upkeep_timers_{ mediator_in.timer_maker().create(), mediator_in.timer_maker().create() }
 //| {
-impl EnableSharedFromThis for tr_ip_cache {
-    fn weak_this_mut(&mut self) -> &mut WeakPtr<Self> {
-        &mut self.weak_this
-    }
-}
-
 impl tr_ip_cache {
 fn new(mediator_in: *mut dyn tr_ip_cache__Mediator) -> SharedPtr<Self> {
 // [deviation: ip_cache.013]
-let sp = SharedPtr::from_box(Box::new(tr_ip_cache {
-    weak_this: WeakPtr::new(),
+let sp = SharedPtr::from_box_cyclic(|weak| Box::new(tr_ip_cache {
+    weak_this: weak.clone(),
     // SAFETY: the caller keeps the mediator valid for the Impl's lifetime (upstream contract); only the borrow lifetime is erased.
     mediator_: unsafe { std::mem::transmute::<*mut (dyn tr_ip_cache__Mediator), *mut (dyn tr_ip_cache__Mediator + 'static)>(mediator_in as *mut dyn tr_ip_cache__Mediator) },
     is_updating_: Default::default(),
@@ -505,8 +499,6 @@ let sp = SharedPtr::from_box(Box::new(tr_ip_cache {
     has_ip_protocol_: [true, true],
     ix_service_: Default::default(),
 }));
-// SAFETY: the pointer is fresh and no other reference exists yet (as make_shared_esft)
-unsafe { *(*sp.get()).weak_this_mut() = sp.downgrade() };
 // SAFETY: sp owns the boxed object; this_ptr is its stable address and stays valid while sp is alive; the timer callbacks only run after create() returns the SharedPtr
 let this_ptr: *mut tr_ip_cache = sp.get();
 //|     static_assert(TR_AF_INET == 0);
