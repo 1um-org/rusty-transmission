@@ -312,7 +312,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `shim/conc.rs:548-554`; `shim/fmt.rs:146-152, 279-300, 316-374`; `shim/strings.rs:46-74, 273-294`; `shim/time.rs:40-212`; `crates/utils/src/remote.rs:1786-1794`.
 - Low · G0, GL (remote formatting), utils tests · none · y · sonnet · M
 
-- Status (C49, D-5500): done on branch C49 (SHIM-B9, SHIM-B10, D-1612 writers); DEV shim.strings.001, shim.fmt.001, tr_getopt.006, daemon.254, daemon.255.
+- Status (C49, D-5500): done on branch C49 (SHIM-B9, SHIM-B10, D-1612 writers); DEV shim.001, shim.002, tr_getopt.006, daemon.254, daemon.255.
 ### BUG-50c test infrastructure: SHIM-B14, B15, B16, B17, B19
 - What: `HELPER_FAILURES` keyed by test id with a `gtest::spawn`; `OnceLock<Result<..>>` fixture setup; fatal asserts before dereferences in `sessionInit`/`quietSettings`/`blockingTorrentVerify`; check `wait_for`, sandbox and fixture writes; RAII cleanup + reported skip on case-insensitive FS.
 - Where: `shim/gtest.rs:60-126, 621-683`; `tests/test_fixtures.rs:298, 330, 631-667, 733, 843-856, 947-969, 1021-1029`; `tests/p6_ue_regress.rs:56-62`.

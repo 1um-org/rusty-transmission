@@ -21,6 +21,7 @@ const ESC_BASE: u32 = 0x10FF00;
 pub struct B<'a>(pub &'a [u8]);
 
 /// The lossless escaped text for `bytes` (what `B`'s Display writes).
+// [deviation: shim.001] SHIM-B10 (BUG-50b): plane-16 argument text is escaped (see __besc)
 pub fn bescape(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len());
     let esc = |out: &mut String, bs: &[u8]| {

@@ -385,6 +385,7 @@ fn apply_spec(mut text: String, spec: &Spec, numeric: bool) -> String {
     let pad = spec.width - len;
     // fmt right-aligns numbers and left-aligns everything else by default (SHIM-B9: by the
     // argument's kind, not by what its text looks like).
+    // [deviation: shim.002] SHIM-B9 (BUG-50b): default alignment by argument kind
     let align = spec.align.unwrap_or(if numeric { '>' } else { '<' });
     let (l, r) = match align {
         '>' => (pad, 0),

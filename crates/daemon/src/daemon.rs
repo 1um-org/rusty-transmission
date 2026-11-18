@@ -679,6 +679,7 @@ fn printMessage(ostream: *mut libc::FILE, now: time_point<system_clock>, level: 
         // SAFETY: ostream is the live FILE* given by the caller; text is a live buffer of text.len() bytes.
         let written = unsafe { libc::fwrite(text.as_ptr() as *const c_void, 1, text.len(), ostream) };
         // D-1612: fmt::print throws on a failed write; the daemon exits non-zero instead.
+        // [deviation: daemon.254] D-1612: failed log-stream fwrite recorded for output_exit_code (BUG-50b)
         if written != text.len() {
             shim::strings::note_output_failure();
         }
@@ -1224,6 +1225,7 @@ impl tr_daemon {
             86 /* 'V' */ => {
 //|             fprintf(stderr, "%s %s\n", MyName, LONG_VERSION_STRING);
                 // [deviation: daemon.159] fprintf(stderr) becomes beprint! (libraries.md §5.1).
+                // [deviation: daemon.255] D-1612: -V write errors are recorded, so a failed stderr write exits 1 (BUG-50b)
                 beprint!("{} {}\n", shim::B(MyName), shim::B(LONG_VERSION_STRING));
 //|             *exit_code = 0;
                 *exit_code = 0;
@@ -2227,6 +2229,7 @@ pub fn main() {
     let cargs: Vec<&std::ffi::CStr> = args.iter().map(|arg| arg.as_c_str()).collect();
     let code = tr_main(&cargs);
     // D-1612: a failed write to stdout/stderr turns success into EXIT_FAILURE.
+    // [deviation: daemon.254] D-1612: a failed stdout/stderr/log write makes the exit status 1 (BUG-50b)
     std::process::exit(libtransmission::shim::strings::output_exit_code(code));
 }
 
