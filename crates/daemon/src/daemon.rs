@@ -888,6 +888,7 @@ impl tr_daemon {
 //|
 //| void tr_daemon::report_status()
 //| {
+// [deviation: daemon.253]
 // BUG-15a (SESSION-B4): the raw speed lives in the session's bandwidth tree, which the session thread mutates; the daemon's timer
 // runs on another thread, so the read is done on the session thread (in place when already there). 0.0 when the session thread does not answer.
 fn raw_speed_on_session_thread(session: *mut tr_session, dir: tr_direction) -> f64 {

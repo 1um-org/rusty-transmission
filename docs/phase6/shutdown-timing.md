@@ -153,3 +153,5 @@ in the daemon; that would be a deliberate deviation from upstream and is not rec
 * The Docker VM, not bare metal; arm64.
 * One removal (`rm -rf` of a scratch glob) was refused by the permission check; I did not retry it and used fresh directories instead. Scratch directories
   stay under the session scratchpad.
+
+**Answer (BUG-54, D-3212).** The cause is the clock, not the web code. `closeImplPart1` stops `now_timer_` (`session.cc:1437`, `now_timer_.reset()`), which is the only thing that advances the cached `tr_time()`. `tr_sessionClose` then calls `web_.startShutdown(10 s)`, which sets its deadline from `tr_time() + 10`, so the deadline is never reached and the curl thread never kills the in-flight stop announce. `closeImplPart2` waits on `web_.is_idle()` until its own 15 s deadline. A silent tracker therefore holds the close for the full 15 s, on both sides, because upstream has the same defect (UB-session-553). The fix is in the Rust port: `WebMediator::now()` reads the wall clock (`session.601`); the same run now returns at about 10 s. Regression test `SessionTest_bug54SessionCloseReturnsAtWebDeadlineWithSilentTracker` (15.55 s before, 10.05 s after).

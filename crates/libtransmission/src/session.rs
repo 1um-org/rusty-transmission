@@ -1906,6 +1906,7 @@ impl tr_session {
 //|     void queue_session_thread(Func&& func, Args&&... args)
 //|     {
 // [deviation: session.053]
+// [deviation: session.603]
 /// BUG-15a (SESSION-B3): the one place that states the cross-thread contract of the session-thread queue. A `SessionPtr`
 /// carries a raw pointer to an object that the session owns (`tr_session`, a torrent, ...) into a closure that is queued
 /// to the session thread. The pointer itself is inert; every dereference is `unsafe` and happens inside that closure,
@@ -4404,6 +4405,7 @@ impl tr_session__WebMediator {
     pub fn run(&self, func: tr_web__FetchDoneFunc, response: tr_web__FetchResponse) {
 //|     session_->run_in_session_thread(std::move(func), std::move(response));
         // SAFETY: session_ is live; run_in_session_thread takes the raw pointer (D-111(a))
+        // [deviation: session.603]
         // BUG-15a: the done function and the response (opaque user_data pointer) come from the curl thread and are used only on the session thread
         // SAFETY: nothing else keeps a copy of func or response; the session thread is the only one to touch them from here on, as upstream
         let payload = unsafe { shim::AssertSend::new((func, response)) };
@@ -4417,6 +4419,7 @@ impl tr_session__WebMediator {
 impl tr_session__WebMediator {
     pub fn now(&self) -> i64 {
 //|     return tr_time();
+        // [deviation: session.601] wall clock for the web deadline (BUG-54)
         // BUG-54: the web shutdown deadline is measured on the wall clock. tr_time() is a cached counter that now_timer_ updates and closeImplPart1 stops, so it froze and the web 10 s deadline never arrived (upstream has the same defect)
         shim::time_now()
 //| }
@@ -5802,6 +5805,7 @@ pub fn tr_sessionSetPeerPort(session: *mut tr_session, hport: u16) {
 //|     if (auto const port = tr_port::from_host(hport); port != session->localPeerPort())
 //|     {
     let port = tr_port::from_host(hport);
+    // [deviation: session.602]
     // BUG-15a (SESSION-B4): the comparison with the current port runs inside the closure, on the session thread, not on the caller's thread
     let session_p = SessionPtr::new(session);
     {
@@ -5838,6 +5842,7 @@ pub fn tr_sessionSetPeerPort(session: *mut tr_session, hport: u16) {
 pub fn tr_sessionGetPeerPort(session: *const tr_session) -> u16 {
 //|     return session != nullptr ? session->localPeerPort().host() : 0U;
     // SAFETY: session is the live session passed by the caller (as upstream)
+    // [deviation: session.602]
     // BUG-15a (SESSION-B4): read under the session lock, which the session-thread writer holds
     if !session.is_null() { unsafe { let _lock = tr_session::unique_lock(session); (*session).localPeerPort().host() } } else { 0 }
 //| }
@@ -6918,6 +6923,7 @@ pub fn tr_sessionSetPexEnabled(session: *mut tr_session, enabled: bool) {
     TR_ASSERT!(!session.is_null());
 //|
 //|     session->settings_.pex_enabled = enabled;
+    // [deviation: session.602]
     // BUG-15a (SESSION-B4): the write goes through the session thread, under the session lock, like every other setter; callers on the session thread run it in place
     let session_p = SessionPtr::new(session);
     // SAFETY: session is live (asserted above, as upstream); the closure runs on the session thread
@@ -6942,6 +6948,7 @@ pub fn tr_sessionIsPexEnabled(session: *const tr_session) -> bool {
     TR_ASSERT!(!session.is_null());
 //|
 //|     return session->allows_pex();
+    // [deviation: session.602]
     // BUG-15a (SESSION-B4): the settings are read under the session lock, the one the session-thread writers hold
     // SAFETY: session is live (asserted above, as upstream)
     unsafe {
@@ -6971,6 +6978,7 @@ pub fn tr_sessionSetDHTEnabled(session: *mut tr_session, enabled: bool) {
 //|
 //|     if (enabled != session->allowsDHT())
 //|     {
+    // [deviation: session.602]
     // BUG-15a (SESSION-B4): the comparison runs inside the closure, on the session thread
     let session_p = SessionPtr::new(session);
     {
@@ -7044,6 +7052,7 @@ pub fn tr_sessionSetUTPEnabled(session: *mut tr_session, enabled: bool) {
 //|     {
 //|         return;
 //|     }
+    // [deviation: session.602]
     // BUG-15a (SESSION-B4): the comparison runs inside the closure, on the session thread
     let session_p = SessionPtr::new(session);
 //|
@@ -7083,6 +7092,7 @@ pub fn tr_sessionSetLPDEnabled(session: *mut tr_session, enabled: bool) {
 //|
 //|     if (enabled != session->allowsLPD())
 //|     {
+    // [deviation: session.602]
     // BUG-15a (SESSION-B4): the comparison runs inside the closure, on the session thread
     let session_p = SessionPtr::new(session);
     {

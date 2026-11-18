@@ -854,6 +854,7 @@ impl tr_web__Impl {
 // [deviation: web.011]
 // SAFETY: the mutex is boxed in the live Impl and only read.
 let mutex: *const shim::Mutex = unsafe { &*(*this).tasks_mutex_ };
+// [deviation: web.028]
 // BUG-15a (NW-B3): the mediator values are read here, before tasks_mutex_ is taken (the mediator may take the session lock; is_idle takes tasks_mutex_ under it)
 // SAFETY: the mediator outlives tr_web (upstream contract).
 let (proxy_snap, v4_snap, v6_snap) = unsafe { ((*(*this).mediator).proxyUrl(), (*(*this).mediator).bind_address_V4(), (*(*this).mediator).bind_address_V6()) };
@@ -875,6 +876,7 @@ let mut task = unsafe { tr_web__Impl__Task::new(this, options) };
 task.proxy_url_ = proxy_snap;
 task.bind_v4_ = v4_snap;
 task.bind_v6_ = v6_snap;
+// [deviation: web.027]
 // BUG-40 (NW-B2): a task without an easy handle (URL that does not parse, or curl_easy_init failed) can never be driven by libcurl; it completes at once with status 0 and did_connect false, outside tasks_mutex_ (the done function may call fetch)
 if task.easy().is_null() {
 drop(lock);
@@ -896,6 +898,7 @@ impl tr_web__Impl {
     // SAFETY: this is the live Impl; only the two list fields are read, under tasks_mutex_ (BUG-15a, UB-web-002).
     pub unsafe fn is_idle(this: *const tr_web__Impl) -> bool {
 //|         return std::empty(queued_tasks_) && std::empty(running_tasks_);
+// [deviation: web.028]
 // [upstream-bug: UB-web-002] fixed here (BUG-15a): the lists are read under tasks_mutex_
 // SAFETY: this is the live Impl (see the function note above); tasks_mutex_ is boxed in it and the guard lives only for this read.
 let _lock = unsafe { (*this).tasks_mutex_.lock() };
@@ -1219,6 +1222,7 @@ pub struct tr_web__Impl__Task {
     pub response: tr_web__FetchResponse,
     options_: tr_web__FetchOptions,
     easy_: *mut CURL,
+    // [deviation: web.028]
     // BUG-15a (NW-B3): proxy and bind addresses, read from the mediator by `fetch` on the caller's thread, so that the curl thread never calls into the session for them
     proxy_url_: Option<Vec<u8>>,
     bind_v4_: Option<Vec<u8>>,
@@ -1688,6 +1692,7 @@ let _ = unsafe { curl_easy_setopt(e, CURLOPT_COOKIEFILE, shim::c_str(file).as_pt
 //|         if (auto const& proxy_url = mediator.proxyUrl(); proxy_url)
 //|         {
 {
+// [deviation: web.028]
 // BUG-15a (NW-B3): the proxy URL was snapshotted by fetch
 let proxy_url = task.proxy_url_.clone();
 if proxy_url.is_some() {
@@ -1871,6 +1876,7 @@ let multi = curl_helpers::multi_unique_ptr::new(unsafe { curl_multi_init() });
 //|
 //|         auto repeats = unsigned{};
 let mut repeats: u32 = 0;
+// [deviation: web.027]
 // BUG-40 (NW-B2): without a multi handle no task can run; tasks queued meanwhile are failed at once
 if multi.get().is_null() {
 tr_logAddError!(b"curl_multi_init failed; web requests will fail".to_vec());
@@ -1946,6 +1952,7 @@ break;
 //|                 }
 }
 //|
+// [deviation: web.027]
 // BUG-40 (NW-B2): no multi handle, so nothing queued can run: take the queued tasks out to fail them below, outside the lock
 if multi.get().is_null() {
 // SAFETY: this is the live Impl and the lock is held, which guards queued_tasks_.

@@ -583,7 +583,7 @@ CORRECTION UB-magnet_metainfo-002 | the consumer is torrents.cc:50, which return
 - what: is_idle() and the running_tasks_ test at curlThreadFunc read the task lists without tasks_mutex_ while other threads modify them.
 - why-bug: unsynchronised concurrent access is a data race.
 - translated-as: faithful behaviour
-- status: open
+- status: fixed in audit (BUG-15a)
 
 CORRECTION UB-web-001 | rust path is crates/libtransmission/src/web.rs (parts reassembled, D-059); anchor is unchanged. status stays open.
 CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts reassembled, D-059). anchors are now `// [upstream-bug: UB-web-002]` above the is_idle return in impl tr_web__Impl (web.cc:259-262) and above the running-task test in curlThreadFunc's deadline loop (web.cc:736). status stays open.
@@ -1028,3 +1028,8 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 ## Fixed in audit (BUG-07)
 - UB-bandwidth-001: fixed in audit (BUG-07, D-3220). The rate-window cutoff used `now - interval` on an unsigned value; it is now `saturating_sub`, so a small now counts the recent bytes instead of wrapping. Test Bug07Regress_speed_window_with_small_now_counts_recent_bytes. DEV bandwidth.008.
 - UB-bandwidth-002: fixed in audit (BUG-07, D-3220). set_parent walks the whole parent chain and refuses a link that would form a cycle of any depth, in release builds too. Test Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level. DEV bandwidth.009.
+## Fixed in audit (BUG-15a, BUG-40, BUG-54)
+- UB-web-002: fixed in audit (BUG-15a, D-3210). is_idle takes tasks_mutex_ (is_idle_locked for the callers that hold it); the running-task test in the curl thread's deadline loop stays as is (only the curl thread mutates running_tasks_). DEV web.028.
+- NW-B2: fixed in audit (BUG-40, D-3211). A task with no easy handle (unparsable URL, failed curl_easy_init) was queued forever; it now completes at once with status 0. A null curl_multi_init fails the queued tasks. Test bug40_regress::bug40_unparsable_url_completes_at_once_with_status_0. DEV web.027.
+- NW-B3: fixed in audit (BUG-15a, D-3210). fetch reads the proxy and bind addresses from the mediator before tasks_mutex_, so the curl thread no longer calls into the session. DEV web.028.
+- UB-session-553: fixed in audit (BUG-54, D-3212). WebMediator::now() used tr_time(), a cached counter that closeImplPart1 stops (now_timer_.reset()). The web shutdown deadline (startShutdown 10 s) was then never reached and tr_sessionClose waited the full 15 s with a silent tracker. Now the wall clock. Test SessionTest_bug54SessionCloseReturnsAtWebDeadlineWithSilentTracker. DEV session.601.
