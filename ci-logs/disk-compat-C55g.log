@@ -1,0 +1,58 @@
+    Finished `release` profile [optimized] target(s) in 0.16s
+prep done: /Users/amartins/Desktop/1um/rusty-transmission/target/wt/C55-gate/target/disk-compat/init
+[A-ref] ref populate: exited exit=0 oom=false started=2026-11-18T22:46:32.422573753Z finished=2026-11-18T22:46:40.305145688Z
+populate: 85 calls, 0 failed
+scenario rc=0
+[A-rust] rust populate: exited exit=0 oom=false started=2026-11-18T22:46:40.822751036Z finished=2026-11-18T22:46:48.69625709Z
+populate: 85 calls, 0 failed
+scenario rc=0
+[B-ref-by-ref] ref views: exited exit=0 oom=false started=2026-11-18T22:46:49.607384929Z finished=2026-11-18T22:47:05.524526059Z
+views: 4 calls, 0 failed
+scenario rc=0
+[B-ref-by-rust] rust views: exited exit=0 oom=false started=2026-11-18T22:47:06.407769246Z finished=2026-11-18T22:47:22.467468792Z
+views: 4 calls, 0 failed
+scenario rc=0
+[B-rust-by-ref] ref views: exited exit=0 oom=false started=2026-11-18T22:47:22.944320152Z finished=2026-11-18T22:47:38.808335046Z
+views: 4 calls, 0 failed
+scenario rc=0
+[B-rust-by-rust] rust views: exited exit=0 oom=false started=2026-11-18T22:47:39.350323803Z finished=2026-11-18T22:47:55.200917231Z
+views: 4 calls, 0 failed
+scenario rc=0
+[C-ref-rust-ref] ref views: exited exit=0 oom=false started=2026-11-18T22:47:55.819359288Z finished=2026-11-18T22:48:11.661172125Z
+views: 4 calls, 0 failed
+scenario rc=0
+[C-rust-ref-rust] rust views: exited exit=0 oom=false started=2026-11-18T22:48:12.134272319Z finished=2026-11-18T22:48:27.945865279Z
+views: 4 calls, 0 failed
+scenario rc=0
+[cold1-ref-by-ref] ref views: exited exit=0 oom=false started=2026-11-18T22:48:28.644240633Z finished=2026-11-18T22:48:29.60636894Z
+views: 4 calls, 0 failed
+scenario rc=0
+[cold1-ref-by-rust] rust views: exited exit=0 oom=false started=2026-11-18T22:48:30.301128459Z finished=2026-11-18T22:48:31.358229085Z
+views: 4 calls, 0 failed
+scenario rc=0
+[cold1-rust-by-ref] ref views: exited exit=0 oom=false started=2026-11-18T22:48:31.87237612Z finished=2026-11-18T22:48:32.836556743Z
+views: 4 calls, 0 failed
+scenario rc=0
+[cold1-rust-by-rust] rust views: exited exit=0 oom=false started=2026-11-18T22:48:33.433590117Z finished=2026-11-18T22:48:34.4301618Z
+views: 4 calls, 0 failed
+scenario rc=0
+[cold2-by-ref] ref views: exited exit=0 oom=false started=2026-11-18T22:48:35.391214594Z finished=2026-11-18T22:48:36.921253921Z
+views: 4 calls, 0 failed
+scenario rc=0
+[cold2-by-rust] rust views: exited exit=0 oom=false started=2026-11-18T22:48:37.845251515Z finished=2026-11-18T22:48:39.038743923Z
+views: 4 calls, 0 failed
+scenario rc=0
+[cold3-by-ref] ref views: exited exit=0 oom=false started=2026-11-18T22:48:40.069501563Z finished=2026-11-18T22:48:56.277480604Z
+views: 4 calls, 0 failed
+scenario rc=0
+[cold3-by-rust] rust views: exited exit=0 oom=false started=2026-11-18T22:48:57.08071744Z finished=2026-11-18T22:49:13.257186683Z
+views: 4 calls, 0 failed
+scenario rc=0
+[cold4-by-ref] ref views: exited exit=0 oom=false started=2026-11-18T22:49:13.90710349Z finished=2026-11-18T22:49:29.937603835Z
+views: 4 calls, 0 failed
+scenario rc=0
+[cold4-by-rust] rust views: exited exit=0 oom=false started=2026-11-18T22:49:30.651132874Z finished=2026-11-18T22:49:46.675237474Z
+views: 4 calls, 0 failed
+scenario rc=0
+wrote /Users/amartins/Desktop/1um/rusty-transmission/target/wt/C55-gate/ci-logs/disk-compat-p4.log /Users/amartins/Desktop/1um/rusty-transmission/target/wt/C55-gate/ci-logs/disk-compat-p4-results.json
+file pairs with differences: 57; view differences: 41
