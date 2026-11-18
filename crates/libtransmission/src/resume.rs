@@ -1633,7 +1633,7 @@ fields_loaded |= SequentialDownloadFromPiece;
 //|     if ((fields_to_load & tr_resume::Peers) != 0)
 //|     {
 if (fields_to_load & Peers) != 0 {
-//|         fields_loaded |= load_peers(map, helper.tor_mut());
+//|         fields_loaded |= load_peers(map, tor);
 fields_loaded |= load_peers(map, helper.tor_mut());
 //|     }
 }
@@ -1644,7 +1644,7 @@ fields_loaded |= load_peers(map, helper.tor_mut());
 //|     if ((fields_to_load & tr_resume::Filenames) != 0)
 //|     {
 if (fields_to_load & Filenames) != 0 {
-//|         fields_loaded |= load_filenames(map, helper.tor_mut());
+//|         fields_loaded |= load_filenames(map, tor);
 fields_loaded |= load_filenames(map, helper.tor_mut());
 //|     }
 }
@@ -1655,7 +1655,7 @@ fields_loaded |= load_filenames(map, helper.tor_mut());
 //|     if ((fields_to_load & tr_resume::Progress) != 0)
 //|     {
 if (fields_to_load & Progress) != 0 {
-//|         fields_loaded |= load_progress(map, helper);
+//|         fields_loaded |= load_progress(map, tor, helper);
 fields_loaded |= load_progress(map, helper);
 //|     }
 }
@@ -1663,7 +1663,7 @@ fields_loaded |= load_progress(map, helper);
 //|     if (!tor->is_done() && (fields_to_load & tr_resume::FilePriorities) != 0)
 //|     {
 if !helper.tor_mut().is_done() && (fields_to_load & FilePriorities) != 0 {
-//|         fields_loaded |= load_file_priorities(map, helper.tor_mut());
+//|         fields_loaded |= load_file_priorities(map, tor);
 fields_loaded |= load_file_priorities(map, helper.tor_mut());
 //|     }
 }
@@ -1671,7 +1671,7 @@ fields_loaded |= load_file_priorities(map, helper.tor_mut());
 //|     if ((fields_to_load & tr_resume::Dnd) != 0)
 //|     {
 if (fields_to_load & Dnd) != 0 {
-//|         fields_loaded |= load_dnd(map, helper.tor_mut());
+//|         fields_loaded |= load_dnd(map, tor);
 fields_loaded |= load_dnd(map, helper.tor_mut());
 //|     }
 }
@@ -1679,7 +1679,7 @@ fields_loaded |= load_dnd(map, helper.tor_mut());
 //|     if ((fields_to_load & tr_resume::Speedlimit) != 0)
 //|     {
 if (fields_to_load & Speedlimit) != 0 {
-//|         fields_loaded |= load_speed_limits(map, helper.tor_mut());
+//|         fields_loaded |= load_speed_limits(map, tor);
 fields_loaded |= load_speed_limits(map, helper.tor_mut());
 //|     }
 }
@@ -1687,7 +1687,7 @@ fields_loaded |= load_speed_limits(map, helper.tor_mut());
 //|     if ((fields_to_load & tr_resume::Ratiolimit) != 0)
 //|     {
 if (fields_to_load & Ratiolimit) != 0 {
-//|         fields_loaded |= load_ratio_limits(map, helper.tor_mut());
+//|         fields_loaded |= load_ratio_limits(map, tor);
 fields_loaded |= load_ratio_limits(map, helper.tor_mut());
 //|     }
 }
@@ -1695,7 +1695,7 @@ fields_loaded |= load_ratio_limits(map, helper.tor_mut());
 //|     if ((fields_to_load & tr_resume::Idlelimit) != 0)
 //|     {
 if (fields_to_load & Idlelimit) != 0 {
-//|         fields_loaded |= load_idle_limits(map, helper.tor_mut());
+//|         fields_loaded |= load_idle_limits(map, tor);
 fields_loaded |= load_idle_limits(map, helper.tor_mut());
 //|     }
 }
@@ -1703,7 +1703,7 @@ fields_loaded |= load_idle_limits(map, helper.tor_mut());
 //|     if ((fields_to_load & tr_resume::Name) != 0)
 //|     {
 if (fields_to_load & Name) != 0 {
-//|         fields_loaded |= load_name(map, helper.tor_mut());
+//|         fields_loaded |= load_name(map, tor);
 fields_loaded |= load_name(map, helper.tor_mut());
 //|     }
 }
@@ -1711,7 +1711,7 @@ fields_loaded |= load_name(map, helper.tor_mut());
 //|     if ((fields_to_load & tr_resume::Labels) != 0)
 //|     {
 if (fields_to_load & Labels) != 0 {
-//|         fields_loaded |= load_labels(map, helper.tor_mut());
+//|         fields_loaded |= load_labels(map, tor);
 fields_loaded |= load_labels(map, helper.tor_mut());
 //|     }
 }
@@ -1719,7 +1719,7 @@ fields_loaded |= load_labels(map, helper.tor_mut());
 //|     if ((fields_to_load & tr_resume::Group) != 0)
 //|     {
 if (fields_to_load & Group) != 0 {
-//|         fields_loaded |= load_group(map, helper.tor_mut());
+//|         fields_loaded |= load_group(map, tor);
 fields_loaded |= load_group(map, helper.tor_mut());
 //|     }
 }
@@ -1827,7 +1827,7 @@ return ret;
 //|     tr_ctor const& ctor)
 //| {
 fn use_mandatory_fields(helper: &mut tr_torrent__ResumeHelper, fields: fields_t, ctor: &tr_ctor) -> fields_t {
-//|     return set_from_ctor(helper, fields, ctor, TR_FORCE);
+//|     return set_from_ctor(tor, helper, fields, ctor, TR_FORCE);
 return set_from_ctor(helper, fields, ctor, TR_FORCE);
 //| }
 }
@@ -1839,7 +1839,7 @@ return set_from_ctor(helper, fields, ctor, TR_FORCE);
 //|     tr_ctor const& ctor)
 //| {
 fn use_fallback_fields(helper: &mut tr_torrent__ResumeHelper, fields: fields_t, ctor: &tr_ctor) -> fields_t {
-//|     return set_from_ctor(helper, fields, ctor, TR_FALLBACK);
+//|     return set_from_ctor(tor, helper, fields, ctor, TR_FALLBACK);
 return set_from_ctor(helper, fields, ctor, TR_FALLBACK);
 //| }
 }
@@ -1855,15 +1855,15 @@ TR_ASSERT!(tr_isTorrent_ptr(helper.tor()));
 //|     auto ret = fields_t{};
 let mut ret: fields_t = 0;
 //|
-//|     ret |= use_mandatory_fields(helper, fields_to_load, ctor);
+//|     ret |= use_mandatory_fields(tor, helper, fields_to_load, ctor);
 ret |= use_mandatory_fields(helper, fields_to_load, ctor);
 //|     fields_to_load &= ~ret;
 fields_to_load &= !ret;
-//|     ret |= load_from_file(helper, fields_to_load);
+//|     ret |= load_from_file(tor, helper, fields_to_load);
 ret |= load_from_file(helper, fields_to_load);
 //|     fields_to_load &= ~ret;
 fields_to_load &= !ret;
-//|     ret |= use_fallback_fields(helper, fields_to_load, ctor);
+//|     ret |= use_fallback_fields(tor, helper, fields_to_load, ctor);
 ret |= use_fallback_fields(helper, fields_to_load, ctor);
 //|
 //|     return ret;
