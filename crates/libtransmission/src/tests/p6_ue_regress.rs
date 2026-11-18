@@ -37,11 +37,11 @@ fn makemeta_checksums_of_truncated_file_report_error_instead_of_hanging() {
     std::fs::OpenOptions::new().write(true).open(&file).unwrap().set_len(10).unwrap();
 
     let (tx, rx) = mpsc::channel();
-    // SAFETY: the builder is leaked, so it outlives the thread, and only that thread uses it
-    let builder_ptr = unsafe { shim::AssertSend::new(builder as *mut tr_metainfo_builder) };
+    // the pointer is inert; the one dereference below is in the worker thread, which alone uses the leaked builder
+    let builder_ptr = shim::SendPtr::new(builder as *mut tr_metainfo_builder);
     // the worker may spin forever when the bug is present, so it is detached and the wait has a deadline
     std::thread::spawn(move || {
-        let builder_ptr = builder_ptr.into_inner();
+        let builder_ptr = builder_ptr.get();
         // SAFETY: the builder is leaked, so it outlives the thread.
         let error = unsafe { &mut *builder_ptr }.make_checksums().get();
         let _ = tx.send(error.operator_bool());

@@ -205,7 +205,7 @@ pub struct tr_upnp {
     pub lanaddr: Vec<u8>,
     pub isMapped: bool,
     pub state: UpnpState,
-    pub discover_future: Option<shim::Future<*mut UPNPDev>>,
+    pub discover_future: Option<shim::Future<shim::SendPtr<UPNPDev>>>,
     // [deviation: port_forwarding_upnp.012] shared with the detached discover thread (BUG-43d)
     pub discover_handoff: std::sync::Arc<std::sync::Mutex<DiscoverHandoff>>,
     // [deviation: port_forwarding_upnp.012] miniupnpc seam; the real library unless a test replaces it (RW-28)
@@ -508,17 +508,16 @@ impl tr_upnp {
         // [deviation: port_forwarding_upnp.001]
         // A27: `delivered` describes the future made here; a stale true from an earlier, already consumed discovery made close_discover wait on this undelivered future while holding the lock the discover thread needs (deadlock on close)
         self.discover_handoff.lock().unwrap_or_else(std::sync::PoisonError::into_inner).delivered = false;
-        let mut promise = shim::Promise::<*mut UPNPDev>::new();
+        let mut promise = shim::Promise::<shim::SendPtr<UPNPDev>>::new();
         self.discover_future = Some(promise.get_future());
         self.state = UpnpState::Discovering;
 
-        // SAFETY: from here on only the discover thread uses the promise; the device list it carries is a fresh
-        // allocation handed over whole to the thread that takes it from the future
-        let promise = unsafe { shim::AssertSend::new(promise) };
+        // the promise carries the device list as an inert `SendPtr`: a fresh allocation handed over whole to the
+        // thread that takes it from the future, so the promise itself is `Send`
         let handoff = self.discover_handoff.clone();
         let mpc = self.mpc.clone();
         std::thread::spawn(move || {
-            let mut promise = promise.into_inner();
+            let mut promise = promise;
             deliver_discover_result(&handoff, &mut promise, discover_thread_func(&*mpc, bindaddr), |d| mpc.free_devlist(d));
         });
     }
@@ -531,7 +530,7 @@ impl tr_upnp {
         if !self.discover_future.as_ref().is_some_and(is_future_ready) {
             return;
         }
-        let devlist: *mut UPNPDev = self.discover_future.take().unwrap().get();
+        let devlist: *mut UPNPDev = self.discover_future.take().unwrap().get().get();
 
         self.mpc.free_urls(&mut self.urls);
         let mut lanaddr = [0u8; TrAddrStrlen as usize];
@@ -790,7 +789,7 @@ pub struct DiscoverHandoff {
 // Hands a devlist from the detached discover thread to the promise, or frees it when the handle was already closed.
 fn deliver_discover_result(
     handoff: &std::sync::Mutex<DiscoverHandoff>,
-    promise: &mut shim::Promise<*mut UPNPDev>,
+    promise: &mut shim::Promise<shim::SendPtr<UPNPDev>>,
     devlist: *mut UPNPDev,
     free: impl Fn(*mut UPNPDev),
 ) {
@@ -798,7 +797,7 @@ fn deliver_discover_result(
     if st.closed {
         free(devlist);
     } else {
-        promise.set_value(devlist);
+        promise.set_value(shim::SendPtr::new(devlist));
         st.delivered = true;
     }
 }
@@ -809,7 +808,7 @@ fn close_discover(handle: &mut tr_upnp, free: impl Fn(*mut UPNPDev)) {
     st.closed = true;
     if let Some(future) = handle.discover_future.take() {
         if st.delivered {
-            free(future.get());
+            free(future.get().get());
         }
     }
 }
@@ -887,7 +886,7 @@ mod tests_bug43d {
             closed: true,
             delivered: false,
         });
-        let mut promise = shim::Promise::<*mut UPNPDev>::new();
+        let mut promise = shim::Promise::<shim::SendPtr<UPNPDev>>::new();
         let _fut = promise.get_future();
         deliver_discover_result(&handoff, &mut promise, fake_devlist(0x10), count_free);
         assert_eq!(freed(), 1, "a devlist that arrives after close must be freed");
@@ -897,7 +896,7 @@ mod tests_bug43d {
     fn devlist_delivered_before_close_is_freed_by_close() {
         FREED.with(|c| c.set(0));
         let mut handle = tr_upnp::new();
-        let mut promise = shim::Promise::<*mut UPNPDev>::new();
+        let mut promise = shim::Promise::<shim::SendPtr<UPNPDev>>::new();
         handle.discover_future = Some(promise.get_future());
         handle.state = UpnpState::Discovering;
         deliver_discover_result(&handle.discover_handoff, &mut promise, fake_devlist(0x20), count_free);
@@ -1160,19 +1159,20 @@ mod tests_rw28_seam {
     // A27: after a failed discovery was consumed and a second one is in flight, closing the handle must not wait for it
     #[test]
     fn close_with_second_discovery_in_flight_does_not_deadlock() {
-        let mut r = Rig::new("close-second-discovery", Cfg { discover_ok: false, discover_err: UPNPDISCOVER_SOCKET_ERROR as i32, igd_status: 0, ..Cfg::default() });
-        r.connect(6881, 6881);
-        r.pulse("consume", 6881, 6881, true, false, b"");
-        r.pulse("second-start", 6881, 6881, true, false, b"");
-        assert!(r.h.state == UpnpState::Discovering);
-        let stub = r.stub.clone();
+        // the rig (it holds raw miniupnpc pointers, so it is not `Send`) is built and closed on one thread; only the stub handle crosses
+        let (stub_tx, stub_rx) = std::sync::mpsc::channel();
         let (tx, rx) = std::sync::mpsc::channel();
-        // SAFETY: the rig moves whole into the closing thread and is not touched here again.
-        let r = unsafe { shim::AssertSend::new(r) };
         std::thread::spawn(move || {
-            r.into_inner().close();
+            let mut r = Rig::new("close-second-discovery", Cfg { discover_ok: false, discover_err: UPNPDISCOVER_SOCKET_ERROR as i32, igd_status: 0, ..Cfg::default() });
+            r.connect(6881, 6881);
+            r.pulse("consume", 6881, 6881, true, false, b"");
+            r.pulse("second-start", 6881, 6881, true, false, b"");
+            assert!(r.h.state == UpnpState::Discovering);
+            let _ = stub_tx.send(r.stub.clone());
+            r.close();
             let _ = tx.send(());
         });
+        let stub = stub_rx.recv_timeout(std::time::Duration::from_secs(5)).expect("rig setup failed");
         std::thread::sleep(std::time::Duration::from_millis(200));
         stub.permit();
         assert!(rx.recv_timeout(std::time::Duration::from_secs(5)).is_ok(), "closing the handle deadlocked with a discovery in flight");
