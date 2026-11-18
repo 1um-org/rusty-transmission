@@ -2442,13 +2442,16 @@ impl tr_torrent {
 //|     void set_files_wanted(tr_file_index_t const* files, size_t n_files, bool wanted, bool is_bootstrapping)
 //|     {
 impl tr_torrent {
+    // BUG-55c: the raw `files` range is read here (it moved from the file_piece_map setter); BUG-55a owns the signature of this function
+    #[allow(clippy::not_unsafe_ptr_arg_deref)]
     pub fn set_files_wanted__2_queued(&mut self, files: *const tr_file_index_t, n_files: usize, wanted: bool, is_bootstrapping: bool) {
 //|         auto const lock = unique_lock();
 // SAFETY: self is a live torrent; the raw receiver keeps the pointer provenance (D-081)
 let lock = unsafe { tr_torrent::unique_lock(self as *const tr_torrent) };
 //|
 //|         files_wanted_.set(files, n_files, wanted);
-self.files_wanted_.set__2(files, n_files, wanted);
+// SAFETY: files..files+n_files is the caller's range, as upstream.
+self.files_wanted_.set__2(unsafe { shim::slice_from_raw_parts(files, n_files) }, wanted);
 //|         completion_.invalidate_size_when_done();
 self.completion_.invalidate_size_when_done();
 //|         files_wanted_changed_.emit(this, files, n_files, wanted);
@@ -4816,7 +4819,7 @@ impl tr_torrent {
         let mut resume_helper = tr_torrent__ResumeHelper::new(self);
 //|         loaded = tr_resume::load(this, resume_helper, tr_resume::All, ctor);
         // SAFETY: self is the live torrent and resume_helper refers back to it, as upstream
-        loaded = resume::load(self as *mut Self, &mut resume_helper, resume::All, ctor);
+        loaded = resume::load(self, &mut resume_helper, resume::All, ctor);
 //|         set_dirty(was_dirty);
         self.set_dirty(was_dirty);
 //|         tr_torrent_metainfo::migrate_file(session->torrentDir(), name(), info_hash_string(), ".torrent"sv);
@@ -5275,7 +5278,7 @@ impl tr_torrent {
 //|     auto const n_paths = buildSearchPathArray(this, std::data(paths));
         let n_paths = location_helpers::buildSearchPathArray(self, &mut paths);
 //|     return files().find(file_index, std::data(paths), n_paths);
-        return self.files().find(file_index, paths.as_ptr(), n_paths);
+        return self.files().find(file_index, &paths[..n_paths]);
 //| }
     } }
 //|
@@ -5291,7 +5294,7 @@ impl tr_torrent {
 //|     auto const n_paths = buildSearchPathArray(this, std::data(paths));
         let n_paths = location_helpers::buildSearchPathArray(self, &mut paths);
 //|     return files().has_any_local_data(std::data(paths), n_paths);
-        return self.files().has_any_local_data(paths.as_ptr(), n_paths);
+        return self.files().has_any_local_data(&paths[..n_paths]);
 //| }
     } }
 //|
@@ -6305,7 +6308,7 @@ impl tr_torrent {
 //|     auto helper = ResumeHelper{ *this };
         let helper = tr_torrent__ResumeHelper::new(self);
 //|     tr_resume::save(this, helper);
-        crate::resume::save(self as *mut tr_torrent, &helper);
+        crate::resume::save(self, &helper);
 //| }
     }
 }
@@ -6732,6 +6735,8 @@ impl tr_torrent {
 //| void tr_torrent::set_file_priorities(tr_file_index_t const* files, tr_file_index_t file_count, tr_priority_t priority)
 //| {
 impl tr_torrent {
+    // BUG-55c: the raw `files` range is read here (it moved from the file_piece_map setter); BUG-55a owns the signature of this function
+    #[allow(clippy::not_unsafe_ptr_arg_deref)]
     pub fn set_file_priorities_queued(&mut self, files: *const tr_file_index_t, file_count: tr_file_index_t, priority: tr_priority_t) {
 //|     auto const lock = unique_lock();
         // SAFETY: self is the live torrent; the guard is held for the function (D-081).
@@ -6739,7 +6744,8 @@ impl tr_torrent {
 //|
 //|     if (file_priorities_.set(files, file_count, priority))
 //|     {
-        if self.file_priorities_.set__2(&self.fpm_, files, file_count, priority) {
+        // SAFETY: files..files+file_count is the caller's range, as upstream.
+        if self.file_priorities_.set__2(&self.fpm_, unsafe { shim::slice_from_raw_parts(files, file_count as usize) }, priority) {
 //|         priority_changed_.emit(this, files, file_count, priority);
             // [deviation: torrent.590] BUG-11c: queued; the caller drains the queue (emit_pending_signals) once no `&mut tr_torrent` is live
             self.pending_signals_.push_back(tr_torrent__PendingSignal::PriorityChanged(self.signal_files(files, file_count), priority));

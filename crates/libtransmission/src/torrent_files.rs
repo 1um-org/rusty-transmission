@@ -603,8 +603,9 @@ fn is_junk_file(filename: &[u8]) -> bool {
 //|     size_t n_paths) const
 //| {
 impl tr_torrent_files {
-    pub fn find(&self, file_index: tr_file_index_t, paths: *const &[u8], n_paths: usize) -> Option<tr_torrent_files__FoundFile> {
+    pub fn find(&self, file_index: tr_file_index_t, paths: &[&[u8]]) -> Option<tr_torrent_files__FoundFile> {
 //|     auto filename = tr_pathbuf{};
+        let n_paths: usize = paths.len();
         let mut filename = tr_pathbuf::new();
 //|     auto const& subpath = path(file_index);
         let subpath = self.path(file_index);
@@ -613,8 +614,7 @@ impl tr_torrent_files {
 //|     {
         { let mut path_idx: usize = 0; while path_idx < n_paths {
 //|         auto const base = paths[path_idx];
-            // SAFETY: path_idx < n_paths, so paths[path_idx] is inside the caller's array.
-            let base: &[u8] = unsafe { *paths.add(path_idx) };
+            let base: &[u8] = paths[path_idx];
 //|
 //|         filename.assign(base, '/', subpath);
             filename.assign((base, &b'/', subpath));
@@ -647,13 +647,13 @@ impl tr_torrent_files {
 //| bool tr_torrent_files::has_any_local_data(std::string_view const* paths, size_t n_paths) const
 //| {
 impl tr_torrent_files {
-    pub fn has_any_local_data(&self, paths: *const &[u8], n_paths: usize) -> bool {
+    pub fn has_any_local_data(&self, paths: &[&[u8]]) -> bool {
 //|     for (tr_file_index_t i = 0, n = file_count(); i < n; ++i)
 //|     {
         { let mut i: tr_file_index_t = 0; let n = self.file_count(); while i < n {
 //|         if (find(i, paths, n_paths))
 //|         {
-            if self.find(i, paths, n_paths).is_some() {
+            if self.find(i, paths).is_some() {
 //|             return true;
                 return true;
 //|         }
@@ -759,7 +759,7 @@ impl tr_torrent_files {
         { let mut i: tr_file_index_t = 0; let n = self.file_count(); 'loop_i: while i < n {
             'cont: {
 //|         auto const found = find(i, std::data(paths), std::size(paths));
-                let found = self.find(i, paths.as_ptr(), paths.len());
+                let found = self.find(i, &paths);
 //|         if (!found)
 //|         {
                 if found.is_none() {
@@ -881,7 +881,7 @@ impl tr_torrent_files {
         { let mut idx: tr_file_index_t = 0; let n_files = self.file_count(); while idx < n_files {
 //|         if (auto const found = find(idx, std::data(paths), std::size(paths)); found)
 //|         {
-            { let found = self.find(idx, paths.as_ptr(), paths.len()); if found.is_some() {
+            { let found = self.find(idx, &paths); if found.is_some() {
 //|             // if moving a file fails, give up and let the error propagate
 //|             if (!tr_file_move(found->filename(), tr_pathbuf{ tmpdir, '/', found->subpath() }, false, error))
 //|             {
@@ -1214,3 +1214,31 @@ impl tr_torrent_files {
 //| }
     }
 }
+
+/// BUG-55c (A07-B9): `find` and `has_any_local_data` take a slice, so a raw pointer plus a count cannot be passed.
+///
+/// ```compile_fail,E0308
+/// use libtransmission::torrent_files::tr_torrent_files;
+/// fn f(files: &tr_torrent_files, paths: *const &[u8]) {
+///     files.find(0, paths, 1);
+/// }
+/// ```
+///
+/// ```compile_fail,E0308
+/// use libtransmission::torrent_files::tr_torrent_files;
+/// fn f(files: &tr_torrent_files, paths: *const &[u8]) {
+///     files.has_any_local_data(paths, 1);
+/// }
+/// ```
+///
+/// The slice form compiles:
+///
+/// ```
+/// use libtransmission::torrent_files::tr_torrent_files;
+/// fn f(files: &tr_torrent_files, paths: &[&[u8]]) {
+///     let _ = files.find(0, paths);
+///     let _ = files.has_any_local_data(paths);
+/// }
+/// ```
+#[allow(dead_code)]
+const BUG55C_TORRENT_FILES_API_DOC: () = ();

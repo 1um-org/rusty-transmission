@@ -557,12 +557,12 @@ return std::mem::replace(&mut self.priorities_[file], new_priority) != new_prior
 //| bool tr_file_priorities::set(tr_file_index_t const* const files, size_t const n, tr_priority_t const new_priority)
 //| {
 impl tr_file_priorities {
-pub fn set__2(&mut self, fpm: &tr_file_piece_map, files: *const tr_file_index_t, n: usize, new_priority: tr_priority_t) -> bool {
+pub fn set__2(&mut self, fpm: &tr_file_piece_map, files: &[tr_file_index_t], new_priority: tr_priority_t) -> bool {
 //|     if (std::any_of(files, files + n, [n_files = fpm_->file_count()](tr_file_index_t file) { return file >= n_files; }))
 //|     {
 let n_files: usize = fpm.file_count();
-// SAFETY: files..files+n is the caller's range, as upstream.
-let files_sl: &[tr_file_index_t] = unsafe { shim::slice_from_raw_parts(files, n) };
+let n: usize = files.len();
+let files_sl: &[tr_file_index_t] = files;
 if files_sl.iter().any(move |file| *file >= n_files) {
 //|         return false;
 return false;
@@ -675,9 +675,9 @@ self.wanted_.set(file, wanted);
 //| void tr_files_wanted::set(tr_file_index_t const* const files, size_t const n_files, bool const wanted)
 //| {
 impl tr_files_wanted {
-pub fn set__2(&mut self, files: *const tr_file_index_t, n_files: usize, wanted: bool) {
-// SAFETY: files..files+n_files is the caller's range, as upstream.
-let files_sl: &[tr_file_index_t] = unsafe { shim::slice_from_raw_parts(files, n_files) };
+pub fn set__2(&mut self, files: &[tr_file_index_t], wanted: bool) {
+let n_files: usize = files.len();
+let files_sl: &[tr_file_index_t] = files;
 //|     for (size_t idx = 0U; idx < n_files; ++idx)
 //|     {
 { let mut idx: usize = 0; while idx < n_files {
@@ -706,3 +706,31 @@ let tr_file_piece_map__file_span_t { begin, end } = fpm.file_span_for_piece(piec
 return self.wanted_.count__2(begin, end) != 0;
 //| }
 } }
+
+/// BUG-55c (A07-B9): the `set__2` methods take a slice, so a raw pointer plus a count cannot be passed.
+///
+/// ```compile_fail,E0308
+/// use libtransmission::{file_piece_map::*, transmission::*};
+/// fn f(w: &mut tr_files_wanted, files: *const tr_file_index_t) {
+///     w.set__2(files, 1, true);
+/// }
+/// ```
+///
+/// ```compile_fail,E0308
+/// use libtransmission::{file_piece_map::*, transmission::*};
+/// fn f(p: &mut tr_file_priorities, fpm: &tr_file_piece_map, files: *const tr_file_index_t) {
+///     p.set__2(fpm, files, 1, TR_PRI_NORMAL);
+/// }
+/// ```
+///
+/// The slice form compiles:
+///
+/// ```
+/// use libtransmission::{file_piece_map::*, transmission::*};
+/// fn f(w: &mut tr_files_wanted, p: &mut tr_file_priorities, fpm: &tr_file_piece_map, files: &[tr_file_index_t]) {
+///     w.set__2(files, true);
+///     let _ = p.set__2(fpm, files, TR_PRI_NORMAL);
+/// }
+/// ```
+#[allow(dead_code)]
+const BUG55C_FILE_PIECE_MAP_API_DOC: () = ();

@@ -852,7 +852,8 @@ TEST_F!(AnnouncerUdpTest, canInstantiate, |this| {
     let mediator = AnnouncerUdpTest__MockMediator::new();
     let mut mediator_handle = mediator.handle();
 //|     auto announcer = tr_announcer_udp::create(mediator);
-    let announcer = <dyn tr_announcer_udp>::create(&mut mediator_handle);
+    // SAFETY: the mock mediator state outlives the announcer in this test (the handle shares it)
+    let announcer = unsafe { <dyn tr_announcer_udp>::create(&mut mediator_handle) };
 //|     EXPECT_TRUE(announcer);
     EXPECT_TRUE!(announcer.is_some());
 //| }
@@ -865,7 +866,8 @@ TEST_F!(AnnouncerUdpTest, canScrape, |this| {
     let mediator = AnnouncerUdpTest__MockMediator::new();
     let mut mediator_handle = mediator.handle();
 //|     auto announcer = tr_announcer_udp::create(mediator);
-    let announcer_shared = AnnouncerUdpTest__SharedAnnouncer::new(<dyn tr_announcer_udp>::create(&mut mediator_handle));
+    // SAFETY: the mock mediator state outlives the announcer in this test (the handle shares it)
+    let announcer_shared = AnnouncerUdpTest__SharedAnnouncer::new(unsafe { <dyn tr_announcer_udp>::create(&mut mediator_handle) });
 //|     auto upkeep_timer = createUpkeepTimer(mediator, announcer);
     let _upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mediator, &announcer_shared);
     let mut announcer_main = announcer_shared.clone();
@@ -960,7 +962,8 @@ TEST_F!(AnnouncerUdpTest, canDestructCleanlyEvenWhenBusy, |this| {
     let mediator = AnnouncerUdpTest__MockMediator::new();
     let mut mediator_handle = mediator.handle();
 //|     auto announcer = tr_announcer_udp::create(mediator);
-    let announcer_shared = AnnouncerUdpTest__SharedAnnouncer::new(<dyn tr_announcer_udp>::create(&mut mediator_handle));
+    // SAFETY: the mock mediator state outlives the announcer in this test (the handle shares it)
+    let announcer_shared = AnnouncerUdpTest__SharedAnnouncer::new(unsafe { <dyn tr_announcer_udp>::create(&mut mediator_handle) });
 //|     auto upkeep_timer = createUpkeepTimer(mediator, announcer);
     let _upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mediator, &announcer_shared);
     let mut announcer_main = announcer_shared.clone();
@@ -993,7 +996,8 @@ TEST_F!(AnnouncerUdpTest, canMultiScrape, |this| {
     let mediator = AnnouncerUdpTest__MockMediator::new();
     let mut mediator_handle = mediator.handle();
 //|     auto announcer = tr_announcer_udp::create(mediator);
-    let announcer_shared = AnnouncerUdpTest__SharedAnnouncer::new(<dyn tr_announcer_udp>::create(&mut mediator_handle));
+    // SAFETY: the mock mediator state outlives the announcer in this test (the handle shares it)
+    let announcer_shared = AnnouncerUdpTest__SharedAnnouncer::new(unsafe { <dyn tr_announcer_udp>::create(&mut mediator_handle) });
 //|     auto upkeep_timer = createUpkeepTimer(mediator, announcer);
     let _upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mediator, &announcer_shared);
     let mut announcer_main = announcer_shared.clone();
@@ -1121,7 +1125,8 @@ TEST_F!(AnnouncerUdpTest, canHandleScrapeError, |this| {
     let mediator = AnnouncerUdpTest__MockMediator::new();
     let mut mediator_handle = mediator.handle();
 //|     auto announcer = tr_announcer_udp::create(mediator);
-    let announcer_shared = AnnouncerUdpTest__SharedAnnouncer::new(<dyn tr_announcer_udp>::create(&mut mediator_handle));
+    // SAFETY: the mock mediator state outlives the announcer in this test (the handle shares it)
+    let announcer_shared = AnnouncerUdpTest__SharedAnnouncer::new(unsafe { <dyn tr_announcer_udp>::create(&mut mediator_handle) });
 //|     auto upkeep_timer = createUpkeepTimer(mediator, announcer);
     let _upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mediator, &announcer_shared);
     let mut announcer_main = announcer_shared.clone();
@@ -1205,7 +1210,8 @@ TEST_F!(AnnouncerUdpTest, canHandleConnectError, |this| {
     let mediator = AnnouncerUdpTest__MockMediator::new();
     let mut mediator_handle = mediator.handle();
 //|     auto announcer = tr_announcer_udp::create(mediator);
-    let announcer_shared = AnnouncerUdpTest__SharedAnnouncer::new(<dyn tr_announcer_udp>::create(&mut mediator_handle));
+    // SAFETY: the mock mediator state outlives the announcer in this test (the handle shares it)
+    let announcer_shared = AnnouncerUdpTest__SharedAnnouncer::new(unsafe { <dyn tr_announcer_udp>::create(&mut mediator_handle) });
 //|     auto upkeep_timer = createUpkeepTimer(mediator, announcer);
     let _upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mediator, &announcer_shared);
     let mut announcer_main = announcer_shared.clone();
@@ -1262,7 +1268,8 @@ TEST_F!(AnnouncerUdpTest, handleMessageReturnsFalseOnInvalidMessage, |this| {
     let mediator = AnnouncerUdpTest__MockMediator::new();
     let mut mediator_handle = mediator.handle();
 //|     auto announcer = tr_announcer_udp::create(mediator);
-    let announcer_shared = AnnouncerUdpTest__SharedAnnouncer::new(<dyn tr_announcer_udp>::create(&mut mediator_handle));
+    // SAFETY: the mock mediator state outlives the announcer in this test (the handle shares it)
+    let announcer_shared = AnnouncerUdpTest__SharedAnnouncer::new(unsafe { <dyn tr_announcer_udp>::create(&mut mediator_handle) });
 //|     auto upkeep_timer = createUpkeepTimer(mediator, announcer);
     let _upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mediator, &announcer_shared);
     let mut announcer_main = announcer_shared.clone();
@@ -1413,7 +1420,8 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv4, |this| {
     let mediator = AnnouncerUdpTest__MockMediator::new();
     let mut mediator_handle = mediator.handle();
 //|     auto announcer = tr_announcer_udp::create(mediator);
-    let announcer_shared = AnnouncerUdpTest__SharedAnnouncer::new(<dyn tr_announcer_udp>::create(&mut mediator_handle));
+    // SAFETY: the mock mediator state outlives the announcer in this test (the handle shares it)
+    let announcer_shared = AnnouncerUdpTest__SharedAnnouncer::new(unsafe { <dyn tr_announcer_udp>::create(&mut mediator_handle) });
 //|     auto const upkeep_timer = createUpkeepTimer(mediator, announcer);
     let _upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mediator, &announcer_shared);
     let mut announcer_main = announcer_shared.clone();
@@ -1570,7 +1578,8 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv6, |this| {
     let mediator = AnnouncerUdpTest__MockMediator::new();
     let mut mediator_handle = mediator.handle();
 //|     auto announcer = tr_announcer_udp::create(mediator);
-    let announcer_shared = AnnouncerUdpTest__SharedAnnouncer::new(<dyn tr_announcer_udp>::create(&mut mediator_handle));
+    // SAFETY: the mock mediator state outlives the announcer in this test (the handle shares it)
+    let announcer_shared = AnnouncerUdpTest__SharedAnnouncer::new(unsafe { <dyn tr_announcer_udp>::create(&mut mediator_handle) });
 //|     auto const upkeep_timer = createUpkeepTimer(mediator, announcer);
     let _upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mediator, &announcer_shared);
     let mut announcer_main = announcer_shared.clone();
@@ -1762,7 +1771,8 @@ TEST_F!(AnnouncerUdpTest, canAnnounceDualStack, |this| {
     let mediator = AnnouncerUdpTest__MockMediator::new();
     let mut mediator_handle = mediator.handle();
 //|     auto announcer = tr_announcer_udp::create(mediator);
-    let mut announcer = AnnouncerUdpTest__SharedAnnouncer::new(<dyn tr_announcer_udp>::create(&mut mediator_handle));
+    // SAFETY: the mock mediator state outlives the announcer in this test (the handle shares it)
+    let mut announcer = AnnouncerUdpTest__SharedAnnouncer::new(unsafe { <dyn tr_announcer_udp>::create(&mut mediator_handle) });
 //|     auto const upkeep_timer = createUpkeepTimer(mediator, announcer);
     let upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mediator, &announcer);
 //|
@@ -1966,7 +1976,8 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv4Successful, |this| {
     let mediator = AnnouncerUdpTest__MockMediator::new();
     let mut mediator_handle = mediator.handle();
 //|     auto announcer = tr_announcer_udp::create(mediator);
-    let mut announcer = AnnouncerUdpTest__SharedAnnouncer::new(<dyn tr_announcer_udp>::create(&mut mediator_handle));
+    // SAFETY: the mock mediator state outlives the announcer in this test (the handle shares it)
+    let mut announcer = AnnouncerUdpTest__SharedAnnouncer::new(unsafe { <dyn tr_announcer_udp>::create(&mut mediator_handle) });
 //|     auto const upkeep_timer = createUpkeepTimer(mediator, announcer);
     let upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mediator, &announcer);
 //|
@@ -2172,7 +2183,8 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv6Successful, |this| {
     let mediator = AnnouncerUdpTest__MockMediator::new();
     let mut mediator_handle = mediator.handle();
 //|     auto announcer = tr_announcer_udp::create(mediator);
-    let mut announcer = AnnouncerUdpTest__SharedAnnouncer::new(<dyn tr_announcer_udp>::create(&mut mediator_handle));
+    // SAFETY: the mock mediator state outlives the announcer in this test (the handle shares it)
+    let mut announcer = AnnouncerUdpTest__SharedAnnouncer::new(unsafe { <dyn tr_announcer_udp>::create(&mut mediator_handle) });
 //|     auto const upkeep_timer = createUpkeepTimer(mediator, announcer);
     let upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mediator, &announcer);
 //|
@@ -2357,7 +2369,8 @@ TEST_F!(AnnouncerUdpTest, announceDualStackNoneSuccessful, |this| {
     let mediator = AnnouncerUdpTest__MockMediator::new();
     let mut mediator_handle = mediator.handle();
 //|     auto announcer = tr_announcer_udp::create(mediator);
-    let mut announcer = AnnouncerUdpTest__SharedAnnouncer::new(<dyn tr_announcer_udp>::create(&mut mediator_handle));
+    // SAFETY: the mock mediator state outlives the announcer in this test (the handle shares it)
+    let mut announcer = AnnouncerUdpTest__SharedAnnouncer::new(unsafe { <dyn tr_announcer_udp>::create(&mut mediator_handle) });
 //|     auto const upkeep_timer = createUpkeepTimer(mediator, announcer);
     let upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mediator, &announcer);
 //|

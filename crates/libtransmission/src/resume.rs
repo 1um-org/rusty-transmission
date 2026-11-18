@@ -1902,7 +1902,8 @@ return set_from_ctor(tor, helper, fields, ctor, TR_FALLBACK);
 //|
 //| fields_t load(tr_torrent* tor, tr_torrent::ResumeHelper& helper, fields_t fields_to_load, tr_ctor const& ctor)
 //| {
-pub fn load(tor: *mut tr_torrent, helper: &mut tr_torrent__ResumeHelper, mut fields_to_load: fields_t, ctor: &tr_ctor) -> fields_t {
+pub fn load(tor_ref: &mut tr_torrent, helper: &mut tr_torrent__ResumeHelper, mut fields_to_load: fields_t, ctor: &tr_ctor) -> fields_t {
+let tor: *mut tr_torrent = tor_ref;
 //|     TR_ASSERT(tr_isTorrent(tor));
 TR_ASSERT!(tr_isTorrent_ptr(tor));
 //|
@@ -1927,7 +1928,9 @@ return ret;
 //|
 //| void save(tr_torrent* const tor, tr_torrent::ResumeHelper const& helper)
 //| {
-pub fn save(tor: *mut tr_torrent, helper: &tr_torrent__ResumeHelper) {
+pub fn save(tor_ref: &tr_torrent, helper: &tr_torrent__ResumeHelper) {
+// save() only reads the torrent: the const-to-mut cast gives the internal raw-pointer helpers their parameter type
+let tor: *mut tr_torrent = std::ptr::from_ref(tor_ref).cast_mut();
 //|     if (!tr_isTorrent(tor))
 //|     {
 if !tr_isTorrent_ptr(tor) {
@@ -2051,3 +2054,31 @@ unsafe { (*tor).error().set_local_error(&bformat!("Unable to save resume file: {
 //|
 //| } // namespace tr_resume
 // [no-equivalent: namespace flattened]
+
+/// BUG-55c (A07-B9): `load` and `save` take references, so a raw (possibly dangling or null) torrent pointer cannot reach them.
+///
+/// ```compile_fail,E0308
+/// use libtransmission::{resume, torrent::*, torrent_ctor::tr_ctor};
+/// fn f(tor: *mut tr_torrent, h: &mut tr_torrent__ResumeHelper, ctor: &tr_ctor) {
+///     resume::load(tor, h, resume::All, ctor);
+/// }
+/// ```
+///
+/// ```compile_fail,E0308
+/// use libtransmission::{resume, torrent::*};
+/// fn f(tor: *mut tr_torrent, h: &tr_torrent__ResumeHelper) {
+///     resume::save(tor, h);
+/// }
+/// ```
+///
+/// The reference form compiles:
+///
+/// ```no_run
+/// use libtransmission::{resume, torrent::*, torrent_ctor::tr_ctor};
+/// fn f(tor: &mut tr_torrent, h: &mut tr_torrent__ResumeHelper, ctor: &tr_ctor) {
+///     resume::load(tor, h, resume::All, ctor);
+///     resume::save(tor, h);
+/// }
+/// ```
+#[allow(dead_code)]
+const BUG55C_RESUME_API_DOC: () = ();

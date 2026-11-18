@@ -171,7 +171,7 @@ TEST_F!(TorrentFilesTest, find, |this| {
 //|     auto search_path = std::vector<std::string_view>{ search_path_1.sv(), search_path_2.sv() };
     let mut search_path: Vec<&[u8]> = vec![search_path_1.sv(), search_path_2.sv()];
 //|     auto found = files.find(file_index, std::data(search_path), std::size(search_path));
-    let mut found = files.find(file_index, search_path.as_ptr(), search_path.len());
+    let mut found = files.find(file_index, &search_path);
 //|     EXPECT_TRUE(found.has_value());
     EXPECT_TRUE!(found.is_some());
 //|     assert(found.has_value());
@@ -183,7 +183,7 @@ TEST_F!(TorrentFilesTest, find, |this| {
 //|     search_path = std::vector<std::string_view>{ search_path_2.sv(), search_path_1.sv() };
     search_path = vec![search_path_2.sv(), search_path_1.sv()];
 //|     found = files.find(file_index, std::data(search_path), std::size(search_path));
-    found = files.find(file_index, search_path.as_ptr(), search_path.len());
+    found = files.find(file_index, &search_path);
 //|     EXPECT_TRUE(found.has_value());
     EXPECT_TRUE!(found.is_some());
 //|     assert(found.has_value());
@@ -199,7 +199,7 @@ TEST_F!(TorrentFilesTest, find, |this| {
 //|     search_path = std::vector<std::string_view>{ search_path_1.sv(), search_path_2.sv() };
     search_path = vec![search_path_1.sv(), search_path_2.sv()];
 //|     found = files.find(file_index, std::data(search_path), std::size(search_path));
-    found = files.find(file_index, search_path.as_ptr(), search_path.len());
+    found = files.find(file_index, &search_path);
 //|     EXPECT_TRUE(found.has_value());
     EXPECT_TRUE!(found.is_some());
 //|     assert(found.has_value());
@@ -211,7 +211,7 @@ TEST_F!(TorrentFilesTest, find, |this| {
 //|     search_path = std::vector<std::string_view>{ search_path_2.sv(), search_path_1.sv() };
     search_path = vec![search_path_2.sv(), search_path_1.sv()];
 //|     found = files.find(file_index, std::data(search_path), std::size(search_path));
-    found = files.find(file_index, search_path.as_ptr(), search_path.len());
+    found = files.find(file_index, &search_path);
 //|     EXPECT_TRUE(found.has_value());
     EXPECT_TRUE!(found.is_some());
 //|     assert(found.has_value());
@@ -223,7 +223,7 @@ TEST_F!(TorrentFilesTest, find, |this| {
 //|     EXPECT_TRUE(tr_sys_path_remove(partial_filename));
     EXPECT_TRUE!(tr_sys_path_remove__2(&partial_filename, None));
 //|     EXPECT_FALSE(files.find(file_index, std::data(search_path), std::size(search_path)));
-    EXPECT_FALSE!(files.find(file_index, search_path.as_ptr(), search_path.len()).is_some());
+    EXPECT_FALSE!(files.find(file_index, &search_path).is_some());
 //| }
 });
 //|
@@ -250,15 +250,13 @@ TEST_F!(TorrentFilesTest, hasAnyLocalData, |this| {
 //|     auto search_path = std::vector<std::string_view>{ search_path_1.sv(), search_path_2.sv() };
     let search_path: Vec<&[u8]> = vec![search_path_1.sv(), search_path_2.sv()];
 //|     EXPECT_TRUE(files.has_any_local_data(std::data(search_path), 2U));
-    EXPECT_TRUE!(files.has_any_local_data(search_path.as_ptr(), 2));
+    EXPECT_TRUE!(files.has_any_local_data(&search_path[..2]));
 //|     EXPECT_TRUE(files.has_any_local_data(std::data(search_path), 1U));
-    EXPECT_TRUE!(files.has_any_local_data(search_path.as_ptr(), 1));
+    EXPECT_TRUE!(files.has_any_local_data(&search_path[..1]));
 //|     EXPECT_FALSE(files.has_any_local_data(std::data(search_path) + 1, 1U));
-    // SAFETY: search_path holds two entries, so +1 is the second element, as upstream.
-    let uv = unsafe { search_path.as_ptr().add(1) };
-    EXPECT_FALSE!(files.has_any_local_data(uv, 1));
+    EXPECT_FALSE!(files.has_any_local_data(&search_path[1..2]));
 //|     EXPECT_FALSE(files.has_any_local_data(std::data(search_path), 0U));
-    EXPECT_FALSE!(files.has_any_local_data(search_path.as_ptr(), 0));
+    EXPECT_FALSE!(files.has_any_local_data(&search_path[..0]));
 //| }
 });
 //|

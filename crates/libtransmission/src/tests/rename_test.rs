@@ -372,12 +372,12 @@ TEST_F!(RenameTest, singleFilenameTorrent, |this| {
     // [upstream-bug: DISKIO-B18] fixed: the helper is built from the raw torrent pointer (no intermediate &mut), so the later raw uses of tor do not invalidate its tag.
     let mut resume_helper = tr_torrent__ResumeHelper { tor_: tor };
 //|     tr_resume::save(tor, resume_helper);
-    resume::save(tor, &resume_helper);
+    resume::save(torr(tor), &resume_helper);
 //|     sync();
     SandboxedTest::sync();
 //|     auto const loaded = tr_resume::load(tor, resume_helper, tr_resume::All, *ctor);
     // SAFETY: ctor is live; it is freed only in the cleanup at the end of the test.
-    let loaded = resume::load(tor, &mut resume_helper, resume::All, unsafe { &*ctor });
+    let loaded = resume::load(torr_mut(tor), &mut resume_helper, resume::All, unsafe { &*ctor });
 //|     EXPECT_STREQ("foobar", tr_torrentName(tor));
     EXPECT_STREQ!(c"foobar", cs_opt(tr_torrentName(torr(tor))));
 //|     EXPECT_NE(decltype(loaded){ 0 }, (loaded & tr_resume::Name));
@@ -560,13 +560,13 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
     // SAFETY: tor is live; the helper keeps the pointer and is used while the test holds tor.
     let mut resume_helper = tr_torrent__ResumeHelper::new(unsafe { &mut *tor });
 //|     tr_resume::save(tor, resume_helper);
-    resume::save(tor, &resume_helper);
+    resume::save(torr(tor), &resume_helper);
 //|     // this is a bit dodgy code-wise, but let's make sure the .resume file got the name
 //|     tor->set_file_subpath(1, "gabba gabba hey"sv);
     torr_mut(tor).set_file_subpath(1, sv!("gabba gabba hey"));
 //|     auto const loaded = tr_resume::load(tor, resume_helper, tr_resume::All, *ctor);
     // SAFETY: ctor is live; it is freed only in the cleanup at the end of this test.
-    let loaded = resume::load(tor, &mut resume_helper, resume::All, unsafe { &*ctor });
+    let loaded = resume::load(torr_mut(tor), &mut resume_helper, resume::All, unsafe { &*ctor });
 //|     EXPECT_NE(decltype(loaded){ 0 }, (loaded & tr_resume::Filenames));
     EXPECT_NE!(0, loaded & resume::Filenames);
 //|     EXPECT_EQ(ExpectedFiles[0], tr_torrentFile(tor, 0).name);

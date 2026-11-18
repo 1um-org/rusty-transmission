@@ -716,7 +716,10 @@ type tau_tracker__Mediator = dyn tr_announcer_udp__Mediator;
 //|     {
 impl tau_tracker {
     // BUG-24 (MIRI-M-02): the mediator arrives as the raw pointer the announcer holds, so no `&mut` to it is formed here; ANNOUNCER-B10: the DNS resolver, when the mediator supplies one, is `Send + Sync` by type
-    pub fn new(mediator: *mut tau_tracker__Mediator, resolver: Option<tr_announcer_udp__Resolver>, authority_in: &[u8], host_in: &[u8], host_lookup_in: &[u8], port_in: tr_port) -> Self {
+    /// # Safety
+    /// `mediator` must stay valid (and not be accessed through another `&mut` during a call into the tracker) for the tracker's whole life, and `authority_in`, `host_in` and `host_lookup_in` must outlive the tracker: it keeps raw views of them.
+    // SAFETY: the contract is documented above
+    pub unsafe fn new(mediator: *mut tau_tracker__Mediator, resolver: Option<tr_announcer_udp__Resolver>, authority_in: &[u8], host_in: &[u8], host_lookup_in: &[u8], port_in: tr_port) -> Self {
         let mut this = Self {
             authority: authority_in as *const [u8],
             host: host_in as *const [u8],
@@ -1446,7 +1449,10 @@ impl tau_tracker__Request for tau_scrape_request {
 //|         : mediator_{ mediator }
 //|     {
 impl tr_announcer_udp_impl {
-    pub fn new(mediator: *mut tau_tracker__Mediator, resolver: Option<tr_announcer_udp__Resolver>) -> Self {
+    /// # Safety
+    /// `mediator` must stay valid for the announcer's whole life.
+    // SAFETY: the contract is documented above
+    pub unsafe fn new(mediator: *mut tau_tracker__Mediator, resolver: Option<tr_announcer_udp__Resolver>) -> Self {
         Self {
             trackers_: std::collections::LinkedList::new(),
             mediator_: mediator,
@@ -1754,7 +1760,8 @@ impl tr_announcer_udp_impl {
 //|             parsed->host,
 //|             parsed->host_wo_brackets,
 //|             tr_port::from_host(parsed->port));
-        self.trackers_.push_back(tau_tracker::new(
+        // SAFETY: self.mediator_ outlives the tracker (the announcer owns the tracker list and the caller of create() keeps the mediator alive), and the three views point into the parsed announce URL, which the tracker keeps alive, as upstream requires
+        self.trackers_.push_back(unsafe { tau_tracker::new(
             self.mediator_,
             self.resolver_.clone(),
             // SAFETY: authority points into the parsed announce URL, which the tracker keeps alive, as upstream requires
@@ -1764,7 +1771,7 @@ impl tr_announcer_udp_impl {
             // SAFETY: host_wo_brackets points into the parsed announce URL, which the tracker keeps alive, as upstream requires
             unsafe { &*parsed.host_wo_brackets },
             tr_port::from_host(parsed.port),
-        ));
+        ) });
         let tracker = self.trackers_.back_mut().unwrap();
 //|         logtrace(tracker.log_name(), "New tau_tracker created");
         logtrace!(tracker.log_name(), b"New tau_tracker created".to_vec());
@@ -1854,13 +1861,17 @@ impl tr_announcer_udp for tr_announcer_udp_impl {
 //| std::unique_ptr<tr_announcer_udp> tr_announcer_udp::create(Mediator& mediator)
 //| {
 impl dyn tr_announcer_udp {
-    pub fn create(mediator: &mut dyn tr_announcer_udp__Mediator) -> Option<Box<dyn tr_announcer_udp>> {
+    /// # Safety
+    /// `mediator` must outlive the returned announcer (it keeps a raw pointer to it, as upstream's `Mediator&`) and must not be used through another `&mut` during a call into the announcer.
+    // SAFETY: the contract is documented above
+    pub unsafe fn create(mediator: &mut dyn tr_announcer_udp__Mediator) -> Option<Box<dyn tr_announcer_udp>> {
 //|     return std::make_unique<tr_announcer_udp_impl>(mediator);
         // [deviation: announcer_udp.501]
         let resolver = mediator.dns_resolver();
         // SAFETY: the impl keeps only a raw pointer to the mediator, which the caller keeps alive for the announcer's life as upstream's Mediator&; only the object lifetime bound is erased
         let mediator: *mut (dyn tr_announcer_udp__Mediator + 'static) = unsafe { std::mem::transmute(mediator as *mut dyn tr_announcer_udp__Mediator) };
-        return Some(Box::new(tr_announcer_udp_impl::new(mediator, resolver)) as Box<dyn tr_announcer_udp>);
+        // SAFETY: the contract of create() is the contract of the impl's constructor
+        return Some(Box::new(unsafe { tr_announcer_udp_impl::new(mediator, resolver) }) as Box<dyn tr_announcer_udp>);
 //| }
     }
 }
@@ -1999,7 +2010,8 @@ mod bug24_tests {
     fn bug24_dns_lookup_runs_on_the_resolver_not_the_mediator() {
         let sent = Rc::new(RefCell::new(Vec::new()));
         let mut mediator = ResolverMediator { sent_: sent.clone() };
-        let mut announcer = <dyn tr_announcer_udp>::create(&mut mediator).unwrap();
+        // SAFETY: mediator outlives announcer in this test
+        let mut announcer = unsafe { <dyn tr_announcer_udp>::create(&mut mediator) }.unwrap();
         let mut request = tr_announce_request::new();
         request.announce_url = tr_interned_string::new__3(b"udp://localhost:6969/announce");
         request.info_hash = tr_rand_obj::<tr_sha1_digest_t>();
@@ -2040,7 +2052,8 @@ mod bug43b_tests {
     fn bug43b_tracker_sendto_takes_a_slice() {
         let sent = Rc::new(RefCell::new(Vec::new()));
         let mut mediator = RecordingMediator { sent_: sent.clone() };
-        let mut tracker = tau_tracker::new(&mut mediator as *mut RecordingMediator as *mut tau_tracker__Mediator, None, b"auth", b"host", b"host", tr_port::from_host(6969));
+        // SAFETY: mediator and the literals outlive tracker in this test
+        let mut tracker = unsafe { tau_tracker::new(&mut mediator as *mut RecordingMediator as *mut tau_tracker__Mediator, None, b"auth", b"host", b"host", tr_port::from_host(6969)) };
         let addr = tr_socket_address::new__2(&tr_address::from_string(b"127.0.0.1").unwrap(), tr_port::from_host(6969));
         tracker.addr_[TR_AF_INET.0 as usize] = Some(addr.to_sockaddr__2());
         tracker.sendto(TR_AF_INET, &[1, 2, 3, 4]);
@@ -2065,7 +2078,8 @@ mod bug25_tests {
 
     /// A tracker with one queued announce request per family in `families`; `calls` counts the failure callbacks.
     fn tracker_with_requests(mediator: &mut NullMediator, families: &[tr_address_type], calls: &Rc<RefCell<Vec<bool>>>) -> tau_tracker {
-        let mut tracker = tau_tracker::new(mediator as *mut NullMediator as *mut tau_tracker__Mediator, None, b"auth", b"host", b"host", tr_port::from_host(6969));
+        // SAFETY: mediator and the literals outlive tracker in this test
+        let mut tracker = unsafe { tau_tracker::new(mediator as *mut NullMediator as *mut tau_tracker__Mediator, None, b"auth", b"host", b"host", tr_port::from_host(6969)) };
         let request = tr_announce_request::new();
         for &family in families {
             let calls = calls.clone();
@@ -2127,3 +2141,24 @@ mod bug25_tests {
         assert!(tracker.announces.is_empty());
     }
 }
+
+/// BUG-55c (ANNOUNCER-B8): `create` keeps a raw pointer to the mediator, so safe code cannot call it.
+///
+/// ```compile_fail,E0133
+/// use libtransmission::announcer::{tr_announcer_udp, tr_announcer_udp__Mediator};
+/// fn f(m: &mut dyn tr_announcer_udp__Mediator) {
+///     let _ = <dyn tr_announcer_udp>::create(m);
+/// }
+/// ```
+///
+/// The caller stating the contract in an `unsafe` block compiles:
+///
+/// ```
+/// use libtransmission::announcer::{tr_announcer_udp, tr_announcer_udp__Mediator};
+/// fn f(m: &mut dyn tr_announcer_udp__Mediator) {
+///     // SAFETY: the mediator outlives the announcer in this example
+///     let _ = unsafe { <dyn tr_announcer_udp>::create(m) };
+/// }
+/// ```
+#[allow(dead_code)]
+const BUG55C_ANNOUNCER_UDP_API_DOC: () = ();

@@ -502,12 +502,12 @@ TEST_F!(SessionTest, phase6_announcer_next_manual_announce_is_minimum, |this| {
     tiers[0].isRunning = false;
     tiers[0].manualAnnounceAllowedAt = 1;
     tiers[1].isRunning = false;
-    EXPECT_EQ!(-1, tr_announcerNextManualAnnounce(tor));
+    EXPECT_EQ!(-1, tr_announcerNextManualAnnounce(torr(tor)));
     tiers[0].isRunning = true;
     tiers[0].manualAnnounceAllowedAt = 5000;
     tiers[1].isRunning = true;
     tiers[1].manualAnnounceAllowedAt = 3000;
-    EXPECT_EQ!(3000, tr_announcerNextManualAnnounce(tor));
+    EXPECT_EQ!(3000, tr_announcerNextManualAnnounce(torr(tor)));
     tiers[0].isRunning = false;
     tiers[1].isRunning = false;
     tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());

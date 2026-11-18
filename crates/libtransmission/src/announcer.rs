@@ -1920,15 +1920,15 @@ return tor_ref.is_running() && unsafe { (*tor_ref.torrent_announcer).canManualAn
 //|
 //| time_t tr_announcerNextManualAnnounce(tr_torrent const* tor)
 //| {
-pub fn tr_announcerNextManualAnnounce(tor: *const tr_torrent) -> i64 {
+pub fn tr_announcerNextManualAnnounce(tor: &tr_torrent) -> i64 {
 //|     time_t ret = ~(time_t)0;
 // [deviation: announcer.655] ANNOUNCER-B3: start at the maximum, so the minimum over running tiers is returned
 let mut ret: i64 = i64::MAX;
 //|
 //|     for (auto const& tier : tor->torrent_announcer->tiers)
 //|     {
-// SAFETY: tor and its torrent_announcer are live, as upstream requires
-let tiers: &Vec<Box<tr_tier>> = unsafe { &(*(*tor).torrent_announcer).tiers };
+// SAFETY: its torrent_announcer is live while the torrent is, as upstream requires
+let tiers: &Vec<Box<tr_tier>> = unsafe { &(*tor.torrent_announcer).tiers };
 for tier in tiers.iter() {
 //|         if (tier.isRunning)
 //|         {
@@ -3919,3 +3919,23 @@ announce_helpers::tier_announce_event_push(tier, TR_ANNOUNCE_EVENT_STARTED, now)
 if !older.is_null() { drop(unsafe { Box::from_raw(older) }); }
 //| }
 } }
+
+/// BUG-55c (ANNOUNCER-B8): `tr_announcerNextManualAnnounce` takes a reference, so a raw pointer cannot reach it.
+///
+/// ```compile_fail,E0308
+/// use libtransmission::{announcer::tr_announcerNextManualAnnounce, torrent::tr_torrent};
+/// fn f(tor: *const tr_torrent) -> i64 {
+///     tr_announcerNextManualAnnounce(tor)
+/// }
+/// ```
+///
+/// The reference form compiles:
+///
+/// ```
+/// use libtransmission::{announcer::tr_announcerNextManualAnnounce, torrent::tr_torrent};
+/// fn f(tor: &tr_torrent) -> i64 {
+///     tr_announcerNextManualAnnounce(tor)
+/// }
+/// ```
+#[allow(dead_code)]
+const BUG55C_ANNOUNCER_API_DOC: () = ();
