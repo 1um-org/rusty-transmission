@@ -870,7 +870,7 @@ impl ChecksumJob {
 //|         buf.resize(piece_size);
             buf.resize(piece_size as usize, 0);
 //|         auto* bufptr = std::data(buf);
-            let mut bufptr: *mut u8 = buf.as_mut_ptr();
+            let mut filled: usize = 0; // [deviation: makemeta.303] an index into buf instead of a raw pointer
 //|
 //|         auto left_in_piece = piece_size;
             let mut left_in_piece: u32 = piece_size;
@@ -884,7 +884,7 @@ impl ChecksumJob {
 //|
 //|             (void)tr_sys_file_read(fd, bufptr, n_this_pass, &n_read, error);
                 // [upstream-bug: UB-makemeta-001]
-                let _ = tr_sys_file_read(fd, bufptr as *mut c_void, n_this_pass, Some(&mut n_read), error.as_deref_mut());
+                let _ = tr_sys_file_read(fd, &mut buf[filled..filled.wrapping_add(n_this_pass as usize)], Some(&mut n_read), error.as_deref_mut());
                 // [deviation: makemeta.300]
                 // [p6-fix: UB-makemeta-001] no progress on a non-empty read (EOF on a file shorter than scanned, or a read error): report instead of spinning
                 if n_this_pass > 0 && n_read == 0 {
@@ -904,8 +904,7 @@ impl ChecksumJob {
                     return false;
                 }
 //|             bufptr += n_read;
-                // SAFETY: n_read bytes were just written into the unfilled tail of buf, so bufptr stays inside buf
-                bufptr = unsafe { bufptr.add(n_read as usize) };
+                filled = filled.wrapping_add(n_read as usize);
 //|             off += n_read;
                 off = off.wrapping_add(n_read);
 //|             left_in_piece -= n_read;
@@ -952,8 +951,7 @@ impl ChecksumJob {
             }
 //|
 //|         TR_ASSERT(bufptr - std::data(buf) == (int)piece_size);
-            // SAFETY: bufptr was advanced inside buf, so it points into the same allocation as buf.as_ptr()
-            TR_ASSERT!(unsafe { bufptr.offset_from(buf.as_ptr()) } == (piece_size as i32) as isize);
+            TR_ASSERT!(filled as isize == (piece_size as i32) as isize);
 //|         TR_ASSERT(left_in_piece == 0);
             TR_ASSERT!(left_in_piece == 0);
 //|         sha.add(std::data(buf), std::size(buf));

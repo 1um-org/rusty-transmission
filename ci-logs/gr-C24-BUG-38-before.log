@@ -1,0 +1,77 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+error[E0599]: no method named `add_slice` found for struct `tr_buffer::StackBuffer<N, value_type>` in the current scope
+   --> crates/libtransmission/src/tests/bug38_regress.rs:43:9
+    |
+ 43 |     buf.add_slice(b"hello");
+    |         ^^^^^^^^^ method not found in `tr_buffer::StackBuffer<64>`
+    |
+   ::: crates/libtransmission/src/tr_buffer.rs:798:1
+    |
+798 | pub struct StackBuffer<const N: usize, value_type: Copy + PartialEq + Default = u8> {
+    | ----------------------------------------------------------------------------------- method `add_slice` not found for this struct
+
+error[E0782]: expected a type, found a trait
+  --> crates/libtransmission/src/tests/bug38_regress.rs:48:16
+   |
+48 |     assert_eq!(BufferReader::<u8>::as_slice(&buf), &buf.to_string()[..]);
+   |                ^^^^^^^^^^^^^^^^^^  -------- not an associated item of trait `BufferReader`, so `BufferReader` is interpreted as a type
+   |
+help: you can add the `dyn` keyword if you want a trait object
+   |
+48 |     assert_eq!(<dyn BufferReader::<u8>>::as_slice(&buf), &buf.to_string()[..]);
+   |                ++++                   +
+
+error[E0599]: no method named `to_slice` found for struct `tr_buffer::StackBuffer<N, value_type>` in the current scope
+   --> crates/libtransmission/src/tests/bug38_regress.rs:51:20
+    |
+ 51 |     assert_eq!(buf.to_slice(&mut head), 6);
+    |                    ^^^^^^^^ method not found in `tr_buffer::StackBuffer<64>`
+    |
+   ::: crates/libtransmission/src/tr_buffer.rs:798:1
+    |
+798 | pub struct StackBuffer<const N: usize, value_type: Copy + PartialEq + Default = u8> {
+    | ----------------------------------------------------------------------------------- method `to_slice` not found for this struct
+
+error[E0599]: no method named `add_slice` found for struct `tr_buffer::StackBuffer<N, value_type>` in the current scope
+   --> crates/libtransmission/src/tests/bug38_regress.rs:58:9
+    |
+ 58 |     buf.add_slice(&[9, 8, 7]);
+    |         ^^^^^^^^^ method not found in `tr_buffer::StackBuffer<64>`
+    |
+   ::: crates/libtransmission/src/tr_buffer.rs:798:1
+    |
+798 | pub struct StackBuffer<const N: usize, value_type: Copy + PartialEq + Default = u8> {
+    | ----------------------------------------------------------------------------------- method `add_slice` not found for this struct
+
+error[E0599]: no method named `to_slice` found for struct `tr_buffer::StackBuffer<N, value_type>` in the current scope
+   --> crates/libtransmission/src/tests/bug38_regress.rs:60:20
+    |
+ 60 |     assert_eq!(buf.to_slice(&mut dst), 3);
+    |                    ^^^^^^^^ method not found in `tr_buffer::StackBuffer<64>`
+    |
+   ::: crates/libtransmission/src/tr_buffer.rs:798:1
+    |
+798 | pub struct StackBuffer<const N: usize, value_type: Copy + PartialEq + Default = u8> {
+    | ----------------------------------------------------------------------------------- method `to_slice` not found for this struct
+
+error[E0599]: no method named `reserve_slice` found for struct `tr_buffer::StackBuffer<N, value_type>` in the current scope
+   --> crates/libtransmission/src/tests/bug38_regress.rs:63:20
+    |
+ 63 |     let room = buf.reserve_slice(5);
+    |                    ^^^^^^^^^^^^^
+    |
+   ::: crates/libtransmission/src/tr_buffer.rs:798:1
+    |
+798 | pub struct StackBuffer<const N: usize, value_type: Copy + PartialEq + Default = u8> {
+    | ----------------------------------------------------------------------------------- method `reserve_slice` not found for this struct
+    |
+help: there is a method `reserve_space` with a similar name
+    |
+ 63 -     let room = buf.reserve_slice(5);
+ 63 +     let room = buf.reserve_space(5);
+    |
+
+Some errors have detailed explanations: E0599, E0782.
+For more information about an error, try `rustc --explain E0599`.
+error: could not compile `libtransmission` (lib test) due to 6 previous errors

@@ -3651,7 +3651,7 @@ pub struct tr_session { // [gap: drop order] the fields are declared in reverse 
     pub alt_speeds_: tr_session_alt_speeds,
     pub alt_speed_mediator_: tr_session__AltSpeedMediator,
     pub port_forwarding_: Option<Box<dyn tr_port_forwarding>>,
-    pub port_forwarding_mediator_: tr_session__PortForwardingMediator,
+    // [deviation: session.600] BUG-43b (DHT-UDP-B3): the port_forwarding_mediator_ field is gone; the port-forwarding object owns its mediator
     pub bandwidth_groups_: Vec<(tr_interned_string, Option<Box<tr_bandwidth>>)>,
     pub top_bandwidth_: tr_bandwidth,
     pub udp_core_: Option<Box<tr_session__tr_udp_core>>,
@@ -8136,7 +8136,6 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
         udp_core_: None,
         top_bandwidth_: *tr_bandwidth::new__2(true),
         bandwidth_groups_: Vec::new(),
-        port_forwarding_mediator_: tr_session__PortForwardingMediator::new(std::ptr::null_mut()),
         port_forwarding_: None,
         alt_speed_mediator_: alt_speed_mediator,
         alt_speeds_: alt_speeds,
@@ -8169,8 +8168,8 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
         (*this).alt_speed_mediator_ = tr_session__AltSpeedMediator::new(this);
         // [deviation: session.590] SESSION-B11: owned mediator
         (*this).alt_speeds_ = tr_session_alt_speeds::new(Box::new(tr_session__AltSpeedMediator::new(this)));
-        (*this).port_forwarding_mediator_ = tr_session__PortForwardingMediator::new(this);
-        (*this).port_forwarding_ = <dyn tr_port_forwarding>::create(&mut (*this).port_forwarding_mediator_);
+        // [deviation: session.600] BUG-43b (DHT-UDP-B3): owned mediator
+        (*this).port_forwarding_ = <dyn tr_port_forwarding>::create(Box::new(tr_session__PortForwardingMediator::new(this)));
         (*this).ip_cache_mediator_ = tr_session__IPCacheMediator::new(this);
         (*this).ip_cache_ = tr_ip_cache::create(&mut (*this).ip_cache_mediator_);
         (*this).web_mediator_ = tr_session__WebMediator::new(this);

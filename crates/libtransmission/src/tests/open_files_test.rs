@@ -93,7 +93,7 @@ let mut buf: [u8; Contents.len() + 1] = [0; Contents.len() + 1];
 //|     auto bytes_read = uint64_t{};
 let mut bytes_read: u64 = 0;
 //|     EXPECT_TRUE(tr_sys_file_read_at(*fd, std::data(buf), std::size(Contents), 0, &bytes_read));
-EXPECT_TRUE!(tr_sys_file_read_at(fd.unwrap(), buf.as_mut_ptr() as *mut c_void, Contents.len() as u64, 0, Some(&mut bytes_read), None));
+EXPECT_TRUE!(tr_sys_file_read_at_slice(fd.unwrap(), &mut buf[..Contents.len()], 0, Some(&mut bytes_read), None));
 //|     auto const contents = std::string_view{ std::data(buf), static_cast<size_t>(bytes_read) };
 let contents: &[u8] = &buf[..bytes_read as usize];
 //|     EXPECT_EQ(Contents, contents);
@@ -214,7 +214,7 @@ debug_assert!(fd.is_some());
 //|     auto error = tr_error{};
 let mut error = tr_error::new();
 //|     EXPECT_FALSE(tr_sys_file_write(*fd, std::data(Contents), std::size(Contents), nullptr, &error));
-EXPECT_FALSE!(tr_sys_file_write(fd.unwrap(), Contents.as_ptr() as *const c_void, Contents.len() as u64, None, Some(&mut error)));
+EXPECT_FALSE!(tr_sys_file_write(fd.unwrap(), Contents, None, Some(&mut error)));
 //|     EXPECT_TRUE(error);
 EXPECT_TRUE!(error.operator_bool());
 //| }

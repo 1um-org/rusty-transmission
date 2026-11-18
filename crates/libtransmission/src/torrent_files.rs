@@ -462,9 +462,9 @@ type file_func_t = Box<dyn FnMut(*const c_char)>;
 /// The next entry name of an open directory (readdir), or None at the end.
 // [deviation: torrent_files.007]
 fn dir_read_name(odir: tr_sys_dir_t) -> Option<Vec<u8>> {
-    let name_cstr: *const c_char = tr_sys_dir_read_name(odir, None);
-    // SAFETY: a non-null result is a NUL-terminated name that readdir keeps valid until the next read on odir; it is copied here, before any later read.
-    (!name_cstr.is_null()).then(|| unsafe { cstr_to_sv(name_cstr) }.to_vec())
+    let mut handle = odir;
+    // the name borrows the local handle copy; it is copied here, before any later read on odir
+    tr_sys_dir_read_name(&mut handle, None).map(|name| name.to_bytes().to_vec())
 }
 /// toupper(3) on one byte.
 // [deviation: torrent_files.007]
@@ -864,7 +864,10 @@ impl tr_torrent_files {
         let mut tmpdir = tr_pathbuf::new__2((&parent, &b'/', &tmpdir_prefix, &sv!("__XXXXXX")));
 //|     if (!tr_sys_dir_create_temp(std::data(tmpdir), error))
 //|     {
-        if !tr_sys_dir_create_temp(tmpdir.data() as *mut c_char, error.as_deref_mut()) {
+        let mut tmpl: Vec<u8> = tmpdir.sv().to_vec();
+        let created = tr_sys_dir_create_temp(&mut tmpl, error.as_deref_mut());
+        tmpdir.assign((&tmpl[..],));
+        if !created {
 //|         return;
             return;
 //|     }

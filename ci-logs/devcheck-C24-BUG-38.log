@@ -1,0 +1,28 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+OK crates/libtransmission/src/tr_buffer.rs (1 sections, 322 lines)
+OK crates/libtransmission/src/handshake.rs (2 sections, 1235 lines)
+checked 1677 DEV rows, 186 WITHDRAWN, active 1491, findings 0
+  a-id/dup/withdrawn: 0
+  b-category: 0
+  c-anchor: 0
+  d-orphan-tag: 0
+  e-locator: 0
+  f-reason: 0
+DEVCHECK_RC=0
+FMT_RC=0
+test tests::bug38_regress::bug38_stackbuffer_slice_api_roundtrip ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 951 filtered out; finished in 0.00s
+
+test tests::buffer_test::BufferTest_startsWithInSingleSegment ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 951 filtered out; finished in 0.01s
+
+test tests::handshake_test::HandshakeTest_padLenFromBufferSizeNoWrap ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 947 filtered out; finished in 6.71s
+
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.44s
+CLIPPY_DONE

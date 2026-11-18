@@ -102,19 +102,19 @@ pub fn depthFirstWalk(path: *const c_char, func: &mut dyn FnMut(*const c_char)) 
 //|             {
 loop {
 //|                 char const* const name = tr_sys_dir_read_name(odir);
-let name: *const c_char = tr_sys_dir_read_name(odir, None);
+let mut odir_h = odir;
+let name = tr_sys_dir_read_name(&mut odir_h, None);
 //|                 if (name == nullptr)
 //|                 {
-if name.is_null() {
+let Some(name) = name else {
 //|                     break;
 break;
 //|                 }
-}
+};
 //|
 //|                 if ("."sv != name && ".."sv != name)
 //|                 {
-// SAFETY: `name` is non-null (checked above) and NUL-terminated, as returned by tr_sys_dir_read_name().
-let name_sv: &[u8] = unsafe { cstr_to_sv(name) };
+let name_sv: &[u8] = name.to_bytes();
 if sv!(".") != name_sv && sv!("..") != name_sv {
 //|                     auto const child = fmt::format("{:s}/{:s}"sv, path, name);
 // [deviation: test_fixtures.001]
@@ -296,7 +296,8 @@ impl Sandbox {
         // [deviation: test_fixtures.005]
         path.push(0);
 //|         tr_sys_dir_create_temp(std::data(path));
-        if !tr_sys_dir_create_temp(path.as_mut_ptr() as *mut c_char, None) {
+        let tmpl_len = path.len() - 1;
+        if !tr_sys_dir_create_temp(&mut path[..tmpl_len], None) {
             panic!("createSandbox: cannot create a temp dir from {}", String::from_utf8_lossy(&path));
         }
 //|         tr_sys_path_native_separators(std::data(path));
@@ -461,7 +462,8 @@ impl SandboxedTest {
 //|         uint64_t n_left = data_len;
         let mut n_left: u64 = data_len as u64;
 //|         auto const* left = static_cast<uint8_t const*>(data);
-        let mut left: *const u8 = data as *const u8;
+        // SAFETY: the caller passes `data` valid for reads of `data_len` bytes; a zero length never dereferences it.
+        let mut left: &[u8] = if data_len == 0 { &[] } else { unsafe { std::slice::from_raw_parts(data as *const u8, data_len) } };
 //|         while (n_left > 0)
 //|         {
         while n_left > 0 {
@@ -469,7 +471,7 @@ impl SandboxedTest {
             let mut n: u64 = 0;
 //|             if (!tr_sys_file_write(fd, left, n_left, &n, error))
 //|             {
-            if !tr_sys_file_write(fd, left as *const c_void, n_left, Some(&mut n), error.as_deref_mut()) {
+            if !tr_sys_file_write(fd, &left[..n_left as usize], Some(&mut n), error.as_deref_mut()) {
 //|                 fmt::print(stderr, "Error writing file: '{:s}'\n", error->message());
                 // [deviation: test_fixtures.003]
                 eprint!("Error writing file: '{}'\n", B(error.as_ref().unwrap().message()));
@@ -479,8 +481,7 @@ impl SandboxedTest {
             }
 //|
 //|             left += n;
-            // SAFETY: tr_sys_file_write() wrote n bytes from `left`, so `left + n` stays within the buffer.
-            left = unsafe { left.add(n as usize) };
+            left = &left[n as usize..];
 //|             n_left -= n;
             n_left = n_left.wrapping_sub(n);
 //|         }
@@ -865,7 +866,7 @@ impl SessionTest {
                             // SAFETY: `metainfo` points into the live `ctor`.
                             let ch: u8 = if partial && j < (unsafe { (*metainfo).piece_size() } as u64) { 1 } else { 0 };
 //|                     tr_sys_file_write(fd, &ch, 1, nullptr);
-                            assert!(tr_sys_file_write(fd, &ch as *const u8 as *const c_void, 1, None, None), "fixture: cannot write file");
+                            assert!(tr_sys_file_write(fd, &[ch], None, None), "fixture: cannot write file");
 //|                 }
                             j = j.wrapping_add(1);
                         }

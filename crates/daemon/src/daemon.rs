@@ -2235,7 +2235,7 @@ fn write_pidfile(path: *const c_char, pid: &[u8], error: &mut tr_error, created:
     }
     *created = true;
     let mut written: u64 = 0;
-    let wrote = tr_sys_file_write(fp, pid.as_ptr() as *const std::ffi::c_void, pid.len() as u64, Some(&mut written), Some(&mut *error));
+    let wrote = tr_sys_file_write(fp, pid, Some(&mut written), Some(&mut *error));
     let closed = tr_sys_file_close(fp, Some(&mut *error));
     if wrote && closed && written == pid.len() as u64 {
         return true;

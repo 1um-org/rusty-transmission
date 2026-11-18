@@ -28,26 +28,22 @@ use crate::*;
 //|     [[nodiscard]] constexpr Val* get(Key const& key) noexcept
 //|     {
 impl<Key: PartialEq + Default, Val: Default, const N: usize> tr_lru_cache<Key, Val, N> {
-    pub fn get(&mut self, key: &Key) -> *mut Val {
+    pub fn get(&mut self, key: &Key) -> Option<&mut Val> {
 //|         if (auto const found = find(key); found != nullptr)
 //|         {
-        {
-            let found = self.find(key);
-            if !found.is_null() {
+        if let Some(found) = self.find(key) {
 //|             found->sequence_ = next_sequence_++;
-                let seq = self.next_sequence_;
-                self.next_sequence_ = seq.wrapping_add(1);
-                // SAFETY: found is non-null and points into self.entries_, as returned by find.
-                unsafe { (*found).sequence_ = seq; }
+            let seq = self.next_sequence_;
+            self.next_sequence_ = seq.wrapping_add(1);
+            let entry = &mut self.entries_[found];
+            entry.sequence_ = seq;
 //|             return &found->val_;
-                // SAFETY: found is non-null and points into self.entries_, as returned by find.
-                return unsafe { std::ptr::addr_of_mut!((*found).val_) };
+            return Some(&mut entry.val_);
 //|         }
-            }
         }
 //|
 //|         return nullptr;
-        return std::ptr::null_mut();
+        return None;
 //|     }
     }
 }
@@ -57,7 +53,7 @@ impl<Key: PartialEq + Default, Val: Default, const N: usize> tr_lru_cache<Key, V
 impl<Key: PartialEq + Default, Val: Default, const N: usize> tr_lru_cache<Key, Val, N> {
     pub fn contains(&self, key: &Key) -> bool {
 //|         return find(key) != nullptr;
-        return !self.find__2(key).is_null();
+        return self.find__2(key).is_some();
 //|     }
     }
 }
@@ -68,21 +64,19 @@ impl<Key: PartialEq + Default, Val: Default, const N: usize> tr_lru_cache<Key, V
     pub fn add(&mut self, mut key: Key) -> &mut Val {
 //|         auto& entry = get_free_slot();
         // [deviation: lru_cache.003]
-        let entry = self.get_free_slot();
-//|         entry.key_ = std::move(key);
-        // SAFETY: entry is the live element of self.entries_ returned by get_free_slot.
-        unsafe { (*entry).key_ = key; }
-//|         entry.sequence_ = next_sequence_++;
+        let slot = self.get_free_slot();
         let seq = self.next_sequence_;
         self.next_sequence_ = seq.wrapping_add(1);
-        // SAFETY: entry is the live element of self.entries_ returned by get_free_slot.
-        unsafe { (*entry).sequence_ = seq; }
+        let entry = &mut self.entries_[slot];
+//|         entry.key_ = std::move(key);
+        entry.key_ = key;
+//|         entry.sequence_ = next_sequence_++;
+        entry.sequence_ = seq;
 //|
 //|         key = {};
         key = Default::default();
 //|         return entry.val_;
-        // SAFETY: entry is the live element of self.entries_ returned by get_free_slot.
-        return unsafe { &mut (*entry).val_ };
+        return &mut entry.val_;
 //|     }
     }
 }
@@ -93,13 +87,10 @@ impl<Key: PartialEq + Default, Val: Default, const N: usize> tr_lru_cache<Key, V
     pub fn erase(&mut self, key: &Key) {
 //|         if (auto* const found = find(key); found != nullptr)
 //|         {
-        {
-            let found = self.find(key);
-            if !found.is_null() {
+        if let Some(found) = self.find(key) {
 //|             this->erase(*found);
-                Self::erase__2(found);
+            Self::erase__2(&mut self.entries_[found]);
 //|         }
-            }
         }
 //|     }
     }
@@ -112,15 +103,11 @@ impl<Key: PartialEq + Default, Val: Default, const N: usize> tr_lru_cache<Key, V
 //|         for (auto& entry : entries_)
 //|         {
         // [deviation: lru_cache.004]
-        for i in 0..N {
-            let entry: *mut tr_lru_cache__Entry<Key, Val> = &mut self.entries_[i];
+        for entry in self.entries_.iter_mut() {
 //|             if (entry.sequence_ != InvalidSeq && test(entry.key_, entry.val_))
 //|             {
-            // SAFETY: entry points into self.entries_, which is neither moved nor resized during the loop.
-            let cond = unsafe { (*entry).sequence_ != Self::InvalidSeq && test(&(*entry).key_, &(*entry).val_) };
-            if cond {
+            if entry.sequence_ != Self::InvalidSeq && test(&entry.key_, &entry.val_) {
 //|                 erase(entry);
-                // SAFETY: entry points into self.entries_, as above.
                 Self::erase__2(entry);
 //|             }
             }
@@ -137,8 +124,7 @@ impl<Key: PartialEq + Default, Val: Default, const N: usize> tr_lru_cache<Key, V
 //|         for (auto& entry : entries_)
 //|         {
         // [deviation: lru_cache.005]
-        for i in 0..N {
-            let entry: *mut tr_lru_cache__Entry<Key, Val> = &mut self.entries_[i];
+        for entry in self.entries_.iter_mut() {
 //|             erase(entry);
             Self::erase__2(entry);
 //|         }
@@ -180,16 +166,13 @@ impl<Key: Default, Val: Default> Default for tr_lru_cache__Entry<Key, Val> {
 //|     {
 impl<Key: PartialEq + Default, Val: Default, const N: usize> tr_lru_cache<Key, Val, N> {
     // [deviation: lru_cache.002]
-    fn erase__2(entry: *mut tr_lru_cache__Entry<Key, Val>) {
+    fn erase__2(entry: &mut tr_lru_cache__Entry<Key, Val>) {
 //|         entry.key_ = {};
-        // SAFETY: entry is a live element of self.entries_, as passed by the callers in this file.
-        unsafe { (*entry).key_ = Default::default(); }
+        entry.key_ = Default::default();
 //|         entry.val_ = {};
-        // SAFETY: entry is a live element of self.entries_, as above.
-        unsafe { (*entry).val_ = Default::default(); }
+        entry.val_ = Default::default();
 //|         entry.sequence_ = InvalidSeq;
-        // SAFETY: entry is a live element of self.entries_, as above.
-        unsafe { (*entry).sequence_ = Self::InvalidSeq; }
+        entry.sequence_ = Self::InvalidSeq;
 //|     }
     }
 }
@@ -197,22 +180,22 @@ impl<Key: PartialEq + Default, Val: Default, const N: usize> tr_lru_cache<Key, V
 //|     [[nodiscard]] constexpr Entry* find(Key const& key) noexcept
 //|     {
 impl<Key: PartialEq + Default, Val: Default, const N: usize> tr_lru_cache<Key, Val, N> {
-    fn find(&mut self, key: &Key) -> *mut tr_lru_cache__Entry<Key, Val> {
+    fn find(&self, key: &Key) -> Option<usize> {
 //|         for (auto& entry : entries_)
 //|         {
-        for entry in self.entries_.iter_mut() {
+        for (i, entry) in self.entries_.iter().enumerate() {
 //|             if (entry.sequence_ != InvalidSeq && entry.key_ == key)
 //|             {
             if entry.sequence_ != Self::InvalidSeq && entry.key_ == *key {
 //|                 return &entry;
-                return entry as *mut tr_lru_cache__Entry<Key, Val>;
+                return Some(i);
 //|             }
             }
 //|         }
         }
 //|
 //|         return nullptr;
-        return std::ptr::null_mut();
+        return None;
 //|     }
     }
 }
@@ -220,22 +203,22 @@ impl<Key: PartialEq + Default, Val: Default, const N: usize> tr_lru_cache<Key, V
 //|     [[nodiscard]] constexpr Entry const* find(Key const& key) const noexcept
 //|     {
 impl<Key: PartialEq + Default, Val: Default, const N: usize> tr_lru_cache<Key, Val, N> {
-    fn find__2(&self, key: &Key) -> *const tr_lru_cache__Entry<Key, Val> {
+    fn find__2(&self, key: &Key) -> Option<usize> {
 //|         for (auto const& entry : entries_)
 //|         {
-        for entry in self.entries_.iter() {
+        for (i, entry) in self.entries_.iter().enumerate() {
 //|             if (entry.sequence_ != InvalidSeq && entry.key_ == key)
 //|             {
             if entry.sequence_ != Self::InvalidSeq && entry.key_ == *key {
 //|                 return &entry;
-                return entry as *const tr_lru_cache__Entry<Key, Val>;
+                return Some(i);
 //|             }
             }
 //|         }
         }
 //|
 //|         return nullptr;
-        return std::ptr::null();
+        return None;
 //|     }
     }
 }
@@ -243,26 +226,18 @@ impl<Key: PartialEq + Default, Val: Default, const N: usize> tr_lru_cache<Key, V
 //|     Entry& get_free_slot()
 //|     {
 impl<Key: PartialEq + Default, Val: Default, const N: usize> tr_lru_cache<Key, Val, N> {
-    fn get_free_slot(&mut self) -> *mut tr_lru_cache__Entry<Key, Val> {
+    fn get_free_slot(&mut self) -> usize {
 //|         auto const iter = std::min_element(
 //|             std::begin(entries_),
 //|             std::end(entries_),
 //|             [](auto const& a, auto const& b) { return a.sequence_ < b.sequence_; });
         // [deviation: lru_cache.001]
-        let iter: usize = {
-            let mut best: usize = 0;
-            let mut i: usize = 0;
-            while i < N {
-                if self.entries_[i].sequence_ < self.entries_[best].sequence_ { best = i; }
-                i = i.wrapping_add(1);
-            }
-            best
-        };
-        let entry: *mut tr_lru_cache__Entry<Key, Val> = &mut self.entries_[iter];
+        // min_by_key keeps the first of equal minima, like std::min_element
+        let iter: usize = self.entries_.iter().enumerate().min_by_key(|(_, e)| e.sequence_).map(|(i, _)| i).unwrap_or(0);
 //|         erase(*iter);
-        Self::erase__2(entry);
+        Self::erase__2(&mut self.entries_[iter]);
 //|         return *iter;
-        return entry;
+        return iter;
 //|     }
     }
 }

@@ -34,3 +34,35 @@ fn bug38_stackbuffer_compaction_keeps_content() {
     want.extend_from_slice(&[7u8; 14]);
     assert_eq!(buf.to_string(), want);
 }
+
+// DISKIO-B13: the byte API works on slices; no raw pointer is dereferenced by a safe function.
+// Type-level: this does not compile on the parent (no add_slice, to_slice, as_slice, reserve_slice).
+#[test]
+fn bug38_stackbuffer_slice_api_roundtrip() {
+    let mut buf = StackBuffer::<64, u8>::new();
+    buf.add_slice(b"hello");
+    buf.push_back(b'!');
+    buf.add_uint16(0x0102);
+    buf.add_uint32(0x0304_0506);
+    buf.add_uint64(0x0708_090a_0b0c_0d0e);
+    assert_eq!(BufferReader::<u8>::as_slice(&buf), &buf.to_string()[..]);
+    assert!(buf.starts_with(b"hello!"));
+    let mut head = [0u8; 6];
+    assert_eq!(buf.to_slice(&mut head), 6);
+    assert_eq!(&head, b"hello!");
+    assert_eq!(buf.to_uint16(), 0x0102);
+    assert_eq!(buf.to_uint32(), 0x0304_0506);
+    assert_eq!(buf.to_uint64(), 0x0708_090a_0b0c_0d0e);
+    assert_eq!(BufferReader::<u8>::size(&buf), 0);
+    // a short read fills only what is there and reports the count
+    buf.add_slice(&[9, 8, 7]);
+    let mut dst = [0u8; 8];
+    assert_eq!(buf.to_slice(&mut dst), 3);
+    assert_eq!(&dst[..3], &[9, 8, 7]);
+    // reserve_slice hands out a writable slice of exactly the requested length
+    let room = buf.reserve_slice(5);
+    assert_eq!(room.len(), 5);
+    room.copy_from_slice(b"abcde");
+    BufferWriter::<u8>::commit_space(&mut buf, 5);
+    assert_eq!(buf.to_string(), b"abcde".to_vec());
+}

@@ -459,7 +459,7 @@ impl AnnouncerUdpTest {
         let mut info_hashes: Vec<tr_sha1_digest_t> = Vec::new();
         while !buf.empty() {
             let mut tmp = tr_sha1_digest_t::default();
-            buf.to_buf(tmp.as_mut_ptr() as *mut c_void, tmp.len());
+            buf.to_slice(&mut tmp);
             info_hashes.push(tmp);
         }
         return (transaction_id, info_hashes);
@@ -528,11 +528,11 @@ impl AnnouncerUdpTest {
         let mut buf = MessageBuffer::new();
         buf.add_uint32(Self::ErrorAction);
         buf.add_uint32(transaction_id);
-        buf.add(errmsg.as_ptr() as *const c_void, errmsg.len());
+        buf.add_slice(&errmsg);
 
         let response_size = buf.size();
         let mut arr = [0u8; 256];
-        buf.to_buf(arr.as_mut_ptr() as *mut c_void, response_size);
+        buf.to_slice(&mut arr[..response_size]);
 
         return announcer.handle_message(arr.as_ptr(), response_size, from, fromlen);
     }
@@ -567,7 +567,7 @@ impl AnnouncerUdpTest {
 
         let mut arr = [0u8; 16];
         let response_size = buf.size();
-        buf.to_buf(arr.as_mut_ptr() as *mut c_void, response_size);
+        buf.to_slice(&mut arr[..response_size]);
         EXPECT_TRUE!(announcer.handle_message(arr.as_ptr(), response_size, from, fromlen));
 
         return connection_id;
@@ -724,8 +724,8 @@ impl AnnouncerUdpTest {
         req.connection_id = buf.to_uint64();
         req.action = buf.to_uint32();
         req.transaction_id = buf.to_uint32();
-        buf.to_buf(req.info_hash.as_mut_ptr() as *mut c_void, req.info_hash.len());
-        buf.to_buf(req.peer_id.as_mut_ptr() as *mut c_void, req.peer_id.len());
+        buf.to_slice(&mut req.info_hash);
+        buf.to_slice(&mut req.peer_id);
         req.downloaded = buf.to_uint64();
         req.left = buf.to_uint64();
         req.uploaded = buf.to_uint64();
@@ -874,7 +874,7 @@ TEST_F!(AnnouncerUdpTest, canScrape, |this| {
 //|     auto arr = std::array<uint8_t, 256>{};
     let mut arr = [0u8; 256];
 //|     buf.to_buf(std::data(arr), response_size);
-    buf.to_buf(arr.as_mut_ptr() as *mut c_void, response_size);
+    buf.to_slice(&mut arr[..response_size]);
 //|     EXPECT_TRUE(announcer->handle_message(std::data(arr), response_size, from_ptr, fromlen));
     EXPECT_TRUE!(announcer.handle_message(arr.as_ptr(), response_size, from_ptr, fromlen));
 //|
@@ -1016,7 +1016,7 @@ TEST_F!(AnnouncerUdpTest, canMultiScrape, |this| {
 //|     auto arr = std::array<uint8_t, 256>{};
     let mut arr = [0u8; 256];
 //|     buf.to_buf(std::data(arr), response_size);
-    buf.to_buf(arr.as_mut_ptr() as *mut c_void, response_size);
+    buf.to_slice(&mut arr[..response_size]);
 //|     EXPECT_TRUE(announcer->handle_message(std::data(arr), response_size, from_ptr, fromlen));
     EXPECT_TRUE!(announcer.handle_message(arr.as_ptr(), response_size, from_ptr, fromlen));
 //|
@@ -1240,7 +1240,7 @@ TEST_F!(AnnouncerUdpTest, handleMessageReturnsFalseOnInvalidMessage, |this| {
 //|     auto arr = std::array<uint8_t, 256>{};
     let mut arr = [0u8; 256];
 //|     buf.to_buf(std::data(arr), response_size);
-    buf.to_buf(arr.as_mut_ptr() as *mut c_void, response_size);
+    buf.to_slice(&mut arr[..response_size]);
 //|     EXPECT_FALSE(announcer->handle_message(std::data(arr), response_size, from_ptr, fromlen));
     EXPECT_FALSE!(announcer.handle_message(arr.as_ptr(), response_size, from_ptr, fromlen));
 //|
@@ -1256,7 +1256,7 @@ TEST_F!(AnnouncerUdpTest, handleMessageReturnsFalseOnInvalidMessage, |this| {
 //|     response_size = std::size(buf);
     response_size = buf.size();
 //|     buf.to_buf(std::data(arr), response_size);
-    buf.to_buf(arr.as_mut_ptr() as *mut c_void, response_size);
+    buf.to_slice(&mut arr[..response_size]);
 //|     EXPECT_FALSE(announcer->handle_message(std::data(arr), response_size, from_ptr, fromlen));
     EXPECT_FALSE!(announcer.handle_message(arr.as_ptr(), response_size, from_ptr, fromlen));
 //|
@@ -1404,7 +1404,7 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv4, |this| {
 //|         buf.add(&addr.addr.addr4.s_addr, sizeof(addr.addr.addr4.s_addr));
         // SAFETY: the union holds an in_addr for an IPv4 address
         let s_addr = unsafe { addr.addr.addr4.s_addr };
-        buf.add(&s_addr as *const u32 as *const c_void, std::mem::size_of::<u32>());
+        buf.add_slice(&s_addr.to_ne_bytes());
 //|         buf.add_uint16(port.host());
         buf.add_uint16(port.host());
 //|     }
@@ -1413,7 +1413,7 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv4, |this| {
 //|     EXPECT_TRUE(announcer->handle_message(reinterpret_cast<uint8_t const*>(std::data(buf)), std::size(buf), from_ptr, fromlen));
     let response_size = buf.size();
     let mut arr = [0u8; 256];
-    buf.to_buf(arr.as_mut_ptr() as *mut c_void, response_size);
+    buf.to_slice(&mut arr[..response_size]);
     EXPECT_TRUE!(announcer.handle_message(arr.as_ptr(), response_size, from_ptr, fromlen));
 //|
 //|     // Confirm that announcer processed the response
@@ -1559,7 +1559,7 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv6, |this| {
 //|         buf.add(&addr.addr.addr6.s6_addr, sizeof(addr.addr.addr6.s6_addr));
         // SAFETY: the union holds an in6_addr for an IPv6 address
         let s6_addr = unsafe { addr.addr.addr6.s6_addr };
-        buf.add(s6_addr.as_ptr() as *const c_void, s6_addr.len());
+        buf.add_slice(&s6_addr);
 //|         buf.add_uint16(port.host());
         buf.add_uint16(port.host());
 //|     }
@@ -1568,7 +1568,7 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv6, |this| {
 //|     EXPECT_TRUE(announcer->handle_message(reinterpret_cast<uint8_t const*>(std::data(buf)), std::size(buf), from_ptr, fromlen));
     let response_size = buf.size();
     let mut arr = [0u8; 256];
-    buf.to_buf(arr.as_mut_ptr() as *mut c_void, response_size);
+    buf.to_slice(&mut arr[..response_size]);
     EXPECT_TRUE!(announcer.handle_message(arr.as_ptr(), response_size, from_ptr, fromlen));
 //|
 //|     // Confirm that announcer processed the response
@@ -1780,7 +1780,7 @@ TEST_F!(AnnouncerUdpTest, canAnnounceDualStack, |this| {
 //|                 buf.add(&addr.addr.addr4.s_addr, sizeof(addr.addr.addr4.s_addr));
                 // SAFETY: reading the address bytes of the in_addr union member that the test just filled as IPv4
                 let bytes = unsafe { addr.addr.addr4.s_addr }.to_ne_bytes();
-                buf.add(bytes.as_ptr() as *const c_void, bytes.len());
+                buf.add_slice(&bytes);
 //|             }
 //|             else
 //|             {
@@ -1789,7 +1789,7 @@ TEST_F!(AnnouncerUdpTest, canAnnounceDualStack, |this| {
 //|                 buf.add(&addr.addr.addr6.s6_addr, sizeof(addr.addr.addr6.s6_addr));
                 // SAFETY: reading the address bytes of the in6_addr union member that the test just filled as IPv6
                 let bytes = unsafe { addr.addr.addr6.s6_addr };
-                buf.add(bytes.as_ptr() as *const c_void, bytes.len());
+                buf.add_slice(&bytes);
 //|             }
             }
 //|             buf.add_uint16(port.host());
@@ -1981,7 +1981,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv4Successful, |this| {
 //|                 buf.add(&addr.addr.addr4.s_addr, sizeof(addr.addr.addr4.s_addr));
                 // SAFETY: reading the address bytes of the in_addr union member that the test just filled as IPv4
                 let bytes = unsafe { addr.addr.addr4.s_addr }.to_ne_bytes();
-                buf.add(bytes.as_ptr() as *const c_void, bytes.len());
+                buf.add_slice(&bytes);
 //|                 buf.add_uint16(port.host());
                 buf.add_uint16(port.host());
 //|             }
@@ -2186,7 +2186,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv6Successful, |this| {
 //|                 buf.add(&addr.addr.addr6.s6_addr, sizeof(addr.addr.addr6.s6_addr));
                 // SAFETY: reading the address bytes of the in6_addr union member that the test just filled as IPv6
                 let bytes = unsafe { addr.addr.addr6.s6_addr };
-                buf.add(bytes.as_ptr() as *const c_void, bytes.len());
+                buf.add_slice(&bytes);
 //|                 buf.add_uint16(port.host());
                 buf.add_uint16(port.host());
 //|             }

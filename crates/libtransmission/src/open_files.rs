@@ -259,7 +259,7 @@ fn preallocate_file_sparse(fd: tr_sys_file_t, length: u64, mut error: Option<&mu
 //|         if (tr_sys_file_write_at(fd, &Zero, 1, length - 1, nullptr, &local_error) &&
 //|             tr_sys_file_truncate(fd, length, &local_error))
 //|         {
-        if tr_sys_file_write_at(fd, &Zero as *const u8 as *const c_void, 1, length.wrapping_sub(1), None, Some(&mut local_error))
+        if tr_sys_file_write_at(fd, &[Zero], length.wrapping_sub(1), None, Some(&mut local_error))
             && tr_sys_file_truncate(fd, length, Some(&mut local_error))
         {
 //|             return true;
@@ -332,7 +332,7 @@ fn preallocate_file_full(fd: tr_sys_file_t, mut length: u64, mut error: Option<&
 //|             uint64_t bytes_written = 0;
             let mut bytes_written: u64 = 0;
 //|             success = tr_sys_file_write(fd, std::data(buf), this_pass, &bytes_written, &local_error);
-            success = tr_sys_file_write(fd, buf.as_ptr() as *const c_void, this_pass, Some(&mut bytes_written), Some(&mut local_error));
+            success = tr_sys_file_write(fd, &buf[..this_pass as usize], Some(&mut bytes_written), Some(&mut local_error));
             // [deviation: open_files.011]
             // [p6-fix: BUG-36] a 0-byte write makes no progress: fail instead of looping forever
             if success && bytes_written == 0 {
@@ -383,20 +383,17 @@ impl tr_open_files {
 //|     if (auto* const found = pool_.get(make_key(tor_id, file_num)); found != nullptr)
 //|     {
         {
-            let found: *mut tr_open_files__Val = self.pool_.get(&Self::make_key(tor_id, file_num));
-            if !found.is_null() {
+            if let Some(found) = self.pool_.get(&Self::make_key(tor_id, file_num)) {
 //|         if (writable && !found->writable_)
 //|         {
-                // SAFETY: found is non-null and points into self.pool_, as returned by get().
-                if writable && !unsafe { (*found).writable_ } {
+                if writable && !found.writable_ {
 //|             return {};
                     return None;
 //|         }
                 }
 //|
 //|         return found->fd_;
-                // SAFETY: found is non-null and points into self.pool_, as returned by get().
-                return Some(unsafe { (*found).fd_ });
+                return Some(found.fd_);
 //|     }
             }
         }
@@ -423,15 +420,13 @@ impl tr_open_files {
 //|     if (auto* const found = pool_.get(key); found != nullptr)
 //|     {
         {
-            let found: *mut tr_open_files__Val = self.pool_.get(&key);
-            if !found.is_null() {
+            if let Some(found) = self.pool_.get(&key) {
+                let (found_writable, found_fd) = (found.writable_, found.fd_);
 //|         if (!writable || found->writable_)
 //|         {
-                // SAFETY: found is non-null and points into self.pool_, as returned by get().
-                if !writable || unsafe { (*found).writable_ } {
+                if !writable || found_writable {
 //|             return found->fd_;
-                    // SAFETY: found is non-null and points into self.pool_, as returned by get().
-                    return Some(unsafe { (*found).fd_ });
+                    return Some(found_fd);
 //|         }
                 }
 //|
@@ -524,7 +519,7 @@ impl tr_open_files {
 //|         bool success = false;
             let mut success: bool = false;
 //|         char const* type = nullptr;
-            let mut r#type: *const c_char = std::ptr::null();
+            let mut r#type: &'static str = "";
 //|
 //|         if (allocation == Preallocation::Full)
 //|         {
@@ -532,7 +527,7 @@ impl tr_open_files {
 //|             success = preallocate_file_full(fd, file_size, &error);
                 success = preallocate_file_full(fd, file_size, Some(&mut error));
 //|             type = "full";
-                r#type = c"full".as_ptr();
+                r#type = "full";
 //|         }
 //|         else if (allocation == Preallocation::Sparse)
 //|         {
@@ -540,12 +535,12 @@ impl tr_open_files {
 //|             success = preallocate_file_sparse(fd, file_size, &error);
                 success = preallocate_file_sparse(fd, file_size, Some(&mut error));
 //|             type = "sparse";
-                r#type = c"sparse".as_ptr();
+                r#type = "sparse";
 //|         }
             }
 //|
 //|         TR_ASSERT(type != nullptr);
-            TR_ASSERT!(!r#type.is_null());
+            TR_ASSERT!(!r#type.is_empty());
 //|
 //|         if (!success)
 //|         {
@@ -567,8 +562,7 @@ impl tr_open_files {
 //|
 //|         tr_logAddDebug(fmt::format("Preallocated file '{}' ({}, size: {})", filename, type, file_size));
 // [deviation: open_files.008]
-            // SAFETY: r#type is the non-null C string literal assigned above.
-            tr_logAddDebug!(bformat!("Preallocated file '{}' ({}, size: {})", B(filename.sv()), B(unsafe { shim::cstr_to_sv(r#type) }), file_size));
+            tr_logAddDebug!(bformat!("Preallocated file '{}' ({}, size: {})", B(filename.sv()), B(r#type.as_bytes()), file_size));
 //|     }
         }
 //|
