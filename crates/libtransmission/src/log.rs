@@ -152,12 +152,12 @@ pub const TrLogMaxQueueLength: u32 = 10000;
 macro_rules! tr_logAddLevel {
     ($level:expr, $msg:expr) => {
         if $crate::log::tr_logLevelIsActive($level) {
-            $crate::log::tr_logAddMessage(concat!(file!(), "\0").as_ptr() as *const std::os::raw::c_char, line!() as i64, $level, $msg, b"");
+            $crate::log::tr_logAddMessage_str(file!(), line!() as i64, $level, $msg, b"");
         }
     };
     ($level:expr, $msg:expr, $module_name:expr) => {
         if $crate::log::tr_logLevelIsActive($level) {
-            $crate::log::tr_logAddMessage(concat!(file!(), "\0").as_ptr() as *const std::os::raw::c_char, line!() as i64, $level, $msg, $module_name);
+            $crate::log::tr_logAddMessage_str(file!(), line!() as i64, $level, $msg, $module_name);
         }
     };
 }
@@ -541,10 +541,12 @@ pub fn tr_logGetQueue() -> *mut tr_log_message {
 //|
 //|     auto* const ret = log_state.queue_;
     // P6 U1: the queued entries are taken out of the deque and chained into the tr_log_message list handed to the caller (oldest first).
-    let entries = std::mem::take(&mut *log_state.queue());
+    // [deviation: log.010] built from tr_logGetQueue_vec (BUG-49), the owned-Vec form that needs no tr_logFreeQueue.
+    let entries = tr_logGetQueue_vec();
     let mut ret: *mut tr_log_message = std::ptr::null_mut();
-    for e in entries.into_iter().rev() {
-        ret = Box::into_raw(Box::new(tr_log_message { level: e.level, file: e.file, line: e.line, when: e.when, name: e.name, message: e.message, next: ret }));
+    for mut e in entries.into_iter().rev() {
+        e.next = ret;
+        ret = Box::into_raw(Box::new(e));
     }
 //|     log_state.queue_ = nullptr;
     // [no-equivalent: the deque was emptied by take above]
@@ -559,6 +561,16 @@ pub fn tr_logGetQueue() -> *mut tr_log_message {
 //| }
 }
 //|
+// [no-equivalent: BUG-49 (A12-B1) owned form of tr_logGetQueue, a safe API without list pointers; log.010]
+/// Takes the queued messages (oldest first) as an owned `Vec`; every `next` is null. Nothing to free.
+pub fn tr_logGetQueue_vec() -> Vec<tr_log_message> {
+    let _lock = log_state.unique_lock();
+    let entries = std::mem::take(&mut *log_state.queue());
+    entries
+        .into_iter()
+        .map(|e| tr_log_message { level: e.level, file: e.file, line: e.line, when: e.when, name: e.name, message: e.message, next: std::ptr::null_mut() })
+        .collect()
+}
 //| void tr_logFreeQueue(tr_log_message* freeme)
 //| {
 pub fn tr_logFreeQueue(mut freeme: *mut tr_log_message) {
@@ -646,7 +658,8 @@ pub fn tr_logGetTimeStr__2(buf: &mut [u8]) -> &[u8] {
 //|
 //| void tr_logAddMessage(char const* file, long line, tr_log_level level, std::string&& msg, std::string_view name)
 //| {
-pub fn tr_logAddMessage(file: *const c_char, line: i64, level: tr_log_level, msg: Vec<u8>, name: &[u8]) {
+// [deviation: log.010] BUG-49 (A12-B1): `file` is a `&'static str` (the macro passes `file!()`), so the per-(file, line) repeat map can never hold a dangling key.
+pub fn tr_logAddMessage_str(file: &'static str, line: i64, level: tr_log_level, msg: Vec<u8>, name: &[u8]) {
     // [deviation: log.008]
     let mut name: &[u8] = name;
 //|     TR_ASSERT(!std::empty(msg));
@@ -654,8 +667,7 @@ pub fn tr_logAddMessage(file: *const c_char, line: i64, level: tr_log_level, msg
 //|
 //|     // strip source path to only include the filename
 //|     auto filename = tr_sys_path_basename(file);
-    // SAFETY: file is a NUL-terminated source path (__FILE__), as upstream assumes.
-    let mut filename = tr_sys_path_basename(unsafe { cstr_to_sv(file) }, None);
+    let mut filename = tr_sys_path_basename(file.as_bytes(), None);
 //|     if (std::empty(filename))
 //|     {
     if filename.is_empty() {
@@ -746,6 +758,25 @@ pub fn tr_logAddMessage(file: *const c_char, line: i64, level: tr_log_level, msg
 //|     errno = err;
     set_errno(err);
 //| }
+}
+// [no-equivalent: BUG-49 raw-pointer form of tr_logAddMessage_str, kept for call sites in files other units own (peer_msgs.rs:960); log.010]
+/// Interns the NUL-terminated `file` for the life of the process (so the repeat map key never dangles) and logs through `tr_logAddMessage_str`.
+pub fn tr_logAddMessage(file: *const c_char, line: i64, level: tr_log_level, msg: Vec<u8>, name: &[u8]) {
+    static interned: std::sync::Mutex<BTreeMap<Vec<u8>, &'static str>> = std::sync::Mutex::new(BTreeMap::new());
+    // SAFETY: file is a NUL-terminated source path (__FILE__), as upstream assumes; it is copied below.
+    let bytes: &[u8] = unsafe { cstr_to_sv(file) };
+    let key: &'static str = {
+        let mut map = interned.lock().unwrap_or_else(|e| e.into_inner());
+        match map.get(bytes) {
+            Some(k) => k,
+            None => {
+                let leaked: &'static str = Box::leak(String::from_utf8_lossy(bytes).into_owned().into_boxed_str());
+                map.insert(bytes.to_vec(), leaked);
+                leaked
+            }
+        }
+    };
+    tr_logAddMessage_str(key, line, level, msg, name)
 }
 //|
 //| // ---
@@ -847,20 +878,17 @@ mod time_str_tests {
 
     #[test]
     fn time_string_matches_upstream_fmt_format() {
-        // SAFETY: the TZ variable is only read by localtime in this test's thread of interest.
-        unsafe {
-            std::env::set_var("TZ", "XXX-5:30");
-            tzset();
-        }
+        // EnvGuard restores TZ (and holds the process-wide env lock) even when an assertion panics (A12-B18)
+        let _tz = crate::tests::utils_test::EnvGuard::set("TZ", "XXX-5:30");
+        // SAFETY: tzset only re-reads TZ.
+        unsafe { tzset() };
         // 1700000000 s = 2023-11-14T22:13:20Z
         assert_eq!(render(1_700_000_000_123), "2023-11-15T03:43:20.123+0530");
         assert_eq!(render(1_700_000_000_007), "2023-11-15T03:43:20.007+0530");
         assert_eq!(render(1_700_000_059_999), "2023-11-15T03:44:19.999+0530");
-        // SAFETY: as above.
-        unsafe {
-            std::env::set_var("TZ", "UTC");
-            tzset();
-        }
+        let _utc = crate::tests::utils_test::EnvGuard::set("TZ", "UTC");
+        // SAFETY: tzset only re-reads TZ.
+        unsafe { tzset() };
         assert_eq!(render(1_700_000_000_000), "2023-11-14T22:13:20.000+0000");
         // the 2-argument form takes the current time and has the same shape
         let mut buf = [0u8; 64];

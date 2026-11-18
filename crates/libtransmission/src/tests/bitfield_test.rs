@@ -132,7 +132,7 @@ TEST!(Bitfield, ctorFromFlagArray, {
 //|         auto bf = tr_bitfield(n);
         let mut bf = tr_bitfield::new(n);
 //|         bf.set_from_bools(std::data(flags), std::size(flags));
-        bf.set_from_bools(flags.as_ptr(), flags.len());
+        bf.set_from_bool_slice(flags);
 //|
 //|         EXPECT_EQ(n, bf.size());
         EXPECT_EQ!(n, bf.size());
@@ -169,7 +169,7 @@ TEST!(Bitfield, setRaw, {
 //|     auto bf = tr_bitfield(std::size(raw) * 8);
     let mut bf = tr_bitfield::new(raw.len().wrapping_mul(8));
 //|     bf.set_raw(std::data(raw), std::size(raw));
-    bf.set_raw(raw.as_ptr(), raw.len());
+    bf.set_raw_slice(&raw);
 //|     EXPECT_EQ(TestByteTrueBits * std::size(raw), bf.count());
     EXPECT_EQ!((TestByteTrueBits as usize).wrapping_mul(raw.len()), bf.count());
 //|
@@ -213,7 +213,7 @@ TEST!(Bitfield, setRaw, {
 //|     uint8_t const by = std::numeric_limits<uint8_t>::max();
     let by: u8 = u8::MAX;
 //|     bf.set_raw(&by, 1);
-    bf.set_raw(&by as *const u8, 1);
+    bf.set_raw_slice(std::slice::from_ref(&by));
 //|     EXPECT_TRUE(bf.has_all());
     EXPECT_TRUE!(bf.has_all());
 //|     EXPECT_FALSE(bf.has_none());
@@ -736,6 +736,8 @@ TEST!(Bitfield, bitwiseAnd, {
     b.operator_bitand_assign(&a);
 //|     EXPECT_NEAR(0.1F, a.percent(), 0.01);
     EXPECT_NEAR!(0.1f32 as f64, a.percent() as f64, 0.01f64);
+    // [no-equivalent: BUG-49 (A12-B17) upstream never checks the result of `b &= a`; 5% of the bits are set in both]
+    EXPECT_NEAR!(0.05f64, b.percent() as f64, 0.01f64);
 //| }
 });
 //|
@@ -852,14 +854,14 @@ TEST!(Bitfield, invariantsBug05, {
     // a zero-bit bitfield from an empty BITFIELD must not claim all/seed
     let empty: [u8; 0] = [];
     let mut zero = tr_bitfield::new(0);
-    zero.set_raw(empty.as_ptr(), 0);
+    zero.set_raw_slice(&empty);
     EXPECT_FALSE!(zero.has_all());
     EXPECT_TRUE!(zero.has_none());
 
     // empty and reversed ranges count as 0
     let flags = [true, false, true, false, true, true, false, false];
     let mut bf = tr_bitfield::new(flags.len());
-    bf.set_from_bools(flags.as_ptr(), flags.len());
+    bf.set_from_bool_slice(&flags);
     EXPECT_EQ!(0, bf.count__2(5, 5));
     EXPECT_EQ!(0, bf.count__2(7, 3));
 
@@ -874,14 +876,34 @@ TEST!(Bitfield, invariantsBug05, {
     // set_raw truncates an over-long buffer to the bytes needed
     let raw: [u8; 3] = [0xff, 0xff, 0xff];
     let mut bf = tr_bitfield::new(16);
-    bf.set_raw(raw.as_ptr(), raw.len());
+    bf.set_raw_slice(&raw);
     EXPECT_EQ!(16, bf.count());
     EXPECT_TRUE!(bf.has_all());
 
     // zero-bit bitfield: an over-long buffer is truncated to 0 bytes
     let one: [u8; 1] = [0xff];
     let mut zero = tr_bitfield::new(0);
-    zero.set_raw(one.as_ptr(), one.len());
+    zero.set_raw_slice(&one);
     EXPECT_EQ!(0, zero.count());
     EXPECT_TRUE!(zero.count() <= zero.size());
 });
+
+// BUG-49 (A12-B1): the slice forms are the safe API, the raw-pointer forms delegate to them
+TEST!(Bitfield, sliceApiBug49, {
+    let mut bf = tr_bitfield::new(10);
+    bf.set_raw_slice(&[0xff, 0xff, 0xff]);
+    EXPECT_EQ!(10usize, bf.count());
+    let mut bf2 = tr_bitfield::new(10);
+    bf2.set_raw(bf_bytes_ptr(), 3);
+    EXPECT_EQ!(10usize, bf2.count());
+    let mut bf3 = tr_bitfield::new(0);
+    bf3.set_from_bool_slice(&[true, false, true, true]);
+    EXPECT_EQ!(3usize, bf3.count());
+    EXPECT_TRUE!(bf3.test(0));
+    EXPECT_FALSE!(bf3.test(1));
+    EXPECT_TRUE!(bf3.test(3));
+});
+fn bf_bytes_ptr() -> *const u8 {
+    static BYTES: [u8; 3] = [0xff, 0xff, 0xff];
+    BYTES.as_ptr()
+}

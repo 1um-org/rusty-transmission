@@ -119,6 +119,12 @@ impl tr_error {
 //|     }
     }
 }
+// [no-equivalent: BUG-49 (A12-B1) &CStr form of set(int, char const*); the raw-pointer set__3 stays for benc.rs, torrent_metainfo.rs and variant_json.rs]
+impl tr_error {
+    pub fn set__3_cstr(&mut self, code: i32, message: &std::ffi::CStr) {
+        self.set__2(code, message.to_bytes());
+    }
+}
 //|
 //|     void prefix_message(std::string_view prefix)
 //|     {
@@ -172,5 +178,22 @@ impl tr_error {
         // [deviation: utils.103] BUG-44 (A12-B16): tr_strerror returns owned text (strerror_r), safe off the session thread
         self.message_ = if errnum != 0 { tr_strerror(errnum) } else { Vec::new() };
 //| }
+    }
+}
+
+#[cfg(test)]
+mod bug49_tests {
+    use super::*;
+
+    // BUG-49 (A12-B1): the &CStr form agrees with the raw-pointer form (and cannot be given a dangling pointer)
+    #[test]
+    fn set_cstr_matches_set_raw() {
+        let mut a = tr_error::new();
+        a.set__3_cstr(libc::EINVAL, c"bad thing");
+        let mut b = tr_error::new();
+        b.set__3(libc::EINVAL, c"bad thing".as_ptr());
+        assert_eq!(a.message(), b.message());
+        assert_eq!(a.code(), libc::EINVAL);
+        assert_eq!(a.message(), b"bad thing");
     }
 }

@@ -8,7 +8,7 @@
 #![recursion_limit = "1024"]
 
 use libtransmission::block_info::tr_block_info;
-use libtransmission::clients::tr_clientForId;
+use libtransmission::clients::tr_clientForId_buf;
 use libtransmission::file_piece_map::tr_file_piece_map;
 use libtransmission::net::{tr_address, tr_socket_address};
 use libtransmission::observable::SimpleObservable;
@@ -25,7 +25,6 @@ use libtransmission::values::{
 };
 use libtransmission::variant::{tr_variant, tr_variant__Map, tr_variant_serde};
 use std::io::Write as _;
-use std::os::raw::c_char;
 
 fn esc(b: &[u8]) -> String {
     let mut s = String::new();
@@ -158,11 +157,8 @@ fn do_clients(a: &[&str]) -> String {
     let buflen: usize = a[1].parse().unwrap();
     let mut buf = [0u8; 128];
     // The C API writes buflen bytes: clamp to size-1 (parity with driver_lib.cc), never past the buffer.
-    tr_clientForId(
-        buf.as_mut_ptr() as *mut c_char,
-        buflen.min(buf.len() - 1),
-        id,
-    );
+    let room = buflen.min(buf.len() - 1);
+    tr_clientForId_buf(&mut buf[..room], id);
     let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
     format!("name={}", esc(&buf[..end]))
 }

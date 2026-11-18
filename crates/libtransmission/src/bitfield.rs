@@ -770,10 +770,11 @@ impl tr_bitfield {
 //| void tr_bitfield::set_raw(uint8_t const* raw, size_t byte_count)
 //| {
 impl tr_bitfield {
-    pub fn set_raw(&mut self, raw: *const u8, byte_count: usize) {
+    // [no-equivalent: BUG-49 (A12-B1) slice form of set_raw, the safe API; the raw-pointer set_raw below delegates to it]
+    pub fn set_raw_slice(&mut self, raw: &[u8]) {
+        let byte_count: usize = raw.len();
 //|     flags_.assign(raw, raw + byte_count);
-        // SAFETY: raw points to byte_count bytes, as the caller guarantees in upstream.
-        self.flags_ = unsafe { shim::slice_from_raw_parts(raw, byte_count) }.to_vec();
+        self.flags_ = raw.to_vec();
 //|
 //|     // ensure any excess bits at the end of the array are set to '0'.
 //|     if (byte_count == getBytesNeededSafe(bit_count_))
@@ -802,11 +803,20 @@ impl tr_bitfield {
 //| }
     }
 }
+impl tr_bitfield {
+    // [no-equivalent: BUG-49 raw-pointer form of set_raw_slice, kept for call sites in files other units own (resume.rs, handshake.rs, peer_msgs.rs, difftest-peer)]
+    pub fn set_raw(&mut self, raw: *const u8, byte_count: usize) {
+        // SAFETY: raw points to byte_count bytes, as the caller guarantees in upstream.
+        self.set_raw_slice(unsafe { shim::slice_from_raw_parts(raw, byte_count) });
+    }
+}
 //|
 //| void tr_bitfield::set_from_bools(bool const* flags, size_t n)
 //| {
 impl tr_bitfield {
-    pub fn set_from_bools(&mut self, flags: *const bool, n: usize) {
+    // [no-equivalent: BUG-49 (A12-B1) slice form of set_from_bools, the safe API; the raw-pointer set_from_bools below delegates to it]
+    pub fn set_from_bool_slice(&mut self, flags: &[bool]) {
+        let n: usize = flags.len();
 //|     size_t true_count = 0;
         let mut true_count: usize = 0;
 //|
@@ -822,8 +832,7 @@ impl tr_bitfield {
         while i < n {
 //|         if (flags[i])
 //|         {
-            // SAFETY: flags points to n bools, as upstream requires.
-            let flag: bool = unsafe { *flags.add(i) };
+            let flag: bool = flags[i];
             if flag {
 //|             ++true_count;
                 true_count = true_count.wrapping_add(1);
@@ -839,6 +848,13 @@ impl tr_bitfield {
 //|     set_true_count(true_count);
         self.set_true_count(true_count);
 //| }
+    }
+}
+impl tr_bitfield {
+    // [no-equivalent: BUG-49 raw-pointer form of set_from_bool_slice, kept for call sites in files other units own (completion.rs, difftest-peer)]
+    pub fn set_from_bools(&mut self, flags: *const bool, n: usize) {
+        // SAFETY: flags points to n bools, as upstream requires.
+        self.set_from_bool_slice(unsafe { shim::slice_from_raw_parts(flags, n) });
     }
 }
 //|

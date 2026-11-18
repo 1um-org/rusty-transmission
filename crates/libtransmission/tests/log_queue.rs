@@ -57,5 +57,32 @@ fn queue_keeps_order_is_capped_and_can_be_freed() {
     tr_logFreeQueue(one);
     assert!(tr_logGetQueue().is_null());
 
+    // BUG-49 (A12-B1): the owned Vec form and the `&'static str` file form need no list pointers and no free
+    for i in 0..3 {
+        tr_logAddMessage_str(
+            "vec_form.rs",
+            2_000_000 + i,
+            TR_LOG_ERROR,
+            format!("v{i}").into_bytes(),
+            b"n",
+        );
+    }
+    let v = tr_logGetQueue_vec();
+    assert_eq!(v.len(), 3);
+    for (i, m) in v.iter().enumerate() {
+        assert_eq!(m.line, 2_000_000 + i as i64);
+        assert_eq!(m.file, b"vec_form.rs");
+        assert_eq!(m.message, format!("v{i}").into_bytes());
+        assert!(m.next.is_null());
+    }
+    assert!(tr_logGetQueue_vec().is_empty());
+    // the raw-pointer file form interns the path: the message keeps a valid file name after the caller's buffer is gone
+    let owned = std::ffi::CString::new("interned.rs").unwrap();
+    tr_logAddMessage(owned.as_ptr(), 3_000_000, TR_LOG_ERROR, b"x".to_vec(), b"n");
+    drop(owned);
+    let v = tr_logGetQueue_vec();
+    assert_eq!(v.len(), 1);
+    assert_eq!(v[0].file, b"interned.rs");
+
     tr_logSetQueueEnabled(false);
 }

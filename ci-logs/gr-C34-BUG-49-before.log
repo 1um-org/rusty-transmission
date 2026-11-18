@@ -1,0 +1,362 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling cfg-if v1.0.5
+   Compiling glob v0.3.4
+   Compiling prettyplease v0.2.37
+   Compiling clang-sys v1.9.1
+   Compiling libc v0.2.191
+   Compiling minimal-lexical v0.2.1
+   Compiling regex-syntax v0.8.11
+   Compiling memchr v2.8.3
+   Compiling syn v2.0.119
+   Compiling nom v7.1.3
+   Compiling regex-automata v0.4.18
+   Compiling libloading v0.8.9
+   Compiling bitflags v2.13.2
+   Compiling bindgen v0.72.1
+   Compiling either v1.19.0
+   Compiling itertools v0.13.0
+   Compiling regex v1.13.1
+   Compiling cexpr v0.6.0
+   Compiling shlex v2.0.1
+   Compiling log v0.4.35
+   Compiling shlex v1.3.0
+   Compiling find-msvc-tools v0.1.15
+   Compiling rustc-hash v2.1.3
+   Compiling pkg-config v0.3.34
+   Compiling cc v1.11.2
+   Compiling vcpkg v0.2.15
+   Compiling cmake v0.1.58
+   Compiling crc32fast v1.5.5
+   Compiling adler2 v2.0.1
+   Compiling paste v1.0.15
+   Compiling openssl-sys v0.9.118
+   Compiling openssl v0.10.82
+   Compiling simd-adler32 v0.3.10
+   Compiling foreign-types-shared v0.1.1
+   Compiling foreign-types v0.3.2
+   Compiling miniz_oxide v0.9.1
+   Compiling openssl-macros v0.1.1
+   Compiling flate2 v1.1.11
+   Compiling base64 v0.22.1
+   Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-curl-sys v0.1.0 (/w/crates/tr-curl-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
+   Compiling tr-libdeflate-sys v0.1.0 (/w/crates/tr-libdeflate-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+error[E0432]: unresolved import `crate::clients::tr_clientForId_buf`
+   --> crates/libtransmission/src/tests/clients_test.rs:302:9
+    |
+302 |     use crate::clients::tr_clientForId_buf;
+    |         ^^^^^^^^^^^^^^^^------------------
+    |                         |
+    |                         no `tr_clientForId_buf` in `clients`
+    |
+help: a similar name exists in the module
+    |
+302 -     use crate::clients::tr_clientForId_buf;
+302 +     use crate::clients::tr_clientForId;
+    |
+
+error[E0599]: no method named `set_from_bool_slice` found for struct `bitfield::tr_bitfield` in the current scope
+   --> crates/libtransmission/src/tests/bitfield_test.rs:135:12
+    |
+135 |         bf.set_from_bool_slice(&flags);
+    |            ^^^^^^^^^^^^^^^^^^^
+    |
+   ::: crates/libtransmission/src/bitfield.rs:268:1
+    |
+268 | pub struct tr_bitfield {
+    | ---------------------- method `set_from_bool_slice` not found for this struct
+    |
+help: there is a method `set_from_bools` with a similar name, but with different arguments
+   --> crates/libtransmission/src/bitfield.rs:809:5
+    |
+809 |     pub fn set_from_bools(&mut self, flags: *const bool, n: usize) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0599]: no method named `set_raw_slice` found for struct `bitfield::tr_bitfield` in the current scope
+   --> crates/libtransmission/src/tests/bitfield_test.rs:172:8
+    |
+172 |     bf.set_raw_slice(&raw);
+    |        ^^^^^^^^^^^^^
+    |
+   ::: crates/libtransmission/src/bitfield.rs:268:1
+    |
+268 | pub struct tr_bitfield {
+    | ---------------------- method `set_raw_slice` not found for this struct
+    |
+help: there is a method `set_raw` with a similar name, but with different arguments
+   --> crates/libtransmission/src/bitfield.rs:773:5
+    |
+773 |     pub fn set_raw(&mut self, raw: *const u8, byte_count: usize) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0599]: no method named `set_raw_slice` found for struct `bitfield::tr_bitfield` in the current scope
+   --> crates/libtransmission/src/tests/bitfield_test.rs:216:8
+    |
+216 |     bf.set_raw_slice(std::slice::from_ref(&by));
+    |        ^^^^^^^^^^^^^
+    |
+   ::: crates/libtransmission/src/bitfield.rs:268:1
+    |
+268 | pub struct tr_bitfield {
+    | ---------------------- method `set_raw_slice` not found for this struct
+    |
+help: there is a method `set_raw` with a similar name, but with different arguments
+   --> crates/libtransmission/src/bitfield.rs:773:5
+    |
+773 |     pub fn set_raw(&mut self, raw: *const u8, byte_count: usize) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0599]: no method named `set_raw_slice` found for struct `bitfield::tr_bitfield` in the current scope
+   --> crates/libtransmission/src/tests/bitfield_test.rs:857:10
+    |
+857 |     zero.set_raw_slice(&empty);
+    |          ^^^^^^^^^^^^^
+    |
+   ::: crates/libtransmission/src/bitfield.rs:268:1
+    |
+268 | pub struct tr_bitfield {
+    | ---------------------- method `set_raw_slice` not found for this struct
+    |
+help: there is a method `set_raw` with a similar name, but with different arguments
+   --> crates/libtransmission/src/bitfield.rs:773:5
+    |
+773 |     pub fn set_raw(&mut self, raw: *const u8, byte_count: usize) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0599]: no method named `set_from_bool_slice` found for struct `bitfield::tr_bitfield` in the current scope
+   --> crates/libtransmission/src/tests/bitfield_test.rs:864:8
+    |
+864 |     bf.set_from_bool_slice(&flags);
+    |        ^^^^^^^^^^^^^^^^^^^
+    |
+   ::: crates/libtransmission/src/bitfield.rs:268:1
+    |
+268 | pub struct tr_bitfield {
+    | ---------------------- method `set_from_bool_slice` not found for this struct
+    |
+help: there is a method `set_from_bools` with a similar name, but with different arguments
+   --> crates/libtransmission/src/bitfield.rs:809:5
+    |
+809 |     pub fn set_from_bools(&mut self, flags: *const bool, n: usize) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0599]: no method named `set_raw_slice` found for struct `bitfield::tr_bitfield` in the current scope
+   --> crates/libtransmission/src/tests/bitfield_test.rs:879:8
+    |
+879 |     bf.set_raw_slice(&raw);
+    |        ^^^^^^^^^^^^^
+    |
+   ::: crates/libtransmission/src/bitfield.rs:268:1
+    |
+268 | pub struct tr_bitfield {
+    | ---------------------- method `set_raw_slice` not found for this struct
+    |
+help: there is a method `set_raw` with a similar name, but with different arguments
+   --> crates/libtransmission/src/bitfield.rs:773:5
+    |
+773 |     pub fn set_raw(&mut self, raw: *const u8, byte_count: usize) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0599]: no method named `set_raw_slice` found for struct `bitfield::tr_bitfield` in the current scope
+   --> crates/libtransmission/src/tests/bitfield_test.rs:886:10
+    |
+886 |     zero.set_raw_slice(&one);
+    |          ^^^^^^^^^^^^^
+    |
+   ::: crates/libtransmission/src/bitfield.rs:268:1
+    |
+268 | pub struct tr_bitfield {
+    | ---------------------- method `set_raw_slice` not found for this struct
+    |
+help: there is a method `set_raw` with a similar name, but with different arguments
+   --> crates/libtransmission/src/bitfield.rs:773:5
+    |
+773 |     pub fn set_raw(&mut self, raw: *const u8, byte_count: usize) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0599]: no method named `set_raw_slice` found for struct `bitfield::tr_bitfield` in the current scope
+   --> crates/libtransmission/src/tests/bitfield_test.rs:894:8
+    |
+894 |     bf.set_raw_slice(&[0xff, 0xff, 0xff]);
+    |        ^^^^^^^^^^^^^
+    |
+   ::: crates/libtransmission/src/bitfield.rs:268:1
+    |
+268 | pub struct tr_bitfield {
+    | ---------------------- method `set_raw_slice` not found for this struct
+    |
+help: there is a method `set_raw` with a similar name, but with different arguments
+   --> crates/libtransmission/src/bitfield.rs:773:5
+    |
+773 |     pub fn set_raw(&mut self, raw: *const u8, byte_count: usize) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0599]: no method named `set_from_bool_slice` found for struct `bitfield::tr_bitfield` in the current scope
+   --> crates/libtransmission/src/tests/bitfield_test.rs:900:9
+    |
+900 |     bf3.set_from_bool_slice(&[true, false, true, true]);
+    |         ^^^^^^^^^^^^^^^^^^^
+    |
+   ::: crates/libtransmission/src/bitfield.rs:268:1
+    |
+268 | pub struct tr_bitfield {
+    | ---------------------- method `set_from_bool_slice` not found for this struct
+    |
+help: there is a method `set_from_bools` with a similar name, but with different arguments
+   --> crates/libtransmission/src/bitfield.rs:809:5
+    |
+809 |     pub fn set_from_bools(&mut self, flags: *const bool, n: usize) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0425]: cannot find function `tr_env_key_exists_cstr` in this scope
+    --> crates/libtransmission/src/tests/utils_test.rs:468:19
+     |
+ 468 |     EXPECT_FALSE!(tr_env_key_exists_cstr(c"TR_TEST_ENV"));
+     |                   ^^^^^^^^^^^^^^^^^^^^^^ not found in this scope
+     |
+note: similarly named function `tr_env_key_exists` defined here
+    --> crates/libtransmission/src/utils.rs:1708:1
+     |
+1708 | pub fn tr_env_key_exists(key: *const c_char) -> bool {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: a function with a similar name exists
+     |
+ 468 -     EXPECT_FALSE!(tr_env_key_exists_cstr(c"TR_TEST_ENV"));
+ 468 +     EXPECT_FALSE!(tr_env_key_exists(c"TR_TEST_ENV"));
+     |
+
+error[E0425]: cannot find function `tr_env_key_exists_cstr` in this scope
+    --> crates/libtransmission/src/tests/utils_test.rs:478:18
+     |
+ 478 |     EXPECT_TRUE!(tr_env_key_exists_cstr(c"TR_TEST_ENV"));
+     |                  ^^^^^^^^^^^^^^^^^^^^^^ not found in this scope
+     |
+note: similarly named function `tr_env_key_exists` defined here
+    --> crates/libtransmission/src/utils.rs:1708:1
+     |
+1708 | pub fn tr_env_key_exists(key: *const c_char) -> bool {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: a function with a similar name exists
+     |
+ 478 -     EXPECT_TRUE!(tr_env_key_exists_cstr(c"TR_TEST_ENV"));
+ 478 +     EXPECT_TRUE!(tr_env_key_exists(c"TR_TEST_ENV"));
+     |
+
+error[E0425]: cannot find function `tr_env_key_exists_cstr` in this scope
+    --> crates/libtransmission/src/tests/utils_test.rs:488:18
+     |
+ 488 |     EXPECT_TRUE!(tr_env_key_exists_cstr(c"TR_TEST_ENV"));
+     |                  ^^^^^^^^^^^^^^^^^^^^^^ not found in this scope
+     |
+note: similarly named function `tr_env_key_exists` defined here
+    --> crates/libtransmission/src/utils.rs:1708:1
+     |
+1708 | pub fn tr_env_key_exists(key: *const c_char) -> bool {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: a function with a similar name exists
+     |
+ 488 -     EXPECT_TRUE!(tr_env_key_exists_cstr(c"TR_TEST_ENV"));
+ 488 +     EXPECT_TRUE!(tr_env_key_exists(c"TR_TEST_ENV"));
+     |
+
+error[E0425]: cannot find function `tr_strv_to_buf_slice` in this scope
+   --> crates/libtransmission/src/tests/utils_test.rs:778:16
+    |
+778 |     assert_eq!(tr_strv_to_buf_slice(b"abc", &mut buf[..4]), 3);
+    |                ^^^^^^^^^^^^^^^^^^^^ not found in this scope
+    |
+note: similarly named function `tr_strv_to_buf` defined here
+   --> crates/libtransmission/src/utils.rs:892:1
+    |
+892 | pub fn tr_strv_to_buf(src: &[u8], buf: *mut u8, buflen: usize) -> usize {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: a function with a similar name exists
+    |
+778 -     assert_eq!(tr_strv_to_buf_slice(b"abc", &mut buf[..4]), 3);
+778 +     assert_eq!(tr_strv_to_buf(b"abc", &mut buf[..4]), 3);
+    |
+
+error[E0425]: cannot find function `tr_strv_to_buf_slice` in this scope
+   --> crates/libtransmission/src/tests/utils_test.rs:783:16
+    |
+783 |     assert_eq!(tr_strv_to_buf_slice(b"abc", &mut buf[..3]), 3);
+    |                ^^^^^^^^^^^^^^^^^^^^ not found in this scope
+    |
+note: similarly named function `tr_strv_to_buf` defined here
+   --> crates/libtransmission/src/utils.rs:892:1
+    |
+892 | pub fn tr_strv_to_buf(src: &[u8], buf: *mut u8, buflen: usize) -> usize {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: a function with a similar name exists
+    |
+783 -     assert_eq!(tr_strv_to_buf_slice(b"abc", &mut buf[..3]), 3);
+783 +     assert_eq!(tr_strv_to_buf(b"abc", &mut buf[..3]), 3);
+    |
+
+error[E0425]: cannot find function `tr_strv_to_buf_slice` in this scope
+   --> crates/libtransmission/src/tests/utils_test.rs:787:16
+    |
+787 |     assert_eq!(tr_strv_to_buf_slice(b"abcdef", &mut buf[..2]), 6);
+    |                ^^^^^^^^^^^^^^^^^^^^ not found in this scope
+    |
+note: similarly named function `tr_strv_to_buf` defined here
+   --> crates/libtransmission/src/utils.rs:892:1
+    |
+892 | pub fn tr_strv_to_buf(src: &[u8], buf: *mut u8, buflen: usize) -> usize {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: a function with a similar name exists
+    |
+787 -     assert_eq!(tr_strv_to_buf_slice(b"abcdef", &mut buf[..2]), 6);
+787 +     assert_eq!(tr_strv_to_buf(b"abcdef", &mut buf[..2]), 6);
+    |
+
+error[E0425]: cannot find function `tr_env_key_exists_cstr` in this scope
+    --> crates/libtransmission/src/tests/utils_test.rs:798:17
+     |
+ 798 |         assert!(tr_env_key_exists_cstr(c"TR_BUG49_ENV_GUARD"));
+     |                 ^^^^^^^^^^^^^^^^^^^^^^ not found in this scope
+     |
+note: similarly named function `tr_env_key_exists` defined here
+    --> crates/libtransmission/src/utils.rs:1708:1
+     |
+1708 | pub fn tr_env_key_exists(key: *const c_char) -> bool {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: a function with a similar name exists
+     |
+ 798 -         assert!(tr_env_key_exists_cstr(c"TR_BUG49_ENV_GUARD"));
+ 798 +         assert!(tr_env_key_exists(c"TR_BUG49_ENV_GUARD"));
+     |
+
+error[E0425]: cannot find function `tr_env_key_exists_cstr` in this scope
+    --> crates/libtransmission/src/tests/utils_test.rs:800:18
+     |
+ 800 |         assert!(!tr_env_key_exists_cstr(c"TR_BUG49_ENV_GUARD"));
+     |                  ^^^^^^^^^^^^^^^^^^^^^^ not found in this scope
+     |
+note: similarly named function `tr_env_key_exists` defined here
+    --> crates/libtransmission/src/utils.rs:1708:1
+     |
+1708 | pub fn tr_env_key_exists(key: *const c_char) -> bool {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: a function with a similar name exists
+     |
+ 800 -         assert!(!tr_env_key_exists_cstr(c"TR_BUG49_ENV_GUARD"));
+ 800 +         assert!(!tr_env_key_exists(c"TR_BUG49_ENV_GUARD"));
+     |
+
+Some errors have detailed explanations: E0425, E0432, E0599.
+For more information about an error, try `rustc --explain E0425`.
+error: could not compile `libtransmission` (lib test) due to 18 previous errors
+101

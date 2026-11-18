@@ -330,7 +330,7 @@ pub fn tr_rand_obj<T: RandBytes>() -> T {
     // [A12-B4] no mem::zeroed: the value is built from random bytes only, so no invalid bit pattern is ever formed
     let mut bytes = vec![0u8; T::SIZE];
 //|     tr_rand_buffer(&t, sizeof(T));
-    tr_rand_buffer(bytes.as_mut_ptr() as *mut c_void, T::SIZE);
+    tr_rand_buffer_slice(&mut bytes);
 //|     return t;
     let t: T = T::from_ne_bytes_slice(&bytes);
     return t;
@@ -1058,6 +1058,11 @@ pub fn tr_crc32c(data: *const c_void, count: usize) -> u32 {
     return crc32c_table(unsafe { std::slice::from_raw_parts(data as *const u8, count) });
 //| }
 }
+
+// [no-equivalent: BUG-49 (A12-B1) slice form of tr_crc32c, the safe API; the raw-pointer fn stays for peer_mgr.rs]
+pub fn tr_crc32c_slice(data: &[u8]) -> u32 {
+    crc32c_table(data)
+}
 //|
 //| // fallback implementation in case the system crypto library's RNG fails
 //| void tr_rand_buffer_std(void* buffer, size_t length)
@@ -1094,6 +1099,16 @@ pub fn tr_rand_buffer_std(buffer: *mut c_void, length: usize) {
 //| }
 }
 //|
+// [no-equivalent: BUG-49 (A12-B1) slice form of tr_rand_buffer_std, the safe API; same generator draws as the raw-pointer fn (one u64 per 8 bytes)]
+pub fn tr_rand_buffer_std_slice(buffer: &mut [u8]) {
+    thread_local! {
+        static gen_slice: std::cell::RefCell<std_mt19937> = std::cell::RefCell::new(std_mt19937::new(std_random_device::new().operator_call()));
+    }
+    for walk in buffer.chunks_mut(std::mem::size_of::<u64>()) {
+        let tmp: u64 = gen_slice.with(|g| std_uniform_int_distribution_ull(&mut g.borrow_mut()));
+        walk.copy_from_slice(&tmp.to_ne_bytes()[..walk.len()]);
+    }
+}
 //| void tr_rand_buffer(void* buffer, size_t length)
 //| {
 pub fn tr_rand_buffer(buffer: *mut c_void, length: usize) {
@@ -1105,4 +1120,60 @@ pub fn tr_rand_buffer(buffer: *mut c_void, length: usize) {
 //|     }
     }
 //| }
+}
+
+// [no-equivalent: BUG-49 (A12-B1) slice form of tr_rand_buffer, the safe API; the raw-pointer fn stays for session.rs, peer_mgr.rs, tr_dht.rs and tests]
+pub fn tr_rand_buffer_slice(buffer: &mut [u8]) {
+    if !tr_rand_buffer_crypto_slice(buffer) {
+        tr_rand_buffer_std_slice(buffer);
+    }
+}
+
+// BUG-49 (A12-B1): the slice forms are the safe API; they agree with the raw-pointer forms
+#[cfg(test)]
+mod bug49_slice_tests {
+    use super::*;
+
+    #[test]
+    fn crc32c_slice_matches_the_raw_form() {
+        let data = b"123456789";
+        assert_eq!(tr_crc32c_slice(data), 0xE306_9283);
+        assert_eq!(tr_crc32c_slice(data), tr_crc32c(data.as_ptr() as *const c_void, data.len()));
+        assert_eq!(tr_crc32c_slice(&[]), 0);
+    }
+
+    #[test]
+    fn rand_buffer_slices_fill_exactly_the_slice() {
+        for len in [0usize, 1, 7, 8, 9, 64, 1000] {
+            for f in [tr_rand_buffer_slice as fn(&mut [u8]), tr_rand_buffer_std_slice as fn(&mut [u8])] {
+                let mut v = vec![0u8; len + 2];
+                v[0] = 0x5A;
+                v[len + 1] = 0xA5;
+                f(&mut v[1..=len]);
+                assert_eq!(v[0], 0x5A);
+                assert_eq!(v[len + 1], 0xA5);
+                if len >= 64 {
+                    assert!(v[1..=len].iter().any(|&b| b != 0));
+                }
+            }
+        }
+        let mut c = [0u8; 40];
+        assert!(tr_rand_buffer_crypto_slice(&mut c));
+        assert!(c.iter().any(|&b| b != 0));
+    }
+
+    #[test]
+    fn sha_add_slice_matches_add() {
+        let mut a = tr_sha1::new();
+        a.add_slice(b"abc");
+        a.add_slice(b"");
+        let mut b = tr_sha1::new();
+        b.add(b"abc".as_ptr() as *const c_void, 3);
+        assert_eq!(a.finish(), b.finish());
+        let mut a = tr_sha256::new();
+        a.add_slice(b"abc");
+        let mut b = tr_sha256::new();
+        b.add(b"abc".as_ptr() as *const c_void, 3);
+        assert_eq!(a.finish(), b.finish());
+    }
 }

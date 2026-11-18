@@ -397,11 +397,10 @@ TEST_P!(SubprocessTest, SpawnAsyncEnv, |this| {
     ]);
 //|
 //|     setenv("FOO", "bar", 1 /*true*/); // inherited
-    // SAFETY: the arguments are NUL-terminated literals; setenv copies them. Other test threads are not synchronised here, as upstream.
-    unsafe { libc::setenv(c"FOO".as_ptr(), c"bar".as_ptr(), 1) };
+    // EnvGuard restores FOO and ZOO after the test and serialises env changes between test threads (A12-B18)
+    let _foo = super::utils_test::EnvGuard::set("FOO", "bar");
 //|     setenv("ZOO", "tar", 1 /*true*/); // overridden
-    // SAFETY: the arguments are NUL-terminated literals; setenv copies them. Other test threads are not synchronised here, as upstream.
-    unsafe { libc::setenv(c"ZOO".as_ptr(), c"tar".as_ptr(), 1) };
+    let _zoo = super::utils_test::EnvGuard::set("ZOO", "tar");
 //|
 //|     auto error = tr_error{};
     let mut error = tr_error::new();

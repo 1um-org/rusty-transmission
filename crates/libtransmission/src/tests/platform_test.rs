@@ -30,6 +30,8 @@ use crate::utils::*;
 // [no-equivalent: replaced library googletest]
 //| #include "test-fixtures.h"
 use super::test_fixtures::*;
+use super::utils_test::EnvGuard;
+use std::os::unix::ffi::OsStrExt;
 use crate::shim::gtest::*;
 //|
 //| using namespace std::literals;
@@ -49,11 +51,9 @@ pub type PlatformTest = SessionTest;
 //| {
 TEST_F!(PlatformTest, defaultDownloadDirXdg, |this| {
 //|     setenv("HOME", sandboxDir().c_str(), 1);
-    // SAFETY: setenv copies both NUL-terminated arguments, which live until the end of this statement
-    unsafe { libc::setenv(c"HOME".as_ptr(), shim::c_str(&this.base.sandboxDir()).as_ptr(), 1) };
+    let _g1 = EnvGuard::set("HOME", std::ffi::OsStr::from_bytes(&this.base.sandboxDir()));
 //|     setenv("XDG_CONFIG_HOME", LIBTRANSMISSION_TEST_ASSETS_DIR, 1);
-    // SAFETY: setenv copies both NUL-terminated arguments, which live until the end of this statement
-    unsafe { libc::setenv(c"XDG_CONFIG_HOME".as_ptr(), shim::c_str(LIBTRANSMISSION_TEST_ASSETS_DIR.as_bytes()).as_ptr(), 1) };
+    let _g2 = EnvGuard::set("XDG_CONFIG_HOME", std::ffi::OsStr::from_bytes(LIBTRANSMISSION_TEST_ASSETS_DIR.as_bytes()));
 //|
 //|     auto const expected = fmt::format("{:s}/UserDirsDownloads"sv, sandboxDir());
     // [deviation: platform_test.001]
@@ -64,11 +64,7 @@ TEST_F!(PlatformTest, defaultDownloadDirXdg, |this| {
     EXPECT_EQ!(expected, actual);
 //|
 //|     unsetenv("XDG_CONFIG_HOME");
-    // SAFETY: the argument is a NUL-terminated literal
-    unsafe { libc::unsetenv(c"XDG_CONFIG_HOME".as_ptr()) };
 //|     unsetenv("HOME");
-    // SAFETY: the argument is a NUL-terminated literal
-    unsafe { libc::unsetenv(c"HOME".as_ptr()) };
 //| }
 });
 //|
@@ -78,8 +74,7 @@ TEST_F!(PlatformTest, defaultDownloadDirXdg, |this| {
 //| {
 TEST_F!(PlatformTest, defaultDownloadDir, |this| {
 //|     setenv("HOME", sandboxDir().c_str(), 1);
-    // SAFETY: setenv copies both NUL-terminated arguments, which live until the end of this statement
-    unsafe { libc::setenv(c"HOME".as_ptr(), shim::c_str(&this.base.sandboxDir()).as_ptr(), 1) };
+    let _g1 = EnvGuard::set("HOME", std::ffi::OsStr::from_bytes(&this.base.sandboxDir()));
 //|
 //|     auto const expected = fmt::format("{:s}/Downloads"sv, sandboxDir());
     // [deviation: platform_test.002]
@@ -90,8 +85,6 @@ TEST_F!(PlatformTest, defaultDownloadDir, |this| {
     EXPECT_EQ!(expected, actual);
 //|
 //|     unsetenv("HOME");
-    // SAFETY: the argument is a NUL-terminated literal
-    unsafe { libc::unsetenv(c"HOME".as_ptr()) };
 //| }
 });
 //| #endif
@@ -101,8 +94,7 @@ TEST_F!(PlatformTest, defaultDownloadDir, |this| {
 //| {
 TEST_F!(PlatformTest, defaultConfigDirEnv, |this| {
 //|     setenv("TRANSMISSION_HOME", sandboxDir().c_str(), 1);
-    // SAFETY: setenv copies both NUL-terminated arguments, which live until the end of this statement
-    unsafe { libc::setenv(c"TRANSMISSION_HOME".as_ptr(), shim::c_str(&this.base.sandboxDir()).as_ptr(), 1) };
+    let _g1 = EnvGuard::set("TRANSMISSION_HOME", std::ffi::OsStr::from_bytes(&this.base.sandboxDir()));
 //|
 //|     auto const expected = sandboxDir();
     let expected = this.base.sandboxDir();
@@ -112,8 +104,6 @@ TEST_F!(PlatformTest, defaultConfigDirEnv, |this| {
     EXPECT_EQ!(expected, actual);
 //|
 //|     unsetenv("TRANSMISSION_HOME");
-    // SAFETY: the argument is a NUL-terminated literal
-    unsafe { libc::unsetenv(c"TRANSMISSION_HOME".as_ptr()) };
 //| }
 });
 //|
@@ -124,8 +114,7 @@ TEST_F!(PlatformTest, defaultConfigDirEnv, |this| {
 //| {
 TEST_F!(PlatformTest, defaultConfigDirXdgConfig, |this| {
 //|     setenv("XDG_CONFIG_HOME", sandboxDir().c_str(), 1);
-    // SAFETY: setenv copies both NUL-terminated arguments, which live until the end of this statement
-    unsafe { libc::setenv(c"XDG_CONFIG_HOME".as_ptr(), shim::c_str(&this.base.sandboxDir()).as_ptr(), 1) };
+    let _g1 = EnvGuard::set("XDG_CONFIG_HOME", std::ffi::OsStr::from_bytes(&this.base.sandboxDir()));
 //|
 //|     auto const expected = fmt::format("{:s}/appname", sandboxDir());
     // [deviation: platform_test.003]
@@ -136,8 +125,6 @@ TEST_F!(PlatformTest, defaultConfigDirXdgConfig, |this| {
     EXPECT_EQ!(expected, actual);
 //|
 //|     unsetenv("XDG_CONFIG_HOME");
-    // SAFETY: the argument is a NUL-terminated literal
-    unsafe { libc::unsetenv(c"XDG_CONFIG_HOME".as_ptr()) };
 //| }
 });
 //|
@@ -145,16 +132,13 @@ TEST_F!(PlatformTest, defaultConfigDirXdgConfig, |this| {
 //| {
 TEST_F!(PlatformTest, defaultConfigDirXdgConfigHome, |this| {
 //|     unsetenv("TRANSMISSION_HOME");
-    // SAFETY: the argument is a NUL-terminated literal
-    unsafe { libc::unsetenv(c"TRANSMISSION_HOME".as_ptr()) };
+    let _g1 = EnvGuard::unset("TRANSMISSION_HOME");
 //|     unsetenv("XDG_CONFIG_HOME");
-    // SAFETY: the argument is a NUL-terminated literal
-    unsafe { libc::unsetenv(c"XDG_CONFIG_HOME".as_ptr()) };
+    let _g2 = EnvGuard::unset("XDG_CONFIG_HOME");
 //|     auto const home = tr_pathbuf{ sandboxDir(), "/home/user" };
     let home = tr_pathbuf::new__2((&this.base.sandboxDir(), sv!("/home/user")));
 //|     setenv("HOME", home, 1);
-    // SAFETY: setenv copies both NUL-terminated arguments, which live until the end of this statement
-    unsafe { libc::setenv(c"HOME".as_ptr(), shim::c_str(home.sv()).as_ptr(), 1) };
+    let _g3 = EnvGuard::set("HOME", std::ffi::OsStr::from_bytes(home.sv()));
 //|
 //|     auto const expected = fmt::format("{:s}/.config/appname", home.sv());
     // [deviation: platform_test.004]
@@ -165,8 +149,6 @@ TEST_F!(PlatformTest, defaultConfigDirXdgConfigHome, |this| {
     EXPECT_EQ!(expected, actual);
 //|
 //|     unsetenv("HOME");
-    // SAFETY: the argument is a NUL-terminated literal
-    unsafe { libc::unsetenv(c"HOME".as_ptr()) };
 //| }
 });
 //|
@@ -177,15 +159,12 @@ TEST_F!(PlatformTest, defaultConfigDirXdgConfigHome, |this| {
 //| {
 TEST_F!(PlatformTest, webClientDirEnvClutch, |this| {
 //|     setenv("CLUTCH_HOME", sandboxDir().c_str(), 1);
-    // SAFETY: setenv copies both NUL-terminated arguments, which live until the end of this statement
-    unsafe { libc::setenv(c"CLUTCH_HOME".as_ptr(), shim::c_str(&this.base.sandboxDir()).as_ptr(), 1) };
+    let _g1 = EnvGuard::set("CLUTCH_HOME", std::ffi::OsStr::from_bytes(&this.base.sandboxDir()));
 //|
 //|     EXPECT_EQ(sandboxDir(), tr_getWebClientDir(session_));
     EXPECT_EQ!(this.base.sandboxDir(), tr_getWebClientDir(this.session_));
 //|
 //|     unsetenv("CLUTCH_HOME");
-    // SAFETY: the argument is a NUL-terminated literal
-    unsafe { libc::unsetenv(c"CLUTCH_HOME".as_ptr()) };
 //| }
 });
 //|
@@ -193,15 +172,12 @@ TEST_F!(PlatformTest, webClientDirEnvClutch, |this| {
 //| {
 TEST_F!(PlatformTest, webClientDirEnvTr, |this| {
 //|     setenv("TRANSMISSION_WEB_HOME", sandboxDir().c_str(), 1);
-    // SAFETY: setenv copies both NUL-terminated arguments, which live until the end of this statement
-    unsafe { libc::setenv(c"TRANSMISSION_WEB_HOME".as_ptr(), shim::c_str(&this.base.sandboxDir()).as_ptr(), 1) };
+    let _g1 = EnvGuard::set("TRANSMISSION_WEB_HOME", std::ffi::OsStr::from_bytes(&this.base.sandboxDir()));
 //|
 //|     EXPECT_EQ(sandboxDir(), tr_getWebClientDir(session_));
     EXPECT_EQ!(this.base.sandboxDir(), tr_getWebClientDir(this.session_));
 //|
 //|     unsetenv("TRANSMISSION_WEB_HOME");
-    // SAFETY: the argument is a NUL-terminated literal
-    unsafe { libc::unsetenv(c"TRANSMISSION_WEB_HOME".as_ptr()) };
 //| }
 });
 //|
@@ -211,8 +187,7 @@ TEST_F!(PlatformTest, webClientDirEnvTr, |this| {
 //| {
 TEST_F!(PlatformTest, webClientDirXdgDataHome, |this| {
 //|     setenv("XDG_DATA_HOME", sandboxDir().c_str(), 1);
-    // SAFETY: setenv copies both NUL-terminated arguments, which live until the end of this statement
-    unsafe { libc::setenv(c"XDG_DATA_HOME".as_ptr(), shim::c_str(&this.base.sandboxDir()).as_ptr(), 1) };
+    let _g1 = EnvGuard::set("XDG_DATA_HOME", std::ffi::OsStr::from_bytes(&this.base.sandboxDir()));
 //|
 //|     auto const expected = tr_pathbuf{ sandboxDir(), "/transmission/public_html"sv };
     let expected = tr_pathbuf::new__2((&this.base.sandboxDir(), sv!("/transmission/public_html")));
@@ -227,8 +202,6 @@ TEST_F!(PlatformTest, webClientDirXdgDataHome, |this| {
     EXPECT_EQ!(expected.sv(), tr_getWebClientDir(this.session_).as_slice());
 //|
 //|     unsetenv("XDG_DATA_HOME");
-    // SAFETY: the argument is a NUL-terminated literal
-    unsafe { libc::unsetenv(c"XDG_DATA_HOME".as_ptr()) };
 //| }
 });
 //| #endif

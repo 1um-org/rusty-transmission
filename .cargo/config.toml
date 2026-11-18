@@ -2,8 +2,9 @@
 # every case of a test binary in one process, and JSONTest changes the process-wide locale
 # (tr_locale_set_global, restored in TearDown). One test at a time keeps that state isolated.
 # [deviation: json_test.001]
+# force = true: a RUST_TEST_THREADS set in the caller's environment must not override this (BUG-49, A12-B18).
 [env]
-RUST_TEST_THREADS = { value = "1", force = false }
+RUST_TEST_THREADS = { value = "1", force = true }
 
 # Supply-chain gate (PD-2, UNS-00): crates.io sources come from the vendored copy in vendor/
 # (regenerate with `cargo vendor --locked vendor` after any Cargo.lock change, same commit).

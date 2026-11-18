@@ -884,6 +884,18 @@ tr_logAddTrace!(bformat!("Saved '{}'", B(filename)));
 return true;
 //| }
 }
+// [no-equivalent: BUG-49 slice form of tr_strv_to_buf, utils.109] BUG-49 (A12-B1): the slice form; `buflen` is `buf.len()`, so no write can leave the buffer.
+pub fn tr_strv_to_buf_slice(src: &[u8], buf: &mut [u8]) -> usize {
+    let len: usize = src.len();
+    if buf.len() >= len {
+        buf[..len].copy_from_slice(src);
+        if buf.len() > len {
+            buf[len] = 0;
+        }
+    }
+    len
+}
+
 //|
 //| // ---
 //|
@@ -1703,6 +1715,11 @@ return (((unsafe { libc::ntohl(u.lx[0]) } as u64) << 32) | (unsafe { libc::ntohl
 //|
 //| // --- ENVIRONMENT
 //|
+// [no-equivalent: BUG-49 &CStr form of tr_env_key_exists, utils.110] BUG-49 (A12-B1): the `&CStr` form, a safe API; the raw-pointer fn below stays for announcer_http.rs.
+pub fn tr_env_key_exists_cstr(key: &std::ffi::CStr) -> bool {
+    std::env::var_os(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(key.to_bytes())).is_some()
+}
+
 //| bool tr_env_key_exists(char const* key) noexcept
 //| {
 pub fn tr_env_key_exists(key: *const c_char) -> bool {

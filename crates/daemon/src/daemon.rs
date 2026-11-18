@@ -742,19 +742,14 @@ fn printMessage__2(ostream: *mut libc::FILE, level: tr_log_level, name: &[u8], m
 //| {
 fn pumpLogMessages(log_stream: *mut libc::FILE) {
 //|     tr_log_message* list = tr_logGetQueue();
-    let list: *mut tr_log_message = tr_logGetQueue();
+    let list: Vec<tr_log_message> = tr_logGetQueue_vec();
 //|
 //|     for (tr_log_message const* l = list; l != nullptr; l = l->next)
 //|     {
-    let mut l: *const tr_log_message = list;
-    while !l.is_null() {
+    for lr in &list {
 //|         printMessage(log_stream, l->when, l->level, l->name, l->message, l->file, l->line);
-    // SAFETY: l is a live node of the queue returned by tr_logGetQueue; the queue is freed only after this loop.
-    let lr = unsafe { &*l };
     printMessage(log_stream, lr.when, lr.level, &lr.name, &lr.message, lr.file, lr.line);
 //|     }
-    // SAFETY: l is a non-null node of the live tr_log_message list returned by tr_logGetQueue above.
-    l = unsafe { (*l).next as *const tr_log_message };
     }
 //|
 //|     // two reasons to not flush stderr:
@@ -772,7 +767,7 @@ fn pumpLogMessages(log_stream: *mut libc::FILE) {
     }
 //|
 //|     tr_logFreeQueue(list);
-    tr_logFreeQueue(list);
+    // [no-equivalent: the owned Vec frees itself when it goes out of scope]
 //| }
 }
 //|

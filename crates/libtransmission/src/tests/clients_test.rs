@@ -295,3 +295,21 @@ TEST!(Client, bug45_blizzard_is_unsigned, {
     let uv = unsafe { shim::cstr_to_sv(buf.as_ptr() as *const c_char) };
     EXPECT_TRUE!(uv.starts_with(b"Blizzard Downloader 129"));
 });
+
+// BUG-49 (A12-B1): the slice form can never write past the slice, whatever size the caller has
+#[test]
+fn client_for_id_buf_stays_inside_the_slice() {
+    use crate::clients::tr_clientForId_buf;
+    let mut peer_id = [0u8; 20];
+    peer_id[..8].copy_from_slice(b"-TR4000-");
+    let mut buf = [0xAAu8; 16];
+    let (head, guard) = buf.split_at_mut(6);
+    tr_clientForId_buf(head, peer_id);
+    assert!(guard.iter().all(|&b| b == 0xAA), "wrote past the slice");
+    let end = head.iter().position(|&c| c == 0).unwrap();
+    assert_eq!(&head[..end], b"Trans");
+    let mut full = [0u8; 80];
+    tr_clientForId_buf(&mut full, peer_id);
+    let end = full.iter().position(|&c| c == 0).unwrap();
+    assert_eq!(&full[..end], b"Transmission 4.0.0");
+}

@@ -1,6 +1,57 @@
 use crate::*;
 use std::ffi::{c_char, c_void};
 use crate::shim::*;
+
+// [no-equivalent: BUG-49 (A12-B18) EnvGuard] Sets or unsets one environment variable and restores the previous value on drop (also on panic).
+// The guards of all threads share one process-wide lock (re-entrant per thread, so one test may hold several guards), which
+// makes tests that change HOME, XDG_*, TZ and so on safe under RUST_TEST_THREADS > 1. std::env::set_var is a safe fn in edition 2021.
+pub struct EnvGuard {
+    key: std::ffi::OsString,
+    previous: Option<std::ffi::OsString>,
+}
+
+static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+thread_local! {
+    static ENV_DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static ENV_HELD: std::cell::RefCell<Option<std::sync::MutexGuard<'static, ()>>> = const { std::cell::RefCell::new(None) };
+}
+
+impl EnvGuard {
+    fn acquire(key: &std::ffi::OsStr) -> Self {
+        if ENV_DEPTH.with(|d| d.get()) == 0 {
+            let g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            ENV_HELD.with(|h| *h.borrow_mut() = Some(g));
+        }
+        ENV_DEPTH.with(|d| d.set(d.get() + 1));
+        Self { key: key.to_os_string(), previous: std::env::var_os(key) }
+    }
+
+    pub fn set<K: AsRef<std::ffi::OsStr>, V: AsRef<std::ffi::OsStr>>(key: K, value: V) -> Self {
+        let guard = Self::acquire(key.as_ref());
+        std::env::set_var(key.as_ref(), value.as_ref());
+        guard
+    }
+
+    pub fn unset<K: AsRef<std::ffi::OsStr>>(key: K) -> Self {
+        let guard = Self::acquire(key.as_ref());
+        std::env::remove_var(key.as_ref());
+        guard
+    }
+}
+
+impl Drop for EnvGuard {
+    fn drop(&mut self) {
+        match &self.previous {
+            Some(v) => std::env::set_var(&self.key, v),
+            None => std::env::remove_var(&self.key),
+        }
+        ENV_DEPTH.with(|d| d.set(d.get() - 1));
+        if ENV_DEPTH.with(|d| d.get()) == 0 {
+            ENV_HELD.with(|h| *h.borrow_mut() = None);
+        }
+    }
+}
 //@ upstream: tests/libtransmission/utils-test.cc
 //| // This file Copyright (C) 2013-2022 Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -410,33 +461,31 @@ TEST_F!(UtilsTest, env, |this| {
     let test_key_sv: &[u8] = unsafe { cstr_to_sv(test_key) };
 //|
 //|     unsetenv(test_key);
-    // SAFETY: test_key is NUL-terminated.
-    unsafe { libc::unsetenv(test_key) };
+    // EnvGuard restores the value TR_TEST_ENV had before the test, also when an assertion panics (A12-B18)
+    let _g1 = EnvGuard::unset("TR_TEST_ENV");
 //|
 //|     EXPECT_FALSE(tr_env_key_exists(test_key));
-    EXPECT_FALSE!(tr_env_key_exists(test_key));
+    EXPECT_FALSE!(tr_env_key_exists_cstr(c"TR_TEST_ENV"));
 //|     EXPECT_EQ(""sv, tr_env_get_string(test_key));
     EXPECT_EQ!(sv!(""), tr_env_get_string(test_key_sv, sv!("")));
 //|     EXPECT_EQ("a"sv, tr_env_get_string(test_key, "a"sv));
     EXPECT_EQ!(sv!("a"), tr_env_get_string(test_key_sv, sv!("a")));
 //|
 //|     setenv(test_key, "", 1);
-    // SAFETY: both arguments are NUL-terminated literals.
-    unsafe { libc::setenv(test_key, c"".as_ptr(), 1) };
+    let _g2 = EnvGuard::set("TR_TEST_ENV", "");
 //|
 //|     EXPECT_TRUE(tr_env_key_exists(test_key));
-    EXPECT_TRUE!(tr_env_key_exists(test_key));
+    EXPECT_TRUE!(tr_env_key_exists_cstr(c"TR_TEST_ENV"));
 //|     EXPECT_EQ("", tr_env_get_string(test_key, ""));
     EXPECT_EQ!(b"".to_vec(), tr_env_get_string(test_key_sv, sv!("")));
 //|     EXPECT_EQ("", tr_env_get_string(test_key, "b"));
     EXPECT_EQ!(b"".to_vec(), tr_env_get_string(test_key_sv, sv!("b")));
 //|
 //|     setenv(test_key, "135", 1);
-    // SAFETY: both arguments are NUL-terminated literals.
-    unsafe { libc::setenv(test_key, c"135".as_ptr(), 1) };
+    let _g3 = EnvGuard::set("TR_TEST_ENV", "135");
 //|
 //|     EXPECT_TRUE(tr_env_key_exists(test_key));
-    EXPECT_TRUE!(tr_env_key_exists(test_key));
+    EXPECT_TRUE!(tr_env_key_exists_cstr(c"TR_TEST_ENV"));
 //|     EXPECT_EQ("135", tr_env_get_string(test_key, ""));
     EXPECT_EQ!(b"135".to_vec(), tr_env_get_string(test_key_sv, sv!("")));
 //|     EXPECT_EQ("135", tr_env_get_string(test_key, "c"));
@@ -720,3 +769,42 @@ TEST!(Utils, bug44_strerror_owned_and_thread_safe, {
         EXPECT_TRUE!(t.join().is_ok());
     }
 });
+
+// BUG-49 (A12-B1): the slice, &CStr and Vec forms are the safe API
+#[test]
+fn bug49_strv_to_buf_slice_never_leaves_the_buffer() {
+    let mut buf = [0xAAu8; 8];
+    // fits with the NUL
+    assert_eq!(tr_strv_to_buf_slice(b"abc", &mut buf[..4]), 3);
+    assert_eq!(&buf[..4], b"abc\0");
+    assert_eq!(buf[4], 0xAA);
+    // fits exactly, no NUL (as upstream)
+    let mut buf = [0xAAu8; 8];
+    assert_eq!(tr_strv_to_buf_slice(b"abc", &mut buf[..3]), 3);
+    assert_eq!(&buf[..4], b"abc\xAA");
+    // too small: nothing written, the needed length is returned
+    let mut buf = [0xAAu8; 8];
+    assert_eq!(tr_strv_to_buf_slice(b"abcdef", &mut buf[..2]), 6);
+    assert!(buf.iter().all(|&b| b == 0xAA));
+}
+
+#[test]
+fn bug49_env_guard_restores_and_cstr_form_agrees() {
+    const KEY: &str = "TR_BUG49_ENV_GUARD";
+    let _outer = EnvGuard::set(KEY, "outer");
+    {
+        let _g = EnvGuard::set(KEY, "inner");
+        assert_eq!(std::env::var(KEY).unwrap(), "inner");
+        assert!(tr_env_key_exists_cstr(c"TR_BUG49_ENV_GUARD"));
+        let _u = EnvGuard::unset(KEY);
+        assert!(!tr_env_key_exists_cstr(c"TR_BUG49_ENV_GUARD"));
+    }
+    assert_eq!(std::env::var(KEY).unwrap(), "outer");
+    // a panic inside a guarded scope still restores the value
+    let r = std::panic::catch_unwind(|| {
+        let _g = EnvGuard::set(KEY, "panicking");
+        panic!("boom");
+    });
+    assert!(r.is_err());
+    assert_eq!(std::env::var(KEY).unwrap(), "outer");
+}

@@ -237,6 +237,12 @@ impl tr_sha1 {
 //| {
 //|     digest_add_bytes(handle_, data, data_length);
 //| }
+// [no-equivalent: BUG-49 (A12-B1) slice form of tr_sha1::add; the raw-pointer add stays for callers in files other units own]
+impl tr_sha1 {
+    pub fn add_slice(&mut self, data: &[u8]) {
+        self.handle_.update_bytes(data);
+    }
+}
 impl tr_sha1 {
     pub fn add(&mut self, data: *const c_void, data_length: usize) {
         digest_add_bytes(&mut self.handle_, data, data_length);
@@ -288,6 +294,12 @@ impl tr_sha256 {
 //| {
 //|     digest_add_bytes(handle_, data, data_length);
 //| }
+// [no-equivalent: BUG-49 (A12-B1) slice form of tr_sha256::add; the raw-pointer add stays for callers in files other units own]
+impl tr_sha256 {
+    pub fn add_slice(&mut self, data: &[u8]) {
+        self.handle_.update_bytes(data);
+    }
+}
 impl tr_sha256 {
     pub fn add(&mut self, data: *const c_void, data_length: usize) {
         digest_add_bytes(&mut self.handle_, data, data_length);
@@ -374,6 +386,11 @@ pub fn tr_rand_buffer_crypto(buffer: *mut c_void, length: usize) -> bool {
     TR_ASSERT!(!buffer.is_null());
     // SAFETY: buffer points to length writable bytes (caller contract, asserted non-null above).
     let slice = unsafe { std::slice::from_raw_parts_mut(buffer as *mut u8, length) };
+    return tr_rand_buffer_crypto_slice(slice);
+}
+
+// [no-equivalent: BUG-49 (A12-B1) slice form of tr_rand_buffer_crypto, the safe API; the raw-pointer fn above delegates to it]
+pub fn tr_rand_buffer_crypto_slice(slice: &mut [u8]) -> bool {
     // [deviation: crypto_utils_openssl.008]
     // rand_bytes asserts len <= i32::MAX (RAND_bytes takes a C int): fill in i32::MAX chunks so a longer length does not panic (A12-B9, was crypto_utils_openssl.006)
     let mut ok = true;
