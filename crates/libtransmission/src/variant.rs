@@ -528,7 +528,7 @@ impl Clone for tr_variant__MapKey {
 //|     constexpr tr_variant() noexcept = default;
 impl tr_variant {
     pub fn new() -> Self {
-        Self { val_: V::Empty(()) }
+        Self { val_: Val::Empty(()) }
     }
 }
 impl Default for tr_variant {
@@ -556,7 +556,7 @@ impl Default for tr_variant {
 //|     {
 impl tr_variant {
     pub fn new__2<T: tr_variant__Val>(value: T) -> Self {
-        let mut this = Self { val_: V::Empty(()) };
+        let mut this = Self { val_: Val::Empty(()) };
 //|         *this = std::forward<Val>(value);
         this.operator_assign(value);
 //|     }
@@ -571,7 +571,7 @@ impl tr_variant {
 //|         auto ret = tr_variant{};
         let mut ret = tr_variant::new();
 //|         ret.val_.emplace<Map>(n_reserve);
-        ret.val_ = V::Map(tr_variant__Map::new__2(n_reserve));
+        ret.val_ = Val::Map(tr_variant__Map::new__2(n_reserve));
 //|         return ret;
         return ret;
 //|     }
@@ -585,8 +585,8 @@ impl tr_variant {
 //|         auto ret = tr_variant{};
         let mut ret = tr_variant::new();
 //|         ret.val_.emplace<Vector>().reserve(n_reserve);
-        ret.val_ = V::List(Vec::new());
-        if let V::List(v) = &mut ret.val_ {
+        ret.val_ = Val::List(Vec::new());
+        if let Val::List(v) = &mut ret.val_ {
             v.reserve(n_reserve);
         }
 //|         return ret;
@@ -634,7 +634,7 @@ impl tr_variant {
 //|         auto ret = tr_variant{};
         let mut ret = tr_variant::new();
 //|         ret.val_.emplace<std::string_view>(val);
-        ret.val_ = V::StaticStr(val);
+        ret.val_ = Val::StaticStr(val);
 //|         return ret;
         return ret;
 //|     }
@@ -796,13 +796,13 @@ impl tr_variant {
 //|     [[nodiscard]] constexpr auto* get_if() noexcept
 //|     {
 impl tr_variant {
-    pub fn get_if<Val: tr_variant__Alt>(&mut self) -> Option<&mut Val> {
+    pub fn get_if<T: tr_variant__Alt>(&mut self) -> Option<&mut T> {
 //|         static_assert(
 //|             !std::is_same_v<std::decay_t<Val>, std::string> && !std::is_same_v<std::decay_t<Val>, std::string_view>,
 //|             "not supported -- use value_if<std::string_view>() instead.");
 // [no-equivalent: static_assert]
 //|         return std::get_if<Val>(&val_);
-        return Val::alt_mut(&mut self.val_);
+        return T::alt_mut(&mut self.val_);
 //|     }
     }
 }
@@ -826,7 +826,7 @@ alt! {
     &'static [u8] => StaticStr, tr_variant__Vector => List, tr_variant__Map => Map,
 }
 impl tr_variant {
-    pub fn get_if__2<Val: tr_variant__Alt>(&self) -> Option<&Val> {
+    pub fn get_if__2<T: tr_variant__Alt>(&self) -> Option<&T> {
 //|         static_assert(
 //|             !std::is_same_v<std::decay_t<Val>, std::string> && !std::is_same_v<std::decay_t<Val>, std::string_view>,
 //|             "not supported -- use value_if<std::string_view>() instead.");
@@ -834,7 +834,7 @@ impl tr_variant {
 //|         return const_cast<tr_variant*>(this)->get_if<Val>();
         // [deviation: variant.005]
         // same lookup as get_if() through &self (no const_cast to &mut)
-        return Val::alt(&self.val_);
+        return T::alt(&self.val_);
 //|     }
     }
 }
@@ -865,13 +865,13 @@ pub trait tr_variant__ValueIf<'s>: Sized {
 }
 pub trait tr_variant__ValueIfGeneric {}
 impl tr_variant__ValueIfGeneric for shim::nullptr_t {}
-impl<'s, Val: tr_variant__ValueIfGeneric + tr_variant__Alt + Clone> tr_variant__ValueIf<'s> for Val {
-    fn value_if(this: &'s tr_variant) -> Option<Val> {
+impl<'s, T: tr_variant__ValueIfGeneric + tr_variant__Alt + Clone> tr_variant__ValueIf<'s> for T {
+    fn value_if(this: &'s tr_variant) -> Option<T> {
 //|         if (auto const* const val = get_if<Val>())
 //|         {
         {
             // [deviation: variant.005]
-            let val = this.get_if__2::<Val>();
+            let val = this.get_if__2::<T>();
             if let Some(val) = val {
 //|             return *val;
                 return Some(val.clone());
@@ -885,9 +885,9 @@ impl<'s, Val: tr_variant__ValueIfGeneric + tr_variant__Alt + Clone> tr_variant__
     }
 }
 impl tr_variant {
-    pub fn value_if<'s, Val: tr_variant__ValueIf<'s>>(&'s mut self) -> Option<Val> {
+    pub fn value_if<'s, T: tr_variant__ValueIf<'s>>(&'s mut self) -> Option<T> {
         // [deviation: variant.005]
-        return Val::value_if(&*self);
+        return T::value_if(&*self);
     }
 }
 //|
@@ -906,11 +906,11 @@ impl tr_variant {
     /// }
     /// assert_eq!(s, b"x");
     /// ```
-    pub fn value_if__2<'s, Val: tr_variant__ValueIf<'s>>(&'s self) -> Option<Val> {
+    pub fn value_if__2<'s, T: tr_variant__ValueIf<'s>>(&'s self) -> Option<T> {
 //|         return const_cast<tr_variant*>(this)->value_if<Val>();
         // [deviation: variant.005]
         // the ValueIf specialisations only read, so they take &tr_variant and the const form calls them directly
-        return Val::value_if(self);
+        return T::value_if(self);
 //|     }
     }
 }
@@ -956,7 +956,7 @@ impl tr_variant {
 impl tr_variant {
     pub fn clear(&mut self) {
 //|         val_.emplace<std::monostate>();
-        self.val_ = V::Empty(());
+        self.val_ = Val::Empty(());
 //|     }
     }
 }
@@ -994,15 +994,15 @@ impl tr_variant {
     pub fn visit<Visitor: tr_variant__VisitorMut>(&mut self, mut visitor: Visitor) -> Visitor::Output {
 //|         return std::visit(std::forward<Visitor>(visitor), val_);
         return match &mut self.val_ {
-            V::Empty(x) => visitor.operator_call(x),
-            V::Null(x) => visitor.operator_call__2(x),
-            V::Bool(x) => visitor.operator_call__3(x),
-            V::Int(x) => visitor.operator_call__4(x),
-            V::Real(x) => visitor.operator_call__5(x),
-            V::Str(x) => visitor.operator_call__6(x),
-            V::StaticStr(x) => visitor.operator_call__7(x),
-            V::List(x) => visitor.operator_call__8(x),
-            V::Map(x) => visitor.operator_call__9(x),
+            Val::Empty(x) => visitor.operator_call(x),
+            Val::Null(x) => visitor.operator_call__2(x),
+            Val::Bool(x) => visitor.operator_call__3(x),
+            Val::Int(x) => visitor.operator_call__4(x),
+            Val::Real(x) => visitor.operator_call__5(x),
+            Val::Str(x) => visitor.operator_call__6(x),
+            Val::StaticStr(x) => visitor.operator_call__7(x),
+            Val::List(x) => visitor.operator_call__8(x),
+            Val::Map(x) => visitor.operator_call__9(x),
         };
 //|     }
     }
@@ -1015,15 +1015,15 @@ impl tr_variant {
     pub fn visit__2<Visitor: tr_variant__Visitor>(&self, mut visitor: Visitor) -> Visitor::Output {
 //|         return std::visit(std::forward<Visitor>(visitor), val_);
         return match &self.val_ {
-            V::Empty(x) => visitor.operator_call(x),
-            V::Null(x) => visitor.operator_call__2(x),
-            V::Bool(x) => visitor.operator_call__3(x),
-            V::Int(x) => visitor.operator_call__4(x),
-            V::Real(x) => visitor.operator_call__5(x),
-            V::Str(x) => visitor.operator_call__6(x),
-            V::StaticStr(x) => visitor.operator_call__7(x),
-            V::List(x) => visitor.operator_call__8(x),
-            V::Map(x) => visitor.operator_call__9(x),
+            Val::Empty(x) => visitor.operator_call(x),
+            Val::Null(x) => visitor.operator_call__2(x),
+            Val::Bool(x) => visitor.operator_call__3(x),
+            Val::Int(x) => visitor.operator_call__4(x),
+            Val::Real(x) => visitor.operator_call__5(x),
+            Val::Str(x) => visitor.operator_call__6(x),
+            Val::StaticStr(x) => visitor.operator_call__7(x),
+            Val::List(x) => visitor.operator_call__8(x),
+            Val::Map(x) => visitor.operator_call__9(x),
         };
 //|     }
     }
@@ -1061,19 +1061,18 @@ pub enum Val {
     List(tr_variant__Vector),
     Map(tr_variant__Map),
 }
-type V = Val;
 impl Val {
     pub fn index(&self) -> usize {
         return match self {
-            V::Empty(_) => 0,
-            V::Null(_) => 1,
-            V::Bool(_) => 2,
-            V::Int(_) => 3,
-            V::Real(_) => 4,
-            V::Str(_) => 5,
-            V::StaticStr(_) => 6,
-            V::List(_) => 7,
-            V::Map(_) => 8,
+            Val::Empty(_) => 0,
+            Val::Null(_) => 1,
+            Val::Bool(_) => 2,
+            Val::Int(_) => 3,
+            Val::Real(_) => 4,
+            Val::Str(_) => 5,
+            Val::StaticStr(_) => 6,
+            Val::List(_) => 7,
+            Val::Map(_) => 8,
         };
     }
 }
@@ -1652,8 +1651,8 @@ fn vec_add<T: tr_variant__Val>(var: Option<&mut tr_variant>, val: T) -> *mut tr_
 impl tr_variant__ValueIf<'_> for i64 {
     fn value_if(this: &tr_variant) -> Option<i64> {
         return match &this.val_ {
-            V::Int(i) => Some(*i),
-            V::Bool(b) => Some(*b as i64),
+            Val::Int(i) => Some(*i),
+            Val::Bool(b) => Some(*b as i64),
             _ => None,
         };
     }
@@ -1661,13 +1660,12 @@ impl tr_variant__ValueIf<'_> for i64 {
 impl tr_variant__ValueIf<'_> for bool {
     fn value_if(this: &tr_variant) -> Option<bool> {
         return match &this.val_ {
-            V::Bool(b) => Some(*b),
-            V::Int(i) if *i == 0 || *i == 1 => Some(*i != 0),
-            V::Str(_) | V::StaticStr(_) => match this.value_if__2::<&[u8]>() {
-                Some(s) if s == sv!("true") => Some(true),
-                Some(s) if s == sv!("false") => Some(false),
-                _ => None,
-            },
+            Val::Bool(b) => Some(*b),
+            Val::Int(i) if *i == 0 || *i == 1 => Some(*i != 0),
+            Val::Str(s) if s.as_slice() == sv!("true") => Some(true),
+            Val::Str(s) if s.as_slice() == sv!("false") => Some(false),
+            Val::StaticStr(s) if *s == sv!("true") => Some(true),
+            Val::StaticStr(s) if *s == sv!("false") => Some(false),
             _ => None,
         };
     }
@@ -1675,9 +1673,10 @@ impl tr_variant__ValueIf<'_> for bool {
 impl tr_variant__ValueIf<'_> for f64 {
     fn value_if(this: &tr_variant) -> Option<f64> {
         return match &this.val_ {
-            V::Real(r) => Some(*r),
-            V::Int(i) => Some(*i as f64),
-            V::Str(_) | V::StaticStr(_) => this.value_if__2::<&[u8]>().and_then(|s| tr_num_parse__2::<f64>(s, None)),
+            Val::Real(r) => Some(*r),
+            Val::Int(i) => Some(*i as f64),
+            Val::Str(s) => tr_num_parse__2::<f64>(s, None),
+            Val::StaticStr(s) => tr_num_parse__2::<f64>(s, None),
             _ => None,
         };
     }
@@ -1685,8 +1684,8 @@ impl tr_variant__ValueIf<'_> for f64 {
 impl<'s> tr_variant__ValueIf<'s> for &'s [u8] {
     fn value_if(this: &'s tr_variant) -> Option<&'s [u8]> {
         return match &this.val_ {
-            V::Str(s) => Some(&s[..]),
-            V::StaticStr(s) => Some(*s),
+            Val::Str(s) => Some(&s[..]),
+            Val::StaticStr(s) => Some(*s),
             _ => None,
         };
     }
@@ -1751,28 +1750,28 @@ impl tr_variant {
     pub fn merge(&mut self, that: &tr_variant) -> &mut tr_variant {
         // RW-05: one match over `that` replaces the nine-method visitor lambda; the same result per alternative.
         match &that.val_ {
-            V::Empty(_) => self.val_ = V::Empty(()),
-            V::Null(n) => self.val_ = V::Null(*n),
-            V::Bool(b) => self.val_ = V::Bool(*b),
-            V::Int(i) => self.val_ = V::Int(*i),
-            V::Real(r) => self.val_ = V::Real(*r),
-            V::Str(s) => self.val_ = V::Str(s.clone()),
+            Val::Empty(_) => self.val_ = Val::Empty(()),
+            Val::Null(n) => self.val_ = Val::Null(*n),
+            Val::Bool(b) => self.val_ = Val::Bool(*b),
+            Val::Int(i) => self.val_ = Val::Int(*i),
+            Val::Real(r) => self.val_ = Val::Real(*r),
+            Val::Str(s) => self.val_ = Val::Str(s.clone()),
             // an unmanaged string is copied so `this` owns its copy
-            V::StaticStr(s) => self.val_ = V::Str(s.to_vec()),
-            V::List(src) => {
+            Val::StaticStr(s) => self.val_ = Val::Str(s.to_vec()),
+            Val::List(src) => {
                 let mut dest: tr_variant__Vector = Vec::new();
                 // [deviation: variant.003]
                 dest.resize_with(src.len(), tr_variant::new);
                 for (d, s) in dest.iter_mut().zip(src.iter()) {
                     d.merge(s);
                 }
-                self.val_ = V::List(dest);
+                self.val_ = Val::List(dest);
             }
-            V::Map(src) => {
-                if !matches!(self.val_, V::Map(_)) {
-                    self.val_ = V::Map(tr_variant__Map::new());
+            Val::Map(src) => {
+                if !matches!(self.val_, Val::Map(_)) {
+                    self.val_ = Val::Map(tr_variant__Map::new());
                 }
-                if let V::Map(dest) = &mut self.val_ {
+                if let Val::Map(dest) = &mut self.val_ {
                     dest.reserve(dest.size().wrapping_add(src.size()));
                     for (key, child) in src.iter_keys() {
                         dest.operator_index_key(key.clone()).merge(child);
@@ -1914,14 +1913,11 @@ pub fn tr_variantGetReal(var: Option<&tr_variant>, setme: Option<&mut f64>) -> b
 //|     return tr_variantGetInt(child, setme);
 //| }
 pub fn tr_variantDictFindInt(var: Option<&mut tr_variant>, key: tr_quark, setme: Option<&mut i64>) -> bool {
-    return store(tr_variantDictGet(var, key), setme);
+    return store(var.and_then(|var| tr_variantDictGet(&*var, key)), setme);
 }
 /// RW-05: the `Option` form of every `tr_variantDictFind<Type>`: the child under `key`, read as `T` (`None` when absent or of another type).
-pub fn tr_variantDictGet<'s, T: tr_variant__ValueIf<'s>>(var: Option<&'s mut tr_variant>, key: tr_quark) -> Option<T> {
-    return tr_variantDictFind(var, key).and_then(|child| {
-        let child: &'s tr_variant = child;
-        child.value_if__2::<T>()
-    });
+pub fn tr_variantDictGet<'s, T: tr_variant__ValueIf<'s>>(var: &'s tr_variant, key: tr_quark) -> Option<T> {
+    return var.as_map().and_then(|map| map.get(key)).and_then(|child| child.value_if__2::<T>());
 }
 //|
 //| bool tr_variantDictFindBool(tr_variant* const var, tr_quark key, bool* setme)
@@ -1930,7 +1926,7 @@ pub fn tr_variantDictGet<'s, T: tr_variant__ValueIf<'s>>(var: Option<&'s mut tr_
 //|     return tr_variantGetBool(child, setme);
 //| }
 pub fn tr_variantDictFindBool(var: Option<&mut tr_variant>, key: tr_quark, setme: Option<&mut bool>) -> bool {
-    return store(tr_variantDictGet(var, key), setme);
+    return store(var.and_then(|var| tr_variantDictGet(&*var, key)), setme);
 }
 //|
 //| bool tr_variantDictFindReal(tr_variant* const var, tr_quark key, double* setme)
@@ -1939,7 +1935,7 @@ pub fn tr_variantDictFindBool(var: Option<&mut tr_variant>, key: tr_quark, setme
 //|     return tr_variantGetReal(child, setme);
 //| }
 pub fn tr_variantDictFindReal(var: Option<&mut tr_variant>, key: tr_quark, setme: Option<&mut f64>) -> bool {
-    return store(tr_variantDictGet(var, key), setme);
+    return store(var.and_then(|var| tr_variantDictGet(&*var, key)), setme);
 }
 //|
 //| bool tr_variantDictFindStrView(tr_variant* const var, tr_quark key, std::string_view* setme)
@@ -1948,7 +1944,7 @@ pub fn tr_variantDictFindReal(var: Option<&mut tr_variant>, key: tr_quark, setme
 //|     return tr_variantGetStrView(child, setme);
 //| }
 pub fn tr_variantDictFindStrView<'s>(var: Option<&'s mut tr_variant>, key: tr_quark, setme: Option<&mut &'s [u8]>) -> bool {
-    return store(tr_variantDictGet(var, key), setme);
+    return store(var.and_then(|var| tr_variantDictGet(&*var, key)), setme);
 }
 //|
 //| bool tr_variantDictFindList(tr_variant* const var, tr_quark key, tr_variant** setme)

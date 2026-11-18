@@ -39,3 +39,9 @@ variant.rs 1 -> 1 (the `From<*const c_char>` impl, with its `// SAFETY:` comment
 - `get_if__2` / `get_if` / `find__2` / `find_if` / `value_if` callers: session.rs, resume.rs, rpcimpl.rs, peer_mgr.rs, announce_list.rs, daemon.rs, tests/rpc_test.rs, tests/quark_test.rs (unchanged signatures).
 - Out-param `tr_variantDictFind*` / `tr_variantGetRaw` callers: peer_msgs.rs:2491-2845 (and 3000s), transmission.rs:276 (comment), tr_dht.rs, utils/edit.rs, utils/show.rs. Their `Option` form is `tr_variantDictGet<T>` / `Map::get`.
 - Map `begin/end/cbegin/cend` callers (forwarders): resume.rs, rpcimpl.rs, tests/rpc_test.rs.
+
+## Review follow-up (RW05b)
+- `tr_variantDictGet<T>` now takes a shared `&'s tr_variant` (via `as_map` and `Map::get`) and returns a view tied to `'s`; the out-param `tr_variantDictFind{Int,Bool,Real,...}` forwarders call it through `var.and_then(..)`. No other caller exists, so no `&mut` wrapper was kept.
+- Type parameters named `Val` in `get_if`, `get_if__2`, `value_if`, `value_if__2` and the blanket `ValueIf` impl are now `T` (they shadowed the enum `Val`). `type V = Val;` is gone; the enum is spelled `Val::` throughout.
+- The bool and f64 `ValueIf` impls bind the bytes in the `Str`/`StaticStr` arms instead of re-matching through `value_if__2::<&[u8]>()`.
+- Evidence: `ci-logs/ut-B48-RW05b-after.log`: 135 passed (same as RW06-after), doc, check, clippy, fmt clean; line-check OK; unsafe 1 -> 1. Behaviour unchanged, no DEV rows.
