@@ -469,8 +469,7 @@ fn dir_read_name(odir: tr_sys_dir_t) -> Option<Vec<u8>> {
 /// toupper(3) on one byte.
 // [deviation: torrent_files.007]
 fn toupper(ch: u8) -> u8 {
-    // SAFETY: toupper is a pure libc function that takes a plain int.
-    unsafe { libc::toupper(ch as i32) as u8 }
+    ch.to_ascii_uppercase()
 }
 //|
 //| bool is_folder(std::string_view path)
@@ -807,20 +806,19 @@ impl tr_torrent_files {
         if !err {
 //|         auto const remove_empty_directories = [](char const* filename)
 //|         {
-            let mut remove_empty_directories = |filename: *const c_char| {
+            let mut remove_empty_directories = |filename: &[u8]| {
 //|             if (is_empty_folder(filename))
 //|             {
-                // SAFETY: filename is a NUL-terminated path handed out by remove (upstream's char const*).
-                if is_empty_folder(unsafe { cstr_to_sv(filename) }) {
+                if is_empty_folder(filename) {
 //|                 tr_sys_path_remove(filename, nullptr);
-                    tr_sys_path_remove(filename, None);
+                    tr_sys_path_remove(shim::c_str(filename).as_ptr(), None);
 //|             }
                 }
 //|         };
             };
 //|
 //|         remove(old_parent, parent_name, remove_empty_directories);
-            self.remove(old_parent.sv(), parent_name, &mut remove_empty_directories, None);
+            self.remove_bytes(old_parent.sv(), parent_name, &mut remove_empty_directories, None);
 //|     }
         }
 //|
@@ -846,7 +844,13 @@ impl tr_torrent_files {
 //| {
 impl tr_torrent_files {
 // [deviation: torrent_files.006]
-    pub fn remove(&self, parent_in: &[u8], tmpdir_prefix: &[u8], func: &mut dyn FnMut(*const c_char), mut error: Option<&mut tr_error>) {
+    /// `char const*` form kept for torrent.rs and the tests (held by other units); adapts to [`Self::remove_bytes`].
+    pub fn remove(&self, parent_in: &[u8], tmpdir_prefix: &[u8], func: &mut dyn FnMut(*const c_char), error: Option<&mut tr_error>) {
+        self.remove_bytes(parent_in, tmpdir_prefix, &mut |filename: &[u8]| func(shim::c_str(filename).as_ptr()), error);
+    }
+
+    /// The path handed to `func` is a byte slice (no raw `char const*`).
+    pub fn remove_bytes(&self, parent_in: &[u8], tmpdir_prefix: &[u8], func: &mut dyn FnMut(&[u8]), mut error: Option<&mut tr_error>) {
 //|     auto const parent = tr_pathbuf{ parent_in };
         let parent = tr_pathbuf::new__2((&parent_in,));
 //|
@@ -925,7 +929,7 @@ impl tr_torrent_files {
 //|         {
             if tmpdir.sv() != filename {
 //|             func(filename);
-                func(shim::c_str(filename).as_ptr());
+                func(filename);
 //|         }
             }
 //|     };
@@ -1242,3 +1246,20 @@ impl tr_torrent_files {
 /// ```
 #[allow(dead_code)]
 const BUG55C_TORRENT_FILES_API_DOC: () = ();
+
+// UNS-11 golden test (Rust-only): the reserved-name check is case-insensitive (pins toupper).
+#[cfg(test)]
+mod uns11_toupper_tests {
+    use super::*;
+
+    #[test]
+    fn toupper_and_reserved_names_are_ascii_case_insensitive() {
+        for ch in 0u8..=255 {
+            let expect = if ch.is_ascii_lowercase() { ch - 32 } else { ch };
+            assert_eq!(toupper(ch), expect, "byte {ch:#x}");
+        }
+        assert_eq!(is_win32_reserved_file(b"con"), is_win32_reserved_file(b"CON"));
+        assert_eq!(is_win32_reserved_file(b"Nul.txt"), is_win32_reserved_file(b"NUL.TXT"));
+        assert_eq!(is_win32_reserved_file(b"notreserved"), false);
+    }
+}

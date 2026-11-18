@@ -173,8 +173,7 @@ tr_rand_buffer_slice(&mut buf[..len]);
 //|         auto mm = tr_magnet_metainfo{};
 let mut mm = tr_magnet_metainfo::new();
 //|         EXPECT_FALSE(mm.parseMagnet({ std::data(buf), len }));
-// SAFETY: len <= 1024 and buf holds 1024 bytes, so the slice stays inside buf
-let uv = unsafe { shim::slice_from_raw_parts(buf.as_ptr(), len) };
+let uv: &[u8] = &buf[..len];
 EXPECT_FALSE!(mm.parseMagnet(uv, None));
 //|     }
 i = i.wrapping_add(1);
@@ -195,4 +194,28 @@ fn hybrid_magnet_sets_info_hash2_string() {
         mm.info_hash2_string().sv(),
         b"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
     );
+}
+
+// UNS-11 golden test (Rust-only): a base32 btih decodes to the same digest as its hex form, and the magnet string
+// written back percent-encodes the name, tracker and webseed (pins base32_to_sha1 and the tr_urlPercentEncode calls).
+#[test]
+fn uns11_base32_btih_matches_hex_and_magnet_round_trips() {
+    // 20 bytes 0x00..0x13 in base32 and hex
+    let hex = b"000102030405060708090a0b0c0d0e0f10111213";
+    let b32 = b"AAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQT";
+    let mut a = tr_magnet_metainfo::new();
+    assert!(a.parseMagnet(&[&b"magnet:?xt=urn:btih:"[..], &b32[..]].concat(), None));
+    let mut b = tr_magnet_metainfo::new();
+    assert!(b.parseMagnet(&[&b"magnet:?xt=urn:btih:"[..], &hex[..]].concat(), None));
+    assert_eq!(a.info_hash(), b.info_hash());
+    assert_eq!(a.info_hash_string().sv(), &hex[..]);
+    let link = b"magnet:?xt=urn:btih:000102030405060708090a0b0c0d0e0f10111213&dn=a%20b%26c&tr=http%3A%2F%2Ft.example%2Fannounce&ws=http%3A%2F%2Fw.example%2Ff";
+    let mut c = tr_magnet_metainfo::new();
+    assert!(c.parseMagnet(link, None));
+    assert_eq!(c.name().as_slice(), b"a b&c");
+    assert_eq!(c.webseed_count(), 1);
+    assert_eq!(c.magnet().as_slice(), &link[..]);
+    let mut d = tr_magnet_metainfo::new();
+    assert!(d.parseMagnet(&c.magnet(), None));
+    assert_eq!(d.info_hash(), c.info_hash());
 }

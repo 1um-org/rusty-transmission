@@ -253,13 +253,12 @@ pub const Base32Lookup: [i32; 80] = [
 //|
 //| void base32_to_sha1(uint8_t* out, char const* in, size_t const inlen)
 //| {
-// SAFETY: out holds 20 bytes and in holds inlen bytes, as upstream assumes.
-pub unsafe fn base32_to_sha1(out: *mut u8, r#in: *const c_char, inlen: usize) {
+pub fn base32_to_sha1(out: &mut [u8; 20], r#in: &[u8], inlen: usize) {
 //|     size_t const outlen = 20;
     let outlen: usize = 20;
 //|
 //|     memset(out, 0, 20);
-    libc::memset(out as *mut c_void, 0, 20);
+    out.fill(0);
 //|
 //|     size_t index = 0;
     let mut index: usize = 0;
@@ -269,7 +268,7 @@ pub unsafe fn base32_to_sha1(out: *mut u8, r#in: *const c_char, inlen: usize) {
 //|     {
     { let mut i: usize = 0; 'lp: while i < inlen { 'cont: {
 //|         int const lookup = in[i] - '0';
-        let lookup: i32 = (*r#in.add(i) as i32) - (b'0' as i32); // `in` is `char const*`: sign-extends on x86_64, zero-extends on aarch64, as upstream
+        let lookup: i32 = ((r#in[i] as c_char) as i32) - (b'0' as i32); // `in` is `char const*`: sign-extends on x86_64, zero-extends on aarch64, as upstream
 //|
 //|         /* Skip chars outside the lookup table */
 //|         if (lookup < 0)
@@ -304,7 +303,7 @@ pub unsafe fn base32_to_sha1(out: *mut u8, r#in: *const c_char, inlen: usize) {
 //|             {
             if index == 0 {
 //|                 out[offset] |= digit;
-                *out.add(offset) = ((*out.add(offset) as i32) | digit) as u8;
+                out[offset] = ((out[offset] as i32) | digit) as u8;
 //|                 offset++;
                 offset = offset.wrapping_add(1);
 //|
@@ -321,7 +320,7 @@ pub unsafe fn base32_to_sha1(out: *mut u8, r#in: *const c_char, inlen: usize) {
 //|             {
             else {
 //|                 out[offset] |= digit << (8 - index);
-                *out.add(offset) = ((*out.add(offset) as i32) | (digit << (8usize.wrapping_sub(index)))) as u8;
+                out[offset] = ((out[offset] as i32) | (digit << (8usize.wrapping_sub(index)))) as u8;
 //|             }
             }
 //|         }
@@ -332,7 +331,7 @@ pub unsafe fn base32_to_sha1(out: *mut u8, r#in: *const c_char, inlen: usize) {
 //|             index = (index + 5) % 8;
             index = (index.wrapping_add(5)) % 8;
 //|             out[offset] |= digit >> index;
-            *out.add(offset) = ((*out.add(offset) as i32) | (digit >> index)) as u8;
+            out[offset] = ((out[offset] as i32) | (digit >> index)) as u8;
 //|             offset++;
             offset = offset.wrapping_add(1);
 //|
@@ -345,7 +344,7 @@ pub unsafe fn base32_to_sha1(out: *mut u8, r#in: *const c_char, inlen: usize) {
             }
 //|
 //|             out[offset] |= digit << (8 - index);
-            *out.add(offset) = ((*out.add(offset) as i32) | (digit << (8usize.wrapping_sub(index)))) as u8;
+            out[offset] = ((out[offset] as i32) | (digit << (8usize.wrapping_sub(index)))) as u8;
 //|         }
         }
 //|     }
@@ -382,8 +381,7 @@ fn parseBase32Hash(sv: &[u8]) -> Option<tr_sha1_digest_t> {
 //|     auto digest = tr_sha1_digest_t{};
     let mut digest: tr_sha1_digest_t = [0; 20];
 //|     bitzi::base32_to_sha1(reinterpret_cast<uint8_t*>(std::data(digest)), std::data(sv), std::size(sv));
-    // SAFETY: digest holds 20 bytes and sv holds the sv.len() bytes passed, as upstream assumes.
-    unsafe { bitzi::base32_to_sha1(digest.as_mut_ptr(), sv.as_ptr() as *const c_char, sv.len()); }
+    bitzi::base32_to_sha1(&mut digest, sv, sv.len());
 //|     return digest;
     return Some(digest);
 //| }
@@ -658,9 +656,7 @@ mod u4c_signedness_tests {
 
     fn decode(input: &[u8]) -> [u8; 20] {
         let mut out = [0u8; 20];
-        // SAFETY: out holds 20 bytes and input holds input.len() bytes. The `as *const _` takes whichever
-        // pointer type the function declares for `char const*`.
-        unsafe { bitzi::base32_to_sha1(out.as_mut_ptr(), input.as_ptr() as *const _, input.len()) };
+        bitzi::base32_to_sha1(&mut out, input, input.len());
         out
     }
 

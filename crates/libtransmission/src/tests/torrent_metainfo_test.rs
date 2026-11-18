@@ -226,17 +226,15 @@ TEST_F!(TorrentMetainfoTest, AndroidTorrent, |this| {
 //|     EXPECT_FALSE(error) << error;
     EXPECT_FALSE!(error.operator_bool(); error);
 //|     auto const* const metainfo = tr_ctorGetMetainfo(ctor);
-    // SAFETY: ctor is live until tr_ctorFree() below.
-    let metainfo: *const tr_torrent_metainfo = tr_ctorGetMetainfo(unsafe { &*ctor });
+    let metainfo_ptr: *const tr_torrent_metainfo = tr_ctorGetMetainfo(&ctor);
 //|     EXPECT_NE(nullptr, metainfo);
-    EXPECT_NE!(std::ptr::null(), metainfo);
+    EXPECT_NE!(std::ptr::null(), metainfo_ptr);
+    let metainfo = ctor.metainfo();
 //|     EXPECT_EQ(336, metainfo->info_dict_offset());
-    // SAFETY: metainfo points into ctor, which is live until tr_ctorFree() below.
-    let info_dict_offset = unsafe { (*metainfo).info_dict_offset() };
+    let info_dict_offset = metainfo.info_dict_offset();
     EXPECT_EQ!(336, info_dict_offset);
 //|     EXPECT_EQ(26583, metainfo->info_dict_size());
-    // SAFETY: metainfo points into ctor, which is live until tr_ctorFree() below.
-    let info_dict_size = unsafe { (*metainfo).info_dict_size() };
+    let info_dict_size = metainfo.info_dict_size();
     EXPECT_EQ!(26583, info_dict_size);
 //|     tr_ctorFree(ctor);
     tr_ctorFree(ctor);
@@ -259,8 +257,7 @@ TEST_F!(TorrentMetainfoTest, ctorSaveContents, |this| {
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     EXPECT_FALSE(ctor->save(tgt_filename, &error));
-    // SAFETY: ctor is live until tr_ctorFree() below.
-    let saved = unsafe { (*ctor).save(tgt_filename.sv(), Some(&mut error)) };
+    let saved = ctor.save(tgt_filename.sv(), Some(&mut error));
     EXPECT_FALSE!(saved);
 //|     EXPECT_TRUE(error);
     EXPECT_TRUE!(error.operator_bool());
@@ -276,8 +273,7 @@ TEST_F!(TorrentMetainfoTest, ctorSaveContents, |this| {
 //|     EXPECT_FALSE(error) << error;
     EXPECT_FALSE!(error.operator_bool(); error);
 //|     EXPECT_TRUE(ctor->save(tgt_filename, &error));
-    // SAFETY: ctor is live until tr_ctorFree() below.
-    let saved = unsafe { (*ctor).save(tgt_filename.sv(), Some(&mut error)) };
+    let saved = ctor.save(tgt_filename.sv(), Some(&mut error));
     EXPECT_TRUE!(saved);
 //|     EXPECT_FALSE(error) << error;
     EXPECT_FALSE!(error.operator_bool(); error);

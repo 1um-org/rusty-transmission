@@ -270,7 +270,12 @@ fn priorityList(priorities: &Vec<tr_priority_t>) -> tr_variant__Vector {
 //|     [[nodiscard]] tr_torrent* torrentInit(std::vector<uint64_t> const& file_sizes, tr_variant::Map&& resume) const
 //|     {
 impl ResumeTest {
-    pub(crate) fn torrentInit(&self, file_sizes: &Vec<u64>, resume: tr_variant__Map) -> *mut tr_torrent {
+    pub(crate) fn torrentInit(&self, file_sizes: &Vec<u64>, resume: tr_variant__Map) -> &tr_torrent {
+        // SAFETY: torrentInitPtr returns the torrent it just added (non-null, checked there); the session of this fixture keeps it alive until the test ends.
+        unsafe { &*self.torrentInitPtr(file_sizes, resume) }
+    }
+
+    pub(crate) fn torrentInitPtr(&self, file_sizes: &Vec<u64>, resume: tr_variant__Map) -> *mut tr_torrent {
 //|         auto const benc = makeTorrentBenc(file_sizes);
         let benc = makeTorrentBenc(file_sizes);
 //|         auto* const ctor = tr_ctorNew(session_);
@@ -285,23 +290,21 @@ impl ResumeTest {
 //|         tr_ctorSetPaused(ctor, TR_FORCE, true);
         tr_ctorSetPaused(&mut ctor, TR_FORCE, true);
 //|         auto const* const metainfo = tr_ctorGetMetainfo(ctor);
-        // SAFETY: ctor is live until tr_ctorFree() below.
-        let metainfo: *const tr_torrent_metainfo = tr_ctorGetMetainfo(unsafe { &*ctor });
+        let metainfo_ptr: *const tr_torrent_metainfo = tr_ctorGetMetainfo(&ctor);
+        let metainfo: &tr_torrent_metainfo = ctor.metainfo();
+        assert!(!metainfo_ptr.is_null());
 //|
 //|         // Model an existing torrent with resume data. Save the metainfo first
 //|         // so tr_torrentNew() does not start background verification.
 //|         EXPECT_TRUE(ctor->save(metainfo->torrent_file(session_->torrentDir())));
-        // SAFETY: session_ is set by SessionTest::SetUp and stays valid for the whole test body.
-        let torrent_dir = unsafe { &*self.base.session_ }.torrentDir();
-        // SAFETY: ctor is live until tr_ctorFree() below, and metainfo points into it.
-        let saved = unsafe { (*ctor).save(&(*metainfo).torrent_file(torrent_dir), None) };
+        let torrent_dir = self.base.session().torrentDir();
+        let saved = ctor.save(&metainfo.torrent_file(torrent_dir), None);
         EXPECT_TRUE!(saved);
 //|
 //|         auto serde = tr_variant_serde::benc();
         let mut serde = tr_variant_serde::benc();
 //|         auto const filename = metainfo->resume_file(session_->resumeDir());
-        // SAFETY: metainfo points into ctor, which is live until tr_ctorFree() below, and session_ is set by SessionTest::SetUp and stays valid for the whole test body.
-        let filename = unsafe { (*metainfo).resume_file((*self.base.session_).resumeDir()) };
+        let filename = metainfo.resume_file(self.base.session().resumeDir());
 //|         EXPECT_TRUE(serde.to_file(tr_variant{ std::move(resume) }, filename)) << serde.error_;
         EXPECT_TRUE!(serde.to_file(&tr_variant::new__2(resume), &filename); serde.error_);
 //|
@@ -376,7 +379,7 @@ impl ResumeTest {
         { let mut i: usize = 0; let n: usize = file_sizes.len(); while i < n {
 //|             auto const path = tr_pathbuf{ session_->downloadDir(), '/', subpath(i) };
             // SAFETY: session_ is set by SessionTest::SetUp and stays valid for the whole test body.
-            let path = tr_pathbuf::new__2((unsafe { &*self.base.session_ }.downloadDir(), &b'/', &subpath(i)));
+            let path = tr_pathbuf::new__2((self.base.session().downloadDir(), &b'/', &subpath(i)));
 //|             createFileWithContents(path, std::string(static_cast<size_t>(file_sizes[i]), 'x'));
             SandboxedTest::createFileWithContents__2(path.sv(), &vec![b'x'; file_sizes[i] as usize]);
 //|             auto const info = tr_sys_path_get_info(path);
@@ -423,8 +426,7 @@ TEST_F!(ResumeTest, savedFilenamesFullLengthList, |this| {
     saved[2] = b"root/renamed".to_vec();
 //|
 //|     expectSubpaths(torrentInit(file_sizes, savedFilenames(saved)), saved);
-    // SAFETY: torrentInit() returns the torrent it just added, which the session keeps alive until the test ends.
-    ResumeTest::expectSubpaths(unsafe { &*this.torrentInit(&file_sizes, savedFilenames(&saved)) }, &saved);
+    ResumeTest::expectSubpaths(this.torrentInit(&file_sizes, savedFilenames(&saved)), &saved);
 //| }
 });
 //|
@@ -468,8 +470,7 @@ TEST_F!(ResumeTest, savedFilenamesListWrittenWithoutZeroLengthFiles, |this| {
             i = i.wrapping_sub(1); } }
 //|
 //|         expectSubpaths(torrentInit(file_sizes, savedFilenames(saved)), expected);
-        // SAFETY: torrentInit() returns the torrent it just added, which the session keeps alive until the test ends.
-        ResumeTest::expectSubpaths(unsafe { &*this.torrentInit(file_sizes, savedFilenames(&saved)) }, &expected);
+        ResumeTest::expectSubpaths(this.torrentInit(file_sizes, savedFilenames(&saved)), &expected);
 //|     }
     }
 //| }
@@ -486,8 +487,7 @@ TEST_F!(ResumeTest, savedFilenamesShortListWithoutZeroLengthFiles, |this| {
     let saved: Vec<Vec<u8>> = vec![b"root/renamed".to_vec(), b"root/also-renamed".to_vec(), b"root/f2".to_vec()];
 //|
 //|     expectSubpaths(torrentInit(file_sizes, savedFilenames(saved)), canonicalSubpaths(std::size(file_sizes)));
-    // SAFETY: torrentInit() returns the torrent it just added, which the session keeps alive until the test ends.
-    ResumeTest::expectSubpaths(unsafe { &*this.torrentInit(&file_sizes, savedFilenames(&saved)) }, &canonicalSubpaths(file_sizes.len()));
+    ResumeTest::expectSubpaths(this.torrentInit(&file_sizes, savedFilenames(&saved)), &canonicalSubpaths(file_sizes.len()));
 //| }
 });
 //|
@@ -502,8 +502,7 @@ TEST_F!(ResumeTest, savedFilenamesListOfUnusableLength, |this| {
     let saved: Vec<Vec<u8>> = vec![b"root/renamed".to_vec(), b"root/also-renamed".to_vec()];
 //|
 //|     expectSubpaths(torrentInit(file_sizes, savedFilenames(saved)), canonicalSubpaths(std::size(file_sizes)));
-    // SAFETY: torrentInit() returns the torrent it just added, which the session keeps alive until the test ends.
-    ResumeTest::expectSubpaths(unsafe { &*this.torrentInit(&file_sizes, savedFilenames(&saved)) }, &canonicalSubpaths(file_sizes.len()));
+    ResumeTest::expectSubpaths(this.torrentInit(&file_sizes, savedFilenames(&saved)), &canonicalSubpaths(file_sizes.len()));
 //| }
 });
 //|
@@ -517,8 +516,7 @@ TEST_F!(ResumeTest, savedFilenamesListLongerThanFileCount, |this| {
     let saved: Vec<Vec<u8>> = vec![b"root/renamed".to_vec(), b"root/f1".to_vec(), b"root/f2".to_vec(), b"root/f3".to_vec()];
 //|
 //|     expectSubpaths(torrentInit(file_sizes, savedFilenames(saved)), canonicalSubpaths(std::size(file_sizes)));
-    // SAFETY: torrentInit() returns the torrent it just added, which the session keeps alive until the test ends.
-    ResumeTest::expectSubpaths(unsafe { &*this.torrentInit(&file_sizes, savedFilenames(&saved)) }, &canonicalSubpaths(file_sizes.len()));
+    ResumeTest::expectSubpaths(this.torrentInit(&file_sizes, savedFilenames(&saved)), &canonicalSubpaths(file_sizes.len()));
 //| }
 });
 //|
@@ -536,8 +534,7 @@ TEST_F!(ResumeTest, savedFilenamesFullLengthListWithDuplicate, |this| {
     let saved: Vec<Vec<u8>> = vec![b"root/renamed".to_vec(), b"root/f2".to_vec(), b"root/f3".to_vec(), b"root/f3".to_vec()];
 //|
 //|     expectSubpaths(torrentInit(file_sizes, savedFilenames(saved)), canonicalSubpaths(std::size(file_sizes)));
-    // SAFETY: torrentInit() returns the torrent it just added, which the session keeps alive until the test ends.
-    ResumeTest::expectSubpaths(unsafe { &*this.torrentInit(&file_sizes, savedFilenames(&saved)) }, &canonicalSubpaths(file_sizes.len()));
+    ResumeTest::expectSubpaths(this.torrentInit(&file_sizes, savedFilenames(&saved)), &canonicalSubpaths(file_sizes.len()));
 //| }
 });
 //|
@@ -552,8 +549,7 @@ TEST_F!(ResumeTest, savedFilenamesEntryCollidingWithUnlistedFile, |this| {
     let saved: Vec<Vec<u8>> = vec![b"root/f1".to_vec(), b"root/f2".to_vec(), b"root/f3".to_vec()];
 //|
 //|     expectSubpaths(torrentInit(file_sizes, savedFilenames(saved)), canonicalSubpaths(std::size(file_sizes)));
-    // SAFETY: torrentInit() returns the torrent it just added, which the session keeps alive until the test ends.
-    ResumeTest::expectSubpaths(unsafe { &*this.torrentInit(&file_sizes, savedFilenames(&saved)) }, &canonicalSubpaths(file_sizes.len()));
+    ResumeTest::expectSubpaths(this.torrentInit(&file_sizes, savedFilenames(&saved)), &canonicalSubpaths(file_sizes.len()));
 //| }
 });
 //|
@@ -586,8 +582,7 @@ TEST_F!(ResumeTest, savedFilenamesUnusableEntry, |this| {
     expected[3] = b"root/also-renamed".to_vec();
 //|
 //|     expectSubpaths(torrentInit(file_sizes, std::move(map)), expected);
-    // SAFETY: torrentInit() returns the torrent it just added, which the session keeps alive until the test ends.
-    ResumeTest::expectSubpaths(unsafe { &*this.torrentInit(&file_sizes, map) }, &expected);
+    ResumeTest::expectSubpaths(this.torrentInit(&file_sizes, map), &expected);
 //| }
 });
 //|
@@ -612,8 +607,7 @@ TEST_F!(ResumeTest, savedDndAndPrioritiesFullLengthLists, |this| {
 //|         { true, false, true, false },
 //|         { TR_PRI_NORMAL, TR_PRI_HIGH, TR_PRI_LOW, TR_PRI_NORMAL });
     ResumeTest::expectWantedAndPriorities(
-        // SAFETY: torrentInit() returns the torrent it just added, which the session keeps alive until the test ends.
-        unsafe { &*this.torrentInit(&file_sizes, map) },
+        this.torrentInit(&file_sizes, map),
         &vec![true, false, true, false],
         &vec![TR_PRI_NORMAL, TR_PRI_HIGH, TR_PRI_LOW, TR_PRI_NORMAL]);
 //| }
@@ -687,8 +681,7 @@ TEST_F!(ResumeTest, savedDndAndPrioritiesListsWrittenWithoutZeroLengthFiles, |th
         map.try_emplace(TR_KEY_priority, priorityList(&priorities));
 //|
 //|         expectWantedAndPriorities(torrentInit(file_sizes, std::move(map)), expected_wanted, expected_priorities);
-        // SAFETY: torrentInit() returns the torrent it just added, which the session keeps alive until the test ends.
-        ResumeTest::expectWantedAndPriorities(unsafe { &*this.torrentInit(file_sizes, map) }, &expected_wanted, &expected_priorities);
+        ResumeTest::expectWantedAndPriorities(this.torrentInit(file_sizes, map), &expected_wanted, &expected_priorities);
 //|     }
     }
 //| }
@@ -714,8 +707,7 @@ TEST_F!(ResumeTest, savedDndAndPrioritiesShortListsWithoutZeroLengthFiles, |this
 //|         { true, true, true, true },
 //|         { TR_PRI_NORMAL, TR_PRI_NORMAL, TR_PRI_NORMAL, TR_PRI_NORMAL });
     ResumeTest::expectWantedAndPriorities(
-        // SAFETY: torrentInit() returns the torrent it just added, which the session keeps alive until the test ends.
-        unsafe { &*this.torrentInit(&file_sizes, map) },
+        this.torrentInit(&file_sizes, map),
         &vec![true, true, true, true],
         &vec![TR_PRI_NORMAL, TR_PRI_NORMAL, TR_PRI_NORMAL, TR_PRI_NORMAL]);
 //| }
@@ -740,8 +732,7 @@ TEST_F!(ResumeTest, savedDndAndPrioritiesListsOfUnusableLength, |this| {
 //|         { true, true, true, true },
 //|         { TR_PRI_NORMAL, TR_PRI_NORMAL, TR_PRI_NORMAL, TR_PRI_NORMAL });
     ResumeTest::expectWantedAndPriorities(
-        // SAFETY: torrentInit() returns the torrent it just added, which the session keeps alive until the test ends.
-        unsafe { &*this.torrentInit(&file_sizes, map) },
+        this.torrentInit(&file_sizes, map),
         &vec![true, true, true, true],
         &vec![TR_PRI_NORMAL, TR_PRI_NORMAL, TR_PRI_NORMAL, TR_PRI_NORMAL]);
 //| }
@@ -791,23 +782,19 @@ TEST_F!(ResumeTest, savedMtimesListWrittenWithoutZeroLengthFiles, |this| {
     map.try_emplace(TR_KEY_progress, progress);
 //|
 //|     auto const* const tor = torrentInit(file_sizes, std::move(map));
-    let tor: *const tr_torrent = this.torrentInit(&file_sizes, map);
+    let tor: &tr_torrent = this.torrentInit(&file_sizes, map);
 //|
 //|     EXPECT_FALSE(tor->is_piece_checked(0)); // f0
-    // SAFETY: tor is the torrent torrentInit() just added, which the session keeps alive until the test ends.
-    let checked = unsafe { &*tor }.is_piece_checked(0);
+    let checked = tor.is_piece_checked(0);
     EXPECT_FALSE!(checked);
 //|     EXPECT_FALSE(tor->is_piece_checked(1)); // f1 and f2
-    // SAFETY: tor is the torrent torrentInit() just added, which the session keeps alive until the test ends.
-    let checked = unsafe { &*tor }.is_piece_checked(1);
+    let checked = tor.is_piece_checked(1);
     EXPECT_FALSE!(checked);
 //|     EXPECT_FALSE(tor->is_piece_checked(2)); // f3
-    // SAFETY: tor is the torrent torrentInit() just added, which the session keeps alive until the test ends.
-    let checked = unsafe { &*tor }.is_piece_checked(2);
+    let checked = tor.is_piece_checked(2);
     EXPECT_FALSE!(checked);
 //|     EXPECT_TRUE(tor->is_piece_checked(3)); // f4
-    // SAFETY: tor is the torrent torrentInit() just added, which the session keeps alive until the test ends.
-    let checked = unsafe { &*tor }.is_piece_checked(3);
+    let checked = tor.is_piece_checked(3);
     EXPECT_TRUE!(checked);
 //| }
 });
@@ -827,9 +814,8 @@ TEST_F!(ResumeTest, p6TimeCheckedEmptyListLoads, |this| {
     progress.try_emplace(TR_KEY_time_checked, time_checked);
     let mut map = savedFilenames(&canonicalSubpaths(file_sizes.len()));
     map.try_emplace(TR_KEY_progress, progress);
-    let tor: *const tr_torrent = this.torrentInit(&file_sizes, map);
-    EXPECT_NE!(std::ptr::null::<tr_torrent>(), tor);
-});
+    let tor: &tr_torrent = this.torrentInit(&file_sizes, map);
+    });
 
 // [p6-fix: BUG-28] Audit regression test (not translated from upstream): a legacy time_checked list that covers
 // only some pieces leaves the uncovered pieces unchecked, whatever the file mtimes are.
@@ -849,11 +835,8 @@ TEST_F!(ResumeTest, legacyTimeCheckedShortListUnchecked, |this| {
     progress.try_emplace(TR_KEY_pieces, tr_variant::unmanaged_string(sv!("all")));
     let mut map = savedFilenames(&canonicalSubpaths(file_sizes.len()));
     map.try_emplace(TR_KEY_progress, progress);
-    let tor: *const tr_torrent = this.torrentInit(&file_sizes, map);
-    EXPECT_NE!(std::ptr::null::<tr_torrent>(), tor);
-    // SAFETY: tor is the torrent torrentInit() just added, which the session keeps alive until the test ends.
-    let tor = unsafe { &*tor };
-    EXPECT_FALSE!(tor.is_piece_checked(1));
+    let tor: &tr_torrent = this.torrentInit(&file_sizes, map);
+            EXPECT_FALSE!(tor.is_piece_checked(1));
     EXPECT_FALSE!(tor.is_piece_checked(2));
 });
 
@@ -870,11 +853,8 @@ TEST_F!(ResumeTest, legacyTimeCheckedBaseOverflowUnchecked, |this| {
     progress.try_emplace(TR_KEY_time_checked, time_checked);
     let mut map = savedFilenames(&canonicalSubpaths(file_sizes.len()));
     map.try_emplace(TR_KEY_progress, progress);
-    let tor: *const tr_torrent = this.torrentInit(&file_sizes, map);
-    EXPECT_NE!(std::ptr::null::<tr_torrent>(), tor);
-    // SAFETY: tor is the torrent torrentInit() just added, which the session keeps alive until the test ends.
-    let tor = unsafe { &*tor };
-    EXPECT_FALSE!(tor.is_piece_checked(0));
+    let tor: &tr_torrent = this.torrentInit(&file_sizes, map);
+            EXPECT_FALSE!(tor.is_piece_checked(0));
     EXPECT_FALSE!(tor.is_piece_checked(1));
 });
 
@@ -895,10 +875,8 @@ TEST_F!(ResumeTest, outOfRangeNarrowingFieldsSkipped, |this| {
     map.try_emplace(TR_KEY_idle_limit, idle);
     map.try_emplace(TR_KEY_max_peers, tr_variant::new__2(65537i64));
     map.try_emplace(TR_KEY_uploaded, tr_variant::new__2(-1i64));
-    let tor: *const tr_torrent = this.torrentInit(&file_sizes, map);
-    EXPECT_NE!(std::ptr::null::<tr_torrent>(), tor);
-    // SAFETY: tor is the torrent torrentInit() just added, which the session keeps alive until the test ends.
-    let tor_ref = unsafe { &*tor };
+    let tor: &tr_torrent = this.torrentInit(&file_sizes, map);
+        let tor_ref = tor;
     EXPECT_NE!(tr_priority_t(1), tr_torrentFile(torr(tor), 0).priority);
     EXPECT_NE!(tr_ratiolimit(1), tor_ref.seed_ratio_mode());
     EXPECT_NE!(tr_idlelimit(1), tor_ref.idle_limit_mode());
@@ -917,16 +895,13 @@ TEST_F!(ResumeTest, oversizedBlocksBlobNeedsVerify, |this| {
     progress.try_emplace(TR_KEY_bitfield, tr_variant::unmanaged_string(blob));
     let mut map = savedFilenames(&canonicalSubpaths(file_sizes.len()));
     map.try_emplace(TR_KEY_progress, progress);
-    let tor: *const tr_torrent = this.torrentInit(&file_sizes, map);
-    EXPECT_NE!(std::ptr::null::<tr_torrent>(), tor);
-    // SAFETY: tor is the torrent torrentInit() just added, which the session keeps alive until the test ends.
-    let tor = unsafe { &*tor };
+    let tor: &tr_torrent = this.torrentInit(&file_sizes, map);
     EXPECT_FALSE!(tor.has_all());
 });
 // Safe ResumeHelper path (UNS-07): the helper borrows the torrent exclusively and resume::save/load take the helper only.
 TEST_F!(ResumeTest, resumeHelperSafePathRoundTrip, |this| {
     let file_sizes: Vec<u64> = vec![1, 1];
-    let tor = this.torrentInit(&file_sizes, savedFilenames(&canonicalSubpaths(file_sizes.len())));
+    let tor = this.torrentInitPtr(&file_sizes, savedFilenames(&canonicalSubpaths(file_sizes.len())));
     // tor is the torrent torrentInit() just added, which the session keeps alive until the test ends; no other reference to it is used while the helper lives
     let mut helper = tr_torrent__ResumeHelper::new(torrent_from_ptr_mut(tor));
     helper.load_date_added(12345);

@@ -900,7 +900,7 @@ return 0;
 //|     // before any of it is applied, since a duplicate can turn up at any
 //|     // position and the entries before it would already be on their files.
 //|     auto subpaths = std::vector<std::string_view>{};
-let mut subpaths: Vec<*const [u8]> = Vec::new();
+let mut subpaths: Vec<Vec<u8>> = Vec::new();
 //|     subpaths.reserve(n_files);
 subpaths.reserve(n_files);
 //|     for (tr_file_index_t i = 0, pos = 0; i < n_files; ++i)
@@ -909,7 +909,7 @@ subpaths.reserve(n_files);
 //|         // A file with no entry, or whose entry isn't a usable pathname,
 //|         // keeps the pathname its metainfo gave it.
 //|         auto subpath = std::string_view{ tor->file_subpath(i) };
-let mut subpath: *const [u8] = tor.file_subpath(i).as_slice();
+let mut subpath: Vec<u8> = tor.file_subpath(i).as_slice().to_vec();
 //|
 //|         if (file_has_list_entry(tor, alignment, i))
 //|         {
@@ -918,7 +918,7 @@ if file_has_list_entry(tor, alignment, i) {
 //|             {
         { let sv = { let __pos = pos; pos = pos.wrapping_add(1); list.unwrap()[__pos].value_if__2::<&[u8]>() }; if sv.is_some() && !sv.unwrap().is_empty() {
 //|                 subpath = *sv;
-            subpath = sv.unwrap() as *const [u8];
+            subpath = sv.unwrap().to_vec();
 //|             }
         } }
 //|         }
@@ -937,14 +937,12 @@ i = i.wrapping_add(1); } }
 //|     auto sorted = subpaths;
 let mut sorted = subpaths.clone();
 //|     std::sort(std::begin(sorted), std::end(sorted));
-// SAFETY: every entry of sorted points at a list entry or a metainfo subpath that outlives this call.
-sorted.sort_unstable_by(|a, b| unsafe { (&**a).cmp(&**b) });
+sorted.sort_unstable();
 //|     if (auto const dupe = std::adjacent_find(std::begin(sorted), std::end(sorted)); dupe != std::end(sorted))
 //|     {
 {
     // [gap: stl adjacent_find]
-    // SAFETY: every entry of sorted points at a list entry or a metainfo subpath that outlives this call.
-let dupe: usize = sorted.windows(2).position(|w| unsafe { (&*w[0]) == (&*w[1]) }).unwrap_or(sorted.len());
+let dupe: usize = sorted.windows(2).position(|w| w[0] == w[1]).unwrap_or(sorted.len());
 if dupe != sorted.len() {
 //|         tr_logAddWarnTor(
 //|             tor,
@@ -953,8 +951,7 @@ if dupe != sorted.len() {
 //|                 "Using the filenames from the torrent instead; the saved ones are in '{:s}' until it is written over.",
 //|                 *dupe,
 //|                 tor->resume_file()));
-        // SAFETY: sorted[dupe] points at a list entry or a metainfo subpath that outlives this call.
-        let dupe_sv: &[u8] = unsafe { &*sorted[dupe] };
+        let dupe_sv: &[u8] = &sorted[dupe];
         // [deviation: resume.150]
         { tr_logAddWarnTor!(tor, bformat!("Not using the filenames saved for this torrent: they give '{}' to more than one file. Using the filenames from the torrent instead; the saved ones are in '{}' until it is written over.", B(dupe_sv), B(&tor.resume_file()))); }
 //|         return {};
@@ -969,8 +966,7 @@ if dupe != sorted.len() {
 //|         if (auto const subpath = subpaths[i]; subpath != tor->file_subpath(i))
 //|         {
 {
-        // SAFETY: subpaths[i] points at a list entry or a metainfo subpath that outlives this call.
-        let subpath: &[u8] = unsafe { &*subpaths[i] };
+        let subpath: &[u8] = &subpaths[i];
         if subpath != tor.file_subpath(i) {
 //|             tor->set_file_subpath(i, subpath);
             tor.set_file_subpath(i, subpath);
@@ -1276,7 +1272,7 @@ fn load_progress(map: &tr_variant__Map, helper: &mut tr_torrent__ResumeHelper) -
     // [deviation: resume.504] a progress blob must be (block_count + 7) / 8 bytes, else it is not trusted
     let blob_bytes: usize = block_count.div_ceil(8);
 //|     char const* err = nullptr;
-    let mut err: *const std::ffi::c_char = std::ptr::null();
+    let mut err: Option<&'static [u8]> = None;
 //|     if (auto const b = prog->find(TR_KEY_blocks); b != std::end(*prog))
 //|     {
     { let b = prog.unwrap().find__2(TR_KEY_blocks); if b != prog.unwrap().end__2() {
@@ -1287,7 +1283,7 @@ fn load_progress(map: &tr_variant__Map, helper: &mut tr_torrent__ResumeHelper) -
             let s = sv.unwrap();
             // [deviation: resume.504]
             if s != &b"none"[..] && s != &b"all"[..] && s.len() != blob_bytes {
-                err = c"Invalid length for 'blocks'".as_ptr();
+                err = Some(b"Invalid length for 'blocks'");
             } else {
                 raw_to_bitfield(&mut blocks, s);
             }
@@ -1296,7 +1292,7 @@ fn load_progress(map: &tr_variant__Map, helper: &mut tr_torrent__ResumeHelper) -
 //|         else
 //|         {
 //|             err = "Invalid value for 'blocks'";
-            err = c"Invalid value for 'blocks'".as_ptr();
+            err = Some(b"Invalid value for 'blocks'");
 //|         }
         } }
 //|     }
@@ -1306,7 +1302,7 @@ fn load_progress(map: &tr_variant__Map, helper: &mut tr_torrent__ResumeHelper) -
 //|         blocks.set_raw(reinterpret_cast<uint8_t const*>(std::data(*raw)), std::size(*raw));
         // [deviation: resume.504]
         if raw.unwrap().len() != blob_bytes {
-            err = c"Invalid length for 'bitfield'".as_ptr();
+            err = Some(b"Invalid length for 'bitfield'");
         } else {
             blocks.set_raw_slice(raw.unwrap());
         }
@@ -1315,16 +1311,14 @@ fn load_progress(map: &tr_variant__Map, helper: &mut tr_torrent__ResumeHelper) -
 //|     else
 //|     {
 //|         err = "Couldn't find 'blocks' or 'bitfield'";
-        err = c"Couldn't find 'blocks' or 'bitfield'".as_ptr();
+        err = Some(b"Couldn't find 'blocks' or 'bitfield'");
 //|     }
     } } }
 //|
 //|     if (err != nullptr)
 //|     {
-    if !err.is_null() {
+    if let Some(err_sv) = err {
 //|         tr_logAddDebugTor(tor, fmt::format("Torrent needs to be verified - {}", err));
-        // SAFETY: err holds the address of a NUL-terminated literal set above.
-        let err_sv: &[u8] = unsafe { shim::cstr_to_sv(err) };
         // [deviation: resume.152]
         { tr_logAddDebugTor!(helper.tor_mut(), bformat!("Torrent needs to be verified - {}", B(err_sv))); }
 //|     }

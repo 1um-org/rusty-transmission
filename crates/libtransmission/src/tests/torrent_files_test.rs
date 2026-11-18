@@ -372,7 +372,7 @@ fn bug30_sanitize_subpath_empty_path_keeps_append_me() {
 // BUG-30 regression (UB-torrent_files-001): the move trace names the destination.
 #[test]
 fn bug30_move_trace_names_destination() {
-    use crate::log::{tr_logFreeQueue, tr_logGetLevel, tr_logGetQueue, tr_logSetLevel, tr_logSetQueueEnabled, TR_LOG_TRACE};
+    use crate::log::{tr_logGetLevel, tr_logGetQueue_vec, tr_logSetLevel, tr_logSetQueueEnabled, TR_LOG_TRACE};
     let base = std::env::temp_dir().join(format!("bug30-mv-{}", std::process::id()));
     let (old, new) = (base.join("old"), base.join("new"));
     std::fs::create_dir_all(old.join("d")).unwrap();
@@ -388,20 +388,14 @@ fn bug30_move_trace_names_destination() {
     let name = b"bug30-unique-name";
     assert!(files.r#move(&old_b, &new_b, name, None));
     let mut found = false;
-    let q = tr_logGetQueue();
-    let mut p = q;
-    while !p.is_null() {
-        // SAFETY: p walks the list returned by tr_logGetQueue, freed only after the loop.
-        let m = unsafe { &*p };
+    for m in tr_logGetQueue_vec() {
         if m.name == name {
             let msg = String::from_utf8_lossy(&m.message).into_owned();
             if msg.starts_with("Moving file #0 from '") {
                 found = msg.contains(new.to_str().unwrap());
             }
         }
-        p = m.next;
     }
-    tr_logFreeQueue(q);
     tr_logSetQueueEnabled(false);
     tr_logSetLevel(old_level);
     assert!(found, "move trace must name the destination");
@@ -428,4 +422,24 @@ fn port01_primary_mime_type_sums_above_4gib() {
     files.add(b"x/b.txt", 4 * GIB);
     files.add(b"x/c.mkv", 1 << 20);
     assert_eq!(files.primary_mime_type(), txt);
+}
+
+// UNS-11 golden test (Rust-only): move() carries the data over and leaves the old (empty) directory in place
+// (pins the path through the remove_empty_directories callback that tr_torrent_files::move hands to remove()).
+#[test]
+fn uns11_move_carries_data_over() {
+    let base = std::env::temp_dir().join(format!("uns11-mv-{}", std::process::id()));
+    let (old, new) = (base.join("old"), base.join("new"));
+    std::fs::create_dir_all(old.join("d")).unwrap();
+    std::fs::write(old.join("d/f.txt"), b"hi").unwrap();
+    let mut files = tr_torrent_files::new();
+    files.add(b"d/f.txt", 2);
+    let old_b = old.as_os_str().as_encoded_bytes().to_vec();
+    let new_b = new.as_os_str().as_encoded_bytes().to_vec();
+    assert!(files.r#move(&old_b, &new_b, b"uns11-name", None));
+    assert_eq!(std::fs::read(new.join("d/f.txt")).unwrap(), b"hi");
+    assert!(!old.join("d/f.txt").exists());
+    let leftover = old.join("d").exists();
+    let _ = std::fs::remove_dir_all(&base);
+    assert!(leftover, "behaviour pinned from the base: the (now empty) old directory d is left in place");
 }

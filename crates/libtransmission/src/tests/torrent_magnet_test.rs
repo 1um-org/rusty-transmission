@@ -74,8 +74,7 @@ TEST_F!(TorrentMagnetTest, getMetadataPiece, |this| {
 //|     {
     loop {
 //|         auto data = tor->get_metadata_piece(piece++);
-        // SAFETY: tor is the live torrent returned by zeroTorrentInit() above; it is owned by the session
-        let data = unsafe { (*tor).get_metadata_piece(piece) };
+        let data = torr(tor).get_metadata_piece(piece);
         piece += 1;
 //|         if (!data)
 //|         {
@@ -94,8 +93,7 @@ TEST_F!(TorrentMagnetTest, getMetadataPiece, |this| {
 //|     benc.append("e");
     benc.extend_from_slice(b"e");
 //|     EXPECT_EQ(tor->info_dict_size(), info_dict_size);
-    // SAFETY: tor is the live torrent returned by zeroTorrentInit() above; it is owned by the session
-    let size = unsafe { (*tor).info_dict_size() };
+    let size = torr(tor).info_dict_size();
     EXPECT_EQ!(size, info_dict_size as u64);
 //|
 //|     auto torrent_metainfo = tr_torrent_metainfo{};
@@ -108,8 +106,7 @@ TEST_F!(TorrentMagnetTest, getMetadataPiece, |this| {
     EXPECT_FALSE!(error.operator_bool(); error);
 //|
 //|     EXPECT_EQ(tor->piece_hash(0), torrent_metainfo.piece_hash(0));
-    // SAFETY: tor is the live torrent returned by zeroTorrentInit() above; the reference is read only inside this assertion
-    let tor_hash = unsafe { (*tor).piece_hash(0) };
+    let tor_hash = torr(tor).piece_hash(0);
     EXPECT_EQ!(tor_hash, torrent_metainfo.piece_hash(0));
 //| }
 });
