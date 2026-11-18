@@ -815,7 +815,8 @@ TEST_F!(ResumeTest, p6TimeCheckedEmptyListLoads, |this| {
     let mut map = savedFilenames(&canonicalSubpaths(file_sizes.len()));
     map.try_emplace(TR_KEY_progress, progress);
     let tor: &tr_torrent = this.torrentInit(&file_sizes, map);
-    });
+    EXPECT_NE!(std::ptr::null::<tr_torrent>(), tor as *const tr_torrent);
+});
 
 // [p6-fix: BUG-28] Audit regression test (not translated from upstream): a legacy time_checked list that covers
 // only some pieces leaves the uncovered pieces unchecked, whatever the file mtimes are.
@@ -836,7 +837,8 @@ TEST_F!(ResumeTest, legacyTimeCheckedShortListUnchecked, |this| {
     let mut map = savedFilenames(&canonicalSubpaths(file_sizes.len()));
     map.try_emplace(TR_KEY_progress, progress);
     let tor: &tr_torrent = this.torrentInit(&file_sizes, map);
-            EXPECT_FALSE!(tor.is_piece_checked(1));
+    EXPECT_NE!(std::ptr::null::<tr_torrent>(), tor as *const tr_torrent);
+    EXPECT_FALSE!(tor.is_piece_checked(1));
     EXPECT_FALSE!(tor.is_piece_checked(2));
 });
 
@@ -854,7 +856,8 @@ TEST_F!(ResumeTest, legacyTimeCheckedBaseOverflowUnchecked, |this| {
     let mut map = savedFilenames(&canonicalSubpaths(file_sizes.len()));
     map.try_emplace(TR_KEY_progress, progress);
     let tor: &tr_torrent = this.torrentInit(&file_sizes, map);
-            EXPECT_FALSE!(tor.is_piece_checked(0));
+    EXPECT_NE!(std::ptr::null::<tr_torrent>(), tor as *const tr_torrent);
+    EXPECT_FALSE!(tor.is_piece_checked(0));
     EXPECT_FALSE!(tor.is_piece_checked(1));
 });
 
@@ -876,12 +879,12 @@ TEST_F!(ResumeTest, outOfRangeNarrowingFieldsSkipped, |this| {
     map.try_emplace(TR_KEY_max_peers, tr_variant::new__2(65537i64));
     map.try_emplace(TR_KEY_uploaded, tr_variant::new__2(-1i64));
     let tor: &tr_torrent = this.torrentInit(&file_sizes, map);
-        let tor_ref = tor;
+    EXPECT_NE!(std::ptr::null::<tr_torrent>(), tor as *const tr_torrent);
     EXPECT_NE!(tr_priority_t(1), tr_torrentFile(torr(tor), 0).priority);
-    EXPECT_NE!(tr_ratiolimit(1), tor_ref.seed_ratio_mode());
-    EXPECT_NE!(tr_idlelimit(1), tor_ref.idle_limit_mode());
-    EXPECT_NE!(1u16, tor_ref.peer_limit());
-    EXPECT_NE!(u64::MAX, tor_ref.bytes_uploaded_.ever());
+    EXPECT_NE!(tr_ratiolimit(1), tor.seed_ratio_mode());
+    EXPECT_NE!(tr_idlelimit(1), tor.idle_limit_mode());
+    EXPECT_NE!(1u16, tor.peer_limit());
+    EXPECT_NE!(u64::MAX, tor.bytes_uploaded_.ever());
 });
 
 // [p6-fix: BUG-28] Audit regression test (not translated from upstream): a progress blob whose length is not
@@ -896,6 +899,7 @@ TEST_F!(ResumeTest, oversizedBlocksBlobNeedsVerify, |this| {
     let mut map = savedFilenames(&canonicalSubpaths(file_sizes.len()));
     map.try_emplace(TR_KEY_progress, progress);
     let tor: &tr_torrent = this.torrentInit(&file_sizes, map);
+    EXPECT_NE!(std::ptr::null::<tr_torrent>(), tor as *const tr_torrent);
     EXPECT_FALSE!(tor.has_all());
 });
 // Safe ResumeHelper path (UNS-07): the helper borrows the torrent exclusively and resume::save/load take the helper only.

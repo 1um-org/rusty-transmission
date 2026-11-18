@@ -1,0 +1,9 @@
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 1103 filtered out; finished in 7.06s
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 33.38s
+fmt rc=0
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.53s
+OK crates/libtransmission/src/tests/resume_test.rs (1 sections, 472 lines)
+linecheck rc=0

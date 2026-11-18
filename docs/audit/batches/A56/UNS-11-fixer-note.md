@@ -20,3 +20,4 @@ Unsafe per module (grep -c unsafe), before -> after: resume.rs 7->2, torrent_fil
 
 ## Gates run
 build --workspace --all-targets, clippy -D warnings, fmt --check clean; line-check OK on all 9 touched files; lib tests filters resume 19, torrent_magnet 5, torrent_metainfo 22, torrent_files 13, magnet_metainfo 7, move 31, rename 3, remove 11, uns11 3: all pass.
+- UNS11b: restored 5 dropped EXPECT_NE!(null, tor) assertions in resume_test.rs (adapted to reference cast), removed tor_ref alias, fixed indentation.
