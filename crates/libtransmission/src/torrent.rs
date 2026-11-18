@@ -5002,6 +5002,8 @@ impl tr_torrent {
 //|
 //|     auto ok = true;
         let mut ok = true;
+        // [deviation: torrent.581] BUG-64: the verify_remove below aborts a queued or running verify, and an aborted verify never restarts the torrent (tr_torrent__VerifyMediator::on_verify_done restarts only a finished one). A torrent that completed (recheck_completeness moves it out of the incomplete dir) while a verify, which had stopped it, was pending stayed stopped. Remember whether a verify was pending so it is queued again after the move.
+        let mut verify_was_pending = false;
 //|     if (move_from_old_path)
 //|     {
         if move_from_old_path {
@@ -5019,6 +5021,8 @@ impl tr_torrent {
         // SAFETY: session is the live session that owns this torrent, as upstream
         unsafe { (*self.session).close_torrent_files(self.id()) };
 //|         session->close_torrent_files(id());
+        // [deviation: torrent.581] see verify_was_pending above
+        verify_was_pending = !matches!(self.verify_state_, tr_torrent__VerifyState::None);
         // SAFETY: session is the live session that owns this torrent, as upstream
         unsafe { (*self.session).verify_remove(self as *const Self) };
 //|         session->verify_remove(this);
@@ -5064,6 +5068,10 @@ impl tr_torrent {
 //|         }
         }
 //|     }
+        }
+        // [deviation: torrent.581] a verify aborted by the move above is queued again, on the new location; tr_torrentVerify stops the torrent if running and the verify-done step restarts it (start_when_stable_).
+        if ok && verify_was_pending && !self.is_deleting_ {
+            tr_torrentVerify(self as *mut Self);
         }
 //|
 //|     if (setme_state != nullptr)

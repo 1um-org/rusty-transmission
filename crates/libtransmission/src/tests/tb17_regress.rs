@@ -84,3 +84,30 @@ TEST_F!(SessionTest, tb17Bug10RecheckWhileStatIsPolled, |this| {
     // SAFETY: tor is live.
     EXPECT_TRUE!(unsafe { (*tor).has_piece(0) });
 });
+
+// [BUG-64] a running torrent is verified; while the verify is pending the torrent completes and is moved out of the
+// incomplete dir (recheck_completeness -> set_location), which aborts the verify. The torrent must end up running again.
+TEST_F!(SessionTest, tb17Bug64VerifyAbortedByMoveRestartsTorrent, |this| {
+    let tor: *mut tr_torrent = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+    let session = this.session_;
+    let addr = tor as usize;
+    let newdir = {
+        let mut d = this.base.sandboxDir();
+        d.extend_from_slice(b"/moved-by-completion");
+        d
+    };
+    std::fs::create_dir_all(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(&newdir)).unwrap();
+    tr_torrentStart(tor);
+    let running = move || on_session(session, move || unsafe { (*(addr as *mut tr_torrent)).is_running() });
+    EXPECT_TRUE!(waitFor(&mut || running(), shim::milliseconds::from(shim::seconds(5))));
+
+    // one session-thread step: verify (stops the running torrent, queues the verify; the first piece sleeps 100 ms) and,
+    // before it can finish, the move of the completed torrent
+    on_session(session, move || unsafe {
+        let tor = addr as *mut tr_torrent;
+        tr_torrentVerify(tor);
+        (*tor).set_location_in_session_thread(&newdir, true, std::ptr::null_mut());
+    });
+
+    EXPECT_TRUE!(waitFor(&mut || running(), shim::milliseconds::from(shim::seconds(10))));
+});
