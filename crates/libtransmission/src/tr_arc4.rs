@@ -63,6 +63,7 @@ impl tr_arc4 {
 impl tr_arc4 {
     // Returns false (state untouched) for an empty key, which upstream would divide by zero on.
     pub fn init(&mut self, key: &[u8]) -> bool {
+        // [deviation: tr_arc4.001]
         if key.is_empty() {
             return false;
         }

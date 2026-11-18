@@ -1001,3 +1001,4 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 
 ## Fixed in audit (UNS-26)
 - UB-port_forwarding_natpmp-002: fixed in audit (UNS-26). libnatpmp (vendored C library) parsed a reply shorter than 16 bytes from an uninitialised stack buffer. The safe client parses from a zero-filled buffer. Test `natpmp_client_matches_libnatpmp` (short-reply cases, compared with libnatpmp as oracle). DEV port_forwarding_natpmp.011.
+- UB-tr_arc4-001: fixed in audit (BUG-08). `tr_arc4` rejects an empty key (`init` and `new__2` return false/None) instead of dividing by zero; the cipher takes slices, so the raw-pointer key contract is gone. Tests `bug08_regress::bug08_arc4_rejects_empty_key` and `bug08_arc4_process_slices_match_vector`. DEV tr_arc4.001.
