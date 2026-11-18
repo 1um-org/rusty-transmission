@@ -1024,3 +1024,7 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 - NW-B5: fixed in audit (BUG-41, D-2900). A .bin file was re-read on every contains() when it was empty, unsupported or unreadable; the loaded_ flag loads it once. Test BlocklistTest_bug41BinFileIsLoadedOnce. DEV blocklist.103.
 - NW-B6: fixed in audit (BUG-41, D-2900). Read errors were treated as end of file or as an unsupported file; they are now logged, and only end of file stops quietly. Test BlocklistTest_bug41ReadErrorIsNotEndOfFile (read helper, type-level GR). DEV blocklist.105.
 - NW-B7: fixed in audit (BUG-41, D-2900). if_nametoindex() returning 0 was used as a valid interface index; it now gives None with a log line. Test NetTest_bug41_nametoindex_zero_is_none (mapping helper, type-level GR). DEV net.027.
+
+## Fixed in audit (BUG-07)
+- UB-bandwidth-001: fixed in audit (BUG-07, D-3220). The rate-window cutoff used `now - interval` on an unsigned value; it is now `saturating_sub`, so a small now counts the recent bytes instead of wrapping. Test Bug07Regress_speed_window_with_small_now_counts_recent_bytes. DEV bandwidth.008.
+- UB-bandwidth-002: fixed in audit (BUG-07, D-3220). set_parent walks the whole parent chain and refuses a link that would form a cycle of any depth, in release builds too. Test Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level. DEV bandwidth.009.
