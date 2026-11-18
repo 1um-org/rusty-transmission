@@ -173,6 +173,7 @@ fn os_errno(e: &std::io::Error) -> i32 {
 }
 
 /// A byte string as a path (an embedded NUL makes the std call fail with EINVAL).
+// [deviation: file_posix.111]
 fn bytes_path(path: &[u8]) -> &Path {
     return Path::new(OsStr::from_bytes(path));
 }
@@ -242,6 +243,7 @@ fn temp_suffix() -> [u8; 6] {
 
 /// The mkstemp / mkdtemp loop: fills the trailing "XXXXXX" of `template` with random characters and calls `create`
 /// until it stops failing with EEXIST. Fails with EINVAL when the template does not end in six X.
+// [deviation: file_posix.112]
 fn create_from_template<T>(template: &mut [u8], mut create: impl FnMut(&Path) -> std::io::Result<T>) -> Result<T, i32> {
     const Tries: usize = 10_000;
     let n = template.len();
@@ -2063,6 +2065,7 @@ pub fn tr_sys_dir_read_name<'a>(handle: &'a mut tr_sys_dir_t, mut error: Option<
         // SAFETY: handle came from tr_sys_dir_open() (a leaked Box<DirHandle>) and is not closed yet; the &'a mut borrow of the handle variable forbids closing it, or reading the next name, while the returned name lives.
         let dir: &'a mut DirHandle = unsafe { &mut *(*handle as *mut DirHandle) };
         // readdir returns "." and ".."; std's read_dir omits them, so they come first
+        // [deviation: file_posix.110]
         let next: Option<CString> = if dir.dots < 2 {
             dir.dots += 1;
             Some(if dir.dots == 1 { c".".to_owned() } else { c"..".to_owned() })
@@ -2106,6 +2109,7 @@ pub fn tr_sys_dir_close(handle: tr_sys_dir_t, mut error: Option<&mut tr_error>) 
     {
         // SAFETY: handle came from tr_sys_dir_open() (a leaked Box<DirHandle>) and, as with closedir(3), is closed exactly once and not used afterwards.
         drop(unsafe { Box::from_raw(handle as *mut DirHandle) });
+        // [deviation: file_posix.113]
         let ret: bool = true;
         if ret {
 //|         return ret;

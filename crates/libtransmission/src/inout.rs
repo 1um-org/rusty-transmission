@@ -276,6 +276,7 @@ err = errno();
 //|             fmt::arg("error_code", err)));
 // [deviation: inout.001]
 let mut strerr = tr_error::new();
+// [deviation: inout.012]
 strerr.set_from_errno(err);
 error.set(err, shim::fmt_runtime(__!(b"Couldn't get '{path}': {error} ({error_code})"), &[("path", &B(tor.file_subpath(file_index)) as &dyn std::fmt::Display), ("error", &B(strerr.message()) as &dyn std::fmt::Display), ("error_code", &err as &dyn std::fmt::Display)]));
 //|     return {};
