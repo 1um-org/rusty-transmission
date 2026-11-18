@@ -1,0 +1,50 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized] target(s) in 16.39s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/016df20bd16cb767/out/libtransmission-016df20bd16cb767)
+
+running 41 tests
+test file_capacity::bug37_mount_quota_tests::get_capacity_eight_threads_match_single_thread ... ok
+test file_capacity::bug37_mount_quota_tests::mount_for_exact_dir_with_unescaped_space ... ok
+test file_capacity::bug37_mount_quota_tests::mount_for_picks_longest_ancestor ... ok
+test file_capacity::bug37_mount_quota_tests::mount_for_probes_root_mount ... ok
+test file_capacity::bug37_mount_quota_tests::mount_for_unescapes_tab_and_backslash ... ok
+test file_capacity::bug37_mount_quota_tests::quota_capacity_saturates ... ok
+test tests::bug36_regress::Bug36OpenFilesTest_exclusive_create_decides_already_existed ... ok
+test tests::bug36_regress::bug36_copy_of_source_shorter_than_stat_terminates_with_error ... ok
+test tests::bug36_regress::bug36_dir_get_files_reports_error ... ok
+test tests::bug36_regress::bug36_invalid_lock_operation_is_einval ... ok
+test tests::bug36_regress::bug36_read_at_eof_sets_error ... ok
+test tests::bug36_regress::bug38f_dir_functions_take_slices_and_borrow ... ok
+test tests::bug36_regress::bug38f_file_io_is_bounded_by_the_slice ... ok
+test tests::bug36_regress::uns13a_dir_read_name_still_lists_dot_entries ... ok
+test tests::bug36_regress::uns13a_errors_keep_the_c_messages ... ok
+test tests::bug36_regress::uns13a_temp_templates_follow_mkstemp_rules ... ok
+test tests::bug38_regress::bug38_short_name_read_message_uses_expected_length ... ok
+test tests::bug38_regress::bug38_stackbuffer_compaction_keeps_content ... ok
+test tests::bug38_regress::bug38_stackbuffer_slice_api_roundtrip ... ok
+test tests::bug38b_regress::bug38b_read_at_slice_is_bounded_by_the_subslice ... ok
+test tests::bug38b_regress::bug38b_slice_buffer_round_trip_matches_the_raw_paths ... ok
+test tests::bug38c_regress::Bug38cTest_io_read_write_are_bounded_by_the_slice ... ok
+test tests::file_piece_map_test::bug30_file_offset_past_end_does_not_panic ... ok
+test tests::quark_test::bug34_concurrent_new_quark_is_consistent ... ok
+test tests::quark_test::bug34_info_hash_comes_from_raw_info_bytes_past_cap ... ok
+test tests::quark_test::bug34_interned_c_str_is_nul_terminated ... ok
+test tests::quark_test::bug34_nul_in_key_is_not_truncated_and_interned_once ... ok
+test tests::quark_test::bug34_parsed_dict_keys_do_not_grow_table_unboundedly ... ok
+test tests::quark_test::bug34_past_cap_parse_succeeds_and_known_keys_stay ... ok
+test tests::torrent_files_test::bug30_move_trace_names_destination ... ok
+test tests::torrent_files_test::bug30_sanitize_subpath_empty_path_keeps_append_me ... ok
+test tests::variant_test::bug31_add_raw_takes_slices ... ok
+test tests::variant_test::bug31_benc_inplace_strings_outlive_input ... ok
+test tests::variant_test::bug31_list_and_dict_reserve_are_total_capacity ... ok
+test tests::variant_test::bug31_map_reserve_is_total_capacity ... ok
+test tests::variant_test::bug31_merge_does_not_overallocate ... ok
+test tests::variant_test::bug32_benc_empty_and_truncated_input_set_error ... ok
+test tests::variant_test::bug32_benc_write_huge_and_nonfinite_doubles ... ok
+test tests::variant_test::bug32_json_duplicate_and_empty_keys_do_not_assert ... ok
+test tests::variant_test::bug32_json_u64_above_i64_max_is_positive_double ... ok
+test tests::variant_test::bug32_val_u64_saturates ... ok
+
+test result: ok. 41 passed; 0 failed; 0 ignored; 0 measured; 965 filtered out; finished in 5.06s
+

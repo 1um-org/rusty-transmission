@@ -715,9 +715,12 @@ impl BencWriter<'_> {
 //|         auto const* const out_ptr = fmt::format_to(std::data(buf), "{:f}", val);
         // [deviation: variant_benc.005]
         // [upstream-bug: UB-variant_benc-001]
-        let formatted = bformat!("{:.6}", val);
-        // upstream writes past the end of buf here (UB); Rust panics instead (RULEBOOK 3.1)
-        assert!(formatted.len() <= 64, "write_real: formatted double exceeds the 64-byte buffer");
+        // [deviation: variant_benc.011] heap-formatted: no 64-byte limit (upstream overflows its buffer); non-finite values print as fmt does (nan, -nan, inf, -inf)
+        let formatted: Vec<u8> = if val.is_nan() {
+            if val.is_sign_negative() { b"-nan".to_vec() } else { b"nan".to_vec() }
+        } else {
+            bformat!("{:.6}", val)
+        };
 //|         write_string({ std::data(buf), static_cast<size_t>(out_ptr - std::data(buf)) });
         self.write_string(&formatted);
 //|     }

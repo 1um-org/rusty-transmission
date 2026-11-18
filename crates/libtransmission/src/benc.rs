@@ -80,6 +80,10 @@ impl Handler__Context {
 impl Handler__Context {
     pub fn tokenSpan(&self) -> (i64, i64) {
 //|             return { token_begin_ - stream_begin_, token_end_ - stream_begin_ };
+        // [deviation: benc.003] a fresh Context (null token pointers) reports an empty span instead of calling offset_from on null
+        if self.token_begin_.is_null() || self.token_end_.is_null() || self.stream_begin_.is_null() {
+            return (0, 0);
+        }
         // SAFETY: token_begin_, token_end_ and stream_begin_ point into the same stream, as in upstream.
         return unsafe {
             (
@@ -96,6 +100,9 @@ impl Handler__Context {
 impl Handler__Context {
     pub fn raw(&self) -> &[u8] {
 //|             return std::string_view{ token_begin_, size_t(token_end_ - token_begin_) };
+        if self.token_begin_.is_null() || self.token_end_.is_null() {
+            return &[];
+        }
         // SAFETY: [token_begin_, token_end_) lies inside the stream that the caller keeps alive, as in upstream.
         return unsafe {
             slice_from_raw_parts(
@@ -136,9 +143,9 @@ impl Handler__Context {
 #[derive(Clone, Copy, Debug)]
 pub struct Handler__Context {
     pub error: *mut tr_error,
-    // [deviation: benc.002]
+    // [deviation: benc.003]
     pub(crate) token_begin_: *const c_char,
-    // [deviation: benc.002]
+    // [deviation: benc.003]
     pub(crate) token_end_: *const c_char,
     stream_begin_: *const c_char,
 }
@@ -689,6 +696,12 @@ pub fn parse<const MaxDepth: usize>(
         if benc.is_empty() {
 //|             err = EILSEQ;
             err = libc::EILSEQ;
+            // [deviation: benc.003] set the error message too (BENC-B5); upstream leaves `error` unset here
+            if stack.depth > 0 {
+                error.set__3(err, c"premature end-of-data reached".as_ptr());
+            } else {
+                error.set__3(err, c"no bencoded data to parse".as_ptr());
+            }
 //|         }
         }
 //|

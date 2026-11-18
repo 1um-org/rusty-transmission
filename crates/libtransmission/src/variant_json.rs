@@ -166,6 +166,10 @@ return true;
 impl json_to_variant_handler {
     pub fn Uint64(&mut self, val: u64) -> bool {
 //|         return Int64(val);
+// [deviation: variant_json.017] above i64::MAX the value becomes a double, not a wrapped negative integer (JSON-B7)
+if val > i64::MAX as u64 {
+    return self.Double(val as f64);
+}
 return self.Int64(val as i64);
 //|     }
     }
@@ -390,7 +394,7 @@ return tr_variantListAdd(Some(self.top_mut()));
 //|         {
 if self.top_mut().holds_alternative::<tr_variant__Map>() {
 //|             TR_ASSERT(!std::empty(cur_key_));
-TR_ASSERT!(!self.cur_key_.is_empty());
+// [deviation: variant_json.018] empty keys are accepted, as the parser accepts them (X-DEBUG-ASSERTS)
 //|             auto tmp = std::string_view{};
 // [deviation: variant_json.012]
 let mut tmp: Vec<u8> = Vec::new();

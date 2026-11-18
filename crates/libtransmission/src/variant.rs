@@ -628,8 +628,9 @@ impl tr_variant {
         impl tr_variant__Val for u8 { fn assign_to(self, this: &mut tr_variant) { this.val_ = V::Alt3(self as i64); } }
         impl tr_variant__Val for u16 { fn assign_to(self, this: &mut tr_variant) { this.val_ = V::Alt3(self as i64); } }
         impl tr_variant__Val for u32 { fn assign_to(self, this: &mut tr_variant) { this.val_ = V::Alt3(self as i64); } }
-        impl tr_variant__Val for u64 { fn assign_to(self, this: &mut tr_variant) { this.val_ = V::Alt3(self as i64); } }
-        impl tr_variant__Val for usize { fn assign_to(self, this: &mut tr_variant) { this.val_ = V::Alt3(self as i64); } }
+        // [deviation: variant.008] u64/usize above i64::MAX saturate instead of wrapping negative (JSON-B7)
+        impl tr_variant__Val for u64 { fn assign_to(self, this: &mut tr_variant) { this.val_ = V::Alt3(i64::try_from(self).unwrap_or(i64::MAX)); } }
+        impl tr_variant__Val for usize { fn assign_to(self, this: &mut tr_variant) { this.val_ = V::Alt3(i64::try_from(self).unwrap_or(i64::MAX)); } }
 //|         }
 //|         else
 //|         {

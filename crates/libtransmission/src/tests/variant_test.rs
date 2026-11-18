@@ -1638,3 +1638,68 @@ fn bug31_add_raw_takes_slices() {
     assert_eq!(vec[1].value_if__2::<&[u8]>(), Some(&b""[..]));
     assert_eq!(raw.value_if__2::<&[u8]>(), Some(&b"\xffz"[..]));
 }
+
+// BUG-32 regression tests (BENC-B5, JSON-B7, UB-variant_benc-001, X-DEBUG-ASSERTS).
+
+fn bug32_benc_error(input: &[u8]) -> (bool, i32, Vec<u8>) {
+    let mut stack = benc::ParserStack::<8>::new();
+    let mut handler = benc::BasicHandler::<8>::new();
+    let mut error = tr_error::new();
+    let ok = benc::parse(input, &mut stack, &mut handler, None, Some(&mut error));
+    (ok, error.code(), error.message().to_vec())
+}
+
+// BENC-B5: empty and truncated input set a tr_error.
+#[test]
+fn bug32_benc_empty_and_truncated_input_set_error() {
+    let (ok, code, msg) = bug32_benc_error(b"");
+    assert!(!ok);
+    assert_eq!(code, libc::EILSEQ);
+    assert_eq!(msg, b"no bencoded data to parse".to_vec());
+    let (ok, code, msg) = bug32_benc_error(b"d3:foo");
+    assert!(!ok);
+    assert_eq!(code, libc::EILSEQ);
+    assert_eq!(msg, b"premature end-of-data reached".to_vec());
+}
+
+// JSON-B7: integers above i64::MAX become positive doubles, not negative integers.
+#[test]
+fn bug32_json_u64_above_i64_max_is_positive_double() {
+    let var = tr_variant_serde::json().parse(b"[18446744073709551615, 9223372036854775808, 5]").expect("json");
+    let list = var.get_if__2::<tr_variant__Vector>().expect("list");
+    assert_eq!(list[0].value_if__2::<f64>(), Some(18446744073709551615u64 as f64));
+    assert_eq!(list[1].value_if__2::<f64>(), Some(9223372036854775808u64 as f64));
+    assert_eq!(list[2].value_if__2::<i64>(), Some(5));
+}
+
+// JSON-B7: storing a u64/usize above i64::MAX saturates instead of wrapping negative.
+#[test]
+fn bug32_val_u64_saturates() {
+    assert_eq!(tr_variant::new__2(u64::MAX).value_if__2::<i64>(), Some(i64::MAX));
+    assert_eq!(tr_variant::new__2(usize::MAX).value_if__2::<i64>(), Some(i64::MAX));
+}
+
+// UB-variant_benc-001: huge and non-finite doubles serialise without a panic.
+#[test]
+fn bug32_benc_write_huge_and_nonfinite_doubles() {
+    let body_of = |v: f64| -> String {
+        let out = String::from_utf8(tr_variant_serde::benc().to_string(&tr_variant::new__2(v))).unwrap();
+        let (len, body) = out.split_once(':').expect("len:body");
+        assert_eq!(len.parse::<usize>().unwrap(), body.len(), "{out}");
+        body.to_string()
+    };
+    assert!(body_of(1e300).len() > 64 && body_of(1e300).starts_with("1000"));
+    assert!(body_of(-1e308).starts_with("-1"));
+    assert_eq!(body_of(f64::NAN), "nan");
+    assert_eq!(body_of(f64::INFINITY), "inf");
+    assert_eq!(body_of(f64::NEG_INFINITY), "-inf");
+}
+
+// X-DEBUG-ASSERTS: duplicate and empty JSON keys are accepted (no debug assert).
+#[test]
+fn bug32_json_duplicate_and_empty_keys_do_not_assert() {
+    let var = tr_variant_serde::json().parse(br#"{"a":1,"a":2,"":3,"b":4}"#).expect("json");
+    let map = var.get_if__2::<tr_variant__Map>().expect("map");
+    // keys past the global quark cap are dropped (BUG-34), so only the empty key is certain to be present
+    assert!(!map.vec_.is_empty());
+}
