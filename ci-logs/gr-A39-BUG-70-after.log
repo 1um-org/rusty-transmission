@@ -1,0 +1,73 @@
+bin target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694
+run 1 quark_test
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1053 filtered out; finished in 1.65s
+run 1 announce_list_test
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 1029 filtered out; finished in 0.45s
+run 1 variant_test
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 1021 filtered out; finished in 2.06s
+run 2 quark_test
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1053 filtered out; finished in 2.48s
+run 2 announce_list_test
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 1029 filtered out; finished in 0.39s
+run 2 variant_test
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 1021 filtered out; finished in 2.37s
+run 3 quark_test
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1053 filtered out; finished in 2.76s
+run 3 announce_list_test
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 1029 filtered out; finished in 0.48s
+run 3 variant_test
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 1021 filtered out; finished in 2.18s
+run 4 quark_test
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1053 filtered out; finished in 2.35s
+run 4 announce_list_test
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 1029 filtered out; finished in 0.34s
+run 4 variant_test
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 1021 filtered out; finished in 2.00s
+run 5 quark_test
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1053 filtered out; finished in 2.34s
+run 5 announce_list_test
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 1029 filtered out; finished in 0.33s
+run 5 variant_test
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 1021 filtered out; finished in 2.06s
+run 6 quark_test
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1053 filtered out; finished in 2.48s
+run 6 announce_list_test
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 1029 filtered out; finished in 0.37s
+run 6 variant_test
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 1021 filtered out; finished in 1.99s
+run 7 quark_test
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1053 filtered out; finished in 1.56s
+run 7 announce_list_test
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 1029 filtered out; finished in 0.34s
+run 7 variant_test
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 1021 filtered out; finished in 1.96s
+run 8 quark_test
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1053 filtered out; finished in 20.62s
+run 8 announce_list_test
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 1029 filtered out; finished in 0.33s
+run 8 variant_test
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 1021 filtered out; finished in 2.03s
+run 9 quark_test
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1053 filtered out; finished in 2.35s
+run 9 announce_list_test
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 1029 filtered out; finished in 0.33s
+run 9 variant_test
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 1021 filtered out; finished in 2.04s
+run 10 quark_test
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1053 filtered out; finished in 2.44s
+run 10 announce_list_test
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 1029 filtered out; finished in 0.36s
+run 10 variant_test
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 1021 filtered out; finished in 2.22s
+run 11 quark_test
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1053 filtered out; finished in 2.48s
+run 11 announce_list_test
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 1029 filtered out; finished in 0.33s
+run 11 variant_test
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 1021 filtered out; finished in 2.19s
+run 12 quark_test
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1053 filtered out; finished in 2.60s
+run 12 announce_list_test
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 1029 filtered out; finished in 0.37s
+run 12 variant_test
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 1021 filtered out; finished in 2.24s

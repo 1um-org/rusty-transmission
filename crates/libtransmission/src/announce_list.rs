@@ -433,13 +433,6 @@ impl tr_announce_list {
 //|
 //| bool tr_announce_list::add(std::string_view announce_url, tr_tracker_tier_t tier)
 //| {
-// [no-equivalent: BUG-69 helper; no upstream counterpart]
-// tr_quark_new is check-then-push (quark.rs, owned by another track): two threads interning at once can return each
-// other's quark. announce_list's two interning sites (announce, scrape) take this leaf lock so its own users cannot race each other.
-fn intern_lock() -> std::sync::MutexGuard<'static, ()> {
-    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    LOCK.lock().unwrap_or_else(|e| e.into_inner())
-}
 impl tr_announce_list {
     pub fn add__2(&mut self, announce_url: &[u8], tier: tr_tracker_tier_t) -> bool {
 //|     // Make sure the announce URL is usable before we intern it.
@@ -455,7 +448,7 @@ impl tr_announce_list {
 //|     // point to the interned addresses. This second call should never
 //|     // fail, but check anyway to make the linter happy.
 //|     auto const announce_interned = tr_interned_string{ announce_url };
-        let announce_interned = { let _g = intern_lock(); tr_interned_string::new__3(announce_url) };
+        let announce_interned = tr_interned_string::new__3(announce_url);
 //|     auto const parsed = tr_urlParseTracker(announce_interned.sv());
         let parsed = tr_urlParseTracker(announce_interned.sv());
 //|     if (!parsed)
@@ -481,7 +474,6 @@ impl tr_announce_list {
 //|     {
         { let scrape_str = tr_announce_list::announce_to_scrape(tracker.announce.sv()); if scrape_str.is_some() {
 //|         tracker.scrape = *scrape_str;
-            let _g = intern_lock();
             tracker.scrape.operator_assign__2(scrape_str.as_deref().unwrap());
 //|     }
         } }

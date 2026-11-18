@@ -59,6 +59,12 @@ TEST_F!(QuarkTest, newQuarkByStringView, |this| {
 
 // BUG-34 regression tests (QUARK-RACE, QUARK-GROWTH, INTERNED-B11, A14-B2 NUL part).
 
+// Serialises the tests in this file that interning in bulk or that measure the table size (the table is process-wide).
+fn bug70_table_lock() -> std::sync::MutexGuard<'static, ()> {
+    static L: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    L.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 // Number of runtime quarks right now: a fresh probe string gets the next id.
 fn bug34_runtime_len() -> usize {
     static PROBE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -70,6 +76,7 @@ fn bug34_runtime_len() -> usize {
 // id must map back to that string.
 #[test]
 fn bug34_concurrent_new_quark_is_consistent() {
+    let _g = bug70_table_lock();
     let strings: Vec<Vec<u8>> = (0..300).map(|i| format!("bug34-race-{i}").into_bytes()).collect();
     let results: Vec<Vec<(usize, tr_quark)>> = std::thread::scope(|s| {
         let handles: Vec<_> = (0..8)
@@ -103,10 +110,59 @@ fn bug34_concurrent_new_quark_is_consistent() {
     assert_eq!(all.len(), strings.len(), "ids are not unique");
 }
 
+// BUG-70 (A39-Q): threads intern overlapping sets (shared strings plus their own) of fresh strings at once; each returned id must map
+// back to the interned string and equal strings must get equal ids (lookup, len and push are one critical section).
+#[test]
+fn bug70_concurrent_overlapping_interning_maps_back() {
+    let _g = bug70_table_lock();
+    let (threads, shared_n, own_n, rounds) = if cfg!(miri) { (3usize, 6usize, 4usize, 1usize) } else { (8, 200, 200, 3) };
+    for round in 0..rounds {
+        let shared: Vec<Vec<u8>> = (0..shared_n).map(|i| format!("bug70-r{round}-shared-{i}").into_bytes()).collect();
+        let results: Vec<Vec<(Vec<u8>, tr_quark)>> = std::thread::scope(|s| {
+            let hs: Vec<_> = (0..threads)
+                .map(|t| {
+                    let shared = &shared;
+                    s.spawn(move || {
+                        let mut out = Vec::new();
+                        for k in 0..shared_n.max(own_n) {
+                            if k < shared_n {
+                                let st = &shared[(k * 5 + t * 11) % shared_n];
+                                let q = tr_quark_new(st);
+                                assert_eq!(tr_quark_get_string_view(q), &st[..], "id {q} maps to the wrong string");
+                                out.push((st.clone(), q));
+                            }
+                            if k < own_n {
+                                let st = format!("bug70-r{round}-t{t}-own-{k}").into_bytes();
+                                let q = tr_quark_new(&st);
+                                assert_eq!(tr_quark_get_string_view(q), &st[..], "id {q} maps to the wrong string");
+                                out.push((st, q));
+                            }
+                        }
+                        out
+                    })
+                })
+                .collect();
+            hs.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        let mut seen: std::collections::HashMap<Vec<u8>, tr_quark> = std::collections::HashMap::new();
+        for (st, q) in results.into_iter().flatten() {
+            assert_eq!(*seen.entry(st.clone()).or_insert(q), q, "two ids for {:?}", String::from_utf8_lossy(&st));
+            assert_eq!(tr_quark_get_string_view(q), &st[..]);
+            assert_eq!(tr_quark_lookup(&st), Some(q));
+        }
+        let mut ids: Vec<tr_quark> = seen.values().copied().collect();
+        let n = ids.len();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), n, "distinct strings share an id");
+    }
+}
+
 // QUARK-GROWTH: parsing untrusted dicts with unknown keys never interns them: the permanent table does not grow, no
 // parse fails, and every key round-trips byte-exact.
 #[test]
 fn bug34_parsed_dict_keys_do_not_grow_table_unboundedly() {
+    let _g = bug70_table_lock();
     let before = bug34_runtime_len();
     let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
     let mut keys: Vec<String> = Vec::new();
@@ -143,6 +199,7 @@ fn bug34_parsed_dict_keys_do_not_grow_table_unboundedly() {
 // QUARK-GROWTH / A14-B2: a key with an embedded NUL is kept whole and interned once.
 #[test]
 fn bug34_nul_in_key_is_not_truncated_and_interned_once() {
+    let _g = bug70_table_lock();
     let key: &[u8] = b"bug34\0nul\0key";
     let q = tr_quark_new(key);
     assert_eq!(tr_quark_get_string_view(q), key);
@@ -162,6 +219,7 @@ fn bug34_nul_in_key_is_not_truncated_and_interned_once() {
 // past `sv()`), and `c_str()` points at that slice.
 #[test]
 fn bug34_interned_c_str_is_nul_terminated() {
+    let _g = bug70_table_lock();
     let runtime = crate::interned_string::tr_interned_string::new__3(b"bug34-runtime-str");
     for q in [TR_KEY_peers, TR_KEY_name, TR_KEY_NONE, runtime.quark()] {
         let s = crate::interned_string::tr_interned_string::new__2(q);
@@ -181,6 +239,7 @@ fn bug34_interned_c_str_is_nul_terminated() {
 // map; iterating the map interns it on demand.
 #[test]
 fn bug34_unknown_key_kept_and_round_trips() {
+    let _g = bug70_table_lock();
     let unk = format!("oddkey{}", std::process::id()); // sorts between "name" and "path"
     let benc = format!("d4:name3:abc{}:{}d1:ai1e1:bli2eee4:pathl2:xyee", unk.len(), unk);
     let var = crate::variant::tr_variant_serde::benc().parse(benc.as_bytes()).expect("benc parse");
@@ -218,6 +277,7 @@ fn bug34_unknown_key_kept_and_round_trips() {
 // An entry whose key was parsed (never interned) is found by a quark minted afterwards, replaced and erased by id.
 #[test]
 fn bug34_late_interned_key_matches_parsed_entry() {
+    let _g = bug70_table_lock();
     let unk = format!("latekey{}", std::process::id());
     let benc = format!("d{}:{}i7ee", unk.len(), unk);
     let mut var = crate::variant::tr_variant_serde::benc().parse(benc.as_bytes()).expect("parse");
@@ -237,6 +297,7 @@ fn bug34_late_interned_key_matches_parsed_entry() {
 // The info-hash is the SHA-1 of the raw info-dict bytes: an unknown key inside `info` cannot change it.
 #[test]
 fn bug34_info_hash_comes_from_raw_info_bytes_with_unknown_key() {
+    let _g = bug70_table_lock();
     let mut info: Vec<u8> = Vec::new();
     info.extend_from_slice(b"d6:lengthi5e4:name1:a12:piece lengthi16384e6:pieces20:");
     info.extend_from_slice(&[7u8; 20]);
