@@ -1857,8 +1857,8 @@ fn make_torrent_info_vec(tor: *mut tr_torrent, fields: &[tr_quark]) -> tr_varian
 //|     size_t const field_count)
 //| {
 fn make_torrent_info(tor: *mut tr_torrent, format: TrFormat, fields: &[tr_quark]) -> tr_variant {
-//|     return format == TrFormat::Table ? make_torrent_info_vec(tor, fields) :
-//|                                        make_torrent_info_map(tor, fields);
+//|     return format == TrFormat::Table ? make_torrent_info_vec(tor, fields, field_count) :
+//|                                        make_torrent_info_map(tor, fields, field_count);
     if format == TrFormat::Table {
         make_torrent_info_vec(tor, fields)
     } else {
