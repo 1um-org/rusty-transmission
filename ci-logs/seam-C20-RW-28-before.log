@@ -1,0 +1,273 @@
+running 8 tests
+test port_forwarding_natpmp::tests_bug43d::unmap_reply_for_other_port_resends_unmap ... ok
+test port_forwarding_natpmp::tests_bug43d::unmap_reply_for_our_port_finishes_unmap ... ok
+test port_forwarding_upnp::tests_bug43d::devlist_delivered_before_close_is_freed_by_close ... ok
+test port_forwarding_upnp::tests_bug43d::discover_failure_names_miniupnpc_code_not_errno ... ok
+test port_forwarding_upnp::tests_bug43d::late_devlist_after_close_is_freed ... ok
+test port_forwarding_upnp::tests_bug43d::unmap_failure_is_logged_with_upnp_error_text ... ok
+test port_forwarding_upnp::tests_bug43d::valid_igd_failure_names_status_not_errno ... ok
+test port_forwarding_upnp::tests_rw28_seam::transcript_all_states ... T| == disabled-idle
+T| pulse off (adv=6881, local=6881, enabled=false, check=false) -> fwd=1 state=WillDiscover mapped=false adv=0 local=0 lan= future=false
+T| drop
+T|     free_urls
+T| == discover-fails
+T| pulse start (adv=6881, local=6881, enabled=true, check=false) -> fwd=1 state=Discovering mapped=false adv=0 local=0 lan= future=true
+T|     discover(msec=2000, bind=null)
+T|     log[debug] upnpDiscover failed: Miniupnpc Socket error (-101)
+T| pulse consume (adv=6881, local=6881, enabled=true, check=false) -> fwd=1 state=WillDiscover mapped=false adv=0 local=0 lan= future=false
+T|     free_urls
+T|     get_valid_igd(devlist=0x0, lanaddr_len=63)
+T|     log[debug] UPNP_GetValidIGD failed: IGD status 0
+T|     log[debug] If your router supports UPnP, please make sure UPnP is enabled!
+T|     free_devlist(0x0)
+T| drop
+T|     free_urls
+T| == igd-not-connected
+T| pulse start (adv=6881, local=6881, enabled=true, check=false) -> fwd=1 state=Discovering mapped=false adv=0 local=0 lan= future=true
+T|     discover(msec=2000, bind=null)
+T| pulse consume (adv=6881, local=6881, enabled=true, check=false) -> fwd=1 state=WillDiscover mapped=false adv=0 local=0 lan= future=false
+T|     free_urls
+T|     get_valid_igd(devlist=0x1000, lanaddr_len=63)
+T|     log[debug] UPNP_GetValidIGD failed: IGD status 2
+T|     log[debug] If your router supports UPnP, please make sure UPnP is enabled!
+T|     free_devlist(0x1000)
+T| pulse disable (adv=6881, local=6881, enabled=false, check=false) -> fwd=1 state=WillDiscover mapped=false adv=0 local=0 lan= future=false
+T| drop
+T|     free_urls
+T| == igd-invalid
+T| pulse start (adv=6881, local=6881, enabled=true, check=false) -> fwd=1 state=Discovering mapped=false adv=0 local=0 lan= future=true
+T|     discover(msec=2000, bind=null)
+T| pulse consume (adv=6881, local=6881, enabled=true, check=false) -> fwd=1 state=WillDiscover mapped=false adv=0 local=0 lan= future=false
+T|     free_urls
+T|     get_valid_igd(devlist=0x1000, lanaddr_len=63)
+T|     log[debug] UPNP_GetValidIGD failed: IGD status 3
+T|     log[debug] If your router supports UPnP, please make sure UPnP is enabled!
+T|     free_devlist(0x1000)
+T| pulse disable (adv=6881, local=6881, enabled=false, check=false) -> fwd=1 state=WillDiscover mapped=false adv=0 local=0 lan= future=false
+T| drop
+T|     free_urls
+T| == discover-bindaddr
+T| pulse start (adv=6881, local=6881, enabled=true, check=false) -> fwd=1 state=Discovering mapped=false adv=0 local=0 lan= future=true
+T|     discover(msec=2000, bind=10.0.0.7)
+T| pulse consume (adv=6881, local=6881, enabled=true, check=false) -> fwd=1 state=WillDiscover mapped=false adv=0 local=0 lan= future=false
+T|     free_urls
+T|     get_valid_igd(devlist=0x1000, lanaddr_len=63)
+T|     log[debug] UPNP_GetValidIGD failed: IGD status 2
+T|     log[debug] If your router supports UPnP, please make sure UPnP is enabled!
+T|     free_devlist(0x1000)
+T| drop
+T|     free_urls
+T| == map-ok
+T| pulse start (adv=6881, local=6881, enabled=true, check=false) -> fwd=1 state=Discovering mapped=false adv=0 local=0 lan= future=true
+T|     discover(msec=2000, bind=null)
+T| pulse consume (adv=6881, local=6881, enabled=true, check=false) -> fwd=4 state=Idle mapped=true adv=6881 local=6881 lan=192.168.1.5 future=false
+T|     free_urls
+T|     get_valid_igd(devlist=0x1000, lanaddr_len=63)
+T|     log[info] Found Internet Gateway Device 'http://192.168.1.1:5000/ctl'
+T|     log[info] Local Address is '192.168.1.5'
+T|     free_devlist(0x1000)
+T|     add_mapping(TCP, ext=6881, int=6881, lan=192.168.1.5, desc=Transmission at 6881, url_null=false) -> 0
+T|     add_mapping(UDP, ext=6881, int=6881, lan=192.168.1.5, desc=Transmission at 6881, url_null=false) -> 0
+T|     log[debug] Port forwarding through 'http://192.168.1.1:5000/ctl', service 'urn:test:service:1'. (local address: 192.168.1.5:6881)
+T|     log[info] Forwarded local port 6881 to 6881
+T| pulse steady (adv=6881, local=6881, enabled=true, check=false) -> fwd=4 state=Idle mapped=true adv=6881 local=6881 lan=192.168.1.5 future=false
+T| pulse check-ok (adv=6881, local=6881, enabled=true, check=true) -> fwd=4 state=Idle mapped=true adv=6881 local=6881 lan=192.168.1.5 future=false
+T|     get_specific(TCP, port=6881, url_null=false) -> 0
+T|     get_specific(UDP, port=6881, url_null=false) -> 0
+T| pulse advertised-port-change (adv=7000, local=6881, enabled=true, check=false) -> fwd=4 state=Idle mapped=true adv=7000 local=6881 lan=192.168.1.5 future=false
+T|     delete_mapping(TCP, port=6881) -> 0
+T|     delete_mapping(UDP, port=6881) -> 0
+T|     log[info] Stopping port forwarding through 'http://192.168.1.1:5000/ctl', service 'urn:test:service:1'
+T|     add_mapping(TCP, ext=7000, int=6881, lan=192.168.1.5, desc=Transmission at 6881, url_null=false) -> 0
+T|     add_mapping(UDP, ext=7000, int=6881, lan=192.168.1.5, desc=Transmission at 6881, url_null=false) -> 0
+T|     log[debug] Port forwarding through 'http://192.168.1.1:5000/ctl', service 'urn:test:service:1'. (local address: 192.168.1.5:6881)
+T|     log[info] Forwarded local port 6881 to 7000
+T| pulse local-port-change (adv=7000, local=6890, enabled=true, check=false) -> fwd=4 state=Idle mapped=true adv=7000 local=6890 lan=192.168.1.5 future=false
+T|     delete_mapping(TCP, port=7000) -> 0
+T|     delete_mapping(UDP, port=7000) -> 0
+T|     log[info] Stopping port forwarding through 'http://192.168.1.1:5000/ctl', service 'urn:test:service:1'
+T|     add_mapping(TCP, ext=7000, int=6890, lan=192.168.1.5, desc=Transmission at 6890, url_null=false) -> 0
+T|     add_mapping(UDP, ext=7000, int=6890, lan=192.168.1.5, desc=Transmission at 6890, url_null=false) -> 0
+T|     log[debug] Port forwarding through 'http://192.168.1.1:5000/ctl', service 'urn:test:service:1'. (local address: 192.168.1.5:6890)
+T|     log[info] Forwarded local port 6890 to 7000
+T| pulse disable-unmaps (adv=7000, local=6890, enabled=false, check=false) -> fwd=1 state=Idle mapped=false adv=0 local=0 lan=192.168.1.5 future=false
+T|     delete_mapping(TCP, port=7000) -> 0
+T|     delete_mapping(UDP, port=7000) -> 0
+T|     log[info] Stopping port forwarding through 'http://192.168.1.1:5000/ctl', service 'urn:test:service:1'
+T| pulse disabled-steady (adv=7000, local=6890, enabled=false, check=false) -> fwd=1 state=Idle mapped=false adv=0 local=0 lan=192.168.1.5 future=false
+T| drop
+T|     free_urls
+T| == map-fails-both
+T| pulse start (adv=6881, local=6881, enabled=true, check=false) -> fwd=1 state=Discovering mapped=false adv=0 local=0 lan= future=true
+T|     discover(msec=2000, bind=null)
+T| pulse consume (adv=6881, local=6881, enabled=true, check=false) -> fwd=1 state=Idle mapped=false adv=0 local=0 lan=192.168.1.5 future=false
+T|     free_urls
+T|     get_valid_igd(devlist=0x1000, lanaddr_len=63)
+T|     log[info] Found Internet Gateway Device 'http://192.168.1.1:5000/ctl'
+T|     log[info] Local Address is '192.168.1.5'
+T|     free_devlist(0x1000)
+T|     add_mapping(TCP, ext=6881, int=6881, lan=192.168.1.5, desc=Transmission at 6881, url_null=false) -> 718
+T|     log[debug] TCP Port forwarding failed with error 718: ConflictInMappingEntry
+T|     add_mapping(UDP, ext=6881, int=6881, lan=192.168.1.5, desc=Transmission at 6881, url_null=false) -> 718
+T|     log[debug] UDP Port forwarding failed with error 718: ConflictInMappingEntry
+T|     log[debug] Port forwarding through 'http://192.168.1.1:5000/ctl', service 'urn:test:service:1'. (local address: 192.168.1.5:6881)
+T|     log[info] If your router supports UPnP, please make sure UPnP is enabled!
+T| pulse retry (adv=6881, local=6881, enabled=true, check=false) -> fwd=1 state=Idle mapped=false adv=0 local=0 lan=192.168.1.5 future=false
+T|     add_mapping(TCP, ext=6881, int=6881, lan=192.168.1.5, desc=Transmission at 6881, url_null=false) -> 718
+T|     log[debug] TCP Port forwarding failed with error 718: ConflictInMappingEntry
+T|     add_mapping(UDP, ext=6881, int=6881, lan=192.168.1.5, desc=Transmission at 6881, url_null=false) -> 718
+T|     log[debug] UDP Port forwarding failed with error 718: ConflictInMappingEntry
+T|     log[debug] Port forwarding through 'http://192.168.1.1:5000/ctl', service 'urn:test:service:1'. (local address: 192.168.1.5:6881)
+T|     log[info] If your router supports UPnP, please make sure UPnP is enabled!
+T| drop
+T|     free_urls
+T| == map-tcp-ok-udp-fails
+T| pulse start (adv=6881, local=6881, enabled=true, check=false) -> fwd=1 state=Discovering mapped=false adv=0 local=0 lan= future=true
+T|     discover(msec=2000, bind=null)
+T| pulse consume (adv=6881, local=6881, enabled=true, check=false) -> fwd=4 state=Idle mapped=true adv=6881 local=6881 lan=192.168.1.5 future=false
+T|     free_urls
+T|     get_valid_igd(devlist=0x1000, lanaddr_len=63)
+T|     log[info] Found Internet Gateway Device 'http://192.168.1.1:5000/ctl'
+T|     log[info] Local Address is '192.168.1.5'
+T|     free_devlist(0x1000)
+T|     add_mapping(TCP, ext=6881, int=6881, lan=192.168.1.5, desc=Transmission at 6881, url_null=false) -> 0
+T|     add_mapping(UDP, ext=6881, int=6881, lan=192.168.1.5, desc=Transmission at 6881, url_null=false) -> 718
+T|     log[debug] UDP Port forwarding failed with error 718: ConflictInMappingEntry
+T|     log[debug] Port forwarding through 'http://192.168.1.1:5000/ctl', service 'urn:test:service:1'. (local address: 192.168.1.5:6881)
+T|     log[info] Forwarded local port 6881 to 6881
+T| pulse disable (adv=6881, local=6881, enabled=false, check=false) -> fwd=1 state=Idle mapped=false adv=0 local=0 lan=192.168.1.5 future=false
+T|     delete_mapping(TCP, port=6881) -> 0
+T|     delete_mapping(UDP, port=6881) -> 0
+T|     log[info] Stopping port forwarding through 'http://192.168.1.1:5000/ctl', service 'urn:test:service:1'
+T| drop
+T|     free_urls
+T| == map-tcp-fails-udp-ok
+T| pulse start (adv=6881, local=6881, enabled=true, check=false) -> fwd=1 state=Discovering mapped=false adv=0 local=0 lan= future=true
+T|     discover(msec=2000, bind=null)
+T| pulse consume (adv=6881, local=6881, enabled=true, check=false) -> fwd=4 state=Idle mapped=true adv=6881 local=6881 lan=192.168.1.5 future=false
+T|     free_urls
+T|     get_valid_igd(devlist=0x1000, lanaddr_len=63)
+T|     log[info] Found Internet Gateway Device 'http://192.168.1.1:5000/ctl'
+T|     log[info] Local Address is '192.168.1.5'
+T|     free_devlist(0x1000)
+T|     add_mapping(TCP, ext=6881, int=6881, lan=192.168.1.5, desc=Transmission at 6881, url_null=false) -> 718
+T|     log[debug] TCP Port forwarding failed with error 718: ConflictInMappingEntry
+T|     add_mapping(UDP, ext=6881, int=6881, lan=192.168.1.5, desc=Transmission at 6881, url_null=false) -> 0
+T|     log[debug] Port forwarding through 'http://192.168.1.1:5000/ctl', service 'urn:test:service:1'. (local address: 192.168.1.5:6881)
+T|     log[info] Forwarded local port 6881 to 6881
+T| pulse disable (adv=6881, local=6881, enabled=false, check=false) -> fwd=1 state=Idle mapped=false adv=0 local=0 lan=192.168.1.5 future=false
+T|     delete_mapping(TCP, port=6881) -> 0
+T|     delete_mapping(UDP, port=6881) -> 0
+T|     log[info] Stopping port forwarding through 'http://192.168.1.1:5000/ctl', service 'urn:test:service:1'
+T| drop
+T|     free_urls
+T| == check-tcp-fails
+T| pulse start (adv=6881, local=6881, enabled=true, check=false) -> fwd=1 state=Discovering mapped=false adv=0 local=0 lan= future=true
+T|     discover(msec=2000, bind=null)
+T| pulse consume (adv=6881, local=6881, enabled=true, check=false) -> fwd=4 state=Idle mapped=true adv=6881 local=6881 lan=192.168.1.5 future=false
+T|     free_urls
+T|     get_valid_igd(devlist=0x1000, lanaddr_len=63)
+T|     log[info] Found Internet Gateway Device 'http://192.168.1.1:5000/ctl'
+T|     log[info] Local Address is '192.168.1.5'
+T|     free_devlist(0x1000)
+T|     add_mapping(TCP, ext=6881, int=6881, lan=192.168.1.5, desc=Transmission at 6881, url_null=false) -> 0
+T|     add_mapping(UDP, ext=6881, int=6881, lan=192.168.1.5, desc=Transmission at 6881, url_null=false) -> 0
+T|     log[debug] Port forwarding through 'http://192.168.1.1:5000/ctl', service 'urn:test:service:1'. (local address: 192.168.1.5:6881)
+T|     log[info] Forwarded local port 6881 to 6881
+T| pulse check (adv=6881, local=6881, enabled=true, check=true) -> fwd=4 state=Idle mapped=true adv=6881 local=6881 lan=192.168.1.5 future=false
+T|     get_specific(TCP, port=6881, url_null=false) -> 714
+T|     log[info] Local port 6881 is not forwarded to 6881
+T|     add_mapping(TCP, ext=6881, int=6881, lan=192.168.1.5, desc=Transmission at 6881, url_null=false) -> 0
+T|     add_mapping(UDP, ext=6881, int=6881, lan=192.168.1.5, desc=Transmission at 6881, url_null=false) -> 0
+T|     log[debug] Port forwarding through 'http://192.168.1.1:5000/ctl', service 'urn:test:service:1'. (local address: 192.168.1.5:6881)
+T|     log[info] Forwarded local port 6881 to 6881
+T| pulse disable (adv=6881, local=6881, enabled=false, check=false) -> fwd=1 state=Idle mapped=false adv=0 local=0 lan=192.168.1.5 future=false
+T|     delete_mapping(TCP, port=6881) -> 0
+T|     delete_mapping(UDP, port=6881) -> 0
+T|     log[info] Stopping port forwarding through 'http://192.168.1.1:5000/ctl', service 'urn:test:service:1'
+T| drop
+T|     free_urls
+T| == check-udp-fails
+T| pulse start (adv=6881, local=6881, enabled=true, check=false) -> fwd=1 state=Discovering mapped=false adv=0 local=0 lan= future=true
+T|     discover(msec=2000, bind=null)
+T| pulse consume (adv=6881, local=6881, enabled=true, check=false) -> fwd=4 state=Idle mapped=true adv=6881 local=6881 lan=192.168.1.5 future=false
+T|     free_urls
+T|     get_valid_igd(devlist=0x1000, lanaddr_len=63)
+T|     log[info] Found Internet Gateway Device 'http://192.168.1.1:5000/ctl'
+T|     log[info] Local Address is '192.168.1.5'
+T|     free_devlist(0x1000)
+T|     add_mapping(TCP, ext=6881, int=6881, lan=192.168.1.5, desc=Transmission at 6881, url_null=false) -> 0
+T|     add_mapping(UDP, ext=6881, int=6881, lan=192.168.1.5, desc=Transmission at 6881, url_null=false) -> 0
+T|     log[debug] Port forwarding through 'http://192.168.1.1:5000/ctl', service 'urn:test:service:1'. (local address: 192.168.1.5:6881)
+T|     log[info] Forwarded local port 6881 to 6881
+T| pulse check (adv=6881, local=6881, enabled=true, check=true) -> fwd=4 state=Idle mapped=true adv=6881 local=6881 lan=192.168.1.5 future=false
+T|     get_specific(TCP, port=6881, url_null=false) -> 0
+T|     get_specific(UDP, port=6881, url_null=false) -> 714
+T|     log[info] Local port 6881 is not forwarded to 6881
+T|     add_mapping(TCP, ext=6881, int=6881, lan=192.168.1.5, desc=Transmission at 6881, url_null=false) -> 0
+T|     add_mapping(UDP, ext=6881, int=6881, lan=192.168.1.5, desc=Transmission at 6881, url_null=false) -> 0
+T|     log[debug] Port forwarding through 'http://192.168.1.1:5000/ctl', service 'urn:test:service:1'. (local address: 192.168.1.5:6881)
+T|     log[info] Forwarded local port 6881 to 6881
+T| pulse disable (adv=6881, local=6881, enabled=false, check=false) -> fwd=1 state=Idle mapped=false adv=0 local=0 lan=192.168.1.5 future=false
+T|     delete_mapping(TCP, port=6881) -> 0
+T|     delete_mapping(UDP, port=6881) -> 0
+T|     log[info] Stopping port forwarding through 'http://192.168.1.1:5000/ctl', service 'urn:test:service:1'
+T| drop
+T|     free_urls
+T| == unmap-fails
+T| pulse start (adv=6881, local=6881, enabled=true, check=false) -> fwd=1 state=Discovering mapped=false adv=0 local=0 lan= future=true
+T|     discover(msec=2000, bind=null)
+T| pulse consume (adv=6881, local=6881, enabled=true, check=false) -> fwd=4 state=Idle mapped=true adv=6881 local=6881 lan=192.168.1.5 future=false
+T|     free_urls
+T|     get_valid_igd(devlist=0x1000, lanaddr_len=63)
+T|     log[info] Found Internet Gateway Device 'http://192.168.1.1:5000/ctl'
+T|     log[info] Local Address is '192.168.1.5'
+T|     free_devlist(0x1000)
+T|     add_mapping(TCP, ext=6881, int=6881, lan=192.168.1.5, desc=Transmission at 6881, url_null=false) -> 0
+T|     add_mapping(UDP, ext=6881, int=6881, lan=192.168.1.5, desc=Transmission at 6881, url_null=false) -> 0
+T|     log[debug] Port forwarding through 'http://192.168.1.1:5000/ctl', service 'urn:test:service:1'. (local address: 192.168.1.5:6881)
+T|     log[info] Forwarded local port 6881 to 6881
+T| pulse disable (adv=6881, local=6881, enabled=false, check=false) -> fwd=1 state=Idle mapped=false adv=0 local=0 lan=192.168.1.5 future=false
+T|     delete_mapping(TCP, port=6881) -> 714
+T|     log[warn] UPNP_DeletePortMapping failed for TCP port 6881: NoSuchEntryInArray (714)
+T|     delete_mapping(UDP, port=6881) -> 714
+T|     log[warn] UPNP_DeletePortMapping failed for UDP port 6881: NoSuchEntryInArray (714)
+T|     log[info] Stopping port forwarding through 'http://192.168.1.1:5000/ctl', service 'urn:test:service:1'
+T| drop
+T|     free_urls
+T| == igd-without-control-url
+T| pulse start (adv=6881, local=6881, enabled=true, check=false) -> fwd=1 state=Discovering mapped=false adv=0 local=0 lan= future=true
+T|     discover(msec=2000, bind=null)
+T| pulse consume (adv=6881, local=6881, enabled=true, check=false) -> fwd=1 state=Idle mapped=false adv=0 local=0 lan=192.168.1.5 future=false
+T|     free_urls
+T|     get_valid_igd(devlist=0x1000, lanaddr_len=63)
+T|     log[info] Found Internet Gateway Device ''
+T|     log[info] Local Address is '192.168.1.5'
+T|     free_devlist(0x1000)
+T|     log[debug] Port forwarding through '', service 'urn:test:service:1'. (local address: 192.168.1.5:6881)
+T|     log[info] If your router supports UPnP, please make sure UPnP is enabled!
+T| pulse disable (adv=6881, local=6881, enabled=false, check=false) -> fwd=1 state=Idle mapped=false adv=0 local=0 lan=192.168.1.5 future=false
+T| drop
+T|     free_urls
+T| == disabled-while-discovering
+T| pulse start (adv=6881, local=6881, enabled=true, check=false) -> fwd=1 state=Discovering mapped=false adv=0 local=0 lan= future=true
+T| pulse disable (adv=6881, local=6881, enabled=false, check=false) -> fwd=1 state=Discovering mapped=false adv=0 local=0 lan= future=true
+T|     discover(msec=2000, bind=null)
+T| pulse still-disabled (adv=6881, local=6881, enabled=false, check=false) -> fwd=1 state=Discovering mapped=false adv=0 local=0 lan= future=true
+T| pulse enable (adv=6881, local=6881, enabled=true, check=false) -> fwd=4 state=Idle mapped=true adv=6881 local=6881 lan=192.168.1.5 future=false
+T|     free_urls
+T|     get_valid_igd(devlist=0x1000, lanaddr_len=63)
+T|     log[info] Found Internet Gateway Device 'http://192.168.1.1:5000/ctl'
+T|     log[info] Local Address is '192.168.1.5'
+T|     free_devlist(0x1000)
+T|     add_mapping(TCP, ext=6881, int=6881, lan=192.168.1.5, desc=Transmission at 6881, url_null=false) -> 0
+T|     add_mapping(UDP, ext=6881, int=6881, lan=192.168.1.5, desc=Transmission at 6881, url_null=false) -> 0
+T|     log[debug] Port forwarding through 'http://192.168.1.1:5000/ctl', service 'urn:test:service:1'. (local address: 192.168.1.5:6881)
+T|     log[info] Forwarded local port 6881 to 6881
+T| pulse disable-again (adv=6881, local=6881, enabled=false, check=false) -> fwd=1 state=Idle mapped=false adv=0 local=0 lan=192.168.1.5 future=false
+T|     delete_mapping(TCP, port=6881) -> 0
+T|     delete_mapping(UDP, port=6881) -> 0
+T|     log[info] Stopping port forwarding through 'http://192.168.1.1:5000/ctl', service 'urn:test:service:1'
+T| drop
+T|     free_urls
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 920 filtered out; finished in 0.03s
