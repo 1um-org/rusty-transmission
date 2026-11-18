@@ -140,22 +140,22 @@ const _: () = assert!(Options[Options.len() - 2].val != 0);
 //|     bool show_version = false;
 // [no-equivalent: field; see struct app_options below]
 //| };
-// string_view members view argv (process lifetime) or constants: stored as `&'static [u8]`; the empty view is the default.
+// string_view members view argv or constants: stored as `&'a [u8]` borrowed from the argument slice; the empty view is the default.
 // [deviation: create.100]
 const EMPTY_VIEW: &[u8] = b"";
-pub struct app_options {
+pub struct app_options<'a> {
     trackers: tr_announce_list,
     webseeds: Vec<Vec<u8>>,
     outfile: Vec<u8>,
-    comment: &'static [u8],
-    infile: &'static [u8],
-    source: &'static [u8],
+    comment: &'a [u8],
+    infile: &'a [u8],
+    source: &'a [u8],
     piece_size: u32,
     anonymize: bool,
     is_private: bool,
     show_version: bool,
 }
-impl Default for app_options {
+impl Default for app_options<'_> {
     fn default() -> Self {
         Self {
             trackers: tr_announce_list::default(),
@@ -175,44 +175,52 @@ impl Default for app_options {
 //| int parseCommandLine(app_options& options, int argc, char const* const* argv)
 //| {
 // [deviation: create.100]
-/// The argument string tr_getopt returned (empty for null).
-fn optarg_sv(optarg: *const c_char) -> &'static [u8] {
-    // SAFETY: optarg is null or a NUL-terminated string inside argv, which tr_main's caller keeps alive until the process exits.
-    unsafe { shim::cstr_to_sv(optarg) }
-}
-
-// [deviation: create.100]
 /// tr_getopt with this program's Usage and Options.
-fn getopt(args: &[&std::ffi::CStr], optarg: &mut *const c_char) -> i32 {
-    tr_getopt_ptr(Usage.to_bytes(), args, &Options, optarg)
+fn getopt<'a>(args: &[&'a std::ffi::CStr], optarg: &mut Option<&'a std::ffi::CStr>) -> i32 {
+    tr_getopt(Usage.to_bytes(), args, &Options, optarg)
 }
 
 // [deviation: create.100]
 /// tr_getopt_usage with this program's MyName, Usage and Options.
 fn getopt_usage() {
-    // SAFETY: MyName and Usage are NUL-terminated constants and Options is a constant that outlive the call.
-    unsafe { tr_getopt_usage(shim::strings::c_str(MyName).to_bytes(), Usage.to_bytes(), &Options) }
+    tr_getopt_usage(shim::strings::c_str(MyName).to_bytes(), Usage.to_bytes(), &Options)
 }
 
 // [deviation: create.100]
-/// strtoul(optarg, &end, 10): the value and the byte at the end of the parsed number (None at the terminating NUL; (0, None) for null).
-fn strtoul_dec(optarg: *const c_char) -> (u64, Option<u8>) {
-    if optarg.is_null() {
-        return (0, None);
+/// strtoul(optarg, &end, 10) in safe Rust: the value and the byte at the end of the parsed number (None at the terminating NUL).
+/// Leading isspace bytes and one sign are skipped (a '-' negates modulo 2^64), overflow saturates at ULONG_MAX, and no digits gives (0, first byte).
+fn strtoul_dec(optarg: &[u8]) -> (u64, Option<u8>) {
+    let mut i = 0;
+    while matches!(optarg.get(i), Some(b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')) {
+        i += 1;
     }
-    let mut endptr: *mut c_char = std::ptr::null_mut();
-    // SAFETY: optarg is non-null and NUL-terminated (a string inside argv); endptr is a valid out-pointer for strtoul.
-    let value = unsafe { libc::strtoul(optarg, &mut endptr, 10) };
-    // strtoul stores a position inside the string (or its NUL), so the offset indexes it
-    let off = (endptr as usize).wrapping_sub(optarg as usize);
-    (value as u64, optarg_sv(optarg).get(off).copied())
+    let neg = optarg.get(i) == Some(&b'-');
+    if matches!(optarg.get(i), Some(b'+' | b'-')) {
+        i += 1;
+    }
+    let digits_start = i;
+    let mut value: u64 = 0;
+    let mut overflow = false;
+    while let Some(d) = optarg.get(i).filter(|b| b.is_ascii_digit()) {
+        match value.checked_mul(10).and_then(|v| v.checked_add(u64::from(d - b'0'))) {
+            Some(v) => value = v,
+            None => overflow = true,
+        }
+        i += 1;
+    }
+    if i == digits_start {
+        return (0, optarg.first().copied());
+    }
+    let value = if overflow { u64::MAX } else if neg { value.wrapping_neg() } else { value };
+    (value, optarg.get(i).copied())
 }
 
-fn parseCommandLine(options: &mut app_options, args: &[&std::ffi::CStr]) -> i32 {
+fn parseCommandLine<'a>(options: &mut app_options<'a>, args: &[&'a std::ffi::CStr]) -> i32 {
 //|     int c;
     let mut c: i32;
 //|     char const* optarg;
-    let mut optarg: *const c_char = std::ptr::null();
+    let mut optarg: Option<&std::ffi::CStr> = None;
+
 //|
 //|     while ((c = tr_getopt(Usage, argc, argv, std::data(Options), &optarg)) != TR_OPT_DONE)
 //|     {
@@ -222,6 +230,8 @@ fn parseCommandLine(options: &mut app_options, args: &[&std::ffi::CStr]) -> i32 
         if c == TR_OPT_DONE as i32 {
             break;
         }
+        // The option argument as a string view (empty for none, as the C++ code reads a null optarg).
+        let optarg_sv: &'a [u8] = optarg.map_or(&b""[..], std::ffi::CStr::to_bytes);
 //|         switch (c)
 //|         {
         match c {
@@ -244,7 +254,7 @@ fn parseCommandLine(options: &mut app_options, args: &[&std::ffi::CStr]) -> i32 
 //|         case 'o':
             111 /* 'o' */ => {
 //|             options.outfile = optarg;
-                options.outfile = optarg_sv(optarg).to_vec();
+                options.outfile = optarg_sv.to_vec();
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
             }
@@ -252,7 +262,7 @@ fn parseCommandLine(options: &mut app_options, args: &[&std::ffi::CStr]) -> i32 
 //|         case 'c':
             99 /* 'c' */ => {
 //|             options.comment = optarg;
-                options.comment = optarg_sv(optarg);
+                options.comment = optarg_sv;
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
             }
@@ -261,7 +271,7 @@ fn parseCommandLine(options: &mut app_options, args: &[&std::ffi::CStr]) -> i32 
             116 /* 't' */ => {
 //|             options.trackers.add(optarg, options.trackers.nextTier());
                 let tier = options.trackers.nextTier();
-                options.trackers.add__2(optarg_sv(optarg), tier);
+                options.trackers.add__2(optarg_sv, tier);
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
             }
@@ -269,7 +279,7 @@ fn parseCommandLine(options: &mut app_options, args: &[&std::ffi::CStr]) -> i32 
 //|         case 'w':
             119 /* 'w' */ => {
 //|             options.webseeds.emplace_back(optarg);
-                options.webseeds.push(optarg_sv(optarg).to_vec());
+                options.webseeds.push(optarg_sv.to_vec());
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
             }
@@ -278,9 +288,9 @@ fn parseCommandLine(options: &mut app_options, args: &[&std::ffi::CStr]) -> i32 
             115 /* 's' */ => {
 //|             if (optarg != nullptr)
 //|             {
-                if !optarg.is_null() {
+                if let Some(optarg_c) = optarg {
 //|                 char* endptr = nullptr;
-                    let (value, end) = strtoul_dec(optarg);
+                    let (value, end) = strtoul_dec(optarg_c.to_bytes());
 //|                 options.piece_size = strtoul(optarg, &endptr, 10) * KiB;
                     // [deviation: create.251] A14-B11: the KiB/MiB scaling is checked (upstream wraps modulo 2^32, so `-s 4194304` silently became 0 = default); a size that overflows u32 or is not a power of two is an error
                     let mut bytes = value.checked_mul(KiB as u64);
@@ -307,7 +317,7 @@ fn parseCommandLine(options: &mut app_options, args: &[&std::ffi::CStr]) -> i32 
 //|         case 'r':
             114 /* 'r' */ => {
 //|             options.source = optarg;
-                options.source = optarg_sv(optarg);
+                options.source = optarg_sv;
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
             }
@@ -324,7 +334,7 @@ fn parseCommandLine(options: &mut app_options, args: &[&std::ffi::CStr]) -> i32 
             // guard arm: TR_OPT_UNK is an i8 const, so it cannot be a pattern against the i32 c (show.100).
             _ if c == TR_OPT_UNK as i32 => {
 //|             options.infile = optarg;
-                options.infile = optarg_sv(optarg);
+                options.infile = optarg_sv;
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
             }
@@ -681,4 +691,22 @@ pub fn main() {
     let cargs: Vec<&std::ffi::CStr> = args.iter().map(|arg| arg.as_c_str()).collect();
     let code = tr_main(&cargs);
     std::process::exit(libtransmission::shim::strings::output_exit_code(code));
+}
+
+#[cfg(test)]
+mod uns19_tests {
+    use super::*;
+
+    // UNS-19: the safe strtoul_dec matches libc::strtoul(s, &end, 10) on value and end byte.
+    #[test]
+    fn strtoul_dec_matches_libc() {
+        for s in ["", "0", "16", "  42", "+7", "-1", "-0", "12M", "4M5", "abc", " ", "+", "-x", "99999999999999999999", "18446744073709551615", "18446744073709551616", "\t\n 8k", "1 2"] {
+            let c = std::ffi::CString::new(s).unwrap();
+            let mut end: *mut c_char = std::ptr::null_mut();
+            // SAFETY: c is a NUL-terminated string and end a valid out-pointer.
+            let v = unsafe { libc::strtoul(c.as_ptr(), &mut end, 10) } as u64;
+            let off = end as usize - c.as_ptr() as usize;
+            assert_eq!(strtoul_dec(s.as_bytes()), (v, c.as_bytes().get(off).copied()), "input {s:?}");
+        }
+    }
 }

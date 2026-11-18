@@ -428,20 +428,18 @@ fn getConfigDir(args: &[&std::ffi::CStr]) -> Vec<u8> {
 //|     int c;
     let mut c: i32;
 //|     char const* optstr;
-    let mut optstr: *const c_char = std::ptr::null();
+    let mut optarg: Option<&std::ffi::CStr> = None;
 //|     int const ind = tr_optind;
     let ind: i32 = tr_optind.load(std::sync::atomic::Ordering::Relaxed);
 //|
 //|     while ((c = tr_getopt(Usage, argc, argv, std::data(Options), &optstr)) != TR_OPT_DONE)
 //|     {
-    // SAFETY: optstr and argv outlive the call; Usage is a const `&CStr` (:284) and Options is a const (:369) whose `&Options` is constant-promoted, so both pointers stay valid, and tr_getopt only reads them.
-    while { c = tr_getopt_ptr(Usage.to_bytes(), args, &Options, &mut optstr); c != TR_OPT_DONE as i32 } {
+    while { c = tr_getopt(Usage.to_bytes(), args, &Options, &mut optarg); c != TR_OPT_DONE as i32 } {
 //|         if (c == 'g')
 //|         {
         if c == b'g' as i32 {
 //|             return optstr;
-            // SAFETY: tr_getopt stored in optstr a pointer into argv, which lives for the whole call.
-            return unsafe { shim::cstr_to_sv(optstr) }.to_vec();
+            return optarg.map_or(&b""[..], std::ffi::CStr::to_bytes).to_vec();
 //|         }
         }
 //|     }
@@ -1056,7 +1054,7 @@ impl tr_daemon {
 //|     int c;
     let mut c: i32;
 //|     char const* optstr;
-    let mut optstr: *const c_char = std::ptr::null();
+    let mut optarg: Option<&std::ffi::CStr> = None;
 //|
 //|     *dump_settings = false;
     *dump_settings = false;
@@ -1081,10 +1079,13 @@ impl tr_daemon {
 //|     while ((c = tr_getopt(Usage, argc, argv, std::data(Options), &optstr)) != TR_OPT_DONE)
 //|     {
     loop {
-        c = tr_getopt_ptr(Usage.to_bytes(), args, &Options, &mut optstr);
+        c = tr_getopt(Usage.to_bytes(), args, &Options, &mut optarg);
         if c == TR_OPT_DONE as i32 {
             break;
         }
+        // The option argument as the C++ `optstr` pointer (null when none) and as a string view (empty when none).
+        let optstr: *const c_char = optarg.map_or(std::ptr::null(), std::ffi::CStr::as_ptr);
+        let optsv: &[u8] = optarg.map_or(&b""[..], std::ffi::CStr::to_bytes);
         // [deviation: daemon.156] the while condition that assigns c becomes loop with an explicit break.
         // The map is re-derived from self.settings_ on every iteration: case 'e' calls reopen_log_file, which takes the raw receiver, so no reference into the struct is kept across it.
         let map = match self.settings_.get_if::<tr_variant__Map>() { Some(m) => m, None => return false };
@@ -1246,8 +1247,7 @@ impl tr_daemon {
             112 /* 'p' */ => {
 //|             if (auto const rpc_port = tr_num_parse<uint16_t>(optstr); rpc_port)
 //|             {
-                // SAFETY: optstr is the NUL-terminated argument tr_getopt returned, valid for this call.
-                if let Some(rpc_port) = tr_num_parse::<u16>(unsafe { shim::cstr_to_sv(optstr) }, None, 10) {
+                if let Some(rpc_port) = tr_num_parse::<u16>(optsv, None, 10) {
 //|                 map->insert_or_assign(TR_KEY_rpc_port, *rpc_port);
                     map.insert_or_assign(TR_KEY_rpc_port, rpc_port);
 //|             }
@@ -1300,8 +1300,7 @@ impl tr_daemon {
             80 /* 'P' */ => {
 //|             if (auto const peer_port = tr_num_parse<uint16_t>(optstr); peer_port)
 //|             {
-                // SAFETY: optstr is the NUL-terminated argument tr_getopt returned, valid for this call.
-                if let Some(peer_port) = tr_num_parse::<u16>(unsafe { shim::cstr_to_sv(optstr) }, None, 10) {
+                if let Some(peer_port) = tr_num_parse::<u16>(optsv, None, 10) {
 //|                 map->insert_or_assign(TR_KEY_peer_port, *peer_port);
                     map.insert_or_assign(TR_KEY_peer_port, peer_port);
 //|             }
@@ -1330,8 +1329,7 @@ impl tr_daemon {
             76 /* 'L' */ => {
 //|             if (auto const peer_limit_global = tr_num_parse<int64_t>(optstr); peer_limit_global && *peer_limit_global >= 0)
 //|             {
-                // SAFETY: optstr is the NUL-terminated argument tr_getopt returned, valid for this call.
-                if let Some(peer_limit_global) = tr_num_parse::<i64>(unsafe { shim::cstr_to_sv(optstr) }, None, 10).filter(|v| *v >= 0) {
+                if let Some(peer_limit_global) = tr_num_parse::<i64>(optsv, None, 10).filter(|v| *v >= 0) {
 //|                 map->insert_or_assign(TR_KEY_peer_limit_global, *peer_limit_global);
                     map.insert_or_assign(TR_KEY_peer_limit_global, peer_limit_global);
 //|             }
@@ -1344,8 +1342,7 @@ impl tr_daemon {
             108 /* 'l' */ => {
 //|             if (auto const peer_limit_tor = tr_num_parse<int64_t>(optstr); peer_limit_tor && *peer_limit_tor >= 0)
 //|             {
-                // SAFETY: optstr is the NUL-terminated argument tr_getopt returned, valid for this call.
-                if let Some(peer_limit_tor) = tr_num_parse::<i64>(unsafe { shim::cstr_to_sv(optstr) }, None, 10).filter(|v| *v >= 0) {
+                if let Some(peer_limit_tor) = tr_num_parse::<i64>(optsv, None, 10).filter(|v| *v >= 0) {
 //|                 map->insert_or_assign(TR_KEY_peer_limit_per_torrent, *peer_limit_tor);
                     map.insert_or_assign(TR_KEY_peer_limit_per_torrent, peer_limit_tor);
 //|             }
@@ -1414,8 +1411,7 @@ impl tr_daemon {
             953 => {
 //|             if (auto const ratio_limit = tr_num_parse<double>(optstr); ratio_limit)
 //|             {
-                // SAFETY: optstr is the NUL-terminated argument tr_getopt returned, valid for this call.
-                if let Some(ratio_limit) = tr_num_parse__2::<f64>(unsafe { shim::cstr_to_sv(optstr) }, None) {
+                if let Some(ratio_limit) = tr_num_parse__2::<f64>(optsv, None) {
 //|                 map->insert_or_assign(TR_KEY_ratio_limit, *ratio_limit);
                     map.insert_or_assign(TR_KEY_ratio_limit, ratio_limit);
 //|             }
@@ -1462,8 +1458,7 @@ impl tr_daemon {
             810 => {
 //|             if (auto const level = tr_logGetLevelFromKey(optstr); level)
 //|             {
-                // SAFETY: optstr is the NUL-terminated argument tr_getopt returned, valid for this call.
-                if let Some(level) = tr_logGetLevelFromKey(unsafe { shim::cstr_to_sv(optstr) }) {
+                if let Some(level) = tr_logGetLevelFromKey(optsv) {
 //|                 map->insert_or_assign(TR_KEY_message_level, *level);
                     // [deviation: daemon.158] tr_log_level has no tr_variant__Val impl; its integer value is stored as i64.
                     map.insert_or_assign(TR_KEY_message_level, level.0 as i64);
@@ -1474,8 +1469,7 @@ impl tr_daemon {
                 else {
 //|                 std::cerr << fmt::format(fmt::runtime(_("Couldn't parse log level '{level}'")), fmt::arg("level", optstr))
 //|                           << std::endl;
-                    // SAFETY: optstr is the NUL-terminated argument tr_getopt returned, valid for this call.
-                    let level_sv = unsafe { shim::cstr_to_sv(optstr) };
+                    let level_sv = optsv;
                     // [deviation: daemon.157] std::cerr output with fmt::runtime becomes beprint! over shim::fmt_runtime (libraries.md §5.1).
                     beprint!("{}\n", shim::B(&shim::fmt_runtime(__!(b"Couldn't parse log level '{level}'"), &[("level", &shim::B(level_sv) as &dyn std::fmt::Display)])));
 //|             }
@@ -1520,8 +1514,7 @@ impl tr_daemon {
 //|         case 830:
             830 => {
 //|             set_preferred_transports(*map, optstr);
-                // SAFETY: optstr is the NUL-terminated argument tr_getopt returned, valid for this call.
-                let protocols_sv = unsafe { shim::cstr_to_sv(optstr) };
+                let protocols_sv = optsv;
                 set_preferred_transports(map, protocols_sv);
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
@@ -1546,8 +1539,7 @@ impl tr_daemon {
 //|         case TR_OPT_UNK:
             c if c == TR_OPT_UNK as i32 => {
 //|             fprintf(stderr, "Unexpected argument: %s \n", optstr);
-                // SAFETY: optstr is the NUL-terminated argument tr_getopt returned, valid for this call.
-                let unexpected_sv = unsafe { shim::cstr_to_sv(optstr) };
+                let unexpected_sv = optsv;
                 // [deviation: daemon.159] fprintf(stderr) becomes beprint! (libraries.md §5.1).
                 beprint!("Unexpected argument: {} \n", shim::B(unexpected_sv));
 //|             tr_getopt_usage(MyName, Usage, std::data(Options));
@@ -1831,8 +1823,7 @@ impl tr_daemon {
 //|             0666,
 //|             &error);
             let mut created = false;
-            // SAFETY: getpid has no preconditions.
-            let out = unsafe { libc::getpid() }.to_string();
+            let out = std::process::id().to_string();
             // [deviation: daemon.252] pidfile write and close are checked; on failure the file is removed (BUG-52, A14-B12)
             let saved = write_pidfile(libtransmission::shim::strings::c_str(&sz_pid_filename).as_ptr(), out.as_bytes(), &mut error, &mut created);
 //|
