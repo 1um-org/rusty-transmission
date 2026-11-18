@@ -537,7 +537,7 @@ impl<MemberPtr: Field__MemberPtr, Key> Field<MemberPtr, Key> {
 //|     void load(Derived* derived, tr_variant::Map const& map) const
 //|     {
 impl<MemberPtr: Field__MemberPtr, Key: Clone + Into<tr_quark>> Field<MemberPtr, Key> {
-    pub fn load<Derived>(&self, derived: &mut Derived, map: &tr_variant__Map) {
+    pub fn load(&self, owner: &mut MemberPtr::Owner, map: &tr_variant__Map) {
 //|         static_assert(std::is_base_of_v<Owner, Derived>);
 // [no-equivalent: static_assert]
 //|         if (auto const iter = map.find(key); iter != std::end(map))
@@ -547,8 +547,8 @@ impl<MemberPtr: Field__MemberPtr, Key: Clone + Into<tr_quark>> Field<MemberPtr, 
     if iter != map.end__2() {
 //|             (void)Converters::deserialize(iter->second, &(static_cast<Owner*>(derived)->*MemberPtr));
 // [gap: tr_variant::Map iterator; Map::find() is taken to return a position into the private vec_ (R4.15), so iter->second is vec_[iter].1]
-// SAFETY: the upstream static_assert(std::is_base_of_v<Owner, Derived>) is dropped (compile-time only, no Rust equivalent); callers (the Fields tuples) must pass an Owner or a repr(C) type whose first base is Owner.
-let _ = Converters::deserialize(&map.vec_[iter].1, unsafe { MemberPtr::member_mut(&mut *(derived as *mut Derived as *mut MemberPtr::Owner)) });
+// [deviation: serializer.020] the owner is typed (`&mut MemberPtr::Owner`), so the dropped static_assert(is_base_of) is a compile-time type check and the pointer cast is gone (BUG-33, SER-B8)
+let _ = Converters::deserialize(&map.vec_[iter].1, MemberPtr::member_mut(owner));
 //|         }
 }
 }
@@ -560,16 +560,57 @@ let _ = Converters::deserialize(&map.vec_[iter].1, unsafe { MemberPtr::member_mu
 //|     void save(Derived const* derived, tr_variant::Map& map) const
 //|     {
 impl<MemberPtr: Field__MemberPtr, Key: Clone + Into<tr_quark>> Field<MemberPtr, Key> {
-    pub fn save<Derived>(&self, derived: &Derived, map: &mut tr_variant__Map) {
+    pub fn save(&self, owner: &MemberPtr::Owner, map: &mut tr_variant__Map) {
 //|         static_assert(std::is_base_of_v<Owner, Derived>);
 // [no-equivalent: static_assert]
 //|         map.try_emplace(key, Converters::serialize(static_cast<Owner const*>(derived)->*MemberPtr));
-// SAFETY: the upstream static_assert(std::is_base_of_v<Owner, Derived>) is dropped (compile-time only, no Rust equivalent); callers (the Fields tuples) must pass an Owner or a repr(C) type whose first base is Owner.
-map.try_emplace(self.key.clone().into(), Converters::serialize(unsafe { MemberPtr::member(&*(derived as *const Derived as *const MemberPtr::Owner)) }));
+map.try_emplace(self.key.clone().into(), Converters::serialize(MemberPtr::member(owner)));
 //|     }
     }
 }
 //| };
+/// A field can only be loaded into, or saved from, the owner type its marker names (BUG-33, SER-B8). A different
+/// type is rejected at compile time:
+///
+/// ```compile_fail
+/// use libtransmission::quark::tr_quark;
+/// use libtransmission::serializer::{Field, Field__MemberPtr};
+/// use libtransmission::variant::tr_variant__Map;
+/// struct A { x: i64 }
+/// struct AX;
+/// impl Field__MemberPtr for AX {
+///     type Owner = A;
+///     type T = i64;
+///     fn member(o: &A) -> &i64 { &o.x }
+///     fn member_mut(o: &mut A) -> &mut i64 { &mut o.x }
+/// }
+/// fn f(map: &tr_variant__Map) {
+///     let mut wrong: u8 = 0;
+///     let field: Field<AX> = Field::new(7 as tr_quark);
+///     field.load(&mut wrong, map);
+/// }
+/// ```
+///
+/// The same call with the right owner compiles:
+///
+/// ```
+/// use libtransmission::quark::tr_quark;
+/// use libtransmission::serializer::{Field, Field__MemberPtr};
+/// use libtransmission::variant::tr_variant__Map;
+/// struct A { x: i64 }
+/// struct AX;
+/// impl Field__MemberPtr for AX {
+///     type Owner = A;
+///     type T = i64;
+///     fn member(o: &A) -> &i64 { &o.x }
+///     fn member_mut(o: &mut A) -> &mut i64 { &mut o.x }
+/// }
+/// fn f(map: &tr_variant__Map) {
+///     let mut right = A { x: 0 };
+///     let field: Field<AX> = Field::new(7 as tr_quark);
+///     field.load(&mut right, map);
+/// }
+/// ```
 #[repr(C)]
 #[derive(Clone)]
 pub struct Field<MemberPtr, Key = tr_quark> {
@@ -581,9 +622,9 @@ pub trait Field__Item<T> {
     fn load(&self, tgt: &mut T, map: &tr_variant__Map);
     fn save(&self, src: &T, map: &mut tr_variant__Map);
 }
-impl<MemberPtr: Field__MemberPtr, Key: Clone + Into<tr_quark>, T> Field__Item<T> for Field<MemberPtr, Key> {
-    fn load(&self, tgt: &mut T, map: &tr_variant__Map) { Field::<MemberPtr, Key>::load::<T>(self, tgt, map) }
-    fn save(&self, src: &T, map: &mut tr_variant__Map) { Field::<MemberPtr, Key>::save::<T>(self, src, map) }
+impl<MemberPtr: Field__MemberPtr, Key: Clone + Into<tr_quark>> Field__Item<MemberPtr::Owner> for Field<MemberPtr, Key> {
+    fn load(&self, tgt: &mut MemberPtr::Owner, map: &tr_variant__Map) { Field::<MemberPtr, Key>::load(self, tgt, map) }
+    fn save(&self, src: &MemberPtr::Owner, map: &mut tr_variant__Map) { Field::<MemberPtr, Key>::save(self, src, map) }
 }
 pub trait FieldsTuple<T> {
     const SIZE: usize;
