@@ -31,21 +31,21 @@ fn tr_dht_020_bootstrap_port_parse_matches_libstdcxx() {
         ("127.0.0.1\t81\n", &["127.0.0.1:81"]),
         ("  127.0.0.1   82\n", &["127.0.0.1:82"]),
         ("127.0.0.1 65535\n", &["127.0.0.1:65535"]),
-        ("127.0.0.1 65536\n", &["127.0.0.1:65535"]),
-        ("127.0.0.1 99999999999999999999\n", &["127.0.0.1:65535"]),
+        // deviation tr_dht.023 (BUG-43c): C++ 65536 pinged 127.0.0.1:65535; now skipped, see `skipped` below
+        // deviation tr_dht.023 (BUG-43c): C++ overflow pinged 127.0.0.1:65535; now skipped, see `skipped` below
         ("127.0.0.1 -1\n", &["127.0.0.1:65535"]),
         ("127.0.0.1 -80\n", &["127.0.0.1:65456"]),
         ("127.0.0.1 -65535\n", &["127.0.0.1:1"]),
-        ("127.0.0.1 -65536\n", &["127.0.0.1:65535"]),
+        // deviation tr_dht.023 (BUG-43c): C++ -65536 pinged 127.0.0.1:65535; now skipped, see `skipped` below
         ("127.0.0.1 +80\n", &["127.0.0.1:80"]),
-        ("127.0.0.1 +\n", &["127.0.0.1:0"]),
+        // deviation tr_dht.023 (BUG-43c): C++ "+" pinged 127.0.0.1:0; now skipped, see `skipped` below
         ("127.0.0.1 80abc\n", &["127.0.0.1:80"]),
-        ("127.0.0.1 abc\n", &["127.0.0.1:0"]),
+        // deviation tr_dht.023 (BUG-43c): C++ "abc" pinged 127.0.0.1:0; now skipped, see `skipped` below
         ("127.0.0.1 0x50\n", &["127.0.0.1:0"]),
         ("127.0.0.1 8.5\n", &["127.0.0.1:8"]),
         ("127.0.0.1 1e3\n", &["127.0.0.1:1"]),
         ("127.0.0.1 80 90\n", &["127.0.0.1:80"]),
-        ("127.0.0.1\n", &["127.0.0.1:0"]),
+        // deviation tr_dht.023 (BUG-43c): C++ a missing port pinged 127.0.0.1:0; now skipped, see `skipped` below
         ("::1 -5\n", &["[::1]:65531"]),
         ("[::1] 5\n", &[]),
         ("\n# comment 5\n   \n", &[]),
@@ -55,6 +55,23 @@ fn tr_dht_020_bootstrap_port_parse_matches_libstdcxx() {
             &["127.0.0.1:80", "127.0.0.1:81"],
         ),
     ];
+    // deviation tr_dht.023 (BUG-43c): a missing, non-numeric or overflowing port skips the node, so nothing may come
+    // from the file (the resolver defaults still follow, none of them on 127.0.0.1).
+    let skipped: &[&str] = &[
+        "127.0.0.1 65536\n",
+        "127.0.0.1 99999999999999999999\n",
+        "127.0.0.1 -65536\n",
+        "127.0.0.1 +\n",
+        "127.0.0.1 abc\n",
+        "127.0.0.1\n",
+    ];
+    for (n, content) in skipped.iter().enumerate() {
+        let got = ping_list(&dht::run(content.as_bytes(), 2000 + n));
+        assert!(
+            got.iter().all(|g| !g.starts_with("127.0.0.1:")),
+            "bootstrap file {content:?}: pinged {got:?}, tr_dht.023 skips the node"
+        );
+    }
     for (n, (content, expected)) in table.iter().enumerate() {
         let got = ping_list(&dht::run(content.as_bytes(), 1000 + n));
         if expected.is_empty() {
