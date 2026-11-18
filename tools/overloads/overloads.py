@@ -424,7 +424,7 @@ def build_module(files, root):
                         hit = m; break
                 if hit: continue
             m = {"scope": tuple(fs), "name": d.name, "sig": d.sig, "params": tuple(re.sub(r"\s", "", p) for p in d.params),
-                 "const": d.const, "file": os.path.basename(f)}
+                 "const": d.const, "file": os.path.basename(f), "tpl": d.tpl}
             seen[d.key] = m
             members.append(m)
     return members
@@ -456,8 +456,14 @@ def main():
             sets.setdefault((mem["scope"], mem["name"]), []).append(mem)
         for (scope, name), ms in sets.items():
             if len(ms) < 2: continue
+            # members whose signature text collides with another member's are told apart by
+            # their template parameter kinds: `template<size_t> get_if()` vs `template<typename> get_if()`
+            sigs = [mem["sig"] for mem in ms]
             for k, mem in enumerate(ms, 1):
-                rows.append((m, "::".join(scope), name, str(k), mem["sig"]))
+                sig = mem["sig"]
+                if sigs.count(sig) > 1 and mem["tpl"]:
+                    sig = "template<%s> %s" % (", ".join(mem["tpl"]), sig)
+                rows.append((m, "::".join(scope), name, str(k), sig))
     with open(out, "w") as fh:
         for r in rows: fh.write("\t".join(r) + "\n")
     print("wrote %s (%d rows)" % (out, len(rows)), file=sys.stderr)

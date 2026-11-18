@@ -281,10 +281,10 @@ variant	tr_variant	make_raw	1	make_raw(void const*, size_t)
 variant	tr_variant	make_raw	2	make_raw(CharSpan const&)
 variant	tr_variant	unmanaged_string	1	unmanaged_string(string_view)
 variant	tr_variant	unmanaged_string	2	unmanaged_string(tr_quark)
-variant	tr_variant	get_if	1	get_if()
-variant	tr_variant	get_if	2	get_if() const
-variant	tr_variant	get_if	3	get_if()
-variant	tr_variant	get_if	4	get_if() const
+variant	tr_variant	get_if	1	template<typename> get_if()
+variant	tr_variant	get_if	2	template<typename> get_if() const
+variant	tr_variant	get_if	3	template<size_t> get_if()
+variant	tr_variant	get_if	4	template<size_t> get_if() const
 variant	tr_variant	value_if	1	value_if()
 variant	tr_variant	value_if	2	value_if() const
 variant	tr_variant	visit	1	visit(Visitor&&)
