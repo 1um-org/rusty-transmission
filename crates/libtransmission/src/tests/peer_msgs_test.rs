@@ -59,7 +59,7 @@ fn ltep_handshake_v_via_socketpair(this: &mut SessionTest, tor: *mut tr_torrent)
                 // SAFETY: session and tor are live; the io is owned by the peer msgs created below.
                 let msgs = unsafe {
                     let socket = tr_peer_socket::new__2(&*session, &addr, fd);
-                    let io = tr_peerIo::new_incoming(session, &mut (*session).top_bandwidth_ as *mut tr_bandwidth, socket);
+                    let io = tr_peerIo::new_incoming(session, Some(&(*session).top_bandwidth_), socket);
                     (*io.get()).set_supports_ltep(true);
                     <dyn tr_peerMsgs__virtual>::create(&mut *tor, info, io, [0u8; 20], None, std::ptr::null_mut())
                 };
@@ -256,7 +256,7 @@ fn bug04_feed(this: &mut SessionTest, tor: *mut tr_torrent, fext: bool, active: 
                 // SAFETY: session and tor are live, io is owned by the peer msgs created here, and the msgs object is the tr_peerMsgsImpl just created, used on the session thread.
                 let msgs = unsafe {
                     let socket = tr_peer_socket::new__2(&*session, &addr, fd);
-                    let io = tr_peerIo::new_incoming(session, &mut (*session).top_bandwidth_ as *mut tr_bandwidth, socket);
+                    let io = tr_peerIo::new_incoming(session, Some(&(*session).top_bandwidth_), socket);
                     (*io.get()).set_supports_fext(fext);
                     let m = <dyn tr_peerMsgs__virtual>::create(&mut *tor, info, io.clone(), [0u8; 20], Some(bug04_cb), id as *mut std::ffi::c_void);
                     (*io.get()).set_enabled(TR_UP, true);

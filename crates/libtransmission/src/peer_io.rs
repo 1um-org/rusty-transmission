@@ -404,9 +404,9 @@ return &mut self.bandwidth_;
 //|     void set_bandwidth(tr_bandwidth* parent)
 //|     {
 impl tr_peerIo {
-    pub fn set_bandwidth(&mut self, parent: Option<&mut tr_bandwidth>) {
+    pub fn set_bandwidth(&mut self, parent: Option<&tr_bandwidth>) {
 //|         bandwidth_.set_parent(parent);
-self.bandwidth_.set_parent(parent);
+self.bandwidth_.set_parent_shared(parent);
 //|     }
     }
 }
@@ -894,15 +894,14 @@ fn get_desired_output_buffer_size(io: &tr_peerIo, now: u64) -> usize {
 //|     , is_incoming_{ is_incoming }
 //| {
 impl tr_peerIo {
-    fn new(session: *mut tr_session, socket: tr_peer_socket, parent_bandwidth: *mut tr_bandwidth, info_hash: Option<&tr_sha1_digest_t>, is_incoming: bool, client_is_seed: bool) -> Box<Self> {
+    fn new(session: *mut tr_session, socket: tr_peer_socket, parent_bandwidth: Option<&tr_bandwidth>, info_hash: Option<&tr_sha1_digest_t>, is_incoming: bool, client_is_seed: bool) -> Box<Self> {
         let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
             weak_this: shim::WeakPtr::new(),
             filter_: Default::default(),
             n_decrypt_remain_: None,
             outbuf_info_: Default::default(),
             socket_: tr_peer_socket::new(),
-            // SAFETY: the caller passes null or a live parent bandwidth that outlives this object, as upstream.
-            bandwidth_: tr_bandwidth::new(unsafe { parent_bandwidth.as_mut() }, false),
+            bandwidth_: tr_bandwidth::new_shared(parent_bandwidth, false),
             info_hash_: if info_hash.is_some() { *info_hash.unwrap() } else { tr_sha1_digest_t::default() },
             inbuf_: Default::default(),
             outbuf_: Default::default(),
@@ -941,7 +940,7 @@ impl tr_peerIo {
 //|     bool is_seed)
 //| {
 impl tr_peerIo {
-    pub(crate) fn create(session: *mut tr_session, socket: tr_peer_socket, parent: *mut tr_bandwidth, info_hash: Option<&tr_sha1_digest_t>, is_incoming: bool, is_seed: bool) -> shim::SharedPtr<tr_peerIo> {
+    pub(crate) fn create(session: *mut tr_session, socket: tr_peer_socket, parent: Option<&tr_bandwidth>, info_hash: Option<&tr_sha1_digest_t>, is_incoming: bool, is_seed: bool) -> shim::SharedPtr<tr_peerIo> {
 //|     TR_ASSERT(session != nullptr);
         TR_ASSERT!(!session.is_null());
 //|     auto lock = session->unique_lock();
@@ -993,7 +992,7 @@ impl tr_peerIo {
         // SAFETY: as above.
         let io_ref = unsafe { &*io.get() };
         // [deviation: peer_io.102]
-        tr_logAddTraceIo!(io_ref, bformat!("bandwidth is {:p}; its parent is {:p}", bandwidth_ptr, parent));
+        tr_logAddTraceIo!(io_ref, bformat!("bandwidth is {:p}; its parent is {:p}", bandwidth_ptr, parent.map_or(std::ptr::null(), |p| p as *const tr_bandwidth)));
 //|     return io;
         return io;
 //| }
@@ -1003,7 +1002,7 @@ impl tr_peerIo {
 //| std::shared_ptr<tr_peerIo> tr_peerIo::new_incoming(tr_session* session, tr_bandwidth* parent, tr_peer_socket socket)
 //| {
 impl tr_peerIo {
-    pub fn new_incoming(session: *mut tr_session, parent: *mut tr_bandwidth, socket: tr_peer_socket) -> shim::SharedPtr<tr_peerIo> {
+    pub fn new_incoming(session: *mut tr_session, parent: Option<&tr_bandwidth>, socket: tr_peer_socket) -> shim::SharedPtr<tr_peerIo> {
 //|     TR_ASSERT(session != nullptr);
         TR_ASSERT!(!session.is_null());
 //|     return tr_peerIo::create(session, std::move(socket), parent, nullptr, true, false);
@@ -1021,7 +1020,7 @@ impl tr_peerIo {
 //|     bool utp)
 //| {
 impl tr_peerIo {
-    pub fn new_outgoing(session: *mut tr_session, parent: *mut tr_bandwidth, socket_address: &tr_socket_address, info_hash: &tr_sha1_digest_t, client_is_seed: bool, utp: bool) -> shim::SharedPtr<tr_peerIo> {
+    pub fn new_outgoing(session: *mut tr_session, parent: Option<&tr_bandwidth>, socket_address: &tr_socket_address, info_hash: &tr_sha1_digest_t, client_is_seed: bool, utp: bool) -> shim::SharedPtr<tr_peerIo> {
 //|     TR_ASSERT(session != nullptr);
         TR_ASSERT!(!session.is_null());
 //|     TR_ASSERT(socket_address.is_valid());
@@ -2293,7 +2292,7 @@ mod p6_utp_drained_tests {
                     // SAFETY: session is live; utp points at zeroed memory that outlives the io (libutp only writes the userdata field of it).
                     unsafe {
                         let socket = tr_peer_socket::new__3(&addr, utp);
-                        let io = tr_peerIo::new_incoming(session, &mut (*session).top_bandwidth_ as *mut tr_bandwidth, socket);
+                        let io = tr_peerIo::new_incoming(session, Some(&(*session).top_bandwidth_), socket);
                         assert!((*io.get()).is_utp());
                         let data = vec![0xABu8; inbuf_bytes];
                         if !data.is_empty() {
@@ -2359,7 +2358,7 @@ mod p6_utp_drained_tests {
                     // SAFETY: session is live; fd is our end of the socket pair, owned by the io from here on.
                     unsafe {
                         let socket = tr_peer_socket::new__2(&*session, &addr, fd);
-                        let io = tr_peerIo::new_incoming(session, &mut (*session).top_bandwidth_ as *mut tr_bandwidth, socket);
+                        let io = tr_peerIo::new_incoming(session, Some(&(*session).top_bandwidth_), socket);
                         let ptr = io.get();
                         let weak = io.downgrade();
                         let n_strong = io.use_count();

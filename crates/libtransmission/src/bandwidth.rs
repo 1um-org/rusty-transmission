@@ -39,6 +39,7 @@ use crate::values::*;
 //| class tr_peerIo;
 // [no-equivalent: forward declaration]
 use crate::peer_io::*;
+use std::sync::Arc;
 //|
 //| /**
 //|  * @addtogroup networked_io Networked IO
@@ -152,7 +153,7 @@ impl tr_bandwidth {
 //|
 //|     ~tr_bandwidth() noexcept
 //|     {
-impl Drop for tr_bandwidth {
+impl Drop for Node {
     fn drop(&mut self) {
 //|         deparent();
         self.deparent();
@@ -177,7 +178,7 @@ impl Drop for tr_bandwidth {
 impl tr_bandwidth {
     pub fn set_peer(&mut self, peer: shim::WeakPtr<tr_peerIo>) {
 //|         peer_ = std::move(peer);
-        self.peer_ = peer;
+        *self.node.peer_.lock().unwrap() = peer;
 //|     }
     }
 }
@@ -203,7 +204,7 @@ impl tr_bandwidth {
 impl tr_bandwidth {
     pub fn get_priority(&self) -> tr_priority_t {
 //|         return priority_;
-        return self.priority_;
+        return *self.node.priority_.lock().unwrap();
 //|     }
     }
 }
@@ -213,7 +214,7 @@ impl tr_bandwidth {
 impl tr_bandwidth {
     pub fn set_priority(&mut self, prio: tr_priority_t) {
 //|         priority_ = prio;
-        self.priority_ = prio;
+        *self.node.priority_.lock().unwrap() = prio;
 //|     }
     }
 }
@@ -234,7 +235,7 @@ impl tr_bandwidth {
 //|
 //|         return get_speed(band_[dir].raw_, HistoryMSec, now);
         // [deviation: bandwidth.002]
-        return Self::get_speed(&mut self.band_.lock().unwrap()[dir.0 as usize].raw_, Self::HistoryMSec, now);
+        return Self::get_speed(&mut self.node.band_.lock().unwrap()[dir.0 as usize].raw_, Self::HistoryMSec, now);
 //|     }
     }
 }
@@ -249,7 +250,7 @@ impl tr_bandwidth {
 //|
 //|         return get_speed(band_[dir].piece_, HistoryMSec, now);
         // [deviation: bandwidth.002]
-        return Self::get_speed(&mut self.band_.lock().unwrap()[dir.0 as usize].piece_, Self::HistoryMSec, now);
+        return Self::get_speed(&mut self.node.band_.lock().unwrap()[dir.0 as usize].piece_, Self::HistoryMSec, now);
 //|     }
     }
 }
@@ -265,7 +266,7 @@ impl tr_bandwidth {
     pub fn set_desired_speed(&mut self, dir: tr_direction, desired_speed: tr_bandwidth__Speed) -> bool {
 //|         auto& value = band_[dir].desired_speed_;
         // [deviation: bandwidth.002]
-        let mut band_guard = self.band_.lock().unwrap();
+        let mut band_guard = self.node.band_.lock().unwrap();
         let value = &mut band_guard[dir.0 as usize].desired_speed_;
 //|         auto const did_change = desired_speed != value;
         let did_change = desired_speed != *value;
@@ -287,7 +288,7 @@ impl tr_bandwidth {
     pub fn get_desired_speed(&self, dir: tr_direction) -> tr_bandwidth__Speed {
 //|         return band_[dir].desired_speed_;
         // [deviation: bandwidth.002]
-        return self.band_.lock().unwrap()[dir.0 as usize].desired_speed_;
+        return self.node.band_.lock().unwrap()[dir.0 as usize].desired_speed_;
 //|     }
     }
 }
@@ -323,7 +324,7 @@ impl tr_bandwidth {
     pub fn set_limited(&mut self, dir: tr_direction, is_limited: bool) -> bool {
 //|         auto& value = band_[dir].is_limited_;
         // [deviation: bandwidth.002]
-        let mut band_guard = self.band_.lock().unwrap();
+        let mut band_guard = self.node.band_.lock().unwrap();
         let value = &mut band_guard[dir.0 as usize].is_limited_;
 //|         auto const did_change = is_limited != value;
         let did_change = is_limited != *value;
@@ -344,7 +345,7 @@ impl tr_bandwidth {
     pub fn is_limited(&self, dir: tr_direction) -> bool {
 //|         return band_[dir].is_limited_;
         // [deviation: bandwidth.002]
-        return self.band_.lock().unwrap()[dir.0 as usize].is_limited_;
+        return self.node.band_.lock().unwrap()[dir.0 as usize].is_limited_;
 //|     }
     }
 }
@@ -361,7 +362,7 @@ impl tr_bandwidth {
     pub fn honor_parent_limits(&mut self, direction: tr_direction, is_enabled: bool) -> bool {
 //|         auto& value = band_[direction].honor_parent_limits_;
         // [deviation: bandwidth.002]
-        let mut band_guard = self.band_.lock().unwrap();
+        let mut band_guard = self.node.band_.lock().unwrap();
         let value = &mut band_guard[direction.0 as usize].honor_parent_limits_;
 //|         auto const did_change = is_enabled != value;
         let did_change = is_enabled != *value;
@@ -379,7 +380,7 @@ impl tr_bandwidth {
     pub fn are_parent_limits_honored(&self, direction: tr_direction) -> bool {
 //|         return band_[direction].honor_parent_limits_;
         // [deviation: bandwidth.002]
-        return self.band_.lock().unwrap()[direction.0 as usize].honor_parent_limits_;
+        return self.node.band_.lock().unwrap()[direction.0 as usize].honor_parent_limits_;
 //|     }
     }
 }
@@ -467,9 +468,9 @@ impl Default for tr_bandwidth__Band {
 //|     [[nodiscard]] constexpr auto* parent() noexcept
 //|     {
 impl tr_bandwidth {
-    fn parent(&mut self) -> *mut tr_bandwidth {
+    fn parent(&self) -> Option<Arc<Node>> {
 //|         return parent_;
-        return self.parent_;
+        return self.node.parent_node();
 //|     }
     }
 }
@@ -500,31 +501,46 @@ impl tr_bandwidth {
 //|     tr_priority_t priority_;
 // [no-equivalent: field; see struct tr_bandwidth below]
 //| };
-#[repr(C)]
+/// Cheap handle to a bandwidth node. The node lives in an `Arc`; parent and child links are `Weak`, so a node
+/// that outlives its parent is simply unparented and moving or dropping a handle never leaves a dangling link.
 pub struct tr_bandwidth {
+    node: Arc<Node>,
+}
+/// Shared state of one bandwidth node.
+struct Node {
     // [deviation: bandwidth.002]
     // [deviation: bandwidth.006]
     band_: std::sync::Mutex<[tr_bandwidth__Band; 2]>,
-    children_: Vec<*mut tr_bandwidth>,
-    parent_: *mut tr_bandwidth,
-    peer_: shim::WeakPtr<tr_peerIo>,
-    priority_: tr_priority_t,
+    links_: std::sync::Mutex<Links>,
+    peer_: std::sync::Mutex<shim::WeakPtr<tr_peerIo>>,
+    priority_: std::sync::Mutex<tr_priority_t>,
 }
-// [deviation: bandwidth.007]
+#[derive(Default)]
+struct Links {
+    children_: Vec<std::sync::Weak<Node>>,
+    parent_: std::sync::Weak<Node>,
+}
+// [deviation: bandwidth.007] [deviation: bandwidth.010]
+impl Node {
+    fn parent_node(&self) -> Option<Arc<Node>> {
+        self.links_.lock().unwrap().parent_.upgrade()
+    }
+    fn live_children(&self) -> Vec<Arc<Node>> {
+        self.links_.lock().unwrap().children_.iter().filter_map(|c| c.upgrade()).collect()
+    }
+}
 impl tr_bandwidth {
-    /// `*parent_` as a shared reference, `None` if there is no parent.
-    /// True if this node is linked under a parent.
+    /// True if this node is linked under a live parent.
     pub(crate) fn is_parented(&self) -> bool {
-        !self.parent_.is_null()
+        self.node.parent_node().is_some()
     }
-    fn parent_ref(&self) -> Option<&tr_bandwidth> {
-        // SAFETY: parent_ is null or a live node: a child deparents itself (Drop) before its parent is freed, and the borrow of self covers the returned reference.
-        unsafe { self.parent_.as_ref() }
+    /// Number of live children.
+    pub(crate) fn child_count(&self) -> usize {
+        self.node.live_children().len()
     }
-    /// `**parent` as an exclusive reference, `None` if there is no parent; takes the field so callers can hold other borrows of the node (band_ guard).
-    fn parent_mut(parent: &mut *mut tr_bandwidth) -> Option<&mut tr_bandwidth> {
-        // SAFETY: as in parent_ref(); the tree is only touched through one node's exclusive borrow at a time, so no other reference to the parent is live here.
-        unsafe { (*parent).as_mut() }
+    /// True if `other` is this node's parent.
+    pub(crate) fn has_parent(&self, other: &tr_bandwidth) -> bool {
+        self.node.parent_node().is_some_and(|p| Arc::ptr_eq(&p, &other.node))
     }
 }
 //|
@@ -689,18 +705,23 @@ impl tr_bandwidth {
 //| {
 impl tr_bandwidth {
     pub fn new(parent: Option<&mut tr_bandwidth>, is_group: bool) -> Box<Self> {
+        Self::new_shared(parent.as_deref(), is_group)
+    }
+    /// `new` for a parent that is only borrowed shared (the tree needs no exclusive access to link a child).
+    pub fn new_shared(parent: Option<&tr_bandwidth>, is_group: bool) -> Box<Self> {
         // [deviation: bandwidth.007]
-        let mut this = Box::new(Self {
-            // [deviation: bandwidth.002]
-            // [deviation: bandwidth.006]
-            band_: std::sync::Mutex::new([tr_bandwidth__Band::new(), tr_bandwidth__Band::new()]),
-            children_: Vec::new(),
-            parent_: std::ptr::null_mut(),
-            peer_: shim::WeakPtr::default(),
-            priority_: if is_group { tr_priority_t(i8::MAX) } else { TR_PRI_NORMAL },
+        let this = Box::new(Self {
+            node: Arc::new(Node {
+                // [deviation: bandwidth.002]
+                // [deviation: bandwidth.006]
+                band_: std::sync::Mutex::new([tr_bandwidth__Band::new(), tr_bandwidth__Band::new()]),
+                links_: std::sync::Mutex::new(Links::default()),
+                peer_: std::sync::Mutex::new(shim::WeakPtr::default()),
+                priority_: std::sync::Mutex::new(if is_group { tr_priority_t(i8::MAX) } else { TR_PRI_NORMAL }),
+            }),
         });
 //|     set_parent(parent);
-        this.set_parent(parent);
+        this.set_parent_shared(parent);
 //| }
         this
     }
@@ -717,12 +738,12 @@ mod deparent_helpers {
     use super::*;
 //| void remove_child(std::vector<tr_bandwidth*>& v, tr_bandwidth* remove_me) noexcept
 //| {
-pub fn remove_child(v: &mut Vec<*mut tr_bandwidth>, remove_me: *mut tr_bandwidth) {
+pub fn remove_child(v: &mut Vec<std::sync::Weak<Node>>, remove_me: *const Node) {
 //|     // the list isn't sorted -- so instead of erase()ing `it`,
 //|     // do the cheaper option of overwriting it with the final item
 //|     if (auto it = std::find(std::begin(v), std::end(v), remove_me); it != std::end(v))
 //|     {
-        { let it: usize = match v.iter().position(|&x| x == remove_me) { Some(i) => i, None => v.len() }; if it != v.len() {
+        { let it: usize = match v.iter().position(|x| std::ptr::eq(x.as_ptr(), remove_me)) { Some(i) => i, None => v.len() }; if it != v.len() {
 //|         std::swap(*it, v.back());
             let last = v.len().wrapping_sub(1);
             v.swap(it, last);
@@ -740,26 +761,34 @@ pub fn remove_child(v: &mut Vec<*mut tr_bandwidth>, remove_me: *mut tr_bandwidth
 //|
 //| void tr_bandwidth::deparent() noexcept
 //| {
-impl tr_bandwidth {
-    fn deparent(&mut self) {
+impl Node {
+    fn deparent(&self) {
 //|     using namespace deparent_helpers;
 // [no-equivalent: using-directive]
 //|
 //|     if (parent_ == nullptr)
 //|     {
-        if self.parent_.is_null() {
+        let parent = std::mem::take(&mut self.links_.lock().unwrap().parent_);
+        let Some(parent) = parent.upgrade() else {
 //|         return;
             return;
 //|     }
-        }
+        };
 //|
 //|     remove_child(parent_->children_, this);
         // [deviation: bandwidth.007]
-        let me = self as *mut Self;
-        if let Some(parent) = Self::parent_mut(&mut self.parent_) { deparent_helpers::remove_child(&mut parent.children_, me); }
+        {
+            let mut links = parent.links_.lock().unwrap();
+            deparent_helpers::remove_child(&mut links.children_, self as *const Node);
+            links.children_.retain(|c| c.strong_count() > 0);
+        }
 //|     parent_ = nullptr;
-        self.parent_ = std::ptr::null_mut();
 //| }
+    }
+}
+impl tr_bandwidth {
+    fn deparent(&mut self) {
+        self.node.deparent();
     }
 }
 //|
@@ -767,11 +796,14 @@ impl tr_bandwidth {
 //| {
 impl tr_bandwidth {
     pub(crate) fn set_parent(&mut self, new_parent: Option<&mut tr_bandwidth>) {
+        self.set_parent_shared(new_parent.as_deref());
+    }
+    pub(crate) fn set_parent_shared(&self, new_parent: Option<&tr_bandwidth>) {
 //|     TR_ASSERT(this != new_parent);
-        TR_ASSERT!(new_parent.as_deref().map_or(true, |p| !std::ptr::eq(p, self as *const Self)));
+        TR_ASSERT!(new_parent.map_or(true, |p| !Arc::ptr_eq(&p.node, &self.node)));
 //|
 //|     deparent();
-        self.deparent();
+        self.node.deparent();
 //|
 //|     if (new_parent != nullptr)
 //|     {
@@ -783,29 +815,28 @@ impl tr_bandwidth {
             // [deviation: bandwidth.009]
             // Walk the whole parent chain of new_parent: linking self under a descendant of self would form a cycle.
             {
-                let me = self as *const Self;
-                let mut cur: Option<&tr_bandwidth> = Some(&*new_parent);
+                let mut cur: Option<Arc<Node>> = Some(new_parent.node.clone());
                 while let Some(node) = cur {
-                    if std::ptr::eq(node, me) {
+                    if Arc::ptr_eq(&node, &self.node) {
                         // refuse the link: the node stays unparented (tr_assert_report would abort the process)
                         return;
                     }
-                    cur = node.parent_ref();
+                    cur = node.parent_node();
                 }
             }
 //|         auto& children = new_parent->children_;
-            #[cfg(debug_assertions)]
-            let children = &new_parent.children_;
+            let mut children = new_parent.node.links_.lock().unwrap();
 //|         TR_ASSERT(std::find(std::begin(children), std::end(children), this) == std::end(children)); // not already there
             #[cfg(debug_assertions)]
-            TR_ASSERT!(!children.contains(&(self as *mut Self)));
+            TR_ASSERT!(!children.children_.iter().any(|c| std::ptr::eq(c.as_ptr(), Arc::as_ptr(&self.node))));
 //| #endif
 // [no-equivalent: preprocessor directive]
 //|
 //|         new_parent->children_.push_back(this);
-            new_parent.children_.push(self as *mut Self);
+            children.children_.push(Arc::downgrade(&self.node));
+            drop(children);
 //|         parent_ = new_parent;
-            self.parent_ = new_parent as *mut Self;
+            self.node.links_.lock().unwrap().parent_ = Arc::downgrade(&new_parent.node);
 //|     }
         }
 //| }
@@ -822,7 +853,8 @@ impl tr_bandwidth {
 impl tr_bandwidth {
     fn allocate_bandwidth(&self, parent_priority: tr_priority_t, period_msec: u64, peer_pool: &mut Vec<shim::SharedPtr<tr_peerIo>>) {
 //|     auto const priority = std::min(parent_priority, priority_);
-        let priority = if self.priority_ < parent_priority { self.priority_ } else { parent_priority };
+        let own_priority = *self.node.priority_.lock().unwrap();
+        let priority = if own_priority < parent_priority { own_priority } else { parent_priority };
 //|
 //|     // set the available bandwidth
 //|     for (auto const dir : { TR_UP, TR_DOWN })
@@ -831,7 +863,7 @@ impl tr_bandwidth {
 //|         if (auto& bandwidth = band_[dir]; bandwidth.is_limited_)
 //|         {
             // [deviation: bandwidth.002]
-            { let mut band_guard = self.band_.lock().unwrap(); let bandwidth = &mut band_guard[dir.0 as usize]; if bandwidth.is_limited_ {
+            { let mut band_guard = self.node.band_.lock().unwrap(); let bandwidth = &mut band_guard[dir.0 as usize]; if bandwidth.is_limited_ {
 //|             auto const next_pulse_speed = bandwidth.desired_speed_;
                 let next_pulse_speed = bandwidth.desired_speed_;
 //|             bandwidth.bytes_left_ = next_pulse_speed.base_quantity() * period_msec / 1000U;
@@ -844,7 +876,7 @@ impl tr_bandwidth {
 //|     // add this bandwidth's peer, if any, to the peer pool
 //|     if (auto shared = peer_.lock(); shared)
 //|     {
-        { let shared = self.peer_.lock(); if !shared.get().is_null() {
+        { let shared = self.node.peer_.lock().unwrap().lock(); if !shared.get().is_null() {
 //|         TR_ASSERT(tr_isPriority(priority));
             TR_ASSERT!(tr_isPriority(priority));
 //|         shared->set_priority(priority);
@@ -858,10 +890,9 @@ impl tr_bandwidth {
 //|     // traverse & repeat for the subtree
 //|     for (auto* child : children_)
 //|     {
-        for child in self.children_.iter().copied() {
+        for child in self.node.live_children() {
 //|         child->allocate_bandwidth(priority, period_msec, peer_pool);
-            // SAFETY: each child is a live subtree node that registered itself with set_parent
-            unsafe { (*child).allocate_bandwidth(priority, period_msec, peer_pool) };
+            tr_bandwidth { node: child }.allocate_bandwidth(priority, period_msec, peer_pool);
 //|     }
         }
 //| }
@@ -1044,18 +1075,18 @@ impl tr_bandwidth {
 //|     if (band_[dir].is_limited_)
 //|     {
         // [deviation: bandwidth.002]
-        if self.band_.lock().unwrap()[dir.0 as usize].is_limited_ {
+        if self.node.band_.lock().unwrap()[dir.0 as usize].is_limited_ {
 //|         byte_count = std::min(byte_count, band_[dir].bytes_left_);
-            byte_count = if self.band_.lock().unwrap()[dir.0 as usize].bytes_left_ < byte_count { self.band_.lock().unwrap()[dir.0 as usize].bytes_left_ } else { byte_count };
+            byte_count = if self.node.band_.lock().unwrap()[dir.0 as usize].bytes_left_ < byte_count { self.node.band_.lock().unwrap()[dir.0 as usize].bytes_left_ } else { byte_count };
 //|     }
         }
 //|
 //|     if (parent_ != nullptr && band_[dir].honor_parent_limits_ && byte_count > 0U)
 //|     {
         // [deviation: bandwidth.002]
-        if !self.parent_.is_null() && self.band_.lock().unwrap()[dir.0 as usize].honor_parent_limits_ && byte_count > 0 {
+        if self.node.band_.lock().unwrap()[dir.0 as usize].honor_parent_limits_ && byte_count > 0 {
 //|         byte_count = parent_->clamp(dir, byte_count);
-            byte_count = self.parent_ref().unwrap().clamp(dir, byte_count);
+            if let Some(parent) = self.node.parent_node() { byte_count = tr_bandwidth { node: parent }.clamp(dir, byte_count); }
 //|     }
         }
 //|
@@ -1074,7 +1105,7 @@ impl tr_bandwidth {
 //|
 //|     auto& band = band_[dir];
         // [deviation: bandwidth.002]
-        let mut band_guard = self.band_.lock().unwrap();
+        let mut band_guard = self.node.band_.lock().unwrap();
         let band = &mut band_guard[dir.0 as usize];
 //|
 //|     if (is_piece_data)
@@ -1101,9 +1132,10 @@ impl tr_bandwidth {
 //|
 //|     if (parent_ != nullptr)
 //|     {
-        if !self.parent_.is_null() {
+        drop(band_guard);
+        if let Some(parent) = self.node.parent_node() {
 //|         parent_->notify_bandwidth_consumed(dir, byte_count, is_piece_data, now);
-            self.parent_ref().unwrap().notify_bandwidth_consumed(dir, byte_count, is_piece_data, now);
+            tr_bandwidth { node: parent }.notify_bandwidth_consumed(dir, byte_count, is_piece_data, now);
 //|     }
         }
 //| }
@@ -1161,8 +1193,8 @@ mod p6_bandwidth_tests {
     fn child_clamp_follows_parent_limit_and_consumption_propagates() {
         let mut root = tr_bandwidth::new__2(true);
         let mut child = tr_bandwidth::new(Some(&mut root), false);
-        assert_eq!(root.children_.len(), 1);
-        assert!(!child.parent_.is_null());
+        assert_eq!(root.child_count(), 1);
+        assert!(child.is_parented());
         // no limit anywhere
         assert_eq!(child.clamp(TR_DOWN, 5000), 5000);
         // the parent is limited to 1000 bytes per 1000 ms period
@@ -1192,21 +1224,21 @@ mod p6_bandwidth_tests {
         let mut b = tr_bandwidth::new__2(true);
         {
             let child = tr_bandwidth::new(Some(&mut a), false);
-            assert_eq!(a.children_.len(), 1);
+            assert_eq!(a.child_count(), 1);
             drop(child);
         }
-        assert!(a.children_.is_empty());
+        assert_eq!(a.child_count(), 0);
         let mut c1 = tr_bandwidth::new(Some(&mut a), false);
         let c2 = tr_bandwidth::new(Some(&mut a), false);
-        assert_eq!(a.children_.len(), 2);
+        assert_eq!(a.child_count(), 2);
         c1.set_parent(Some(&mut b));
-        assert_eq!(a.children_.len(), 1);
-        assert_eq!(b.children_.len(), 1);
-        assert!(std::ptr::eq(c1.parent_, &*b as *const tr_bandwidth as *mut tr_bandwidth));
+        assert_eq!(a.child_count(), 1);
+        assert_eq!(b.child_count(), 1);
+        assert!(c1.has_parent(&b));
         c1.set_parent(None);
-        assert!(b.children_.is_empty());
-        assert!(c1.parent_.is_null());
+        assert_eq!(b.child_count(), 0);
+        assert!(!c1.is_parented());
         drop(c2);
-        assert!(a.children_.is_empty());
+        assert_eq!(a.child_count(), 0);
     }
 }

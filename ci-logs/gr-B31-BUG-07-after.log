@@ -1,0 +1,33 @@
++ cargo fmt --all
++ cargo fmt --all -- --check
++ cargo test -p libtransmission --lib -- Bug07bRegress
++ tail -8
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/016df20bd16cb767/out/libtransmission-016df20bd16cb767)
+
+running 2 tests
+test tests::bug07b_regress::Bug07bRegress_child_outliving_its_parent_is_unparented_not_dangling ... ok
+test tests::bug07b_regress::Bug07bRegress_moving_the_parent_handle_keeps_the_links ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1005 filtered out; finished in 0.00s
+
++ cargo test -p libtransmission --lib -- bandwidth Bug07 Phase4Regress PeerIo PeerMgr peer_mgr peer_io WebSeed webseed Handshake
++ grep -E test result|FAILED|failed|panicked
+test result: ok. 62 passed; 0 failed; 0 ignored; 0 measured; 945 filtered out; finished in 20.64s
++ cargo build -p line-check
++ tail -1
+    Finished `dev` profile [unoptimized] target(s) in 0.26s
++ target/linux/debug/line-check --upstream upstream crates/libtransmission/src/bandwidth.rs
+OK crates/libtransmission/src/bandwidth.rs (2 sections, 622 lines)
++ target/linux/debug/line-check --upstream upstream crates/libtransmission/src/peer_io.rs
+OK crates/libtransmission/src/peer_io.rs (2 sections, 1206 lines)
++ target/linux/debug/line-check --upstream upstream crates/libtransmission/src/peer_mgr.rs
+OK crates/libtransmission/src/peer_mgr.rs (2 sections, 3579 lines)
++ target/linux/debug/line-check --upstream upstream crates/libtransmission/src/webseed.rs
+OK crates/libtransmission/src/webseed.rs (2 sections, 550 lines)
++ cargo clippy --workspace --all-targets -- -D warnings
++ tail -3
+    Checking daemon v0.1.0 (/w/crates/daemon)
+    Checking difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized] target(s) in 9.97s
++ echo UNIT1-DONE
+UNIT1-DONE

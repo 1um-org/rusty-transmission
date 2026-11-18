@@ -4175,7 +4175,7 @@ pub fn on_handshake_done(manager: *mut tr_peerMgr, result: &tr_handshake__Result
 //|
 //|     result.io->set_bandwidth(&swarm->tor->bandwidth());
     // SAFETY: result.io and swarm->tor are live, as upstream requires
-    unsafe { (*result.io.get()).set_bandwidth(Some((*(*swarm).tor).bandwidth())); }
+    unsafe { (*result.io.get()).set_bandwidth(Some((*(*swarm).tor).bandwidth__2())); }
 //|     create_bit_torrent_peer(*swarm->tor, result.io, std::move(info), result.peer_id.value_or(tr_peer_id_t{}));
     // SAFETY: swarm->tor is the live torrent of the swarm, as upstream requires
     create_bit_torrent_peer(unsafe { &mut *(*swarm).tor }, result.io.clone(), info, result.peer_id.unwrap_or_default());
@@ -4239,7 +4239,7 @@ pub fn tr_peerMgrAddIncoming(manager: *mut tr_peerMgr, mut socket: tr_peer_socke
                     socket_address,
                     tr_handshake::new(
                         &mut (*manager).handshake_mediator_ as *mut dyn tr_handshake__Mediator,
-                        tr_peerIo::new_incoming(session, &mut (*session).top_bandwidth_ as *mut tr_bandwidth, socket),
+                        tr_peerIo::new_incoming(session, Some(&(*session).top_bandwidth_), socket),
                         (*session).encryptionMode(),
                         Box::new(move |result: &tr_handshake__Result| -> bool {
                             handshake_helpers::on_handshake_done(manager, result)
@@ -6655,8 +6655,7 @@ return;
 //|         s->tor->info_hash(),
 //|         s->tor->is_seed(),
 //|         peer_supports_utp);
-// SAFETY: the session outlives the peer io, which keeps the bandwidth pointer, as upstream.
-let peer_io = unsafe { tr_peerIo::new_outgoing(session, &mut (*session).top_bandwidth_ as *mut tr_bandwidth, peer_info.listen_socket_address(), (*(*s).tor).info_hash(), (*(*s).tor).is_seed(), peer_supports_utp) };
+let peer_io = unsafe { tr_peerIo::new_outgoing(session, Some(&(*session).top_bandwidth_), peer_info.listen_socket_address(), (*(*s).tor).info_hash(), (*(*s).tor).is_seed(), peer_supports_utp) };
 //|
 //|     if (!peer_io)
 //|     {

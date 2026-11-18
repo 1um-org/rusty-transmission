@@ -458,7 +458,7 @@ impl tr_webseed_impl {
             // SAFETY: raw receiver from the caller; the object is live for the call (see deviation row)
             have_: tr_bitfield::new(unsafe { (*tor_in).piece_count() } as usize),
             // SAFETY: raw receiver from the caller; the object is live for the call (see deviation row)
-            bandwidth_: tr_bandwidth::new(Some(unsafe { (*tor_in).bandwidth() }), false),
+            bandwidth_: tr_bandwidth::new_shared(Some(unsafe { (*tor_in).bandwidth__2() }), false),
             callback_: callback_in,
             callback_data_: callback_data_in,
             is_banned_: false,

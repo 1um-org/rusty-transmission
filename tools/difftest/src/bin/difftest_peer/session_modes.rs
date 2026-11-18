@@ -409,11 +409,8 @@ pub fn do_msgs(s: &mut Session, d: &[u8], rec: &mut String) {
         let session = sess as *mut tr_session;
         let tor = unsafe { &mut *(tor_p as *mut tr_torrent) };
         let sock = unsafe { tr_peer_socket::new__2(&*session, &addr, fd0) };
-        let io = tr_peerIo::new_incoming(
-            session,
-            unsafe { &mut (*session).top_bandwidth_ as *mut _ },
-            sock,
-        );
+        let io =
+            tr_peerIo::new_incoming(session, unsafe { Some(&(*session).top_bandwidth_) }, sock);
         unsafe {
             (*io.get()).set_supports_fext(flags & 2 != 0);
             (*io.get()).set_supports_ltep(flags & 4 != 0);
@@ -670,7 +667,7 @@ pub fn do_handshake(s: &mut Session, d: &[u8], rec: &mut String) {
     on_session(s, move || {
         // SAFETY: session is live; this runs on its thread.
         let session = sess as *mut tr_session;
-        let parent = unsafe { &mut (*session).top_bandwidth_ as *mut _ };
+        let parent = unsafe { Some(&(*session).top_bandwidth_) };
         let io = if outgoing {
             tr_peerIo::new_outgoing(session, parent, &addr, &want_hash, false, false)
         } else {
