@@ -157,6 +157,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Design: `Rc<Inner>` with `Cell` counters and `RefCell` evhttp state never borrowed across a libevent call; `Weak::into_raw` as the only trampoline pointer; reply closures and retry timer capture `Weak`; `start_server(&self)` after construction; `EvRequest` wrapper with null checks (prepares RW-31d).
 - Where: `rpc_server.rs:1277-2549`.
 - Medium (shutdown order, reply inside callback) · GRPC (HTTP status/header groups), GW, rpc_test, GDC smoke, GA shutdown test · BUG-21, BUG-20 · y · sonnet · M
+- Status (A35, D-4110): done; gates in the A35 cell gate.
 
 ### RW-24 `transmission-remote` (utils-daemon R1; curl crate for remote)
 - Design: typed getopt `enum Opt`; one static table `(Opt, mode mask, Target, key, ValueKind)` for session-set/torrent-set arms incl. on/off pairs; `send_request(method, params, id) -> Result`; `print_field`/`yes_no`/`fmt_limit`; bounded `flush` loop; `Mode` bitflags (own consts, no crate); curl via the `curl` crate.
