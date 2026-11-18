@@ -1,0 +1,27 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 1 test
+test tests::c37_regress::SessionTest_c37_signal_order_trace ... TRACE -- verify
+TRACE -- blocks bad
+TRACE got_bad_piece id=1 piece=0
+TRACE -- blocks good
+TRACE piece_completed id=1 piece=0
+TRACE done id=1 recent_change=false
+TRACE -- changes
+TRACE priority_changed id=1 files=[0, 2] priority=tr_priority_t(1)
+TRACE files_wanted_changed id=1 files=[1] wanted=false
+TRACE files_wanted_changed id=1 files=[1] wanted=true
+TRACE sequential_download_changed id=1 on=true
+TRACE sequential_from_piece_changed id=1 piece=1
+TRACE -- start
+TRACE started id=1
+TRACE -- stop
+TRACE stopped id=1
+TRACE -- remove
+TRACE stopped id=1
+TRACE doomed id=1
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1063 filtered out; finished in 1.20s
+
