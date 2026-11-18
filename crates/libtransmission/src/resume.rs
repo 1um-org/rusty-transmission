@@ -352,7 +352,8 @@ list.reserve(labels.len());
 //|     {
 for label in labels.iter() {
 //|         list.emplace_back(tr_variant::unmanaged_string(label.sv()));
-list.push(tr_variant::unmanaged_string(label.sv()));
+// [deviation: resume.505] copies: unmanaged_string() takes only static data (VARIANT-B2)
+list.push(tr_variant::new__2(label.sv()));
 //|     }
 }
 //|     map.insert_or_assign(TR_KEY_labels, std::move(list));
@@ -404,7 +405,8 @@ return Labels;
 //| {
 fn save_group(map: &mut tr_variant__Map, tor: &tr_torrent) {
 //|     map.insert_or_assign(TR_KEY_group, tr_variant::unmanaged_string(tor->bandwidth_group()));
-map.insert_or_assign(TR_KEY_group, tr_variant::unmanaged_string(tor.bandwidth_group().sv()));
+// [deviation: resume.505] copies: unmanaged_string() takes only static data (VARIANT-B2)
+map.insert_or_assign(TR_KEY_group, tr_variant::new__2(tor.bandwidth_group().sv()));
 //| }
 }
 //|
@@ -826,7 +828,8 @@ return Idlelimit;
 //| {
 fn save_name(map: &mut tr_variant__Map, tor: &tr_torrent) {
 //|     map.insert_or_assign(TR_KEY_name, tr_variant::unmanaged_string(tor->name()));
-map.insert_or_assign(TR_KEY_name, tr_variant::unmanaged_string(tor.name()));
+// [deviation: resume.505] copies: unmanaged_string() takes only static data (VARIANT-B2)
+map.insert_or_assign(TR_KEY_name, tr_variant::new__2(tor.name().as_slice()));
 //| }
 }
 //|
@@ -877,7 +880,8 @@ list.reserve(n);
 //|     {
 { let mut i: tr_file_index_t = 0; while i < n {
 //|         list.emplace_back(tr_variant::unmanaged_string(tor->file_subpath(i)));
-list.push(tr_variant::unmanaged_string(tor.file_subpath(i)));
+// [deviation: resume.505] copies: unmanaged_string() takes only static data (VARIANT-B2)
+list.push(tr_variant::new__2(tor.file_subpath(i).as_slice()));
 //|     }
 i = i.wrapping_add(1); } }
 //|     map.insert_or_assign(TR_KEY_files, std::move(list));
@@ -1949,16 +1953,18 @@ map.try_emplace(TR_KEY_corrupt, unsafe { (*tor).bytes_corrupt_.ever() });
 //|     map.try_emplace(TR_KEY_done_date, helper.date_done());
 map.try_emplace(TR_KEY_done_date, helper.date_done());
 //|     map.try_emplace(TR_KEY_destination, tr_variant::unmanaged_string(tor->download_dir().sv()));
+// [deviation: resume.505] copies: unmanaged_string() takes only static data (VARIANT-B2)
 // SAFETY: tor is the live torrent the caller passed and no reference to it outlives this statement.
-map.try_emplace(TR_KEY_destination, tr_variant::unmanaged_string(unsafe { (*tor).download_dir() }.sv()));
+map.try_emplace(TR_KEY_destination, tr_variant::new__2(unsafe { (*tor).download_dir() }.sv()));
 //|
 //|     if (!std::empty(tor->incomplete_dir()))
 //|     {
 // SAFETY: tor is the live torrent the caller passed and no reference to it outlives this statement.
 if !(unsafe { (*tor).incomplete_dir() }).empty() {
 //|         map.try_emplace(TR_KEY_incomplete_dir, tr_variant::unmanaged_string(tor->incomplete_dir().sv()));
+// [deviation: resume.505] copies: unmanaged_string() takes only static data (VARIANT-B2)
 // SAFETY: tor is the live torrent the caller passed and no reference to it outlives this statement.
-map.try_emplace(TR_KEY_incomplete_dir, tr_variant::unmanaged_string(unsafe { (*tor).incomplete_dir() }.sv()));
+map.try_emplace(TR_KEY_incomplete_dir, tr_variant::new__2(unsafe { (*tor).incomplete_dir() }.sv()));
 //|     }
 }
 //|

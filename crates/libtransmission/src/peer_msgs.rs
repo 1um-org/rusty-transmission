@@ -2785,10 +2785,8 @@ impl tr_peerMsgsImpl {
                 tr_variantDictAddRaw(
                     Some(&mut val),
                     TR_KEY_ipv4,
-                    // SAFETY: the pointer used on the next line is owned by this peer and outlives this call.
-                    unsafe { std::ptr::addr_of!(addr.addr.addr4) }.cast(),
-                    // SAFETY: the pointer used on the next line is owned by this peer and outlives this call.
-                    std::mem::size_of_val(unsafe { &addr.addr.addr4 }),
+                    // SAFETY: addr is IPv4 (asserted above), so addr4 is the active union field.
+                    &unsafe { addr.addr.addr4 }.s_addr.to_ne_bytes(),
                 );
 //|     }
             }
@@ -2810,10 +2808,8 @@ impl tr_peerMsgsImpl {
                 tr_variantDictAddRaw(
                     Some(&mut val),
                     TR_KEY_ipv6,
-                    // SAFETY: the pointer used on the next line is owned by this peer and outlives this call.
-                    unsafe { std::ptr::addr_of!(addr.addr.addr6) }.cast(),
-                    // SAFETY: the pointer used on the next line is owned by this peer and outlives this call.
-                    std::mem::size_of_val(unsafe { &addr.addr.addr6 }),
+                    // SAFETY: addr is IPv6 (asserted above), so addr6 is the active union field.
+                    &unsafe { addr.addr.addr6 }.s6_addr,
                 );
 //|     }
             }
@@ -2860,13 +2856,12 @@ impl tr_peerMsgsImpl {
 //|         auto const begin = std::data(buf);
 //|         auto const end = io_->address().to_compact(begin);
             io.address().to_compact(&mut buf);
-            let begin = buf.as_ptr();
 //|         auto const len = end - begin;
             let len = buf.len();
 //|         TR_ASSERT(len == tr_address::CompactAddrBytes[0] || len == tr_address::CompactAddrBytes[1]);
             TR_ASSERT!(len == tr_address::CompactAddrBytes[0] as usize || len == tr_address::CompactAddrBytes[1] as usize);
 //|         tr_variantDictAddRaw(&val, TR_KEY_yourip, begin, len);
-            tr_variantDictAddRaw(Some(&mut val), TR_KEY_yourip, begin.cast(), len);
+            tr_variantDictAddRaw(Some(&mut val), TR_KEY_yourip, &buf[..len]);
 //|     }
         }
 //|

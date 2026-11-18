@@ -972,7 +972,8 @@ vec.reserve(n_labels);
 //|     {
 for label in labels.iter() {
 //|         vec.emplace_back(tr_variant::unmanaged_string(label.sv()));
-vec.push(tr_variant::unmanaged_string(label.sv()));
+// [deviation: rpcimpl.507] copies: unmanaged_string() takes only static data (VARIANT-B2)
+vec.push(tr_variant::new__2(label.sv()));
 //|     }
 }
 //|     return tr_variant{ std::move(vec) };
@@ -1126,14 +1127,17 @@ for tracker in trackers.iter() {
 //|         auto tracker_map = tr_variant::Map{ 5U };
 let mut tracker_map = tr_variant__Map::new__2(5);
 //|         tracker_map.try_emplace(TR_KEY_announce, tr_variant::unmanaged_string(tracker.announce.sv()));
-tracker_map.try_emplace(TR_KEY_announce, tr_variant::unmanaged_string(tracker.announce.sv()));
+// [deviation: rpcimpl.507] copies: unmanaged_string() takes only static data (VARIANT-B2)
+tracker_map.try_emplace(TR_KEY_announce, tr_variant::new__2(tracker.announce.sv()));
 //|         tracker_map.try_emplace(TR_KEY_id, tracker.id);
 tracker_map.try_emplace(TR_KEY_id, tracker.id);
 //|         tracker_map.try_emplace(TR_KEY_scrape, tr_variant::unmanaged_string(tracker.scrape.sv()));
-tracker_map.try_emplace(TR_KEY_scrape, tr_variant::unmanaged_string(tracker.scrape.sv()));
+// [deviation: rpcimpl.507] copies: unmanaged_string() takes only static data (VARIANT-B2)
+tracker_map.try_emplace(TR_KEY_scrape, tr_variant::new__2(tracker.scrape.sv()));
 //|         tracker_map.try_emplace(TR_KEY_sitename, tr_variant::unmanaged_string(tracker.announce_parsed.sitename));
+// [deviation: rpcimpl.507] copies: unmanaged_string() takes only static data (VARIANT-B2)
 // SAFETY: sitename points into the parsed URL owned by the announce list, which lives across this call
-tracker_map.try_emplace(TR_KEY_sitename, tr_variant::unmanaged_string(unsafe { &*tracker.announce_parsed.sitename }));
+tracker_map.try_emplace(TR_KEY_sitename, tr_variant::new__2(unsafe { &*tracker.announce_parsed.sitename }));
 //|         tracker_map.try_emplace(TR_KEY_tier, tracker.tier);
 tracker_map.try_emplace(TR_KEY_tier, tracker.tier);
 //|         vec.emplace_back(std::move(tracker_map));
@@ -1509,13 +1513,13 @@ pub fn make_torrent_field(tor: &tr_torrent, st: &tr_stat, key: tr_quark) -> tr_v
         TR_KEY_bytes_completed => make_bytes_completed_vec(tor),
 //|     case TR_KEY_comment:
 //|         return tor.comment();
-        TR_KEY_comment => tr_variant::unmanaged_string(tor.comment()),
+        TR_KEY_comment => tr_variant::new__2(tor.comment().as_slice()),
 //|     case TR_KEY_corrupt_ever:
 //|         return st.corruptEver;
         TR_KEY_corrupt_ever => tr_variant::new__2(st.corruptEver),
 //|     case TR_KEY_creator:
 //|         return tor.creator();
-        TR_KEY_creator => tr_variant::unmanaged_string(tor.creator()),
+        TR_KEY_creator => tr_variant::new__2(tor.creator().as_slice()),
 //|     case TR_KEY_date_created:
 //|         return tor.date_created();
         TR_KEY_date_created => tr_variant::new__2(tor.date_created()),
@@ -1527,7 +1531,8 @@ pub fn make_torrent_field(tor: &tr_torrent, st: &tr_stat, key: tr_quark) -> tr_v
         TR_KEY_done_date => tr_variant::new__2(st.doneDate),
 //|     case TR_KEY_download_dir:
 //|         return tr_variant::unmanaged_string(tor.download_dir().sv());
-        TR_KEY_download_dir => tr_variant::unmanaged_string(tor.download_dir().sv()),
+        // [deviation: rpcimpl.507] copies: unmanaged_string() takes only static data (VARIANT-B2)
+        TR_KEY_download_dir => tr_variant::new__2(tor.download_dir().sv()),
 //|     case TR_KEY_download_limit:
 //|         return tr_torrentGetSpeedLimit_KBps(&tor, TR_DOWN);
         TR_KEY_download_limit => tr_variant::new__2(tr_torrentGetSpeedLimit_KBps(tor, TR_DOWN)),
@@ -1563,10 +1568,12 @@ pub fn make_torrent_field(tor: &tr_torrent, st: &tr_stat, key: tr_quark) -> tr_v
         TR_KEY_files => make_file_vec(tor),
 //|     case TR_KEY_group:
 //|         return tr_variant::unmanaged_string(tor.bandwidth_group().sv());
-        TR_KEY_group => tr_variant::unmanaged_string(tor.bandwidth_group().sv()),
+        // [deviation: rpcimpl.507] copies: unmanaged_string() takes only static data (VARIANT-B2)
+        TR_KEY_group => tr_variant::new__2(tor.bandwidth_group().sv()),
 //|     case TR_KEY_hash_string:
 //|         return tr_variant::unmanaged_string(tor.info_hash_string().sv());
-        TR_KEY_hash_string => tr_variant::unmanaged_string(tor.info_hash_string().sv()),
+        // [deviation: rpcimpl.507] copies: unmanaged_string() takes only static data (VARIANT-B2)
+        TR_KEY_hash_string => tr_variant::new__2(tor.info_hash_string().sv()),
 //|     case TR_KEY_have_unchecked:
 //|         return st.haveUnchecked;
         TR_KEY_have_unchecked => tr_variant::new__2(st.haveUnchecked),
@@ -1608,7 +1615,7 @@ pub fn make_torrent_field(tor: &tr_torrent, st: &tr_stat, key: tr_quark) -> tr_v
         TR_KEY_metadata_percent_complete => tr_variant::new__2(st.metadataPercentComplete as f64), // [deviation: rpcimpl.200]
 //|     case TR_KEY_name:
 //|         return tor.name();
-        TR_KEY_name => tr_variant::unmanaged_string(tor.name()),
+        TR_KEY_name => tr_variant::new__2(tor.name().as_slice()),
 //|     case TR_KEY_peer_limit:
 //|         return tor.peer_limit();
         TR_KEY_peer_limit => tr_variant::new__2(tor.peer_limit()),
@@ -1644,7 +1651,8 @@ pub fn make_torrent_field(tor: &tr_torrent, st: &tr_stat, key: tr_quark) -> tr_v
         TR_KEY_pieces => make_piece_bitfield(tor),
 //|     case TR_KEY_primary_mime_type:
 //|         return tr_variant::unmanaged_string(tor.primary_mime_type());
-        TR_KEY_primary_mime_type => tr_variant::unmanaged_string(tor.primary_mime_type()),
+        // [deviation: rpcimpl.507] copies: unmanaged_string() takes only static data (VARIANT-B2)
+        TR_KEY_primary_mime_type => tr_variant::new__2(tor.primary_mime_type()),
 //|     case TR_KEY_priorities:
 //|         return make_file_priorities_vec(tor);
         TR_KEY_priorities => make_file_priorities_vec(tor),
@@ -1689,7 +1697,7 @@ pub fn make_torrent_field(tor: &tr_torrent, st: &tr_stat, key: tr_quark) -> tr_v
         TR_KEY_size_when_done => tr_variant::new__2(st.sizeWhenDone),
 //|     case TR_KEY_source:
 //|         return tor.source();
-        TR_KEY_source => tr_variant::unmanaged_string(tor.source()),
+        TR_KEY_source => tr_variant::new__2(tor.source().as_slice()),
 //|     case TR_KEY_start_date:
 //|         return st.startDate;
         TR_KEY_start_date => tr_variant::new__2(st.startDate),
@@ -3746,7 +3754,8 @@ fn values_get_units() -> tr_variant {
 //|             }
             }
 //|             units_vec.emplace_back(tr_variant::unmanaged_string(display_name));
-            units_vec.push(tr_variant::unmanaged_string(display_name));
+            // [deviation: rpcimpl.507] copies: unmanaged_string() takes only static data (VARIANT-B2)
+            units_vec.push(tr_variant::new__2(display_name));
 //|         }
             i = i.wrapping_add(1);
         }

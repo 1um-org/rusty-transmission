@@ -185,10 +185,11 @@ return true;
 //|     bool String(Ch const* const str, rapidjson::SizeType const len, bool const copy)
 //|     {
 impl json_to_variant_handler {
-    pub fn String(&mut self, str: &[u8], copy: bool) -> bool {
+    pub fn String(&mut self, str: &[u8], _copy: bool) -> bool {
 //|         *get_leaf() = copy ? tr_variant{ std::string_view{ str, len } } : tr_variant::unmanaged_string({ str, len });
 // [gap: unmanaged_string() keeps a view of the parser input; the shim hands the handler a borrowed slice, assumed to be accepted as the view]
-self.leaf_mut().operator_assign(if copy { tr_variant::new__2(str) } else { tr_variant::unmanaged_string(str) });
+// [deviation: variant_json.015] always copies: a view into the parser input would outlive it (VARIANT-B2)
+self.leaf_mut().operator_assign(tr_variant::new__2(str));
 //|         return true;
 return true;
 //|     }

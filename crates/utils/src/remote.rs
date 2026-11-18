@@ -1288,7 +1288,8 @@ fn add_labels(args: &mut tr_variant__Map, mut comma_delimited_labels: &[u8]) {
 //| {
 fn set_group(args: &mut tr_variant__Map, group: &[u8]) {
 //|     args.insert_or_assign(TR_KEY_group, tr_variant::unmanaged_string(group));
-    args.insert_or_assign(TR_KEY_group, tr_variant::unmanaged_string(group));
+    // [deviation: remote.653] copies: unmanaged_string() takes only static data (VARIANT-B2)
+    args.insert_or_assign(TR_KEY_group, tr_variant::new__2(group));
 //| }
 }
 //|

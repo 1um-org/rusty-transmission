@@ -299,6 +299,8 @@ fn removeURL(metainfo: &mut tr_variant, url: &[u8]) -> bool {
             while let Some(node) = list_child(&mut *tier, nodeIndex as usize) {
 //|                 if (tr_variantGetStrView(node, &sv) && url == sv)
 //|                 {
+                // a fresh view per look-up: a string view borrows the variant it came from (BUG-31)
+                let mut sv: &[u8] = b"";
                 if tr_variantGetStrView(Some(&*node), Some(&mut sv)) && url == sv {
 //|                     fmt::print("\tRemoved '{:s}' from 'announce-list' tier #{:d}\n", sv, tierIndex + 1);
                     // [deviation: edit.251] fmt::print becomes bprint! (libraries.md 5.1)
@@ -358,6 +360,8 @@ fn removeURL(metainfo: &mut tr_variant, url: &[u8]) -> bool {
      * use it as the "announce" field */
 //|     if (changed && !tr_variantDictFindStrView(metainfo, TR_KEY_announce, &sv))
 //|     {
+    // a fresh view per look-up: a string view borrows the variant it came from (BUG-31)
+    let mut sv: &[u8] = b"";
     if changed && !tr_variantDictFindStrView(Some(&mut *metainfo), TR_KEY_announce, Some(&mut sv)) {
 //|         tr_variant* const tier = tr_variantListChild(announce_list, 0);
         // [upstream-bug: UB-edit-300]
@@ -370,14 +374,17 @@ fn removeURL(metainfo: &mut tr_variant, url: &[u8]) -> bool {
         if let Some(tier) = tier {
 //|             tr_variant const* const node = tr_variantListChild(tier, 0);
             let node = list_child(tier, 0);
+            let mut sv: &[u8] = b"";
 //|             if ((node != nullptr) && tr_variantGetStrView(node, &sv))
 //|             {
             if node.is_some_and(|node| tr_variantGetStrView(Some(&*node), Some(&mut sv))) {
+                // copy the view: it borrows metainfo, which the next line changes (BUG-31)
+                let sv = sv.to_vec();
 //|                 tr_variantDictAddStr(metainfo, TR_KEY_announce, sv);
-                tr_variantDictAddStr(Some(&mut *metainfo), TR_KEY_announce, sv);
+                tr_variantDictAddStr(Some(&mut *metainfo), TR_KEY_announce, &sv);
 //|                 fmt::print("\tAdded '{:s}' to announce\n", sv);
                 // [deviation: edit.254] fmt::print becomes bprint! (libraries.md 5.1)
-                bprint!("\tAdded '{}' to announce\n", shim::B(sv));
+                bprint!("\tAdded '{}' to announce\n", shim::B(&sv));
 //|             }
             }
 //|         }
@@ -469,6 +476,8 @@ fn replaceURL(metainfo: &mut tr_variant, oldval: &[u8], newval: &[u8]) -> bool {
             while let Some(node) = list_child(&mut *tier, nodeCount as usize) {
 //|                 if (tr_variantGetStrView(node, &sv) && tr_strv_contains(sv, oldval))
 //|                 {
+                // a fresh view per look-up: a string view borrows the variant it came from (BUG-31)
+                let mut sv: &[u8] = b"";
                 if tr_variantGetStrView(Some(&*node), Some(&mut sv)) && tr_strv_contains(sv, oldval) {
 //|                     auto const newstr = replaceSubstr(sv, oldval, newval);
                     let newstr = replaceSubstr(sv, oldval, newval);
@@ -561,6 +570,8 @@ fn addURL(metainfo: &mut tr_variant, url: &[u8]) -> bool {
     let mut changed = false;
 //|     bool const had_announce = tr_variantDictFindStrView(metainfo, TR_KEY_announce, &announce);
     let had_announce = tr_variantDictFindStrView(Some(&mut *metainfo), TR_KEY_announce, Some(&mut announce));
+    // copy the view: it borrows metainfo, which is changed below before announce is read (BUG-31)
+    let announce = announce.to_vec();
 //|     bool const had_announce_list = tr_variantDictFindList(metainfo, TR_KEY_announce_list, &announce_list);
     announce_list = dict_find_list(&mut *metainfo, TR_KEY_announce_list);
     let had_announce_list = announce_list.is_some();
@@ -598,7 +609,7 @@ fn addURL(metainfo: &mut tr_variant, url: &[u8]) -> bool {
 //|                 tr_variant* tier = tr_variantListAddList(announce_list, 1);
                 let tier = announce_list.as_deref_mut().and_then(|announce_list| list_add_list(announce_list, 1));
 //|                 tr_variantListAddStr(tier, announce);
-                tr_variantListAddStr(tier, announce);
+                tr_variantListAddStr(tier, &announce);
 //|                 changed = true;
                 changed = true;
 //|             }

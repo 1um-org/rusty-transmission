@@ -1555,3 +1555,86 @@ EXPECT_EQ!(uv, pos as isize);
 }
 //| }
 });
+
+// BUG-31 (VARIANT-B2, VARIANT-B3, VARIANT-B4) regression tests (GR). Not from upstream.
+
+// An in-place benc parse must not keep views into `input`: the strings stay readable after the input is freed
+// (Miri reported a use-after-free here before the fix).
+#[test]
+fn bug31_benc_inplace_strings_outlive_input() {
+    let text: &[u8] = b"d4:name3:abc4:pathl3:def2:ghee";
+    let input = text.to_vec();
+    let var = tr_variant_serde::benc().inplace().parse(&input).expect("valid benc");
+    drop(input);
+    let map = var.get_if__2::<tr_variant__Map>().expect("map");
+    assert_eq!(map.value_if::<&[u8]>(TR_KEY_name), Some(&b"abc"[..]));
+    let path = map.vec_[map.find__2(TR_KEY_path)].1.get_if__2::<tr_variant__Vector>().expect("list");
+    assert_eq!(path[0].value_if__2::<&[u8]>(), Some(&b"def"[..]));
+    assert_eq!(path[1].value_if__2::<&[u8]>(), Some(&b"gh"[..]));
+    assert_eq!(tr_variant_serde::benc().to_string(&var), text.to_vec());
+}
+
+fn bug31_map_with(n: usize) -> tr_variant__Map {
+    let mut map = tr_variant__Map::new();
+    for key in 1..=n {
+        map.try_emplace(key, key as i64);
+    }
+    map.vec_.shrink_to_fit();
+    map
+}
+
+// C++ `reserve(n)` asks for a total capacity of n, not n more slots.
+#[test]
+fn bug31_map_reserve_is_total_capacity() {
+    let mut map = bug31_map_with(64);
+    map.reserve(100);
+    let cap = map.vec_.capacity();
+    assert!((100..164).contains(&cap), "capacity {cap}: reserve(100) on 64 entries must ask for 100 in total");
+}
+
+#[test]
+fn bug31_list_and_dict_reserve_are_total_capacity() {
+    let mut list = tr_variant::make_vector(0);
+    for i in 0..64 {
+        list.get_if__3::<{ tr_variant::VectorIndex.0 as usize }>().unwrap().push(tr_variant::new__2(i as i64));
+    }
+    list.get_if__3::<{ tr_variant::VectorIndex.0 as usize }>().unwrap().shrink_to_fit();
+    tr_variantListReserve(Some(&mut list), 64);
+    let cap = list.get_if__2::<tr_variant__Vector>().unwrap().capacity();
+    assert!((128..192).contains(&cap), "list capacity {cap}: size 64 + reserve 64 asks for 128 in total");
+
+    let mut dict = tr_variant::new__2(bug31_map_with(64));
+    tr_variantDictReserve(Some(&mut dict), 64);
+    let cap = dict.get_if__2::<tr_variant__Map>().unwrap().vec_.capacity();
+    assert!((128..192).contains(&cap), "dict capacity {cap}: size 64 + reserve 64 asks for 128 in total");
+}
+
+#[test]
+fn bug31_merge_does_not_overallocate() {
+    let mut dest = tr_variant::new__2(bug31_map_with(64));
+    let src = tr_variant::new__2(bug31_map_with(64));
+    dest.merge(&src);
+    let map = dest.get_if__2::<tr_variant__Map>().unwrap();
+    assert_eq!(map.size(), 64);
+    let cap = map.vec_.capacity();
+    assert!((128..192).contains(&cap), "capacity {cap}: merging 64 keys into 64 asks for 128 in total");
+}
+
+// make_raw / tr_variantListAddRaw / tr_variantDictAddRaw take a byte slice (VARIANT-B3), empty slices included.
+#[test]
+fn bug31_add_raw_takes_slices() {
+    let mut dict = tr_variant::make_map(0);
+    tr_variantDictAddRaw(Some(&mut dict), TR_KEY_name, &[]);
+    tr_variantDictAddRaw(Some(&mut dict), TR_KEY_path, b"\x00\x01raw");
+    let mut list = tr_variant::make_vector(0);
+    tr_variantListAddRaw(Some(&mut list), b"ab\x00c");
+    tr_variantListAddRaw(Some(&mut list), &[]);
+    let raw = tr_variant::make_raw(b"\xffz");
+    let map = dict.get_if__2::<tr_variant__Map>().unwrap();
+    assert_eq!(map.value_if::<&[u8]>(TR_KEY_name), Some(&b""[..]));
+    assert_eq!(map.value_if::<&[u8]>(TR_KEY_path), Some(&b"\x00\x01raw"[..]));
+    let vec = list.get_if__2::<tr_variant__Vector>().unwrap();
+    assert_eq!(vec[0].value_if__2::<&[u8]>(), Some(&b"ab\x00c"[..]));
+    assert_eq!(vec[1].value_if__2::<&[u8]>(), Some(&b""[..]));
+    assert_eq!(raw.value_if__2::<&[u8]>(), Some(&b"\xffz"[..]));
+}

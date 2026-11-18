@@ -1076,7 +1076,7 @@ impl tr_dht_impl {
         tr_variantInitDict(&mut benc, 4);
 //|         tr_variantDictAddRaw(&benc, TR_KEY_id, std::data(id_), std::size(id_));
         // [deviation: tr_dht.011]
-        tr_variantDictAddRaw(Some(&mut benc), TR_KEY_id, self.id_.as_ptr() as *const c_void, self.id_.len());
+        tr_variantDictAddRaw(Some(&mut benc), TR_KEY_id, &self.id_);
 //|         tr_variantDictAddInt(&benc, TR_KEY_id_timestamp, id_timestamp_);
         tr_variantDictAddInt(Some(&mut benc), TR_KEY_id_timestamp, self.id_timestamp_);
 //|
@@ -1114,7 +1114,7 @@ impl tr_dht_impl {
 //|
 //|             tr_variantDictAddRaw(&benc, TR_KEY_nodes, std::data(compact), out - std::data(compact));
             // SAFETY: out points into compact, so the offset is in range
-            tr_variantDictAddRaw(Some(&mut benc), TR_KEY_nodes, compact.as_ptr() as *const c_void, unsafe { out.offset_from(compact.as_ptr()) } as usize);
+            tr_variantDictAddRaw(Some(&mut benc), TR_KEY_nodes, &compact[..unsafe { out.offset_from(compact.as_ptr()) } as usize]);
 //|         }
         }
 //|
@@ -1152,7 +1152,7 @@ impl tr_dht_impl {
 //|
 //|             tr_variantDictAddRaw(&benc, TR_KEY_nodes6, std::data(compact6), out6 - std::data(compact6));
             // SAFETY: out6 points into compact6, so the offset is in range
-            tr_variantDictAddRaw(Some(&mut benc), TR_KEY_nodes6, compact6.as_ptr() as *const c_void, unsafe { out6.offset_from(compact6.as_ptr()) } as usize);
+            tr_variantDictAddRaw(Some(&mut benc), TR_KEY_nodes6, &compact6[..unsafe { out6.offset_from(compact6.as_ptr()) } as usize]);
 //|         }
         }
 //|
@@ -1260,6 +1260,8 @@ impl tr_dht_impl {
 //|
 //|         if (tr_variantDictFindRaw(&top, TR_KEY_nodes6, &raw, &raw_len) && raw_len % Compact6Len == 0)
 //|         {
+        // a fresh view: the first one borrows `top` (the views are tied to the variant's borrow)
+        let mut raw: &[u8] = &[];
         if tr_variantDictFindStrView(Some(&mut *top), TR_KEY_nodes6, Some(&mut raw)) && raw.len() % Compact6Len == 0 {
 //|             auto* walk = raw;
             let mut walk: &[u8] = raw;

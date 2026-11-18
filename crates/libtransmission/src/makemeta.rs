@@ -1176,7 +1176,7 @@ impl tr_metainfo_builder {
 //|     info_dict.try_emplace(TR_KEY_piece_length, piece_size());
         info_dict.try_emplace(TR_KEY_piece_length, self.piece_size());
 //|     info_dict.try_emplace(TR_KEY_pieces, tr_variant::make_raw(std::data(piece_hashes_), std::size(piece_hashes_)));
-        info_dict.try_emplace(TR_KEY_pieces, tr_variant::make_raw(piece_hashes.as_ptr() as *const c_void, piece_hashes.len()));
+        info_dict.try_emplace(TR_KEY_pieces, tr_variant::make_raw(&piece_hashes));
 //|
 //|     if (is_private_)
 //|     {

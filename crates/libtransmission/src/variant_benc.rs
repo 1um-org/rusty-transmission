@@ -290,7 +290,8 @@ impl MyHandler {
 //|         {
             if !variant.is_null() {
 //|             *variant = inplace_ ? tr_variant::unmanaged_string(sv) : tr_variant{ sv };
-                *node_mut(&variant) = if self.inplace_ { tr_variant::unmanaged_string(sv) } else { tr_variant::new__2(sv) };
+                // [deviation: variant_benc.009] in-place parsing copies too: a view into `input` would outlive it (VARIANT-B2)
+                *node_mut(&variant) = tr_variant::new__2(sv);
 //|             return true;
                 return true;
 //|         }

@@ -233,7 +233,8 @@ impl tr_variant__Map {
 impl tr_variant__Map {
     pub fn reserve(&mut self, new_cap: usize) {
 //|             vec_.reserve(std::max(new_cap, size_t{ 16U }));
-        self.vec_.reserve(std::cmp::max(new_cap, 16));
+        // C++ reserve() takes the total capacity; Vec::reserve takes the extra room past len() (VARIANT-B4).
+        self.vec_.reserve(std::cmp::max(new_cap, 16).saturating_sub(self.vec_.len()));
 //|         }
     }
 }
@@ -392,7 +393,7 @@ impl tr_variant__Map {
 //|         [[nodiscard]] std::optional<Type> value_if(tr_quark const key) const noexcept
 //|         {
 impl tr_variant__Map {
-    pub fn value_if<Type: tr_variant__ValueIf>(&self, key: tr_quark) -> Option<Type> {
+    pub fn value_if<'s, Type: tr_variant__ValueIf<'s>>(&'s self, key: tr_quark) -> Option<Type> {
 //|             if (auto it = find(key); it != end())
 //|             {
         {
@@ -514,10 +515,10 @@ impl tr_variant {
 //|     [[nodiscard]] static auto make_raw(void const* value, size_t n_bytes)
 //|     {
 impl tr_variant {
-    pub fn make_raw(value: *const c_void, n_bytes: usize) -> tr_variant {
+    // [deviation: variant.007]
+    pub fn make_raw(value: &[u8]) -> tr_variant {
 //|         return tr_variant{ std::string_view{ reinterpret_cast<char const*>(value), n_bytes } };
-        // SAFETY: the caller guarantees `value` points to `n_bytes` readable bytes, as upstream's string_view requires.
-        return tr_variant::new__2(unsafe { slice_from_raw_parts(value as *const u8, n_bytes) });
+        return tr_variant::new__2(value);
 //|     }
     }
 }
@@ -530,7 +531,7 @@ impl tr_variant {
 //|         static_assert(sizeof(typename CharSpan::value_type) == 1U);
 // [no-equivalent: static_assert]
 //|         return make_raw(std::data(value), std::size(value));
-        return tr_variant::make_raw(value.as_ref().as_ptr() as *const c_void, value.as_ref().len());
+        return tr_variant::make_raw(value.as_ref());
 //|     }
     }
 }
@@ -538,11 +539,19 @@ impl tr_variant {
 //|     [[nodiscard]] static tr_variant unmanaged_string(std::string_view val)
 //|     {
 impl tr_variant {
-    pub fn unmanaged_string(val: &[u8]) -> tr_variant {
+    /// BUG-31 (VARIANT-B2): an unmanaged string keeps a view, so it accepts only `'static` data:
+    ///
+    /// ```compile_fail,E0597
+    /// use libtransmission::variant::tr_variant;
+    /// let buf = b"abc".to_vec();
+    /// let _v = tr_variant::unmanaged_string(&buf);
+    /// ```
+    // [deviation: variant.006]
+    pub fn unmanaged_string(val: &'static [u8]) -> tr_variant {
 //|         auto ret = tr_variant{};
         let mut ret = tr_variant::new();
 //|         ret.val_.emplace<std::string_view>(val);
-        ret.val_ = V::Alt6(val as *const [u8]);
+        ret.val_ = V::Alt6(val);
 //|         return ret;
         return ret;
 //|     }
@@ -729,11 +738,11 @@ impl tr_variant__Alt for Vec<u8> {
         return match val { V::Alt5(x) => Some(x), _ => None };
     }
 }
-impl tr_variant__Alt for *const [u8] {
-    fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut *const [u8]> {
+impl tr_variant__Alt for &'static [u8] {
+    fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut &'static [u8]> {
         return match val { V::Alt6(x) => Some(x), _ => None };
     }
-    fn std_get_if__2(val: &tr_variant__val_) -> Option<&*const [u8]> {
+    fn std_get_if__2(val: &tr_variant__val_) -> Option<&&'static [u8]> {
         return match val { V::Alt6(x) => Some(x), _ => None };
     }
 }
@@ -850,9 +859,9 @@ impl tr_variant__AltAt<5> for tr_variant__val_ {
     }
 }
 impl tr_variant__AltAt<6> for tr_variant__val_ {
-    type T = *const [u8];
-    fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut *const [u8]> { return match val { V::Alt6(x) => Some(x), _ => None }; }
-    fn std_get_if__2(val: &tr_variant__val_) -> Option<&*const [u8]> {
+    type T = &'static [u8];
+    fn std_get_if(val: &mut tr_variant__val_) -> Option<&mut &'static [u8]> { return match val { V::Alt6(x) => Some(x), _ => None }; }
+    fn std_get_if__2(val: &tr_variant__val_) -> Option<&&'static [u8]> {
         return match val { V::Alt6(x) => Some(x), _ => None };
     }
 }
@@ -877,14 +886,15 @@ impl tr_variant__AltAt<8> for tr_variant__val_ {
 // [glue: explicit specialisations] the generic definition below is the blanket impl for the instantiations marked with
 // tr_variant__ValueIfGeneric (std::nullptr_t); the specialisations for int64_t, bool, double and std::string_view are the
 // `impl`s in the source section.
-pub trait tr_variant__ValueIf: Sized {
+// [deviation: variant.006] the lifetime 's ties a string view to the borrow of the variant (VARIANT-B1)
+pub trait tr_variant__ValueIf<'s>: Sized {
     // [deviation: variant.005]
-    fn value_if(this: &tr_variant) -> Option<Self>;
+    fn value_if(this: &'s tr_variant) -> Option<Self>;
 }
 pub trait tr_variant__ValueIfGeneric {}
 impl tr_variant__ValueIfGeneric for shim::nullptr_t {}
-impl<Val: tr_variant__ValueIfGeneric + tr_variant__Alt + Clone> tr_variant__ValueIf for Val {
-    fn value_if(this: &tr_variant) -> Option<Val> {
+impl<'s, Val: tr_variant__ValueIfGeneric + tr_variant__Alt + Clone> tr_variant__ValueIf<'s> for Val {
+    fn value_if(this: &'s tr_variant) -> Option<Val> {
 //|         if (auto const* const val = get_if<Val>())
 //|         {
         {
@@ -903,7 +913,7 @@ impl<Val: tr_variant__ValueIfGeneric + tr_variant__Alt + Clone> tr_variant__Valu
     }
 }
 impl tr_variant {
-    pub fn value_if<Val: tr_variant__ValueIf>(&mut self) -> Option<Val> {
+    pub fn value_if<'s, Val: tr_variant__ValueIf<'s>>(&'s mut self) -> Option<Val> {
         // [deviation: variant.005]
         return Val::value_if(&*self);
     }
@@ -913,7 +923,18 @@ impl tr_variant {
 //|     [[nodiscard]] std::optional<Val> value_if() const noexcept
 //|     {
 impl tr_variant {
-    pub fn value_if__2<Val: tr_variant__ValueIf>(&self) -> Option<Val> {
+    /// BUG-31 (VARIANT-B1): a string view from `value_if` is tied to the variant's borrow and cannot outlive it:
+    ///
+    /// ```compile_fail,E0597
+    /// use libtransmission::variant::tr_variant;
+    /// let s: &[u8];
+    /// {
+    ///     let v = tr_variant::new__2(b"x".to_vec());
+    ///     s = v.value_if__2::<&[u8]>().unwrap();
+    /// }
+    /// assert_eq!(s, b"x");
+    /// ```
+    pub fn value_if__2<'s, Val: tr_variant__ValueIf<'s>>(&'s self) -> Option<Val> {
 //|         return const_cast<tr_variant*>(this)->value_if<Val>();
         // [deviation: variant.005]
         // the ValueIf specialisations only read, so they take &tr_variant and the const form calls them directly
@@ -979,7 +1000,7 @@ pub trait tr_variant__VisitorMut {
     fn operator_call__4(&mut self, value: &mut i64) -> Self::Output;
     fn operator_call__5(&mut self, value: &mut f64) -> Self::Output;
     fn operator_call__6(&mut self, value: &mut Vec<u8>) -> Self::Output;
-    fn operator_call__7(&mut self, value: &mut *const [u8]) -> Self::Output;
+    fn operator_call__7(&mut self, value: &mut &'static [u8]) -> Self::Output;
     fn operator_call__8(&mut self, value: &mut tr_variant__Vector) -> Self::Output;
     fn operator_call__9(&mut self, value: &mut tr_variant__Map) -> Self::Output;
 }
@@ -1026,8 +1047,7 @@ impl tr_variant {
             V::Alt3(x) => visitor.operator_call__4(x),
             V::Alt4(x) => visitor.operator_call__5(x),
             V::Alt5(x) => visitor.operator_call__6(x),
-            // SAFETY: the stored view is valid for the variant's lifetime, as upstream requires of unmanaged strings.
-            V::Alt6(x) => visitor.operator_call__7(unsafe { &**x }),
+            V::Alt6(x) => visitor.operator_call__7(x),
             V::Alt7(x) => visitor.operator_call__8(x),
             V::Alt8(x) => visitor.operator_call__9(x),
         };
@@ -1061,7 +1081,8 @@ pub enum tr_variant__val_ {
     Alt4(f64),
     Alt5(Vec<u8>),
     // [gap: stored string_view]
-    Alt6(*const [u8]),
+    // [deviation: variant.006]
+    Alt6(&'static [u8]),
     Alt7(tr_variant__Vector),
     Alt8(tr_variant__Map),
 }
@@ -1471,7 +1492,7 @@ use crate::utils::*;
 //| template<typename T>
 //| [[nodiscard]] bool value_if(tr_variant const* const var, T* const setme)
 //| {
-fn value_if<T: tr_variant__ValueIf + Copy>(var: Option<&tr_variant>, setme: Option<&mut T>) -> bool {
+fn value_if<'s, T: tr_variant__ValueIf<'s> + Copy>(var: Option<&'s tr_variant>, setme: Option<&mut T>) -> bool {
 //|     if (var != nullptr)
 //|     {
     if let Some(var) = var {
@@ -1561,7 +1582,7 @@ fn vec_add<T: tr_variant__Val>(mut var: Option<&mut tr_variant>, val: T) -> *mut
 //| template<>
 //| [[nodiscard]] std::optional<int64_t> tr_variant::value_if() noexcept
 //| {
-impl tr_variant__ValueIf for i64 {
+impl tr_variant__ValueIf<'_> for i64 {
     // [deviation: variant.005]
     fn value_if(this: &tr_variant) -> Option<i64> {
 //|     switch (index())
@@ -1593,7 +1614,7 @@ impl tr_variant__ValueIf for i64 {
 //| template<>
 //| [[nodiscard]] std::optional<bool> tr_variant::value_if() noexcept
 //| {
-impl tr_variant__ValueIf for bool {
+impl tr_variant__ValueIf<'_> for bool {
     // [deviation: variant.005]
     fn value_if(this: &tr_variant) -> Option<bool> {
 //|     switch (index())
@@ -1659,7 +1680,7 @@ impl tr_variant__ValueIf for bool {
 //| template<>
 //| [[nodiscard]] std::optional<double> tr_variant::value_if() noexcept
 //| {
-impl tr_variant__ValueIf for f64 {
+impl tr_variant__ValueIf<'_> for f64 {
     // [deviation: variant.005]
     fn value_if(this: &tr_variant) -> Option<f64> {
 //|     switch (index())
@@ -1709,9 +1730,9 @@ impl tr_variant__ValueIf for f64 {
 //| template<>
 //| [[nodiscard]] std::optional<std::string_view> tr_variant::value_if() noexcept
 //| {
-impl<'a> tr_variant__ValueIf for &'a [u8] {
+impl<'s> tr_variant__ValueIf<'s> for &'s [u8] {
     // [deviation: variant.005]
-    fn value_if(this: &tr_variant) -> Option<&'a [u8]> {
+    fn value_if(this: &'s tr_variant) -> Option<&'s [u8]> {
 //|     switch (index())
 //|     {
         match tr_variant__Type(this.index() as u8) {
@@ -1719,16 +1740,14 @@ impl<'a> tr_variant__ValueIf for &'a [u8] {
             tr_variant::StringIndex => {
 //|         return *std::get_if<std::string>(&val_);
                 let s = <Vec<u8> as tr_variant__Alt>::std_get_if__2(&this.val_).unwrap();
-                // SAFETY: the returned view is only as long-lived as the variant's string, as upstream's string_view is.
-                return Some(unsafe { &*(&s[..] as *const [u8]) });
+                return Some(&s[..]);
             }
 //|
 //|     case StringViewIndex:
             tr_variant::StringViewIndex => {
 //|         return *std::get_if<std::string_view>(&val_);
-                let v = <*const [u8] as tr_variant__Alt>::std_get_if__2(&this.val_).unwrap();
-                // SAFETY: the stored view is valid for as long as upstream requires of unmanaged strings.
-                return Some(unsafe { &**v });
+                let v = <&'static [u8] as tr_variant__Alt>::std_get_if__2(&this.val_).unwrap();
+                return Some(*v);
             }
 //|
 //|     default:
@@ -1950,7 +1969,7 @@ pub fn tr_variantGetInt(var: Option<&tr_variant>, setme: Option<&mut i64>) -> bo
 //|
 //| bool tr_variantGetStrView(tr_variant const* const var, std::string_view* setme)
 //| {
-pub fn tr_variantGetStrView(var: Option<&tr_variant>, setme: Option<&mut &[u8]>) -> bool {
+pub fn tr_variantGetStrView<'s>(var: Option<&'s tr_variant>, setme: Option<&mut &'s [u8]>) -> bool {
 //|     return value_if(var, setme);
     return value_if(var, setme);
 //| }
@@ -2053,7 +2072,7 @@ pub fn tr_variantDictFindReal(var: Option<&mut tr_variant>, key: tr_quark, setme
 //|
 //| bool tr_variantDictFindStrView(tr_variant* const var, tr_quark key, std::string_view* setme)
 //| {
-pub fn tr_variantDictFindStrView(var: Option<&mut tr_variant>, key: tr_quark, setme: Option<&mut &[u8]>) -> bool {
+pub fn tr_variantDictFindStrView<'s>(var: Option<&'s mut tr_variant>, key: tr_quark, setme: Option<&mut &'s [u8]>) -> bool {
 //|     auto const* const child = tr_variantDictFind(var, key);
     let child = tr_variantDictFind(var, key) as *const tr_variant;
 //|     return tr_variantGetStrView(child, setme);
@@ -2156,7 +2175,8 @@ pub fn tr_variantListReserve(mut var: Option<&mut tr_variant>, n_reserve: usize)
         let vec = if var.is_some() { var.as_mut().unwrap().get_if__3::<{ tr_variant::VectorIndex.0 as usize }>() } else { None };
         if let Some(vec) = vec {
 //|         vec->reserve(std::size(*vec) + n_reserve);
-            vec.reserve(vec.len().wrapping_add(n_reserve));
+            // total capacity len + n is n slots past len() (Map::reserve)
+            vec.reserve(n_reserve);
 //|     }
         }
     }
@@ -2251,7 +2271,8 @@ pub fn tr_variantListAddStr(var: Option<&mut tr_variant>, value: &[u8]) -> *mut 
 //|
 //| tr_variant* tr_variantListAddStrView(tr_variant* const var, std::string_view value)
 //| {
-pub fn tr_variantListAddStrView(var: Option<&mut tr_variant>, value: &[u8]) -> *mut tr_variant {
+// [deviation: variant.006]
+pub fn tr_variantListAddStrView(var: Option<&mut tr_variant>, value: &'static [u8]) -> *mut tr_variant {
 //|     return vec_add(var, tr_variant::unmanaged_string(value));
     return vec_add(var, tr_variant::unmanaged_string(value));
 //| }
@@ -2259,9 +2280,10 @@ pub fn tr_variantListAddStrView(var: Option<&mut tr_variant>, value: &[u8]) -> *
 //|
 //| tr_variant* tr_variantListAddRaw(tr_variant* const var, void const* value, size_t n_bytes)
 //| {
-pub fn tr_variantListAddRaw(var: Option<&mut tr_variant>, value: *const c_void, n_bytes: usize) -> *mut tr_variant {
+// [deviation: variant.007]
+pub fn tr_variantListAddRaw(var: Option<&mut tr_variant>, value: &[u8]) -> *mut tr_variant {
 //|     return vec_add(var, tr_variant::make_raw(value, n_bytes));
-    return vec_add(var, tr_variant::make_raw(value, n_bytes));
+    return vec_add(var, tr_variant::make_raw(value));
 //| }
 }
 //|
@@ -2339,10 +2361,10 @@ pub fn tr_variantDictAddStr(var: Option<&mut tr_variant>, key: tr_quark, val: &[
 //|
 //| tr_variant* tr_variantDictAddRaw(tr_variant* const var, tr_quark const key, void const* const value, size_t const n_bytes)
 //| {
-pub fn tr_variantDictAddRaw(var: Option<&mut tr_variant>, key: tr_quark, value: *const c_void, n_bytes: usize) -> *mut tr_variant {
+// [deviation: variant.007]
+pub fn tr_variantDictAddRaw(var: Option<&mut tr_variant>, key: tr_quark, value: &[u8]) -> *mut tr_variant {
 //|     return dict_set(var, key, std::string{ static_cast<char const*>(value), n_bytes });
-    // SAFETY: the caller guarantees `value` points to `n_bytes` readable bytes, as upstream requires.
-    return dict_set(var, key, unsafe { slice_from_raw_parts(value as *const u8, n_bytes) }.to_vec());
+    return dict_set(var, key, value.to_vec());
 //| }
 }
 //|
@@ -2356,7 +2378,8 @@ pub fn tr_variantDictAddList(var: Option<&mut tr_variant>, key: tr_quark, n_rese
 //|
 //| tr_variant* tr_variantDictAddStrView(tr_variant* const var, tr_quark const key, std::string_view const val)
 //| {
-pub fn tr_variantDictAddStrView(var: Option<&mut tr_variant>, key: tr_quark, val: &[u8]) -> *mut tr_variant {
+// [deviation: variant.006]
+pub fn tr_variantDictAddStrView(var: Option<&mut tr_variant>, key: tr_quark, val: &'static [u8]) -> *mut tr_variant {
 //|     return dict_set(var, key, tr_variant::unmanaged_string(val));
     return dict_set(var, key, tr_variant::unmanaged_string(val));
 //| }

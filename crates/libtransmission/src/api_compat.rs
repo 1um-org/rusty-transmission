@@ -1306,13 +1306,12 @@ impl convert_keys__Str for Vec<u8> {
         *self = v.to_vec();
     }
 }
-impl convert_keys__Str for *const [u8] {
+impl convert_keys__Str for &'static [u8] {
     fn as_sv(&self) -> &[u8] {
-        // SAFETY: the stored view is valid for the variant's lifetime, as upstream requires of unmanaged strings.
-        unsafe { &**self }
+        self
     }
     fn assign(&mut self, v: &'static [u8]) {
-        *self = v as *const [u8];
+        *self = v;
     }
 }
 struct convert_keys__lambda<'a> {
@@ -1401,7 +1400,7 @@ impl<'a> tr_variant__VisitorMut for convert_keys__lambda<'a> {
     fn operator_call__6(&mut self, val: &mut Vec<u8>) {
         self.operator_call_string(val)
     }
-    fn operator_call__7(&mut self, val: &mut *const [u8]) {
+    fn operator_call__7(&mut self, val: &mut &'static [u8]) {
         self.operator_call_string(val)
     }
     fn operator_call__8(&mut self, val: &mut tr_variant__Vector) {
