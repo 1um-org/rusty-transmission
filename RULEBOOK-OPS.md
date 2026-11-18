@@ -64,10 +64,18 @@ Wins over `handover/owner-handover.md` §1, `OPERATING_RULES.md` and every brief
 - Paperwork: haiku, effort low. From the fixer's diff and short note it writes the DEVIATIONS/UPSTREAM_BUGS/LEDGER rows, DECISIONS entries and unit docs, and runs the named tests before and after.
 - A failed fixer task goes to step 2 of "Escalation" (think-only opus, 20 ranked options, tested by sonnet).
 
-## Disk (D-640)
+## Disk (D-640; tightened by the user 2026-11-18, D-665)
 - The host disk is small. Before a cell gate or a docker build: `df -h` must show at least 20 GiB free; if not, free space first and tell the OWNER if you cannot.
-- When a cell is integrated, its COORD deletes the build directory `target/wt/<name>/target` of each of its own worktrees: one `rm -rf <full path>` per directory, no globs, no variables. Sources, `ci-logs` and other tracks' worktrees are never deleted.
-- Never prune Docker images, volumes or build cache, and never touch `target/soak-long` or `soak-*` images.
+- Build directories: a worker deletes `target/wt/<name>/target` of its own worktree before it reports, unless the COORD's next task reuses that worktree. A track holds at most 3 build directories at any time; workers that run one after another reuse one worktree.
+- Wave end, before the hand-back: the COORD leaves nothing behind that its cell created.
+  - Gate logs cited as evidence are committed under `ci-logs/` first.
+  - Every worktree of the cell is removed: `git worktree remove <full path>` (`--force` only after `git status` there shows nothing but logs and build output).
+  - Its gate copy roots and scratch directories are deleted.
+  - Its Docker leftovers are removed: `docker compose -p <its project> down -v`, its stopped containers, its per-cell images.
+  - Its unit branches are deleted once their commits are on `port`: one `git branch -D <name>` each, name and commit id listed in the handover.
+  - The handover gives free disk before and after.
+- Every delete is one explicit full path or name: no globs, no variables.
+- Never deleted: sources not on `port`, `ci-logs`, `handover/`, other tracks' worktrees, branches, containers and images, `rusty-transmission/transmission:latest`, `target/soak-long` and `soak-*` images and containers (the user's soak). A cell COORD never runs `docker system prune` and never prunes volumes or build cache; only a cleanup COORD named by the OWNER does, while holding `target/gdc.lock`.
 
 ## Integration when `port` has moved (D-642)
 - `port` moved only by commits that touch no code, script, test, Cargo or vendor file (DECISIONS.md, handover/, docs/): rebase and integrate at once, no gate re-run.
