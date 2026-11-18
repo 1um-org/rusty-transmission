@@ -975,8 +975,7 @@ impl tr_webseed_task {
 //|             content_.to_buf(std::data(*block_buf), std::size(*block_buf));
                 // SAFETY: `this` points to a live task (see the function note); block_buf was allocated just above and is released only by the session-thread closure below
                 unsafe {
-                    (*this).content_
-                        .to_buf((*block_buf).as_mut_ptr() as *mut c_void, (*block_buf).len())
+                    (*this).content_.to_slice((*block_buf).as_mut_slice())
                 };
 //|             session_->run_in_session_thread(
 //|                 [session = session_, tor_id = tor.id(), block = loc_.block, block_buf, webseed = webseed_]()
@@ -1117,7 +1116,7 @@ impl tr_webseed_task {
 //|
 //|     task->content_.add(std::data(body), std::size(body));
         // SAFETY: task is live (see above)
-        unsafe { (*task).content_.add(body.as_ptr() as *const c_void, body.len()) };
+        unsafe { (*task).content_.add_slice(body) };
 //|     task->use_fetched_blocks();
         // SAFETY: task is live (see above)
         unsafe { tr_webseed_task::use_fetched_blocks(task) };

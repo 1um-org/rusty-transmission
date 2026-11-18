@@ -341,6 +341,7 @@ pub mod uns25_openssl_oracle;
 pub mod bug07_regress;
 pub mod bug36_regress;
 pub mod bug38_regress;
+pub mod bug38b_regress;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]

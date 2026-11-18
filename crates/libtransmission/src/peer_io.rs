@@ -273,11 +273,11 @@ self.read_bytes(std::slice::from_mut(setme));
 //|     void write(libtransmission::BufferReader<T>& buf, bool is_piece_data)
 //|     {
 impl tr_peerIo {
-    pub fn write<T: Copy + PartialEq + Default>(&mut self, buf: &mut dyn BufferReader<T>, is_piece_data: bool) {
+    pub fn write(&mut self, buf: &mut dyn BufferReader<u8>, is_piece_data: bool) {
 //|         auto const n_bytes = std::size(buf);
 let n_bytes = buf.size();
 //|         write_bytes(std::data(buf), n_bytes, is_piece_data);
-        self.write_bytes(buf.to_string_view(), is_piece_data);
+        self.write_bytes(buf.as_slice(), is_piece_data);
 //|         buf.drain(n_bytes);
 buf.drain(n_bytes);
 //|     }
@@ -1887,10 +1887,9 @@ impl tr_peerIo {
         self.outbuf_info_.push_back((n_bytes, is_piece_data));
 //|
 //|     auto [resbuf, reslen] = outbuf_.reserve_space(n_bytes);
-        let (mut resbuf, mut reslen) = self.outbuf_.reserve_space(n_bytes);
+        let resbuf = self.outbuf_.reserve_slice(n_bytes);
 //|     filter_.encrypt(reinterpret_cast<std::byte const*>(bytes), n_bytes, resbuf);
-        // SAFETY: reserve_space returned room for at least n_bytes writable bytes at resbuf, untouched until commit_space.
-        self.filter_.encrypt(bytes, unsafe { shim::slice_from_raw_parts_mut(resbuf as *mut u8, n_bytes) });
+        self.filter_.encrypt(bytes, resbuf);
 //|     outbuf_.commit_space(n_bytes);
         self.outbuf_.commit_space(n_bytes);
 //|
@@ -2177,7 +2176,7 @@ impl tr_peerIo {
                 let keep_alive = (*io).weak_this.lock();
 //|
 //|                 io->inbuf_.add(args->buf, args->len);
-                (*io).inbuf_.add((*args).buf as *const c_void, (*args).len);
+                (*io).inbuf_.add_slice(shim::slice_from_raw_parts((*args).buf as *const u8, (*args).len));
 //|                 io->set_enabled(TR_DOWN, true);
                 (*io).set_enabled(TR_DOWN, true);
 //|                 io->can_read_wrapper(args->len);
@@ -2297,7 +2296,7 @@ mod p6_utp_drained_tests {
                         assert!((*io.get()).is_utp());
                         let data = vec![0xABu8; inbuf_bytes];
                         if !data.is_empty() {
-                            (*io.get()).inbuf_.add(data.as_ptr() as *const c_void, data.len());
+                            (*io.get()).inbuf_.add_slice(&data);
                         }
                         P6_UTP_READ_DRAINED_AFTER_PULSE.with(|v| v.borrow_mut().clear());
                         // the bandwidth pulse's read path (tr_bandwidth::allocate -> flush)

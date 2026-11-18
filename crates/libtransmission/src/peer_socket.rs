@@ -438,7 +438,7 @@ impl tr_peer_socket {
 //|         auto const n_written = utp_write(handle.utp, const_cast<std::byte*>(std::data(buf)), std::min(std::size(buf), max));
             // [deviation: peer_socket.003]
             // SAFETY: is_utp() holds, so handle.utp is the live UTP socket; buf's bytes are valid for the duration of the call.
-            let n_written: isize = unsafe { utp_write(self.handle.utp, buf.data().cast_mut().cast(), std::cmp::min(buf.size(), max)) };
+            let n_written: isize = unsafe { utp_write(self.handle.utp, buf.as_slice().as_ptr().cast_mut().cast(), std::cmp::min(buf.size(), max)) };
 //|         auto const error_code = errno;
             let error_code: i32 = shim::errno();
 //|

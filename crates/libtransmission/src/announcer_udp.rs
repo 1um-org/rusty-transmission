@@ -976,7 +976,7 @@ impl tau_tracker {
 //|
 //|                 sendto(ipp_enum, std::data(buf), std::size(buf));
                 // SAFETY: this is the live tracker; the temporary reference ends with the call
-                unsafe { (*this).sendto(ipp_enum, buf.data(), buf.size()); }
+                unsafe { (*this).sendto(ipp_enum, buf.as_slice().as_ptr(), buf.as_slice().len()); }
 //|             }
             }
 //|         }
@@ -1207,7 +1207,7 @@ impl tau_tracker {
 //|                 !maybe_send_request(req.ip_protocol, std::data(req.payload), std::size(req.payload), now))
 //|             {
             // SAFETY: req points at a live element of the list; this is the live tracker; the temporary references end with each call
-            if unsafe { (*req).request_sent_at() != 0 || !(*this).maybe_send_request((*req).request_ip_protocol(), (*req).request_payload().data(), (*req).request_payload().size(), now) } {
+            if unsafe { (*req).request_sent_at() != 0 || !(*this).maybe_send_request((*req).request_ip_protocol(), (*req).request_payload().as_slice().as_ptr(), (*req).request_payload().as_slice().len(), now) } {
 //|                 ++it;
                 it = it.wrapping_add(1);
 //|                 continue;
@@ -1266,10 +1266,11 @@ impl tau_tracker {
 //|                 buf.add_uint64(conn_id);
                 buf.add_uint64(conn_id);
 //|                 buf.add(payload, payload_len);
-                buf.add(payload as *const c_void, payload_len);
+                // SAFETY: the caller passes a payload valid for payload_len bytes (maybe_send_request contract, as upstream's pointer and length).
+                buf.add_slice(unsafe { shim::slice_from_raw_parts(payload, payload_len) });
 //|
 //|                 sendto(ipp_enum, std::data(buf), std::size(buf));
-                self.sendto(ipp_enum, buf.data(), buf.size());
+                self.sendto(ipp_enum, buf.as_slice().as_ptr(), buf.as_slice().len());
 //|                 return true;
                 return true;
 //|             }
@@ -1511,7 +1512,8 @@ impl tr_announcer_udp_impl {
 //|         auto buf = PayloadBuffer{};
         let mut buf = PayloadBuffer::new();
 //|         buf.add(msg, msglen);
-        buf.add(msg as *const c_void, msglen);
+        // SAFETY: handle_message's caller passes msg valid for msglen bytes (upstream contract).
+        buf.add_slice(unsafe { shim::slice_from_raw_parts(msg, msglen) });
 //|         auto const action_id = static_cast<tau_action_t>(buf.to_uint32());
         let action_id = tau_action_t(buf.to_uint32() as u8);
 //|

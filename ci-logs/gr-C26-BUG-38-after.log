@@ -1,0 +1,6 @@
+test crates/libtransmission/src/file_posix.rs - file_posix::tr_sys_file_read_at_slice (line 1242) - compile fail ... ok
+test crates/libtransmission/src/file_posix.rs - file_posix::tr_sys_file_read_at_slice (line 1246) ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 1.00s
+test tests::bug38b_regress::bug38b_read_at_slice_is_bounded_by_the_subslice ... ok
+test tests::bug38b_regress::bug38b_slice_buffer_round_trip_matches_the_raw_paths ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 980 filtered out; finished in 0.00s

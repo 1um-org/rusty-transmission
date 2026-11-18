@@ -500,7 +500,7 @@ pub use crate::file_posix::tr_sys_file_read;
 //|     uint64_t offset,
 //|     uint64_t* bytes_read,
 //|     tr_error* error = nullptr);
-pub use crate::file_posix::{tr_sys_file_read_at, tr_sys_file_read_at_slice};
+pub use crate::file_posix::tr_sys_file_read_at_slice;
 //|
 //| /**
 //|  * @brief Portability wrapper for `write()`.

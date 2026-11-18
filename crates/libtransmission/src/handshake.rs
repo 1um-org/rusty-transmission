@@ -1680,7 +1680,7 @@ impl tr_handshake {
 //|
 //|     // send it
 //|     peer_io->write(outbuf, false);
-        (*peer_io).write::<u8>(&mut outbuf, false);
+        (*peer_io).write(&mut outbuf, false);
 //|
 //|     /* maybe de-encrypt our connection */
 //|     if (crypto_select_ == CryptoProvidePlaintext)
@@ -2016,7 +2016,7 @@ impl tr_handshake {
 //|     TR_ASSERT(std::size(msg) == HandshakeSize);
         TR_ASSERT!(msg.size() == tr_handshake::HandshakeSize);
 //|     io->write(msg, false);
-        io.write::<u8>(&mut msg, false);
+        io.write(&mut msg, false);
 //|     have_sent_bittorrent_handshake_ = true;
         self.have_sent_bittorrent_handshake_ = true;
 //|     return true;

@@ -1236,6 +1236,16 @@ pub fn tr_sys_file_read(handle: tr_sys_file_t, buffer: &mut [u8], mut bytes_read
 //|     tr_error* error)
 //| {
 // [deviation: file_posix.109]
+/// Positioned read into a slice: the slice length is the size, so the read cannot run past the buffer.
+/// The raw-pointer form `tr_sys_file_read_at` is gone (BUG-38, DISKIO-B13):
+///
+/// ```compile_fail
+/// use libtransmission::file_posix::tr_sys_file_read_at;
+/// ```
+///
+/// ```
+/// use libtransmission::file_posix::tr_sys_file_read_at_slice;
+/// ```
 pub fn tr_sys_file_read_at_slice(handle: tr_sys_file_t, buffer: &mut [u8], offset: u64, mut bytes_read: Option<&mut u64>, mut error: Option<&mut tr_error>) -> bool {
     let size: u64 = buffer.len() as u64;
 //|     TR_ASSERT(handle != TR_BAD_SYS_FILE);
@@ -1302,19 +1312,6 @@ pub fn tr_sys_file_read_at_slice(handle: tr_sys_file_t, buffer: &mut [u8], offse
 //| }
 }
 
-// Raw-pointer form of tr_sys_file_read_at, kept only for verify.rs (another track's unit).
-// DEFERRED: verify.rs:437 switch to tr_sys_file_read_at_slice, then drop this function.
-// [deviation: file_posix.109]
-pub fn tr_sys_file_read_at(handle: tr_sys_file_t, buffer: *mut c_void, size: u64, offset: u64, bytes_read: Option<&mut u64>, error: Option<&mut tr_error>) -> bool {
-    TR_ASSERT!(!buffer.is_null() || size == 0);
-    let buf: &mut [u8] = if size == 0 {
-        &mut []
-    } else {
-        // SAFETY: the caller guarantees buffer is valid for writes of `size` bytes (the old C-style contract); size != 0 so buffer is non-null.
-        unsafe { std::slice::from_raw_parts_mut(buffer as *mut u8, size as usize) }
-    };
-    return tr_sys_file_read_at_slice(handle, buf, offset, bytes_read, error);
-}
 //|
 //| bool tr_sys_file_write(tr_sys_file_t handle, void const* buffer, uint64_t size, uint64_t* bytes_written, tr_error* error)
 //| {

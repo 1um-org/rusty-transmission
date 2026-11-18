@@ -83,14 +83,7 @@ fn bug36_read_at_eof_sets_error() {
     let mut buf = [0u8; 16];
     let mut n = 0u64;
     let mut err = tr_error::new();
-    let ok = tr_sys_file_read_at(
-        fd,
-        buf.as_mut_ptr() as *mut std::ffi::c_void,
-        16,
-        100,
-        Some(&mut n),
-        Some(&mut err),
-    );
+    let ok = tr_sys_file_read_at_slice(fd, &mut buf[..16], 100, Some(&mut n), Some(&mut err));
     tr_sys_file_close(fd, None);
     assert!(!ok);
     assert!(err.operator_bool(), "EOF read must set an error");

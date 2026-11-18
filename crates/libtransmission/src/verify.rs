@@ -434,10 +434,10 @@ impl tr_verify_worker {
                 let mut num_read: u64 = 0;
 //|             if (tr_sys_file_read_at(fd, std::data(buffer), bytes_this_pass, file_pos, &num_read) && num_read > 0U)
 //|             {
-                if tr_sys_file_read_at(
+                // [deviation: file_posix.109]
+                if tr_sys_file_read_at_slice(
                     fd,
-                    buffer.as_mut_ptr() as *mut c_void,
-                    bytes_this_pass,
+                    &mut buffer[..bytes_this_pass as usize],
                     file_pos,
                     Some(&mut num_read),
                     None,
