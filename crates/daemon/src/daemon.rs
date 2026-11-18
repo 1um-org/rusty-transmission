@@ -12,7 +12,6 @@ use std::ffi::{c_char, c_int};
 //| #include <cstdio>
 // [no-equivalent: #include of C/C++ standard library]
 use libc;
-// [deviation: daemon.251] the libc crate has no `stderr` static; C's stderr comes from shim::strings::c_stderr_stream().
 //| #include <string>
 // [no-equivalent: #include of C++ standard library]
 //|
@@ -54,7 +53,7 @@ impl Default for tr_daemon {
             my_session_: std::ptr::null_mut(),
             log_file_name_: std::ptr::null(),
             ev_base_: std::ptr::null_mut(),
-            log_stream_: std::ptr::null_mut(),
+            log_stream_: LogSink::None,
         }
     }
 }
@@ -133,7 +132,14 @@ pub struct tr_daemon {
     my_session_: *mut tr_session,
     log_file_name_: *const c_char,
     pub(crate) ev_base_: *mut event_base,
-    log_stream_: *mut libc::FILE,
+    log_stream_: LogSink,
+}
+
+// [deviation: daemon.256] FILE* log_stream_ (nullptr, stderr or an fopen'd file) becomes a safe sink enum; the file is opened in append mode (fopen "a") and written unbuffered, one write per message, so the bytes and their order are unchanged.
+pub(crate) enum LogSink {
+    None,
+    Stderr,
+    File(std::fs::File),
 }
 use crate::*;
 use std::ffi::{c_short, c_void};
@@ -641,7 +647,7 @@ fn levelName(level: tr_log_level) -> &'static [u8] {
 //|     std::string_view filename,
 //|     long line)
 //| {
-fn printMessage(ostream: *mut libc::FILE, now: time_point<system_clock>, level: tr_log_level, name: &[u8], message: &[u8], filename: &[u8], line: i64) {
+fn printMessage(ostream: &LogSink, now: time_point<system_clock>, level: tr_log_level, name: &[u8], message: &[u8], filename: &[u8], line: i64) {
 //|     auto out = tr_strbuf<char, 2048U>{};
     // [deviation: daemon.104] tr_strbuf<char, 2048> replaced by a Vec<u8> (same bytes; the inline capacity is not reproduced)
     let mut out: Vec<u8> = Vec::new();
@@ -664,7 +670,7 @@ fn printMessage(ostream: *mut libc::FILE, now: time_point<system_clock>, level: 
 //|
 //|     if (ostream != nullptr)
 //|     {
-    if !ostream.is_null() {
+    if !matches!(ostream, LogSink::None) {
 //|         auto buf = std::array<char, 64>{};
         let mut buf = [0u8; 64];
 //|         auto const timestr = tr_logGetTimeStr(now, std::data(buf), std::size(buf));
@@ -672,12 +678,16 @@ fn printMessage(ostream: *mut libc::FILE, now: time_point<system_clock>, level: 
 //|         fmt::print(ostream, "[{:s}] {:s} {:s}\n", timestr, levelName(level), out.c_str());
         // [deviation: daemon.107] fmt::print to a FILE* replaced by bformat! and fwrite (libraries.md 5.1)
         let text = bformat!("[{}] {} {}\n", shim::B(timestr), shim::B(levelName(level)), shim::B(&out));
-        // SAFETY: ostream is the live FILE* given by the caller; text is a live buffer of text.len() bytes.
-        let written = unsafe { libc::fwrite(text.as_ptr() as *const c_void, 1, text.len(), ostream) };
         // D-1612: fmt::print throws on a failed write; the daemon exits non-zero instead.
-        // [deviation: daemon.254] D-1612: failed log-stream fwrite recorded for output_exit_code (BUG-50b)
-        if written != text.len() {
-            shim::strings::note_output_failure();
+        // [deviation: daemon.254] D-1612: failed log-stream write recorded for output_exit_code (BUG-50b)
+        match ostream {
+            LogSink::None => {}
+            LogSink::Stderr => shim::strings::c_stderr_write(&text),
+            LogSink::File(file) => {
+                if std::io::Write::write_all(&mut &*file, &text).is_err() {
+                    shim::strings::note_output_failure();
+                }
+            }
         }
 //|     }
     }
@@ -728,7 +738,7 @@ fn printMessage(ostream: *mut libc::FILE, now: time_point<system_clock>, level: 
 //|     std::string_view filename,
 //|     long line)
 //| {
-fn printMessage__2(ostream: *mut libc::FILE, level: tr_log_level, name: &[u8], message: &[u8], filename: &[u8], line: i64) {
+fn printMessage__2(ostream: &LogSink, level: tr_log_level, name: &[u8], message: &[u8], filename: &[u8], line: i64) {
 //|     printMessage(ostream, std::chrono::system_clock::now(), level, name, message, filename, line);
     printMessage(ostream, system_clock::now(), level, name, message, filename, line);
 //| }
@@ -736,7 +746,7 @@ fn printMessage__2(ostream: *mut libc::FILE, level: tr_log_level, name: &[u8], m
 //|
 //| void pumpLogMessages(FILE* log_stream)
 //| {
-fn pumpLogMessages(log_stream: *mut libc::FILE) {
+fn pumpLogMessages(log_stream: &LogSink) {
 //|     tr_log_message* list = tr_logGetQueue();
     let list: Vec<tr_log_message> = tr_logGetQueue_vec();
 //|
@@ -753,11 +763,12 @@ fn pumpLogMessages(log_stream: *mut libc::FILE) {
 //|     // 2. when running as a systemd unit, it's redirected to a socket
 //|     if (log_stream != stderr)
 //|     {
-    // [deviation: daemon.251] stderr is shim::strings::c_stderr_stream().
-    if log_stream != shim::strings::c_stderr_stream() {
+    // [deviation: daemon.256] the sink enum: stderr is LogSink::Stderr.
+    if !matches!(log_stream, LogSink::Stderr) {
 //|         fflush(log_stream);
-        // SAFETY: log_stream is the live FILE* given by the caller.
-        unsafe { libc::fflush(log_stream); }
+        if let LogSink::File(file) = log_stream {
+            let _ = std::io::Write::flush(&mut &*file);
+        }
 //|     }
     }
 //|
@@ -825,17 +836,18 @@ impl tr_daemon {
     // SAFETY: the caller passes the live tr_daemon (raw receiver, D-070..D-072, D-081); reopen_log_file is reached from parse_args and reconfigure, so no reference into the struct is held by this function across any call.
     unsafe fn reopen_log_file(this: *mut tr_daemon, filename: *const c_char) -> bool {
 //|     auto* const old_stream = log_stream_;
-    // SAFETY: this is the live tr_daemon the caller passed; the read is a short place expression.
-    let old_stream: *mut libc::FILE = unsafe { (*this).log_stream_ };
+    // [deviation: daemon.256] the old sink is replaced below with std::mem::replace; dropping a File closes it (fclose).
 //|
 //|     auto* new_stream = std::fopen(filename, "a");
-    // SAFETY: filename is the NUL-terminated path the caller passed, valid for this call; "a" is a literal.
-    let new_stream: *mut libc::FILE = unsafe { libc::fopen(filename, c"a".as_ptr()) };
+    // [deviation: daemon.256] fopen(filename, "a") becomes OpenOptions append+create (same flags, mode 0666 before umask).
+    // SAFETY: filename is the NUL-terminated path the caller passed, valid for this call.
+    let path_bytes = unsafe { std::ffi::CStr::from_ptr(filename) }.to_bytes();
+    let new_stream = std::fs::OpenOptions::new().append(true).create(true).open(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(path_bytes));
 //|     if (new_stream == nullptr)
 //|     {
-    if new_stream.is_null() {
+    if let Err(open_err) = &new_stream {
 //|         auto const err = errno;
-        let err = shim::errno();
+        let err = open_err.raw_os_error().unwrap_or(0);
 //|         auto const errmsg = fmt::format(
 //|             "Couldn't open '{path}': {error} ({error_code})",
 //|             fmt::arg("path", filename),
@@ -856,15 +868,14 @@ impl tr_daemon {
 //|
 //|     log_stream_ = new_stream;
     // SAFETY: this is the live tr_daemon the caller passed; the write is a short place expression.
-    unsafe { (*this).log_stream_ = new_stream; }
+    let old_stream = unsafe { std::mem::replace(&mut (*this).log_stream_, LogSink::File(new_stream.unwrap())) };
 //|
 //|     if (old_stream != nullptr && old_stream != stderr)
 //|     {
-    // [deviation: daemon.251] stderr is shim::strings::c_stderr_stream().
-    if !old_stream.is_null() && old_stream != shim::strings::c_stderr_stream() {
+    // [deviation: daemon.256] a File old sink is closed when dropped; Stderr and None are not.
+    if let LogSink::File(_) = old_stream {
 //|         fclose(old_stream);
-        // SAFETY: old_stream was opened by an earlier reopen_log_file call and is not used after this close.
-        unsafe { libc::fclose(old_stream) };
+        drop(old_stream);
 //|     }
     }
 //|
@@ -928,7 +939,7 @@ impl tr_daemon {
     pub unsafe fn periodic_update(this: *mut tr_daemon) {
 //|     pumpLogMessages(log_stream_);
     // SAFETY: this is the live tr_daemon the caller passed; the read is a short place expression.
-    pumpLogMessages(unsafe { (*this).log_stream_ });
+    pumpLogMessages(unsafe { &(*this).log_stream_ });
 //|     report_status();
     // SAFETY: this is the live tr_daemon the caller passed and no reference into it is held here.
     unsafe { tr_daemon::report_status(this); }
@@ -1698,7 +1709,7 @@ impl tr_daemon {
             let errmsg = libtransmission::shim::fmt_runtime(__!(b"Couldn't initialize daemon: {error} ({error_code})"), &[("error", &libtransmission::shim::B(&tr_strerror(error_code))), ("error_code", &error_code)]);
 //|         printMessage(log_stream_, TR_LOG_ERROR, MyName, errmsg, __FILE__, __LINE__);
             // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
-            printMessage__2(unsafe { (*this).log_stream_ }, TR_LOG_ERROR, MyName, &errmsg, file!().as_bytes(), line!() as i64);
+            printMessage__2(unsafe { &(*this).log_stream_ }, TR_LOG_ERROR, MyName, &errmsg, file!().as_bytes(), line!() as i64);
 //|         cleanup_signals(sig_ev);
             release_early_exit(this, sig_ev);
 //|         return 1;
@@ -1733,7 +1744,7 @@ impl tr_daemon {
 //|             __LINE__);
 // [deviation: daemon.202]
             // SAFETY: this is the live tr_daemon the caller passed; log_stream_ and config_dir_ are read as short place expressions.
-            printMessage__2(unsafe { (*this).log_stream_ }, TR_LOG_INFO, MyName, &libtransmission::shim::fmt_runtime(__!(b"Waiting for another process to release '{path}'"), &[("path", &libtransmission::shim::B(unsafe { &(*this).config_dir_ }))]), file!().as_bytes(), line!() as i64);
+            printMessage__2(unsafe { &(*this).log_stream_ }, TR_LOG_INFO, MyName, &libtransmission::shim::fmt_runtime(__!(b"Waiting for another process to release '{path}'"), &[("path", &libtransmission::shim::B(unsafe { &(*this).config_dir_ }))]), file!().as_bytes(), line!() as i64);
 //|
 //|         do
 //|         {
@@ -1771,7 +1782,7 @@ impl tr_daemon {
             let errmsg = libtransmission::shim::fmt_runtime(__!(b"Another process is already using '{path}'."), &[("path", &libtransmission::shim::B(unsafe { &(*this).config_dir_ }))]);
 //|         printMessage(log_stream_, TR_LOG_ERROR, MyName, errmsg, __FILE__, __LINE__);
             // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
-            printMessage__2(unsafe { (*this).log_stream_ }, TR_LOG_ERROR, MyName, &errmsg, file!().as_bytes(), line!() as i64);
+            printMessage__2(unsafe { &(*this).log_stream_ }, TR_LOG_ERROR, MyName, &errmsg, file!().as_bytes(), line!() as i64);
 //|         tr_sessionClose(session, 1);
             tr_sessionClose(session, 1);
 //|         cleanup_signals(sig_ev);
@@ -1799,7 +1810,7 @@ impl tr_daemon {
             const Errmsg: &[u8] = b"Unreachable code, please file a bug report";
 //|         printMessage(log_stream_, TR_LOG_ERROR, MyName, Errmsg, __FILE__, __LINE__);
             // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
-            printMessage__2(unsafe { (*this).log_stream_ }, TR_LOG_ERROR, MyName, Errmsg, file!().as_bytes(), line!() as i64);
+            printMessage__2(unsafe { &(*this).log_stream_ }, TR_LOG_ERROR, MyName, Errmsg, file!().as_bytes(), line!() as i64);
 //|         return 1;
             tr_sessionClose(session, 1);
             release_early_exit(this, sig_ev);
@@ -2072,7 +2083,7 @@ impl tr_daemon {
         tr_sessionClose(unsafe { (*this).my_session_ }, 15); // default argument of tr_sessionClose (transmission.h:258)
 //|     pumpLogMessages(log_stream_);
         // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
-        pumpLogMessages(unsafe { (*this).log_stream_ });
+        pumpLogMessages(unsafe { &(*this).log_stream_ });
 //|     printf(" done.\n");
         // [deviation: daemon.254] printf to C stdout becomes bprint! (the same C stdout stream, D-045); a failed write is recorded for output_exit_code
         bprint!(" done.\n");
@@ -2137,10 +2148,10 @@ impl tr_daemon {
 //|
 //|     if (*foreground && log_stream_ == nullptr)
 //|     {
-        if *foreground && self.log_stream_.is_null() {
+        if *foreground && matches!(self.log_stream_, LogSink::None) {
 //|         log_stream_ = stderr;
-            // [deviation: daemon.251] stderr is shim::strings::c_stderr_stream().
-            self.log_stream_ = shim::strings::c_stderr_stream();
+            // [deviation: daemon.256] stderr is LogSink::Stderr.
+            self.log_stream_ = LogSink::Stderr;
 //|     }
         }
 //|
@@ -2169,7 +2180,7 @@ impl tr_daemon {
 // [deviation: daemon.212]
         let errmsg = bformat!("Couldn't daemonize: {} ({})", libtransmission::shim::B(error.message()), error.code());
 //|     printMessage(log_stream_, TR_LOG_ERROR, MyName, errmsg, __FILE__, __LINE__);
-        printMessage__2(self.log_stream_, TR_LOG_ERROR, MyName, &errmsg, file!().as_bytes(), line!() as i64);
+        printMessage__2(&self.log_stream_, TR_LOG_ERROR, MyName, &errmsg, file!().as_bytes(), line!() as i64);
 //| }
     }
 }

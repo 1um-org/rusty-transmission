@@ -398,8 +398,6 @@ pub fn sv_find_last_not_of(sv: &[u8], chars: &[u8]) -> usize {
 extern "C" {
     #[cfg_attr(target_os = "macos", link_name = "__stdoutp")]
     static stdout: *mut libc::FILE;
-    #[cfg_attr(target_os = "macos", link_name = "__stderrp")]
-    static stderr: *mut libc::FILE;
 }
 
 static OUTPUT_FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -413,12 +411,6 @@ pub fn c_stdout_stream() -> *mut libc::FILE {
 /// `fflush(stdout)`; a failure is ignored here and surfaces through `output_exit_code`.
 pub fn c_stdout_flush() {
     let _ = c_stdout_write_impl(true, b"");
-}
-
-/// The C `stderr` stream (`FILE*`), for code that holds a `FILE*` log stream and compares it with stderr.
-pub fn c_stderr_stream() -> *mut libc::FILE {
-    // SAFETY: reading the C `stderr` global is sound; the stream is never closed here.
-    unsafe { stderr }
 }
 
 fn failed_write_error() -> std::io::Error {

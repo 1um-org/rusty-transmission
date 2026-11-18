@@ -15,11 +15,6 @@ use std::ffi::c_int;
 //| #include <cstdint> // int64_t
 // [no-equivalent: #include of C/C++ standard library]
 use libc;
-// [deviation: show.251] the libc crate has no `stdout` static; C's stdout is declared here (as create.001 does), used by `fflush(stdout)` and `fputc`.
-extern "C" {
-    #[cfg_attr(target_os = "macos", link_name = "__stdoutp")]
-    static stdout: *mut libc::FILE;
-}
 //| #include <cstdio>
 // [no-equivalent: #include of C/C++ standard library]
 //| #include <cstdlib>
@@ -663,8 +658,7 @@ fn doScrape(metainfo: &tr_torrent_metainfo) {
 //|         fmt::print("{:s} ... ", scrape_url);
         bprint!("{} ... ", shim::B(scrape_url.sv()));
 //|         fflush(stdout);
-        // SAFETY: stdout is the C standard output stream, valid for the life of the process.
-        unsafe { libc::fflush(stdout) };
+        shim::strings::c_stdout_flush();
 //|
 //|         // execute the http scrape
         // execute the http scrape
@@ -892,8 +886,7 @@ fn tr_main(args: &[&std::ffi::CStr]) -> i32 {
 //|             fmt::print("\n");
             bprint!("\n");
 //|             fflush(stdout);
-            // SAFETY: stdout is the C standard output stream, valid for the life of the process.
-            unsafe { libc::fflush(stdout) };
+            shim::strings::c_stdout_flush();
 //|         }
         }
 //|
@@ -917,9 +910,8 @@ fn tr_main(args: &[&std::ffi::CStr]) -> i32 {
 //|     /* cleanup */
     // cleanup
 //|     putc('\n', stdout);
-    // [deviation: show.184] putc macro becomes libc::fputc on stdout (same stream)
-    // SAFETY: stdout is the C standard output stream, valid for the life of the process.
-    unsafe { libc::fputc(b'\n' as i32, stdout) };
+    // [deviation: show.184] putc macro becomes shim::strings::c_stdout_write on stdout (same stream: shim stdout is C stdio, D-045)
+    shim::strings::c_stdout_write(b"\n");
 //|     return EXIT_SUCCESS;
     return libc::EXIT_SUCCESS;
 //| }
