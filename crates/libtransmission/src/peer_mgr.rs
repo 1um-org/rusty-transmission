@@ -4801,7 +4801,7 @@ return peers.iter().filter(|peer| (*(peer.get_unsized() as *mut dyn tr_peer__vir
 //| void tr_peerMgrTorrentAvailability(tr_torrent const* tor, int8_t* tab, unsigned int n_tabs)
 //| {
 pub fn tr_peerMgrTorrentAvailability(tor: &tr_torrent, tab: &mut [i8]) {
-// BUG-55b: a reference and a slice replace the raw pointers; an empty slice returns early (no null from_raw_parts).
+// [deviation: peer_mgr.666] BUG-55b: a reference and a slice replace the raw pointers; an empty slice returns early (no null from_raw_parts).
 if tab.is_empty() { return; }
 let n_tabs: u32 = tab.len() as u32;
 let tor: *const tr_torrent = tor;

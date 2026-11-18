@@ -348,7 +348,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `session.rs:199, 365, 387, 486, 708, 792-819, 3880, 3939, 4399-7917, 5603, 6817-6828`; callers in rpcimpl, daemon, utils, tests.
 - Low (mechanical; count-unsafe grows by the `unsafe fn` markers: recorded exception, removed by RW-17) · G0 (+`compile_fail` doctest) · BUG-15a · n · haiku · M
 
-### BUG-55b peer_mgr facade soundness, step 1: PM-B9 (step 2 = RW-15)
+### BUG-55b peer_mgr facade soundness, step 1: PM-B9 (step 2 = RW-15) (done, C40)
 - What: mark the ~30 raw-pointer `pub fn`s `unsafe fn` with `# Safety`; `tr_peerMgrTorrentAvailability(&tr_torrent, &mut [i8])`, `tr_peerMgrAddPex(.., &[tr_pex])` now (slice versions are local).
 - Where: `peer_mgr.rs:1486, 1999, 2183, 2474-6629` (list in PM-B9).
 - Low · G0 · BUG-41 · n · haiku · S

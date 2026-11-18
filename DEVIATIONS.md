@@ -2073,3 +2073,4 @@ DEV torrent_ctor.106 | crates/libtransmission/src/torrent_ctor.rs | 1, 597, 720 
 WITHDRAWN torrent.554 | superseded by torrent.592 (BUG-13): the setme_state store is an AtomicI32 store on the same lines; tag lines moved to torrent.592
 WITHDRAWN torrent.353 | superseded by torrent.593 (BUG-13): tr_torrentPeers returns a Box slice, no thin pointer; tag moved to torrent.593
 WITHDRAWN torrent_ctor.102 | superseded by torrent_ctor.106 (BUG-13): tr_ctorFree takes the owned Box, the null guard is gone; tag moved to torrent_ctor.106
+DEV peer_mgr.666 | crates/libtransmission/src/peer_mgr.rs | 4803-4805 | p6-fix | libtransmission/peer-mgr.cc:1735 | BUG-55b: an empty availability slice returns early instead of building a slice from a null pointer with length 0; observable result is unchanged (no tab writes, no torrent access).
