@@ -26,6 +26,8 @@ TEST!(
     Bug07Regress,
     set_parent_refuses_a_cycle_deeper_than_one_level,
     {
+        // locals drop in reverse order: `d` is declared first so it outlives `c`, which is moved under it below
+        let mut d = tr_bandwidth::new(None, false);
         let mut a = tr_bandwidth::new(None, false);
         let mut b = tr_bandwidth::new(Some(&mut *a), false);
         let mut c = tr_bandwidth::new(Some(&mut *b), false);
@@ -36,7 +38,6 @@ TEST!(
         EXPECT_EQ!(c.clamp(TR_UP, 10), 10usize);
         c.notify_bandwidth_consumed(TR_UP, 10, false, 5);
         // a legal move still works
-        let mut d = tr_bandwidth::new(None, false);
         c.set_parent(Some(&mut *d));
         EXPECT_TRUE!(c.is_parented());
     }
