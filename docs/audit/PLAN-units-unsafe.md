@@ -61,11 +61,13 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: `enum Handle { None, Tcp(fd), Utp(NonNull<UTPSocket>) }` with `Drop`, plain moves, `try_read/try_write -> Result`; peer_io: `&tr_session` once per fn, fully built object before sharing (`new_cyclic`), `utp_error_code_names.get(..)`, no `Box::into_raw` round trip.
 - Where: `peer_socket.rs` (14 sites); `peer_io.rs:914-1254, 1446, 927-993, 1942, 2068, 2112`.
 - Removes ~11 + ~28. Low-medium · G0, GPe, GS (tcp+utp), handshake_test, peer_msgs_test · BUG-08, UNS-04 · n (peer_io) · sonnet · M
+- Status (A52, D-5800): done as far as the re-entrant peer_io sites allow (review fix-up 72bb8426 restores Box::into_raw in new() for provenance). Unsafe: peer_socket.rs 14 -> 2 (utp_write FFI, utp half of Drop); peer_io.rs 52 -> 45 (43 before fix-up, +2 from it); crate total 3437 -> 3387 with UNS-09b. Deferred: tr_peerIo re-entrant try_read/try_write, callbacks, create flush callback and from_box_cyclic (RW-14/15, D-075(e), D-088); unique_lock provenance sites (D-080/D-081); other event_*/utp_* calls are FFI.
 
 ### UNS-09b peer_msgs local + peer tests (peer-wire items 6, 7)
 - What: spans as slices, compact codecs on slices, `tr_variantDict*` returning references, `CStr::from_bytes_until_nul`, `&buf[..len]`, pex timer with `weak_this`, `new_cyclic` constructors, remove nested `unsafe`; tests on `UnixStream::pair`, `Arc<Mutex<..>>`, safe `torrent_hash()`.
 - Where: `peer_msgs.rs:1043-1396, 2347-2349, 2589-3097, 3912, 4149-4152, 4423, 4671, 4718`; `tests/handshake_test.rs`; `tests/peer_msgs_test.rs:41-118`.
 - Removes ~30 + ~45 tests. Low · G0, GPe, GS · BUG-04, BUG-31, UNS-09a · n · sonnet · M
+- Status (A52, D-5801): done for peer_msgs.rs and the peer tests. Unsafe: peer_msgs.rs 84 -> 72; tests/handshake_test.rs 26 -> 11; tests/peer_msgs_test.rs 12 -> 8. Deferred: tor_/io_/session back-pointer derefs and the constructor Box::into_raw (D-075(e), D-084, D-089, RW-14/15); unsafe fn raw-receiver methods (re-entrancy by design); SharedPtr<dyn tr_peerMsgs__virtual> and pex timer this_ptr (RW-14/15); new_cyclic constructors (D-088); tr_peerMgrGetNextRequests, tr_peerMgrAddPex, set_metadata_piece (peer_mgr.rs/torrent.rs signatures).
 
 ### UNS-10 announcer local (announcer items 3, 4, 7, 9, 11, 12)
 - What: `scrape_info` as URL key + `currentTracker -> Option<&..>`; `trackerView` copies via `copy_from_slice`; `Rc<RefCell<tau_announce_data>>`; DNS via `std::net::ToSocketAddrs` with family filter (same first address); `announce_list` slice `set`, `tr_url_parsed_t` offsets; tests: safe byte accessors, `ss_family`.
