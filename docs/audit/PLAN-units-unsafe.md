@@ -112,6 +112,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: compact node save/load over slices + `chunks_exact`; one `CPlain::zeroed()` in a shared `sys_net` module (moves the duplicated `sys_*` wrappers of tr_udp/tr_lpd there, DRY); RAII `AddrInfo` or `ToSocketAddrs`; one checked `&mut tr_session` per UDP/uTP callback; `info_hash_str: [u8; 40]`; tests with `Rc<Cell<_>>` and counts structs.
 - Where: `tr_dht.rs:574-1244, 1402-1417`; `tr_udp.rs:55-117, 232, 269-357`; `tr_lpd.rs:71, 196-262, 249`; `tr_utp.rs:150, 176, 323`; `timer_ev.rs:194`; tests `dht_test`, `lpd_test`, `timer_test`.
 - Removes ~45 + ~29 tests. Low · G0, GL (`dht`), GS (u7-dht-*, u7-lpd-*, utp) · BUG-43a, BUG-43b, BUG-31 · n (tr_udp/tr_lpd) · sonnet · M
+- Status (A38, D-4420): timer hunk done (tests/timer_test.rs unsafe 16 -> 2, TOTAL 3428); left: lpd info_hash_str (session.rs), announcer_udp Mediator sendto (BUG-43b rest), per handover/coord-36.md.
 
 ### UNS-17b port forwarding + utils_ev (dht-udp R5, upnp/natpmp rows)
 - What: `EvOwned<T: EvFree>(NonNull<T>)`, delete `release()`; upnp `cstr()` helper, handle `Option<Box<tr_upnp>>`; `getNatStateStr -> &'static str`; natpmp `log_val(&'static str)` and decode once (natpmp port itself is UNS-21).
