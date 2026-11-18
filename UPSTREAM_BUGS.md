@@ -1067,3 +1067,10 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 - JSON-B7: fixed in audit (BUG-32, D-3731). A u64 above i64::MAX wrapped negative; JSON now stores a double and Val saturates. Tests bug32_json_u64_above_i64_max_is_positive_double, bug32_val_u64_saturates. DEV variant_json.017, variant.008.
 - UB-variant_benc-001: fixed in audit (BUG-32, D-3731). write_real asserted that a double fits 64 bytes; it now formats into a heap buffer. Test bug32_benc_write_huge_and_nonfinite_doubles. DEV variant_benc.011.
 - X-DEBUG-ASSERTS: fixed in audit (BUG-32, D-3731). The JSON empty-key TR_ASSERT is removed; the duplicate-key assert is relaxed (BUG-34). Test bug32_json_duplicate_and_empty_keys_do_not_assert. DEV variant_json.018, variant_json.016.
+
+## Fixed in audit (BUG-51a)
+- A14-B1: fixed in audit (BUG-51a). An empty `-r` needle looped forever; it is now rejected in parseCommandLine, and replaceSubstr returns the input for an empty needle. Test bug51a_edit_empty_needle_is_rejected. DEV edit.301.
+- A14-B2 (rest): fixed in audit (BUG-51a). The scrape wait had no predicate and the callback wrote through raw pointers; the response now travels over mpsc, and the inverted `otop` check is fixed. The NUL part is BUG-34 (DEV quark.002); the hash compare is raw. Tests bug51a_scrape_valid_body_with_nul_hash_prints_counts, bug51a_scrape_bad_body_prints_error_without_panic. DEV show.252, show.253, show.254.
+- A14-B11: fixed in audit (BUG-51a). The -s scaling wrapped modulo 2^32; it is now checked. Test bug51a_create_piece_size_overflow_is_rejected. DEV create.251.
+- UB-utils-003: fixed in audit (BUG-51a). Inverted parse check and condvar without predicate. DEV show.252, show.253.
+- UB-show-300: fixed in audit (BUG-51a) by inspection: `<` instead of `<=` in compareSecondField. The tie test bug51a_show_bytes_sort_with_ties_is_deterministic passes before and after; it is a guard only. DEV show.255.
