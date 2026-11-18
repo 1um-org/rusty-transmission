@@ -227,7 +227,7 @@ use crate::shim::{cstr_to_sv, B};
 // [no-equivalent: anonymous namespace; items are private]
 //| void log_val(char const* func, int ret)
 //| {
-fn log_val(func: *const c_char, ret: i32) {
+fn log_val(func: &'static str, ret: i32) {
 //|     if (ret == NATPMP_TRYAGAIN)
 //|     {
     if ret == NATPMP_TRYAGAIN {
@@ -241,8 +241,7 @@ fn log_val(func: *const c_char, ret: i32) {
     if ret >= 0 {
 //|         tr_logAddDebug(fmt::format("{} succeeded ({})", func, ret));
         // [deviation: port_forwarding_natpmp.001]
-        // SAFETY: func is a NUL-terminated C string passed by the caller
-        let func_s = B(unsafe { cstr_to_sv(func) });
+        let func_s = B(func.as_bytes());
         tr_logAddDebug!(bformat!("{} succeeded ({})", func_s, ret));
 //|     }
 //|     else
@@ -257,8 +256,7 @@ fn log_val(func: *const c_char, ret: i32) {
 //|                 errno,
 //|                 tr_strerror(errno)));
         // [deviation: port_forwarding_natpmp.002]
-        // SAFETY: func is a NUL-terminated C string passed by the caller
-        let func_s = B(unsafe { cstr_to_sv(func) });
+        let func_s = B(func.as_bytes());
         // SAFETY: strnatpmperr returns a static NUL-terminated message
         let natpmp_msg = B(unsafe { cstr_to_sv(strnatpmperr(ret)) });
         let errno_val = shim::errno();
@@ -308,12 +306,12 @@ impl tr_natpmp {
             // SAFETY: natpmp_ is a field of this object and initnatpmp only writes to it
             let mut val = unsafe { initnatpmp(&mut self.natpmp_ as *mut natpmp_t, 0, 0) };
 //|         log_val("initnatpmp", val);
-            log_val(c"initnatpmp".as_ptr(), val);
+            log_val("initnatpmp", val);
 //|         val = sendpublicaddressrequest(&natpmp_);
             // SAFETY: natpmp_ was initialised by initnatpmp above
             val = unsafe { sendpublicaddressrequest(&mut self.natpmp_ as *mut natpmp_t) };
 //|         log_val("sendpublicaddressrequest", val);
-            log_val(c"sendpublicaddressrequest".as_ptr(), val);
+            log_val("sendpublicaddressrequest", val);
 //|         state_ = val < 0 ? State::Err : State::RecvPub;
             self.state_ = if val < 0 { tr_natpmp__State::Err } else { tr_natpmp__State::RecvPub };
 //|         has_discovered_ = true;
@@ -333,7 +331,7 @@ impl tr_natpmp {
             // SAFETY: natpmp_ is initialised and response is a live local
             let val = unsafe { readnatpmpresponseorretry(&mut self.natpmp_ as *mut natpmp_t, &mut response as *mut natpmpresp_t) };
 //|         log_val("readnatpmpresponseorretry", val);
-            log_val(c"readnatpmpresponseorretry".as_ptr(), val);
+            log_val("readnatpmpresponseorretry", val);
 //|
 //|         if (val >= 0)
 //|         {
@@ -383,7 +381,7 @@ impl tr_natpmp {
             // [deviation: port_forwarding_natpmp.007]
             let val = unsafe { sendnewportmappingrequest(&mut self.natpmp_ as *mut natpmp_t, NATPMP_PROTOCOL_TCP as i32, self.local_port_.host(), self.advertised_port_.host(), 0) };
 //|         log_val("sendnewportmappingrequest", val);
-            log_val(c"sendnewportmappingrequest".as_ptr(), val);
+            log_val("sendnewportmappingrequest", val);
 //|         state_ = val < 0 ? State::Err : State::RecvUnmap;
             self.state_ = if val < 0 { tr_natpmp__State::Err } else { tr_natpmp__State::RecvUnmap };
 //|         setCommandTime();
@@ -401,7 +399,7 @@ impl tr_natpmp {
             // SAFETY: natpmp_ is initialised and resp is a live local
             let val = unsafe { readnatpmpresponseorretry(&mut self.natpmp_ as *mut natpmp_t, &mut resp as *mut natpmpresp_t) };
 //|         log_val("readnatpmpresponseorretry", val);
-            log_val(c"readnatpmpresponseorretry".as_ptr(), val);
+            log_val("readnatpmpresponseorretry", val);
 //|
 //|         if (val >= 0)
 //|         {
@@ -458,7 +456,7 @@ impl tr_natpmp {
             // [deviation: port_forwarding_natpmp.007]
             let val = unsafe { sendnewportmappingrequest(&mut self.natpmp_ as *mut natpmp_t, NATPMP_PROTOCOL_TCP as i32, local_port.host(), local_port.host(), Self::LifetimeSecs) };
 //|         log_val("sendnewportmappingrequest", val);
-            log_val(c"sendnewportmappingrequest".as_ptr(), val);
+            log_val("sendnewportmappingrequest", val);
 //|         state_ = val < 0 ? State::Err : State::RecvMap;
             self.state_ = if val < 0 { tr_natpmp__State::Err } else { tr_natpmp__State::RecvMap };
 //|         setCommandTime();
@@ -476,7 +474,7 @@ impl tr_natpmp {
             // SAFETY: natpmp_ is initialised and resp is a live local
             let val = unsafe { readnatpmpresponseorretry(&mut self.natpmp_ as *mut natpmp_t, &mut resp as *mut natpmpresp_t) };
 //|         log_val("readnatpmpresponseorretry", val);
-            log_val(c"readnatpmpresponseorretry".as_ptr(), val);
+            log_val("readnatpmpresponseorretry", val);
 //|
 //|         if (val >= 0)
 //|         {

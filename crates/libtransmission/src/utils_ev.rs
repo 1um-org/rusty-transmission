@@ -1,5 +1,5 @@
 use crate::*;
-use std::ffi::{c_char, c_void};
+use std::ptr::NonNull;
 //@ upstream: libtransmission/utils-ev.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -40,42 +40,8 @@ pub mod evhelpers {
 pub struct EventBaseDeleter;
 //|
 //| using evbase_unique_ptr = std::unique_ptr<struct event_base, EventBaseDeleter>;
-#[repr(C)]
-pub struct evbase_unique_ptr {
-    ptr_: *mut event_base,
-}
 // [deviation: utils_ev.001]
-impl evbase_unique_ptr {
-    pub fn new(ptr: *mut event_base) -> Self {
-        Self { ptr_: ptr }
-    }
-    pub fn get(&self) -> *mut event_base {
-        self.ptr_
-    }
-    pub fn release(&mut self) -> *mut event_base {
-        std::mem::replace(&mut self.ptr_, std::ptr::null_mut())
-    }
-    pub fn reset(&mut self, ptr: *mut event_base) {
-        let old = std::mem::replace(&mut self.ptr_, ptr);
-        if !old.is_null() {
-            // SAFETY: old was owned by this guard and is a live event_base; the deleter is the one upstream names.
-            EventBaseDeleter.operator_call(unsafe { old.as_mut() });
-        }
-    }
-}
-impl Default for evbase_unique_ptr {
-    fn default() -> Self {
-        Self::new(std::ptr::null_mut())
-    }
-}
-impl Drop for evbase_unique_ptr {
-    fn drop(&mut self) {
-        if !self.ptr_.is_null() {
-            // SAFETY: ptr_ is owned by this guard and is a live event_base; unique_ptr runs the deleter only on non-null.
-            EventBaseDeleter.operator_call(unsafe { self.ptr_.as_mut() });
-        }
-    }
-}
+pub type evbase_unique_ptr = EvOwned<event_base>;
 //|
 //| struct EventDeleter
 //| {
@@ -85,42 +51,8 @@ impl Drop for evbase_unique_ptr {
 pub struct EventDeleter;
 //|
 //| using event_unique_ptr = std::unique_ptr<struct event, EventDeleter>;
-#[repr(C)]
-pub struct event_unique_ptr {
-    ptr_: *mut event,
-}
 // [deviation: utils_ev.002]
-impl event_unique_ptr {
-    pub fn new(ptr: *mut event) -> Self {
-        Self { ptr_: ptr }
-    }
-    pub fn get(&self) -> *mut event {
-        self.ptr_
-    }
-    pub fn release(&mut self) -> *mut event {
-        std::mem::replace(&mut self.ptr_, std::ptr::null_mut())
-    }
-    pub fn reset(&mut self, ptr: *mut event) {
-        let old = std::mem::replace(&mut self.ptr_, ptr);
-        if !old.is_null() {
-            // SAFETY: old was owned by this guard and is a live event; the deleter is the one upstream names.
-            EventDeleter.operator_call(unsafe { old.as_mut() });
-        }
-    }
-}
-impl Default for event_unique_ptr {
-    fn default() -> Self {
-        Self::new(std::ptr::null_mut())
-    }
-}
-impl Drop for event_unique_ptr {
-    fn drop(&mut self) {
-        if !self.ptr_.is_null() {
-            // SAFETY: ptr_ is owned by this guard and is a live event; unique_ptr runs the deleter only on non-null.
-            EventDeleter.operator_call(unsafe { self.ptr_.as_mut() });
-        }
-    }
-}
+pub type event_unique_ptr = EvOwned<event>;
 //|
 //| struct EvhttpDeleter
 //| {
@@ -130,44 +62,61 @@ impl Drop for event_unique_ptr {
 pub struct EvhttpDeleter;
 //|
 //| using evhttp_unique_ptr = std::unique_ptr<struct evhttp, EvhttpDeleter>;
-#[repr(C)]
-pub struct evhttp_unique_ptr {
-    ptr_: *mut evhttp,
-}
 // [deviation: utils_ev.003]
-impl evhttp_unique_ptr {
-    pub fn new(ptr: *mut evhttp) -> Self {
-        Self { ptr_: ptr }
-    }
-    pub fn get(&self) -> *mut evhttp {
-        self.ptr_
-    }
-    pub fn release(&mut self) -> *mut evhttp {
-        std::mem::replace(&mut self.ptr_, std::ptr::null_mut())
-    }
-    pub fn reset(&mut self, ptr: *mut evhttp) {
-        let old = std::mem::replace(&mut self.ptr_, ptr);
-        if !old.is_null() {
-            // SAFETY: old was owned by this guard and is a live evhttp; the deleter is the one upstream names.
-            EvhttpDeleter.operator_call(unsafe { old.as_mut() });
-        }
-    }
-}
-impl Default for evhttp_unique_ptr {
-    fn default() -> Self {
-        Self::new(std::ptr::null_mut())
-    }
-}
-impl Drop for evhttp_unique_ptr {
-    fn drop(&mut self) {
-        if !self.ptr_.is_null() {
-            // SAFETY: ptr_ is owned by this guard and is a live evhttp; unique_ptr runs the deleter only on non-null.
-            EvhttpDeleter.operator_call(unsafe { self.ptr_.as_mut() });
-        }
-    }
-}
+pub type evhttp_unique_ptr = EvOwned<evhttp>;
 //|
 //| } // namespace libtransmission::evhelpers
+
+/// A libevent object freed by its upstream deleter.
+pub trait EvFree: Sized {
+    fn free(this: &mut Self);
+}
+impl EvFree for event_base {
+    fn free(this: &mut Self) {
+        EventBaseDeleter.operator_call(Some(this));
+    }
+}
+impl EvFree for event {
+    fn free(this: &mut Self) {
+        EventDeleter.operator_call(Some(this));
+    }
+}
+impl EvFree for evhttp {
+    fn free(this: &mut Self) {
+        EvhttpDeleter.operator_call(Some(this));
+    }
+}
+
+/// Owning handle (the C++ `unique_ptr<T, Deleter>`): empty or one live libevent object.
+pub struct EvOwned<T: EvFree>(Option<NonNull<T>>);
+impl<T: EvFree> EvOwned<T> {
+    pub fn new(ptr: *mut T) -> Self {
+        Self(NonNull::new(ptr))
+    }
+    pub fn get(&self) -> *mut T {
+        self.0.map_or(std::ptr::null_mut(), NonNull::as_ptr)
+    }
+    pub fn reset(&mut self, ptr: *mut T) {
+        let old = std::mem::replace(&mut self.0, NonNull::new(ptr));
+        Self::free_old(old);
+    }
+    fn free_old(old: Option<NonNull<T>>) {
+        if let Some(mut p) = old {
+            // SAFETY: p was owned by this handle and is a live libevent object; it is freed once, here.
+            T::free(unsafe { p.as_mut() });
+        }
+    }
+}
+impl<T: EvFree> Default for EvOwned<T> {
+    fn default() -> Self {
+        Self(None)
+    }
+}
+impl<T: EvFree> Drop for EvOwned<T> {
+    fn drop(&mut self) {
+        Self::free_old(self.0.take());
+    }
+}
 }
 
 //@ upstream: libtransmission/utils-ev.cc

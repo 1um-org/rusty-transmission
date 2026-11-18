@@ -122,8 +122,7 @@ use crate::port_forwarding_upnp::*;
 use crate::tr_assert::*;
 //| #include "libtransmission/utils.h" // for _()
 use crate::utils::*;
-use crate::shim::{cstr_to_sv, milliseconds, minutes, seconds, B};
-use std::ffi::c_char;
+use crate::shim::{milliseconds, minutes, seconds, B};
 //|
 //| struct tr_upnp;
 // [no-equivalent: forward declaration]
@@ -149,7 +148,7 @@ impl tr_port_forwarding_impl {
             do_port_check_: false,
             natpmp_state_: TR_PORT_UNMAPPED,
             upnp_state_: TR_PORT_UNMAPPED,
-            upnp_: std::ptr::null_mut(),
+            upnp_: None,
             natpmp_: None,
             timer_: None,
         };
@@ -272,9 +271,8 @@ impl tr_port_forwarding_impl {
         self.natpmp_state_ = TR_PORT_UNMAPPED;
 //|
 //|         tr_upnpClose(upnp_);
-        tr_upnpClose(self.upnp_);
+        tr_upnpClose(self.upnp_.take());
 //|         upnp_ = nullptr;
-        self.upnp_ = std::ptr::null_mut();
 //|         upnp_state_ = TR_PORT_UNMAPPED;
         self.upnp_state_ = TR_PORT_UNMAPPED;
 //|
@@ -391,38 +389,38 @@ impl tr_port_forwarding_impl {
 //|     static constexpr char const* getNatStateStr(int state)
 //|     {
 impl tr_port_forwarding_impl {
-    fn getNatStateStr(state: tr_port_forwarding_state) -> *const c_char {
+    fn getNatStateStr(state: tr_port_forwarding_state) -> &'static str {
 //|         switch (state)
 //|         {
         match state {
 //|         case TR_PORT_MAPPING:
 //|             return _("Starting");
             TR_PORT_MAPPING => {
-                return __!(c"Starting".as_ptr());
+                return __!("Starting");
             }
 //|
 //|         case TR_PORT_MAPPED:
 //|             return _("Forwarded");
             TR_PORT_MAPPED => {
-                return __!(c"Forwarded".as_ptr());
+                return __!("Forwarded");
             }
 //|
 //|         case TR_PORT_UNMAPPING:
 //|             return _("Stopping");
             TR_PORT_UNMAPPING => {
-                return __!(c"Stopping".as_ptr());
+                return __!("Stopping");
             }
 //|
 //|         case TR_PORT_UNMAPPED:
 //|             return _("Not forwarded");
             TR_PORT_UNMAPPED => {
-                return __!(c"Not forwarded".as_ptr());
+                return __!("Not forwarded");
             }
 //|
 //|         default:
 //|             return "???";
             _ => {
-                return c"???".as_ptr();
+                return "???";
             }
 //|         }
         }
@@ -448,9 +446,9 @@ impl tr_port_forwarding_impl {
 //|
 //|         if (upnp_ == nullptr)
 //|         {
-        if (*this).upnp_.is_null() {
+        if (*this).upnp_.is_none() {
 //|             upnp_ = tr_upnpInit();
-            (*this).upnp_ = tr_upnpInit();
+            (*this).upnp_ = Some(tr_upnpInit());
 //|         }
         }
 //|
@@ -487,8 +485,7 @@ impl tr_port_forwarding_impl {
 //|             mediator_.incoming_peer_address().display_name());
         (*this).upnp_state_ = tr_upnpPulse(
             // [deviation: port_forwarding.005]
-            // SAFETY: upnp_ is the live upnp object owned by this object, as upstream
-            unsafe { &mut *(*this).upnp_ },
+            (*this).upnp_.as_mut().unwrap(),
             // SAFETY: mediator_ outlives this object, as upstream
             unsafe { (*(*this).mediator_).advertised_peer_port() },
             // SAFETY: mediator_ outlives this object, as upstream
@@ -509,10 +506,8 @@ impl tr_port_forwarding_impl {
 //|                     fmt::runtime(_("State changed from '{old_state}' to '{state}'")),
 //|                     fmt::arg("old_state", getNatStateStr(old_state)),
 //|                     fmt::arg("state", getNatStateStr(new_state))));
-                // SAFETY: getNatStateStr returns a static NUL-terminated string
-                let old_state_str = unsafe { cstr_to_sv(Self::getNatStateStr(old_state)) };
-                // SAFETY: getNatStateStr returns a static NUL-terminated string
-                let new_state_str = unsafe { cstr_to_sv(Self::getNatStateStr(new_state)) };
+                let old_state_str = Self::getNatStateStr(old_state).as_bytes();
+                let new_state_str = Self::getNatStateStr(new_state).as_bytes();
                 // [deviation: port_forwarding.002]
                 tr_logAddInfo!(shim::fmt_runtime(__!(b"State changed from '{old_state}' to '{state}'"), &[("old_state", &B(old_state_str) as &dyn std::fmt::Display), ("state", &B(new_state_str) as &dyn std::fmt::Display)]));
 //|         }
@@ -549,7 +544,7 @@ impl tr_port_forwarding_impl {
 pub struct tr_port_forwarding_impl {
     timer_: Option<Box<dyn Timer>>,
     natpmp_: Option<Box<tr_natpmp>>,
-    upnp_: *mut tr_upnp,
+    upnp_: Option<Box<tr_upnp>>,
     upnp_state_: tr_port_forwarding_state,
     natpmp_state_: tr_port_forwarding_state,
     do_port_check_: bool,

@@ -1,5 +1,5 @@
 use crate::*;
-use std::ffi::c_char;
+use std::ffi::{c_char, CStr};
 //@ upstream: libtransmission/port-forwarding-upnp.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -318,7 +318,7 @@ return ret;
 //|
 //| [[nodiscard]] int get_specific_port_mapping_entry(tr_upnp const* handle, char const* proto)
 //| {
-fn get_specific_port_mapping_entry(handle: &tr_upnp, proto: *const c_char) -> i32 {
+fn get_specific_port_mapping_entry(handle: &tr_upnp, proto: &CStr) -> i32 {
 //|     auto int_client = std::array<char, 16>{};
 let mut int_client = [0u8; 16];
 //|     auto int_port = std::array<char, 6>{};
@@ -346,7 +346,7 @@ let err: i32 = unsafe {
         handle.urls.controlURL,
         handle.data.first.servicetype.as_ptr(),
         shim::c_str(&port_str).as_ptr(),
-        proto,
+        proto.as_ptr(),
         std::ptr::null(),
         int_client.as_mut_ptr() as *mut c_char,
         int_port.as_mut_ptr() as *mut c_char,
@@ -385,7 +385,7 @@ return err;
 //| {
 fn upnp_add_port_mapping(
     handle: &tr_upnp,
-    proto: *const c_char,
+    proto: &CStr,
     advertised_port: tr_port,
     local_port: tr_port,
     desc: *const c_char,
@@ -420,7 +420,7 @@ let err: i32 = unsafe {
         shim::c_str(&local_port_str).as_ptr(),
         shim::c_str(&handle.lanaddr).as_ptr(),
         desc,
-        proto,
+        proto.as_ptr(),
         std::ptr::null(),
         std::ptr::null(),
     )
@@ -431,11 +431,9 @@ let err: i32 = unsafe {
 if err != 0 {
 //|         tr_logAddDebug(fmt::format("{} Port forwarding failed with error {}: {} ({})", proto, err, tr_strerror(errno), errno));
 // [deviation: port_forwarding_upnp.003]
-// SAFETY: proto is a NUL-terminated C string supplied by the caller.
-let proto_s = shim::B(unsafe { shim::cstr_to_sv(proto) });
+let proto_s = shim::B(proto.to_bytes());
 // [deviation: port_forwarding_upnp.013] BUG-43d: log the miniupnpc code, not errno
-// SAFETY: strupnperror returns a pointer to a static NUL-terminated string.
-let strerr = shim::B(unsafe { shim::cstr_to_sv(strupnperror(err)) });
+let strerr = shim::B(upnp_error_text(err));
 tr_logAddDebug!(bformat!("{} Port forwarding failed with error {}: {}", proto_s, err, strerr));
 //|     }
 }
@@ -450,7 +448,7 @@ return err;
 //|
 //| void tr_upnpDeletePortMapping(tr_upnp const* handle, char const* proto, tr_port advertised_port)
 //| {
-fn tr_upnpDeletePortMapping(handle: &tr_upnp, proto: *const c_char, advertised_port: tr_port) {
+fn tr_upnpDeletePortMapping(handle: &tr_upnp, proto: &CStr, advertised_port: tr_port) {
 //|     auto const port_str = std::to_string(advertised_port.host());
 let port_str = bformat!("{}", advertised_port.host());
 //|
@@ -461,7 +459,7 @@ let code: i32 = unsafe {
         handle.urls.controlURL,
         handle.data.first.servicetype.as_ptr(),
         shim::c_str(&port_str).as_ptr(),
-        proto,
+        proto.as_ptr(),
         std::ptr::null(),
     )
 };
@@ -519,21 +517,18 @@ return future.wait_for(shim::seconds(0));
 //|
 //| tr_upnp* tr_upnpInit()
 //| {
-pub fn tr_upnpInit() -> *mut tr_upnp {
+pub fn tr_upnpInit() -> Box<tr_upnp> {
 //|     return new tr_upnp();
-return Box::into_raw(Box::new(tr_upnp::new()));
+return Box::new(tr_upnp::new());
 //| }
 }
 
 //|
 //| void tr_upnpClose(tr_upnp* handle)
 //| {
-pub fn tr_upnpClose(handle: *mut tr_upnp) {
+pub fn tr_upnpClose(handle: Option<Box<tr_upnp>>) {
 //|     delete handle;
-if !handle.is_null() {
-    // SAFETY: a non-null handle came from tr_upnpInit (Box::into_raw) and is released once, here.
-    unsafe { drop(Box::from_raw(handle)) };
-}
+drop(handle);
 //| }
 }
 
@@ -628,23 +623,21 @@ if igd_status == UPNP_IGD_VALID_CONNECTED as i32
 //|                     fmt::runtime(_("Found Internet Gateway Device '{url}'")),
 //|                     fmt::arg("url", handle->urls.controlURL)));
 // [deviation: port_forwarding_upnp.004]
-// SAFETY: controlURL was set by UPNP_GetValidIGD and is NUL-terminated.
-let url_s = shim::B(unsafe { shim::cstr_to_sv(handle.urls.controlURL) });
+let url_s = shim::B(control_url(handle));
 tr_logAddInfo!(shim::fmt_runtime(
     __!(b"Found Internet Gateway Device '{url}'"),
     &[("url", &url_s as &dyn std::fmt::Display)],
 ));
 //|             tr_logAddInfo(fmt::format(fmt::runtime(_("Local Address is '{address}'")), fmt::arg("address", lanaddr.data())));
 // [deviation: port_forwarding_upnp.005]
-// SAFETY: lanaddr was NUL-terminated by UPNP_GetValidIGD.
-let address_s = shim::B(unsafe { shim::cstr_to_sv(lanaddr.as_ptr() as *const c_char) });
+let lan = lanaddr_bytes(&lanaddr);
+let address_s = shim::B(lan);
 tr_logAddInfo!(shim::fmt_runtime(__!(b"Local Address is '{address}'"), &[("address", &address_s as &dyn std::fmt::Display)]));
 //|             handle->state = UpnpState::Idle;
 handle.state = UpnpState::Idle;
 //|             handle->lanaddr = std::data(lanaddr);
 // [deviation: port_forwarding_upnp.005]
-// SAFETY: lanaddr was NUL-terminated by UPNP_GetValidIGD; the bytes are copied out before lanaddr is dropped.
-handle.lanaddr = unsafe { shim::cstr_to_sv(lanaddr.as_ptr() as *const c_char) }.to_vec();
+handle.lanaddr = lan.to_vec();
 //|         }
 }
 //|         else
@@ -685,8 +678,8 @@ handle.state = UpnpState::WillUnmap;
 if is_enabled
     && handle.isMapped
     && do_port_check
-    && (get_specific_port_mapping_entry(handle, c"TCP".as_ptr()) != UPNPCOMMAND_SUCCESS as i32
-        || get_specific_port_mapping_entry(handle, c"UDP".as_ptr()) != UPNPCOMMAND_SUCCESS as i32)
+    && (get_specific_port_mapping_entry(handle, c"TCP") != UPNPCOMMAND_SUCCESS as i32
+        || get_specific_port_mapping_entry(handle, c"UDP") != UPNPCOMMAND_SUCCESS as i32)
 {
 //|         tr_logAddInfo(
 //|             fmt::format(
@@ -710,9 +703,9 @@ handle.isMapped = false;
 //|     {
 if handle.state == UpnpState::WillUnmap {
 //|         tr_upnpDeletePortMapping(handle, "TCP", handle->advertised_port);
-tr_upnpDeletePortMapping(handle, c"TCP".as_ptr(), handle.advertised_port);
+tr_upnpDeletePortMapping(handle, c"TCP", handle.advertised_port);
 //|         tr_upnpDeletePortMapping(handle, "UDP", handle->advertised_port);
-tr_upnpDeletePortMapping(handle, c"UDP".as_ptr(), handle.advertised_port);
+tr_upnpDeletePortMapping(handle, c"UDP", handle.advertised_port);
 //|
 //|         tr_logAddInfo(
 //|             fmt::format(
@@ -720,10 +713,9 @@ tr_upnpDeletePortMapping(handle, c"UDP".as_ptr(), handle.advertised_port);
 //|                 fmt::arg("url", handle->urls.controlURL),
 //|                 fmt::arg("type", handle->data.first.servicetype)));
 // [deviation: port_forwarding_upnp.008]
-// SAFETY: controlURL was set by UPNP_GetValidIGD and is NUL-terminated.
-let url_s = shim::B(unsafe { shim::cstr_to_sv(handle.urls.controlURL) });
-// SAFETY: servicetype is a NUL-terminated array filled by UPNP_GetValidIGD.
-let type_s = shim::B(unsafe { shim::cstr_to_sv(handle.data.first.servicetype.as_ptr()) });
+let url_s = shim::B(control_url(handle));
+let type_vec = service_type(handle);
+let type_s = shim::B(&type_vec);
 tr_logAddInfo!(shim::fmt_runtime(
     __!(b"Stopping port forwarding through '{url}', service '{type}'"),
     &[("url", &url_s as &dyn std::fmt::Display), ("type", &type_s as &dyn std::fmt::Display)],
@@ -767,9 +759,9 @@ handle.isMapped = false;
 // [deviation: port_forwarding_upnp.009]
 let desc = bformat!("Transmission at {}", local_port.host());
 //|             int const err_tcp = upnp_add_port_mapping(handle, "TCP", advertised_port, local_port, desc.c_str());
-let err_tcp: i32 = upnp_add_port_mapping(handle, c"TCP".as_ptr(), advertised_port, local_port, shim::c_str(&desc).as_ptr());
+let err_tcp: i32 = upnp_add_port_mapping(handle, c"TCP", advertised_port, local_port, shim::c_str(&desc).as_ptr());
 //|             int const err_udp = upnp_add_port_mapping(handle, "UDP", advertised_port, local_port, desc.c_str());
-let err_udp: i32 = upnp_add_port_mapping(handle, c"UDP".as_ptr(), advertised_port, local_port, shim::c_str(&desc).as_ptr());
+let err_udp: i32 = upnp_add_port_mapping(handle, c"UDP", advertised_port, local_port, shim::c_str(&desc).as_ptr());
 //|
 //|             handle->isMapped = err_tcp == 0 || err_udp == 0;
 handle.isMapped = err_tcp == 0 || err_udp == 0;
@@ -785,10 +777,9 @@ handle.isMapped = err_tcp == 0 || err_udp == 0;
 //|                 fmt::arg("port", local_port.host())));
 // [upstream-bug: UB-port_forwarding_upnp-001]
 // [deviation: port_forwarding_upnp.010]
-// SAFETY: controlURL is NUL-terminated when set; a null value is read as the empty string (cstr_to_sv).
-let url_s = shim::B(unsafe { shim::cstr_to_sv(handle.urls.controlURL) });
-// SAFETY: servicetype is a NUL-terminated array filled by UPNP_GetValidIGD.
-let type_s = shim::B(unsafe { shim::cstr_to_sv(handle.data.first.servicetype.as_ptr()) });
+let url_s = shim::B(control_url(handle));
+let type_vec = service_type(handle);
+let type_s = shim::B(&type_vec);
 tr_logAddDebug!(shim::fmt_runtime(
     __!(b"Port forwarding through '{url}', service '{type}'. (local address: {address}:{port})"),
     &[
@@ -885,9 +876,30 @@ fn close_discover(handle: &mut tr_upnp, free: FreeDevlistFn) {
     }
 }
 
+// Text of a miniupnpc error code (static string owned by the library).
+fn upnp_error_text(code: i32) -> &'static [u8] {
+    // SAFETY: strupnperror returns a pointer to a static NUL-terminated string (or null, read as empty).
+    unsafe { shim::cstr_to_sv(strupnperror(code)) }
+}
+
+// The IGD control URL filled by UPNP_GetValidIGD; empty before discovery.
+fn control_url(handle: &tr_upnp) -> &[u8] {
+    // SAFETY: controlURL is null or a NUL-terminated string owned by handle.urls until FreeUPNPUrls.
+    unsafe { shim::cstr_to_sv(handle.urls.controlURL) }
+}
+
+// The IGD service type: a NUL-terminated array inside handle.data.
+fn service_type(handle: &tr_upnp) -> Vec<u8> {
+    handle.data.first.servicetype.iter().map(|&c| c as u8).take_while(|&b| b != 0).collect()
+}
+
+// The NUL-terminated local address UPNP_GetValidIGD wrote into its buffer.
+fn lanaddr_bytes(buf: &[u8]) -> &[u8] {
+    buf.split(|&b| b == 0).next().unwrap_or(&[])
+}
+
 fn discover_error_message(err: i32) -> Vec<u8> {
-    // SAFETY: strupnperror returns a pointer to a static NUL-terminated string.
-    let text = shim::B(unsafe { shim::cstr_to_sv(strupnperror(err)) });
+    let text = shim::B(upnp_error_text(err));
     bformat!("upnpDiscover failed: {} ({})", text, err)
 }
 
@@ -895,12 +907,11 @@ fn valid_igd_error_message(status: i32) -> Vec<u8> {
     bformat!("UPNP_GetValidIGD failed: IGD status {}", status)
 }
 
-fn delete_mapping_error(proto: *const c_char, port: tr_port, code: i32) -> Option<Vec<u8>> {
+fn delete_mapping_error(proto: &CStr, port: tr_port, code: i32) -> Option<Vec<u8>> {
     if code == UPNPCOMMAND_SUCCESS as i32 {
         return None;
     }
-    // SAFETY: proto is NUL-terminated (a literal from the caller); strupnperror returns a static string.
-    let (proto_s, text) = unsafe { (shim::B(shim::cstr_to_sv(proto)), shim::B(shim::cstr_to_sv(strupnperror(code)))) };
+    let (proto_s, text) = (shim::B(proto.to_bytes()), shim::B(upnp_error_text(code)));
     Some(bformat!(
         "UPNP_DeletePortMapping failed for {} port {}: {} ({})",
         proto_s,
@@ -959,8 +970,8 @@ mod tests_bug43d {
 
     #[test]
     fn unmap_failure_is_logged_with_upnp_error_text() {
-        assert!(delete_mapping_error(c"TCP".as_ptr(), tr_port::from_host(6881), UPNPCOMMAND_SUCCESS as i32).is_none());
-        let msg = delete_mapping_error(c"TCP".as_ptr(), tr_port::from_host(6881), 714).expect("unmap failure must be reported");
+        assert!(delete_mapping_error(c"TCP", tr_port::from_host(6881), UPNPCOMMAND_SUCCESS as i32).is_none());
+        let msg = delete_mapping_error(c"TCP", tr_port::from_host(6881), 714).expect("unmap failure must be reported");
         let text = String::from_utf8_lossy(&msg).into_owned();
         assert!(text.contains("NoSuchEntryInArray"), "{text}");
     }
