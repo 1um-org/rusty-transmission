@@ -624,3 +624,34 @@ TEST_F!(IPCacheTest, onResponseIPQuery, |this| {
     }
 //| }
 });
+
+// UNS-14 (part 2): a done closure dropped unrun on another thread (web shutdown) must not touch the cache's Rc/Weak counts.
+#[cfg(test)]
+mod uns14_done_handle {
+    use super::*;
+    struct Capture {
+        base: IPCacheTest__MockMediator,
+        taken: std::rc::Rc<std::cell::RefCell<Vec<tr_web__FetchOptions>>>,
+    }
+    impl tr_ip_cache__Mediator for Capture {
+        fn fetch(&self, options: tr_web__FetchOptions) {
+            self.taken.borrow_mut().push(options);
+        }
+        fn timer_maker(&mut self) -> &mut dyn TimerMaker {
+            self.base.timer_maker()
+        }
+    }
+    #[test]
+    fn unrun_done_closure_dropped_off_thread_leaves_counts() {
+        let taken = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let cache = tr_ip_cache::create(Box::new(Capture { base: IPCacheTest__MockMediator { timer_maker_: IPCacheTest__MockTimerMaker }, taken: taken.clone() }));
+        cache.update_global_addr(TR_AF_INET);
+        let options = taken.borrow_mut().pop().expect("a query was issued");
+        let (strong, weak) = (std::rc::Rc::strong_count(&cache), std::rc::Rc::weak_count(&cache));
+        // SAFETY: the options are moved whole to one thread and dropped there while this thread only waits (join), so nothing races; this simulates the curl thread dropping a pending request at web shutdown
+        let moved = unsafe { crate::shim::AssertSend::new(options) };
+        std::thread::spawn(move || drop(moved.into_inner())).join().unwrap();
+        assert_eq!(std::rc::Rc::strong_count(&cache), strong);
+        assert_eq!(std::rc::Rc::weak_count(&cache), weak, "the unrun closure's weak handle is leaked, never dropped off the session thread");
+    }
+}

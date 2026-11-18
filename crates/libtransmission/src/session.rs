@@ -3685,7 +3685,7 @@ pub struct tr_session { // [gap: drop order] the fields are declared in reverse 
     pub cache: Option<Box<Cache>>,
     pub web_: Option<Box<tr_web>>,
     pub web_mediator_: tr_session__WebMediator,
-    // [deviation: session.6580] shared handle; the cache owns its mediator (UNS-14), so there is no ip_cache_mediator_ field
+    // [deviation: session.606] shared handle; the cache owns its mediator (UNS-14), so there is no ip_cache_mediator_ field
     pub ip_cache_: Option<std::rc::Rc<tr_ip_cache>>,
     pub torrents_: tr_torrents,
     pub utp_context: *mut tr_libutp_sys::utp_context,

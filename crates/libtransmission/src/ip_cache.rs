@@ -715,7 +715,8 @@ const IPProtocolMap: [tr_web__FetchOptions__IPProtocol; 2] = [tr_web__FetchOptio
 //|         IPQueryServices[type][ix_service],
 //|         [weak = weak_from_this(), type](tr_web::FetchResponse const& response)
 //|         {
-let weak = self.weak_this.clone();
+// [deviation: ip_cache.018] the weak handle (a non-atomic count) is cloned, upgraded and dropped only on the session thread; a closure dropped unrun on the curl thread (web shutdown) leaks it via LeakUnrun, as upstream's weak_ptr copy is never touched there (UNS-14)
+let weak = crate::web::LeakUnrun::new(self.weak_this.clone());
 let done_func: Box<dyn FnMut(&tr_web__FetchResponse)> = Box::new(move |response: &tr_web__FetchResponse| {
 //|             if (auto const ptr = weak.lock())
 //|             {
@@ -834,7 +835,7 @@ pub fn on_response_ip_query(&self, r#type: tr_address_type, response: &tr_web__F
         self.update_global_addr(r#type);
     }
 }
-// [deviation: ip_cache.017] raw on_response wrapper, retry flag
+// [deviation: ip_cache.017] on_response_ip_query split into handle_ip_query_response and a retry flag
 /// Returns true when the caller must retry with the next IP query service.
 fn handle_ip_query_response(&self, r#type: tr_address_type, response: &tr_web__FetchResponse) -> bool {
 //|     auto& ix_service = ix_service_[type];
