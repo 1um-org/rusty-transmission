@@ -7,7 +7,7 @@ Partial unit: the parts that are safe while track B holds `show.rs` (its C `stdo
 - shim/sys.rs: `errno()` via `io::Error::last_os_error`. `set_errno` and the `errno_location` pair stay (std has no setter).
 - shim/gtest.rs: `TestInfo::name()` / `test_suite_name()` return `&CStr`; test adapted, same assertion.
 - shim/strings.rs: stderr writes (`c_stderr_write`, `try_c_stderr_write`, `beprint!`, `output_exit_code`) go through `std::io::stderr` (unbuffered, same as C stderr, so ordering with the daemon's C `stderr` log stream is kept). Failures still set OUTPUT_FAILED (SHIM-B11 tests pass). New safe `c_stdout_flush()`, `c_stdout_stream()`, `c_stderr_stream()`. stdout stays on C stdio (D-045) because `show.rs` still uses `fputc`/`fflush(stdout)` on the C stream: moving it to std's buffer would reorder output.
-  Behaviour note: std ignores EBADF on a closed stderr (C ferror reported it); /dev/full still errors.
+  Part 2 (review: closed stderr no longer sets OUTPUT_FAILED): not reproducible. The Rust runtime reopens a closed fd 0-2 as /dev/null before `main` (verified on Linux daemon `-V 2>&-` exit 0, and on macOS with a probe: stderr write and dup both succeed), so no Rust binary ever sees a closed fd 2; `2>&-` exits 0 independent of the write path. A dup-based `std_stderr_write` was tried: same result, reverted (no effect, no test can fail before it).
 - daemon.rs: `extern static stderr` removed (4 unsafe), `printf` x2 becomes `bprint!` (same C stdout stream; a failed write is now recorded for the exit code, anchor daemon.254).
 - create.rs: `extern static stdout` removed; `fflush` via `c_stdout_flush()` (1 unsafe left: strtoul).
 - test_fixtures.rs: `cstr_to_sv` call sites use the `c_sv` helper, `getenv` -> `std::env::var_os`, `currentTestName` on `&CStr`, `strlen` via `c_sv` (11 unsafe removed). `SessionTest::session()` already exists (UNS-14 can use it).
@@ -26,3 +26,4 @@ ci-logs/gr-C55-UNS-16-{before,after}.log: libtransmission lib (shim::, test_fixt
 
 ## Suggested records
 - DEV daemon.254 locator add: printf -> bprint! in start() (lines ~2041, ~2077); daemon.251 now uses `shim::strings::c_stderr_stream()`; create.001 now `c_stdout_flush()`.
+- DEV row needed: `steady_clock` on `Instant` pauses during macOS sleep (CLOCK_MONOTONIC did not); harmless for differences.
