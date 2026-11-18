@@ -777,7 +777,7 @@ impl tr_session__IPCacheMediator {
 //|         void fetch(tr_web::FetchOptions&& options) override
 //|         {
 impl tr_session__IPCacheMediator {
-    pub fn fetch(&mut self, options: tr_web__FetchOptions) {
+    pub fn fetch(&self, options: tr_web__FetchOptions) {
 //|             session_.fetch(std::move(options));
         // SAFETY: session_ is live (as upstream); raw receiver, no `&mut tr_session` is formed (D-115(a1)); re-entry path: web_ fetch only
         unsafe { tr_session::fetch(self.session_, options) };
@@ -788,7 +788,7 @@ impl tr_session__IPCacheMediator {
 //|         [[nodiscard]] std::string_view settings_bind_addr(tr_address_type type) override
 //|         {
 impl tr_session__IPCacheMediator {
-    pub fn settings_bind_addr(&mut self, r#type: tr_address_type) -> &[u8] {
+    pub fn settings_bind_addr(&self, r#type: tr_address_type) -> &[u8] {
 //|             switch (type)
 //|             {
         match r#type {
@@ -838,10 +838,10 @@ pub struct tr_session__IPCacheMediator {
     pub session_: *mut tr_session,
 }
 impl tr_ip_cache__Mediator for tr_session__IPCacheMediator {
-    fn fetch(&mut self, options: tr_web__FetchOptions) {
+    fn fetch(&self, options: tr_web__FetchOptions) {
         tr_session__IPCacheMediator::fetch(self, options)
     }
-    fn settings_bind_addr(&mut self, r#type: tr_address_type) -> &[u8] {
+    fn settings_bind_addr(&self, r#type: tr_address_type) -> &[u8] {
         tr_session__IPCacheMediator::settings_bind_addr(self, r#type)
     }
     fn timer_maker(&mut self) -> &mut dyn TimerMaker {
@@ -2979,8 +2979,7 @@ pub fn has_ip_protocol(&self, r#type: tr_address_type) -> bool {
 //|         TR_ASSERT(tr_address::is_valid(type));
 TR_ASSERT!(tr_address::is_valid(r#type));
 //|         return ip_cache_->has_ip_protocol(type);
-// SAFETY: the pointer is live for the duration of this access (as upstream)
-return unsafe { (*self.ip_cache_.get()).has_ip_protocol(r#type) };
+return self.ip_cache_.as_ref().expect("ip_cache_").has_ip_protocol(r#type);
 //|     }
 } }
 //|
@@ -2994,8 +2993,7 @@ pub fn global_address(&self, r#type: tr_address_type) -> Option<tr_address> {
 //|         TR_ASSERT(tr_address::is_valid(type));
 TR_ASSERT!(tr_address::is_valid(r#type));
 //|         return ip_cache_->global_addr(type);
-// SAFETY: the pointer is live for the duration of this access (as upstream)
-return unsafe { (*self.ip_cache_.get()).global_addr(r#type) };
+return self.ip_cache_.as_ref().expect("ip_cache_").global_addr(r#type);
 //|     }
 } }
 //|
@@ -3005,9 +3003,9 @@ impl tr_session {
 // [deviation: session.101]
 // SAFETY: the caller upholds the pointer and liveness contract named in the function note (as upstream)
 pub unsafe fn set_global_address(this: *mut tr_session, addr: &tr_address) -> bool {
-// SAFETY: `this` is the live session (raw receiver, D-081); ip_cache_ is owned by it, as upstream.
 //|         return ip_cache_->set_global_addr(addr);
-return unsafe { (*(*this).ip_cache_.get()).set_global_addr(addr) };
+// SAFETY: `this` is the live session (raw receiver, D-081); ip_cache_ is owned by it, as upstream.
+return unsafe { &(*this).ip_cache_ }.as_ref().expect("ip_cache_").set_global_addr(addr);
 //|     }
 } }
 //|
@@ -3018,8 +3016,7 @@ pub fn source_address(&self, r#type: tr_address_type) -> Option<tr_address> {
 //|         TR_ASSERT(tr_address::is_valid(type));
 TR_ASSERT!(tr_address::is_valid(r#type));
 //|         return ip_cache_->source_addr(type);
-// SAFETY: the pointer is live for the duration of this access (as upstream)
-return unsafe { (*self.ip_cache_.get()).source_addr(r#type) };
+return self.ip_cache_.as_ref().expect("ip_cache_").source_addr(r#type);
 //|     }
 } }
 //|
@@ -3688,8 +3685,8 @@ pub struct tr_session { // [gap: drop order] the fields are declared in reverse 
     pub cache: Option<Box<Cache>>,
     pub web_: Option<Box<tr_web>>,
     pub web_mediator_: tr_session__WebMediator,
-    pub ip_cache_: SharedPtr<tr_ip_cache>,
-    pub ip_cache_mediator_: tr_session__IPCacheMediator,
+    // [deviation: session.6580] shared handle; the cache owns its mediator (UNS-14), so there is no ip_cache_mediator_ field
+    pub ip_cache_: Option<std::rc::Rc<tr_ip_cache>>,
     pub torrents_: tr_torrents,
     pub utp_context: *mut tr_libutp_sys::utp_context,
     pub alt_speeds_: tr_session_alt_speeds,
@@ -4618,8 +4615,7 @@ impl tr_session {
 //|         // if user provided an address, use it.
 //|         // otherwise, use any_ipv4 (0.0.0.0).
 //|         return ip_cache_->bind_addr(type);
-            // SAFETY: ip_cache_ is the session's live shared IP cache, as upstream; the raw pointer is passed on, no &mut is held across the fetch.
-            return unsafe { (*self.ip_cache_.get()).bind_addr(r#type) };
+            return self.ip_cache_.as_ref().expect("ip_cache_").bind_addr(r#type);
 //|     }
         }
 //|
@@ -5371,16 +5367,18 @@ impl tr_session {
 //|         ip_cache_->update_addr(TR_AF_INET);
 //|     }
         if force || new_settings.bind_address_ipv4 != old_settings.bind_address_ipv4 {
-            // SAFETY: ip_cache_ is the session's live shared IP cache, as upstream; the raw pointer is passed on, no &mut is held across the fetch.
-            unsafe { tr_ip_cache::update_addr_raw((*this).ip_cache_.get(), TR_AF_INET) };
+            // SAFETY: `this` is the live session (raw receiver); the cache is a shared handle with no &mut held across the fetch, so the fetch may re-enter.
+            let ip_cache = unsafe { &(*this).ip_cache_ }.clone().expect("ip_cache_");
+            ip_cache.update_addr(TR_AF_INET);
         }
 //|     if (auto const& val = new_settings.bind_address_ipv6; force || val != old_settings.bind_address_ipv6)
 //|     {
 //|         ip_cache_->update_addr(TR_AF_INET6);
 //|     }
         if force || new_settings.bind_address_ipv6 != old_settings.bind_address_ipv6 {
-            // SAFETY: ip_cache_ is the session's live shared IP cache, as upstream; the raw pointer is passed on, no &mut is held across the fetch.
-            unsafe { tr_ip_cache::update_addr_raw((*this).ip_cache_.get(), TR_AF_INET6) };
+            // SAFETY: `this` is the live session (raw receiver); the cache is a shared handle with no &mut held across the fetch, so the fetch may re-enter.
+            let ip_cache = unsafe { &(*this).ip_cache_ }.clone().expect("ip_cache_");
+            ip_cache.update_addr(TR_AF_INET6);
         }
 //|
 //|     if (auto const& val = new_settings.default_trackers_str; force || val != old_settings.default_trackers_str)
@@ -6789,7 +6787,7 @@ pub unsafe fn closeImplPart1(this: *mut tr_session, closed_promise: *mut shim::P
     // ...since global_ip_cache_ relies on web_ to update global addresses,
     // we tell it to stop updating before web_ starts to refuse new requests.
     // But we keep it intact for now, so that udp_core_ can continue.
-    let _ = (*(*this).ip_cache_.get()).try_shutdown();
+    let _ = (*this).ip_cache_.as_ref().expect("ip_cache_").try_shutdown();
     // ...and now that those are done, tell web_ that we're shutting
     // down soon. This leaves the `event=stopped` going but refuses any
     // new tasks.
@@ -6842,7 +6840,7 @@ pub unsafe fn closeImplPart2(this: *mut tr_session, closed_promise: *mut shim::P
     // safely destruct.
     if (!(*this).web_.as_ref().expect("web_").is_idle()
         || !(*this).announcer_udp_.as_ref().expect("announcer_udp_").is_idle()
-        || !(*(*this).ip_cache_.get()).try_shutdown())
+        || !(*this).ip_cache_.as_ref().expect("ip_cache_").try_shutdown())
         && std::time::Instant::now() < deadline
     {
         (*this).announcer_.as_mut().expect("announcer_").upkeep();
@@ -8674,8 +8672,7 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
         alt_speeds_: alt_speeds,
         utp_context: std::ptr::null_mut(),
         torrents_: Default::default(),
-        ip_cache_mediator_: tr_session__IPCacheMediator::new(std::ptr::null_mut()),
-        ip_cache_: Default::default(),
+        ip_cache_: None,
         web_mediator_: tr_session__WebMediator::new(std::ptr::null_mut()),
         web_: None,
         cache: None,
@@ -8703,8 +8700,7 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
         (*this).alt_speeds_ = tr_session_alt_speeds::new(Box::new(tr_session__AltSpeedMediator::new(this)));
         // [deviation: session.600] BUG-43b (DHT-UDP-B3): owned mediator
         (*this).port_forwarding_ = <dyn tr_port_forwarding>::create(Box::new(tr_session__PortForwardingMediator::new(this)));
-        (*this).ip_cache_mediator_ = tr_session__IPCacheMediator::new(this);
-        (*this).ip_cache_ = tr_ip_cache::create(&mut (*this).ip_cache_mediator_);
+        (*this).ip_cache_ = Some(tr_ip_cache::create(Box::new(tr_session__IPCacheMediator::new(this))));
         (*this).web_mediator_ = tr_session__WebMediator::new(this);
         (*this).web_ = tr_web::create(&mut (*this).web_mediator_);
         (*this).cache = Some(Box::new(Cache::new(crate::values::Memory::new__2(2, crate::values::MemoryUnits::MBytes))));

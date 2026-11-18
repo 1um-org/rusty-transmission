@@ -82,8 +82,9 @@ use crate::web::*;
 // [no-equivalent: pure virtual declaration; see trait tr_ip_cache__Mediator below]
 //|     };
 pub trait tr_ip_cache__Mediator {
-    fn fetch(&mut self, options: tr_web__FetchOptions) {}
-    fn settings_bind_addr(&mut self, r#type: tr_address_type) -> &[u8] {
+    // [deviation: ip_cache.018] fetch and settings_bind_addr take `&self`: the cache owns the mediator and a synchronous done callback re-enters fetch (UNS-14)
+    fn fetch(&self, options: tr_web__FetchOptions) {}
+    fn settings_bind_addr(&self, r#type: tr_address_type) -> &[u8] {
         &[]
     }
     fn timer_maker(&mut self) -> &mut dyn TimerMaker;
@@ -113,9 +114,9 @@ pub trait tr_ip_cache__Mediator {
 impl tr_ip_cache {
 pub fn global_addr(&self, r#type: tr_address_type) -> Option<tr_address> {
 //|         auto const lock = std::shared_lock{ global_addr_mutex_[type] };
-let lock = self.global_addr_mutex_[r#type.0 as usize].lock_shared();
+// [deviation: ip_cache.018] one state mutex replaces the per-protocol shared mutexes
 //|         return global_addr_[type];
-return self.global_addr_[r#type.0 as usize];
+return self.state().global_addr_[r#type.0 as usize];
 //|     }
 } }
 //|
@@ -124,9 +125,9 @@ return self.global_addr_[r#type.0 as usize];
 impl tr_ip_cache {
 pub fn source_addr(&self, r#type: tr_address_type) -> Option<tr_address> {
 //|         auto const lock = std::shared_lock{ source_addr_mutex_[type] };
-let lock = self.source_addr_mutex_[r#type.0 as usize].lock_shared();
+// [deviation: ip_cache.018]
 //|         return source_addr_[type];
-return self.source_addr_[r#type.0 as usize];
+return self.state().source_addr_[r#type.0 as usize];
 //|     }
 } }
 //|
@@ -152,7 +153,7 @@ return self.source_addr_[r#type.0 as usize];
 impl tr_ip_cache {
 pub fn has_ip_protocol(&self, r#type: tr_address_type) -> bool {
 //|         return has_ip_protocol_[type];
-return self.has_ip_protocol_[r#type.0 as usize];
+return self.state().has_ip_protocol_[r#type.0 as usize];
 //|     }
 } }
 //|
@@ -175,18 +176,25 @@ type tr_ip_cache__array_ip_t<T> = [T; NUM_TR_AF_INET_TYPES.0 as usize];
 //|     void start_timer(tr_address_type type, std::chrono::milliseconds msec) noexcept
 //|     {
 impl tr_ip_cache {
-fn start_timer(&mut self, r#type: tr_address_type, msec: milliseconds) {
+// [deviation: ip_cache.018] locks for the interior state; a poisoned lock is still usable (the data are plain values)
+fn state(&self) -> std::sync::MutexGuard<'_, tr_ip_cache__State> {
+    self.state_.lock().unwrap_or_else(|e| e.into_inner())
+}
+fn timers(&self) -> std::sync::MutexGuard<'_, tr_ip_cache__array_ip_t<Option<Box<dyn Timer>>>> {
+    self.upkeep_timers_.lock().unwrap_or_else(|e| e.into_inner())
+}
+fn start_timer(&self, r#type: tr_address_type, msec: milliseconds) {
 //|         upkeep_timers_[type]->start_repeating(msec);
-self.upkeep_timers_[r#type.0 as usize].as_mut().unwrap().start_repeating(msec);
+self.timers()[r#type.0 as usize].as_mut().unwrap().start_repeating(msec);
 //|     }
 } }
 //|
 //|     void stop_timer(tr_address_type type) noexcept
 //|     {
 impl tr_ip_cache {
-fn stop_timer(&mut self, r#type: tr_address_type) {
+fn stop_timer(&self, r#type: tr_address_type) {
 //|         upkeep_timers_[type]->stop();
-self.upkeep_timers_[r#type.0 as usize].as_mut().unwrap().stop();
+self.timers()[r#type.0 as usize].as_mut().unwrap().stop();
 //|     }
 } }
 //|
@@ -246,19 +254,21 @@ pub struct tr_ip_cache__is_updating_t(pub u8);
 // [no-equivalent: field; see struct tr_ip_cache below]
 //| };
 // [gap: drop order]
-#[repr(C)]
+// [deviation: ip_cache.018] the mutable fields live in `state_` (one mutex, never held across a mediator call); the cache is shared as `Rc`, the mediator is owned
 pub struct tr_ip_cache {
+    upkeep_timers_: std::sync::Mutex<tr_ip_cache__array_ip_t<Option<Box<dyn Timer>>>>,
+    state_: std::sync::Mutex<tr_ip_cache__State>,
+    mediator_: Box<dyn tr_ip_cache__Mediator>,
+    weak_this: std::rc::Weak<tr_ip_cache>,
+}
+// [deviation: ip_cache.018] the data fields of the C++ class, guarded together (they were one shared_mutex per protocol)
+struct tr_ip_cache__State {
     ix_service_: tr_ip_cache__array_ip_t<usize>,
     has_ip_protocol_: tr_ip_cache__array_ip_t<bool>,
-    upkeep_timers_: tr_ip_cache__array_ip_t<Option<Box<dyn Timer>>>,
     source_addr_checked_: tr_ip_cache__array_ip_t<bool>,
     source_addr_: tr_ip_cache__array_ip_t<Option<tr_address>>,
-    source_addr_mutex_: tr_ip_cache__array_ip_t<SharedMutex>,
     global_addr_: tr_ip_cache__array_ip_t<Option<tr_address>>,
-    global_addr_mutex_: tr_ip_cache__array_ip_t<SharedMutex>,
     is_updating_: tr_ip_cache__array_ip_t<tr_ip_cache__is_updating_t>,
-    mediator_: *mut (dyn tr_ip_cache__Mediator + 'static),
-    weak_this: WeakPtr<tr_ip_cache>,
 }
 
 //@ upstream: libtransmission/ip-cache.cc
@@ -482,25 +492,23 @@ return None;
 //|     , upkeep_timers_{ mediator_in.timer_maker().create(), mediator_in.timer_maker().create() }
 //| {
 impl tr_ip_cache {
-fn new(mediator_in: *mut dyn tr_ip_cache__Mediator) -> SharedPtr<Self> {
+fn new(mut mediator_in: Box<dyn tr_ip_cache__Mediator>) -> std::rc::Rc<Self> {
 // [deviation: ip_cache.013]
-let sp = SharedPtr::from_box_cyclic(|weak| Box::new(tr_ip_cache {
+// [deviation: ip_cache.018] the cache owns the mediator; the timers are made from it before it moves into the cache
+let upkeep_timers = [mediator_in.timer_maker().create(), mediator_in.timer_maker().create()];
+let sp = std::rc::Rc::new_cyclic(|weak| tr_ip_cache {
+    upkeep_timers_: std::sync::Mutex::new(upkeep_timers),
+    state_: std::sync::Mutex::new(tr_ip_cache__State {
+        ix_service_: Default::default(),
+        has_ip_protocol_: [true, true],
+        source_addr_checked_: Default::default(),
+        source_addr_: Default::default(),
+        global_addr_: Default::default(),
+        is_updating_: Default::default(),
+    }),
+    mediator_: mediator_in,
     weak_this: weak.clone(),
-    // SAFETY: the caller keeps the mediator valid for the Impl's lifetime (upstream contract); only the borrow lifetime is erased.
-    mediator_: unsafe { std::mem::transmute::<*mut (dyn tr_ip_cache__Mediator), *mut (dyn tr_ip_cache__Mediator + 'static)>(mediator_in as *mut dyn tr_ip_cache__Mediator) },
-    is_updating_: Default::default(),
-    global_addr_mutex_: Default::default(),
-    global_addr_: Default::default(),
-    source_addr_mutex_: Default::default(),
-    source_addr_: Default::default(),
-    source_addr_checked_: Default::default(),
-    // SAFETY: raw receiver from the caller; the object is live for the call (see deviation row)
-    upkeep_timers_: unsafe { [(*mediator_in).timer_maker().create(), (*mediator_in).timer_maker().create()] },
-    has_ip_protocol_: [true, true],
-    ix_service_: Default::default(),
-}));
-// SAFETY: sp owns the boxed object; this_ptr is its stable address and stays valid while sp is alive; the timer callbacks only run after create() returns the SharedPtr
-let this_ptr: *mut tr_ip_cache = sp.get();
+});
 //|     static_assert(TR_AF_INET == 0);
 const _: () = assert!(TR_AF_INET.0 == 0);
 //|     static_assert(TR_AF_INET6 == 1);
@@ -515,18 +523,17 @@ const _: () = assert!(NUM_TR_AF_INET_TYPES.0 == 2);
 let r#type: tr_address_type = tr_address_type(i as u8);
 //|         auto const cb = [this, type]()
 //|         {
+// [deviation: ip_cache.018] the timer holds a weak handle (upstream's raw `this`); it runs only while the cache is alive
+let weak = sp.weak_this.clone();
 let cb = move || {
 //|             update_addr(type);
-// SAFETY: this_ptr is the live object created above, as upstream's this
-unsafe { tr_ip_cache::update_addr_raw(this_ptr, r#type) };
+if let Some(this) = weak.upgrade() { this.update_addr(r#type); }
 //|         };
 };
 //|         upkeep_timers_[i]->set_callback(cb);
-// SAFETY: this_ptr is the live object created above; the index is below NUM_TR_AF_INET_TYPES
-unsafe { (*this_ptr).upkeep_timers_[i].as_mut().unwrap().set_callback(Box::new(cb)) };
+sp.timers()[i].as_mut().unwrap().set_callback(Box::new(cb));
 //|         start_timer(type, UpkeepInterval);
-// SAFETY: this_ptr is the live object created above
-unsafe { (*this_ptr).start_timer(r#type, milliseconds::from(UpkeepInterval)) };
+sp.start_timer(r#type, milliseconds::from(UpkeepInterval));
 //|     }
 i = i.wrapping_add(1); } }
 //| }
@@ -536,7 +543,7 @@ sp
 //| std::shared_ptr<tr_ip_cache> tr_ip_cache::create(Mediator& mediator)
 //| {
 impl tr_ip_cache {
-pub fn create(mediator: *mut dyn tr_ip_cache__Mediator) -> SharedPtr<tr_ip_cache> {
+pub fn create(mediator: Box<dyn tr_ip_cache__Mediator>) -> std::rc::Rc<tr_ip_cache> {
 //|     return std::shared_ptr<tr_ip_cache>{ new tr_ip_cache{ mediator } };
 return tr_ip_cache::new(mediator);
 //| }
@@ -552,14 +559,15 @@ fn drop(&mut self) {
 //|                                          source_addr_mutex_[TR_AF_INET],
 //|                                          source_addr_mutex_[TR_AF_INET6] };
 // [gap: scoped_lock of four mutexes; shim::lock_all takes two (shim arity limit)]
-let locks = (self.global_addr_mutex_[TR_AF_INET.0 as usize].lock(), self.global_addr_mutex_[TR_AF_INET6.0 as usize].lock(), self.source_addr_mutex_[TR_AF_INET.0 as usize].lock(), self.source_addr_mutex_[TR_AF_INET6.0 as usize].lock());
+// [deviation: ip_cache.018] the one state mutex stands for the four
+let locks = self.state();
 //|
 //|     if (!std::all_of(
 //|             std::begin(is_updating_),
 //|             std::end(is_updating_),
 //|             [](is_updating_t const& v) { return v == is_updating_t::ABORT; }))
 //|     {
-if !self.is_updating_.iter().all(|v| *v == tr_ip_cache__is_updating_t::ABORT) {
+if !locks.is_updating_.iter().all(|v| *v == tr_ip_cache__is_updating_t::ABORT) {
 //|         tr_logAddDebug("Destructed while some global IP queries were pending.");
 tr_logAddDebug!(b"Destructed while some global IP queries were pending.".to_vec());
 //|     }
@@ -570,10 +578,10 @@ tr_logAddDebug!(b"Destructed while some global IP queries were pending.".to_vec(
 //| bool tr_ip_cache::try_shutdown() noexcept
 //| {
 impl tr_ip_cache {
-pub fn try_shutdown(&mut self) -> bool {
+pub fn try_shutdown(&self) -> bool {
 //|     for (auto& timer : upkeep_timers_)
 //|     {
-for timer in self.upkeep_timers_.iter_mut() {
+for timer in self.timers().iter_mut() {
 //|         timer->stop();
 timer.as_mut().unwrap().stop();
 //|     }
@@ -584,13 +592,13 @@ timer.as_mut().unwrap().stop();
 { let mut i: usize = 0; while i < NUM_TR_AF_INET_TYPES.0 as usize {
 //|         if (is_updating_[i] == is_updating_t::YES)
 //|         {
-if self.is_updating_[i] == tr_ip_cache__is_updating_t::YES {
+if self.state().is_updating_[i] == tr_ip_cache__is_updating_t::YES {
 //|             return false;
 return false;
 //|         }
 }
 //|         is_updating_[i] = is_updating_t::ABORT; // Abort any future updates
-self.is_updating_[i] = tr_ip_cache__is_updating_t::ABORT; // Abort any future updates
+self.state().is_updating_[i] = tr_ip_cache__is_updating_t::ABORT; // Abort any future updates
 //|     }
 i = i.wrapping_add(1); } }
 //|     return true;
@@ -607,8 +615,7 @@ pub fn bind_addr(&self, r#type: tr_address_type) -> tr_address {
 if tr_address::is_valid(r#type) {
 //|         if (auto const addr = tr_address::from_string(mediator_.settings_bind_addr(type)); addr && type == addr->type)
 //|         {
-// SAFETY: mediator_ outlives this object, as upstream
-{ let addr = tr_address::from_string(unsafe { (*self.mediator_).settings_bind_addr(r#type) }); if addr.is_some() && r#type == addr.as_ref().unwrap().r#type {
+{ let addr = tr_address::from_string(self.mediator_.settings_bind_addr(r#type)); if addr.is_some() && r#type == addr.as_ref().unwrap().r#type {
 //|             return *addr;
 return addr.unwrap();
 //|         }
@@ -628,15 +635,15 @@ return tr_address::new();
 //| bool tr_ip_cache::set_global_addr(tr_address const& addr_new) noexcept
 //| {
 impl tr_ip_cache {
-pub fn set_global_addr(&mut self, addr_new: &tr_address) -> bool {
+pub fn set_global_addr(&self, addr_new: &tr_address) -> bool {
 //|     if (addr_new.is_global_unicast())
 //|     {
 if addr_new.is_global_unicast() {
 //|         auto const lock = std::scoped_lock{ global_addr_mutex_[addr_new.type] };
-let lock = self.global_addr_mutex_[addr_new.r#type.0 as usize].lock();
+let mut lock = self.state();
 //|         if (auto& addr = global_addr_[addr_new.type]; addr != addr_new)
 //|         {
-{ let addr = &mut self.global_addr_[addr_new.r#type.0 as usize]; if addr.as_ref().map_or(true, |a| a.operator_ne(addr_new)) {
+{ let addr = &mut lock.global_addr_[addr_new.r#type.0 as usize]; if addr.as_ref().map_or(true, |a| a.operator_ne(addr_new)) {
 //|             addr = addr_new;
 *addr = Some(*addr_new);
 //|             tr_logAddInfo(fmt::format("Cached {} global address {}", tr_ip_protocol_to_sv(addr->type), addr->display_name()));
@@ -656,34 +663,15 @@ return false;
 //| void tr_ip_cache::update_addr(tr_address_type type) noexcept
 //| {
 impl tr_ip_cache {
-// [deviation: ip_cache.016] raw receiver
-/// Raw receiver: no `&mut self` is live across the fetch, so the synchronous done callback may re-enter (MIRI-N-01).
-// SAFETY: caller passes a valid, live pointer for the call
-pub unsafe fn update_global_addr(this: *mut Self, r#type: tr_address_type) {
-    // SAFETY: raw receiver from the caller; the object is live for the call (see deviation row)
-    if let Some(options) = unsafe { (*this).prepare_global_addr_query(r#type) } {
-        // SAFETY: the mediator outlives the cache (upstream contract); no reference into *this is live here
-        unsafe { (*(*this).mediator_).fetch(options) };
-    }
-}
-/// Safe wrapper for session.rs (method form). It holds `&mut self` across the fetch; session.rs:5268 should move to update_addr_raw.
-pub fn update_addr(&mut self, r#type: tr_address_type) {
-    // SAFETY: self is a valid object; see update_addr_raw
-    unsafe { Self::update_addr_raw(self as *mut Self, r#type) };
-}
-/// Raw receiver, see update_global_addr.
-// SAFETY: caller passes a valid, live pointer for the call
-pub unsafe fn update_addr_raw(this: *mut Self, r#type: tr_address_type) {
+// [deviation: ip_cache.016] `&self` with no lock held across the fetch, so the synchronous done callback may re-enter (MIRI-N-01)
+pub fn update_addr(&self, r#type: tr_address_type) {
 //|     update_source_addr(type);
-// SAFETY: raw receiver from the caller; the object is live for the call (see deviation row)
-unsafe { (*this).update_source_addr(r#type) };
+self.update_source_addr(r#type);
 //|     if (source_addr(type))
 //|     {
-// SAFETY: raw receiver from the caller; the object is live for the call (see deviation row)
-if unsafe { (*this).source_addr(r#type) }.is_some() {
+if self.source_addr(r#type).is_some() {
 //|         update_global_addr(type);
-// SAFETY: raw receiver from the caller; the object is live for the call (see deviation row)
-unsafe { Self::update_global_addr(this, r#type) };
+self.update_global_addr(r#type);
 //|     }
 }
 //| }
@@ -692,13 +680,18 @@ unsafe { Self::update_global_addr(this, r#type) };
 //| void tr_ip_cache::update_global_addr(tr_address_type type) noexcept
 //| {
 impl tr_ip_cache {
-fn prepare_global_addr_query(&mut self, r#type: tr_address_type) -> Option<tr_web__FetchOptions> {
+pub fn update_global_addr(&self, r#type: tr_address_type) {
+    if let Some(options) = self.prepare_global_addr_query(r#type) {
+        self.mediator_.fetch(options);
+    }
+}
+fn prepare_global_addr_query(&self, r#type: tr_address_type) -> Option<tr_web__FetchOptions> {
 //|     auto const ix_service = ix_service_[type];
-let ix_service: usize = self.ix_service_[r#type.0 as usize];
+let ix_service: usize = self.state().ix_service_[r#type.0 as usize];
 //|     TR_ASSERT(type < NUM_TR_AF_INET_TYPES);
 TR_ASSERT!(r#type < NUM_TR_AF_INET_TYPES);
 //|     TR_ASSERT(has_ip_protocol_[type]);
-TR_ASSERT!(self.has_ip_protocol_[r#type.0 as usize]);
+TR_ASSERT!(self.state().has_ip_protocol_[r#type.0 as usize]);
 //|     TR_ASSERT(ix_service < std::size(IPQueryServices[type]));
 TR_ASSERT!(ix_service < IPQueryServices[r#type.0 as usize].len());
 //|
@@ -710,7 +703,7 @@ return None;
 //|     }
 }
 //|     TR_ASSERT(is_updating_[type] == is_updating_t::YES);
-TR_ASSERT!(self.is_updating_[r#type.0 as usize] == tr_ip_cache__is_updating_t::YES);
+TR_ASSERT!(self.state().is_updating_[r#type.0 as usize] == tr_ip_cache__is_updating_t::YES);
 //|
 //|     // Update global address
 //|     static auto constexpr IPProtocolMap = std::array{
@@ -726,12 +719,12 @@ let weak = self.weak_this.clone();
 let done_func: Box<dyn FnMut(&tr_web__FetchResponse)> = Box::new(move |response: &tr_web__FetchResponse| {
 //|             if (auto const ptr = weak.lock())
 //|             {
-{ let ptr = weak.lock(); if ptr.is_some() {
+if let Some(ptr) = weak.upgrade() {
 //|                 ptr->on_response_ip_query(type, response);
-// SAFETY: ptr keeps the object alive for the duration of the call, as upstream
-unsafe { tr_ip_cache::on_response_ip_query(ptr.get(), r#type, response) };
+// ptr keeps the object alive for the duration of the call, as upstream
+ptr.on_response_ip_query(r#type, response);
 //|             }
-} }
+}
 //|         },
 });
 //|         nullptr,
@@ -744,7 +737,6 @@ options.sndbuf = Some(4096);
 //|     options.rcvbuf = 4096;
 options.rcvbuf = Some(4096);
 //|     mediator_.fetch(std::move(options));
-// SAFETY: mediator_ outlives this object, as upstream
 Some(options)
 //| }
 } }
@@ -752,7 +744,7 @@ Some(options)
 //| void tr_ip_cache::update_source_addr(tr_address_type type) noexcept
 //| {
 impl tr_ip_cache {
-pub fn update_source_addr(&mut self, r#type: tr_address_type) {
+pub fn update_source_addr(&self, r#type: tr_address_type) {
 //|     using namespace global_source_ip_helpers;
 // [no-equivalent: using-directive]
 //|
@@ -760,7 +752,7 @@ pub fn update_source_addr(&mut self, r#type: tr_address_type) {
 // [no-equivalent: reference alias; uses below index has_ip_protocol_ directly (deviation ip_cache.002)]
 //|     TR_ASSERT(has_ip_protocol);
 // [deviation: ip_cache.002]
-TR_ASSERT!(self.has_ip_protocol_[r#type.0 as usize]);
+TR_ASSERT!(self.state().has_ip_protocol_[r#type.0 as usize]);
 //|
 //|     if (!set_is_updating(type))
 //|     {
@@ -770,14 +762,14 @@ return;
 //|     }
 }
 //|     TR_ASSERT(is_updating_[type] == is_updating_t::YES);
-TR_ASSERT!(self.is_updating_[r#type.0 as usize] == tr_ip_cache__is_updating_t::YES);
+TR_ASSERT!(self.state().is_updating_[r#type.0 as usize] == tr_ip_cache__is_updating_t::YES);
 //|
 //|     auto const protocol = tr_ip_protocol_to_sv(type);
 let protocol = tr_ip_protocol_to_sv(r#type);
 //|     auto err = 0;
 let mut err: i32 = 0;
 //|     source_addr_checked_[type] = true;
-self.source_addr_checked_[r#type.0 as usize] = true;
+self.state().source_addr_checked_[r#type.0 as usize] = true;
 //|     if (auto const& source_addr = get_global_source_address(bind_addr(type), err); source_addr)
 //|     {
 { let source_addr = global_source_ip_helpers::get_global_source_address(&self.bind_addr(r#type), &mut err); if source_addr.is_some() {
@@ -799,7 +791,7 @@ tr_logAddDebug!(shim::fmt_runtime(__!(b"Successfully updated source {protocol} a
 //|         unset_addr(type);
 self.unset_addr(r#type);
 //|         upkeep_timers_[type]->set_interval(RetryUpkeepInterval);
-self.upkeep_timers_[r#type.0 as usize].as_mut().unwrap().set_interval(milliseconds::from(RetryUpkeepInterval));
+self.timers()[r#type.0 as usize].as_mut().unwrap().set_interval(milliseconds::from(RetryUpkeepInterval));
 //|
 //|         tr_logAddDebug(fmt::format("Couldn't obtain source {} address: {} ({})", protocol, tr_net_strerror(err), err));
 // [deviation: ip_cache.014]
@@ -807,7 +799,7 @@ tr_logAddDebug!(bformat!("Couldn't obtain source {} address: {} ({})", B(protoco
 //|         if (std::all_of(std::begin(source_addr_checked_), std::end(source_addr_checked_), [](bool u) { return u; }) &&
 //|             std::all_of(std::begin(source_addr_), std::end(source_addr_), std::logical_not{}))
 //|         {
-if self.source_addr_checked_.iter().all(|u| *u) && self.source_addr_.iter().all(|a| a.is_none()) {
+if { let st = self.state(); st.source_addr_checked_.iter().all(|u| *u) && st.source_addr_.iter().all(|a| a.is_none()) } {
 //|             tr_logAddError(_("Couldn't obtain source address in any IP protocol, no network connections possible"));
 tr_logAddError!(__!(b"Couldn't obtain source address in any IP protocol, no network connections possible").to_vec());
 //|         }
@@ -819,7 +811,7 @@ if err == libc::EAFNOSUPPORT {
 //|             stop_timer(type); // No point in retrying
 self.stop_timer(r#type); // No point in retrying
 //|             has_ip_protocol = false;
-self.has_ip_protocol_[r#type.0 as usize] = false;
+self.state().has_ip_protocol_[r#type.0 as usize] = false;
 //|             tr_logAddInfo(
 //|                 fmt::format(fmt::runtime(_("Your machine does not support {protocol}")), fmt::arg("protocol", protocol)));
 // [deviation: ip_cache.004]
@@ -837,24 +829,21 @@ self.unset_is_updating(r#type);
 //| void tr_ip_cache::on_response_ip_query(tr_address_type type, tr_web::FetchResponse const& response) noexcept
 //| {
 impl tr_ip_cache {
-// SAFETY: raw receiver from the caller; the object is live for the call (see deviation row)
-pub unsafe fn on_response_ip_query(this: *mut Self, r#type: tr_address_type, response: &tr_web__FetchResponse) {
-    // SAFETY: raw receiver from the caller; the object is live for the call (see deviation row)
-    if unsafe { (*this).handle_ip_query_response(r#type, response) } {
-        // SAFETY: raw receiver from the caller; the object is live for the call (see deviation row)
-        unsafe { Self::update_global_addr(this, r#type) };
+pub fn on_response_ip_query(&self, r#type: tr_address_type, response: &tr_web__FetchResponse) {
+    if self.handle_ip_query_response(r#type, response) {
+        self.update_global_addr(r#type);
     }
 }
 // [deviation: ip_cache.017] raw on_response wrapper, retry flag
 /// Returns true when the caller must retry with the next IP query service.
-fn handle_ip_query_response(&mut self, r#type: tr_address_type, response: &tr_web__FetchResponse) -> bool {
+fn handle_ip_query_response(&self, r#type: tr_address_type, response: &tr_web__FetchResponse) -> bool {
 //|     auto& ix_service = ix_service_[type];
 // [no-equivalent: reference alias; uses below index ix_service_ directly (deviation ip_cache.005)]
 //|     TR_ASSERT(is_updating_[type] == is_updating_t::YES);
-TR_ASSERT!(self.is_updating_[r#type.0 as usize] == tr_ip_cache__is_updating_t::YES);
+TR_ASSERT!(self.state().is_updating_[r#type.0 as usize] == tr_ip_cache__is_updating_t::YES);
 //|     TR_ASSERT(ix_service < std::size(IPQueryServices[type]));
 // [deviation: ip_cache.005]
-TR_ASSERT!(self.ix_service_[r#type.0 as usize] < IPQueryServices[r#type.0 as usize].len());
+TR_ASSERT!(self.state().ix_service_[r#type.0 as usize] < IPQueryServices[r#type.0 as usize].len());
 //|
 //|     auto const protocol = tr_ip_protocol_to_sv(type);
 let protocol = tr_ip_protocol_to_sv(r#type);
@@ -872,7 +861,7 @@ if response.status == 200 /* HTTP_OK */ {
 //|             success = true;
 success = true;
 //|             upkeep_timers_[type]->set_interval(UpkeepInterval);
-self.upkeep_timers_[r#type.0 as usize].as_mut().unwrap().set_interval(milliseconds::from(UpkeepInterval));
+self.timers()[r#type.0 as usize].as_mut().unwrap().set_interval(milliseconds::from(UpkeepInterval));
 //|
 //|             tr_logAddDebug(
 //|                 fmt::format(
@@ -881,8 +870,9 @@ self.upkeep_timers_[r#type.0 as usize].as_mut().unwrap().set_interval(millisecon
 //|                     fmt::arg("ip", addr->display_name()),
 //|                     fmt::arg("url", IPQueryServices[type][ix_service])));
 let ip_bytes = addr.as_ref().unwrap().display_name__2();
+let ix_service = self.state().ix_service_[r#type.0 as usize];
 // [deviation: ip_cache.006]
-tr_logAddDebug!(shim::fmt_runtime(__!(b"Successfully updated global {type} address to {ip} using {url}"), &[("type", &B(protocol)), ("ip", &B(&ip_bytes)), ("url", &B(IPQueryServices[r#type.0 as usize][self.ix_service_[r#type.0 as usize]]))]).to_vec());
+tr_logAddDebug!(shim::fmt_runtime(__!(b"Successfully updated global {type} address to {ip} using {url}"), &[("type", &B(protocol)), ("ip", &B(&ip_bytes)), ("url", &B(IPQueryServices[r#type.0 as usize][ix_service]))]).to_vec());
 //|         }
 } }
 //|     }
@@ -894,7 +884,7 @@ tr_logAddDebug!(shim::fmt_runtime(__!(b"Successfully updated global {type} addre
 if !success {
 //|         if (++ix_service < std::size(IPQueryServices[type]))
 //|         {
-self.ix_service_[r#type.0 as usize] = self.ix_service_[r#type.0 as usize].wrapping_add(1); if self.ix_service_[r#type.0 as usize] < IPQueryServices[r#type.0 as usize].len() {
+let ix_next = { let mut st = self.state(); st.ix_service_[r#type.0 as usize] = st.ix_service_[r#type.0 as usize].wrapping_add(1); st.ix_service_[r#type.0 as usize] }; if ix_next < IPQueryServices[r#type.0 as usize].len() {
 //|             update_global_addr(type);
 //|             return;
 return true;
@@ -913,12 +903,12 @@ tr_logAddDebug!(bformat!("Couldn't obtain global {} address, HTTP status = {}, d
 //|         unset_global_addr(type);
 self.unset_global_addr(r#type);
 //|         upkeep_timers_[type]->set_interval(RetryUpkeepInterval);
-self.upkeep_timers_[r#type.0 as usize].as_mut().unwrap().set_interval(milliseconds::from(RetryUpkeepInterval));
+self.timers()[r#type.0 as usize].as_mut().unwrap().set_interval(milliseconds::from(RetryUpkeepInterval));
 //|     }
 }
 //|
 //|     ix_service = 0U;
-self.ix_service_[r#type.0 as usize] = 0;
+self.state().ix_service_[r#type.0 as usize] = 0;
 //|     unset_is_updating(type);
 self.unset_is_updating(r#type);
 false
@@ -929,11 +919,11 @@ false
 //| {
 // [deviation: ip_cache.015]
 impl tr_ip_cache {
-fn unset_global_addr_fields(global_addr_mutex_: &tr_ip_cache__array_ip_t<SharedMutex>, global_addr_: &mut tr_ip_cache__array_ip_t<Option<tr_address>>, r#type: tr_address_type) {
+fn unset_global_addr_fields(st: &mut tr_ip_cache__State, r#type: tr_address_type) {
 //|     auto const lock = std::scoped_lock{ global_addr_mutex_[type] };
-let lock = global_addr_mutex_[r#type.0 as usize].lock();
+// [deviation: ip_cache.018] the caller holds the state lock
 //|     global_addr_[type].reset();
-global_addr_[r#type.0 as usize] = None;
+st.global_addr_[r#type.0 as usize] = None;
 //|     tr_logAddTrace(fmt::format("Unset {} global address cache", tr_ip_protocol_to_sv(type)));
 // [deviation: ip_cache.008]
 tr_logAddTrace!(bformat!("Unset {} global address cache", B(tr_ip_protocol_to_sv(r#type))));
@@ -941,19 +931,19 @@ tr_logAddTrace!(bformat!("Unset {} global address cache", B(tr_ip_protocol_to_sv
 } }
 // [deviation: ip_cache.015]
 impl tr_ip_cache {
-fn unset_global_addr(&mut self, r#type: tr_address_type) {
-Self::unset_global_addr_fields(&self.global_addr_mutex_, &mut self.global_addr_, r#type);
+fn unset_global_addr(&self, r#type: tr_address_type) {
+Self::unset_global_addr_fields(&mut self.state(), r#type);
 } }
 //|
 //| void tr_ip_cache::set_source_addr(tr_address const& addr_new) noexcept
 //| {
 impl tr_ip_cache {
-fn set_source_addr(&mut self, addr_new: &tr_address) {
+fn set_source_addr(&self, addr_new: &tr_address) {
 //|     auto const lock = std::scoped_lock{ source_addr_mutex_[addr_new.type] };
-let lock = self.source_addr_mutex_[addr_new.r#type.0 as usize].lock();
+let mut lock = self.state();
 //|     if (auto& addr = source_addr_[addr_new.type]; addr != addr_new)
 //|     {
-{ let addr = &mut self.source_addr_[addr_new.r#type.0 as usize]; if addr.as_ref().map_or(true, |a| a.operator_ne(addr_new)) {
+{ let addr = &mut lock.source_addr_[addr_new.r#type.0 as usize]; if addr.as_ref().map_or(true, |a| a.operator_ne(addr_new)) {
 //|         addr = addr_new;
 *addr = Some(*addr_new);
 //|         tr_logAddInfo(fmt::format("Cached {} source address {}", tr_ip_protocol_to_sv(addr->type), addr->display_name()));
@@ -968,12 +958,12 @@ tr_logAddInfo!(bformat!("Cached {} source address {}", B(tr_ip_protocol_to_sv(ad
 //| {
 impl tr_ip_cache {
 // [upstream-bug: UB-ip_cache-001]
-fn unset_addr(&mut self, r#type: tr_address_type) {
+fn unset_addr(&self, r#type: tr_address_type) {
 //|     auto const lock = std::scoped_lock{ source_addr_mutex_[type] };
 // [deviation: ip_cache.011]
-let lock = self.source_addr_mutex_[r#type.0 as usize].lock();
+let mut lock = self.state();
 //|     source_addr_[type].reset();
-self.source_addr_[r#type.0 as usize] = None;
+lock.source_addr_[r#type.0 as usize] = None;
 //|     tr_logAddTrace(fmt::format("Unset {} source address cache", tr_ip_protocol_to_sv(type)));
 // [deviation: ip_cache.010]
 tr_logAddTrace!(bformat!("Unset {} source address cache", B(tr_ip_protocol_to_sv(r#type))));
@@ -981,23 +971,24 @@ tr_logAddTrace!(bformat!("Unset {} source address cache", B(tr_ip_protocol_to_sv
 //|     // No public internet connectivity means no global IP address
 //|     unset_global_addr(type);
 // [deviation: ip_cache.011]
-Self::unset_global_addr_fields(&self.global_addr_mutex_, &mut self.global_addr_, r#type);
+Self::unset_global_addr_fields(&mut lock, r#type);
 //| }
 } }
 //|
 //| bool tr_ip_cache::set_is_updating(tr_address_type type) noexcept
 //| {
 impl tr_ip_cache {
-fn set_is_updating(&mut self, r#type: tr_address_type) -> bool {
+fn set_is_updating(&self, r#type: tr_address_type) -> bool {
+let mut st = self.state();
 //|     if (is_updating_[type] != is_updating_t::NO)
 //|     {
-if self.is_updating_[r#type.0 as usize] != tr_ip_cache__is_updating_t::NO {
+if st.is_updating_[r#type.0 as usize] != tr_ip_cache__is_updating_t::NO {
 //|         return false;
 return false;
 //|     }
 }
 //|     is_updating_[type] = is_updating_t::YES;
-self.is_updating_[r#type.0 as usize] = tr_ip_cache__is_updating_t::YES;
+st.is_updating_[r#type.0 as usize] = tr_ip_cache__is_updating_t::YES;
 //|     return true;
 return true;
 //| }
@@ -1006,10 +997,11 @@ return true;
 //| void tr_ip_cache::unset_is_updating(tr_address_type type) noexcept
 //| {
 impl tr_ip_cache {
-fn unset_is_updating(&mut self, r#type: tr_address_type) {
+fn unset_is_updating(&self, r#type: tr_address_type) {
+let mut st = self.state();
 //|     TR_ASSERT(is_updating_[type] == is_updating_t::YES);
-TR_ASSERT!(self.is_updating_[r#type.0 as usize] == tr_ip_cache__is_updating_t::YES);
+TR_ASSERT!(st.is_updating_[r#type.0 as usize] == tr_ip_cache__is_updating_t::YES);
 //|     is_updating_[type] = is_updating_t::NO;
-self.is_updating_[r#type.0 as usize] = tr_ip_cache__is_updating_t::NO;
+st.is_updating_[r#type.0 as usize] = tr_ip_cache__is_updating_t::NO;
 //| }
 } }
