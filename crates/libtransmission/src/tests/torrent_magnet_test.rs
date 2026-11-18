@@ -44,10 +44,12 @@ pub type TorrentMagnetTest = SessionTest;
 fn read_on_session<T: Send + 'static>(session: *mut tr_session, tor: *mut tr_torrent, f: impl FnOnce(&mut tr_torrent) -> T + 'static) -> T {
     let (tx, rx) = std::sync::mpsc::channel::<T>();
     let addr = tor as usize;
+    // SAFETY: f runs once, on the session thread, while the caller blocks on rx below; whatever it captures is kept alive and idle by the caller meanwhile
+    let f = unsafe { shim::AssertSend::new(f) };
     // SAFETY: session is the live session of the fixture; the call blocks on rx until the closure has run, and tor is the live torrent the session owns, touched only on its thread here.
     unsafe {
         tr_session::run_in_session_thread(session, move || {
-            let _ = tx.send(f(&mut *(addr as *mut tr_torrent)));
+            let _ = tx.send((f.into_inner())(&mut *(addr as *mut tr_torrent)));
         }, ())
     };
     rx.recv_timeout(std::time::Duration::from_secs(20)).expect("session thread did not run the closure")
@@ -178,7 +180,9 @@ TEST_F!(TorrentMagnetTest, setMetadataPiece, |this| {
 //|         });
     };
     // SAFETY: this.session_ is the live session; the call blocks until metadata_closure has run, so tor is valid throughout
-    unsafe { tr_session::run_in_session_thread(this.session_, metadata_closure, ()) };
+    // SAFETY: metadata_closure runs once on the session thread while this thread waits for it
+    let metadata_closure = unsafe { shim::AssertSend::new(metadata_closure) };
+    unsafe { tr_session::run_in_session_thread(this.session_, move || (metadata_closure.into_inner())(), ()) };
 //|
 //|     EXPECT_TRUE(waitFor([tor] { return tor->has_metainfo(); }, 5s));
     // SAFETY: tor is the live torrent returned by zeroTorrentMagnetInit() above; the closure runs only inside waitFor() below, and reads on the session thread

@@ -78,16 +78,37 @@ use crate::shim::sys::evutil_socket_t;
 pub trait tr_session_thread {
     fn event_base(&mut self) -> *mut event_base;
     fn am_in_session_thread(&self) -> bool;
+    /// Queues `func` for the session thread. The closure must be `Send`: a closure that is not (it holds an `Rc`, say)
+    /// does not compile (BUG-15a, SESSION-B3). Closures that carry a pointer to a session-owned object use
+    /// `crate::session::SessionPtr`.
+    ///
+    /// ```compile_fail
+    /// use libtransmission::session_thread::tr_session_thread;
+    /// fn f(t: &mut dyn tr_session_thread) {
+    ///     let rc = std::rc::Rc::new(1);
+    ///     t.queue(Box::new(move || drop(rc)));
+    /// }
+    /// ```
+    ///
+    /// The same call with a `Send` value compiles:
+    ///
+    /// ```
+    /// use libtransmission::session_thread::tr_session_thread;
+    /// fn f(t: &mut dyn tr_session_thread) {
+    ///     let arc = std::sync::Arc::new(1);
+    ///     t.queue(Box::new(move || drop(arc)));
+    /// }
+    /// ```
     // [deviation: session_thread.011]
-    fn queue(&mut self, func: Box<dyn FnOnce()>);
+    fn queue(&mut self, func: Box<dyn FnOnce() + Send>);
     // [deviation: session_thread.011]
-    fn run(&mut self, func: Box<dyn FnOnce()>);
+    fn run(&mut self, func: Box<dyn FnOnce() + Send>);
     // [deviation: session_thread.001]
-    fn queue__2<Func: 'static, Args: tr_session_thread__Args<Func> + 'static>(&mut self, func: Func, args: Args) where Self: Sized {
+    fn queue__2<Func: Send + 'static, Args: tr_session_thread__Args<Func> + Send + 'static>(&mut self, func: Func, args: Args) where Self: Sized {
         self.queue(Box::new(move || Args::apply(func, args)));
     }
     // [deviation: session_thread.001]
-    fn run__2<Func: 'static, Args: tr_session_thread__Args<Func> + 'static>(&mut self, func: Func, args: Args) where Self: Sized {
+    fn run__2<Func: Send + 'static, Args: tr_session_thread__Args<Func> + Send + 'static>(&mut self, func: Func, args: Args) where Self: Sized {
         self.run(Box::new(move || Args::apply(func, args)));
     }
 }
@@ -254,7 +275,7 @@ pub unsafe extern "C" fn cond_free(vcond: *mut c_void) {
 // SAFETY: vcond is a live condition variable from cond_alloc, as libevent passes it.
 pub unsafe extern "C" fn cond_signal(vcond: *mut c_void, broadcast: c_int) -> c_int {
 //|     auto* cond = static_cast<std::condition_variable_any*>(vcond);
-    let cond = &mut *(vcond as *mut shim::CondvarAny);
+    let cond = &*(vcond as *const shim::CondvarAny);
 //|     if (broadcast != 0)
 //|     {
     if broadcast != 0 {
@@ -279,9 +300,9 @@ pub unsafe extern "C" fn cond_signal(vcond: *mut c_void, broadcast: c_int) -> c_
 // SAFETY: vcond and vlock are live objects from cond_alloc and lock_alloc, as libevent passes them.
 pub unsafe extern "C" fn cond_wait(vcond: *mut c_void, vlock: *mut c_void, tv: *const tr_libevent_sys::timeval) -> c_int {
 //|     auto* cond = static_cast<std::condition_variable_any*>(vcond);
-    let cond = &mut *(vcond as *mut shim::CondvarAny);
+    let cond = &*(vcond as *const shim::CondvarAny);
 //|     auto* lock = static_cast<std::recursive_mutex*>(vlock);
-    let lock = &mut *(vlock as *mut shim::RecursiveMutex);
+    let lock = &*(vlock as *const shim::RecursiveMutex);
 //|     if (tv == nullptr)
 //|     {
     if tv.is_null() {
@@ -544,7 +565,7 @@ impl tr_session_thread_impl {
 //|     {
 impl tr_session_thread_impl {
     // [deviation: session_thread.011]
-    pub fn queue(&mut self, func: Box<dyn FnOnce()>) {
+    pub fn queue(&mut self, func: Box<dyn FnOnce() + Send>) {
 //|         work_queue_mutex_.lock();
         let mut work_queue_mutex_guard = self.shared_.work_queue_mutex_.lock();
 //|         work_queue_.emplace_back(std::move(func));
@@ -564,7 +585,7 @@ impl tr_session_thread_impl {
 //|     {
 impl tr_session_thread_impl {
     // [deviation: session_thread.011]
-    pub fn run(&mut self, func: Box<dyn FnOnce()>) {
+    pub fn run(&mut self, func: Box<dyn FnOnce() + Send>) {
 //|         if (am_in_session_thread())
 //|         {
         if self.am_in_session_thread() {
@@ -586,7 +607,7 @@ impl tr_session_thread_impl {
 // [no-equivalent: access specifier]
 //|     using callback = std::function<void(void)>;
 // [deviation: session_thread.011]
-pub type tr_session_thread_impl__callback = Box<dyn FnOnce()>;
+pub type tr_session_thread_impl__callback = Box<dyn FnOnce() + Send>;
 //|     using work_queue_t = std::list<callback>;
 pub type tr_session_thread_impl__work_queue_t = std::collections::LinkedList<tr_session_thread_impl__callback>;
 //|
@@ -764,11 +785,11 @@ impl tr_session_thread for tr_session_thread_impl {
         tr_session_thread_impl::am_in_session_thread(self)
     }
     // [deviation: session_thread.011]
-    fn queue(&mut self, func: Box<dyn FnOnce()>) {
+    fn queue(&mut self, func: Box<dyn FnOnce() + Send>) {
         tr_session_thread_impl::queue(self, func)
     }
     // [deviation: session_thread.011]
-    fn run(&mut self, func: Box<dyn FnOnce()>) {
+    fn run(&mut self, func: Box<dyn FnOnce() + Send>) {
         tr_session_thread_impl::run(self, func)
     }
 }
@@ -818,9 +839,11 @@ mod p6_session_thread_tests {
         // run() on the session thread runs the closure in place: the inner closure is observed before the outer one finishes.
         // The object is shared through a Mutex that the main thread holds only while queueing; the closure drops its Arc before it reports "done", so the main thread's Arc is the last and the object is dropped on the main thread.
         let st = std::sync::Arc::new(std::sync::Mutex::new(st));
-        let st2 = std::sync::Arc::clone(&st);
+        // SAFETY: the object is only reached through the Mutex; the closure drops its Arc before it reports, as the note above says
+        let st2 = unsafe { shim::AssertSend::new(std::sync::Arc::clone(&st)) };
         let tx3 = tx.clone();
         st.lock().unwrap().queue(Box::new(move || {
+            let st2 = st2.into_inner();
             let mut g = st2.lock().unwrap();
             assert!(g.am_in_session_thread());
             let tx4 = tx3.clone();

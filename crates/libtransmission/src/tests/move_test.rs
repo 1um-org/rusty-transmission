@@ -243,7 +243,7 @@ struct TestIncompleteDirData {
             done_flag.store(false, Ordering::SeqCst);
 //|             session_->run_in_session_thread(test_incomplete_dir_threadfunc, &data);
             // SAFETY: session_ is live for the whole test; the callback is non-capturing and runs on the session thread with data_p, as upstream.
-            unsafe { tr_session::run_in_session_thread(this.base.session_, test_incomplete_dir_threadfunc, (data_p,)) };
+            { let data_s = crate::session::SessionPtr::new(data_p); unsafe { tr_session::run_in_session_thread(this.base.session_, move || test_incomplete_dir_threadfunc(data_s.get()), ()) } };
 //|
 //|             auto const test = [&data]()
 //|             {

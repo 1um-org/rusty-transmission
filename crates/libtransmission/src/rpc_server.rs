@@ -2299,11 +2299,13 @@ impl tr_rpc_server {
 //|             }
 //|         });
         let this = self as *mut tr_rpc_server;
+        let this_p = crate::session::SessionPtr::new(this);
         // SAFETY: session is live; run_in_session_thread takes the raw pointer, and the closure only uses the raw `this` (D-111(a))
         unsafe {
             tr_session::run_in_session_thread(
                 self.session,
                 move || {
+                    let this = this_p.get();
                     // SAFETY: `this` is the raw server pointer taken from `&mut self` before the call; the closure runs on the session thread (D-111(a)) while the session still owns the server, and no reference into the server is live here
                     if !unsafe { (*this).settings_.is_enabled } {
                         stop_server(this);
@@ -2338,7 +2340,7 @@ impl tr_rpc_server {
         if self.is_enabled() {
 //|         session->run_in_session_thread(&restart_server, this);
             // SAFETY: session is live; the raw pointer form is passed (D-111(a))
-            unsafe { tr_session::run_in_session_thread(self.session, restart_server, (self as *mut tr_rpc_server,)) };
+            { let this_p = crate::session::SessionPtr::new(self as *mut tr_rpc_server); unsafe { tr_session::run_in_session_thread(self.session, move || restart_server(this_p.get()), ()) } };
 //|     }
         }
 //| }
@@ -2596,9 +2598,9 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     // [deviation: rpc_server.266] BUG-21 (A05-B8): the `session->run_in_session_thread(start_server, this)` of load, run by the caller after load returned true
     pub fn start(&mut self) {
-        let this = self as *mut tr_rpc_server;
+        let this_p = crate::session::SessionPtr::new(self as *mut tr_rpc_server);
         // SAFETY: session is live; the raw pointer form is passed, derived from `&mut self` (D-111(a)), and start_server only uses it
-        unsafe { tr_session::run_in_session_thread(self.session, start_server, (this,)) };
+        unsafe { tr_session::run_in_session_thread(self.session, move || start_server(this_p.get()), ()) };
     }
 }
 //|

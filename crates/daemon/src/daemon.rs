@@ -888,15 +888,32 @@ impl tr_daemon {
 //|
 //| void tr_daemon::report_status()
 //| {
+// BUG-15a (SESSION-B4): the raw speed lives in the session's bandwidth tree, which the session thread mutates; the daemon's timer
+// runs on another thread, so the read is done on the session thread (in place when already there). 0.0 when the session thread does not answer.
+fn raw_speed_on_session_thread(session: *mut tr_session, dir: tr_direction) -> f64 {
+    let (tx, rx) = std::sync::mpsc::channel::<f64>();
+    let session_p = SessionPtr::new(session);
+    // SAFETY: session is the live session of the daemon; the closure only reads through it, on the session thread.
+    unsafe {
+        tr_session::run_in_session_thread(
+            session,
+            move || {
+                let _ = tx.send(tr_sessionGetRawSpeed_KBps(session_p.get() as *const tr_session, dir));
+            },
+            (),
+        )
+    };
+    rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap_or(0.0)
+}
 impl tr_daemon {
     // SAFETY: the caller passes the live tr_daemon (raw receiver, D-070..D-072, D-081); reached from the periodic timer callback.
     unsafe fn report_status(this: *mut tr_daemon) {
 //|     double const up = tr_sessionGetRawSpeed_KBps(my_session_, TR_UP);
     // SAFETY: this is the live tr_daemon the caller passed; the read is a short place expression.
-    let up: f64 = tr_sessionGetRawSpeed_KBps(unsafe { (*this).my_session_ }, TR_UP);
+    let up: f64 = raw_speed_on_session_thread(unsafe { (*this).my_session_ }, TR_UP);
 //|     double const dn = tr_sessionGetRawSpeed_KBps(my_session_, TR_DOWN);
     // SAFETY: this is the live tr_daemon the caller passed; the read is a short place expression.
-    let dn: f64 = tr_sessionGetRawSpeed_KBps(unsafe { (*this).my_session_ }, TR_DOWN);
+    let dn: f64 = raw_speed_on_session_thread(unsafe { (*this).my_session_ }, TR_DOWN);
 //|
 //|     if (up > 0 || dn > 0)
 //|     {

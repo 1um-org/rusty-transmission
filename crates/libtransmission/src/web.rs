@@ -854,6 +854,9 @@ impl tr_web__Impl {
 // [deviation: web.011]
 // SAFETY: the mutex is boxed in the live Impl and only read.
 let mutex: *const shim::Mutex = unsafe { &*(*this).tasks_mutex_ };
+// BUG-15a (NW-B3): the mediator values are read here, before tasks_mutex_ is taken (the mediator may take the session lock; is_idle takes tasks_mutex_ under it)
+// SAFETY: the mediator outlives tr_web (upstream contract).
+let (proxy_snap, v4_snap, v6_snap) = unsafe { ((*(*this).mediator).proxyUrl(), (*(*this).mediator).bind_address_V4(), (*(*this).mediator).bind_address_V6()) };
 // SAFETY: mutex is the boxed mutex of the Impl, which has a stable address and outlives the guard; the guard does not borrow the Impl.
 let lock = unsafe { (*mutex).lock() };
 //|
@@ -868,7 +871,10 @@ return;
 //|
 //|         queued_tasks_.emplace_back(*this, std::move(options));
 // SAFETY: this is the live Impl and tasks_mutex_ is held.
-let task = unsafe { tr_web__Impl__Task::new(this, options) };
+let mut task = unsafe { tr_web__Impl__Task::new(this, options) };
+task.proxy_url_ = proxy_snap;
+task.bind_v4_ = v4_snap;
+task.bind_v6_ = v6_snap;
 // SAFETY: this is the live Impl and tasks_mutex_ is held, which guards queued_tasks_.
 unsafe { (*this).queued_tasks_.push_back(task) };
 //|         queued_tasks_cv_.notify_one();
@@ -881,14 +887,24 @@ unsafe { (*this).queued_tasks_cv_.notify_one() };
 //|     {
 impl tr_web__Impl {
     // [deviation: web.026]
-    // SAFETY: this is the live Impl; only the two list fields are read.
+    // SAFETY: this is the live Impl; only the two list fields are read, under tasks_mutex_ (BUG-15a, UB-web-002).
     pub unsafe fn is_idle(this: *const tr_web__Impl) -> bool {
 //|         return std::empty(queued_tasks_) && std::empty(running_tasks_);
-// [upstream-bug: UB-web-002]
-// SAFETY: this is the live Impl (see the function note above).
-return unsafe { (*this).queued_tasks_.is_empty() && (*this).running_tasks_.is_empty() };
+// [upstream-bug: UB-web-002] fixed here (BUG-15a): the lists are read under tasks_mutex_
+// SAFETY: this is the live Impl (see the function note above); tasks_mutex_ is boxed in it and the guard lives only for this read.
+let _lock = unsafe { (*this).tasks_mutex_.lock() };
+// SAFETY: as above, and tasks_mutex_ is held.
+return unsafe { tr_web__Impl::is_idle_locked(this) };
 //|     }
 } }
+impl tr_web__Impl {
+    // The body of is_idle for callers that already hold tasks_mutex_ (the mutex is not recursive).
+    // SAFETY: this is the live Impl and the caller holds tasks_mutex_.
+    pub unsafe fn is_idle_locked(this: *const tr_web__Impl) -> bool {
+        // SAFETY: this is the live Impl and tasks_mutex_ is held.
+        unsafe { (*this).queued_tasks_.is_empty() && (*this).running_tasks_.is_empty() }
+    }
+}
 //|
 //|     class Task
 //|     {
@@ -902,7 +918,7 @@ impl tr_web__Impl__Task {
 // [deviation: web.026]
 // SAFETY: impl_in is the live Impl constructing this task; only individual fields are accessed through it.
 pub unsafe fn new(impl_in: *mut tr_web__Impl, options_in: tr_web__FetchOptions) -> Self {
-let mut this = Self { r#impl: impl_in, response: tr_web__FetchResponse::new(), options_: options_in, easy_: std::ptr::null_mut() };
+let mut this = Self { r#impl: impl_in, response: tr_web__FetchResponse::new(), options_: options_in, easy_: std::ptr::null_mut(), proxy_url_: None, bind_v4_: None, bind_v6_: None };
 //|             auto const parsed = tr_urlParse(options_.url);
 let parsed = tr_urlParse(&this.options_.url);
 //|             easy_ = parsed ? impl.get_easy(parsed->host) : nullptr;
@@ -1060,25 +1076,24 @@ match self.options_.ip_proto {
 //|                 return impl.mediator.bind_address_V4();
 tr_web__FetchOptions__IPProtocol::V4 => {
     // SAFETY: the mediator outlives tr_web (upstream contract).
-    return unsafe { (*(*self.r#impl).mediator).bind_address_V4() };
+    return self.bind_v4_.clone();
 }
 //|             case FetchOptions::IPProtocol::V6:
 //|                 return impl.mediator.bind_address_V6();
 tr_web__FetchOptions__IPProtocol::V6 => {
     // SAFETY: the mediator outlives tr_web (upstream contract).
-    return unsafe { (*(*self.r#impl).mediator).bind_address_V6() };
+    return self.bind_v6_.clone();
 }
 //|             default:
 //|                 auto ip = impl.mediator.bind_address_V4();
 _ => {
     // SAFETY: the mediator outlives tr_web (upstream contract).
-    let mut ip = unsafe { (*(*self.r#impl).mediator).bind_address_V4() };
+    let mut ip = self.bind_v4_.clone();
 //|                 if (ip == std::nullopt)
 //|                 {
 if ip.is_none() {
 //|                     ip = impl.mediator.bind_address_V6();
-// SAFETY: the mediator outlives tr_web (upstream contract).
-ip = unsafe { (*(*self.r#impl).mediator).bind_address_V6() };
+ip = self.bind_v6_.clone();
 //|                 }
 }
 //|
@@ -1198,6 +1213,10 @@ pub struct tr_web__Impl__Task {
     pub response: tr_web__FetchResponse,
     options_: tr_web__FetchOptions,
     easy_: *mut CURL,
+    // BUG-15a (NW-B3): proxy and bind addresses, read from the mediator by `fetch` on the caller's thread, so that the curl thread never calls into the session for them
+    proxy_url_: Option<Vec<u8>>,
+    bind_v4_: Option<Vec<u8>>,
+    bind_v6_: Option<Vec<u8>>,
 }
 //|
 //|     [[nodiscard]] static unsigned int get_curl_version() noexcept
@@ -1663,8 +1682,8 @@ let _ = unsafe { curl_easy_setopt(e, CURLOPT_COOKIEFILE, shim::c_str(file).as_pt
 //|         if (auto const& proxy_url = mediator.proxyUrl(); proxy_url)
 //|         {
 {
-// SAFETY: the mediator outlives tr_web (upstream contract).
-let proxy_url = unsafe { (*(*this).mediator).proxyUrl() };
+// BUG-15a (NW-B3): the proxy URL was snapshotted by fetch
+let proxy_url = task.proxy_url_.clone();
 if proxy_url.is_some() {
 //|             (void)curl_easy_setopt(e, CURLOPT_PROXY, proxy_url->c_str());
 // SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
@@ -1888,7 +1907,7 @@ if lock.owns_lock() {
 let stop_waiting = || {
 //|                     return !is_idle() || deadline_exists();
 // SAFETY: this is the live Impl and the lock is held, so the task lists do not change.
-return unsafe { !tr_web__Impl::is_idle(this) || tr_web__Impl::deadline_exists(this) };
+return unsafe { !tr_web__Impl::is_idle_locked(this) || tr_web__Impl::deadline_exists(this) };
 //|                 };
 };
 //|
@@ -1910,7 +1929,7 @@ unsafe { (*this).queued_tasks_cv_.wait_for(&mut lock, IdleUpkeepInterval, stop_w
 //|                 if (deadline_exists() && is_idle())
 //|                 {
 // SAFETY: this is the live Impl and the lock is held.
-if unsafe { tr_web__Impl::deadline_exists(this) && tr_web__Impl::is_idle(this) } {
+if unsafe { tr_web__Impl::deadline_exists(this) && tr_web__Impl::is_idle_locked(this) } {
 //|                     break;
 break;
 //|                 }

@@ -1,0 +1,113 @@
+// BUG-15a regression tests (not translated from upstream; no line format, no ledger row): SESSION-B3/B4, NW-B3, UB-web-002.
+// The compile_fail doctest for a non-Send closure is on `tr_session_thread::queue` (session_thread.rs).
+use super::test_fixtures::*;
+use crate::session::*;
+use crate::shim::gtest::*;
+use crate::transmission::*;
+use crate::*;
+use std::sync::mpsc;
+use std::time::Duration;
+
+// Runs `f` on the session thread and waits for it; the caller must not be the session thread.
+fn on_session(session: SessionPtr, f: impl FnOnce() + Send + 'static) {
+    let (tx, rx) = mpsc::channel::<()>();
+    // SAFETY: session is the live session of the fixture; the call blocks on rx below until the closure has run.
+    unsafe {
+        tr_session::run_in_session_thread(
+            session.get(),
+            move || {
+                f();
+                let _ = tx.send(());
+            },
+            (),
+        )
+    };
+    rx.recv_timeout(Duration::from_secs(20))
+        .expect("session thread did not run the closure");
+}
+
+// [SESSION-B4] A setter called from another thread must not write the settings on that thread: the session thread
+// is held on a gate, so "not applied yet" is deterministic.
+TEST_F!(
+    SessionTest,
+    bug15aSetterOffThreadIsAppliedOnSessionThread,
+    |this| {
+        let sp = SessionPtr::new(this.session_);
+        let before = tr_sessionIsPexEnabled(this.session_);
+        EXPECT_TRUE!(before);
+
+        let (gate_tx, gate_rx) = mpsc::channel::<()>();
+        let (held_tx, held_rx) = mpsc::channel::<()>();
+        // SAFETY: session is live; the closure blocks the session thread until the gate opens.
+        unsafe {
+            tr_session::run_in_session_thread(
+                this.session_,
+                move || {
+                    let _ = held_tx.send(());
+                    let _ = gate_rx.recv_timeout(Duration::from_secs(20));
+                },
+                (),
+            )
+        };
+        held_rx
+            .recv_timeout(Duration::from_secs(20))
+            .expect("session thread did not reach the gate");
+
+        let setter = std::thread::spawn(move || tr_sessionSetPexEnabled(sp.get(), false));
+        setter.join().unwrap();
+
+        // the session thread is still gated: the write must not have happened on the setter's thread
+        let early = tr_sessionIsPexEnabled(this.session_);
+        gate_tx.send(()).unwrap();
+        EXPECT_TRUE!(early);
+
+        on_session(sp, || {});
+        EXPECT_FALSE!(tr_sessionIsPexEnabled(this.session_));
+    }
+);
+
+// [SESSION-B4] An off-thread getter reads the settings under the session lock: while another thread holds the lock
+// (as a writer does), the getter waits.
+TEST_F!(SessionTest, bug15aGetterOffThreadTakesSessionLock, |this| {
+    let sp = SessionPtr::new(this.session_);
+    // SAFETY: session is live; the guard is dropped before the test ends.
+    let lock = unsafe { tr_session::unique_lock(this.session_) };
+    let (tx, rx) = mpsc::channel::<bool>();
+    let getter = std::thread::spawn(move || {
+        let v = tr_sessionIsPexEnabled(sp.get());
+        let _ = tx.send(v);
+    });
+    let early = rx.recv_timeout(Duration::from_millis(300));
+    drop(lock);
+    EXPECT_TRUE!(early.is_err());
+    EXPECT_TRUE!(rx.recv_timeout(Duration::from_secs(20)).unwrap());
+    getter.join().unwrap();
+});
+
+// [SESSION-B4] polling stress: a getter thread polls while a toggler thread flips the setting; the end state is the last write.
+TEST_F!(SessionTest, bug15aPollingGetterVersusToggler, |this| {
+    let sp = SessionPtr::new(this.session_);
+    let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let done2 = done.clone();
+    let getter = std::thread::spawn(move || {
+        let mut n = 0u64;
+        while !done2.load(std::sync::atomic::Ordering::SeqCst) {
+            let _ = tr_sessionIsPexEnabled(sp.get());
+            let _ = tr_sessionGetPeerPort(sp.get() as *const tr_session);
+            n += 1;
+        }
+        n
+    });
+    let toggler = std::thread::spawn(move || {
+        for i in 0..2000 {
+            tr_sessionSetPexEnabled(sp.get(), i % 2 == 0);
+        }
+        tr_sessionSetPexEnabled(sp.get(), false);
+    });
+    toggler.join().unwrap();
+    on_session(sp, || {});
+    done.store(true, std::sync::atomic::Ordering::SeqCst);
+    let polls = getter.join().unwrap();
+    EXPECT_TRUE!(polls > 0);
+    EXPECT_FALSE!(tr_sessionIsPexEnabled(this.session_));
+});

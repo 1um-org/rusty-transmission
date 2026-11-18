@@ -5300,7 +5300,7 @@ tr_return_if_fail!(tr_isTorrent(tor));
 //|
 //|     tor->session->run_in_session_thread(torrentManualUpdateImpl, tor);
 // SAFETY: tor is live (checked above); the session outlives its torrents.
-unsafe { tr_session::run_in_session_thread((*tor).session, torrentManualUpdateImpl, (tor,)) };
+{ let tor_p = crate::session::SessionPtr::new(tor); unsafe { tr_session::run_in_session_thread((*tor).session, move || torrentManualUpdateImpl(tor_p.get()), ()) } };
 //| }
 }
 //|
@@ -5837,7 +5837,9 @@ let session = unsafe { (*tor).session };
 let tor_id = unsafe { (*tor).id() };
 // The lambda's by-value captures are `move` captures of the same raw pointers; the body runs under `unsafe` on the session thread.
 // SAFETY: the torrent's session is live, as upstream
+let (session_p, tor_p) = (crate::session::SessionPtr::new(session), crate::session::SessionPtr::new(tor));
 unsafe { tr_session::run_in_session_thread(session, move || unsafe {
+let (session, tor) = (session_p.get(), tor_p.get());
 //|             TR_ASSERT(session->am_in_session_thread());
 TR_ASSERT!((*session).am_in_session_thread());
 //|             auto const lock = session->unique_lock();
@@ -7607,14 +7609,13 @@ pub fn rename_path(
 let this_ptr = unsafe { shim::AssertSend::new(self as *mut tr_torrent) };
 let oldpath = oldpath.to_vec();
 let newname = newname.to_vec();
-let mut cb = callback;
-// SAFETY: callback_user_data is opaque to us and is only handed back to the caller's callback on the session thread, as upstream
-let ud = unsafe { shim::AssertSend::new(callback_user_data) };
+// SAFETY: callback_user_data is opaque to us and is only handed back to the caller's callback on the session thread, as upstream; the callback is moved whole to the session thread and used only there
+let ud = unsafe { shim::AssertSend::new((callback, callback_user_data)) };
 // SAFETY: session is live; the closure reaches the torrent only through this_ptr, as upstream
 unsafe {
     tr_session::run_in_session_thread(self.session, move || {
         let this = this_ptr.into_inner();
-        let ud = ud.into_inner();
+        let (mut cb, ud) = ud.into_inner();
         // SAFETY: this is alive until the session thread runs this closure, as upstream
         unsafe { tr_torrent::rename_path_in_session_thread(this, &oldpath, &newname, &mut cb, ud) };
     }, ());

@@ -1905,10 +1905,33 @@ impl tr_session {
 //|     template<typename Func, typename... Args>
 //|     void queue_session_thread(Func&& func, Args&&... args)
 //|     {
+// [deviation: session.053]
+/// BUG-15a (SESSION-B3): the one place that states the cross-thread contract of the session-thread queue. A `SessionPtr`
+/// carries a raw pointer to an object that the session owns (`tr_session`, a torrent, ...) into a closure that is queued
+/// to the session thread. The pointer itself is inert; every dereference is `unsafe` and happens inside that closure,
+/// on the session thread, which is the only thread that mutates these objects (upstream relies on the same rule).
+pub struct SessionPtr<T = tr_session>(*mut T);
+// SAFETY: see the type note: the pointer is only dereferenced on the session thread, by the closure that owns it, and the pointee outlives every queued closure (the session thread is joined before the session is freed).
+unsafe impl<T> Send for SessionPtr<T> {}
+impl<T> Clone for SessionPtr<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<T> Copy for SessionPtr<T> {}
+impl<T> SessionPtr<T> {
+    pub fn new(p: *mut T) -> Self {
+        SessionPtr(p)
+    }
+    // A method (not a field read) so that a closure captures the whole `SessionPtr`, which is `Send`, and not the raw field.
+    pub fn get(self) -> *mut T {
+        self.0
+    }
+}
 impl tr_session {
     // [deviation: session.053]
     // SAFETY: `this` is the live session (the caller's raw pointer, D-081); the session_thread_ field is used through a place, so no `&mut tr_session` is live across the queue call
-    pub unsafe fn queue_session_thread<F: FnOnce() + 'static>(this: *mut tr_session, func: F) {
+    pub unsafe fn queue_session_thread<F: FnOnce() + Send + 'static>(this: *mut tr_session, func: F) {
 //|         session_thread_->queue(std::forward<Func>(func), std::forward<Args>(args)...);
         // SAFETY: `this` is live (function note)
         unsafe { (*this).session_thread_.as_deref_mut().unwrap().queue(Box::new(move || func())) }
@@ -1922,7 +1945,7 @@ impl tr_session {
 impl tr_session {
     // [deviation: session.052]
     // SAFETY: `this` is the live session (the caller's raw pointer); the session_thread_ field is used through a place so no `&mut tr_session` is live across the run call (D-111(a))
-    pub unsafe fn run_in_session_thread<Func: 'static, Args: crate::session_thread::tr_session_thread__Args<Func> + 'static>(this: *mut tr_session, func: Func, args: Args) {
+    pub unsafe fn run_in_session_thread<Func: Send + 'static, Args: crate::session_thread::tr_session_thread__Args<Func> + Send + 'static>(this: *mut tr_session, func: Func, args: Args) {
 //|         session_thread_->run(std::forward<Func>(func), std::forward<Args>(args)...);
         // SAFETY: `this` is live (function note)
         unsafe { (*this).session_thread_.as_deref_mut().unwrap().run(Box::new(move || Args::apply(func, args))) }
@@ -4381,7 +4404,10 @@ impl tr_session__WebMediator {
     pub fn run(&self, func: tr_web__FetchDoneFunc, response: tr_web__FetchResponse) {
 //|     session_->run_in_session_thread(std::move(func), std::move(response));
         // SAFETY: session_ is live; run_in_session_thread takes the raw pointer (D-111(a))
-        unsafe { tr_session::run_in_session_thread(self.session_, move |response: tr_web__FetchResponse| { let mut func = func; func(&response) }, (response,)) };
+        // BUG-15a: the done function and the response (opaque user_data pointer) come from the curl thread and are used only on the session thread
+        // SAFETY: nothing else keeps a copy of func or response; the session thread is the only one to touch them from here on, as upstream
+        let payload = unsafe { shim::AssertSend::new((func, response)) };
+        unsafe { tr_session::run_in_session_thread(self.session_, move || { let (mut func, response) = payload.into_inner(); func(&response) }, ()) };
 //| }
     }
 }
@@ -4860,9 +4886,11 @@ pub fn tr_sessionInit(config_dir: &[u8], message_queueing_enabled: bool, client_
     let lock = unsafe { tr_session::unique_lock(session) };
 //|     session->run_in_session_thread([&session, &data]() { session->initImpl(data); });
     let data__p: *mut tr_session__init_data = &mut data;
+    let (session_p, data_p) = (SessionPtr::new(session), SessionPtr::new(data__p));
     // SAFETY: data outlives the session-thread call, because this thread waits on done_cv below, as upstream.
     unsafe {
         tr_session::run_in_session_thread(session, move || {
+            let (session, data__p) = (session_p.get(), data_p.get());
             // SAFETY: session and data__p stay valid until initImpl returns, which done_cv waits for.
             unsafe { (*session).initImpl(&mut *data__p) };
         }, ());
@@ -5525,10 +5553,12 @@ pub fn tr_sessionSet(session: *mut tr_session, settings: *const tr_variant) {
 //|             done_promise.set_value();
 //|         });
     // SAFETY: `session` and `settings` stay live until done_rx returns below (as upstream)
+    let (session_p, settings_p) = (SessionPtr::new(session), SessionPtr::new(settings as *mut tr_variant));
     unsafe {
         tr_session::run_in_session_thread(
             session,
             move || {
+                let (session, settings) = (session_p.get(), settings_p.get() as *const tr_variant);
                 (*session).setSettings(&*settings, false);
                 let _ = done_tx.send(());
             },
@@ -5771,8 +5801,9 @@ pub fn tr_sessionSetPeerPort(session: *mut tr_session, hport: u16) {
 //|     if (auto const port = tr_port::from_host(hport); port != session->localPeerPort())
 //|     {
     let port = tr_port::from_host(hport);
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    if port != unsafe { (*session).localPeerPort() } {
+    // BUG-15a (SESSION-B4): the comparison with the current port runs inside the closure, on the session thread, not on the caller's thread
+    let session_p = SessionPtr::new(session);
+    {
 //|         session->run_in_session_thread(
 //|             [session, port]()
 //|             {
@@ -5785,6 +5816,10 @@ pub fn tr_sessionSetPeerPort(session: *mut tr_session, hport: u16) {
             tr_session::run_in_session_thread(
                 session,
                 move || {
+                    let session = session_p.get();
+                    if port == (*session).localPeerPort() {
+                        return;
+                    }
                     let mut settings = (*session).settings_.clone();
                     settings.peer_port = port;
                     (*session).setSettings__2(settings, false);
@@ -5802,7 +5837,8 @@ pub fn tr_sessionSetPeerPort(session: *mut tr_session, hport: u16) {
 pub fn tr_sessionGetPeerPort(session: *const tr_session) -> u16 {
 //|     return session != nullptr ? session->localPeerPort().host() : 0U;
     // SAFETY: session is the live session passed by the caller (as upstream)
-    if !session.is_null() { unsafe { (*session).localPeerPort().host() } } else { 0 }
+    // BUG-15a (SESSION-B4): read under the session lock, which the session-thread writer holds
+    if !session.is_null() { unsafe { let _lock = tr_session::unique_lock(session); (*session).localPeerPort().host() } } else { 0 }
 //| }
 }
 //|
@@ -6018,7 +6054,9 @@ impl tr_session__AltSpeedMediator {
 //|     auto const in_session_thread = [session = &session_, is_active, reason]()
 //|     {
         let session = self.session_;
+        let session_p = SessionPtr::new(session);
         let in_session_thread = move || {
+            let session = session_p.get();
             // SAFETY: session is live while the session thread runs this task (as upstream)
             unsafe {
 //|         session->update_bandwidth(TR_UP);
@@ -6573,7 +6611,9 @@ pub unsafe fn closeImplPart2(this: *mut tr_session, closed_promise: *mut shim::P
     // [deviation: session.560] BUG-16a (SESSION-B6): this runs inside save_timer_'s own callback, so the timer is stopped and its drop is deferred to the session thread queue instead of freeing the running timer and its executing closure here
     if let Some(mut t) = (*this).save_timer_.take() {
         t.stop();
-        tr_session::queue_session_thread(this, move || drop(t));
+        // SAFETY: the timer is handed over whole and dropped by the queued closure on the session thread; nothing else holds it
+        let t = shim::AssertSend::new(t);
+        tr_session::queue_session_thread(this, move || drop(t.into_inner()));
     }
 
     (*this).announcer_ = None;
@@ -6621,11 +6661,12 @@ pub fn tr_sessionClose(session: *mut tr_session, timeout_secs: usize) {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(timeout_secs as u64);
     let closed_promise_ptr: *mut shim::Promise<()> = &mut closed_promise;
     // SAFETY: the pointer is live for the duration of this access (as upstream)
+    let (session_p, promise_p) = (SessionPtr::new(session), SessionPtr::new(closed_promise_ptr));
     unsafe {
         tr_session::run_in_session_thread(
             session,
             // SAFETY: the pointer is live for the duration of this access (as upstream)
-            move || unsafe { tr_session::closeImplPart1(session, closed_promise_ptr, deadline) },
+            move || unsafe { tr_session::closeImplPart1(session_p.get(), promise_p.get(), deadline) },
             (),
         );
     }
@@ -6826,11 +6867,12 @@ pub fn tr_sessionLoadTorrents(session: *mut tr_session, ctor: *mut tr_ctor) -> u
     let loaded_future = loaded_promise.get_future();
 
     // SAFETY: the pointer is live for the duration of this access (as upstream)
+    let (session_p, ctor_p, promise_p) = (SessionPtr::new(session), SessionPtr::new(ctor), SessionPtr::new(&mut loaded_promise as *mut shim::Promise<usize>));
     unsafe {
         tr_session::run_in_session_thread(
             session,
-            load_torrents_helpers::session_load_torrents,
-            (session, ctor, &mut loaded_promise as *mut shim::Promise<usize>),
+            move || load_torrents_helpers::session_load_torrents(session_p.get(), ctor_p.get(), promise_p.get()),
+            (),
         );
     }
     loaded_future.wait();
@@ -6875,8 +6917,20 @@ pub fn tr_sessionSetPexEnabled(session: *mut tr_session, enabled: bool) {
     TR_ASSERT!(!session.is_null());
 //|
 //|     session->settings_.pex_enabled = enabled;
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).settings_.pex_enabled = enabled };
+    // BUG-15a (SESSION-B4): the write goes through the session thread, under the session lock, like every other setter; callers on the session thread run it in place
+    let session_p = SessionPtr::new(session);
+    // SAFETY: session is live (asserted above, as upstream); the closure runs on the session thread
+    unsafe {
+        tr_session::run_in_session_thread(
+            session,
+            move || {
+                let session = session_p.get();
+                let _lock = tr_session::unique_lock(session as *const tr_session);
+                (*session).settings_.pex_enabled = enabled;
+            },
+            (),
+        )
+    };
 //| }
 }
 //|
@@ -6887,8 +6941,12 @@ pub fn tr_sessionIsPexEnabled(session: *const tr_session) -> bool {
     TR_ASSERT!(!session.is_null());
 //|
 //|     return session->allows_pex();
+    // BUG-15a (SESSION-B4): the settings are read under the session lock, the one the session-thread writers hold
     // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).allows_pex() }
+    unsafe {
+        let _lock = tr_session::unique_lock(session);
+        (*session).allows_pex()
+    }
 //| }
 }
 //|
@@ -6912,8 +6970,9 @@ pub fn tr_sessionSetDHTEnabled(session: *mut tr_session, enabled: bool) {
 //|
 //|     if (enabled != session->allowsDHT())
 //|     {
-    // SAFETY: session is live (asserted above, as upstream)
-    if enabled != unsafe { (*session).allowsDHT() } {
+    // BUG-15a (SESSION-B4): the comparison runs inside the closure, on the session thread
+    let session_p = SessionPtr::new(session);
+    {
 //|         session->run_in_session_thread(
 //|             [session, enabled]()
 //|             {
@@ -6926,6 +6985,10 @@ pub fn tr_sessionSetDHTEnabled(session: *mut tr_session, enabled: bool) {
             tr_session::run_in_session_thread(
                 session,
                 move || {
+                    let session = session_p.get();
+                    if enabled == (*session).allowsDHT() {
+                        return;
+                    }
                     let mut settings = (*session).settings_.clone();
                     settings.dht_enabled = enabled;
                     (*session).setSettings__2(settings, false);
@@ -6980,10 +7043,8 @@ pub fn tr_sessionSetUTPEnabled(session: *mut tr_session, enabled: bool) {
 //|     {
 //|         return;
 //|     }
-    // SAFETY: session is live (asserted above, as upstream)
-    if enabled == unsafe { (*session).allowsUTP() } {
-        return;
-    }
+    // BUG-15a (SESSION-B4): the comparison runs inside the closure, on the session thread
+    let session_p = SessionPtr::new(session);
 //|
 //|     session->run_in_session_thread(
 //|         [session, enabled]()
@@ -6998,6 +7059,10 @@ pub fn tr_sessionSetUTPEnabled(session: *mut tr_session, enabled: bool) {
         tr_session::run_in_session_thread(
             session,
             move || {
+                let session = session_p.get();
+                if enabled == (*session).allowsUTP() {
+                    return;
+                }
                 let mut settings = (*session).settings_.clone();
                 settings.utp_enabled = enabled;
                 settings.fixup_to_preferred_transports();
@@ -7017,8 +7082,9 @@ pub fn tr_sessionSetLPDEnabled(session: *mut tr_session, enabled: bool) {
 //|
 //|     if (enabled != session->allowsLPD())
 //|     {
-    // SAFETY: session is live (asserted above, as upstream)
-    if enabled != unsafe { (*session).allowsLPD() } {
+    // BUG-15a (SESSION-B4): the comparison runs inside the closure, on the session thread
+    let session_p = SessionPtr::new(session);
+    {
 //|         session->run_in_session_thread(
 //|             [session, enabled]()
 //|             {
@@ -7031,6 +7097,10 @@ pub fn tr_sessionSetLPDEnabled(session: *mut tr_session, enabled: bool) {
             tr_session::run_in_session_thread(
                 session,
                 move || {
+                    let session = session_p.get();
+                    if enabled == (*session).allowsLPD() {
+                        return;
+                    }
                     let mut settings = (*session).settings_.clone();
                     settings.lpd_enabled = enabled;
                     (*session).setSettings__2(settings, false);
@@ -7204,10 +7274,12 @@ pub fn tr_sessionSetPortForwardingEnabled(session: *mut tr_session, enabled: boo
 //|             session->port_forwarding_->set_enabled(enabled);
 //|         });
     // SAFETY: session is live; the closure runs on the session thread (as upstream)
+    let session_p = SessionPtr::new(session);
     unsafe {
         tr_session::run_in_session_thread(
             session,
             move || {
+                let session = session_p.get();
                 (*session).settings_.port_forwarding_enabled = enabled;
                 (*session).port_forwarding_.as_deref_mut().unwrap().set_enabled(enabled);
             },

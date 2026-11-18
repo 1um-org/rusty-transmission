@@ -8,7 +8,10 @@ use crate::transmission::*;
 use crate::*;
 
 // Runs `f` on the session thread and returns its result; the caller must not be the session thread.
-fn on_session<T: Send + 'static>(session: *mut tr_session, f: impl FnOnce() -> T + 'static) -> T {
+fn on_session<T: Send + 'static>(
+    session: *mut tr_session,
+    f: impl FnOnce() -> T + Send + 'static,
+) -> T {
     let (tx, rx) = std::sync::mpsc::channel::<T>();
     // SAFETY: session is the live session of the fixture; the call blocks on rx below until the closure has run.
     unsafe {

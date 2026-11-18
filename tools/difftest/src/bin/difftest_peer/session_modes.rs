@@ -65,12 +65,14 @@ pub fn harness_abort(what: &str) -> ! {
 fn on_session<F: FnOnce() + 'static>(s: &Session, f: F) {
     let pair = Arc::new((Mutex::new(false), Condvar::new()));
     let p2 = pair.clone();
+    // SAFETY: the harness closures capture raw pointers and non-Send state of the harness; they run once, on the session thread, and the caller keeps that state alive and idle until we return.
+    let f = unsafe { libtransmission::shim::AssertSend::new(f) };
     // SAFETY: s.session is the live session; the closure is 'static and only touches state that the caller keeps alive until we return.
     unsafe {
         tr_session::run_in_session_thread(
             s.session,
             move || {
-                f();
+                (f.into_inner())();
                 *p2.0.lock().unwrap() = true;
                 p2.1.notify_all();
             },
