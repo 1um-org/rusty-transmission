@@ -8,6 +8,7 @@
 !vendor
 !docker/daemon/entrypoint.sh
 !docker/daemon/healthcheck.sh
+!docker/daemon/sbom.jq
 !docker/daemon/copy-sources.txt
 
 !crates

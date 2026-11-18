@@ -7,6 +7,7 @@
 #
 # Steps (each prints `STEP n ...` and `ok` / `FAIL` lines):
 #   1 image: runs as uid 1000 (not root), architecture equals PLATFORM when given
+#   1b SBOM: label org.rusty-transmission.sbom-file, /usr/share/doc/transmission/sbom.cdx.json is CycloneDX 1.5 JSON, lists daemon and libc, component counts
 #   2 a fresh `docker run` with the three volumes (/config /downloads /watch) becomes `healthy` within 120 s
 #   3 web UI: GET /transmission/web/ is 200 with Transmission's index.html, a JS asset is 200 (from a helper container)
 #   4 `transmission-remote -l` and `-si` answer inside the container and from a second container of the image on the network
@@ -142,6 +143,20 @@ if [ -n "$PLATFORM" ]; then
 else
   okay "no PLATFORM given: image architecture $iarch, uname -m $march"
 fi
+
+# ---------------------------------------------------------------- 1b SBOM (HK-16)
+say "STEP 1b CycloneDX SBOM: file, label, content"
+sbomf=$(docker image inspect -f '{{index .Config.Labels "org.rusty-transmission.sbom-file"}}' "$IMAGE" 2>/dev/null)
+if [ "$sbomf" = /usr/share/doc/transmission/sbom.cdx.json ]; then okay "label org.rusty-transmission.sbom-file=$sbomf"; else fail "step 1b: label org.rusty-transmission.sbom-file is '$sbomf'"; fi
+sbom=$(img_run --rm --entrypoint cat "$IMAGE" /usr/share/doc/transmission/sbom.cdx.json 2>/dev/null)
+if [ -n "$sbom" ]; then okay "SBOM file exists in the image ($(printf '%s' "$sbom" | wc -c | tr -d ' ') bytes)"; else fail "step 1b: /usr/share/doc/transmission/sbom.cdx.json missing or empty"; fi
+if printf '%s' "$sbom" | jq -e '.bomFormat == "CycloneDX" and .specVersion == "1.5"' >/dev/null 2>&1; then okay "SBOM is CycloneDX 1.5 JSON"; else fail "step 1b: SBOM is not CycloneDX 1.5 JSON"; fi
+if printf '%s' "$sbom" | jq -e '[.components[].name] as $n | ($n | index("daemon")) != null and ($n | index("libc")) != null' >/dev/null 2>&1; then okay "SBOM lists daemon and a dependency crate (libc)"; else fail "step 1b: SBOM lacks daemon or libc"; fi
+ncrate=$(printf '%s' "$sbom" | jq '[.components[] | select(((.purl // "") | startswith("pkg:deb/")) | not)] | length' 2>/dev/null)
+ndeb=$(printf '%s' "$sbom" | jq '[.components[] | select((.purl // "") | startswith("pkg:deb/"))] | length' 2>/dev/null)
+say "SBOM components: $ncrate Rust crates (incl. workspace), $ndeb Debian packages"
+if [ "${ncrate:-0}" -ge 10 ] && [ "${ndeb:-0}" -ge 10 ]; then okay "SBOM component count plausible (crates >= 10, Debian packages >= 10)"; else fail "step 1b: SBOM component count implausible (crates=$ncrate deb=$ndeb)"; fi
+if printf '%s' "$sbom" | jq -e '[.components[]["bom-ref"]] | (length > 0) and (length == (unique | length))' >/dev/null 2>&1; then okay "all bom-refs are unique (keyed by package id)"; else fail "step 1b: duplicate bom-refs"; fi
 
 # ---------------------------------------------------------------- 2 healthy with the three volumes
 say "STEP 2 fresh run with /config /downloads /watch becomes healthy"
