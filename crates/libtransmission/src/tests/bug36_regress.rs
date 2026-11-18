@@ -13,7 +13,12 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 fn scratch_dir(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("bug36-{}-{}-{:?}", tag, std::process::id(), std::thread::current().id()));
+    let dir = std::env::temp_dir().join(format!(
+        "bug36-{}-{}-{:?}",
+        tag,
+        std::process::id(),
+        std::thread::current().id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -26,7 +31,12 @@ fn cpath(p: &std::path::Path) -> CString {
 // A sysfs file reports a 4096-byte size but yields a few bytes: the copy used to spin forever on 0-byte reads.
 #[test]
 fn bug36_copy_of_source_shorter_than_stat_terminates_with_error() {
-    let candidates = ["/sys/kernel/uevent_seqnum", "/sys/devices/system/cpu/online", "/sys/devices/system/cpu/possible", "/sys/kernel/mm/transparent_hugepage/enabled"];
+    let candidates = [
+        "/sys/kernel/uevent_seqnum",
+        "/sys/devices/system/cpu/online",
+        "/sys/devices/system/cpu/possible",
+        "/sys/kernel/mm/transparent_hugepage/enabled",
+    ];
     let Some(src) = candidates.iter().find(|p| {
         let len = std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
         let content = std::fs::read(p).map(|c| c.len() as u64).unwrap_or(0);
@@ -43,11 +53,18 @@ fn bug36_copy_of_source_shorter_than_stat_terminates_with_error() {
     // leaked on purpose: with the bug present the worker spins forever after the assertion fails
     std::thread::spawn(move || {
         let mut err = tr_error::new();
-        let ok = tr_sys_path_copy(src_c.as_ptr() as *const c_char, dst_c.as_ptr() as *const c_char, Some(&mut err));
+        let ok = tr_sys_path_copy(
+            src_c.as_ptr() as *const c_char,
+            dst_c.as_ptr() as *const c_char,
+            Some(&mut err),
+        );
         let _ = tx.send((ok, err.operator_bool()));
     });
     let res = rx.recv_timeout(Duration::from_secs(20));
-    assert!(res.is_ok(), "tr_sys_path_copy never returned (0-byte progress loop)");
+    assert!(
+        res.is_ok(),
+        "tr_sys_path_copy never returned (0-byte progress loop)"
+    );
     let (ok, has_err) = res.unwrap();
     assert!(!ok, "a short source must make the copy fail");
     assert!(has_err, "the failed copy must record an error");
@@ -66,7 +83,14 @@ fn bug36_read_at_eof_sets_error() {
     let mut buf = [0u8; 16];
     let mut n = 0u64;
     let mut err = tr_error::new();
-    let ok = tr_sys_file_read_at(fd, buf.as_mut_ptr() as *mut std::ffi::c_void, 16, 100, Some(&mut n), Some(&mut err));
+    let ok = tr_sys_file_read_at(
+        fd,
+        buf.as_mut_ptr() as *mut std::ffi::c_void,
+        16,
+        100,
+        Some(&mut n),
+        Some(&mut err),
+    );
     tr_sys_file_close(fd, None);
     assert!(!ok);
     assert!(err.operator_bool(), "EOF read must set an error");
@@ -80,15 +104,32 @@ fn bug36_invalid_lock_operation_is_einval() {
     let f = dir.join("lock.bin");
     std::fs::write(&f, b"x").unwrap();
     let c = cpath(&f);
-    let fd = tr_sys_file_open(c.as_ptr(), (TR_SYS_FILE_READ.0 as i32) | (TR_SYS_FILE_WRITE.0 as i32), 0, None);
+    let fd = tr_sys_file_open(
+        c.as_ptr(),
+        (TR_SYS_FILE_READ.0 as i32) | (TR_SYS_FILE_WRITE.0 as i32),
+        0,
+        None,
+    );
     assert_ne!(fd, TR_BAD_SYS_FILE);
-    for op in [0, TR_SYS_FILE_LOCK_NB.0 as i32, (TR_SYS_FILE_LOCK_SH.0 | TR_SYS_FILE_LOCK_EX.0) as i32, 1 << 6] {
+    for op in [
+        0,
+        TR_SYS_FILE_LOCK_NB.0 as i32,
+        (TR_SYS_FILE_LOCK_SH.0 | TR_SYS_FILE_LOCK_EX.0) as i32,
+        1 << 6,
+    ] {
         let mut err = tr_error::new();
-        assert!(!tr_sys_file_lock(fd, op, Some(&mut err)), "op {op} must fail");
+        assert!(
+            !tr_sys_file_lock(fd, op, Some(&mut err)),
+            "op {op} must fail"
+        );
         assert_eq!(err.code(), libc::EINVAL, "op {op}");
     }
     let mut err = tr_error::new();
-    assert!(tr_sys_file_lock(fd, TR_SYS_FILE_LOCK_EX.0 as i32, Some(&mut err)));
+    assert!(tr_sys_file_lock(
+        fd,
+        TR_SYS_FILE_LOCK_EX.0 as i32,
+        Some(&mut err)
+    ));
     tr_sys_file_close(fd, None);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -99,19 +140,31 @@ fn bug36_dir_get_files_reports_error() {
     let dir = scratch_dir("dirs");
     let missing = dir.join("no-such-dir");
     let mut err = tr_error::new();
-    tr_sys_dir_get_files(missing.as_os_str().as_bytes(), &mut |_: &[u8]| true, Some(&mut err));
+    tr_sys_dir_get_files(
+        missing.as_os_str().as_bytes(),
+        &mut |_: &[u8]| true,
+        Some(&mut err),
+    );
     assert!(err.operator_bool(), "missing folder must be an error");
     assert_eq!(err.code(), libc::ENOENT);
 
     let plain = dir.join("plain.txt");
     std::fs::write(&plain, b"x").unwrap();
     let mut err = tr_error::new();
-    tr_sys_dir_get_files(plain.as_os_str().as_bytes(), &mut |_: &[u8]| true, Some(&mut err));
+    tr_sys_dir_get_files(
+        plain.as_os_str().as_bytes(),
+        &mut |_: &[u8]| true,
+        Some(&mut err),
+    );
     assert!(err.operator_bool(), "non-folder must be an error");
 
     std::fs::write(dir.join("a.txt"), b"x").unwrap();
     let mut err = tr_error::new();
-    let files = tr_sys_dir_get_files(dir.as_os_str().as_bytes(), &mut |n: &[u8]| n == b"a.txt", Some(&mut err));
+    let files = tr_sys_dir_get_files(
+        dir.as_os_str().as_bytes(),
+        &mut |n: &[u8]| n == b"a.txt",
+        Some(&mut err),
+    );
     assert!(!err.operator_bool());
     assert_eq!(files, vec![b"a.txt".to_vec()]);
     let _ = std::fs::remove_dir_all(&dir);
@@ -121,14 +174,30 @@ pub type Bug36OpenFilesTest = SessionTest;
 
 // already_existed comes from O_CREAT|O_EXCL, not from a stat: a dangling symlink makes the stat say "no file" while the
 // path exists, so the exclusive create fails with EEXIST and no preallocation happens.
-TEST_F!(Bug36OpenFilesTest, exclusive_create_decides_already_existed, |this| {
-    let base = String::from_utf8(this.base.sandboxDir().to_vec()).unwrap();
-    let target = std::path::PathBuf::from(&base).join("excl-target.bin");
-    let link = std::path::PathBuf::from(&base).join("excl-link.bin");
-    std::os::unix::fs::symlink(&target, &link).unwrap();
-    let filename = tr_pathbuf::new__2((&link.as_os_str().as_bytes(), ));
-    // SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-    let fd = unsafe { (*this.session_).openFiles() }.get__2(0, 0, true, filename.sv(), tr_open_files__Preallocation::Full, 4096);
-    EXPECT_TRUE!(fd.is_some());
-    EXPECT_EQ!(0u64, std::fs::metadata(&target).map(|m| m.len()).unwrap_or(u64::MAX));
-});
+TEST_F!(
+    Bug36OpenFilesTest,
+    exclusive_create_decides_already_existed,
+    |this| {
+        let base = String::from_utf8(this.base.sandboxDir().to_vec()).unwrap();
+        let target = std::path::PathBuf::from(&base).join("excl-target.bin");
+        let link = std::path::PathBuf::from(&base).join("excl-link.bin");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let filename = tr_pathbuf::new__2((&link.as_os_str().as_bytes(),));
+        // SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
+        let fd = unsafe { (*this.session_).openFiles() }.get__2(
+            0,
+            0,
+            true,
+            filename.sv(),
+            tr_open_files__Preallocation::Full,
+            4096,
+        );
+        EXPECT_TRUE!(fd.is_some());
+        EXPECT_EQ!(
+            0u64,
+            std::fs::metadata(&target)
+                .map(|m| m.len())
+                .unwrap_or(u64::MAX)
+        );
+    }
+);
