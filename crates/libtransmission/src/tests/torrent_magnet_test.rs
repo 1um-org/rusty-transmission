@@ -182,6 +182,7 @@ TEST_F!(TorrentMagnetTest, setMetadataPiece, |this| {
     // SAFETY: this.session_ is the live session; the call blocks until metadata_closure has run, so tor is valid throughout
     // SAFETY: metadata_closure runs once on the session thread while this thread waits for it
     let metadata_closure = unsafe { shim::AssertSend::new(metadata_closure) };
+    // SAFETY: this.session_ is the live session and the call's closure runs once on the session thread, as above
     unsafe { tr_session::run_in_session_thread(this.session_, move || (metadata_closure.into_inner())(), ()) };
 //|
 //|     EXPECT_TRUE(waitFor([tor] { return tor->has_metainfo(); }, 5s));

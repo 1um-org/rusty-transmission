@@ -4409,6 +4409,7 @@ impl tr_session__WebMediator {
         // BUG-15a: the done function and the response (opaque user_data pointer) come from the curl thread and are used only on the session thread
         // SAFETY: nothing else keeps a copy of func or response; the session thread is the only one to touch them from here on, as upstream
         let payload = unsafe { shim::AssertSend::new((func, response)) };
+        // SAFETY: session_ is the live session; func and response were moved into the payload and are used only on the session thread, as upstream
         unsafe { tr_session::run_in_session_thread(self.session_, move || { let (mut func, response) = payload.into_inner(); func(&response) }, ()) };
 //| }
     }
@@ -5558,6 +5559,7 @@ pub fn tr_sessionSet(session: *mut tr_session, settings: *const tr_variant) {
 //|         });
     // SAFETY: `session` and `settings` stay live until done_rx returns below (as upstream)
     let (session_p, settings_p) = (SessionPtr::new(session), SessionPtr::new(settings as *mut tr_variant));
+    // SAFETY: the pointers wrapped above stay live until the session-thread closure has completed, as upstream
     unsafe {
         tr_session::run_in_session_thread(
             session,
@@ -6668,6 +6670,7 @@ pub fn tr_sessionClose(session: *mut tr_session, timeout_secs: usize) {
     let closed_promise_ptr: *mut shim::Promise<()> = &mut closed_promise;
     // SAFETY: the pointer is live for the duration of this access (as upstream)
     let (session_p, promise_p) = (SessionPtr::new(session), SessionPtr::new(closed_promise_ptr));
+    // SAFETY: the pointers wrapped above stay live until the session-thread closure has completed, as upstream
     unsafe {
         tr_session::run_in_session_thread(
             session,
@@ -6874,6 +6877,7 @@ pub fn tr_sessionLoadTorrents(session: *mut tr_session, ctor: *mut tr_ctor) -> u
 
     // SAFETY: the pointer is live for the duration of this access (as upstream)
     let (session_p, ctor_p, promise_p) = (SessionPtr::new(session), SessionPtr::new(ctor), SessionPtr::new(&mut loaded_promise as *mut shim::Promise<usize>));
+    // SAFETY: the pointers wrapped above stay live until the session-thread closure has completed, as upstream
     unsafe {
         tr_session::run_in_session_thread(
             session,
@@ -7286,6 +7290,7 @@ pub fn tr_sessionSetPortForwardingEnabled(session: *mut tr_session, enabled: boo
 //|         });
     // SAFETY: session is live; the closure runs on the session thread (as upstream)
     let session_p = SessionPtr::new(session);
+    // SAFETY: the pointers wrapped above stay live until the session-thread closure has completed, as upstream
     unsafe {
         tr_session::run_in_session_thread(
             session,

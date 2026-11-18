@@ -5838,6 +5838,7 @@ let tor_id = unsafe { (*tor).id() };
 // The lambda's by-value captures are `move` captures of the same raw pointers; the body runs under `unsafe` on the session thread.
 // SAFETY: the torrent's session is live, as upstream
 let (session_p, tor_p) = (crate::session::SessionPtr::new(session), crate::session::SessionPtr::new(tor));
+// SAFETY: session and tor are live; the closure runs on the session thread, as upstream
 unsafe { tr_session::run_in_session_thread(session, move || unsafe {
 let (session, tor) = (session_p.get(), tor_p.get());
 //|             TR_ASSERT(session->am_in_session_thread());
