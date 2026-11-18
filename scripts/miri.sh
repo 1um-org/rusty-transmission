@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Phase 4 U2: Miri over the carried list (docs/phase4/miri-list.md), in Docker.
-# Usage: scripts/miri.sh [module ...]   (default: every module the list names)
+# Usage: scripts/miri.sh [module ...]   (default: every module the list names; a name with :: such as bandwidth::p6_bandwidth_tests is a path prefix from the crate root)
 # Env:   MIRI_ONLY / MIRI_SKIP=regex on test names; MIRI_JOBS=parallel Miri processes (default 6); MIRI_TIMEOUT=seconds per test (default 300); MIRI_TREE=1 adds -Zmiri-tree-borrows.
 # Runs each test in its own Miri process (an unsupported foreign call aborts the whole process),
 # classifies the outcome, writes target/linux-nightly/miri-results.tsv and appends to ci-logs/miri-p4.log.
@@ -75,7 +75,10 @@ run_one() {
 }
 export -f run_one; export out res log T NIGHTLY MIRIFLAGS
 start=$(wc -l <"$res")   # rows of this run start after this line (the results file is appended across runs)
-for m in $MODULES; do grep -E "^tests::${m}::" "$out/all.txt" | grep -E "${MIRI_ONLY:-.}" | grep -vE "${MIRI_SKIP:-^\$}"; done \
+for m in $MODULES; do
+  # a name containing :: is a path prefix from the crate root (bandwidth::p6_bandwidth_tests); a plain name is tests::<name>::
+  case "$m" in *::*) pfx="${m%::}::";; *) pfx="tests::${m}::";; esac
+  awk -v p="$pfx" -v m="${m%::}" 'index($0,p)==1 || $0==m' "$out/all.txt" | grep -E "${MIRI_ONLY:-.}" | grep -vE "${MIRI_SKIP:-^\$}"; done \
   | xargs -P "${MIRI_JOBS:-6}" -I{} bash -c 'run_one {}'
 xrc=$?
 echo "=== summary" | tee -a "$log"
@@ -87,7 +90,7 @@ while IFS=$'\t' read -r t cls; do
   case "$cls" in UB*|other*|test-failed|timeout) ;; *) continue ;; esac
   id=""
   if [ -f "$allow" ]; then
-    id=$(awk -F'\t' -v t="$t" '$0 !~ /^#/ && NF>=2 && index(t, "tests::"$2"::")==1 {print $1; exit}' "$allow")
+    id=$(awk -F'\t' -v t="$t" -v c="$cls" '$0 !~ /^#/ && NF>=2 { q = ($2 ~ /::/) ? $2 : "tests::" $2; if ((t==q || index(t,q "::")==1) && ($3=="" || index(c,$3)==1)) {print $1; exit} }' "$allow")
   fi
   if [ -n "$id" ]; then known=$((known+1)); echo "KNOWN($id): $t [$cls]" | tee -a "$log"; continue; fi
   bad=$((bad+1)); echo "FAIL: $t [$cls]" | tee -a "$log"

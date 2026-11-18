@@ -1,5 +1,8 @@
 # Known Miri sites, read by scripts/miri.sh (MIRI_ALLOW, default this file).
-# Format: <site-id><TAB><test module>; a module matches tests::<module>:: rows.
+# Format: <site-id><TAB><test module or path>[<TAB><class>]; a plain module matches tests::<module>:: rows; a column 2 containing ::
+# (e.g. tests::variant_test::VariantTest_variantFromBufFuzz, or bandwidth::p6_bandwidth_tests) is a path prefix from the crate root
+# (matches that exact test or anything below it). Optional column 3 restricts the row to outcome
+# classes starting with it (timeout, UB, ...); empty = any class.
 # A failing row of a listed module is printed as KNOWN(<id>) in the run summary (visible, not hidden) and is not counted.
 # scripts/miri.sh exits 1 for any UB, test-failed or other row of this run that is not listed here.
 # Sources: docs/phase4/miri-list.md (M-02 D-103, N-01 ip_cache re-entry, F-08 curl_version_info native pointer).
