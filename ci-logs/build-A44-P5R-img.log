@@ -1,0 +1,28 @@
+#0 building with "orbstack" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 295B done
+#1 DONE 0.1s
+
+#2 [internal] load metadata for docker.io/library/rust:1.100.0-trixie
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context:
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [1/3] FROM docker.io/library/rust:1.100.0-trixie
+#4 DONE 0.0s
+
+#5 [2/3] RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake ninja-build clang libclang-dev pkg-config libssl-dev libcurl4-openssl-dev python3 git ca-certificates && rm -rf /var/lib/apt/lists/*
+#5 CACHED
+
+#6 [3/3] WORKDIR /w
+#6 DONE 0.1s
+
+#7 exporting to image
+#7 exporting layers 0.0s done
+#7 writing image sha256:5885af95eefbef5e64d88a344e7e9471893357f01bd187479c3bc45dc540c63f done
+#7 naming to docker.io/library/a44-p5r-amd64:tmp done
+#7 DONE 0.1s
