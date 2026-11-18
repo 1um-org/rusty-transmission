@@ -278,7 +278,7 @@ err = errno();
 let mut strerr = tr_error::new();
 // [deviation: inout.012]
 strerr.set_from_errno(err);
-error.set(err, shim::fmt_runtime(__!(b"Couldn't get '{path}': {error} ({error_code})"), &[("path", &B(tor.file_subpath(file_index)) as &dyn std::fmt::Display), ("error", &B(strerr.message()) as &dyn std::fmt::Display), ("error_code", &err as &dyn std::fmt::Display)]));
+error.set(err, shim::fmt_runtime(__!(b"Couldn't get '{path}': {error} ({error_code})"), &[("path", &B(tor.file_subpath(file_index))), ("error", &B(strerr.message())), ("error_code", &err)]));
 //|     return {};
 return None;
 //| }
@@ -378,7 +378,7 @@ if error.operator_bool() {
 //|                 fmt::arg("error", error.message()),
 //|                 fmt::arg("error_code", error.code())));
 // [deviation: inout.002]
-tr_logAddErrorTor!(tor, shim::fmt_runtime(fmtstr, &[("path", &B(tor.file_subpath(file_index)) as &dyn std::fmt::Display), ("error", &B(error.message()) as &dyn std::fmt::Display), ("error_code", &error.code() as &dyn std::fmt::Display)]));
+tr_logAddErrorTor!(tor, shim::fmt_runtime(fmtstr, &[("path", &B(tor.file_subpath(file_index))), ("error", &B(error.message())), ("error_code", &error.code())]));
 //|     }
 }
 //| }

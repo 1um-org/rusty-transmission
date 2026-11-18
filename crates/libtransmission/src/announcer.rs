@@ -766,7 +766,7 @@ impl tr_announcer_impl {
             } else {
 //|             tr_logAddError(fmt::format(fmt::runtime(_("Unsupported URL: '{url}'")), fmt::arg("url", scrape_sv)));
                 // [deviation: announcer.050]
-                tr_logAddError!(shim::fmt_runtime(__!(b"Unsupported URL: '{url}'"), &[("url", &B(scrape_sv) as &dyn std::fmt::Display)]));
+                tr_logAddError!(shim::fmt_runtime(__!(b"Unsupported URL: '{url}'"), &[("url", &B(scrape_sv))]));
 //|         }
             } }
 //|     }
@@ -806,7 +806,7 @@ impl tr_announcer_impl {
             } else {
 //|             tr_logAddWarn(fmt::format(fmt::runtime(_("Unsupported URL: '{url}'")), fmt::arg("url", announce_sv)));
                 // [deviation: announcer.051]
-                tr_logAddWarn!(shim::fmt_runtime(__!(b"Unsupported URL: '{url}'"), &[("url", &B(announce_sv) as &dyn std::fmt::Display)]));
+                tr_logAddWarn!(shim::fmt_runtime(__!(b"Unsupported URL: '{url}'"), &[("url", &B(announce_sv))]));
 //|         }
             } }
 //|     }
@@ -2187,7 +2187,7 @@ if isUnregistered(Some(err)) {
 //|                 fmt::arg("error", err),
 //|                 fmt::arg("url", announce_url)));
 // [deviation: announcer.153]
-tr_logAddErrorTier!(tier, shim::fmt_runtime(__!(b"Announce error: {error} ({url})"), &[("error", &shim::B(err) as &dyn std::fmt::Display), ("url", &shim::B(&announce_url) as &dyn std::fmt::Display)]));
+tr_logAddErrorTier!(tier, shim::fmt_runtime(__!(b"Announce error: {error} ({url})"), &[("error", &shim::B(err)), ("url", &shim::B(&announce_url))]));
 //|     }
 }
 //|     else
@@ -2208,7 +2208,7 @@ interval = std::cmp::max(interval, unsafe { (*current_tracker).getRetryInterval(
 //|                 fmt::arg("count", interval),
 //|                 fmt::arg("url", announce_url)));
 // [deviation: announcer.154]
-tr_logAddWarnTier!(tier, shim::fmt_runtime(tr_ngettext!(sv!("Announce error: {error} (Retrying in {count} second) ({url})"), sv!("Announce error: {error} (Retrying in {count} seconds) ({url})"), interval), &[("error", &shim::B(err) as &dyn std::fmt::Display), ("count", &interval as &dyn std::fmt::Display), ("url", &shim::B(&announce_url) as &dyn std::fmt::Display)]));
+tr_logAddWarnTier!(tier, shim::fmt_runtime(tr_ngettext!(sv!("Announce error: {error} (Retrying in {count} second) ({url})"), sv!("Announce error: {error} (Retrying in {count} seconds) ({url})"), interval), &[("error", &shim::B(err)), ("count", &interval), ("url", &shim::B(&announce_url))]));
 //|         tier_announce_event_push(tier, e, tr_time() + interval);
 // [deviation: announcer.653] ANNOUNCER-B2: saturating sum / capped interval
 tier_announce_event_push(tier, e, tr_time().saturating_add(interval));

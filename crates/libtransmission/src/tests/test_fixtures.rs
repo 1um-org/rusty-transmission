@@ -75,6 +75,8 @@ impl std::fmt::Display for tr_error {
 //| }
     }
 }
+// SHIM-B10: the Display above writes escaped text (through B); bformat! passes it through.
+impl crate::shim::strings::BEscaped for tr_error {}
 //|
 //| namespace libtransmission::test
 // [no-equivalent: namespace flattened]

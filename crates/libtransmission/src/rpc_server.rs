@@ -957,7 +957,7 @@ if src.len() >= TrUnixAddrStrLen {
 //|                     fmt::arg("count", TrUnixAddrStrLen - 1),
 //|                     fmt::arg("prefix", TrUnixSocketPrefix)));
 // [deviation: rpc_server.101] fmt::format(fmt::runtime(_(..)), named args) becomes shim::fmt_runtime with the `__!` NLS identity; the named args are passed as a slice of (name, &dyn Display).
-tr_logAddError!(shim::fmt_runtime(__!(b"Unix socket path must be fewer than {count} characters (including '{prefix}' prefix)"), &[("count", &(TrUnixAddrStrLen.wrapping_sub(1)) as &dyn std::fmt::Display), ("prefix", &shim::B(TrUnixSocketPrefix) as &dyn std::fmt::Display)]));
+tr_logAddError!(shim::fmt_runtime(__!(b"Unix socket path must be fewer than {count} characters (including '{prefix}' prefix)"), &[("count", &(TrUnixAddrStrLen.wrapping_sub(1))), ("prefix", &shim::B(TrUnixSocketPrefix))]));
 //|             return false;
 return false;
 //|         }
@@ -1534,7 +1534,7 @@ if tr_strv_contains(subpath, sv!("..")) {
 //|                     fmt::runtime(_("Rejected request from {host} (possible directory traversal attack)")),
 //|                     fmt::arg("host", remote_host)));
 // [deviation: rpc_server.103] fmt::format(fmt::runtime(_(..)), named arg) becomes shim::fmt_runtime with the `__!` NLS identity; the C host string is shown through shim::B.
-tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (possible directory traversal attack)"), &[("host", &shim::B(&remote_host) as &dyn std::fmt::Display)]));
+tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (possible directory traversal attack)"), &[("host", &shim::B(&remote_host))]));
 //|         }
 } }
 //|         send_simple_response(req, HTTP_NOTFOUND);
@@ -1862,7 +1862,7 @@ if server.cfg.borrow().settings_.is_anti_brute_force_enabled && server.login_att
 //|             fmt::format(
 //|                 fmt::runtime(_("Rejected request from {host} (brute force protection active)")),
 //|                 fmt::arg("host", remote_host)));
-tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (brute force protection active)"), &[("host", &shim::B(&remote_host) as &dyn Display)])); // [deviation: rpc_server.151]
+tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (brute force protection active)"), &[("host", &shim::B(&remote_host))])); // [deviation: rpc_server.151]
 //|         send_simple_response(req, HttpErrorForbidden);
 send_simple_response(req, HttpErrorForbidden, b"");
 //|         return;
@@ -1875,7 +1875,7 @@ return;
 if !is_address_allowed(server, &remote_host) {
 //|         tr_logAddWarn(
 //|             fmt::format(fmt::runtime(_("Rejected request from {host} (IP not whitelisted)")), fmt::arg("host", remote_host)));
-tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (IP not whitelisted)"), &[("host", &shim::B(&remote_host) as &dyn Display)])); // [deviation: rpc_server.151]
+tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (IP not whitelisted)"), &[("host", &shim::B(&remote_host))])); // [deviation: rpc_server.151]
 //|         send_simple_response(req, HttpErrorForbidden);
 send_simple_response(req, HttpErrorForbidden, b"");
 //|         return;
@@ -1902,7 +1902,7 @@ if !is_authorized(server, req.input_header(c"Authorization").as_deref()) {
 //|             fmt::format(
 //|                 fmt::runtime(_("Rejected request from {host} (failed authentication)")),
 //|                 fmt::arg("host", remote_host)));
-tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (failed authentication)"), &[("host", &shim::B(&remote_host) as &dyn Display)])); // [deviation: rpc_server.151]
+tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (failed authentication)"), &[("host", &shim::B(&remote_host))])); // [deviation: rpc_server.151]
 //|         evhttp_add_header(output_headers, "WWW-Authenticate", "Basic realm=\"" MY_REALM "\"");
 req.add_header(c"WWW-Authenticate", b"Basic realm=\"Transmission\"");
 //|         if (server->is_anti_brute_force_enabled())
@@ -1965,7 +1965,7 @@ handle_web_client(req, server);
 const Body: &std::ffi::CStr = c"<p>Transmission received your request, but the hostname was unrecognized.</p><p>To fix this, choose one of the following options:<ul><li>Enable password authentication, then any hostname is allowed.</li><li>Add the hostname you want to use to the whitelist in settings.</li></ul></p><p>If you're editing settings.json, see the 'rpc_host_whitelist' and 'rpc_host_whitelist_enabled' entries.</p><p>This requirement has been added to help prevent <a href=\"https://en.wikipedia.org/wiki/DNS_rebinding\">DNS Rebinding</a> attacks.</p>"; // [deviation: rpc_server.152]
 //|         tr_logAddWarn(
 //|             fmt::format(fmt::runtime(_("Rejected request from {host} (Host not whitelisted)")), fmt::arg("host", remote_host)));
-tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (Host not whitelisted)"), &[("host", &shim::B(&remote_host) as &dyn Display)])); // [deviation: rpc_server.151]
+tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (Host not whitelisted)"), &[("host", &shim::B(&remote_host))])); // [deviation: rpc_server.151]
 //|         send_simple_response(req, 421, Body);
 send_simple_response(req, 421, Body.to_bytes());
 //|     }
@@ -1990,7 +1990,7 @@ let session_id: Vec<u8> = server.session_id();
 //|             "<p><code>{:s}: {:s}</code></p>",
 //|             TR_RPC_SESSION_ID_HEADER,
 //|             session_id);
-let body: Vec<u8> = shim::fmt_runtime(__!(b"<p>Your request had an invalid session_id header.</p><p>To fix this, follow these steps:<ol><li> When reading a response, get its X-Transmission-Session-Id header and remember it<li> Add the updated header to your outgoing requests<li> When you get this 409 error message, resend your request with the updated header</ol></p><p>This requirement has been added to help prevent <a href=\"https://en.wikipedia.org/wiki/Cross-site_request_forgery\">CSRF</a> attacks.</p><p><code>{header}: {session_id}</code></p>"), &[("header", &shim::B(b"X-Transmission-Session-Id") as &dyn Display), ("session_id", &shim::B(&session_id[..]) as &dyn Display)]); // [deviation: rpc_server.151]
+let body: Vec<u8> = shim::fmt_runtime(__!(b"<p>Your request had an invalid session_id header.</p><p>To fix this, follow these steps:<ol><li> When reading a response, get its X-Transmission-Session-Id header and remember it<li> Add the updated header to your outgoing requests<li> When you get this 409 error message, resend your request with the updated header</ol></p><p>This requirement has been added to help prevent <a href=\"https://en.wikipedia.org/wiki/Cross-site_request_forgery\">CSRF</a> attacks.</p><p><code>{header}: {session_id}</code></p>"), &[("header", &shim::B(b"X-Transmission-Session-Id")), ("session_id", &shim::B(&session_id[..]))]); // [deviation: rpc_server.151]
 //|         evhttp_add_header(output_headers, TR_RPC_SESSION_ID_HEADER, session_id.c_str());
 req.add_header(c"X-Transmission-Session-Id", &session_id);
 //|         evhttp_add_header(output_headers, TR_RPC_RPC_VERSION_HEADER, std::data(TrRpcVersionSemver));
@@ -2014,7 +2014,7 @@ handle_rpc(req, server);
 //|                 fmt::runtime(_("Unknown URI from {host}: '{uri}'")),
 //|                 fmt::arg("host", remote_host),
 //|                 fmt::arg("uri", uri_sv)));
-tr_logAddWarn!(shim::fmt_runtime(__!(b"Unknown URI from {host}: '{uri}'"), &[("host", &shim::B(&remote_host) as &dyn Display), ("uri", &shim::B(uri_sv) as &dyn Display)])); // [deviation: rpc_server.151]
+tr_logAddWarn!(shim::fmt_runtime(__!(b"Unknown URI from {host}: '{uri}'"), &[("host", &shim::B(&remote_host)), ("uri", &shim::B(uri_sv))])); // [deviation: rpc_server.151]
 //|         send_simple_response(req, HTTP_NOTFOUND, uri);
 send_simple_response(req, HTTP_NOTFOUND, uri_sv);
 //|     }
@@ -2105,7 +2105,7 @@ if unsafe { libc::chmod(addr.sun_path.as_ptr(), socket_mode as libc::mode_t) } !
 //|                 fmt::runtime(_("Couldn't set RPC socket mode to {mode:#o}, defaulting to 0755")),
 //|                 fmt::arg("mode", socket_mode)));
 let mode_text = rpc_socket_mode_text(socket_mode); // [deviation: rpc_server.155]
-tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't set RPC socket mode to {mode}, defaulting to 0755"), &[("mode", &shim::B(mode_text.as_bytes()) as &dyn Display)])); // [deviation: rpc_server.151]
+tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't set RPC socket mode to {mode}, defaulting to 0755"), &[("mode", &shim::B(mode_text.as_bytes()))])); // [deviation: rpc_server.151]
 //|     }
 }
 //|
@@ -2331,7 +2331,7 @@ if httpd.is_null() {
 //|             fmt::format(
 //|                 fmt::runtime(_("Listening for RPC and Web requests on '{address}'")),
 //|                 fmt::arg("address", addr_port_str)));
-        tr_logAddInfo!(shim::fmt_runtime(__!(b"Listening for RPC and Web requests on '{address}'"), &[("address", &shim::B(&addr_port_str) as &dyn std::fmt::Display)])); // [deviation: rpc_server.151]
+        tr_logAddInfo!(shim::fmt_runtime(__!(b"Listening for RPC and Web requests on '{address}'"), &[("address", &shim::B(&addr_port_str))])); // [deviation: rpc_server.151]
 //|     }
     }
 //|
@@ -2397,7 +2397,7 @@ fn stop_server(&self) {
         let cfg = self.cfg.borrow();
         cfg.bind_address_.to_string(cfg.settings_.port)
     };
-    tr_logAddInfo!(shim::fmt_runtime(__!(b"Stopped listening for RPC and Web requests on '{address}'"), &[("address", &shim::B(&addr_port_str) as &dyn std::fmt::Display)])); // [deviation: rpc_server.151]
+    tr_logAddInfo!(shim::fmt_runtime(__!(b"Stopped listening for RPC and Web requests on '{address}'"), &[("address", &shim::B(&addr_port_str))])); // [deviation: rpc_server.151]
 //| }
 }
 }
@@ -2439,7 +2439,7 @@ fn parse_whitelist(whitelist: &[u8]) -> Vec<Vec<u8>> {
 //|             list.emplace_back(item);
             list.push(item.to_vec());
 //|             tr_logAddInfo(fmt::format(fmt::runtime(_("Added '{entry}' to host whitelist")), fmt::arg("entry", item)));
-            tr_logAddInfo!(shim::fmt_runtime(__!(b"Added '{entry}' to host whitelist"), &[("entry", &shim::B(item) as &dyn std::fmt::Display)])); // [deviation: rpc_server.151]
+            tr_logAddInfo!(shim::fmt_runtime(__!(b"Added '{entry}' to host whitelist"), &[("entry", &shim::B(item))])); // [deviation: rpc_server.151]
 //|         }
         }
 //|     }
@@ -2696,7 +2696,7 @@ impl tr_rpc_server {
 //|                     "The '{key}' setting is '{value}' but must be an IPv4 or IPv6 address or a Unix socket path. Using default value '0.0.0.0'")),
 //|                 fmt::arg("key", tr_quark_get_string_view(TR_KEY_rpc_bind_address)),
 //|                 fmt::arg("value", settings_.bind_address_str)));
-            tr_logAddWarn!(shim::fmt_runtime(__!(b"The '{key}' setting is '{value}' but must be an IPv4 or IPv6 address or a Unix socket path. Using default value '0.0.0.0'"), &[("key", &shim::B(tr_quark_get_string_view(TR_KEY_rpc_bind_address)) as &dyn std::fmt::Display), ("value", &shim::B(&self.inner.cfg.borrow().settings_.bind_address_str) as &dyn std::fmt::Display)])); // [deviation: rpc_server.151]
+            tr_logAddWarn!(shim::fmt_runtime(__!(b"The '{key}' setting is '{value}' but must be an IPv4 or IPv6 address or a Unix socket path. Using default value '0.0.0.0'"), &[("key", &shim::B(tr_quark_get_string_view(TR_KEY_rpc_bind_address))), ("value", &shim::B(&self.inner.cfg.borrow().settings_.bind_address_str))])); // [deviation: rpc_server.151]
 //|     }
         }
 //|
@@ -2720,7 +2720,7 @@ impl tr_rpc_server {
             };
             rpc_uri.extend_from_slice(&self.inner.cfg.borrow().settings_.url);
 //|         tr_logAddInfo(fmt::format(fmt::runtime(_("Serving RPC and Web requests on {address}")), fmt::arg("address", rpc_uri)));
-            tr_logAddInfo!(shim::fmt_runtime(__!(b"Serving RPC and Web requests on {address}"), &[("address", &shim::B(&rpc_uri) as &dyn std::fmt::Display)])); // [deviation: rpc_server.151]
+            tr_logAddInfo!(shim::fmt_runtime(__!(b"Serving RPC and Web requests on {address}"), &[("address", &shim::B(&rpc_uri))])); // [deviation: rpc_server.151]
 //|         session->run_in_session_thread(start_server, this);
             want_start = true;
 //|
@@ -2758,7 +2758,7 @@ impl tr_rpc_server {
         if !web_client_dir.is_empty() {
 //|         tr_logAddInfo(
 //|             fmt::format(fmt::runtime(_("Serving RPC and Web requests from '{path}'")), fmt::arg("path", web_client_dir_)));
-            tr_logAddInfo!(shim::fmt_runtime(__!(b"Serving RPC and Web requests from '{path}'"), &[("path", &shim::B(&web_client_dir) as &dyn std::fmt::Display)])); // [deviation: rpc_server.151]
+            tr_logAddInfo!(shim::fmt_runtime(__!(b"Serving RPC and Web requests from '{path}'"), &[("path", &shim::B(&web_client_dir))])); // [deviation: rpc_server.151]
 //|     }
         }
         want_start

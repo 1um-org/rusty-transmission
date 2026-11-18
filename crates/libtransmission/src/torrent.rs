@@ -3333,7 +3333,7 @@ pub fn tr_torrentSetMetainfoFromFile(tor: &mut tr_torrent, metainfo: &tr_torrent
 //|                 fmt::arg("error_code", error.code())));
         // [deviation: torrent.200] `fmt::format(fmt::runtime(...), fmt::arg(...))` becomes `shim::fmt_runtime` with the same named fields (runtime format string, R4.25).
         {
-            let msg = crate::shim::fmt_runtime(__!(b"Couldn't use metainfo from '{path}' for '{magnet}': {error} ({error_code})"), &[("path", &crate::shim::B(filename.to_bytes()) as &dyn std::fmt::Display), ("magnet", &crate::shim::B(&tor.magnet()[..]) as &dyn std::fmt::Display), ("error", &crate::shim::B(error.message()) as &dyn std::fmt::Display), ("error_code", &error.code() as &dyn std::fmt::Display)]);
+            let msg = crate::shim::fmt_runtime(__!(b"Couldn't use metainfo from '{path}' for '{magnet}': {error} ({error_code})"), &[("path", &crate::shim::B(filename.to_bytes())), ("magnet", &crate::shim::B(&tor.magnet()[..])), ("error", &crate::shim::B(error.message())), ("error_code", &error.code())]);
             tor.error().set_local_error(&msg);
         }
 //|         return false;
@@ -3791,7 +3791,7 @@ let env: BTreeMap<&[u8], &[u8]> = BTreeMap::from([
 //|
 //|     tr_logAddInfoTor(tor, fmt::format(fmt::runtime(_("Calling script '{path}'")), fmt::arg("path", script)));
 // [deviation: torrent.251]
-tr_logAddInfoTor!(tor_ref, shim::fmt_runtime(b"Calling script '{path}'", &[("path", &shim::B(script) as &dyn std::fmt::Display)]));
+tr_logAddInfoTor!(tor_ref, shim::fmt_runtime(b"Calling script '{path}'", &[("path", &shim::B(script))]));
 //|
 //|     auto error = tr_error{};
 let mut error = tr_error::new();
@@ -3807,7 +3807,7 @@ error = e;
 //|                 fmt::arg("error", error.message()),
 //|                 fmt::arg("error_code", error.code())));
 // [deviation: torrent.251]
-tr_logAddWarnTor!(tor_ref, shim::fmt_runtime(b"Couldn't call script '{path}': {error} ({error_code})", &[("path", &shim::B(script) as &dyn std::fmt::Display), ("error", &shim::B(error.message()) as &dyn std::fmt::Display), ("error_code", &error.code() as &dyn std::fmt::Display)]));
+tr_logAddWarnTor!(tor_ref, shim::fmt_runtime(b"Couldn't call script '{path}': {error} ({error_code})", &[("path", &shim::B(script)), ("error", &shim::B(error.message())), ("error_code", &error.code())]));
 //|     }
 }
 //| }
@@ -4479,7 +4479,7 @@ if error.operator_bool() {
 //|                     fmt::arg("error", error.message()),
 //|                     fmt::arg("error_code", error.code())));
 // [deviation: torrent.251]
-tr_logAddWarnTor!(tor_ref, shim::fmt_runtime(b"Couldn't remove all torrent files: {error} ({error_code})", &[("error", &shim::B(error.message()) as &dyn std::fmt::Display), ("error_code", &error.code() as &dyn std::fmt::Display)]));
+tr_logAddWarnTor!(tor_ref, shim::fmt_runtime(b"Couldn't remove all torrent files: {error} ({error_code})", &[("error", &shim::B(error.message())), ("error_code", &error.code())]));
 //|         }
 }
 //|     }
@@ -4944,7 +4944,7 @@ impl tr_torrent {
 //|                     fmt::arg("error", error.message()),
 //|                     fmt::arg("error_code", error.code())));
         // [deviation: torrent.300]
-        let errmsg = shim::fmt_runtime(__!(b"Couldn't save '{path}': {error} ({error_code})"), &[("path", &B(&file_path) as &dyn std::fmt::Display), ("error", &B(error.message()) as &dyn std::fmt::Display), ("error_code", &error.code() as &dyn std::fmt::Display)]);
+        let errmsg = shim::fmt_runtime(__!(b"Couldn't save '{path}': {error} ({error_code})"), &[("path", &B(&file_path)), ("error", &B(error.message())), ("error_code", &error.code())]);
         self.error().set_local_error(&errmsg);
 //|         }
         }
@@ -5139,7 +5139,7 @@ impl tr_torrent {
 //|                     fmt::arg("error", error.message()),
 //|                     fmt::arg("error_code", error.code())));
         // [deviation: torrent.301]
-        let errmsg = shim::fmt_runtime(__!(b"Couldn't move '{old_path}' to '{path}': {error} ({error_code})"), &[("old_path", &B(self.current_dir().sv()) as &dyn std::fmt::Display), ("path", &B(path) as &dyn std::fmt::Display), ("error", &B(error.message()) as &dyn std::fmt::Display), ("error_code", &error.code() as &dyn std::fmt::Display)]);
+        let errmsg = shim::fmt_runtime(__!(b"Couldn't move '{old_path}' to '{path}': {error} ({error_code})"), &[("old_path", &B(self.current_dir().sv())), ("path", &B(path)), ("error", &B(error.message())), ("error_code", &error.code())]);
         self.error().set_local_error(&errmsg);
 //|             tr_torrentStop(this);
         tr_torrentStop(self);
@@ -6080,7 +6080,7 @@ if !tr_sys_path_rename__2(oldpath, &newpath, Some(&mut error)) {
 //|                 fmt::arg("error", error.message()),
 //|                 fmt::arg("error_code", error.code())));
 // [deviation: torrent.355] fmt::format(fmt::runtime(...)) becomes `shim::fmt_runtime` with the same named fields in the same order (fmt table, R5.1).
-tr_logAddErrorTor!(self, shim::fmt_runtime(__!(b"Couldn't move '{old_path}' to '{path}': {error} ({error_code})"), &[("old_path", &shim::B(oldpath.sv()) as &dyn std::fmt::Display), ("path", &shim::B(newpath.sv()) as &dyn std::fmt::Display), ("error", &shim::B(error.message()) as &dyn std::fmt::Display), ("error_code", &error.code() as &dyn std::fmt::Display)]));
+tr_logAddErrorTor!(self, shim::fmt_runtime(__!(b"Couldn't move '{old_path}' to '{path}': {error} ({error_code})"), &[("old_path", &shim::B(oldpath.sv())), ("path", &shim::B(newpath.sv())), ("error", &shim::B(error.message())), ("error_code", &error.code())]));
 //|     }
 }
 //| }
@@ -6412,14 +6412,14 @@ impl tr_torrent {
                 if dir_ok { Some(&mut error) } else { None },
             );
             if fd == TR_BAD_SYS_FILE {
-                tr_logAddWarnTor!(self, shim::fmt_runtime(b"Couldn't create empty file '{path}': {error} ({error_code})", &[("path", &shim::B(filename.sv()) as &dyn std::fmt::Display), ("error", &shim::B(error.message()) as &dyn std::fmt::Display), ("error_code", &error.code() as &dyn std::fmt::Display)]));
+                tr_logAddWarnTor!(self, shim::fmt_runtime(b"Couldn't create empty file '{path}': {error} ({error_code})", &[("path", &shim::B(filename.sv())), ("error", &shim::B(error.message())), ("error_code", &error.code())]));
             }
             if fd != TR_BAD_SYS_FILE {
 //|             tr_sys_file_close(fd);
                 // [deviation: torrent.405]
                 let mut close_error = tr_error::new();
                 if !crate::file_posix::tr_sys_file_close(fd, Some(&mut close_error)) {
-                    tr_logAddWarnTor!(self, shim::fmt_runtime(b"Couldn't close empty file '{path}': {error} ({error_code})", &[("path", &shim::B(filename.sv()) as &dyn std::fmt::Display), ("error", &shim::B(close_error.message()) as &dyn std::fmt::Display), ("error_code", &close_error.code() as &dyn std::fmt::Display)]));
+                    tr_logAddWarnTor!(self, shim::fmt_runtime(b"Couldn't close empty file '{path}': {error} ({error_code})", &[("path", &shim::B(filename.sv())), ("error", &shim::B(close_error.message())), ("error_code", &close_error.code())]));
                 }
 //|         }
             }
@@ -6837,9 +6837,9 @@ impl tr_torrent {
             let msg = shim::fmt_runtime(
                 __!(b"Couldn't save '{path}': {error} ({error_code})"),
                 &[
-                    ("path", &B(filename.as_slice()) as &dyn std::fmt::Display),
-                    ("error", &B(save_error.message()) as &dyn std::fmt::Display),
-                    ("error_code", &save_error.code() as &dyn std::fmt::Display),
+                    ("path", &B(filename.as_slice())),
+                    ("error", &B(save_error.message())),
+                    ("error_code", &save_error.code()),
                 ],
             );
             self.error().set_local_error(&msg);
@@ -6935,7 +6935,7 @@ impl tr_torrent {
                 // SAFETY: event.text points at the text owned by the announcer for the duration of the call
                 let event_text: &[u8] = unsafe { &*event.text };
                 // [deviation: torrent.451]
-                tr_logAddWarnTor!(&*self, shim::fmt_runtime(__!(b"Tracker warning: '{warning}' ({url})"), &[("warning", &shim::B(event_text) as &dyn std::fmt::Display), ("url", &shim::B(&tr_urlTrackerLogName(event.announce_url.sv())) as &dyn std::fmt::Display)]));
+                tr_logAddWarnTor!(&*self, shim::fmt_runtime(__!(b"Tracker warning: '{warning}' ({url})"), &[("warning", &shim::B(event_text)), ("url", &shim::B(&tr_urlTrackerLogName(event.announce_url.sv())))]));
 //|         error_.set_tracker_warning(event->announce_url, event->text);
                 self.error_.set_tracker_warning(event.announce_url, event_text);
 //|         break;

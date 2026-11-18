@@ -790,7 +790,7 @@ self.set_source_addr(source_addr.as_ref().unwrap());
 //|                 fmt::arg("ip", source_addr->display_name())));
 let ip_bytes = source_addr.as_ref().unwrap().display_name__2();
 // [deviation: ip_cache.003]
-tr_logAddDebug!(shim::fmt_runtime(__!(b"Successfully updated source {protocol} address to {ip}"), &[("protocol", &B(protocol) as &dyn std::fmt::Display), ("ip", &B(&ip_bytes) as &dyn std::fmt::Display)]).to_vec());
+tr_logAddDebug!(shim::fmt_runtime(__!(b"Successfully updated source {protocol} address to {ip}"), &[("protocol", &B(protocol)), ("ip", &B(&ip_bytes))]).to_vec());
 //|     }
 } else {
 //|     else
@@ -823,7 +823,7 @@ self.has_ip_protocol_[r#type.0 as usize] = false;
 //|             tr_logAddInfo(
 //|                 fmt::format(fmt::runtime(_("Your machine does not support {protocol}")), fmt::arg("protocol", protocol)));
 // [deviation: ip_cache.004]
-tr_logAddInfo!(shim::fmt_runtime(__!(b"Your machine does not support {protocol}"), &[("protocol", &B(protocol) as &dyn std::fmt::Display)]).to_vec());
+tr_logAddInfo!(shim::fmt_runtime(__!(b"Your machine does not support {protocol}"), &[("protocol", &B(protocol))]).to_vec());
 //|         }
 }
 //|     }
@@ -882,7 +882,7 @@ self.upkeep_timers_[r#type.0 as usize].as_mut().unwrap().set_interval(millisecon
 //|                     fmt::arg("url", IPQueryServices[type][ix_service])));
 let ip_bytes = addr.as_ref().unwrap().display_name__2();
 // [deviation: ip_cache.006]
-tr_logAddDebug!(shim::fmt_runtime(__!(b"Successfully updated global {type} address to {ip} using {url}"), &[("type", &B(protocol) as &dyn std::fmt::Display), ("ip", &B(&ip_bytes) as &dyn std::fmt::Display), ("url", &B(IPQueryServices[r#type.0 as usize][self.ix_service_[r#type.0 as usize]]) as &dyn std::fmt::Display)]).to_vec());
+tr_logAddDebug!(shim::fmt_runtime(__!(b"Successfully updated global {type} address to {ip} using {url}"), &[("type", &B(protocol)), ("ip", &B(&ip_bytes)), ("url", &B(IPQueryServices[r#type.0 as usize][self.ix_service_[r#type.0 as usize]]))]).to_vec());
 //|         }
 } }
 //|     }

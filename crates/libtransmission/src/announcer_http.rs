@@ -103,6 +103,7 @@ let direction_sv: &[u8] = if direction == TR_DOWN { b"<< " } else { b">> " };
 // [no-equivalent: reference to std::cerr; output is written by beprint!]
 //|     out << description << '\n' << "[raw]"sv << direction_sv;
 // [deviation: announcer_http.100]
+// D-1612: debug dump to stderr; write errors are ignored on purpose (recorded for output_exit_code).
 beprint!("{}\n[raw]{}", B(description), B(direction_sv));
 //|     for (unsigned char const ch : message)
 //|     {
@@ -922,7 +923,7 @@ impl<'a> benc::Handler<'a> for AnnounceHandler<'a> {
 //|                 fmt::arg("error_code", error.code())),
 //|             log_name);
         // [deviation: announcer_http.152]
-        tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't parse announce response: {error} ({error_code})"), &[("error", &B(error.message()) as &dyn std::fmt::Display), ("error_code", &error.code() as &dyn std::fmt::Display)]), log_name);
+        tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't parse announce response: {error} ({error_code})"), &[("error", &B(error.message())), ("error_code", &error.code())]), log_name);
 //|     }
     }
 //| }
@@ -1384,7 +1385,7 @@ impl<'a> benc::Handler<'a> for ScrapeHandler<'a> {
 //|                 fmt::arg("error_code", error.code())),
 //|             log_name);
         // [deviation: announcer_http.155]
-        tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't parse scrape response: {error} ({error_code})"), &[("error", &B(error.message()) as &dyn std::fmt::Display), ("error_code", &error.code() as &dyn std::fmt::Display)]), log_name);
+        tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't parse scrape response: {error} ({error_code})"), &[("error", &B(error.message())), ("error_code", &error.code())]), log_name);
 //|     }
     }
 //| }

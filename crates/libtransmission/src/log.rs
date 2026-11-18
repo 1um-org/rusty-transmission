@@ -475,6 +475,8 @@ fn logAddImpl(file: &'static [u8], line: i64, level: tr_log_level, msg: Vec<u8>,
 //|         {
         if name.is_empty() {
 //|             fmt::print(stderr, "[{:s}] {:s}\n", timestr, msg);
+            // D-1612: library logging ignores write errors here; beprint!/bprint! record them for
+            // output_exit_code, which the CLIs call on exit.
             beprint!("[{}] {}\n", B(timestr), B(&msg));
 //|         }
 //|         else

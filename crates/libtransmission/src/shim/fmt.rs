@@ -374,7 +374,7 @@ fn parse_spec(spec: &str) -> Spec {
     s
 }
 
-fn apply_spec(mut text: String, spec: &Spec) -> String {
+fn apply_spec(mut text: String, spec: &Spec, numeric: bool) -> String {
     if let Some(p) = spec.precision {
         text = text.chars().take(p).collect();
     }
@@ -383,8 +383,8 @@ fn apply_spec(mut text: String, spec: &Spec) -> String {
         return text;
     }
     let pad = spec.width - len;
-    // fmt right-aligns numbers and left-aligns everything else by default.
-    let numeric = text.parse::<f64>().is_ok();
+    // fmt right-aligns numbers and left-aligns everything else by default (SHIM-B9: by the
+    // argument's kind, not by what its text looks like).
     let align = spec.align.unwrap_or(if numeric { '>' } else { '<' });
     let (l, r) = match align {
         '>' => (pad, 0),
@@ -395,11 +395,66 @@ fn apply_spec(mut text: String, spec: &Spec) -> String {
     format!("{}{}{}", f(l), text, f(r))
 }
 
+/// An argument of [`fmt_runtime`]: its text and its kind (SHIM-B9). Numbers are right-aligned
+/// by default, everything else left-aligned, as fmt aligns by argument type.
+pub trait FmtArg: Display {
+    /// True for integers and floating-point numbers.
+    fn is_num(&self) -> bool {
+        false
+    }
+    /// The text with its bytes [`bescape`](super::strings::bescape)d, so that
+    /// [`bdecode`](super::strings::bdecode) restores exactly this text (SHIM-B10).
+    fn escaped(&self) -> String {
+        super::strings::bescape(self.to_string().as_bytes())
+    }
+}
+
+macro_rules! fmt_arg_num {
+    ($($t:ty)*) => {$(
+        impl FmtArg for $t {
+            fn is_num(&self) -> bool {
+                true
+            }
+            fn escaped(&self) -> String {
+                self.to_string()
+            }
+        }
+    )*};
+}
+fmt_arg_num!(i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize f32 f64);
+
+impl FmtArg for str {}
+impl FmtArg for String {}
+impl FmtArg for char {}
+impl FmtArg for bool {}
+
+/// [`B`](super::strings::B) already writes escaped text.
+impl FmtArg for super::strings::B<'_> {
+    fn escaped(&self) -> String {
+        self.to_string()
+    }
+}
+
+impl<const N: usize> FmtArg for crate::tr_strbuf::tr_strbuf<u8, N> {
+    fn escaped(&self) -> String {
+        self.to_string()
+    }
+}
+
+impl<T: FmtArg + ?Sized> FmtArg for &T {
+    fn is_num(&self) -> bool {
+        (**self).is_num()
+    }
+    fn escaped(&self) -> String {
+        (**self).escaped()
+    }
+}
+
 /// `fmt::format(fmt::runtime(s), fmt::arg("n", v), ...)`. Supports `{name}`, `{name:spec}`,
 /// `{}` (positional, in argument order) and `{{` / `}}`; the spec understands fill, align,
 /// `0`, width and precision (type letters are ignored). Panics on an unknown name, as fmt
 /// throws `format_error`.
-pub fn fmt_runtime(fmt: &[u8], args: &[(&str, &dyn Display)]) -> Vec<u8> {
+pub fn fmt_runtime(fmt: &[u8], args: &[(&str, &dyn FmtArg)]) -> Vec<u8> {
     let fmt = super::strings::bescape(fmt);
     let mut out = String::new();
     let mut next_pos = 0usize;
@@ -438,7 +493,11 @@ pub fn fmt_runtime(fmt: &[u8], args: &[(&str, &dyn Display)]) -> Vec<u8> {
                         .find(|(n, _)| *n == name)
                         .unwrap_or_else(|| panic!("fmt_runtime: argument not found: {name}"))
                 };
-                out.push_str(&apply_spec(arg.1.to_string(), &parse_spec(spec)));
+                out.push_str(&apply_spec(
+                    arg.1.escaped(),
+                    &parse_spec(spec),
+                    arg.1.is_num(),
+                ));
             }
             '}' => panic!("fmt_runtime: unmatched '}}' in format string"),
             _ => out.push(c),
@@ -554,6 +613,30 @@ mod tests {
         assert_eq!(fmt_runtime(b"{} {}", &[("", &1), ("", &2)]), b"1 2");
         assert_eq!(fmt_runtime(b"{n:03}", &[("n", &5)]), b"005");
         assert_eq!(fmt_runtime(b"{s:.2}", &[("s", &"abcdef")]), b"ab");
+    }
+
+    #[test]
+    fn b9_default_alignment_by_kind() {
+        // SHIM-B9: fmt right-aligns numbers and left-aligns strings, whatever the text looks like.
+        let out = fmt_runtime(
+            b"[{s:5}][{n:5}][{f:5}][{t:5}]",
+            &[("s", &"nan"), ("n", &7), ("f", &1.5), ("t", &"12")],
+        );
+        assert_eq!(out, b"[nan  ][    7][  1.5][12   ]");
+    }
+
+    #[test]
+    fn b10_runtime_plane16_text_is_kept() {
+        let out = fmt_runtime(
+            b"{s}|{b}",
+            &[
+                ("s", &"\u{10FF41}"),
+                ("b", &super::super::strings::B(b"\xff")),
+            ],
+        );
+        let mut want = "\u{10FF41}|".as_bytes().to_vec();
+        want.push(0xff);
+        assert_eq!(out, want);
     }
 
     #[test]

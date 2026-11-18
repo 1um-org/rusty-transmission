@@ -458,7 +458,7 @@ impl tr_open_files {
 //|                     fmt::arg("error", error.message()),
 //|                     fmt::arg("error_code", error.code())));
 // [deviation: open_files.005]
-                tr_logAddError!(shim::fmt_runtime(__!(b"Couldn't create '{path}': {error} ({error_code})"), &[("path", &B(dir.sv()) as &dyn std::fmt::Display), ("error", &B(error.message()) as &dyn std::fmt::Display), ("error_code", &error.code() as &dyn std::fmt::Display)]));
+                tr_logAddError!(shim::fmt_runtime(__!(b"Couldn't create '{path}': {error} ({error_code})"), &[("path", &B(dir.sv())), ("error", &B(error.message())), ("error_code", &error.code())]));
 //|             return {};
                 return None;
 //|         }
@@ -507,7 +507,7 @@ impl tr_open_files {
 //|                 fmt::arg("error", error.message()),
 //|                 fmt::arg("error_code", error.code())));
 // [deviation: open_files.006]
-            tr_logAddError!(shim::fmt_runtime(__!(b"Couldn't open '{path}': {error} ({error_code})"), &[("path", &B(filename.sv()) as &dyn std::fmt::Display), ("error", &B(error.message()) as &dyn std::fmt::Display), ("error_code", &error.code() as &dyn std::fmt::Display)]));
+            tr_logAddError!(shim::fmt_runtime(__!(b"Couldn't open '{path}': {error} ({error_code})"), &[("path", &B(filename.sv())), ("error", &B(error.message())), ("error_code", &error.code())]));
 //|         return {};
             return None;
 //|     }
@@ -552,7 +552,7 @@ impl tr_open_files {
 //|                     fmt::arg("error", error.message()),
 //|                     fmt::arg("error_code", error.code())));
 // [deviation: open_files.007]
-                tr_logAddError!(shim::fmt_runtime(__!(b"Couldn't preallocate '{path}': {error} ({error_code})"), &[("path", &B(filename.sv()) as &dyn std::fmt::Display), ("error", &B(error.message()) as &dyn std::fmt::Display), ("error_code", &error.code() as &dyn std::fmt::Display)]));
+                tr_logAddError!(shim::fmt_runtime(__!(b"Couldn't preallocate '{path}': {error} ({error_code})"), &[("path", &B(filename.sv())), ("error", &B(error.message())), ("error_code", &error.code())]));
 //|             tr_sys_file_close(fd);
                 tr_sys_file_close(fd, None);
 //|             return {};
@@ -581,7 +581,7 @@ impl tr_open_files {
 //|                 fmt::arg("error", error.message()),
 //|                 fmt::arg("error_code", error.code())));
 // [deviation: open_files.009]
-            tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't truncate '{path}': {error} ({error_code})"), &[("path", &B(filename.sv()) as &dyn std::fmt::Display), ("error", &B(error.message()) as &dyn std::fmt::Display), ("error_code", &error.code() as &dyn std::fmt::Display)]));
+            tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't truncate '{path}': {error} ({error_code})"), &[("path", &B(filename.sv())), ("error", &B(error.message())), ("error_code", &error.code())]));
 //|         tr_sys_file_close(fd);
             tr_sys_file_close(fd, None);
 //|         return {};

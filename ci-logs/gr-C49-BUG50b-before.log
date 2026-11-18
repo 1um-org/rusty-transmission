@@ -1,0 +1,154 @@
++ cargo test -p libtransmission --lib -- shim::strings::bformat_tests::b10 shim::fmt::tests::b9_default shim::fmt::tests::b10
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling cfg-if v1.0.5
+   Compiling glob v0.3.4
+   Compiling libc v0.2.191
+   Compiling prettyplease v0.2.37
+   Compiling clang-sys v1.9.1
+   Compiling minimal-lexical v0.2.1
+   Compiling regex-syntax v0.8.11
+   Compiling memchr v2.8.3
+   Compiling nom v7.1.3
+   Compiling syn v2.0.119
+   Compiling regex-automata v0.4.18
+   Compiling libloading v0.8.9
+   Compiling bitflags v2.13.2
+   Compiling either v1.19.0
+   Compiling bindgen v0.72.1
+   Compiling itertools v0.13.0
+   Compiling cexpr v0.6.0
+   Compiling regex v1.13.1
+   Compiling log v0.4.35
+   Compiling shlex v1.3.0
+   Compiling find-msvc-tools v0.1.15
+   Compiling shlex v2.0.1
+   Compiling rustc-hash v2.1.3
+   Compiling cc v1.11.2
+   Compiling pkg-config v0.3.34
+   Compiling vcpkg v0.2.15
+   Compiling openssl-sys v0.9.118
+   Compiling cmake v0.1.58
+   Compiling crc32fast v1.5.5
+   Compiling paste v1.0.15
+   Compiling adler2 v2.0.1
+   Compiling simd-adler32 v0.3.10
+   Compiling foreign-types-shared v0.1.1
+   Compiling openssl v0.10.82
+   Compiling foreign-types v0.3.2
+   Compiling miniz_oxide v0.9.1
+   Compiling openssl-macros v0.1.1
+   Compiling flate2 v1.1.11
+   Compiling base64 v0.22.1
+   Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling tr-curl-sys v0.1.0 (/w/crates/tr-curl-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
+   Compiling tr-libdeflate-sys v0.1.0 (/w/crates/tr-libdeflate-sys)
+   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 40.13s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 4 tests
+test shim::fmt::tests::b10_runtime_plane16_text_is_kept ... FAILED
+test shim::fmt::tests::b9_default_alignment_by_kind ... FAILED
+test shim::strings::bformat_tests::b10_plain_arguments_unchanged ... ok
+test shim::strings::bformat_tests::b10_plane16_text_is_kept ... FAILED
+
+failures:
+
+---- shim::fmt::tests::b10_runtime_plane16_text_is_kept stdout ----
+
+thread 'shim::fmt::tests::b10_runtime_plane16_text_is_kept' (4799) panicked at crates/libtransmission/src/shim/fmt.rs:574:9:
+assertion `left == right` failed
+  left: [65, 124, 255]
+ right: [244, 143, 189, 129, 124, 255]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- shim::fmt::tests::b9_default_alignment_by_kind stdout ----
+
+thread 'shim::fmt::tests::b9_default_alignment_by_kind' (4800) panicked at crates/libtransmission/src/shim/fmt.rs:566:9:
+assertion `left == right` failed
+  left: [91, 32, 32, 110, 97, 110, 93, 91, 32, 32, 32, 32, 55, 93, 91, 32, 32, 49, 46, 53, 93, 91, 32, 32, 32, 49, 50, 93]
+ right: [91, 110, 97, 110, 32, 32, 93, 91, 32, 32, 32, 32, 55, 93, 91, 32, 32, 49, 46, 53, 93, 91, 49, 50, 32, 32, 32, 93]
+
+---- shim::strings::bformat_tests::b10_plane16_text_is_kept stdout ----
+
+thread 'shim::strings::bformat_tests::b10_plane16_text_is_kept' (4802) panicked at crates/libtransmission/src/shim/strings.rs:525:9:
+assertion `left == right` failed
+  left: [65]
+ right: [244, 143, 189, 129]
+
+
+failures:
+    shim::fmt::tests::b10_runtime_plane16_text_is_kept
+    shim::fmt::tests::b9_default_alignment_by_kind
+    shim::strings::bformat_tests::b10_plane16_text_is_kept
+
+test result: FAILED. 1 passed; 3 failed; 0 ignored; 0 measured; 1092 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
++ cargo test -p daemon --test bug50b_writers
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.33s
+     Running tests/bug50b_writers.rs (target/linux/debug/build/daemon/b2f79b79eabe0420/out/bug50b_writers-b2f79b79eabe0420)
+
+running 2 tests
+test dump_settings_to_full_device_fails ... FAILED
+test help_to_full_device_fails ... FAILED
+
+failures:
+
+---- dump_settings_to_full_device_fails stdout ----
+
+thread 'dump_settings_to_full_device_fails' (5297) panicked at crates/daemon/tests/bug50b_writers.rs:31:5:
+exit status ExitStatus(unix_wait_status(0))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- help_to_full_device_fails stdout ----
+
+thread 'help_to_full_device_fails' (5299) panicked at crates/daemon/tests/bug50b_writers.rs:39:5:
+exit status ExitStatus(unix_wait_status(0))
+
+
+failures:
+    dump_settings_to_full_device_fails
+    help_to_full_device_fails
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p daemon --test bug50b_writers`
++ cargo test -p utils --test bug50b_writers
+   Compiling utils v0.1.0 (/w/crates/utils)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.84s
+     Running tests/bug50b_writers.rs (target/linux/debug/build/utils/4e2426d88460bead/out/bug50b_writers-4e2426d88460bead)
+
+running 1 test
+test help_to_full_device_fails ... FAILED
+
+failures:
+
+---- help_to_full_device_fails stdout ----
+
+thread 'help_to_full_device_fails' (5540) panicked at crates/utils/tests/bug50b_writers.rs:29:9:
+/w/target/linux/debug/transmission-edit: exit status ExitStatus(unix_wait_status(0))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    help_to_full_device_fails
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p utils --test bug50b_writers`
+rc=101

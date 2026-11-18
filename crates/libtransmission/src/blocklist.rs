@@ -390,9 +390,9 @@ fn save(filename: &[u8], ranges: &[address_range_t]) {
         tr_logAddWarn!(shim::fmt_runtime(
             __!(b"Couldn't read '{path}': {error} ({error_code})"),
             &[
-                ("path", &shim::B(filename) as &dyn std::fmt::Display),
-                ("error", &shim::B(&tr_strerror(shim::errno())) as &dyn std::fmt::Display),
-                ("error_code", &shim::errno() as &dyn std::fmt::Display),
+                ("path", &shim::B(filename)),
+                ("error", &shim::B(&tr_strerror(shim::errno()))),
+                ("error_code", &shim::errno()),
             ]
         ));
 //|         return;
@@ -424,9 +424,9 @@ fn save(filename: &[u8], ranges: &[address_range_t]) {
         tr_logAddWarn!(shim::fmt_runtime(
             __!(b"Couldn't save '{path}': {error} ({error_code})"),
             &[
-                ("path", &shim::B(filename) as &dyn std::fmt::Display),
-                ("error", &shim::B(&tr_strerror(shim::errno())) as &dyn std::fmt::Display),
-                ("error_code", &shim::errno() as &dyn std::fmt::Display),
+                ("path", &shim::B(filename)),
+                ("error", &shim::B(&tr_strerror(shim::errno()))),
+                ("error_code", &shim::errno()),
             ]
         ));
 //|     }
@@ -447,8 +447,8 @@ fn save(filename: &[u8], ranges: &[address_range_t]) {
                 n_ranges
             ),
             &[
-                ("path", &shim::B(tr_sys_path_basename(filename, None)) as &dyn std::fmt::Display),
-                ("count", &n_ranges as &dyn std::fmt::Display),
+                ("path", &shim::B(tr_sys_path_basename(filename, None))),
+                ("count", &n_ranges),
             ]
         ));
 //|     }
@@ -751,9 +751,9 @@ fn parseFile(filename: &[u8]) -> Vec<address_range_t> {
         tr_logAddWarn!(shim::fmt_runtime(
             __!(b"Couldn't read '{path}': {error} ({error_code})"),
             &[
-                ("path", &shim::B(filename) as &dyn std::fmt::Display),
-                ("error", &shim::B(&tr_strerror(shim::errno())) as &dyn std::fmt::Display),
-                ("error_code", &shim::errno() as &dyn std::fmt::Display),
+                ("path", &shim::B(filename)),
+                ("error", &shim::B(&tr_strerror(shim::errno()))),
+                ("error_code", &shim::errno()),
             ]
         ));
 //|         return ranges;
@@ -799,7 +799,7 @@ fn parseFile(filename: &[u8]) -> Vec<address_range_t> {
                 // [deviation: blocklist.005]
                 tr_logAddWarn!(shim::fmt_runtime(
                     __!(b"Couldn't parse line: '{line}'"),
-                    &[("line", &line_number as &dyn std::fmt::Display)]
+                    &[("line", &line_number)]
                 ));
 //|         }
             }
@@ -971,9 +971,9 @@ impl Blocklists__Blocklist {
             tr_logAddWarn!(shim::fmt_runtime(
                 __!(b"Couldn't read '{path}': {error} ({error_code})"),
                 &[
-                    ("path", &shim::B(&self.bin_file_) as &dyn std::fmt::Display),
-                    ("error", &shim::B(error.message()) as &dyn std::fmt::Display),
-                    ("error_code", &error.code() as &dyn std::fmt::Display),
+                    ("path", &shim::B(&self.bin_file_)),
+                    ("error", &shim::B(error.message())),
+                    ("error_code", &error.code()),
                 ]
             ));
 //|     }
@@ -1004,9 +1004,9 @@ impl Blocklists__Blocklist {
             tr_logAddWarn!(shim::fmt_runtime(
                 __!(b"Couldn't read '{path}': {error} ({error_code})"),
                 &[
-                    ("path", &shim::B(&self.bin_file_) as &dyn std::fmt::Display),
-                    ("error", &shim::B(&tr_strerror(shim::errno())) as &dyn std::fmt::Display),
-                    ("error_code", &shim::errno() as &dyn std::fmt::Display),
+                    ("path", &shim::B(&self.bin_file_)),
+                    ("error", &shim::B(&tr_strerror(shim::errno()))),
+                    ("error_code", &shim::errno()),
                 ]
             ));
 //|         return;
@@ -1125,8 +1125,8 @@ impl Blocklists__Blocklist {
                 self.rules_.borrow().len()
             ),
             &[
-                ("path", &shim::B(tr_sys_path_basename(&self.bin_file_, None)) as &dyn std::fmt::Display),
-                ("count", &self.rules_.borrow().len() as &dyn std::fmt::Display),
+                ("path", &shim::B(tr_sys_path_basename(&self.bin_file_, None))),
+                ("count", &self.rules_.borrow().len()),
             ]
         ));
 //| }
@@ -1261,9 +1261,9 @@ impl Blocklists__Blocklist {
             tr_logAddWarn!(shim::fmt_runtime(
                 __!(b"Couldn't save '{path}': {error} ({error_code})"),
                 &[
-                    ("path", &shim::B(&src_file) as &dyn std::fmt::Display),
-                    ("error", &shim::B(error.message()) as &dyn std::fmt::Display),
-                    ("error_code", &error.code() as &dyn std::fmt::Display),
+                    ("path", &shim::B(&src_file)),
+                    ("error", &shim::B(error.message())),
+                    ("error_code", &error.code()),
                 ]
             ));
 //|     }

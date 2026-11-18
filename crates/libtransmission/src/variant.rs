@@ -2355,9 +2355,9 @@ impl tr_variant_serde {
             tr_logAddError!(fmt_runtime(
                 __!(b"Couldn't save '{path}': {error} ({error_code})"),
                 &[
-                    ("path", &B(filename) as &dyn Display),
-                    ("error", &B(self.error_.message()) as &dyn Display),
-                    ("error_code", &self.error_.code() as &dyn Display),
+                    ("path", &B(filename)),
+                    ("error", &B(self.error_.message())),
+                    ("error_code", &self.error_.code()),
                 ],
             ));
 //|         return false;

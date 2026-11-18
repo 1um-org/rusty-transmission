@@ -344,7 +344,7 @@ impl tr_natpmp {
 //|                 fmt::format(fmt::runtime(_("Found public address '{address}'")), fmt::arg("address", std::data(str))));
                     // [deviation: port_forwarding_natpmp.003]
                     let address_s = response.public_address.to_string();
-                    tr_logAddInfo!(shim::fmt_runtime(__!(b"Found public address '{address}'"), &[("address", &B(address_s.as_bytes()) as &dyn std::fmt::Display)]));
+                    tr_logAddInfo!(shim::fmt_runtime(__!(b"Found public address '{address}'"), &[("address", &B(address_s.as_bytes()))]));
 //|             state_ = State::Idle;
                     self.state_ = tr_natpmp__State::Idle;
 //|         }
@@ -411,7 +411,7 @@ impl tr_natpmp {
 //|             tr_logAddInfo(
 //|                 fmt::format(fmt::runtime(_("Port {port} is no longer forwarded")), fmt::arg("port", unmapped_port.host())));
                     // [deviation: port_forwarding_natpmp.004]
-                    tr_logAddInfo!(shim::fmt_runtime(__!(b"Port {port} is no longer forwarded"), &[("port", &unmapped_port.host() as &dyn std::fmt::Display)]));
+                    tr_logAddInfo!(shim::fmt_runtime(__!(b"Port {port} is no longer forwarded"), &[("port", &unmapped_port.host())]));
 //|
 //|             if (local_port_ == unmapped_port)
 //|             {
@@ -495,7 +495,7 @@ impl tr_natpmp {
 //|             tr_logAddInfo(
 //|                 fmt::format(fmt::runtime(_("Port {port} forwarded successfully")), fmt::arg("port", local_port_.host())));
                     // [deviation: port_forwarding_natpmp.005]
-                    tr_logAddInfo!(shim::fmt_runtime(__!(b"Port {port} forwarded successfully"), &[("port", &self.local_port_.host() as &dyn std::fmt::Display)]));
+                    tr_logAddInfo!(shim::fmt_runtime(__!(b"Port {port} forwarded successfully"), &[("port", &self.local_port_.host())]));
 //|         }
 //|         else if (val != NATPMP_TRYAGAIN)
 //|         {

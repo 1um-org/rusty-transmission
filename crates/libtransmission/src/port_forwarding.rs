@@ -474,7 +474,7 @@ impl tr_port_forwarding_impl {
 //|                     fmt::arg("private_port", result.local_port.host()),
 //|                     fmt::arg("public_port", result.advertised_port.host())));
             // [deviation: port_forwarding.001]
-            tr_logAddInfo!(shim::fmt_runtime(__!(b"Mapped private port {private_port} to public port {public_port}"), &[("private_port", &result.local_port.host() as &dyn std::fmt::Display), ("public_port", &result.advertised_port.host() as &dyn std::fmt::Display)]));
+            tr_logAddInfo!(shim::fmt_runtime(__!(b"Mapped private port {private_port} to public port {public_port}"), &[("private_port", &result.local_port.host()), ("public_port", &result.advertised_port.host())]));
 //|         }
         }
 //|
@@ -508,7 +508,7 @@ impl tr_port_forwarding_impl {
                 let old_state_str = Self::getNatStateStr(old_state).as_bytes();
                 let new_state_str = Self::getNatStateStr(new_state).as_bytes();
                 // [deviation: port_forwarding.002]
-                tr_logAddInfo!(shim::fmt_runtime(__!(b"State changed from '{old_state}' to '{state}'"), &[("old_state", &B(old_state_str) as &dyn std::fmt::Display), ("state", &B(new_state_str) as &dyn std::fmt::Display)]));
+                tr_logAddInfo!(shim::fmt_runtime(__!(b"State changed from '{old_state}' to '{state}'"), &[("old_state", &B(old_state_str)), ("state", &B(new_state_str))]));
 //|         }
             }
         }

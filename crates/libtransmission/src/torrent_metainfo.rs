@@ -1135,7 +1135,7 @@ impl tr_torrent_metainfo {
         // [deviation: torrent_metainfo.016] [p6-fix: UB-torrent_metainfo-001] a failed rename returns false (upstream returns true)
         if !renamed {
             // [deviation: torrent_metainfo.011]
-            tr_logAddError!(fmt_runtime(__!(b"Migrated torrent file from '{old_path}' to '{path}'"), &[("old_path", &B(&old_filename) as &dyn std::fmt::Display), ("path", &B(&new_filename) as &dyn std::fmt::Display)]), name);
+            tr_logAddError!(fmt_runtime(__!(b"Migrated torrent file from '{old_path}' to '{path}'"), &[("old_path", &B(&old_filename)), ("path", &B(&new_filename))]), name);
             return renamed;
         }
         return renamed;

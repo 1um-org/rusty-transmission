@@ -552,8 +552,8 @@ fn tr_main(args: &[&std::ffi::CStr]) -> i32 {
                 sv!("{file_count} files, {total_size}\n"),
                 builder.file_count()),
             &[
-                ("file_count", &shim::fmt_locale_int(builder.file_count()) as &dyn std::fmt::Display),
-                ("total_size", &shim::B(&Storage::new__2(builder.total_size(), StorageUnits::Bytes).to_string__2()) as &dyn std::fmt::Display),
+                ("file_count", &shim::fmt_locale_int(builder.file_count())),
+                ("total_size", &shim::B(&Storage::new__2(builder.total_size(), StorageUnits::Bytes).to_string__2())),
             ])));
 //|
 //|     fmt::print(
@@ -572,8 +572,8 @@ fn tr_main(args: &[&std::ffi::CStr]) -> i32 {
                 sv!("{piece_count} pieces, {piece_size} each\n"),
                 builder.piece_count()),
             &[
-                ("piece_count", &shim::fmt_locale_int(builder.piece_count()) as &dyn std::fmt::Display),
-                ("piece_size", &shim::B(&Memory::new__2(builder.piece_size() as u64, MemoryUnits::Bytes).to_string__2()) as &dyn std::fmt::Display),
+                ("piece_count", &shim::fmt_locale_int(builder.piece_count())),
+                ("piece_size", &shim::B(&Memory::new__2(builder.piece_size() as u64, MemoryUnits::Bytes).to_string__2())),
             ])));
 //|
 //|     if (!std::empty(options.comment))

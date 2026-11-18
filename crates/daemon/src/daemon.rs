@@ -508,7 +508,7 @@ fn onFileAdded(session: *mut tr_session, dirname: &[u8], basename: &[u8]) -> Wat
 //|                     fmt::arg("error", error.message()),
 //|                     fmt::arg("error_code", error.code())));
         // [deviation: daemon.100]
-        tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't read '{path}': {error} ({error_code})"), &[("path", &shim::B(basename) as &dyn std::fmt::Display), ("error", &shim::B(error.message()) as &dyn std::fmt::Display), ("error_code", &error.code() as &dyn std::fmt::Display)]));
+        tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't read '{path}': {error} ({error_code})"), &[("path", &shim::B(basename)), ("error", &shim::B(error.message())), ("error_code", &error.code())]));
 //|             retry = true;
             retry = true;
 //|         }
@@ -546,7 +546,7 @@ fn onFileAdded(session: *mut tr_session, dirname: &[u8], basename: &[u8]) -> Wat
     if tr_torrentNew(Some(&mut ctor), None).is_null() {
 //|         tr_logAddError(fmt::format(fmt::runtime(_("Couldn't add torrent file '{path}'")), fmt::arg("path", basename)));
         // [deviation: daemon.101]
-        tr_logAddError!(shim::fmt_runtime(__!(b"Couldn't add torrent file '{path}'"), &[("path", &shim::B(basename) as &dyn std::fmt::Display)]));
+        tr_logAddError!(shim::fmt_runtime(__!(b"Couldn't add torrent file '{path}'"), &[("path", &shim::B(basename))]));
 //|     }
 //|     else
 //|     {
@@ -561,7 +561,7 @@ fn onFileAdded(session: *mut tr_session, dirname: &[u8], basename: &[u8]) -> Wat
         if test && trash {
 //|             tr_logAddInfo(fmt::format(fmt::runtime(_("Removing torrent file '{path}'")), fmt::arg("path", basename)));
             // [deviation: daemon.102]
-            tr_logAddInfo!(shim::fmt_runtime(__!(b"Removing torrent file '{path}'"), &[("path", &shim::B(basename) as &dyn std::fmt::Display)]));
+            tr_logAddInfo!(shim::fmt_runtime(__!(b"Removing torrent file '{path}'"), &[("path", &shim::B(basename))]));
 //|
 //|             if (auto error = tr_error{}; !tr_sys_path_remove(filename, &error))
 //|             {
@@ -574,7 +574,7 @@ fn onFileAdded(session: *mut tr_session, dirname: &[u8], basename: &[u8]) -> Wat
 //|                         fmt::arg("error", error.message()),
 //|                         fmt::arg("error_code", error.code())));
                 // [deviation: daemon.103]
-                tr_logAddError!(shim::fmt_runtime(__!(b"Couldn't remove '{path}': {error} ({error_code})"), &[("path", &shim::B(basename) as &dyn std::fmt::Display), ("error", &shim::B(error.message()) as &dyn std::fmt::Display), ("error_code", &error.code() as &dyn std::fmt::Display)]));
+                tr_logAddError!(shim::fmt_runtime(__!(b"Couldn't remove '{path}': {error} ({error_code})"), &[("path", &shim::B(basename)), ("error", &shim::B(error.message())), ("error_code", &error.code())]));
 //|             }
             }
 //|         }
@@ -677,7 +677,11 @@ fn printMessage(ostream: *mut libc::FILE, now: time_point<system_clock>, level: 
         // [deviation: daemon.107] fmt::print to a FILE* replaced by bformat! and fwrite (libraries.md 5.1)
         let text = bformat!("[{}] {} {}\n", shim::B(timestr), shim::B(levelName(level)), shim::B(&out));
         // SAFETY: ostream is the live FILE* given by the caller; text is a live buffer of text.len() bytes.
-        unsafe { libc::fwrite(text.as_ptr() as *const c_void, 1, text.len(), ostream); }
+        let written = unsafe { libc::fwrite(text.as_ptr() as *const c_void, 1, text.len(), ostream) };
+        // D-1612: fmt::print throws on a failed write; the daemon exits non-zero instead.
+        if written != text.len() {
+            shim::strings::note_output_failure();
+        }
 //|     }
     }
 //|
@@ -845,7 +849,7 @@ impl tr_daemon {
         // SAFETY: filename is a NUL-terminated path valid for this call.
         let path_sv = unsafe { shim::cstr_to_sv(filename) };
         let error_sv = tr_strerror(err);
-        let errmsg = shim::fmt_runtime(__!(b"Couldn't open '{path}': {error} ({error_code})"), &[("path", &shim::B(path_sv) as &dyn std::fmt::Display), ("error", &shim::B(&error_sv) as &dyn std::fmt::Display), ("error_code", &err as &dyn std::fmt::Display)]);
+        let errmsg = shim::fmt_runtime(__!(b"Couldn't open '{path}': {error} ({error_code})"), &[("path", &shim::B(path_sv)), ("error", &shim::B(&error_sv)), ("error_code", &err)]);
 //|         fmt::print(stderr, "{:s}\n", errmsg);
         // [deviation: daemon.150] fmt::print(stderr) becomes beprint! (libraries.md §5.1).
         beprint!("{}\n", shim::B(&errmsg));
@@ -1471,7 +1475,7 @@ impl tr_daemon {
 //|                           << std::endl;
                     let level_sv = optsv;
                     // [deviation: daemon.157] std::cerr output with fmt::runtime becomes beprint! over shim::fmt_runtime (libraries.md §5.1).
-                    beprint!("{}\n", shim::B(&shim::fmt_runtime(__!(b"Couldn't parse log level '{level}'"), &[("level", &shim::B(level_sv) as &dyn std::fmt::Display)])));
+                    beprint!("{}\n", shim::B(&shim::fmt_runtime(__!(b"Couldn't parse log level '{level}'"), &[("level", &shim::B(level_sv))])));
 //|             }
                 }
 //|             break;
@@ -1631,7 +1635,7 @@ impl tr_daemon {
         // SAFETY: configDir is the NUL-terminated config directory owned by the session, valid for this call.
         let config_dir_sv = unsafe { shim::cstr_to_sv(configDir) };
         // [deviation: daemon.160] fmt::format(fmt::runtime(...)) with a named argument becomes shim::fmt_runtime (libraries.md §5.1).
-        tr_logAddInfo!(shim::fmt_runtime(__!(b"Reloading settings from '{path}'"), &[("path", &shim::B(config_dir_sv) as &dyn std::fmt::Display)]));
+        tr_logAddInfo!(shim::fmt_runtime(__!(b"Reloading settings from '{path}'"), &[("path", &shim::B(config_dir_sv))]));
 //|
 //|         tr_sessionSet(my_session_, load_settings(configDir));
         // SAFETY: this is the live tr_daemon the caller passed; the read is a short place expression.
@@ -1695,7 +1699,7 @@ impl tr_daemon {
 //|             fmt::arg("error_code", error_code));
 // [deviation: daemon.201]
             // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
-            let errmsg = libtransmission::shim::fmt_runtime(__!(b"Couldn't initialize daemon: {error} ({error_code})"), &[("error", &libtransmission::shim::B(&tr_strerror(error_code)) as &dyn std::fmt::Display), ("error_code", &error_code as &dyn std::fmt::Display)]);
+            let errmsg = libtransmission::shim::fmt_runtime(__!(b"Couldn't initialize daemon: {error} ({error_code})"), &[("error", &libtransmission::shim::B(&tr_strerror(error_code))), ("error_code", &error_code)]);
 //|         printMessage(log_stream_, TR_LOG_ERROR, MyName, errmsg, __FILE__, __LINE__);
             // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
             printMessage__2(unsafe { (*this).log_stream_ }, TR_LOG_ERROR, MyName, &errmsg, file!().as_bytes(), line!() as i64);
@@ -1733,7 +1737,7 @@ impl tr_daemon {
 //|             __LINE__);
 // [deviation: daemon.202]
             // SAFETY: this is the live tr_daemon the caller passed; log_stream_ and config_dir_ are read as short place expressions.
-            printMessage__2(unsafe { (*this).log_stream_ }, TR_LOG_INFO, MyName, &libtransmission::shim::fmt_runtime(__!(b"Waiting for another process to release '{path}'"), &[("path", &libtransmission::shim::B(unsafe { &(*this).config_dir_ }) as &dyn std::fmt::Display)]), file!().as_bytes(), line!() as i64);
+            printMessage__2(unsafe { (*this).log_stream_ }, TR_LOG_INFO, MyName, &libtransmission::shim::fmt_runtime(__!(b"Waiting for another process to release '{path}'"), &[("path", &libtransmission::shim::B(unsafe { &(*this).config_dir_ }))]), file!().as_bytes(), line!() as i64);
 //|
 //|         do
 //|         {
@@ -1756,7 +1760,7 @@ impl tr_daemon {
 //|     tr_logAddInfo(fmt::format(fmt::runtime(_("Loading settings from '{path}'")), fmt::arg("path", config_dir_)));
 // [deviation: daemon.203]
         // SAFETY: this is the live tr_daemon the caller passed; config_dir_ is borrowed only for this call.
-        tr_logAddInfo!(libtransmission::shim::fmt_runtime(__!(b"Loading settings from '{path}'"), &[("path", &libtransmission::shim::B(unsafe { &(*this).config_dir_ }) as &dyn std::fmt::Display)]));
+        tr_logAddInfo!(libtransmission::shim::fmt_runtime(__!(b"Loading settings from '{path}'"), &[("path", &libtransmission::shim::B(unsafe { &(*this).config_dir_ }))]));
 //|
 //|     // The session's own lock is the one that decides. Each probe above released the lock
 //|     // it took to ask, so a free answer only ever described that moment.
@@ -1768,7 +1772,7 @@ impl tr_daemon {
 //|             fmt::arg("path", config_dir_));
 // [deviation: daemon.204]
             // SAFETY: this is the live tr_daemon the caller passed; config_dir_ is borrowed only for this call.
-            let errmsg = libtransmission::shim::fmt_runtime(__!(b"Another process is already using '{path}'."), &[("path", &libtransmission::shim::B(unsafe { &(*this).config_dir_ }) as &dyn std::fmt::Display)]);
+            let errmsg = libtransmission::shim::fmt_runtime(__!(b"Another process is already using '{path}'."), &[("path", &libtransmission::shim::B(unsafe { &(*this).config_dir_ }))]);
 //|         printMessage(log_stream_, TR_LOG_ERROR, MyName, errmsg, __FILE__, __LINE__);
             // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
             printMessage__2(unsafe { (*this).log_stream_ }, TR_LOG_ERROR, MyName, &errmsg, file!().as_bytes(), line!() as i64);
@@ -1835,7 +1839,7 @@ impl tr_daemon {
 //|             tr_sys_file_close(fp);
 //|             tr_logAddInfo(fmt::format(fmt::runtime(_("Saved pidfile '{path}'")), fmt::arg("path", sz_pid_filename)));
 // [deviation: daemon.205]
-                tr_logAddInfo!(libtransmission::shim::fmt_runtime(__!(b"Saved pidfile '{path}'"), &[("path", &libtransmission::shim::B(&sz_pid_filename) as &dyn std::fmt::Display)]));
+                tr_logAddInfo!(libtransmission::shim::fmt_runtime(__!(b"Saved pidfile '{path}'"), &[("path", &libtransmission::shim::B(&sz_pid_filename))]));
 //|             pidfile_created = true;
                 pidfile_created = true;
 //|         }
@@ -1852,7 +1856,7 @@ impl tr_daemon {
 //|                     fmt::arg("error", error.message()),
 //|                     fmt::arg("error_code", error.code())));
 // [deviation: daemon.206]
-                tr_logAddError!(libtransmission::shim::fmt_runtime(__!(b"Couldn't save '{path}': {error} ({error_code})"), &[("path", &libtransmission::shim::B(&sz_pid_filename) as &dyn std::fmt::Display), ("error", &libtransmission::shim::B(error.message()) as &dyn std::fmt::Display), ("error_code", &error.code() as &dyn std::fmt::Display)]));
+                tr_logAddError!(libtransmission::shim::fmt_runtime(__!(b"Couldn't save '{path}': {error} ({error_code})"), &[("path", &libtransmission::shim::B(&sz_pid_filename)), ("error", &libtransmission::shim::B(error.message())), ("error_code", &error.code())]));
 //|         }
             }
 //|     }
@@ -1901,7 +1905,7 @@ impl tr_daemon {
             if !dir.is_empty() {
 //|             tr_logAddInfo(fmt::format(fmt::runtime(_("Watching '{path}' for new torrent files")), fmt::arg("path", dir)));
 // [deviation: daemon.207]
-                tr_logAddInfo!(libtransmission::shim::fmt_runtime(__!(b"Watching '{path}' for new torrent files"), &[("path", &libtransmission::shim::B(dir) as &dyn std::fmt::Display)]));
+                tr_logAddInfo!(libtransmission::shim::fmt_runtime(__!(b"Watching '{path}' for new torrent files"), &[("path", &libtransmission::shim::B(dir))]));
 //|
 //|             auto handler = [session](std::string_view dirname, std::string_view basename)
 //|             {
@@ -1982,7 +1986,7 @@ impl tr_daemon {
 //|                     fmt::arg("error_code", error_code)));
 // [deviation: daemon.208]
                 // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
-                tr_logAddError!(libtransmission::shim::fmt_runtime(__!(b"Couldn't create event: {error} ({error_code})"), &[("error", &libtransmission::shim::B(&tr_strerror(error_code)) as &dyn std::fmt::Display), ("error_code", &error_code as &dyn std::fmt::Display)]));
+                tr_logAddError!(libtransmission::shim::fmt_runtime(__!(b"Couldn't create event: {error} ({error_code})"), &[("error", &libtransmission::shim::B(&tr_strerror(error_code))), ("error_code", &error_code)]));
 //|             goto CLEANUP;
                 break 'CLEANUP;
 //|         }
@@ -2001,7 +2005,7 @@ impl tr_daemon {
 //|                     fmt::arg("error_code", error_code)));
 // [deviation: daemon.209]
                 // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
-                tr_logAddError!(libtransmission::shim::fmt_runtime(__!(b"Couldn't add event: {error} ({error_code})"), &[("error", &libtransmission::shim::B(&tr_strerror(error_code)) as &dyn std::fmt::Display), ("error_code", &error_code as &dyn std::fmt::Display)]));
+                tr_logAddError!(libtransmission::shim::fmt_runtime(__!(b"Couldn't add event: {error} ({error_code})"), &[("error", &libtransmission::shim::B(&tr_strerror(error_code))), ("error_code", &error_code)]));
 //|             goto CLEANUP;
                 break 'CLEANUP;
 //|         }
@@ -2026,7 +2030,7 @@ impl tr_daemon {
 //|                 fmt::arg("error_code", error_code)));
 // [deviation: daemon.210]
             // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
-            tr_logAddError!(libtransmission::shim::fmt_runtime(__!(b"Couldn't launch daemon event loop: {error} ({error_code})"), &[("error", &libtransmission::shim::B(&tr_strerror(error_code)) as &dyn std::fmt::Display), ("error_code", &error_code as &dyn std::fmt::Display)]));
+            tr_logAddError!(libtransmission::shim::fmt_runtime(__!(b"Couldn't launch daemon event loop: {error} ({error_code})"), &[("error", &libtransmission::shim::B(&tr_strerror(error_code))), ("error_code", &error_code)]));
 //|         goto CLEANUP;
             break 'CLEANUP;
 //|     }
@@ -2222,7 +2226,8 @@ pub fn main() {
     let args: Vec<std::ffi::CString> = std::env::args_os().map(|arg| std::ffi::CString::new(std::os::unix::ffi::OsStringExt::into_vec(arg)).unwrap()).collect();
     let cargs: Vec<&std::ffi::CStr> = args.iter().map(|arg| arg.as_c_str()).collect();
     let code = tr_main(&cargs);
-    std::process::exit(code);
+    // D-1612: a failed write to stdout/stderr turns success into EXIT_FAILURE.
+    std::process::exit(libtransmission::shim::strings::output_exit_code(code));
 }
 
 /// Writes `pid` to the pid file at `path` (BUG-52, A14-B12). Returns false and sets `error` when the file cannot be

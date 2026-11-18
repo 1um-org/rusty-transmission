@@ -671,7 +671,7 @@ if info.is_none() {
 //|                 fmt::arg("error", error->message()),
 //|                 fmt::arg("error_code", error->code())));
 // [deviation: utils.003]
-tr_logAddError!(fmt_runtime(__!(b"Couldn't read '{path}': {error} ({error_code})"), &[("path", &B(filename) as &dyn Display), ("error", &B(error.as_ref().unwrap().message()) as &dyn Display), ("error_code", &error.as_ref().unwrap().code() as &dyn Display)]));
+tr_logAddError!(fmt_runtime(__!(b"Couldn't read '{path}': {error} ({error_code})"), &[("path", &B(filename)), ("error", &B(error.as_ref().unwrap().message())), ("error_code", &error.as_ref().unwrap().code())]));
 //|         return false;
 return false;
 //|     }
@@ -682,7 +682,7 @@ return false;
 if info.is_none() || !info.as_ref().unwrap().isFile() {
 //|         tr_logAddError(fmt::format(fmt::runtime(_("Couldn't read '{path}': Not a regular file")), fmt::arg("path", filename)));
 // [deviation: utils.004]
-tr_logAddError!(fmt_runtime(__!(b"Couldn't read '{path}': Not a regular file"), &[("path", &B(filename) as &dyn Display)]));
+tr_logAddError!(fmt_runtime(__!(b"Couldn't read '{path}': Not a regular file"), &[("path", &B(filename))]));
 //|         error->set(TR_ERROR_EISDIR, "Not a regular file"sv);
 error.as_mut().unwrap().set__2(TR_ERROR_EISDIR, sv!("Not a regular file"));
 //|         return false;
@@ -703,7 +703,7 @@ if fd == TR_BAD_SYS_FILE {
 //|                 fmt::arg("error", error->message()),
 //|                 fmt::arg("error_code", error->code())));
 // [deviation: utils.005]
-tr_logAddError!(fmt_runtime(__!(b"Couldn't read '{path}': {error} ({error_code})"), &[("path", &B(filename) as &dyn Display), ("error", &B(error.as_ref().unwrap().message()) as &dyn Display), ("error_code", &error.as_ref().unwrap().code() as &dyn Display)]));
+tr_logAddError!(fmt_runtime(__!(b"Couldn't read '{path}': {error} ({error_code})"), &[("path", &B(filename)), ("error", &B(error.as_ref().unwrap().message())), ("error_code", &error.as_ref().unwrap().code())]));
 //|         return false;
 return false;
 //|     }
@@ -713,7 +713,7 @@ return false;
 // [deviation: utils.105] BUG-44 (A12-B6): a size that does not fit usize is EFBIG, not a truncated length
 let Ok(size) = usize::try_from(info.as_ref().unwrap().size) else {
     error.as_mut().unwrap().set_from_errno(libc::EFBIG);
-    tr_logAddError!(fmt_runtime(__!(b"Couldn't read '{path}': {error} ({error_code})"), &[("path", &B(filename) as &dyn Display), ("error", &B(error.as_ref().unwrap().message()) as &dyn Display), ("error_code", &error.as_ref().unwrap().code() as &dyn Display)]));
+    tr_logAddError!(fmt_runtime(__!(b"Couldn't read '{path}': {error} ({error_code})"), &[("path", &B(filename)), ("error", &B(error.as_ref().unwrap().message())), ("error_code", &error.as_ref().unwrap().code())]));
     tr_sys_file_close(fd, None);
     return false;
 };
@@ -728,7 +728,7 @@ if !tr_sys_file_read(fd, &mut contents[..], None, error.as_deref_mut()) {
 //|                 fmt::arg("error", error->message()),
 //|                 fmt::arg("error_code", error->code())));
 // [deviation: utils.006]
-tr_logAddError!(fmt_runtime(__!(b"Couldn't read '{path}': {error} ({error_code})"), &[("path", &B(filename) as &dyn Display), ("error", &B(error.as_ref().unwrap().message()) as &dyn Display), ("error_code", &error.as_ref().unwrap().code() as &dyn Display)]));
+tr_logAddError!(fmt_runtime(__!(b"Couldn't read '{path}': {error} ({error_code})"), &[("path", &B(filename)), ("error", &B(error.as_ref().unwrap().message())), ("error_code", &error.as_ref().unwrap().code())]));
 //|         tr_sys_file_close(fd);
 tr_sys_file_close(fd, None);
 //|         return false;
@@ -1622,7 +1622,7 @@ if !tr_sys_path_remove__2(&oldpath, Some(&mut log_error)) {
 //|                 fmt::arg("error", log_error.message()),
 //|                 fmt::arg("error_code", log_error.code())));
 // [deviation: utils.014]
-tr_logAddError!(fmt_runtime(__!(b"Couldn't remove '{path}': {error} ({error_code})"), &[("path", &oldpath as &dyn Display), ("error", &B(log_error.message()) as &dyn Display), ("error_code", &log_error.code() as &dyn Display)]));
+tr_logAddError!(fmt_runtime(__!(b"Couldn't remove '{path}': {error} ({error_code})"), &[("path", &oldpath), ("error", &B(log_error.message())), ("error_code", &log_error.code())]));
 //|     }
 } }
 //|

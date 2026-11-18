@@ -542,7 +542,7 @@ impl tr_upnp {
             upnp_log!(
                 self.mpc,
                 TR_LOG_INFO,
-                shim::fmt_runtime(__!(b"Found Internet Gateway Device '{url}'"), &[("url", &url_s as &dyn std::fmt::Display)])
+                shim::fmt_runtime(__!(b"Found Internet Gateway Device '{url}'"), &[("url", &url_s)])
             );
             // [deviation: port_forwarding_upnp.005]
             let lan = lanaddr_bytes(&lanaddr);
@@ -550,7 +550,7 @@ impl tr_upnp {
             upnp_log!(
                 self.mpc,
                 TR_LOG_INFO,
-                shim::fmt_runtime(__!(b"Local Address is '{address}'"), &[("address", &address_s as &dyn std::fmt::Display)])
+                shim::fmt_runtime(__!(b"Local Address is '{address}'"), &[("address", &address_s)])
             );
             self.state = UpnpState::Idle;
             // [deviation: port_forwarding_upnp.005]
@@ -590,8 +590,8 @@ impl tr_upnp {
             shim::fmt_runtime(
                 __!(b"Local port {local_port} is not forwarded to {advertised_port}"),
                 &[
-                    ("local_port", &self.local_port.host() as &dyn std::fmt::Display),
-                    ("advertised_port", &self.advertised_port.host() as &dyn std::fmt::Display),
+                    ("local_port", &self.local_port.host()),
+                    ("advertised_port", &self.advertised_port.host()),
                 ],
             )
         );
@@ -615,7 +615,7 @@ impl tr_upnp {
             TR_LOG_INFO,
             shim::fmt_runtime(
                 __!(b"Stopping port forwarding through '{url}', service '{type}'"),
-                &[("url", &url_s as &dyn std::fmt::Display), ("type", &type_s as &dyn std::fmt::Display)],
+                &[("url", &url_s), ("type", &type_s)],
             )
         );
 
@@ -660,10 +660,10 @@ impl tr_upnp {
             shim::fmt_runtime(
                 __!(b"Port forwarding through '{url}', service '{type}'. (local address: {address}:{port})"),
                 &[
-                    ("url", &url_s as &dyn std::fmt::Display),
-                    ("type", &type_s as &dyn std::fmt::Display),
-                    ("address", &shim::B(&self.lanaddr) as &dyn std::fmt::Display),
-                    ("port", &local_port.host() as &dyn std::fmt::Display),
+                    ("url", &url_s),
+                    ("type", &type_s),
+                    ("address", &shim::B(&self.lanaddr)),
+                    ("port", &local_port.host()),
                 ],
             )
         );
@@ -676,8 +676,8 @@ impl tr_upnp {
                 shim::fmt_runtime(
                     __!(b"Forwarded local port {local_port} to {advertised_port}"),
                     &[
-                        ("local_port", &local_port.host() as &dyn std::fmt::Display),
-                        ("advertised_port", &advertised_port.host() as &dyn std::fmt::Display),
+                        ("local_port", &local_port.host()),
+                        ("advertised_port", &advertised_port.host()),
                     ],
                 )
             );

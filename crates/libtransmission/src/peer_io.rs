@@ -2070,7 +2070,7 @@ impl tr_peerIo {
         } else {
 //|         tr_logAddErrorIo(this, fmt::format(fmt::runtime(_("Unknown state: {state}")), fmt::arg("state", state)));
             // [deviation: peer_io.109]
-            tr_logAddErrorIo!((*this), shim::fmt_runtime(__!(b"Unknown state: {state}"), &[("state", &state as &dyn std::fmt::Display)]));
+            tr_logAddErrorIo!((*this), shim::fmt_runtime(__!(b"Unknown state: {state}"), &[("state", &state)]));
 //|     }
         }
 //| }

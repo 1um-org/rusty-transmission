@@ -522,7 +522,7 @@ else {
 // [deviation: variant_json.004]
 // [deviation: variant_json.013]
 let tail: &[u8] = &input[std::cmp::min(pos, size)..];
-self.error_.set(libc::EILSEQ, fmt_runtime(__!(b"Couldn't parse JSON at position {position} '{text}': {error} ({error_code})"), &[("position", &pos as &dyn Display), ("text", &B(&tail[..std::cmp::min(16usize, tail.len())]) as &dyn Display), ("error", &rapidjson::GetParseError_En(err_code) as &dyn Display), ("error_code", &(err_code as i32) as &dyn Display)]));
+self.error_.set(libc::EILSEQ, fmt_runtime(__!(b"Couldn't parse JSON at position {position} '{text}': {error} ({error_code})"), &[("position", &pos), ("text", &B(&tail[..std::cmp::min(16usize, tail.len())])), ("error", &rapidjson::GetParseError_En(err_code)), ("error_code", &(err_code as i32))]));
     }
     }
 //|

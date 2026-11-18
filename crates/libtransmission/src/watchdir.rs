@@ -214,9 +214,9 @@ fn isRegularFile(dir: &[u8], name: &[u8]) -> bool {
         tr_logAddWarn!(shim::fmt_runtime(
             __!(b"Skipping '{path}': {error} ({error_code})"),
             &[
-                ("path", &B(path.as_ref()) as &dyn std::fmt::Display),
-                ("error", &B(error.message()) as &dyn std::fmt::Display),
-                ("error_code", &error.code() as &dyn std::fmt::Display),
+                ("path", &B(path.as_ref())),
+                ("error", &B(error.message())),
+                ("error_code", &error.code()),
             ]
         ));
 //|     }
@@ -285,7 +285,7 @@ impl BaseWatchdir {
             if now - info.first_kick_at > self.timeoutDuration() {
 //|             tr_logAddWarn(fmt::format(fmt::runtime(_("Couldn't add torrent file '{path}'")), fmt::arg("path", basename)));
                 // [deviation: watchdir.004]
-                tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't add torrent file '{path}'"), &[("path", &B(basename) as &dyn std::fmt::Display)]));
+                tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't add torrent file '{path}'"), &[("path", &B(basename))]));
 //|             pending_.erase(iter);
                 self.pending_.remove(basename);
 //|         }
@@ -340,9 +340,9 @@ impl BaseWatchdir {
             tr_logAddWarn!(shim::fmt_runtime(
                 __!(b"Couldn't read '{path}': {error} ({error_code})"),
                 &[
-                    ("path", &B(self.dirname()) as &dyn std::fmt::Display),
-                    ("error", &B(error.message()) as &dyn std::fmt::Display),
-                    ("error_code", &error.code() as &dyn std::fmt::Display),
+                    ("path", &B(self.dirname())),
+                    ("error", &B(error.message())),
+                    ("error_code", &error.code()),
                 ]
             ));
 //|     }

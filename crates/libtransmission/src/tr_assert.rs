@@ -88,6 +88,7 @@ macro_rules! TR_ASSERT_MSG {
 #[cfg(debug_assertions)]
 pub fn tr_assert_report(file: &[u8], line: i64, message: &[u8]) -> ! {
 //|     std::cerr << "assertion failed: " << message << " (" << file << ':' << line << ")\n";
+    // D-1612: a write error is ignored on purpose; the process aborts next.
     beprint!("assertion failed: {} ({}:{})\n", crate::shim::B(message), crate::shim::B(file), line);
 //|     abort();
     std::process::abort();

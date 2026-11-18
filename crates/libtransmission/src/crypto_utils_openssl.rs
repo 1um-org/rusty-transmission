@@ -122,9 +122,9 @@ fn log_openssl_error(file: *const c_char, line: i32, stack: &ErrorStack) {
         fmt_runtime(
             __!(b"{crypto_library} error: {error} ({error_code})"),
             &[
-                ("crypto_library", &"OpenSSL" as &dyn Display),
-                ("error", &B(error_sv) as &dyn Display),
-                ("error_code", &error_code as &dyn Display),
+                ("crypto_library", &"OpenSSL"),
+                ("error", &B(error_sv)),
+                ("error_code", &error_code),
             ],
         ),
         b"",

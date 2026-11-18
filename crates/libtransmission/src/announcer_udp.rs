@@ -843,7 +843,7 @@ impl tau_tracker {
                 buf.to_string()
             } else {
                 // [deviation: announcer_udp.201]
-                shim::fmt_runtime(__!(b"{ip_protocol} connection failed"), &[("ip_protocol", &shim::B(tr_ip_protocol_to_sv(ip_protocol)) as &dyn std::fmt::Display)])
+                shim::fmt_runtime(__!(b"{ip_protocol} connection failed"), &[("ip_protocol", &shim::B(tr_ip_protocol_to_sv(ip_protocol)))])
             };
 //|             fail_all(true, false, errmsg);
             // [deviation: announcer_udp.601]
@@ -1937,7 +1937,7 @@ pub fn tr_announcer_udp__Mediator__dns_lookup(ip_protocol: tr_address_type, name
         logwarn!(
             log_name,
             // [deviation: announcer_udp.211]
-            shim::fmt_runtime(__!(b"Couldn't look up '{address}:{port}' in {ip_protocol}: {error} ({error_code})"), &[("address", &shim::B(name) as &dyn std::fmt::Display), ("port", &service as &dyn std::fmt::Display), ("ip_protocol", &shim::B(tr_ip_protocol_to_sv(ip_protocol)) as &dyn std::fmt::Display), ("error", &shim::B(gai_error) as &dyn std::fmt::Display), ("error_code", &rc as &dyn std::fmt::Display)])
+            shim::fmt_runtime(__!(b"Couldn't look up '{address}:{port}' in {ip_protocol}: {error} ({error_code})"), &[("address", &shim::B(name)), ("port", &service), ("ip_protocol", &shim::B(tr_ip_protocol_to_sv(ip_protocol))), ("error", &shim::B(gai_error)), ("error_code", &rc)])
         );
 //|         return {};
         return None;

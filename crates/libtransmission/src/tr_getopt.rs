@@ -487,7 +487,8 @@ pub fn tr_getopt<'a>(usage: &[u8], args: &[&'a CStr], opts: &[tr_option], setme_
                 tr_getopt_usage(args[0].to_bytes(), usage, opts);
 //|             exit(0);
                 // std::process::exit calls libc exit(), as upstream (and also flushes Rust's stdout).
-                std::process::exit(0);
+                // D-1612: a failed write of the usage text exits non-zero (fmt::print throws upstream).
+                std::process::exit(crate::shim::strings::output_exit_code(0));
 //|         }
             }
 //|     }

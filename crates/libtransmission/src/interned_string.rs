@@ -382,3 +382,11 @@ impl std::fmt::Display for tr_interned_string {
     }
 //| };
 }
+// SHIM-B10/SHIM-B9: the Display above writes escaped text (through B), so bformat! and
+// fmt_runtime pass it through unchanged.
+impl crate::shim::strings::BEscaped for tr_interned_string {}
+impl crate::shim::FmtArg for tr_interned_string {
+    fn escaped(&self) -> String {
+        self.to_string()
+    }
+}

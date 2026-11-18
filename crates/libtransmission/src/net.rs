@@ -1716,7 +1716,7 @@ if sockerrno!() != libc::EAFNOSUPPORT {
 //|                     fmt::arg("error", tr_net_strerror(sockerrno)),
 //|                     fmt::arg("error_code", sockerrno)));
 // [deviation: net.004]
-tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't create socket: {error} ({error_code})"), &[("error", &B(&tr_net_strerror(sockerrno!())) as &dyn std::fmt::Display), ("error_code", &sockerrno!() as &dyn std::fmt::Display)]));
+tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't create socket: {error} ({error_code})"), &[("error", &B(&tr_net_strerror(sockerrno!()))), ("error_code", &sockerrno!())]));
 //|         }
 }
 //|
@@ -1850,7 +1850,7 @@ if unsafe { libc::bind(s, &source_sock as *const libc::sockaddr_storage as *cons
 //|                 fmt::arg("error", tr_net_strerror(sockerrno)),
 //|                 fmt::arg("error_code", sockerrno)));
 // [deviation: net.008]
-tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't set source address {address} on {socket}: {error} ({error_code})"), &[("address", &B(&source_addr.display_name__2()) as &dyn std::fmt::Display), ("socket", &s as &dyn std::fmt::Display), ("error", &B(&tr_net_strerror(sockerrno!())) as &dyn std::fmt::Display), ("error_code", &sockerrno!() as &dyn std::fmt::Display)]));
+tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't set source address {address} on {socket}: {error} ({error_code})"), &[("address", &B(&source_addr.display_name__2())), ("socket", &s), ("error", &B(&tr_net_strerror(sockerrno!()))), ("error_code", &sockerrno!())]));
 //|         tr_net_close_socket(s);
 tr_net_close_socket(s);
 //|         return TR_BAD_SOCKET;
@@ -1881,7 +1881,7 @@ if unsafe { libc::connect(s, &sock as *const libc::sockaddr_storage as *const li
 //|                     fmt::arg("error", tr_net_strerror(tmperrno)),
 //|                     fmt::arg("error_code", tmperrno)));
 // [deviation: net.009]
-tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't connect socket {socket} to {address}:{port}: {error} ({error_code})"), &[("socket", &s as &dyn std::fmt::Display), ("address", &B(&addr.display_name__2()) as &dyn std::fmt::Display), ("port", &port.host() as &dyn std::fmt::Display), ("error", &B(&tr_net_strerror(tmperrno)) as &dyn std::fmt::Display), ("error_code", &tmperrno as &dyn std::fmt::Display)]));
+tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't connect socket {socket} to {address}:{port}: {error} ({error_code})"), &[("socket", &s), ("address", &B(&addr.display_name__2())), ("port", &port.host()), ("error", &B(&tr_net_strerror(tmperrno))), ("error_code", &tmperrno)]));
 //|         }
 } }
 //|
@@ -1982,7 +1982,7 @@ if !suppress_msgs {
 //|                     fmt::arg("error", tr_net_strerror(err)),
 //|                     fmt::arg("error_code", err)));
 // [deviation: net.011]
-tr_logAddError!(shim::fmt_runtime(if err == libc::EADDRINUSE { __!(&b"Couldn't bind port {port} on {address}: {error} ({error_code}) -- Is another copy of Transmission already running?"[..]) } else { __!(&b"Couldn't bind port {port} on {address}: {error} ({error_code})"[..]) }, &[("address", &B(&addr.display_name__2()) as &dyn std::fmt::Display), ("port", &port.host() as &dyn std::fmt::Display), ("error", &B(&tr_net_strerror(err)) as &dyn std::fmt::Display), ("error_code", &err as &dyn std::fmt::Display)]));
+tr_logAddError!(shim::fmt_runtime(if err == libc::EADDRINUSE { __!(&b"Couldn't bind port {port} on {address}: {error} ({error_code}) -- Is another copy of Transmission already running?"[..]) } else { __!(&b"Couldn't bind port {port} on {address}: {error} ({error_code})"[..]) }, &[("address", &B(&addr.display_name__2())), ("port", &port.host()), ("error", &B(&tr_net_strerror(err))), ("error_code", &err)]));
 //|         }
 }
 //|

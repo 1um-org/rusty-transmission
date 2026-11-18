@@ -179,9 +179,9 @@ impl INotifyWatchdir {
             tr_logAddError!(shim::fmt_runtime(
                 __!(b"Couldn't watch '{path}': {error} ({error_code})"),
                 &[
-                    ("path", &B(self.base.dirname()) as &dyn std::fmt::Display),
-                    ("error", &B(&error_str) as &dyn std::fmt::Display),
-                    ("error_code", &error_code as &dyn std::fmt::Display),
+                    ("path", &B(self.base.dirname())),
+                    ("error", &B(&error_str)),
+                    ("error_code", &error_code),
                 ]
             ));
 //|             return;
@@ -208,9 +208,9 @@ impl INotifyWatchdir {
             tr_logAddError!(shim::fmt_runtime(
                 __!(b"Couldn't watch '{path}': {error} ({error_code})"),
                 &[
-                    ("path", &B(self.base.dirname()) as &dyn std::fmt::Display),
-                    ("error", &B(&error_str) as &dyn std::fmt::Display),
-                    ("error_code", &error_code as &dyn std::fmt::Display),
+                    ("path", &B(self.base.dirname())),
+                    ("error", &B(&error_str)),
+                    ("error_code", &error_code),
                 ]
             ));
 //|             return;
@@ -237,9 +237,9 @@ impl INotifyWatchdir {
             tr_logAddError!(shim::fmt_runtime(
                 __!(b"Couldn't watch '{path}': {error} ({error_code})"),
                 &[
-                    ("path", &B(self.base.dirname()) as &dyn std::fmt::Display),
-                    ("error", &B(&error_str) as &dyn std::fmt::Display),
-                    ("error_code", &error_code as &dyn std::fmt::Display),
+                    ("path", &B(self.base.dirname())),
+                    ("error", &B(&error_str)),
+                    ("error_code", &error_code),
                 ]
             ));
 //|             return;
@@ -303,8 +303,8 @@ impl INotifyWatchdir {
                 tr_logAddError!(shim::fmt_runtime(
                     __!(b"Couldn't read event: {error} ({error_code})"),
                     &[
-                        ("error", &B(&error_str) as &dyn std::fmt::Display),
-                        ("error_code", &error_code as &dyn std::fmt::Display),
+                        ("error", &B(&error_str)),
+                        ("error_code", &error_code),
                     ]
                 ));
 //|                 break;
@@ -324,8 +324,8 @@ impl INotifyWatchdir {
                 tr_logAddError!(shim::fmt_runtime(
                     __!(b"Couldn't read event: expected {expected_size}, got {actual_size}"),
                     &[
-                        ("expected_size", &std::mem::size_of::<libc::inotify_event>() as &dyn std::fmt::Display),
-                        ("actual_size", &nread as &dyn std::fmt::Display),
+                        ("expected_size", &std::mem::size_of::<libc::inotify_event>()),
+                        ("actual_size", &nread),
                     ]
                 ));
 //|                 break;
@@ -361,8 +361,8 @@ impl INotifyWatchdir {
                 tr_logAddError!(shim::fmt_runtime(
                     __!(b"Couldn't read filename: {error} ({error_code})"),
                     &[
-                        ("error", &B(&error_str) as &dyn std::fmt::Display),
-                        ("error_code", &error_code as &dyn std::fmt::Display),
+                        ("error", &B(&error_str)),
+                        ("error_code", &error_code),
                     ]
                 ));
 //|                 break;
@@ -409,8 +409,8 @@ pub(crate) fn filename_short_read_message(expected_size: usize, actual_size: usi
     shim::fmt_runtime(
         __!(b"Couldn't read filename: expected {expected_size}, got {actual_size}"),
         &[
-            ("expected_size", &expected_size as &dyn std::fmt::Display),
-            ("actual_size", &actual_size as &dyn std::fmt::Display),
+            ("expected_size", &expected_size),
+            ("actual_size", &actual_size),
         ],
     )
 }

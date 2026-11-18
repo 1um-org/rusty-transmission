@@ -1,0 +1,32 @@
++ cargo test -p libtransmission --lib -- shim::strings::bformat_tests::b10 shim::fmt::tests::b9_default shim::fmt::tests::b10
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.15s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 4 tests
+test shim::fmt::tests::b10_runtime_plane16_text_is_kept ... ok
+test shim::fmt::tests::b9_default_alignment_by_kind ... ok
+test shim::strings::bformat_tests::b10_plain_arguments_unchanged ... ok
+test shim::strings::bformat_tests::b10_plane16_text_is_kept ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1092 filtered out; finished in 0.00s
+
++ cargo test -p daemon --test bug50b_writers
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+     Running tests/bug50b_writers.rs (target/linux/debug/build/daemon/b2f79b79eabe0420/out/bug50b_writers-b2f79b79eabe0420)
+
+running 2 tests
+test dump_settings_to_full_device_fails ... ok
+test help_to_full_device_fails ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
++ cargo test -p utils --test bug50b_writers
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+     Running tests/bug50b_writers.rs (target/linux/debug/build/utils/4e2426d88460bead/out/bug50b_writers-4e2426d88460bead)
+
+running 1 test
+test help_to_full_device_fails ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+rc=0

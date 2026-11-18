@@ -69,17 +69,150 @@ impl fmt::Debug for B<'_> {
     }
 }
 
-/// `fmt::format(...)` -> byte-exact `Vec<u8>`.
+/// Marker for types whose `Display` already writes [`bescape`]d text (through [`B`]):
+/// `bformat!` and friends pass them through instead of escaping them twice (SHIM-B10).
+pub trait BEscaped {}
+
+impl BEscaped for B<'_> {}
+impl<T: BEscaped + ?Sized> BEscaped for &T {}
+impl<const N: usize> BEscaped for crate::tr_strbuf::tr_strbuf<u8, N> {}
+
+/// The argument adapters of `bformat!` (SHIM-B10): every explicit argument is wrapped, so that
+/// the only U+10FF00..=U+10FFFF characters [`bdecode`] sees are escapes made by [`bescape`].
+/// A [`BEscaped`] argument passes through unchanged, a number is passed by value (its text is
+/// ASCII; this keeps `{:w$}` / `{:.*}` width and precision arguments `usize`), and any other
+/// argument has its output escaped. Selected by autoref specialisation: `(&Wrap(&x)).__besc()`.
+#[doc(hidden)]
+pub mod __besc {
+    use super::{bescape, BEscaped, ESC_BASE};
+    use std::fmt;
+
+    pub struct Wrap<'a, T: ?Sized>(pub &'a T);
+    pub struct Pass<'a, T: ?Sized>(&'a T);
+    pub struct Esc<'a, T: ?Sized>(&'a T);
+
+    pub trait ViaPass {
+        type Out;
+        fn __besc(&self) -> Self::Out;
+    }
+    impl<'a, T: BEscaped + ?Sized> ViaPass for Wrap<'a, T> {
+        type Out = Pass<'a, T>;
+        fn __besc(&self) -> Pass<'a, T> {
+            Pass(self.0)
+        }
+    }
+    /// Primitive numbers: their formatted text never needs escaping.
+    pub trait Num: Copy {}
+    macro_rules! num {
+        ($($t:ty)*) => {$( impl Num for $t {} )*};
+    }
+    num!(i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize f32 f64);
+
+    pub trait ViaNum {
+        type Out;
+        fn __besc(&self) -> Self::Out;
+    }
+    impl<T: Num> ViaNum for Wrap<'_, T> {
+        type Out = T;
+        fn __besc(&self) -> T {
+            *self.0
+        }
+    }
+    pub trait ViaEsc {
+        type Out;
+        fn __besc(&self) -> Self::Out;
+    }
+    impl<'a, T: ?Sized> ViaEsc for &Wrap<'a, T> {
+        type Out = Esc<'a, T>;
+        fn __besc(&self) -> Esc<'a, T> {
+            Esc(self.0)
+        }
+    }
+
+    /// Writes `plain` escaped. Without escapes needed (every char below U+10FF00) the value is
+    /// formatted as is, so the output is unchanged; otherwise width and precision count the
+    /// characters of `plain`, as for a string.
+    fn write_escaped(
+        f: &mut fmt::Formatter<'_>,
+        plain: &str,
+        direct: impl FnOnce(&mut fmt::Formatter<'_>) -> fmt::Result,
+    ) -> fmt::Result {
+        if !plain.chars().any(|c| c as u32 >= ESC_BASE) {
+            return direct(f);
+        }
+        let text: String = match f.precision() {
+            Some(p) => plain.chars().take(p).collect(),
+            None => plain.to_string(),
+        };
+        let len = text.chars().count();
+        let pad = f.width().unwrap_or(0).saturating_sub(len);
+        let (l, r) = match f.align() {
+            Some(fmt::Alignment::Right) => (pad, 0),
+            Some(fmt::Alignment::Center) => (pad / 2, pad - pad / 2),
+            _ => (0, pad),
+        };
+        let fill = f.fill().to_string();
+        f.write_str(&fill.repeat(l))?;
+        f.write_str(&bescape(text.as_bytes()))?;
+        f.write_str(&fill.repeat(r))
+    }
+
+    impl<T: fmt::Display + ?Sized> fmt::Display for Esc<'_, T> {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            write_escaped(f, &self.0.to_string(), |f| fmt::Display::fmt(self.0, f))
+        }
+    }
+    impl<T: fmt::Debug + ?Sized> fmt::Debug for Esc<'_, T> {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            write_escaped(f, &format!("{:?}", self.0), |f| fmt::Debug::fmt(self.0, f))
+        }
+    }
+
+    macro_rules! forward {
+        ($ty:ident: $($tr:ident)*) => {$(
+            impl<T: fmt::$tr + ?Sized> fmt::$tr for $ty<'_, T> {
+                fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                    fmt::$tr::fmt(self.0, f)
+                }
+            }
+        )*};
+    }
+    // Number forms write ASCII only: nothing to escape.
+    forward!(Esc: LowerHex UpperHex Octal Binary LowerExp UpperExp Pointer);
+    forward!(Pass: Display Debug LowerHex UpperHex Octal Binary LowerExp UpperExp Pointer);
+}
+
+/// Wraps each explicit argument of a `format!` argument list in the `__besc` adapter and calls
+/// `$mac!` (`format`) with the result. Internal to `bformat!`.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __bformat_args {
+    ([$($acc:tt)*]) => { ::std::format!($($acc)*) };
+    ([$($acc:tt)*] $name:ident = $e:expr $(, $($rest:tt)*)?) => {
+        $crate::__bformat_args!([$($acc)* , $name = (&$crate::shim::strings::__besc::Wrap(&$e)).__besc()] $($($rest)*)?)
+    };
+    ([$($acc:tt)*] $e:expr $(, $($rest:tt)*)?) => {
+        $crate::__bformat_args!([$($acc)* , (&$crate::shim::strings::__besc::Wrap(&$e)).__besc()] $($($rest)*)?)
+    };
+}
+
+/// `fmt::format(...)` -> byte-exact `Vec<u8>`. Each explicit argument's output is escaped
+/// (unless it is [`BEscaped`]), so the result is the exact bytes of every argument (SHIM-B10).
 #[macro_export]
 macro_rules! bformat {
-    ($($t:tt)*) => { $crate::shim::strings::bdecode(&::std::format!($($t)*)) };
+    ($fmt:expr $(,)?) => { $crate::shim::strings::bdecode(&::std::format!($fmt)) };
+    ($fmt:expr, $($args:tt)+) => {{
+        #[allow(unused_imports)]
+        use $crate::shim::strings::__besc::{ViaEsc as _, ViaNum as _, ViaPass as _};
+        $crate::shim::strings::bdecode(&$crate::__bformat_args!([$fmt] $($args)+))
+    }};
 }
 
 /// `fmt::format_to(back_inserter(buf), ...)`: appends to a `Vec<u8>`.
 #[macro_export]
 macro_rules! bwrite {
     ($v:expr, $($t:tt)*) => {
-        $v.extend_from_slice(&$crate::shim::strings::bdecode(&::std::format!($($t)*)))
+        $v.extend_from_slice(&$crate::bformat!($($t)*))
     };
 }
 
@@ -305,6 +438,12 @@ fn c_stdio_write(err: bool, flush: bool, bytes: &[u8]) -> std::io::Result<()> {
     })
 }
 
+/// Records a failed write to an output stream for [`output_exit_code`] (D-1612), for writers
+/// that do not go through this module (e.g. `fwrite` to a log `FILE*`).
+pub fn note_output_failure() {
+    OUTPUT_FAILED.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// `fmt::print` to C `stdout` (D-045). Failures are remembered for [`output_exit_code`].
 pub fn c_stdout_write(bytes: &[u8]) {
     let _ = c_stdio_write(false, false, bytes);
@@ -517,6 +656,41 @@ mod bformat_tests {
             bformat!("<{}>", B("\u{10FF41}".as_bytes())),
             "<\u{10FF41}>".as_bytes()
         );
+    }
+
+    #[test]
+    fn b10_plane16_text_is_kept() {
+        // SHIM-B10: text outside B(...) that holds U+10FF00..=U+10FFFF must keep its bytes.
+        assert_eq!(bformat!("{}", "\u{10FF41}"), "\u{10FF41}".as_bytes());
+        let s = String::from("x\u{10FFFF}y");
+        assert_eq!(bformat!("<{v}>", v = s), "<x\u{10FFFF}y>".as_bytes());
+        assert_eq!(
+            bformat!("[{:>4}]", "\u{10FF00}"),
+            "[   \u{10FF00}]".as_bytes()
+        );
+        // Injective: different arguments give different bytes.
+        assert_ne!(bformat!("{}", "\u{10FF41}"), bformat!("{}", "A"));
+        assert_ne!(
+            bformat!("{}{}", B(b"\xff"), "\u{10FFFF}"),
+            bformat!("{}{}", "\u{10FFFF}", B(b"\xff"))
+        );
+        // B and the other escaped Display types keep their raw bytes.
+        assert_eq!(bformat!("{}|{}", B(b"\xff"), "\u{e9}"), b"\xff|\xc3\xa9");
+        let mut out = Vec::new();
+        bwrite!(out, "{}", "\u{10FF41}");
+        assert_eq!(out, "\u{10FF41}".as_bytes());
+    }
+
+    #[test]
+    fn b10_plain_arguments_unchanged() {
+        // Output for ordinary arguments is what format! writes.
+        assert_eq!(bformat!("{:>5}|{:<3}|", "ab", 7), b"   ab|7  |");
+        assert_eq!(
+            bformat!("{:05.1}|{:x}|{:?}", 2.25, 255, "q"),
+            b"002.2|ff|\"q\""
+        );
+        assert_eq!(bformat!("{0}{0}{n}", 1, n = "z",), b"11z");
+        assert_eq!(bformat!("plain"), b"plain");
     }
 
     #[test]

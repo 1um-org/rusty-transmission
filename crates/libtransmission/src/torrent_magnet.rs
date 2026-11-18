@@ -625,7 +625,7 @@ impl tr_torrent {
 //|             this,
 //|             fmt::format("Couldn't parse magnet metainfo: '{error}'. Redownloading metadata", fmt::arg("error", msg)));
 // [deviation: torrent_magnet.005]
-        tr_logAddWarnTor!(self, shim::fmt_runtime(b"Couldn't parse magnet metainfo: '{error}'. Redownloading metadata", &[("error", &shim::B(msg) as &dyn std::fmt::Display)]));
+        tr_logAddWarnTor!(self, shim::fmt_runtime(b"Couldn't parse magnet metainfo: '{error}'. Redownloading metadata", &[("error", &shim::B(msg))]));
 //|     }
     } }
 //|

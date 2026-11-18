@@ -587,9 +587,9 @@ pub fn walkTree(top: &[u8], subpath: &[u8], files: &mut BTreeSet<TorrentFile>, f
         tr_logAddWarn!(shim::fmt_runtime(
             __!(b"Skipping '{path}': {error} ({error_code})"),
             &[
-                ("path", &shim::B(path.as_ref()) as &dyn std::fmt::Display),
-                ("error", &shim::B(error.message()) as &dyn std::fmt::Display),
-                ("error_code", &error.code() as &dyn std::fmt::Display),
+                ("path", &shim::B(path.as_ref())),
+                ("error", &shim::B(error.message())),
+                ("error_code", &error.code()),
             ]
         ));
 //|     }
@@ -616,9 +616,9 @@ pub fn walkTree(top: &[u8], subpath: &[u8], files: &mut BTreeSet<TorrentFile>, f
                 tr_logAddWarn!(shim::fmt_runtime(
                     __!(b"Skipping '{path}': {error} ({error_code})"),
                     &[
-                        ("path", &shim::B(path.as_ref()) as &dyn std::fmt::Display),
-                        ("error", &shim::B(error.message()) as &dyn std::fmt::Display),
-                        ("error_code", &error.code() as &dyn std::fmt::Display),
+                        ("path", &shim::B(path.as_ref())),
+                        ("error", &shim::B(error.message())),
+                        ("error_code", &error.code()),
                     ]
                 ));
                 *failed = true;

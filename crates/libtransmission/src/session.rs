@@ -4565,7 +4565,7 @@ impl tr_session__BoundSocket {
 //|             fmt::runtime(_("Listening to incoming peer connections on {hostport}")),
 //|             fmt::arg("hostport", tr_socket_address::display_name(addr, port))));
         // [deviation: session.251]
-        tr_logAddInfo!(shim::fmt_runtime(__!(b"Listening to incoming peer connections on {hostport}"), &[("hostport", &shim::B(&tr_socket_address::display_name(addr, port)) as &dyn std::fmt::Display)]));
+        tr_logAddInfo!(shim::fmt_runtime(__!(b"Listening to incoming peer connections on {hostport}"), &[("hostport", &shim::B(&tr_socket_address::display_name(addr, port)))]));
 //|     event_add(ev_.get(), nullptr);
         // SAFETY: the event was created above and stays live until this BoundSocket drops it, as upstream.
         unsafe { tr_libevent_sys::event_add((*this_ptr).ev_.get(), std::ptr::null()) };
@@ -5244,7 +5244,7 @@ impl tr_session {
 //|     tr_logAddInfo(
 //|         fmt::format(fmt::runtime(_("Transmission version {version} starting")), fmt::arg("version", LONG_VERSION_STRING)));
         // [deviation: session.255]
-        tr_logAddInfo!(shim::fmt_runtime(__!(b"Transmission version {version} starting"), &[("version", &shim::B(LONG_VERSION_STRING) as &dyn std::fmt::Display)]));
+        tr_logAddInfo!(shim::fmt_runtime(__!(b"Transmission version {version} starting"), &[("version", &shim::B(LONG_VERSION_STRING))]));
 //|
 //|     setSettings(settings, true);
         self.setSettings(settings, true);
@@ -8740,7 +8740,7 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
         if (*this_ptr).configDirLockStatus() == tr_config_dir_lock__Status::Unavailable {
             tr_logAddWarn!(shim::fmt_runtime(
                 __!(b"Couldn't claim '{path}'. If another session is using it, the two will overwrite each other's settings, resume files and stats."),
-                &[("path", &shim::B(&(*this_ptr).config_dir_) as &dyn std::fmt::Display)]
+                &[("path", &shim::B(&(*this_ptr).config_dir_))]
             ));
         }
     }

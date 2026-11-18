@@ -72,7 +72,7 @@ fn event_add_or_close(ev: &mut evhelpers::event_unique_ptr, sock: &mut tr_socket
 // [deviation: tr_udp.117] BUG-43b (DHT-UDP-B8): the sendto warning text from the errno captured right after the failing call
 fn sendto_failed_message(display_name: &[u8], err: i32) -> Vec<u8> {
     let error_str: &[u8] = &strerror_sv(err);
-    shim::fmt_runtime(__!(b"Couldn't send to {address}: {errno} ({error})"), &[("address", &B(display_name) as &dyn std::fmt::Display), ("errno", &err as &dyn std::fmt::Display), ("error", &B(error_str) as &dyn std::fmt::Display)])
+    shim::fmt_runtime(__!(b"Couldn't send to {address}: {errno} ({error})"), &[("address", &B(display_name)), ("errno", &err), ("error", &B(error_str))])
 }
 // [deviation: tr_udp.203] the sockaddr length the kernel needs for a family (the whole storage for an unknown one)
 fn sockaddr_len_of_family(family: i32) -> libc::socklen_t {
@@ -382,7 +382,7 @@ pub fn new(session: *mut tr_session, udp_port: tr_port) -> Self {
 //|                     fmt::arg("error_code", error_code)));
                 let error_str: &[u8] = &strerror_sv(error_code);
                 // [deviation: tr_udp.108]
-                tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't make IPv4 socket non-blocking {address}: {error} ({error_code})"), &[("address", &B(&tr_socket_address::display_name(&addr, this.udp_port_)) as &dyn std::fmt::Display), ("error", &B(error_str) as &dyn std::fmt::Display), ("error_code", &error_code as &dyn std::fmt::Display)]));
+                tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't make IPv4 socket non-blocking {address}: {error} ({error_code})"), &[("address", &B(&tr_socket_address::display_name(&addr, this.udp_port_))), ("error", &B(error_str)), ("error_code", &error_code)]));
 //|
 //|             tr_net_close_socket(sock);
                 tr_net_close_socket(sock);
@@ -400,7 +400,7 @@ pub fn new(session: *mut tr_session, udp_port: tr_port) -> Self {
 //|                     fmt::arg("error_code", error_code)));
                 let error_str: &[u8] = &strerror_sv(error_code);
                 // [deviation: tr_udp.109]
-                tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't bind IPv4 socket {address}: {error} ({error_code})"), &[("address", &B(&tr_socket_address::display_name(&addr, this.udp_port_)) as &dyn std::fmt::Display), ("error", &B(error_str) as &dyn std::fmt::Display), ("error_code", &error_code as &dyn std::fmt::Display)]));
+                tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't bind IPv4 socket {address}: {error} ({error_code})"), &[("address", &B(&tr_socket_address::display_name(&addr, this.udp_port_))), ("error", &B(error_str)), ("error_code", &error_code)]));
 //|
 //|             tr_net_close_socket(sock);
                 tr_net_close_socket(sock);
@@ -461,7 +461,7 @@ pub fn new(session: *mut tr_session, udp_port: tr_port) -> Self {
 //|                     fmt::arg("error_code", error_code)));
                 let error_str: &[u8] = &strerror_sv(error_code);
                 // [deviation: tr_udp.111]
-                tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't make IPv6 socket non-blocking {address}: {error} ({error_code})"), &[("address", &B(&tr_socket_address::display_name(&addr, this.udp_port_)) as &dyn std::fmt::Display), ("error", &B(error_str) as &dyn std::fmt::Display), ("error_code", &error_code as &dyn std::fmt::Display)]));
+                tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't make IPv6 socket non-blocking {address}: {error} ({error_code})"), &[("address", &B(&tr_socket_address::display_name(&addr, this.udp_port_))), ("error", &B(error_str)), ("error_code", &error_code)]));
 //|
 //|             tr_net_close_socket(sock);
                 tr_net_close_socket(sock);
@@ -479,7 +479,7 @@ pub fn new(session: *mut tr_session, udp_port: tr_port) -> Self {
 //|                     fmt::arg("error_code", error_code)));
                 let error_str: &[u8] = &strerror_sv(error_code);
                 // [deviation: tr_udp.112]
-                tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't bind IPv6 socket {address}: {error} ({error_code})"), &[("address", &B(&tr_socket_address::display_name(&addr, this.udp_port_)) as &dyn std::fmt::Display), ("error", &B(error_str) as &dyn std::fmt::Display), ("error_code", &error_code as &dyn std::fmt::Display)]));
+                tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't bind IPv6 socket {address}: {error} ({error_code})"), &[("address", &B(&tr_socket_address::display_name(&addr, this.udp_port_))), ("error", &B(error_str)), ("error_code", &error_code)]));
 //|
 //|             tr_net_close_socket(sock);
                 tr_net_close_socket(sock);

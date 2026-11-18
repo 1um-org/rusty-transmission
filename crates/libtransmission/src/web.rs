@@ -683,7 +683,7 @@ tr_logAddWarn!(__!(b"Consider upgrading your curl installation.").to_vec());
 //|                     fmt::arg("curl_version", "8.9.1"),
 //|                     fmt::arg("details_url", "https://github.com/transmission/transmission/issues/7035")));
 // [deviation: web.005]
-tr_logAddWarn!(shim::fmt_runtime(__!(b"curl {curl_version} is prone to SIGPIPE crashes. {details_url}"), &[("curl_version", &B(b"8.9.1") as &dyn std::fmt::Display), ("details_url", &B(b"https://github.com/transmission/transmission/issues/7035") as &dyn std::fmt::Display)]));
+tr_logAddWarn!(shim::fmt_runtime(__!(b"curl {curl_version} is prone to SIGPIPE crashes. {details_url}"), &[("curl_version", &B(b"8.9.1")), ("details_url", &B(b"https://github.com/transmission/transmission/issues/7035"))]));
 //|         }
 }
 //|
@@ -700,7 +700,7 @@ tr_logAddWarn!(__!(b"Consider upgrading your curl installation.").to_vec());
 //|                     fmt::arg("curl_version", "8.11.1"),
 //|                     fmt::arg("details_url", "https://curl.se/docs/CVE-2025-0665.html")));
 // [deviation: web.006]
-tr_logAddWarn!(shim::fmt_runtime(__!(b"curl {curl_version} is prone to an eventfd double close vulnerability that might cause SIGABRT crashes for the transmission-daemon systemd service. {details_url}"), &[("curl_version", &B(b"8.11.1") as &dyn std::fmt::Display), ("details_url", &B(b"https://curl.se/docs/CVE-2025-0665.html") as &dyn std::fmt::Display)]));
+tr_logAddWarn!(shim::fmt_runtime(__!(b"curl {curl_version} is prone to an eventfd double close vulnerability that might cause SIGABRT crashes for the transmission-daemon systemd service. {details_url}"), &[("curl_version", &B(b"8.11.1")), ("details_url", &B(b"https://curl.se/docs/CVE-2025-0665.html"))]));
 //|         }
 }
 //|
@@ -733,7 +733,7 @@ let bundle: &[u8] = unsafe { if (*this_ptr).curl_ca_bundle.is_empty() { &b"none"
 //|                     fmt::runtime(_("Will verify tracker certs using envvar CURL_CA_BUNDLE: {bundle}")),
 //|                     fmt::arg("bundle", bundle)));
 // [deviation: web.008]
-tr_logAddInfo!(shim::fmt_runtime(__!(b"Will verify tracker certs using envvar CURL_CA_BUNDLE: {bundle}"), &[("bundle", &B(bundle) as &dyn std::fmt::Display)]));
+tr_logAddInfo!(shim::fmt_runtime(__!(b"Will verify tracker certs using envvar CURL_CA_BUNDLE: {bundle}"), &[("bundle", &B(bundle))]));
 //|             tr_logAddInfo(_("NB: this only works if you built against libcurl with openssl or gnutls, NOT nss"));
 tr_logAddInfo!(__!(b"NB: this only works if you built against libcurl with openssl or gnutls, NOT nss").to_vec());
 //|             tr_logAddInfo(_("NB: Invalid certs will appear as 'Could not connect to tracker' like many other errors"));
@@ -1424,7 +1424,7 @@ if code != NoResponseCode && code != PartialContentResponseCode {
 // [deviation: web.014]
 // SAFETY: task is the live task of this callback; its URL is only read here.
 let task_url: &Vec<u8> = unsafe { (*task).url() };
-tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't fetch '{url}': expected HTTP response code {expected_code}, got {actual_code}"), &[("url", &B(task_url) as &dyn std::fmt::Display), ("expected_code", &PartialContentResponseCode as &dyn std::fmt::Display), ("actual_code", &code as &dyn std::fmt::Display)]));
+tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't fetch '{url}': expected HTTP response code {expected_code}, got {actual_code}"), &[("url", &B(task_url)), ("expected_code", &PartialContentResponseCode), ("actual_code", &code)]));
 //|
 //|                 // Tell curl to error out. Returning anything that's not
 //|                 // `bytes_used` signals an error and causes the transfer

@@ -3198,8 +3198,8 @@ fn onMetadataFetched(web_response: &tr_web__FetchResponse) {
                 &shim::fmt_runtime(
                     __!(b"Couldn't fetch torrent: {error} ({error_code})"),
                     &[
-                        ("error", &shim::B(cstr_to_sv(tr_webGetResponseStr(status))) as &dyn std::fmt::Display),
-                        ("error_code", &status as &dyn std::fmt::Display),
+                        ("error", &shim::B(cstr_to_sv(tr_webGetResponseStr(status)))),
+                        ("error_code", &status),
                     ],
                 ),
             );

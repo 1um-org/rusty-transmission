@@ -238,9 +238,9 @@ fn create_lockfile(session_id: &[u8]) -> tr_sys_file_t {
         tr_logAddWarn!(shim::fmt_runtime(
             __!(b"Couldn't create '{path}': {error} ({error_code})"),
             &[
-                ("path", &shim::B(lockfile_path.sv()) as &dyn std::fmt::Display),
-                ("error", &shim::B(error.message()) as &dyn std::fmt::Display),
-                ("error_code", &error.code() as &dyn std::fmt::Display),
+                ("path", &shim::B(lockfile_path.sv())),
+                ("error", &shim::B(error.message())),
+                ("error_code", &error.code()),
             ]
         ));
 //|     }
@@ -386,9 +386,9 @@ impl tr_session_id {
             tr_logAddWarn!(shim::fmt_runtime(
                 __!(b"Couldn't open session lock file '{path}': {error} ({error_code})"),
                 &[
-                    ("path", &shim::B(lockfile_path.sv()) as &dyn std::fmt::Display),
-                    ("error", &shim::B(error.message()) as &dyn std::fmt::Display),
-                    ("error_code", &error.code() as &dyn std::fmt::Display),
+                    ("path", &shim::B(lockfile_path.sv())),
+                    ("error", &shim::B(error.message())),
+                    ("error_code", &error.code()),
                 ]
             ));
 //|     }
