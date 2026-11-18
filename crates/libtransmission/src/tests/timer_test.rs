@@ -676,12 +676,15 @@ TEST_F!(TimerTest, destroyedTimersStop, |this| {
 // [BUG-16a] regression tests (no upstream counterpart)
 // DHT-UDP-B10: a failed event_add (event without a base) must not leave the timer marked as running
 TEST_F!(TimerTest, BUG16a_failedEventAddKeepsTimerStopped, |_this| {
-    let mut timer = EvTimer::new(std::ptr::null_mut());
-    timer.set_callback(Box::new(|| {}));
-    timer.start();
-    let running = timer.isRunning();
-    // an event without a base cannot be freed by libevent (event_del dereferences the base), so leak it
-    std::mem::forget(timer);
+    // [deviation: timer_ev.003] EvTimer::new became new_raw (the root pointer); same assertions
+    let timer = EvTimer::new_raw(std::ptr::null_mut());
+    // SAFETY: timer is the live root pointer returned by new_raw; it is leaked below, never freed.
+    let running = unsafe {
+        (*timer).set_callback(Box::new(|| {}));
+        (*timer).start();
+        (*timer).isRunning()
+    };
+    // an event without a base cannot be freed by libevent (event_del dereferences the base), so leak it (the root is never reclaimed)
     EXPECT_FALSE!(running);
 });
 
@@ -704,4 +707,32 @@ TEST_F!(TimerTest, BUG16a_restartFromCallback, |this| {
     timer.as_mut().unwrap().start_single_shot(milliseconds(10));
     waitFor__3(this.evbase_.get(), &mut || n_calls >= 3, milliseconds(5000));
     EXPECT_EQ!(3usize, n_calls);
+});
+
+// DHT-UDP-B2 (BUG-43a): fire each timer kind after owner `&mut` calls (set_interval, set_repeating, start/stop) that reconfigure the event; the libevent userdata must still be the root pointer. Only Miri Stacked Borrows distinguishes the old pattern.
+TEST_F!(TimerTest, BUG43a_fireAfterOwnerMutCall, |this| {
+    let mut timer_maker = EvTimerMaker::new(this.evbase_.get());
+    let mut timer = timer_maker.create();
+    let mut n_calls = 0usize;
+    let n_calls__p: *mut usize = &mut n_calls;
+    timer.as_mut().unwrap().set_callback(Box::new(move || {
+        // SAFETY: n_calls outlives the callbacks (the waits below end before it drops)
+        unsafe { *n_calls__p += 1 }
+    }));
+    // single shot after owner reconfiguration
+    timer.as_mut().unwrap().set_interval(milliseconds(20));
+    timer.as_mut().unwrap().set_repeating(true);
+    timer.as_mut().unwrap().set_repeating(false);
+    timer.as_mut().unwrap().start();
+    waitFor__3(this.evbase_.get(), &mut || n_calls >= 1, milliseconds(5000));
+    EXPECT_EQ!(1usize, n_calls);
+    // repeating after owner calls
+    timer.as_mut().unwrap().set_interval(milliseconds(10));
+    timer.as_mut().unwrap().set_repeating(true);
+    timer.as_mut().unwrap().start();
+    timer.as_mut().unwrap().stop();
+    timer.as_mut().unwrap().start();
+    waitFor__3(this.evbase_.get(), &mut || n_calls >= 3, milliseconds(5000));
+    EXPECT_TRUE!(n_calls >= 3);
+    timer.as_mut().unwrap().stop();
 });

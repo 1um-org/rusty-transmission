@@ -119,8 +119,10 @@ use crate::utils_ev::*;
 //|         : base_{ base }
 //|     {
 impl EvTimer {
-    pub fn new(base: *mut event_base) -> Box<Self> {
+    // [deviation: timer_ev.003] BUG-43a (DHT-UDP-B2): returns the leaked root pointer; the owner handle (EvTimerHandle) and the libevent userdata both hold this one pointer, and the Box is rebuilt only in the handle's Drop
+    pub fn new_raw(base: *mut event_base) -> *mut Self {
         let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
+            self_: std::ptr::null_mut(),
             interval_: milliseconds(100),
             is_repeating_: false,
             is_running_: false,
@@ -136,10 +138,10 @@ impl EvTimer {
                 std::alloc::handle_alloc_error(std::alloc::Layout::new::<[u8; 64]>());
             }
             (*this_ptr).evtimer_ = evhelpers::event_unique_ptr::new(ev);
+            (*this_ptr).self_ = this_ptr;
         }
 //|     }
-        // SAFETY: this_ptr was leaked above and is reclaimed exactly once, here, as the returned box.
-        unsafe { Box::from_raw(this_ptr) }
+        this_ptr
     }
 }
 //|
@@ -197,8 +199,8 @@ impl EvTimer {
 //|         auto const secs = duration_cast<seconds>(interval_);
         let secs = duration_cast::<seconds>(self.interval_);
 //|         auto tv = timeval{};
-// SAFETY: timeval is a plain C struct for which all-zero is a valid value.
-        let mut tv: libc::timeval = unsafe { std::mem::zeroed() };
+// [deviation: timer_ev.003] BUG-43a: zero-initialised through a struct literal (no unsafe zeroed)
+        let mut tv = libc::timeval { tv_sec: 0, tv_usec: 0 };
 //|         tv.tv_sec = secs.count();
         tv.tv_sec = secs.count() as libc::time_t;
 //|         tv.tv_usec = static_cast<decltype(tv.tv_usec)>(duration_cast<microseconds>(interval_ - secs).count());
@@ -325,7 +327,7 @@ impl EvTimer {
         if new_events != old_events {
 //|             [[maybe_unused]] auto const val = event_assign(evtimer_.get(), base_, -1, new_events, &EvTimer::onTimer, this);
 // SAFETY: evtimer_ holds the live event, base_ is the live event_base given at construction, and self outlives the event; libevent contract.
-            let val = unsafe { event_assign(self.evtimer_.get(), self.base_, -1, new_events, Some(EvTimer::onTimer), self as *mut Self as *mut c_void) };
+            let val = unsafe { event_assign(self.evtimer_.get(), self.base_, -1, new_events, Some(EvTimer::onTimer), self.self_ as *mut c_void) };
 //|             TR_ASSERT(val == 0);
             TR_ASSERT!(val == 0);
 //|         }
@@ -396,6 +398,7 @@ impl EvTimer {
 //| };
 #[repr(C)]
 pub struct EvTimer {
+    self_: *mut EvTimer,
     interval_: milliseconds,
     is_repeating_: bool,
     is_running_: bool,
@@ -403,27 +406,48 @@ pub struct EvTimer {
     base_: *mut event_base,
     evtimer_: evhelpers::event_unique_ptr,
 }
-impl Timer for EvTimer {
+// [deviation: timer_ev.003] BUG-43a (DHT-UDP-B2): the owner-side handle. It holds only the raw root pointer of the EvTimer (the same pointer libevent holds as userdata), so moving or reborrowing the handle never invalidates the pointer libevent calls back with.
+pub struct EvTimerHandle {
+    root: *mut EvTimer,
+}
+impl EvTimerHandle {
+    pub fn new(base: *mut event_base) -> Self {
+        Self { root: EvTimer::new_raw(base) }
+    }
+}
+impl Drop for EvTimerHandle {
+    fn drop(&mut self) {
+        // SAFETY: root came from Box::into_raw in EvTimer::new_raw and is reclaimed exactly once, here.
+        unsafe { drop(Box::from_raw(self.root)) }
+    }
+}
+impl EvTimerHandle {
+    fn with<R>(&self, f: impl FnOnce(&mut EvTimer) -> R) -> R {
+        // SAFETY: root is live until this handle is dropped; the &mut EvTimer lives only for the call of f, which never runs the timer callback.
+        unsafe { f(&mut *self.root) }
+    }
+}
+impl Timer for EvTimerHandle {
     fn stop(&mut self) {
-        EvTimer::stop(self)
+        self.with(|t| t.stop())
     }
     fn start(&mut self) {
-        EvTimer::start(self)
+        self.with(|t| t.start())
     }
     fn set_callback(&mut self, callback: Box<dyn FnMut()>) {
-        EvTimer::set_callback(self, callback)
+        self.with(|t| t.set_callback(callback))
     }
     fn interval(&self) -> milliseconds {
-        EvTimer::interval(self)
+        self.with(|t| t.interval())
     }
     fn set_interval(&mut self, interval: milliseconds) {
-        EvTimer::set_interval(self, interval)
+        self.with(|t| t.set_interval(interval))
     }
     fn is_repeating(&self) -> bool {
-        EvTimer::is_repeating(self)
+        self.with(|t| t.is_repeating())
     }
     fn set_repeating(&mut self, repeating: bool) {
-        EvTimer::set_repeating(self, repeating)
+        self.with(|t| t.set_repeating(repeating))
     }
 }
 //|
@@ -432,7 +456,7 @@ impl Timer for EvTimer {
 impl EvTimerMaker {
     pub fn create(&mut self) -> Option<Box<dyn Timer>> {
 //|     return std::make_unique<EvTimer>(event_base_);
-        return Some(EvTimer::new(self.event_base_) as Box<dyn Timer>);
+        return Some(Box::new(EvTimerHandle::new(self.event_base_)) as Box<dyn Timer>);
 //| }
     } }
 //|

@@ -1486,5 +1486,20 @@ EXPECT_NEAR!(mediator.mock_dht_.n_periodic_calls_ as f64, (baseline + Periods as
 //| }
 });
 //|
+// DHT-UDP-B2 (BUG-43a): the timers must still reach the object after the owner made `&mut` calls on it. Only Miri Stacked Borrows distinguishes the old pattern.
+TEST_F!(DhtTest, BUG43a_timersFireAfterOwnerMutCall, |this| {
+let mut mediator = DhtTest__MockMediator::new(this.event_base_);
+mediator.config_dir_ = this.base.sandboxDir();
+let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+let baseline = mediator.mock_dht_.n_periodic_calls_;
+let addr = tr_address::from_string(b"10.10.10.1");
+dht.as_mut().unwrap().maybe_add_node(addr.as_ref().unwrap(), tr_port::from_host(128));
+dht.as_mut().unwrap().maybe_add_node(addr.as_ref().unwrap(), tr_port::from_host(129));
+waitFor(this.event_base_, duration_cast::<milliseconds>(MockTimerInterval * 3));
+dht.as_mut().unwrap().maybe_add_node(addr.as_ref().unwrap(), tr_port::from_host(130));
+waitFor(this.event_base_, duration_cast::<milliseconds>(MockTimerInterval * 3));
+EXPECT_TRUE!(mediator.mock_dht_.n_periodic_calls_ > baseline + 2);
+});
+//|
 //| } // namespace libtransmission::test
 // [no-equivalent: namespace flattened]

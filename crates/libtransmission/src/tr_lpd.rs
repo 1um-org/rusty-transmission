@@ -599,8 +599,10 @@ fn parseAnnounceMsg(mut announce: &[u8]) -> Option<ParsedAnnounce<'_>> {
 //|         , dos_timer_{ mediator.timerMaker().create([this]() { dosUpkeep(); }) }
 //|     {
 impl tr_lpd_impl {
-    pub fn new(mediator: &mut dyn tr_lpd__Mediator, event_base: *mut event_base) -> Box<Self> {
+    // [deviation: tr_lpd.202] BUG-43a (DHT-UDP-B2): returns the leaked root pointer; the handle (tr_lpd_handle), the timer closures and the event userdata all hold this one pointer; the Box is rebuilt only in the handle's Drop
+    pub fn new_raw(mediator: &mut dyn tr_lpd__Mediator, event_base: *mut event_base) -> *mut Self {
         let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
+            self_: std::ptr::null_mut(),
             cookie_: makeCookie(),
             // [deviation: tr_lpd.013]
             // SAFETY: the mediator outlives this object, as upstream; only the lifetime is erased
@@ -615,6 +617,7 @@ impl tr_lpd_impl {
         }));
         // SAFETY: this_ptr is the box leaked above and stays live until it is returned; the statements below reach the object only through this_ptr, and the mediator outlives this object as in upstream.
         unsafe {
+            (*this_ptr).self_ = this_ptr;
             (*this_ptr).announce_timer_ = (*this_ptr).mediator_mut().timerMaker().create__2(Box::new(move || {
                 // SAFETY: this_ptr outlives the timer that calls this closure.
                 unsafe { (*this_ptr).announceUpkeep() }
@@ -627,7 +630,7 @@ impl tr_lpd_impl {
 //|         {
 //|             return;
             if !(*this_ptr).init(event_base) {
-                return Box::from_raw(this_ptr);
+                return this_ptr;
             }
 //|         }
 //|
@@ -641,8 +644,7 @@ impl tr_lpd_impl {
             (*this_ptr).dosUpkeep();
         }
 //|     }
-        // SAFETY: this_ptr was leaked above and is reclaimed exactly once, as the returned box.
-        unsafe { Box::from_raw(this_ptr) }
+        this_ptr
     } }
 //|
 //|     tr_lpd_impl(tr_lpd_impl&&) = delete;
@@ -947,7 +949,7 @@ impl tr_lpd_impl {
 //|         events_[ip_protocol].reset(event_new(event_base, sock, EV_READ | EV_PERSIST, event_callback<ip_protocol>, this));
         // [deviation: tr_lpd.017]
         // SAFETY: event_base is a live event_base and the socket is a valid one; the event receives this object as user data, which outlives it (libevent contract).
-        self.events_[ip_protocol as usize] = evhelpers::event_unique_ptr::new(unsafe { event_new(event_base, self.mcast_sockets_[ip_protocol as usize], (EV_READ | EV_PERSIST) as i16, Some(Self::event_callback::<ip_protocol>), self as *mut Self as *mut c_void) });
+        self.events_[ip_protocol as usize] = evhelpers::event_unique_ptr::new(unsafe { event_new(event_base, self.mcast_sockets_[ip_protocol as usize], (EV_READ | EV_PERSIST) as i16, Some(Self::event_callback::<ip_protocol>), self.self_ as *mut c_void) });
 //|         event_add(events_[ip_protocol].get(), nullptr);
         sys_event_add(&self.events_[ip_protocol as usize]);
 //|
@@ -1440,6 +1442,7 @@ impl tr_lpd_impl {
 //| };
 #[repr(C)]
 pub struct tr_lpd_impl {
+    self_: *mut tr_lpd_impl,
     cookie_: Vec<u8>,
     mediator_: *mut (dyn tr_lpd__Mediator + 'static),
     mcast_sockets_: [tr_socket_t; NUM_TR_AF_INET_TYPES.0 as usize],
@@ -1450,6 +1453,17 @@ pub struct tr_lpd_impl {
     dos_timer_: Option<Box<dyn Timer>>,
     messages_received_since_upkeep_: usize,
 }
+// [deviation: tr_lpd.202] BUG-43a (DHT-UDP-B2): the owner-side handle holds only the raw root pointer
+pub struct tr_lpd_handle {
+    root: *mut tr_lpd_impl,
+}
+impl Drop for tr_lpd_handle {
+    fn drop(&mut self) {
+        // SAFETY: root came from Box::into_raw in tr_lpd_impl::new_raw and is reclaimed exactly once, here.
+        unsafe { drop(Box::from_raw(self.root)) }
+    }
+}
+impl tr_lpd for tr_lpd_handle {}
 impl tr_lpd for tr_lpd_impl {}
 //|
 //| std::unique_ptr<tr_lpd> tr_lpd::create(Mediator& mediator, struct event_base* event_base)
@@ -1457,7 +1471,7 @@ impl tr_lpd for tr_lpd_impl {}
 impl dyn tr_lpd {
     pub fn create(mediator: &mut dyn tr_lpd__Mediator, event_base: *mut event_base) -> Option<Box<dyn tr_lpd>> {
 //|     return std::make_unique<tr_lpd_impl>(mediator, event_base);
-        return Some(tr_lpd_impl::new(mediator, event_base));
+        return Some(Box::new(tr_lpd_handle { root: tr_lpd_impl::new_raw(mediator, event_base) }));
 //| }
     } }
 

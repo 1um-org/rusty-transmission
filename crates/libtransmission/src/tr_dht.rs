@@ -461,9 +461,11 @@ pub struct tr_dht_impl__SwarmStatus(pub u8);
 //|         , periodic_timer_{ mediator_.timer_maker().create([this]() { on_periodic_timer(); }) }
 //|     {
 impl tr_dht_impl {
-    pub fn new(mediator: &mut dyn tr_dht__Mediator__virtual, peer_port: tr_port, udp4_socket: tr_socket_t, udp6_socket: tr_socket_t) -> Box<Self> {
+    // [deviation: tr_dht.025] BUG-43a (DHT-UDP-B2): returns the leaked root pointer; the handle (tr_dht_handle), the timer closures and the dht callback userdata all hold this one pointer; the Box is rebuilt only in the handle's Drop
+    pub fn new_raw(mediator: &mut dyn tr_dht__Mediator__virtual, peer_port: tr_port, udp4_socket: tr_socket_t, udp6_socket: tr_socket_t) -> *mut Self {
     // SAFETY: this_ptr is released only by Box::from_raw at the end of this constructor, so it stays valid while the object is built
     let this_ptr: *mut tr_dht_impl = Box::into_raw(Box::new(tr_dht_impl {
+        self_: std::ptr::null_mut(),
         peer_port_: peer_port,
         udp4_socket_: udp4_socket,
         udp6_socket_: udp6_socket,
@@ -482,14 +484,18 @@ impl tr_dht_impl {
     }));
     // SAFETY: this_ptr is the live object boxed above; the mediator outlives the DHT object, as upstream
     unsafe {
+        (*this_ptr).self_ = this_ptr;
+        // [deviation: tr_dht.025] one timer-closure factory: every closure holds the same raw root pointer
+        // SAFETY: the closure is only called while this_ptr's object is alive (its timers are dropped with it), as upstream's [this] capture assumes
+        let tick = move |f: fn(&mut tr_dht_impl)| -> Box<dyn FnMut()> { Box::new(move || unsafe { f(&mut *this_ptr) }) };
         // [deviation: tr_dht.010]
         (*this_ptr).state_filename_ = tr_pathbuf::new__2((&(*(*this_ptr).mediator_).config_dir(), &b"/dht.dat")).sv().to_vec();
         // SAFETY: the closure is only called while this_ptr's object is alive, as upstream's [this] capture assumes
-        (*this_ptr).announce_timer_ = (*(*this_ptr).mediator_).timer_maker().create__2(Box::new(move || unsafe { (*this_ptr).on_announce_timer() }));
+        (*this_ptr).announce_timer_ = (*(*this_ptr).mediator_).timer_maker().create__2(tick(tr_dht_impl::on_announce_timer));
         // SAFETY: the closure is only called while this_ptr's object is alive, as upstream's [this] capture assumes
-        (*this_ptr).bootstrap_timer_ = (*(*this_ptr).mediator_).timer_maker().create__2(Box::new(move || unsafe { (*this_ptr).on_bootstrap_timer() }));
+        (*this_ptr).bootstrap_timer_ = (*(*this_ptr).mediator_).timer_maker().create__2(tick(tr_dht_impl::on_bootstrap_timer));
         // SAFETY: the closure is only called while this_ptr's object is alive, as upstream's [this] capture assumes
-        (*this_ptr).periodic_timer_ = (*(*this_ptr).mediator_).timer_maker().create__2(Box::new(move || unsafe { (*this_ptr).on_periodic_timer() }));
+        (*this_ptr).periodic_timer_ = (*(*this_ptr).mediator_).timer_maker().create__2(tick(tr_dht_impl::on_periodic_timer));
 //|         tr_logAddDebug(fmt::format("Starting DHT on port {port}", fmt::arg("port", peer_port.host())));
         // [deviation: tr_dht.001]
         tr_logAddDebug!(bformat!("Starting DHT on port {}", peer_port.host()));
@@ -520,8 +526,7 @@ impl tr_dht_impl {
         (*this_ptr).on_periodic_timer();
     }
 //|     }
-    // SAFETY: this_ptr came from Box::into_raw above and is consumed exactly once here
-    unsafe { Box::from_raw(this_ptr) }
+    this_ptr
     }
 }
 //|
@@ -827,7 +832,7 @@ impl tr_dht_impl {
         let dht_hash = info_hash.as_ptr();
 //|         auto const rc = mediator_.api().search(dht_hash, port.host(), af, callback, this);
         // SAFETY: dht_hash points to the 20-byte info hash; this is the object that callback receives, as upstream
-        let rc = unsafe { (*self.mediator_).api().search(dht_hash, port.host() as i32, af, Some(Self::callback), self as *mut Self as *mut c_void) };
+        let rc = unsafe { (*self.mediator_).api().search(dht_hash, port.host() as i32, af, Some(Self::callback), self.self_ as *mut c_void) };
 //|         auto const announce_again_in_n_secs = rc < 0 ? 5s + std::chrono::seconds{ tr_rand_int(5U) } :
 //|                                                        25min + std::chrono::seconds{ tr_rand_int(3U * 60U) };
         let announce_again_in_n_secs: seconds = if rc < 0 { seconds(5) + seconds(tr_rand_int(5u32) as i64) } else { seconds::from(minutes(25)) + seconds(tr_rand_int(3u32 * 60u32) as i64) };
@@ -931,7 +936,7 @@ impl tr_dht_impl {
         let mut call_again_in_n_secs: i64 = 0;
 //|         mediator_.api().periodic(msg, msglen, from, static_cast<int>(fromlen), &call_again_in_n_secs, callback, this);
         // SAFETY: the mediator outlives the DHT object, and call_again_in_n_secs is a live local, as upstream
-        unsafe { (*self.mediator_).api().periodic(msg as *const c_void, msglen, from, fromlen as i32, &mut call_again_in_n_secs, Some(Self::callback), self as *mut Self as *mut c_void) };
+        unsafe { (*self.mediator_).api().periodic(msg as *const c_void, msglen, from, fromlen as i32, &mut call_again_in_n_secs, Some(Self::callback), self.self_ as *mut c_void) };
 //|         return std::chrono::seconds{ call_again_in_n_secs };
         return seconds(call_again_in_n_secs);
 //|     }
@@ -1490,6 +1495,7 @@ impl Default for tr_dht_impl__AnnounceInfo {
 // [gap: drop order; fields are declared in reverse C++ member order so Rust drops them in C++ destruction order]
 #[repr(C)]
 pub struct tr_dht_impl {
+    self_: *mut tr_dht_impl,
     announce_times_: std::collections::BTreeMap<tr_torrent_id_t, tr_dht_impl__AnnounceInfo>,
     n_bootstrapped_: usize,
     bootstrap_queue_: tr_dht_impl__Nodes,
@@ -1503,6 +1509,30 @@ pub struct tr_dht_impl {
     udp6_socket_: tr_socket_t,
     udp4_socket_: tr_socket_t,
     peer_port_: tr_port,
+}
+// [deviation: tr_dht.025] BUG-43a (DHT-UDP-B2): the owner-side handle holds only the raw root pointer
+pub struct tr_dht_handle {
+    root: *mut tr_dht_impl,
+}
+impl Drop for tr_dht_handle {
+    fn drop(&mut self) {
+        // SAFETY: root came from Box::into_raw in tr_dht_impl::new_raw and is reclaimed exactly once, here.
+        unsafe { drop(Box::from_raw(self.root)) }
+    }
+}
+impl tr_dht_handle {
+    fn root(&mut self) -> &mut tr_dht_impl {
+        // SAFETY: root is live until this handle is dropped; the borrow lasts for one owner call, never across a timer or libdht callback (those use the raw root pointer).
+        unsafe { &mut *self.root }
+    }
+}
+impl tr_dht for tr_dht_handle {
+    fn maybe_add_node(&mut self, addr: &tr_address, port: tr_port) {
+        self.root().maybe_add_node(addr, port)
+    }
+    fn handle_message(&mut self, msg: *const u8, msglen: usize, from: *mut libc::sockaddr, fromlen: libc::socklen_t) {
+        self.root().handle_message(msg, msglen, from, fromlen)
+    }
 }
 impl tr_dht for tr_dht_impl {
     fn maybe_add_node(&mut self, addr: &tr_address, port: tr_port) {
@@ -1522,7 +1552,7 @@ impl tr_dht for tr_dht_impl {
 impl dyn tr_dht {
     pub fn create(mediator: &mut dyn tr_dht__Mediator__virtual, peer_port: tr_port, udp4_socket: tr_socket_t, udp6_socket: tr_socket_t) -> Option<Box<dyn tr_dht>> {
 //|     return std::make_unique<tr_dht_impl>(mediator, peer_port, udp4_socket, udp6_socket);
-        return Some(tr_dht_impl::new(mediator, peer_port, udp4_socket, udp6_socket) as Box<dyn tr_dht>);
+        return Some(Box::new(tr_dht_handle { root: tr_dht_impl::new_raw(mediator, peer_port, udp4_socket, udp6_socket) }) as Box<dyn tr_dht>);
 //| }
     }
 }
