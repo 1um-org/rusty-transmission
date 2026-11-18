@@ -30,3 +30,5 @@ announcer_udp.rs 136 -> 26 (incl. +1 in the new golden test helper); tests/annou
 
 ## Evidence
 `cargo test -p libtransmission --lib announce -- --test-threads=4`: `test result: ok. 85 passed; 0 failed; 1 ignored` (85 includes the 6 new rw21 tests; 79 before they were added). `cargo build --workspace --all-targets` ok; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt --all -- --check` clean. DEVIATIONS.md not edited (not in the file list): the `announcer_udp.600` rows now describe `fail_all` only, and `.050`/`.100` describe the index cursor and take-then-callback erase; coordinator may want to reword them.
+
+Declared rewritten (PLAN §4), last-1to1:f825bcff
