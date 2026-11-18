@@ -2452,3 +2452,44 @@ fn bug69_announcer_udp_fixture_holds_the_global_state_lock() {
     assert!(rx.recv_timeout(std::time::Duration::from_secs(10)).is_ok(), "the lock is not released with the fixture");
     probe.join().unwrap();
 }
+
+// [no-equivalent: BUG-43b regression test] handle_message counts the sender's address only when fromlen covers
+// the sockaddr its family needs (upstream ignored fromlen). A response whose fromlen is shorter than the
+// family's sockaddr has no known sender, so no tracker takes it; the same bytes with the real fromlen do.
+#[test]
+fn bug43b_handle_message_drops_a_sender_whose_fromlen_is_too_short() {
+    let mut _fixture = AnnouncerUdpTest::__new();
+    _fixture.SetUp();
+    let mut request = tr_scrape_request::new();
+    request.scrape_url = tr_interned_string::new__3(AnnouncerUdpTest::DefaultScrapeUrl);
+    request.info_hash_count = 1;
+    request.info_hash[0] = tr_rand_obj::<tr_sha1_digest_t>();
+    let mediator = AnnouncerUdpTest__MockMediator::new();
+    let mut mediator_handle = mediator.handle();
+    // SAFETY: the mock mediator state outlives the announcer in this test (the handle shares it)
+    let announcer_shared = AnnouncerUdpTest__SharedAnnouncer::new(unsafe { <dyn tr_announcer_udp>::create(&mut mediator_handle) });
+    let _upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mediator, &announcer_shared);
+    let mut announcer_main = announcer_shared.clone();
+    let announcer = &mut announcer_main;
+    announcer.scrape(&request, Some(Box::new(move |_resp: &tr_scrape_response| {})));
+    // SAFETY: all-zero bytes are the value of sockaddr_storage{}
+    let mut from: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
+    let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
+    let mut fromlen: libc::socklen_t = 0;
+    let transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen));
+    assert_eq!(std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t, fromlen);
+
+    let mut buf = MessageBuffer::new();
+    buf.add_uint32(AnnouncerUdpTest::ConnectAction);
+    buf.add_uint32(transaction_id);
+    buf.add_uint64(tr_rand_obj::<u64>());
+    let size = buf.size();
+    let mut arr = [0u8; 16];
+    buf.to_slice(&mut arr[..size]);
+    // too short for the family: the sender is unknown, so the response is not taken
+    for short in [0, 2, fromlen - 1] {
+        assert!(!announcer.handle_message(&arr[..size], &from, short), "fromlen {short} should drop the sender");
+    }
+    // the real fromlen: the very same datagram is accepted
+    assert!(announcer.handle_message(&arr[..size], &from, fromlen));
+}

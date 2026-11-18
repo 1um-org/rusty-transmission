@@ -15,3 +15,9 @@ Behaviour: same bytes on the wire. Only difference: handle_message with a `froml
 Unsafe (count-unsafe): TOTAL 3559 -> 3541. session.rs 468 -> 466; announcer_udp.rs 143 -> 139; tests/announcer_udp_test.rs 46 -> 34; announcer.rs 225, tr_udp.rs 13 unchanged.
 
 Deferred: none. Suggested rows: DEV for the handle_message fromlen check and the trait signatures (announcer.sendto/handle_message), UPSTREAM_BUGS DHT-UDP-B4/B9 fixed.
+
+## Regression evidence (GR completion)
+- New runtime test `tests/announcer_udp_test.rs::bug43b_handle_message_drops_a_sender_whose_fromlen_is_too_short`: a valid connection response is refused with `fromlen` 0, 2 and `sizeof(sockaddr_in)-1` and accepted with the real `fromlen`.
+- Before (ci-logs/gr-C46-BUG-43b-before.log, parent d68f2f47 code files; new doctests re-added to the parent announcer.rs): the 2 compile_fail doctests FAIL (the raw form compiles), the 2 sibling new-form doctests FAIL (E0061). The new test file cannot compile against the old signatures; the same test adapted to the old signature (old announcer_udp_test.rs + adapted copy) FAILS on the parent ("fromlen 0 should drop the sender": upstream ignored fromlen).
+- After (ci-logs/gr-C46-BUG-43b-after.log): doctests 10/10 ok, announcer_udp lib tests 19/19 ok incl. the new test.
+- Suggested DEV row: `announcer_udp.NNN` (id to be assigned): `tr_announcer_udp_impl::handle_message` takes the sender's address only when `fromlen` >= the sockaddr size of its family (AF_INET: sockaddr_in, AF_INET6: sockaddr_in6, other: never); upstream ignored `fromlen`. Anchor `[deviation: announcer_udp.NNN]` at the `family_len` line; regression: the test above.

@@ -1,6 +1,32 @@
-BEFORE (base d68f2f47, build + clippy clean, see ci-logs not kept): the trait methods were
-  tr_announcer_udp__Mediator::sendto(&mut self, *const c_void, usize, *const sockaddr, socklen_t)
-  tr_announcer_udp::handle_message(&mut self, *const u8, usize, *const sockaddr, socklen_t)
-so the new compiling siblings (doctests `new_form` in announcer.rs) cannot compile on the base and the
-`old_form` doctests (compile_fail) would compile there; the fix was written before the doctests could run, so
-no separate run of the base was made (the worktree is shared and may not be reset).
+### BUG-43b GR before-run: parent code d68f2f47 for announcer.rs, announcer_udp.rs, session.rs, tr_udp.rs; the new compile_fail/sibling doctests re-added to announcer.rs (temporary)
+### (1) doctests: the compile_fail doctests FAIL (raw form still compiles), the new-form doctests FAIL (E0061: old signature takes 4 args)
+test crates/libtransmission/src/announcer.rs - announcer::BUG55C_ANNOUNCER_API_DOC (line 3951) - compile fail ... ok
+test crates/libtransmission/src/announcer.rs - announcer::BUG55C_ANNOUNCER_API_DOC (line 3960) ... ok
+test crates/libtransmission/src/announcer.rs - announcer::tr_announcerAddBytes (line 2731) - compile fail ... ok
+test crates/libtransmission/src/announcer.rs - announcer::tr_announcerTrackerCount (line 3735) - compile fail ... ok
+test crates/libtransmission/src/announcer.rs - announcer::tr_announcer_udp::handle_message (line 354) - compile fail ... FAILED
+test crates/libtransmission/src/announcer.rs - announcer::tr_announcer_udp::handle_message (line 361) ... FAILED
+test crates/libtransmission/src/announcer.rs - announcer::tr_announcer_udp__Mediator::sendto (line 303) - compile fail ... FAILED
+test crates/libtransmission/src/announcer.rs - announcer::tr_announcer_udp__Mediator::sendto (line 310) ... FAILED
+error[E0061]: this method takes 4 arguments but 3 arguments were supplied
+error: aborting due to 1 previous error
+error[E0061]: this method takes 4 arguments but 2 arguments were supplied
+error: aborting due to 1 previous error
+test result: FAILED. 4 passed; 4 failed; 0 ignored; 0 measured; 40 filtered out; finished in 3.45s
+error: doctest failed, to rerun pass `-p libtransmission --doc`
+### (2) runtime test: the new tests/announcer_udp_test.rs does not compile against the old signatures (handle_message(*const u8, usize, *const sockaddr, socklen_t)); below, the same test adapted to the old signature (old announcer_udp_test.rs from d68f2f47 + adapted copy), run on the parent code
+failures:
+
+---- tests::announcer_udp_test::bug43b_handle_message_drops_a_sender_whose_fromlen_is_too_short stdout ----
+
+thread 'tests::announcer_udp_test::bug43b_handle_message_drops_a_sender_whose_fromlen_is_too_short' (282) panicked at crates/libtransmission/src/tests/announcer_udp_test.rs:2505:9:
+fromlen 0 should drop the sender
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::announcer_udp_test::bug43b_handle_message_drops_a_sender_whose_fromlen_is_too_short
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1076 filtered out; finished in 0.22s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
