@@ -73,3 +73,7 @@ Wins over `handover/owner-handover.md` §1, `OPERATING_RULES.md` and every brief
 - `port` moved only by commits that touch no code, script, test, Cargo or vendor file (DECISIONS.md, handover/, docs/): rebase and integrate at once, no gate re-run.
 - `port` moved by another track's code: rebase, re-run G0 only, plus a differential gate only if those commits changed its inputs or your files; then integrate.
 - A COORD told by the OWNER that another track has integration priority waits for that track's commits on `port` before integrating code.
+
+## Wide units and file lists (D-643; refines "Worker models")
+- A wide unit publishes its full file list (`handover/wide-files.md`) in its track's in-flight file before it starts. It is "alone" on those files, not on the whole tree: other tracks keep working on files outside the list.
+- Two wide units may run at the same time on two tracks when their lists are disjoint, or become disjoint after one of them commits a small named hunk first and hands that file over.
