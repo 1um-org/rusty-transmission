@@ -54,9 +54,10 @@ TEST_F!(
             .recv_timeout(Duration::from_secs(20))
             .expect("session thread did not reach the gate");
 
-        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-        let setter =
-            std::thread::spawn(move || unsafe { tr_sessionSetPexEnabled(sp.get(), false) });
+        let setter = std::thread::spawn(move || {
+            // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+            unsafe { tr_sessionSetPexEnabled(sp.get(), false) }
+        });
         setter.join().unwrap();
 
         // the session thread is still gated: the write must not have happened on the setter's thread
