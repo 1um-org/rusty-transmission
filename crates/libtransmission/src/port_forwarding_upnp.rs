@@ -1,6 +1,6 @@
 use crate::*;
 use std::ffi::{c_char, CStr};
-//@ upstream: libtransmission/port-forwarding-upnp.h
+//@ rewritten-from: libtransmission/port-forwarding-upnp.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
 //| // or any future license endorsed by Mnemosyne LLC.
@@ -111,32 +111,15 @@ use crate::utils::*;
 //| namespace
 //| {
 // [no-equivalent: anonymous namespace; items are private]
-//| enum class UpnpState : uint8_t
-//| {
-//|     Idle,
-impl UpnpState {
-    pub const Idle: UpnpState = UpnpState(0);
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+enum UpnpState {
+    #[default]
+    Idle,
+    WillDiscover, // next action is upnpDiscover()
+    Discovering,  // currently making blocking upnpDiscover() call in a worker thread
+    WillMap,      // next action is UPNP_AddPortMapping()
+    WillUnmap,    // next action is UPNP_DeletePortMapping()
 }
-//|     WillDiscover, // next action is upnpDiscover()
-impl UpnpState {
-    pub const WillDiscover: UpnpState = UpnpState(UpnpState::Idle.0 + 1);
-}
-//|     Discovering, // currently making blocking upnpDiscover() call in a worker thread
-impl UpnpState {
-    pub const Discovering: UpnpState = UpnpState(UpnpState::WillDiscover.0 + 1);
-}
-//|     WillMap, // next action is UPNP_AddPortMapping()
-impl UpnpState {
-    pub const WillMap: UpnpState = UpnpState(UpnpState::Discovering.0 + 1);
-}
-//|     WillUnmap // next action is UPNP_DeletePortMapping()
-impl UpnpState {
-    pub const WillUnmap: UpnpState = UpnpState(UpnpState::WillMap.0 + 1);
-}
-//| };
-#[repr(transparent)]
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
-struct UpnpState(pub u8);
 //| } // namespace
 // [no-equivalent: anonymous namespace; items are private]
 
@@ -234,49 +217,20 @@ impl Default for tr_upnp {
     }
 }
 
-//|
-//| namespace
-//| {
-// [no-equivalent: anonymous namespace; items are private]
-//| constexpr auto port_fwd_state(UpnpState upnp_state, bool is_mapped)
-//| {
+
 fn port_fwd_state(upnp_state: UpnpState, is_mapped: bool) -> tr_port_forwarding_state {
-//|     switch (upnp_state)
-//|     {
-match upnp_state {
-//|     case UpnpState::WillDiscover:
-//|     case UpnpState::Discovering:
-UpnpState::WillDiscover | UpnpState::Discovering => {
-//|         return TR_PORT_UNMAPPED;
-return TR_PORT_UNMAPPED;
-}
-//|
-//|     case UpnpState::WillMap:
-UpnpState::WillMap => {
-//|         return TR_PORT_MAPPING;
-return TR_PORT_MAPPING;
-}
-//|
-//|     case UpnpState::WillUnmap:
-UpnpState::WillUnmap => {
-//|         return TR_PORT_UNMAPPING;
-return TR_PORT_UNMAPPING;
-}
-//|
-//|     case UpnpState::Idle:
-UpnpState::Idle => {
-//|         return is_mapped ? TR_PORT_MAPPED : TR_PORT_UNMAPPED;
-return if is_mapped { TR_PORT_MAPPED } else { TR_PORT_UNMAPPED };
-}
-//|
-//|     default: // UpnpState::FAILED:
-_ => {
-//|         return TR_PORT_ERROR;
-return TR_PORT_ERROR;
-}
-//|     }
-}
-//| }
+    match upnp_state {
+        UpnpState::WillDiscover | UpnpState::Discovering => TR_PORT_UNMAPPED,
+        UpnpState::WillMap => TR_PORT_MAPPING,
+        UpnpState::WillUnmap => TR_PORT_UNMAPPING,
+        UpnpState::Idle => {
+            if is_mapped {
+                TR_PORT_MAPPED
+            } else {
+                TR_PORT_UNMAPPED
+            }
+        }
+    }
 }
 
 //|
@@ -502,15 +456,10 @@ drop(handle);
 //| }
 }
 
-//|
-//| tr_port_forwarding_state tr_upnpPulse(
-//|     tr_upnp* handle,
-//|     tr_port advertised_port,
-//|     tr_port local_port,
-//|     bool is_enabled,
-//|     bool do_port_check,
-//|     std::string bindaddr)
-//| {
+// RW-28: tr_upnpPulse rewritten as a state machine over `UpnpState` (the 1:1 `//|` mapping of the
+// upstream function is dropped; see the file marker). One pulse runs these steps in order, and each
+// step acts only in its own state, so a single pulse can still cascade WillDiscover, Discovering,
+// Idle, WillMap and back to Idle, as the upstream function does.
 pub fn tr_upnpPulse(
     handle: &mut tr_upnp,
     advertised_port: tr_port,
@@ -519,277 +468,225 @@ pub fn tr_upnpPulse(
     do_port_check: bool,
     bindaddr: Vec<u8>,
 ) -> tr_port_forwarding_state {
-//|     if (is_enabled && handle->state == UpnpState::WillDiscover)
-//|     {
-if is_enabled && handle.state == UpnpState::WillDiscover {
-//|         TR_ASSERT(!handle->discover_future);
-TR_ASSERT!(handle.discover_future.is_none());
-//|
-//|         auto task = std::packaged_task<UPNPDev*(std::string)>{ discover_thread_func };
-// [no-equivalent: std::packaged_task; see the shim::Promise form below]
-// [deviation: port_forwarding_upnp.001]
-let mut promise = shim::Promise::<*mut UPNPDev>::new();
-//|         handle->discover_future = task.get_future();
-handle.discover_future = Some(promise.get_future());
-//|         handle->state = UpnpState::Discovering;
-handle.state = UpnpState::Discovering;
-//|
-//|         std::thread(std::move(task), std::move(bindaddr)).detach();
-let promise = shim::AssertSend(promise);
-let handoff = handle.discover_handoff.clone();
-let mpc = handle.mpc.clone();
-std::thread::spawn(move || {
-    let mut promise = promise.into_inner();
-    deliver_discover_result(&handoff, &mut promise, discover_thread_func(&*mpc, bindaddr), |d| mpc.free_devlist(d));
-});
-//|     }
+    if is_enabled {
+        handle.start_discover(bindaddr);
+        handle.finish_discover();
+    }
+    handle.schedule_unmap(is_enabled, advertised_port, local_port);
+    handle.check_mapping(is_enabled, do_port_check);
+    handle.unmap();
+    handle.schedule_map(is_enabled);
+    handle.map(advertised_port, local_port);
+    port_fwd_state(handle.state, handle.isMapped)
 }
-//|
-//|     if (is_enabled && handle->state == UpnpState::Discovering && handle->discover_future &&
-//|         is_future_ready(*handle->discover_future))
-//|     {
-if is_enabled
-    && handle.state == UpnpState::Discovering
-    && handle.discover_future.is_some()
-    && is_future_ready(handle.discover_future.as_ref().unwrap())
-{
-//|         auto* const devlist = handle->discover_future->get();
-let devlist: *mut UPNPDev = handle.discover_future.take().unwrap().get();
-//|         handle->discover_future.reset();
-handle.discover_future = None;
-//|
-//|         FreeUPNPUrls(&handle->urls);
-handle.mpc.free_urls(&mut handle.urls);
-//|         auto lanaddr = std::array<char, TrAddrStrlen>{};
-let mut lanaddr = [0u8; TrAddrStrlen as usize];
-//|         if (
-//| #if (MINIUPNPC_API_VERSION >= 18)
-// [no-equivalent: preprocessor directive]
-//|             UPNP_GetValidIGD(devlist, &handle->urls, &handle->data, std::data(lanaddr), std::size(lanaddr) - 1, nullptr, 0)
-//| #else
-// [no-equivalent-block: inactive configuration (MINIUPNPC_API_VERSION >= 18)]
-//|             UPNP_GetValidIGD(devlist, &handle->urls, &handle->data, std::data(lanaddr), std::size(lanaddr) - 1)
-//| #endif
-// [no-equivalent: preprocessor directive]
-//|             == UPNP_IGD_VALID_CONNECTED)
-//|         {
-// [deviation: port_forwarding_upnp.013] BUG-43d: keep the GetValidIGD status for the failure log
-let igd_status: i32 = handle.mpc.get_valid_igd(devlist, &mut handle.urls, &mut handle.data, &mut lanaddr);
-if igd_status == UPNP_IGD_VALID_CONNECTED as i32
-{
-//|             tr_logAddInfo(
-//|                 fmt::format(
-//|                     fmt::runtime(_("Found Internet Gateway Device '{url}'")),
-//|                     fmt::arg("url", handle->urls.controlURL)));
-// [deviation: port_forwarding_upnp.004]
-let url_s = shim::B(control_url(handle));
-upnp_log!(handle.mpc, TR_LOG_INFO, shim::fmt_runtime(
-    __!(b"Found Internet Gateway Device '{url}'"),
-    &[("url", &url_s as &dyn std::fmt::Display)],
-));
-//|             tr_logAddInfo(fmt::format(fmt::runtime(_("Local Address is '{address}'")), fmt::arg("address", lanaddr.data())));
-// [deviation: port_forwarding_upnp.005]
-let lan = lanaddr_bytes(&lanaddr);
-let address_s = shim::B(lan);
-upnp_log!(handle.mpc, TR_LOG_INFO, shim::fmt_runtime(__!(b"Local Address is '{address}'"), &[("address", &address_s as &dyn std::fmt::Display)]));
-//|             handle->state = UpnpState::Idle;
-handle.state = UpnpState::Idle;
-//|             handle->lanaddr = std::data(lanaddr);
-// [deviation: port_forwarding_upnp.005]
-handle.lanaddr = lan.to_vec();
-//|         }
+
+// The two protocols every mapping call is made for, in the order upstream calls them.
+#[derive(Clone, Copy)]
+enum Proto {
+    Tcp,
+    Udp,
 }
-//|         else
-//|         {
-else {
-//|             handle->state = UpnpState::WillDiscover;
-handle.state = UpnpState::WillDiscover;
-//|             tr_logAddDebug(fmt::format("UPNP_GetValidIGD failed: {} ({})", tr_strerror(errno), errno));
-// [upstream-bug: UB-port_forwarding_upnp-002]
-// [deviation: port_forwarding_upnp.006]
-upnp_log!(handle.mpc, TR_LOG_DEBUG, valid_igd_error_message(igd_status));
-//|             tr_logAddDebug("If your router supports UPnP, please make sure UPnP is enabled!");
-upnp_log!(handle.mpc, TR_LOG_DEBUG, b"If your router supports UPnP, please make sure UPnP is enabled!".to_vec());
-//|         }
+
+impl Proto {
+    const ALL: [Proto; 2] = [Proto::Tcp, Proto::Udp];
+
+    fn as_cstr(self) -> &'static CStr {
+        match self {
+            Proto::Tcp => c"TCP",
+            Proto::Udp => c"UDP",
+        }
+    }
 }
-//|
-//|         freeUPNPDevlist(devlist);
-handle.mpc.free_devlist(devlist);
-//|     }
-}
-//|
-//|     if (handle->state == UpnpState::Idle && handle->isMapped &&
-//|         (!is_enabled || handle->advertised_port != advertised_port || handle->local_port != local_port))
-//|     {
-if handle.state == UpnpState::Idle
-    && handle.isMapped
-    && (!is_enabled || handle.advertised_port != advertised_port || handle.local_port != local_port)
-{
-//|         handle->state = UpnpState::WillUnmap;
-handle.state = UpnpState::WillUnmap;
-//|     }
-}
-//|
-//|     if (is_enabled && handle->isMapped && do_port_check &&
-//|         (get_specific_port_mapping_entry(handle, "TCP") != UPNPCOMMAND_SUCCESS ||
-//|          get_specific_port_mapping_entry(handle, "UDP") != UPNPCOMMAND_SUCCESS))
-//|     {
-if is_enabled
-    && handle.isMapped
-    && do_port_check
-    && (get_specific_port_mapping_entry(handle, c"TCP") != UPNPCOMMAND_SUCCESS as i32
-        || get_specific_port_mapping_entry(handle, c"UDP") != UPNPCOMMAND_SUCCESS as i32)
-{
-//|         tr_logAddInfo(
-//|             fmt::format(
-//|                 fmt::runtime(_("Local port {local_port} is not forwarded to {advertised_port}")),
-//|                 fmt::arg("local_port", handle->local_port.host()),
-//|                 fmt::arg("advertised_port", handle->advertised_port.host())));
-// [deviation: port_forwarding_upnp.007]
-upnp_log!(handle.mpc, TR_LOG_INFO, shim::fmt_runtime(
-    __!(b"Local port {local_port} is not forwarded to {advertised_port}"),
-    &[
-        ("local_port", &handle.local_port.host() as &dyn std::fmt::Display),
-        ("advertised_port", &handle.advertised_port.host() as &dyn std::fmt::Display),
-    ],
-));
-//|         handle->isMapped = false;
-handle.isMapped = false;
-//|     }
-}
-//|
-//|     if (handle->state == UpnpState::WillUnmap)
-//|     {
-if handle.state == UpnpState::WillUnmap {
-//|         tr_upnpDeletePortMapping(handle, "TCP", handle->advertised_port);
-tr_upnpDeletePortMapping(handle, c"TCP", handle.advertised_port);
-//|         tr_upnpDeletePortMapping(handle, "UDP", handle->advertised_port);
-tr_upnpDeletePortMapping(handle, c"UDP", handle.advertised_port);
-//|
-//|         tr_logAddInfo(
-//|             fmt::format(
-//|                 fmt::runtime(_("Stopping port forwarding through '{url}', service '{type}'")),
-//|                 fmt::arg("url", handle->urls.controlURL),
-//|                 fmt::arg("type", handle->data.first.servicetype)));
-// [deviation: port_forwarding_upnp.008]
-let url_s = shim::B(control_url(handle));
-let type_vec = service_type(handle);
-let type_s = shim::B(&type_vec);
-upnp_log!(handle.mpc, TR_LOG_INFO, shim::fmt_runtime(
-    __!(b"Stopping port forwarding through '{url}', service '{type}'"),
-    &[("url", &url_s as &dyn std::fmt::Display), ("type", &type_s as &dyn std::fmt::Display)],
-));
-//|
-//|         handle->isMapped = false;
-handle.isMapped = false;
-//|         handle->state = UpnpState::Idle;
-handle.state = UpnpState::Idle;
-//|         handle->advertised_port = {};
-handle.advertised_port = tr_port::new();
-//|         handle->local_port = {};
-handle.local_port = tr_port::new();
-//|     }
-}
-//|
-//|     if (handle->state == UpnpState::Idle && is_enabled && !handle->isMapped)
-//|     {
-if handle.state == UpnpState::Idle && is_enabled && !handle.isMapped {
-//|         handle->state = UpnpState::WillMap;
-handle.state = UpnpState::WillMap;
-//|     }
-}
-//|
-//|     if (handle->state == UpnpState::WillMap)
-//|     {
-if handle.state == UpnpState::WillMap {
-//|         errno = 0;
-shim::set_errno(0);
-//|
-//|         if (handle->urls.controlURL == nullptr)
-//|         {
-if handle.urls.controlURL.is_null() {
-//|             handle->isMapped = false;
-handle.isMapped = false;
-//|         }
-//|         else
-//|         {
-} else {
-//|             auto const desc = fmt::format("Transmission at {:d}", local_port.host());
-// [deviation: port_forwarding_upnp.009]
-let desc = bformat!("Transmission at {}", local_port.host());
-//|             int const err_tcp = upnp_add_port_mapping(handle, "TCP", advertised_port, local_port, desc.c_str());
-let err_tcp: i32 = upnp_add_port_mapping(handle, c"TCP", advertised_port, local_port, &desc);
-//|             int const err_udp = upnp_add_port_mapping(handle, "UDP", advertised_port, local_port, desc.c_str());
-let err_udp: i32 = upnp_add_port_mapping(handle, c"UDP", advertised_port, local_port, &desc);
-//|
-//|             handle->isMapped = err_tcp == 0 || err_udp == 0;
-handle.isMapped = err_tcp == 0 || err_udp == 0;
-//|         }
-}
-//|
-//|         tr_logAddDebug(
-//|             fmt::format(
-//|                 fmt::runtime(_("Port forwarding through '{url}', service '{type}'. (local address: {address}:{port})")),
-//|                 fmt::arg("url", handle->urls.controlURL),
-//|                 fmt::arg("type", handle->data.first.servicetype),
-//|                 fmt::arg("address", handle->lanaddr),
-//|                 fmt::arg("port", local_port.host())));
-// [upstream-bug: UB-port_forwarding_upnp-001]
-// [deviation: port_forwarding_upnp.010]
-let url_s = shim::B(control_url(handle));
-let type_vec = service_type(handle);
-let type_s = shim::B(&type_vec);
-upnp_log!(handle.mpc, TR_LOG_DEBUG, shim::fmt_runtime(
-    __!(b"Port forwarding through '{url}', service '{type}'. (local address: {address}:{port})"),
-    &[
-        ("url", &url_s as &dyn std::fmt::Display),
-        ("type", &type_s as &dyn std::fmt::Display),
-        ("address", &shim::B(&handle.lanaddr) as &dyn std::fmt::Display),
-        ("port", &local_port.host() as &dyn std::fmt::Display),
-    ],
-));
-//|
-//|         if (handle->isMapped)
-//|         {
-if handle.isMapped {
-//|             tr_logAddInfo(
-//|                 fmt::format(
-//|                     fmt::runtime(_("Forwarded local port {local_port} to {advertised_port}")),
-//|                     fmt::arg("local_port", local_port.host()),
-//|                     fmt::arg("advertised_port", advertised_port.host())));
-// [deviation: port_forwarding_upnp.011]
-upnp_log!(handle.mpc, TR_LOG_INFO, shim::fmt_runtime(
-    __!(b"Forwarded local port {local_port} to {advertised_port}"),
-    &[
-        ("local_port", &local_port.host() as &dyn std::fmt::Display),
-        ("advertised_port", &advertised_port.host() as &dyn std::fmt::Display),
-    ],
-));
-//|             handle->advertised_port = advertised_port;
-handle.advertised_port = advertised_port;
-//|             handle->local_port = local_port;
-handle.local_port = local_port;
-//|         }
-}
-//|         else
-//|         {
-else {
-//|             tr_logAddInfo(_("If your router supports UPnP, please make sure UPnP is enabled!"));
-upnp_log!(handle.mpc, TR_LOG_INFO, __!(b"If your router supports UPnP, please make sure UPnP is enabled!").to_vec());
-//|             handle->advertised_port = {};
-handle.advertised_port = tr_port::new();
-//|             handle->local_port = {};
-handle.local_port = tr_port::new();
-//|         }
-}
-//|         handle->state = UpnpState::Idle;
-handle.state = UpnpState::Idle;
-//|     }
-}
-//|
-//|     return port_fwd_state(handle->state, handle->isMapped);
-return port_fwd_state(handle.state, handle.isMapped);
-//| }
+
+impl tr_upnp {
+    // WillDiscover: start the blocking upnpDiscover() on a detached worker thread.
+    fn start_discover(&mut self, bindaddr: Vec<u8>) {
+        let UpnpState::WillDiscover = self.state else {
+            return;
+        };
+        TR_ASSERT!(self.discover_future.is_none());
+        // [deviation: port_forwarding_upnp.001]
+        let mut promise = shim::Promise::<*mut UPNPDev>::new();
+        self.discover_future = Some(promise.get_future());
+        self.state = UpnpState::Discovering;
+
+        let promise = shim::AssertSend(promise);
+        let handoff = self.discover_handoff.clone();
+        let mpc = self.mpc.clone();
+        std::thread::spawn(move || {
+            let mut promise = promise.into_inner();
+            deliver_discover_result(&handoff, &mut promise, discover_thread_func(&*mpc, bindaddr), |d| mpc.free_devlist(d));
+        });
+    }
+
+    // Discovering: when the worker has delivered, look for a connected IGD in the device list.
+    fn finish_discover(&mut self) {
+        let UpnpState::Discovering = self.state else {
+            return;
+        };
+        if !self.discover_future.as_ref().is_some_and(is_future_ready) {
+            return;
+        }
+        let devlist: *mut UPNPDev = self.discover_future.take().unwrap().get();
+
+        self.mpc.free_urls(&mut self.urls);
+        let mut lanaddr = [0u8; TrAddrStrlen as usize];
+        // [deviation: port_forwarding_upnp.013] BUG-43d: keep the GetValidIGD status for the failure log
+        let igd_status: i32 = self.mpc.get_valid_igd(devlist, &mut self.urls, &mut self.data, &mut lanaddr);
+        if igd_status == UPNP_IGD_VALID_CONNECTED as i32 {
+            // [deviation: port_forwarding_upnp.004]
+            let url_s = shim::B(control_url(self));
+            upnp_log!(
+                self.mpc,
+                TR_LOG_INFO,
+                shim::fmt_runtime(__!(b"Found Internet Gateway Device '{url}'"), &[("url", &url_s as &dyn std::fmt::Display)])
+            );
+            // [deviation: port_forwarding_upnp.005]
+            let lan = lanaddr_bytes(&lanaddr);
+            let address_s = shim::B(lan);
+            upnp_log!(
+                self.mpc,
+                TR_LOG_INFO,
+                shim::fmt_runtime(__!(b"Local Address is '{address}'"), &[("address", &address_s as &dyn std::fmt::Display)])
+            );
+            self.state = UpnpState::Idle;
+            // [deviation: port_forwarding_upnp.005]
+            self.lanaddr = lan.to_vec();
+        } else {
+            self.state = UpnpState::WillDiscover;
+            // [upstream-bug: UB-port_forwarding_upnp-002]
+            // [deviation: port_forwarding_upnp.006]
+            upnp_log!(self.mpc, TR_LOG_DEBUG, valid_igd_error_message(igd_status));
+            upnp_log!(self.mpc, TR_LOG_DEBUG, b"If your router supports UPnP, please make sure UPnP is enabled!".to_vec());
+        }
+        self.mpc.free_devlist(devlist);
+    }
+
+    // Idle with a mapping that is disabled or no longer matches the wanted ports: WillUnmap.
+    fn schedule_unmap(&mut self, is_enabled: bool, advertised_port: tr_port, local_port: tr_port) {
+        match self.state {
+            UpnpState::Idle if self.isMapped && (!is_enabled || self.advertised_port != advertised_port || self.local_port != local_port) => {
+                self.state = UpnpState::WillUnmap;
+            }
+            UpnpState::Idle | UpnpState::WillDiscover | UpnpState::Discovering | UpnpState::WillMap | UpnpState::WillUnmap => {}
+        }
+    }
+
+    // Port check: ask the router whether both mappings still exist (stops at the first missing one).
+    fn check_mapping(&mut self, is_enabled: bool, do_port_check: bool) {
+        if !(is_enabled && self.isMapped && do_port_check) {
+            return;
+        }
+        if Proto::ALL.iter().all(|p| get_specific_port_mapping_entry(self, p.as_cstr()) == UPNPCOMMAND_SUCCESS as i32) {
+            return;
+        }
+        // [deviation: port_forwarding_upnp.007]
+        upnp_log!(
+            self.mpc,
+            TR_LOG_INFO,
+            shim::fmt_runtime(
+                __!(b"Local port {local_port} is not forwarded to {advertised_port}"),
+                &[
+                    ("local_port", &self.local_port.host() as &dyn std::fmt::Display),
+                    ("advertised_port", &self.advertised_port.host() as &dyn std::fmt::Display),
+                ],
+            )
+        );
+        self.isMapped = false;
+    }
+
+    // WillUnmap: remove both mappings and forget the ports.
+    fn unmap(&mut self) {
+        let UpnpState::WillUnmap = self.state else {
+            return;
+        };
+        for proto in Proto::ALL {
+            tr_upnpDeletePortMapping(self, proto.as_cstr(), self.advertised_port);
+        }
+        // [deviation: port_forwarding_upnp.008]
+        let url_s = shim::B(control_url(self));
+        let type_vec = service_type(self);
+        let type_s = shim::B(&type_vec);
+        upnp_log!(
+            self.mpc,
+            TR_LOG_INFO,
+            shim::fmt_runtime(
+                __!(b"Stopping port forwarding through '{url}', service '{type}'"),
+                &[("url", &url_s as &dyn std::fmt::Display), ("type", &type_s as &dyn std::fmt::Display)],
+            )
+        );
+
+        self.isMapped = false;
+        self.state = UpnpState::Idle;
+        self.advertised_port = tr_port::new();
+        self.local_port = tr_port::new();
+    }
+
+    // Idle, enabled and not mapped: WillMap.
+    fn schedule_map(&mut self, is_enabled: bool) {
+        match self.state {
+            UpnpState::Idle if is_enabled && !self.isMapped => self.state = UpnpState::WillMap,
+            UpnpState::Idle | UpnpState::WillDiscover | UpnpState::Discovering | UpnpState::WillMap | UpnpState::WillUnmap => {}
+        }
+    }
+
+    // WillMap: add the TCP and UDP mappings (both are always attempted), then go back to Idle.
+    fn map(&mut self, advertised_port: tr_port, local_port: tr_port) {
+        let UpnpState::WillMap = self.state else {
+            return;
+        };
+        shim::set_errno(0);
+
+        if self.urls.controlURL.is_null() {
+            self.isMapped = false;
+        } else {
+            // [deviation: port_forwarding_upnp.009]
+            let desc = bformat!("Transmission at {}", local_port.host());
+            let errs = Proto::ALL.map(|p| upnp_add_port_mapping(self, p.as_cstr(), advertised_port, local_port, &desc));
+            self.isMapped = errs.contains(&0);
+        }
+
+        // [upstream-bug: UB-port_forwarding_upnp-001]
+        // [deviation: port_forwarding_upnp.010]
+        let url_s = shim::B(control_url(self));
+        let type_vec = service_type(self);
+        let type_s = shim::B(&type_vec);
+        upnp_log!(
+            self.mpc,
+            TR_LOG_DEBUG,
+            shim::fmt_runtime(
+                __!(b"Port forwarding through '{url}', service '{type}'. (local address: {address}:{port})"),
+                &[
+                    ("url", &url_s as &dyn std::fmt::Display),
+                    ("type", &type_s as &dyn std::fmt::Display),
+                    ("address", &shim::B(&self.lanaddr) as &dyn std::fmt::Display),
+                    ("port", &local_port.host() as &dyn std::fmt::Display),
+                ],
+            )
+        );
+
+        if self.isMapped {
+            // [deviation: port_forwarding_upnp.011]
+            upnp_log!(
+                self.mpc,
+                TR_LOG_INFO,
+                shim::fmt_runtime(
+                    __!(b"Forwarded local port {local_port} to {advertised_port}"),
+                    &[
+                        ("local_port", &local_port.host() as &dyn std::fmt::Display),
+                        ("advertised_port", &advertised_port.host() as &dyn std::fmt::Display),
+                    ],
+                )
+            );
+            self.advertised_port = advertised_port;
+            self.local_port = local_port;
+        } else {
+            upnp_log!(self.mpc, TR_LOG_INFO, __!(b"If your router supports UPnP, please make sure UPnP is enabled!").to_vec());
+            self.advertised_port = tr_port::new();
+            self.local_port = tr_port::new();
+        }
+        self.state = UpnpState::Idle;
+    }
 }
 
 // [deviation: port_forwarding_upnp.012] BUG-43d: discover-thread handoff and miniupnpc error-log seams (stubbable without a gateway)

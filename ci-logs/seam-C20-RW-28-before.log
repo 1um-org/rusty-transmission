@@ -270,4 +270,4 @@ T|     delete_mapping(UDP, port=6881) -> 0
 T|     log[info] Stopping port forwarding through 'http://192.168.1.1:5000/ctl', service 'urn:test:service:1'
 T| drop
 T|     free_urls
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 920 filtered out; finished in 0.03s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 920 filtered out
