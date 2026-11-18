@@ -318,9 +318,9 @@ impl Cache {
 fn write_contiguous(&self, begin: &usize, end: &usize) -> i32 {
 //|     // The most common case without an extra data copy.
 //|     auto const* out = std::data(*begin->buf);
-let mut out: *const u8 = self.blocks_[*begin].buf.as_deref().unwrap().as_ptr();
+let mut out: &[u8] = &self.blocks_[*begin].buf.as_deref().unwrap()[..];
 //|     auto outlen = std::size(*begin->buf);
-let mut outlen: usize = self.blocks_[*begin].buf.as_deref().unwrap().len();
+let mut outlen: usize = out.len();
 //|
 //|     // Contiguous area to join more than one block, if any.
 //|     auto buf = std::vector<uint8_t>{};
@@ -356,7 +356,7 @@ iter += 1; } }
 // SAFETY: walk is one past the last byte written into buf.
 TR_ASSERT!(unsafe { buf.as_ptr().add(buf.len()) } == walk);
 //|         out = std::data(buf);
-out = buf.as_ptr();
+out = &buf[..];
 //|         outlen = std::size(buf);
 outlen = buf.len();
 //|     }
@@ -386,7 +386,7 @@ let loc = unsafe { (*tor).block_loc(block) };
 //|     {
 {
 // SAFETY: tor is non-null and live, as checked above.
-let err = tr_ioWrite(unsafe { &mut *tor }, &loc, outlen, out);
+let err = tr_ioWrite(unsafe { &mut *tor }, &loc, out);
 if err != 0 {
 //|         return err;
 return err;
@@ -453,7 +453,7 @@ return if tor.is_null() { libc::EINVAL } else {
 let loc = unsafe { (*tor).block_loc(block) };
 // SAFETY: tor is live when non-null, and writeme is the caller's block buffer.
 let tor_ref = unsafe { &mut *tor };
-tr_ioWrite(tor_ref, &loc, writeme.as_ref().unwrap().len(), writeme.as_ref().unwrap().as_ptr()) };
+tr_ioWrite(tor_ref, &loc, writeme.as_ref().unwrap()) };
 //|     }
 }
 //|
@@ -535,8 +535,7 @@ return 0;
 //|     }
 } }
 //|
-//|     return tr_ioRead(tor, loc, len, setme);
-// [deviation: cache.006] flush the cached blocks that overlap [byte, byte+len) before reading the disk.
+//|     XX flush the cached blocks that overlap [byte, byte+len) before reading the disk.
 let tor_id: tr_torrent_id_t = tor.id();
 let first: tr_block_index_t = tor.block_info().byte_loc(loc.byte).block;
 let last: tr_block_index_t = tor.block_info().byte_loc(loc.byte + (len.max(1) as u64) - 1).block;
@@ -545,7 +544,8 @@ let hi: usize = me.blocks_.partition_point(|e| Cache::CompareCacheBlockByKey.ope
 if me.flush_span(&lo, &hi) != 0 {
 return libc::EIO;
 }
-return tr_ioRead(tor, loc, len, setme);
+// SAFETY: setme has room for len bytes, as upstream read_block requires (the raw API is kept for peer_msgs.rs, deferred).
+return tr_ioRead(tor, loc, if len == 0 { &mut [] } else { unsafe { std::slice::from_raw_parts_mut(setme, len) } });
 //| }
 } }
 //|

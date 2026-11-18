@@ -1,0 +1,37 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.89s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 28 tests
+test completion::p6_completion_cells_tests::cache_concurrent_reader_writer ... ok
+test completion::p6_completion_state_tests::concurrent_bulk_mutators_and_stale_cache_store ... ok
+test file_posix::p6_uc_tests::uc_copy_fallback_errno_predicate ... ok
+test file_posix::p6_uc_tests::uc_copy_fallback_success_leaves_no_error ... ok
+test inout::p6_uc_tests::P6UcInoutTest_truncated_file_read_reports_error ... ok
+test tests::bug36_regress::bug38f_dir_functions_take_slices_and_borrow ... ok
+test tests::bug36_regress::bug38f_file_io_is_bounded_by_the_slice ... ok
+test tests::bug38_regress::bug38_short_name_read_message_uses_expected_length ... ok
+test tests::bug38_regress::bug38_stackbuffer_compaction_keeps_content ... ok
+test tests::bug38_regress::bug38_stackbuffer_slice_api_roundtrip ... ok
+test tests::bug38c_regress::Bug38cTest_io_read_write_are_bounded_by_the_slice ... ok
+test tests::cache_session_thread_test::SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic ... ok
+test tests::cache_test::SessionTest_cacheReadSpanningBlocks ... ok
+test tests::cache_test::SessionTest_cacheReadUnalignedWithinBlock ... ok
+test tests::cache_test::SessionTest_cacheTrimErrorGoesToOwningTorrent ... ok
+test tests::cache_test::SessionTest_cacheTrimSurvivesMissingTorrent ... ok
+test tests::ip_cache_test::IPCacheTest_bindAddr ... ok
+test tests::ip_cache_test::IPCacheTest_globalSourceIPv4 ... ok
+test tests::ip_cache_test::IPCacheTest_globalSourceIPv6 ... ok
+test tests::ip_cache_test::IPCacheTest_onResponseIPQuery ... ok
+test tests::ip_cache_test::IPCacheTest_setGlobalAddr ... ok
+test tests::lru_cache_test::lru_clear_empties_and_new_adds_are_defaulted ... ok
+test tests::lru_cache_test::lru_contains_does_not_refresh ... ok
+test tests::lru_cache_test::lru_erase_frees_slot_without_evicting ... ok
+test tests::lru_cache_test::lru_erase_if_removes_only_matches ... ok
+test tests::lru_cache_test::lru_evicts_oldest_added_first ... ok
+test tests::lru_cache_test::lru_get_refreshes_recency ... ok
+test tests::lru_cache_test::lru_get_value_is_mutable_in_place ... ok
+
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 950 filtered out; finished in 7.50s
+

@@ -515,13 +515,12 @@ return Some(sha.finish());
 //|
 //| int tr_ioRead(tr_torrent const& tor, tr_block_info::Location const& loc, size_t const len, uint8_t* const setme)
 //| {
-pub fn tr_ioRead(tor: &tr_torrent, loc: &tr_block_info__Location, len: usize, setme: *mut u8) -> i32 {
+pub fn tr_ioRead(tor: &tr_torrent, loc: &tr_block_info__Location, setme: &mut [u8]) -> i32 {
 //|     auto error = tr_error{};
 let mut error = tr_error::new();
 //|     read_or_write_piece(tor, false /*writable*/, loc, setme, len, error);
-// SAFETY: the caller passes a buffer valid for writes of `len` bytes (the tr_ioRead contract); len == 0 never dereferences it.
-let buf: &mut [u8] = if len == 0 { &mut [] } else { unsafe { std::slice::from_raw_parts_mut(setme, len) } };
-read_or_write_piece(tor, loc.clone(), PieceBuf::Read(buf), &mut error);
+// the buffer is a slice (its length is `len`)
+read_or_write_piece(tor, loc.clone(), PieceBuf::Read(setme), &mut error);
 //|     return error.code();
 return error.code();
 //| }
@@ -529,13 +528,12 @@ return error.code();
 //|
 //| int tr_ioWrite(tr_torrent& tor, tr_block_info::Location const& loc, size_t const len, uint8_t const* const writeme)
 //| {
-pub fn tr_ioWrite(tor: &mut tr_torrent, loc: &tr_block_info__Location, len: usize, writeme: *const u8) -> i32 {
+pub fn tr_ioWrite(tor: &mut tr_torrent, loc: &tr_block_info__Location, writeme: &[u8]) -> i32 {
 //|     auto error = tr_error{};
 let mut error = tr_error::new();
 //|     read_or_write_piece(tor, true /*writable*/, loc, const_cast<uint8_t*>(writeme), len, error);
-// SAFETY: the caller passes a buffer valid for reads of `len` bytes (the tr_ioWrite contract); len == 0 never dereferences it.
-let buf: &[u8] = if len == 0 { &[] } else { unsafe { std::slice::from_raw_parts(writeme, len) } };
-read_or_write_piece(tor, loc.clone(), PieceBuf::Write(buf), &mut error);
+// the buffer is a slice (its length is `len`)
+read_or_write_piece(tor, loc.clone(), PieceBuf::Write(writeme), &mut error);
 //|
 //|     // if IO failed, set torrent's error if not already set
 //|     if (error && tor.error().error_type() != TR_STAT_LOCAL_ERROR)
@@ -583,12 +581,12 @@ mod p6_uc_tests {
         let loc = tor_ref.block_loc(0);
         let mut buf = vec![0xAAu8; 16384];
         // intact file: the read succeeds
-        EXPECT_EQ!(0, tr_ioRead(tor_ref, &loc, buf.len(), buf.as_mut_ptr()));
+        EXPECT_EQ!(0, tr_ioRead(tor_ref, &loc, &mut buf));
 
         // truncate file 0 (1 MiB of zeroes) to half of the first block, behind the daemon's back
         let path = String::from_utf8(tr_torrentFindFile(tor, 0)).unwrap();
         std::fs::OpenOptions::new().write(true).open(&path).unwrap().set_len(8192).unwrap();
         let mut buf = vec![0xAAu8; 16384];
-        EXPECT_NE!(0, tr_ioRead(tor_ref, &loc, buf.len(), buf.as_mut_ptr()));
+        EXPECT_NE!(0, tr_ioRead(tor_ref, &loc, &mut buf));
     });
 }

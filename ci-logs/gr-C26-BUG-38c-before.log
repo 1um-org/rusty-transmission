@@ -1,0 +1,72 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+error[E0061]: this function takes 4 arguments but 3 arguments were supplied
+   --> crates/libtransmission/src/tests/bug38c_regress.rs:18:19
+    |
+ 18 |     EXPECT_EQ!(0, tr_ioWrite(tor_ref, &loc, &data));
+    |                   ^^^^^^^^^^---------------------- argument #4 of type `*const u8` is missing
+    |
+note: expected `usize`, found `&Vec<u8>`
+   --> crates/libtransmission/src/tests/bug38c_regress.rs:18:45
+    |
+ 18 |     EXPECT_EQ!(0, tr_ioWrite(tor_ref, &loc, &data));
+    |                                             ^^^^^
+    = note:   expected type `usize`
+            found reference `&Vec<u8>`
+note: function defined here
+   --> crates/libtransmission/src/inout.rs:532:8
+    |
+532 | pub fn tr_ioWrite(tor: &mut tr_torrent, loc: &tr_block_info__Location, len: usize, writeme: *const u8) -> i32 {
+    |        ^^^^^^^^^^                                                      ----------  ------------------
+help: provide the argument
+    |
+ 18 -     EXPECT_EQ!(0, tr_ioWrite(tor_ref, &loc, &data));
+ 18 +     EXPECT_EQ!(0, tr_ioWrite(tor_ref, &loc, /* usize */, /* *const u8 */));
+    |
+
+error[E0061]: this function takes 4 arguments but 3 arguments were supplied
+   --> crates/libtransmission/src/tests/bug38c_regress.rs:21:19
+    |
+ 21 |     EXPECT_EQ!(0, tr_ioRead(tor_ref, &loc, &mut got[..100]));
+    |                   ^^^^^^^^^--------------------------------
+    |                            |               |
+    |                            |               expected `usize`, found `&mut [u8]`
+    |                            argument #4 of type `*mut u8` is missing
+    |
+note: function defined here
+   --> crates/libtransmission/src/inout.rs:518:8
+    |
+518 | pub fn tr_ioRead(tor: &tr_torrent, loc: &tr_block_info__Location, len: usize, setme: *mut u8) -> i32 {
+    |        ^^^^^^^^^                                                  ----------  --------------
+help: provide the argument
+    |
+ 21 -     EXPECT_EQ!(0, tr_ioRead(tor_ref, &loc, &mut got[..100]));
+ 21 +     EXPECT_EQ!(0, tr_ioRead(tor_ref, &loc, /* usize */, /* *mut u8 */));
+    |
+
+error[E0061]: this function takes 4 arguments but 3 arguments were supplied
+   --> crates/libtransmission/src/tests/bug38c_regress.rs:24:19
+    |
+ 24 |     EXPECT_EQ!(0, tr_ioRead(tor_ref, &loc, &mut got));
+    |                   ^^^^^^^^^------------------------- argument #4 of type `*mut u8` is missing
+    |
+note: expected `usize`, found `&mut Vec<u8>`
+   --> crates/libtransmission/src/tests/bug38c_regress.rs:24:44
+    |
+ 24 |     EXPECT_EQ!(0, tr_ioRead(tor_ref, &loc, &mut got));
+    |                                            ^^^^^^^^
+    = note:           expected type `usize`
+            found mutable reference `&mut Vec<u8>`
+note: function defined here
+   --> crates/libtransmission/src/inout.rs:518:8
+    |
+518 | pub fn tr_ioRead(tor: &tr_torrent, loc: &tr_block_info__Location, len: usize, setme: *mut u8) -> i32 {
+    |        ^^^^^^^^^                                                  ----------  --------------
+help: provide the argument
+    |
+ 24 -     EXPECT_EQ!(0, tr_ioRead(tor_ref, &loc, &mut got));
+ 24 +     EXPECT_EQ!(0, tr_ioRead(tor_ref, &loc, /* usize */, /* *mut u8 */));
+    |
+
+For more information about this error, try `rustc --explain E0061`.
+error: could not compile `libtransmission` (lib test) due to 3 previous errors

@@ -93,7 +93,7 @@ TEST_F!(SessionTest, cacheTrimSurvivesMissingTorrent, |this| {
     // the live torrent's data must reach disk
     assert_eq!(0, cache.flush_torrent(tor_id));
     let mut got = vec![0u8; bs];
-    assert_eq!(0, tr_ioRead(tor, &tor.block_loc(0), bs, got.as_mut_ptr()));
+    assert_eq!(0, tr_ioRead(tor, &tor.block_loc(0), &mut got[..bs]));
     assert_eq!(d0, got);
 });
 
