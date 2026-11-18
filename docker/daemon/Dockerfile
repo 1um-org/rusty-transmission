@@ -62,6 +62,12 @@ RUN apt-get update \
  && chown -R "$UID:$GID" /config /downloads /watch
 
 LABEL org.rusty-transmission.git-commit="$GIT_COMMIT" org.rusty-transmission.git-dirty="$GIT_DIRTY"
+# OCI image annotations. Labels never enter the source hash (it is computed in the builder stage from files only).
+# No source URL (this repo records none; .gitmodules names only the upstream) and no created date (it would make rebuilds differ).
+LABEL org.opencontainers.image.title="Rusty Transmission daemon" \
+      org.opencontainers.image.description="Transmission BitTorrent daemon, Rust port, non-root image" \
+      org.opencontainers.image.licenses="GPL-2.0-only OR GPL-3.0-only" \
+      org.opencontainers.image.revision="$GIT_COMMIT"
 COPY --from=builder /src-hash.txt /usr/share/doc/transmission/source-hash.txt
 COPY --from=builder /out/ /usr/local/bin/
 COPY --from=builder /src/upstream/web/public_html /usr/share/transmission/public_html
