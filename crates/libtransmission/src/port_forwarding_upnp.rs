@@ -691,6 +691,7 @@ impl tr_upnp {
 
 // [deviation: port_forwarding_upnp.012] BUG-43d: discover-thread handoff and miniupnpc error-log seams (stubbable without a gateway)
 // Logs a pulse message; the seam sees it first (test transcripts), then it goes to the log as before.
+// [deviation: port_forwarding_upnp.015] RW-28: the message is formatted even when the level is inactive, and the file:line in the log name is this macro's
 macro_rules! upnp_log {
     ($mpc:expr, $level:expr, $msg:expr) => {{
         let msg: Vec<u8> = $msg;
