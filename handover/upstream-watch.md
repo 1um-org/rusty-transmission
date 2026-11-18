@@ -1,7 +1,6 @@
 # Upstream watch (continuous track): handover
 
 Status: set up and proven once (D-207). Nothing ported; submodule `upstream/` still pinned at 4.1.4 (a6d907d9).
-
 ## What exists
 
 | Path | What |
@@ -34,5 +33,6 @@ No upstream release tag after 4.1.4 exists (remote `ls-remote`, 2026-11-16), so 
 ## Open / next
 
 - When 4.1.5 (or any newer tag) is published: fetch tags, run the script with `--to <tag>`, file the work list per module, port per the runbook.
-- Phase 6 refactors remove the `//|` markers for a module; the script then reports `?` ranges for it and that module is ported by hand (PLAN Phase 6 trade-off).
+- Rewritten modules (no `//|` markers) are mapped by the HK-11 fallback against their 1:1 text (`port-1to1-baseline` or LEDGER `last-1to1:<sha>`) and ported semantically.
+- `docs/upstream-watch/worklist-4.1.x.md`: 18 lines stale from Phase 6 line motion (D-1001); regenerate on the next run.
 - Review lows 7, 10, 11, 14 in `review-1.md` remain (non-blocking).

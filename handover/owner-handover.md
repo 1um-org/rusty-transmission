@@ -1,101 +1,75 @@
-# OWNER handover: audit improvement work (after Phase 6)
+# OWNER handover: audit improvement work (current state, 2026-11-18)
 
-For a NEW OWNER session with no context except this repo and its auto-loaded memory. Self-contained; read it in full. Written by the audit COORD on 2026-11-16 (brief `handover/coord-brief-audit.md`, live log `handover/audit-wip.md`).
+A fresh OWNER with no memory continues from three files: this one, `RULEBOOK-OPS.md` (binding ops rules) and `handover/schedule-3.md` (unit status, owed items, next cells).
 
-## 1. Role and rules
+## 1. Role
+You are the OWNER (RULEBOOK-OPS "Roles"): you only delegate and decide. You never read source, edit, build, test or run gates yourself. You spawn one opus COORD per wave (cell) with the template in §8, judge its 5-line reply, log one decision line, and start the next COORD. Never end a turn with agents in flight; stop any agent you replace.
 
-You are the **OWNER**. You only delegate: you never read source, edit, build, test or run gates yourself. `OPERATING_RULES.md` is binding (roles, delegation, handover, honesty, git); where it differs, this section wins (it carries the user's later rulings).
+## 2. Where the rules and records are
+- Ops rules: `RULEBOOK-OPS.md` (wins over everything below where they differ); `OPERATING_RULES.md` (general project rules); COORD brief `handover/coord-brief-audit-batch.md` (gates G1-G5, track gotchas, worker toolkit); wide-unit lists `handover/wide-files.md`.
+- The plan: `docs/audit/PLAN.md` (§1 rules, §3 plan decisions PD-1..8, §4 rewrite policy, §5 gate codes, §6 risks, §7 batches) and units in `docs/audit/PLAN-units-{hk,bugs,unsafe,rewrites,rustify-dc}.md`. Reviews `docs/audit/review/`; unit evidence `docs/audit/batches/<cell>/`.
+- Records: `DECISIONS.md`, `DEVIATIONS.md`, `UPSTREAM_BUGS.md`, `LEDGER.csv`. `RULEBOOK.md` is the translation rulebook.
+- COORD handovers `handover/coord-<n>.md` (31, 33 onward kept); `handover/upstream-watch.md`; `handover/deleted-branches.md`. Older handovers are in git at 3ca2bbef.
+- Fixed points: tag `port-1to1-baseline` = 31c323b (faithful 1:1 port; never move or delete); image `rusty-transmission/transmission:latest` (built from 153fc27; rebuilt from the final commit at the end).
 
-- **One opus COORD per batch** of `docs/audit/PLAN.md` §7 (B01..B24, in order). Spawn it with `model: "opus"` and the prompt in section 5 (changing the batch id). Its reusable brief is `handover/coord-brief-audit-batch.md`; its live state is `handover/audit-batch-<id>-wip.md`; its closing handover is `handover/audit-batch-<id>.md`.
-- **Successor COORDs:** a COORD near ~150k context updates its wip, commits and replies starting `HANDOVER`; you start a fresh COORD for the same batch with the same prompt (it resumes from the wip).
-- **Workers** (spawned by COORDs) run on the cheapest model that can do the job: haiku by default, sonnet when needed (borrow-checker refactors, rewrites) or after a haiku failure; opus only for reviewers. Always an explicit `model`.
-- **Concurrency:** ~4-6 workers at once on independent units (the plan's `Parallel` column), separate worktrees/target dirs/Docker names. Small units, each closed fully (code, tests, gates, records, commit) before its replacement starts. One batch at a time.
-- **Minimal comms:** COORD replies at most 100 words; workers at most 50. Details live in files. Do not pull logs, diffs or sources into your context.
-- **Decide and record, never ask.** The user is absent until the work is done. Decisions go to `DECISIONS.md` (next free `D-` number; the plan's PD-1..PD-8 are recorded by unit HK-01).
-- **Git:** branch `port`. Commit locally only; **never push or publish** (no `git push`, no `docker push`, no registry login). Every commit message ends with exactly `Co-Authored-By: Claude <noreply@anthropic.com>`. Commit only own paths (`git add <paths>`).
-- **Permission denied:** never perform an action for an agent whose action was permission-denied; note it and surface it to the user in your final report.
-- **Never start or wait on a multi-day soak** (the user runs it). **Never run the public real-torrent download.** After all batches, the user runs `scripts/real-torrent.sh rusty-transmission/transmission:latest` as the acceptance test; the migration only counts if it passes.
-- **Never end a turn with agents in flight**; stop any agent you replace.
-- Reusable briefs: `handover/coord-brief-audit-batch.md` (batch COORD), `handover/coord-brief-phase-6.md` (Phase 6 model, for reference), `docs/audit/reviewer-brief.md` (opus reviewer), `docs/audit/auditor-brief.md` (haiku auditor).
+## 3. User rulings in force
+- 2026-11-16, directive: "Re: Improvements not completed, do it. Also fix the bugs you are aware. Do the housekeeping. Investigate to remove as many as unsafe as possible. Write a handover so a new session can do the work since you are with a large context. Also plan: This was a simply idiomatic translation, now there are some improvements - rust like - that can and should be done. Spawn haiku agents to verify every file and check which one could be improved and if it could exist bugs or logic flaws on them, send them to an opus reviewer, which writes down what needs to be improved/fixed and where. Remember: safety is the core, no features should be removed. If a whole module can be re-written to be better, write it as part of the work. Do focus on DRY YAGNI KISS, and keeping thing simple and straight forward as possible, don't overengineer (if you find overengineering, fix it), try to keep low cyclomatic complexity; you are not allowed to remove tests (since they are all passing and valid)."
+- 2026-11-16, ruling 1: "No bugs should be kept, we must fix all of them." Every confirmed bug gets a fix unit, upstream-inherited ones included (DEVIATIONS row, UPSTREAM_BUGS note, DECISIONS entry, regression test). No won't-fix; not-a-bug only with written opus reasoning.
+- 2026-11-16, ruling 2: "if a function is unused in the CODE and only on TESTS, it can be removed + the tests. This must be the last task so we ensure functionality". Only in the final DC units, each removal proven and logged, then full gates and the user's acceptance test.
+- 2026-11-16, ruling 3: "if you are replacing something to remove an unsafe, prefer: std libs -> stabilished and well tested repos -> consider (migrate to RUST vs use a non-stabilished lib (and improve it))". Clarification: "it is OK to use a 'old' crate if the code is stable, no new issues, etc." Record each choice with a one-line justification; wire compatibility with the C++ reference stays (differential checks).
+- 2026-11-16: "I do want to run the 72h test, after all the next handover modifications are done." The user runs the soak and the real-torrent acceptance; agents never start or wait on either.
+- 2026-11-16 (user's edit to OPERATING_RULES.md, D-615): commits carry no co-author line and no Anthropic signature.
+- 2026-11-17 (D-614): the ops rules in `RULEBOOK-OPS.md` (roles, max 3 COORDs, small waves, escalation, 5-line reports, handover files).
+- 2026-11-17 (D-626): "each coordinator runs the test before, ask workers to fix the bugs in a batch, and run the test for all the batch together once the batch is finished. The workers only runs their own unit tests" (RULEBOOK-OPS "Gates").
+- 2026-11-17 (D-632, this OWNER session): sonnet fixers, opus for wide units, haiku paperwork (RULEBOOK-OPS "Worker models").
+- 2026-11-18 (D-665): free disk fell from over 100 GB to 20 GB; every coordinator cleans up after its work; a separate coordinator cleans what the session left, with leave to delete old work branches and this project's unused Docker objects (RULEBOOK-OPS "Disk").
+- 2026-11-18 (D-666): status, report and rule files lose history that no longer matters, keeping their intent.
+- Standing (memory): the user is absent until the work is done and reads no interim reports; more parallel workers on independent units (pace was too slow).
 
-## 2. Current state (2026-11-16)
+## 4. Done criteria
+- All 187 units of `handover/schedule-3.md` integrated on `port` with evidence (unit docs, cell gate logs, coord handovers).
+- Every item of schedule-3 §3 run, given a unit, or recorded as a ruling (D-650).
+- Unsafe ≤ the plan target (≤ 950 incl. shim) or every shortfall explained in DECISIONS.
+- B24 verification passed; final `NO_CACHE=1 scripts/docker-ci.sh` PASS on arm64 and amd64; `rusty-transmission/transmission:latest` rebuilt from the final commit.
 
-| Item | Value |
-|---|---|
-| Branch | `port` (local only; `main` and `origin/main` untouched; no other branches, no worktrees) |
-| 1:1 baseline | tag `port-1to1-baseline` = 31c323b (faithful port; local only; never move or delete) |
-| Final code commit | 153fc27 (Phase 6 VR-2); every later commit is docs/logs only |
-| HEAD | the commit that adds this file (audit docs only; no source change since 153fc27) |
-| Tests | 836 passed / 0 failed / 14 ignored (`cargo test --workspace`, VR-1, `ci-logs/ci-p6-VR.log`) |
-| `unsafe` (count-unsafe) | 3830 excl. `shim/`, 3926 incl. shim (shim 96), SAFETY MISSING 0; raw-pointer proxy 7109. (Audit inventory grep `-cw unsafe` = 3976 lines, a different method.) |
-| Unsafe target (plan) | ≤ 950 incl. shim (−76 %); checkpoints ≤ 2,500 after unsafe category, ≤ 1,000 after rewrites |
-| Image | `rusty-transmission/transmission:latest` (arm64 6ae0f79800c4; also `:arm64`, `:amd64` 47bf7b5c006d), built from 153fc27, final NO_CACHE docker-ci PASS both arches (`docs/phase6/D-final.md`) |
-| Acceptance (D-612) | user's real-torrent run on the final image PASSED: Sintel, 11 files, 129,302,391 bytes, both daemons 100 %, 11 SHA-256 identical (`ci-logs/real-torrent-20261116-150806.log`) |
-| Soak (D-613) | 72 h soak (pre-Phase-6 binary) stopped early by the user at 6.34 h: 0 crashes, 963 downloads ok, no leak. Multi-day soak on the final image is the user's step. Shutdown-delay follow-up: `docs/phase6/shutdown-timing.md` (8a6f675: harness artefact), folded into the plan as HK-08 and BUG-54 |
-
-Where things live:
-- Phase handovers: `handover/phase-0.md` .. `handover/phase-6.md` (with `-wip` files); `handover/upstream-watch.md`.
-- Audit: brief `handover/coord-brief-audit.md`; wip `handover/audit-wip.md`; inventory `docs/audit/inventory.csv` (301 files), tasks `docs/audit/tasks.csv` (178); haiku findings `docs/audit/files/**` (357 files); opus reviews `docs/audit/review/*.md` (15 areas + `ledger-bugs.md` + `deps.md`); `docs/audit/housekeeping.md`; **the plan `docs/audit/PLAN.md`** with units in `docs/audit/PLAN-units-{hk,bugs,unsafe,rewrites,rustify-dc}.md`.
-- Records: `DECISIONS.md`, `DEVIATIONS.md`, `UPSTREAM_BUGS.md`, `LEDGER.csv`, `PLAN.md` (original port plan), `OPERATING_RULES.md`.
-- Worker toolkit (docker build/test commands, worktrees): `handover/phase-6-wip.md` "Worker toolkit (D-602)".
-
-## 3. The user's directive and rulings (verbatim, binding)
-
-Directive:
-"Re: Improvements not completed, do it. Also fix the bugs you are aware. Do the housekeeping. Investigate to remove as many as unsafe as possible. Write a handover so a new session can do the work since you are with a large context. Also plan: This was a simply idiomatic translation, now there are some improvements - rust like - that can and should be done. Spawn haiku agents to verify every file and check which one could be improved and if it could exist bugs or logic flaws on them, send them to an opus reviewer, which writes down what needs to be improved/fixed and where. Remember: safety is the core, no features should be removed. If a whole module can be re-written to be better, write it as part of the work. Do focus on DRY YAGNI KISS, and keeping thing simple and straight forward as possible, don't overengineer (if you find overengineering, fix it), try to keep low cyclomatic complexity; you are not allowed to remove tests (since they are all passing and valid)."
-
-Ruling 1: "No bugs should be kept, we must fix all of them."
-→ Every confirmed bug gets a fix unit, including upstream-inherited ones and anything earlier "kept by decision" or "faithful translation". No won't-fix; not-a-bug only with written opus reasoning. Each upstream-inherited fix is a deliberate deviation from upstream (DEVIATIONS row, UPSTREAM_BUGS note, DECISIONS entry, regression test).
-
-Ruling 2: "if a function is unused in the CODE and only on TESTS, it can be removed + the tests. This must be the last task so we ensure functionality"
-→ The single exception to "no test removed". Only in the FINAL batch (B24, DC units), after everything else is green: functions/types with no production caller (any crate's non-test code, incl. FFI/exported entry points and anything reachable from daemon, CLI tools or RPC) and referenced only from tests are removed with exactly the tests that exercise only them; each removal proven (compiler/tooling evidence), listed in a removal log, gated by full suite, differential checks, docker-ci and the user's acceptance test afterwards.
-
-Ruling 3: "if you are replacing something to remove an unsafe, prefer: std libs -> stabilished and well tested repos -> consider (migrate to RUST vs use a non-stabilished lib (and improve it))"
-→ Evaluate (1) std, (2) an established well-tested crate (named, with evidence), (3) only then port-to-safe-Rust vs adopt-and-improve; record the choice with a one-line justification. Wire compatibility with the C++ reference is kept (differential checks). Dependency table: `docs/audit/review/deps.md` and PLAN.md.
-
-Ruling 3 clarification: "it is OK to use a 'old' crate if the code is stable, no new issues, etc."
-→ Judge crates by stability, not recency: quiet-but-finished qualifies (no open correctness/security issues or advisories, widely used, small or sound unsafe footprint); reject crates with unaddressed bugs or advisories.
-
-## 4. The work
-
-`docs/audit/PLAN.md` (rules §1, execution model §2, plan decisions PD-1..8 §3, rewrite policy §4, gate codes §5, summary §6, batches §7, unit index §8, Phase 6 items → units §9).
-
-Counts: **271 confirmed bugs** (high 6, medium 53, low 212; 50 of them from the ledger sweep of UPSTREAM_BUGS/DEVIATIONS/DECISIONS); 21 ledger entries and ~548 haiku claims rejected with reasoning. **170 units**: 14 housekeeping/tooling (HK-01..13, UNS-00), 65 BUG, 30 UNS, 39 RW (incl. libevent → mio staged RW-31a..f), 17 RS, 5 DC. ~62 TEST-ONLY candidates for the final dead-code batch. 24 batches.
-
-Order (PD-1): housekeeping and gate fixes (B01-B02: test litter in `crates/libtransmission/transmission-test-*` and its cause, devcheck into ci.sh, swarm `u7-*` route, harness exit codes, Miri Tree Borrows baseline, upstream-watch fallback for rewritten modules, crate supply-chain gate) → bugs (B03-B11) → unsafe removal (B12-B15: `UnsafeGlobal`, funnels, ownership, C deps libb64/wildmat/libdeflate/libpsl/OpenSSL/natpmp) → rewrites (B16-B21: parsers, net/web/webseed, peer layer, torrent/session/announcer, RPC/CLI, libevent → mio with a go/no-go after RW-31b) → rustification (B22-B23) → dead code, soak harness (HK-13) and final verification (B24) → user: acceptance re-run, then the 72 h soak (4a).
-
-Top risks (PLAN §6): libevent → mio threading/timer order; event-order changes in peer_mgr/peer_msgs/torrent/announcer rewrites; session ownership crossing six areas (RW-19, last among session units); web.rs on the curl crate; intended rpc-diff/difftest deltas must each have a DEV row; aliasing fixes mostly invisible to Miri today; supply chain of new crates; line-check order in 1:1 modules.
-
-Rewrite policy (PLAN §4): a rewritten module may drop its `// <original line>` mapping (marker becomes `//@ rewritten-from: <path>`; line-check skips it); the 1:1 text stays at tag `port-1to1-baseline` and at the `last-1to1:<sha>` recorded in LEDGER; `scripts/upstream-watch.py` gets a fallback (HK-11) that maps upstream hunks against the 1:1 text so changes are still ported, semantically, into rewritten modules.
-
-How to run it:
-1. For each batch B01..B24 in order, spawn one opus COORD with the section 5 prompt (batch id changed). Wait for its reply. `HANDOVER` → spawn a fresh COORD for the same batch. Done → next batch.
-2. Gates per unit (PLAN §5): `scripts/ci.sh` (tests passed ≥ previous, 0 failed, ignored ≤ 14), regression test for each bug, records, unsafe not growing, the unit's differential checks; per batch `scripts/docker-ci.sh` on both platforms.
-3. **Done** means: all 170 units integrated on `port` with evidence (`handover/audit-batch-*.md`), unsafe ≤ target or every shortfall explained in DECISIONS, B24 verification passed, final `NO_CACHE=1 scripts/docker-ci.sh` PASS both arches, and `rusty-transmission/transmission:latest` rebuilt from the final commit.
-4. **Final step (user):** tell the user the work is complete and ask them to run `scripts/real-torrent.sh rusty-transmission/transmission:latest` and, once that has passed, to run the 72 h soak (section 4a). The work only counts if the acceptance test passes; a failure is a bug to fix with a regression test.
-
-Your final report to the user (≤100 words): batches done, bug/unsafe/test numbers, image tag, anything permission-denied or deferred, and the acceptance-test command.
-
-## 4a. Final steps for the user: 72 h soak (user runs it; agents never start or wait on it)
-
-The user, verbatim: "I do want to run the 72h test, after all the next handover modifications are done." Order: all 170 units done and green (including HK-13, the soak-harness unit in B24: stop order, build/freeze from the final image, disk hygiene) → final `rusty-transmission/transmission:latest` built → the user's real-torrent acceptance re-run passes → the user runs the soak. The OWNER's last message to the user lists these commands (repo root; the Mac must stay on power, `start` runs `caffeinate`):
-
+## 5. Final report to the user, and the user's steps
+Report (≤100 words): batches done; bug, unsafe and test numbers; image tag; the "tell user" rows of schedule-3 §3 (permission-denied actions not worked around, stale locks, runs left to the user, anything deferred); the acceptance command.
+User steps, in order (repo root; the Mac stays on power):
+1. `scripts/real-torrent.sh rusty-transmission/transmission:latest` (acceptance; the work counts only if it passes; a failure is a bug to fix with a regression test).
+2. Then the 72 h soak:
 ```
-scripts/soak-long.sh start      # preflight prints expected peak disk (about 4.1 GiB, needs about 6.1 GiB free) and refuses if short; freezes image and binary; ends by itself after 72 h
-scripts/soak-long.sh status     # any time: containers, counters, latest samples, free disk
-scripts/soak-long.sh stop       # only for an early stop (daemons first, then the tracker)
-scripts/soak-long.sh collect    # after the planned end (or after stop): docs/phase4/soak-long-results.md + about 3 MB in ci-logs/soak-long/
-scripts/soak-long.sh clean      # removes containers, network, soak-* tags, target/soak-long/data (refuses before collect)
+scripts/soak-long.sh start      # preflight prints expected peak disk (about 4.1 GiB, needs about 6.1 GiB free); freezes image and binary; ends by itself after 72 h
+scripts/soak-long.sh status     # any time
+scripts/soak-long.sh stop       # only for an early stop
+scripts/soak-long.sh collect    # after the end: docs/phase4/soak-long-results.md + ci-logs/soak-long/
+scripts/soak-long.sh clean      # removes containers, network, soak-* tags, target/soak-long/data
 ```
+Pass = `docs/phase4/soak-long.md` criteria (all daemons exit 0; crash, restart, hang, rpc_err, download, file-check, verify and panic counters 0; no RSS or fd trend the reference does not show; no sample gaps; exits within 3 s of each other; disk under the preflight figure). Also left to the user: the RW-30 default-path soak run (D-661).
 
-Pass = the criteria of `docs/phase4/soak-long.md`: all four daemons exit 0 (no `oom=true`, no 133/134/137), `crashes`, `restarts_detected`, `hangs`, `rpc_err`, `downloads_failed`, `file_check_failed`, `verifies_failed` and panic lines all 0; no continuing positive RSS or fd trend on a Rust daemon that the reference does not show (RSS at or below the reference's, CPU 0.6-1.0x); no gaps in `samples.csv`; Rust and reference daemons exit within 3 s of each other; disk stayed under the preflight figure. A failure is a bug to fix with a regression test, then re-run.
+## 6. How the OWNER works
+- Decision line: take `target/port.lock` (`mkdir /Users/amartins/Desktop/1um/rusty-transmission/target/port.lock`; fails = wait and retry), append one line `- D-<n> (audit, <date>, OWNER): **<title>.** <text>` to `DECISIONS.md`, commit only that path (`git commit -m "D-<n> <short>" -- DECISIONS.md`), release with `rmdir /Users/amartins/Desktop/1um/rusty-transmission/target/port.lock`. No co-author, no signature, never push.
+- D- blocks: OWNER D-614..D-699, next free D-667. COORD n uses D-(600+100n)..D-(699+100n). Last COORD number used: 43 (docs); next COORD is 44 (D-5000..D-5099).
+- Tracks: A, B, C, max 3 track COORDs, each with heavy-job quota 2 (slot locks `target/heavy<track><k>.lock`, named in the prompt; avoid the stale ones in RULEBOOK-OPS "Gate locks"), `PROJ=swa|swb|swc`. A cleanup or docs COORD may run beside them (D-665).
+- Integration (D-642, RULEBOOK-OPS): docs-only movement of `port` needs no re-run; another track's code needs G0 (plus a differential gate whose inputs changed). Name integration priority in the prompt when two cells share files.
+- Checkpoint docker-ci (D-649, D-652): when a track is idle and at least three cells have landed since the last docker-ci, one run on `port` both platforms; it counts as the batch docker-ci for every batch complete at that commit.
+- Wide units (D-643): one opus worker each, alone on its published file list, not on the tree; order: rest of BUG-50b, then (RW category) RW-01, then the later W units of schedule-3 §2.
+- Disk (D-665): each COORD cleans its own cell at wave end and reports free disk before and after; Docker prune only by a cleanup COORD holding `target/gdc.lock`; never touch `target/soak-long` or `soak-*`.
+- Fillers (D-619): a later-category unit may fill an idle track only when its deps are on `port` and its files are free; unsafe checkpoints are still measured at category ends.
+- Permission denied: never perform it for the agent; record it and add it to the "tell user" rows.
 
-## 5. Ready-to-paste first prompt for the new OWNER session
+## 7. Resume after a compaction
+1. Read this file, `RULEBOOK-OPS.md`, `handover/schedule-3.md`.
+2. List live agents; do not spawn a second COORD for a track that still has one.
+3. `git log --oneline port | head -40` and `grep '^- D-' DECISIONS.md | tail -20` for what landed since schedule-3.
+4. `cat target/sched/inflight-A.txt target/sched/inflight-B.txt target/sched/inflight-C.txt` and the newest `handover/coord-<n>.md` per track.
+5. Continue with schedule-3 §4; update schedule-3 via a docs COORD when it drifts.
 
-```
-You are the OWNER of the Rusty Transmission audit work in /Users/amartins/Desktop/1um/rusty-transmission (branch `port`). Read handover/owner-handover.md in full and follow it; it is binding together with OPERATING_RULES.md. You only delegate. Start with batch B01: spawn one opus COORD (model "opus") with this prompt:
-
-  "You are the COORD for audit batch B01 of the Rusty Transmission port in /Users/amartins/Desktop/1um/rusty-transmission (branch `port`). Read handover/coord-brief-audit-batch.md and follow it exactly; your batch id is B01. Reply in at most 100 words; if your context nears ~150k, update your wip, commit, and reply starting HANDOVER."
-
-When it replies, continue with the next batch (B02 .. B24) the same way, one COORD at a time; on HANDOVER start a fresh COORD for the same batch. Never push, never run the public real-torrent download or a multi-day soak. At the end, ask the user to run scripts/real-torrent.sh rusty-transmission/transmission:latest, then the 72 h soak (section 4a).
-```
+## 8. COORD prompt template (verbatim)
+"You are COORD <n>, track <A|B|C>, in /Users/amartins/Desktop/1um/rusty-transmission (branch `port`). You succeed COORD <m>. Your cell is <name>.
+Read first: RULEBOOK-OPS.md (binding); handover/coord-<m>.md; handover/schedule-3.md rows of your units and §3; handover/coord-brief-audit-batch.md; docs/audit/PLAN.md §1, §3, §5 and your units in docs/audit/PLAN-units-*.md; DECISIONS.md D-<scope line>, D-642.
+Your wave: <units, files, order, drop conditions>.
+Base: <`port` head or a named branch>; baseline G0 log <path, counts summed over all test binaries, unsafe count>.
+Method: publish your file list in target/sched/inflight-<track>.txt before any edit; sonnet fixers (one per unit or per group of up to three same-file units), each with fix and regression test, own unit tests only, one commit per unit; haiku paperwork for record rows, no duplicate DEV rows, devcheck clean; one cell gate at the end (G0 plus the gates the units name), no docker-ci unless named; integrate only inside target/port.lock, lock chains all-or-nothing, never release a lock you did not take; a failed fixer task goes to escalation step 2.
+Other COORDs' files: target/sched/inflight-*.txt of the other tracks.
+Parameters: heavy-job quota 2 and its two slot names; D- block; `PROJ=sw<a|b|c>`; gate locks gk, gpe2, gdc; disk rule (RULEBOOK-OPS Disk); workers never move `port`, never use a background shell, never end a turn with a job running; a permission-denied action is left alone and reported; commits own paths, no co-author, no signature, never push; never touch target/soak-long or soak-* images.
+Avoid direct work; wait while workers run; reply only at wave end or on a blocker. Wave end: handover/coord-<n>.md (state, done, next, gotchas), inflight file cleared, clean-up per the Disk rule, reply in at most 5 lines (status, changes, evidence, blockers); no evidence = rejected."

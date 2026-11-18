@@ -1,124 +1,6 @@
-# Wide-unit file lists (A21, 2026-11-18)
+# Wide-unit file lists (open units only)
 
-Found by grep on port (read-only, no build). Paths repo-relative. "compiler-driven" = file uses the changed API in a way that compiles today and may or may not be rejected after the change (lifetime/bound inference); a worker edits it only if cargo check rejects it. Blocked-by uses target/sched/inflight-B.txt (TB17 phases T2, F36, F38, T1; session.rs released) and inflight-C.txt (C20 RW-28); (B)/(C) marks the track. Track B's "Never" list (rpcimpl.rs, rpc_server.rs, utils.rs, cache.rs, crypto_utils*, Cargo.toml) is not counted as in flight.
-
-## BUG-15b
-
-API change: SharedPtr/WeakPtr/DeleteGuard Send+Sync only for T: Send+Sync, UnsafeGlobal likewise; AssertSend field private + `pub unsafe fn new` (each site an unsafe block with SAFETY, destructuring via into_inner); TypeMap<V: Send> = Mutex<HashMap> with `with::<T,R>(&self, f)`, serializer converter storage through it. SharedPtr bound fallout found by grep: none (session-thread closures carry no Send bound; with_deleter is internal).
-
-Files (20):
-- crates/libtransmission/src/shim/ptr.rs — def: SharedPtr/WeakPtr/DeleteGuard Send+Sync need T: Send+Sync; AssertSend private field + unsafe fn new; compile_fail doctests
-- crates/libtransmission/src/shim/global.rs — def: UnsafeGlobal<T> Send/Sync bounded on T: Send+Sync; drop the Rc test
-- crates/libtransmission/src/shim/slice.rs — def: TypeMap<V: Send> as Mutex map + with::<T,R>(f); concurrency test
-- crates/libtransmission/src/serializer.rs — def: converter storage through TypeMap::with (SER-B9)
-- crates/libtransmission/src/rpcimpl.rs — SessionGetter/SessionSetter boxes need + Send + Sync (stored in UnsafeGlobal MAP_STORAGE)
-- crates/libtransmission/src/announcer_udp.rs — 1 AssertSend site
-- crates/libtransmission/src/peer_io.rs — 8 AssertSend uses (in-file tests)
-- crates/libtransmission/src/port_forwarding_upnp.rs — 1 AssertSend site
-- crates/libtransmission/src/session_thread.rs — 2 AssertSend uses (construct + destructure)
-- crates/libtransmission/src/torrent.rs — 15 AssertSend uses (construct + tuple-destructure of .0)
-- crates/libtransmission/src/torrent_magnet.rs — 1 AssertSend site
-- crates/libtransmission/src/verify.rs — 1 AssertSend site
-- crates/libtransmission/src/web.rs — 1 AssertSend site
-- crates/libtransmission/src/webseed.rs — 2 AssertSend uses
-- crates/libtransmission/src/tests/cache_session_thread_test.rs — 2 AssertSend uses
-- crates/libtransmission/src/tests/cache_test.rs — 2 AssertSend uses
-- crates/libtransmission/src/tests/p6_ue_regress.rs — 1 AssertSend use
-- crates/libtransmission/src/tests/peer_msgs_test.rs — 12 AssertSend uses
-- crates/libtransmission/src/tests/web_test.rs — 1 AssertSend use
-- crates/libtransmission/src/tests/serializer_tests.rs — GM 8-thread converter case (new test)
-
-Hot: torrent.rs rpcimpl.rs
-Blocked by: torrent.rs(B) verify.rs(B) announcer_udp.rs(B) peer_io.rs(B) port_forwarding_upnp.rs(C)
-
-## BUG-31
-
-API change: `trait ValueIf<'s> { fn value_if(&'s tr_variant) -> Option<Self> }` (str views tied to the borrow, no *const [u8] cast); `unmanaged_string(&'static [u8])` (non-static callers use new__2, benc inplace a no-op); `make_raw`/`tr_variantListAddRaw`/`tr_variantDictAddRaw` take `&[u8]`; reserve = total capacity.
-
-Files (27):
-- crates/libtransmission/src/variant.rs — def: trait ValueIf<'s>, unmanaged_string(&'static [u8]), make_raw/AddRaw(&[u8]), reserve = total capacity
-- crates/libtransmission/src/variant_benc.rs — def: in-place parse copies (inplace() no-op for benc), line 293
-- crates/libtransmission/src/variant_json.rs — unmanaged_string(str) with a borrowed parser slice (line 191) -> new__2
-- crates/libtransmission/src/makemeta.rs — make_raw(ptr,len) -> &[u8] (line 1159)
-- crates/libtransmission/src/tr_dht.rs — 3 tr_variantDictAddRaw(ptr,len) calls
-- crates/libtransmission/src/peer_msgs.rs — 3 tr_variantDictAddRaw(ptr,len) calls (+5 str-view getters, compiler-driven)
-- crates/libtransmission/src/resume.rs — 6 unmanaged_string on non-static data -> new__2 (357,409,831,882,1955,1963)
-- crates/libtransmission/src/rpcimpl.rs — ~14 unmanaged_string on non-static data -> new__2 (+30 str-view getters, compiler-driven)
-- crates/utils/src/remote.rs — unmanaged_string(group) non-static at 1291 (+31 str-view getters, compiler-driven)
-- crates/daemon/src/daemon.rs — compiler-driven: 6 value_if<&[u8]>/StrView uses
-- crates/libtransmission/src/api_compat.rs — compiler-driven: 8 value_if<&[u8]>/StrView uses
-- crates/libtransmission/src/peer_mgr.rs — compiler-driven: 1 str-view getter
-- crates/libtransmission/src/serializer.rs — compiler-driven: 8 value_if<&[u8]>/StrView uses
-- crates/libtransmission/src/torrent_magnet.rs — compiler-driven: 1 str-view getter
-- crates/libtransmission/src/torrent_queue.rs — compiler-driven: 1 str-view getter
-- crates/utils/src/edit.rs — compiler-driven: 9 str-view getters
-- crates/utils/src/show.rs — compiler-driven: 1 str-view getter
-- tools/difftest/src/main.rs — compiler-driven: 2 str-view getters
-- crates/libtransmission/src/tests/variant_test.rs — new compile_fail/Miri/reserve/AddRaw tests; 31 str-view uses
-- crates/libtransmission/src/tests/api_compat_test.rs — compiler-driven: 2 str-view uses
-- crates/libtransmission/src/tests/json_test.rs — compiler-driven: 19 str-view uses
-- crates/libtransmission/src/tests/makemeta_test.rs — compiler-driven: 2 str-view uses
-- crates/libtransmission/src/tests/phase6_regress.rs — compiler-driven: 3 str-view uses
-- crates/libtransmission/src/tests/rpc_test.rs — compiler-driven: 27 str-view uses
-- crates/libtransmission/src/tests/serializer_tests.rs — compiler-driven: 13 str-view uses
-- crates/libtransmission/src/tests/settings_test.rs — compiler-driven: 7 str-view uses
-- crates/libtransmission/src/tests/test_fixtures.rs — compiler-driven: 2 str-view uses
-
-Hot: peer_mgr.rs rpcimpl.rs peer_msgs.rs tests/test_fixtures.rs
-Blocked by: makemeta.rs(B) peer_msgs.rs(B) peer_mgr.rs(B) torrent_queue.rs(B)
-
-## BUG-44
-
-API change: `tr_strerror(e: i32) -> Vec<u8>` (strerror_r, callers drop cstr_to_sv); `tr_num_parse_range(str, max: usize) -> Vec<i32>` (empty on malformed); tr_truncd/tr_file_save/tr_file_read/tr_strratio keep their signatures (internal fixes).
-
-Files (18):
-- crates/libtransmission/src/utils.rs — def: String tr_truncd, tr_file_save create_new/0o666/cleanup, tr_file_read on info, tr_num_parse_range(str, max), tr_strerror -> Vec<u8> via strerror_r, exact tr_strratio sentinels
-- crates/libtransmission/src/error.rs — set_from_errno uses the new tr_strerror (166-175)
-- crates/daemon/src/daemon.rs — tr_strerror x6 (drop cstr_to_sv)
-- crates/daemon/src/daemon_posix.rs — tr_strerror x2
-- crates/libtransmission/src/blocklist.rs — tr_strerror x8
-- crates/libtransmission/src/inout.rs — tr_strerror x2
-- crates/libtransmission/src/net.rs — tr_strerror x4
-- crates/libtransmission/src/peer_mgr.rs — tr_strerror x2
-- crates/libtransmission/src/port_forwarding_natpmp.rs — tr_strerror x2
-- crates/libtransmission/src/rpcimpl.rs — tr_strerror x3
-- crates/libtransmission/src/subprocess_posix.rs — tr_strerror x2
-- crates/libtransmission/src/tr_lpd.rs — tr_strerror x3
-- crates/libtransmission/src/tr_udp.rs — tr_strerror x3
-- crates/libtransmission/src/watchdir_inotify.rs — tr_strerror x10
-- crates/utils/src/remote.rs — tr_num_parse_range x3 pass max + "Invalid range"; tr_strratio caller (350)
-- tools/difftest/src/bin/difftest-lib.rs — tr_num_parse_range call (249) needs max; tr_strratio/truncd oracle rows
-- crates/libtransmission/src/tests/handshake_test.rs — tr_strerror x4
-- crates/libtransmission/src/tests/utils_test.rs — tr_num_parse_range x5 calls + new truncd/file_save/file_read/strerror/strratio tests
-
-Hot: peer_mgr.rs rpcimpl.rs
-Blocked by: inout.rs(B) blocklist.rs(B) watchdir_inotify.rs(B) peer_mgr.rs(B)
-
-## BUG-41
-
-API change: `from_compact*(&[u8]) -> Option<(T, &[u8])>` (tr_address, tr_socket_address, tr_port, tr_pex incl. added_f slice), `to_compact*(&mut Vec<u8>)` (net + tr_pex), `tr_pex::from_variant(&[tr_variant])`, `display_name(&self, out: &mut [u8]) -> &[u8]` tied to out, `tr_netSetCongestionControl(&CStr)`, blocklist `save(&[address_range_t])`; mime table sorted, loaded_ Cell<bool>, if_nametoindex 0 -> None, strip_suffix, getSiteName .get(). tr_peerMgrAddPex stays (out of scope; slicing it would add session.rs, torrent.rs).
-
-Files (17):
-- crates/libtransmission/src/net.rs — def: from_compact*(&[u8]) -> Option<(T,&[u8])>, to_compact*(&mut Vec<u8>), display_name(&mut [u8]) tied to out, tr_netSetCongestionControl(&CStr), to_interface_index 0 -> None
-- crates/libtransmission/src/peer_mgr.rs — def: tr_pex from_compact_ipv4/6(&[u8],&[u8]), to_compact/__2 (&mut Vec, &[tr_pex]), from_variant(&[tr_variant]); callers 1820, 4399, 4458-4466, display_name buf 4928
-- crates/libtransmission/src/blocklist.rs — def: save(&[address_range_t]), loaded_ Cell<bool>, I/O errors logged, strip_suffix; from_compact_ipv4 x2 (681,686)
-- crates/libtransmission/src/mime_types.rs — def: table sorted bytewise (2433-2441, mirror 1188-1196)
-- crates/libtransmission/src/web_utils.rs — def: bounded .get(..) in getSiteName (711-720)
-- crates/libtransmission/src/announcer_http.rs — display_name(buf) x2, from_compact x3
-- crates/libtransmission/src/announcer_udp.rs — tr_pex::from_compact_ipv4/6 x2
-- crates/libtransmission/src/peer_msgs.rs — from_compact x6, to_compact x3
-- crates/libtransmission/src/peer_socket.rs — tr_netSetCongestionControl(&CStr) caller (322)
-- crates/libtransmission/src/resume.rs — tr_pex::from_variant(ptr,n) -> slice (295)
-- crates/libtransmission/src/tr_dht.rs — from_compact x6 (tr_pex, tr_address, tr_port)
-- tools/difftest/src/bin/difftest-lib.rs — tr_socket_address::from_compact x2
-- tools/difftest/src/bin/difftest-peer.rs — from_compact x5, to_compact__2 x1
-- crates/libtransmission/src/tests/net_test.rs — from_compact x4, to_compact x8 + short-input test
-- crates/libtransmission/src/tests/dht_test.rs — to_compact__2(back_inserter) x2
-- crates/libtransmission/src/tests/blocklist_test.rs — NW-B5/B6/UB-blocklist-002 tests
-- crates/libtransmission/src/tests/utils_test.rs — mime table sortedness + every-suffix test
-
-Hot: peer_mgr.rs peer_msgs.rs
-Blocked by: blocklist.rs(B) announcer_udp.rs(B) peer_msgs.rs(B) peer_socket.rs(B) peer_mgr.rs(B)
+Grep-derived on `port` by A21 (2026-11-18), before BUG-15b, BUG-31, BUG-41 and BUG-44 landed: re-check every list with grep and `cargo check` on current `port` before publishing it in `target/sched/inflight-<track>.txt` (RULEBOOK-OPS "Wide units and file lists"). Paths repo-relative. Other wide units (W in `handover/schedule-3.md` §2) get their list written the same way before they start.
 
 ## BUG-50b (rest: SHIM-B10, SHIM-B9 kind)
 
@@ -162,7 +44,6 @@ Files (35):
 - crates/utils/src/create.rs — B9: 2 fmt_runtime calls, 4 dyn Display casts
 
 Hot: session.rs torrent.rs rpcimpl.rs rpc_server.rs tests/test_fixtures.rs
-Blocked by: torrent.rs(B) inout.rs(B) open_files.rs(B) makemeta.rs(B) blocklist.rs(B) watchdir.rs(B) watchdir_inotify.rs(B) announcer_udp.rs(B) peer_io.rs(B) port_forwarding_upnp.rs(C) port_forwarding.rs(C)
 
 ## RW-01
 
@@ -223,56 +104,7 @@ Files (52):
 - crates/libtransmission/src/tests/watchdir_test.rs — new__2 x1, removed-API x0, c_str x0
 
 Hot: session.rs torrent.rs rpcimpl.rs rpc_server.rs tests/test_fixtures.rs
-Blocked by: torrent.rs(B) tests/torrent_magnet_test.rs(B) file_posix.rs(B) inout.rs(B) open_files.rs(B) makemeta.rs(B) blocklist.rs(B) tests/file_test.rs(B) watchdir.rs(B) watchdir_inotify.rs(B) announcer_udp.rs(B) tests/watchdir_test.rs(B) torrent_queue.rs(B) tests/torrent_queue_test.rs(B)
 
-
-## Overlap and grouping (COORD 21, for the OWNER)
-
-Computed from the Files lists above (paths under crates/libtransmission/src/ unless noted). The shared files are listed only where there are 5 or fewer.
-
-### Size per unit
-| Unit | Files | Size | Why |
-|---|---|---|---|
-| BUG-15b | 20 | medium | 3 definition files (ptr, global, slice) plus serializer; the other files are mechanical `AssertSend::new` call sites (PD-8 unsafe growth) |
-| BUG-31 | 27 | large | lifetime changes to the variant API; 20 of its files are "compiler-driven", so the real count is only known after `cargo check` |
-| BUG-44 | 18 | medium | 6 utils rows; each fix is local, but the call sites ripple |
-| BUG-41 | 17 | medium | net codecs, blocklist, mime and interface fixes; peer_mgr/peer_msgs/difftest callers |
-| BUG-50b rest | 35 | large | the injective bformat! macro (SHIM-B10) plus 30 files of `as &dyn Display` casts (SHIM-B9) |
-| RW-01 | 52 | large | rewrite of tr_strbuf; about 40 c_str() users; RW category (PD-1: after the BUG and UNS units) |
-
-### Pairwise shared files
-| Pair | Shared | Files |
-|---|---|---|
-| BUG-15b / BUG-31 | 4 | rpcimpl.rs serializer.rs tests/serializer_tests.rs torrent_magnet.rs |
-| BUG-15b / BUG-44 | 1 | rpcimpl.rs |
-| BUG-15b / BUG-41 | 1 | announcer_udp.rs |
-| BUG-15b / BUG-50b | 7 | |
-| BUG-15b / RW-01 | 3 | announcer_udp.rs rpcimpl.rs torrent.rs |
-| BUG-31 / BUG-44 | 4 | crates/daemon/src/daemon.rs crates/utils/src/remote.rs peer_mgr.rs rpcimpl.rs |
-| BUG-31 / BUG-41 | 4 | peer_mgr.rs peer_msgs.rs resume.rs tr_dht.rs |
-| BUG-31 / BUG-50b | 7 | |
-| BUG-31 / RW-01 | 8 | |
-| BUG-44 / BUG-41 | 5 | blocklist.rs net.rs peer_mgr.rs tests/utils_test.rs tools/difftest/src/bin/difftest-lib.rs |
-| BUG-44 / BUG-50b | 9 | |
-| BUG-44 / RW-01 | 8 | |
-| BUG-41 / BUG-50b | 4 | announcer_http.rs announcer_udp.rs blocklist.rs net.rs |
-| BUG-41 / RW-01 | 8 | |
-| BUG-50b / RW-01 | 18 | |
-
-### Which units can run at the same time
-- No two lists are fully disjoint.
-- Nearly disjoint, if one small named hunk is done first:
-  - **BUG-15b with BUG-41.** They share only announcer_udp.rs, where BUG-15b changes one `AssertSend` site. BUG-15b commits that hunk first and hands the file over; then they are disjoint.
-  - **BUG-15b with BUG-44.** They share only rpcimpl.rs, where BUG-15b adds `+ Send + Sync` to the SessionGetter/SessionSetter boxes. BUG-15b commits that hunk first; then they are disjoint.
-- BUG-41 and BUG-44 share 5 files, including peer_mgr.rs and difftest-lib.rs, so they cannot run together. BUG-15b can therefore pair with only one of them.
-- BUG-31, BUG-50b and RW-01 each share 4 or more files with every other unit, so each must run alone (or only next to units that are already integrated).
-- RULEBOOK-OPS "Worker models" says wide units run "alone, while all tracks wait". Running a pair at once needs an OWNER ruling on top of that line.
-
-### Recommended order
-1. BUG-15b + BUG-41 on two tracks. BUG-15b hands over announcer_udp.rs first. Start when track B releases torrent.rs, verify.rs, announcer_udp.rs, peer_io.rs, blocklist.rs, peer_msgs.rs, peer_socket.rs and peer_mgr.rs, and track C releases port_forwarding_upnp.rs.
-2. BUG-31 alone. It shares 4 files with BUG-15b, including serializer.rs, and BUG-34 and BUG-32 hang on it.
-3. BUG-44 alone. BUG-47 and BUG-49 hang on it.
-4. Rest of BUG-50b alone.
-5. RW-01 last. It is RW category and shares 18 files with BUG-50b.
-
-Alternative to step 1: BUG-15b + BUG-44, with BUG-15b's rpcimpl.rs hunk done first, then BUG-41 alone.
+## Overlap
+- BUG-50b rest and RW-01 share 18 files: never at the same time. Each runs alone on its list; other tracks keep working outside it.
+- Order (D-643): rest of BUG-50b (BUG category), then RW-01 (RW category, after the UNS units).

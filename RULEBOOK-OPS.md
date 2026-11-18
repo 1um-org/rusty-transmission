@@ -1,50 +1,52 @@
-# RULEBOOK-OPS: operating rules (user, 2026-11-17)
+# RULEBOOK-OPS: operating rules (user, 2026-11-17; amended to D-666)
 
-Wins over `handover/owner-handover.md` §1, `OPERATING_RULES.md` and every brief where they differ. Plan rules, gates and records in `docs/audit/PLAN.md` still apply. (`RULEBOOK.md` is the C++ to Rust translation rulebook, not this file.)
+Wins over `handover/owner-handover.md`, `OPERATING_RULES.md` and every brief where they differ. Plan rules, gates and records in `docs/audit/PLAN.md` still apply, except where "Gates" below replaces them. (`RULEBOOK.md` is the C++ to Rust translation rulebook, not this file.)
 
 ## Roles
 - OWNER: brain only. Spawns COORDs and decides. Never hands over.
 - COORD (opus): sub-brain. Plans, spawns WORKERS, judges their reports. Avoids direct work.
-- WORKER: haiku, effort low. Does all the real work.
+- WORKER: does all the real work. Models per "Worker models"; any other worker: haiku, effort low.
 
 ## Structure
-- Max 3 parallel COORDs, each with its own non-overlapping files (named in its prompt).
+- Max 3 parallel track COORDs (A, B, C), each with its own non-overlapping files (named in its prompt and published in `target/sched/inflight-<track>.txt` before any edit). A cleanup or docs COORD named by the OWNER may run beside them on files no track holds (D-665).
 - A COORD works one wave = one batch or schedule cell (all its units; see "Gates"), hands over, and ends. The OWNER starts a fresh COORD.
-- Max 10 parallel WORKERS per COORD, and never more cargo/docker runs at once than the COORD's heavy-job quota (machine: 10 cores, 16 GB).
+- Max 10 parallel WORKERS per COORD, and never more cargo/docker runs at once than the COORD's heavy-job quota (2 per track, 6 machine-wide; machine: 10 cores, 16 GB; D-626). Heavy slots are lock dirs named in the prompt.
 - Same context = same WORKER (max 3 tasks, one message). Otherwise separate WORKERS.
-- No two agents touch the same files at once.
+- No two agents touch the same files at once. Exceptions only by a named OWNER ruling (different lines of one file; whoever integrates second rebases; D-647 pattern).
 
 ## Comms
 - Minimal messages and context. Pass paths, not text.
 - Task: goal, files, acceptance check, and this file's path.
 - Report: max 5 lines (status, changes, evidence, blockers). No evidence (test output, command result, diff stat) = rejected.
+- Never message a worker that is mid-wait: it moves its running command to the background.
 
 ## Escalation (per failed task)
-1. haiku effort low, then sonnet effort low.
-2. A think-only opus agent returns 20 ranked options. WORKERS test them in order (haiku, then sonnet) and stop at the first success.
+1. The task's model per "Worker models" (other tasks: haiku effort low, then sonnet effort low).
+2. A think-only opus agent returns 20 ranked options. WORKERS test them in order (sonnet) and stop at the first success.
 3. OWNER decides. No direct solution: `BLOCK NEED HUMAN INPUT`; all independent work continues.
 
 ## Handover
 - WORKER: at ~100k context or after ~3 batches of tasks. COORD: at ~300k, at wave end, or after long idle. Any agent: when done.
-- Prefer a fresh agent with a handover over reusing an old one.
+- Prefer a fresh agent with a handover over reusing an old one. A worker that has handed back is not resumed: spawn a fresh one.
 - File `handover/<role>-<n>.md` (state, done, next, gotchas): COORD n writes `coord-<n>.md`, its workers `worker-<n>-<k>.md`. The successor gets only the path.
 
 ## Safety
 - Avoid deletes. If one is needed: explicit full path, no variables, no globs.
 - Never push. No force, no hard reset. No deploys, no outbound messages.
-- No public real-torrent run, no multi-day soak (the user runs both).
-- Permission denied: do not work around it; report it.
+- No public real-torrent run, no multi-day soak (the user runs both). Never touch `target/soak-long` or the `soak-*` images and containers.
+- Permission denied: do not work around it; report it. The OWNER lists it for the user at the end.
 
 ## Git and shared files
-- Branch `port`, local commits only, own paths only (`git add <paths>`). No co-author line and no Anthropic signature in commits.
+- Branch `port`, local commits only, own paths only (`git add <paths>` or `git commit -- <paths>`). No co-author line and no Anthropic signature in commits.
 - Work in a worktree `target/wt/<unit>`. Integrate on `port` only while holding the lock: `mkdir /Users/amartins/Desktop/1um/rusty-transmission/target/port.lock` (fails = wait and retry); release with `rmdir /Users/amartins/Desktop/1um/rusty-transmission/target/port.lock`. A lock older than 30 min: report it, do not remove it.
-- Record files (`DECISIONS.md`, `DEVIATIONS.md`, `UPSTREAM_BUGS.md`, `LEDGER.csv`) reach `port` only inside the lock; on an append conflict keep both sides.
-- D- numbers: a COORD and its workers use only the block given in the COORD's prompt.
+- Record files (`DECISIONS.md`, `DEVIATIONS.md`, `UPSTREAM_BUGS.md`, `LEDGER.csv`) reach `port` only inside the lock; on an append conflict keep both sides, then check for duplicate lines and re-run devcheck.
+- Record rows of a unit are written on the unit branch before G0 (D-625).
+- D- numbers: OWNER D-614..D-699; COORD n and its workers only D-(600+100n)..D-(699+100n), as given in the COORD's prompt.
 
 ## Autonomy
 - The user is away. Decide; log each decision as one line in `DECISIONS.md`.
 
-## Waiting (added 2026-11-17, D-624)
+## Waiting (D-624)
 - WORKER: never end your turn while a job you started is still running, and never use a background shell: the harness then ends your COORD's run. Run commands in the foreground (Bash timeout up to 600000 ms). A longer job: start it detached (`nohup sh -c '<cmd>; echo $? > <log>.rc' > <log> 2>&1 &`), then block on it in foreground calls (loop until `<log>.rc` exists, under 9 min per call, repeated) and report only after it has finished.
 - COORD: while workers run, just wait; you are resumed when they report. Reply to the OWNER only at wave end or on a blocker.
 
@@ -52,17 +54,19 @@ Wins over `handover/owner-handover.md` §1, `OPERATING_RULES.md` and every brief
 - COORD: one baseline before the batch (G0 on the base commit; reuse a log of the same commit). Then workers fix all units of the batch. Then one gate run for the whole batch together: G0, the differential gates its units name, and docker-ci when the batch is complete. On a failure: find the unit (per-unit commits), fix it, re-run what failed plus G0.
 - WORKER: runs only its own unit tests (its regression test, failing before and passing after, and the tests of the module it touched). No ci.sh, no differential gates, no docker-ci.
 - Each unit is its own commit on the batch branch, with its record rows.
+- G0 counts are summed over all test binaries (D-664), compared with the base log counted the same way.
+- Checkpoint docker-ci (D-649, D-652): when a track is idle and at least three cells have landed since the last docker-ci, one docker-ci on `port` both platforms; it counts as the batch docker-ci for every batch complete at that commit.
 
 ## Gate locks (D-620, D-628)
 - One run machine-wide of each: disk-compat `target/gk.lock`, difftest-peer `target/gpe2.lock`, docker-ci `target/gdc.lock`.
-- A lock is an empty directory: `mkdir <full path>` to take it; release with `rmdir <full path>` as a command on its own. No files inside, no other lock names.
-- `target/gpe.lock` and `target/heavyB2.lock` are stale (their removal was permission-denied): leave them alone.
+- A lock is an empty directory: `mkdir <full path>` to take it; release with `rmdir <full path>` as a command on its own. No files inside, no other lock names. Only release a lock your own `mkdir` took.
+- Stale, left alone (removal is the OWNER's or user's call): `target/heavyA1.lock`, `target/heavyB.lock`, `target/heavyB1.lock`.
 
-## Worker models (user, 2026-11-17, D-632; this OWNER session only; replaces the WORKER line in "Roles" and step 1 of "Escalation")
+## Worker models (user, 2026-11-17, D-632; this OWNER session)
 - Fixer: sonnet. Writes the fix and its regression test. One fixer per unit, or per group of up to three same-file units; fixers run in parallel.
-- Wide units (BUG-15b, BUG-31, BUG-44, BUG-41, rest of BUG-50b): one opus worker each, alone, while all tracks wait.
+- Wide units (rest of BUG-50b and the units marked W in `handover/schedule-3.md`): one opus worker each, alone on their files (see "Wide units and file lists").
 - Paperwork: haiku, effort low. From the fixer's diff and short note it writes the DEVIATIONS/UPSTREAM_BUGS/LEDGER rows, DECISIONS entries and unit docs, and runs the named tests before and after.
-- A failed fixer task goes to step 2 of "Escalation" (think-only opus, 20 ranked options, tested by sonnet).
+- A failed fixer task goes to step 2 of "Escalation".
 
 ## Disk (D-640; tightened by the user 2026-11-18, D-665)
 - The host disk is small. Before a cell gate or a docker build: `df -h` must show at least 20 GiB free; if not, free space first and tell the OWNER if you cannot.
@@ -78,10 +82,10 @@ Wins over `handover/owner-handover.md` §1, `OPERATING_RULES.md` and every brief
 - Never deleted: sources not on `port`, `ci-logs`, `handover/`, other tracks' worktrees, branches, containers and images, `rusty-transmission/transmission:latest`, `target/soak-long` and `soak-*` images and containers (the user's soak). A cell COORD never runs `docker system prune` and never prunes volumes or build cache; only a cleanup COORD named by the OWNER does, while holding `target/gdc.lock`.
 
 ## Integration when `port` has moved (D-642)
-- `port` moved only by commits that touch no code, script, test, Cargo or vendor file (DECISIONS.md, handover/, docs/): rebase and integrate at once, no gate re-run.
+- `port` moved only by commits that touch no code, script, test, Cargo or vendor file (DECISIONS.md, handover/, docs/, ci-logs/): rebase and integrate at once, no gate re-run.
 - `port` moved by another track's code: rebase, re-run G0 only, plus a differential gate only if those commits changed its inputs or your files; then integrate.
 - A COORD told by the OWNER that another track has integration priority waits for that track's commits on `port` before integrating code.
 
 ## Wide units and file lists (D-643; refines "Worker models")
-- A wide unit publishes its full file list (`handover/wide-files.md`) in its track's in-flight file before it starts. It is "alone" on those files, not on the whole tree: other tracks keep working on files outside the list.
+- A wide unit publishes its full file list (`handover/wide-files.md`, re-checked with `cargo check`) in its track's in-flight file before it starts. It is "alone" on those files, not on the whole tree: other tracks keep working on files outside the list.
 - Two wide units may run at the same time on two tracks when their lists are disjoint, or become disjoint after one of them commits a small named hunk first and hands that file over.
