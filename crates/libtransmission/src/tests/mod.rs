@@ -379,5 +379,6 @@ pub mod bug08_regress;
 #[macro_use]
 pub mod bug09_regress;
 pub mod bug15a_regress;
+pub mod bug40_regress;
 pub mod bug54_regress;
 pub mod tb17_regress;

@@ -1,0 +1,25 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.18s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 1 test
+test tests::bug40_regress::bug40_unparsable_url_completes_at_once_with_status_0 ... FAILED
+
+failures:
+
+---- tests::bug40_regress::bug40_unparsable_url_completes_at_once_with_status_0 stdout ----
+
+thread 'tests::bug40_regress::bug40_unparsable_url_completes_at_once_with_status_0' (331) panicked at crates/libtransmission/src/tests/bug40_regress.rs:30:5:
+assertion `left == right` failed: done function not called for each bad URL
+  left: []
+ right: [(0, false), (0, false), (0, false)]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::bug40_regress::bug40_unparsable_url_completes_at_once_with_status_0
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 982 filtered out; finished in 5.03s
+
+error: test failed, to rerun pass `-p libtransmission --lib`

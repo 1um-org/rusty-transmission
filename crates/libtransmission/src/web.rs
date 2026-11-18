@@ -875,6 +875,12 @@ let mut task = unsafe { tr_web__Impl__Task::new(this, options) };
 task.proxy_url_ = proxy_snap;
 task.bind_v4_ = v4_snap;
 task.bind_v6_ = v6_snap;
+// BUG-40 (NW-B2): a task without an easy handle (URL that does not parse, or curl_easy_init failed) can never be driven by libcurl; it completes at once with status 0 and did_connect false, outside tasks_mutex_ (the done function may call fetch)
+if task.easy().is_null() {
+drop(lock);
+task.done();
+return;
+}
 // SAFETY: this is the live Impl and tasks_mutex_ is held, which guards queued_tasks_.
 unsafe { (*this).queued_tasks_.push_back(task) };
 //|         queued_tasks_cv_.notify_one();
@@ -1865,6 +1871,10 @@ let multi = curl_helpers::multi_unique_ptr::new(unsafe { curl_multi_init() });
 //|
 //|         auto repeats = unsigned{};
 let mut repeats: u32 = 0;
+// BUG-40 (NW-B2): without a multi handle no task can run; tasks queued meanwhile are failed at once
+if multi.get().is_null() {
+tr_logAddError!(b"curl_multi_init failed; web requests will fail".to_vec());
+}
 //|         for (;;)
 //|         {
 loop {
@@ -1895,6 +1905,7 @@ drop(removed);
 //|
 //|             if (auto lock = std::unique_lock{ tasks_mutex_ }; lock.owns_lock())
 //|             {
+let mut failed_tasks: std::collections::LinkedList<tr_web__Impl__Task> = std::collections::LinkedList::new();
 {
 // [deviation: web.019]
 // SAFETY: the mutex is boxed in the live Impl, so its address is stable and the guard does not borrow the Impl.
@@ -1935,6 +1946,11 @@ break;
 //|                 }
 }
 //|
+// BUG-40 (NW-B2): no multi handle, so nothing queued can run: take the queued tasks out to fail them below, outside the lock
+if multi.get().is_null() {
+// SAFETY: this is the live Impl and the lock is held, which guards queued_tasks_.
+unsafe { failed_tasks.append(&mut (*this).queued_tasks_) };
+}
 //|                 // add queued tasks
 //|                 if (!std::empty(queued_tasks_))
 //|                 {
@@ -1970,6 +1986,13 @@ unsafe { (*this).running_tasks_.append(&mut (*this).queued_tasks_) };
 } }
 //|
 //|             resumePausedTasks();
+if !failed_tasks.is_empty() {
+for task in failed_tasks.iter_mut() {
+task.done();
+}
+failed_tasks.clear();
+continue;
+}
 // SAFETY: this is the live Impl, used on the curl thread only.
 unsafe { tr_web__Impl::resumePausedTasks(this) };
 //|
