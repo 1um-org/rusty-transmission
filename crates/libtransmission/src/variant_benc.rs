@@ -262,7 +262,7 @@ impl MyHandler {
 //|     bool Int64(int64_t value, Context const& /*context*/) final
 //|     {
 impl MyHandler {
-    pub fn Int64(&mut self, value: i64, _: &benc::Handler__Context) -> bool {
+    pub fn Int64(&mut self, value: i64, _: &mut benc::Handler__Context<'_, '_>) -> bool {
 //|         auto* const variant = get_node();
         let variant: *mut tr_variant = self.get_node();
 //|         if (variant == nullptr)
@@ -285,7 +285,7 @@ impl MyHandler {
 //|     bool String(std::string_view sv, Context const& /*context*/) final
 //|     {
 impl MyHandler {
-    pub fn String(&mut self, sv: &[u8], _: &benc::Handler__Context) -> bool {
+    pub fn String(&mut self, sv: &[u8], _: &mut benc::Handler__Context<'_, '_>) -> bool {
 //|         if (auto* const variant = get_node(); variant != nullptr)
         {
             let variant: *mut tr_variant = self.get_node();
@@ -309,7 +309,7 @@ impl MyHandler {
 //|     bool StartDict(Context const& /*context*/) final
 //|     {
 impl MyHandler {
-    pub fn StartDict(&mut self, _: &benc::Handler__Context) -> bool {
+    pub fn StartDict(&mut self, _: &mut benc::Handler__Context<'_, '_>) -> bool {
 //|         auto* const variant = get_node();
         let variant: *mut tr_variant = self.get_node();
 //|         if (variant == nullptr)
@@ -333,7 +333,7 @@ impl MyHandler {
 //|     bool Key(std::string_view sv, Context const& /*context*/) final
 //|     {
 impl MyHandler {
-    pub fn Key(&mut self, sv: &[u8], _: &benc::Handler__Context) -> bool {
+    pub fn Key(&mut self, sv: &[u8], _: &mut benc::Handler__Context<'_, '_>) -> bool {
 //|         key_ = tr_quark_new(sv);
         // [deviation: variant_benc.010] unknown keys are interned only up to a cap (QUARK-GROWTH); past it the parse
         // succeeds and the key's value is consumed into a scratch node that is dropped with the handler
@@ -349,7 +349,7 @@ impl MyHandler {
 //|     bool EndDict(Context const& /*context*/) final
 //|     {
 impl MyHandler {
-    pub fn EndDict(&mut self, _: &benc::Handler__Context) -> bool {
+    pub fn EndDict(&mut self, _: &mut benc::Handler__Context<'_, '_>) -> bool {
 //|         if (std::empty(stack_))
 //|         {
         if self.stack_.is_empty() {
@@ -369,7 +369,7 @@ impl MyHandler {
 //|     bool StartArray(Context const& /*context*/) final
 //|     {
 impl MyHandler {
-    pub fn StartArray(&mut self, _: &benc::Handler__Context) -> bool {
+    pub fn StartArray(&mut self, _: &mut benc::Handler__Context<'_, '_>) -> bool {
 //|         auto* const variant = get_node();
         let variant: *mut tr_variant = self.get_node();
 //|         if (variant == nullptr)
@@ -393,7 +393,7 @@ impl MyHandler {
 //|     bool EndArray(Context const& /*context*/) final
 //|     {
 impl MyHandler {
-    pub fn EndArray(&mut self, _: &benc::Handler__Context) -> bool {
+    pub fn EndArray(&mut self, _: &mut benc::Handler__Context<'_, '_>) -> bool {
 //|         if (std::empty(stack_))
 //|         {
         if self.stack_.is_empty() {
@@ -481,26 +481,26 @@ fn node_mut(p: &*mut tr_variant) -> &mut tr_variant {
     // SAFETY: see the invariants documented above; p is a live, non-null, uniquely accessed tree node.
     unsafe { &mut *p }
 }
-impl benc::Handler for MyHandler {
-    fn Int64(&mut self, a: i64, context: &benc::Handler__Context) -> bool {
+impl<'a> benc::Handler<'a> for MyHandler {
+    fn Int64(&mut self, a: i64, context: &mut benc::Handler__Context<'a, '_>) -> bool {
         MyHandler::Int64(self, a, context)
     }
-    fn String(&mut self, a: &[u8], context: &benc::Handler__Context) -> bool {
+    fn String(&mut self, a: &[u8], context: &mut benc::Handler__Context<'a, '_>) -> bool {
         MyHandler::String(self, a, context)
     }
-    fn StartDict(&mut self, context: &benc::Handler__Context) -> bool {
+    fn StartDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
         MyHandler::StartDict(self, context)
     }
-    fn Key(&mut self, a: &[u8], context: &benc::Handler__Context) -> bool {
+    fn Key(&mut self, a: &'a [u8], context: &mut benc::Handler__Context<'a, '_>) -> bool {
         MyHandler::Key(self, a, context)
     }
-    fn EndDict(&mut self, context: &benc::Handler__Context) -> bool {
+    fn EndDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
         MyHandler::EndDict(self, context)
     }
-    fn StartArray(&mut self, context: &benc::Handler__Context) -> bool {
+    fn StartArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
         MyHandler::StartArray(self, context)
     }
-    fn EndArray(&mut self, context: &benc::Handler__Context) -> bool {
+    fn EndArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
         MyHandler::EndArray(self, context)
     }
 }

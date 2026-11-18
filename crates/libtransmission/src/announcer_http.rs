@@ -644,7 +644,7 @@ pub fn tr_announcerParseHttpAnnounceResponse(response: &mut tr_announce_response
 //|     struct AnnounceHandler final : public transmission::benc::BasicHandler<MaxBencDepth>
 //|     {
 //|         using BasicHandler = transmission::benc::BasicHandler<MaxBencDepth>;
-    type AnnounceHandler__BasicHandler = benc::BasicHandler<{ MaxBencDepth as usize }>;
+    type AnnounceHandler__BasicHandler<'a> = benc::BasicHandler<'a, { MaxBencDepth as usize }>;
 //|
 //|         tr_announce_response& response_;
 // [no-equivalent: field; see struct AnnounceHandler below]
@@ -676,8 +676,8 @@ impl<'a> AnnounceHandler<'a> {
 //|
 //|         bool StartDict(Context const& context) override
 //|         {
-impl AnnounceHandler<'_> {
-    pub fn StartDict(&mut self, context: &benc::Handler__Context) -> bool {
+impl<'a> AnnounceHandler<'a> {
+    pub fn StartDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
 //|             BasicHandler::StartDict(context);
         self.base.StartDict(context);
 //|
@@ -693,8 +693,8 @@ impl AnnounceHandler<'_> {
 //|
 //|         bool EndDict(Context const& context) override
 //|         {
-impl AnnounceHandler<'_> {
-    pub fn EndDict(&mut self, context: &benc::Handler__Context) -> bool {
+impl<'a> AnnounceHandler<'a> {
+    pub fn EndDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
 //|             BasicHandler::EndDict(context);
         self.base.EndDict(context);
 //|
@@ -716,8 +716,8 @@ impl AnnounceHandler<'_> {
 //|
 //|         bool Int64(int64_t value, Context const& /*context*/) override
 //|         {
-impl AnnounceHandler<'_> {
-    pub fn Int64(&mut self, value: i64, _: &benc::Handler__Context) -> bool {
+impl<'a> AnnounceHandler<'a> {
+    pub fn Int64(&mut self, value: i64, _: &mut benc::Handler__Context<'a, '_>) -> bool {
         let response = &mut *self.response_;
         let log_name = self.log_name_;
 //|             if (pathIs("interval"sv))
@@ -785,8 +785,8 @@ impl AnnounceHandler<'_> {
 //|
 //|         bool String(std::string_view value, Context const& /*context*/) override
 //|         {
-impl AnnounceHandler<'_> {
-    pub fn String(&mut self, value: &[u8], _: &benc::Handler__Context) -> bool {
+impl<'a> AnnounceHandler<'a> {
+    pub fn String(&mut self, value: &[u8], _: &mut benc::Handler__Context<'a, '_>) -> bool {
         let response = &mut *self.response_;
         let log_name = self.log_name_;
 //|             if (pathIs("failure reason"sv))
@@ -871,7 +871,7 @@ impl AnnounceHandler<'_> {
 //|     };
 #[repr(C)]
 pub struct AnnounceHandler<'a> {
-    pub base: AnnounceHandler__BasicHandler,
+    pub base: AnnounceHandler__BasicHandler<'a>,
     pub response_: &'a mut tr_announce_response,
     // [gap: stored string_view]
     pub log_name_: &'a [u8],
@@ -880,26 +880,26 @@ pub struct AnnounceHandler<'a> {
     // [deviation: announcer.657] ANNOUNCER-B6: set when the current peer entry has a port outside 0..=65535; the entry is then dropped
     pub pex_bad_port: bool,
 }
-impl benc::Handler for AnnounceHandler<'_> {
-    fn Int64(&mut self, a: i64, context: &benc::Handler__Context) -> bool {
+impl<'a> benc::Handler<'a> for AnnounceHandler<'a> {
+    fn Int64(&mut self, a: i64, context: &mut benc::Handler__Context<'a, '_>) -> bool {
         AnnounceHandler::Int64(self, a, context)
     }
-    fn String(&mut self, a: &[u8], context: &benc::Handler__Context) -> bool {
+    fn String(&mut self, a: &[u8], context: &mut benc::Handler__Context<'a, '_>) -> bool {
         AnnounceHandler::String(self, a, context)
     }
-    fn StartDict(&mut self, context: &benc::Handler__Context) -> bool {
+    fn StartDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
         AnnounceHandler::StartDict(self, context)
     }
-    fn Key(&mut self, a: &[u8], context: &benc::Handler__Context) -> bool {
+    fn Key(&mut self, a: &'a [u8], context: &mut benc::Handler__Context<'a, '_>) -> bool {
         self.base.Key(a, context)
     }
-    fn EndDict(&mut self, context: &benc::Handler__Context) -> bool {
+    fn EndDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
         AnnounceHandler::EndDict(self, context)
     }
-    fn StartArray(&mut self, context: &benc::Handler__Context) -> bool {
+    fn StartArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
         self.base.StartArray(context)
     }
-    fn EndArray(&mut self, context: &benc::Handler__Context) -> bool {
+    fn EndArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
         self.base.EndArray(context)
     }
 }
@@ -1156,7 +1156,7 @@ pub fn tr_announcerParseHttpScrapeResponse(response: &mut tr_scrape_response, be
 //|     struct ScrapeHandler final : public transmission::benc::BasicHandler<MaxBencDepth>
 //|     {
 //|         using BasicHandler = transmission::benc::BasicHandler<MaxBencDepth>;
-    type ScrapeHandler__BasicHandler = benc::BasicHandler<{ MaxBencDepth as usize }>;
+    type ScrapeHandler__BasicHandler<'a> = benc::BasicHandler<'a, { MaxBencDepth as usize }>;
 //|
 //|         tr_scrape_response& response_;
 // [no-equivalent: field; see struct ScrapeHandler below]
@@ -1184,8 +1184,8 @@ impl<'a> ScrapeHandler<'a> {
 //|
 //|         bool Key(std::string_view value, Context const& context) override
 //|         {
-impl ScrapeHandler<'_> {
-    pub fn Key(&mut self, value: &[u8], context: &benc::Handler__Context) -> bool {
+impl<'a> ScrapeHandler<'a> {
+    pub fn Key(&mut self, value: &'a [u8], context: &mut benc::Handler__Context<'a, '_>) -> bool {
 //|             BasicHandler::Key(value, context);
         self.base.Key(value, context);
 //|
@@ -1247,8 +1247,8 @@ impl ScrapeHandler<'_> {
 //|
 //|         bool Int64(int64_t value, Context const& /*context*/) override
 //|         {
-impl ScrapeHandler<'_> {
-    pub fn Int64(&mut self, value: i64, _: &benc::Handler__Context) -> bool {
+impl<'a> ScrapeHandler<'a> {
+    pub fn Int64(&mut self, value: i64, _: &mut benc::Handler__Context<'a, '_>) -> bool {
         let response = &mut *self.response_;
         let log_name = self.log_name_;
 //|             auto const is_value = row_ && depth() == 3U;
@@ -1308,8 +1308,8 @@ impl ScrapeHandler<'_> {
 //|
 //|         bool String(std::string_view value, Context const& /*context*/) override
 //|         {
-impl ScrapeHandler<'_> {
-    pub fn String(&mut self, value: &[u8], _: &benc::Handler__Context) -> bool {
+impl<'a> ScrapeHandler<'a> {
+    pub fn String(&mut self, value: &[u8], _: &mut benc::Handler__Context<'a, '_>) -> bool {
         let response = &mut *self.response_;
         let log_name = self.log_name_;
 //|             if (pathIs("failure reason"sv))
@@ -1336,32 +1336,32 @@ impl ScrapeHandler<'_> {
 //|     };
 #[repr(C)]
 pub struct ScrapeHandler<'a> {
-    pub base: ScrapeHandler__BasicHandler,
+    pub base: ScrapeHandler__BasicHandler<'a>,
     pub response_: &'a mut tr_scrape_response,
     // [gap: stored string_view]
     pub log_name_: &'a [u8],
     pub row_: Option<usize>,
 }
-impl benc::Handler for ScrapeHandler<'_> {
-    fn Int64(&mut self, a: i64, context: &benc::Handler__Context) -> bool {
+impl<'a> benc::Handler<'a> for ScrapeHandler<'a> {
+    fn Int64(&mut self, a: i64, context: &mut benc::Handler__Context<'a, '_>) -> bool {
         ScrapeHandler::Int64(self, a, context)
     }
-    fn String(&mut self, a: &[u8], context: &benc::Handler__Context) -> bool {
+    fn String(&mut self, a: &[u8], context: &mut benc::Handler__Context<'a, '_>) -> bool {
         ScrapeHandler::String(self, a, context)
     }
-    fn StartDict(&mut self, context: &benc::Handler__Context) -> bool {
+    fn StartDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
         self.base.StartDict(context)
     }
-    fn Key(&mut self, a: &[u8], context: &benc::Handler__Context) -> bool {
+    fn Key(&mut self, a: &'a [u8], context: &mut benc::Handler__Context<'a, '_>) -> bool {
         ScrapeHandler::Key(self, a, context)
     }
-    fn EndDict(&mut self, context: &benc::Handler__Context) -> bool {
+    fn EndDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
         self.base.EndDict(context)
     }
-    fn StartArray(&mut self, context: &benc::Handler__Context) -> bool {
+    fn StartArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
         self.base.StartArray(context)
     }
-    fn EndArray(&mut self, context: &benc::Handler__Context) -> bool {
+    fn EndArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
         self.base.EndArray(context)
     }
 }

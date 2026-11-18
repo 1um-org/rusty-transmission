@@ -583,7 +583,7 @@ const MaxBencDepth: i32 = 32;
 //| struct MetainfoHandler final : public transmission::benc::BasicHandler<MaxBencDepth>
 //| {
 //|     using BasicHandler = transmission::benc::BasicHandler<MaxBencDepth>;
-pub type MetainfoHandler__BasicHandler = benc::BasicHandler<{ MaxBencDepth as usize }>;
+pub type MetainfoHandler__BasicHandler<'a> = benc::BasicHandler<'a, { MaxBencDepth as usize }>;
 //|
 //|     tr_torrent_metainfo& tm_;
 // [no-equivalent: field; see struct MetainfoHandler below]
@@ -634,7 +634,7 @@ pub struct MetainfoHandler__State(pub u8);
 //|     explicit MetainfoHandler(tr_torrent_metainfo& tm)
 //|         : tm_{ tm }
 //|     {
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     pub fn new(tm: &mut tr_torrent_metainfo) -> Self {
         let mut this = Self {
             base: MetainfoHandler__BasicHandler::new(),
@@ -643,7 +643,8 @@ impl MetainfoHandler {
             length_: 0,
             encoding_: b"UTF-8".to_vec(),
             // [gap: stored string_view]
-            info_dict_begin_: &[] as &[u8] as *const [u8],
+            info_dict_begin_: &[],
+            info_dict_begin_off_: 0,
             tier_: 0,
             file_subpath_: tr_pathbuf::new(),
             file_length_: 0,
@@ -657,8 +658,8 @@ impl MetainfoHandler {
 //|
 //|     bool Key(std::string_view key, Context const& context) override
 //|     {
-impl MetainfoHandler {
-    pub fn Key(&mut self, key: &[u8], context: &benc::Handler__Context) -> bool {
+impl<'a> MetainfoHandler<'a> {
+    pub fn Key(&mut self, key: &'a [u8], context: &mut benc::Handler__Context<'a, '_>) -> bool {
 //|         return BasicHandler::Key(key, context);
         return self.base.Key(key, context);
 //|     }
@@ -667,8 +668,8 @@ impl MetainfoHandler {
 //|
 //|     bool StartDict(Context const& context) override
 //|     {
-impl MetainfoHandler {
-    pub fn StartDict(&mut self, context: &benc::Handler__Context) -> bool {
+impl<'a> MetainfoHandler<'a> {
+    pub fn StartDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
 //|         // TODO Bittorrent v2. For now just parse and throw away.
 //|         if (state_ == State::FileTree)
 //|         {
@@ -699,8 +700,9 @@ impl MetainfoHandler {
         else if self.base.pathIs((MetainfoHandler::InfoKey,)) {
 //|             info_dict_begin_ = context.raw();
             // [deviation: torrent_metainfo.012]
-            // SAFETY: token_begin_ and token_end_ point into the same benc stream, as in upstream; the raw slice pointer keeps the stream pointer's provenance, which a `&[u8]` from raw() would cut to the token.
-            self.info_dict_begin_ = unsafe { std::ptr::slice_from_raw_parts(context.token_begin_ as *const u8, context.token_end_.offset_from(context.token_begin_) as usize) };
+            // BENC-B6: the token view and its stream offset borrow the input; no raw span.
+            self.info_dict_begin_ = context.raw();
+            self.info_dict_begin_off_ = context.tokenSpan().0 as usize;
 //|             tm_.info_dict_offset_ = context.tokenSpan().first;
 // SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
             unsafe { (*self.tm_).info_dict_offset_ = context.tokenSpan().0 as u64; }
@@ -733,8 +735,8 @@ impl MetainfoHandler {
 //|
 //|     bool EndDict(Context const& context) override
 //|     {
-impl MetainfoHandler {
-    pub fn EndDict(&mut self, context: &benc::Handler__Context) -> bool {
+impl<'a> MetainfoHandler<'a> {
+    pub fn EndDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
 //|         BasicHandler::EndDict(context);
         self.base.EndDict(context);
 //|
@@ -795,8 +797,8 @@ impl MetainfoHandler {
 //|
 //|     bool StartArray(Context const& context) override
 //|     {
-impl MetainfoHandler {
-    pub fn StartArray(&mut self, context: &benc::Handler__Context) -> bool {
+impl<'a> MetainfoHandler<'a> {
+    pub fn StartArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
 //|         if (pathIs(InfoKey, FilesKey))
 //|         {
         if self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey,)) {
@@ -826,8 +828,8 @@ impl MetainfoHandler {
 //|
 //|     bool EndArray(Context const& context) override
 //|     {
-impl MetainfoHandler {
-    pub fn EndArray(&mut self, context: &benc::Handler__Context) -> bool {
+impl<'a> MetainfoHandler<'a> {
+    pub fn EndArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
 //|         BasicHandler::EndArray(context);
         self.base.EndArray(context);
 //|
@@ -857,8 +859,8 @@ impl MetainfoHandler {
 //|
 //|     bool Int64(int64_t value, Context const& /*context*/) override
 //|     {
-impl MetainfoHandler {
-    pub fn Int64(&mut self, value: i64, context: &benc::Handler__Context) -> bool {
+impl<'a> MetainfoHandler<'a> {
+    pub fn Int64(&mut self, value: i64, context: &mut benc::Handler__Context<'a, '_>) -> bool {
 //|         auto unhandled = false;
         let mut unhandled = false;
 //|
@@ -1005,8 +1007,8 @@ impl MetainfoHandler {
 //|
 //|     bool String(std::string_view value, Context const& context) override
 //|     {
-impl MetainfoHandler {
-    pub fn String(&mut self, value: &[u8], context: &benc::Handler__Context) -> bool {
+impl<'a> MetainfoHandler<'a> {
+    pub fn String(&mut self, value: &[u8], context: &mut benc::Handler__Context<'a, '_>) -> bool {
 //|         auto const curdepth = depth();
         let curdepth = self.base.depth();
 //|         auto const current_key = currentKey();
@@ -1168,8 +1170,7 @@ impl MetainfoHandler {
 // SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
             if unsafe { (*self.tm_).has_v1_metadata() } {
 //|                 context.error.set(EINVAL, "invalid duplicate 'pieces'");
-                // SAFETY: context.error points to the error object that outlives the parse, as in upstream.
-                unsafe { (*context.error).set__3(libc::EINVAL, c"invalid duplicate 'pieces'".as_ptr()); }
+                context.error.set__3(libc::EINVAL, c"invalid duplicate 'pieces'".as_ptr());
 //|                 return false;
                 return false;
 //|             }
@@ -1185,8 +1186,7 @@ impl MetainfoHandler {
             if len % Sha1Len != 0 {
 //|                 context.error.set(EINVAL, fmt::format("invalid 'pieces' size: {}", len));
                 // [deviation: torrent_metainfo.002]
-                // SAFETY: context.error points to the error object that outlives the parse, as in upstream.
-                unsafe { (*context.error).set(libc::EINVAL, bformat!("invalid 'pieces' size: {}", len)); }
+                context.error.set(libc::EINVAL, bformat!("invalid 'pieces' size: {}", len));
 //|                 return false;
                 return false;
 //|             }
@@ -1335,17 +1335,16 @@ impl MetainfoHandler {
 // [no-equivalent: access specifier]
 //|     [[nodiscard]] bool addFile(Context const& context)
 //|     {
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     // [deviation: torrent_metainfo.014] helper: set EINVAL once (first error wins) and return false
-    fn fail_einval(context: &benc::Handler__Context, msg: Vec<u8>) -> bool {
-        // SAFETY: context.error points to the error object that outlives the parse, as in upstream.
-        let err = unsafe { &mut *context.error };
+    fn fail_einval(context: &mut benc::Handler__Context<'a, '_>, msg: Vec<u8>) -> bool {
+        let err = &mut *context.error;
         if !err.operator_bool() {
             err.set(libc::EINVAL, msg);
         }
         false
     }
-    fn addFile(&mut self, context: &benc::Handler__Context) -> bool {
+    fn addFile(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
 //|         bool ok = true;
         let mut ok = true;
 //|
@@ -1354,8 +1353,7 @@ impl MetainfoHandler {
         if self.file_subpath_.empty() {
 //|             context.error.set(EINVAL, fmt::format("invalid path [{:s}]", file_subpath_));
             // [deviation: torrent_metainfo.004]
-            // SAFETY: context.error points to the error object that outlives the parse, as in upstream.
-            unsafe { (*context.error).set(libc::EINVAL, bformat!("invalid path [{}]", B(self.file_subpath_.sv()))); }
+            context.error.set(libc::EINVAL, bformat!("invalid path [{}]", B(self.file_subpath_.sv())));
 //|             ok = false;
             ok = false;
 //|         }
@@ -1387,14 +1385,13 @@ impl MetainfoHandler {
 //|
 //|     bool finishInfoDict(Context const& context)
 //|     {
-impl MetainfoHandler {
-    fn finishInfoDict(&mut self, context: &benc::Handler__Context) -> bool {
+impl<'a> MetainfoHandler<'a> {
+    fn finishInfoDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
 //|         if (std::empty(info_dict_begin_))
 //|         {
         if self.info_dict_begin_.len() == 0 {
 //|             context.error.set(EINVAL, "no info_dict found");
-            // SAFETY: context.error points to the error object that outlives the parse, as in upstream.
-            unsafe { (*context.error).set__3(libc::EINVAL, c"no info_dict found".as_ptr()); }
+            context.error.set__3(libc::EINVAL, c"no info_dict found".as_ptr());
 //|             return false;
             return false;
 //|         }
@@ -1405,8 +1402,7 @@ impl MetainfoHandler {
 // SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
         if !unsafe { (*self.tm_).has_v1_metadata() } {
 //|             context.error.set(EINVAL, "missing v1 metadata");
-            // SAFETY: context.error points to the error object that outlives the parse, as in upstream.
-            unsafe { (*context.error).set__3(libc::EINVAL, c"missing v1 metadata".as_ptr()); }
+            context.error.set__3(libc::EINVAL, c"missing v1 metadata".as_ptr());
 //|             return false;
             return false;
 //|         }
@@ -1432,8 +1428,7 @@ impl MetainfoHandler {
             if dupe != sorted_paths.len() {
 //|             context.error.set(EINVAL, fmt::format("duplicate path [{:s}]", dupe->first));
                 // [deviation: torrent_metainfo.005]
-                // SAFETY: context.error points to the error object that outlives the parse, as in upstream.
-                unsafe { (*context.error).set(libc::EINVAL, bformat!("duplicate path [{}]", B(&sorted_paths[dupe].0))); }
+                context.error.set(libc::EINVAL, bformat!("duplicate path [{}]", B(&sorted_paths[dupe].0)));
 //|             return false;
                 return false;
 //|         }
@@ -1455,19 +1450,18 @@ impl MetainfoHandler {
         }
 //|
 //|         TR_ASSERT(info_dict_begin_[0] == 'd');
-// SAFETY: info_dict_begin_ points into the benc input, which outlives the handler, as in upstream.
-        TR_ASSERT!(unsafe { (*self.info_dict_begin_)[0] } == b'd');
+        TR_ASSERT!(self.info_dict_begin_[0] == b'd');
 //|         TR_ASSERT(context.raw().back() == 'e');
         TR_ASSERT!(*context.raw().last().unwrap() == b'e');
 //|         char const* const begin = &info_dict_begin_.front();
 // [deviation: torrent_metainfo.012]
-        let begin: *const u8 = self.info_dict_begin_ as *const u8;
+        let begin: usize = self.info_dict_begin_off_;
 //|         char const* const end = &context.raw().back() + 1;
         // [deviation: torrent_metainfo.012]
-        let end: *const u8 = context.token_end_ as *const u8;
+        let end: usize = context.tokenSpan().1 as usize;
 //|         auto const info_dict_benc = std::string_view{ begin, size_t(end - begin) };
-        // SAFETY: [begin, end) is the info dict inside the benc input, which outlives this call, as in upstream.
-        let info_dict_benc: &[u8] = unsafe { slice_from_raw_parts(begin, end.offset_from(begin) as usize) };
+        let info_dict_benc: &[u8] = context.stream_to_token_end(begin);
+        debug_assert_eq!(info_dict_benc.len(), end - begin);
 //|         auto const hash = tr_sha1::digest(info_dict_benc);
         let hash = tr_sha1::digest((info_dict_benc,));
 //|         auto const hash2 = tr_sha256::digest(info_dict_benc);
@@ -1496,8 +1490,8 @@ impl MetainfoHandler {
 //|
 //|     bool finish(Context const& context)
 //|     {
-impl MetainfoHandler {
-    fn finish(&mut self, context: &benc::Handler__Context) -> bool {
+impl<'a> MetainfoHandler<'a> {
+    fn finish(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
 //|         // bittorrent 1.0 spec
 //|         // https://www.bittorrent.org/beps/bep_0003.html
 //|         //
@@ -1530,11 +1524,9 @@ impl MetainfoHandler {
                 if unsafe { (*self.tm_).file_count() } == 0 {
 //|                 if (!context.error)
 //|                 {
-                    // SAFETY: context.error points to the error object that outlives the parse, as in upstream.
-                    if !unsafe { (*context.error).operator_bool() } {
+                    if !context.error.operator_bool() {
 //|                     context.error.set(EINVAL, "no files found");
-                        // SAFETY: context.error points to the error object that outlives the parse, as in upstream.
-                        unsafe { (*context.error).set__3(libc::EINVAL, c"no files found".as_ptr()); }
+                        context.error.set__3(libc::EINVAL, c"no files found".as_ptr());
 //|                 }
                     }
 //|                 return false;
@@ -1547,12 +1539,10 @@ impl MetainfoHandler {
                 if self.piece_size_ == 0 {
 //|                 if (!context.error)
 //|                 {
-                    // SAFETY: context.error points to the error object that outlives the parse, as in upstream.
-                    if !unsafe { (*context.error).operator_bool() } {
+                    if !context.error.operator_bool() {
 //|                     context.error.set(EINVAL, fmt::format("invalid 'piece length': {}", piece_size_));
                         // [deviation: torrent_metainfo.006]
-                        // SAFETY: context.error points to the error object that outlives the parse, as in upstream.
-                        unsafe { (*context.error).set(libc::EINVAL, bformat!("invalid 'piece length': {}", self.piece_size_)); }
+                        context.error.set(libc::EINVAL, bformat!("invalid 'piece length': {}", self.piece_size_));
 //|                 }
                     }
 //|                 return false;
@@ -1573,8 +1563,7 @@ impl MetainfoHandler {
                 if unsafe { ((*self.tm_).block_info_.piece_count() as usize) != (*self.tm_).pieces_.len() } {
 //|                 if (!context.error)
 //|                 {
-                    // SAFETY: context.error points to the error object that outlives the parse, as in upstream.
-                    if !unsafe { (*context.error).operator_bool() } {
+                    if !context.error.operator_bool() {
 //|                     context.error.set(
 //|                         EINVAL,
 //|                         fmt::format(
@@ -1582,8 +1571,8 @@ impl MetainfoHandler {
 //|                             tm_.block_info_.piece_count(),
 //|                             std::size(tm_.pieces_)));
                         // [deviation: torrent_metainfo.007]
-                        // SAFETY: context.error points to the error object that outlives the parse, as in upstream.
-                        unsafe { (*context.error).set(libc::EINVAL, bformat!("'pieces' and torrent size mismatch: {}, {}", (*self.tm_).block_info_.piece_count(), (*self.tm_).pieces_.len())); }
+                        // SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
+                        unsafe { context.error.set(libc::EINVAL, bformat!("'pieces' and torrent size mismatch: {}, {}", (*self.tm_).block_info_.piece_count(), (*self.tm_).pieces_.len())); }
 //|                 }
                     }
 //|                 return false;
@@ -1608,271 +1597,272 @@ impl MetainfoHandler {
 }
 //|
 //|     static constexpr std::string_view AcodecKey = "acodec"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const AcodecKey: &'static [u8] = sv!("acodec");
 }
 //|     static constexpr std::string_view AnnounceKey = "announce"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const AnnounceKey: &'static [u8] = sv!("announce");
 }
 //|     static constexpr std::string_view AnnounceListKey = "announce-list"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const AnnounceListKey: &'static [u8] = sv!("announce-list");
 }
 //|     static constexpr std::string_view AttrKey = "attr"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const AttrKey: &'static [u8] = sv!("attr");
 }
 //|     static constexpr std::string_view AzureusPrivatePropertiesKey = "azureus_private_properties"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const AzureusPrivatePropertiesKey: &'static [u8] = sv!("azureus_private_properties");
 }
 //|     static constexpr std::string_view AzureusPropertiesKey = "azureus_properties"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const AzureusPropertiesKey: &'static [u8] = sv!("azureus_properties");
 }
 //|     static constexpr std::string_view ChecksumKey = "checksum"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const ChecksumKey: &'static [u8] = sv!("checksum");
 }
 //|     static constexpr std::string_view CollectionsKey = "collections"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const CollectionsKey: &'static [u8] = sv!("collections");
 }
 //|     static constexpr std::string_view CommentKey = "comment"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const CommentKey: &'static [u8] = sv!("comment");
 }
 //|     static constexpr std::string_view CommentUtf8Key = "comment.utf-8"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const CommentUtf8Key: &'static [u8] = sv!("comment.utf-8");
 }
 //|     static constexpr std::string_view Crc32Key = "crc32"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const Crc32Key: &'static [u8] = sv!("crc32");
 }
 //|     static constexpr std::string_view CreatedByKey = "created by"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const CreatedByKey: &'static [u8] = sv!("created by");
 }
 //|     static constexpr std::string_view CreatedByUtf8Key = "created by.utf-8"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const CreatedByUtf8Key: &'static [u8] = sv!("created by.utf-8");
 }
 //|     static constexpr std::string_view CreationDateKey = "creation date"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const CreationDateKey: &'static [u8] = sv!("creation date");
 }
 //|     static constexpr std::string_view CrossSeedEntryKey = "cross_seed_entry"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const CrossSeedEntryKey: &'static [u8] = sv!("cross_seed_entry");
 }
 //|     static constexpr std::string_view DisplayNameKey = "display-name"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const DisplayNameKey: &'static [u8] = sv!("display-name");
 }
 //|     static constexpr std::string_view DurationKey = "duration"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const DurationKey: &'static [u8] = sv!("duration");
 }
 //|     static constexpr std::string_view Ed2kKey = "ed2k"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const Ed2kKey: &'static [u8] = sv!("ed2k");
 }
 //|     static constexpr std::string_view EncodedRateKey = "encoded rate"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const EncodedRateKey: &'static [u8] = sv!("encoded rate");
 }
 //|     static constexpr std::string_view EncodingKey = "encoding"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const EncodingKey: &'static [u8] = sv!("encoding");
 }
 //|     static constexpr std::string_view EntropyKey = "entropy"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const EntropyKey: &'static [u8] = sv!("entropy");
 }
 //|     static constexpr std::string_view ErrCallbackKey = "err_callback"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const ErrCallbackKey: &'static [u8] = sv!("err_callback");
 }
 //|     static constexpr std::string_view FileDurationKey = "file-duration"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const FileDurationKey: &'static [u8] = sv!("file-duration");
 }
 //|     static constexpr std::string_view FileMediaKey = "file-media"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const FileMediaKey: &'static [u8] = sv!("file-media");
 }
 //|     static constexpr std::string_view FileTreeKey = "file tree"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const FileTreeKey: &'static [u8] = sv!("file tree");
 }
 //|     static constexpr std::string_view FilehashKey = "filehash"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const FilehashKey: &'static [u8] = sv!("filehash");
 }
 //|     static constexpr std::string_view FilesKey = "files"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const FilesKey: &'static [u8] = sv!("files");
 }
 //|     static constexpr std::string_view HeightKey = "height"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const HeightKey: &'static [u8] = sv!("height");
 }
 //|     static constexpr std::string_view HttpSeedsKey = "httpseeds"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const HttpSeedsKey: &'static [u8] = sv!("httpseeds");
 }
 //|     static constexpr std::string_view InfoKey = "info"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const InfoKey: &'static [u8] = sv!("info");
 }
 //|     static constexpr std::string_view InfoHashKey = "info_hash"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const InfoHashKey: &'static [u8] = sv!("info_hash");
 }
 //|     static constexpr std::string_view LengthKey = "length"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const LengthKey: &'static [u8] = sv!("length");
 }
 //|     static constexpr std::string_view LibtorrentResumeKey = "libtorrent_resume"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const LibtorrentResumeKey: &'static [u8] = sv!("libtorrent_resume");
 }
 //|     static constexpr std::string_view LocaleKey = "locale"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const LocaleKey: &'static [u8] = sv!("locale");
 }
 //|     static constexpr std::string_view LogCallbackKey = "log_callback"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const LogCallbackKey: &'static [u8] = sv!("log_callback");
 }
 //|     static constexpr std::string_view MagnetInfoKey = "magnet-info"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const MagnetInfoKey: &'static [u8] = sv!("magnet-info");
 }
 //|     static constexpr std::string_view Md5Key = "md5"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const Md5Key: &'static [u8] = sv!("md5");
 }
 //|     static constexpr std::string_view Md5sumKey = "md5sum"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const Md5sumKey: &'static [u8] = sv!("md5sum");
 }
 //|     static constexpr std::string_view MetaVersionKey = "meta version"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const MetaVersionKey: &'static [u8] = sv!("meta version");
 }
 //|     static constexpr std::string_view MtimeKey = "mtime"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const MtimeKey: &'static [u8] = sv!("mtime");
 }
 //|     static constexpr std::string_view NameKey = "name"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const NameKey: &'static [u8] = sv!("name");
 }
 //|     static constexpr std::string_view NameUtf8Key = "name.utf-8"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const NameUtf8Key: &'static [u8] = sv!("name.utf-8");
 }
 //|     static constexpr std::string_view NodesKey = "nodes"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const NodesKey: &'static [u8] = sv!("nodes");
 }
 //|     static constexpr std::string_view PathKey = "path"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const PathKey: &'static [u8] = sv!("path");
 }
 //|     static constexpr std::string_view PathUtf8Key = "path.utf-8"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const PathUtf8Key: &'static [u8] = sv!("path.utf-8");
 }
 //|     static constexpr std::string_view PieceLayersKey = "piece layers"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const PieceLayersKey: &'static [u8] = sv!("piece layers");
 }
 //|     static constexpr std::string_view PieceLengthKey = "piece length"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const PieceLengthKey: &'static [u8] = sv!("piece length");
 }
 //|     static constexpr std::string_view PiecesKey = "pieces"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const PiecesKey: &'static [u8] = sv!("pieces");
 }
 //|     static constexpr std::string_view PiecesRootKey = "pieces root"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const PiecesRootKey: &'static [u8] = sv!("pieces root");
 }
 //|     static constexpr std::string_view PrivateKey = "private"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const PrivateKey: &'static [u8] = sv!("private");
 }
 //|     static constexpr std::string_view ProfilesKey = "profiles"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const ProfilesKey: &'static [u8] = sv!("profiles");
 }
 //|     static constexpr std::string_view PublisherKey = "publisher"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const PublisherKey: &'static [u8] = sv!("publisher");
 }
 //|     static constexpr std::string_view PublisherUtf8Key = "publisher.utf-8"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const PublisherUtf8Key: &'static [u8] = sv!("publisher.utf-8");
 }
 //|     static constexpr std::string_view PublisherUrlKey = "publisher-url"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const PublisherUrlKey: &'static [u8] = sv!("publisher-url");
 }
 //|     static constexpr std::string_view PublisherUrlUtf8Key = "publisher-url.utf-8"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const PublisherUrlUtf8Key: &'static [u8] = sv!("publisher-url.utf-8");
 }
 //|     static constexpr std::string_view Sha1Key = "sha1"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const Sha1Key: &'static [u8] = sv!("sha1");
 }
 //|     static constexpr std::string_view SourceKey = "source"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const SourceKey: &'static [u8] = sv!("source");
 }
 //|     static constexpr std::string_view TitleKey = "title"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const TitleKey: &'static [u8] = sv!("title");
 }
 //|     static constexpr std::string_view UidKey = "uid"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const UidKey: &'static [u8] = sv!("uid");
 }
 //|     static constexpr std::string_view UniqueKey = "unique"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const UniqueKey: &'static [u8] = sv!("unique");
 }
 //|     static constexpr std::string_view UrlListKey = "url-list"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const UrlListKey: &'static [u8] = sv!("url-list");
 }
 //|     static constexpr std::string_view VcodecKey = "vcodec"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const VcodecKey: &'static [u8] = sv!("vcodec");
 }
 //|     static constexpr std::string_view WidthKey = "width"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const WidthKey: &'static [u8] = sv!("width");
 }
 //|     static constexpr std::string_view XCrossSeedKey = "x_cross_seed"sv;
-impl MetainfoHandler {
+impl<'a> MetainfoHandler<'a> {
     const XCrossSeedKey: &'static [u8] = sv!("x_cross_seed");
 }
 //| };
 #[repr(C)]
-pub struct MetainfoHandler {
-    pub base: MetainfoHandler__BasicHandler,
+pub struct MetainfoHandler<'a> {
+    pub base: MetainfoHandler__BasicHandler<'a>,
     pub tm_: *mut tr_torrent_metainfo,
     pub piece_size_: u32,
     pub length_: i64,
     pub encoding_: Vec<u8>,
     // [gap: stored string_view]
-    pub info_dict_begin_: *const [u8],
+    pub info_dict_begin_: &'a [u8],
+    pub info_dict_begin_off_: usize,
     pub tier_: tr_tracker_tier_t,
     pub file_subpath_: tr_pathbuf,
     pub file_length_: i64,
@@ -1880,26 +1870,26 @@ pub struct MetainfoHandler {
     pub total_size_: u64,
     pub state_: MetainfoHandler__State,
 }
-impl benc::Handler for MetainfoHandler {
-    fn Int64(&mut self, a: i64, context: &benc::Handler__Context) -> bool {
+impl<'a> benc::Handler<'a> for MetainfoHandler<'a> {
+    fn Int64(&mut self, a: i64, context: &mut benc::Handler__Context<'a, '_>) -> bool {
         MetainfoHandler::Int64(self, a, context)
     }
-    fn String(&mut self, a: &[u8], context: &benc::Handler__Context) -> bool {
+    fn String(&mut self, a: &[u8], context: &mut benc::Handler__Context<'a, '_>) -> bool {
         MetainfoHandler::String(self, a, context)
     }
-    fn StartDict(&mut self, context: &benc::Handler__Context) -> bool {
+    fn StartDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
         MetainfoHandler::StartDict(self, context)
     }
-    fn Key(&mut self, a: &[u8], context: &benc::Handler__Context) -> bool {
+    fn Key(&mut self, a: &'a [u8], context: &mut benc::Handler__Context<'a, '_>) -> bool {
         MetainfoHandler::Key(self, a, context)
     }
-    fn EndDict(&mut self, context: &benc::Handler__Context) -> bool {
+    fn EndDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
         MetainfoHandler::EndDict(self, context)
     }
-    fn StartArray(&mut self, context: &benc::Handler__Context) -> bool {
+    fn StartArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
         MetainfoHandler::StartArray(self, context)
     }
-    fn EndArray(&mut self, context: &benc::Handler__Context) -> bool {
+    fn EndArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
         MetainfoHandler::EndArray(self, context)
     }
 }

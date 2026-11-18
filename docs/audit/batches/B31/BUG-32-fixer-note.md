@@ -18,6 +18,11 @@ benc.003, variant.008, variant_benc.011, variant_json.017, variant_json.018 (plu
 ## unsafe (grep -c) base -> branch
 benc.rs 6 -> 6; variant.rs 10 -> 10; variant_benc.rs 1 -> 1; variant_json.rs 3 -> 3.
 
-## DEFERRED
-- BENC-B6 lifetime redesign (`Context<'a>`, `BasicHandler<'a>`, removing the 6 unsafe in benc.rs and the `context.error` raw pointer / `token_begin_` uses in torrent_metainfo.rs, about 15 unsafe sites, and announcer_http.rs handlers): not done. It changes the `Handler` trait and every handler hunk in torrent_metainfo.rs (54 unsafe in that file); only the null-span soundness hole is closed here. Needs its own wide unit.
-- BENC-B6 `key()` still dereferences a stored raw view (benc.rs:265).
+## BENC-B6 (second commit, "BUG-32: BENC-B6 borrowed Context/BasicHandler, no raw spans")
+- benc.rs: `Handler__Context<'a, 'e>` holds `stream: &'a [u8]`, token offsets (usize) and `error: &'e mut tr_error`; `tokenSpan()`, `raw()` (returns `&'a [u8]`) and the new `stream_to_token_end()` need no unsafe; `setTokenSpan` takes offsets. `BasicHandler<'a, N>` stores `Option<&'a [u8]>` keys, so `key()` has no unsafe. `trait Handler<'a>` methods take `&mut Handler__Context<'a, '_>` (so handlers write `context.error` without a raw pointer) and `Key` takes `&'a [u8]`. `parse<'a>` takes `&'a [u8]` and `&mut dyn Handler<'a>`; it reports its own errors through `context.error`.
+- torrent_metainfo.rs: `MetainfoHandler<'a>`; all `context.error` raw derefs removed; `info_dict_begin_` is `&'a [u8]` plus `info_dict_begin_off_`, the info dict is cut with `context.stream_to_token_end()` (torrent_metainfo.012 text updated, benc.002 text updated; no behaviour change, no new DEV row). The remaining unsafe sites are the `tm_` raw pointer derefs (not BENC-B6).
+- announcer_http.rs, variant_benc.rs, tests/benc_test.rs, tests/variant_test.rs: signature and lifetime adaptation only (same assertions).
+- DEVIATIONS.md: rows benc.001, benc.002, benc.003, torrent_metainfo.012 edited in place (lines moved, text); no new row.
+- GR (type-level): compile_fail doctest on `BasicHandler::key` (benc.rs): a key view cannot outlive the input buffer. Before (base code + doctest): "Test compiled successfully, but it's marked `compile_fail`" = FAILED (ci-logs/gr-B31-BUG-32b-before.log). After: ok (ci-logs/gr-B31-BUG-32b-after.log).
+- unsafe (grep -c) base -> branch: benc.rs 6 -> 0; torrent_metainfo.rs 54 -> 39; announcer_http.rs 11 -> 11 (tm/response raw pointers, unrelated); variant_benc.rs 1 -> 1.
+- DEFERRED: none for BENC-B6. Parser outputs unchanged; GP gate pending.

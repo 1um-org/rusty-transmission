@@ -62,14 +62,9 @@ pub use crate::variant_benc::r#impl::{ParseInt, ParseString};
 //|             : error{ error_in }
 //|             , stream_begin_{ stream_begin_in }
 //|         {
-impl Handler__Context {
-    pub fn new(stream_begin_in: *const c_char, error_in: &mut tr_error) -> Self {
-        let mut this = Self {
-            error: error_in as *mut tr_error,
-            token_begin_: std::ptr::null(),
-            token_end_: std::ptr::null(),
-            stream_begin_: stream_begin_in,
-        };
+impl<'a, 'e> Handler__Context<'a, 'e> {
+    pub fn new(stream_begin_in: &'a [u8], error_in: &'e mut tr_error) -> Self {
+        let this = Self { error: error_in, token_begin_: 0, token_end_: 0, stream_begin_: stream_begin_in };
 //|         }
         this
     }
@@ -77,52 +72,38 @@ impl Handler__Context {
 //|
 //|         [[nodiscard]] constexpr std::pair<long, long> tokenSpan() const
 //|         {
-impl Handler__Context {
+impl<'a, 'e> Handler__Context<'a, 'e> {
     pub fn tokenSpan(&self) -> (i64, i64) {
 //|             return { token_begin_ - stream_begin_, token_end_ - stream_begin_ };
-        // [deviation: benc.003] a fresh Context (null token pointers) reports an empty span instead of calling offset_from on null
-        if self.token_begin_.is_null() || self.token_end_.is_null() || self.stream_begin_.is_null() {
-            return (0, 0);
-        }
-        // SAFETY: token_begin_, token_end_ and stream_begin_ point into the same stream, as in upstream.
-        return unsafe {
-            (
-                self.token_begin_.offset_from(self.stream_begin_) as i64,
-                self.token_end_.offset_from(self.stream_begin_) as i64,
-            )
-        };
+        // [deviation: benc.003] a fresh Context reports an empty span (offsets 0, 0)
+        return (self.token_begin_ as i64, self.token_end_ as i64);
 //|         }
     }
 }
 //|
 //|         [[nodiscard]] constexpr auto raw() const
 //|         {
-impl Handler__Context {
-    pub fn raw(&self) -> &[u8] {
+impl<'a, 'e> Handler__Context<'a, 'e> {
+    pub fn raw(&self) -> &'a [u8] {
 //|             return std::string_view{ token_begin_, size_t(token_end_ - token_begin_) };
-        if self.token_begin_.is_null() || self.token_end_.is_null() {
-            return &[];
-        }
-        // SAFETY: [token_begin_, token_end_) lies inside the stream that the caller keeps alive, as in upstream.
-        return unsafe {
-            slice_from_raw_parts(
-                self.token_begin_ as *const u8,
-                self.token_end_.offset_from(self.token_begin_) as usize,
-            )
-        };
+        // BENC-B6: the view borrows the input stream ('a), so it cannot outlive the buffer.
+        return self.stream_begin_.get(self.token_begin_..self.token_end_).unwrap_or(&[]);
 //|         }
+    }
+    /// BENC-B6: the input from `begin` (a stream offset) up to the end of the current token.
+    pub fn stream_to_token_end(&self, begin: usize) -> &'a [u8] {
+        self.stream_begin_.get(begin..self.token_end_).unwrap_or(&[])
     }
 }
 //|
 //|         constexpr void setTokenSpan(char const* a, size_t len)
 //|         {
-impl Handler__Context {
-    pub fn setTokenSpan(&mut self, a: *const c_char, len: usize) {
+impl<'a, 'e> Handler__Context<'a, 'e> {
+    pub fn setTokenSpan(&mut self, a: usize, len: usize) {
 //|             token_begin_ = a;
         self.token_begin_ = a;
 //|             token_end_ = token_begin_ + len;
-        // SAFETY: a + len stays inside the stream, as in upstream.
-        self.token_end_ = unsafe { self.token_begin_.add(len) };
+        self.token_end_ = self.token_begin_.saturating_add(len);
 //|         }
     }
 }
@@ -139,15 +120,14 @@ impl Handler__Context {
 //|         char const* const stream_begin_;
 // [no-equivalent: field; see struct Handler__Context below]
 //|     };
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-pub struct Handler__Context {
-    pub error: *mut tr_error,
+#[derive(Debug)]
+pub struct Handler__Context<'a, 'e> {
+    pub error: &'e mut tr_error,
+    // [deviation: benc.002] offsets into stream_begin_ instead of raw pointers (BENC-B6)
+    token_begin_: usize,
     // [deviation: benc.002]
-    pub(crate) token_begin_: *const c_char,
-    // [deviation: benc.002]
-    pub(crate) token_end_: *const c_char,
-    stream_begin_: *const c_char,
+    token_end_: usize,
+    stream_begin_: &'a [u8],
 }
 //|
 //|     virtual ~Handler() = default;
@@ -170,14 +150,14 @@ pub struct Handler__Context {
 //|     virtual bool EndArray(Context const& context) = 0;
 // [no-equivalent: pure virtual declaration; see trait Handler below]
 //| };
-pub trait Handler {
-    fn Int64(&mut self, _: i64, context: &Handler__Context) -> bool;
-    fn String(&mut self, _: &[u8], context: &Handler__Context) -> bool;
-    fn StartDict(&mut self, context: &Handler__Context) -> bool;
-    fn Key(&mut self, _: &[u8], context: &Handler__Context) -> bool;
-    fn EndDict(&mut self, context: &Handler__Context) -> bool;
-    fn StartArray(&mut self, context: &Handler__Context) -> bool;
-    fn EndArray(&mut self, context: &Handler__Context) -> bool;
+pub trait Handler<'a> {
+    fn Int64(&mut self, _: i64, context: &mut Handler__Context<'a, '_>) -> bool;
+    fn String(&mut self, _: &[u8], context: &mut Handler__Context<'a, '_>) -> bool;
+    fn StartDict(&mut self, context: &mut Handler__Context<'a, '_>) -> bool;
+    fn Key(&mut self, _: &'a [u8], context: &mut Handler__Context<'a, '_>) -> bool;
+    fn EndDict(&mut self, context: &mut Handler__Context<'a, '_>) -> bool;
+    fn StartArray(&mut self, context: &mut Handler__Context<'a, '_>) -> bool;
+    fn EndArray(&mut self, context: &mut Handler__Context<'a, '_>) -> bool;
 }
 //|
 //| template<std::size_t MaxDepth>
@@ -185,8 +165,8 @@ pub trait Handler {
 //| {
 //|     bool Int64(int64_t /*value*/, Context const& /*context*/) override
 //|     {
-impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
-    pub fn Int64(&mut self, _: i64, _: &Handler__Context) -> bool {
+impl<'a, const MaxDepth: usize> BasicHandler<'a, MaxDepth> {
+    pub fn Int64(&mut self, _: i64, _: &mut Handler__Context<'a, '_>) -> bool {
 //|         return true;
         return true;
 //|     }
@@ -195,8 +175,8 @@ impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
 //|
 //|     bool String(std::string_view /*value*/, Context const& /*context*/) override
 //|     {
-impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
-    pub fn String(&mut self, _: &[u8], _: &Handler__Context) -> bool {
+impl<'a, const MaxDepth: usize> BasicHandler<'a, MaxDepth> {
+    pub fn String(&mut self, _: &[u8], _: &mut Handler__Context<'a, '_>) -> bool {
 //|         return true;
         return true;
 //|     }
@@ -205,8 +185,8 @@ impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
 //|
 //|     bool StartDict(Context const& /*context*/) override
 //|     {
-impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
-    pub fn StartDict(&mut self, _: &Handler__Context) -> bool {
+impl<'a, const MaxDepth: usize> BasicHandler<'a, MaxDepth> {
+    pub fn StartDict(&mut self, _: &mut Handler__Context<'a, '_>) -> bool {
 //|         push();
         self.push();
 //|         return true;
@@ -217,10 +197,10 @@ impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
 //|
 //|     bool Key(std::string_view key, Context const& /*context*/) override
 //|     {
-impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
-    pub fn Key(&mut self, key: &[u8], _: &Handler__Context) -> bool {
+impl<'a, const MaxDepth: usize> BasicHandler<'a, MaxDepth> {
+    pub fn Key(&mut self, key: &'a [u8], _: &mut Handler__Context<'a, '_>) -> bool {
 //|         keys_[depth_] = key;
-        self.keys_[self.depth_] = Some(key as *const [u8]);
+        self.keys_[self.depth_] = Some(key);
 //|         return true;
         return true;
 //|     }
@@ -229,8 +209,8 @@ impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
 //|
 //|     bool EndDict(Context const& /*context*/) override
 //|     {
-impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
-    pub fn EndDict(&mut self, _: &Handler__Context) -> bool {
+impl<'a, const MaxDepth: usize> BasicHandler<'a, MaxDepth> {
+    pub fn EndDict(&mut self, _: &mut Handler__Context<'a, '_>) -> bool {
 //|         pop();
         self.pop();
 //|         return true;
@@ -241,8 +221,8 @@ impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
 //|
 //|     bool StartArray(Context const& /*context*/) override
 //|     {
-impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
-    pub fn StartArray(&mut self, _: &Handler__Context) -> bool {
+impl<'a, const MaxDepth: usize> BasicHandler<'a, MaxDepth> {
+    pub fn StartArray(&mut self, _: &mut Handler__Context<'a, '_>) -> bool {
 //|         push();
         self.push();
 //|         return true;
@@ -253,8 +233,8 @@ impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
 //|
 //|     bool EndArray(Context const& /*context*/) override
 //|     {
-impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
-    pub fn EndArray(&mut self, _: &Handler__Context) -> bool {
+impl<'a, const MaxDepth: usize> BasicHandler<'a, MaxDepth> {
+    pub fn EndArray(&mut self, _: &mut Handler__Context<'a, '_>) -> bool {
 //|         pop();
         self.pop();
 //|         return true;
@@ -265,18 +245,29 @@ impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
 //|
 //|     [[nodiscard]] constexpr auto key(size_t i) const
 //|     {
-impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
-    pub fn key(&self, i: usize) -> Option<&[u8]> {
+impl<'a, const MaxDepth: usize> BasicHandler<'a, MaxDepth> {
+    /// BUG-32 (BENC-B6): a stored key view borrows the input buffer, so it cannot outlive it:
+    ///
+    /// ```compile_fail,E0597
+    /// use libtransmission::benc::benc::{parse, BasicHandler, ParserStack};
+    /// let mut handler = BasicHandler::<4>::new();
+    /// {
+    ///     let buf = b"d1:ai1ee".to_vec();
+    ///     let mut stack = ParserStack::<4>::new();
+    ///     parse(&buf, &mut stack, &mut handler, None, None);
+    /// }
+    /// let _key = handler.key(1);
+    /// ```
+    pub fn key(&self, i: usize) -> Option<&'a [u8]> {
 //|         return keys_[i];
-        // SAFETY: the view was stored by Key() and points into the input stream, which outlives the handler, as in upstream.
-        return self.keys_[i].map(|p| unsafe { &*p });
+        return self.keys_[i];
 //|     }
     }
 }
 //|
 //|     [[nodiscard]] constexpr auto depth() const
 //|     {
-impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
+impl<'a, const MaxDepth: usize> BasicHandler<'a, MaxDepth> {
     pub fn depth(&self) -> usize {
 //|         return depth_;
         return self.depth_;
@@ -286,8 +277,8 @@ impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
 //|
 //|     [[nodiscard]] constexpr auto currentKey() const
 //|     {
-impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
-    pub fn currentKey(&self) -> Option<&[u8]> {
+impl<'a, const MaxDepth: usize> BasicHandler<'a, MaxDepth> {
+    pub fn currentKey(&self) -> Option<&'a [u8]> {
 //|         return key(depth());
         return self.key(self.depth());
 //|     }
@@ -296,7 +287,7 @@ impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
 //|
 //|     static auto constexpr ArrayKey = std::nullopt;
 // [gap: type of the std::nullopt constant; written as the optional it is compared with]
-impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
+impl<'a, const MaxDepth: usize> BasicHandler<'a, MaxDepth> {
     pub const ArrayKey: Option<&'static [u8]> = None;
 }
 //|
@@ -304,7 +295,7 @@ impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
 // [no-equivalent: access specifier]
 //|     [[nodiscard]] std::string path() const
 //|     {
-impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
+impl<'a, const MaxDepth: usize> BasicHandler<'a, MaxDepth> {
     pub(crate) fn path(&self) -> Vec<u8> {
 //|         auto ret = std::string{};
         let mut ret: Vec<u8> = Vec::new();
@@ -332,7 +323,7 @@ impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
 //|     template<typename... Args>
 //|     [[nodiscard]] bool pathStartsWith(Args... args) const noexcept
 //|     {
-impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
+impl<'a, const MaxDepth: usize> BasicHandler<'a, MaxDepth> {
     pub(crate) fn pathStartsWith<Args: BasicHandler__Args>(&self, args: Args) -> bool {
 //|         auto i = 1U;
         let mut i: u32 = 1;
@@ -350,7 +341,7 @@ impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
 //|     template<typename... Args>
 //|     [[nodiscard]] bool pathIs(Args... args) const noexcept
 //|     {
-impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
+impl<'a, const MaxDepth: usize> BasicHandler<'a, MaxDepth> {
     pub(crate) fn pathIs<Args: BasicHandler__Args>(&self, args: Args) -> bool {
 //|         auto i = 1U;
         let mut i: u32 = 1;
@@ -369,7 +360,7 @@ impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
 // [no-equivalent: access specifier]
 //|     constexpr void push() noexcept
 //|     {
-impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
+impl<'a, const MaxDepth: usize> BasicHandler<'a, MaxDepth> {
     fn push(&mut self) {
 //|         ++depth_;
         self.depth_ = self.depth_.wrapping_add(1);
@@ -381,7 +372,7 @@ impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
 //|
 //|     constexpr void pop() noexcept
 //|     {
-impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
+impl<'a, const MaxDepth: usize> BasicHandler<'a, MaxDepth> {
     fn pop(&mut self) {
 //|         --depth_;
         self.depth_ = self.depth_.wrapping_sub(1);
@@ -394,45 +385,44 @@ impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
 //|     std::array<std::optional<std::string_view>, MaxDepth> keys_;
 // [no-equivalent: field; see struct BasicHandler below]
 //| };
-#[repr(C)]
 #[derive(Clone, Copy, Debug)]
-pub struct BasicHandler<const MaxDepth: usize> {
+pub struct BasicHandler<'a, const MaxDepth: usize> {
     depth_: usize,
-    // [gap: stored string_view]
-    keys_: [Option<*const [u8]>; MaxDepth],
+    // [gap: stored string_view; borrows the input stream, BENC-B6]
+    keys_: [Option<&'a [u8]>; MaxDepth],
 }
 // [gap: implicit default constructor of BasicHandler]
-impl<const MaxDepth: usize> BasicHandler<MaxDepth> {
+impl<'a, const MaxDepth: usize> BasicHandler<'a, MaxDepth> {
     pub fn new() -> Self {
         Self { depth_: 0, keys_: [None; MaxDepth] }
     }
 }
-impl<const MaxDepth: usize> Default for BasicHandler<MaxDepth> {
+impl<'a, const MaxDepth: usize> Default for BasicHandler<'a, MaxDepth> {
     fn default() -> Self {
         Self::new()
     }
 }
-impl<const MaxDepth: usize> Handler for BasicHandler<MaxDepth> {
-    fn Int64(&mut self, a: i64, context: &Handler__Context) -> bool {
-        BasicHandler::<MaxDepth>::Int64(self, a, context)
+impl<'a, const MaxDepth: usize> Handler<'a> for BasicHandler<'a, MaxDepth> {
+    fn Int64(&mut self, a: i64, context: &mut Handler__Context<'a, '_>) -> bool {
+        BasicHandler::<'a, MaxDepth>::Int64(self, a, context)
     }
-    fn String(&mut self, a: &[u8], context: &Handler__Context) -> bool {
-        BasicHandler::<MaxDepth>::String(self, a, context)
+    fn String(&mut self, a: &[u8], context: &mut Handler__Context<'a, '_>) -> bool {
+        BasicHandler::<'a, MaxDepth>::String(self, a, context)
     }
-    fn StartDict(&mut self, context: &Handler__Context) -> bool {
-        BasicHandler::<MaxDepth>::StartDict(self, context)
+    fn StartDict(&mut self, context: &mut Handler__Context<'a, '_>) -> bool {
+        BasicHandler::<'a, MaxDepth>::StartDict(self, context)
     }
-    fn Key(&mut self, a: &[u8], context: &Handler__Context) -> bool {
-        BasicHandler::<MaxDepth>::Key(self, a, context)
+    fn Key(&mut self, a: &'a [u8], context: &mut Handler__Context<'a, '_>) -> bool {
+        BasicHandler::<'a, MaxDepth>::Key(self, a, context)
     }
-    fn EndDict(&mut self, context: &Handler__Context) -> bool {
-        BasicHandler::<MaxDepth>::EndDict(self, context)
+    fn EndDict(&mut self, context: &mut Handler__Context<'a, '_>) -> bool {
+        BasicHandler::<'a, MaxDepth>::EndDict(self, context)
     }
-    fn StartArray(&mut self, context: &Handler__Context) -> bool {
-        BasicHandler::<MaxDepth>::StartArray(self, context)
+    fn StartArray(&mut self, context: &mut Handler__Context<'a, '_>) -> bool {
+        BasicHandler::<'a, MaxDepth>::StartArray(self, context)
     }
-    fn EndArray(&mut self, context: &Handler__Context) -> bool {
-        BasicHandler::<MaxDepth>::EndArray(self, context)
+    fn EndArray(&mut self, context: &mut Handler__Context<'a, '_>) -> bool {
+        BasicHandler::<'a, MaxDepth>::EndArray(self, context)
     }
 }
 // [gap: variadic template members pathStartsWith/pathIs; tuple glue traits per R4.6 (variadics that do not forward)]
@@ -658,10 +648,10 @@ impl<const MaxDepth: usize> Default for ParserStack<MaxDepth> {
 //|     char const** setme_end = nullptr,
 //|     tr_error* error = nullptr)
 //| {
-pub fn parse<const MaxDepth: usize>(
-    mut benc: &[u8],
+pub fn parse<'a, const MaxDepth: usize>(
+    mut benc: &'a [u8],
     stack: &mut ParserStack<MaxDepth>,
-    handler: &mut dyn Handler,
+    handler: &mut dyn Handler<'a>,
     setme_end: Option<&mut *const c_char>,
     error: Option<&mut tr_error>,
 ) -> bool {
@@ -682,7 +672,7 @@ pub fn parse<const MaxDepth: usize>(
 //|     stack.clear();
     stack.clear();
 //|     auto const* const stream_begin = std::data(benc);
-    let stream_begin: *const c_char = benc.as_ptr() as *const c_char;
+    let stream_begin: &'a [u8] = benc;
 //|     auto context = Handler::Context{ stream_begin, *error };
     let mut context = Handler__Context::new(stream_begin, &mut *error);
 //|
@@ -698,9 +688,9 @@ pub fn parse<const MaxDepth: usize>(
             err = libc::EILSEQ;
             // [deviation: benc.003] set the error message too (BENC-B5); upstream leaves `error` unset here
             if stack.depth > 0 {
-                error.set__3(err, c"premature end-of-data reached".as_ptr());
+                context.error.set__3(err, c"premature end-of-data reached".as_ptr());
             } else {
-                error.set__3(err, c"no bencoded data to parse".as_ptr());
+                context.error.set__3(err, c"no bencoded data to parse".as_ptr());
             }
 //|         }
         }
@@ -714,7 +704,7 @@ pub fn parse<const MaxDepth: usize>(
         }
 //|
 //|         auto const* const front = std::data(benc);
-        let front: *const c_char = benc.as_ptr() as *const c_char;
+        let front: usize = stream_begin.len() - benc.len();
 //|         switch (benc.front())
 //|         {
         'sw: {
@@ -729,19 +719,18 @@ pub fn parse<const MaxDepth: usize>(
 //|                 err = EILSEQ;
                             err = libc::EILSEQ;
 //|                 error->set(err, "Malformed benc? Unable to parse integer");
-                            error.set__3(err, c"Malformed benc? Unable to parse integer".as_ptr());
+                            context.error.set__3(err, c"Malformed benc? Unable to parse integer".as_ptr());
 //|             }
                         }
 //|             else
 //|             {
                         else {
 //|                 context.setTokenSpan(front, std::data(benc) - front);
-                            // SAFETY: both pointers point into `benc`, the same stream, as in upstream.
-                            context.setTokenSpan(front, unsafe { (benc.as_ptr() as *const c_char).offset_from(front) } as usize);
+                            context.setTokenSpan(front, (stream_begin.len() - benc.len()) - front);
 //|
 //|                 if (!handler.Int64(*value, context))
 //|                 {
-                            if !handler.Int64(value.unwrap(), &context) {
+                            if !handler.Int64(value.unwrap(), &mut context) {
 //|                     err = ECANCELED;
                                 err = libc::ECANCELED;
 //|                 }
@@ -768,9 +757,9 @@ pub fn parse<const MaxDepth: usize>(
 //|                 bool ok = benc.front() == 'l' ? stack.push(ParserStack<MaxDepth>::ParentType::Array, *error) :
 //|                                                 stack.push(ParserStack<MaxDepth>::ParentType::Dict, *error);
                         let mut ok: bool = if benc[0] == b'l' {
-                            stack.push(ParserStack__ParentType::Array, &mut *error)
+                            stack.push(ParserStack__ParentType::Array, &mut *context.error)
                         } else {
-                            stack.push(ParserStack__ParentType::Dict, &mut *error)
+                            stack.push(ParserStack__ParentType::Dict, &mut *context.error)
                         };
 //|                 if (!ok)
 //|                 {
@@ -785,7 +774,7 @@ pub fn parse<const MaxDepth: usize>(
 //|                 context.setTokenSpan(front, 1);
                         context.setTokenSpan(front, 1);
 //|                 ok = benc.front() == 'l' ? handler.StartArray(context) : handler.StartDict(context);
-                        ok = if benc[0] == b'l' { handler.StartArray(&context) } else { handler.StartDict(&context) };
+                        ok = if benc[0] == b'l' { handler.StartArray(&mut context) } else { handler.StartDict(&mut context) };
 //|                 if (!ok)
 //|                 {
                         if !ok {
@@ -811,7 +800,7 @@ pub fn parse<const MaxDepth: usize>(
 //|             if (auto const parent_type = stack.pop(*error); !parent_type)
 //|             {
                     {
-                        let parent_type = stack.pop(&mut *error);
+                        let parent_type = stack.pop(&mut *context.error);
                         if parent_type.is_none() {
 //|                 err = EILSEQ;
                             err = libc::EILSEQ;
@@ -831,9 +820,9 @@ pub fn parse<const MaxDepth: usize>(
 //|                 {
                             {
                                 let ok = if parent_type.unwrap() == ParserStack__ParentType::Array {
-                                    handler.EndArray(&context)
+                                    handler.EndArray(&mut context)
                                 } else {
-                                    handler.EndDict(&context)
+                                    handler.EndDict(&mut context)
                                 };
                                 if !ok {
 //|                     err = ECANCELED;
@@ -867,22 +856,21 @@ pub fn parse<const MaxDepth: usize>(
 //|                 err = EILSEQ;
                             err = libc::EILSEQ;
 //|                 error->set(err, "Malformed benc? Unable to parse string");
-                            error.set__3(err, c"Malformed benc? Unable to parse string".as_ptr());
+                            context.error.set__3(err, c"Malformed benc? Unable to parse string".as_ptr());
 //|             }
                         }
 //|             else
 //|             {
                         else {
 //|                 context.setTokenSpan(front, std::data(benc) - front);
-                            // SAFETY: both pointers point into `benc`, the same stream, as in upstream.
-                            context.setTokenSpan(front, unsafe { (benc.as_ptr() as *const c_char).offset_from(front) } as usize);
+                            context.setTokenSpan(front, (stream_begin.len() - benc.len()) - front);
 //|                 if (bool const ok = stack.expectingDictKey() ? handler.Key(*sv, context) : handler.String(*sv, context); !ok)
 //|                 {
                             {
                                 let ok: bool = if stack.expectingDictKey() {
-                                    handler.Key(sv.unwrap(), &context)
+                                    handler.Key(sv.unwrap(), &mut context)
                                 } else {
-                                    handler.String(sv.unwrap(), &context)
+                                    handler.String(sv.unwrap(), &mut context)
                                 };
                                 if !ok {
 //|                     err = ECANCELED;
@@ -909,7 +897,7 @@ pub fn parse<const MaxDepth: usize>(
                 _ => {
                     err = libc::EILSEQ;
 //|             error->set(err, "Malformed benc? invalid bencoded text");
-                    error.set__3(err, c"Malformed benc? invalid bencoded text".as_ptr());
+                    context.error.set__3(err, c"Malformed benc? invalid bencoded text".as_ptr());
 //|             break;
                     // [no-equivalent: break ends switch case]
                 }

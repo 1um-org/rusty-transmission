@@ -38,7 +38,7 @@ TEST_F!(BencTest, MalformedBenc, |this| {
 //|     auto constexpr MaxBencDepth = 8;
     const MaxBencDepth: usize = 8;
 //|     using TestHandler = transmission::benc::BasicHandler<MaxBencDepth>;
-    type TestHandler = benc::BasicHandler<MaxBencDepth>;
+    type TestHandler<'a> = benc::BasicHandler<'a, MaxBencDepth>;
 //|
 //|     auto stack = transmission::benc::ParserStack<MaxBencDepth>{};
     let mut stack = benc::ParserStack::<MaxBencDepth>::new();
@@ -76,13 +76,13 @@ TEST_F!(BencTest, ContextTokenIsCorrect, |this| {
 //|     struct ContextHandler final : public transmission::benc::BasicHandler<MaxBencDepth>
 //|     {
 //|         using BasicHandler = transmission::benc::BasicHandler<MaxBencDepth>;
-    type ContextHandler__BasicHandler = benc::BasicHandler<MaxBencDepth>;
+    type ContextHandler__BasicHandler<'a> = benc::BasicHandler<'a, MaxBencDepth>;
 //|
 //|         bool StartArray(Context const& context) override
 //|         {
 // [deviation: benc_test.002]
-impl ContextHandler {
-    pub fn StartArray(&mut self, context: &benc::Handler__Context) -> bool {
+impl<'a> ContextHandler<'a> {
+    pub fn StartArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
 //|             BasicHandler::StartArray(context);
             ContextHandler__BasicHandler::StartArray(&mut self.base, context);
 //|             EXPECT_EQ("l"sv, context.raw());
@@ -95,8 +95,8 @@ impl ContextHandler {
 //|
 //|         bool EndArray(Context const& context) override
 //|         {
-impl ContextHandler {
-    pub fn EndArray(&mut self, context: &benc::Handler__Context) -> bool {
+impl<'a> ContextHandler<'a> {
+    pub fn EndArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
 //|             BasicHandler::EndArray(context);
             ContextHandler__BasicHandler::EndArray(&mut self.base, context);
 //|             EXPECT_EQ("e"sv, context.raw());
@@ -109,8 +109,8 @@ impl ContextHandler {
 //|
 //|         bool StartDict(Context const& context) override
 //|         {
-impl ContextHandler {
-    pub fn StartDict(&mut self, context: &benc::Handler__Context) -> bool {
+impl<'a> ContextHandler<'a> {
+    pub fn StartDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
 //|             BasicHandler::StartDict(context);
             ContextHandler__BasicHandler::StartDict(&mut self.base, context);
 //|             EXPECT_EQ("d"sv, context.raw());
@@ -123,8 +123,8 @@ impl ContextHandler {
 //|
 //|         bool EndDict(Context const& context) override
 //|         {
-impl ContextHandler {
-    pub fn EndDict(&mut self, context: &benc::Handler__Context) -> bool {
+impl<'a> ContextHandler<'a> {
+    pub fn EndDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
 //|             BasicHandler::EndDict(context);
             ContextHandler__BasicHandler::EndDict(&mut self.base, context);
 //|             EXPECT_EQ("e"sv, context.raw());
@@ -137,8 +137,8 @@ impl ContextHandler {
 //|
 //|         bool Int64(int64_t value, Context const& context) override
 //|         {
-impl ContextHandler {
-    pub fn Int64(&mut self, value: i64, context: &benc::Handler__Context) -> bool {
+impl<'a> ContextHandler<'a> {
+    pub fn Int64(&mut self, value: i64, context: &mut benc::Handler__Context<'a, '_>) -> bool {
 //|             EXPECT_EQ(fmt::format("i{:d}e", value), context.raw());
             EXPECT_EQ!(format!("i{}e", value).into_bytes(), context.raw());
 //|             return true;
@@ -149,8 +149,8 @@ impl ContextHandler {
 //|
 //|         bool String(std::string_view value, Context const& context) override
 //|         {
-impl ContextHandler {
-    pub fn String(&mut self, value: &[u8], context: &benc::Handler__Context) -> bool {
+impl<'a> ContextHandler<'a> {
+    pub fn String(&mut self, value: &[u8], context: &mut benc::Handler__Context<'a, '_>) -> bool {
 //|             EXPECT_EQ(fmt::format("{:d}:{:s}", std::size(value), value), context.raw());
             EXPECT_EQ!(format!("{}:{}", value.len(), B(value)).into_bytes(), context.raw());
 //|             return true;
@@ -159,35 +159,35 @@ impl ContextHandler {
     }
 }
 //|     };
-impl benc::Handler for ContextHandler {
-    fn Key(&mut self, value: &[u8], context: &benc::Handler__Context) -> bool {
+impl<'a> benc::Handler<'a> for ContextHandler<'a> {
+    fn Key(&mut self, value: &'a [u8], context: &mut benc::Handler__Context<'a, '_>) -> bool {
         ContextHandler__BasicHandler::Key(&mut self.base, value, context)
     }
-    fn StartArray(&mut self, context: &benc::Handler__Context) -> bool {
+    fn StartArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
         ContextHandler::StartArray(self, context)
     }
-    fn EndArray(&mut self, context: &benc::Handler__Context) -> bool {
+    fn EndArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
         ContextHandler::EndArray(self, context)
     }
-    fn StartDict(&mut self, context: &benc::Handler__Context) -> bool {
+    fn StartDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
         ContextHandler::StartDict(self, context)
     }
-    fn EndDict(&mut self, context: &benc::Handler__Context) -> bool {
+    fn EndDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
         ContextHandler::EndDict(self, context)
     }
-    fn Int64(&mut self, value: i64, context: &benc::Handler__Context) -> bool {
+    fn Int64(&mut self, value: i64, context: &mut benc::Handler__Context<'a, '_>) -> bool {
         ContextHandler::Int64(self, value, context)
     }
-    fn String(&mut self, value: &[u8], context: &benc::Handler__Context) -> bool {
+    fn String(&mut self, value: &[u8], context: &mut benc::Handler__Context<'a, '_>) -> bool {
         ContextHandler::String(self, value, context)
     }
 }
-pub struct ContextHandler {
-    pub base: benc::BasicHandler<MaxBencDepth>,
+pub struct ContextHandler<'a> {
+    pub base: benc::BasicHandler<'a, MaxBencDepth>,
 }
-impl ContextHandler {
+impl<'a> ContextHandler<'a> {
     pub fn new() -> Self {
-        Self { base: benc::BasicHandler::<MaxBencDepth>::new() }
+        Self { base: benc::BasicHandler::<'a, MaxBencDepth>::new() }
     }
 }
 //|

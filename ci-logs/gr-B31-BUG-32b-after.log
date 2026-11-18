@@ -1,0 +1,49 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized] target(s) in 9.95s
+   Doc-tests libtransmission
+
+running 1 test
+test crates/libtransmission/src/benc.rs - benc::benc::BasicHandler<'a,MaxDepth>::key (line 251) - compile fail ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 14 filtered out; finished in 0.09s
+
+== benc
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 995 filtered out; finished in 0.02s
+== variant
+test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 963 filtered out; finished in 2.34s
+== json
+test result: ok. 48 passed; 0 failed; 0 ignored; 0 measured; 958 filtered out; finished in 6.17s
+== torrent_metainfo
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 986 filtered out; finished in 19.54s
+== announcer
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 978 filtered out; finished in 8.21s
+== magnet
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 993 filtered out; finished in 5.70s
+FMT_DONE
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+    Checking utils v0.1.0 (/w/crates/utils)
+    Checking daemon v0.1.0 (/w/crates/daemon)
+    Checking difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized] target(s) in 10.56s
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+    Checking utils v0.1.0 (/w/crates/utils)
+    Checking daemon v0.1.0 (/w/crates/daemon)
+    Checking difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized] target(s) in 11.11s
+    Finished `dev` profile [unoptimized] target(s) in 0.04s
+OK crates/libtransmission/src/benc.rs (1 sections, 431 lines)
+OK crates/libtransmission/src/torrent_metainfo.rs (2 sections, 1004 lines)
+OK crates/libtransmission/src/announcer_http.rs (1 sections, 680 lines)
+OK crates/libtransmission/src/variant_benc.rs (1 sections, 385 lines)
+OK crates/libtransmission/src/tests/benc_test.rs (1 sections, 100 lines)
+OK crates/libtransmission/src/tests/variant_test.rs (1 sections, 836 lines)
+checked 1727 DEV rows, 186 WITHDRAWN, active 1541, findings 0
+  a-id/dup/withdrawn: 0
+  b-category: 0
+  c-anchor: 0
+  d-orphan-tag: 0
+  e-locator: 0
+  f-reason: 0
+rc=0
