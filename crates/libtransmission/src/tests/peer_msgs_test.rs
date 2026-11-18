@@ -35,25 +35,28 @@ use crate::transmission::*;
 use crate::version::USERAGENT_PREFIX;
 use std::sync::mpsc;
 
+thread_local! {
+    // Peers built by these tests live only on the session thread (their libevent objects are not thread-safe), so
+    // they are parked here, keyed by the test's id, instead of being sent to the test thread (UNS-05).
+    static HELD_MSGS: std::cell::RefCell<std::collections::HashMap<usize, shim::SharedPtr<dyn tr_peerMsgs__virtual>>> = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
 fn ltep_handshake_v_via_socketpair(this: &mut SessionTest, tor: *mut tr_torrent) -> Vec<u8> {
     let mut fds = [0i32; 2];
     // SAFETY: fds is a two-int array, as socketpair requires.
     let rc = unsafe { libc::socketpair(libc::AF_UNIX, libc::SOCK_STREAM, 0, fds.as_mut_ptr()) };
     assert_eq!(rc, 0);
     let session = this.session_;
-    // SAFETY: tor is live for the whole test and only used on the session thread
-    let tor_ptr = unsafe { shim::AssertSend::new(tor) };
-    // SAFETY: session is live for the whole test and only used on its own session thread
-    let session_ptr = unsafe { shim::AssertSend::new(session) };
-    let (tx, rx) = mpsc::channel::<shim::AssertSend<shim::SharedPtr<dyn tr_peerMsgs__virtual>>>();
+    // the torrent is re-resolved by id on the session thread (run_for_torrent); the session is an inert SessionPtr
+    // SAFETY: tor is the live torrent of this test
+    let tor_id = unsafe { (*tor).id() };
+    let session_ptr = crate::session::SessionPtr::new(session);
+    let (tx, rx) = mpsc::channel::<()>();
     let fd = fds[0];
+    let key = fd as usize;
     // Everything that touches libevent objects (timers, the io) runs on the session thread, as in the daemon.
-    // SAFETY: session is live for the whole test.
-    unsafe {
-        tr_session::run_in_session_thread(
-            session,
-            move |(tor_ptr, session_ptr, tx): (shim::AssertSend<*mut tr_torrent>, shim::AssertSend<*mut tr_session>, mpsc::Sender<shim::AssertSend<shim::SharedPtr<dyn tr_peerMsgs__virtual>>>)| {
-                let (tor, session) = (tor_ptr.into_inner(), session_ptr.into_inner());
+    run_for_torrent(session, tor_id, move |tor| {
+                let session = session_ptr.get();
                 let addr = tr_socket_address::from_string(b"127.0.0.1:51413").unwrap();
                 let info = shim::make_shared(tr_peer_info::new__2(addr.address().clone(), 0, TR_PEER_FROM_INCOMING, Box::new(|| tr_port::from_host(51413))));
                 // SAFETY: session and tor are live; the io is owned by the peer msgs created below.
@@ -63,12 +66,10 @@ fn ltep_handshake_v_via_socketpair(this: &mut SessionTest, tor: *mut tr_torrent)
                     (*io.get()).set_supports_ltep(true);
                     <dyn tr_peerMsgs__virtual>::create(&mut *tor, info, io, [0u8; 20], None, std::ptr::null_mut())
                 };
-                tx.send(shim::AssertSend::new(msgs)).unwrap();
-            },
-            ((tor_ptr, session_ptr, tx),),
-        );
-    }
-    let msgs = rx.recv_timeout(std::time::Duration::from_secs(10)).expect("peer msgs created on the session thread");
+                HELD_MSGS.with(|h| h.borrow_mut().insert(key, msgs));
+                tx.send(()).unwrap();
+    });
+    rx.recv_timeout(std::time::Duration::from_secs(10)).expect("peer msgs created on the session thread");
 
     // read the first length-prefixed message off the other end of the socket pair
     let mut got: Vec<u8> = Vec::new();
@@ -110,10 +111,10 @@ fn ltep_handshake_v_via_socketpair(this: &mut SessionTest, tor: *mut tr_torrent)
     let (done_tx, done_rx) = mpsc::channel::<()>();
     // SAFETY: session is live for the whole test.
     unsafe {
-        tr_session::run_in_session_thread(session, move |(msgs, done_tx): (shim::AssertSend<shim::SharedPtr<dyn tr_peerMsgs__virtual>>, mpsc::Sender<()>)| {
-            drop(msgs);
+        tr_session::run_in_session_thread(session, move || {
+            drop(HELD_MSGS.with(|h| h.borrow_mut().remove(&key)));
             done_tx.send(()).unwrap();
-        }, ((msgs, done_tx),));
+        }, ());
     }
     done_rx.recv_timeout(std::time::Duration::from_secs(10)).expect("peer msgs dropped on the session thread");
     // SAFETY: fds[1] is our end of the pair and is closed once.
@@ -242,15 +243,13 @@ fn bug04_feed(this: &mut SessionTest, tor: *mut tr_torrent, fext: bool, active: 
     let fd = theirs.into_raw_fd();
     let id = BUG04_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let session = this.session_;
-    let (tx, rx) = mpsc::channel::<shim::AssertSend<shim::SharedPtr<dyn tr_peerMsgs__virtual>>>();
-    // SAFETY: tor and session are live for the whole test and are only used on the session thread; the rest is plain data
-    let args = unsafe { shim::AssertSend::new((tor, session, tx, fd, fext, active, id)) };
-    // SAFETY: session is live for the whole test; everything touching libevent objects runs on its thread.
-    unsafe {
-        tr_session::run_in_session_thread(
-            session,
-            move |args: shim::AssertSend<(*mut tr_torrent, *mut tr_session, mpsc::Sender<shim::AssertSend<shim::SharedPtr<dyn tr_peerMsgs__virtual>>>, i32, bool, Option<u32>, usize)>| {
-                let (tor, session, tx, fd, fext, active, id) = args.into_inner();
+    let (tx, rx) = mpsc::channel::<()>();
+    // the torrent is re-resolved by id on the session thread; everything touching libevent objects runs there
+    // SAFETY: tor is the live torrent of this test
+    let tor_id = unsafe { (*tor).id() };
+    let session_ptr = crate::session::SessionPtr::new(session);
+    run_for_torrent(session, tor_id, move |tor| {
+                let session = session_ptr.get();
                 let addr = tr_socket_address::from_string(b"127.0.0.1:51413").unwrap();
                 let info = shim::make_shared(tr_peer_info::new__2(addr.address().clone(), 0, TR_PEER_FROM_INCOMING, Box::new(|| tr_port::from_host(51413))));
                 // SAFETY: session and tor are live, io is owned by the peer msgs created here, and the msgs object is the tr_peerMsgsImpl just created, used on the session thread.
@@ -266,31 +265,27 @@ fn bug04_feed(this: &mut SessionTest, tor: *mut tr_torrent, fext: bool, active: 
                     }
                     m
                 };
-                tx.send(shim::AssertSend::new(msgs)).unwrap();
-            },
-            (args,),
-        );
-    }
-    let msgs = rx.recv_timeout(std::time::Duration::from_secs(10)).expect("peer msgs created on the session thread");
+                HELD_MSGS.with(|h| h.borrow_mut().insert(id, msgs));
+                tx.send(()).unwrap();
+    });
+    rx.recv_timeout(std::time::Duration::from_secs(10)).expect("peer msgs created on the session thread");
     (&ours).write_all(wire).unwrap();
     std::thread::sleep(std::time::Duration::from_millis(900));
 
     let (otx, orx) = mpsc::channel::<(usize, bool, bool)>();
-    // SAFETY: msgs is created, read and dropped only on the session thread; the test thread just carries it
-    let probe = unsafe { shim::AssertSend::new((msgs, otx, active)) };
-    // SAFETY: session is live for the whole test; msgs is live and read only on the session thread.
+    // SAFETY: session is live for the whole test; msgs is parked on, read on and dropped on the session thread only.
     unsafe {
         tr_session::run_in_session_thread(
             session,
-            move |probe: shim::AssertSend<(shim::AssertSend<shim::SharedPtr<dyn tr_peerMsgs__virtual>>, mpsc::Sender<(usize, bool, bool)>, Option<u32>)>| {
-                let (msgs, otx, active) = probe.into_inner();
-                let msgs = msgs.into_inner();
-                let imp = &*(msgs.get_unsized() as *mut tr_peerMsgsImpl);
+            move || {
+                let msgs = HELD_MSGS.with(|h| h.borrow_mut().remove(&id)).expect("peer msgs parked on the session thread");
+                // SAFETY: msgs is the tr_peerMsgsImpl created above, alive until the drop below, used on the session thread.
+                let imp = unsafe { &*(msgs.get_unsized() as *mut tr_peerMsgsImpl) };
                 let left = active.is_some_and(|b| imp.base.base.active_requests.test(b as usize));
                 otx.send((imp.has().count(), left, imp.can_send_ut_pex())).unwrap();
                 drop(msgs);
             },
-            (probe,),
+            (),
         );
     }
     let (have_count, active_left, ut_pex_sendable) = orx.recv_timeout(std::time::Duration::from_secs(10)).expect("probe ran");

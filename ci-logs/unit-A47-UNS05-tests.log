@@ -1,0 +1,128 @@
++ cargo build --workspace --all-targets
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling utils v0.1.0 (/w/crates/utils)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+   Compiling difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 37.29s
++ cargo clippy --all-targets -- -D warnings
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+    Checking utils v0.1.0 (/w/crates/utils)
+    Checking daemon v0.1.0 (/w/crates/daemon)
+    Checking difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.44s
++ cargo fmt --all -- --check
++ cargo test -p libtransmission --lib -- --test-threads=1 peer_mgr peer_io peer_msgs handshake ip_cache announcer_udp tr_peer_info shim::ptr
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 106 tests
+test announcer_udp::bug24_tests::bug24_dns_lookup_runs_on_the_resolver_not_the_mediator ... ok
+test announcer_udp::bug25_tests::bug25_connect_error_fails_only_the_requests_of_that_family ... ok
+test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... ok
+test announcer_udp::bug43b_tests::bug43b_tracker_sendto_takes_a_slice ... ok
+test peer_io::p6_utp_drained_tests::SessionTest_p6_ub_peer_io_001_pulse_read_calls_utp_read_drained ... ok
+test peer_io::p6_utp_drained_tests::SessionTest_p6_ub_peer_io_001_pulse_read_with_empty_inbuf_does_not_call_utp_read_drained ... ok
+test peer_io::p6_utp_drained_tests::SessionTest_p6_ub_peer_io_001_tcp_try_read_survives_io_freed_in_can_read ... ok
+test shim::ptr::tests::assert_send_crosses_threads ... ok
+test shim::ptr::tests::box_cyclic_keeps_address_and_weak_expired_inside ... ok
+test shim::ptr::tests::deleter_runs_once_after_last_owner ... ok
+test shim::ptr::tests::dyn_pointee ... ok
+test shim::ptr::tests::enable_shared_from_this ... ok
+test shim::ptr::tests::from_box_dyn_pointee ... ok
+test shim::ptr::tests::from_box_keeps_address ... ok
+test shim::ptr::tests::from_box_owns_value ... ok
+test shim::ptr::tests::into_arc_rejects_box - should panic ... ok
+test shim::ptr::tests::into_arc_rejects_deleter - should panic ... ok
+test shim::ptr::tests::shared_and_weak ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackNoneSuccessful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv4Successful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv6Successful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceDualStack ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceIPv4 ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceIPv6 ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canDestructCleanlyEvenWhenBusy ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canHandleConnectError ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canHandleScrapeError ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canInstantiate ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canMultiScrape ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canScrape ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_handleMessageReturnsFalseOnInvalidMessage ... ok
+test tests::announcer_udp_test::bug69_announcer_udp_fixture_holds_the_global_state_lock ... ok
+test tests::handshake_test::HandshakeTest_incomingEncrypted ... ok
+test tests::handshake_test::HandshakeTest_incomingEncryptedUnknownInfoHash ... ok
+test tests::handshake_test::HandshakeTest_incomingPlaintext ... ok
+test tests::handshake_test::HandshakeTest_incomingPlaintextUnknownInfoHash ... ok
+test tests::handshake_test::HandshakeTest_outgoingEncrypted ... ok
+test tests::handshake_test::HandshakeTest_outgoingPlaintext ... ok
+test tests::handshake_test::HandshakeTest_padLenFromBufferSizeNoWrap ... ok
+test tests::ip_cache_test::IPCacheTest_bindAddr ... ok
+test tests::ip_cache_test::IPCacheTest_globalSourceIPv4 ... ok
+test tests::ip_cache_test::IPCacheTest_globalSourceIPv6 ... ok
+test tests::ip_cache_test::IPCacheTest_onResponseIPQuery ... ok
+test tests::ip_cache_test::IPCacheTest_setGlobalAddr ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestBlockAfterBlockCompleted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestPieceAfterPieceCompleted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestPiecesThatAreNotWanted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestPiecesThatClientHas ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestSameBlockTwice ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestTooManyBlocks ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotBadPieceResetsPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotBitfieldIncrementsReplication ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotBlockResortsPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotChokeResetsRequestedBlocks ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotHaveAllDoesNotAffectOrder ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotHaveIncrementsReplication ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotRejectResetsBlock ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotRejectResortsPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_onlyRequestBlocksThePeerHas ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_peerDisconnectDecrementsReplication ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_prefersHighPriorityPieces ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_prefersNearlyCompletePieces ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_prefersRarerPieces ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_requestOverFullyRequestedPieceDoesNotUnwrapEmptySet ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_sentCancelResetsBlocks ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_sentRequestsResortsPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_sequentialDownload ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_sequentialDownloadFromPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_sequentialDownloadFromPieceResortsCandidates ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_setFileWantedUpdatesCandidateListAdd ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_setFileWantedUpdatesCandidateListAddHad ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_setFileWantedUpdatesCandidateListRemove ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_settingPriorityResortsCandidates ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_settingSequentialDownloadResortsCandidates ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrent ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentDeselected2ConsecutivePieces ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentDeselectedPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentGot2ConsectutiveBadPieces ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentGotBadPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentGotBadPieceSurroundingCompleted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentPartiallyCompleted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentPartiallyCompletedPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentPartiallyWanted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentPreviouslyCompletedPieceCorrupted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentSelected2ConsecutivePieces ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentSelectedPiece ... ok
+test tests::peer_mgr_wishlist_test::SessionTest_a11_bug02_known_peer_from_count_after_prune ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsBlockRangeInPiece ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsHaveIndexCapWithoutMetainfo ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsLtepPortAndExtId ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsMessageLenCapped ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsMetadataPieceNoOverflow ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsPieceIndexInRange ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsRequestEndNoWrap ... ok
+test tests::peer_msgs_test::PeerMsgs_placeholder ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_fext_reject_offset_outside_piece ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_have_huge_without_metainfo ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_ltep_port_and_ids_out_of_range ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_message_length_cap ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_piece_index_and_offset_outside_piece ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_ut_metadata_piece_overflow ... ok
+test tests::peer_msgs_test::SessionTest_bug38_entry_bitfield_payload_slice_path ... ok
+test tests::peer_msgs_test::SessionTest_bug38_entry_piece_payload_slice_path ... ok
+test tests::peer_msgs_test::SessionTest_phase4_ltep_handshake_v_is_static_text ... ok
+test tests::tr_peer_info_test::PeerInfoTest_mergeConnectable ... ok
+test tests::tr_peer_info_test::PeerInfoTest_updateCanonicalPriority ... ok
+
+test result: ok. 106 passed; 0 failed; 0 ignored; 0 measured; 974 filtered out; finished in 35.63s
+
++ exit 0
