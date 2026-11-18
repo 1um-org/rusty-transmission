@@ -8786,10 +8786,18 @@ pub unsafe fn addTorrent(&mut self, tor: *mut tr_torrent) {
 #[cfg(test)]
 pub(crate) mod bug14_tests {
     use super::*;
-    use std::sync::Mutex;
+    use std::sync::{MutexGuard, PoisonError};
 
-    // the log queue is process-global: these tests take turns and filter by their own marker
-    pub(crate) static LOG_TURN: Mutex<()> = Mutex::new(());
+    // [BUG-69] the log level/queue are process-global: these tests take turns on the one shared
+    // `global_state_lock` (the same lock every other log-state test holds) and filter by their own marker.
+    // `lock()` keeps the old `LOG_TURN.lock().unwrap_or_else(..)` call shape for stats.rs.
+    pub(crate) struct LogTurn;
+    pub(crate) static LOG_TURN: LogTurn = LogTurn;
+    impl LogTurn {
+        pub(crate) fn lock(&self) -> Result<MutexGuard<'static, ()>, PoisonError<MutexGuard<'static, ()>>> {
+            Ok(crate::shim::gtest::global_state_lock())
+        }
+    }
 
     fn tmp_dir(label: &str) -> String {
         let d = std::env::temp_dir().join(format!("bug14-{}-{}", label, std::process::id()));
@@ -8851,6 +8859,8 @@ pub(crate) mod bug14_tests {
     // SESSION-B1
     #[test]
     fn rebind_same_port_drops_old_listener_first() {
+        // [BUG-69] session init/close change the process-global log level and queue
+        let _turn = LOG_TURN.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tmp_dir("b1");
         let port = free_port();
         let settings = quiet_settings(&dir, port);

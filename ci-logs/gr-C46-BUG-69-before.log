@@ -1,0 +1,112 @@
+== round 1
+test session::bug14_tests::invalid_default_trackers_keeps_old_string_and_warns ... FAILED
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... FAILED
+test session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad ... FAILED
+thread 'session::bug14_tests::invalid_default_trackers_keeps_old_string_and_warns' (10) panicked at crates/libtransmission/src/session.rs:8887:9:
+thread 'tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript' (36) panicked at crates/libtransmission/src/tests/port_forwarding_natpmp_test.rs:258:5:
+thread 'session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad' (8) panicked at crates/libtransmission/src/session.rs:8930:9:
+test result: FAILED. 8 passed; 3 failed; 0 ignored; 0 measured; 1067 filtered out; finished in 1.98s
+== round 2
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... FAILED
+thread 'tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript' (36) panicked at crates/libtransmission/src/tests/port_forwarding_natpmp_test.rs:258:5:
+test result: FAILED. 10 passed; 1 failed; 0 ignored; 0 measured; 1067 filtered out; finished in 1.85s
+== round 3
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... FAILED
+thread 'tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript' (36) panicked at crates/libtransmission/src/tests/port_forwarding_natpmp_test.rs:258:5:
+test result: FAILED. 10 passed; 1 failed; 0 ignored; 0 measured; 1067 filtered out; finished in 1.86s
+== round 4
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... FAILED
+thread 'tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript' (36) panicked at crates/libtransmission/src/tests/port_forwarding_natpmp_test.rs:258:5:
+test result: FAILED. 10 passed; 1 failed; 0 ignored; 0 measured; 1067 filtered out; finished in 1.86s
+== round 5
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... FAILED
+test session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad ... FAILED
+thread 'tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript' (36) panicked at crates/libtransmission/src/tests/port_forwarding_natpmp_test.rs:258:5:
+thread 'session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad' (8) panicked at crates/libtransmission/src/session.rs:8930:9:
+test result: FAILED. 9 passed; 2 failed; 0 ignored; 0 measured; 1067 filtered out; finished in 1.85s
+== round 6
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... FAILED
+[2026-11-18T18:14:20.199+0000] ip_cache.rs:test session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad ... FAILED
+thread 'tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript' (17) panicked at crates/libtransmission/src/tests/port_forwarding_natpmp_test.rs:258:5:
+thread 'session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad' (8) panicked at crates/libtransmission/src/session.rs:8930:9:
+test result: FAILED. 9 passed; 2 failed; 0 ignored; 0 measured; 1067 filtered out; finished in 1.80s
+== round 7
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... FAILED
+test session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad ... FAILED
+thread 'tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript' (19) panicked at crates/libtransmission/src/tests/port_forwarding_natpmp_test.rs:258:5:
+thread 'session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad' (8) panicked at crates/libtransmission/src/session.rs:8930:9:
+test result: FAILED. 9 passed; 2 failed; 0 ignored; 0 measured; 1067 filtered out; finished in 1.96s
+== round 8
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... FAILED
+test session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad ... FAILED
+thread 'tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript' (17) panicked at crates/libtransmission/src/tests/port_forwarding_natpmp_test.rs:258:5:
+thread 'session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad' (8) panicked at crates/libtransmission/src/session.rs:8930:9:
+test result: FAILED. 9 passed; 2 failed; 0 ignored; 0 measured; 1067 filtered out; finished in 1.80s
+== round 9
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... FAILED
+test session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad ... FAILED
+thread 'tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript' (36) panicked at crates/libtransmission/src/tests/port_forwarding_natpmp_test.rs:258:5:
+thread 'session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad' (8) panicked at crates/libtransmission/src/session.rs:8930:9:
+test result: FAILED. 9 passed; 2 failed; 0 ignored; 0 measured; 1067 filtered out; finished in 1.91s
+== round 10
+test session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad ... FAILED
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... FAILED
+thread 'session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad' (8) panicked at crates/libtransmission/src/session.rs:8930:9:
+thread 'tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript' (36) panicked at crates/libtransmission/src/tests/port_forwarding_natpmp_test.rs:258:5:
+test result: FAILED. 9 passed; 2 failed; 0 ignored; 0 measured; 1067 filtered out; finished in 1.86s
+== round 11
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... FAILED
+test session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad ... FAILED
+thread 'tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript' (17) panicked at crates/libtransmission/src/tests/port_forwarding_natpmp_test.rs:258:5:
+thread 'session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad' (8) panicked at crates/libtransmission/src/session.rs:8930:9:
+test result: FAILED. 9 passed; 2 failed; 0 ignored; 0 measured; 1067 filtered out; finished in 1.86s
+== round 12
+test session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad ... FAILED
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... FAILED
+thread 'session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad' (8) panicked at crates/libtransmission/src/session.rs:8930:9:
+thread 'tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript' (36) panicked at crates/libtransmission/src/tests/port_forwarding_natpmp_test.rs:258:5:
+test result: FAILED. 9 passed; 2 failed; 0 ignored; 0 measured; 1067 filtered out; finished in 1.83s
+== round 13
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... FAILED
+test session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad ... FAILED
+thread 'tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript' (17) panicked at crates/libtransmission/src/tests/port_forwarding_natpmp_test.rs:258:5:
+thread 'session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad' (8) panicked at crates/libtransmission/src/session.rs:8930:9:
+test result: FAILED. 9 passed; 2 failed; 0 ignored; 0 measured; 1067 filtered out; finished in 1.80s
+== round 14
+test session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad ... FAILED
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... FAILED
+thread 'session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad' (8) panicked at crates/libtransmission/src/session.rs:8930:9:
+thread 'tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript' (36) panicked at crates/libtransmission/src/tests/port_forwarding_natpmp_test.rs:258:5:
+test result: FAILED. 9 passed; 2 failed; 0 ignored; 0 measured; 1067 filtered out; finished in 1.83s
+== round 15
+test session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad ... FAILED
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... FAILED
+thread 'session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad' (8) panicked at crates/libtransmission/src/session.rs:8930:9:
+thread 'tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript' (36) panicked at crates/libtransmission/src/tests/port_forwarding_natpmp_test.rs:258:5:
+test result: FAILED. 9 passed; 2 failed; 0 ignored; 0 measured; 1067 filtered out; finished in 1.85s
+== round 16
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... FAILED
+thread 'tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript' (36) panicked at crates/libtransmission/src/tests/port_forwarding_natpmp_test.rs:258:5:
+test result: FAILED. 10 passed; 1 failed; 0 ignored; 0 measured; 1067 filtered out; finished in 1.81s
+== round 17
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... FAILED
+test session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad ... FAILED
+thread 'tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript' (17) panicked at crates/libtransmission/src/tests/port_forwarding_natpmp_test.rs:258:5:
+thread 'session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad' (8) panicked at crates/libtransmission/src/session.rs:8930:9:
+test result: FAILED. 9 passed; 2 failed; 0 ignored; 0 measured; 1067 filtered out; finished in 1.86s
+== round 18
+test session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad ... FAILED
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... FAILED
+thread 'session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad' (8) panicked at crates/libtransmission/src/session.rs:8930:9:
+thread 'tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript' (36) panicked at crates/libtransmission/src/tests/port_forwarding_natpmp_test.rs:258:5:
+test result: FAILED. 9 passed; 2 failed; 0 ignored; 0 measured; 1067 filtered out; finished in 1.96s
+== round 19
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... FAILED
+thread 'tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript' (36) panicked at crates/libtransmission/src/tests/port_forwarding_natpmp_test.rs:258:5:
+test result: FAILED. 10 passed; 1 failed; 0 ignored; 0 measured; 1067 filtered out; finished in 1.96s
+== round 20
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... FAILED
+test session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad ... FAILED
+thread 'tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript' (17) panicked at crates/libtransmission/src/tests/port_forwarding_natpmp_test.rs:258:5:
+thread 'session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad' (8) panicked at crates/libtransmission/src/session.rs:8930:9:
+test result: FAILED. 9 passed; 2 failed; 0 ignored; 0 measured; 1067 filtered out; finished in 1.91s
