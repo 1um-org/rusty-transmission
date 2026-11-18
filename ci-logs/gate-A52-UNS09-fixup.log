@@ -1,0 +1,9 @@
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+   Compiling difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 20.05s
+    Checking daemon v0.1.0 (/w/crates/daemon)
+    Checking difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.93s
+FMTOK
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+OK crates/libtransmission/src/peer_io.rs (2 sections, 1206 lines)

@@ -18,3 +18,7 @@ New code comments tagged `UNS-09a:` (not `[deviation:]`) for: handle enum replac
 
 ## Tests (container, -- --test-threads=4)
 lib `peer_io` 3, `peer_socket` 4, `handshake_test` 7, `peer_msgs_test` 17, `utp` 4: all pass. build --workspace --all-targets, clippy -D warnings, fmt --check, line-check (peer_socket, peer_io) clean. Logs in ci-logs/*-A52-UNS09*.log.
+
+## Review fix-up
+- `new()` is back to `Box::into_raw` / `set_socket` via the raw pointer / `Box::from_raw` (two SAFETY-commented unsafe blocks restored), so the pointer registered with libevent/libutp comes from the final allocation (Stacked Borrows: a Box move would invalidate it). peer_io unsafe count: +2 versus the first UNS-09a cut (see count below). `// [deviation: peer_io.122]` tag restored above `write()`.
+peer_io unsafe lines (grep -c unsafe): 44 before fix-up, 46 after.

@@ -273,7 +273,8 @@ self.read_bytes(std::slice::from_mut(setme));
 //|     void write(libtransmission::BufferReader<T>& buf, bool is_piece_data)
 //|     {
 impl tr_peerIo {
-    // UNS-09a:
+    // [deviation: peer_io.122]
+    // UNS-09a: (tag restored after the first cut).
     pub fn write(&mut self, buf: &mut dyn BufferReader<u8>, is_piece_data: bool) {
 //|         auto const n_bytes = std::size(buf);
 let n_bytes = buf.size();
@@ -895,7 +896,7 @@ fn get_desired_output_buffer_size(io: &tr_peerIo, now: u64) -> usize {
 //| {
 impl tr_peerIo {
     fn new(session: *mut tr_session, socket: tr_peer_socket, parent_bandwidth: Option<&tr_bandwidth>, info_hash: Option<&tr_sha1_digest_t>, is_incoming: bool, client_is_seed: bool) -> Box<Self> {
-        let mut this = Box::new(Self {
+        let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
             weak_this: shim::WeakPtr::new(),
             filter_: Default::default(),
             n_decrypt_remain_: None,
@@ -921,12 +922,13 @@ impl tr_peerIo {
             dht_supported_: false,
             extended_protocol_supported_: false,
             fast_extension_supported_: false,
-        });
+        }));
 //|     set_socket(std::move(socket));
-        // UNS-09a: the object lives in its Box (a stable address) while the socket's events and userdata are registered; the Box is moved into the shared pointer, never copied out.
-        this.set_socket(socket);
+        // SAFETY: this_ptr was just allocated by Box::into_raw and is not freed before the end of this constructor; the pointer registered with libevent/libutp is derived from the final allocation (no Box move after set_socket).
+        unsafe { (*this_ptr).set_socket(socket); }
 //| }
-        this
+        // SAFETY: this_ptr came from Box::into_raw above and is turned back into the returned Box exactly once.
+        unsafe { Box::from_raw(this_ptr) }
     }
 }
 //|
