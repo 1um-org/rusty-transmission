@@ -122,6 +122,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Design: what BUG-10/11a-c/12, UNS-05/07 left: raw-receiver `pub unsafe fn`s (DEV torrent.557) become `&mut self` with re-entrant calls moved to the deferred-event list; `verify_done_callback_` plain call (S9); `tr_torrent::init` split (load-resume, dirs, announcer-register, start-decision).
 - Where: `torrent.rs:1972-1983, 3771-3824, 4176-4319, 4639-4890, 6142-6152, 7483-7553`.
 - Medium-high (observer ordering) · GS, GRPC, torrent/move/rename/resume tests, signal-order trace diff, new session-less Miri tests (M-17..M-21) · BUG-11c, UNS-07 · n · sonnet · L
+- Status (A56, D-6220): done for torrent.rs: `set_queue_position` is `&mut self`; `set_metainfo` split with `set_metainfo_raw`; `init` split into four steps; `verify_done_callback_` take/restore helpers; 29 unsafe sites removed (torrent.rs 234 -> 205). Deferred: the four segment-raw receivers (announcer/session re-entry, RW-19/RW-20); `set_metainfo` callers in torrent_magnet.rs (after UNS-11); BUG-11c wishlist-mediator in peer_mgr.rs (track B).
 
 ### RW-17 session C-API takes references (session rewrite 1; SESSION-B2 step 2)
 - Design: fns take `&tr_session`/`&mut tr_session`; one `set_in_session_thread(s, impl FnOnce(&mut Settings)+Send)` replaces the four toggle copies and off-thread writes; `tr_sessionInit` returns an owning handle, `tr_sessionClose` consumes it; removes BUG-55a markers.
