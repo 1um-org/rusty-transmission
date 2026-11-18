@@ -315,29 +315,29 @@ TEST_F!(UtilsTest, trParseNumberRange, |this| {
     };
 //|
 //|     auto numbers = tr_num_parse_range("1-10,13,16-19"sv);
-    let mut numbers = tr_num_parse_range(sv!("1-10,13,16-19"));
+    let mut numbers = tr_num_parse_range(sv!("1-10,13,16-19"), usize::MAX);
 //|     EXPECT_EQ(std::string("1 2 3 4 5 6 7 8 9 10 13 16 17 18 19 "), tostring(numbers));
     EXPECT_EQ!(b"1 2 3 4 5 6 7 8 9 10 13 16 17 18 19 ".to_vec(), tostring(&numbers));
 //|
 //|     numbers = tr_num_parse_range("1-5,3-7,2-6"sv);
-    numbers = tr_num_parse_range(sv!("1-5,3-7,2-6"));
+    numbers = tr_num_parse_range(sv!("1-5,3-7,2-6"), usize::MAX);
 //|     EXPECT_EQ(std::string("1 2 3 4 5 6 7 "), tostring(numbers));
     EXPECT_EQ!(b"1 2 3 4 5 6 7 ".to_vec(), tostring(&numbers));
 //|
 //|     numbers = tr_num_parse_range("1-Hello"sv);
-    numbers = tr_num_parse_range(sv!("1-Hello"));
+    numbers = tr_num_parse_range(sv!("1-Hello"), usize::MAX);
 //|     auto const empty_string = std::string{};
     let empty_string: Vec<u8> = Vec::new();
 //|     EXPECT_EQ(empty_string, tostring(numbers));
     EXPECT_EQ!(empty_string, tostring(&numbers));
 //|
 //|     numbers = tr_num_parse_range("1-"sv);
-    numbers = tr_num_parse_range(sv!("1-"));
+    numbers = tr_num_parse_range(sv!("1-"), usize::MAX);
 //|     EXPECT_EQ(empty_string, tostring(numbers));
     EXPECT_EQ!(empty_string, tostring(&numbers));
 //|
 //|     numbers = tr_num_parse_range("Hello"sv);
-    numbers = tr_num_parse_range(sv!("Hello"));
+    numbers = tr_num_parse_range(sv!("Hello"), usize::MAX);
 //|     EXPECT_EQ(empty_string, tostring(numbers));
     EXPECT_EQ!(empty_string, tostring(&numbers));
 //| }
@@ -606,5 +606,117 @@ TEST!(Utils, bug41_every_mime_suffix_maps_to_its_type, {
         filename.extend_from_slice(entry.suffix);
         let expected: &[u8] = if entry.mime_type == sv!("application/mp4") { sv!("video/mp4") } else { entry.mime_type };
         EXPECT_EQ!(expected, tr_get_mime_type_for_filename(&filename));
+    }
+});
+
+// ---- Rust-only section: BUG-44 regression tests (A12-B2, A12-B5, A12-B6, A12-B7, A12-B16, UB-utils-002), not translated from upstream.
+fn bug44_scratch_dir(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("bug44-{}-{}", std::process::id(), name));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    return std::fs::canonicalize(&dir).unwrap();
+}
+
+fn bug44_path_bytes(p: &std::path::Path) -> Vec<u8> {
+    use std::os::unix::ffi::OsStrExt;
+    return p.as_os_str().as_bytes().to_vec();
+}
+
+// A12-B2: the fixed-point text of a huge value puts '.' near the end of the 128-byte buffer and a negative
+// decimal_places used to index before or far past it; both now return the (finite) truncated value.
+TEST!(Utils, bug44_truncd_huge_value_and_negative_places, {
+    EXPECT_EQ!(1.5e125f64, tr_truncd(1.5e125, 2));
+    EXPECT_EQ!(-1.5e125f64, tr_truncd(-1.5e125, 2));
+    EXPECT_EQ!(1.0f64, tr_truncd(1.0, -3));
+    EXPECT_EQ!(1000.0f64, tr_truncd(1000.25, -1));
+    EXPECT_EQ!(3.0f64, tr_truncd(3.75, i32::MIN));
+});
+
+// A12-B5: a failed rename (the target is a directory) leaves no `.tmp.XXXXXX` file behind.
+TEST!(Utils, bug44_file_save_removes_temp_file_on_failure, {
+    let dir = bug44_scratch_dir("save-fail");
+    let target = dir.join("target");
+    std::fs::create_dir(&target).unwrap();
+    std::fs::write(target.join("keep"), b"x").unwrap();
+    let mut error = tr_error::new();
+    EXPECT_FALSE!(tr_file_save(&bug44_path_bytes(&target), sv!("contents"), Some(&mut error)));
+    EXPECT_TRUE!(error.operator_bool());
+    let leftovers: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).filter(|n| n.contains(".tmp.")).collect();
+    EXPECT_TRUE!(leftovers.is_empty(); format!("{:?}", leftovers));
+    let _ = std::fs::remove_dir_all(&dir);
+});
+
+// A12-B5: the saved file gets 0666 minus the umask from the kernel (no process-wide umask(0) window).
+TEST!(Utils, bug44_file_save_mode_follows_umask, {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = bug44_scratch_dir("save-mode");
+    let file = dir.join("saved.txt");
+    let mut error = tr_error::new();
+    EXPECT_TRUE!(tr_file_save(&bug44_path_bytes(&file), sv!("contents"), Some(&mut error)));
+    EXPECT_FALSE!(error.operator_bool(); error);
+    let mode = std::fs::metadata(&file).unwrap().permissions().mode() & 0o777;
+    EXPECT_EQ!(0o600, mode & 0o600);
+    EXPECT_EQ!(0, mode & 0o111);
+    EXPECT_EQ!(sv!("contents").to_vec(), std::fs::read(&file).unwrap());
+    let _ = std::fs::remove_dir_all(&dir);
+});
+
+// A12-B6: a stale error in the caller's tr_error does not make a good read fail.
+TEST!(Utils, bug44_file_read_ignores_stale_error, {
+    let dir = bug44_scratch_dir("read-stale");
+    let file = dir.join("data.txt");
+    std::fs::write(&file, b"hello").unwrap();
+    let mut error = tr_error::new();
+    error.set_from_errno(libc::ENOENT);
+    let mut buf: Vec<u8> = Vec::new();
+    EXPECT_TRUE!(tr_file_read(&bug44_path_bytes(&file), &mut buf, Some(&mut error)));
+    EXPECT_EQ!(sv!("hello").to_vec(), buf);
+    let _ = std::fs::remove_dir_all(&dir);
+});
+
+// UB-utils-002: only the exact sentinels map to the none / infinity texts.
+TEST!(Utils, bug44_strratio_exact_sentinels, {
+    EXPECT_EQ!(b"None".to_vec(), tr_strratio(-1.0, sv!("None"), sv!("Inf")));
+    EXPECT_EQ!(b"Inf".to_vec(), tr_strratio(-2.0, sv!("None"), sv!("Inf")));
+    EXPECT_NE!(b"None".to_vec(), tr_strratio(-1.5, sv!("None"), sv!("Inf")));
+    EXPECT_NE!(b"Inf".to_vec(), tr_strratio(-2.5, sv!("None"), sv!("Inf")));
+    EXPECT_NE!(b"None".to_vec(), tr_strratio(-1.25, sv!("None"), sv!("Inf")));
+});
+
+// A12-B7 (type-level: tr_num_parse_range takes a cap): a malformed fragment anywhere empties the result.
+TEST!(Utils, bug44_num_parse_range_rejects_malformed_fragment, {
+    EXPECT_TRUE!(tr_num_parse_range(sv!("1-3,x"), usize::MAX).is_empty());
+    EXPECT_TRUE!(tr_num_parse_range(sv!("1-5,,7"), usize::MAX).is_empty());
+    EXPECT_TRUE!(tr_num_parse_range(sv!("1,2-"), usize::MAX).is_empty());
+    EXPECT_EQ!(vec![1, 2, 3, 7], tr_num_parse_range(sv!("1-3,7"), usize::MAX));
+    EXPECT_EQ!(vec![1], tr_num_parse_range(sv!("1,"), usize::MAX));
+});
+
+// A12-B7 (type-level): the expansion is capped, so `1-2147483647` cannot allocate gigabytes.
+TEST!(Utils, bug44_num_parse_range_caps_expansion, {
+    EXPECT_TRUE!(tr_num_parse_range(sv!("1-2147483647"), 1 << 20).is_empty());
+    EXPECT_TRUE!(tr_num_parse_range(sv!("-2147483648-2147483647"), 1 << 20).is_empty());
+    EXPECT_EQ!(vec![1, 2, 3, 4], tr_num_parse_range(sv!("1-4"), 4));
+    EXPECT_TRUE!(tr_num_parse_range(sv!("1-4,5"), 4).is_empty());
+    EXPECT_EQ!(vec![-1], tr_num_parse_range(sv!("-1"), 1));
+});
+
+// A12-B16 (type-level: tr_strerror returns owned bytes): same text as strerror, and well-formed from many threads.
+TEST!(Utils, bug44_strerror_owned_and_thread_safe, {
+    EXPECT_EQ!(sv!("No such file or directory").to_vec(), tr_strerror(libc::ENOENT));
+    let unknown = tr_strerror(9999);
+    EXPECT_TRUE!(unknown.starts_with(b"Unknown error"); String::from_utf8_lossy(&unknown));
+    let threads: Vec<_> = (0..8)
+        .map(|_| {
+            std::thread::spawn(move || {
+                for _ in 0..10_000 {
+                    assert_eq!(tr_strerror(9999), b"Unknown error 9999".to_vec());
+                    assert_eq!(tr_strerror(libc::EACCES), b"Permission denied".to_vec());
+                }
+            })
+        })
+        .collect();
+    for t in threads {
+        EXPECT_TRUE!(t.join().is_ok());
     }
 });

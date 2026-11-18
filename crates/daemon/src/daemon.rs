@@ -854,9 +854,8 @@ impl tr_daemon {
         // [deviation: daemon.150] fmt::format with named arguments becomes shim::fmt_runtime with the same named fields (libraries.md §5.1); message bytes identical.
         // SAFETY: filename is a NUL-terminated path valid for this call.
         let path_sv = unsafe { shim::cstr_to_sv(filename) };
-        // SAFETY: tr_strerror returns a NUL-terminated message that stays valid for this call.
-        let error_sv = unsafe { shim::cstr_to_sv(tr_strerror(err)) };
-        let errmsg = shim::fmt_runtime(__!(b"Couldn't open '{path}': {error} ({error_code})"), &[("path", &shim::B(path_sv) as &dyn std::fmt::Display), ("error", &shim::B(error_sv) as &dyn std::fmt::Display), ("error_code", &err as &dyn std::fmt::Display)]);
+        let error_sv = tr_strerror(err);
+        let errmsg = shim::fmt_runtime(__!(b"Couldn't open '{path}': {error} ({error_code})"), &[("path", &shim::B(path_sv) as &dyn std::fmt::Display), ("error", &shim::B(&error_sv) as &dyn std::fmt::Display), ("error_code", &err as &dyn std::fmt::Display)]);
 //|         fmt::print(stderr, "{:s}\n", errmsg);
         // [deviation: daemon.150] fmt::print(stderr) becomes beprint! (libraries.md §5.1).
         beprint!("{}\n", shim::B(&errmsg));
@@ -1712,7 +1711,7 @@ impl tr_daemon {
 //|             fmt::arg("error_code", error_code));
 // [deviation: daemon.201]
             // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
-            let errmsg = libtransmission::shim::fmt_runtime(__!(b"Couldn't initialize daemon: {error} ({error_code})"), &[("error", &libtransmission::shim::B(unsafe { libtransmission::shim::cstr_to_sv(tr_strerror(error_code)) }) as &dyn std::fmt::Display), ("error_code", &error_code as &dyn std::fmt::Display)]);
+            let errmsg = libtransmission::shim::fmt_runtime(__!(b"Couldn't initialize daemon: {error} ({error_code})"), &[("error", &libtransmission::shim::B(&tr_strerror(error_code)) as &dyn std::fmt::Display), ("error_code", &error_code as &dyn std::fmt::Display)]);
 //|         printMessage(log_stream_, TR_LOG_ERROR, MyName, errmsg, __FILE__, __LINE__);
             // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
             printMessage__2(unsafe { (*this).log_stream_ }, TR_LOG_ERROR, MyName, &errmsg, file!().as_bytes(), line!() as i64);
@@ -2001,7 +2000,7 @@ impl tr_daemon {
 //|                     fmt::arg("error_code", error_code)));
 // [deviation: daemon.208]
                 // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
-                tr_logAddError!(libtransmission::shim::fmt_runtime(__!(b"Couldn't create event: {error} ({error_code})"), &[("error", &libtransmission::shim::B(unsafe { libtransmission::shim::cstr_to_sv(tr_strerror(error_code)) }) as &dyn std::fmt::Display), ("error_code", &error_code as &dyn std::fmt::Display)]));
+                tr_logAddError!(libtransmission::shim::fmt_runtime(__!(b"Couldn't create event: {error} ({error_code})"), &[("error", &libtransmission::shim::B(&tr_strerror(error_code)) as &dyn std::fmt::Display), ("error_code", &error_code as &dyn std::fmt::Display)]));
 //|             goto CLEANUP;
                 break 'CLEANUP;
 //|         }
@@ -2020,7 +2019,7 @@ impl tr_daemon {
 //|                     fmt::arg("error_code", error_code)));
 // [deviation: daemon.209]
                 // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
-                tr_logAddError!(libtransmission::shim::fmt_runtime(__!(b"Couldn't add event: {error} ({error_code})"), &[("error", &libtransmission::shim::B(unsafe { libtransmission::shim::cstr_to_sv(tr_strerror(error_code)) }) as &dyn std::fmt::Display), ("error_code", &error_code as &dyn std::fmt::Display)]));
+                tr_logAddError!(libtransmission::shim::fmt_runtime(__!(b"Couldn't add event: {error} ({error_code})"), &[("error", &libtransmission::shim::B(&tr_strerror(error_code)) as &dyn std::fmt::Display), ("error_code", &error_code as &dyn std::fmt::Display)]));
 //|             goto CLEANUP;
                 break 'CLEANUP;
 //|         }
@@ -2045,7 +2044,7 @@ impl tr_daemon {
 //|                 fmt::arg("error_code", error_code)));
 // [deviation: daemon.210]
             // SAFETY: this is the tr_daemon that start() was called on; it outlives start() and this access is not concurrent with another borrow of the same field.
-            tr_logAddError!(libtransmission::shim::fmt_runtime(__!(b"Couldn't launch daemon event loop: {error} ({error_code})"), &[("error", &libtransmission::shim::B(unsafe { libtransmission::shim::cstr_to_sv(tr_strerror(error_code)) }) as &dyn std::fmt::Display), ("error_code", &error_code as &dyn std::fmt::Display)]));
+            tr_logAddError!(libtransmission::shim::fmt_runtime(__!(b"Couldn't launch daemon event loop: {error} ({error_code})"), &[("error", &libtransmission::shim::B(&tr_strerror(error_code)) as &dyn std::fmt::Display), ("error_code", &error_code as &dyn std::fmt::Display)]));
 //|         goto CLEANUP;
             break 'CLEANUP;
 //|     }

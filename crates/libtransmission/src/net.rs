@@ -1445,8 +1445,7 @@ pub fn tr_net_strerror(err: i32) -> Vec<u8> {
 // [no-equivalent: preprocessor directive]
 //|
 //|     return std::string{ tr_strerror(err) };
-// SAFETY: tr_strerror returns a NUL-terminated message string.
-return unsafe { cstr_to_sv(tr_strerror(err)) }.to_vec();
+return tr_strerror(err);
 //|
 //| #endif
 // [no-equivalent: preprocessor directive]
@@ -2408,9 +2407,8 @@ if unsafe { libc::getifaddrs(&mut ifa) } != 0 {
 //|         auto err = errno;
 let err: i32 = errno();
 //|         tr_logAddDebug(fmt::format("Failed to retrieve interface list: {} ({})", err, tr_strerror(err)));
-// SAFETY: tr_strerror returns a NUL-terminated message string.
 // [deviation: net.014]
-tr_logAddDebug!(bformat!("Failed to retrieve interface list: {} ({})", err, B(unsafe { cstr_to_sv(tr_strerror(err)) })));
+tr_logAddDebug!(bformat!("Failed to retrieve interface list: {} ({})", err, B(&tr_strerror(err))));
 //|         return {};
 return None;
 //|     }

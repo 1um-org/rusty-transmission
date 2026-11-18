@@ -16,9 +16,8 @@ use libc;
 // [deviation: subprocess_posix.003]
 fn set_system_error(code: i32, what: &[u8]) -> tr_error {
     let mut error = tr_error::new();
-    // SAFETY: tr_strerror returns a NUL-terminated string.
-    let strerror_text = unsafe { shim::cstr_to_sv(tr_strerror(code)) };
-    error.set(code, bformat!("{} failed: {} ({})", B(what), B(strerror_text), code));
+    let strerror_text = tr_strerror(code);
+    error.set(code, bformat!("{} failed: {} ({})", B(what), B(&strerror_text), code));
     error
 }
 

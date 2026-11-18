@@ -246,7 +246,7 @@ fn do_num(a: &[&str]) -> String {
 
 fn do_range(a: &[&str]) -> String {
     let raw = unhex(a[0]);
-    let v = tr_num_parse_range(&raw);
+    let v = tr_num_parse_range(&raw, usize::MAX);
     let mut ret = format!("n={} [", v.len());
     for i in v {
         ret += &format!("{i},");

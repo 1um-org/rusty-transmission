@@ -238,9 +238,8 @@ fn sys_event_add(ev: &evhelpers::event_unique_ptr) -> i32 {
     unsafe { event_add(p, std::ptr::null()) }
 }
 // tr_strerror(code) as a byte string
-fn strerror_sv(code: i32) -> &'static [u8] {
-    // SAFETY: tr_strerror returns a NUL-terminated static string.
-    unsafe { shim::cstr_to_sv(tr_strerror(code)) }
+fn strerror_sv(code: i32) -> Vec<u8> {
+    tr_strerror(code)
 }
 // tr_socket_address::from_sockaddr of a local sockaddr_storage
 fn address_of_storage(from: &libc::sockaddr_storage) -> Option<tr_socket_address> {
@@ -731,7 +730,7 @@ impl tr_lpd_impl {
 //|                     fmt::arg("error_code", err)));
             // [deviation: tr_lpd.004]
             // [deviation: tr_lpd.016]
-            tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't initialize {ip_protocol} LPD: {error} ({error_code})"), &[("ip_protocol", &B(tr_ip_protocol_to_sv(TR_AF_INET))), ("error", &B(strerror_sv(err))), ("error_code", &err)]));
+            tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't initialize {ip_protocol} LPD: {error} ({error_code})"), &[("ip_protocol", &B(tr_ip_protocol_to_sv(TR_AF_INET))), ("error", &B(&strerror_sv(err))), ("error_code", &err)]));
 //|             --n_success;
             n_success = n_success.wrapping_sub(1);
 //|         }
@@ -754,7 +753,7 @@ impl tr_lpd_impl {
 //|                     fmt::arg("error_code", err)));
             // [deviation: tr_lpd.005]
             // [deviation: tr_lpd.016]
-            tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't initialize {ip_protocol} LPD: {error} ({error_code})"), &[("ip_protocol", &B(tr_ip_protocol_to_sv(TR_AF_INET6))), ("error", &B(strerror_sv(err))), ("error_code", &err)]));
+            tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't initialize {ip_protocol} LPD: {error} ({error_code})"), &[("ip_protocol", &B(tr_ip_protocol_to_sv(TR_AF_INET6))), ("error", &B(&strerror_sv(err))), ("error_code", &err)]));
 //|             --n_success;
             n_success = n_success.wrapping_sub(1);
 //|         }

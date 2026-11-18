@@ -391,8 +391,7 @@ fn save(filename: &[u8], ranges: &[address_range_t]) {
             __!(b"Couldn't read '{path}': {error} ({error_code})"),
             &[
                 ("path", &shim::B(filename) as &dyn std::fmt::Display),
-                // SAFETY: tr_strerror returns a NUL-terminated message that stays valid for the call
-                ("error", &shim::B(unsafe { shim::cstr_to_sv(tr_strerror(shim::errno())) }) as &dyn std::fmt::Display),
+                ("error", &shim::B(&tr_strerror(shim::errno())) as &dyn std::fmt::Display),
                 ("error_code", &shim::errno() as &dyn std::fmt::Display),
             ]
         ));
@@ -426,8 +425,7 @@ fn save(filename: &[u8], ranges: &[address_range_t]) {
             __!(b"Couldn't save '{path}': {error} ({error_code})"),
             &[
                 ("path", &shim::B(filename) as &dyn std::fmt::Display),
-                // SAFETY: tr_strerror returns a NUL-terminated message that stays valid for the call
-                ("error", &shim::B(unsafe { shim::cstr_to_sv(tr_strerror(shim::errno())) }) as &dyn std::fmt::Display),
+                ("error", &shim::B(&tr_strerror(shim::errno())) as &dyn std::fmt::Display),
                 ("error_code", &shim::errno() as &dyn std::fmt::Display),
             ]
         ));
@@ -754,8 +752,7 @@ fn parseFile(filename: &[u8]) -> Vec<address_range_t> {
             __!(b"Couldn't read '{path}': {error} ({error_code})"),
             &[
                 ("path", &shim::B(filename) as &dyn std::fmt::Display),
-                // SAFETY: tr_strerror returns a NUL-terminated message that stays valid for the call
-                ("error", &shim::B(unsafe { shim::cstr_to_sv(tr_strerror(shim::errno())) }) as &dyn std::fmt::Display),
+                ("error", &shim::B(&tr_strerror(shim::errno())) as &dyn std::fmt::Display),
                 ("error_code", &shim::errno() as &dyn std::fmt::Display),
             ]
         ));
@@ -1008,8 +1005,7 @@ impl Blocklists__Blocklist {
                 __!(b"Couldn't read '{path}': {error} ({error_code})"),
                 &[
                     ("path", &shim::B(&self.bin_file_) as &dyn std::fmt::Display),
-                    // SAFETY: tr_strerror returns a NUL-terminated message that stays valid for the call
-                    ("error", &shim::B(unsafe { shim::cstr_to_sv(tr_strerror(shim::errno())) }) as &dyn std::fmt::Display),
+                    ("error", &shim::B(&tr_strerror(shim::errno())) as &dyn std::fmt::Display),
                     ("error_code", &shim::errno() as &dyn std::fmt::Display),
                 ]
             ));

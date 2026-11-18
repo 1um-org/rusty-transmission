@@ -264,8 +264,8 @@ fn log_val(func: &'static str, ret: i32) {
         let func_s = B(func.as_bytes());
         let natpmp_msg = B(strnatpmperr(ret).as_bytes());
         let errno_val = shim::errno();
-        // SAFETY: tr_strerror returns a NUL-terminated message (static or owned by libc).
-        let strerr_msg = B(unsafe { cstr_to_sv(tr_strerror(errno_val)) });
+        let strerr_text = tr_strerror(errno_val);
+        let strerr_msg = B(&strerr_text);
         tr_logAddDebug!(bformat!(
             "{} failed. Natpmp returned {} ({}); errno is {} ({})",
             func_s,

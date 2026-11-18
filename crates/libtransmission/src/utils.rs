@@ -664,7 +664,8 @@ error = Some(&mut local_error);
 let info = tr_sys_path_get_info(szfilename.operator_string_view(), 0, error.as_deref_mut());
 //|     if (*error)
 //|     {
-if error.as_ref().unwrap().operator_bool() {
+// [deviation: utils.105] BUG-44 (A12-B6): branch on the stat result; a stale error in the caller's tr_error is output only
+if info.is_none() {
 //|         tr_logAddError(
 //|             fmt::format(
 //|                 fmt::runtime(_("Couldn't read '{path}': {error} ({error_code})")),
@@ -711,7 +712,14 @@ return false;
 }
 //|
 //|     contents.resize(info->size);
-contents.resize(info.as_ref().unwrap().size as usize, 0);
+// [deviation: utils.105] BUG-44 (A12-B6): a size that does not fit usize is EFBIG, not a truncated length
+let Ok(size) = usize::try_from(info.as_ref().unwrap().size) else {
+    error.as_mut().unwrap().set_from_errno(libc::EFBIG);
+    tr_logAddError!(fmt_runtime(__!(b"Couldn't read '{path}': {error} ({error_code})"), &[("path", &B(filename) as &dyn Display), ("error", &B(error.as_ref().unwrap().message()) as &dyn Display), ("error_code", &error.as_ref().unwrap().code() as &dyn Display)]));
+    tr_sys_file_close(fd, None);
+    return false;
+};
+contents.resize(size, 0);
 //|     if (!tr_sys_file_read(fd, std::data(contents), info->size, nullptr, error))
 //|     {
 if !tr_sys_file_read(fd, &mut contents[..], None, error.as_deref_mut()) {
@@ -737,6 +745,52 @@ return true;
 //| }
 }
 //|
+// [deviation: utils.106] BUG-44 (A12-B5): six random characters for the `.tmp.XXXXXX` suffix (mkstemp's alphabet)
+fn save_temp_suffix() -> [u8; 6] {
+    use std::hash::{BuildHasher, Hasher};
+    const Alphabet: &[u8; 62] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+    hasher.write_u32(std::process::id());
+    hasher.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+    let mut bits: u64 = hasher.finish();
+    let mut out: [u8; 6] = [0; 6];
+    for ch in out.iter_mut() {
+        *ch = Alphabet[(bits % 62) as usize];
+        bits /= 62;
+    }
+    return out;
+}
+
+// [deviation: utils.106] the `<filename>.tmp.XXXXXX` file for tr_file_save: create_new with mode 0666 (the kernel applies
+// the umask), retried with a new suffix while the name exists. Returns the path and the descriptor, or an errno.
+fn save_temp_create(filename: &[u8]) -> Result<(tr_pathbuf, tr_sys_file_t), i32> {
+    use std::os::unix::fs::OpenOptionsExt;
+    use std::os::unix::io::IntoRawFd;
+    for _ in 0..10_000 {
+        let mut name = filename.to_vec();
+        name.extend_from_slice(b".tmp.");
+        name.extend_from_slice(&save_temp_suffix());
+        match std::fs::OpenOptions::new().write(true).create_new(true).mode(0o666).open(save_temp_path_of(&name)) {
+            Ok(file) => {
+                let name_sv: &[u8] = &name;
+                return Ok((tr_pathbuf::new__2((&name_sv,)), file.into_raw_fd()));
+            }
+            Err(e) if e.raw_os_error() == Some(libc::EEXIST) => continue,
+            Err(e) => return Err(e.raw_os_error().unwrap_or(libc::EINVAL)),
+        }
+    }
+    return Err(libc::EEXIST);
+}
+
+fn save_temp_path_of(name: &[u8]) -> &std::path::Path {
+    use std::os::unix::ffi::OsStrExt;
+    return std::path::Path::new(std::ffi::OsStr::from_bytes(name));
+}
+
+fn save_temp_path(tmp: &tr_pathbuf) -> &std::path::Path {
+    return save_temp_path_of(tmp.sv());
+}
+
 //| bool tr_file_save(std::string_view filename, std::string_view contents, tr_error* error)
 //| {
 pub fn tr_file_save(filename: &[u8], mut contents: &[u8], mut error: Option<&mut tr_error>) -> bool {
@@ -755,32 +809,31 @@ return tr_file_save(&realname, contents, error);
 //|     // Write it to a temp file first.
 //|     // This is a safeguard against edge cases, e.g. disk full, crash while writing, etc.
 //|     auto tmp = tr_pathbuf{ filename, ".tmp.XXXXXX"sv };
-let mut tmp = tr_pathbuf::new__2((&filename, &sv!(".tmp.XXXXXX")));
+// [deviation: utils.106] BUG-44 (A12-B5): the temp file is created with create_new + mode 0666, so the kernel applies the
+// umask (no process-wide umask(0) window, no fchmod); on any later failure it is unlinked.
+let (tmp, fd) = match save_temp_create(filename) {
+    Ok(v) => v,
 //|     auto const fd = tr_sys_file_open_temp(std::data(tmp), error);
-let fd = tr_sys_file_open_temp(tmp.data() as *mut c_char, error.as_deref_mut());
 //|     if (fd == TR_BAD_SYS_FILE)
 //|     {
-if fd == TR_BAD_SYS_FILE {
+    Err(code) => {
+        if let Some(e) = error.as_deref_mut() {
+            e.set_from_errno(code);
+        }
 //|         return false;
-return false;
+        return false;
 //|     }
-}
+    }
+};
 //| #ifndef _WIN32
 // [no-equivalent: preprocessor directive]
 //|     // set file mode per settings umask()
 //|     {
-{
 //|         auto const val = ::umask(0);
-// SAFETY: umask/fchmod are plain libc calls on a valid descriptor.
-let val = unsafe { libc::umask(0) };
 //|         ::umask(val);
-// SAFETY: plain libc call restoring the mask read above.
-unsafe { libc::umask(val); }
 //|         fchmod(fd, 0666 & ~val);
-// SAFETY: fchmod on the descriptor opened above.
-unsafe { libc::fchmod(fd, 0o666 & !val); }
 //|     }
-}
+// [deviation: utils.106] mode set at creation (see above)
 //| #endif
 // [no-equivalent: preprocessor directive]
 //|
@@ -801,8 +854,16 @@ ok = false;
 break;
 //|         }
 }
+// [deviation: utils.106] BUG-44 (A12-B5): a write that makes no progress is EIO, not an endless loop
+if n_written == 0 {
+    if let Some(e) = error.as_deref_mut() {
+        e.set_from_errno(libc::EIO);
+    }
+    ok = false;
+    break;
+}
 //|         contents.remove_prefix(n_written);
-contents = &contents[n_written as usize..];
+contents = &contents[(n_written as usize).min(contents.len())..];
 //|     }
 }
 //|
@@ -810,6 +871,8 @@ contents = &contents[n_written as usize..];
 //|     if (!tr_sys_file_close(fd, error) || !ok || !tr_sys_path_rename(tmp, tr_pathbuf{ filename }, error))
 //|     {
 if !tr_sys_file_close(fd, error.as_deref_mut()) || !ok || !tr_sys_path_rename__2(&tmp, &tr_pathbuf::new__2((&filename,)), error.as_deref_mut()) {
+// [deviation: utils.106] BUG-44 (A12-B5): do not leave the temp file behind
+let _ = std::fs::remove_file(save_temp_path(&tmp));
 //|         return false;
 return false;
 //|     }
@@ -953,20 +1016,25 @@ return pattern == b"*" || wildmat_do_match(text, 0, pattern, 0) > 0;
 //|
 //| char const* tr_strerror(int errnum)
 //| {
-pub fn tr_strerror(errnum: i32) -> *const c_char {
+// [deviation: utils.103] BUG-44 (A12-B16): owned text from the XSI strerror_r into a local buffer (strerror is not thread-safe)
+pub fn tr_strerror(errnum: i32) -> Vec<u8> {
 //|     if (char const* const ret = strerror(errnum); ret != nullptr)
 //|     {
 {
-// SAFETY: strerror returns a valid NUL-terminated string (or null).
-let ret: *const c_char = unsafe { libc::strerror(errnum) };
-if !ret.is_null() {
+let mut buf = [0u8; 1024];
+// SAFETY: buf is a writable local buffer of buf.len() bytes; libc::strerror_r is the XSI variant
+// (__xpg_strerror_r on glibc), which writes at most buflen bytes, NUL-terminated, into it.
+let rc = unsafe { libc::strerror_r(errnum, buf.as_mut_ptr() as *mut c_char, buf.len()) };
+let len = buf.iter().position(|&c| c == 0).unwrap_or(0);
+// an unknown errno gives EINVAL with "Unknown error N" in buf, the text strerror returns
+if (rc == 0 || rc == libc::EINVAL) && len > 0 {
 //|         return ret;
-return ret;
+return buf[..len].to_vec();
 //|     }
 } }
 //|
 //|     return "Unknown Error";
-return c"Unknown Error".as_ptr();
+return b"Unknown Error".to_vec();
 //| }
 }
 //|
@@ -1299,7 +1367,10 @@ return true;
 //|  */
 //| std::vector<int> tr_num_parse_range(std::string_view str)
 //| {
-pub fn tr_num_parse_range(mut str: &[u8]) -> Vec<i32> {
+// [deviation: utils.107] BUG-44 (A12-B7): a malformed fragment empties the result (upstream kept the values parsed before
+// it, contradicting the comment above), and `max` caps how many values the ranges may expand to (counted before the
+// duplicates are removed); more than `max` also gives an empty result instead of an unbounded allocation.
+pub fn tr_num_parse_range(mut str: &[u8], max: usize) -> Vec<i32> {
 //|     using namespace tr_num_parse_range_impl;
 use tr_num_parse_range_impl::*;
 //|
@@ -1311,7 +1382,13 @@ let mut token: &[u8] = b"";
 let mut range = number_range { low: 0, high: 0 };
 //|     while (tr_strv_sep(&str, &token, ',') && parseNumberSection(token, range))
 //|     {
-while tr_strv_sep__4(&mut str, &mut token, b',') && parseNumberSection(token, &mut range) {
+while tr_strv_sep__4(&mut str, &mut token, b',') {
+if !parseNumberSection(token, &mut range) {
+    return Vec::new();
+}
+if range.low <= range.high && (range.high as i64 - range.low as i64 + 1) as u64 > max.saturating_sub(values.len()) as u64 {
+    return Vec::new();
+}
 //|         for (auto i = range.low; i <= range.high; ++i)
 //|         {
 {
@@ -1345,32 +1422,26 @@ return values;
 //| {
 pub fn tr_truncd(x: f64, decimal_places: i32) -> f64 {
 //|     auto buf = std::array<char, 128>{};
-let mut buf: [u8; 128] = [0; 128];
+// [deviation: utils.104] BUG-44 (A12-B2): a String instead of the stack buffer, cut at 127 characters as format_to_n
+// does, so the '.' cut below can never write past the text (upstream overflows for |x| around 1e124..1e126)
 //|     auto const [out, len] = fmt::format_to_n(std::data(buf), std::size(buf) - 1, "{:.{}f}", x, DBL_DIG);
 // [deviation: utils.009]
-// SAFETY: buf has 128 writable bytes and n is 127.
-let __r = unsafe { format_to_n(buf.as_mut_ptr(), buf.len().wrapping_sub(1), format_args!("{}", fmt_fixed(x, f64::DIGITS as usize))) };
-let out = __r.out;
-let len = __r.size;
+let mut buf: String = fmt_fixed(x, f64::DIGITS as usize);
+buf.truncate(127);
 //|     *out = '\0';
-// SAFETY: out is at most buf + 127.
-unsafe { *out = 0; }
 //|
 //|     if (auto* const pt = strchr(std::data(buf), '.'); pt != nullptr)
 //|     {
-{
-// SAFETY: buf is NUL-terminated.
-let pt: *mut c_char = unsafe { libc::strchr(buf.as_ptr() as *const c_char, b'.' as i32) };
-if !pt.is_null() {
+if let Some(pt) = buf.find('.') {
 //|         pt[decimal_places != 0 ? decimal_places + 1 : 0] = '\0';
-// SAFETY: index is at most DBL_DIG + 2 digits into a 127-byte string, as upstream assumes.
-unsafe { *pt.add((if decimal_places != 0 { decimal_places + 1 } else { 0 }) as usize) = 0; }
+// [deviation: utils.104] a negative decimal_places counts as 0 (upstream indexes before the '.' or far past the buffer)
+let decimal_places = decimal_places.max(0) as usize;
+buf.truncate(if decimal_places != 0 { pt + decimal_places + 1 } else { pt });
 //|     }
-} }
+}
 //|
 //|     return tr_num_parse<double>(std::data(buf)).value_or(0.0);
-// SAFETY: buf is NUL-terminated.
-return tr_num_parse__2::<f64>(unsafe { cstr_to_sv(buf.as_ptr() as *const c_char) }, None).unwrap_or(0.0);
+return tr_num_parse__2::<f64>(buf.as_bytes(), None).unwrap_or(0.0);
 //| }
 }
 //|
@@ -1407,7 +1478,8 @@ pub fn tr_strratio(ratio: f64, none: &[u8], infinity: &[u8]) -> Vec<u8> {
 //|     if ((int)ratio == TR_RATIO_NA)
 //|     {
 // [upstream-bug: UB-utils-002]
-if (ratio as i32) == (TR_RATIO_NA as i32) {
+// [deviation: utils.108] BUG-44 (UB-utils-002): compare with the exact sentinel, not the truncated value (-1.5 is not NA)
+if ratio == TR_RATIO_NA as f64 {
 //|         return std::string{ none };
 return none.to_vec();
 //|     }
@@ -1415,7 +1487,7 @@ return none.to_vec();
 //|
 //|     if ((int)ratio == TR_RATIO_INF)
 //|     {
-if (ratio as i32) == (TR_RATIO_INF as i32) {
+if ratio == TR_RATIO_INF as f64 {
 //|         return std::string{ infinity };
 return infinity.to_vec();
 //|     }
@@ -2023,7 +2095,7 @@ mod p6_ud_tests {
     fn num_parse_range_int_max_terminates() {
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let _ = tx.send((tr_num_parse_range(b"2147483647"), tr_num_parse_range(b"2147483646-2147483647"), tr_num_parse_range(b"1-3,7")));
+            let _ = tx.send((tr_num_parse_range(b"2147483647", usize::MAX), tr_num_parse_range(b"2147483646-2147483647", usize::MAX), tr_num_parse_range(b"1-3,7", usize::MAX)));
         });
         let (single, top_pair, ordinary) = rx.recv_timeout(std::time::Duration::from_secs(20)).expect("tr_num_parse_range did not terminate (or panicked) for INT_MAX");
         assert_eq!(single, vec![i32::MAX]);

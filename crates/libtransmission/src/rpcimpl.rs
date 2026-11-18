@@ -2676,8 +2676,7 @@ fn torrentRenamePathDone(
 //|     {
     } else {
 //|         tr_rpc_idle_done(data, Error::SYSTEM_ERROR, tr_strerror(error));
-        // SAFETY: tr_strerror returns a static NUL-terminated message
-        tr_rpc_idle_done(data, Error::SYSTEM_ERROR, unsafe { cstr_to_sv(tr_strerror(error)) });
+        tr_rpc_idle_done(data, Error::SYSTEM_ERROR, &tr_strerror(error));
 //|     }
     }
 //| }
@@ -5065,8 +5064,7 @@ args_out.try_emplace(TR_KEY_total_size, capacity.as_ref().map_or(-1, |c| c.total
 //|     {
 if error.operator_bool() {
 //|         return { Error::SYSTEM_ERROR, tr_strerror(error.code()) };
-// SAFETY: the C string returned is static (as upstream's string_view over it)
-return (Error::SYSTEM_ERROR, unsafe { shim::cstr_to_sv(tr_strerror(error.code())) }.to_vec());
+return (Error::SYSTEM_ERROR, tr_strerror(error.code()));
 //|     }
 }
 //|     return { Error::SUCCESS, {} };

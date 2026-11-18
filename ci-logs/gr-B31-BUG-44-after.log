@@ -1,0 +1,113 @@
+# BUG-44 GR after (B31-44, fixed code). Regression tests:
+slot /Users/amartins/Desktop/1um/rusty-transmission/target/heavyB3.lock
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized] target(s) in 13.05s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/016df20bd16cb767/out/libtransmission-016df20bd16cb767)
+
+running 8 tests
+test tests::utils_test::Utils_bug44_file_read_ignores_stale_error ... ok
+test tests::utils_test::Utils_bug44_file_save_mode_follows_umask ... ok
+test tests::utils_test::Utils_bug44_file_save_removes_temp_file_on_failure ... ok
+test tests::utils_test::Utils_bug44_num_parse_range_caps_expansion ... ok
+test tests::utils_test::Utils_bug44_num_parse_range_rejects_malformed_fragment ... ok
+test tests::utils_test::Utils_bug44_strerror_owned_and_thread_safe ... ok
+test tests::utils_test::Utils_bug44_strratio_exact_sentinels ... ok
+test tests::utils_test::Utils_bug44_truncd_huge_value_and_negative_places ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 995 filtered out; finished in 0.06s
+
+
+# Touched-module tests (subprocess filter needs the subprocess-test bin: rerun after cargo build --bin subprocess-test below)
+slot /Users/amartins/Desktop/1um/rusty-transmission/target/heavyB3.lock
+=== filter utils
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 970 filtered out; finished in 0.26s
+=== filter error
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 985 filtered out; finished in 2.07s
+=== filter handshake
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 995 filtered out; finished in 7.21s
+=== filter blocklist
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 994 filtered out; finished in 4.88s
+=== filter net::
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1003 filtered out; finished in 0.00s
+=== filter tr_udp
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 995 filtered out; finished in 0.00s
+=== filter tr_lpd
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 993 filtered out; finished in 0.00s
+=== filter watchdir
+test result: ok. 6 passed; 0 failed; 2 ignored; 0 measured; 995 filtered out; finished in 5.01s
+=== filter subprocess
+tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncArgs_0 --- FAILED
+tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncCwdExplicit_0 --- FAILED
+tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncCwdInherit_0 --- FAILED
+tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncEnv_0 --- FAILED
+failures:
+thread 'tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncArgs_0' (862) panicked at crates/libtransmission/src/shim/gtest.rs:673:5:
+[  FAILED  ] Subprocess/SubprocessTest.SpawnAsyncArgs/0 (11 failure(s))
+thread 'tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncCwdExplicit_0' (864) panicked at crates/libtransmission/src/shim/gtest.rs:673:5:
+[  FAILED  ] Subprocess/SubprocessTest.SpawnAsyncCwdExplicit/0 (6 failure(s))
+thread 'tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncCwdInherit_0' (866) panicked at crates/libtransmission/src/shim/gtest.rs:673:5:
+[  FAILED  ] Subprocess/SubprocessTest.SpawnAsyncCwdInherit/0 (6 failure(s))
+thread 'tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncEnv_0' (870) panicked at crates/libtransmission/src/shim/gtest.rs:673:5:
+[  FAILED  ] Subprocess/SubprocessTest.SpawnAsyncEnv/0 (16 failure(s))
+failures:
+    tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncArgs_0
+    tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncCwdExplicit_0
+    tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncCwdInherit_0
+    tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncEnv_0
+test result: FAILED. 3 passed; 4 failed; 0 ignored; 0 measured; 996 filtered out; finished in 120.56s
+=== filter port_forwarding
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 989 filtered out; finished in 33.09s
+=== filter peer_mgr
+test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 960 filtered out; finished in 10.12s
+=== filter rpc
+test result: ok. 34 passed; 0 failed; 2 ignored; 0 measured; 967 filtered out; finished in 26.34s
+=== utils crate
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+=== daemon crate
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+slot /Users/amartins/Desktop/1um/rusty-transmission/target/heavyB3.lock
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 996 filtered out; finished in 0.56s
+
+# cargo check --workspace --all-targets
+slot /Users/amartins/Desktop/1um/rusty-transmission/target/heavyB3.lock
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+    Checking utils v0.1.0 (/w/crates/utils)
+    Checking daemon v0.1.0 (/w/crates/daemon)
+    Checking difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized] target(s) in 7.20s
+
+# fmt --check, line-check on changed //@ upstream: files, clippy --workspace --all-targets -D warnings
+slot /Users/amartins/Desktop/1um/rusty-transmission/target/heavyB3.lock
+=== fmt
+fmt rc=0
+=== line-check
+ok crates/daemon/src/daemon.rs
+ok crates/daemon/src/daemon_posix.rs
+ok crates/libtransmission/src/blocklist.rs
+ok crates/libtransmission/src/error.rs
+ok crates/libtransmission/src/net.rs
+ok crates/libtransmission/src/peer_mgr.rs
+ok crates/libtransmission/src/port_forwarding_natpmp.rs
+ok crates/libtransmission/src/rpcimpl.rs
+ok crates/libtransmission/src/tests/handshake_test.rs
+ok crates/libtransmission/src/tests/utils_test.rs
+ok crates/libtransmission/src/tr_lpd.rs
+ok crates/libtransmission/src/tr_udp.rs
+ok crates/libtransmission/src/utils.rs
+ok crates/libtransmission/src/watchdir_inotify.rs
+ok crates/utils/src/remote.rs
+=== clippy
+clippy-done

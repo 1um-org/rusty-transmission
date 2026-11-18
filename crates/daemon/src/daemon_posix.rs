@@ -51,8 +51,7 @@ use crate::daemon::*;
 fn set_system_error(error: &mut tr_error, code: i32, message: &[u8]) {
 //|     error.set(code, fmt::format("{:s}: {:s} ({:d}", message, tr_strerror(code), code));
 // [deviation: daemon_posix.001] fmt::format replaced by bformat! with shim::B for the byte-string arguments; `{:s}` and `{:d}` become `{}` (libraries.md §5.1)
-// SAFETY: tr_strerror returns a NUL-terminated message that stays valid for this call.
-    error.set(code, bformat!("{}: {} ({})", shim::B(message), shim::B(unsafe { shim::cstr_to_sv(tr_strerror(code)) }), code));
+    error.set(code, bformat!("{}: {} ({})", shim::B(message), shim::B(&tr_strerror(code)), code));
 //| }
 }
 //|

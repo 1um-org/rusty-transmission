@@ -319,9 +319,8 @@ let mut sockpair: [evutil_socket_t; 2] = [-1, -1];
 //|         EXPECT_EQ(0, evutil_socketpair(LOCAL_SOCKETPAIR_AF, SOCK_STREAM, 0, std::data(sockpair))) << tr_strerror(errno);
 // SAFETY: sockpair is a live two-element array, which evutil_socketpair fills in.
 let socketpair_result = unsafe { evutil_socketpair(LOCAL_SOCKETPAIR_AF, libc::SOCK_STREAM, 0, sockpair.as_mut_ptr()) };
-// SAFETY: tr_strerror returns the NUL-terminated message of strerror (or a static literal), which is read at once.
-let strerror_msg = unsafe { shim::cstr_to_sv(tr_strerror(shim::errno())) };
-assert_eq!(0, socketpair_result, "{}", String::from_utf8_lossy(strerror_msg));
+let strerror_msg = tr_strerror(shim::errno());
+assert_eq!(0, socketpair_result, "{}", String::from_utf8_lossy(&strerror_msg));
 //|         EXPECT_EQ(0, evutil_make_socket_nonblocking(sockpair[0]));
 // SAFETY: sockpair[0] was just created by evutil_socketpair.
 let sock0_nonblocking = unsafe { evutil_make_socket_nonblocking(sockpair[0]) };
@@ -353,9 +352,8 @@ let mut sockpair: [evutil_socket_t; 2] = [-1, -1];
 //|         EXPECT_EQ(0, evutil_socketpair(LOCAL_SOCKETPAIR_AF, SOCK_STREAM, 0, std::data(sockpair))) << tr_strerror(errno);
 // SAFETY: sockpair is a live two-element array, which evutil_socketpair fills in.
 let socketpair_result = unsafe { evutil_socketpair(LOCAL_SOCKETPAIR_AF, libc::SOCK_STREAM, 0, sockpair.as_mut_ptr()) };
-// SAFETY: tr_strerror returns the NUL-terminated message of strerror (or a static literal), which is read at once.
-let strerror_msg = unsafe { shim::cstr_to_sv(tr_strerror(shim::errno())) };
-assert_eq!(0, socketpair_result, "{}", String::from_utf8_lossy(strerror_msg));
+let strerror_msg = tr_strerror(shim::errno());
+assert_eq!(0, socketpair_result, "{}", String::from_utf8_lossy(&strerror_msg));
 //|         EXPECT_EQ(0, evutil_make_socket_nonblocking(sockpair[0]));
 // SAFETY: sockpair[0] was just created by evutil_socketpair.
 let sock0_nonblocking = unsafe { evutil_make_socket_nonblocking(sockpair[0]) };

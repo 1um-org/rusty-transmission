@@ -2612,7 +2612,7 @@ if event.err == libc::ERANGE || event.err == libc::EMSGSIZE || event.err == libc
 //|                         event.err,
 //|                         tr_strerror(event.err)));
 // [deviation: peer_mgr.101]
-tr_logAddDebugSwarm!(&*s, bformat!("setting {} is_disconnecting_ flag because we got [({}) {}]", shim::B(&(*msgs).display_name()), event.err, shim::B(shim::cstr_to_sv(tr_strerror(event.err)))));
+tr_logAddDebugSwarm!(&*s, bformat!("setting {} is_disconnecting_ flag because we got [({}) {}]", shim::B(&(*msgs).display_name()), event.err, shim::B(&tr_strerror(event.err))));
 //|             }
 }
 //|             else
@@ -2620,7 +2620,7 @@ tr_logAddDebugSwarm!(&*s, bformat!("setting {} is_disconnecting_ flag because we
 else {
 //|                 tr_logAddDebugSwarm(s, fmt::format("unhandled error: ({}) {}", event.err, tr_strerror(event.err)));
 // [deviation: peer_mgr.102]
-tr_logAddDebugSwarm!(&*s, bformat!("unhandled error: ({}) {}", event.err, shim::B(shim::cstr_to_sv(tr_strerror(event.err)))));
+tr_logAddDebugSwarm!(&*s, bformat!("unhandled error: ({}) {}", event.err, shim::B(&tr_strerror(event.err))));
 //|             }
 }
 //|

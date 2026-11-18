@@ -169,8 +169,8 @@ impl tr_error {
         self.code_ = errnum;
 //|
 //|     message_ = errnum != 0 ? tr_strerror(errnum) : "";
-        // SAFETY: tr_strerror() returns a NUL-terminated string that stays valid for the duration of this call.
-        self.message_ = unsafe { cstr_to_sv(if errnum != 0 { tr_strerror(errnum) } else { c"".as_ptr() }) }.to_vec();
+        // [deviation: utils.103] BUG-44 (A12-B16): tr_strerror returns owned text (strerror_r), safe off the session thread
+        self.message_ = if errnum != 0 { tr_strerror(errnum) } else { Vec::new() };
 //| }
     }
 }

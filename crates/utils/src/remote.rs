@@ -105,6 +105,8 @@ const DefaultUrl: &[u8] = b"/transmission/rpc/";
 //|
 //| char constexpr MyName[] = "transmission-remote";
 const MyName: &[u8] = b"transmission-remote";
+// [deviation: remote.1623] BUG-44 (A12-B7): the most values a range argument (ids, file indices, days) may expand to
+const RangeMax: usize = 1 << 20;
 //| char constexpr Usage[] = "transmission-remote " LONG_VERSION_STRING
 //|                          "\n"
 //|                          "A fast and easy BitTorrent client\n"
@@ -1056,13 +1058,15 @@ fn get_encoded_metainfo(filename: *const c_char) -> Vec<u8> {
 //| {
 fn rpc_parse_list_str(str: &[u8]) -> tr_variant {
 //|     auto const values = tr_num_parse_range(str);
-    let values = tr_num_parse_range(str);
+    // [deviation: remote.1623] BUG-44 (A12-B7): capped expansion; a malformed list is reported and sent as a string
+    let values = tr_num_parse_range(str, RangeMax);
 //|     auto const n_values = std::size(values);
     let n_values = values.len();
 //|
 //|     if (n_values == 0)
 //|     {
     if n_values == 0 {
+        beprint!("Invalid range: '{}'\n", shim::B(str));
 //|         return { str };
         return tr_variant::new__2(str);
 //|     }
@@ -1216,7 +1220,8 @@ fn add_days(args: &mut tr_variant__Map, key: tr_quark, arg: &[u8]) {
     if !arg.is_empty() {
 //|         for (int& day : tr_num_parse_range(arg))
 //|         {
-        for day in tr_num_parse_range(arg).iter_mut() {
+        // [deviation: remote.1623] BUG-44 (A12-B7): capped expansion; a malformed list gives no days (the message below)
+        for day in tr_num_parse_range(arg, RangeMax).iter_mut() {
 //|             if (day < 0 || day > 7)
 //|             {
             if *day < 0 || *day > 7 {
@@ -1344,7 +1349,12 @@ fn make_files_list(mut str_in: &[u8]) -> tr_variant__Vector {
         files.reserve(100);
 //|         for (auto const& idx : tr_num_parse_range(str_in))
 //|         {
-        for idx in tr_num_parse_range(str_in) {
+        // [deviation: remote.1623] BUG-44 (A12-B7): capped expansion; a malformed list is reported and selects no file
+        let indices = tr_num_parse_range(str_in, RangeMax);
+        if indices.is_empty() {
+            beprint!("Invalid range: '{}'\n", shim::B(str_in));
+        }
+        for idx in indices {
 //|             files.emplace_back(idx);
             files.push(tr_variant::new__2(idx));
 //|         }

@@ -154,11 +154,9 @@ impl Drop for INotifyWatchdir {
 // [no-equivalent: access specifier]
 //|     void init(struct event_base* evbase)
 //|     {
-// The text of an errno value, as tr_strerror gives it (std's Display adds an " (os error N)" suffix, cut here).
+// The text of an errno value: tr_strerror (owned strerror_r text since BUG-44)
 fn errno_message(code: i32) -> Vec<u8> {
-    let full = std::io::Error::from_raw_os_error(code).to_string();
-    let suffix = format!(" (os error {})", code);
-    full.strip_suffix(suffix.as_str()).unwrap_or(full.as_str()).as_bytes().to_vec()
+    tr_strerror(code)
 }
 impl INotifyWatchdir {
     fn init(&mut self, evbase: *mut event_base) {
