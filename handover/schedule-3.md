@@ -27,13 +27,13 @@ Batches complete: B01..B03; B04, B05, B07, B09 (docker-ci 0629ecfd, D-669); B06 
 ### 1b. Partial (8), in flight (4), open (59)
 | Unit | Status | Open part, where written |
 |---|---|---|
-| BUG-49 | partial (D-659) | raw forms kept as thin wrappers until callers move: `docs/audit/batches/C34/BUG-49-fixer-note.md`; next after BUG-50b (D-674) |
+| BUG-49 | partial (D-659, D-6110) | C55: callers moved; deleted set_from_bools, tr_clientForId. Kept for callers in other files: tr_env_key_exists (web.rs), tr_sha1::add (makemeta.rs), tr_rand_buffer (tr_dht.rs callback, tr_salt_shaker, tests/makemeta_test.rs), tr_logGetQueue/FreeQueue (tests/torrent_files_test.rs); TEST-ONLY wrappers → DC (D-6110). B10 still open |
 | BUG-50b | partial, in flight C49 (D-674) | SHIM-B10 injective `bformat!`, SHIM-B9 argument kind (D-1619), fallible writers (D-1612); W, list in `target/sched/inflight-C.txt` |
 | BUG-55c | partial (2819c4b0, D-5210), rest in flight C49 | `set_metadata_piece` slice; caller in tests/torrent_magnet_test.rs (coord-46) |
 | BUG-69 | partial (f16d5465, D-5250), rest in flight C49 | log lock at tests/torrent_metainfo_test.rs:154 (coord-46); full ASan already rc 0 (D-674) |
 | UNS-01 | partial (ab1d75c6, D-5610) | delete shim/global.rs, 2 shim/mod.rs lines, its `Rc` test, after C49 (coord-50) |
-| UNS-15 | partial (D-660) | BUG-49 raw wrappers, tzset, tests/log_queue.rs raw list API; platform `*ToBuf` → DC (coord-36) |
-| UNS-17a | partial (D-660), rest in flight C49 | lpd `info_hash_str` (D-5230), needs tests/lpd_test.rs |
+| UNS-15 | partial (D-6110) | log_queue.rs on the Vec API; left: wrappers of BUG-49 row, tzset in log.rs tests (no std form); platform `*ToBuf` → DC |
+| UNS-17a | partial (D-6140) | lpd `info_hash_str` done (C55); left: announcer_udp Mediator sendto (BUG-43b rest) |
 | UNS-19 | partial (ed53021e, D-5600), rest in flight B51 | edit.rs, show.rs, remote.rs (after C49 lands), daemon.rs raw `*mut tr_daemon`, libevent, FILE*: `docs/audit/batches/B50/UNS19-fixer-note.md` |
 | UNS-07 | partial done B51 (D-5710) | rest: tr_torrents Box, session-param on start/stop/init/set_location, VerifyMediator ctor, buildSearchPathArray casts (session.rs, peer_mgr.rs, interned_string.rs) |
 | UNS-09a, UNS-09b | in flight A52 (D-677) | A52 publishes its list in inflight-A.txt |
@@ -55,8 +55,8 @@ Only unmet deps are listed. "C49", "B51", "A52" = waits for that in-flight cell.
 | UNS-08 | UNS-02 | PM, PMsg, resume.rs, tests/tr_peer_info_test.rs | | M |
 | UNS-10 | UNS-06 | announcer.rs, announcer_udp.rs, announce_list.rs, tests | | M |
 | UNS-11 | UNS-07 (B51), 55c rest (C49) | resume.rs, torrent_files.rs, magnet_metainfo.rs, torrent_magnet.rs, tests | | M |
-| UNS-14 | – (takes UNS-04's S `ip_cache_` sites, D-5307) | net.rs, web_utils.rs, ip_cache.rs, blocklist.rs, S, tests | | M |
-| UNS-16 | 50b | shim/{time,sys,gtest,strings}.rs, FX, log.rs, create.rs, show.rs, daemon.rs, tr_getopt.rs (+ BUG-50c SHIM-B16 unsafe, D-1622) | | M |
+| UNS-14 | partial (D-6120) | C55 did net.rs, web_utils.rs, blocklist.rs, web tests; left: ip_cache.rs + ip_cache_test + S `ip_cache_` sites (B54 now on port), `tr_url_parsed_t<'a>`, `unsafe fn tr_urlPercentEncode*`, blocklist_test raw `session_` | net.rs, web_utils.rs, ip_cache.rs, S, R, announce_list.rs, tests | | S |
+| UNS-16 | partial (D-6130) | C55 did shim time/sys/strings, test_fixtures part, daemon/create stdout statics; left: show.rs C stdout (so shim stdout stays C stdio), daemon `log_stream_` FILE*, test_fixtures walk/rimraf (remove_test.rs callbacks), SHIM-B16, libtransmission tr_getopt.rs:104 | show.rs, shim, FX, daemon.rs, tr_getopt.rs | | S |
 | UNS-18 | UNS-06, UNS-01 rest (has UNS-01's R part, coord-50) | R, api_compat.rs, tests/rpc_test.rs | | M |
 | RW-01 | after the UNS units (D-674 order) | tr_strbuf.rs + 51 files (S, T, R, RS, FX) | W | M |
 | RW-16 | UNS-11 | resume.rs | | M |
