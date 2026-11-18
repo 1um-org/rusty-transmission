@@ -500,7 +500,7 @@ pub use crate::file_posix::tr_sys_file_read;
 //|     uint64_t offset,
 //|     uint64_t* bytes_read,
 //|     tr_error* error = nullptr);
-pub use crate::file_posix::tr_sys_file_read_at;
+pub use crate::file_posix::{tr_sys_file_read_at, tr_sys_file_read_at_slice};
 //|
 //| /**
 //|  * @brief Portability wrapper for `write()`.
@@ -628,7 +628,7 @@ pub use crate::file_posix::tr_sys_dir_create;
 //| {
 pub fn tr_sys_dir_create__2<T: shim::HasCStr>(path: &T, flags: i32, permissions: i32, error: Option<&mut tr_error>) -> bool {
 //|     return tr_sys_dir_create(path.c_str(), flags, permissions, error);
-    return tr_sys_dir_create(path.c_str().as_ptr(), flags, permissions, error);
+    return tr_sys_dir_create(path.c_str().to_bytes(), flags, permissions, error);
 //| }
 }
 //|
@@ -767,26 +767,25 @@ pub fn tr_sys_dir_get_files(folder: &[u8], test: &mut dyn FnMut(&[u8]) -> bool, 
 //|     {
     loop {
 //|         char const* const name = tr_sys_dir_read_name(odir, error);
-        let name = tr_sys_dir_read_name(odir, error.as_deref_mut());
+        let mut odir_h = odir;
+        let name = tr_sys_dir_read_name(&mut odir_h, error.as_deref_mut());
 //|
 //|         if (name == nullptr)
 //|         {
-        if name.is_null() {
+        let Some(name) = name else {
 //|             tr_sys_dir_close(odir, error);
             tr_sys_dir_close(odir, error.as_deref_mut());
 //|             return filenames;
             return filenames;
 //|         }
-        }
+        };
 //|
 //|         if (test(name))
 //|         {
-        // SAFETY: name is non-null and NUL-terminated, as returned by tr_sys_dir_read_name.
-        let name_sv = unsafe { shim::cstr_to_sv(name) };
+        let name_sv: &[u8] = name.to_bytes();
         if test(name_sv) {
 //|             filenames.emplace_back(name);
-            // SAFETY: name is non-null and NUL-terminated, as returned by tr_sys_dir_read_name.
-            filenames.push(unsafe { shim::cstr_to_sv(name) }.to_vec());
+            filenames.push(name_sv.to_vec());
 //|         }
         }
 //|     }

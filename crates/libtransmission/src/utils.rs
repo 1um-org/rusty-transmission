@@ -714,7 +714,7 @@ return false;
 contents.resize(info.as_ref().unwrap().size as usize, 0);
 //|     if (!tr_sys_file_read(fd, std::data(contents), info->size, nullptr, error))
 //|     {
-if !tr_sys_file_read(fd, contents.as_mut_ptr() as *mut c_void, info.as_ref().unwrap().size, None, error.as_deref_mut()) {
+if !tr_sys_file_read(fd, &mut contents[..], None, error.as_deref_mut()) {
 //|         tr_logAddError(
 //|             fmt::format(
 //|                 fmt::runtime(_("Couldn't read '{path}': {error} ({error_code})")),
@@ -794,7 +794,7 @@ while !contents.is_empty() {
 let mut n_written: u64 = 0;
 //|         if (!tr_sys_file_write(fd, std::data(contents), std::size(contents), &n_written, error))
 //|         {
-if !tr_sys_file_write(fd, contents.as_ptr() as *const c_void, contents.len() as u64, Some(&mut n_written), error.as_deref_mut()) {
+if !tr_sys_file_write(fd, contents, Some(&mut n_written), error.as_deref_mut()) {
 //|             ok = false;
 ok = false;
 //|             break;

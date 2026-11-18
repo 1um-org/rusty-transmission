@@ -259,7 +259,7 @@ fn preallocate_file_sparse(fd: tr_sys_file_t, length: u64, mut error: Option<&mu
 //|         if (tr_sys_file_write_at(fd, &Zero, 1, length - 1, nullptr, &local_error) &&
 //|             tr_sys_file_truncate(fd, length, &local_error))
 //|         {
-        if tr_sys_file_write_at(fd, &Zero as *const u8 as *const c_void, 1, length.wrapping_sub(1), None, Some(&mut local_error))
+        if tr_sys_file_write_at(fd, &[Zero], length.wrapping_sub(1), None, Some(&mut local_error))
             && tr_sys_file_truncate(fd, length, Some(&mut local_error))
         {
 //|             return true;
@@ -332,7 +332,7 @@ fn preallocate_file_full(fd: tr_sys_file_t, mut length: u64, mut error: Option<&
 //|             uint64_t bytes_written = 0;
             let mut bytes_written: u64 = 0;
 //|             success = tr_sys_file_write(fd, std::data(buf), this_pass, &bytes_written, &local_error);
-            success = tr_sys_file_write(fd, buf.as_ptr() as *const c_void, this_pass, Some(&mut bytes_written), Some(&mut local_error));
+            success = tr_sys_file_write(fd, &buf[..this_pass as usize], Some(&mut bytes_written), Some(&mut local_error));
             // [deviation: open_files.011]
             // [p6-fix: BUG-36] a 0-byte write makes no progress: fail instead of looping forever
             if success && bytes_written == 0 {

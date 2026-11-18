@@ -322,22 +322,22 @@ impl FileTest {
 //|         {
         loop {
 //|             char const* name = tr_sys_dir_read_name(dd, &err);
-            let name: *const c_char = tr_sys_dir_read_name(dd, Some(&mut err));
+            let mut dd_h = dd;
+            let name = tr_sys_dir_read_name(&mut dd_h, Some(&mut err));
 //|             if (name == nullptr)
 //|             {
-            if name.is_null() {
+            let Some(name) = name else {
 //|                 break;
                 break;
 //|             }
-            }
+            };
 //|
 //|             EXPECT_FALSE(err) << err;
             EXPECT_FALSE!(err.operator_bool(); err);
 //|
 //|             if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0)
 //|             {
-            // SAFETY: name is a NUL-terminated entry name returned by tr_sys_dir_read_name.
-            if unsafe { libc::strcmp(name, c".".as_ptr()) == 0 || libc::strcmp(name, c"..".as_ptr()) == 0 } {
+            if name == c"." || name == c".." {
 //|                 continue;
                 continue;
 //|             }
@@ -345,16 +345,14 @@ impl FileTest {
 //|
 //|             if (strcmp(name, "a") == 0)
 //|             {
-            // SAFETY: name is a NUL-terminated entry name returned by tr_sys_dir_read_name.
-            if unsafe { libc::strcmp(name, c"a".as_ptr()) == 0 } {
+            if name == c"a" {
 //|                 *have1 = true;
                 *have1 = true;
 //|             }
             }
 //|             else if (strcmp(name, "b") == 0)
 //|             {
-            // SAFETY: name is a NUL-terminated entry name returned by tr_sys_dir_read_name.
-            else if unsafe { libc::strcmp(name, c"b".as_ptr()) == 0 } {
+            else if name == c"b" {
 //|                 *have2 = true;
                 *have2 = true;
 //|             }
@@ -587,7 +585,7 @@ TEST_F!(FileTest, readFile, |this| {
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     EXPECT_TRUE(tr_sys_file_read(fd, std::data(buf), std::size(buf), &n_read, &error));
-    EXPECT_TRUE!(tr_sys_file_read(fd, buf.as_mut_ptr() as *mut c_void, buf.len() as u64, Some(&mut n_read), Some(&mut error)));
+    EXPECT_TRUE!(tr_sys_file_read(fd, &mut buf[..], Some(&mut n_read), Some(&mut error)));
 //|     EXPECT_EQ(Contents, std::string_view(std::data(buf), n_read));
     EXPECT_EQ!(Contents, &buf[..n_read as usize]);
 //|     EXPECT_EQ(std::size(Contents), n_read);
@@ -599,7 +597,7 @@ TEST_F!(FileTest, readFile, |this| {
 //|     auto const offset = 1U;
     let offset: u32 = 1;
 //|     EXPECT_TRUE(tr_sys_file_read_at(fd, std::data(buf), std::size(buf), offset, &n_read, &error));
-    EXPECT_TRUE!(tr_sys_file_read_at(fd, buf.as_mut_ptr() as *mut c_void, buf.len() as u64, offset as u64, Some(&mut n_read), Some(&mut error)));
+    EXPECT_TRUE!(tr_sys_file_read_at_slice(fd, &mut buf[..], offset as u64, Some(&mut n_read), Some(&mut error)));
 //|     auto constexpr Expected = Contents.substr(offset);
     let Expected: &[u8] = &Contents[offset as usize..];
 //|     EXPECT_EQ(Expected, std::string_view(std::data(buf), n_read));
@@ -2185,7 +2183,10 @@ TEST_F!(FileTest, dirCreateTemp, |this| {
 //|     auto path = tr_pathbuf{ test_dir, "/test-XXXXXX" };
     let mut path = tr_pathbuf::new__2((&test_dir, sv!("/test-XXXXXX")));
 //|     EXPECT_TRUE(tr_sys_dir_create_temp(std::data(path), &error));
-    EXPECT_TRUE!(tr_sys_dir_create_temp(path.data() as *mut c_char, Some(&mut error)));
+    let mut tmpl: Vec<u8> = path.sv().to_vec();
+    let created = tr_sys_dir_create_temp(&mut tmpl, Some(&mut error));
+    path.assign((&tmpl[..],));
+    EXPECT_TRUE!(created);
 //|     EXPECT_FALSE(error) << error;
     EXPECT_FALSE!(error.operator_bool(); error);
 //|     tr_sys_path_remove(path);
@@ -2194,7 +2195,8 @@ TEST_F!(FileTest, dirCreateTemp, |this| {
 //|     path.assign(test_dir, "/path-does-not-exist/test-XXXXXX");
     path.assign((&test_dir, sv!("/path-does-not-exist/test-XXXXXX")));
 //|     EXPECT_FALSE(tr_sys_dir_create_temp(std::data(path), &error));
-    EXPECT_FALSE!(tr_sys_dir_create_temp(path.data() as *mut c_char, Some(&mut error)));
+    let mut tmpl: Vec<u8> = path.sv().to_vec();
+    EXPECT_FALSE!(tr_sys_dir_create_temp(&mut tmpl, Some(&mut error)));
 //|     EXPECT_TRUE(error);
     EXPECT_TRUE!(error.operator_bool());
 //| }
@@ -2299,17 +2301,17 @@ TEST_F!(FileTest, dirOpen, |this| {
 //|     {
     loop {
 //|         char const* const filename = tr_sys_dir_read_name(odir, &err);
-        let filename: *const c_char = tr_sys_dir_read_name(odir, Some(&mut err));
+        let mut odir_h = odir;
+        let filename = tr_sys_dir_read_name(&mut odir_h, Some(&mut err));
 //|         if (filename == nullptr)
 //|         {
-        if filename.is_null() {
+        let Some(filename) = filename else {
 //|             break;
             break;
 //|         }
-        }
+        };
 //|         files.insert(filename);
-        // SAFETY: filename is a NUL-terminated entry name returned by tr_sys_dir_read_name, read before the next call.
-        files.insert(unsafe { std::ffi::CStr::from_ptr(filename) }.to_bytes().to_vec());
+        files.insert(filename.to_bytes().to_vec());
 //|     }
     }
 //|     EXPECT_EQ(3U, std::size(files));

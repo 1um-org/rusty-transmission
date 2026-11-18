@@ -87,10 +87,10 @@ impl CopyTest {
 //|     static uint64_t fillBufferFromFd(tr_sys_file_t fd, uint64_t bytes_remaining, char* buf, size_t buf_len)
 //|     {
 impl CopyTest {
-    fn fillBufferFromFd(fd: tr_sys_file_t, mut bytes_remaining: u64, buf: *mut u8, buf_len: usize) -> u64 {
+    fn fillBufferFromFd(fd: tr_sys_file_t, mut bytes_remaining: u64, buf: &mut [u8]) -> u64 {
+        let buf_len: usize = buf.len();
 //|         memset(buf, 0, buf_len);
-        // SAFETY: buf points to buf_len writable bytes, as the caller guarantees.
-        unsafe { libc::memset(buf as *mut c_void, 0, buf_len) };
+        buf.fill(0);
 //|
 //|         size_t buf_pos = 0;
         let mut buf_pos: usize = 0;
@@ -103,8 +103,7 @@ impl CopyTest {
             let mut bytes_read: u64 = 0;
 //|
 //|             tr_sys_file_read(fd, buf + buf_pos, chunk_size, &bytes_read);
-            // SAFETY: buf_pos < buf_len, so buf.add(buf_pos) stays inside the buffer.
-            tr_sys_file_read(fd, unsafe { buf.add(buf_pos) } as *mut c_void, chunk_size, Some(&mut bytes_read), None);
+            tr_sys_file_read(fd, &mut buf[buf_pos..buf_pos.wrapping_add(chunk_size as usize)], Some(&mut bytes_read), None);
 //|
 //|             EXPECT_LE(buf_pos + bytes_read, buf_len);
             EXPECT_LE!(buf_pos.wrapping_add(bytes_read as usize), buf_len);

@@ -790,7 +790,7 @@ if file_size > 0 && p6_copy_fallback_errno(errno_cpy) {
 //|
 //|                 if (!tr_sys_file_read(in, std::data(buf), chunk_size, &bytes_read, error))
 //|                 {
-        if !tr_sys_file_read(r#in, buf.as_mut_ptr() as *mut c_void, chunk_size, Some(&mut bytes_read), error.as_deref_mut()) {
+        if !tr_sys_file_read(r#in, &mut buf[..chunk_size as usize], Some(&mut bytes_read), error.as_deref_mut()) {
 //|                     break;
             break;
 //|                 }
@@ -798,7 +798,7 @@ if file_size > 0 && p6_copy_fallback_errno(errno_cpy) {
 //|
 //|                 if (!tr_sys_file_write(out, std::data(buf), bytes_read, &bytes_written, error))
 //|                 {
-        if !tr_sys_file_write(out, buf.as_ptr() as *const c_void, bytes_read, Some(&mut bytes_written), error.as_deref_mut()) {
+        if !tr_sys_file_write(out, &buf[..bytes_read as usize], Some(&mut bytes_written), error.as_deref_mut()) {
 //|                     break;
             break;
 //|                 }
@@ -1037,18 +1037,18 @@ pub fn tr_sys_file_close(handle: tr_sys_file_t, mut error: Option<&mut tr_error>
 //|
 //| bool tr_sys_file_read(tr_sys_file_t handle, void* buffer, uint64_t size, uint64_t* bytes_read, tr_error* error)
 //| {
-pub fn tr_sys_file_read(handle: tr_sys_file_t, buffer: *mut c_void, size: u64, mut bytes_read: Option<&mut u64>, mut error: Option<&mut tr_error>) -> bool {
+// BUG-38 (DISKIO-B13): slice / &[u8] / &mut [u8] / Option<&CStr> parameters instead of raw pointers
+pub fn tr_sys_file_read(handle: tr_sys_file_t, buffer: &mut [u8], mut bytes_read: Option<&mut u64>, mut error: Option<&mut tr_error>) -> bool {
 //|     TR_ASSERT(handle != TR_BAD_SYS_FILE);
     TR_ASSERT!(handle != TR_BAD_SYS_FILE);
 //|     TR_ASSERT(buffer != nullptr || size == 0);
-    TR_ASSERT!(!buffer.is_null() || size == 0);
 //|
 //|     bool ret = false;
     let mut ret: bool = false;
 //|
 //|     auto const my_bytes_read = read(handle, buffer, size);
-    // SAFETY: buffer is valid for `size` bytes (caller contract, as upstream).
-    let my_bytes_read: isize = unsafe { libc::read(handle, buffer, size as usize) };
+    // SAFETY: the slice is valid for writes of buffer.len() bytes.
+    let my_bytes_read: isize = unsafe { libc::read(handle, buffer.as_mut_ptr() as *mut c_void, buffer.len()) };
 //|     static_assert(sizeof(*bytes_read) >= sizeof(my_bytes_read));
     const _: () = assert!(std::mem::size_of::<u64>() >= std::mem::size_of::<isize>());
 //|
@@ -1088,11 +1088,12 @@ pub fn tr_sys_file_read(handle: tr_sys_file_t, buffer: *mut c_void, size: u64, m
 //|     uint64_t* bytes_read,
 //|     tr_error* error)
 //| {
-pub fn tr_sys_file_read_at(handle: tr_sys_file_t, buffer: *mut c_void, size: u64, offset: u64, mut bytes_read: Option<&mut u64>, mut error: Option<&mut tr_error>) -> bool {
+// BUG-38 (DISKIO-B13): slice / &[u8] / &mut [u8] / Option<&CStr> parameters instead of raw pointers
+pub fn tr_sys_file_read_at_slice(handle: tr_sys_file_t, buffer: &mut [u8], offset: u64, mut bytes_read: Option<&mut u64>, mut error: Option<&mut tr_error>) -> bool {
+    let size: u64 = buffer.len() as u64;
 //|     TR_ASSERT(handle != TR_BAD_SYS_FILE);
     TR_ASSERT!(handle != TR_BAD_SYS_FILE);
 //|     TR_ASSERT(buffer != nullptr || size == 0);
-    TR_ASSERT!(!buffer.is_null() || size == 0);
 //|     /* seek requires signed offset, so it should be in mod range */
 //|     TR_ASSERT(offset < UINT64_MAX / 2);
     TR_ASSERT!(offset < u64::MAX / 2);
@@ -1104,8 +1105,8 @@ pub fn tr_sys_file_read_at(handle: tr_sys_file_t, buffer: *mut c_void, size: u64
 // [no-equivalent: preprocessor directive]
 //|
 //|     auto const my_bytes_read = pread(handle, buffer, size, offset);
-    // SAFETY: buffer is valid for `size` bytes (caller contract, as upstream).
-    let my_bytes_read: isize = unsafe { libc::pread(handle, buffer, size as usize, offset as libc::off_t) };
+    // SAFETY: the slice is valid for writes of buffer.len() bytes.
+    let my_bytes_read: isize = unsafe { libc::pread(handle, buffer.as_mut_ptr() as *mut c_void, buffer.len(), offset as libc::off_t) };
 //|
 //| #else
 // [no-equivalent-block: inactive configuration (HAVE_PREAD)]
@@ -1151,21 +1152,35 @@ pub fn tr_sys_file_read_at(handle: tr_sys_file_t, buffer: *mut c_void, size: u64
     return ret;
 //| }
 }
+
+// Raw-pointer form of tr_sys_file_read_at, kept only for verify.rs (another track's unit).
+// DEFERRED: verify.rs:437 switch to tr_sys_file_read_at_slice, then drop this function.
+// BUG-38 (DISKIO-B13): slice / &[u8] / &mut [u8] / Option<&CStr> parameters instead of raw pointers
+pub fn tr_sys_file_read_at(handle: tr_sys_file_t, buffer: *mut c_void, size: u64, offset: u64, bytes_read: Option<&mut u64>, error: Option<&mut tr_error>) -> bool {
+    TR_ASSERT!(!buffer.is_null() || size == 0);
+    let buf: &mut [u8] = if size == 0 {
+        &mut []
+    } else {
+        // SAFETY: the caller guarantees buffer is valid for writes of `size` bytes (the old C-style contract); size != 0 so buffer is non-null.
+        unsafe { std::slice::from_raw_parts_mut(buffer as *mut u8, size as usize) }
+    };
+    return tr_sys_file_read_at_slice(handle, buf, offset, bytes_read, error);
+}
 //|
 //| bool tr_sys_file_write(tr_sys_file_t handle, void const* buffer, uint64_t size, uint64_t* bytes_written, tr_error* error)
 //| {
-pub fn tr_sys_file_write(handle: tr_sys_file_t, buffer: *const c_void, size: u64, mut bytes_written: Option<&mut u64>, mut error: Option<&mut tr_error>) -> bool {
+// BUG-38 (DISKIO-B13): slice / &[u8] / &mut [u8] / Option<&CStr> parameters instead of raw pointers
+pub fn tr_sys_file_write(handle: tr_sys_file_t, buffer: &[u8], mut bytes_written: Option<&mut u64>, mut error: Option<&mut tr_error>) -> bool {
 //|     TR_ASSERT(handle != TR_BAD_SYS_FILE);
     TR_ASSERT!(handle != TR_BAD_SYS_FILE);
 //|     TR_ASSERT(buffer != nullptr || size == 0);
-    TR_ASSERT!(!buffer.is_null() || size == 0);
 //|
 //|     bool ret = false;
     let mut ret: bool = false;
 //|
 //|     auto const my_bytes_written = write(handle, buffer, size);
-    // SAFETY: buffer is valid for `size` bytes (caller contract, as upstream).
-    let my_bytes_written: isize = unsafe { libc::write(handle, buffer, size as usize) };
+    // SAFETY: the slice is valid for reads of buffer.len() bytes.
+    let my_bytes_written: isize = unsafe { libc::write(handle, buffer.as_ptr() as *const c_void, buffer.len()) };
 //|     static_assert(sizeof(*bytes_written) >= sizeof(my_bytes_written));
     const _: () = assert!(std::mem::size_of::<u64>() >= std::mem::size_of::<isize>());
 //|
@@ -1205,11 +1220,11 @@ pub fn tr_sys_file_write(handle: tr_sys_file_t, buffer: *const c_void, size: u64
 //|     uint64_t* bytes_written,
 //|     tr_error* error)
 //| {
-pub fn tr_sys_file_write_at(handle: tr_sys_file_t, buffer: *const c_void, size: u64, offset: u64, mut bytes_written: Option<&mut u64>, mut error: Option<&mut tr_error>) -> bool {
+// BUG-38 (DISKIO-B13): slice / &[u8] / &mut [u8] / Option<&CStr> parameters instead of raw pointers
+pub fn tr_sys_file_write_at(handle: tr_sys_file_t, buffer: &[u8], offset: u64, mut bytes_written: Option<&mut u64>, mut error: Option<&mut tr_error>) -> bool {
 //|     TR_ASSERT(handle != TR_BAD_SYS_FILE);
     TR_ASSERT!(handle != TR_BAD_SYS_FILE);
 //|     TR_ASSERT(buffer != nullptr || size == 0);
-    TR_ASSERT!(!buffer.is_null() || size == 0);
 //|     /* seek requires signed offset, so it should be in mod range */
 //|     TR_ASSERT(offset < UINT64_MAX / 2);
     TR_ASSERT!(offset < u64::MAX / 2);
@@ -1221,8 +1236,8 @@ pub fn tr_sys_file_write_at(handle: tr_sys_file_t, buffer: *const c_void, size: 
 // [no-equivalent: preprocessor directive]
 //|
 //|     auto const my_bytes_written = pwrite(handle, buffer, size, offset);
-    // SAFETY: buffer is valid for `size` bytes (caller contract, as upstream).
-    let my_bytes_written: isize = unsafe { libc::pwrite(handle, buffer, size as usize, offset as libc::off_t) };
+    // SAFETY: the slice is valid for reads of buffer.len() bytes.
+    let my_bytes_written: isize = unsafe { libc::pwrite(handle, buffer.as_ptr() as *const c_void, buffer.len(), offset as libc::off_t) };
 //|
 //| #else
 // [no-equivalent-block: inactive configuration (HAVE_PWRITE)]
@@ -1747,9 +1762,9 @@ fn tr_mkdirp_(path: &[u8], permissions: i32, mut error: Option<&mut tr_error>) -
 //|
 //| bool tr_sys_dir_create(char const* path, int flags, int permissions, tr_error* error)
 //| {
-pub fn tr_sys_dir_create(path: *const c_char, flags: i32, permissions: i32, mut error: Option<&mut tr_error>) -> bool {
+// BUG-38 (DISKIO-B13): slice / &[u8] / &mut [u8] / Option<&CStr> parameters instead of raw pointers
+pub fn tr_sys_dir_create(path: &[u8], flags: i32, permissions: i32, mut error: Option<&mut tr_error>) -> bool {
 //|     TR_ASSERT(path != nullptr);
-    TR_ASSERT!(!path.is_null());
 //|
 //|     auto ret = false;
     let mut ret: bool = false;
@@ -1765,8 +1780,7 @@ pub fn tr_sys_dir_create(path: *const c_char, flags: i32, permissions: i32, mut 
 //| #else
 // [no-equivalent: preprocessor directive]
 //|         ret = tr_mkdirp_(path, permissions, &local_error);
-        // SAFETY: path is a NUL-terminated C string supplied by the caller, as upstream.
-        ret = tr_mkdirp_(unsafe { cstr_to_sv(path) }, permissions, Some(&mut local_error));
+        ret = tr_mkdirp_(path, permissions, Some(&mut local_error));
 //| #endif
 // [no-equivalent: preprocessor directive]
 //|     }
@@ -1775,8 +1789,15 @@ pub fn tr_sys_dir_create(path: *const c_char, flags: i32, permissions: i32, mut 
 //|     {
     else {
 //|         ret = mkdir(path, permissions) != -1;
-        // SAFETY: path is a NUL-terminated C string supplied by the caller, per mkdir(2).
-        ret = unsafe { libc::mkdir(path as *const libc::c_char, permissions as libc::mode_t) } != -1;
+        ret = match std::ffi::CString::new(path) {
+            // SAFETY: cpath is a live NUL-terminated copy of the path, per mkdir(2).
+            Ok(cpath) => (unsafe { libc::mkdir(cpath.as_ptr(), permissions as libc::mode_t) }) != -1,
+            Err(_) => {
+                // an embedded NUL cannot name a path
+                shim::set_errno(libc::EINVAL);
+                false
+            }
+        };
 //|     }
     }
 //|
@@ -1786,8 +1807,7 @@ pub fn tr_sys_dir_create(path: *const c_char, flags: i32, permissions: i32, mut 
 //|         if (auto const info = tr_sys_path_get_info(path); info && info->type == TR_SYS_PATH_IS_DIRECTORY)
 //|         {
         {
-            // SAFETY: path is a NUL-terminated C string supplied by the caller, as upstream.
-            let info = tr_sys_path_get_info(unsafe { cstr_to_sv(path) }, 0, None);
+            let info = tr_sys_path_get_info(path, 0, None);
             if info.is_some() && info.as_ref().unwrap().r#type == TR_SYS_PATH_IS_DIRECTORY {
 //|             local_error = {};
                 local_error = tr_error::new();
@@ -1829,16 +1849,23 @@ pub fn tr_sys_dir_create(path: *const c_char, flags: i32, permissions: i32, mut 
 //|
 //| bool tr_sys_dir_create_temp(char* path_template, tr_error* error)
 //| {
-pub fn tr_sys_dir_create_temp(path_template: *mut c_char, mut error: Option<&mut tr_error>) -> bool {
+// BUG-38 (DISKIO-B13): slice / &[u8] / &mut [u8] / Option<&CStr> parameters instead of raw pointers
+pub fn tr_sys_dir_create_temp(path_template: &mut [u8], mut error: Option<&mut tr_error>) -> bool {
 //|     TR_ASSERT(path_template != nullptr);
-    TR_ASSERT!(!path_template.is_null());
 //|
 //| #ifdef HAVE_MKDTEMP
 // [no-equivalent: preprocessor directive]
 //|
 //|     bool const ret = mkdtemp(path_template) != nullptr;
-    // SAFETY: path_template is a caller-supplied, NUL-terminated, writable template, as mkdtemp requires.
-    let ret: bool = !unsafe { libc::mkdtemp(path_template as *mut libc::c_char) }.is_null();
+    // mkdtemp wants a NUL-terminated writable copy; the filled-in name is copied back on success.
+    let mut tmpl: Vec<u8> = Vec::with_capacity(path_template.len() + 1);
+    tmpl.extend_from_slice(path_template);
+    tmpl.push(0);
+    // SAFETY: tmpl is a live, writable, NUL-terminated buffer, as mkdtemp requires.
+    let ret: bool = !unsafe { libc::mkdtemp(tmpl.as_mut_ptr() as *mut libc::c_char) }.is_null();
+    if ret {
+        path_template.copy_from_slice(&tmpl[..path_template.len()]);
+    }
 //|
 //| #else
 // [no-equivalent-block: inactive configuration (HAVE_MKDTEMP)]
@@ -1891,9 +1918,10 @@ pub fn tr_sys_dir_open(path: &[u8], mut error: Option<&mut tr_error>) -> tr_sys_
 //|
 //| char const* tr_sys_dir_read_name(tr_sys_dir_t handle, tr_error* error)
 //| {
-pub fn tr_sys_dir_read_name(handle: tr_sys_dir_t, mut error: Option<&mut tr_error>) -> *const c_char {
+// BUG-38 (DISKIO-B13): slice / &[u8] / &mut [u8] / Option<&CStr> parameters instead of raw pointers
+pub fn tr_sys_dir_read_name<'a>(handle: &'a mut tr_sys_dir_t, mut error: Option<&mut tr_error>) -> Option<&'a std::ffi::CStr> {
 //|     TR_ASSERT(handle != TR_BAD_SYS_DIR);
-    TR_ASSERT!(handle != TR_BAD_SYS_DIR);
+    TR_ASSERT!(*handle != TR_BAD_SYS_DIR);
 //|
 //|     errno = 0;
     shim::set_errno(0);
@@ -1902,12 +1930,12 @@ pub fn tr_sys_dir_read_name(handle: tr_sys_dir_t, mut error: Option<&mut tr_erro
 //|     {
     {
         // SAFETY: handle is a DIR* from tr_sys_dir_open(), per readdir(3).
-        let entry: *const libc::dirent = unsafe { libc::readdir(handle as *mut libc::DIR) };
+        let entry: *const libc::dirent = unsafe { libc::readdir(*handle as *mut libc::DIR) };
         if !entry.is_null() {
 //|         return entry->d_name;
             // [deviation: file_posix.102]
-            // SAFETY: entry is non-null and points to a live dirent; d_name is NUL-terminated; addr_of! forms no reference to the array.
-            return unsafe { std::ptr::addr_of!((*entry).d_name) } as *const c_char;
+            // SAFETY: entry is non-null and points to a live dirent; d_name is NUL-terminated; addr_of! forms no reference to the array. The name stays valid until the next readdir/closedir on this handle, and the &'a mut borrow of the handle forbids both while the CStr lives.
+            return Some(unsafe { std::ffi::CStr::from_ptr(std::ptr::addr_of!((*entry).d_name) as *const c_char) });
 //|     }
         }
     }
@@ -1921,7 +1949,7 @@ pub fn tr_sys_dir_read_name(handle: tr_sys_dir_t, mut error: Option<&mut tr_erro
     }
 //|
 //|     return {};
-    return std::ptr::null();
+    return None;
 //| }
 }
 //|
