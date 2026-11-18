@@ -1,0 +1,128 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 19.46s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 89 tests
+test shim::fmt::tests::b7_locale_separator_keeps_raw_bytes ... ok
+test shim::fmt::tests::locale_c_has_no_grouping ... ok
+test shim::fmt::tests::strftime_c_locale ... ok
+test shim::locale::tests::locale ... ok
+test shim::locale::tests::locale_switch_is_thread_scoped ... ok
+test shim::rapidjson::tests::json_test_elements_output ... ok
+test tests::announce_list_test::AnnounceListTest_SingleAnnounce ... ok
+test tests::announce_list_test::AnnounceListTest_addAnnounceListWithMultiTier ... ok
+test tests::announce_list_test::AnnounceListTest_addAnnounceListWithSingleTracker ... ok
+test tests::announce_list_test::AnnounceListTest_addAnnounceWithSingleTier ... ok
+test tests::announce_list_test::AnnounceListTest_announceToScrape ... ok
+test tests::announce_list_test::AnnounceListTest_canAdd ... ok
+test tests::announce_list_test::AnnounceListTest_canAddUdp ... ok
+test tests::announce_list_test::AnnounceListTest_canAddWithoutScrape ... ok
+test tests::announce_list_test::AnnounceListTest_canNotAddDuplicateAnnounce ... ok
+test tests::announce_list_test::AnnounceListTest_canNotAddInvalidUrl ... ok
+test tests::announce_list_test::AnnounceListTest_canNotRemoveByInvalidAnnounce ... ok
+test tests::announce_list_test::AnnounceListTest_canNotRemoveByInvalidId ... ok
+test tests::announce_list_test::AnnounceListTest_canNotReplaceInvalidId ... ok
+test tests::announce_list_test::AnnounceListTest_canNotReplaceWithDuplicate ... ok
+test tests::announce_list_test::AnnounceListTest_canNotReplaceWithInvalidAnnounce ... ok
+test tests::announce_list_test::AnnounceListTest_canRemoveByAnnounce ... ok
+test tests::announce_list_test::AnnounceListTest_canRemoveById ... ok
+test tests::announce_list_test::AnnounceListTest_canReplace ... ok
+test tests::announce_list_test::AnnounceListTest_canReplaceWithDiffQuery ... ok
+test tests::announce_list_test::AnnounceListTest_canSet ... ok
+test tests::announce_list_test::AnnounceListTest_canSetExceptDuplicate ... ok
+test tests::announce_list_test::AnnounceListTest_canSetExceptInvalid ... ok
+test tests::announce_list_test::AnnounceListTest_canSetUnsortedWithBackupsInTiers ... ok
+test tests::announce_list_test::AnnounceListTest_groupsSiblingsIntoSameTier ... ok
+test tests::announce_list_test::AnnounceListTest_parseDuplicateUrl ... ok
+test tests::announce_list_test::AnnounceListTest_parseInvalidUrl ... ok
+test tests::announce_list_test::AnnounceListTest_parseMultiTrackerInTier ... ok
+test tests::announce_list_test::AnnounceListTest_parseThreeTier ... ok
+test tests::announce_list_test::AnnounceListTest_parseThreeTierCrLf ... ok
+test tests::announce_list_test::AnnounceListTest_parseThreeTierWithExcessLf ... ok
+test tests::announce_list_test::AnnounceListTest_parseThreeTierWithTrailingLf ... ok
+test tests::announce_list_test::AnnounceListTest_parseThreeTierWithWhitespace ... ok
+test tests::announce_list_test::AnnounceListTest_save ... ok
+test tests::c30_ses_regress::SessionTest_bug16bDhtMediatorAndRawReceivers ... ok
+test tests::c30_ses_regress::SessionTest_bug16bEarlyLogLevelAcceptsAllLevels ... ok
+test tests::c30_ses_regress::SessionTest_bug16bInitWithMessageLevel5 ... ok
+test tests::json_test::JSON_JSONTest_parseJsonFuzz_0 ... ok
+test tests::json_test::JSON_JSONTest_parseJsonFuzz_1 ... ok
+test tests::json_test::JSON_JSONTest_parseJsonFuzz_2 ... ok
+test tests::json_test::JSON_JSONTest_parseJsonFuzz_3 ... ok
+test tests::json_test::JSON_JSONTest_test1_0 ... ok
+test tests::json_test::JSON_JSONTest_test1_1 ... ok
+test tests::json_test::JSON_JSONTest_test1_2 ... ok
+test tests::json_test::JSON_JSONTest_test1_3 ... ok
+test tests::json_test::JSON_JSONTest_test2_0 ... ok
+test tests::json_test::JSON_JSONTest_test2_1 ... ok
+test tests::json_test::JSON_JSONTest_test2_2 ... ok
+test tests::json_test::JSON_JSONTest_test2_3 ... ok
+test tests::json_test::JSON_JSONTest_test3_0 ... ok
+test tests::json_test::JSON_JSONTest_test3_1 ... ok
+test tests::json_test::JSON_JSONTest_test3_2 ... ok
+test tests::json_test::JSON_JSONTest_test3_3 ... ok
+test tests::json_test::JSON_JSONTest_testElements_0 ... ok
+test tests::json_test::JSON_JSONTest_testElements_1 ... ok
+test tests::json_test::JSON_JSONTest_testElements_2 ... ok
+test tests::json_test::JSON_JSONTest_testElements_3 ... ok
+test tests::json_test::JSON_JSONTest_testUtf8_0 ... ok
+test tests::json_test::JSON_JSONTest_testUtf8_1 ... ok
+test tests::json_test::JSON_JSONTest_testUtf8_2 ... ok
+test tests::json_test::JSON_JSONTest_testUtf8_3 ... ok
+test tests::json_test::JSON_JSONTest_unescape_0 ... ok
+test tests::json_test::JSON_JSONTest_unescape_1 ... ok
+test tests::json_test::JSON_JSONTest_unescape_2 ... ok
+test tests::json_test::JSON_JSONTest_unescape_3 ... ok
+test tests::timer_test::TimerTest_BUG16a_failedEventAddKeepsTimerStopped ... ok
+test tests::timer_test::TimerTest_BUG16a_restartFromCallback ... ok
+test tests::timer_test::TimerTest_BUG43a_fireAfterOwnerMutCall ... ok
+test tests::timer_test::TimerTest_DISABLED_repeatingThenSingleShot ... ignored
+test tests::timer_test::TimerTest_DISABLED_restartWithDifferentInterval ... ok
+test tests::timer_test::TimerTest_DISABLED_restartWithSameInterval ... ok
+test tests::timer_test::TimerTest_DISABLED_singleShotStop ... ignored
+test tests::timer_test::TimerTest_canInstantiate ... ok
+test tests::timer_test::TimerTest_destroyedTimersStop ... ok
+test tests::timer_test::TimerTest_repeatingCallsCallback ... ok
+test tests::timer_test::TimerTest_repeatingHonorsInterval ... ok
+test tests::timer_test::TimerTest_repeatingStop ... ok
+test tests::timer_test::TimerTest_singleShotCallsCallback ... ok
+test tests::timer_test::TimerTest_singleShotHonorsInterval ... ok
+test tests::torrents_test::TorrentsPieceSpanTest_exposesFilePieceSpan ... ok
+test tests::torrents_test::TorrentsTest_invalidArgsAreLogged ... ok
+test tests::torrents_test::TorrentsTest_rangedLoop ... ok
+test tests::torrents_test::TorrentsTest_removedSince ... ok
+test tests::torrents_test::TorrentsTest_simpleTests ... ok
+
+test result: ok. 87 passed; 0 failed; 2 ignored; 0 measured; 932 filtered out; finished in 11.84s
+
+[2026-11-18T12:44:27.607+0000] utils.rs:676: Couldn't read '/this/path/does/not/exist': No such file or directory (2)
+[2026-11-18T12:44:29.483+0000] session.rs:5224: Transmission version 4.1.4 (0) starting
+[2026-11-18T12:44:29.483+0000] cache.rs:411: Maximum cache size set to 4 MiB (256 blocks)
+[2026-11-18T12:44:29.484+0000] ip_cache.rs:969: Cached IPv4 source address 192.168.215.3
+[2026-11-18T12:44:29.484+0000] ip_cache.rs:801: Successfully updated source IPv4 address to 192.168.215.3
+[2026-11-18T12:44:29.484+0000] ip_cache.rs:814: Couldn't obtain source IPv6 address: Network is unreachable (101)
+[2026-11-18T12:44:29.484+0000] net.rs:1985: Couldn't bind port 51413 on 0.0.0.0: Address already in use (98) -- Is another copy of Transmission already running?
+[2026-11-18T12:44:29.484+0000] net.rs:1985: Couldn't bind port 51413 on ::: Address already in use (98) -- Is another copy of Transmission already running?
+[2026-11-18T12:44:29.484+0000] port_forwarding_natpmp.rs:250: initnatpmp succeeded (0)
+[2026-11-18T12:44:29.484+0000] port_forwarding_natpmp.rs:250: sendpublicaddressrequest succeeded (2)
+[2026-11-18T12:44:29.484+0000] port_forwarding.rs:511: State changed from 'Not forwarded' to 'Starting'
+[2026-11-18T12:44:29.484+0000] tr_udp.rs:471: Bound UDP IPv4 address 0.0.0.0:51413
+[2026-11-18T12:44:29.484+0000] tr_udp.rs:550: Bound UDP IPv6 address [::]:51413
+[2026-11-18T12:44:29.484+0000] tr_lpd.rs:792: Initialising IPv4 Local Peer Discovery
+[2026-11-18T12:44:29.484+0000] tr_lpd.rs:963: IPv4 Local Peer Discovery initialised
+[2026-11-18T12:44:29.484+0000] tr_lpd.rs:792: Initialising IPv6 Local Peer Discovery
+[2026-11-18T12:44:29.484+0000] net.rs:2343: Find interface index for ::
+[2026-11-18T12:44:29.484+0000] net.rs:2652: Unsupported address family 17
+[2026-11-18T12:44:29.484+0000] net.rs:2652: Unsupported address family 17
+[2026-11-18T12:44:29.485+0000] net.rs:2463: Could not find interface index for ::
+[2026-11-18T12:44:29.485+0000] tr_lpd.rs:756: Couldn't initialize IPv6 LPD: No such device (19)
+[2026-11-18T12:44:29.485+0000] tr_dht.rs:523: Starting DHT on port 51413
+[2026-11-18T12:44:29.502+0000] rpc_server.rs:2417: setting password-enabled to 'false'
+[2026-11-18T12:44:29.502+0000] rpc_server.rs:2268: Added '127.0.0.1' to host whitelist
+[2026-11-18T12:44:29.502+0000] rpc_server.rs:2268: Added '::1' to host whitelist
+[2026-11-18T12:44:29.502+0000] rpc_server.rs:2387: setting our username to ''
+[2026-11-18T12:44:29.502+0000] rpc_server.rs:2404: setting our salted password
+[2026-11-18T12:44:29.502+0000] session.rs:6680: Transmission version 4.1.4 (0) shutting down
+[2026-11-18T12:44:30.294+0000] ip_cache.rs:652: Cached IPv4 global address 201.92.135.216
+[2026-11-18T12:44:30.295+0000] ip_cache.rs:893: Successfully updated global IPv4 address to 201.92.135.216 using https://ip4.transmissionbt.com/
+[2026-11-18T12:44:35.973+0000] timer_ev.rs:220: EvTimer: the timer has no event base; not started

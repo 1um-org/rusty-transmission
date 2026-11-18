@@ -144,6 +144,15 @@ impl EvTimer {
         this_ptr
     }
 }
+// BUG-69 (test-only, no behaviour change): hook for a timer built on a null base (event_del dereferences the base there, so the owner must not run its deleter): detaches the event from the owner and returns it
+#[cfg(test)]
+impl EvTimer {
+    pub(crate) fn take_event_for_test(&mut self) -> *mut event {
+        let ev = self.evtimer_.get();
+        std::mem::forget(std::mem::take(&mut self.evtimer_));
+        ev
+    }
+}
 //|
 //|     EvTimer(EvTimer&&) = delete;
 // [no-equivalent: deleted special member]

@@ -10,6 +10,7 @@ use crate::*;
 
 // [UB-session-551] The early `message-level` read must accept every level, not only 0 and 1 (the bool accessor did).
 TEST_F!(SessionTest, bug16bEarlyLogLevelAcceptsAllLevels, |this| {
+    let _g = crate::shim::gtest::global_state_lock(); // [BUG-69] log level is process-global
     let saved = tr_logGetLevel();
     for level in [5i64, 4, 3, 2, 1, 0] {
         tr_logSetLevel(TR_LOG_ERROR);
@@ -23,6 +24,7 @@ TEST_F!(SessionTest, bug16bEarlyLogLevelAcceptsAllLevels, |this| {
 
 // [UB-session-551] Session init with message-level 5 (trace) gives log level 5 (initImpl, SESSION-B7 handoff included).
 TEST_F!(SessionTest, bug16bInitWithMessageLevel5, |this| {
+    let _g = crate::shim::gtest::global_state_lock(); // [BUG-69] log level is process-global
     let saved = tr_logGetLevel();
     let mut settings = tr_sessionGetDefaultSettings();
     let settings_map = settings.get_if::<tr_variant__Map>();

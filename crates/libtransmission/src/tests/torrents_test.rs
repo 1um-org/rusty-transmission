@@ -338,6 +338,7 @@ TEST_F!(TorrentsTest, invalidArgsAreLogged, |this| {
 //| TEST_F(TorrentsTest, simpleTests)
 //| {
 TEST_F!(TorrentsTest, simpleTests, |this| {
+    let _g = crate::shim::gtest::global_state_lock(); // [BUG-69] the log queue is process-global
 //|     auto constexpr* const TorrentFile = LIBTRANSMISSION_TEST_ASSETS_DIR "/Android-x86 8.1 r6 iso.torrent";
     let TorrentFile = format!("{}/Android-x86 8.1 r6 iso.torrent", LIBTRANSMISSION_TEST_ASSETS_DIR);
 //|

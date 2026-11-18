@@ -678,13 +678,17 @@ TEST_F!(TimerTest, destroyedTimersStop, |this| {
 TEST_F!(TimerTest, BUG16a_failedEventAddKeepsTimerStopped, |_this| {
     // [deviation: timer_ev.003] EvTimer::new became new_raw (the root pointer); same assertions
     let timer = EvTimer::new_raw(std::ptr::null_mut());
-    // SAFETY: timer is the live root pointer returned by new_raw; it is leaked below, never freed.
+    // SAFETY: timer is the live root pointer returned by new_raw; it is reclaimed exactly once, at the end of this block (BUG-69).
     let running = unsafe {
         (*timer).set_callback(Box::new(|| {}));
         (*timer).start();
-        (*timer).isRunning()
+        let running = (*timer).isRunning();
+        // BUG-69: reclaim the root and the event. A null base makes event_del dereference NULL (SIGSEGV), so the event is detached first and returned to the allocator directly (event_new allocates it with malloc and nothing else refers to it).
+        let ev = (*timer).take_event_for_test();
+        drop(Box::from_raw(timer));
+        libc::free(ev.cast());
+        running
     };
-    // an event without a base cannot be freed by libevent (event_del dereferences the base), so leak it (the root is never reclaimed)
     EXPECT_FALSE!(running);
 });
 

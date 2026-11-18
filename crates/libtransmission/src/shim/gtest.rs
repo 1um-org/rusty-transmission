@@ -60,6 +60,13 @@ thread_local! {
 /// Failures reported on a helper thread (one with no test state, spawned by a test body) while
 /// a test is running. `finish` takes them as failures of the test that ends next, so a helper
 /// that joins before its test ends is reported by that test (RULEBOOK 1.4 item 29).
+/// BUG-69: one lock for tests that change process-global log state (level, message queue). A test that
+/// does so holds the guard for its whole body (the lock is poison-tolerant).
+pub fn global_state_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 static HELPER_FAILURES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// Helper failures keyed by the owning test id (`Suite.name`), from `spawn`ed helpers.
 static OWNED_FAILURES: Mutex<Option<HashMap<String, Vec<String>>>> = Mutex::new(None);
