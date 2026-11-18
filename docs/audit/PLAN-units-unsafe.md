@@ -37,6 +37,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `torrent.rs:4158-4164, 4408-4440, 5134-5141, 5827-5832, 6108-6164, 7588-7600`; `session_thread.rs:552, 683`; `torrent_magnet.rs:721-733`; `makemeta`/`verify` leftovers; other AssertSend users.
 - Removes ~25 + 2 + the 43 BUG-15b blocks. Low-medium · G0, GS · BUG-12, BUG-15b · n · sonnet · M
 - Status (A35, D-4120): leftover sites done in port_forwarding_upnp.rs, tests/cache_test.rs, tests/p6_ue_regress.rs; left: session_modes.rs (track B), peer_io.rs, tests/peer_msgs_test.rs, and the non-pointer payloads COORD 32 listed (handover/coord-32.md).
+- Status (A47, D-5305): peer_io.rs and tests/peer_msgs_test.rs AssertSend sites removed; unsafe 3250 -> 3245 (peer_io 54 -> 52, peer_msgs_test 15 -> 12). Left: session_modes.rs site, after C46 lands (needs SessionPtr at the 14 on_session call sites).
 
 ### UNS-06 web `FetchOptions` takes a closure (net-web rustification; enabler)
 - What: `done_func: Box<dyn FnOnce(&FetchResponse)>` owning its state; drop `done_func_user_data: void*`; `create` returns `Box` not `Option`.
