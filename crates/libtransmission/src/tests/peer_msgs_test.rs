@@ -42,17 +42,16 @@ thread_local! {
 }
 
 fn ltep_handshake_v_via_socketpair(this: &mut SessionTest, tor: *mut tr_torrent) -> Vec<u8> {
-    let mut fds = [0i32; 2];
-    // SAFETY: fds is a two-int array, as socketpair requires.
-    let rc = unsafe { libc::socketpair(libc::AF_UNIX, libc::SOCK_STREAM, 0, fds.as_mut_ptr()) };
-    assert_eq!(rc, 0);
+    let (peer_end, mut test_end) = std::os::unix::net::UnixStream::pair().expect("socketpair");
+    // the peer's end is handed to the peer socket as a raw descriptor (the peer io closes it)
+    let peer_fd = std::os::fd::IntoRawFd::into_raw_fd(peer_end);
     let session = this.session_;
     // the torrent is re-resolved by id on the session thread (run_for_torrent); the session is an inert SessionPtr
     // SAFETY: tor is the live torrent of this test
     let tor_id = unsafe { (*tor).id() };
     let session_ptr = crate::session::SessionPtr::new(session);
     let (tx, rx) = mpsc::channel::<()>();
-    let fd = fds[0];
+    let fd = peer_fd;
     let key = fd as usize;
     // Everything that touches libevent objects (timers, the io) runs on the session thread, as in the daemon.
     run_for_torrent(session, tor_id, move |tor| {
@@ -72,23 +71,22 @@ fn ltep_handshake_v_via_socketpair(this: &mut SessionTest, tor: *mut tr_torrent)
     rx.recv_timeout(std::time::Duration::from_secs(10)).expect("peer msgs created on the session thread");
 
     // read the first length-prefixed message off the other end of the socket pair
+    test_end.set_read_timeout(Some(std::time::Duration::from_millis(100))).unwrap();
     let mut got: Vec<u8> = Vec::new();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     let mut v: Vec<u8> = Vec::new();
     while std::time::Instant::now() < deadline {
-        let mut pfd = libc::pollfd { fd: fds[1], events: libc::POLLIN, revents: 0 };
-        // SAFETY: pfd is one valid pollfd.
-        let n = unsafe { libc::poll(&mut pfd, 1, 100) };
-        if n <= 0 {
-            continue;
-        }
         let mut buf = [0u8; 4096];
-        // SAFETY: buf is writable for buf.len() bytes.
-        let r = unsafe { libc::read(fds[1], buf.as_mut_ptr() as *mut std::ffi::c_void, buf.len()) };
-        if r <= 0 {
+        let r = match std::io::Read::read(&mut test_end, &mut buf) {
+            Ok(r) => r,
+            // nothing readable within the 100 ms timeout (same as poll returning 0)
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted) => continue,
+            Err(_) => break,
+        };
+        if r == 0 {
             break;
         }
-        got.extend_from_slice(&buf[..r as usize]);
+        got.extend_from_slice(&buf[..r]);
         if got.len() >= 4 {
             let len = u32::from_be_bytes([got[0], got[1], got[2], got[3]]) as usize;
             if got.len() >= 4 + len {
@@ -117,8 +115,7 @@ fn ltep_handshake_v_via_socketpair(this: &mut SessionTest, tor: *mut tr_torrent)
         }, ());
     }
     done_rx.recv_timeout(std::time::Duration::from_secs(10)).expect("peer msgs dropped on the session thread");
-    // SAFETY: fds[1] is our end of the pair and is closed once.
-    unsafe { libc::close(fds[1]) };
+    drop(test_end);
     v
 }
 

@@ -76,6 +76,12 @@ use crate::utils::*;
 // [no-equivalent: replaced library googletest]
 //| #include "test-fixtures.h"
 use super::test_fixtures::*;
+
+/// The info hash of a peer io the test still holds (the single unsafe read of the io for all asserts).
+fn io_torrent_hash(io: &shim::SharedPtr<tr_peerIo>) -> tr_sha1_digest_t {
+    // SAFETY: io is the peer io the handshake returned and the test still holds, so the pointer is live.
+    unsafe { *(*io.get()).torrent_hash() }
+}
 use crate::shim::gtest::*;
 //|
 //| using namespace std::literals;
@@ -216,8 +222,7 @@ let str = tr_base64_decode(b64);
 //|             TR_ASSERT(std::size(str) == std::size(private_key_));
 TR_ASSERT!(str.len() == self.private_key_.len());
 //|             std::copy_n(reinterpret_cast<std::byte const*>(std::data(str)), std::size(str), std::begin(private_key_));
-// SAFETY: str.len() equals private_key_.len() (the TR_ASSERT above), so every write lands inside private_key_.
-unsafe { shim::copy_n(&str, str.len(), self.private_key_.as_mut_ptr()) };
+self.private_key_.copy_from_slice(&str);
 //|         }
 }
 }
@@ -317,18 +322,19 @@ pub fn createIncomingIo(&mut self, session: *mut tr_session) -> (shim::SharedPtr
 //|         auto sockpair = std::array<evutil_socket_t, 2>{ -1, -1 };
 let mut sockpair: [evutil_socket_t; 2] = [-1, -1];
 //|         EXPECT_EQ(0, evutil_socketpair(LOCAL_SOCKETPAIR_AF, SOCK_STREAM, 0, std::data(sockpair))) << tr_strerror(errno);
-// SAFETY: sockpair is a live two-element array, which evutil_socketpair fills in.
-let socketpair_result = unsafe { evutil_socketpair(LOCAL_SOCKETPAIR_AF, libc::SOCK_STREAM, 0, sockpair.as_mut_ptr()) };
+let pair = std::os::unix::net::UnixStream::pair();
+let socketpair_result = if pair.is_ok() { 0 } else { -1 };
 let strerror_msg = tr_strerror(shim::errno());
 assert_eq!(0, socketpair_result, "{}", String::from_utf8_lossy(&strerror_msg));
+let (stream0, stream1) = pair.unwrap();
 //|         EXPECT_EQ(0, evutil_make_socket_nonblocking(sockpair[0]));
-// SAFETY: sockpair[0] was just created by evutil_socketpair.
-let sock0_nonblocking = unsafe { evutil_make_socket_nonblocking(sockpair[0]) };
+let sock0_nonblocking = if stream0.set_nonblocking(true).is_ok() { 0 } else { -1 };
 EXPECT_EQ!(0, sock0_nonblocking);
 //|         EXPECT_EQ(0, evutil_make_socket_nonblocking(sockpair[1]));
-// SAFETY: sockpair[1] was just created by evutil_socketpair.
-let sock1_nonblocking = unsafe { evutil_make_socket_nonblocking(sockpair[1]) };
+let sock1_nonblocking = if stream1.set_nonblocking(true).is_ok() { 0 } else { -1 };
 EXPECT_EQ!(0, sock1_nonblocking);
+// the fds are handed on as raw descriptors: the peer socket and the test close them
+sockpair = [std::os::fd::IntoRawFd::into_raw_fd(stream0), std::os::fd::IntoRawFd::into_raw_fd(stream1)];
 //|         return std::pair{ tr_peerIo::new_incoming(
 //|                               session,
 //|                               &session->top_bandwidth_,
@@ -350,18 +356,19 @@ pub fn createOutgoingIo(&mut self, session: *mut tr_session, info_hash: &tr_sha1
 //|         auto sockpair = std::array<evutil_socket_t, 2>{ -1, -1 };
 let mut sockpair: [evutil_socket_t; 2] = [-1, -1];
 //|         EXPECT_EQ(0, evutil_socketpair(LOCAL_SOCKETPAIR_AF, SOCK_STREAM, 0, std::data(sockpair))) << tr_strerror(errno);
-// SAFETY: sockpair is a live two-element array, which evutil_socketpair fills in.
-let socketpair_result = unsafe { evutil_socketpair(LOCAL_SOCKETPAIR_AF, libc::SOCK_STREAM, 0, sockpair.as_mut_ptr()) };
+let pair = std::os::unix::net::UnixStream::pair();
+let socketpair_result = if pair.is_ok() { 0 } else { -1 };
 let strerror_msg = tr_strerror(shim::errno());
 assert_eq!(0, socketpair_result, "{}", String::from_utf8_lossy(&strerror_msg));
+let (stream0, stream1) = pair.unwrap();
 //|         EXPECT_EQ(0, evutil_make_socket_nonblocking(sockpair[0]));
-// SAFETY: sockpair[0] was just created by evutil_socketpair.
-let sock0_nonblocking = unsafe { evutil_make_socket_nonblocking(sockpair[0]) };
+let sock0_nonblocking = if stream0.set_nonblocking(true).is_ok() { 0 } else { -1 };
 EXPECT_EQ!(0, sock0_nonblocking);
 //|         EXPECT_EQ(0, evutil_make_socket_nonblocking(sockpair[1]));
-// SAFETY: sockpair[1] was just created by evutil_socketpair.
-let sock1_nonblocking = unsafe { evutil_make_socket_nonblocking(sockpair[1]) };
+let sock1_nonblocking = if stream1.set_nonblocking(true).is_ok() { 0 } else { -1 };
 EXPECT_EQ!(0, sock1_nonblocking);
+// the fds are handed on as raw descriptors: the peer socket and the test close them
+sockpair = [std::os::fd::IntoRawFd::into_raw_fd(stream0), std::os::fd::IntoRawFd::into_raw_fd(stream1)];
 //|         auto peer_io = tr_peerIo::create(
 //|             session,
 //|             { session, DefaultPeerSockAddr, static_cast<tr_socket_t>(sockpair[0]) },
@@ -519,8 +526,7 @@ EXPECT_TRUE!(res.peer_id.is_some());
 //|     EXPECT_EQ(peer_id, res->peer_id);
 EXPECT_EQ!(Some(peer_id), res.peer_id);
 //|     EXPECT_EQ(TorrentWeAreSeeding.info_hash, io->torrent_hash());
-// SAFETY: io is the peer io the handshake returned and the test still holds, so the pointer is live.
-let info_hash_io = unsafe { *(*io.get()).torrent_hash() };
+let info_hash_io = io_torrent_hash(&io);
 EXPECT_EQ!(this.TorrentWeAreSeeding.info_hash, info_hash_io);
 //|
 //|     tr_net_close_socket(sock);
@@ -570,8 +576,7 @@ EXPECT_EQ!(io, res.io);
 //|     EXPECT_FALSE(res->peer_id);
 EXPECT_FALSE!(res.peer_id.is_some());
 //|     EXPECT_EQ(tr_sha1_digest_t{}, io->torrent_hash());
-// SAFETY: io is the peer io the handshake returned and the test still holds, so the pointer is live.
-let info_hash_io = unsafe { *(*io.get()).torrent_hash() };
+let info_hash_io = io_torrent_hash(&io);
 EXPECT_EQ!(tr_sha1_digest_t::default(), info_hash_io);
 //|
 //|     tr_net_close_socket(sock);
@@ -623,12 +628,10 @@ EXPECT_TRUE!(res.peer_id.is_some());
 //|     EXPECT_EQ(peer_id, res->peer_id);
 EXPECT_EQ!(Some(peer_id), res.peer_id);
 //|     EXPECT_EQ(UbuntuTorrent.info_hash, io->torrent_hash());
-// SAFETY: io is the peer io the handshake returned and the test still holds, so the pointer is live.
-let info_hash_io = unsafe { *(*io.get()).torrent_hash() };
+let info_hash_io = io_torrent_hash(&io);
 EXPECT_EQ!(this.UbuntuTorrent.info_hash, info_hash_io);
 //|     EXPECT_EQ(tr_sha1_to_string(UbuntuTorrent.info_hash), tr_sha1_to_string(io->torrent_hash()));
-// SAFETY: io is the peer io the handshake returned and the test still holds, so the pointer is live.
-let io_hash_ref = unsafe { (*io.get()).torrent_hash() };
+let io_hash_ref = &io_torrent_hash(&io);
 EXPECT_EQ!(tr_sha1_to_string(&this.UbuntuTorrent.info_hash), tr_sha1_to_string(io_hash_ref));
 //|
 //|     tr_net_close_socket(sock);
@@ -717,12 +720,10 @@ EXPECT_TRUE!(res.peer_id.is_some());
 //|     EXPECT_EQ(ExpectedPeerId, res->peer_id);
 EXPECT_EQ!(Some(ExpectedPeerId), res.peer_id);
 //|     EXPECT_EQ(UbuntuTorrent.info_hash, io->torrent_hash());
-// SAFETY: io is the peer io the handshake returned and the test still holds, so the pointer is live.
-let info_hash_io = unsafe { *(*io.get()).torrent_hash() };
+let info_hash_io = io_torrent_hash(&io);
 EXPECT_EQ!(this.UbuntuTorrent.info_hash, info_hash_io);
 //|     EXPECT_EQ(tr_sha1_to_string(UbuntuTorrent.info_hash), tr_sha1_to_string(io->torrent_hash()));
-// SAFETY: io is the peer io the handshake returned and the test still holds, so the pointer is live.
-let io_hash_ref = unsafe { (*io.get()).torrent_hash() };
+let io_hash_ref = &io_torrent_hash(&io);
 EXPECT_EQ!(tr_sha1_to_string(&this.UbuntuTorrent.info_hash), tr_sha1_to_string(io_hash_ref));
 //|
 //|     tr_net_close_socket(sock);
@@ -802,8 +803,7 @@ EXPECT_FALSE!(res.is_connected);
 //|     EXPECT_TRUE(res->read_anything_from_peer);
 EXPECT_TRUE!(res.read_anything_from_peer);
 //|     EXPECT_EQ(tr_sha1_digest_t{}, io->torrent_hash());
-// SAFETY: io is the peer io the handshake returned and the test still holds, so the pointer is live.
-let info_hash_io = unsafe { *(*io.get()).torrent_hash() };
+let info_hash_io = io_torrent_hash(&io);
 EXPECT_EQ!(tr_sha1_digest_t::default(), info_hash_io);
 //|
 //|     tr_net_close_socket(sock);
@@ -955,12 +955,10 @@ EXPECT_TRUE!(res.peer_id.is_some());
 //|     EXPECT_EQ(ExpectedPeerId, res->peer_id);
 EXPECT_EQ!(Some(ExpectedPeerId), res.peer_id);
 //|     EXPECT_EQ(UbuntuTorrent.info_hash, io->torrent_hash());
-// SAFETY: io is the peer io the handshake returned and the test still holds, so the pointer is live.
-let info_hash_io = unsafe { *(*io.get()).torrent_hash() };
+let info_hash_io = io_torrent_hash(&io);
 EXPECT_EQ!(this.UbuntuTorrent.info_hash, info_hash_io);
 //|     EXPECT_EQ(tr_sha1_to_string(UbuntuTorrent.info_hash), tr_sha1_to_string(io->torrent_hash()));
-// SAFETY: io is the peer io the handshake returned and the test still holds, so the pointer is live.
-let io_hash_ref = unsafe { (*io.get()).torrent_hash() };
+let io_hash_ref = &io_torrent_hash(&io);
 EXPECT_EQ!(tr_sha1_to_string(&this.UbuntuTorrent.info_hash), tr_sha1_to_string(io_hash_ref));
 //|
 //|     tr_net_close_socket(sock);
