@@ -1,0 +1,12 @@
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.57s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 3 tests
+test tests::rename_test::RenameTest_multifileTorrent ... ok
+test tests::rename_test::RenameTest_partialFile ... ok
+test tests::rename_test::RenameTest_singleFilenameTorrent ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1059 filtered out; finished in 3.90s
+

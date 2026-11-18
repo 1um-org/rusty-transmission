@@ -695,7 +695,12 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
 //|         EXPECT_STREQ(strings[i], tr_torrentFile(tor, i).name);
         EXPECT_STREQ!(cs_opt(strings[i]), cs_opt(tr_torrentFile(tor, i).name));
 //|         testFileExistsAndConsistsOfThisString(tor, i, ExpectedContents[i]);
-        RenameTest::testFileExistsAndConsistsOfThisString(tor, i, ExpectedContents[i]);
+        // [BUG-66]: upstream discards this result; files 1 and 2 were deleted above and the torrent is incomplete, so they must stay absent
+        if i == 1 || i == 2 {
+            EXPECT_TRUE!(torr(tor).find_file(i).is_none());
+        } else {
+            EXPECT_TRUE!(RenameTest::testFileExistsAndConsistsOfThisString(tor, i, ExpectedContents[i]));
+        }
 //|     }
         i = i.wrapping_add(1);
     }
@@ -723,7 +728,12 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
 //|         EXPECT_STREQ(strings[i], tr_torrentFile(tor, i).name);
         EXPECT_STREQ!(cs_opt(strings[i]), cs_opt(tr_torrentFile(tor, i).name));
 //|         testFileExistsAndConsistsOfThisString(tor, i, ExpectedContents[i]);
-        RenameTest::testFileExistsAndConsistsOfThisString(tor, i, ExpectedContents[i]);
+        // [BUG-66]: upstream discards this result; files 1 and 2 were deleted above and the torrent is incomplete, so they must stay absent
+        if i == 1 || i == 2 {
+            EXPECT_TRUE!(torr(tor).find_file(i).is_none());
+        } else {
+            EXPECT_TRUE!(RenameTest::testFileExistsAndConsistsOfThisString(tor, i, ExpectedContents[i]));
+        }
 //|     }
         i = i.wrapping_add(1);
     }
