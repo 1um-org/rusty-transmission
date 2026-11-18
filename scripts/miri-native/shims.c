@@ -76,6 +76,9 @@ SHIM(CRYPTO, EVP_DigestFinal_ex)
 SHIM(CRYPTO, EVP_sha1)
 SHIM(CRYPTO, EVP_sha256)
 SHIM(CRYPTO, RAND_bytes)
+/* UNS-25: the openssl crate's openssl::init (called by sha and rand) runs OPENSSL_init_ssl, which lives in libssl */
+#define SSL "libssl.so.3"
+SHIM(SSL, OPENSSL_init_ssl)
 
 /* libc functions Miri does not implement */
 SHIM(0, mktime)
