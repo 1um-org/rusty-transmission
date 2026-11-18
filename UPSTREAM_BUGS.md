@@ -1010,3 +1010,8 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 - UB-file_posix-003: fixed in audit (BUG-36). tr_sys_file_lock with an invalid operation reached the debug asserts and fcntl; it now returns false with EINVAL first. Test `bug36_invalid_lock_operation_is_einval`. DEV file_posix.108.
 - UB-file_posix-004: fixed in audit (BUG-36). tr_sys_file_read_at at EOF with size > 0 returned success with 0 bytes; it now sets EIO. Test `bug36_read_at_eof_sets_error`. DEV file_posix.107.
 - UB-inout-001: follow-up in audit (BUG-36). The EOF failure in read_entire_buf now comes from the fixed tr_sys_file_read_at (UB-file_posix-004); the P6 guard inout.007 stays as is. No new DEV row.
+## Fixed in audit (BUG-10)
+- TORRENT-XTHREAD: partly fixed in audit (BUG-10, D-2301). The verify worker no longer writes the piece bookkeeping (has_piece, dirty, checked_pieces_, date_changed_, verify_progress_) directly; on_piece_checked posts it to the session thread. Still open: on_verify_started and on_verify_done set verify_state_ on the worker thread (outside BUG-10). Tests SessionTest_tb17Bug10PieceCheckedIsAppliedOnSessionThread and SessionTest_tb17Bug10RecheckWhileStatIsPolled. DEV torrent.580.
+- A03-B10: fixed in audit (BUG-10, D-2301). completion status() reads has_metainfo, has_all and size_now_ from one guard. DEV completion.020.
+- A07-B11: fixed in audit (BUG-10, D-2301). torrent_magnet_test reads the torrent state on the session thread. DEV torrent_magnet_test.020.
+
