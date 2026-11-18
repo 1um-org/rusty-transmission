@@ -407,3 +407,25 @@ fn bug30_move_trace_names_destination() {
     assert!(found, "move trace must name the destination");
     let _ = std::fs::remove_dir_all(&base);
 }
+
+// PORT-01: per-mime sums are u64; sums above 2^32 pick the right mime type.
+#[test]
+fn port01_primary_mime_type_sums_above_4gib() {
+    use crate::utils::tr_get_mime_type_for_filename;
+    const GIB: u64 = 1 << 30;
+    let mut files = tr_torrent_files::new();
+    files.add(b"a/one.txt", 3 * GIB);
+    files.add(b"a/two.txt", 3 * GIB);
+    files.add(b"a/movie.mkv", 5 * GIB);
+    let txt = tr_get_mime_type_for_filename(b"one.txt");
+    let mkv = tr_get_mime_type_for_filename(b"movie.mkv");
+    assert_ne!(txt, mkv);
+    // text sums to 6 GiB (above 2^32), video to 5 GiB: text wins
+    assert_eq!(files.primary_mime_type(), txt);
+    // a 4 GiB + 4 GiB sum would wrap to 0 in 32 bits and lose against a small file
+    let mut files = tr_torrent_files::new();
+    files.add(b"x/a.txt", 4 * GIB);
+    files.add(b"x/b.txt", 4 * GIB);
+    files.add(b"x/c.mkv", 1 << 20);
+    assert_eq!(files.primary_mime_type(), txt);
+}

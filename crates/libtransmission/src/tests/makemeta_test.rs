@@ -556,3 +556,19 @@ TEST_F!(MakemetaTest, cancelMidHashIsObserved, |this| {
 });
 //| } // namespace libtransmission::test
 // [no-equivalent: namespace flattened]
+
+// PORT-01: a file size above 2^32 is kept (sparse file, no 5 GiB write).
+#[test]
+fn port01_builder_keeps_5gib_file_size() {
+    let dir = std::env::temp_dir().join(format!("port01-makemeta-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("big.bin");
+    let size: u64 = 5 << 30;
+    std::fs::File::create(&path).unwrap().set_len(size).unwrap();
+    let builder = tr_metainfo_builder::new(path.to_str().unwrap().as_bytes());
+    let (n, total, first) = (builder.file_count(), builder.total_size(), builder.file_size(0));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(n, 1);
+    assert_eq!(first, size);
+    assert_eq!(total, size);
+}

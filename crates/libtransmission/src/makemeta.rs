@@ -491,8 +491,8 @@ mod find_files_helpers {
 //|         , size_{ size }
 //|     {
 impl TorrentFile {
-    pub fn new(subpath: &[u8], size: usize) -> Self {
-        let mut this = Self { subpath_: subpath.to_vec(), lowercase_: tr_strlower(subpath), size_: size as u64 };
+    pub fn new(subpath: &[u8], size: u64) -> Self {
+        let mut this = Self { subpath_: subpath.to_vec(), lowercase_: tr_strlower(subpath), size_: size };
 //|     }
         this
     }
@@ -650,7 +650,7 @@ pub fn walkTree(top: &[u8], subpath: &[u8], files: &mut BTreeSet<TorrentFile>, f
         TR_SYS_PATH_IS_FILE => {
 //|         files.emplace(subpath, info->size);
             // [upstream-bug: UB-makemeta-002]
-            files.insert(TorrentFile::new(subpath, info.as_ref().unwrap().size as usize));
+            files.insert(TorrentFile::new(subpath, info.as_ref().unwrap().size));
 //|         break;
 // [no-equivalent: trailing break; the match arm ends the case]
         }

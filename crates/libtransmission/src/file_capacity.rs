@@ -412,13 +412,13 @@ fn getDiskSpace(path: *const c_char) -> tr_sys_path_capacity {
 // [no-equivalent: preprocessor directive]
 //|
 //|     struct statvfs buf = {};
-// SAFETY: an all-zero statvfs is the value-initialised C struct.
-let mut buf: libc::statvfs = unsafe { std::mem::zeroed() };
+// SAFETY: an all-zero statvfs64 is the value-initialised C struct.
+let mut buf: libc::statvfs64 = unsafe { std::mem::zeroed() };
 //|     return statvfs(path, &buf) != 0 ? (struct tr_sys_path_capacity){ -1, -1 } :
 //|                                       (struct tr_sys_path_capacity){ (int64_t)buf.f_bavail * (int64_t)buf.f_frsize,
 //|                                                                      (int64_t)buf.f_blocks * (int64_t)buf.f_frsize };
-// SAFETY: path is a NUL-terminated string and buf is a live statvfs.
-return if unsafe { libc::statvfs(path, &mut buf) } != 0 {
+// SAFETY: path is a NUL-terminated string and buf is a live statvfs64.
+return if unsafe { libc::statvfs64(path, &mut buf) } != 0 {
     tr_sys_path_capacity { free: -1, total: -1 }
 } else {
     tr_sys_path_capacity {

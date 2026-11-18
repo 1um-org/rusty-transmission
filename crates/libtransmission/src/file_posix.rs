@@ -215,8 +215,8 @@ fn fallocate_fd(fd: tr_sys_file_t, size: u64) -> bool {
 
 /// posix_fallocate(3).
 fn posix_fallocate_fd(fd: tr_sys_file_t, size: u64) -> bool {
-    // SAFETY: posix_fallocate() on a descriptor value; failure is reported by the return value.
-    return unsafe { libc::posix_fallocate(fd, 0, size as libc::off_t) } == 0;
+    // SAFETY: posix_fallocate64() on a descriptor value; failure is reported by the return value.
+    return unsafe { libc::posix_fallocate64(fd, 0, size as libc::off64_t) } == 0;
 }
 
 /// fcntl(2) with an OFD lock request (std has no equivalent); the result of the call is returned as is.

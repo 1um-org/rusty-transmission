@@ -1,0 +1,10 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 32.59s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 2 tests
+test tests::makemeta_test::port01_builder_keeps_5gib_file_size ... ok
+test tests::torrent_files_test::port01_primary_mime_type_sums_above_4gib ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1106 filtered out; finished in 0.01s
+

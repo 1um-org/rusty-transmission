@@ -1,0 +1,18 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+file_posix
+OK crates/libtransmission/src/file_posix.rs (1 sections, 1188 lines)
+file_capacity
+error: crates/libtransmission/src/file_capacity.rs:533: `//|` line before any `//@ upstream:` section
+error: crates/libtransmission/src/file_capacity.rs: no `//@ upstream:` sections found
+torrent_files
+OK crates/libtransmission/src/torrent_files.rs (2 sections, 704 lines)
+makemeta
+OK crates/libtransmission/src/makemeta.rs (2 sections, 601 lines)
+tests/makemeta_test
+OK crates/libtransmission/src/tests/makemeta_test.rs (1 sections, 294 lines)
+tests/torrent_files_test
+OK crates/libtransmission/src/tests/torrent_files_test.rs (1 sections, 203 lines)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1106 filtered out; finished in 0.01s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 1099 filtered out; finished in 0.01s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 1097 filtered out; finished in 0.07s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 1090 filtered out; finished in 0.25s

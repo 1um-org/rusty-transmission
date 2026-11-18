@@ -674,7 +674,7 @@ impl tr_torrent_files {
 //|     // count up how many bytes there are for each mime-type in the torrent
 //|     auto size_per_mime_type = small::unordered_map<std::string_view, size_t, 256U>{};
         // [deviation: torrent_files.002]
-        let mut size_per_mime_type = shim::small::UnorderedMap::<&[u8], usize>::new();
+        let mut size_per_mime_type = shim::small::UnorderedMap::<&[u8], u64>::new();
 //|     for (tr_file_index_t i = 0, n = file_count(); i < n; ++i)
 //|     {
         { let mut i: tr_file_index_t = 0; let n = self.file_count(); while i < n {
@@ -682,7 +682,7 @@ impl tr_torrent_files {
             let mime_type = tr_get_mime_type_for_filename(self.path(i));
 //|         size_per_mime_type[mime_type] += file_size(i);
             let slot = size_per_mime_type.entry_or_default(mime_type);
-            *slot = slot.wrapping_add(self.file_size(i) as usize);
+            *slot = slot.wrapping_add(self.file_size(i));
 //|     }
             i = i.wrapping_add(1); } }
 //|
