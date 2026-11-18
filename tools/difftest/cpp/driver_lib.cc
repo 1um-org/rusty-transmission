@@ -598,10 +598,12 @@ int main(int argc, char** argv)
     {
         tr_session_thread::tr_evthread_init();
     }
+    errno = 0;
     auto f = std::ifstream{ argv[2] };
     if (!f)
     {
-        harness_die(std::string{ "cannot read " } + argv[2]);
+        auto const err = errno;
+        harness_die(std::string{ "cannot read " } + argv[2] + harness_errno_text(err));
     }
     auto line = std::string{};
     for (int n = 1; std::getline(f, line); ++n)

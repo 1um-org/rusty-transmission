@@ -3,8 +3,10 @@
 // and a timeout or failed syscall in the session harness emits `STATUS HARNESS` and aborts.
 #pragma once
 
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -31,12 +33,26 @@ inline FILE* g_harness_rec = nullptr;
     std::abort();
 }
 
+// ": <strerror>" suffix for a failed syscall; `err` is errno saved right after the failing call.
+inline std::string harness_errno_text(int err)
+{
+    return std::string{ ": " } + std::strerror(err);
+}
+
+// Same as harness_abort, with the errno text appended after the existing message (consumers match the prefix).
+[[noreturn]] inline void harness_abort_errno(std::string const& what, int err)
+{
+    harness_abort(what + harness_errno_text(err));
+}
+
 inline std::string read_file_or_die(std::string const& path)
 {
+    errno = 0;
     auto f = std::ifstream{ path, std::ios::binary };
     if (!f)
     {
-        harness_die("cannot read " + path);
+        auto const err = errno;
+        harness_die("cannot read " + path + harness_errno_text(err));
     }
     return std::string{ std::istreambuf_iterator<char>{ f }, std::istreambuf_iterator<char>{} };
 }

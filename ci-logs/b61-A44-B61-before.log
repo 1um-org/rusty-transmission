@@ -1,0 +1,3 @@
+exit=2 stderr=driver: cannot read /nonexistent-harness-errno-test/missing
+FAIL: stderr lacks "No such file"
+before rc=1

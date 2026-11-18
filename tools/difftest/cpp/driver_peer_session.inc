@@ -40,7 +40,7 @@ void session_setup()
     auto* const dir = mkdtemp(std::data(tmpl));
     if (dir == nullptr)
     {
-        harness_abort("mkdtemp failed");
+        harness_abort_errno("mkdtemp failed", errno);
     }
     g_dir = dir;
     g_benc = tr_base64_decode(ZeroTorrentBase64);
@@ -145,11 +145,11 @@ SocketPair make_socketpair()
     auto sp = SocketPair{};
     if (evutil_socketpair(AF_UNIX, SOCK_STREAM, 0, std::data(sp.fds)) != 0)
     {
-        harness_abort("socketpair failed");
+        harness_abort_errno("socketpair failed", errno);
     }
     if (evutil_make_socket_nonblocking(sp.fds[0]) < 0 || evutil_make_socket_nonblocking(sp.fds[1]) < 0)
     {
-        harness_abort("fcntl O_NONBLOCK failed");
+        harness_abort_errno("fcntl O_NONBLOCK failed", errno);
     }
     return sp;
 }
@@ -465,12 +465,12 @@ void do_handshake(std::string const& d, std::string& rec)
         sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
         if (lfd < 0 || bind(lfd, reinterpret_cast<sockaddr*>(&sa), sizeof(sa)) != 0 || listen(lfd, 1) != 0)
         {
-            harness_abort("listener socket setup failed");
+            harness_abort_errno("listener socket setup failed", errno);
         }
         auto len = socklen_t{ sizeof(sa) };
         if (getsockname(lfd, reinterpret_cast<sockaddr*>(&sa), &len) != 0)
         {
-            harness_abort("getsockname failed");
+            harness_abort_errno("getsockname failed", errno);
         }
         addr = tr_socket_address{ *tr_address::from_string("127.0.0.1"sv), tr_port::from_network(sa.sin_port) };
     }
@@ -509,7 +509,7 @@ void do_handshake(std::string const& d, std::string& rec)
         sp.fds[1] = accept(lfd, nullptr, nullptr);
         if (sp.fds[1] < 0 || evutil_make_socket_nonblocking(sp.fds[1]) < 0)
         {
-            harness_abort("accept failed");
+            harness_abort_errno("accept failed", errno);
         }
         close(lfd);
     }
