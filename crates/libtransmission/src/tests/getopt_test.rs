@@ -68,6 +68,9 @@ impl GetoptTest {
     pub(crate) fn runTest(args: &[&CStr], expected_n: i32, expected_c: &[i32], expected_args: &[Option<&CStr>]) {
 //|         auto n = int{};
         let mut n: i32 = 0;
+        // BUG-69: tr_optind is process-global; serialise every test that drives it.
+        static OPTIND_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _optind_guard = OPTIND_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 //|         tr_optind = 1;
         tr_optind.store(1, std::sync::atomic::Ordering::Relaxed);
 //|
@@ -431,3 +434,28 @@ TEST_F!(GetoptTest, longWithoutOptionalArgMiddle, |this| {
     GetoptTest::runTest(&Args, ExpectedN, &ExpectedC, &ExpectedOptArg);
 //| }
 });
+
+// BUG-69: runTest resets and advances the global tr_optind; concurrent runs must not disturb each other.
+#[test]
+fn bug69_concurrent_getopt_runs_do_not_share_optind() {
+    let hs: Vec<_> = (0..8)
+        .map(|t| {
+            std::thread::Builder::new()
+                .name(format!("bug69-getopt-{t}"))
+                .spawn(|| {
+                    for i in 0..200 {
+                        crate::shim::gtest::run_test("Bug69Getopt", &format!("n{i}"), || {
+                            const Args: [&CStr; 3] = [c"/some/path/tr-getopt-test", c"-p", c"--private"];
+                            const ExpectedC: [i32; 2] = [b'p' as i32, b'p' as i32];
+                            const ExpectedOptArg: [Option<&CStr>; 2] = [None, None];
+                            GetoptTest::runTest(&Args, 2, &ExpectedC, &ExpectedOptArg);
+                        });
+                    }
+                })
+                .unwrap()
+        })
+        .collect();
+    for h in hs {
+        h.join().unwrap();
+    }
+}

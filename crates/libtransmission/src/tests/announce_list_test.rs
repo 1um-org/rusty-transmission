@@ -1228,3 +1228,25 @@ TEST_F!(AnnounceListTest, addAnnounceListWithMultiTier, |this| {
     EXPECT_EQ!(Expected, announce_list.to_string());
 //| }
 });
+
+// BUG-69: concurrent tr_announce_list::add must keep each tracker's interned announce URL (quark race).
+#[test]
+fn bug69_concurrent_add_keeps_announce_urls() {
+    let hs: Vec<_> = (0..8)
+        .map(|t| {
+            std::thread::spawn(move || {
+                for i in 0..300 {
+                    let own = format!("https://bug69-{t}-{i}.example.org/announce");
+                    let mut list = tr_announce_list::new();
+                    assert!(list.add__2(own.as_bytes(), 0));
+                    assert!(list.add__2(b"https://example.org/announce", 1));
+                    assert_eq!(list.at(0).announce.sv(), own.as_bytes());
+                    assert_eq!(list.at(1).announce.sv(), b"https://example.org/announce");
+                }
+            })
+        })
+        .collect();
+    for h in hs {
+        h.join().unwrap();
+    }
+}

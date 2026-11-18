@@ -1042,10 +1042,43 @@ mod tests {
     fn helper_thread_failure_fails_the_test() {
         let msg = failure_text(|| {
             run_test("Helper", "fails", || {
-                std::thread::spawn(|| EXPECT_EQ!(1, 2)).join().unwrap();
+                // BUG-69: `spawn` (owned) so a concurrent test cannot take this failure.
+                spawn(|| EXPECT_EQ!(1, 2)).join().unwrap();
             })
         });
         assert!(msg.contains("FAILED") && msg.contains("Failure"), "{msg}");
+    }
+
+    // BUG-69: owned helper failures stay with their test while many tests run concurrently.
+    #[test]
+    fn helper_failures_do_not_cross_concurrent_tests() {
+        let mut hs = Vec::new();
+        for t in 0..8 {
+            hs.push(
+                std::thread::Builder::new()
+                    .name(format!("bug69-{t}"))
+                    .spawn(move || {
+                        for i in 0..40 {
+                            if t % 2 == 0 {
+                                let msg = failure_text(|| {
+                                    run_test("Bug69", &format!("f{t}_{i}"), || {
+                                        spawn(|| EXPECT_EQ!(1, 2)).join().unwrap();
+                                    })
+                                });
+                                assert!(msg.contains("1 failure(s)"), "{msg}");
+                            } else {
+                                run_test("Bug69", &format!("p{t}_{i}"), || {
+                                    spawn(|| EXPECT_EQ!(2, 2)).join().unwrap();
+                                });
+                            }
+                        }
+                    })
+                    .unwrap(),
+            );
+        }
+        for h in hs {
+            h.join().unwrap();
+        }
     }
 
     #[test]
