@@ -422,9 +422,9 @@ impl Default for tr_rpc_server__Settings {
 //|     [[nodiscard]] constexpr Settings const& settings() const
 //|     {
 impl tr_rpc_server {
-    pub fn settings(&self) -> &tr_rpc_server__Settings {
+    pub fn settings(&self) -> Ref<'_, tr_rpc_server__Settings> {
 //|         return settings_;
-        return &self.settings_;
+        return Ref::map(self.inner.cfg.borrow(), |c| &c.settings_);
 //|     }
     }
 }
@@ -434,7 +434,7 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     pub fn port(&self) -> tr_port {
 //|         return settings_.port;
-        return self.settings_.port;
+        return self.inner.cfg.borrow().settings_.port;
 //|     }
     }
 }
@@ -447,7 +447,7 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     pub fn is_enabled(&self) -> bool {
 //|         return settings_.is_enabled;
-        return self.settings_.is_enabled;
+        return self.inner.cfg.borrow().settings_.is_enabled;
 //|     }
     }
 }
@@ -460,7 +460,7 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     pub fn is_whitelist_enabled(&self) -> bool {
 //|         return settings_.is_whitelist_enabled;
-        return self.settings_.is_whitelist_enabled;
+        return self.inner.cfg.borrow().settings_.is_whitelist_enabled;
 //|     }
     }
 }
@@ -470,7 +470,7 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     pub fn set_whitelist_enabled(&mut self, is_whitelist_enabled: bool) {
 //|         settings_.is_whitelist_enabled = is_whitelist_enabled;
-        self.settings_.is_whitelist_enabled = is_whitelist_enabled;
+        self.inner.cfg.borrow_mut().settings_.is_whitelist_enabled = is_whitelist_enabled;
 //|     }
     }
 }
@@ -482,22 +482,22 @@ fn nul_terminated_copy(v: &[u8]) -> Vec<u8> {
 }
 impl tr_rpc_server {
     pub fn whitelist_c_str(&self) -> *const c_char {
-        self.whitelist_c_.as_ptr() as *const c_char
+        self.inner.cfg.borrow().whitelist_c_.as_ptr() as *const c_char
     }
     pub fn username_c_str(&self) -> *const c_char {
-        self.username_c_.as_ptr() as *const c_char
+        self.inner.cfg.borrow().username_c_.as_ptr() as *const c_char
     }
     pub fn get_salted_password_c_str(&self) -> *const c_char {
-        self.salted_password_c_.as_ptr() as *const c_char
+        self.inner.cfg.borrow().salted_password_c_.as_ptr() as *const c_char
     }
 }
 //|
 //|     [[nodiscard]] constexpr auto const& whitelist() const noexcept
 //|     {
 impl tr_rpc_server {
-    pub fn whitelist(&self) -> &Vec<u8> {
+    pub fn whitelist(&self) -> Ref<'_, Vec<u8>> {
 //|         return settings_.whitelist_str;
-        return &self.settings_.whitelist_str;
+        return Ref::map(self.inner.cfg.borrow(), |c| &c.settings_.whitelist_str);
 //|     }
     }
 }
@@ -508,9 +508,9 @@ impl tr_rpc_server {
 //|     [[nodiscard]] constexpr auto const& username() const noexcept
 //|     {
 impl tr_rpc_server {
-    pub fn username(&self) -> &Vec<u8> {
+    pub fn username(&self) -> Ref<'_, Vec<u8>> {
 //|         return settings_.username;
-        return &self.settings_.username;
+        return Ref::map(self.inner.cfg.borrow(), |c| &c.settings_.username);
 //|     }
     }
 }
@@ -523,7 +523,7 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     pub fn is_password_enabled(&self) -> bool {
 //|         return settings_.authentication_required;
-        return self.settings_.authentication_required;
+        return self.inner.cfg.borrow().settings_.authentication_required;
 //|     }
     }
 }
@@ -534,9 +534,9 @@ impl tr_rpc_server {
 //|     [[nodiscard]] constexpr auto const& get_salted_password() const noexcept
 //|     {
 impl tr_rpc_server {
-    pub fn get_salted_password(&self) -> &Vec<u8> {
+    pub fn get_salted_password(&self) -> Ref<'_, Vec<u8>> {
 //|         return settings_.salted_password;
-        return &self.settings_.salted_password;
+        return Ref::map(self.inner.cfg.borrow(), |c| &c.settings_.salted_password);
 //|     }
     }
 }
@@ -549,7 +549,7 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     pub fn is_anti_brute_force_enabled(&self) -> bool {
 //|         return settings_.is_anti_brute_force_enabled;
-        return self.settings_.is_anti_brute_force_enabled;
+        return self.inner.cfg.borrow().settings_.is_anti_brute_force_enabled;
 //|     }
     }
 }
@@ -562,7 +562,7 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     pub fn get_anti_brute_force_limit(&self) -> usize {
 //|         return settings_.anti_brute_force_limit;
-        return self.settings_.anti_brute_force_limit;
+        return self.inner.cfg.borrow().settings_.anti_brute_force_limit;
 //|     }
     }
 }
@@ -573,7 +573,7 @@ impl tr_rpc_server {
     // [deviation: rpc_server.267] takes usize: the callers validate the int (> 0), so no `as usize` narrowing wraps a negative.
     pub fn set_anti_brute_force_limit(&mut self, limit: usize) {
 //|         settings_.anti_brute_force_limit = limit;
-        self.settings_.anti_brute_force_limit = limit;
+        self.inner.cfg.borrow_mut().settings_.anti_brute_force_limit = limit;
 //|     }
     }
 }
@@ -584,9 +584,9 @@ impl tr_rpc_server {
 //|     [[nodiscard]] constexpr auto const& url() const noexcept
 //|     {
 impl tr_rpc_server {
-    pub fn url(&self) -> &Vec<u8> {
+    pub fn url(&self) -> Ref<'_, Vec<u8>> {
 //|         return settings_.url;
-        return &self.settings_.url;
+        return Ref::map(self.inner.cfg.borrow(), |c| &c.settings_.url);
 //|     }
     }
 }
@@ -602,7 +602,7 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     pub fn socket_mode(&self) -> tr_mode_t {
 //|         return settings_.socket_mode;
-        return self.settings_.socket_mode;
+        return self.inner.cfg.borrow().settings_.socket_mode;
 //|     }
     }
 }
@@ -632,25 +632,138 @@ impl tr_rpc_server {
 //|     int start_retry_counter = 0;
 // [no-equivalent: field; see struct tr_rpc_server below]
 //| };
-// [gap: drop order] the fields are declared in reverse of the C++ order (R4.7): upstream's destructor body (stop_server(this)) reads httpd, start_retry_timer, bind_address_ and session through `this`, so C++'s reverse-declaration destruction order is kept
-#[repr(C)]
+// [gap: ownership] RW-23: `tr_rpc_server` is the session-owned handle around an `Rc<Inner>`. The configuration and the evhttp state live in
+// `RefCell`s that are never borrowed across a libevent call; the counters are `Cell`s. The only pointer libevent holds is the
+// `Weak::into_raw` trampoline argument of `evhttp_set_gencb`, and the reply closures and the retry timer capture a `Weak`, so none of them
+// can touch a server that was stopped or dropped. C++'s `this` is `Inner`.
 pub struct tr_rpc_server {
+    inner: Rc<Inner>,
+}
+
+/// Everything the setters, the getters and the request handlers read: the settings and what is derived from them.
+struct Config {
     // [deviation: rpc_server.251]
-    pub salted_password_c_: Vec<u8>,
-    pub username_c_: Vec<u8>,
-    pub whitelist_c_: Vec<u8>,
-    pub start_retry_counter: i32,
-    pub login_attempts_: usize,
-    pub session: *mut tr_session,
-    pub httpd: evhttp_unique_ptr,
-    pub start_retry_timer: Option<Box<dyn Timer>>,
-    // [deviation: rpc_server.265] BUG-21 (A05-B6): cleared by stop_server; async reply closures check it before touching the request or the server (session thread only)
-    pub alive_: std::rc::Rc<std::cell::Cell<bool>>,
-    pub bind_address_: Option<Box<tr_rpc_address>>,
-    pub web_client_dir_: Vec<u8>,
-    pub whitelist_: Vec<Vec<u8>>,
-    pub host_whitelist_: Vec<Vec<u8>>,
-    pub settings_: tr_rpc_server__Settings,
+    salted_password_c_: Vec<u8>,
+    username_c_: Vec<u8>,
+    whitelist_c_: Vec<u8>,
+    bind_address_: tr_rpc_address,
+    web_client_dir_: Vec<u8>,
+    whitelist_: Vec<Vec<u8>>,
+    host_whitelist_: Vec<Vec<u8>>,
+    settings_: tr_rpc_server__Settings,
+}
+
+impl Config {
+    fn bind_address(&self) -> Vec<u8> {
+        self.bind_address_.to_string(tr_port::default())
+    }
+}
+
+/// The libevent side: the listener, the pointer libevent holds, and the retry timer.
+struct EvState {
+    httpd: evhttp_unique_ptr,
+    /// the `Weak::into_raw` argument registered with `evhttp_set_gencb` (null while there is no listener); stop_server reclaims it
+    gencb_arg: *const Inner,
+    start_retry_timer: Option<Box<dyn Timer>>,
+}
+
+struct Inner {
+    session: *mut tr_session,
+    weak_self: Weak<Inner>,
+    cfg: RefCell<Config>,
+    ev: RefCell<EvState>,
+    login_attempts_: Cell<usize>,
+    start_retry_counter: Cell<i32>,
+    // [deviation: rpc_server.265] BUG-21 (A05-B6): bumped by every start and stop; a reply closure holds the generation of the start that accepted its request, so a reply to a request of an earlier start is dropped (session thread only)
+    generation: Cell<u64>,
+}
+
+/// A `Weak<Inner>` that is queued to the session thread. It is only used (upgraded, dropped) there, like the raw server pointer it replaces.
+struct SessionWeak(Weak<Inner>);
+// SAFETY: the Weak is only upgraded and dropped on the session thread, which is the only thread that touches the server's shared state (the old code queued a raw server pointer under the same rule).
+unsafe impl Send for SessionWeak {}
+impl SessionWeak {
+    // A method (not a field read) so that a closure captures the whole `SessionWeak`, which is `Send`.
+    fn upgrade(&self) -> Option<Rc<Inner>> {
+        self.0.upgrade()
+    }
+}
+
+/// What a reply closure holds instead of the server: it cannot reach the request or the server once either is gone.
+struct ReplyToken {
+    server: Weak<Inner>,
+    generation: u64,
+}
+
+impl ReplyToken {
+    /// The server, when it is still alive and still in the start that accepted the request.
+    fn server(&self) -> Option<Rc<Inner>> {
+        let server = self.server.upgrade()?;
+        (server.generation.get() == self.generation).then_some(server)
+    }
+}
+
+impl Inner {
+    /// A server that is constructed and configured but not started; `start_server` runs on the session thread afterwards.
+    fn new(session: *mut tr_session, web_client_dir: Vec<u8>) -> Rc<Inner> {
+        Rc::new_cyclic(|weak| Inner {
+            session,
+            weak_self: weak.clone(),
+            cfg: RefCell::new(Config {
+                salted_password_c_: vec![0],
+                username_c_: vec![0],
+                whitelist_c_: vec![0],
+                bind_address_: tr_rpc_address::new(),
+                web_client_dir_: web_client_dir,
+                whitelist_: Vec::new(),
+                host_whitelist_: Vec::new(),
+                settings_: Default::default(),
+            }),
+            ev: RefCell::new(EvState { httpd: evhttp_unique_ptr::default(), gencb_arg: std::ptr::null(), start_retry_timer: None }),
+            login_attempts_: Cell::new(0),
+            start_retry_counter: Cell::new(0),
+            generation: Cell::new(0),
+        })
+    }
+
+    fn reply_token(&self) -> ReplyToken {
+        ReplyToken { server: self.weak_self.clone(), generation: self.generation.get() }
+    }
+
+    fn invalidate_replies(&self) {
+        self.generation.set(self.generation.get().wrapping_add(1));
+    }
+
+    fn session_id(&self) -> Vec<u8> {
+        // SAFETY: the session owns the server and is live while it runs; sessionId() is read and copied
+        unsafe { (*self.session).sessionId() }.to_vec()
+    }
+
+    /// `session->run_in_session_thread(f, this)`: `f` runs on the session thread (now, when already there) if the server is still alive.
+    fn run_in_session(&self, f: fn(&Inner)) {
+        let weak = SessionWeak(self.weak_self.clone());
+        // SAFETY: session is live; the closure holds only a Weak and runs on the session thread (D-111(a))
+        unsafe {
+            tr_session::run_in_session_thread(
+                self.session,
+                move || {
+                    if let Some(server) = weak.upgrade() {
+                        f(&server);
+                    }
+                },
+                (),
+            )
+        };
+    }
+
+    /// Runs `f` on the retry timer, if there is one. The timer is out of the RefCell during `f`: no borrow is held across a libevent call.
+    fn with_retry_timer(&self, f: impl FnOnce(&mut dyn Timer)) {
+        let taken = self.ev.borrow_mut().start_retry_timer.take();
+        if let Some(mut timer) = taken {
+            f(timer.as_mut());
+            self.ev.borrow_mut().start_retry_timer = Some(timer);
+        }
+    }
 }
 /// gzip of `content` at `DeflateLevel` (flate2, miniz_oxide backend); empty on an encoder error, which the
 /// caller treats like "not smaller" and sends the content plain.
@@ -670,7 +783,9 @@ pub fn rpc_gzip(content: &[u8]) -> Vec<u8> {
 //|
 //| #include <algorithm>
 // [no-equivalent: #include of C++ standard library]
+use std::cell::{Cell, Ref, RefCell};
 use std::ffi::{c_char, c_void, CStr};
+use std::rc::{Rc, Weak};
 use std::fmt::Display;
 use crate::shim;
 use crate::shim::time::*;
@@ -988,19 +1103,151 @@ pub struct tr_rpc_address {
 //| int constexpr DeflateLevel = 6; // medium / default
 const DeflateLevel: i32 = 6;
 //|
+// [gap: EvRequest] RW-23: the libevent request seam. One wrapper holds the null check; every accessor copies what it returns or takes a
+// borrowed value only for the call, so no libevent pointer escapes a handler. It is also the seam the mio replacement (RW-31d) plugs into.
+#[derive(Clone, Copy)]
+struct EvRequest(std::ptr::NonNull<evhttp_request>);
+
+impl EvRequest {
+    fn new(req: *mut evhttp_request) -> Option<Self> {
+        std::ptr::NonNull::new(req).map(EvRequest)
+    }
+
+    fn has_connection(self) -> bool {
+        // SAFETY: self.0 is the live request of the running callback; the connection is owned by it
+        !unsafe { evhttp_request_get_connection(self.0.as_ptr()) }.is_null()
+    }
+
+    /// Peer address text and port of the request's connection; None without a connection.
+    fn peer(self) -> Option<(Vec<u8>, u16)> {
+        // SAFETY: self.0 is the live request of the running callback
+        let con = unsafe { evhttp_request_get_connection(self.0.as_ptr()) };
+        if con.is_null() {
+            return None;
+        }
+        let mut host: *const c_char = std::ptr::null();
+        let mut port: u16 = 0;
+        // SAFETY: con is the live connection of the request; host and port are live locals that the call fills in; the `*mut *mut c_char` cast only changes the declared constness of the libevent out-parameter (R4.13 pointer cast)
+        unsafe { evhttp_connection_get_peer(con, &mut host as *mut *const c_char as *mut *mut c_char, &mut port) };
+        // SAFETY: host is null or the NUL-terminated address string owned by the connection, alive for this call; it is copied
+        let host = if host.is_null() { Vec::new() } else { unsafe { CStr::from_ptr(host) }.to_bytes().to_vec() };
+        Some((host, port))
+    }
+
+    /// Adds an output header; the value is cut at its first NUL, as a C string would be.
+    fn add_header(self, key: &CStr, value: &[u8]) {
+        // SAFETY: self.0 is the live request being answered; its output headers are owned by it
+        let headers = unsafe { evhttp_request_get_output_headers(self.0.as_ptr()) };
+        if headers.is_null() {
+            return;
+        }
+        let value = &value[..value.iter().position(|&b| b == 0).unwrap_or(value.len())];
+        let Ok(value) = std::ffi::CString::new(value) else {
+            return;
+        };
+        // SAFETY: headers is the live output header table of the request; key and value are NUL-terminated and libevent copies them
+        unsafe { evhttp_add_header(headers, key.as_ptr(), value.as_ptr()) };
+    }
+
+    fn input_header(self, key: &CStr) -> Option<Vec<u8>> {
+        // SAFETY: self.0 is the live request of the running callback; its input headers are owned by it
+        let headers = unsafe { evhttp_request_get_input_headers(self.0.as_ptr()) };
+        if headers.is_null() {
+            return None;
+        }
+        // SAFETY: headers is the live input header table of the request; key is NUL-terminated
+        let value = unsafe { evhttp_find_header(headers as *const evkeyvalq, key.as_ptr()) };
+        if value.is_null() {
+            return None;
+        }
+        // SAFETY: value is a NUL-terminated header value owned by the request, alive for this call; it is copied
+        Some(unsafe { CStr::from_ptr(value) }.to_bytes().to_vec())
+    }
+
+    fn command(self) -> evhttp_cmd_type {
+        // SAFETY: self.0 is the live request of the running callback; the call only reads its command
+        unsafe { evhttp_request_get_command(self.0.as_ptr()) }
+    }
+
+    fn uri(self) -> Vec<u8> {
+        // SAFETY: self.0 is the live request of the running callback
+        let uri = unsafe { evhttp_request_get_uri(self.0.as_ptr()) };
+        if uri.is_null() {
+            return Vec::new();
+        }
+        // SAFETY: uri is the NUL-terminated request URI owned by the request, alive for this call; it is copied
+        unsafe { CStr::from_ptr(uri) }.to_bytes().to_vec()
+    }
+
+    fn host(self) -> Option<Vec<u8>> {
+        // SAFETY: self.0 is the live request of the running callback
+        let host = unsafe { evhttp_request_get_host(self.0.as_ptr()) };
+        if host.is_null() {
+            return None;
+        }
+        // SAFETY: host is the NUL-terminated Host header value owned by the request, alive for this call; it is copied
+        Some(unsafe { CStr::from_ptr(host as *const c_char) }.to_bytes().to_vec())
+    }
+
+    /// A copy of the request body.
+    fn body(self) -> Vec<u8> {
+        // SAFETY: self.0 is the live request of the running callback
+        let input_buffer = unsafe { evhttp_request_get_input_buffer(self.0.as_ptr()) };
+        if input_buffer.is_null() {
+            return Vec::new();
+        }
+        // SAFETY: input_buffer is the live input buffer of the request
+        let len = unsafe { evbuffer_get_length(input_buffer) };
+        if len == 0 {
+            return Vec::new();
+        }
+        // SAFETY: evbuffer_pullup makes the input buffer contiguous and returns its data, which holds `len` bytes; they are copied before anything else touches the buffer
+        let data = unsafe { evbuffer_pullup(input_buffer, -1) } as *const u8;
+        if data.is_null() {
+            return Vec::new();
+        }
+        // SAFETY: data points at len contiguous bytes (see above)
+        unsafe { std::slice::from_raw_parts(data, len) }.to_vec()
+    }
+
+    fn reply(self, code: i32, reason: &CStr, body: Option<&EvBuf>) {
+        // SAFETY: self.0 is the live request being answered; reason is NUL-terminated and copied; body is a live evbuffer or null, whose contents the reply takes
+        unsafe { evhttp_send_reply(self.0.as_ptr(), code, reason.as_ptr(), body.map_or(std::ptr::null_mut(), |b| b.0.as_ptr())) };
+    }
+}
+
+/// An owned evbuffer.
+struct EvBuf(std::ptr::NonNull<evbuffer>);
+
+impl EvBuf {
+    fn new() -> Option<Self> {
+        // SAFETY: evbuffer_new has no preconditions; the buffer is freed by Drop
+        std::ptr::NonNull::new(unsafe { evbuffer_new() }).map(EvBuf)
+    }
+
+    fn add(&self, data: &[u8]) {
+        // SAFETY: self.0 is the live buffer; data is valid for data.len() bytes
+        unsafe { evbuffer_add(self.0.as_ptr(), data.as_ptr() as *const c_void, data.len()) };
+    }
+}
+
+impl Drop for EvBuf {
+    fn drop(&mut self) {
+        // SAFETY: the buffer was returned by evbuffer_new and is freed exactly once
+        unsafe { evbuffer_free(self.0.as_ptr()) };
+    }
+}
 //| // Prevent clickjacking on the browser-facing WebUI and RPC responses.
 //| // https://github.com/transmission/transmission/issues/8726
 //| // https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html.
 //| void add_clickjacking_prevention_headers(struct evkeyvalq* headers)
 //| {
-fn add_clickjacking_prevention_headers(headers: *mut evkeyvalq) {
+fn add_clickjacking_prevention_headers(req: EvRequest) {
 //|     // Send X-Frame-Options for older browsers + CSP frame-ancestors for newer ones
 //|     evhttp_add_header(headers, "X-Frame-Options", "SAMEORIGIN");
-// SAFETY: headers is the live output header table of the request being answered.
-unsafe { evhttp_add_header(headers, c"X-Frame-Options".as_ptr(), c"SAMEORIGIN".as_ptr()) };
+req.add_header(c"X-Frame-Options", b"SAMEORIGIN");
 //|     evhttp_add_header(headers, "Content-Security-Policy", "frame-ancestors 'self'");
-// SAFETY: as above.
-unsafe { evhttp_add_header(headers, c"Content-Security-Policy".as_ptr(), c"frame-ancestors 'self'".as_ptr()) };
+req.add_header(c"Content-Security-Policy", b"frame-ancestors 'self'");
 //| }
 }
 //|
@@ -1023,16 +1270,15 @@ fn simple_response_body(code: i32, code_text: &[u8], text: &[u8]) -> Vec<u8> {
 }
 //| void send_simple_response(struct evhttp_request* req, int code, char const* text = nullptr)
 //| {
-fn send_simple_response(req: *mut evhttp_request, code: i32, text: *const c_char) {
+fn send_simple_response(req: EvRequest, code: i32, text: &[u8]) {
 //|     char const* code_text = tr_webGetResponseStr(code);
-let code_text = tr_webGetResponseStr(code as i64);
+// SAFETY: tr_webGetResponseStr returns a NUL-terminated static string
+let code_text = unsafe { CStr::from_ptr(tr_webGetResponseStr(code as i64)) };
 //|     struct evbuffer* body = evbuffer_new();
-// SAFETY: evbuffer_new has no preconditions; body is freed below.
-let body = unsafe { evbuffer_new() };
-// [deviation: rpc_server.252] BUG-20 (A05-B9): evbuffer_new null returns early; no reply is built
-if body.is_null() {
+let Some(body) = EvBuf::new() else {
     return;
-}
+};
+// [deviation: rpc_server.252] BUG-20 (A05-B9): evbuffer_new null returns early; no reply is built
 //|
 //|     evbuffer_add_printf(body, "<h1>%d: %s</h1>", code, code_text);
 //|
@@ -1041,24 +1287,15 @@ if body.is_null() {
 //|         evbuffer_add_printf(body, "%s", text);
 //|     }
 // [deviation: rpc_server.261] BUG-21 (A05-B10): the body is built by simple_response_body, which HTML-escapes the text (the request URI of a 404); the bytes are added without a format string
-// SAFETY: code_text is the NUL-terminated static string from tr_webGetResponseStr and text, when non-null, is a NUL-terminated string owned by the caller; both are only read for the call.
-let body_bytes = unsafe {
-    simple_response_body(
-        code,
-        CStr::from_ptr(code_text).to_bytes(),
-        if text.is_null() { &[] } else { CStr::from_ptr(text).to_bytes() },
-    )
-};
-// SAFETY: body is live and body_bytes outlives the call.
-unsafe { evbuffer_add(body, body_bytes.as_ptr() as *const c_void, body_bytes.len()) };
+let text = &text[..text.iter().position(|&b| b == 0).unwrap_or(text.len())];
+let body_bytes = simple_response_body(code, code_text.to_bytes(), text);
+body.add(&body_bytes);
 //|
 //|     evhttp_send_reply(req, code, code_text, body);
-// SAFETY: req is the live request; body is the buffer built above.
-unsafe { evhttp_send_reply(req, code, code_text, body) };
+req.reply(code, code_text, Some(&body));
 //|
 //|     evbuffer_free(body);
-// SAFETY: body was returned by evbuffer_new and is freed exactly once.
-unsafe { evbuffer_free(body) };
+drop(body);
 //| }
 }
 //|
@@ -1066,7 +1303,7 @@ unsafe { evbuffer_free(body) };
 //|
 //| [[nodiscard]] constexpr char const* mimetype_guess(std::string_view path)
 //| {
-fn mimetype_guess(path: &[u8]) -> *const c_char {
+fn mimetype_guess(path: &[u8]) -> &'static CStr {
 //|     // these are the ones we need for serving the web client's files...
 //|     auto constexpr Types = std::array<std::pair<std::string_view, char const*>, 7>{ {
 //|         { ".css"sv, "text/css" },
@@ -1077,14 +1314,14 @@ fn mimetype_guess(path: &[u8]) -> *const c_char {
 //|         { ".png"sv, "image/png" },
 //|         { ".svg"sv, "image/svg+xml" },
 //|     } };
-const Types: [(&[u8], *const c_char); 7] = [
-    (sv!(".css"), c"text/css".as_ptr()),
-    (sv!(".gif"), c"image/gif".as_ptr()),
-    (sv!(".html"), c"text/html".as_ptr()),
-    (sv!(".ico"), c"image/vnd.microsoft.icon".as_ptr()),
-    (sv!(".js"), c"application/javascript".as_ptr()),
-    (sv!(".png"), c"image/png".as_ptr()),
-    (sv!(".svg"), c"image/svg+xml".as_ptr()),
+const Types: [(&[u8], &CStr); 7] = [
+    (sv!(".css"), c"text/css"),
+    (sv!(".gif"), c"image/gif"),
+    (sv!(".html"), c"text/html"),
+    (sv!(".ico"), c"image/vnd.microsoft.icon"),
+    (sv!(".js"), c"application/javascript"),
+    (sv!(".png"), c"image/png"),
+    (sv!(".svg"), c"image/svg+xml"),
 ];
 //|
 //|     for (auto const& [suffix, mime_type] : Types)
@@ -1101,38 +1338,29 @@ return mime_type;
 }
 //|
 //|     return "application/octet-stream";
-return c"application/octet-stream".as_ptr();
+return c"application/octet-stream";
 //| }
 }
 //|
 //| [[nodiscard]] evbuffer* make_response(struct evhttp_request* req, tr_rpc_server const* server, std::string_view content)
 //| {
-fn make_response(req: *mut evhttp_request, server: &tr_rpc_server, content: &[u8]) -> *mut evbuffer {
+fn make_response(req: EvRequest, content: &[u8]) -> Option<EvBuf> {
 //|     auto* const out = evbuffer_new();
-// SAFETY: evbuffer_new has no preconditions; out is returned to the caller.
-let out = unsafe { evbuffer_new() };
+let Some(out) = EvBuf::new() else {
+    return None;
+};
 // [deviation: rpc_server.252] BUG-20 (A05-B9): evbuffer_new null returns null; the caller sends the reply with no body
-if out.is_null() {
-    return out;
-}
 //|     auto const* const input_headers = evhttp_request_get_input_headers(req);
-// SAFETY: req is the live request being answered.
-let input_headers = unsafe { evhttp_request_get_input_headers(req) };
 //|     auto* const output_headers = evhttp_request_get_output_headers(req);
-// SAFETY: req is the live request being answered.
-let output_headers = unsafe { evhttp_request_get_output_headers(req) };
 //|
 //|     char const* encoding = evhttp_find_header(input_headers, "Accept-Encoding");
-// SAFETY: input_headers is the live header table of req.
-let encoding = unsafe { evhttp_find_header(input_headers, c"Accept-Encoding".as_ptr()) };
+let encoding = req.input_header(c"Accept-Encoding");
 //|
 //|     if (bool const do_compress = encoding != nullptr && tr_strv_contains(encoding, "gzip"sv); !do_compress)
 //|     {
-// SAFETY: encoding is a NUL-terminated header value; it is read only when non-null.
-{ let do_compress = !encoding.is_null() && tr_strv_contains(unsafe { shim::cstr_to_sv(encoding) }, sv!("gzip")); if !do_compress {
+{ let do_compress = encoding.as_deref().is_some_and(|e| tr_strv_contains(e, sv!("gzip"))); if !do_compress {
 //|         evbuffer_add(out, std::data(content), std::size(content));
-// SAFETY: out is live; content is valid for content.len() bytes.
-unsafe { evbuffer_add(out, content.as_ptr() as *const c_void, content.len()) };
+out.add(content);
 //|     }
 } else {
 //|     else
@@ -1155,18 +1383,14 @@ let gz = rpc_gzip(content);
 if 0 < gz.len() && gz.len() < content.len() {
 //|             iov.iov_len = compressed_len;
 //|             evhttp_add_header(output_headers, "Content-Encoding", "gzip");
-// SAFETY: output_headers is the live output header table of req; out is live and gz is valid for gz.len() bytes.
-unsafe {
-    evhttp_add_header(output_headers, c"Content-Encoding".as_ptr(), c"gzip".as_ptr());
-    evbuffer_add(out, gz.as_ptr() as *const c_void, gz.len());
-}
+req.add_header(c"Content-Encoding", b"gzip");
+out.add(&gz);
 //|         }
 } else {
 //|         else
 //|         {
 //|             std::copy(std::begin(content), std::end(content), static_cast<char*>(iov.iov_base));
-// SAFETY: out is live; content is valid for content.len() bytes.
-unsafe { evbuffer_add(out, content.as_ptr() as *const c_void, content.len()) };
+out.add(content);
 //|             iov.iov_len = std::size(content);
 //|         }
 }
@@ -1177,36 +1401,31 @@ unsafe { evbuffer_add(out, content.as_ptr() as *const c_void, content.len()) };
 }
 //|
 //|     return out;
-return out;
+return Some(out);
 //| }
 }
 //|
 //| void add_time_header(struct evkeyvalq* headers, char const* key, time_t now)
 //| {
-fn add_time_header(headers: *mut evkeyvalq, key: *const c_char, now: i64) {
+fn add_time_header(req: EvRequest, key: &CStr, now: i64) {
 //|     // RFC 2616 says this must follow RFC 1123's date format, so use gmtime instead of localtime
 //|     evhttp_add_header(headers, key, fmt::format("{:%a %b %d %T %Y%n}", fmt::gmtime(now)).c_str());
 // [deviation: rpc_server.100] fmt::format of a gmtime chrono spec becomes shim::fmt_strftime_gmt (the same strftime conversion, C locale); the date string is kept alive by the CStrTemp for the call.
-// SAFETY: headers is the live output header table; the CStrTemp outlives the call.
-unsafe { evhttp_add_header(headers, key, shim::c_str(&shim::fmt_strftime_gmt("%a %b %d %T %Y%n", now)).as_ptr()) };
+req.add_header(key, &shim::fmt_strftime_gmt("%a %b %d %T %Y%n", now));
 //| }
 }
 //|
 //| void serve_file(struct evhttp_request* req, tr_rpc_server const* server, std::string_view filename)
 //| {
-fn serve_file(req: *mut evhttp_request, server: &tr_rpc_server, filename: &[u8]) {
+fn serve_file(req: EvRequest, filename: &[u8]) {
 //|     auto* const output_headers = evhttp_request_get_output_headers(req);
-// SAFETY: req is the live request being answered.
-let output_headers = unsafe { evhttp_request_get_output_headers(req) };
 //|     if (auto const cmd = evhttp_request_get_command(req); cmd != EVHTTP_REQ_GET)
 //|     {
-// SAFETY: req is the live request being answered.
-{ let cmd = unsafe { evhttp_request_get_command(req) }; if cmd != evhttp_cmd_type_EVHTTP_REQ_GET {
+{ let cmd = req.command(); if cmd != evhttp_cmd_type_EVHTTP_REQ_GET {
 //|         evhttp_add_header(output_headers, "Allow", "GET");
-// SAFETY: output_headers is the live output header table of req.
-unsafe { evhttp_add_header(output_headers, c"Allow".as_ptr(), c"GET".as_ptr()) };
+req.add_header(c"Allow", b"GET");
 //|         send_simple_response(req, HTTP_BADMETHOD);
-send_simple_response(req, HTTP_BADMETHOD, std::ptr::null());
+send_simple_response(req, HTTP_BADMETHOD, b"");
 //|         return;
 return;
 //|     }
@@ -1220,7 +1439,7 @@ let mut content: Vec<u8> = Vec::new();
 { let mut error = tr_error::new(); if !tr_file_read(filename, &mut content, Some(&mut error)) {
 //|         send_simple_response(req, HTTP_NOTFOUND, fmt::format("{} ({})", filename, error.message()).c_str());
 // [deviation: rpc_server.102] fmt::format("{} ({})") becomes bformat! with positional arguments (the filename and error text as shim::B).
-send_simple_response(req, HTTP_NOTFOUND, shim::c_str(&bformat!("{} ({})", shim::B(filename), shim::B(error.message()))).as_ptr());
+send_simple_response(req, HTTP_NOTFOUND, &bformat!("{} ({})", shim::B(filename), shim::B(error.message())));
 //|         return;
 return;
 //|     }
@@ -1229,30 +1448,28 @@ return;
 //|     auto const now = tr_time();
 let now = tr_time();
 //|     add_time_header(output_headers, "Date", now);
-add_time_header(output_headers, c"Date".as_ptr(), now);
+add_time_header(req, c"Date", now);
 //|     add_time_header(output_headers, "Expires", now + (24 * 60 * 60));
-add_time_header(output_headers, c"Expires".as_ptr(), now + (24 * 60 * 60));
+add_time_header(req, c"Expires", now + (24 * 60 * 60));
 //|     evhttp_add_header(output_headers, "Content-Type", mimetype_guess(filename));
-// SAFETY: output_headers is the live output header table of req.
-unsafe { evhttp_add_header(output_headers, c"Content-Type".as_ptr(), mimetype_guess(filename)) };
+req.add_header(c"Content-Type", mimetype_guess(filename).to_bytes());
 //|
 //|     auto* const response = make_response(req, server, std::string_view{ std::data(content), std::size(content) });
-let response = make_response(req, server, &content);
+let response = make_response(req, &content);
 //|     evhttp_send_reply(req, HTTP_OK, "OK", response);
-// SAFETY: req is the live request; response was returned by make_response.
-unsafe { evhttp_send_reply(req, HTTP_OK, c"OK".as_ptr(), response) };
+req.reply(HTTP_OK, c"OK", response.as_ref());
 //|     evbuffer_free(response);
-// SAFETY: response is freed exactly once, after the reply took its contents.
-unsafe { evbuffer_free(response) };
+drop(response);
 //| }
 }
 //|
 //| void handle_web_client(struct evhttp_request* req, tr_rpc_server const* server)
 //| {
-fn handle_web_client(req: *mut evhttp_request, server: &tr_rpc_server) {
+fn handle_web_client(req: EvRequest, server: &Inner) {
+let web_client_dir = server.cfg.borrow().web_client_dir_.clone();
 //|     if (std::empty(server->web_client_dir_))
 //|     {
-if server.web_client_dir_.is_empty() {
+if web_client_dir.is_empty() {
 //|         send_simple_response(
 //|             req,
 //|             HTTP_NOTFOUND,
@@ -1264,7 +1481,7 @@ if server.web_client_dir_.is_empty() {
 //|             "<p>Package Builders: to set a custom default at compile time, "
 //|             "#define PACKAGE_DATA_DIR in libtransmission/platform.c "
 //|             "or tweak tr_getClutchDir() by hand.</p>");
-send_simple_response(req, HTTP_NOTFOUND, c"<p>Couldn't find Transmission's web interface files!</p><p>Users: to tell Transmission where to look, set the TRANSMISSION_WEB_HOME environment variable to the folder where the web interface's index.html is located.</p><p>Package Builders: to set a custom default at compile time, #define PACKAGE_DATA_DIR in libtransmission/platform.c or tweak tr_getClutchDir() by hand.</p>".as_ptr());
+send_simple_response(req, HTTP_NOTFOUND, c"<p>Couldn't find Transmission's web interface files!</p><p>Users: to tell Transmission where to look, set the TRANSMISSION_WEB_HOME environment variable to the folder where the web interface's index.html is located.</p><p>Package Builders: to set a custom default at compile time, #define PACKAGE_DATA_DIR in libtransmission/platform.c or tweak tr_getClutchDir() by hand.</p>".to_bytes());
 //|         return;
 return;
 //|     }
@@ -1277,8 +1494,9 @@ return;
 //|     static auto constexpr Web = "web/"sv;
 const Web: &[u8] = sv!("web/");
 //|     auto subpath = std::string_view{ evhttp_request_get_uri(req) }.substr(std::size(server->url()) + std::size(Web));
-// SAFETY: evhttp_request_get_uri returns the NUL-terminated request URI, alive for the call.
-let mut subpath: &[u8] = &(unsafe { shim::cstr_to_sv(evhttp_request_get_uri(req)) })[server.url().len().wrapping_add(Web.len())..];
+let uri = req.uri();
+let url_len = server.cfg.borrow().settings_.url.len();
+let mut subpath: &[u8] = &uri[url_len.wrapping_add(Web.len())..];
 //|
 //|     // remove any trailing query / fragment
 //|     subpath = subpath.substr(0, subpath.find_first_of("?#"sv));
@@ -1300,40 +1518,33 @@ subpath = DefaultPage;
 if tr_strv_contains(subpath, sv!("..")) {
 //|         if (auto* const con = evhttp_request_get_connection(req); con != nullptr)
 //|         {
-// SAFETY: req is the live request being answered.
-{ let con = unsafe { evhttp_request_get_connection(req) }; if !con.is_null() {
+{ if let Some((remote_host, _remote_port)) = req.peer() {
 //| #if LIBEVENT_VERSION_NUMBER >= 0x02020001
 // [no-equivalent: preprocessor directive]
 //|             char const* remote_host = nullptr;
-let mut remote_host: *const c_char = std::ptr::null();
 //| #else
 // [no-equivalent-block: inactive configuration (LIBEVENT_VERSION_NUMBER)]
 //|             char* remote_host = nullptr;
 //| #endif
 // [no-equivalent: preprocessor directive]
 //|             auto remote_port = ev_uint16_t{};
-let mut remote_port: u16 = 0;
 //|             evhttp_connection_get_peer(con, &remote_host, &remote_port);
-// SAFETY: con is the live connection of req; both out parameters are locals that outlive the call.
-unsafe { evhttp_connection_get_peer(con, &mut remote_host as *mut *const c_char as *mut *mut c_char, &mut remote_port) };
 //|             tr_logAddWarn(
 //|                 fmt::format(
 //|                     fmt::runtime(_("Rejected request from {host} (possible directory traversal attack)")),
 //|                     fmt::arg("host", remote_host)));
 // [deviation: rpc_server.103] fmt::format(fmt::runtime(_(..)), named arg) becomes shim::fmt_runtime with the `__!` NLS identity; the C host string is shown through shim::B.
-// SAFETY: remote_host was set by evhttp_connection_get_peer above and is a NUL-terminated string owned by the connection, alive for this call.
-let remote_host_sv: &[u8] = unsafe { shim::cstr_to_sv(remote_host) };
-tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (possible directory traversal attack)"), &[("host", &shim::B(remote_host_sv) as &dyn std::fmt::Display)]));
+tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (possible directory traversal attack)"), &[("host", &shim::B(&remote_host) as &dyn std::fmt::Display)]));
 //|         }
 } }
 //|         send_simple_response(req, HTTP_NOTFOUND);
-send_simple_response(req, HTTP_NOTFOUND, std::ptr::null());
+send_simple_response(req, HTTP_NOTFOUND, b"");
 //|     }
 } else {
 //|     else
 //|     {
 //|         serve_file(req, server, tr_pathbuf{ server->web_client_dir_, '/', subpath });
-serve_file(req, server, tr_pathbuf::new__2((&server.web_client_dir_, &b'/', subpath)).sv());
+serve_file(req, tr_pathbuf::new__2((&web_client_dir, &b'/', subpath)).sv());
 //|     }
 }
 //| }
@@ -1341,47 +1552,38 @@ serve_file(req, server, tr_pathbuf::new__2((&server.web_client_dir_, &b'/', subp
 //|
 //| void handle_rpc_from_json(struct evhttp_request* req, tr_rpc_server* server, std::string_view json)
 //| {
-fn handle_rpc_from_json(req: *mut evhttp_request, server: *mut tr_rpc_server, json: &[u8]) {
+fn handle_rpc_from_json(req: EvRequest, server: &Inner, json: &[u8]) {
 //|     tr_rpc_request_exec(
 //|         server->session,
 //|         json,
 //|         [req, server](tr_session* /*session*/, tr_variant&& content)
 //|         {
 // [deviation: rpc_server.265] BUG-21 (A05-B6): the reply closure holds the liveness flag of the server start that accepted the request
-// SAFETY: server is live (we are inside its request handler); the Rc is cloned on the session thread.
-let alive = unsafe { (*server).alive_.clone() };
-// SAFETY: server is the live tr_rpc_server that owns the session; the session pointer is copied out.
-tr_rpc_request_exec__2(unsafe { (*server).session }, json, Some(Box::new(move |_session: *mut tr_session, content: tr_variant| {
-if !alive.get() {
-    // the server was stopped (httpd freed, which freed req) before this async reply finished: drop the response
+let token = server.reply_token();
+tr_rpc_request_exec__2(server.session, json, Some(Box::new(move |_session: *mut tr_session, content: tr_variant| {
+let Some(_server) = token.server() else {
+    // the server was stopped or dropped (httpd freed, which freed req) before this async reply finished: drop the response
     return;
-}
+};
 //|             if (!content.has_value())
 //|             {
 if !content.has_value() {
 //|                 evhttp_send_reply(req, HTTP_NOCONTENT, "OK", nullptr);
-// SAFETY: req is the live request; a null body is allowed by libevent.
-unsafe { evhttp_send_reply(req, HTTP_NOCONTENT, c"OK".as_ptr(), std::ptr::null_mut()) };
+req.reply(HTTP_NOCONTENT, c"OK", None);
 //|                 return;
 return;
 //|             }
 }
 //|
 //|             auto* const output_headers = evhttp_request_get_output_headers(req);
-// SAFETY: req is the live request being answered.
-let output_headers = unsafe { evhttp_request_get_output_headers(req) };
 //|             auto* const response = make_response(req, server, tr_variant_serde::json().compact().to_string(content));
-// SAFETY: server outlives the request; the reference is used only for the call.
-let response = make_response(req, unsafe { &*server }, &tr_variant_serde::json().compact().to_string(&content));
+let response = make_response(req, &tr_variant_serde::json().compact().to_string(&content));
 //|             evhttp_add_header(output_headers, "Content-Type", "application/json; charset=UTF-8");
-// SAFETY: output_headers is the live output header table of req.
-unsafe { evhttp_add_header(output_headers, c"Content-Type".as_ptr(), c"application/json; charset=UTF-8".as_ptr()) };
+req.add_header(c"Content-Type", b"application/json; charset=UTF-8");
 //|             evhttp_send_reply(req, HTTP_OK, "OK", response);
-// SAFETY: req is the live request; response was returned by make_response.
-unsafe { evhttp_send_reply(req, HTTP_OK, c"OK".as_ptr(), response) };
+req.reply(HTTP_OK, c"OK", response.as_ref());
 //|             evbuffer_free(response);
-// SAFETY: response is freed exactly once, after the reply took its contents.
-unsafe { evbuffer_free(response) };
+drop(response);
 //|         });
 })));
 //| }
@@ -1389,27 +1591,23 @@ unsafe { evbuffer_free(response) };
 //|
 //| void handle_rpc(struct evhttp_request* req, tr_rpc_server* server)
 //| {
-fn handle_rpc(req: *mut evhttp_request, server: *mut tr_rpc_server) {
+fn handle_rpc(req: EvRequest, server: &Inner) {
 //|     if (auto const cmd = evhttp_request_get_command(req); cmd == EVHTTP_REQ_POST)
 //|     {
-// SAFETY: req is the live request being answered.
-{ let cmd = unsafe { evhttp_request_get_command(req) }; if cmd == evhttp_cmd_type_EVHTTP_REQ_POST {
+{ let cmd = req.command(); if cmd == evhttp_cmd_type_EVHTTP_REQ_POST {
 //|         auto* const input_buffer = evhttp_request_get_input_buffer(req);
-// SAFETY: req is the live request being answered.
-let input_buffer = unsafe { evhttp_request_get_input_buffer(req) };
 //|         auto json = std::string_view{ reinterpret_cast<char const*>(evbuffer_pullup(input_buffer, -1)),
 //|                                       evbuffer_get_length(input_buffer) };
-// SAFETY: evbuffer_pullup makes the input buffer contiguous and returns its data, which holds evbuffer_get_length bytes.
-let json: &[u8] = unsafe { shim::slice_from_raw_parts(evbuffer_pullup(input_buffer, -1) as *const u8, evbuffer_get_length(input_buffer)) };
+let json: Vec<u8> = req.body();
 //|         handle_rpc_from_json(req, server, json);
-handle_rpc_from_json(req, server, json);
+handle_rpc_from_json(req, server, &json);
 //|         return;
 return;
 //|     }
 } }
 //|
 //|     send_simple_response(req, HTTP_BADMETHOD);
-send_simple_response(req, HTTP_BADMETHOD, std::ptr::null());
+send_simple_response(req, HTTP_BADMETHOD, b"");
 //| }
 }
 //|
@@ -1421,12 +1619,12 @@ const HTTP_NOTFOUND: i32 = 404;
 const HTTP_BADMETHOD: i32 = 405;
 //| bool is_address_allowed(tr_rpc_server const* server, char const* address)
 //| {
-pub fn is_address_allowed(server: &tr_rpc_server, address: *const c_char) -> bool {
+fn is_address_allowed(server: &Inner, address: &[u8]) -> bool {
 //|     if (!server->is_whitelist_enabled())
 //|     {
 //|         return true;
 //|     }
-if !server.is_whitelist_enabled() {
+if !server.cfg.borrow().settings_.is_whitelist_enabled {
     return true;
 }
 //|
@@ -1434,8 +1632,7 @@ if !server.is_whitelist_enabled() {
 //|     // so that it can match with IPv4 whitelist entries
 //|     auto native = std::string{};
 let mut native: Vec<u8> = Vec::new();
-// SAFETY: address is the NUL-terminated string the caller passes (peer address or literal), alive for this call; the slice is only read
-let address_bytes: &[u8] = unsafe { CStr::from_ptr(address) }.to_bytes(); // [deviation: rpc_server.150]
+let address_bytes: &[u8] = address; // [deviation: rpc_server.150]
 //|     if (auto ipv4_mapped = tr_address::from_string(address); ipv4_mapped)
 //|     {
 //|         if (auto addr = ipv4_mapped->from_ipv4_mapped(); addr)
@@ -1453,7 +1650,8 @@ let mut addr: Vec<u8> = if native.is_empty() { address_bytes.to_vec() } else { n
 addr.push(0); // [deviation: rpc_server.153]
 //|
 //|     auto const& src = server->whitelist_;
-let src = &server.whitelist_;
+let cfg = server.cfg.borrow();
+let src = &cfg.whitelist_;
 //|     return std::any_of(std::begin(src), std::end(src), [&addr](auto const& s) { return tr_wildmat(addr, s.c_str()); });
 return src.iter().any(|s| {
     tr_wildmat(&addr, s)
@@ -1463,7 +1661,8 @@ return src.iter().any(|s| {
 //|
 //| bool isIPAddressWithOptionalPort(char const* host)
 //| {
-pub fn isIPAddressWithOptionalPort(host: *const c_char) -> bool {
+fn isIPAddressWithOptionalPort(host: &[u8]) -> bool {
+let host = shim::c_str(host);
 //|     auto address = sockaddr_storage{};
 // SAFETY: sockaddr_storage is a plain C struct of integers and byte arrays; the all-zero bit pattern is a valid value
 let mut address: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
@@ -1473,19 +1672,19 @@ let mut address_len: libc::c_int = std::mem::size_of::<libc::sockaddr_storage>()
 //|     /* TODO: move to net.{c,h} */
 //|     return evutil_parse_sockaddr_port(host, reinterpret_cast<sockaddr*>(&address), &address_len) != -1;
 // SAFETY: host is the non-null NUL-terminated string passed in by the caller; address and address_len are live locals and address_len holds sizeof(address), so the parser writes within it
-return unsafe { evutil_parse_sockaddr_port(host, &mut address as *mut libc::sockaddr_storage as *mut tr_libevent_sys::sockaddr, &mut address_len) } != -1;
+return unsafe { evutil_parse_sockaddr_port(host.as_ptr(), &mut address as *mut libc::sockaddr_storage as *mut tr_libevent_sys::sockaddr, &mut address_len) } != -1;
 //| }
 }
 //|
 //| bool isHostnameAllowed(tr_rpc_server const* server, evhttp_request* const req)
 //| {
-pub fn isHostnameAllowed(server: &tr_rpc_server, req: *mut evhttp_request) -> bool {
+fn isHostnameAllowed(server: &Inner, req: EvRequest) -> bool {
 //|     /* If password auth is enabled, any hostname is permitted. */
 //|     if (server->is_password_enabled())
 //|     {
 //|         return true;
 //|     }
-if server.is_password_enabled() {
+if server.cfg.borrow().settings_.authentication_required {
     return true;
 }
 //|
@@ -1494,37 +1693,35 @@ if server.is_password_enabled() {
 //|     {
 //|         return true;
 //|     }
-if !server.settings_.is_host_whitelist_enabled {
+if !server.cfg.borrow().settings_.is_host_whitelist_enabled {
     return true;
 }
 //|
 //|     auto const* const host = evhttp_request_get_host(req);
-// SAFETY: req is the live evhttp_request of the running callback; evhttp_request_get_host returns null or a string owned by req
-let host: *const c_char = unsafe { evhttp_request_get_host(req) } as *const c_char;
+let host_opt = req.host();
 //|
 //|     /* No host header, invalid request. */
 //|     if (host == nullptr)
 //|     {
 //|         return false;
 //|     }
-if host.is_null() {
+let Some(host) = host_opt else {
     return false;
-}
+};
 //|
 //|     /* IP address is always acceptable. */
 //|     if (isIPAddressWithOptionalPort(host))
 //|     {
 //|         return true;
 //|     }
-if isIPAddressWithOptionalPort(host) {
+if isIPAddressWithOptionalPort(&host) {
     return true;
 }
 //|
 //|     /* Host header might include the port. */
 //|     auto const hostname = std::string_view{ host, strcspn(host, ":") };
 let hostname: &[u8] = {
-    // SAFETY: host was null-checked above and is the NUL-terminated Host header value owned by req, alive for this call; the slice is only read
-    let b = unsafe { CStr::from_ptr(host) }.to_bytes(); // [deviation: rpc_server.150]
+    let b: &[u8] = &host; // [deviation: rpc_server.150]
     &b[..b.iter().position(|&c| c == b':').unwrap_or(b.len())]
 };
 //|
@@ -1538,7 +1735,8 @@ if hostname == &b"localhost"[..] || hostname == &b"localhost."[..] {
 }
 //|
 //|     auto const& src = server->host_whitelist_;
-let src = &server.host_whitelist_;
+let cfg = server.cfg.borrow();
+let src = &cfg.host_whitelist_;
 //|     auto const hostname_sz = tr_urlbuf{ hostname };
 let hostname_sz = tr_urlbuf::new__2((hostname,));
 //|     return std::any_of(
@@ -1553,27 +1751,23 @@ return src.iter().any(|s| {
 //|
 //| bool test_session_id(tr_rpc_server const* server, evhttp_request* const req)
 //| {
-pub fn test_session_id(server: &tr_rpc_server, req: *mut evhttp_request) -> bool {
+fn test_session_id(server: &Inner, req: EvRequest) -> bool {
 //|     auto const* const input_headers = evhttp_request_get_input_headers(req);
-// SAFETY: req is the live evhttp_request of the running callback; its input headers are owned by req
-let input_headers = unsafe { evhttp_request_get_input_headers(req) } as *const evkeyvalq;
 //|     char const* const session_id = evhttp_find_header(input_headers, TR_RPC_SESSION_ID_HEADER);
-// SAFETY: input_headers was just obtained from the live req; the header name is a NUL-terminated literal
-let session_id = unsafe { evhttp_find_header(input_headers, c"X-Transmission-Session-Id".as_ptr()) };
+let session_id = req.input_header(c"X-Transmission-Session-Id");
 //|     return session_id != nullptr && server->session->sessionId() == session_id;
-// SAFETY: session_id was null-checked in this expression and is a NUL-terminated header value owned by req; server.session is the live session that owns this server and only sessionId() is read
-return !session_id.is_null() && unsafe { CStr::from_ptr(session_id).to_bytes() == &(*server.session).sessionId()[..] };
+return session_id.is_some_and(|id| id == server.session_id());
 //| }
 }
 //|
 //| bool is_authorized(tr_rpc_server const* server, char const* auth_header)
 //| {
-pub fn is_authorized(server: &tr_rpc_server, auth_header: *const c_char) -> bool {
+fn is_authorized(server: &Inner, auth_header: Option<&[u8]>) -> bool {
 //|     if (!server->is_password_enabled())
 //|     {
 //|         return true;
 //|     }
-if !server.is_password_enabled() {
+if !server.cfg.borrow().settings_.authentication_required {
     return true;
 }
 //|
@@ -1583,8 +1777,7 @@ if !server.is_password_enabled() {
 //|     auto constexpr Prefix = "Basic "sv;
 const Prefix: &[u8] = b"Basic ";
 //|     auto auth = std::string_view{ auth_header != nullptr ? auth_header : "" };
-// SAFETY: auth_header is null-checked in this expression; otherwise it is the NUL-terminated header value owned by the live request, read only
-let mut auth: &[u8] = if auth_header.is_null() { &[] } else { unsafe { CStr::from_ptr(auth_header) }.to_bytes() }; // [deviation: rpc_server.150]
+let mut auth: &[u8] = auth_header.unwrap_or(&[]); // [deviation: rpc_server.150]
 //|     if (!tr_strv_starts_with(auth, Prefix))
 //|     {
 //|         return false;
@@ -1604,14 +1797,14 @@ let username = tr_strv_sep__3(&mut decoded, b':');
 //|     auto const password = decoded;
 let password = decoded;
 //|     return server->username() == username && tr_ssha1_matches(server->settings().salted_password, password);
-return server.username().as_slice() == username && tr_ssha1_matches(&server.settings().salted_password, password);
+let cfg = server.cfg.borrow();
+return cfg.settings_.username.as_slice() == username && tr_ssha1_matches(&cfg.settings_.salted_password, password);
 //| }
 }
 //|
 //| void handle_request(struct evhttp_request* req, void* arg)
 //| {
-// SAFETY: libevent calls this as the evhttp generic callback: req is the live evhttp_request and arg is the tr_rpc_server registered in start_server, both valid for the whole callback
-pub unsafe extern "C" fn handle_request(req: *mut evhttp_request, arg: *mut c_void) {
+extern "C" fn handle_request(req_raw: *mut evhttp_request, arg: *mut c_void) {
 //|     auto constexpr HttpErrorUnauthorized = 401;
 //|     auto constexpr HttpErrorForbidden = 403;
 const HttpErrorUnauthorized: i32 = 401;
@@ -1621,61 +1814,57 @@ const HttpErrorForbidden: i32 = 403;
 //|     {
 //|         return;
 //|     }
-if req.is_null() {
+let Some(req) = EvRequest::new(req_raw) else {
     return;
-}
+};
 //|
 //|     auto* const con = evhttp_request_get_connection(req);
-// SAFETY: req is the live evhttp_request of the callback; the connection is owned by req
-let con = unsafe { evhttp_request_get_connection(req) };
+let peer = req.peer();
 //|     if (con == nullptr)
 //|     {
 //|         return;
 //|     }
-if con.is_null() {
+let Some((remote_host, _remote_port)) = peer else {
     return;
-}
+};
 //|
 //|     auto* server = static_cast<tr_rpc_server*>(arg);
-let server_mut: *mut tr_rpc_server = arg as *mut tr_rpc_server; // [deviation: rpc_server.158]
-// SAFETY: server_mut is arg, the live tr_rpc_server registered with evhttp_set_gencb; this shared reference is not used across the writes through server_mut below and is rebound after them (D-070, rpc_server.158)
-let server: &tr_rpc_server = unsafe { &*server_mut };
+// [deviation: rpc_server.158] arg is the Weak<Inner> that start_server leaked into the evhttp callback (RW-23); it is borrowed, not consumed
+// SAFETY: arg is the pointer Weak::into_raw gave start_server; ManuallyDrop leaves that weak count to stop_server, which reclaims it after the evhttp is freed
+let weak = std::mem::ManuallyDrop::new(unsafe { Weak::from_raw(arg as *const Inner) });
+let Some(server_rc) = weak.upgrade() else {
+    send_simple_response(req, 503, b"");
+    return;
+};
+let server: &Inner = &server_rc;
 //|
 //| #if LIBEVENT_VERSION_NUMBER >= 0x02020001
 // [no-equivalent: #if LIBEVENT_VERSION_NUMBER >= 0x02020001 is taken; libevent here is newer]
 //|     char const* remote_host = nullptr;
-let mut remote_host: *const c_char = std::ptr::null();
 //| #else
 // [no-equivalent: #else branch (char* remote_host) is inactive and dropped]
 //|     char* remote_host = nullptr;
 //| #endif
 // [no-equivalent: #endif]
 //|     auto remote_port = ev_uint16_t{};
-let mut remote_port: u16 = 0;
 //|     evhttp_connection_get_peer(con, &remote_host, &remote_port);
-// SAFETY: con is the live connection of req; remote_host and remote_port are live locals that the call fills in; the `*mut *mut c_char` cast only changes the declared constness of the libevent out-parameter (R4.13 pointer cast)
-unsafe { evhttp_connection_get_peer(con, &mut remote_host as *mut *const c_char as *mut *mut c_char, &mut remote_port) };
 //|
 //|     auto* const output_headers = evhttp_request_get_output_headers(req);
-// SAFETY: req is the live evhttp_request of the callback; its output headers are owned by req
-let output_headers = unsafe { evhttp_request_get_output_headers(req) };
 //|     evhttp_add_header(output_headers, "Server", MY_REALM);
-// SAFETY: output_headers was just obtained from the live req; key and value are NUL-terminated literals that libevent copies
-unsafe { evhttp_add_header(output_headers, c"Server".as_ptr(), c"Transmission".as_ptr()) };
+req.add_header(c"Server", b"Transmission");
 //|     add_clickjacking_prevention_headers(output_headers);
-add_clickjacking_prevention_headers(output_headers);
+add_clickjacking_prevention_headers(req);
 //|
 //|     if (server->is_anti_brute_force_enabled() && server->login_attempts_ >= server->settings().anti_brute_force_limit)
 //|     {
-if server.is_anti_brute_force_enabled() && server.login_attempts_ >= server.settings().anti_brute_force_limit {
+if server.cfg.borrow().settings_.is_anti_brute_force_enabled && server.login_attempts_.get() >= server.cfg.borrow().settings_.anti_brute_force_limit {
 //|         tr_logAddWarn(
 //|             fmt::format(
 //|                 fmt::runtime(_("Rejected request from {host} (brute force protection active)")),
 //|                 fmt::arg("host", remote_host)));
-// SAFETY: remote_host was filled in by evhttp_connection_get_peer above and is a NUL-terminated string owned by the connection, alive for the callback; it is only read
-tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (brute force protection active)"), &[("host", &shim::B(unsafe { CStr::from_ptr(remote_host) }.to_bytes()) as &dyn Display)])); // [deviation: rpc_server.151]
+tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (brute force protection active)"), &[("host", &shim::B(&remote_host) as &dyn Display)])); // [deviation: rpc_server.151]
 //|         send_simple_response(req, HttpErrorForbidden);
-send_simple_response(req, HttpErrorForbidden, std::ptr::null());
+send_simple_response(req, HttpErrorForbidden, b"");
 //|         return;
 return;
 //|     }
@@ -1683,28 +1872,24 @@ return;
 //|
 //|     if (!is_address_allowed(server, remote_host))
 //|     {
-if !is_address_allowed(server, remote_host) {
+if !is_address_allowed(server, &remote_host) {
 //|         tr_logAddWarn(
 //|             fmt::format(fmt::runtime(_("Rejected request from {host} (IP not whitelisted)")), fmt::arg("host", remote_host)));
-// SAFETY: remote_host was filled in by evhttp_connection_get_peer above and is a NUL-terminated string owned by the connection, alive for the callback; it is only read
-tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (IP not whitelisted)"), &[("host", &shim::B(unsafe { CStr::from_ptr(remote_host) }.to_bytes()) as &dyn Display)])); // [deviation: rpc_server.151]
+tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (IP not whitelisted)"), &[("host", &shim::B(&remote_host) as &dyn Display)])); // [deviation: rpc_server.151]
 //|         send_simple_response(req, HttpErrorForbidden);
-send_simple_response(req, HttpErrorForbidden, std::ptr::null());
+send_simple_response(req, HttpErrorForbidden, b"");
 //|         return;
 return;
 //|     }
 }
 //|
 //|     auto const* const input_headers = evhttp_request_get_input_headers(req);
-// SAFETY: req is the live evhttp_request of the callback; its input headers are owned by req
-let input_headers = unsafe { evhttp_request_get_input_headers(req) } as *const evkeyvalq;
 //|     if (auto const cmd = evhttp_request_get_command(req); cmd == EVHTTP_REQ_OPTIONS)
-// SAFETY: req is the live evhttp_request of the callback; the call only reads its command
-let cmd = unsafe { evhttp_request_get_command(req) };
+let cmd = req.command();
 //|     {
 if cmd == evhttp_cmd_type_EVHTTP_REQ_OPTIONS {
 //|         send_simple_response(req, HTTP_OK);
-send_simple_response(req, HTTP_OK, std::ptr::null());
+send_simple_response(req, HTTP_OK, b"");
 //|         return;
 return;
 //|     }
@@ -1712,61 +1897,50 @@ return;
 //|
 //|     if (!is_authorized(server, evhttp_find_header(input_headers, "Authorization")))
 //|     {
-// SAFETY: input_headers belongs to the live req; the result is null or a NUL-terminated header value owned by req, used only during is_authorized
-if !is_authorized(server, unsafe { evhttp_find_header(input_headers, c"Authorization".as_ptr()) }) {
+if !is_authorized(server, req.input_header(c"Authorization").as_deref()) {
 //|         tr_logAddWarn(
 //|             fmt::format(
 //|                 fmt::runtime(_("Rejected request from {host} (failed authentication)")),
 //|                 fmt::arg("host", remote_host)));
-// SAFETY: remote_host was filled in by evhttp_connection_get_peer above and is a NUL-terminated string owned by the connection, alive for the callback; it is only read
-tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (failed authentication)"), &[("host", &shim::B(unsafe { CStr::from_ptr(remote_host) }.to_bytes()) as &dyn Display)])); // [deviation: rpc_server.151]
+tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (failed authentication)"), &[("host", &shim::B(&remote_host) as &dyn Display)])); // [deviation: rpc_server.151]
 //|         evhttp_add_header(output_headers, "WWW-Authenticate", "Basic realm=\"" MY_REALM "\"");
-// SAFETY: output_headers belongs to the live req; key and value are NUL-terminated literals that libevent copies
-unsafe { evhttp_add_header(output_headers, c"WWW-Authenticate".as_ptr(), c"Basic realm=\"Transmission\"".as_ptr()) };
+req.add_header(c"WWW-Authenticate", b"Basic realm=\"Transmission\"");
 //|         if (server->is_anti_brute_force_enabled())
 //|         {
-if server.is_anti_brute_force_enabled() {
+if server.cfg.borrow().settings_.is_anti_brute_force_enabled {
 //|             ++server->login_attempts_;
-// SAFETY: server_mut is the live server of the callback; no reference into it is live at this write (the shared `server` is not used again before it is rebound below)
-unsafe { (*server_mut).login_attempts_ += 1 };
+server.login_attempts_.set(server.login_attempts_.get() + 1);
 //|         }
 }
 //|
 //|         send_simple_response(req, HttpErrorUnauthorized);
-send_simple_response(req, HttpErrorUnauthorized, std::ptr::null());
+send_simple_response(req, HttpErrorUnauthorized, b"");
 //|         return;
 return;
 //|     }
 }
 //|
 //|     server->login_attempts_ = 0;
-// SAFETY: server_mut is the live server of the callback; no reference into it is live at this write (the shared `server` is not used again before it is rebound below)
-unsafe { (*server_mut).login_attempts_ = 0 };
-// SAFETY: server_mut is still the live server; the writes above are finished, so a fresh shared reference does not overlap any `&mut`
-let server: &tr_rpc_server = unsafe { &*server_mut };
+server.login_attempts_.set(0);
 //|
 //|     auto const* const uri = evhttp_request_get_uri(req);
-// SAFETY: req is the live evhttp_request of the callback; the URI string is owned by req
-let uri = unsafe { evhttp_request_get_uri(req) };
+let uri = req.uri();
 //|     auto const uri_sv = std::string_view{ uri };
-// SAFETY: uri was returned by evhttp_request_get_uri for the live req: NUL-terminated and owned by req, alive for the callback; the slice is only read
-let uri_sv: &[u8] = unsafe { CStr::from_ptr(uri) }.to_bytes(); // [deviation: rpc_server.150]
+let uri_sv: &[u8] = &uri; // [deviation: rpc_server.150]
 //|     auto const location = tr_strv_starts_with(uri_sv, server->url()) ? uri_sv.substr(std::size(server->url())) : ""sv;
-let location: &[u8] = if tr_strv_starts_with__2(uri_sv, server.url().as_slice()) { &uri_sv[server.url().len()..] } else { &[] };
+let url = server.cfg.borrow().settings_.url.clone();
+let location: &[u8] = if tr_strv_starts_with__2(uri_sv, url.as_slice()) { &uri_sv[url.len()..] } else { &[] };
 //|
 //|     if (std::empty(location) || location == "web"sv)
 //|     {
 if location.is_empty() || location == &b"web"[..] {
 //|         auto const new_location = fmt::format("{:s}web/", server->url());
-let mut new_location: Vec<u8> = server.url().clone();
+let mut new_location: Vec<u8> = url.clone();
 new_location.extend_from_slice(b"web/"); // [deviation: rpc_server.152]
 //|         evhttp_add_header(output_headers, "Location", new_location.c_str());
-let mut new_location_nul = new_location.clone();
-new_location_nul.push(0); // [deviation: rpc_server.153]
-// SAFETY: output_headers belongs to the live req; new_location_nul is a NUL-terminated Vec that outlives the call and libevent copies the value
-unsafe { evhttp_add_header(output_headers, c"Location".as_ptr(), new_location_nul.as_ptr() as *const c_char) };
+req.add_header(c"Location", &new_location);
 //|         send_simple_response(req, HTTP_MOVEPERM, nullptr);
-send_simple_response(req, HTTP_MOVEPERM, std::ptr::null());
+send_simple_response(req, HTTP_MOVEPERM, b"");
 //|     }
 //|     else if (tr_strv_starts_with(location, "web/"sv))
 //|     {
@@ -1791,10 +1965,9 @@ handle_web_client(req, server);
 const Body: &std::ffi::CStr = c"<p>Transmission received your request, but the hostname was unrecognized.</p><p>To fix this, choose one of the following options:<ul><li>Enable password authentication, then any hostname is allowed.</li><li>Add the hostname you want to use to the whitelist in settings.</li></ul></p><p>If you're editing settings.json, see the 'rpc_host_whitelist' and 'rpc_host_whitelist_enabled' entries.</p><p>This requirement has been added to help prevent <a href=\"https://en.wikipedia.org/wiki/DNS_rebinding\">DNS Rebinding</a> attacks.</p>"; // [deviation: rpc_server.152]
 //|         tr_logAddWarn(
 //|             fmt::format(fmt::runtime(_("Rejected request from {host} (Host not whitelisted)")), fmt::arg("host", remote_host)));
-// SAFETY: remote_host was filled in by evhttp_connection_get_peer above and is a NUL-terminated string owned by the connection, alive for the callback; it is only read
-tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (Host not whitelisted)"), &[("host", &shim::B(unsafe { CStr::from_ptr(remote_host) }.to_bytes()) as &dyn Display)])); // [deviation: rpc_server.151]
+tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (Host not whitelisted)"), &[("host", &shim::B(&remote_host) as &dyn Display)])); // [deviation: rpc_server.151]
 //|         send_simple_response(req, 421, Body);
-send_simple_response(req, 421, Body.as_ptr());
+send_simple_response(req, 421, Body.to_bytes());
 //|     }
 //| #ifdef REQUIRE_SESSION_ID
 // [no-equivalent: #ifdef REQUIRE_SESSION_ID (defined at upstream line 60): branch kept]
@@ -1802,10 +1975,7 @@ send_simple_response(req, 421, Body.as_ptr());
 //|     {
 } else if !test_session_id(server, req) {
 //|         auto const session_id = std::string{ server->session->sessionId() };
-// SAFETY: server.session is the live session that owns this server; sessionId() is read and copied into a Vec before any other session call
-let session_id: Vec<u8> = unsafe { (*server.session).sessionId() }.to_vec();
-let mut session_id_nul = session_id.clone();
-session_id_nul.push(0); // [deviation: rpc_server.153]
+let session_id: Vec<u8> = server.session_id();
 //|         auto const body = fmt::format(
 //|             "<p>Your request had an invalid session_id header.</p>"
 //|             "<p>To fix this, follow these steps:"
@@ -1822,17 +1992,11 @@ session_id_nul.push(0); // [deviation: rpc_server.153]
 //|             session_id);
 let body: Vec<u8> = shim::fmt_runtime(__!(b"<p>Your request had an invalid session_id header.</p><p>To fix this, follow these steps:<ol><li> When reading a response, get its X-Transmission-Session-Id header and remember it<li> Add the updated header to your outgoing requests<li> When you get this 409 error message, resend your request with the updated header</ol></p><p>This requirement has been added to help prevent <a href=\"https://en.wikipedia.org/wiki/Cross-site_request_forgery\">CSRF</a> attacks.</p><p><code>{header}: {session_id}</code></p>"), &[("header", &shim::B(b"X-Transmission-Session-Id") as &dyn Display), ("session_id", &shim::B(&session_id[..]) as &dyn Display)]); // [deviation: rpc_server.151]
 //|         evhttp_add_header(output_headers, TR_RPC_SESSION_ID_HEADER, session_id.c_str());
-// SAFETY: output_headers belongs to the live req; session_id_nul is a NUL-terminated Vec that outlives the call and libevent copies the value
-unsafe { evhttp_add_header(output_headers, c"X-Transmission-Session-Id".as_ptr(), session_id_nul.as_ptr() as *const c_char) };
+req.add_header(c"X-Transmission-Session-Id", &session_id);
 //|         evhttp_add_header(output_headers, TR_RPC_RPC_VERSION_HEADER, std::data(TrRpcVersionSemver));
-let mut version_nul: Vec<u8> = TrRpcVersionSemver.as_bytes().to_vec();
-version_nul.push(0); // [deviation: rpc_server.153]
-// SAFETY: output_headers belongs to the live req; version_nul is a NUL-terminated Vec that outlives the call and libevent copies the value
-unsafe { evhttp_add_header(output_headers, c"X-Transmission-Rpc-Version".as_ptr(), version_nul.as_ptr() as *const c_char) };
+req.add_header(c"X-Transmission-Rpc-Version", TrRpcVersionSemver.as_bytes());
 //|         send_simple_response(req, 409, body.c_str());
-let mut body_nul = body.clone();
-body_nul.push(0); // [deviation: rpc_server.153]
-send_simple_response(req, 409, body_nul.as_ptr() as *const c_char);
+send_simple_response(req, 409, &body);
 //|     }
 //| #endif
 // [no-equivalent: #endif]
@@ -1840,7 +2004,7 @@ send_simple_response(req, 409, body_nul.as_ptr() as *const c_char);
 //|     {
 } else if tr_strv_starts_with__2(location, b"rpc") {
 //|         handle_rpc(req, server);
-handle_rpc(req, server_mut);
+handle_rpc(req, server);
 //|     }
 //|     else
 //|     {
@@ -1850,10 +2014,9 @@ handle_rpc(req, server_mut);
 //|                 fmt::runtime(_("Unknown URI from {host}: '{uri}'")),
 //|                 fmt::arg("host", remote_host),
 //|                 fmt::arg("uri", uri_sv)));
-// SAFETY: remote_host was filled in by evhttp_connection_get_peer above and is a NUL-terminated string owned by the connection, alive for the callback; it is only read
-tr_logAddWarn!(shim::fmt_runtime(__!(b"Unknown URI from {host}: '{uri}'"), &[("host", &shim::B(unsafe { CStr::from_ptr(remote_host) }.to_bytes()) as &dyn Display), ("uri", &shim::B(uri_sv) as &dyn Display)])); // [deviation: rpc_server.151]
+tr_logAddWarn!(shim::fmt_runtime(__!(b"Unknown URI from {host}: '{uri}'"), &[("host", &shim::B(&remote_host) as &dyn Display), ("uri", &shim::B(uri_sv) as &dyn Display)])); // [deviation: rpc_server.151]
 //|         send_simple_response(req, HTTP_NOTFOUND, uri);
-send_simple_response(req, HTTP_NOTFOUND, uri);
+send_simple_response(req, HTTP_NOTFOUND, uri_sv);
 //|     }
 }
 //| }
@@ -1959,45 +2122,43 @@ return !unsafe { evhttp_bind_listener(httpd, lev) }.is_null();
 //|
 //| auto rpc_server_start_retry(tr_rpc_server* server)
 //| {
-pub fn rpc_server_start_retry(server: *mut tr_rpc_server) -> milliseconds {
+impl Inner {
+fn start_retry(&self) -> milliseconds {
 //|     if (!server->start_retry_timer)
 //|     {
-// SAFETY: server is the live tr_rpc_server pointer passed by the caller; only the start_retry_timer field is read and no reference to it is kept
-if unsafe { (*server).start_retry_timer.is_none() } {
+if self.ev.borrow().start_retry_timer.is_none() {
 //|         server->start_retry_timer = server->session->timerMaker().create([server]() { start_server(server); });
-// SAFETY: server and its session are live (the session owns the server); the closure captures only the raw server pointer, and the timer it is stored in is a field of the server, so it is dropped no later than the server
-unsafe { (*server).start_retry_timer = (*(*server).session).timerMaker().create__2(Box::new(move || unsafe { start_server(server) })) };
+let weak = self.weak_self.clone();
+// SAFETY: the session is live (it owns the server); the closure holds only a Weak, so it never reaches a stopped or dropped server
+let timer = unsafe { (*self.session).timerMaker().create__2(Box::new(move || { if let Some(server) = weak.upgrade() { server.start_server(); } })) };
+self.ev.borrow_mut().start_retry_timer = timer;
 //|     }
 }
 //|
 //|     ++server->start_retry_counter;
-// SAFETY: server is live; plain integer field update with no reference into the server held
-unsafe { (*server).start_retry_counter += 1 };
+self.start_retry_counter.set(self.start_retry_counter.get() + 1);
 //|     auto const interval = std::min(ServerStartRetryDelayIncrement * server->start_retry_counter, ServerStartRetryMaxDelay);
-// SAFETY: server is live; plain integer field read
-let increment_ms: i64 = ServerStartRetryDelayIncrement.count() * i64::from(unsafe { (*server).start_retry_counter });
+let increment_ms: i64 = ServerStartRetryDelayIncrement.count() * i64::from(self.start_retry_counter.get());
 let interval: milliseconds = milliseconds(std::cmp::min(increment_ms, ServerStartRetryMaxDelay.count())); // [deviation: rpc_server.157]
 //|     server->start_retry_timer->start_single_shot(std::chrono::duration_cast<std::chrono::milliseconds>(interval));
-// SAFETY: server is live; the timer was created above when it was absent, so the Option is Some; start_single_shot only schedules the timer
-unsafe { (*server).start_retry_timer.as_mut().unwrap().start_single_shot(duration_cast::<milliseconds>(interval)) };
+self.with_retry_timer(|t| t.start_single_shot(duration_cast::<milliseconds>(interval)));
 //|     return interval;
 return interval;
 //| }
 }
+}
 //|
 //| void rpc_server_start_retry_cancel(tr_rpc_server* server)
 //| {
-pub fn rpc_server_start_retry_cancel(server: *mut tr_rpc_server) {
+impl Inner {
+fn start_retry_cancel(&self) {
 //|     server->start_retry_timer.reset();
 // [deviation: rpc_server.260] BUG-16a (A05-B7): the retry timer is stopped, not dropped: this runs inside that timer's own callback (start_server succeeded), and dropping the running timer would free the executing closure; the timer is dropped with the server
-// SAFETY: server is live; the timer is only stopped (no reference into it is kept), so it stays valid even while its own callback is running
-if let Some(t) = unsafe { (*server).start_retry_timer.as_mut() } {
-    t.stop();
-}
+self.with_retry_timer(|t| t.stop());
 //|     server->start_retry_counter = 0;
-// SAFETY: server is live; plain integer field write
-unsafe { (*server).start_retry_counter = 0 };
+self.start_retry_counter.set(0);
 //| }
+}
 }
 //|
 use crate::*;
@@ -2061,22 +2222,21 @@ fn tr_evhttp_bind_socket(httpd: *mut tr_libevent_sys::evhttp, address: *const c_
 //|
 //| void start_server(tr_rpc_server* server)
 //| {
-fn start_server(server: *mut tr_rpc_server) {
+impl Inner {
+fn start_server(&self) {
 //|     if (server->httpd)
 //|     {
 //|         return;
 //|     }
-    // SAFETY: server is the live tr_rpc_server pointer the caller (start_server) was queued with; only the httpd handle is read
-    if unsafe { !(*server).httpd.get().is_null() } {
+    if !self.ev.borrow().httpd.get().is_null() {
         return;
     }
 //|
-    // [deviation: rpc_server.265] BUG-21 (A05-B6): a fresh liveness flag per start; replies to requests of an earlier start stay dead
-    // SAFETY: server is live; plain field write with no reference into the server held
-    unsafe { (*server).alive_ = std::rc::Rc::new(std::cell::Cell::new(true)) };
+    // [deviation: rpc_server.265] BUG-21 (A05-B6): a fresh reply generation per start; replies to requests of an earlier start stay dead
+    self.invalidate_replies();
 //|     auto* const base = server->session->event_base();
     // SAFETY: server and its session are live; event_base() returns the session's own event_base, which outlives the server
-    let base = unsafe { (*(*server).session).event_base() };
+    let base = unsafe { (*self.session).event_base() };
 //|     auto* const httpd = evhttp_new(base);
     // SAFETY: base is the session's live event_base; evhttp_new returns an owned evhttp (upstream does not check it for null either)
     let httpd = unsafe { tr_libevent_sys::evhttp_new(base) };
@@ -2090,28 +2250,28 @@ if httpd.is_null() {
     unsafe { tr_libevent_sys::evhttp_set_allowed_methods(httpd, (tr_libevent_sys::evhttp_cmd_type_EVHTTP_REQ_GET | tr_libevent_sys::evhttp_cmd_type_EVHTTP_REQ_POST | tr_libevent_sys::evhttp_cmd_type_EVHTTP_REQ_OPTIONS) as u16) };
 //|
 //|     auto const address = server->get_bind_address();
-    // SAFETY: server is live; get_bind_address only reads fields and returns an owned Vec
-    let address = unsafe { (*server).get_bind_address() };
+    let address = self.cfg.borrow().bind_address();
 //|     auto const port = server->port();
-    // SAFETY: server is live; port() only reads a field
-    let port = unsafe { (*server).port() };
+    let port = self.cfg.borrow().settings_.port;
 //|
 //|     bool const success = server->bind_address_->is_unix_addr() ?
 //|         bindUnixSocket(base, httpd, address.c_str(), server->settings().socket_mode) :
 //|         (tr_evhttp_bind_socket(httpd, address.c_str(), port.host()) != -1);
     let address_c = address.c_str();
-    // SAFETY: server is live; bind_address_ is Some since the constructor
-    let success = if unsafe { (*server).bind_address_.as_ref().unwrap().is_unix_addr() } {
+    let (is_unix, socket_mode) = {
+        let cfg = self.cfg.borrow();
+        (cfg.bind_address_.is_unix_addr(), cfg.settings_.socket_mode)
+    };
+    let success = if is_unix {
         // SAFETY: base and httpd are live as above; address_c is a NUL-terminated Vec that outlives the call; server is live and only socket_mode is read
-        unsafe { bindUnixSocket(base, httpd, address_c.as_ptr(), (*server).settings().socket_mode) }
+        unsafe { bindUnixSocket(base, httpd, address_c.as_ptr(), socket_mode) }
     } else {
         // SAFETY: httpd is live as above; address_c is a NUL-terminated Vec that outlives the call
         unsafe { tr_evhttp_bind_socket(httpd, address_c.as_ptr(), port.host()) != -1 }
     };
 //|
 //|     auto const addr_port_str = server->bind_address_->to_string(port);
-    // SAFETY: server is live; bind_address_ is Some since the constructor
-    let addr_port_str = unsafe { (*server).bind_address_.as_ref().unwrap().to_string(port) };
+    let addr_port_str = self.cfg.borrow().bind_address_.to_string(port);
 //|
 //|     if (!success)
 //|     {
@@ -2122,11 +2282,9 @@ if httpd.is_null() {
 //|
 //|         if (server->start_retry_counter < ServerStartRetryCount)
 //|         {
-        // SAFETY: server is live; plain integer field read
-        if unsafe { (*server).start_retry_counter } < ServerStartRetryCount {
+        if self.start_retry_counter.get() < ServerStartRetryCount {
 //|             auto const retry_delay = rpc_server_start_retry(server);
-            // SAFETY: server is live; rpc_server_start_retry takes the raw pointer and no reference into the server is held here
-            let retry_delay = unsafe { rpc_server_start_retry(server) };
+            let retry_delay = self.start_retry();
 //|             auto const seconds = std::chrono::duration_cast<std::chrono::seconds>(retry_delay).count();
             // [deviation: rpc_server.209] duration_cast<seconds>(retry_delay).count() becomes Duration::as_secs()
             let seconds_count = retry_delay.to_std().as_secs();
@@ -2158,11 +2316,16 @@ if httpd.is_null() {
 //|     else
 //|     {
 //|         evhttp_set_gencb(httpd, handle_request, server);
-        // SAFETY: httpd is the live evhttp created above; handle_request has the evhttp generic-callback signature and server is the live server, which outlives httpd (stop_server resets httpd before the server goes away)
-        unsafe { tr_libevent_sys::evhttp_set_gencb(httpd, Some(handle_request), server as *mut c_void) };
+        let gencb_arg = Weak::into_raw(self.weak_self.clone());
+        // SAFETY: httpd is the live evhttp created above; handle_request has the generic-callback signature; gencb_arg is the Weak::into_raw pointer, which self.ev keeps until stop_server frees the evhttp and reclaims it
+        unsafe { tr_libevent_sys::evhttp_set_gencb(httpd, Some(handle_request), gencb_arg as *mut c_void) };
 //|         server->httpd.reset(httpd);
-        // SAFETY: httpd is the evhttp created above and is handed over to server.httpd, which frees it exactly once through evhttp_unique_ptr; no other owner exists
-        unsafe { (*server).httpd.reset(httpd) };
+        {
+            let mut ev = self.ev.borrow_mut();
+            ev.gencb_arg = gencb_arg;
+            // SAFETY: httpd is the evhttp created above and is handed over to the state, which frees it exactly once through evhttp_unique_ptr; no other owner exists
+            unsafe { ev.httpd.reset(httpd) };
+        }
 //|
 //|         tr_logAddInfo(
 //|             fmt::format(
@@ -2173,45 +2336,52 @@ if httpd.is_null() {
     }
 //|
 //|     rpc_server_start_retry_cancel(server);
-    rpc_server_start_retry_cancel(server);
+    self.start_retry_cancel();
 //| }
+}
 }
 //|
 //| void stop_server(tr_rpc_server* server)
 //| {
-fn stop_server(server: *mut tr_rpc_server) {
+impl Inner {
+fn stop_server(&self) {
 //|     auto const lock = server->session->unique_lock();
     // SAFETY: server and its session are live; the returned lock guard holds the session mutex for this function's scope
-    let lock = unsafe { tr_session::unique_lock((*server).session) };
+    let lock = unsafe { tr_session::unique_lock(self.session) };
 //|
     // [deviation: rpc_server.265] BUG-21 (A05-B6): pending reply closures must not touch the requests or the server freed below
-    // SAFETY: server is live; the flag is a plain Cell
-    unsafe { (*server).alive_.set(false) };
+    self.invalidate_replies();
 //|     rpc_server_start_retry_cancel(server);
-    rpc_server_start_retry_cancel(server);
+    self.start_retry_cancel();
 //|
 //|     auto& httpd = server->httpd;
 //|     if (!httpd)
 //|     {
 //|         return;
 //|     }
-    // SAFETY: server is live; only the httpd handle is read
-    if unsafe { (*server).httpd.get().is_null() } {
+    // the evhttp leaves the RefCell before it is freed: no borrow is held across evhttp_free
+    let (httpd, gencb_arg) = {
+        let mut ev = self.ev.borrow_mut();
+        (std::mem::take(&mut ev.httpd), std::mem::replace(&mut ev.gencb_arg, std::ptr::null()))
+    };
+    if httpd.get().is_null() {
         return;
     }
 //|
 //|     auto const address = server->get_bind_address();
-    // SAFETY: server is live; get_bind_address only reads fields and returns an owned Vec
-    let address = unsafe { (*server).get_bind_address() };
+    let address = self.cfg.borrow().bind_address();
 //|
 //|     httpd.reset();
-    // SAFETY: server is live; reset frees the old evhttp exactly once through evhttp_unique_ptr, and the address was copied out before so nothing borrows from the freed object
-    unsafe { (*server).httpd.clear() };
+    drop(httpd);
+    if !gencb_arg.is_null() {
+        // SAFETY: gencb_arg is the Weak::into_raw pointer start_server registered with this evhttp, which is freed above, so libevent cannot call the trampoline with it again; it is reclaimed exactly once
+        drop(unsafe { Weak::from_raw(gencb_arg) });
+    }
 //|
 //|     if (server->bind_address_->is_unix_addr())
 //|     {
-    // SAFETY: server is live; bind_address_ is Some since the constructor
-    if unsafe { (*server).bind_address_.as_ref().unwrap().is_unix_addr() } {
+    let is_unix = self.cfg.borrow().bind_address_.is_unix_addr();
+    if is_unix {
 //|         unlink(address.c_str() + std::size(TrUnixSocketPrefix));
         let address_c = address.c_str();
         // SAFETY: address_c is NUL-terminated and outlives the call (D-111(b))
@@ -2223,26 +2393,30 @@ fn stop_server(server: *mut tr_rpc_server) {
 //|         fmt::format(
 //|             fmt::runtime(_("Stopped listening for RPC and Web requests on '{address}'")),
 //|             fmt::arg("address", server->bind_address_->to_string(server->port()))));
-    // SAFETY: server is live; bind_address_ is Some since the constructor
-    let addr_port_str = unsafe { (*server).bind_address_.as_ref().unwrap().to_string((*server).port()) };
+    let addr_port_str = {
+        let cfg = self.cfg.borrow();
+        cfg.bind_address_.to_string(cfg.settings_.port)
+    };
     tr_logAddInfo!(shim::fmt_runtime(__!(b"Stopped listening for RPC and Web requests on '{address}'"), &[("address", &shim::B(&addr_port_str) as &dyn std::fmt::Display)])); // [deviation: rpc_server.151]
 //| }
+}
 }
 //|
 //| void restart_server(tr_rpc_server* const server)
 //| {
-fn restart_server(server: *mut tr_rpc_server) {
+impl Inner {
+fn restart_server(&self) {
 //|     if (server->is_enabled())
 //|     {
-    // SAFETY: server is live; is_enabled() only reads a settings field
-    if unsafe { (*server).is_enabled() } {
+    if self.cfg.borrow().settings_.is_enabled {
 //|         stop_server(server);
-        stop_server(server);
+        self.stop_server();
 //|         start_server(server);
-        start_server(server);
+        self.start_server();
 //|     }
     }
 //| }
+}
 }
 //|
 //| auto parse_whitelist(std::string_view whitelist)
@@ -2284,7 +2458,7 @@ fn parse_whitelist(whitelist: &[u8]) -> Vec<Vec<u8>> {
 impl tr_rpc_server {
     pub fn set_enabled(&mut self, is_enabled: bool) {
 //|     settings_.is_enabled = is_enabled;
-        self.settings_.is_enabled = is_enabled;
+        self.inner.cfg.borrow_mut().settings_.is_enabled = is_enabled;
 //|
 //|     session->run_in_session_thread(
 //|         [this]()
@@ -2298,24 +2472,14 @@ impl tr_rpc_server {
 //|                 start_server(this);
 //|             }
 //|         });
-        let this = self as *mut tr_rpc_server;
-        let this_p = crate::session::SessionPtr::new(this);
-        // SAFETY: session is live; run_in_session_thread takes the raw pointer, and the closure only uses the raw `this` (D-111(a))
-        unsafe {
-            tr_session::run_in_session_thread(
-                self.session,
-                move || {
-                    let this = this_p.get();
-                    // SAFETY: `this` is the raw server pointer taken from `&mut self` before the call; the closure runs on the session thread (D-111(a)) while the session still owns the server, and no reference into the server is live here
-                    if !unsafe { (*this).settings_.is_enabled } {
-                        stop_server(this);
-                    } else {
-                        start_server(this);
-                    }
-                },
-                (),
-            )
-        };
+        self.inner.run_in_session(|server| {
+            let enabled = server.cfg.borrow().settings_.is_enabled;
+            if !enabled {
+                server.stop_server();
+            } else {
+                server.start_server();
+            }
+        });
     }
 }
 //| }
@@ -2328,19 +2492,18 @@ impl tr_rpc_server {
 //|     {
 //|         return;
 //|     }
-        if self.settings_.port == port {
+        if self.inner.cfg.borrow().settings_.port == port {
             return;
         }
 //|
 //|     settings_.port = port;
-        self.settings_.port = port;
+        self.inner.cfg.borrow_mut().settings_.port = port;
 //|
 //|     if (is_enabled())
 //|     {
         if self.is_enabled() {
 //|         session->run_in_session_thread(&restart_server, this);
-            // SAFETY: session is live; the raw pointer form is passed (D-111(a))
-            { let this_p = crate::session::SessionPtr::new(self as *mut tr_rpc_server); unsafe { tr_session::run_in_session_thread(self.session, move || restart_server(this_p.get()), ()) } };
+            self.inner.run_in_session(Inner::restart_server);
 //|     }
         }
 //| }
@@ -2352,7 +2515,7 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     pub fn set_url(&mut self, url: &[u8]) {
 //|     settings_.url = url;
-        self.settings_.url = url.to_vec();
+        self.inner.cfg.borrow_mut().settings_.url = url.to_vec();
 //|     tr_logAddDebug(fmt::format("setting our URL to '{:s}'", url));
         // [deviation: rpc_server.202] fmt::format becomes bformat! with positional args
         tr_logAddDebug!(bformat!("setting our URL to '{}'", shim::B(url)));
@@ -2365,10 +2528,12 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     pub fn set_whitelist(&mut self, whitelist: &[u8]) {
 //|     settings_.whitelist_str = whitelist;
-        self.settings_.whitelist_str = whitelist.to_vec();
-        self.whitelist_c_ = nul_terminated_copy(&self.settings_.whitelist_str); // [deviation: rpc_server.251]
+        let mut guard = self.inner.cfg.borrow_mut();
+        let cfg = &mut *guard;
+        cfg.settings_.whitelist_str = whitelist.to_vec();
+        cfg.whitelist_c_ = nul_terminated_copy(&cfg.settings_.whitelist_str); // [deviation: rpc_server.251]
 //|     whitelist_ = parse_whitelist(whitelist);
-        self.whitelist_ = parse_whitelist(whitelist);
+        cfg.whitelist_ = parse_whitelist(whitelist);
 //| }
     }
 }
@@ -2380,8 +2545,10 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     pub fn set_username(&mut self, username: &[u8]) {
 //|     settings_.username = username;
-        self.settings_.username = username.to_vec();
-        self.username_c_ = nul_terminated_copy(&self.settings_.username); // [deviation: rpc_server.251]
+        let mut guard = self.inner.cfg.borrow_mut();
+        let cfg = &mut *guard;
+        cfg.settings_.username = username.to_vec();
+        cfg.username_c_ = nul_terminated_copy(&cfg.settings_.username); // [deviation: rpc_server.251]
 //|     tr_logAddDebug(fmt::format("setting our username to '{:s}'", username));
         // [deviation: rpc_server.203] fmt::format becomes bformat! with positional args
         tr_logAddDebug!(bformat!("setting our username to '{}'", shim::B(username)));
@@ -2396,8 +2563,10 @@ impl tr_rpc_server {
 //|     auto const is_salted = tr_ssha1_test(password);
         let is_salted = tr_ssha1_test(password);
 //|     settings_.salted_password = is_salted ? password : tr_ssha1(password);
-        self.settings_.salted_password = if is_salted { password.to_vec() } else { tr_ssha1(password) };
-        self.salted_password_c_ = nul_terminated_copy(&self.settings_.salted_password); // [deviation: rpc_server.251]
+        let mut guard = self.inner.cfg.borrow_mut();
+        let cfg = &mut *guard;
+        cfg.settings_.salted_password = if is_salted { password.to_vec() } else { tr_ssha1(password) };
+        cfg.salted_password_c_ = nul_terminated_copy(&cfg.settings_.salted_password); // [deviation: rpc_server.251]
 //|     tr_logAddDebug(fmt::format("setting our salted password to '{:s}'", settings_.salted_password));
         // [deviation: rpc_server.204] fmt::format becomes bformat! with positional args
         // [deviation: rpc_server.263] BUG-21 (A05-B11): the salted password hash is no longer written to the log
@@ -2411,7 +2580,7 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     pub fn set_password_enabled(&mut self, enabled: bool) {
 //|     settings_.authentication_required = enabled;
-        self.settings_.authentication_required = enabled;
+        self.inner.cfg.borrow_mut().settings_.authentication_required = enabled;
 //|     tr_logAddDebug(fmt::format("setting password-enabled to '{}'", enabled));
         // [deviation: rpc_server.205] fmt::format becomes bformat! with positional args
         tr_logAddDebug!(bformat!("setting password-enabled to '{}'", enabled));
@@ -2424,7 +2593,7 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     pub fn get_bind_address(&self) -> Vec<u8> {
 //|     return bind_address_->to_string();
-        return self.bind_address_.as_ref().unwrap().to_string(tr_port::default());
+        return self.inner.cfg.borrow().bind_address();
 //| }
     }
 }
@@ -2434,13 +2603,13 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     pub fn set_anti_brute_force_enabled(&mut self, enabled: bool) {
 //|     settings_.is_anti_brute_force_enabled = enabled;
-        self.settings_.is_anti_brute_force_enabled = enabled;
+        self.inner.cfg.borrow_mut().settings_.is_anti_brute_force_enabled = enabled;
 //|
 //|     if (!enabled)
 //|     {
         if !enabled {
 //|         login_attempts_ = 0;
-            self.login_attempts_ = 0;
+            self.inner.login_attempts_.set(0);
 //|     }
         }
 //| }
@@ -2456,33 +2625,14 @@ impl tr_rpc_server {
 //|     , session{ session_in }
 //| {
 impl tr_rpc_server {
-    // `this` escapes in the constructor (load() queues start_server with it): R4.8 / D-046 Box form
+    // [gap: construction] `Rc::new_cyclic` builds the server without a raw pointer; load() and start() run after construction on the finished handle
     pub fn new(session_in: *mut tr_session, settings: tr_rpc_server__Settings) -> Box<Self> {
-        let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
-            salted_password_c_: vec![0],
-            username_c_: vec![0],
-            whitelist_c_: vec![0],
-            start_retry_counter: 0,
-            login_attempts_: 0,
-            session: session_in,
-            httpd: evhttp_unique_ptr::default(),
-            start_retry_timer: None,
-            alive_: std::rc::Rc::new(std::cell::Cell::new(false)),
-            bind_address_: Some(Box::new(tr_rpc_address::new())),
-            web_client_dir_: tr_getWebClientDir(session_in),
-            whitelist_: Vec::new(),
-            host_whitelist_: Vec::new(),
-            settings_: Default::default(),
-        }));
+        let mut this = Box::new(Self { inner: Inner::new(session_in, tr_getWebClientDir(session_in)) });
 //|     load(std::move(settings));
-        // SAFETY: this_ptr is the live, uniquely owned heap allocation just created; the `&mut` of load ends before start() queues the raw pointer, and the box is rebuilt from the same pointer below
-        unsafe {
-            if (*this_ptr).load(settings) {
-                (*this_ptr).start();
-            }
+        if this.load(settings) {
+            this.start();
         }
-        // SAFETY: this_ptr came from Box::into_raw above and is not used afterwards; the Box is rebuilt exactly once from it and returned (D-046)
-        unsafe { Box::from_raw(this_ptr) }
+        this
 //| }
     }
 }
@@ -2495,35 +2645,50 @@ impl tr_rpc_server {
     pub fn load(&mut self, settings: tr_rpc_server__Settings) -> bool {
         let mut want_start = false;
 //|     settings_ = std::move(settings);
-        self.settings_ = settings;
+        self.inner.cfg.borrow_mut().settings_ = settings;
 //|
 //|     if (!tr_strv_ends_with(settings_.url, '/'))
 //|     {
-        if !tr_strv_ends_with__2(&self.settings_.url, b'/') {
+        let needs_slash = !tr_strv_ends_with__2(&self.inner.cfg.borrow().settings_.url, b'/');
+        if needs_slash {
 //|         settings_.url = fmt::format("{:s}/", settings_.url);
             // [deviation: rpc_server.206] fmt::format("{:s}/") becomes bformat!
-            self.settings_.url = bformat!("{}/", shim::B(&self.settings_.url));
+            {
+                let mut cfg = self.inner.cfg.borrow_mut();
+                let url = bformat!("{}/", shim::B(&cfg.settings_.url));
+                cfg.settings_.url = url;
+            }
 //|     }
         }
 //|
 //|     host_whitelist_ = parse_whitelist(settings_.host_whitelist_str);
-        self.host_whitelist_ = parse_whitelist(&self.settings_.host_whitelist_str);
+        {
+            let mut cfg = self.inner.cfg.borrow_mut();
+            let parsed = parse_whitelist(&cfg.settings_.host_whitelist_str);
+            cfg.host_whitelist_ = parsed;
+        }
 //|     set_password_enabled(settings_.authentication_required);
-        self.set_password_enabled(self.settings_.authentication_required);
+        let authentication_required = self.inner.cfg.borrow().settings_.authentication_required;
+        self.set_password_enabled(authentication_required);
 //|     set_whitelist(settings_.whitelist_str);
         // [deviation: rpc_server.207] the stored value is cloned before each setter call (the setter takes &mut self; the C++ view is copied)
-        let whitelist_str = self.settings_.whitelist_str.clone();
+        let whitelist_str = self.inner.cfg.borrow().settings_.whitelist_str.clone();
         self.set_whitelist(&whitelist_str);
 //|     set_username(settings_.username);
-        let username = self.settings_.username.clone();
+        let username = self.inner.cfg.borrow().settings_.username.clone();
         self.set_username(&username);
 //|     set_password(settings_.salted_password);
-        let salted_password = self.settings_.salted_password.clone();
+        let salted_password = self.inner.cfg.borrow().settings_.salted_password.clone();
         self.set_password(&salted_password);
 //|
 //|     if (!bind_address_->from_string(settings_.bind_address_str))
 //|     {
-        if !self.bind_address_.as_mut().unwrap().from_string(&self.settings_.bind_address_str) {
+        let bind_ok = {
+            let mut guard = self.inner.cfg.borrow_mut();
+            let cfg = &mut *guard;
+            cfg.bind_address_.from_string(&cfg.settings_.bind_address_str)
+        };
+        if !bind_ok {
 //|         // NOTE: bind_address_ is default initialized to INADDR_ANY
 //|         tr_logAddWarn(
 //|             fmt::format(
@@ -2531,25 +2696,29 @@ impl tr_rpc_server {
 //|                     "The '{key}' setting is '{value}' but must be an IPv4 or IPv6 address or a Unix socket path. Using default value '0.0.0.0'")),
 //|                 fmt::arg("key", tr_quark_get_string_view(TR_KEY_rpc_bind_address)),
 //|                 fmt::arg("value", settings_.bind_address_str)));
-            tr_logAddWarn!(shim::fmt_runtime(__!(b"The '{key}' setting is '{value}' but must be an IPv4 or IPv6 address or a Unix socket path. Using default value '0.0.0.0'"), &[("key", &shim::B(tr_quark_get_string_view(TR_KEY_rpc_bind_address)) as &dyn std::fmt::Display), ("value", &shim::B(&self.settings_.bind_address_str) as &dyn std::fmt::Display)])); // [deviation: rpc_server.151]
+            tr_logAddWarn!(shim::fmt_runtime(__!(b"The '{key}' setting is '{value}' but must be an IPv4 or IPv6 address or a Unix socket path. Using default value '0.0.0.0'"), &[("key", &shim::B(tr_quark_get_string_view(TR_KEY_rpc_bind_address)) as &dyn std::fmt::Display), ("value", &shim::B(&self.inner.cfg.borrow().settings_.bind_address_str) as &dyn std::fmt::Display)])); // [deviation: rpc_server.151]
 //|     }
         }
 //|
 //|     if (bind_address_->is_unix_addr())
 //|     {
-        if self.bind_address_.as_ref().unwrap().is_unix_addr() {
+        let is_unix = self.inner.cfg.borrow().bind_address_.is_unix_addr();
+        if is_unix {
 //|         set_whitelist_enabled(false);
             self.set_whitelist_enabled(false);
 //|         settings_.is_host_whitelist_enabled = false;
-            self.settings_.is_host_whitelist_enabled = false;
+            self.inner.cfg.borrow_mut().settings_.is_host_whitelist_enabled = false;
 //|     }
         }
 //|     if (this->is_enabled())
 //|     {
         if self.is_enabled() {
 //|         auto const rpc_uri = bind_address_->to_string(port()) + settings_.url;
-            let mut rpc_uri = self.bind_address_.as_ref().unwrap().to_string(self.port());
-            rpc_uri.extend_from_slice(&self.settings_.url);
+            let mut rpc_uri = {
+                let cfg = self.inner.cfg.borrow();
+                cfg.bind_address_.to_string(cfg.settings_.port)
+            };
+            rpc_uri.extend_from_slice(&self.inner.cfg.borrow().settings_.url);
 //|         tr_logAddInfo(fmt::format(fmt::runtime(_("Serving RPC and Web requests on {address}")), fmt::arg("address", rpc_uri)));
             tr_logAddInfo!(shim::fmt_runtime(__!(b"Serving RPC and Web requests on {address}"), &[("address", &shim::B(&rpc_uri) as &dyn std::fmt::Display)])); // [deviation: rpc_server.151]
 //|         session->run_in_session_thread(start_server, this);
@@ -2585,10 +2754,11 @@ impl tr_rpc_server {
 //|
 //|     if (!std::empty(web_client_dir_))
 //|     {
-        if !self.web_client_dir_.is_empty() {
+        let web_client_dir = self.inner.cfg.borrow().web_client_dir_.clone();
+        if !web_client_dir.is_empty() {
 //|         tr_logAddInfo(
 //|             fmt::format(fmt::runtime(_("Serving RPC and Web requests from '{path}'")), fmt::arg("path", web_client_dir_)));
-            tr_logAddInfo!(shim::fmt_runtime(__!(b"Serving RPC and Web requests from '{path}'"), &[("path", &shim::B(&self.web_client_dir_) as &dyn std::fmt::Display)])); // [deviation: rpc_server.151]
+            tr_logAddInfo!(shim::fmt_runtime(__!(b"Serving RPC and Web requests from '{path}'"), &[("path", &shim::B(&web_client_dir) as &dyn std::fmt::Display)])); // [deviation: rpc_server.151]
 //|     }
         }
         want_start
@@ -2598,9 +2768,7 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     // [deviation: rpc_server.266] BUG-21 (A05-B8): the `session->run_in_session_thread(start_server, this)` of load, run by the caller after load returned true
     pub fn start(&mut self) {
-        let this_p = crate::session::SessionPtr::new(self as *mut tr_rpc_server);
-        // SAFETY: session is live; the raw pointer form is passed, derived from `&mut self` (D-111(a)), and start_server only uses it
-        unsafe { tr_session::run_in_session_thread(self.session, move || start_server(this_p.get()), ()) };
+        self.inner.run_in_session(Inner::start_server);
     }
 }
 //|
@@ -2609,7 +2777,10 @@ impl tr_rpc_server {
 impl Drop for tr_rpc_server {
     fn drop(&mut self) {
 //|     stop_server(this);
-        stop_server(self as *mut tr_rpc_server);
+        // a server without a session (unit tests only) has nothing to stop
+        if !self.inner.session.is_null() {
+            self.inner.stop_server();
+        }
 //| }
     }
 }
@@ -2620,22 +2791,7 @@ mod bug21_tests {
 
     // a server without a session or a listener: enough for the setters and the log
     fn bare_server() -> tr_rpc_server {
-        tr_rpc_server {
-            salted_password_c_: vec![0],
-            username_c_: vec![0],
-            whitelist_c_: vec![0],
-            start_retry_counter: 0,
-            login_attempts_: 0,
-            session: std::ptr::null_mut(),
-            httpd: evhttp_unique_ptr::default(),
-            start_retry_timer: None,
-            alive_: std::rc::Rc::new(std::cell::Cell::new(false)),
-            bind_address_: Some(Box::new(tr_rpc_address::new())),
-            web_client_dir_: Vec::new(),
-            whitelist_: Vec::new(),
-            host_whitelist_: Vec::new(),
-            settings_: Default::default(),
-        }
+        tr_rpc_server { inner: Inner::new(std::ptr::null_mut(), Vec::new()) }
     }
 
     #[test]
@@ -2658,11 +2814,10 @@ mod bug21_tests {
     fn set_password_does_not_log_the_salted_hash() {
         tr_logSetLevel(TR_LOG_DEBUG);
         tr_logSetQueueEnabled(true);
-        // never dropped: stop_server would reach for the (null) session
-        let mut server = std::mem::ManuallyDrop::new(bare_server());
+        let mut server = bare_server();
         tr_logFreeQueue(tr_logGetQueue());
         server.set_password(b"hunter2-bug21");
-        let hash = server.settings_.salted_password.clone();
+        let hash = server.settings().salted_password.clone();
         assert!(!hash.is_empty());
         let queue = tr_logGetQueue();
         let mut leaked = false;
@@ -2680,19 +2835,6 @@ mod bug21_tests {
         tr_logFreeQueue(queue);
         tr_logSetQueueEnabled(false);
         tr_logSetLevel(TR_LOG_ERROR);
-        // Free what the never-dropped server owns, field by field (stop_server would reach for the null session).
-        // SAFETY: each field is dropped exactly once and the ManuallyDrop wrapper never drops the server again; the fields are not used afterwards.
-        unsafe {
-            std::ptr::drop_in_place(&mut server.salted_password_c_);
-            std::ptr::drop_in_place(&mut server.username_c_);
-            std::ptr::drop_in_place(&mut server.whitelist_c_);
-            std::ptr::drop_in_place(&mut server.alive_);
-            std::ptr::drop_in_place(&mut server.bind_address_);
-            std::ptr::drop_in_place(&mut server.web_client_dir_);
-            std::ptr::drop_in_place(&mut server.whitelist_);
-            std::ptr::drop_in_place(&mut server.host_whitelist_);
-            std::ptr::drop_in_place(&mut server.settings_);
-        }
         assert!(seen > 0, "the debug line was not captured");
         assert!(!leaked, "the salted password hash was written to the log");
     }
@@ -2723,5 +2865,91 @@ mod bug21_tests {
         let _ = std::fs::remove_dir_all(&dir);
         assert!(!ok, "an over-long unix socket path was accepted");
         assert!(!truncated_exists, "a socket was bound at the truncated path");
+    }
+}
+
+// RW-23 ownership tests: the hazards of the raw `*mut tr_rpc_server` design (a reply or a timer reaching a stopped or dropped server, a
+// libevent argument that is not tied to the server's lifetime) cannot be written with `Rc<Inner>` / `Weak`.
+#[cfg(test)]
+mod rw23_tests {
+    use super::*;
+
+    fn bare_inner() -> Rc<Inner> {
+        Inner::new(std::ptr::null_mut(), Vec::new())
+    }
+
+    #[test]
+    fn construction_starts_nothing() {
+        let inner = bare_inner();
+        assert!(inner.ev.borrow().httpd.get().is_null());
+        assert!(inner.ev.borrow().gencb_arg.is_null());
+        assert!(inner.ev.borrow().start_retry_timer.is_none());
+        assert_eq!(inner.start_retry_counter.get(), 0);
+        assert_eq!(inner.login_attempts_.get(), 0);
+        assert!(!inner.cfg.borrow().settings_.is_enabled);
+    }
+
+    #[test]
+    fn reply_token_dies_with_the_server() {
+        let inner = bare_inner();
+        let token = inner.reply_token();
+        assert!(token.server().is_some());
+        drop(inner);
+        assert!(token.server().is_none(), "a reply after the server was dropped must find nothing");
+    }
+
+    #[test]
+    fn reply_token_does_not_keep_the_server_alive() {
+        let inner = bare_inner();
+        let token = inner.reply_token();
+        assert_eq!(Rc::strong_count(&inner), 1);
+        assert_eq!(Rc::weak_count(&inner), 2, "the server's own weak and the token's");
+        drop(token);
+    }
+
+    #[test]
+    fn reply_token_dies_when_the_server_is_stopped_or_restarted() {
+        let inner = bare_inner();
+        let token = inner.reply_token();
+        // stop_server and start_server both do this
+        inner.invalidate_replies();
+        assert!(token.server().is_none(), "a reply to a request of an earlier start must be dropped");
+        assert!(inner.reply_token().server().is_some(), "a request of the new start is answered");
+    }
+
+    #[test]
+    fn handle_drop_without_a_session_does_nothing() {
+        // the handle owns the Rc and only the handle's Drop stops the server
+        let server = tr_rpc_server { inner: bare_inner() };
+        let weak = Rc::downgrade(&server.inner);
+        drop(server);
+        assert!(weak.upgrade().is_none());
+    }
+
+    #[test]
+    fn with_retry_timer_is_a_no_op_without_a_timer() {
+        let inner = bare_inner();
+        let mut called = false;
+        inner.with_retry_timer(|_| called = true);
+        assert!(!called);
+        assert!(inner.ev.borrow().start_retry_timer.is_none());
+    }
+
+    #[test]
+    fn ev_request_rejects_a_null_request() {
+        assert!(EvRequest::new(std::ptr::null_mut()).is_none());
+    }
+
+    #[test]
+    fn the_trampoline_ignores_a_null_request() {
+        handle_request(std::ptr::null_mut(), std::ptr::null_mut());
+    }
+
+    #[test]
+    fn ev_buf_owns_and_frees_its_buffer() {
+        let buf = EvBuf::new().expect("evbuffer_new returned null");
+        buf.add(b"abc");
+        // SAFETY: the buffer is live until buf drops.
+        assert_eq!(unsafe { evbuffer_get_length(buf.0.as_ptr()) }, 3);
     }
 }

@@ -1959,3 +1959,129 @@ TEST_F!(RpcTest, Bug19TorrentAddNumericRange, |this| {
         assert!(text.contains(key), "{text}");
     }
 });
+
+// RW-23 behaviour locks (not translated from upstream): the HTTP edge of the RPC server over a real loopback socket.
+fn rw23_free_port() -> u16 {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    l.local_addr().unwrap().port()
+}
+
+fn rw23_connect(port: u16) -> Option<std::net::TcpStream> {
+    for _ in 0..100 {
+        if let Ok(s) = std::net::TcpStream::connect(("127.0.0.1", port)) {
+            s.set_read_timeout(Some(std::time::Duration::from_secs(10))).unwrap();
+            return Some(s);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    None
+}
+
+fn rw23_roundtrip(port: u16, request: &str) -> String {
+    use std::io::{Read, Write};
+    let mut s = rw23_connect(port).expect("the RPC listener never came up");
+    s.write_all(request.as_bytes()).unwrap();
+    let mut out = Vec::new();
+    let _ = s.read_to_end(&mut out);
+    String::from_utf8_lossy(&out).to_string()
+}
+
+fn rw23_header<'a>(response: &'a str, name: &str) -> Option<&'a str> {
+    response.lines().find_map(|l| {
+        let (k, v) = l.split_once(':')?;
+        k.eq_ignore_ascii_case(name).then(|| v.trim())
+    })
+}
+
+TEST_F!(RpcTest, Rw23HttpHandshakeAndReply, |this| {
+    let port = rw23_free_port();
+    tr_sessionSetRPCPort(this.session_, port);
+    tr_sessionSetRPCEnabled(this.session_, true);
+    // no session id: 409 carries the id and the rpc version
+    let r = rw23_roundtrip(port, "GET /transmission/rpc HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+    assert!(r.starts_with("HTTP/1.1 409 "), "{r}");
+    let id = rw23_header(&r, "X-Transmission-Session-Id").expect("session id header").to_string();
+    assert!(rw23_header(&r, "X-Transmission-Rpc-Version").is_some(), "{r}");
+    assert_eq!(rw23_header(&r, "Server"), Some("Transmission"), "{r}");
+    assert_eq!(rw23_header(&r, "X-Frame-Options"), Some("SAMEORIGIN"), "{r}");
+    assert!(r.contains(&id), "the 409 body repeats the session id: {r}");
+    // with the id: the reply is sent from the rpc callback
+    let body = r#"{"method":"session-get"}"#;
+    let req = format!("POST /transmission/rpc HTTP/1.1\r\nHost: localhost\r\nX-Transmission-Session-Id: {id}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+    let r = rw23_roundtrip(port, &req);
+    assert!(r.starts_with("HTTP/1.1 200 "), "{r}");
+    assert_eq!(rw23_header(&r, "Content-Type"), Some("application/json; charset=UTF-8"), "{r}");
+    assert!(r.contains("\"result\":\"success\""), "{r}");
+    // unknown uri: 404 with an escaped body; a method outside the allowed set: 501; OPTIONS: 200
+    let req = format!("GET /transmission/zz<b> HTTP/1.1\r\nHost: localhost\r\nX-Transmission-Session-Id: {id}\r\nConnection: close\r\n\r\n");
+    let r = rw23_roundtrip(port, &req);
+    assert!(r.starts_with("HTTP/1.1 404 "), "{r}");
+    assert!(r.contains("<h1>404: Not Found</h1>"), "{r}");
+    let r = rw23_roundtrip(port, "OPTIONS /transmission/rpc HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+    assert!(r.starts_with("HTTP/1.1 200 "), "{r}");
+    let r = rw23_roundtrip(port, "DELETE /transmission/rpc HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+    assert!(r.starts_with("HTTP/1.1 501 "), "{r}");
+    let r = rw23_roundtrip(port, "GET /transmission/ HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+    assert!(r.starts_with("HTTP/1.1 301 "), "{r}");
+    assert_eq!(rw23_header(&r, "Location"), Some("/transmission/web/"), "{r}");
+});
+
+TEST_F!(RpcTest, Rw23DisableStopsTheListenerAndEnableRestarts, |this| {
+    let port = rw23_free_port();
+    tr_sessionSetRPCPort(this.session_, port);
+    tr_sessionSetRPCEnabled(this.session_, true);
+    let r = rw23_roundtrip(port, "OPTIONS /transmission/rpc HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+    assert!(r.starts_with("HTTP/1.1 200 "), "{r}");
+    tr_sessionSetRPCEnabled(this.session_, false);
+    let mut refused = false;
+    for _ in 0..100 {
+        if std::net::TcpStream::connect(("127.0.0.1", port)).is_err() {
+            refused = true;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(refused, "the listener stayed up after disabling the server");
+    tr_sessionSetRPCEnabled(this.session_, true);
+    let r = rw23_roundtrip(port, "OPTIONS /transmission/rpc HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+    assert!(r.starts_with("HTTP/1.1 200 "), "{r}");
+});
+
+// a port change while enabled restarts the listener on the new port
+TEST_F!(RpcTest, Rw23PortChangeRestartsTheListener, |this| {
+    let (p1, p2) = (rw23_free_port(), rw23_free_port());
+    assert_ne!(p1, p2);
+    tr_sessionSetRPCPort(this.session_, p1);
+    tr_sessionSetRPCEnabled(this.session_, true);
+    let r = rw23_roundtrip(p1, "OPTIONS /transmission/rpc HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+    assert!(r.starts_with("HTTP/1.1 200 "), "{r}");
+    tr_sessionSetRPCPort(this.session_, p2);
+    let r = rw23_roundtrip(p2, "OPTIONS /transmission/rpc HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+    assert!(r.starts_with("HTTP/1.1 200 "), "{r}");
+});
+
+// the server is dropped (session close) with a request in flight: no crash, the connection ends
+TEST_F!(RpcTest, Rw23SessionCloseWithRequestInFlight, |this| {
+    use std::io::{Read, Write};
+    let mut settings = tr_sessionGetDefaultSettings();
+    let port = rw23_free_port();
+    {
+        let m = settings.get_if::<tr_variant__Map>().unwrap();
+        m.insert_or_assign(TR_KEY_rpc_enabled, true);
+        m.insert_or_assign(TR_KEY_rpc_port, port as i64);
+        m.insert_or_assign(TR_KEY_rpc_whitelist_enabled, false);
+    }
+    let mut dir = this.base.sandboxDir();
+    dir.extend_from_slice(b"/rw23-close");
+    let session = tr_sessionInit(&dir, true, &settings);
+    let r = rw23_roundtrip(port, "GET /transmission/rpc HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+    let id = rw23_header(&r, "X-Transmission-Session-Id").expect("session id header").to_string();
+    let mut s = rw23_connect(port).unwrap();
+    let body = r#"{"method":"session-stats"}"#;
+    let req = format!("POST /transmission/rpc HTTP/1.1\r\nHost: localhost\r\nX-Transmission-Session-Id: {id}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+    s.write_all(req.as_bytes()).unwrap();
+    tr_sessionClose(session, 15);
+    let mut out = Vec::new();
+    let _ = s.read_to_end(&mut out);
+    assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_err(), "the listener outlived the session");
+});

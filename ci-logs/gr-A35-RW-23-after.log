@@ -1,0 +1,95 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 68 tests
+test rpc_server::bug21_tests::bind_unix_socket_rejects_an_over_long_path ... ok
+test rpc_server::bug21_tests::set_password_does_not_log_the_salted_hash ... ok
+test rpc_server::bug21_tests::simple_response_body_escapes_the_text ... ok
+test rpc_server::bug21_tests::socket_mode_text_matches_alt_form_octal ... ok
+test rpc_server::rw23_tests::construction_starts_nothing ... ok
+test rpc_server::rw23_tests::ev_buf_owns_and_frees_its_buffer ... ok
+test rpc_server::rw23_tests::ev_request_rejects_a_null_request ... ok
+test rpc_server::rw23_tests::handle_drop_without_a_session_does_nothing ... ok
+test rpc_server::rw23_tests::reply_token_dies_when_the_server_is_stopped_or_restarted ... ok
+test rpc_server::rw23_tests::reply_token_dies_with_the_server ... ok
+test rpc_server::rw23_tests::reply_token_does_not_keep_the_server_alive ... ok
+test rpc_server::rw23_tests::the_trampoline_ignores_a_null_request ... ok
+test rpc_server::rw23_tests::with_retry_timer_is_a_no_op_without_a_timer ... ok
+test tests::rpc_test::RpcTest_BlocklistGzipBombRejected ... ok
+test tests::rpc_test::RpcTest_Bug19NoneCallbackDoesNotPanic ... ok
+test tests::rpc_test::RpcTest_Bug19SessionSetNumericRangeTable ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentAddNumericRange ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentIdIsNotNarrowed ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentSetKeepsFirstError ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentSetNumericRangeTable ... ok
+test tests::rpc_test::RpcTest_Bug19TrackerAndFileIdsAreNotNarrowed ... ok
+test tests::rpc_test::RpcTest_EmptyRequest ... ok
+test tests::rpc_test::RpcTest_JsonRpcWrongVersion ... ok
+test tests::rpc_test::RpcTest_NotArrayOrObject ... ok
+test tests::rpc_test::RpcTest_NotificationAsync ... ok
+test tests::rpc_test::RpcTest_NotificationSync ... ok
+test tests::rpc_test::RpcTest_Rw23DisableStopsTheListenerAndEnableRestarts ... ok
+test tests::rpc_test::RpcTest_Rw23HttpHandshakeAndReply ... ok
+test tests::rpc_test::RpcTest_Rw23PortChangeRestartsTheListener ... ok
+test tests::rpc_test::RpcTest_Rw23SessionCloseWithRequestInFlight ... ok
+test tests::rpc_test::RpcTest_batch ... ok
+test tests::rpc_test::RpcTest_idAsync ... ok
+test tests::rpc_test::RpcTest_idSync ... ok
+test tests::rpc_test::RpcTest_idWrongType ... ok
+test tests::rpc_test::RpcTest_sessionGet ... ok
+test tests::rpc_test::RpcTest_tagAsyncLegacy ... ok
+test tests::rpc_test::RpcTest_tagNoHandler ... ok
+test tests::rpc_test::RpcTest_tagNoHandlerLegacy ... ok
+test tests::rpc_test::RpcTest_tagSyncLegacy ... ok
+test tests::rpc_test::RpcTest_torrentGet ... ok
+test tests::rpc_test::RpcTest_torrentGetLegacy ... ok
+test tests::rpc_test::blocklist_gzip_bomb_over_cap_is_rejected ... ok
+test tests::rpc_test::blocklist_gzip_under_cap_round_trips ... ok
+test tests::rpc_test::blocklist_plain_body_is_passed_through ... ok
+test tests::rpc_test::free_space_test::RpcTest_DISABLED_wellFormedFreeSpace ... ignored
+test tests::rpc_test::free_space_test::RpcTest_DISABLED_wellFormedLegacyFreeSpace ... ignored
+test tests::rpc_test::free_space_test::RpcTest_relativeFreeSpaceError ... ok
+test tests::rpc_test::free_space_test::RpcTest_relativeFreeSpaceErrorLegacy ... ok
+test tests::session_test::SessionTest_bug19TailRejectsNonPositiveNarrowing ... ok
+test tests::session_test::SessionTest_claimsAConfigDirItHadToCreate ... ok
+test tests::session_test::SessionTest_doesNotOwnAConfigDirAnotherSessionHolds ... ok
+test tests::session_test::SessionTest_doesNotWriteToAConfigDirAnotherSessionHolds ... ok
+test tests::session_test::SessionTest_getDefaultSettingsIncludesSubmodules ... ok
+test tests::session_test::SessionTest_honorsSettings ... ok
+test tests::session_test::SessionTest_loadTorrentsThenMagnets ... ok
+test tests::session_test::SessionTest_p6BandwidthGroupLimitsSurviveRestart ... ok
+test tests::session_test::SessionTest_peerId ... ok
+test tests::session_test::SessionTest_propertiesApi ... ok
+test tests::session_test::SessionTest_releasesTheConfigDirWhenItCloses ... ok
+test tests::session_test::SessionTest_savesSettings ... ok
+test tests::session_test::SessionTest_sessionId ... ok
+test tests::session_test::SessionTest_sessionIdValueSurvivesExpiry ... ok
+test tests::session_test::SessionTest_startsOnAConfigDirItCannotLock ... ok
+test tests::session_test::session_id_alphabet_is_unbiased ... ok
+test tests::uns23_gzip_parity::gzip_cap_matches_libdeflate ... ok
+test tests::uns23_gzip_parity::gzip_random_corruptions_match_libdeflate ... ok
+test tests::uns23_gzip_parity::gzip_valid_trailing_multimember_badcrc_truncated_match_libdeflate ... ok
+test tests::uns23_gzip_parity::rpc_gzip_round_trips_through_libdeflate_and_back ... ok
+
+test result: ok. 66 passed; 0 failed; 2 ignored; 0 measured; 965 filtered out; finished in 62.05s
+
+[2026-11-18T12:38:24.720+0000] session.rs:5224: Transmission version 4.1.4 (0) starting
+[2026-11-18T12:38:24.720+0000] ip_cache.rs:969: Cached IPv4 source address 192.168.215.2
+[2026-11-18T12:38:24.721+0000] session.rs:4551: Listening to incoming peer connections on 0.0.0.0:50907
+[2026-11-18T12:38:24.721+0000] session.rs:4551: Listening to incoming peer connections on [::]:50907
+[2026-11-18T12:38:24.721+0000] port_forwarding.rs:511: State changed from 'Not forwarded' to 'Starting'
+[2026-11-18T12:38:24.721+0000] tr_udp.rs:471: Bound UDP IPv4 address 0.0.0.0:50907
+[2026-11-18T12:38:24.721+0000] tr_udp.rs:550: Bound UDP IPv6 address [::]:50907
+[2026-11-18T12:38:24.722+0000] tr_lpd.rs:756: Couldn't initialize IPv6 LPD: No such device (19)
+[2026-11-18T12:38:24.723+0000] session_alt_speeds.rs:636: Time to turn on turtle mode
+[2026-11-18T12:38:24.723+0000] rpc_server.rs:2442: Added '127.0.0.1' to host whitelist
+[2026-11-18T12:38:24.723+0000] rpc_server.rs:2442: Added '::1' to host whitelist
+[2026-11-18T12:38:24.724+0000] rpc_server.rs:2723: Serving RPC and Web requests on 0.0.0.0:9091/transmission/
+[2026-11-18T12:38:24.724+0000] rpc_server.rs:2731: Whitelist enabled
+[2026-11-18T12:38:24.724+0000] rpc_server.rs:2334: Listening for RPC and Web requests on '0.0.0.0:9091'
+[2026-11-18T12:38:24.724+0000] session.rs:6680: Transmission version 4.1.4 (0) shutting down
+[2026-11-18T12:38:24.724+0000] rpc_server.rs:2400: Stopped listening for RPC and Web requests on '0.0.0.0:9091'
+[2026-11-18T12:38:25.534+0000] ip_cache.rs:652: Cached IPv4 global address 201.92.135.216
+[2026-11-18T12:38:25.535+0000] ip_cache.rs:652: Cached IPv4 global address 201.92.135.216
+[2026-11-18T12:38:25.582+0000] session.rs:6680: Transmission version 4.1.4 (0) shutting down
+[2026-11-18T12:38:26.627+0000] utils.rs:676: Couldn't read '/tmp/transmission-test-twLAqS/p6-bandwidth-groups/settings.json': No such file or directory (2)
