@@ -1,0 +1,150 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling cfg-if v1.0.5
+   Compiling glob v0.3.4
+   Compiling prettyplease v0.2.37
+   Compiling libc v0.2.191
+   Compiling clang-sys v1.9.1
+   Compiling regex-syntax v0.8.11
+   Compiling memchr v2.8.3
+   Compiling minimal-lexical v0.2.1
+   Compiling nom v7.1.3
+   Compiling syn v2.0.119
+   Compiling regex-automata v0.4.18
+   Compiling libloading v0.8.9
+   Compiling bitflags v2.13.2
+   Compiling either v1.19.0
+   Compiling bindgen v0.72.1
+   Compiling itertools v0.13.0
+   Compiling cexpr v0.6.0
+   Compiling regex v1.13.1
+   Compiling rustc-hash v2.1.3
+   Compiling shlex v1.3.0
+   Compiling log v0.4.35
+   Compiling find-msvc-tools v0.1.15
+   Compiling shlex v2.0.1
+   Compiling cc v1.11.2
+   Compiling pkg-config v0.3.34
+   Compiling cmake v0.1.58
+   Compiling vcpkg v0.2.15
+   Compiling openssl-sys v0.9.118
+   Compiling crc32fast v1.5.5
+   Compiling simd-adler32 v0.3.10
+   Compiling foreign-types-shared v0.1.1
+   Compiling adler2 v2.0.1
+   Compiling openssl v0.10.82
+   Compiling paste v1.0.15
+   Compiling miniz_oxide v0.9.1
+   Compiling foreign-types v0.3.2
+   Compiling openssl-macros v0.1.1
+   Compiling flate2 v1.1.11
+   Compiling base64 v0.22.1
+   Compiling line-check v0.1.0 (/w/tools/line-check)
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-curl-sys v0.1.0 (/w/crates/tr-curl-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling tr-libdeflate-sys v0.1.0 (/w/crates/tr-libdeflate-sys)
+   Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
+   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
+   Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
+   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling utils v0.1.0 (/w/crates/utils)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+   Compiling difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 21s
+build rc=0
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.19s
+bins rc=0
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.43s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 19 tests
+test announcer_udp::bug24_tests::bug24_dns_lookup_runs_on_the_resolver_not_the_mediator ... ok
+test announcer_udp::bug25_tests::bug25_connect_error_fails_only_the_requests_of_that_family ... ok
+test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... ok
+test announcer_udp::bug43b_tests::bug43b_tracker_sendto_takes_a_slice ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackNoneSuccessful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv4Successful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv6Successful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceDualStack ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceIPv4 ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceIPv6 ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canDestructCleanlyEvenWhenBusy ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canHandleConnectError ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canHandleScrapeError ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canInstantiate ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canMultiScrape ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canScrape ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_handleMessageReturnsFalseOnInvalidMessage ... ok
+test tests::announcer_udp_test::bug43b_handle_message_drops_a_sender_whose_fromlen_is_too_short ... ok
+test tests::announcer_udp_test::bug69_announcer_udp_fixture_holds_the_global_state_lock ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 1059 filtered out; finished in 2.96s
+
+t1 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 3 tests
+test tests::bug15a_regress::SessionTest_bug15aGetterOffThreadTakesSessionLock ... ok
+test tests::bug15a_regress::SessionTest_bug15aPollingGetterVersusToggler ... ok
+test tests::bug15a_regress::SessionTest_bug15aSetterOffThreadIsAppliedOnSessionThread ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1075 filtered out; finished in 2.53s
+
+t2 rc=0
+fmt rc=0
+   Compiling cfg-if v1.0.5
+   Compiling bitflags v2.13.2
+    Checking libc v0.2.191
+   Compiling libloading v0.8.9
+    Checking foreign-types-shared v0.1.1
+    Checking simd-adler32 v0.3.10
+   Compiling clang-sys v1.9.1
+    Checking adler2 v2.0.1
+    Checking foreign-types v0.3.2
+    Checking miniz_oxide v0.9.1
+    Checking crc32fast v1.5.5
+    Checking base64 v0.22.1
+    Checking openssl-sys v0.9.118
+    Checking line-check v0.1.0 (/w/tools/line-check)
+    Checking flate2 v1.1.11
+    Checking openssl v0.10.82
+   Compiling bindgen v0.72.1
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-curl-sys v0.1.0 (/w/crates/tr-curl-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling tr-libdeflate-sys v0.1.0 (/w/crates/tr-libdeflate-sys)
+   Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
+   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
+   Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
+   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+    Checking utils v0.1.0 (/w/crates/utils)
+    Checking daemon v0.1.0 (/w/crates/daemon)
+    Checking difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 34.16s
+clippy rc=0
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+OK crates/libtransmission/src/tests/announcer_udp_test.rs (1 sections, 1253 lines)
+checked 1770 DEV rows, 190 WITHDRAWN, active 1580, findings 0
+  a-id/dup/withdrawn: 0
+  b-category: 0
+  c-anchor: 0
+  d-orphan-tag: 0
+  e-locator: 0
+  f-reason: 0
+lc rc=0
