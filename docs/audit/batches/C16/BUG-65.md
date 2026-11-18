@@ -14,7 +14,7 @@ Option (b): test race, not reproducible in production. No DEV row, no UPSTREAM_B
 - A failing-before test is impossible: the original is a thread race (60 stress runs before: no reproduction of the panic; 1 unrelated "verify did not finish in 20 s" under load, run 1).
 
 ## Patch to hand to track B (cache_test.rs / BUG-63, not applied here)
-In `cacheTrimErrorGoesToOwningTorrent` do the cache work on the session thread, as the new test does: replace the body after `refs(...)`/`set_limit` setup by a closure run with `tr_session::run_in_session_thread(session, move || {...}, ())` with the pointers wrapped in `crate::shim::AssertSend`, results returned via `std::sync::mpsc` and `recv_timeout(30 s)`, then assert on the test thread. Or delete that test as redundant with the new one (the new one covers its assertions) if track B prefers.
+In `cacheTrimErrorGoesToOwningTorrent` do the cache work on the session thread, as the new test does: replace the body after `refs(...)`/`set_limit` setup by a closure run with `tr_session::run_in_session_thread(session, move || {...}, ())` with the pointers wrapped in `crate::shim::AssertSend`, results returned via `std::sync::mpsc` and `recv_timeout(30 s)`, then assert on the test thread.
 
 ## Evidence
 - ci-logs/gr-C16-BUG-65-before.log (stress, existing test x60), ci-logs/gr-C16-BUG-65-after.log (`cargo test --lib cache`: 12 passed incl. new test; new test x20 0 failed; fmt OK; clippy -D warnings clean; devcheck 0 findings). line-check not needed (cache.rs unchanged).
