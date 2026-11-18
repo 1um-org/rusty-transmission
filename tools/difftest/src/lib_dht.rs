@@ -27,23 +27,8 @@ impl tr_dht__API for MockDht {
     ) -> i32 {
         0
     }
-    unsafe fn nodes(
-        &mut self,
-        _: i32,
-        good: *mut i32,
-        dubious: *mut i32,
-        cached: *mut i32,
-        incoming: *mut i32,
-    ) -> i32 {
-        // SAFETY: the DHT passes null or valid out pointers.
-        unsafe {
-            for p in [good, dubious, cached, incoming] {
-                if !p.is_null() {
-                    *p = 0;
-                }
-            }
-        }
-        0
+    fn nodes(&mut self, _: i32) -> libtransmission::tr_dht::tr_dht__NodeCounts {
+        libtransmission::tr_dht::tr_dht__NodeCounts::default()
     }
     unsafe fn periodic(
         &mut self,

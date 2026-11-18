@@ -20,3 +20,6 @@ Base `port` b48a2efc, branch C36-UNS17a. Behaviour unchanged (the one visible di
 - `ci-logs/gr-C36-UNS-17a-before.log` / `-after.log`: `cargo test -p libtransmission --lib -- dht lpd udp utp`: 57 passed, 0 failed, 3 ignored, before and after.
 - fmt clean; clippy `-D warnings` (libtransmission, all targets) clean; line-check OK on tr_dht, tr_udp, tr_lpd, tr_utp, dht_test, lpd_test; devcheck 0 findings (1743 rows).
 - `scripts/count-unsafe.sh`: tr_dht 64 -> 45, tr_udp 24 -> 13, tr_lpd 22 -> 14, tr_utp 10 -> 9, dht_test 16 -> 11, lpd_test 11 -> 5, sys_net new 10 (moved wrappers, deduplicated), lib.rs 0. TOTAL 3604 -> 3564 (-40). No pre-existing module grew.
+
+## Follow-up: difftest caller
+- tools/difftest/src/lib_dht.rs: MockDht::nodes moved to the new safe `fn nodes(&mut self, af) -> tr_dht__NodeCounts` (all zeros, as before); workspace --all-targets build and clippy -D warnings clean, difftest lib_regress dht test and module tests pass. Unsafe in that file -1 block.
