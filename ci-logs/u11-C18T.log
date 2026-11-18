@@ -1,0 +1,23 @@
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+    Finished `release` profile [optimized] target(s) in 14.11s
+up: u11c18t
+git db6ee9a5 bin=/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C18/target/linux-u11/release sha=a54fb276c3d8197f
+U11_TAG=u11c18t
+U11_SECONDS=900
+{"runs": 58, "ok": 58, "stalls": 18, "stall_recovered": 12, "stall_unrecovered": 0, "failed": 0}
+2026-11-18T04:22:00Z STALL rsl4 run 15 left=21118976 downloaded=79546354 peers=2 rate=0 (n=18)
+2026-11-18T04:22:00Z STALL-RECOVERED rsl4 run 15 after 1s (left 18104320)
+2026-11-18T04:22:06Z RUN-OK rsl4 run 15 79.6s maxgap=25.7s (stalled, recovered)
+2026-11-18T04:22:07Z U11-END {"runs": 58, "ok": 58, "stalls": 18, "stall_recovered": 12, "stall_unrecovered": 0, "failed": 0}
+stall json files: 18
+u11c18t-driver-1 Exited (0) 12 seconds ago
+u11c18t-rsl1-1 Up 16 minutes
+u11c18t-ref1-1 Up 16 minutes
+u11c18t-tracker-1 Up 16 minutes
+u11c18t-rsl3-1 Up 16 minutes
+u11c18t-rs1-1 Up 16 minutes
+u11c18t-rsl4-1 Up 16 minutes
+u11c18t-rsl2-1 Up 16 minutes
+down: u11c18t
