@@ -1,0 +1,144 @@
+=== asan build 2026-11-18T11:31:08Z RUSTFLAGS='-Zsanitizer=address -Cforce-frame-pointers=yes -Cdebuginfo=1' CFLAGS='-fsanitize=address -fno-omit-frame-pointer -g'
+   Compiling tr-curl-sys v0.1.0 (/w/crates/tr-curl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling utils v0.1.0 (/w/crates/utils)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 49.23s
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-curl-sys v0.1.0 (/w/crates/tr-curl-sys)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 42.85s
+test binaries: 44
+PASS: daemon up
+PASS: GET /transmission/web/ 200 (got 200 text/html)
+PASS: index.html bytes match upstream
+INFO: GET /transmission/web -> 301 text/html; charset=ISO-8859-1
+PASS: asset ./images/apple-touch-icon.png: 200, image/png
+PASS: asset ./images/apple-touch-icon.png bytes match
+PASS: asset ./images/apple-touch-icon.png content-type matches /image/png/
+PASS: asset ./images/favicon.ico: 200, image/vnd.microsoft.icon
+PASS: asset ./images/favicon.ico bytes match
+PASS: asset ./images/favicon.ico content-type matches /icon/
+PASS: asset ./images/favicon.svg: 200, image/svg+xml
+PASS: asset ./images/favicon.svg bytes match
+PASS: asset ./images/favicon.svg content-type matches /image/svg/
+PASS: asset ./transmission-app.css: 200, text/css
+PASS: asset ./transmission-app.css bytes match
+PASS: asset ./transmission-app.css content-type matches /text/css/
+PASS: asset ./transmission-app.js: 200, application/javascript
+PASS: asset ./transmission-app.js bytes match
+PASS: asset ./transmission-app.js content-type matches /javascript/
+PASS: POST /rpc without session id -> 409
+PASS: 409 carries X-Transmission-Session-Id (cXZpWwLQpCBseAFCrEJ1dUHOvwZIBNzN5AftF8cSsfmNurS0)
+PASS: session-get with id -> success
+--- transmission-remote -si
+VERSION
+  Daemon version: 4.1.4 (0)
+  RPC version: 19
+  RPC minimum version: 14
+
+CONFIG
+  Configuration directory: /tmp/tmp.t1TYQjWoA0/cfg
+  Download directory: /tmp/tmp.t1TYQjWoA0/dl
+  Listen port: 51413
+  Port forwarding enabled: Yes
+  µTP enabled: Yes
+  Distributed hash table enabled: Yes
+  Local peer discovery enabled: Yes
+  Peer exchange allowed: Yes
+  Encryption: preferred
+  Maximum memory cache size: 4 MiB
+  Sequential download: No
+
+LIMITS
+  Peer limit: 200
+  Default seed ratio limit: Unlimited
+  Default idle seeding time limit: Unlimited
+  Upload speed limit: Unlimited (Disabled limit: 100 kB/s; Disabled turtle limit: 50 kB/s)
+  Download speed limit: Unlimited (Disabled limit: 100 kB/s; Disabled turtle limit: 50 kB/s)
+
+MISC
+  Autostart added torrents: Yes
+  Delete automatically added torrents: No
+exit=0
+PASS: remote -si
+--- transmission-remote -l
+    ID    Done       Have  ETA              Up      Down  Ratio  Status       Name
+Sum:                 None                  0.0       0.0
+exit=0
+PASS: remote -l (empty)
+--- transmission-remote --start-paused -a /w/upstream/tests/utils/assets/Inner_Sanctum_movie_archive.torrent
+localhost:9091/transmission/rpc/ returned a successful response
+localhost:9091/transmission/rpc/ returned a successful response
+exit=0
+PASS: remote --start-paused -a
+    ID    Done       Have  ETA              Up      Down  Ratio  Status       Name
+     1   0.00%       None  Unknown         0.0       0.0   0.00  Stopped      Inner_Sanctum_movie
+Sum:                 None                  0.0       0.0
+PASS: remote -l lists torrent, Stopped (paused)
+--- transmission-remote -t 1 -i
+NAME
+  Id: 1
+  Name: Inner_Sanctum_movie
+  Hash: f735d5be075bdb8832e29c96e80e53fdace6178b
+  Magnet: magnet:?xt=urn:btih:f735d5be075bdb8832e29c96e80e53fdace6178b&dn=Inner_Sanctum_movie&tr=http%3A%2F%2Fbt1.archive.org%3A6969%2Fannounce&tr=http%3A%2F%2Fbt2.archive.org%3A6969%2Fannounce&ws=https%3A%2F%2Farchive.org%2Fdownload%2F&ws=http%3A%2F%2Fia601406.us.archive.org%2F32%2Fitems%2F
+  Labels: 
+
+TRANSFER
+  State: Stopped
+  Location: /tmp/tmp.t1TYQjWoA0/dl
+  Sequential Download: No
+  Sequential Download from piece: 0
+  Percent Done: 0.00%
+  ETA: 0 seconds (0 seconds)
+  Download Speed: 0 B/s
+  Upload Speed: 0 B/s
+  Have: None (None verified)
+  Availability: 0.00%
+  Total size: 2.29 GB (2.29 GB wanted)
+  Downloaded: None
+  Uploaded: None
+  Ratio: 0.00
+  Peers: connected to 0, uploading to 0, downloading from 0
+  Web Seeds: downloading from 0 of 2 web seeds
+
+HISTORY
+  Date added:       Wed Nov 18 11:32:40 2026
+
+ORIGINS
+  Date created: Sat Oct 27 00:56:24 2018
+  Public torrent: Yes
+  Comment: This content hosted at the Internet Archive at https://archive.org/details/Inner_Sanctum_movie
+Files may have changed, which prevents torrents from downloading correctly or completely; please check for an updated torrent at https://archive.org/download/Inner_Sanctum_movie/Inner_Sanctum_movie_archive.torrent
+Note: retrieval usually requires a client that supports webseeding (GetRight style).
+Note: many Internet Archive torrents contain a 'pad file' directory. This directory and the files within it may be erased once retrieval completes.
+Note: the file Inner_Sanctum_movie_meta.xml contains metadata about this torrent's contents.
+  Creator: ia_make_torrent
+  Piece Count: 1090
+  Piece Size: 2 MiB
+
+LIMITS & BANDWIDTH
+  Download Limit: Unlimited
+  Upload Limit: Unlimited
+  Ratio Limit: Default
+  Idle Limit: Default
+  Honors Session Limits: Yes
+  Peer limit: 50
+  Bandwidth Priority: Normal
+
+exit=0
+PASS: remote -t 1 -i
+--- transmission-remote -t 1 -r
+localhost:9091/transmission/rpc/ acknowledged notification
+exit=0
+PASS: remote -t 1 -r
+PASS: remote -l empty after remove
+PASS: daemon stopped cleanly on SIGTERM (exit 0)
+--- daemon log tail
+[2026-11-18T11:32:40.587+0000] web.rs:740: NB: Invalid certs will appear as 'Could not connect to tracker' like many other errors
+[2026-11-18T11:32:40.588+0000] rpc_server.rs:2268: Added '127.0.0.1' to host whitelist
+[2026-11-18T11:32:40.588+0000] rpc_server.rs:2268: Added '::1' to host whitelist
+[2026-11-18T11:32:40.590+0000] rpc_server.rs:2591: Serving RPC and Web requests from '/tmp/tmp.t1TYQjWoA0/web'
+Closing transmission session... done.
+SUMMARY: 0 failure(s)
+--- ASan/LSan reports from the smoke run: 0
+=== asan smoke PASS
