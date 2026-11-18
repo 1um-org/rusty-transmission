@@ -1,0 +1,15 @@
+   Compiling utils v0.1.0 (/w/crates/utils)
+    Finished `test` profile [unoptimized] target(s) in 1.68s
+     Running tests/bug51a.rs (target/linux/debug/build/utils/fd4cbe3d1bf53c4b/out/bug51a-fd4cbe3d1bf53c4b)
+
+running 7 tests
+test bug51a_create_piece_size_2m_still_works ... ok
+test bug51a_create_piece_size_not_power_of_two_is_rejected ... ok
+test bug51a_create_piece_size_overflow_is_rejected ... ok
+test bug51a_edit_empty_needle_is_rejected ... ok
+test bug51a_scrape_bad_body_prints_error_without_panic ... ok
+test bug51a_scrape_valid_body_with_nul_hash_prints_counts ... ok
+test bug51a_show_bytes_sort_with_ties_is_deterministic ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.95s
+

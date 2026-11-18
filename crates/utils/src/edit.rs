@@ -213,6 +213,11 @@ fn parseCommandLine(opts: &mut app_options, args: &[&std::ffi::CStr]) -> i32 {
                 }
 
                 opts.replace[1] = optarg_sv(optarg);
+                // [deviation: edit.301] A14-B1: an empty `-r` needle is rejected (replaceSubstr looped forever and grew without bound)
+                if opts.replace[0].is_some_and(|needle| needle.is_empty()) {
+                    beprint!("ERROR: -r needs a non-empty string to replace.\n");
+                    return 1;
+                }
 // [no-equivalent: switch break; the match arm ends here]
             }
 //|
@@ -401,6 +406,10 @@ fn removeURL(metainfo: &mut tr_variant, url: &[u8]) -> bool {
 //| {
 // [no-equivalent: [[nodiscard]] attribute; the return value is used by replaceURL]
 fn replaceSubstr(mut str: &[u8], oldval: &[u8], newval: &[u8]) -> Vec<u8> {
+    // [deviation: edit.301] A14-B1: an empty needle matches at every position and never advances: return the input unchanged
+    if oldval.is_empty() {
+        return str.to_vec();
+    }
 //|     auto ret = std::string{};
     let mut ret: Vec<u8> = Vec::new();
 //|

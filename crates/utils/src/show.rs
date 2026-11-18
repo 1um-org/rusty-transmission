@@ -388,7 +388,8 @@ fn compareSecondField(l: &[u8], r: &[u8]) -> bool {
     }
 //|
 //|     return l.substr(lpos) <= r.substr(rpos);
-    return l[lpos..] <= r[rpos..];
+    // [deviation: show.255] UB-show-300: `<` instead of `<=` (upstream 4.1.x d1d752341); with `<=` ties returned true both ways, so the sort comparator was not a strict weak order and could panic
+    return l[lpos..] < r[rpos..];
 //| }
 }
 //|
@@ -584,8 +585,7 @@ fn showInfo(opts: &app_opts, metainfo: &tr_torrent_metainfo) {
 //|             if (opts.show_bytesize)
 //|             {
             if opts.show_bytesize {
-// [deviation: show.183] std::sort with compareSecondField: Rust sort_unstable_by with a Less/Greater/Equal comparator built from the bool predicate; see UB-show-300 (ties make the comparator non-total)
-// [upstream-bug: UB-show-300]
+// [deviation: show.183] std::sort with compareSecondField: Rust sort_unstable_by with a Less/Greater/Equal comparator built from the bool predicate (UB-show-300: with the strict `<` of show.255 ties are Equal both ways, a total preorder)
 //|                 std::sort(std::begin(filenames), std::end(filenames), compareSecondField);
                 filenames.sort_unstable_by(|l, r| if compareSecondField(l, r) { std::cmp::Ordering::Less } else if compareSecondField(r, l) { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal });
 //|             }
@@ -670,36 +670,32 @@ fn doScrape(metainfo: &tr_torrent_metainfo) {
 //|         // execute the http scrape
         // execute the http scrape
 //|         auto response = tr_web::FetchResponse{};
-        let mut response = tr_web__FetchResponse::new();
+        // [deviation: show.252] UB-utils-003/A14-B2: the response travels over an mpsc channel (the C++ condvar wait had no predicate and the callback wrote through raw pointers); recv() blocks until the callback has sent it
+        let (response_tx, response_rx) = std::sync::mpsc::channel::<tr_web__FetchResponse>();
 //|         auto response_mutex = std::mutex{};
-        let response_mutex = std::sync::Mutex::new(());
+        // [no-equivalent: mutex replaced by the mpsc channel above]
 //|         auto response_cv = std::condition_variable{};
-        let response_cv = std::sync::Condvar::new();
+        // [no-equivalent: condition variable replaced by the mpsc channel above]
 //|         auto lock = std::unique_lock(response_mutex);
-        let mut lock = response_mutex.lock().unwrap();
-        // SAFETY: response and response_cv live until the wait below returns; the fetch callback runs on the web thread and only writes through these pointers while this thread waits (D-070..D-072 raw-pointer form)
-        let response_ptr: *mut tr_web__FetchResponse = &mut response;
-        let cv_ptr: *const std::sync::Condvar = &response_cv;
+        // [no-equivalent: lock replaced by the mpsc channel above]
 //|         web->fetch(
 //|             { scrape_url,
 //|               [&response, &response_cv](tr_web::FetchResponse const& resp)
 //|               {
         let done_func: tr_web__FetchDoneFunc = Box::new(move |resp: &tr_web__FetchResponse| {
 //|                   response = resp;
-            // SAFETY: response_ptr points at the response string of tr_main, which blocks on the condition variable until this callback has stored the response.
-            unsafe { *response_ptr = resp.clone(); }
 //|                   response_cv.notify_one();
-            // SAFETY: cv_ptr points at the condition variable of tr_main, which outlives the callback because tr_main waits on it.
-            unsafe { (*cv_ptr).notify_one(); }
+            let _ = response_tx.send(resp.clone());
 //|               },
         });
 //|               nullptr,
 //|               TimeoutSecs });
-// [deviation: show.185] the fetch options are built with tr_web__FetchOptions::new and the callback is a boxed closure over raw pointers (D-070..D-072); the C++ aggregate passes nullptr user data
+// [deviation: show.185] the fetch options are built with tr_web__FetchOptions::new and the callback is a boxed closure sending the response over a channel (show.252); the C++ aggregate passes nullptr user data
         let options = tr_web__FetchOptions::new(scrape_url.sv(), done_func, std::ptr::null_mut(), TimeoutSecs);
         web.fetch(options);
 //|         response_cv.wait(lock);
-        lock = response_cv.wait(lock).unwrap();
+        // [deviation: show.252] a closed channel (the web thread dropped the callback without answering) counts as a failed fetch
+        let response = response_rx.recv().unwrap_or_else(|_| tr_web__FetchResponse::new());
 //|
 //|         // check the response code
         // check the response code
@@ -721,8 +717,8 @@ fn doScrape(metainfo: &tr_torrent_metainfo) {
         let otop = tr_variant_serde::benc().inplace().parse__2(&response.body);
 //|         if (!!otop)
 //|         {
-        // [upstream-bug: UB-utils-003]
-        if otop.is_some() {
+        // [deviation: show.253] UB-utils-003: upstream 4.1.x d1d752341 inverts the check (`if (!!otop)`), so a parse failure dereferenced an empty optional and a good body printed "error parsing"; the Rust tests `otop` for None and binds with let-else below
+        if otop.is_none() {
 // [deviation: show.171] fmt::print becomes bprint! (libraries.md 5.1)
 //|             fmt::print("error parsing scrape response\n");
             bprint!("error parsing scrape response\n");
@@ -731,7 +727,7 @@ fn doScrape(metainfo: &tr_torrent_metainfo) {
 //|         }
         }
 //|         auto& top = *otop;
-        let mut top = otop.unwrap();
+        let Some(mut top) = otop else { continue };
 //|
 //|         bool matched = false;
         let mut matched = false;
@@ -755,6 +751,7 @@ fn doScrape(metainfo: &tr_torrent_metainfo) {
             while tr_variantDictChild(unsafe { files.as_mut() }, child_pos, &mut key, &mut val) {
 //|                 if (hashsv == tr_quark_get_string_view(key))
 //|                 {
+                // [deviation: show.254] A14-B2: the key bytes are compared raw (BUG-34: the quark view keeps embedded NULs, so a hash containing 0x00 matches)
                 if hashsv == tr_quark_get_string_view(key) {
 //|                     auto i = int64_t{};
                     let mut i: i64 = 0;

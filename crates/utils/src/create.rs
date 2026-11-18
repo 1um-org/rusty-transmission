@@ -282,13 +282,21 @@ fn parseCommandLine(options: &mut app_options, args: &[&std::ffi::CStr]) -> i32 
 //|                 char* endptr = nullptr;
                     let (value, end) = strtoul_dec(optarg);
 //|                 options.piece_size = strtoul(optarg, &endptr, 10) * KiB;
-                    options.piece_size = value.wrapping_mul(KiB as u64) as u32;
+                    // [deviation: create.251] A14-B11: the KiB/MiB scaling is checked (upstream wraps modulo 2^32, so `-s 4194304` silently became 0 = default); a size that overflows u32 or is not a power of two is an error
+                    let mut bytes = value.checked_mul(KiB as u64);
 //|                 if (endptr != nullptr && *endptr == 'M')
 //|                 {
                     if end == Some(b'M') {
 //|                     options.piece_size *= KiB;
-                        options.piece_size = options.piece_size.wrapping_mul(KiB);
+                        bytes = bytes.and_then(|b| b.checked_mul(KiB as u64));
 //|                 }
+                    }
+                    match bytes.and_then(|b| u32::try_from(b).ok()) {
+                        Some(b) if b == 0 || b.is_power_of_two() => options.piece_size = b,
+                        _ => {
+                            beprint!("ERROR: piece size must be at least 16 KiB and must be a power of two.\n");
+                            return 1;
+                        }
                     }
 //|             }
                 }

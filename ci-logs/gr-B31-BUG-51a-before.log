@@ -1,0 +1,62 @@
+   Compiling utils v0.1.0 (/w/crates/utils)
+    Finished `test` profile [unoptimized] target(s) in 0.33s
+     Running tests/bug51a.rs (target/linux/debug/build/utils/fd4cbe3d1bf53c4b/out/bug51a-fd4cbe3d1bf53c4b)
+
+running 7 tests
+test bug51a_create_piece_size_2m_still_works ... ok
+test bug51a_create_piece_size_not_power_of_two_is_rejected ... ok
+test bug51a_create_piece_size_overflow_is_rejected ... FAILED
+test bug51a_edit_empty_needle_is_rejected ... FAILED
+test bug51a_scrape_bad_body_prints_error_without_panic ... FAILED
+test bug51a_scrape_valid_body_with_nul_hash_prints_counts ... FAILED
+test bug51a_show_bytes_sort_with_ties_is_deterministic ... ok
+
+failures:
+
+---- bug51a_create_piece_size_overflow_is_rejected stdout ----
+
+thread 'bug51a_create_piece_size_overflow_is_rejected' (39) panicked at crates/utils/tests/bug51a.rs:97:9:
+assertion `left == right` failed: -s 4194304: stdout WARNING: no trackers specified
+Creating torrent "/w/target/linux/tmp/bug51a_ov0_29.torrent"
+1 file, 4.10 kB
+1 piece, 16 KiB
+ done!
+ stderr 
+  left: Some(0)
+ right: Some(1)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- bug51a_edit_empty_needle_is_rejected stdout ----
+
+thread 'bug51a_edit_empty_needle_is_rejected' (44) panicked at crates/utils/tests/bug51a.rs:74:5:
+transmission-edit -r '' hung (killed after 5 s)
+
+---- bug51a_scrape_bad_body_prints_error_without_panic stdout ----
+
+thread 'bug51a_scrape_bad_body_prints_error_without_panic' (48) panicked at crates/utils/tests/bug51a.rs:230:5:
+stderr: 
+thread 'main' (92) panicked at crates/utils/src/show.rs:734:28:
+called `Option::unwrap()` on a `None` value
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+---- bug51a_scrape_valid_body_with_nul_hash_prints_counts stdout ----
+
+thread 'bug51a_scrape_valid_body_with_nul_hash_prints_counts' (96) panicked at crates/utils/tests/bug51a.rs:221:5:
+stdout: Name: nul12
+File: /w/target/linux/tmp/bug51a_scrape_ok_29.torrent
+
+http://127.0.0.1:35491/scrape?info_hash=%80%0C%7F%D0%2B%AATAp%AD%EE%0Ef.%7D%04%00k%3B%8E ... error parsing scrape response
+
+ stderr: 
+
+
+failures:
+    bug51a_create_piece_size_overflow_is_rejected
+    bug51a_edit_empty_needle_is_rejected
+    bug51a_scrape_bad_body_prints_error_without_panic
+    bug51a_scrape_valid_body_with_nul_hash_prints_counts
+
+test result: FAILED. 3 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.97s
+
+error: test failed, to rerun pass `-p utils --test bug51a`
