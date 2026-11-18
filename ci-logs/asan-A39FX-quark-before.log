@@ -1,0 +1,12 @@
+=== asan build 2026-11-18T15:54:11Z RUSTFLAGS='-Zsanitizer=address -Cforce-frame-pointers=yes -Cdebuginfo=1' CFLAGS='-fsanitize=address -fno-omit-frame-pointer -g'
+   Compiling tr-curl-sys v0.1.0 (/w/crates/tr-curl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling utils v0.1.0 (/w/crates/utils)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 33s
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 47.87s
+test binaries: 45
+=== asan test 2026-11-18T15:56:33Z: 1 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
+tests::quark_test	rc=1	test-failed+LEAK(harness)	test result: FAILED. 8 passed; 1 failed; 0 ignored; 0 measured; 1053 filtered out; finished in 7.23s 

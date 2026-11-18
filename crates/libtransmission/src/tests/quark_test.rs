@@ -232,7 +232,15 @@ fn bug34_interned_c_str_is_nul_terminated() {
     }
     let d = crate::interned_string::tr_interned_string::new();
     assert_eq!(d.size(), 0);
-    assert_eq!(d.c_str() as *const u8, c"".as_ptr() as *const u8);
+    // The empty string's storage is a `c""` literal inside interned_string.rs; its address is not compared with a
+    // second literal of this crate (the compiler does not merge literals, and ASan's redzones keep them apart).
+    // Instead: non-null, equal to the empty `sv()` start, the first byte is the NUL (`new__4` reads the C string
+    // up to the NUL through the pointer, so it must come back empty), and two defaults share one storage.
+    assert!(!d.c_str().is_null());
+    assert_eq!(d.c_str() as *const u8, d.sv().as_ptr());
+    assert!(d.operator_eq__3(d.c_str()));
+    assert_eq!(crate::interned_string::tr_interned_string::new__4(d.c_str()).size(), 0);
+    assert_eq!(d.c_str(), crate::interned_string::tr_interned_string::default().c_str());
 }
 
 // QUARK-GROWTH: an unknown key is kept (owned bytes), round-trips, is not interned by the parse and is found by the
