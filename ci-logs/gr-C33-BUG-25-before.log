@@ -1,0 +1,21 @@
+# BEFORE (on_connection_response ERROR path still calls fail_all; regression tests only)
+$ cargo test -p libtransmission --lib bug25
+test announcer_udp::bug25_tests::bug25_connect_error_fails_only_the_requests_of_that_family ... FAILED
+test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... FAILED
+
+--
+thread 'announcer_udp::bug25_tests::bug25_connect_error_fails_only_the_requests_of_that_family' (331) panicked at crates/libtransmission/src/announcer_udp.rs:2102:9:
+assertion `left == right` failed: only the IPv6 request is failed
+  left: 1
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+--
+thread 'announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up' (332) panicked at crates/libtransmission/src/announcer_udp.rs:2121:9:
+assertion `left == right` failed
+  left: 0
+ right: 1
+
+--
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 1010 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p libtransmission --lib`

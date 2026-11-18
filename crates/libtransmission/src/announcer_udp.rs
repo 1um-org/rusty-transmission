@@ -831,8 +831,9 @@ impl tau_tracker {
                 shim::fmt_runtime(__!(b"{ip_protocol} connection failed"), &[("ip_protocol", &shim::B(tr_ip_protocol_to_sv(ip_protocol)) as &dyn std::fmt::Display)])
             };
 //|             fail_all(true, false, errmsg);
-            // SAFETY: this is the live tracker; fail_all takes the raw receiver because the callbacks it runs can re-enter the tracker
-            unsafe { Self::fail_all(this, true, false, &errmsg); }
+            // BUG-25: only the failed family's requests fail (see fail_family); upstream fails both families
+            // SAFETY: this is the live tracker; fail_family takes the raw receiver because the callbacks it runs can re-enter the tracker
+            unsafe { Self::fail_family(this, ip_protocol, true, false, &errmsg); }
 //|             logdbg(log_name(), std::move(errmsg));
             // SAFETY: this is the live tracker; the authority it names outlives it
             let log_name = unsafe { (*this).log_name() };
@@ -1089,6 +1090,47 @@ impl tau_tracker {
 //|     }
     } }
 //|
+// [gap: Rust-only] BUG-25 (UB-announcer_udp-001): on a connect ERROR only the requests of the failed family are failed, plus the requests of no valid family (UNSPEC) when no other family is connected or connecting; the other family keeps its queued requests
+impl tau_tracker {
+    // SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
+    unsafe fn fail_family(this: *mut Self, ip_protocol: tr_address_type, did_connect: bool, did_timeout: bool, errmsg: &[u8]) {
+        let now = tr_time();
+        // SAFETY: this is the live tracker; no reference into it is live
+        let other_family_up = (0..NUM_TR_AF_INET_TYPES.0).map(tr_address_type).any(|other| other != ip_protocol && unsafe { (*this).is_connected(other, now) || (*this).connecting_at[other.0 as usize] != 0 });
+        let matches = |request_family: tr_address_type| request_family == ip_protocol || (!tr_address::is_valid(request_family) && !other_family_up);
+        // SAFETY: this is the live tracker; the lists are walked through raw pointers to it, so callbacks see and may extend the live lists
+        unsafe { Self::fail_matching(std::ptr::addr_of_mut!((*this).scrapes), &matches, did_connect, did_timeout, errmsg); }
+        // SAFETY: as above
+        unsafe { Self::fail_matching(std::ptr::addr_of_mut!((*this).announces), &matches, did_connect, did_timeout, errmsg); }
+    }
+
+    // SAFETY: requests points at a list of the live tracker; the length is re-read at every step because a callback can append to the list
+    unsafe fn fail_matching<T: tau_tracker__Request>(requests: *mut std::collections::LinkedList<T>, matches: &dyn Fn(tr_address_type) -> bool, did_connect: bool, did_timeout: bool, errmsg: &[u8]) {
+        let mut failed: Vec<bool> = Vec::new();
+        let mut it: usize = 0;
+        // SAFETY: requests points at the live list
+        while it < unsafe { (*requests).len() } {
+            // SAFETY: it < len, checked above; only the element pointer is kept, no reference into the list is live across the callback
+            let req: *mut T = unsafe { (*requests).iter_mut().nth(it).unwrap() };
+            // SAFETY: req points at a live element of the list
+            let hit = matches(unsafe { (*req).request_ip_protocol() });
+            failed.push(hit);
+            if hit {
+                // SAFETY: req points at a live element of the list; the callback it runs can re-enter the tracker
+                unsafe { (*req).fail(did_connect, did_timeout, errmsg); }
+            }
+            it = it.wrapping_add(1);
+        }
+        // SAFETY: requests points at the live list; no reference into it is live
+        let old = std::mem::take(unsafe { &mut *requests });
+        for (i, request) in old.into_iter().enumerate() {
+            if !failed.get(i).copied().unwrap_or(false) {
+                // SAFETY: requests points at the live list; no reference into it is live
+                unsafe { (*requests).push_back(request); }
+            }
+        }
+    }
+}
 //|     // ---
 //|
 //|     void timeout_requests(time_t now)
@@ -2010,5 +2052,84 @@ mod bug43b_tests {
         tracker.sendto(TR_AF_INET, &[1, 2, 3, 4]);
         tracker.sendto(TR_AF_INET, &[]);
         assert_eq!(vec![vec![1u8, 2, 3, 4], vec![]], *sent.borrow());
+    }
+}
+
+#[cfg(test)]
+mod bug25_tests {
+    use super::*;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    struct NullMediator;
+    impl tr_announcer_udp__Mediator for NullMediator {
+        fn sendto(&mut self, _buf: *const c_void, _buflen: usize, _addr: *const libc::sockaddr, _addrlen: libc::socklen_t) {}
+        fn announce_ip(&self) -> Option<tr_address> {
+            None
+        }
+    }
+
+    /// A tracker with one queued announce request per family in `families`; `calls` counts the failure callbacks.
+    fn tracker_with_requests(mediator: &mut NullMediator, families: &[tr_address_type], calls: &Rc<RefCell<Vec<bool>>>) -> tau_tracker {
+        let mut tracker = tau_tracker::new(mediator as *mut NullMediator as *mut tau_tracker__Mediator, None, b"auth", b"host", b"host", tr_port::from_host(6969));
+        let request = tr_announce_request::new();
+        for &family in families {
+            let calls = calls.clone();
+            let data = shim::make_shared(tau_announce_data::new(Some(Box::new(move |response: &tr_announce_response| {
+                calls.borrow_mut().push(response.did_connect);
+            }))));
+            tracker.announces.push_back(tau_announce_request::new(family, None, &request, data));
+        }
+        tracker
+    }
+
+    fn connect_error(tracker: &mut tau_tracker, ip_protocol: tr_address_type) {
+        let mut empty = PayloadBuffer::new();
+        // SAFETY: tracker is a live, exclusively owned tracker
+        unsafe { tau_tracker::on_connection_response(tracker as *mut tau_tracker, ip_protocol, TAU_ACTION_ERROR, &mut empty) };
+    }
+
+    // BUG-25 (UB-announcer_udp-001): a connect ERROR on one family fails only the requests of that family; the other family keeps its queued request.
+    #[test]
+    fn bug25_connect_error_fails_only_the_requests_of_that_family() {
+        let calls = Rc::new(RefCell::new(Vec::new()));
+        let mut mediator = NullMediator;
+        let mut tracker = tracker_with_requests(&mut mediator, &[TR_AF_INET, TR_AF_INET6], &calls);
+        tracker.connection_id[TR_AF_INET.0 as usize] = 0x1234;
+        tracker.connection_expiration_time[TR_AF_INET.0 as usize] = tr_time() + 60; // connected (a nonzero id that has not expired)
+        tracker.connecting_at[TR_AF_INET6.0 as usize] = 1;
+        connect_error(&mut tracker, TR_AF_INET6);
+        assert_eq!(1, calls.borrow().len(), "only the IPv6 request is failed");
+        assert_eq!(1, tracker.announces.len(), "the IPv4 request stays queued");
+        assert_eq!(TR_AF_INET, tracker.announces.front().unwrap().ip_protocol);
+        // the surviving family can still fail on its own error
+        connect_error(&mut tracker, TR_AF_INET);
+        assert_eq!(2, calls.borrow().len());
+        assert!(tracker.announces.is_empty());
+    }
+
+    // BUG-25: an UNSPEC request goes with the failed family only when no other family is connected or connecting.
+    #[test]
+    fn bug25_unspec_request_fails_only_when_no_other_family_is_up() {
+        let calls = Rc::new(RefCell::new(Vec::new()));
+        let mut mediator = NullMediator;
+        // IPv4 is connected: the UNSPEC request survives an IPv6 error
+        let mut tracker = tracker_with_requests(&mut mediator, &[TR_AF_UNSPEC], &calls);
+        tracker.connection_id[TR_AF_INET.0 as usize] = 0x1234;
+        tracker.connection_expiration_time[TR_AF_INET.0 as usize] = tr_time() + 60; // connected (a nonzero id that has not expired)
+        connect_error(&mut tracker, TR_AF_INET6);
+        assert_eq!(0, calls.borrow().len());
+        assert_eq!(1, tracker.announces.len());
+        // IPv4 is only connecting: the UNSPEC request still survives
+        let mut tracker = tracker_with_requests(&mut mediator, &[TR_AF_UNSPEC], &calls);
+        tracker.connecting_at[TR_AF_INET.0 as usize] = 1; // tr_time() is the cached clock and can read 0 in a unit test, which means "not connecting"
+        connect_error(&mut tracker, TR_AF_INET6);
+        assert_eq!(0, calls.borrow().len());
+        assert_eq!(1, tracker.announces.len());
+        // no other family is up: the UNSPEC request fails with the error
+        let mut tracker = tracker_with_requests(&mut mediator, &[TR_AF_UNSPEC], &calls);
+        connect_error(&mut tracker, TR_AF_INET6);
+        assert_eq!(1, calls.borrow().len());
+        assert!(tracker.announces.is_empty());
     }
 }
