@@ -1241,4 +1241,32 @@ mod p6_bandwidth_tests {
         drop(c2);
         assert_eq!(a.child_count(), 0);
     }
+
+    // B31-rest: the owners (session group, torrent) link through the shared forms only; the parent link and the parent's limit still reach the child.
+    #[test]
+    fn shared_forms_keep_the_parent_link_and_limit() {
+        let mut top = tr_bandwidth::new__2(true);
+        let group = tr_bandwidth::new_shared(Some(&top), true);
+        // a torrent's bandwidth is created unparented, then linked to the session top or to a group
+        let torrent = tr_bandwidth::new_shared(None, false);
+        assert!(!torrent.is_parented());
+        torrent.set_parent_shared(Some(&top));
+        assert!(torrent.has_parent(&top));
+        assert_eq!(top.child_count(), 2);
+        top.set_limited(TR_DOWN, true);
+        top.set_desired_speed(TR_DOWN, byps(1000));
+        top.allocate(1000);
+        assert_eq!(torrent.clamp(TR_DOWN, 5000), 1000);
+        assert_eq!(group.clamp(TR_DOWN, 5000), 1000);
+        // moving the torrent into the group: top loses it, the group keeps it and the limit still comes through the group
+        torrent.set_parent_shared(Some(&group));
+        assert!(torrent.has_parent(&group));
+        assert_eq!(top.child_count(), 1);
+        assert_eq!(group.child_count(), 1);
+        assert_eq!(torrent.clamp(TR_DOWN, 5000), 1000);
+        // back to the top
+        torrent.set_parent_shared(Some(&top));
+        assert_eq!(group.child_count(), 0);
+        assert_eq!(top.child_count(), 2);
+    }
 }

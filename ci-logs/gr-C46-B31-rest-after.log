@@ -1,0 +1,6 @@
+### B31-rest AFTER: same filters
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 1061 filtered out; finished in 5.91s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1068 filtered out; finished in 8.95s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1074 filtered out; finished in 2.00s
+test result: ok. 57 passed; 0 failed; 0 ignored; 0 measured; 1021 filtered out; finished in 32.97s
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 1045 filtered out; finished in 20.71s

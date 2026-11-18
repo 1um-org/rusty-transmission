@@ -7547,7 +7547,7 @@ impl tr_session {
         }
 //|
 //|     auto& [group_name, group] = groups.emplace_back(name, std::make_unique<tr_bandwidth>(&top_bandwidth_, true));
-        let group = tr_bandwidth::new(Some(&mut self.top_bandwidth_), true);
+        let group = tr_bandwidth::new_shared(Some(&self.top_bandwidth_), true);
         self.bandwidth_groups_.push((tr_interned_string::new__3(name), Some(group)));
 //|     return *group;
         self.bandwidth_groups_.last_mut().unwrap().1.as_deref_mut().unwrap()
@@ -8693,7 +8693,7 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
         (*this).ip_cache_ = tr_ip_cache::create(&mut (*this).ip_cache_mediator_);
         (*this).web_mediator_ = tr_session__WebMediator::new(this);
         (*this).web_ = tr_web::create(&mut (*this).web_mediator_);
-        (*this).cache = Some(Box::new(Cache::new(&mut (*this).torrents_, crate::values::Memory::new__2(2, crate::values::MemoryUnits::MBytes))));
+        (*this).cache = Some(Box::new(Cache::new(crate::values::Memory::new__2(2, crate::values::MemoryUnits::MBytes))));
         (*this).announcer_udp_mediator_ = tr_session__AnnouncerUdpMediator::new(this);
         (*this).announcer_udp_ = <dyn tr_announcer_udp>::create(&mut (*this).announcer_udp_mediator_);
         // SAFETY: `this` is live (above). The announcer_udp_ object is reached through a raw pointer taken from the field place (addr_of_mut!), so no `&mut` to the field is live across create(); the `&mut dyn` handed to create() points at the boxed object, not at the field, and is the only access to it for the call. Re-entry path: the announcer created here is given the raw session pointer `this` and may reach `(*this).announcer_udp_` through it during create(); no `&mut` to that field is live across the call (D-115(a3)).

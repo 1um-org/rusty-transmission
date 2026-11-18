@@ -548,7 +548,7 @@ TEST_F!(SessionTest, cacheRewriteMatchesOldImplementation, |this| {
     let (tor, _session_cache, torrents) = refs(this.session_, tor);
     let initial = snapshot(tor);
 
-    let mut new_cache = Cache::new(&mut tr_torrents::new(), limit(64));
+    let mut new_cache = Cache::new(limit(64));
     let new_log = script(&mut new_cache, torrents, tor);
     let new_image = snapshot(tor);
     let new_stats = CacheApi::stats(&new_cache);

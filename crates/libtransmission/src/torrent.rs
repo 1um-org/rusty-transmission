@@ -392,7 +392,7 @@ impl tr_torrent {
             metainfo_: tm,
             metadata_download_: None,
             // [deviation: torrent.012]
-            bandwidth_: *tr_bandwidth::new(None, false),
+            bandwidth_: *tr_bandwidth::new_shared(None, false),
             completion_: completion,
             fpm_: fpm,
             file_mtimes_: Vec::new(),
@@ -4775,7 +4775,7 @@ impl tr_torrent {
 //|
 //|     bandwidth().set_parent(&session->top_bandwidth_);
         // SAFETY: session is the live session that owns this torrent, as upstream
-        self.bandwidth().set_parent(Some(unsafe { &mut (*session).top_bandwidth_ }));
+        self.bandwidth__2().set_parent_shared(Some(unsafe { &(*session).top_bandwidth_ }));
 //|     bandwidth().set_priority(ctor.bandwidth_priority());
         self.bandwidth().set_priority(ctor.bandwidth_priority());
 //|     error().clear();
@@ -6616,7 +6616,7 @@ impl tr_torrent {
             self.bandwidth_group_ = tr_interned_string::new();
 //|         this->bandwidth().set_parent(&this->session->top_bandwidth_);
             // SAFETY: session is live for the torrent's lifetime (upstream contract).
-            self.bandwidth().set_parent(Some(unsafe { &mut (*session).top_bandwidth_ }));
+            self.bandwidth__2().set_parent_shared(Some(unsafe { &(*session).top_bandwidth_ }));
 //|     }
         } else {
 //|     else
@@ -6626,7 +6626,7 @@ impl tr_torrent {
 //|         this->bandwidth().set_parent(&this->session->getBandwidthGroup(group_name));
             // SAFETY: session is live for the torrent's lifetime (upstream contract).
             let group = unsafe { (*session).getBandwidthGroup(group_name) };
-            self.bandwidth().set_parent(Some(group));
+            self.bandwidth__2().set_parent_shared(Some(&*group));
 //|     }
         }
 //|

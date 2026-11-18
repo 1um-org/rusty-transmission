@@ -67,7 +67,7 @@ impl Cache {
     }
 
     // [deviation: cache.004]
-    pub fn new(_torrents: &mut tr_torrents, max_size: Cache__Memory) -> Self {
+    pub fn new(max_size: Cache__Memory) -> Self {
         Self { blocks: BTreeMap::new(), max_blocks: Cache::max_blocks_for(max_size), stats: CacheStats::default() }
     }
 
