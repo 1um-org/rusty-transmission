@@ -4553,7 +4553,7 @@ impl tr_session {
 //|         // if user provided an address, use it.
 //|         // otherwise, use any_ipv4 (0.0.0.0).
 //|         return ip_cache_->bind_addr(type);
-            // SAFETY: ip_cache_ is the session's live shared IP cache, as upstream.
+            // SAFETY: ip_cache_ is the session's live shared IP cache, as upstream; the raw pointer is passed on, no &mut is held across the fetch.
             return unsafe { (*self.ip_cache_.get()).bind_addr(r#type) };
 //|     }
         }
@@ -5288,16 +5288,16 @@ impl tr_session {
 //|         ip_cache_->update_addr(TR_AF_INET);
 //|     }
         if force || new_settings.bind_address_ipv4 != old_settings.bind_address_ipv4 {
-            // SAFETY: ip_cache_ is the session's live shared IP cache, as upstream.
-            unsafe { (*(*this).ip_cache_.get()).update_addr(TR_AF_INET) };
+            // SAFETY: ip_cache_ is the session's live shared IP cache, as upstream; the raw pointer is passed on, no &mut is held across the fetch.
+            unsafe { tr_ip_cache::update_addr_raw((*this).ip_cache_.get(), TR_AF_INET) };
         }
 //|     if (auto const& val = new_settings.bind_address_ipv6; force || val != old_settings.bind_address_ipv6)
 //|     {
 //|         ip_cache_->update_addr(TR_AF_INET6);
 //|     }
         if force || new_settings.bind_address_ipv6 != old_settings.bind_address_ipv6 {
-            // SAFETY: ip_cache_ is the session's live shared IP cache, as upstream.
-            unsafe { (*(*this).ip_cache_.get()).update_addr(TR_AF_INET6) };
+            // SAFETY: ip_cache_ is the session's live shared IP cache, as upstream; the raw pointer is passed on, no &mut is held across the fetch.
+            unsafe { tr_ip_cache::update_addr_raw((*this).ip_cache_.get(), TR_AF_INET6) };
         }
 //|
 //|     if (auto const& val = new_settings.default_trackers_str; force || val != old_settings.default_trackers_str)
