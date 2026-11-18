@@ -506,6 +506,8 @@ impl tr_upnp {
         };
         TR_ASSERT!(self.discover_future.is_none());
         // [deviation: port_forwarding_upnp.001]
+        // A27: `delivered` describes the future made here; a stale true from an earlier, already consumed discovery made close_discover wait on this undelivered future while holding the lock the discover thread needs (deadlock on close)
+        self.discover_handoff.lock().unwrap_or_else(std::sync::PoisonError::into_inner).delivered = false;
         let mut promise = shim::Promise::<*mut UPNPDev>::new();
         self.discover_future = Some(promise.get_future());
         self.state = UpnpState::Discovering;
@@ -1153,6 +1155,27 @@ mod tests_rw28_seam {
             t("drop".to_string());
             flush(&stub);
         }
+    }
+
+    // A27: after a failed discovery was consumed and a second one is in flight, closing the handle must not wait for it
+    #[test]
+    fn close_with_second_discovery_in_flight_does_not_deadlock() {
+        let mut r = Rig::new("close-second-discovery", Cfg { discover_ok: false, discover_err: UPNPDISCOVER_SOCKET_ERROR as i32, igd_status: 0, ..Cfg::default() });
+        r.connect(6881, 6881);
+        r.pulse("consume", 6881, 6881, true, false, b"");
+        r.pulse("second-start", 6881, 6881, true, false, b"");
+        assert!(r.h.state == UpnpState::Discovering);
+        let stub = r.stub.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
+        // SAFETY: the rig moves whole into the closing thread and is not touched here again.
+        let r = unsafe { shim::AssertSend::new(r) };
+        std::thread::spawn(move || {
+            r.into_inner().close();
+            let _ = tx.send(());
+        });
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        stub.permit();
+        assert!(rx.recv_timeout(std::time::Duration::from_secs(5)).is_ok(), "closing the handle deadlocked with a discovery in flight");
     }
 
     #[test]
