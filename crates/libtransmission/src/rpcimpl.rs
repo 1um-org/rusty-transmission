@@ -156,7 +156,6 @@ use crate::web_utils::*;
 //| #include <small/map.hpp>
 //|
 //| #include <libdeflate.h>
-use tr_libdeflate_sys::*;
 //|
 //| #include "libtransmission/transmission.h"
 //|
@@ -417,49 +416,25 @@ impl TrFormat {
 const BLOCKLIST_MAX_DECOMPRESSED_SIZE: usize = 256 * 1024 * 1024;
 // [deviation: rpcimpl.255] decompression extracted from onBlocklistFetched into a module-level helper so it can be unit-tested (BUG-20 GR)
 pub fn blocklist_decompress(body: &[u8]) -> Result<Vec<u8>, ()> {
-    struct LibdeflateDecompressor(*mut libdeflate_decompressor);
-    impl Drop for LibdeflateDecompressor {
-        fn drop(&mut self) {
-            // SAFETY: self.0 was returned by libdeflate_alloc_decompressor and is freed exactly once
-            unsafe { libdeflate_free_decompressor(self.0) };
+    use std::io::Read;
+    // single-member gzip (like libdeflate_gzip_decompress); take(CAP + 1) bounds what a hostile stream can make us allocate
+    let mut content: Vec<u8> = Vec::new();
+    // [deviation: rpcimpl.506]
+    let result = flate2::read::GzDecoder::new(body).take(BLOCKLIST_MAX_DECOMPRESSED_SIZE as u64 + 1).read_to_end(&mut content);
+    match result {
+        Ok(_) => {
+            if content.len() > BLOCKLIST_MAX_DECOMPRESSED_SIZE {
+                // gzip bomb above the cap
+                return Err(());
+            }
+            Ok(content)
         }
-    }
-    // SAFETY: libdeflate_alloc_decompressor has no preconditions; the result is owned by the guard
-    let decompressor = LibdeflateDecompressor(unsafe { libdeflate_alloc_decompressor() });
-    let mut content: Vec<u8> = vec![0; 1024 * 128];
-    loop {
-        let mut actual_size: usize = 0;
-        // SAFETY: decompressor is live for the call; body and content are valid for their lengths
-        let decompress_result = unsafe {
-            libdeflate_gzip_decompress(
-                decompressor.0,
-                body.as_ptr() as *const c_void,
-                body.len(),
-                content.as_mut_ptr() as *mut c_void,
-                content.len(),
-                &mut actual_size,
-            )
-        };
-        match decompress_result {
-            libdeflate_result::LIBDEFLATE_INSUFFICIENT_SPACE => {
-                // need a bigger buffer, but never above the cap (gzip bomb guard)
-                if content.len() >= BLOCKLIST_MAX_DECOMPRESSED_SIZE {
-                    return Err(());
-                }
-                content.resize(content.len().saturating_mul(2).min(BLOCKLIST_MAX_DECOMPRESSED_SIZE), 0);
+        Err(_) => {
+            // couldn't decompress it; maybe we downloaded an uncompressed file
+            if body.len() > BLOCKLIST_MAX_DECOMPRESSED_SIZE {
+                return Err(());
             }
-            libdeflate_result::LIBDEFLATE_BAD_DATA => {
-                // couldn't decompress it; maybe we downloaded an uncompressed file
-                if body.len() > BLOCKLIST_MAX_DECOMPRESSED_SIZE {
-                    return Err(());
-                }
-                return Ok(body.to_vec());
-            }
-            libdeflate_result::LIBDEFLATE_SUCCESS => {
-                content.resize(actual_size, 0);
-                return Ok(content);
-            }
-            _ => return Ok(content),
+            Ok(body.to_vec())
         }
     }
 }

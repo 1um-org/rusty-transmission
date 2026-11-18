@@ -1,0 +1,36 @@
+   Compiling cfg-if v1.0.5
+    Checking simd-adler32 v0.3.10
+    Checking adler2 v2.0.1
+   Compiling libloading v0.8.9
+    Checking crc32fast v1.5.5
+   Compiling clang-sys v1.9.1
+    Checking miniz_oxide v0.9.1
+    Checking libc v0.2.191
+    Checking base64 v0.22.1
+    Checking flate2 v1.1.11
+   Compiling bindgen v0.72.1
+   Compiling tr-curl-sys v0.1.0 (/w/crates/tr-curl-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
+   Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
+   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
+   Compiling tr-libdeflate-sys v0.1.0 (/w/crates/tr-libdeflate-sys)
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 55.27s
+   Compiling line-check v0.1.0 (/w/tools/line-check)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.79s
+OK crates/libtransmission/src/rpcimpl.rs (2 sections, 3041 lines)
+OK crates/libtransmission/src/rpc_server.rs (2 sections, 1257 lines)
+checked 1576 DEV rows, 172 WITHDRAWN, active 1404, findings 0
+  a-id/dup/withdrawn: 0
+  b-category: 0
+  c-anchor: 0
+  d-orphan-tag: 0
+  e-locator: 0
+  f-reason: 0

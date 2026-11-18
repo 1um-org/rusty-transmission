@@ -16,7 +16,6 @@ libc = "0.2"
 paste = "1"
 tr-curl-sys = { path = "../tr-curl-sys" }
 tr-dht-sys = { path = "../tr-dht-sys" }
-tr-libdeflate-sys = { path = "../tr-libdeflate-sys" }
 tr-libevent-sys = { path = "../tr-libevent-sys" }
 tr-libnatpmp-sys = { path = "../tr-libnatpmp-sys" }
 tr-libutp-sys = { path = "../tr-libutp-sys" }
@@ -39,3 +38,5 @@ tr-libb64-sys = { path = "../tr-libb64-sys" }
 tr-libpsl-sys = { path = "../tr-libpsl-sys" }
 # C wildmat, the differential-fuzz oracle of the own tr_wildmat (UNS-22)
 tr-wildmat-sys = { path = "../tr-wildmat-sys" }
+# C libdeflate, the parity oracle of the own gzip paths (rpc_gzip, blocklist_decompress; UNS-23)
+tr-libdeflate-sys = { path = "../tr-libdeflate-sys" }

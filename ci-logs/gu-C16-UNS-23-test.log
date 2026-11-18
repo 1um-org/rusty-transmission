@@ -1,0 +1,14 @@
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 17.23s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34d7ee37348033c/out/libtransmission-b34d7ee37348033c)
+
+running 4 tests
+test tests::uns23_gzip_parity::gzip_cap_matches_libdeflate ... ok
+test tests::uns23_gzip_parity::gzip_random_corruptions_match_libdeflate ... ok
+test tests::uns23_gzip_parity::gzip_valid_trailing_multimember_badcrc_truncated_match_libdeflate ... ok
+test tests::uns23_gzip_parity::rpc_gzip_round_trips_through_libdeflate_and_back ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 879 filtered out; finished in 14.03s
+

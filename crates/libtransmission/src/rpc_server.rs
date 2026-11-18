@@ -651,21 +651,16 @@ pub struct tr_rpc_server {
     pub whitelist_: Vec<Vec<u8>>,
     pub host_whitelist_: Vec<Vec<u8>>,
     pub settings_: tr_rpc_server__Settings,
-    pub compressor: LibdeflateCompressor,
 }
-// std::unique_ptr<libdeflate_compressor, void (*)(libdeflate_compressor*)> is a struct holding the raw pointer, with a Drop guard (R4.7); the deleter is libdeflate_free_compressor.
-pub struct LibdeflateCompressor(*mut libdeflate_compressor);
-impl LibdeflateCompressor {
-    // [deviation: rpc_server.251]
-    pub fn get(&self) -> *mut libdeflate_compressor {
-        self.0
+/// gzip of `content` at `DeflateLevel` (flate2, miniz_oxide backend); empty on an encoder error, which the
+/// caller treats like "not smaller" and sends the content plain.
+pub fn rpc_gzip(content: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::new(DeflateLevel as u32));
+    if enc.write_all(content).is_err() {
+        return Vec::new();
     }
-}
-impl Drop for LibdeflateCompressor {
-    fn drop(&mut self) {
-        // SAFETY: self.0 is the compressor allocated by libdeflate_alloc_compressor and owned by this guard; freed exactly once here.
-        unsafe { libdeflate_free_compressor(self.0) };
-    }
+    enc.finish().unwrap_or_default()
 }
 //@ upstream: libtransmission/rpc-server.cc
 //| // This file Copyright © Mnemosyne LLC.
@@ -730,7 +725,6 @@ use tr_libevent_sys::*;
 // [no-equivalent: replaced library fmt]
 //|
 //| #include <libdeflate.h>
-use tr_libdeflate_sys::*;
 //|
 //| #include "libtransmission/transmission.h"
 use crate::transmission::*;
@@ -1135,7 +1129,7 @@ let encoding = unsafe { evhttp_find_header(input_headers, c"Accept-Encoding".as_
 //|     if (bool const do_compress = encoding != nullptr && tr_strv_contains(encoding, "gzip"sv); !do_compress)
 //|     {
 // SAFETY: encoding is a NUL-terminated header value; it is read only when non-null.
-{ let do_compress = !encoding.is_null() && !server.compressor.get().is_null() && tr_strv_contains(unsafe { shim::cstr_to_sv(encoding) }, sv!("gzip")); if !do_compress { // [deviation: rpc_server.252] null compressor means never gzip
+{ let do_compress = !encoding.is_null() && tr_strv_contains(unsafe { shim::cstr_to_sv(encoding) }, sv!("gzip")); if !do_compress {
 //|         evbuffer_add(out, std::data(content), std::size(content));
 // SAFETY: out is live; content is valid for content.len() bytes.
 unsafe { evbuffer_add(out, content.as_ptr() as *const c_void, content.len()) };
@@ -1144,20 +1138,11 @@ unsafe { evbuffer_add(out, content.as_ptr() as *const c_void, content.len()) };
 //|     else
 //|     {
 //|         auto const max_compressed_len = libdeflate_deflate_compress_bound(server->compressor.get(), std::size(content));
-// SAFETY: the compressor was allocated by the server and is live for the call.
-let max_compressed_len = unsafe { libdeflate_deflate_compress_bound(server.compressor.get(), content.len()) };
+// [deviation: rpc_server.268] gzip with flate2 (miniz_oxide, level DeflateLevel) into a Vec, then evbuffer_add: no iovec reserve/commit
+let gz = rpc_gzip(content);
 //|
 //|         auto iov = evbuffer_iovec{};
-// SAFETY: evbuffer_iovec is plain C data; all-zero is a valid value, and it is filled by evbuffer_reserve_space.
-let mut iov: iovec = unsafe { std::mem::zeroed() };
 //|         evbuffer_reserve_space(out, std::max(std::size(content), max_compressed_len), &iov, 1);
-// SAFETY: out is live; on success the reserved space is at least max_compressed_len and at least content.len() bytes; on failure (iov_base null) the content is added with evbuffer_add instead [deviation: rpc_server.252].
-unsafe {
-    if evbuffer_reserve_space(out, content.len().max(max_compressed_len) as isize, &mut iov, 1) != 1 {
-        evbuffer_add(out, content.as_ptr() as *const c_void, content.len());
-        return out;
-    }
-}
 //|
 //|         auto const compressed_len = libdeflate_gzip_compress(
 //|             server->compressor.get(),
@@ -1165,31 +1150,28 @@ unsafe {
 //|             std::size(content),
 //|             iov.iov_base,
 //|             iov.iov_len);
-// SAFETY: the compressor is live; iov describes the space reserved above, which holds iov_len bytes.
-let compressed_len = unsafe { libdeflate_gzip_compress(server.compressor.get(), content.as_ptr() as *const c_void, content.len(), iov.iov_base, iov.iov_len) };
 //|         if (0 < compressed_len && compressed_len < std::size(content))
 //|         {
-if 0 < compressed_len && compressed_len < content.len() {
+if 0 < gz.len() && gz.len() < content.len() {
 //|             iov.iov_len = compressed_len;
-iov.iov_len = compressed_len;
 //|             evhttp_add_header(output_headers, "Content-Encoding", "gzip");
-// SAFETY: output_headers is the live output header table of req.
-unsafe { evhttp_add_header(output_headers, c"Content-Encoding".as_ptr(), c"gzip".as_ptr()) };
+// SAFETY: output_headers is the live output header table of req; out is live and gz is valid for gz.len() bytes.
+unsafe {
+    evhttp_add_header(output_headers, c"Content-Encoding".as_ptr(), c"gzip".as_ptr());
+    evbuffer_add(out, gz.as_ptr() as *const c_void, gz.len());
+}
 //|         }
 } else {
 //|         else
 //|         {
 //|             std::copy(std::begin(content), std::end(content), static_cast<char*>(iov.iov_base));
-// SAFETY: iov_base is the reserved space, at least content.len() bytes long.
-unsafe { shim::copy(content, iov.iov_base as *mut u8) };
+// SAFETY: out is live; content is valid for content.len() bytes.
+unsafe { evbuffer_add(out, content.as_ptr() as *const c_void, content.len()) };
 //|             iov.iov_len = std::size(content);
-iov.iov_len = content.len();
 //|         }
 }
 //|
 //|         evbuffer_commit_space(out, &iov, 1);
-// SAFETY: out is live and iov is the space reserved above.
-unsafe { evbuffer_commit_space(out, &mut iov, 1) };
 //|     }
 }
 }
@@ -2489,8 +2471,6 @@ impl tr_rpc_server {
             whitelist_: Vec::new(),
             host_whitelist_: Vec::new(),
             settings_: Default::default(),
-            // SAFETY: libdeflate_alloc_compressor has no preconditions (DeflateLevel is a valid level); the result is owned by LibdeflateCompressor and freed once in its Drop
-            compressor: LibdeflateCompressor(unsafe { libdeflate_alloc_compressor(DeflateLevel) }),
         }));
 //|     load(std::move(settings));
         // SAFETY: this_ptr is the live, uniquely owned heap allocation just created; the `&mut` of load ends before start() queues the raw pointer, and the box is rebuilt from the same pointer below
@@ -2653,8 +2633,6 @@ mod bug21_tests {
             whitelist_: Vec::new(),
             host_whitelist_: Vec::new(),
             settings_: Default::default(),
-            // SAFETY: libdeflate_alloc_compressor has no preconditions; the guard frees it once.
-            compressor: LibdeflateCompressor(unsafe { libdeflate_alloc_compressor(DeflateLevel) }),
         }
     }
 
